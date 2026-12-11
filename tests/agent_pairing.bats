@@ -908,3 +908,28 @@ install_outdated_agent() {
   # the hook text the persona reacts to
   grep -q 'Rule book export pending' "$REPO_ROOT/agent-pairing/scripts/rulebook-pending.sh"
 }
+
+@test "asset: HUD job ledger is a pointer under the size cap; kept safety rules in the persona, moved rules in hud-ledger.md (T20261211-333499)" {
+  local f="$REPO_ROOT/agent-pairing/assets/ccxp-agent.md" d="$REPO_ROOT/agent-pairing/hud-ledger.md"
+  local sec; sec="$(awk '/^## HUD job ledger/{p=1;next} /^## /{p=0} p' "$f")"
+  [ "${#sec}" -lt 5000 ]
+  [ "$(wc -c < "$f")" -lt 48500 ]
+  grep -q 'agent-pairing/hud-ledger.md' "$f"
+  # rules that must fire before a doc is opened stay in the persona
+  grep -q '\*\*The ledger file is the source of truth\.\*\*' "$f"
+  grep -q 'paste its output verbatim' "$f"
+  grep -qF -- '--prompt-stdin' "$f"
+  grep -q 'Two lines in every job prompt' "$f"
+  grep -q 'real briefing file' "$f"
+  grep -q 'Never put secrets in a prompt' "$f"
+  grep -q 'The carve-out is only' "$f"
+  # moved rules exist in the doc
+  grep -q 'n<k>-r<job>-t<taskid>-<slug>.md' "$d"
+  grep -q 'bash "\$L" check <file|->' "$d"
+  grep -q 'ccxp-prompts/<n>.md' "$d"
+  grep -q 'set-counter n <N>' "$d"
+  grep -q 'ref bump <ref>' "$d"
+  grep -q 'repo-changing' "$d"
+  grep -q 'briefing being written' "$d"
+  grep -q 'hud-ledger.md' "$REPO_ROOT/agent-pairing/SKILL.md"
+}
