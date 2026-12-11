@@ -1,9 +1,11 @@
 ---
-status: Open
+status: In Progress
 scheduled: 2026-10-05
 estimation: 1
 source: discovered while implementing T20260928-608242 (2026-09-29)
 related: T20260910-919422, T20260627-192311, T20260928-608242
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
 ---
 
 # T20260929-128287: `$CHANGED_MD`-style unquoted word-splitting silently lints zero files under zsh
