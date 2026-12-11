@@ -22,9 +22,9 @@ scheduled: 2026-12-07
 - **Type**: feature
 - Verified: `claimed_by` is `cc1-<machine-id>:<path-hash>` (`_session/claimant-id.sh:90-96`, wrapped by `_tc_claimant_id` at `_session/task_claim.sh:106`).
   - The machine-id half is stable per box (`claimant_machine_id`, `claimant-id.sh:83`).
-  - The path half is a 16-hex hash of the clone path keyed with a per-machine secret (`claimant_secret`, `claimant-id.sh:84`), so it cannot be recomputed from outside the box and is opaque even on it.
+  - The path half is a 16-hex hash of the clone path keyed with a per-machine secret (`claimant_secret`, `claimant-id.sh:37,84`), so it cannot be recomputed from outside the box and is opaque even on it.
 - Verified: `pr-owner` prints `owned:<claimed_by>` (`task_claim.sh:947`) and `/todo list`'s Claimed column shows the raw value (`lifecycle.md:102`). Nobody can tell which clone, repo, branch or session holds a claim.
-- Verified: `_tc_is_own_cross_repo_clone` (`task_claim.sh:860`) already needs the real clone path passed separately, because the hash cannot be read back.
+- Verified: `_tc_is_own_cross_repo_clone` (`task_claim.sh:941`) already needs the real clone path passed separately, because the hash cannot be read back.
 - Wanted: on one dev box, resolve a claimant id to clone path / repo / branch, so "who owns what" is answerable locally.
 
 ## Context
@@ -42,10 +42,10 @@ scheduled: 2026-12-07
   - Reclaim sweep: purely informational. A missing path is flagged `missing` but never feeds `reclaimable`.
 - **Cache file**: `$CCXP_PROFILE_DIR/ccxp/claimants.tsv`, one line per claimant id, columns `id, clone_path, repo_slug, branch, last_seen`.
   - TSV, not JSON: no `jq` dependency, atomic rewrite is a plain `awk`; a path containing a tab or newline is skipped (not recorded).
-  - Created mode 600 in a 700 dir; rewritten via temp file in the same dir plus `mv`, under `lock_acquire` on `claimants.tsv.lock`.
+  - Created mode 600 in a 700 dir; rewritten via temp file in the same dir plus `mv`, under `lock_acquire` on `claimants.tsv.lock` (max-age 30 s, 100 tries, 0.1 s pause).
   - Override `CLAIMANT_CACHE_FILE` for tests. The host column is dropped: the machine half of the id already says which host.
 - **New file** `_session/claimant-cache.sh` (sourceable, function-wrapped): `claimant_cache_record`, `claimant_cache_whois`, `claimant_cache_list`, `claimant_cache_prune`.
-- **Write side**: `_tc_acquire` and the `claimant-id` verb call `claimant_cache_record` best-effort (a failure never blocks a claim).
+- **Write side**: `_tc_acquire` and the `claimant-id` verb call `claimant_cache_record` best-effort (a failure never blocks a claim); each records the id for the clone path it was computed from.
   - Idempotent upsert; `last_seen` refreshed each call.
   - Repo slug comes from `git remote get-url origin` (no network); branch from `git rev-parse --abbrev-ref HEAD`.
 - **Read side**: `task_claim.sh whois <id|owned:<id>>` and `task_claim.sh claimants [--prune]`.
