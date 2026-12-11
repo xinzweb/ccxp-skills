@@ -24,7 +24,8 @@
 #               upsert one line of ${state dir}/alerts.tsv for the HUD (T20261211-271843): tab separated
 #               <ts> <state> <run-id> <workflow> <updated-epoch>. State is reported|running|done|unhandled; a done
 #               alert never goes back; empty run-id/workflow keep the stored value. Lines whose ts is older than
-#               7 days (CCXP_ALERTS_KEEP_DAYS) are dropped on every record. Local file only, no network.
+#               7 days (CCXP_ALERTS_KEEP_DAYS) are dropped on every record. An empty run-id or workflow is
+#               stored as "-" (a tab is IFS whitespace, so an empty field would collapse on re-read). Local file only, no network.
 #   list        print the lines of the last 7 days (same format); nothing when the file is absent.
 #
 # State: ${CCXP_ALERTS_DIR:-<profile dir>/ccxp-alerts}/{last-check,last-seen,hold}. Context dir:
@@ -175,15 +176,15 @@ function ad-record() {
       if [ "$lts" = "$ts" ]; then
         found=1
         [ "$lstate" = done ] && state=done
-        [ -n "$run" ] || run="$lrun"
-        [ -n "$wf" ] || wf="$lwf"
+        [ -n "$run" ] || { [ "$lrun" = - ] || run="$lrun"; }
+        [ -n "$wf" ] || { [ "$lwf" = - ] || wf="$lwf"; }
         continue
       fi
       out+="$lts$tab$lstate$tab$lrun$tab$lwf$tab$lupd"$'\n'
     done <"$file"
   fi
   ((${ts%%.*} >= cutoff)) || return 0
-  out+="$ts$tab$state$tab$run$tab$wf$tab$(ad-now)"$'\n'
+  out+="$ts$tab$state$tab${run:--}$tab${wf:--}$tab$(ad-now)"$'\n'
   tmp="$file.tmp.$$"
   printf '%s' "$out" | LC_ALL=C sort -t "$tab" -k1,1g >"$tmp" && mv "$tmp" "$file" || { rm -f "$tmp"; echo "alerts-due: cannot write $file" >&2; return 3; }
 }
