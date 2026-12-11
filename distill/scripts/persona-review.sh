@@ -171,7 +171,7 @@ function pr-task-id() { basename "$1" | grep -oE 'T[0-9]{8}-[0-9]{6}' | head -1;
 function pr-tasks() { # $1 persona, $2 scope, $3 min shared, $4 repo
   local ref b why stage repo text f texts
   # one decisions read for every row's text (was a ledger + jq run per row)
-  texts=$'\n'$(pr-decisions | jq -r '.[] | [.ref, (.text | gsub("[\t\n]"; " "))] | join("\u001f")')
+  texts=$'\n'$(pr-decisions | jq -r '.[] | [.ref, ((.text // "") | gsub("[\t\n]"; " "))] | join("\u001f")')
   while IFS=$'\t' read -r ref b why stage repo; do
     case "$b" in persona|skill-task|script-or-hook|profile-config) ;; *) continue ;; esac
     text=${texts#*$'\n'"$ref"$'\x1f'}; text=${text%%$'\n'*}
@@ -253,6 +253,7 @@ function persona-review() {
   done
   [[ "$min" =~ ^[0-9]+$ ]] || pr-die "--min-shared must be a number"
   command -v jq >/dev/null 2>&1 || pr-die "jq is required" 3
+  command -v python3 >/dev/null 2>&1 || pr-die "python3 is required" 3
   case "$sub" in
     list)     pr-list "$scope" "$today" ;;
     retire-enforced)
