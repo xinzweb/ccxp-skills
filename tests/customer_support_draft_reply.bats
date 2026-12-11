@@ -138,6 +138,14 @@ _draft() { run bash "$SCRIPT" draft "$1" "$2"; }
   run bash "$SCRIPT" lint "$BATS_TEST_TMPDIR/does-not-exist.txt"; [ "$status" -eq 2 ]
 }
 
+@test "an unreadable deny-list file fails closed" {
+  [ "$(id -u)" -ne 0 ] || skip "root can read mode-000 files"
+  chmod 000 "$CS_DENYLIST_FILE"
+  run bash "$SCRIPT" lint "$CLEAN"
+  chmod 600 "$CS_DENYLIST_FILE"
+  [ "$status" -eq 1 ]; [[ "$output" == *"cannot read deny-list"* ]]
+}
+
 @test "refs that differ only in punctuation get distinct drafts" {
   _draft "a/b" "$CLEAN"; one="$output"
   _draft "a_b" "$CLEAN"; two="$output"

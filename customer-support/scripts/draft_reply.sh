@@ -32,16 +32,19 @@ set -euo pipefail
 # cs-draft-terms — print the configured deny-list terms, one per line.
 # An explicitly set CS_DENYLIST_FILE that does not exist is an error (typo).
 cs-draft-terms() {
-  local f="${CS_DENYLIST_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/customer-support/denylist.txt}"
+  local f="${CS_DENYLIST_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/customer-support/denylist.txt}" raw=""
   if [[ -n "${CS_DENYLIST_FILE:-}" && ! -f "$f" ]]; then
     echo "error: CS_DENYLIST_FILE is set but not a file: $f" >&2
     return 1
   fi
-  {
-    [[ -f "$f" ]] && cat "$f"
-    [[ -n "${CS_DENY_TERMS:-}" ]] && printf '%s\n' "${CS_DENY_TERMS}" | tr ',' '\n'
-    true
-  } | sed -E 's/^[[:space:]]+|[[:space:]]+$//g' | grep -v -e '^$' -e '^#' || true
+  if [[ -f "$f" ]]; then
+    raw="$(cat "$f")" || { echo "error: cannot read deny-list: $f" >&2; return 1; }
+  fi
+  [[ -n "${CS_DENY_TERMS:-}" ]] && raw+=$'\n'"$(printf '%s' "${CS_DENY_TERMS}" | tr ',' '\n')"
+  local cleaned
+  cleaned="$(printf '%s\n' "$raw" | sed -E 's/^[[:space:]]+|[[:space:]]+$//g')" \
+    || { echo "error: cannot parse deny-list" >&2; return 1; }
+  printf '%s\n' "$cleaned" | grep -v -e '^$' -e '^#' || true
 }
 
 # cs-draft-lint <file> — findings on stdout (masked), exit 1 if any, 2 if the
