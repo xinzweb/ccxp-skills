@@ -1,8 +1,11 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: this conversation, 2026-10-21 (maintainer triage items k2 + k4, folded into one task)
 related: T20261020-231370, T20261020-242723, T20261012-280694, T20261016-278922
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261021-164802: Review and redesign the gh/git wrappers (bash review + separate-repo Go redesign for per-repo account switching)
