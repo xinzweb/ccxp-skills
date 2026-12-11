@@ -12,7 +12,7 @@
 | 1 | [T20261125-264487](https://github.com/xinzweb/ccxp-skills/blob/main/dev/TODO/T20261125-264487-retire-blocks-field-depends-on-only.md) — Retire `blocks`, keep only `depends_on` | In Progress | 5 | — | Carry-over |
 | 2 | [T20261124-502781](https://github.com/xinzweb/ccxp-skills/blob/main/dev/TODO/T20261124-502781-hud-restore-busvariants.md) — restore busVariants in hud/model.ts | Review | 1 | — | Carry-over |
 | 3 | [T20261121-261197](https://github.com/xinzweb/ccxp-skills/blob/main/dev/TODO/T20261121-261197-hud-redci-supersede-and-list.md) — HUD red-CI counts superseded failures; add `hud-redci.sh list` | Review | 2 | — | Carry-over |
-| 4 | [T20261121-359191](https://github.com/xinzweb/ccxp-skills/blob/main/dev/TODO/T20261121-359191-context-file-naming-n-r-t-slug.md) — Context file naming convention n<k>-r<job>-t<taskid>-slug | In Progress | 2 | — | Carry-over |
+| 4 | [T20261121-359191](https://github.com/xinzweb/ccxp-skills/blob/main/dev/TODO/T20261121-359191-context-file-naming-n-r-t-slug.md) — Context file naming convention `n<k>-r<job>-t<taskid>-slug` | In Progress | 2 | — | Carry-over |
 | 5 | [T20261022-349299](https://github.com/xinzweb/ccxp-skills/blob/main/dev/TODO/T20261022-349299-dispatcher-detached-bg-jobs.md) — ccxp-agent dispatches detached `claude --bg` jobs | In Progress | 1 | — | Carry-over |
 | 6 | [T20261021-291375](https://github.com/xinzweb/ccxp-skills/blob/main/dev/TODO/T20261021-291375-schedule-delivered-autoclose-sweep-synxdb-support.md) — Schedule the customer-support delivered-autoclose sweep (cron) for synxdb-support | In Progress | 2 | — | Carry-over |
 | 7 | [T20261020-231370](https://github.com/xinzweb/ccxp-skills/blob/main/dev/TODO/T20261020-231370-go-rewrite-gh-git-wrappers-deprioritized.md) — Rewrite `_gh/gh.sh` / `_gh/git.sh` as a compiled Go binary (staged, opt-in) | In Progress | 3 | — | Carry-over |
@@ -48,5 +48,5 @@
 - `/todo sweep` ran first: removed the stale queue entry for T20261125-255147 (already in JOURNAL).
 - Drain gate flagged T20261125-264487 (pinned to 2026-11-30); carried here and advanced.
 - Many carry-overs are old claims (`cc1-50ac6891:*` from October/November) or long-idle In Progress tasks; they are carried per the always-carry rule. The owner may want to release or re-scope stale claims.
-- Not touched: T20261125-366351 is being driven by an autopilot cycle (job #864) at the same time; its file and `scheduled:` are left alone and it is not in the committed list (unclaimed, Open).
+- Not touched: T20261125-366351 was being driven by an autopilot cycle (job 864) during this IPM and has since closed; it is not in the committed list.
 - No Slack post: no standup channel or webhook is configured in this profile.
