@@ -53,7 +53,7 @@ This epic is a spec for the owner to review; nothing in it is implemented yet. S
 - [T20261124-320024](../JOURNAL/2026-11-24-T20261124-320024-depends-on-schema-lint-and-compat-reader.md) — (a) spec, `depends_on` schema, lint, compat reader
 - [T20261124-419462](../JOURNAL/2026-12-11-T20261124-419462-todo-deps-chain-and-tree.md) — (b) `todo-deps.sh chain` and `tree`
 - [T20261124-177980](../TODO/T20261124-177980-blocked-by-migration-script-and-dry-run-report.md) — (c) migration script with dry run, plus dry-run report on synxdb-build-pipeline
-- [T20261124-112157](../TODO/T20261124-112157-drive-and-autopilot-work-first-open-leaf.md) — (d) `/drive` Phase 6 and autopilot pick: work the first open leaf
+- [T20261124-112157](../JOURNAL/2026-12-11-T20261124-112157-drive-and-autopilot-work-first-open-leaf.md) — (d) `/drive` Phase 6 and autopilot pick: work the first open leaf
 - [T20261124-158321](../TODO/T20261124-158321-hud-chain-display-and-sweep-phase-2.md) — (e) HUD chain display and sweep Phase 2
 - [T20261125-264487](../JOURNAL/2026-12-11-T20261125-264487-retire-blocks-field-depends-on-only.md) — Retire `blocks`, keep only `depends_on`
 - [T20261126-213289](../TODO/T20261126-213289-todo-sweep-orders-queue-by-depends-on.md) — `/todo sweep` orders queue.md by depends_on
