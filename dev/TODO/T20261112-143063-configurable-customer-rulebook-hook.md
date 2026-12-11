@@ -5,6 +5,9 @@ source: Owner chat 2026-11-12
 related: T20261103-139722
 depends_on: [T20261211-414345, T20261211-106390, T20261211-419206, T20261211-412627]
 description: Configurable customer-provided rule book for the ccxp-agent plugin - config key, pending-export hook, generic renderer, dispatcher rule
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261112-143063: Configurable customer-provided rule book (config key, pending-export hook, generic renderer)
