@@ -318,3 +318,52 @@ MD
   run bash "$SCRIPT" --hub
   [ "$status" -eq 2 ]
 }
+
+@test "a member listed twice warns once and is read once" {
+  write_hub <<'MD'
+## Members
+
+- acme/alpha
+- ACME/alpha
+MD
+  run json --json
+  [ "$status" -eq 0 ]
+  run jq -r '[.tasks[].id] | length' <<<"$output"
+  [ "$output" = 2 ]
+  run bash "$SCRIPT"
+  [[ "$output" == *"member ACME/alpha: listed twice"* ]]
+}
+
+@test "a fence closes only on its own marker and indented fences count" {
+  write_hub <<'MD'
+## Members
+
+- acme/alpha
+
+  ```text
+  - acme/inside-indented
+  ~~~
+  - acme/still-inside
+  ```
+
+- acme/beta
+MD
+  run bash -c "source '$SCRIPT'; hub-parse '$ROOT/hub/dev/HUB.md'"
+  [[ "$output" == *$'M\tacme/alpha'* ]]
+  [[ "$output" == *$'M\tacme/beta'* ]]
+  [[ "$output" != *inside* ]]
+}
+
+@test "claimed_by null is unclaimed, a 'T<id> - ' title prefix is stripped, long status is cut in text" {
+  task alpha T20261207-000001 "prefixed" Open "claimed_by: null"
+  sed -i.bak 's/^# T20261207-000001: prefixed/# T20261207-000001 - prefixed title/' "$ROOT/alpha/dev/TODO/T20261207-000001-slug.md"
+  rm -f "$ROOT/alpha/dev/TODO/"*.bak
+  task alpha T20261207-000002 "long" "In Progress — this status text is far longer than forty characters in total"
+  publish alpha
+  run json --json
+  run jq -r '.tasks[] | select(.id == "T20261207-000001") | "\(.title)|\(.state | join(","))"' <<<"$output"
+  [ "$output" = "prefixed title|ready" ]
+  run bash "$SCRIPT"
+  [[ "$output" == *"this status text is far"*"…"* ]]
+  [[ "$output" != *"characters in total"* ]]
+}
