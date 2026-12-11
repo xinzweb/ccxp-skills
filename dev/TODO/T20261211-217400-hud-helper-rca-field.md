@@ -57,4 +57,3 @@ scheduled: 2026-12-07
 - [ ] Absent file means no field (`rca: null`): `tests/hud_rca.bats` absent case.
 - [ ] `hud/model.ts` parses defensively: `hud/pure.test.ts` rca cases.
 - [ ] `rcaGraceMinutes` default 30 and honoured: `hud/pure.test.ts` config case, `tests/hud_rca.bats` grace case.
-
