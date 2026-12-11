@@ -112,3 +112,4 @@ reprioritize.
 - [T20261210-756563](T20261210-756563-hub-file-and-todo-hub-command.md): dev/HUB.md format and a read-only `/todo hub` aggregate view
 - [T20261210-433758](T20261210-433758-hub-hud-cell-and-pin-helpers.md): HUD hub cell and pin helpers (`/top --hub`, `/pin`)
 - [T20261210-270381](T20261210-270381-autopilot-follows-hub-pins.md): Member-repo autopilot follows hub pins
+- [T20261210-341537](T20261210-341537-inbox-clean-window-all-default.md): /inbox-clean --window all becomes the default window
