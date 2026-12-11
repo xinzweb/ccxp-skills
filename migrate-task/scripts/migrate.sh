@@ -185,6 +185,8 @@ mt-land-destination() {
     echo "migrate-task: target $target_dir has no 'origin' remote — cannot push" >&2
     return 10
   }
+  # A relative local-path origin is relative to the target clone, not our cwd.
+  if [ -e "$target_dir/$url" ] && [ "${url#/}" = "$url" ]; then url="$(cd "$target_dir/$url" && pwd)"; fi
   clone="$(mktemp -d "${TMPDIR:-/tmp}/migrate-in-${task_id}.XXXXXX")"
   mt-land-in-clone "$source_file" "$url" "$task_id" "$slug" "$title" "$target_blocks" "$branch" "$clone" || rc=$?
   rm -rf "$clone"
@@ -195,7 +197,7 @@ mt-land-in-clone() {
   local source_file="$1" url="$2" task_id="$3" slug="$4" title="$5" target_blocks="$6" branch="$7" clone="$8"
   local out pr_url lint_tasks
   if ! git clone -q "$url" "$clone/repo" 2>/dev/null; then
-    echo "migrate-task: could not clone target origin $url" >&2
+    echo "migrate-task: could not clone the target's origin" >&2
     return 10
   fi
   local repo="$clone/repo"
@@ -207,8 +209,8 @@ mt-land-in-clone() {
     echo "migrate-task: branch $branch already exists on target origin — a prior run may have opened the PR; resolve it first" >&2
     return 11
   fi
-  git -C "$repo" checkout -q -b "$branch"
-  mkdir -p "$repo/dev/TODO"
+  git -C "$repo" checkout -q -b "$branch" || return 13
+  mkdir -p "$repo/dev/TODO" || return 13
   mt-stage-copy "$source_file" "$repo/dev/TODO/$slug" || return $?
   lint_tasks="$repo/repo-conventions/scripts/lint_tasks.py"
   if [ -f "$lint_tasks" ] && command -v python3 >/dev/null 2>&1; then
@@ -218,8 +220,8 @@ mt-land-in-clone() {
     fi
   fi
   [ -f "$repo/dev/TODO/queue.md" ] || : > "$repo/dev/TODO/queue.md"
-  mt-queue-insert "$repo/dev/TODO/queue.md" "$task_id" "$slug" "$title" "$target_blocks"
-  git -C "$repo" add dev/TODO
+  mt-queue-insert "$repo/dev/TODO/queue.md" "$task_id" "$slug" "$title" "$target_blocks" || return 13
+  git -C "$repo" add dev/TODO || return 13
   if ! git -C "$repo" commit -q -m "docs(tasks): migrate in ${task_id}" -m "Moved from another repo via /migrate-task." ; then
     echo "migrate-task: commit failed in the target clone (git identity configured?)" >&2
     return 13
