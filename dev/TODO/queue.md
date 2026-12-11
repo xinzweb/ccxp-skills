@@ -30,6 +30,11 @@ reprioritize.
 - [T20261014-144630](T20261014-144630-epic-skill-status-refresh-drive.md): /epic skill (status | refresh | drive)
 - [T20261016-360850](T20261016-360850-fix-chore-review-list-due-test-failure.md): Fix pre-existing failure in chore_review.bats "list-due" test
 - [T20261020-260751](T20261020-260751-self-isolate-drive-address-pr-autopilot.md): Self-isolate ccxp-skills write-operations (worktree) inside /drive, /address-pr, /autopilot — not just at dispatcher level
+- [T20261211-267410](T20261211-267410-customer-support-run-design-doc.md): customer-support run: design doc (sub-task 1 of T20261020-131330)
+- [T20261211-242009](T20261211-242009-customer-support-run-plan-and-transition-flags.md): customer-support run: run_plan.sh planner + transition.sh flags (sub-task 2 of T20261020-131330)
+- [T20261211-367967](T20261211-367967-customer-support-run-draft-reply-lint.md): customer-support run: draft_reply.sh + deny-list lint (sub-task 3 of T20261020-131330)
+- [T20261211-136729](T20261211-136729-customer-support-run-artifact-evidence-helper.md): customer-support run: artifact-evidence helper (sub-task 4 of T20261020-131330)
+- [T20261211-272094](T20261211-272094-customer-support-run-skill-evals-bypass-tests.md): customer-support run: run.md, SKILL.md row, evals, bypass tests (sub-task 5 of T20261020-131330)
 - [T20261020-131330](T20261020-131330-customer-support-skill-automate-full-support-issue-lifecycle.md): customer-support skill: automate the full lifecycle of a support issue (triage -> deliver)
 - [T20261021-337802](T20261021-337802-agent-memory-management.md): Agent memory management: durable dispatcher ledger/job registry, lesson capture, shared standing rules, and memory hygiene automation
 - [T20261021-164802](T20261021-164802-review-and-redesign-gh-git-wrappers.md): Review and redesign the gh/git wrappers (bash review + separate-repo Go redesign for per-repo account switching)

@@ -1,6 +1,7 @@
 ---
 status: Open
 estimation: 1
+depends_on: [T20261211-267410, T20261211-242009, T20261211-367967, T20261211-136729, T20261211-272094]
 source: this conversation, 2026-10-20 (user: "refactor the skill to automate the entire lifecycle of addressing the customer issue from triage to deliver")
 related: [T20261012-333879, T20261012-373882, T20261012-949870, T20261012-383399]
 description: Orchestrator design (inversion of control) and implementation driving a synxdb-support issue end to end, triage through deliver
