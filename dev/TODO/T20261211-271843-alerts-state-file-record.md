@@ -1,9 +1,12 @@
 ---
-status: Open
+status: In Progress
 estimation: 2
 source: split of T20261123-424791 (HUD shows RCA progress per Slack failure alert)
 related: T20261123-424791
 description: alerts-due.sh gets a record/list/prune pair that keeps a local per-alert state file for the HUD
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261211-271843: Local alert-state file written by the Slack alerts check
