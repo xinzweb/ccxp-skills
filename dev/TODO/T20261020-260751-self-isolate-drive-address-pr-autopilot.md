@@ -240,6 +240,21 @@ scheduled: 2026-10-19
   with isolation: worktree" rule) is explicitly **not** removed or
   weakened — it remains defense-in-depth even after skills self-isolate.
 
+## Design revision 2026-12-11 (against main at 6.20.0; supersedes conflicting text above)
+
+Re-verified against main before any code. Where this section and an earlier one disagree, this one wins.
+
+- **Line numbers moved.** The carve-out now lives in `agent-pairing/assets/ccxp-agent.md` at the "Skill-driven jobs" item (`:126`) and the hard mandate bullet (`:173`, its last sentence is the carve-out). Both are corrected; the "MUST be dispatched with `isolation: worktree`" sentence stays untouched. Call sites in `drive`, `address-pr`, `autopilot` are located by section name, not line number.
+- **Scope split with T20261211-255564.** That task owns the location/name convention doc and the stale-worktree sweep. This task therefore drops `ws_sweep` and the Phase 1.5 orphan-sweep glob; it only adopts the name `<repo-root>/.claude/worktrees/t<id>-<slug>` that task also proposes, so the two cannot diverge. No duplication.
+- **Detection (`ws_already_isolated`) is widened, never narrowed.**
+  - Opt-out: `WS_NO_ISOLATE=1` or `DRIVE_NO_ISOLATE=1`.
+  - Any linked worktree: `git rev-parse --git-dir` differs from `--git-common-dir`. This covers `.claude/worktrees/*`, sibling `ccxp-skills-wt-*` and scratch worktrees, not only one path pattern.
+  - Still no path sniffing of `/tmp/autopilot-clone-*` or `/tmp/T*-target` (claimant-identity reasoning above stands).
+- **`/autopilot` signal is a flag, not an env prefix (correction).** The earlier text proposed `WS_NO_ISOLATE=1 cd "$CLONE_PATH" &&`. In bash a `VAR=x cd dir && cmd` assignment scopes only to `cd`, so `cmd` would never see it; the signal would silently not work. The dispatch instead passes `/drive T<id> --auto-selected --no-isolate` (deterministic, readable by the skill, no shell scoping) and keeps the existing `cd "$CLONE_PATH" &&` prefix unchanged. Backward compatible: an already-isolated caller that predates the flag simply keeps today's behavior because acquire is only called when not isolated and not opted out, and `/autopilot` is updated in the same release.
+- **Acquire is based on fresh `origin/main`**: `git fetch origin main` then `git worktree add <path> -b t<id>-<slug> origin/main`; a stale local `main` must not seed the worktree. It never falls back to the ambient clone on failure.
+- **Skill-text budget.** The skill-score ratchet (`dev/quality/skill-scores.json`) and the skill-concision work forbid growing SKILL.md; each skill gets a short paragraph that points to the helper, the logic lives in `_worktree/self-isolate.sh`. The ratchet is run locally before the PR.
+- **`/address-pr` standalone**: acquires only for a PR whose head branch it must check out; the nested case (cwd already a linked worktree) is detected by the same helper. Review-only and merge-only runs do not need a checkout and stay as they are.
+
 ## Root cause
 
 - The carve-out line (`agent-pairing/assets/ccxp-agent.md:42`,
@@ -343,18 +358,16 @@ Script Standards):
       at the deterministic path; `acquire` is idempotent (second call on
       the same id returns the same path, no duplicate/failure);
       `release` removes it and is idempotent on an already-missing
-      path; already-isolated detection correctly skips under
-      `.claude/worktrees/*`, `/tmp/autopilot-clone-*`, `/tmp/T*-target`,
-      and with the opt-out env var set.
-- [ ] `bats tests/` full suite green — no regressions.
-- [ ] Manual dry run: invoke `/drive` on a throwaway same-repo task
-      end-to-end and confirm it operates from a `.claude/worktrees/t<id>-*`
-      path, not the ambient clone, and the worktree is gone after close.
-- [ ] Manual dry run: invoke `/address-pr <N>` standalone on a real open
-      PR and confirm it isolates; invoke it nested from inside a
-      `/drive` run and confirm it does NOT double-isolate.
-- [ ] `/drive --no-isolate` (or `DRIVE_NO_ISOLATE=1`) confirmed to skip
-      isolation and operate in the current directory.
+      path; already-isolated detection skips inside any linked
+      worktree and with either opt-out env var set, and does NOT skip in a
+      plain full clone (including one under `/tmp`), so an unflagged caller
+      is isolated rather than silently unprotected.
+- [ ] Related bats files green (`tests/self_isolate.bats`, `tests/drive.bats`, `tests/autopilot_state.bats`, `tests/agent_pairing.bats`); the full local suite can hang on gh-go/bus, so CI runs it.
+- [ ] Helper dry run in a scratch repo (inside bats): acquire from a plain
+      clone returns `.claude/worktrees/t<id>-<slug>` on a fresh branch off
+      `origin/main`; release removes it.
+- [ ] Nested detection: `ws_already_isolated` from inside an acquired worktree returns 0 (bats), which is the nested `/address-pr` case.
+- [ ] `--no-isolate` / `DRIVE_NO_ISOLATE=1` / `WS_NO_ISOLATE=1` make `ws_already_isolated` return 0 (bats); skill text names the flag.
 
 ## Done criteria
 
@@ -375,22 +388,21 @@ Script Standards):
       clone-locality note) calls `acquire`/already-isolated-detection
       for the standalone case, and reuses the caller's `$WORK` for the
       nested case.
-- [ ] `autopilot/SKILL.md:117`'s mandatory per-command prefix changes
-      from `cd "$CLONE_PATH" &&` to `WS_NO_ISOLATE=1 cd "$CLONE_PATH"
-      &&`, with a one-line rationale note citing `_session/claimant-id.sh`'s
-      clone-identity dependency.
-- [ ] `agent-pairing/assets/ccxp-agent.md:42` carve-out line corrected
+- [ ] `autopilot/SKILL.md` Phase 3 dispatch passes `--no-isolate` to `/drive`
+      (replaces the env-prefix idea, see Design revision); checked by a
+      `tests/self_isolate.bats` test that `ws_already_isolated` honours the
+      opt-out and by `tests/autopilot_state.bats` staying green.
+- [ ] `agent-pairing/assets/ccxp-agent.md:126,173` carve-out wording corrected
       to describe the actual post-change state; `git diff` on that file
       shows the hard `isolation: "worktree"` mandate sentence
       unchanged/not removed.
-- [ ] `drive/SKILL.md:208` (the existing orphan-sweep note) extended to
-      also glob `.claude/worktrees/t*`.
+- [ ] The orphan sweep and location convention are NOT built here; they stay with
+      T20261211-255564, referenced from `## Closed`.
 - [ ] A new follow-up `T<id>` task file exists under `dev/TODO/` (filed
       via `_taskid/new.sh`, staged via `/stage`) scoping `/land`/`/gcpr`,
       `/stage`, `/claim`, `/ipm` self-isolation, and is referenced from
       this task's `## Closed` section below.
-- [ ] `bats tests/self_isolate.bats tests/*.bats` exits 0 (full suite,
-      no regressions).
+- [ ] `bats tests/self_isolate.bats tests/drive.bats` exits 0; full suite in CI.
 
 ## Closed
 
