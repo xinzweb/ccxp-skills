@@ -24,7 +24,7 @@ claimed_role: interactive
 - `cloudflare/SKILL.md:3` says "Use for any Cloudflare development task", so it competes with its 10 siblings (verified: `head -8` of each SKILL.md).
 - 7 dirs under `cloudflare/references/` duplicate a sibling skill (verified, `wc -l`: 6,254 lines total):
   - `agents-sdk` (832) -> `agents-sdk` skill
-  - `durable-objects` (959) -> `durable-objects` skill
+  - `durable-objects` (949) -> `durable-objects` skill
   - `sandbox` (847) -> `sandbox-sdk` skill
   - `wrangler` (954) -> `wrangler` skill
   - `turnstile` (1,038) -> `turnstile-spin` skill
@@ -35,7 +35,7 @@ claimed_role: interactive
 ## Context
 
 - Source of this work: `dev/quality/skill-review-2026-09-28/batch5.md` items 1 and 3, `cloudflare` recommendation 1 (line 52): narrow the description to a router, then replace the duplicated dirs with pointers to the siblings.
-- Inbound references to the 7 dirs (verified by grep): only `cloudflare/SKILL.md` Product Index rows (lines 156, 187, 232, 239, 255, 256) plus historical review notes in `dev/quality/`.
+- Inbound references to the 7 dirs (verified by grep): in `cloudflare/SKILL.md` only (frontmatter `references:` key line 8, decision trees lines 49, 69, 109 and the bare `<dir>/` forms, Product Index rows 156, 187, 210, 232, 239, 255, 256), plus historical review notes in `dev/quality/`.
 - The Product Index and decision trees in `cloudflare/SKILL.md` stay; only rows for removed dirs change.
 
 ## Solution
@@ -52,7 +52,7 @@ claimed_role: interactive
 ## Test plan
 
 - [ ] `python3 skill-conventions/scripts/skill_score.py --check dev/quality/skill-scores.json` passes (scores must not drop; `cloudflare` description is rewritten).
-- [ ] No dangling links: grep for `references/(agents-sdk|durable-objects|sandbox|wrangler|turnstile|email-routing|email-workers)/` outside `dev/quality/` finds nothing.
+- [ ] No dangling links: grep for `(agents-sdk|durable-objects|sandbox|wrangler|turnstile|email-routing|email-workers)/` in `cloudflare/SKILL.md` finds only sibling-skill pointers, and `references/<dir>/` paths appear nowhere outside `dev/quality/`.
 - [ ] CI checks (markdown lint, identifier scan, skill quality, tests) are green on the PR.
 
 ## Done criteria
