@@ -1,5 +1,5 @@
 ---
-status: In Progress
+status: Done
 scheduled: 2026-12-07
 estimation: 2
 source: owner request 2026-11-21 (decision d142), job 1353
@@ -24,3 +24,17 @@ description: Context files are named n<k>-r<job>-t<taskid>-<slug>.md; update eve
 - Legacy accepted silently, never renamed: `n<k>-j<job>-<slug>[-t<taskid>].md`, `n<k>-<slug>[-T<taskid>].md`, `j<n>-...`, `r<n>-...`, `k<n>-...`.
 - `ledger.sh ctxname <file>` parses a name into its parts (tested); the `next add` warning stays a prefix test on `<ref>-`.
 - A Next item's context file starts with cmd-clickable pointers (`file://` URL lines) to its source task file.
+
+## Closed (2026-12-11)
+
+- Shipped before this close: b0840fa `feat(hud): context files are named n<k>-r<job>-t<taskid>-<slug>.md` (ledger.sh header, warning, `ctxname`, `hud/scripts/ledger.md`, `hud/README.md`, `tests/ledger.bats`) and cc2cef2 `docs(persona)` (`agent-pairing/assets/ccxp-agent.md`); both on `main`.
+- Verified 2026-12-11: `bats tests/ledger.bats` has 0 `not ok`, including tests 22, 24, 26, 27, 28 (new grammar, warning text, `ctxname`, legacy names); grep finds no stale `n<k>-j<job>` form outside the stated legacy-accepted lines.
+- Out of scope held: no renames, no version bump, no release.
+- Follow-ups filed: none.
+
+## Skills invoked
+
+- TDD (`superpowers:test-driven-development`): no — docs-class close; code landed earlier with tests
+- Verification (`superpowers:verification-before-completion`): yes — test run and grep above
+- Systematic debugging (`superpowers:systematic-debugging`): no — didn't get stuck
+- Receiving code review (`superpowers:receiving-code-review`): no — no review comments
