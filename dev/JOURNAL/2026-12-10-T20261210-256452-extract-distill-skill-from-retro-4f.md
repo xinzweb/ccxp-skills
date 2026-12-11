@@ -30,6 +30,7 @@ Design approved in-conversation 2026-12-10 (owner request, job 1918); no separat
 - Shipped in the `/distill` PR (claimed in #17). `distill/SKILL.md` forms: `review` (default), `d<n>`, `apply [d<n>]`.
 - `retro/scripts/persona-review.sh` moved to `distill/scripts/persona-review.sh` (new `--ref dN` filter); the old path stays as a wrapper. `/retro` Phase 4f now calls `/distill`.
 - Docs: `agent-pairing/decisions.md`, `concepts.md`, `SKILL.md`; README table and count (58). Tests: `tests/persona_review.bats` renamed to `tests/distill.bats` plus `--ref` and wrapper cases; score baseline for `distill` is 100.
+- Quality regression (shellcheck_info): the moved persona-review.sh counts as a new file, its existing info-level findings predate this change.
 - T20261124-607534 (enforced-by pipeline) is referenced, not closed: its script half is in the moved script and now documented under `/distill`.
 
 ## Skills invoked
