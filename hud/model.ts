@@ -1,6 +1,6 @@
 // ccxp-hud model: pure snapshot + band layout. No `$`, so it is unit-testable.
 
-import type { ApConfig, ApStats, Behind, Bus, Autopilot, Ci, CiState, Field, HelperData, HudConfig, JobStats, Jobs, Issues, Ledger, Nightly, PluginVersion, Queue, Snapshot, Trend, TrendRow } from '../types'
+import type { ApConfig, ApStats, Behind, Bus, Autopilot, Ci, CiState, Field, HelperData, HudConfig, JobStats, Jobs, Issues, Ledger, Nightly, PluginVersion, Queue, Rca, RcaState, Snapshot, Trend, TrendRow } from '../types'
 
 export type { Autopilot, Ci, HelperData, Jobs, Snapshot }
 
@@ -220,6 +220,28 @@ export function parseHelper(stdout: string): HelperData | null {
       nightly = { red: Math.min(31, Math.floor(o.red)), ...(green !== undefined ? { green } : {}), strip: o.strip }
     }
   }
+  const rc = r.rca
+  let rca: Rca | null = null
+  if (typeof rc === 'object' && rc !== null && !Array.isArray(rc)) {
+    // Untrusted: known states only, plain run id and workflow text (else empty), a Slack-style ts, whole non-negative numbers;
+    // the counts are made consistent (done <= total, unhandled <= total - done). Nothing else is ever drawn.
+    const o = rc as Record<string, unknown>
+    const states: readonly string[] = ['reported', 'running', 'done', 'unhandled']
+    const whole = (v: unknown, max: number): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.min(Math.floor(v), max) : 0)
+    const plain = (v: unknown): string => (typeof v === 'string' && /^[A-Za-z0-9._ /-]{1,80}$/.test(v) ? v : '')
+    if (typeof o.total === 'number' && Number.isFinite(o.total) && o.total > 0) {
+      const items = (Array.isArray(o.items) ? o.items : []).flatMap((x: unknown) => {
+        const e = x as Record<string, unknown> | null
+        if (typeof e !== 'object' || e === null || Array.isArray(e)) return []
+        if (typeof e.ts !== 'string' || !/^\d{1,12}\.\d{1,9}$/.test(e.ts)) return []
+        if (typeof e.state !== 'string' || !states.includes(e.state)) return []
+        return [{ ts: e.ts, run: plain(e.run), workflow: plain(e.workflow), state: e.state as RcaState, age: whole(e.age, 525600) }]
+      }).slice(0, 20)
+      const total = whole(o.total, 99999)
+      const done = Math.min(whole(o.done, 99999), total)
+      rca = { total, done, unhandled: Math.min(whole(o.unhandled, 99999), total - done), items }
+    }
+  }
   const is = r.issues
   let issues: Issues | null = null
   if (typeof is === 'object' && is !== null && !Array.isArray(is)) {
@@ -335,6 +357,7 @@ export function parseHelper(stdout: string): HelperData | null {
     queue,
     ci,
     nightly,
+    rca,
     issues,
     trend,
     bus,

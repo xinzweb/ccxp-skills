@@ -51,6 +51,8 @@ export type HudConfig = {
   issues?: IssuesConfig
   /** Weekly trend row (queue, support, autopilot; see "Trend band" in hud/README.md); undefined means on, `false` hides it and stops the lookup. */
   trend?: boolean
+  /** Minutes an alert may stay `reported` or `unhandled` before the RCA data counts it as unhandled (0 to 1440); default 30. */
+  rcaGraceMinutes: number
 }
 
 /** Rolling-24h and lifetime autopilot progress (`autopilot-state.sh stats`); absent when there is nothing to show. */
@@ -171,6 +173,21 @@ export type Nightly = {
   strip: string
 }
 
+/** RCA state of one Slack failure alert (alerts-due.sh record). */
+export type RcaState = 'reported' | 'running' | 'done' | 'unhandled'
+
+/** RCA progress of the Slack failure alerts of the last 7 days (hud-rca.sh, from the local alert-state file; no Slack on the render path). */
+export type Rca = {
+  /** Alerts in the last 7 days. */
+  total: number
+  /** Alerts in state `done`; never above total. */
+  done: number
+  /** Alerts `reported` or `unhandled` for longer than the grace (`rcaGraceMinutes`); never above total - done. */
+  unhandled: number
+  /** Newest first, at most 20. `run` and `workflow` are empty when unknown; `age` is whole minutes since the alert. */
+  items: { ts: string; run: string; workflow: string; state: RcaState; age: number }[]
+}
+
 /** One weekly-trend line (hud-trend.sh): `short` for the band, `full` for details. Only the helper's text is ever drawn. */
 export type TrendRow = { key: 'queue' | 'support' | 'ap'; label: string; short: string; full: string }
 export type Trend = { rows: TrendRow[] }
@@ -264,6 +281,8 @@ export type HelperData = {
   ci: Ci | null
   /** Nightly last-7-days strip and 30-day green and red day counts (cached by the helper), null when unknown. */
   nightly: Nightly | null
+  /** RCA progress of the Slack failure alerts (local alert-state file); null when there is nothing to show. */
+  rca: Rca | null
   /** Customer-issue stats; null when not configured or unknown. */
   issues: Issues | null
   /** Weekly trend lines (cached by the helper); null or absent when off or unknown. */

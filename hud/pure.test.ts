@@ -2402,3 +2402,43 @@ test('trend: details has a TREND section with the full line per domain, one row 
   expect(rows.slice(i, i + 3).map(r => r.slice(10))).toEqual(TREND_ROWS.map(r => r.full))
   expect(rows.find(r => r.startsWith('TREND'))).toContain('Queue   172 ▇▇▆▆▅▅*')
 })
+
+test('rca: parseHelper keeps a consistent, validated rca object and hides anything unusable', async () => {
+  const r = (x: unknown) => parseHelper(JSON.stringify({ ...BASE, rca: x }))!.rca
+  const item = (over = {}) => ({ ts: '1731500000.123456', run: '123456', workflow: 'build.yml', state: 'reported', age: 45, ...over })
+  expect(r({ total: 2, done: 1, unhandled: 1, items: [item(), item({ state: 'done', ts: '1731400000.000100' })] })).toEqual({
+    total: 2, done: 1, unhandled: 1, items: [item(), item({ state: 'done', ts: '1731400000.000100' })],
+  })
+  // each state is accepted, an unknown one drops the item only
+  for (const s of ['reported', 'running', 'done', 'unhandled']) expect(r({ total: 1, done: 0, unhandled: 0, items: [item({ state: s })] })!.items[0]!.state).toBe(s)
+  expect(r({ total: 1, done: 0, unhandled: 0, items: [item({ state: 'bogus' }), item({ ts: 'x' }), 'str', null, [], item()] })!.items).toEqual([item()])
+  // empty run and workflow are fine; hostile text becomes empty, the item stays
+  expect(r({ total: 1, done: 0, unhandled: 0, items: [item({ run: '', workflow: '' })] })!.items[0]).toMatchObject({ run: '', workflow: '' })
+  expect(r({ total: 1, done: 0, unhandled: 0, items: [item({ run: '1;rm -rf', workflow: '\u001b[31mx' })] })!.items[0]).toMatchObject({ run: '', workflow: '' })
+  // counts are made consistent and non-negative
+  expect(r({ total: 3, done: 9, unhandled: 9, items: [] })).toMatchObject({ total: 3, done: 3, unhandled: 0 })
+  expect(r({ total: 3, done: 1, unhandled: 9, items: [] })).toMatchObject({ done: 1, unhandled: 2 })
+  expect(r({ total: 3, done: -1, unhandled: 'x', items: [] })).toMatchObject({ done: 0, unhandled: 0 })
+  expect(r({ total: 2.9, done: 0, unhandled: 0, items: [item({ age: -5 })] })).toMatchObject({ total: 2, items: [{ age: 0 }] })
+  // at most 20 items; a missing or non-array items list is an empty list
+  expect(r({ total: 30, done: 0, unhandled: 0, items: Array.from({ length: 30 }, () => item()) })!.items).toHaveLength(20)
+  expect(r({ total: 1, done: 0, unhandled: 0 })!.items).toEqual([])
+  expect(r({ total: 1, done: 0, unhandled: 0, items: 'x' })!.items).toEqual([])
+  // not an object, no alerts, or a bad total: null
+  for (const bad of [null, 'x', 5, [], {}, { total: 0 }, { total: '3' }, { total: -1 }, { total: NaN }]) expect(r(bad)).toBeNull()
+  expect(parseHelper(JSON.stringify(BASE))!.rca).toBeNull() // an older helper has no rca key
+})
+
+test('config: rcaGraceMinutes defaults to 30, is rounded and clamped into 0..1440, non-numbers are ignored', async () => {
+  expect(DEFAULTS.rcaGraceMinutes).toBe(30)
+  const g = (t: string) => mergeConfig(parseConfigText(t), {}).rcaGraceMinutes
+  expect(g('{}')).toBe(30)
+  expect(g('{"rcaGraceMinutes": 10}')).toBe(10)
+  expect(g('{"rcaGraceMinutes": 12.6}')).toBe(13)
+  expect(g('{"rcaGraceMinutes": 0}')).toBe(0)
+  expect(g('{"rcaGraceMinutes": -5}')).toBe(0)
+  expect(g('{"rcaGraceMinutes": 99999}')).toBe(1440)
+  expect(g('{"rcaGraceMinutes": "10"}')).toBe(30)
+  expect(g('{"rcaGraceMinutes": null}')).toBe(30)
+  expect(mergeConfig(parseConfigText('{"rcaGraceMinutes": 10}'), parseConfigText('{"rcaGraceMinutes": 20}')).rcaGraceMinutes).toBe(20)
+})
