@@ -1,11 +1,14 @@
 ---
-status: Open
+status: In Progress
 estimation: 2
 blocks: [T20261124-444596]
 blocked-by: T20261124-315192
 source: owner request 2026-11-24 (decision d155), epic E2
 related: [T20261124-444596]
 description: Turn autopilot SKILL.md Phase 3 and 4 deterministic classification and housekeeping dispatch prose into tested scripts
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261124-870400: autopilot Phase 3/4 classification and housekeeping dispatch into scripts
