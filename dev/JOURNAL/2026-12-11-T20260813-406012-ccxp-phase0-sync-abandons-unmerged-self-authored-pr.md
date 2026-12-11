@@ -73,7 +73,7 @@ to be abandoned.
 |---|---|---|
 | `ccxp/scripts/sync-and-prune-branches.sh` | step 1a | new guard before `git checkout main` |
 | `ccxp/SKILL.md` | Phase 0 bullets | documents the warning |
-| `tests/sync_and_prune_branches.bats` | tests 15-20 | regression tests |
+| `tests/sync_and_prune_branches.bats` | tests 15-21 | regression tests |
 
 ## Done criteria
 
@@ -95,7 +95,7 @@ to be abandoned.
 ## Closed (2026-12-11)
 
 - Shipped in PR #129 (autopilot cycle job 911); CI evidence on the PR.
-- Met: all Done criteria above (tests 15-20 in `tests/sync_and_prune_branches.bats`).
+- Met: all Done criteria above (tests 15-21 in `tests/sync_and_prune_branches.bats`).
 - Quality regression (file_loc): +127 lines is the four new regression tests plus the guard block; no dead or duplicated code.
 - Follow-ups: none.
 
