@@ -25,14 +25,14 @@ Design: [customer-support-run-design.md](../docs/customer-support-run-design.md)
 ## Done criteria
 
 - [x] Private draft, chmod 600, path printed, never posts: `tests/customer_support_draft_reply.bats` ("clean text drafts", "script never invokes gh or posts").
-- [x] Lint on task ids, paths, long tokens, deny-list: same file, tests 2-8.
+- [x] Lint on task ids, paths, long tokens, deny-list: same file, the lint tests.
 - [x] Deny-list configurable, no real names in the repo (`CS_DENYLIST_FILE` / `CS_DENY_TERMS`, placeholder fixtures only): `customer-support/scripts/draft_reply.sh:20-27`.
-- [x] sha256 approval hash check: tests 9-12.
+- [x] sha256 approval hash check: the approval tests.
 
 ## Closed (2026-12-11)
 
 - Shipped in the PR titled "feat(customer-support): draft_reply.sh + deny-list lint (T20261211-367967)"; BATS with fixtures only, nothing posted anywhere.
-- Quality probe skipped for the line-count budget; code is one 130-line script with 14 tests.
+- Quality probe skipped for the line-count budget; code is one script with a BATS file (fixtures only).
 - No follow-ups filed; the `run` orchestration wiring stays with sibling sub-tasks of T20261020-131330.
 
 ## Skills invoked
