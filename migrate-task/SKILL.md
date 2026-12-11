@@ -69,15 +69,15 @@ soup beyond the one optional preview flag.
    only once it lands in the target queue.) Branch `t<id>-migrate-in`,
    commit, push, open PR, drive to merge via `/address-pr`.
 
-   **Implementation note**: `scripts/migrate.sh` implements both the
-   `--dry-run` preview and the live landing (`mt-land-destination`, T20261026-665838):
-   it clones the target's `origin` into a fresh `/tmp` dir (the local target
-   clone is read only for its origin URL), pushes `t<id>-migrate-in`, opens the
-   PR with `gh` and prints its URL. Step 7 stays with the caller after the PR
-   merges. Exit codes: 5 collision, 9 identifier refusal, 10 no origin or
-   clone failure, 11 branch already on origin, 12 `lint_tasks.py` rejection,
-   13 push or PR failure. Tests: `tests/migrate_task.bats` (bare-repo origin,
-   mocked `gh`).
+   **Implementation note**: `scripts/migrate.sh` does the live landing
+   (`mt-land-destination`) as well as `--dry-run`:
+   - Clones the target's `origin` into a fresh `/tmp` dir (the local target
+     clone is read only for its origin URL), pushes `t<id>-migrate-in`, opens
+     the PR with `gh`, prints its URL. Step 7 stays with the caller.
+   - Exit codes: 5 collision, 9 identifier refusal, 10 no origin or clone
+     failure, 11 branch already on origin, 12 `lint_tasks.py` rejection,
+     13 push or PR failure.
+   - Tests: `tests/migrate_task.bats` (bare-repo origin, mocked `gh`).
 7. **Then remove from source**: `git mv` the file to
    `dev/JOURNAL/<today>-T<id>-<slug>.md`, set `status: Done` (matching
    `lifecycle.md`'s Status Flow enum — no `Closed` value exists), stamp
