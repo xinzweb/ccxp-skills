@@ -10,7 +10,10 @@
 #                            and re-check the age while holding it, so a lock a peer just re-took is left alone
 #                            (only a holder that outlives <max-age> and releases inside that re-check window can lose it)
 # lock_acquire <lock> <max-age> <tries> <pause>
-#                            lock_try, breaking a stale lock, retrying <tries> times <pause> seconds apart
+#                            lock_try, breaking a stale lock, retrying every <pause> seconds until a wall-clock deadline of
+#                            <tries> x <pause> seconds (rounded up; a slow sleep or process start cannot shorten the wait).
+#                            CCXP_LOCK_WAIT_SCALE=<n> multiplies the deadline and <max-age> (CI sets it: loaded runners
+#                            stretch every critical section; see tests/lock.bats)
 # lock_release <lock>        remove the lock if it is still ours (it holds our pid)
 # A legacy directory lock (older versions used mkdir) is treated like any lock: held, and removed once stale.
 
@@ -36,11 +39,15 @@ lock_break_stale() {
 }
 
 lock_acquire() {
-  local lock="$1" max="$2" tries="$3" pause="$4" i=0
+  local lock="$1" max="$2" tries="$3" pause="$4" scale="${CCXP_LOCK_WAIT_SCALE:-1}" budget deadline
+  [[ "$scale" =~ ^[1-9][0-9]*$ ]] || scale=1
+  max=$(( max * scale ))
+  budget="$(awk -v t="$tries" -v p="$pause" -v s="$scale" 'BEGIN { b = t * p * s; printf "%d", (b == int(b)) ? b : int(b) + 1 }')"
+  deadline=$(( $(date +%s) + budget ))
   mkdir -p "$(dirname "$lock")" 2>/dev/null || return 1
   until lock_try "$lock"; do
     [ "$(lock_age "$lock")" -gt "$max" ] && lock_break_stale "$lock" "$max"
-    i=$(( i + 1 )); [ "$i" -le "$tries" ] || return 1
+    [ "$(date +%s)" -le "$deadline" ] || return 1
     sleep "$pause"
   done
 }

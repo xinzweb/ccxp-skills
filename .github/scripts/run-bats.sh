@@ -7,6 +7,7 @@
 #   BATS_JOBS=<n>       explicit; still clamped to the hard cap unless BATS_JOBS_FORCE=1
 #   CI=true             4 jobs (the 4-core public runner)
 #   local default       min(cpus/2, ram_mb/BATS_JOB_MB, 4), floor 1 (a laptop must stay usable)
+# CI=true also exports CCXP_LOCK_WAIT_SCALE=6 (lock wait deadline and stale age x6) unless already set.
 # Inputs for tests/mocking: BATS_CPUS, BATS_RAM_MB; budget per job: BATS_JOB_MB (default 768).
 # No memory watchdog: the RAM-bounded count is the guard; macOS has no reliable per-process
 # memory cap (no cgroups, ulimit -v ignored), and free-page counters mislead there.
@@ -47,6 +48,8 @@ function bats-jobs() {
 
 function run-bats() {
   local jobs
+  # Lock waits (_session/lock.sh) stretch under parallel load: widen their deadline and stale age on CI (T20261120-160823).
+  [[ "${CI:-}" != true ]] || export CCXP_LOCK_WAIT_SCALE="${CCXP_LOCK_WAIT_SCALE:-6}"
   jobs="$(bats-jobs)"
   if (( jobs > 1 )) && command -v parallel >/dev/null 2>&1; then
     echo "run-bats: --jobs $jobs" >&2
