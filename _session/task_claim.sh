@@ -106,6 +106,10 @@ _TC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=/dev/null
 source "$_TC_DIR/_lib.sh"   # identity helpers: session_machine, session_clone_path
 # shellcheck source=/dev/null
+source "$_TC_DIR/lock.sh"         # lock_acquire, for the claimant cache
+# shellcheck source=/dev/null
+source "$_TC_DIR/claimant-cache.sh"  # reverse lookup, T20261012-342180
+# shellcheck source=/dev/null
 source "$_TC_DIR/claimant-id.sh"  # claimant_id + claimant_is_current_shape — the
                                   # ONE definition of the claimant identity,
                                   # shared with hud-lib.sh
@@ -593,6 +597,14 @@ _tc_clear_takeover_record() {
 }
 
 _tc_acquire() {
+  local _rc
+  _tc_acquire_inner "$@"; _rc=$?
+  # Remember what this id stands for on this box (informational, best-effort).
+  [ "$_rc" -eq 0 ] && claimant_cache_record "$(_tc_claimant_id 2>/dev/null)" >/dev/null 2>&1 || true
+  return "$_rc"
+}
+
+_tc_acquire_inner() {
   # acquire <task-id> [--force]. --force (T20261109-745828) is a MANUAL override
   # the owner asked for: take the task even when another claimant holds it, live
   # or not. It is never implied and no skill script passes it
@@ -1136,8 +1148,10 @@ _tc_main() {
     pr-owner)       _tc_pr_owner "$@" ;;
     verify-landed)  _tc_verify_landed "$@" ;;
     reclaimable)    _tc_reclaimable "$@" ;;
-    claimant-id)    _tc_claimant_id; printf '\n' ;;
-    *) _session_log "usage: task_claim.sh <acquire [--force]|read|release|release-others|pr-owner|verify-landed|reclaimable|claimant-id> [task-id|pr-number] [args]"; return 64 ;;
+    claimant-id)    _tc_claimant_id; printf '\n'; claimant_cache_record "$(_tc_claimant_id 2>/dev/null)" >/dev/null 2>&1 || true ;;
+    whois)          claimant_cache_whois "$@" ;;
+    claimants)      if [ "${1:-}" = "--prune" ]; then claimant_cache_prune; else claimant_cache_list; fi ;;
+    *) _session_log "usage: task_claim.sh <acquire [--force]|read|release|release-others|pr-owner|verify-landed|reclaimable|claimant-id|whois|claimants> [task-id|pr-number] [args]"; return 64 ;;
   esac
 }
 
