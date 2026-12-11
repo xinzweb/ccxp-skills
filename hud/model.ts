@@ -423,8 +423,8 @@ export function resetEpochSec(v: unknown): number | null {
 const TZ_ABBR: Record<string, string> = { 'Asia/Shanghai': 'CST', 'Asia/Hong_Kong': 'HKT', 'Asia/Tokyo': 'JST', 'Asia/Seoul': 'KST', 'Asia/Singapore': 'SGT', 'Asia/Kolkata': 'IST' }
 
 /**
- * Reset clock time in the local zone with its abbreviation: `13:55 CST`, with the weekday when the reset is not today
- * (`Thu 13:55 CST`). The abbreviation comes from the system timezone (`tz` overrides it, for tests); a zone with no
+ * Reset clock time in the local zone with its abbreviation: `13:55 CST`, with the ISO date when the reset is not today
+ * (`2026-12-17 13:55 CST`). The abbreviation comes from the system timezone (`tz` overrides it, for tests); a zone with no
  * abbreviation shows its offset (`GMT+8`). null when `resetsAt` is not a usable time.
  */
 export function formatResetClock(resetsAt: number, nowMs: number, tz?: string): string | null {
@@ -438,7 +438,7 @@ export function formatResetClock(resetsAt: number, nowMs: number, tz?: string): 
   if (/^(GMT|UTC)[+-]/.test(name)) name = abbr('en-GB')
   if (/^(GMT|UTC)[+-]/.test(name) && TZ_ABBR[zone]) name = TZ_ABBR[zone]!
   const sameDay = part('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' }) === part('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' }, new Date(nowMs))
-  return `${sameDay ? '' : `${part('en-US', { weekday: 'short' })} `}${hm}${name ? ` ${name}` : ''}`
+  return `${sameDay ? '' : `${part('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' })} `}${hm}${name ? ` ${name}` : ''}`
 }
 
 /** One subscription window as the HUD knows it: percent used and the reset epoch (seconds), either may be unknown. */
