@@ -34,7 +34,7 @@ description: Let several live Claude Code sessions on one profile use the bus, e
 
 - The umbrella adds a per-session registry (`ccxp-sessions/`, one record per live session: id, label from the repo name, repo, cwd, pid, last_seen). The bus should read it instead of keeping its own one-pid-per-name entry in `agents.json` (`_bus/bus.sh:195-217`).
 - Mapping of the options onto the registry:
-  - **A** becomes "bus address = `profile/session label`" (`home/ccxp-skills`, `home/pointer`); labels and the two-sessions-one-repo suffix come from the registry, not from the bus. Recommended by the design.
+  - **A** becomes "bus address = `profile/session label`" (`main/ccxp-skills`, `main/shop-api`); labels and the two-sessions-one-repo suffix come from the registry, not from the bus. Recommended by the design.
   - **B** (shared inbox) conflicts with repo-scoped sessions: a note for one repo could be consumed by the other session. Not recommended.
   - **C** (built-in messaging, bus read-only in the second session) leaves the reported bug in place and depends on ListAgents reaching the other session. Fallback only.
 - The one-live-session check (`_bus/bus.sh:204-206`) turns into "this label is held by a live pid", which the registry's label allocation already answers.

@@ -77,7 +77,7 @@ Legend: SC = shared-correct (profile-wide on purpose), SS = needs session or rep
   - Why a directory and not one `sessions.json`: heartbeats run on every prompt, and a single shared file would make every heartbeat a locked read-modify-write; one owner per file needs no lock, only label allocation does.
 - **Record**: `{"schema":1,"session":"id","label":"ccxp-skills","repo":"xinzweb/ccxp-skills","cwd":"/abs/path","pid":1234,"pid_start":"Fri Dec 11 09:00:00 2026","started_at":"...","last_seen":"...","aliases":["older-session-id"]}`.
 - **Register** at SessionStart (`startup|resume`), **heartbeat** (`last_seen`) at UserPromptSubmit and Stop; the same hook entries that call `bus.sh deliver` today (`hooks/hooks.json:20-35`, `:60-67`) call `session.sh touch`.
-- **Label**: repo basename; when another live session has the same repo, add a numeric suffix (`pointer`, `pointer-2`), allocated under `ccxp-sessions/.lock` (`_session/lock.sh`) and never changed for the life of the session.
+- **Label**: repo basename; when another live session has the same repo, add a numeric suffix (`shop-api`, `shop-api-2`), allocated under `ccxp-sessions/.lock` (`_session/lock.sh`) and never changed for the life of the session.
 - **Live** = pid alive and `pid_start` matches (guards pid reuse). Dead records older than 7 days are swept at register time.
 - **`/clear` and `/resume`** change `session_id` under the same process; a record with the same pid and cwd is updated in place and the old id is kept in `aliases` (the same rule as `_bus/bus.sh:203`).
 - **Resolve** (`session.sh whoami`), first hit wins:
@@ -102,12 +102,12 @@ Legend: SC = shared-correct (profile-wide on purpose), SS = needs session or rep
 
 - **New fields**: `repo` and `session` (session id) plus `session_label` for display on running rows; `repo` on next, done, parked and threads. Written from `session.sh whoami` at `start`, `next add`, `park`, `thread add`.
 - **Default view**: `reply`, `render`, `show`, `thread list`, `check` and the HUD jobs cell filter to rows whose `repo` equals this session's repo or is empty (cross-repo or not yet assigned).
-  - A footer line gives the rest: `+4 in other sessions (pointer: 3 next, 1 running)`.
+  - A footer line gives the rest: `+4 in other sessions (shop-api: 3 next, 1 running)`.
   - Flags: `--repo name`, `--all`, `--mine` (default when two or more sessions are live).
   - With one live session or no registry the output is byte-identical to today, no footer.
 - **`check`** must use the same filtered view, otherwise every draft reply reports the other repo's items as MISSING.
 - **`thread default`** counts waiting threads inside the scope, so two repos each with one waiting thread no longer give exit 3.
-- **Reconcile safety**: `reconcile --alive` only considers rows whose `session` is the caller's. Rows of another live session are skipped and counted ("3 rows belong to live session pointer, not touched"). Rows whose session is dead are orphans: reported only to a session on the same repo (or shown, never auto-resumed, when none is live). Rows with no `session` (legacy) are reported only when no other session is live, which is today's behavior.
+- **Reconcile safety**: `reconcile --alive` only considers rows whose `session` is the caller's. Rows of another live session are skipped and counted ("3 rows belong to live session shop-api, not touched"). Rows whose session is dead are orphans: reported only to a session on the same repo (or shown, never auto-resumed, when none is live). Rows with no `session` (legacy) are reported only when no other session is live, which is today's behavior.
 - **Locking**: every ledger write goes through `ledger-with-lock "$(ledger-file).lock"` (the helper already exists, `hud/scripts/ledger.sh:605`). New `ledger.sh job next` reserves the next job number under that lock and writes a placeholder; the persona uses it instead of reading `next_job` from `show`. `ref next` is already a read-modify-write and gets the same lock. Renders stay best-effort.
 - **Done cap**: keep 20 per repo rather than 20 overall, so one busy repo does not evict the other's history.
 
@@ -133,9 +133,9 @@ Legend: SC = shared-correct (profile-wide on purpose), SS = needs session or rep
 ### 6. Impact on T20261211-135660 (bus)
 
 - The registry is the address book the bus lacks: the bus asks `session.sh list` instead of keeping its own one-pid-per-name `agents.json` entry.
-- Option A (per-session sub-address) maps directly: address = `profile/label` (`home/ccxp-skills`, `home/pointer`), label from the registry, inbox `inbox/home/pointer.jsonl`.
-  - Recommended: A, with bare `--to home` delivered to the profile's oldest live session (the "primary") unless the owner chooses broadcast.
-- Option B (one shared inbox) conflicts with the scoping above: a note for the pointer repo could be consumed by the ccxp-skills session. Not recommended.
+- Option A (per-session sub-address) maps directly: address = `profile/label` (`main/ccxp-skills`, `main/shop-api`), label from the registry, inbox `inbox/main/shop-api.jsonl`.
+  - Recommended: A, with bare `--to main` delivered to the profile's oldest live session (the "primary") unless the owner chooses broadcast.
+- Option B (one shared inbox) conflicts with the scoping above: a note for the shop-api repo could be consumed by the ccxp-skills session. Not recommended.
 - Option C (built-in messaging for same profile) stays a fallback only: it does not cover a session that has no ListAgents entry, and it leaves the bus off in the second session, which is the reported bug. Not recommended as the main path.
 - Registration stops being the guard: the one-live-session check (`_bus/bus.sh:204-206`) becomes "label taken by a live pid", which the registry's label allocation already answers.
 
@@ -186,7 +186,7 @@ Legend: SC = shared-correct (profile-wide on purpose), SS = needs session or rep
 - [ ] Registry unit tests (bats): label suffix for two sessions on one repo, pid reuse, `/clear` alias, sweep, whoami fallbacks in order.
 - [ ] Ledger bats: two scripted writers racing `job next` and `next add` lose nothing and issue unique numbers.
 - [ ] Ledger bats: reconcile with session A's rows and session B's alive list returns nothing for A.
-- [ ] Migration bats: schema 4 fixture with invented rows (a pointer-like repo B item and a ccxp-skills-like repo A item) is filtered per session; unscoped rows show in both.
+- [ ] Migration bats: schema 4 fixture with invented rows (a shop-api-like repo B item and a ccxp-skills-like repo A item) is filtered per session; unscoped rows show in both.
 - [ ] Single-session golden test: `reply`, `render`, `show` output unchanged with no registry.
 - [ ] Manual end-to-end after merge: two real sessions on one profile, check the HUD chip, `reply`, and a bus note to each label.
 
@@ -202,7 +202,7 @@ Legend: SC = shared-correct (profile-wide on purpose), SS = needs session or rep
 
 ## Open questions (owner decisions; none decided here)
 
-- Q1. Label rule for two sessions on one repo: numeric suffix (`pointer-2`, recommended), worktree name, or pid.
+- Q1. Label rule for two sessions on one repo: numeric suffix (`shop-api-2`, recommended), worktree name, or pid.
 - Q2. Orphan rows (owning session dead): report to a same-repo session only (recommended), to any session, or never auto-resume.
 - Q3. Unscoped legacy rows: show in every session marked `(unscoped)` (recommended), or hide until assigned.
 - Q4. Default view when two or more sessions are live: this repo only (recommended) or everything with other repos dimmed.
@@ -210,7 +210,7 @@ Legend: SC = shared-correct (profile-wide on purpose), SS = needs session or rep
 - Q6. Cross-repo threads and Next items: allow an empty `repo` meaning "show everywhere" (recommended), or force a repo.
 - Q7. Alerts duty: oldest live session (recommended) or whichever session checks first.
 - Q8. Authz stays profile-wide (recommended, as in the brief); do any keys, such as tagging or pushing artifacts, need a per-repo override later?
-- Q9. Bus questions inherited from T20261211-135660: what a bare `--to home` means with several sessions live (primary recommended, broadcast, or refuse and list), and whether option A is chosen.
+- Q9. Bus questions inherited from T20261211-135660: what a bare `--to main` means with several sessions live (primary recommended, broadcast, or refuse and list), and whether option A is chosen.
 
 ## Closed (YYYY-MM-DD)
 
