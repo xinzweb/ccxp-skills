@@ -49,6 +49,7 @@ claimant_cache_record() {
   repo="$(_cc_repo_slug "$path")"
   branch="$(git -C "$path" symbolic-ref --short -q HEAD 2>/dev/null || true)"
   case "$repo$branch" in *$'\t'*|*$'\n'*) repo=""; branch="" ;; esac
+  repo="${repo:--}"; branch="${branch:--}"   # '-' placeholder: empty fields would collapse on read (tab is IFS whitespace)
   now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   ( umask 077; mkdir -p "$dir" ) 2>/dev/null || return 1
   lock="$file.lock"

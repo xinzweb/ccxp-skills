@@ -139,3 +139,19 @@ setup() {
   run bash "$TC" acquire T20261212-222222
   [ "$status" = 0 ]
 }
+
+@test "a clone with no origin and no branch round-trips through whois, list and prune" {
+  local bare="$BATS_TEST_TMPDIR/bare"
+  mkdir -p "$bare"
+  git -C "$bare" init -q
+  git -C "$bare" checkout -q --detach 2>/dev/null || true
+  local bid; bid="$(claimant_id "$bare")"
+  claimant_cache_record "$bid" "$bare"
+  [ "$(awk -F'\t' 'NF==5' "$CACHE" | wc -l)" = 1 ]
+  run claimant_cache_whois "$bid"
+  [[ "$output" == *"repo=- "* ]]
+  [[ "$output" == *"last_seen=20"* ]]
+  run claimant_cache_prune
+  [ "$output" = 0 ]
+  [ "$(awk -F'\t' 'NF==5' "$CACHE" | wc -l)" = 1 ]
+}
