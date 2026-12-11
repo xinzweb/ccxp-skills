@@ -312,9 +312,11 @@ mode() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
   run bash -c '
     . "'"$BUS"'"
     export BUS_SEND_TRIES=5000
+    # integrity test, not the cap test (see "a full mailbox refuses"): a starved reader must not trip mailbox-full
+    export BUS_FULL_NOTES=100000 BUS_FULL_BYTES=1000000000
     CCXP_PROFILE_DIR="'"$P"'/prof-home"
     for w in 1 2 3 4; do
-      ( for i in $(seq 1 '"$N"'); do bus_cmd_send --to work "w$w-$i" >/dev/null || echo FAIL; done ) &
+      ( for i in $(seq 1 '"$N"'); do e="$(bus_cmd_send --to work "w$w-$i" 2>&1 >/dev/null)" || echo "FAIL w$w-$i: $e"; done ) &
     done
     CCXP_PROFILE_DIR="'"$P"'/prof-work"; export BUS_MAX_NOTES=500 BUS_MAX_CHARS=1000000 BUS_DELIVER_TRIES=2000
     out="'"$BATS_TEST_TMPDIR"'/ids"; : > "$out"
@@ -324,7 +326,7 @@ mode() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
     wait
   '
   [ "$status" -eq 0 ]
-  [[ "$output" != *FAIL* ]]
+  if [[ "$output" == *FAIL* ]]; then echo "# send failures: $(grep -c FAIL <<<"$output"); first: $(grep -m1 FAIL <<<"$output")" >&3; false; fi
   [ "$(wc -l < "$(inbox work)" | tr -d ' ')" = $((4 * N)) ]
   [ "$(jq -c . "$(inbox work)" | wc -l | tr -d ' ')" = $((4 * N)) ]
   [ "$(wc -l < "$BATS_TEST_TMPDIR/ids" | tr -d ' ')" = $((4 * N)) ]
