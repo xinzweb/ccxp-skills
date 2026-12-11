@@ -1,11 +1,13 @@
 ---
-status: Open
-scheduled: 2026-12-14
+status: In Progress
+scheduled: 2026-12-07
 estimation: 2
 type: feature
 source: follow-up of T20261020-260751 (self-isolation shipped for /drive, /address-pr, /autopilot)
 related: [T20261020-260751, T20261211-255564]
 description: give /land (/gcpr), /stage, /claim and /ipm the same worktree self-isolation as /drive
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
 ---
 
 # T20261211-270773: Self-isolate /land, /stage, /claim and /ipm write paths
