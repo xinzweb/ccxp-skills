@@ -529,8 +529,9 @@ sl-queue-materialize() {
 #             marker: the title starts with `EPIC` / contains `— EPIC`, or the status has the
 #             standalone word EPIC. Free-text "umbrella"/"epic" is NOT a signal (product
 #             terms and prose misfire). Plain members of a dev/EPICS epic stay takeable.
-#   blocked   `Blocked by T<id>` while that blocker is still in dev/TODO/ (a dependency; a resolved
-#             "Blocked by" is not blocked). The old status words BLOCKED / SUPERVISED / needs manual /
+#   blocked   an open dependency: a `depends_on:` entry, or the legacy `Blocked by T<id>` status, naming a
+#             task that is still in dev/TODO/; or a task named in an open task's legacy `blocks:` line
+#             (compat reader). A resolved dependency is not blocked. The old status words BLOCKED / SUPERVISED / needs manual /
 #             sign-off are no longer a bucket: such a task counts as claimed or ready like any other.
 #             Nothing is derived from any marker text (T20261102-296642).
 #   claimed   `claimed_by:` set to a clone other than this one / the autopilot clone
@@ -585,17 +586,33 @@ _sl-queue-json() {
   local info=""
   if [ "${#files[@]}" -gt 0 ]; then
     info=$(awk '
-      function flush() { if (id != "") printf "%s\t%s\t%s\t%s\t%s\n", id, status, claimed, title, kids; id = "" }
-      FNR == 1 { flush(); n = 0; status = claimed = title = ""; kids = 0
+      function flush() { if (id != "") printf "%s\t%s\t%s\t%s\t%s\t%s\n", id, status, claimed, title, kids, deps; id = "" }
+      FNR == 1 { flush(); n = 0; status = claimed = title = deps = ""; kids = 0; indep = 0
         id = FILENAME; sub(/^.*\//, "", id); if (match(id, /^T[0-9]+-[0-9]+/)) id = substr(id, RSTART, RLENGTH); else id = "" }
       /\r$/ { sub(/\r$/, "") }
       $0 == "---" && n < 2 { n++; next }
+      n == 1 && /^depends_on:/ { indep = 1; v = $0; sub(/#.*$/, "", v); deps = deps " " v; next }
+      n == 1 && indep && /^[ \t]*-/ { v = $0; sub(/#.*$/, "", v); deps = deps " " v; next }
+      n == 1 && indep && /^[ \t]*(#.*)?$/ { next }
+      n == 1 && indep { indep = 0 }
       n == 1 && /^status:/ { v = $0; sub(/^status:[ \t]*/, "", v); gsub(/\t/, " ", v); status = v; next }
       n == 1 && /^claimed_by:/ { v = $0; sub(/^claimed_by:[ \t]*/, "", v); gsub(/[ \t]+$/, "", v); if (v ~ /^(null|~|"")$/) v = ""; claimed = v; next }
       n == 1 && /^children:/ { kids = 1; next }
       n >= 2 && title == "" && /^# / { title = $0; gsub(/\t/, " ", title) }
       END { flush() }' "${files[@]}" 2>/dev/null) || info=""
   fi
+  # ids named by an open task's legacy `blocks:` line (flow or list form): those tasks are blocked too
+  local lblocks="" tf
+  for tf in "$todo"/T*.md; do
+    [ -f "$tf" ] || continue
+    lblocks+=$(tr -d '\r' < "$tf" | awk '
+      NR == 1 && $0 == "---" { fm = 1; next }
+      fm && $0 == "---" { exit }
+      fm && /^blocks:/ { inb = 1; sub(/#.*$/, ""); print; next }
+      fm && inb && /^[ \t]*-/ { sub(/#.*$/, ""); print; next }
+      fm && inb && /^[ \t]*(#.*)?$/ { next }
+      fm && inb { inb = 0 }' | grep -oE 'T[0-9]+-[0-9]+' || true)$'\n'
+  done
   local parents; parents=$(cat "$src_root"/dev/EPICS/E*.md 2>/dev/null \
     | grep -iE '^[*_ ]*parent( design task)?[*_ ]*:' | sed -E 's/^[^T]*(T[0-9]+-[0-9]+).*/\1/' | grep -E '^T[0-9]+-[0-9]+$' || true)
   local open_ids; open_ids=$(ls "$todo" 2>/dev/null | grep -oE '^T[0-9]+-[0-9]+' || true)
@@ -613,15 +630,16 @@ _sl-queue-json() {
   me1=$(sl-clone-id "$repo_root")
   ap_clone=$(printf '%s' "$state" | jq -r '.clone' 2>/dev/null) || ap_clone=""
   [ -z "$ap_clone" ] || [ ! -d "$ap_clone" ] || me2=$(sl-clone-id "$ap_clone")
-  jq -n -c --arg rows "$rows" --arg info "$info" --arg open "$open_ids" --arg parents "$parents" --argjson st "$state" --argjson aph "$aph" --arg me1 "$me1" --arg me2 "$me2" --argjson extra "$extra" '
-    ($info | split("\n") | map(select(. != "") | split("\t") | {key: .[0], value: {status: (.[1] // ""), claimed: (.[2] // ""), title: (.[3] // ""), kids: ((.[4] // "0") == "1")}}) | from_entries) as $meta
+  jq -n -c --arg rows "$rows" --arg info "$info" --arg open "$open_ids" --arg parents "$parents" --arg lblocks "$lblocks" --argjson st "$state" --argjson aph "$aph" --arg me1 "$me1" --arg me2 "$me2" --argjson extra "$extra" '
+    ($info | split("\n") | map(select(. != "") | split("\t") | {key: .[0], value: {status: (.[1] // ""), claimed: (.[2] // ""), title: (.[3] // ""), kids: ((.[4] // "0") == "1"), deps: ((.[5] // "") | [scan("T[0-9]+-[0-9]+")])}}) | from_entries) as $meta
+    | ($lblocks | split("\n") | map(select(. != ""))) as $legacyBlocked
     | ($open | split("\n") | map(select(. != ""))) as $openIds
     | ($parents | split("\n") | map(select(. != ""))) as $epicParents
     | ($rows | split("\n") | map(select(. != ""))) as $ids
-    | [$ids[] | . as $id | ($meta[$id] // {status: "", claimed: "", title: "", kids: false}) as $m
+    | [$ids[] | . as $id | ($meta[$id] // {status: "", claimed: "", title: "", kids: false, deps: []}) as $m
         | ($m.status) as $s
         | (if $m.kids or ($epicParents | index($id)) != null or ($m.title | test("^# T[0-9]+-[0-9]+: EPIC\\b|— EPIC\\b")) or ($s | test("\\bEPIC\\b")) then "epic"
-           elif ([$s | scan("(?i:blocked by) (T[0-9]+-[0-9]+)") | .[0]] | any(. as $b | $openIds | index($b) != null)) then "blocked"
+           elif ([$s | scan("(?i:blocked by) (T[0-9]+-[0-9]+)") | .[0]] + $m.deps | any(. as $b | $openIds | index($b) != null)) or ($legacyBlocked | index($id)) != null then "blocked"
            elif $m.claimed != "" and $m.claimed != $me1 and $m.claimed != $me2 then "claimed"
            else "ready" end)] as $b
     | {total: ($ids | length)} + (["ready", "blocked", "epic", "claimed"] | map({key: ., value: (. as $k | $b | map(select(. == $k)) | length)}) | from_entries)

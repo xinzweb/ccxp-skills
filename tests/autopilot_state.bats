@@ -930,7 +930,8 @@ _plan() { _report "$@"; _ap plan "$BATS_TEST_TMPDIR/report.txt"; }
 @test "SKILL.md: a stalled cycle creates a hold (no bottom PR, no housekeeping agent), no marker or skip list" {
   local s="$REPO_ROOT/autopilot/SKILL.md"
   run grep -n 'Big tasks' "$s"; [ "$status" -eq 0 ]
-  run grep -n -- 'blocks: T<original-id>' "$s"; [ "$status" -eq 0 ]
+  run grep -n -F -- 'depends_on: [<sub-ids>]' "$s"; [ "$status" -eq 0 ]
+  run grep -n -F -- 'blocks: T<original-id>' "$s"; [ "$status" -ne 0 ]
   run grep -n -i 'umbrella task)' "$s"; [ "$status" -ne 0 ]
   run grep -n -- '/drive --auto-selected' "$s"; [ "$status" -eq 0 ]
   run grep -n 'autopilot-state.sh pickable' "$s"; [ "$status" -eq 0 ]
