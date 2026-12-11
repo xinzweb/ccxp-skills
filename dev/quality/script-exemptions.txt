@@ -18,3 +18,4 @@ hud	mod	Statusline mod, not a skill (no SKILL.md); its contract lives in hud/REA
 hooks	nonskill	Plugin hook scripts, not a skill.
 bus	reference	Drives the shared _bus/bus.sh, which has its own bats suite (tests/bus.bats); the skill ships no scripts of its own.
 tdd	reference	Prose-only reference skill (test-first rules); no script to test.
+diagnosing-bugs	reference	Prose-only reference skill (debugging discipline); no script to test.

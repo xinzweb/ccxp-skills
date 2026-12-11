@@ -374,11 +374,11 @@ implement stage ran as a subagent, so confirm the working-tree changes match the
 5. If the blocker is hard (can't proceed without it): stop
 6. If the blocker is soft (can work around for now): note it and continue
 
-#### Phase 3.5: If implementation gets stuck — invoke systematic-debugging
+#### Phase 3.5: If implementation gets stuck — invoke diagnosing-bugs
 
 Triggers (any of): a test won't go green after 2 fix attempts; a behavior contradicts the design's stated invariant; a pipeline fails in a way the pre-merge check can't explain; you catch yourself "trying things" rather than forming hypotheses.
 
-When triggered, invoke `superpowers:systematic-debugging` before continuing — it enforces hypothesis-driven debugging over trial-and-error. Soft trigger: invoke when the smell appears, not on every test failure.
+When triggered, invoke `ccxp-skills:diagnosing-bugs` before continuing — it enforces a feedback-loop-first, hypothesis-driven discipline over trial-and-error. Soft trigger: invoke when the smell appears, not on every test failure.
 
 #### Phase 3.6: Before declaring impl complete — invoke verification-before-completion
 
@@ -535,7 +535,7 @@ Then **append a "Skills invoked" block to the task body** before the close (Phas
 
 - TDD (`ccxp-skills:tdd`): {yes — Phase 3.0, code-class | no — docs-class}
 - Verification (`superpowers:verification-before-completion`): yes — Phase 3.6 + 7.0 + /address-pr §2.a ×{N}
-- Systematic debugging (`superpowers:systematic-debugging`): {yes — Phase 3.5 when X | no — didn't get stuck}
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): {yes — Phase 3.5 when X | no — didn't get stuck}
 - Receiving code review (`superpowers:receiving-code-review`): {yes — /address-pr §2.d, {N} pushbacks | no — no Copilot comments}
 ```
 

@@ -1,14 +1,20 @@
 ---
-status: In Progress
+status: Done
 scheduled: 2026-10-12
 estimation: 3
 source: T20260923-292618 survey
 related: T20260923-292618
-claimed_by: cc1-9f320372:cfee2880697ef807
-claimed_role: interactive
+claimed_by:
+claimed_role:
 ---
 
 # T20261001-334141: Vendor `mattpocock/skills` `diagnosing-bugs` to replace the `superpowers:systematic-debugging` soft gate
+
+## TLDR
+
+- Vendor `diagnosing-bugs` from `mattpocock/skills` as native `diagnosing-bugs/SKILL.md` (MIT, attributed).
+- Repoint `drive/SKILL.md` Phase 3.5 and the Phase 7.0 audit line to it.
+- Same pattern as PR #64 (`tdd`); standalone skill, not inline.
 
 ## Problem
 
@@ -58,14 +64,27 @@ claimed_role: interactive
 
 ## Test plan
 
-- [ ] New skill/doc renders correctly (markdown lint, frontmatter valid)
-- [ ] `drive/SKILL.md` Phase 3.5 invocation line and Phase 7.0 audit-block
-      line both updated and consistent
+- [x] New skill renders correctly: `skill_score.py diagnosing-bugs` (99) and markdown lint
+- [x] `drive/SKILL.md` Phase 3.5 and Phase 7.0 lines updated and consistent
+- [x] Skill-score ratchet, coverage check, `tests/readme_skill_count.bats`, `tests/skill_script_contract.bats`
 
 ## Done criteria
 
-- [ ] Vendored skill/doc exists at its chosen path — `file:line` TBD at
-      implementation
-- [ ] `grep -n "superpowers:systematic-debugging" drive/SKILL.md` returns
-      nothing
-- [ ] Phase 7.0 audit-block template line matches the new skill name
+- [x] Vendored skill exists at `diagnosing-bugs/SKILL.md:1` (covered by `skill_score.py --check`)
+- [x] `grep -n "superpowers:systematic-debugging" drive/SKILL.md` returns nothing (`drive/SKILL.md:377-381`)
+- [x] Phase 7.0 audit-block line names the new skill (`drive/SKILL.md:538`)
+
+## Closed (2026-12-11)
+
+- Shipped in the T20261001-334141 implementation PR (claim PR #65): new native skill `diagnosing-bugs/SKILL.md` (redaction, feedback-loop-first, minimise, ranked hypotheses, instrument, fix + regression test, cleanup), ported from `mattpocock/skills` `diagnosing-bugs` (MIT, attributed in the skill body). Scoped as a standalone skill. The upstream `scripts/hitl-loop.template.sh` helper was not vendored; the human-in-the-loop option is described in prose.
+- `drive/SKILL.md` Phase 3.5 and the Phase 7.0 audit-block line now name `ccxp-skills:diagnosing-bugs`; `grep -n "superpowers:systematic-debugging" drive/SKILL.md` returns nothing. `README.md` row and skill count (60), `dev/quality/skill-scores.json` baseline and `dev/quality/script-exemptions.txt` reference entry added; the queue entry removed.
+- Design score was 68 on pickup (done criteria unmapped); fixed in this PR to 82.
+- Policy: T20261211-286460 (Cloudflare vendored-skill policy) does not apply; native port with attribution, same as `incept` and `tdd`.
+- Not exercised: a live `/drive` dry run (manual read-through only).
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no, docs-class (prose skill; the checks were run against it afterwards)
+- Verification (`superpowers:verification-before-completion`): partial, checks run before PR
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, didn't get stuck
+- Receiving code review (`superpowers:receiving-code-review`): n/a, see PR
