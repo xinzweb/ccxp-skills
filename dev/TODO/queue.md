@@ -52,7 +52,6 @@ reprioritize.
 - [T20261211-394337](T20261211-394337-hud-rca-details-docs.md): `/hud details` rows and docs for the RCA cell
 - [T20261123-424791](T20261123-424791-hud-slack-failure-rca-progress.md): HUD shows RCA progress for each Slack-reported failure
 - [T20261124-420719](T20261124-420719-persona-move-alerts-routines-idle-wake-to-docs.md): Persona move 1: alerts, routines due, idle wake become pointers
-- [T20261211-104541](T20261211-104541-persona-move-consent.md): Persona move 5: Consent becomes a pointer
 - [T20261211-309837](T20261211-309837-persona-move-writing-a-job-prompt.md): Persona move 6: Writing a job prompt becomes a pointer
 - [T20261124-870400](T20261124-870400-autopilot-phase-3-4-prose-to-scripts.md): autopilot Phase 3/4 classification and housekeeping dispatch into scripts
 - [T20261124-444596](T20261124-444596-address-pr-gates-and-drive-phases-prose-to-scripts-survey.md): address-pr gates and drive phases: survey, then first script
