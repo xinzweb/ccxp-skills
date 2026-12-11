@@ -1,9 +1,11 @@
 ---
 name: sandbox-sdk
-description: Build sandboxed applications for secure code execution. Load when building AI code execution, code interpreters, CI/CD systems, interactive dev environments, or executing untrusted code. Covers Sandbox SDK lifecycle, commands, files, code interpreter, and preview URLs. Biases towards retrieval from Cloudflare docs over pre-trained knowledge.
+description: Build sandboxed applications on Cloudflare Workers with the Cloudflare Sandbox SDK for secure code execution. Load when building AI code execution, code interpreters, CI/CD systems, interactive dev environments, or executing untrusted code. Covers lifecycle, commands, files, code interpreter and preview URLs. Not for Docker, E2B, GitHub Actions or other non-Cloudflare sandboxes, nor for general Cloudflare Containers work (use `cloudflare`).
 ---
 
 # Cloudflare Sandbox SDK
+
+> Not for Docker, E2B, GitHub Actions or other non-Cloudflare sandboxes, or for general Cloudflare Containers work (use `cloudflare`).
 
 Build secure, isolated code execution environments on Cloudflare Workers.
 

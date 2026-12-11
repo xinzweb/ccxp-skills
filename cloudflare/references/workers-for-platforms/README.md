@@ -89,7 +89,7 @@ Worker mode?
 ## See Also
 
 - [workers](../workers/) - Core Workers runtime documentation
-- [durable-objects](../durable-objects/) - Stateful multi-tenant patterns
-- [sandbox](../sandbox/) - Alternative for untrusted code execution
+- [durable-objects](../../../durable-objects/SKILL.md) - Stateful multi-tenant patterns
+- [sandbox](../../../sandbox-sdk/SKILL.md) - Alternative for untrusted code execution
 - [Reference Architecture: Programmable Platforms](https://developers.cloudflare.com/reference-architecture/diagrams/serverless/programmable-platforms/)
 - [Reference Architecture: AI Vibe Coding Platform](https://developers.cloudflare.com/reference-architecture/diagrams/ai/ai-vibe-coding-platform/)

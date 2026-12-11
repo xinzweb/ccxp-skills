@@ -74,6 +74,6 @@ These reference files cover API shapes, code patterns, and debugging — things 
 
 ## See Also
 
-- [durable-objects](../durable-objects/) - Alternative stateful approach
+- [durable-objects](../../../durable-objects/SKILL.md) - Alternative stateful approach
 - [queues](../queues/) - Message-driven workflows
 - [workers](../workers/) - Entry point for workflow instances

@@ -169,7 +169,7 @@ Per-repo CI secret (set in each repo's GitHub settings, not locally):
 
 | Skill | Purpose |
 |-------|---------|
-| `cloudflare` | Workers, Pages, storage, AI, networking, security, IaC — general Cloudflare development |
+| `cloudflare` | Fallback router: Workers, Pages, storage, AI, networking, security, IaC references when no more specific Cloudflare skill applies |
 | `cloudflare-email-service` | Transactional email sending + routing on Cloudflare |
 | `cloudflare-one` | Zero Trust / SASE — Access, Gateway, WARP, Tunnel, DLP, CASB |
 | `cloudflare-one-migrations` | Migration assessments from other VPN/SASE stacks to Cloudflare One |
