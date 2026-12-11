@@ -96,6 +96,24 @@ class ScoreTest(unittest.TestCase):
                        tests=[("demo.bats", "run.sh")])
         self.assertIn("other.sh", r["checks"]["script_tests"]["detail"])
 
+    def test_unreferenced_script_flagged(self):
+        d = make_repo(self.root, scripts=["run.sh", "orphan.sh"],
+                      tests=[("demo.bats", "run.sh orphan.sh")])
+        found = skill_score.coverage_skill(d, self.root, {})
+        self.assertIn("unreferenced-script:orphan.sh", found)
+        self.assertNotIn("unreferenced-script:run.sh", found)  # GOOD cites it
+
+    def test_script_referenced_by_sibling_or_other_skill_is_quiet(self):
+        d = make_repo(self.root, scripts=["run.sh", "helper.sh", "ext.sh"],
+                      tests=[("demo.bats", "run.sh helper.sh ext.sh")])
+        (d / "scripts" / "run.sh").write_text("source helper.sh\n")
+        other = make_repo(self.root, name="other",
+                          skill_md=GOOD.replace("name: demo", "name: other")
+                          + "\nUses `<skills-root>/demo/scripts/ext.sh`.\n")
+        found = skill_score.coverage_skill(d, self.root, {})
+        self.assertFalse([f for f in found if f.startswith("unreferenced")])
+        self.assertTrue(other.is_dir())
+
     def test_baseline_ratchet(self):
         results = [{"skill": "a", "score": 80, "checks": {}},
                    {"skill": "b", "score": 65, "checks": {}}]
