@@ -322,8 +322,11 @@ mode() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
     out="'"$BATS_TEST_TMPDIR"'/ids"; : > "$out"
     drain() { bus_cmd_deliver --event X </dev/null | jq -r ".hookSpecificOutput.additionalContext // empty" | grep -o "<ccxp-note from=\"home\" id=\"[A-Z0-9]*\"" >> "$out"; }
     while jobs -r | grep -q .; do drain; sleep 0.3; done
-    drain
+    # deliver caps one drain at BUS_MAX_NOTES, so a loaded runner leaves a backlog: drain until a pass adds nothing
+    # (a single final drain was the flake: T20261120-160823)
     wait
+    prev=-1
+    while [ "$(wc -l < "$out" | tr -d " ")" != "$prev" ]; do prev="$(wc -l < "$out" | tr -d " ")"; drain; done; true
   '
   [ "$status" -eq 0 ]
   if [[ "$output" == *FAIL* ]]; then echo "# send failures: $(grep -c FAIL <<<"$output"); first: $(grep -m1 FAIL <<<"$output")" >&3; false; fi
