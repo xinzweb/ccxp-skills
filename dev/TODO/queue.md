@@ -110,3 +110,4 @@ reprioritize.
 - [T20261210-149036](T20261210-149036-repo-switch-one-line-reset-autoscan.md): /repo switch without /cd: one-line confirmation, reset aliases, auto-scan
 - [T20261210-433758](T20261210-433758-hub-hud-cell-and-pin-helpers.md): HUD hub cell and pin helpers (`/top --hub`, `/pin`)
 - [T20261210-270381](T20261210-270381-autopilot-follows-hub-pins.md): Member-repo autopilot follows hub pins
+- [T20261210-309253](T20261210-309253-distill-persona-review-perf.md): Fix distill persona-review.sh perf (overlap and bucket)
