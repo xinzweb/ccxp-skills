@@ -15,7 +15,7 @@ A team can point the plugin at a rule book file it owns, so the ccxp-agent perso
 
 - Config key and reader: this page (T20261211-414345).
 - Generic renderer from `ccxp-decisions.json` (`decisions.md` format): `scripts/render-rulebook.sh` (T20261211-106390), see below.
-- Pending-export marker and hook: T20261211-419206.
+- Pending-export marker and hook: `scripts/rulebook-pending.sh`, `hooks/rulebook-hook.sh` (T20261211-419206), see below.
 - Persona dispatch rule: T20261211-412627.
 
 ## The renderer
@@ -29,5 +29,14 @@ A team can point the plugin at a rule book file it owns, so the ccxp-agent perso
   - With a config only configured codes are tiers; any other prefix stays in the text and the entry lands in the untiered section (default title `Other`), last.
   - Without a config every code found is a tier, sorted in byte order (case-sensitive, so `T10` sorts before `T2`; list codes in a config for another order).
 - **Output**: entries sorted by ref number, `- **d3**: text`, with nested `Scope:` (not `global`), `Quote:` and `Enforced by:` bullets when set. No dates or counters: the same input gives byte-identical output. No decisions left means the title line only.
+
+## The pending-export marker
+
+- **Set**: `ledger.sh decision add|supersede|retire` writes `<decisions log>.rulebook-pending` (beside `ccxp-decisions.json`), only when the config key is set. Key unset: no file, no output.
+- **Surfaced**: `hooks/rulebook-hook.sh` runs at session start (`startup|resume`) and on each reply. It adds one context note per marker change telling the agent to dispatch one export job; later replies stay silent until the log changes again (a `.surfaced` stamp tracks this).
+- **Cleared**: `scripts/rulebook-pending.sh export` renders the rule book to the configured path and removes the marker; a failed render keeps it. `clear` removes it by hand; `status` prints `pending` when set.
+- **Safe**: hooks exit 0 and stay silent on any failure (no `jq`, bad input, unwritable dir).
+
+Tests: `bats tests/rulebook_pending.bats`.
 
 Tests: `bats tests/rulebook_path.bats tests/render_rulebook.bats` (synthetic fixtures `tests/fixtures/rulebook-decisions.json`, `rulebook-tiers.json`).

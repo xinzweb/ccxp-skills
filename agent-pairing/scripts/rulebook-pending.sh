@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# rulebook-pending.sh: the "rule book export pending" marker (T20261211-419206, slice 2 of T20261112-143063).
+#   rulebook-pending.sh mark|status|surface|export|clear [--decisions <file>]
+# The marker is a file beside the decisions log (<log>.rulebook-pending). `ledger.sh decision add|supersede|retire` calls `mark`.
+# With no rule book configured (rulebook-path.sh prints nothing) mark, status and surface do nothing: no file, no output.
+#   mark     write the marker (only when a rule book is configured)
+#   status   exit 0 and print "pending" when marked and configured, else exit 1
+#   surface  print the reminder text once per marker change (hooks use this); silent otherwise
+#   export   render the rule book to the configured path (render-rulebook.sh) and clear the marker on success
+#   clear    remove the marker and its surfaced stamp
+# Hook-facing commands never fail loudly: mark/status/surface/clear always end exit 0 or 1 as above, never with a stack of noise.
+# See agent-pairing/rulebook.md.
+set -uo pipefail
+
+function rulebook-pending-here() { cd "$(dirname "${BASH_SOURCE[0]}")" && pwd; }
+
+function rulebook-pending-decisions() {
+  local d="${1:-${CCXP_DECISIONS_FILE:-}}"
+  if [ -z "$d" ]; then
+    # shellcheck source=/dev/null
+    [ -r "$(rulebook-pending-here)/../../_session/profile-dir.sh" ] && . "$(rulebook-pending-here)/../../_session/profile-dir.sh"
+    d="${CCXP_PROFILE_DIR:-}/ccxp-decisions.json"
+  fi
+  printf '%s' "$d"
+}
+
+function rulebook-pending-marker() { local d; d=$(rulebook-pending-decisions "${1:-}"); printf '%s.rulebook-pending' "${d%.json}"; }
+
+# Configured rule book path (empty when unset).
+function rulebook-pending-target() { bash "$(rulebook-pending-here)/rulebook-path.sh" 2>/dev/null || true; }
+
+function rulebook-pending-mark() {
+  local m tmp; m=$(rulebook-pending-marker "${1:-}")
+  [ -n "$(rulebook-pending-target)" ] || return 0
+  mkdir -p "$(dirname "$m")" 2>/dev/null || return 0
+  tmp="$m.tmp.$$"
+  { printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$$"; } >"$tmp" 2>/dev/null && mv -f "$tmp" "$m" 2>/dev/null || rm -f "$tmp" 2>/dev/null
+  return 0
+}
+
+function rulebook-pending-status() {
+  local m; m=$(rulebook-pending-marker "${1:-}")
+  [ -f "$m" ] && [ -n "$(rulebook-pending-target)" ] || return 1
+  echo pending
+}
+
+function rulebook-pending-surface() {
+  local m stamp target; m=$(rulebook-pending-marker "${1:-}")
+  [ -f "$m" ] || return 0
+  target=$(rulebook-pending-target)
+  [ -n "$target" ] || return 0
+  stamp=$(cat "$m" 2>/dev/null) || return 0
+  [ "$(cat "$m.surfaced" 2>/dev/null)" != "$stamp" ] || return 0
+  printf '%s\n' "$stamp" >"$m.surfaced" 2>/dev/null || return 0
+  printf 'Rule book export pending: the decisions log changed since the last export. Dispatch ONE background job to run `bash %q export` (it renders %s and clears this marker), then tell the owner in one line. Do not export again for the same burst of changes.\n' \
+    "$(rulebook-pending-here)/rulebook-pending.sh" "$target"
+}
+
+function rulebook-pending-export() {
+  local dec target; dec=$(rulebook-pending-decisions "${1:-}"); target=$(rulebook-pending-target)
+  [ -n "$target" ] || { echo "rulebook-pending: no rule book configured" >&2; return 1; }
+  mkdir -p "$(dirname "$target")" || return 1
+  bash "$(rulebook-pending-here)/render-rulebook.sh" --decisions "$dec" --out "$target" || return 1
+  rulebook-pending-clear "$dec"
+}
+
+function rulebook-pending-clear() {
+  local m; m=$(rulebook-pending-marker "${1:-}")
+  rm -f "$m" "$m.surfaced" 2>/dev/null
+  return 0
+}
+
+function rulebook-pending() {
+  local cmd="${1:-}" dec=""; shift || true
+  if [ "${1:-}" = "--decisions" ]; then dec="${2:-}"; fi
+  case "$cmd" in
+    mark) rulebook-pending-mark "$dec" ;;
+    status) rulebook-pending-status "$dec" ;;
+    surface) rulebook-pending-surface "$dec" ;;
+    export) rulebook-pending-export "$dec" ;;
+    clear) rulebook-pending-clear "$dec" ;;
+    *) echo "usage: rulebook-pending.sh mark|status|surface|export|clear [--decisions <file>]" >&2; return 2 ;;
+  esac
+}
+
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+  rulebook-pending "$@"
+fi
