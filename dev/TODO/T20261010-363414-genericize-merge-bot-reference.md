@@ -20,7 +20,7 @@ scheduled: 2026-12-07
 
 - **Type**: chore
 - Verified by `grep -rn synx-merge-bot` (2026-12-11): live references are `address-pr/SKILL.md:276`, `address-pr/scripts/approve-dispatch.sh:3,111`, `tests/address_pr_approve_gate.bats:2`, and the same guidelines item 7 in `dev/guidelines.md:21`, `repo-conventions/templates/guidelines.md:21`, `repo-conventions/scripts/mode.sh:178`.
-- `address-pr/SKILL.md:259` names a company-specific `synx-merge-bot` App, which contradicts the "no company-specific dependency" promise in `CLAUDE.md`.
+- `address-pr/SKILL.md:276` names a company-specific `synx-merge-bot` App, which contradicts the "no company-specific dependency" promise in `CLAUDE.md`.
 - Just dropping the name would leave the approval-gate block unexplained. Readers also need to know why a merge-bot exists at all:
   - Branch protection with `required_approving_review_count: 1` blocks automation, because a PR's author cannot approve their own PR.
   - A separate bot identity can submit a real `APPROVE` review, pinned to the commit that `/address-pr` just reviewed, so automation can merge without a bypass list.
@@ -28,10 +28,10 @@ scheduled: 2026-12-07
 - Done looks like:
   - `address-pr/SKILL.md` uses a generic name (for example `merge-bot` or `approval-bot`) for the App and a generic workflow name.
   - The block gives short setup instructions (create a GitHub App, store its credentials, add an approve workflow) and the reasoning above.
-  - `grep -rn synx-merge-bot` is clean outside historical journal records.
+  - `grep -rn synx-merge-bot` is clean outside historical records (journal, quality, `dev/TODO`).
 - Other mentions to clean up (verify with grep):
   - `dev/quality/skill-review-2026-09-28/README.md:33` and `batch2.md:42,46,137` (review records; reword or leave as dated history).
-  - `dev/TODO/T20260928-101526-fix-skill-review-2026-09-28-findings.md:52` (item 6 lists this residue).
+  - `dev/TODO/T20260928-101526-fix-skill-review-2026-09-28-findings.md:60` (item 6 lists this residue).
 
 ## Solution
 
@@ -43,7 +43,7 @@ scheduled: 2026-12-07
 
 ## Test plan
 
-- [ ] `grep -rn synx-merge-bot` outside `dev/JOURNAL`, `dev/quality`, and the migration task returns nothing.
+- [ ] `grep -rn synx-merge-bot . --exclude-dir=.git --exclude-dir=JOURNAL --exclude-dir=quality --exclude-dir=TODO` returns nothing (task files under `dev/TODO`, including this one and `queue.md`, keep the name as history).
 - [ ] `bats tests/address_pr_approve_gate.bats` passes.
 - [ ] `python3 skill-conventions/scripts/skill_score.py --check dev/quality/skill-scores.json` passes.
 
