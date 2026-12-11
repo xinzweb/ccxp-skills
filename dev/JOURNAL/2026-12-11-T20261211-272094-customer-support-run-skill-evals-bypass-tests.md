@@ -1,13 +1,13 @@
 ---
-status: In Progress
+status: Done
 estimation: 2
 depends_on: [T20261211-242009, T20261211-367967, T20261211-136729]
 source: split of T20261020-131330 (autopilot big-task split, 2026-12-11)
 related: [T20261020-131330]
 type: feature
 description: Orchestration prose, one SKILL.md row, evals and gate-bypass regression tests
-claimed_by: cc1-9f320372:cfee2880697ef807
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-12-07
 ---
 
@@ -55,3 +55,18 @@ Design: [customer-support-run-design.md](../docs/customer-support-run-design.md)
 - [ ] Forged customer marker does not count: bypass tests 7-9 (`customer-support/scripts/delivery_marker.sh`).
 - [ ] `resolve` call form fixed: `tests/customer_support_artifact_evidence.bats` resolve tests.
 - [ ] Ratchets green: `dev/quality/skill-scores.json` (customer-support >= 98).
+
+## Closed (2026-12-11)
+
+- Shipped in the PR titled "feat(customer-support): run.md, SKILL row, evals, bypass tests (T20261211-272094)" (rebase-merged; number in the PR list).
+- Met: run.md, SKILL.md row, evals, bypass bats (10 tests), `delivery_marker.sh` for the forged-marker finding, `resolve` call form fixed to `<repo> <dest-slug>` (verified read-only in the local `synxdb-build-pipeline` clone, `scripts/release/partner-download-url.sh` header).
+- Not verified here: evals were not executed (`skill_eval.py` needs `claude -p`); the dry-run on a test issue and the first real run stay with T20261020-131330 (owner-gated).
+- Quality regression (shellcheck_info,file_loc): new docs-adjacent script plus a 150-line test file; growth is the feature itself, no duplicated code.
+- Follow-up: none filed; the parent T20261020-131330 stays open.
+
+## Skills invoked
+
+- TDD (`superpowers:test-driven-development`): no — tests written alongside, not red-first
+- Verification (`superpowers:verification-before-completion`): yes — full customer_support bats and both ratchets run before the PR
+- Systematic debugging (`superpowers:systematic-debugging`): no — didn't get stuck
+- Receiving code review (`superpowers:receiving-code-review`): see PR review comments
