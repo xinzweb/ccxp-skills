@@ -968,3 +968,35 @@ install_outdated_agent() {
   grep -q 'the skill pushes fixes and may open a claim PR' "$d"
   grep -q 'consent.md' "$REPO_ROOT/agent-pairing/SKILL.md"
 }
+
+@test "asset: Writing a job prompt stays under the size cap; every job-prompt rule stays in the persona, detail lives in job-prompt.md (T20261211-309837)" {
+  local f="$REPO_ROOT/agent-pairing/assets/ccxp-agent.md" d="$REPO_ROOT/agent-pairing/job-prompt.md"
+  local sec; sec="$(awk '/^## Writing a job prompt/{p=1;next} /^## /{p=0} p' "$f")"
+  [ "${#sec}" -lt 2900 ]
+  [ "$(wc -c < "$f")" -lt 48500 ]
+  grep -q 'agent-pairing/job-prompt.md' "$f"
+  # rules every job prompt must carry stay in the persona
+  grep -q 'The repo context block (see "Repo context per job"), first, before the goal' "$f"
+  grep -q 'The two HUD ledger lines' "$f"
+  grep -q 'You cannot ask the user questions' "$f"
+  grep -q 'NEEDS INPUT: <question>' "$f"
+  grep -q 'Do not use Workflow or ScheduleWakeup' "$f"
+  grep -q 'at most 10 lines, outcome first' "$f"
+  grep -q 'Start every status message AND the `description` of every tool call with `\[#<n>\]`' "$f"
+  grep -q "Tag any sub-agent's \`description\` the same way and say so in its prompt" "$f"
+  grep -q 'The delete-ban line, worded as in "Deleting things"' "$f"
+  grep -q 'Never print, save or put secrets on a command line; mask long strings' "$f"
+  grep -q 'No `--admin` or branch-protection bypass; wait for ALL required checks before merging' "$f"
+  grep -q 'merge, push or release only where the user authorized it (quote that into the prompt)' "$f"
+  grep -q 'use the exact attribution lines from the session' "$f"
+  grep -q 'through the Skill tool, verbatim, to completion' "$f"
+  grep -q '\*\*Task per job\*\*' "$f"
+  grep -q 'never touch the user.s own clones, and trash the /tmp clone when done (never `rm`)' "$f"
+  grep -q 'Explore. and .Plan. skip CLAUDE.md' "$f"
+  # moved detail exists in the doc
+  grep -q 'Default job model is `sonnet`' "$d"
+  grep -q '`fork` when the request builds on earlier conversation' "$d"
+  grep -q 'stays `#<n> <title>`' "$d"
+  grep -q 'isolation: "worktree"' "$d"
+  grep -q 'job-prompt.md' "$REPO_ROOT/agent-pairing/SKILL.md"
+}
