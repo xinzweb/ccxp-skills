@@ -8,7 +8,8 @@
 #   queue-op.sh top     [--repo DIR] [--dry-run] [--before T<id>] T<id>...
 #   queue-op.sh bottom  [--repo DIR] [--dry-run] T<id>...
 #
-# --repo DIR (default .) holds dev/TODO/. Only --dry-run without --repo reads the
+# --repo DIR (default .) holds dev/TODO/: a directory, or a registry
+# name/alias resolved by `repo-resolve` (_repos/resolve.sh). Only --dry-run without --repo reads the
 # active-repo pointer of `/repo switch` (a preview of another clone's queue); a real
 # run always acts on the cwd repo, so /drive and /new-task are never redirected by
 # a pointer another session set on the same profile. Every id must resolve to exactly one
@@ -243,7 +244,13 @@ function queue_op_main() {
       [ "$REPO" = "." ] || printf 'queue-op.sh: dry run against the active repo %s (/repo switch)\n' "$REPO" >&2
     fi
   fi
-  [ -d "$REPO" ] || qo_die 2 "no such directory: $REPO"
+  # --repo also takes a registry name or alias (repo-resolve, T20261101-115518); an
+  # existing directory is still used as given, so every old call keeps working.
+  if [ ! -d "$REPO" ]; then
+    local resolved
+    resolved="$(todo-resolve-repo "$REPO")" || qo_die 2 "no such directory or repo: $REPO"
+    REPO="$resolved"
+  fi
   REPO="$(cd "$REPO" && pwd)"
 
   # Resolve everything before touching queue.md (all-or-nothing).

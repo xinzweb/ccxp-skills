@@ -3,7 +3,8 @@
 #
 # Renders the queue-order table, drift detection (untracked files, stale
 # queue lines, stale Blocked-by references), status/claim counts, and the
-# parking-lot count. Report-only — never mutates dev/TODO/ or queue.md.
+# parking-lot count. `--repo <name|path>` reads another repo's backlog (repo-resolve).
+# Report-only — never mutates dev/TODO/ or queue.md.
 set -euo pipefail
 
 TODO_SCRIPTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -17,6 +18,16 @@ TODO_DIR="$TODO_QUEUE_DIR/dev/TODO"
 PARKING_DIR="$TODO_QUEUE_DIR/dev/PARKING"
 
 function todo-list-main() {
+  # --repo <name|path>: resolve through repo-resolve (T20261101-115518); explicit, so it
+  # also beats the active-repo pointer. Absent = the default above, unchanged.
+  todo-repo-args "$@" || return $?
+  set -- ${TODO_ARGS[@]+"${TODO_ARGS[@]}"}
+  if [ -n "$TODO_REPO_ARG" ]; then
+    todo-repo-root || return $?
+    QUEUE_FILE="$TODO_QUEUE_DIR/dev/TODO/queue.md"
+    TODO_DIR="$TODO_QUEUE_DIR/dev/TODO"
+    PARKING_DIR="$TODO_QUEUE_DIR/dev/PARKING"
+  fi
   { [ -n "$TODO_QUEUE_DIR_EXPLICIT" ] || [ "$TODO_QUEUE_DIR" = "." ]; } || printf '(backlog of the active repo %s; /repo switch --clear to reset)\n' "$TODO_QUEUE_DIR" >&2
   # Dimension filters / grouping (T20261114-380745) are answered by task-query.sh;
   # without them the output below is unchanged (golden-file tested).

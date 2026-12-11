@@ -20,7 +20,8 @@ soup beyond the one optional preview flag.
 - `<task-id>`: a `T<id>` that resolves to exactly one `dev/TODO/T<id>-*.md`
   in the **current working repo** (found via `bash <skills-root>/_taskid/in-this-repo.sh
   <id>`, same as `/stage`/`/drive`).
-- `<target-repo>`: a local sibling directory path, or a
+- `<target-repo>`: a local sibling directory path, a registry name or alias
+  (`/repo list`, matched by `repo-resolve`), or a
   `Synx-Data-Labs/<repo>` slug (resolved to a clone URL via `gh repo view
   --json url`). **Never read from the task's own `target-repo:` frontmatter
   field** — that field can go stale across a repo split (T20260827-420045's

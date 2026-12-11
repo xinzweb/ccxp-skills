@@ -39,6 +39,14 @@ TODO_QUEUE_DIR="$(todo-default-queue-dir)"
 QUEUE_FILE="$TODO_QUEUE_DIR/dev/TODO/queue.md"
 
 function todo-next-main() {
+  # --repo <name|path>: resolve through repo-resolve (T20261101-115518); explicit, so it
+  # also beats the active-repo pointer. Absent = the default above, unchanged.
+  todo-repo-args "$@" || return $?
+  set -- ${TODO_ARGS[@]+"${TODO_ARGS[@]}"}
+  if [ -n "$TODO_REPO_ARG" ]; then
+    todo-repo-root || return $?
+    QUEUE_FILE="$TODO_QUEUE_DIR/dev/TODO/queue.md"
+  fi
   local skip_gated=0 check=0 exclude="" nth=0 here=0 when="" tiers="" ids=0
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -50,7 +58,7 @@ function todo-next-main() {
       --ids) ids=1 ;;
       --here) here=1 ;;
       --when) [ -n "${2:-}" ] || { printf 'usage: --when needs a value\n' >&2; return 2; }; when="$2"; shift ;;
-      *) printf 'usage: todo-next.sh [--skip-gated] [--check] [--exclude T<id>,...] [--nth N] [--here] [--when W] [--tier N,...] [--ids]\n' >&2; return 2 ;;
+      *) printf 'usage: todo-next.sh [--skip-gated] [--check] [--exclude T<id>,...] [--nth N] [--here] [--when W] [--tier N,...] [--ids] [--repo <name|path>]\n' >&2; return 2 ;;
     esac
     shift
   done
