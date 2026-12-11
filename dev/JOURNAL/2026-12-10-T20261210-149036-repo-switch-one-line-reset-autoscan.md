@@ -45,6 +45,7 @@ scheduled: 2026-12-07
 ## Closed (2026-12-10)
 
 - Shipped in the implementation PR of this task (xinzweb/ccxp-skills).
+- Quality regression (max_fn_lines,file_loc): the probe measures whole touched files against a first-run baseline (`_repos/repos.sh` is about 650 lines and `repos-scan` is one long function); this change adds about 15 lines to `repos-switch` and splits nothing.
 - Not changed: `hud/HELP.md` still says the repo cell follows `/cd` (it describes the HUD's cwd repo, which is accurate); the pointer stays per profile.
 
 ## Skills invoked
