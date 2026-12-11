@@ -339,3 +339,11 @@ _qop() { run bash "$QOP" "$@" --repo "$R"; }
   [ "$(_ids)" = "$A $C $B" ]
   [[ "$stderr" == *"legacy blocks:"* ]]
 }
+
+@test "top: a cycle behind an earlier sibling is still named as a cycle" {
+  _task $A Open "depends_on: [$B, $C]"; _task $B; _task $C Open "depends_on: [$A]"
+  _queue $A $B $C
+  _qop top $A
+  [ "$status" -eq 4 ]
+  [[ "$output" == *"blocker cycle through $A"* ]]
+}
