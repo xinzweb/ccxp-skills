@@ -1,11 +1,11 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: Job 1342 (n362): five PRs in a row needed bats reruns on 2026-11-20
 description: Two lock tests fail intermittently on the CI runner (ledger decision adds, autopilot state lock)
 type: bug
-claimed_by: cc1-9f320372:cfee2880697ef807
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-12-07
 ---
 
@@ -50,7 +50,7 @@ scheduled: 2026-12-07
 
 - [x] `tests/lock.bats` (new): deadline, release-while-waiting, scale, stale-age scale, bad scale value
 - [x] `tests/bus.bats`, `tests/ledger.bats`, `tests/autopilot_state.bats`, `tests/claimant_cache.bats` repeatedly under CPU load (`CI=true run-bats.sh`)
-- [ ] CI green on the PR, all required checks
+- [x] CI green on the PR, all required checks (PR #146)
 
 ## Done criteria
 
@@ -67,3 +67,18 @@ scheduled: 2026-12-07
 | `.github/scripts/run-bats.sh` | `run-bats` | CI scale export |
 | `tests/lock.bats` | all | new tests |
 | `tests/bus.bats` | "4 writers" test | drain to fixed point |
+
+## Closed (2026-12-11)
+
+- Shipped in **PR #146**. Failing-run evidence: https://github.com/xinzweb/ccxp-skills/actions/runs/48799217232, https://github.com/xinzweb/ccxp-skills/actions/runs/48784733926 (bus multi-writer; the ledger and autopilot runs were upstream-only, reproduced locally under CPU load instead).
+- Met: all Done criteria above.
+- Unverified: whether the ledger/autopilot flakes recur; the wider budget is the fix for the lock-wait class, the bus drain is the fix for the bus test. Revisit if a lock test flakes on CI after this.
+- Quality probe: skipped (autopilot cycle, no scoreboard entry).
+- No follow-up tasks filed.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no - lock.bats written with the change, bus flake reproduced under load first
+- Verification (`ccxp-skills:verification-before-completion`): yes - load runs plus CI evidence
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): yes - bus drain backlog hypothesis tested under load
+- Receiving code review: no - clean bill
