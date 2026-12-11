@@ -287,3 +287,75 @@ mk_plugin_copy() {
   [ "$status" -eq 1 ]
   [[ "$output" == *"is not a git repo"* ]]
 }
+
+# --- T20260813-406012: warn when leaving a branch with unmerged work ---
+
+# mk_branch_with_commit REPO BRANCH [push] -> checks out BRANCH in REPO with one
+# new commit (pushed when a third arg is given), leaving it checked out.
+mk_branch_with_commit() {
+  local repo="$1" br="$2" push="${3:-}"
+  git -C "$repo" checkout -q -b "$br"
+  echo "work-$RANDOM" > "$repo/work.txt"
+  git -C "$repo" add work.txt
+  git -C "$repo" -c commit.gpgsign=false commit -q -m "work"
+  [ -z "$push" ] || git -C "$repo" push -q -u origin "$br"
+}
+
+# stub_gh OUTPUT -> a fake `gh` on PATH whose `pr list` prints OUTPUT.
+stub_gh() {
+  mkdir -p "$BATS_TEST_TMPDIR/bin"
+  printf '#!/usr/bin/env bash\necho %q\n' "$1" > "$BATS_TEST_TMPDIR/bin/gh"
+  chmod +x "$BATS_TEST_TMPDIR/bin/gh"
+  export PATH="$BATS_TEST_TMPDIR/bin:$PATH"
+}
+
+@test "leaving a branch with an open unmerged PR warns loudly and names /address-pr" {
+  SCRIPT="$(mk_plugin_copy)"
+  PROJECT_REPO="$(mk_project_repo)"
+  mk_branch_with_commit "$PROJECT_REPO" docs/addendum push
+  stub_gh "#2772 https://example.com/pull/2772"
+
+  cd "$PROJECT_REPO"
+  run bash "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"WARNING: leaving branch 'docs/addendum'"* ]]
+  [[ "$output" == *"/address-pr #2772"* ]]
+  [ "$(git branch --show-current)" = "main" ]
+}
+
+@test "leaving a branch with unpushed commits and no PR warns" {
+  SCRIPT="$(mk_plugin_copy)"
+  PROJECT_REPO="$(mk_project_repo)"
+  mk_branch_with_commit "$PROJECT_REPO" fix/local-only
+  stub_gh ""
+
+  cd "$PROJECT_REPO"
+  run bash "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"WARNING: leaving branch 'fix/local-only'"*"unpushed"* ]]
+}
+
+@test "starting on main gives no unmerged-branch warning" {
+  SCRIPT="$(mk_plugin_copy)"
+  PROJECT_REPO="$(mk_project_repo)"
+  stub_gh "#1 https://example.com/pull/1"
+
+  cd "$PROJECT_REPO"
+  run bash "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"WARNING"* ]]
+}
+
+@test "a branch whose commits already landed on main (rebase-merged) is not warned about" {
+  SCRIPT="$(mk_plugin_copy)"
+  PROJECT_REPO="$(mk_project_repo)"
+  mk_branch_with_commit "$PROJECT_REPO" t1-done push
+  # Land the same patch on remote main as a different commit (rebase merge).
+  git -C "$PROJECT_REPO" push -q origin t1-done:main
+  stub_gh "#9 https://example.com/pull/9"
+
+  cd "$PROJECT_REPO"
+  run bash "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"WARNING"* ]]
+}
