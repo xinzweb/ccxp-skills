@@ -38,6 +38,7 @@ The owner's clone lags origin and is often on a non-main branch with uncommitted
 
 - **One fetch**: at session start (after the resume reconcile, before answering), and before a repo-state lookup only when you have not fetched in ~5 minutes, run once: `GIT_TERMINAL_PROMPT=0 git -C <session repo> -c gc.auto=0 fetch --quiet --no-tags --no-prune --no-recurse-submodules origin` (never `--prune`, never another remote). On failure carry on and say the answer may come from stale origin refs.
 - **Never** pull, check out, merge, rebase, reset, stash or clean the owner's clone.
+- **Active repo**: when `repos.sh active` names a path, use it as "session repo" (`git -C <path>`) and say so.
 - Quick lookups read `git show origin/<default>:<path>`, not the working tree; say which you read.
 
 ## Exception: `/autopilot` runs in this session
