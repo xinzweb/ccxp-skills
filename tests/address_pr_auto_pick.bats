@@ -172,7 +172,7 @@ run_auto_pick_stdout_only() {
   write_gh_stub '[{"number":2590,"title":"same number, other repo","createdAt":"2026-06-30T00:00:00Z"}]'
   write_claim_stub "2590:free"
 
-  STUB_REPO_SLUG="Synx-Data-Labs/ccxp-skills" run_auto_pick_stdout_only
+  STUB_REPO_SLUG="xinzweb/ccxp-skills" run_auto_pick_stdout_only
   [[ "$output" == *'"number":2590'* ]]
 }
 

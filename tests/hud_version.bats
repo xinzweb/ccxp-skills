@@ -209,7 +209,7 @@ _plugin_urls() {
 @test "the real manifest yields the public ccxp-skills URL" {
   _remote ccxp-skills--v5.0.0
   run _ver "$REPO_ROOT"
-  [ "$(jq -r .url <<<"$output")" = "https://github.com/Synx-Data-Labs/ccxp-skills" ]
+  [ "$(jq -r .url <<<"$output")" = "https://github.com/xinzweb/ccxp-skills" ]
 }
 
 @test "hud-data --json carries plugin; show_version false turns it to null" {
@@ -218,7 +218,7 @@ _plugin_urls() {
   run bash -c "printf '{\"cwd\":\"$repo\"}' | bash '$HUD' --json"
   [ "$(jq -r .plugin.installed <<<"$output")" = "$(jq -r .version "$REPO_ROOT/.claude-plugin/plugin.json")" ]
   [ "$(jq -r .plugin.latest <<<"$output")" = "99.0.0" ]
-  [ "$(jq -r .plugin.url <<<"$output")" = "https://github.com/Synx-Data-Labs/ccxp-skills" ]
+  [ "$(jq -r .plugin.url <<<"$output")" = "https://github.com/xinzweb/ccxp-skills" ]
   run bash -c "printf '{\"cwd\":\"$repo\",\"show_version\":false}' | bash '$HUD' --json"
   [ "$(jq -r .plugin <<<"$output")" = "null" ]
 }

@@ -126,13 +126,13 @@ JSON
 
 @test "link and alias: pr, job, decision and a manual old-ref alias; bad values are rejected" {
   bash "$LEDGER" thread add topic1 --title T1
-  bash "$LEDGER" thread link topic1 pr "Synx-Data-Labs/ccxp-skills#797"
+  bash "$LEDGER" thread link topic1 pr "xinzweb/ccxp-skills#797"
   bash "$LEDGER" thread link topic1 job r12
   bash "$LEDGER" thread link topic1 task T20261202-792890
   bash "$LEDGER" thread link topic1 decision 4
   bash "$LEDGER" thread link topic1 decision d4
   run bash "$LEDGER" thread show topic1 --json
-  [ "$(jq -c '.links' <<<"$output")" = '{"tasks":["T20261202-792890"],"prs":["Synx-Data-Labs/ccxp-skills#797"],"jobs":[12],"decisions":["d4"]}' ]
+  [ "$(jq -c '.links' <<<"$output")" = '{"tasks":["T20261202-792890"],"prs":["xinzweb/ccxp-skills#797"],"jobs":[12],"decisions":["d4"]}' ]
   bash "$LEDGER" thread alias N77 topic1
   [ "$(bash "$LEDGER" thread resolve n77)" = "topic1" ]
   run bash "$LEDGER" thread alias topic1 topic1; [ "$status" -ne 0 ]

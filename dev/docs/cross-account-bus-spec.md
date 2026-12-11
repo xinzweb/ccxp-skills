@@ -277,4 +277,4 @@ The owner settled these on Nov 22, 2026, and the sections above follow them.
 ## Sources
 
 - [Claude Code hooks reference](https://code.claude.com/docs/en/hooks), read Nov 22, 2026
-- [ccxp-skills](https://github.com/Synx-Data-Labs/ccxp-skills) main, version 6.4.0: `hooks/hooks.json`, `_session/profile-dir.sh`, `_session/lock.sh`, `hud/README.md`, `agent-pairing/scripts/idle-wake.sh`, read Nov 22, 2026
+- [ccxp-skills](https://github.com/xinzweb/ccxp-skills) main, version 6.4.0: `hooks/hooks.json`, `_session/profile-dir.sh`, `_session/lock.sh`, `hud/README.md`, `agent-pairing/scripts/idle-wake.sh`, read Nov 22, 2026

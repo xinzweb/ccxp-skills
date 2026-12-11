@@ -536,9 +536,9 @@ test('repo cell: (root: X) only when the cwd is outside the session root', async
 })
 
 test('repo cell shrinks by width: worktree, then account, then names; the marker survives longest and the row never overflows', async () => {
-  const full = { repo_slug: 'synx-data-labs/ccxp-skills', branch: 'feat/a-rather-long-branch-name', dirty: 2, worktree: 'wt-one', gh_account: 'shine-work', cwd: '/other/ccxp-skills' }
+  const full = { repo_slug: 'xinzweb/ccxp-skills', branch: 'feat/a-rather-long-branch-name', dirty: 2, worktree: 'wt-one', gh_account: 'shine-work', cwd: '/other/ccxp-skills' }
   const at = (cols: number) => text(bandRows({ ...withHelper(full), moved: true, sessionRoot: '/proj/launch' }, { ...NOCI, fields: ['repo'] }, cols))
-  expect(at(200)).toBe('→ synx-data-labs/ccxp-skills @ feat/a-rather-long-branch-name* (wt wt-one) (shine-work) (root: launch)')
+  expect(at(200)).toBe('→ xinzweb/ccxp-skills @ feat/a-rather-long-branch-name* (wt wt-one) (shine-work) (root: launch)')
   const seen: string[] = []
   for (let cols = 200; cols >= 22; cols--) {
     const t = at(cols)
@@ -546,8 +546,8 @@ test('repo cell shrinks by width: worktree, then account, then names; the marker
     seen.push(t)
   }
   expect(seen.some(t => !t.includes('(wt ') && t.includes('(shine-work)'))).toBe(true) // worktree goes first
-  expect(seen.some(t => !t.includes('(shine-work)') && t.includes('synx-data-labs/ccxp-skills'))).toBe(true)
-  expect(seen.some(t => t.includes('ccxp-skills @') && !t.includes('synx-data-labs'))).toBe(true) // then the owner
+  expect(seen.some(t => !t.includes('(shine-work)') && t.includes('xinzweb/ccxp-skills'))).toBe(true)
+  expect(seen.some(t => t.includes('ccxp-skills @') && !t.includes('xinzweb'))).toBe(true) // then the owner
   expect(seen[seen.length - 1]).toContain('ccxp-skills')
 })
 
@@ -1342,11 +1342,11 @@ const PLUGIN_LATEST = { installed: '5.2.0', latest: '5.2.0' }
 const lastLine = (snap: object, cfg = DEFAULTS, cols = 160) => sect(detailRows(snap as any, cfg, cols, DETAIL_NOW).map(r => r.map(x => x.text).join('')), 'RELEASE')
 
 test('version: details show the GitHub URL first, then (latest) or (X available); the manifest URL wins over the fallback', async () => {
-  expect(lastLine(verSnap(PLUGIN_LATEST))).toBe('https://github.com/Synx-Data-Labs/ccxp-skills │ ccxp 5.2.0 (latest)')
-  expect(lastLine(verSnap({ installed: '5.2.0', latest: '5.2.1' }))).toBe('https://github.com/Synx-Data-Labs/ccxp-skills │ ccxp 5.2.0 (5.2.1 available)')
+  expect(lastLine(verSnap(PLUGIN_LATEST))).toBe('https://github.com/xinzweb/ccxp-skills │ ccxp 5.2.0 (latest)')
+  expect(lastLine(verSnap({ installed: '5.2.0', latest: '5.2.1' }))).toBe('https://github.com/xinzweb/ccxp-skills │ ccxp 5.2.0 (5.2.1 available)')
   expect(lastLine(verSnap({ ...PLUGIN_LATEST, url: 'https://github.com/Acme/fork' }))).toMatch(/^https:\/\/github\.com\/Acme\/fork │ ccxp 5\.2\.0 \(latest\)$/)
   // latest unknown: still the link and the installed version
-  expect(lastLine(verSnap({ installed: '5.2.0', latest: null }))).toBe('https://github.com/Synx-Data-Labs/ccxp-skills │ ccxp 5.2.0')
+  expect(lastLine(verSnap({ installed: '5.2.0', latest: null }))).toBe('https://github.com/xinzweb/ccxp-skills │ ccxp 5.2.0')
 })
 
 test('version: details show only the NUMBER of commits after the installed release (never subjects); the band never does', async () => {
@@ -1382,7 +1382,7 @@ test('version: narrow details wrap the RELEASE row (the link is never dropped an
     expect(rows.join('\n')).not.toContain('…')
     for (const l of rows) expect(l.length).toBeLessThanOrEqual(Math.max(20, cols - 2))
   }
-  expect(wide).toContain('github.com/Synx-Data-Labs/ccxp-skills')
+  expect(wide).toContain('github.com/xinzweb/ccxp-skills')
   expect(wide).toContain('3unreleased')
 })
 
@@ -1974,7 +1974,7 @@ const OLD_CELLS: Array<[string, string, RegExp]> = [
   ['AP 24h', 'AUTOPILOT', /last 24h: 8 merged ▲ \/ 26 loops · average 5\.2\/day/],
   ['queue', 'QUEUE', /queue \(main\) 44 = 30 ready \| 6 blocked \| 3 epics \| 2 claimed/],
   ['version', 'RELEASE', /ccxp 5\.0\.0 \(5\.1\.0 available\)/],
-  ['plugin URL', 'RELEASE', /https:\/\/github\.com\/Synx-Data-Labs\/ccxp-skills/],
+  ['plugin URL', 'RELEASE', /https:\/\/github\.com\/xinzweb\/ccxp-skills/],
   ['unreleased', 'RELEASE', /4 unreleased/],
 ]
 
