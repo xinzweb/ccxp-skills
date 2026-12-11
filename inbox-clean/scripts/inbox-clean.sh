@@ -6,6 +6,7 @@
 #
 #   tools                              the connector tools the skill may call, with the capability each needs
 #   check-tool <tool>                  exit 0 allowed; 4 never grantable (send, reply, forward, trash, spam, delete); 1 unknown
+#   query [--window all|<N>h|<N>d|<N>m|<N>y]       the search_threads query; no --window = all (whole inbox, no date filter)
 #   plan [--dry-run] [--routine R] [--repo DIR]   TSV on stdin (thread_id, archive|label|draft, [label]) -> ordered calls
 #   undo <file>                        the calls that reverse an undo note (archive, label); drafts are listed for hand removal
 #
@@ -36,6 +37,23 @@ function ic-check-tool() {
   esac
   if ic-tools | cut -f1 | grep -Fqx -- "$tool"; then echo "allowed $tool"; return 0; fi
   echo "unknown $tool"; return 1
+}
+
+# Default window is `all` (T20261210-341537): whole inbox, no date filter. A narrower window adds newer_than:<window>.
+function ic-query() {
+  local window="all"
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --window) window="${2:?--window needs a value}"; shift 2 ;;
+      *) ic-die "query: unknown argument '$1'"; return ;;
+    esac
+  done
+  case "$window" in
+    all) echo "in:inbox" ;;
+    *)
+      [[ "$window" =~ ^[1-9][0-9]*[hdmy]$ ]] || { ic-die "query: window must be all or <N>h|d|m|y, got '$window'"; return; }
+      echo "in:inbox newer_than:$window" ;;
+  esac
 }
 
 function ic-plan() {
@@ -124,9 +142,10 @@ function inbox-clean() {
   case "$verb" in
     tools) ic-tools ;;
     check-tool) ic-check-tool "$@" ;;
+    query) ic-query "$@" ;;
     plan) ic-plan "$@" ;;
     undo) ic-undo "$@" ;;
-    *) echo "usage: inbox-clean.sh tools|check-tool|plan|undo ..." >&2; return 2 ;;
+    *) echo "usage: inbox-clean.sh tools|check-tool|query|plan|undo ..." >&2; return 2 ;;
   esac
 }
 

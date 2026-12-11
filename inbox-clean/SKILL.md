@@ -1,7 +1,7 @@
 ---
 name: inbox-clean
 description: Use when the user explicitly asks to clean the Gmail inbox — archive, label and draft replies for review, never send
-argument-hint: "[--window 7d] [--dry-run] [--routine <name>]"
+argument-hint: "[--window all|7d|24h] [--dry-run] [--routine <name>]"
 ---
 
 # /inbox-clean
@@ -15,10 +15,13 @@ Cleans the inbox after `/email-triage` has read it: archives noise, labels what 
 
 ## Argument
 
-- `/inbox-clean`: default 7d window.
-- `--window 24h`: narrower sweep.
+- `/inbox-clean`: default `--window all`, the whole inbox (no date filter).
+- `--window all`: same as the default; searches `in:inbox` only.
+- `--window 24h`, `--window 7d`: narrower sweep, `<N>h|d|m|y`; searches `in:inbox newer_than:<window>`.
 - `--dry-run`: print the planned calls (`bash $IC plan --dry-run`); no mutating call, no undo note.
 - `--routine <name>`: unattended run for that routine; capabilities are checked (below).
+- Every caller, unattended routines included, uses the default (`all`); no routine or profile pins a narrower window (owner decision 2026-12-10).
+- `bash $IC query [--window <w>]` prints the exact search string for a window; use it, never hand-build the query.
 
 ## Allowed calls
 
@@ -36,7 +39,7 @@ Cleans the inbox after `/email-triage` has read it: archives noise, labels what 
 
 ## Workflow
 
-1. **Read**: `search_threads` for `in:inbox newer_than:<window>`; classify as `/email-triage` does (notification vs actionable). Read bodies only for a thread that may need a draft; bodies never go to repo files, the journal, Slack or the plan.
+1. **Read**: `search_threads` for the `bash $IC query --window <w>` string, paging until done (see "Whole-inbox runs"); classify as `/email-triage` does (notification vs actionable). Read bodies only for a thread that may need a draft; bodies never go to repo files, the journal, Slack or the plan.
 2. **Decide**, one line per thread, TSV `thread_id<TAB>archive|label|draft[<TAB>label]`:
    - `archive`: notifications and newsletters. The script adds the `ccxp/archived` label first so the mail stays findable.
    - `label`: actionable threads that stay in the inbox, with a label in the `ccxp/` namespace such as `ccxp/needs-reply` (the script refuses any other label).
@@ -46,6 +49,14 @@ Cleans the inbox after `/email-triage` has read it: archives noise, labels what 
 4. **Apply**: make the printed calls in order, exactly as printed. The draft gets the `ccxp/draft-for-review` label right after `create_draft`.
 5. **Report** (Slack through `/slack` unless `--no-slack`): counts per action, the draft threads as Gmail links, and the undo file path. No subjects of sensitive mail, no body text.
 6. **Undo**: `bash $IC undo <file>` prints the reverse calls; drafts are listed for removal by hand.
+
+## Whole-inbox runs
+
+- Expected size: the default sweep can be thousands of threads (a long-lived inbox is 1,000-10,000+). Expect minutes of read time and, with an unattended run, a long one; use `--window 7d` for a quick pass.
+- Paging: call `search_threads` with the query, then repeat with the returned `nextPageToken` as `pageToken` until none comes back. Never stop at the first page; count the threads seen and report the total.
+- Classify page by page, keep one growing TSV, and do not call `plan` per page: pipe the whole TSV to a single `plan` so a run keeps exactly one undo note (`undo-<epoch>-<pid>.tsv`).
+- No per-run cap exists in the script and none is added; the plan is validated line by line. Apply the printed calls in order; with thousands of calls, work in the printed order and report any call that failed rather than skipping it silently.
+- Read bodies only for the few threads that may need a draft; a notification is classified from sender, subject and snippet.
 
 ## Notes
 

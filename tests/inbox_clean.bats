@@ -27,6 +27,26 @@ setup() {
   [ "$status" -ne 0 ]
 }
 
+@test "query: default window is all (no date filter); narrower windows add newer_than" {
+  run bash "$IC" query; [ "$status" -eq 0 ]; [ "$output" = "in:inbox" ]
+  run bash "$IC" query --window all; [ "$output" = "in:inbox" ]
+  run bash "$IC" query --window 7d; [ "$output" = "in:inbox newer_than:7d" ]
+  run bash "$IC" query --window 24h; [ "$output" = "in:inbox newer_than:24h" ]
+}
+
+@test "query: a malformed window or argument is refused" {
+  run bash "$IC" query --window 'all;in:trash'; [ "$status" -eq 2 ]
+  run bash "$IC" query --window 0d; [ "$status" -eq 2 ]
+  run bash "$IC" query --window; [ "$status" -ne 0 ]
+  run bash "$IC" query --bogus; [ "$status" -eq 2 ]
+}
+
+@test "SKILL.md documents all as the default window, paging and the run size" {
+  run grep -c -E -- '--window all' "$REPO_ROOT/inbox-clean/SKILL.md"; [ "$output" -ge 1 ]
+  run grep -E -- 'default.*all|all.*default' "$REPO_ROOT/inbox-clean/SKILL.md"; [ "$status" -eq 0 ]
+  run grep -E -- 'nextPageToken|pageToken' "$REPO_ROOT/inbox-clean/SKILL.md"; [ "$status" -eq 0 ]
+}
+
 @test "check-tool: send-type tools exit 4, unknown exits 1, allowed exits 0" {
   for t in send_message reply forward trash_thread trash_message mark_thread_spam delete_draft update_draft update_message_labels; do
     run bash "$IC" check-tool "$t"
