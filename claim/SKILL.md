@@ -96,7 +96,7 @@ mode note there is kept in sync with this one.
 
 ## Workflow
 
-**Self-isolation (write path only; claim and release only).** Run `bash <skills-root>/_worktree/self-isolate.sh isolated [--no-isolate]`; on exit 1, `WORK=$(bash <skills-root>/_worktree/self-isolate.sh acquire T<id> claim)` and run everything from `$WORK` (absolute paths, no fallback to this clone on failure); the worktree path is the claimant identity, so keep working there; after the merge `bash <skills-root>/_worktree/self-isolate.sh release "$WORK"`. `/drive` and `/new-task` pass `--no-isolate`.
+**Self-isolation (claim and release only).** Run `bash <skills-root>/_worktree/self-isolate.sh isolated [--no-isolate]`; on exit 1, `WORK=$(bash <skills-root>/_worktree/self-isolate.sh acquire T<id> claim)` and run everything from `$WORK` (absolute paths; never fall back to this clone); the worktree path is the claimant identity, so keep it and work there until `bash <skills-root>/_worktree/self-isolate.sh release "$WORK"` after `/claim release`; strip `--no-isolate` from the arguments first. `/drive` and `/new-task` pass `--no-isolate`.
 
 ### §1. `/claim T<id>` — claim, releasing everything else this clone holds
 
