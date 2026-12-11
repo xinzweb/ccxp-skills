@@ -1,9 +1,9 @@
 ---
-status: Design
+status: Done
 estimation: 1
 source: this conversation, 2026-10-10
-claimed_by: cc1-9f320372:cfee2880697ef807
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-12-07
 ---
 
@@ -44,12 +44,26 @@ scheduled: 2026-12-07
 
 ## Test plan
 
-- [ ] `python3 repo-conventions/scripts/lint_links.py` link check and markdown lint on touched files; `wc` budget check on `dev/guidelines.md`.
-- [ ] `diff` of the Multi-repo section between template and `dev/guidelines.md` shows identical rule bullets.
+- [x] `python3 repo-conventions/scripts/lint_links.py` link check and markdown lint on touched files; `wc` budget check on `dev/guidelines.md`.
+- [x] `diff` of the Multi-repo section between template and `dev/guidelines.md` shows identical rule bullets.
 
 ## Done criteria
 
-- [ ] Rule stated once in `repo-conventions/templates/guidelines.md` `## Multi-repo` — verified by grep for "fresh clone".
-- [ ] `dev/guidelines.md` mirrors it — verified by diff of that section; file stays under 200 lines / 8 KB (`wc`).
-- [ ] `lifecycle.md`, `drive/SKILL.md` Phase 1.5 and Phase 3 link to it — verified by grep for the heading anchor.
-- [ ] Prevention recorded: principle in the guidelines bullet; follow-up audit/lint task filed in `dev/TODO/` and staged.
+- [x] Rule stated once in `repo-conventions/templates/guidelines.md` `## Multi-repo` — verified by grep for "fresh clone".
+- [x] `dev/guidelines.md` mirrors it — verified by diff of that section; file stays under 200 lines / 8 KB (`wc`).
+- [x] `lifecycle.md`, `drive/SKILL.md` Phase 1.5 and Phase 3 link to it — verified by grep for the heading anchor.
+- [x] Prevention recorded: principle in the guidelines bullet; follow-up audit/lint task filed in `dev/TODO/` and staged.
+
+## Closed (2026-12-11)
+
+- Shipped in the cross-repo rule PR (claim #83, design #84); the rule now lives once in `repo-conventions/templates/guidelines.md` `## Multi-repo`, mirrored in `dev/guidelines.md` (110 lines / 6979 bytes, under the 200 / 8 KB cap). `lifecycle.md` gained a `## Cross-repo work` pointer; `drive/SKILL.md` Phase 1.5 and Phase 3 link to it. `gotchas.md` needed no change (see Solution).
+- Root cause: a rule binding more than one workflow lived in one SKILL.md (`/drive`), not the conventions layer consumers read. Prevention principle recorded in the guidelines bullet.
+- Follow-up filed: T20261211-215788 (audit/lint for single-SKILL rules), staged next iteration and at the queue front.
+- Verified: section diff template vs mirror identical; skill_score check passes; lint-docs clean. Repo-wide lint_links has 6 pre-existing broken links in `dev/TODO/queue.md` (not touched here).
+
+## Skills invoked
+
+- TDD (`superpowers:test-driven-development`): no — docs-class
+- Verification (`superpowers:verification-before-completion`): yes — checks above
+- Systematic debugging (`superpowers:systematic-debugging`): no — didn't get stuck
+- Receiving code review (`superpowers:receiving-code-review`): yes — design review, 4 findings fixed
