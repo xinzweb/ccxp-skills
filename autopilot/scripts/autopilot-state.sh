@@ -191,6 +191,7 @@ ap-quota-steer() {
   if [ "$(_ap_config_raw quota_steer)" != 1 ]; then printf 'off\t%s\t\n' "$max"; return 0; fi
   res=$(ap-reserved-slots); floor=$(( res + 1 )); [ "$floor" -le "$max" ] || floor=$max
   low=$(ap-config quota_low_pct 20); age=$(ap-config quota_max_age_minutes 10)
+  if [ "$low" -gt 90 ]; then low=90; fi; if [ "$age" -gt 120 ]; then age=120; fi   # a hand-edited file stays in the documented ranges
   now=$(_ap_epoch "$(ap-now)"); rate="$(_ap_dir)/../../hud/scripts/hud-rate-cache.sh"
   if [ -z "$now" ] || [ ! -f "$rate" ] || ! json=$(HUD_RATE_NOW="$now" bash "$rate" read --max-age $(( age * 60 )) 2>/dev/null); then
     printf 'nodata\t%s\tno fresh quota data\n' "$max"; return 0
@@ -207,6 +208,7 @@ ap-quota-steer() {
   case "${lvl:-}" in
     2) printf 'floor\t%s\t%s window %s%% left and would run out before its reset\n' "$floor" "$name" "$left" ;;
     1) eff=$(( (max + 1) / 2 )); [ "$eff" -ge "$floor" ] || eff=$floor
+       [ "$eff" -lt "$max" ] || { printf 'ok\t%s\t\n' "$max"; return 0; }   # nothing to lower (max_dop at the floor)
        printf 'reduced\t%s\t%s window %s%% left and would run out before its reset\n' "$eff" "$name" "$left" ;;
     0) printf 'ok\t%s\t\n' "$max" ;;
     *) printf 'nodata\t%s\tno fresh quota data\n' "$max" ;;

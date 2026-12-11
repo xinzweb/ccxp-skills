@@ -109,3 +109,9 @@ _on() { _ap config-set quota_steer 1 >/dev/null; }
   run _ap status --long; [ "${lines[0]}" = on ]; [[ "${lines[1]}" == *"quota steer: floor"* ]]
   run _ap status; [ "$output" = on ]
 }
+
+@test "reduced that would not lower anything (max_dop at the floor) reads as ok" {
+  _on
+  _cache 70 9000
+  run _ap effective-dop --json; [ "$(jq -r .state <<<"$output")" = ok ]
+}
