@@ -1,9 +1,11 @@
 ---
-status: Open
-scheduled: 2026-12-14
+status: In Progress
+scheduled: 2026-12-07
 estimation: 3
 source: epic E2 (decision d155), next cluster after T20261124-315192
 description: Move the persona's HUD job ledger procedure into agent-pairing docs and scripts
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
 ---
 
 # T20261211-333499: Persona move 4: HUD job ledger becomes a pointer
