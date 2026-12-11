@@ -1,13 +1,13 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 blocks: [T20261124-315192]
 blocked-by: T20261124-147908
 source: owner request 2026-11-24 (decision d155), epic E2
 related: [T20261124-147908]
 description: Replace the persona's Slack alerts, Routines due and Idle wake sections with 2 to 4 line pointers to the existing docs and scripts
-claimed_by: cc1-9f320372:cfee2880697ef807
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-12-07
 ---
 
@@ -55,3 +55,17 @@ scheduled: 2026-12-07
 - [x] Each section under 900 B and every moved rule present in the doc: same test, greps on `alerts.md`, `rituals.md`, `idle-wake.md`.
 - [x] `-` meaning documented: `agent-pairing/alerts.md` Record bullet.
 - [x] `bats tests/agent_pairing.bats` green.
+
+## Closed (2026-12-11)
+
+- Shipped in **PR #169**; persona 44997 B to 43638 B (`persona-review.sh size`), cap test 46500.
+- Met: all done criteria; related bats files green (agent_pairing, alerts_due, idle_wake, routine_due, ritual_due, distill).
+- Pointers resolve under `<plugin-dir>/agent-pairing/` like existing pointers; not exercised against an installed copy.
+- No follow-up tasks filed.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no, docs-class (bats test added alongside)
+- Verification (`ccxp-skills:verification-before-completion`): yes, test runs before PR
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): see PR review
