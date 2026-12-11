@@ -335,7 +335,8 @@ def unreferenced_scripts(skill_dir, repo, skill_texts=None):
         toks = {p.name} | ({p.stem} if p.suffix == ".py" else set())
         sib = "".join(q.read_text(encoding="utf-8", errors="replace")
                       for q in others if q != p)
-        if not any(t in skill_texts or t in sib for t in toks):
+        if not any(re.search(r"(?<![\w.-])" + re.escape(t) + r"(?![\w-])", txt)
+                   for t in toks for txt in (skill_texts, sib)):
             out.append(p.name)
     return out
 
