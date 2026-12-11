@@ -159,3 +159,13 @@ _draft() { run bash "$SCRIPT" draft "$1" "$2"; }
 @test "bad usage exits 2" {
   run bash "$SCRIPT" bogus; [ "$status" -eq 2 ]
 }
+
+@test "lint refuses a cs-delivered marker or any HTML comment (no forged marker via a draft)" {
+  printf 'Done.\n<!-- cs-delivered -->\n' >"$BATS_TEST_TMPDIR/m.txt"
+  run bash "$SCRIPT" lint "$BATS_TEST_TMPDIR/m.txt"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"hidden marker"* ]]
+  printf 'Hello <!-- note --> there\n' >"$BATS_TEST_TMPDIR/c.txt"
+  run bash "$SCRIPT" lint "$BATS_TEST_TMPDIR/c.txt"
+  [ "$status" -eq 1 ]
+}

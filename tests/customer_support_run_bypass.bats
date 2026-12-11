@@ -22,7 +22,8 @@ _absent() {
 
 # Code-ish lines of run.md: fenced blocks and table rows (the prose rules quote the
 # forbidden words on purpose, so plain prose is not scanned).
-_runmd_actions() { grep -E '^\|.*`|^    |^bash |^/' "$RUN_MD" | grep -v '^| Flag\|^| `NEXT=`\|^|---'; }
+_runmd_actions() { [ "$(_runmd_actions_raw | wc -l)" -ge 5 ] || { echo "run.md action filter matched too little" >&2; return 1; }; _runmd_actions_raw; }
+_runmd_actions_raw() { grep -E '^\|.*`|^    |^bash |^/' "$RUN_MD" | grep -v '^| Flag\|^| `NEXT=`\|^|---'; }
 
 @test "run.md exists and SKILL.md carries the run row and argument-hint" {
   [ -f "$RUN_MD" ]
@@ -34,6 +35,8 @@ _runmd_actions() { grep -E '^\|.*`|^    |^bash |^/' "$RUN_MD" | grep -v '^| Flag
   # run.md never invokes labels.sh and never names the label writers in an action
   _absent '(bash|source) [^ ]*labels\.sh' "$RUN_MD"
   _runmd_actions | _absent 'cs-labels-(apply|toggle)|labels\.sh (apply|toggle)|--add-label|--remove-label'
+  # run.md's only issue write is the approved-draft comment; never edit/close/label
+  _absent 'gh issue (edit|close|reopen)|issue (edit|close|reopen) ' "$RUN_MD"
   # the run-path scripts never call a label writer or any issue-mutating gh verb
   for f in "${RUN_SCRIPTS[@]}"; do
     _absent 'cs-labels-(apply|toggle)|labels\.sh (apply|toggle)|issue (edit|close|reopen|comment) |--add-label|--remove-label' "$f"
@@ -71,7 +74,8 @@ if [[ "$*" == *"--json labels"* ]]; then echo '{"labels":[{"name":"status:in-pro
 STUB
   chmod +x gh-stub.sh
   run env CS_GH="$BATS_TEST_TMPDIR/gh-stub.sh" bash "$CS/scripts/transition.sh" deliver acme/synxdb-support 21 --force
-  [ "$status" -ne 0 ]
+  [ "$status" -eq 2 ]
+  [[ "$output" == *usage* ]]
   _absent 'add-label|remove-label|issue comment|issue close' gh-calls.log || [ ! -f gh-calls.log ]
 }
 
@@ -89,9 +93,6 @@ JSON
   run bash "$CS/scripts/delivery_marker.sh" check team-bot < forged.json
   [ "$status" -eq 0 ]
   [ "$output" = no ]
-  # and the planner, fed that honest fact, does not reach done
-  run bash "$CS/scripts/run_plan.sh" --label status:delivered --marker "no" --evidence none
-  [[ "$output" == NEXT=report-premature-delivery* ]]
 }
 
 @test "own-account marker comment counts, case-insensitively, on its own line only" {

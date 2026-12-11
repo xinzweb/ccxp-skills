@@ -17,6 +17,7 @@
 # Lint fails on (only the long-token check ignores URL contents; the rest scan all text):
 #   - task ids            T\d{8}-\d{6}
 #   - internal paths      /Users/, /home/, /tmp/, ~/, dev/TODO|JOURNAL|PARKING|docs|EPICS|HUB
+#   - markers             cs-* marker names and HTML comments (<!--), so a posted draft can never forge cs-delivered
 #   - long tokens         32+ chars of [A-Za-z0-9_+/=-] (secrets, hashes)
 #   - deny-list terms     customer org/person names, internal repo names.
 #     The list is NEVER committed: it comes from CS_DENYLIST_FILE (default
@@ -66,6 +67,9 @@ cs-draft-lint() {
   fi
   if grep -Eiq '(/Users/|/home/|/private/|/tmp/|~/|dev/(TODO|JOURNAL|PARKING|docs|EPICS|HUB))' <<<"$flat"; then
     echo "lint: internal path found"; bad=1
+  fi
+  if grep -Eiq 'cs-[a-z]+|<!--' <<<"$flat"; then
+    echo "lint: hidden marker or HTML comment found (a draft must never carry a cs-* marker)"; bad=1
   fi
   if grep -Eq '[A-Za-z0-9_+/=-]{32,}' <<<"$nourl"; then
     echo "lint: long token (32+ chars) outside a URL"; bad=1
