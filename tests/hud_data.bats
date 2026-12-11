@@ -792,3 +792,17 @@ STUB
   run bash -c "source '$SCRIPT'; sl-autopilot-config '$repo' ''"
   [ "$(jq -r .max_dop <<<"$output")" = "8" ]
 }
+
+@test "sl-autopilot-config: quota steering is merged live only when quota_steer is on and it lowers max_dop (T20261124-140678)" {
+  local repo="$BATS_TEST_TMPDIR/repo" cache="$BATS_TEST_TMPDIR/hudcache" now
+  mkdir -p "$repo/dev" "$cache"; now=$(date +%s)
+  export CCXP_HUD_CACHE_DIR="$cache"
+  printf '{"max_dop":8}' > "$repo/dev/.autopilot-config.json"
+  printf '{"version":1,"written_at":%s,"five_hour":{"used_percentage":90,"resets_at":%s}}' "$now" $(( now + 14000 )) > "$cache/rate-limits.json"
+  run bash -c "source '$SCRIPT'; sl-autopilot-config '$repo' ''"
+  [ "$status" -eq 0 ]; [ "$(jq -r 'has("quota") or has("steer")' <<<"$output")" = false ]
+  printf '{"max_dop":8,"quota_steer":1}' > "$repo/dev/.autopilot-config.json"
+  run bash -c "source '$SCRIPT'; sl-autopilot-config '$repo' ''"
+  [ "$(jq -r '.quota.state' <<<"$output")" = floor ]; [ "$(jq -r '.quota.effective' <<<"$output")" = 3 ]
+  [ "$(jq -r 'has("steer")' <<<"$output")" = false ]
+}

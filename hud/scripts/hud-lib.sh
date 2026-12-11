@@ -360,7 +360,18 @@ sl-autopilot-stats() {
 # answer is cached per repo (CCXP_HUD_CACHE_DIR, as sl-gh-account) and reused while the config file and the
 # autopilot script are byte-for-byte unchanged (a cksum of each, so a same-second rewrite or a plugin upgrade
 # is seen) and the entry is younger than CCXP_HUD_CACHE_TTL x 10 seconds (default 600; 0 disables).
+# Opt-in quota steering (T20261124-140678): when the config's quota_steer is on, the live effective value
+# (`effective-dop --json`, a cache read, never cached here: the quota moves) is merged in as
+# `quota: {state, effective}` while it lowers max_dop or pauses dispatch; absent otherwise.
 # Never fails the prompt.
+_sl-ap-quota() {
+  local line="$1" repo_root="$2" script="$_SL_DIR/../../autopilot/scripts/autopilot-state.sh" cf q
+  cf="$repo_root/dev/.autopilot-config.json"
+  if ! printf '%s' "$line" | jq -e '.steer == true' >/dev/null 2>&1; then printf '%s' "$line" | jq -c 'del(.steer)' 2>/dev/null || printf '%s' "$line"; return 0; fi
+  q=$(AUTOPILOT_CONFIG_FILE="$cf" AUTOPILOT_REPO_ROOT="$repo_root" bash "$script" effective-dop --json 2>/dev/null \
+    | jq -c 'select(.state == "reduced" or .state == "floor") | {state, effective: .effective_max_dop}' 2>/dev/null) || q=""
+  printf '%s' "$line" | jq -c --argjson q "${q:-null}" 'del(.steer) + (if $q == null then {} else {quota: $q} end)' 2>/dev/null || printf '%s' "$line"
+}
 sl-autopilot-config() {
   local repo_root="$1" rec="${2:-}" script="$_SL_DIR/../../autopilot/scripts/autopilot-state.sh" cf out
   local ttl="${CCXP_HUD_CACHE_TTL:-60}" cdir="${CCXP_HUD_CACHE_DIR:-${CCXP_PROFILE_DIR:-}/state/hud-cache}"
@@ -378,7 +389,7 @@ sl-autopilot-config() {
     IFS=$'\t' read -r stamp croot csig line < "$f" || true
     if [[ "$stamp" =~ ^[0-9]+$ ]] && [ "$croot" = "$repo_root" ] && [ "$csig" = "$sig" ] && [ -n "$line" ] && [ $(( now - stamp )) -lt "$ttl" ] && [ $(( now - stamp )) -ge 0 ] \
       && printf '%s' "$line" | jq -e 'type == "object" and (.max_dop | type) == "number"' >/dev/null 2>&1; then
-      printf '%s' "$line"
+      _sl-ap-quota "$line" "$repo_root"
       return 0
     fi
   fi
@@ -386,12 +397,12 @@ sl-autopilot-config() {
   out=$(printf '%s' "$out" | jq -c --argjson f "$([ -f "$cf" ] && echo true || echo false)" \
     'select(type == "object") | .settings as $s | select(($s.max_dop.value | type) == "number")
      | {max_dop: $s.max_dop.value, reserved_slots: (if ($s.reserved_slots.value | type) == "number" then $s.reserved_slots.value else null end),
-        source: ($s.max_dop.source // "default"), file: $f}' 2>/dev/null) || return 0
+        source: ($s.max_dop.source // "default"), file: $f, steer: (($s.quota_steer.value // 0) == 1)}' 2>/dev/null) || return 0
   [ -n "$out" ] || return 0
   if [ "$ttl" -gt 0 ]; then
     { mkdir -p "$cdir" && printf '%s\t%s\t%s\t%s\n' "$now" "$repo_root" "$sig" "$out" > "$f.$$" && mv "$f.$$" "$f"; } 2>/dev/null || rm -f "$f.$$" 2>/dev/null || true
   fi
-  printf '%s' "$out"
+  _sl-ap-quota "$out" "$repo_root"
 }
 
 # Job ledger (written by ledger.sh). Same default path convention as the other

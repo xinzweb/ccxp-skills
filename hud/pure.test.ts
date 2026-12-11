@@ -2287,6 +2287,20 @@ test('parseHelper: ap_config is kept when well formed, null when absent or malfo
   expect(parseHelper(HELPER)?.ap_config).toBeNull()
 })
 
+test('quota steering (opt-in): ap_config.quota shows the effective value in the band and the details cell, absent otherwise', async () => {
+  const q = { state: 'floor', effective: 3 }
+  expect(parseHelper(JSON.stringify({ ...BASE, ap_config: { ...CFG16, quota: q } }))?.ap_config?.quota).toEqual(q)
+  for (const bad of [{ state: 'ok', effective: 3 }, { state: 'floor', effective: 0 }, { state: 'floor' }, 'x', null]) {
+    expect(parseHelper(JSON.stringify({ ...BASE, ap_config: { ...CFG16, quota: bad } }))?.ap_config?.quota).toBeUndefined()
+  }
+  const s = dopSnap({ ...CFG16, quota: q }, { busy_slots: 1 })
+  expect(dopBand(s)).toContain('dop 1/3')
+  expect(bandRows(s, NOCI, 160)[0]!.find(g => g.text === 'dop 1/3')?.color).toBe('warning')
+  expect(dopLine(s)).toContain('quota floor, new dispatch paused: effective 3')
+  expect(dopLine(dopSnap({ ...CFG16, quota: { state: 'reduced', effective: 8 } }, { busy_slots: 1 }))).toContain('quota reduced: effective 8')
+  expect(dopLine(dopSnap(CFG16, { busy_slots: 1 }))).not.toContain('quota')
+})
+
 test('parseHelper: busy_routine is kept, and falls back to busy_slots for a helper without the split', async () => {
   expect(parseHelper(JSON.stringify({ ...BASE, autopilot: { ...AP, busy_slots: 3, busy_routine: 2 } }))?.autopilot?.busy_routine).toBe(2)
   expect(parseHelper(JSON.stringify({ ...BASE, autopilot: { ...AP, busy_slots: 3 } }))?.autopilot?.busy_routine).toBe(3)

@@ -158,7 +158,12 @@ export function parseHelper(stdout: string): HelperData | null {
     const c = apc as Record<string, unknown>
     const whole = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? Math.floor(x) : null)
     const dop = whole(c.max_dop)
-    if (dop !== null && dop > 0) ap_config = { max_dop: dop, reserved_slots: whole(c.reserved_slots), source: c.source === 'override' ? 'override' : 'default', file: c.file === true }
+    if (dop !== null && dop > 0) {
+      ap_config = { max_dop: dop, reserved_slots: whole(c.reserved_slots), source: c.source === 'override' ? 'override' : 'default', file: c.file === true }
+      const q = c.quota as Record<string, unknown> | null | undefined
+      const qe = q && typeof q === 'object' ? whole(q.effective) : null
+      if (qe !== null && qe > 0 && (q?.state === 'reduced' || q?.state === 'floor')) ap_config.quota = { state: q.state, effective: qe }
+    }
   }
   const led = r.ledger
   let ledger: Ledger | null = null
@@ -737,7 +742,7 @@ function apVariants(ap: Autopilot): Variants {
  * while `reserved_slots` is unknown); `capped` = the running ROUTINE cycles (urgent ones run in the reserved slots and are
  * left out) are at or above it, or no slot is physically free (running >= max_dop): the cases where `routine-free` is 0. Null without a config answer.
  */
-function dopUse(h: HelperData | null): { max: number; reserved: number | null; routine: number; running: number; capped: boolean } | null {
+function dopUse(h: HelperData | null): { max: number; reserved: number | null; routine: number; running: number; capped: boolean; quota?: { state: 'reduced' | 'floor'; effective: number } } | null {
   const c = h?.ap_config
   if (!c) return null
   const reserved = c.reserved_slots === null ? null : Math.min(c.reserved_slots, Math.max(0, c.max_dop - 1)) // the autopilot keeps at least one routine slot
@@ -745,13 +750,16 @@ function dopUse(h: HelperData | null): { max: number; reserved: number | null; r
   const running = h?.autopilot?.busy_slots ?? 0
   // Urgent cycles run in the reserved slots: only the others count against the routine limit.
   const routineBusy = Math.min(running, h?.autopilot?.busy_routine ?? running)
-  return { max: c.max_dop, reserved, routine, running, capped: running > 0 && (routineBusy >= routine || running >= c.max_dop) }
+  return { max: c.max_dop, reserved, routine, running, capped: running > 0 && (routineBusy >= routine || running >= c.max_dop), quota: c.quota }
 }
 
 /** Band cell `dop 8/16` (running cycles / max_dop); warning-coloured at the routine limit. One form: it drops whole when the row is tight. */
 function dopBandSegs(h: HelperData | null): Seg[] | null {
   const u = dopUse(h)
-  return u ? [{ text: `dop ${u.running}/${u.max}`, color: u.capped ? 'warning' : undefined }] : null
+  if (!u) return null
+  // Quota steering (opt-in) lowers the effective value: the cell shows it, in the warning colour.
+  if (u.quota) return [{ text: `dop ${u.running}/${u.quota.effective}`, color: 'warning' }]
+  return [{ text: `dop ${u.running}/${u.max}`, color: u.capped ? 'warning' : undefined }]
 }
 
 /**
@@ -766,6 +774,7 @@ function dopDetailSegs(h: HelperData | null): Seg[] | null {
   const base = u.reserved === null ? `max_dop ${u.max}` : `max_dop ${u.max} (${u.routine} routine + ${u.reserved} reserved)`
   const segs: Seg[] = [{ text: base, dim: !on }]
   if (on) segs.push({ text: ` · ${u.running} running${u.running > u.max ? ' (limit lowered)' : ''}`, color: u.capped ? 'warning' : undefined })
+  if (on && u.quota) segs.push({ text: ` · quota ${u.quota.state === 'floor' ? 'floor, new dispatch paused' : 'reduced'}: effective ${u.quota.effective}`, color: 'warning' })
   return segs
 }
 

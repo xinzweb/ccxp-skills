@@ -22,3 +22,10 @@ The cycles are independent: each has its own clone, claim, ledger row and report
 - Finish: `busy off --slot <N>` and `record <outcome> <merged> <task> "<reason>" --slot <N>` free that slot only (default slot 1); with several cycles finishing close together handle one completely (classify, `hold-report`, `record`) before the next: state writes are locked. The wake timer is one global value, the latest write wins and free slots wait for it. A `ScheduleWakeup` from a finishing cycle is harmless while others run: the state decides whether a wake dispatches.
 - `pickable` ignores tasks in flight in another slot (and tasks `Blocked by` one); `drift` only counts while no slot is running a cycle.
 - Slot numbers are 1 to `max_dop`; a free slot is a number up to `max_dop` that `autopilot-state.sh slots` does not list.
+
+## Quota steering (opt-in)
+
+- Off by default (`config set quota_steer 1` turns it on). The configured `max_dop` is never rewritten; `autopilot-state.sh effective-dop [--json]` prints the effective value, and `status --long`, `report`, `slots --summary` and the HUD AP cell show it while it differs.
+- Input: the HUD's `rate-limits.json` (`hud/scripts/hud-rate-cache.sh read`), only when younger than `quota_max_age_minutes` (10); absent or stale changes nothing.
+- Decision per window (5h and 7d, the tighter wins): the burn rate so far projected over the time left. A window that would not run out before its reset changes nothing, however little is left. One that would: at or below `quota_low_pct` (20) left it is the floor (`reserved_slots` + 1, new routine dispatch paused, `routine-free` 0, running cycles finish); up to twice that it is reduced to half of `max_dop` (never under the floor).
+- Caveats: running cycles cannot be shrunk; the quota is shared by every session of the account, so the cache can lag another session's burn; urgent work in the reserved slots is not paused.
