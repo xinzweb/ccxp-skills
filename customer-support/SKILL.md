@@ -48,6 +48,8 @@ support team — the delivering engineer can never close their own delivery.
 
 - `scripts/task_url.sh` resolves the task file via the GitHub API and the comment carries a full https permalink pinned to a commit SHA (survives the TODO -> JOURNAL move); a task only on an open filing PR links the PR and says so.
 - Missing task, malformed ref or unreadable repo: fails loudly, posts nothing, moves no label.
+- `--no-task-comment` skips the comment (label only): the customer never sees the internal task id or title.
+- `deliver` also posts a hidden `<!-- cs-delivered -->` marker comment, so the planned `run` (`scripts/run_plan.sh`, read-only: `NEXT=<step> REASON=...`) can tell a gated delivery from a hand-applied label.
 
 ## Workflow
 
