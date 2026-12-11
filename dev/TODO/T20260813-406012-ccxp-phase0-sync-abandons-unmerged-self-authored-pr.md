@@ -1,9 +1,11 @@
 ---
 estimation: 1
 # estimation was "30m" (duration buckets retired, T20260924-232855)
-status: Open
+status: In Progress
 scheduled: 2026-12-07
 source: Retro 2026-08-13
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
 ---
 
 # T20260813-406012: `ccxp` Phase 0 sync silently switches away from a self-authored branch with an open, unmerged PR
