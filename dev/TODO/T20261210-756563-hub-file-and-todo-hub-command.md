@@ -1,8 +1,11 @@
 ---
-status: Open
+status: In Progress
 estimation: 3
 source: owner decisions d234-d237, 2026-12-10 (hub queue research, job 1913)
 description: dev/HUB.md format plus a read-only /todo hub aggregate view across member repos
+claimed_by: cc1-50ac6891:fd6307cae702b7b0
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261210-756563: dev/HUB.md format and a read-only `/todo hub` aggregate view
