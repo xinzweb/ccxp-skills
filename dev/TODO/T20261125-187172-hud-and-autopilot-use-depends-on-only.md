@@ -1,10 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 2
 depends_on: [T20261125-255147]
 source: split of T20261125-264487 (retire blocks), epic E3
 related: T20261125-264487, T20261124-158321
 description: HUD blocked bucket counts open depends_on, autopilot big-task rule gives the umbrella depends_on its sub-tasks instead of sub-tasks blocks the umbrella
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261125-187172: HUD blocked bucket and autopilot big-task rule on depends_on
