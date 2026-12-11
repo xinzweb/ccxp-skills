@@ -5,7 +5,7 @@ import { FILL_BG, FILL_COLORS, charWidth, displayWidth, fillRow, fillStyleFor, f
 import { findTopic, helpText, parseHelp } from './help'
 import { configReport } from './show'
 import { alertSegs, isAlertRow } from './render'
-import { type Seg, EMPTY, ciEta, formatResetClock, formatRunout, gapTone, rateRunoutHours, rateRunoutSec, firstToRunOut, rateWindows, resetEpochSec, STALL_GRACE_SEC, bandRows, baseName, compactLine, countJobs, ctxTone, busVariants, detailRows, issuesVariants, formatAge, formatIn, formatSpan, formatStamp, isApOn, isNewer, isWithin, jobState, meter, parseHelper, stalledFor, tierOf, truncateWords, versionState } from './model'
+import { type Seg, EMPTY, rcaVariants, ciEta, formatResetClock, formatRunout, gapTone, rateRunoutHours, rateRunoutSec, firstToRunOut, rateWindows, resetEpochSec, STALL_GRACE_SEC, bandRows, baseName, compactLine, countJobs, ctxTone, busVariants, detailRows, issuesVariants, formatAge, formatIn, formatSpan, formatStamp, isApOn, isNewer, isWithin, jobState, meter, parseHelper, stalledFor, tierOf, truncateWords, versionState } from './model'
 
 const NOW = Math.floor(Date.now() / 1000)
 const RUN_AT = new Date(2026, 9, 26, 3, 0).getTime() / 1000
@@ -1921,6 +1921,7 @@ const SUPERSET_MARK: Record<string, RegExp> = {
   bus: /bus 2 unread notes · newest from home/,
   ci: /CI \(/,
   rate: /\d+% left · .*reset (\d{4}-\d\d-\d\d )?\d\d:\d\d/,
+  rca: /RCA \d+\/\d+/,
   lastat: /you \d/,
   ver: /ccxp \d/,
   stale: /stale/,
@@ -1936,6 +1937,7 @@ test('details is a superset of the band: every band cell has a details counterpa
     autopilot: { ...AP, next_wake_at: stalled, stats: STATS },
     queue: AP_Q,
     nightly: { red: 14, green: 16, strip: '+-++.-+' },
+    rca: { total: 5, done: 3, unhandled: 1, items: [] },
     issues: { open: 12, undelivered: 7, hwm: { d180: 18, d30: 15, d7: 12 } },
     bus: { unread: 2, from: 'home' },
     plugin: PLUGIN_NEW,
@@ -2441,4 +2443,43 @@ test('config: rcaGraceMinutes defaults to 30, is rounded and clamped into 0..144
   expect(g('{"rcaGraceMinutes": "10"}')).toBe(30)
   expect(g('{"rcaGraceMinutes": null}')).toBe(30)
   expect(mergeConfig(parseConfigText('{"rcaGraceMinutes": 10}'), parseConfigText('{"rcaGraceMinutes": 20}')).rcaGraceMinutes).toBe(20)
+})
+
+const RCA = (o: object) => ({ total: 5, done: 3, unhandled: 0, items: [], ...o })
+
+test('rca cell: RCA done/total, plain at 0 unhandled, hidden without data', async () => {
+  const rows = bandRows(withHelper({ rca: RCA({}) }), NOCI, 200)
+  expect(text(rows)).toContain('RCA 3/5')
+  expect(rows[0].find(s => s.text === 'RCA 3/5')?.color).toBeUndefined()
+  expect(text(bandRows(withHelper({ rca: null }), NOCI, 200))).not.toContain('RCA')
+  expect(rcaVariants(RCA({ total: 0, done: 0 })).length).toBeGreaterThan(0) // parseHelper never yields total 0; the variants stay safe
+})
+
+test('rca cell: red (error, bold) while an alert is unhandled past the grace, with the count at full width', async () => {
+  const rows = bandRows(withHelper({ rca: RCA({ unhandled: 2 }) }), NOCI, 200)
+  const cell = rows[0].find(s => s.text.startsWith('RCA '))!
+  expect(cell.text).toBe('RCA 3/5 (2 unhandled)')
+  expect(cell.color).toBe('error')
+  expect(cell.bold).toBe(true)
+})
+
+test('rca cell: width variants shrink RCA 3/5 (n unhandled) -> RCA 3/5 -> 3/5, same colour', async () => {
+  const red = rcaVariants(RCA({ unhandled: 1 })).map(v => v[0].text)
+  expect(red).toEqual(['RCA 3/5 (1 unhandled)', 'RCA 3/5', '3/5'])
+  expect(rcaVariants(RCA({ unhandled: 1 })).every(v => v[0].color === 'error')).toBe(true)
+  expect(rcaVariants(RCA({})).map(v => v[0].text)).toEqual(['RCA 3/5', '3/5'])
+})
+
+test('rca cell: the fields switch hides it, and it is in the default fields', async () => {
+  expect(ALL_FIELDS).toContain('rca')
+  expect(DEFAULTS.fields).toContain('rca')
+  const off = { ...DEFAULTS, fields: DEFAULTS.fields.filter(f => f !== 'rca') }
+  expect(text(bandRows(withHelper({ rca: RCA({ unhandled: 1 }) }), off, 200))).not.toContain('RCA')
+})
+
+test('rca cell: a narrow row shrinks it before dropping other cells, and the row count does not change', async () => {
+  const h = { rca: RCA({ unhandled: 1 }) }
+  expect(bandRows(withHelper(h), CI, 200).length).toBe(bandRows(withHelper({ rca: null }), CI, 200).length)
+  const narrow = text(bandRows(withHelper(h), NOCI, 60))
+  expect(narrow).not.toContain('unhandled')
 })
