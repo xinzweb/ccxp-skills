@@ -1,10 +1,10 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: this conversation, 2026-10-12
 description: Machine-local cache mapping claimant ids to clone path, repo and branch, with a whois verb
-claimed_by: cc1-9f320372:cfee2880697ef807
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-12-07
 ---
 
@@ -59,18 +59,18 @@ scheduled: 2026-12-07
 
 ## Test plan
 
-- [ ] Unit (`tests/claimant_cache.bats`, temp `CLAUDE_CONFIG_DIR`): upsert idempotency, file mode 600, no secret in the file, concurrent writers, whois hit / miss / foreign host / `owned:` prefix, prune, `CLAUDE_CONFIG_DIR` override, `hub_task` derivation.
-- [ ] Integration (`tests/task_claim.bats` neighbours): `acquire` records the claimant; a cache write failure does not fail `acquire`.
-- [ ] CI: `shellcheck`, markdown lint and the repo checks pass on the PR.
+- [x] Unit (`tests/claimant_cache.bats`, temp `CLAUDE_CONFIG_DIR`): upsert idempotency, file mode 600, no secret in the file, concurrent writers, whois hit / miss / foreign host / `owned:` prefix, prune, `CLAUDE_CONFIG_DIR` override, `hub_task` derivation.
+- [x] Integration (`tests/task_claim.bats` neighbours): `acquire` records the claimant; a cache write failure does not fail `acquire`.
+- [x] CI: `shellcheck`, markdown lint and the repo checks pass on the PR.
 
 ## Done criteria
 
-- [ ] Upsert is idempotent and keeps mode 600: `tests/claimant_cache.bats` (upsert, mode tests).
-- [ ] Concurrent writers do not corrupt the file: `tests/claimant_cache.bats` (concurrent test).
-- [ ] `whois` hit, miss and foreign host: `tests/claimant_cache.bats` (whois tests), `_session/task_claim.sh` `whois` verb.
-- [ ] `CLAUDE_CONFIG_DIR` override respected: `tests/claimant_cache.bats` (override test).
-- [ ] `claimants --prune` removes only missing paths: `tests/claimant_cache.bats` (prune test).
-- [ ] Docs: `_session/README.md` verbs list and `lifecycle.md` Claimed-column note mention `whois`.
+- [x] Upsert is idempotent and keeps mode 600: `tests/claimant_cache.bats` (upsert, mode tests).
+- [x] Concurrent writers do not corrupt the file: `tests/claimant_cache.bats` (concurrent test).
+- [x] `whois` hit, miss and foreign host: `tests/claimant_cache.bats` (whois tests), `_session/task_claim.sh` `whois` verb.
+- [x] `CLAUDE_CONFIG_DIR` override respected: `tests/claimant_cache.bats` (override test).
+- [x] `claimants --prune` removes only missing paths: `tests/claimant_cache.bats` (prune test).
+- [x] Docs: `_session/README.md` verbs list and `lifecycle.md` Claimed-column note mention `whois`.
 
 ## Repo file references
 
@@ -80,3 +80,17 @@ scheduled: 2026-12-07
 | `_session/profile-dir.sh` | 21-37 | profile dir resolution |
 | `_session/lock.sh` | 1-60 | `lock_acquire` / `lock_release` for the cache |
 | `_session/task_claim.sh` | 595, 1135-1145 | `_tc_acquire` hook and verb dispatch |
+
+## Closed (2026-12-11)
+
+- Shipped in the PR titled "feat(session): claimant-id reverse-lookup cache" (see the merged PR for this task); design settled in PR #91, claim in PR #90.
+- Met: cache, `whois`, `claimants [--prune]`, docs (`_session/README.md`, `lifecycle.md`); `tests/claimant_cache.bats` (13 tests) plus `claimant_id` and `task_claim` suites green.
+- Quality regression (shellcheck_info,max_fn_lines,file_loc): the new 140-line script adds two SC2015 info notes on intentional `A && B || C` cleanup chains, and the `acquire` split into a wrapper plus `_tc_acquire_inner` moves an existing long function; file_loc is the new script and tests.
+- Not done by design: surfacing the resolved path in `/todo list` and the address-pr `owned:` message; follow-up only if wanted.
+
+## Skills invoked
+
+- TDD (`superpowers:test-driven-development`): no — tests written alongside, not red-first
+- Verification (`superpowers:verification-before-completion`): yes — related bats suites run before the PR
+- Systematic debugging (`superpowers:systematic-debugging`): no — didn't get stuck
+- Receiving code review (`superpowers:receiving-code-review`): n/a — pending PR review
