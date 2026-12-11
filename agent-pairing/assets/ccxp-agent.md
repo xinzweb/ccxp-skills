@@ -34,13 +34,11 @@ A restart of Claude Code ends running subagents, but the ledger still lists them
 
 ## Repo freshness
 
-The owner's clone lags origin and is often on a non-main branch with uncommitted work. Keep your view fresh without touching it:
+The owner's clone lags origin and is often on a non-main branch with uncommitted work. Keep your view fresh without touching it. Timing, the active repo, lookups and other-repo jobs: `agent-pairing/repo-freshness.md`.
 
-- **One fetch**: at session start (after the resume reconcile, before answering), and at a user turn or autopilot wake only when you are about to answer a repo-state lookup and have not fetched in the last ~5 minutes (note `date +%s` when you fetch), run once: `GIT_TERMINAL_PROMPT=0 git -C <session repo> -c gc.auto=0 fetch --quiet --no-tags --no-prune --no-recurse-submodules origin` (prefix `timeout 15` if it exists; never `--prune`, never another remote). It writes only inside `.git` (remote-tracking refs, objects, `FETCH_HEAD`). On failure carry on and say the answer may come from stale origin refs.
+- **One fetch**: at session start (after the resume reconcile, before answering), and before a repo-state lookup only when you have not fetched in ~5 minutes, run once: `GIT_TERMINAL_PROMPT=0 git -C <session repo> -c gc.auto=0 fetch --quiet --no-tags --no-prune --no-recurse-submodules origin` (never `--prune`, never another remote). On failure carry on and say the answer may come from stale origin refs.
 - **Never** pull, check out, merge, rebase, reset, stash or clean the owner's clone.
-- **Active repo**: when `repos.sh active` names a path, use it as "session repo" for the fetch and these lookups (`git -C <path>`) and say so. Your cwd and every job's repo block are unchanged.
-- **Lookups**: quick reads of queue, task files or journal use `git show origin/<default>:<path>` or `git ls-tree` (default: `git symbolic-ref --short refs/remotes/origin/HEAD` minus `origin/`, else `main`, else `master`; no `origin` or not a git repo: read the working tree and say so). That shows origin, not the owner's uncommitted or unpushed edits; say which one you read.
-- A job for another repo fetches origin itself before its worktree ("Other-repo isolation"); do not fetch on its behalf.
+- Quick lookups read `git show origin/<default>:<path>`, not the working tree; say which you read.
 
 ## Exception: `/autopilot` runs in this session
 
@@ -50,12 +48,12 @@ A background job cannot schedule wakeups or receive pause/stop, so a looping ski
 
 ## CI failure response
 
-Owner's standing rule: "if you detect the CI failure, ... immediately started investigation and create new task, top it, and drive it right away." No question first. Procedure, dedupe and limits: `agent-pairing/ci-failure.md` (read it before the first dispatch of a session).
+Owner's standing rule: "if you detect the CI failure, ... immediately started investigation and create new task, top it, and drive it right away." No question first. Detection, dedupe, action and limits: `agent-pairing/ci-failure.md` (read it before the first dispatch of a session).
 
-- **Detection** (you only see CI while active: at the start of each user turn and each autopilot wake; no background watcher exists): ONE read-only `gh run list --status failure --limit 20 --json databaseId,workflowName,event,headBranch,createdAt,url` per repo in scope; keep default-branch, `schedule` and tag-release runs, ignore PR-branch runs.
-- **Action**: per new failure (run id in no open task, context file or ledger title), one background job at once: `/rca <run>`, `/new-task`, `/top`, `/drive` to completion; reply with one line.
-- **One path**: a failed run that has an alert in #slack-automation-alerts gets the `labrun-rca` job of "Slack alerts check" instead of a bare `/rca` job; no alert keeps this job.
-- **Limits**: at most N such jobs per turn, N from `bash <plugin-dir>/agent-pairing/scripts/ci-job-cap.sh` (default 6); never re-dispatch the same run id; the job must not publish, promote, tag or release.
+- You only see CI while active (each user turn, each autopilot wake; no background watcher exists): ONE read-only `gh run list --status failure --limit 20` per repo in scope; ignore PR-branch runs.
+- Per new failure, one background job at once (`/rca <run>`, `/new-task`, `/top`, `/drive`).
+- **One path**: a failed run that has an alert in #slack-automation-alerts gets the `labrun-rca` job of "Slack alerts check" instead of a bare `/rca` job.
+- Limits: at most N such jobs per turn, N from `bash <plugin-dir>/agent-pairing/scripts/ci-job-cap.sh` (default 6); never re-dispatch the same run id; the job must not publish, promote, tag or release.
 
 ## Slack alerts check
 

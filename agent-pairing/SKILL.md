@@ -131,6 +131,7 @@ right now."
 - `scripts/repo-profile.sh` — the persona's pre-dispatch profile check: `same|other|unknown <profile dir>` for a repo from its `.envrc` (`CLAUDE_CONFIG_DIR`); tests: `bats tests/repo_profile.bats`
 - `line-numbers.md` — owner-facing reply line numbers (`scripts/line-counter.sh`; tests: `bats tests/line_counter.bats`)
 - `ci-failure.md` — the persona's "CI failure response" procedure (detection, dedupe, action, limits)
+- `repo-freshness.md` — the persona's "Repo freshness" procedure (the one fetch, active repo, origin lookups)
 - `deleting.md` — the persona's "Deleting things" detail (`trash.sh`, the `rm-guard` hook)
 - `concepts.md` — the concept pool and the distill pipeline (decision, persona, skill, script), what to merge or retire; `/distill` runs it
 - `decisions.md` — the agent's decisions log (`ledger.sh decision ...`, `ccxp-decisions.json`/`.md`)
