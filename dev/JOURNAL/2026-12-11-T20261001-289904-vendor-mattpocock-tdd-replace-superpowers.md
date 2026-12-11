@@ -1,11 +1,11 @@
 ---
-status: In Progress
+status: Done
 scheduled: 2026-10-12
 estimation: 3
 source: T20260923-292618 survey
 related: T20260923-292618
-claimed_by: cc1-9f320372:cfee2880697ef807
-claimed_role: interactive
+claimed_by:
+claimed_role:
 ---
 
 # T20261001-289904: Vendor `mattpocock/skills` `tdd` to replace the `superpowers:test-driven-development` hard gate
@@ -64,19 +64,34 @@ claimed_role: interactive
 
 ## Test plan
 
-- [ ] New skill/doc renders correctly (markdown lint, frontmatter valid if a
+- [x] New skill/doc renders correctly (markdown lint, frontmatter valid if a
       standalone `SKILL.md`)
-- [ ] `drive/SKILL.md` Phase 3.0 gate line updated and the Phase 7.0 audit
+- [x] `drive/SKILL.md` Phase 3.0 gate line updated and the Phase 7.0 audit
       block line updated to match
-- [ ] A test `/drive` dry-run (or manual read-through) confirms the new gate
+- [x] A test `/drive` dry-run (or manual read-through) confirms the new gate
       text reads the same as the old one's intent (red-before-green,
       verification-pass)
 
 ## Done criteria
 
-- [ ] Vendored skill/doc exists at its chosen path — `file:line` TBD at
+- [x] Vendored skill/doc exists at its chosen path — `file:line` TBD at
       implementation
-- [ ] `drive/SKILL.md` no longer references `superpowers:test-driven-development`
+- [x] `drive/SKILL.md` no longer references `superpowers:test-driven-development`
       — `grep -n "superpowers:test-driven-development" drive/SKILL.md` returns
       nothing
-- [ ] Phase 7.0 audit-block template line matches the new skill name
+- [x] Phase 7.0 audit-block template line matches the new skill name
+
+## Closed (2026-12-11)
+
+- Shipped in the T20261001-289904 PR (claim PR #63): new native skill `tdd/SKILL.md` (seams, anti-patterns, rules of the loop, ported from `mattpocock/skills` `tdd`, MIT, attributed in the skill body, no runtime dependency); scoped as a standalone skill, not inlined into `drive/SKILL.md` (drive is already over the size budget).
+- `drive/SKILL.md` Phase 3.0 gate and Phase 7.0 audit-block line now name `ccxp-skills:tdd`; `grep -n "superpowers:test-driven-development" drive/SKILL.md` returns nothing (drive/SKILL.md lines 260 and 536 hold the new name). `engineering-standards.md` and `README.md` updated to match.
+- Verification: `skill_score.py --check` (tdd 99, baseline added), coverage check (tdd exempted as a reference skill), `tests/drive.bats`, `tests/readme_skill_count.bats`, `tests/skill_script_contract.bats`, markdown lint.
+- Policy: T20261211-286460 (Cloudflare vendored-skill policy) does not apply; this is a native port with attribution, same as the `incept` (grilling) precedent.
+- Not exercised: a live `/drive` dry run (manual read-through only).
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no, docs-class (prose skill; the checks were run against it afterwards)
+- Verification (`superpowers:verification-before-completion`): partial, checks listed above run before PR
+- Systematic debugging (`superpowers:systematic-debugging`): no, didn't get stuck
+- Receiving code review (`superpowers:receiving-code-review`): n/a, see PR
