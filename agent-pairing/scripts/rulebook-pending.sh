@@ -16,6 +16,9 @@ function rulebook-pending-here() { cd "$(dirname "${BASH_SOURCE[0]}")" && pwd; }
 
 function rulebook-pending-decisions() {
   local d="${1:-${CCXP_DECISIONS_FILE:-}}"
+  if [ -z "$d" ] && [ -n "${CCXP_LEDGER_FILE:-}" ]; then
+    d="$(dirname "$CCXP_LEDGER_FILE")/ccxp-decisions.json"  # same default as ledger.sh decisions-file
+  fi
   if [ -z "$d" ]; then
     # shellcheck source=/dev/null
     [ -r "$(rulebook-pending-here)/../../_session/profile-dir.sh" ] && . "$(rulebook-pending-here)/../../_session/profile-dir.sh"
@@ -57,11 +60,14 @@ function rulebook-pending-surface() {
 }
 
 function rulebook-pending-export() {
-  local dec target; dec=$(rulebook-pending-decisions "${1:-}"); target=$(rulebook-pending-target)
+  local dec target before m; dec=$(rulebook-pending-decisions "${1:-}"); target=$(rulebook-pending-target)
+  m=$(rulebook-pending-marker "${1:-}"); before=$(cat "$m" 2>/dev/null || true)
   [ -n "$target" ] || { echo "rulebook-pending: no rule book configured" >&2; return 1; }
   mkdir -p "$(dirname "$target")" || return 1
   bash "$(rulebook-pending-here)/render-rulebook.sh" --decisions "$dec" --out "$target" || return 1
-  rulebook-pending-clear "$dec"
+  # Compare-and-clear: a decision written while rendering re-marks, so the marker stays for the next export.
+  [ "$(cat "$m" 2>/dev/null || true)" = "$before" ] && rulebook-pending-clear "$dec"
+  return 0
 }
 
 function rulebook-pending-clear() {
