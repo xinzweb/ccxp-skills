@@ -602,17 +602,20 @@ _sl-queue-json() {
       END { flush() }' "${files[@]}" 2>/dev/null) || info=""
   fi
   # ids named by an open task's legacy `blocks:` line (flow or list form): those tasks are blocked too
-  local lblocks="" tf
-  for tf in "$todo"/T*.md; do
-    [ -f "$tf" ] || continue
-    lblocks+=$(tr -d '\r' < "$tf" | awk '
-      NR == 1 && $0 == "---" { fm = 1; next }
-      fm && $0 == "---" { exit }
-      fm && /^blocks:/ { inb = 1; sub(/#.*$/, ""); print; next }
-      fm && inb && /^[ \t]*-/ { sub(/#.*$/, ""); print; next }
-      fm && inb && /^[ \t]*(#.*)?$/ { next }
-      fm && inb { inb = 0 }' | grep -oE 'T[0-9]+-[0-9]+' || true)$'\n'
-  done
+  local lblocks="" tfs=("$todo"/T*.md)
+  if [ -f "${tfs[0]}" ]; then
+    lblocks=$(awk '
+      FNR == 1 { fm = 0; inb = 0; done = 0 }
+      { sub(/\r$/, "") }
+      done { next }
+      FNR == 1 && $0 == "---" { fm = 1; next }
+      fm && $0 == "---" { fm = 0; done = 1; next }
+      !fm { next }
+      /^blocks:/ { inb = 1; v = $0; sub(/#.*$/, "", v); print v; next }
+      inb && /^[ \t]*-/ { v = $0; sub(/#.*$/, "", v); print v; next }
+      inb && /^[ \t]*(#.*)?$/ { next }
+      { inb = 0 }' "${tfs[@]}" 2>/dev/null | grep -oE 'T[0-9]+-[0-9]+' || true)
+  fi
   local parents; parents=$(cat "$src_root"/dev/EPICS/E*.md 2>/dev/null \
     | grep -iE '^[*_ ]*parent( design task)?[*_ ]*:' | sed -E 's/^[^T]*(T[0-9]+-[0-9]+).*/\1/' | grep -E '^T[0-9]+-[0-9]+$' || true)
   local open_ids; open_ids=$(ls "$todo" 2>/dev/null | grep -oE '^T[0-9]+-[0-9]+' || true)
