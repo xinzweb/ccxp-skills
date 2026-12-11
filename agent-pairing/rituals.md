@@ -26,6 +26,14 @@ Task: T20261107-228304. Owner decision: use the persona's own periodic wake as t
   could run beside the `/ccxp` job; release the standup instead.
 - Each job runs in a worktree with `CCXP_CRON_MODE=1` stated in its prompt (rituals only, no focused work).
 
+## Dispatching a claim (the persona's rule)
+
+- A line `<routine> <key>` from `routine-due.sh claim` means the persona holds that claim: dispatch ONE background job (`isolation: "worktree"`) whose prompt runs `/routine run <routine> --key <key>` through the Skill tool with `CCXP_CRON_MODE=1`; the runner does `done`/`release`.
+- Right after the claim run `bash <plugin-dir>/routine/scripts/run-routine.sh attempts <routine> <key>`: exit 1 means capped, so run `routine-due.sh release <routine> <key>`, start no job and list it under Next.
+- Built-ins are `standup`, `ipm`, `retro`; more come from `dev/.routines.yml` and the profile file.
+- Pre-authorized: the Slack post and docs PRs via `/address-pr`, nothing else; more only from the routine's profile `allow:`, quoted in the prompt as `## Authorization`.
+- `every:` routines (the `alerts` registration) are never claimed: they are the persona's inline checks.
+
 ## Idempotency and races
 
 - Markers: `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/ccxp-rituals/<repo>-<hash of the origin URL>/<ritual>-<key>.claim.<n>` and `.done`.

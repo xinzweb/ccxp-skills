@@ -261,11 +261,14 @@ EOF
   grep -q 'agent-pairing/scripts/routine-due.sh claim' "$f"
   grep -q 'dispatch ONE background job' "$f"
   grep -q '/routine run <routine> --key <key>' "$f"
-  grep -q 'CCXP_CRON_MODE=1' "$f"
-  grep -q '## Authorization' "$f"
   grep -q '`routine-due.sh` of "Routines due"' "$f"
-  grep -q 'run-routine.sh attempts <routine> <key>' "$f"
   grep -q 'agent-pairing/rituals.md' "$f"
+  # rules moved out of the persona (T20261124-420719) live in the doc
+  local d="$REPO_ROOT/agent-pairing/rituals.md"
+  grep -q 'CCXP_CRON_MODE=1' "$d"
+  grep -q '## Authorization' "$d"
+  grep -q 'run-routine.sh attempts <routine> <key>' "$d"
+  grep -q 'isolation: "worktree"' "$d"
   [ -x "$REPO_ROOT/agent-pairing/scripts/routine-due.sh" ]
   [ -x "$REPO_ROOT/agent-pairing/scripts/ritual-due.sh" ]
   [ -f "$REPO_ROOT/agent-pairing/rituals.md" ]
@@ -677,7 +680,6 @@ install_outdated_agent() {
   local f="$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
   grep -q '^## Slack alerts check$' "$f"
   grep -q 'agent-pairing/scripts/alerts-due.sh check' "$f"
-  grep -q 'alerts-due.sh plan' "$f"
   grep -q '`alerts-due.sh` of "Slack alerts check"' "$f"
   grep -q '/labrun-rca <channel_id> <ts>' "$f"
   grep -q 'agent-pairing/alerts.md' "$f"
@@ -686,6 +688,30 @@ install_outdated_agent() {
   grep -q '\*\*One path\*\*: a failed run that has an alert' "$f"
   [ -x "$REPO_ROOT/agent-pairing/scripts/alerts-due.sh" ]
   [ -f "$REPO_ROOT/agent-pairing/alerts.md" ]
+}
+
+@test "asset: Slack alerts, Routines due and Idle wake are short pointers; every moved rule is in the doc (T20261124-420719)" {
+  local f="$REPO_ROOT/agent-pairing/assets/ccxp-agent.md" sec h
+  for h in 'Slack alerts check' 'Routines due' 'Idle wake'; do
+    sec="$(awk -v h="## $h" '$0==h{on=1;next} /^## /{on=0} on' "$f")"
+    [ "$(printf '%s' "$sec" | wc -c)" -lt 900 ]
+  done
+  [ "$(wc -c < "$f")" -lt 46500 ]
+  local a="$REPO_ROOT/agent-pairing/alerts.md" r="$REPO_ROOT/agent-pairing/rituals.md" i="$REPO_ROOT/agent-pairing/idle-wake.md"
+  grep -q 'alerts-due.sh plan' "$a"
+  grep -q 'exit 3' "$a"
+  grep -q 'says so once' "$a"
+  grep -q 'slack_read_thread' "$a"
+  grep -q 'Running RCA' "$a"
+  grep -q 'Jobs that could collide' "$a"
+  grep -q 'never re-dispatch a `ts` that `plan` did not print as `dispatch`' "$a"
+  grep -q 'labrun-rca <channel_id> <ts>' "$a"
+  grep -q 'run id or workflow means empty' "$a"
+  grep -q 'alerts-due.sh record' "$a"
+  grep -q 'every:` routines' "$r"
+  grep -q 'ONLY' "$i"
+  grep -q 'plan --wake' "$i"
+  grep -q 'CCXP_IDLE_WAKE=0' "$i"
 }
 
 @test "rituals.md: starter routines, make-your-own recipe, honest limits and persona-refresh note (T20261114-195064)" {
