@@ -123,7 +123,7 @@ The edge-case table and the list of skills this one reuses (`/rca`, `/slack`, `/
 
 ## Headless sessions
 
-No Slack MCP in a cron session: use the `_slack/webapi.sh` forms named above, with the same guards.
+No Slack MCP in a cron session: use the `_slack/webapi.sh` forms named above, with the same guards (as `/ccxp` 1.2.2a does).
 
 ## Notes
 

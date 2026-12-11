@@ -104,7 +104,7 @@ stale channel_id either — normal escalation-thread reads (using the
    - **For the standup thread specifically**: a single reply usually batches decisions for **multiple** tasks (one paragraph or bullet per task, each citing a task link/ID). **Split it** — attribute each directive to the task it references, and treat each as resolving that task's blocker exactly as if it had been posted in that task's own escalation thread. Replies may also raise *new* scope (follow-up tasks, new concerns) not tied to an existing escalation — surface those verbatim under a "New scope raised" note so the caller can file them; do not silently drop them.
 
 4. **Search fallback**: If `slack_read_thread` fails (e.g., stale channel_id), recover:
-   - If `SLACK_STANDUP_CHANNEL` is not configured, this fallback can't search
+   - If `SLACK_STANDUP_CHANNEL` (or, on the token path, its channel ID) is not configured, this fallback can't search
      by channel either — report the original `slack_read_thread` failure for
      that thread and move on (no query attempted, no crash).
    - `slack_search_public_and_private` with query `{task_id} from:me in:#$SLACK_STANDUP_CHANNEL` (without MCP: `_slack/webapi.sh find-by-text <channel_id> "{task_id}"`)
