@@ -1,7 +1,7 @@
 ---
 name: repo
 description: Use when the user explicitly asks to list, scan for, find or point ccxp at another repo (the backlog and queue it looks at), or to show or clear that pointer
-argument-hint: "switch [<name>|--clear] | scan [path] | list | active"
+argument-hint: "switch [<name>|--reset|--clear|-] | scan [path] | list | active"
 ---
 
 Know which repos exist next to this one. Registry and cache live in the user's config dir; the work is done by bundled scripts.
@@ -12,8 +12,8 @@ All deterministic parts are in `<skills-root>/repo/scripts/repo.sh` (over the `_
 
 ## Argument
 
-- `switch <name>`: resolve a repo by name, `owner/name` or alias and set the **active repo** pointer. The working directory does not change.
-- `switch` (no target) or `switch --clear`: reset the pointer, lookups use the current repo again.
+- `switch <name>`: resolve a repo by name, `owner/name` or alias and set the **working repo** pointer. The working directory does not change and the user types nothing. A name that is not registered triggers one scan (remembered roots plus the parent folder of the current repo) and one retry before "no match".
+- `switch -`, `switch --reset`, `switch --clear` or `switch` (no target): reset the pointer, lookups use the current repo again.
 - `active`: show the pointer.
 - `scan [path]`: find repos and write the registry. No path: the siblings of the current repo plus every remembered root. Flags: `--depth N`, `--all` (display only), `--roots a:b` (one call).
 - `list`: registered repos with branch, dirty state, open-task count and top queue line; the current repo is marked `*`, and the last line names the active pointer when one is set. Bare `/repo` does this.
@@ -24,12 +24,12 @@ All deterministic parts are in `<skills-root>/repo/scripts/repo.sh` (over the `_
 The pointer is one absolute path in `<profile dir>/state/ccxp-active-repo` (mode 600, per Claude Code profile; `_repos/active.sh`). It re-points ccxp's backlog and queue lookups; it is not a directory change, a checkout or a fetch.
 
 1. Run `bash <skills-root>/repo/scripts/repo.sh switch <name>` (quote a name with spaces). Matching is case-insensitive over name, `owner/name` and aliases; the first tier with a hit wins (exact, unique prefix, unique substring, subsequence) and is never widened.
-2. Exit 0: show the output as is (`Active repo: <path>`). Do not run `cd`, `/cd` or `git checkout`, and do not tell the user to. Say that the working directory is unchanged and that lookups now read that clone: the HUD queue cell, `/todo list` and `/todo next`, `/stage`, `/top` and `/bottom` as dry runs, and the dispatcher's repo-state lookups.
+2. Exit 0: show the one-line output as is (`working repo: <slug> (<path>)`). Do not run `cd`, `/cd` or `git checkout`, and do not tell the user to. Say that the working directory is unchanged and that lookups now read that clone: the HUD queue cell, `/todo list` and `/todo next`, `/stage`, `/top` and `/bottom` as dry runs, and the dispatcher's repo-state lookups.
 3. Mutating work (`/drive`, `/stage`, `/top`, `/bottom`, `/todo sweep`, `/autopilot`) still acts on the repo of the session cwd, never on the pointer. `/stage`, `/top` and `/bottom` only preview (`--dry-run`) against the pointer; a real run always acts on the cwd repo. For another repo's queue use a fresh clone (`/drive` Phase 1.5) or `--repo <path>`.
 4. Exit 3 (ambiguous): the output lists candidates as `path`, `name`, `slug`, `branch tasks`. Ask with `AskUserQuestion` (at most 4 candidates plus Other), then re-run `switch` with the chosen absolute path.
-5. Exit 4 (no match): say so and suggest `/repo scan`. Exit 5 (path not in the registry): suggest `/repo scan`. Exit 6: the registry file is malformed; show the message, do not rewrite the file. Never guess a repo.
+5. Exit 4 (no match even after the automatic scan): say so and suggest `/repo scan <path>` for a folder outside the remembered roots. Exit 5 (path not in the registry): suggest `/repo scan`. Exit 6: the registry file is malformed; show the message, do not rewrite the file. Never guess a repo.
 6. If the output says "Already in <path>", the target is the cwd repo: the pointer was cleared (it is the default); stop.
-7. `switch` with no target, or `--clear`, resets the pointer. A pointer whose folder is gone is ignored with a note; every reader then falls back to the cwd repo.
+7. `switch` with no target, `-`, `--reset` or `--clear`, resets the pointer. A pointer whose folder is gone is ignored with a note; every reader then falls back to the cwd repo.
 
 ## Workflow: `active`
 

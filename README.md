@@ -137,7 +137,7 @@ Per-repo CI secret (set in each repo's GitHub settings, not locally):
 | `quality-probe` | Measure code quality on a task's touched files, record to `dev/quality/metrics.jsonl` |
 | `journal-compact` | Compact a month of `dev/JOURNAL/` into a digest |
 | `repo-conventions` | CLAUDE.md/guidelines.md structure, `dev/` TODO lifecycle, conventions lint, branch-policy switch, and `setup` — bring a repo fully online in one pass |
-| `repo` | List or scan for the repos on this machine (git repos with a `dev/TODO/`), or `switch <name>` to point ccxp's backlog and queue lookups at another clone (no `cd`; `switch --clear` resets) |
+| `repo` | List or scan for the repos on this machine (git repos with a `dev/TODO/`), or `switch <name>` to point ccxp's backlog and queue lookups at another clone (no `cd`; `switch -` or `--reset` resets; an unregistered name triggers one scan first) |
 | `skill-conventions` | Conventions for authoring a SKILL.md in this suite |
 
 ### Notification & integration

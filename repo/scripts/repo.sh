@@ -3,7 +3,7 @@
 #
 #   repo.sh scan [path] [--depth N] [--all] [--roots a:b]
 #   repo.sh list [--json] [--fresh]
-#   repo.sh switch [<name>|--clear]
+#   repo.sh switch [<name>|--reset|--clear|-]
 #   repo.sh active
 #
 # Thin dispatcher over the registry lib `_repos/repos.sh`; the skill calls this
@@ -21,7 +21,7 @@ function repo-skill-main() {
   [ $# -gt 0 ] && shift
   case "$verb" in
     scan|list|switch|active) repos-main "$verb" "$@" ;;
-    *) printf 'repo: unknown verb %s (switch [<name>|--clear] | scan [path] | list | active)\n' "$verb" >&2; return 2 ;;
+    *) printf 'repo: unknown verb %s (switch [<name>|--reset|--clear|-] | scan [path] | list | active)\n' "$verb" >&2; return 2 ;;
   esac
 }
 
