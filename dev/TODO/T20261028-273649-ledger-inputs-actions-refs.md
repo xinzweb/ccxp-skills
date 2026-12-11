@@ -4,6 +4,8 @@ scheduled: 2026-12-07
 estimation: 2
 source: Conversation 2026-10-28 (i283)
 description: Persist the dispatcher's open Needs input / Needs your action items and ref counters in the HUD ledger
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
 ---
 
 # T20261028-273649: Ledger persists inputs, actions and ref counters
