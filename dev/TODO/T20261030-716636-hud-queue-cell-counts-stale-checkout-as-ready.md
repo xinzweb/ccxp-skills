@@ -1,8 +1,11 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: Owner chat 2026-10-30
 description: HUD queue cell counts a stale local checkout and uncategorised needs_attention entries as ready while autopilot is idle
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261030-716636: HUD queue cell counts a stale local checkout as ready
