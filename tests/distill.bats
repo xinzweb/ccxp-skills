@@ -294,5 +294,6 @@ FIX="$BATS_TEST_DIRNAME/fixtures/distill"
     [ $((SECONDS - start)) -lt 10 ]
   done
   run bash "$SCRIPT" bucket
-  [ "$(printf '%s\n' "$output" | wc -l | tr -d ' ')" -eq 100 ]   # one row per decision
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d ' ')" -eq 100 ] || { printf '%s\n' "$output" | head -5 >&3; false; }   # one row per decision
 }
