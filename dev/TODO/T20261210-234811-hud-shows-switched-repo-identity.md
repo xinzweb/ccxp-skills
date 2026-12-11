@@ -1,8 +1,11 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: owner request, job 1912, 2026-12-10
 description: HUD repo identity cells follow the /repo switch pointer
+claimed_by: cc1-50ac6891:944ff2e799ca9cf6
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261210-234811: HUD repo identity cells follow the /repo switch pointer
