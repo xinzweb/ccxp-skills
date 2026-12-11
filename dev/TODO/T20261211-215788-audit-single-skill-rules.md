@@ -12,14 +12,14 @@ claimed_role: interactive
 ## TLDR
 
 - **Type**: chore
-- **Problem**: nothing checks the guidelines rule "a rule that binds more than one skill lives in the conventions layer; a rule found in only one SKILL.md is a gap" (`dev/guidelines.md:70`).
+- **Problem**: nothing checks the guidelines rule "a rule that binds more than one skill lives in the conventions layer; a rule found in only one SKILL.md is a gap" (`dev/guidelines.md:102`, `## Multi-repo`, cross-repo bullet).
 - **Solution**: a report-only script `retro/scripts/single-skill-rules.sh`, run weekly as a new `/retro` Phase 4g step; findings are listed, never auto-fixed, never fail CI.
 
 ## Problem
 
-- T20261010-274793 found the cross-repo rule lived only in `drive/SKILL.md`, invisible to every consumer repo that reads the conventions layer (`dev/guidelines.md:66-70`).
+- T20261010-274793 found the cross-repo rule lived only in `drive/SKILL.md`, invisible to every consumer repo that reads the conventions layer (`dev/guidelines.md:95-102`).
 - The prevention rule was written down but has no detector, so the next single-home rule is found by accident again.
-- Evidence (verified): a prototype scan of this repo today lists 35 candidate lines, including `drive/SKILL.md:350` ("always clone fresh ... never reuse another session's clone").
+- Evidence (verified): a prototype run of the heuristic below on this repo (2026-12-11) lists 35 candidate lines, including `drive/SKILL.md:350` ("always clone fresh ... never reuse another session's clone").
 
 ## Context
 
@@ -36,7 +36,7 @@ claimed_role: interactive
   - is imperative (never, always, must, do not, hard rule);
   - binds others (names two or more other skills, or uses a scope phrase such as "every session", "any repo");
   - does not already link the conventions layer (guidelines, lifecycle, engineering-standards, gotchas);
-  - has no near-duplicate (at least 5 and 50% of its significant words) in another SKILL.md or conventions doc.
+  - has no near-duplicate (at least 5 and 50% of its significant words) in another SKILL.md or in `dev/guidelines.md`, `lifecycle.md`, `engineering-standards.md` or `gotchas.md` (the conventions layer the filter treats as already-homed).
 - Always exits 0; prints `<file>:<line><TAB><text>` rows and a `candidates: N` summary on stderr.
 - `/retro` Phase 4g: run it, triage the top few, and file at most one `Category: quality` task per real gap; add a `## Single-home rules` report section.
 - **Alternatives rejected**:
@@ -53,4 +53,5 @@ claimed_role: interactive
 ## Done criteria
 
 - [ ] A periodic audit lists imperative rules that appear in exactly one SKILL.md yet bind other workflows; findings reported, not auto-fixed: `retro/scripts/single-skill-rules.sh`, `retro/SKILL.md` Phase 4g, `tests/single_skill_rules.bats`.
+- [ ] Measurable bar: the run on this repo reports `drive/SKILL.md:350` and prints at most `--limit` (default 40) rows, so a human can triage it: checked in the PR test plan by running the script.
 - [ ] Decision recorded in the task (audit step vs lint, and why): `## Solution` above (audit step; lint rejected as a noisy heuristic).
