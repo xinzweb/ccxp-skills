@@ -8,7 +8,7 @@ Why this exists: the ccxp-agent workflow grew many named things. This page lists
 - A decision that the dispatcher must apply on every turn becomes **persona** text (`assets/ccxp-agent.md`); the persona is loaded in every session, so it has a byte cap (48500) and keeps only routing and standing rules.
 - A procedure with steps moves to a **skill** (`<skill>/SKILL.md`) or to a doc beside the persona (`agent-pairing/*.md`); the persona keeps a 2 to 4 line pointer.
 - Anything deterministic moves to a **script** (`scripts/*.sh`, tested by `tests/*.bats`); the skill or doc keeps only what the script cannot decide.
-- When a script, lint or hook enforces the decision, record it (`decision enforce <ref> <path or PR>`); `/retro` Phase 4f (`retro/scripts/persona-review.sh`) proposes the move and retires the decision once the target is merged.
+- When a script, lint or hook enforces the decision, record it (`decision enforce <ref> <path or PR>`); `/distill` (`distill/scripts/persona-review.sh`; `/retro` Phase 4f calls it) proposes the move and retires the decision once the target is merged.
 - Direction is one way, down: decision, persona, skill, script. Never copy a rule back up; link to it.
 
 ## Where a new rule goes
@@ -50,5 +50,5 @@ Why this exists: the ccxp-agent workflow grew many named things. This page lists
 
 ## Checks
 
-- Persona size and key rules: `tests/agent_pairing.bats`; size by section: `retro/scripts/persona-review.sh size`.
+- Persona size and key rules: `tests/agent_pairing.bats`; size by section: `distill/scripts/persona-review.sh size`.
 - A persona change reaches a running session only after the automatic refresh and a restart (`persona-refresh.md`).
