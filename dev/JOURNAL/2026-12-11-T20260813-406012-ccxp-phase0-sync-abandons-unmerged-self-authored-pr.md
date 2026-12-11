@@ -1,11 +1,11 @@
 ---
 estimation: 1
 # estimation was "30m" (duration buckets retired, T20260924-232855)
-status: In Progress
+status: Done
 scheduled: 2026-12-07
 source: Retro 2026-08-13
-claimed_by: cc1-9f320372:cfee2880697ef807
-claimed_role: interactive
+claimed_by:
+claimed_role:
 ---
 
 # T20260813-406012: `ccxp` Phase 0 sync silently switches away from a self-authored branch with an open, unmerged PR
@@ -91,3 +91,17 @@ to be abandoned.
       in behavior
 - [x] A repeat of this scenario (branch left behind mid-PR) surfaces within one
       tick instead of silently persisting across many
+
+## Closed (2026-12-11)
+
+- Shipped in PR #129 (autopilot cycle job 911); CI evidence on the PR.
+- Met: all Done criteria above (tests 15-18 in `tests/sync_and_prune_branches.bats`).
+- Quality regression (file_loc): +127 lines is the four new regression tests plus the guard block; no dead or duplicated code.
+- Follow-ups: none.
+
+## Skills invoked
+
+- TDD (`superpowers:test-driven-development`): no — implemented then tested in one pass; tests written alongside
+- Verification (`superpowers:verification-before-completion`): yes — bats run before PR
+- Systematic debugging (`superpowers:systematic-debugging`): no — didn't get stuck
+- Receiving code review (`superpowers:receiving-code-review`): see PR #129 review thread
