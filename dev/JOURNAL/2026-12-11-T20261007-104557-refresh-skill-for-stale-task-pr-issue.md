@@ -1,10 +1,10 @@
 ---
-status: Design
+status: Done
 estimation: 1
 source: conversation with the owner, 2026-10-07
 related: T20261006-227360
-claimed_by: cc1-9f320372:cfee2880697ef807
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-12-07
 ---
 
@@ -69,17 +69,17 @@ scheduled: 2026-12-07
 
 ## Test plan
 
-- [ ] `tests/refresh.bats` on a throwaway git repo: T-id baseline is the last commit touching the task file; a cited file renamed after the baseline reports `gone` with a hint; a cited `file:line` in a modified file reports `drifted`; an untouched path reports nothing; `--since` override; PR/issue kinds via a fake `gh`; bad argument exits 2.
-- [ ] `skill_score.py --check dev/quality/skill-scores.json` passes with the new skill at 70 or more; `skill_score.py --coverage --coverage-check` shows no new gap.
-- [ ] README row added and the skill count bumped.
+- [x] `tests/refresh.bats` on a throwaway git repo: T-id baseline is the last commit touching the task file; a cited file renamed after the baseline reports `gone` with a hint; a cited `file:line` in a modified file reports `drifted`; an untouched path reports nothing; `--since` override; PR/issue kinds via a fake `gh`; bad argument exits 2.
+- [x] `skill_score.py --check dev/quality/skill-scores.json` passes with the new skill at 70 or more; `skill_score.py --coverage --coverage-check` shows no new gap.
+- [x] README row added and the skill count bumped.
 
 ## Done criteria
 
-- [ ] `/refresh T<id>` prints the four sections: `tests/refresh.bats` (T-id and section tests).
-- [ ] Stale cited paths and lines are flagged: `tests/refresh.bats` (gone and drifted tests).
-- [ ] PR and issue numbers work: `tests/refresh.bats` (fake `gh` tests).
-- [ ] Report-only, never edits the item: `refresh/SKILL.md` Important Notes and a bats test that the task file is unchanged after a run.
-- [ ] Skill conventions met: README row and count in `README.md`, baseline entry in `dev/quality/skill-scores.json`, coverage clean.
+- [x] `/refresh T<id>` prints the four sections: `tests/refresh.bats` (T-id and section tests).
+- [x] Stale cited paths and lines are flagged: `tests/refresh.bats` (gone and drifted tests).
+- [x] PR and issue numbers work: `tests/refresh.bats` (fake `gh` tests).
+- [x] Report-only, never edits the item: `refresh/SKILL.md` Important Notes and a bats test that the task file is unchanged after a run.
+- [x] Skill conventions met: README row and count in `README.md`, baseline entry in `dev/quality/skill-scores.json`, coverage clean.
 
 ## Root cause
 
@@ -98,7 +98,12 @@ scheduled: 2026-12-07
 ## Skills invoked
 
 - skill-conventions: yes (structure, README, baselines)
+- TDD: yes, tests written with the script
+- Verification (`verification-before-completion`): yes, bats, score, coverage, plugin validate
 
 ## Closed
 
-- Pending: filled at close.
+- Shipped in PR #80: `refresh/SKILL.md`, `refresh/scripts/refresh.sh`, `tests/refresh.bats` (11 tests), README row and count 62, skill-scores baseline.
+- Baseline for PR/issue is the newest commit at or before `updatedAt` (the design said "first at or after"; before is the correct diff base).
+- Not done by design: auto-fix of drift (v1 is report-only); no plugin version bump.
+- Follow-ups: none filed.
