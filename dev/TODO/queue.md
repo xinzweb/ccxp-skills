@@ -7,7 +7,6 @@ front). It's a plain list — hand-editing the order is a fully valid way to
 reprioritize.
 
 - [T20261125-255147](T20261125-255147-derived-dependants-reader-and-compat-warning.md): Derived dependants reader, compat warning, core docs
-- [T20261125-187172](T20261125-187172-hud-and-autopilot-use-depends-on-only.md): HUD blocked bucket and autopilot big-task rule on depends_on
 - [T20261125-366351](T20261125-366351-todo-deps-migrate-blocks-to-depends-on.md): `todo-deps.sh migrate` for `blocks:` with dry-run
 - [T20261125-264487](T20261125-264487-retire-blocks-field-depends-on-only.md): Retire `blocks`, keep only `depends_on`
 - [T20261125-288322](T20261125-288322-migrate-ccxp-skills-blocks-to-depends-on.md): Migrate ccxp-skills' own task files from `blocks:` to `depends_on`
