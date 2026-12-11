@@ -390,8 +390,7 @@ CHANGED_MD=$(git status --porcelain | awk '
   { line=substr($0,4); sub(/.* -> /, "", line); print line }
 ' | grep -E '\.md$' || true)
 if [ -n "$CHANGED_MD" ]; then
-  # NUL-delimited xargs, not bare `$CHANGED_MD`: zsh does not word-split unquoted
-  # expansions, so the old form linted zero files (T20260929-128287). Portable to bash/zsh/BSD.
+  # NUL-delimited xargs, not bare `$CHANGED_MD`: zsh does not word-split it.
   printf '%s\n' "$CHANGED_MD" | tr '\n' '\0' \
     | xargs -0 bash <skills-root>/_docs/lint-docs.sh \
     || echo "::warning::lint-docs: markdown issues remain — CI Markdown Lint will gate"
