@@ -40,7 +40,7 @@ Size line (persona bytes, cap, headroom), bucket counts, filed tasks (ref to tas
 
 ## Important Notes
 
-- Retire or consolidate only with the owner's approval. The one exception is `retire-enforced` (owner rule d155 and its follow-ups, `agent-pairing/decisions.md` "Retro: distill and retire"), and only for a merged or on-main target that a task names.
+- Retire or consolidate only with the owner's approval. The one exception is `retire-enforced` (owner rule d155 and its follow-ups, `agent-pairing/decisions.md` "Distill and retire"), and only for a merged or on-main target that a task names.
 - Never edit the persona; offer one docs PR instead. Persona edits cost bytes: every addition needs an equal trim (`size` shows the headroom).
 - Never run `decision add` or `decision supersede`, never write the decisions log by hand, never write secrets into tasks or reports.
 - Do not run `apply` against the owner's live decisions file unless the owner asked for it; `review` is always safe.
