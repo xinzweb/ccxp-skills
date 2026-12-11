@@ -90,6 +90,8 @@ hud-data() {
     active=$(active-get 2>/dev/null) || active=""
     if [ -n "$active" ] && [ "$active" != "$(cd -P "$repo_root" 2>/dev/null && pwd -P)" ]; then id_root="$active"; else active=""; fi
   fi
+  # A pointer git cannot read (corrupt .git, unsafe owner) counts as stale: never a marker without an identity.
+  if [ -n "$active" ] && ! git -C "$active" rev-parse --show-toplevel >/dev/null 2>&1; then active=""; id_root="$repo_root"; fi
   if [ -n "$active" ]; then
     active_name=$(sl-origin-name "$active"); [ -n "$active_name" ] || active_name=$(basename "$active")
   fi
