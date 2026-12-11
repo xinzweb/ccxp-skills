@@ -38,7 +38,8 @@ run_refresh() { run bash "$SCRIPT" --repo-root "$WORK" "$@"; }
   for s in SINCE CHANGES STALE SKILLS; do [[ "$output" == *"## $s"* ]]; done
   [[ "$output" == *"baseline: "*"base"* ]]
   [[ "$output" == *"2 commits"* ]]
-  [[ "$output" == *"demo: Use when demoing"* ]]
+  [[ "$output" == *"refresh: Use when"* ]]   # catalog comes from the plugin, not the work repo
+  [[ "$output" != *"demo: "* ]]
 }
 
 @test "stale: drifted line, gone with rename hint, changed; untouched and urls ignored" {
@@ -125,4 +126,20 @@ G
   [ "$status" -eq 2 ]
   run_refresh T20260101-999999
   [ "$status" -eq 3 ]
+}
+
+@test "--since with a typo is rejected, not treated as HEAD" {
+  run_refresh T20260101-111111 --since nonsense-ref
+  [ "$status" -eq 2 ]
+}
+
+@test "--since accepts a date" {
+  run_refresh T20260101-111111 --since 2000-01-01
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"2 commits"* ]]
+}
+
+@test "--max-changes truncates the commit list" {
+  run_refresh T20260101-111111 --since 2000-01-01 --max-changes 1
+  [[ "$output" == *"1 more"* ]]
 }
