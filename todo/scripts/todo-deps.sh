@@ -54,7 +54,12 @@ function _todo-chain-open-deps() {
 
 # One node as "status<TAB>claim"; claim is '' | mine | peer:<who> | stale:<who>.
 function _todo-chain-node() {
-  local f st cl
+  local f st cl hit
+  # Per-run cache (a temp file: callers run this inside $(...) subshells).
+  if [ -n "${TODO_CHAIN_CACHE:-}" ]; then
+    hit="$(grep -m1 "^$1"$'\t' "$TODO_CHAIN_CACHE" || true)"
+    if [ -n "$hit" ]; then printf '%s\n' "${hit#*$'\t'}"; return 0; fi
+  fi
   f="$(_todo-chain-file "$1" "$2")"
   st="$(todo-fm-get "$f" status | sed 's/[[:space:]]*#.*$//; s/[[:space:]]*$//')"
   cl="$(TASK_CLAIM_DIR="$2" todo-claim-state "$1")"
@@ -63,6 +68,7 @@ function _todo-chain-node() {
     reclaimable:*) cl="stale:${cl#reclaimable:}" ;;
   esac
   printf '%s\t%s\n' "$st" "$cl"
+  if [ -n "${TODO_CHAIN_CACHE:-}" ]; then printf '%s\t%s\t%s\n' "$1" "$st" "$cl" >> "$TODO_CHAIN_CACHE"; fi
 }
 
 # Depth-first walk; one record per path: "<ids joined by space>\t<leaf|cycle|cap>".
@@ -98,9 +104,18 @@ function _todo-chain-label() { # id dir -> T..[status, claim note]
 }
 
 function todo-deps-chain() {
+  local rc=0
+  TODO_CHAIN_CACHE="$(mktemp)"
+  _todo-deps-chain-run "$@" || rc=$?
+  rm -f "$TODO_CHAIN_CACHE"; TODO_CHAIN_CACHE=""
+  return "$rc"
+}
+
+function _todo-deps-chain-run() {
   local goal="$1" dir="$2" json="$3" ids kind id first="" line="" n last=""
   [ -n "$(_todo-chain-file "$goal" "$dir")" ] || { echo "todo-deps.sh: no open task $goal in $dir" >&2; return 1; }
-  local recs; recs="$(_todo-chain-walk "$goal" "$dir" "" 0)"
+  local recs
+  recs="$(_todo-chain-walk "$goal" "$dir" "" 0)"
   if [ "$json" = 1 ]; then
     command -v jq >/dev/null || { echo "todo-deps.sh: --json needs jq" >&2; return 2; }
     local paths="" node nodes
@@ -119,16 +134,17 @@ function todo-deps-chain() {
     return 0
   fi
   while IFS=$'\t' read -r ids kind; do
-    line=""
-    for id in $ids; do
-      n="${line:+$line <- }"
-      line="$n$(_todo-chain-label "$id" "$dir")"
-      last="$id"
-    done
+    line=""; last=""
     case "$kind" in
       cycle) line="$(_todo-chain-render-cycle "$ids" "$dir")" ;;
-      cap) line="$line ... (depth cap $TODO_CHAIN_MAX_DEPTH)" ;;
-      leaf) [ -n "$first" ] || first="$last" ;;
+      *)
+        for id in $ids; do
+          n="${line:+$line <- }"
+          line="$n$(_todo-chain-label "$id" "$dir")"
+          last="$id"
+        done
+        if [ "$kind" = cap ]; then line="$line ... (depth cap $TODO_CHAIN_MAX_DEPTH)"
+        elif [ -z "$first" ]; then first="$last"; fi ;;
     esac
     printf '%s\n' "$line"
   done <<< "$recs"
