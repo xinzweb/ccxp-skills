@@ -1,0 +1,17 @@
+d19	already-covered	persona line 8 (Slack)	-	-
+d18	skill-task	mentions skills	skill	demo
+d17	profile-config	mentions agenda	profile-config	local-profile
+d16	already-covered	persona line 4 (CI rules)	-	-
+d15	already-covered	persona line 11 (Release)	-	-
+d14	script-or-hook	mechanically enforceable (mentions rebase)	script	demo
+d13	already-covered	persona line 9 (Slack)	-	-
+d12	already-covered	persona line 12 (Release)	-	-
+d11	contradiction	listed in decision review contradictions	owner-review	-
+d10	contradiction	listed in decision review contradictions	owner-review	-
+d9	already-covered	persona line 5 (CI rules)	-	-
+d6	keep-in-log	repo-scoped (repo:demo)	-	-
+d5	retire	decision review marks it stale: its retire/once/after condition names a date that has passed	owner-review	-
+d4	persona	global rule wording (never) with no persona overlap	persona	ccxp-skills
+d3	already-covered	persona line 8 (Slack)	-	-
+d2	already-covered	persona line 6 (CI rules)	-	-
+d1	already-covered	persona line 4 (CI rules)	-	-

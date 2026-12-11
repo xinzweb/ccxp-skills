@@ -30,6 +30,7 @@
 #          PR_GH (default `bash <plugin>/_gh/gh.sh`) runs gh for the merged-PR check.
 # Buckets: persona | skill-task | script-or-hook | profile-config | keep-in-log | already-covered | retire | contradiction
 # Exit:    0 ok, 2 usage, 3 missing input or ledger/jq failure.
+# Perf:    overlap runs in one `python3 -I` process (distill/scripts/overlap.py); bucket/tasks do one jq pass, no per-decision forks (T20261210-309253).
 set -euo pipefail
 
 PR_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -49,35 +50,8 @@ function pr-review-json() {
   bash "$ledger" decision review --json 2>/dev/null | jq -c 'if type == "object" then . else {} end' || echo '{}'
 }
 
-function pr-words() { # meaningful lowercase words (>= 5 letters, no stopwords), one per line, unique
-  tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9\n' ' ' | tr ' ' '\n' \
-    | awk -v stop="$PR_STOP" 'length($0) >= 5 && index(stop, " " $0 " ") == 0 && !seen[$0]++'
-}
-
-function pr-sections() { # TSV line<TAB>section for every persona line
-  awk '/^## /{s=$0; sub(/^## /, "", s)} {print NR "\t" s}' "$1"
-}
-
-function pr-overlap() { # $1 persona, $2 min shared; reads decisions JSON on stdin
-  local persona="$1" min="$2" ref text words sec n
-  sec=$(pr-sections "$persona")
-  while IFS=$'\x1f' read -r ref text; do
-    words=$(printf '%s' "$text" | pr-words)
-    n=0
-    while IFS= read -r l; do
-      n=$((n + 1))
-      local lw hits=() w
-      lw=$(printf '%s' "$l" | pr-words)
-      while IFS= read -r w; do
-        [[ -n "$w" ]] && grep -qxF "$w" <<<"$lw" && hits+=("$w")
-      done <<<"$words"
-      if grep -qE "\\b${ref}\\b" <<<"$l"; then
-        printf '%s\t%s\t%s\tcites %s\n' "$ref" "$n" "$(awk -F'\t' -v n="$n" '$1 == n {print $2}' <<<"$sec")" "$ref"
-      elif [[ ${#hits[@]} -ge $min ]]; then
-        printf '%s\t%s\t%s\t%s\n' "$ref" "$n" "$(awk -F'\t' -v n="$n" '$1 == n {print $2}' <<<"$sec")" "${hits[*]}"
-      fi
-    done <"$persona"
-  done < <(jq -r '.[] | [.ref, .text] | join("\u001f")')
+function pr-overlap() { # $1 persona, $2 min shared; reads decisions JSON on stdin (one python3 process, no per-word forks)
+  python3 -I "$PR_ROOT/distill/scripts/overlap.py" "$1" "$2" "$PR_STOP"
 }
 
 function pr-cap() { # $1 cap file
@@ -133,20 +107,23 @@ function pr-target-repo() { # $1 bucket, $2 scope -> repo the change lands in
 }
 
 function pr-bucket() { # $1 persona, $2 scope, $3 min shared
-  local persona="$1" scope="$2" min="$3" decs rev ovl ref sc text b why
+  local persona="$1" scope="$2" min="$3" decs rev ovl first ref sc contra stale why_stale low b why
   decs=$(pr-decisions) || return 3
   decs=$(jq -c --arg s "$scope" '[.[] | select($s == "" or .scope == $s)]' <<<"$decs")
   rev=$(pr-review-json)
-  ovl=$(jq -c '.' <<<"$decs" | pr-overlap "$persona" "$min" || true)
-  while IFS=$'\x1f' read -r ref sc text; do
+  ovl=$(pr-overlap "$persona" "$min" <<<"$decs" || true)
+  # first overlapping persona line per ref, as "\nref<TAB>line (section)" -- looked up below without forks
+  first=$'\n'$(awk -F'\t' '!seen[$1]++ {print $1 "\t" $2 " (" $3 ")"}' <<<"$ovl")
+  # one jq pass: per decision, the review verdicts and the lowercased text (the old loop forked jq/tr/grep per decision)
+  while IFS=$'\x1f' read -r ref sc contra stale why_stale low; do
     b="" why=""
-    local low; low=$(printf '%s' "$text" | tr '[:upper:]' '[:lower:]')
-    if jq -e --arg r "$ref" '[(.contradictions // [])[] | tostring | select(test("\\b" + $r + "\\b"))] | length > 0' <<<"$rev" >/dev/null 2>&1; then
+    if [[ "$contra" == 1 ]]; then
       b=contradiction why="listed in decision review contradictions"
-    elif jq -e --arg r "$ref" '[(.stale // [])[] | select(.ref == $r)] | length > 0' <<<"$rev" >/dev/null 2>&1; then
-      b=retire why="decision review marks it stale: $(jq -r --arg r "$ref" '[.stale[] | select(.ref == $r) | .reasons[]] | join("; ")' <<<"$rev")"
-    elif grep -qE "^${ref}	" <<<"$ovl"; then
-      b=already-covered why="persona line $(grep -E "^${ref}	" <<<"$ovl" | head -1 | awk -F'\t' '{print $2 " (" $3 ")"}')"
+    elif [[ "$stale" == 1 ]]; then
+      b=retire why="decision review marks it stale: $why_stale"
+    elif [[ "$first" == *$'\n'"$ref"$'\t'* ]]; then
+      why=${first#*$'\n'"$ref"$'\t'}
+      b=already-covered why="persona line ${why%%$'\n'*}"
     elif [[ "$low" =~ (^|[^a-z])(gate|lint|linter|hooks?|whitelist|allowlist|rebase|pre-commit|validator)([^a-z]|$) ]]; then
       b=script-or-hook why="mechanically enforceable (mentions ${BASH_REMATCH[2]})"
     elif [[ "$low" =~ (^|[^a-z])(autopilot|/drive|/retro|/ccxp|skills?|scripts?|hud|ledger\.sh|workflows?|parallel)([^a-z]|$) ]]; then
@@ -161,7 +138,13 @@ function pr-bucket() { # $1 persona, $2 scope, $3 min shared
       b=keep-in-log why="no persona, skill or config signal"
     fi
     printf '%s\t%s\t%s\t%s\t%s\n' "$ref" "$b" "$why" "$(pr-stage "$b")" "$(pr-target-repo "$b" "$sc")"
-  done < <(jq -r '.[] | [.ref, .scope, .text] | join("\u001f")' <<<"$decs")
+  done < <(jq -r --argjson rev "$rev" '.[] | . as $d | [
+      $d.ref, $d.scope,
+      (try (if [($rev.contradictions // [])[] | tostring | select(test("\\b" + $d.ref + "\\b"))] | length > 0 then 1 else 0 end) catch 0),
+      (try (if [($rev.stale // [])[] | select(.ref == $d.ref)] | length > 0 then 1 else 0 end) catch 0),
+      (try ([($rev.stale // [])[] | select(.ref == $d.ref) | (.reasons // [])[]] | join("; ")) catch ""),
+      (($d.text // "") | gsub("[\t\n]"; " ") | ascii_downcase)
+    ] | join("\u001f")' <<<"$decs")
 }
 
 function pr-commands() { # $1 persona, $2 scope, $3 min shared
@@ -186,10 +169,12 @@ function pr-task-files() { # $1 repo, $2 ref, $3 "open" (TODO+PARKING) or "all" 
 function pr-task-id() { basename "$1" | grep -oE 'T[0-9]{8}-[0-9]{6}' | head -1; }
 
 function pr-tasks() { # $1 persona, $2 scope, $3 min shared, $4 repo
-  local ref b why stage repo text f
+  local ref b why stage repo text f texts
+  # one decisions read for every row's text (was a ledger + jq run per row)
+  texts=$'\n'$(pr-decisions | jq -r '.[] | [.ref, (.text | gsub("[\t\n]"; " "))] | join("\u001f")')
   while IFS=$'\t' read -r ref b why stage repo; do
     case "$b" in persona|skill-task|script-or-hook|profile-config) ;; *) continue ;; esac
-    text=$(pr-decisions | jq -r --arg r "$ref" '.[] | select(.ref == $r) | .text | gsub("[\t\n]"; " ")')
+    text=${texts#*$'\n'"$ref"$'\x1f'}; text=${text%%$'\n'*}
     f=$(pr-task-files "$4" "$ref" open | head -1)
     printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$ref" "$b" "$stage" "$repo" "$([[ -n "$f" ]] && echo "exists:$(pr-task-id "$f")" || echo file)" "$text"
   done < <(pr-bucket "$1" "$2" "$3")

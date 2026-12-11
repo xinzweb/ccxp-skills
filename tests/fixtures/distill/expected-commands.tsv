@@ -1,0 +1,2 @@
+# propose to the owner, do not run unprompted (L = hud/scripts/ledger.sh)
+bash "$L" decision retire d5 decision\ review\ marks\ it\ stale:\ its\ retire/once/after\ condition\ names\ a\ date\ that\ has\ passed
