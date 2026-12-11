@@ -74,10 +74,10 @@ class DenylistTest(unittest.TestCase):
         self.assertIsNone(findings[0].suggestion)
 
     def test_own_repo_slug_excluded_from_denylist_hits(self):
-        denylist = [("synx-data-labs/ccxp-skills", None)]
+        denylist = [("xinzweb/ccxp-skills", None)]
         findings = li.find_denylist_hits(
-            "see Synx-Data-Labs/ccxp-skills for source\n", denylist,
-            own_slug="Synx-Data-Labs/ccxp-skills",
+            "see xinzweb/ccxp-skills for source\n", denylist,
+            own_slug="xinzweb/ccxp-skills",
         )
         self.assertEqual(findings, [])
 
@@ -113,10 +113,10 @@ class PrivateRepoLinkTest(unittest.TestCase):
         self.assertEqual(findings, [])
 
     def test_own_repo_link_excluded_even_if_misconfigured(self):
-        private_repos = {"synx-data-labs/ccxp-skills"}
+        private_repos = {"xinzweb/ccxp-skills"}
         findings = li.find_private_repo_links(
-            "See https://github.com/Synx-Data-Labs/ccxp-skills/pull/50\n",
-            private_repos, own_slug="Synx-Data-Labs/ccxp-skills",
+            "See https://github.com/xinzweb/ccxp-skills/pull/50\n",
+            private_repos, own_slug="xinzweb/ccxp-skills",
         )
         self.assertEqual(findings, [])
 

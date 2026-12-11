@@ -93,7 +93,7 @@ soup beyond the one optional preview flag.
   remove-then-add risks losing the task if the destination PR fails.
 - **`--dry-run` is the regression-check mechanism**, not a general preview
   toy — it's what validates this skill against T20260827-420045's
-  already-merged diffs ([#28](https://github.com/Synx-Data-Labs/ccxp-skills/pull/28), [#564](https://github.com/your-org/hub-repo/pull/564))
+  already-merged diffs (PR #28 of the archived org repo, [#564](https://github.com/your-org/hub-repo/pull/564))
   without re-migrating anything.
 - **Pure logic lives in `scripts/migrate.sh`**, sourceable and BATS-tested
   (`tests/migrate_task.bats`, repo root): frontmatter get/delete, the

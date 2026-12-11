@@ -18,7 +18,7 @@ This repo is a Claude Code plugin *and* its own single-plugin marketplace,
 so `/plugin` can install all 57 skills in one step:
 
 ```
-/plugin marketplace add Synx-Data-Labs/ccxp-skills
+/plugin marketplace add xinzweb/ccxp-skills
 /plugin install ccxp-skills@ccxp-skills
 ```
 
