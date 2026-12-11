@@ -125,6 +125,7 @@ Per-repo CI secret (set in each repo's GitHub settings, not locally):
 | `bus` | Send, read and handle notes between Claude Code sessions on different accounts (profiles) on one machine, through `_bus/bus.sh` |
 | `new-task` | File a new task to the `dev/TODO` backlog |
 | `support` | Track a customer-reported GitHub issue as a staged `support` task (intake only, posts nothing) |
+| `tdd` | Test-first loop reference (seams, anti-patterns, red before green) ported from `mattpocock/skills`; the `/drive` Phase 3.0 code-class gate |
 | `incept` | Adversarial frontier-round interview of a task/plan before implementation; the `/ipm` step 3 pre-IPM design pass |
 | `gcpr` (alias `land`) | Commit & push uncommitted changes, open a PR, hand off to `address-pr` |
 | `address-pr` | Address PR review comments, verify CI + hard gate, merge or notify |

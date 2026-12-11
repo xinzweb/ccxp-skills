@@ -20,7 +20,7 @@ in each repo's `dev/guidelines.md`, not restated here.
 
 Red → green → refactor is the default for all code-class work (`/drive` Phase
 3.0 does the classification; the discipline lives in the
-`superpowers:test-driven-development` skill). Write the failing test first, watch
+`tdd` skill). Write the failing test first, watch
 it fail *for the right reason*, then write the minimal code to pass. Scripts
 under `scripts/` require a BATS (or unit) case — no exceptions (`dev/guidelines.md`).
 

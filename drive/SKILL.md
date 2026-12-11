@@ -257,7 +257,7 @@ Run `bash <skills-root>/drive/scripts/classify-change.sh [base]` (default base `
 
 - Docs: all of `dev/**`, `docs/**`, any `*.md` (incl. `README.md`, `CLAUDE.md`, `SKILL.md`), `.github/ISSUE_TEMPLATE/**`, `.github/pull_request_template.md`. Everything else (workflows, `scripts/**/*.sh`, `**/*.bats`, `Makefile`, build configs) is code. Any code → **code** (mixed: stricter wins); all docs → **docs**; nothing changed → **empty**.
 
-- **code-class**: invoke `superpowers:test-driven-development` BEFORE step 1 below. The TDD skill owns red → green → refactor.
+- **code-class**: invoke `ccxp-skills:tdd` BEFORE step 1 below. The TDD skill owns red → green → refactor.
 - **docs-class**: skip TDD; continue to step 1.
 - **empty diff**: defer classification; re-run after the first commit.
 
@@ -533,7 +533,7 @@ Then **append a "Skills invoked" block to the task body** before the close (Phas
 ```markdown
 ## Skills invoked
 
-- TDD (`superpowers:test-driven-development`): {yes — Phase 3.0, code-class | no — docs-class}
+- TDD (`ccxp-skills:tdd`): {yes — Phase 3.0, code-class | no — docs-class}
 - Verification (`superpowers:verification-before-completion`): yes — Phase 3.6 + 7.0 + /address-pr §2.a ×{N}
 - Systematic debugging (`superpowers:systematic-debugging`): {yes — Phase 3.5 when X | no — didn't get stuck}
 - Receiving code review (`superpowers:receiving-code-review`): {yes — /address-pr §2.d, {N} pushbacks | no — no Copilot comments}
