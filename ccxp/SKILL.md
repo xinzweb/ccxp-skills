@@ -154,7 +154,7 @@ Still yours: item 5b, reading the files it names (`journal_yesterday`, `previous
    5b. **Check for maintainer replies — MANDATORY every tick**: run `/slack-check-reply all`.
 
    - This is not optional and not skippable on the basis of any prior-tick note: a reply can land between any two ticks, and the maintainer often answers **in the daily standup thread** (one reply resolving several blockers at once), which the patched `/slack-check-reply` discovers and reads.
-   - **The MCP slack user CAN read the standup channel even though it is a private channel** — use `slack_search_public_and_private` (NOT `slack_search_public`, which only sees public channels and returns nothing here) and `slack_read_thread` with the channel_id+ts.
+   - **The MCP slack user CAN read the standup channel even though it is a private channel** — use `slack_search_public_and_private` (NOT `slack_search_public`, which only sees public channels and returns nothing here) and `slack_read_thread` with the channel_id+ts. In a headless tick `/slack-check-reply` uses the bot-token helper (`_slack/webapi.sh`) instead; without MCP or `SLACK_BOT_TOKEN` it reports "no Slack access", which is not a reason to skip the step.
    - **Disregard any prior daily-summary note claiming "MCP can't see the channel" / "can't re-read replies from a fresh session" — that was a wrong conclusion from using the public-only search; overwrite it.** A reply preempts: split a batched standup reply into per-task directives, treat each as resolving that blocker, and file any new scope it raises as follow-up tasks.
 
 6. **Previous ccxp summary**: Read the most recent `dev/JOURNAL/*-daily-summary.md` for continuity (for continuity only — never let a prior note about Slack-unreadability suppress step 5b)
@@ -186,7 +186,7 @@ Anything other than an explicit `DECISION=hold` (`full`, exit 2, no output) mean
 
 1. Post the **compact, bulleted** hold note (the script's `--note` text) to the standup channel, **threaded under the day's
    standup parent** (discover it live, exactly as `/slack-check-reply` does —
-   `slack_search_public_and_private` for the latest `"Daily Standup"`, reply with `thread_ts`).
+   `slack_search_public_and_private` for the latest `"Daily Standup"`, reply with `thread_ts`; in cron, `_slack/webapi.sh find-by-text` for it and `_slack/webapi.sh post <standup-id> <text> <ts>`).
    Same scannability principle as the full standup's Weekly focus/Attribution/Blockers sections
    (maintainer feedback, 2026-07-19) — a dense single line is still hard to read even when it's
    short. Format:
@@ -199,7 +199,7 @@ Anything other than an explicit `DECISION=hold` (`full`, exit 2, no output) mean
    • clean leg: 0 ({1-line why each top candidate is gated, e.g. "T298901 peer, T240817 external"})
    ```
 
-   Still one Slack message (`slack_send_message` with `thread_ts`) — "compact" means brief
+   Still one Slack message (`slack_send_message` or `webapi.sh post`, with `thread_ts`) — "compact" means brief
    content, not a literal single text line. Omit a bullet only if that check genuinely didn't
    run this tick (don't pad with "N/A"); never collapse back to the `·`-joined prose form.
 2. **Run the 1.4a completion check** (read the thread back and confirm this note landed), then **exit the tick** — do **not** run 1.2–1.4 (full standup regeneration), do **not** open a per-tick doc PR. The day's `dev/JOURNAL/YYYY-MM-DD-daily-summary.md` (written by the day's first full standup) is the durable record; the **standup Slack thread is the daily rollup** (each hold tick = one reply). The mandatory Slack-reply + nightly checks already ran above — nothing safety-critical is skipped.
