@@ -1,11 +1,14 @@
 ---
-status: Open
+status: In Progress
 estimation: 2
 blocks: [T20261124-870400]
 blocked-by: T20261124-420719
 source: owner request 2026-11-24 (decision d155), epic E2
 related: [T20261124-147908, T20261124-420719]
 description: Move the persona's Detached jobs, Decisions log and Terms procedures into agent-pairing docs and scripts, leaving pointers
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261124-315192: Persona move 2: detached jobs, decisions log, terms become pointers
