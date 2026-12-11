@@ -32,7 +32,7 @@ support team — the delivering engineer can never close their own delivery.
 | Subcommand | Transition | Notes |
 |---|---|---|
 | `run` | (orchestrates; stops at `delivered`) | Stateless plan-execute loop over the verbs below; never accepts or closes. `--plan` prints the next step. See [`run.md`](run.md). |
-| `triage` | `status:new` -> `status:triaged` | The verb keeps its name. An issue with **no status label** is treated as `new` (state `none`). To reject at triage time, use `reject` instead. If tracked, `--task <repo>#T<id>` posts nothing by default (the issue is customer-readable); record the link in the hub task file's `source-url:`. Opt in with `--task-comment` (internal-only repos) to post `Tracked internally as [<ref>](<url>) — <title>` plus the bare URL. |
+| `triage` | `status:new` -> `status:triaged` | The verb keeps its name. An issue with **no status label** is treated as `new` (state `none`). To reject at triage time, use `reject` instead. If tracked, `--task <repo>#T<id>` posts nothing unless `--task-comment` (internal-only repos): `Tracked internally as [<ref>](<url>) — <title>` + URL. |
 | `start` | `triaged` -> `in-progress`, or `delivered` -> `in-progress` | The second form is the revert path (customer reports the delivery didn't work); `deliver --revert` is an alias for this. |
 | `deliver` | `in-progress` -> `delivered` | **Evidence-gated** — see below. |
 | `links` | (no transition) | Standalone cross-repo worker: resolves + HTTP-verifies every partner download link for a released SBOM. |
@@ -46,11 +46,9 @@ support team — the delivering engineer can never close their own delivery.
 
 ### Tracking comment (`triage --task --task-comment`)
 
-- Opt-in only (T20261028-392844): never post it on a customer-readable issue, it carries the internal task id, hub path and title. Without `--task-comment` nothing is posted and the task is not resolved.
-
 - `scripts/task_url.sh` resolves the task file via the GitHub API and the comment carries a full https permalink pinned to a commit SHA (survives the TODO -> JOURNAL move); a task only on an open filing PR links the PR and says so.
 - Missing task, bad ref or unreadable repo: fails loudly, posts nothing, moves no label.
-- `--no-task-comment`: label only (wins over `--task-comment`; `run` always passes it). `deliver` posts a hidden `<!-- cs-delivered -->` marker, trusted only via `scripts/delivery_marker.sh` (own-account author); `scripts/run_plan.sh` plans, `scripts/draft_reply.sh` keeps drafts private.
+- `--no-task-comment`: label only. `deliver` posts a hidden `<!-- cs-delivered -->` marker, trusted only via `scripts/delivery_marker.sh`; `scripts/run_plan.sh` plans, `scripts/draft_reply.sh` keeps drafts private.
 
 ## Workflow
 
