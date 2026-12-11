@@ -36,7 +36,7 @@ Prints `channel_id=<id>` and `message_ts=<10 digits>.<6 digits>` (a permalink's 
 
 ### 2. Read the notification
 
-Use MCP `slack_read_thread` with `channel_id` + `message_ts` to fetch the parent message and any existing replies. Feed the replies (one `ts<TAB>text` line per reply, newlines flattened, parent excluded) to `bash <skills-root>/labrun-rca/scripts/labrun.sh thread-state --now "$(date +%s)" --live-job yes|no`:
+Use MCP `slack_read_thread` (without MCP: `bash <skills-root>/_slack/webapi.sh thread-replies <channel_id> <message_ts>`) with `channel_id` + `message_ts` to fetch the parent message and any existing replies. Feed the replies (one `ts<TAB>text` line per reply, newlines flattened, parent excluded) to `bash <skills-root>/labrun-rca/scripts/labrun.sh thread-state --now "$(date +%s)" --live-job yes|no`:
 
 - `done` (exit 10): a reply starts with `*RCA` — stop and report the thread URL rather than duplicating work.
 - `wait` (exit 11): only the step 3 ack is there and it is under 60 minutes old, or a job for this alert is live and the ack is all the thread has — stop.
@@ -62,7 +62,7 @@ Repo guard:
 
 ### 3. Acknowledge in-thread
 
-MCP does not expose `reactions.add` and no `SLACK_BOT_TOKEN` is configured, so use an acknowledgment _message_ instead of a reaction. Post via MCP `slack_send_message` with `thread_ts=message_ts`:
+MCP does not expose `reactions.add` and the bot-token helper has no reaction call, so use an acknowledgment _message_ instead of a reaction. Post via MCP `slack_send_message` (without MCP: `_slack/webapi.sh post <channel_id> <text> <message_ts>`) with `thread_ts=message_ts`:
 
 ```
 🔍 Running RCA on <workflow> run <run-id> — will reply with findings.
@@ -123,7 +123,7 @@ The edge-case table and the list of skills this one reuses (`/rca`, `/slack`, `/
 
 ## Headless sessions
 
-The MCP Slack calls above work in an interactive session (and the ccxp-agent persona). A headless cron session has no Slack MCP: read and post through `<skills-root>/_slack/webapi.sh` (as `/ccxp` Phase 1.2.2a does) instead of failing; the guards are identical.
+No Slack MCP in a cron session: use the `_slack/webapi.sh` forms named above, with the same guards.
 
 ## Notes
 

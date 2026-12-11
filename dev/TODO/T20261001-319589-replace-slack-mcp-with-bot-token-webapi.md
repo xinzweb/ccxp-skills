@@ -155,7 +155,12 @@ doesn't block landing the implementation.
       maintainer-reply check, 1.1a's hold-tick note, 1.4's standup post +
       its `find-by-text` discovery, and the `/drive`-inherited escalation
       protocol line.
-- [ ] `labrun-rca/SKILL.md` steps 2–5 rewritten the same way.
+- [x] Second pass (headless fallback landed): `ccxp` 1.1#5b and 1.1a,
+      `labrun-rca` steps 2-3 and `slack-check-reply` steps 1a, 2, 4 now name
+      the `_slack/webapi.sh` form to use when no Slack MCP is present (MCP
+      path kept for interactive/persona sessions). Still MCP-only: `ccxp`
+      1.4 standup post, Phase 0.5 summaries, `/drive` escalation.
+- [x] `labrun-rca/SKILL.md` steps 2–5 rewritten the same way. (read + ack + reply have the token form).
 - [ ] `slack-check-reply/SKILL.md`'s maintainer-reply search + standup-thread
       discovery (step 1a) rewritten the same way — note its `from:me` search
       filter has no direct Web API equivalent once posting moves off the

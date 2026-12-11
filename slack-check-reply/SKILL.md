@@ -86,12 +86,13 @@ stale channel_id either — normal escalation-thread reads (using the
   step entirely and report: "no standup channel configured — skipping
   standup-thread check, escalation threads only." Continue with the
   escalation threads (for `standup`, there is then nothing to check).
-- `slack_search_public_and_private` with query: `from:me in:#$SLACK_STANDUP_CHANNEL "Daily Standup"`
-- Sort by `timestamp` descending; take the **first** match — that's today's (or the most recent) standup parent.
-- Extract its `channel_id` and `message_ts`. This is the standup thread; it is discovered live every run, never written to `drive-threads.json` (it's per-day and ephemeral).
+- **Slack MCP present** (interactive session, persona job): `slack_search_public_and_private` with query `from:me in:#$SLACK_STANDUP_CHANNEL "Daily Standup"`; sort by `timestamp` descending.
+- **No Slack MCP** (headless cron): needs `SLACK_BOT_TOKEN` and the channel ID (`bash <skills-root>/ccxp/scripts/ritual-job.sh channel standup-id`, exit 3 = not configured: skip with the note above). Run `bash <skills-root>/_slack/webapi.sh find-by-text <channel_id> "Daily Standup" <oldest_ts>` (oldest = 36 hours ago, epoch seconds); results are newest first. A bot token has no `from:me` filter: the text match is the filter. With neither MCP nor token, skip with "no Slack access" and continue with the state-file threads.
+- Take the **first** match — that's today's (or the most recent) standup parent.
+- Extract its `channel_id` and `message_ts` (the token path's `.ts`). This is the standup thread; it is discovered live every run, never written to `drive-threads.json` (it's per-day and ephemeral).
 - If the search returns nothing, report "No standup thread found" for this section and continue with the escalation threads.
 
-2. **For each pending thread** (the standup thread from 1a, plus each escalation entry), call `slack_read_thread` MCP tool:
+2. **For each pending thread** (the standup thread from 1a, plus each escalation entry), call `slack_read_thread` MCP tool, or without MCP `bash <skills-root>/_slack/webapi.sh thread-replies <channel_id> <message_ts>` (JSON, parent first, replies in `.messages[]`):
    - Pass `channel_id` and `message_ts`
    - Read all replies (skip the parent message itself)
 
@@ -106,8 +107,8 @@ stale channel_id either — normal escalation-thread reads (using the
    - If `SLACK_STANDUP_CHANNEL` is not configured, this fallback can't search
      by channel either — report the original `slack_read_thread` failure for
      that thread and move on (no query attempted, no crash).
-   - `slack_search_public_and_private` with query: `{task_id} from:me in:#$SLACK_STANDUP_CHANNEL`
-   - Sort by `timestamp` descending, take the first match
+   - `slack_search_public_and_private` with query `{task_id} from:me in:#$SLACK_STANDUP_CHANNEL` (without MCP: `_slack/webapi.sh find-by-text <channel_id> "{task_id}"`)
+   - Sort by `timestamp` descending (the token path is already newest first), take the first match
    - Extract `channel_id` and `message_ts` from the result
    - Write the corrected values back: `bash <skills-root>/slack-check-reply/scripts/fix-ref.sh <key> <channel_id> <message_ts>` (exit 3 = key absent; never hand-edit the file)
    - Retry `slack_read_thread`
