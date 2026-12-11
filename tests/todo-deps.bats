@@ -156,6 +156,88 @@ fixture() {
   [[ "$output" == *"T20260101-000003: blocks line names no task id, removed: blocks: nothing yet"* ]]
 }
 
+# --- Blocked by status -> depends_on / needs (T20261124-177980) --------------
+
+bb() { # id status-text extra-frontmatter-lines [body]
+  { printf -- '---\nstatus: %s\nestimation: 1\n' "$2"; [ -n "${3:-}" ] && printf '%b\n' "$3"; printf -- '---\n\n# %s: t\n\n%b\n' "$1" "${4:-body}"; } > "$BOARD/$1-x.md"
+}
+
+@test "migrate: Blocked by T.. becomes depends_on plus Open, notes kept" {
+  bb T20260101-000001 'Blocked by T20260101-000002 — waiting on the vendor'
+  bb T20260101-000002 'Open'
+  run bash "$SCRIPT" migrate --dir "$BOARD"
+  [ "$status" -eq 0 ]
+  grep -q '^status: Open — waiting on the vendor$' "$BOARD/T20260101-000001-x.md"
+  grep -q '^depends_on: \[T20260101-000002\]$' "$BOARD/T20260101-000001-x.md"
+  [[ "$output" == *"SUMMARY-BLOCKED-BY files=1 converted=1"* ]]
+}
+
+@test "migrate: Blocked by with a ## Design section becomes Design; several ids; bare status" {
+  bb T20260101-000001 'Blocked by T20260101-000002, T20260101-000003' 'depends_on: [T20260101-000002]' '## Design\n\nx'
+  bb T20260101-000002 'Open'
+  bb T20260101-000003 'Open'
+  run bash "$SCRIPT" migrate --dir "$BOARD"
+  [ "$status" -eq 0 ]
+  grep -q '^status: Design$' "$BOARD/T20260101-000001-x.md"
+  grep -q '^depends_on: \[T20260101-000002, T20260101-000003\]$' "$BOARD/T20260101-000001-x.md"
+}
+
+@test "migrate: typed person: and ext: forms become needs" {
+  bb T20260101-000001 'Blocked by person:alice'
+  bb T20260101-000002 'Blocked by ext:vendor release' 'needs: [vpn]'
+  run bash "$SCRIPT" migrate --dir "$BOARD"
+  [ "$status" -eq 0 ]
+  grep -q '^status: Open$' "$BOARD/T20260101-000001-x.md"
+  grep -q '^needs: \[person:alice\]$' "$BOARD/T20260101-000001-x.md"
+  grep -q '^needs: \[vpn, ext:vendor release\]$' "$BOARD/T20260101-000002-x.md"
+  ! grep -q depends_on "$BOARD/T20260101-000001-x.md"
+}
+
+@test "migrate: Blocked by an unknown id, free text, or a cycle is reported and left alone" {
+  bb T20260101-000001 'Blocked by T20260101-000777'
+  bb T20260101-000002 'Blocked by upstream team'
+  bb T20260101-000003 'Blocked by T20260101-000004'
+  bb T20260101-000004 'Blocked by T20260101-000003'
+  cp -r "$BOARD" "$BATS_TEST_TMPDIR/before"
+  run bash "$SCRIPT" migrate --dir "$BOARD"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"T20260101-000001: Blocked by T20260101-000777: unknown id"* ]]
+  [[ "$output" == *"T20260101-000002: Blocked by text names no task id"* ]]
+  [[ "$output" == *"cycle"* ]]
+  grep -q '^status: Blocked by T20260101-000777$' "$BOARD/T20260101-000001-x.md"
+  grep -q '^status: Blocked by upstream team$' "$BOARD/T20260101-000002-x.md"
+  # the first of the two cycle files converts, the second would close the loop
+  grep -q '^status: Open$' "$BOARD/T20260101-000003-x.md"
+  grep -q '^status: Blocked by T20260101-000003$' "$BOARD/T20260101-000004-x.md"
+  [[ "$output" == *"SUMMARY-BLOCKED-BY files=4 converted=1 unknown=1 free-text=1 cycle=1 cannot=0"* ]]
+}
+
+@test "migrate --dry-run reports Blocked by conversions and writes nothing; second run is a no-op" {
+  bb T20260101-000001 'Blocked by T20260101-000002 — note'
+  bb T20260101-000002 'Blocked by person:bob'
+  before="$(cat "$BOARD"/*.md | cksum)"
+  run bash "$SCRIPT" migrate --dry-run --dir "$BOARD"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"T20260101-000001: Blocked by -> status Open, depends_on [T20260101-000002]"* ]]
+  [[ "$output" == *"T20260101-000002: Blocked by -> status Open, needs [person:bob]"* ]]
+  [[ "$output" == *"SUMMARY-BLOCKED-BY files=2 converted=2"*"(nothing written)"* ]]
+  [ "$before" = "$(cat "$BOARD"/*.md | cksum)" ]
+  bash "$SCRIPT" migrate --dir "$BOARD" >/dev/null
+  after="$(cat "$BOARD"/*.md | cksum)"
+  run bash "$SCRIPT" migrate --dir "$BOARD"
+  [[ "$output" == *"SUMMARY-BLOCKED-BY files=0"* ]]
+  [ "$after" = "$(cat "$BOARD"/*.md | cksum)" ]
+}
+
+@test "migrate: Blocked by in a multi-line flow depends_on file is kept and reported" {
+  bb T20260101-000001 'Blocked by T20260101-000002' 'depends_on: [\n  T20260101-000009\n]'
+  bb T20260101-000002 'Open'
+  run bash "$SCRIPT" migrate --dir "$BOARD"
+  [ "$status" -eq 0 ]
+  grep -q '^status: Blocked by T20260101-000002$' "$BOARD/T20260101-000001-x.md"
+  [[ "$output" == *"SUMMARY-BLOCKED-BY files=1 converted=0"*"cannot=1"* ]]
+}
+
 @test "todo_deps_migrate.py: no directory argument is a usage error" {
   [ -f "$REPO_ROOT/todo/scripts/todo_deps_migrate.py" ]
   run python3 -I "$REPO_ROOT/todo/scripts/todo_deps_migrate.py"

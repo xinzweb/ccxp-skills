@@ -7,8 +7,13 @@
 #   todo-deps.sh migrate [--dry-run] [--dir DIR]...
 #                                                 rewrite each `blocks: [X]` on task A
 #                                                 into A's id in X's depends_on, then
-#                                                 remove the blocks: key. --dry-run
-#                                                 reports and writes nothing.
+#                                                 remove the blocks: key; also converts each
+#                                                 `status: Blocked by ...` into a real status
+#                                                 (Design if a `## Design` section exists, else
+#                                                 Open; notes kept) plus depends_on (task ids) and
+#                                                 needs (person:/ext: forms). Unknown ids, free
+#                                                 text, cycles are reported and left alone.
+#                                                 --dry-run reports and writes nothing.
 #
 #   todo-deps.sh chain T<id> [--json] [--dir DIR]
 #                                                 the derived dependency chain of T<id>: one
