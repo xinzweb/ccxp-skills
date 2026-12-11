@@ -1,10 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 3
 source: owner request 2026-12-10 (job 1918)
 related: T20261124-607534
 type: feature
 description: Extract the decision distill pipeline from /retro Phase 4f into a /distill skill that /retro calls
+claimed_by: cc1-50ac6891:4404a7a56c313102
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261210-256452: Extract /distill skill from /retro Phase 4f
