@@ -39,5 +39,5 @@ description: Configurable customer-provided rule book for the ccxp-agent plugin 
 
 ### Notes
 
-- Umbrella: may split into the three slices at `/incept` time; not split now.
+- Umbrella: may split into the three slices at `/iterate` time; not split now.
 - Release is cut later at the owner's decision (6.4.0 candidate, MINOR: new backward-compatible capability); this task does not publish anything.

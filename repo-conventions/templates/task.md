@@ -45,7 +45,7 @@ SCAFFOLD NOTES (delete this block once the task is filed):
 
 - Required frontmatter: `status` (Open|Design|In Progress|Review|Blocked by T{id}|Parked|Done)
   and `estimation` — a Fibonacci-style point value (1|2|3|5|8). Always file at `1`;
-  `/incept` is the only place a point value is revised upward, once grilling
+  `/iterate` is the only place a point value is revised upward, once grilling
   surfaces real scope. Everything else is optional.
 - Bullets, not paragraphs, in every section — ~3 per level, nest a sub-list
   instead of running past that or folding detail back into prose. See

@@ -27,8 +27,8 @@ REPO_ROOT="$(cd "$(dirname "$BATS_TEST_FILENAME")/.." && pwd)"
 # top: --before forward order (blocker stays ahead of its task) is now a real
 # behavior test: tests/queue_op.bats "top --before: blocker chain is expanded ...".
 
-@test "incept: never runs a --fix lint, scoped paths only" {
-  run grep -n -- '--fix' "$REPO_ROOT/incept/SKILL.md"
+@test "iterate: never runs a --fix lint, scoped paths only" {
+  run grep -n -- '--fix' "$REPO_ROOT/iterate/SKILL.md"
   [ "$status" -ne 0 ]
 }
 

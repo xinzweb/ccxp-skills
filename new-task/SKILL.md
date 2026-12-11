@@ -44,7 +44,7 @@ don't re-ask about something the user just told you. At minimum you need:
   `file:line`, a failing command, a quoted requirement) — not a paragraph
 
 Don't ask for an estimation — every new task files at `estimation: 1`
-(see step 3). Real sizing happens at `/incept` time, once grilling
+(see step 3). Real sizing happens at `/iterate` time, once grilling
 surfaces actual scope.
 
 Ask about these only when they plausibly apply — don't force them:

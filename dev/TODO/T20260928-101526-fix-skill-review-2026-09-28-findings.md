@@ -18,7 +18,7 @@ claimed_role:
   - **T20261010-355951** (Done) — remaining README §1 bugs (phase 1).
   - **T20261010-254146** — script-path convention (phase 2).
   - **T20261010-326861** — concision pass (phase 3).
-  - **T20261010-151792** — shared helpers; **T20261010-762961** — Cloudflare family. Company residue: **T20261010-363414** (Done, `synx-merge-bot` renamed; see `dev/JOURNAL/`). Re-verified on main 2026-12-11: every Problem bullet below not struck through (drive trap, slack webhook expansion, autopilot WAITING hold, incept scoped lint, gcpr trailer, rca `--no-post`, email-triage wording) is already fixed on main, by T20261010-355951.
+  - **T20261010-151792** — shared helpers; **T20261010-762961** — Cloudflare family. Company residue: **T20261010-363414** (Done, `synx-merge-bot` renamed; see `dev/JOURNAL/`). Re-verified on main 2026-12-11: every Problem bullet below not struck through (drive trap, slack webhook expansion, autopilot WAITING hold, iterate scoped lint, gcpr trailer, rca `--no-post`, email-triage wording) is already fixed on main, by T20261010-355951.
   - This umbrella closes once all of the above are Done.
 
 ## Problem
@@ -29,7 +29,7 @@ claimed_role:
   - `drive/SKILL.md:151` sets `trap 'rm -rf "$TARGET"' EXIT` inside one Bash tool call, which deletes the cross-repo clone when that call ends.
   - ~~`migrate-task/SKILL.md:3` and `statusline-setup/SKILL.md:3` have invalid YAML frontmatter (an unquoted colon-space in the description), so their triggers may never load.~~ ✅ Fixed — see **T20261006-138216**.
   - `slack/SKILL.md:64`: `SLACK_WEBHOOK_URL="$SLACK_WEBHOOK_URL_FOO"` expands to empty when the var lives only in `~/.claude/.env`, so the message goes to the default channel.
-  - The rest are in the README's §1 table: `autopilot` re-dispatches `/address-pr` every 60 s on WAITING, `top --before` reverses blocker order, `incept` lints repo-wide, `gcpr` hardcodes the trailer, `rca` + `labrun-rca` double-post, `email-triage` claims to be read-only.
+  - The rest are in the README's §1 table: `autopilot` re-dispatches `/address-pr` every 60 s on WAITING, `top --before` reverses blocker order, `iterate` lints repo-wide, `gcpr` hardcodes the trailer, `rca` + `labrun-rca` double-post, `email-triage` claims to be read-only.
 - Script paths only resolve from the ccxp-skills root. A live eval confirmed it: `bash todo/scripts/todo-next.sh` exits 127 from a consumer repo. `todo/evals/evals.json` case `next-skips-done-and-is-read-only` (`command_succeeded`) is red until this is fixed.
 - Concision debt: `ccxp` (90 KB), `drive` (66 KB), `retro` (42 KB) and `address-pr` (33 KB) score 53–61. They lose points for size and for 173 task-ID changelog asides across skills. Several restate other skills' behavior and have drifted, e.g. `ccxp`/`drive` describe `/todo next` wrongly.
 - Done looks like:

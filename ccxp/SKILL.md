@@ -42,7 +42,7 @@ skill/argument surface.
 
 | XP Practice | How ccxp applies it |
 |-------------|---------------------|
-| Planning game | Day-to-day: `/todo next` + `/drive` pull straight off `dev/TODO/queue.md`'s priority order — no ceremony required. Optional, ad hoc: `/ipm` (invoked directly, not cron-triggered) budget-cuts whatever's design-ready → ipm-weekly.md, fed by the pre-IPM design pass (`/ipm` step 3, run as `/incept` per candidate) and **continuous pre-IPM staging** via `/stage` (candidates accrue all week under `## Candidates`, IPM folds them in) |
+| Planning game | Day-to-day: `/todo next` + `/drive` pull straight off `dev/TODO/queue.md`'s priority order — no ceremony required. Optional, ad hoc: `/ipm` (invoked directly, not cron-triggered) budget-cuts whatever's design-ready → ipm-weekly.md, fed by the pre-IPM design pass (`/ipm` step 3, run as `/iterate` per candidate) and **continuous pre-IPM staging** via `/stage` (candidates accrue all week under `## Candidates`, IPM folds them in) |
 | Small releases | Continuous PR flow — ship small, ship often |
 | Simple design | KISS principle from `dev/guidelines.md` |
 | Testing | TDD — test plan before code, `bats tests/` before push |

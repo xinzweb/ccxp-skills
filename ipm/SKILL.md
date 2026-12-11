@@ -107,11 +107,11 @@ Do not re-derive a ranking the queue already encodes: a wrong order is a `/top`/
 - `CCXP_CRON_MODE=1` → skip straight to step 4 with whatever step 2 left in the pool.
 - Otherwise, the rest of this step describes the interactive pairing-session flow:
 
-For each candidate, time-box ~10–15 min. **The design pass is `/incept`** — run `/incept T<id>` (see `incept/SKILL.md`), which interviews the human in frontier rounds and, on confirmation, writes the Design section + Test Plan and any estimation revision into the task file. This phase wraps that call with the lifecycle bookkeeping `/incept` deliberately does not touch:
+For each candidate, time-box ~10–15 min. **The design pass is `/iterate`** — run `/iterate T<id>` (see `iterate/SKILL.md`), which interviews the human in frontier rounds and, on confirmation, writes the Design section + Test Plan and any estimation revision into the task file. This phase wraps that call with the lifecycle bookkeeping `/iterate` deliberately does not touch:
 
-1. **Grill it.** `/incept T<id>`. It reads the task's Problem (and any existing Design section — a refresh re-validates the assumptions rather than starting cold), asks the frontier rounds, and stops at its synthesis for a go/no-go. Do not run the rounds yourself or summarize on the user's behalf — the whole point is the human answering.
+1. **Grill it.** `/iterate T<id>`. It reads the task's Problem (and any existing Design section — a refresh re-validates the assumptions rather than starting cold), asks the frontier rounds, and stops at its synthesis for a go/no-go. Do not run the rounds yourself or summarize on the user's behalf — the whole point is the human answering.
 2. **Escalate and skip when a decision can't be made here.** If the synthesis leaves an *Open* item that blocks implementation and needs someone not at the keyboard, file a Slack escalation via the existing protocol (`#acme-dev-notifications`) and **skip this task for this week** — do not claim it. It re-enters the candidate pool next IPM. (Non-blocking *Open* items are fine — they stay recorded in the Design section and get resolved in `/drive` Phase 2.)
-3. **Confirm the estimate landed.** `/incept` step 4 rewrites `estimation:` and appends `Estimation revised from {old} to {new}: {reason}` to the Design section when the estimate moved — check the frontmatter before step 4 consumes it. A free-text grill (no task file) writes nothing: file the task via `/new-task` first, then re-run.
+3. **Confirm the estimate landed.** `/iterate` step 4 rewrites `estimation:` and appends `Estimation revised from {old} to {new}: {reason}` to the Design section when the estimate moved — check the frontmatter before step 4 consumes it. A free-text grill (no task file) writes nothing: file the task via `/new-task` first, then re-run.
 4. **Claim the task before touching its status** — an unclaimed task stays
    pickable mid-pass by a peer session's `/todo next`:
 
@@ -140,7 +140,7 @@ For each candidate, time-box ~10–15 min. **The design pass is `/incept`** — 
      to mirror to anyway.
 5. Carry-overs do **not** get a re-grill — once a task is In Progress, the design is presumed adequate. If implementation has revealed the design is wrong, that's a separate "stop and re-scope" event handled outside the IPM ritual.
 
-The grilled task files (Design sections, estimation revisions, claims) are left uncommitted by `/incept`; they land together with the IPM file in step 5's commit PR, not one PR per candidate.
+The grilled task files (Design sections, estimation revisions, claims) are left uncommitted by `/iterate`; they land together with the IPM file in step 5's commit PR, not one PR per candidate.
 
 ### 4 Commit new picks
 
