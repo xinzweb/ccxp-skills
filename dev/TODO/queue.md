@@ -97,5 +97,12 @@ reprioritize.
 - [T20261211-106051](T20261211-106051-gh-sh-ignores-repo-flag-picks-account-from-cwd.md): gh.sh ignores -R/--repo/GH_REPO
 - [T20261211-329948](T20261211-329948-git-wrapper-and-shim-bypass-cases.md): git wrapper and shim bypass cases
 - [T20261211-332871](T20261211-332871-hud-ts-tests-fix-stale-failures-and-ci.md): HUD TS tests: fix 2 stale failures and run `claude plugin test .` in CI
-- [T20261211-307689](T20261211-307689-profile-supports-multiple-concurrent-sessions.md): Profile supports multiple concurrent Claude Code sessions (session registry; ledger, bus, HUD scoping)
+- [T20261211-226150](T20261211-226150-ledger-locking-and-job-numbers.md): Ledger locking: lock all writes, job next, ref next under lock
+- [T20261211-599533](T20261211-599533-session-registry.md): Session registry: _session/session.sh and hook entries
+- [T20261211-186336](T20261211-186336-ledger-scoping-and-reconcile-safety.md): Ledger scoping (schema 5) and reconcile safety
+- [T20261211-246068](T20261211-246068-reply-and-thread-filters.md): reply and thread filters: --repo, --all, footer, thread default in scope
 - [T20261211-135660](T20261211-135660-bus-multi-session-per-profile.md): bus: support several live sessions on one profile (per-session address)
+- [T20261211-369114](T20261211-369114-hud-session-view.md): HUD session view: label chip, per-session jobs cell, +N other sessions
+- [T20261211-777743](T20261211-777743-ledger-scope-migrate.md): Ledger scope-migrate: backfill repo on legacy rows
+- [T20261211-336874](T20261211-336874-small-session-scoping-fixes.md): Small scoping fixes: idle wake, rule-book stamp, alerts duty owner, persona and terms locks
+- [T20261211-307689](T20261211-307689-profile-supports-multiple-concurrent-sessions.md): Profile supports multiple concurrent Claude Code sessions (session registry; ledger, bus, HUD scoping)

@@ -4,6 +4,7 @@ estimation: 1
 type: feature
 source: Owner chat 2026-12-11 (two sessions on one profile); design written by job r945
 related: T20261211-135660, T20261207-281855
+depends_on: [T20261211-226150, T20261211-599533, T20261211-186336, T20261211-246068, T20261211-135660, T20261211-369114, T20261211-777743, T20261211-336874]
 description: Design for a profile session registry so several live Claude Code sessions share one profile without mixing ledger rows, killing each other's jobs or losing the bus
 ---
 
@@ -11,11 +12,11 @@ description: Design for a profile session registry so several live Claude Code s
 
 ## TLDR
 
-- **Type**: feature (umbrella; this file is the design, the sub-tasks are only proposed below and not filed yet)
+- **Type**: feature (umbrella; this file is the design, the eight sub-tasks are filed (see Sub-tasks))
 - **Problem**: one profile runs two sessions (one per repo) but the ledger, the reconcile step and the bus treat the profile as one session.
 - **Solution**: a per-session registry in the profile, keyed by repo; ledger rows and threads get a `repo` and a `session`, views and reconcile filter on them, the bus address becomes the session label.
 - **Stays profile-wide**: decisions, authz, terms, rate limits, persona file; job and ref counters stay one global sequence, now allocated under a lock.
-- **Owner decisions needed**: see Open questions (nine items); the bus task T20261211-135660 now depends on this one.
+- **Owner decisions**: all nine answered 2026-12-11 (see Decisions); the bus task T20261211-135660 is sub-task 5.
 
 ## Problem
 
@@ -147,18 +148,18 @@ Legend: SC = shared-correct (profile-wide on purpose), SS = needs session or rep
 - **Filter by cwd git repo only, no registry**: rejected; detached jobs run in non-git directories, a repo can have two sessions, and the bus needs a live-session list anyway.
 - **Hide other sessions' rows entirely**: rejected; a "+N from other sessions" count keeps the owner aware of the whole profile.
 
-## Proposed sub-tasks (not filed yet; each 1-2)
+## Sub-tasks (filed 2026-12-11, in build order)
 
-| # | Sub-task | Est | Depends on |
+| # | Task | Est | Depends on |
 |---|---|---|---|
-| 1 | Session registry: `_session/session.sh` (register, touch, whoami, list, sweep), hook entries, bats tests | 2 | none |
-| 2 | Ledger locking and number allocation: lock all writes, `job next`, `ref next` under lock | 1 | none (can ship first) |
-| 3 | Ledger scoping and reconcile safety: schema 5 fields, repo-filtered reply, render, show, check; own-session reconcile; Done cap per repo | 2 | 1, 2 |
-| 4 | `reply` and `thread` filters: `--repo`, `--all`, footer count, `thread default` in scope | 1 | 3 |
-| 5 | Bus on the registry (= T20261211-135660): per-session address, primary for bare name, `info` lists sessions | 2 | 1 |
-| 6 | HUD session view: label chip, per-session jobs cell, `+N other sessions` | 1 | 1, 3 |
-| 7 | Migration: `scope-migrate`, `scope` command, backup, rollback test | 1 | 3 |
-| 8 | Small scoping fixes: per-session idle wake and rule-book stamp, alerts duty owner, persona and terms locks | 1 | 1 |
+| 2 | T20261211-226150 Ledger locking: lock all writes, `job next`, `ref next` under lock | 1 | none (ships first) |
+| 1 | T20261211-599533 Session registry: `_session/session.sh`, hook entries, bats tests | 2 | none |
+| 3 | T20261211-186336 Ledger scoping (schema 5) and reconcile safety; Done cap per repo | 2 | 1, 2 |
+| 4 | T20261211-246068 `reply` and `thread` filters: `--repo`, `--all`, footer, `thread default` in scope | 1 | 3 |
+| 5 | T20261211-135660 Bus on the registry: per-session address, bare name = oldest live session, `info` lists sessions | 3 | 1 |
+| 6 | T20261211-369114 HUD session view: label chip, per-session jobs cell, `+N other sessions` | 1 | 1, 3 |
+| 7 | T20261211-777743 Migration: `scope-migrate`, `scope` command, backup, rollback test | 1 | 3 |
+| 8 | T20261211-336874 Small scoping fixes: idle wake, rule-book stamp, alerts duty owner, persona and terms locks | 1 | 1 |
 
 - Rough total: 11 points across 8 tasks; 2 alone removes the data-loss risk and can ship before anything else.
 - Backward compatibility: no registry file or one live session means unscoped output identical to today, and an old plugin copy reading a new ledger ignores unknown fields (assumed, test in 3).
@@ -198,23 +199,25 @@ Legend: SC = shared-correct (profile-wide on purpose), SS = needs session or rep
 - [ ] Default views show only this repo plus the `+N` footer: `hud/scripts/ledger.sh` reply path and `tests/ledger.bats` (sub-tasks 3 and 4).
 - [ ] Bus works per session: T20261211-135660 done criteria and `tests/bus.bats` (sub-task 5).
 - [ ] Existing ledger migrated without loss: `tests/ledger.bats` migration case plus the `.bak` check (sub-task 7).
-- [ ] Owner answered the Open questions below: this file, `/iterate` skill session.
+- [x] Owner answered the open questions: Decisions section above, 2026-12-11.
 
-## Open questions (owner decisions; none decided here)
+## Decisions
 
-- Q1. Label rule for two sessions on one repo: numeric suffix (`shop-api-2`, recommended), worktree name, or pid.
-- Q2. Orphan rows (owning session dead): report to a same-repo session only (recommended), to any session, or never auto-resume.
-- Q3. Unscoped legacy rows: show in every session marked `(unscoped)` (recommended), or hide until assigned.
-- Q4. Default view when two or more sessions are live: this repo only (recommended) or everything with other repos dimmed.
-- Q5. Done history cap: 20 per repo (recommended) or 20 overall.
-- Q6. Cross-repo threads and Next items: allow an empty `repo` meaning "show everywhere" (recommended), or force a repo.
-- Q7. Alerts duty: oldest live session (recommended) or whichever session checks first.
-- Q8. Authz stays profile-wide (recommended, as in the brief); do any keys, such as tagging or pushing artifacts, need a per-repo override later?
-- Q9. Bus questions inherited from T20261211-135660: what a bare `--to main` means with several sessions live (primary recommended, broadcast, or refuse and list), and whether option A is chosen.
+Owner, 2026-12-11 (n179): "n179 all recommended". All nine questions resolved as the recommendation; no open questions remain.
+
+- Q1 label for two sessions on one repo: repo name plus `-2`, then `-3` (decided).
+- Q2 rows whose owning session died: adopted by the next session on that repo; reconcile then applies to them (decided).
+- Q3 legacy rows without repo or session: shown once in every session, then backfilled by repo from the title or context path (decided).
+- Q4 default view with several sessions: own repo plus a "+N in other sessions" footer (decided).
+- Q5 Done history cap: per repo (decided).
+- Q6 cross-repo threads and Next items: allowed, shown in every session whose repo they name (decided).
+- Q7 Slack alerts check: run by the oldest live session (decided).
+- Q8 per-repo authz override: not now, authz stays profile-wide (decided).
+- Q9 bus: a bare profile name (`--to home`) goes to the oldest live session; option A (address `profile/label`) is chosen for T20261211-135660 (decided).
 
 ## Closed (YYYY-MM-DD)
 
-Not closed. The design lands first; the sub-tasks are filed after the owner answers the Open questions.
+Not closed. Design decided and sub-tasks filed 2026-12-11; this umbrella closes when all its `depends_on` tasks are done.
 
 ## Skills invoked
 
