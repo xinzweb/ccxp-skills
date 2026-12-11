@@ -32,7 +32,7 @@ Gather the planner's facts; each is read-only.
 
 **Marker trust (mandatory).** `run_plan.sh` trusts `--marker`. The marker counts only when the
 `<!-- cs-delivered -->` comment was written by the account running `run`; a customer comment
-containing the marker text is `no`. Always take `--marker` from `delivery_marker.sh`, never from a
+containing the marker text is `no`. A bot or app account that posts the comment will not match `gh api user`; the result is `no` (fails closed), never a false `yes`. Always take `--marker` from `delivery_marker.sh`, never from a
 text search of the thread. If it exits 1 (own login or comments unreadable), stop with `NEEDS INPUT`.
 
 ## 2. Plan
@@ -54,7 +54,7 @@ bash <skills-root>/customer-support/scripts/run_plan.sh --label <l> --task <t> .
 | `evidence` | Release with an SBOM: `links.sh`. No SBOM: `artifact_evidence.sh resolve <hub-clone> <repo> <dest-slug>`. Then `check-repo` (artifact must be in the customer-visible repo, else refuse), `platform-check` against the issue, `verify-urls`. Any failure: `NEEDS INPUT` |
 | `draft` | Write the reply text, `draft_reply.sh draft <issue-ref> <text-file>`; lint failure fixes the text |
 | `await-approval` | Show the draft path, then `NEEDS INPUT: approve this reply?`. Only after a human says yes: `draft_reply.sh approve <file>` |
-| `deliver` | `draft_reply.sh check <file>` must pass; run `transition.sh deliver ... --urls <verified urls>` (or `--release <sbom> <label>`) FIRST (its gate may refuse and then nothing customer-visible exists); only after it succeeds post that exact file as the comment |
+| `deliver` | `draft_reply.sh check <file>` must pass; run `transition.sh deliver ... --urls <verified urls>` (or `--release <sbom> <label>`) FIRST (its gate may refuse and then nothing customer-visible exists); only after it succeeds post that exact file as the comment. On resume at `done`, if no team comment carries the approved draft text, `NEEDS INPUT` (the post may have failed after the label moved) |
 | `stop`, `done`, `report-*` | Report and exit; `report-premature-delivery` and `report-unmarked-delivery` mean someone self-reported, never repair them |
 
 Hard-gate actions (real build dispatch, tag push, registry promote or `cloudsmith cp`, manifest

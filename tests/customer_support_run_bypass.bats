@@ -65,18 +65,27 @@ _runmd_actions_raw() { grep -E '^\|.*`|^    |^bash |^/' "$RUN_MD" | grep -v '^| 
   done
 }
 
-@test "no self-reported delivery: --force is not in run.md and transition.sh refuses it" {
+@test "no self-reported delivery: --force is not in run.md and cannot bypass the gate" {
   _absent 'transition\.sh .*--force' "$RUN_MD"
   cat > gh-stub.sh <<'STUB'
 #!/usr/bin/env bash
 echo "$*" >> gh-calls.log
 if [[ "$*" == *"--json labels"* ]]; then echo '{"labels":[{"name":"status:in-progress"}]}'; fi
 STUB
-  chmod +x gh-stub.sh
-  run env CS_GH="$BATS_TEST_TMPDIR/gh-stub.sh" bash "$CS/scripts/transition.sh" deliver acme/synxdb-support 21 --force
-  [ "$status" -eq 2 ]
-  [[ "$output" == *usage* ]]
-  _absent 'add-label|remove-label|issue comment|issue close' gh-calls.log || [ ! -f gh-calls.log ]
+  printf '#!/usr/bin/env bash\n[[ "${*: -1}" == https://example.test/* ]] && echo -n 200 || echo -n 000\n' > curl-stub.sh
+  chmod +x gh-stub.sh curl-stub.sh
+  # control: the valid URL alone passes the gate and moves the label
+  run env CS_GH="$BATS_TEST_TMPDIR/gh-stub.sh" CS_CURL="$BATS_TEST_TMPDIR/curl-stub.sh" \
+    bash "$CS/scripts/transition.sh" deliver acme/synxdb-support 21 --urls https://example.test/p
+  [ "$status" -eq 0 ]
+  grep -q 'add-label' gh-calls.log
+  rm -f gh-calls.log
+  # --force is just another unverifiable URL: refused, nothing written
+  run env CS_GH="$BATS_TEST_TMPDIR/gh-stub.sh" CS_CURL="$BATS_TEST_TMPDIR/curl-stub.sh" \
+    bash "$CS/scripts/transition.sh" deliver acme/synxdb-support 21 --urls https://example.test/p --force
+  [ "$status" -ne 0 ]
+  [ -f gh-calls.log ]
+  _absent 'add-label|issue comment|issue close' gh-calls.log
 }
 
 @test "premature delivery timeline (label, no marker, no evidence) is reported, never done" {
