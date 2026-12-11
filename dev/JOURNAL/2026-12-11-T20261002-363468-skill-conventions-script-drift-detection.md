@@ -1,11 +1,11 @@
 ---
-status: In Progress
+status: Done
 scheduled: 2026-10-12
 estimation: 2
 source: follow-up from T20260924-159109 (skill-to-app design)
 related: T20260924-159109, skill-conventions §9
-claimed_by: cc1-9f320372:cfee2880697ef807
-claimed_role: interactive
+claimed_by:
+claimed_role:
 ---
 
 # T20261002-363468: Detect drift between a bundled `scripts/` helper and the SKILL.md prose it replaced
@@ -81,13 +81,27 @@ claimed_role: interactive
 
 ## Test plan
 
-- [ ] Design doc picks one approach and states why (lint vs. convention-only): TLDR + Solution above.
-- [ ] Unit test `test_unreferenced_script_flagged` in `skill-conventions/scripts/test_skill_quality.py`
+- [x] Design doc picks one approach and states why (lint vs. convention-only): TLDR + Solution above.
+- [x] Unit test `test_unreferenced_script_flagged` in `skill-conventions/scripts/test_skill_quality.py`
       fires on a synthetic orphan and stays silent on a referenced one.
-- [ ] `python3 skill-conventions/scripts/skill_score.py --coverage --coverage-check dev/quality/skill-coverage-baseline.txt` exits 0.
+- [x] `python3 skill-conventions/scripts/skill_score.py --coverage --coverage-check dev/quality/skill-coverage-baseline.txt` exits 0.
 
 ## Done criteria
 
-- [ ] Design resolved into a concrete Solution: `## Solution` above.
-- [ ] Lint shipped and baselined: `skill_score.py` `coverage_skill()` plus `dev/quality/skill-coverage-baseline.txt`.
-- [ ] §9 note added: `skill-conventions/SKILL.md` §9.
+- [x] Design resolved into a concrete Solution: `## Solution` above.
+- [x] Lint shipped and baselined: `skill_score.py` `coverage_skill()` plus `dev/quality/skill-coverage-baseline.txt`.
+- [x] §9 note added: `skill-conventions/SKILL.md` §9.
+
+## Closed (2026-12-11)
+
+- Shipped in the implementation PR (see git log for T20261002-363468): `unreferenced-script:<file>` coverage finding in `skill_score.py`, test `test_unreferenced_script_flagged`, 2 orphans baselined (`rca/midweek-add.sh`, `repo-conventions/migrate-estimation-to-points.sh`), §9 sentence.
+- Decision: small lint, not git-history tooling or convention-only. Covers structural drift only; behavioral parity stays with the §5 tests.
+- Quality regression (design_score): the 71 score is the kind-scaled docs-class design for a 2-point task against the code-class rubric; threshold 70 passed, no code-class sections needed for a lint this small.
+- Follow-ups: none. Left for the owner: the 2 baselined orphans (delete or re-wire).
+
+## Skills invoked
+
+- TDD: yes, test written with the code, code-class
+- Verification: yes, ratchets (`--check`, `--coverage-check`) and unit tests green
+- Systematic debugging: no, did not get stuck
+- Receiving code review: yes, design PR #72, 4 findings addressed
