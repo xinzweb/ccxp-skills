@@ -97,8 +97,8 @@ Workflow:
 - **Which repos exist**: `/repo scan` writes a registry of the repos on this machine (a git repo with a `dev/TODO/` directory); `/repo list` reads it; `/repo switch <name>` sets the working repo for backlog and queue lookups (no `/cd`, no directory change; `switch -` resets). See `_repos/README.md`.
 - **Mutating work stays in the launch repo**: a session never claims, branches or commits in a repo other than the one it started in.
 - **Cross-repo work** (the one home of this rule; skills link here, never restate it):
-  - Work in another repo happens only in a fresh ephemeral clone (e.g. `/tmp/T<id>-<slug>-target`), never by `cd` into an existing local clone, which may be another live session's working tree.
-  - Branch, commit and open the PR from that clone; remove the clone explicitly after merge. Mechanics: `drive/SKILL.md` Phase 1.5.
+  - Work in another repo happens only in a fresh ephemeral clone (e.g. `/tmp/T<id>-<slug>-target`; a user-supplied checkout path is the one exception), never by `cd` into an existing local clone, which may be another live session's working tree.
+  - Branch, commit and open the PR from that clone; remove the clone explicitly after merge. Mechanics: the ccxp-skills `/drive` skill, Phase 1.5.
   - A rule that binds more than one skill lives in this conventions layer (guidelines / `lifecycle.md`) with skills linking to it; a rule found in only one SKILL.md is a gap.
 - **One GitHub account**: sibling repos are assumed to share the current repo's org and account; no per-repo account probing.
 
