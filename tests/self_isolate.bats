@@ -162,3 +162,15 @@ setup() {
   grep -q 'bare `/drive --auto-selected --no-isolate`' "$REPO_ROOT/autopilot/SKILL.md"
   grep -q '/drive T<id> --auto-selected --no-isolate' "$REPO_ROOT/autopilot/SKILL.md"
 }
+
+@test "land, stage, claim and ipm call the helper on their write path" {
+  for s in land stage claim ipm; do
+    grep -q '_worktree/self-isolate.sh isolated' "$REPO_ROOT/$s/SKILL.md"
+    grep -q '_worktree/self-isolate.sh acquire' "$REPO_ROOT/$s/SKILL.md"
+    grep -q '_worktree/self-isolate.sh release' "$REPO_ROOT/$s/SKILL.md"
+  done
+}
+
+@test "drive passes --no-isolate to its internal stage, claim and land calls" {
+  grep -q 'calls to `/stage`, `/claim` and `/land` pass `--no-isolate`' "$REPO_ROOT/drive/SKILL.md"
+}

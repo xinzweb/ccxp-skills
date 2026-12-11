@@ -1,13 +1,13 @@
 ---
-status: In Progress
+status: Done
 scheduled: 2026-12-07
 estimation: 2
 type: feature
 source: follow-up of T20261020-260751 (self-isolation shipped for /drive, /address-pr, /autopilot)
 related: [T20261020-260751, T20261211-255564]
 description: give /land (/gcpr), /stage, /claim and /ipm the same worktree self-isolation as /drive
-claimed_by: cc1-9f320372:cfee2880697ef807
-claimed_role: interactive
+claimed_by:
+claimed_role:
 ---
 
 # T20261211-270773: Self-isolate /land, /stage, /claim and /ipm write paths
@@ -32,14 +32,24 @@ claimed_role: interactive
 
 ## Test plan
 
-- [ ] Bats: each skill's SKILL.md references `_worktree/self-isolate.sh` on its write path (grep assertion, like `tests/self_isolate.bats`).
-- [ ] Skill-score ratchet passes (`skill_score.py --check`).
+- [x] Bats: each skill's SKILL.md references `_worktree/self-isolate.sh` on its write path (grep assertion, like `tests/self_isolate.bats`).
+- [x] Skill-score ratchet passes (`skill_score.py --check`).
 
 ## Done criteria
 
-- [ ] `land/SKILL.md`, `stage/SKILL.md`, `claim/SKILL.md`, `ipm/SKILL.md` call `isolated`/`acquire`/`release`, checked by the grep bats above.
-- [ ] `agent-pairing/assets/ccxp-agent.md` carve-out lists the final set, checked by `tests/agent_pairing.bats`.
+- [x] `land/SKILL.md`, `stage/SKILL.md`, `claim/SKILL.md`, `ipm/SKILL.md` call `isolated`/`acquire`/`release`, checked by the grep bats above.
+- [x] `agent-pairing/assets/ccxp-agent.md` carve-out lists the final set, checked by `tests/agent_pairing.bats`.
 
-## Closed
+## Closed (2026-12-11)
+
+- Shipped in the PR for branch `t20261211-270773-self-isolate`: `land`, `stage`, `claim` and `ipm` SKILL.md call `self-isolate.sh isolated/acquire/release`; `/drive` passes `--no-isolate` to its internal `/stage`, `/claim`, `/land` calls; persona carve-out lists all seven skills.
+- Evidence: `tests/self_isolate.bats` (new grep tests), `tests/agent_pairing.bats` (carve-out), `skill_score.py --check` green.
+- Note: `/claim` holds the claim as the worktree path (identity is path-based); documented in claim/SKILL.md.
+- Quality probe: no measured code files; no regression.
 
 ## Skills invoked
+
+- TDD: no, grep-assertion bats added with the docs change
+- Verification: yes, bats + skill-score ratchet
+- Systematic debugging: no
+- Receiving code review: see PR
