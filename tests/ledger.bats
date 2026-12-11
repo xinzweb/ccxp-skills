@@ -1800,3 +1800,47 @@ lp_setup() {
   bash "$LEDGER" decision add "x" --scope repo:ghost >/dev/null
   run bash "$LEDGER" lint-profile; [ "$status" -eq 0 ]; [ -z "$output" ]
 }
+
+# ---- locking (T20261211-226150): every write is locked; job next reserves unique numbers ----
+
+@test "job next: reserves sequential numbers, a placeholder row, and start fills it in" {
+  [ "$(bash "$LEDGER" job next)" = "1" ]
+  [ "$(bash "$LEDGER" job next)" = "2" ]
+  run bash "$LEDGER" show
+  [ "$(jq -c '.running | map({job, title})' <<<"$output")" = '[{"job":1,"title":"(reserved)"},{"job":2,"title":"(reserved)"}]' ]
+  [ "$(jq .next_job <<<"$output")" = "3" ]
+  bash "$LEDGER" start 2 "real title"
+  run bash "$LEDGER" show
+  [ "$(jq -c '.running | map({job, title})' <<<"$output")" = '[{"job":1,"title":"(reserved)"},{"job":2,"title":"real title"}]' ]
+  [ "$(grep -v "^#" "${CCXP_LEDGER_FILE%.json}-starts.log" | cut -f2 | tr '\n' ' ')" = "2 " ]
+  [ ! -e "$CCXP_LEDGER_FILE.lock" ]
+  run bash "$LEDGER" job
+  [ "$status" -eq 2 ]
+}
+
+@test "job next, next add and ref next racing from many writers lose nothing and issue unique numbers" {
+  local i out="$BATS_TEST_TMPDIR/out"; mkdir -p "$out"
+  for i in 1 2 3 4 5 6 7 8; do
+    ( bash "$LEDGER" job next > "$out/j$i"; bash "$LEDGER" next add "item $i" --context /x > "$out/n$i"; bash "$LEDGER" ref next s > "$out/s$i" ) 3>&- &
+  done
+  wait
+  [ "$(cat "$out"/j* | sort -n | uniq | wc -l | tr -d ' ')" = "8" ]
+  [ "$(cat "$out"/n* | sort | uniq | wc -l | tr -d ' ')" = "8" ]
+  [ "$(cat "$out"/s* | sort | uniq | wc -l | tr -d ' ')" = "8" ]
+  run bash "$LEDGER" show
+  [ "$(jq '.running | length' <<<"$output")" = "8" ]
+  [ "$(jq '.next | length' <<<"$output")" = "8" ]
+  [ "$(jq .lifetime_jobs <<<"$output")" = "8" ]
+  [ ! -e "$CCXP_LEDGER_FILE.lock" ]
+}
+
+@test "ledger lock: a stale lock is broken, a live one makes the write fail after a bounded wait" {
+  mkdir -p "$(dirname "$CCXP_LEDGER_FILE")"
+  : > "$CCXP_LEDGER_FILE.lock"; touch -t 202001010000 "$CCXP_LEDGER_FILE.lock"
+  [ "$(bash "$LEDGER" job next)" = "1" ]
+  : > "$CCXP_LEDGER_FILE.lock"
+  CCXP_LOCK_WAIT_SCALE=1 run timeout 40 bash -c 'source "$1"; lock_acquire() { return 1; }; ledger job next' x "$LEDGER"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"could not lock"* ]]
+  [ "$(bash "$LEDGER" show | jq .lifetime_jobs)" = "1" ]
+}

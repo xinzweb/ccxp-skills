@@ -6,6 +6,8 @@
 #       (flags: autopilot, needs-confirmation, detached, repo-changing); --prompt-stdin saves stdin as <ledger dir>/ccxp-prompts/<n>.md (mode 600)
 #       start also takes [--task T<id> | --no-task "<reason>"]: a repo-changing row needs one of them (check fails with NO-TASK, reply shows
 #       "(no task)", finish warns on stderr); a repeated start keeps what is stored
+#   ledger.sh job next            reserve the next job number under the lock; prints it. A "(reserved)" running row holds the number
+#                                 until `start <n> <title>` fills it in (use this, never next_job from `show`, so two sessions never share a number)
 #   ledger.sh finish <n>                                 job r<n> no longer running (drops its saved prompt copy)
 #   ledger.sh stats [--json]      jobs started in the rolling last 24 h vs the lifetime average per day (read-only; see ledger-stats)
 #   ledger.sh reconcile --alive <n,n,...|->              print running rows NOT in the alive list, one TSV line each:
@@ -32,8 +34,8 @@
 #                                 a Next or Done row (every match), a running job or a parked item; prints "<id>: <path>".
 #                                 The path must exist (regular file, no symlink, no . .. // parts, at most 500 chars) inside the context dir
 #                                 (${CCXP_CONTEXT_DIR:-<profile dir>/ccxp-context}). Exit 2 bad id or path, 1 refused (unknown id, bad file).
-#                                 Locking: decisions use their lock; ledger rows a <ledger>.lock that only `context set` takes, so run a batch
-#                                 while no other ledger call runs. No .bak copy (the atomic temp file + mv is the safety net).
+#                                 Locking: decisions use their lock; every ledger write takes <ledger>.lock (see "Locking" below).
+#                                 No .bak copy (the atomic temp file + mv is the safety net).
 #   ledger.sh render              print Next / Running / Parked as the reply sections + a "Ledger:" line
 #   ledger.sh reply [--tldr "<text>"]   the reply tail, plain text, to paste verbatim: Running (r<n> [HH:MM] title, context file:// url),
 #                                 Next: (n<k>, context file:// url), Parked: (k<n>, context file:// url), then "Ledger: <abs path of ccxp-ledger.md>"
@@ -81,7 +83,9 @@
 # already counts jobs, a one-time seed line `#seed\t<first-job estimate epoch>\t<log began epoch>` goes first, so the
 # lifetime average is meaningful from day one (the estimate is the oldest `<ledger>.bak-<UTC stamp>` migration
 # backup, else the moment the log began). `stats` reads it; nothing else writes it.
-# Not locked: concurrent writers are last-write-wins (except decisions, and `context set`, which only excludes other `context set` calls).
+# Locking: every write (start, finish, next, park, ref next, job next, thread, context set, ...) is a read-modify-write under
+# <ledger>.lock (waits up to ~10s, then fails with "could not lock"; a lock older than 60s is stale and broken), so concurrent
+# sessions lose no rows and never share a number. Reads (show, reply, render) take no lock; the .md render is best-effort.
 # Titles and paths only, NEVER secrets.
 
 
@@ -127,7 +131,7 @@ ledger-log-start() {
   local n="$1" lf cur now first
   lf=$(ledger-starts-file); now="${LEDGER_NOW:-$(date +%s)}"
   cur=$(ledger-read)
-  printf '%s' "$cur" | jq -e --argjson n "$n" '[.running[] | select(.job == $n)] | length == 0' >/dev/null 2>&1 || return 0
+  printf '%s' "$cur" | jq -e --argjson n "$n" '[.running[] | select(.job == $n and .title != "(reserved)")] | length == 0' >/dev/null 2>&1 || return 0
   [[ -f "$lf" ]] && grep -q -E "^[0-9]+"$'\t'"$n\$" "$lf" 2>/dev/null && return 0
   mkdir -p "$(dirname "$lf")" 2>/dev/null || return 0
   if [[ ! -f "$lf" ]]; then
@@ -275,8 +279,12 @@ ledger-migrate-backup() {
     "$f" >&2 2>/dev/null || true
 }
 
-# $1 jq filter over the normalized ledger; remaining args are jq args.
-ledger-update() {
+# $1 jq filter over the normalized ledger; remaining args are jq args. Every ledger write runs under <ledger>.lock
+# (bounded wait, stale lock broken, see ledger-with-lock), so two sessions cannot lose each other's rows.
+# Callers must NOT already hold that lock (it is not re-entrant): call ledger-update directly, never inside ledger-with-lock.
+ledger-update() { ledger-with-lock "$(ledger-file).lock" ledger-update-locked "$@"; }
+
+ledger-update-locked() {
   local filter="$1"; shift
   local f tmp cur
   f=$(ledger-file)
@@ -1042,8 +1050,7 @@ ledger-context-check() {
 
 # $1 id (d<n> | n<k> | i<k> | a<k> | r<n> | k<n>, case-insensitive), $2 abs path.
 # Exit 2 usage / bad id form / bad path; exit 1 refused (unknown id, unreadable or newer-schema file, lock timeout).
-# Decisions go through decisions-update (its lock file); ledger rows through ledger-update under <ledger>.lock, which only
-# other `context set` calls take: start/finish/next/park stay unlocked (last write wins), so run a batch while the dispatcher is idle.
+# Decisions go through decisions-update (its lock file); ledger rows through ledger-update (<ledger>.lock, like every ledger write).
 ledger-context-set() {
   local usage="usage: ledger.sh context set <d<n>|n<k>|r<n>|k<n>> <abs path>"
   [[ $# -eq 2 ]] || { echo "$usage" >&2; return 2; }
@@ -1074,7 +1081,7 @@ ledger-context-set() {
         || { echo "ledger: no running job $id" >&2; return 1; }
       filter='if (.running | map(.job) | index($n)) then .running |= map(if .job == $n then .context = $c else . end)
               else error("unknown id") end'
-      ledger-with-lock "$(ledger-file).lock" ledger-update "$filter" --argjson n "$num" --arg c "$p" \
+      ledger-update "$filter" --argjson n "$num" --arg c "$p" \
         || { echo "ledger: could not update $id" >&2; return 1; }
       ;;
     k)
@@ -1082,7 +1089,7 @@ ledger-context-set() {
         || { echo "ledger: no parked item $id" >&2; return 1; }
       filter='if (.parked | map(.id) | index($i)) then .parked |= map(if .id == $i then .context = $c else . end)
               else error("unknown id") end'
-      ledger-with-lock "$(ledger-file).lock" ledger-update "$filter" --arg i "$id" --arg c "$p" \
+      ledger-update "$filter" --arg i "$id" --arg c "$p" \
         || { echo "ledger: could not update $id" >&2; return 1; }
       ;;
     *)
@@ -1091,7 +1098,7 @@ ledger-context-set() {
       filter='if ([.next[], .done[] | select(.ref == $i)] | length) == 0 then error("unknown id")
               else (.next |= map(if .ref == $i then .context = $c else . end))
                    | (.done |= map(if .ref == $i then .context = $c else . end)) end'
-      ledger-with-lock "$(ledger-file).lock" ledger-update "$filter" --arg i "$id" --arg c "$p" \
+      ledger-update "$filter" --arg i "$id" --arg c "$p" \
         || { echo "ledger: could not update $id" >&2; return 1; }
       ;;
   esac
@@ -1249,6 +1256,17 @@ ledger() {
       [[ -f "$pf" ]] && unlink "$pf" 2>/dev/null
       [[ -z "$warn" ]] || echo "ledger: warning: $warn is a repo-changing job that ended without a task id; file one with /new-task and drive it, or pass --no-task \"<reason>\" (see agent-pairing/task-per-job.md)" >&2
       return 0 ;;
+    job)
+      case "${1:-}" in
+        next)
+          # Reserve the next job number under the lock: lifetime_jobs moves up and a "(reserved)" running row holds it until
+          # `start <n> <title>` fills it in. Prints the bare number.
+          ledger-update '.lifetime_jobs += 1 | .running = ((.running + [{job: .lifetime_jobs, title: "(reserved)", context: "", prompt: "", sha: "", started_on: $day,
+              agent: "", flags: "", task: "", no_task: "", thread: "", resumed: 0, started_at: ""}]) | sort_by(.job))' \
+            --arg day "$(date +%F)" || return 1
+          jq -r '.lifetime_jobs' <<<"$LEDGER_LAST" ;;
+        *) echo "usage: ledger.sh job next" >&2; return 2 ;;
+      esac ;;
     stats) ledger-stats "$@" ;;
     reconcile)
       local alive="" have=false
@@ -1390,7 +1408,7 @@ ledger() {
       else
         printf '{}\n'
       fi ;;
-    *) echo "usage: ledger.sh start <n> <title> [--thread t] | finish <n> | thread add|set|ask|answer|state|link|alias|merge|resolve|default|list|show|migrate | stats [--json] | reconcile --alive <list> | resumed <n> | set-started <n> HH:MM | park <k> | unpark <k> | next add|done|set | set-counter <n|s|k|d> <v> | ref next|bump | decision add|supersede|enforce|retire|list|show | context set <id> <abs path> | move <ref> --to-ledger <path> | lint-profile | authz list|show|set | render | reply [--tldr t] | check <file|-> | show [--brief]" >&2; return 2 ;;
+    *) echo "usage: ledger.sh start <n> <title> [--thread t] | job next | finish <n> | thread add|set|ask|answer|state|link|alias|merge|resolve|default|list|show|migrate | stats [--json] | reconcile --alive <list> | resumed <n> | set-started <n> HH:MM | park <k> | unpark <k> | next add|done|set | set-counter <n|s|k|d> <v> | ref next|bump | decision add|supersede|enforce|retire|list|show | context set <id> <abs path> | move <ref> --to-ledger <path> | lint-profile | authz list|show|set | render | reply [--tldr t] | check <file|-> | show [--brief]" >&2; return 2 ;;
   esac
 }
 
