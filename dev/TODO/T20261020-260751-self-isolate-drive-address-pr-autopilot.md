@@ -1,10 +1,10 @@
 ---
-status: Open
+status: Design
 estimation: 1
 source: this conversation, 2026-10-20 (maintainer direct instruction — "file it and start driving", design PR still required, not skipped, per explicit instruction below)
 related: [T20261019-554821, T20261019-174788]
-claimed_by:
-claimed_role:
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
 scheduled: 2026-10-19
 ---
 
