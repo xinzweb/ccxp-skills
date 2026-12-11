@@ -1,9 +1,12 @@
 ---
-status: Open
+status: In Progress
 estimation: 2
 blocks: [T20261124-158321]
 source: owner request 2026-11-24 (decision d158), epic E3
 description: Drive Phase 6 and autopilot pick work the first open leaf of the dependency chain; the goal stays In Progress, no skipping
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261124-112157: Drive and autopilot work the first open leaf
