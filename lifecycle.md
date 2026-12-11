@@ -190,6 +190,10 @@ Each consumer repo carries a 2-3 line pointer back to this file rather than its 
 See [ccxp-skills/lifecycle.md](https://github.com/your-org/ccxp-skills/blob/main/lifecycle.md) for the canonical conventions (status flow, ID format, blocking, Estimate→Size mapping).
 ```
 
+## Cross-repo work
+
+- Implementation that lands in another repo is done in a fresh ephemeral clone, never by `cd` into an existing clone. The rule lives in the guidelines `## Multi-repo` section (`repo-conventions/templates/guidelines.md`); mechanics in `/drive` Phase 1.5.
+
 ## Tasks about ccxp-skills itself
 
 Since 2026-08-19, `ccxp-skills` tracks its own backlog the same way — `dev/TODO/`, `dev/PARKING/`, `dev/JOURNAL/`, per [its own `dev/guidelines.md`](https://github.com/your-org/ccxp-skills/blob/main/dev/guidelines.md).

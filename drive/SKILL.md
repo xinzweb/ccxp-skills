@@ -178,6 +178,8 @@ bash <skills-root>/drive/scripts/cross-repo-guard.sh <task-id> "$TARGET_REPO"
 - **`merged <pr>`** (a MERGED PR matches) *and the hub task is still in `dev/TODO/`* → the implementation already shipped; the task just never got closed in the hub. Skip Phase 3/4 and go straight to Phase 7 (the hub journal-move / close PR).
 - **`none`** → proceed to clone + implement below, and **record the pointer** (Phase 4 cross-repo step 5) so the *next* tick takes the cheap path instead of re-searching.
 
+The rule itself (fresh ephemeral clone, never `cd` into an existing clone) is stated once in the guidelines `## Multi-repo` section (`repo-conventions/templates/guidelines.md`); this phase is its mechanics.
+
 If set (declared) or recognized (undeclared), enable **cross-repo mode** by cloning the target repo into a fresh ephemeral path:
 
 ```bash
@@ -345,7 +347,7 @@ implement stage ran as a subagent, so confirm the working-tree changes match the
    - The cost of one `pwd` check is trivial; the cost of committing to the wrong repo and force-pushing the "fix" is hours.
    - If a session bounces between the ccxp-skills checkout, the target repo's `/tmp/cc-...` clone, and the hub-repo hub, expect to lose cwd at least once and assert defensively.
 
-   For cross-repo target clones, **always clone fresh under `/tmp/cc-<repo>-<purpose>-$(date +%s)`** — never reuse another session's clone or the maintainer's working clone. The Tasks-as-Issues mirror workflow runs on every push, so a stray commit in someone else's clone has visible consequences. The ephemeral clone pattern is what `/drive` Phase 1.5 codifies; this is the operational reinforcement.
+   For cross-repo target clones, **always clone fresh under `/tmp/cc-<repo>-<purpose>-$(date +%s)`** — never reuse another session's clone or the maintainer's working clone. The Tasks-as-Issues mirror workflow runs on every push, so a stray commit in someone else's clone has visible consequences. The ephemeral clone pattern is what `/drive` Phase 1.5 codifies; this is the operational reinforcement. The rule: guidelines `## Multi-repo`.
 3. Write the code — follow `dev/guidelines.md` conventions (the target repo's guidelines take precedence when they differ)
 4. Write tests if the test plan calls for them (scripts in `scripts/` must have BATS tests)
 5. Run tests locally: `bats tests/` — fix any failures before proceeding
