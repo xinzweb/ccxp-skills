@@ -193,6 +193,17 @@ bb() { # id status-text extra-frontmatter-lines [body]
   ! grep -q depends_on "$BOARD/T20260101-000001-x.md"
 }
 
+@test "migrate: ext: text stops before a following task id and never carries brackets" {
+  bb T20260101-000001 'Blocked by ext:vendor release and T20260101-000002'
+  bb T20260101-000002 'Open'
+  bb T20260101-000003 'Blocked by ext:a]b, c'
+  run bash "$SCRIPT" migrate --dir "$BOARD"
+  [ "$status" -eq 0 ]
+  grep -q '^needs: \[ext:vendor release\]$' "$BOARD/T20260101-000001-x.md"
+  grep -q '^depends_on: \[T20260101-000002\]$' "$BOARD/T20260101-000001-x.md"
+  ! grep -q '^needs: .*\]b' "$BOARD/T20260101-000003-x.md"
+}
+
 @test "migrate: Blocked by an unknown id, free text, or a cycle is reported and left alone" {
   bb T20260101-000001 'Blocked by T20260101-000777'
   bb T20260101-000002 'Blocked by upstream team'

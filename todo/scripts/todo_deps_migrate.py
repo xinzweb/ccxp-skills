@@ -121,7 +121,7 @@ def add_dep(lines, dep, key="depends_on"):
     return "added"
 
 
-TOKEN = re.compile(r"(%s|person:[\w.-]+|ext:[^—–,]+?(?=\s+[—–]|\s*,|\s*$))" % ID.pattern)
+TOKEN = re.compile(r"(%s|person:[\w.-]+|ext:[\w./#:-]+(?: [\w./#:-]+)*?(?=\s+(?:and|&)\s+T\d|\s+[—–]|\s*,|\s*$))" % ID.pattern)
 
 
 def parse_blocked_by(status):
