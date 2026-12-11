@@ -60,3 +60,32 @@ setup() { mkdir -p "$BATS_TEST_TMPDIR/r/dev"; }
   run bash "$SCRIPT" --repo-root /nonexistent-dir-xyz
   [ "$status" -eq 2 ]
 }
+
+@test "a line naming two other skills counts as binding" {
+  printf -- '- Never run the retro without checking /drive, /todo and the queue because ordering matters here.\n' | mk alpha
+  mkdir -p "$BATS_TEST_TMPDIR/r/drive" "$BATS_TEST_TMPDIR/r/todo"
+  : > "$BATS_TEST_TMPDIR/r/drive/SKILL.md"; : > "$BATS_TEST_TMPDIR/r/todo/SKILL.md"
+  audit
+  [[ "$output" == *"alpha/SKILL.md:1"* ]]
+}
+
+@test "scope words inside other words do not bind" {
+  printf -- '- Never forget the company tasks list because the many tasks need careful handling later.\n' | mk alpha
+  audit
+  [ -z "$output" ]
+}
+
+@test "--limit truncates rows but the summary keeps the true count" {
+  printf -- '- %s\n- Always prefer another session clone over shared checkouts because isolation avoids silent corruption.\n' "$RULE" | mk alpha
+  run --separate-stderr bash "$SCRIPT" --repo-root "$BATS_TEST_TMPDIR/r" --limit 1
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s\n' "$output" | wc -l)" -eq 1 ]
+  [[ "$stderr" == *"candidates: 2 (first 1 shown"* ]]
+}
+
+@test "a rule stated in lifecycle.md is already homed" {
+  printf -- '- %s\n' "$RULE" | mk alpha
+  printf -- '- %s\n' "$RULE" > "$BATS_TEST_TMPDIR/r/lifecycle.md"
+  audit
+  [ -z "$output" ]
+}
