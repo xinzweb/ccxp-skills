@@ -6,6 +6,7 @@ load test_helper
 BEHIND="$REPO_ROOT/hud/scripts/hud-behind.sh"
 
 setup() {
+  export CCXP_ACTIVE_REPO_FILE="$BATS_TEST_TMPDIR/no-active-repo" # no /repo switch pointer from the real profile
   export HUD_BEHIND_STATE_DIR="$BATS_TEST_TMPDIR/state"
   export CCXP_HUD_BEHIND_SYNC=1
   export GIT_TERMINAL_PROMPT=0

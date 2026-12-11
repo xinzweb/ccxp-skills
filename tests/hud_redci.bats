@@ -8,6 +8,7 @@ REDCI="$REPO_ROOT/hud/scripts/hud-redci.sh"
 HUD="$REPO_ROOT/hud/scripts/hud-data.sh"
 
 setup() {
+  export CCXP_ACTIVE_REPO_FILE="$BATS_TEST_TMPDIR/no-active-repo" # no /repo switch pointer from the real profile
   export HUD_BEHIND_STATE_DIR="$BATS_TEST_TMPDIR/hud-behind" # the behind fetch never touches ~/.claude
   export HUD_REDCI_STATE_DIR="$BATS_TEST_TMPDIR/redci"
   export HUD_REDCI_CONTEXT_DIR="$BATS_TEST_TMPDIR/ctx"
