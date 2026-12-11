@@ -134,5 +134,6 @@ right now."
 - `deleting.md` — the persona's "Deleting things" detail (`trash.sh`, the `rm-guard` hook)
 - `concepts.md` — the concept pool and the distill pipeline (decision, persona, skill, script), what to merge or retire; `/distill` runs it
 - `decisions.md` — the agent's decisions log (`ledger.sh decision ...`, `ccxp-decisions.json`/`.md`)
+- `rulebook.md` — the optional customer rule book config key (`scripts/rulebook-path.sh`); tests: `bats tests/rulebook_path.bats`
 - `superpowers:dispatching-parallel-agents` — the general pattern this
   profile-level toggle is built on
