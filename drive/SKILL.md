@@ -79,7 +79,7 @@ If task ID given:
 2. Verify it's not Blocked or Done
 3. Flip the task file's Status to the appropriate next state (Open → Design, Design → In Progress, etc.) in-place
 
-**Self-isolation (same-repo only, before the gates).** Writes never happen in the ambient clone, which a peer session or the user may be using. When `Target repo` is unset, run `bash <skills-root>/_worktree/self-isolate.sh isolated [--no-isolate]`: exit 0 (opted out, or already in a linked worktree) means continue as before. Exit 1: `WORK=$(bash <skills-root>/_worktree/self-isolate.sh acquire <id> <slug>)` (idempotent, based on fresh `origin/main`; a failure is a stop, never a fallback to this clone), then run every later command of this task from `$WORK` as an absolute path, preflight and claim included (the claimant identity is the worktree, so it stays constant across phases and a resume re-enters the same path). A non-`go` verdict releases `$WORK` only if that `acquire` printed `created` on stderr.
+**Self-isolation (same-repo only, before the gates).** Writes never happen in the ambient clone, which a peer session or the user may be using. When `Target repo` is unset, run `bash <skills-root>/_worktree/self-isolate.sh isolated [--no-isolate]`: exit 0 (opted out, or already in a linked worktree) means continue as before. Exit 1: `WORK=$(bash <skills-root>/_worktree/self-isolate.sh acquire <id> <slug>)` (idempotent, based on fresh `origin/main`; a failure is a stop, never a fallback to this clone; the message names `--no-isolate` where that is the way out), then run every later command of this task from `$WORK` as an absolute path, preflight and claim included (the claimant identity is the worktree, so it stays constant across phases and a resume re-enters the same path). A non-`go` verdict releases `$WORK` only if that `acquire` printed `created` on stderr.
 
 **Pre-claim gates (run right after the id is resolved, before any status/claim write):**
 
@@ -572,7 +572,7 @@ This call is best-effort, idempotent, and never blocks subsequent steps. If `/ad
    ```
 
 5. **If we recursed into this task as a blocker for a parent goal-task G**: pop back to G. Restore G's branch (`git checkout <g-branch>`), pull latest main, rebase if needed, update G's task file to clear the `Blocked by T{this}` line, and resume G from wherever it left off.
-6. **If `$WORK` was acquired (Phase 1)**: leave it (`cd` to the primary clone) and run `bash <skills-root>/_worktree/self-isolate.sh release "$WORK"` as the last step before exiting; a parked or blocked task keeps its worktree for the resume.
+6. **If `$WORK` was acquired (Phase 1)** (after a context reset, recompute it by re-running `acquire`): leave it (`cd` to the primary clone) and run `bash <skills-root>/_worktree/self-isolate.sh release "$WORK"` as the last step before exiting; a parked or blocked task keeps its worktree for the resume.
 7. **If this IS the goal-task**: exit `/drive`. Report "T{id} done — PR #N merged." No next-task pick — `/drive` drives one goal.
 
 **Cross-repo mode (additional steps):**

@@ -60,10 +60,38 @@ setup() {
   [ ! -e "$CLONE/.claude/worktrees" ]
 }
 
-@test "acquire fails loudly when the branch already exists" {
-  cd "$CLONE"; git branch tt1-demo
+@test "acquire after release resumes on the surviving branch" {
+  cd "$CLONE"
+  p="$(bash "$SI" acquire T1 demo 2>/dev/null)"
+  echo work > "$p/w.txt"; git -C "$p" add -A; git -C "$p" commit -qm w
+  bash "$SI" release "$p"
+  run bash "$SI" acquire T1 demo
+  [ "$status" -eq 0 ]
+  [ -f "$p/w.txt" ]
+}
+
+@test "acquire fails loudly when the branch is checked out in another worktree" {
+  cd "$CLONE"; git worktree add -q "$BATS_TEST_TMPDIR/elsewhere" -b tt1-demo
   run bash "$SI" acquire T1 demo
   [ "$status" -eq 1 ]
+}
+
+@test "acquire keeps .claude/worktrees out of git status" {
+  cd "$CLONE"
+  bash "$SI" acquire T1 demo >/dev/null 2>&1
+  [ -z "$(git -C "$CLONE" status --porcelain)" ]
+}
+
+@test "release resolves a symlinked path" {
+  cd "$CLONE"
+  p="$(bash "$SI" acquire T1 demo 2>/dev/null)"
+  ln -s "$(dirname "$p")" "$BATS_TEST_TMPDIR/wtlink"
+  run bash "$SI" release "$BATS_TEST_TMPDIR/wtlink/$(basename "$p")"
+  [ "$status" -eq 0 ]; [ ! -d "$p" ]
+}
+
+@test "the helper parses under the stock macOS bash 3.2 syntax rules" {
+  ! grep -nE '\$\{[a-z_]+(,,|\^\^)' "$SI"
 }
 
 @test "release removes worktree" {
