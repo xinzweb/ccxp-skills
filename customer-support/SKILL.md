@@ -111,8 +111,6 @@ The building blocks (`state_machine.sh`, `labels.sh`, the gates) are composed by
 - `format_links.sh` (stdin to stdout) emits `### RPM`/`DEB`/`RAW` headings and `- **name** (`file`): <bare URL>` bullets.
 - It refuses unless the URLs are unchanged, present, and fence-free; `--raw` gives unmodified output (logs only).
 
-**No SBOM**: `artifact_evidence.sh` (used by `run`) resolves via the hub's `partner-download-url.sh`, HTTP-verifies URLs, refuses a repo outside `CS_CUSTOMER_REPOS`, requires a bare repo name for `cloudsmith cp` (dry run unless `CS_EVIDENCE_EXECUTE=1`), and checks the platform tag.
-
 ### 5. `accept` — support-team-only (identity gate)
 
 `transition.sh accept` runs `accept_gate.sh` against `SUPPORT_TEAM_LOGINS`
