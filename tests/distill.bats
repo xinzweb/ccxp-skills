@@ -1,11 +1,11 @@
 #!/usr/bin/env bats
-# Tests for retro/scripts/persona-review.sh (T20261124-147908, epic E2): the
+# Tests for distill/scripts/persona-review.sh (T20261124-147908, epic E2; moved with /distill, T20261210-256452): the
 # deterministic half of /retro's persona review. Read-only: it must never write
 # the decisions log or the persona.
 
 load test_helper
 setup() {
-  SCRIPT="$REPO_ROOT/retro/scripts/persona-review.sh"
+  SCRIPT="$REPO_ROOT/distill/scripts/persona-review.sh"
   export CCXP_DECISIONS_FILE="$BATS_TEST_TMPDIR/ccxp-decisions.json"
   PERSONA="$BATS_TEST_TMPDIR/persona.md"
   CAP="$BATS_TEST_TMPDIR/cap.bats"
@@ -224,4 +224,33 @@ mkrepo() { # a git repo whose origin/main holds scripts/gate.sh, plus an open ta
   printf -- '- d2 done via scripts/gate.sh.\n' >> "$R/dev/TODO/T20261124-333333-near.md"
   run_s retire-enforced --repo "$R"
   [[ "$output" == *$'d2\twould-retire\t'* ]]
+}
+
+@test "--ref narrows list, bucket, tasks and retire-enforced to one decision" {
+  run_s bucket --ref d3
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d ' ')" = "1" ]
+  [[ "$output" == d3$'\t'* ]]
+  run_s list --ref d3
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d ' ')" = "1" ]
+  run_s tasks --ref d3
+  [[ "$output" == d3$'\t'* && "$(printf '%s\n' "$output" | wc -l | tr -d ' ')" = "1" ]]
+  [ "$(cksum < "$CCXP_DECISIONS_FILE")" = "$BEFORE_DEC" ]
+}
+
+@test "--ref rejects a non-decision ref with exit 2" {
+  run_s bucket --ref nope
+  [ "$status" -eq 2 ]
+  run_s bucket --ref
+  [ "$status" -eq 2 ]
+}
+
+@test "retro/scripts/persona-review.sh wrapper forwards to the distill script" {
+  run bash "$REPO_ROOT/retro/scripts/persona-review.sh" bucket --persona "$PERSONA" --ref d1
+  [ "$status" -eq 0 ]
+  [[ "$output" == d1$'\t'* ]]
+  expected=$(bash "$SCRIPT" bucket --persona "$PERSONA" --ref d1)
+  [ "$output" = "$expected" ]
+  run bash "$REPO_ROOT/retro/scripts/persona-review.sh" nope
+  [ "$status" -eq 2 ]
 }

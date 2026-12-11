@@ -132,7 +132,7 @@ right now."
 - `line-numbers.md` — owner-facing reply line numbers (`scripts/line-counter.sh`; tests: `bats tests/line_counter.bats`)
 - `ci-failure.md` — the persona's "CI failure response" procedure (detection, dedupe, action, limits)
 - `deleting.md` — the persona's "Deleting things" detail (`trash.sh`, the `rm-guard` hook)
-- `concepts.md` — the concept pool and the distill pipeline (decision, persona, skill, script), what to merge or retire
+- `concepts.md` — the concept pool and the distill pipeline (decision, persona, skill, script), what to merge or retire; `/distill` runs it
 - `decisions.md` — the agent's decisions log (`ledger.sh decision ...`, `ccxp-decisions.json`/`.md`)
 - `superpowers:dispatching-parallel-agents` — the general pattern this
   profile-level toggle is built on
