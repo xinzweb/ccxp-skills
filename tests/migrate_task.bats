@@ -7,8 +7,8 @@
 # script. The full `--dry-run` path is exercised end-to-end against two real
 # local git repos (no network, no `gh`) — mirroring tests/task_claim.bats'
 # keystone-test style of using `git init` fixtures instead of mocks. The
-# live push/PR-opening path is untested integration surface, same convention
-# as task_claim.sh's thin gh/git I/O wrappers.
+# live push/PR path runs against a local bare-repo "origin" with a mocked `gh`
+# on PATH (no network, no real repo is ever touched).
 
 load test_helper
 setup() {
@@ -528,4 +528,93 @@ EOF
   dst="$BATS_TEST_TMPDIR/dst"; mkdir -p "$dst/dev/TODO"
   printf -- '---\nestimation: 1h\nstatus: Open\ndepends_on: [T20260101-000001]\n---\n\n# T20260101-000009: Other\n' > "$dst/dev/TODO/T20260101-000009-other.md"
   [ "$(mt-target-blocked-by "$dst/dev/TODO" T20260101-000001)" = "T20260101-000009" ]
+}
+
+
+# --- live landing (T20261026-665838): bare-repo origin + mocked gh ----------
+
+_live_fixture() {
+  src="$BATS_TEST_TMPDIR/src-repo"; dst="$BATS_TEST_TMPDIR/dst-repo"; bare="$BATS_TEST_TMPDIR/origin.git"
+  _git_init_repo "$src"
+  mkdir -p "$src/dev/TODO"
+  _mk_task_file "$src/dev/TODO/T20260101-000001-demo.md"
+  printf '# TODO Queue\n' > "$src/dev/TODO/queue.md"
+  git -C "$src" add -A && git -C "$src" commit -qm base
+  git init -q --bare "$bare"
+  _git_init_repo "$dst"
+  mkdir -p "$dst/dev/TODO"
+  printf '# TODO Queue\n' > "$dst/dev/TODO/queue.md"
+  git -C "$dst" add -A && git -C "$dst" commit -qm base
+  git -C "$dst" branch -M main
+  git -C "$dst" remote add origin "$bare"
+  git -C "$dst" push -q origin main
+  git -C "$bare" symbolic-ref HEAD refs/heads/main
+  mkdir -p "$BATS_TEST_TMPDIR/bin"
+  cat > "$BATS_TEST_TMPDIR/bin/gh" <<'EOS'
+#!/usr/bin/env bash
+echo "$*" >> "$GH_LOG"
+[ "${GH_FAIL:-0}" = 1 ] && exit 1
+echo "https://github.com/example/dst/pull/7"
+EOS
+  chmod +x "$BATS_TEST_TMPDIR/bin/gh"
+  export GH_LOG="$BATS_TEST_TMPDIR/gh.log" PATH="$BATS_TEST_TMPDIR/bin:$PATH" GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+}
+
+@test "live: pushes branch to target origin, opens PR via gh, leaves both local clones untouched" {
+  _live_fixture
+  src_head="$(git -C "$src" rev-parse HEAD)"; dst_head="$(git -C "$dst" rev-parse HEAD)"
+  cd "$src"
+  run migrate-task T20260101-000001 "$dst"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"https://github.com/example/dst/pull/7"* ]]
+  grep -q "pr create" "$GH_LOG"
+  git -C "$bare" rev-parse --verify -q refs/heads/t20260101-000001-migrate-in
+  run git -C "$bare" show t20260101-000001-migrate-in:dev/TODO/T20260101-000001-demo.md
+  [[ "$output" != *"target-repo:"* ]]
+  run git -C "$bare" show t20260101-000001-migrate-in:dev/TODO/queue.md
+  [[ "$output" == *"T20260101-000001"* ]]
+  [ "$(git -C "$src" rev-parse HEAD)" = "$src_head" ]
+  [ "$(git -C "$dst" rev-parse HEAD)" = "$dst_head" ]
+  [ "$(git -C "$dst" branch --show-current)" = main ]
+  [ -z "$(git -C "$src" status --porcelain)" ]
+  [ -z "$(git -C "$dst" status --porcelain)" ]
+  [ -f "$src/dev/TODO/T20260101-000001-demo.md" ]   # step 7 (remove) is not done here
+}
+
+@test "live: refuses when the branch already exists on target origin" {
+  _live_fixture
+  git -C "$dst" push -q origin main:refs/heads/t20260101-000001-migrate-in
+  cd "$src"
+  run migrate-task T20260101-000001 "$dst"
+  [ "$status" -eq 11 ]
+  [ ! -s "$GH_LOG" ] 2>/dev/null || ! grep -q "pr create" "$GH_LOG"
+}
+
+@test "live: collision in the fresh clone fails with 5 and pushes nothing" {
+  _live_fixture
+  # collision exists on origin only (the local target clone is stale)
+  cp "$src/dev/TODO/T20260101-000001-demo.md" "$dst/dev/TODO/"
+  git -C "$dst" add -A && git -C "$dst" commit -qm collide && git -C "$dst" push -q origin main
+  git -C "$dst" reset -q --hard HEAD~1
+  cd "$src"
+  run migrate-task T20260101-000001 "$dst"
+  [ "$status" -eq 5 ]
+  ! git -C "$bare" rev-parse --verify -q refs/heads/t20260101-000001-migrate-in
+}
+
+@test "live: gh pr create failure returns 13 after the push" {
+  _live_fixture
+  export GH_FAIL=1
+  cd "$src"
+  run migrate-task T20260101-000001 "$dst"
+  [ "$status" -eq 13 ]
+  [[ "$output" == *"open the PR by hand"* ]]
+}
+
+@test "live: a target without an origin remote returns 10" {
+  _live_fixture
+  git -C "$dst" remote remove origin
+  cd "$src"
+  run migrate-task T20260101-000001 "$dst"
+  [ "$status" -eq 10 ]
 }
