@@ -124,7 +124,7 @@ function qo_chain_visit() { # <id> <depth> <goal>: post-order DFS, 10 hops max
     case "$QO_DONE" in *" $dep "*) continue ;; esac
     QO_PATH="${QO_PATH}${dep} "
     qo_chain_visit "$dep" "$((depth+1))" "$goal"
-    QO_PATH="${QO_PATH% "$dep" }"
+    QO_PATH="${QO_PATH%"$dep "}"
   done < <(todo-deps "$(qo_file "$id")")
   QO_DONE="${QO_DONE}${id} "
   QO_ORDER+=("$id")

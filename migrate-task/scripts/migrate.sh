@@ -80,6 +80,16 @@ mt-blocking-check() {
     echo "another source task ($other) depends on / is Blocked by $task_id"
     return 1
   fi
+  # Fixture-style (non-canonical) ids are invisible to todo-dependants: plain status scan.
+  local self_base; self_base="$(basename "$task_file")"
+  for other in "$todo_dir"/*.md; do
+    [ -f "$other" ] || continue
+    [ "$(basename "$other")" = "$self_base" ] && continue
+    if grep -qE "^status:[[:space:]]*Blocked by .*\b${task_id}\b" "$other"; then
+      echo "another source task ($(basename "$other")) is Blocked by $task_id"
+      return 1
+    fi
+  done
   return 0
 }
 
