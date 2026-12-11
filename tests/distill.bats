@@ -273,7 +273,7 @@ FIX="$BATS_TEST_DIRNAME/fixtures/distill"
   run bash "$SCRIPT" overlap --persona "$FIX/persona.txt"
   [[ "$output" != *$'d3\t13\t'* ]]                       # last line has no newline, never reached by the old read loop
   [[ "$output" == *$'d19\t8\tSlack\tposting'* ]]         # section "Slack<TAB>tab section" keeps its first field only
-  [[ "$output" != *$'d9\t'*"d90"* ]]                     # word-boundary cite: d90 is not d9
+  [[ "$output" == *$'d9\t5\tCI rules\tcites d9'* ]]       # the line names both d9 and d90: d9 is still cited exactly
 }
 
 @test "bucket: a decision text with a newline is one row, not a garbage row per line" {
