@@ -1,10 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 type: feature
 source: Owner answer n179 2026-12-11 (all recommended); sub-task 2 of T20261211-307689
 related: T20261211-307689, T20261211-135660
 description: Ledger locking: lock all writes, job next, ref next under lock
+claimed_by: cc1-9f320372:4672b5fedf349c7d
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261211-226150: Ledger locking: lock all writes, job next, ref next under lock
