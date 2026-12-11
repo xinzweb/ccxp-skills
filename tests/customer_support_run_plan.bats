@@ -117,9 +117,9 @@ _plan() { run bash "$SCRIPT" "$@"; [ "$status" -eq 0 ]; }
 
 @test "static: run_plan.sh makes no gh/curl/git call and writes nothing" {
   code=$(grep -vE '^[[:space:]]*#' "$SCRIPT" | sed -E 's/[[:space:]]#.*$//')
-  ! grep -qE '(^|[^a-z-])(gh|curl|git|tee|rm|mv)([[:space:]]|$)|cs-gh|labels\.sh|transition\.sh|source .*(labels|transition)' <<<"$code"
+  if grep -qE '(^|[^a-z-])(gh|curl|git|tee|rm|mv)([[:space:]]|$)|cs-gh|labels\.sh|transition\.sh' <<<"$code"; then false; fi
   # the only redirections are to stderr
-  ! grep -E '>' <<<"$code" | grep -vE '>&2|<<<|echo "NEXT' | grep -q .
+  if grep -E '>' <<<"$code" | grep -vE '>&2|<<<|echo "NEXT' | grep -q .; then false; fi
 }
 
 @test "bad usage: unknown flag, missing label, bad enum, unknown label exit 2" {

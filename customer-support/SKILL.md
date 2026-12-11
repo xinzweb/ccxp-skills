@@ -32,7 +32,7 @@ support team — the delivering engineer can never close their own delivery.
 
 | Subcommand | Transition | Notes |
 |---|---|---|
-| `triage` | `status:new` -> `status:triaged` | The verb keeps its name. An issue with **no status label** (legacy #20, #21, #23, #24, #25, #27) is treated as `new` (state `none`). To reject at triage time, use `reject` instead. If tracked, `--task <repo>#T<id>` (or `<owner>/<repo>#T<id>`) posts `Tracked internally as [<ref>](<url>) — <title>` plus the bare URL. |
+| `triage` | `status:new` -> `status:triaged` | The verb keeps its name. An issue with **no status label** is treated as `new` (state `none`). To reject at triage time, use `reject` instead. If tracked, `--task <repo>#T<id>` (or `<owner>/<repo>#T<id>`) posts `Tracked internally as [<ref>](<url>) — <title>` plus the bare URL. |
 | `start` | `triaged` -> `in-progress`, or `delivered` -> `in-progress` | The second form is the revert path (customer reports the delivery didn't work); `deliver --revert` is an alias for this. |
 | `deliver` | `in-progress` -> `delivered` | **Evidence-gated** — see below. |
 | `links` | (no transition) | Standalone cross-repo worker: resolves + HTTP-verifies every partner download link for a released SBOM. Callable any time. |
@@ -48,6 +48,7 @@ support team — the delivering engineer can never close their own delivery.
 
 - `scripts/task_url.sh` resolves the task file via the GitHub API and the comment carries a full https permalink pinned to a commit SHA (survives the TODO -> JOURNAL move); a task only on an open filing PR links the PR and says so.
 - Missing task, malformed ref or unreadable repo: fails loudly, posts nothing, moves no label.
+- `--no-task-comment` skips it (label only). `deliver` posts a hidden `<!-- cs-delivered -->` marker; `scripts/run_plan.sh` (read-only planner for `run`) reads it.
 
 ## Workflow
 
@@ -88,9 +89,7 @@ bash <skills-root>/customer-support/scripts/transition.sh needs-upstream <owner>
   label write; a failed gate means `labels.sh` is never even called.
 - `accept` runs the identity gate (§ 5 below) BEFORE any label write.
 
-The building blocks below (`state_machine.sh`, `labels.sh`, `deliver_gate.sh`,
-`accept_gate.sh`) are what `transition.sh` composes — read them to
-understand the mechanics, but drive the skill through `transition.sh`.
+The building blocks (`state_machine.sh`, `labels.sh`, the gates) are composed by `transition.sh`; always drive through it.
 
 ### 3. `deliver`'s evidence gate (hard gate — never self-report)
 
