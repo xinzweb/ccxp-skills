@@ -1,9 +1,12 @@
 ---
-status: Open
+status: In Progress
 estimation: 3
 source: Conversation 2026-10-27 (user spec for the ccxp-hud redesign)
 related: T20261022-287778
 description: Redesign the ccxp-hud band as one row in two modes (AP on/off) with a configurable CI cell, /hud pane toggle and /hud setup
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261027-237157: ccxp-hud one-row band, AP on/off modes, configurable CI cell
