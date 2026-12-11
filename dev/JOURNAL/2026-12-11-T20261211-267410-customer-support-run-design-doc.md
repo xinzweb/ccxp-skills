@@ -1,12 +1,12 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: split of T20261020-131330 (autopilot big-task split, 2026-12-11)
 related: [T20261020-131330]
 type: feature
 description: Design doc for `/customer-support run`, scored by design-score
-claimed_by: cc1-9f320372:cfee2880697ef807
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-12-07
 ---
 
@@ -40,12 +40,25 @@ scheduled: 2026-12-07
 
 ## Test plan
 
-- [ ] Docs lint: `bash _docs/lint-docs.sh dev/docs/customer-support-run-design.md` reports 0 errors.
-- [ ] `design-score` on this task file is >= 70 (the doc is a design reference, not a task file, so it has no frontmatter to score).
-- [ ] Task frontmatter lint (`repo-conventions/scripts/lint_tasks.py --all .`) shows no new violation.
+- [x] Docs lint: `bash _docs/lint-docs.sh dev/docs/customer-support-run-design.md` reports 0 errors.
+- [x] `design-score` on this task file is >= 70 (the doc is a design reference, not a task file, so it has no frontmatter to score).
+- [x] Task frontmatter lint (`repo-conventions/scripts/lint_tasks.py --all .`) shows no new violation.
 
 ## Done criteria
 
-- [ ] Design doc exists at `dev/docs/customer-support-run-design.md` and this task file clears the gate: `design-score/scripts/score.sh <this file>` >= 70.
-- [ ] Sub-tasks 2-5 link the doc: `grep -l customer-support-run-design.md dev/TODO/T20261211-*-customer-support-run-*.md` lists four files.
-- [ ] No code touched: `git diff --name-only origin/main` shows only `dev/**` files.
+- [x] Design doc exists at `dev/docs/customer-support-run-design.md` and this task file clears the gate: `design-score/scripts/score.sh <this file>` >= 70.
+- [x] Sub-tasks 2-5 link the doc: `grep -l customer-support-run-design.md dev/TODO/T20261211-*-customer-support-run-*.md` lists four files.
+- [x] No code touched: `git diff --name-only origin/main` shows only `dev/**` files.
+
+## Closed (2026-12-11)
+
+- Shipped in **PR #113**: `dev/docs/customer-support-run-design.md` plus back-links in sub-tasks 2-5; task file design-score 81.
+- All done criteria met; docs-only, no code touched.
+- Follow-ups: none new; next in the chain is T20261211-242009 (planner + transition flags).
+
+## Skills invoked
+
+- TDD (`superpowers:test-driven-development`): no, docs-class
+- Verification (`superpowers:verification-before-completion`): yes, Phase 3.6 gates (lint, design-score)
+- Systematic debugging (`superpowers:systematic-debugging`): no, didn't get stuck
+- Receiving code review (`superpowers:receiving-code-review`): no, no findings

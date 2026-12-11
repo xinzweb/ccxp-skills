@@ -30,7 +30,6 @@ reprioritize.
 - [T20261014-144630](T20261014-144630-epic-skill-status-refresh-drive.md): /epic skill (status | refresh | drive)
 - [T20261016-360850](T20261016-360850-fix-chore-review-list-due-test-failure.md): Fix pre-existing failure in chore_review.bats "list-due" test
 - [T20261020-260751](T20261020-260751-self-isolate-drive-address-pr-autopilot.md): Self-isolate ccxp-skills write-operations (worktree) inside /drive, /address-pr, /autopilot — not just at dispatcher level
-- [T20261211-267410](T20261211-267410-customer-support-run-design-doc.md): customer-support run: design doc (sub-task 1 of T20261020-131330)
 - [T20261211-242009](T20261211-242009-customer-support-run-plan-and-transition-flags.md): customer-support run: run_plan.sh planner + transition.sh flags (sub-task 2 of T20261020-131330)
 - [T20261211-367967](T20261211-367967-customer-support-run-draft-reply-lint.md): customer-support run: draft_reply.sh + deny-list lint (sub-task 3 of T20261020-131330)
 - [T20261211-136729](T20261211-136729-customer-support-run-artifact-evidence-helper.md): customer-support run: artifact-evidence helper (sub-task 4 of T20261020-131330)
