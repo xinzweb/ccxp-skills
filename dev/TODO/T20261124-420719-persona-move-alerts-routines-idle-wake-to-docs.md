@@ -1,11 +1,14 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 blocks: [T20261124-315192]
 blocked-by: T20261124-147908
 source: owner request 2026-11-24 (decision d155), epic E2
 related: [T20261124-147908]
 description: Replace the persona's Slack alerts, Routines due and Idle wake sections with 2 to 4 line pointers to the existing docs and scripts
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261124-420719: Persona move 1: alerts, routines due, idle wake become pointers
