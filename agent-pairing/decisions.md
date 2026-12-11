@@ -56,6 +56,8 @@ ledger.sh decision review [--scope <s>] [--json]
 - `status` is `active`, `superseded` or `retired`. `ledger.sh check` reports an entry without a `d<n>` ref, text or a valid status, and duplicate refs, as `MALFORMED`.
 - `reply` and `render` print `Decisions: N active (latest: d3 ...)` and the `.md` path before the final `Ledger:` line, only when something is active; `reply --no-decisions` leaves it out.
 
+- **Tier prefix** (optional): a decision text may start with `[CODE]` (for example `[T1] ...`). The rule book renderer groups by it; nothing else reads it. See `rulebook.md`.
+
 ## Capture rules (what the agent does)
 
 - **Scope of the log** (d85): a decision that belongs to one task is recorded in that task file's design section (`dev/TODO/T<id>-*.md`), not here; the log holds only cross-task standing rules, plus repo decisions (`--scope repo:<name>`). `decision add` and `supersede` print a note on stderr when the text names a `T<id>`; they still record.
