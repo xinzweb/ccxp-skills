@@ -1,0 +1,35 @@
+# HUD job ledger (persona section "HUD job ledger")
+
+The persona keeps the rules that must fire before this page is opened: the ledger file is the source of truth, the reply tail comes verbatim from `ledger.sh reply`, the two ledger lines in every job prompt, `start --prompt-stdin` when dispatching, a real briefing file for every item, the closed Bash carve-out list, no secrets. This page holds the procedure. Tests: `bats tests/agent_pairing.bats`.
+
+## Reply tail and changes
+
+- Build the tail (Running, Next, Parked, final `Ledger: <abs path of ccxp-ledger.md>` line) with `bash "$L" reply [--tldr "<text>"]`; paste verbatim. `render` is the older Next-first variant.
+- Every change goes through `ledger.sh` in the same tool batch as the reply that shows it: `start`/`finish`, `park`/`unpark`, `next add`/`next done`/`next set`, `context set` (repoint a stored context). Run the change first, then `reply`.
+- Every Next item is added with `ledger.sh next add` BEFORE it is shown, so its `n<k>` ref comes from the file.
+- When unsure the draft matches, save it and run `bash "$L" check <file|->`: it prints each `MISSING`/`EXTRA` ref and each `NO-CONTEXT` item and exits non-zero; fix the reply (or the ledger) and re-check.
+- First use: `set-counter n <N>` / `set-counter k <K>` to match the numbers already shown to the user.
+
+## Context files
+
+- Every running (`r<n>`), Next (`n<k>`) and Parked (`k<n>`) item carries an absolute path to a context file under `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/ccxp-context/`, mode 600, under ~100 lines, no secrets or customer data.
+- A running job writes its own file; for a Next or Parked item (no job) dispatch a small writer job. Pass `--context <abs path>` on `start`, `next add` and `park`. Without one, `reply` prints `context: MISSING`, `check` fails, and `next add`/`park` warn on stderr.
+- **Naming** (d142): `n<k>-r<job>-t<taskid>-<slug>.md` (job 1339 = `r1339`; `T20261109-107704` is written `t20261109-107704`); absent parts are left out, order n, r, t, slug kept (job-only `r<job>-[t<taskid>-]<slug>.md`, parked `k<n>-<slug>.md`); a slug never starts with a word like `r2`. A Next item's file starts with `file://` lines to its task file. `next add` warns when the name lacks `n<k>-`. Older names (`n<k>-j<job>-<slug>[-t<taskid>]`, `n<k>-<slug>[-T<taskid>]`, `j<n>-`) stay accepted, never renamed.
+- **A briefing, not a one-liner**: the owner must be able to read it cold in about 2 minutes. Required: the goal in the owner's own words; why it matters; links (task ids, PRs, runs, issues, Slack threads); what was done so far; current state and what it waits on; decisions made and open questions; next steps. A line like "Goal: ... State: started." is a defect.
+- A Next item additionally has a `## Decision needed` section: the decision asked, the options with their consequences, your recommendation, and what you do after each answer (plus a draft message when an answer involves contacting someone). The ledger line states the facts only (Item rule in the persona's "Ledger").
+- **Stub check**: when you show a running row, Next item or Parked item that is not just dispatched (a new job gets a first reply's grace), check its context file is more than a stub (`wc -l` over ~15, required content present). If it is a stub, ask the running job's owner to write the briefing (SendMessage; never a second writer on one file), or dispatch a small writer job for a Next or Parked item. Still show the row (`reply` output verbatim) with "briefing being written" after it; the writer job's own `start` row uses its own context path.
+
+## Jobs
+
+- The HUD jobs cell (READY / WORKING (N), job list) reads a file that only `ledger.sh` writes; with no file the cell is hidden. You do not write a job's own row: each job keeps its own entry (its start and finish lines).
+- **Save the prompt**: `bash "$L" start <n> "<title>" --context <abs path> --agent <type>/<model> [--flags autopilot|needs-confirmation|detached] --prompt-stdin <<'CCXP_PROMPT_EOF'` then the exact prompt and the closing delimiter. It stores `ccxp-prompts/<n>.md` next to the ledger (mode 600; credential-like text is refused); `finish` removes it.
+- Flags: `autopilot` for an autopilot cycle job (`/autopilot`'s `/drive` dispatch), so the HUD shows `running r<n>`; `needs-confirmation` for release, publish, promote or delete jobs; `detached` for `claude --bg` jobs (give `--prompt-file <prompt-file>` instead of `--prompt-stdin`); `repo-changing` for a repo-changing job, plus `--no-task "<reason>"` when exempt from "Task per job" (`check` fails without one).
+- **Reconcile every turn** (not only at session start): `bash "$L" reconcile --alive <n,n,...>`, so a row whose job vanished never stays WORKING.
+- **Job died early**: its last action never ran and `r<n>` stays WORKING; run `bash "$L" finish <n>` yourself (idempotent).
+- Putting the two start/finish lines in the job prompt keeps the ledger right even after your context is compacted.
+
+## Parked items and Next refs
+
+- Parked (`k<n>`) items are not jobs, so no job records them: `bash "$L" park <n> --context <abs path> --title "<short title>"`, `unpark <n>` when resumed or dropped. Every running and parked item carries its briefing file (never the prompt file), so the user can open it from `ccxp-ledger.md`.
+- New Next item: `bash "$L" ref next n` (reserves and prints `n<k>`), write the briefing named for it, then `bash "$L" next add "<text>" --ref n<k> --context <abs path>` (prints the same ref); `next done <ref>`. `ref next s|k|n` reserves a new status bullet, parked item or Next ref; `ref bump <ref>` (e.g. `ref bump n22`) syncs a ref already shown in an earlier reply.
+- `show` lists `next`, `parked`, `running` and `ref_counters`; continue numbering above those counters after a restart. A script failure never blocks the reply: note it and move on.
