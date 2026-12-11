@@ -1,11 +1,14 @@
 ---
-status: Open
+status: In Progress
 estimation: 2
 depends_on: [T20261211-267410]
 source: split of T20261020-131330 (autopilot big-task split, 2026-12-11)
 related: [T20261020-131330]
 type: feature
 description: Read-only planner plus the two transition.sh additions run needs
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261211-242009: customer-support run: run_plan.sh planner + transition.sh flags (sub-task 2 of T20261020-131330)
