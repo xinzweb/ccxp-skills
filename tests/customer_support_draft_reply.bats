@@ -169,3 +169,9 @@ _draft() { run bash "$SCRIPT" draft "$1" "$2"; }
   run bash "$SCRIPT" lint "$BATS_TEST_TMPDIR/c.txt"
   [ "$status" -eq 1 ]
 }
+
+@test "lint does not flag ordinary words or URLs containing cs-" {
+  printf 'See https://docs-x.example/specs-based/page and the metrics-driven notes.\n' >"$BATS_TEST_TMPDIR/ok.txt"
+  run bash "$SCRIPT" lint "$BATS_TEST_TMPDIR/ok.txt"
+  [ "$status" -eq 0 ]
+}
