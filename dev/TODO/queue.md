@@ -107,3 +107,4 @@ reprioritize.
 - [T20261207-514966](T20261207-514966-ci-auto-rca-scope-and-cost-caps.md): CI auto-RCA: scope and cost caps, evidence rule
 - [T20261207-156817](T20261207-156817-retro-deviation-rate-and-rejected-pr-review.md): Retro: deviation rate and human-rejected PR review
 - [T20261210-136526](T20261210-136526-continue-development-in-xinzweb-ccxp-skills.md): Continue ccxp-skills development in new public repo xinzweb/ccxp-skills
+- [T20261210-149036](T20261210-149036-repo-switch-one-line-reset-autoscan.md): /repo switch without /cd: one-line confirmation, reset aliases, auto-scan
