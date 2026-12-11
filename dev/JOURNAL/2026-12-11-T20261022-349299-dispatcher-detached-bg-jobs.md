@@ -1,10 +1,10 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: this conversation, 2026-10-22 (user asked to verify `claude --bg` and teach ccxp-agent to dispatch detached jobs)
 description: ccxp-agent dispatches long or risky jobs as detached `claude --bg` sessions through a launcher script
-claimed_by: cc1-50ac6891:9be2f5145d25b4ed
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-12-07
 ---
 
@@ -22,3 +22,16 @@ scheduled: 2026-12-07
 - Done looks like:
   - `job-launch.sh`, `job-status.sh`, `job-resume.sh` under `agent-pairing/scripts/`, with BATS tests using a fake `claude` shim
   - persona section (about 25 lines) plus `agent-pairing/bg-jobs.md` runbook
+
+## Closed (2026-12-11)
+
+- Shipped earlier on main: commits 9edb19c, 681b031 (scripts `job-launch.sh`, `job-status.sh`, `job-resume.sh`, `tests/agent_pairing_jobs.bats`, `agent-pairing/bg-jobs.md`, persona section "Detached jobs" in `agent-pairing/assets/ccxp-agent.md:129`).
+- Verified 2026-12-11 by reading code and running `bats tests/agent_pairing_jobs.bats` (all pass, fake `claude` shim; no real `--bg` session launched).
+- Quality regression: none (no code changed in this close).
+
+## Skills invoked
+
+- TDD: no, docs-class close of already-shipped work
+- Verification: yes, bats run on main before close
+- Systematic debugging: no
+- Receiving code review: no
