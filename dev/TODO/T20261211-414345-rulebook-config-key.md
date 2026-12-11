@@ -1,9 +1,12 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: Split from T20261112-143063 (umbrella), autopilot 2026-12-11
 related: T20261112-143063
 description: Rule book config key: path setting plus resolver (slice 1 of T20261112-143063)
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261211-414345: Rule book config key: path setting plus resolver (slice 1 of T20261112-143063)
