@@ -1,8 +1,10 @@
 ---
-status: Open
+status: In Progress
 scheduled: 2026-12-14
 estimation: 2
 source: follow-up of T20261010-274793 (root-cause prevention)
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
 ---
 
 # T20261211-215788: Audit or lint for rules that live in only one SKILL.md
