@@ -91,14 +91,7 @@ reprioritize.
 - [T20261124-153489](T20261124-153489-hud-details-sectioned-layout.md): HUD details: one labeled row per section
 - [T20261124-297524](T20261124-297524-migrate-ccxp-skills-to-xinzweb.md): Move ccxp-skills development to a new public xinzweb/ccxp-skills repo
 - [T20261126-213289](T20261126-213289-todo-sweep-orders-queue-by-depends-on.md): `/todo sweep` orders queue.md by depends_on
-- [T20261126-122285](T20261126-122285-hud-weekly-trend-one-liner.md): HUD weekly trend one-liner (queue, support, AP)
-- [T20261127-294152](T20261127-294152-hud-drop-old-queue-max-and-next-loop-text.md): HUD drops the old queue max stats and the AP next loop text
 - [T20261130-125954](T20261130-125954-hud-kpi-cell-and-project-skill-routine-steps.md): HUD KPI cell from the ops KPI JSON, and routine steps that call repo skills
-- [T20261207-204874](T20261207-204874-hud-bus-info-cell.md): HUD bus info: setup, session name, sent and received counts
-- [T20261207-101997](T20261207-101997-ledger-store-context-paths-relative-to-claude-config-dir.md): Ledger stores context/prompt paths relative to `$CLAUDE_CONFIG_DIR`, old absolute rows stay readable (d82)
-- [T20261207-248252](T20261207-248252-ledger-move-to-another-profile-ledger.md): `ledger.sh move <ref> --to-ledger <path>` for cross-profile moves
-- [T20261207-874095](T20261207-874095-lint-ledger-rows-from-the-other-profile.md): Lint ledger rows, threads and decisions whose repo belongs to the other profile (home/work mix-ups, part b)
-- [T20261207-272360](T20261207-272360-faster-bats-ci.md): Faster ccxp-skills bats CI
 - [T20261207-406741](T20261207-406741-ledger-job-state-from-claude-agents-json.md): Spike: ledger and HUD job state from claude agents --json
 - [T20261207-299714](T20261207-299714-hooks-for-session-briefing-and-notification.md): Spike: SessionStart and Notification hooks replace persona prose
 - [T20261207-321460](T20261207-321460-routines-wake-on-native-scheduled-tasks.md): Spike: routine wake on native scheduled tasks
@@ -106,8 +99,6 @@ reprioritize.
 - [T20261207-304946](T20261207-304946-consent-as-native-permission-rules.md): Consent list: express standing allow and deny as native permission rules
 - [T20261207-514966](T20261207-514966-ci-auto-rca-scope-and-cost-caps.md): CI auto-RCA: scope and cost caps, evidence rule
 - [T20261207-156817](T20261207-156817-retro-deviation-rate-and-rejected-pr-review.md): Retro: deviation rate and human-rejected PR review
-- [T20261210-136526](T20261210-136526-continue-development-in-xinzweb-ccxp-skills.md): Continue ccxp-skills development in new public repo xinzweb/ccxp-skills
-- [T20261210-149036](T20261210-149036-repo-switch-one-line-reset-autoscan.md): /repo switch without /cd: one-line confirmation, reset aliases, auto-scan
 - [T20261210-433758](T20261210-433758-hub-hud-cell-and-pin-helpers.md): HUD hub cell and pin helpers (`/top --hub`, `/pin`)
 - [T20261210-270381](T20261210-270381-autopilot-follows-hub-pins.md): Member-repo autopilot follows hub pins
 - [T20261210-309253](T20261210-309253-distill-persona-review-perf.md): Fix distill persona-review.sh perf (overlap and bucket)
@@ -115,3 +106,5 @@ reprioritize.
 - [T20261210-465446](T20261210-465446-todo-sweep-orders-by-depends-on.md): /todo sweep orders queue.md from depends_on
 - [T20261210-233012](T20261210-233012-persona-line-flaky-tests.md): Persona docs PR, one line on flaky tests
 - [T20261210-423026](T20261210-423026-meeting-agendas-short-topic-level.md): Meeting agenda rule (d107), decide where it lives
+- [T20261124-363815](T20261124-363815-hud-limit-cell-gap-coloring.md): HUD limit cell colored by the gap to runout
+- [T20261124-607534](T20261124-607534-retro-distill-pipeline-enforced-by.md): Retro distill pipeline: decisions to persona to skill to script
