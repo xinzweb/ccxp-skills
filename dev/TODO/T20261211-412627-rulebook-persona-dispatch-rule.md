@@ -1,10 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 depends_on: [T20261211-106390, T20261211-419206]
 source: Split from T20261112-143063 (umbrella), autopilot 2026-12-11
 related: T20261112-143063
 description: ccxp-agent persona rule: dispatch the rule book export after rule changes (slice 3b of T20261112-143063)
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261211-412627: ccxp-agent persona rule: dispatch the rule book export after rule changes (slice 3b of T20261112-143063)
