@@ -20,7 +20,8 @@
 # `release-mine` — still accepted as an alias) reliable.
 # See build-pipeline-repo T20260615-169917 (retires the old <sid>@<machine>).
 #
-# There is no GitHub Project board anywhere in this suite (T20261005-554581,
+# The claim/iteration flow has no GitHub Project board dependency (the optional
+# best-effort _session/status.sh mirror remains; T20261005-554581,
 # T20261005-639913) — `claimed_by:` in the task file's own frontmatter is the
 # sole, durable claim record, not a value projected onto (or read back from)
 # any board field. The soft-claim direct writes (_session/claim.sh,
