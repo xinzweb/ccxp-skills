@@ -16,16 +16,19 @@
 #                                               CS_EVIDENCE_EXECUTE=1.
 #   artifact_evidence.sh platform-check <artifact-file> <issue-platform>
 #                                               exit 0 match, 1 mismatch, 3 cannot determine
-#   artifact_evidence.sh resolve <hub-clone-dir> <artifact-file> <entitlement-label>
+#   artifact_evidence.sh resolve <hub-clone-dir> <repo> <dest-slug>
 #                                               fallback when the package has no SBOM: wrap the hub's
-#                                               scripts/release/partner-download-url.sh, print the URL
+#                                               scripts/release/partner-download-url.sh <repo> <dest-slug>
+#                                               (e.g. synx/synxdb), print the URL
 #
 # Token rule (same as links.sh): ENTITLEMENT_TOKEN comes from the environment
 # only (bridged to SYNX_PARTNER_TOKEN for the wrapped script); any --token*
 # argument is refused; URLs reach curl via `-K -` on stdin, never argv; output
 # masks long path segments. partner-download-url.sh lives in the hub repo
-# (synxdb-build-pipeline), not here: its call form
-# `partner-download-url.sh <artifact-file> <label>` is ASSUMED and tests mock it.
+# (synxdb-build-pipeline), not here: its call form `partner-download-url.sh
+# <repo> <dest-slug>` (token from SYNX_PARTNER_TOKEN) was verified read-only
+# against the hub's script header (T20261211-272094; an earlier assumed form
+# `<artifact-file> <label>` was wrong) and tests mock it.
 # Exit: 0 ok, 1 failed check, 2 usage, 3 undetermined, 4 missing credential.
 set -euo pipefail
 
@@ -143,7 +146,7 @@ ce-platform-check() {
 }
 
 ce-resolve() {
-  local clone="${1:?hub clone dir required}" artifact="${2:?artifact file required}" label="${3:?entitlement label required}"
+  local clone="${1:?hub clone dir required}" repo="${2:?repo required (e.g. synx/synxdb)}" slug="${3:?dest slug required}"
   local script="${clone}/scripts/release/partner-download-url.sh"
   if [[ ! -f "$script" ]]; then
     echo "error: ${script} not found — is ${clone} a synxdb-build-pipeline checkout?" >&2
@@ -153,7 +156,7 @@ ce-resolve() {
     echo "error: ENTITLEMENT_TOKEN is not set (missing credential; never prompt for it)" >&2
     return 4
   fi
-  SYNX_PARTNER_TOKEN="$ENTITLEMENT_TOKEN" bash "$script" "$artifact" "$label"
+  SYNX_PARTNER_TOKEN="$ENTITLEMENT_TOKEN" bash "$script" "$repo" "$slug"
 }
 
 ce-main() {

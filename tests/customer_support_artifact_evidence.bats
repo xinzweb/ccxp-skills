@@ -61,7 +61,7 @@ MOCK
 }
 
 @test "any --token flag is refused" {
-  run bash "$S" resolve dir file label --token-x
+  run bash "$S" resolve dir repo slug --token-x
   [ "$status" -eq 1 ]
   [[ "$output" == *"never a CLI argument"* ]]
 }
@@ -134,19 +134,19 @@ MOCK
   cat > hub/scripts/release/partner-download-url.sh <<'MOCK'
 #!/usr/bin/env bash
 [[ -n "${SYNX_PARTNER_TOKEN:-}" ]] || exit 9
-echo "https://dl.example.test/redacted/$1?label=$2"
+echo "https://dl.example.test/redacted/$1/$2"
 MOCK
-  ENTITLEMENT_TOKEN="$FAKE_TOKEN" run bash "$S" resolve hub pkg.el8.rpm lbl
+  ENTITLEMENT_TOKEN="$FAKE_TOKEN" run bash "$S" resolve hub synx/synxdb pkg-el8-slug
   [ "$status" -eq 0 ]
-  [ "$output" = "https://dl.example.test/redacted/pkg.el8.rpm?label=lbl" ]
+  [ "$output" = "https://dl.example.test/redacted/synx/synxdb/pkg-el8-slug" ]
 }
 
 @test "resolve reports a missing credential (exit 4) and a missing hub script" {
   mkdir -p hub/scripts/release
   echo 'echo x' > hub/scripts/release/partner-download-url.sh
-  run env -u ENTITLEMENT_TOKEN bash "$S" resolve hub pkg lbl
+  run env -u ENTITLEMENT_TOKEN bash "$S" resolve hub synx/synxdb slug1
   [ "$status" -eq 4 ]
-  ENTITLEMENT_TOKEN="$FAKE_TOKEN" run bash "$S" resolve nohub pkg lbl
+  ENTITLEMENT_TOKEN="$FAKE_TOKEN" run bash "$S" resolve nohub synx/synxdb slug1
   [ "$status" -eq 1 ]
 }
 
