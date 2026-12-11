@@ -25,7 +25,7 @@ Constraints:
 - Persona edits and decision changes (`decision add/retire/supersede`) only with the owner's agreement; the retro step proposes, never applies.
 - Input from the prior read-only review, job #1456 (32 decisions: 3 persona additions d147/d129/d96, 7 retire/fold, 5 profile/config, 11 keep-in-log, 5 already covered, 1 contradiction d101/d112): report `r1456-decisions-review-report.md` kept in the owner's local ccxp-context directory (not in the repo).
 - Pending follow-ups from that review: n384 (d101 kept, d112 retired by the owner on 2026-11-24); d147, d129, d96 persona additions wait for trims from the persona moves below.
-- Filed after move 2 (T20261211-370373, T20261211-333499, T20261211-104541, T20261211-309837), from the section sizes above: from the section sizes above: CI failure response and Repo freshness, HUD job ledger, Consent, Writing a job prompt; further skills (ccxp, retro, ipm, todo) by the same ranking.
+- Filed after move 2 (T20261211-370373, T20261211-333499, T20261211-104541, T20261211-309837), from the section sizes above: CI failure response and Repo freshness, HUD job ledger, Consent, Writing a job prompt; further skills (ccxp, retro, ipm, todo) by the same ranking.
 
 - [T20261124-147908](../JOURNAL/2026-11-24-T20261124-147908-retro-persona-review-step-and-script.md) — retro step and `persona-review.sh`: classify decisions, propose persona edits
 - [T20261124-420719](../JOURNAL/2026-12-11-T20261124-420719-persona-move-alerts-routines-idle-wake-to-docs.md) — persona move 1: alerts, routines due, idle wake become pointers
