@@ -44,7 +44,6 @@ reprioritize.
 - [T20261019-187676](T20261019-187676-claim-id-pid-orphan-reclaim.md): Change claim-id from host-hash:path-hash to host-hash:PID so orphaned claims can be reclaimed
 - [T20261028-273649](T20261028-273649-ledger-inputs-actions-refs.md): Ledger persists inputs, actions and ref counters
 - [T20261103-169088](T20261103-169088-autopilot-config-and-raise-default-caps.md): Add /autopilot config and raise autopilot default caps
-- [T20261103-139722](T20261103-139722-ccxp-agent-decisions-log.md): ccxp-agent decisions log (`ledger.sh decision ...`)
 - [T20261109-179471](T20261109-179471-rituals-usage-cost-warning.md): Usage-cost warning for the persona-driven daily rituals
 - [T20261109-584639](T20261109-584639-verify-rituals-live-after-release.md): Verify the persona-driven daily rituals live after the release
 - [T20261112-143063](T20261112-143063-configurable-customer-rulebook-hook.md): Configurable customer-provided rule book (config key, pending-export hook, generic renderer)
