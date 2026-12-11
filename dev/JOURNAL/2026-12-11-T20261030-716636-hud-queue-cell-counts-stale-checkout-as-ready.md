@@ -1,10 +1,10 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: Owner chat 2026-10-30
 description: HUD queue cell counts a stale local checkout and uncategorised needs_attention entries as ready while autopilot is idle
-claimed_by: cc1-9f320372:cfee2880697ef807
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-12-07
 ---
 
@@ -34,3 +34,19 @@ scheduled: 2026-12-07
 - The existing hud bats suite (`tests/hud_*.bats`) covers:
   - a checkout that is behind origin;
   - an uncategorised `needs_attention` entry.
+
+## Closed (2026-12-11)
+
+- Found already fixed on main before any code change; this task adds only the regression test for the observed case.
+  - Cause 1 (stale checkout): the queue source defaults to `origin/<default>` (T20261104-420419, T20261109-338243); `hud-behind.sh` shows the behind marker. Option (a) shipped as the default, (b) exists already.
+  - Cause 2 (uncategorised `needs_attention`): the state model no longer has it; `holds` replaced it (T20261124-321658) and the HUD shows them as `apholds`.
+- Added: `tests/hud_queue_source.bats`, "stale clone, tasks finished or parked upstream": working tree ready=2, default-branch ready=0. Maps to Done-when item 1 and the "behind origin" test item.
+- Verified: `bats tests/hud_queue_source.bats tests/hud_lib.bats tests/hud_data.bats` all pass (related files only, not the full suite).
+- Design approved: self-evident, no design PR (nothing to design; docs/test only).
+
+## Skills invoked
+
+- TDD: no, regression test over already-shipped behaviour (passes immediately)
+- Verification: yes, Phase 3.6 and 7.0
+- Systematic debugging: no
+- Receiving code review: no findings
