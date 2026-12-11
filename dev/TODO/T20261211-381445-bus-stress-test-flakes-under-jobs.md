@@ -1,10 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 type: bug
 tier: 1
 source: CI run 48784733926 (main push 2026-12-11), RCA this conversation
 description: bus.bats "4 writers x many notes" fails under bats --jobs; test hides the failing send reason
+claimed_by: cc1-9f320372:bc85870f6ff3ea9a
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261211-381445: bus.bats 4-writer stress test flakes under bats --jobs
