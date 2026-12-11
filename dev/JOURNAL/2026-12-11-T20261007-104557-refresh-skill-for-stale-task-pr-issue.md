@@ -101,7 +101,7 @@ scheduled: 2026-12-07
 - TDD: yes, tests written with the script
 - Verification (`verification-before-completion`): yes, bats, score, coverage, plugin validate
 
-## Closed
+## Closed (2026-12-11)
 
 - Shipped in PR #80: `refresh/SKILL.md`, `refresh/scripts/refresh.sh`, `tests/refresh.bats` (11 tests), README row and count 62, skill-scores baseline.
 - Baseline for PR/issue is the newest commit at or before `updatedAt` (the design said "first at or after"; before is the correct diff base).
