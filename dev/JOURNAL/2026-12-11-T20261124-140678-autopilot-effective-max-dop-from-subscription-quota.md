@@ -69,6 +69,7 @@ claimed_role:
 
 - Shipped in the PR that moves this file to the journal; implemented via /drive under autopilot cycle (job 950).
 - Met: all done criteria above. Not verified live: behaviour against a real shared quota (cache lag across sessions is the documented caveat).
+- Quality regression (shellcheck_error,shellcheck_warning,shellcheck_info,max_fn_lines,file_loc): no baseline record exists for these files, so the deltas are totals; shellcheck counts on autopilot-state.sh and hud-lib.sh are unchanged against main, max_fn_lines is the existing config-show function area and file_loc is the large existing files touched.
 - Follow-ups: none filed.
 
 ## Skills invoked
