@@ -1,0 +1,129 @@
+#!/usr/bin/env bats
+# Tests for _worktree/self-isolate.sh (T20261020-260751): a bare origin and a plain clone.
+
+load test_helper
+SI="$REPO_ROOT/_worktree/self-isolate.sh"
+
+setup() {
+  unset WS_NO_ISOLATE DRIVE_NO_ISOLATE
+  ORIGIN="$BATS_TEST_TMPDIR/origin.git"
+  CLONE="$BATS_TEST_TMPDIR/clone"
+  git init -q --bare -b main "$ORIGIN"
+  git clone -q "$ORIGIN" "$CLONE" 2>/dev/null; git_identity "$CLONE"
+  git -C "$CLONE" checkout -q -b main 2>/dev/null || true
+  echo a > "$CLONE/a.txt"; git -C "$CLONE" add -A; git -C "$CLONE" commit -qm init
+  git -C "$CLONE" push -q origin main
+  mkdir -p "$CLONE/sub/dir"
+}
+
+@test "acquire creates worktree" {
+  cd "$CLONE"
+  run bash "$SI" acquire T1 demo
+  [ "$status" -eq 0 ]
+  [ "${lines[-1]}" = "$(cd "$CLONE" && pwd -P)/.claude/worktrees/tt1-demo" ] || [ "${lines[-1]}" = "$CLONE/.claude/worktrees/tt1-demo" ]
+  [ -f "$CLONE/.claude/worktrees/tt1-demo/a.txt" ]
+  [ "$(git -C "$CLONE/.claude/worktrees/tt1-demo" rev-parse --abbrev-ref HEAD)" = "tt1-demo" ]
+}
+
+@test "acquire is idempotent" {
+  cd "$CLONE"
+  p1="$(bash "$SI" acquire T1 demo 2>/dev/null)"
+  run bash "$SI" acquire T1 demo
+  [ "$status" -eq 0 ]
+  [ "$output" = "$p1" ]
+  [ "$(git worktree list | wc -l)" -eq 2 ]
+}
+
+@test "acquire from inside a worktree returns the same main-rooted path" {
+  cd "$CLONE"
+  p1="$(bash "$SI" acquire T1 demo 2>/dev/null)"
+  cd "$p1"
+  run bash "$SI" acquire T1 demo
+  [ "$status" -eq 0 ]; [ "$output" = "$p1" ]
+}
+
+@test "acquire bases the worktree on a fresh origin/main" {
+  cd "$CLONE"
+  other="$BATS_TEST_TMPDIR/other"; git clone -q "$ORIGIN" "$other"; git_identity "$other"
+  echo b > "$other/b.txt"; git -C "$other" add -A; git -C "$other" commit -qm b; git -C "$other" push -q origin main
+  p="$(bash "$SI" acquire T2 fresh 2>/dev/null)"
+  [ -f "$p/b.txt" ]
+}
+
+@test "acquire rejects bad arguments and a missing origin without touching the clone" {
+  cd "$CLONE"
+  run bash "$SI" acquire T1; [ "$status" -eq 2 ]
+  run bash "$SI" acquire T1 "bad/slug"; [ "$status" -eq 2 ]
+  git -C "$CLONE" remote remove origin
+  run bash "$SI" acquire T1 demo
+  [ "$status" -eq 3 ]; [[ "$output" == *"--no-isolate"* ]]
+  [ ! -e "$CLONE/.claude/worktrees" ]
+}
+
+@test "acquire fails loudly when the branch already exists" {
+  cd "$CLONE"; git branch tt1-demo
+  run bash "$SI" acquire T1 demo
+  [ "$status" -eq 1 ]
+}
+
+@test "release removes worktree" {
+  cd "$CLONE"
+  p="$(bash "$SI" acquire T1 demo 2>/dev/null)"
+  echo dirty > "$p/new.txt"
+  run bash "$SI" release "$p"
+  [ "$status" -eq 0 ]
+  [ ! -d "$p" ]
+  [ "$(git worktree list | wc -l)" -eq 1 ]
+}
+
+@test "release is idempotent" {
+  cd "$CLONE"
+  p="$(bash "$SI" acquire T1 demo 2>/dev/null)"
+  bash "$SI" release "$p"
+  run bash "$SI" release "$p"
+  [ "$status" -eq 0 ]
+  run bash "$SI" release "$BATS_TEST_TMPDIR/never-existed"
+  [ "$status" -eq 0 ]
+}
+
+@test "already-isolated detection skips inside a linked worktree" {
+  cd "$CLONE"
+  p="$(bash "$SI" acquire T1 demo 2>/dev/null)"
+  cd "$p"
+  run bash "$SI" isolated; [ "$status" -eq 0 ]
+  mkdir -p "$p/sub"; cd "$p/sub"
+  run bash "$SI" isolated; [ "$status" -eq 0 ]
+}
+
+@test "already-isolated detection does not skip in a plain clone, even from a subdirectory" {
+  cd "$CLONE"
+  run bash "$SI" isolated; [ "$status" -eq 1 ]
+  cd "$CLONE/sub/dir"
+  run bash "$SI" isolated; [ "$status" -eq 1 ]
+}
+
+@test "already-isolated detection does not skip a plain clone reached through a symlink" {
+  ln -s "$CLONE" "$BATS_TEST_TMPDIR/link"
+  cd "$BATS_TEST_TMPDIR/link/sub"
+  run bash "$SI" isolated; [ "$status" -eq 1 ]
+}
+
+@test "already-isolated detection skips with the flag or either opt-out variable" {
+  cd "$CLONE"
+  run bash "$SI" isolated --no-isolate; [ "$status" -eq 0 ]
+  WS_NO_ISOLATE=1 run bash "$SI" isolated; [ "$status" -eq 0 ]
+  DRIVE_NO_ISOLATE=1 run bash "$SI" isolated; [ "$status" -eq 0 ]
+  WS_NO_ISOLATE=0 run bash "$SI" isolated; [ "$status" -eq 1 ]
+}
+
+@test "outside a git repository is not isolated" {
+  cd "$BATS_TEST_TMPDIR"
+  run bash "$SI" isolated; [ "$status" -eq 1 ]
+}
+
+@test "autopilot dispatch forms both carry --no-isolate" {
+  run grep -c -- "--no-isolate" "$REPO_ROOT/autopilot/SKILL.md"
+  [ "$output" -ge 1 ]
+  grep -q 'bare `/drive --auto-selected --no-isolate`' "$REPO_ROOT/autopilot/SKILL.md"
+  grep -q '/drive T<id> --auto-selected --no-isolate' "$REPO_ROOT/autopilot/SKILL.md"
+}
