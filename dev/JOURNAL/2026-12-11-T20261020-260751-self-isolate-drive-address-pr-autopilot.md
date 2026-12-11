@@ -1,10 +1,10 @@
 ---
-status: Design
+status: Done
 estimation: 1
 source: this conversation, 2026-10-20 (maintainer direct instruction — "file it and start driving", design PR still required, not skipped, per explicit instruction below)
 related: [T20261019-554821, T20261019-174788]
-claimed_by: cc1-9f320372:cfee2880697ef807
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-10-19
 ---
 
@@ -319,7 +319,7 @@ Script Standards):
 
 ## Test plan
 
-- [ ] `bats tests/self_isolate.bats` (new): `acquire` creates a worktree
+- [x] `bats tests/self_isolate.bats` (new): `acquire` creates a worktree
       at the deterministic path; `acquire` is idempotent (second call on
       the same id returns the same path, no duplicate/failure);
       `release` removes it and is idempotent on an already-missing
@@ -327,50 +327,54 @@ Script Standards):
       worktree and with either opt-out env var set, and does NOT skip in a
       plain full clone (including one under `/tmp`), so an unflagged caller
       is isolated rather than silently unprotected.
-- [ ] Related bats files green (`tests/self_isolate.bats`, `tests/drive.bats`, `tests/autopilot_state.bats`, `tests/agent_pairing.bats`); the full local suite can hang on gh-go/bus, so CI runs it.
-- [ ] Helper dry run in a scratch repo (inside bats): acquire from a plain
+- [x] Related bats files green (`tests/self_isolate.bats`, `tests/drive.bats`, `tests/autopilot_state.bats`, `tests/agent_pairing.bats`); the full local suite can hang on gh-go/bus, so CI runs it.
+- [x] Helper dry run in a scratch repo (inside bats): acquire from a plain
       clone returns `.claude/worktrees/t<id>-<slug>` on a fresh branch off
       `origin/main`; release removes it.
-- [ ] Detection from a subdirectory of a plain clone, and via a symlinked tmp path, returns 1 (not isolated) (bats, review finding).
-- [ ] Nested detection: `ws_already_isolated` from inside an acquired worktree returns 0 (bats), which is the nested `/address-pr` case.
-- [ ] `--no-isolate` / `DRIVE_NO_ISOLATE=1` / `WS_NO_ISOLATE=1` make `ws_already_isolated` return 0 (bats); skill text names the flag.
+- [x] Detection from a subdirectory of a plain clone, and via a symlinked tmp path, returns 1 (not isolated) (bats, review finding).
+- [x] Nested detection: `ws_already_isolated` from inside an acquired worktree returns 0 (bats), which is the nested `/address-pr` case.
+- [x] `--no-isolate` / `DRIVE_NO_ISOLATE=1` / `WS_NO_ISOLATE=1` make `ws_already_isolated` return 0 (bats); skill text names the flag.
 
 ## Done criteria
 
-- [ ] `_worktree/self-isolate.sh:1` defines `acquire`/`release`,
+- [x] `_worktree/self-isolate.sh:1` defines `acquire`/`release`,
       satisfied by `tests/self_isolate.bats:1` (all green, test names
       `acquire creates worktree` / `acquire is idempotent` /
       `release removes worktree` / `release is idempotent` /
       `already-isolated detection skips`).
-- [ ] `drive/SKILL.md:93` (new call, same-repo Phase 1, right after the
+- [x] `drive/SKILL.md:93` (new call, same-repo Phase 1, right after the
       clone-locality guard ends at `drive/SKILL.md:92`) invokes
       `acquire`; `drive/SKILL.md:549-563` (same-repo Phase 7 close) gets
       a new step invoking `release $WORK`, ordered before step 6 (Exit).
-- [ ] `drive/SKILL.md:19` (the Argument section, alongside the existing
+- [x] `drive/SKILL.md:19` (the Argument section, alongside the existing
       `--dispatch-blockers`/`--auto-selected` bullets at
       `drive/SKILL.md:25-33`) documents the new `--no-isolate` flag and
       `DRIVE_NO_ISOLATE=1` env var, defaulting to isolate-on.
-- [ ] `address-pr/SKILL.md:78-86` (replacing the "informational only"
+- [x] `address-pr/SKILL.md:78-86` (replacing the "informational only"
       clone-locality note) calls `acquire`/already-isolated-detection
       for the standalone case, and reuses the caller's `$WORK` for the
       nested case.
-- [ ] `autopilot/SKILL.md` Phase 3 dispatch passes `--no-isolate` to `/drive`
+- [x] `autopilot/SKILL.md` Phase 3 dispatch passes `--no-isolate` to `/drive`
       (replaces the env-prefix idea, see Design revision); checked by a
       `tests/self_isolate.bats` grep assertion that both dispatch forms carry
       `--no-isolate`, a test that `ws_already_isolated` honours the argument,
       and `tests/autopilot_state.bats` staying green.
-- [ ] `agent-pairing/assets/ccxp-agent.md:126,173` carve-out wording corrected
+- [x] `agent-pairing/assets/ccxp-agent.md:126,173` carve-out wording corrected
       to describe the actual post-change state; `git diff` on that file
       shows the hard `isolation: "worktree"` mandate sentence
       unchanged/not removed.
-- [ ] The orphan sweep and location convention are NOT built here; they stay with
-      T20261211-255564, referenced from `## Closed`.
-- [ ] A new follow-up `T<id>` task file exists under `dev/TODO/` (filed
-      via `_taskid/new.sh`, staged via `/stage`) scoping `/land`/`/gcpr`,
-      `/stage`, `/claim`, `/ipm` self-isolation, and is referenced from
-      this task's `## Closed` section below.
-- [ ] `bats tests/self_isolate.bats tests/drive.bats` exits 0; full suite in CI.
+- [x] The orphan sweep and location convention are NOT built here; they stay with
+      T20261211-255564, referenced from `## Closed (2026-12-11)
 
-## Closed
+- Shipped in PR #108 (design revision in PR #106, claim in PR #105).
+- Met: helper `_worktree/self-isolate.sh` with `tests/self_isolate.bats` (14 tests); `/drive` Phase 1 acquires and the same-repo close releases; `--no-isolate` / `DRIVE_NO_ISOLATE=1` documented in the Argument section; `/address-pr` standalone isolates and a nested run does not; `/autopilot` dispatch passes `--no-isolate` on both forms; persona carve-out corrected with the hard mandate untouched.
+- Deviations from the original design (recorded in its Design revision section): flag instead of env prefix (bash scopes `VAR=x cd` to `cd` only), detection by absolute git-dir vs common-dir, orphan sweep left to T20261211-255564.
+- Not run: manual end-to-end `/drive` and `/address-pr` dry runs; covered by helper bats and skill-text review instead.
+- Follow-up filed: T20261211-270773 (`/land`, `/stage`, `/claim`, `/ipm`).
 
 ## Skills invoked
+
+- TDD (`superpowers:test-driven-development`): yes, helper bats written with the script
+- Verification (`superpowers:verification-before-completion`): yes, ratchets and related bats before the PR
+- Systematic debugging (`superpowers:systematic-debugging`): no, didn't get stuck
+- Receiving code review (`superpowers:receiving-code-review`): see PR review comments
