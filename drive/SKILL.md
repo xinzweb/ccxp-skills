@@ -380,9 +380,9 @@ Triggers (any of): a test won't go green after 2 fix attempts; a behavior contra
 
 When triggered, invoke `ccxp-skills:diagnosing-bugs` before continuing — it enforces a feedback-loop-first, hypothesis-driven discipline over trial-and-error. Soft trigger: invoke when the smell appears, not on every test failure.
 
-#### Phase 3.6: Before declaring impl complete — invoke verification-before-completion
+#### Phase 3.6: Before declaring impl complete — invoke verification-before-completion (`pre-pr`)
 
-Before opening the PR (Phase 4), invoke `superpowers:verification-before-completion`. It challenges "I'm done" by surfacing un-tested assumptions, missed edge cases, and "it compiles, ships" thinking. Exit only when the skill says ready. For **docs**-class changes, verification is lighter (markdown parse + link check + frontmatter validity) but still gated — invoke the skill and let it scope to the change kind.
+Before opening the PR (Phase 4), invoke `ccxp-skills:verification-before-completion` in `pre-pr` mode: fresh evidence per done criterion, no "it compiles, ships". Exit only when the skill says ready. For **docs**-class changes, verification is lighter (markdown parse + link check + frontmatter validity) but still gated — invoke the skill and let it scope to the change kind.
 
 **Design-doc completeness gate** (cheap structural counterpart to the above): confirm the task file carries the [`repo-conventions/templates/design-doc.md`](../repo-conventions/templates/design-doc.md) §Common sections (plus §Code-only for code/bug tasks), and that **every `## Done criteria` item names the test or `file:line` that satisfies it**. A criterion you can't map to a verification is untested or vague — fix it before the PR, not at close.
 
@@ -523,7 +523,7 @@ After merge (auto or approved):
 
 #### Phase 7.0: Final verification + "Skills invoked" audit block
 
-**Final verification.** Before declaring the goal-task done, invoke `superpowers:verification-before-completion` once more from the merged-on-main perspective. Common catches: a follow-up cross-repo PR still needed (the hub journal-move PR); a source GitHub issue not yet closed; a memory rule worth saving from this task's surprises; unchecked "Done when" items.
+**Final verification.** Before declaring the goal-task done, invoke `ccxp-skills:verification-before-completion` in `post-merge` mode, from the merged-on-main perspective. Common catches: a follow-up cross-repo PR still needed (the hub journal-move PR); a source GitHub issue not yet closed; a memory rule worth saving from this task's surprises; unchecked "Done when" items.
 
 - **Quality regression note** (Phase 3.8): if the probe flagged a regression, the `## Closed` section must carry `- Quality regression (<metrics>): <explanation>`; `verify-close.sh` enforces it.
 - **Write the `## Closed (YYYY-MM-DD)` section** (standardized name — **not** "Resolution"/"Outcome"/"Done", so `/retro` and greps find it predictably) per [`repo-conventions/templates/design-doc.md`](../repo-conventions/templates/design-doc.md): shipped-in **PR #N** + run/evidence links, what's met, what's external/unverified and when it'll be confirmed, and any **follow-up tasks filed** (T-ids) — file each as a **follow-up** staged into the **next** iteration (`bash <skills-root>/_ipm/stamp-scheduled.sh dev/TODO/<id>-<slug>.md next`) and promoted to the front of the queue (`/top <id>`; see Important Notes).
@@ -534,7 +534,7 @@ Then **append a "Skills invoked" block to the task body** before the close (Phas
 ## Skills invoked
 
 - TDD (`ccxp-skills:tdd`): {yes — Phase 3.0, code-class | no — docs-class}
-- Verification (`superpowers:verification-before-completion`): yes — Phase 3.6 + 7.0 + /address-pr §2.a ×{N}
+- Verification (`ccxp-skills:verification-before-completion`): yes — Phase 3.6 + 7.0 + /address-pr §2.a ×{N}
 - Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): {yes — Phase 3.5 when X | no — didn't get stuck}
 - Receiving code review (`superpowers:receiving-code-review`): {yes — /address-pr §2.d, {N} pushbacks | no — no Copilot comments}
 ```
