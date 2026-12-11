@@ -370,8 +370,8 @@ stub_gh() {
   PROJECT_REPO="$(mk_project_repo)"
   mk_branch_with_commit "$PROJECT_REPO" t2-squashed push
   git -C "$PROJECT_REPO" push -q origin --delete t2-squashed
-  # gh stub: open-PR query prints nothing, merged-PR query prints a number
-  printf '#!/usr/bin/env bash\ncase "$*" in *merged*) echo 7;; esac\n' > "$BATS_TEST_TMPDIR/gh"
+  # gh stub: open-PR query prints nothing, merged-PR query prints the branch head sha
+  printf '#!/usr/bin/env bash\ncase "$*" in *merged*) git rev-parse HEAD;; esac\n' > "$BATS_TEST_TMPDIR/gh"
   mkdir -p "$BATS_TEST_TMPDIR/bin"; mv "$BATS_TEST_TMPDIR/gh" "$BATS_TEST_TMPDIR/bin/gh"; chmod +x "$BATS_TEST_TMPDIR/bin/gh"
   export PATH="$BATS_TEST_TMPDIR/bin:$PATH"
 
@@ -391,4 +391,19 @@ stub_gh() {
   run bash "$SCRIPT"
   [ "$status" -eq 0 ]
   [[ "$output" == *"WARNING: leaving branch 't3-nopr'"*"no open or merged PR"* ]]
+}
+
+@test "a merged PR for an older head does not silence new unmerged commits on a reused branch name" {
+  SCRIPT="$(mk_plugin_copy)"
+  PROJECT_REPO="$(mk_project_repo)"
+  mk_branch_with_commit "$PROJECT_REPO" t4-reused push
+  mkdir -p "$BATS_TEST_TMPDIR/bin"
+  printf '#!/usr/bin/env bash\ncase "$*" in *merged*) echo 0000000000000000000000000000000000000000;; esac\n' > "$BATS_TEST_TMPDIR/bin/gh"
+  chmod +x "$BATS_TEST_TMPDIR/bin/gh"
+  export PATH="$BATS_TEST_TMPDIR/bin:$PATH"
+
+  cd "$PROJECT_REPO"
+  run bash "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"WARNING: leaving branch 't4-reused'"* ]]
 }

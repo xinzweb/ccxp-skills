@@ -87,8 +87,10 @@ if [ -n "$leaving" ] && [ "$leaving" != "main" ] \
   if [ "${unmerged:-0}" -gt 0 ]; then
     open_pr="$(gh pr list --head "$leaving" --state open --json number,url \
       --jq '.[0] | select(.) | "#\(.number) \(.url)"' 2>/dev/null || true)"
-    merged_pr="$(gh pr list --head "$leaving" --state merged --json number \
-      --jq '.[0].number // empty' 2>/dev/null || true)"
+    # Only a merged PR whose head is exactly our HEAD proves the work landed
+    # (a reused branch name with new commits must still warn).
+    merged_pr="$(gh pr list --head "$leaving" --state merged --json headRefOid \
+      --jq '.[].headRefOid' 2>/dev/null | grep -Fx "$(git rev-parse HEAD)" || true)"
     unpushed="$unmerged"
     if git rev-parse -q --verify "refs/remotes/origin/$leaving" >/dev/null; then
       unpushed="$(git rev-list --count "origin/$leaving..HEAD" 2>/dev/null || echo 0)"
