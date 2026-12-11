@@ -19,9 +19,10 @@ description: automated check of memory size caps and per-memory verify-by dates
 
 - Add `memory-to-skill/scripts/memory-lint.sh`: reports files over cap, memory files lacking a `verify_by:` frontmatter line, and entries past it. Report only, never deletes.
 - `/memory-to-skill` writes `verify_by:` on new memories and runs the lint first.
+- Flag credential-looking text in memory files (same patterns the ledger refuses), masked in output.
 - Optional: a session-start hint when the lint reports anything (owner decides if wanted).
 
 ## Done criteria
 
-- The script exits non-zero on an over-cap or overdue fixture: new bats file under `tests/`.
+- The script exits non-zero on an over-cap, overdue or credential-bearing fixture: new bats file under `tests/`.
 - `memory-to-skill/SKILL.md` documents the field and the lint step.
