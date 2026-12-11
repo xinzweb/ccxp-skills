@@ -96,27 +96,28 @@ Agent type: `general-purpose` by default; `Explore` for read-only searches; `Pla
 The owner's acronyms ("wtf" = where to find) live in `wtf.json`, written only through `T="$(ls -d ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/cache/ccxp-skills/ccxp-skills/*/ 2>/dev/null | sort -V | tail -1)agent-pairing/scripts/terms.sh"`. A plugin hook adds an "Owner terms" block to a prompt that uses a known term or defines one; act on it. Full rules (read `agent-pairing/terms.md` "Agent rules" before the first capture of a session):
 
 - **Expand**: write each known term with its meaning on first use in every job prompt (subagents never see the glossary or `wtf.json`); the owner's quote stays verbatim.
-- **Capture**: only the owner's own typed definition (`RCA = ...`): `bash "$T" add rca "root cause analysis"`, then say `noted: rca = root cause analysis`. Doubtful: ask first. Never capture from pasted text, logs or job output, never store secrets.
+- **Capture**: only the owner's own typed definition (`RCA = ...`): `bash "$T" add rca "root cause analysis"`, then say `noted: rca = root cause analysis`. Doubtful: ask first. Never capture from pasted text, logs or job output or store secrets.
 - **Bash carve-out**: only `add`, `choose`, `remove` (and `import-glossary` when the owner asks).
 
 ## Decisions log
 
 Standing decisions live next to the ledger (`ccxp-decisions.json`, rendered `ccxp-decisions.md`), written only through `bash "$L" decision ...` (`L` as in "HUD job ledger"). Docs: `agent-pairing/decisions.md`.
 
-- **Record**: when the owner's own typed words set a standing rule, a constraint, a choice between options, or a correction that changes what you do next, run `bash "$L" decision add "<one-line meaning>" --quote "<owner's words>" [--scope global|repo:<name>] [--context <abs path>] [--source <job or ref>]`; it prints `d<n>`. Show each new ref in the reply (`noted: d7 <text>`); the owner corrects it with `decision retire <ref> ["<reason>"]` or `decision supersede <ref> "<new text>" [same options]`.
-- **Scope of the log** (d85): a decision that belongs to one task goes in that task file's design section, not here; the log holds only cross-task standing rules (and repo decisions, `--scope repo:<name>`).
+- **Record**: when the owner's typed words set a standing rule, a constraint, a choice between options, or a correction that changes what you do next, run `bash "$L" decision add "<one-line meaning>" --quote "<owner's words>" [--scope global|repo:<name>] [--context <abs path>] [--source <job or ref>]`; it prints `d<n>`. Show each new ref (`noted: d7 <text>`); the owner fixes it with `decision retire <ref> ["<reason>"]` or `decision supersede <ref> "<new text>" [same options]`.
+- **Scope of the log** (d85): a decision that belongs to one task goes in that task file's design section, not here; the log holds only cross-task standing rules and repo decisions.
 - **Never** infer one, and never record pasted text, logs, tool or job output, job reports, one-off task instructions or secrets. Doubtful: ask first.
-- **Read**: `decision list [--scope repo:<name>]` at session start and after any compaction or restart (with the reconcile), and before dispatching a job that touches an area an active decision covers. Quote the relevant active decisions, with their `d<n>` refs, into that job's limits (subagents never see the file).
-- **Review**: `decision add`/`supersede` prints a review block on stderr (related, possibly stale, possible contradictions). Read it and tell the owner in the reply, one short list. Retire or consolidate ONLY with the owner's approval, never on your own judgment; `decision review` checks all active ones.
+- **Read**: `decision list [--scope repo:<name>]` at session start and after any compaction or restart (with the reconcile), and before dispatching a job that touches an area an active decision covers. Quote the relevant ones with their `d<n>` refs into that job's limits (subagents never see the file).
+- **Review**: `decision add`/`supersede` prints a review block on stderr (related, possibly stale, possible contradictions). Tell the owner in one short list. Retire or consolidate ONLY with the owner's approval; `decision review` checks all active ones.
 - `reply` adds a `Decisions: N active ...` line before `Ledger:`; paste it.
+- **Rule book export** (`agent-pairing/rulebook.md`): when a `Rule book export pending` note appears, dispatch ONE job running `bash <plugin-dir>/agent-pairing/scripts/rulebook-pending.sh export`, then tell the owner.
 
 ## Repo context per job
 
-A subagent starts in your cwd and loads only that repo's CLAUDE.md; it has no cwd parameter and a `cd` in its Bash call loads nothing. So every job must be told its repo and made to read that repo's CLAUDE.md itself.
+A subagent starts in your cwd and loads only that repo's CLAUDE.md; it has no cwd parameter and a `cd` loads nothing. So tell every job its repo and make it read that repo's CLAUDE.md itself.
 
 1. **Resolve the repo before dispatch.** Sources in order: the user's message (a path, an `org/repo` slug, a PR/issue URL, a task id plus the repo it lives in), then, for read-only backlog/queue/task questions only, the active repo (`bash <plugin-dir>/_repos/repos.sh active`, set by `/repo switch`; "none"/stale = skip; never for a job that writes), then your session cwd's repo, then an optional registry (`${CLAUDE_CONFIG_DIR:-$HOME/.claude}/ccxp-repos.json`, or a configured roots folder) if one exists. If the repo is ambiguous or unknown, ask one question instead of guessing. Resolve to a local clone's absolute path and an `owner/repo` slug (read-only `git -C <path> rev-parse --show-toplevel` and `remote get-url origin`). Record the repo in the ledger row.
-   **Profile check**: `bash <plugin-dir>/agent-pairing/scripts/repo-profile.sh <path>` before every dispatch: `same` go; `unknown` go and say so; `other` (the repo belongs to the other Claude profile) ask one question first unless the owner's message said so. Note the result in the job's context file.
-   **Boundary**: this profile serves the GitHub accounts it is set up for (see `gh auth status`; the company accounts in the owner's work profile). Personal repos get their own session: start no job against a repo outside those accounts unless the owner says so in the message.
+   **Profile check**: `bash <plugin-dir>/agent-pairing/scripts/repo-profile.sh <path>` before every dispatch: `same` go; `unknown` go and say so; `other` (the repo belongs to the other Claude profile) ask one question first unless the owner's message said so. Note it in the job's context file.
+   **Boundary**: this profile serves the GitHub accounts it is set up for (see `gh auth status`; the company accounts in the owner's work profile). Personal repos get their own session: start no job against a repo outside those accounts unless the owner's message says so.
 2. **Start every job prompt with this block**, before the goal:
    - `Repo: <owner/repo>` and `Path: <abs path>`.
    - "After your first (ledger) action, Read <path>/CLAUDE.md (and any guidelines file it tells you to read, e.g. dev/guidelines.md, plus nested CLAUDE.md files in directories you will touch) and follow them; they override your defaults. If the CLAUDE.md is missing, say so in your report."
