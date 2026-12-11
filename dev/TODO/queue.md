@@ -8,7 +8,6 @@ reprioritize.
 
 - [T20261125-288322](T20261125-288322-migrate-ccxp-skills-blocks-to-depends-on.md): Migrate ccxp-skills' own task files from `blocks:` to `depends_on`
 - [T20261125-315142](T20261125-315142-migrate-synxdb-build-pipeline-blocks-to-depends-on.md): Migrate synxdb-build-pipeline from `blocks:` to `depends_on`
-- [T20261124-502781](T20261124-502781-hud-restore-busvariants.md): Restore busVariants in hud/model.ts (regression)
 - [T20261121-261197](T20261121-261197-hud-redci-supersede-and-list.md): HUD red-CI counts superseded failures; add hud-redci.sh list
 - [T20261121-359191](T20261121-359191-context-file-naming-n-r-t-slug.md): Context file naming convention n<k>-r<job>-t<taskid>-slug
 - [T20261101-115518](T20261101-115518-rewire-todo-and-queue-skills-to-repo-resolve.md): Rewire todo and queue skills to repo-resolve
