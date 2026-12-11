@@ -1,5 +1,5 @@
 ---
-status: Open
+status: In Progress
 scheduled: 2026-10-19
 estimation: 1
 source: Surfaced live during /drive on T20260925-244717 — the §2.d review
@@ -7,6 +7,8 @@ source: Surfaced live during /drive on T20260925-244717 — the §2.d review
   PR branch (`3cd8300ca6ad01738921b82e3048dc224c0da081`, "remove unquoted
   colon from status narration") despite being asked only to "review...and
   report back" — never to edit or push.
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
 ---
 
 # T20261006-105476: `/address-pr` §2.d review-agent dispatch prompt doesn't forbid write actions, so a `general-purpose` reviewer can push to the PR branch unasked
