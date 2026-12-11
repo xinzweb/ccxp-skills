@@ -1,8 +1,11 @@
 ---
 estimation: 3
-status: Open
+status: In Progress
 source: Owner chat 2026-11-03
 description: ccxp-agent decisions log (ledger.sh decision ...) - keep the owner's standing decisions next to the ledger, in ccxp-decisions.json and ccxp-decisions.md
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261103-139722: ccxp-agent decisions log (`ledger.sh decision ...`)
