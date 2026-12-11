@@ -24,7 +24,9 @@ mkskill() {
     printf '## Workflow\n\n%s\n' "${3:-}"
   } > "$FX/$1/SKILL.md"
 }
-mkscript() { mkdir -p "$FX/$1/scripts"; printf '#!/usr/bin/env bash\n' > "$FX/$1/scripts/$2"; }
+# Fixture scripts are cited in the skill's prose so only the unreferenced-script test sees an orphan.
+mkscript() { mkdir -p "$FX/$1/scripts"; printf '#!/usr/bin/env bash\n' > "$FX/$1/scripts/$2"; printf '\nRuns %s.\n' "$2" >> "$FX/$1/SKILL.md"; }
+mkorphan() { mkdir -p "$FX/$1/scripts"; printf '#!/usr/bin/env bash\n' > "$FX/$1/scripts/$2"; }
 covered() { printf '# runs %s\n' "$1" > "$FX/tests/$2.bats"; }
 lint() { python3 "$SCORE" --repo "$FX" --coverage "$@"; }
 USEWHEN="Use when the user explicitly asks to exercise the contract fixture"
@@ -80,6 +82,15 @@ USEWHEN="Use when the user explicitly asks to exercise the contract fixture"
   mkscript ph real.sh; covered real.sh ph
   run lint
   [ "$status" -eq 0 ]
+}
+
+@test "a script no SKILL.md invokes is an unreferenced-script finding" {
+  mkskill orph "$USEWHEN"
+  mkscript orph kept.sh; covered kept.sh orph
+  mkorphan orph stale.sh; covered stale.sh orph
+  run lint
+  [[ "$output" == *"orph: unreferenced-script:stale.sh"* ]]
+  [[ "$output" != *"unreferenced-script:kept.sh"* ]]
 }
 
 @test "repo-relative script invocation is a finding" {
