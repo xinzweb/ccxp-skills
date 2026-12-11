@@ -37,20 +37,23 @@ scheduled: 2026-12-07
 
 ## Solution
 
-- Usage: `render-rulebook.sh [--decisions <file>] [--config <file>] [--out <file>]`.
+- Usage: `render-rulebook.sh [--decisions <file>] [--config <file>] [--scope <s>] [--out <file>]`.
   - Decisions file: `--decisions`, else `CCXP_DECISIONS_FILE`, else `${CLAUDE_CONFIG_DIR:-~/.claude}/ccxp-decisions.json`. Read-only.
   - Output: stdout, or `--out` written atomically (temp file + `mv`). Missing or invalid-JSON input exits non-zero and writes nothing.
-- Tier code of a decision (first match wins):
-  - an optional string field `tier` on the entry (forward compatible; absent today);
-  - a leading `[CODE]` in `text` (code = `[A-Za-z0-9._-]+`); the marker is stripped from the rendered text;
-  - otherwise untiered.
+- Tier code of a decision: a leading `[CODE]` in `text` (code = `[A-Za-z0-9._-]+`, then optional spaces); the marker is stripped from the rendered text unless nothing would remain.
+  - No `tier` field: the writer (`decisions-read` in `hud/scripts/ledger.sh`) rebuilds each entry from a fixed key list, so an extra key would be dropped on the next write.
+  - The convention is documented in `agent-pairing/decisions.md` and `agent-pairing/rulebook.md`; an entry without a marker is untiered.
 - Config (optional JSON): `{"title": "...", "intro": "...", "untiered_title": "...", "tiers": [{"code": "...", "title": "...", "description": "..."}]}`.
-  - Order of `tiers` is the section order; titles come only from here, nothing baked in.
-  - A code found in decisions but not in config renders after the configured tiers, sorted by code, titled with the bare code.
-  - Untiered entries go last under `untiered_title` (default `Other`).
-  - Configured tiers with no active decision are omitted. No config: all sections derive from the codes found.
-- Rendering: only `status == active`; within a tier sorted by ref number ascending. Entry line `- **d3**: text`, then optional nested `Scope:` (only when not `global`), `Quote:` and `Enforced by:` bullets. No timestamps, counters or dates, so identical input gives byte-identical output.
+  - Order of `tiers` is the section order; titles come only from here, nothing baked in. Duplicate codes: the first wins. An entry without a string `code` is ignored.
+  - With a config, only configured codes are tiers: a `[WIP]`-style prefix that is not configured stays in the text and the entry is untiered. Without a config, every code found is a tier, sorted in byte order (`LC_ALL=C` semantics, jq codepoint sort).
+  - Untiered entries go last under `untiered_title` (default `Other`). Configured tiers with no active decision are omitted.
+  - A missing or invalid-JSON config exits non-zero and writes nothing.
+- Rendering: all scopes by default, `--scope <s>` keeps exact matches only (same as `decision list --scope`). Entries read like `decisions-read`: dropped without a `d<n>` ref or text, and rendered unless `status` is `superseded` or `retired` (an unknown status reads as active, as in the writer). A duplicate ref is rendered each time (`ledger.sh check` reports it). The archive file is never read: active entries never move there.
+  - Within a tier sorted by ref number ascending. Entry line `- **d3**: text`, then nested `Scope:` (only when not `global`), `Quote:` and `Enforced by:` bullets, each omitted when empty; `context`, `source` and timestamps are left out. Free text is passed through unescaped (one line, newlines folded).
+  - No timestamps, counters or dates, so identical input gives byte-identical output.
+  - A `schema` newer than 1 is refused (non-zero exit), like the writer.
 - Alternatives rejected:
+  - An optional `tier` field on the entry: the writer drops unknown keys, so it could not survive a write.
   - Tier from `scope`: scope already means global or repo, mixing it would break `decision list --scope`.
   - A new `--tier` option on `ledger.sh decision add`: widens the writer and the schema for a renderer-only need; the `tier` field is read if someone adds it later.
   - Python or a sourced `ledger.sh`: jq is already the plugin's JSON tool, and `ledger.sh` is a CLI without a sourceable reader.
@@ -60,7 +63,7 @@ scheduled: 2026-12-07
 - [ ] `tests/render_rulebook.bats` with a synthetic fixture (`tests/fixtures/rulebook-decisions.json`, generic tier codes and text only):
   - superseded and retired entries are excluded; active ones render
   - tier grouping, config order and titles, unknown code after configured, untiered last, empty tier omitted
-  - `[CODE]` prefix stripped; `tier` field wins over the prefix
+  - `[CODE]` prefix stripped; with a config an unconfigured prefix stays in the text; `--scope` filter; unknown status renders; schema 2 refused; invalid config exits non-zero
   - same input twice is byte-identical; no date or timestamp in the output
   - no config works; missing input and invalid JSON exit non-zero without creating `--out`
   - `--out` writes the file; the real profile dir is never touched (temp files only)
