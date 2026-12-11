@@ -58,8 +58,8 @@ setup() {
 }
 
 @test "tilde path expands to HOME" {
-  HOME="$BATS_TEST_TMPDIR/home" CCXP_RULEBOOK_FILE="~/rb.md" run bash "$RB"
-  [ "$output" = "$BATS_TEST_TMPDIR/home/rb.md" ]
+  HOME="$BATS_TEST_TMPDIR/hm" CCXP_RULEBOOK_FILE="~/rb.md" run bash "$RB"
+  [ "$output" = "$BATS_TEST_TMPDIR/hm/rb.md" ]
 }
 
 @test "malformed JSON, empty path and wrong type print nothing" {
