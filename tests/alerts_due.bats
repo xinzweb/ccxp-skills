@@ -165,3 +165,46 @@ at() { CCXP_ALERTS_NOW="$1" bash "$AD" "${@:2}"; }
   run at "$NOW" plan <<<$'1794240000.000100 1 1 90\r'
   [ "$output" = "dispatch 1794240000.000100" ]
 }
+
+@test "record: upserts one line per ts and never moves done back" {
+  run at "$NOW" record 1794240000.000100 reported 123 "CI Main"
+  [ "$status" -eq 0 ]
+  run at "$NOW" record 1794240000.000100 running
+  [ "$status" -eq 0 ]
+  run at "$NOW" list
+  [ "$(printf '%s\n' "$output" | wc -l)" -eq 1 ]
+  [[ "$output" == "1794240000.000100"$'\t'running$'\t'123$'\t'"CI Main"$'\t'* ]]
+  at "$NOW" record 1794240000.000100 done
+  at "$NOW" record 1794240000.000100 unhandled
+  run at "$NOW" list
+  [[ "$output" == *$'\t'done$'\t'123$'\t'* ]]
+}
+
+@test "record: drops lines older than 7 days, keeps newer ones sorted" {
+  at "$NOW" record 1794240000.000200 done 2
+  at "$NOW" record 1794243000.000100 reported 3
+  run at $((NOW + 8 * 86400)) record 1794938000.000100 reported 4
+  [ "$status" -eq 0 ]
+  run at $((NOW + 8 * 86400)) list
+  [ "$(printf '%s\n' "$output" | wc -l)" -eq 1 ]
+  [[ "$output" == 1794938000.000100* ]]
+}
+
+@test "record: rejects a bad ts, a bad state and control characters; list is empty without a file" {
+  run at "$NOW" list
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  run at "$NOW" record nope done
+  [ "$status" -eq 2 ]
+  run at "$NOW" record 1794240000.000100 weird
+  [ "$status" -eq 2 ]
+  run at "$NOW" record 1794240000.000100 done $'1\t2'
+  [ "$status" -eq 2 ]
+  [ ! -e "$CCXP_ALERTS_DIR/alerts.tsv" ]
+}
+
+@test "record: CCXP_ALERTS=0 writes nothing" {
+  CCXP_ALERTS=0 run at "$NOW" record 1794240000.000100 done
+  [ "$status" -eq 0 ]
+  [ ! -e "$CCXP_ALERTS_DIR/alerts.tsv" ]
+}
