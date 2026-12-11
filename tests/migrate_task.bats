@@ -609,6 +609,7 @@ EOS
   run migrate-task T20260101-000001 "$dst"
   [ "$status" -eq 13 ]
   [[ "$output" == *"open the PR by hand"* ]]
+  git -C "$bare" rev-parse --verify -q refs/heads/t20260101-000001-migrate-in
 }
 
 @test "live: a target without an origin remote returns 10" {
