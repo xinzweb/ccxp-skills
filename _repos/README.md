@@ -36,6 +36,7 @@ Commands are shown relative to the plugin root; skills call them as `<skills-roo
   - `active-get` exits 0 (valid), 1 (none), 3 (stale: folder gone or no longer a repo with `dev/TODO/`; ignored with a note).
   - `active-queue-dir` is what read-only backlog scripts call: the pointer when it names a repo other than the cwd's, else `.`.
   - Followers: `todo-list.sh`, `todo-next.sh` (interactive only), `queue-op.sh` (`--dry-run` previews only; a real run acts on the cwd repo, since the pointer is per profile and other sessions' `/drive` files tasks through it), `hud-data.sh` (queue cell), `todo-hub.sh` (finds the hub repo; its members come from `dev/HUB.md` and the registry, read at `origin/<default>`: its `HUB.md` with `git show`, members with `git archive`).
+  - Explicit `--repo <name|path>` (repo-resolve; beats the pointer): `todo-list.sh`, `todo-next.sh`, `task-query.sh`; `queue-op.sh --repo` and `/migrate-task`'s target also accept a registry name.
   - Not followers by design: anything that claims, writes or commits (`/drive`, `/autopilot`, `/todo sweep`, `/claim`).
 
 ## Files

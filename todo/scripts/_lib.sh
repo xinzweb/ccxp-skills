@@ -195,6 +195,55 @@ function todo-default-queue-dir() {
   active-queue-dir
 }
 
+# --repo <name|path> for the read-only verbs (T20261101-115518). The one matcher is
+# `repo-resolve` (_repos/resolve.sh): registry name, alias, owner/name slug or a path.
+# todo-repo-args splits "$@" into TODO_REPO_ARG (the value, or "") and TODO_ARGS (the
+# rest, unchanged order). todo-repo-root resolves TODO_REPO_ARG to a repo root and sets
+# TODO_QUEUE_DIR and TODO_QUEUE_DIR_EXPLICIT to it (an explicit root, so no "active repo"
+# note and no cwd fallback). No --repo = nothing happens: the default (TODO_QUEUE_DIR,
+# else the active-repo pointer, else ".") stays. Exit: 0 ok | 2 usage | repo-resolve's
+# 3 (ambiguous: candidates on stderr) / 4 / 5 / 6.
+TODO_REPO_ARG=""
+TODO_ARGS=()
+function todo-repo-args() {
+  TODO_REPO_ARG=""; TODO_ARGS=()
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --repo)
+        [ $# -ge 2 ] && [ -n "$2" ] || { printf 'usage: --repo needs a repo name or path\n' >&2; return 2; }
+        TODO_REPO_ARG="$2"; shift 2 ;;
+      --repo=*)
+        TODO_REPO_ARG="${1#--repo=}"
+        [ -n "$TODO_REPO_ARG" ] || { printf 'usage: --repo needs a repo name or path\n' >&2; return 2; }
+        shift ;;
+      *) TODO_ARGS+=("$1"); shift ;;
+    esac
+  done
+}
+
+# todo-resolve-repo <name|path> — repo-resolve, with the ambiguous candidates worded
+# for a human on stderr. Prints the root on stdout; rc as above.
+function todo-resolve-repo() {
+  # shellcheck source=../../_repos/repos.sh
+  source "$TODO_LIB_REPO_ROOT/_repos/repos.sh"
+  local out rc=0
+  out="$(repo-resolve --repo "$1")" || rc=$?
+  if [ "$rc" -eq 3 ]; then
+    printf 'repo: "%s" is ambiguous; pass a path or a longer name. Candidates (path, name, slug):\n%s\n' "$1" "$out" >&2
+    return 3
+  fi
+  [ "$rc" -eq 0 ] || return "$rc"
+  printf '%s\n' "$out"
+}
+
+function todo-repo-root() {
+  [ -n "${TODO_REPO_ARG:-}" ] || return 0
+  local out
+  out="$(todo-resolve-repo "$TODO_REPO_ARG")" || return $?
+  # shellcheck disable=SC2034 # read by the sourcing todo-list.sh / todo-next.sh
+  TODO_QUEUE_DIR="$out"; TODO_QUEUE_DIR_EXPLICIT="$out"
+}
+
 # Normalised frontmatter `type:` (lowercase; quotes, trailing comment and CR
 # stripped), matching what lint_tasks.py accepts.
 function todo-task-type() {

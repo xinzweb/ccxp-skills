@@ -1,5 +1,5 @@
 ---
-status: Open
+status: Done
 scheduled: 2026-11-09
 estimation: 3
 source: follow-up from T20261031-139856 (the /repo skill shipped scan, list, switch; rewiring existing skills was left out of scope)
@@ -19,3 +19,14 @@ description: make read-only skills root-aware through repo-resolve instead of th
   - `/todo list|next --repo X` (read-only verbs first).
 - Out of scope here (owner's picks of 2026-10-31): mutating cross-repo workflows (`/drive`, `/claim`, `/address-pr`, `/gcpr` stay "cwd is the repo"), HUD aggregation, ccxp-agent repo-name resolution (that belongs to T20261019-174788).
 - Done when: the read-only `/todo` verbs accept `--repo <name|path>` via `repo-resolve`, `_lib.sh` resolves its root through it with the current behaviour as the default, `/top /bottom /stage /new-task` resolve the root once and keep their default, `/migrate-task` accepts a registry name, each with BATS tests; `resolve.sh` is the only matcher.
+
+## Outcome (2026-12-11)
+
+- Shipped:
+  - `todo/scripts/_lib.sh`: `todo-repo-args`, `todo-resolve-repo`, `todo-repo-root`, all calling `repo-resolve` (no second matcher).
+  - `/todo list`, `/todo next` and `task-query.sh` take `--repo <name|path>` (explicit, beats the active pointer; ambiguous = exit 3 with candidates).
+  - `queue-op.sh --repo` (`/stage`, `/top`, `/bottom`) and the `/migrate-task` target accept a registry name; a real directory still works, and the default stays the cwd repo.
+- Already on main before this task: the active-repo pointer (`todo-default-queue-dir`), so the default root logic needed no change.
+- Left as is on purpose: `TODO_LIB_REPO_ROOT` stays the script's own plugin root (it locates sibling scripts, not the backlog); `/new-task` has no root-picking script of its own.
+- Docs: `_repos/README.md`. `todo/SKILL.md` is not edited: any added line there drops its skill score under the ratchet (75 < 76).
+- Tests: `tests/todo_repo_flag.bats` (8 cases).
