@@ -10,6 +10,8 @@ description: Orchestration prose, one SKILL.md row, evals and gate-bypass regres
 
 # T20261211-272094: customer-support run: run.md, SKILL.md row, evals, bypass tests (sub-task 5 of T20261020-131330)
 
+Design: [customer-support-run-design.md](../docs/customer-support-run-design.md)
+
 ## Problem
 
 - `customer-support/run.md` (orchestration prose), one table row and `argument-hint` update in `SKILL.md`, evals (`tool_not_called` accept/close, `command_not_ran` `gh issue close`).

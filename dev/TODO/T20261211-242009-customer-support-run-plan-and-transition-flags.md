@@ -10,6 +10,8 @@ description: Read-only planner plus the two transition.sh additions run needs
 
 # T20261211-242009: customer-support run: run_plan.sh planner + transition.sh flags (sub-task 2 of T20261020-131330)
 
+Design: [customer-support-run-design.md](../docs/customer-support-run-design.md)
+
 ## Problem
 
 - `customer-support/scripts/run_plan.sh`: read-only planner, label + task + PR + marker in, `NEXT=<step> REASON=...` out; also serves `run --plan`.
