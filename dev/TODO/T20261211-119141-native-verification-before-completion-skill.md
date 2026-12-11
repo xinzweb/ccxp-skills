@@ -1,9 +1,12 @@
 ---
-status: Open
+status: In Progress
 estimation: 2
 source: T20261001-995405 decision (a)
 related: T20261001-995405
 type: feature
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261211-119141: Vendor a native `verification-before-completion` skill and swap the three superpowers call sites
