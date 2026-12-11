@@ -10,6 +10,8 @@ description: Evidence helper wrapping partner-download-url.sh with URL verificat
 
 # T20261211-136729: customer-support run: artifact-evidence helper (sub-task 4 of T20261020-131330)
 
+Design: [customer-support-run-design.md](../docs/customer-support-run-design.md)
+
 ## Problem
 
 - Wraps `partner-download-url.sh` (fallback when the package has no SBOM), HTTP-verifies each URL, checks the `cloudsmith cp` bare-repo form and the artifact platform tag against the issue.
