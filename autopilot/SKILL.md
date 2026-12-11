@@ -174,7 +174,7 @@ Every `T<id>`/`PR #<n>` carries a short slug (bare id if it cannot be recovered)
 
 ## Cross-references
 
-- `/drive` — does the selection/implementation/merge work, one cycle per dispatch (`/drive T<id> --auto-selected`)
+- `/drive` — does the selection/implementation/merge work, one cycle per dispatch (`/drive T<id> --auto-selected --no-isolate`)
 - `/slack` — `notify` posts to `--channel dev`
 - `/todo` — `next --skip-gated` and `sweep` plan feed `pickable`; `/address-pr` — drains and merges PRs
 - `hud/` — `AP on/off` band reads `dev/.autopilot-state.json` (`hud/scripts/hud-lib.sh`)

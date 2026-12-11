@@ -25,10 +25,30 @@ function ws_already_isolated() {
 }
 
 function _ws_main_root() {
-  # Root of the main checkout even when called from inside a linked worktree.
-  local cd
-  cd="$(git rev-parse --path-format=absolute --git-common-dir)" || return 1
-  dirname "$cd"
+  # The main working tree, even when called from inside a linked worktree (first entry of the list).
+  local r
+  r="$(git worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p')"
+  [[ -n "$r" ]] || return 1
+  printf '%s\n' "$r"
+}
+
+# _ws_registered <root> <path>: 0 when <path> is a registered worktree of <root> (symlink-safe).
+function _ws_registered() {
+  local root="$1" path="$2" want entry have
+  want="$(cd -P "$path" 2>/dev/null && pwd -P)" || want="$path"
+  while IFS= read -r entry; do
+    have="$(cd -P "$entry" 2>/dev/null && pwd -P)" || have="$entry"
+    [[ "$have" == "$want" ]] && return 0
+  done < <(git -C "$root" worktree list --porcelain | sed -n 's/^worktree //p')
+  return 1
+}
+
+# Keep .claude/worktrees out of the main clone's `git status` (local, untracked exclude file).
+function _ws_exclude() {
+  local f
+  f="$(git -C "$1" rev-parse --path-format=absolute --git-path info/exclude 2>/dev/null)" || return 0
+  mkdir -p "$(dirname "$f")" 2>/dev/null || return 0
+  grep -qxF '/.claude/worktrees/' "$f" 2>/dev/null || echo '/.claude/worktrees/' >> "$f"
 }
 
 function ws_acquire() {
@@ -38,8 +58,8 @@ function ws_acquire() {
   fi
   local root branch path
   root="$(_ws_main_root)" || { echo "ws_acquire: not a git repository" >&2; return 1; }
-  branch="t${id,,}-${slug}"; path="$root/.claude/worktrees/$branch"
-  if git -C "$root" worktree list --porcelain | grep -Fxq "worktree $path"; then
+  branch="t$(printf %s "$id" | tr '[:upper:]' '[:lower:]')-${slug}"; path="$root/.claude/worktrees/$branch"
+  if _ws_registered "$root" "$path"; then
     echo "$path"; return 0
   fi
   [[ -e "$path" ]] && { echo "ws_acquire: $path exists and is not a registered worktree" >&2; return 1; }
@@ -48,8 +68,15 @@ function ws_acquire() {
   local base
   base="$(git -C "$root" symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null || echo origin/main)"
   git -C "$root" fetch -q origin "${base#origin/}" >&2 || { echo "ws_acquire: fetch failed" >&2; return 1; }
-  git -C "$root" worktree add -q "$path" -b "$branch" "$base" >&2 \
-    || { echo "ws_acquire: worktree add failed (branch $branch may already exist)" >&2; return 1; }
+  _ws_exclude "$root"
+  if git -C "$root" show-ref -q --verify "refs/heads/$branch"; then
+    # A released or half-removed earlier run left the branch: resume on it, never reset it.
+    git -C "$root" worktree add -q "$path" "$branch" >&2 \
+      || { echo "ws_acquire: worktree add failed (branch $branch is checked out elsewhere?)" >&2; return 1; }
+  else
+    git -C "$root" worktree add -q "$path" -b "$branch" "$base" >&2 \
+      || { echo "ws_acquire: worktree add failed" >&2; return 1; }
+  fi
   echo "ws_acquire: created" >&2   # callers release a verdict-refused worktree only when this run created it
   echo "$path"
 }
@@ -58,13 +85,15 @@ function ws_release() {
   local path="${1:-}"
   [[ -n "$path" ]] || { echo "ws_release: usage: release <path>" >&2; return 2; }
   # Run from the worktree's main repo; the caller may be standing inside the path.
-  local root common
-  if common="$(git -C "$path" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"; then
-    root="$(dirname "$common")"
+  local root
+  if git -C "$path" rev-parse --git-common-dir >/dev/null 2>&1; then
+    root="$(git -C "$path" worktree list --porcelain | sed -n '1s/^worktree //p')"
   else
     root="$(_ws_main_root 2>/dev/null)" || return 0
   fi
-  if git -C "$root" worktree list --porcelain | grep -Fxq "worktree $path"; then
+  if _ws_registered "$root" "$path"; then
+    [[ -z "$(git -C "$path" status --porcelain 2>/dev/null)" ]] \
+      || echo "ws_release: discarding uncommitted changes in $path" >&2
     git -C "$root" worktree remove --force "$path" >&2 || return 1
   fi
   git -C "$root" worktree prune
