@@ -6,6 +6,12 @@ load test_helper
 
 BUS="$REPO_ROOT/_bus/bus.sh"
 
+# Tests here kill each other's watchers (pkill -f "bus.sh watch") and time deadlines:
+# never run them concurrently within the file under bats --jobs (T20261016-393753).
+setup_file() {
+  export BATS_NO_PARALLELIZE_WITHIN_FILE=true
+}
+
 setup() {
   umask 077
   export CCXP_BUS_ROOT="$BATS_TEST_TMPDIR/bus"
