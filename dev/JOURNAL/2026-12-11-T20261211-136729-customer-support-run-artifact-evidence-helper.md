@@ -23,7 +23,7 @@ Design: [customer-support-run-design.md](../docs/customer-support-run-design.md)
 
 ## Closed (2026-12-11)
 
-- Shipped in PR #121: `customer-support/scripts/artifact_evidence.sh` and `tests/customer_support_artifact_evidence.bats` (17 tests, mocked curl, cloudsmith and `partner-download-url.sh`; no real registry call).
+- Shipped in PR #121: `customer-support/scripts/artifact_evidence.sh` and `tests/customer_support_artifact_evidence.bats` (18 tests, mocked curl, cloudsmith and `partner-download-url.sh`; no real registry call).
 - Met: URL HTTP verification (URL via curl stdin config, tokens masked), customer-visible-repo refusal, bare-repo `cloudsmith cp` check (dry run by default), platform-tag check, no `--token*` argument.
 - Unverified: `partner-download-url.sh` lives only in synxdb-build-pipeline; its call form `<artifact-file> <label>` is assumed and must be confirmed when `run` wires it in.
 - Quality probe: shellcheck 0 findings; other scanners not installed (skipped).

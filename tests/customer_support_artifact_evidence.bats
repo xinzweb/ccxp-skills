@@ -154,3 +154,10 @@ MOCK
   run bash "$S" bogus
   [ "$status" -eq 2 ]
 }
+
+@test "cp refuses option-looking arguments" {
+  run bash "$S" cp --evil public-pkgs
+  [ "$status" -eq 1 ]
+  run bash "$S" cp acme/staging/abc -x
+  [ "$status" -eq 1 ]
+}
