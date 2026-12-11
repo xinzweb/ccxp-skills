@@ -10,7 +10,7 @@
 # to use for every state-changing subcommand.
 #
 # Usage:
-#   transition.sh triage           <owner/repo> <issue> [--task <ref>]
+#   transition.sh triage           <owner/repo> <issue> [--task <ref>] [--no-task-comment]
 #   transition.sh start            <owner/repo> <issue>
 #   transition.sh deliver          <owner/repo> <issue> --urls <url>...
 #   transition.sh deliver          <owner/repo> <issue> --release <sbom> <entitlement-label> [--clone-dir <dir>]
@@ -44,6 +44,8 @@ source "${CS_SCRIPTS_DIR}/sweep.sh"
 # shellcheck source=./task_url.sh
 source "${CS_SCRIPTS_DIR}/task_url.sh"
 
+CS_DELIVERED_MARKER="<!-- cs-delivered -->"
+
 # cs-transition-previous-status <repo> <issue> <from-label> — prints the
 # status the issue had before it last got <from-label> (the last status label
 # removed before the last add of <from-label>, per the timeline), or nothing.
@@ -75,8 +77,21 @@ cs-transition() {
       # together. The URL is resolved first (task_url.sh): when the task cannot
       # be resolved nothing is posted and the label does not move. Plain
       # `triage <repo> <issue>` with no --task is unchanged.
-      if [[ "$subcommand" == "triage" && "${1:-}" == "--task" ]]; then
-        local ref="${2:?task ref required}" resolved kind url title prurl body
+      # `--no-task-comment` (T20261211-242009, always passed by `run`) skips the
+      # comment entirely: a customer-readable comment would expose the internal
+      # task id and title (T20261028-392844). The label still moves.
+      local task_ref="" no_task_comment=0
+      if [[ "$subcommand" == "triage" ]]; then
+        while [[ $# -gt 0 ]]; do
+          case "$1" in
+            --task) task_ref="${2:?task ref required}"; shift 2 ;;
+            --no-task-comment) no_task_comment=1; shift ;;
+            *) echo "usage: transition.sh triage <owner/repo> <issue> [--task <ref>] [--no-task-comment]" >&2; return 2 ;;
+          esac
+        done
+      fi
+      if [[ -n "$task_ref" && "$no_task_comment" -eq 0 ]]; then
+        local ref="$task_ref" resolved kind url title prurl body
         resolved=$(cs-task-url "$ref" "${repo%%/*}") || return 1
         IFS=$'\037' read -r kind url title prurl <<<"$resolved"
         body="Tracked internally as [${ref}](${url})"
@@ -110,8 +125,13 @@ cs-transition() {
           return 2
           ;;
       esac
-      # Gate passed (non-zero above would have already exited under -e) —
-      # only now does the label actually move.
+      # Gate passed (non-zero above would have already exited under -e).
+      # Hidden marker comment (T20261211-242009) so `run` can tell a delivery
+      # made here from a hand-applied label; posted before the label moves so a
+      # failed comment leaves the issue retryable.
+      cs-gh issue comment "$issue" --repo "$repo" --body "Delivered.
+${CS_DELIVERED_MARKER}"
+      # Only now does the label actually move.
       cs-labels-apply "$repo" "$issue" "$current" "$next"
       ;;
 
