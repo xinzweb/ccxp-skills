@@ -254,3 +254,45 @@ mkrepo() { # a git repo whose origin/main holds scripts/gate.sh, plus an open ta
   run bash "$REPO_ROOT/retro/scripts/persona-review.sh" nope
   [ "$status" -eq 2 ]
 }
+
+# --- perf and equivalence (T20261210-309253): overlap/bucket used to fork a grep per word per persona line (>25 min on 89 decisions)
+
+FIX="$BATS_TEST_DIRNAME/fixtures/distill"
+
+@test "equivalence: overlap, bucket, commands and tasks match the output of the former bash implementation byte for byte" {
+  export CCXP_DECISIONS_FILE="$FIX/decisions.json"
+  for sub in overlap bucket commands tasks; do
+    run bash "$SCRIPT" "$sub" --persona "$FIX/persona.md" --cap-file "$CAP" --today 2026-12-10 --repo "$FIX"
+    [ "$status" -eq 0 ]
+    [ "$output" = "$(cat "$FIX/expected-$sub.tsv")" ]
+  done
+}
+
+@test "overlap: a persona's unterminated last line and a tab in a section name behave as before" {
+  export CCXP_DECISIONS_FILE="$FIX/decisions.json"
+  run bash "$SCRIPT" overlap --persona "$FIX/persona.md"
+  [[ "$output" != *$'d3\t13\t'* ]]                       # last line has no newline, never reached by the old read loop
+  [[ "$output" == *$'d19\t8\tSlack\tposting'* ]]         # section "Slack<TAB>tab section" keeps its first field only
+  [[ "$output" != *$'d9\t'*"d90"* ]]                     # word-boundary cite: d90 is not d9
+}
+
+@test "bucket: a decision text with a newline is one row, not a garbage row per line" {
+  jq '.decisions[0].text = "first line\nsecond line gate"' "$FIX/decisions.json" > "$BATS_TEST_TMPDIR/ml.json"
+  export CCXP_DECISIONS_FILE="$BATS_TEST_TMPDIR/ml.json"
+  run bash "$SCRIPT" bucket --persona "$FIX/persona.md"
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d ' ')" -eq "$(jq '[.decisions[] | select(.status == "active")] | length' "$CCXP_DECISIONS_FILE")" ]
+}
+
+@test "perf: about 100 decisions against the shipped persona finish each step well under 10 s" {
+  python3 -I "$FIX/gen_decisions.py" 100 > "$BATS_TEST_TMPDIR/d100.json"
+  export CCXP_DECISIONS_FILE="$BATS_TEST_TMPDIR/d100.json"
+  for sub in overlap bucket commands tasks; do
+    start=$SECONDS
+    run bash "$SCRIPT" "$sub" --repo "$BATS_TEST_TMPDIR"
+    [ "$status" -eq 0 ]
+    [ $((SECONDS - start)) -lt 10 ]
+  done
+  run bash "$SCRIPT" bucket
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d ' ')" -eq 100 ]   # one row per decision
+}

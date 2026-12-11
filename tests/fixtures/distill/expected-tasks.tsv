@@ -1,0 +1,4 @@
+d18	skill-task	skill	demo	file	Only the owner merges; skills are loaded lazily
+d17	profile-config	profile-config	local-profile	file	Weekly agenda with a tab in its text
+d14	script-or-hook	script	demo	file	Block merges that skip the rebase-on-main gate
+d4	persona	persona	ccxp-skills	file	Never mention customer names in tickets
