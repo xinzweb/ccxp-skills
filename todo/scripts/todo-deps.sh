@@ -10,6 +10,21 @@
 #                                                 remove the blocks: key. --dry-run
 #                                                 reports and writes nothing.
 #
+#   todo-deps.sh chain T<id> [--json] [--dir DIR]
+#                                                 the derived dependency chain of T<id>: one
+#                                                 line per path, `T<goal>[status] <- T<dep>[status] <- ...`,
+#                                                 each node with its status and claimant (a leaf held by a
+#                                                 live peer reads "in progress by peer <who>"). A cycle is
+#                                                 named (`<- T<x> (cycle)`) instead of looped, depth is
+#                                                 capped at 10 (`(depth cap 10)`), and the last line names
+#                                                 the first open leaf (first leaf in dependency order).
+#                                                 Only open tasks (a file in DIR) are walked; ids with no
+#                                                 file are done and omitted. Legacy `Blocked by` is read
+#                                                 through the same compat reader. Read-only.
+#   todo-deps.sh tree [--json] [--dir DIR]        every task that has open dependencies, one line each:
+#                                                 `T<id>[status] <- T<dep>, T<dep>`. Read-only.
+#   --json (chain, tree)                          machine output for the HUD.
+#
 # --dir (repeatable; default ${TODO_QUEUE_DIR:-.}/dev/TODO, plus dev/PARKING for
 # migrate when it exists). Never run migrate on a repo's real task files except
 # through that repo's own migration task.
@@ -19,13 +34,152 @@ TODO_DEPS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=_lib.sh
 source "$TODO_DEPS_DIR/_lib.sh"
 
+TODO_CHAIN_MAX_DEPTH=10
+
+# Task file for an id inside a dir ('' when none).
+function _todo-chain-file() {
+  compgen -G "$2/${1}-*.md" | head -1 || true
+}
+
+# Open dependencies of an id: its deps (compat reader) that still have a file in dir.
+function _todo-chain-open-deps() {
+  local f d
+  f="$(_todo-chain-file "$1" "$2")"
+  [ -n "$f" ] || return 0
+  for d in $(todo-deps "$f"); do
+    [ -n "$(_todo-chain-file "$d" "$2")" ] && printf '%s\n' "$d"
+  done
+  return 0
+}
+
+# One node as "status<TAB>claim"; claim is '' | mine | peer:<who> | stale:<who>.
+function _todo-chain-node() {
+  local f st cl
+  f="$(_todo-chain-file "$1" "$2")"
+  st="$(todo-fm-get "$f" status | sed 's/[[:space:]]*#.*$//; s/[[:space:]]*$//')"
+  cl="$(TASK_CLAIM_DIR="$2" todo-claim-state "$1")"
+  case "$cl" in
+    unclaimed) cl="" ;;
+    reclaimable:*) cl="stale:${cl#reclaimable:}" ;;
+  esac
+  printf '%s\t%s\n' "$st" "$cl"
+}
+
+# Depth-first walk; one record per path: "<ids joined by space>\t<leaf|cycle|cap>".
+# For `cycle` the last id repeats an earlier one. $3 = path so far, $4 = depth of $1.
+function _todo-chain-walk() {
+  local id="$1" dir="$2" path="$3" depth="$4" deps d
+  path="${path:+$path }$id"
+  deps="$(_todo-chain-open-deps "$id" "$dir")"
+  if [ -z "$deps" ]; then
+    printf '%s\tleaf\n' "$path"; return 0
+  fi
+  if [ "$depth" -ge "$TODO_CHAIN_MAX_DEPTH" ]; then
+    printf '%s\tcap\n' "$path"; return 0
+  fi
+  for d in $deps; do
+    case " $path " in
+      *" $d "*) printf '%s %s\tcycle\n' "$path" "$d" ;;
+      *) _todo-chain-walk "$d" "$dir" "$path" $((depth + 1)) ;;
+    esac
+  done
+}
+
+function _todo-chain-label() { # id dir -> T..[status, claim note]
+  local st cl note="" line
+  line="$(_todo-chain-node "$1" "$2")"
+  st="${line%%$'\t'*}"; cl="${line#*$'\t'}"
+  case "$cl" in
+    peer:*) note=", in progress by peer ${cl#peer:}" ;;
+    stale:*) note=", stale claim ${cl#stale:}" ;;
+    mine) note=", claimed by this session" ;;
+  esac
+  printf '%s[%s%s]' "$1" "$st" "$note"
+}
+
+function todo-deps-chain() {
+  local goal="$1" dir="$2" json="$3" ids kind id first="" line="" n last=""
+  [ -n "$(_todo-chain-file "$goal" "$dir")" ] || { echo "todo-deps.sh: no open task $goal in $dir" >&2; return 1; }
+  local recs; recs="$(_todo-chain-walk "$goal" "$dir" "" 0)"
+  if [ "$json" = 1 ]; then
+    command -v jq >/dev/null || { echo "todo-deps.sh: --json needs jq" >&2; return 2; }
+    local paths="" node nodes
+    while IFS=$'\t' read -r ids kind; do
+      nodes=""
+      for id in $ids; do
+        node="$(_todo-chain-node "$id" "$dir")"
+        nodes="$nodes$(jq -nc --arg id "$id" --arg s "${node%%$'\t'*}" --arg c "${node#*$'\t'}" '{id:$id,status:$s,claim:$c}')"$'\n'
+      done
+      paths="$paths$(printf '%s' "$nodes" | jq -sc --arg k "$kind" '{end:$k,nodes:.}')"$'\n'
+    done <<< "$recs"
+    printf '%s' "$paths" | jq -sc --arg goal "$goal" --argjson max "$TODO_CHAIN_MAX_DEPTH" '
+      ([.[] | select(.end=="leaf")][0].nodes // [] | last // null) as $leaf
+      | {goal:$goal, max_depth:$max, paths:., cycle:(any(.[]; .end=="cycle")),
+         depth_capped:(any(.[]; .end=="cap")), first_open_leaf:$leaf}'
+    return 0
+  fi
+  while IFS=$'\t' read -r ids kind; do
+    line=""
+    for id in $ids; do
+      n="${line:+$line <- }"
+      line="$n$(_todo-chain-label "$id" "$dir")"
+      last="$id"
+    done
+    case "$kind" in
+      cycle) line="$(_todo-chain-render-cycle "$ids" "$dir")" ;;
+      cap) line="$line ... (depth cap $TODO_CHAIN_MAX_DEPTH)" ;;
+      leaf) [ -n "$first" ] || first="$last" ;;
+    esac
+    printf '%s\n' "$line"
+  done <<< "$recs"
+  if [ -n "$first" ]; then
+    printf 'first open leaf: %s\n' "$(_todo-chain-label "$first" "$dir")"
+  else
+    printf 'first open leaf: none (cycle or depth cap)\n'
+  fi
+}
+
+# A cycle path "A B C A": labels for the distinct nodes, then the repeated id marked.
+function _todo-chain-render-cycle() {
+  local ids="$1" dir="$2" id out="" seen=" "
+  for id in $ids; do
+    case "$seen" in
+      *" $id "*) out="$out <- $id (cycle)" ;;
+      *) out="${out:+$out <- }$(_todo-chain-label "$id" "$dir")"; seen="$seen$id " ;;
+    esac
+  done
+  printf '%s' "$out"
+}
+
+function todo-deps-tree() {
+  local dir="$1" json="$2" f id deps st rows="" d line
+  for f in "$dir"/T*.md; do
+    [ -f "$f" ] || continue
+    id="$(basename "$f")"; id="${id:0:16}"
+    deps="$(_todo-chain-open-deps "$id" "$dir" | tr '\n' ' ')"
+    [ -n "${deps// /}" ] || continue
+    st="$(todo-fm-get "$f" status | sed 's/[[:space:]]*#.*$//; s/[[:space:]]*$//')"
+    if [ "$json" = 1 ]; then
+      command -v jq >/dev/null || { echo "todo-deps.sh: --json needs jq" >&2; return 2; }
+      rows="$rows$(jq -nc --arg id "$id" --arg s "$st" --arg d "$deps" '{id:$id,status:$s,open_deps:($d|split(" ")|map(select(.!="")))}')"$'\n'
+    else
+      line=""
+      for d in $deps; do line="${line:+$line, }$d"; done
+      printf '%s[%s] <- %s\n' "$id" "$st" "$line"
+    fi
+  done
+  if [ "$json" = 1 ]; then printf '%s' "$rows" | jq -sc '.'; fi
+  return 0
+}
+
 function todo-deps-main() {
   local cmd="${1:-}"; shift || true
-  local root="${TODO_QUEUE_DIR:-.}" dirs=() dry=() id=""
+  local root="${TODO_QUEUE_DIR:-.}" dirs=() dry=() id="" json=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --dir) dirs+=("$2"); shift 2 ;;
       --dry-run) dry=(--dry-run); shift ;;
+      --json) json=1; shift ;;
       -*) echo "todo-deps.sh: unknown flag $1" >&2; return 2 ;;
       *) id="$1"; shift ;;
     esac
@@ -36,6 +190,15 @@ function todo-deps-main() {
       [ "${#dirs[@]}" -gt 0 ] || dirs=("$root/dev/TODO")
       todo-dependants "$id" "${dirs[0]}"
       ;;
+    chain)
+      [ -n "$id" ] || { echo "usage: todo-deps.sh chain T<id> [--json] [--dir DIR]" >&2; return 2; }
+      [ "${#dirs[@]}" -gt 0 ] || dirs=("$root/dev/TODO")
+      todo-deps-chain "$id" "${dirs[0]}" "$json"
+      ;;
+    tree)
+      [ "${#dirs[@]}" -gt 0 ] || dirs=("$root/dev/TODO")
+      todo-deps-tree "${dirs[0]}" "$json"
+      ;;
     migrate)
       if [ "${#dirs[@]}" -eq 0 ]; then
         dirs=("$root/dev/TODO")
@@ -43,7 +206,7 @@ function todo-deps-main() {
       fi
       python3 -I "$TODO_DEPS_DIR/todo_deps_migrate.py" "${dry[@]+"${dry[@]}"}" "${dirs[@]}"
       ;;
-    *) echo "usage: todo-deps.sh {dependants|migrate} ..." >&2; return 2 ;;
+    *) echo "usage: todo-deps.sh {dependants|chain|tree|migrate} ..." >&2; return 2 ;;
   esac
 }
 

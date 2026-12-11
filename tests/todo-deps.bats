@@ -162,3 +162,94 @@ fixture() {
   [ "$status" -eq 2 ]
   [[ "$output" == *"Usage: todo_deps_migrate.py"* ]]
 }
+
+# --- chain / tree (T20261124-419462) -----------------------------------------
+
+mk() { # id status extra-frontmatter-lines
+  { printf -- '---\nstatus: %s\nestimation: 1\n' "$2"; [ -n "${3:-}" ] && printf '%b\n' "$3"; printf -- '---\n\n# %s: t\n' "$1"; } > "$BOARD/$1-x.md"
+}
+
+@test "chain: linear chain prints status per node and the first open leaf" {
+  mk T20260201-000001 Open 'depends_on: [T20260201-000002]'
+  mk T20260201-000002 'In Progress' 'depends_on: [T20260201-000003]'
+  mk T20260201-000003 Open ''
+  run bash "$SCRIPT" chain T20260201-000001 --dir "$BOARD"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"T20260201-000001[Open] <- T20260201-000002[In Progress] <- T20260201-000003[Open]"* ]]
+  [[ "$output" == *"first open leaf: T20260201-000003[Open]"* ]]
+}
+
+@test "chain: diamond prints one line per path and walks the shared leaf from both sides" {
+  mk T20260202-000001 Open 'depends_on: [T20260202-000002, T20260202-000003]'
+  mk T20260202-000002 Open 'depends_on: [T20260202-000004]'
+  mk T20260202-000003 Open 'depends_on: [T20260202-000004]'
+  mk T20260202-000004 Open ''
+  run bash "$SCRIPT" chain T20260202-000001 --dir "$BOARD"
+  [ "$status" -eq 0 ]
+  [ "$(grep -c ' <- T20260202-000004' <<<"$output")" -eq 2 ]
+  [[ "$output" == *"first open leaf: T20260202-000004[Open]"* ]]
+}
+
+@test "chain: a cycle is named, not looped" {
+  mk T20260203-000001 Open 'depends_on: [T20260203-000002]'
+  mk T20260203-000002 Open 'depends_on: [T20260203-000001]'
+  run timeout 20 bash "$SCRIPT" chain T20260203-000001 --dir "$BOARD"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"T20260203-000002[Open] <- T20260203-000001 (cycle)"* ]]
+  [[ "$output" == *"first open leaf: none"* ]]
+}
+
+@test "chain: depth is capped at 10" {
+  local i prev
+  for i in $(seq 1 13); do
+    id="$(printf 'T20260204-%06d' "$i")"; nxt="$(printf 'T20260204-%06d' $((i + 1)))"
+    if [ "$i" -lt 13 ]; then mk "$id" Open "depends_on: [$nxt]"; else mk "$id" Open ''; fi
+  done
+  run bash "$SCRIPT" chain T20260204-000001 --dir "$BOARD"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"(depth cap 10)"* ]]
+  [[ "$output" != *"T20260204-000013"* ]]
+  [[ "$output" == *"first open leaf: none"* ]]
+}
+
+@test "chain: a leaf claimed by a live peer shows as in progress by that peer" {
+  mk T20260205-000001 Open 'depends_on: [T20260205-000002]'
+  mk T20260205-000002 Open 'claimed_by: cc1-peerhost:deadbeef'
+  run bash "$SCRIPT" chain T20260205-000001 --dir "$BOARD"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"T20260205-000002[Open, in progress by peer cc1-peerhost:deadbeef]"* ]]
+  [[ "$output" == *"first open leaf: T20260205-000002[Open, in progress by peer"* ]]
+}
+
+@test "chain: legacy 'Blocked by' status reads through the compat reader; done deps are omitted" {
+  mk T20260206-000001 'Blocked by T20260206-000002 and T20260206-000099' ''
+  mk T20260206-000002 Open ''
+  run bash "$SCRIPT" chain T20260206-000001 --dir "$BOARD"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"T20260206-000001[Blocked by T20260206-000002 and T20260206-000099] <- T20260206-000002[Open]"* ]]
+  [[ "$output" != *"<- T20260206-000099"* ]]
+}
+
+@test "chain: --json carries paths, cycle, cap and the first open leaf; read-only" {
+  mk T20260207-000001 Open 'depends_on: [T20260207-000002]'
+  mk T20260207-000002 Open ''
+  before="$(cat "$BOARD"/*.md | cksum)"
+  run bash "$SCRIPT" chain T20260207-000001 --json --dir "$BOARD"
+  [ "$status" -eq 0 ]
+  [ "$(jq -r .first_open_leaf.id <<<"$output")" = T20260207-000002 ]
+  [ "$(jq -r .cycle <<<"$output")" = false ]
+  [ "$(jq -r '.paths|length' <<<"$output")" = 1 ]
+  [ "$before" = "$(cat "$BOARD"/*.md | cksum)" ]
+}
+
+@test "chain: unknown goal fails with usage error; tree lists only tasks with open deps" {
+  run bash "$SCRIPT" chain T20260208-999999 --dir "$BOARD"
+  [ "$status" -eq 1 ]
+  mk T20260208-000001 Open 'depends_on: [T20260208-000002, T20260208-000077]'
+  mk T20260208-000002 Open ''
+  run bash "$SCRIPT" tree --dir "$BOARD"
+  [ "$status" -eq 0 ]
+  [ "$output" = "T20260208-000001[Open] <- T20260208-000002" ]
+  run bash "$SCRIPT" tree --json --dir "$BOARD"
+  [ "$(jq -r '.[0].open_deps[0]' <<<"$output")" = T20260208-000002 ]
+}
