@@ -1,9 +1,12 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: design review of T20261020-131330, 2026-10-28 (maintainer approved filing it)
 related: [T20261020-131330]
 description: `transition.sh triage --task` posts an internal task ID, hub repo path and task title into a customer-readable issue comment
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261028-392844: triage --task posts internal task ID/hub path/title into a customer-visible issue comment
