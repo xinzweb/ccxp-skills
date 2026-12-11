@@ -53,6 +53,16 @@ setup() {
   [ "$output" = "$real_home/.claude/projects/-tmp-somewhere/memory" ]
 }
 
+@test "defaults --claude-home to CLAUDE_CONFIG_DIR when set (T20261002-303999)" {
+  local real_home="$BATS_TEST_TMPDIR/home-env" cfg="$BATS_TEST_TMPDIR/cfg-env"
+  mkdir -p "$real_home/.claude/projects/-tmp-somewhere/memory" # decoy default profile
+  mkdir -p "$cfg/projects/-tmp-somewhere/memory"
+  run env HOME="$real_home" CLAUDE_CONFIG_DIR="$cfg" bash -c \
+    "source '$REPO_ROOT/memory-to-skill/scripts/find-memory-dir.sh'; memory-to-skill-find-dir --cwd /tmp/somewhere"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$cfg/projects/-tmp-somewhere/memory" ]
+}
+
 @test "rejects --cwd with a missing value with exit 2 (not an unbound-variable crash)" {
   run memory-to-skill-find-dir --cwd
   [ "$status" -eq 2 ]
