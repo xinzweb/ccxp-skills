@@ -347,7 +347,7 @@ implement stage ran as a subagent, so confirm the working-tree changes match the
    - The cost of one `pwd` check is trivial; the cost of committing to the wrong repo and force-pushing the "fix" is hours.
    - If a session bounces between the ccxp-skills checkout, the target repo's `/tmp/cc-...` clone, and the hub-repo hub, expect to lose cwd at least once and assert defensively.
 
-   For cross-repo target clones, **always clone fresh under `/tmp/T<id>-<slug>-target` (Phase 1.5's pattern, so the orphan sweep finds it)** — never reuse another session's clone or the maintainer's working clone. The Tasks-as-Issues mirror workflow runs on every push, so a stray commit in someone else's clone has visible consequences. The ephemeral clone pattern is what `/drive` Phase 1.5 codifies; this is the operational reinforcement. The rule: guidelines `## Multi-repo`.
+   For cross-repo target clones, **always clone fresh under `/tmp/T<id>-<slug>-target`** — never reuse another session's clone or the maintainer's working clone. The Tasks-as-Issues mirror workflow runs on every push, so a stray commit in someone else's clone has visible consequences. The ephemeral clone pattern is what `/drive` Phase 1.5 codifies; this is the operational reinforcement.
 3. Write the code — follow `dev/guidelines.md` conventions (the target repo's guidelines take precedence when they differ)
 4. Write tests if the test plan calls for them (scripts in `scripts/` must have BATS tests)
 5. Run tests locally: `bats tests/` — fix any failures before proceeding
