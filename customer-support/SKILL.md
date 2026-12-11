@@ -47,7 +47,7 @@ support team — the delivering engineer can never close their own delivery.
 ### Tracking comment (`triage --task --task-comment`)
 
 - `scripts/task_url.sh` resolves the task file via the GitHub API and the comment carries a full https permalink pinned to a commit SHA (survives the TODO -> JOURNAL move); a task only on an open filing PR links the PR and says so.
-- Missing task, bad ref or unreadable repo: fails loudly, posts nothing, moves no label.
+- With `--task-comment`, a bad task ref fails loudly: nothing posted, no label moved.
 - `--no-task-comment`: label only. `deliver` posts a hidden `<!-- cs-delivered -->` marker, trusted only via `scripts/delivery_marker.sh`; `scripts/run_plan.sh` plans, `scripts/draft_reply.sh` keeps drafts private.
 
 ## Workflow
