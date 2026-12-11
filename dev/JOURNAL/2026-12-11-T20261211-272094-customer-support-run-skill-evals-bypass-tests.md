@@ -62,6 +62,8 @@ Design: [customer-support-run-design.md](../docs/customer-support-run-design.md)
 - Met: run.md, SKILL.md row, evals, bypass bats (10 tests), `delivery_marker.sh` for the forged-marker finding, `resolve` call form fixed to `<repo> <dest-slug>` (verified read-only in the local `synxdb-build-pipeline` clone, `scripts/release/partner-download-url.sh` header).
 - Not verified here: evals were not executed (`skill_eval.py` needs `claude -p`); the dry-run on a test issue and the first real run stay with T20261020-131330 (owner-gated).
 - Quality regression (shellcheck_info,file_loc): new docs-adjacent script plus a 150-line test file; growth is the feature itself, no duplicated code.
+- Review fixes: draft lint now rejects `cs-*` markers and HTML comments; `deliver` runs the gate before posting customer text; weak negations hardened.
+- Open items (owner call, not filed): the marker is not tied to the latest delivery (an old own-account marker survives a `start` revert, then a hand-applied `delivered` label would read as run-delivered); `resolve` prints the tokenized URL unmasked because that URL is what the customer receives.
 - Follow-up: none filed; the parent T20261020-131330 stays open.
 
 ## Skills invoked
