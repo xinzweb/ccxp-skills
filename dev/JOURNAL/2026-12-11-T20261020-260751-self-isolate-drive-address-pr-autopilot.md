@@ -364,7 +364,14 @@ Script Standards):
       shows the hard `isolation: "worktree"` mandate sentence
       unchanged/not removed.
 - [x] The orphan sweep and location convention are NOT built here; they stay with
-      T20261211-255564, referenced from `## Closed (2026-12-11)
+      T20261211-255564, referenced from `## Closed`.
+- [x] A new follow-up `T<id>` task file exists under `dev/TODO/` (filed
+      via `_taskid/new.sh`, staged via `/stage`) scoping `/land`/`/gcpr`,
+      `/stage`, `/claim`, `/ipm` self-isolation, and is referenced from
+      this task's `## Closed` section below.
+- [x] `bats tests/self_isolate.bats tests/drive.bats` exits 0; full suite in CI.
+
+## Closed (2026-12-11)
 
 - Shipped in PR #108 (design revision in PR #106, claim in PR #105).
 - Met: helper `_worktree/self-isolate.sh` with `tests/self_isolate.bats` (14 tests); `/drive` Phase 1 acquires and the same-repo close releases; `--no-isolate` / `DRIVE_NO_ISOLATE=1` documented in the Argument section; `/address-pr` standalone isolates and a nested run does not; `/autopilot` dispatch passes `--no-isolate` on both forms; persona carve-out corrected with the hard mandate untouched.
