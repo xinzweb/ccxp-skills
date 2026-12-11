@@ -1,14 +1,13 @@
 ---
-status: In Progress
+status: Done
 estimation: 5
 depends_on: [T20261125-255147, T20261125-361713, T20261125-187172, T20261125-366351]
 source: owner request 2026-11-25 (decisions d158, d159, d174), epic E3
 related: T20261124-177980, T20261124-112157, T20261124-158321, T20261124-320024
 description: Retire the blocks frontmatter field; depends_on is the only authored relation and dependants are derived from its inverse
-claimed_by: cc1-9f320372:cfee2880697ef807
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-12-07
-claimed_takeover_from: cc1-50ac6891:106b09463f085cb8
 ---
 
 # T20261125-264487: Retire `blocks`, keep only `depends_on`
@@ -39,3 +38,17 @@ claimed_takeover_from: cc1-50ac6891:106b09463f085cb8
 ## Out of scope
 
 - Stale-claims research task, and the epic-simplification idea (`type: epic`): possible follow-up dependencies, not part of this task.
+
+## Closed (2026-12-11)
+
+- All four sub-tasks shipped: T20261125-255147 (PR #32, derived-dependants reader, compat warning, lint, template), T20261125-361713 (PR #36, queue consumers), T20261125-187172 (PR #40, HUD and autopilot big-task rule), T20261125-366351 (PR #41, `todo-deps.sh migrate`).
+- Verified on main 2026-12-11: `depends_on` is the only authored field in readers, template, lint (`blocks:` warns as retired), `todo-sweep`, `epic.sh`, `task-state.sh`, `migrate-task`, `lifecycle.md`, `todo/SKILL.md`. One stale mention left in `epic/SKILL.md` (candidate links) fixed in this PR.
+- `bats tests/todo-deps.bats tests/epic.bats` green. Migrate was not run on any real task file.
+- Follow-ups already filed and staged: T20261125-288322 (ccxp-skills own `dev/TODO`), T20261125-315142 (synxdb-build-pipeline); both wait for the plugin release carrying this work.
+
+## Skills invoked
+
+- TDD: no, docs-class close (one doc line); sub-tasks carried their own tests
+- Verification: yes, bats re-run and grep of residual `blocks:` readers
+- Systematic debugging: no
+- Receiving code review: no findings (clean-bill reviews on the claim PR)
