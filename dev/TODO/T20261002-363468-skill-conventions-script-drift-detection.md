@@ -1,9 +1,11 @@
 ---
-status: Open
+status: In Progress
 scheduled: 2026-10-12
 estimation: 2
 source: follow-up from T20260924-159109 (skill-to-app design)
 related: T20260924-159109, skill-conventions §9
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
 ---
 
 # T20261002-363468: Detect drift between a bundled `scripts/` helper and the SKILL.md prose it replaced
