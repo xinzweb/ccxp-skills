@@ -1,11 +1,11 @@
 ---
-status: In Progress
+status: Done
 scheduled: 2026-10-05
 estimation: 1
 source: discovered while implementing T20260928-608242 (2026-09-29)
 related: T20260910-919422, T20260627-192311, T20260928-608242
-claimed_by: cc1-9f320372:cfee2880697ef807
-claimed_role: interactive
+claimed_by:
+claimed_role:
 ---
 
 # T20260929-128287: `$CHANGED_MD`-style unquoted word-splitting silently lints zero files under zsh
@@ -71,6 +71,13 @@ claimed_role: interactive
   here rather than fixed inline to avoid scope creep across every
   `$CHANGED_MD`-style site in one unrelated PR.
 
+## Closed (2026-12-11)
+
+- Survey on current main: `gcpr/SKILL.md` Step 1.5 already moved to `gcpr/scripts/gcpr-prep.sh lint` (bash arrays), and `reclaim-sweep-pr.sh` already runs under bash. The live zsh exposure was `ccxp/SKILL.md` 1.3b (a bare fenced snippet).
+- Fixed there with `printf | tr '\n' '\0' | xargs -0` (portable bash, zsh, BSD); applied the same form to `reclaim-sweep-pr.sh` for consistency. Design approved as self-evident fix (docs/recipe-level, estimation 1).
+- Test: `tests/changed_md_portable.bats` (N>1 files under bash and zsh, plus a grep guard against bare `$CHANGED_MD`). Quality probe skipped (recipe-level change).
+- Unrelated pre-existing failure: `tests/reclaim_sweep_pr.bats` test "something to reclaim" fails on main before this change too.
+
 ## Solution (draft — not yet designed in full)
 
 - Likely direction: read the newline-joined list into a real bash array
@@ -92,14 +99,14 @@ claimed_role: interactive
 
 ## Test plan
 
-- [ ] A bats/manual repro proving the fix: build a `$CHANGED_MD`-shaped
+- [x] A bats/manual repro proving the fix: build a `$CHANGED_MD`-shaped
   multi-line variable, run the guard's replacement recipe under both
   `bash -c` and a simulated zsh-splitting-disabled context, and confirm both
   correctly enumerate N > 1 files.
 
 ## Done criteria
 
-- [ ] Every `$CHANGED_MD`/`$CHANGED_TASKS`/`$CHANGED_REFS`-style call site
+- [x] Every `$CHANGED_MD`/`$CHANGED_TASKS`/`$CHANGED_REFS`-style call site
   reads multi-file lists in a shell-portable way (not dependent on the
   invoking shell's word-splitting default) — verified by the test plan
   above plus a `git grep` sweep confirming no remaining bare unquoted
@@ -107,4 +114,7 @@ claimed_role: interactive
 
 ## Skills invoked
 
-(filled at close)
+- TDD (`superpowers:test-driven-development`): no, a tiny recipe edit verified by a new bats file
+- Verification (`superpowers:verification-before-completion`): yes, bats run plus survey
+- Systematic debugging: no
+- Receiving code review: no findings
