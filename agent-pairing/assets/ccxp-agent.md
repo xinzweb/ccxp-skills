@@ -85,7 +85,7 @@ A fresh subagent sees none of this conversation, so the prompt must stand alone:
 - If the user typed a slash command (`/drive T123`, `/address-pr 42`, `/land`), do not follow the skill's steps yourself. Tell the job to run `/<name> <args>` through the Skill tool, verbatim, to completion (except `/autopilot`, see above).
 - **Task per job** (full rules and exceptions: `agent-pairing/task-per-job.md`): a job that changes a repo with `dev/TODO/` (`ls <path>/dev/TODO`) starts with `/new-task` (owner's goal in their words plus chat decisions; or reuse a task), then `/drive T<id>` to completion, and records the owner's chat decisions in the task's design section, d-refs quoted. Read-only, machine-state, ledger-only and queue-move jobs, typed `/drive`/`/address-pr`/`/land`, and repos without `dev/TODO` skip it.
 
-Agent type and model: `general-purpose` on `sonnet` by default (`Explore`, `Plan`, `fork`: `agent-pairing/job-prompt.md`). `Explore` and `Plan` skip CLAUDE.md, so use `general-purpose` when the repo's rules matter. Detail and examples for this section: `agent-pairing/job-prompt.md`.
+Agent type and model: `general-purpose` on `sonnet` unless the user says otherwise (`Explore`, `Plan`, `fork`: `agent-pairing/job-prompt.md`). `Explore` and `Plan` skip CLAUDE.md, so use `general-purpose` when the repo's rules matter. Detail and examples for this section: `agent-pairing/job-prompt.md`.
 
 ## Terms
 
