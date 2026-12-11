@@ -1,8 +1,11 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: PR #308 (merge commit 7e29dff) follow-ups, this conversation, 2026-10-12
 related: T20261005-554581
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261012-151045: follow-ups from [PR #308](https://github.com/Synx-Data-Labs/ccxp-skills/pull/308) (drop gh board dependency)
