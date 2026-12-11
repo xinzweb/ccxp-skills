@@ -146,3 +146,26 @@ EOF
   [ "$status" -eq 1 ]
   [[ "$output" == *"stranded.md"* ]]
 }
+
+@test "malformed --today -> exit 2 with a message (not a python traceback)" {
+  run ipm-iteration-drain-check --today not-a-date --todo-dir "$TODO_DIR"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"--today"* ]]
+}
+
+@test "malformed --prev-start -> exit 2 with a message" {
+  run ipm-iteration-drain-check --prev-start 2026-13-99 --todo-dir "$TODO_DIR"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"--prev-start"* ]]
+}
+
+@test "CRLF task file is read like an LF one (offender flagged, clean one passes)" {
+  printf -- '---\r\nstatus: In Progress\r\nscheduled: 2026-06-15\r\nestimation: 1\r\n---\r\n\r\n# crlf\r\n' > "$TODO_DIR/crlf.md"
+  run ipm-iteration-drain-check --today 2026-06-23 --todo-dir "$TODO_DIR"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"crlf.md  [In Progress]  scheduled=2026-06-15"* ]]
+  rm "$TODO_DIR/crlf.md"
+  printf -- '---\r\nstatus: Done\r\nscheduled: 2026-06-15\r\n---\r\n' > "$TODO_DIR/crlf-done.md"
+  run ipm-iteration-drain-check --today 2026-06-23 --todo-dir "$TODO_DIR"
+  [ "$status" -eq 0 ]
+}

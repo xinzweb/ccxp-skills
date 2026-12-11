@@ -92,6 +92,15 @@ print((d - datetime.timedelta(days=${days})).isoformat())
 "
 }
 
+# Exit 0 iff $1 is a real YYYY-MM-DD calendar date (value passed as argv, not
+# interpolated into the program).
+_ipm_drain_valid_date() {
+  python3 -c "
+import datetime, sys
+datetime.date.fromisoformat(sys.argv[1])
+" "$1" >/dev/null 2>&1
+}
+
 # Read one YAML frontmatter field from a task file. Prints '' (exit 0) if
 # absent or the file has no frontmatter block — same shape as
 # todo/scripts/_lib.sh's todo-fm-get (kept as its own copy here rather than
@@ -101,6 +110,7 @@ print((d - datetime.timedelta(days=${days})).isoformat())
 _ipm_drain_fm_get() {
   local file="$1" field="$2"
   awk -v f="$field" '
+    { sub(/\r$/, "") }
     NR==1 && $0=="---" { infm=1; next }
     infm && $0=="---" { exit }
     infm && $0 ~ "^"f":" { sub("^"f":[ ]?", ""); print; exit }
@@ -122,6 +132,17 @@ ipm-iteration-drain-check() {
     esac
   done
   today="${today:-$(date +%F)}"
+
+  # Validate dates up front: a malformed value is a usage error (exit 2),
+  # not a python traceback (exit 1).
+  if ! _ipm_drain_valid_date "$today"; then
+    echo "ipm-iteration-drain-check: --today '${today}' is not a valid YYYY-MM-DD date" >&2
+    return 2
+  fi
+  if [ -n "$prev_start" ] && ! _ipm_drain_valid_date "$prev_start"; then
+    echo "ipm-iteration-drain-check: --prev-start '${prev_start}' is not a valid YYYY-MM-DD date" >&2
+    return 2
+  fi
 
   if [ -z "$prev_start" ]; then
     local cur_monday

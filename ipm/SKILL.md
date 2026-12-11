@@ -42,7 +42,7 @@ echo "This IPM is Scheduled = ${SCHEDULED}"
 
 Every task added (or re-committed) to this IPM — carry-over, new pick, infra/tooling, or mid-week addition — gets `scheduled: ${SCHEDULED}` written into its task-file YAML frontmatter (handled in step 5). The IPM file header (prose document, not a task file) also records `**Scheduled**: ${SCHEDULED}`.
 
-**Source of truth for iteration**: the task files themselves — there is no GitHub Project board. `scheduled:` in a task's own frontmatter, plus the committed `dev/JOURNAL/*-ipm-weekly.md` files, fully answer "what's in / left from iteration N." Step 5a's drain gate (below) and `/retro`'s Monday-vs-Friday diff both walk these plain files directly.
+**Source of truth for iteration**: the task files themselves — the IPM flow has no GitHub Project board dependency (only the optional `_session/` mirror remains). `scheduled:` in a task's own frontmatter, plus the committed `dev/JOURNAL/*-ipm-weekly.md` files, fully answer "what's in / left from iteration N." Step 5a's drain gate (below) and `/retro`'s Monday-vs-Friday diff both walk these plain files directly.
 
 For mid-week additions, the Scheduled date is the current iteration's Monday (i.e. this week's IPM commit).
 
@@ -136,8 +136,8 @@ For each candidate, time-box ~10–15 min. **The design pass is `/iterate`** —
    - Its own header documents it as a best-effort *GH Project board* mirror
      only — it never writes the task file.
    - Calling it here used to leave the frontmatter silently stuck at
-     `In Progress` after every grill — moot now that there's no board left
-     to mirror to anyway.
+     `In Progress` after every grill — moot now that the board mirror is
+     optional and nothing reads it back.
 5. Carry-overs do **not** get a re-grill — once a task is In Progress, the design is presumed adequate. If implementation has revealed the design is wrong, that's a separate "stop and re-scope" event handled outside the IPM ritual.
 
 The grilled task files (Design sections, estimation revisions, claims) are left uncommitted by `/iterate`; they land together with the IPM file in step 5's commit PR, not one PR per candidate.
