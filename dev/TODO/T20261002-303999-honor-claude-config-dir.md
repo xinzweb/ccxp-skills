@@ -1,8 +1,11 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: 75033us/trade /memory-to-skill run, 2026-10-02
 related: T20260925-427007
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261002-303999: Resolve Claude config paths via $CLAUDE_CONFIG_DIR, not hardcoded ~/.claude
