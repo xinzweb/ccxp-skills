@@ -55,7 +55,7 @@ scheduled: 2026-12-07
 - Alternatives rejected:
   - An optional `tier` field on the entry: the writer drops unknown keys, so it could not survive a write.
   - Tier from `scope`: scope already means global or repo, mixing it would break `decision list --scope`.
-  - A new `--tier` option on `ledger.sh decision add`: widens the writer and the schema for a renderer-only need; the `tier` field is read if someone adds it later.
+  - A new `--tier` option on `ledger.sh decision add`: widens the writer and the schema for a renderer-only need; the text prefix needs no writer change.
   - Python or a sourced `ledger.sh`: jq is already the plugin's JSON tool, and `ledger.sh` is a CLI without a sourceable reader.
 
 ## Test plan
