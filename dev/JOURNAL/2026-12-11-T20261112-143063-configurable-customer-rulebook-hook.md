@@ -1,12 +1,12 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: Owner chat 2026-11-12
 related: T20261103-139722
 depends_on: [T20261211-414345, T20261211-106390, T20261211-419206, T20261211-412627]
 description: Configurable customer-provided rule book for the ccxp-agent plugin - config key, pending-export hook, generic renderer, dispatcher rule
-claimed_by: cc1-9f320372:cfee2880697ef807
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-12-07
 ---
 
@@ -45,3 +45,23 @@ scheduled: 2026-12-07
 
 - Split 2026-12-11 (autopilot): slice 1 = T20261211-414345, slice 3a = T20261211-106390, slice 2 = T20261211-419206, slice 3b = T20261211-412627. This umbrella closes when all four are done.
 - Release is cut later at the owner's decision (6.4.0 candidate, MINOR: new backward-compatible capability); this task does not publish anything.
+
+## Closed (2026-12-11)
+
+- Umbrella closed: all four sub-tasks are in `dev/JOURNAL/`.
+  - Split into slices: PR #142 (task files).
+  - Slice 1, config key and reader (T20261211-414345): PR #144.
+  - Slice 3a, generic renderer (T20261211-106390): PR #149.
+  - Slice 2, pending-export marker and hook (T20261211-419206): PR #153.
+  - Slice 3b, persona dispatch rule and docs (T20261211-412627): PR #156.
+- Done criteria: config key documented, unset means no change (`tests/rulebook_path.bats`); log change gives a marker surfaced at start or reply and cleared by export (`tests/rulebook_pending.bats`); deterministic renderer with a synthetic fixture (`tests/render_rulebook.bats`).
+- Docs: `agent-pairing/rulebook.md`.
+- Not done here: the release is cut later at the owner's decision (MINOR candidate); nothing was published.
+- Follow-up tasks filed: none.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no — umbrella close, no code
+- Verification (`ccxp-skills:verification-before-completion`): yes — sub-task journal entries and merged PRs checked
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no — didn't get stuck
+- Receiving code review (`superpowers:receiving-code-review`): no — docs-only close
