@@ -245,6 +245,7 @@ EOF
   grep -q '\*\*Never\*\* pull, check out, merge, rebase, reset, stash or clean the owner.s clone' "$f"
   grep -q 'git show origin/<default>:<path>' "$f"
   grep -q 'the one `git fetch origin` of "Repo freshness"' "$f"
+  grep -q 'agent-pairing/repo-freshness.md' "$f"
   # the section sits between "On session start" and the autopilot exception, and the carve-out phrase is intact
   [ "$(grep -n '^## On session start' "$f" | cut -d: -f1)" -lt "$(grep -n '^## Repo freshness' "$f" | cut -d: -f1)" ]
   [ "$(grep -n '^## Repo freshness' "$f" | cut -d: -f1)" -lt "$(grep -n '^## Exception: `/autopilot`' "$f" | cut -d: -f1)" ]
@@ -630,6 +631,7 @@ install_outdated_agent() {
   grep -q 'ignore PR-branch runs' "$f"
   grep -q '`/rca <run>`' "$f"
   grep -q '`/new-task`' "$f"; grep -q '`/top`' "$f"; grep -q '`/drive`' "$f"
+  grep -q 'immediately started investigation and create new task, top it, and drive it right away' "$f"
   grep -q 'at most N such jobs per turn, N from `bash <plugin-dir>/agent-pairing/scripts/ci-job-cap.sh` (default 6)' "$f"
   grep -q 'never re-dispatch the same run id' "$f"
   grep -q 'no background watcher exists' "$f"
@@ -639,6 +641,40 @@ install_outdated_agent() {
   grep -q 'Every dispatch puts the run id in the job title' "$d"
   grep -q 'labrun-rca' "$d"
   grep -q 'never uses the autopilot dispatch clone' "$d"
+}
+
+@test "asset: CI failure response and Repo freshness are short pointers; safety rules stay, every moved rule is in the doc (T20261211-370373)" {
+  local f="$REPO_ROOT/agent-pairing/assets/ccxp-agent.md" sec h
+  for h in 'CI failure response' 'Repo freshness'; do
+    sec="$(awk -v h="## $h" 'index($0,h)==1{on=1;next} /^## /{on=0} on' "$f")"
+    [ "$(printf '%s' "$sec" | wc -c)" -lt 1250 ]
+  done
+  [ "$(wc -c < "$f")" -lt 42000 ]
+  # rules that must fire before a doc is opened stay in the persona
+  grep -q 'No question first' "$f"
+  grep -q 'must not publish, promote, tag or release' "$f"
+  grep -q '\*\*Never\*\* pull, check out, merge, rebase, reset, stash or clean the owner.s clone' "$f"
+  grep -q 'fetch --quiet --no-tags --no-prune --no-recurse-submodules origin' "$f"
+  grep -q 'agent-pairing/repo-freshness.md' "$f"
+  grep -q 'agent-pairing/ci-failure.md' "$f"
+  # moved rules live in the docs
+  local c="$REPO_ROOT/agent-pairing/ci-failure.md" r="$REPO_ROOT/agent-pairing/repo-freshness.md"
+  grep -q 'keep any run on the repo.s default branch' "$c"
+  grep -q 'any `schedule` run and release runs from a tag push' "$c"
+  grep -q 'run `/rca <run>`; file a task with `/new-task`' "$c"
+  grep -q 'ci-job-cap.sh` (default 6)' "$c"
+  grep -q 'Never re-dispatch the same run id' "$c"
+  grep -q 'The job must not publish, promote, tag or release' "$c"
+  grep -q 'No background watcher exists' "$c"
+  grep -q 'not another remote\|never another remote' "$r"
+  grep -q 'prefix `timeout 15`' "$r"
+  grep -q 'Never pull, check out, merge, rebase, reset, stash or clean' "$r"
+  grep -q 'repos.sh active' "$r"
+  grep -q 'git symbolic-ref --short refs/remotes/origin/HEAD' "$r"
+  grep -q 'git show origin/<default>:<path>' "$r"
+  grep -q 'fetches origin itself' "$r"
+  grep -q 'about to answer a repo-state lookup' "$r"
+  grep -q '`--no-prune`' "$r" || grep -q 'no-prune' "$r"
 }
 
 @test "asset: context files are briefings, refreshed at milestones, and stubs are checked" {
