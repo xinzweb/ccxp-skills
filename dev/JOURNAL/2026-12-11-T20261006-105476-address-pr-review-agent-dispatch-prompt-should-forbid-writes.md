@@ -1,5 +1,5 @@
 ---
-status: In Progress
+status: Done
 scheduled: 2026-10-19
 estimation: 1
 source: Surfaced live during /drive on T20260925-244717 — the §2.d review
@@ -7,8 +7,8 @@ source: Surfaced live during /drive on T20260925-244717 — the §2.d review
   PR branch (`3cd8300ca6ad01738921b82e3048dc224c0da081`, "remove unquoted
   colon from status narration") despite being asked only to "review...and
   report back" — never to edit or push.
-claimed_by: cc1-9f320372:cfee2880697ef807
-claimed_role: interactive
+claimed_by:
+claimed_role:
 ---
 
 # T20261006-105476: `/address-pr` §2.d review-agent dispatch prompt doesn't forbid write actions, so a `general-purpose` reviewer can push to the PR branch unasked
@@ -59,3 +59,17 @@ claimed_role: interactive
     diffs `gh pr view <n> --json commits` before vs. after dispatch and
     flags/reverts any unexpected commit — a structural backstop in case
     the prompt is ever skipped or ignored.
+
+## Closed (2026-12-11)
+
+- Shipped in the PR that carries this file: `address-pr/SKILL.md` §2.d now requires the review brief to state the agent is READ-ONLY regardless of `subagent_type` (calls out `general-purpose` `Tools: *`), plus a backstop comparing `headRefOid`/`commits` before and after dispatch. Design approved in-conversation (self-evident fix).
+- Test: `tests/address_pr_review.bats` last test (greps the three load-bearing phrases).
+- Nothing else of `drive` or `verification-before-completion` dispatched review agents with a write-capable brief on main (grepped).
+- Quality probe: docs-class, skipped.
+
+## Skills invoked
+
+- TDD: no, docs-class
+- Verification (`superpowers:verification-before-completion`): lighter docs-class check (bats test + grep)
+- Systematic debugging: no, did not get stuck
+- Receiving code review: pending /address-pr
