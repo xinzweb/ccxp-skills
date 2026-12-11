@@ -23,6 +23,7 @@ export const DEFAULTS: HudConfig = {
   ctxCrit: 50,
   fillColor: FILL_DEFAULT,
   version: true,
+  rcaGraceMinutes: 30,
 }
 
 type Raw = Record<string, unknown>
@@ -108,6 +109,7 @@ export function parseConfigText(text: string | undefined | null): Partial<HudCon
   for (const key of ['pollSeconds', 'ctxWarn', 'ctxCrit'] as const) {
     if (typeof raw[key] === 'number' && Number.isFinite(raw[key])) out[key] = raw[key] as number
   }
+  if (typeof raw.rcaGraceMinutes === 'number' && Number.isFinite(raw.rcaGraceMinutes)) out.rcaGraceMinutes = raw.rcaGraceMinutes
   if ('ci' in raw) out.ci = parseCi(raw.ci)
   if ('queue' in raw) out.queue = parseQueue(raw.queue)
   if ('issues' in raw) out.issues = parseIssues(raw.issues)
@@ -120,6 +122,7 @@ export function mergeConfig(user: Partial<HudConfig>, project: Partial<HudConfig
   cfg.pollSeconds = Math.max(5, Math.round(cfg.pollSeconds))
   cfg.ctxWarn = Math.min(100, Math.max(0, cfg.ctxWarn))
   cfg.ctxCrit = Math.min(cfg.ctxWarn, Math.max(0, cfg.ctxCrit))
+  cfg.rcaGraceMinutes = Math.min(1440, Math.max(0, Math.round(cfg.rcaGraceMinutes)))
   return cfg
 }
 

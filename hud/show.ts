@@ -23,7 +23,7 @@ export type ShowInput = {
 type Raw = Record<string, unknown>
 // Keys that are retired on purpose and silently ignored; not worth a warning.
 const RETIRED = new Set(['fill', 'last'])
-const KNOWN = new Set(['enabled', 'userMessage', 'band', 'userBorder', 'userColor', 'fields', 'pollSeconds', 'ctxWarn', 'ctxCrit', 'fillColor', 'version', 'trend', 'ci', 'queue', 'issues'])
+const KNOWN = new Set(['enabled', 'userMessage', 'band', 'userBorder', 'userColor', 'fields', 'pollSeconds', 'ctxWarn', 'ctxCrit', 'fillColor', 'version', 'trend', 'ci', 'queue', 'issues', 'rcaGraceMinutes'])
 
 function fileState(path: string | undefined, text: string | undefined): { line: string; keys: string[] } {
   if (!path) return { line: '(path unknown)', keys: [] }
@@ -74,6 +74,7 @@ export function configReport(input: ShowInput): string {
   row('ctxCrit', cfg.ctxCrit, DEFAULTS.ctxCrit, ' (ctx turns red at or below this percent left)')
   row('version', cfg.version, DEFAULTS.version, ` (version cell ${onOff(cfg.version)})`)
   row('trend', cfg.trend !== false, true, ` (weekly trend row ${onOff(cfg.trend !== false)})`)
+  row('rcaGraceMinutes', cfg.rcaGraceMinutes, DEFAULTS.rcaGraceMinutes, ' (minutes before an unanswered Slack failure alert counts as unhandled, 0 to 1440)')
   row('ci', cfg.ci, 'unset (no CI row)')
   row('queue', cfg.queue ?? { source: 'default-branch' }, { source: 'default-branch' })
   row('issues', cfg.issues, 'unset (no issues cell)', cfg.issues?.ghConfigDir ? ' (gh config dir is a path, never read here)' : '')
