@@ -31,6 +31,6 @@ Constraints:
 - [T20261124-420719](../JOURNAL/2026-12-11-T20261124-420719-persona-move-alerts-routines-idle-wake-to-docs.md) — persona move 1: alerts, routines due, idle wake become pointers
 - [T20261124-315192](../JOURNAL/2026-12-11-T20261124-315192-persona-move-detached-jobs-decisions-terms-to-skill.md) — persona move 2: detached jobs, decisions log, terms become pointers
 - [T20261211-370373](../JOURNAL/2026-12-11-T20261211-370373-persona-move-ci-failure-repo-freshness.md) — persona move 3: CI failure response and Repo freshness become pointers (measured 42546 B to 41678 B; the two sections 2767 B to 1858 B)
-- [T20261211-333499](../JOURNAL/2026-12-11-T20261211-333499-persona-move-hud-job-ledger.md) — persona move 4: HUD job ledger becomes a pointer (measured 41678 B to 38234 B; the section 8001 B to 4557 B; procedure in `agent-pairing/hud-ledger.md`)
+- [T20261211-333499](../JOURNAL/2026-12-11-T20261211-333499-persona-move-hud-job-ledger.md) — persona move 4: HUD job ledger becomes a pointer (measured 41678 B to 38398 B; the section 8001 B to 4721 B; procedure in `agent-pairing/hud-ledger.md`)
 - [T20261124-870400](../TODO/T20261124-870400-autopilot-phase-3-4-prose-to-scripts.md) — autopilot Phase 3/4 classification and housekeeping dispatch into scripts
 - [T20261124-444596](../TODO/T20261124-444596-address-pr-gates-and-drive-phases-prose-to-scripts-survey.md) — address-pr gate steps and drive phases: survey, then first script

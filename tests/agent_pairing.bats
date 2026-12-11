@@ -922,7 +922,10 @@ install_outdated_agent() {
   grep -q 'Two lines in every job prompt' "$f"
   grep -q 'real briefing file' "$f"
   grep -q 'Never put secrets in a prompt' "$f"
-  grep -q 'The carve-out is only' "$f"
+  grep -qF 'The carve-out is only `start`, `finish`, `reconcile`, `resumed`, `set-started`, `park`, `unpark`, `next`, `ref`, `set-counter`, `render`, `reply`, `check`, `decision`, `authz`' "$f"
+  grep -qF 'bash "$L" start <n> "<title>" --context <abs path of the job' "$f"
+  grep -q 'Flag `needs-confirmation` for release, publish, promote or delete jobs' "$f"
+  grep -q 'never a second writer on one file' "$f"
   # moved rules exist in the doc
   grep -q 'n<k>-r<job>-t<taskid>-<slug>.md' "$d"
   grep -q 'bash "\$L" check <file|->' "$d"
