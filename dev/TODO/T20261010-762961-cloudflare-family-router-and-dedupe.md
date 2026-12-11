@@ -1,10 +1,12 @@
 ---
-status: Open
+status: In Progress
 scheduled: 2026-10-12
 estimation: 5
 source: split from T20260928-101526
 related: [T20260928-101526]
 description: Cloudflare family - router description, 'not for' lines, drop duplicated references
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
 ---
 
 # T20261010-762961: Cloudflare family: router description, 'not for' lines, drop duplicated references
