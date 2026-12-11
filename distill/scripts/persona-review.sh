@@ -138,7 +138,7 @@ function pr-bucket() { # $1 persona, $2 scope, $3 min shared
       b=keep-in-log why="no persona, skill or config signal"
     fi
     printf '%s\t%s\t%s\t%s\t%s\n' "$ref" "$b" "$why" "$(pr-stage "$b")" "$(pr-target-repo "$b" "$sc")"
-  done < <(jq -r --argjson rev "$rev" '.[] | . as $d | [
+  done < <(jq -r --slurpfile revs <(printf '%s' "$rev") '.[] | . as $d | $revs[0] as $rev | [
       $d.ref, $d.scope,
       (try (if [($rev.contradictions // [])[] | tostring | select(test("\\b" + $d.ref + "\\b"))] | length > 0 then 1 else 0 end) catch 0),
       (try (if [($rev.stale // [])[] | select(.ref == $d.ref)] | length > 0 then 1 else 0 end) catch 0),
