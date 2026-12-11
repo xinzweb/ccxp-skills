@@ -1837,3 +1837,40 @@ _tier_repo() { _nh_repo; echo "# TODO Queue" > "$AUTOPILOT_REPO_ROOT/dev/TODO/qu
   AUTOPILOT_NOW="2026-10-28T09:00:00Z" run _ap final-report
   [ "$(grep -c 'T20261001-555555' <<<"$output")" = 1 ]
 }
+
+# --- dispatch-prompt (T20261124-870400) ---------------------------------------
+
+@test "dispatch-prompt: names the task, the clone, the guardrail, big-task rule and report format" {
+  run _ap dispatch-prompt /tmp/autopilot-clone-x-1234 T20260101-000001
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"/drive T20260101-000001 --auto-selected --no-isolate"* ]]
+  [[ "$output" == *"cd /tmp/autopilot-clone-x-1234 &&"* ]]
+  [[ "$output" == *"Eligibility guardrail"* ]]
+  [[ "$output" == *"Big tasks"* ]]
+  [[ "$output" == *"NEEDS-ATTENTION: T<id>"* ]]
+  [[ "$output" != *"__TASK__"* && "$output" != *"__CLONE__"* ]]
+}
+
+@test "SKILL.md Phase 3/4 stay at most half of the pre-T20261124-870400 85 lines and use dispatch-prompt" {
+  local n; n=$(awk '/^### Phase 3/{f=1}/^### Phase 5/{f=0}f' "$REPO_ROOT/autopilot/SKILL.md" | wc -l)
+  [ "$n" -le 42 ]
+  grep -q 'autopilot-state.sh dispatch-prompt' "$REPO_ROOT/autopilot/SKILL.md"
+}
+
+@test "dispatch-prompt: no id gives the bare auto-selected drive; missing clone is a usage error" {
+  run _ap dispatch-prompt /tmp/c
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'`/drive --auto-selected --no-isolate`'* ]]
+  [[ "$output" != *"/drive  "* ]]
+  run _ap dispatch-prompt
+  [ "$status" -eq 2 ]
+}
+
+@test "dispatch-prompt: the report format it teaches is what classify parses" {
+  printf 'MERGED: T20260101-000001 (x) — PR #5\n' > "$BATS_TEST_TMPDIR/r.txt"
+  run _ap classify "$BATS_TEST_TMPDIR/r.txt"
+  [ "$status" -eq 0 ]
+  [[ "$output" == progress* ]]
+  run _ap dispatch-prompt /tmp/c T1
+  for k in MERGED STUCK ADVANCED NEEDS-ATTENTION WAITING; do [[ "$output" == *"$k:"* ]]; done
+}

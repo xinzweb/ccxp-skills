@@ -78,7 +78,7 @@ Run `autopilot-state.sh start`:
 
 ### Phase 3: Run one cycle
 
-**Dispatch clone** (once per run, reused every cycle; one per slot). Read `dispatch_clone_path`; if `null` or missing, create it and record the path in the state file:
+**Dispatch clone** (once per run, one per slot; the same path keeps the same `claimant_id`). Read `dispatch_clone_path`; if `null` or missing, create it (full clone, never a worktree or shallow; a dirty or mid-rebase leftover: remove it and re-run) and record the path:
 
 ```bash
 REPO_ROOT="$(git rev-parse --show-toplevel)"
@@ -86,39 +86,15 @@ CLONE_PATH="$(bash <skills-root>/autopilot/scripts/autopilot-state.sh clone-path
 [ -d "$CLONE_PATH" ] || git clone --recurse-submodules "$(git -C "$REPO_ROOT" remote get-url origin)" "$CLONE_PATH"
 ```
 
-`clone-path` prints `/tmp/autopilot-clone-<repo-name>-<8 hex of sha256(repo root)>`.
+**No pick in the dispatcher** (no queue walk, no skip list; priority is the queue and task files stay clean). `git -C "$CLONE_PATH" checkout main -q && git -C "$CLONE_PATH" pull -q`, then `autopilot-state.sh holds-check "$CLONE_PATH"` (releases met holds), `autopilot-state.sh prune "$CLONE_PATH"` (drops holds of tasks that left `dev/TODO`) and `autopilot-state.sh pickable "$CLONE_PATH"` (cheap read, no agent):
 
-A dirty or mid-rebase leftover: remove the directory and re-run the block. Full clone, never a worktree or shallow; the same path every cycle keeps the same `claimant_id` (`_session/claimant-id.sh`).
+- `pick`: a task `/drive` may take. Dispatch.
+- `drift`: nothing pickable but `todo-sweep.sh plan` has mechanical findings; `/drive`'s own sweep fixes them. Dispatch (a drift dispatch that merges nothing ends `idle`/`stuck` and waits out its back-off).
+- `none`: queue empty, or every task gated or held. Phase 4 `idle`, no dispatch.
 
-**No pick in the dispatcher.** The dispatcher does not walk the queue or keep a skip list; `autopilot-state.sh top` names the task (tier, cursor, holds) and `/drive` is given its id. `git -C "$CLONE_PATH" checkout main -q && git -C "$CLONE_PATH" pull -q`, then `autopilot-state.sh holds-check "$CLONE_PATH"` (releases the holds whose condition is met), `autopilot-state.sh prune "$CLONE_PATH"` (drops the holds of tasks that left `dev/TODO`) and `autopilot-state.sh pickable "$CLONE_PATH"` (a cheap read, no agent) prints:
+Rules: nothing is written to a task file to say why a cycle could not finish it, and `queue.md` is never reordered by the loop. A cycle ending `NEEDS-ATTENTION`, `STUCK` or `WAITING` gets a recorded **hold** (Phase 4), passed over by `top` and `pickable` until `holds-check` releases it. A `Blocked by T<id>` status is skipped by auto-pick; `SUPERVISED`, `BLOCKED`, `needs manual` and `sign-off` are plain prose (d174). Task size is never a reason to stall.
 
-- `pick`: `todo-next.sh --skip-gated` finds a task `/drive` may take. Dispatch.
-- `drift`: nothing pickable, but `todo-sweep.sh plan` has mechanical findings (untracked task file, stale queue entry, closed-but-queued task); `/drive`'s own Phase 1 sweep fixes them. Dispatch. A drift dispatch that merges nothing ends `idle`/`stuck` and waits out its back-off, so permanent drift costs at most one agent per interval.
-- `none`: queue empty, or every queued task gated or held. Go to Phase 4 `idle` without dispatching.
-
-**Priority is the queue; task files stay clean.**
-
-- Nothing is written to a task file to say why a cycle could not finish it, and `queue.md` is never reordered by the loop.
-- A cycle that ends `NEEDS-ATTENTION`, `STUCK` or `WAITING` creates a recorded **hold** (Phase 4): a kind, a reason and one release condition (d152). `top` and `pickable` pass over held tasks until `holds-check` releases them; the tier cursor (Helper and files) moves on to the next task. No PR is opened for a hold.
-- A `Blocked by T<id>` status is still skipped by auto-pick; the words `SUPERVISED`, `BLOCKED`, `needs manual` and `sign-off` are plain prose, not gates (d174). Task size is never a reason to stall (see **Big tasks**).
-
-**Dispatch** `/drive T<id> --auto-selected --no-isolate` via the `Agent` tool (`subagent_type: general-purpose`, no `isolation`), where `ID=$(autopilot-state.sh top "$CLONE_PATH")` (tiers, cursor and holds decide it; an empty id on a `drift` pickable means bare `/drive --auto-selected --no-isolate`, whose Phase 0 PR drain and sweep still run) after `autopilot-state.sh busy on "$ID"`; note the `agentId`. Its ledger start line passes `--flags autopilot` (HUD `running r<n>`). Never start a second cycle while one is busy. The prompt is self-contained: name `$CLONE_PATH`, require `/drive` to run to completion, give Phase 4's classification rules, and add the guardrail and the big-task rule below. A `/todo sweep` park ask (Step B) needs a human: the sub-agent reports it as `STUCK`. **Every bash command for the whole `/drive` run begins `cd "$CLONE_PATH" &&`** (a sub-agent's Bash does not keep `cd` between calls). `--no-isolate` keeps `/drive` from adding a worktree: the dispatch clone is already isolated, and a new toplevel would change `claimant_id`.
-
-**Parallel or urgent:** `<skills-root>/autopilot/parallel.md`.
-
-**Eligibility guardrail (in the prompt).** Before claiming anything, `/drive` reads the design. Build, implementation and release-engineering work is eligible and runs end to end through the normal `/drive` gates, **including real runs**: dispatching real build workflows, pushing images or packages to the team's registries or artifact stores, uploading artifacts, tagging release candidates. Real runs follow the task's own done-criteria and the repo's runbooks. If the design calls for any of the following, it must stop and answer `NEEDS-ATTENTION: T<id> — <reason>`: (a) a customer-visible post or announcement, or a message sent to a third party; (b) an action or contact toward HashData or any upstream project; (c) spending money or signing up for a paid service; (d) installing software that changes the owner's machine state outside the repo/clone; (e) access to an owner account or credentials the sub-agent does not have; (f) an open owner decision the task text leaves unresolved; (g) deleting registry artifacts (the owner approves the exact list first); (h) final customer-facing release promotion or app-store submission (a push to a registry or repo that customers consume counts as (h); a tag is allowed only when the workflow it triggers stays inside the permitted runs). Task size, estimation or being an umbrella is not on this list. For (f), a sub-task may be filed for the open question, but the agent must not guess the answer. **Stopping.** On any of (a) to (h) answer `NEEDS-ATTENTION: T<id> — <reason>`: write nothing to the task file to say why (the dispatcher holds the task). If a design PR, a split, a pushed branch, an open PR or real work landed before the stop, also report `ADVANCED:` for it (see the format below); `ADVANCED` is only for work that landed in this run, never for work from an earlier run. When `/drive` recursed into a `Blocked by` blocker (Phase 6) and that blocker stalls, report `NEEDS-ATTENTION: T<blocker>`; the goal keeps its `Blocked by` status. Existing merge gates stay: green CI with all required checks finished, independent review posted on the PR, `gh pr merge --rebase`, never `--admin` or a bypass.
-
-**Big tasks (in the prompt).** There is no size limit. If the task is too big to finish in one run (e.g. estimation 5, or an umbrella), the sub-agent does not stop or skip: it breaks the task into small sub-tasks (estimation 1-2 each, a bounded number per cycle, about 5; a sub-task that is itself too big may split again only once), files them with the repo's normal task flow (`/new-task`, or the template plus `_taskid/new.sh`), enqueues them right before the original (give the original `depends_on: [<sub-ids>]` and run `/stage <sub-id>`, which inserts it immediately before the queued original; or, for one already queued, `/top <sub-id> --before <original-id>`; leave the original's `status:` alone, because a `Blocked by` status makes `eligible` refuse it), lands the split as one small docs-only PR through the normal gates, then `/drive`s the first sub-task end to end in the same run. It reports the split (sub-task ids and titles) before the MERGED/STUCK lines. A task claimed by another live session is still not taken over.
-
-End the sub-agent's final message in exactly this format:
-
-```
-MERGED: T<id> (<slug>) — PR #<n>[; runs: <run/registry URLs>]      (one line per merged task; omit if none; list any real build/publish/push run URLs)
-STUCK: <short reason> — last task T<id> (<slug>)[; runs: <URLs>]   (list anything already published; only if it stopped without merging or hit its own Escalation Rules)
-ADVANCED: T<id> — <what moved>        (a task moved forward without being finished: a design PR merged, a split landed, a branch pushed or a PR opened, work that continues next cycle; never for a claim alone; omit if none)
-NEEDS-ATTENTION: T<id> — <reason>     (only per the guardrail above)
-WAITING: <what is pending>            (only address-pr's wait-for-approval tier, a human's formal approval; CI-in-progress is never this)
-```
+**Dispatch** with `ID=$(autopilot-state.sh top "$CLONE_PATH")` (tiers, cursor and holds decide; an empty id on a `drift` pickable means bare `/drive --auto-selected --no-isolate`), after `autopilot-state.sh busy on "$ID"`: an `Agent` call (`subagent_type: general-purpose`, no `isolation`) whose prompt is `autopilot-state.sh dispatch-prompt "$CLONE_PATH" "$ID"` (self-contained: `cd` rule, eligibility guardrail (a)-(h), big-task rule, report format; template `autopilot/dispatch-prompt.md`). Big tasks: no size limit, the sub-agent splits into sub-tasks (give the original `depends_on: [<sub-ids>]`, `/stage` each) and `/drive`s the first. Note the `agentId`; its ledger start line passes `--flags autopilot` (HUD `running r<n>`). Never start a second cycle while one is busy. A `/todo sweep` park ask needs a human: the sub-agent reports it `STUCK`. Parallel or urgent: `<skills-root>/autopilot/parallel.md`.
 
 Wait for the completion notification; don't poll. A failed dispatch or an unparseable report is **Stuck** ("dispatch failed or report unparseable"). An `off`/`pause` arriving during the wait takes priority (Phase 0.1).
 
@@ -126,22 +102,17 @@ Wait for the completion notification; don't poll. A failed dispatch or an unpars
 
 Once per finished cycle (`autopilot/parallel.md`). First re-read `autopilot-state.sh status`: not `on` means off/pause won while the cycle ran; run `busy off`, record nothing further and schedule nothing.
 
-Write the sub-agent's final message to a temp file and run `autopilot-state.sh classify <file>`: it prints `<outcome> <merged-count> <task-id|-> <reason>` (exit 2 = unparseable, printed as a stuck line). The rules `classify` applies, in this order:
+Write the sub-agent's final message to a temp file and run `autopilot-state.sh classify <file>`: it prints `<outcome> <merged-count> <task-id|-> <reason>` (exit 2 = unparseable, printed as a stuck line). `autopilot-state.sh delay <outcome>` gives the wake seconds. Outcomes:
 
-- **progress**: something merged, or a task was `ADVANCED`, and nothing Stuck. Wake in 60 s.
-- **waiting**: nothing merged, `WAITING:` reported. Back-off ladder 5, 10, 20, 30 min (capped), using `waiting_count`.
-- **stuck**: `/drive` errored, merged and advanced nothing, hit its own Escalation Rules, or its `/address-pr` stopped without merging. Same ladder, using `stuck_count`.
-- **bottomed** (the outcome name stays; the cycle ends in a hold): the only lines are `NEEDS-ATTENTION`. The held task is out of the pick, so wake in 60 s; it touches neither `stuck_count`, `waiting_count` nor a notice flag.
-- **idle**: no eligible task (Phase 3 `pickable` found none, or `/drive` reported none). Retry every `idle_retry_minutes` (30-60).
+- **progress**: merged or advanced, nothing stuck. Wake 60 s.
+- **waiting**: only `WAITING:` reported. Back-off 5, 10, 20, 30 min on `waiting_count`.
+- **stuck**: errored, or nothing merged or advanced. Same ladder on `stuck_count`.
+- **bottomed**: only `NEEDS-ATTENTION` (the cycle ends in a hold). Wake 60 s; touches no counter or notice flag.
+- **idle**: nothing eligible. Retry every `idle_retry_minutes`.
 
-**Holds (before `record`).** Run from the owner's repo, not `$CLONE_PATH` (the state file is found from the working directory): `autopilot-state.sh hold-report <file> --fallback <id from busy on> --repo "$CLONE_PATH"` turns the report into holds and prints `held <id> <kind>` per hold or `skip <id>`.
+**Holds (before `record`).** From the owner's repo, not `$CLONE_PATH`: `autopilot-state.sh hold-report <file> --fallback <id from busy on> --repo "$CLONE_PATH"` prints `held <id> <kind>` per hold or `skip <id>` (a run of stuck cycles, likely an outage). `NEEDS-ATTENTION` gives `needs-human` (released when the task file changes, else after 24 h), `STUCK` gives `stalled` (2 h), `WAITING` gives `waiting` on the `busy on` task (1 h). An advanced task gets no hold; a report naming no task, an unparseable report and a failed dispatch hold nothing. No `/bottom`, no `queue.md` edit, no housekeeping agent or PR; `autopilot-state.sh holds` lists holds, `release <id>` frees one, and the held task's claim stays until this clone's next claim runs `release-others`.
 
-- `NEEDS-ATTENTION` gives `needs-human` (released when the task file changes, else after 24 h), `STUCK` gives `stalled` (after 2 h), a `WAITING` report gives `waiting` on the `busy on` task (after 1 h); `skip` is a run of stuck cycles (`stuck_count` 3 or more, likely an outage, not the task).
-- An advanced task (merged, split, design PR merged, a claim that led to work) gets no hold. A report naming no task, an unparseable report and a failed dispatch hold nothing.
-- No `/bottom`, no `queue.md` edit, no housekeeping agent or PR. The owner or `/todo sweep` still reorder the queue; `autopilot-state.sh holds` lists the holds and `release <id>` frees one by hand. The held task's claim stays until this clone's next claim runs `release-others` (it returns to `Open` there).
-- Then run `autopilot-state.sh record <outcome> <merged-count> <task-id> "<reason>"` with the `classify` fields (id `-`: pass `""`); it prints a notice kind or `none` and sets the next wake time.
-
-**Notify** for each non-`none` kind returned: `autopilot-state.sh notify <kind> "<text>"`, one concise bullet list (kind `idle` names the held tasks from `holds` and says retries are silent; `resumed` says work is flowing again; `stuck` names the task and reason; `waiting` names the PR; `capped` names the cap). `notify` tries `/slack --channel dev` and, when the env vars are unset or the post fails, records the notice in the state file (shown by `status` and the HUD); it never errors, so never retry or escalate it.
+Then `autopilot-state.sh record <outcome> <merged-count> <task-id> "<reason>"` with the `classify` fields (id `-`: pass `""`); it prints a notice kind or `none` and sets the next wake time. **Notify** each non-`none` kind: `autopilot-state.sh notify <kind> "<text>"`, one concise bullet list (`idle` names the held tasks from `holds` and says retries are silent; `resumed` says work is flowing; `stuck` names task and reason; `waiting` names the PR; `capped` names the cap). It never errors: never retry or escalate it.
 
 Then `ScheduleWakeup(delaySeconds: <autopilot-state.sh delay <outcome>>, prompt: "/autopilot on", reason: "autopilot <outcome>")` and end the turn. Every wake carries the same prompt; the state file decides whether it dispatches (Phase 1).
 
