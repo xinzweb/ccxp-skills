@@ -1,9 +1,11 @@
 ---
-status: Open
+status: In Progress
 scheduled: 2026-12-14
 estimation: 2
 source: epic E2 (decision d155), next cluster after T20261124-315192
 description: Move the persona's Writing a job prompt rules into an agent-pairing doc
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
 ---
 
 # T20261211-309837: Persona move 6: Writing a job prompt becomes a pointer
