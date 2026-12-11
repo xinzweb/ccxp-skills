@@ -1,11 +1,11 @@
 ---
-status: In Progress
+status: Done
 estimation: 2
 source: Split from T20261112-143063 (umbrella), autopilot 2026-12-11
 related: T20261112-143063
 description: Generic rule book renderer: ccxp-decisions.json to markdown grouped by tier codes (slice 3a of T20261112-143063)
-claimed_by: cc1-9f320372:cfee2880697ef807
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-12-07
 ---
 
@@ -84,3 +84,19 @@ scheduled: 2026-12-07
 | `agent-pairing/rulebook.md` | Slices section | doc to extend |
 | `agent-pairing/scripts/rulebook-path.sh` | whole | sibling reader (not called) |
 | `hud/scripts/ledger.sh` | `decisions-read` | normalisation rules mirrored |
+
+## Closed (2026-12-11)
+
+- Shipped in PR #149 (design in PR #148, claim in PR #147): `agent-pairing/scripts/render-rulebook.sh`, `tests/render_rulebook.bats` (15 cases), fixtures `tests/fixtures/rulebook-decisions.json` and `rulebook-tiers.json`, docs in `agent-pairing/rulebook.md` and `agent-pairing/decisions.md`.
+- Done criteria met: determinism, status exclusion and config-driven titles are covered by `tests/render_rulebook.bats`; related suites (`rulebook_path`, `skill_script_contract`, `profile_dir_lint`, `agent_pairing`, `single_skill_rules`, `lint_refs`) pass, 145 tests; the full `bats tests/` was not run (can hang on gh-go/bus tests).
+- Design-review one-liners pinned in tests: lenient config shape, header-only output for an empty result, duplicate tier codes.
+- Quality probe: shellcheck clean (no findings); kcov and code-scanning not available.
+- Quality regression (max_fn_lines,file_loc): a new script and its tests add lines by construction; the jq program is one long heredoc function (render-rulebook-jq) kept whole so the filter reads top to bottom.
+- Unchanged by this task: wiring `--out` to the configured rule book path (slices T20261211-419206 and T20261211-412627); the release stays with the owner.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no separate invocation; tests written alongside the script, red/green loop run by hand (code-class)
+- Verification (`ccxp-skills:verification-before-completion`): yes, fresh test and shellcheck runs before the PR
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, two test failures were a test-string clash and a profile-dir lint, fixed directly
+- Receiving code review (`superpowers:receiving-code-review`): no, design reviews raised gaps that were folded into the design
