@@ -1,11 +1,14 @@
 ---
-status: Open
+status: In Progress
 estimation: 2
 depends_on: [T20261211-242009, T20261211-367967, T20261211-136729]
 source: split of T20261020-131330 (autopilot big-task split, 2026-12-11)
 related: [T20261020-131330]
 type: feature
 description: Orchestration prose, one SKILL.md row, evals and gate-bypass regression tests
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261211-272094: customer-support run: run.md, SKILL.md row, evals, bypass tests (sub-task 5 of T20261020-131330)
