@@ -19,7 +19,6 @@ scheduled: 2026-12-07
 
 ## Problem
 
-
 - **Type**: feature
 - Verified: `claimed_by` is `cc1-<machine-id>:<path-hash>` (`_session/claimant-id.sh:90-96`, wrapped by `_tc_claimant_id` at `_session/task_claim.sh:106`).
   - The machine-id half is stable per box (`claimant_machine_id`, `claimant-id.sh:83`).
