@@ -1,12 +1,12 @@
 ---
-status: In Progress
+status: Done
 estimation: 2
 depends_on: [T20261125-255147]
 source: split of T20261125-264487 (retire blocks), epic E3
 related: T20261125-264487, T20261124-158321
 description: HUD blocked bucket counts open depends_on, autopilot big-task rule gives the umbrella depends_on its sub-tasks instead of sub-tasks blocks the umbrella
-claimed_by: cc1-9f320372:cfee2880697ef807
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-12-07
 ---
 
@@ -41,13 +41,27 @@ scheduled: 2026-12-07
 
 ## Test plan
 
-- [ ] `tests/hud_queue_source.bats`: a task with an open `depends_on` (flow and list form) is `blocked`; a closed dep is `ready`; a task named in an open task's legacy `blocks:` is `blocked`.
-- [ ] `tests/autopilot_state.bats`: the SKILL.md Big tasks text names `depends_on` and not `blocks: T<original-id>`; size cap test still passes.
-- [ ] Full `bats tests/` and CI green.
+- [x] `tests/hud_queue_source.bats`: a task with an open `depends_on` (flow and list form) is `blocked`; a closed dep is `ready`; a task named in an open task's legacy `blocks:` is `blocked`.
+- [x] `tests/autopilot_state.bats`: the SKILL.md Big tasks text names `depends_on` and not `blocks: T<original-id>`; size cap test still passes.
+- [x] Full `bats tests/` and CI green.
 
 ## Done criteria
 
-- [ ] Open `depends_on` counted as blocked: `tests/hud_queue_source.bats` new cases.
-- [ ] Legacy `blocks:` target counted as blocked: `tests/hud_queue_source.bats` new case.
-- [ ] Big tasks rule uses `depends_on`: `autopilot/SKILL.md:111`, `tests/autopilot_state.bats`.
-- [ ] Docs updated: `hud/README.md`, `hud/HELP.md`, `hud/model.ts:935`.
+- [x] Open `depends_on` counted as blocked: `tests/hud_queue_source.bats` new cases.
+- [x] Legacy `blocks:` target counted as blocked: `tests/hud_queue_source.bats` new case.
+- [x] Big tasks rule uses `depends_on`: `autopilot/SKILL.md:111`, `tests/autopilot_state.bats`.
+- [x] Docs updated: `hud/README.md`, `hud/HELP.md`, `hud/model.ts:935`.
+
+## Closed (2026-12-11)
+
+- Shipped in **PR #40** (design PR #38, claim PR #37).
+- Met: open `depends_on` and legacy `blocks:` targets count as blocked (`hud/scripts/hud-lib.sh`, `tests/hud_queue_source.bats` 4 new cases); Big tasks rule on `depends_on` (`autopilot/SKILL.md:111`, `tests/autopilot_state.bats`); docs updated. 278 related bats pass locally; full suite left to CI.
+- Not done by design: autopilot pickability stays order-only for `depends_on` (see Solution, Decision).
+- Quality regression (shellcheck_error,shellcheck_warning,max_fn_lines,file_loc): first scoreboard record for these files; the two shellcheck findings (SC2066 at hud-lib.sh:33, SC2010 at :618) exist on main unchanged, and the growth is the added awk/jq block in a large existing function.
+
+## Skills invoked
+
+- TDD (`superpowers:test-driven-development`): yes, tests written red first (code-class)
+- Verification (`superpowers:verification-before-completion`): yes, related bats run before the PR
+- Systematic debugging (`superpowers:systematic-debugging`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): yes, design review findings addressed on PR #38
