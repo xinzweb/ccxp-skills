@@ -1,7 +1,10 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: Conversation 2026-10-26 (i211), found during the PR #436 migration of T20260813-406012
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261026-665838: Finish /migrate-task live push half
