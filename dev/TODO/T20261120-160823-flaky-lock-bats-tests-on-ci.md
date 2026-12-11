@@ -1,9 +1,12 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: Job 1342 (n362): five PRs in a row needed bats reruns on 2026-11-20
 description: Two lock tests fail intermittently on the CI runner (ledger decision adds, autopilot state lock)
 type: bug
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261120-160823: Flaky lock bats tests on CI (ledger concurrent adds, autopilot state lock)
