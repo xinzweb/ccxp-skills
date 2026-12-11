@@ -5,6 +5,8 @@ scheduled: 2026-12-07
 source: owner message 2026-11-22 (job 1357)
 description: /hud help explains every HUD cell; /hud config shows the effective configuration
 type: feature
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
 ---
 
 # T20261122-212315: `/hud help [topic]` and a read-only `/hud config`
