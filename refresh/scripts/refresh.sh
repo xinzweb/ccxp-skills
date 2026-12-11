@@ -8,6 +8,8 @@ set -uo pipefail
 
 USAGE="usage: refresh.sh <T<id>|PR#|issue#> [--since <ref|date>] [--repo-root DIR] [--max-changes N]"
 
+REFRESH_SKILLS_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+
 function refresh-die() { echo "refresh: $*" >&2; exit "${2:-2}"; }
 
 # Text and last-touched timestamp for a PR or issue number via gh (PR first).
@@ -30,6 +32,9 @@ function refresh-baseline-from() {
   if c="$(git rev-parse --verify -q "${spec}^{commit}" 2>/dev/null)"; then
     printf '%s' "$c"; return
   fi
+  # a date must parse as one; a typo must not silently become HEAD
+  [ -n "$(date -d "$spec" +%s 2>/dev/null || date -j -f %Y-%m-%d "${spec%%[T ]*}" +%s 2>/dev/null)" ] \
+    || { echo "refresh: --since: not a commit or a date: $spec" >&2; return 2; }
   c="$(git rev-list -1 --before="$spec" HEAD 2>/dev/null)"
   [ -n "$c" ] || c="$(git rev-list --max-parents=0 HEAD | tail -1)"
   printf '%s' "$c"
@@ -70,11 +75,11 @@ function refresh-main() {
     [ -n "$base" ] || { base="$(git rev-parse HEAD)"; note=" (task file has no commits yet: baseline is HEAD)"; }
   elif [[ "$id" =~ ^[0-9]+$ ]]; then
     refresh-gh-item "$id"; kind="$REFRESH_KIND"; text="$REFRESH_TEXT"; ts="$REFRESH_TS"
-    base="$(refresh-baseline-from "$ts")"
+    base="$(refresh-baseline-from "$ts")" || exit $?
   else
     refresh-die "$USAGE"
   fi
-  [ -z "$since" ] || { base="$(refresh-baseline-from "$since")"; note=" (from --since $since)"; }
+  [ -z "$since" ] || { base="$(refresh-baseline-from "$since")" || exit $?; note=" (from --since $since)"; }
   [ -n "$base" ] || refresh-die "could not resolve a baseline commit" 3
 
   echo "## SINCE"
@@ -121,7 +126,7 @@ function refresh-main() {
   echo
   echo "## SKILLS"
   local f name desc
-  for f in */SKILL.md; do
+  for f in "$REFRESH_SKILLS_ROOT"/*/SKILL.md; do
     [ -e "$f" ] || continue
     name="$(sed -n 's/^name:[[:space:]]*//p' "$f" | head -1)"
     desc="$(sed -n 's/^description:[[:space:]]*//p' "$f" | head -1 | cut -c1-110)"
