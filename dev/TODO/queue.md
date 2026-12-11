@@ -104,3 +104,7 @@ reprioritize.
 - [T20261211-777743](T20261211-777743-ledger-scope-migrate.md): Ledger scope-migrate: backfill repo on legacy rows
 - [T20261211-336874](T20261211-336874-small-session-scoping-fixes.md): Small scoping fixes: idle wake, rule-book stamp, alerts duty owner, persona and terms locks
 - [T20261211-307689](T20261211-307689-profile-supports-multiple-concurrent-sessions.md): Profile supports multiple concurrent Claude Code sessions (session registry; ledger, bus, HUD scoping)
+- [T20261211-156876](T20261211-156876-drive-claim-pr-script.md): drive claim-pr.sh: claim branch, release-others, acquire, status-preserve
+- [T20261211-134169](T20261211-134169-address-pr-pr-sync-and-approve-trigger.md): address-pr: pr-sync.sh (§1.5 status and PR ref) and approve trigger decision
+- [T20261211-179014](T20261211-179014-ipm-skill-prose-to-scripts.md): ipm: survey (8 bash fences, 0 scripts) and first script
+- [T20261211-274104](T20261211-274104-ccxp-retro-skill-prose-to-scripts.md): ccxp and retro: survey (17 and 14 bash fences) and first script
