@@ -87,16 +87,20 @@ if [ -n "$leaving" ] && [ "$leaving" != "main" ] \
   if [ "${unmerged:-0}" -gt 0 ]; then
     open_pr="$(gh pr list --head "$leaving" --state open --json number,url \
       --jq '.[0] | select(.) | "#\(.number) \(.url)"' 2>/dev/null || true)"
-    unpushed=0
+    merged_pr="$(gh pr list --head "$leaving" --state merged --json number \
+      --jq '.[0].number // empty' 2>/dev/null || true)"
+    unpushed="$unmerged"
     if git rev-parse -q --verify "refs/remotes/origin/$leaving" >/dev/null; then
       unpushed="$(git rev-list --count "origin/$leaving..HEAD" 2>/dev/null || echo 0)"
-    else
-      unpushed="$unmerged"
     fi
     if [ -n "$open_pr" ]; then
       echo "Phase 0: WARNING: leaving branch '$leaving' with $unmerged commit(s) not on main; its open PR ${open_pr} is NOT merged. Drain it with /address-pr ${open_pr%% *}."
+    elif [ -n "$merged_pr" ]; then
+      :  # squash/rebase-merged PR: the work is on main
     elif [ "$unpushed" -gt 0 ]; then
       echo "Phase 0: WARNING: leaving branch '$leaving' with $unpushed unpushed commit(s) not on main (no open PR found). The branch stays local; push and open a PR or the work is stranded."
+    else
+      echo "Phase 0: WARNING: leaving branch '$leaving' with $unmerged commit(s) not on main and no open or merged PR found (or gh unavailable); confirm that work is not stranded."
     fi
   fi
 fi

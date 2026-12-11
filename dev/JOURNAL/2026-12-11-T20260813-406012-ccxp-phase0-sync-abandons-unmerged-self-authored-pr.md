@@ -73,14 +73,14 @@ to be abandoned.
 |---|---|---|
 | `ccxp/scripts/sync-and-prune-branches.sh` | step 1a | new guard before `git checkout main` |
 | `ccxp/SKILL.md` | Phase 0 bullets | documents the warning |
-| `tests/sync_and_prune_branches.bats` | tests 15-18 | regression tests |
+| `tests/sync_and_prune_branches.bats` | tests 15-20 | regression tests |
 
 ## Done criteria
 
 - [x] Open-PR branch warns and names `/address-pr`: `tests/sync_and_prune_branches.bats` test 15
 - [x] Unpushed no-PR branch warns: `tests/sync_and_prune_branches.bats` test 16
 - [x] Starting on main unchanged: `tests/sync_and_prune_branches.bats` test 17
-- [x] Rebase-merged branch not flagged: `tests/sync_and_prune_branches.bats` test 18
+- [x] Rebase-merged branch not flagged: `tests/sync_and_prune_branches.bats` tests 18-19
 - [x] Behaviour documented: `ccxp/SKILL.md` Phase 0 bullet
 
 ## Test plan
@@ -95,7 +95,7 @@ to be abandoned.
 ## Closed (2026-12-11)
 
 - Shipped in PR #129 (autopilot cycle job 911); CI evidence on the PR.
-- Met: all Done criteria above (tests 15-18 in `tests/sync_and_prune_branches.bats`).
+- Met: all Done criteria above (tests 15-20 in `tests/sync_and_prune_branches.bats`).
 - Quality regression (file_loc): +127 lines is the four new regression tests plus the guard block; no dead or duplicated code.
 - Follow-ups: none.
 
