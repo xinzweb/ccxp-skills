@@ -15,7 +15,7 @@ or config-driven via environment variables with no baked-in default.
 ## Install
 
 This repo is a Claude Code plugin *and* its own single-plugin marketplace,
-so `/plugin` can install all 61 skills in one step:
+so `/plugin` can install all 62 skills in one step:
 
 ```
 /plugin marketplace add xinzweb/ccxp-skills
@@ -137,6 +137,7 @@ Per-repo CI secret (set in each repo's GitHub settings, not locally):
 | `memory-to-skill` | Review the current clone's auto-memory, prune stale entries, codify recurring ones into a skill/doc/hook |
 | `rca` | Diagnose/classify/track root cause for a failed GitHub Actions run |
 | `labrun-rca` | RCA a failed run announced in Slack (permalink, channel id + ts, or run id), reply in the thread |
+| `refresh` | Report what changed since a task/PR/issue was last touched, which citations in it went stale, and which skills now fit it (report-only) |
 | `design-score` | Deterministic 0–100 structural score gating a design doc's Phase 2 → Phase 3 |
 | `quality-probe` | Measure code quality on a task's touched files, record to `dev/quality/metrics.jsonl` |
 | `journal-compact` | Compact a month of `dev/JOURNAL/` into a digest |
