@@ -29,7 +29,6 @@ reprioritize.
 - [T20260829-362863](T20260829-362863-solo-to-team-mode-conversion-checklist.md): Write the solo-mode → team-mode conversion checklist for any ccxp repo
 - [T20261014-144630](T20261014-144630-epic-skill-status-refresh-drive.md): /epic skill (status | refresh | drive)
 - [T20261016-360850](T20261016-360850-fix-chore-review-list-due-test-failure.md): Fix pre-existing failure in chore_review.bats "list-due" test
-- [T20261019-174788](T20261019-174788-multi-repo-worktree-dispatcher.md): Make the ccxp skillset multi-repo aware: a dispatcher/agent that works each task/PR in its own git worktree while all repos stay on main
 - [T20261020-260751](T20261020-260751-self-isolate-drive-address-pr-autopilot.md): Self-isolate ccxp-skills write-operations (worktree) inside /drive, /address-pr, /autopilot — not just at dispatcher level
 - [T20261020-131330](T20261020-131330-customer-support-skill-automate-full-support-issue-lifecycle.md): customer-support skill: automate the full lifecycle of a support issue (triage -> deliver)
 - [T20261021-337802](T20261021-337802-agent-memory-management.md): Agent memory management: durable dispatcher ledger/job registry, lesson capture, shared standing rules, and memory hygiene automation
@@ -89,3 +88,4 @@ reprioritize.
 - [T20261124-363815](T20261124-363815-hud-limit-cell-gap-coloring.md): HUD limit cell colored by the gap to runout
 - [T20261124-607534](T20261124-607534-retro-distill-pipeline-enforced-by.md): Retro distill pipeline: decisions to persona to skill to script
 - [T20261211-147747](T20261211-147747-support-p2-owner-decisions-q1-q2-q4-q5-q6-q11.md): owner decisions for support P2 reporter (Q1, Q2, Q4, Q5, Q6, Q11)
+- [T20261211-255564](T20261211-255564-worktree-lifecycle-convention-and-sweep.md): Worktree lifecycle convention and stale-worktree sweep
