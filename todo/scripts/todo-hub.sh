@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
 # todo-hub.sh — read-only cross-repo view of every member backlog (T20261210-756563).
 #
-# Reads the hub repo's dev/HUB.md (members + pins), finds each member's local
+# Reads the hub repo's dev/HUB.md (members + pins) from `origin/<default>` of the
+# hub clone (`git show`, so a clone that is behind origin still sees the latest
+# HUB.md), finds each member's local
 # clone through the repo registry (_repos), reads that clone's
 # `origin/<default>` dev/TODO with `git archive` (never the working tree, no
 # fetch, no checkout) and prints every open task: pins first in pin order, then
 # the rest by ascending task id (the date comes first in the id). Writes nothing.
 #
-#   todo-hub.sh [--hub <path>] [--json] [--limit N]
+#   todo-hub.sh [--hub <path>] [--worktree] [--json] [--limit N]
 #     --hub <path>  hub repo (default: TODO_QUEUE_DIR, else the /repo switch pointer, else this repo)
+#     --worktree    read dev/HUB.md from the hub's working tree (edit pins locally before pushing)
 #     --json        one JSON object {hub, members, warnings, tasks}; text output otherwise
 #     --limit N     text only: print the first N tasks, then a "... M more" line
 #
@@ -16,6 +19,10 @@
 #   ## Members   - owner/repo            optional local path hint: - owner/repo (path: ~/dir/repo)
 #   ## Pins      - repo:T<id>            optional note: - repo:T<id> — why   (repo = name or owner/repo)
 # Fenced code blocks and every other heading are ignored.
+#
+# HUB.md falls back to the working tree, with a note on stderr, only when the hub is not a
+# git repo or has no origin default ref. The script never fetches: it reads the last-fetched
+# origin (the HUD's detached, rate-limited fetch keeps that fresh); run `git fetch` to refresh.
 #
 # A member with no registry entry, a missing clone or no origin ref gets a
 # warning and is skipped; so does a pin that names a non-member or a task that
@@ -44,6 +51,27 @@ function hub-root() {
   top="$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null || true)"
   if [ -n "$top" ]; then dir="$top"; fi
   CDPATH='' cd -P -- "$dir" && pwd -P
+}
+
+# hub-source <hub> <worktree 0|1> <out-file> — writes dev/HUB.md to <out-file> and prints where it came from.
+# rc 0 ok | 2 no HUB.md (message on stderr). Falls back to the working tree (noted on stderr) only
+# when the hub is not a git repo or has no origin default ref.
+function hub-source() {
+  local hub="$1" wt="$2" out="$3" ref="" why=""
+  if [ "$wt" -eq 1 ]; then
+    [ -f "$hub/dev/HUB.md" ] || { printf 'todo-hub: no dev/HUB.md in %s working tree\n' "$hub" >&2; return 2; }
+    cp "$hub/dev/HUB.md" "$out"; return 0
+  fi
+  if ! hub-git "$hub" rev-parse --git-dir >/dev/null 2>&1; then why="$hub is not a git repo"
+  elif ! ref="$(hub-default-ref "$hub")"; then why="$hub has no origin/main or origin/master ref"
+  fi
+  if [ -n "$why" ]; then
+    printf 'todo-hub: %s; reading dev/HUB.md from the working tree\n' "$why" >&2
+    [ -f "$hub/dev/HUB.md" ] || { printf 'todo-hub: no dev/HUB.md in %s (pass --hub <path> or /repo switch to the hub repo)\n' "$hub" >&2; return 2; }
+    cp "$hub/dev/HUB.md" "$out"; return 0
+  fi
+  hub-git "$hub" show "$ref:dev/HUB.md" >"$out" 2>/dev/null \
+    || { printf 'todo-hub: no dev/HUB.md on %s in %s (git fetch, pass --hub <path>, or --worktree for the local file)\n' "$ref" "$hub" >&2; return 2; }
 }
 
 # hub-parse <file> — TSV on stdout: `M<TAB>owner/repo<TAB>hint`, `P<TAB>repo<TAB>T<id><TAB>note`,
@@ -273,23 +301,24 @@ function hub-render() {
 }
 
 function todo-hub-main() {
-  local hub_arg="" json=0 limit=0 hub scratch rc=0 file
+  local hub_arg="" json=0 limit=0 wt=0 hub scratch rc=0 file
   while [ $# -gt 0 ]; do
     case "$1" in
       --hub) [ $# -ge 2 ] || { printf 'usage: --hub needs a path\n' >&2; return 2; }; hub_arg="$2"; shift ;;
       --json) json=1 ;;
+      --worktree) wt=1 ;;
       --limit) [[ "${2:-}" =~ ^[0-9]+$ ]] || { printf 'usage: --limit needs a non-negative integer\n' >&2; return 2; }; limit="$2"; shift ;;
-      *) printf 'usage: todo-hub.sh [--hub <path>] [--json] [--limit N]\n' >&2; return 2 ;;
+      *) printf 'usage: todo-hub.sh [--hub <path>] [--worktree] [--json] [--limit N]\n' >&2; return 2 ;;
     esac
     shift
   done
   command -v jq >/dev/null 2>&1 || { printf 'todo-hub: jq is required\n' >&2; return 2; }
   hub="$(hub-root "$hub_arg")" || return 2
-  file="$hub/dev/HUB.md"
-  [ -f "$file" ] || { printf 'todo-hub: no dev/HUB.md in %s (pass --hub <path> or /repo switch to the hub repo)\n' "$hub" >&2; return 2; }
   scratch="$(mktemp -d "${TMPDIR:-/tmp}/todo-hub.XXXXXX")"
   # shellcheck disable=SC2064  # expand now: $scratch is local and gone when the EXIT trap fires
   trap "rm -rf '$scratch'" EXIT
+  file="$scratch/HUB.md"
+  hub-source "$hub" "$wt" "$file" || return 2
   hub-parse "$file" >"$scratch/parsed.tsv"
   hub-load-members <(awk -F'\t' '$1 == "M"' "$scratch/parsed.tsv") "$scratch" || rc=$?
   [ "$rc" -eq 0 ] || return "$rc"

@@ -44,6 +44,7 @@ write_hub() { # members and pins passed as heredoc on stdin
   cat >"$ROOT/hub/dev/HUB.md"
   git -C "$ROOT/hub" add -A
   git -C "$ROOT/hub" commit -q -m hub --allow-empty
+  git -C "$ROOT/hub" update-ref refs/remotes/origin/main HEAD
 }
 
 setup() {
@@ -366,4 +367,42 @@ MD
   run bash "$SCRIPT"
   [[ "$output" == *"this status text is far"*"…"* ]]
   [[ "$output" != *"characters in total"* ]]
+}
+
+@test "reads HUB.md from origin when the hub working tree is behind" {
+  git -C "$ROOT/hub" reset -q --hard HEAD~1
+  [ ! -f "$ROOT/hub/dev/HUB.md" ]
+  run bash "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"beta first"* ]]
+  run bash "$SCRIPT" --worktree
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"no dev/HUB.md"* ]]
+}
+
+@test "--worktree reads the local file, not origin" {
+  printf '## Members\n\n- acme/alpha\n' >"$ROOT/hub/dev/HUB.md"
+  run bash "$SCRIPT" --worktree
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"alpha second"* ]]
+  [[ "$output" != *"beta first"* ]]
+  run bash "$SCRIPT"
+  [[ "$output" == *"beta first"* ]]
+}
+
+@test "falls back to the working tree with a note when the hub has no origin ref" {
+  git -C "$ROOT/hub" update-ref -d refs/remotes/origin/main
+  git -C "$ROOT/hub" symbolic-ref -d refs/remotes/origin/HEAD
+  run bash "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"reading dev/HUB.md from the working tree"* ]]
+  [[ "$output" == *"beta first"* ]]
+}
+
+@test "a hub that is not a git repo reads the working tree" {
+  mkdir -p "$ROOT/plain/dev"
+  cp "$ROOT/hub/dev/HUB.md" "$ROOT/plain/dev/HUB.md"
+  run bash "$SCRIPT" --hub "$ROOT/plain"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"not a git repo"* ]]
 }
