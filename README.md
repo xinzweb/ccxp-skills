@@ -244,6 +244,11 @@ repo — it's a real checkout, not a read-only cache. When ready, commit +
 push here; other machines pick up changes with `git pull`, or with
 `/plugin update ccxp-skills` where the repo is installed as a plugin.
 
+Run the bats suite through `.github/scripts/run-bats.sh tests/*.bats ...`
+(needs GNU `parallel`). It picks a bounded `--jobs` count: locally
+`min(cpus/2, RAM/768 MB, 4)`, on CI (`CI=true`) 4. Override with
+`BATS_JOBS=<n>` (clamped to 4; `BATS_JOBS_FORCE=1` lifts the clamp).
+
 `.claude-plugin/plugin.json` declares `"skills": "."`, so the plugin's
 skill root is the repo root rather than a `skills/` subdirectory. That is
 deliberate: each skill sits beside the shared libs (`_gh/`, `_session/`,
