@@ -7,7 +7,7 @@ related: T20261124-177980, T20261124-112157, T20261124-158321, T20261124-320024
 description: Retire the blocks frontmatter field; depends_on is the only authored relation and dependants are derived from its inverse
 claimed_by: cc1-50ac6891:106b09463f085cb8
 claimed_role: interactive
-scheduled: 2026-11-30
+scheduled: 2026-12-07
 ---
 
 # T20261125-264487: Retire `blocks`, keep only `depends_on`

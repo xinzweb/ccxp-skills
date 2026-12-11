@@ -1,6 +1,6 @@
 ---
 status: In Progress
-scheduled: 2026-10-19
+scheduled: 2026-12-07
 estimation: 2
 source: follow-up of T20261021-266225 (design decision: no cron in the skill PR)
 related: T20261021-266225

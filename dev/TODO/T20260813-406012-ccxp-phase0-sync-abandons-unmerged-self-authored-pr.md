@@ -2,7 +2,7 @@
 estimation: 1
 # estimation was "30m" (duration buckets retired, T20260924-232855)
 status: Open
-scheduled: 2026-08-10
+scheduled: 2026-12-07
 source: Retro 2026-08-13
 ---
 

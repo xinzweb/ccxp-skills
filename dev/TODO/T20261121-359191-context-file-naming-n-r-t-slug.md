@@ -1,6 +1,6 @@
 ---
 status: In Progress
-scheduled: 2026-11-23
+scheduled: 2026-12-07
 estimation: 2
 source: owner request 2026-11-21 (decision d142), job 1353
 description: Context files are named n<k>-r<job>-t<taskid>-<slug>.md; update every place the format is captured

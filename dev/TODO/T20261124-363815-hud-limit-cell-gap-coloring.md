@@ -1,5 +1,6 @@
 ---
 status: Review
+scheduled: 2026-12-07
 estimation: 1
 source: Owner chat 2026-11-24 (job 1523, decisions d166 and d167)
 related: T20261124-168446

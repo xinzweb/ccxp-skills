@@ -1,5 +1,6 @@
 ---
 status: In Progress
+scheduled: 2026-12-07
 estimation: 2
 source: Conversation 2026-10-28 (i283)
 description: Persist the dispatcher's open Needs input / Needs your action items and ref counters in the HUD ledger

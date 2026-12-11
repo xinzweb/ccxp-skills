@@ -6,7 +6,7 @@ type: feature
 description: /todo sweep Phase 2 derives queue order violations from depends_on (legacy Blocked by and blocks read as a fallback), cycles reported and never applied
 claimed_by: cc1-50ac6891:3259fb54c60ab149
 claimed_role: interactive
-scheduled: 2026-11-23
+scheduled: 2026-12-07
 ---
 
 # T20261126-213289: `/todo sweep` orders queue.md by depends_on

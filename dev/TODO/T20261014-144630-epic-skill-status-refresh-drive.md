@@ -6,7 +6,7 @@ related: [T20261012-333879]
 description: New /epic skill — status, refresh, and a sequential epic-driven /drive loop
 claimed_by: cc1-50ac6891:e68b46eab14758b1
 claimed_role: interactive
-scheduled: 2026-10-12
+scheduled: 2026-12-07
 ---
 
 # T20261014-144630: /epic skill (status | refresh | drive)

@@ -1,5 +1,6 @@
 ---
 status: Review
+scheduled: 2026-12-07
 estimation: 1
 source: owner request, this conversation, 2026-11-24
 description: /hud details becomes one labeled row per section (SESSION, BUILD, SUPPORT, WORK, QUEUE, RELEASE)

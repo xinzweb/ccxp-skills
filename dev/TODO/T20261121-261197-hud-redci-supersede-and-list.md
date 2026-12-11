@@ -1,7 +1,7 @@
 ---
 status: Review
 estimation: 2
-scheduled: 2026-11-16
+scheduled: 2026-12-07
 source: owner message 2026-11-21 (job 1355)
 description: HUD red-CI cell counts superseded failures; add a list subcommand to see the unhandled runs
 type: bug

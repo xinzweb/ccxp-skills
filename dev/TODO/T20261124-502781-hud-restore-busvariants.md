@@ -1,7 +1,7 @@
 ---
 status: Review
 estimation: 1
-scheduled: 2026-11-24
+scheduled: 2026-12-07
 source: release 6.6.0 gate (job 1492)
 description: Restore the busVariants export that the alerts-cell removal deleted from hud/model.ts
 type: bug
