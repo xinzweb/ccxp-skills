@@ -1,9 +1,12 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: owner request in conversation, 2026-12-11
 type: feature
 description: /inbox-clean learns owner-defined inbox rules (private profile file), applies them first, proposes new ones
+claimed_by: cc1-50ac6891:bea21729d09ce1d2
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261211-188420: /inbox-clean owner-defined inbox rules
