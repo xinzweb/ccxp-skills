@@ -4,6 +4,7 @@ estimation: 3
 type: feature
 source: Owner chat 2026-12-11; dispatcher filed it (assumed yes)
 related: T20261207-281855
+depends_on: [T20261211-307689]
 description: Let several live Claude Code sessions on one profile use the bus, each with its own address
 ---
 
@@ -28,6 +29,23 @@ description: Let several live Claude Code sessions on one profile use the bus, e
 - **C. Built-in messaging for same-profile, bus cross-profile only**
   - Same-profile sessions use ListAgents/SendMessage.
   - The second session's bus is switched to read-only rather than off.
+
+## Impact of the profile multi-session design (T20261211-307689)
+
+- The umbrella adds a per-session registry (`ccxp-sessions/`, one record per live session: id, label from the repo name, repo, cwd, pid, last_seen). The bus should read it instead of keeping its own one-pid-per-name entry in `agents.json` (`_bus/bus.sh:195-217`).
+- Mapping of the options onto the registry:
+  - **A** becomes "bus address = `profile/session label`" (`home/ccxp-skills`, `home/pointer`); labels and the two-sessions-one-repo suffix come from the registry, not from the bus. Recommended by the design.
+  - **B** (shared inbox) conflicts with repo-scoped sessions: a note for one repo could be consumed by the other session. Not recommended.
+  - **C** (built-in messaging, bus read-only in the second session) leaves the reported bug in place and depends on ListAgents reaching the other session. Fallback only.
+- The one-live-session check (`_bus/bus.sh:204-206`) turns into "this label is held by a live pid", which the registry's label allocation already answers.
+- Bare `--to home` is the main open point; the design suggests the profile's oldest live session ("primary") as default.
+- Order: registry sub-task first, then this task (it is sub-task 5 of the umbrella); `T20261211-307689` lists the others.
+
+### Owner decisions (not decided here)
+
+- Is option A chosen?
+- What does a bare profile name mean with several live sessions: the primary, all sessions (broadcast), or refuse and list the labels?
+- Label rule when two sessions share one repo: numeric suffix (design default), worktree name, or pid.
 
 ## Consequences to cover
 
