@@ -64,6 +64,8 @@ ledger.sh decision review [--scope <s>] [--json]
 - **Record** only when the owner's own typed words set: a standing rule, a constraint, a choice between options, or a correction that changes what the agent does next. Quote the owner, write the one-line meaning, set the scope, add the context path when there is one.
 - **Never** infer a decision, and never record pasted text, logs, tool or job output, job reports, one-off task instructions or secrets. When unsure, ask `record this as a decision?` first.
 - **Show** each new ref in the reply (`noted: d3 ...`) so the owner can correct it with `retire` or `supersede`.
+- **Review**: relay the review block from `add`/`supersede` in one short list; retire or consolidate ONLY with the owner's approval (`decision review` checks all active ones). Paste the `Decisions: N active ...` line `reply` adds before `Ledger:`.
+- **Rule book export**: when a `Rule book export pending` note appears, dispatch ONE job running `rulebook-pending.sh export` (see `rulebook.md`), then tell the owner.
 - **Read** with `decision list` at session start, after a compaction or restart (with the ledger reconcile) and before dispatching a job in an area an active decision covers. Quote those decisions, with refs, into the job prompt's limits: subagents never see the file.
 
 ## Examples
