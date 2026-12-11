@@ -203,7 +203,7 @@ migrate-task() {
   if [ -d "$target_arg" ]; then
     target_dir="$target_arg"
   elif target_dir="$(todo-resolve-repo "$target_arg")"; then
-    : # a registry name / alias / owner/name, matched by repo-resolve (T20261101-115518)
+    echo "migrate-task: target resolved to $target_dir" >&2  # a registry name / alias / owner/name, matched by repo-resolve (T20261101-115518)
   else
     echo "migrate-task: remote target-repo slugs require 'gh' and a real clone — not exercised in this fixture path" >&2
     return 4

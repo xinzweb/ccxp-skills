@@ -250,6 +250,7 @@ function queue_op_main() {
     local resolved
     resolved="$(todo-resolve-repo "$REPO")" || qo_die 2 "no such directory or repo: $REPO"
     REPO="$resolved"
+    printf 'queue-op.sh: --repo resolved to %s\n' "$REPO" >&2
   fi
   REPO="$(cd "$REPO" && pwd)"
 
