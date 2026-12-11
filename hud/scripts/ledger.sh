@@ -631,6 +631,11 @@ decisions-update-locked() {
   decisions-render-file
 }
 
+# Mark the customer rule book export pending (no-op without a configured rule book; best-effort, never fails the write).
+decisions-rulebook-mark() {
+  bash "$(dirname "${BASH_SOURCE[0]}")/../../agent-pairing/scripts/rulebook-pending.sh" mark --decisions "$(decisions-file)" >/dev/null 2>&1 || true
+}
+
 # Rewrite ccxp-decisions.md from the current file (no file, nothing to render). Best-effort.
 decisions-render-file() {
   local f md tmp; f=$(decisions-file); [[ -f "$f" ]] || return 0
@@ -854,6 +859,7 @@ ledger-decision() {
       decisions-update '.counter += 1 | .decisions += [{ref: ("d" + (.counter | tostring)), text: $t, quote: $q, scope: $s,
           context: $c, source: $src, enforced_by: $enf, added_at: $now, status: "active", superseded_by: "", reason: "", closed_at: ""}]' \
         --arg t "$text" --arg q "$QUOTE" --arg s "${SCOPE:-global}" --arg c "$CTX" --arg src "$SRC" --arg enf "$ENF" || return 1
+      decisions-rulebook-mark
       jq -r '.decisions[-1].ref' <<<"$DECISIONS_LAST"
       decisions-review-after ;;
     supersede)
@@ -871,6 +877,7 @@ ledger-decision() {
         | .decisions += [{ref: $new, text: $t, quote: $q, scope: (if $hs then $s else $old.scope end),
             context: $c, source: $src, enforced_by: $enf, added_at: $now, status: "active", superseded_by: "", reason: "", closed_at: ""}]' \
         --arg r "$r" --arg t "$text" --arg q "$QUOTE" --arg s "$SCOPE" --argjson hs "$HAVE_SCOPE" --arg c "$CTX" --arg src "$SRC" --arg enf "$ENF" || return 1
+      decisions-rulebook-mark
       jq -r '.decisions[-1].ref' <<<"$DECISIONS_LAST"
       decisions-review-after ;;
     enforce) # enforce <ref> [<path or task id>]: record (or, with no target, clear) what enforces the decision
@@ -895,6 +902,7 @@ ledger-decision() {
       [[ "$st" == active ]] || { echo "ledger: $r is already $st" >&2; return 1; }
       decisions-update '.decisions |= map(if .ref == $r then .status = "retired" | .reason = $why | .closed_at = $now else . end)' \
         --arg r "$r" --arg why "$reason" || return 1
+      decisions-rulebook-mark
       printf '%s\n' "$r" ;;
     list)
       ledger-args "$@" || return 2
