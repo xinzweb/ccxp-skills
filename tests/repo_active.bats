@@ -161,6 +161,40 @@ setup() {
   [ "$(printf '%s' "$out" | jq -r '.queue.active_repo')" = "there" ]
 }
 
+@test "HUD identity cells follow the pointer (read-only) and fall back to cwd when it is cleared or stale" {
+  command -v jq >/dev/null || skip "jq"
+  git -C "$ROOT/there" checkout -q -b other-branch
+  git -C "$ROOT/here" checkout -q -b here-branch
+  printf 'x\n' >>"$ROOT/there/dev/TODO/queue.md"   # one dirty tracked file in the pointed clone
+  head_there="$(git -C "$ROOT/there" rev-parse HEAD)"
+  cd "$ROOT/here"
+  hud() { printf '{"cwd":"%s","queue_source":"working-tree"}' "$ROOT/here" | bash "$REPO_ROOT/hud/scripts/hud-data.sh"; }
+  out="$(hud)"
+  [ "$(printf '%s' "$out" | jq -r '.active_repo')" = "null" ]
+  [ "$(printf '%s' "$out" | jq -r '.branch')" = "here-branch" ]
+  [ "$(printf '%s' "$out" | jq -r '.repo')" = "here" ]
+  [ "$(printf '%s' "$out" | jq -r '.dirty')" = "0" ]
+  bash "$REPOS" switch there >/dev/null
+  out="$(hud)"
+  [ "$(printf '%s' "$out" | jq -r '.active_repo')" = "there" ]
+  [ "$(printf '%s' "$out" | jq -r '.branch')" = "other-branch" ]
+  [ "$(printf '%s' "$out" | jq -r '.repo')" = "there" ]
+  [ "$(printf '%s' "$out" | jq -r '.repo_root')" = "$ROOT/there" ]
+  [ "$(printf '%s' "$out" | jq -r '.dirty')" = "1" ]
+  [ "$(printf '%s' "$out" | jq -r '.cwd')" = "$ROOT/here" ]
+  # read-only: neither clone moved
+  [ "$(git -C "$ROOT/there" rev-parse HEAD)" = "$head_there" ]
+  [ "$(git -C "$ROOT/there" symbolic-ref --short HEAD)" = "other-branch" ]
+  [ "$(git -C "$ROOT/here" symbolic-ref --short HEAD)" = "here-branch" ]
+  bash "$REPOS" switch --clear >/dev/null
+  [ "$(hud | jq -r '.active_repo')" = "null" ]
+  bash "$REPOS" switch there >/dev/null
+  mv "$ROOT/there" "$ROOT/gone"
+  out="$(hud)"
+  [ "$(printf '%s' "$out" | jq -r '.active_repo')" = "null" ]
+  [ "$(printf '%s' "$out" | jq -r '.branch')" = "here-branch" ]
+}
+
 @test "dispatcher and skill docs name the pointer and never tell the user to cd" {
   grep -q 'repos.sh active' "$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
   grep -q 'Active repo' "$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"

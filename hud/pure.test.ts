@@ -22,6 +22,7 @@ const BASE = {
   head: '',
   dirty: 0 as number | null,
   gh_account: null as string | null,
+  active_repo: null as string | null,
   autopilot: null as any,
   ledger: { running: [{ job: 230, title: 'fix hud' }], lifetime_jobs: 230, parked: [{ id: 'k1' }, { id: 'k2' }, { id: 'k3' }], next_job: 231, updated_at: '' },
   ci: { state: 'failing', at: RUN_AT },
@@ -464,6 +465,21 @@ test('parseHelper: repo identity fields; main\'s `repo` string is untouched, mis
 test('repo cell: owner/name @ branch; the slug wins over the plain name, which is the fallback', async () => {
   expect(repoCell({ repo_slug: 'acme/widgets', branch: 'main' })).toBe('acme/widgets @ main')
   expect(repoCell({ repo_slug: null, repo: 'widgets', branch: 'main' })).toBe('widgets @ main')
+})
+
+test('parseHelper: active_repo is the switched clone name, absent or empty means the cwd clone', async () => {
+  expect(parseHelper(JSON.stringify({ ...BASE, active_repo: 'synxdb-team' }))!.active_repo).toBe('synxdb-team')
+  expect(parseHelper(JSON.stringify(BASE))!.active_repo).toBeNull()
+  expect(parseHelper(JSON.stringify({ ...BASE, active_repo: '' }))!.active_repo).toBeNull()
+})
+
+test('repo cell: a /repo switch pointer shows the marker, wide forms say (switched), narrow ones keep the glyph', async () => {
+  const h = { repo_slug: 'acme/team', branch: 'main', active_repo: 'team' }
+  expect(repoCell(h)).toBe('⇄ acme/team (switched) @ main')
+  expect(repoCell({ ...h, gh_account: 'work-user' })).toBe('⇄ acme/team (switched) @ main (work-user)')
+  expect(repoCell(h, {}, 22)).toMatch(/^⇄ /)
+  expect(repoCell({ ...h, active_repo: null })).toBe('acme/team @ main')
+  expect(repoCell({ repo_slug: 'a/b', branch: 'main' })).not.toContain('⇄')
 })
 
 test('repo cell: * marks a dirty tree (1 and 99 alike), a clean or unknown tree has none', async () => {

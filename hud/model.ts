@@ -327,6 +327,7 @@ export function parseHelper(stdout: string): HelperData | null {
     head: str(r.head),
     dirty: typeof r.dirty === 'number' && Number.isFinite(r.dirty) ? r.dirty : null,
     gh_account: strOrNull(r.gh_account),
+    active_repo: strOrNull(r.active_repo),
     behind,
     autopilot,
     ap_config,
@@ -814,8 +815,9 @@ function behindSegs(b: Behind | null, withAhead: boolean): Seg[] {
 
 /**
  * The repo cell, most to least detail:
- * `[→ ]owner/name @ branch[ ↑ahead][ ↓behind]* (wt X) (account) (root: X)`. It follows the session cwd (the helper is
- * run for it). `→` leads for a couple of refreshes after the working repo changed; `(root: X)` shows
+ * `[→ ][⇄ ]owner/name[ (switched)] @ branch[ ↑ahead][ ↓behind]* (wt X) (account) (root: X)`. It follows the session cwd (the helper is
+ * run for it, unless the `/repo switch` pointer names another clone: then the helper describes that clone and `⇄ ` leads,
+ * with ` (switched)` after the name in the two widest forms). `→` leads for a couple of refreshes after the working repo changed; `(root: X)` shows
  * when a shell cd left the session root; a detached HEAD reads `detached <sha>`; `↑N ↓M` = commits ahead of and behind the
  * remote (warning colour from BEHIND_WARN behind; the narrow forms keep only `↓M`); `*` = changed
  * tracked files. Shrinking drops the worktree, then the account, then shortens the names, last the branch.
@@ -827,10 +829,13 @@ function repoVariants(snap: Snapshot): Variants | null {
   const root = snap.sessionRoot && h.cwd && !isWithin(h.cwd, snap.sessionRoot) ? baseName(snap.sessionRoot) : ''
   const dirty = h.dirty !== null && h.dirty > 0
   const where = h.branch || (h.head ? `detached ${h.head}` : '')
-  const build = (o: { name: number; slug: boolean; branch: number; wt: boolean; acct: boolean; root: number; gap?: 'both' | 'behind' }): Seg[] => {
+  const switched = !!h.active_repo
+  const build = (o: { name: number; slug: boolean; branch: number; wt: boolean; acct: boolean; root: number; gap?: 'both' | 'behind'; sw?: boolean }): Seg[] => {
     const segs: Seg[] = []
     if (snap.moved) segs.push({ text: '→ ', color: 'suggestion', bold: true })
+    if (switched) segs.push({ text: '⇄ ', color: 'suggestion', bold: true })
     segs.push({ text: truncate(o.slug ? full : baseName(full) || full, o.name), bold: true })
+    if (switched && o.sw) segs.push({ text: ' (switched)', color: 'suggestion' })
     if (where && o.branch > 0) segs.push({ text: ` @ ${truncate(where, o.branch)}` })
     if (o.gap && h.branch) segs.push(...behindSegs(h.behind, o.gap === 'both'))
     if (dirty) segs.push({ text: '*', color: 'warning' })
@@ -840,8 +845,8 @@ function repoVariants(snap: Snapshot): Variants | null {
     return segs
   }
   const all = [
-    build({ name: 48, slug: true, branch: 40, wt: true, acct: true, root: 20, gap: 'both' }),
-    build({ name: 48, slug: true, branch: 40, wt: false, acct: true, root: 20, gap: 'both' }),
+    build({ name: 48, slug: true, branch: 40, wt: true, acct: true, root: 20, gap: 'both', sw: true }),
+    build({ name: 48, slug: true, branch: 40, wt: false, acct: true, root: 20, gap: 'both', sw: true }),
     build({ name: 48, slug: true, branch: 40, wt: false, acct: false, root: 20, gap: 'both' }),
     build({ name: 24, slug: false, branch: 24, wt: false, acct: false, root: 20, gap: 'both' }),
     build({ name: 16, slug: false, branch: 14, wt: false, acct: false, root: 10, gap: 'behind' }),
