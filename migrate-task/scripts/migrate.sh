@@ -143,6 +143,100 @@ mt-task-title() {
   ' "$file"
 }
 
+# --- staged copy (shared by --dry-run and the live push) --------------------
+
+# mt-stage-copy <source-file> <staged-file> — copy the task, strip target-repo:/
+# target-path:, then genericize (or refuse on) internal identifiers
+# (T20260919-231319). Exit 9 when the identifier check refuses.
+#
+# --no-own-repo-exclusion is REQUIRED: cwd is the SOURCE repo being migrated
+# OUT of, so lint_identifiers.py's default own-slug exclusion would suppress
+# the one hit this check exists to catch (found in review of PR #104).
+mt-stage-copy() {
+  local source_file="$1" staged="$2" lint_id_script
+  cp "$source_file" "$staged"
+  mt-fm-delete "$staged" target-repo
+  mt-fm-delete "$staged" target-path
+  lint_id_script="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/repo-conventions/scripts/lint_identifiers.py"
+  if command -v python3 >/dev/null 2>&1 && [ -f "$lint_id_script" ]; then
+    if ! python3 "$lint_id_script" --changed "$staged" --fix --no-own-repo-exclusion; then
+      echo "migrate-task: internal-identifier check refused the staged copy (see output above) — disposition the finding(s), then retry" >&2
+      return 9
+    fi
+  fi
+  return 0
+}
+
+# --- live destination landing (Solution step 6) -----------------------------
+
+# mt-land-destination <source-file> <target-dir> <id> <slug> <title> <target-blocks>
+# Add-before-remove: land the task in the TARGET repo only (branch
+# t<id>-migrate-in, commit, push, PR). Works in a fresh ephemeral clone of the
+# target's origin, never in <target-dir> itself (it may be a live session's
+# working tree; <target-dir> is read only for its origin URL). Prints the PR URL.
+# Exit: 0 ok; 9 identifier refusal; 10 no origin / clone failed; 5 collision in
+# the fresh clone; 11 destination branch already pushed; 12 lint_tasks rejected;
+# 13 push or PR creation failed. Source side (step 7) is NOT touched here.
+mt-land-destination() {
+  local source_file="$1" target_dir="$2" task_id="$3" slug="$4" title="$5" target_blocks="$6"
+  local url branch clone rc=0
+  branch="t${task_id#T}-migrate-in"
+  url="$(git -C "$target_dir" remote get-url origin 2>/dev/null)" || {
+    echo "migrate-task: target $target_dir has no 'origin' remote — cannot push" >&2
+    return 10
+  }
+  clone="$(mktemp -d "${TMPDIR:-/tmp}/migrate-in-${task_id}.XXXXXX")"
+  mt-land-in-clone "$source_file" "$url" "$task_id" "$slug" "$title" "$target_blocks" "$branch" "$clone" || rc=$?
+  rm -rf "$clone"
+  return "$rc"
+}
+
+mt-land-in-clone() {
+  local source_file="$1" url="$2" task_id="$3" slug="$4" title="$5" target_blocks="$6" branch="$7" clone="$8"
+  local out pr_url lint_tasks
+  if ! git clone -q "$url" "$clone/repo" 2>/dev/null; then
+    echo "migrate-task: could not clone target origin $url" >&2
+    return 10
+  fi
+  local repo="$clone/repo"
+  if out="$(mt-collision-check "$repo/dev" "$task_id")"; then :; else
+    echo "migrate-task: $out" >&2
+    return 5
+  fi
+  if git -C "$repo" ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; then
+    echo "migrate-task: branch $branch already exists on target origin — a prior run may have opened the PR; resolve it first" >&2
+    return 11
+  fi
+  git -C "$repo" checkout -q -b "$branch"
+  mkdir -p "$repo/dev/TODO"
+  mt-stage-copy "$source_file" "$repo/dev/TODO/$slug" || return $?
+  lint_tasks="$repo/repo-conventions/scripts/lint_tasks.py"
+  if [ -f "$lint_tasks" ] && command -v python3 >/dev/null 2>&1; then
+    if ! (cd "$repo" && python3 "$lint_tasks" --changed "dev/TODO/$slug"); then
+      echo "migrate-task: target's lint_tasks.py rejected the migrated file" >&2
+      return 12
+    fi
+  fi
+  [ -f "$repo/dev/TODO/queue.md" ] || : > "$repo/dev/TODO/queue.md"
+  mt-queue-insert "$repo/dev/TODO/queue.md" "$task_id" "$slug" "$title" "$target_blocks"
+  git -C "$repo" add dev/TODO
+  if ! git -C "$repo" commit -q -m "docs(tasks): migrate in ${task_id}" -m "Moved from another repo via /migrate-task." ; then
+    echo "migrate-task: commit failed in the target clone (git identity configured?)" >&2
+    return 13
+  fi
+  if ! git -C "$repo" push -q origin "$branch" 2>&1; then
+    echo "migrate-task: push to target origin failed" >&2
+    return 13
+  fi
+  if ! pr_url="$(cd "$repo" && gh pr create --head "$branch" \
+      --title "docs(tasks): migrate in ${task_id}" \
+      --body "Adds ${task_id} (${title}) to dev/TODO/ and queue.md, migrated via /migrate-task.")"; then
+    echo "migrate-task: branch $branch pushed but 'gh pr create' failed — open the PR by hand" >&2
+    return 13
+  fi
+  printf '%s\n' "$pr_url"
+}
+
 # --- orchestrator ------------------------------------------------------------
 
 # migrate-task <task-id> <target-repo> [--dry-run]
@@ -243,32 +337,7 @@ migrate-task() {
     # shellcheck disable=SC2064  # intentional: expand the paths now, not at trap time
     trap "rm -f '$staged' '$queue_before' '$queue_after'" EXIT
 
-    cp "$source_file" "$staged"
-    mt-fm-delete "$staged" target-repo
-    mt-fm-delete "$staged" target-path
-
-    # T20260919-231319: genericize any known internal identifier in the
-    # staged copy (substituting a mapped placeholder), or refuse outright
-    # when a hit has no safe replacement — never land an unmapped internal
-    # identifier in the target repo silently. This is the only "land
-    # destination" code path that exists today (the live, non-dry-run flow
-    # below is an unimplemented stub) — see the design task's Solution #6.
-    #
-    # --no-own-repo-exclusion is REQUIRED here: this script's cwd is the
-    # SOURCE repo being migrated OUT of ($source_repo_root above), so
-    # lint_identifiers.py's default repo_path "." would resolve own_slug to
-    # that SOURCE repo -- exactly the repo an operator would list in
-    # INTERNAL_PRIVATE_REPOS. Without this flag, the own-slug exclusion
-    # would silently suppress the one hit this check exists to catch (a
-    # real bug caught in independent review of PR #104, fixed before merge).
-    local lint_id_script
-    lint_id_script="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/repo-conventions/scripts/lint_identifiers.py"
-    if command -v python3 >/dev/null 2>&1 && [ -f "$lint_id_script" ]; then
-      if ! python3 "$lint_id_script" --changed "$staged" --fix --no-own-repo-exclusion; then
-        echo "migrate-task: internal-identifier check refused the staged copy (see output above) — disposition the finding(s), then retry" >&2
-        return 9
-      fi
-    fi
+    mt-stage-copy "$source_file" "$staged" || return $?
 
     echo "=== would add to ${target_dir}/dev/TODO/${slug} ==="
     diff -u /dev/null "$staged" || true
@@ -291,8 +360,7 @@ migrate-task() {
     return 0
   fi
 
-  echo "migrate-task: live (non-dry-run) mode opens real branches/PRs — not exercised in unit tests" >&2
-  return 8
+  mt-land-destination "$source_file" "$target_dir" "$task_id" "$slug" "$title" "$target_blocks"
 }
 
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
