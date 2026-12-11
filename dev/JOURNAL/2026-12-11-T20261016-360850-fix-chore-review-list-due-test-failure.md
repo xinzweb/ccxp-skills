@@ -1,9 +1,9 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: T20261016-316464 (discovered while verifying zero-behavior-change on the test_helper extraction)
-claimed_by: cc1-9f320372:cfee2880697ef807
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-12-07
 ---
 
@@ -49,16 +49,30 @@ scheduled: 2026-12-07
 
 ## Test plan
 
-- [ ] `bats tests/chore_review.bats` passes in full, including the
+- [x] `bats tests/chore_review.bats` passes in full, including the
   "selects a row >= 1 iteration old" test
-- [ ] Confirm whether this also fails in CI today (check the most recent
+- [x] Confirm whether this also fails in CI today (check the most recent
   `bats` GitHub Actions run's full log, not just overall pass/fail, since a
   suite-level failure should already be visible if this test is red there
   too)
 
 ## Done criteria
 
-- [ ] `tests/chore_review.bats` line 38's assertion passes —
+- [x] `tests/chore_review.bats` line 38's assertion passes —
   `bats tests/chore_review.bats`
-- [ ] Root cause documented (date-math bug vs. OS-specific `date` flag
+- [x] Root cause documented (date-math bug vs. OS-specific `date` flag
   gap vs. fixture issue)
+
+## Closed (2026-12-11)
+
+- Closed with evidence, no code change: on current main (`92a12d7`), `bats tests/chore_review.bats` passes 9/9 serially (3 repeat runs, 0 failures) and under `bats --jobs 4`. Each test builds its own repo under `$BATS_TEST_TMPDIR`, so the file has no shared state and is order/parallelism-independent.
+- CI: the `tests` run on main (48784733926, with sharded `--jobs`) shows `ok 240 list-due: selects a row >= 1 iteration old with a blank Outcome`. That run's only failure is shard 3 `not ok 181` (the bus "4 writers x many notes" concurrency test), unrelated to this task.
+- Root cause (inferred, not re-bisected): fixture-environment, most likely the missing git identity in the temp repo before the shared `tests/test_helper.bash` `git_identity` extraction (6cffb3a) landed. The date math in `retro/scripts/chore-review.sh` is correct on macOS and Linux.
+- Follow-up worth filing by the owner: bus concurrency test 181 is flaky under `--jobs` in CI.
+
+## Skills invoked
+
+- TDD (`superpowers:test-driven-development`): no, docs-class close, no code change
+- Verification (`superpowers:verification-before-completion`): yes, test runs and CI log checked
+- Systematic debugging (`superpowers:systematic-debugging`): no, test already green
+- Receiving code review (`superpowers:receiving-code-review`): no findings
