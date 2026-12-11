@@ -48,6 +48,10 @@ reprioritize.
 - [T20261109-584639](T20261109-584639-verify-rituals-live-after-release.md): Verify the persona-driven daily rituals live after the release
 - [T20261120-160823](T20261120-160823-flaky-lock-bats-tests-on-ci.md): Flaky lock bats tests on CI (ledger concurrent adds, autopilot state lock)
 - [T20261123-248916](T20261123-248916-hud-drop-alerts-cell.md): drop the alerts cell from the HUD
+- [T20261211-271843](T20261211-271843-alerts-state-file-record.md): Local alert-state file written by the Slack alerts check
+- [T20261211-217400](T20261211-217400-hud-helper-rca-field.md): HUD helper field for RCA progress
+- [T20261211-346648](T20261211-346648-hud-band-rca-cell.md): HUD band cell `RCA n/m`
+- [T20261211-394337](T20261211-394337-hud-rca-details-docs.md): `/hud details` rows and docs for the RCA cell
 - [T20261123-424791](T20261123-424791-hud-slack-failure-rca-progress.md): HUD shows RCA progress for each Slack-reported failure
 - [T20261124-420719](T20261124-420719-persona-move-alerts-routines-idle-wake-to-docs.md): Persona move 1: alerts, routines due, idle wake become pointers
 - [T20261124-315192](T20261124-315192-persona-move-detached-jobs-decisions-terms-to-skill.md): Persona move 2: detached jobs, decisions log, terms become pointers
