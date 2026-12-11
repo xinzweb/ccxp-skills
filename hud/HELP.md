@@ -70,7 +70,7 @@ The nightly build at a glance: `nightly +-++.-+ · 30d: 16✓ 14✗`. One charac
 
 ## rca
 
-The RCA progress of the Slack failure alerts of the last 7 days: `RCA 3/5` = 3 of 5 alerts have an RCA done. Red (with `(2 unhandled)` at full width) when an alert has been reported or unhandled for longer than the grace period (`rcaGraceMinutes`, default 30). Narrow: `RCA 3/5`, then `3/5`. Source: the local alert-state file the ccxp-agent writes; no Slack, no network. No alerts or no state file: no cell. Switch: `rca`.
+The RCA progress of the Slack failure alerts of the last 7 days: `RCA 3/5` = 3 of 5 alerts have an RCA done. Red (with `(2 unhandled)` at full width) when an alert has been reported or unhandled for longer than the grace period (`rcaGraceMinutes`, default 30). Narrow: `RCA 3/5`, then `3/5`. Source: the local alert-state file the ccxp-agent writes; no Slack, no network. No alerts or no state file: no cell. `/hud details` adds one RCA row per alert (run id, workflow, state, age; newest first, at most 10), red by the same rule. Switch: `rca`.
 
 ## trend | weekly, sparkline
 

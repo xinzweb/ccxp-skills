@@ -2493,3 +2493,29 @@ test('rca cell: shrinks with the row but is kept (as 3/5) down to 70 columns, an
   expect(mid).not.toContain('unhandled')
   for (const w of [100, 80, 70]) expect(text(bandRows(withHelper(h), NOCI, w))).toContain('3/5')
 })
+
+test('rca details: one RCA row per alert (run, workflow, state, age), red past the grace, capped with +N more', async () => {
+  const items = [
+    { ts: '1.1', run: '111', workflow: 'Nightly', state: 'unhandled', age: 120 },
+    { ts: '1.2', run: '222', workflow: 'CI', state: 'reported', age: 5 },
+    { ts: '1.3', run: '', workflow: '', state: 'done', age: 3000 },
+  ]
+  const snap = withHelper({ rca: RCA({ items }) }) as any
+  const rows = detailRows(snap, NOCI, 140, DETAIL_NOW)
+  const lines = rows.map(r => r.map(x => x.text).join(''))
+  const i = lines.findIndex(l => l.startsWith('RCA '))
+  expect(lines[i]).toContain('111 Nightly unhandled (')
+  expect(lines[i]).toContain('2h ago')
+  expect(lines[i + 1].startsWith(' ')).toBe(true)
+  expect(lines[i + 1]).toContain('222 CI reported')
+  expect(lines[i + 2]).toContain('run ? workflow ? done')
+  expect(lines[i + 2]).toContain('2d ago')
+  expect(rows[i].find(s => s.text === 'unhandled')?.color).toBe('error')
+  expect(rows[i + 1].find(s => s.text === 'reported')?.color).toBeUndefined() // inside the grace
+  const many = Array.from({ length: 13 }, (_, n) => ({ ts: `1.${n}`, run: String(n), workflow: 'W', state: 'done', age: 1 }))
+  const l2 = detailRows(withHelper({ rca: RCA({ items: many }) }) as any, NOCI, 140, DETAIL_NOW).map(r => r.map(x => x.text).join(''))
+  expect(l2.filter(l => / W done /.test(l)).length).toBe(10)
+  expect(l2.some(l => l.includes('+3 more'))).toBe(true)
+  const none = detailRows(withHelper({ rca: RCA({ items: [] }) }) as any, NOCI, 140, DETAIL_NOW).map(r => r.map(x => x.text).join(''))
+  expect(none.some(l => l.startsWith('RCA '))).toBe(false)
+})
