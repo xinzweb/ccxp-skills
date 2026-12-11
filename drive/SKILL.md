@@ -588,9 +588,9 @@ This call is best-effort, idempotent, and never blocks subsequent steps. If `/ad
    bash <skills-root>/_docs/lint-docs.sh "$JF" \
      || echo "::warning::lint-docs: markdown issues remain — CI Markdown Lint will gate"   # doc-lint guard, scoped to just this file, check-only — shared script, see /gcpr Step 1.5
    git add "$JF"   # the edit came after the move
-   bash <skills-root>/drive/scripts/verify-close.sh <id>
    git commit -m "docs(tasks): close T<id> (shipped in <target-repo>#<pr-number>)"
    git show --stat HEAD   # must show insertions, NOT "100% rename / 0 insertions"
+   bash <skills-root>/drive/scripts/verify-close.sh <id>
    JOURNAL_PR_URL=$(bash <skills-root>/_gh/gh.sh pr create ...)   # gh pr create prints the new PR's URL
    JOURNAL_PR_NUMBER=${JOURNAL_PR_URL##*/}
    ```
