@@ -315,7 +315,32 @@ def script_ref_problems(skill_dir, repo, text):
     return sorted(missing), sorted(relative)
 
 
-def coverage_skill(skill_dir, repo, exemptions):
+def unreferenced_scripts(skill_dir, repo, skill_texts=None):
+    """Scripts that no prose invokes any more: the name appears in no SKILL.md
+    of the repo and in no other non-test file of the skill's own dir. Catches
+    structural drift (SKILL.md edited away from the script); behavioral parity
+    is the tests' job (skill-conventions §9)."""
+    skill_dir, repo = Path(skill_dir), Path(repo)
+    if skill_texts is None:
+        skill_texts = "".join(p.read_text(encoding="utf-8", errors="replace")
+                              for p in repo.glob("*/SKILL.md"))
+    scripts = [p for p in (skill_dir / "scripts").glob("*")
+               if p.suffix in (".sh", ".py") and not p.name.startswith("test_")]
+    others = [q for q in skill_dir.glob("**/*")
+              if q.is_file() and q.suffix in (".md", ".sh", ".py")
+              and q.name != "SKILL.md" and not q.name.startswith("test_")
+              and "tests" not in q.relative_to(skill_dir).parts[:-1]]
+    out = []
+    for p in sorted(scripts):
+        toks = {p.name} | ({p.stem} if p.suffix == ".py" else set())
+        sib = "".join(q.read_text(encoding="utf-8", errors="replace")
+                      for q in others if q != p)
+        if not any(t in skill_texts or t in sib for t in toks):
+            out.append(p.name)
+    return out
+
+
+def coverage_skill(skill_dir, repo, exemptions, skill_texts=None):
     """List of finding ids for one skill (empty = compliant)."""
     skill_dir, repo = Path(skill_dir), Path(repo)
     name = skill_dir.name
@@ -343,6 +368,8 @@ def coverage_skill(skill_dir, repo, exemptions):
         if not n_scripts:
             found.append("no-scripts")
         found += [f"untested-script:{u}" for u in untested]
+        found += [f"unreferenced-script:{u}"
+                  for u in unreferenced_scripts(skill_dir, repo, skill_texts)]
     return found
 
 
@@ -351,7 +378,9 @@ def coverage_all(repo, exemptions_path=None, names=None):
     repo = Path(repo)
     exemptions, problems = load_exemptions(
         exemptions_path or repo / "dev" / "quality" / "script-exemptions.txt")
-    result = {d.name: coverage_skill(d, repo, exemptions)
+    skill_texts = "".join(p.read_text(encoding="utf-8", errors="replace")
+                          for p in repo.glob("*/SKILL.md"))
+    result = {d.name: coverage_skill(d, repo, exemptions, skill_texts)
               for d in iter_skills(repo, names)}
     for name in exemptions:
         if not (repo / name).is_dir():
