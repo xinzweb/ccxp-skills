@@ -1,7 +1,10 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: T20261016-316464 (discovered while verifying zero-behavior-change on the test_helper extraction)
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261016-360850: Fix pre-existing failure in `chore_review.bats` "list-due" test
