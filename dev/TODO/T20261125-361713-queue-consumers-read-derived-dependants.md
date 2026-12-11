@@ -1,10 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 2
 depends_on: [T20261125-255147]
 source: split of T20261125-264487 (retire blocks), epic E3
 related: T20261125-264487
 description: queue-op stage and top, todo-sweep ordering, epic.sh, task-state.sh and migrate-task read dependants derived from depends_on, with the legacy blocks line as a warned fallback
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261125-361713: Queue consumers read derived dependants
