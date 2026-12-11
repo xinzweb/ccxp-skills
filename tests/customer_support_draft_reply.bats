@@ -63,7 +63,7 @@ _draft() { run bash "$SCRIPT" draft "$1" "$2"; }
 }
 
 @test "no deny-list: warns, still lints built-ins; REQUIRED=1 fails" {
-  rm -f "$CS_DENYLIST_FILE"
+  unset CS_DENYLIST_FILE; export XDG_CONFIG_HOME="$BATS_TEST_TMPDIR/nocfg"
   run bash "$SCRIPT" lint "$CLEAN"
   [ "$status" -eq 0 ]; [[ "$output" == *"NOT checked"* ]]
   CS_DENYLIST_REQUIRED=1 run bash "$SCRIPT" lint "$CLEAN"
@@ -106,9 +106,42 @@ _draft() { run bash "$SCRIPT" draft "$1" "$2"; }
   run bash "$SCRIPT" approve "$BATS_TEST_TMPDIR/t.txt"; [ "$status" -eq 1 ]
   _draft issue-12 "$CLEAN"; f="$output"
   bash "$SCRIPT" approve "$f" >/dev/null
-  printf 'Acme Widgets\n' >>"$CS_DENYLIST_FILE"
-  printf 'x Acme Widgets\n' >>"$f"; bash "$SCRIPT" approve "$f" >/dev/null 2>&1 || true
-  run bash "$SCRIPT" check "$f"; [ "$status" -eq 1 ]
+  run bash "$SCRIPT" check "$f"; [ "$status" -eq 0 ]
+  printf 'Globex Placeholder\n' >>"$CS_DENYLIST_FILE"
+  printf 'about globex placeholder\n' >>"$CLEAN"
+  cp "$CLEAN" "$f"; shasum -a 256 "$f" 2>/dev/null | cut -d' ' -f1 >"$f.sha256" || sha256sum "$f" | cut -d' ' -f1 >"$f.sha256"
+  run bash "$SCRIPT" check "$f"; [ "$status" -eq 1 ]; [[ "$output" == *"lint failed at post time"* ]]
+}
+
+@test "URLs do not hide task ids, paths or deny-list terms" {
+  local t="$BATS_TEST_TMPDIR/t.txt" u
+  for u in 'https://x.test/T20261211-367967' 'https://x.test/?c=Acme+Widgets-internal-repo-x' \
+           'https://x.test/dev/TODO/a.md' 'https://x.test,Acme Widgets'; do
+    printf '%s\n' "$u" >"$t"
+    run bash "$SCRIPT" lint "$t"; [ "$status" -eq 1 ] || { echo "passed: $u"; false; }
+  done
+}
+
+@test "lowercase task ids and whitespace-wrapped deny-list names fail" {
+  printf 'see t20261211-367967\n' >"$BATS_TEST_TMPDIR/t.txt"
+  run bash "$SCRIPT" lint "$BATS_TEST_TMPDIR/t.txt"; [ "$status" -eq 1 ]
+  printf 'Acme\n   Widgets rocks\n' >"$BATS_TEST_TMPDIR/t.txt"
+  run bash "$SCRIPT" lint "$BATS_TEST_TMPDIR/t.txt"; [ "$status" -eq 1 ]
+}
+
+@test "an explicitly set but missing deny-list file is an error" {
+  CS_DENYLIST_FILE="$BATS_TEST_TMPDIR/typo.txt" run bash "$SCRIPT" lint "$CLEAN"
+  [ "$status" -eq 1 ]; [[ "$output" == *"not a file"* ]]
+}
+
+@test "an unreadable file fails closed instead of passing empty" {
+  run bash "$SCRIPT" lint "$BATS_TEST_TMPDIR/does-not-exist.txt"; [ "$status" -eq 2 ]
+}
+
+@test "refs that differ only in punctuation get distinct drafts" {
+  _draft "a/b" "$CLEAN"; one="$output"
+  _draft "a_b" "$CLEAN"; two="$output"
+  [ "$one" != "$two" ]
 }
 
 @test "script never invokes gh or posts (static)" {
