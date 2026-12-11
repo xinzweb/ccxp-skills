@@ -20,6 +20,13 @@
 #               <context dir> or a ledger row carries the ts. Exception: an ack-only thread older than 60 minutes
 #               with no live job (no context file touched within 60 minutes, no ledger row) is not handled.
 #
+#   record <ts> <state> [run-id] [workflow]
+#               upsert one line of ${state dir}/alerts.tsv for the HUD (T20261211-271843): tab separated
+#               <ts> <state> <run-id> <workflow> <updated-epoch>. State is reported|running|done|unhandled; a done
+#               alert never goes back; empty run-id/workflow keep the stored value. Lines whose ts is older than
+#               7 days (CCXP_ALERTS_KEEP_DAYS) are dropped on every record. Local file only, no network.
+#   list        print the lines of the last 7 days (same format); nothing when the file is absent.
+#
 # State: ${CCXP_ALERTS_DIR:-<profile dir>/ccxp-alerts}/{last-check,last-seen,hold}. Context dir:
 # ${CCXP_CONTEXT_DIR:-<profile dir>/ccxp-context}. Ledger: ${CCXP_LEDGER_FILE:-<profile dir>/ccxp-ledger.json}.
 # Off switch: CCXP_ALERTS=0. Test hook: CCXP_ALERTS_NOW (epoch seconds).
@@ -148,6 +155,50 @@ function ad-plan() {
   fi
 }
 
+function ad-table() { local d; d="$(ad-state-dir)" || return 1; echo "$d/alerts.tsv"; }
+
+function ad-keep-cutoff() { echo $(( $(ad-now) - $(ad-int 7 "${CCXP_ALERTS_KEEP_DAYS:-}") * 86400 )); }
+
+function ad-record() {
+  local ts="${1:-}" state="${2:-}" run="${3:-}" wf="${4:-}" tab file cutoff tmp l lts lstate lrun lwf lupd found=0 out=""
+  ad-is-ts "$ts" || { echo "alerts-due: record needs a message ts like 1731500000.123456 (got '$ts')" >&2; return 2; }
+  case "$state" in reported|running|done|unhandled) ;; *) echo "alerts-due: record state must be reported|running|done|unhandled (got '$state')" >&2; return 2 ;; esac
+  # fields are tab separated: refuse anything that could break a line
+  case "$run$wf" in *[[:cntrl:]]*) echo "alerts-due: record run-id/workflow must not contain control characters" >&2; return 2 ;; esac
+  file="$(ad-table)" || { echo "alerts-due: no profile dir; set CCXP_ALERTS_DIR" >&2; return 3; }
+  mkdir -p "$(dirname "$file")" || { echo "alerts-due: cannot write $(dirname "$file")" >&2; return 3; }
+  tab=$'\t'; cutoff="$(ad-keep-cutoff)"
+  if [ -r "$file" ]; then
+    while IFS="$tab" read -r lts lstate lrun lwf lupd; do
+      ad-is-ts "$lts" || continue
+      ((${lts%%.*} >= cutoff)) || continue
+      if [ "$lts" = "$ts" ]; then
+        found=1
+        [ "$lstate" = done ] && state=done
+        [ -n "$run" ] || run="$lrun"
+        [ -n "$wf" ] || wf="$lwf"
+        continue
+      fi
+      out+="$lts$tab$lstate$tab$lrun$tab$lwf$tab$lupd"$'\n'
+    done <"$file"
+  fi
+  ((${ts%%.*} >= cutoff)) || return 0
+  out+="$ts$tab$state$tab$run$tab$wf$tab$(ad-now)"$'\n'
+  tmp="$file.tmp.$$"
+  printf '%s' "$out" | LC_ALL=C sort -t "$tab" -k1,1g >"$tmp" && mv "$tmp" "$file" || { rm -f "$tmp"; echo "alerts-due: cannot write $file" >&2; return 3; }
+}
+
+function ad-list() {
+  local file tab cutoff lts rest
+  file="$(ad-table)" || return 0
+  [ -r "$file" ] || return 0
+  tab=$'\t'; cutoff="$(ad-keep-cutoff)"
+  while IFS="$tab" read -r lts rest; do
+    ad-is-ts "$lts" && ((${lts%%.*} >= cutoff)) && printf '%s\t%s\n' "$lts" "$rest"
+  done <"$file"
+  return 0
+}
+
 function alerts-due() {
   local verb="${1:-check}"
   [ $# -eq 0 ] || shift
@@ -156,7 +207,9 @@ function alerts-due() {
     check) ad-check ;;
     done) ad-done "$@" ;;
     plan) ad-plan ;;
-    *) echo "usage: alerts-due.sh [check|done <newest-ts>|plan]" >&2; return 2 ;;
+    record) ad-record "$@" ;;
+    list) ad-list ;;
+    *) echo "usage: alerts-due.sh [check|done <newest-ts>|plan|record <ts> <state> [run-id] [workflow]|list]" >&2; return 2 ;;
   esac
 }
 
