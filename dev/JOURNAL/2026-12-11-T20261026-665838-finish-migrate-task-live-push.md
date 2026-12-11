@@ -1,10 +1,10 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 related: T20260827-201400, T20260919-231319
 source: Conversation 2026-10-26 (i211), found during the PR #436 migration of T20260813-406012
-claimed_by: cc1-9f320372:cfee2880697ef807
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-12-07
 ---
 
@@ -63,6 +63,13 @@ scheduled: 2026-12-07
 | `migrate-task/scripts/migrate.sh` | `mt-stage-copy`, `mt-land-destination`, `mt-land-in-clone` | shared staging and live landing |
 | `migrate-task/SKILL.md` | step 6 implementation note | doc no longer says stub |
 | `tests/migrate_task.bats` | live cases at end | fixtures with bare origin and mocked gh |
+
+## Closed (2026-12-11)
+
+- Shipped in PR #131; `bats tests/migrate_task.bats` 37/37 pass locally (live cases use a local bare origin and mocked gh).
+- Quality regression (shellcheck_info,max_fn_lines,file_loc): new orchestration functions in an already-large script; the live landing is one long sequential function mirroring the git/gh steps.
+- Unverified: a real cross-repo push (deliberately not run; no live migration as a test).
+- No follow-up tasks filed.
 
 ## Skills invoked
 
