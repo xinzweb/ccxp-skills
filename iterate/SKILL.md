@@ -4,7 +4,7 @@ description: Use when the user explicitly asks to grill, interview, or stress-te
 argument-hint: "[task-id | free-text plan]"
 ---
 
-# Incept
+# Iterate
 
 > `<skills-root>` = this skill's "Base directory" minus its last component; substitute the literal path (`skill-conventions` §9).
 
