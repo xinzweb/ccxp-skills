@@ -87,3 +87,29 @@ hook() { jq -cn --arg e "${1:-UserPromptSubmit}" '{hook_event_name: $e, prompt: 
   CCXP_DECISIONS_FILE=/nonexistent/dir/d.json run bash "$PEND" mark
   [ "$status" -eq 0 ]
 }
+
+@test "enforce marks too, and the default path follows CCXP_LEDGER_FILE when no decisions file is set" {
+  export CCXP_RULEBOOK_FILE="$BATS_TEST_TMPDIR/rb/rules.md"
+  bash "$LEDGER" decision add "a rule" >/dev/null
+  rm -f "$MARK"
+  run bash "$LEDGER" decision enforce d1 tests/x.bats
+  [ "$status" -eq 0 ]; [ -f "$MARK" ]
+  unset CCXP_DECISIONS_FILE CCXP_PROFILE_DIR
+  run bash "$PEND" status
+  [ "$status" -eq 0 ]
+}
+
+@test "a decision written during export keeps the marker" {
+  export CCXP_RULEBOOK_FILE="$BATS_TEST_TMPDIR/rb/rules.md"
+  bash "$LEDGER" decision add "a rule" >/dev/null
+  fake="$BATS_TEST_TMPDIR/fake"; mkdir -p "$fake"
+  cp "$PEND" "$fake/rulebook-pending.sh"; cp "$REPO_ROOT/agent-pairing/scripts/rulebook-path.sh" "$fake/"
+  mkdir -p "$BATS_TEST_TMPDIR/_session"; cp "$REPO_ROOT/_session/profile-dir.sh" "$BATS_TEST_TMPDIR/_session/" 2>/dev/null || true
+  printf '#!/usr/bin/env bash\nsleep 1\nprintf "# x\\n"\n' > "$fake/render-rulebook.sh"
+  sleep 1
+  ( bash "$fake/rulebook-pending.sh" export ) &
+  sleep 0.3
+  rm -f "$MARK"; bash "$PEND" mark   # simulates a newer write after the render started
+  wait
+  [ -f "$MARK" ]
+}

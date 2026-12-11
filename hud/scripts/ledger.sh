@@ -888,6 +888,7 @@ ledger-decision() {
       [[ -n "$st" ]] || { decisions-missing "$r"; return 1; }
       [[ "$st" == active ]] || { echo "ledger: $r is already $st" >&2; return 1; }
       decisions-update '.decisions |= map(if .ref == $r then .enforced_by = $e else . end)' --arg r "$r" --arg e "$tgt" || return 1
+      decisions-rulebook-mark
       printf '%s\n' "$r" ;;
     review)
       ledger-args "$@" || return 2
