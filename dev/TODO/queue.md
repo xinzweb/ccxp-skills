@@ -109,3 +109,6 @@ reprioritize.
 - [T20261210-136526](T20261210-136526-continue-development-in-xinzweb-ccxp-skills.md): Continue ccxp-skills development in new public repo xinzweb/ccxp-skills
 - [T20261210-149036](T20261210-149036-repo-switch-one-line-reset-autoscan.md): /repo switch without /cd: one-line confirmation, reset aliases, auto-scan
 - [T20261210-234811](T20261210-234811-hud-shows-switched-repo-identity.md): HUD repo identity cells follow the /repo switch pointer
+- [T20261210-756563](T20261210-756563-hub-file-and-todo-hub-command.md): dev/HUB.md format and a read-only `/todo hub` aggregate view
+- [T20261210-433758](T20261210-433758-hub-hud-cell-and-pin-helpers.md): HUD hub cell and pin helpers (`/top --hub`, `/pin`)
+- [T20261210-270381](T20261210-270381-autopilot-follows-hub-pins.md): Member-repo autopilot follows hub pins
