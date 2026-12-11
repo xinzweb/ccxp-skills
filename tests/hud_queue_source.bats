@@ -73,6 +73,19 @@ _origin_moves_on() {
   [ "$(jq -c . <<<"$output")" = '{"total":3,"ready":1,"blocked":1,"epic":0,"claimed":1,"apholds":0,"source":"default-branch","branch":"main"}' ] || { echo "$output"; false; }
 }
 
+@test "stale clone, tasks finished or parked upstream (T20261030-716636): default-branch ready is 0, the stale working tree still says 2" {
+  _world
+  mkdir -p "$SEED/dev/JOURNAL" "$SEED/dev/PARKING"
+  git -C "$SEED" mv dev/TODO/T20260101-000001-a.md dev/JOURNAL/2026-01-02-T20260101-000001-a.md
+  git -C "$SEED" mv dev/TODO/T20260101-000002-b.md dev/PARKING/T20260101-000002-b.md
+  printf '# Q\n\n- ~~[T20260101-000001](T20260101-000001-a.md)~~\n- ~~[T20260101-000002](T20260101-000002-b.md)~~\n' > "$SEED/dev/TODO/queue.md"
+  git -C "$SEED" add -A && git -C "$SEED" commit -q -m "finish and park" && git -C "$SEED" push -q origin HEAD:main
+  run _q "$ME" working-tree
+  [ "$(jq -r .ready <<<"$output")" = 2 ] || { echo "$output"; false; }
+  run _q "$ME" default-branch
+  [ "$(jq -c '[.total,.ready]' <<<"$output")" = '[0,0]' ] || { echo "$output"; false; }
+}
+
 @test "default-branch mode uses the real default branch name from origin/HEAD (trunk), not main" {
   _world trunk; _origin_moves_on trunk
   [ "$(git -C "$ME" symbolic-ref refs/remotes/origin/HEAD)" = "refs/remotes/origin/trunk" ]
