@@ -1,9 +1,12 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: ccxp-agent dispatcher session, 2026-10-20/21
 related: T20261012-373882
 description: durable dispatcher ledger, lesson capture, shared standing rules, memory hygiene automation
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261021-337802: Agent memory management: durable dispatcher ledger/job registry, lesson capture, shared standing rules, and memory hygiene automation
