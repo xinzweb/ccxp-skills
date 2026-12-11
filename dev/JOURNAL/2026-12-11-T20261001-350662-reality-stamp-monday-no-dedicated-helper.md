@@ -1,9 +1,9 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: this conversation, 2026-10-01 — caught by an independent PR review during T20260923-425414's journal-close
-claimed_by: cc1-9f320372:cfee2880697ef807
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-12-07
 ---
 
@@ -52,3 +52,16 @@ scheduled: 2026-12-07
   current iteration, follow-up → next iteration), which is a genuinely
   different, correctly-served operation. This is not a bug in their
   usage.
+
+## Closed (2026-12-11)
+
+- Shipped via option (a): `_ipm/stamp-scheduled.sh --this-week <task-file> [yyyy-mm-dd]` stamps the Monday of the given date (default today; for Done, the JOURNAL filename date), skipping the tier logic. A past `scheduled:` is left untouched; a future or empty one is set. Header warns `current`/`next` are the wrong tool for reality-stamps; `lifecycle.md` and `_ipm/README.md` point at the new mode. Evidence: `tests/stamp_scheduled.bats` tests 19-22 (all 22 pass).
+- Follow-up tasks filed: none.
+- Quality probe: docs/shell-script change, no regression recorded.
+
+## Skills invoked
+
+- TDD: no (small change; tests added alongside)
+- Verification: yes, bats run on tests/stamp_scheduled.bats
+- Systematic debugging: no
+- Receiving code review: see PR

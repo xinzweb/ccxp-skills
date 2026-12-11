@@ -205,3 +205,33 @@ sched_line() { grep -E '^scheduled:' "$TASK" | head -1; }
   [ "$status" -eq 0 ]
   [ "$output" = "2026-06-22" ]
 }
+
+# --- --this-week: reality-stamp helper (lifecycle.md), no tier logic ----------
+
+@test "this-week: stamps this calendar week's Monday, not next" {
+  mk_task
+  run env IPM_TODAY=2026-09-24 bash "$STAMP" --this-week "$TASK"
+  [ "$status" -eq 0 ]
+  [ "$output" = "2026-09-21" ]
+  [ "$(sched_line)" = "scheduled: 2026-09-21" ]
+}
+
+@test "this-week: explicit date arg (Done = JOURNAL filename date's Monday)" {
+  mk_task
+  run bash "$STAMP" --this-week "$TASK" 2026-09-27
+  [ "$output" = "2026-09-21" ]
+}
+
+@test "this-week: a future scheduled is re-stamped back to this Monday" {
+  mk_task 2026-10-05
+  run bash "$STAMP" --this-week "$TASK" 2026-09-24
+  [ "$output" = "2026-09-21" ]
+  [ "$(sched_line)" = "scheduled: 2026-09-21" ]
+}
+
+@test "this-week: a past scheduled is left untouched" {
+  mk_task 2026-09-07
+  run bash "$STAMP" --this-week "$TASK" 2026-09-24
+  [ "$output" = "2026-09-07" ]
+  [ "$(sched_line)" = "scheduled: 2026-09-07" ]
+}

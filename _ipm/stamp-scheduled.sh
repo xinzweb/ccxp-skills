@@ -1,5 +1,15 @@
 #!/usr/bin/env bash
 # stamp-scheduled.sh <task-file> [current|next] [journal-dir]
+# stamp-scheduled.sh --this-week <task-file> [yyyy-mm-dd]
+#
+# WARNING: the `current`/`next` modes are for STAGING a new dependency/follow-up
+# task into an iteration; their tier-3 fallback yields NEXT week's Monday. They
+# are the WRONG tool for lifecycle.md's reality-stamps (early-pickup re-stamp,
+# empty-on-advance, Done-completion), which want THIS calendar week's Monday.
+# Use `--this-week` for those: it stamps the Monday of the given date (default
+# today; for Done pass the JOURNAL filename's date), with no IPM/API/tier logic.
+# An existing `scheduled:` already before that Monday is left untouched; a later
+# (future) or empty one is set to the Monday. Prints the effective date.
 #
 # Stamp a task file's `scheduled:` YAML frontmatter with the Monday of the
 # current (default) or next iteration, so an on-the-fly-created task is mapped to
@@ -30,17 +40,23 @@
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+THIS_WEEK=""
+if [ "${1:-}" = "--this-week" ]; then
+  THIS_WEEK="${3:-}"; shift; set -- "${1:-}" this-week
+fi
 TASKFILE="${1:-}"
 MODE="${2:-current}"
 JOURNAL="${3:-dev/JOURNAL}"
 
-[ -n "$TASKFILE" ] || { echo "usage: stamp-scheduled.sh <task-file> [current|next] [journal-dir]" >&2; exit 64; }
-[ "$MODE" = next ] || MODE=current        # normalize empty / garbage → current
+[ -n "$TASKFILE" ] || { echo "usage: stamp-scheduled.sh <task-file> [current|next] [journal-dir] | --this-week <task-file> [yyyy-mm-dd]" >&2; exit 64; }
+[ "$MODE" = next ] || [ "$MODE" = this-week ] || MODE=current   # normalize empty / garbage → current
 TODAY="${IPM_TODAY:-$(date +%F)}"
+[ -z "$THIS_WEEK" ] || TODAY="$THIS_WEEK"
 
 # --- resolve the base Monday (token-free first) ------------------------------
 BASE=""
 
+if [ "$MODE" != this-week ]; then
 # Tier 1: committed IPM file (sourcing current.sh is side-effect-free — its
 # dispatch block is guarded). It flips `set -e`, so relax it afterwards.
 # shellcheck source=/dev/null
@@ -78,6 +94,7 @@ if [ -z "$BASE" ]; then
   fi
   [ -n "$api" ] && BASE="$api"
 fi
+fi  # MODE != this-week
 
 # --- compute final date, write frontmatter (forward-only), print effective ---
 TASKFILE="$TASKFILE" BASE="$BASE" MODE="$MODE" TODAY="$TODAY" python3 - <<'PY'
@@ -98,6 +115,9 @@ def parse_iso(s):
         return None
 
 def final_date():
+    if mode == "this-week":
+        t = parse_iso(today) or datetime.date.today()
+        return (t - datetime.timedelta(days=t.weekday())).isoformat()
     d = parse_iso(base)                                     # tier 1/2 source (may be malformed → None)
     if d is None:
         t = parse_iso(today) or datetime.date.today()       # never crash on a bad TODAY
@@ -134,8 +154,10 @@ for i in range(1, end):
 effective = newdate
 existing_d = parse_iso(existing)            # None if absent, empty, or unparseable
 if sched_idx is not None:
-    if existing_d is not None and newdate < existing_d.isoformat():
+    if existing_d is not None and newdate < existing_d.isoformat() and mode != "this-week":
         effective = existing_d.isoformat()  # keep the later date, never move back (forward-only)
+    elif existing_d is not None and mode == "this-week" and existing_d.isoformat() < newdate:
+        effective = existing_d.isoformat()  # reality-stamp: a past value is history, leave it
     else:                                   # forward / equal / empty / unparseable → (over)write
         lines[sched_idx] = f"scheduled: {newdate}"
 else:                                       # absent key → insert after status:, else before fence
