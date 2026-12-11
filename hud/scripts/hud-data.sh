@@ -82,7 +82,7 @@ hud-data() {
   local repo_root clone_id label task_id="" task_title="" branch rec
   repo_root=$(sl-repo-root "$cwd")
   # The `/repo switch` pointer (T20261210-234811): when valid and not the cwd clone, the repo identity
-  # cells (name, slug, branch, worktree, dirty, behind, gh account, task) and the queue describe that
+  # cells (name, slug, branch, worktree, dirty, behind, account, task) and the queue describe that
   # clone (`id_root`); autopilot, ledger, CI and trend stay with the session's own clone. Read-only:
   # `git -C`, plain reads, no checkout. A stale or absent pointer leaves id_root = repo_root.
   local id_root="$repo_root" active="" active_name=""
