@@ -4,7 +4,10 @@
 # can be computed lives here so it is unit-tested.
 #
 # Usage: autopilot-state.sh <cmd> [args]
-#   status                      print on|paused|off (legacy/malformed file = off)
+#   status [--long]             print on|paused|off (legacy/malformed file = off); --long adds the quota-steering line
+#                               while that opt-in is on (nothing more otherwise)
+#   effective-dop [--json]      the effective max_dop: the configured one unless the opt-in quota steering
+#                               (config quota_steer 1) lowers it from the HUD's rate-limit cache (T20261124-140678)
 #   report                      human-readable status (counters, notices, overdue)
 #   start                       print started|busy|dispatch|already-on|paused
 #   pause | off                 transitions; print paused | "off <clone-path>" | noop
@@ -105,6 +108,8 @@
 #   final-report [--stopped <why>]
 #                               the Phase 5 bullet report (elapsed, Done,
 #                               Needs your attention) from the state file
+#   effective-dop [--json]      the effective max_dop: the configured one unless the opt-in quota steering (config
+#                               quota_steer 1) lowers it from the HUD's rate-limit cache; status --long adds the steering line
 #   config-show [--json]        every setting with its effective value, default|override
 #                               and the config file path (read-only)
 #   config-set <key> <value>    validate, then atomically write one override (keeps other keys,
@@ -116,7 +121,8 @@
 #   max_dop (cycles at the
 #   same time, 3-16, default 3: 2 slots are always reserved for urgent work, so below 3 is refused and a
 #   smaller file value reads as 3), reserved_slots (0-8, default 2, at most max_dop minus 1: slots kept for
-#   urgent tier 1/2 work; routine picks fill max_dop minus reserved_slots).
+#   urgent tier 1/2 work; routine picks fill max_dop minus reserved_slots). Quota steering, all opt-in (default off):
+#   quota_steer (0|1), quota_low_pct (1-90, default 20), quota_max_age_minutes (1-120, default 10); see ap-quota-steer.
 
 set -euo pipefail
 
@@ -158,7 +164,76 @@ ap-reserved-slots() {
 }
 
 # Routine slots: how many cycles routine picks may fill (max_dop minus reserved_slots, at least 1).
-ap-routine-limit() { printf '%s' $(( $(ap-max-dop) - $(ap-reserved-slots) )); }
+# With quota steering opted in (see ap-quota-steer) the limit follows the effective value: lowered when the
+# subscription quota is tight, 0 (no new routine dispatch) at the floor. Steering off: exactly max_dop minus reserved.
+ap-routine-limit() {
+  local st eff; IFS=$'\t' read -r st eff _ < <(ap-quota-steer)
+  case "$st" in
+    floor) printf '0' ;;
+    reduced) printf '%s' $(( eff - $(ap-reserved-slots) )) ;;
+    *) printf '%s' $(( $(ap-max-dop) - $(ap-reserved-slots) )) ;;
+  esac
+}
+
+# --- quota steering (T20261124-140678): opt-in effective max_dop from the HUD's subscription-quota cache ---
+# Config (all in the config file; the configured max_dop is never rewritten): quota_steer 0|1 (default 0 = off, nothing
+# below runs), quota_low_pct (default 20: percent left at or below which a window that would run out before its reset
+# takes the floor), quota_max_age_minutes (default 10: older cache data counts as absent).
+# Per window (five_hour 5 h, seven_day 7 d) the burn rate so far (used / elapsed, as the HUD's runout) is projected over
+# the time left: a window that would NOT run out before its reset changes nothing, however little is left. One that
+# would: at or below quota_low_pct left it is the floor (effective = reserved_slots + 1, new routine dispatch paused,
+# running cycles finish); up to twice that it is reduced (effective = half of max_dop, never below the floor). The tighter
+# window wins. No fresh cache (absent, stale, or no live window) changes nothing.
+# Prints "<state>\t<effective>\t<reason>"; state is off|nodata|ok|reduced|floor.
+ap-quota-steer() {
+  local max floor res low age now rate json r lvl name left eff
+  max=$(ap-max-dop)
+  if [ "$(_ap_config_raw quota_steer)" != 1 ]; then printf 'off\t%s\t\n' "$max"; return 0; fi
+  res=$(ap-reserved-slots); floor=$(( res + 1 )); [ "$floor" -le "$max" ] || floor=$max
+  low=$(ap-config quota_low_pct 20); age=$(ap-config quota_max_age_minutes 10)
+  now=$(_ap_epoch "$(ap-now)"); rate="$(_ap_dir)/../../hud/scripts/hud-rate-cache.sh"
+  if [ -z "$now" ] || [ ! -f "$rate" ] || ! json=$(HUD_RATE_NOW="$now" bash "$rate" read --max-age $(( age * 60 )) 2>/dev/null); then
+    printf 'nodata\t%s\tno fresh quota data\n' "$max"; return 0
+  fi
+  r=$(printf '%s' "$json" | jq -r --argjson now "$now" --argjson low "$low" '
+    . as $d | [{k:"five_hour",w:18000},{k:"seven_day",w:604800}]
+    | map(. as $c | ($d[$c.k] // null) as $o
+        | select($o != null and ($o.used_percentage | type) == "number" and ($o.resets_at | type) == "number")
+        | (100 - $o.used_percentage) as $left | ($o.resets_at - $now) as $sl | ($c.w - $sl) as $el
+        | (($left <= 0) or ($o.used_percentage >= 1 and $el >= 120 and $o.used_percentage * $sl > $left * $el)) as $out
+        | {n: $c.k, left: $left, lvl: (if ($out | not) then 0 elif $left <= $low then 2 elif $left <= 2 * $low then 1 else 0 end)})
+    | (max_by(.lvl) // null) | if . == null then "0\t\t0" else "\(.lvl)\t\(.n)\t\(.left | floor)" end' 2>/dev/null || true)
+  IFS=$'\t' read -r lvl name left <<< "$r"
+  case "${lvl:-}" in
+    2) printf 'floor\t%s\t%s window %s%% left and would run out before its reset\n' "$floor" "$name" "$left" ;;
+    1) eff=$(( (max + 1) / 2 )); [ "$eff" -ge "$floor" ] || eff=$floor
+       printf 'reduced\t%s\t%s window %s%% left and would run out before its reset\n' "$eff" "$name" "$left" ;;
+    0) printf 'ok\t%s\t\n' "$max" ;;
+    *) printf 'nodata\t%s\tno fresh quota data\n' "$max" ;;
+  esac
+}
+
+# effective-dop [--json]: the effective max_dop (the configured one unless quota steering lowers it).
+ap-effective-dop() {
+  local st eff why max; IFS=$'\t' read -r st eff why < <(ap-quota-steer); max=$(ap-max-dop)
+  case "${1:-}" in
+    "") printf '%s\n' "$eff" ;;
+    --json) jq -nc --arg st "$st" --argjson eff "$eff" --argjson max "$max" --arg why "$why" \
+      '{state: $st, effective_max_dop: $eff, configured_max_dop: $max, paused: ($st == "floor"), reason: $why}' ;;
+    *) echo "effective-dop [--json]" >&2; return 2 ;;
+  esac
+}
+
+# One line for status --long and report; empty while steering is off or has nothing to say.
+ap-quota-line() {
+  local st eff why; IFS=$'\t' read -r st eff why < <(ap-quota-steer)
+  case "$st" in
+    off) ;;
+    nodata|ok) printf 'quota steer: on, no change (effective max_dop %s)%s\n' "$eff" "${why:+, $why}" ;;
+    reduced) printf 'quota steer: effective max_dop %s of %s: %s\n' "$eff" "$(ap-max-dop)" "$why" ;;
+    floor) printf 'quota steer: floor, effective max_dop %s of %s, new routine dispatch paused: %s\n' "$eff" "$(ap-max-dop)" "$why" ;;
+  esac
+}
 
 ap-routine-free() {
   local n room; n=$(( $(ap-routine-limit) - $(_ap_routine_busy) )); room=$(( $(ap-max-dop) - $(_ap_busy_count) ))
@@ -168,7 +243,11 @@ ap-routine-free() {
 }
 
 # One line: "routine 1 of 3, reserved 2" (the dispatcher and the HUD read this).
-ap-routine-line() { printf 'routine %s of %s, reserved %s' "$(ap-routine-limit)" "$(ap-max-dop)" "$(ap-reserved-slots)"; }
+ap-routine-line() {
+  local st eff _w; IFS=$'\t' read -r st eff _w < <(ap-quota-steer)
+  printf 'routine %s of %s, reserved %s' "$(ap-routine-limit)" "$(ap-max-dop)" "$(ap-reserved-slots)"
+  case "$st" in reduced) printf ', quota-reduced to %s' "$eff" ;; floor) printf ', quota floor (new dispatch paused)' ;; esac
+}
 
 # One notice per config value that was clamped on read (empty when the file is fine). Never rewrites the file.
 ap-config-notices() {
@@ -193,6 +272,7 @@ ap-config() {
 
 ap-status() {
   local f s
+  if [ "${1:-}" = --long ]; then s=$(ap-status); echo "$s"; [ "$s" = off ] || ap-quota-line; return 0; fi
   f=$(ap-state-file)
   [ -f "$f" ] || { echo off; return 0; }
   s=$(jq -r 'select(.schema == 2) | .status // empty' "$f" 2>/dev/null || true)
@@ -955,6 +1035,7 @@ ap-report() {
     [ -z "$aid" ] || printf 'held: %s (%s) — %s; releases on %s\n' "$aid" "$kind" "$areason" "$acond"
   done
   ap-config-notices
+  ap-quota-line
   echo "slots: $(_ap_busy_count) of $(ap-max-dop) running ($(ap-routine-line))"
   local sl stask ssince
   while IFS=$'\t' read -r sl stask ssince; do [ -z "$sl" ] || printf '  slot %s: %s since %s\n' "$sl" "${stask:-a cycle}" "$ssince"; done < <(_ap_slots)
@@ -1217,14 +1298,14 @@ ap-final-report() {
 # Config settings: key<TAB>default<TAB>min<TAB>max. The only source of the valid keys and ranges.
 _ap_config_spec() {
   printf '%s\t%s\t%s\t%s\n' daily_cycle_cap 64 1 1000 daily_merge_cap 64 1 1000 \
-    idle_retry_minutes 32 30 60 max_dop 3 3 16 reserved_slots 2 0 8
+    idle_retry_minutes 32 30 60 max_dop 3 3 16 reserved_slots 2 0 8 quota_steer 0 0 1 quota_low_pct 20 1 90 quota_max_age_minutes 10 1 120
 }
 
 # The raw override for a key ("" when absent or not a positive integer).
 _ap_config_raw() {
   local f v=""; f=$(ap-config-file)
   [ -f "$f" ] && v=$(jq -r --arg k "$1" '.[$k] // empty' "$f" 2>/dev/null || true)
-  if [[ "$v" =~ ^[0-9]+$ ]] && { [ "$v" -gt 0 ] || [ "$1" = reserved_slots ]; }; then printf '%s' "$v"; fi
+  if [[ "$v" =~ ^[0-9]+$ ]] && { [ "$v" -gt 0 ] || [ "$1" = reserved_slots ] || [ "$1" = quota_steer ]; }; then printf '%s' "$v"; fi
 }
 
 ap-config-show() {
@@ -1309,7 +1390,7 @@ ap-config-reset() {
 autopilot-state() {
   local cmd="${1:-}"; shift || true
   case "$cmd" in
-    status) ap-status ;; report) ap-report ;; start) ap-start ;; pause) ap-pause ;; resume) ap-resume ;;
+    status) ap-status "$@" ;; effective-dop) ap-effective-dop "$@" ;; report) ap-report ;; start) ap-start ;; pause) ap-pause ;; resume) ap-resume ;;
     off) ap-off ;; busy) ap-busy "$@" ;; cap) ap-cap ;; record) ap-record "$@" ;; stats) ap-stats "$@" ;; delay) ap-delay "$@" ;;
     remaining) ap-remaining ;; overdue) ap-overdue "$@" ;; eligible) ap-eligible "$@" ;; pickable) ap-pickable "$@" ;;
     slots) ap-slots "$@" ;; routine-free) ap-routine-free ;; guard) ap-guard ;; hold) ap-hold "$@" ;; wake) ap-wake "$@" ;; set-clone) ap-set-clone "$@" ;;

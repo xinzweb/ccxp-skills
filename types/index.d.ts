@@ -79,6 +79,8 @@ export type ApConfig = {
   source: 'override' | 'default'
   /** dev/.autopilot-config.json exists. */
   file: boolean
+  /** Opt-in quota steering (`effective-dop --json`): present only while it lowers the effective max_dop (reduced) or pauses new dispatch (floor). */
+  quota?: { state: 'reduced' | 'floor'; effective: number }
 }
 
 export type Autopilot = {

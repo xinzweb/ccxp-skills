@@ -29,7 +29,7 @@ All state arithmetic lives in `<skills-root>/autopilot/scripts/autopilot-state.s
 - Tier cursors (state `cursors`): `top` picks in the highest tier (`tier:` 1-4, default 3) with a free, not-held task, the last-dispatched task of a tier last; `top --urgent`: tiers 1-2.
 - `dev/.autopilot-history.jsonl` (gitignored, append-only) — one `{ts, outcome, merged, task}` line per `record` call (`task` is a task id or `""`; no free text, no secrets). Written by `record` itself (so nothing else logs a merge), a write failure is swallowed and never breaks `record`. It survives `off`/`start`. The state file also keeps `lifetime_started_at`, `lifetime_cycles` and `lifetime_merged`, which `start` carries over (a state from before they existed is seeded from its run counters), so `off` then `start` never resets the lifetime baseline.
 - `autopilot-state.sh stats [--json]` — progress over the rolling last 24 h (merged, cycles, stuck, waiting, idle; `capped` ticks are not cycles) and the lifetime average per 24 h (`lifetime_merged / max(1, days since lifetime_started_at)`), with a trend (`up`/`down`/`flat`). The 24 h figures are exact when the log reaches back over the whole window, or when no cycle ran inside it; otherwise (`approx: true`) an estimate: the larger of the log and the state's calendar-day counters (HUD: `~`). The HUD's AP band shows it (`hud/README.md`).
-- `dev/.autopilot-config.json` (gitignored, optional) — `{"daily_cycle_cap": 64, "daily_merge_cap": 64, "idle_retry_minutes": 32, "max_dop": 3, "reserved_slots": 2}`. Missing keys use these defaults. `max_dop` (3-16, default **3**): `/drive` cycles at once, `reserved_slots` (0-8, default 2) kept for urgent work.
+- `dev/.autopilot-config.json` (gitignored, optional) — `{"daily_cycle_cap": 64, "daily_merge_cap": 64, "idle_retry_minutes": 32, "max_dop": 3, "reserved_slots": 2}`. Missing keys use these defaults. `max_dop` (3-16, default **3**): `/drive` cycles at once, `reserved_slots` (0-8, default 2) kept for urgent work. Opt-in quota steering (default off): see `parallel.md`.
 - This skill must run in the main session: only it can `ScheduleWakeup` and receive `pause`/`off`.
 
 ## Workflow
@@ -48,7 +48,7 @@ No Slack post, no `ScheduleWakeup`: this phase never touches the loop.
 The helper validates and writes atomically (mode 600, other keys kept); never edit the JSON by hand.
 
 - `config` / `config show`: `config-show [--json]`, read-only: effective value, `default` or `override`, range, file path.
-- `config set <key> <value>`: `config-set`. Keys `daily_cycle_cap`, `daily_merge_cap` (1-1000), `idle_retry_minutes` (30-60), `max_dop` (3-16, default 3), `reserved_slots` (0-8, default 2); a non-negative integer. Exit 2 = refused, nothing written: relay the message. On success relay `config-show`.
+- `config set <key> <value>`: `config-set`. Keys `daily_cycle_cap`, `daily_merge_cap` (1-1000), `idle_retry_minutes` (30-60), `max_dop` (3-16, default 3), `reserved_slots` (0-8, default 2), `quota_steer` (0-1), `quota_low_pct` (1-90, default 20), `quota_max_age_minutes` (1-120, default 10); a non-negative integer. Exit 2 = refused, nothing written: relay the message. On success relay `config-show`.
 - `config reset [<key>]`: `config-reset [<key>]` drops that override or all; unknown keys stay.
 - Any other `config` form: show the usage, stop.
 
