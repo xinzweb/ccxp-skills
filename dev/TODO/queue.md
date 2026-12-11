@@ -46,7 +46,6 @@ reprioritize.
 - [T20261103-169088](T20261103-169088-autopilot-config-and-raise-default-caps.md): Add /autopilot config and raise autopilot default caps
 - [T20261109-179471](T20261109-179471-rituals-usage-cost-warning.md): Usage-cost warning for the persona-driven daily rituals
 - [T20261109-584639](T20261109-584639-verify-rituals-live-after-release.md): Verify the persona-driven daily rituals live after the release
-- [T20261211-106390](T20261211-106390-generic-rulebook-renderer.md): Generic rule book renderer: ccxp-decisions.json to markdown grouped by tier codes (slice 3a of T20261112-143063)
 - [T20261211-419206](T20261211-419206-rulebook-pending-export-hook.md): Pending-export marker: decisions-log change sets it, session hooks surface it (slice 2 of T20261112-143063)
 - [T20261211-412627](T20261211-412627-rulebook-persona-dispatch-rule.md): ccxp-agent persona rule: dispatch the rule book export after rule changes (slice 3b of T20261112-143063)
 - [T20261112-143063](T20261112-143063-configurable-customer-rulebook-hook.md): Configurable customer-provided rule book (config key, pending-export hook, generic renderer)
