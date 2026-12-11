@@ -619,3 +619,12 @@ EOS
   run migrate-task T20260101-000001 "$dst"
   [ "$status" -eq 10 ]
 }
+
+@test "live: a relative local-path origin is resolved against the target clone" {
+  _live_fixture
+  git -C "$dst" remote set-url origin "../origin.git"
+  cd "$src"
+  run migrate-task T20260101-000001 "$dst"
+  [ "$status" -eq 0 ]
+  git -C "$bare" rev-parse --verify -q refs/heads/t20260101-000001-migrate-in
+}
