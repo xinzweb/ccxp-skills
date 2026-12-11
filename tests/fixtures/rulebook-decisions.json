@@ -1,0 +1,13 @@
+{"schema": 1, "updated_at": "2026-01-01T00:00:00Z", "counter": 9,
+ "decisions": [
+  {"ref": "d1", "text": "[A1] Never push directly to main", "quote": "no direct pushes", "scope": "repo:example-repo", "enforced_by": "42", "added_at": "2026-01-01T00:00:00Z", "status": "active"},
+  {"ref": "d2", "text": "[A1] Retired rule", "status": "retired", "reason": "gone"},
+  {"ref": "d3", "text": "[B2] Prefer small PRs", "status": "active"},
+  {"ref": "d4", "text": "[A1] Old rule", "status": "superseded", "superseded_by": "d5"},
+  {"ref": "d5", "text": "[A1] Review before merge", "status": "active"},
+  {"ref": "d6", "text": "Plain rule without a tier", "status": "active"},
+  {"ref": "d7", "text": "[Z9] Unlisted tier rule", "status": "active"},
+  {"ref": "d8", "text": "[B2] Second process rule", "status": "active"},
+  {"ref": "d10", "text": "[A1] Tenth", "status": "active"},
+  {"text": "no ref, dropped", "status": "active"}
+ ]}
