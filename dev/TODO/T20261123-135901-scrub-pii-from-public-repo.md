@@ -1,5 +1,6 @@
 ---
 status: In Progress
+scheduled: 2026-12-07
 estimation: 2
 source: Owner request 2026-11-23 (job 1359)
 type: chore

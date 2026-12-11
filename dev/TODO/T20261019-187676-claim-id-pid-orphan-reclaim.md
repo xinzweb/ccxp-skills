@@ -6,7 +6,7 @@ related: T20261012-342180
 description: Evaluate PID-based claim ids; recommend keeping the clone-stable id and adding a local liveness record so orphaned claims reclaim immediately
 claimed_by: cc1-50ac6891:79b7bb9124eb6646
 claimed_role: interactive
-scheduled: 2026-10-19
+scheduled: 2026-12-07
 ---
 
 # T20261019-187676: Change claim-id from host-hash:path-hash to host-hash:PID so orphaned claims can be reclaimed

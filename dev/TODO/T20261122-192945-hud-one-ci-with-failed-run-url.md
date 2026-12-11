@@ -1,5 +1,6 @@
 ---
 status: In Progress
+scheduled: 2026-12-07
 estimation: 2
 source: owner message 2026-11-22 (job 1356)
 description: HUD shows one CI (the configured workflow), red or green, with the failed run URL when red; the multi-workflow red-CI cell is retired

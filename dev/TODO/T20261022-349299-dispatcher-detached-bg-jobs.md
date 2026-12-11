@@ -5,7 +5,7 @@ source: this conversation, 2026-10-22 (user asked to verify `claude --bg` and te
 description: ccxp-agent dispatches long or risky jobs as detached `claude --bg` sessions through a launcher script
 claimed_by: cc1-50ac6891:9be2f5145d25b4ed
 claimed_role: interactive
-scheduled: 2026-10-19
+scheduled: 2026-12-07
 ---
 
 # T20261022-349299: ccxp-agent dispatches detached `claude --bg` jobs

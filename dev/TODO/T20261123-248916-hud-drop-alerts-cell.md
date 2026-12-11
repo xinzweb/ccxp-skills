@@ -1,7 +1,7 @@
 ---
 status: Review
 estimation: 2
-scheduled: 2026-11-23
+scheduled: 2026-12-07
 source: owner message 2026-11-23 (job 1357)
 description: Remove the Slack alerts-check cell and its config, helper and docs from the HUD
 type: chore
