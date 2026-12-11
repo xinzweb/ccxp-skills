@@ -21,7 +21,7 @@
 # warning and is skipped; so does a pin that names a non-member or a task that
 # is not open. Warnings go to stderr (and into the JSON `warnings` array).
 # Exit: 0 ok (warnings included) | 2 usage, missing HUB.md, or malformed registry.
-# Needs jq, git, tar; bash 3.2 safe. Sourceable: the CLI runs only under the guard below.
+# Needs jq >= 1.6, git, tar; bash 3.2 safe. Sourceable: the CLI runs only under the guard below.
 set -euo pipefail
 
 TODO_SCRIPTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -49,15 +49,20 @@ function hub-root() {
 # hub-parse <file> — TSV on stdout: `M<TAB>owner/repo<TAB>hint`, `P<TAB>repo<TAB>T<id><TAB>note`,
 # `W<TAB>message` (a bullet in a section that does not parse).
 function hub-parse() {
-  local file="$1" line n=0 sect="" fence=0 body
+  local file="$1" line n=0 sect="" fence="" body marker
   local mpat='^([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)([[:space:]]+\(path:[[:space:]]*([^)]+)\))?[[:space:]]*$'
   local ppat='^([A-Za-z0-9_./-]+):(T[0-9]+-[0-9]+)([[:space:]]+(—|--|-)[[:space:]]+(.*))?[[:space:]]*$'
   local hpat='^##[[:space:]]+([A-Za-z]+)[[:space:]]*$' bpat='^[-*][[:space:]]+(.*)$'
   while IFS= read -r line || [ -n "$line" ]; do
     n=$((n + 1))
     line="${line%$'\r'}"
-    case "$line" in '```'*|'~~~'*) fence=$((1 - fence)); continue ;; esac
-    [ "$fence" -eq 0 ] || continue
+    marker="${line#"${line%%[![:space:]]*}"}"; marker="${marker:0:3}"
+    case "$marker" in
+      '```'|'~~~')
+        if [ -z "$fence" ]; then fence="$marker"; elif [ "$fence" = "$marker" ]; then fence=""; fi
+        continue ;;
+    esac
+    [ -z "$fence" ] || continue
     if [[ "$line" =~ ^#+[[:space:]] ]]; then
       sect=""
       if [[ "$line" =~ $hpat ]]; then
@@ -143,7 +148,7 @@ function hub-member-rows() {
       if (id == "") return
       split(slug, parts, "/")
       sub(/^T[0-9]+(-[0-9]+)?:[ ]*/, "", title)
-      sub(/^T[0-9]+(-[0-9]+)? — /, "", title)
+      sub(/^T[0-9]+(-[0-9]+)? (—|-) /, "", title)
       printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", slug, parts[2], id, clean(status), clean(claimed), ids(deps), clean(est), clean(title)
     }
     FNR == 1 {
@@ -161,7 +166,7 @@ function hub-member-rows() {
       if (indep && $0 ~ /^[ \t]*(#.*)?$/) next
       indep = 0
       if ($0 ~ /^status:/) { status = $0; sub(/^status:[ ]*/, "", status); next }
-      if ($0 ~ /^claimed_by:/) { claimed = $0; sub(/^claimed_by:[ ]*/, "", claimed); gsub(/^["\047]|["\047]$/, "", claimed); next }
+      if ($0 ~ /^claimed_by:/) { claimed = $0; sub(/^claimed_by:[ ]*/, "", claimed); gsub(/^["\047]|["\047]$/, "", claimed); if (claimed == "null" || claimed == "~") claimed = ""; next }
       if ($0 ~ /^estimation:/) { est = $0; sub(/^estimation:[ ]*/, "", est); next }
       next
     }
@@ -173,10 +178,15 @@ function hub-member-rows() {
 # hub-load-members <members.tsv> <scratch> — one TSV line per member to <scratch>/members.tsv
 # (slug name state path ref), task rows to <scratch>/rows.tsv, warnings to <scratch>/warnings.txt.
 function hub-load-members() {
-  local list="$1" scratch="$2" kind slug hint path ref rc name
+  local list="$1" scratch="$2" kind slug hint path ref rc name seen="" key
   : >"$scratch/members.tsv"; : >"$scratch/rows.tsv"; : >"$scratch/warnings.txt"
   while IFS=$'\t' read -r kind slug hint; do
     [ "$kind" = M ] || continue
+    key="$(printf '%s' "$slug" | tr '[:upper:]' '[:lower:]')"
+    case "$seen" in
+      *"|$key|"*) printf 'member %s: listed twice in dev/HUB.md; the repeat is ignored\n' "$slug" >>"$scratch/warnings.txt"; continue ;;
+    esac
+    seen="$seen|$key|"
     name="${slug#*/}"
     rc=0; path="$(hub-resolve-member "$slug" "$hint")" || rc=$?
     case "$rc" in
@@ -257,7 +267,7 @@ function hub-render() {
       "| # | Repo | ID | Title | Status | State |",
       "|---|------|----|-------|--------|-------|",
       ((if $limit > 0 then .tasks[:$limit] else .tasks end)[]
-       | "| \(.rank) | \(.repo) | \(.id) | \((.title + (if .note != "" then " [" + .note + "]" else "" end)) | gsub("\\|"; "\\|")) | \(.status | gsub("\\|"; "\\|")) | \(.state | join(", ")) |"),
+       | "| \(.rank) | \(.repo) | \(.id) | \((.title + (if .note != "" then " [" + .note + "]" else "" end)) | gsub("\\|"; "\\|")) | \((if (.status | length) > 40 then .status[:39] + "…" else .status end) | gsub("\\|"; "\\|")) | \(.state | join(", ")) |"),
       (if $limit > 0 and (.tasks | length) > $limit then "... \((.tasks | length) - $limit) more (use --limit 0 for all)" else empty end)
   ' "$json"
 }
