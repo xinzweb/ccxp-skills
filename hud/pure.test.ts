@@ -1012,13 +1012,15 @@ test('rate cell: the window that runs out first is shown with the gap colour com
   expect(text(tie)).toMatch(/80% left · reset (\w{3} )?\d\d:\d\d/)
 })
 
-test('formatResetClock: local clock time with the timezone abbreviation, weekday when not today', () => {
+test('formatResetClock: local clock time with the timezone abbreviation, ISO date when not today', () => {
   const at = Date.UTC(2027, 0, 15, 19, 55) / 1000 // 13:55 in Chicago (CST), 20:55 in Paris, 03:55 next day in Shanghai
   const now = Date.UTC(2027, 0, 15, 10, 0)
   expect(formatResetClock(at, now, 'America/Chicago')).toBe('13:55 CST')
-  expect(formatResetClock(at, now, 'Asia/Shanghai')).toBe('Sat 03:55 CST')
+  expect(formatResetClock(at, now, 'Asia/Shanghai')).toBe('2027-01-16 03:55 CST')
   expect(formatResetClock(at, now, 'UTC')).toBe('19:55 UTC')
   expect(formatResetClock(at, now, 'Europe/Paris')).toMatch(/^20:55 (CET|GMT\+1)$/)
+  expect(formatResetClock(at, now, 'Asia/Tokyo')).toBe('2027-01-16 04:55 JST')
+  expect(formatResetClock(Date.UTC(2026, 11, 17, 11, 0) / 1000, Date.UTC(2026, 11, 11, 3, 0), 'Asia/Shanghai')).toBe('2026-12-17 19:00 CST') // the owner's example
   expect(formatResetClock(NaN, now, 'UTC')).toBeNull()
 })
 
@@ -1036,14 +1038,14 @@ test('rateWindows: a missing percent or a reset time already past drops that win
 
 test('rate cell: the window that runs out first wins, no labels; a missing or past window shows nothing, never an error', () => {
   const band = (over: object, cols = 200) => bandRows(fullSnap(over) as any, { ...NOCI, fields: [...CI.fields, 'rate'] }, cols, RATE_NOW)
-  const CLOCK = '(\\w{3} )?\\d\\d:\\d\\d \\S+'
+  const CLOCK = '(\\d{4}-\\d\\d-\\d\\d )?\\d\\d:\\d\\d \\S+'
   const both = { rateUsed: 80, rateResetsAt: inSec(4320), rate7Used: 34, rate7ResetsAt: inSec(3 * 86400 + 4 * 3600) }
   // 5h has 20% left, 7d has 66%: the 5-hour window shows, runs out in 57m (80% used 13680 s into the window)
   expect(text(band(both))).toMatch(new RegExp(`20% left · runs out in 57m · reset ${CLOCK}`))
   expect(text(band(both))).not.toMatch(/66%|7d|5h/)
-  // 7d runs out first: it shows, projected over the 7-day window, with the weekday on its reset
+  // 7d runs out first: it shows, projected over the 7-day window, with the date on its reset
   const sevenTight = { rateUsed: 10, rateResetsAt: inSec(4320), rate7Used: 90, rate7ResetsAt: inSec(3 * 86400 + 4 * 3600) }
-  expect(text(band(sevenTight))).toMatch(new RegExp(`10% left · runs out in 10\\.2h · reset (Mon|Tue|Wed|Thu|Fri|Sat|Sun) ${CLOCK}`))
+  expect(text(band(sevenTight))).toMatch(new RegExp(`10% left · runs out in 10\\.2h · reset \\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d \\S+`))
   // one window only
   expect(text(band({ rateUsed: 80, rateResetsAt: inSec(4320) }))).toContain('20% left · runs out in 57m')
   expect(text(band({ rate7Used: 34, rate7ResetsAt: inSec(90000) }))).toContain('66% left')
