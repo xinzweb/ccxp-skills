@@ -96,6 +96,10 @@ ce-bare-repo() {
 
 ce-cp() {
   local src="${1:?source required}" dest="${2:?dest repo required}"
+  if [[ "$src" == -* || "$dest" == -* ]]; then
+    echo "error: cloudsmith cp arguments must not start with '-'" >&2
+    return 1
+  fi
   if [[ "$dest" == */* ]]; then
     echo "error: cloudsmith cp needs the bare repo name, not owner/repo (use: $(ce-bare-repo "$dest"))" >&2
     return 1

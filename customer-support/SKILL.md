@@ -94,22 +94,23 @@ The building blocks (`state_machine.sh`, `labels.sh`, the gates) are composed by
 ### 3. `deliver`'s evidence gate (hard gate — never self-report)
 
 - **Generic delivery** (`transition.sh deliver ... --urls <url>...`): every shared URL must verify `200`/`301`/`302`. Any non-verifying URL blocks the transition.
-- **Release-type issue** (`transition.sh deliver ... --release <sbom> <entitlement-label>`, a package/download delivery): delegates to `links` (§ 4) — a non-zero exit (any resolved artifact failed to verify) blocks the `in-progress -> delivered` transition. This is the direct regression test for `synxdb-support#21` (a package self-reported delivered when the publish step had actually failed silently).
+- **Release-type issue** (`transition.sh deliver ... --release <sbom> <entitlement-label>`, a package/download delivery): delegates to `links` (§ 4) — a non-zero exit (any resolved artifact failed to verify) blocks the `in-progress -> delivered` transition. Regression guard for `synxdb-support#21` (a package self-reported delivered after a silent publish failure).
 
 ### 4. `links` — cross-repo worker (token bridging)
 
 `links.sh` clones `synxdb-build-pipeline` (ephemeral, as in `/drive` Phase 1.5; never reuses a local clone) and calls its `scripts/release/render-partner-download-block.sh <sbom> <entitlement-label>`.
 
-- The wrapped script reads `SYNX_PARTNER_TOKEN`, while the `.env` key is `ENTITLEMENT_TOKEN`; `links.sh` bridges them.
+- The wrapped script reads `SYNX_PARTNER_TOKEN`, the `.env` key is `ENTITLEMENT_TOKEN`; `links.sh` bridges them.
 - **Never** pass the token as a CLI argument (any `--token*` flag is rejected).
 - SynxDB/SynxDB4 entitlement: Cloudsmith repo `synx/synxdb`, id `3PNyRETaE96a`, free-text display label `"Hashdata.ai"`.
 
-**Token source**: an ephemeral clone has no `.env` (gitignored), so without `--clone-dir` export `ENTITLEMENT_TOKEN` first (`links.sh` fails fast otherwise); the `.env` fallback applies only to a populated `--clone-dir`.
+**Token source**: without `--clone-dir`, export `ENTITLEMENT_TOKEN` first (an ephemeral clone has no `.env`); the `.env` fallback applies only to a populated `--clone-dir`.
 
 **Comment format**: `links.sh` prints Markdown (GitHub does not linkify URLs in a fence).
 
 - `format_links.sh` (stdin to stdout) emits `### RPM`/`DEB`/`RAW` headings and `- **name** (`file`): <bare URL>` bullets.
-- It refuses unless the URLs are unchanged, present, and fence-free; `--raw` gives unmodified output (logs only).
+- It refuses unless the URLs are unchanged, present, fence-free; `--raw` is for logs only.
+- No SBOM: `artifact_evidence.sh` (for `run`) resolves, verifies, and checks repo and platform.
 
 ### 5. `accept` — support-team-only (identity gate)
 
