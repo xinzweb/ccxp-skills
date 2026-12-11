@@ -19,7 +19,7 @@ claimed_role: interactive
   script it delegates to (or vice versa), the two silently diverge and
   nothing catches it.
 - `skill_score.py`'s `untested_scripts()` check
-  (`skill-conventions/scripts/skill_score.py:109`) verifies a script *has*
+  (`untested_scripts()` in `skill-conventions/scripts/skill_score.py`) verifies a script *has*
   a test, not that the SKILL.md prose and the script still agree on what
   that test should assert.
 
@@ -39,8 +39,11 @@ claimed_role: interactive
   `skill_score.py --coverage` contract: `unreferenced-script:<file>`.
 - It fires when a non-exempt `<skill>/scripts/*.sh|py` is named by no `SKILL.md` in the
   repo and by no other non-test file in its own skill dir (the prose stopped invoking it).
-- Baseline-ratcheted: 2 real orphans today go in `dev/quality/skill-coverage-baseline.txt`
-  and may only shrink.
+- Baseline-ratcheted: the 2 real orphans today are seeded into
+  `dev/quality/skill-coverage-baseline.txt` via `--coverage-write` (a deliberate one-time
+  addition for a new check; entries may only shrink after).
+- Scope honesty: this catches structural drift (script no longer invoked by any prose),
+  not behavioral drift; the latter stays with the §5 tests.
 - Reverse direction (SKILL.md cites a missing script) already ships as `missing-script:`.
 - Behavioral parity stays with the §5 test suite; §9 gets a "keep both sides in the same
   edit" sentence.
@@ -49,6 +52,8 @@ claimed_role: interactive
 
 - **Chosen: coverage finding.** Association script <-> SKILL.md is by filename, which
   `SKILLS_ROOT_REF_RE` already relies on, so no marker comment or naming convention needed.
+- The "named by any SKILL.md" test needs a repo-wide text scan (one read of all SKILL.md
+  files, passed into `coverage_skill`); the per-skill sibling scan stays local.
 - Check lives in `coverage_skill()` (`skill-conventions/scripts/skill_score.py`), next to
   `untested-script:`; same exemption list (`dev/quality/script-exemptions.txt`) applies.
 - Verified today: running the prototype over the repo gives exactly 2 orphans
