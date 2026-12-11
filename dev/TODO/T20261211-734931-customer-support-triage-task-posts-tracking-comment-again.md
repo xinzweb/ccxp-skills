@@ -1,10 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: owner correction in chat, 2026-12-11 (decision d99)
 related: T20261028-392844
 description: restore the default triage --task tracking comment; synxdb-support is internal-only
 type: bug
+claimed_by: cc1-9f320372:f59fc7be457357f7
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261211-734931: customer-support: triage --task posts the tracking comment again (internal-only support repo, d99)
