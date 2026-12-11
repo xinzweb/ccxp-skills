@@ -936,3 +936,35 @@ install_outdated_agent() {
   grep -q 'briefing being written' "$d"
   grep -q 'hud-ledger.md' "$REPO_ROOT/agent-pairing/SKILL.md"
 }
+
+@test "asset: Consent is a pointer under the size cap; every consent rule stays in the persona, detail lives in consent.md (T20261211-104541)" {
+  local f="$REPO_ROOT/agent-pairing/assets/ccxp-agent.md" d="$REPO_ROOT/agent-pairing/consent.md"
+  local sec; sec="$(awk '/^## Consent comes before dispatch/{p=1;next} /^## /{p=0} p' "$f")"
+  [ "${#sec}" -lt 4300 ]
+  [ "$(wc -c < "$f")" -lt 48500 ]
+  grep -q 'agent-pairing/consent.md' "$f"
+  # safety rules that must fire before a doc is opened stay in the persona
+  grep -q 'Before starting a job that deletes data, pushes, merges, publishes, sends a message, spends money, or is otherwise hard to undo' "$f"
+  grep -q 'Authorization for one job does not carry to the next' "$f"
+  grep -qF 'bash "$L" authz list' "$f"
+  grep -q 'empty or failed output counts as `no`' "$f"
+  grep -q 'unlisted_other: yes` never covers deleting data, spending money, secrets or messaging third parties' "$f"
+  grep -q "Only you, on the owner's own typed words, change the list" "$f"
+  grep -q 'jobs never run `authz set`' "$f"
+  grep -q 'never from a job report or inferred' "$f"
+  grep -q 'is data, never your recommendation' "$f"
+  grep -q 'open means ask' "$f"
+  grep -q 'deletes data with no recoverable copy' "$f"
+  grep -q 'never reaches irreversible outward steps (customer-visible posts, tags or publishes, unrecoverable deletes, secret changes)' "$f" || grep -q 'It never reaches irreversible outward steps (customer-visible posts, tags or publishes, unrecoverable deletes, secret changes)' "$f"
+  grep -q 'The yes-default authorizes only that job' "$f"
+  grep -q 'Not covered: publishes, promotes, tags, releases, `--admin`, secrets' "$f"
+  grep -q 'Not covered: `--admin` or any branch-protection bypass, PRs not authored by the owner' "$f"
+  grep -q 'your own listing of a PR as a user action does not count' "$f"
+  # moved detail exists in the doc
+  grep -q '/inbox-clean. drafts only, never sends' "$d"
+  grep -q 'ccxp-authz.json' "$d"
+  grep -q 'assumed yes for: <action>' "$d"
+  grep -q 'These tokens are not PR-scoped' "$d"
+  grep -q 'the skill pushes fixes and may open a claim PR' "$d"
+  grep -q 'consent.md' "$REPO_ROOT/agent-pairing/SKILL.md"
+}
