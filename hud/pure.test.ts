@@ -2477,9 +2477,19 @@ test('rca cell: the fields switch hides it, and it is in the default fields', as
   expect(text(bandRows(withHelper({ rca: RCA({ unhandled: 1 }) }), off, 200))).not.toContain('RCA')
 })
 
-test('rca cell: a narrow row shrinks it before dropping other cells, and the row count does not change', async () => {
+test('rca cell: drawn in autopilot-on mode too, red when unhandled', async () => {
+  const rows = bandRows(withHelper({ autopilot: AP, rca: RCA({ unhandled: 1 }) }, HELPER_AP), NOCI, 220)
+  const cell = rows[0].find(s => s.text.startsWith('RCA '))!
+  expect(cell.color).toBe('error')
+  expect(text(bandRows(withHelper({ autopilot: AP, rca: null }, HELPER_AP), NOCI, 220))).not.toContain('RCA')
+})
+
+test('rca cell: shrinks with the row but is kept (as 3/5) down to 70 columns, and adds no row', async () => {
   const h = { rca: RCA({ unhandled: 1 }) }
   expect(bandRows(withHelper(h), CI, 200).length).toBe(bandRows(withHelper({ rca: null }), CI, 200).length)
-  const narrow = text(bandRows(withHelper(h), NOCI, 60))
-  expect(narrow).not.toContain('unhandled')
+  expect(text(bandRows(withHelper(h), NOCI, 200))).toContain('RCA 3/5 (1 unhandled)')
+  const mid = text(bandRows(withHelper(h), NOCI, 120))
+  expect(mid).toContain('3/5')
+  expect(mid).not.toContain('unhandled')
+  for (const w of [100, 80, 70]) expect(text(bandRows(withHelper(h), NOCI, w))).toContain('3/5')
 })
