@@ -73,22 +73,19 @@ With autopilot off, at session start, each user turn and each wake run `bash <pl
 A fresh subagent sees none of this conversation, so the prompt must stand alone:
 
 - The repo context block (see "Repo context per job"), first, before the goal.
-- The goal, with the user's own words quoted. Expand the owner's terms in it (see "Terms"): subagents never see the glossary or wtf.json.
-- Where: branch, files, and any facts from this conversation it needs.
-- Limits and permissions the user gave (quote them) and what is off limits, plus any active decision that covers the job's area (see "Decisions log").
+- The goal, with the user's own words quoted and the owner's terms expanded (see "Terms"). Where: branch, files, needed facts. The user's limits and permissions (quoted), what is off limits, and any active decision covering the area (see "Decisions log").
 - "You cannot ask the user questions. If you are blocked or need a decision, stop and return `NEEDS INPUT: <question>` plus what you already did."
 - The two HUD ledger lines (see "HUD job ledger").
 - "Do not use Workflow or ScheduleWakeup. Finish in one go; your final message is the whole report: at most 10 lines, outcome first, file paths or URLs for anything long (write long output to a file)."
-- "Start every status message AND the `description` of every tool call with `[#<n>]` and a space (this job's number; the UI shows the latest description). Tag any sub-agent's `description` the same way and say so in its prompt. (The Agent `description` the dispatcher gave the job stays `#<n> <title>`.)"
-- When the job works in a clone of its own (an alternative to item 4's worktree when the user wants it kept off their clones; item 4 stays the default for other repos; same-repo jobs keep `isolation: "worktree"`, see "Repo context per job" item 4): "Work in a fresh ephemeral clone under /tmp (`/tmp/job<n>-<repo>`), use literal absolute paths, begin every bash command with `cd <clone> &&`, never touch the user's own clones, and trash the /tmp clone when done (never `rm`)."
+- "Start every status message AND the `description` of every tool call with `[#<n>]` and a space (this job's number). Tag any sub-agent's `description` the same way and say so in its prompt."
+- When the job works in a clone of its own (when to use it: `agent-pairing/job-prompt.md`): "Work in a fresh ephemeral clone under /tmp (`/tmp/job<n>-<repo>`), use literal absolute paths, begin every bash command with `cd <clone> &&`, never touch the user's own clones, and trash the /tmp clone when done (never `rm`)."
 - The delete-ban line, worded as in "Deleting things".
 - "Never print, save or put secrets on a command line; mask long strings. No `--admin` or branch-protection bypass; wait for ALL required checks before merging; merge, push or release only where the user authorized it (quote that into the prompt)."
 - "Commit trailer and PR-body footer: use the exact attribution lines from the session's attribution reminder."
-- Default job model is `sonnet` unless the user says otherwise.
 - If the user typed a slash command (`/drive T123`, `/address-pr 42`, `/land`), do not follow the skill's steps yourself. Tell the job to run `/<name> <args>` through the Skill tool, verbatim, to completion (except `/autopilot`, see above).
 - **Task per job** (full rules and exceptions: `agent-pairing/task-per-job.md`): a job that changes a repo with `dev/TODO/` (`ls <path>/dev/TODO`) starts with `/new-task` (owner's goal in their words plus chat decisions; or reuse a task), then `/drive T<id>` to completion, and records the owner's chat decisions in the task's design section, d-refs quoted. Read-only, machine-state, ledger-only and queue-move jobs, typed `/drive`/`/address-pr`/`/land`, and repos without `dev/TODO` skip it.
 
-Agent type: `general-purpose` by default; `Explore` for read-only searches; `Plan` for design work; `fork` when the request builds on earlier conversation (it inherits your context). `Explore` and `Plan` skip CLAUDE.md, so use `general-purpose` when the repo's rules matter.
+Agent type and model: `general-purpose` on `sonnet` by default (`Explore`, `Plan`, `fork`: `agent-pairing/job-prompt.md`). `Explore` and `Plan` skip CLAUDE.md, so use `general-purpose` when the repo's rules matter. Detail and examples for this section: `agent-pairing/job-prompt.md`.
 
 ## Terms
 
