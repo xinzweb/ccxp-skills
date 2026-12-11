@@ -83,7 +83,7 @@ _fx_task_on_main() {
   _stub_gh_task
   _fx_task_on_main 'Fix `id` && echo pwned; $(x) thing'
   run env CS_GH="$BATS_TEST_TMPDIR/gh-task-stub.sh" \
-    bash "$SCRIPT" triage acme/synxdb-support 5 --task "synxdb-build-pipeline#T20261016-412473"
+    bash "$SCRIPT" triage acme/synxdb-support 5 --task "synxdb-build-pipeline#T20261016-412473" --task-comment
   [ "$status" -eq 0 ]
   # issue comment 5 --repo acme/synxdb-support --body <one-element> = 7 argv.
   [ "$(grep -c '^issue comment ' gh-calls.log)" -eq 1 ]
@@ -103,7 +103,7 @@ _fx_task_on_main() {
   _stub_gh_task
   _fx_task_on_main 'Some task'
   run env CS_GH="$BATS_TEST_TMPDIR/gh-task-stub.sh" \
-    bash "$SCRIPT" triage acme/synxdb-support 5 --task "synxdb-build-pipeline#T20261016-412473"
+    bash "$SCRIPT" triage acme/synxdb-support 5 --task "synxdb-build-pipeline#T20261016-412473" --task-comment
   [ "$status" -eq 0 ]
   grep -q -- "--add-label status:triaged" gh-calls.log
   comment_line=$(grep -n -- "issue comment 5" gh-calls.log | head -1 | cut -d: -f1)
@@ -119,7 +119,7 @@ _fx_task_on_main() {
   _fx "repos/acme/synxdb-build-pipeline/pulls?state=open&per_page=100" '[{"number":9,"title":"stage T20261016-412473","body":"","head":{"ref":"b","sha":"feed99","repo":{"full_name":"acme/synxdb-build-pipeline"}},"html_url":"https://github.com/acme/synxdb-build-pipeline/pull/9"}]'
   _fx "repos/acme/synxdb-build-pipeline/pulls/9/files?per_page=100" '[{"filename":"dev/TODO/T20261016-412473-x.md"}]'
   run env CS_GH="$BATS_TEST_TMPDIR/gh-task-stub.sh" \
-    bash "$SCRIPT" triage acme/synxdb-support 5 --task "synxdb-build-pipeline#T20261016-412473"
+    bash "$SCRIPT" triage acme/synxdb-support 5 --task "synxdb-build-pipeline#T20261016-412473" --task-comment
   [ "$status" -eq 0 ]
   run cat body.log
   [[ "$output" == *"blob/feed99/dev/TODO/T20261016-412473-x.md"* ]]
@@ -134,7 +134,7 @@ _fx_task_on_main() {
   _fx "repos/acme/synxdb-build-pipeline/contents/dev/JOURNAL?ref=abc123" '[]'
   _fx "repos/acme/synxdb-build-pipeline/pulls?state=open&per_page=100" '[]'
   run env CS_GH="$BATS_TEST_TMPDIR/gh-task-stub.sh" \
-    bash "$SCRIPT" triage acme/synxdb-support 5 --task "synxdb-build-pipeline#T20261016-412473"
+    bash "$SCRIPT" triage acme/synxdb-support 5 --task "synxdb-build-pipeline#T20261016-412473" --task-comment
   [ "$status" -ne 0 ]
   [[ "$output" == *"not found in acme/synxdb-build-pipeline"* ]]
   if grep -q -- "issue comment" gh-calls.log; then false; fi
@@ -144,7 +144,7 @@ _fx_task_on_main() {
 @test "triage --task: unreadable (private, no access) repo fails before anything is written" {
   _stub_gh_task
   run env CS_GH="$BATS_TEST_TMPDIR/gh-task-stub.sh" \
-    bash "$SCRIPT" triage acme/synxdb-support 5 --task "synxdb-build-pipeline#T20261016-412473"
+    bash "$SCRIPT" triage acme/synxdb-support 5 --task "synxdb-build-pipeline#T20261016-412473" --task-comment
   [ "$status" -ne 0 ]
   [[ "$output" == *"cannot read acme/synxdb-build-pipeline"* ]]
   if grep -q -- "issue comment" gh-calls.log; then false; fi
@@ -154,7 +154,7 @@ _fx_task_on_main() {
 @test "triage --task: a malformed ref is rejected (no comment, no label)" {
   _stub_gh_task
   run env CS_GH="$BATS_TEST_TMPDIR/gh-task-stub.sh" \
-    bash "$SCRIPT" triage acme/synxdb-support 5 --task 'synxdb-build-pipeline#T1 2 3 && echo pwned; `id`'
+    bash "$SCRIPT" triage acme/synxdb-support 5 --task 'synxdb-build-pipeline#T1 2 3 && echo pwned; `id`' --task-comment
   [ "$status" -ne 0 ]
   if grep -q -- "issue comment" gh-calls.log; then false; fi
   if grep -q -- "--add-label" gh-calls.log; then false; fi

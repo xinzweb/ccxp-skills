@@ -83,3 +83,30 @@ STUB
   [[ "$(cat gh-calls.log)" != *"issue comment"* ]]
   [[ "$(cat gh-calls.log)" != *"status:delivered"* ]]
 }
+
+@test "triage --task alone (default): label moves, NO comment, task never resolved (T20261028-392844)" {
+  run env GH_STUB_LABEL=status:new CS_GH="$BATS_TEST_TMPDIR/gh-stub.sh" \
+    bash "$SCRIPT" triage acme/synxdb-support 5 --task acme/x#T20261028-392844
+  [ "$status" -eq 0 ]
+  run cat gh-calls.log
+  [[ "$output" == *"--add-label status:triaged"* ]]
+  [[ "$output" != *"issue comment"* ]]
+  [[ "$output" != *"api"* ]]
+  [ ! -e body.log ]
+}
+
+@test "triage --task --task-comment --no-task-comment: no comment (no-task-comment wins)" {
+  run env GH_STUB_LABEL=status:new CS_GH="$BATS_TEST_TMPDIR/gh-stub.sh" \
+    bash "$SCRIPT" triage acme/synxdb-support 5 --task acme/x#T20261028-392844 --task-comment --no-task-comment
+  [ "$status" -eq 0 ]
+  run cat gh-calls.log
+  [[ "$output" != *"issue comment"* ]]
+  [[ "$output" == *"--add-label status:triaged"* ]]
+}
+
+@test "triage --task-comment without --task exits 2 and writes nothing" {
+  run env GH_STUB_LABEL=status:new CS_GH="$BATS_TEST_TMPDIR/gh-stub.sh" \
+    bash "$SCRIPT" triage acme/synxdb-support 5 --task-comment
+  [ "$status" -eq 2 ]
+  [ ! -e gh-calls.log ] || ! grep -q -- "--add-label" gh-calls.log
+}
