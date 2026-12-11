@@ -239,6 +239,33 @@ setup() {
   [ "$(ls "$CCXP_INBOX_CLEAN_DIR" | wc -l | tr -d ' ')" -eq 2 ]   # only the first run wrote files
 }
 
+@test "window: a leading-zero number is refused cleanly, not read as octal" {
+  run bash "$IC" window --last 08 09 1; [ "$status" -eq 2 ]; [[ "$output" == *"plain decimal"* ]]
+  run bash "$IC" window --cap 010; [ "$status" -eq 2 ]
+}
+
+@test "plan --windows --floor: a walk that ended at a known floor reports complete" {
+  printf '1995000000\t2000000000\t5\tok\n1990000000\t1995000000\t1\tok\n' >"$BATS_TEST_TMPDIR/w.tsv"
+  run bash "$IC" plan --dry-run --windows "$BATS_TEST_TMPDIR/w.tsv" --floor 1990000000 <<<$'abc123\tarchive'
+  [[ "$output" == *"coverage=complete windows=2 threads=6"* ]]
+  run bash "$IC" plan --dry-run --windows "$BATS_TEST_TMPDIR/w.tsv" <<<$'abc123\tarchive'
+  [[ "$output" == *"coverage=incomplete reason=stopped-at-1990000000"* ]]
+}
+
+@test "windows file: every line is validated; mail-like text is never copied or echoed; exit codes survive" {
+  printf '300\t400\t1\tcapped\nSECRET mail subject\n' >"$BATS_TEST_TMPDIR/bad.tsv"
+  run bash "$IC" plan --windows "$BATS_TEST_TMPDIR/bad.tsv" <<<$'abc123\tarchive'
+  [ "$status" -eq 4 ]; [[ "$output" != *SECRET* ]]; [[ "$output" != *unlabel_thread* ]]
+  [ ! -e "$CCXP_INBOX_CLEAN_DIR" ]
+  printf '300\t400\t1\tcapped SECRET body\n' >"$BATS_TEST_TMPDIR/bad.tsv"
+  run bash "$IC" plan --windows "$BATS_TEST_TMPDIR/bad.tsv" <<<$'abc123\tarchive'
+  [ "$status" -eq 4 ]; [[ "$output" != *SECRET* ]]
+  printf '300\t400\t1\tbogus\n' >"$BATS_TEST_TMPDIR/bad.tsv"
+  run bash "$IC" coverage "$BATS_TEST_TMPDIR/bad.tsv"; [ "$status" -eq 4 ]
+  run bash "$IC" plan --windows "$BATS_TEST_TMPDIR/nope.tsv" <<<$'abc123\tarchive'
+  [ "$status" -eq 3 ]
+}
+
 @test "SKILL.md documents window slicing, the coverage report and the default undo dir" {
   for w in 'window' 'coverage' 'ccxp-inbox-clean' 'nextPageToken'; do
     run grep -c -- "$w" "$REPO_ROOT/inbox-clean/SKILL.md"; [ "$output" -ge 1 ]
