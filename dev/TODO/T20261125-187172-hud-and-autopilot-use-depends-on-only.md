@@ -29,13 +29,14 @@ scheduled: 2026-12-07
 
 - `depends_on:` is the only authored relation (T20261125-255147); consumers read dependants from it (T20261125-361713, PR #36).
 - Compat reader: `todo-deps` and `todo-legacy-blocks` in `todo/scripts/_lib.sh:40-90` parse flow and block-list forms.
-- The bucket is computed by one awk plus one jq in `sl-queue-json` (`hud/scripts/hud-lib.sh:562-627`); the `blocked` branch is `hud-lib.sh:624`.
+- The bucket is computed by one awk plus one jq in `sl-queue-json` (`hud/scripts/hud-lib.sh:574-627`); the `blocked` branch is `hud-lib.sh:624`.
 
 ## Solution
 
 - **HUD**: the queue awk also collects each queued task's `depends_on:` ids (flow or list form, `#` comments stripped); a second awk over every open `dev/TODO/T*.md` collects ids named by legacy `blocks:` lines. jq marks `blocked` when any dep, or the task itself via a legacy `blocks:`, is still in `dev/TODO/`. The legacy `Blocked by` status rule stays. Order stays epic, blocked, claimed, ready.
 - **Docs**: `hud/README.md` (queue cell, bucket rule 2), `hud/HELP.md`, `hud/model.ts` comment, and the `hud-lib.sh` header comment say "open `depends_on` or legacy `Blocked by`".
 - **Autopilot**: Big tasks rule in `autopilot/SKILL.md:111` becomes: the original gets `depends_on: [sub-ids]` (edit its frontmatter, status untouched), `/stage <sub-id>` puts each sub-task right before it; net-zero size by dropping the now-redundant `Blocked by` aside.
+- **Decision**: autopilot pickability (`ap-eligible`, `top`, `autopilot-state.sh:812`) is unchanged and stays order-only for `depends_on`, as the task text says (queue order puts the sub-tasks right before the umbrella; its `status:` is untouched). The HUD may count the umbrella as blocked while the autopilot can still reach it after the sub-tasks are done or held; a `depends_on` gate in `ap-eligible` is out of scope here.
 - **Rejected**: counting closed deps (a closed dependency is resolved, matches the existing `Blocked by` rule); changing the epic precedence (out of scope); a new pass over journal files (open means present in `dev/TODO/`, same as today).
 
 ## Test plan
