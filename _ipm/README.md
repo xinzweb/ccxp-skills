@@ -24,6 +24,12 @@ it into the task file's frontmatter:
 current + 7 == next). The write is **update-forward-only** — an existing later
 `scheduled:` is never moved backward; an absent one is inserted after `status:`.
 
+**`--this-week <task-file> [yyyy-mm-dd]`** is the helper for `lifecycle.md`'s reality-stamps
+(early-pickup re-stamp, empty-on-advance, Done-completion). It skips the tiers and stamps the
+Monday of the given date (default today; for Done, the JOURNAL filename's date). A past existing
+`scheduled:` is left untouched; a future or empty one is set. Do **not** use `current`/`next` for
+those cases: their fallback yields next week's Monday.
+
 **Best-effort:** a non-YAML/legacy task file is left untouched (exit 0, no output);
 a missing task-file argument is a usage error (exit 64). It never hard-fails a caller.
 

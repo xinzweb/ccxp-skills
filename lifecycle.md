@@ -130,6 +130,8 @@ A task **deferred ("cut")** at an IPM has its `scheduled` *advanced* to next Mon
 2. **Empty-on-advance stamp (case b):** `scheduled:` is empty and status leaves `Open` → stamp the *current* Monday. Covers tasks filed directly in-progress or promoted without an IPM commit.
 3. **Done = completion-date Monday:** when a task moves to `dev/JOURNAL/`, set `scheduled:` to the Monday of the `yyyy-mm-dd` date prefix used in the JOURNAL filename (the week the work shipped). Idempotent — leave it unchanged if already set.
 
+To compute these stamps use `bash _ipm/stamp-scheduled.sh --this-week <task-file> [yyyy-mm-dd]` — never `current`/`next`, whose fallback is next week's Monday.
+
 "Update-forward-only" still governs *deferral*. These reality-stamps are the sanctioned exceptions: re-stamps on actual start move only to the *current* week's Monday (never backward past it), and the Done stamp uses the genuine — correctly historical — completion date. A *past* `scheduled:` (already before the current Monday) is left untouched in all cases. `dev-task-lint` enforces this invariant: a TODO/PARKING file whose `status` leading token is beyond `Open`/`Parked` and whose `scheduled:` is absent or not a valid date fails CI.
 
 ## Estimation
