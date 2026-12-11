@@ -38,11 +38,12 @@ scheduled: 2026-12-07
 - `hud/scripts/hud-rca.sh`: `hud-rca-json <grace-minutes>` prints `null` when `list` is empty or fails, else `{done,total,unhandled,items:[{ts,run,workflow,state,age}]}`.
   - `total` = lines in the last 7 days; `done` = state `done`; `age` = whole minutes since the alert `ts` (clamped at 0).
   - `unhandled` = state `reported` or `unhandled` with `age` greater than the grace; `running` never counts.
-  - `items` newest first, at most 20; `run` and `workflow` are `""` when the file holds `-`.
+  - `items` newest first, at most 20; `run` and `workflow` are `""` when the file holds `-`; `ts` is the Slack ts string (`digits.digits`).
   - No network, no Slack; one local `list` call per render.
-- `hud-data.sh`: reads stdin `rca_grace_minutes` (default 30, invalid means 30), emits `rca`.
-- `hud/model.ts` `parseHelper`: `rca` parsed like `ci`: known states only, plain run id and workflow shapes, counts clamped, `done <= total`, `unhandled <= total - done`; anything else gives `null`.
-- Config: `rcaGraceMinutes` whole minutes, 0 to 1440, default 30; `register.tsx` passes it; `show.ts` lists it; `hud/README.md` documents it.
+- `hud-data.sh`: reads stdin `rca_grace_minutes` (a whole number from 0 to 1440, anything else means 30), emits `rca`. `hud-rca.sh` finds the state through `"$_HD_DIR/../../agent-pairing/scripts/alerts-due.sh" list` (same relative-path pattern as `ledger.sh`).
+- Absent file: `rca` is `null` in the helper output (the key is present, value null, like `ci`); the model gives `rca: null`.
+- `hud/model.ts` `parseHelper`: `rca` parsed like `ci`: known states only; `run` and `workflow` accept the empty string or a plain shape (`[A-Za-z0-9._ /-]{1,80}`), a bad value becomes `""` (the item stays); `ts` must be `digits.digits` else the item is dropped; counts clamped, `done <= total`, `unhandled <= total - done`; anything else gives `null`.
+- Config: `rcaGraceMinutes` whole minutes, clamped into 0 to 1440 by `mergeConfig` (a non-number is ignored, so the default 30 stays), default 30; `register.tsx` passes it; `show.ts` lists it; `hud/README.md` documents it.
 - Rejected: parsing `alerts.tsv` directly in the helper (duplicates path and retention rules); computing `unhandled` in TypeScript (the task says the helper emits it; keeps the model a thin validator).
 
 ## Test plan
@@ -54,6 +55,6 @@ scheduled: 2026-12-07
 ## Done criteria
 
 - [ ] `hud-data.sh` emits `rca` with counts, items and unhandled: `tests/hud_rca.bats`.
-- [ ] Absent file means no field (`rca: null`): `tests/hud_rca.bats` absent case.
+- [ ] Absent file means `rca: null`: `tests/hud_rca.bats` absent case.
 - [ ] `hud/model.ts` parses defensively: `hud/pure.test.ts` rca cases.
 - [ ] `rcaGraceMinutes` default 30 and honoured: `hud/pure.test.ts` config case, `tests/hud_rca.bats` grace case.
