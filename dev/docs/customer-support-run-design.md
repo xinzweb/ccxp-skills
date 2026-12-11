@@ -15,7 +15,7 @@ Status of facts: anchors below are *verified* against `main` unless marked *assu
 
 - Each verb moves one step (`customer-support/SKILL.md:4` lists 13 verbs in `argument-hint`); `transition.sh` is the only label writer and is 220 lines (`customer-support/scripts/transition.sh`).
 - Nothing calls `/drive`, builds, evidence or delivery in sequence; the engineer does it by hand per issue.
-- Defect that shaped the design: `triage --task` posts a customer-readable comment exposing an internal task id and title (`transition.sh:72-89`), tracked separately as T20261028-392844.
+- Note: `triage --task` posts a tracking comment with the internal task id and title. T20261028-392844 treated that as a leak; owner decision d99 reversed it (support repo is internal-only), see T20261211-734931.
 - Regression the design must keep closed: a premature `delivered` without evidence (a prior premature-delivery incident), guarded by `deliver_gate.sh`.
 
 ## Context
@@ -41,7 +41,7 @@ Status of facts: anchors below are *verified* against `main` unless marked *assu
 ### Home and files
 
 - New row in `SKILL.md` plus a pointer; orchestration prose in `customer-support/run.md`; deterministic planner `customer-support/scripts/run_plan.sh` (`NEXT=<step> REASON=...`, also serves `--plan`).
-- `transition.sh triage` gains `--no-task-comment` (always passed by `run`, so the task link stays private) and `deliver` writes the `cs-delivered` marker.
+- `transition.sh triage` gains `--no-task-comment` (opt-out; `run` no longer passes it, d99) and `deliver` writes the `cs-delivered` marker.
 - Helpers: `draft_reply.sh` (private draft, lint, approval hash) and an artifact-evidence helper (URL verification, bare-repo `cloudsmith cp` form, platform tag check).
 
 ### Alternatives rejected
@@ -49,7 +49,7 @@ Status of facts: anchors below are *verified* against `main` unless marked *assu
 - New skill (`/support-run`): rejected, duplicates the gate entrypoint and splits one lifecycle across two skills.
 - Replace the 13 verbs with `run`: rejected, `audit`, `sweep` and `close-support-issue` depend on them standalone.
 - Name it `drive`: rejected, collides with `/drive`, which `run` calls.
-- Let `run` post the task-tracking comment: rejected, leaks internal ids and titles (T20261028-392844).
+- Let `run` suppress the task-tracking comment: rejected (d99, T20261211-734931); the support repo is internal-only, so the team should see developer updates.
 - Auto-create tasks without dedup: rejected, `source-url:` dedup prevents duplicate tasks on re-entry.
 - Cron-style hourly ETA in `run`: deferred to epic phases P2/P3 (T20261012-949870, T20261012-383399); interactive sessions cannot create schedules.
 

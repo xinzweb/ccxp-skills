@@ -1,12 +1,12 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: owner correction in chat, 2026-12-11 (decision d99)
 related: T20261028-392844
 description: restore the default triage --task tracking comment; synxdb-support is internal-only
 type: bug
-claimed_by: cc1-9f320372:f59fc7be457357f7
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-12-07
 ---
 
@@ -34,3 +34,18 @@ scheduled: 2026-12-07
 ## Done criteria
 
 - Bats green; docs no longer state the customer-readable premise for the support repo.
+
+## Closed (2026-12-11)
+
+- Shipped in PR #168; supersedes the premise of T20261028-392844 / PR #135 (d99).
+- `triage --task` posts the tracking comment by default; `--no-task-comment` opts out; `--task-comment` stays accepted.
+- `run` no longer passes `--no-task-comment`: its only stated reason (run.md, T20261020-131330 design) was the customer-visibility premise d99 overturns. It now passes `--task`.
+- Tests: `bats tests/customer_support_*.bats` green (full `bats tests/` skipped: known to hang on gh-go and bus tests). Obsolete "default posts nothing" test removed; default, opt-out and no-op `--task-comment` covered in `tests/customer_support_transition.bats`.
+- Quality probe: not run (small script change).
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no, small restore; tests updated alongside
+- Verification (`ccxp-skills:verification-before-completion`): yes, targeted bats run
+- Diagnosing bugs: no
+- Receiving code review: pending

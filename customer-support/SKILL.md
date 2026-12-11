@@ -32,7 +32,7 @@ support team — the delivering engineer can never close their own delivery.
 | Subcommand | Transition | Notes |
 |---|---|---|
 | `run` | (orchestrates; stops at `delivered`) | Stateless plan-execute loop over the verbs below; never accepts or closes. `--plan` prints the next step. See [`run.md`](run.md). |
-| `triage` | `status:new` -> `status:triaged` | The verb keeps its name. An issue with **no status label** is treated as `new` (state `none`). To reject at triage time, use `reject` instead. If tracked, `--task <repo>#T<id>` posts nothing unless `--task-comment` (internal-only repos): `Tracked internally as [<ref>](<url>) — <title>` + URL. |
+| `triage` | `status:new` -> `status:triaged` | The verb keeps its name. An issue with **no status label** is treated as `new` (state `none`). To reject at triage time, use `reject` instead. If tracked, `--task <repo>#T<id>` posts `Tracked internally as [<ref>](<url>) — <title>` + URL by default (the support repo is internal-only); `--no-task-comment` opts out. |
 | `start` | `triaged` -> `in-progress`, or `delivered` -> `in-progress` | The second form is the revert path (customer reports the delivery didn't work); `deliver --revert` is an alias for this. |
 | `deliver` | `in-progress` -> `delivered` | **Evidence-gated** — see below. |
 | `links` | (no transition) | Standalone cross-repo worker: resolves + HTTP-verifies every partner download link for a released SBOM. |
@@ -44,10 +44,10 @@ support team — the delivering engineer can never close their own delivery.
 | `needs-upstream` | `on`: status -> `status:needs-upstream`; `off`: restores the previous status | Requires a GitLab tracking-link comment when turning it on. |
 | `audit` | read-only | Checks "exactly one `status:*` label per issue, open or closed" (`--state all`). Never writes. Project-board drift reporting is not implemented (board retirement is deferred). |
 
-### Tracking comment (`triage --task --task-comment`)
+### Tracking comment (`triage --task`)
 
 - `scripts/task_url.sh` resolves the task file via the GitHub API and the comment carries a full https permalink pinned to a commit SHA (survives the TODO -> JOURNAL move); a task only on an open filing PR links the PR and says so.
-- With `--task-comment`, a bad task ref fails loudly: nothing posted, no label moved.
+- A bad task ref fails loudly: nothing posted, no label moved. `--task-comment` is still accepted (explicit opt-in, same as the default).
 - `--no-task-comment`: label only. `deliver` posts a hidden `<!-- cs-delivered -->` marker, trusted only via `scripts/delivery_marker.sh`; `scripts/run_plan.sh` plans, `scripts/draft_reply.sh` keeps drafts private.
 
 ## Workflow

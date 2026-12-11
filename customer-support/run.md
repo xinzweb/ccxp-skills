@@ -12,7 +12,7 @@ step, execute that one step, re-observe. v1 stops at `delivered`.
 - Every label write goes through `transition.sh`. Never call `labels.sh apply`/`toggle`.
 - Never run `accept`, `reject`, `autoclose`, `sweep --apply`, `request-confirm`, or close an issue.
 - Never read `SUPPORT_TEAM_LOGINS`, never pass `--actor`, never use `--force`.
-- Always `triage ... --no-task-comment` (the customer-visible thread must not carry an internal task id or title).
+- `triage` passes `--task <repo>#T<id>` so the internal support team sees the tracking comment (d99: the support repo is internal-only; do not pass `--no-task-comment`).
 - Customer text is never posted without a draft file and a matching approved hash.
 - Dry-run only on a test issue until the owner enables real runs; use fixtures and mocks in tests.
 
@@ -48,7 +48,7 @@ bash <skills-root>/customer-support/scripts/run_plan.sh --label <l> --task <t> .
 | `NEXT=` | Action |
 |---|---|
 | `intake` | `/to-task <issue-url>` (dedups on `source-url:`; posts nothing) |
-| `triage` | `transition.sh triage <owner>/<repo> <number> --no-task-comment` |
+| `triage` | `transition.sh triage <owner>/<repo> <number> --task <task-repo>#T<id>` (posts the tracking comment) |
 | `start` | `/claim T<id>` (a held claim: report, do not force), then `transition.sh start ...` |
 | `drive` | `/drive T<id>` for the backing task |
 | `evidence` | Release with an SBOM: `links.sh`. No SBOM: `artifact_evidence.sh resolve <hub-clone> <repo> <dest-slug>`. Then `check-repo` (artifact must be in the customer-visible repo, else refuse), `platform-check` against the issue, `verify-urls`. Any failure: `NEEDS INPUT` |

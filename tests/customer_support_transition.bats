@@ -99,6 +99,37 @@ _fx_task_on_main() {
   [[ "$output" == *$'\n\n'"${url}"$'\n'* ]]
 }
 
+@test "triage --task alone posts the tracking comment by default (T20261211-734931, d99)" {
+  _stub_gh_task
+  _fx_task_on_main 'Some task'
+  run env CS_GH="$BATS_TEST_TMPDIR/gh-task-stub.sh" \
+    bash "$SCRIPT" triage acme/synxdb-support 5 --task "synxdb-build-pipeline#T20261016-412473"
+  [ "$status" -eq 0 ]
+  [ "$(grep -c '^issue comment ' gh-calls.log)" -eq 1 ]
+  run cat body.log
+  [[ "$output" == "Tracked internally as [synxdb-build-pipeline#T20261016-412473]("* ]]
+  grep -q -- "--add-label status:triaged" gh-calls.log
+}
+
+@test "triage --task --no-task-comment: label only, no comment" {
+  _stub_gh_task
+  _fx_task_on_main 'Some task'
+  run env CS_GH="$BATS_TEST_TMPDIR/gh-task-stub.sh" \
+    bash "$SCRIPT" triage acme/synxdb-support 5 --task "synxdb-build-pipeline#T20261016-412473" --no-task-comment
+  [ "$status" -eq 0 ]
+  if grep -q -- "issue comment" gh-calls.log; then false; fi
+  grep -q -- "--add-label status:triaged" gh-calls.log
+}
+
+@test "triage --task --task-comment is still accepted and posts exactly one comment" {
+  _stub_gh_task
+  _fx_task_on_main 'Some task'
+  run env CS_GH="$BATS_TEST_TMPDIR/gh-task-stub.sh" \
+    bash "$SCRIPT" triage acme/synxdb-support 5 --task "synxdb-build-pipeline#T20261016-412473" --task-comment
+  [ "$status" -eq 0 ]
+  [ "$(grep -c '^issue comment ' gh-calls.log)" -eq 1 ]
+}
+
 @test "triage --task: posts the URL comment before the label moves" {
   _stub_gh_task
   _fx_task_on_main 'Some task'

@@ -80,9 +80,9 @@ Maintainer accepted the recommendations on the three open design questions. Desi
   - Same `transition.sh` entrypoint, same gates; the 12 existing verbs stay standalone (manual walks, `audit`, `sweep`, `close-support-issue` depend on them).
   - Keep `SKILL.md` small: one table row plus a short pointer; orchestration prose in `customer-support/run.md`, deterministic planner in `customer-support/scripts/run_plan.sh`.
   - Do NOT name it `drive` (collides with `/drive`, which `run` calls).
-- **Tracking comment**: `run` skips the `triage --task` comment by default and keeps the task link private.
-  - The existing comment exposes an internal task ID, a hub repo path and a customer-bearing title in a customer-readable issue. That is a defect, tracked separately (T20261028-392844).
-  - `transition.sh triage` gains `--no-task-comment`, which `run` always passes.
+- **Tracking comment**: `run` posts the `triage --task` comment (d99 / T20261211-734931 reversed the earlier private-link choice; the support repo is internal-only).
+  - Superseded: the leak premise (T20261028-392844) was wrong, synxdb-support is internal-only (d99).
+  - `transition.sh triage` has `--no-task-comment` as an opt-out; `run` no longer passes it.
 - **Scope of v1**: `run` does NOT automate the confirmation nudge (`request-confirm`) or ETA/stall comments.
   - The nudge is a drafted-then-approved text: v1 stops at `delivered` with NEEDS INPUT for a nudge draft.
   - ETA / status comments stay in epic phases P2/P3 (T20261012-949870, T20261012-383399).
@@ -132,4 +132,4 @@ Maintainer accepted the recommendations on the three open design questions. Desi
 
 - Complementary to synxdb-build-pipeline T20261012-612044 (rewrites `close-support-issue` Phase 4 to call `deliver`/`links`/`accept`): land in parallel, do not merge. Add a cross-reference there once `run` exists (package/request issue -> `run`; bug issue -> `close-support-issue` Phases 1-3, optionally handing to `run` at evidence).
 - `run` from ccxp-skills needs a hub clone for `partner-download-url.sh` (same ephemeral-clone pattern as `links.sh`).
-- Defect found by this design, filed separately: `triage --task` leaks internal task details into a customer-visible comment (T20261028-392844).
+- Superseded (d99, T20261211-734931): the support repo is internal-only, so the `triage --task` comment is posted by default; T20261028-392844's leak premise was wrong.
