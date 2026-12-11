@@ -9,13 +9,14 @@
 #   draft_reply.sh draft <issue-ref> <text-file>   lint, then write the draft
 #                                                  (dir 700, file 600), print path
 #   draft_reply.sh lint <file>                     lint only (exit 1 = findings)
-#   draft_reply.sh approve <file>                  write <file>.sha256 (human step)
+#   draft_reply.sh approve <file>                  write <file>.sha256 (the approver's step;
+#                                                  run by the orchestrator only after a human OKs)
 #   draft_reply.sh check <file>                    exit 0 only if the file hash
 #                                                  equals the approved hash
 #
-# Lint fails on (text outside https?:// URLs is what gets scanned):
+# Lint fails on (only the long-token check ignores URL contents; the rest scan all text):
 #   - task ids            T\d{8}-\d{6}
-#   - internal paths      /Users/, /home/, ~/, dev/TODO|JOURNAL|PARKING|docs
+#   - internal paths      /Users/, /home/, /tmp/, ~/, dev/TODO|JOURNAL|PARKING|docs|EPICS|HUB
 #   - long tokens         32+ chars of [A-Za-z0-9_+/=-] (secrets, hashes)
 #   - deny-list terms     customer org/person names, internal repo names.
 #     The list is NEVER committed: it comes from CS_DENYLIST_FILE (default
@@ -29,8 +30,13 @@
 set -euo pipefail
 
 # cs-draft-terms — print the configured deny-list terms, one per line.
+# An explicitly set CS_DENYLIST_FILE that does not exist is an error (typo).
 cs-draft-terms() {
   local f="${CS_DENYLIST_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/customer-support/denylist.txt}"
+  if [[ -n "${CS_DENYLIST_FILE:-}" && ! -f "$f" ]]; then
+    echo "error: CS_DENYLIST_FILE is set but not a file: $f" >&2
+    return 1
+  fi
   {
     [[ -f "$f" ]] && cat "$f"
     [[ -n "${CS_DENY_TERMS:-}" ]] && printf '%s\n' "${CS_DENY_TERMS}" | tr ',' '\n'
@@ -38,23 +44,31 @@ cs-draft-terms() {
   } | sed -E 's/^[[:space:]]+|[[:space:]]+$//g' | grep -v -e '^$' -e '^#' || true
 }
 
-# cs-draft-lint <file> — findings on stdout (masked), exit 1 if any.
+# cs-draft-lint <file> — findings on stdout (masked), exit 1 if any, 2 if the
+# file cannot be read. Only the long-token check ignores URL contents; every
+# other check scans the full text (whitespace collapsed, so wrapped names match).
 cs-draft-lint() {
-  local file="${1:?file required}" body bad=0 terms term
-  [[ -f "$file" ]] || { echo "error: no such file: $file" >&2; return 2; }
-  body="$(sed -E 's#https?://[^[:space:])>"]+#<url>#g' "$file")"
+  local file="${1:?file required}" raw flat nourl bad=0 terms term
+  [[ -f "$file" && -r "$file" ]] || { echo "error: cannot read file: $file" >&2; return 2; }
+  raw="$(cat "$file")" || { echo "error: cannot read file: $file" >&2; return 2; }
+  if [[ -z "$raw" && -s "$file" ]]; then
+    echo "error: file is unreadable text: $file" >&2; return 2
+  fi
+  flat="$(printf '%s' "$raw" | tr -s '[:space:]' ' ')" || return 2
+  nourl="$(printf '%s' "$raw" | sed -E 's#https?://[^[:space:])>"]+#<url>#g')" \
+    || { echo "error: cannot scan file: $file" >&2; return 2; }
 
-  if grep -Eq 'T[0-9]{8}-[0-9]{6}' <<<"$body"; then
+  if grep -Eiq 't[0-9]{8}-[0-9]{6}' <<<"$flat"; then
     echo "lint: task id found (T<date>-<n>)"; bad=1
   fi
-  if grep -Eq '(/Users/|/home/|~/|dev/(TODO|JOURNAL|PARKING|docs)/)' <<<"$body"; then
+  if grep -Eiq '(/Users/|/home/|/private/|/tmp/|~/|dev/(TODO|JOURNAL|PARKING|docs|EPICS|HUB))' <<<"$flat"; then
     echo "lint: internal path found"; bad=1
   fi
-  if grep -Eq '[A-Za-z0-9_+/=-]{32,}' <<<"$body"; then
+  if grep -Eq '[A-Za-z0-9_+/=-]{32,}' <<<"$nourl"; then
     echo "lint: long token (32+ chars) outside a URL"; bad=1
   fi
 
-  terms="$(cs-draft-terms)"
+  terms="$(cs-draft-terms)" || return 1
   if [[ -z "$terms" ]]; then
     if [[ "${CS_DENYLIST_REQUIRED:-0}" == 1 ]]; then
       echo "error: no deny-list configured (CS_DENYLIST_FILE / CS_DENY_TERMS) and CS_DENYLIST_REQUIRED=1" >&2
@@ -63,7 +77,8 @@ cs-draft-lint() {
     echo "warning: no deny-list configured; customer/internal names are NOT checked" >&2
   else
     while IFS= read -r term; do
-      if grep -Fqi -- "$term" <<<"$body"; then
+      term="$(printf '%s' "$term" | tr -s '[:space:]' ' ')"
+      if grep -Fqi -- "$term" <<<"$flat"; then
         echo "lint: deny-list term found (entry masked: ${term:0:1}***)"; bad=1
       fi
     done <<<"$terms"
@@ -71,20 +86,30 @@ cs-draft-lint() {
   return "$bad"
 }
 
+cs-draft-hash-stdin() {
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum | cut -d' ' -f1
+  else shasum -a 256 | cut -d' ' -f1; fi
+}
+
 cs-draft-hash() { # <file> -> hex sha256
   if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1
   else shasum -a 256 "$1" | cut -d' ' -f1; fi
 }
 
-# cs-draft-write <issue-ref> <text-file> — lint then write the private draft.
+# cs-draft-write <issue-ref> <text-file> — copy, lint the copy (so the linted
+# bytes are the stored bytes), then publish the draft.
 cs-draft-write() {
   local ref="${1:?issue-ref required}" src="${2:?text-file required}"
-  local dir="${CS_DRAFT_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/customer-support/drafts}" slug out
-  cs-draft-lint "$src" || { echo "error: lint failed; draft not written" >&2; return 1; }
-  slug="$(printf '%s' "$ref" | tr -c 'A-Za-z0-9._-' '_')"
+  local dir="${CS_DRAFT_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/customer-support/drafts}" slug out tmp
+  [[ -f "$src" ]] || { echo "error: no such file: $src" >&2; return 2; }
+  slug="$(printf '%s' "$ref" | tr -c 'A-Za-z0-9._-' '_')-$(printf '%s' "$ref" | cs-draft-hash-stdin | cut -c1-8)"
   mkdir -p "$dir"; chmod 700 "$dir"
-  out="${dir}/${slug}.md"
-  (umask 077; cp "$src" "$out"); chmod 600 "$out"
+  out="${dir}/${slug}.md"; tmp="${out}.tmp.$$"
+  (umask 077; cp "$src" "$tmp"); chmod 600 "$tmp"
+  if ! cs-draft-lint "$tmp"; then
+    rm -f "$tmp"; echo "error: lint failed; draft not written" >&2; return 1
+  fi
+  mv -f "$tmp" "$out"
   rm -f "${out}.sha256"   # a re-draft invalidates any earlier approval
   echo "$out"
 }
