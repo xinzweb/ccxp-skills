@@ -351,11 +351,44 @@ stub_gh() {
   PROJECT_REPO="$(mk_project_repo)"
   mk_branch_with_commit "$PROJECT_REPO" t1-done push
   # Land the same patch on remote main as a different commit (rebase merge).
-  git -C "$PROJECT_REPO" push -q origin t1-done:main
+  push_commit "$BATS_TEST_TMPDIR/remotes/project.git"
+  git -C "$PROJECT_REPO" fetch -q origin
+  git -C "$PROJECT_REPO" checkout -q -b rebased origin/main
+  git -C "$PROJECT_REPO" -c commit.gpgsign=false cherry-pick -x t1-done >/dev/null
+  git -C "$PROJECT_REPO" push -q origin rebased:main
+  git -C "$PROJECT_REPO" checkout -q t1-done
   stub_gh "#9 https://example.com/pull/9"
 
   cd "$PROJECT_REPO"
   run bash "$SCRIPT"
   [ "$status" -eq 0 ]
   [[ "$output" != *"WARNING"* ]]
+}
+
+@test "a pushed branch with a merged PR and pruned remote ref (squash) is not warned about" {
+  SCRIPT="$(mk_plugin_copy)"
+  PROJECT_REPO="$(mk_project_repo)"
+  mk_branch_with_commit "$PROJECT_REPO" t2-squashed push
+  git -C "$PROJECT_REPO" push -q origin --delete t2-squashed
+  # gh stub: open-PR query prints nothing, merged-PR query prints a number
+  printf '#!/usr/bin/env bash\ncase "$*" in *merged*) echo 7;; esac\n' > "$BATS_TEST_TMPDIR/gh"
+  mkdir -p "$BATS_TEST_TMPDIR/bin"; mv "$BATS_TEST_TMPDIR/gh" "$BATS_TEST_TMPDIR/bin/gh"; chmod +x "$BATS_TEST_TMPDIR/bin/gh"
+  export PATH="$BATS_TEST_TMPDIR/bin:$PATH"
+
+  cd "$PROJECT_REPO"
+  run bash "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"WARNING"* ]]
+}
+
+@test "a pushed branch with no PR found still warns instead of staying silent" {
+  SCRIPT="$(mk_plugin_copy)"
+  PROJECT_REPO="$(mk_project_repo)"
+  mk_branch_with_commit "$PROJECT_REPO" t3-nopr push
+  stub_gh ""
+
+  cd "$PROJECT_REPO"
+  run bash "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"WARNING: leaving branch 't3-nopr'"*"no open or merged PR"* ]]
 }
