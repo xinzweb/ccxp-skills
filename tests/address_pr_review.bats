@@ -156,3 +156,10 @@ post() { run --separate-stderr bash "$POST" "$@"; }
   grep -q 'address-pr/scripts/review-state.sh' "$REPO_ROOT/address-pr/SKILL.md"
   grep -q 'address-pr/scripts/post-review.sh' "$REPO_ROOT/address-pr/SKILL.md"
 }
+
+@test "SKILL.md §2.d review brief mandates read-only and a head-moved backstop (T20261006-105476)" {
+  S="$REPO_ROOT/address-pr/SKILL.md"
+  grep -q 'brief must state the agent is read-only' "$S"
+  grep -q 'READ-ONLY. Do not edit' "$S"
+  grep -q 'headRefOid,commits' "$S"
+}
