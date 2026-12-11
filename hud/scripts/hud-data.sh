@@ -13,6 +13,7 @@
 #                         # owner/name; head = short id when detached ("" otherwise); dirty = changed
 #                         # tracked files, capped 99, null when unknown; gh_account from direnv/.envrc
 #                         # GH_CONFIG_DIR + hosts.yml (never the token; cached 60 s; no network)
+#    "active_repo": null | "<name>",   # set when the `/repo switch` pointer is valid and names another clone: repo, repo_slug, repo_root, branch, worktree, head, dirty, gh_account, behind, task_* and queue then describe THAT clone (read-only: git -C, origin/<default>, plain reads); null = everything describes the cwd clone
 #    "autopilot": null | {"status","prefix","elapsed_hr","requested_hr",
 #                         "stuck","cycle","last_outcome","last_task",
 #                         "stuck_reason","stop_reason","merged",
@@ -80,19 +81,31 @@ hud-data() {
 
   local repo_root clone_id label task_id="" task_title="" branch rec
   repo_root=$(sl-repo-root "$cwd")
-  clone_id=$(sl-clone-id "$repo_root")
-  label=$(sl-claimed-task-label "$repo_root/dev/TODO" "$clone_id")
+  # The `/repo switch` pointer (T20261210-234811): when valid and not the cwd clone, the repo identity
+  # cells (name, slug, branch, worktree, dirty, behind, gh account, task) and the queue describe that
+  # clone (`id_root`); autopilot, ledger, CI and trend stay with the session's own clone. Read-only:
+  # `git -C`, plain reads, no checkout. A stale or absent pointer leaves id_root = repo_root.
+  local id_root="$repo_root" active="" active_name=""
+  if declare -F active-get >/dev/null 2>&1; then
+    active=$(active-get 2>/dev/null) || active=""
+    if [ -n "$active" ] && [ "$active" != "$(cd -P "$repo_root" 2>/dev/null && pwd -P)" ]; then id_root="$active"; else active=""; fi
+  fi
+  if [ -n "$active" ]; then
+    active_name=$(sl-origin-name "$active"); [ -n "$active_name" ] || active_name=$(basename "$active")
+  fi
+  clone_id=$(sl-clone-id "$id_root")
+  label=$(sl-claimed-task-label "$id_root/dev/TODO" "$clone_id")
   if [ -n "$label" ]; then
     task_id="${label%%:*}"
     [ "$label" = "$task_id" ] || task_title="${label#*: }"
   fi
-  branch=$(sl-branch-name "$repo_root")
+  branch=$(sl-branch-name "$id_root")
   # Linked worktree name ("" in the main checkout): git-dir differs from the
   # shared common dir only inside `git worktree add` checkouts.
   local worktree="" gd cd_
-  gd=$(git -C "$repo_root" rev-parse --absolute-git-dir 2>/dev/null) || gd=""
-  cd_=$(git -C "$repo_root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || cd_=""
-  if [ -n "$gd" ] && [ -n "$cd_" ] && [ "$gd" != "$cd_" ]; then worktree=$(basename "$repo_root"); fi
+  gd=$(git -C "$id_root" rev-parse --absolute-git-dir 2>/dev/null) || gd=""
+  cd_=$(git -C "$id_root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || cd_=""
+  if [ -n "$gd" ] && [ -n "$cd_" ] && [ "$gd" != "$cd_" ]; then worktree=$(basename "$id_root"); fi
   rec=$(sl-autopilot-fields "$repo_root")
   local ap_stats=""
   [ -z "$rec" ] || ap_stats=$(sl-autopilot-stats "$repo_root" 2>/dev/null) || ap_stats=""
@@ -103,7 +116,8 @@ hud-data() {
   # Repo identity: only when cwd is really inside a git work tree. Outside one
   # these stay empty and become JSON null (`repo` still names the folder).
   local slug="" top="" head="" dirty="" gh_account="" behind="null"
-  top=$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null) || top=""
+  if [ -n "$active" ]; then top=$(git -C "$active" rev-parse --show-toplevel 2>/dev/null) || top=""
+  else top=$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null) || top=""; fi
   if [ -n "$top" ]; then
     slug=$(sl-repo-slug "$top")
     head=$(sl-detached-head "$top")
@@ -116,22 +130,16 @@ hud-data() {
   local ledger; ledger=$(sl-ledger-json)
   [ -n "$ledger" ] || ledger="null"
 
-  # The queue cell follows the active-repo pointer of `/repo switch` (T20261209-117117):
-  # read-only, same lookup as for the cwd repo, and tagged with `active_repo` (its name).
-  local queue qroot="$repo_root" active="" active_name=""
-  if declare -F active-get >/dev/null 2>&1; then
-    active=$(active-get 2>/dev/null) || active=""
-    if [ -n "$active" ] && [ "$active" != "$(cd -P "$repo_root" 2>/dev/null && pwd -P)" ]; then qroot="$active"; else active=""; fi
-  fi
+  # The queue cell follows the same pointer, tagged with `active_repo` (its name).
+  local queue qroot="$id_root"
   queue=$(sl-queue-json "$qroot" "$queue_source" 2>/dev/null) || queue=""
   [ -n "$queue" ] || queue="null"
   if [ -n "$active" ] && [ "$queue" != "null" ]; then
-    active_name=$(sl-origin-name "$active"); [ -n "$active_name" ] || active_name=$(basename "$active")
     queue=$(printf '%s' "$queue" | jq -c --arg a "$active_name" '. + {active_repo: $a}' 2>/dev/null) || queue="null"
   fi
   local repo_name ci
-  repo_name=$(sl-origin-name "$repo_root")
-  [ -n "$repo_name" ] || repo_name=$(basename "$repo_root")
+  repo_name=$(sl-origin-name "$id_root")
+  [ -n "$repo_name" ] || repo_name=$(basename "$id_root")
   ci=$(hud-ci-json "$repo_root" "$ci_cfg" "$ci_ttl" 2>/dev/null) || ci="null"
   [ -n "$ci" ] || ci="null"
 
@@ -166,13 +174,14 @@ hud-data() {
   jq -n -c \
     --arg task_id "$task_id" --arg task_title "$task_title" \
     --arg branch "$branch" --arg worktree "$worktree" --arg cwd "$cwd" --arg slug "$slug" --arg top "$top" \
-    --arg head "$head" --arg dirty "$dirty" --arg gh_account "$gh_account" --arg rec "$rec" --argjson apstats "$ap_stats" --argjson apconfig "$ap_config" --argjson ledger "$ledger" --argjson queue "$queue" --argjson ci "$ci" --argjson bus "$bus" --argjson nightly "$nightly" --argjson issues "$issues" --argjson trend "$trend" --argjson plugin "$plugin" --argjson behind "$behind" --arg repo "$repo_name" --argjson last_input_at "$last_input_at" '
+    --arg head "$head" --arg dirty "$dirty" --arg gh_account "$gh_account" --arg rec "$rec" --argjson apstats "$ap_stats" --argjson apconfig "$ap_config" --argjson ledger "$ledger" --argjson queue "$queue" --argjson ci "$ci" --argjson bus "$bus" --argjson nightly "$nightly" --argjson issues "$issues" --argjson trend "$trend" --argjson plugin "$plugin" --argjson behind "$behind" --arg repo "$repo_name" --arg active_repo "$active_name" --argjson last_input_at "$last_input_at" '
     ($rec | split("\u001f")) as $f
     | {repo: $repo, task_id: $task_id, task_title: $task_title, branch: $branch, worktree: $worktree,
        cwd: $cwd, repo_slug: (if $slug == "" then null else $slug end),
        repo_root: (if $top == "" then null else $top end), head: $head,
        dirty: (if $dirty == "" then null else ($dirty | tonumber? // null) end),
        gh_account: (if $gh_account == "" then null else $gh_account end),
+       active_repo: (if $active_repo == "" then null else $active_repo end),
        autopilot: (if $rec == "" then null else {
          status: $f[0], prefix: $f[1],
          elapsed_hr: ($f[2] | tonumber), requested_hr: ($f[3] | tonumber),

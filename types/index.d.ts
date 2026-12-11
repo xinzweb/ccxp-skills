@@ -249,6 +249,8 @@ export type HelperData = {
   dirty: number | null
   /** gh account of the directory (direnv GH_CONFIG_DIR + hosts.yml, never the token); null when unknown. */
   gh_account: string | null
+  /** Name of the clone the `/repo switch` pointer names when the identity fields describe it instead of the cwd clone; null = the cwd clone. */
+  active_repo: string | null
   /** Commits behind and ahead of the upstream (or origin's default branch); null when level, detached or unknown. */
   behind: Behind | null
   autopilot: Autopilot | null
