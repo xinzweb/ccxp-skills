@@ -9,6 +9,8 @@ set -euo pipefail
 
 # shellcheck source=../../_queue/queue.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../_queue/queue.sh"
+# shellcheck source=../../todo/scripts/_lib.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../todo/scripts/_lib.sh"   # todo-dependants (derived, T20261125-361713)
 
 # --- frontmatter helpers (pure — touch only the leading '---' fence) --------
 
@@ -62,7 +64,7 @@ mt-collision-check() {
 # Bidirectional Links": neither the migrated task's own blocks: field nor
 # another source task's "Blocked by T<id>" pointing at it may be non-empty.
 mt-blocking-check() {
-  local todo_dir="$1" task_id="$2" task_file="$3" blocks other self_base
+  local todo_dir="$1" task_id="$2" task_file="$3" blocks other
 
   blocks="$(mt-fm-get "$task_file" blocks)"
   if [ -n "$blocks" ] && [ "$blocks" != "[]" ]; then
@@ -70,49 +72,44 @@ mt-blocking-check() {
     return 1
   fi
 
-  # Compare by basename, not full path: the caller may pass an absolute
-  # todo_dir alongside a relative task_file (both naming the same file),
-  # which would never string-compare equal.
-  self_base="$(basename "$task_file")"
-  for other in "$todo_dir"/*.md; do
-    [ -f "$other" ] || continue
-    [ "$(basename "$other")" = "$self_base" ] && continue
-    # Blocked-by status lines may name more than one blocker
-    # (lifecycle.md: "list all blockers"; lint_tasks.py's check_blocked_by
-    # extracts every id via findall) — the migrated id can appear anywhere
-    # after "Blocked by ", not only immediately after it.
-    if grep -qE "^status:[[:space:]]*Blocked by .*\b${task_id}\b" "$other"; then
-      echo "another source task ($(basename "$other")) is Blocked by $task_id"
-      return 1
-    fi
-  done
+  # Derived dependants (todo-dependants): every source task whose depends_on or
+  # `Blocked by` status names the migrated id, plus a legacy blocks: line (above).
+  # Replaces the old per-file grep of `Blocked by`; depends_on is now covered too.
+  other="$(todo-dependants "$task_id" "$todo_dir" | head -n1)"
+  if [ -n "$other" ]; then
+    echo "another source task ($other) depends on / is Blocked by $task_id"
+    return 1
+  fi
   return 0
 }
 
 # --- target-side "blocked by the migrated task" lookup ---------------------
 
 # mt-target-blocked-by <target-todo-dir> <task-id> — print the T<id> of the
-# first target-repo task whose status is "Blocked by <task-id>", or nothing.
+# first target-repo task that depends on <task-id> (depends_on, or a legacy
+# "Blocked by <task-id>" status), or nothing.
 # This is the *legitimate* insert-before trigger: the migrated task becomes
 # someone else's blocker once it lands in the target queue. It is distinct
 # from (and not hard-failed by) mt-blocking-check, which only rejects a
 # still-live dependency on the SOURCE side.
 mt-target-blocked-by() {
   local todo_dir="$1" task_id="$2" other base
+  # Derived dependants of the migrated id among the target tasks (depends_on or
+  # `Blocked by`); the legacy blocks: line lives on the migrated task, which is
+  # not in the target dir yet and is hard-failed by mt-blocking-check.
+  # Status scan first: it also reads fixture-style ids (T2-*.md), which
+  # todo-dependants (canonical ids only) cannot.
   for other in "$todo_dir"/*.md; do
     [ -f "$other" ] || continue
     if grep -qE "^status:[[:space:]]*Blocked by .*\b${task_id}\b" "$other"; then
       base="$(basename "$other")"
-      # Canonical id is T + 8 digits + '-' + 6 digits; fall back to
-      # "up to the first '-'" for non-canonical fixture-style ids (T2-*.md).
-      if [[ "$base" =~ ^(T[0-9]{8}-[0-9]{6}) ]]; then
-        echo "${BASH_REMATCH[1]}"
-      else
-        echo "${base%%-*}"
-      fi
+      if [[ "$base" =~ ^(T[0-9]{8}-[0-9]{6}) ]]; then echo "${BASH_REMATCH[1]}"; else echo "${base%%-*}"; fi
       return 0
     fi
   done
+  # depends_on (and canonical ids): derived dependants of the migrated id.
+  other="$(todo-dependants "$task_id" "$todo_dir" 2>/dev/null | head -n1)"
+  if [ -n "$other" ]; then printf '%s\n' "$other"; return 0; fi
   return 0
 }
 

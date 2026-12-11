@@ -204,3 +204,26 @@ assert d["prs"] == []
   [ "$status" -eq 0 ]
   [[ "$output" == *"file:       (not found in this repo)"* ]]
 }
+
+@test "ts_main lists depends_on and derived dependants in the chain (T20261125-361713)" {
+  mkdir -p dev/TODO
+  printf -- '---\nstatus: Open\ndepends_on: [T20260718-300856]\n---\n\n# demo\n' > dev/TODO/T20260629-281129-demo.md
+  _mk_task_file dev/TODO/T20260718-300856-dep.md "In Progress" "me:here"
+  printf -- '---\nstatus: Open\ndepends_on: [T20260629-281129]\n---\n\n# later\n' > dev/TODO/T20260801-000001-later.md
+  git commit -q --allow-empty -m init
+  run ts_main T20260629-281129
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"T20260718-300856: In Progress (claimed_by me:here)"* ]]
+  [[ "$output" == *"T20260801-000001: Open"* ]]
+}
+
+@test "ts_main still reads a legacy blocks: line, with a warning" {
+  mkdir -p dev/TODO
+  _mk_task_file dev/TODO/T20260629-281129-demo.md "Open" "" "[T20260801-000001]" "" ""
+  printf -- '---\nstatus: Open\n---\n\n# later\n' > dev/TODO/T20260801-000001-later.md
+  git commit -q --allow-empty -m init
+  run ts_main T20260629-281129
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"T20260801-000001: Open"* ]]
+  [[ "$output" == *"legacy blocks:"* ]]
+}

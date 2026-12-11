@@ -232,7 +232,8 @@ function epic-status() {
 }
 
 # epic-candidates <epic-file> — open TODO tasks that are not members but look related:
-# linked via related:/blocks:/blocked-by: from/to a member, or sharing a title keyword.
+# linked via related:/blocked-by:, depends_on (either direction, derived by todo-deps /
+# todo-dependants; a legacy blocks: line still reads) to/from a member, or sharing a title keyword.
 function epic-candidates() {
   local f="$1" eid words w t id tf title why members rel linked
   eid="$(basename "$f" .md)"; eid="${eid%%-*}"
@@ -241,7 +242,8 @@ function epic-candidates() {
   rel=""
   for id in $members; do
     if tf="$(taskid-path "$id" 2>/dev/null)"; then
-      rel="$rel $(grep -E '^(related|blocks|blocked-by):' "$tf" | grep -oE "$_EPIC_ID" | tr '\n' ' ' || true)"
+      rel="$rel $(grep -E '^(related|blocked-by):' "$tf" | grep -oE "$_EPIC_ID" | tr '\n' ' ' || true)"
+      rel="$rel $( { todo-deps "$tf"; todo-legacy-blocks "$tf"; todo-dependants "$id" dev/TODO; } | tr '\n' ' ')"
     fi
   done
   for t in dev/TODO/T*.md; do
@@ -250,9 +252,9 @@ function epic-candidates() {
     if [ -z "$id" ] || grep -qx "$id" <<<"$members"; then continue; fi
     title="$(sed -n -E "s/^# ${id}: *//p" "$t" | head -n1)"
     why=""
-    if [[ " $rel " == *" $id "* ]]; then why="linked from a member (related/blocks)"; fi
+    if [[ " $rel " == *" $id "* ]]; then why="linked from a member (related/depends_on)"; fi
     if [ -z "$why" ]; then
-      linked="$(grep -E '^(related|blocks|blocked-by):' "$t" | grep -oE "$_EPIC_ID" || true)"
+      linked="$( { grep -E '^(related|blocked-by):' "$t" | grep -oE "$_EPIC_ID" || true; todo-deps "$t"; todo-legacy-blocks "$t"; } )"
       for w in $linked; do
         if grep -qx "$w" <<<"$members"; then why="links member $w"; break; fi
       done

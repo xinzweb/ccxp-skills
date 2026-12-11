@@ -14,10 +14,11 @@
 # a pointer another session set on the same profile. Every id must resolve to exactly one
 # dev/TODO/T<id>-*.md BEFORE queue.md is touched; any failure leaves it as it was.
 #   stage   adds missing ids: appended, or immediately before the frontmost queued
-#           task it blocks (its own `blocks:`, or that task's `status: Blocked by`).
+#           task that depends on it (derived: `depends_on:` or `status: Blocked by`
+#           naming it; a legacy `blocks:` line still reads, with a warning).
 #           Never moves a queued id.
-#   top     expands each id into its `status: Blocked by T<id>` chain (blocker first,
-#           10 hops max, cycle = exit 4), then moves the list to the front (first
+#   top     expands each id into its `depends_on:` chain (a legacy `Blocked by`
+#           status reads too; dependencies first, 10 hops max, cycle = exit 4), then moves the list to the front (first
 #           listed wins slot 1) or, with --before, immediately above T<id>
 #           (which must already be queued), keeping list order.
 #   bottom  moves the ids to the back (first listed wins the very last slot).
@@ -36,6 +37,8 @@ QO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$QO_DIR/queue.sh"
 # shellcheck source=../_repos/active.sh
 source "$QO_DIR/../_repos/active.sh"
+# shellcheck source=../todo/scripts/_lib.sh
+source "$QO_DIR/../todo/scripts/_lib.sh"   # todo-deps, todo-dependants (derived dependants, T20261125-361713)
 
 QO_ID_RE='T[0-9]+-[0-9]+'
 QO_TAB=$'\t'
@@ -88,15 +91,6 @@ function qo_title() {
   printf '%s' "$t" | tr '\t' ' '
 }
 
-# Blocker ids named by a `Blocked by T<id>[, T<id>...]` status (case-insensitive
-# prefix, trailing notes ignored); nothing if the status is not a block.
-function qo_blockers() {
-  local s="$1"
-  s="$(sed -E 's/^[Bb][Ll][Oo][Cc][Kk][Ee][Dd] +[Bb][Yy] +/Blocked by /' <<<"$s")"
-  [[ "$s" =~ ^Blocked\ by\ T[0-9]+-[0-9]+ ]] || return 0
-  sed -E "s/^Blocked by ($QO_ID_RE(,? +(and +)?$QO_ID_RE)*).*/\\1/" <<<"$s" | grep -oE "$QO_ID_RE"
-}
-
 # ---- queue views ------------------------------------------------------------
 # qo_entries: "<n><TAB><id><TAB><title>" per queue line of $QT, in order.
 function qo_entries() {
@@ -111,22 +105,29 @@ function qo_entries() {
 function qo_total() { grep -c '^- \[' "$QT" || true; }
 
 # ---- blocker chain (top) ----------------------------------------------------
-# qo_chain <id>: ids in dependency order, deepest blocker first, <id> last.
+# qo_chain <id>: ids in dependency order, deepest dependency first, <id> last.
+# Walks todo-deps (depends_on plus a legacy `Blocked by` status); an id with no
+# open file (closed or in another repo) is not followed. Runs in a subshell
+# ($(...)), so its globals never leak.
+QO_ORDER=() QO_PATH=" " QO_DONE=" "
 function qo_chain() {
-  local id="$1" cur="$1" hops=0 seen=" $1 " b chain=() out="" x
-  while :; do
-    b="$(qo_blockers "$(qo_fm "$(qo_file "$cur")" status)" | head -n1)"
-    [ -n "$b" ] || break
-    [ -n "$(qo_file "$b")" ] || break  # closed or in another repo: nothing open to reorder
-    hops=$((hops+1))
-    [ "$hops" -le 10 ] || qo_die 4 "blocker chain of $id is longer than 10 hops (cycle or data error)"
-    case "$seen" in *" $b "*) qo_die 4 "blocker cycle through $b starting at $id" ;; esac
-    seen="$seen$b "
-    chain=("$b" ${chain[@]+"${chain[@]}"})
-    cur="$b"
-  done
-  for x in ${chain[@]+"${chain[@]}"}; do out="${out}${x}"$'\n'; done
-  printf '%s%s\n' "$out" "$id"
+  QO_ORDER=() QO_PATH=" $1 " QO_DONE=" "
+  qo_chain_visit "$1" 0 "$1"
+  printf '%s\n' "${QO_ORDER[@]}"
+}
+function qo_chain_visit() { # <id> <depth> <goal>: post-order DFS, 10 hops max
+  local id="$1" depth="$2" goal="$3" dep
+  while IFS= read -r dep; do
+    [ -n "$dep" ] && [ -n "$(qo_file "$dep")" ] || continue
+    case "$QO_PATH" in *" $dep "*) qo_die 4 "blocker cycle through $dep starting at $goal" ;; esac
+    [ "$((depth+1))" -le 10 ] || qo_die 4 "blocker chain of $goal is longer than 10 hops (cycle or data error)"
+    case "$QO_DONE" in *" $dep "*) continue ;; esac
+    QO_PATH="${QO_PATH}${dep} "
+    qo_chain_visit "$dep" "$((depth+1))" "$goal"
+    QO_PATH="${QO_PATH% "$dep" }"
+  done < <(todo-deps "$(qo_file "$id")")
+  QO_DONE="${QO_DONE}${id} "
+  QO_ORDER+=("$id")
 }
 
 # ---- state ------------------------------------------------------------------
@@ -166,16 +167,16 @@ function qo_stage() {
   done
 }
 
-# Frontmost queued task that <id> blocks (its `blocks:` field, or the queued
-# task's own `Blocked by` status); '' if none.
+# Frontmost queued task that depends on <id> (derived by todo-dependants: a
+# `depends_on:` or `Blocked by` naming it, or its own legacy `blocks:` line,
+# which warns on stderr); '' if none.
 function qo_frontmost_blocked() {
-  local id="$1" file="$2" n tid title tf declared
-  declared="$(qo_fm "$file" blocks | grep -oE "$QO_ID_RE" || true)"
+  local id="$1" n tid title deps
+  deps="$(todo-dependants "$id" "$REPO/dev/TODO")"
+  [ -n "$deps" ] || return 0
   while IFS=$'\t' read -r n tid title; do
     [ "$tid" != "$id" ] || continue
-    if grep -qx "$tid" <<<"$declared"; then printf '%s' "$tid"; return 0; fi
-    tf="$(qo_file "$tid")"; [ -n "$tf" ] || continue
-    if qo_blockers "$(qo_fm "$tf" status)" | grep -qx "$id"; then printf '%s' "$tid"; return 0; fi
+    if grep -qx "$tid" <<<"$deps"; then printf '%s' "$tid"; return 0; fi
   done < <(qo_entries)
   return 0
 }

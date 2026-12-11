@@ -414,3 +414,38 @@ _sw() { run bash "$SWEEP" "$@" --root "$R"; }
   run bash "$SWEEP" plan --root "$R"
   [[ "$output" != *HUB* ]]
 }
+
+# --- depends_on / legacy blocks: ordering (T20261125-361713) ----------------
+
+# _fm_task <id> <extra frontmatter line>: Open task with one extra frontmatter line
+_fm_task() {
+  printf -- '---\nestimation: 1\nstatus: Open\n%s\n---\n\n# %s: Title of t\n' "$2" "$1" > "$R/dev/TODO/$1-t.md"
+}
+
+@test "plan: ORDER_VIOLATION from depends_on, apply phase 2 moves the dependency before its dependant" {
+  _fm_task $A "depends_on: [$C]"; _task $B t Open; _task $C t Open
+  _queue $A $B $C
+  _sw plan
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'ORDER_VIOLATION\t'"$C"$'\t'"$A"* ]]
+  [[ "$output" != *UNBLOCK* ]]
+  _sw apply --phase 2
+  [ "$status" -eq 0 ]
+  [ "$(_ids)" = "$C $A $B" ]
+}
+
+@test "plan: depends_on order is clean when the dependency is queued first" {
+  _fm_task $B "depends_on: [$A]"; _task $A t Open
+  _queue $A $B
+  _sw plan
+  [[ "$output" != *ORDER_VIOLATION* ]]
+}
+
+@test "plan: a legacy blocks: line orders as a fallback and warns on stderr" {
+  _fm_task $C "blocks: [$A]"; _task $A t Open; _task $B t Open
+  _queue $A $B $C
+  run --separate-stderr bash "$SWEEP" plan --root "$R"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'ORDER_VIOLATION\t'"$C"$'\t'"$A"* ]]
+  [[ "$stderr" == *"legacy blocks:"* ]]
+}

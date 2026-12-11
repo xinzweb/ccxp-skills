@@ -19,7 +19,8 @@
 # `attribution.sh`'s own `attribution_fm_get`; see its header comment).
 #
 # Blocking-chain depth is intentionally ONE LEVEL, not full recursion: each
-# id referenced by `status:`/`blocks:`/`blocked-by:`/`related:` gets one line
+# id referenced by `status:`/`depends_on:`/`related:`/`blocked-by:` (plus its
+# derived dependants, and a legacy `blocks:` line) gets one line
 # of its OWN status, not a walk of ITS blockers too. `/stage`/`/top` already
 # reject chasing transitive chains for the same reason (see their "does NOT
 # chase indirect/transitive blocking" notes) — an unbounded walk risks a
@@ -39,6 +40,9 @@ _TS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$_TS_DIR/../_taskid/url.sh"          # taskid-path, taskid-gh (DI: TASKID_GH)
 # shellcheck source=/dev/null
 source "$_TS_DIR/../_taskid/in-this-repo.sh" # taskid-in-this-repo (cross-repo/closed banner)
+# shellcheck source=/dev/null
+source "$_TS_DIR/../todo/scripts/_lib.sh"    # todo-deps, todo-dependants, todo-legacy-blocks (derived relations)
+set +e   # _lib.sh sets -e; this script is `set -uo pipefail` by design
 
 # --- frontmatter read (pure; own copy, first fence only) ---------------------
 
@@ -186,7 +190,11 @@ ts_main() {
     related="$(ts_fm_get "$file" related)"
     blocks="$(ts_fm_get "$file" blocks)"
     blockedby="$(ts_fm_get "$file" blocked-by)"
-    chain_ids="$(ts_extract_ids "$id" "$status" "$related" "$blocks" "$blockedby")"
+    # depends_on and the derived dependants (inverse of depends_on across the board)
+    # replace the retired blocks: field; a legacy blocks: line still reads via $blocks.
+    local derived
+    derived="$( { todo-deps "$file"; todo-dependants "$id" "$(dirname "$file")"; } | paste -sd' ' -)"
+    chain_ids="$(ts_extract_ids "$id" "$status" "$related" "$blocks" "$blockedby" "$derived")"
     if [ -n "$chain_ids" ]; then
       while IFS= read -r cid; do
         [ -n "$cid" ] || continue

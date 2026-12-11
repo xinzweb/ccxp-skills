@@ -14,7 +14,7 @@
 #   ADD                 <id> <file> <title>        task file not in queue.md
 #   REMOVE              <id> <file>                queue.md line with no task file
 #   UNBLOCK             <id> <new-status> <ids>    every `Blocked by` blocker left dev/TODO/
-#   ORDER_VIOLATION     <blocker> <blocked>        blocker queued behind the task it blocks
+#   ORDER_VIOLATION     <blocker> <blocked>        dependency queued behind its dependant (depends_on, `Blocked by`, legacy blocks:)
 #   CLOSE_DONE          <id> <file>                status Done still in dev/TODO/
 #   SUPERSEDE_CANDIDATE <id> <covering> <evidence> explicit "superseded/absorbed by T<id>" line
 # apply re-plans from the current state (never trusts an old plan):
@@ -140,16 +140,38 @@ function sw_unblocked_ids() { # ids whose Blocked-by blockers have ALL left dev/
   return 0
 }
 
+# Tasks <id> waits on: its `Blocked by` ids (sw_blockers) plus its `depends_on:` ids
+# (todo-deps minus the ids only the status names, so a person:/ext: wait keeps its
+# old meaning). A legacy `blocks: [X]` on A is read as "X depends on A" by
+# sw_violations, with one warning per file.
+function sw_deps() { # <path> <status>
+  local path="$1" status="$2"
+  { sw_blockers "$status"; todo-deps "$path" | grep -vxF -f <(grep -oE "$SW_ID_RE" <<<"$status") || true; } | awk 'NF && !seen[$0]++'
+}
+
 function sw_violations() { # "blocker<TAB>blocked" in queue order of the blocked task
-  local id path status b pb pk
+  local id path status b pb pk x lb
   while IFS= read -r id; do
     [ -n "$id" ] || continue
     path="$(sw_path "$id")"; status="$(todo-fm-get "$path" status)"
     pk="$(sw_pos "$id")"
-    for b in $(sw_blockers "$status"); do
+    for b in $(sw_deps "$path" "$status"); do
       sw_has_file "$b" || continue
       pb="$(sw_pos "$b")"
       if [ -n "$pb" ] && [ -n "$pk" ] && [ "$pb" -gt "$pk" ]; then printf '%s\t%s\n' "$b" "$id"; fi
+    done
+  done <<<"$EFF"
+  # legacy blocks: on <id> means each named task depends on <id>
+  while IFS= read -r id; do
+    [ -n "$id" ] || continue
+    path="$(sw_path "$id")"; lb="$(todo-legacy-blocks "$path")"
+    [ -n "$lb" ] || continue
+    printf 'warning: %s carries a legacy blocks: line; depends_on is the only authored field (migration: todo-deps.sh migrate)\n' "${path##*/}" >&2
+    pb="$(sw_pos "$id")"
+    for x in $lb; do
+      sw_has_file "$x" || continue
+      pk="$(sw_pos "$x")"
+      if [ -n "$pb" ] && [ -n "$pk" ] && [ "$pb" -gt "$pk" ]; then printf '%s\t%s\n' "$id" "$x"; fi
     done
   done <<<"$EFF"
   return 0
