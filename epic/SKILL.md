@@ -29,7 +29,7 @@ All deterministic parts live in `<skills-root>/epic/scripts/epic.sh` (sourceable
 1. Run `bash <skills-root>/epic/scripts/epic.sh refresh [E<n>]`. GitHub-URL members are never rewritten (already correct; cross-repo). It runs `_taskid/epic-links.sh sync` + `lint`, then reports per epic:
    - moved/closed members (old and new link);
    - plain lines with no task file here (other repo: kept plain, not driveable from here);
-   - **candidates**: open `dev/TODO` tasks that are not members but are linked by `related:`/`blocks:`/`blocked-by:` or share a title keyword.
+   - **candidates**: open `dev/TODO` tasks that are not members but are linked by `related:`/`blocked-by:`/`depends_on:` (either direction; a legacy `blocks:` line still reads) or share a title keyword.
 2. Candidates are **proposals only**. List them and ask which to add; never auto-add. Add approved ones with `bash <skills-root>/_taskid/epic-links.sh add E<n> T<id>`.
 3. The only file edited is the epic file (links). Land it by the normal branch + PR flow; do not commit to `main`.
 
