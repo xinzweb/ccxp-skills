@@ -48,13 +48,13 @@ Design: [customer-support-run-design.md](../docs/customer-support-run-design.md)
 
 ## Done criteria
 
-- [ ] `run.md` and the `SKILL.md` row exist: `tests/customer_support_run_bypass.bats` test 1.
-- [ ] No label write outside `transition.sh`: bypass test 2; only `triage|start|deliver` verbs: test 3.
-- [ ] `accept` unreachable, no identity override: bypass test 4.
-- [ ] No `--force` delivery; premature timeline blocked: bypass tests 5 and 6.
-- [ ] Forged customer marker does not count: bypass tests 7-9 (`customer-support/scripts/delivery_marker.sh`).
-- [ ] `resolve` call form fixed: `tests/customer_support_artifact_evidence.bats` resolve tests.
-- [ ] Ratchets green: `dev/quality/skill-scores.json` (customer-support >= 98).
+- [x] `run.md` and the `SKILL.md` row exist: `tests/customer_support_run_bypass.bats` test 1.
+- [x] No label write outside `transition.sh`: bypass test 2; only `triage|start|deliver` verbs: test 3.
+- [x] `accept` unreachable, no identity override: bypass test 4.
+- [x] No `--force` delivery; premature timeline blocked: bypass tests 5 and 6.
+- [x] Forged customer marker does not count: bypass tests 7-9 (`customer-support/scripts/delivery_marker.sh`).
+- [x] `resolve` call form fixed: `tests/customer_support_artifact_evidence.bats` resolve tests.
+- [x] Ratchets green: `dev/quality/skill-scores.json` (customer-support >= 98).
 
 ## Closed (2026-12-11)
 
