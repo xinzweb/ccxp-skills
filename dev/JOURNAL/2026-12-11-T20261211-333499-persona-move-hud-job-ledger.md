@@ -61,7 +61,7 @@ claimed_role:
 ## Closed (2026-12-11)
 
 - Shipped in the PR titled "persona HUD job ledger becomes a pointer" (see Epic E2 link): new `agent-pairing/hud-ledger.md`; persona section shrunk, keeping the source-of-truth/verbatim-reply rule, the two job-prompt lines, `--prompt-stdin`, the briefing-file rule, the closed carve-out list and the no-secrets rule.
-- Measured with `retro/scripts/persona-review.sh size`: persona 41678 B to 38234 B (-3444 B); HUD job ledger 8001 B to 4557 B. The "Ledger" section was left unchanged (not asked).
+- Measured with `retro/scripts/persona-review.sh size`: persona 41678 B to 38398 B (-3280 B); HUD job ledger 8001 B to 4721 B. The "Ledger" section was left unchanged (not asked).
 - Tests: new bats test in `tests/agent_pairing.bats`; `bats tests/agent_pairing.bats tests/persona_check.bats tests/terms.bats tests/repo_active.bats` green (full `bats tests/` not run: can hang on gh-go/bus/terms tests).
 - Epic E2 updated with the measured result.
 - Quality regression: none (docs and tests only).
