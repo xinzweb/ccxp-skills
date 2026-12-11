@@ -3,8 +3,8 @@ status: Open
 estimation: 3
 type: feature
 source: Owner chat 2026-12-11; dispatcher filed it (assumed yes)
-related: T20261207-281855
-depends_on: [T20261211-307689]
+related: T20261207-281855, T20261211-307689
+depends_on: [T20261211-599533]
 description: Let several live Claude Code sessions on one profile use the bus, each with its own address
 ---
 
@@ -19,7 +19,7 @@ description: Let several live Claude Code sessions on one profile use the bus, e
 - Done looks like: two live sessions on one profile can both send and receive, or have a documented, chosen alternative.
 - Context: Claude Code's built-in cross-session messaging (ListAgents / SendMessage) already reaches other local sessions, which may cover same-profile sessions; the bus remains needed across profiles. Related spike: T20261207-281855 (do not duplicate it).
 
-## Design (options for the owner to choose in /iterate; none decided)
+## Design (option A chosen 2026-12-11; B and C kept for the record)
 
 - **A. Per-session sub-address** `<profile>/<label>`
   - Label from the repo name (e.g. `home/ccxp-skills`, `home/pointer`); one inbox per session.
@@ -41,11 +41,13 @@ description: Let several live Claude Code sessions on one profile use the bus, e
 - Bare `--to home` is the main open point; the design suggests the profile's oldest live session ("primary") as default.
 - Order: registry sub-task first, then this task (it is sub-task 5 of the umbrella); `T20261211-307689` lists the others.
 
-### Owner decisions (not decided here)
+### Owner decisions (decided 2026-12-11)
 
-- Is option A chosen?
-- What does a bare profile name mean with several live sessions: the primary, all sessions (broadcast), or refuse and list the labels?
-- Label rule when two sessions share one repo: numeric suffix (design default), worktree name, or pid.
+Owner, 2026-12-11 (n179): "n179 all recommended". Umbrella T20261211-307689 Q1 and Q9:
+
+- Option A is chosen: address `profile/label`.
+- A bare profile name (`--to home`) goes to the oldest live session.
+- Label for two sessions on one repo: repo name plus `-2`, then `-3`.
 
 ## Consequences to cover
 
@@ -57,5 +59,4 @@ description: Let several live Claude Code sessions on one profile use the bus, e
 
 ## Open questions
 
-- What does a send to a bare profile name (`--to home`) mean when several sessions are live?
-- What label when two sessions share one repo (suffix, worktree name, pid)?
+- None; both answered under Owner decisions above.
