@@ -57,8 +57,9 @@ function ws_acquire() {
     echo "ws_acquire: usage: acquire <id> <filesystem-safe-slug>" >&2; return 2
   fi
   local root branch path
+  id="${id#[Tt]}"   # accept T<id> or the bare id: the branch is t<id>-<slug>
   root="$(_ws_main_root)" || { echo "ws_acquire: not a git repository" >&2; return 1; }
-  branch="t$(printf %s "$id" | tr '[:upper:]' '[:lower:]')-${slug}"; path="$root/.claude/worktrees/$branch"
+  branch="t${id}-${slug}"; path="$root/.claude/worktrees/$branch"
   if _ws_registered "$root" "$path"; then
     echo "$path"; return 0
   fi

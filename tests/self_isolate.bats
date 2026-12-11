@@ -20,9 +20,16 @@ setup() {
   cd "$CLONE"
   run bash "$SI" acquire T1 demo
   [ "$status" -eq 0 ]
-  [ "${lines[-1]}" = "$(cd "$CLONE" && pwd -P)/.claude/worktrees/tt1-demo" ] || [ "${lines[-1]}" = "$CLONE/.claude/worktrees/tt1-demo" ]
-  [ -f "$CLONE/.claude/worktrees/tt1-demo/a.txt" ]
-  [ "$(git -C "$CLONE/.claude/worktrees/tt1-demo" rev-parse --abbrev-ref HEAD)" = "tt1-demo" ]
+  [ "${lines[-1]}" = "$(cd "$CLONE" && pwd -P)/.claude/worktrees/t1-demo" ] || [ "${lines[-1]}" = "$CLONE/.claude/worktrees/t1-demo" ]
+  [ -f "$CLONE/.claude/worktrees/t1-demo/a.txt" ]
+  [ "$(git -C "$CLONE/.claude/worktrees/t1-demo" rev-parse --abbrev-ref HEAD)" = "t1-demo" ]
+}
+
+@test "acquire accepts T-prefixed and bare ids as the same worktree" {
+  cd "$CLONE"
+  p1="$(bash "$SI" acquire T20261020-260751 x 2>/dev/null)"
+  p2="$(bash "$SI" acquire 20261020-260751 x 2>/dev/null)"
+  [ "$p1" = "$p2" ]; [[ "$p1" == */t20261020-260751-x ]]
 }
 
 @test "acquire is idempotent" {
@@ -71,7 +78,7 @@ setup() {
 }
 
 @test "acquire fails loudly when the branch is checked out in another worktree" {
-  cd "$CLONE"; git worktree add -q "$BATS_TEST_TMPDIR/elsewhere" -b tt1-demo
+  cd "$CLONE"; git worktree add -q "$BATS_TEST_TMPDIR/elsewhere" -b t1-demo
   run bash "$SI" acquire T1 demo
   [ "$status" -eq 1 ]
 }
