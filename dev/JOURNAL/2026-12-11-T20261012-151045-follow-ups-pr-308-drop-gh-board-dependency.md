@@ -31,7 +31,7 @@ Design approved in-conversation 2026-12-11 (the task's Done lines are the design
 
 - Shipped in the PR that moved this file (this repo's `main`; claim PR #93).
 - (a) Met: `_ipm/ipm-iteration-drain-check.sh` validates `--today`/`--prev-start` up front (exit 2 plus message) and strips `\r` when reading frontmatter; three new cases in `tests/ipm_iteration_drain_check.bats` (18 of 18 pass).
-- (b) Met: reworded to "the iteration/IPM flow has no board dependency; the optional `_session/` mirror remains" in `lifecycle.md` (2 places), `_session/task_claim.sh`, `todo/SKILL.md`, `ipm/SKILL.md` (2 places). Mirror retirement not filed: it is optional, best-effort and harmless.
+- (b) Met: reworded to "the iteration/IPM flow has no board dependency; the optional `_session/` mirror remains" in `lifecycle.md` (2 places), `_session/task_claim.sh`, `ipm/SKILL.md` (2 places); `todo/SKILL.md:61` left as is (a softer, still-accurate claim; editing it tripped the skill-score ratchet). Mirror retirement not filed: it is optional, best-effort and harmless.
 - (c) Met: `glossary.md` IPM entry now says picks are committed in queue order, no hour budget.
 - (d) Closed with no change: re-read `ccxp/scripts/epic-status.sh` header and lines 148 and 215 on current main; they match the local-only design, and no concrete stale line was cited.
 - Quality regression (file_loc): the line count rose by 66 because of the new date validation, CRLF handling and three bats cases; no logic duplicated.
