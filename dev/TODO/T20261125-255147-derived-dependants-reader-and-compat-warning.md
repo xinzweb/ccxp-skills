@@ -1,9 +1,12 @@
 ---
-status: Open
+status: In Progress
 estimation: 2
 source: split of T20261125-264487 (retire blocks), epic E3
 related: T20261125-264487, T20261124-320024
 description: Shared reader derives dependants from the inverse of depends_on; legacy blocks lines are read with a warning; Unblocks, lint, template and docs follow
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261125-255147: Derived dependants reader, compat warning, core docs
