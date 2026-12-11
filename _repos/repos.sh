@@ -553,7 +553,7 @@ function repos-paths() {
 
 # --- resolve / switch (PR 2) ----------------------------------------------
 
-# repos-switch [<query> | --clear] — point ccxp's backlog/queue lookups at another
+# repos-switch [<query> | --clear | --reset | -] — point ccxp's backlog/queue lookups at another
 # clone (T20261209-117117). It never changes directory and never touches the
 # repo: the only write is the pointer file (_repos/active.sh). No query or
 # --clear (aliases: --reset, -) resets to the cwd repo; naming the cwd repo also
