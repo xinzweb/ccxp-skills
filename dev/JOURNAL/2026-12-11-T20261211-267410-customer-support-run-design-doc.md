@@ -26,7 +26,7 @@ scheduled: 2026-12-07
 
 ## Context
 
-- Verified: gates are sourced before any label write at `customer-support/scripts/transition.sh:38-41`; the tracking comment leak is at `transition.sh:72-86`.
+- Verified: gates are sourced before any label write at `customer-support/scripts/transition.sh:38-41`; the tracking comment leak is at `transition.sh:72-89`.
 - Verified: customer-support tests live in `tests/customer_support_*.bats` (10 files), the pattern new tests follow.
 - The parent's `## Decisions (2026-10-28)` section is the source; this task restructures it, it makes no new product decision.
 - The sibling owner-decision task T20261211-147747 (Q1, Q2, Q6, Q11) concerns P2 reporting; v1 `run` excludes ETA and stall comments, so it is not blocked by them.
@@ -35,7 +35,7 @@ scheduled: 2026-12-07
 
 - Write `dev/docs/customer-support-run-design.md` with the TLDR, Problem, Context, Solution (alternatives rejected), Test plan and Done criteria sections.
 - Cover: stateless loop, durable-fact state, consent checkpoints, gate preservation, background-job contract, P2/P3 reconciliation, edge cases.
-- Alternatives rejected (full list in the doc): new skill, replacing the 12 verbs, naming it `drive`, posting the task-tracking comment, in-`run` ETA scheduling.
+- Alternatives rejected (full list in the doc): new skill, replacing the 13 verbs, naming it `drive`, posting the task-tracking comment, in-`run` ETA scheduling.
 - Add a `Design: dev/docs/customer-support-run-design.md` line to sub-tasks 2-5 so each links the doc.
 
 ## Test plan
