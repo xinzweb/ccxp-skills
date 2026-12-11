@@ -1,10 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 2
 blocks: [T20261124-177980]
 depends_on: [T20261125-366351]
 source: owner request 2026-11-24 (decision d158), epic E3
 description: todo-deps.sh chain and tree: the derived dependency chain view with cycle detection and the first open leaf
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261124-419462: todo-deps.sh chain and tree
