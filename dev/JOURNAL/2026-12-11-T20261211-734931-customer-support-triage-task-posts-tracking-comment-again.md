@@ -37,7 +37,7 @@ scheduled: 2026-12-07
 
 ## Closed (2026-12-11)
 
-- Shipped in PR #168; supersedes the premise of T20261028-392844 / PR #135 (d99).
+- Shipped in PR #174; supersedes the premise of T20261028-392844 / PR #135 (d99).
 - `triage --task` posts the tracking comment by default; `--no-task-comment` opts out; `--task-comment` stays accepted.
 - `run` no longer passes `--no-task-comment`: its only stated reason (run.md, T20261020-131330 design) was the customer-visibility premise d99 overturns. It now passes `--task`.
 - Tests: `bats tests/customer_support_*.bats` green (full `bats tests/` skipped: known to hang on gh-go and bus tests). Obsolete "default posts nothing" test removed; default, opt-out and no-op `--task-comment` covered in `tests/customer_support_transition.bats`.
