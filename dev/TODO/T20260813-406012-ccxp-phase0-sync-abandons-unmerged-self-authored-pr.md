@@ -39,11 +39,55 @@ distinct from the existing "uncommitted changes" check in `dev/guidelines.md`
 — this is about **committed-and-pushed-but-unmerged** work on a branch about
 to be abandoned.
 
+## TLDR
+
+- Phase 0 left a branch with an open, unmerged PR without a word; PR #2772 sat undrained for 10+ ticks.
+- Fix: `sync-and-prune-branches.sh` warns loudly before `git checkout main`, naming the open PR and `/address-pr <n>`.
+- Warn, not abort: cron ticks must keep running; surfacing in tick output is the minimum the task asks for.
+
+## Problem
+
+- Reproduction (verified on main 284fff7): `ccxp/scripts/sync-and-prune-branches.sh` ran `git fetch`, `git checkout main`, `git pull` with no look at the starting branch.
+- The new worktree self-isolation (PRs #108/#110) covers /drive, /address-pr, /land, /stage, /claim, /ipm; it does not touch this script (verified: no branch check anywhere in it).
+
+## Solution
+
+- Before `git checkout main`: if the current branch is not main and `git cherry origin/main HEAD` shows `+` commits, look up an open PR with `gh pr list --head` (best effort) and print `Phase 0: WARNING ...` with the PR and `/address-pr <n>`; for unpushed commits with no PR print a stranded-work warning.
+- `git cherry` is patch-id aware, so rebase-merged branches are not flagged.
+- Alternatives rejected: auto-running /address-pr inside the script (a bash script cannot dispatch a skill; and the sync must stay fast and non-mutating); aborting the sync (would stall cron ticks).
+- Root cause: introduced with the script's original sync-then-prune design; an oversight (only the uncommitted-changes case was considered).
+
+## Context
+
+- Phase 0 is documented at `ccxp/SKILL.md` (Phase 0: Sync); it calls the script once per tick.
+- `dev/guidelines.md` only covers uncommitted changes, not committed-and-pushed-but-unmerged work.
+
+## Root cause
+
+- `ccxp/scripts/sync-and-prune-branches.sh` step 1 (`git checkout main`) never inspects the branch being left; no `git cherry`/PR lookup existed at 284fff7 (verified by reading the file).
+- Introduced with the script's original design; an oversight, since only the dirty-tree case was considered.
+
+## Repo file references
+
+| File | Lines | Purpose |
+|---|---|---|
+| `ccxp/scripts/sync-and-prune-branches.sh` | step 1a | new guard before `git checkout main` |
+| `ccxp/SKILL.md` | Phase 0 bullets | documents the warning |
+| `tests/sync_and_prune_branches.bats` | tests 15-18 | regression tests |
+
+## Done criteria
+
+- [x] Open-PR branch warns and names `/address-pr`: `tests/sync_and_prune_branches.bats` test 15
+- [x] Unpushed no-PR branch warns: `tests/sync_and_prune_branches.bats` test 16
+- [x] Starting on main unchanged: `tests/sync_and_prune_branches.bats` test 17
+- [x] Rebase-merged branch not flagged: `tests/sync_and_prune_branches.bats` test 18
+- [x] Behaviour documented: `ccxp/SKILL.md` Phase 0 bullet
+
 ## Test plan
 
-- [ ] Given the starting branch has an open PR with no unmerged commits beyond
+- [x] Given the starting branch has an open PR with no unmerged commits beyond
       what's already in the PR, Phase 0 either drains it or reports it explicitly
-- [ ] Given the starting branch is `main` already (the normal case), no change
+- [x] Given the starting branch is `main` already (the normal case), no change
       in behavior
-- [ ] A repeat of this scenario (branch left behind mid-PR) surfaces within one
+- [x] A repeat of this scenario (branch left behind mid-PR) surfaces within one
       tick instead of silently persisting across many

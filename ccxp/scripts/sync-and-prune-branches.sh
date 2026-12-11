@@ -75,6 +75,32 @@ fi
 
 # 1. Refresh the project repo: prune dead remote refs, fast-forward main
 git fetch --prune --tags
+
+# 1a. Guard (T20260813-406012): never leave a branch with unmerged work behind
+# silently. Warn loudly (stdout, so it shows in the tick output) and carry on;
+# the caller drains it with /address-pr. `git cherry` is patch-id aware, so a
+# rebase-merged branch whose commits already landed on main does not count.
+leaving="$(git branch --show-current)"
+if [ -n "$leaving" ] && [ "$leaving" != "main" ] \
+   && git rev-parse -q --verify refs/remotes/origin/main >/dev/null; then
+  unmerged="$(git cherry origin/main HEAD 2>/dev/null | grep -c '^+' || true)"
+  if [ "${unmerged:-0}" -gt 0 ]; then
+    open_pr="$(gh pr list --head "$leaving" --state open --json number,url \
+      --jq '.[0] | select(.) | "#\(.number) \(.url)"' 2>/dev/null || true)"
+    unpushed=0
+    if git rev-parse -q --verify "refs/remotes/origin/$leaving" >/dev/null; then
+      unpushed="$(git rev-list --count "origin/$leaving..HEAD" 2>/dev/null || echo 0)"
+    else
+      unpushed="$unmerged"
+    fi
+    if [ -n "$open_pr" ]; then
+      echo "Phase 0: WARNING: leaving branch '$leaving' with $unmerged commit(s) not on main; its open PR ${open_pr} is NOT merged. Drain it with /address-pr ${open_pr%% *}."
+    elif [ "$unpushed" -gt 0 ]; then
+      echo "Phase 0: WARNING: leaving branch '$leaving' with $unpushed unpushed commit(s) not on main (no open PR found). The branch stays local; push and open a PR or the work is stranded."
+    fi
+  fi
+fi
+
 git checkout main
 git pull --ff-only
 
