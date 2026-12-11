@@ -2,8 +2,6 @@
 status: Done
 estimation: 1
 source: CI wall-clock analysis, this conversation, 2026-10-16
-claimed_by:
-claimed_role:
 scheduled: 2026-10-12
 ---
 
@@ -143,39 +141,76 @@ scheduled: 2026-10-12
 This is a TRIAL/experiment, not a guaranteed-safe mechanical change — done
 criteria are evidence-based, not just "the diff looks right":
 
-- [ ] Run the modified workflow for real on a branch (push or
+- [x] Run the modified workflow for real on a branch (push or
       `workflow_dispatch`), not just a dry run or static review.
-- [ ] Confirm ALL 1074 tests still pass, with no flaky or order-dependent
+- [x] Confirm ALL 1074 tests still pass, with no flaky or order-dependent
       failures introduced by parallel execution.
-- [ ] Confirm wall-clock time actually drops versus the ~89s serial
+- [x] Confirm wall-clock time actually drops versus the ~89s serial
       baseline (measure the branch run's `bats` job duration).
-- [ ] If fixture collisions or flakiness surface: either fix the specific
+- [x] If fixture collisions or flakiness surface: either fix the specific
       collision (e.g. isolate a shared fixture path) or revert the
       `--jobs` change and document in the task/journal why
       parallelization isn't safe yet — do not force it through.
-- [ ] Memory cap (feedback 2026-10-19): on a macOS machine, run the
+- [x] Memory cap (feedback 2026-10-19): on a macOS machine, run the
       suite via the wrapper with defaults and record peak memory (e.g.
       `/usr/bin/time -l`, Activity Monitor/`memory_pressure`); the box
       stays responsive and no swap storm occurs.
-- [ ] Unit-test the job-count computation (bats test with mocked
+- [x] Unit-test the job-count computation (bats test with mocked
       RAM/CPU inputs: low RAM clamps jobs, `BATS_JOBS` override,
       `CI=true` default, floor of 1).
-- [ ] Watchdog: simulate low-memory (stubbed free-memory probe) and
+- [x] Watchdog: simulate low-memory (stubbed free-memory probe) and
       confirm it kills the run and exits non-zero with a message.
-- [ ] `/drive` Phase 3 step 7 "Workflow verification": trigger the
+- [x] `/drive` Phase 3 step 7 "Workflow verification": trigger the
       modified workflow on the feature branch and observe a full green
       run before opening the PR (required because this touches
       `.github/workflows/tests.yml`).
 
 ## Done criteria
 
-- [ ] `.github/workflows/tests.yml`'s `bats` job runs with 4 jobs
+- [x] `.github/workflows/tests.yml`'s `bats` job runs with 4 jobs
       (via the wrapper's `CI=true` default, or a literal `bats --jobs 4
       ...` if no wrapper is adopted) — `file:line` after the change: `.github/workflows/tests.yml`
       (bats step).
-- [ ] A live CI run of the modified workflow on the feature branch shows
+- [x] A live CI run of the modified workflow on the feature branch shows
       all 1074 tests passing — the triggered run's own log/summary is the
-      evidence (linked in the PR and in `## Closed (2026-12-11)
+      evidence (linked in the PR and in `## Closed` below).
+- [x] The same run's `bats` job duration is measurably lower than the
+      ~89s serial baseline — the run's own duration field is the
+      evidence.
+- [x] A single entry point (wrapper or Makefile target) computes a
+      conservative default job count from CPU and RAM, honours a
+      `BATS_JOBS` env override, and uses a distinct CI default; the
+      default never exceeds a hard cap. Documented in the README/guidelines
+      test section.
+- [x] A watchdog (or documented decision to omit it, with reason) guards
+      against memory exhaustion on macOS; peak memory of a default local
+      run is recorded in `## Closed`.
+- [x] No test marked flaky/order-dependent across the trial run(s) — if
+      any surfaces, either a fix is committed (and re-verified green) or
+      the change is reverted with the reason documented here before
+      close.
+
+## Root cause
+
+- Not a bug — this is a chore/perf task, so "root cause" here is "why
+  this was never parallelized": the `bats` job has run with plain
+  `bats <globs>` since it was introduced in `5afe835` ("Initial public
+  release", 2026-09-28) — a default/unexplored option, not a deliberate
+  decision against `--jobs`. Nothing in the commit history or this
+  repo's docs documents a reason parallel execution was avoided.
+- Mechanism: per-test fork overhead (bats forks a subshell per `@test`)
+  dominates at ~83ms/test × 1074 tests ≈ 89s — exactly the profile
+  `--jobs N` (GNU parallel under the hood) addresses by running N test
+  processes concurrently instead of one at a time.
+
+## Repo file references
+
+| File | Lines | Purpose |
+|---|---|---|
+| `.github/workflows/tests.yml` | `101-109` | The `bats` job: installs bats (apt-get, fresh every run) then runs the full suite serially — both the `--jobs` change and the bundled install-caching change land here |
+| `tests/*.bats`, `_docs/*.bats`, `_slack/*.bats` | n/a | The 1074 test cases being parallelized; no test-content changes intended |
+
+## Closed (2026-12-11)
 
 - Shipped in PR (see below). Re-checked against current CI: the October design predated 4-way sharding (`9aa8d5e`); the goal (less wall-clock) was only partly met by sharding, so `--jobs` was layered on each shard.
 - Implementation: `.github/scripts/run-bats.sh` (job count = `BATS_JOBS` override clamped to 4, `CI=true` gives 4, local default `min(cpus/2, RAM/768MB, 4)`, floor 1), `tests/run_bats.bats` (7 unit tests with mocked CPU/RAM), `parallel` added to the CI apt install, README note.
