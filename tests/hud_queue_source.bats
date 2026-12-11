@@ -242,3 +242,45 @@ _origin_moves_on() {
   [ "$(cat "$ME/.git/FETCH_HEAD")" = "marker" ]
   [ -n "$before" ]
 }
+
+# --- depends_on and legacy blocks: make a task blocked (T20261125-187172) ---
+
+# $1 id suffix, $2 extra frontmatter lines (printf format, may be empty) -> a queued task file in $WT
+_dep_task() {
+  { printf -- '---\nstatus: Open\n'; [ -z "$2" ] || printf -- "$2"; printf -- '---\n\n# T20260101-00000%s: task %s\n' "$1" "$1"; } \
+    > "$WT/dev/TODO/T20260101-00000$1-t.md"
+}
+
+_dep_world() {
+  WT="$BATS_TEST_TMPDIR/wt"; mkdir -p "$WT/dev/TODO"
+  local i; { printf '# Q\n\n'; for i in 1 2 3 4; do printf -- '- [T20260101-00000%s](T20260101-00000%s-t.md): t\n' "$i" "$i"; done; } > "$WT/dev/TODO/queue.md"
+}
+
+@test "blocked: an open depends_on entry (flow form) blocks, a closed one does not" {
+  _dep_world
+  _dep_task 1 ''; _dep_task 2 'depends_on: [T20260101-000001]\n'; _dep_task 3 'depends_on: [T20260101-000099]\n'; _dep_task 4 ''
+  run _q "$WT"
+  [ "$(jq -c '[.total,.blocked,.ready]' <<<"$output")" = '[4,1,3]' ] || { echo "$output"; false; }
+}
+
+@test "blocked: an open depends_on entry in block-list form with a comment blocks" {
+  _dep_world
+  _dep_task 1 ''; _dep_task 2 'depends_on:\n  - T20260101-000099 # closed\n  - T20260101-000001 # open\n'; _dep_task 3 ''; _dep_task 4 ''
+  run _q "$WT"
+  [ "$(jq -c '[.blocked,.ready]' <<<"$output")" = '[1,3]' ] || { echo "$output"; false; }
+}
+
+@test "blocked: a task named in an open task's legacy blocks: line is blocked" {
+  _dep_world
+  _dep_task 1 'blocks: [T20260101-000003]\n'; _dep_task 2 ''; _dep_task 3 ''; _dep_task 4 ''
+  run _q "$WT"
+  [ "$(jq -c '[.blocked,.ready]' <<<"$output")" = '[1,3]' ] || { echo "$output"; false; }
+}
+
+@test "blocked: the legacy Blocked by status still blocks, and an epic marker still wins over depends_on" {
+  _dep_world
+  _dep_task 1 ''; printf -- '---\nstatus: Blocked by T20260101-000001\n---\n\n# T20260101-000002: x\n' > "$WT/dev/TODO/T20260101-000002-t.md"
+  _dep_task 3 'children: [T20260101-000004]\ndepends_on: [T20260101-000001]\n'; _dep_task 4 ''
+  run _q "$WT"
+  [ "$(jq -c '[.blocked,.epic,.ready]' <<<"$output")" = '[1,1,2]' ] || { echo "$output"; false; }
+}

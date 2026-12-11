@@ -932,7 +932,7 @@ function itemFor(field: Field, snap: Snapshot, cfg: HudConfig, nowMs: number = D
  * Details (`full`): `queue 44 = 30 ready | 6 blocked | 3 epics`, the labels always in full
  * (one form only: details never abbreviates, a too-wide line is cut with an ellipsis); `epics` reads
  * singular at a count of 1. The one-row band (`!full`) starts at `queue 44 = 30r 6b 3x` and shrinks to
- * `queue 30/44`. `claimed` (held by another session) shows only above 0: `2c` in the band. `blocked` = `Blocked by` an open task. The autopilot's holds are not here: they show in the AUTOPILOT section.
+ * `queue 30/44`. `claimed` (held by another session) shows only above 0: `2c` in the band. `blocked` = waiting on an open task (`depends_on`, or the legacy `Blocked by` status / `blocks:`). The autopilot's holds are not here: they show in the AUTOPILOT section.
  */
 export function queueVariants(q: Queue, full: boolean): Variants {
   const parts: Array<[string, string, string, number]> = [
