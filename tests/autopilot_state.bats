@@ -192,13 +192,17 @@ _j() { jq -r "$1" "$AUTOPILOT_STATE_FILE"; }
   run _ap cap; [ "$output" = ok ]
 }
 
-@test "eligible: a Blocked by status is refused, SUPERVISED prose is not (d174)" {
+@test "eligible: a typed Blocked by wait or a needs: list is refused, Blocked by T<id> and SUPERVISED prose are not" {
   local t="$BATS_TEST_TMPDIR/t.md"
   printf -- '---\nstatus: Open\nestimation: 1\n---\n# T\n' > "$t"
   run _ap eligible "$t"; [ "$status" -eq 0 ]
   printf -- '---\nstatus: In Progress — SUPERVISED (needs VPN)\n---\n# T\n' > "$t"
   run _ap eligible "$t"; [ "$status" -eq 0 ]
   printf -- '---\nstatus: Blocked by T20260101-000001\n---\n# T\n' > "$t"
+  run _ap eligible "$t"; [ "$status" -eq 0 ]   # a dependency now, worked through its chain
+  printf -- '---\nstatus: Blocked by person:person-a\n---\n# T\n' > "$t"
+  run _ap eligible "$t"; [ "$status" -ne 0 ]
+  printf -- '---\nstatus: Open\nneeds: [human]\n---\n# T\n' > "$t"
   run _ap eligible "$t"; [ "$status" -ne 0 ]
   printf -- '---\nstatus: Open\n---\n# T\nSUPERVISED in the body is not a status marker\n' > "$t"
   run _ap eligible "$t"; [ "$status" -eq 0 ]
@@ -781,13 +785,13 @@ _nh_task() {
   for c in skip unskip marked attention-list visit advance parked parked-list; do run _ap "$c" T1; [ "$status" -eq 2 ]; done
 }
 
-@test "eligible: the old human-only words are no gate any more; only Blocked by is refused (d174)" {
+@test "eligible: the old human-only words are no gate any more; only typed Blocked by waits and needs: are refused (d174)" {
   local t="$BATS_TEST_TMPDIR/t.md" s
   for s in 'In Progress — SUPERVISED (needs VPN)' 'Open — BLOCKED upstream' 'Review — needs manual QA' 'Open — sign-off pending'; do
     printf -- '---\nstatus: %s\n---\n# T\n' "$s" > "$t"
     run _ap eligible "$t"; [ "$status" -eq 0 ]
   done
-  printf -- '---\nstatus: Blocked by T20260101-000001\n---\n# T\n' > "$t"
+  printf -- '---\nstatus: Blocked by ext:vendor reply\n---\n# T\n' > "$t"
   run _ap eligible "$t"; [ "$status" -ne 0 ]
   printf -- '---\nstatus: Open — needs a human [decision]: pick one\n---\n# T\n' > "$t"
   run _ap eligible "$t"; [ "$status" -eq 0 ]
@@ -890,11 +894,11 @@ _plan() { _report "$@"; _ap plan "$BATS_TEST_TMPDIR/report.txt"; }
   run _ap record progress 1 T20260101-000004; [ "$output" = resumed ]
 }
 
-@test "top: the id /drive will pick, skipping Blocked by tasks; a SUPERVISED word is no gate" {
+@test "top: the id /drive will pick, skipping typed Blocked by waits; a SUPERVISED word is no gate" {
   _nh_repo
   echo "# TODO Queue" > "$AUTOPILOT_REPO_ROOT/dev/TODO/queue.md"
   run _ap top "$AUTOPILOT_REPO_ROOT"; [ -z "$output" ]
-  _nh_task T20260101-000001 "Blocked by T20260101-000009" a
+  _nh_task T20260101-000001 "Blocked by person:person-a" a
   _nh_task T20260101-000002 "Open — SUPERVISED (needs VPN)" b
   _nh_task T20260101-000003 "Open" c
   run _ap top "$AUTOPILOT_REPO_ROOT"; [ "$output" = T20260101-000002 ]
@@ -1280,7 +1284,35 @@ _ap_on() { _ap start >/dev/null; }
   [ "$(_j '.dispatch_clone_paths | length')" = 0 ]
 }
 
-@test "top --nth and in-flight: the next slot gets a different task, Blocked-by-in-flight is skipped" {
+# --- first open leaf of the dependency chain (T20261124-112157) ---
+
+@test "top: a task with open dependencies yields its first free open leaf; held, in-flight and peer-claimed leaves are passed over" {
+  _nh_repo
+  echo "# TODO Queue" > "$AUTOPILOT_REPO_ROOT/dev/TODO/queue.md"
+  _nh_task T20260101-000010 "In Progress" goal
+  printf -- '---\nstatus: In Progress\ndepends_on: [T20260101-000011, T20260101-000012]\nestimation: 1\n---\n# T\n' > "$AUTOPILOT_REPO_ROOT/dev/TODO/T20260101-000010-goal.md"
+  printf -- '---\nstatus: Open\nestimation: 1\n---\n# T\n' > "$AUTOPILOT_REPO_ROOT/dev/TODO/T20260101-000011-a.md"
+  printf -- '---\nstatus: Open\nestimation: 1\n---\n# T\n' > "$AUTOPILOT_REPO_ROOT/dev/TODO/T20260101-000012-b.md"
+  run _ap top "$AUTOPILOT_REPO_ROOT"; [ "$output" = T20260101-000011 ]
+  _ap_on
+  _ap busy on T20260101-000011 --slot 1
+  run _ap top "$AUTOPILOT_REPO_ROOT"; [ "$output" = T20260101-000012 ]
+  _ap busy on T20260101-000012 --slot 2
+  run _ap top "$AUTOPILOT_REPO_ROOT"; [ -z "$output" ]
+}
+
+@test "top: a leaf held by a live peer or needing a human is never picked; the goal is not picked in its place" {
+  _nh_repo
+  echo "# TODO Queue" > "$AUTOPILOT_REPO_ROOT/dev/TODO/queue.md"
+  printf -- '---\nstatus: In Progress\ndepends_on: [T20260101-000011, T20260101-000012]\nestimation: 1\n---\n# T\n' > "$AUTOPILOT_REPO_ROOT/dev/TODO/T20260101-000010-goal.md"
+  printf -- '---\nstatus: Open\nclaimed_by: cc1-peerhost:deadbeef\nestimation: 1\n---\n# T\n' > "$AUTOPILOT_REPO_ROOT/dev/TODO/T20260101-000011-a.md"
+  printf -- '---\nstatus: Open\nneeds: [human]\nestimation: 1\n---\n# T\n' > "$AUTOPILOT_REPO_ROOT/dev/TODO/T20260101-000012-b.md"
+  printf -- '- [T20260101-000010](T20260101-000010-goal.md): g\n' >> "$AUTOPILOT_REPO_ROOT/dev/TODO/queue.md"
+  run _ap top "$AUTOPILOT_REPO_ROOT"; [ -z "$output" ]
+  run _ap pickable "$AUTOPILOT_REPO_ROOT"; [ "$output" != pick ]
+}
+
+@test "top --nth and in-flight: the next slot gets a different task, a dependant of an in-flight task is passed over" {
   _nh_repo
   echo "# TODO Queue" > "$AUTOPILOT_REPO_ROOT/dev/TODO/queue.md"
   _nh_task T20260101-000001 "Open" a
@@ -1288,7 +1320,7 @@ _ap_on() { _ap start >/dev/null; }
   _nh_task T20260101-000003 "Open" c
   _nh_task T20260101-000004 "Open" d
   run _ap top "$AUTOPILOT_REPO_ROOT"; [ "$output" = T20260101-000001 ]
-  run _ap top "$AUTOPILOT_REPO_ROOT" --nth 2; [ "$output" = T20260101-000003 ]  # the Blocked-by task is gated and skipped
+  run _ap top "$AUTOPILOT_REPO_ROOT" --nth 2; [ "$output" = T20260101-000003 ]  # T2 resolves to its open leaf T1 (already listed), so the 2nd pick is T3
   _ap_on
   _ap busy on T20260101-000001 --slot 1
   run _ap top "$AUTOPILOT_REPO_ROOT"; [ "$output" = T20260101-000003 ]

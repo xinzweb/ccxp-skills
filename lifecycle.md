@@ -102,6 +102,7 @@ The active states `Design`, `In Progress`, `Review`, `Blocked` live in the task 
 Blocking relationships are recorded in **both** directions:
 
 - **Blocked task**: frontmatter `status: Blocked by T{id}` — cannot proceed until blocker is resolved
+- **Working a dependant**: `/drive` Phase 6 adds the blocker to the goal's `depends_on` and keeps its real status; auto-pick and `/autopilot` work the first free open leaf of the chain (`todo-deps.sh leaf`), and a `needs:` list or typed `Blocked by person:`/`ext:` wait is what auto-pick skips.
 - **Blocking task**: nothing is written on it; `/todo next` derives what it unblocks from the dependants' `depends_on` (and, in the window, a legacy `blocks:` line).
 
 **`/top` follows the blocker chain.** `/top T{id}` on a blocked task expands to `[blocker-chain..., T{id}]` before reordering, walking the structured `status: Blocked by T{id}` field (never `related:` — that's soft context, not a hard dependency) recursively, capped at 10 hops with a hard-stop on a cycle. This puts the task that's actually actionable next at the very front of `dev/TODO/queue.md`, instead of surfacing a task whose own prerequisite is still buried mid-queue. A blocker not found in `dev/TODO/` (already closed, or lives in another repo) is skipped.

@@ -30,13 +30,40 @@ function todo-fm-get() {
   ' "$file"
 }
 
-# --- gated statuses (not auto-pickable) ---------------------------------------
+# --- gated tasks (not auto-pickable) ------------------------------------------
 # One shared definition, used by todo-next.sh (--skip-gated) and autopilot-state.sh
-# (eligible). Exit 0 when a status value is not auto-pickable: only a `Blocked by ...`
-# dependency status (case-insensitive). The words BLOCKED, SUPERVISED, "needs manual" and
-# "sign-off" are plain prose now, never a gate (d174, T20261124-381200).
+# (eligible). todo-gated <status> [<task-file>] exits 0 when the task is not auto-pickable:
+#   - its `needs:` list (human-only conditions: human, vpn, person:<alias>, ext:<text>, ...)
+#     is non-empty (only when <task-file> is given);
+#   - or its status is a typed or prose `Blocked by` wait (`Blocked by person:..`, `ext:..`,
+#     or no task id at all): a person or outside party, never a dependency.
+# `Blocked by T<id>` (a legacy dependency status) is NOT a gate any more (epic E3,
+# T20261124-112157): the compat reader turns it into a dependency, and auto-pick works the
+# first open leaf of the chain (todo-deps.sh leaf). BLOCKED, SUPERVISED, "needs manual" and
+# "sign-off" are plain prose, never a gate (d174, T20261124-381200).
 function todo-gated() {
-  printf '%s' "${1:-}" | grep -qiE '(^|[^[:alpha:]])blocked by([^[:alpha:]]|$)'
+  local status="${1:-}" file="${2:-}"
+  if printf '%s' "$status" | grep -qiE '(^|[^[:alpha:]])blocked by([^[:alpha:]]|$)'; then
+    printf '%s' "$status" | grep -qiE 'blocked by[[:space:]]+(person|ext):' && return 0
+    printf '%s' "$status" | grep -qE 'T[0-9]{8}-[0-9]{6}' || return 0
+  fi
+  if [ -n "$file" ] && [ -f "$file" ] && [ -n "$(todo-needs "$file")" ]; then return 0; fi
+  return 1
+}
+
+# Items of a task's `needs:` list (flow `[human, ext:vendor reply]` or block list form), one
+# per line, quotes and blanks dropped. Prints nothing when absent or empty. Read-only.
+function todo-needs() {
+  local file="$1"
+  tr -d '\r' < "$file" | awk '
+    NR==1 && $0=="---" { infm=1; next }
+    infm && $0=="---" { exit }
+    infm && /^needs:/ { inn=1; line=$0; sub(/^needs:[ \t]*/, "", line); sub(/[ \t]+#.*$/, "", line)
+      gsub(/^\[|\]$/, "", line); n=split(line, a, ","); for (i=1;i<=n;i++) print a[i]; next }
+    infm && inn && /^[[:space:]]*-/ { line=$0; sub(/^[[:space:]]*-[[:space:]]*/, "", line); sub(/[ \t]+#.*$/, "", line); print line; next }
+    infm && inn && /^[[:space:]]*(#.*)?$/ { next }
+    infm && inn { inn=0 }
+  ' | sed -E "s/^[[:space:]]+//; s/[[:space:]]+\$//; s/^[\"']//; s/[\"']\$//" | grep -v '^$' || true
 }
 
 # --- dependencies (compat reader, epic E3, T20261124-320024) -------------------

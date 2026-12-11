@@ -148,13 +148,35 @@ mk_dep_task() {
   [ -z "$output" ]
 }
 
-@test "a task with only depends_on is not gated; the legacy status word still is" {
+@test "todo-gated: a Blocked by T<id> status is a dependency, not a gate; typed and prose waits still are (E3)" {
   run todo-gated "In Progress"
   [ "$status" -ne 0 ]
   run todo-gated "Blocked by T20260611-000010"
-  [ "$status" -eq 0 ]
+  [ "$status" -ne 0 ]
+  run todo-gated "Blocked by T20260611-000010 — waiting on review"
+  [ "$status" -ne 0 ]
   run todo-gated "Blocked by person:person-a"
   [ "$status" -eq 0 ]
+  run todo-gated "Blocked by ext:vendor reply"
+  [ "$status" -eq 0 ]
+  run todo-gated "Blocked by the owner"
+  [ "$status" -eq 0 ]
+  run todo-gated "Blocked by person:person-a — after T20260611-000010"
+  [ "$status" -eq 0 ]
+}
+
+@test "todo-needs reads flow and block lists; a non-empty needs: gates, an empty one does not" {
+  local f="$BATS_TEST_TMPDIR/n.md"
+  printf -- '---\nstatus: Open\nneeds: [human, "ext:vendor reply", person:alice]  # why\n---\n# T\n' > "$f"
+  run todo-needs "$f"
+  [ "$output" = $'human\next:vendor reply\nperson:alice' ]
+  run todo-gated "Open" "$f"; [ "$status" -eq 0 ]
+  printf -- '---\nstatus: Open\nneeds:\n  - vpn\n  - owner-decision\nestimation: 1\n---\n# T\n' > "$f"
+  run todo-needs "$f"; [ "$output" = $'vpn\nowner-decision' ]
+  printf -- '---\nstatus: Open\nneeds: []\n---\n# T\nneeds: [human]\n' > "$f"
+  run todo-needs "$f"; [ -z "$output" ]
+  run todo-gated "Open" "$f"; [ "$status" -ne 0 ]
+  run todo-gated "Open"; [ "$status" -ne 0 ]
 }
 
 @test "todo-gated: BLOCKED, SUPERVISED, needs manual and sign-off words are no gate (d174)" {

@@ -78,7 +78,6 @@ Resolution reads the **authoritative `main` value** over the GitHub API (`conten
 | Skill | Phase | Call |
 |-------|-------|------|
 | `/drive` | Phase 1 (after picking task) | `status.sh <task_id> Design` |
-| `/drive` | Phase 6 (park as blocked) | `status.sh <task_id> Blocked` |
 | `/drive` | Phase 7 (close) | `status.sh <task_id> Done` |
 | `/gcpr` | Step 6.6 (after `gh pr create`) | `pr_task_id.sh` → `set-pr-ref.sh <task_id> <pr-url>` |
 | `/address-pr` | Start (after PR identified via `pr_task_id.sh`) | `status.sh <task_id> Review` + `set-pr-ref.sh <task_id> <pr-url>` |
