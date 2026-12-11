@@ -242,7 +242,7 @@ mk() { # id status extra-frontmatter-lines
   [ "$before" = "$(cat "$BOARD"/*.md | cksum)" ]
 }
 
-@test "chain: unknown goal fails with usage error; tree lists only tasks with open deps" {
+@test "chain: unknown goal exits 1; tree lists only tasks with open deps" {
   run bash "$SCRIPT" chain T20260208-999999 --dir "$BOARD"
   [ "$status" -eq 1 ]
   mk T20260208-000001 Open 'depends_on: [T20260208-000002, T20260208-000077]'
@@ -252,4 +252,20 @@ mk() { # id status extra-frontmatter-lines
   [ "$output" = "T20260208-000001[Open] <- T20260208-000002" ]
   run bash "$SCRIPT" tree --json --dir "$BOARD"
   [ "$(jq -r '.[0].open_deps[0]' <<<"$output")" = T20260208-000002 ]
+}
+
+@test "chain: a dense ladder (512 paths) finishes quickly (node info is cached)" {
+  local l k
+  for l in 1 2 3 4 5 6 7 8 9; do
+    for k in 1 2; do
+      if [ "$l" -lt 9 ]; then
+        mk "$(printf 'T20260209-%d0000%d' "$l" "$k")" Open "depends_on: [$(printf 'T20260209-%d00001' $((l + 1))), $(printf 'T20260209-%d00002' $((l + 1)))]"
+      else
+        mk "$(printf 'T20260209-%d0000%d' "$l" "$k")" Open ''
+      fi
+    done
+  done
+  run timeout 60 bash "$SCRIPT" chain T20260209-100001 --dir "$BOARD"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"first open leaf: T20260209-900001"* ]]
 }
