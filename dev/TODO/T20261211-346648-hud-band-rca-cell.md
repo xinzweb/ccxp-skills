@@ -1,10 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 2
 depends_on: [T20261211-217400]
 source: split of T20261123-424791 (HUD shows RCA progress per Slack failure alert)
 related: T20261123-424791
 description: Add the RCA done/total band cell, red when an alert is unhandled past the grace period
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261211-346648: HUD band cell `RCA n/m`
