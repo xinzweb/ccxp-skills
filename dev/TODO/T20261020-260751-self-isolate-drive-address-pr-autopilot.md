@@ -233,6 +233,7 @@ Re-verified against main before any code. Where this section and an earlier one 
 - **Flag reaches the helper as an argument.** `self-isolate.sh isolated [--no-isolate]` returns 0 for the flag as well as for the env vars; `/drive` forwards its own `--no-isolate` this way (separate bash calls share no env). Bats covers the argument; a grep-style bats assertion checks that `autopilot/SKILL.md` Phase 3 dispatch contains `--no-isolate`, so the helper cannot ship without the signal.
 - **Claim identity.** `_session/claimant-id.sh` hashes the toplevel, so inside `$WORK` the claimant is the worktree and stays constant for every `/drive` phase (all run from `$WORK`). `/drive` therefore runs `acquire` first (idempotent, deterministic path), `cd`s into `$WORK`, then runs `preflight.sh` and the claim from there; a Phase 6 resume re-enters through the same path and so keeps the same claimant. A non-`go` verdict (`held`, `closed`, `refused`) releases the just-acquired worktree. A claim left by a dead worktree is the existing orphan-reclaim problem (T20261019-187676), not new.
 - **No `origin`, other default branch, solo mode.** `acquire` resolves the base from `origin/HEAD` (fallback `origin/main`); with no `origin` remote it exits 3 saying "use --no-isolate" and never silently works in the ambient clone. Solo-repo mode (direct-to-`main`, branch merged `--ff-only`) cannot run in a worktree because `main` stays checked out in the primary clone, so it implies `--no-isolate`; the skill text says so in one clause.
+- **Review round 3 fixes.** (a) `--no-isolate` goes on BOTH `/autopilot` dispatch forms, the id form and the bare drift form `/drive --auto-selected`; the bats assertion checks the whole dispatch sentence. (b) `ws_already_isolated [--no-isolate]` (not "no args"). (c) Base is `origin/HEAD` with `origin/main` as fallback everywhere `origin/main` is written above. (d) A non-`go` verdict releases the worktree only when THIS invocation created it (acquire reports created vs reused: stdout path, and `self-isolate.sh acquire` exits 0 for both; created is signalled by a `created` marker on stderr); a reused worktree that may hold parked work is never released by a verdict.
 - **`/address-pr` standalone**: acquires only for a PR whose head branch it must check out; the nested case (cwd already a linked worktree) is detected by the same helper. Review-only and merge-only runs do not need a checkout and stay as they are.
 
 ## Root cause
@@ -282,7 +283,7 @@ Re-verified against main before any code. Where this section and an earlier one 
 `_taskid/` sourceable/function-wrapped convention — `guidelines.md`
 Script Standards):
 
-- **`ws_already_isolated`** — no args. Returns 0 (already isolated —
+- **`ws_already_isolated [--no-isolate]`**. Returns 0 (already isolated —
   caller should skip `acquire`) when either, checked in order:
   1. `WS_NO_ISOLATE=1` or `DRIVE_NO_ISOLATE=1` is set (interactive opt-out; `/drive --no-isolate` sets the same decision for the run).
   2. The caller is in a linked worktree: `git rev-parse --path-format=absolute --git-dir` differs from `--path-format=absolute --git-common-dir`. Both MUST be requested absolute: a plain clone run from a subdirectory otherwise prints `.git` absolute vs `../.git` relative and would read as isolated (found in review of the design PR; bats covers a subdirectory and a symlinked tmp path).
@@ -355,8 +356,9 @@ Script Standards):
       nested case.
 - [ ] `autopilot/SKILL.md` Phase 3 dispatch passes `--no-isolate` to `/drive`
       (replaces the env-prefix idea, see Design revision); checked by a
-      `tests/self_isolate.bats` test that `ws_already_isolated` honours the
-      opt-out and by `tests/autopilot_state.bats` staying green.
+      `tests/self_isolate.bats` grep assertion that both dispatch forms carry
+      `--no-isolate`, a test that `ws_already_isolated` honours the argument,
+      and `tests/autopilot_state.bats` staying green.
 - [ ] `agent-pairing/assets/ccxp-agent.md:126,173` carve-out wording corrected
       to describe the actual post-change state; `git diff` on that file
       shows the hard `isolation: "worktree"` mandate sentence
