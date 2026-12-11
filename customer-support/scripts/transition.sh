@@ -10,7 +10,7 @@
 # to use for every state-changing subcommand.
 #
 # Usage:
-#   transition.sh triage           <owner/repo> <issue> [--task <ref>] [--no-task-comment]
+#   transition.sh triage           <owner/repo> <issue> [--task <ref> [--task-comment]] [--no-task-comment]
 #   transition.sh start            <owner/repo> <issue>
 #   transition.sh deliver          <owner/repo> <issue> --urls <url>...
 #   transition.sh deliver          <owner/repo> <issue> --release <sbom> <entitlement-label> [--clone-dir <dir>]
@@ -77,20 +77,28 @@ cs-transition() {
       # together. The URL is resolved first (task_url.sh): when the task cannot
       # be resolved nothing is posted and the label does not move. Plain
       # `triage <repo> <issue>` with no --task is unchanged.
-      # `--no-task-comment` (T20261211-242009, always passed by `run`) skips the
-      # comment entirely: a customer-readable comment would expose the internal
-      # task id and title (T20261028-392844). The label still moves.
-      local task_ref="" no_task_comment=0
+      # T20261028-392844: a customer-readable issue must not receive the internal
+      # task id, hub path or title, so `--task` alone posts NOTHING (the link
+      # lives in the hub task file's `source-url:`). The comment is opt-in via
+      # `--task-comment`, for repos confirmed internal-only. `--no-task-comment`
+      # (T20261211-242009, always passed by `run`) wins over it. The label moves
+      # either way.
+      local task_ref="" no_task_comment=0 task_comment=0
       if [[ "$subcommand" == "triage" ]]; then
         while [[ $# -gt 0 ]]; do
           case "$1" in
             --task) task_ref="${2:?task ref required}"; shift 2 ;;
+            --task-comment) task_comment=1; shift ;;
             --no-task-comment) no_task_comment=1; shift ;;
-            *) echo "usage: transition.sh triage <owner/repo> <issue> [--task <ref>] [--no-task-comment]" >&2; return 2 ;;
+            *) echo "usage: transition.sh triage <owner/repo> <issue> [--task <ref> [--task-comment]] [--no-task-comment]" >&2; return 2 ;;
           esac
         done
+        if [[ "$task_comment" -eq 1 && -z "$task_ref" ]]; then
+          echo "transition.sh triage: --task-comment requires --task <ref>" >&2
+          return 2
+        fi
       fi
-      if [[ -n "$task_ref" && "$no_task_comment" -eq 0 ]]; then
+      if [[ -n "$task_ref" && "$task_comment" -eq 1 && "$no_task_comment" -eq 0 ]]; then
         local ref="$task_ref" resolved kind url title prurl body
         resolved=$(cs-task-url "$ref" "${repo%%/*}") || return 1
         IFS=$'\037' read -r kind url title prurl <<<"$resolved"
