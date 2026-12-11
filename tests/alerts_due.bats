@@ -208,3 +208,15 @@ at() { CCXP_ALERTS_NOW="$1" bash "$AD" "${@:2}"; }
   [ "$status" -eq 0 ]
   [ ! -e "$CCXP_ALERTS_DIR/alerts.tsv" ]
 }
+
+@test "record: an empty run-id or workflow survives later records (stored as -)" {
+  at "$NOW" record 1794240000.000100 reported
+  at "$NOW" record 1794240100.000100 reported 7 WF
+  at "$NOW" record 1794240200.000100 running
+  run at "$NOW" list
+  [ "$(printf '%s\n' "$output" | awk -F'\t' '{print NF}' | sort -u)" = 5 ]
+  [[ "$output" == "1794240000.000100"$'\t'reported$'\t'-$'\t'-$'\t'* ]]
+  at "$NOW" record 1794240000.000100 running 42
+  run at "$NOW" list
+  [[ "$output" == "1794240000.000100"$'\t'running$'\t'42$'\t'-$'\t'* ]]
+}
