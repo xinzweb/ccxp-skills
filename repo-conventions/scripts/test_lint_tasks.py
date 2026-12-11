@@ -294,6 +294,18 @@ class LintTasksTest(unittest.TestCase):
         self.assertTrue(any("deprecated" in m for m in msgs), msgs)
         self.assertEqual(lint_tasks.main(["--all", self.root]), 0)
 
+    def test_long_value_warns_but_passes(self):
+        long = "x" * 201
+        f = write_task(self.root, frontmatter=(
+            f"status: Open\nestimation: 2\nsource: {long}"))
+        self.assertEqual(lint_tasks.lint_file(f), [])
+        msgs = lint_tasks.warnings_for(f)
+        self.assertTrue(any("'source'" in m and "201" in m for m in msgs), msgs)
+        self.assertEqual(lint_tasks.main(["--all", self.root]), 0)
+        ok = write_task(self.root, name="T20260611-000002-ok.md", frontmatter=(
+            f"status: Open\nestimation: 2\nsource: {'x' * 200}"))
+        self.assertEqual(lint_tasks.warnings_for(ok), [])
+
     def test_blocks_is_retired_warns_but_passes(self):
         write_task(self.root, name="T20260611-000012-other.md")
         f = write_task(self.root, name="T20260611-000013-blk.md", frontmatter=(

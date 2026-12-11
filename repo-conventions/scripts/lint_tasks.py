@@ -427,6 +427,21 @@ def warn_blocks(ctx):
             "on the dependant and drop this line (todo-deps.sh migrate, T20261125-366351, does it)"]
 
 
+LONG_VALUE_LIMIT = 200
+
+
+def warn_long_values(ctx):
+    """Soft nudge: a frontmatter value over ~200 chars (one short line per field;
+    paragraph-length source/related/status values break YAML parsing)."""
+    out = []
+    for key, val in ctx.keys.items():
+        n = len(_text(val))
+        if n > LONG_VALUE_LIMIT:
+            out.append(f"frontmatter '{key}' is {n} chars (> {LONG_VALUE_LIMIT}): "
+                       "keep one short line per field, move detail to the body")
+    return out
+
+
 def warn_dimensions(ctx, today=None):
     """Soft nudges: printed, never change the exit code."""
     today = today or datetime.date.today().isoformat()
@@ -446,7 +461,8 @@ def warnings_for(path, today=None):
     ctx = Ctx(path)
     if ctx.error:
         return []
-    return warn_dimensions(ctx, today) + warn_blocked_by(ctx) + warn_blocks(ctx)
+    return warn_dimensions(ctx, today) + warn_blocked_by(ctx) + warn_blocks(ctx)\
+        + warn_long_values(ctx)
 
 
 CHECKS = (check_required, check_status, check_estimation,
