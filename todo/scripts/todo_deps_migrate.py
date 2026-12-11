@@ -65,16 +65,30 @@ def ids_of(lines, span):
     return list(dict.fromkeys(ID.findall(text)))
 
 
-def add_dep(lines, dep):
-    """Add `dep` to depends_on in place. Returns 'added' or 'already'."""
+def members(lines, span, key):
+    if key == "depends_on":
+        return ids_of(lines, span)
+    out = []
+    for l in lines[span[0]:span[1]]:
+        l = re.sub(r"#.*$", "", l.rstrip("\r"))
+        l = re.sub(r"^\s*" + re.escape(key) + r":", "", l)
+        for part in re.split(r"[,\[\]\n]", l):
+            part = re.sub(r"^\s*-\s*", "", part).strip()
+            if part:
+                out.append(part)
+    return out
+
+
+def add_dep(lines, dep, key="depends_on"):
+    """Add `dep` to the `key` list in place. Returns 'added', 'already' or 'cannot'."""
     b = fm_bounds(lines)
     if b is None:
         return "cannot"
-    span = find_key(lines, "depends_on")
+    span = find_key(lines, key)
     if span is None:
-        lines.insert(b[1], "depends_on: [%s]%s" % (dep, eol(lines)))
+        lines.insert(b[1], "%s: [%s]%s" % (key, dep, eol(lines)))
         return "added"
-    if dep in ids_of(lines, span):
+    if dep in members(lines, span, key):
         return "already"
     first = lines[span[0]]
     nl = eol(lines)
@@ -82,21 +96,21 @@ def add_dep(lines, dep):
     if span[1] - span[0] > 1 and "[" in body:
         return "cannot"  # multi-line flow list: not reformatted
     if span[1] - span[0] == 1:
-        m = re.match(r"^(depends_on:\s*)\[(.*?)\](\s*(#.*)?)$", body)
+        m = re.match(r"^(" + re.escape(key) + r":\s*)\[(.*?)\](\s*(#.*)?)$", body)
         if m:
             inner = m.group(2).strip()
             inner = inner.rstrip().rstrip(",").rstrip()
             inner = (inner + ", " + dep) if inner else dep
             lines[span[0]] = "%s[%s]%s%s" % (m.group(1), inner, m.group(3), nl)
             return "added"
-        m = re.match(r"^(depends_on:)\s*(#.*)?$", body)
+        m = re.match(r"^" + re.escape(key) + r":\s*(#.*)?$", body)
         if m:  # bare key: becomes a flow list, keeping the comment
-            c = (" " + m.group(2)) if m.group(2) else ""
-            lines[span[0]] = "depends_on: [%s]%s%s" % (dep, c, nl)
+            c = (" " + m.group(1)) if m.group(1) else ""
+            lines[span[0]] = "%s: [%s]%s%s" % (key, dep, c, nl)
             return "added"
-        m = re.match(r"^depends_on:\s*([^\[#]*?)\s*(#.*)?$", body)
+        m = re.match(r"^" + re.escape(key) + r":\s*([^\[#]*?)\s*(#.*)?$", body)
         old = ID.findall(m.group(1)) if m else []
-        if m and re.sub(r"[\s,]|" + ID.pattern, "", m.group(1)) == "":
+        if key == "depends_on" and m and re.sub(r"[\s,]|" + ID.pattern, "", m.group(1)) == "":
             c = (" " + m.group(2)) if m.group(2) else ""  # scalar ids: keep them, add dep
             lines[span[0]] = "depends_on: [%s]%s%s" % (", ".join(old + [dep]), c, nl)
             return "added"
@@ -105,6 +119,42 @@ def add_dep(lines, dep):
     indent = re.match(r"^(\s*)-", last).group(1)
     lines.insert(span[1], "%s- %s%s" % (indent, dep, "\r" if last.endswith("\r") else ""))
     return "added"
+
+
+TOKEN = re.compile(r"(%s|person:[\w.-]+|ext:[^—–,]+?(?=\s+[—–]|\s*,|\s*$))" % ID.pattern)
+
+
+def parse_blocked_by(status):
+    """(ids, needs, note) from a `status:` value starting `Blocked by`, or None."""
+    m = re.match(r"^\s*[Bb]locked by\b\s*(.*)$", status.rstrip("\r"))
+    if not m:
+        return None
+    rest = re.sub(r"\s+#.*$", "", m.group(1))
+    ids, needs = [], []
+    for t in TOKEN.findall(rest):
+        t = t.strip()
+        if ID.fullmatch(t):
+            ids.append(t)
+        else:
+            needs.append(t)
+    note = TOKEN.sub(" ", rest)
+    note = re.sub(r"(?i)\b(and)\b|&", " ", note)
+    note = re.sub(r"^[\s,;—–-]+|[\s,;—–-]+$", "", re.sub(r"\s*,\s*", " ", note)).strip()
+    note = re.sub(r"\s{2,}", " ", note)
+    return list(dict.fromkeys(ids)), list(dict.fromkeys(needs)), note
+
+
+def reaches(graph, start, goal):
+    seen, stack = set(), [start]
+    while stack:
+        n = stack.pop()
+        if n == goal:
+            return True
+        if n in seen:
+            continue
+        seen.add(n)
+        stack.extend(graph.get(n, ()))
+    return False
 
 
 def main(argv):
@@ -183,6 +233,67 @@ def main(argv):
     print("SUMMARY files-with-blocks=%d relations=%d added=%d already=%d unknown=%d self=%d cannot=%d%s" % (
         stats["files"], stats["relations"], stats["added"], stats["already"],
         stats["unknown"], stats["self"], stats["cannot"], " (nothing written)" if dry else ""))
+    # --- second pass: `status: Blocked by ...` -> depends_on / needs ---------
+    bstats = dict(files=0, converted=0, unknown=0, free=0, cycle=0, cannot=0)
+    print("%s: blocked-by -> depends_on / needs" % ("DRY RUN" if dry else "MIGRATE"))
+    for a in sorted(files):
+        lines = load(a)
+        b = fm_bounds(lines)
+        if b is None:
+            continue
+        si = next((i for i in range(b[0], b[1]) if lines[i].startswith("status:")), None)
+        if si is None:
+            continue
+        parsed = parse_blocked_by(lines[si][len("status:"):])
+        if parsed is None:
+            continue
+        ids, needs, note = parsed
+        bstats["files"] += 1
+        if not ids and not needs:
+            bstats["free"] += 1
+            print("  %s: Blocked by text names no task id or person:/ext: form, left as is: %s" % (a, lines[si].rstrip("\r")))
+            continue
+        bad = [x for x in ids if x not in files]
+        if bad:
+            bstats["unknown"] += 1
+            print("  %s: Blocked by %s: unknown id (no task file on the board), left as is" % (a, bad[0]))
+            continue
+        graph = {}
+        for k in files:
+            sp = find_key(load(k), "depends_on")
+            graph[k] = ids_of(docs[k], sp) if sp else []
+        loop = [x for x in ids if x == a or reaches(graph, x, a)]
+        if loop:
+            bstats["cycle"] += 1
+            print("  %s: Blocked by %s would close a dependency cycle, left as is" % (a, loop[0]))
+            continue
+        work = list(lines)
+        ok = True
+        for x in ids:
+            if add_dep(work, x) == "cannot":
+                ok = False
+        for n in needs:
+            if add_dep(work, n, "needs") == "cannot":
+                ok = False
+        if not ok:
+            bstats["cannot"] += 1
+            print("  %s: Blocked by -> cannot edit depends_on/needs (no frontmatter, multi-line flow list or free text); left as is" % a)
+            continue
+        bi = next(i for i in range(len(work)) if work[i].startswith("status:") and i >= 1)
+        real = "Design" if any(re.match(r"^##\s+Design\b", l) for l in work[fm_bounds(work)[1] + 1:]) else "Open"
+        work[bi] = "status: %s%s%s" % (real, (" \u2014 " + note) if note else "", eol(work))
+        docs[a] = work
+        dirty.add(a)
+        bstats["converted"] += 1
+        parts = []
+        if ids:
+            parts.append("depends_on [%s]" % ", ".join(ids))
+        if needs:
+            parts.append("needs [%s]" % ", ".join(needs))
+        print("  %s: Blocked by -> status %s, %s" % (a, real, ", ".join(parts)))
+    print("SUMMARY-BLOCKED-BY files=%d converted=%d unknown=%d free-text=%d cycle=%d cannot=%d%s" % (
+        bstats["files"], bstats["converted"], bstats["unknown"], bstats["free"],
+        bstats["cycle"], bstats["cannot"], " (nothing written)" if dry else ""))
     if not dry:
         for i in sorted(dirty):
             with open(files[i], "w", encoding="utf-8", newline="") as f:
