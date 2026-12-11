@@ -44,9 +44,19 @@ dev/
   PARKING/<id>-slug.md    # Valid but not actionable now
   JOURNAL/yyyy-mm-dd-<id>-slug.md  # Completed — the folder IS the index
   guidelines.md
+  HUB.md                  # hub repos only: members + pins for `/todo hub`
 ```
 
 Filesystem is the index — never mirror it elsewhere.
+
+### `dev/HUB.md` (hub repos only)
+
+A hub repo coordinates several repos that each keep their own `dev/TODO/queue.md`. It adds one file, `dev/HUB.md`, read by `/todo hub` (`todo/SKILL.md`, "Workflow: `hub`").
+
+- `## Members`: `- owner/repo` per repo with a `dev/TODO/queue.md`, optional `(path: ~/dir)` local clone hint.
+- `## Pins`: `- repo:T<id>` per pinned task in rank order, optionally followed by an em dash and a note; `repo` is the member name or `owner/repo`; changed by PR in the hub repo.
+- Outside `dev/TODO`, so `/todo sweep` and the task lint never touch it; every other heading, prose and fenced block is ignored.
+- Member `queue.md` files stay the only order inside a repo; the hub never edits them.
 
 ### Task-file frontmatter
 

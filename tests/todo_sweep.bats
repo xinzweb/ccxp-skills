@@ -400,3 +400,17 @@ _sw() { run bash "$SWEEP" "$@" --root "$R"; }
   _sw plan
   [[ "$output" == *"UNBLOCK"* ]]
 }
+
+@test "sweep leaves dev/HUB.md alone" {
+  _task $A t Open
+  _task $B t Done
+  _queue $A
+  printf '## Members\n\n- acme/alpha\n\n## Pins\n\n- alpha:T20000101-000009 — gone\n' > "$R/dev/HUB.md"
+  cp "$R/dev/HUB.md" "$BATS_TEST_TMPDIR/HUB.before"
+  _sw apply --phase 1
+  _sw apply --phase 2
+  _sw apply --phase 3a
+  cmp "$R/dev/HUB.md" "$BATS_TEST_TMPDIR/HUB.before"
+  run bash "$SWEEP" plan --root "$R"
+  [[ "$output" != *HUB* ]]
+}
