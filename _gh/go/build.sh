@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# _gh/go/build.sh — build the opt-in Go counterpart of _gh/gh.sh / _gh/git.sh
-# into _gh/bin/ccxp-gh (gitignored). Manual in stage 1 (T20261020-231370);
-# the wrappers use it only when CCXP_GH_GO=1.
+# _gh/go/build.sh — plain build of the ccxp-gh binary into _gh/bin/ccxp-gh
+# (gitignored) or the given path; used by tests. To install for real
+# (self-test, atomic move, gh/git links) use _gh/go/install.sh.
 #
 # Usage: bash _gh/go/build.sh [output-path]
 set -euo pipefail

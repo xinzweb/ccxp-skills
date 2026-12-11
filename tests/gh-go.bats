@@ -1,11 +1,11 @@
 #!/usr/bin/env bats
-# Tests for the opt-in Go counterpart of _gh/gh.sh / _gh/git.sh
-# (T20261020-231370): the shim in the bash wrappers (CCXP_GH_GO=1) and the
-# compiled binary itself, black-box, against the shared fake gh/git fixtures.
+# Tests for the compiled gh/git wrapper (T20261020-231370, stage 2): the bash
+# forwarders _gh/gh.sh / _gh/git.sh, `_gh/go/install.sh`, and the `ccxp-gh`
+# binary black-box (explicit mode and argv[0]-implicit mode) against the
+# shared fake gh/git fixtures. Logic-level coverage lives in _gh/go/*_test.go.
 #
-# The awk/locale regression tests in gh.bats/gh-wrapper-usage.bats are moot for
-# the Go path: it reads `gh auth status --json hosts`, so no awk and no locale
-# dependence exist to regress. Logic-level coverage lives in _gh/go/*_test.go.
+# The old awk/locale regression tests are moot: the binary reads
+# `gh auth status --json hosts`, so no awk and no locale dependence exist.
 #
 # Binary tests are skipped when `go` is absent (CI's bats job installs Go via
 # setup-go, so they run there and wherever Go is installed).
@@ -32,6 +32,11 @@ setup() {
   chmod +x "$FAKEBIN/gh"
   CALLLOG="$BATS_TEST_TMPDIR/calllog"
   export TMPDIR="$BATS_TEST_TMPDIR" USER="bats-go-test"
+  # Own PATH: no user-installed gh/git shim or link can leak in (a shim that
+  # recursed into the fake git once hung this suite).
+  local godir=""
+  command -v go >/dev/null 2>&1 && godir="$(dirname "$(command -v go)"):"
+  export PATH="$FAKEBIN:${godir}/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
 }
 
 need_go() { [ -n "${GH_GO_BIN:-}" ] || skip "go not installed"; }
@@ -42,50 +47,199 @@ use_fake_git() {
   chmod +x "$FAKEBIN/git"
 }
 
-# --- shim -------------------------------------------------------------------
-
-@test "switch off: bash path runs even when a binary exists" {
-  printf '#!/bin/sh\necho GO-BINARY\n' > "$BATS_TEST_TMPDIR/fake-bin"
-  chmod +x "$BATS_TEST_TMPDIR/fake-bin"
-  PATH="$FAKEBIN:$PATH" CCXP_GH_BIN="$BATS_TEST_TMPDIR/fake-bin" \
-    FAKE_GH_ACCOUNTS="alice" FAKE_GH_PERM="alice-token:true" FAKE_GH_WRITE_OK="alice-token" \
-    run bash "$REPO_ROOT/_gh/gh.sh" pr list
-  [ "$status" -eq 0 ]
-  [ "$output" = "ok" ]
-}
-
-@test "switch on + binary present: wrapper execs it with mode and args" {
+# a fake ccxp-gh that just echoes its argv
+fake_bin() {
   printf '#!/bin/sh\necho "GO-BINARY $*"\n' > "$BATS_TEST_TMPDIR/fake-bin"
   chmod +x "$BATS_TEST_TMPDIR/fake-bin"
-  CCXP_GH_GO=1 CCXP_GH_BIN="$BATS_TEST_TMPDIR/fake-bin" run bash "$REPO_ROOT/_gh/gh.sh" pr list --state open
+}
+
+# implicit mode: a dir with gh/git symlinks to the binary, a fake HOME with
+# the repo under ~/workspace
+implicit_setup() {
+  need_go
+  LINKS="$BATS_TEST_TMPDIR/links"
+  mkdir -p "$LINKS" "$BATS_TEST_TMPDIR/home/workspace"
+  ln -s "$GH_GO_BIN" "$LINKS/gh"
+  ln -s "$GH_GO_BIN" "$LINKS/git"
+  export HOME="$BATS_TEST_TMPDIR/home"
+  rm -rf "$CWD_REPO"
+  CWD_REPO="$HOME/workspace/repo"
+  mkdir -p "$CWD_REPO"
+  cd "$CWD_REPO"
+  git init -q .
+  git remote add origin https://github.com/owner/repo.git
+  export PATH="$LINKS:$PATH"
+}
+
+# --- forwarders -----------------------------------------------------------------
+
+@test "gh.sh forwarder: execs the binary with mode and args" {
+  fake_bin
+  CCXP_GH_BIN="$BATS_TEST_TMPDIR/fake-bin" run bash "$REPO_ROOT/_gh/gh.sh" pr list --state open
   [ "$output" = "GO-BINARY gh pr list --state open" ]
-  CCXP_GH_GO=1 CCXP_GH_BIN="$BATS_TEST_TMPDIR/fake-bin" run bash "$REPO_ROOT/_gh/git.sh" push origin x
+}
+
+@test "git.sh forwarder: execs the binary with mode and args" {
+  fake_bin
+  CCXP_GH_BIN="$BATS_TEST_TMPDIR/fake-bin" run bash "$REPO_ROOT/_gh/git.sh" push origin x
   [ "$output" = "GO-BINARY git push origin x" ]
 }
 
-@test "switch on + binary missing: falls back to bash silently" {
-  PATH="$FAKEBIN:$PATH" CCXP_GH_GO=1 CCXP_GH_BIN="$BATS_TEST_TMPDIR/nope" \
-    FAKE_GH_ACCOUNTS="alice" FAKE_GH_PERM="alice-token:true" FAKE_GH_WRITE_OK="alice-token" \
-    run bash "$REPO_ROOT/_gh/gh.sh" pr list
-  [ "$status" -eq 0 ]
+@test "forwarders: default binary path is ~/.local/bin/ccxp-gh (absolute, not PATH)" {
+  fake_bin
+  mkdir -p "$BATS_TEST_TMPDIR/home/.local/bin"
+  cp "$BATS_TEST_TMPDIR/fake-bin" "$BATS_TEST_TMPDIR/home/.local/bin/ccxp-gh"
+  HOME="$BATS_TEST_TMPDIR/home" run bash "$REPO_ROOT/_gh/gh.sh" api user
+  [ "$output" = "GO-BINARY gh api user" ]
+}
+
+@test "gh.sh forwarder: binary missing -> plain gh from PATH, args intact" {
+  FAKE_GH_ACCOUNTS="alice" FAKE_GH_WRITE_OK="alice-token" FAKE_GH_CALLLOG="$CALLLOG"     CCXP_GH_BIN="$BATS_TEST_TMPDIR/nope" run bash "$REPO_ROOT/_gh/gh.sh" pr list
+  [ "$status" -eq 1 ]
+  grep -q '^pr list | GH_TOKEN=$' "$CALLLOG"
+}
+
+@test "git.sh forwarder: binary missing -> plain git from PATH" {
+  use_fake_git
+  REAL_GIT="$REAL_GIT" FAKE_GIT_CALLLOG="$CALLLOG" CCXP_GH_BIN="$BATS_TEST_TMPDIR/nope"     run bash "$REPO_ROOT/_gh/git.sh" push origin x
   [ "$output" = "ok" ]
+  grep -q '^ARGV: push origin x$' "$CALLLOG"
 }
 
-@test "switch on + binary missing + CCXP_GH_DEBUG=1: one stderr note, still works" {
-  PATH="$FAKEBIN:$PATH" CCXP_GH_GO=1 CCXP_GH_DEBUG=1 CCXP_GH_BIN="$BATS_TEST_TMPDIR/nope" \
-    FAKE_GH_ACCOUNTS="alice" FAKE_GH_PERM="alice-token:true" FAKE_GH_WRITE_OK="alice-token" \
-    run bash "$REPO_ROOT/_gh/gh.sh" pr list
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"no binary at"* ]]
-  [[ "$output" == *"ok" ]]
+@test "forwarders: sourcing them has no side effects and they never source anything" {
+  run bash -c "source '$REPO_ROOT/_gh/gh.sh'; source '$REPO_ROOT/_gh/git.sh'; echo sourced"
+  [ "$output" = "sourced" ]
+  run grep -E '^[[:space:]]*(source|\.)[[:space:]]' "$REPO_ROOT/_gh/gh.sh" "$REPO_ROOT/_gh/git.sh"
+  [ "$status" -ne 0 ]
 }
 
-@test "_session_gh reaches the Go path under CCXP_GH_GO=1" {
-  printf '#!/bin/sh\necho "GO-BINARY $*"\n' > "$BATS_TEST_TMPDIR/fake-bin"
-  chmod +x "$BATS_TEST_TMPDIR/fake-bin"
-  CCXP_GH_GO=1 CCXP_GH_BIN="$BATS_TEST_TMPDIR/fake-bin" \
+@test "_session_gh reaches the binary through the forwarder" {
+  fake_bin
+  CCXP_GH_BIN="$BATS_TEST_TMPDIR/fake-bin" \
     run bash -c "source '$REPO_ROOT/_session/_lib.sh'; _session_gh api user"
   [ "$output" = "GO-BINARY gh api user" ]
+}
+
+# --- install.sh ----------------------------------------------------------------
+
+@test "install.sh: builds, self-tests, installs, links gh/git, idempotent" {
+  need_go
+  run bash "$REPO_ROOT/_gh/go/install.sh" --dest "$BATS_TEST_TMPDIR/out/ccxp-gh" --link-dir "$BATS_TEST_TMPDIR/links2"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"installed "* ]]
+  [ -x "$BATS_TEST_TMPDIR/out/ccxp-gh" ]
+  [ "$(readlink "$BATS_TEST_TMPDIR/links2/gh")" = "$BATS_TEST_TMPDIR/out/ccxp-gh" ]
+  [ "$(readlink "$BATS_TEST_TMPDIR/links2/git")" = "$BATS_TEST_TMPDIR/out/ccxp-gh" ]
+  run "$BATS_TEST_TMPDIR/out/ccxp-gh" version
+  [[ "$output" == ccxp-gh\ * ]]
+  # no temp leftovers; second run succeeds
+  [ -z "$(ls "$BATS_TEST_TMPDIR/out" | grep tmp || true)" ]
+  run bash "$REPO_ROOT/_gh/go/install.sh" --dest "$BATS_TEST_TMPDIR/out/ccxp-gh" --link-dir "$BATS_TEST_TMPDIR/links2"
+  [ "$status" -eq 0 ]
+}
+
+@test "install.sh: refuses to overwrite a regular file in --link-dir" {
+  need_go
+  mkdir -p "$BATS_TEST_TMPDIR/links3"
+  printf '#!/bin/sh\n' > "$BATS_TEST_TMPDIR/links3/gh"
+  run bash "$REPO_ROOT/_gh/go/install.sh" --dest "$BATS_TEST_TMPDIR/out3/ccxp-gh" --link-dir "$BATS_TEST_TMPDIR/links3"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"regular file"* ]]
+  [ "$(cat "$BATS_TEST_TMPDIR/links3/gh")" = "#!/bin/sh" ]
+}
+
+@test "install.sh: unknown argument is a usage error" {
+  run bash "$REPO_ROOT/_gh/go/install.sh" --bogus
+  [ "$status" -eq 2 ]
+}
+
+# --- implicit mode (argv[0] = gh|git) ---------------------------------------------
+
+@test "implicit gh under ~/workspace picks the write-capable account" {
+  implicit_setup
+  FAKE_GH_ACCOUNTS="alice bob" FAKE_GH_PERM="alice-token:false bob-token:true" \
+    FAKE_GH_WRITE_OK="bob-token" FAKE_GH_CALLLOG="$CALLLOG" run gh pr create --title t
+  [ "$status" -eq 0 ]
+  [ "$output" = "ok" ]
+  grep -q 'pr create --title t | GH_TOKEN=bob-token' "$CALLLOG"
+}
+
+@test "implicit gh outside ~/workspace is a transparent passthrough" {
+  implicit_setup
+  mkdir -p "$BATS_TEST_TMPDIR/elsewhere"
+  cd "$BATS_TEST_TMPDIR/elsewhere"
+  git init -q .
+  git remote add origin https://github.com/owner/repo.git
+  FAKE_GH_ACCOUNTS="alice" FAKE_GH_PERM="alice-token:true" FAKE_GH_WRITE_OK="alice-token" \
+    FAKE_GH_CALLLOG="$CALLLOG" run gh pr list
+  grep -q '^pr list | GH_TOKEN=$' "$CALLLOG"
+  [ "$(grep -c 'auth' "$CALLLOG" || true)" -eq 0 ]
+}
+
+@test "implicit gh auth/config/version/no-args pass straight through" {
+  implicit_setup
+  for sub in "auth status" "config get x" "version" ""; do
+    : > "$CALLLOG"
+    FAKE_GH_ACCOUNTS="alice" FAKE_GH_CALLLOG="$CALLLOG" run gh $sub
+    [ "$(grep -c 'auth token' "$CALLLOG" || true)" -eq 0 ]
+    [ "$(grep -c 'api repos' "$CALLLOG" || true)" -eq 0 ]
+  done
+}
+
+@test "implicit gh with a non-github origin passes straight through" {
+  implicit_setup
+  git remote set-url origin https://gitlab.com/owner/repo.git
+  FAKE_GH_ACCOUNTS="alice" FAKE_GH_CALLLOG="$CALLLOG" run gh pr list
+  grep -q '^pr list | GH_TOKEN=$' "$CALLLOG"
+}
+
+@test "implicit gh: a failing picker falls through to the real gh, no 'no account' death" {
+  implicit_setup
+  FAKE_GH_ACCOUNTS="alice" FAKE_GH_PERM="" FAKE_GH_WRITE_OK="x" FAKE_GH_CALLLOG="$CALLLOG" run gh pr list
+  [[ "$output" != *"no authenticated gh account"* ]]
+  tail -1 "$CALLLOG" | grep -q '^pr list | GH_TOKEN=$'
+}
+
+@test "implicit gh: CCXP_GH_DEBUG=1 prints one note on fallback" {
+  implicit_setup
+  CCXP_GH_DEBUG=1 FAKE_GH_ACCOUNTS="alice" FAKE_GH_PERM="" FAKE_GH_CALLLOG="$CALLLOG" run gh pr list
+  [[ "$output" == *"ccxp-gh: picker failed"* ]]
+}
+
+@test "implicit gh: sentinel set -> real gh directly, no picking" {
+  implicit_setup
+  CCXP_GH_ACTIVE=1 FAKE_GH_ACCOUNTS="alice" FAKE_GH_PERM="alice-token:true" FAKE_GH_CALLLOG="$CALLLOG" run gh pr list
+  [ "$(wc -l < "$CALLLOG" | tr -d ' ')" -eq 1 ]
+  grep -q '^pr list | GH_TOKEN=$' "$CALLLOG"
+}
+
+@test "implicit gh: gh link first on PATH is never exec'd by itself (no recursion)" {
+  implicit_setup
+  # only the link on PATH + the fake: a bare lookup would loop forever
+  FAKE_GH_ACCOUNTS="alice" FAKE_GH_PERM="alice-token:true" FAKE_GH_WRITE_OK="alice-token" \
+    FAKE_GH_CALLLOG="$CALLLOG" timeout 20 gh pr list
+}
+
+@test "implicit git push uses the picked account via env; status passes through" {
+  implicit_setup
+  use_fake_git
+  REAL_GIT="$REAL_GIT" FAKE_GH_ACCOUNTS="alice bob" FAKE_GH_PERM="alice-token:false bob-token:true" \
+    FAKE_GIT_CALLLOG="$CALLLOG" run git push -u origin b
+  [ "$output" = "ok" ]
+  grep -q '^ENV_GH_TOKEN: bob-token$' "$CALLLOG"
+  : > "$CALLLOG"
+  REAL_GIT="$REAL_GIT" FAKE_GIT_CALLLOG="$CALLLOG" run git status
+  grep -q '^ENV_GH_TOKEN: $' "$CALLLOG"
+}
+
+@test "implicit git: no account with access -> real git runs, config untouched" {
+  implicit_setup
+  use_fake_git
+  REAL_GIT="$REAL_GIT" FAKE_GH_ACCOUNTS="alice" FAKE_GH_PERM="" FAKE_GIT_CALLLOG="$CALLLOG" run git push origin b
+  [ "$output" = "ok" ]
+  grep -q '^ENV_GH_TOKEN: $' "$CALLLOG"
+  run "$REAL_GIT" config --local --get-all credential.helper
+  [ "$status" -ne 0 ]
 }
 
 # --- binary: gh mode ----------------------------------------------------------
@@ -177,14 +331,14 @@ use_fake_git() {
   PATH="$FAKEBIN:$PATH" REAL_GIT="$REAL_GIT" FAKE_GH_ACCOUNTS="alice" FAKE_GH_PERM="alice-token:true" \
     FAKE_GIT_CALLLOG="$CALLLOG" run "$GH_GO_BIN" git fetch origin
   [ "$status" -eq 0 ]
-  run git config --local --get-all credential.helper
+  run "$REAL_GIT" config --local --get-all credential.helper
   [[ "$output" == *"!gh auth git-credential"* ]]
-  run git config --local --get-all 'url.https://github.com/.insteadOf'
+  run "$REAL_GIT" config --local --get-all 'url.https://github.com/.insteadOf'
   [[ "$output" == *"git@github.com:"* ]]
   # idempotent: second run leaves exactly one helper entry
   PATH="$FAKEBIN:$PATH" REAL_GIT="$REAL_GIT" FAKE_GH_ACCOUNTS="alice" FAKE_GH_PERM="alice-token:true" \
     FAKE_GIT_CALLLOG="$CALLLOG" run "$GH_GO_BIN" git fetch origin
-  [ "$(git config --local --get-all credential.helper | grep -c 'gh auth git-credential')" -eq 1 ]
+  [ "$("$REAL_GIT" config --local --get-all credential.helper | grep -c 'gh auth git-credential')" -eq 1 ]
 }
 
 @test "go: usage error on bad mode" {

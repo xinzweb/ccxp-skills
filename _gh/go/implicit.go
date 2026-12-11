@@ -1,0 +1,86 @@
+package main
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"strings"
+	"syscall"
+)
+
+// Implicit mode (argv[0]=gh|git) reproduces the retired ~/workspace/.bin
+// bash shims: act only under ~/workspace on repo-scoped commands with a
+// github.com origin; everything else execs the real binary. Unlike explicit
+// mode, any picker failure also execs the real binary, so a plain `gh`/`git`
+// gains no new failure mode.
+
+func underWorkspace() bool {
+	home := os.Getenv("HOME")
+	cwd, err := os.Getwd()
+	if home == "" || err != nil {
+		return false
+	}
+	ws := home + "/workspace"
+	return cwd == ws || strings.HasPrefix(cwd, ws+"/")
+}
+
+var ghSkip = map[string]bool{
+	"auth": true, "config": true, "extension": true, "alias": true,
+	"completion": true, "version": true, "help": true, "": true,
+}
+
+var gitRouted = map[string]bool{"push": true, "pull": true, "fetch": true, "ls-remote": true}
+
+// routed decides whether implicit mode should try the picker at all.
+func routed(mode string, args []string) bool {
+	first := ""
+	if len(args) > 0 {
+		first = args[0]
+	}
+	if mode == "gh" && ghSkip[first] {
+		return false
+	}
+	if mode == "git" && !gitRouted[first] {
+		return false
+	}
+	url, err := originURL()
+	return err == nil && strings.Contains(url, "github.com")
+}
+
+func debugNote(stderr io.Writer, format string, a ...any) {
+	if os.Getenv("CCXP_GH_DEBUG") == "1" {
+		fmt.Fprintf(stderr, "ccxp-gh: "+format+"\n", a...)
+	}
+}
+
+func execReal(name string, args []string, stderr io.Writer) int {
+	path, err := realBin(name)
+	if err != nil {
+		fmt.Fprintf(stderr, "ccxp-gh: %v\n", err)
+		return 127
+	}
+	err = syscall.Exec(path, append([]string{name}, args...), baseEnv())
+	fmt.Fprintf(stderr, "ccxp-gh: exec %s: %v\n", path, err)
+	return 126
+}
+
+func runImplicit(mode string, args []string, stderr io.Writer, live bool) int {
+	if os.Getenv(sentinelEnv) != "" || !underWorkspace() || !routed(mode, args) {
+		return execReal(mode, args, stderr)
+	}
+	// Picker failures are captured, not shown: fall back to the real binary.
+	var note strings.Builder
+	var code int
+	var ok bool
+	if mode == "gh" {
+		code, ok = runGH(mode, args, &note, live)
+	} else {
+		code, ok = runGit(mode, args, &note)
+	}
+	if ok {
+		stderr.Write([]byte(note.String()))
+		return code
+	}
+	debugNote(stderr, "picker failed (%s); using the real %s", strings.TrimSpace(note.String()), mode)
+	return execReal(mode, args, stderr)
+}

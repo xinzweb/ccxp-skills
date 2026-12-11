@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -78,7 +77,10 @@ func cacheInvalidate(slug, user string) {
 
 // tier: "write", "read", or "" when the account cannot see the repo.
 func accountTier(slug, tok string) string {
-	cmd := exec.Command("gh", "api", "repos/"+slug, "--jq", ".permissions.push")
+	cmd, err := realCmd("gh", "api", "repos/"+slug, "--jq", ".permissions.push")
+	if err != nil {
+		return ""
+	}
 	cmd.Env = envWithToken(tok)
 	out, err := cmd.Output()
 	if err != nil {

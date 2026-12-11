@@ -1,7 +1,6 @@
 package main
 
 import (
-	"os/exec"
 	"regexp"
 	"strings"
 )
@@ -20,9 +19,21 @@ func parseSlug(url string) string {
 }
 
 func repoSlug() (string, error) {
-	out, err := exec.Command("git", "remote", "get-url", "origin").Output()
+	url, err := originURL()
 	if err != nil {
 		return "", err
 	}
-	return parseSlug(strings.TrimRight(string(out), "\r\n")), nil
+	return parseSlug(url), nil
+}
+
+func originURL() (string, error) {
+	cmd, err := realCmd("git", "remote", "get-url", "origin")
+	if err != nil {
+		return "", err
+	}
+	out, err := cmd.Output()
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimRight(string(out), "\r\n"), nil
 }
