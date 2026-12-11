@@ -1,9 +1,11 @@
 ---
-status: Open
+status: In Progress
 scheduled: 2026-10-12
 estimation: 3
 source: T20260923-292618 survey
 related: T20260923-292618
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
 ---
 
 # T20261001-289904: Vendor `mattpocock/skills` `tdd` to replace the `superpowers:test-driven-development` hard gate
