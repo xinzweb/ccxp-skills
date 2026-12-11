@@ -480,6 +480,13 @@ Idempotent — skip if an open chore for that same `<metric> on <repo>` regressi
 
 **Report**: add a `## Persona review` section after `## External skillset scan`: size line, bucket counts, filed tasks (ref to task), retirements applied, pending enforcements, retire commands, contradictions.
 
+### Phase 4g: Single-home rules audit
+
+- Run `bash <skills-root>/retro/scripts/single-skill-rules.sh` (report-only, always exit 0; stderr carries `candidates: N`). It lists imperative lines that appear in exactly one `SKILL.md` yet bind other skills, sessions or repos, and are not in the conventions layer (`dev/guidelines.md` `## Multi-repo`).
+- Triage the first rows by judgment: a real gap is a rule other workflows must follow. File one `Category: quality` task per real gap (move the rule into guidelines or `lifecycle.md`, then link it from the skill); dismiss the rest. Never edit a skill or guideline here.
+
+**Report**: add a `## Single-home rules` section after `## Persona review` (candidate count, gaps filed, dismissed).
+
 ### Phase 5: Write the retro report
 
 Create `dev/JOURNAL/YYYY-MM-DD-retro-weekly.md` with:
