@@ -99,4 +99,3 @@ reprioritize.
 - [T20261211-332871](T20261211-332871-hud-ts-tests-fix-stale-failures-and-ci.md): HUD TS tests: fix 2 stale failures and run `claude plugin test .` in CI
 - [T20261211-307689](T20261211-307689-profile-supports-multiple-concurrent-sessions.md): Profile supports multiple concurrent Claude Code sessions (session registry; ledger, bus, HUD scoping)
 - [T20261211-135660](T20261211-135660-bus-multi-session-per-profile.md): bus: support several live sessions on one profile (per-session address)
-- [T20261211-580051](T20261211-580051-inbox-clean-paging.md): Fix inbox-clean paging and default undo dir
