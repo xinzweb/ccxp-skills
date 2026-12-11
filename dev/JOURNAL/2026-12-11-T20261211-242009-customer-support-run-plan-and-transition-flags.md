@@ -24,7 +24,7 @@ Design: [customer-support-run-design.md](../docs/customer-support-run-design.md)
 
 ## Closed (2026-12-11)
 
-- Shipped in PR #117: `customer-support/scripts/run_plan.sh`, `transition.sh triage --no-task-comment`, `deliver` writes the `cs-delivered` marker; SKILL.md notes both.
+- Shipped in PR #117: `customer-support/scripts/run_plan.sh`, `transition.sh triage --no-task-comment`, `deliver` writes the `cs-delivered` marker.
 - Met: bats green for the new files (`tests/customer_support_run_plan.bats`, `tests/customer_support_transition_run.bats`); the 10 existing customer-support bats files are unchanged and green (172 tests together).
 - Premature-deliver timeline (the synxdb-support#21 shape) is reproduced from a flag fixture; no live issue was read or touched.
 - Quality regression (shellcheck_info,max_fn_lines,file_loc): new code only (info-level source-follow notes, two new test files and one new script); `cs-transition` grew by one branch of the existing dispatcher function.
