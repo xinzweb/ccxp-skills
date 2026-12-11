@@ -101,7 +101,6 @@ reprioritize.
 - [T20261207-156817](T20261207-156817-retro-deviation-rate-and-rejected-pr-review.md): Retro: deviation rate and human-rejected PR review
 - [T20261210-433758](T20261210-433758-hub-hud-cell-and-pin-helpers.md): HUD hub cell and pin helpers (`/top --hub`, `/pin`)
 - [T20261210-270381](T20261210-270381-autopilot-follows-hub-pins.md): Member-repo autopilot follows hub pins
-
 - [T20261210-153806](T20261210-153806-hud-limit-row-and-drop-stats.md): HUD limit row (runout, reset) and drop old stats and next-loop info
 - [T20261210-465446](T20261210-465446-todo-sweep-orders-by-depends-on.md): /todo sweep orders queue.md from depends_on
 - [T20261210-233012](T20261210-233012-persona-line-flaky-tests.md): Persona docs PR, one line on flaky tests
