@@ -58,9 +58,12 @@ function ws_release() {
   local path="${1:-}"
   [[ -n "$path" ]] || { echo "ws_release: usage: release <path>" >&2; return 2; }
   # Run from the worktree's main repo; the caller may be standing inside the path.
-  local root
-  root="$(git -C "$path" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" && root="$(dirname "$root")" \
-    || { root="$(_ws_main_root 2>/dev/null)" || return 0; }
+  local root common
+  if common="$(git -C "$path" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"; then
+    root="$(dirname "$common")"
+  else
+    root="$(_ws_main_root 2>/dev/null)" || return 0
+  fi
   if git -C "$root" worktree list --porcelain | grep -Fxq "worktree $path"; then
     git -C "$root" worktree remove --force "$path" >&2 || return 1
   fi
