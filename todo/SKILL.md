@@ -81,13 +81,13 @@ Start from the canonical scaffold: [`repo-conventions/templates/task.md`](../rep
 - `list` — show all open tasks in queue order (reports stale blockers and queue/`dev/TODO/` drift but does not modify files)
 - `next` — show the top 3 non-done, non-peer-claimed tasks off the queue (does not check blocked-by/lint-frozen — that's `sweep`'s job). `next --skip-gated` also skips gated tasks (`Blocked by`), `next --check` prints nothing and exits 0 when something would be listed, 1 when not; `/drive` auto-pick and `/autopilot` use both
 - `sweep` — sync `queue.md` with `dev/TODO/`, fix stale blockers, then prune the backlog (auto-close finished/superseded work, ask before parking anything blocked or stale)
-- `hub` — read-only cross-repo view: every open task of the hub's member repos, pins first, then by ascending task id (see "Workflow: `hub`")
+- `hub` — read-only cross-repo view of a hub's member repos (see "Workflow: `hub`")
 
 If `$ARGUMENTS` is empty, default to `list`.
 
 ## Active repo (`/repo switch`)
 
-`list`, `next` and `hub` (as the hub repo) read the backlog of the active-repo pointer when one is set (`_repos/active.sh`; stderr names it), else the current repo. `TODO_QUEUE_DIR` overrides it. `next` with `--skip-gated`, `--check`, `--ids`, `--tier` or `--exclude` (what `/drive` and `/autopilot` call) and `sweep` always use the current repo: they claim and write there.
+`list` and `next` read the backlog of the active-repo pointer when one is set (`_repos/active.sh`; stderr names it), else the current repo. `TODO_QUEUE_DIR` overrides it. `next` with `--skip-gated`, `--check`, `--ids`, `--tier` or `--exclude` (what `/drive` and `/autopilot` call) and `sweep` always use the current repo: they claim and write there.
 
 ## Workflow: `list`
 
@@ -170,15 +170,7 @@ A true P0 — production down, customer-blocked, security incident — preempts 
 
 ## Workflow: `hub`
 
-One view and one ranking across the repos that share a hub repo (owner decisions d234-d237). Run `bash <skills-root>/todo/scripts/todo-hub.sh [--hub <path>] [--json] [--limit N]` and print its output verbatim: a deterministic read that writes nothing.
-
-- **Shape**: a `/todo` subcommand beside `list`/`next`/`sweep`: `list` is one repo's `queue.md` order, `hub` merges many repos by another rule, and `todo-list.sh` stays golden-file stable.
-- **Hub repo**: `--hub <path>`, else `TODO_QUEUE_DIR`, else the `/repo switch` pointer, else the current repo. It reads that working tree's `dev/HUB.md`; format and rules in `repo-conventions/SKILL.md` ("`dev/HUB.md`").
-- **Members**: found through the `_repos` registry; their tasks come from `git archive origin/<default> dev/TODO`, never the working tree, no fetch (stale `origin` shows stale data).
-- **Order**: pins first in pin order, then every open task by ascending id (date leads; ties by repo name). `Done`, `Parked`, `Revisit` are left out.
-- **State**: `pin`, `gated` (`Blocked by`, or a `depends_on` still open there), `claimed:<claimed_by>` (raw value, no network), else `ready`.
-- **Warnings** (stderr, `warnings` in `--json`; exit stays 0): unregistered or missing member, no origin ref or no `dev/TODO` (member skipped); pin naming a non-member, a skipped member or a task not open (pin skipped). A missing `HUB.md` or malformed registry exits 2.
-- `--json` prints `{hub, members, warnings, tasks}`; `--limit N` truncates the text table only.
+Run `bash <skills-root>/todo/scripts/todo-hub.sh [--hub <path>] [--json] [--limit N]` and print it verbatim: a read-only cross-repo view, pins first, then ascending id. Format and rules: [`hub.md`](hub.md).
 
 ## Workflow: `sweep`
 
