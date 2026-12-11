@@ -62,7 +62,7 @@ Nothing below is created or installed. No GitHub repo, no binary, no shim change
 - **Token handling**: token only in the child env (`GH_TOKEN`), never argv; `git` mode uses `syscall.Exec`; the credential helper must resolve back to a pass-through path.
 - **Failure behavior**: no binary, old gh without `--json`, no match: exec the real `gh`/`git` (a stderr note only with a debug env var). Decision O4 if the owner prefers fail-loud for explicit mode.
 - **Distribution**: build locally from the new repo with an install script that self-tests then atomically moves the binary; no committed binaries. Release artifacts only if the owner asks (O6). Installing on this machine stays a manual owner step.
-- **Reuse**: stage-1 Go code in `_gh/go/` (`accounts.go`, `picker.go`, `slug.go`, `gitwire.go`) is the starting point, moved by history-preserving copy.
+- **Reuse**: stage-1 Go code in `_gh/go/` (`accounts.go`, `picker.go`, `slug.go`, `run.go`) is the starting point, moved by history-preserving copy.
 - **Alternatives rejected**: replace-in-place with shims under `~/.local/bin` (already rejected by the owner; PATH order also makes it ineffective); keep bash and add `jq` (adds a tool-drift dependency); depend on go-gh (network dependency for two `exec`s); `gh auth switch` (global mutable state, the original problem).
 
 ### Owner decisions needed (not picked here)
