@@ -1,5 +1,5 @@
 ---
-status: Design
+status: In Progress
 scheduled: 2026-12-14
 estimation: 2
 source: follow-up of T20261010-274793 (root-cause prevention)
