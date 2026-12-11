@@ -1,13 +1,13 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: owner decision via home-profile session, 2026-12-10
 related: T20261210-120922
 owner: xinzweb
 type: chore
 description: Copy this public repo with history to xinzweb/ccxp-skills and continue development there
-claimed_by: cc1-50ac6891:7a98053e755e593b
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-12-07
 ---
 
@@ -39,3 +39,12 @@ scheduled: 2026-12-07
 - This PR adds the README pointer in the org repo; development stops here.
 - Marketplace source on `~/.claude-home` and `~/.claude-work` switched to xinzweb/ccxp-skills (marketplace and plugin name unchanged).
 - Not done (owner): archive the org repo; refresh the plugin install in live sessions.
+
+## Closed (2026-12-10)
+
+- New public repo xinzweb/ccxp-skills created with full history: 55 branches, 49 tags.
+- Org-repo pointer README: Synx-Data-Labs/ccxp-skills PR #844.
+- Marketplace source switched on `~/.claude-home` and `~/.claude-work` (repo line only, `.bak` kept).
+- Versioning ("keep the same versioning", d229): first release from the new repo is 6.15.0, https://github.com/xinzweb/ccxp-skills/releases/tag/ccxp-skills--v6.15.0
+- Owner archived Synx-Data-Labs/ccxp-skills on 2026-12-10 (verified: isArchived=true).
+- Remaining owner step, not a blocker: run `/plugin marketplace update ccxp-skills` in live sessions.
