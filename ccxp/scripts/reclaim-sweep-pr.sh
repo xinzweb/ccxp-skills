@@ -57,8 +57,9 @@ CHANGED_MD=$(git status --porcelain -- dev/TODO/*.md | awk '
   { line=substr($0,4); sub(/.* -> /, "", line); print line }
 ' || true)
 if [ -n "$CHANGED_MD" ]; then
-  # shellcheck disable=SC2086  # word-splitting is intended: one path per changed file
-  bash "$SKILLS_ROOT/_docs/lint-docs.sh" $CHANGED_MD \
+  # Same NUL-delimited form as ccxp/SKILL.md 1.3b (T20260929-128287): no reliance on word-splitting.
+  printf '%s\n' "$CHANGED_MD" | tr '\n' '\0' \
+    | xargs -0 bash "$SKILLS_ROOT/_docs/lint-docs.sh" \
     || echo "::warning::lint-docs: markdown issues remain — CI Markdown Lint will gate"
 fi
 git add dev/TODO/*.md
