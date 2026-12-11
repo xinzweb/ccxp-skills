@@ -29,7 +29,7 @@ old_lock() { lock_try "$L"; touch -t "$(date -v-10S +%Y%m%d%H%M.%S 2>/dev/null |
 
 @test "CCXP_LOCK_WAIT_SCALE stretches the deadline" {
   lock_try "$L"
-  ( sleep 3; rm -f "$L" ) &
+  ( sleep 5; rm -f "$L" ) &
   CCXP_LOCK_WAIT_SCALE=1 run lock_acquire "$L" 60 10 0.1   # 1 s budget: gives up first
   [ "$status" -eq 1 ]
   CCXP_LOCK_WAIT_SCALE=8 run lock_acquire "$L" 60 10 0.1   # 8 s budget: gets it
