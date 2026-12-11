@@ -1,9 +1,12 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: owner request via job #1904, 2026-12-10
 related: T20261209-117117
 description: /repo switch prints a one-line confirmation, accepts - and --reset, and auto-scans before reporting no match
+claimed_by: cc1-50ac6891:a476ea63ed4097aa
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261210-149036: /repo switch without /cd: one-line confirmation, reset aliases, auto-scan
