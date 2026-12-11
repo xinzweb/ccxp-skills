@@ -806,3 +806,14 @@ install_outdated_agent() {
   grep -q '`/land`, `/stage`, `/claim` and `/ipm` isolate themselves' "$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
   ! grep -q 'does not yet' "$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
 }
+
+@test "asset: persona dispatches the rule book export when the pending note appears" {
+  local f="$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
+  grep -q 'Rule book export pending' "$f"
+  grep -q 'agent-pairing/scripts/rulebook-pending.sh export' "$f"
+  grep -q 'agent-pairing/rulebook.md' "$f"
+  [ -f "$REPO_ROOT/agent-pairing/scripts/rulebook-pending.sh" ]
+  [ -f "$REPO_ROOT/agent-pairing/rulebook.md" ]
+  # the hook text the persona reacts to
+  grep -q 'Rule book export pending' "$REPO_ROOT/agent-pairing/scripts/rulebook-pending.sh"
+}

@@ -16,7 +16,7 @@ A team can point the plugin at a rule book file it owns, so the ccxp-agent perso
 - Config key and reader: this page (T20261211-414345).
 - Generic renderer from `ccxp-decisions.json` (`decisions.md` format): `scripts/render-rulebook.sh` (T20261211-106390), see below.
 - Pending-export marker and hook: `scripts/rulebook-pending.sh`, `hooks/rulebook-hook.sh` (T20261211-419206), see below.
-- Persona dispatch rule: T20261211-412627.
+- Persona dispatch rule: `assets/ccxp-agent.md`, "Decisions log" (T20261211-412627), see below.
 
 ## The renderer
 
@@ -37,6 +37,9 @@ A team can point the plugin at a rule book file it owns, so the ccxp-agent perso
 - **Cleared**: `scripts/rulebook-pending.sh export` renders the rule book to the configured path and removes the marker; a failed render keeps it. `clear` removes it by hand; `status` prints `pending` when set.
 - **Safe**: hooks exit 0 and stay silent on any failure (no `jq`, bad input, unwritable dir).
 
-Tests: `bats tests/rulebook_pending.bats`.
+## The persona rule
 
-Tests: `bats tests/rulebook_path.bats tests/render_rulebook.bats` (synthetic fixtures `tests/fixtures/rulebook-decisions.json`, `rulebook-tiers.json`).
+- When the hook note `Rule book export pending` appears, the ccxp-agent persona dispatches ONE background job that runs `scripts/rulebook-pending.sh export`, then tells the owner. The export clears the marker, so the note does not repeat until the log changes again.
+- Key unset: the hook is silent, the note never appears, and the persona behaves as before.
+
+Tests: `bats tests/rulebook_pending.bats`, `bats tests/agent_pairing.bats` (persona rule), `bats tests/rulebook_path.bats tests/render_rulebook.bats` (synthetic fixtures `tests/fixtures/rulebook-decisions.json`, `rulebook-tiers.json`).
