@@ -170,7 +170,7 @@ A true P0 — production down, customer-blocked, security incident — preempts 
 
 ## Workflow: `hub`
 
-Run `bash <skills-root>/todo/scripts/todo-hub.sh [--hub <path>] [--json] [--limit N]` and print it verbatim: a read-only cross-repo view, pins first, then ascending id. Format and rules: [`hub.md`](hub.md).
+Run `bash <skills-root>/todo/scripts/todo-hub.sh [--hub <path>] [--worktree] [--json] [--limit N]` and print it verbatim: a read-only cross-repo view, pins first, then ascending id. Format and rules: [`hub.md`](hub.md).
 
 ## Workflow: `sweep`
 
