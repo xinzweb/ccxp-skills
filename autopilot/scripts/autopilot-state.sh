@@ -95,6 +95,10 @@
 #   clone-path [repo-root] [--slot N]
 #                               deterministic dispatch-clone path for a repo (slot 1, the
 #                               default, unchanged; slot N>=2 appends -sN)
+#   dispatch-prompt <clone-path> [<task-id>]
+#                               the self-contained sub-agent prompt for one cycle, from
+#                               autopilot/dispatch-prompt.md (guardrail, big-task rule, report
+#                               format); no id = bare `/drive --auto-selected --no-isolate`
 #   done                        "- Merged T<id> (<slug>)[ — PR #<n>]" per journal
 #                               file added since started_at ("- No tasks merged
 #                               this run" when none); needs a git repo
@@ -1118,6 +1122,19 @@ ap-clone-path() {
   printf '/tmp/autopilot-clone-%s-%s%s\n' "$(basename "$root")" "$hash" "$suffix"
 }
 
+# dispatch-prompt <clone-path> [<task-id>]: the dispatch prompt text (see the usage header).
+ap-dispatch-prompt() {
+  local clone="${1:-}" id="${2:-}" tpl
+  [ -n "$clone" ] || { echo "usage: dispatch-prompt <clone-path> [<task-id>]" >&2; return 2; }
+  tpl="$(dirname "${BASH_SOURCE[0]}")/../dispatch-prompt.md"
+  [ -r "$tpl" ] || { echo "dispatch-prompt: template missing: $tpl" >&2; return 1; }
+  awk -v clone="$clone" -v id="$id" '
+    function rep(s, a, b,   o, i) { o = ""; while ((i = index(s, a)) > 0) { o = o substr(s, 1, i - 1) b; s = substr(s, i + length(a)) } return o s }
+    { l = $0
+      if (id == "") { l = rep(l, "/drive __TASK__ --auto-selected", "/drive --auto-selected") }
+      l = rep(l, "__TASK__", id); l = rep(l, "__CLONE__", clone); print l }' "$tpl"
+}
+
 # --- final report -------------------------------------------------------------
 
 # "T<id> (<slug>)" from the task's file name under dev/{TODO,PARKING,JOURNAL}; bare id when not found.
@@ -1299,7 +1316,7 @@ autopilot-state() {
     top) ap-top "$@" ;; plan) ap-plan "$@" ;; prune) ap-prune "$@" ;; 
     hold-add) ap-hold-add "$@" ;; hold-report) ap-hold-report "$@" ;; holds) ap-holds "$@" ;; release) ap-release "$@" ;; holds-check) ap-holds-check "$@" ;;
     notify) ap-notify "$@" ;;
-    classify) ap-classify "$@" ;; attention) ap-attention "$@" ;; clone-path) ap-clone-path "$@" ;;
+    classify) ap-classify "$@" ;; attention) ap-attention "$@" ;; clone-path) ap-clone-path "$@" ;; dispatch-prompt) ap-dispatch-prompt "$@" ;;
     config-show) ap-config-show "$@" ;; config-set) ap-config-set "$@" ;; config-reset) ap-config-reset "$@" ;;
     done) ap-done ;; final-report) ap-final-report "$@" ;;
     *) sed -n '2,/^$/p' "${BASH_SOURCE[0]}" >&2; return 2 ;;

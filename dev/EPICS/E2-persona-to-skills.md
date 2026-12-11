@@ -34,5 +34,5 @@ Constraints:
 - [T20261211-333499](../JOURNAL/2026-12-11-T20261211-333499-persona-move-hud-job-ledger.md) — persona move 4: HUD job ledger becomes a pointer (measured 41678 B to 38398 B; the section 8001 B to 4721 B; procedure in `agent-pairing/hud-ledger.md`)
 - [T20261211-104541](../JOURNAL/2026-12-11-T20261211-104541-persona-move-consent.md) — persona move 5: Consent becomes a pointer (measured 38398 B to 37282 B; the section 5212 B to 4096 B; all rules kept in the persona, detail in `agent-pairing/consent.md`)
 - [T20261211-309837](../JOURNAL/2026-12-11-T20261211-309837-persona-move-writing-a-job-prompt.md) — persona move 6: Writing a job prompt becomes a pointer (measured 37282 B to 36873 B; the section 3195 B to 2786 B; every job-prompt rule kept in the persona, detail in `agent-pairing/job-prompt.md`)
-- [T20261124-870400](../TODO/T20261124-870400-autopilot-phase-3-4-prose-to-scripts.md) — autopilot Phase 3/4 classification and housekeeping dispatch into scripts
+- [T20261124-870400](../JOURNAL/2026-12-11-T20261124-870400-autopilot-phase-3-4-prose-to-scripts.md) — autopilot Phase 3/4 classification and housekeeping dispatch into scripts
 - [T20261124-444596](../TODO/T20261124-444596-address-pr-gates-and-drive-phases-prose-to-scripts-survey.md) — address-pr gate steps and drive phases: survey, then first script
