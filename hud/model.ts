@@ -927,6 +927,10 @@ function itemFor(field: Field, snap: Snapshot, cfg: HudConfig, nowMs: number = D
       const n = h?.nightly
       return n ? one(...nightlyVariants(n, false)) : null
     }
+    case 'rca': {
+      const r = h?.rca
+      return r ? one(...rcaVariants(r)) : null
+    }
     case 'issues': {
       const i = h?.issues
       return i ? one(...issuesVariants(i, false)) : null
@@ -1072,16 +1076,32 @@ export function busVariants(b: Bus, full = false, nowMs: number = Date.now()): V
   return [[{ text: `bus ${name}${counts}` }], [{ text: `bus ${name}` }]]
 }
 
+/**
+ * The RCA cell (Slack failure alerts of the last 7 days, done of reported): `RCA 3/5`, with `(2 unhandled)` after it
+ * when red, shrinking to `RCA 3/5`, then `3/5`. Red (error colour, bold) while `unhandled > 0`, i.e. an alert is
+ * unhandled past the grace period (`rcaGraceMinutes`, applied by the helper); otherwise plain, dim at 0 done. No
+ * alerts or no state file (the helper gives no `rca`): no cell.
+ */
+export function rcaVariants(r: Rca): Variants {
+  const red = r.unhandled > 0
+  const look = (text: string): Seg[] => [red ? { text, color: 'error', bold: true } : { text }]
+  const n = `${r.done}/${r.total}`
+  const v: Variants = []
+  if (red) v.push(look(`RCA ${n} (${r.unhandled} unhandled)`))
+  v.push(look(`RCA ${n}`), look(n))
+  return v
+}
+
 /** Band order per mode; `fields` in the config only switches members of the mode on or off. */
 const ORDER = {
-  off: ['repo', 'branch', 'task', 'jobs', 'queue', 'nightly', 'issues', 'bus', 'rate', 'lastat', 'ver'],
+  off: ['repo', 'branch', 'task', 'jobs', 'queue', 'nightly', 'rca', 'issues', 'bus', 'rate', 'lastat', 'ver'],
   on: ['ap', 'queue', 'nightly', 'issues', 'bus', 'ctx', 'jobs', 'rate', 'lastat', 'ver'], // AP, its 24h cell, then queue: AP and queue share a row
 } as const
 
 /** Shrink and drop steps, applied one at a time until the row fits (see README). */
 const STEPS = {
-  off: ['drop:stale', 'step:rate', 'step:rate', 'drop:rate', 'drop:lastat', 'step:queue', 'step:queue', 'step:queue', 'step:ver0', 'drop:ver0', 'step:nightly', 'step:nightly', 'step:issues', 'step:issues', 'step:issues', 'drop:issues', 'step:bus', 'drop:queue', 'drop:nightly', 'drop:bus', 'step:ver', 'step:ver', 'step:jobs', 'step:task', 'step:task', 'step:repo', 'step:repo', 'drop:task', 'step:repo', 'step:repo', 'step:repo', 'drop:ver'],
-  on: ['drop:stale', 'step:rate', 'step:rate', 'drop:rate', 'drop:lastat', 'step:queue', 'step:queue', 'step:queue', 'step:ver0', 'drop:ver0', 'step:nightly', 'step:nightly', 'step:issues', 'step:issues', 'step:issues', 'drop:issues', 'step:bus', 'drop:queue', 'drop:nightly', 'drop:bus', 'step:ver', 'step:ver', 'step:ctx', 'step:jobs', 'step:apstats', 'step:apstats', 'step:apstats', 'step:apstats', 'step:ap', 'step:ap', 'drop:dop', 'drop:ctx', 'drop:apstats', 'drop:ver', 'drop:stall'],
+  off: ['drop:stale', 'step:rate', 'step:rate', 'drop:rate', 'drop:lastat', 'step:queue', 'step:queue', 'step:queue', 'step:ver0', 'drop:ver0', 'step:nightly', 'step:nightly', 'step:rca', 'step:rca', 'step:issues', 'step:issues', 'step:issues', 'drop:issues', 'step:bus', 'drop:queue', 'drop:rca', 'drop:nightly', 'drop:bus', 'step:ver', 'step:ver', 'step:jobs', 'step:task', 'step:task', 'step:repo', 'step:repo', 'drop:task', 'step:repo', 'step:repo', 'step:repo', 'drop:ver'],
+  on: ['drop:stale', 'step:rate', 'step:rate', 'drop:rate', 'drop:lastat', 'step:queue', 'step:queue', 'step:queue', 'step:ver0', 'drop:ver0', 'step:nightly', 'step:nightly', 'step:rca', 'step:rca', 'step:issues', 'step:issues', 'step:issues', 'drop:issues', 'step:bus', 'drop:queue', 'drop:rca', 'drop:nightly', 'drop:bus', 'step:ver', 'step:ver', 'step:ctx', 'step:jobs', 'step:apstats', 'step:apstats', 'step:apstats', 'step:apstats', 'step:ap', 'step:ap', 'drop:dop', 'drop:ctx', 'drop:apstats', 'drop:ver', 'drop:stall'],
 }
 
 function render(items: Item[]): Seg[] {
@@ -1374,7 +1394,7 @@ export function detailRows(snap: Snapshot, cfg: HudConfig, columns: number, nowM
 
   // BUILD: CI first (highlighted when red; only when `ci` is set and answered), the nightly right after it
   const ci = h?.ci
-  section('BUILD', [cfg.ci && ci ? ciRowVariants(ci, cfg.ci.workflow, nowMs)[0]! : null, h?.nightly ? full(one('nightly', ...nightlyVariants(h.nightly, true))) : null])
+  section('BUILD', [cfg.ci && ci ? ciRowVariants(ci, cfg.ci.workflow, nowMs)[0]! : null, h?.nightly ? full(one('nightly', ...nightlyVariants(h.nightly, true))) : null, h?.rca ? full(one('rca', ...rcaVariants(h.rca))) : null])
 
   // SUPPORT: the customer-issue stats (opt-in): open, not delivered, max open over 180 / 30 / 7 days
   section('SUPPORT', [h?.issues ? full(one('issues', ...issuesVariants(h.issues, true))) : null])

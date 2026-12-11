@@ -68,6 +68,10 @@ Where `dev/TODO/queue.md` stands: `queue 44 = 30r 6b 3x` = 30 ready to take, 6 b
 
 The nightly build at a glance: `nightly +-++.-+ · 30d: 16✓ 14✗`. One character per UTC day, oldest to newest, last = today: `+` every nightly that day succeeded, `-` at least one failed or timed out, `.` no finished run. `30d` counts green and red days over 30 days. Source: `gh run list` for the `Nightly Orchestrator` workflow (scheduled runs), cached 30 minutes. No access or no data: no cell. Switch: `nightly`.
 
+## rca
+
+The RCA progress of the Slack failure alerts of the last 7 days: `RCA 3/5` = 3 of 5 alerts have an RCA done. Red (with `(2 unhandled)` at full width) when an alert has been reported or unhandled for longer than the grace period (`rcaGraceMinutes`, default 30). Narrow: `RCA 3/5`, then `3/5`. Source: the local alert-state file the ccxp-agent writes; no Slack, no network. No alerts or no state file: no cell. Switch: `rca`.
+
 ## trend | weekly, sparkline
 
 Where the queue, the support issues and the autopilot are heading, one line each: `Queue 172 ▇▇▆▆▅▅* -9` = 172 tasks now, a block per week (the last 5 full weeks, Monday to Sunday UTC, then this week so far, marked `*`), and the change since the end of last week. `/hud details` spells it out: `(in 14 / out 23)` = tasks added and closed this week, `(opened 2 / delivered 3)` for support issues, and for AP the merges per week with `(holds 52 ... up)` = tasks the autopilot holds against last week. Each line is scaled to its own highest week. Computed from git history, `gh issue list` (the `issues.repo` in your config) and `dev/.autopilot-history.jsonl`, cached 10 minutes, never waiting on the network; a source it cannot read leaves its line out. Run `hud/scripts/hud-trend.sh --table` or `--hist` for the numbers or a histogram. Switch: `"trend": false`.
