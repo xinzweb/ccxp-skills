@@ -1,7 +1,7 @@
 ---
 name: tdd
 description: Use when implementing code-class changes or fixing a bug test-first, when the user mentions red-green-refactor, or when /drive Phase 3.0 gates a code-class task
-argument-hint: "[task-id | feature or bug to build test-first]"
+argument-hint: show
 ---
 
 # TDD
