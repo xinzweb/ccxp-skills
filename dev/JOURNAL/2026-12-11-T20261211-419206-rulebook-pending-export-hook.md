@@ -1,12 +1,12 @@
 ---
-status: In Progress
+status: Done
 estimation: 2
 depends_on: [T20261211-414345]
 source: Split from T20261112-143063 (umbrella), autopilot 2026-12-11
 related: T20261112-143063
 description: Pending-export marker: decisions-log change sets it, session hooks surface it (slice 2 of T20261112-143063)
-claimed_by: cc1-9f320372:cfee2880697ef807
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-12-07
 ---
 
@@ -50,7 +50,7 @@ scheduled: 2026-12-07
 
 - [x] `bats tests/rulebook_pending.bats`: key unset gives no marker and no output; add, supersede, retire set the marker; once-per-change surfacing; export clears; failed export keeps; hook silent on garbage.
 - [x] `bats tests/terms_hook.bats tests/bus_hooks.bats tests/rulebook_path.bats tests/render_rulebook.bats tests/ledger.bats` still pass (hooks.json edit).
-- [ ] CI green on the PR.
+- [x] CI green on the PR.
 
 ## Done criteria
 
@@ -58,3 +58,17 @@ scheduled: 2026-12-07
 - [x] Cleared after export: `tests/rulebook_pending.bats` test 4 (and test 5 for the failure case).
 - [x] Unset key means no marker and no output: `tests/rulebook_pending.bats` test 1.
 - [x] Hooks stay fast and silent on failure: `tests/rulebook_pending.bats` test 6, `hooks/rulebook-hook.sh:8`.
+
+## Closed (2026-12-11)
+
+- Shipped in **PR #153** (claim PR #150); CI green, two independent reviews posted (first found 3 real gaps, all fixed; second clean).
+- All done criteria met by `tests/rulebook_pending.bats` (8 tests).
+- Quality regression (shellcheck_info,max_fn_lines,file_loc): the probe measures the whole touched files, and `hud/scripts/ledger.sh` is already large (193-line max function, 28 pre-existing shellcheck infos); the change adds a 4-line helper and 4 one-line calls there.
+- Follow-up tasks filed: none. Slice 3 (persona dispatch rule, T20261211-412627) remains in the umbrella.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no — tests written alongside, code-class
+- Verification (`ccxp-skills:verification-before-completion`): yes — fresh bats runs, CI, two independent reviews
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no — didn't get stuck
+- Receiving code review (`superpowers:receiving-code-review`): yes — 3 findings fixed, 0 pushbacks
