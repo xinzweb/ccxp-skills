@@ -98,4 +98,3 @@ reprioritize.
 - [T20261211-329948](T20261211-329948-git-wrapper-and-shim-bypass-cases.md): git wrapper and shim bypass cases
 - [T20261211-332871](T20261211-332871-hud-ts-tests-fix-stale-failures-and-ci.md): HUD TS tests: fix 2 stale failures and run `claude plugin test .` in CI
 - [T20261211-135660](T20261211-135660-bus-multi-session-per-profile.md): bus: support several live sessions on one profile (per-session address)
-- [T20261211-580051](T20261211-580051-inbox-clean-paging.md): Fix inbox-clean paging and default undo dir
