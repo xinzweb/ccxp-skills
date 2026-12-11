@@ -15,7 +15,7 @@ type: feature
 - Owner (Shine, 2026-11-23): "my expectation is that, we can monitor the 'slack' channel, and make sure, any failure reported will be RCAed, and we should show that progress in the HUD."
 - Today the HUD shows only the one configured CI (`ci`) and customer issues. Nothing shows whether each failure announced in the Slack alert channel has an RCA under way or done.
 
-## Design (to settle in /incept)
+## Design (to settle in /iterate)
 
 - Unit: one Slack failure alert (a thread in the alert channel, run id in the message). States: reported, RCA running (a job context file or ledger row carries the run id or thread ts), RCA done (task filed or thread replied), unhandled.
 - Source ideas: `agent-pairing/scripts/alerts-due.sh plan` already decides "handled" from the thread reply, a context file or a ledger row; reuse it rather than a second rule. The Slack read stays with the persona (MCP); the HUD reads local state only, so the persona must record each alert it sees (ts, run id, state) in a small local file the HUD polls.

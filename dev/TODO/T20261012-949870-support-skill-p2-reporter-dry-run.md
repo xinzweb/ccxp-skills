@@ -12,7 +12,7 @@ source: this conversation, 2026-10-12 (customer-support skill plan, phase 2 of 4
 
 - **Type**: feature
 - Requirement (user): a daily status update to the customer issue with progress and ETA; when a due date exists, report every 4 hours within 3 days and hourly within 24 hours.
-- Phase 2 of 4. Ordering: blocked-by `T20261012-109735` (P1: intake, `support-issue` key, lint allowlist); blocks P3 `T20261012-383399`. Planned size: 5 points (filed at `estimation: 1`; `/incept` revises). Riskiest phase (dedup, scheduler semantics): expect an extra review round.
+- Phase 2 of 4. Ordering: blocked-by `T20261012-109735` (P1: intake, `support-issue` key, lint allowlist); blocks P3 `T20261012-383399`. Planned size: 5 points (filed at `estimation: 1`; `/iterate` revises). Riskiest phase (dedup, scheduler semantics): expect an extra review round.
 - Nothing is posted to any issue in this phase: everything runs with `SUPPORT_DRY_RUN=1`, printing what would post, and is exercised against a sandbox repo issue.
 - Scope, pure logic:
   - `_support/cadence.sh`: pure function of (now, deadline, last report, status) to interval or `stop`. No deadline or over 72h: daily; 24h to 72h: 4h; within 24h: hourly; past due: hourly with "Past target date" copy (see Q5). Thresholds env-tunable (`SUPPORT_REPORT_{DAILY,NEAR,URGENT}_H`, `SUPPORT_NEAR_WINDOW_H`, `SUPPORT_URGENT_WINDOW_H`); due iff `now - last >= interval - 5min`. "Daily" means once per calendar day in `SUPPORT_TZ` at or after `SUPPORT_DAILY_AT`. Immediate post on meaningful state change regardless of cadence. A date-only deadline means end of that day local time.

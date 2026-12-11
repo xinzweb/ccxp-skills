@@ -117,7 +117,7 @@ Maintainer accepted the recommendations on the three open design questions. Desi
   - task already Done -> resume from evidence
   - concurrent runs -> `claim` plus label check
 
-### Implementation steps (about 11-12 points total; the frontmatter `estimation: 1` is revised by `/incept`, not here)
+### Implementation steps (about 11-12 points total; the frontmatter `estimation: 1` is revised by `/iterate`, not here)
 
 1. **Design doc** (1 pt): `repo-conventions/templates/design-doc.md` built from this section, scored by `design-score`; reconcile P2/P3 scope there.
 2. **`scripts/run_plan.sh`** (2 pts): read-only planner (label + task + PR + marker -> `NEXT=<step> REASON=...`), BATS fixtures including a premature-deliver timeline; also serves `run --plan`.

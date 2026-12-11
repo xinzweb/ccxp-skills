@@ -56,7 +56,7 @@ source: Retro 2026-04-25
 
 **Field semantics:**
 
-- `estimation`: a Fibonacci-style story point, one of `1`, `2`, `3`, `5`, `8` (duration buckets retired). Always `1` at file time; `/incept` is the only place it's revised upward. Required for `/eta` projections (`points * hours_per_point`, from `dev/velocity.json`).
+- `estimation`: a Fibonacci-style story point, one of `1`, `2`, `3`, `5`, `8` (duration buckets retired). Always `1` at file time; `/iterate` is the only place it's revised upward. Required for `/eta` projections (`points * hours_per_point`, from `dev/velocity.json`).
 - `status`: one of `Open`, `Design`, `In Progress`, `Review`, `Parked`, `Done` (`Blocked by T{id}` is deprecated: see `depends_on`). Required. Free text may follow the leading token (e.g. `In Progress — SUPERVISED (needs VPN)`); prose words such as `SUPERVISED` or `BLOCKED` gate nothing (d174).
 - `scheduled`: `YYYY-MM-DD` (always a Monday). Written **only at IPM commit time** (`/ipm` step 5) for the tasks the IPM picks off the top of `queue.md`; it records which iteration a task landed in and does not drive priority. **Update-forward-only — never removed.** There is no GitHub Project board: `scheduled:` plus the local `dev/TODO/` and `dev/JOURNAL/` files are the whole source of truth for the iteration.
 - `deadline`: `YYYY-MM-DD`. Hard date the task must be delivered by — usually customer-, release-, or compliance-driven. Informational — display it, but it does not reorder the queue; if a deadline makes something urgent, reflect that by `/top`-ing it.

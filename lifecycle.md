@@ -136,10 +136,10 @@ To compute these stamps use `bash _ipm/stamp-scheduled.sh --this-week <task-file
 
 ## Estimation
 
-Tasks carry a Fibonacci-style **story point** (`{1, 2, 3, 5, 8}`) — a relative-size abstraction, not a duration guess (T20260924-232855 retired the old duration-bucket enum: `estimation:` used to be filed as a time guess before any real design work, then silently re-guessed by `/incept`; it never captured real XP velocity, and nothing fed real completion history back into planning).
+Tasks carry a Fibonacci-style **story point** (`{1, 2, 3, 5, 8}`) — a relative-size abstraction, not a duration guess (T20260924-232855 retired the old duration-bucket enum: `estimation:` used to be filed as a time guess before any real design work, then silently re-guessed by `/iterate`; it never captured real XP velocity, and nothing fed real completion history back into planning).
 
 - `/new-task` always files new tasks at `estimation: 1` — it no longer asks the filer for a duration guess.
-- `/incept` is the only place a point value is revised upward, once grilling surfaces real scope.
+- `/iterate` is the only place a point value is revised upward, once grilling surfaces real scope.
 - `/retro` computes rolling velocity (`points_per_week`, calendar-based) and a points→hours ratio (`hours_per_point`) from completed-task history into `dev/velocity.json`; `/eta` reads that file to project a task's remaining wall-clock time (`points * hours_per_point`) instead of looking up a static duration table.
 
 **`lint-tasks` v6 requires `estimation` to be exactly one of `{1, 2, 3, 5, 8}`** — regex `^(1|2|3|5|8)(\s|$)` (trailing prose after the value is fine, e.g. `2 (S)`; the simpler `\b`-terminated form was tried first but wrongly accepts garbage like `1-2h` — `\b` matches the digit/non-digit boundary regardless of what follows). It lints only a PR's **changed** task files (`mode: changed`), so pre-existing non-conforming `estimation:` values already on `main` are not valid precedent — they simply haven't been re-touched under v6 yet. Validate locally before pushing: `python3 repo-conventions/scripts/lint_tasks.py --changed <file>`, run from the ccxp-skills repo root (exit 0 = conforms).

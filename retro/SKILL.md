@@ -374,7 +374,7 @@ For each "needs improvement" finding, create a concrete, actionable task:
 
    Run this once per action item. The helper checks `dev/{TODO,PARKING,JOURNAL}/` and retries on collision. Do NOT invent sequential IDs (e.g. `-100001`, `-100002`) and do NOT inline the `printf ... /dev/urandom ...` command.
 2. Create task files in `dev/TODO/` using the repo's required TODO metadata bullets in this exact order:
-   - Estimation: `1` (every action item files at the standard default — keep action items small; `/incept` revises upward later if grilling surfaces real scope)
+   - Estimation: `1` (every action item files at the standard default — keep action items small; `/iterate` revises upward later if grilling surfaces real scope)
    - Status: Open
    - Blocks: only include if this task blocks another task
    - Source: `Retro YYYY-MM-DD`

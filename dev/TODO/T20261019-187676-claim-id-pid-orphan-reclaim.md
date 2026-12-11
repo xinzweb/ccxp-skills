@@ -13,7 +13,7 @@ scheduled: 2026-12-07
 
 ## Problem
 
-- **Type**: feature (design to be confirmed at `/incept`)
+- **Type**: feature (design to be confirmed at `/iterate`)
 - The `claimed_by` lock on `main` cannot tell that its owner is gone. A machine restart or crash leaves the task `In Progress` under a dead session, and the only remedy is the staleness window (`TASK_CLAIM_STALE_DAYS`, default 2). The incident was reclaimed by hand.
 - Two sessions in one clone share one claimant id, so the lock cannot stop the second one from working the same task.
 - Direction (design in section 4): keep `claimed_by` on `main` exactly as it is, and add a purely additive, host-local guard.

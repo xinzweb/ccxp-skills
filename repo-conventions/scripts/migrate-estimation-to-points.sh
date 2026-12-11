@@ -9,7 +9,7 @@
 # lints PARKING under the same schema (its `iter_task_files` covers
 # TODO+PARKING), so skipping it here would leave `--all` lint failing on
 # every parked task. Lossy by design (old durations were rough guesses
-# anyway; /incept corrects real ones during normal grilling):
+# anyway; /iterate corrects real ones during normal grilling):
 #
 #   15m, 30m, 1h -> 1
 #   2h, 4h       -> 2

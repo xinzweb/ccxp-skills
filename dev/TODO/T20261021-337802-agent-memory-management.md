@@ -50,13 +50,13 @@ description: durable dispatcher ledger, lesson capture, shared standing rules, m
 - **Cross-machine sharing**: options.
 - **Secrets rule**: never store secrets in memory or the ledger.
 
-## Estimate (design-time guess; filed at 1, `/incept` revises)
+## Estimate (design-time guess; filed at 1, `/iterate` revises)
 
 - Registry + persona rewrite: 3
 - Lesson capture + promote step: 2
 - Standing-rules file + brief references: 1
 - Memory lint + cross-machine option: 2
-- Whole task: about 5-8 points, likely split into child tasks at `/incept`.
+- Whole task: about 5-8 points, likely split into child tasks at `/iterate`.
 
 ## Context
 

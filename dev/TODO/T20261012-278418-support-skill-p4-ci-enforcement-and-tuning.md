@@ -17,7 +17,7 @@ source: this conversation, 2026-10-12 (customer-support skill plan, phase 4 of 4
   scope. This phase's own scope (CI enforcement of the regression-commit
   rule, cadence tuning) is unaffected beyond that renaming.
 - Requirement (user): support tasks always get a simplified repro and a new e2e regression test, committed together with the fix. P1 enforces it inside `/drive` and `/address-pr`; this phase enforces it in consumer-repo CI and tunes the live reporter from real usage.
-- Phase 4 of 4 (last). Ordering: blocked-by `T20261012-383399` (P3: live reporting, which supplies the real-usage data for tuning); also builds on P1 `T20261012-109735` (`check-regression-commit.sh`). Planned size: 3 points (filed at `estimation: 1`; `/incept` revises).
+- Phase 4 of 4 (last). Ordering: blocked-by `T20261012-383399` (P3: live reporting, which supplies the real-usage data for tuning); also builds on P1 `T20261012-109735` (`check-regression-commit.sh`). Planned size: 3 points (filed at `estimation: 1`; `/iterate` revises).
 - Scope, CI enforcement:
   - Composite action `actions/support-regression-check`, a wrapper over `_support/check-regression-commit.sh`, for consumer repos' PR checks; non-support PRs skip (detected from branch `t<id>-...` mapped to the task file's `Type: support`).
   - Cross-repo: the check runs in the target clone where the commit lives; the e2e glob is per-target-repo config (`SUPPORT_E2E_GLOB`); the hub task is resolved via `target-repo:`.
