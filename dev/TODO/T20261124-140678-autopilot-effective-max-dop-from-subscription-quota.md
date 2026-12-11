@@ -1,11 +1,13 @@
 ---
-status: Open
+status: In Progress
 scheduled: 2026-12-07
 estimation: 1
 source: Owner chat 2026-11-24 (job 1490)
 depends_on: [T20261124-168446, T20261124-182499]
 related: [T20261103-169088]
 description: Autopilot computes an effective max_dop from the HUD's subscription-quota cache (burn rate vs time left), opt-in
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
 ---
 
 # T20261124-140678: Autopilot steers max_dop from subscription quota headroom
