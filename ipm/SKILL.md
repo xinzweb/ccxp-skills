@@ -10,7 +10,6 @@ The Iteration Planning Meeting commits a slice of the week's focused work. `dev/
 Output is a single `ipm-weekly.md` file that the daily standup grades against and the Friday retro grades final on.
 
 - **Ad-hoc tool, no `/ccxp` step.** Continuous `/todo next` + `/drive` off `queue.md` is the day-to-day planning loop (T20260924-252293 retired the mandatory Monday ceremony), and `/ccxp` no longer invokes this skill (see `ccxp/SKILL.md` Phase 2a). `/ipm` stays available for a deliberate iteration re-plan, invoked directly, any day; the ccxp-agent persona also dispatches it once per ISO week (`agent-pairing/rituals.md`).
-- **Callable ad hoc, any day** — re-scope after a design changes, or re-commit after a priority shift. This skill has no day-of-week check of its own; "Monday" below just names the conventional cadence for a repo that chooses to run it weekly.
 - **Missed Monday** (for a repo that does run it weekly) — the persona catches it up Tue-Fri of the same week, else the next Monday's IPM covers the gap; invoke `/ipm` directly for a deliberate ad-hoc re-plan.
 - **Cron vs. interactive mode** — reads `CCXP_CRON_MODE` from the environment (inherited, no argument needed), same branching `/ccxp`'s own "Cron mode vs. interactive mode" section describes. Step 3 (pre-IPM design pass) is interactive-only, skipped when `CCXP_CRON_MODE=1`.
 
@@ -21,15 +20,15 @@ the "Base directory for this skill" value reported at load (e.g. `/home/ci/ccxp-
 the trailing `/ipm`, and substitute that literal absolute path.
 
 - Never run these cwd-relative, never `cd` into `<skills-root>`.
-- cwd must stay the **working/target repo** — the `dev/TODO/`, `dev/JOURNAL/`, `git log`, and
-  `$(pwd)/dev` commands used elsewhere here assume it. A headless cron session's cwd is commonly
-  the target repo, not the ccxp-skills checkout.
+- cwd must stay the **working/target repo** (the `dev/` and `git log` commands here assume it), not the ccxp-skills checkout.
 
 Before step 0's first command below, verify the substituted path is real and fail loudly if not:
 
 ```bash
 [ -x "<skills-root>/_gh/gh.sh" ] || { echo "ipm: <skills-root> (<the literal path you substituted>) doesn't look like a ccxp-skills checkout — check the Base directory reported above" >&2; exit 1; }
 ```
+
+**Self-isolation (write path only; always).** Run `bash <skills-root>/_worktree/self-isolate.sh isolated [--no-isolate]`; on exit 1, `WORK=$(bash <skills-root>/_worktree/self-isolate.sh acquire $(date +%Y%m%d) ipm)` and run everything from `$WORK` (absolute paths, no fallback to this clone on failure); after the merge `bash <skills-root>/_worktree/self-isolate.sh release "$WORK"`. `/drive` and `/new-task` pass `--no-isolate`.
 
 ### 0 Capture this IPM's Scheduled date
 

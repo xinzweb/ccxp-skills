@@ -801,3 +801,8 @@ install_outdated_agent() {
   grep -q 'Thread handling rollout' "$REPO_ROOT/agent-pairing/persona-refresh.md"
   [ "$(wc -c < "$f")" -lt 48500 ]
 }
+
+@test "asset: persona carve-out lists every self-isolating skill" {
+  grep -q '`/land`, `/stage`, `/claim` and `/ipm` isolate themselves' "$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
+  ! grep -q 'does not yet' "$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
+}

@@ -1,7 +1,7 @@
 ---
 name: claim
 description: Use when the user explicitly asks to claim a task, check what this clone currently holds, or release a claim — for interactive work outside the full /drive loop
-argument-hint: "T<id> [--force] | release T<id> | status"
+argument-hint: "T<id> [--force] [--no-isolate] | release T<id> | status"
 ---
 
 Land the durable, cross-session `claimed_by` lock (`_session/task_claim.sh`) on a
@@ -95,6 +95,8 @@ PR" carries the peer-mode version of this same recipe; its own Solo-repo
 mode note there is kept in sync with this one.
 
 ## Workflow
+
+**Self-isolation (write path only; claim and release only).** Run `bash <skills-root>/_worktree/self-isolate.sh isolated [--no-isolate]`; on exit 1, `WORK=$(bash <skills-root>/_worktree/self-isolate.sh acquire T<id> claim)` and run everything from `$WORK` (absolute paths, no fallback to this clone on failure); the worktree path is the claimant identity, so keep working there; after the merge `bash <skills-root>/_worktree/self-isolate.sh release "$WORK"`. `/drive` and `/new-task` pass `--no-isolate`.
 
 ### §1. `/claim T<id>` — claim, releasing everything else this clone holds
 
@@ -203,14 +205,3 @@ claims" if none. No branch, no PR — this never mutates anything.
   (hub task file naming a `target-repo`), claim in the **hub** repo — the
   claim lock lives with the task file, not the implementation.
 - Full verb/identity semantics: `_session/README.md` § "Task-claim lock".
-
-## Cross-references
-
-- `/drive` Phase 1 "Peer mode — cross-session claim lock" — the full claim-PR
-  recipe this skill extracts
-- `/address-pr` — drives the claim PR (and any later implementation PR) to
-  merge
-- `/todo` — `next` respects the same `claimed_by` lock when scoring
-  candidates
-- `_session/task_claim.sh` — the underlying script; `_session/README.md` for
-  the design rationale

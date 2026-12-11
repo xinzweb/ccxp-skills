@@ -1,7 +1,7 @@
 ---
 name: stage
 description: Use when the user explicitly asks to ensure a task is present in dev/TODO/queue.md — appended at the end, or inserted immediately before a task it blocks
-argument-hint: "T<id> [T<id> ...]"
+argument-hint: "T<id> [T<id> ...] [--no-isolate]"
 ---
 
 > `<skills-root>` = this skill's "Base directory" minus its last component; substitute the literal path (`skill-conventions` §9).
@@ -25,6 +25,8 @@ One or more `T<id>`s, space-separated. Each must match an existing file
 **Active repo (`/repo switch`).** With an active-repo pointer set, only a bare `stage.sh --dry-run` previews that clone's queue; a real run always acts on the cwd repo (a pointer set by another session must never redirect `/drive` or `/new-task`). To change another repo's queue, work from a fresh clone of it, or pass `--repo <path>` explicitly. Never `cd` or check out to get around it.
 
 ## Behavior
+
+**Self-isolation (write path only; not `--dry-run`).** Run `bash <skills-root>/_worktree/self-isolate.sh isolated [--no-isolate]`; on exit 1, `WORK=$(bash <skills-root>/_worktree/self-isolate.sh acquire $(date +%Y%m%d%H%M%S) stage)` and run everything from `$WORK` (absolute paths, no fallback to this clone on failure); first copy any untracked task file named in the arguments into `$WORK/dev/TODO/`; after the merge `bash <skills-root>/_worktree/self-isolate.sh release "$WORK"`. `/drive` and `/new-task` pass `--no-isolate`.
 
 ### 1. Run the script
 

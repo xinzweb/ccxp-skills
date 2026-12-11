@@ -27,7 +27,7 @@ argument-hint: "[task-id]"
   (`/drive --auto-selected`) it auto-picks exactly like bare `/drive`. Only effect: Phase 0's skip rule does not
   apply (see Phase 0 below) — nothing else about Phase 1 onward changes.
 
-- `--no-isolate` (combinable) — skip same-repo self-isolation (Phase 1) and work in the current clone; `DRIVE_NO_ISOLATE=1` does it for a whole session. Default is isolate-on. Implied by Solo-repo mode and by an already-isolated caller (`/autopilot` passes it).
+- `--no-isolate` (combinable) — skip same-repo self-isolation (Phase 1) and work in the current clone; `DRIVE_NO_ISOLATE=1` does it for a whole session. Default is isolate-on. Implied by Solo-repo mode and by an already-isolated caller (`/autopilot` passes it). `/drive`'s own calls to `/stage`, `/claim` and `/land` pass `--no-isolate` (it already holds `$WORK` or opted out).
 
 **Gated tasks.**
 
