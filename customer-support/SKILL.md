@@ -48,7 +48,7 @@ support team — the delivering engineer can never close their own delivery.
 
 - `scripts/task_url.sh` resolves the task file via the GitHub API and the comment carries a full https permalink pinned to a commit SHA (survives the TODO -> JOURNAL move); a task only on an open filing PR links the PR and says so.
 - Missing task, malformed ref or unreadable repo: fails loudly, posts nothing, moves no label.
-- `--no-task-comment` skips it (label only). `deliver` posts a hidden `<!-- cs-delivered -->` marker; `scripts/run_plan.sh` (read-only planner for `run`) reads it.
+- `--no-task-comment` skips it (label only). `deliver` posts a hidden `<!-- cs-delivered -->` marker; `scripts/run_plan.sh` (read-only planner) reads it; `scripts/draft_reply.sh` keeps reply drafts private.
 
 ## Workflow
 
