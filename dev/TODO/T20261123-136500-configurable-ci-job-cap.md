@@ -3,7 +3,7 @@ status: In Progress
 scheduled: 2026-12-07
 estimation: 2
 source: Owner request 2026-11-23 (job 1365)
-type: feat
+type: feature
 description: Make the ccxp-agent CI failure response per-turn job cap configurable, default 6
 ---
 
