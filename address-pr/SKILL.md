@@ -75,6 +75,8 @@ Both calls are best-effort: failures log to stderr and don't block the workflow.
 - Its only purpose is to surface the rare case where you expected a same-repo PR but are standing in the wrong clone.
 - `/address-pr` reads ownership (§1.6) and, on a `free` verdict, claims the task itself (see §1.6's `free` handling) — this note is about the *clone-locality* guard specifically, which stays informational-only here; the guard's harder, refusing teeth are in `/drive` and `/stage`.
 
+**Self-isolation (standalone only).** When this run must check out or edit the PR branch (a fix, a rebase), do it in a worktree, not the ambient clone: `bash <skills-root>/_worktree/self-isolate.sh isolated` exit 0 means already isolated, so work in place; exit 1 means `WORK=$(bash <skills-root>/_worktree/self-isolate.sh acquire <pr-number> pr)`, check out the PR's head branch there, and `release "$WORK"` on exit. A run that is a step of `/drive` (or `/autopilot`) never acquires: the caller owns the checkout. Review-only or merge-only runs need no checkout.
+
 `/address-pr` owns the `Review` transition (not `/drive` Phase 3) because `/drive` hands off to address-pr the moment the PR opens, and the entire multi-iteration PR loop (CI fixes, review back-and-forth, force-pushes, merge gate) belongs in the Review stage. Owning it here means re-invoking `/address-pr` from another session correctly re-asserts `Review` on every entry.
 
 ### 1.6. PR ownership — DERIVED from the task claim (authoritative anti-steal)
