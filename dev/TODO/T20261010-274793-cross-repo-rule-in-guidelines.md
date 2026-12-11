@@ -5,6 +5,7 @@ source: this conversation, 2026-10-10
 claimed_by: cc1-9f320372:cfee2880697ef807
 claimed_role: interactive
 scheduled: 2026-12-07
+related: T20261010-274793
 ---
 
 # T20261010-274793: Add the cross-repo rule to the conventions layer and guidelines
@@ -22,3 +23,34 @@ scheduled: 2026-12-07
   - Add a short root-cause note to the task's design doc and the fix PR.
   - Propose prevention: a rule that binds more than one skill must live in the conventions layer (guidelines/lifecycle) with skills linking to it, and a periodic audit (or lint) for rules found in only one SKILL.md.
 - Done: the rule is stated once in the chosen home, `drive/SKILL.md` and `gotchas.md` link to it, `dev/guidelines.md` mirrors the template, and the prevention step is recorded.
+
+## TLDR
+
+- Home chosen: the existing `## Multi-repo` section of `repo-conventions/templates/guidelines.md`, mirrored verbatim in `dev/guidelines.md`. Its bullet 2 already says "today's rule lives in `drive/SKILL.md` Phase 1.5; T20261010-274793 moves it" — a placeholder this task fills.
+- Rule stated once there (3 bullets: fresh clone, never `cd` into an existing clone, branch + PR in the target). `lifecycle.md` (after "Pointer convention", line ~195) and `drive/SKILL.md` Phase 1.5 / `gotchas.md` link to it instead of restating.
+- Root cause: a rule binding more than one workflow lived in one SKILL.md. Prevention: such rules live in the conventions layer, skills link. The periodic audit/lint for single-SKILL rules is filed as a follow-up task, not built here.
+
+## Context
+
+- Verified on main (2026-12-11): `dev/guidelines.md:97-99` and `repo-conventions/templates/guidelines.md:98-102` carry only a stub bullet pointing back at `drive/SKILL.md`; `lifecycle.md:53,197-200` mention target-repo without how to work in it.
+- Line numbers in the task Problem (drive ~132-189, 85, 335, 575) are stale; the rule is in `drive/SKILL.md` Phase 1 `cross-repo` verdict (~line 101) and Phase 1.5 (~181-210), plus `gotchas.md` only for gh quirks (the cited `gotchas.md:33` is a different topic now).
+- Budget: `dev/guidelines.md` is 106 lines / 6.5 KB vs cap 200 / 8 KB; ~4 bullets (<0.9 KB) fits.
+
+## Solution
+
+- Pick one home — the guidelines `## Multi-repo` section (template + mirror) — because every consumer repo copies the template and every workflow (not just `/drive`) reads guidelines. Replace the stub bullet with: (1) work in another repo happens only in a fresh ephemeral clone (`/tmp/<task-id>-<slug>-target`), (2) never `cd` into an existing local clone (it may be another session's live working tree), (3) branch + PR in that clone, clean up explicitly after merge; details in `drive/SKILL.md` Phase 1.5.
+- Wire links: `lifecycle.md` gets one bullet under "Pointer convention for consumer repos" linking the rule; `drive/SKILL.md` Phase 1.5 opens with "Rule: guidelines `## Multi-repo`" (keeps mechanics, drops nothing); `gotchas.md` shallow-clone entry links it.
+- Alternatives rejected: (a) rule only in `lifecycle.md` — consumers read their own guidelines, and a link-only hop is easily missed; (b) duplicate full text in all four files — that is the drift this task exists to stop.
+- Prevention: record the principle in the guidelines bullet ("a rule that binds more than one skill lives here; skills link") and file a follow-up task for the audit/lint (not built here; scope is 1 point).
+
+## Test plan
+
+- [ ] `bash repo-conventions/scripts/lint_links.py`-style link check and markdown lint on touched files; `wc` budget check on `dev/guidelines.md`.
+- [ ] `diff` of the Multi-repo section between template and `dev/guidelines.md` shows identical rule bullets.
+
+## Done criteria
+
+- [ ] Rule stated once in `repo-conventions/templates/guidelines.md` `## Multi-repo` — verified by grep for "fresh clone".
+- [ ] `dev/guidelines.md` mirrors it — verified by diff of that section; file stays under 200 lines / 8 KB (`wc`).
+- [ ] `lifecycle.md`, `drive/SKILL.md` Phase 1.5 and `gotchas.md` link to it — verified by grep for the heading anchor.
+- [ ] Prevention recorded: principle in the guidelines bullet; follow-up audit/lint task filed in `dev/TODO/` and staged.
