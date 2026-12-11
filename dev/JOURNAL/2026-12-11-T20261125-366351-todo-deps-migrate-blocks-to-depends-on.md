@@ -1,5 +1,5 @@
 ---
-status: Open
+status: Done
 estimation: 2
 depends_on: [T20261125-255147]
 source: split of T20261125-264487 (retire blocks), epic E3
@@ -18,3 +18,14 @@ scheduled: 2026-11-23
 - Do: new `todo/scripts/todo-deps.sh` with `dependants <id>` and `migrate [--dry-run] [--dir DIR]`. For each old `blocks: [X..]` on task A: add A's id to each X's `depends_on` (create the key, deduplicate, keep trailing comments and notes), then remove the `blocks:` key from A. Idempotent. Entries naming an unknown id are reported and kept out of the rewrite (A keeps nothing it cannot place; reported as "cannot convert").
 - `--dry-run` prints per-file actions and counts, writes nothing. Update T20261124-177980's design to say `migrate` handles `blocks:` this way (its `Blocked by` conversion part stays there); T20261124-419462 (now depends on this task) adds `chain`/`tree` to the same script.
 - Do NOT run it on any real task file in this job. Tests: `tests/todo-deps.bats` on a fixture board (dry-run report, rewrite, idempotence, unknown id).
+
+## Closed (2026-12-11)
+
+- Shipped in commit 2ada4dd (`todo/scripts/todo-deps.sh` + `todo_deps_migrate.py`, `tests/todo-deps.bats`, 13 tests green on 2026-12-11); the T20261124-177980 design already states the `migrate` `blocks:` handling (line 17).
+- Migrate was not run on any real task file.
+- Follow-ups: none (T20261124-419462 adds `chain`/`tree`).
+
+## Skills invoked
+
+- TDD: no, work shipped earlier; this run only verified and closed
+- Verification: yes, bats tests/todo-deps.bats re-run
