@@ -1,11 +1,10 @@
 ---
 name: cloudflare
-description: Comprehensive Cloudflare platform skill covering Workers, Pages, storage (KV, D1, R2), AI (Workers AI, Vectorize, Agents SDK), feature flags (Flagship), networking (Tunnel, Spectrum), security (WAF, DDoS), and infrastructure-as-code (Terraform, Pulumi). Use for any Cloudflare development task. Biases towards retrieval from Cloudflare docs over pre-trained knowledge.
+description: Use when a Cloudflare task is not covered by a more specific skill (wrangler, workers-best-practices, durable-objects, agents-sdk, sandbox-sdk, turnstile-spin, cloudflare-email-service, cloudflare-one, cloudflare-one-migrations). Fallback router to bundled references for Workers, Pages, KV, D1, R2, Queues, Workers AI, Tunnel, WAF, Terraform and Pulumi.
 references:
   - workers
   - pages
   - d1
-  - durable-objects
   - workers-ai
 ---
 
@@ -14,6 +13,23 @@ references:
 Consolidated skill for building on the Cloudflare platform. Use decision trees below to find the right product, then load detailed references.
 
 Your knowledge of Cloudflare APIs, types, limits, and pricing may be outdated. **Prefer retrieval over pre-training** — the references in this skill are starting points, not source of truth.
+
+## Use a sibling skill first
+
+This skill is the fallback. When the task matches a row, use that skill instead of the references below.
+
+| Task | Skill |
+|------|-------|
+| Wrangler CLI commands, `wrangler.jsonc` | `wrangler` |
+| Writing or reviewing Worker code | `workers-best-practices` |
+| Durable Objects design, RPC, SQLite storage, alarms | `durable-objects` |
+| Stateful AI agents on the Agents SDK | `agents-sdk` |
+| Sandboxed code execution (Sandbox SDK) | `sandbox-sdk` |
+| Turnstile setup in a project | `turnstile-spin` |
+| Sending or routing email (Email Service, Email Routing, Email Workers) | `cloudflare-email-service` |
+| Zero Trust / SASE (Access, Gateway, WARP) | `cloudflare-one` |
+| Migrating from Zscaler, Palo Alto, legacy VPN to Cloudflare One | `cloudflare-one-migrations` |
+| Page-load performance audit (Core Web Vitals) | `web-perf` |
 
 ## Retrieval Sources
 
@@ -46,7 +62,7 @@ Need feature flags?
 Need to run code?
 ├─ Serverless functions at the edge → workers/
 ├─ Full-stack web app with Git deploys → pages/
-├─ Stateful coordination/real-time → durable-objects/
+├─ Stateful coordination/real-time → `durable-objects` skill
 ├─ Long-running multi-step jobs → workflows/
 ├─ Run containers → containers/
 ├─ Multi-tenant (customers deploy code) → workers-for-platforms/
@@ -66,7 +82,7 @@ Need storage?
 ├─ Versioned file trees (repos, build outputs, checkpoints) → artifacts/
 ├─ Message queue (async processing) → queues/
 ├─ Vector embeddings (AI/semantic search) → vectorize/
-├─ Strongly-consistent per-entity state → durable-objects/ (DO storage)
+├─ Strongly-consistent per-entity state → `durable-objects` skill (or `do-storage/`)
 ├─ Secrets management → secrets-store/
 ├─ Streaming ETL to R2 → pipelines/
 ├─ Managed Apache Iceberg catalog on R2 → r2-data-catalog/
@@ -80,7 +96,7 @@ Need storage?
 Need AI?
 ├─ Run inference (LLMs, embeddings, images) → workers-ai/
 ├─ Vector database for RAG/search → vectorize/
-├─ Build stateful AI agents → agents-sdk/
+├─ Build stateful AI agents → `agents-sdk` skill
 ├─ Gateway for any AI provider (caching, routing) → ai-gateway/
 └─ AI-powered search widget → ai-search/
 ```
@@ -106,7 +122,7 @@ Need security?
 ├─ DDoS protection → ddos/
 ├─ Bot detection/management → bot-management/
 ├─ API protection → api-shield/
-├─ CAPTCHA alternative → turnstile/
+├─ CAPTCHA alternative → `turnstile-spin` skill
 └─ Credential leak detection → waf/ (managed ruleset)
 ```
 
@@ -153,7 +169,7 @@ Need IaC? → pulumi/ (Pulumi), terraform/ (Terraform), or api/ (REST API)
 | Workers | `references/workers/` |
 | Pages | `references/pages/` |
 | Pages Functions | `references/pages-functions/` |
-| Durable Objects | `references/durable-objects/` |
+| Durable Objects | `durable-objects` skill |
 | Workflows | `references/workflows/` |
 | Containers | `references/containers/` |
 | Workers for Platforms | `references/workers-for-platforms/` |
@@ -184,7 +200,7 @@ Need IaC? → pulumi/ (Pulumi), terraform/ (Terraform), or api/ (REST API)
 |---------|-----------|
 | Workers AI | `references/workers-ai/` |
 | Vectorize | `references/vectorize/` |
-| Agents SDK | `references/agents-sdk/` |
+| Agents SDK | `agents-sdk` skill |
 | AI Gateway | `references/ai-gateway/` |
 | AI Search | `references/ai-search/` |
 
@@ -207,7 +223,7 @@ Need IaC? → pulumi/ (Pulumi), terraform/ (Terraform), or api/ (REST API)
 | DDoS Protection | `references/ddos/` |
 | Bot Management | `references/bot-management/` |
 | API Shield | `references/api-shield/` |
-| Turnstile | `references/turnstile/` |
+| Turnstile | `turnstile-spin` skill |
 
 ### Media & Content
 
@@ -229,14 +245,14 @@ Need IaC? → pulumi/ (Pulumi), terraform/ (Terraform), or api/ (REST API)
 
 | Product | Reference |
 |---------|-----------|
-| Wrangler | `references/wrangler/` |
+| Wrangler | `wrangler` skill |
 | Miniflare | `references/miniflare/` |
 | C3 | `references/c3/` |
 | Observability | `references/observability/` |
 | GraphQL Analytics API | `references/graphql-api/` |
 | Analytics Engine | `references/analytics-engine/` |
 | Web Analytics | `references/web-analytics/` |
-| Sandbox | `references/sandbox/` |
+| Sandbox | `sandbox-sdk` skill |
 | Workerd | `references/workerd/` |
 | Workers Playground | `references/workers-playground/` |
 
@@ -252,8 +268,8 @@ Need IaC? → pulumi/ (Pulumi), terraform/ (Terraform), or api/ (REST API)
 
 | Product | Reference |
 |---------|-----------|
-| Email Routing | `references/email-routing/` |
-| Email Workers | `references/email-workers/` |
+| Email Routing | `cloudflare-email-service` skill |
+| Email Workers | `cloudflare-email-service` skill |
 | Static Assets | `references/static-assets/` |
 | Bindings | `references/bindings/` |
 | Cache Reserve | `references/cache-reserve/` |

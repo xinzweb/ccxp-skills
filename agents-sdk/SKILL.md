@@ -1,9 +1,11 @@
 ---
 name: agents-sdk
-description: Build AI agents on Cloudflare Workers using the Agents SDK. Load when creating stateful agents, durable workflows, real-time WebSocket apps, scheduled tasks, MCP servers, chat applications, voice agents, or browser automation. Covers Agent class, state management, callable RPC, Workflows, durable execution, queues, retries, observability, and React hooks. Biases towards retrieval from Cloudflare docs over pre-trained knowledge.
+description: Build AI agents on Cloudflare Workers using the Agents SDK. Load when creating stateful agents, durable workflows, real-time WebSocket apps, scheduled tasks, MCP servers, chat applications, voice agents, or browser automation. Covers Agent class, state, callable RPC, Workflows, durable execution and React hooks. Not for plain Durable Objects without the Agents SDK (use `durable-objects`) or general Worker code (use `workers-best-practices`).
 ---
 
 # Cloudflare Agents SDK
+
+> Not for plain Durable Objects without the Agents SDK (use `durable-objects`) or general Worker code (use `workers-best-practices`).
 
 Your knowledge of the Agents SDK may be outdated. **Prefer retrieval over pre-training** for any Agents SDK task.
 

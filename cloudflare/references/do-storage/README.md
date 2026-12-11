@@ -71,6 +71,6 @@ export class Counter extends DurableObject {
 
 ## See Also
 
-- [durable-objects](../durable-objects/) - DO fundamentals and coordination patterns
+- [durable-objects](../../../durable-objects/SKILL.md) - DO fundamentals and coordination patterns
 - [workers](../workers/) - Worker runtime for DO stubs
 - [d1](../d1/) - Shared database alternative to per-DO storage

@@ -74,4 +74,4 @@ API Token permissions: `Account Secrets Store Edit/Read`
 ## See Also
 
 - [workers](../workers/) - Worker bindings integration
-- [wrangler](../wrangler/) - CLI secret management commands
+- [wrangler](../../../wrangler/SKILL.md) - CLI secret management commands

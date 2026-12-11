@@ -51,20 +51,22 @@ claimed_role: interactive
 
 ## Test plan
 
-- [ ] `python3 skill-conventions/scripts/skill_score.py --check dev/quality/skill-scores.json` passes (scores must not drop; `cloudflare` description is rewritten).
-- [ ] No dangling links: grep for `(agents-sdk|durable-objects|sandbox|wrangler|turnstile|email-routing|email-workers)/` in `cloudflare/SKILL.md` finds only sibling-skill pointers, and `references/<dir>/` paths appear nowhere outside `dev/quality/`.
+- [x] `python3 skill-conventions/scripts/skill_score.py --check dev/quality/skill-scores.json` passes (scores must not drop; `cloudflare` description is rewritten).
+- [x] No dangling links: grep for `(agents-sdk|durable-objects|sandbox|wrangler|turnstile|email-routing|email-workers)/` in `cloudflare/SKILL.md` finds only sibling-skill pointers, and `references/<dir>/` paths appear nowhere outside `dev/quality/`.
 - [ ] CI checks (markdown lint, identifier scan, skill quality, tests) are green on the PR.
 
 ## Done criteria
 
-- [ ] `cloudflare` is a fallback router: `cloudflare/SKILL.md:3` (test: reads "Use when ... not covered by"; scorer check above).
-- [ ] Each of the 10 siblings has a "Not for X, use Y" line: `grep -l "Not for" <sibling>/SKILL.md` lists all 10.
-- [ ] The 7 duplicate dirs are gone: `ls cloudflare/references` shows none of them; dangling-link grep above is empty.
+- [x] `cloudflare` is a fallback router: `cloudflare/SKILL.md:3` (test: reads "Use when ... not covered by"; scorer check above).
+- [x] Each of the 10 siblings has a "Not for X, use Y" line: `grep -l "Not for" <sibling>/SKILL.md` lists all 10.
+- [x] The 7 duplicate dirs are gone: `ls cloudflare/references` shows none of them; dangling-link grep above is empty.
 - [ ] Vendored-skill policy recorded: tracked by T20261211-286460 (owner decision; this task stays open until it closes).
 
 ## Closed
 
-- Not closed. The router, "not for" lines and dedupe land first; the vendored-skill policy follows T20261211-286460.
+- Not closed. Router, "not for" lines and dedupe landed in the implementation PR (see git log); the vendored-skill policy remains, tracked by T20261211-286460.
+- Also repointed 23 cross-links in other `cloudflare/references/*` files from the removed dirs to the sibling skills, and trimmed five over-500-char descriptions so the scorer ratchet holds.
+- Pre-existing, not fixed here: `cloudflare/references/tunnel/README.md` links to `../access/` and `../warp/`, which do not exist.
 
 ## Skills invoked
 

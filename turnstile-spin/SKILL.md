@@ -1,6 +1,6 @@
 ---
 name: turnstile-spin
-description: Set up Cloudflare Turnstile end-to-end in a project. Scan the codebase, create the widget via the Cloudflare API, embed it on the right forms, wire canonical server-side siteverify in the customer's existing backend, validate, and persist the skill. Load this when a user asks to add Turnstile, set up CAPTCHA, protect a form from bots, or fix a Turnstile integration. Mirrors developers.cloudflare.com/turnstile/spin.
+description: Set up Cloudflare Turnstile end-to-end in a project. Scan the codebase, create the widget via the Cloudflare API, embed it on the right forms, wire canonical server-side siteverify in the customer's existing backend, validate, and persist the skill. Load this when a user asks to add Turnstile, set up CAPTCHA, protect a form from bots, or fix a Turnstile integration. Not for reCAPTCHA, hCaptcha or other non-Cloudflare CAPTCHAs (use their docs), nor for WAF or Bot Management (use `cloudflare`).
 references:
   - vanilla-html
   - nextjs-app
@@ -11,6 +11,8 @@ references:
 ---
 
 # Turnstile Spin skill
+
+> Not for reCAPTCHA, hCaptcha or other non-Cloudflare CAPTCHAs (use their docs) or for WAF and Bot Management (use `cloudflare`).
 
 Turns the prompt "set up Turnstile" into a working end-to-end integration: a widget, frontend snippets at every chosen insertion point, canonical server-side siteverify in the customer's existing backend, and a real validation pass before reporting success.
 

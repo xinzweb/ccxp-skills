@@ -141,5 +141,5 @@ const playerParams = new URLSearchParams({
 
 ## See Also
 
-- [wrangler](../wrangler/) - Wrangler CLI and configuration
+- [wrangler](../../../wrangler/SKILL.md) - Wrangler CLI and configuration
 - [workers](../workers/) - Deploy Stream APIs in Workers

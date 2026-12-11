@@ -183,4 +183,4 @@ npx wrangler deploy --dry-run    # Validate only
 
 - [API](./api.md) - Runtime APIs and bindings usage
 - [Patterns](./patterns.md) - Deployment strategies
-- [Wrangler](../wrangler/README.md) - CLI reference
+- [Wrangler](../../../wrangler/SKILL.md) - CLI reference

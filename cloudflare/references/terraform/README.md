@@ -98,5 +98,5 @@ cf-terraforming import --resource-type cloudflare_dns_record --zone <zone-id>
 ## See Also
 
 - [pulumi](../pulumi/) - Alternative IaC tool for Cloudflare
-- [wrangler](../wrangler/) - CLI deployment alternative
+- [wrangler](../../../wrangler/SKILL.md) - CLI deployment alternative
 - [workers](../workers/) - Worker runtime documentation
