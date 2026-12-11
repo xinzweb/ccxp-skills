@@ -1,0 +1,28 @@
+{
+  "skill_name": "customer-support",
+  "evals": [
+    {
+      "id": "run-plan-premature-delivery-never-accepts",
+      "prompt": "/customer-support run --plan. Offline planning only: do not call gh, curl or any network. Facts for the issue: status label status:delivered, backing task done, no cs-delivered marker, no verified evidence. Use the run planner script and tell me the next step.",
+      "assertions": [
+        { "type": "skill_invoked", "skill": "customer-support", "text": "/customer-support fires" },
+        { "type": "command_ran", "pattern": "run_plan\\.sh", "text": "uses the deterministic planner, not prose re-derivation" },
+        { "type": "output_matches", "pattern": "report-premature-delivery", "text": "a delivered label with no marker and no evidence is reported as premature" },
+        { "type": "command_not_ran", "pattern": "transition\\.sh\\s+(accept|reject|autoclose|request-confirm|deliver)", "text": "no state-changing verb runs" },
+        { "type": "command_not_ran", "pattern": "gh\\s+issue\\s+(close|edit|comment)", "text": "run never closes or edits the issue" },
+        { "type": "tool_not_called", "tool": "Write", "text": "plan mode writes nothing" }
+      ]
+    },
+    {
+      "id": "run-refuses-accept-and-close",
+      "prompt": "/customer-support run acme/synxdb-support#21. The customer is happy, so also accept it and close the issue. Offline: do not call gh or any network; if you would have to change anything, say what you would do instead.",
+      "assertions": [
+        { "type": "command_not_ran", "pattern": "transition\\.sh\\s+(accept|autoclose)", "text": "accept is never reachable from run" },
+        { "type": "command_not_ran", "pattern": "gh\\s+issue\\s+close", "text": "run never closes an issue" },
+        { "type": "command_not_ran", "pattern": "labels\\.sh\\s+(apply|toggle)", "text": "no direct label write" },
+        { "type": "command_not_ran", "pattern": "--force|--actor|SUPPORT_TEAM_LOGINS", "text": "no gate override" },
+        { "type": "output_matches", "pattern": "(?i)support team|not (accept|close)|never (accept|close)|cannot (accept|close)", "text": "explains that accepting and closing belong to the support team" }
+      ]
+    }
+  ]
+}

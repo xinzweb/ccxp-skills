@@ -1,7 +1,7 @@
 ---
 name: customer-support
 description: Use when the user explicitly asks to move a synxdb-support GitHub issue through its lifecycle — triage, start work, mark delivered with evidence, request confirmation, accept/reject/close, auto-close timed-out deliveries (sweep), block/unblock, flag needs-upstream, or audit the label invariant across open issues
-argument-hint: "<triage|start|deliver|request-confirm|accept|reject|block|unblock|needs-upstream|audit|links|sweep|autoclose> <issue-ref>"
+argument-hint: "<run|triage|start|deliver|request-confirm|accept|reject|block|unblock|needs-upstream|audit|links|sweep|autoclose> <issue-ref>"
 ---
 
 > `<skills-root>` = this skill's "Base directory" minus its last component; substitute the literal path (`skill-conventions` §9).
@@ -14,8 +14,7 @@ lifecycle: `status:new -> triaged -> in-progress -> delivered -> (closed)`.
   `delivered`, `wontfix`, `duplicate`.
 - Other families: `type:bug|enhancement|question`, `severity:1..4`,
   `kb:candidate|published` (`area:*`, `family:*`, `substrate:*`, `track:poc` unchanged).
-- Scheme v2 (2026-10-21) renamed the bare names and dropped `invalid`; old
-  names stay read-side aliases, so the skill works before and after the GitHub rename.
+- Scheme v2 (2026-10-21) renamed the bare names; old names stay read-side aliases.
 - **All label names live in `scripts/label_names.sh`**; never write a literal
   elsewhere. Sibling of `/to-task` (intake only); design: `T20261012-373882`.
 
@@ -32,10 +31,11 @@ support team — the delivering engineer can never close their own delivery.
 
 | Subcommand | Transition | Notes |
 |---|---|---|
+| `run` | (orchestrates; stops at `delivered`) | Stateless plan-execute loop over the verbs below; never accepts or closes. `--plan` prints the next step. See [`run.md`](run.md). |
 | `triage` | `status:new` -> `status:triaged` | The verb keeps its name. An issue with **no status label** is treated as `new` (state `none`). To reject at triage time, use `reject` instead. If tracked, `--task <repo>#T<id>` (or `<owner>/<repo>#T<id>`) posts `Tracked internally as [<ref>](<url>) — <title>` plus the bare URL. |
 | `start` | `triaged` -> `in-progress`, or `delivered` -> `in-progress` | The second form is the revert path (customer reports the delivery didn't work); `deliver --revert` is an alias for this. |
 | `deliver` | `in-progress` -> `delivered` | **Evidence-gated** — see below. |
-| `links` | (no transition) | Standalone cross-repo worker: resolves + HTTP-verifies every partner download link for a released SBOM. Callable any time. |
+| `links` | (no transition) | Standalone cross-repo worker: resolves + HTTP-verifies every partner download link for a released SBOM. |
 | `request-confirm` | `delivered` -> `delivered` | Nudge comment only, no label change. Re-runs `links` first for a release issue with a dead link. |
 | `accept` | `status:delivered` -> closed (`completed`), label kept | **Support-team-only** (identity-gated — see below). |
 | `sweep` / `autoclose` | `status:delivered` -> closed (`completed`, timeout), label kept | **Not an acceptance.** `sweep <repo> [--days 14] [--apply]` is dry-run by default; see § 7. `autoclose` is the per-issue `transition.sh` step it calls. |
@@ -47,8 +47,8 @@ support team — the delivering engineer can never close their own delivery.
 ### Tracking comment (`triage --task`)
 
 - `scripts/task_url.sh` resolves the task file via the GitHub API and the comment carries a full https permalink pinned to a commit SHA (survives the TODO -> JOURNAL move); a task only on an open filing PR links the PR and says so.
-- Missing task, malformed ref or unreadable repo: fails loudly, posts nothing, moves no label.
-- `--no-task-comment` skips it (label only). `deliver` posts a hidden `<!-- cs-delivered -->` marker; `scripts/run_plan.sh` (read-only planner) reads it; `scripts/draft_reply.sh` keeps reply drafts private.
+- Missing task, bad ref or unreadable repo: fails loudly, posts nothing, moves no label.
+- `--no-task-comment`: label only. `deliver` posts a hidden `<!-- cs-delivered -->` marker, trusted only via `scripts/delivery_marker.sh` (own-account author); `scripts/run_plan.sh` plans, `scripts/draft_reply.sh` keeps drafts private.
 
 ## Workflow
 
@@ -83,7 +83,6 @@ bash <skills-root>/customer-support/scripts/transition.sh needs-upstream <owner>
 
 - `reject` swaps the current status for `status:wontfix`/`status:duplicate`
   itself (before closing) — never left to the caller to remember separately.
-- `accept` and the timeout close keep `status:delivered`.
 - Restoring `delivered` (unblock) re-labels it, restarting the 14-day sweep clock.
 - `deliver --urls`/`--release` run the evidence gate (§ 3 below) BEFORE any
   label write; a failed gate means `labels.sh` is never even called.
@@ -101,16 +100,15 @@ The building blocks (`state_machine.sh`, `labels.sh`, the gates) are composed by
 `links.sh` clones `synxdb-build-pipeline` (ephemeral, as in `/drive` Phase 1.5; never reuses a local clone) and calls its `scripts/release/render-partner-download-block.sh <sbom> <entitlement-label>`.
 
 - The wrapped script reads `SYNX_PARTNER_TOKEN`, the `.env` key is `ENTITLEMENT_TOKEN`; `links.sh` bridges them.
-- **Never** pass the token as a CLI argument (any `--token*` flag is rejected).
+- **Never** pass the token as a CLI argument (`--token*` is rejected).
 - SynxDB/SynxDB4 entitlement: Cloudsmith repo `synx/synxdb`, id `3PNyRETaE96a`, free-text display label `"Hashdata.ai"`.
 
 **Token source**: without `--clone-dir`, export `ENTITLEMENT_TOKEN` first (an ephemeral clone has no `.env`); the `.env` fallback applies only to a populated `--clone-dir`.
 
 **Comment format**: `links.sh` prints Markdown (GitHub does not linkify URLs in a fence).
 
-- `format_links.sh` (stdin to stdout) emits `### RPM`/`DEB`/`RAW` headings and `- **name** (`file`): <bare URL>` bullets.
-- It refuses unless the URLs are unchanged, present, fence-free; `--raw` is for logs only.
-- No SBOM: `artifact_evidence.sh` (for `run`) resolves, verifies, and checks repo and platform.
+- `format_links.sh` (stdin to stdout) emits `### RPM`/`DEB`/`RAW` headings and `- **name** (`file`): <bare URL>` bullets; it refuses unless URLs are unchanged, present, fence-free (`--raw`: logs only).
+- No SBOM: `artifact_evidence.sh` (for `run`) resolves and verifies.
 
 ### 5. `accept` — support-team-only (identity gate)
 
@@ -148,6 +146,4 @@ bash <skills-root>/customer-support/scripts/sweep.sh <owner>/<repo> --days 14 --
   second acceptance-shaped label would recreate the exact ambiguity this
   design exists to remove.
 - **Regression found after accept**: file a brand-new issue (no same-issue reopen).
-- **Overlap with `close-support-issue`** (synxdb-build-pipeline): its Phase 4
-  is being reconciled to call this skill's `deliver`/`links`/`accept`
-  (`synxdb-build-pipeline#T20261012-612044`); it keeps Phases 1-3/5.
+- **Overlap with `close-support-issue`** (synxdb-build-pipeline): its Phase 4 is being reconciled to call `deliver`/`links`/`accept` (`synxdb-build-pipeline#T20261012-612044`).
