@@ -137,3 +137,36 @@ setup() {
   [ "$status" -eq 2 ]
   ! grep -Eiq 'synx|hashdata' "$R" "$DEC" "$CFG"
 }
+
+@test "a prefix followed only by spaces stays in the text, never an empty rule" {
+  echo '{"schema":1,"decisions":[{"ref":"d1","text":"[A1]   "}]}' > "$BATS_TEST_TMPDIR/d.json"
+  run bash "$R" --decisions "$BATS_TEST_TMPDIR/d.json"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"## Other"* ]]
+  [[ "$output" == *"[A1]"* ]]
+}
+
+@test "an empty scope reads as global; a ref with a trailing newline is dropped, not fatal" {
+  printf '%s' '{"schema":1,"decisions":[{"ref":"d1","text":"Kept rule","scope":""},{"ref":"d2\n","text":"Bad ref"}]}' > "$BATS_TEST_TMPDIR/d.json"
+  run bash "$R" --decisions "$BATS_TEST_TMPDIR/d.json"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Kept rule"* ]]
+  [[ "$output" != *"Bad ref"* ]]
+  [[ "$output" != *"Scope:"* ]]
+  run bash "$R" --decisions "$BATS_TEST_TMPDIR/d.json" --scope global
+  [[ "$output" == *"Kept rule"* ]]
+}
+
+@test "--out file is mode 644 and a missing option value is a usage error" {
+  out="$BATS_TEST_TMPDIR/m.md"
+  bash "$R" --decisions "$DEC" --out "$out"
+  [ "$(ls -l "$out" | cut -c1-10)" = "-rw-r--r--" ]
+  run bash "$R" --decisions
+  [ "$status" -eq 2 ]
+}
+
+@test "tier codes are case-sensitive and sort in byte order (T10 before T2)" {
+  echo '{"schema":1,"decisions":[{"ref":"d1","text":"[T2] two"},{"ref":"d2","text":"[T10] ten"},{"ref":"d3","text":"[t2] lower"}]}' > "$BATS_TEST_TMPDIR/d.json"
+  run bash "$R" --decisions "$BATS_TEST_TMPDIR/d.json"
+  [ "$(printf '%s\n' "$output" | grep '^## ' | tr '\n' '|')" = "## T10|## T2|## t2|" ]
+}

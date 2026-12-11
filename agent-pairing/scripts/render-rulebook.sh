@@ -13,7 +13,7 @@ function render-rulebook-usage() {
 
 function render-rulebook-jq() {
   cat <<'JQ'
-def raw_code: (.text | capture("^\\[(?<c>[A-Za-z0-9._-]+)\\]\\s*(?<rest>.+)$") | .c) // "";
+def raw_code: (.text | capture("^\\[(?<c>[A-Za-z0-9._-]+)\\]\\s*(?<rest>\\S.*)$") | .c) // "";
 def one_line: gsub("[\\r\\n\\t]+"; " ");
 def num: .ref[1:] | tonumber;
 (if ($cfg | type) == "object" then $cfg else {} end) as $c
@@ -24,7 +24,7 @@ def num: .ref[1:] | tonumber;
 | (if $obj and ((.schema | numbers // 1) > 1) then error("schema newer than 1") else . end)
 | ((if $obj then . else {} end).decisions // []) as $raw
 | [$raw[] | select(type == "object"
-      and ((.ref | type) == "string") and (.ref | test("^d[0-9]{1,9}$"))
+      and ((.ref | type) == "string") and (.ref | test("\\Ad[0-9]{1,9}\\z"))
       and ((.text | type) == "string") and (.text | length > 0)
       and (((.status | strings) // "active") as $s | ($s != "superseded" and $s != "retired")))
    | raw_code as $rc
@@ -32,7 +32,7 @@ def num: .ref[1:] | tonumber;
    | {ref, n: num,
       tier: (if $tiered then $rc else "" end),
       text: (if $tiered then (.text | sub("^\\[[A-Za-z0-9._-]+\\]\\s*"; "")) else .text end),
-      scope: ((.scope | strings) // "global"), quote: ((.quote | strings) // ""), enforced_by: ((.enforced_by | strings) // "")}
+      scope: ((.scope | strings | select(length > 0)) // "global"), quote: ((.quote | strings) // ""), enforced_by: ((.enforced_by | strings) // "")}
    | select($scope == "" or .scope == $scope)] as $d
 | ([$d[].tier | select(. != "" and (. as $k | $known | index($k) | not))] | unique) as $extra
 | ($tiers + ($extra | map({code: ., title: .}))) as $sections
@@ -60,10 +60,10 @@ function render-rulebook() {
   local dec="" cfg="" scope="" out="" cfgjson="null" body tmp
   while [ $# -gt 0 ]; do
     case "$1" in
-      --decisions) dec="${2:-}"; shift 2 ;;
-      --config) cfg="${2:-}"; shift 2 ;;
-      --scope) scope="${2:-}"; shift 2 ;;
-      --out) out="${2:-}"; shift 2 ;;
+      --decisions) [ $# -ge 2 ] || { render-rulebook-usage; return 2; }; dec="$2"; shift 2 ;;
+      --config) [ $# -ge 2 ] || { render-rulebook-usage; return 2; }; cfg="$2"; shift 2 ;;
+      --scope) [ $# -ge 2 ] || { render-rulebook-usage; return 2; }; scope="$2"; shift 2 ;;
+      --out) [ $# -ge 2 ] || { render-rulebook-usage; return 2; }; out="$2"; shift 2 ;;
       -h|--help) render-rulebook-usage; return 0 ;;
       *) render-rulebook-usage; return 2 ;;
     esac
@@ -89,7 +89,7 @@ function render-rulebook() {
     return 0
   fi
   tmp=$(mktemp "$out.XXXXXX") || return 1
-  if printf '%s\n' "$body" > "$tmp" && mv "$tmp" "$out"; then return 0; fi
+  if printf '%s\n' "$body" > "$tmp" && chmod 644 "$tmp" && mv "$tmp" "$out"; then return 0; fi
   unlink "$tmp" 2>/dev/null || true
   return 1
 }

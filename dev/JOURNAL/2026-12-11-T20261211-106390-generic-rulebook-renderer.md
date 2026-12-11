@@ -87,9 +87,10 @@ scheduled: 2026-12-07
 
 ## Closed (2026-12-11)
 
-- Shipped in PR #149 (design in PR #148, claim in PR #147): `agent-pairing/scripts/render-rulebook.sh`, `tests/render_rulebook.bats` (15 cases), fixtures `tests/fixtures/rulebook-decisions.json` and `rulebook-tiers.json`, docs in `agent-pairing/rulebook.md` and `agent-pairing/decisions.md`.
+- Shipped in PR #149 (design in PR #148, claim in PR #147): `agent-pairing/scripts/render-rulebook.sh`, `tests/render_rulebook.bats` (19 cases), fixtures `tests/fixtures/rulebook-decisions.json` and `rulebook-tiers.json`, docs in `agent-pairing/rulebook.md` and `agent-pairing/decisions.md`.
 - Done criteria met: determinism, status exclusion and config-driven titles are covered by `tests/render_rulebook.bats`; related suites (`rulebook_path`, `skill_script_contract`, `profile_dir_lint`, `agent_pairing`, `single_skill_rules`, `lint_refs`) pass, 145 tests; the full `bats tests/` was not run (can hang on gh-go/bus tests).
 - Design-review one-liners pinned in tests: lenient config shape, header-only output for an empty result, duplicate tier codes.
+- Code review fixes: whitespace-only text after a prefix, empty scope, trailing-newline refs, output mode 644, missing option values (tests added). Byte-order tier sorting kept and documented (deterministic; a config gives any order).
 - Quality probe: shellcheck clean (no findings); kcov and code-scanning not available.
 - Quality regression (max_fn_lines,file_loc): a new script and its tests add lines by construction; the jq program is one long heredoc function (render-rulebook-jq) kept whole so the filter reads top to bottom.
 - Unchanged by this task: wiring `--out` to the configured rule book path (slices T20261211-419206 and T20261211-412627); the release stays with the owner.

@@ -27,7 +27,7 @@ A team can point the plugin at a rule book file it owns, so the ccxp-agent perso
 - **Config** (optional JSON): `{"title", "intro", "untiered_title", "tiers": [{"code", "title", "description"}]}`.
   - The order of `tiers` is the section order. A configured tier with no active decision is left out.
   - With a config only configured codes are tiers; any other prefix stays in the text and the entry lands in the untiered section (default title `Other`), last.
-  - Without a config every code found is a tier, sorted in byte order.
+  - Without a config every code found is a tier, sorted in byte order (case-sensitive, so `T10` sorts before `T2`; list codes in a config for another order).
 - **Output**: entries sorted by ref number, `- **d3**: text`, with nested `Scope:` (not `global`), `Quote:` and `Enforced by:` bullets when set. No dates or counters: the same input gives byte-identical output. No decisions left means the title line only.
 
 Tests: `bats tests/rulebook_path.bats tests/render_rulebook.bats` (synthetic fixtures `tests/fixtures/rulebook-decisions.json`, `rulebook-tiers.json`).
