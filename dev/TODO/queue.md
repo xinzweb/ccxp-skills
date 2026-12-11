@@ -90,3 +90,4 @@ reprioritize.
 - [T20261210-423026](T20261210-423026-meeting-agendas-short-topic-level.md): Meeting agenda rule (d107), decide where it lives
 - [T20261124-363815](T20261124-363815-hud-limit-cell-gap-coloring.md): HUD limit cell colored by the gap to runout
 - [T20261124-607534](T20261124-607534-retro-distill-pipeline-enforced-by.md): Retro distill pipeline: decisions to persona to skill to script
+- [T20261211-147747](T20261211-147747-support-p2-owner-decisions-q1-q2-q4-q5-q6-q11.md): owner decisions for support P2 reporter (Q1, Q2, Q4, Q5, Q6, Q11)
