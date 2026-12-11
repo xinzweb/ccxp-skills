@@ -186,7 +186,7 @@ mt-land-destination() {
     return 10
   }
   # A relative local-path origin is relative to the target clone, not our cwd.
-  if [ -e "$target_dir/$url" ] && [ "${url#/}" = "$url" ]; then url="$(cd "$target_dir/$url" && pwd)"; fi
+  if [ -e "$target_dir/$url" ] && [ "${url#/}" = "$url" ] && [ -d "$target_dir/$url" ]; then url="$(cd "$target_dir/$url" && pwd)"; fi
   clone="$(mktemp -d "${TMPDIR:-/tmp}/migrate-in-${task_id}.XXXXXX")"
   mt-land-in-clone "$source_file" "$url" "$task_id" "$slug" "$title" "$target_blocks" "$branch" "$clone" || rc=$?
   rm -rf "$clone"
@@ -226,7 +226,7 @@ mt-land-in-clone() {
     echo "migrate-task: commit failed in the target clone (git identity configured?)" >&2
     return 13
   fi
-  if ! git -C "$repo" push -q origin "$branch" 2>&1; then
+  if ! git -C "$repo" push -q origin "$branch" 2>/dev/null; then
     echo "migrate-task: push to target origin failed" >&2
     return 13
   fi
