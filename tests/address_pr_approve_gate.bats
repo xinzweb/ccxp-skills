@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# Guards for T20261010-482917: /address-pr approves via a repo's synx-merge-bot
+# Guards for T20261010-482917: /address-pr approves via a repo's merge-bot
 # pr-approve.yml workflow (ccxp-skills itself ships none), arms auto-merge, local minting is fallback only.
 
 REPO_ROOT="$(cd "$(dirname "$BATS_TEST_FILENAME")/.." && pwd)"

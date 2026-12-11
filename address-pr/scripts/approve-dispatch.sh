@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # approve-dispatch.sh <pr-number> <head-sha> (--clean-bill | --lgtm-by <login> [--findings-open]) [--dry-run]
-# /address-pr §2.d approval gate: dispatch the repo's `pr-approve.yml` (synx-merge-bot) for
+# /address-pr §2.d approval gate: dispatch the repo's `pr-approve.yml` (merge-bot) for
 # <head-sha>, poll the PR's own reviews for a genuine APPROVED review pinned to that exact
 # commit, and, only if none landed, take the local-mint fallback (when the App credentials
 # are already in the environment). It encodes the existing mechanics only: whether the
@@ -108,7 +108,7 @@ if [ "$fallback" = 1 ]; then
   if [ -n "$token" ] \
      && GH_TOKEN="$token" "$GH_BIN" api --method POST "repos/$slug/pulls/$pr/reviews" \
           -f event=APPROVE -f commit_id="$sha" \
-          -f body="Approved by synx-merge-bot (local-mint fallback) after a clean independent review at $sha." >/dev/null 2>&1; then
+          -f body="Approved by merge-bot (local-mint fallback) after a clean independent review at $sha." >/dev/null 2>&1; then
     echo "approved via fallback $sha"; exit 0
   fi
 fi

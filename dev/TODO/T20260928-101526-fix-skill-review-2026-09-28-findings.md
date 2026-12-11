@@ -18,7 +18,7 @@ claimed_role:
   - **T20261010-355951** (Done) — remaining README §1 bugs (phase 1).
   - **T20261010-254146** — script-path convention (phase 2).
   - **T20261010-326861** — concision pass (phase 3).
-  - **T20261010-151792** — shared helpers; **T20261010-762961** — Cloudflare family. Company residue is covered by T20261010-363414 and its siblings.
+  - **T20261010-151792** — shared helpers; **T20261010-762961** — Cloudflare family. Company residue: **T20261010-363414** (Done, `synx-merge-bot` renamed; see `dev/JOURNAL/`). Re-verified on main 2026-12-11: every Problem bullet below not struck through (drive trap, slack webhook expansion, autopilot WAITING hold, incept scoped lint, gcpr trailer, rca `--no-post`, email-triage wording) is already fixed on main, by T20261010-355951.
   - This umbrella closes once all of the above are Done.
 
 ## Problem
