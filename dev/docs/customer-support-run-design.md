@@ -1,22 +1,22 @@
 # Design: `/customer-support run <issue-ref>`
 
 Design for the orchestrator subcommand (T20261020-131330, design deliverable T20261211-267410).
-Sanitized: no real customer, org or issue names.
+Sanitized: no real customer or issue names.
 Status of facts: anchors below are *verified* against `main` unless marked *assumed*.
 
 ## TLDR
 
 - **Type**: feature (design only; no code in this doc's PR).
 - **Problem**: `/customer-support` is a passive label mirror; an engineer chains triage, start, drive, evidence, deliver by hand.
-- **Solution**: one new subcommand `run` that is a stateless loop (observe, plan, execute or stop); the 12 existing verbs stay standalone and every label write still goes through `transition.sh`.
+- **Solution**: one new subcommand `run` that is a stateless loop (observe, plan, execute or stop); the 13 existing verbs stay standalone and every label write still goes through `transition.sh`.
 - **Boundary**: v1 stops at `delivered`; no ETA or stall comments, no `request-confirm`, never `accept`, so it does not depend on the open owner questions Q1, Q2, Q6, Q11 of T20261211-147747.
 
 ## Problem
 
 - Each verb moves one step (`customer-support/SKILL.md:4` lists 13 verbs in `argument-hint`); `transition.sh` is the only label writer and is 220 lines (`customer-support/scripts/transition.sh`).
 - Nothing calls `/drive`, builds, evidence or delivery in sequence; the engineer does it by hand per issue.
-- Defect that shaped the design: `triage --task` posts a customer-readable comment exposing an internal task id and title (`transition.sh:72-86`), tracked separately as T20261028-392844.
-- Regression the design must keep closed: a premature `delivered` without evidence (synxdb-support#21), guarded by `deliver_gate.sh`.
+- Defect that shaped the design: `triage --task` posts a customer-readable comment exposing an internal task id and title (`transition.sh:72-89`), tracked separately as T20261028-392844.
+- Regression the design must keep closed: a premature `delivered` without evidence (a prior premature-delivery incident), guarded by `deliver_gate.sh`.
 
 ## Context
 
@@ -47,7 +47,7 @@ Status of facts: anchors below are *verified* against `main` unless marked *assu
 ### Alternatives rejected
 
 - New skill (`/support-run`): rejected, duplicates the gate entrypoint and splits one lifecycle across two skills.
-- Replace the 12 verbs with `run`: rejected, `audit`, `sweep` and `close-support-issue` depend on them standalone.
+- Replace the 13 verbs with `run`: rejected, `audit`, `sweep` and `close-support-issue` depend on them standalone.
 - Name it `drive`: rejected, collides with `/drive`, which `run` calls.
 - Let `run` post the task-tracking comment: rejected, leaks internal ids and titles (T20261028-392844).
 - Auto-create tasks without dedup: rejected, `source-url:` dedup prevents duplicate tasks on re-entry.
@@ -64,7 +64,7 @@ Status of facts: anchors below are *verified* against `main` unless marked *assu
 
 - Never automated, no flag overrides: `accept`, `reject`, close, `sweep --apply`; `run` never reads `SUPPORT_TEAM_LOGINS` nor passes `--actor`.
 - No self-reported delivery (no `--force`); no direct `labels.sh apply/toggle`; all label writes via `transition.sh`.
-- Bypass regression tests are part of the final sub-task: a static check that no `run` code path calls `labels.sh` directly, `accept` is unreachable, and the synxdb-support#21 timeline is blocked.
+- Bypass regression tests are part of the final sub-task: a static check that no `run` code path calls `labels.sh` directly, `accept` is unreachable, and the a prior premature-delivery incident timeline is blocked.
 
 ### Background-job contract
 
@@ -92,4 +92,4 @@ Status of facts: anchors below are *verified* against `main` unless marked *assu
 
 - [ ] The tracking task T20261211-267410 clears `design-score/scripts/score.sh` (>= 70); this doc is its deliverable.
 - [ ] Every sub-task file links this doc: `dev/TODO/T20261211-*-customer-support-run-*.md` (grep for `customer-support-run-design.md`).
-- [ ] Sanitized: no real customer or issue names, checked by `grep -n "synxdb-support#" dev/docs/customer-support-run-design.md` showing only the generic regression reference.
+- [ ] Sanitized: `grep -n "synxdb-support#" dev/docs/customer-support-run-design.md` returns nothing.
