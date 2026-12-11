@@ -9,7 +9,7 @@
 #   repos.sh list [--json] [--fresh]
 #   repos.sh paths
 #   repos.sh resolve [query] [--any]    (exit 0 one | 2 usage | 3 ambiguous | 4 none | 5 refused | 6 malformed)
-#   repos.sh switch [<query>|--clear]   set (or clear) the active-repo pointer; never changes directory
+#   repos.sh switch [<query>|--clear|--reset|-]   set (or clear) the working-repo pointer; never changes directory
 #   repos.sh active                     show the pointer
 #
 # Files (both honour CLAUDE_CONFIG_DIR, default ~/.claude):
@@ -556,16 +556,29 @@ function repos-paths() {
 # repos-switch [<query> | --clear] — point ccxp's backlog/queue lookups at another
 # clone (T20261209-117117). It never changes directory and never touches the
 # repo: the only write is the pointer file (_repos/active.sh). No query or
-# --clear resets to the cwd repo; naming the cwd repo also resets (it is the default).
+# --clear (aliases: --reset, -) resets to the cwd repo; naming the cwd repo also
+# resets (it is the default). Output is one line: "working repo: <slug> (<path>)".
+# A name that matches nothing triggers one scan (remembered roots plus the parent
+# folder of the current repo) and one retry before "no match" is reported.
 function repos-switch() {
-  local q="$*" out rc=0 path top
-  if [ -z "$q" ] || [ "$q" = "--clear" ]; then
+  local q="$*" out rc=0 path top slug
+  if [ -z "$q" ] || [ "$q" = "--clear" ] || [ "$q" = "--reset" ] || [ "$q" = "-" ]; then
     active-clear
     top="$(repos-toplevel)"
     printf 'Active repo cleared; lookups use the current repo%s.\n' "${top:+ ($top)}"
     return 0
   fi
-  out="$(repo-resolve --repo "$q")" || rc=$?
+  local err
+  err="$(mktemp)" || return 2
+  out="$(repo-resolve --repo "$q" 2>"$err")" || rc=$?
+  if [ "$rc" -ne 4 ]; then cat "$err" >&2; fi
+  rm -f "$err"
+  if [ "$rc" -eq 4 ]; then
+    # Not registered: refresh the registry once (read-only toward every repo), retry once.
+    repos-scan >/dev/null 2>&1 || true
+    rc=0
+    out="$(repo-resolve --repo "$q")" || rc=$?
+  fi
   if [ "$rc" -eq 3 ]; then
     local cp cn cs f
     while IFS="$(printf '\t')" read -r cp cn cs; do
@@ -583,8 +596,8 @@ function repos-switch() {
     return 0
   fi
   active-set "$path" || return $?
-  printf 'Active repo: %s\n' "$path"
-  printf 'Backlog and queue lookups (HUD queue cell, /todo list and next, /stage, /top and /bottom dry runs, the dispatcher) now read it. The working directory did not change; nothing was checked out. /repo switch --clear resets.\n'
+  slug="$(repos-slug "$path")"
+  printf 'working repo: %s (%s)\n' "${slug:-$(basename "$path")}" "$path"
 }
 
 # repos-active — show the pointer (bare /repo also ends its list with it).
@@ -620,7 +633,7 @@ Usage:
   repos.sh list [--json] [--fresh]
   repos.sh paths
   repos.sh resolve [query] [--any]
-  repos.sh switch [<query>|--clear]
+  repos.sh switch [<query>|--clear|--reset|-]
   repos.sh active
 EOF
 }

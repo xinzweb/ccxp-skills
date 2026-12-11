@@ -27,9 +27,9 @@ Commands are shown relative to the plugin root; skills call them as `<skills-roo
   - Paths must be a registered repo (or one of its worktrees or subfolders); `--any` accepts any git work tree. The `$PWD` fallback needs `dev/TODO/` unless `--any`.
   - Exit: 0 one repo | 2 usage or not in a git repo | 3 ambiguous (candidate lines on stdout) | 4 no match | 5 refused | 6 malformed registry.
   - Never mutates and never `cd`s.
-- `bash _repos/repos.sh switch [<query>|--clear]`
-  - Resolves like above and writes the **active repo** pointer; prints `Active repo: <path>`. Never changes directory, never checks out or fetches.
-  - No query or `--clear`: removes the pointer. Naming the cwd repo also removes it (that is the default).
+- `bash _repos/repos.sh switch [<query>|--reset|--clear|-]`
+  - Resolves like above and writes the **active repo** pointer; prints one line `working repo: <slug> (<path>)`. A name with no match first runs one scan (remembered roots plus the parent folder of the cwd repo) and retries once. Never changes directory, never checks out or fetches.
+  - No query, `--clear`, `--reset` or `-`: removes the pointer. Naming the cwd repo also removes it (that is the default).
 - `bash _repos/repos.sh active`: prints the pointer, or `none`.
 - `_repos/active.sh` (`get | set <path> | clear | file`, sourceable): the one reader/writer of the pointer.
   - File: `${CCXP_ACTIVE_REPO_FILE:-<profile dir>/state/ccxp-active-repo}`, one absolute path, mode 600, written with temp + mv.

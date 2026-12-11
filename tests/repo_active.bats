@@ -166,4 +166,6 @@ setup() {
   grep -q 'Active repo' "$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
   grep -q 'ccxp-active-repo' "$REPO_ROOT/repo/SKILL.md"
   ! grep -q 'print the `/cd` line' "$REPO_ROOT/repo/SKILL.md"
+  ! grep -q 'prints the `/cd` line' "$REPO_ROOT/dev/guidelines.md"
+  ! grep -q 'prints the `/cd` line' "$REPO_ROOT/repo-conventions/templates/guidelines.md"
 }

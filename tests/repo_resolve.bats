@@ -175,12 +175,12 @@ fixture() {
   [ "$output" = "$ROOT/other" ]
 }
 
-@test "switch sets the active pointer and prints it on its own first line" {
+@test "switch sets the active pointer and prints one confirmation line" {
   fixture
+  git -C "$ROOT/synx-data-labs" remote add origin git@host:Org/synx-data-labs.git
   run bash "$REPOS" switch sdl
   [ "$status" -eq 0 ]
-  [ "$(printf '%s\n' "$output" | sed -n 1p)" = "Active repo: $ROOT/synx-data-labs" ]
-  [[ "$output" == *"working directory did not change"* ]]
+  [ "$output" = "working repo: Org/synx-data-labs ($ROOT/synx-data-labs)" ]
   [[ "$output" != *"/cd "* ]]
   [ "$(cat "$CLAUDE_CONFIG_DIR/state/ccxp-active-repo")" = "$ROOT/synx-data-labs" ]
   [ "$(ls -l "$CLAUDE_CONFIG_DIR/state/ccxp-active-repo" | cut -c1-10)" = "-rw-------" ]
@@ -196,16 +196,40 @@ fixture() {
 
 @test "switch with no match exits 4 and writes nothing; a switch never runs cd or checkout" {
   fixture
+  cd "$ROOT/other"
   run bash "$REPOS" switch zzzz
   [ "$status" -eq 4 ]
   [ ! -e "$CLAUDE_CONFIG_DIR/state/ccxp-active-repo" ]
-  cd "$ROOT/other"
   before="$(git rev-parse HEAD)"
   branch="$(git symbolic-ref --short HEAD)"
   bash "$REPOS" switch sdl >/dev/null
   [ "$(pwd -P)" = "$ROOT/other" ]
   [ "$(git rev-parse HEAD)" = "$before" ]
   [ "$(git symbolic-ref --short HEAD)" = "$branch" ]
+}
+
+@test "switch - and --reset clear the pointer like --clear" {
+  fixture
+  for arg in - --reset --clear; do
+    bash "$REPOS" switch sdl >/dev/null
+    [ -e "$CLAUDE_CONFIG_DIR/state/ccxp-active-repo" ]
+    run bash "$REPOS" switch "$arg"
+    [ "$status" -eq 0 ]
+    [[ "$output" == "Active repo cleared"* ]]
+    [ ! -e "$CLAUDE_CONFIG_DIR/state/ccxp-active-repo" ]
+  done
+}
+
+@test "switch to an unregistered repo scans the parent of the current repo and retries once" {
+  fixture
+  mkrepo "$ROOT/synxdb-team"
+  run bash "$REPOS" resolve synxdb-team
+  [ "$status" -eq 4 ]
+  cd "$ROOT/other"
+  run bash "$REPOS" switch synxdb-team
+  [ "$status" -eq 0 ]
+  [ "$output" = "working repo: synxdb-team ($ROOT/synxdb-team)" ]
+  [ "$(cat "$CLAUDE_CONFIG_DIR/state/ccxp-active-repo")" = "$ROOT/synxdb-team" ]
 }
 
 @test "switch says already here for the current repo" {
@@ -222,7 +246,7 @@ fixture() {
   bash "$REPOS" scan "$ROOT" >/dev/null
   run bash "$REPOS" switch "my repo"
   [ "$status" -eq 0 ]
-  [ "$(printf '%s\n' "$output" | sed -n 1p)" = "Active repo: $ROOT/with space/my repo" ]
+  [ "$output" = "working repo: my repo ($ROOT/with space/my repo)" ]
   [ "$(cat "$CLAUDE_CONFIG_DIR/state/ccxp-active-repo")" = "$ROOT/with space/my repo" ]
 }
 
@@ -230,7 +254,7 @@ fixture() {
   fixture
   run bash "$REPO_ROOT/repo/scripts/repo.sh" switch sdl
   [ "$status" -eq 0 ]
-  [ "$(printf '%s\n' "$output" | sed -n 1p)" = "Active repo: $ROOT/synx-data-labs" ]
+  [ "$output" = "working repo: synx-data-labs ($ROOT/synx-data-labs)" ]
   run bash "$REPO_ROOT/repo/scripts/repo.sh" active
   [ "$output" = "Active repo: $ROOT/synx-data-labs" ]
 }
