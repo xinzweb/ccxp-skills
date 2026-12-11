@@ -262,7 +262,7 @@ FIX="$BATS_TEST_DIRNAME/fixtures/distill"
 @test "equivalence: overlap, bucket, commands and tasks match the output of the former bash implementation byte for byte" {
   export CCXP_DECISIONS_FILE="$FIX/decisions.json"
   for sub in overlap bucket commands tasks; do
-    run bash "$SCRIPT" "$sub" --persona "$FIX/persona.md" --cap-file "$CAP" --today 2026-12-10 --repo "$FIX"
+    run bash "$SCRIPT" "$sub" --persona "$FIX/persona.txt" --cap-file "$CAP" --today 2026-12-10 --repo "$FIX"
     [ "$status" -eq 0 ]
     [ "$output" = "$(cat "$FIX/expected-$sub.tsv")" ]
   done
@@ -270,7 +270,7 @@ FIX="$BATS_TEST_DIRNAME/fixtures/distill"
 
 @test "overlap: a persona's unterminated last line and a tab in a section name behave as before" {
   export CCXP_DECISIONS_FILE="$FIX/decisions.json"
-  run bash "$SCRIPT" overlap --persona "$FIX/persona.md"
+  run bash "$SCRIPT" overlap --persona "$FIX/persona.txt"
   [[ "$output" != *$'d3\t13\t'* ]]                       # last line has no newline, never reached by the old read loop
   [[ "$output" == *$'d19\t8\tSlack\tposting'* ]]         # section "Slack<TAB>tab section" keeps its first field only
   [[ "$output" != *$'d9\t'*"d90"* ]]                     # word-boundary cite: d90 is not d9
@@ -279,7 +279,7 @@ FIX="$BATS_TEST_DIRNAME/fixtures/distill"
 @test "bucket: a decision text with a newline is one row, not a garbage row per line" {
   jq '.decisions[0].text = "first line\nsecond line gate"' "$FIX/decisions.json" > "$BATS_TEST_TMPDIR/ml.json"
   export CCXP_DECISIONS_FILE="$BATS_TEST_TMPDIR/ml.json"
-  run bash "$SCRIPT" bucket --persona "$FIX/persona.md"
+  run bash "$SCRIPT" bucket --persona "$FIX/persona.txt"
   [ "$status" -eq 0 ]
   [ "$(printf '%s\n' "$output" | wc -l | tr -d ' ')" -eq "$(jq '[.decisions[] | select(.status == "active")] | length' "$CCXP_DECISIONS_FILE")" ]
 }
