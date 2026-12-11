@@ -1,11 +1,11 @@
 ---
-status: In Progress
+status: Done
 scheduled: 2026-10-12
 estimation: 2
 source: T20260923-292618 survey
 related: T20260923-292618
-claimed_by: cc1-9f320372:cfee2880697ef807
-claimed_role: interactive
+claimed_by:
+claimed_role:
 ---
 
 # T20261001-995405: Scope a native replacement for the `superpowers:verification-before-completion` hard gate (no ready mattpocock equivalent)
@@ -80,16 +80,44 @@ claimed_role: interactive
   "decided to keep" (if (b)).
 - **Alternatives rejected**: none yet — that's this task's job once worked.
 
+## Research findings
+
+Verified 2026-12-11 against `drive/SKILL.md:383-385` (Phase 3.6), `drive/SKILL.md:526` (Phase 7.0), `drive/SKILL.md:537` (audit block line), `address-pr/SKILL.md:157` (pre-gate). Siblings already landed native `tdd` and `diagnosing-bugs` (this repo, `tdd/`, `diagnosing-bugs/`).
+
+| Site | What the gate does today | (a) native checklist | (b) keep superpowers | (c) design-score / quality-probe |
+|---|---|---|---|---|
+| `drive` 3.6 (pre-PR) | challenge "I'm done": untested assumptions, edge cases | fits: short checklist keyed to change kind | works, keeps a plugin dependency | no: scores doc structure / code metrics, not completion claims |
+| `drive` 7.0 (post-merge) | merged-on-main sweep (follow-up PRs, issue close, unchecked criteria) | fits, and the items are already ccxp-specific | works but the generic skill knows none of these items | no |
+| `address-pr` 2.a (every loop) | question the green-light script's verdict (skipped jobs, drift between PR body and diff, post-merge dispatch needs) | fits, repo-specific by nature | works | no |
+
+- Maintainer preference recorded in the parent survey T20260923-292618 (`dev/JOURNAL/2026-10-01-T20260923-292618-retire-superpowers-dependency-survey.md:52-61`): rely more on ccxp-native mechanisms, replace with vendored/native prose where no equivalent exists. Both siblings followed it. That settles the choice; no open owner decision remains.
+- (c) rejected: both tools are measurement, not an assumption challenger (task `## Solution` item 3, confirmed above).
+- (b) rejected: every gate here is ccxp-specific in content (the 7.0 sweep, the `pre-merge-check.sh` cross-check), so the generic superpowers text adds a dependency without adding coverage, and it is the last `superpowers` gate left besides `receiving-code-review`.
+- **Decision: (a)**, a native `verification-before-completion` skill in this repo (name kept so `/retro` Phase 4c grep and audit-block wording stay stable, with namespace `ccxp-skills:`), with three scoped modes (pre-PR, post-merge, PR-loop) that each carry the concrete checks above, then swap the three call sites and the audit-block line. Prototype is the follow-up task's first step; fall back to (b) for any site where the prototype does not beat the generic gate.
+
 ## Test plan
 
-- [ ] Candidate approaches (a)/(b)/(c) each evaluated against the 3 call
-      sites' actual current wording
-- [ ] A decision recorded with rationale
+- [x] Candidate approaches (a)/(b)/(c) each evaluated against the 3 call
+      sites' actual current wording (`## Research findings` table above)
+- [x] A decision recorded with rationale (`## Research findings`, Decision: (a))
 
 ## Done criteria
 
-- [ ] Decision recorded in this task's `## Research findings` /
-      `## Closed` section
-- [ ] If (a) is chosen: an implementation follow-up task filed
-- [ ] If (b) is chosen: no further action needed — `superpowers` dependency
+- [x] Decision recorded in this task's `## Research findings` /
+      `## Closed` section (this file, `## Research findings` Decision bullet)
+- [x] If (a) is chosen: an implementation follow-up task filed (T20261211-119141, `dev/TODO/T20261211-119141-native-verification-before-completion-skill.md`)
+- [x] If (b) is chosen (n/a, (a) chosen): no further action needed — `superpowers` dependency
       retained for this one gate, documented as a deliberate choice
+
+## Closed (2026-12-11)
+
+- Scoping delivered in this PR: `## Research findings` compares (a)/(b)/(c) per call site; decision (a), native skill. No open owner decision: the parent survey records the maintainer preference for ccxp-native mechanisms (T20260923-292618 journal lines 52-61), and the `tdd`/`diagnosing-bugs` siblings followed it.
+- Follow-up filed: T20261211-119141 (implementation, staged at the front of the queue).
+- Not exercised: no prototype was built (the task said "pending a prototype"; that is the follow-up's first step with a per-site fallback to (b)).
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no, docs-class (research)
+- Verification (`superpowers:verification-before-completion`): partial, structural checks run before PR
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, didn't get stuck
+- Receiving code review (`superpowers:receiving-code-review`): n/a, clean review
