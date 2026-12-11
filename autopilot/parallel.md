@@ -20,7 +20,7 @@ The cycles are independent: each has its own clone, claim, ledger row and report
 - Lowering `max_dop` never stops a running cycle: the extra slots finish and are not refilled.
 - State: `slots` = `{"<n>": {task, since}}`; `busy_since`/`current_task` mirror the oldest running slot; a mark older than 3 h is a crashed cycle.
 - Finish: `busy off --slot <N>` and `record <outcome> <merged> <task> "<reason>" --slot <N>` free that slot only (default slot 1); with several cycles finishing close together handle one completely (classify, `hold-report`, `record`) before the next: state writes are locked. The wake timer is one global value, the latest write wins and free slots wait for it. A `ScheduleWakeup` from a finishing cycle is harmless while others run: the state decides whether a wake dispatches.
-- `pickable` ignores tasks in flight in another slot (and tasks `Blocked by` one); `drift` only counts while no slot is running a cycle.
+- `pickable` ignores tasks in flight in another slot (and dependants whose only free leaf it is); `drift` only counts while no slot is running a cycle.
 - Slot numbers are 1 to `max_dop`; a free slot is a number up to `max_dop` that `autopilot-state.sh slots` does not list.
 
 ## Quota steering (opt-in)

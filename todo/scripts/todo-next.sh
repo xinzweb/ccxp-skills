@@ -10,8 +10,10 @@
 #
 #   todo-next.sh [--skip-gated] [--check] [--exclude T<id>[,T<id>...]] [--nth N] [--here] [--when W]
 #                [--tier N[,N...]] [--ids]
-#     --skip-gated  also skip gated tasks (a
-#                   `Blocked by` status only; see todo-gated in _lib.sh). Used by
+#     --skip-gated  also skip gated tasks (a non-empty `needs:` list, or a typed/prose
+#                   `Blocked by` wait; see todo-gated in _lib.sh) and, for a task with open
+#                   dependencies, list its first free open leaf instead (todo-deps.sh leaf;
+#                   a task whose leaves are all unavailable is passed over). Used by
 #                   /drive's auto-pick; the default listing still shows them.
 #     --check       print nothing; exit 0 when at least one task would be listed,
 #                   1 when none
@@ -103,7 +105,7 @@ function todo-next-main() {
     total_entries=$((total_entries+1))
   done
 
-  local parsed id relpath title task_file status claim
+  local parsed id relpath title task_file status claim seen_ids=""
   for line in "${lines[@]}"; do
     parsed="$(todo-parse-queue-line "$line")" || continue
     total=$((total+1))
@@ -123,7 +125,7 @@ function todo-next-main() {
     if [ "$dim_filter" = 1 ]; then
       case $'\n'"$dim_ids"$'\n' in *$'\n'"$id"$'\n'*) : ;; *) continue ;; esac
     fi
-    if [ "$skip_gated" = 1 ] && todo-gated "$status"; then continue; fi
+    if [ "$skip_gated" = 1 ] && todo-gated "$status" "$task_file"; then continue; fi
     if [ -n "$exclude" ]; then
       case "$exclude" in *",$id,"*) continue ;; esac
       if [[ "$status" =~ ^Blocked\ by\ (T[0-9-]+) ]]; then
@@ -137,10 +139,28 @@ function todo-next-main() {
 
     if [ "$ids" = 1 ]; then printf '%s\t%s\n' "$id" "$(todo-tier "$task_file")"; continue; fi
 
+    # Auto-pick works the first free open leaf of the task's dependency chain (epic E3,
+    # T20261124-112157), never the dependant itself; none free (all held, claimed by a live
+    # peer, needing a human, or a cycle) means pass over it, writing nothing.
+    if [ "$skip_gated" = 1 ]; then
+      local leaf goal="$id"
+      leaf="$(bash "$TODO_SCRIPTS_DIR/todo-deps.sh" leaf "$id" --exclude "${exclude#,}" --dir "$TODO_QUEUE_DIR/dev/TODO" 2>/dev/null)" || continue
+      if [ -n "$leaf" ] && [ "$leaf" != "$id" ]; then
+        id="$leaf"
+        task_file="$(compgen -G "$TODO_QUEUE_DIR/dev/TODO/${id}-*.md" | head -1)"
+        status="$(todo-fm-get "$task_file" status)"
+        title="$(grep -m1 '^# ' "$task_file" | sed -E 's/^# T[0-9-]+:[[:space:]]*//')"
+        title="$title (first open leaf of $goal)"
+      fi
+    fi
+
+    # a leaf listed for a dependant is not listed again at its own queue slot
+    case " $seen_ids " in *" $id "*) continue ;; esac
     claim="$(todo-claim-state "$id" "$TODO_LIB_REPO_ROOT")"
     case "$claim" in
       peer:*) continue ;;
     esac
+    seen_ids="$seen_ids $id"
 
     picked=$((picked+1))
     if [ "$nth" -gt 0 ]; then

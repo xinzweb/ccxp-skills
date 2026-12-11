@@ -26,6 +26,14 @@
 #                                                 Only open tasks (a file in DIR) are walked; ids with no
 #                                                 file are done and omitted. Legacy `Blocked by` is read
 #                                                 through the same compat reader. Read-only.
+#   todo-deps.sh leaf T<id> [--exclude T<a>,T<b>] [--dir DIR]
+#                                                 the dependency auto-pick and /autopilot work for T<id>: the
+#                                                 first open leaf of its chain that is free (not excluded, not
+#                                                 Done/Parked, not gated by `needs:` or a typed wait, not held
+#                                                 by a live peer). A task with no open dependencies prints itself.
+#                                                 Exit 1 and prints nothing when every leaf is unavailable (or
+#                                                 the chain is a cycle or past the depth cap): the caller moves
+#                                                 on, nothing is written. Read-only.
 #   todo-deps.sh tree [--json] [--dir DIR]        every task that has open dependencies, one line each:
 #                                                 `T<id>[status] <- T<dep>, T<dep>`. Read-only.
 #   --json (chain, tree)                          machine output for the HUD.
@@ -172,6 +180,35 @@ function _todo-chain-render-cycle() {
   printf '%s' "$out"
 }
 
+# First free open leaf of <goal>'s chain (see the usage header). $3 = comma list of excluded ids.
+function todo-deps-leaf() {
+  local goal="$1" dir="$2" excl=",${3:-}," rc=1
+  [ -n "$(_todo-chain-file "$goal" "$dir")" ] || { echo "todo-deps.sh: no open task $goal in $dir" >&2; return 1; }
+  TODO_CHAIN_CACHE="$(mktemp)"
+  _todo-deps-leaf-run "$goal" "$dir" "$excl" && rc=0
+  rm -f "$TODO_CHAIN_CACHE"; TODO_CHAIN_CACHE=""
+  return "$rc"
+}
+
+function _todo-deps-leaf-run() {
+  local goal="$1" dir="$2" excl="$3" ids kind last node st cl f
+  if [ -z "$(_todo-chain-open-deps "$goal" "$dir")" ]; then printf '%s\n' "$goal"; return 0; fi
+  while IFS=$'\t' read -r ids kind; do
+    [ "$kind" = leaf ] || continue
+    last="${ids##* }"
+    case "$excl" in *",$last,"*) continue ;; esac
+    node="$(_todo-chain-node "$last" "$dir")"
+    st="${node%%$'\t'*}"; cl="${node#*$'\t'}"
+    case "$st" in Done*|Revisit*|Parked*) continue ;; esac
+    f="$(_todo-chain-file "$last" "$dir")"
+    todo-gated "$st" "$f" && continue
+    [ "$(todo-task-type "$f")" = "event" ] && continue
+    case "$cl" in peer:*) continue ;; esac
+    printf '%s\n' "$last"; return 0
+  done <<< "$(_todo-chain-walk "$goal" "$dir" "" 0)"
+  return 1
+}
+
 function todo-deps-tree() {
   local dir="$1" json="$2" f id deps st rows="" d line
   for f in "$dir"/T*.md; do
@@ -195,12 +232,13 @@ function todo-deps-tree() {
 
 function todo-deps-main() {
   local cmd="${1:-}"; shift || true
-  local root="${TODO_QUEUE_DIR:-.}" dirs=() dry=() id="" json=0
+  local root="${TODO_QUEUE_DIR:-.}" dirs=() dry=() id="" json=0 excl=""
   while [ $# -gt 0 ]; do
     case "$1" in
       --dir) dirs+=("$2"); shift 2 ;;
       --dry-run) dry=(--dry-run); shift ;;
       --json) json=1; shift ;;
+      --exclude) [ $# -ge 2 ] || { echo "todo-deps.sh: --exclude needs a comma list of task ids" >&2; return 2; }; excl="$2"; shift 2 ;;
       -*) echo "todo-deps.sh: unknown flag $1" >&2; return 2 ;;
       *) id="$1"; shift ;;
     esac
@@ -216,6 +254,11 @@ function todo-deps-main() {
       [ "${#dirs[@]}" -gt 0 ] || dirs=("$root/dev/TODO")
       todo-deps-chain "$id" "${dirs[0]}" "$json"
       ;;
+    leaf)
+      [ -n "$id" ] || { echo "usage: todo-deps.sh leaf T<id> [--exclude T<a>,T<b>] [--dir DIR]" >&2; return 2; }
+      [ "${#dirs[@]}" -gt 0 ] || dirs=("$root/dev/TODO")
+      todo-deps-leaf "$id" "${dirs[0]}" "$excl"
+      ;;
     tree)
       [ "${#dirs[@]}" -gt 0 ] || dirs=("$root/dev/TODO")
       todo-deps-tree "${dirs[0]}" "$json"
@@ -227,7 +270,7 @@ function todo-deps-main() {
       fi
       python3 -I "$TODO_DEPS_DIR/todo_deps_migrate.py" "${dry[@]+"${dry[@]}"}" "${dirs[@]}"
       ;;
-    *) echo "usage: todo-deps.sh {dependants|chain|tree|migrate} ..." >&2; return 2 ;;
+    *) echo "usage: todo-deps.sh {dependants|chain|leaf|tree|migrate} ..." >&2; return 2 ;;
   esac
 }
 

@@ -333,3 +333,31 @@ append_queue_line() {
   [[ "$output" == *"Unblocks: T20260101-000002"* ]]
   [[ "$output" == *"legacy blocks:"* ]]
 }
+
+# --- --skip-gated works the first open leaf of the dependency chain (T20261124-112157) ---
+
+@test "--skip-gated lists the first open leaf of a dependant, once, and names the goal" {
+  echo "# TODO Queue" > dev/TODO/queue.md
+  write_task T20260401-000001 "goal" "In Progress" "depends_on: [T20260401-000002]"
+  write_task T20260401-000002 "leaf" "Open"
+  write_task T20260401-000003 "other" "Open"
+  local i; for i in 1 2 3; do append_queue_line "T20260401-00000$i" "x"; done
+  run bash "$SCRIPT" --skip-gated
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"T20260401-000002 — leaf (first open leaf of T20260401-000001)"* ]]
+  [[ "$output" != *"T20260401-000001 —"* ]]
+  [ "$(grep -c 'T20260401-000002 —' <<<"$output")" = 1 ]
+  run bash "$SCRIPT" --skip-gated --exclude T20260401-000002
+  [[ "$output" != *"T20260401-000001 —"* && "$output" != *"T20260401-000002 —"* && "$output" == *"T20260401-000003"* ]]
+}
+
+@test "--skip-gated skips a task with a needs: list; the default listing still shows it" {
+  echo "# TODO Queue" > dev/TODO/queue.md
+  write_task T20260402-000001 "human" "Open" "needs: [human]"
+  write_task T20260402-000002 "free" "Open"
+  append_queue_line T20260402-000001 x; append_queue_line T20260402-000002 x
+  run bash "$SCRIPT" --skip-gated --nth 1
+  [[ "$output" == *"T20260402-000002"* && "$output" != *"T20260402-000001 —"* ]]
+  run bash "$SCRIPT"
+  [[ "$output" == *"T20260402-000001"* ]]
+}

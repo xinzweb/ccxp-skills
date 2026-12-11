@@ -895,15 +895,16 @@ ap-record() {
   echo "$notice"
 }
 
-# A `Blocked by` status is not auto-driven (prose words like SUPERVISED are not gates). The
-# definition is shared with todo-next.sh --skip-gated (todo-gated, _lib.sh).
+# A task with a `needs:` list, or a typed/prose `Blocked by` wait, is not auto-driven (a
+# `Blocked by T<id>` is a dependency now, worked through its chain; words like SUPERVISED are
+# not gates). The definition is shared with todo-next.sh --skip-gated (todo-gated, _lib.sh).
 ap-eligible() {
   local file="${1:?task file}" line
   [ -f "$file" ] || return 1
   # shellcheck source=../../todo/scripts/_lib.sh
   source "$(_ap_dir)/../../todo/scripts/_lib.sh"
   line=$(awk 'NR==1&&$0!="---"{exit} /^---$/{n++; if(n==2)exit} n==1&&/^status:/{print; exit}' "$file")
-  if todo-gated "$line"; then return 1; fi
+  if todo-gated "$line" "$file"; then return 1; fi
   return 0
 }
 
@@ -965,7 +966,7 @@ _ap_rotate() {
 
 # top [repo-root] [--nth N] [--urgent]: the id of the first (Nth) task of the tiered order: tiers 1..4
 # (--urgent: 1 and 2 only, what a reserved slot may take), each tier in queue order rotated by its cursor,
-# skipping gated tasks, tasks in flight in a busy slot (and tasks Blocked by one) and held tasks. Nothing
+# skipping gated tasks, tasks in flight in a busy slot and held tasks; a task with open dependencies yields the first free open leaf of its chain. Nothing
 # when none. With no cursor and no tiers set it is the id bare /drive picks.
 ap-top() {
   local root="" nth=1 urgent=0 tiers="1 2 3 4" t excl order="" ids all
@@ -989,10 +990,17 @@ ap-top() {
     order="$order$(printf '%s\n' "$ids" | _ap_rotate "$t" | grep -vxF -f <(printf '%s\n' "${excl//,/$'\n'}") || true)"$'\n'
   done
   # the claim check is the slow part of a scan: make it only for the candidates in order, until the Nth is free
-  local id n=0 picked=""
+  # A task with open dependencies is replaced by the first free open leaf of its chain (todo-deps.sh
+  # leaf: not held, not in flight, not claimed by a live peer, not gated); none free passes it over.
+  local id n=0 picked="" seen=" " goal
   while IFS= read -r id; do
     [[ "$id" =~ $AP_TASK_ID_RE ]] || continue
+    goal="$id"
+    id=$(bash "$(_ap_dir)/../../todo/scripts/todo-deps.sh" leaf "$goal" --exclude "$excl" --dir "$root/dev/TODO" 2>/dev/null) || continue
+    [[ "$id" =~ $AP_TASK_ID_RE ]] || continue
+    case "$seen" in *" $id "*) continue ;; esac
     case "$(cd "$root" && . "$(_ap_dir)/../../todo/scripts/_lib.sh" && todo-claim-state "$id" "$TODO_LIB_REPO_ROOT")" in peer:*) continue ;; esac
+    seen="$seen$id "
     n=$((n + 1))
     if [ "$n" -ge "$nth" ]; then picked="$id"; break; fi
   done <<< "$order"

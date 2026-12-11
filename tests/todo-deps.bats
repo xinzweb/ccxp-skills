@@ -362,3 +362,42 @@ mk() { # id status extra-frontmatter-lines
   [ "$status" -eq 0 ]
   [[ "$output" == *"first open leaf: T20260209-900001"* ]]
 }
+
+# --- leaf: what auto-pick and /autopilot work for a task (T20261124-112157) ---
+
+@test "leaf: a task with no open dependencies is its own leaf; a dependant yields the first open leaf in order" {
+  mk T20260301-000001 Open ''
+  run bash "$SCRIPT" leaf T20260301-000001 --dir "$BOARD"
+  [ "$status" -eq 0 ]; [ "$output" = T20260301-000001 ]
+  mk T20260301-000002 'In Progress' 'depends_on: [T20260301-000003, T20260301-000004]'
+  mk T20260301-000003 Open 'depends_on: [T20260301-000005]'
+  mk T20260301-000004 Open ''
+  mk T20260301-000005 Open ''
+  run bash "$SCRIPT" leaf T20260301-000002 --dir "$BOARD"
+  [ "$status" -eq 0 ]; [ "$output" = T20260301-000005 ]
+}
+
+@test "leaf: excluded, peer-claimed, needs: and Parked leaves are passed over; none free exits 1 with no output" {
+  mk T20260302-000001 'In Progress' 'depends_on: [T20260302-000002, T20260302-000003, T20260302-000004, T20260302-000005]'
+  mk T20260302-000002 Open ''
+  mk T20260302-000003 Open 'claimed_by: cc1-peerhost:deadbeef'
+  mk T20260302-000004 Open 'needs: [human]'
+  mk T20260302-000005 'Blocked by person:person-a' ''
+  run bash "$SCRIPT" leaf T20260302-000001 --exclude T20260302-000002 --dir "$BOARD"
+  [ "$status" -eq 1 ]; [ -z "$output" ]
+  run bash "$SCRIPT" leaf T20260302-000001 --dir "$BOARD"
+  [ "$status" -eq 0 ]; [ "$output" = T20260302-000002 ]
+}
+
+@test "leaf: a cycle yields none, a legacy Blocked by T status resolves like depends_on, unknown goal and bad usage fail" {
+  mk T20260303-000001 Open 'depends_on: [T20260303-000002]'
+  mk T20260303-000002 Open 'depends_on: [T20260303-000001]'
+  run bash "$SCRIPT" leaf T20260303-000001 --dir "$BOARD"
+  [ "$status" -eq 1 ]; [ -z "$output" ]
+  mk T20260304-000001 'Blocked by T20260304-000002' ''
+  mk T20260304-000002 Open ''
+  run bash "$SCRIPT" leaf T20260304-000001 --dir "$BOARD"
+  [ "$status" -eq 0 ]; [ "$output" = T20260304-000002 ]
+  run bash "$SCRIPT" leaf T20269999-000001 --dir "$BOARD"; [ "$status" -eq 1 ]
+  run bash "$SCRIPT" leaf --dir "$BOARD"; [ "$status" -eq 2 ]
+}
