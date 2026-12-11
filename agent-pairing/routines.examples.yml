@@ -4,16 +4,18 @@
 # `allow:` is honored only from the profile file, so it is deliberately absent here; see agent-pairing/rituals.md.
 # `at` and the times below must be quoted. Days and day boundaries use America/Chicago unless `tz:` is set.
 routines:
-  # Inbox: a read-only summary today. The mail-changing step (archive, label, draft replies for the owner to review;
-  # it never sends, replies, forwards or deletes) lands with T20261116-391393 and needs profile-only `allow:` grants;
-  # add its step then (the commented line below). `report: slack` plus `--no-slack` on each step gives one message.
+  # Inbox: a read-only summary, then the clean step (archive, label, draft replies for the owner to review; it never
+  # sends, replies, forwards or deletes). The clean step is unattended, so it needs `allow:` in the PROFILE file only
+  # (the repo file cannot grant it): under `routines: inbox:` in ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/ccxp-routines.yml add
+  #   allow: [gmail.label, gmail.archive, gmail.draft]
+  # Without it the step stops `needs-human`. `report: slack` plus `--no-slack` on each step gives one message.
   inbox:
-    description: Summarize the inbox (and later archive, label and draft replies for review; never sends)
+    description: Summarize the inbox, then archive, label and draft replies for review (never sends)
     schedule: {days: weekdays, at: "07:30", once_per: day}
     scope: any
     steps:
       - {skill: "/email-triage", args: "--window 24h --no-slack"}
-      # - {skill: "/email-triage", args: "--clean --window 24h --no-slack"}   # not implemented yet (T20261116-391393)
+      - {skill: "/inbox-clean", args: "--routine inbox --no-slack"}
     report: slack
   # Nightly check: ONE step whose skill does the detection itself and runs /rca (or /labrun-rca when the run has an
   # alert thread) per failed nightly run (T20261116-179192). Copy this block to enable it.

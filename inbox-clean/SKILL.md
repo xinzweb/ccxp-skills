@@ -11,7 +11,8 @@ argument-hint: "[--window all|7d|24h] [--dry-run] [--routine <name>]"
 Cleans the inbox after `/email-triage` has read it: archives noise, labels what stays, drafts replies for the owner to review. It never sends.
 
 - `IC=<skills-root>/inbox-clean/scripts/inbox-clean.sh`.
-- The script never calls Gmail; it validates the plan, names the allowed calls and keeps the undo note.
+- The script never calls Gmail; it validates the plan, names the allowed calls, keeps the undo note and prints the next search window (`window`).
+- Undo notes go to `<profile>/ccxp-inbox-clean/` (`$CLAUDE_CONFIG_DIR`, else the plugin's profile dir), created mode 700, notes mode 600; no env var is needed. Notes hold thread ids and labels only, never mail content. Older notes elsewhere (`ccxp-context/inbox-clean-undo/`) still work: `bash $IC undo <file>` takes any path.
 
 ## Argument
 
@@ -39,7 +40,7 @@ Cleans the inbox after `/email-triage` has read it: archives noise, labels what 
 
 ## Workflow
 
-1. **Read**: `search_threads` for the `bash $IC query --window <w>` string, paging until done (see "Whole-inbox runs"); classify as `/email-triage` does (notification vs actionable). Read bodies only for a thread that may need a draft; bodies never go to repo files, the journal, Slack or the plan.
+1. **Read**: `search_threads` over the `bash $IC query --window <w>` string, covering the whole window (see "Whole-inbox runs"); classify as `/email-triage` does (notification vs actionable). Read bodies only for a thread that may need a draft; bodies never go to repo files, the journal, Slack or the plan.
 2. **Decide**, one line per thread, TSV `thread_id<TAB>archive|label|draft[<TAB>label]`:
    - `archive`: notifications and newsletters. The script adds the `ccxp/archived` label first so the mail stays findable.
    - `label`: actionable threads that stay in the inbox, with a label in the `ccxp/` namespace such as `ccxp/needs-reply` (the script refuses any other label).
@@ -47,13 +48,20 @@ Cleans the inbox after `/email-triage` has read it: archives noise, labels what 
    - When unsure, leave the thread alone.
 3. **Plan**: pipe the TSV to `bash $IC plan [--dry-run] [--routine <name>]`. Exit 4 means a refused action, 5 a missing capability: fix the plan, never work around it. Without `--dry-run` it prints `undo=<file>`; no Gmail call before that line.
 4. **Apply**: make the printed calls in order, exactly as printed. The draft gets the `ccxp/draft-for-review` label right after `create_draft`.
-5. **Report** (Slack through `/slack` unless `--no-slack`): counts per action, the draft threads as Gmail links, and the undo file path. No subjects of sensitive mail, no body text.
+5. **Report** (Slack through `/slack` unless `--no-slack`): counts per action, the draft threads as Gmail links, the undo file path, and **whether coverage was complete** (`coverage=complete|incomplete reason=...` from `plan --windows`, or "paged to the end" when `nextPageToken` was used). Never report a partial read as the whole inbox. No subjects of sensitive mail, no body text.
 6. **Undo**: `bash $IC undo <file>` prints the reverse calls; drafts are listed for removal by hand.
 
 ## Whole-inbox runs
 
 - Expected size: the default sweep can be thousands of threads (a long-lived inbox is 1,000-10,000+). Expect minutes of read time and, with an unattended run, a long one; use `--window 7d` for a quick pass.
-- Paging: call `search_threads` with the query, then repeat with the returned `nextPageToken` as `pageToken` until none comes back. Never stop at the first page; count the threads seen and report the total.
+- Coverage by date windows (the Gmail connector may return no `nextPageToken`, so one query returns only a page, about 100 threads, and the rest is silently missed):
+  - Ask for the first window: `bash $IC window` prints `window<TAB>A<TAB>B<TAB>in:inbox after:A before:B` (epoch seconds, newest first). Search that query.
+  - Count the threads returned. Pass the window and its count back: `bash $IC window --last A B <count>` prints the next window. A count at the page cap (`--cap`, default 100) makes it retry the newest half of the same window; an accepted window moves to the older neighbour; an empty one doubles the span.
+  - `done` means the walk reached the oldest possible date (`--floor <epoch>` when the oldest inbox thread is known). `stuck` (exit 3) means one hour still hits the cap: page that hour with `nextPageToken` if it exists, else log the window as `capped`.
+  - Log each accepted window as a line `A<TAB>B<TAB>count<TAB>ok` (or `capped`) in a scratch file outside the repo, and pass it to the single `plan --windows <file>`: it keeps a copy next to the undo note and prints `coverage=complete|incomplete reason=...`.
+  - If a search does return `nextPageToken`, use it inside a window (`pageToken` until none) and count all pages as that window's count; a window is then never halved for the cap.
+  - A thread that falls in two windows is planned once; `plan` drops the repeat.
+  - Count the threads seen and report the total with the coverage line.
 - Classify page by page, keep one growing TSV, and do not call `plan` per page: pipe the whole TSV to a single `plan` so a run keeps exactly one undo note (`undo-<epoch>-<pid>.tsv`).
 - No per-run cap exists in the script and none is added; the plan is validated line by line. Apply the printed calls in order; with thousands of calls, work in the printed order and report any call that failed rather than skipping it silently.
 - Read bodies only for the few threads that may need a draft; a notification is classified from sender, subject and snippet.

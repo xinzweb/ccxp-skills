@@ -7,12 +7,16 @@
 #   tools                              the connector tools the skill may call, with the capability each needs
 #   check-tool <tool>                  exit 0 allowed; 4 never grantable (send, reply, forward, trash, spam, delete); 1 unknown
 #   query [--window all|<N>h|<N>d|<N>m|<N>y]       the search_threads query; no --window = all (whole inbox, no date filter)
-#   plan [--dry-run] [--routine R] [--repo DIR]   TSV on stdin (thread_id, archive|label|draft, [label]) -> ordered calls
+#   window [--cap N] [--now E] [--floor E] [--last A B COUNT]   next date window to search (epoch seconds), newest first; see ic-window
+#   coverage <windows-file> [--floor E]   windows log (A<TAB>B<TAB>count<TAB>ok|capped per line) -> coverage=complete|incomplete
+#   plan [--dry-run] [--routine R] [--repo DIR] [--windows FILE]   TSV on stdin (thread_id, archive|label|draft, [label]) -> ordered calls
 #   undo <file>                        the calls that reverse an undo note (archive, label); drafts are listed for hand removal
 #
 # Capabilities (gmail.label, gmail.archive, gmail.draft) are checked only when --routine names a routine, and only
 # from the machine-local profile file (run-routine.sh allowed). An interactive run has the user present and checks none.
-# Undo notes: ${CCXP_INBOX_CLEAN_DIR:-<profile dir>/ccxp-inbox-clean}/undo-<epoch>.tsv (action, thread id, label; never mail text).
+# Undo notes: ${CCXP_INBOX_CLEAN_DIR:-<profile dir>/ccxp-inbox-clean}/undo-<epoch>-<pid>.tsv (action, thread id, label; never mail text).
+# <profile dir> is $CCXP_PROFILE_DIR, else _session/profile-dir.sh (CLAUDE_CONFIG_DIR); the dir is created mode 700, notes mode 600.
+# CCXP_INBOX_CLEAN_DIR is a test override only; no env var is needed.
 set -euo pipefail
 
 _IC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -56,24 +60,98 @@ function ic-query() {
   esac
 }
 
+# Whole-inbox coverage by date windows (T20261211-580051). Gmail search_threads may return no nextPageToken, so the read
+# step slices the inbox into `after:<A> before:<B>` windows (epoch seconds), newest first. Stateless: pass the last window
+# and its thread count, get the next window.
+#   count >= cap  -> the window overflowed: retry its newest half (same B); at the minimum span (1h) print `stuck`, exit 3
+#   count <  cap  -> accept it; next window is [A - span, A); an empty window doubles the span (max 366d)
+#   B <= floor    -> `done` (the floor is the oldest date a Gmail inbox can hold; pass --floor <epoch of the oldest thread> if known)
+# Output: `window<TAB>A<TAB>B<TAB>query` | `done` | `stuck<TAB>A<TAB>B`
+IC_FLOOR=1072915200       # 2004-01-01, before Gmail existed
+IC_MIN_SPAN=3600
+IC_MAX_SPAN=31622400
+IC_INIT_SPAN=2592000      # 30 days
+function ic-window() {
+  local cap=100 now floor="$IC_FLOOR" a="" b="" count="" span A B v
+  now="$(date +%s)"
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --cap) cap="${2:?--cap needs a value}"; shift 2 ;;
+      --now) now="${2:?--now needs an epoch}"; shift 2 ;;
+      --floor) floor="${2:?--floor needs an epoch}"; shift 2 ;;
+      --last) a="${2:?--last needs A B COUNT}"; b="${3:?--last needs A B COUNT}"; count="${4:?--last needs A B COUNT}"; shift 4 ;;
+      *) ic-die "window: unknown argument '$1'"; return ;;
+    esac
+  done
+  for v in "$cap" "$now" "$floor" "$a" "$b" "$count"; do
+    [[ -z "$v" || "$v" =~ ^[0-9]+$ ]] || { ic-die "window: numbers only, got '$v'"; return; }
+  done
+  (( cap > 0 )) || { ic-die "window: --cap must be positive"; return; }
+  if [ -z "$a" ]; then
+    B=$((now + 1)); span=$IC_INIT_SPAN
+  else
+    (( b > a )) || { ic-die "window: --last needs B greater than A"; return; }
+    span=$((b - a))
+    if (( count >= cap )); then
+      if (( span <= IC_MIN_SPAN )); then printf 'stuck\t%s\t%s\n' "$a" "$b"; return 3; fi
+      B=$b; span=$((span / 2)); (( span >= IC_MIN_SPAN )) || span=$IC_MIN_SPAN
+    else
+      B=$a
+      if (( count == 0 )); then span=$((span * 2)); (( span <= IC_MAX_SPAN )) || span=$IC_MAX_SPAN; fi
+    fi
+  fi
+  if (( B <= floor )); then echo done; return 0; fi
+  A=$((B - span)); (( A >= floor )) || A=$floor
+  printf 'window\t%s\t%s\tin:inbox after:%s before:%s\n' "$A" "$B" "$A" "$B"
+}
+
+# coverage <file>: lines `A<TAB>B<TAB>count<TAB>ok|capped`, newest first. Complete = every window ok, each B equal to the
+# previous window's A (no gap), and the last A at or below the floor (--floor E, default the Gmail floor).
+function ic-coverage() {
+  local file="${1:?coverage needs a windows file}" floor="$IC_FLOOR" a b count st prev="" n=0 total=0 last=""
+  shift
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --floor) floor="${2:?--floor needs an epoch}"; shift 2 ;;
+      *) ic-die "coverage: unknown argument '$1'"; return ;;
+    esac
+  done
+  [ -r "$file" ] || { IC_RC=3 ic-die "cannot read $file"; return; }
+  while IFS=$'\t' read -r a b count st || [ -n "${a:-}" ]; do
+    [ -n "$a" ] || continue
+    [[ "$a" =~ ^[0-9]+$ && "$b" =~ ^[0-9]+$ && "$count" =~ ^[0-9]+$ ]] || { IC_RC=4 ic-die "bad windows line"; return; }
+    n=$((n + 1)); total=$((total + count))
+    if [ "$st" != ok ]; then echo "coverage=incomplete reason=window-$a-$b-${st:-missing} windows=$n threads=$total"; return 1; fi
+    if [ -n "$prev" ] && [ "$b" != "$prev" ]; then echo "coverage=incomplete reason=gap-before-$b windows=$n threads=$total"; return 1; fi
+    prev="$a"; last="$a"
+  done <"$file"
+  (( n > 0 )) || { echo "coverage=incomplete reason=no-windows windows=0 threads=0"; return 1; }
+  if (( last > floor )); then echo "coverage=incomplete reason=stopped-at-$last windows=$n threads=$total"; return 1; fi
+  echo "coverage=complete windows=$n threads=$total"
+}
+
 function ic-plan() {
-  local dry=0 routine="" repo="." profile_dir line n=0 k=0 tid action arg cap
+  local dry=0 routine="" repo="." profile_dir line n=0 k=0 tid action arg cap windows="" cov=""
   while [ $# -gt 0 ]; do
     case "$1" in
       --dry-run) dry=1; shift ;;
       --routine) routine="${2:?--routine needs a name}"; shift 2 ;;
       --repo) repo="${2:?--repo needs a dir}"; shift 2 ;;
+      --windows) windows="${2:?--windows needs a file}"; shift 2 ;;
       *) ic-die "plan: unknown argument '$1'"; return ;;
     esac
   done
   [ "${CCXP_CRON_MODE:-}" != 1 ] || [ -n "$routine" ] || { IC_RC=5 ic-die "unattended run (CCXP_CRON_MODE=1) needs --routine"; return; }
   local -a labels=() archives=() drafts=() undo=()
-  local has_label=" " seen_cap=" "   # space-delimited sets (no bash 4 associative arrays: stock macOS bash is 3.2)
+  local has_label=" " seen_cap=" " seen_tid=" "   # space-delimited sets (no bash 4 associative arrays: stock macOS bash is 3.2)
   while IFS=$'\t' read -r tid action arg || [ -n "${tid:-}" ]; do
     n=$((n + 1))
     [ -n "$tid" ] || continue
-    k=$((k + 1))
     [[ "$tid" =~ ^[0-9a-f]{6,32}$ ]] || { IC_RC=4 ic-die "line $n: bad thread id"; return; }
+    # a thread seen in two adjacent windows is planned once (first line wins)
+    [[ "$seen_tid" == *" $tid "* ]] && continue
+    seen_tid="$seen_tid$tid "
+    k=$((k + 1))
     case "$action" in
       label)
         # only the skill's own ccxp/ namespace: system labels (INBOX, TRASH, SPAM, CATEGORY_*, any case) can never match
@@ -93,6 +171,7 @@ function ic-plan() {
       bash "$runner" --repo "$repo" allowed "$routine" "$cap" || { IC_RC=5 ic-die "routine '$routine' lacks $cap (profile file only)"; return; }
     done
   fi
+  if [ -n "$windows" ]; then cov="$(ic-coverage "$windows")" || [ -n "$cov" ] || return; fi   # incomplete is reported, not refused
   local pfx=""; (( dry )) && pfx="DRY-RUN "
   local -a calls=()
   for line in ${labels[@]+"${labels[@]}"}; do
@@ -108,15 +187,29 @@ function ic-plan() {
   done
   if (( ! dry )); then
     # the undo note is written before any call is printed: no note, no call
-    profile_dir="${CCXP_INBOX_CLEAN_DIR:-${CCXP_PROFILE_DIR:+$CCXP_PROFILE_DIR/ccxp-inbox-clean}}"
-    [ -n "$profile_dir" ] || { IC_RC=3 ic-die "no undo dir (set CCXP_INBOX_CLEAN_DIR); make no call without an undo note"; return; }
+    profile_dir="${CCXP_INBOX_CLEAN_DIR:-}"
+    if [ -z "$profile_dir" ]; then
+      profile_dir="${CCXP_PROFILE_DIR:-}"
+      if [ -z "$profile_dir" ] && [ -r "$_IC_DIR/../../_session/profile-dir.sh" ]; then
+        # shellcheck source=/dev/null
+        . "$_IC_DIR/../../_session/profile-dir.sh"; profile_dir="${CCXP_PROFILE_DIR:-}"
+      fi
+      [ -z "$profile_dir" ] || profile_dir="$profile_dir/ccxp-inbox-clean"
+    fi
+    [ -n "$profile_dir" ] || { IC_RC=3 ic-die "no profile dir; make no call without an undo note"; return; }
     umask 077
     mkdir -p "$profile_dir"
+    chmod 700 "$profile_dir"
     local file; file="$profile_dir/undo-$(date +%s)-$$.tsv"
     printf '%s\n' "${undo[@]}" >"$file"
     chmod 600 "$file"
     echo "undo=$file"
+    if [ -n "$windows" ]; then
+      cp "$windows" "${file%.tsv}.windows.tsv"; chmod 600 "${file%.tsv}.windows.tsv"   # window bounds and counts only
+      echo "windows=${file%.tsv}.windows.tsv"
+    fi
   fi
+  [ -z "$cov" ] || echo "$cov"
   printf '%s\n' "${calls[@]}"
 }
 
@@ -143,9 +236,11 @@ function inbox-clean() {
     tools) ic-tools ;;
     check-tool) ic-check-tool "$@" ;;
     query) ic-query "$@" ;;
+    window) ic-window "$@" ;;
+    coverage) ic-coverage "$@" ;;
     plan) ic-plan "$@" ;;
     undo) ic-undo "$@" ;;
-    *) echo "usage: inbox-clean.sh tools|check-tool|query|plan|undo ..." >&2; return 2 ;;
+    *) echo "usage: inbox-clean.sh tools|check-tool|query|window|coverage|plan|undo ..." >&2; return 2 ;;
   esac
 }
 
