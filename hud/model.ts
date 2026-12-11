@@ -1242,6 +1242,9 @@ export function stalledFor(ap: Autopilot, nowMs: number): number {
   return late > STALL_GRACE_SEC ? late : 0
 }
 
+/** The most RCA alert rows `/hud details` lists; the rest is summarised as `+N more`. */
+const RCA_ROWS = 10
+
 /** Width of the section label column in `/hud details`: the longest label (`AUTOPILOT`) plus one space. */
 export const DETAIL_LABEL_WIDTH = 10
 
@@ -1353,6 +1356,7 @@ function isApJob(j: { flags?: string }): boolean {
  *   SESSION  context left, subscription limit left with its reset time, the bus (name, counts, unread), last prompt (stamp and age)
  *   CLONE    repo, branch, dirty mark, claimed task (and `stale`)
  *   BUILD    CI (first; a red CI is drawn highlighted), nightly: 7-day strip and the last 30 days' green and red counts
+ *   RCA      one row per Slack failure alert of the last 7 days: run id, workflow, state, age (red when unhandled past the grace)
  *   SUPPORT  the customer-issue stats (opt-in)
  *   AUTOPILOT two lines: status (on/paused/off, max_dop and how it is used, running cycles or stalled), then progress (24h cell with the average, holds)
  *   WORK     the ledger rows WITHOUT the autopilot flag: jobs state (READY / WORKING (N)), parked, last 24h jobs
@@ -1395,6 +1399,20 @@ export function detailRows(snap: Snapshot, cfg: HudConfig, columns: number, nowM
   // BUILD: CI first (highlighted when red; only when `ci` is set and answered), the nightly right after it
   const ci = h?.ci
   section('BUILD', [cfg.ci && ci ? ciRowVariants(ci, cfg.ci.workflow, nowMs)[0]! : null, h?.nightly ? full(one('nightly', ...nightlyVariants(h.nightly, true))) : null, h?.rca ? full(one('rca', ...rcaVariants(h.rca))) : null])
+
+  // RCA: one row per Slack failure alert of the last 7 days (newest first): run id, workflow, state, age. Red when the alert is
+  // reported or unhandled past the grace (the same rule as the band cell). At most RCA_ROWS rows, then `+N more`.
+  const alerts = h?.rca?.items ?? []
+  alerts.slice(0, RCA_ROWS).forEach((a, i) => {
+    const late = (a.state === 'reported' || a.state === 'unhandled') && a.age > cfg.rcaGraceMinutes
+    const cell: Seg[] = [
+      { text: `${a.run || 'run ?'} ${a.workflow || 'workflow ?'} ` },
+      { text: a.state, ...(late ? { color: 'error', bold: true } : a.state === 'done' ? { dim: true } : {}) },
+      { text: ` (${formatAge(nowMs / 1000 - a.age * 60, nowMs)})`, dim: true },
+    ]
+    rows.push(...sectionRows(i === 0 ? 'RCA' : '', [cell], width))
+  })
+  if (alerts.length > RCA_ROWS) rows.push(...sectionRows('', [[{ text: `+${alerts.length - RCA_ROWS} more`, dim: true }]], width))
 
   // SUPPORT: the customer-issue stats (opt-in): open, not delivered, max open over 180 / 30 / 7 days
   section('SUPPORT', [h?.issues ? full(one('issues', ...issuesVariants(h.issues, true))) : null])
