@@ -93,7 +93,7 @@ cs-run-plan() {
       elif [[ "$task" == none ]]; then
         _cs-rp-out intake "no backing task (source-url dedup finds none)"
       elif [[ "$cur" == none || "$cur" == "$CS_L_NEW" ]]; then
-        _cs-rp-out triage "task exists, issue not triaged yet (label only, no task comment)"
+        _cs-rp-out triage "task exists, issue not triaged yet (tracking comment posted)"
       elif [[ "$cur" == "$CS_L_TRIAGED" ]]; then
         _cs-rp-out start "triaged with a task: claim and start"
       elif [[ "$work_done" == no ]]; then

@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# transition.sh additions for `run` (T20261211-242009): `triage --no-task-comment`
+# transition.sh additions for `run` (T20261211-242009): `triage --no-task-comment` (opt-out; default posts again, T20261211-734931)
 # and the hidden `<!-- cs-delivered -->` marker on `deliver`. Mocked gh/curl only;
 # no real issue is touched.
 
@@ -82,17 +82,6 @@ STUB
   [ "$status" -ne 0 ]
   [[ "$(cat gh-calls.log)" != *"issue comment"* ]]
   [[ "$(cat gh-calls.log)" != *"status:delivered"* ]]
-}
-
-@test "triage --task alone (default): label moves, NO comment, task never resolved (T20261028-392844)" {
-  run env GH_STUB_LABEL=status:new CS_GH="$BATS_TEST_TMPDIR/gh-stub.sh" \
-    bash "$SCRIPT" triage acme/synxdb-support 5 --task acme/x#T20261028-392844
-  [ "$status" -eq 0 ]
-  run cat gh-calls.log
-  [[ "$output" == *"--add-label status:triaged"* ]]
-  [[ "$output" != *"issue comment"* ]]
-  [[ "$output" != *"api"* ]]
-  [ ! -e body.log ]
 }
 
 @test "triage --task --task-comment --no-task-comment: no comment (no-task-comment wins)" {

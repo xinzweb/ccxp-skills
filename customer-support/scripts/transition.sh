@@ -77,12 +77,11 @@ cs-transition() {
       # together. The URL is resolved first (task_url.sh): when the task cannot
       # be resolved nothing is posted and the label does not move. Plain
       # `triage <repo> <issue>` with no --task is unchanged.
-      # T20261028-392844: a customer-readable issue must not receive the internal
-      # task id, hub path or title, so `--task` alone posts NOTHING (the link
-      # lives in the hub task file's `source-url:`). The comment is opt-in via
-      # `--task-comment`, for repos confirmed internal-only. `--no-task-comment`
-      # (T20261211-242009, always passed by `run`) wins over it. The label moves
-      # either way.
+      # T20261211-734931 (d99): /customer-support serves the internal support team
+      # only (synxdb-support issues are internal), so `--task` posts the tracking
+      # comment BY DEFAULT again, so the team sees developer updates. `--task-comment`
+      # is kept as an accepted explicit opt-in (no-op) for 7.0.0-era scripts.
+      # `--no-task-comment` opts out and wins over it. The label moves either way.
       local task_ref="" no_task_comment=0 task_comment=0
       if [[ "$subcommand" == "triage" ]]; then
         while [[ $# -gt 0 ]]; do
@@ -98,7 +97,7 @@ cs-transition() {
           return 2
         fi
       fi
-      if [[ -n "$task_ref" && "$task_comment" -eq 1 && "$no_task_comment" -eq 0 ]]; then
+      if [[ -n "$task_ref" && "$no_task_comment" -eq 0 ]]; then
         local ref="$task_ref" resolved kind url title prurl body
         resolved=$(cs-task-url "$ref" "${repo%%/*}") || return 1
         IFS=$'\037' read -r kind url title prurl <<<"$resolved"
