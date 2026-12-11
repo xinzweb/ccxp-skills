@@ -1,9 +1,12 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: owner request 2026-12-10, follow-up of T20261210-136526
 related: T20261210-136526
 description: Repoint live Synx-Data-Labs/ccxp-skills references to xinzweb/ccxp-skills, guard with a lint, release 6.15.1
+claimed_by: cc1-50ac6891:ebe6ac4cbc924367
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261210-211421: Repoint live ccxp-skills URLs to xinzweb and release 6.15.1
