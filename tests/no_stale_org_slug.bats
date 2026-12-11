@@ -6,8 +6,9 @@
 load test_helper
 
 @test "no live tracked file references the archived org repo slug" {
+  git -C "$REPO_ROOT" rev-parse --git-dir >/dev/null 2>&1 || skip "needs a git checkout"
   local old_org="Synx-Data-Labs" repo="ccxp-skills"
-  run git -C "$REPO_ROOT" grep -InIiE -- "${old_org}[/:]${repo}" -- . ':!dev/JOURNAL' ':!dev/TODO' ':!dev/PARKING'
+  run git -C "$REPO_ROOT" grep -InIiE -- "${old_org}.{0,3}${repo}" -- . ':!dev/JOURNAL' ':!dev/TODO' ':!dev/PARKING'
   [ "$status" -eq 1 ] || { echo "stale slug in live files:"; echo "$output"; false; }
 }
 
