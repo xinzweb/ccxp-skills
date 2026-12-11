@@ -26,7 +26,7 @@ scheduled: 2026-12-07
 
 ## Closed (2026-12-11)
 
-Shipped in PR #PRNUM. Main already had `preflight.sh`, `wait-pr.sh`, `verify-close.sh`, `classify-change.sh`, `cross-repo-guard.sh`, `entry-gate.sh`, `merge.sh`, `review-threads.sh` and others; this run did only what was left.
+Shipped in PR #202. Main already had `preflight.sh`, `wait-pr.sh`, `verify-close.sh`, `classify-change.sh`, `cross-repo-guard.sh`, `entry-gate.sh`, `merge.sh`, `review-threads.sh` and others; this run did only what was left.
 
 Survey (deterministic versus judgment; ranked by payoff):
 
