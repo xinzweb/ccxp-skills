@@ -3,6 +3,7 @@ status: Open
 estimation: 1
 source: Owner chat 2026-11-12
 related: T20261103-139722
+depends_on: [T20261211-414345, T20261211-106390, T20261211-419206, T20261211-412627]
 description: Configurable customer-provided rule book for the ccxp-agent plugin - config key, pending-export hook, generic renderer, dispatcher rule
 ---
 
@@ -39,5 +40,5 @@ description: Configurable customer-provided rule book for the ccxp-agent plugin 
 
 ### Notes
 
-- Umbrella: may split into the three slices at `/iterate` time; not split now.
+- Split 2026-12-11 (autopilot): slice 1 = T20261211-414345, slice 3a = T20261211-106390, slice 2 = T20261211-419206, slice 3b = T20261211-412627. This umbrella closes when all four are done.
 - Release is cut later at the owner's decision (6.4.0 candidate, MINOR: new backward-compatible capability); this task does not publish anything.
