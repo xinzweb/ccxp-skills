@@ -35,7 +35,7 @@ Status of facts: anchors below are *verified* against `main` unless marked *assu
   - work progress = task status, claim, PRs on the task branch.
   - draft approval = a private draft file plus a `.sha256` sidecar.
   - delivery done = the `delivered` label AND a bot comment with hidden marker `<!-- cs-delivered -->`.
-- Steps: intake (`/to-task`), triage (label only), claim + `start`, `/drive T<id>`, evidence (`links`, else `partner-download-url.sh`, HTTP-verify each URL), draft the customer reply to a private file, STOP for approval, post the approved text and `deliver`, stop at `delivered`.
+- Steps: intake (`/to-task`), triage (posts the tracking comment), claim + `start`, `/drive T<id>`, evidence (`links`, else `partner-download-url.sh`, HTTP-verify each URL), draft the customer reply to a private file, STOP for approval, post the approved text and `deliver`, stop at `delivered`.
 - Every step checks "already done?" and skips, so re-entry resumes at the current label; `blocked` and `needs-upstream` report and exit.
 
 ### Home and files

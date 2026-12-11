@@ -165,7 +165,7 @@ _fx_task_on_main() {
   _fx "repos/acme/synxdb-build-pipeline/contents/dev/JOURNAL?ref=abc123" '[]'
   _fx "repos/acme/synxdb-build-pipeline/pulls?state=open&per_page=100" '[]'
   run env CS_GH="$BATS_TEST_TMPDIR/gh-task-stub.sh" \
-    bash "$SCRIPT" triage acme/synxdb-support 5 --task "synxdb-build-pipeline#T20261016-412473" --task-comment
+    bash "$SCRIPT" triage acme/synxdb-support 5 --task "synxdb-build-pipeline#T20261016-412473"
   [ "$status" -ne 0 ]
   [[ "$output" == *"not found in acme/synxdb-build-pipeline"* ]]
   if grep -q -- "issue comment" gh-calls.log; then false; fi
