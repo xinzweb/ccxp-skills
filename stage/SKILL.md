@@ -26,7 +26,7 @@ One or more `T<id>`s, space-separated. Each must match an existing file
 
 ## Behavior
 
-**Self-isolation (write path only; not `--dry-run`).** Run `bash <skills-root>/_worktree/self-isolate.sh isolated [--no-isolate]`; on exit 1, `WORK=$(bash <skills-root>/_worktree/self-isolate.sh acquire $(date +%Y%m%d%H%M%S) stage)` and run everything from `$WORK` (absolute paths, no fallback to this clone on failure); first copy any untracked task file named in the arguments into `$WORK/dev/TODO/`; after the merge `bash <skills-root>/_worktree/self-isolate.sh release "$WORK"`. `/drive` and `/new-task` pass `--no-isolate`.
+**Self-isolation (not `--dry-run`).** Run `bash <skills-root>/_worktree/self-isolate.sh isolated [--no-isolate]`; on exit 1, `WORK=$(bash <skills-root>/_worktree/self-isolate.sh acquire $(date +%Y%m%d%H%M%S) stage)` and run everything from `$WORK` (absolute paths; never fall back to this clone); first copy any untracked task file named in the arguments into `$WORK/dev/TODO/`; strip `--no-isolate` from the arguments first; after the merge `bash <skills-root>/_worktree/self-isolate.sh release "$WORK"`. `/drive` and `/new-task` pass `--no-isolate`.
 
 ### 1. Run the script
 
