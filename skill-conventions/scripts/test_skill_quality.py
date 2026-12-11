@@ -114,6 +114,17 @@ class ScoreTest(unittest.TestCase):
         self.assertFalse([f for f in found if f.startswith("unreferenced")])
         self.assertTrue(other.is_dir())
 
+    def test_unreferenced_ignores_tests_dir_and_substrings(self):
+        d = make_repo(self.root, scripts=["run.sh", "pre.sh", "lib.py"],
+                      tests=[("demo.bats", "run.sh pre.sh lib.py")])
+        (d / "tests").mkdir()
+        (d / "tests" / "t.md").write_text("pre.sh\n")  # tests dir: not a ref
+        (d / "references").mkdir()
+        (d / "references" / "r.md").write_text("see prerun.sh and library\n")
+        found = skill_score.coverage_skill(d, self.root, {})
+        self.assertIn("unreferenced-script:pre.sh", found)  # prerun.sh != pre.sh
+        self.assertIn("unreferenced-script:lib.py", found)  # 'library' != 'lib'
+
     def test_baseline_ratchet(self):
         results = [{"skill": "a", "score": 80, "checks": {}},
                    {"skill": "b", "score": 65, "checks": {}}]
