@@ -993,6 +993,7 @@ install_outdated_agent() {
   grep -q '\*\*Task per job\*\*' "$f"
   grep -q 'never touch the user.s own clones, and trash the /tmp clone when done (never `rm`)' "$f"
   grep -q 'Explore. and .Plan. skip CLAUDE.md' "$f"
+  grep -q 'on .sonnet. unless the user says otherwise' "$f"
   # moved detail exists in the doc
   grep -q 'Default job model is `sonnet`' "$d"
   grep -q '`fork` when the request builds on earlier conversation' "$d"
