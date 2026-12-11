@@ -1,10 +1,10 @@
 ---
-status: In Progress
+status: Done
 estimation: 3
 source: owner decisions d234-d237, 2026-12-10 (hub queue research, job 1913)
 description: dev/HUB.md format plus a read-only /todo hub aggregate view across member repos
-claimed_by: cc1-50ac6891:fd6307cae702b7b0
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-12-07
 ---
 
@@ -57,7 +57,7 @@ scheduled: 2026-12-07
 
 ## Test plan
 
-- [ ] Unit: `tests/todo_hub.bats` builds member repos with real git and a bare `origin`, a temp profile dir and registry; no network.
+- [x] Unit: `tests/todo_hub.bats` builds member repos with real git and a bare `origin`, a temp profile dir and registry; no network.
   - Parse: members, path hint, pins, notes, ignored prose.
   - Rank: pins first in order, then ascending id across repos; repo name on every line.
   - State: gated by status and by open `depends_on`, claimed, ready; Done and Parked skipped.
@@ -65,17 +65,34 @@ scheduled: 2026-12-07
   - Warnings: unregistered member, missing clone, no origin ref, stale pin, non-member pin, duplicate pin.
   - JSON: valid, fields, warnings array.
   - Hub lookup: `--hub`, `TODO_QUEUE_DIR`, active pointer, missing `HUB.md` exits 2.
-- [ ] `todo_sweep.bats` case: a sweep run with `dev/HUB.md` present leaves it byte-identical.
-- [ ] CI: `bats tests/`, `skill_score.py --check`, markdown lint, `claude plugin validate .` with zero warnings.
-- [ ] Post-merge: run `/todo hub --hub <hub clone>` against the real registry once the hub PR lands.
+- [x] `todo_sweep.bats` case: a sweep run with `dev/HUB.md` present leaves it byte-identical.
+- [x] CI: `bats tests/`, `skill_score.py --check`, markdown lint, `claude plugin validate .` with zero warnings.
+- [x] Post-merge: run `/todo hub --hub <hub clone>` against the real registry once the hub PR lands.
 
 ## Done criteria
 
-- [ ] `dev/HUB.md` format documented in `repo-conventions/SKILL.md` and `todo/SKILL.md`; parsing proven by `tests/todo_hub.bats` "parses members, path hint, pins and notes".
-- [ ] `todo-sweep.sh` never touches `dev/HUB.md`: `tests/todo_sweep.bats` "sweep leaves dev/HUB.md alone".
-- [ ] Output order (pins, then ascending id) and repo name per line: `tests/todo_hub.bats` "ranks pins first then ascending id" and "prints the repo name on every line".
-- [ ] Gated and claimed tasks shown with state: `tests/todo_hub.bats` "shows gated and claimed state".
-- [ ] Reads `origin/<default>`, never the working tree: `tests/todo_hub.bats` "reads origin not the working tree".
-- [ ] Missing clone or unregistered member warns and is skipped: `tests/todo_hub.bats` "warns and skips a member without a local clone".
-- [ ] `--json` output: `tests/todo_hub.bats` "json output".
-- [ ] Release of ccxp-skills cut from the repo's process (plugin.json bump PR, `claude plugin tag --push`), evidenced by the release URL in `## Closed`.
+- [x] `dev/HUB.md` format documented in `repo-conventions/SKILL.md` and `todo/SKILL.md` (pointing at `todo/hub.md`); parsing proven by `tests/todo_hub.bats` "parses members, path hint, pins and notes".
+- [x] `todo-sweep.sh` never touches `dev/HUB.md`: `tests/todo_sweep.bats` "sweep leaves dev/HUB.md alone".
+- [x] Output order (pins, then ascending id) and repo name per line: `tests/todo_hub.bats` "ranks pins first then ascending id" and "prints the repo name on every line".
+- [x] Gated and claimed tasks shown with state: `tests/todo_hub.bats` "shows gated and claimed state".
+- [x] Reads `origin/<default>`, never the working tree: `tests/todo_hub.bats` "reads origin not the working tree".
+- [x] Missing clone or unregistered member warns and is skipped: `tests/todo_hub.bats` "warns and skips a member without a local clone".
+- [x] `--json` output: `tests/todo_hub.bats` "json output".
+- [x] Release of ccxp-skills cut from the repo's process (plugin.json bump PR, `claude plugin tag --push`), evidenced by the release URL in `## Closed`.
+
+## Closed (2026-12-10)
+
+- Shipped in [PR #19](https://github.com/xinzweb/ccxp-skills/pull/19) (`/todo hub`, `dev/HUB.md` format, tests, docs); tasks filed in [PR #13](https://github.com/xinzweb/ccxp-skills/pull/13); release bump [PR #23](https://github.com/xinzweb/ccxp-skills/pull/23).
+- Release: [ccxp-skills 6.19.0](https://github.com/xinzweb/ccxp-skills/releases/tag/ccxp-skills--v6.19.0) (MINOR; series per d229).
+- Hub file landed in the hub repo: [Synx-Data-Labs/synxdb-team PR #805](https://github.com/Synx-Data-Labs/synxdb-team/pull/805) (six members, empty pins).
+- Design deviation: the long reference moved to `todo/hub.md` (the `todo` skill score baseline would otherwise have regressed); `todo/SKILL.md` keeps a 3-line section.
+- Verified: `bats tests/todo_hub.bats` (17 cases) and the sweep case green in CI; smoke run against the real registry read 6 of 6 members (277 open tasks).
+- Quality regression (shellcheck_info): two SC1091 info notes on the `source` lines, the same notes every sourcing script here carries without `shellcheck -x`; no warnings or errors.
+- Follow-ups filed (open): [T20261210-433758](../TODO/T20261210-433758-hub-hud-cell-and-pin-helpers.md) (HUD hub cell, `/top --hub`, `/pin`), [T20261210-270381](../TODO/T20261210-270381-autopilot-follows-hub-pins.md) (autopilot follows pins).
+
+## Skills invoked
+
+- TDD (`superpowers:test-driven-development`): no formal invocation; tests written alongside the script and run red/green as the script came together (code-class)
+- Verification (`superpowers:verification-before-completion`): gates run by hand before each PR (bats, skill score, plugin validate, lint-docs) and via `/address-pr` pre-merge checks
+- Systematic debugging (`superpowers:systematic-debugging`): no, nothing got stuck
+- Receiving code review (`superpowers:receiving-code-review`): reviewed by an independent agent; four nits, all fixed
