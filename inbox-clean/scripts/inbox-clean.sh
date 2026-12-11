@@ -9,7 +9,7 @@
 #   query [--window all|<N>h|<N>d|<N>m|<N>y]       the search_threads query; no --window = all (whole inbox, no date filter)
 #   window [--cap N] [--now E] [--floor E] [--last A B COUNT]   next date window to search (epoch seconds), newest first; see ic-window
 #   coverage <windows-file> [--floor E]   windows log (A<TAB>B<TAB>count<TAB>ok|capped per line) -> coverage=complete|incomplete
-#   plan [--dry-run] [--routine R] [--repo DIR] [--windows FILE]   TSV on stdin (thread_id, archive|label|draft, [label]) -> ordered calls
+#   plan [--dry-run] [--routine R] [--repo DIR] [--windows FILE [--floor E]]   TSV on stdin (thread_id, archive|label|draft, [label]) -> ordered calls
 #   undo <file>                        the calls that reverse an undo note (archive, label); drafts are listed for hand removal
 #
 # Capabilities (gmail.label, gmail.archive, gmail.draft) are checked only when --routine names a routine, and only
@@ -84,7 +84,7 @@ function ic-window() {
     esac
   done
   for v in "$cap" "$now" "$floor" "$a" "$b" "$count"; do
-    [[ -z "$v" || "$v" =~ ^[0-9]+$ ]] || { ic-die "window: numbers only, got '$v'"; return; }
+    [[ -z "$v" || "$v" =~ ^(0|[1-9][0-9]*)$ ]] || { ic-die "window: plain decimal numbers only, got '$v'"; return; }
   done
   (( cap > 0 )) || { ic-die "window: --cap must be positive"; return; }
   if [ -z "$a" ]; then
@@ -108,7 +108,7 @@ function ic-window() {
 # coverage <file>: lines `A<TAB>B<TAB>count<TAB>ok|capped`, newest first. Complete = every window ok, each B equal to the
 # previous window's A (no gap), and the last A at or below the floor (--floor E, default the Gmail floor).
 function ic-coverage() {
-  local file="${1:?coverage needs a windows file}" floor="$IC_FLOOR" a b count st prev="" n=0 total=0 last=""
+  local file="${1:?coverage needs a windows file}" floor="$IC_FLOOR" a b count st prev="" n=0 total=0 last="" extra=""
   shift
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -117,11 +117,16 @@ function ic-coverage() {
     esac
   done
   [ -r "$file" ] || { IC_RC=3 ic-die "cannot read $file"; return; }
-  while IFS=$'\t' read -r a b count st || [ -n "${a:-}" ]; do
+  # validate every line before judging any: the windows file is copied beside the undo note, so it may hold numbers and ok|capped only
+  while IFS=$'\t' read -r a b count st extra || [ -n "${a:-}" ]; do
     [ -n "$a" ] || continue
-    [[ "$a" =~ ^[0-9]+$ && "$b" =~ ^[0-9]+$ && "$count" =~ ^[0-9]+$ ]] || { IC_RC=4 ic-die "bad windows line"; return; }
+    [[ "$a" =~ ^(0|[1-9][0-9]*)$ && "$b" =~ ^(0|[1-9][0-9]*)$ && "$count" =~ ^(0|[1-9][0-9]*)$ && "${st:-}" =~ ^(ok|capped)$ && -z "${extra:-}" ]] \
+      || { IC_RC=4 ic-die "bad windows line"; return; }
+  done <"$file"
+  while IFS=$'\t' read -r a b count st extra || [ -n "${a:-}" ]; do
+    [ -n "$a" ] || continue
     n=$((n + 1)); total=$((total + count))
-    if [ "$st" != ok ]; then echo "coverage=incomplete reason=window-$a-$b-${st:-missing} windows=$n threads=$total"; return 1; fi
+    if [ "$st" != ok ]; then echo "coverage=incomplete reason=window-$a-$b-$st windows=$n threads=$total"; return 1; fi
     if [ -n "$prev" ] && [ "$b" != "$prev" ]; then echo "coverage=incomplete reason=gap-before-$b windows=$n threads=$total"; return 1; fi
     prev="$a"; last="$a"
   done <"$file"
@@ -131,13 +136,14 @@ function ic-coverage() {
 }
 
 function ic-plan() {
-  local dry=0 routine="" repo="." profile_dir line n=0 k=0 tid action arg cap windows="" cov=""
+  local dry=0 routine="" repo="." profile_dir line n=0 k=0 tid action arg cap windows="" cov="" floor_arg=() rc=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --dry-run) dry=1; shift ;;
       --routine) routine="${2:?--routine needs a name}"; shift 2 ;;
       --repo) repo="${2:?--repo needs a dir}"; shift 2 ;;
       --windows) windows="${2:?--windows needs a file}"; shift 2 ;;
+      --floor) floor_arg=(--floor "${2:?--floor needs an epoch}"); shift 2 ;;
       *) ic-die "plan: unknown argument '$1'"; return ;;
     esac
   done
@@ -171,7 +177,10 @@ function ic-plan() {
       bash "$runner" --repo "$repo" allowed "$routine" "$cap" || { IC_RC=5 ic-die "routine '$routine' lacks $cap (profile file only)"; return; }
     done
   fi
-  if [ -n "$windows" ]; then cov="$(ic-coverage "$windows")" || [ -n "$cov" ] || return; fi   # incomplete is reported, not refused
+  if [ -n "$windows" ]; then   # an incomplete walk (exit 1) is reported, not refused; a bad or unreadable file stops the plan
+    cov="$(ic-coverage "$windows" ${floor_arg[@]+"${floor_arg[@]}"})" || rc=$?
+    (( rc <= 1 )) || return "$rc"
+  fi
   local pfx=""; (( dry )) && pfx="DRY-RUN "
   local -a calls=()
   for line in ${labels[@]+"${labels[@]}"}; do
