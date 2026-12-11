@@ -1,10 +1,10 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: this conversation, 2026-10-10
 related: T20260928-101526
-claimed_by: cc1-9f320372:cfee2880697ef807
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-12-07
 ---
 
@@ -43,20 +43,25 @@ scheduled: 2026-12-07
 
 ## Test plan
 
-- [ ] `grep -rn synx-merge-bot . --exclude-dir=.git --exclude-dir=JOURNAL --exclude-dir=quality --exclude-dir=TODO` returns nothing (task files under `dev/TODO`, including this one and `queue.md`, keep the name as history).
-- [ ] `bats tests/address_pr_approve_gate.bats` passes.
-- [ ] `python3 skill-conventions/scripts/skill_score.py --check dev/quality/skill-scores.json` passes.
+- [x] `grep -rn synx-merge-bot . --exclude-dir=.git --exclude-dir=JOURNAL --exclude-dir=quality --exclude-dir=TODO` returns nothing (task files under `dev/TODO`, including this one and `queue.md`, keep the name as history).
+- [x] `bats tests/address_pr_approve_gate.bats` passes.
+- [x] `python3 skill-conventions/scripts/skill_score.py --check dev/quality/skill-scores.json` passes.
 
 ## Done criteria
 
-- [ ] `address-pr/SKILL.md` uses `merge-bot` and carries the reasoning and setup (`address-pr/SKILL.md:276`).
-- [ ] No live `synx-merge-bot` reference remains (`tests/address_pr_approve_gate.bats` plus the grep above).
-- [ ] Skill score ratchet still passes (`skill_score.py --check`).
+- [x] `address-pr/SKILL.md` uses `merge-bot` and carries the reasoning and setup (`address-pr/SKILL.md:276`).
+- [x] No live `synx-merge-bot` reference remains (`tests/address_pr_approve_gate.bats` plus the grep above).
+- [x] Skill score ratchet still passes (`skill_score.py --check`).
 
-## Closed
+## Closed (2026-12-11)
 
-(pending)
+- Shipped in the PR that adds this entry (design landed in PR #56); `merge-bot` replaces the old name in the 6 live files, and `address-pr/SKILL.md` now carries the why and 3-step setup.
+- Verified: the grep in the Test plan is empty; `bats tests/address_pr_approve_gate.bats` and `skill_score.py --check` pass.
+- Follow-ups: none.
 
 ## Skills invoked
 
-- pending
+- TDD: no, docs-class (rename plus prose)
+- Verification (`superpowers:verification-before-completion`): grep, bats and score ratchet run before the PR
+- Systematic debugging: no, did not get stuck
+- Receiving code review: yes, 2 findings on PR #56 fixed
