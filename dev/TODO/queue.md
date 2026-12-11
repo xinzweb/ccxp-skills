@@ -35,7 +35,6 @@ reprioritize.
 - [T20261211-136729](T20261211-136729-customer-support-run-artifact-evidence-helper.md): customer-support run: artifact-evidence helper (sub-task 4 of T20261020-131330)
 - [T20261211-272094](T20261211-272094-customer-support-run-skill-evals-bypass-tests.md): customer-support run: run.md, SKILL.md row, evals, bypass tests (sub-task 5 of T20261020-131330)
 - [T20261020-131330](T20261020-131330-customer-support-skill-automate-full-support-issue-lifecycle.md): customer-support skill: automate the full lifecycle of a support issue (triage -> deliver)
-- [T20261021-337802](T20261021-337802-agent-memory-management.md): Agent memory management: durable dispatcher ledger/job registry, lesson capture, shared standing rules, and memory hygiene automation
 - [T20261021-164802](T20261021-164802-review-and-redesign-gh-git-wrappers.md): Review and redesign the gh/git wrappers (bash review + separate-repo Go redesign for per-repo account switching)
 - [T20261026-542905](T20261026-542905-lint-nudge-frontmatter-field-length.md): lint_tasks.py nudge for over-long frontmatter field values
 - [T20260813-406012](T20260813-406012-ccxp-phase0-sync-abandons-unmerged-self-authored-pr.md): `ccxp` Phase 0 sync silently switches away from a self-authored branch with an open, unmerged PR
@@ -93,3 +92,7 @@ reprioritize.
 - [T20261124-607534](T20261124-607534-retro-distill-pipeline-enforced-by.md): Retro distill pipeline: decisions to persona to skill to script
 - [T20261211-147747](T20261211-147747-support-p2-owner-decisions-q1-q2-q4-q5-q6-q11.md): owner decisions for support P2 reporter (Q1, Q2, Q4, Q5, Q6, Q11)
 - [T20261211-255564](T20261211-255564-worktree-lifecycle-convention-and-sweep.md): Worktree lifecycle convention and stale-worktree sweep
+- [T20261211-135837](T20261211-135837-dispatcher-lesson-capture-trigger.md): Dispatcher lesson capture trigger and promote step
+- [T20261211-124446](T20261211-124446-shared-standing-rules-file-for-job-briefs.md): Shared standing-rules file for job briefs
+- [T20261211-251553](T20261211-251553-memory-lint-caps-and-verify-by.md): Memory lint: size caps and verify-by dates
+- [T20261211-419771](T20261211-419771-cross-machine-memory-sharing-owner-decision.md): Cross-machine memory sharing: owner decision
