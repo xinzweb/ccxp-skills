@@ -96,3 +96,5 @@ reprioritize.
 - [T20261211-124446](T20261211-124446-shared-standing-rules-file-for-job-briefs.md): Shared standing-rules file for job briefs
 - [T20261211-251553](T20261211-251553-memory-lint-caps-and-verify-by.md): Memory lint: size caps and verify-by dates
 - [T20261211-419771](T20261211-419771-cross-machine-memory-sharing-owner-decision.md): Cross-machine memory sharing: owner decision
+- [T20261211-106051](T20261211-106051-gh-sh-ignores-repo-flag-picks-account-from-cwd.md): gh.sh ignores -R/--repo/GH_REPO
+- [T20261211-329948](T20261211-329948-git-wrapper-and-shim-bypass-cases.md): git wrapper and shim bypass cases
