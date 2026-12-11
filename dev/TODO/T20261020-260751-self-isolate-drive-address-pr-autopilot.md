@@ -133,17 +133,8 @@ scheduled: 2026-10-19
 - **Detection: skip self-isolation when already isolated**, instead of
   blindly nesting a worktree inside a worktree every time. Checked in
   order:
-  1. **Explicit opt-out** — `WS_NO_ISOLATE=1` / `DRIVE_NO_ISOLATE=1` (the
-     same variable serves the interactive opt-out below AND is the
-     *authoritative* signal for `/autopilot`'s own dispatch — see below,
-     not a separate mechanism).
-  2. **cwd already under `.claude/worktrees/`** — the one check that is
-     path-based, and deliberately: it covers every `ccxp-agent`/platform
-     `isolation: "worktree"` dispatch uniformly, *including* `/drive`
-     Phase 6's own `--dispatch-blockers` sub-case (`drive/SKILL.md:483-485`,
-     which already creates exactly this kind of platform worktree for its
-     one-off blocker dispatch) — one check, two existing call sites, no
-     special-casing either.
+  1. **Explicit opt-out** — `--no-isolate` (passed to the helper as an argument), or `WS_NO_ISOLATE=1` / `DRIVE_NO_ISOLATE=1` for a whole session. `/autopilot` uses the flag (see Design revision).
+  2. **cwd is a linked worktree** (absolute `--git-dir` != absolute `--git-common-dir`; supersedes the earlier `.claude/worktrees/` path check). Covers platform `isolation: "worktree"` dispatches and `/drive` Phase 6 `--dispatch-blockers`.
   3. **Cross-repo mode is structural, not detected** — when the task's
      `Target repo` is set, Phase 1.5 already owns isolation via its own
      `$TARGET` ephemeral clone; the new same-repo logic below is gated on
@@ -178,7 +169,7 @@ scheduled: 2026-10-19
     returns the path of an already-existing worktree for the same id —
     needed across a park/resume cycle) a worktree at
     `<repo-root>/.claude/worktrees/t<id>-<slug>` on a fresh branch off
-    `main`; prints the absolute path.
+    `origin/main`; prints the absolute path.
   - `release <path>` — `git worktree remove <path> --force` + `git
     worktree prune`; safe/no-op on an already-removed path.
   - `/drive` Phase 1 (same-repo branch only — `Target repo` unset):
@@ -239,6 +230,9 @@ Re-verified against main before any code. Where this section and an earlier one 
 - **Skill-text budget.** The skill-score ratchet (`dev/quality/skill-scores.json`) and the skill-concision work forbid growing SKILL.md; each skill gets a short paragraph that points to the helper, the logic lives in `_worktree/self-isolate.sh`. The ratchet is run locally before the PR.
 - **Compat scope, stated precisely.** Callers that are linked worktrees keep working unchanged. Callers in a plain full clone (`/tmp/autopilot-clone-*`, a user's clone) are isolated unless they pass the opt-out; `/autopilot` is the only unattended one and passes `--no-isolate` in the same release; `/address-pr` invoked as a step of `/drive` never acquires, so no second dispatch point needs the flag. Cross-repo `/tmp/T*-target` clones never reach the helper (structural gate on `Target repo`).
 - **Absolute paths in detection.** `--git-dir` and `--git-common-dir` must both use `--path-format=absolute`; compared raw they differ for a plain clone in a subdirectory (`.git` vs `../.git`). Bats cover subdirectory and symlinked tmp.
+- **Flag reaches the helper as an argument.** `self-isolate.sh isolated [--no-isolate]` returns 0 for the flag as well as for the env vars; `/drive` forwards its own `--no-isolate` this way (separate bash calls share no env). Bats covers the argument; a grep-style bats assertion checks that `autopilot/SKILL.md` Phase 3 dispatch contains `--no-isolate`, so the helper cannot ship without the signal.
+- **Claim identity.** `_session/claimant-id.sh` hashes the toplevel, so inside `$WORK` the claimant is the worktree and stays constant for every `/drive` phase (all run from `$WORK`). `/drive` therefore runs `acquire` first (idempotent, deterministic path), `cd`s into `$WORK`, then runs `preflight.sh` and the claim from there; a Phase 6 resume re-enters through the same path and so keeps the same claimant. A non-`go` verdict (`held`, `closed`, `refused`) releases the just-acquired worktree. A claim left by a dead worktree is the existing orphan-reclaim problem (T20261019-187676), not new.
+- **No `origin`, other default branch, solo mode.** `acquire` resolves the base from `origin/HEAD` (fallback `origin/main`); with no `origin` remote it exits 3 saying "use --no-isolate" and never silently works in the ambient clone. Solo-repo mode (direct-to-`main`, branch merged `--ff-only`) cannot run in a worktree because `main` stays checked out in the primary clone, so it implies `--no-isolate`; the skill text says so in one clause.
 - **`/address-pr` standalone**: acquires only for a PR whose head branch it must check out; the nested case (cwd already a linked worktree) is detected by the same helper. Review-only and merge-only runs do not need a checkout and stay as they are.
 
 ## Root cause
@@ -278,7 +272,7 @@ Re-verified against main before any code. Where this section and an earlier one 
 | `drive/SKILL.md` | 64-145 (Phase 1), 146-208 (Phase 1.5), 210-241 (Phase 2), 514-591 (Phase 7) | add same-repo `$WORK` self-isolation (`acquire` in Phase 1, `release` in Phase 7), `--no-isolate` flag |
 | `address-pr/SKILL.md` | 78-86 (clone-locality note), entry point | add standalone self-isolation + nested-detection |
 | `autopilot/SKILL.md` | Phase 3 dispatch | pass `--no-isolate` to `/drive` (explicit, not inferred; clone-identity risk) |
-| `agent-pairing/assets/ccxp-agent.md` | 42 (carve-out line) | correct wording to match actual post-change state; external hard mandate unchanged |
+| `agent-pairing/assets/ccxp-agent.md` | "Skill-driven jobs" item and the hard-mandate bullet |  correct wording to match actual post-change state; external hard mandate unchanged |
 | `_worktree/self-isolate.sh` (new) | — | `acquire`/`release` helper, BATS-tested |
 | `tests/self_isolate.bats` (new) | — | acquire/release/idempotency/already-isolated-detection coverage |
 
