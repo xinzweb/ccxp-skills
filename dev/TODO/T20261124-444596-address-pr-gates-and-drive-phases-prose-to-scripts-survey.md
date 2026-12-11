@@ -1,10 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 2
 blocked-by: T20261124-870400
 source: owner request 2026-11-24 (decision d155), epic E2
 related: [T20261124-870400]
 description: Survey address-pr gate steps and drive phases for deterministic prose, move the highest-payoff part into a tested script, file the rest
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261124-444596: address-pr gates and drive phases: survey, then first script
