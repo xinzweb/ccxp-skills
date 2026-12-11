@@ -1,7 +1,10 @@
 ---
-status: Open
+status: Design
 estimation: 1
 source: this conversation, 2026-10-10
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261010-274793: Add the cross-repo rule to the conventions layer and guidelines
