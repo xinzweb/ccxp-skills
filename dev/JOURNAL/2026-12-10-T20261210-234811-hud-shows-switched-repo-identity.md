@@ -76,6 +76,7 @@ scheduled: 2026-12-07
 - Shipped in PR #12; verified: `tests/repo_active.bats`, `tests/hud_data.bats`, `tests/hud_queue_source.bats`, `tests/hud_lib.bats` pass (142 ok).
 - Unverified here: `hud/pure.test.ts` (no `bun` on this machine; CI or the owner runs `bun test`).
 - External: the HUD marker looks right only in a live session after the plugin update.
+- Quality regression (shellcheck_info): the probe counts info-level findings over whole touched files (hud-data.sh, test_helper.bash); the 10 are pre-existing SC2155-style notes, this change adds none (shellcheck errors and warnings are 0).
 - Follow-ups: none.
 
 ## Skills invoked
