@@ -1,7 +1,10 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: this conversation, 2026-10-01 — caught by an independent PR review during T20260923-425414's journal-close
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261001-350662: `lifecycle.md`'s reality-stamp `scheduled:` Monday has no dedicated helper, inviting `stamp-scheduled.sh` misuse
