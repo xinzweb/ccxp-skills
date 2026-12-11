@@ -12,7 +12,7 @@ file lives locally in this repo; there is no separate hub repo.
 |---|---|---|
 | 2026-12-07 | [T20261125-264487](https://github.com/xinzweb/ccxp-skills/blob/main/dev/TODO/T20261125-264487-retire-blocks-field-depends-on-only.md) — Retire `blocks`, keep only `depends_on` | Carry-over |
 | 2026-12-07 | [T20261124-502781](https://github.com/xinzweb/ccxp-skills/blob/main/dev/JOURNAL/2026-12-11-T20261124-502781-hud-restore-busvariants.md) — restore busVariants in hud/model.ts | Carry-over |
-| 2026-12-07 | [T20261121-261197](https://github.com/xinzweb/ccxp-skills/blob/main/dev/TODO/T20261121-261197-hud-redci-supersede-and-list.md) — HUD red-CI counts superseded failures; add `hud-redci.sh list` | Carry-over |
+| 2026-12-07 | [T20261121-261197](https://github.com/xinzweb/ccxp-skills/blob/main/dev/JOURNAL/2026-12-11-T20261121-261197-hud-redci-supersede-and-list.md) — HUD red-CI counts superseded failures; add `hud-redci.sh list` | Carry-over |
 | 2026-12-07 | [T20261121-359191](https://github.com/xinzweb/ccxp-skills/blob/main/dev/TODO/T20261121-359191-context-file-naming-n-r-t-slug.md) — Context file naming convention `n<k>-r<job>-t<taskid>-slug` | Carry-over |
 | 2026-12-07 | [T20261022-349299](https://github.com/xinzweb/ccxp-skills/blob/main/dev/TODO/T20261022-349299-dispatcher-detached-bg-jobs.md) — ccxp-agent dispatches detached `claude --bg` jobs | Carry-over |
 | 2026-12-07 | [T20261021-291375](https://github.com/xinzweb/ccxp-skills/blob/main/dev/TODO/T20261021-291375-schedule-delivered-autoclose-sweep-synxdb-support.md) — Schedule the customer-support delivered-autoclose sweep (cron) for synxdb-support | Carry-over |
