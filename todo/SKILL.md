@@ -183,7 +183,7 @@ bash <skills-root>/todo/scripts/todo-sweep.sh plan [--root DIR]
 bash <skills-root>/todo/scripts/todo-sweep.sh apply --phase 1|2|3a [--root DIR] [--dry-run] [--supersede ID:COVERING]...
 ```
 
-`plan` prints TSV findings (`ADD`, `REMOVE`, `UNBLOCK`, `ORDER_VIOLATION`, `CLOSE_DONE`, `SUPERSEDE_CANDIDATE`), exit 3 when there are none. Each `apply` re-plans from the current files; exit 0 = changed, 3 = nothing to do (fine, continue), 4 = unexpected input (missing queue, duplicate id, a cycle, an existing journal target — nothing moved; report it, do not work around it), 2 = usage. Report each printed line. Re-run `plan` at the end: it must exit 3 apart from judgment items.
+`plan` orders dependencies from `depends_on:` (a legacy `Blocked by` status and an old `blocks:` line still read, the latter with a warning) and prints TSV findings (`ADD`, `REMOVE`, `UNBLOCK`, `ORDER_VIOLATION`, `CLOSE_DONE`, `SUPERSEDE_CANDIDATE`), exit 3 when there are none. Each `apply` re-plans from the current files; exit 0 = changed, 3 = nothing to do (fine, continue), 4 = unexpected input (missing queue, duplicate id, a cycle, an existing journal target — nothing moved; report it, do not work around it), 2 = usage. Report each printed line. Re-run `plan` at the end: it must exit 3 apart from judgment items.
 
 ### Phase 1: Sync `queue.md` with `dev/TODO/`
 

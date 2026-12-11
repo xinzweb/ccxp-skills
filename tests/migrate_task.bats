@@ -512,3 +512,20 @@ EOF
   [[ "$output" == *"internal-identifier check refused"* ]]
   [ "$(git -C "$src" rev-parse HEAD)" = "$src_head" ]
 }
+
+# --- derived dependants via depends_on (T20261125-361713) --------------------
+
+@test "mt-blocking-check fails when another source task depends_on it" {
+  src="$BATS_TEST_TMPDIR/src"; mkdir -p "$src/dev/TODO"
+  f="$src/dev/TODO/T20260101-000001-demo.md"; _mk_task_file "$f"
+  printf -- '---\nestimation: 1h\nstatus: Open\ndepends_on: [T20260101-000001]\n---\n\n# T20260101-000002: Other\n' > "$src/dev/TODO/T20260101-000002-other.md"
+  run mt-blocking-check "$src/dev/TODO" T20260101-000001 "$f"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"T20260101-000002"* ]]
+}
+
+@test "mt-target-blocked-by finds a target task whose depends_on names the migrated task" {
+  dst="$BATS_TEST_TMPDIR/dst"; mkdir -p "$dst/dev/TODO"
+  printf -- '---\nestimation: 1h\nstatus: Open\ndepends_on: [T20260101-000001]\n---\n\n# T20260101-000009: Other\n' > "$dst/dev/TODO/T20260101-000009-other.md"
+  [ "$(mt-target-blocked-by "$dst/dev/TODO" T20260101-000001)" = "T20260101-000009" ]
+}

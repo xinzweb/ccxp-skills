@@ -168,3 +168,23 @@ EOF
   [ "$status" -eq 0 ]
   [[ "$output" == *sourced* ]]
 }
+
+@test "candidates: a task whose depends_on names a member, or a member's dependant, is listed" {
+  mk T20260101-000012 Open "depends_on: [T20260101-000001]" "Qqq depends on a member"
+  mk T20260101-000013 Open "" "Vvv held by a member"
+  mk T20260101-000009 Open "depends_on: [T20260101-000013]" "Www unrelated dependant"
+  # member 1 depends on 13: 13 is reachable only through the member's own depends_on
+  mk T20260101-000001 Open "depends_on: [T20260101-000013]" "Alpha open"
+  run bash "$SCRIPT" refresh E1
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"T20260101-000012"* ]]
+  [[ "$output" == *"T20260101-000013"* ]]
+  [[ "$output" != *"T20260101-000007"* ]]
+}
+
+@test "candidates: a legacy blocks: line on a candidate still links it to a member" {
+  mk T20260101-000014 Open "blocks: [T20260101-000001]" "Rrr legacy blocker"
+  run bash "$SCRIPT" refresh E1
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"T20260101-000014"* ]]
+}

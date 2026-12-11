@@ -293,3 +293,49 @@ _qop() { run bash "$QOP" "$@" --repo "$R"; }
   run bash "$REPO_ROOT/bottom/scripts/bottom.sh" $C --repo "$R"; [ "$status" -eq 0 ]
   [ "$(_ids)" = "$A $B $C" ]
 }
+
+# --- derived dependants (T20261125-361713) ---------------------------------
+
+@test "top: expands a depends_on chain, dependency first, annotated" {
+  _task $A; _task $B Open; _task $C Open "depends_on: [$B]"; _task $D Open "depends_on: [$C]"
+  _queue $A $B $C $D
+  _qop top $D
+  [ "$status" -eq 0 ]
+  [ "$(_ids)" = "$B $C $D $A" ]
+  [[ "$output" == *"1. $B: Title of $B [blocker of $C, pulled up]"* ]]
+}
+
+@test "top: pulls every depends_on entry, not just the first" {
+  _task $A; _task $B; _task $C; _task $D Open "depends_on: [$B, $C]"
+  _queue $A $B $C $D
+  _qop top $D
+  [ "$status" -eq 0 ]
+  [ "$(_ids)" = "$B $C $D $A" ]
+}
+
+@test "top: a depends_on cycle exits 4" {
+  _task $A Open "depends_on: [$B]"; _task $B Open "depends_on: [$A]"
+  _queue $A $B
+  _qop top $A
+  [ "$status" -eq 4 ]
+}
+
+@test "stage: inserts before the frontmost queued task whose depends_on names it" {
+  for i in $A $B $C $D; do _task $i; done
+  _task $B Open "depends_on: [$D]"; _task $C Open "depends_on: [$D]"
+  _queue $A $B $C
+  _qop stage $D
+  [ "$status" -eq 0 ]
+  [ "$(_ids)" = "$A $D $B $C" ]
+  [[ "$output" == *"$D: inserted at position 2 of 4, immediately before $B"* ]]
+}
+
+@test "stage: a legacy blocks: line still reads as a fallback and warns on stderr" {
+  for i in $A $B $C; do _task $i; done
+  _task $C Open "blocks: $B"
+  _queue $A $B
+  run --separate-stderr bash "$QOP" stage $C --repo "$R"
+  [ "$status" -eq 0 ]
+  [ "$(_ids)" = "$A $C $B" ]
+  [[ "$stderr" == *"legacy blocks:"* ]]
+}
