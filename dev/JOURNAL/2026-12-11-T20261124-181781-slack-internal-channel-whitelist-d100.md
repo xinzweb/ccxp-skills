@@ -1,5 +1,5 @@
 ---
-status: Open
+status: Done
 estimation: 1
 source: owner request 2026-11-24 (job 1524), epic E4
 related: [T20261121-412600]
@@ -21,3 +21,10 @@ type: feature
 ## Done criteria
 
 - Whitelist config plus enforcement and bats tests merged; `slack/SKILL.md` documents the config and how the owner adds a channel.
+
+## Closed (2026-12-11)
+
+- Shipped: `slack/scripts/slack-allow.sh` (whitelist check, sourced by `slack-send.sh` for `--channel <name>`), bats in `tests/slack_send.bats`, `slack/SKILL.md` "Whitelist" section.
+- Config: `<profile>/slack-channels.allow` (or `SLACK_CHANNELS_FILE`); missing file uses the shipped default (the three d100 channels plus `dev`); malformed or empty file fails closed.
+- Decisions: the default webhook (no `--channel`) is never gated; `dev` is in the default list because autopilot notices and the ritual fallback post through it.
+- Needs the owner: the whitelist entries are `--channel` alias names, not Slack channel names; if the owner's webhook aliases differ from the three d100 names, list them in the config file. A custom `$SUPPORT_SLACK_CHANNEL` is refused until listed.

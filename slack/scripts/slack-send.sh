@@ -41,6 +41,9 @@ set -- ${ARGS[@]+"${ARGS[@]}"}
 
 CHANNEL_VAR=""
 if [[ -n "$CHANNEL" ]]; then
+  # shellcheck source=/dev/null
+  source "${SCRIPT_DIR}/slack-allow.sh"
+  slack-channel-gate "$CHANNEL" || exit 1
   CHANNEL_VAR="SLACK_WEBHOOK_URL_$(printf '%s' "$CHANNEL" | tr '[:lower:]-' '[:upper:]_')"
 fi
 
