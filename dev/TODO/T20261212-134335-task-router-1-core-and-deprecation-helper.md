@@ -1,10 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 type: feature
 source: design T20261212-346021 (PR #334), sub-task 1
 related: T20261212-346021
 description: task router 1/7: router core, deprecation helper, new/migrate/track verbs
+claimed_by: cc1-9f320372:863a43dcbe820c2d
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261212-134335: task router 1/7: router core, deprecation helper, new/migrate/track verbs
