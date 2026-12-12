@@ -276,3 +276,12 @@ answer() {
   [ "$(cat "$SD/beta/ledger.json")" = "$pre" ]
   jq -e '.next[] | select(.text == "added later")' "$SD"/alpha/ledger.json.rolled-back-* >/dev/null
 }
+
+@test "a corrupt slot ledger already in a folder stops the apply and is left untouched" {
+  mig --dry-run >/dev/null 2>&1; answer
+  mkdir -p "$SD/beta"; printf '{not json' > "$SD/beta/ledger.json"
+  run mig --apply
+  [ "$status" -eq 1 ]; [[ "$output" == *"not a ledger"* ]]
+  [ "$(cat "$SD/beta/ledger.json")" = '{not json' ]
+  [ ! -e "$SD/.isolation" ]; [ ! -e "$SD/alpha/ledger.json" ]
+}
