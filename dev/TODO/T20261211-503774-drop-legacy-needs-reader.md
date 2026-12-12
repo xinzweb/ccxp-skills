@@ -1,7 +1,6 @@
 ---
 status: Open
 estimation: 2
-depends_on: [T20261211-168622]
 source: plan from T20261211-372251 (merge needs into depends_on)
 related: T20261211-168622
 description: One release after the needs-to-depends_on merge, remove the legacy needs: readers and compat text
