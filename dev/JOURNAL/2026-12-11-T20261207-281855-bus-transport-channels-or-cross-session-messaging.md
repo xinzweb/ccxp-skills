@@ -23,8 +23,8 @@ scheduled: 2026-12-07
 
 - Verdict: drop both as a transport replacement; keep `_bus/bus.sh`. Written result: `dev/docs/2026-12-11-bus-transport-spike.md` (docs re-checked 2026-12-11; research and fixture demo only, no live channel, socket or real bus touched).
 - Demo/test: `tests/bus_transport_spike.bats` (4 tests, temp dirs, fake profiles) passes.
-- Why: neither native option queues for a closed receiver; messaging breaks no-auto-reply and unattended delivery; cross-profile reach is undocumented (unverified).
-- Not verified: cross-profile `/list-agents` and `crossSessionInbound` behavior need a live two-profile test by the owner (optional, noted in the doc). No follow-up task filed (not adopted).
+- Why: neither native option queues for a closed receiver; messaging breaks no-auto-reply and unattended delivery; messaging does not cross profiles (owner's live test, Nov 22, in the bus spec); channels have no shared path.
+- Not tested: unattended delivery under `crossSessionInbound` (docs only). No follow-up task filed (not adopted).
 
 ## Skills invoked
 
