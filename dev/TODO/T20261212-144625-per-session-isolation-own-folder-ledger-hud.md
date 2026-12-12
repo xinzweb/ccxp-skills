@@ -1,8 +1,11 @@
 ---
 estimation: 5
-status: Open
+status: In Progress
 source: owner chat 2026-12-12 (session isolation redesign, job #1035); supersedes the design of T20261211-307689
 related: T20261211-307689, T20261211-777743, T20261211-135660, dev/JOURNAL/2026-12-12-T20261211-307689-profile-supports-multiple-concurrent-sessions.md
+claimed_by: cc1-9f320372:73f73bb8eea4cb8d
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261212-144625: Per-session isolation: own folder, ledger and HUD per session (multi-session v2)
