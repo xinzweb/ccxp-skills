@@ -476,3 +476,13 @@ _quality_close() { # <note-line or ""> <delta-json> [extra metrics line] — a D
   run bash "$VCLOSE" "$ID"
   [ "$status" -eq 0 ]; [ "$output" = "ok $VC_FILE" ]
 }
+
+@test "drive Phase 6 states the external chase procedure and its guardrail" {
+  f="$BATS_TEST_DIRNAME/../drive/SKILL.md"
+  grep -q 'Chase every external `depends_on` entry' "$f"
+  grep -q 'todo-deps.sh` external\|todo-deps.sh external' "$f"
+  grep -q 'NEEDS-ATTENTION' "$f"
+  grep -q 'Never send, post or act in an owner account' "$f"
+  grep -q 'Synx-Data-Labs' "$f"
+  grep -q 'Phase 6 step 1a' "$BATS_TEST_DIRNAME/../autopilot/SKILL.md"
+}
