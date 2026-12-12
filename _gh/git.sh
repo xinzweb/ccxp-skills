@@ -20,14 +20,12 @@
 #
 # Alias-host origins (T20261211-329948). An origin such as
 # `git@github-<alias>:owner/repo` names an SSH host alias whose key is the
-# owner's deliberate account choice. Decision: the wrapper runs for these
-# clones (the PATH shim routes them) but only as a best-effort token
-# provider: it picks an account for the slug and exports GH_TOKEN, and never
-# rewrites the remote or wires a credential helper, so git keeps going over
-# the alias key. If no gh account can see the repo it execs plain git
-# instead of failing (the alias key may be a deploy key unrelated to any
-# gh account). For github.com origins nothing changes: HTTPS rewrite plus
-# credential helper, as above.
+# owner's deliberate account choice. Decision: alias-host clones keep ssh.
+# The PATH shim routes them here, but the wrapper execs plain git for them:
+# no token (ssh never uses GH_TOKEN, and exporting it would only leak it to
+# hooks and ssh helpers), no remote rewrite, no credential helper, no
+# config writes. For github.com origins nothing changes: HTTPS rewrite plus
+# credential helper, as below.
 #
 # Global options (T20261211-329948): `git -C dir push`, `git -c k=v push`,
 # `--git-dir`, `--work-tree` select the repo, so the slug lookup and the
@@ -103,24 +101,18 @@ _git_parse_global_opts() {
 _git_origin_is_alias() {
   local url host
   url="$(git ${_GH_GIT_PRE[@]+"${_GH_GIT_PRE[@]}"} remote get-url origin 2>/dev/null)" || return 1
-  host="$(printf '%s' "$url" | sed -E -e 's|^[a-z+]+://([^@/]+@)?||' -e 's|^[^/:@]+@||' -e 's|[:/].*$||')"
+  host="$(printf '%s' "$url" | tr '[:upper:]' '[:lower:]' \
+    | sed -E -e 's|^[a-z+]+://([^@/]+@)?||' -e 's|^[^/:@]+@||' -e 's|[:/].*$||')"
   [[ -n "$host" && "$host" != "github.com" ]]
 }
 
 main_git() {
   _gh_go_shim git "$@"
-  local slug user tok alias=0
+  local slug user tok
   _git_parse_global_opts "$@"
-  _git_origin_is_alias && alias=1
+  _git_origin_is_alias && exec git "$@"
   slug="$(_gh_repo_slug)" || _gh_die "no github 'origin' remote in $PWD"
   [[ -n "$slug" && "$slug" == */* ]] || _gh_die "could not parse owner/repo from origin URL"
-  if [[ $alias -eq 1 ]]; then
-    # Alias host: best-effort token only, remote and config untouched.
-    if user="$(_gh_pick_account "$slug")" && tok="$(_gh_token_for "$user")" && [[ -n "$tok" ]]; then
-      GH_TOKEN="$tok" exec git "$@"
-    fi
-    exec git "$@"
-  fi
   user="$(_gh_pick_account "$slug")" \
     || _gh_die "no authenticated gh account has access to $slug (try: gh auth login)"
   _git_wire_credentials

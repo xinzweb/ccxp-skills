@@ -14,7 +14,7 @@ scheduled: 2026-12-07
 ## TLDR
 
 - Three bypasses of the gh/git account picking: alias-host origins, git global options before the subcommand, `insteadOf` covering only `github.com`.
-- Fix in repo code: `_gh/git.sh` honors `-C`/`-c`/`--git-dir`/`--work-tree`; alias-host origins run the wrapper as a best-effort token provider (no remote rewrite).
+- Fix in repo code: `_gh/git.sh` honors `-C`/`-c`/`--git-dir`/`--work-tree`; alias-host origins exec plain git (the ssh alias key is kept).
 - Shim sources are now versioned in `_gh/shims/` (templates plus `install.sh`), with tests. Installing them over `~/workspace/.bin` stays a manual owner step.
 - Decision recorded in the `_gh/git.sh` header: alias hosts keep ssh.
 
@@ -39,11 +39,10 @@ scheduled: 2026-12-07
 
 - `_gh/gh.sh`: `_gh_repo_slug` runs `git ${_GH_GIT_PRE[@]} remote get-url origin`; `_GH_GIT_PRE` is empty for gh.sh, so its behavior is identical.
 - `_gh/git.sh`: `_git_parse_global_opts` fills `_GH_GIT_PRE` from the leading options; slug lookup and credential wiring use it; all original argv is still passed to git.
-- Alias hosts (`_git_origin_is_alias`: origin host is not `github.com`):
-  - export `GH_TOKEN` of the picked account, never rewrite the remote or write config
-  - no accessible account: exec plain git instead of failing (the alias key may be a deploy key)
+- Alias hosts (`_git_origin_is_alias`: origin host is not `github.com`, case-insensitive): exec plain git; no token exported (ssh never uses it), no remote rewrite, no config write
 - Shims: `_gh/shims/{git,gh}.tmpl` match origin by shape (`github.com`, `github-*`, `github.com-*`, or `GIT_SHIM_ALIAS_HOSTS` globs) and skip global options when finding the subcommand; `_gh/shims/install.sh <bin-dir>` renders them.
 - Alternatives rejected:
+  - export the picked account's token for alias clones: ssh ignores it, and it would leak to hooks and ssh helpers (review finding)
   - rewrite alias hosts to HTTPS: overrides the owner's deliberate per-account ssh key and breaks machines without the matching gh account
   - a hardcoded alias allowlist only: new aliases would bypass silently again
   - editing `~/workspace/.bin` in place: machine state outside the repo
@@ -53,12 +52,12 @@ scheduled: 2026-12-07
 
 - [x] bats: shim routes alias-host origin, `git -C dir push`, `git -c k=v fetch`; passes through `git status` (`tests/gh_shims.bats`).
 - [x] bats: `git.sh -C dir push` uses `dir`'s origin (`tests/git.bats`).
-- [x] bats: alias origin leaves remote and config untouched; no account runs plain git.
+- [x] bats: alias origin runs plain git, no token, remote and config untouched.
 
 ## Done criteria
 
 - [x] Each bypass case is covered by a bats case that fails before the fix: `tests/gh_shims.bats` (alias, `-C`, `-c`), `tests/git.bats` ("git.sh -C dir push ...", "alias-host origin ...").
-- [x] The alias-host decision is written in the header of `_gh/git.sh` (lines 22-31).
+- [x] The alias-host decision is written in the header of `_gh/git.sh`.
 
 ## Repo file references
 
@@ -71,9 +70,9 @@ scheduled: 2026-12-07
 
 ## Closed (2026-12-12)
 
-- Shipped in PR #302; design approved in-conversation by the task text (decide-per-case), recorded here.
+- Shipped in PR #302 (review fixes: alias glob expansion in shims, no token for alias, case-insensitive host); design approved in-conversation by the task text (decide-per-case), recorded here.
 - Met: all three bypass cases covered by bats; alias decision in `_gh/git.sh` header.
-- Alias decision: alias-host clones keep ssh; wrapper exports a token only.
+- Alias decision: alias-host clones keep ssh; wrapper execs plain git (no token, no rewrite).
 - Not done by this PR (machine state, owner one-step): run `bash _gh/shims/install.sh ~/workspace/.bin` to replace the untracked shims (old ones are kept as `.bak-<stamp>`); until then the old shims still bypass.
 - Not covered: `gh -R owner/repo` from a non-git directory is still passed through by the gh shim (no origin to match).
 

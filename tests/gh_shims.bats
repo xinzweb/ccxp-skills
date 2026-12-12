@@ -74,6 +74,13 @@ STUB
   [ "$output" = "ROUTED git push origin main" ]
 }
 
+@test "git shim: alias glob is not expanded against files in the cwd" {
+  touch other-file.txt
+  "$REAL_GIT_BIN" remote set-url origin git@other-x:o/r.git
+  GIT_SHIM_ALIAS_HOSTS="other-*" run git push origin main
+  [ "$output" = "ROUTED git push origin main" ]
+}
+
 @test "git shim: outside ~/workspace is a passthrough" {
   D="$BATS_TEST_TMPDIR/outside"
   mkdir -p "$D"; cd "$D"
