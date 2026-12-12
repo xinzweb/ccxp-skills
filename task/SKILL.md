@@ -27,7 +27,7 @@ One router for the task family. Read the verb file and follow it exactly; load n
 | `bottom T<id>...` | move tasks to the back of the queue | `verbs/bottom.md` |
 | `stage T<id>... [--no-isolate]` | make sure tasks are in `queue.md` | `verbs/stage.md` |
 | `claim T<id> [--no-isolate]`, `claim status` | hold a task for this clone, or show what it holds | `verbs/claim.md` |
-| `release T<id> [--no-isolate]` | drop one claim without acquiring another | `verbs/release.md` |
+| `release T<id> [<final-status>] [--no-isolate]` | drop one claim without acquiring another | `verbs/release.md` |
 
 ## Workflow
 

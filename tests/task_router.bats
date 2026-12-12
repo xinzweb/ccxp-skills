@@ -144,3 +144,10 @@ DEP="$REPO_ROOT/_task/deprecated.sh"
   grep -q "task_claim.sh release T<id>" "$REPO_ROOT/task/verbs/release.md"
   for s in top bottom stage; do [ -f "$REPO_ROOT/$s/scripts/$s.sh" ]; done
 }
+
+@test "claim verb keeps the worktree as claimant until /task release; claim alias drops the release word" {
+  grep -q 'until `bash <skills-root>/_worktree/self-isolate.sh release "$WORK"` after `/task release`' "$REPO_ROOT/task/verbs/claim.md"
+  grep -q "claim and release only" "$REPO_ROOT/task/verbs/claim.md"
+  grep -q "leading word \`release\` is dropped" "$REPO_ROOT/claim/SKILL.md"
+  grep -q "means \`<verb>\` is \`release\`" "$REPO_ROOT/claim/SKILL.md"
+}
