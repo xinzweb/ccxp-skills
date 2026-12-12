@@ -968,7 +968,7 @@ _ap_rotate() {
 # A member repo's autopilot works the hub's pins for its own repo before its tier order. The hub clone is
 # named by AUTOPILOT_HUB_DIR or the config file's string key `hub` (a path, ~ allowed); neither set = no
 # hub, today's order. Pins are read from the hub clone's origin/<default> by todo/scripts/hub-pins.sh
-# (local git only). Any failure or a slow read (5 s) yields no pins: the pick falls back to the local order.
+# (local git only). Any failure or a slow read (5 s, when timeout or gtimeout exists) yields no pins: the pick falls back to the local order.
 
 # _ap_hub_dir: the configured hub clone path, nothing when none is configured or it is not a folder.
 _ap_hub_dir() {

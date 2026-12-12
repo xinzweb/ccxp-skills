@@ -1,5 +1,5 @@
 ---
-status: Open
+status: Done
 estimation: 3
 source: owner decisions d234-d237, 2026-12-10 (hub queue research, job 1913); phase 3 of 3
 description: member-repo autopilot picks a pinned task of its own repo first, then its own queue
@@ -24,3 +24,11 @@ depends_on: [T20261210-756563]
   - Hub unreachable, `HUB.md` missing or repo not a member: silently fall back to today's behaviour.
 - Touch points to start from: `autopilot/SKILL.md` Phase 3, `autopilot/scripts/autopilot-state.sh` (eligible and tier cursor), `todo-next.sh --skip-gated --ids`.
 - Done looks like: BATS for the pin-first pick and every fallback, docs in `autopilot/SKILL.md` and `todo/SKILL.md`, a release.
+
+## Outcome
+
+- Shipped in PR #281: `todo/scripts/hub-pins.sh` plus a pins-first step in `autopilot-state.sh top`; hub named by `AUTOPILOT_HUB_DIR` or the config string key `hub` (opt-in, unset = today's order).
+- Pins only reorder: held, in-flight, claimed, gated, closed tasks are passed over; `pickable` and `eligible` unchanged. Non-member, missing hub, `HUB.md` or origin ref: silent fallback.
+- Tests: `tests/autopilot_state.bats` (8 hub-pin cases, fixture hubs in temp dirs). Docs: `autopilot/SKILL.md`, `todo/hub.md`.
+- Not done here: the release (owner-gated, no version bump in an autopilot cycle).
+- Known limit: the 5 s bound needs `timeout` or `gtimeout`; the read is local git only.

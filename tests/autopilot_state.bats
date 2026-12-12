@@ -1996,3 +1996,13 @@ _hub_three() {
   git -C "$AUTOPILOT_REPO_ROOT" remote set-url origin https://github.com/acme/member.git
   run bash "$REPO_ROOT/todo/scripts/hub-pins.sh" "$AUTOPILOT_HUB_DIR" "$AUTOPILOT_REPO_ROOT"; [ "$output" = T20260101-000002 ]
 }
+
+@test "hub pins: --urgent ignores a pin outside tiers 1-2; a duplicate pin counts once" {
+  _hub_three
+  printf -- '---\nstatus: Open\nestimation: 1\ntier: 1\n---\n# t\n' > "$AUTOPILOT_REPO_ROOT/dev/TODO/T20260101-000002-b.md"
+  _hub_fixture '- acme/member\n' member:T20260101-000003 member:T20260101-000003 member:T20260101-000002
+  run _ap top "$AUTOPILOT_REPO_ROOT" --urgent; [ "$output" = T20260101-000002 ]
+  run _ap top "$AUTOPILOT_REPO_ROOT"; [ "$output" = T20260101-000003 ]
+  run _ap top "$AUTOPILOT_REPO_ROOT" --nth 2; [ "$output" = T20260101-000002 ]
+  run _ap top "$AUTOPILOT_REPO_ROOT" --nth 3; [ "$output" = T20260101-000001 ]
+}
