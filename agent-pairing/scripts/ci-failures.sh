@@ -14,7 +14,8 @@
 #   record   append the run id to the marker file once dispatched (never re-dispatch a run id). Exit 0.
 #
 # Marker: ${CCXP_CI_MARKER:-<profile dir>/ccxp-ci-handled.txt}. Context dir: ${CCXP_CONTEXT_DIR:-<profile dir>/ccxp-context}.
-# Ledger: ${CCXP_LEDGER_FILE:-<profile dir>/ccxp-ledger.json}. Default branch: --default-branch or CCXP_DEFAULT_BRANCH, else main.
+# Ledger: ${CCXP_LEDGER_FILE:-<profile dir>/ccxp-ledger.json}; with per-session isolation on (<profile>/ccxp-sessions/.isolation) every slot ledger
+# <profile>/ccxp-sessions/<label>/ledger.json counts too, so an id any session handled is handled. Default branch: --default-branch or CCXP_DEFAULT_BRANCH, else main.
 set -euo pipefail
 
 CF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -24,14 +25,25 @@ function cf-profile() { echo "${CCXP_PROFILE_DIR:?no profile dir; set CCXP_CI_MA
 function cf-marker() { echo "${CCXP_CI_MARKER:-$(cf-profile)/ccxp-ci-handled.txt}"; }
 function cf-ctx() { echo "${CCXP_CONTEXT_DIR:-$(cf-profile)/ccxp-context}"; }
 function cf-ledger() { echo "${CCXP_LEDGER_FILE:-$(cf-profile)/ccxp-ledger.json}"; }
+# every ledger file to search: the one ledger, or (no override) the legacy file plus each session slot's ledger
+function cf-ledgers() {
+  local sd f
+  cf-ledger
+  [ -z "${CCXP_LEDGER_FILE:-}" ] || return 0
+  sd="${CCXP_SESSIONS_DIR:-$(cf-profile)/ccxp-sessions}"
+  for f in "$sd"/*/ledger.json; do [ -f "$f" ] && echo "$f"; done
+  return 0
+}
 
 # handled <id> <workflow> <date> <todo-dir>: exit 0 when already handled
 function cf-handled() {
   local id="$1" wf="$2" day="$3" todo="$4" m ctx led
-  m="$(cf-marker)"; ctx="$(cf-ctx)"; led="$(cf-ledger)"
+  m="$(cf-marker)"; ctx="$(cf-ctx)"
   [ -r "$m" ] && grep -qxF "$id" "$m" && return 0
   [ -d "$ctx" ] && grep -rqwF -- "$id" "$ctx" 2>/dev/null && return 0
-  [ -r "$led" ] && grep -qwF -- "$id" "$led" 2>/dev/null && return 0
+  while IFS= read -r led; do
+    [ -r "$led" ] && grep -qwF -- "$id" "$led" 2>/dev/null && return 0
+  done < <(cf-ledgers)
   [ -n "$todo" ] && [ -d "$todo" ] && grep -rqwF -- "$id" "$todo" 2>/dev/null && return 0
   if [ -d "$ctx" ] && [ "$wf" != "-" ] && [ "$day" != "-" ]; then
     local f

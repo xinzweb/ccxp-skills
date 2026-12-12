@@ -127,3 +127,10 @@ J
   CCXP_CI_JOB_CAP=9 run --separate-stderr bash "$CF" plan <"$RUNS"
   [ -z "$stderr" ]
 }
+
+@test "with isolation on, a run id in any session slot's ledger counts as handled (T20261212-295227)" {
+  mkdir -p "$BATS_TEST_TMPDIR/profile/ccxp-sessions/alpha"
+  echo '{"running":[{"job":1,"title":"CI run 101"}]}' >"$BATS_TEST_TMPDIR/profile/ccxp-sessions/alpha/ledger.json"
+  run bash "$CF" plan <"$RUNS"
+  [ "$(cut -f2 <<<"$output" | tr '\n' ' ')" = "103 104 " ]
+}

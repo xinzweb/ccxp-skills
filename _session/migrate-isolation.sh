@@ -1,0 +1,486 @@
+#!/usr/bin/env bash
+# _session/migrate-isolation.sh — the one-time move from the single profile ledger to one ledger per session
+# (T20261212-295227; design T20261212-144625 section 6, Q5, Q12). Run through `session.sh migrate-isolation`.
+#
+#   session.sh migrate-isolation --dry-run    classify every row, print the table, write <sessions>/migration-review.md
+#                                             (the unplaced rows, each with a `slot:` answer to fill in). Writes nothing else.
+#   session.sh migrate-isolation --apply      back up, write <sessions>/<label>/ledger.json per slot, write the flag
+#                                             <sessions>/.isolation, rename the old ledger to *.migrated-<date>. Refuses (exit 3)
+#                                             while an unplaced row has no answer. Idempotent: with the flag on it does nothing.
+#   session.sh migrate-isolation --rollback   move the *.migrated-* files back, move the flag (and the slot ledgers this run wrote)
+#                                             aside as *.rolled-back-<ts>; nothing is deleted
+#
+# Which ledger and profile: CCXP_LEDGER_FILE (else <profile>/ccxp-ledger.json), CCXP_PROFILE_DIR, CCXP_SESSIONS_DIR (else
+# <profile>/ccxp-sessions), CCXP_REPOS_FILE (else <profile>/ccxp-repos.json). The first stderr line names what it will use.
+# Tests set all of them to scratch dirs; the owner runs it on the live profile after reading the review list.
+#
+# Classifier (no blanket default): a row is PLACED when its evidence names exactly one repo, else UNPLACED.
+#   1. the row's `repo` field (or a `session_label` equal to a registered repo name): decisive, confidence high
+#   2. content evidence, unioned: the context file (and a job's prompt file) and its file name, the row text, a thread's title,
+#      question, linked tasks, PRs and briefing. Looked for: dev/TODO|JOURNAL/T<id> files of a registered repo (ccxp-repos.json),
+#      repo paths, owner/repo slugs (incl. PR and issue URLs), repo names, and repo-relative file paths that exist in exactly one repo.
+#      One repo named: placed (high when two kinds of source agree, else medium). Two repos, or none: unplaced.
+#   3. a running row with a thread inherits the thread's slot when it has no evidence of its own (medium)
+# Answers in the review file: a label (a new or existing slot) or `skip` (the row stays only in the old *.migrated-* file, Q12).
+#
+# Apply: the repo slot holding the most rows keeps its refs and counters unchanged (ties: first label); every other slot starts at
+# 1 (or after what its folder already holds) and the old ref goes into the row's `aliases`. Threads keep their slug; their refs and
+# job links are remapped, links to a job that landed in another slot are dropped. `session`/`session_label` stamps are removed.
+# The `d` decision counter already lives in the decisions file (profile-wide), so nothing moves for it.
+#
+# Sourceable (no side effects at source time); bash 3.2 safe (no associative arrays).
+set -uo pipefail
+
+_MIG_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=session.sh
+. "$_MIG_HERE/session.sh"
+_MIG_LEDGER_SH="$_MIG_HERE/../hud/scripts/ledger.sh"
+
+MIG_US=$'\x1f'  # field separator of plan lines (a non-whitespace IFS keeps empty fields)
+MIG_PLAN=""      # lines: key<US>kind<TAB>disp<TAB>slot<TAB>conf<TAB>evidence<TAB>snippet
+MIG_REG=""       # lines: path<TAB>name<TAB>slug
+
+function mig_err() { echo "migrate-isolation: $*" >&2; }
+
+function mig_init() {
+  MIG_SD="$(session_dir)" || { mig_err "no sessions dir (set CCXP_PROFILE_DIR or CCXP_SESSIONS_DIR)"; return 2; }
+  [[ -n "${CCXP_PROFILE_DIR:-}" ]] || { mig_err "no profile dir (set CCXP_PROFILE_DIR)"; return 2; }
+  MIG_PROFILE="${CCXP_PROFILE_DIR%/}"
+  MIG_LEG="${CCXP_LEDGER_FILE:-$MIG_PROFILE/ccxp-ledger.json}"
+  MIG_LEGMD="${MIG_LEG%.json}.md"
+  MIG_REPOS="${CCXP_REPOS_FILE:-$MIG_PROFILE/ccxp-repos.json}"
+  MIG_FLAG="$MIG_SD/.isolation"
+  MIG_REVIEW="$MIG_SD/migration-review.md"
+  command -v jq >/dev/null 2>&1 || { mig_err "jq is required"; return 2; }
+  echo "migrate-isolation: profile=$MIG_PROFILE ledger=$MIG_LEG sessions=$MIG_SD" >&2
+}
+
+# ${CLAUDE_CONFIG_DIR}/x (the stored form of a profile path, d82) -> <profile>/x
+function mig_expand() { local p="$1"; case "$p" in '${CLAUDE_CONFIG_DIR}/'*) p="$MIG_PROFILE/${p#'${CLAUDE_CONFIG_DIR}/'}" ;; esac; printf '%s' "$p"; }
+
+function mig_load_registry() {
+  MIG_REG=""
+  [[ -s "$MIG_REPOS" ]] || return 0
+  MIG_REG="$(jq -r '(.repos // [])[] | select(type == "object" and (.path | type) == "string")
+    | (.path | rtrimstr("/")) as $p
+    | [$p, ((.name | strings // "") | if . == "" then ($p | split("/") | last) else . end), (.slug | strings // "")] | @tsv' "$MIG_REPOS" 2>/dev/null)" || MIG_REG=""
+}
+
+# mig_norm_repo <value>: the slot label a repo name or owner/name slug stands for
+function mig_norm_repo() {
+  local v="$1" path name slug lv
+  lv="$(printf '%s' "$v" | tr 'A-Z' 'a-z')"
+  while IFS=$'\t' read -r path name slug; do
+    [[ -n "$path" ]] || continue
+    if [[ "$lv" == "$(printf '%s' "$name" | tr 'A-Z' 'a-z')" || ( -n "$slug" && "$lv" == "$(printf '%s' "$slug" | tr 'A-Z' 'a-z')" ) ]]; then
+      session_slot_name "$name"; return 0
+    fi
+  done <<<"$MIG_REG"
+  session_slot_name "${v##*/}"
+}
+
+function mig_is_regname() {
+  local path name slug
+  while IFS=$'\t' read -r path name slug; do
+    [[ -n "$path" && "$name" == "$1" ]] && return 0
+  done <<<"$MIG_REG"
+  return 1
+}
+
+function mig_has_word() { # <text> <word> <preceding-char-class>
+  local esc="${2//./\\.}"; esc="${esc//+/\\+}"
+  [[ "$1" =~ (^|[^$3])${esc}([^A-Za-z0-9_-]|$) ]]
+}
+
+# mig_ev_text <text> <source-tag>: lines "<label><TAB><source>: <how>" for every registered repo the text names
+function mig_ev_text() {
+  local t="$1" src="$2" path name slug id tok hits n p
+  [[ -n "$t" ]] || return 0
+  while IFS=$'\t' read -r path name slug; do
+    [[ -n "$path" ]] || continue
+    [[ "$t" == *"$path/"* ]] && printf '%s\t%s: repo path\n' "$name" "$src"
+    [[ -n "$slug" ]] && mig_has_word "$t" "$slug" 'A-Za-z0-9_.-' && printf '%s\t%s: slug %s\n' "$name" "$src" "$slug"
+    mig_has_word "$t" "$name" 'A-Za-z0-9_./-' && printf '%s\t%s: repo name\n' "$name" "$src"
+  done <<<"$MIG_REG"
+  for id in $(printf '%s' "$t" | grep -oE '[Tt][0-9]{8}-[0-9]{6}' | sort -u | head -20); do
+    id="T${id:1}"
+    while IFS=$'\t' read -r path name slug; do
+      [[ -n "$path" ]] || continue
+      if compgen -G "$path/dev/TODO/*${id}*" >/dev/null 2>&1 || compgen -G "$path/dev/JOURNAL/*${id}*" >/dev/null 2>&1; then
+        printf '%s\t%s: task %s\n' "$name" "$src" "$id"
+      fi
+    done <<<"$MIG_REG"
+  done
+  for tok in $(printf '%s' "$t" | grep -oE '[A-Za-z0-9_][A-Za-z0-9_.-]*/[A-Za-z0-9_./-]+' | sort -u | head -30); do
+    case "$tok" in dev/*|http*|www.*|*//*|*..*) continue ;; esac
+    hits=""; n=0
+    while IFS=$'\t' read -r path name slug; do
+      [[ -n "$path" ]] || continue
+      if [[ -e "$path/${tok%/}" ]]; then hits="$name"; n=$((n + 1)); fi
+    done <<<"$MIG_REG"
+    p=""; [[ "$n" == 1 ]] && printf '%s\t%s: path %s\n' "$hits" "$src" "$tok"
+  done
+  return 0
+}
+
+function mig_file_text() { # <path> -> up to 200 KB of a readable regular file
+  local f; f="$(mig_expand "$1")"
+  [[ -n "$f" && -f "$f" && -r "$f" ]] || return 0
+  head -c 200000 "$f" 2>/dev/null | tr -d '\000'
+}
+
+# mig_classify <repo-field> <session-label> <ctx1> <ctx2> <text>  -> CL_SLOT CL_CONF CL_EV
+function mig_classify() {
+  local lab lines="" f body labels n srcs l how
+  CL_SLOT=""; CL_CONF=none; CL_EV="no evidence"
+  if [[ -n "$1" ]] && lab="$(mig_norm_repo "$1")" && [[ -n "$lab" ]]; then CL_SLOT="$lab"; CL_CONF=high; CL_EV="repo field $1"; return 0; fi
+  if [[ -n "$2" ]] && mig_is_regname "$2"; then CL_SLOT="$2"; CL_CONF=high; CL_EV="session_label $2"; return 0; fi
+  for f in "$3" "$4"; do
+    [[ -n "$f" ]] || continue
+    body="$(mig_file_text "$f")"
+    lines+="$(mig_ev_text "$body" "context")"$'\n'
+    lines+="$(mig_ev_text "$(mig_expand "$f")" "context name")"$'\n'
+  done
+  lines+="$(mig_ev_text "$5" "text")"$'\n'
+  labels="$(printf '%s' "$lines" | cut -f1 | sed '/^$/d' | sort -u)"
+  n="$(printf '%s' "$labels" | grep -c . || true)"
+  if [[ "$n" == 1 ]]; then
+    srcs="$(printf '%s\n' "$lines" | awk -F'\t' -v l="$labels" '$1 == l { split($2, a, ":"); s[a[1]] = 1 } END { c = 0; for (k in s) c++; print c }')"
+    CL_SLOT="$labels"; CL_CONF=medium; [[ "${srcs:-1}" -ge 2 ]] && CL_CONF=high
+    CL_EV="$(printf '%s\n' "$lines" | awk -F'\t' '$1 != "" { print $2 }' | sort -u | head -3 | paste -sd';' - | sed 's/;/; /g')"
+  elif [[ "$n" -gt 1 ]]; then
+    CL_EV="conflict: "
+    while IFS= read -r l; do
+      how="$(printf '%s\n' "$lines" | awk -F'\t' -v l="$l" '$1 == l { print $2; exit }')"
+      CL_EV+="$l ($how) "
+    done <<<"$labels"
+  fi
+  return 0
+}
+
+function mig_snip() { printf '%s' "$1" | tr '\t\r\n' '   ' | cut -c1-70; }
+
+# mig_plan: fills MIG_PLAN from the legacy ledger
+function mig_plan() {
+  local key disp repo sl c1 c2 text thr slot kind
+  MIG_PLAN=""
+  mig_load_registry
+  jq -e 'type == "object" and ((.schema | numbers // 0) >= 4)' "$MIG_LEG" >/dev/null 2>&1 \
+    || { mig_err "$MIG_LEG is missing, not a ledger, or older than schema 4 (run any ledger.sh write on it first)"; return 3; }
+  # threads first: a running row can inherit its thread's slot
+  while IFS=$MIG_US read -r key disp repo c1 text; do
+    [[ -n "$key" ]] || continue
+    mig_classify "$repo" "" "$c1" "" "$text"
+    MIG_PLAN+="$key$MIG_US""thread$MIG_US$disp$MIG_US$CL_SLOT$MIG_US$CL_CONF$MIG_US$CL_EV$MIG_US$(mig_snip "$text")"$'\n'
+  done < <(jq -r '(.threads // [])[] | select(type == "object" and (.slug | strings))
+    | ["thread:" + .slug, .slug, (.repo // ""), (.briefing // ""),
+       ([.title, .question, ((.links // {}).tasks // [] | map(strings) | join(" ")), ((.links // {}).prs // [] | map(strings) | join(" "))] | map(strings) | join(" "))] | map(tostring) | join("\u001f")' "$MIG_LEG")
+  for kind in running next parked "done"; do
+    while IFS=$MIG_US read -r key disp repo sl c1 c2 text thr; do
+      [[ -n "$key" ]] || continue
+      mig_classify "$repo" "$sl" "$c1" "$c2" "$text"
+      if [[ -z "$CL_SLOT" && -n "$thr" ]]; then
+        slot="$(printf '%s' "$MIG_PLAN" | awk -F"$MIG_US" -v k="thread:$thr" '$1 == k && $4 != "" { print $4; exit }')"
+        [[ -n "$slot" ]] && { CL_SLOT="$slot"; CL_CONF=medium; CL_EV="thread $thr"; }
+      fi
+      MIG_PLAN+="$key$MIG_US$kind$MIG_US$disp$MIG_US$CL_SLOT$MIG_US$CL_CONF$MIG_US$CL_EV$MIG_US$(mig_snip "$text")"$'\n'
+    done < <(jq -r --arg kind "$kind" '
+      if $kind == "running" then (.running // [])[] | select(type == "object")
+        | ["running:" + (.job | tostring), "r" + (.job | tostring), (.repo // ""), (.session_label // ""), (.context // ""), (.prompt // ""),
+           ([.title, .task, .agent] | map(strings) | join(" ")), (.thread // "")]
+      elif $kind == "next" then (.next // [])[] | select(type == "object" and (.ref | strings))
+        | ["next:" + .ref, .ref, (.repo // ""), "", (.context // ""), "", (.text // ""), ""]
+      elif $kind == "parked" then (.parked // [])[] | select(type == "object" and (.id | strings))
+        | ["parked:" + .id, .id, (.repo // ""), "", (.context // ""), "", (.title // ""), ""]
+      else (.done // []) | to_entries[] | select(.value | type == "object")
+        | ["done:" + (.key | tostring), (.value.ref // "done"), (.value.repo // ""), "", (.value.context // ""), "", (.value.text // ""), ""] end
+      | map(tostring) | join("\u001f")' "$MIG_LEG")
+  done
+  return 0
+}
+
+# answers from an existing review file: lines "key<TAB>answer"
+function mig_answers() {
+  local line key val
+  [[ -f "$MIG_REVIEW" ]] || return 0
+  while IFS= read -r line; do
+    if [[ "$line" =~ ^-\ \[([^]]+)\]\ .*slot:[[:space:]]*(.*)$ ]]; then
+      key="${BASH_REMATCH[1]}"; val="${BASH_REMATCH[2]}"
+      val="${val%"${val##*[![:space:]]}"}"
+      printf '%s\t%s\n' "$key" "$val"
+    fi
+  done < "$MIG_REVIEW"
+}
+
+function mig_answer_ok() { local v; v="$(printf '%s' "$1" | tr 'A-Z' 'a-z')"; [[ "$v" == skip ]] || [[ "$1" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; }
+
+# mig_write_review: the unplaced rows, keeping answers already given
+function mig_write_review() {
+  local old tmp n=0 key kind disp slot _conf ev snip ans
+  old="$(mig_answers)"
+  mkdir -p "$MIG_SD" 2>/dev/null || { mig_err "cannot create $MIG_SD"; return 1; }
+  tmp="$MIG_REVIEW.tmp$$"
+  {
+    printf '# Isolation migration review\n\n'
+    printf 'Generated %s from %s. Rows below could not be placed by their content (none or several repos named).\n' "$(session_iso)" "$MIG_LEG"
+    printf 'Type a slot label (a repo name such as ccxp-skills) after `slot:` on each line, or `skip` to leave the row in the old\n'
+    printf '*.migrated-* file. `--apply` refuses while a line below has an empty answer. Re-running `--dry-run` keeps your answers.\n\n'
+    while IFS=$MIG_US read -r key kind disp slot _conf ev snip; do
+      [[ -n "$key" && -z "$slot" ]] || continue
+      n=$((n + 1))
+      ans="$(printf '%s\n' "$old" | awk -F'\t' -v k="$key" '$1 == k { print $2; exit }')"
+      printf -- '- [%s] %s %s | %s | slot: %s\n' "$key" "$kind" "$disp" "$snip (evidence: $ev)" "$ans"
+    done <<<"$MIG_PLAN"
+    [[ "$n" -gt 0 ]] || printf 'No unplaced rows: every row was placed by its content.\n'
+  } > "$tmp" || return 1
+  chmod 600 "$tmp" 2>/dev/null
+  mv "$tmp" "$MIG_REVIEW" || return 1
+  MIG_UNPLACED="$n"
+}
+
+function mig_print_table() {
+  { printf 'KIND\tREF\tSLOT\tCONFIDENCE\tEVIDENCE\tTEXT\n'
+    printf '%s' "$MIG_PLAN" | awk -F"$MIG_US" 'NF >= 7 { printf "%s\t%s\t%s\t%s\t%s\t%s\n", $2, $3, ($4 == "" ? "UNPLACED" : $4), $5, $6, $7 }'
+  } | { if command -v column >/dev/null 2>&1; then column -t -s $'\t'; else cat; fi; }
+}
+
+function mig_dry_run() {
+  local placed unplaced
+  if session_isolation_on; then echo "migrate-isolation: already isolated ($MIG_FLAG exists); nothing to do"; return 0; fi
+  mig_plan || return $?
+  mig_print_table
+  mig_write_review || return 1
+  placed="$(printf '%s' "$MIG_PLAN" | awk -F"$MIG_US" 'NF >= 7 && $4 != ""' | wc -l | tr -d ' ')"
+  unplaced="$MIG_UNPLACED"
+  echo "migrate-isolation: dry run: $placed placed, $unplaced unplaced; review list: $MIG_REVIEW" >&2
+  return 0
+}
+
+# ---- apply ----
+
+# mig_assignments: JSON {key: slot} from placed rows and answered unplaced rows (skip leaves the row out); sets MIG_MISSING
+function mig_assignments() {
+  local ans key kind disp slot _conf _ev _snip a missing=0 lines=""
+  ans="$(mig_answers)"
+  while IFS=$MIG_US read -r key kind disp slot _conf _ev _snip; do
+    [[ -n "$key" ]] || continue
+    if [[ -z "$slot" ]]; then
+      a="$(printf '%s\n' "$ans" | awk -F'\t' -v k="$key" '$1 == k { print $2; exit }')"
+      if [[ -z "$a" ]]; then missing=$((missing + 1)); continue; fi
+      if ! mig_answer_ok "$a"; then mig_err "bad answer for $key: '$a' (a label or skip)"; missing=$((missing + 1)); continue; fi
+      [[ "$(printf '%s' "$a" | tr 'A-Z' 'a-z')" == skip ]] && continue
+      slot="$(session_slot_name "$a")" || { missing=$((missing + 1)); continue; }
+    fi
+    lines+="$key"$'\t'"$slot"$'\n'
+  done <<<"$MIG_PLAN"
+  MIG_MISSING="$missing"
+  MIG_ASG="$(printf '%s' "$lines" | jq -Rn '[inputs | select(length > 0) | split("\t") | {(.[0]): .[1]}] | add // {}')"
+}
+
+# mig_build_slot <slot> <verbatim 0|1> <base-json>: the slot ledger JSON on stdout
+function mig_build_slot() {
+  jq -c --arg S "$1" --argjson verb "$2" --argjson L "$MIG_LJ" --argjson A "$MIG_ASG" --arg now "$(session_iso)" '
+    . as $base
+    | def mine($k): ($A[$k] // "") == $S;
+    def strip: del(.session, .session_label);
+    def num($s): ($s | ltrimstr("n") | ltrimstr("r") | ltrimstr("k") | ltrimstr("s") | tonumber? // 0);
+    ($base.ref_counters // {}) as $bc
+    | ([($base.lifetime_jobs // 0)] + [($base.running // [])[].job] | max) as $j0
+    | ([($bc.n // 0)] + [($base.next // [])[].ref | num(.)] | max) as $n0
+    | ([($bc.k // 0)] + [($base.parked // [])[].id | num(.)] | max) as $k0
+    | ([($L.running // [])[] | select(type == "object" and mine("running:" + (.job | tostring)))]) as $r
+    | ([($L.next // [])[] | select(type == "object" and (.ref | strings) and mine("next:" + .ref))]) as $n
+    | ([($L.parked // [])[] | select(type == "object" and (.id | strings) and mine("parked:" + .id))]) as $k
+    | ([($L.done // []) | to_entries[] | select(.value | type == "object") | select(mine("done:" + (.key | tostring))) | .value]) as $d
+    | ([($L.threads // [])[] | select(type == "object" and (.slug | strings) and mine("thread:" + .slug))]) as $t
+    | ([($base.threads // [])[].slug]) as $bslugs
+    | ($t | map(.slug)) as $tslugs
+    | (if $verb == 1 then ($r | map({old: .job, new: .job, row: .}))
+       else ($r | to_entries | map({old: .value.job, new: ($j0 + .key + 1), row: .value})) end) as $rm
+    | (if $verb == 1 then ($n | map({old: .ref, new: .ref, row: .}))
+       else ($n | to_entries | map({old: .value.ref, new: ("n" + (($n0 + .key + 1) | tostring)), row: .value})) end) as $nm
+    | (if $verb == 1 then ($k | map({old: .id, new: .id, row: .}))
+       else ($k | to_entries | map({old: .value.id, new: ("k" + (($k0 + .key + 1) | tostring)), row: .value})) end) as $km
+    | ($t | map({old: .slug, new: (if (.slug | IN($bslugs[])) then .slug + "-migrated" else .slug end)})) as $tm
+    | def tslug($s): ([$tm[] | select(.old == $s) | .new][0] // "");
+    def mapref($ref): (if ($ref | startswith("n")) then ([$nm[] | select(.old == $ref) | .new][0] // "")
+        elif ($ref | startswith("r")) then ([$rm[] | select(.old == (($ref | ltrimstr("r")) | tonumber? // -1)) | "r" + (.new | tostring)][0] // "")
+        elif ($ref | startswith("k")) then ([$km[] | select(.old == $ref) | .new][0] // "")
+        else $ref end);
+    def alias($old; $new): if $old == $new then . else .aliases = ((.aliases // []) + [$old]) end;
+    ($rm | map(. as $m | $m.row + {job: $m.new} | strip | alias("r" + ($m.old | tostring); "r" + ($m.new | tostring))
+        | .thread |= (if . == null or . == "" then "" else tslug(.) end))) as $r1
+    | ($nm | map(. as $m | $m.row + {ref: $m.new} | strip | alias($m.old; $m.new))) as $n1
+    | ($km | map(. as $m | $m.row + {id: $m.new} | strip | alias($m.old; $m.new))) as $k1
+    | ($t | map(
+        .slug as $sl
+        | strip
+        | .slug = tslug($sl)
+        | (if (.question_ref // "") != "" then .question_ref = (if $verb == 1 then .question_ref else mapref(.question_ref) end) else . end)
+        | .links.jobs = [((.links.jobs // [])[] | numbers | . as $j | ($rm | map(select(.old == $j)) | .[0].new) | select(. != null))]
+      )) as $t1
+    | ([($L.aliases // {}) | to_entries[] | select(.value as $v | $tslugs | index($v))
+        | (if $verb == 1 then .key
+           elif (.key | startswith("s")) then .key
+           else mapref(.key) end) as $nk
+        | select($nk != "")
+        | {key: $nk, value: tslug(.value)}] | from_entries) as $al
+    | $base
+    | .schema = ([($L.schema // 4), 4] | max)
+    | .updated_at = $now
+    | .running = ((.running // []) + $r1 | sort_by(.job))
+    | .next = ((.next // []) + $n1)
+    | .parked = ((.parked // []) + $k1)
+    | .done = ((.done // []) + ($d | map(strip)))
+    | .threads = ((.threads // []) + $t1)
+    | .aliases = ((.aliases // {}) + $al)
+    | .lifetime_jobs = (if $verb == 1 then ([($L.lifetime_jobs // 0), ((.running // []) | map(.job) | max // 0)] | max)
+                        else ([($base.lifetime_jobs // 0), ((.running // []) | map(.job) | max // 0)] | max) end)
+    | .ref_counters = (if $verb == 1 then (($L.ref_counters // {}) | {n: (.n // 0), s: (.s // 0), k: (.k // 0)})
+        else {n: ([$n0, ((.next // []) | map(.ref | num(.)) | max // 0)] | max),
+              s: ([($bc.s // 0), ((.aliases // {}) | keys | map(select(startswith("s")) | num(.)) | max // 0)] | max),
+              k: ([$k0, ((.parked // []) | map(.id | num(.)) | max // 0)] | max)} end)
+  '
+}
+
+function mig_flag_json() { # <complete true|false> <renamed-json> <slots-json> <slotfiles-json>
+  jq -nc --arg at "$(session_iso)" --arg leg "$MIG_LEG" --arg bak "$MIG_BACKUP" --argjson complete "$1" --argjson renamed "$2" \
+    --argjson slots "$3" --argjson files "$4" --argjson skipped "${MIG_SKIPPED:-0}" \
+    '{schema: 1, migrated_at: $at, ledger: $leg, backup: $bak, complete: $complete, renamed: $renamed, slots: $slots, slot_files: $files, skipped: $skipped}'
+}
+
+function mig_write_atomic() { # <file> <content>
+  local f="$1" tmp="$1.tmp$$"
+  ( umask 077; printf '%s\n' "$2" > "$tmp" ) 2>/dev/null && mv "$tmp" "$f"
+}
+
+function mig_do_renames() { # <renamed-json> -> mv each from -> to (never overwrites)
+  local from to
+  while IFS=$'\t' read -r from to; do
+    [[ -n "$from" ]] || continue
+    [[ -e "$from" ]] || continue
+    [[ -e "$to" ]] && { mig_err "$to already exists; not renaming $from"; return 1; }
+    mv "$from" "$to" || return 1
+  done < <(jq -r '.[] | [.from, .to] | @tsv' <<<"$1")
+}
+
+function mig_apply() {
+  local flagj renamed ts day slots slot keeper best cnt verb base slotdir slotf f files="[]" slotsj="{}" nrows
+  if session_isolation_on; then
+    # a previous apply that stopped between the flag and the renames: finish them
+    flagj="$(cat "$MIG_FLAG" 2>/dev/null)"
+    if jq -e '.complete == false' <<<"$flagj" >/dev/null 2>&1; then
+      MIG_BACKUP="$(jq -r '.backup // ""' <<<"$flagj")"; MIG_SKIPPED="$(jq -r '.skipped // 0' <<<"$flagj")"
+      mig_do_renames "$(jq -c '.renamed' <<<"$flagj")" || return 1
+      mig_write_atomic "$MIG_FLAG" "$(mig_flag_json true "$(jq -c '.renamed' <<<"$flagj")" "$(jq -c '.slots' <<<"$flagj")" "$(jq -c '.slot_files' <<<"$flagj")")"
+      echo "migrate-isolation: finished the renames of an interrupted apply"; return 0
+    fi
+    echo "migrate-isolation: already isolated ($MIG_FLAG exists); nothing to do"; return 0
+  fi
+  mig_plan || return $?
+  mig_assignments
+  if [[ "$MIG_MISSING" -gt 0 ]]; then
+    mig_write_review || true
+    mig_err "$MIG_MISSING unplaced row(s) have no answer; fill in the slot: fields of $MIG_REVIEW (a label or skip), then re-run --apply"
+    return 3
+  fi
+  MIG_LJ="$(jq -c . "$MIG_LEG")" || { mig_err "cannot read $MIG_LEG"; return 3; }
+  MIG_SKIPPED="$(printf '%s' "$MIG_PLAN" | awk -F"$MIG_US" 'NF >= 7' | wc -l | tr -d ' ')"
+  slots="$(jq -r '[.[]] | unique | .[]' <<<"$MIG_ASG")"
+  MIG_SKIPPED=$(( MIG_SKIPPED - $(jq 'length' <<<"$MIG_ASG") ))
+  [[ -n "$slots" ]] || { mig_err "nothing to place (every row skipped); not migrating"; return 3; }
+  lock_acquire "$MIG_LEG.lock" 60 200 0.05 || { mig_err "could not lock $MIG_LEG"; return 1; }
+  # keeper: the slot with the most rows (ties: first label); it keeps refs and counters when its folder holds no rows yet
+  keeper=""; best=-1
+  while IFS= read -r slot; do
+    cnt="$(jq --arg s "$slot" '[.[] | select(. == $s)] | length' <<<"$MIG_ASG")"
+    if [[ "$cnt" -gt "$best" ]]; then best="$cnt"; keeper="$slot"; fi
+  done <<<"$slots"
+  ts="$(date -u +%Y%m%dT%H%M%SZ)"; day="$(date -u +%Y%m%d)"
+  MIG_BACKUP="$MIG_LEG.bak-$ts-$$"
+  cp -p "$MIG_LEG" "$MIG_BACKUP" || { lock_release "$MIG_LEG.lock"; mig_err "cannot back up $MIG_LEG"; return 1; }
+  while IFS= read -r slot; do
+    slotdir="$MIG_SD/$slot"; slotf="$slotdir/ledger.json"
+    ( umask 077; mkdir -p "$slotdir" ) 2>/dev/null || { lock_release "$MIG_LEG.lock"; mig_err "cannot create $slotdir"; return 1; }
+    base='{}'; verb=0
+    if [[ -s "$slotf" ]] && jq -e 'type == "object"' "$slotf" >/dev/null 2>&1; then
+      base="$(jq -c . "$slotf")"
+      cp -p "$slotf" "$slotf.bak-$ts-$$" 2>/dev/null || { lock_release "$MIG_LEG.lock"; mig_err "cannot back up $slotf"; return 1; }
+    fi
+    nrows="$(jq '[(.running // []), (.next // []), (.parked // []), (.threads // [])] | map(length) | add' <<<"$base")"
+    [[ "$slot" == "$keeper" && "$nrows" == 0 && "$(jq '(.lifetime_jobs // 0) + ((.ref_counters // {}) | (.n // 0) + (.s // 0) + (.k // 0))' <<<"$base")" == 0 ]] && verb=1
+    f="$(mig_build_slot "$slot" "$verb" <<<"$base")" && [[ -n "$f" ]] \
+      || { lock_release "$MIG_LEG.lock"; mig_err "could not build the ledger for slot $slot; nothing written for it"; return 1; }
+    mig_write_atomic "$slotf" "$f" || { lock_release "$MIG_LEG.lock"; mig_err "cannot write $slotf"; return 1; }
+    # normalize and render ledger.md through the real writer (a no-op counter set); then check the row counts
+    CCXP_LEDGER_FILE="$slotf" bash "$_MIG_LEDGER_SH" set-counter n "$(jq '.ref_counters.n' <<<"$f")" >/dev/null 2>&1 || mig_err "warning: could not render $slotdir/ledger.md"
+    jq -e --argjson want "$(jq -c '{r: (.running | length), n: (.next | length), k: (.parked | length), t: (.threads | length)}' <<<"$f")" \
+      '{r: (.running | length), n: (.next | length), k: (.parked | length), t: (.threads | length)} == $want' "$slotf" >/dev/null 2>&1 \
+      || { lock_release "$MIG_LEG.lock"; mig_err "slot $slot failed the row-count check after writing; stopping before the flag (backup: $MIG_BACKUP)"; return 1; }
+    files="$(jq -c --arg f "$slotf" '. + [$f]' <<<"$files")"
+    slotsj="$(jq -c --arg s "$slot" --argjson c "$(jq '.' <<<"$nrows")" '. + {($s): $c}' <<<"$slotsj")"
+  done <<<"$slots"
+  renamed="$(jq -nc --arg a "$MIG_LEG" --arg am "$MIG_LEG.migrated-$day" --arg b "$MIG_LEGMD" --arg bm "$MIG_LEGMD.migrated-$day" \
+    '[{from: $a, to: $am}] + (if ($b | length) > 0 then [{from: $b, to: $bm}] else [] end)')"
+  [[ ! -e "$MIG_LEG.migrated-$day" && ! -e "$MIG_LEGMD.migrated-$day" ]] \
+    || renamed="$(jq -c --arg t "$ts" 'map(.to += "-" + $t)' <<<"$renamed")"
+  # the flag goes after every slot is written; the renames after the flag (an interrupted run finishes them on re-run)
+  mkdir -p "$MIG_SD" 2>/dev/null
+  mig_write_atomic "$MIG_FLAG" "$(mig_flag_json false "$renamed" "$slotsj" "$files")" \
+    || { lock_release "$MIG_LEG.lock"; mig_err "cannot write the flag $MIG_FLAG"; return 1; }
+  mig_do_renames "$renamed" || { lock_release "$MIG_LEG.lock"; return 1; }
+  mig_write_atomic "$MIG_FLAG" "$(mig_flag_json true "$renamed" "$slotsj" "$files")"
+  lock_release "$MIG_LEG.lock"
+  echo "migrate-isolation: applied. slots: $(jq -r 'to_entries | map(.key + "=" + (.value | tostring)) | join(", ")' <<<"$slotsj"); skipped rows: $MIG_SKIPPED"
+  echo "migrate-isolation: backup $MIG_BACKUP; old ledger kept as $(jq -r '.[0].to' <<<"$renamed"); rollback: session.sh migrate-isolation --rollback"
+}
+
+function mig_rollback() {
+  local flagj ts from to n=0 f
+  session_isolation_on || { echo "migrate-isolation: isolation is off; nothing to roll back"; return 0; }
+  flagj="$(cat "$MIG_FLAG" 2>/dev/null)"
+  jq -e 'type == "object" and (.renamed | type) == "array"' <<<"$flagj" >/dev/null 2>&1 \
+    || { mig_err "$MIG_FLAG records no migration; move it aside by hand (trash.sh) if isolation should be off"; return 3; }
+  while IFS=$'\t' read -r from to; do
+    [[ -n "$from" ]] || continue
+    if [[ -e "$from" && -e "$to" ]]; then
+      mig_err "$from exists next to $to (a stray ledger from an old plugin copy?); inspect it, trash it, then re-run --rollback"; return 4
+    fi
+  done < <(jq -r '.renamed[] | [.from, .to] | @tsv' <<<"$flagj")
+  ts="$(date -u +%Y%m%dT%H%M%SZ)"
+  while IFS=$'\t' read -r from to; do
+    [[ -n "$to" && -e "$to" ]] || continue
+    mv "$to" "$from" || { mig_err "cannot restore $from"; return 1; }
+    n=$((n + 1))
+  done < <(jq -r '.renamed[] | [.from, .to] | @tsv' <<<"$flagj")
+  # the slot ledgers this run wrote move aside, so a later --apply does not place the same rows twice
+  while IFS= read -r f; do
+    [[ -n "$f" ]] || continue
+    [[ -e "$f" ]] && mv "$f" "$f.rolled-back-$ts"
+    [[ -e "${f%.json}.md" ]] && mv "${f%.json}.md" "${f%.json}.md.rolled-back-$ts"
+  done < <(jq -r '.slot_files[]?' <<<"$flagj")
+  mv "$MIG_FLAG" "$MIG_FLAG.rolled-back-$ts" || { mig_err "cannot move the flag aside"; return 1; }
+  echo "migrate-isolation: rolled back: $n file(s) restored, flag moved to $MIG_FLAG.rolled-back-$ts; slot ledgers kept as *.rolled-back-$ts"
+}
+
+function migrate_isolation_main() {
+  local mode=""
+  for a in "$@"; do
+    case "$a" in
+      --dry-run|--apply|--rollback) [[ -z "$mode" ]] || { echo "usage: session.sh migrate-isolation --dry-run | --apply | --rollback" >&2; return 2; }; mode="$a" ;;
+      *) echo "usage: session.sh migrate-isolation --dry-run | --apply | --rollback" >&2; return 2 ;;
+    esac
+  done
+  [[ -n "$mode" ]] || { echo "usage: session.sh migrate-isolation --dry-run | --apply | --rollback" >&2; return 2; }
+  mig_init || return $?
+  case "$mode" in
+    --dry-run) mig_dry_run ;;
+    --apply) mig_apply ;;
+    --rollback) mig_rollback ;;
+  esac
+}
+
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+  migrate_isolation_main "$@"
+  exit $?
+fi
