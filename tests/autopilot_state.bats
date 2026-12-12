@@ -1916,3 +1916,83 @@ _tier_repo() { _nh_repo; echo "# TODO Queue" > "$AUTOPILOT_REPO_ROOT/dev/TODO/qu
   run _ap dispatch-prompt /tmp/c T1
   for k in MERGED STUCK ADVANCED NEEDS-ATTENTION WAITING; do [[ "$output" == *"$k:"* ]]; done
 }
+
+# --- hub pins: a member repo's top works its pinned tasks first (T20261210-270381) ---
+
+# _hub_fixture <members> <pins...>: a hub repo (fixture, temp dir) whose origin/main carries dev/HUB.md
+# with the given member lines and pin lines; the member repo gets origin url acme/member.
+_hub_fixture() {
+  local members="$1"; shift
+  export AUTOPILOT_HUB_DIR="$BATS_TEST_TMPDIR/hub"
+  mkdir -p "$AUTOPILOT_HUB_DIR/dev"
+  git -C "$AUTOPILOT_HUB_DIR" init -q -b main .
+  git_identity "$AUTOPILOT_HUB_DIR"
+  { printf '# Hub\n\n## Members\n\n'; printf '%b' "$members"; printf '\n## Pins\n\n'; local p; for p in "$@"; do printf -- '- %s\n' "$p"; done; } > "$AUTOPILOT_HUB_DIR/dev/HUB.md"
+  git -C "$AUTOPILOT_HUB_DIR" add -A; git -C "$AUTOPILOT_HUB_DIR" commit -q -m hub
+  git -C "$AUTOPILOT_HUB_DIR" update-ref refs/remotes/origin/main HEAD
+  git -C "$AUTOPILOT_REPO_ROOT" init -q -b main . 2>/dev/null
+  git -C "$AUTOPILOT_REPO_ROOT" remote add origin git@github.com:acme/member.git 2>/dev/null || true
+}
+
+_hub_three() {
+  _nh_repo; echo "# TODO Queue" > "$AUTOPILOT_REPO_ROOT/dev/TODO/queue.md"
+  _nh_task T20260101-000001 Open a; _nh_task T20260101-000002 Open b; _nh_task T20260101-000003 Open c
+}
+
+@test "hub pins: no hub configured keeps the local order" {
+  _hub_three; unset AUTOPILOT_HUB_DIR
+  run _ap top "$AUTOPILOT_REPO_ROOT"; [ "$output" = T20260101-000001 ]
+}
+
+@test "hub pins: the first pin naming this repo is picked ahead of the queue; other repos' pins are ignored" {
+  _hub_three; _hub_fixture '- acme/member\n- acme/other\n' other:T20260101-000001 member:T20260101-000003 acme/member:T20260101-000002
+  run _ap top "$AUTOPILOT_REPO_ROOT"; [ "$output" = T20260101-000003 ]
+  run _ap top "$AUTOPILOT_REPO_ROOT" --nth 2; [ "$output" = T20260101-000002 ]
+  run _ap top "$AUTOPILOT_REPO_ROOT" --nth 3; [ "$output" = T20260101-000001 ]
+}
+
+@test "hub pins: the hub path may come from the config file" {
+  _hub_three; _hub_fixture '- acme/member\n' member:T20260101-000002
+  printf '{"hub": "%s"}' "$AUTOPILOT_HUB_DIR" > "$AUTOPILOT_CONFIG_FILE"; unset AUTOPILOT_HUB_DIR
+  run _ap top "$AUTOPILOT_REPO_ROOT"; [ "$output" = T20260101-000002 ]
+}
+
+@test "hub pins: a held, in-flight, gated or closed pin is skipped, never picked because of a pin" {
+  _hub_three; _hub_fixture '- acme/member\n' member:T20260101-000003 member:T20260101-000002 member:T20260101-000001 member:T20260101-000009
+  _ap start >/dev/null
+  _ap hold-add T20260101-000003 waiting "until 2999-01-01" "w" >/dev/null
+  run _ap top "$AUTOPILOT_REPO_ROOT"; [ "$output" = T20260101-000002 ]
+  _ap busy on T20260101-000002 >/dev/null
+  run _ap top "$AUTOPILOT_REPO_ROOT"; [ "$output" = T20260101-000001 ]
+  printf -- '---\nstatus: Blocked by person:x\nestimation: 1\n---\n# t\n' > "$AUTOPILOT_REPO_ROOT/dev/TODO/T20260101-000001-a.md"
+  _ap busy off >/dev/null
+  run _ap top "$AUTOPILOT_REPO_ROOT"; [ "$output" = T20260101-000002 ]
+}
+
+@test "hub pins: fallbacks (not a member, no origin ref, no HUB.md, not a git repo, missing folder) keep the local order" {
+  _hub_three; _hub_fixture '- acme/other\n' member:T20260101-000003
+  run _ap top "$AUTOPILOT_REPO_ROOT"; [ "$output" = T20260101-000001 ]   # repo is not a member
+  _hub_fixture '- acme/member\n' member:T20260101-000003
+  git -C "$AUTOPILOT_HUB_DIR" update-ref -d refs/remotes/origin/main
+  run _ap top "$AUTOPILOT_REPO_ROOT"; [ "$output" = T20260101-000001 ]   # no origin ref
+  git -C "$AUTOPILOT_HUB_DIR" update-ref refs/remotes/origin/main HEAD
+  git -C "$AUTOPILOT_HUB_DIR" rm -q dev/HUB.md; git -C "$AUTOPILOT_HUB_DIR" commit -q -m rm
+  git -C "$AUTOPILOT_HUB_DIR" update-ref refs/remotes/origin/main HEAD
+  run _ap top "$AUTOPILOT_REPO_ROOT"; [ "$output" = T20260101-000001 ]   # no HUB.md
+  mkdir -p "$BATS_TEST_TMPDIR/plain"; AUTOPILOT_HUB_DIR="$BATS_TEST_TMPDIR/plain" run _ap top "$AUTOPILOT_REPO_ROOT"
+  [ "$output" = T20260101-000001 ]                                          # not a git repo
+  AUTOPILOT_HUB_DIR="$BATS_TEST_TMPDIR/nope" run _ap top "$AUTOPILOT_REPO_ROOT"; [ "$output" = T20260101-000001 ]
+}
+
+@test "hub pins: pickable and eligible are unchanged by a hub" {
+  _hub_three; _hub_fixture '- acme/member\n' member:T20260101-000003
+  run _ap pickable "$AUTOPILOT_REPO_ROOT"; [ "$output" = pick ]
+  run _ap eligible "$AUTOPILOT_REPO_ROOT/dev/TODO/T20260101-000003-c.md"; [ "$status" -eq 0 ]
+}
+
+@test "hub pins: hub-pins.sh matches the origin url forms and is case-insensitive" {
+  _hub_three; _hub_fixture '- Acme/Member\n' acme/MEMBER:T20260101-000002
+  run bash "$REPO_ROOT/todo/scripts/hub-pins.sh" "$AUTOPILOT_HUB_DIR" "$AUTOPILOT_REPO_ROOT"; [ "$output" = T20260101-000002 ]
+  git -C "$AUTOPILOT_REPO_ROOT" remote set-url origin https://github.com/acme/member.git
+  run bash "$REPO_ROOT/todo/scripts/hub-pins.sh" "$AUTOPILOT_HUB_DIR" "$AUTOPILOT_REPO_ROOT"; [ "$output" = T20260101-000002 ]
+}
