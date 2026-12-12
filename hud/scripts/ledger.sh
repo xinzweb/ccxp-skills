@@ -142,7 +142,7 @@ ledger-resolve() {
   LEDGER_RESOLVED=""
   [[ -z "${CCXP_LEDGER_FILE:-}" ]] && ledger-isolated || return 0
   script="$(dirname "${BASH_SOURCE[0]}")/../../_session/session.sh"
-  [[ -r "$script" ]] || return 0
+  [[ -r "$script" ]] || { [[ "${1:-0}" == 1 ]] || echo "ledger: cannot resolve this session's slot (session.sh missing)" >&2; return 3; }
   if [[ "${1:-0}" == 1 ]]; then out=$(bash "$script" ledger-file --fail-open) || rc=$?
   else out=$(bash "$script" ledger-file) || rc=$?; fi
   [[ $rc -eq 0 && -n "$out" ]] || { [[ $rc -ne 0 ]] || rc=3; return $rc; }
@@ -154,6 +154,8 @@ ledger-file() {
   if ledger-isolated; then
     [[ -n "$LEDGER_RESOLVED" ]] || ledger-resolve 1 || true
     [[ -n "$LEDGER_RESOLVED" ]] && { printf '%s' "$LEDGER_RESOLVED"; return 0; }
+    # isolation on and nothing resolved: a path nobody creates, which reads as an empty ledger (never the legacy file)
+    printf '%s/.none/ledger.json' "$(ledger-sessions-dir)"; return 0
   fi
   printf '%s' "${CCXP_PROFILE_DIR:-}/ccxp-ledger.json"
 }
@@ -1607,8 +1609,8 @@ ledger-slot-label() { [[ "${1:-}" =~ ^[A-Za-z0-9_-][A-Za-z0-9._-]*$ ]]; }
 
 # $1 slot label -> prints that slot's normalized ledger view (JSON; {} when it has none). Read-only: the slot is only read.
 ledger-slot-view() {
-  local f; f="$(ledger-sessions-dir)/$1/ledger.json"
-  [[ -f "$f" ]] || { printf '{}'; return 0; }
+  local d f; d=$(ledger-sessions-dir); f="$d/$1/ledger.json"
+  [[ -n "$d" && -f "$f" ]] || { printf '{}'; return 0; }
   env CCXP_LEDGER_FILE="$f" bash "${BASH_SOURCE[0]}" show 2>/dev/null || printf '{}'
 }
 
@@ -1639,7 +1641,7 @@ ledger-show-remote() {
   local label="${1%%:*}" ref="${1#*:}" v out
   ledger-slot-label "$label" || { echo "ledger: bad slot label in $1" >&2; return 2; }
   [[ "$ref" =~ ^[a-z][0-9]{1,9}$ || "$ref" =~ ^[a-z0-9][a-z0-9-]{0,63}$ ]] || { echo "ledger: bad ref in $1" >&2; return 2; }
-  [[ -f "$(ledger-sessions-dir)/$label/ledger.json" ]] || { echo "ledger: no ledger for session $label" >&2; return 1; }
+  ledger-isolated && [[ -f "$(ledger-sessions-dir)/$label/ledger.json" ]] || { echo "ledger: no ledger for session $label" >&2; return 1; }
   v=$(ledger-slot-view "$label")
   out=$(jq -c --arg l "$label" --arg r "$ref" '
     (if ($r | test("^r[0-9]+$")) then ((.running // [])[] | select(.job == ($r[1:] | tonumber)) | {kind: "running"} + .)
@@ -1905,7 +1907,7 @@ ledger() {
     sessions) ledger-sessions "$@" ;;
     show)
       local sa brief=false
-      if [[ "${1:-}" == *:* && "${1:-}" != -* ]]; then ledger-show-remote "$1"; return; fi
+      if [[ "${1:-}" == *:* && "${1:-}" != -* ]] && ledger-isolated; then ledger-show-remote "$1"; return; fi
       ledger-scope-strip "$@" || return 2
       for sa in ${SCOPE_REST[@]+"${SCOPE_REST[@]}"}; do [[ "$sa" == "--brief" ]] && brief=true; done
       if [[ "$brief" == true ]]; then
