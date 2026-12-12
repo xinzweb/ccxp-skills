@@ -100,3 +100,7 @@ Task: T20261207-306853. All sources accessed 2026-12-08. Evidence level per clai
 - Most vendor pages for scheduled tasks, auto mode, Codex, Cursor and Copilot agent management were read as search summaries only; confirm on the primary page before building on any of them.
 - Several Claude Code features are research previews; each follow-up must check the current docs first.
 - Devin, Jules, Aider, OpenHands, CrewAI, PagerDuty and Dependabot/Renovate were not verified and are not covered by this report.
+
+## Result: retro deviation rate and human-changed PR review (T20261207-156817)
+
+Verdict: **adopt** (done). Re-checked the Scrum.org page: it asks to trace each human-rejected agent PR back to its ticket and prompt, and lists "Deviation Rate" (human interventions) as a metric. It does not say to run an agent before the retro (that line in the sources above is not supported by the page). Implemented as `retro/scripts/interventions.sh` (PR plus ledger data, no new concept), wired into `/retro` Phase 1/3; tests in `tests/retro_interventions.bats`. Limits: gh caps the PR list at 40 (GraphQL node limit, flagged as `truncated`); a same-account agent review is not counted as a human intervention.

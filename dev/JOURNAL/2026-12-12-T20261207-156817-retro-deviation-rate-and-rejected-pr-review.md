@@ -1,5 +1,5 @@
 ---
-status: Open
+status: Done
 estimation: 1
 type: feature
 source: follow-up of T20261207-306853 (dev/docs/2026-12-08-ccxp-best-practice-research.md), 2026-12-08
@@ -15,3 +15,7 @@ related: T20261207-306853
 - Add both to `/retro` as two measures computed by script from PR and ledger data, with no new concept.
 - Source report: `dev/docs/2026-12-08-ccxp-best-practice-research.md` (check the cited page again first; several features are research previews).
 - Done looks like: a short written result (keep, adopt or drop) with a test or demo, and a follow-up implementation task if adopted.
+
+## Result
+
+Adopted and implemented: `retro/scripts/interventions.sh` (deviation rate plus human-changed PR review traced to task and prompt), wired into `/retro` Phase 1 and 3, tested in `tests/retro_interventions.bats`. Verdict recorded in `dev/docs/2026-12-08-ccxp-best-practice-research.md`.
