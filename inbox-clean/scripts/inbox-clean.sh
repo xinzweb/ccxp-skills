@@ -197,6 +197,7 @@ function ic-plan() {
   done
   (( k > 0 )) || { IC_RC=3 ic-die "empty plan"; return; }
   local -a owner_labels=()
+  local owner_labels_set=$'\n'
   local rule_line="" ex entry ract rlab rnames
   if (( ${#rulehits[@]} > 0 )); then
     rnames="$(printf '%s\n' "${rulehits[@]}" | cut -f2 | sort -u)"
@@ -208,7 +209,7 @@ function ic-plan() {
       ract="${entry%%$'\t'*}"; rlab="${entry#*$'\t'}"
       case "$ract" in label | label+archive)
         labels+=("$tid"$'\t'"$rlab"); has_label="$has_label$tid "; seen_cap="$seen_cap""gmail.label "
-        [[ "$rlab" == ccxp/* || " ${owner_labels[*]-} " == *" $rlab "* ]] || owner_labels+=("$rlab") ;;
+        [[ "$rlab" == ccxp/* || "$owner_labels_set" == *$'\n'"$rlab"$'\n'* ]] || { owner_labels+=("$rlab"); owner_labels_set="$owner_labels_set"$'\n'"$rlab"$'\n'; } ;;
       esac
       case "$ract" in archive | label+archive) archives+=("$tid"); seen_cap="$seen_cap""gmail.archive " ;; esac
     done
