@@ -249,6 +249,7 @@ def parse_args(argv, spec):
 
 
 def main(argv):
+    sys.stdin.reconfigure(errors="replace")   # undecodable input fails the validators, never a traceback
     path = os.environ.get("CCXP_INBOX_RULES_FILE", "")
     default = ""
     explicit = False
