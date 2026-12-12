@@ -41,7 +41,7 @@ EVIDENCE: one line, at most 200 characters, numbers not adjectives
 ACTION: one line, what to do (zero to three of these)
 ```
 
-`assemble` ranks actions red first, then amber, then unknown, then green, and drops repeats. No secrets, mail text or customer names in a block.
+`assemble` ranks actions red first, then amber, then unknown, then green, and drops repeats. No secrets and no mail body text in a block; a sender and subject line is fine (the report goes to the owner's own Slack).
 
 ## email-digest (built-in, Gmail read-only)
 

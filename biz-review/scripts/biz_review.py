@@ -200,8 +200,8 @@ def cmd_email_flag(argv):
     ev = "%d needs-reply threads; %d waiting over %dd" % (len(threads), len(waiting), days)
     actions = []
     for age, t in waiting[:3]:
-        extra = "; ".join(x for x in (("due " + t["deadline"]) if t.get("deadline") else "",
-                                      ("amount " + t["amount"]) if t.get("amount") else "") if x)
+        extra = "; ".join(x for x in (("due %s" % t["deadline"]) if t.get("deadline") else "",
+                                      ("amount %s" % t["amount"]) if t.get("amount") else "") if x)
         actions.append("Reply to %s about '%s' (%dd waiting%s)" % (t.get("from", "?"), t.get("subject", "?"), age,
                                                                   ("; " + extra) if extra else ""))
     print(block(status, ev, actions))
@@ -264,6 +264,12 @@ def main(argv):
     if not argv or argv[0] not in cmds:
         print(__doc__, file=sys.stderr)
         return 2
+    if argv[0] in ("queue-health", "email-flag"):
+        try:
+            return cmds[argv[0]](argv[1:])
+        except Exception as e:  # noqa: BLE001 - a section never crashes the review
+            print(block("unknown", "%s failed: %s: %s" % (argv[0], type(e).__name__, one_line(e, 120))))
+            return 0
     return cmds[argv[0]](argv[1:])
 
 

@@ -128,8 +128,16 @@ J
 }
 
 @test "the example config parses" {
-  chmod 600 "$REPO_ROOT/biz-review/biz-review.example.yml" 2>/dev/null || true
-  run --separate-stderr bash "$BR" config --config "$REPO_ROOT/biz-review/biz-review.example.yml"
+  cp "$REPO_ROOT/biz-review/biz-review.example.yml" "$CFG"; chmod 600 "$CFG"
+  run --separate-stderr bash "$BR" config --config "$CFG"
   [ "$status" -eq 0 ]
   [ "${#lines[@]}" -eq 4 ]
+}
+
+@test "a crash in a built-in section becomes STATUS: unknown, not a traceback" {
+  run bash "$BR" queue-health --stale-days abc --input "$BATS_TEST_TMPDIR/none.json"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"STATUS: unknown"* ]]
+  [[ "$output" == *"queue-health failed"* ]]
+  echo 'not json' | { run bash "$BR" email-flag; [[ "$output" == *"STATUS: unknown"* ]]; }
 }
