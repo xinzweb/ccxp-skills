@@ -14,7 +14,7 @@ related: T20261211-307689, T20261211-777743, T20261211-135660, dev/JOURNAL/2026-
 - **Type**: feature (redesign; replaces the shipped 7.7.0 scoping model)
 - **Problem**: two sessions on one profile (ccxp-skills and reachy-mini, both `CLAUDE_CONFIG_DIR=/Users/xlj/.claude-home`) share one ledger and HUD, filtered by `repo`; the owner wants them totally separated.
 - **Solution**: each session gets its own folder under `$CLAUDE_CONFIG_DIR/ccxp-sessions/<label>/` with its own `ledger.json`/`ledger.md`, context, prompts and HUD state; only decisions (and their `d` counter), authz, terms, rate limits, persona and plugins stay profile-wide. Job and ref numbers are per session; anything crossing sessions says `<label>:<ref>` (`reachy-mini:r12`).
-- **Status**: design revised with the owner's review answers of 2026-12-12 (all 8 questions answered; 4 new ones below); kept `Open` (`Design` needs a scheduled iteration).
+- **Status**: design revised with the owner's review answers of 2026-12-12 (all 12 questions answered: the 8 originals, then Q9-Q12 "yes" on all); kept `Open` (`Design` needs a scheduled iteration).
 
 ## Owner's words (verbatim)
 
@@ -51,11 +51,20 @@ Owner answers, verbatim:
 
 > "L622 5 you refer to existing ledger rows? well, this is one time migration logic, you should double check the content there to see if that belongs. 6 yes 7 no, every session should have a unique bus name 8 yes"
 
+> "L797 ok all"
+
+(L797 asked for Q9-Q12, recommendation yes on all.)
+
 - **Q1, Q2, Q6, Q8: yes** (decided as recommended): second session on a repo gets `-2`; the HUD hides other sessions and only `ledger.sh sessions` shows them; context and prompts move into the slot; `scope-migrate` and `--repo/--all` retire after one release.
 - **Q3: no, counters are per session** (section 4). The owner is right: the label plus a number identifies a row, so no global counter is needed.
 - **Q4: yes**: the folder is named like the repo (`ccxp-skills`, `reachy-mini`), which is the label.
 - **Q5: not a blanket default**: the one-time migration classifies every existing row by content (section 6).
 - **Q7: no**: every session has its own unique bus name; no bare-profile address (section 7).
+- **Q9-Q12: yes, all as recommended** ("L797 ok all"):
+  - **Q9**: `ledger.sh show <label>:<ref>` reads another slot's row, read-only; writes stay `move --to-ledger` only.
+  - **Q10**: detached jobs are named `<label>.j<job>-<slug>`; `--alive-from-agents` counts only this slot's label.
+  - **Q11**: the `d` decision counter moves into the decisions file (profile-wide); no counters file.
+  - **Q12**: `skip` leaves unplaced rows in the old `*.migrated-<date>` file, still readable.
 
 ### 1. Folder layout and key
 
@@ -170,12 +179,7 @@ Owner answers, verbatim:
 
 ### Open questions
 
-All eight original questions are answered (see Design review): 1 yes, 2 yes, 3 per-session counters, 4 label, 5 classify by content, 6 yes, 7 unique bus names, 8 yes. New ones these answers raise (recommendation first):
-
-9. **Read another slot's row by `<label>:<ref>`** (`ledger.sh show reachy-mini:r12`, read-only): yes (recommended), or only the `sessions` summary? Writes stay `move --to-ledger` only.
-10. **Detached job names `<label>.j<job>-<slug>`**, with `--alive-from-agents` matching only this slot's label: yes (recommended; otherwise two sessions' `j12-` jobs collide in the profile-wide agent list).
-11. **Move the `d` (decision number) counter to the decisions file** so decisions stay global without a counters file: yes (recommended), or keep one tiny profile `ccxp-counters.json` for `d` only?
-12. **Unplaced rows the owner does not want to place**: `skip` leaves them in the old `*.migrated-<date>` file, still readable (recommended), or force a decision for every row?
+None remain. All twelve are answered (see Design review): 1 yes, 2 yes, 3 per-session counters, 4 label, 5 classify by content, 6 yes, 7 unique bus names, 8 yes, 9 yes (`show <label>:<ref>`), 10 yes (`<label>.j<job>-` names), 11 yes (`d` counter in the decisions file), 12 yes (`skip` leaves rows in the old file).
 
 ### Proposed sub-tasks (not filed yet)
 
@@ -201,12 +205,12 @@ All eight original questions are answered (see Design review): 1 yes, 2 yes, 3 p
 
 ## Done criteria (design PR)
 
-- [ ] Owner reviews the revised design and answers questions 9-12 on PR #314.
+- [x] Owner reviewed the revised design and answered questions 9-12 (all yes) on PR #314.
 - [ ] Sub-tasks 1-7 are filed with `/new-task`, then the design PR is merged by the owner's call; it stays open until then.
 
 ## Closed
 
-Open: design PR #314 awaits owner answers to questions 9-12.
+Open: design PR #314 has all 12 questions answered; awaits the owner's merge call and sub-task filing.
 
 ## Skills invoked
 
