@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Token-free port of todo/SKILL.md's `list` workflow (T20260914-359646).
+# Token-free port of task/verbs/list.md (T20260914-359646).
 #
 # Renders the queue-order table, drift detection (untracked files, stale
 # queue lines, stale Blocked-by references), status/claim counts, and the

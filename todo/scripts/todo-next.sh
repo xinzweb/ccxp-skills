@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Token-free port of todo/SKILL.md's `next` workflow (T20260914-359646).
+# Token-free port of task/verbs/next.md (T20260914-359646).
 #
 # Walks dev/TODO/queue.md top to bottom, skips Done/legacy Revisit/Parked
 # and (peer mode, default on) tasks claimed by another live session, and

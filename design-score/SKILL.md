@@ -48,7 +48,7 @@ bash <skills-root>/design-score/scripts/score.sh <task-file>
 
 | # | Check | Max | What it measures |
 |---|-------|-----|------------------|
-| C1 | Frontmatter completeness | 16 | `estimation` · `status` · `source` · `related` (4 each). `scheduled` is set by the IPM and is **not** scored; `priority` is a retired field (see `lifecycle.md`/`todo/SKILL.md`) and is likewise **not** scored. |
+| C1 | Frontmatter completeness | 16 | `estimation` · `status` · `source` · `related` (4 each). `scheduled` is set by the IPM and is **not** scored; `priority` is a retired field (see `lifecycle.md`/`task/backlog.md`) and is likewise **not** scored. |
 | C2 | §Common section presence | 28 | The 7 body sections — `TLDR`, `Problem`, `Plan`/`Scope`/`Solution`, `Test plan`, `Done criteria`, `Closed`, `Skills invoked` — 4 each. `TLDR` is mandatory, not a bonus: a design a maintainer can't skim in 10 seconds fails its primary job. |
 | C3 | §Code-only handling | 10 | **code-class:** `Root cause` (5) + `Repo file references` (5). **docs-class:** full 10, **but −5** if stubbed code-only sections are present (padding). |
 | C4 | Test-plan checkbox | 6 | The Test-plan section has ≥1 `- [ ]` / `- [x]`. |
