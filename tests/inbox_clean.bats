@@ -159,48 +159,89 @@ setup() {
   [ "$(grep -c 'unlabel_thread' <<<"$output")" -eq 1 ]
 }
 
-@test "window: first window ends just after now; an overflow halves it keeping the newest end" {
-  run bash "$IC" window --now 1800000000
+# days since 1970-01-01 of a YYYY/MM/DD date, through the script's own helper
+function days_of() { bash -c 'source "$1"; ic-date-days "$2"' x "$IC" "$1"; }
+
+@test "window: first window ends two UTC days after today; the query is calendar dates, never epoch" {
+  run bash "$IC" window --now 1800000000   # 2027-01-15 08:00 UTC
   [ "$status" -eq 0 ]
-  [ "$output" = $'window\t1797408001\t1800000001\tin:inbox after:1797408001 before:1800000001' ]
-  run bash "$IC" window --last 1797408001 1800000001 100
-  [ "$output" = $'window\t1798704001\t1800000001\tin:inbox after:1798704001 before:1800000001' ]
-  run bash "$IC" window --cap 5 --last 1797408001 1800000001 4
-  [[ "$output" == window$'\t'1794816001$'\t'1797408001$'\t'* ]]
+  [ "$output" = $'window\t2026/12/18\t2027/01/17\tin:inbox after:2026/12/18 before:2027/01/17' ]
+  [[ "$output" =~ in:inbox\ after:[0-9]{4}/[0-9]{2}/[0-9]{2}\ before:[0-9]{4}/[0-9]{2}/[0-9]{2}$ ]]
 }
 
-@test "window: an empty window doubles the span (capped at 366 days); the floor ends the walk" {
-  run bash "$IC" window --last 1797408001 1800000001 0
-  [[ "$output" == window$'\t'1792224001$'\t'1797408001$'\t'* ]]
-  run bash "$IC" window --last 1000000000 1100000000 0 --floor 1000000000
+@test "window: an overflow halves the span in whole days keeping the newest end; an accepted window moves older" {
+  run bash "$IC" window --last 2026/12/18 2027/01/17 100
+  [ "$output" = $'window\t2027/01/02\t2027/01/17\tin:inbox after:2027/01/02 before:2027/01/17' ]
+  run bash "$IC" window --cap 5 --last 2026/12/18 2027/01/17 4
+  [ "$output" = $'window\t2026/11/18\t2026/12/18\tin:inbox after:2026/11/18 before:2026/12/18' ]
+  run bash "$IC" window --last 2026/12/30 2027/01/01 100   # 2 days -> the newest single day
+  [ "$output" = $'window\t2026/12/31\t2027/01/01\tin:inbox after:2026/12/31 before:2027/01/01' ]
+}
+
+@test "window: an empty window doubles the span (capped at 366 days); the floor ends the walk and clamps the last window" {
+  run bash "$IC" window --last 2026/12/18 2027/01/17 0
+  [ "$output" = $'window\t2026/10/19\t2026/12/18\tin:inbox after:2026/10/19 before:2026/12/18' ]
+  run bash "$IC" window --last 2020/01/01 2021/01/01 0 --floor 2000/01/01   # span 366 doubles to 732, capped at 366
+  [ "$output" = $'window\t2018/12/31\t2020/01/01\tin:inbox after:2018/12/31 before:2020/01/01' ]
+  run bash "$IC" window --last 2005/01/01 2005/02/01 0 --floor 2005/01/01
   [ "$output" = "done" ]
-  run bash "$IC" window --last 1100000000 1200000000 0 --floor 1000000000
-  [[ "$output" == window$'\t'1068377600$'\t'1100000000$'\t'* ]]   # doubled span is capped at 366 days
+  run bash "$IC" window --cap 5 --last 2005/01/20 2005/02/20 1 --floor 2005/01/05
+  [ "$output" = $'window\t2005/01/05\t2005/01/20\tin:inbox after:2005/01/05 before:2005/01/20' ]
 }
 
-@test "window: stops with exit 3 when the minimum span still hits the cap" {
-  run bash "$IC" window --last 1000000 1003600 100
+@test "window: stops with exit 3 when a single day still hits the cap" {
+  run bash "$IC" window --last 2026/12/31 2027/01/01 100
   [ "$status" -eq 3 ]
-  [ "$output" = $'stuck\t1000000\t1003600' ]
+  [ "$output" = $'stuck\t2026/12/31\t2027/01/01' ]
 }
 
-@test "window: rejects non-numeric input" {
-  run bash "$IC" window --last 1 2 x; [ "$status" -eq 2 ]
-  run bash "$IC" window --last 5 3 1; [ "$status" -eq 2 ]
+@test "window: rejects non-numeric counts, epoch or impossible dates and a reversed window" {
+  run bash "$IC" window --last 2026/12/01 2026/12/02 x; [ "$status" -eq 2 ]
+  run bash "$IC" window --last 1797408001 1800000001 1; [ "$status" -eq 2 ]; [[ "$output" == *YYYY/MM/DD* ]]
+  run bash "$IC" window --last 2026/12/05 2026/12/03 1; [ "$status" -eq 2 ]
+  run bash "$IC" window --last 2026/12/05 2026/12/05 1; [ "$status" -eq 2 ]
+  run bash "$IC" window --last 2026/02/29 2026/03/02 1; [ "$status" -eq 2 ]
+  run bash "$IC" window --last 2024/02/29 2024/03/02 1; [ "$status" -eq 0 ]   # a real leap day
+  run bash "$IC" window --last 2026-12-01 2026-12-02 1; [ "$status" -eq 2 ]
+  run bash "$IC" window --floor 1072915200; [ "$status" -eq 2 ]
   run bash "$IC" window --now 'a;b'; [ "$status" -eq 2 ]
   run bash "$IC" window --bogus; [ "$status" -eq 2 ]
 }
 
+@test "window: a walk across a month, a leap day and a year boundary is contiguous (no gap, no overlap) at day granularity" {
+  # now = 2024-03-09; floor 2023/12/01; the count is the cap for spans over 3 days, so the walk halves down to 1-3 day windows
+  out="$(bash "$IC" window --now 1710000000 --floor 2023/12/01)"
+  first_b="$(cut -f3 <<<"$out")"; prev_a=""; steps=0; total=0; seen_leap=0; seen_nye=0
+  leap="$(days_of 2024/02/29)"; nye="$(days_of 2023/12/31)"
+  while [ "$(cut -f1 <<<"$out")" = window ]; do
+    A="$(cut -f2 <<<"$out")"; B="$(cut -f3 <<<"$out")"
+    [ "$(cut -f4 <<<"$out")" = "in:inbox after:$A before:$B" ]
+    da="$(days_of "$A")"; db="$(days_of "$B")"; span=$((db - da)); [ "$span" -ge 1 ]
+    steps=$((steps + 1)); [ "$steps" -lt 400 ]
+    if [ "$span" -gt 3 ]; then cnt=100; else
+      cnt=1
+      if [ -n "$prev_a" ]; then [ "$B" = "$prev_a" ]; fi          # accepted windows chain: B is the previous A
+      prev_a="$A"; total=$((total + span))
+      if [ "$da" -le "$leap" ] && [ "$leap" -lt "$db" ]; then seen_leap=$((seen_leap + 1)); fi
+      if [ "$da" -le "$nye" ] && [ "$nye" -lt "$db" ]; then seen_nye=$((seen_nye + 1)); fi
+    fi
+    out="$(bash "$IC" window --cap 100 --floor 2023/12/01 --last "$A" "$B" "$cnt")"
+  done
+  [ "$out" = done ]
+  [ "$total" -eq $(( $(days_of "$first_b") - $(days_of 2023/12/01) )) ]   # every day covered exactly once
+  [ "$seen_leap" -eq 1 ]; [ "$seen_nye" -eq 1 ]                          # each boundary day lands in exactly one window
+  [ "$prev_a" = "2023/12/01" ]
+}
+
 @test "window: walking a simulated 198-thread inbox with a 100 cap covers every thread" {
-  # threads at 1 per 2 days over 396 days back from NOW; count = threads inside [A,B)
-  NOW=1800000000
+  # threads at 1 per 2 days over 396 days back from today; count = threads whose day is inside [A,B)
+  NOW=1800000000; today=$((NOW / 86400))
   out="$(bash "$IC" window --now $NOW)"
   : >"$BATS_TEST_TMPDIR/w.tsv"; seen=0; steps=0
   while [ "$(cut -f1 <<<"$out")" = window ]; do
     A="$(cut -f2 <<<"$out")"; B="$(cut -f3 <<<"$out")"
-    lo=$(( NOW - 396*86400 ))
-    # threads t_i = NOW - i*172800, i=0..197, inside [A,B)
-    cnt=0; for i in $(seq 0 197); do t=$(( NOW - i*172800 )); [ "$t" -ge "$A" ] && [ "$t" -lt "$B" ] && cnt=$((cnt+1)); done
+    da="$(days_of "$A")"; db="$(days_of "$B")"
+    cnt=0; for i in $(seq 0 197); do t=$(( today - i*2 )); if [ "$t" -ge "$da" ] && [ "$t" -lt "$db" ]; then cnt=$((cnt+1)); fi; done
     steps=$((steps+1)); [ "$steps" -lt 200 ]
     if [ "$cnt" -ge 100 ]; then out="$(bash "$IC" window --cap 100 --last "$A" "$B" "$cnt")"; continue; fi
     printf '%s\t%s\t%s\tok\n' "$A" "$B" "$cnt" >>"$BATS_TEST_TMPDIR/w.tsv"; seen=$((seen+cnt))
@@ -214,23 +255,29 @@ setup() {
 }
 
 @test "coverage: a capped window, a gap or an early stop is incomplete (exit 1)" {
-  printf '200\t300\t5\tok\n100\t200\t100\tcapped\n' >"$BATS_TEST_TMPDIR/c.tsv"
-  run bash "$IC" coverage "$BATS_TEST_TMPDIR/c.tsv" --floor 100; [ "$status" -eq 1 ]; [[ "$output" == *incomplete*capped* ]]
-  printf '200\t300\t5\tok\n50\t150\t7\tok\n' >"$BATS_TEST_TMPDIR/c.tsv"
-  run bash "$IC" coverage "$BATS_TEST_TMPDIR/c.tsv" --floor 50; [ "$status" -eq 1 ]; [[ "$output" == *gap* ]]
-  printf '200\t300\t5\tok\n100\t200\t7\tok\n' >"$BATS_TEST_TMPDIR/c.tsv"
-  run bash "$IC" coverage "$BATS_TEST_TMPDIR/c.tsv" --floor 50; [ "$status" -eq 1 ]; [[ "$output" == *stopped-at-100* ]]
-  run bash "$IC" coverage "$BATS_TEST_TMPDIR/c.tsv" --floor 100; [ "$status" -eq 0 ]
+  printf '2026/03/01\t2026/04/01\t5\tok\n2026/02/01\t2026/03/01\t100\tcapped\n' >"$BATS_TEST_TMPDIR/c.tsv"
+  run bash "$IC" coverage "$BATS_TEST_TMPDIR/c.tsv" --floor 2026/02/01; [ "$status" -eq 1 ]; [[ "$output" == *incomplete*capped* ]]
+  printf '2026/03/01\t2026/04/01\t5\tok\n2026/01/01\t2026/02/28\t7\tok\n' >"$BATS_TEST_TMPDIR/c.tsv"   # 02/28 is not 03/01: days are missing
+  run bash "$IC" coverage "$BATS_TEST_TMPDIR/c.tsv" --floor 2026/01/01; [ "$status" -eq 1 ]; [[ "$output" == *gap* ]]
+  printf '2026/03/01\t2026/04/01\t5\tok\n2026/02/01\t2026/03/01\t7\tok\n' >"$BATS_TEST_TMPDIR/c.tsv"
+  run bash "$IC" coverage "$BATS_TEST_TMPDIR/c.tsv" --floor 2026/01/01; [ "$status" -eq 1 ]; [[ "$output" == *stopped-at-2026/02/01* ]]
+  run bash "$IC" coverage "$BATS_TEST_TMPDIR/c.tsv" --floor 2026/02/01; [ "$status" -eq 0 ]
   : >"$BATS_TEST_TMPDIR/e.tsv"
   run bash "$IC" coverage "$BATS_TEST_TMPDIR/e.tsv"; [ "$status" -eq 1 ]
   run bash "$IC" coverage "$BATS_TEST_TMPDIR/none.tsv"; [ "$status" -eq 3 ]
 }
 
+@test "coverage: contiguous windows over a month and a year boundary are complete" {
+  printf '2027/01/01\t2027/01/05\t3\tok\n2026/12/30\t2027/01/01\t1\tok\n2026/12/01\t2026/12/30\t9\tok\n' >"$BATS_TEST_TMPDIR/c.tsv"
+  run bash "$IC" coverage "$BATS_TEST_TMPDIR/c.tsv" --floor 2026/12/01
+  [ "$status" -eq 0 ]; [ "$output" = "coverage=complete windows=3 threads=13" ]
+}
+
 @test "plan --windows records the windows beside the undo note and reports coverage" {
-  printf '1795000000\t1800000000\t5\tok\n1790000000\t1795000000\t7\tok\n' >"$BATS_TEST_TMPDIR/w.tsv"
+  printf '2026/12/05\t2027/01/05\t5\tok\n2026/11/05\t2026/12/05\t7\tok\n' >"$BATS_TEST_TMPDIR/w.tsv"
   run bash "$IC" plan --windows "$BATS_TEST_TMPDIR/w.tsv" <<<$'abc123\tarchive'
   [ "$status" -eq 0 ]
-  [[ "$output" == *"coverage=incomplete reason=stopped-at-1790000000"* ]]
+  [[ "$output" == *"coverage=incomplete reason=stopped-at-2026/11/05"* ]]
   w="$(sed -n 's/^windows=//p' <<<"$output")"
   [ -f "$w" ]; [[ "$(ls -l "$w")" == -rw-------* ]]
   cmp "$w" "$BATS_TEST_TMPDIR/w.tsv"
@@ -239,28 +286,31 @@ setup() {
   [ "$(ls "$CCXP_INBOX_CLEAN_DIR" | wc -l | tr -d ' ')" -eq 2 ]   # only the first run wrote files
 }
 
-@test "window: a leading-zero number is refused cleanly, not read as octal" {
-  run bash "$IC" window --last 08 09 1; [ "$status" -eq 2 ]; [[ "$output" == *"plain decimal"* ]]
+@test "window: a leading-zero number is refused cleanly, not read as octal; a zero-padded date is read as decimal" {
   run bash "$IC" window --cap 010; [ "$status" -eq 2 ]
+  run bash "$IC" window --last 2026/08/08 2026/09/09 1; [ "$status" -eq 0 ]
+  [ "$(days_of 2026/09/09)" -gt "$(days_of 2026/08/08)" ]
 }
 
 @test "plan --windows --floor: a walk that ended at a known floor reports complete" {
-  printf '1995000000\t2000000000\t5\tok\n1990000000\t1995000000\t1\tok\n' >"$BATS_TEST_TMPDIR/w.tsv"
-  run bash "$IC" plan --dry-run --windows "$BATS_TEST_TMPDIR/w.tsv" --floor 1990000000 <<<$'abc123\tarchive'
+  printf '2026/12/05\t2027/01/05\t5\tok\n2026/11/05\t2026/12/05\t1\tok\n' >"$BATS_TEST_TMPDIR/w.tsv"
+  run bash "$IC" plan --dry-run --windows "$BATS_TEST_TMPDIR/w.tsv" --floor 2026/11/05 <<<$'abc123\tarchive'
   [[ "$output" == *"coverage=complete windows=2 threads=6"* ]]
   run bash "$IC" plan --dry-run --windows "$BATS_TEST_TMPDIR/w.tsv" <<<$'abc123\tarchive'
-  [[ "$output" == *"coverage=incomplete reason=stopped-at-1990000000"* ]]
+  [[ "$output" == *"coverage=incomplete reason=stopped-at-2026/11/05"* ]]
 }
 
 @test "windows file: every line is validated; mail-like text is never copied or echoed; exit codes survive" {
-  printf '300\t400\t1\tcapped\nSECRET mail subject\n' >"$BATS_TEST_TMPDIR/bad.tsv"
+  printf '2026/03/01\t2026/04/01\t1\tcapped\nSECRET mail subject\n' >"$BATS_TEST_TMPDIR/bad.tsv"
   run bash "$IC" plan --windows "$BATS_TEST_TMPDIR/bad.tsv" <<<$'abc123\tarchive'
   [ "$status" -eq 4 ]; [[ "$output" != *SECRET* ]]; [[ "$output" != *unlabel_thread* ]]
   [ ! -e "$CCXP_INBOX_CLEAN_DIR" ]
-  printf '300\t400\t1\tcapped SECRET body\n' >"$BATS_TEST_TMPDIR/bad.tsv"
+  printf '2026/03/01\t2026/04/01\t1\tcapped SECRET body\n' >"$BATS_TEST_TMPDIR/bad.tsv"
   run bash "$IC" plan --windows "$BATS_TEST_TMPDIR/bad.tsv" <<<$'abc123\tarchive'
   [ "$status" -eq 4 ]; [[ "$output" != *SECRET* ]]
-  printf '300\t400\t1\tbogus\n' >"$BATS_TEST_TMPDIR/bad.tsv"
+  printf '2026/03/01\t2026/04/01\t1\tbogus\n' >"$BATS_TEST_TMPDIR/bad.tsv"
+  run bash "$IC" coverage "$BATS_TEST_TMPDIR/bad.tsv"; [ "$status" -eq 4 ]
+  printf '1795000000\t1800000000\t1\tok\n' >"$BATS_TEST_TMPDIR/bad.tsv"   # epoch bounds are no longer a valid log
   run bash "$IC" coverage "$BATS_TEST_TMPDIR/bad.tsv"; [ "$status" -eq 4 ]
   run bash "$IC" plan --windows "$BATS_TEST_TMPDIR/nope.tsv" <<<$'abc123\tarchive'
   [ "$status" -eq 3 ]
@@ -271,6 +321,9 @@ setup() {
     run grep -c -- "$w" "$REPO_ROOT/inbox-clean/SKILL.md"; [ "$output" -ge 1 ]
   done
   run grep -n 'CCXP_INBOX_CLEAN_DIR' "$REPO_ROOT/inbox-clean/SKILL.md"; [ "$status" -ne 0 ]
+  run grep -c -E 'ignores epoch' "$REPO_ROOT/inbox-clean/SKILL.md"; [ "$output" -ge 1 ]
+  run grep -c -E 'after:YYYY/MM/DD before:YYYY/MM/DD' "$REPO_ROOT/inbox-clean/SKILL.md"; [ "$output" -ge 1 ]
+  run grep -n -E 'epoch seconds, newest|one hour still' "$REPO_ROOT/inbox-clean/SKILL.md"; [ "$status" -ne 0 ]
 }
 
 @test "the inbox routine example runs /inbox-clean --routine inbox --no-slack, with a profile-only allow note" {
