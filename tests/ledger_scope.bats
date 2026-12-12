@@ -524,3 +524,16 @@ EOT
   [ "$status" -eq 2 ]
   [ "$(ls "$CCXP_LEDGER_FILE".bak-* | wc -l | tr -d ' ')" = "1" ]
 }
+
+@test "scope: overwriting a repo that is already set on a schema 5 file makes its own backup; the raw edit stays compact" {
+  migrate_fixture
+  bash "$LEDGER" scope-migrate --apply >/dev/null
+  [ "$(wc -l < "$CCXP_LEDGER_FILE" | tr -d ' ')" -le 1 ] || [ "$(jq -c . "$CCXP_LEDGER_FILE" | wc -c)" -le "$(wc -c < "$CCXP_LEDGER_FILE")" ]
+  cp "$CCXP_LEDGER_FILE" "$BATS_TEST_TMPDIR/s5.json"
+  sleep 1
+  run bash "$LEDGER" scope n1 other/repo
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.next[0].repo' "$CCXP_LEDGER_FILE")" = "other/repo" ]
+  [ "$(ls "$CCXP_LEDGER_FILE".bak-* | wc -l | tr -d ' ')" = "2" ]
+  cmp "$(ls -t "$CCXP_LEDGER_FILE".bak-* | head -1)" "$BATS_TEST_TMPDIR/s5.json"
+}

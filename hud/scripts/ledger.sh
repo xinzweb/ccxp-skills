@@ -1425,7 +1425,7 @@ ledger-scope-infer() {
 ledger-scope-apply-raw() {
   local f tmp; f=$(ledger-file)
   tmp=$(mktemp "$f.XXXXXX") || return 1
-  if jq --argjson a "$1" --argjson force "$2" '
+  if jq -c --argjson a "$1" --argjson force "$2" '
       def put($k; $kind; $idf):
         if (has($k) and (.[$k] | type) == "array") then
           .[$k] |= map(. as $r | if ($r | type) == "object" then
@@ -1528,6 +1528,11 @@ ledger-scope-set-locked() {
     ledger-read | jq -e --arg i "$id" '.threads | any(.slug == $i)' >/dev/null || { echo "ledger: no such ref or thread: $ref" >&2; return 1; }
   fi
   ledger-migrate-backup "$(ledger-file)" 5 || return 1
+  # a forced overwrite of a repo that is already set always gets its own backup (the schema 5 rule above makes none)
+  if ledger-read | jq -e --arg k "$kind" --arg i "$id" '(if $k == "running" then .running[] | select((.job | tostring) == $i) elif $k == "threads" then .threads[] | select(.slug == $i)
+      elif $k == "parked" then .parked[] | select(.id == $i) elif $k == "done" then .done[] | select(.ref == $i) else .next[] | select(.ref == $i) end) | (.repo // "") != ""' >/dev/null 2>&1; then
+    cp -p "$(ledger-file)" "$(ledger-file).bak-$(date -u +%Y%m%dT%H%M%SZ)-$$" 2>/dev/null || { echo "ledger: cannot back up; not overwriting" >&2; return 1; }
+  fi
   ledger-scope-apply-raw "$(jq -cn --arg k "$kind" --arg i "$id" --arg r "$repo" '[{kind: $k, id: $i, repo: $r}]')" true || return 1
   echo "scope: $ref -> $repo"
 }
