@@ -260,10 +260,29 @@ class LintTasksTest(unittest.TestCase):
     def test_depends_on_bad_entry_and_self_fail(self):
         f = write_task(self.root, frontmatter=(
             "status: Open\nestimation: 2\n"
-            "depends_on: [T20260611-000001, nope]"))
+            "depends_on: [T20260611-000001, Not A Slug]"))
         out = lint_tasks.lint_file(f)
         self.assertTrue(any("names the task itself" in m for m in out), out)
-        self.assertTrue(any("'nope' is not a task id" in m for m in out), out)
+        self.assertTrue(any("'Not A Slug' must be a task id" in m for m in out), out)
+
+    def test_depends_on_holds_external_conditions(self):
+        ok = write_task(self.root, name="T20260611-000004-ok.md", frontmatter=(
+            "status: Open\nestimation: 1\n"
+            "depends_on: [T20260611-000001, owner-decision, person:alice, ext:vendor reply]"))
+        self.assertEqual(lint_tasks.lint_file(ok), [])
+        self.assertEqual(lint_tasks.warnings_for(ok), [])
+        ctx = lint_tasks.Ctx(ok)
+        self.assertEqual(lint_tasks.dependency_ids(ctx), ["T20260611-000001"])
+        bad = write_task(self.root, name="T20260611-000005-bad.md", frontmatter=(
+            "status: Open\nestimation: 1\n"
+            "depends_on: [person:a@b.com, 'ext:']"))
+        self.assertEqual(len(lint_tasks.lint_file(bad)), 2)
+
+    def test_needs_warns_retired(self):
+        f = write_task(self.root, name="T20260611-000006-n.md", frontmatter=(
+            "status: Open\nestimation: 1\nneeds: [human]"))
+        self.assertEqual(lint_tasks.lint_file(f), [])
+        self.assertTrue(any("needs: is retired" in m for m in lint_tasks.warnings_for(f)))
 
     def test_needs_validation(self):
         ok = write_task(self.root, name="T20260611-000002-ok.md", frontmatter=(

@@ -165,6 +165,17 @@ mk_dep_task() {
   [ "$status" -eq 0 ]
 }
 
+@test "todo-external prints non-id depends_on entries then legacy needs, de-duplicated; ids never" {
+  f="$BATS_TEST_TMPDIR/e.md"
+  printf -- '---\nstatus: Open\ndepends_on: [T20260101-000001, owner-decision, ext:vendor reply]\nneeds: [human, owner-decision]\n---\n' > "$f"
+  run todo-external "$f"; [ "$output" = $'owner-decision\next:vendor reply\nhuman' ]
+  run todo-deps "$f"; [ "$output" = "T20260101-000001" ]
+  printf -- '---\nstatus: Open\ndepends_on:\n  - T20260101-000001\n  - person:bob  # x\n---\n' > "$f"
+  run todo-external "$f"; [ "$output" = "person:bob" ]
+  printf -- '---\nstatus: Open\ndepends_on: [T20260101-000001]\n---\n' > "$f"
+  run todo-external "$f"; [ -z "$output" ]
+}
+
 @test "todo-needs reads flow and block lists; a non-empty needs: gates, an empty one does not" {
   local f="$BATS_TEST_TMPDIR/n.md"
   printf -- '---\nstatus: Open\nneeds: [human, "ext:vendor reply", person:alice]  # why\n---\n# T\n' > "$f"
