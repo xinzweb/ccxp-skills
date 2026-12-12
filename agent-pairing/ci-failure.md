@@ -21,7 +21,7 @@ Owner's standing rule: "if you detect the CI failure, ... immediately started in
 ## Action
 
 - Per new failure, dispatch a background job at once (ledger job, repo context block as usual, isolation per the persona's "Jobs that could collide").
-- Its prompt: run `/rca <run>`; file a task with `/new-task` (title names workflow and root cause); `/top` it; then `/drive` it to completion (merges only through `/address-pr`, plain `--rebase`, never `--admin`).
+- Its prompt: run `/rca <run>`; file a task with `/task new` (title names workflow and root cause); `/task top` it; then `/drive` it to completion (merges only through `/address-pr`, plain `--rebase`, never `--admin`).
 - Reply with one line: which run failed and the job number.
 - **Nightly runs**: when the `nightly-check` routine is enabled it handles them (`/nightly-check`, no inline job); otherwise this path does.
 - **One path**: a failed run that has an alert in #slack-automation-alerts gets the `labrun-rca` job of the "Slack alerts check" (`alerts.md`) instead of a bare `/rca` job; no alert keeps this job.
@@ -31,7 +31,7 @@ Owner's standing rule: "if you detect the CI failure, ... immediately started in
 - Source: GitHub Agentic Workflows "CI Doctor" (read-only, `timeout-minutes: 10`, one issue or comment per investigation, log excerpts and confidence required) and a community write-up (limit scope, track cost per failed run, require evidence before the agent acts). Result: **keep and extend**, not drop.
 - Scope: unchanged. Red is red (owner, 2026-11-20), so no failure type is dropped to save cost; the caps below bound spend, never the response.
 - Caps: per turn `ci-job-cap.sh` (default 6, unchanged); **per run id** one job (the marker) and at most `CCXP_CI_RUN_FIX_CAP` fix PRs (default 2); past it the job stops with `NEEDS INPUT` naming the PRs tried.
-- Evidence line: the task body quotes the failing job, step and first meaningful error (a few log lines, commit SHA) before any task is filed or fix opened; unprovable means `Unconfirmed` plus an instrumentation task (`/rca` step 3). It is an output requirement, never a question and never a wait: the owner's rule above still starts the investigation, task, `/top` and `/drive` at once.
+- Evidence line: the task body quotes the failing job, step and first meaningful error (a few log lines, commit SHA) before any task is filed or fix opened; unprovable means `Unconfirmed` plus an instrumentation task (`/rca` step 3). It is an output requirement, never a question and never a wait: the owner's rule above still starts the investigation, task, `/task top` and `/drive` at once.
 - Never silent: a failure over the per-turn cap is listed under Next (the `plan` command prints a stderr notice with the count), and a hit per-run cap is a `NEEDS INPUT` report.
 
 ## Limits

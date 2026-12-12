@@ -22,7 +22,7 @@ Pairing, XP-style, but with subagents as the drivers:
   prompt are listed under Next instead). See `hud/scripts/ledger.md`.
 - When active, the persona checks for failed nightly, release or
   default-branch CI runs at each turn and autopilot wake and starts an
-  investigation job (`/rca`, `/new-task`, `/top`, `/drive`) per new
+  investigation job (`/rca`, `/task new`, `/task top`, `/drive`) per new
   failure, at most 6 per turn by default (`CCXP_CI_JOB_CAP`, or
   `ciJobCap` in the profile's `ccxp-hud.json`). It cannot see failures while idle.
 - One navigator, potentially several concurrent driver-agents at once —
