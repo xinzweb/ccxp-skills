@@ -270,3 +270,12 @@ assert d[3]["subject"]=="Q&A <1>" and d[3]["label"]=="Vendors/A B", d[3]
   printf 'label\taaa111\tYELLOW_STAR\n' >"$BATS_TEST_TMPDIR/n.tsv"
   run bash "$IC" undo "$BATS_TEST_TMPDIR/n.tsv"; [ "$status" -eq 4 ]
 }
+
+@test "undecodable stdin is refused cleanly (no traceback)" {
+  printf 'label\taaa111\t\xff\n' >"$BATS_TEST_TMPDIR/n.tsv"
+  run bash "$IC" undo "$BATS_TEST_TMPDIR/n.tsv"; [ "$status" -eq 4 ]
+  [[ "$output" != *Traceback* ]]
+  seed
+  run bash -c "printf '\\xff\\n' | bash '$IC' rules match"; [ "$status" -eq 4 ]
+  [[ "$output" != *Traceback* ]]
+}
