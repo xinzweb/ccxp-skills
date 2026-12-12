@@ -1,9 +1,12 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 type: feature
 source: owner request via the synxdb-build-pipeline session, 2026-12-01 (T20261130-193000 in Synx-Data-Labs/synxdb-build-pipeline; d193, d194)
 related: T20261114-267875
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261130-125954: HUD KPI cell from the ops KPI JSON, and routine steps that call repo skills
