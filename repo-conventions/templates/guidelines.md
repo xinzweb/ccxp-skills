@@ -48,7 +48,7 @@ Pass `--check <dev-dir>` so the helper rejects any ID that already exists under 
 
 ### Task File Header
 
-Task metadata uses **YAML frontmatter** (`---` … `---` at the top of the file), same convention as `SKILL.md` files in `ccxp-skills`. The H1 title follows. See `ccxp-skills/todo/SKILL.md` for the full field schema and semantics.
+Task metadata uses **YAML frontmatter** (`---` … `---` at the top of the file), same convention as `SKILL.md` files in `ccxp-skills`. The H1 title follows. See `ccxp-skills/task/backlog.md` for the full field schema and semantics.
 
 ```markdown
 ---

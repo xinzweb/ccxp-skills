@@ -83,7 +83,7 @@ template's own instructions), then:
 
 **Tier (optional).** Set `tier: 1`-`4` only when the request states an urgency
 (1 red-nightly related work, 2 a new support issue); omit it otherwise (default 3).
-Semantics: `todo/SKILL.md` "Task metadata".
+Semantics: `task/backlog.md`.
 
 **Dimensions (optional, never invented).** Set `when`, `when-end`, `place`,
 `person` in the frontmatter only when the request states them ("call with
@@ -92,7 +92,7 @@ person A on Friday 14:00, needs VPN" gives `when: <date>T14:00`,
 people, never emails or real names. `type: event` is only for a task that
 *is* the event itself (it requires `when`); work merely tied to an event
 mentions it in prose or `related:`. A task waiting on someone gets
-`status: Blocked by person:<alias>`. Semantics: `todo/SKILL.md` "Task metadata".
+`status: Blocked by person:<alias>`. Semantics: `task/backlog.md`.
 
 `repo-conventions/templates/task.md` has no `Type` concept of its own — this
 bullet is a forward-compatible seed. When `/drive` Phase 2 later grows this
@@ -150,11 +150,11 @@ or merge status) — don't re-derive it.
   design, or implement it — that's `/claim` or `/drive`.
 - Don't hand-roll a separate commit/PR for the new file — `/stage` handles
   landing it (step 5 above). If `/stage` isn't reachable for some reason,
-  leave the file uncommitted and say so; the next `/todo sweep` will pick
+  leave the file uncommitted and say so; the next `/task sweep` will pick
   it up.
 
 ## Cross-references
 
 - `/stage` — lands the file this skill creates into `dev/TODO/queue.md`
-- `/todo` — `sweep` picks up any task file this skill leaves unstaged
+- `/task` — `sweep` picks up any task file this skill leaves unstaged
 - `/claim`, `/drive` — pick up and work the task once filed
