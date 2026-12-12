@@ -11,7 +11,7 @@ type: bug
 ## Problem
 
 - **Type**: bug
-- Owner (Shine, 2026-11-24): "I don't understand why 'wake' cannot schedule more AP task, even though we have slots free."
+- Owner (2026-11-24): "I don't understand why 'wake' cannot schedule more AP task, even though we have slots free."
 - `autopilot-state.sh hold|wake|record` write `next_wake_at` to the second (e.g. 16:53:42Z); the loop then calls `ScheduleWakeup(delaySeconds: s)`. In the owner's session the wakes fired at the :00 mark, 7 to 50 s BEFORE `next_wake_at` (observed at least four times in one morning: 10:03, 10:53, others).
 - `ap-start` -> `_ap_due` (`autopilot/scripts/autopilot-state.sh`) dispatches only when `ap-remaining` <= 30 (hard-coded). A wake more than 30 s early prints `already-on`, and SKILL.md Phase 1 says "never dispatch", so free slots stay free for one more wake.
 - Cause (inferred, not verified): ScheduleWakeup reports the wake time rounded to the minute ("Next wakeup scheduled for 10:53:00 (in 170s)"), so a wake can land up to 59 s from the recorded second. The 30 s tolerance cannot cover that; 50 s early was observed.

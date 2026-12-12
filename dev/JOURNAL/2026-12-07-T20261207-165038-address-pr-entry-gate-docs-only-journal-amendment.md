@@ -2,7 +2,7 @@
 status: Done
 estimation: 1
 source: home-profile session patch request over the bus, owner "sure, go ahead", 2026-12-07 (job 1817)
-owner: Shine
+owner: owner
 type: bug
 description: /address-pr entry gate returns verdict unknown (exit 22) for a docs-only PR that amends a closed task's journal record; allow it or give a clear verdict
 claimed_by:

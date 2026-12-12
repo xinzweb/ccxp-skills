@@ -3,7 +3,7 @@ status: Done
 estimation: 1
 source: home-profile session patch request over the bus, owner "sure, go ahead", 2026-12-07 (job 1817)
 related: [T20261103-139722, T20261124-209545]
-owner: Shine
+owner: owner
 type: feature
 description: Decisions that belong to one task go in that task file's design section; the global decisions log keeps only cross-task standing rules (d85)
 claimed_by:

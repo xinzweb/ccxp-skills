@@ -3,7 +3,7 @@ status: Done
 estimation: 1
 source: home-profile session patch request over the bus, owner "sure, go ahead", 2026-12-07 (job 1817)
 related: [T20261207-874095, T20261207-241271]
-owner: Shine
+owner: owner
 type: feature
 description: Before dispatching, the dispatcher checks which Claude profile the target repo resolves to and warns or refuses when it is the other profile
 claimed_by:

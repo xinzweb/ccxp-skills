@@ -14,7 +14,7 @@ claimed_role: interactive
 ## Problem
 
 - **Type**: chore
-- Owner (Shine, 2026-11-23): "we can drop the 'alerts' related features out of the HUD. The whole point is to track CI status, the customer support issues, and make sure we stay on top of them. So, whether we saw the slack alerts or not doesn't matter."
+- Owner (2026-11-23): "we can drop the 'alerts' related features out of the HUD. The whole point is to track CI status, the customer support issues, and make sure we stay on top of them. So, whether we saw the slack alerts or not doesn't matter."
 - The cell (`alerts checked 12m ago`, `alerts never checked`, `alerts held`) measured whether the persona had looked at Slack, not whether failures are handled.
 
 ## Design
