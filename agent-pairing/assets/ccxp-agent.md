@@ -79,7 +79,7 @@ A fresh subagent sees none of this conversation, so the prompt must stand alone:
 - "Do not use Workflow or ScheduleWakeup. Finish in one go; your final message is the whole report: at most 10 lines, outcome first, file paths or URLs for anything long (write long output to a file)."
 - "Start every status message AND the `description` of every tool call with `[#<n>]` and a space (this job's number). Tag any sub-agent's `description` the same way and say so in its prompt."
 - When the job works in a clone of its own (when to use it: `agent-pairing/job-prompt.md`): "Work in a fresh ephemeral clone under /tmp (`/tmp/job<n>-<repo>`), use literal absolute paths, begin every bash command with `cd <clone> &&`, never touch the user's own clones, and trash the /tmp clone when done (never `rm`)."
-- "Read `<plugin-dir>/agent-pairing/standing-rules.md` (absolute path) and follow it." The fixed safety rules live there; the lines below stay inline as well, so a brief that omits this pointer is still safe.
+- "Read `<plugin-dir>/agent-pairing/standing-rules.md` and follow it." The lines below stay inline too.
 - The delete-ban line, worded as in "Deleting things".
 - "Never print, save or put secrets on a command line; mask long strings. No `--admin` or branch-protection bypass; wait for ALL required checks before merging; merge, push or release only where the user authorized it (quote that into the prompt)." `agent-pairing/scripts/job-gates.sh` prints the full gate paragraph.
 - "A surprise worth keeping: end your report with `LESSON: <one line>` (no secrets); the dispatcher stores it via `lessons.sh from-report` beside `ledger.sh` (`agent-pairing/job-prompt.md`)."
