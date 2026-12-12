@@ -15,7 +15,10 @@ set -euo pipefail
 [ -r "$(dirname "${BASH_SOURCE[0]}")/../../_session/profile-dir.sh" ] && . "$(dirname "${BASH_SOURCE[0]}")/../../_session/profile-dir.sh"
 
 function lc-file() {
-  local l="${CCXP_LEDGER_FILE:-${CCXP_PROFILE_DIR:-.}/ccxp-ledger.json}"
+  local l sf
+  # Isolation on (T20261212-303878): each session numbers its own lines, in <slot>/line-counter.
+  if sf="$(ccxp_slot_file line-counter)"; then printf '%s' "$sf"; return 0; fi
+  l="${CCXP_LEDGER_FILE:-${CCXP_PROFILE_DIR:-.}/ccxp-ledger.json}"
   printf '%s/ccxp-line-counter' "$(dirname "$l")"
 }
 

@@ -64,7 +64,9 @@ function iw-autopilot-on() {
 
 # The file of the recorded wake: per session label when the registry resolves this session, else the profile-wide one.
 function iw-next-file() {
-  local dir label; dir="$(iw-dir)" || return 1
+  local dir label sf; dir="$(iw-dir)" || return 1
+  # Isolation on (T20261212-303878): the wake record lives in this session's slot (<slot>/idle/next-at); CCXP_IDLE_DIR still wins.
+  if [ -z "${CCXP_IDLE_DIR:-}" ] && sf="$(ccxp_slot_file idle/next-at)"; then echo "$sf"; return 0; fi
   label="$(bash "$_IW_DIR/../../_session/session.sh" whoami --field label 2>/dev/null | tr -c 'A-Za-z0-9._\n-' '_' | head -n1)" || label=""
   label="${label#.}"
   if [ -n "$label" ]; then echo "$dir/$label/next-at"; else echo "$dir/next-at"; fi

@@ -50,7 +50,12 @@ function rulebook-pending-status() {
 # The surfaced stamp is per session id (T20261211-336874) so one session's reminder does not hide it from the others;
 # an unresolved caller keeps the single profile-wide stamp.
 function rulebook-pending-stamp-file() {
-  local m="$1" sid
+  local m="$1" sid sf
+  # Isolation on (T20261212-303878): the stamp is one file in this session's slot; the marker itself stays profile-wide.
+  if ! declare -F ccxp_slot_file >/dev/null 2>&1 && [ -r "$(rulebook-pending-here)/../../_session/profile-dir.sh" ]; then
+    local pd="${CCXP_PROFILE_DIR:-}"; . "$(rulebook-pending-here)/../../_session/profile-dir.sh"; [ -z "$pd" ] || CCXP_PROFILE_DIR="$pd"
+  fi
+  if declare -F ccxp_slot_file >/dev/null 2>&1 && sf="$(ccxp_slot_file rulebook-stamp)"; then printf '%s' "$sf"; return 0; fi
   sid=$(bash "$(rulebook-pending-here)/../../_session/session.sh" whoami --field session 2>/dev/null | tr -c 'A-Za-z0-9._\n-' '_' | head -n1)
   sid="${sid#.}"
   if [ -n "$sid" ]; then printf '%s.surfaced.%s' "$m" "$sid"; else printf '%s.surfaced' "$m"; fi
@@ -83,6 +88,8 @@ function rulebook-pending-export() {
 function rulebook-pending-clear() {
   local m; m=$(rulebook-pending-marker "${1:-}")
   rm -f "$m" "$m.surfaced" "$m".surfaced.* 2>/dev/null
+  # slot stamps (isolation on) never equal a new marker's content; removing them keeps the folders tidy
+  rm -f "${CCXP_SESSIONS_DIR:-${CCXP_PROFILE_DIR:-/nonexistent}/ccxp-sessions}"/*/rulebook-stamp 2>/dev/null
   return 0
 }
 

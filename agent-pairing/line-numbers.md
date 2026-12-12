@@ -12,6 +12,7 @@ Owner request (2026-12-07): a line number prefix on every ccxp-agent reply line,
 ## Where the counter lives
 
 - `ccxp-line-counter` next to the ledger (`$CLAUDE_CONFIG_DIR/`, or beside `CCXP_LEDGER_FILE`), mode 600, serialized by a lock directory. It survives compaction and restarts; this is a separate file so `ledger.sh` is untouched.
+  - With per-session isolation on (`<sessions>/.isolation` exists), each session keeps its own counter at `<slot>/line-counter`.
 - The text behind a number is the conversation itself. The number only helps in the interactive session that shows it: after a restart that lost the context, numbering continues from the stored counter and the dispatcher falls back to the persisted threads (`threads.md`): a citation it cannot find in context gets one question, never a guess.
 
 ## Mixing with other handles
