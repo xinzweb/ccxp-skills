@@ -37,10 +37,13 @@
 #       text) and SECRETS=clean|blocked. Exit 0 clean, 1 blocked, 2 could not run
 #       (also a block). Binary files other than known media, symlinks and
 #       unreadable files are blocked as unscannable.
-#   gcpr-prep.sh sensitivity-check [--base B] [--message-file F]...
+#   gcpr-prep.sh sensitivity-check [--base B] [--message-file F]... [--text-file F]... [--pii]
 #       Customer/partner-name check against a private deny-list (env
 #       SENSITIVE_NAMES_DENYLIST_FILE path, or SENSITIVE_NAMES_DENYLIST inline;
-#       newline-separated, whole-word, case-insensitive). Scans added lines
+#       newline-separated, whole-word, case-insensitive; `term => alias` entries
+#       suggest the alias; default file ~/.config/ccxp/sensitive-aliases).
+#       --pii also flags e-mail addresses and SSN-shaped numbers; --text-file F
+#       scans a whole file (context, ledger, Slack draft). Scans added lines
 #       (working tree, and every commit in B..HEAD) and commit messages, plus
 #       each --message-file (drafted commit/PR text). Prints HIT <file:line>
 #       rows and SENSITIVITY=clean|blocked|skipped, never the term. Exit 0
@@ -357,6 +360,8 @@ gp_sensitivity_check() {
     case "$1" in
       --base) [ $# -ge 2 ] || _gp_die "--base needs a value"; base="$2"; shift 2 ;;
       --message-file) [ $# -ge 2 ] || _gp_die "--message-file needs a value"; args+=(--message-file "$2"); shift 2 ;;
+      --text-file) [ $# -ge 2 ] || _gp_die "--text-file needs a value"; args+=(--text-file "$2"); shift 2 ;;
+      --pii) args+=(--pii); shift ;;
       *) _gp_die "sensitivity-check: unknown argument: $1" ;;
     esac
   done

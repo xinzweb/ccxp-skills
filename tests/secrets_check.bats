@@ -12,6 +12,8 @@ setup() {
   echo base >"$FX/a.txt"
   git -C "$FX" add -A && git -C "$FX" commit -q -m base
   git -C "$FX" checkout -q -b feature
+  export XDG_CONFIG_HOME="$BATS_TEST_TMPDIR/xdg"
+  unset SENSITIVE_NAMES_DENYLIST SENSITIVE_NAMES_DENYLIST_FILE SENSITIVE_PII_EMAIL_ALLOW
   FAKE="gh""p_Ab12Cd34Ef56Gh78Ij90Kl12Mn34Op56"
 }
 
@@ -83,4 +85,48 @@ setup() {
   run bash "$SC" main
   [ "$status" -eq 0 ]
   [[ "$output" == *"uncommitted changes"* ]]
+}
+
+@test "names: synthetic alias list from outside the repo flags a hit, prints alias not term" {
+  printf '# private\nZorblax Ltd => customer A\n' >"$BATS_TEST_TMPDIR/aliases"
+  export SENSITIVE_NAMES_DENYLIST_FILE="$BATS_TEST_TMPDIR/aliases"
+  echo "call with zorblax ltd tomorrow" >"$FX/n.md"; git -C "$FX" add -A; git -C "$FX" commit -q -m c
+  cd "$FX"
+  run bash "$SC" main
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"HIT n.md:1"* ]]
+  [[ "$output" == *'use "customer A"'* ]]
+  [[ "$output" != *[Zz]orblax* ]]
+}
+
+@test "names: default list file under XDG_CONFIG_HOME is read" {
+  mkdir -p "$XDG_CONFIG_HOME/ccxp"
+  printf 'Zorblax Ltd\n' >"$XDG_CONFIG_HOME/ccxp/sensitive-aliases"
+  echo "Zorblax Ltd" >"$FX/n.md"; git -C "$FX" add -A; git -C "$FX" commit -q -m c
+  cd "$FX"
+  run bash "$SC" main
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"HIT n.md:1"* ]]
+}
+
+@test "names: PII e-mail flagged, reserved domains allowed, address never printed" {
+  printf 'ok a@example.com b@x.test\n' >"$FX/ok.md"
+  printf 'mail jdoe@acme-corp.io now\nid 123-45-6789\n' >"$FX/pii.md"
+  git -C "$FX" add -A; git -C "$FX" commit -q -m c
+  cd "$FX"
+  run bash "$SC" main
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"HIT pii.md:1 ("*"[pii:email]"* ]]
+  [[ "$output" == *"HIT pii.md:2 ("*"[pii:ssn]"* ]]
+  [[ "$output" != *"ok.md"* ]]
+  [[ "$output" != *acme-corp* ]]
+  [[ "$output" != *jdoe* ]]
+}
+
+@test "names: no list configured -> skipped warning, still exit 0 on a clean diff" {
+  echo hello >"$FX/b.txt"; git -C "$FX" add -A; git -C "$FX" commit -q -m c
+  cd "$FX"
+  run bash "$SC" main
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"SENSITIVITY=skipped"* || "$output" == *clean* ]]
 }

@@ -62,7 +62,7 @@ Run `/secrets-check` before pushing; advisory, report masked findings, never aut
 
 ### 1.7 Sensitivity check
 
-Run `bash <skills-root>/gcpr/scripts/gcpr-prep.sh sensitivity-check --base main [--message-file F]` (F = drafted commit/PR text). It scans added lines and commit messages against a private deny-list of customer/partner names: `SENSITIVE_NAMES_DENYLIST_FILE` (path) or `SENSITIVE_NAMES_DENYLIST` (same content inline); newline-separated, whole-word, case-insensitive.
+Run `bash <skills-root>/gcpr/scripts/gcpr-prep.sh sensitivity-check --base main [--message-file F]` (F = drafted commit/PR text). It scans added lines and commit messages against a private deny-list of customer/partner names: `SENSITIVE_NAMES_DENYLIST_FILE` (path) or `SENSITIVE_NAMES_DENYLIST` (same content inline); newline-separated, whole-word, case-insensitive; entries may be `term => alias`, and with neither variable set `~/.config/ccxp/sensitive-aliases` is read. `--pii` adds e-mail and SSN-shaped patterns; `--text-file F` scans a context/ledger/Slack draft file. `/secrets-check` runs it with `--pii`.
 
 - Exit 1 prints `HIT <file:line>` and a count, never the term: alias the names (customer A / partner B), re-run, never quote the match.
 - No deny-list: warns and exits 0 (fail-soft); say so in the report.

@@ -40,6 +40,16 @@ function secrets-check-fallback() {
   done
 }
 
+# Names + PII half (d96): the private alias list lives OUTSIDE the repo
+# (SENSITIVE_NAMES_DENYLIST_FILE, SENSITIVE_NAMES_DENYLIST or
+# ~/.config/ccxp/sensitive-aliases); never printed. Fail-soft when unset.
+function secrets-check-names() {
+  local base=${1:-origin/main} eng
+  eng="$(dirname "${BASH_SOURCE[0]}")/../../gcpr/scripts/sensitivity_check.py"
+  [[ -f "$eng" ]] && command -v python3 >/dev/null 2>&1 || return 0
+  python3 "$eng" --pii --base-ref "$base"
+}
+
 function secrets-check() {
   local base=${1:-origin/main} root found=0
   root="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "secrets-check: not a git repo" >&2; return 2; }
@@ -49,8 +59,11 @@ function secrets-check() {
     if [[ -n "$(git status --porcelain)" ]]; then
       echo "secrets-check: warning: uncommitted changes are not covered by the repo lint's --diff (it reads ${base}...HEAD); commit first" >&2
     fi
-    bash scripts/lint-secret-handling.sh --diff "$base"
-    return $?
+    local rc=0 nrc=0
+    bash scripts/lint-secret-handling.sh --diff "$base" || rc=$?
+    secrets-check-names "$base" || nrc=$?
+    (( rc )) && return "$rc"
+    return "$nrc"
   fi
   echo "secrets-check: no scripts/lint-secret-handling.sh here; using the rough built-in fallback" >&2
   secrets-check-fallback "$base"
@@ -58,6 +71,9 @@ function secrets-check() {
     echo "secrets-check: findings (values withheld); fix by moving the secret to stdin, --token-file or op run" >&2
     return 1
   fi
+  local nrc=0
+  secrets-check-names "$base" || nrc=$?
+  (( nrc )) && return "$nrc"
   echo "secrets-check: clean (fallback grep set)"
 }
 
