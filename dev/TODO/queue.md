@@ -6,6 +6,10 @@ Reordered by `/stage` (append to the end if missing) and `/top` (move to the
 front). It's a plain list — hand-editing the order is a fully valid way to
 reprioritize.
 
+- [T20261211-215356](T20261211-215356-schema-migrate-needs-into-depends-on.md): depends_on holds external conditions: lint, reader, migrate pass
+- [T20261211-351336](T20261211-351336-gate-and-pick-external-depends-on.md): todo-gated, leaf and autopilot pick read external depends_on entries
+- [T20261211-203504](T20261211-203504-drive-chases-external-depends-on.md): /drive pushes every dependency forward, including external conditions
+- [T20261211-372251](T20261211-372251-hud-and-docs-for-merged-depends-on.md): HUD needs-a-human count, lifecycle, todo docs on the single field
 - [T20261211-168622](T20261211-168622-merge-needs-into-depends-on.md): Merge `needs:` into `depends_on:` and make /drive chase every dependency
 - [T20261125-288322](T20261125-288322-migrate-ccxp-skills-blocks-to-depends-on.md): Migrate ccxp-skills' own task files from `blocks:` to `depends_on`
 - [T20261125-315142](T20261125-315142-migrate-synxdb-build-pipeline-blocks-to-depends-on.md): Migrate synxdb-build-pipeline from `blocks:` to `depends_on`

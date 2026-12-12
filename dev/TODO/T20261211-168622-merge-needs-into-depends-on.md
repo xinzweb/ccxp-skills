@@ -2,6 +2,7 @@
 status: Open
 estimation: 1
 source: owner conversation, 2026-12-11 (decision d101)
+depends_on: [T20261211-215356, T20261211-351336, T20261211-203504, T20261211-372251]
 related: T20261211-125733
 description: Retire the `needs:` field; `depends_on:` holds every dependency (task ids and external conditions) and /drive chases all of them
 ---
@@ -38,4 +39,5 @@ description: Retire the `needs:` field; `depends_on:` holds every dependency (ta
 - **Related**
   - T20261211-125733 (remove `Blocked by` compat reader) touches the same readers; sequence or combine as the implementer sees fit.
   - A bus note told the work session the schema will change once more; notify it when this lands.
+- **Split (2026-12-11, autopilot)**: filed as four sub-tasks in order: T20261211-215356 (schema, lint, migrate), T20261211-351336 (gate and pick), T20261211-203504 (/drive chase), T20261211-372251 (HUD and docs). This task closes when all four land.
 - **Estimation**: filed at 1 per convention; likely 3-5 once iterated, and autopilot may split it later.
