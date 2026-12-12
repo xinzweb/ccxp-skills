@@ -149,11 +149,11 @@ function session_register() {
 function session_register_locked() { # <dir> <sid> <pid> <cwd>
   local dir="$1" sid="$2" pid="$3" cwd="$4"
   local pstart repo name now ts mine_file="" mine_label="" mine_started="" mine_aliases='[]' mine_session=""
-  local f s p ps r l c t used="" label n aliases json
+  local f s p ps r l c used="" label n aliases json
   pstart="$(session_pid_start "$pid")"
   repo="$(session_repo "$cwd")"; name="${repo##*/}"
   now="$(session_iso)"; ts="$(date +%s)"
-  while IFS="$SESSION_US" read -r f s p ps r l c t; do
+  while IFS="$SESSION_US" read -r f s p ps r l c _; do
     [[ -n "$f" ]] || continue
     if [[ "$s" == "$sid" ]] || { [[ "$p" == "$pid" ]] && session_live "$p" "$ps"; }; then
       mine_file="$f"; mine_label="$l"; mine_session="$s"
@@ -207,16 +207,16 @@ function session_touch() {
 
 # session_find <key>: the record file whose session, alias or label equals <key>
 function session_find() {
-  local key="$1" dir f s p ps r l c t
+  local key="$1" dir f s p ps r l c
   dir="$(session_dir)" || return 1
   [[ -n "$key" ]] || return 1
-  while IFS="$SESSION_US" read -r f s p ps r l c t; do
+  while IFS="$SESSION_US" read -r f s p ps r l c _; do
     [[ -n "$f" ]] || continue
     if [[ "$s" == "$key" ]] || jq -e --arg k "$key" '(.aliases // []) | index($k) != null' "$f" >/dev/null 2>&1; then
       printf '%s' "$f"; return 0
     fi
   done < <(session_records)
-  while IFS="$SESSION_US" read -r f s p ps r l c t; do
+  while IFS="$SESSION_US" read -r f s p ps r l c _; do
     [[ -n "$f" ]] || continue
     [[ "$l" == "$key" ]] && session_live "$p" "$ps" && { printf '%s' "$f"; return 0; }
   done < <(session_records)
@@ -225,14 +225,14 @@ function session_find() {
 
 # session_whoami: prints the record file of the resolved session; returns 1 when none
 function session_whoami() {
-  local sid="${SESS_ID:-}" cwd="${SESS_CWD:-$PWD}" f pid repo hit="" cnt=0 s p ps r l c t
+  local sid="${SESS_ID:-}" cwd="${SESS_CWD:-$PWD}" f pid repo hit="" cnt=0 s p ps r l c
   command -v jq >/dev/null 2>&1 || return 1
   session_dir >/dev/null || return 1
   if [[ -n "${CCXP_SESSION:-}" ]] && f="$(session_find "$CCXP_SESSION")"; then printf '%s' "$f"; return 0; fi
   if [[ -n "$sid" ]] && f="$(session_find "$(session_safe_id "$sid")")"; then printf '%s' "$f"; return 0; fi
   pid="$(session_claude_pid)"
   if [[ -n "$pid" ]]; then
-    while IFS="$SESSION_US" read -r f s p ps r l c t; do
+    while IFS="$SESSION_US" read -r f s p ps r l c _; do
       [[ -n "$f" && "$p" == "$pid" ]] && session_live "$p" "$ps" && { printf '%s' "$f"; return 0; }
     done < <(session_records)
   fi
