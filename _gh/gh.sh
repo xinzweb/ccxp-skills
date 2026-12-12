@@ -39,9 +39,14 @@ set -uo pipefail
 
 _gh_die() { printf '%s: %s\n' "${0##*/}" "$1" >&2; exit 1; }
 
+# Leading git global options that pick the repo (`-C dir`, `-c k=v`,
+# `--git-dir`, `--work-tree`), filled by git.sh (T20261211-329948) so slug
+# lookup sees the same repo the wrapped command will. Empty for gh.sh.
+_GH_GIT_PRE=()
+
 _gh_repo_slug() {
   local url
-  url="$(git remote get-url origin 2>/dev/null)" || return 1
+  url="$(git ${_GH_GIT_PRE[@]+"${_GH_GIT_PRE[@]}"} remote get-url origin 2>/dev/null)" || return 1
   # Strip the host generically rather than hardcoding "github.com" — a repo
   # cloned via a custom SSH host alias (the standard way to disambiguate
   # multiple gh accounts, e.g. `~/.ssh/config`'s `Host github-<alias>` ->
