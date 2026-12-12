@@ -245,3 +245,23 @@ E
   [ "$status" -eq 0 ]; [ -z "$output" ]
   [ -f "$REG/h1.json" ]
 }
+
+@test "a newline in a cwd cannot make sweep delete a path outside the registry" {
+  victim="$BATS_TEST_TMPDIR/victim"; echo keep > "$victim"
+  nl="$BATS_TEST_TMPDIR/ws/evil"$'\n'"$victim"; mkdir -p "$nl"
+  bash "$S" register --session e1 --pid "$P1" --cwd "$nl" </dev/null
+  kill "$P1"; wait "$P1" 2>/dev/null || true
+  jq '.last_seen_ts = 1' "$REG/e1.json" > "$REG/e1.tmp" && mv "$REG/e1.tmp" "$REG/e1.json"
+  reg s2 "$P2" beta
+  bash "$S" sweep
+  [ -f "$victim" ]
+  [ ! -f "$REG/e1.json" ]
+}
+
+@test "touch without a claude ancestor keeps the recorded live pid" {
+  reg s1 "$P1" alpha
+  # the test may itself run under a claude process, so stub the ancestry lookup
+  run bash -c ". '$S'; session_claude_pid() { :; }; SESS_ID=s1 SESS_PID='' SESS_CWD='' session_touch" </dev/null
+  [ "$status" -eq 0 ]
+  [ "$(field s1 pid)" = "$P1" ]
+}
