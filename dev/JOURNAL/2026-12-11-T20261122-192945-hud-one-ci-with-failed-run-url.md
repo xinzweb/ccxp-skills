@@ -1,10 +1,12 @@
 ---
-status: In Progress
+status: Done
 scheduled: 2026-12-07
 estimation: 2
 source: owner message 2026-11-22 (job 1356)
 description: HUD shows one CI (the configured workflow), red or green, with the failed run URL when red; the multi-workflow red-CI cell is retired
 type: feature
+claimed_by:
+claimed_role:
 ---
 
 # T20261122-192945: HUD shows one CI, with the failed run URL when red
@@ -29,3 +31,17 @@ type: feature
 
 - `bats tests/hud_ci.bats tests/hud_redci.bats` (url for failing only, malformed urls dropped, `hud-data.sh` has no `redci`).
 - `hud/pure.test.ts`: url parsing, row text and shrink, no other-workflow text (needs the engine's test runner; not runnable in this sandbox).
+
+## Closed (2026-12-11)
+
+- Shipped on main in commits 694bdf3 (one CI cell with the failed run URL; red-CI cell retired) and 4c6dd38 (url shrink order, stale redci comments). The task file never closed: both landed without a claim or PR.
+- Verified 2026-12-11: `bats tests/hud_ci.bats tests/hud_redci.bats` all pass; no `redci` left in `hud/config.ts`, `hud/model.ts`, `hud/register.tsx`, `hud/scripts/hud-data.sh`, `types/index.d.ts`.
+- Not run here: `hud/pure.test.ts` (needs the engine's test runner, as the test plan says).
+- Follow-up tasks: none.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no, docs-class close; the code shipped earlier
+- Verification (`ccxp-skills:verification-before-completion`): yes, bats re-run at close
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no
+- Receiving code review: no
