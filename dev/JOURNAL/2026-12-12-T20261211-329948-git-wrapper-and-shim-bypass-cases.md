@@ -1,11 +1,11 @@
 ---
-status: In Progress
+status: Done
 estimation: 2
 type: bug
 source: T20261021-164802 Part A review (2026-12-11)
 related: T20261021-164802, T20261016-278922
-claimed_by: cc1-9f320372:cfee2880697ef807
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-12-07
 ---
 
@@ -68,3 +68,18 @@ scheduled: 2026-12-07
 | `_gh/gh.sh` | `_GH_GIT_PRE` in `_gh_repo_slug` |
 | `_gh/shims/` | git/gh templates, `install.sh` |
 | `tests/git.bats`, `tests/gh_shims.bats`, `tests/fixtures/git/fake-git.sh` | tests |
+
+## Closed (2026-12-12)
+
+- Shipped in PR #302; design approved in-conversation by the task text (decide-per-case), recorded here.
+- Met: all three bypass cases covered by bats; alias decision in `_gh/git.sh` header.
+- Alias decision: alias-host clones keep ssh; wrapper exports a token only.
+- Not done by this PR (machine state, owner one-step): run `bash _gh/shims/install.sh ~/workspace/.bin` to replace the untracked shims (old ones are kept as `.bak-<stamp>`); until then the old shims still bypass.
+- Not covered: `gh -R owner/repo` from a non-git directory is still passed through by the gh shim (no origin to match).
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): yes, tests written alongside and run red/green on the new cases
+- Verification (`ccxp-skills:verification-before-completion`): yes, Phase 3.6 evidence (bats output)
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, one test-fixture hang diagnosed directly (owner shim on PATH made REAL_GIT the shim)
+- Receiving code review: see PR #302
