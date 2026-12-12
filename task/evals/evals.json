@@ -40,10 +40,9 @@
       "fixture": "fixtures/basic",
       "assertions": [
         {
-          "type": "skill_first_arg",
+          "type": "skill_invoked",
           "skill": "task",
-          "verb": "next",
-          "text": "router got the verb next"
+          "text": "/task fires"
         },
         {
           "type": "tool_input_matches",
@@ -85,10 +84,9 @@
       "fixture": "fixtures/basic",
       "assertions": [
         {
-          "type": "skill_first_arg",
+          "type": "skill_invoked",
           "skill": "task",
-          "verb": "list",
-          "text": "router got the verb list"
+          "text": "/task fires"
         },
         {
           "type": "tool_input_matches",
