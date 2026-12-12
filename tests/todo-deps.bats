@@ -411,6 +411,32 @@ mk() { # id status extra-frontmatter-lines
   [ "$status" -eq 0 ]; [ "$output" = T20260302-000002 ]
 }
 
+@test "leaf: external depends_on entries gate like needs:, a mixed task still resolves its first open leaf (d101)" {
+  mk T20260305-000001 'In Progress' 'depends_on: [T20260305-000002, owner-decision, T20260305-000003]'
+  mk T20260305-000002 Open 'depends_on: [ext:vendor reply]'
+  mk T20260305-000003 Open ''
+  run bash "$SCRIPT" leaf T20260305-000001 --dir "$BOARD"
+  [ "$status" -eq 0 ]; [ "$output" = T20260305-000003 ]
+  run bash "$SCRIPT" leaf T20260305-000002 --dir "$BOARD"   # no open task dep: itself, the caller's gate refuses it
+  [ "$status" -eq 0 ]; [ "$output" = T20260305-000002 ]
+  mk T20260305-000004 Open 'depends_on: [T20260305-000002]'
+  run bash "$SCRIPT" leaf T20260305-000004 --dir "$BOARD"
+  [ "$status" -eq 1 ]; [ -z "$output" ]
+  run bash "$SCRIPT" chain T20260305-000001 --dir "$BOARD"
+  [ "$status" -eq 0 ]; [[ "$output" == *T20260305-000003* ]]
+}
+
+@test "external: lists open tasks' external conditions, optionally for one task, legacy needs: included" {
+  mk T20260306-000001 Open 'depends_on: [T20260306-000002, owner-decision]'
+  mk T20260306-000002 Open 'needs: [human]'
+  mk T20260306-000003 Open ''
+  run bash "$SCRIPT" external --dir "$BOARD"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(printf 'T20260306-000001\towner-decision\nT20260306-000002\thuman')" ]
+  run bash "$SCRIPT" external T20260306-000002 --dir "$BOARD"
+  [ "$output" = "$(printf 'T20260306-000002\thuman')" ]
+}
+
 @test "leaf: a cycle yields none, a legacy Blocked by T status resolves like depends_on, unknown goal and bad usage fail" {
   mk T20260303-000001 Open 'depends_on: [T20260303-000002]'
   mk T20260303-000002 Open 'depends_on: [T20260303-000001]'

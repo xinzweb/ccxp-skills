@@ -33,8 +33,9 @@ function todo-fm-get() {
 # --- gated tasks (not auto-pickable) ------------------------------------------
 # One shared definition, used by todo-next.sh (--skip-gated) and autopilot-state.sh
 # (eligible). todo-gated <status> [<task-file>] exits 0 when the task is not auto-pickable:
-#   - its `needs:` list (human-only conditions: human, vpn, person:<alias>, ext:<text>, ...)
-#     is non-empty (only when <task-file> is given);
+#   - it waits on an external condition (todo-external: a non-task-id entry of `depends_on:`
+#     such as human, vpn, person:<alias>, ext:<text>, or an item of a legacy `needs:` list that
+#     has not been migrated yet) (only when <task-file> is given); d101: same gate either way;
 #   - or its status is a typed or prose `Blocked by` wait (`Blocked by person:..`, `ext:..`,
 #     or no task id at all): a person or outside party, never a dependency.
 # `Blocked by T<id>` (a legacy dependency status) is NOT a gate any more (epic E3,
@@ -47,7 +48,7 @@ function todo-gated() {
     printf '%s' "$status" | grep -qiE 'blocked by[[:space:]]+(person|ext):' && return 0
     printf '%s' "$status" | grep -qE 'T[0-9]{8}-[0-9]{6}' || return 0
   fi
-  if [ -n "$file" ] && [ -f "$file" ] && [ -n "$(todo-needs "$file")" ]; then return 0; fi
+  if [ -n "$file" ] && [ -f "$file" ] && [ -n "$(todo-external "$file")" ]; then return 0; fi
   return 1
 }
 

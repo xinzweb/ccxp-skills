@@ -209,6 +209,16 @@ _j() { jq -r "$1" "$AUTOPILOT_STATE_FILE"; }
   run _ap eligible "$BATS_TEST_TMPDIR/missing.md"; [ "$status" -ne 0 ]
 }
 
+@test "eligible: an external depends_on entry is refused like needs:, task ids in depends_on are not (d101)" {
+  local t="$BATS_TEST_TMPDIR/t.md"
+  printf -- '---\nstatus: Open\ndepends_on: [T20260101-000001]\n---\n# T\n' > "$t"
+  run _ap eligible "$t"; [ "$status" -eq 0 ]
+  printf -- '---\nstatus: Open\ndepends_on: [T20260101-000001, ext:vendor reply]\n---\n# T\n' > "$t"
+  run _ap eligible "$t"; [ "$status" -ne 0 ]
+  printf -- '---\nstatus: Open\ndepends_on:\n  - owner-decision\n---\n# T\n' > "$t"
+  run _ap eligible "$t"; [ "$status" -ne 0 ]
+}
+
 @test "notify: unset Slack env vars fall back to the state file, exit 0, no error output" {
   _ap start >/dev/null
   run _ap notify idle "nothing drivable"

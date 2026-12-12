@@ -298,7 +298,7 @@ append_queue_line() {
 
 @test "--skip-gated keeps a task that only records depends_on (real status, not gated) (T20261124-320024)" {
   echo "# TODO Queue" > dev/TODO/queue.md
-  write_task T1 "has a dependency" "In Progress" "depends_on: [T9]"
+  write_task T1 "has a dependency" "In Progress" "depends_on: [T20260101-000009]"
   write_task T2 "legacy block" "Blocked by T9"
   append_queue_line T1 "has a dependency"
   append_queue_line T2 "legacy block"
@@ -349,6 +349,17 @@ append_queue_line() {
   [ "$(grep -c 'T20260401-000002 —' <<<"$output")" = 1 ]
   run bash "$SCRIPT" --skip-gated --exclude T20260401-000002
   [[ "$output" != *"T20260401-000001 —"* && "$output" != *"T20260401-000002 —"* && "$output" == *"T20260401-000003"* ]]
+}
+
+@test "--skip-gated skips a task whose depends_on holds an external condition, same as needs: (d101)" {
+  echo "# TODO Queue" > dev/TODO/queue.md
+  write_task T20260402-000011 "ext" "Open" "depends_on: [owner-decision, ext:vendor reply]"
+  write_task T20260402-000012 "free" "Open"
+  append_queue_line T20260402-000011 x; append_queue_line T20260402-000012 x
+  run bash "$SCRIPT" --skip-gated --nth 1
+  [[ "$output" == *"T20260402-000012"* && "$output" != *"T20260402-000011 —"* ]]
+  run bash "$SCRIPT"
+  [[ "$output" == *"T20260402-000011"* ]]
 }
 
 @test "--skip-gated skips a task with a needs: list; the default listing still shows it" {

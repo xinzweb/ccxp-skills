@@ -34,6 +34,11 @@
 #                                                 Exit 1 and prints nothing when every leaf is unavailable (or
 #                                                 the chain is a cycle or past the depth cap): the caller moves
 #                                                 on, nothing is written. Read-only.
+#   todo-deps.sh external [T<id>] [--dir DIR]     the external conditions open tasks wait on (non-task-id
+#                                                 `depends_on` entries, legacy `needs:` items), one
+#                                                 `T<id><TAB><entry>` per line; with T<id>, only that task.
+#                                                 Names the tasks the auto-pick gate skips so /drive can chase
+#                                                 them (T20261211-203504). Read-only.
 #   todo-deps.sh tree [--json] [--dir DIR]        every task that has open dependencies, one line each:
 #                                                 `T<id>[status] <- T<dep>, T<dep>`. Read-only.
 #   --json (chain, tree)                          machine output for the HUD.
@@ -230,6 +235,20 @@ function todo-deps-tree() {
   return 0
 }
 
+# External conditions open tasks wait on: `T<id><TAB><entry>` per line (one task when an id is given).
+function todo-deps-external() {
+  local dir="$1" only="$2" f id e
+  for f in "$dir"/T*.md; do
+    [ -f "$f" ] || continue
+    id="$(basename "$f")"; id="${id%%-[a-z]*}"
+    [ -z "$only" ] || [ "$only" = "$id" ] || continue
+    while IFS= read -r e; do
+      [ -n "$e" ] && printf '%s\t%s\n' "$id" "$e"
+    done <<< "$(todo-external "$f")"
+  done
+  return 0
+}
+
 function todo-deps-main() {
   local cmd="${1:-}"; shift || true
   local root="${TODO_QUEUE_DIR:-.}" dirs=() dry=() id="" json=0 excl=""
@@ -259,6 +278,10 @@ function todo-deps-main() {
       [ "${#dirs[@]}" -gt 0 ] || dirs=("$root/dev/TODO")
       todo-deps-leaf "$id" "${dirs[0]}" "$excl"
       ;;
+    external)
+      [ "${#dirs[@]}" -gt 0 ] || dirs=("$root/dev/TODO")
+      todo-deps-external "${dirs[0]}" "$id"
+      ;;
     tree)
       [ "${#dirs[@]}" -gt 0 ] || dirs=("$root/dev/TODO")
       todo-deps-tree "${dirs[0]}" "$json"
@@ -270,7 +293,7 @@ function todo-deps-main() {
       fi
       python3 -I "$TODO_DEPS_DIR/todo_deps_migrate.py" "${dry[@]+"${dry[@]}"}" "${dirs[@]}"
       ;;
-    *) echo "usage: todo-deps.sh {dependants|chain|leaf|tree|migrate} ..." >&2; return 2 ;;
+    *) echo "usage: todo-deps.sh {dependants|chain|leaf|external|tree|migrate} ..." >&2; return 2 ;;
   esac
 }
 
