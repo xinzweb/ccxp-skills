@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# interventions.sh --since ISO [--ledger FILE]
+#
+# Two /retro measures from PR and ledger data (no new concept):
+#   1. deviation rate: share of PRs touched in the window where a human stepped
+#      in. A PR counts when it has any of: a CHANGES_REQUESTED review by a
+#      non-bot account, a commit with no "Co-Authored-By: Claude" trailer (a
+#      human pushed), or was closed unmerged (rejected).
+#   2. review list: each such PR with its reasons, traced to the task id (from
+#      the branch name or title) and, when the ledger still holds that task's
+#      job row, the saved prompt and context path.
+# Ledger side (counts only): Next items a human closed in the window, and
+# restarts (`resumed`) of running jobs.
+#
+# Note: --limit 40 (GraphQL node cap with commits+reviews); a full list means a floor.
+# Env: INTERVENTIONS_GH gh command (default `bash <skills-root>/_gh/gh.sh`)
+#      CCXP_LEDGER_FILE ledger (else CLAUDE_CONFIG_DIR/ccxp-ledger.json)
+# Prints JSON. Read-only. Exit 2 usage, 3 gh failure (nothing printed).
+set -euo pipefail
+
+function interventions-main() {
+  local since="" ledger="" root
+  root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --since) since="${2:?--since needs an ISO time}"; shift 2 ;;
+      --ledger) ledger="${2:?--ledger needs a file}"; shift 2 ;;
+      -h|--help) sed -n '2,/^set -/p' "$0" | sed 's/^# \{0,1\}//; /^set -/d'; return 0 ;;
+      *) echo "interventions.sh: unknown option '$1'" >&2; return 2 ;;
+    esac
+  done
+  [ -n "$since" ] || { echo "usage: interventions.sh --since ISO [--ledger FILE]" >&2; return 2; }
+  [ -n "$ledger" ] || ledger="${CCXP_LEDGER_FILE:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/ccxp-ledger.json}"
+  local -a gh_cmd
+  if [ -n "${INTERVENTIONS_GH:-}" ]; then read -r -a gh_cmd <<<"$INTERVENTIONS_GH"; else gh_cmd=(bash "$root/_gh/gh.sh"); fi
+
+  local prs
+  prs="$("${gh_cmd[@]}" pr list --state all --search "created:>=${since%%T*}" \
+    --json number,title,state,mergedAt,createdAt,headRefName,reviews,commits --limit 40)" || {
+    echo "interventions.sh: gh pr list failed; nothing printed" >&2; return 3; }
+  local led='{}'
+  [ -r "$ledger" ] && led="$(jq -c . "$ledger" 2>/dev/null || echo '{}')"
+
+  jq -n --argjson prs "$prs" --argjson led "$led" --arg since "$since" '
+    def isbot: (. // "") | test("\\[bot\\]$|^merge-bot$|^github-actions$");
+    def task: ((.headRefName + " " + .title) | ascii_upcase
+               | capture("(?<t>T[0-9]{8}-[0-9]{6})") | .t) // "";
+    ($led.running // []) as $run
+    | [ $prs[] | select(.createdAt >= $since)
+        | . as $p
+        | ([ (.reviews // [])[] | select(.state == "CHANGES_REQUESTED" and (.author.login | isbot | not)) ] | length) as $cr
+        | ([ (.commits // [])[] | select(((.messageBody // "") | test("Co-Authored-By: Claude"; "i")) | not) ] | length) as $hc
+        | (.state == "CLOSED" and .mergedAt == null) as $rej
+        | { pr: .number, title: .title, task: task,
+            reasons: ([ (if $cr > 0 then "changes_requested" else empty end),
+                        (if $hc > 0 then "human_commit" else empty end),
+                        (if $rej then "closed_unmerged" else empty end) ]) } ] as $all
+    | [ $all[] | select(.reasons | length > 0)
+        | . as $x
+        | . + (([ $run[] | select(.task == $x.task and $x.task != "") ] | first) as $j
+               | { prompt: ($j.prompt // ""), context: ($j.context // "") }) ] as $dev
+    | { since: $since,
+        prs: { total: ($all | length), truncated: (($prs | length) >= 40), intervened: ($dev | length),
+               deviation_rate_pct: (if ($all | length) == 0 then 0
+                                    else ((($dev | length) * 1000 / ($all | length) | round) / 10) end) },
+        ledger: { human_next_closed: ([ ($led.done // [])[] | select(.closed_at >= $since) ] | length),
+                  job_restarts: ([ $run[] | (.resumed // 0) ] | add // 0) },
+        review: $dev }'
+}
+
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+  interventions-main "$@"
+fi

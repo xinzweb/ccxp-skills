@@ -40,6 +40,8 @@ bash <skills-root>/retro/scripts/window.sh [weeks-back]
 - Prints `WEEKS`, `START`, `END`, `SINCE_ISO`, `THIS_MONDAY`, `IPM_FILE` (empty when absent), `PRIOR_RETRO` (empty when none) as `KEY=value` lines (substitute the printed values wherever `$START` etc. appear below). Exit 2 = bad argument or date, 3 = missing repo root; stop and report it.
 - Then run `bash <skills-root>/retro/scripts/metrics.sh --since "$SINCE_ISO"` once: JSON with the commit, PR, CI, backlog, task-count and escalation numbers below (steps 3, 4, 5, 6, 7). Exit 2 = usage, 3 = any gh/git failure (nothing printed), 4 = malformed `drive-threads.json` (left untouched): report it, never estimate. `.prs.truncated` true means a PR list hit its 500 cap (counts are a floor). It is read-only. Use its numbers verbatim in Phase 3; judging them stays here.
 
+- Then run `bash <skills-root>/retro/scripts/interventions.sh --since "$SINCE_ISO"` once (read-only; exit 3 = gh failure): JSON with `.prs.deviation_rate_pct` (share of PRs in the window where a human stepped in: a non-bot CHANGES_REQUESTED review, a commit without the Claude co-author trailer, or closed unmerged), `.ledger` counts (Next items a human closed, job restarts) and `.review[]`, each human-changed PR traced to its task id and, when the ledger still holds the job, its saved prompt and context. `.prs.truncated` true = capped at 40 PRs (a floor; state it). Phase 2 reviews each `.review[]` entry: read the task and prompt, say what the prompt or skill missed, and feed the worst into Phase 4 / 4c. Phase 3 reports the rate.
+
 Collect the rest over `START`..`END`. Do all reads in parallel:
 
 1. **Git log**: `git log --since="$START" --oneline --stat` — what shipped
@@ -350,6 +352,7 @@ Compute and report these metrics for the review period:
 | Avg PR cycle time | created → merged duration |
 | CI pass rate | `X% (green/total)` plus `Δ vs prior retro: +N pp / -N pp / unchanged` (use the `CI pass rate` cell extracted in Phase 1 step 8 as the baseline) |
 | Top failing workflows | top 3 workflow names by failure count in the window, e.g. `Release AcmeDB (5), Upstream Prepare (3), AcmeDB Cloud Release (2)` |
+| Deviation rate | `.prs.deviation_rate_pct` from `interventions.sh` as `X% (intervened/total PRs)`, plus the ledger counts; list the `.review[]` PR numbers |
 | Escalations sent | `drive-threads.json` count (this clone only, a floor) cross-checked against live Slack search for the window; report both when they differ |
 | Escalations resolved | count where resolved=true |
 | Backlog size | TODO count |
