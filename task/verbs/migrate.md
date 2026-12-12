@@ -38,7 +38,7 @@ soup beyond the one optional preview flag.
    sibling clones (`/drive` Phase 1.5's ephemeral-clone pattern; mutating an
    interactive clone directly hit a hard block during the worked example).
 3. **Collision-check** the id against target's
-   `dev/{TODO,PARKING,JOURNAL}/` (`mt-collision-check` in `scripts/migrate.sh`
+   `dev/{TODO,PARKING,JOURNAL}/` (`mt-collision-check` in `<skills-root>/migrate-task/scripts/migrate.sh`
    — mirrors `_taskid/new.sh --check`'s loop). Should never collide (IDs are
    timestamp-random) — hard-fail loudly if it does.
 4. **Bidirectional-blocking check** (`mt-blocking-check`): hard-fail if the
@@ -65,7 +65,7 @@ soup beyond the one optional preview flag.
    only once it lands in the target queue.) Branch `t<id>-migrate-in`,
    commit, push, open PR, drive to merge via `/address-pr`.
 
-   **Implementation note**: `scripts/migrate.sh` does the live landing
+   **Implementation note**: `<skills-root>/migrate-task/scripts/migrate.sh` does the live landing
    (`mt-land-destination`) as well as `--dry-run`:
    - Clones the target's `origin` into a fresh `/tmp` dir (the local target
      clone is read only for its origin URL), pushes `t<id>-migrate-in`, opens
@@ -94,7 +94,7 @@ soup beyond the one optional preview flag.
   toy — it's what validates this skill against T20260827-420045's
   already-merged diffs (PR #28 of the archived org repo, [#564](https://github.com/your-org/hub-repo/pull/564))
   without re-migrating anything.
-- **Pure logic lives in `scripts/migrate.sh`**, sourceable and BATS-tested
+- **Pure logic lives in `<skills-root>/migrate-task/scripts/migrate.sh`**, sourceable and BATS-tested
   (`tests/migrate_task.bats`, repo root): frontmatter get/delete, the
   collision check, the bidirectional-blocking check, and the
   queue wrapper `mt-queue-insert` (delegates to the shared

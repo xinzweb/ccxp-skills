@@ -12,6 +12,6 @@ load test_helper
 
 @test "no issue-posting calls under to-task/, task/verbs/track.md and _support/ (intake posts nothing)" {
   run grep -rnE 'gh(\.sh)? +(issue +(comment|edit|close)|api .*(-X|--method) +(POST|PATCH|PUT)|pr +comment)' \
-    "$REPO_ROOT/to-task" "$REPO_ROOT/task/verbs/track.md" "$REPO_ROOT/_support" --include='*.sh' --include='SKILL.md'
+    "$REPO_ROOT/to-task" "$REPO_ROOT/task/verbs/track.md" "$REPO_ROOT/_support" --include='*.sh' --include='SKILL.md' --include='track.md'
   [ "$status" -eq 1 ]
 }
