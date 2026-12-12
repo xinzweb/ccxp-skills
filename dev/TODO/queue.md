@@ -6,6 +6,7 @@ Reordered by `/stage` (append to the end if missing) and `/top` (move to the
 front). It's a plain list — hand-editing the order is a fully valid way to
 reprioritize.
 
+- [T20261212-134335](T20261212-134335-task-router-1-core-and-deprecation-helper.md): task router 1/7: router core, deprecation helper, new/migrate/track verbs
 - [T20261212-235218](T20261212-235218-per-session-isolation-1-resolver-and-slots.md): per-session isolation 1/7: resolver and slots
 - [T20261211-599533](T20261211-599533-session-registry.md): Session registry: _session/session.sh and hook entries
 - [T20261211-186336](T20261211-186336-ledger-scoping-and-reconcile-safety.md): Ledger scoping (schema 5) and reconcile safety
@@ -82,3 +83,9 @@ reprioritize.
 - [T20261212-272832](T20261212-272832-per-session-isolation-5-remove-filtered-views.md): per-session isolation 5/7: remove 7.7.0 filtered views and update docs
 - [T20261212-295745](T20261212-295745-per-session-isolation-6-job-prompts-and-job-launch.md): per-session isolation 6/7: job prompts, job-launch and persona
 - [T20261212-831210](T20261212-831210-per-session-isolation-7-bus-on-slots.md): per-session isolation 7/7: bus on slots
+- [T20261212-547054](T20261212-547054-task-router-2-list-next-sweep-hub.md): task router 2/7: list, next, sweep, hub verbs
+- [T20261212-734106](T20261212-734106-task-router-3-queue-and-claim-verbs.md): task router 3/7: top, bottom, stage, claim, release verbs
+- [T20261212-165210](T20261212-165210-task-router-4-hook-and-evals.md): task router 4/7: permission hook first-arg matching and evals
+- [T20261212-122198](T20261212-122198-task-router-5-call-site-migration.md): task router 5/7: migrate call sites to /task <verb>
+- [T20261212-136834](T20261212-136834-task-router-6-lint-old-names.md): task router 6/7: lint blocking new uses of old task skill names
+- [T20261212-197892](T20261212-197892-task-router-7-docs-release-removal-tracking.md): task router 7/7: docs, release note, persona PR, 8.0 removal tracking

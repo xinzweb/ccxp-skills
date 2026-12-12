@@ -1,5 +1,6 @@
 ---
 status: In Progress
+depends_on: [T20261212-134335, T20261212-547054, T20261212-734106, T20261212-165210, T20261212-122198, T20261212-136834, T20261212-197892]
 estimation: 1
 type: feature
 source: owner chat 2026-12-12 (L61, L71, L74) via job r1058
