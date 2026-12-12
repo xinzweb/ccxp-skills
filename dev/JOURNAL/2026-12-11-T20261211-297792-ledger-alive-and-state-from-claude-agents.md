@@ -29,6 +29,7 @@ scheduled: 2026-12-07
 - Shipped: `ledger.sh reconcile --alive-from-agents` (alone or with `--alive`); native `working|blocked` `j<N>-` jobs only add alive numbers. Timeout `CCXP_AGENTS_TIMEOUT` (5 s), override `CCXP_AGENTS_JSON_FILE`. Missing, slow or bad read: today's output with `--alive` (stderr warning), exit 3 without it.
 - Docs: `bg-jobs.md` (failed is a native state), `scripts/ledger.md`, `hud-ledger.md`, `hud/README.md`.
 - Met: tests `tests/ledger_agents_alive.bats` pass; `tests/ledger.bats`, `tests/agent_pairing_jobs.bats` pass unchanged.
+- Quality regression (shellcheck_info,max_fn_lines,file_loc): ledger.sh is a 1400-line single-dispatch script; the 37-line addition lands inside the `reconcile` case of the existing `ledger()` function (max_fn_lines) and a new bats file counts as touched. Splitting ledger.sh is out of scope.
 - Not built: the optional HUD BLOCKED cell from native `waitingFor` (task marks it optional; no follow-up filed).
 - Design approved in-task (scope and done criteria were already in the file).
 
