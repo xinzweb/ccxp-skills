@@ -20,7 +20,7 @@ hud-kpi-json() {
   [ "${HUD_KPI_OFF:-}" != 1 ] || { printf 'null'; return 0; }
   # the repo name becomes a file name: plain characters only, never a path
   [[ "$repo" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || { printf 'null'; return 0; }
-  dir="${HUD_KPI_DIR:-${CCXP_PROFILE_DIR:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}}/ccxp-kpi}"
+  dir="${HUD_KPI_DIR:-${CCXP_PROFILE_DIR:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}}/ccxp-kpi}" # profile-dir-ok
   file="$dir/$repo.json"
   [ -f "$file" ] && [ -r "$file" ] || { printf 'null'; return 0; }
   now="${HUD_KPI_NOW:-$(date +%s)}"
