@@ -55,7 +55,8 @@ scheduled: 2026-12-07
 |---|---|---|
 | `inbox-clean/scripts/rules.py` | all | rule load, validate, match, export, add, remove |
 | `inbox-clean/scripts/inbox-clean.sh` | `ic-rules`, `ic-plan`, `ic-undo` | forwards `rules`, expands `rule` plan lines, validates owner labels in undo |
-| `inbox-clean/SKILL.md` | "Owner rules" | workflow and learning rules |
+| `inbox-clean/SKILL.md` | "Owner rules" | short pointer and the first-run rules |
+| `inbox-clean/rules.md` | all | full rule format, verbs, learning, Gmail export (kept out of SKILL.md for its size budget) |
 | `inbox-clean/rules.example.yml` | all | example file, example.com only |
 | `tests/inbox_clean_rules.bats` | all | tests |
 
@@ -72,5 +73,5 @@ scheduled: 2026-12-07
 - [x] Plan applies rule hits and the undo note records their labels: `tests/inbox_clean_rules.bats` ("plan: rule hits expand...", "undo: the note records rule labels...") and `inbox-clean/scripts/inbox-clean.sh:ic-plan`.
 - [x] Routines cannot add rules; applying needs no new capability: `tests/inbox_clean_rules.bats` ("add: writes mode 600..." exit 5, "plan: rule hits need the capabilities...").
 - [x] No real address in repo or tests: `tests/inbox_clean_rules.bats` ("privacy: no real address...", the example-file test).
-- [x] Docs: `inbox-clean/SKILL.md` "Owner rules" section and `inbox-clean/rules.example.yml` (validated by `tests/inbox_clean_rules.bats`).
+- [x] Docs: `inbox-clean/SKILL.md` "Owner rules", `inbox-clean/rules.md` and `inbox-clean/rules.example.yml` (validated by `tests/inbox_clean_rules.bats`).
 - [ ] Release cut and the owner's file seeded (post-merge, outside the repo).
