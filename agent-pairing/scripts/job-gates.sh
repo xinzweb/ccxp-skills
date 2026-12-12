@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # job-gates.sh: print the standard merge-gate and authorization paragraph (d101) so job prompts,
 # the autopilot dispatch prompt and CI-failure prompts paste one text instead of re-typing it.
-#   job-gates.sh [print] [--repo <owner/repo>] [--task <T-id>] [--authz "<owner's quoted words>"]
+#   job-gates.sh [print] [--repo <owner/repo>] [--task <T-id>] [--authz "<owner's quoted words or standing rule>"]
 # Output is one paragraph on stdout. Edit the wording here only.
 set -euo pipefail
 
@@ -24,7 +24,7 @@ function job-gates() {
   else
     auth="Merge, push or release only where the user authorized it${scope} (quote that authorization); with none quoted, ask or stop with NEEDS INPUT"
   fi
-  printf '%s\n' "Merge gates (d101): commit-producing work goes through a claim PR, an implementation PR and a separate task-close PR. Every PR needs green CI with ALL required checks finished (never merge while any check is pending) and a fresh independent review posted on the PR. Merge only through /address-pr with \`gh pr merge --rebase\`; never \`--admin\` or any branch-protection bypass, never \`--auto\` by hand. ${auth}."
+  printf '%s\n' "Merge gates (d101): commit-producing work goes through /drive (its claim, implementation and separate task-close PRs, as /drive defines them). Every PR needs green CI with ALL required checks finished (never merge while any check is pending) and a fresh independent review posted on the PR. Merge only through /address-pr with \`gh pr merge --rebase\`; never \`--admin\` or any branch-protection bypass, never \`--auto\` by hand. ${auth}."
 }
 
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then

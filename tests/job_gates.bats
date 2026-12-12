@@ -13,7 +13,7 @@ JG="$REPO_ROOT/agent-pairing/scripts/job-gates.sh"
   [[ "$output" == *'gh pr merge --rebase'* ]]
   [[ "$output" == *'never `--admin`'* ]]
   [[ "$output" == *'`--auto`'* ]]
-  [[ "$output" == *"separate task-close PR"* ]]
+  [[ "$output" == *"separate task-close PRs"* ]]
   [[ "$output" == *"only where the user authorized it"* ]]
 }
 
@@ -29,11 +29,16 @@ JG="$REPO_ROOT/agent-pairing/scripts/job-gates.sh"
   [ "$status" -eq 2 ]
 }
 
-@test "dispatch-prompt and ci-failures prompt carry the shared paragraph" {
-  gates="$(bash "$JG" | cut -c1-200)"
+@test "dispatch-prompt and ci-failures prompt carry the whole shared paragraph, no placeholder left" {
+  gates="$(bash "$JG" --authz "owner's standing autopilot rule: push, open PRs and merge through /drive's gates for this repo only" --task T1)"
   run bash "$REPO_ROOT/autopilot/scripts/autopilot-state.sh" dispatch-prompt /tmp/c T1
+  [ "$status" -eq 0 ]
   [[ "$output" == *"$gates"* ]]
-  [[ "$output" == *"standing autopilot rule"* ]]
+  [[ "$output" != *"__GATES__"* ]]
+  run bash "$REPO_ROOT/autopilot/scripts/autopilot-state.sh" dispatch-prompt /tmp/c
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"gh pr merge --rebase"* && "$output" != *"__GATES__"* ]]
   run bash "$REPO_ROOT/agent-pairing/scripts/ci-failures.sh" prompt 7
-  [[ "$output" == *"$gates"* ]]
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'never `--admin`'* && "$output" == *"ALL required checks finished"* ]]
 }
