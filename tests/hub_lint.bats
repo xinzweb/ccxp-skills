@@ -5,6 +5,8 @@ load test_helper
 
 SCRIPT="$REPO_ROOT/todo/scripts/hub-lint.sh"
 
+setup() { unset GITHUB_ACTIONS; }
+
 hub() { mkdir -p "$BATS_TEST_TMPDIR/h/dev"; cat >"$BATS_TEST_TMPDIR/h/dev/HUB.md"; }
 lint() { run bash "$SCRIPT" --hub "$BATS_TEST_TMPDIR/h" "$@"; }
 
