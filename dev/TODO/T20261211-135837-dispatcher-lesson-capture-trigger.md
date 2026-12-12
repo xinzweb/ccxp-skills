@@ -1,10 +1,12 @@
 ---
-status: Open
-scheduled: 2026-12-14
+status: In Progress
+scheduled: 2026-12-07
 estimation: 2
 source: gap analysis of T20261021-337802 (problem 2)
 related: [T20261021-337802]
 description: capture lessons as they happen and promote them through /memory-to-skill
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
 ---
 
 # T20261211-135837: Dispatcher lesson capture trigger and promote step
