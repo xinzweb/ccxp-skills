@@ -39,6 +39,30 @@ Commands are shown relative to the plugin root; skills call them as `<skills-roo
   - Explicit `--repo <name|path>` (repo-resolve; beats the pointer): `todo-list.sh`, `todo-next.sh`, `task-query.sh`; `queue-op.sh --repo` and `/migrate-task`'s target also accept a registry name.
   - Not followers by design: anything that claims, writes or commits (`/drive`, `/autopilot`, `/todo sweep`, `/claim`).
 
+- `bash _repos/worktrees.sh list|sweep [--repo DIR] [--apply] [--min-age HOURS]`: worktree lifecycle, see "Worktrees" below.
+
+## Worktrees
+
+One name and place per kind, so a sweep can tell a finished worktree from a live one.
+
+| Kind | Location and name | Created by | Swept |
+|---|---|---|---|
+| `job` | `<repo>/.claude/worktrees/t<id>-<slug>` (`<id>` bare id, `<slug>` filesystem-safe; PR checkouts use `<pr-number>-pr`) | `_worktree/self-isolate.sh acquire`, a dispatcher's `isolation: "worktree"` job, and the persona's other-repo rule (use the same path inside that repo's clone, not a free-form scratch dir) | yes |
+| `legacy` | `<parent>/<repo>-wt-<name>`, the old sibling folders | by hand, before this convention; create no new ones | yes |
+| `other` | anywhere else (the owner's own checkouts) | by hand | never |
+
+- `/tmp` clones (`/tmp/T<id>-<slug>-target`, `/tmp/autopilot-clone-*`) are not worktrees: `/drive` and `/autopilot off` remove them.
+- `.claude/worktrees/` is added to the clone's local `info/exclude` by `acquire`, so it never shows in `git status`.
+- `list` prints `STATE<TAB>KIND<TAB>BRANCH<TAB>PATH<TAB>REASON` per linked worktree (`stale` or `keep`).
+- `sweep` is a dry run unless `--apply`. A worktree is stale only when all hold:
+  - kind `job` or `legacy`, not locked, on a branch (not detached);
+  - no uncommitted changes, untracked files included;
+  - every commit is already on `origin/<default>` (ancestor, or its patch is there, which covers rebase merges); `[gone]` upstream is reported but never enough alone;
+  - no live process has its cwd inside it (`lsof`; no `lsof` means keep everything);
+  - its newest `HEAD`/index activity is at least `--min-age` hours old (default 24), so a just-acquired worktree is never swept.
+- Removal never deletes outright: the directory goes to the Trash through `agent-pairing/scripts/trash.sh` (`CCXP_TRASH_SH` overrides the path), and only after that succeeded `git worktree prune` drops the registration. A failed trash keeps the worktree (exit 1). The branch is left to `/cleanup-branch`.
+- Callers: `/cleanup-branch worktrees [--apply]`, and `ccxp/scripts/sync-and-prune-branches.sh --worktrees` (dry-run report only).
+
 ## Files
 
 - Registry `ccxp-repos.json` under `${CLAUDE_CONFIG_DIR:-$HOME/.claude}`: `{roots, exclude, repos:[{path, name, slug, aliases}]}`.

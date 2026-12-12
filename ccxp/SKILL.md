@@ -83,6 +83,7 @@ bash <skills-root>/ccxp/scripts/ritual-job.sh skip-sync \
 - Fast-forwards the working repo and the shared skills repo, then deletes local branches whose remote tracking ref is gone (PRs already merged + remote branch auto-deleted by `gh pr merge --delete-branch`) — inlining the `/cleanup-branches` skill workflow so the cron-driven ccxp run stays self-contained, no nested skill dispatch needed.
 - The `--prune` in its fetch step is the prerequisite for the branch cleanup — without it, `[gone]` markers don't appear, and the cleanup is a no-op. See `ccxp/scripts/sync-and-prune-branches.sh` for the full recipe.
 
+- `sync-and-prune-branches.sh --worktrees` (opt-in) appends a dry-run report of stale worktrees (`_repos/worktrees.sh sweep`); it removes nothing, `/cleanup-branch worktrees --apply` does.
 - Leaving a branch that has commits not on `main` prints a `Phase 0: WARNING` naming its open PR and `/address-pr <n>` (committed-and-pushed-but-unmerged work); drain it before new standup ticks.
 - If the project worktree has uncommitted changes (leftover from a previous session), stash or report them before pulling. If `git pull --ff-only` fails (diverged history), report and continue — don't force-reset.
 - **Do NOT pull sibling repos here** — that's `/drive`'s Phase 1.5 responsibility (just-in-time refresh of the target repo, gated on safety checks). ccxp Phase 0 is scoped to the working repo + the shared skills repo only.

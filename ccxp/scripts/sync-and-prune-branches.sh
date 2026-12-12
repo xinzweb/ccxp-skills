@@ -20,6 +20,9 @@
 # Options:
 #   --repo DIR         Working repo to sync and prune (default: the current
 #                       working directory). Exits 1 if it is not a git repo.
+#   --worktrees        After the branch prune, report stale worktrees (dry run,
+#                       removes nothing; apply with `_repos/worktrees.sh sweep
+#                       --apply`). Off by default: output is unchanged without it.
 #   --skills-dir DIR   Path to the shared skills repo clone (default: this
 #                       script's own containing repo — see below). When the
 #                       default is not a git checkout (e.g. an installed
@@ -35,6 +38,7 @@ set -euo pipefail
 # points somewhere unrelated (T20260925-159860).
 skills_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 skills_dir_explicit=0
+worktrees=0
 repo="."
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -42,6 +46,7 @@ while [ $# -gt 0 ]; do
       [ $# -ge 2 ] || { echo "sync-and-prune-branches: $1 needs a value" >&2; exit 2; }
       if [ "$1" = "--repo" ]; then repo="$2"; else skills_dir="$2"; skills_dir_explicit=1; fi
       shift 2 ;;
+    --worktrees) worktrees=1; shift ;;
     *) echo "sync-and-prune-branches: unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -130,4 +135,9 @@ if [ -n "$STALE" ]; then
   echo "Phase 0: deleted $(echo "$STALE" | wc -l | tr -d ' ') stale local branches."
 else
   echo "Phase 0: no stale local branches to delete."
+fi
+
+# 4. Opt-in: report stale worktrees (dry run; the sweep never removes without --apply)
+if [ "$worktrees" -eq 1 ]; then
+  bash "$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/_repos/worktrees.sh" sweep --repo . || true
 fi
