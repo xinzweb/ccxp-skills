@@ -1,0 +1,19 @@
+# Example /inbox-clean rules file. Copy to <profile>/ccxp-inbox-rules.yml (mode 600) and edit.
+# Keep the real file private: it holds addresses. Only example.com addresses belong in this repo.
+- name: resumes                       # lowercase letters, digits, - and _; unique; reports show this name only
+  match: {to: careers@example.com}    # keys: to, from, from_domain, subject_contains, list_id; all keys must match
+  action: label                       # label | archive | label+archive
+  label: Resumes                      # any owner-named label; nested with /; never a Gmail system label
+  origin: owner                       # owner | proposed (a proposal the owner accepted)
+  added: 2026-12-11
+- name: vendor-newsletters
+  match: {from_domain: vendor.example.com, subject_contains: newsletter}
+  action: label+archive
+  label: Vendors/Acme
+  origin: proposed
+  added: 2026-12-11
+- name: product-announce-list
+  match: {list_id: announce.example.com}
+  action: archive                     # archive takes no label; the thread gets ccxp/archived so it stays findable
+  origin: owner
+  added: 2026-12-11
