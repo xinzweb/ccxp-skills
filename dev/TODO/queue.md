@@ -37,7 +37,6 @@ reprioritize.
 - [T20261124-395783](T20261124-395783-ci-failure-response-skill-d148.md): CI-failure response into a skill and script (d148)
 - [T20261124-290097](T20261124-290097-shared-merge-gate-prompt-snippet-d101.md): Shared job-prompt snippet for the merge gates (d101)
 - [T20261124-271756](T20261124-271756-sensitive-name-alias-list-check-d96.md): Customer and partner name check driven by an alias list (d96)
-- [T20261124-181781](T20261124-181781-slack-internal-channel-whitelist-d100.md): Slack internal-channel whitelist as config (d100)
 - [T20261124-141354](T20261124-141354-rulebook-rerender-trigger-d113.md): Rulebook re-render trigger on decision changes (d113)
 - [T20261109-107704](T20261109-107704-ledger-context-file-naming.md): Ledger context file naming for Next items
 - [T20261122-192945](T20261122-192945-hud-one-ci-with-failed-run-url.md): HUD shows one CI, with the failed run URL when red

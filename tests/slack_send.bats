@@ -27,6 +27,9 @@ setup() {
     printf '200'
   }
   export -f curl
+  # Hermetic whitelist: never read the real profile's config.
+  export SLACK_CHANNELS_FILE="$BATS_TEST_TMPDIR/slack-channels.allow"
+  printf '# test whitelist\nfoo\n#nope\n' > "$SLACK_CHANNELS_FILE"
 }
 
 # --- plain-text mode ---
@@ -189,5 +192,52 @@ setup() {
   run bash "$SLACK_SEND" --channel
   [ "$status" -eq 1 ]
   run bash "$SLACK_SEND" --channel "a.b" "hi"
+  [ "$status" -eq 1 ]
+}
+
+# --- internal-channel whitelist (d100, T20261124-181781) ---
+
+@test "whitelist: a listed channel passes (with or without #, any case)" {
+  printf 'Foo\n' > "$SLACK_CHANNELS_FILE"
+  SLACK_WEBHOOK_URL_FOO=https://hooks.slack.com/services/FOO run bash "$SLACK_SEND" --channel foo "hi"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"sent successfully"* ]]
+}
+
+@test "whitelist: an unlisted channel is refused, nonzero, and nothing is posted" {
+  rm -f "$PAYLOAD_FILE"
+  SLACK_WEBHOOK_URL_OTHER=https://hooks.slack.com/services/OTHER run bash "$SLACK_SEND" --channel other "hi"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"not on the Slack whitelist"* ]]
+  [ ! -e "$PAYLOAD_FILE" ]
+}
+
+@test "whitelist: no --channel (default webhook) is never gated" {
+  : > "$SLACK_CHANNELS_FILE"
+  run bash "$SLACK_SEND" "hi"
+  [ "$status" -eq 0 ]
+}
+
+@test "whitelist: missing config falls back to the shipped default list" {
+  export SLACK_CHANNELS_FILE="$BATS_TEST_TMPDIR/absent"
+  SLACK_WEBHOOK_URL_DEV=https://hooks.slack.com/services/DEV run bash "$SLACK_SEND" --channel dev "hi"
+  [ "$status" -eq 0 ]
+  SLACK_WEBHOOK_URL_SYNXDB_CLOUD=https://hooks.slack.com/services/X run bash "$SLACK_SEND" --channel synxdb-cloud "hi"
+  [ "$status" -eq 0 ]
+  SLACK_WEBHOOK_URL_RANDOM=https://hooks.slack.com/services/R run bash "$SLACK_SEND" --channel random "hi"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"not on the Slack whitelist"* ]]
+}
+
+@test "whitelist: malformed config fails closed, even for a channel that is listed" {
+  printf 'foo\nthis is not a channel\n' > "$SLACK_CHANNELS_FILE"
+  SLACK_WEBHOOK_URL_FOO=https://hooks.slack.com/services/FOO run bash "$SLACK_SEND" --channel foo "hi"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"malformed"* ]]
+}
+
+@test "whitelist: an empty config refuses every named channel" {
+  : > "$SLACK_CHANNELS_FILE"
+  SLACK_WEBHOOK_URL_DEV=https://hooks.slack.com/services/DEV run bash "$SLACK_SEND" --channel dev "hi"
   [ "$status" -eq 1 ]
 }

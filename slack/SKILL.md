@@ -10,11 +10,21 @@ Send a Slack notification to a specified channel.
 
 ## Channels
 
-There is no fixed channel list — `--channel <name>` accepts any name and maps to the env var
+`--channel <name>` must be on the owner's whitelist (see "Whitelist" below; decision d100, internal channels only). It maps to the env var
 `SLACK_WEBHOOK_URL_<NAME>` (name uppercased, e.g. `--channel foo` → `SLACK_WEBHOOK_URL_FOO`).
 No `--channel` at all (the default) uses the plain `SLACK_WEBHOOK_URL` var, unsuffixed, for
 backward compatibility with the original single-channel skill. Onboarding a new channel is just
-exporting its webhook under a new `SLACK_WEBHOOK_URL_<NAME>` var — no skill change required.
+exporting its webhook under a new `SLACK_WEBHOOK_URL_<NAME>` var and adding `<name>` to the whitelist.
+
+## Whitelist
+
+- `slack-send.sh --channel <name>` posts only to names listed in `<profile>/slack-channels.allow` (override the path with `SLACK_CHANNELS_FILE`); any other name is refused, exit 1, nothing sent.
+- No `--channel` (the default webhook) is never gated, so existing default-channel callers are unaffected.
+- File format: one name per line, `#` prefix optional, case-insensitive; `# text` lines and blank lines are comments.
+- Missing file: the shipped default applies: `claude-notification`, `slack-automation-alerts`, `synxdb-cloud` (d100) plus `dev` (the alias `/autopilot` notices and the ritual fallback wrapper post through).
+- Malformed file (any other line) or an empty one: fails closed, every named channel refused.
+- Only the owner edits the file. To add a channel, append its name to `<profile>/slack-channels.allow` (copy the defaults first, since an existing file replaces them), then export `SLACK_WEBHOOK_URL_<NAME>`. An agent never edits it.
+- Callers with a custom `--channel` (e.g. `$SUPPORT_SLACK_CHANNEL`) are refused until the owner lists it.
 
 Example usage (illustrative, not the only options):
 
@@ -61,7 +71,7 @@ SLACK_WEBHOOK_URL_DEV=https://hooks.slack.com/services/...    # --channel dev, e
 bash <skills-root>/slack/scripts/slack-send.sh [--channel <name>] <remaining args>
 ```
 
-3. A named channel whose var is unset exits 1 with an error — it never falls back to the default.
+3. A channel off the whitelist exits 1. A named channel whose var is unset exits 1 with an error — it never falls back to the default.
 4. Report the result to the user.
 
 ## Fallback wrapper for rituals
