@@ -15,7 +15,7 @@ or config-driven via environment variables with no baked-in default.
 ## Install
 
 This repo is a Claude Code plugin *and* its own single-plugin marketplace,
-so `/plugin` can install all 63 skills in one step:
+so `/plugin` can install all 64 skills in one step:
 
 ```
 /plugin marketplace add xinzweb/ccxp-skills
@@ -121,6 +121,7 @@ Per-repo CI secret (set in each repo's GitHub settings, not locally):
 | `stage` | Ensure a task is present in `dev/TODO/queue.md` |
 | `migrate-task` | Move a task file (and its `queue.md` entry) from one repo's `dev/TODO/` to another's |
 | `top` / `bottom` | Move a task (or several) to the front/back of the priority queue |
+| `pin` | Pin, unpin or re-rank a task in a hub repo's `dev/HUB.md` by PR (also `/top --hub`) |
 | `eta` | Projected finish time for the current (or an explicit) task — elapsed vs. remaining estimation |
 | `bus` | Send, read and handle notes between Claude Code sessions on different accounts (profiles) on one machine, through `_bus/bus.sh` |
 | `new-task` | File a new task to the `dev/TODO` backlog |
