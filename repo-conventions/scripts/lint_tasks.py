@@ -376,6 +376,8 @@ def check_condition_entry(field, i):
         return []
     if i.startswith("ext:"):
         return [] if i[len("ext:"):].strip() else [f"{field} 'ext:' needs text"]
+    if re.match(r"^[Tt]\d", i):
+        return [f"{field} '{i}' looks like a malformed task id (T<YYYYMMDD>-<NNNNNN>)"]
     if not SLUG_RE.match(i):
         return [f"{field} '{i}' must be a task id (T<YYYYMMDD>-<NNNNNN>), a slug "
                 f"(human, vpn, owner-decision), person:<alias> or ext:<text>"]

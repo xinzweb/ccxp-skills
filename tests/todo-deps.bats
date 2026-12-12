@@ -193,6 +193,13 @@ bb() { # id status-text extra-frontmatter-lines [body]
   ! grep -q '^needs:' "$BOARD/T20260101-000001-x.md" "$BOARD/T20260101-000002-x.md"
 }
 
+@test "migrate: ext: text keeps a # inside it, and quoted entries de-duplicate" {
+  bb T20260101-000001 'Open' 'depends_on: ["human"]\nneeds: [human, "ext:org/repo#12"]'
+  run bash "$SCRIPT" migrate --dir "$BOARD"
+  [ "$status" -eq 0 ]
+  grep -q '^depends_on: \["human", ext:org/repo#12\]$' "$BOARD/T20260101-000001-x.md"
+}
+
 @test "migrate: needs moves into depends_on next to task ids, de-duplicated, idempotent" {
   bb T20260101-000001 'Open' 'depends_on: [T20260101-000002, vpn]\nneeds: [human, vpn, ext:vendor reply]'
   bb T20260101-000002 'Open' 'needs: [person:bob]'

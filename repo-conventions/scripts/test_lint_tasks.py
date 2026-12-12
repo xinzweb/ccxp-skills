@@ -278,6 +278,12 @@ class LintTasksTest(unittest.TestCase):
             "depends_on: [person:a@b.com, 'ext:']"))
         self.assertEqual(len(lint_tasks.lint_file(bad)), 2)
 
+    def test_depends_on_malformed_task_id_fails(self):
+        f = write_task(self.root, name="T20260611-000007-m.md", frontmatter=(
+            "status: Open\nestimation: 1\ndepends_on: [T20261201-33333, t20261201-333333]"))
+        out = lint_tasks.lint_file(f)
+        self.assertEqual(len([m for m in out if "malformed task id" in m]), 2, out)
+
     def test_needs_warns_retired(self):
         f = write_task(self.root, name="T20260611-000006-n.md", frontmatter=(
             "status: Open\nestimation: 1\nneeds: [human]"))

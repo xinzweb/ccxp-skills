@@ -174,6 +174,8 @@ mk_dep_task() {
   run todo-external "$f"; [ "$output" = "person:bob" ]
   printf -- '---\nstatus: Open\ndepends_on: [T20260101-000001]\n---\n' > "$f"
   run todo-external "$f"; [ -z "$output" ]
+  printf -- '---\nstatus: Open\ndepends_on: [T20260101-000001, vpn] \n---\n' > "$f"
+  run todo-external "$f"; [ "$output" = "vpn" ]
 }
 
 @test "todo-needs reads flow and block lists; a non-empty needs: gates, an empty one does not" {
