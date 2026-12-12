@@ -252,16 +252,6 @@ setup() {
   [ "$status" -ne 0 ]
 }
 
-@test "mixed-case github.com host still takes the account-picking path" {
-  git remote set-url origin HTTPS://GitHub.com/owner/repo.git
-  PATH="$FAKEBIN:$PATH" REAL_GIT="$REAL_GIT" \
-    FAKE_GH_ACCOUNTS="alice" FAKE_GH_PERM="alice-token:true" \
-    FAKE_GIT_CALLLOG="$CALLLOG" \
-    run bash "$REPO_ROOT/_gh/git.sh" push origin main
-  run grep '^ENV_GH_TOKEN: ' "$CALLLOG"
-  [ "$output" = "ENV_GH_TOKEN: alice-token" ]
-}
-
 @test "_git_parse_global_opts keeps repo-selecting options, stops at the subcommand" {
   source "$REPO_ROOT/_gh/git.sh"
   _git_parse_global_opts -p -C /x -c a=b --git-dir=/g --no-pager push -C notme

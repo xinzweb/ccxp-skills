@@ -74,6 +74,12 @@ STUB
   [ "$output" = "ROUTED git push origin main" ]
 }
 
+@test "git shim: mixed-case github.com origin routes" {
+  "$REAL_GIT_BIN" remote set-url origin https://GitHub.com/o/r.git
+  run git push origin main
+  [ "$output" = "ROUTED git push origin main" ]
+}
+
 @test "git shim: alias glob is not expanded against files in the cwd" {
   touch other-file.txt
   "$REAL_GIT_BIN" remote set-url origin git@other-x:o/r.git
