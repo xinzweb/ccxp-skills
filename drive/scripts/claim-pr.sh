@@ -14,7 +14,7 @@
 #      other staged work is not swept in); --no-commit stops before this. --keep reverts the
 #      whole file to HEAD, so keep ids must have no uncommitted work of their own.
 #   The branch is cut from HEAD: run it from a fresh main.
-# Never pushes, never opens a PR, never uses acquire --force or any takeover; judgment (push,
+# Never pushes, never opens a PR, never forces or takes over a claim; judgment (push,
 # gh pr create, /address-pr, verify-landed) stays with the caller.
 # stdout: one line per freed task (released:<id>), kept:<id> per reverted edit, then
 # claimed:<id> status=<final>. Exit 0 ok, 2 usage, 3 not a git repository / no task file,
