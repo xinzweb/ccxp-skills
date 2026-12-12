@@ -13,7 +13,7 @@ set -euo pipefail
 
 # key<TAB>kind<TAB>rule  (kind: ask|deny). A key may have several lines.
 AUTHZ_RULE_MAP='tagging	ask	Bash(git tag *)
-tagging	ask	Bash(git push * --tags*)
+tagging	ask	Bash(git push *--tags*)
 tagging	ask	Bash(gh release create *)
 pushing_artifacts	ask	Bash(docker push *)
 pushing_artifacts	ask	Bash(npm publish*)
