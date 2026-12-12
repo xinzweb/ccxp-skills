@@ -1,10 +1,12 @@
 ---
-status: Review
+status: Done
 scheduled: 2026-12-07
 estimation: 1
 source: Owner chat 2026-11-24 (job 1523, decisions d166 and d167)
 related: T20261124-168446
 description: HUD limit cell shows % left, runs out in Nm and reset time with timezone, colored by the gap to runout
+claimed_by:
+claimed_role:
 ---
 
 # T20261124-363815: HUD limit cell colored by the gap to runout
@@ -25,3 +27,17 @@ description: HUD limit cell shows % left, runs out in Nm and reset time with tim
 - Narrow forms drop the reset text first, then runout, and keep % left; the details row shows the full text.
 - Tests: boundaries 31/30/11/10 minutes and the no-runout case; update the old-cell inventory test, `hud/README.md` and `hud/HELP.md`.
 - The cell keeps its place in the SESSION section row of the sectioned layout.
+
+## Closed (2026-12-12)
+
+- Shipped in commit 3296f15 (`feat(hud): limit cell shows runs out in Nm and reset time with timezone, coloured by the gap to runout`).
+- Coloring: `gapTone` in `hud/model.ts` (more than 30 min green, more than 10 up to 30 yellow, 10 or less red, no runout before reset green).
+- Tests: `hud/pure.test.ts` (`gapTone` boundaries; rate cell boundaries 31/30/11/10 minutes). Docs: `hud/README.md`, `hud/HELP.md`.
+- Follow-ups filed: none.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no - docs-class close, code shipped earlier in 3296f15
+- Verification (`ccxp-skills:verification-before-completion`): yes - checked code and tests on main
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no - did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): no - no review comments
