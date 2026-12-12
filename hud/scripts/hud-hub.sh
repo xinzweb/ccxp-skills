@@ -17,7 +17,7 @@
 # (todo-hub.sh's hub-resolve-member; `/repo scan` registers it). No clone: nothing cached, cell absent.
 #
 # State dir: $HUD_HUB_STATE_DIR, else <profile>/state/hud-hub. Test hooks: HUD_HUB_SYNC=1 (refresh in the
-# foreground), HUD_HUB_TTL (seconds, default 300), HUD_HUB_TIMEOUT (default 40).
+# foreground), HUD_HUB_TTL (seconds, default 300), HUD_HUB_TIMEOUT (default 40), HUD_HUB_MAX_AGE (default 3600: an older cache is not shown).
 # Read-only for the repos; the only writes are the cache and stamp under the state dir. Silent on any failure.
 
 # shellcheck source=/dev/null
@@ -28,6 +28,7 @@ _HH_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 HUD_HUB_TTL="${HUD_HUB_TTL:-300}"
 HUD_HUB_TIMEOUT="${HUD_HUB_TIMEOUT:-40}"
+HUD_HUB_MAX_AGE="${HUD_HUB_MAX_AGE:-3600}" # a cache older than this is not shown (a refresh that keeps failing must not freeze the numbers)
 _HH_SLUG_RE='^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'
 
 _hh-dir() {
@@ -105,6 +106,10 @@ hud-hub-json() {
   cache="$dir/hub-$key.json"
   _hh-refresh "$root" "$slug" "$own" "$cache"
   [ -s "$cache" ] || { echo null; return 0; }
+  local mt now; now=$(date +%s)
+  mt=$(stat -c %Y "$cache" 2>/dev/null || stat -f %m "$cache" 2>/dev/null) || mt=0
+  [[ "$mt" =~ ^[0-9]+$ ]] || mt=0
+  if [[ "$HUD_HUB_MAX_AGE" =~ ^[0-9]+$ ]] && [ $((now - mt)) -gt "$HUD_HUB_MAX_AGE" ]; then echo null; return 0; fi
   out=$(jq -c --arg slug "$slug" 'if .slug == $slug and (.data | type) == "object" then .data else null end' "$cache" 2>/dev/null) || out=""
   printf '%s\n' "${out:-null}"
 }
