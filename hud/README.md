@@ -96,6 +96,7 @@ With `ci` set, the band is two rows, CI alone on top (AP on, red CI shown; the m
 
 - ctx is context LEFT (100 minus the engine's percent used). Green above 75, yellow above 50 up to 75, red at 50 or less; the boundaries are strict (75 is yellow, 50 is red) and compare the rounded number shown.
 - Jobs cell: green `READY` when the job ledger (`hud/scripts/ledger.md`) has no running job, yellow `WORKING (N)` while N run. No ledger, no cell. It reads the ledger, not the engine's agent list.
+- Session view (two or more live sessions in the profile registry, `_session/session.sh`): the jobs cell shows only this session's rows and gets the session label chip and `+N other sessions`: `ccxp-skills · WORKING (2) · +1 other session`; it shrinks to `ccxp-skills · WORKING (2) · +1`, `ccxp-skills · WORKING`, then today's plain cell. `/hud details` adds a `session <label> · +N other sessions (labels)` line and `profile total: M running` beside the WORKING count. Rows kept: this session's, legacy rows with no session, and rows of a dead session on this repo; rows of another live session are hidden. With one live session, no registry, or an unknown caller the output is exactly as before. The helper (`hud-data.sh`) adds `session` and `ledger.running_total` only in the two-session case; the registry read is one `session.sh list` call limited to 2 s.
 
 - Theme tokens only (`success`, `warning`, `error`), no escape codes: themes and `NO_COLOR` keep working.
 

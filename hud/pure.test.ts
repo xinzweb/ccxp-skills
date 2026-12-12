@@ -621,6 +621,40 @@ test('jobs cell narrow: the count goes before the word, READY keeps its word; th
   expect(text(bandRows(withHelper(ledgerOf(2)), NOCI, 60))).toMatch(/WORKING/)
 })
 
+// --- session view (T20261211-369114): label chip, this session's count, +N other sessions; unchanged with one live session ---
+
+const SESSION = { label: 'ccxp-skills', others: 1, other_labels: ['shop-api'] }
+const sessionHelper = (n: number, extra: object = {}) => ({ ...ledgerOf(n), session: SESSION, ...extra })
+
+test('session view: with one live session (no session key) the jobs cell is byte-identical to today', async () => {
+  expect(jobsCell(2).map(s => s.text)).toEqual(['WORKING (2)'])
+  expect(parseHelper(JSON.stringify({ ...BASE, session: null }))?.session).toBeUndefined()
+  expect(parseHelper(JSON.stringify({ ...BASE, session: { label: '', others: 2 } }))?.session).toBeUndefined()
+  expect(parseHelper(JSON.stringify({ ...BASE, session: { label: 'a', others: 0 } }))?.session).toBeUndefined()
+})
+
+test('session view: two live sessions show the label chip, this session count and +N other sessions', async () => {
+  const row = bandRows(withHelper(sessionHelper(2)), { ...NOCI, fields: ['jobs'] }, 200)[0]
+  expect(row.map(s => s.text).join('')).toBe('ccxp-skills · WORKING (2) · +1 other session')
+  const many = bandRows(withHelper(sessionHelper(0, { session: { ...SESSION, others: 3 } })), { ...NOCI, fields: ['jobs'] }, 200)[0]
+  expect(many.map(s => s.text).join('')).toBe('ccxp-skills · READY · +3 other sessions')
+})
+
+test('session view: the cell shrinks to the plain jobs cell and the row stays one line', async () => {
+  const h = withHelper(sessionHelper(2), HELPER_AP)
+  for (let cols = 160; cols >= 22; cols--) expect(bandRows(h, NOCI, cols).length).toBe(1)
+  expect(text(bandRows(h, NOCI, 160))).toContain('ccxp-skills')
+  expect(text(bandRows(h, NOCI, 30))).not.toContain('other session')
+})
+
+test('session view: details show the session line and the profile total next to this session count', async () => {
+  const lines = detailRows(withHelper(sessionHelper(1, { ledger: { ...ledgerOf(1).ledger, running_total: 4 } })) as any, NOCI, 140, DETAIL_NOW).map(r => r.map(s => s.text).join(''))
+  expect(lines.some(l => l.includes('session ccxp-skills · +1 other session (shop-api)'))).toBe(true)
+  expect(lines.some(l => l.includes('WORKING (1)') && l.includes('profile total: 4 running'))).toBe(true)
+  const single = detailRows(withHelper(ledgerOf(1)) as any, NOCI, 140, DETAIL_NOW).map(r => r.map(s => s.text).join(''))
+  expect(single.join('\n')).not.toMatch(/profile total|other session/)
+})
+
 // --- /hud details: the band expanded to live lines (seven at most, eight with a CI row) ---
 
 const DETAIL_NOW = Math.floor(Date.now() / 1000) * 1000 // whole seconds, so 'in 12m' is exact

@@ -132,7 +132,12 @@ export type Ledger = {
   threads?: { waiting: number; open: number; parked: number }
   next_job: number
   updated_at: string
+  /** Running rows in the whole profile; present only when `running` is filtered to this session (two or more live sessions). */
+  running_total?: number
 }
+
+/** The session registry as this session sees it; present only while two or more sessions are live (T20261211-369114). */
+export type SessionInfo = { label: string; others: number; other_labels: string[] }
 
 /**
  * Breakdown of dev/TODO/queue.md; every task is in exactly one of ready|blocked|epic|claimed, so those sum to `total`.
@@ -298,6 +303,8 @@ export type HelperData = {
   ap_config: ApConfig | null
   /** Job ledger (hud/scripts/ledger.sh), null when there is none. */
   ledger: Ledger | null
+  /** This session's label and the other live sessions; absent with one live session or no registry. */
+  session?: SessionInfo | null
   /** dev/TODO/queue.md breakdown; null when the repo has no queue. */
   queue: Queue | null
   /** Last run of the configured CI workflow (cached by the helper), null when unconfigured or unknown. */
