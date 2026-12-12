@@ -49,7 +49,6 @@ reprioritize.
 - [T20261122-192945](T20261122-192945-hud-one-ci-with-failed-run-url.md): HUD shows one CI, with the failed run URL when red
 - [T20261130-125954](T20261130-125954-hud-kpi-cell-and-project-skill-routine-steps.md): HUD KPI cell from the ops KPI JSON, and routine steps that call repo skills
 - [T20261207-514966](T20261207-514966-ci-auto-rca-scope-and-cost-caps.md): CI auto-RCA: scope and cost caps, evidence rule
-- [T20261212-183657](T20261212-183657-hub-pin-helpers.md): Hub pin helpers (`/pin`, `/top --hub`) and `HUB.md` lint
 - [T20261212-219007](T20261212-219007-hud-hub-cell.md): HUD hub cell
 - [T20261210-433758](T20261210-433758-hub-hud-cell-and-pin-helpers.md): HUD hub cell and pin helpers (`/top --hub`, `/pin`)
 - [T20261210-270381](T20261210-270381-autopilot-follows-hub-pins.md): Member-repo autopilot follows hub pins
