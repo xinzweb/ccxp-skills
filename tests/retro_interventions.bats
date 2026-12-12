@@ -17,6 +17,7 @@ setup() {
  {"number":2,"title":"fix: b","state":"MERGED","mergedAt":"2026-10-25T00:00:00Z","createdAt":"2026-10-25T00:00:00Z","headRefName":"t20000101-000002-b","reviews":[{"state":"CHANGES_REQUESTED","author":{"login":"alice"}}],"commits":[{"messageBody":"Co-Authored-By: Claude Opus"}]},
  {"number":3,"title":"fix: c","state":"CLOSED","mergedAt":null,"createdAt":"2026-10-26T00:00:00Z","headRefName":"t20000101-000003-c","reviews":[{"state":"CHANGES_REQUESTED","author":{"login":"ci[bot]"}}],"commits":[{"messageBody":"Co-Authored-By: Claude Opus"}]},
  {"number":4,"title":"docs: d","state":"MERGED","mergedAt":"2026-10-27T00:00:00Z","createdAt":"2026-10-27T00:00:00Z","headRefName":"docs-d","reviews":[],"commits":[{"messageBody":"Co-Authored-By: Claude Opus"},{"messageBody":"manual tweak"}]},
+ {"number":6,"title":"feat: e","state":"OPEN","mergedAt":null,"createdAt":"2026-10-28T00:00:00Z","headRefName":"e","reviews":[{"state":"CHANGES_REQUESTED","author":{"login":"github-actions"}}],"commits":[{"messageBody":"Co-Authored-By: Claude Opus"},{"messageHeadline":"Merge branch main into e","messageBody":""}]},
  {"number":5,"title":"old","state":"MERGED","mergedAt":"2026-10-24T00:00:00Z","createdAt":"2026-10-20T00:00:00Z","headRefName":"x","reviews":[],"commits":[]}
 ]
 J
@@ -29,9 +30,9 @@ J
 @test "interventions: deviation rate and review list" {
   run bash "$S" --since 2026-10-23T12:00:00Z
   [ "$status" -eq 0 ]
-  [ "$(jq .prs.total <<<"$output")" = 4 ]
+  [ "$(jq .prs.total <<<"$output")" = 5 ]
   [ "$(jq .prs.intervened <<<"$output")" = 3 ]
-  [ "$(jq .prs.deviation_rate_pct <<<"$output")" = 75 ]
+  [ "$(jq .prs.deviation_rate_pct <<<"$output")" = 60 ]
   [ "$(jq -r '.review[]|select(.pr==2)|.reasons|join(",")' <<<"$output")" = changes_requested ]
   [ "$(jq -r '.review[]|select(.pr==3)|.reasons|join(",")' <<<"$output")" = closed_unmerged ]
   [ "$(jq -r '.review[]|select(.pr==4)|.reasons|join(",")' <<<"$output")" = human_commit ]
