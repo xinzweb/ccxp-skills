@@ -1,0 +1,166 @@
+#!/usr/bin/env python3
+"""Self-tests for lint_task_aliases.py (T20261212-136834)."""
+import io
+import json
+import subprocess
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+
+import lint_task_aliases as lta
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+NAMES = ["new-task", "migrate-task", "to-task", "todo", "top", "bottom", "stage", "claim"]
+
+
+def names_in(text):
+    return [f.name for f in lta.find_old_names(text)]
+
+
+class MatchTest(unittest.TestCase):
+    def test_each_old_name_is_found(self):
+        for n in NAMES:
+            with self.subTest(name=n):
+                self.assertEqual(names_in(f"run /{n} now\n"), [n])
+
+    def test_contexts_that_are_commands(self):
+        for text in ("`/top T1`", "(/stage)", '"/todo list"', "/claim", "use /top.", "a /todo, b",
+                     "x\n/bottom T2\n", "/stage\tT1", "- /new-task"):
+            with self.subTest(text=text):
+                self.assertEqual(len(names_in(text)), 1)
+
+    def test_path_is_not_a_command(self):
+        for text in ("/tmp/top", "a/stage/b", "dev/TODO/x.md", "../todo/SKILL.md", "./top/scripts",
+                     "~/.bin/claim", "https://x.io/stage", "//todo", "/todo/SKILL.md",
+                     "/top.sh", "/stage.md"):
+            with self.subTest(text=text):
+                self.assertEqual(names_in(text), [])
+
+    def test_longer_words_are_not_matches(self):
+        for text in ("/topic", "/claims", "/stage-2", "/todo-next.sh", "/bottoms", "/to-tasks"):
+            with self.subTest(text=text):
+                self.assertEqual(names_in(text), [])
+
+    def test_new_forms_are_not_flagged(self):
+        self.assertEqual(names_in("use /task top T1, /task claim T2 and /task new\n"), [])
+
+    def test_line_numbers(self):
+        fs = lta.find_old_names("ok\n\nuse /top here\n")
+        self.assertEqual([f.line for f in fs], [3])
+
+    def test_replacement_is_named(self):
+        want = {"new-task": "/task new", "migrate-task": "/task migrate", "to-task": "/task track",
+                "todo": "/task list", "top": "/task top", "bottom": "/task bottom",
+                "stage": "/task stage", "claim": "/task claim"}
+        self.assertEqual(lta.REPLACEMENTS, want)
+        f = lta.find_old_names("/todo sweep")[0]
+        self.assertIn("use /task", f.message())
+        self.assertIn("/todo", f.message())
+
+    def test_todo_and_claim_verbs_are_refined(self):
+        self.assertIn("/task sweep", lta.find_old_names("/todo sweep")[0].message())
+        self.assertIn("/task release", lta.find_old_names("/claim release T1")[0].message())
+
+
+class ExemptionTest(unittest.TestCase):
+    def setUp(self):
+        self.ex = lta.Exemptions({
+            "paths": [{"glob": "dev/JOURNAL/**", "why": "history"},
+                      {"glob": "todo/SKILL.md", "why": "alias"},
+                      {"glob": "a/*.md", "why": "star", "remove_by": "T1"}],
+            "line_markers": [{"text": "/support -> /to-task", "why": "rename note"}],
+        })
+
+    def test_tree_glob(self):
+        self.assertTrue(self.ex.path_exempt("dev/JOURNAL/2026-x.md"))
+        self.assertFalse(self.ex.path_exempt("dev/JOURNAL"))
+        self.assertFalse(self.ex.path_exempt("dev/JOURNALS/x.md"))
+
+    def test_exact_and_star(self):
+        self.assertTrue(self.ex.path_exempt("todo/SKILL.md"))
+        self.assertFalse(self.ex.path_exempt("todo/scripts/x.sh"))
+        self.assertTrue(self.ex.path_exempt("a/b.md"))
+
+    def test_line_marker(self):
+        text = "/to-task here\nrenamed from /support -> /to-task earlier\n/top x\n"
+        found = lta.lint_text(text, self.ex)
+        self.assertEqual([f.line for f in found], [1, 3])
+
+    def test_entries_need_a_why(self):
+        with self.assertRaises(ValueError):
+            lta.Exemptions({"paths": [{"glob": "x"}], "line_markers": []})
+        with self.assertRaises(ValueError):
+            lta.Exemptions({"paths": [], "line_markers": [{"text": "x", "why": ""}]})
+
+    def test_shipped_data_is_valid_and_not_stale(self):
+        ex = lta.load_exemptions()
+        tracked = subprocess.run(["git", "-C", str(REPO_ROOT), "ls-files"], capture_output=True,
+                                 text=True, check=True).stdout.split("\n")
+        tracked = [t for t in tracked if t]
+        for entry in ex.paths:
+            with self.subTest(glob=entry["glob"]):
+                self.assertTrue(any(lta.glob_match(entry["glob"], t) for t in tracked),
+                                "exemption matches no tracked file (remove it)")
+        for entry in ex.line_markers:
+            self.assertTrue(entry["why"])
+
+    def test_sub_task_7_list_is_marked(self):
+        ex = lta.load_exemptions()
+        marked = [e["glob"] for e in ex.paths if e.get("remove_by") == "T20261212-197892"]
+        self.assertIn("agent-pairing/SKILL.md", marked)
+        self.assertIn("tests/agent_pairing.bats", marked)
+        persona = [e for e in ex.paths if e["glob"] == "agent-pairing/assets/ccxp-agent.md"]
+        self.assertEqual(len(persona), 1)
+
+
+class CliTest(unittest.TestCase):
+    def repo(self, files):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        root = Path(d.name)
+        subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+        for rel, text in files.items():
+            p = root / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(text, encoding="utf-8")
+        subprocess.run(["git", "add", "-A"], cwd=root, check=True)
+        return root
+
+    def run_main(self, argv):
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = lta.main(argv)
+        return rc, buf.getvalue()
+
+    def test_clean_repo_passes(self):
+        root = self.repo({"README.md": "use /task new\n"})
+        rc, out = self.run_main(["--all", str(root)])
+        self.assertEqual(rc, 0, out)
+
+    def test_old_name_fails_with_replacement(self):
+        root = self.repo({"docs/x.md": "run /new-task to file\n"})
+        rc, out = self.run_main(["--all", str(root)])
+        self.assertEqual(rc, 1)
+        self.assertIn("docs/x.md:1", out)
+        self.assertIn("use /task new", out)
+
+    def test_exempt_path_passes(self):
+        root = self.repo({"dev/JOURNAL/a.md": "/todo list\n", "todo/SKILL.md": "/todo\n"})
+        rc, out = self.run_main(["--all", str(root)])
+        self.assertEqual(rc, 0, out)
+
+    def test_changed_mode_scans_only_given_files(self):
+        root = self.repo({"a.md": "/top\n", "b.md": "fine\n"})
+        rc, _ = self.run_main(["--changed", "b.md", "--root", str(root)])
+        self.assertEqual(rc, 0)
+        rc, out = self.run_main(["--changed", "a.md", "--root", str(root)])
+        self.assertEqual(rc, 1)
+
+    def test_repository_is_green(self):
+        rc, out = self.run_main(["--all", str(REPO_ROOT)])
+        self.assertEqual(rc, 0, out)
+
+
+if __name__ == "__main__":
+    unittest.main()

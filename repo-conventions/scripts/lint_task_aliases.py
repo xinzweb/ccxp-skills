@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""Block new uses of the old task skill names (T20261212-136834).
+
+The eight task skills (`/new-task`, `/migrate-task`, `/to-task`, `/todo`, `/top`,
+`/bottom`, `/stage`, `/claim`) became verbs of one router, `/task <verb>`; the old
+names stay as deprecated aliases until the next major release. This lint fails on
+any new use of an old name, and the message names the replacement.
+
+- Matches the slash-name only as a command: not preceded by a word character,
+  `/`, `.`, `-` or `~` (so `/tmp/top`, `a/stage/b`, `dev/TODO/`, `../todo/SKILL.md`
+  are paths, not commands) and not followed by a word character, `-`, `/` or a
+  file extension (`/topic`, `/todo-next.sh`, `/top.sh`).
+- The allowlist is DATA, not logic: `task_aliases_exempt.json` next to this file.
+  Each entry carries a `why`; entries that are temporary carry `remove_by` (the
+  task that deletes them). Edit that file, never this one, to add or drop an exemption.
+
+Modes: ``--all [root]`` (every tracked file; wired into CI) and
+``--changed FILE... [--root DIR]`` (only those files). Exit 1 on any finding.
+"""
+import argparse
+import fnmatch
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+EXEMPT_FILE = Path(__file__).with_name("task_aliases_exempt.json")
+
+REPLACEMENTS = {
+    "new-task": "/task new",
+    "migrate-task": "/task migrate",
+    "to-task": "/task track",
+    "todo": "/task list",
+    "top": "/task top",
+    "bottom": "/task bottom",
+    "stage": "/task stage",
+    "claim": "/task claim",
+}
+
+_OLD = re.compile(
+    r"(?<![\w/.\-~])/(" + "|".join(REPLACEMENTS) + r")(?![\w/\-])(?!\.\w)"
+)
+_TODO_VERBS = {"list", "next", "sweep", "hub"}
+
+
+class Finding:
+    def __init__(self, name, line, rest=""):
+        self.name = name
+        self.line = line
+        self.rest = rest
+
+    def replacement(self):
+        word = self.rest.split()[0].strip("`.,;:)\"'") if self.rest.split() else ""
+        if self.name == "todo" and word in _TODO_VERBS:
+            return f"/task {word}"
+        if self.name == "claim" and word == "release":
+            return "/task release"
+        return REPLACEMENTS[self.name]
+
+    def message(self):
+        return f"/{self.name} is an old task skill name, use {self.replacement()}"
+
+
+class Exemptions:
+    def __init__(self, data):
+        self.paths = list(data.get("paths", []))
+        self.line_markers = list(data.get("line_markers", []))
+        for kind, key, entries in (("paths", "glob", self.paths),
+                                   ("line_markers", "text", self.line_markers)):
+            for e in entries:
+                if not e.get(key) or not str(e.get("why", "")).strip():
+                    raise ValueError(f"{kind} entry needs '{key}' and a non-empty 'why': {e!r}")
+
+    def path_exempt(self, rel):
+        return any(glob_match(e["glob"], rel) for e in self.paths)
+
+    def line_exempt(self, line):
+        return any(e["text"] in line for e in self.line_markers)
+
+
+def glob_match(pattern, rel):
+    if pattern.endswith("/**"):
+        return rel.startswith(pattern[:-2])
+    return fnmatch.fnmatchcase(rel, pattern)
+
+
+def load_exemptions(path=EXEMPT_FILE):
+    return Exemptions(json.loads(Path(path).read_text(encoding="utf-8")))
+
+
+def find_old_names(text):
+    found = []
+    for n, line in enumerate(text.split("\n"), 1):
+        for m in _OLD.finditer(line):
+            found.append(Finding(m.group(1), n, line[m.end():]))
+    return found
+
+
+def lint_text(text, exemptions):
+    lines = text.split("\n")
+    return [f for f in find_old_names(text)
+            if not exemptions.line_exempt(lines[f.line - 1])]
+
+
+def tracked_files(root):
+    out = subprocess.run(["git", "-C", str(root), "ls-files", "-z"],
+                         capture_output=True, text=True, check=True).stdout
+    return [r for r in out.split("\0") if r]
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    g = ap.add_mutually_exclusive_group()
+    g.add_argument("--all", action="store_true", help="scan every tracked file under root")
+    g.add_argument("--changed", nargs="*", metavar="FILE", help="scan only these files")
+    ap.add_argument("--root", default=None, help="repo root for --changed (default .)")
+    ap.add_argument("root_pos", nargs="?", default=None, help="repo root for --all (default .)")
+    args = ap.parse_args(argv)
+
+    root = Path(args.root or args.root_pos or ".")
+    exemptions = load_exemptions()
+    rels = [r for r in args.changed] if args.changed is not None else tracked_files(root)
+
+    total = scanned = 0
+    for rel in rels:
+        rel = Path(rel).as_posix()
+        f = root / rel
+        if exemptions.path_exempt(rel) or not f.is_file():
+            continue
+        try:
+            text = f.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        scanned += 1
+        for finding in lint_text(text, exemptions):
+            print(f"❌ {rel}:{finding.line}: {finding.message()}")
+            total += 1
+    if total:
+        print(f"\n❌ {total} old task skill name(s); allowlist: {EXEMPT_FILE.name}")
+        return 1
+    print(f"✅ no old task skill names — {scanned} file(s) scanned, "
+          f"{len(exemptions.paths)} path exemption(s)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
