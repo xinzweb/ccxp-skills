@@ -116,6 +116,16 @@ export function trendRow(snap: Snapshot, cfg: HudConfig, width: number): Seg[] {
   return first
 }
 
+/** The helper's `chain` object: task ids only (untrusted, so each must look like a task id); null when absent or unusable. */
+function parseChain(x: unknown): HelperData['chain'] {
+  if (typeof x !== 'object' || x === null || Array.isArray(x)) return null
+  const c = x as Record<string, unknown>
+  if (!Array.isArray(c.ids)) return null
+  const ids = c.ids.filter((i): i is string => typeof i === 'string' && /^T[0-9]+-[0-9]+$/.test(i)).slice(0, 12)
+  if (ids.length < 2) return null
+  return { ids, depth: Math.max(1, Math.floor(num(c.depth)) || ids.length - 1), capped: c.capped === true, cycle: c.cycle === true }
+}
+
 /** Validates the helper's stdout; null on anything unusable (the mod then goes stale). */
 export function parseHelper(stdout: string): HelperData | null {
   let raw: unknown
@@ -191,7 +201,7 @@ export function parseHelper(stdout: string): HelperData | null {
     const q = qu as Record<string, unknown>
     // Counts are clamped to whole non-negative numbers; the buckets are the helper's job to keep summing to total.
     const n = (x: unknown) => Math.max(0, Math.floor(num(x)))
-    queue = { total: n(q.total), ready: n(q.ready), blocked: n(q.blocked), epic: n(q.epic), claimed: n(q.claimed), apholds: n(q.apholds) }
+    queue = { total: n(q.total), ready: n(q.ready), blocked: n(q.blocked), epic: n(q.epic), claimed: n(q.claimed), apholds: n(q.apholds), needs: n(q.needs) }
     // Untrusted: the branch is only drawn when it is a plain git ref name (the same shape the config accepts for `ci.branch`).
     const branch = str(q.branch)
     if (q.source === 'default-branch' && /^[A-Za-z0-9][A-Za-z0-9._/-]{0,100}$/.test(branch)) queue.branch = branch
@@ -346,6 +356,7 @@ export function parseHelper(stdout: string): HelperData | null {
     repo: str(r.repo),
     task_id: str(r.task_id),
     task_title: str(r.task_title),
+    chain: parseChain(r.chain),
     branch: str(r.branch),
     worktree: str(r.worktree),
     cwd: str(r.cwd),
@@ -965,18 +976,19 @@ function itemFor(field: Field, snap: Snapshot, cfg: HudConfig, nowMs: number = D
 }
 
 /**
- * Details (`full`): `queue 44 = 30 ready | 6 blocked | 3 epics`, the labels always in full
+ * Details (`full`): `queue 44 = 30 ready | 6 waiting on deps | 3 epics`, the labels always in full
  * (one form only: details never abbreviates, a too-wide line is cut with an ellipsis); `epics` reads
- * singular at a count of 1. The one-row band (`!full`) starts at `queue 44 = 30r 6b 3x` and shrinks to
- * `queue 30/44`. `claimed` (held by another session) shows only above 0: `2c` in the band. `blocked` = waiting on an open task (`depends_on`, or the legacy `Blocked by` status / `blocks:`). The autopilot's holds are not here: they show in the AUTOPILOT section.
+ * singular at a count of 1. The one-row band (`!full`) starts at `queue 44 = 30r 6w 3x` and shrinks to
+ * `queue 30/44`. `claimed` (held by another session) shows only above 0: `2c` in the band. `waiting on deps` (JSON key `blocked`) = waiting on an open task (`depends_on`, or the legacy `Blocked by` status / `blocks:`). The autopilot's holds are not here: they show in the AUTOPILOT section.
  */
 export function queueVariants(q: Queue, full: boolean): Variants {
   const parts: Array<[string, string, string, number]> = [
     ['ready', 'ready', 'r', q.ready],
-    ['blocked', 'blocked', 'b', q.blocked],
+    ['waiting on deps', 'waiting on deps', 'w', q.blocked],
     ['epic', 'epics', 'x', q.epic],
   ]
   if (q.claimed > 0) parts.push(['claimed', 'claimed', 'c', q.claimed])
+  if ((q.needs ?? 0) > 0) parts.push(['needs a human', 'need a human', 'h', q.needs ?? 0])
   if (full) {
     const long: Seg[] = [{ text: `queue${q.branch ? ` (${q.branch})` : q.fallback ? ' (working tree, origin unavailable)' : ''} ${q.total} = ` }]
     parts.forEach(([one, many, , n], i) => {
@@ -1403,7 +1415,7 @@ export function detailRows(snap: Snapshot, cfg: HudConfig, columns: number, nowM
   ])
 
   // CLONE: where you are
-  section('CLONE', [pick('repo'), pick('task'), snap.stale ? one('stale', [{ text: 'stale', dim: true }]) : null])
+  section('CLONE', [pick('repo'), pick('task'), h?.chain ? chainCell(h.chain) : null, snap.stale ? one('stale', [{ text: 'stale', dim: true }]) : null])
 
   // BUILD: CI first (highlighted when red; only when `ci` is set and answered), the nightly right after it
   const ci = h?.ci
@@ -1494,4 +1506,10 @@ export function detailRows(snap: Snapshot, cfg: HudConfig, columns: number, nowM
 /** One plain line for surfaces with no band (VS Code `$.ui.status`), 2,000 chars at most. */
 export function compactLine(snap: Snapshot, cfg: HudConfig): string {
   return bandRows(snap, cfg, 200).map(joinText).join(SEP).slice(0, 2000)
+}
+
+/** Details cell: the claimed task's dependency chain, `chain T1 -> T2 -> T3 (depth 2)`; a cycle or the depth cap is named. */
+function chainCell(c: NonNullable<HelperData['chain']>): Seg[] {
+  const note = c.cycle ? ', cycle' : c.capped ? ', depth cap' : ''
+  return [{ text: 'chain ', dim: true }, { text: c.ids.join(' -> ') }, { text: ` (depth ${c.depth}${note})`, dim: true }]
 }

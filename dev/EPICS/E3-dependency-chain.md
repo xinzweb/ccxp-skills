@@ -43,7 +43,7 @@ This epic is a spec for the owner to review; nothing in it is implemented yet. S
 - Q2: `needs:` value vocabulary and whether it replaces the `SUPERVISED` / `needs manual` / `sign-off` substrings outright or only alongside them (the ccxp pre-flight gate in consumer repos greps them). Answered in (a)'s Closed section: slug list plus typed `person:`/`ext:`, substrings keep working alongside. ACCEPTED by owner 2026-11-26 (d184).
 - Q3: cross-repo dependencies (a task in another repo): `depends_on: [owner/repo#T..]`, or typed `ext:` only? Proposed `needs: ext:<text>` until the multi-repo cursor work lands. Answered in (a)'s Closed section. ACCEPTED by owner 2026-11-26 (d184).
 - Q4: when every open leaf of a chain is held by live peers, does the cycle take the next queue task (lateral) or wait? Proposed: take the next queue task; the goal is not stalled because it is still `In Progress` and its leaf is being worked.
-- Q5: deprecation window length for `Blocked by` (proposed one minor release after (e)); answered in (e)'s Closed section.
+- Q5: deprecation window length for `Blocked by` (proposed one minor release after (e)); answered in (e)'s Closed section: one minor release, then removal, filed as T20261211-125733.
 - Q6: the `/drive` Phase 6 Project-board mirror (`_session/status.sh <id> Blocked`) is vestigial since the board was retired; drop it in (d).
 
 ## Follow-ups outside this epic
@@ -54,6 +54,7 @@ This epic is a spec for the owner to review; nothing in it is implemented yet. S
 - [T20261124-419462](../JOURNAL/2026-12-11-T20261124-419462-todo-deps-chain-and-tree.md) — (b) `todo-deps.sh chain` and `tree`
 - [T20261124-177980](../TODO/T20261124-177980-blocked-by-migration-script-and-dry-run-report.md) — (c) migration script with dry run, plus dry-run report on synxdb-build-pipeline
 - [T20261124-112157](../JOURNAL/2026-12-11-T20261124-112157-drive-and-autopilot-work-first-open-leaf.md) — (d) `/drive` Phase 6 and autopilot pick: work the first open leaf
-- [T20261124-158321](../TODO/T20261124-158321-hud-chain-display-and-sweep-phase-2.md) — (e) HUD chain display and sweep Phase 2
+- [T20261124-158321](../JOURNAL/2026-12-11-T20261124-158321-hud-chain-display-and-sweep-phase-2.md) — (e) HUD chain display and sweep Phase 2
+- [T20261211-125733](../TODO/T20261211-125733-remove-blocked-by-status-and-compat-reader.md) — remove `Blocked by` and the compat reader after the window
 - [T20261125-264487](../JOURNAL/2026-12-11-T20261125-264487-retire-blocks-field-depends-on-only.md) — Retire `blocks`, keep only `depends_on`
 - [T20261126-213289](../TODO/T20261126-213289-todo-sweep-orders-queue-by-depends-on.md) — `/todo sweep` orders queue.md by depends_on

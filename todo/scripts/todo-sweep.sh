@@ -14,12 +14,14 @@
 #   ADD                 <id> <file> <title>        task file not in queue.md
 #   REMOVE              <id> <file>                queue.md line with no task file
 #   UNBLOCK             <id> <new-status> <ids>    every `Blocked by` blocker left dev/TODO/
+#   DEPDROP             <id> <dep>                 a `depends_on:` entry whose task left dev/TODO/ (done, or gone; a parked one is kept)
 #   ORDER_VIOLATION     <blocker> <blocked>        dependency queued behind its dependant (depends_on, `Blocked by`, legacy blocks:)
 #   CLOSE_DONE          <id> <file>                status Done still in dev/TODO/
 #   SUPERSEDE_CANDIDATE <id> <covering> <evidence> explicit "superseded/absorbed by T<id>" line
 # apply re-plans from the current state (never trusts an old plan):
 #   phase 1   ADD + REMOVE (queue membership sync; never reorders)
-#   phase 2   UNBLOCK (status + struck dependency lines) + ORDER_VIOLATION
+#   phase 2   UNBLOCK (status + struck dependency lines) + DEPDROP (satisfied `depends_on` entries
+#             removed, the key dropped when none is left, `## Dependencies` lines struck; the status is never rewritten) + ORDER_VIOLATION
 #             (`insert-before`, blockers sharing a target keep their order)
 #   phase 3a  CLOSE_DONE and each --supersede ID:COVERING that plan listed as a
 #             candidate: `## Closed (date)`, move to dev/JOURNAL/<date>-<file>
@@ -149,6 +151,30 @@ function sw_deps() { # <path> <status>
   { sw_blockers "$status"; todo-deps "$path" | grep -vxF -f <(grep -oE "$SW_ID_RE" <<<"$status") || true; } | awk 'NF && !seen[$0]++'
 }
 
+# `depends_on:` ids (not the ones only a `Blocked by` status names) whose task has left dev/TODO/ and is not
+# parked: the dependency is satisfied (done, or gone), so the entry is noise. A parked dependency stays: it is
+# not done. Read-only.
+function sw_satisfied_deps() { # <path> <status>
+  local path="$1" status="$2" d
+  for d in $({ todo-deps "$path" | grep -vxF -f <(grep -oE "$SW_ID_RE" <<<"$status") || true; } | awk 'NF && !seen[$0]++'); do
+    sw_has_file "$d" && continue
+    compgen -G "$ROOT/dev/PARKING/${d}-*.md" >/dev/null && continue
+    printf '%s\n' "$d"
+  done
+  return 0
+}
+
+function sw_depdrop_pairs() { # "id<TAB>dep" for every satisfied depends_on entry, in file order
+  local line id path status d
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    id="${line%%"$SW_TAB"*}"; path="${line#*"$SW_TAB"}"
+    status="$(todo-fm-get "$path" status)"
+    for d in $(sw_satisfied_deps "$path" "$status"); do printf '%s\t%s\n' "$id" "$d"; done
+  done <<<"$FILES"
+  return 0
+}
+
 function sw_violations() { # "blocker<TAB>blocked" in queue order of the blocked task
   local id path status b pb pk x lb
   while IFS= read -r id; do
@@ -196,6 +222,7 @@ function sw_plan() {
     blk="$(sw_blockers "$status" | paste -sd, -)"
     printf 'UNBLOCK\t%s\t%s\t%s\n' "$id" "$(sw_next_status "$path")" "$blk"
   done
+  sw_depdrop_pairs | while IFS= read -r line; do printf 'DEPDROP\t%s\n' "$line"; done
   sw_violations | while IFS= read -r line; do printf 'ORDER_VIOLATION\t%s\n' "$line"; done
   # 3a. closable
   while IFS= read -r id; do
@@ -248,6 +275,35 @@ function sw_strike() { # <path> <blocker> <suffix>: strike `## Dependencies` lin
     { print }' "$1" | sw_rewrite "$1"
 }
 
+# Remove one id from the frontmatter `depends_on:` (flow `[A, B]` or block list); the key goes when no entry is left.
+# Nothing else in the file changes, the status included.
+function sw_drop_dep() { # <path> <dep>
+  SW_ID="$2" awk '
+    function flush(   n, i, k, rest, parts, keep, out, items) {
+      if (!inb) return
+      inb = 0; items = 0; out = ""
+      rest = key; sub(/^depends_on:[ \t]*/, "", rest); sub(/[ \t]+#.*$/, "", rest)
+      if (rest ~ /^\[/) {
+        gsub(/^\[|\][ \t]*$/, "", rest); n = split(rest, parts, ",")
+        for (i = 1; i <= n; i++) { k = parts[i]; gsub(/^[ \t]+|[ \t]+$/, "", k); if (k != "" && k != ENVIRON["SW_ID"]) { out = out (out == "" ? "" : ", ") k; items++ } }
+        if (items > 0) print "depends_on: [" out "]"
+        for (i = 1; i <= nb; i++) if (blk[i] ~ /^[ \t]*-/ && index(blk[i], ENVIRON["SW_ID"]) == 0) { print blk[i]; items++ }
+        return
+      }
+      keep = 0
+      for (i = 1; i <= nb; i++) if (blk[i] ~ /^[ \t]*-/ && index(blk[i], ENVIRON["SW_ID"]) == 0) keep++
+      if (keep == 0) return
+      print key
+      for (i = 1; i <= nb; i++) if (!(blk[i] ~ /^[ \t]*-/ && index(blk[i], ENVIRON["SW_ID"]))) print blk[i]
+    }
+    NR == 1 && $0 == "---" { fm = 1; print; next }
+    fm && $0 == "---" { flush(); fm = 0; print; next }
+    fm && /^depends_on:/ && !seen { seen = 1; inb = 1; key = $0; nb = 0; next }
+    fm && inb && (/^[ \t]*-/ || /^[ \t]*(#.*)?$/) { blk[++nb] = $0; next }
+    { flush(); print }
+    END { flush() }' "$1" | sw_rewrite "$1"
+}
+
 function sw_journal_of() { # journal file name for a task id, or ''
   local f
   for f in "$JOURNAL_DIR"/*"$1"-*.md; do [ -e "$f" ] && { printf '%s' "${f##*/}"; return 0; }; done
@@ -281,6 +337,20 @@ function sw_apply_phase2() {
       sw_set_status "$path" "${next}${rest}"
     fi
   done
+  # Satisfied `depends_on` entries: the dependency left dev/TODO/ (journal or gone; a parked one is kept).
+  # The task keeps its status; the matching `## Dependencies` line is struck like an UNBLOCK does.
+  local drop_id drop_dep
+  while IFS=$'\t' read -r drop_id drop_dep; do
+    [ -n "$drop_id" ] || continue
+    n=$((n+1))
+    if sw_do "DEPENDENCY-DROPPED $drop_id -x-> $drop_dep"; then
+      path="$(sw_path "$drop_id")"
+      j="$(sw_journal_of "$drop_dep")"
+      if [ -n "$j" ]; then suf="✅ Done (see dev/JOURNAL/$j)"; else suf="✅ Resolved (no longer in dev/TODO)"; fi
+      sw_drop_dep "$path" "$drop_dep"
+      sw_strike "$path" "$drop_dep" "$suf"
+    fi
+  done < <(sw_depdrop_pairs)
   # Ordering works on a scratch copy of the queue (later passes see earlier
   # moves); it replaces the real queue only once the order has converged.
   SW_QUEUE_OVERRIDE="$(mktemp)"; cp "$TODO_DIR/queue.md" "$SW_QUEUE_OVERRIDE"; QUEUE="$SW_QUEUE_OVERRIDE"

@@ -685,7 +685,7 @@ test('details: the section order is SESSION, CLONE, BUILD, SUPPORT, AUTOPILOT, W
   expect(lines.map(l => l.slice(0, 9).trim())).toEqual(DETAIL_LABELS)
   expect(sect(lines, 'BUILD')).toMatch(/^CI \(nightly\.yml\) ✓ passing .* │ nightly \+-\+\+\.-\+ \(last 7 days\)/)
   expect(sect(lines, 'SUPPORT')).toBe('issues 12 open | 7 not delivered')
-  expect(sect(lines, 'QUEUE')).toBe('queue 44 = 30 ready | 6 blocked | 3 epics')
+  expect(sect(lines, 'QUEUE')).toBe('queue 44 = 30 ready | 6 waiting on deps | 3 epics')
 })
 
 test('details: colours match the band (ctx tone, READY/WORKING) and the dirty mark is yellow', async () => {
@@ -1465,20 +1465,39 @@ test('ciFromAnswer: non-workflow URLs are still refused with a reason', () => {
 
 // --- queue breakdown (dev/TODO/queue.md) ---
 
-const QUEUE = { total: 44, ready: 30, blocked: 6, epic: 3, claimed: 0, apholds: 0 }
+const QUEUE = { total: 44, ready: 30, blocked: 6, epic: 3, claimed: 0, apholds: 0, needs: 0 }
 // Short names: the queue cell is dropped early on a tight row (before repo/task shrink), so the long BASE names would crowd it out.
 const SHORT = { repo: 'r', branch: 'b', task_id: 'T1', task_title: 't' }
 
 test('queue: parseHelper clamps the counts and a missing or malformed queue is null', async () => {
   expect(parseHelper(HELPER)!.queue).toBeNull()
   expect(parseHelper(JSON.stringify({ ...BASE, queue: 'x' }))!.queue).toBeNull()
-  expect(parseHelper(JSON.stringify({ ...BASE, queue: { total: 5, ready: -2, blocked: 1.9, revisited: 7, decision: 4 } }))!.queue).toEqual({ total: 5, ready: 0, blocked: 1, epic: 0, claimed: 0, apholds: 0 })
+  expect(parseHelper(JSON.stringify({ ...BASE, queue: { total: 5, ready: -2, blocked: 1.9, revisited: 7, decision: 4 } }))!.queue).toEqual({ total: 5, ready: 0, blocked: 1, epic: 0, claimed: 0, apholds: 0, needs: 0 })
+})
+
+test('chain: details show the claimed task\'s dependency chain with depth, parseHelper keeps only task ids, no chain draws nothing', async () => {
+  const chain = { ids: ['T20261124-158321', 'T20261126-213289', 'T20261126-100001'], depth: 2, capped: false, cycle: false }
+  const parsed = parseHelper(JSON.stringify({ ...BASE, chain: { ...chain, ids: [...chain.ids, 'rm -rf', 7] } }))!
+  expect(parsed.chain).toEqual(chain)
+  expect(detail(withHelper({ chain }) as any, 160).join('\n')).toContain('chain T20261124-158321 -> T20261126-213289 -> T20261126-100001 (depth 2)')
+  expect(detail(withHelper({ chain: { ...chain, cycle: true } }) as any, 160).join('\n')).toContain('(depth 2, cycle)')
+  expect(parseHelper(JSON.stringify({ ...BASE, chain: { ids: ['T20261124-158321'], depth: 0 } }))!.chain).toBeNull()
+  expect(parseHelper(JSON.stringify(BASE))!.chain).toBeNull()
+  expect(detail(withHelper({ chain: null }) as any, 160).join('\n')).not.toContain('chain ')
+})
+
+test('queue: needs-a-human count shows only above 0, as its own part, apart from waiting on deps', async () => {
+  const s = withHelper({ ...SHORT, queue: { ...QUEUE, needs: 3 } })
+  expect(detail(s as any, 200).join('\n')).toContain('6 waiting on deps | 3 epics | 3 need a human')
+  expect(detail(withHelper({ queue: { ...QUEUE, needs: 1 } }) as any, 200).join('\n')).toContain('1 needs a human')
+  expect(text(bandRows(s as any, NOCI, 160))).toContain('3h')
+  expect(detail(withHelper({ queue: QUEUE }) as any, 200).join('\n')).not.toContain('a human')
 })
 
 test('queue: the band shows the compact form, details spell the labels out, claimed only when above 0, no revisited count', async () => {
   const s = withHelper({ ...SHORT, queue: QUEUE })
-  expect(text(bandRows(s as any, NOCI, 140))).toContain('queue 44 = 30r 6b 3x')
-  expect(detail(s as any, 140).join('\n')).toContain('queue 44 = 30 ready | 6 blocked | 3 epics')
+  expect(text(bandRows(s as any, NOCI, 140))).toContain('queue 44 = 30r 6w 3x')
+  expect(detail(s as any, 140).join('\n')).toContain('queue 44 = 30 ready | 6 waiting on deps | 3 epics')
   expect(detail(withHelper({ queue: { ...QUEUE, claimed: 2 } }) as any, 160).join('\n')).toContain('3 epics | 2 claimed')
   // the auto-parked token is gone: a stray `autoparked` in an old helper answer draws nothing
   const ap = { ...QUEUE, autoparked: 2 }
@@ -1486,7 +1505,7 @@ test('queue: the band shows the compact form, details spell the labels out, clai
   expect(text(bandRows(withHelper({ ...SHORT, queue: ap }) as any, NOCI, 140))).not.toMatch(/\b2a\b/)
   // a count of 1 reads singular for epics, 0 stays plural
   const one = detail(withHelper({ queue: { ...QUEUE, epic: 1, blocked: 0 } }) as any, 160).join('\n')
-  expect(one).toContain('0 blocked | 1 epic')
+  expect(one).toContain('0 waiting on deps | 1 epic')
   expect(text(bandRows(s as any, NOCI, 140))).not.toContain('claimed')
   expect(text(bandRows(s as any, NOCI, 140))).not.toContain('revisited')
   // the old marker-derived buckets are gone
@@ -1495,10 +1514,10 @@ test('queue: the band shows the compact form, details spell the labels out, clai
 
 test('queue: autopilot holds are not in the queue cell (band or details); they show in AUTOPILOT', async () => {
   const hd = { ...QUEUE, apholds: 2, claimed: 1 }
-  expect(text(bandRows(withHelper({ ...SHORT, queue: hd }) as any, NOCI, 160))).toContain('queue 44 = 30r 6b 3x 1c')
+  expect(text(bandRows(withHelper({ ...SHORT, queue: hd }) as any, NOCI, 160))).toContain('queue 44 = 30r 6w 3x 1c')
   expect(text(bandRows(withHelper({ ...SHORT, queue: hd }) as any, NOCI, 160))).not.toContain('hd')
   const lines = detailRows(withHelper({ autopilot: AP, queue: hd }) as any, DEFAULTS, 200, DETAIL_NOW).map(r => r.map(x => x.text).join(''))
-  expect(lines.join('\n')).toContain('queue 44 = 30 ready | 6 blocked | 3 epics | 1 claimed')
+  expect(lines.join('\n')).toContain('queue 44 = 30 ready | 6 waiting on deps | 3 epics | 1 claimed')
   expect(sect(lines, 'QUEUE')).not.toMatch(/hold/)
   expect(sect(lines, 'AUTOPILOT')).toContain('2 held by autopilot')
   // the helper's count is clamped; a missing or non-numeric one is 0
@@ -1519,9 +1538,9 @@ test('queue max: a helper answer that still carries `hwm` draws no maxima, in th
   const q = { ...QUEUE, hwm: { lm: 61, lw: 74, tw: 83 } }
   expect((parseHelper(JSON.stringify({ ...BASE, queue: q }))!.queue as any).hwm).toBeUndefined()
   const s = withHelper({ ...SHORT, queue: q })
-  expect(text(bandRows(s as any, NOCI, 160))).toContain('queue 44 = 30r 6b 3x')
+  expect(text(bandRows(s as any, NOCI, 160))).toContain('queue 44 = 30r 6w 3x')
   expect(text(bandRows(s as any, NOCI, 160))).not.toMatch(/max|last month|last week|this week/)
-  expect(detail(s as any, 200).join('\n')).toContain('queue 44 = 30 ready | 6 blocked | 3 epics')
+  expect(detail(s as any, 200).join('\n')).toContain('queue 44 = 30 ready | 6 waiting on deps | 3 epics')
   expect(detail(s as any, 200).join('\n')).not.toMatch(/max|last month|last week|this week/)
 })
 
@@ -1642,7 +1661,7 @@ test('details: BUILD (CI first), then CLONE, WORK, QUEUE with the queue on its o
   expect(sect(lines, 'BUILD')).toMatch(/^CI \(nightly\.yml\) ✓ passing \d\d-\d\d \(2h ago\)$/)
   expect(sect(lines, 'CLONE')).toContain('acme/widgets')
   expect(sect(lines, 'AUTOPILOT') + sect(lines, 'WORK')).not.toContain('queue')
-  expect(sect(lines, 'QUEUE')).toBe('queue 44 = 30 ready | 6 blocked | 3 epics')
+  expect(sect(lines, 'QUEUE')).toBe('queue 44 = 30 ready | 6 waiting on deps | 3 epics')
   expect(lines.filter(l => l.includes('queue')).length).toBe(1)
   expect(lines.filter(l => l.includes('CI')).length).toBe(1)
   for (let cols = 200; cols >= 22; cols--) for (const l of detail(withHelper({ ...fullSnap().helper, queue: q }), cols, CI)) expect(l.length).toBeLessThanOrEqual(Math.max(20, cols - 2))
@@ -1651,7 +1670,7 @@ test('details: BUILD (CI first), then CLONE, WORK, QUEUE with the queue on its o
 // --- details: the AP line (AP, 24h average) and the queue on its own line right after it ---
 
 const AP_Q = { total: 44, ready: 30, blocked: 6, epic: 3, claimed: 0 }
-const QLINE = 'queue 44 = 30 ready | 6 blocked | 3 epics'
+const QLINE = 'queue 44 = 30 ready | 6 waiting on deps | 3 epics'
 const linesOf = (helper: object, cols = 240, now = DETAIL_NOW) => detailRows(withHelper({ ci: null, ...helper }) as any, DEFAULTS, cols, now).map(r => r.map(x => x.text).join(''))
 const apLineOf = (helper: object, cols = 400) => apPart(linesOf(helper, cols))
 const WAKE = Math.floor(DETAIL_NOW / 1000) + 720
@@ -1668,7 +1687,7 @@ test('details: AP on + queue data: AP (WORK) and queue (QUEUE) are two separate 
   const q = rows.find(r => r[0].text.startsWith('QUEUE'))!
   expect(q.find(x => x.text === '30 ready')?.color).toBe('success')
   expect(q.find(x => x.text === '0 epics')?.dim).toBe(true)
-  expect(q.find(x => x.text === '6 blocked')?.dim).toBe(false)
+  expect(q.find(x => x.text === '6 waiting on deps')?.dim).toBe(false)
 })
 
 test('details: the QUEUE row follows the WORK row in every AP state (due, paused, running, no stats, AP off) and is omitted without queue data', async () => {
@@ -1700,10 +1719,10 @@ test('details: the queue row never abbreviates: narrow widths wrap it; the band 
     expect(squash(q!.join(''))).toBe(squash(QLINE))
     expect(lines.join('\n')).not.toContain('…')
   }
-  expect(sections(linesOf(helper, 60)).QUEUE).toEqual(['queue 44 = 30 ready | 6 blocked | 3 epics'])
-  expect(sections(linesOf(helper, 40)).QUEUE).toEqual(['queue 44 = 30 ready | 6', 'blocked | 3 epics'])
+  expect(sections(linesOf(helper, 70)).QUEUE).toEqual(['queue 44 = 30 ready | 6 waiting on deps | 3 epics'])
+  expect(sections(linesOf(helper, 40)).QUEUE).toEqual(['queue 44 = 30 ready | 6', 'waiting on deps | 3 epics'])
   // the single-line band is where the short forms live
-  expect(text(bandRows(withHelper({ ...helper, ci: null }) as any, NOCI, 240))).toContain('queue 44 = 30r 6b 3x')
+  expect(text(bandRows(withHelper({ ...helper, ci: null }) as any, NOCI, 240))).toContain('queue 44 = 30r 6w 3x')
   expect(text(bandRows(withHelper({ ...helper, ci: null }) as any, NOCI, 90))).not.toContain('30 ready')
 })
 
@@ -1828,13 +1847,13 @@ test('queue source: parseHelper keeps a plain branch name only for source defaul
 
 test('queue source: the band reads queue@main, details queue (main); working tree is unchanged; a fallback is marked', async () => {
   const main = withHelper({ ...SHORT, queue: { ...QUEUE, branch: 'main' } })
-  expect(text(bandRows(main as any, NOCI, 140))).toContain('queue@main 44 = 30r 6b 3x')
-  expect(detail(main as any, 160).join('\n')).toContain('queue (main) 44 = 30 ready | 6 blocked | 3 epics')
+  expect(text(bandRows(main as any, NOCI, 140))).toContain('queue@main 44 = 30r 6w 3x')
+  expect(detail(main as any, 160).join('\n')).toContain('queue (main) 44 = 30 ready | 6 waiting on deps | 3 epics')
   const wt = withHelper({ ...SHORT, queue: QUEUE })
-  expect(text(bandRows(wt as any, NOCI, 140))).toContain('queue 44 = 30r 6b 3x')
+  expect(text(bandRows(wt as any, NOCI, 140))).toContain('queue 44 = 30r 6w 3x')
   expect(text(bandRows(wt as any, NOCI, 140))).not.toContain('queue@')
   const fb = withHelper({ ...SHORT, queue: { ...QUEUE, fallback: true } })
-  expect(text(bandRows(fb as any, NOCI, 140))).toContain('queue@wt 44 = 30r 6b 3x')
+  expect(text(bandRows(fb as any, NOCI, 140))).toContain('queue@wt 44 = 30r 6w 3x')
   expect(detail(fb as any, 200).join('\n')).toContain('queue (working tree, origin unavailable) 44 = 30 ready')
 })
 
@@ -1992,7 +2011,7 @@ const OLD_CELLS: Array<[string, string, RegExp]> = [
   ['AP', 'AUTOPILOT', /AP on 2\/6h 3 loops ✓2 merged/],
   ['stalled', 'AUTOPILOT', /stalled \d/],
   ['AP 24h', 'AUTOPILOT', /last 24h: 8 merged ▲ \/ 26 loops · average 5\.2\/day/],
-  ['queue', 'QUEUE', /queue \(main\) 44 = 30 ready \| 6 blocked \| 3 epics \| 2 claimed/],
+  ['queue', 'QUEUE', /queue \(main\) 44 = 30 ready \| 6 waiting on deps \| 3 epics \| 2 claimed/],
   ['version', 'RELEASE', /ccxp 5\.0\.0 \(5\.1\.0 available\)/],
   ['plugin URL', 'RELEASE', /https:\/\/github\.com\/xinzweb\/ccxp-skills/],
   ['unreleased', 'RELEASE', /4 unreleased/],

@@ -449,3 +449,60 @@ _fm_task() {
   [[ "$output" == *$'ORDER_VIOLATION\t'"$C"$'\t'"$A"* ]]
   [[ "$stderr" == *"legacy blocks:"* ]]
 }
+
+# --- satisfied depends_on entries (T20261124-158321) ---
+
+# _task_fm <id> <status> <frontmatter-extra> [body]
+_task_fm() {
+  printf -- '---\nestimation: 1\nstatus: %s\n%s\n---\n\n# %s: Title of t\n\n%s\n' "$2" "$3" "$1" "${4:-}" > "$R/dev/TODO/$1-t.md"
+}
+
+@test "plan: DEPDROP names a depends_on entry whose task left dev/TODO; open and parked ones are kept" {
+  _task_fm $A "In Progress" "depends_on: [$B, $C, $D]"
+  _task $C t Open
+  printf -- '---\nstatus: Parked\n---\n# %s: parked\n' "$D" > "$R/dev/PARKING/$D-t.md"
+  _queue $A $C
+  _sw plan
+  [[ "$output" == *$'DEPDROP\t'"$A"$'\t'"$B"* ]]
+  [[ "$output" != *$'DEPDROP\t'"$A"$'\t'"$C"* ]]
+  [[ "$output" != *$'DEPDROP\t'"$A"$'\t'"$D"* ]]
+}
+
+@test "apply phase 2: a satisfied flow-form entry is dropped, the others and the status stay" {
+  _task_fm $A "In Progress — mid-flight" "depends_on: [$B, $C]"
+  _task $C t Open
+  _queue $A $C
+  _sw apply --phase 2
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"DEPENDENCY-DROPPED $A -x-> $B"* ]]
+  grep -q "^depends_on: \[$C\]$" "$R/dev/TODO/$A-t.md"
+  grep -q '^status: In Progress — mid-flight$' "$R/dev/TODO/$A-t.md"
+  ! grep -q "$B" "$R/dev/TODO/$A-t.md"
+  _sw apply --phase 2
+  [ "$status" -eq 3 ]
+}
+
+@test "apply phase 2: the last entry removes the key; block-list form works; a Dependencies line is struck" {
+  _task_fm $A Open $'depends_on:\n  - '"$B"$'\n  - '"$C" $'## Dependencies\n\n- '"$B"$' landed\n'
+  _task $C t Open
+  printf -- '---\nstatus: Done\n---\n# %s: done\n' "$B" > "$R/dev/JOURNAL/2000-01-01-$B-t.md"
+  _queue $A $C
+  _sw apply --phase 2
+  [ "$status" -eq 0 ]
+  grep -q "^  - $C$" "$R/dev/TODO/$A-t.md"
+  ! grep -q "^  - $B" "$R/dev/TODO/$A-t.md"
+  grep -q "~~$B landed~~ ✅ Done (see dev/JOURNAL/2000-01-01-$B-t.md)" "$R/dev/TODO/$A-t.md"
+  _task_fm $A Open "depends_on: [$B]"
+  _sw apply --phase 2
+  ! grep -q '^depends_on' "$R/dev/TODO/$A-t.md"
+  grep -q '^status: Open$' "$R/dev/TODO/$A-t.md"
+}
+
+@test "apply phase 2 --dry-run: DEPDROP is reported and the file is untouched" {
+  _task_fm $A Open "depends_on: [$B]"
+  _queue $A
+  before="$(cat "$R/dev/TODO/$A-t.md")"
+  _sw apply --phase 2 --dry-run
+  [[ "$output" == *"DRY-RUN DEPENDENCY-DROPPED $A -x-> $B"* ]]
+  [ "$(cat "$R/dev/TODO/$A-t.md")" = "$before" ]
+}

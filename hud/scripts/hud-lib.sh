@@ -233,6 +233,23 @@ sl-claimed-task-label() {
   fi
 }
 
+# Dependency chain of the task this clone claimed (epic E3): one JSON object
+# {"ids":[task, dep, ..., first open leaf],"depth":N,"capped","cycle"}, or nothing when the task has no
+# open dependency (the HUD then shows no chain). Read-only; wraps `todo-deps.sh chain --json`, whose first
+# complete path is shown (the first leaf-ending path, else the first path). Never fails.
+sl-task-chain-json() {
+  local root="$1" id="$2" td out
+  td="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../todo/scripts" 2>/dev/null && pwd)/todo-deps.sh"
+  [ -r "$td" ] || return 0
+  [ -d "$root/dev/TODO" ] || return 0
+  out=$(bash "$td" chain "$id" --json --dir "$root/dev/TODO" 2>/dev/null) || return 0
+  [ -n "$out" ] || return 0
+  printf '%s' "$out" | jq -c '
+    ((.paths | map(select(.end == "leaf"))[0]) // .paths[0]) as $p
+    | select($p != null and ($p.nodes | length) > 1)
+    | {ids: ($p.nodes | map(.id)), depth: (($p.nodes | length) - 1), capped: .depth_capped, cycle: .cycle}' 2>/dev/null || true
+}
+
 # $1 ISO-8601 UTC -> epoch seconds, or empty. GNU date then BSD date — same
 # two-line fallback shape as ccxp/scripts/epic-status.sh's _epic_iso_to_epoch.
 # Empty input -> empty: GNU `date -d ""` means "today 00:00", which would turn a
@@ -531,7 +548,7 @@ sl-queue-materialize() {
 # Queue breakdown of <repo>/dev/TODO/queue.md -> one compact JSON object, or nothing
 # when the repo has no queue (the HUD then shows no queue cell). Deterministic, no LLM,
 # one awk over the queued task files plus one jq; read-only, never fails.
-#   {"total","ready","blocked","epic","claimed","apholds"}
+#   {"total","ready","blocked","epic","claimed","apholds","needs"}
 # Every queued task line (`- [T<id>](file.md)...`, struck-through lines are not tasks)
 # lands in EXACTLY ONE of ready|blocked|epic|claimed, first match wins, so those four always
 # sum to total; apholds is an extra count from the autopilot state file:
@@ -548,6 +565,8 @@ sl-queue-materialize() {
 #   claimed   `claimed_by:` set to a clone other than this one / the autopilot clone
 #   ready     everything else: what the autopilot can take
 #             (An old state file's `visits` / `parked` keys are ignored: the park path is retired.)
+#   needs     (extra, not a bucket) = queued tasks whose frontmatter has a non-empty `needs:` (a human-only condition:
+#             owner decision, vpn, person:, ext:). It is never counted as waiting on deps; a task can be in a bucket and in needs.
 #   apholds   (extra, not a bucket) = the number of keys of the state file's `.holds` object (task id -> hold),
 #             counted whatever the autopilot status; no task text is read. Absent file/key or a non-object is 0.
 # autopilot state (dev/.autopilot-state.json) is read only while status is on|paused, for its
@@ -597,8 +616,8 @@ _sl-queue-json() {
   local info=""
   if [ "${#files[@]}" -gt 0 ]; then
     info=$(awk '
-      function flush() { if (id != "") printf "%s\t%s\t%s\t%s\t%s\t%s\n", id, status, claimed, title, kids, deps; id = "" }
-      FNR == 1 { flush(); n = 0; status = claimed = title = deps = ""; kids = 0; indep = 0
+      function flush() { if (id != "") printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", id, status, claimed, title, kids, deps, needs; id = "" }
+      FNR == 1 { flush(); n = 0; status = claimed = title = deps = ""; kids = 0; indep = 0; needs = 0; inneeds = 0
         id = FILENAME; sub(/^.*\//, "", id); if (match(id, /^T[0-9]+-[0-9]+/)) id = substr(id, RSTART, RLENGTH); else id = "" }
       /\r$/ { sub(/\r$/, "") }
       $0 == "---" && n < 2 { n++; next }
@@ -606,6 +625,10 @@ _sl-queue-json() {
       n == 1 && indep && /^[ \t]*-/ { v = $0; sub(/#.*$/, "", v); deps = deps " " v; next }
       n == 1 && indep && /^[ \t]*(#.*)?$/ { next }
       n == 1 && indep { indep = 0 }
+      n == 1 && /^needs:/ { inneeds = 1; v = $0; sub(/^needs:/, "", v); sub(/#.*$/, "", v); gsub(/[][ \t]/, "", v); if (v != "") needs = 1; next }
+      n == 1 && inneeds && /^[ \t]*-/ { needs = 1; next }
+      n == 1 && inneeds && /^[ \t]*(#.*)?$/ { next }
+      n == 1 && inneeds { inneeds = 0 }
       n == 1 && /^status:/ { v = $0; sub(/^status:[ \t]*/, "", v); gsub(/\t/, " ", v); status = v; next }
       n == 1 && /^claimed_by:/ { v = $0; sub(/^claimed_by:[ \t]*/, "", v); gsub(/[ \t]+$/, "", v); if (v ~ /^(null|~|"")$/) v = ""; claimed = v; next }
       n == 1 && /^children:/ { kids = 1; next }
@@ -645,7 +668,7 @@ _sl-queue-json() {
   ap_clone=$(printf '%s' "$state" | jq -r '.clone' 2>/dev/null) || ap_clone=""
   [ -z "$ap_clone" ] || [ ! -d "$ap_clone" ] || me2=$(sl-clone-id "$ap_clone")
   jq -n -c --arg rows "$rows" --arg info "$info" --arg open "$open_ids" --arg parents "$parents" --arg lblocks "$lblocks" --argjson st "$state" --argjson aph "$aph" --arg me1 "$me1" --arg me2 "$me2" --argjson extra "$extra" '
-    ($info | split("\n") | map(select(. != "") | split("\t") | {key: .[0], value: {status: (.[1] // ""), claimed: (.[2] // ""), title: (.[3] // ""), kids: ((.[4] // "0") == "1"), deps: ((.[5] // "") | [scan("T[0-9]+-[0-9]+")])}}) | from_entries) as $meta
+    ($info | split("\n") | map(select(. != "") | split("\t") | {key: .[0], value: {status: (.[1] // ""), claimed: (.[2] // ""), title: (.[3] // ""), kids: ((.[4] // "0") == "1"), deps: ((.[5] // "") | [scan("T[0-9]+-[0-9]+")]), needs: ((.[6] // "0") == "1")}}) | from_entries) as $meta
     | ($lblocks | split("\n") | map(select(. != ""))) as $legacyBlocked
     | ($open | split("\n") | map(select(. != ""))) as $openIds
     | ($parents | split("\n") | map(select(. != ""))) as $epicParents
@@ -657,7 +680,7 @@ _sl-queue-json() {
            elif $m.claimed != "" and $m.claimed != $me1 and $m.claimed != $me2 then "claimed"
            else "ready" end)] as $b
     | {total: ($ids | length)} + (["ready", "blocked", "epic", "claimed"] | map({key: ., value: (. as $k | $b | map(select(. == $k)) | length)}) | from_entries)
-      + {apholds: $aph} + $extra' 2>/dev/null || true
+      + {apholds: $aph, needs: ([$ids[] | select(($meta[.] // {needs: false}).needs)] | length)} + $extra' 2>/dev/null || true
 }
 
 # $1 last-input state dir, $2 session_id -> epoch seconds of the last prompt
