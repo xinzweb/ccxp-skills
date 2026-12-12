@@ -16,13 +16,13 @@ Runs each section named in a profile config and assembles one report: a headline
 ## Argument
 
 - `/biz-review`: every section in the config, in order.
-- `/biz-review --section <name>`: only that section (its `name:`, default the skill name without the plugin). Used by routines, for example `--section email-digest`.
+- `/biz-review --section <name> [section args]`: only that section (its `name:`, default the skill name without the plugin). Used by routines, for example `--section email-digest`. A built-in (`queue-health`, `email-digest`) that the config does not list still runs, with the remaining arguments (`--label`, `--days`, `--stale-days`, `--old-days`, `--hub`) as its args, so a routine can carry them itself; a name that is neither listed nor built in is an error.
 - `--config <file>`: default `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/ccxp-biz-review.yml` (mode 600; a looser mode only warns). Example: `biz-review/biz-review.example.yml`.
 - `--no-slack`: print only.
 
 ## Workflow
 
-1. **Sections**: `bash $BR config [--config F]` prints `idx<TAB>name<TAB>kind<TAB>skill<TAB>args<TAB>note` per section. Exit 1 prints every config problem: stop and show them. Exit 2 means no config: stop and say where it goes.
+1. **Sections**: with `--section` naming an unlisted built-in, skip the config and use that built-in with the given args. Otherwise `bash $BR config [--config F]` prints `idx<TAB>name<TAB>kind<TAB>skill<TAB>args<TAB>note` per section. Exit 1 prints every config problem: stop and show them. Exit 2 means no config: stop and say where it goes.
 2. **Run each section** in order (a fresh sub-agent per section where available; the sections are independent). Make a scratch dir `D=$(mktemp -d)` and write each section's result to `$D/<idx 2-digit>-<name>.txt` in the **section format** below:
    - `kind=skill`: call the skill through the Skill tool with its `args` plus `--no-slack`, adding "Threshold note: <note>" and "Print only the section format" when a note exists. Take its section block as the result.
    - `queue-health` (built-in): `bash $BR queue-health <args>` prints the block (wraps `/todo hub`'s `todo-hub.sh --json`; counts claimed and unclaimed open tasks older than `--stale-days`/`--old-days`, by task-id date).
