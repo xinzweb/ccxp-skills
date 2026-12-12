@@ -22,6 +22,8 @@ bash <plugin>/hud/scripts/ledger.sh check <replyfile|->                         
 bash <plugin>/hud/scripts/ledger.sh set-counter <n|s|k|d> <value>                # initialise a ref counter exactly (d = the decisions counter)
 bash <plugin>/hud/scripts/ledger.sh context set <d<n>|n<k>|r<n>|k<n>> <abs path> # repoint a stored context (Done rows, decisions too; see below)
 bash <plugin>/hud/scripts/ledger.sh move <n<k>|d<n>|thread> --to-ledger <path>   # copy into another profile's ledger, close the source (see "Move")
+bash <plugin>/hud/scripts/ledger.sh scope-migrate [--dry-run|--apply]   # backfill repo on legacy rows; dry run by default (see "Session scoping")
+bash <plugin>/hud/scripts/ledger.sh scope <ref> <repo>                 # set one row's repo by hand
 bash <plugin>/hud/scripts/ledger.sh lint-profile                       # warn: decisions scoped to a repo of the other profile (see "Lint profile")
 bash <plugin>/hud/scripts/ledger.sh ctxname <file name>   # parse a context file name into n= r= t= slug= (see "Context file naming")
 ```
@@ -153,7 +155,12 @@ ledger.sh start <n> "<title>" --flags repo-changing --no-task "<reason>"   # dec
 - Views: `reply`, `render`, `show` and `check` list this repo's rows plus rows with an empty repo (legacy rows show in every session), but only while two or more sessions are live. `--all` (or `CCXP_LEDGER_ALL=1`) lists everything. `--repo <name>` lists that repo (the stored name or its last path part), `--mine` filters to this repo even with one live session (`--all` excludes both). The same flags work on `thread list` and `thread default`, so two repos with one waiting thread each give each session its own default instead of exit 3; a thread with no repo shows everywhere. A filtered `reply` and `render` end with `+4 in other sessions (shop-api: 3 next, 1 running)` just before the `Ledger:` line (running, Next, parked rows and open threads of other repos); no filter, no footer. The JSON file and the `.md` view keep every row.
 - `reconcile --alive`: prints the caller's own rows, rows of a dead session on the same repo (adopted), and legacy rows without a session only while no other session is live. Rows of another live session, and rows of a dead session on another repo, are skipped and counted on stderr. No registry: every row, as before. A registry but an unresolved caller: every row except those whose session is provably live (fail closed). A live list that cannot be read: only the caller's own rows.
 - `done` keeps the last 20 per repo (rows with an empty repo count as one group).
-- Not here: HUD cell (T20261211-369114), `scope-migrate` and backfill (T20261211-777743).
+- Backfill (T20261211-777743): `ledger.sh scope-migrate [--dry-run|--apply]` sets `repo` on rows that have none (running, Next, done, parked, threads).
+  - Default is a dry run: prints what it would set and the rows it cannot attribute; nothing is written. `--apply` writes.
+  - Inference per row, first hit wins: the first `file://` line of its context file (briefing for a thread) matched to a repo in the `/repo scan` registry (`ccxp-repos.json`, longest path prefix; the value stored is the owner/name slug, else the name); then the `t<taskid>` in the context file name, looked up in each registered repo's `dev/TODO/` and `dev/JOURNAL/` (a task id found in several repos stays unattributed).
+  - `--apply` takes the ledger lock, copies the file to `<ledger>.bak-<UTC>-<pid>` first, then edits the raw file: it adds `repo` (and sets `"schema":5`) and changes nothing else. Rows that already have a `repo` and rows it cannot attribute are left as they are (the latter are listed). A second run changes nothing and writes no backup. Rollback: copy the `.bak-*` file back over the ledger.
+  - `ledger.sh scope <ref> <repo>` sets one row by hand (`r<n>` running, `n<k>` Next or done, `k<n>` parked, or a thread slug); it overwrites an existing `repo` and backs up once (a schema 4 file only).
+- Not here: HUD cell (T20261211-369114).
 
 ## Start log and stats
 

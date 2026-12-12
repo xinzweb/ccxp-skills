@@ -407,3 +407,120 @@ two_repos() {
   run as A thread default
   [ "$status" -eq 3 ]
 }
+
+# --- scope-migrate and scope (T20261211-777743) ---------------------------------------------------------------------
+# Invented repos: shop-api (slug acme/shop-api) and ccxp-skills (no slug), registered in $CCXP_PROFILE_DIR/ccxp-repos.json.
+
+migrate_fixture() {
+  local shop="$BATS_TEST_TMPDIR/shop-api" skills="$BATS_TEST_TMPDIR/ccxp-skills" c="$BATS_TEST_TMPDIR/ctx"
+  mkdir -p "$shop/dev/TODO" "$skills/dev/JOURNAL" "$c"
+  : > "$shop/dev/TODO/T20261201-111111-cart.md"
+  : > "$skills/dev/JOURNAL/2026-12-02-T20261202-222222-lint.md"
+  jq -n --arg a "$shop" --arg b "$skills" '{repos: [{path: $a, name: "shop-api", slug: "acme/shop-api"}, {path: $b, name: "ccxp-skills"}], roots: []}' > "$CCXP_PROFILE_DIR/ccxp-repos.json"
+  # n1: first file:// line names a file in shop-api (percent-encoded space)
+  printf 'Source task\nfile://%s/dev/TODO/a%%20b.md\n' "$shop" > "$c/n1-x.md"
+  # n2: no file:// line; the file name carries a task id found in ccxp-skills' JOURNAL
+  printf 'no link here\n' > "$c/n2-r3-t20261202-222222-lint.md"
+  # n3: nothing to go on
+  printf 'plain\n' > "$c/n3-misc.md"
+  # n4 (done): file name task id found in two repos -> ambiguous
+  : > "$skills/dev/JOURNAL/2026-12-03-T20261203-333333-dup.md"; : > "$shop/dev/TODO/T20261203-333333-dup.md"
+  printf 'x\n' > "$c/n4-t20261203-333333-dup.md"
+  # r5 running with a context under shop-api's file:// ; k2 parked already scoped; thread with briefing
+  printf 'file://%s/README.md\n' "$shop" > "$c/r5.md"
+  printf 'file://%s/dev/x.md\n' "$skills" > "$c/brief.md"
+  cat > "$CCXP_LEDGER_FILE" <<EOT
+{"schema":4,"updated_at":"2026-12-10T10:00:00Z","next_job":8,"lifetime_jobs":7,"zz_unknown":{"keep":true},
+ "running":[{"job":5,"title":"legacy job","context":"$c/r5.md","prompt":"","agent":"","flags":"","task":"","no_task":"","thread":"","resumed":0,"started_at":"09:00"}],
+ "next":[{"ref":"n1","text":"one","context":"$c/n1-x.md","added_at":"2026-12-09T10:00:00Z"},
+         {"ref":"n2","text":"two","context":"$c/n2-r3-t20261202-222222-lint.md","added_at":"2026-12-09T10:00:00Z"},
+         {"ref":"n3","text":"three","context":"$c/n3-misc.md","added_at":"2026-12-09T10:00:00Z"}],
+ "done":[{"ref":"n4","text":"four","context":"$c/n4-t20261203-333333-dup.md","closed_at":"2026-12-08T10:00:00Z"}],
+ "parked":[{"id":"k2","context":"$c/n3-misc.md","repo":"already/set"}],
+ "threads":[{"slug":"cart","title":"Cart","state":"open","briefing":"$c/brief.md"}],
+ "aliases":{"n9":"cart"},"ref_counters":{"n":9,"s":1,"k":2}}
+EOT
+  cp "$CCXP_LEDGER_FILE" "$BATS_TEST_TMPDIR/before.json"
+}
+
+@test "scope-migrate: default is a dry run that writes nothing and lists what it would do" {
+  migrate_fixture
+  run bash "$LEDGER" scope-migrate
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"dry run"* && "$output" == *"would set repo on 4 row(s)"* ]]
+  [[ "$output" == *"next n1 -> acme/shop-api (context file:// line)"* ]]
+  [[ "$output" == *"next n2 -> ccxp-skills (task t20261202-222222 in dev/TODO or dev/JOURNAL)"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"running r5 -> acme/shop-api"* ]]
+  [[ "$output" == *"threads cart -> ccxp-skills"* ]]
+  [[ "$output" == *"unattributed: 2 row(s)"* && "$output" == *"next n3:"* && "$output" == *"done n4: task t20261203-333333 exists in several repos"* ]]
+  cmp "$CCXP_LEDGER_FILE" "$BATS_TEST_TMPDIR/before.json"
+  run bash "$LEDGER" scope-migrate --dry-run
+  [ "$status" -eq 0 ]
+  cmp "$CCXP_LEDGER_FILE" "$BATS_TEST_TMPDIR/before.json"
+  [ -z "$(ls "$CCXP_LEDGER_FILE".bak-* 2>/dev/null)" ]
+}
+
+@test "scope-migrate --apply: adds repo only, one backup, nothing else changes, second run changes nothing" {
+  migrate_fixture
+  run bash "$LEDGER" scope-migrate --apply
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"set repo on 4 row(s)"* ]]
+  [ "$(ls "$CCXP_LEDGER_FILE".bak-* | wc -l | tr -d ' ')" = "1" ]
+  cmp "$(ls "$CCXP_LEDGER_FILE".bak-*)" "$BATS_TEST_TMPDIR/before.json"
+  # same file once repo and schema are removed again: nothing was dropped or rewritten
+  [ "$(jq -S 'del(.. | .repo?) | del(.schema)' "$CCXP_LEDGER_FILE")" = "$(jq -S 'del(.. | .repo?) | del(.schema)' "$BATS_TEST_TMPDIR/before.json")" ]
+  [ "$(jq -r '.schema' "$CCXP_LEDGER_FILE")" = "5" ]
+  [ "$(jq -r '.zz_unknown.keep' "$CCXP_LEDGER_FILE")" = "true" ]
+  [ "$(jq -r '[.running[0].repo, .next[0].repo, .next[1].repo, .next[2].repo // "-", .done[0].repo // "-", .parked[0].repo, .threads[0].repo] | join(",")' "$CCXP_LEDGER_FILE")" \
+    = "acme/shop-api,acme/shop-api,ccxp-skills,-,-,already/set,ccxp-skills" ]
+  # idempotent: the second run reports nothing to change, writes no new backup and leaves the file as is
+  cp "$CCXP_LEDGER_FILE" "$BATS_TEST_TMPDIR/after1.json"
+  run bash "$LEDGER" scope-migrate --apply
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"nothing to change"* ]]
+  cmp "$CCXP_LEDGER_FILE" "$BATS_TEST_TMPDIR/after1.json"
+  [ "$(ls "$CCXP_LEDGER_FILE".bak-* | wc -l | tr -d ' ')" = "1" ]
+}
+
+@test "scope-migrate: rollback by restoring the .bak gives back the exact original file" {
+  migrate_fixture
+  bash "$LEDGER" scope-migrate --apply >/dev/null
+  ! cmp -s "$CCXP_LEDGER_FILE" "$BATS_TEST_TMPDIR/before.json"
+  cp -p "$(ls "$CCXP_LEDGER_FILE".bak-*)" "$CCXP_LEDGER_FILE"
+  cmp "$CCXP_LEDGER_FILE" "$BATS_TEST_TMPDIR/before.json"
+}
+
+@test "scope-migrate: no registry attributes nothing, writes nothing; bad flag is a usage error; missing ledger is refused" {
+  migrate_fixture
+  unlink "$CCXP_PROFILE_DIR/ccxp-repos.json"
+  run bash "$LEDGER" scope-migrate --apply
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"nothing to change"* ]]
+  cmp "$CCXP_LEDGER_FILE" "$BATS_TEST_TMPDIR/before.json"
+  run bash "$LEDGER" scope-migrate --bogus
+  [ "$status" -eq 2 ]
+  unlink "$CCXP_LEDGER_FILE"
+  run bash "$LEDGER" scope-migrate --apply
+  [ "$status" -eq 1 ]
+}
+
+@test "scope <ref> <repo>: assigns one row by hand (backup first), rejects unknown refs and bad names" {
+  migrate_fixture
+  run bash "$LEDGER" scope n3 shop-api
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.next[2].repo' "$CCXP_LEDGER_FILE")" = "shop-api" ]
+  cmp "$(ls "$CCXP_LEDGER_FILE".bak-*)" "$BATS_TEST_TMPDIR/before.json"
+  run bash "$LEDGER" scope n4 ccxp-skills
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.done[0].repo' "$CCXP_LEDGER_FILE")" = "ccxp-skills" ]
+  run bash "$LEDGER" scope r5 acme/shop-api
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.running[0].repo' "$CCXP_LEDGER_FILE")" = "acme/shop-api" ]
+  run bash "$LEDGER" scope n99 shop-api
+  [ "$status" -eq 1 ]
+  run bash "$LEDGER" scope n3 "bad name"
+  [ "$status" -eq 2 ]
+  run bash "$LEDGER" scope n3
+  [ "$status" -eq 2 ]
+  [ "$(ls "$CCXP_LEDGER_FILE".bak-* | wc -l | tr -d ' ')" = "1" ]
+}
