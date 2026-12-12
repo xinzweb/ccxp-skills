@@ -1,10 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 2
 depends_on: [T20261211-351336]
 source: split of T20261211-168622 (merge needs into depends_on)
 related: T20261211-168622
 description: Behavior step: drive Phase 6 and autopilot docs chase external conditions; third-party messages and owner actions become owner questions
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261211-203504: /drive pushes every dependency forward, including external conditions
