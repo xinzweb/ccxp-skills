@@ -64,7 +64,6 @@ reprioritize.
 - [T20261211-156876](T20261211-156876-drive-claim-pr-script.md): drive claim-pr.sh: claim branch, release-others, acquire, status-preserve
 - [T20261211-134169](T20261211-134169-address-pr-pr-sync-and-approve-trigger.md): address-pr: pr-sync.sh (§1.5 status and PR ref) and approve trigger decision
 - [T20261211-179014](T20261211-179014-ipm-skill-prose-to-scripts.md): ipm: survey (8 bash fences, 0 scripts) and first script
-- [T20261211-274104](T20261211-274104-ccxp-retro-skill-prose-to-scripts.md): ccxp and retro: survey (17 and 14 bash fences) and first script
 - [T20261211-240463](T20261211-240463-inbox-clean-date-windows.md): inbox-clean window walk emits calendar dates
 - [T20261211-503774](T20261211-503774-drop-legacy-needs-reader.md): drop the legacy needs: reader one release after the merge
 - [T20261211-203779](T20261211-203779-session-brief-hook-for-persona.md): Wire the session-brief SessionStart hook and shrink two persona sections
@@ -72,3 +71,6 @@ reprioritize.
 - [T20261212-277861](T20261212-277861-ipm-cut-advance.md): ipm: script step 5's cut handling (advance scheduled, pre-append to next stub)
 - [T20261212-157032](T20261212-157032-ipm-cron-eligibility-filter.md): ipm: script step 2's cron-mode eligibility filter
 - [T20261212-181194](T20261212-181194-ipm-weekly-skeleton.md): ipm: script step 5's ipm-weekly.md skeleton and scheduled stamping
+- [T20261212-247805](T20261212-247805-ccxp-lint-changed-md.md): ccxp: script step 1.3b's changed-markdown lint guard
+- [T20261212-366577](T20261212-366577-retro-stale-escalations.md): retro: script Phase 1c's stale escalation rules A and B
+- [T20261212-392574](T20261212-392574-retro-cron-utilization.md): retro: script Phase 1 step 11's cron-utilization log loop
