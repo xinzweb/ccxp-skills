@@ -1,6 +1,5 @@
 ---
-status: In Progress
-depends_on: [T20261212-134335, T20261212-547054, T20261212-734106, T20261212-165210, T20261212-122198, T20261212-136834, T20261212-197892]
+status: Done
 estimation: 1
 type: feature
 source: owner chat 2026-12-12 (L61, L71, L74) via job r1058
@@ -236,9 +235,11 @@ scheduled: 2026-12-07
 - [ ] The owner approves or amends this design in the PR review of #334 (see `hooks/skill-ask.sh` and `land/SKILL.md` for the precedents the design reuses).
 - [ ] The seven sub-tasks exist in `dev/TODO/` with the stated ordering and this task is closed referencing them (verify: `ls dev/TODO | grep task-router`, `/task sweep`; PR #334 body lists them).
 
-## Closed
+## Closed (2026-12-12)
 
-- Not closed. Closes when the 7 sub-tasks exist in `dev/TODO/` and design PR #334 is merged.
+- Shipped: design PR #334 (owner approved), sub-tasks filed in #338; sub-tasks merged in #339-#357 (router core, list/next/sweep/hub, queue and claim verbs, hook and evals, call-site migration, alias lint, docs and removal tracking).
+- Met: the seven sub-tasks exist and are merged; `/task <verb>` router live; old names are deprecated aliases printing the fixed notice (owner L71).
+- External or pending: persona PR #358 is open for the owner (design Q4); the parked 8.0 alias-removal task is T20261212-146673 in `dev/PARKING/`.
 
 ## Skills invoked
 
