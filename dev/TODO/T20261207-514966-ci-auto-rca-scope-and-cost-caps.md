@@ -1,9 +1,12 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 type: feature
 source: follow-up of T20261207-306853 (dev/docs/2026-12-08-ccxp-best-practice-research.md), 2026-12-08
 related: T20261207-306853
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261207-514966: CI auto-RCA: scope and cost caps, evidence rule
