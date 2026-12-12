@@ -82,4 +82,3 @@ reprioritize.
 - [T20261212-272832](T20261212-272832-per-session-isolation-5-remove-filtered-views.md): per-session isolation 5/7: remove 7.7.0 filtered views and update docs
 - [T20261212-295745](T20261212-295745-per-session-isolation-6-job-prompts-and-job-launch.md): per-session isolation 6/7: job prompts, job-launch and persona
 - [T20261212-831210](T20261212-831210-per-session-isolation-7-bus-on-slots.md): per-session isolation 7/7: bus on slots
-- [T20261212-373549](T20261212-373549-migrate-skill-one-time-data-migrations.md): Build the /migrate skill (one-time data migrations after a plugin update)
