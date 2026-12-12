@@ -57,27 +57,26 @@ For mid-week additions, the Scheduled date is the current iteration's Monday (i.
 
 Append the sweep summary (counts of struck-blockers, auto-closed, parked) to the standup `## Housekeeping` section (via `/ccxp` Phase 1) so the maintainer sees what changed each day.
 
-### 1 Carry over WIP
+### 1 Carry over WIP and 1.5 seed carry-over candidates
 
-Read all `dev/TODO/*.md` files. Tasks with Status `In Progress` or `Review` are **automatic carry-overs** — they are already in flight and the WIP discipline keeps them in this week's commit until they ship. List them and sum their (revised, if previously estimated) Estimations.
+One deterministic read lists both sets (cwd = the working repo):
 
-**Claimed tasks carry too, regardless of Status.** A task with a non-empty `claimed_by:` is in-flight by virtue of the claim (a live session — this box or a peer `@…` — committed to it), even when its Status is still `Design` or `Open`. Include every claimed task in the carry-over set here, not just `In Progress`/`Review`.
+```bash
+bash <skills-root>/ipm/scripts/ipm-carry.sh
+# carry<TAB>id<TAB>status<TAB>est<TAB>claimed_by<TAB>title   in-flight work
+# carry-total<TAB>count<TAB>points                            sum of numeric estimations
+# candidate<TAB>id<TAB>status<TAB>est<TAB>prior cut reason<TAB>title
+```
 
-- Otherwise a `Design`+claimed task is invisible to both this step and step 1.5 (never in a `## Considered but cut` table), its `scheduled:` never advances, and it silently strands on a stale iteration.
+**`carry` rows (step 1)** are automatic carry-overs: Status `In Progress` or `Review`, plus every task with a non-empty `claimed_by:` regardless of Status (a live session, here or a peer `@…`, committed to it). Report them and the `carry-total` points.
+
 - **A claim pins ownership of the work, not the iteration it's tracked in:** the IPM still has full discretion to *defer* a claimed task to a later iteration instead of carrying it (set its `scheduled:` to a future Monday in step 5).
-- What it must never do is leave a claimed task's `scheduled:` untouched and let it drift from the IPM's intent.
+- What it must never do is leave a claimed task's `scheduled:` untouched and let it drift from the IPM's intent. Otherwise a `Design`+claimed task never gets its `scheduled:` advanced and strands on a stale iteration.
 
-### 1.5 Seed carry-over candidates (from last IPM's cuts)
+**`candidate` rows (step 1.5)** are the previous committed IPM's `## Considered but cut` tasks (via `_ipm/current.sh`, which skips this week's staging stub) still in `dev/TODO/` and not already carried. They enter step 2's pool but are **not** auto-committed and their `scheduled:` is **not** advanced by being a candidate.
 
-Cuts must not vanish. Read the previous IPM file — `PREV_IPM=$(bash <skills-root>/_ipm/current.sh)`.
-
-- This resolves to **last week's** IPM: step 1.5 runs before step 5, so this week's file still only exists as the pre-IPM staging stub, which the helper excludes (header-sniff) — the newest *committed* IPM is last week's, not a naive `ls -t … | head -1` (which would grab the future-dated staging stub instead).
-- Collect the task IDs from its `## Considered but cut` table. Drop any whose task file is no longer in `dev/TODO/` (closed/parked since), and any already captured as a carry-over in step 1 (dedupe — in-flight auto-carry wins).
-
-The survivors are **carry-over candidates** — tasks a prior IPM deliberately deferred. They enter this IPM's candidate pool alongside `/todo next` (step 2), but are **not** auto-committed and their `scheduled:` is **not** advanced by being a candidate.
-
-- The IPM still decides per task in step 4: **accept** (place in the committed list → gets `scheduled` in step 5) or **re-cut** (re-list under `## Considered but cut` with a reason).
-- No silent drops — a perpetually-deferred task recurring across consecutive IPM files is visible in plain sight as a repeat "Dropped" row in `/retro`'s Monday-vs-Friday diff.
+- The IPM still decides per task in step 4: **accept** (placed in the committed list, gets `scheduled` in step 5) or **re-cut** (re-listed under `## Considered but cut` with a reason).
+- No silent drops: a perpetually-deferred task shows as a repeat "Dropped" row in `/retro`'s Monday-vs-Friday diff.
 
 ### 2 Pick candidates
 
