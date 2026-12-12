@@ -124,7 +124,6 @@ start_sessions() {
 @test "flag on: a profile with no session records still takes the bare name (old receiver)" {
   isolate work
   hook work "$PW" sess-w "$BATS_TEST_TMPDIR" deliver --register >/dev/null
-  CCXP_BUS_NAME=legacy as home init --name legacy >/dev/null 2>&1 || true
   jq '.oldbox = {label: "oldbox", last_seen: "2026-11-23T11:00:00Z", pid: 1, session: "s"}' "$CCXP_BUS_ROOT/agents.json" > "$BATS_TEST_TMPDIR/a.json" && cat "$BATS_TEST_TMPDIR/a.json" > "$CCXP_BUS_ROOT/agents.json"
   run cli work "$PW" send --to oldbox "legacy receiver"
   [ "$status" -eq 0 ]; [[ "$output" == queued* ]]
