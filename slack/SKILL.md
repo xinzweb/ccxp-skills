@@ -13,8 +13,8 @@ Send a Slack notification to a specified channel.
 `--channel <name>` must be on the owner's whitelist (see "Whitelist" below; decision d100, internal channels only). It maps to the env var
 `SLACK_WEBHOOK_URL_<NAME>` (name uppercased, e.g. `--channel foo` → `SLACK_WEBHOOK_URL_FOO`).
 No `--channel` at all (the default) uses the plain `SLACK_WEBHOOK_URL` var, unsuffixed, for
-backward compatibility with the original single-channel skill. Onboarding a new channel is just
-exporting its webhook under a new `SLACK_WEBHOOK_URL_<NAME>` var and adding `<name>` to the whitelist.
+backward compatibility with the original single-channel skill.
+Onboarding a new channel: export its webhook as `SLACK_WEBHOOK_URL_<NAME>` and add `<name>` to the whitelist.
 
 ## Whitelist
 
