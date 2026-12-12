@@ -17,7 +17,7 @@
 #
 # Note: --limit 40 (GraphQL node cap with commits+reviews); a full list means a floor.
 # Env: INTERVENTIONS_GH gh command (default `bash <skills-root>/_gh/gh.sh`)
-#      CCXP_LEDGER_FILE ledger (else CLAUDE_CONFIG_DIR/ccxp-ledger.json)
+#      CCXP_LEDGER_FILE ledger (else <profile dir>/ccxp-ledger.json)
 # Prints JSON. Read-only. Exit 2 usage, 3 gh failure (nothing printed).
 set -euo pipefail
 
@@ -33,7 +33,11 @@ function interventions-main() {
     esac
   done
   [ -n "$since" ] || { echo "usage: interventions.sh --since ISO [--ledger FILE]" >&2; return 2; }
-  [ -n "$ledger" ] || ledger="${CCXP_LEDGER_FILE:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/ccxp-ledger.json}"
+  if [ -z "$ledger" ]; then
+    # shellcheck source=/dev/null
+    [ -r "$root/_session/profile-dir.sh" ] && . "$root/_session/profile-dir.sh"
+    ledger="${CCXP_LEDGER_FILE:-${CCXP_PROFILE_DIR:-}/ccxp-ledger.json}"
+  fi
   local -a gh_cmd
   if [ -n "${INTERVENTIONS_GH:-}" ]; then read -r -a gh_cmd <<<"$INTERVENTIONS_GH"; else gh_cmd=(bash "$root/_gh/gh.sh"); fi
 
