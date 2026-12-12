@@ -79,6 +79,10 @@ ledger.sh reply [--tldr "<t>"] [--no-decisions]                  # adds "Decisio
 ```
 
 - **Review**: `add` and `supersede` print the new ref alone on stdout, then a "Review existing decisions" block on stderr (nothing when no other decision is active): related active decisions (same scope or global, at least 2 shared meaningful words, top 5), possibly stale ones, and `possible contradiction: review dA vs dB`. It ends with "Review these with the owner: ...". Flags only; nothing is retired or changed. Tunables: `CCXP_DECISIONS_MAX_AGE_DAYS` (90), `CCXP_DECISIONS_DATE_GRACE_DAYS` (7).
+- **Rule book re-render trigger (d113)**: `add`, `supersede`, `retire` and `enforce` each call `agent-pairing/scripts/rulebook-pending.sh mark`, which writes one marker file `<decisions log>.rulebook-pending` (a burst of changes shares one marker).
+  - Silent and no marker unless a rule book path is configured (`CCXP_RULEBOOK_FILE` or `ccxp-rulebook.json`); `list`, `show` and `review` never write it. stdout, stderr and exit codes of `decision` are unchanged.
+  - Session hooks print the dispatch hint once per marker change; the command it names is `bash agent-pairing/scripts/rulebook-pending.sh export`, which renders the rule book and clears the marker on success. It only prints the command: nothing starts a job by itself, the dispatcher decides.
+  - Details and tests: `agent-pairing/rulebook.md`, `tests/rulebook_pending.bats`.
 - Text is capped at 400 chars, `--quote` at 600; longer or credential-looking values are rejected, not cut.
 - `show` adds a `decisions` summary and `show --brief` a `decisions=N` field once a decisions file exists; `check` only reports malformed entries (`MALFORMED ...`).
 
