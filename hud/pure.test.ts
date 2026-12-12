@@ -6,7 +6,7 @@ import { FILL_BG, FILL_COLORS, charWidth, displayWidth, fillRow, fillStyleFor, f
 import { findTopic, helpText, parseHelp } from './help'
 import { configReport } from './show'
 import { alertSegs, isAlertRow } from './render'
-import { type Seg, EMPTY, rcaVariants, ciEta, formatResetClock, formatRunout, gapTone, rateRunoutHours, rateRunoutSec, firstToRunOut, rateWindows, resetEpochSec, STALL_GRACE_SEC, bandRows, baseName, compactLine, countJobs, ctxTone, busVariants, detailRows, issuesVariants, formatAge, formatIn, formatSpan, formatStamp, isApOn, isNewer, isWithin, jobState, meter, parseHelper, stalledFor, tierOf, truncateWords, versionState } from './model'
+import { type Seg, EMPTY, rcaVariants, hubVariants, ciEta, formatResetClock, formatRunout, gapTone, rateRunoutHours, rateRunoutSec, firstToRunOut, rateWindows, resetEpochSec, STALL_GRACE_SEC, bandRows, baseName, compactLine, countJobs, ctxTone, busVariants, detailRows, issuesVariants, formatAge, formatIn, formatSpan, formatStamp, isApOn, isNewer, isWithin, jobState, meter, parseHelper, stalledFor, tierOf, truncateWords, versionState } from './model'
 
 const NOW = Math.floor(Date.now() / 1000)
 const RUN_AT = new Date(2026, 9, 26, 3, 0).getTime() / 1000
@@ -1977,6 +1977,7 @@ const SUPERSET_MARK: Record<string, RegExp> = {
   ci: /CI \(/,
   rate: /\d+% left · .*reset (\d{4}-\d\d-\d\d )?\d\d:\d\d/,
   rca: /RCA \d+\/\d+/,
+  hub: /hub acme-hub · 12 open tasks · 3 pins · top alpha:T20261203-000001 alpha third/,
   lastat: /you \d/,
   ver: /ccxp \d/,
   stale: /stale/,
@@ -1993,6 +1994,7 @@ test('details is a superset of the band: every band cell has a details counterpa
     queue: AP_Q,
     nightly: { red: 14, green: 16, strip: '+-++.-+' },
     rca: { total: 5, done: 3, unhandled: 1, items: [] },
+    hub: { hub: 'acme-hub', open: 12, pins: 3, top: { repo: 'alpha', id: 'T20261203-000001', title: 'alpha third' } },
     kpi: { at: 1, ciGreen: 6, backlog: 4, ttfrH: 28.8, ttrH: 120 },
     issues: { open: 12, undelivered: 7, hwm: { d180: 18, d30: 15, d7: 12 } },
     bus: { unread: 2, from: 'home' },
@@ -2002,7 +2004,7 @@ test('details is a superset of the band: every band cell has a details counterpa
   const cfgAll = { ...CI, fields: [...ALL_FIELDS] }
   const det = detailRows(s, cfgAll, 400, DETAIL_NOW).map(r => r.map(x => x.text).join(''))
   // The band's own cell ids, in both modes, must all be covered by a marker (a new one has to be added above).
-  const band = (snapOver: any) => bandRows(snapOver, cfgAll, 400, DETAIL_NOW)
+  const band = (snapOver: any) => bandRows(snapOver, cfgAll, 500, DETAIL_NOW) // wide enough for every cell incl. hub, so nothing is dropped
   const bandIds = new Set<string>()
   const apOff = { ...s, helper: { ...s.helper, autopilot: null } }
   for (const f of ALL_FIELDS) bandIds.add(f)
@@ -2627,4 +2629,65 @@ test('kpi: parseHelper keeps only finite non-negative numbers and drops a helper
   expect(p({ at: 5, ci_green: 'x', backlog: -1, ttfr_h: null, ttr_h: 3 })).toEqual({ at: 5, ttrH: 3 })
   expect(p({ at: 5, ci_green: 'x' })).toBeNull()
   for (const bad of [null, [], 'str', 7, undefined]) expect(p(bad)).toBeNull()
+})
+
+// --- hub cell (T20261212-219007) ---
+const HUB = (o: object = {}) => ({ hub: 'acme-hub', open: 12, pins: 3, top: { repo: 'alpha', id: 'T20261203-000001', title: 'alpha third' }, ...o })
+
+test('hub cell: open tasks, pins and the top pin, plain', async () => {
+  const rows = bandRows(withHelper({ hub: HUB() }), NOCI, 300)
+  expect(text(rows)).toContain('hub 12 open · 3 pins · top alpha:T20261203-000001')
+  expect(rows.flat().find(s => s.text.startsWith('hub 12'))?.color).toBeUndefined()
+  expect(text(bandRows(withHelper({ hub: HUB({ pins: 1 }) }), NOCI, 300))).toContain('· 1 pin ·')
+})
+
+test('hub cell: absent without hub data, never an error, and no extra row', async () => {
+  for (const h of [null, undefined]) expect(text(bandRows(withHelper({ hub: h }), NOCI, 300))).not.toContain('hub ')
+  expect(bandRows(withHelper({ hub: HUB() }), CI, 300).length).toBe(bandRows(withHelper({ hub: null }), CI, 300).length)
+})
+
+test('hub cell: width variants shrink to hub N and with no pin the top is left out', async () => {
+  expect(hubVariants(HUB()).map(v => v[0].text)).toEqual([
+    'hub 12 open · 3 pins · top alpha:T20261203-000001', 'hub 12 open · 3 pins', 'hub 12 · 3 pins', 'hub 12'])
+  expect(hubVariants(HUB({ pins: 0, top: null })).map(v => v[0].text)).toEqual(['hub 12 open · 0 pins', 'hub 12 · 0 pins', 'hub 12'])
+  const w = (n: number) => text(bandRows(withHelper({ hub: HUB() }), NOCI, n))
+  expect(w(300)).toContain('top alpha:T20261203-000001')
+  expect(w(40).length).toBeGreaterThan(0) // a narrow row drops the cell before anything else breaks
+})
+
+test('hub cell: the fields switch hides it, and it is in the default fields', async () => {
+  expect(ALL_FIELDS).toContain('hub')
+  expect(DEFAULTS.fields).toContain('hub')
+  const off = { ...DEFAULTS, fields: DEFAULTS.fields.filter(f => f !== 'hub') }
+  expect(text(bandRows(withHelper({ hub: HUB() }), off, 300))).not.toContain('hub ')
+})
+
+test('hub cell: drawn in autopilot-on mode too', async () => {
+  expect(text(bandRows(withHelper({ autopilot: AP, hub: HUB() }, HELPER_AP), NOCI, 300))).toContain('hub 12 open')
+})
+
+test('hub cell: other cells are unchanged when it is absent (same band as a helper without the key)', async () => {
+  const without = bandRows(withHelper({ hub: null }), NOCI, 200)
+  const key = parseHelper(JSON.stringify(BASE))!
+  expect(key.hub).toBeNull()
+  expect(text(bandRows(withHelper({}), NOCI, 200))).toBe(text(without))
+})
+
+test('hub cell: parseHelper keeps a validated hub object and hides anything unusable', async () => {
+  const p = (x: unknown) => parseHelper(JSON.stringify({ ...BASE, hub: x }))!.hub
+  expect(p(HUB())).toEqual(HUB())
+  expect(p({ ...HUB(), pins: 99 })!.pins).toBe(12) // pins never above open
+  expect(p({ ...HUB(), top: { repo: 'a b', id: 'T20261203-000001', title: 'x' } })!.top).toBeNull() // odd repo: no top
+  expect(p({ ...HUB(), top: { repo: 'alpha', id: 'nope', title: 'x' } })!.top).toBeNull()
+  expect(p({ ...HUB(), pins: 0 })!.top).toBeNull()
+  expect(p(HUB({ top: { repo: 'alpha', id: 'T20261203-000001', title: 'a\u001b[31mb' } }))!.top!.title).toBe('a [31mb')
+  for (const bad of [null, 'x', 5, [], {}, { hub: 'ok' }, { hub: 'a b', open: 1, pins: 0 }, { hub: 'ok', open: -1, pins: 0 }, { hub: 'ok', open: 'x', pins: 0 }]) expect(p(bad)).toBeNull()
+  expect(parseHelper(JSON.stringify(BASE))!.hub).toBeNull() // an older helper has no hub key
+})
+
+test('hub details: one HUB row with the hub name, counts and the top pin title', async () => {
+  const snap = withHelper({ hub: HUB() }) as any
+  const l = detailRows(snap, NOCI, 200, DETAIL_NOW).map(r => r.map(x => x.text).join(''))
+  expect(l.some(x => x.includes('HUB') && x.includes('hub acme-hub · 12 open tasks · 3 pins · top alpha:T20261203-000001 alpha third'))).toBe(true)
+  expect(detailRows(withHelper({ hub: null }) as any, NOCI, 200, DETAIL_NOW).some(r => r.map(x => x.text).join('').includes('HUB'))).toBe(false)
 })

@@ -64,6 +64,10 @@ Background jobs from the job ledger: green `READY` = no job is running, yellow `
 
 Where `dev/TODO/queue.md` stands: `queue 44 = 30r 6w 3x` = 30 ready to take, 6 waiting on deps (an open task named in `depends_on`, or the legacy `Blocked by`), 3 epics. `2c` claimed by another session and `1h` needs a human (an external `depends_on` entry such as `owner-decision` or `person:<alias>`) appear only when above 0. `/hud details` also shows the claimed task's dependency chain on the CLONE row: `chain T1 -> T2 -> T3 (depth 2)`. Tasks the autopilot holds are not counted here: the AUTOPILOT row in `/hud details` shows `2 held by autopilot`. Narrow: it shrinks to `queue 30/44`. Read from the default branch on origin (no checkout), or from the working tree with `queue.source`. No `queue.md`, no cell. Switch: `queue`.
 
+## hub
+
+The hub repo at a glance: `hub 12 open · 3 pins · top alpha:T20261203-000001` = open tasks across the hub's members, how many pins name an open task, and the first pin. Narrow: `hub 12 open · 3 pins`, `hub 12 · 3 pins`, `hub 12`. Drawn only when a hub is configured: env `CCXP_HUB_REPO`, `git config ccxp.hubRepo` (`owner/repo`), or this repo itself when its default branch carries `dev/HUB.md`; the hub's clone must be registered (`/repo scan`). Numbers come from a cache refreshed in the background (about every 5 minutes), so the first render after a start shows no cell and the render never waits. No hub, no clone or no data: no cell. `/hud details` adds a HUB row with the top pin's title. Change pins with `/pin`. Switch: `hub`.
+
 ## nightly
 
 The nightly build at a glance: `nightly +-++.-+ · 30d: 16✓ 14✗`. One character per UTC day, oldest to newest, last = today: `+` every nightly that day succeeded, `-` at least one failed or timed out, `.` no finished run. `30d` counts green and red days over 30 days. Source: `gh run list` for the `Nightly Orchestrator` workflow (scheduled runs), cached 30 minutes. No access or no data: no cell. Switch: `nightly`.

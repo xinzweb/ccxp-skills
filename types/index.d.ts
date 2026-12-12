@@ -2,7 +2,7 @@
 // contract must be self-contained, so the shared shapes are defined here and the
 // module's files import them from '../types'.
 
-export type Field = 'repo' | 'branch' | 'task' | 'ap' | 'ctx' | 'jobs' | 'ci' | 'rate' | 'lastat' | 'ver' | 'queue' | 'nightly' | 'rca' | 'issues' | 'kpi' | 'bus'
+export type Field = 'repo' | 'branch' | 'task' | 'ap' | 'ctx' | 'jobs' | 'ci' | 'rate' | 'lastat' | 'ver' | 'queue' | 'nightly' | 'rca' | 'hub' | 'issues' | 'kpi' | 'bus'
 
 /** Which CI run the band shows; unset (undefined) means no CI segment. */
 export type CiConfig = {
@@ -211,6 +211,18 @@ export type Rca = {
   items: { ts: string; run: string; workflow: string; state: RcaState; age: number }[]
 }
 
+/** The hub cell (hud-hub.sh, from a cache the helper refreshes detached): open tasks across the hub's members, pins, and the first pin. */
+export type Hub = {
+  /** The hub repo's name. */
+  hub: string
+  /** Open tasks across the members. */
+  open: number
+  /** Pins that name an open task; never above `open`. */
+  pins: number
+  /** The first of those pins, null when there is none. */
+  top: { repo: string; id: string; title: string } | null
+}
+
 /** One weekly-trend line (hud-trend.sh): `short` for the band, `full` for details. Only the helper's text is ever drawn. */
 export type TrendRow = { key: 'queue' | 'support' | 'ap'; label: string; short: string; full: string }
 export type Trend = { rows: TrendRow[] }
@@ -315,6 +327,8 @@ export type HelperData = {
   kpi: Kpi | null
   /** RCA progress of the Slack failure alerts (local alert-state file); null when there is nothing to show. */
   rca: Rca | null
+  /** Hub overview (open tasks across members, pins, top pin); null when no hub is configured or nothing is cached yet. */
+  hub: Hub | null
   /** Customer-issue stats; null when not configured or unknown. */
   issues: Issues | null
   /** Weekly trend lines (cached by the helper); null or absent when off or unknown. */

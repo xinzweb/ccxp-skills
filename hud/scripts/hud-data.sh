@@ -33,6 +33,7 @@
 #    "nightly": null | {"red","green"?,"strip"},   # SynxDB nightly: red and green days in the last 30 UTC days + last-7-days strip (+ - .), cached 30 min (hud-nightly.sh)
 #    "kpi": null | {"at","ci_green"?,"backlog"?,"ttfr_h"?,"ttr_h"?},   # ops KPIs from the repo's ccxp-kpi file in the profile dir (hud-kpi.sh): null when the file is missing, unreadable or older than 2 days
 #    "rca": null | {"done","total","unhandled","items":[{"ts","run","workflow","state","age"}]},   # RCA progress of the Slack failure alerts of the last 7 days, from the local alert-state file (alerts-due.sh list; hud-rca.sh): total/done counts, unhandled = reported|unhandled older than stdin `rca_grace_minutes` (default 30), items newest first (max 20; age in minutes); null when there is no alert line; local file only, no Slack or network
+#    "hub": null | {"hub","open","pins","top"},   # hub cell (hud-hub.sh): open tasks across the members of the hub repo (git config ccxp.hubRepo / CCXP_HUB_REPO, or this repo when its origin default branch carries dev/HUB.md), the pins that name an open task, and the first one as top = null | {"repo","id","title"}; answered from a cache (default 5 min), detached refresh, no network or todo-hub run on a render; null when no hub is configured or nothing is cached yet
 #    "issues": null | {"open","undelivered","hwm"?: {"d180","d30","d7"}},   # opt-in customer-issue stats (stdin `issues` {repo,gh_config_dir?}); cached 15 min, detached refresh (hud-issues.sh)
 #    "trend": null | {"rows":[{"key","label","short","full"}]},   # weekly trend one-liners for queue / support / AP (hud-trend.sh): Monday-aligned UTC weeks, stock + flow + sparkline; answered from a cache (default 10 min), detached refresh, no network on a render; null when off (stdin `show_trend` false) or nothing is known
 #    "bus": null | {"setup","name","label","profile","owner","clash","unread","from","sent","received","window_days","truncated","address","sessions","others"},   # cross-account bus: setup, this session's agent name, who holds the name, counts of notes sent and received in the retention window, unread (live), other agents; local files only, counts and names (hud-bus.sh, _bus/bus.sh info --json); null when off or not set up for this profile
@@ -71,6 +72,8 @@ _HD_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$_HD_DIR/hud-trend.sh"
 # shellcheck source=hud-rca.sh
 . "$_HD_DIR/hud-rca.sh"
+# shellcheck source=hud-hub.sh
+. "$_HD_DIR/hud-hub.sh"
 
 hud-data() {
   local input cwd session_id ci_cfg ci_ttl show_version queue_source
@@ -169,6 +172,10 @@ hud-data() {
   rca=$(hud-rca-json "$rca_grace" 2>/dev/null) || rca="null"
   [ -n "$rca" ] || rca="null"
 
+  local hub
+  hub=$(hud-hub-json "$repo_root" 2>/dev/null) || hub="null"
+  [ -n "$hub" ] || hub="null"
+
   local issues="null" issues_repo issues_gh
   issues_repo=$(printf '%s' "$input" | jq -r '.issues.repo // empty | strings' 2>/dev/null) || issues_repo=""
   issues_gh=$(printf '%s' "$input" | jq -r '.issues.gh_config_dir // empty | strings' 2>/dev/null) || issues_gh=""
@@ -196,7 +203,7 @@ hud-data() {
   jq -n -c \
     --arg task_id "$task_id" --arg task_title "$task_title" \
     --arg branch "$branch" --arg worktree "$worktree" --arg cwd "$cwd" --arg slug "$slug" --arg top "$top" \
-    --arg head "$head" --arg dirty "$dirty" --arg gh_account "$gh_account" --arg rec "$rec" --argjson apstats "$ap_stats" --argjson apconfig "$ap_config" --argjson ledger "$ledger" --argjson session "$session" --argjson queue "$queue" --argjson chain "$chain" --argjson ci "$ci" --argjson kpi "$kpi" --argjson bus "$bus" --argjson nightly "$nightly" --argjson rca "$rca" --argjson issues "$issues" --argjson trend "$trend" --argjson plugin "$plugin" --argjson behind "$behind" --arg repo "$repo_name" --arg active_repo "$active_name" --argjson last_input_at "$last_input_at" '
+    --arg head "$head" --arg dirty "$dirty" --arg gh_account "$gh_account" --arg rec "$rec" --argjson apstats "$ap_stats" --argjson apconfig "$ap_config" --argjson ledger "$ledger" --argjson session "$session" --argjson queue "$queue" --argjson chain "$chain" --argjson ci "$ci" --argjson kpi "$kpi" --argjson bus "$bus" --argjson nightly "$nightly" --argjson rca "$rca" --argjson hub "$hub" --argjson issues "$issues" --argjson trend "$trend" --argjson plugin "$plugin" --argjson behind "$behind" --arg repo "$repo_name" --arg active_repo "$active_name" --argjson last_input_at "$last_input_at" '
     ($rec | split("\u001f")) as $f
     | {repo: $repo, task_id: $task_id, task_title: $task_title, chain: $chain, branch: $branch, worktree: $worktree,
        cwd: $cwd, repo_slug: (if $slug == "" then null else $slug end),
@@ -212,7 +219,7 @@ hud-data() {
          stuck_reason: $f[8], stop_reason: $f[9], merged: (($f[10] // "0") | tonumber? // 0),
          next_wake_at: (($f[11] // "") | tonumber? // 0),
          busy: (($f[12] // "") == "1"), current_task: ($f[13] // ""), busy_slots: (($f[14] // "") | tonumber? // 0), busy_routine: (($f[15] // "") | tonumber? // 0), stats: $apstats} end),
-       ap_config: $apconfig, ledger: $ledger, queue: $queue, ci: $ci, nightly: $nightly, kpi: $kpi, rca: $rca, issues: $issues, trend: $trend, bus: $bus, plugin: $plugin, behind: $behind,
+       ap_config: $apconfig, ledger: $ledger, queue: $queue, ci: $ci, nightly: $nightly, kpi: $kpi, rca: $rca, hub: $hub, issues: $issues, trend: $trend, bus: $bus, plugin: $plugin, behind: $behind,
        last_input_at: $last_input_at}
       + (if $session then {session: {label: $session.label, others: $session.others, other_labels: $session.other_labels}} else {} end)'
 }
