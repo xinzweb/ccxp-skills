@@ -565,8 +565,9 @@ sl-queue-materialize() {
 #   claimed   `claimed_by:` set to a clone other than this one / the autopilot clone
 #   ready     everything else: what the autopilot can take
 #             (An old state file's `visits` / `parked` keys are ignored: the park path is retired.)
-#   needs     (extra, not a bucket) = queued tasks whose frontmatter has a non-empty `needs:` (a human-only condition:
-#             owner decision, vpn, person:, ext:). It is never counted as waiting on deps; a task can be in a bucket and in needs.
+#   needs     (extra, not a bucket) = queued tasks with an external `depends_on:` entry (any entry that is not a task id: human,
+#             vpn, owner-decision, person:, ext:; d101) or a legacy non-empty `needs:` (read until dropped). It is never counted as
+#             waiting on deps by itself; a task can be in a bucket and in needs.
 #   apholds   (extra, not a bucket) = the number of keys of the state file's `.holds` object (task id -> hold),
 #             counted whatever the autopilot status; no task text is read. Absent file/key or a non-object is 0.
 # autopilot state (dev/.autopilot-state.json) is read only while status is on|paused, for its
@@ -616,13 +617,14 @@ _sl-queue-json() {
   local info=""
   if [ "${#files[@]}" -gt 0 ]; then
     info=$(awk '
+      function ext(v,   a, m, i, t) { sub(/^[ \t]*-/, "", v); gsub(/[][]/, "", v); m = split(v, a, ","); for (i = 1; i <= m; i++) { t = a[i]; gsub(/^[ \t"\x27]+|[ \t"\x27]+$/, "", t); if (t != "" && t != "null" && t != "~" && t !~ /^T[0-9]+-[0-9]+$/) needs = 1 } }
       function flush() { if (id != "") printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", id, status, claimed, title, kids, deps, needs; id = "" }
       FNR == 1 { flush(); n = 0; status = claimed = title = deps = ""; kids = 0; indep = 0; needs = 0; inneeds = 0
         id = FILENAME; sub(/^.*\//, "", id); if (match(id, /^T[0-9]+-[0-9]+/)) id = substr(id, RSTART, RLENGTH); else id = "" }
       /\r$/ { sub(/\r$/, "") }
       $0 == "---" && n < 2 { n++; next }
-      n == 1 && /^depends_on:/ { indep = 1; v = $0; sub(/#.*$/, "", v); deps = deps " " v; next }
-      n == 1 && indep && /^[ \t]*-/ { v = $0; sub(/#.*$/, "", v); deps = deps " " v; next }
+      n == 1 && /^depends_on:/ { indep = 1; v = $0; sub(/#.*$/, "", v); deps = deps " " v; sub(/^depends_on:/, "", v); ext(v); next }
+      n == 1 && indep && /^[ \t]*-/ { v = $0; sub(/#.*$/, "", v); deps = deps " " v; ext(v); next }
       n == 1 && indep && /^[ \t]*(#.*)?$/ { next }
       n == 1 && indep { indep = 0 }
       n == 1 && /^needs:/ { inneeds = 1; v = $0; sub(/^needs:/, "", v); sub(/#.*$/, "", v); gsub(/[][ \t"\x27]/, "", v); if (v != "" && v != "null" && v != "~") needs = 1; next }

@@ -62,7 +62,7 @@ Background jobs from the job ledger: green `READY` = no job is running, yellow `
 
 ## queue
 
-Where `dev/TODO/queue.md` stands: `queue 44 = 30r 6w 3x` = 30 ready to take, 6 waiting on deps (an open task named in `depends_on`, or the legacy `Blocked by`), 3 epics. `2c` claimed by another session and `1h` needs a human (`needs:` set) appear only when above 0. `/hud details` also shows the claimed task's dependency chain on the CLONE row: `chain T1 -> T2 -> T3 (depth 2)`. Tasks the autopilot holds are not counted here: the AUTOPILOT row in `/hud details` shows `2 held by autopilot`. Narrow: it shrinks to `queue 30/44`. Read from the default branch on origin (no checkout), or from the working tree with `queue.source`. No `queue.md`, no cell. Switch: `queue`.
+Where `dev/TODO/queue.md` stands: `queue 44 = 30r 6w 3x` = 30 ready to take, 6 waiting on deps (an open task named in `depends_on`, or the legacy `Blocked by`), 3 epics. `2c` claimed by another session and `1h` needs a human (an external `depends_on` entry such as `owner-decision` or `person:<alias>`) appear only when above 0. `/hud details` also shows the claimed task's dependency chain on the CLONE row: `chain T1 -> T2 -> T3 (depth 2)`. Tasks the autopilot holds are not counted here: the AUTOPILOT row in `/hud details` shows `2 held by autopilot`. Narrow: it shrinks to `queue 30/44`. Read from the default branch on origin (no checkout), or from the working tree with `queue.source`. No `queue.md`, no cell. Switch: `queue`.
 
 ## nightly
 
