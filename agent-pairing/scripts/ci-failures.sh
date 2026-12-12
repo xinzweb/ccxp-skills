@@ -33,11 +33,11 @@ function cf-handled() {
   [ -d "$ctx" ] && grep -rqwF -- "$id" "$ctx" 2>/dev/null && return 0
   [ -r "$led" ] && grep -qwF -- "$id" "$led" 2>/dev/null && return 0
   [ -n "$todo" ] && [ -d "$todo" ] && grep -rqwF -- "$id" "$todo" 2>/dev/null && return 0
-  if [ -d "$ctx" ] && [ -n "$wf" ] && [ -n "$day" ]; then
+  if [ -d "$ctx" ] && [ "$wf" != "-" ] && [ "$day" != "-" ]; then
     local f
     for f in "$ctx"/*; do
       [ -f "$f" ] || continue
-      grep -qF -- "$wf" "$f" && grep -qF -- "$day" "$f" && return 0
+      grep -F -- "$day" "$f" | grep -qwF -- "$wf" && return 0
     done
   fi
   return 1
@@ -57,9 +57,9 @@ function cf-plan() {
     (if type == "array" then . else [] end)
     | map(select(.event != "pull_request" and .event != "pull_request_target"
         and (.headBranch == $b or .event == "schedule" or .event == "release"
-             or ((.headBranch // "") | test("^v?[0-9]+(\\.[0-9]+)+"))))) 
+             or ((.headBranch // "") | test("^v?[0-9]+(\\.[0-9]+)+$"))))) 
     | sort_by(.createdAt)[]
-    | [(.databaseId | tostring), (.workflowName // "-"), ((.createdAt // "")[0:10]), (.url // "-")] | @tsv' |
+    | [(.databaseId | tostring), (.workflowName // "-"), ((.createdAt // "")[0:10]), (.url // "-")] | map(if . == "" then "-" else . end) | @tsv' |
     while IFS=$'\t' read -r id wf day url; do
       cf-handled "$id" "$wf" "$day" "$todo" && continue
       if [ "$n" -lt "$cap" ]; then printf 'dispatch\t%s\t%s\t%s\n' "$id" "$wf" "$url"; else printf 'next\t%s\t%s\t%s\n' "$id" "$wf" "$url"; fi

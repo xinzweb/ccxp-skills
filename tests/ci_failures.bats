@@ -86,3 +86,13 @@ J
   run bash "$CF"
   [ "$status" -eq 2 ]
 }
+
+@test "workflow plus date must share a line; a tag-like feature branch is not a tag; empty fields do not shift columns" {
+  printf 'CI failure job\nunrelated 2026-12-01\n' >"$CLAUDE_CONFIG_DIR/ccxp-context/r3.md"
+  run bash "$CF" plan <"$RUNS"
+  [ "$(cut -f2 <<<"$output" | head -1)" = 101 ]
+  run bash "$CF" plan <<<'[{"databaseId":7,"workflowName":"X","event":"push","headBranch":"1.0-hotfix","createdAt":"2026-12-01T00:00:00Z","url":"u"}]'
+  [ -z "$output" ]
+  run bash "$CF" plan <<<'[{"databaseId":8,"workflowName":"","event":"schedule","headBranch":"main","createdAt":"","url":"u8"}]'
+  [ "$output" = "$(printf 'dispatch\t8\t-\tu8')" ]
+}
