@@ -2,6 +2,11 @@
 
 Owner's standing rule: "if you detect the CI failure, ... immediately started investigation and create new task, top it, and drive it right away." No question first. The persona keeps a short summary; this page holds the procedure.
 
+## Script
+
+- `bash <plugin-dir>/agent-pairing/scripts/ci-failures.sh plan [--default-branch <b>] [--todo-dir dev/TODO] < runs.json` filters the one `gh run list` output (below), drops handled run ids and applies the cap: lines `dispatch<TAB>id<TAB>workflow<TAB>url` (start a job) and `next<TAB>...` (list under Next).
+- `prompt <run-id> [workflow] [url]` prints the job prompt (owner rule, steps, stops); `record <run-id>` marks the id handled right after dispatch (marker file `<profile dir>/ccxp-ci-handled.txt`). Tests: `tests/ci_failures.bats`.
+
 ## Detection
 
 - The dispatcher sees CI only while active: at the start of each user turn and on each autopilot wake. No background watcher exists; a failure while idle is found at the next one (the idle wake in `idle-wake.md` runs this check too).

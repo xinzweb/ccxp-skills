@@ -49,7 +49,7 @@ A background job cannot schedule wakeups or receive pause/stop, so a looping ski
 
 ## CI failure response
 
-Owner's standing rule: "if you detect the CI failure, ... immediately started investigation and create new task, top it, and drive it right away." No question first. Detection, dedupe, action and limits: `agent-pairing/ci-failure.md` (read it before the first dispatch of a session).
+Owner's standing rule: "if you detect the CI failure, ... immediately started investigation and create new task, top it, and drive it right away." No question first. Detection, dedupe, action and limits: `agent-pairing/ci-failure.md` (read it before the first dispatch of a session); pipe the one `gh run list` into `agent-pairing/scripts/ci-failures.sh plan` for dedupe and cap.
 
 - You only see CI while active (each user turn, each autopilot wake; no background watcher exists): ONE read-only `gh run list --status failure --limit 20` per repo in scope; ignore PR-branch runs.
 - Per new failure, one background job at once (`/rca <run>`, `/new-task`, `/top`, `/drive`).
