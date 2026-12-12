@@ -58,6 +58,29 @@ _gh_repo_slug() {
     -e 's|\.git$||'
 }
 
+# Slug of the repo the command targets: `-R X` / `--repo X` / `--repo=X` in
+# argv (scanning stops at `--`), else $GH_REPO, else $PWD's origin
+# (T20261211-106051). HOST/OWNER/REPO loses the host. Prints nothing and
+# returns 1 when neither flag nor GH_REPO names a repo, so the caller falls
+# back to origin and the no-flag path is unchanged. Never prints a token.
+_gh_target_slug() {
+  local slug="" a
+  while [[ $# -gt 0 ]]; do
+    a="$1"; shift
+    case "$a" in
+      --) break ;;
+      -R|--repo) slug="${1:-}"; break ;;
+      --repo=*) slug="${a#--repo=}"; break ;;
+      -R?*) slug="${a#-R}"; break ;;
+    esac
+  done
+  [[ -z "$slug" ]] && slug="${GH_REPO:-}"
+  [[ -n "$slug" ]] || return 1
+  slug="${slug%.git}"
+  [[ "$slug" == */*/* ]] && slug="${slug#*/}"
+  printf '%s' "$slug"
+}
+
 _gh_list_accounts() {
   # Parse `gh auth status` for "Logged in to github.com account <name> (...)".
   # The status output is on stderr in some gh versions, hence 2>&1.
@@ -175,8 +198,9 @@ _gh_go_shim() {
 main() {
   _gh_go_shim gh "$@"
   local slug user tok status errfile
-  slug="$(_gh_repo_slug)" || _gh_die "no github 'origin' remote in $PWD"
-  [[ -n "$slug" && "$slug" == */* ]] || _gh_die "could not parse owner/repo from origin URL"
+  slug="$(_gh_target_slug "$@")" \
+    || slug="$(_gh_repo_slug)" || _gh_die "no github 'origin' remote in $PWD"
+  [[ -n "$slug" && "$slug" == */* ]] || _gh_die "could not parse owner/repo from the target repo"
   user="$(_gh_pick_account "$slug")" \
     || _gh_die "no authenticated gh account has access to $slug (try: gh auth login)"
   tok="$(_gh_token_for "$user")" || _gh_die "could not read token for account $user"

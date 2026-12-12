@@ -1,11 +1,11 @@
 ---
-status: In Progress
+status: Done
 estimation: 2
 type: bug
 source: T20261021-164802 Part A review (2026-12-11)
 related: T20261021-164802, T20261016-278922
-claimed_by: cc1-9f320372:cfee2880697ef807
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-12-07
 ---
 
@@ -27,11 +27,24 @@ scheduled: 2026-12-07
 
 ## Test plan
 
-- [ ] `tests/gh.bats`: `-R`, `--repo`, `--repo=`, `GH_REPO`, host-prefixed slug each pick the account for that slug (fake gh), and the cache entry is keyed on it.
-- [ ] Same checks run from a non-repo cwd.
-- [ ] No flag: behavior unchanged (existing tests stay green).
+- [x] `tests/gh.bats`: `-R`, `--repo`, `--repo=`, `GH_REPO`, host-prefixed slug each pick the account for that slug (fake gh), and the cache entry is keyed on it.
+- [x] Same checks run from a non-repo cwd.
+- [x] No flag: behavior unchanged (existing tests stay green).
 
 ## Done criteria
 
-- [ ] Account is chosen for the `-R/--repo/GH_REPO` target: `tests/gh.bats` new cases.
-- [ ] Works with no `origin`: `tests/gh.bats` non-repo case.
+- [x] Account is chosen for the `-R/--repo/GH_REPO` target: `tests/gh.bats` new cases.
+- [x] Works with no `origin`: `tests/gh.bats` non-repo case.
+
+## Closed (2026-12-12)
+
+- Shipped: `_gh_target_slug` in `_gh/gh.sh` (`-R`, `-Rslug`, `--repo`, `--repo=`, then `GH_REPO`, then `origin`; stops at `--`; host prefix stripped); `main()` skips the `origin` requirement when a target is named. Tests: `tests/gh.bats` cases 20-28.
+- Not changed: `_gh/git.sh` (no repo flag in `git`), the opt-in Go path, and `api repos/OWNER/REPO` positional endpoints (the task's optional follow-up).
+- Quality probe: skipped (no scanner on this clone).
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no — tests written with the change, same commit
+- Verification (`ccxp-skills:verification-before-completion`): yes — `tests/gh.bats` 28/28, `gh-wrapper-usage`, `gh-wrapper-shebang-invocation` green
+- Diagnosing bugs: no
+- Receiving code review: see PR
