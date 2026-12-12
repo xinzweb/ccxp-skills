@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # migrate.sh — move a task file from one repo's dev/TODO/ to another's
-# (T20260827-201400). See migrate-task/SKILL.md for the full design.
+# (T20260827-201400). See task/verbs/migrate.md for the full design.
 #
 # All mutating git/gh work runs against fresh /tmp clones — never the
 # caller's interactive sibling clones (T20260629-332546's
@@ -222,7 +222,7 @@ mt-land-in-clone() {
   [ -f "$repo/dev/TODO/queue.md" ] || : > "$repo/dev/TODO/queue.md"
   mt-queue-insert "$repo/dev/TODO/queue.md" "$task_id" "$slug" "$title" "$target_blocks" || return 13
   git -C "$repo" add dev/TODO || return 13
-  if ! git -C "$repo" commit -q -m "docs(tasks): migrate in ${task_id}" -m "Moved from another repo via /migrate-task." ; then
+  if ! git -C "$repo" commit -q -m "docs(tasks): migrate in ${task_id}" -m "Moved from another repo via /task migrate." ; then
     echo "migrate-task: commit failed in the target clone (git identity configured?)" >&2
     return 13
   fi
@@ -232,7 +232,7 @@ mt-land-in-clone() {
   fi
   if ! pr_url="$(cd "$repo" && gh pr create --head "$branch" \
       --title "docs(tasks): migrate in ${task_id}" \
-      --body "Adds ${task_id} (${title}) to dev/TODO/ and queue.md, migrated via /migrate-task.")"; then
+      --body "Adds ${task_id} (${title}) to dev/TODO/ and queue.md, migrated via /task migrate.")"; then
     echo "migrate-task: branch $branch pushed but 'gh pr create' failed — open the PR by hand" >&2
     return 13
   fi
