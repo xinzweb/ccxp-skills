@@ -92,7 +92,7 @@ function session_records() {
   for f in "$dir"/*.json; do
     [[ -f "$f" ]] || continue
     jq -r --arg f "$f" --arg u "$SESSION_US" \
-      '[$f, (.session // ""), (.pid // 0 | tostring), (.pid_start // ""), (.repo // ""), (.label // ""), (.cwd // ""), (.last_seen_ts // 0 | tostring)] | join($u)' \
+      'def c: tostring | gsub("[\\n\\r\\t\u001f]"; " "); [$f, (.session // "" | c), (.pid // 0 | c), (.pid_start // "" | c), (.repo // "" | c), (.label // "" | c), (.cwd // "" | c), (.last_seen_ts // 0 | c)] | join($u)' \
       "$f" 2>/dev/null
   done
 }
@@ -110,7 +110,7 @@ function session_sweep() {
   dir="$(session_dir)" || return 0
   now="$(date +%s)"
   while IFS="$SESSION_US" read -r f s pid ps repo label cwd ts; do
-    [[ -n "$f" ]] || continue
+    [[ "$f" == "$dir"/*.json ]] || continue
     session_live "$pid" "$ps" && continue
     [[ "$ts" =~ ^[0-9]+$ ]] || ts=0
     if [[ $((now - ts)) -gt $((days * 86400)) ]]; then rm -f "$f" && n=$((n + 1)); fi
@@ -190,11 +190,13 @@ function session_touch() {
     [[ -z "${SESS_CWD:-}" && -n "$HOOK_JSON" ]] && SESS_CWD="$(jq -r '.cwd // empty' <<<"$HOOK_JSON" 2>/dev/null)"
   fi
   [[ -n "$pid" ]] || pid="$(session_claude_pid)"
-  [[ -n "$pid" ]] || pid="$PPID"
-  [[ -n "$sid" ]] || sid="pid-$pid"
+  [[ -n "$sid" ]] || sid="pid-${pid:-$PPID}"
   sid="$(session_safe_id "$sid")" || return 0
   f="$dir/$sid.json"
   cur="$(jq -r '.pid // empty' "$f" 2>/dev/null)" || cur=""
+  # no claude ancestor found: keep a known live record instead of re-registering under a short-lived shell pid
+  [[ -n "$pid" ]] || { session_pid_alive "$cur" && pid="$cur"; }
+  [[ -n "$pid" ]] || pid="$PPID"
   if [[ -f "$f" && "$cur" == "$pid" ]]; then
     json="$(jq --arg now "$(session_iso)" --argjson ts "$(date +%s)" '.last_seen = $now | .last_seen_ts = $ts' "$f" 2>/dev/null)" || return 0
     [[ -n "$json" ]] && session_write "$f" "$json"
