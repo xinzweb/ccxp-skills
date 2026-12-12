@@ -279,22 +279,26 @@ function sw_strike() { # <path> <blocker> <suffix>: strike `## Dependencies` lin
 # Nothing else in the file changes, the status included.
 function sw_drop_dep() { # <path> <dep>
   SW_ID="$2" awk '
-    function flush(   n, i, k, rest, parts, keep, out, items) {
+    function isdrop(l,   t) { t = l; sub(/[ \t]*#.*$/, "", t); gsub(/^[ \t]*-[ \t]*|[ \t\r]+$/, "", t); gsub(/^["\x27]|["\x27]$/, "", t); return t == ENVIRON["SW_ID"] }
+    function flush(   n, i, k, rest, parts, out, items, c) {
       if (!inb) return
-      inb = 0; items = 0; out = ""
-      rest = key; sub(/^depends_on:[ \t]*/, "", rest); sub(/[ \t]+#.*$/, "", rest)
+      inb = 0; items = 0; out = ""; c = ""
+      rest = key; sub(/^depends_on:[ \t]*/, "", rest)
+      if (match(rest, /[ \t]+#.*$/)) { c = substr(rest, RSTART); rest = substr(rest, 1, RSTART - 1) }
+      sub(/\r$/, "", rest)
       if (rest ~ /^\[/) {
         gsub(/^\[|\][ \t]*$/, "", rest); n = split(rest, parts, ",")
         for (i = 1; i <= n; i++) { k = parts[i]; gsub(/^[ \t]+|[ \t]+$/, "", k); if (k != "" && k != ENVIRON["SW_ID"]) { out = out (out == "" ? "" : ", ") k; items++ } }
-        if (items > 0) print "depends_on: [" out "]"
-        for (i = 1; i <= nb; i++) if (blk[i] ~ /^[ \t]*-/ && index(blk[i], ENVIRON["SW_ID"]) == 0) { print blk[i]; items++ }
+        for (i = 1; i <= nb; i++) if (blk[i] ~ /^[ \t]*-/ && !isdrop(blk[i])) items++
+        if (items == 0) return
+        if (out != "") print "depends_on: [" out "]" c; else print "depends_on:" c
+        for (i = 1; i <= nb; i++) if (!isdrop(blk[i]) || blk[i] !~ /^[ \t]*-/) print blk[i]
         return
       }
-      keep = 0
-      for (i = 1; i <= nb; i++) if (blk[i] ~ /^[ \t]*-/ && index(blk[i], ENVIRON["SW_ID"]) == 0) keep++
-      if (keep == 0) return
+      for (i = 1; i <= nb; i++) if (blk[i] ~ /^[ \t]*-/ && !isdrop(blk[i])) items++
+      if (items == 0) return
       print key
-      for (i = 1; i <= nb; i++) if (!(blk[i] ~ /^[ \t]*-/ && index(blk[i], ENVIRON["SW_ID"]))) print blk[i]
+      for (i = 1; i <= nb; i++) if (!(blk[i] ~ /^[ \t]*-/ && isdrop(blk[i]))) print blk[i]
     }
     NR == 1 && $0 == "---" { fm = 1; print; next }
     fm && $0 == "---" { flush(); fm = 0; print; next }
