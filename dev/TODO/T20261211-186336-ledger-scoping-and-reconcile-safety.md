@@ -1,11 +1,14 @@
 ---
-status: Open
+status: In Progress
 estimation: 2
 type: feature
 source: Owner answer n179 2026-12-11 (all recommended); sub-task 3 of T20261211-307689
 related: T20261211-307689, T20261211-135660
 depends_on: [T20261211-599533, T20261211-226150]
 description: Ledger scoping (schema 5) and reconcile safety
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261211-186336: Ledger scoping (schema 5) and reconcile safety
