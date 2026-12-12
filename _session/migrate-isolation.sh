@@ -279,8 +279,8 @@ function mig_assignments() {
 
 # mig_build_slot <slot> <verbatim 0|1> <base-json>: the slot ledger JSON on stdout
 function mig_build_slot() {
-  jq -c --arg S "$1" --argjson verb "$2" --argjson L "$MIG_LJ" --argjson A "$MIG_ASG" --arg now "$(session_iso)" '
-    . as $base
+  jq -c --arg S "$1" --argjson verb "$2" --slurpfile LA "$MIG_LEG" --argjson A "$MIG_ASG" --arg now "$(session_iso)" '
+    $LA[0] as $L | . as $base
     | def mine($k): ($A[$k] // "") == $S;
     def strip: del(.session, .session_label);
     def num($s): ($s | ltrimstr("n") | ltrimstr("r") | ltrimstr("k") | ltrimstr("s") | tonumber? // 0);
@@ -411,7 +411,7 @@ function mig_apply_locked() {
     mig_err "$MIG_MISSING unplaced row(s) have no answer; fill in the slot: fields of $MIG_REVIEW (a label or skip), then re-run --apply"
     return 3
   fi
-  MIG_LJ="$(jq -c . "$MIG_LEG")" || { mig_err "cannot read $MIG_LEG"; return 3; }
+  jq -e . "$MIG_LEG" >/dev/null 2>&1 || { mig_err "cannot read $MIG_LEG"; return 3; }
   MIG_SKIPPED="$(printf '%s' "$MIG_PLAN" | awk -F"$MIG_US" 'NF >= 7' | wc -l | tr -d ' ')"
   slots="$(jq -r '[.[]] | unique | .[]' <<<"$MIG_ASG")"
   MIG_SKIPPED=$(( MIG_SKIPPED - $(jq 'length' <<<"$MIG_ASG") ))
@@ -422,14 +422,17 @@ function mig_apply_locked() {
     cnt="$(jq --arg s "$slot" '[.[] | select(. == $s)] | length' <<<"$MIG_ASG")"
     if [[ "$cnt" -gt "$best" ]]; then best="$cnt"; keeper="$slot"; fi
   done <<<"$slots"
-  ts="$(date -u +%Y%m%dT%H%M%SZ)"; day="$(date -u +%Y%m%d)"
+  ts="$(date -u +%Y%m%dT%H%M%SZ)"; day="$(date -u +%Y%m%d)"; MIG_TS="$ts"
+  # an interrupt between the first slot file and the flag puts the slot files back too (no duplicate rows on a re-run)
+  trap 'mig_abort "$MIG_TS"; lock_release "$MIG_LEG.lock"; exit 130' INT TERM
   MIG_BACKUP="$MIG_LEG.bak-$ts-$$"
   cp -p "$MIG_LEG" "$MIG_BACKUP" || { mig_err "cannot back up $MIG_LEG"; return 1; }
   while IFS= read -r slot; do
     slotdir="$MIG_SD/$slot"; slotf="$slotdir/ledger.json"
     ( umask 077; mkdir -p "$slotdir" ) 2>/dev/null || { mig_fail "$ts" "cannot create $slotdir"; return 1; }
     base='{}'; verb=0
-    if [[ -s "$slotf" ]] && jq -e 'type == "object"' "$slotf" >/dev/null 2>&1; then
+    if [[ -s "$slotf" ]]; then
+      jq -e 'type == "object"' "$slotf" >/dev/null 2>&1 || { mig_fail "$ts" "$slotf exists but is not a ledger (corrupt?); move it aside and re-run"; return 1; }
       base="$(jq -c . "$slotf")"
       cp -p "$slotf" "$slotf.bak-$ts-$$" 2>/dev/null || { mig_fail "$ts" "cannot back up $slotf"; return 1; }
     fi
@@ -456,7 +459,8 @@ function mig_apply_locked() {
   mkdir -p "$MIG_SD" 2>/dev/null
   mig_write_atomic "$MIG_FLAG" "$(mig_flag_json false "$renamed" "$slotsj" "$files")" \
     || { mig_fail "$ts" "cannot write the flag $MIG_FLAG"; return 1; }
-  mig_do_renames "$renamed" || return 1
+  trap - INT TERM
+  mig_do_renames "$renamed" || { mig_err "re-run --apply to finish the renames (the flag says complete:false), after moving away whatever sits at the target name"; return 1; }
   mig_write_atomic "$MIG_FLAG" "$(mig_flag_json true "$renamed" "$slotsj" "$files")"
   echo "migrate-isolation: applied. rows placed per slot: $(jq -r 'to_entries | map(.key + "=" + (.value | tostring)) | join(", ")' <<<"$slotsj"); skipped rows: $MIG_SKIPPED"
   echo "migrate-isolation: backup $MIG_BACKUP; old ledger kept as $(jq -r '.[0].to' <<<"$renamed"); rollback: session.sh migrate-isolation --rollback"
