@@ -1,9 +1,11 @@
 ---
-status: Open
-scheduled: 2026-12-14
+status: In Progress
+scheduled: 2026-12-07
 estimation: 2
 source: T20261124-444596 survey (epic E2)
 description: drive claim-pr.sh: claim branch, release-others, acquire, status-preserve
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
 ---
 
 # T20261211-156876: drive claim-pr.sh: claim branch, release-others, acquire, status-preserve
