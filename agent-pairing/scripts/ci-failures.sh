@@ -20,7 +20,7 @@ set -euo pipefail
 CF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 [ -r "$CF_DIR/../../_session/profile-dir.sh" ] && . "$CF_DIR/../../_session/profile-dir.sh"
 
-function cf-profile() { echo "${CCXP_PROFILE_DIR:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}}"; }
+function cf-profile() { echo "${CCXP_PROFILE_DIR:?no profile dir; set CCXP_CI_MARKER, CCXP_CONTEXT_DIR and CCXP_LEDGER_FILE}"; }
 function cf-marker() { echo "${CCXP_CI_MARKER:-$(cf-profile)/ccxp-ci-handled.txt}"; }
 function cf-ctx() { echo "${CCXP_CONTEXT_DIR:-$(cf-profile)/ccxp-context}"; }
 function cf-ledger() { echo "${CCXP_LEDGER_FILE:-$(cf-profile)/ccxp-ledger.json}"; }
