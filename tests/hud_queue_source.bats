@@ -304,3 +304,11 @@ _dep_world() {
   run _q "$WT"
   [ "$(jq -c '[.total,.needs,.blocked,.ready]' <<<"$output")" = '[4,2,1,3]' ] || { echo "$output"; false; }
 }
+
+@test "needs: an external depends_on entry (flow, list, mixed with a task id) counts as needs a human, a plain task id does not (d101)" {
+  _dep_world
+  _dep_task 1 'depends_on: [owner-decision]\n'; _dep_task 2 'depends_on:\n  - T20260101-000001\n  - ext:vendor reply   # waiting\n'
+  _dep_task 3 'depends_on: [T20260101-000001]\n'; _dep_task 4 'depends_on: [T20260101-000001, person:alex]\n'
+  run _q "$WT"
+  [ "$(jq -c '[.total,.needs,.blocked]' <<<"$output")" = '[4,3,3]' ] || { echo "$output"; false; }
+}
