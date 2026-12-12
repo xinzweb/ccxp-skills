@@ -58,7 +58,7 @@ function todo-needs() {
   tr -d '\r' < "$file" | awk '
     NR==1 && $0=="---" { infm=1; next }
     infm && $0=="---" { exit }
-    infm && /^needs:/ { inn=1; line=$0; sub(/^needs:[ \t]*/, "", line); sub(/[ \t]+#.*$/, "", line)
+    infm && /^needs:/ { inn=1; line=$0; sub(/^needs:[ \t]*/, "", line); sub(/[ \t]+#.*$/, "", line); sub(/[ \t]+$/, "", line)
       gsub(/^\[|\]$/, "", line); n=split(line, a, ","); for (i=1;i<=n;i++) print a[i]; next }
     infm && inn && /^[[:space:]]*-/ { line=$0; sub(/^[[:space:]]*-[[:space:]]*/, "", line); sub(/[ \t]+#.*$/, "", line); print line; next }
     infm && inn && /^[[:space:]]*(#.*)?$/ { next }
@@ -76,7 +76,7 @@ function todo-external() {
     tr -d '\r' < "$file" | awk '
       NR==1 && $0=="---" { infm=1; next }
       infm && $0=="---" { exit }
-      infm && /^depends_on:/ { indep=1; line=$0; sub(/^depends_on:[ \t]*/, "", line); sub(/[ \t]+#.*$/, "", line)
+      infm && /^depends_on:/ { indep=1; line=$0; sub(/^depends_on:[ \t]*/, "", line); sub(/[ \t]+#.*$/, "", line); sub(/[ \t]+$/, "", line)
         gsub(/^\[|\]$/, "", line); n=split(line, a, ","); for (i=1;i<=n;i++) print a[i]; next }
       infm && indep && /^[[:space:]]*-/ { line=$0; sub(/^[[:space:]]*-[[:space:]]*/, "", line); sub(/[ \t]+#.*$/, "", line); print line; next }
       infm && indep && /^[[:space:]]*(#.*)?$/ { next }

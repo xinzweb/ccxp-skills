@@ -72,10 +72,10 @@ def ids_of(lines, span):
 def members(lines, span, key):
     out = []
     for l in lines[span[0]:span[1]]:
-        l = re.sub(r"#.*$", "", l.rstrip("\r"))
+        l = re.sub(r"(^|\s)#.*$", "", l.rstrip("\r"))  # a comment starts at whitespace+#, `ext:org/repo#12` keeps its #
         l = re.sub(r"^\s*" + re.escape(key) + r":", "", l)
         for part in re.split(r"[,\[\]\n]", l):
-            part = re.sub(r"^\s*-\s*", "", part).strip()
+            part = re.sub(r"^\s*-\s*", "", part).strip().strip("\"'").strip()
             if not part:
                 continue
             if key == "depends_on" and ID.search(part):
