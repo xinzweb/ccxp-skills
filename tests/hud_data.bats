@@ -818,3 +818,63 @@ STUB
   [ "$(jq -r '.quota.state' <<<"$output")" = floor ]; [ "$(jq -r '.quota.effective' <<<"$output")" = 3 ]
   [ "$(jq -r 'has("steer")' <<<"$output")" = false ]
 }
+
+# ---------------------------------------------------------------------------
+# session view (T20261211-369114): chip data, per-session running rows, no change with one session
+# ---------------------------------------------------------------------------
+
+# _reg <id> : register a live session (a sleeping process stands in for claude); PIDS are killed in teardown
+_reg() {
+  sleep 300 >/dev/null 2>&1 3>&- &
+  _SPIDS="${_SPIDS:-} $!"
+  bash "$REPO_ROOT/_session/session.sh" register --session "$1" --pid "$!" --cwd "$BATS_TEST_TMPDIR/$2"
+}
+teardown() { for p in ${_SPIDS:-}; do kill "$p" 2>/dev/null || true; done; }
+
+_session_fixture() {
+  export CCXP_SESSIONS_DIR="$BATS_TEST_TMPDIR/sessions"
+  mkdir -p "$BATS_TEST_TMPDIR/ccxp-skills" "$BATS_TEST_TMPDIR/shop-api"
+  cat > "$CCXP_LEDGER_FILE" <<'JSON'
+{"schema":5,"next_job":9,"lifetime_jobs":8,
+ "running":[{"job":5,"title":"mine","session":"sess1","repo":"ccxp-skills"},
+            {"job":6,"title":"theirs","session":"sessB","repo":"shop-api"},
+            {"job":7,"title":"legacy"},
+            {"job":8,"title":"orphan same repo","session":"gone","repo":"ccxp-skills"}],
+ "next":[],"done":[],"parked":[],"threads":[]}
+JSON
+}
+
+@test "--json: one live session leaves the output unchanged (no session key, every row, no running_total)" {
+  local repo; repo=$(_make_repo r-sess-one)
+  _session_fixture
+  _reg sess1 ccxp-skills
+  run _hud "$repo" --json
+  [ "$(jq 'has("session")' <<<"$output")" = "false" ]
+  [ "$(jq '.ledger.running | length' <<<"$output")" = "4" ]
+  [ "$(jq '.ledger | has("running_total")' <<<"$output")" = "false" ]
+}
+
+@test "--json: two live sessions give the chip data and this session's rows; others' live rows are hidden, total kept" {
+  local repo; repo=$(_make_repo r-sess-two)
+  _session_fixture
+  _reg sess1 ccxp-skills
+  _reg sessB shop-api
+  run _hud "$repo" --json
+  [ "$(jq -c '.session | {label, others, other_labels}' <<<"$output")" = '{"label":"ccxp-skills","others":1,"other_labels":["shop-api"]}' ]
+  # own row, legacy row, and the dead session's row on this repo stay; the other live session's row is hidden
+  [ "$(jq -c '[.ledger.running[].job]' <<<"$output")" = "[5,7,8]" ]
+  [ "$(jq '.ledger.running_total' <<<"$output")" = "4" ]
+}
+
+@test "--json: an unknown caller, no registry or a missing registry dir leaves the HUD unscoped" {
+  local repo; repo=$(_make_repo r-sess-none)
+  _session_fixture
+  _reg sessB shop-api
+  _reg sessC shop-api
+  run _hud "$repo" --json   # sess1 is not registered
+  [ "$(jq 'has("session")' <<<"$output")" = "false" ]
+  [ "$(jq '.ledger.running | length' <<<"$output")" = "4" ]
+  export CCXP_SESSIONS_DIR="$BATS_TEST_TMPDIR/no-such-dir"
+  run _hud "$repo" --json
+  [ "$(jq 'has("session")' <<<"$output")" = "false" ]
+}

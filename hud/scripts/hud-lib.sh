@@ -434,24 +434,65 @@ sl-ledger-file() {
 # lifetime average per day) comes from `ledger.sh stats --json` (read-only, from the start log ledger.sh writes);
 # absent when the ledger has never counted a job or the call fails.
 sl-ledger-json() {
-  local f stats script="$_SL_DIR/ledger.sh"; f=$(sl-ledger-file)
+  local f stats script="$_SL_DIR/ledger.sh" sess="${1:-}"; f=$(sl-ledger-file)
   [ -f "$f" ] || return 0
+  [ -n "$sess" ] || sess=null
   stats=""
   [ -f "$script" ] && stats=$(CCXP_LEDGER_FILE="$f" bash "$script" stats --json 2>/dev/null | jq -c '{approx, avg_approx, jobs_24h, avg_jobs_day, trend}' 2>/dev/null) || stats=""
-  jq -c --argjson st "${stats:-null}" 'select(type == "object") | {
+  jq -c --argjson st "${stats:-null}" --argjson me "$sess" "$SL_JQ_MINE"'select(type == "object") | {
       updated_at: (.updated_at | strings // ""),
       next_job: (.next_job | numbers // 0),
       lifetime_jobs: (.lifetime_jobs | numbers // 0),
       parked: [(if (.parked | type) == "array" then .parked else [(.parked_ids // [])[]] end)[]
                | (if type == "string" then {id: .} elif type == "object" then . else {} end)
                | select(.id | strings) | {id}],
-      running: [(.running // [])[] | select(type == "object")
+      running: [(.running // [])[] | select(type == "object") | select(sl_mine($me))
                 | {job: (.job | numbers // 0), title: (.title | strings // ""), flags: (.flags | strings // "")}],
       threads: ((.threads | if type == "array" then . else [] end) as $t
                 | {waiting: ([$t[] | select(type == "object" and .state == "waiting-on-you")] | length),
                    open: ([$t[] | select(type == "object" and .state == "open")] | length),
                    parked: ([$t[] | select(type == "object" and .state == "parked")] | length)})}
-    + (if $st then {stats: $st} else {} end)' "$f" 2>/dev/null || true
+    + (if $st then {stats: $st} else {} end)
+    + (if $me then {running_total: ((.running // []) | length)} else {} end)' "$f" 2>/dev/null || true
+}
+
+# A running row belongs in this session's view (T20261211-369114): no resolved session ($me null) keeps every row, as before;
+# otherwise rows of this session, legacy rows with no session, and rows of a dead session on this repo (or with no repo) stay;
+# rows of another LIVE session are hidden. Same ownership rule as ledger.sh reconcile.
+SL_JQ_MINE='def sl_mine($me):
+  if $me == null then true else
+    (.session | strings // "") as $s
+    | if $s == "" then true
+      elif ($me.ids | index($s)) != null then true
+      elif ([$me.live_ids[]] | index($s)) != null then false
+      else ((.repo | strings // "") == "" or (.repo | strings // "") == $me.repo) end
+  end;
+'
+
+# The session registry as this session sees it, for the chip and the per-session jobs count (T20261211-369114).
+# $1 = this session's id (hook JSON session_id). One compact object {label, repo, ids, live_ids, others, other_labels} when the registry
+# lists TWO OR MORE live sessions and one of them is this one; nothing in every other case (no registry, no id, one live session,
+# unknown caller, unreadable or slow registry), so the HUD is unchanged. One bounded call (2 s) of `_session/session.sh list`.
+# The registry applies only when CCXP_SESSIONS_DIR is set or the ledger sits directly in the profile dir (same rule as ledger.sh).
+sl-session-json() {
+  local sid="${1:-}" dir="${CCXP_SESSIONS_DIR:-}" script="$_SL_DIR/../../_session/session.sh" live
+  [ -n "$sid" ] && [ -r "$script" ] || return 0
+  if [ -z "$dir" ]; then
+    [ -n "${CCXP_PROFILE_DIR:-}" ] && [ "$(dirname "$(sl-ledger-file)")" = "${CCXP_PROFILE_DIR%/}" ] || return 0
+    dir="${CCXP_PROFILE_DIR%/}/ccxp-sessions"
+  fi
+  [ -d "$dir" ] || return 0
+  live=$(sl-run-timeout 2 env CCXP_SESSIONS_DIR="$dir" bash "$script" list --json 2>/dev/null) || return 0
+  [ -n "$live" ] || return 0
+  printf '%s' "$live" | jq -c --arg sid "$sid" '
+    if type != "array" then empty else
+      [.[] | select(type == "object") | {label: (.label | strings // ""), repo: (.repo | strings // ""),
+         ids: ([(.session | strings // "")] + [(.aliases // [])[] | strings] | map(select(. != "")))}] as $l
+      | ($l | map(select(.ids | index($sid) != null)) | first) as $me
+      | select($me != null and ($l | length) >= 2)
+      | {label: $me.label, repo: $me.repo, ids: $me.ids, live_ids: [$l[].ids[]], others: (($l | length) - 1),
+         other_labels: [$l[] | select((.ids | index($sid)) == null) | .label | select(. != "")]}
+    end' 2>/dev/null || true
 }
 
 # --- Queue source: the repo's default branch instead of this clone's working tree (T20261104-420419) ---

@@ -1,6 +1,6 @@
 // ccxp-hud model: pure snapshot + band layout. No `$`, so it is unit-testable.
 
-import type { ApConfig, ApStats, Behind, Bus, Autopilot, Ci, CiState, Field, HelperData, HudConfig, JobStats, Jobs, Issues, Kpi, Ledger, Nightly, PluginVersion, Queue, Rca, RcaState, Snapshot, Trend, TrendRow } from '../types'
+import type { ApConfig, ApStats, Behind, Bus, Autopilot, Ci, CiState, Field, HelperData, HudConfig, JobStats, Jobs, Issues, Kpi, Ledger, Nightly, PluginVersion, Queue, Rca, RcaState, SessionInfo, Snapshot, Trend, TrendRow } from '../types'
 
 export type { Autopilot, Ci, HelperData, Jobs, Snapshot }
 
@@ -193,7 +193,17 @@ export function parseHelper(stdout: string): HelperData | null {
       threads: parseThreadCounts(l.threads),
       next_job: num(l.next_job),
       updated_at: str(l.updated_at),
+      ...(typeof l.running_total === 'number' && Number.isFinite(l.running_total) && l.running_total >= 0 ? { running_total: Math.floor(l.running_total) } : {}),
     }
+  }
+  // Session registry (two or more live sessions only): label and the other live sessions. Anything malformed means absent.
+  let session: SessionInfo | null = null
+  const se = r.session
+  if (typeof se === 'object' && se !== null && !Array.isArray(se)) {
+    const o = se as Record<string, unknown>
+    const label = str(o.label)
+    const others = Math.floor(num(o.others))
+    if (label && others >= 1) session = { label, others, other_labels: (Array.isArray(o.other_labels) ? o.other_labels : []).filter((x): x is string => typeof x === 'string' && x !== '') }
   }
   const qu = r.queue
   let queue: Queue | null = null
@@ -385,6 +395,7 @@ export function parseHelper(stdout: string): HelperData | null {
     autopilot,
     ap_config,
     ledger,
+    ...(session ? { session } : {}),
     queue,
     ci,
     nightly,
@@ -953,6 +964,20 @@ function itemFor(field: Field, snap: Snapshot, cfg: HudConfig, nowMs: number = D
       const n = led.running.length
       const full = jobState(n)
       const slim = jobState(n, false)
+      const ses = h?.session
+      if (ses) {
+        // Two or more live sessions: the session label chip, this session's count, then `+N other sessions` (T20261211-369114).
+        const chip: Seg = { text: ses.label, bold: true }
+        const sep: Seg = { text: ' · ', dim: true }
+        const more = `+${ses.others} other ${ses.others === 1 ? 'session' : 'sessions'}`
+        return one(
+          [chip, sep, { text: full.text, color: full.color }, sep, { text: more, dim: true }],
+          [chip, sep, { text: full.text, color: full.color }, sep, { text: `+${ses.others}`, dim: true }],
+          [chip, sep, { text: slim.text, color: slim.color }],
+          [{ text: full.text, color: full.color }],
+          [{ text: slim.text, color: slim.color }],
+        )
+      }
       return one([{ text: full.text, color: full.color }], [{ text: slim.text, color: slim.color }])
     }
     case 'queue': {
@@ -993,6 +1018,12 @@ function itemFor(field: Field, snap: Snapshot, cfg: HudConfig, nowMs: number = D
       // `ver0` (installed only, or `(latest)`) shrinks to `✓` then is dropped early; `ver` (an update is available) is kept almost to the end.
       return cfg.version && h?.plugin ? { field: versionState(h.plugin) === 'available' ? 'ver' : 'ver0', variants: versionVariants(h.plugin), at: 0 } : null
   }
+}
+
+/** The SESSION detail cell: `session ccxp-skills · +1 other session (shop-api)`; only while two or more sessions are live. */
+function sessionDetailSegs(se: SessionInfo): Seg[] {
+  const names = se.other_labels.length ? ` (${se.other_labels.join(', ')})` : ''
+  return [{ text: 'session ' }, { text: se.label, bold: true }, { text: ` · +${se.others} other ${se.others === 1 ? 'session' : 'sessions'}${names}`, dim: true }]
 }
 
 /**
@@ -1463,6 +1494,7 @@ export function detailRows(snap: Snapshot, cfg: HudConfig, columns: number, nowM
   section('SESSION', [
     ...usage,
     h?.bus ? full(one('bus', ...busVariants(h.bus, true, nowMs))) : null,
+    h?.session ? sessionDetailSegs(h.session) : null,
     at ? [{ text: `you ${formatStamp(at, nowMs)}`, dim: true }, ...ageSegs(at, nowMs)] : null,
   ])
 
@@ -1523,7 +1555,9 @@ export function detailRows(snap: Snapshot, cfg: HudConfig, columns: number, nowM
     const parked = led.parked.length
     const js = jobStatsSegs(led.stats)
     const thr = threadSegs(led.threads)
-    jobCells.push(one('state', [{ text: state.text, color: state.color }]), one('parked', [{ text: `parked ${parked}`, dim: parked === 0 }]), thr ? one('threads', thr) : null, js ? one('jobs24', js) : null)
+    // Profile total next to this session's own count, only while the running list is filtered to this session.
+    const tot = h?.session && led.running_total !== undefined ? one('jobstotal', [{ text: `profile total: ${led.running_total} running`, dim: true }]) : null
+    jobCells.push(one('state', [{ text: state.text, color: state.color }]), tot, one('parked', [{ text: `parked ${parked}`, dim: parked === 0 }]), thr ? one('threads', thr) : null, js ? one('jobs24', js) : null)
   }
   const dopSegs = dopDetailSegs(h)
   // Holds (the state file's `.holds`, via the queue breakdown): only while there is an autopilot record (on, paused, idle), and only above 0.
