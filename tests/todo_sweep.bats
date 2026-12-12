@@ -506,3 +506,17 @@ _task_fm() {
   [[ "$output" == *"DRY-RUN DEPENDENCY-DROPPED $A -x-> $B"* ]]
   [ "$(cat "$R/dev/TODO/$A-t.md")" = "$before" ]
 }
+
+@test "apply phase 2: an id that is a prefix of another is not dropped, comments after a flow list survive" {
+  local B10=T20000101-0000020
+  _task_fm $A "In Progress" $'depends_on: [T20000101-000002, T20000101-000003]  # why\n# keep this note'
+  _task $C t Open
+  _queue $A $C
+  _sw apply --phase 2
+  grep -q "^depends_on: \[$C\]  # why$" "$R/dev/TODO/$A-t.md"
+  grep -q '^# keep this note$' "$R/dev/TODO/$A-t.md"
+  _task_fm $A Open $'depends_on:\n  - T20000101-0000020\n  - '"$B"$'  # T20000101-000003 mention'
+  _sw apply --phase 2
+  grep -q '^  - T20000101-0000020$' "$R/dev/TODO/$A-t.md"
+  ! grep -qE "^  - $B( |$)" "$R/dev/TODO/$A-t.md"
+}

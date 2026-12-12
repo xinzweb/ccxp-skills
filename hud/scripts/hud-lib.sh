@@ -625,7 +625,7 @@ _sl-queue-json() {
       n == 1 && indep && /^[ \t]*-/ { v = $0; sub(/#.*$/, "", v); deps = deps " " v; next }
       n == 1 && indep && /^[ \t]*(#.*)?$/ { next }
       n == 1 && indep { indep = 0 }
-      n == 1 && /^needs:/ { inneeds = 1; v = $0; sub(/^needs:/, "", v); sub(/#.*$/, "", v); gsub(/[][ \t]/, "", v); if (v != "") needs = 1; next }
+      n == 1 && /^needs:/ { inneeds = 1; v = $0; sub(/^needs:/, "", v); sub(/#.*$/, "", v); gsub(/[][ \t"\x27]/, "", v); if (v != "" && v != "null" && v != "~") needs = 1; next }
       n == 1 && inneeds && /^[ \t]*-/ { needs = 1; next }
       n == 1 && inneeds && /^[ \t]*(#.*)?$/ { next }
       n == 1 && inneeds { inneeds = 0 }
