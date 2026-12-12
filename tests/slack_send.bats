@@ -10,6 +10,7 @@ SCRIPT_DIR="$(cd "$(dirname "$BATS_TEST_FILENAME")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 SLACK_SEND="$REPO_ROOT/slack/scripts/slack-send.sh"
 SLACK_NOTIFY="$REPO_ROOT/slack/scripts/slack-notify.sh"
+SLACK_ALLOW="$REPO_ROOT/slack/scripts/slack-allow.sh"
 
 setup() {
   export SLACK_WEBHOOK_URL="https://hooks.slack.com/services/TEST"
@@ -240,4 +241,14 @@ setup() {
   : > "$SLACK_CHANNELS_FILE"
   SLACK_WEBHOOK_URL_DEV=https://hooks.slack.com/services/DEV run bash "$SLACK_SEND" --channel dev "hi"
   [ "$status" -eq 1 ]
+}
+
+@test "whitelist: slack-allow.sh is sourceable; allowed returns 0, refused 1, malformed 2" {
+  run bash -c "source '$SLACK_ALLOW'; slack-channel-allowed foo"
+  [ "$status" -eq 0 ]
+  run bash -c "source '$SLACK_ALLOW'; slack-channel-allowed bar"
+  [ "$status" -eq 1 ]
+  printf 'bad line\n' > "$SLACK_CHANNELS_FILE"
+  run bash -c "source '$SLACK_ALLOW'; slack-channel-allowed foo"
+  [ "$status" -eq 2 ]
 }
