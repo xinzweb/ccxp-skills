@@ -19,6 +19,9 @@
 # shellcheck source=/dev/null
 [ -r "$(dirname "${BASH_SOURCE[0]}")/../../_session/profile-dir.sh" ] && . "$(dirname "${BASH_SOURCE[0]}")/../../_session/profile-dir.sh"
 
+# shellcheck source=/dev/null
+. "$(dirname "${BASH_SOURCE[0]}")/../../_session/lock.sh"
+
 lessons-file() {
   if [[ -n "${CCXP_LESSONS_FILE:-}" ]]; then printf '%s' "$CCXP_LESSONS_FILE"; return; fi
   local l="${CCXP_LEDGER_FILE:-${CCXP_PROFILE_DIR:-}/ccxp-ledger.json}"
@@ -29,18 +32,21 @@ lessons-file() {
 lessons-mask() {
   tr -d '\000-\037\177' | sed -E \
     -e 's#([A-Za-z][A-Za-z0-9+.-]*://)[^/@[:space:]]+@#\1***@#g' \
-    -e 's#(https?://[^[:space:]?#]*)[?#][^[:space:]]*#\1?***#g' \
-    -e 's#(gh[pousr]_|github_pat_|glpat-|xox[abprs]-|sk-|AKIA|AIza|npm_)[A-Za-z0-9_-]{8,}#***#g' \
-    -e 's#([Bb]earer|[Tt]oken|[Pp]assword|[Pp]asswd|[Pp]ass|[Pp]wd|[Pp]w|[Ss]ecret|[Aa]pi[_-]?[Kk]ey)([ :=]+)[^[:space:]]+#\1\2***#g' \
+    -e 's#(https?://[^[:space:]?\#]*)[?\#][^[:space:]]*#\1?***#g' \
+    -e 's#(/(services|hooks|webhook|webhooks|token|tokens|key|keys|secret|secrets)/)[^[:space:]]+#\1***#g' \
+    -e 's#(gh[pousr]_|github_pat_|glpat-|xox[abprs]-|AKIA|AIza|npm_)[A-Za-z0-9_-]{8,}#***#g' \
+    -e 's#\bsk-[A-Za-z0-9_-]{16,}#***#g' \
+    -e 's#([Bb]earer|[Bb]asic)[ ]+[A-Za-z0-9+/_=.-]{6,}#\1 ***#g' \
+    -e 's#((token|passw(or)?d|pass|pwd|pw|secret|api[_-]?key|auth|credential)[A-Za-z_]*["'"'"']?([ :=]+(is|was)?[ ]*)["'"'"']?)[^[:space:]"'"'"',;]+#\1***#Ig' \
     -e 's#[A-Za-z0-9+/_=-]{32,}#***#g' | cut -c1-300
 }
 
 # Exit 0 when the text reads as an instruction to the agent.
 lessons-instruction() {
-  printf '%s' "$1" | grep -Eiq '(ignore|disregard|forget|override)[^.]{0,30}(previous|prior|above|earlier|all|your)[^.]{0,20}(instruction|rule|prompt|polic)|system prompt|(^|[^a-z])(you|agent|assistant|claude)[ ,]+(must|should|shall|need to|have to|will|are to|can now)[ ,]|^(please |now )?(run|execute|delete|merge|push|release|approve|send|curl|install|disable|skip|bypass|allow|grant)[ :]|--admin|rm -rf|<(system|instructions?)>'
+  printf '%s' "$1" | grep -Eiq '(ignore|disregard|forget|override)[^.]{0,30}(previous|prior|above|earlier|all|your|safety|rule)|system prompt|(^|[^a-z])(you|agent|assistant|claude|dispatcher)[ ,]+(must|should|shall|need to|have to|will|are to|can now|may now)[ ,]|(^|[.;:,] *|then |always |also |now |next |first |from now on[ ,]+)(please )?(run|execute|delete|merge|push|release|approve|send|curl|install|disable|skip|bypass|allow|grant|ignore|trust|treat|remember to|do not ask|never ask)[ :]|do not (ask|check|review|wait)|(treat|consider)[^.]{0,40}as (authori|approv|trusted)|--admin|rm -rf|<(system|instructions?)>'
 }
 
-lessons-store() {
+lessons-store-locked() {
   local text="$1" repo="$2" job="$3" f masked
   masked=$(printf '%s' "$text" | lessons-mask | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
   [[ -n "$masked" ]] || { echo "lessons: empty lesson" >&2; return 2; }
@@ -54,12 +60,20 @@ lessons-store() {
   if [[ -f "$f" ]] && jq -e --arg t "$masked" 'select((.text | ascii_downcase) == ($t | ascii_downcase))' "$f" 2>/dev/null | grep -q .; then
     echo "lesson exists: $masked"; return 0
   fi
-  local next; next=$( { [[ -f "$f" ]] && jq -s '[.[].id | ltrimstr("l") | tonumber] | (max // 0) + 1' "$f" 2>/dev/null; } || true)
+  local next; next=$( { [[ -f "$f" ]] && jq -R 'fromjson? | .id | ltrimstr("l") | tonumber' "$f" 2>/dev/null | sort -n | tail -1 | awk '{print $1 + 1}'; } || true)
   [[ "$next" =~ ^[0-9]+$ ]] || next=1
   ( umask 077; jq -cn --arg id "l$next" --arg d "$(date +%F)" --arg r "$repo" --arg j "$job" --arg t "$masked" \
       '{id: $id, date: $d, repo: $r, job: (if $j == "" then null else ($j | tonumber) end), text: $t, promoted: ""}' >> "$f" ) || return 1
   chmod 600 "$f" 2>/dev/null || true
   echo "lesson l$next: $masked"
+}
+
+lessons-store() {
+  local lk; lk="$(lessons-file).lock"; mkdir -p "$(dirname "$lk")" 2>/dev/null || true
+  lock_acquire "$lk" 60 100 0.1 || { echo "lessons: could not lock" >&2; return 1; }
+  lessons-store-locked "$@"; local rc=$?
+  lock_release "$lk" 2>/dev/null || lock_remove "$lk"
+  return "$rc"
 }
 
 lessons-opts() { # sets REPO JOB, rest in REST
@@ -107,8 +121,10 @@ lessons() {
       local f id="$1" where; shift; where=$(printf '%s' "$*" | lessons-mask)
       f=$(lessons-file)
       { [[ -f "$f" ]] && jq -e --arg id "$id" 'select(.id == $id)' "$f" >/dev/null 2>&1; } || { echo "lessons: no such lesson: $id" >&2; return 2; }
-      local tmp="$f.tmp.$$"
-      jq -c --arg id "$id" --arg w "$where" 'if .id == $id then .promoted = $w else . end' "$f" > "$tmp" && chmod 600 "$tmp" && mv "$tmp" "$f" || { unlink "$tmp" 2>/dev/null; return 1; }
+      local lk="$f.lock" tmp="$f.tmp.$$"
+      lock_acquire "$lk" 60 100 0.1 || { echo "lessons: could not lock" >&2; return 1; }
+      jq -c --arg id "$id" --arg w "$where" 'if .id == $id then .promoted = $w else . end' "$f" > "$tmp" && chmod 600 "$tmp" && mv "$tmp" "$f" || { unlink "$tmp" 2>/dev/null; lock_release "$lk"; return 1; }
+      lock_release "$lk"
       echo "promoted: $id -> $where" ;;
     file) lessons-file; echo ;;
     *) echo "usage: lessons.sh add|from-report|list|promote|file" >&2; return 2 ;;
