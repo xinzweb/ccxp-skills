@@ -9,6 +9,17 @@
 #   session.sh is-primary [--session ID] [--cwd DIR]       exit 0 when this session owns profile-wide duties (the oldest live
 #                                                          session, ties by session id), or when that cannot be decided; exit 1 otherwise
 #   session.sh sweep    [--days N]                            drop dead records older than N days (default 7)
+#   session.sh slot     [--session ID] [--cwd DIR] [--hook]   print this session's slot dir (<sessions>/<label>); exit 1 + no output = unresolved
+#   session.sh ledger-file [--session ID] [--cwd DIR] [--hook] [--fail-open]   print the ledger path this caller must use
+#   session.sh isolation status                           exit 0 when per-session isolation is on (flag file <sessions>/.isolation)
+#
+# Per-session isolation (T20261212-235218; design T20261212-144625 sections 1, 2, 8): the flag file <sessions>/.isolation is
+# written last by the migration (sub-task 4). Flag absent = today's behavior, byte-identical, no slot folders. Flag on = each
+# session owns <sessions>/<label>/ (created at register and on first ledger-file); the registry record carries `slot` (= label).
+# ledger-file order: CCXP_LEDGER_FILE, then (flag off) <profile>/ccxp-ledger.json, then the resolved slot's ledger.json.
+# Fail-safe: flag on and the caller unresolvable gets the legacy ledger only while no slot folder exists; with slots present it
+# exits 3 with the live labels on stderr (never guesses), or with --fail-open (hooks, HUD) prints <sessions>/.none/ledger.json,
+# a path that is never created by register, which reads as an empty ledger.
 #
 # Storage: <profile>/ccxp-sessions/<session_id>.json (mode 600, temp file + mv), one owner per file, so a heartbeat needs no
 # lock; only label allocation (register) holds ccxp-sessions/.lock. CCXP_SESSIONS_DIR overrides the directory (tests).
@@ -78,6 +89,17 @@ function session_repo() {
 }
 
 function session_safe_id() { local s="${1//[^A-Za-z0-9._-]/_}"; [[ -n "$s" ]] && printf '%s' "${s#.}"; }
+
+# session_slot_name <label>: the folder name for a label (safe characters, never empty, ".", ".." or hidden); exit 1 when none
+function session_slot_name() {
+  local n; n="$(session_safe_id "${1:-}")" || return 1
+  while [[ "$n" == .* ]]; do n="${n#.}"; done
+  [[ -n "$n" ]] || return 1
+  printf '%s' "$n"
+}
+
+# session_isolation_on: the flag file exists
+function session_isolation_on() { local d; d="$(session_dir)" || return 1; [[ -f "$d/.isolation" ]]; }
 
 # Read hook JSON from stdin into HOOK_JSON (bounded: 1 s, and never from a terminal).
 function session_read_hook() {
@@ -151,7 +173,7 @@ function session_register() {
 function session_register_locked() { # <dir> <sid> <pid> <cwd>
   local dir="$1" sid="$2" pid="$3" cwd="$4"
   local pstart repo name now ts mine_file="" mine_label="" mine_started="" mine_aliases='[]' mine_session=""
-  local f s p ps r l c used="" label n aliases json
+  local f s p ps r l c used="" label n aliases json slot
   pstart="$(session_pid_start "$pid")"
   repo="$(session_repo "$cwd")"; name="${repo##*/}"
   now="$(session_iso)"; ts="$(date +%s)"
@@ -172,12 +194,15 @@ function session_register_locked() { # <dir> <sid> <pid> <cwd>
   fi
   aliases="$(jq -cn --argjson a "$mine_aliases" --arg old "$mine_session" --arg sid "$sid" \
     '($a + (if $old != "" then [$old] else [] end)) | map(select(. != $sid)) | unique')" || aliases='[]'
-  json="$(jq -n --arg session "$sid" --arg label "$label" --arg repo "$repo" --arg cwd "$cwd" --argjson pid "$pid" \
+  slot="$(session_slot_name "$label")" || slot=""
+  json="$(jq -n --arg session "$sid" --arg label "$label" --arg slot "$slot" --arg repo "$repo" --arg cwd "$cwd" --argjson pid "$pid" \
     --arg ps "$pstart" --arg started "${mine_started:-$now}" --arg now "$now" --argjson ts "$ts" --argjson aliases "$aliases" \
-    '{schema: 1, session: $session, label: $label, repo: $repo, cwd: $cwd, pid: $pid, pid_start: $ps, started_at: $started,
+    '{schema: 1, session: $session, label: $label, slot: $slot, repo: $repo, cwd: $cwd, pid: $pid, pid_start: $ps, started_at: $started,
       last_seen: $now, last_seen_ts: $ts, aliases: $aliases}')" || return 0
   session_write "$dir/$sid.json" "$json" || return 0
   [[ -n "$mine_file" && "$mine_file" != "$dir/$sid.json" ]] && rm -f "$mine_file"
+  # flag on: the session's slot folder exists from its first register on (flag off: no new folders)
+  [[ -n "$slot" && -f "$dir/.isolation" ]] && { ( umask 077; mkdir -p "$dir/$slot" ) 2>/dev/null; chmod 700 "$dir/$slot" 2>/dev/null; }
   session_sweep 7 >/dev/null
   return 0
 }
@@ -248,6 +273,42 @@ function session_whoami() {
   return 1
 }
 
+# session_slot: prints the slot dir of the resolved session; returns 1 (no output) when unresolved. Pure read.
+function session_slot() {
+  local dir f name
+  dir="$(session_dir)" || return 1
+  if [[ -n "${CCXP_LEDGER_FILE:-}" ]]; then printf '%s' "$(dirname "$CCXP_LEDGER_FILE")"; return 0; fi
+  f="$(session_whoami)" || return 1
+  name="$(session_slot_name "$(jq -r '.slot // .label // empty' "$f" 2>/dev/null)")" || return 1
+  printf '%s/%s' "$dir" "$name"
+}
+
+# session_have_slots: some slot folder (a non-hidden directory) exists under the sessions dir
+function session_have_slots() {
+  local dir d; dir="$(session_dir)" || return 1
+  for d in "$dir"/*/; do [[ -d "$d" ]] && return 0; done
+  return 1
+}
+
+# session_ledger_file [--fail-open]: the ledger path for this caller (rules in the header)
+function session_ledger_file() {
+  local failopen="$1" dir legacy slot labels
+  if [[ -n "${CCXP_LEDGER_FILE:-}" ]]; then printf '%s' "$CCXP_LEDGER_FILE"; return 0; fi
+  [[ -n "${CCXP_PROFILE_DIR:-}" ]] || return 1
+  legacy="$CCXP_PROFILE_DIR/ccxp-ledger.json"
+  session_isolation_on || { printf '%s' "$legacy"; return 0; }
+  dir="$(session_dir)" || return 1
+  if slot="$(session_slot)"; then
+    ( umask 077; mkdir -p "$slot" ) 2>/dev/null
+    printf '%s/ledger.json' "$slot"; return 0
+  fi
+  session_have_slots || { printf '%s' "$legacy"; return 0; }
+  if [[ "$failopen" == 1 ]]; then printf '%s/.none/ledger.json' "$dir"; return 0; fi
+  labels="$(session_list | cut -f1 | paste -sd, -)"
+  echo "session.sh: cannot resolve this session's slot (isolation is on); live sessions: ${labels:-none}. Set CCXP_SESSION=<label>." >&2
+  return 3
+}
+
 function session_list() { # [--all] [--json]
   local all=0 json=0 f p ps out="[]" rec live
   while [[ $# -gt 0 ]]; do case "$1" in --all) all=1 ;; --json) json=1 ;; esac; shift; done
@@ -283,7 +344,7 @@ function session_primary() {
 function session_main() {
   local cmd="${1:-}"; shift || true
   SESS_ID=""; SESS_PID=""; SESS_CWD=""
-  local fmt="" field="" days=7 rest=()
+  local fmt="" field="" days=7 rest=() hook=0 failopen=0
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --session) SESS_ID="${2:-}"; shift ;;
@@ -292,6 +353,8 @@ function session_main() {
       --json) fmt=json; rest+=(--json) ;;
       --field) field="${2:-}"; shift ;;
       --days) days="${2:-7}"; shift ;;
+      --hook) hook=1 ;;
+      --fail-open) failopen=1 ;;
       *) rest+=("$1") ;;
     esac
     shift
@@ -305,6 +368,16 @@ function session_main() {
       if [[ "$fmt" == json ]]; then cat "$f"
       else jq -r --arg k "${field:-label}" '.[$k] // empty | tostring' "$f"; fi ;;
     is-primary) session_primary ;;
+    slot|ledger-file)
+      if [[ "$hook" == 1 && -z "$SESS_ID" ]]; then
+        session_read_hook
+        [[ -n "$HOOK_JSON" ]] && SESS_ID="$(jq -r '.session_id // empty' <<<"$HOOK_JSON" 2>/dev/null)"
+        [[ -z "$SESS_CWD" && -n "$HOOK_JSON" ]] && SESS_CWD="$(jq -r '.cwd // empty' <<<"$HOOK_JSON" 2>/dev/null)"
+      fi
+      if [[ "$cmd" == slot ]]; then session_slot; else session_ledger_file "$failopen"; fi ;;
+    isolation)
+      [[ "${rest[0]:-status}" == status ]] || { echo "usage: session.sh isolation status" >&2; return 2; }
+      session_isolation_on ;;
     list) session_list "${rest[@]+"${rest[@]}"}" ;;
     sweep)
       local dir; dir="$(session_dir)" || return 0
@@ -312,7 +385,7 @@ function session_main() {
       lock_acquire "$dir/.lock" 10 50 0.02 || return 0
       session_sweep "$days"; echo
       lock_release "$dir/.lock" ;;
-    *) echo "usage: session.sh register|touch|whoami|is-primary|list|sweep [options]" >&2; return 2 ;;
+    *) echo "usage: session.sh register|touch|whoami|is-primary|list|sweep|slot|ledger-file|isolation [options]" >&2; return 2 ;;
   esac
 }
 
