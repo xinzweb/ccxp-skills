@@ -96,7 +96,7 @@ U
 }
 
 @test "hooks.json registers the nudge on SessionStart" {
-  jq -e '[.hooks.SessionStart[].hooks[].command | select(contains("migrate/scripts/migrate.sh") and contains("nudge"))] | length == 1' "$REPO_ROOT/hooks/hooks.json" >/dev/null
+  jq -e '[.hooks.SessionStart[] | select(.matcher == "startup") | .hooks[].command | select(contains("migrate/scripts/migrate.sh") and contains("nudge"))] | length == 1' "$REPO_ROOT/hooks/hooks.json" >/dev/null
 }
 
 @test "isolation: detect is due only with legacy rows and no flag; nudge names session isolation" {
@@ -126,7 +126,7 @@ U
   run bash "$M" apply $ID; [ "$status" -eq 0 ]
   run bash "$M" verify $ID; [ "$status" -eq 0 ]
   run bash "$M" detect; [ -z "$output" ]
-  grep -q "answer running:5"$'\t'"0$" "$CCXP_PROFILE_DIR/ccxp-migrate.log"
+  grep -q "answer"$'\t'"0$" "$CCXP_PROFILE_DIR/ccxp-migrate.log"
   ! grep -q "beta" "$CCXP_PROFILE_DIR/ccxp-migrate.log"
   run bash "$M" rollback $ID; [ "$status" -eq 0 ]
   [ -f "$CCXP_LEDGER_FILE" ]

@@ -90,7 +90,7 @@ function migrate_main() {
     answer) shift; local id="${1:-}" f rc
       [[ -n "$id" ]] || { echo "usage: migrate.sh answer <id> <key> <value>" >&2; return 2; }
       f="$(mg_unit "$id")" || { echo "migrate: no such migration: $id" >&2; return 2; }
-      shift; bash "$f" answer "$@"; rc=$?; mg_log "$id" "answer ${1:-}" "$rc"; return "$rc" ;;
+      shift; bash "$f" answer "$@"; rc=$?; mg_log "$id" "answer" "$rc"; return "$rc" ;;
     *) echo "usage: migrate.sh detect|nudge|list|status|dry-run|questions|apply|verify|rollback <id>|answer <id> <key> <value>" >&2; return 2 ;;
   esac
 }
