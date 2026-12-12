@@ -1,0 +1,88 @@
+#!/usr/bin/env bats
+# Tests for agent-pairing/scripts/ci-failures.sh: dedupe, cap, PR-branch exclusion, prompt stops (T20261124-395783).
+
+load test_helper
+CF="$REPO_ROOT/agent-pairing/scripts/ci-failures.sh"
+
+setup() {
+  unset CCXP_CI_JOB_CAP
+  export CLAUDE_CONFIG_DIR="$BATS_TEST_TMPDIR/profile" CCXP_PROFILE_DIR="$BATS_TEST_TMPDIR/profile"
+  mkdir -p "$CLAUDE_CONFIG_DIR/ccxp-context"
+  RUNS="$BATS_TEST_TMPDIR/runs.json"
+  cat >"$RUNS" <<'J'
+[
+ {"databaseId":101,"workflowName":"CI","event":"push","headBranch":"main","createdAt":"2026-12-01T01:00:00Z","url":"u101"},
+ {"databaseId":102,"workflowName":"CI","event":"pull_request","headBranch":"feat-x","createdAt":"2026-12-01T02:00:00Z","url":"u102"},
+ {"databaseId":103,"workflowName":"Nightly","event":"schedule","headBranch":"main","createdAt":"2026-12-02T03:00:00Z","url":"u103"},
+ {"databaseId":104,"workflowName":"Release","event":"push","headBranch":"v1.2.3","createdAt":"2026-12-03T03:00:00Z","url":"u104"},
+ {"databaseId":105,"workflowName":"CI","event":"push","headBranch":"feat-y","createdAt":"2026-12-03T04:00:00Z","url":"u105"}
+]
+J
+}
+
+@test "plan keeps default-branch, schedule and tag runs, drops PR and feature-branch runs, oldest first" {
+  run bash "$CF" plan <"$RUNS"
+  [ "$status" -eq 0 ]
+  [ "$(cut -f2 <<<"$output" | tr '\n' ' ')" = "101 103 104 " ]
+  [ "$(cut -f1 <<<"$output" | sort -u)" = dispatch ]
+}
+
+@test "a run id in the marker, a context file, the ledger or a task is skipped" {
+  echo 101 >"$BATS_TEST_TMPDIR/profile/ccxp-ci-handled.txt"
+  echo "job for run 103" >"$CLAUDE_CONFIG_DIR/ccxp-context/r1.md"
+  mkdir -p "$BATS_TEST_TMPDIR/todo"; echo "RCA of 104" >"$BATS_TEST_TMPDIR/todo/T1.md"
+  run bash "$CF" plan --todo-dir "$BATS_TEST_TMPDIR/todo" <"$RUNS"
+  [ -z "$output" ]
+  rm "$BATS_TEST_TMPDIR/profile/ccxp-ci-handled.txt" "$CLAUDE_CONFIG_DIR/ccxp-context/r1.md"
+  echo '{"rows":[{"title":"CI run 101"}]}' >"$BATS_TEST_TMPDIR/led.json"
+  CCXP_LEDGER_FILE="$BATS_TEST_TMPDIR/led.json" run bash "$CF" plan <"$RUNS"
+  [ "$(cut -f2 <<<"$output" | tr '\n' ' ')" = "103 104 " ]
+}
+
+@test "same workflow and date in a context file counts as handled" {
+  printf 'Nightly failure 2026-12-02\n' >"$CLAUDE_CONFIG_DIR/ccxp-context/r2.md"
+  run bash "$CF" plan <"$RUNS"
+  [ "$(cut -f2 <<<"$output" | tr '\n' ' ')" = "101 104 " ]
+}
+
+@test "record makes a run handled; a repeat does not duplicate the line" {
+  bash "$CF" record 101; bash "$CF" record 101
+  [ "$(wc -l <"$BATS_TEST_TMPDIR/profile/ccxp-ci-handled.txt")" -eq 1 ]
+  run bash "$CF" plan <"$RUNS"
+  [ "$(cut -f2 <<<"$output" | tr '\n' ' ')" = "103 104 " ]
+  run bash "$CF" record abc
+  [ "$status" -eq 2 ]
+}
+
+@test "the cap limits dispatch lines and the rest become next" {
+  CCXP_CI_JOB_CAP=2 run bash "$CF" plan <"$RUNS"
+  [ "$(grep -c '^dispatch' <<<"$output")" -eq 2 ]
+  [ "$(grep '^next' <<<"$output" | cut -f2)" = 104 ]
+}
+
+@test "a custom default branch is honoured" {
+  run bash "$CF" plan --default-branch feat-y <"$RUNS"
+  [ "$(cut -f2 <<<"$output" | tr '\n' ' ')" = "103 104 105 " ]
+}
+
+@test "no failures or non-array input prints nothing" {
+  run bash "$CF" plan <<<'[]'
+  [ "$status" -eq 0 ]; [ -z "$output" ]
+}
+
+@test "prompt keeps the owner rule, the stops and the credentials stop" {
+  run bash "$CF" prompt 101 CI u101
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"immediately started investigation and create new task, top it, and drive it right away"* ]]
+  [[ "$output" == *"/rca 101"* ]]
+  [[ "$output" == *"/new-task"* && "$output" == *"/top"* && "$output" == *"/drive"* ]]
+  [[ "$output" == *"never publish, promote, tag or release"* ]]
+  [[ "$output" == *"NEEDS INPUT"* ]]
+  [[ "$output" == *"/labrun-rca"* ]]
+  [[ "$output" == *"Never use the autopilot dispatch clone"* ]]
+}
+
+@test "usage error exits 2" {
+  run bash "$CF"
+  [ "$status" -eq 2 ]
+}

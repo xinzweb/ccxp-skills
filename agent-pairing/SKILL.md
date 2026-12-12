@@ -130,7 +130,7 @@ right now."
 - `threads.md` — thread handling for the owner: reply layout (`ledger.sh reply` thread blocks), `handle: answer` routing, old n/r/k refs; tests: `bats tests/ledger_threads.bats`
 - `scripts/repo-profile.sh` — the persona's pre-dispatch profile check: `same|other|unknown <profile dir>` for a repo from its `.envrc` (`CLAUDE_CONFIG_DIR`); tests: `bats tests/repo_profile.bats`
 - `line-numbers.md` — owner-facing reply line numbers (`scripts/line-counter.sh`; tests: `bats tests/line_counter.bats`)
-- `ci-failure.md` — the persona's "CI failure response" procedure (detection, dedupe, action, limits)
+- `ci-failure.md` — the persona's "CI failure response" procedure (detection, dedupe, action, limits) and its `scripts/ci-failures.sh` (plan, prompt, record)
 - `repo-freshness.md` — the persona's "Repo freshness" procedure (the one fetch, active repo, origin lookups)
 - `hud-ledger.md` — the persona's "HUD job ledger" procedure (reply tail, context files, job start/finish, parked items, refs)
 - `consent.md` — the persona's "Consent comes before dispatch" detail (authorization list, auto-yes, standing `/address-pr` and CI-failure authorizations)
