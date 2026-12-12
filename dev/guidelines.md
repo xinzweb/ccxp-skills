@@ -90,7 +90,8 @@ Workflow:
 2. **Classify** each change per the rubric above; take the most-severe level across the whole batch
 3. **Gate**: `claude plugin validate .` must report ZERO warnings before the bump PR and again before tagging — "passed with warnings" is not a pass. CI has no `claude` CLI, so nothing else enforces this; run it locally and fix every warning (the repo's own `CLAUDE.md` lives at `.claude/CLAUDE.md` because a plugin-root `CLAUDE.md` is flagged)
 4. **Bump** `plugin.json`'s `version` field accordingly, in its own small PR (through the normal Branch and Merge Policy above)
-5. **Tag**: run `claude plugin tag [--push]` from the repo root to cut (and push) the `ccxp-skills--v{version}` tag once the bump PR is merged
+5. **Migrations**: a change that needs a one-time data step must ship a unit in `migrate/migrations/<version>-<slug>.sh` (contract: `migrate/SKILL.md`); the release notes list the migrations the release makes due, and the owner runs `/migrate` after updating the plugin
+6. **Tag**: run `claude plugin tag [--push]` from the repo root to cut (and push) the `ccxp-skills--v{version}` tag once the bump PR is merged
 
 ## Multi-repo
 

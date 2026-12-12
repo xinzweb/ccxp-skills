@@ -50,7 +50,7 @@
 #                                 No .bak copy (the atomic temp file + mv is the safety net).
 #   ledger.sh render              print Next / Running / Parked as the reply sections + a "Ledger:" line
 #   ledger.sh reply [--tldr "<text>"]   the reply tail, plain text, to paste verbatim: Running (r<n> [HH:MM] title, context file:// url),
-#                                 Next: (n<k>, context file:// url), Parked: (k<n>, context file:// url), then "Ledger: <abs path of ccxp-ledger.md>"
+#                                 Next: (n<k>, context file:// url), Parked: (k<n>, context file:// url), then "Ledger: <abs path of this session's ledger.md (ledger.sh file --md)>"
 #                                 With threads (ledger.sh thread ...) reply/render group by thread instead: "Waiting on you:", "Open:", "Parked:" thread
 #                                 blocks (question, tasks, PRs, briefing, the thread's running r<n> rows), then "Unthreaded:"; see agent-pairing/threads.md
 #   ledger.sh check <replyfile|->   compare the r<n>/n<k>/k<n> refs that open a line of a draft reply with the ledger;
