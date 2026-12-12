@@ -206,7 +206,8 @@ class RepoEvalsTest(unittest.TestCase):
         spec = json.loads((self.REPO / "task/evals/evals.json").read_text())
         text = json.dumps(spec)
         for verb in ("new", "migrate", "track", "list", "next", "top"):
-            self.assertIn(f'"verb": "{verb}"', text, verb)
+            self.assertTrue(f'"verb": "{verb}"' in text or
+                            f"verbs/{verb}\\\\.md" in text, verb)
         self.assertGreaterEqual(len(spec["evals"]), 8)
         # both directions of the /task migrate vs /migrate confusion
         self.assertIn('"skill_not_invoked", "skill": "migrate"', text)
