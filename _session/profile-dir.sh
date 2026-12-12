@@ -11,7 +11,8 @@
 #      may carry no CLAUDE_CONFIG_DIR); the LAST such segment splits it
 #   3. $HOME/.claude — the legacy default, the only place that literal may live
 #
-# DELIBERATELY SIDE-EFFECT-FREE (ccxp_slot_file spawns one read-only session.sh only when called), like claimant-id.sh: no `set`, no writes, no
+# DELIBERATELY SIDE-EFFECT-FREE, like claimant-id.sh (ccxp_slot_file spawns one
+# read-only session.sh, only when called): no `set`, no writes, no
 # exports, tolerates an unset HOME. Only `cd`/`pwd` and string work at source
 # time, so HUD polls and prompt hooks can source it. Bash-only (BASH_SOURCE).
 #
@@ -50,7 +51,7 @@ ccxp_profile_dir() { printf '%s\n' "$CCXP_PROFILE_DIR"; }
 ccxp_slot_file() {
   local sd="${CCXP_SESSIONS_DIR:-${CCXP_PROFILE_DIR:+$CCXP_PROFILE_DIR/ccxp-sessions}}" here slot
   [ -n "$sd" ] && [ -f "$sd/.isolation" ] || return 1
-  here="${BASH_SOURCE[0]%/*}"
+  here="${BASH_SOURCE[0]}"; case "$here" in */*) here="${here%/*}" ;; *) here="." ;; esac
   slot=$(CCXP_SESSIONS_DIR="$sd" bash "$here/session.sh" slot 2>/dev/null) && [ -n "$slot" ] || return 1
   printf '%s/%s' "$slot" "${1:?ccxp_slot_file: name}"
 }

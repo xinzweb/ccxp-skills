@@ -135,3 +135,11 @@ ledger_with() { # <slot> <job title>
   run bash -c "source '$LIB'; source '$REPO_ROOT/hud/scripts/hud-bus.sh'; hud-bus-info '$REPO_ROOT' s2"
   [ "$output" != '{"who":"alpha"}' ]
 }
+
+@test "flag on: the stamp is recorded even when the slot folder does not exist yet" {
+  flag_on; reg s1 "$P1" alpha; rm -rf "$REG/alpha"
+  export CCXP_RULEBOOK_FILE="$BATS_TEST_TMPDIR/rb/rules.md" CCXP_DECISIONS_FILE="$CLAUDE_CONFIG_DIR/ccxp-decisions.json"
+  bash "$PEND" mark
+  CCXP_SESSION=alpha run bash "$PEND" surface; [[ "$output" == *"Rule book export pending"* ]]
+  CCXP_SESSION=alpha run bash "$PEND" surface; [ -z "$output" ]
+}
