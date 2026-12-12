@@ -1,11 +1,11 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 type: feature
 source: owner request via the synxdb-build-pipeline session, 2026-12-01 (T20261130-193000 in Synx-Data-Labs/synxdb-build-pipeline; d193, d194)
 related: T20261114-267875
-claimed_by: cc1-9f320372:cfee2880697ef807
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-12-07
 ---
 
@@ -71,6 +71,14 @@ scheduled: 2026-12-07
 | `hud/scripts/hud-data.sh` | `kpi` key |
 | `hud/model.ts`, `hud/config.ts`, `types/index.d.ts` | parse, cell, field |
 | `agent-pairing/scripts/routine-config.py`, `routine-due.sh` | repo skills |
+
+## Closed (2026-12-11)
+
+- Shipped in PR #252: `kpi` HUD cell (`hud/scripts/hud-kpi.sh`, `hud/model.ts`) and repo skills in `routine-due.sh check` (`routine-config.py`).
+- Met: all four done criteria (tests in `tests/hud_kpi.bats`, `hud/pure.test.ts`, `tests/routine_check.bats`; docs in `hud/HELP.md`, `hud/README.md`, `agent-pairing/rituals.md`).
+- Assumed, unverified against the producer: `generated_at` is ISO 8601 UTC or epoch seconds; the file name is the origin repo name. The producer's own workaround (`/project:ops-kpi`) can now be replaced by a bare repo skill name (producer-side change, not ours).
+- Quality regression (shellcheck_info,max_fn_lines,file_loc): new helper and one more cell variant function in the large `hud/model.ts` and `hud/scripts/hud-data.sh`; additive and covered by tests.
+- Follow-ups: none.
 
 ## Skills invoked
 
