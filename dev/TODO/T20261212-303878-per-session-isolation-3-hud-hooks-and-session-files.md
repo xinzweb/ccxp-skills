@@ -1,10 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 2
 depends_on: [T20261212-235218, T20261212-150481]
 source: sub-task of T20261212-144625 (per-session isolation), design PR #314, filed 2026-12-12
 related: T20261212-144625
 description: per-session isolation 3/7: HUD, hooks and per-session files
+claimed_by: cc1-9f320372:d2957a469e155bbc
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261212-303878: per-session isolation 3/7: HUD, hooks and per-session files
