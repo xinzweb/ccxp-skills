@@ -41,7 +41,7 @@ Scans for `T<id>` references outside `dev/` and confirms each resolves to a
 uses. `dev/` itself is excluded from the default/`--changed-only` scans —
 task files legitimately cross-reference sibling IDs (`related:`,
 `blocked-by:`) that may not exist as files yet; that's a different,
-already-handled concern (see `/todo sweep`), not this check's job. Exit 1 lists
+already-handled concern (see `/task sweep`), not this check's job. Exit 1 lists
 every orphaned occurrence; exit 2 on a bad `--changed-only` base ref (fails
 loud, not a silent "0 files changed" pass). Wire `--changed-only` into a
 repo's `pre-merge-check.sh` to gate PRs on it.
@@ -85,7 +85,7 @@ Consumers: `/ccxp` daily-standup Slack message. (In-repo markdown digests use
 - `epic-links.sh lint` — exit 1 if a link target is missing.
 - `epic-links.sh add <E1|file> <Tid> [title]` — append a member line (title defaults to the task H1); no-op if listed.
 - `/epic refresh` wraps `sync` + `lint` and proposes missing members; `/epic drive` reads the member list this file maintains.
-- Run `sync` wherever a task file moves (`/drive` close, `/todo sweep` park, `/retro` journal sweep).
+- Run `sync` wherever a task file moves (`/drive` close, `/task sweep` park, `/retro` journal sweep).
 
 ## Tests
 

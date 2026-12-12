@@ -11,7 +11,7 @@ This epic is a spec for the owner to review; nothing in it is implemented yet. S
 
 ## Where status lives today (corrected from the code)
 
-- Canonical status: the task file's frontmatter `status:` (`Open`, `Design`, `In Progress`, `Review`, `Blocked by T{id}`, `Parked`, `Done`; `todo/SKILL.md` "Task metadata", `lifecycle.md`). Free text after the leading token is allowed.
+- Canonical status: the task file's frontmatter `status:` (`Open`, `Design`, `In Progress`, `Review`, `Blocked by T{id}`, `Parked`, `Done`; `task/backlog.md` "Task metadata", `lifecycle.md`). Free text after the leading token is allowed.
 - Gate words: auto-pick (`todo-next.sh --skip-gated`, `todo-gated` in `todo/scripts/_lib.sh`) skips `Blocked by`, `SUPERVISED`, `BLOCKED`, `needs manual`, `sign-off` (case-insensitive). The HUD uses a stricter, case-sensitive subset and counts a `Blocked by T<id>` as held only while that task is still in `dev/TODO/`.
 - Typed non-task waits: `status: Blocked by person:<alias>` and `Blocked by ext:<text>` (lint checks the alias; `task-query.sh --waiting-on` reads them; sweep ignores them).
 - `queue.md` holds order only. `claimed_by:` (runtime, `/drive` via `_session/task_claim.sh`) records the driver. `depends_on:` is the only authored relation (dependants are derived from its inverse; `blocks:` is retired, T20261125-264487); a legacy free-text `blocked-by:` key is still in the lint allowlist.

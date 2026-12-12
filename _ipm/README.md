@@ -7,7 +7,7 @@ Token-free and deterministic (date injected via `IPM_TODAY` for tests).
 
 | Script | Purpose | Notes |
 |--------|---------|-------|
-| `current.sh [journal-dir]` | Print the path of the newest **committed** `*-ipm-weekly.md`, staging-aware (skips the pre-IPM staging stub `/stage` writes; date-guards future files). Prints empty if none. | Sourceable: `_ipm_current`. See T20260604-194697. |
+| `current.sh [journal-dir]` | Print the path of the newest **committed** `*-ipm-weekly.md`, staging-aware (skips the pre-IPM staging stub `/task stage` writes; date-guards future files). Prints empty if none. | Sourceable: `_ipm_current`. See T20260604-194697. |
 | `stamp-scheduled.sh <task-file> [current\|next] [journal-dir]` | Stamp a task file's `scheduled:` YAML frontmatter with the Monday of the current (default) or next iteration. Prints the effective date. | See below. T20260626-190842. |
 
 ## `stamp-scheduled.sh`
