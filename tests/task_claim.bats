@@ -1658,7 +1658,7 @@ _force_setup() {
   # mention it. Every other file that invokes task_claim.sh must not.
   run bash -c "cd '$REPO_ROOT' && grep -rIl -E 'task_claim\\.sh[^|;&]*(acquire|--force)|acquire[^|;&]*--force' \
     --include='*.sh' --include='*.md' --include='*.py' --include='*.yml' . \
-    | grep -v -E '^\\./(_session/task_claim\\.sh|tests/|claim/SKILL\\.md|_session/README\\.md|lifecycle\\.md|dev/)' \
+    | grep -v -E '^\\./(_session/task_claim\\.sh|tests/|task/verbs/(claim|release)\\.md|_session/README\\.md|lifecycle\\.md|dev/)' \
     | xargs -r grep -n -E -- '--force' | grep -E 'task_claim|acquire' || true"
   [ -z "$output" ]
 }

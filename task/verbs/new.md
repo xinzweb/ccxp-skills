@@ -4,9 +4,9 @@
 
 Create a new `dev/TODO/T<id>-<slug>.md` task file — gathering its content
 through a short back-and-forth rather than fabricating it — then hand off
-to `/stage` to land it in `dev/TODO/queue.md` and merge. This is the
-"create" half; `/stage` is the "add to queue" half (see its own skill for
-why they're split: `/stage` also stages already-existing task files on
+to `/task stage` to land it in `dev/TODO/queue.md` and merge. This is the
+"create" half; `/task stage` is the "add to queue" half (see its own skill for
+why they're split: `/task stage` also stages already-existing task files on
 their own, with no creation step).
 
 ## Argument
@@ -133,28 +133,28 @@ usage; a residual `lint-docs.sh` violation surfaces loudly and the PR's own
 
 ### 5. Stage it
 
-Invoke `/stage T<id>`. It resolves the file, inserts it into `queue.md`
+Invoke `/task stage T<id>`. It resolves the file, inserts it into `queue.md`
 (appended, or before a task it blocks), and lands **both** the queue line
-and this newly-untracked task file in one commit/PR — see `/stage`'s own
+and this newly-untracked task file in one commit/PR — see `/task stage`'s own
 step 3 for the untracked-file handling this relies on.
 
 ### 6. Report
 
-Echo `/stage`'s own confirmation output (task ID, queue position, PR link
+Echo `/task stage`'s own confirmation output (task ID, queue position, PR link
 or merge status) — don't re-derive it.
 
 ## Important Notes
 
 - **Mirror repos are off limits for issues.** If the task is about a defect in a `hashdata-*` mirror repo (prefix, or listed in the hub's `upstream/repos.yml`), do not open a GitHub issue there: mirrors only receive fixes via upstream sync. Create the issue upstream on HashData's GitLab (`synx-skills:upstream-issue`) and link that URL from the task, noting "waiting on upstream; fixes arrive via sync".
 - This skill only **creates and stages** the task. It does not claim,
-  design, or implement it — that's `/claim` or `/drive`.
-- Don't hand-roll a separate commit/PR for the new file — `/stage` handles
-  landing it (step 5 above). If `/stage` isn't reachable for some reason,
+  design, or implement it — that's `/task claim` or `/drive`.
+- Don't hand-roll a separate commit/PR for the new file — `/task stage` handles
+  landing it (step 5 above). If `/task stage` isn't reachable for some reason,
   leave the file uncommitted and say so; the next `/task sweep` will pick
   it up.
 
 ## Cross-references
 
-- `/stage` — lands the file this skill creates into `dev/TODO/queue.md`
+- `/task stage` — lands the file this skill creates into `dev/TODO/queue.md`
 - `/task` — `sweep` picks up any task file this skill leaves unstaged
-- `/claim`, `/drive` — pick up and work the task once filed
+- `/task claim`, `/drive` — pick up and work the task once filed

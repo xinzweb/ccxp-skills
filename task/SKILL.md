@@ -1,7 +1,7 @@
 ---
 name: task
-description: "Use when the user explicitly asks to file a new task, move a task file to another repo's dev/TODO/ (not the data migrations after a plugin update: that is /migrate), track a URL as a task, list open tasks, pick the next task, clean up the backlog, or see a hub's cross-repo view"
-argument-hint: "new | migrate | track | list | next | sweep | hub [args]"
+description: "Use when the user explicitly asks to file a new task, move a task file to another repo's dev/TODO/ (not the data migrations after a plugin update: that is /migrate), track a URL as a task, list open tasks, pick the next task, clean up the backlog, see a hub's cross-repo view, reorder or queue a task, or claim or release a task"
+argument-hint: "new | migrate | track | list | next | sweep | hub | top | bottom | stage | claim | release [args]"
 ---
 
 > `<skills-root>` = this skill's "Base directory" minus its last component; substitute the literal path (`skill-conventions` §9).
@@ -23,8 +23,11 @@ One router for the task family. Read the verb file and follow it exactly; load n
 | `next [flags]` | the top 3 tasks worth looking at | `verbs/next.md` |
 | `sweep` | sync `queue.md` with `dev/TODO/`, fix blockers, prune | `verbs/sweep.md` |
 | `hub [flags]` | read-only cross-repo view of a hub's member repos | `verbs/hub.md` |
-
-- The other family verbs (`top`, `bottom`, `stage`, `claim`, `release`) are still the old skills `/top`, `/bottom`, `/stage`, `/claim` until they move here.
+| `top T<id>... [--before T<id>]` | move tasks to the front of the queue | `verbs/top.md` |
+| `bottom T<id>...` | move tasks to the back of the queue | `verbs/bottom.md` |
+| `stage T<id>... [--no-isolate]` | make sure tasks are in `queue.md` | `verbs/stage.md` |
+| `claim T<id> [--no-isolate]`, `claim status` | hold a task for this clone, or show what it holds | `verbs/claim.md` |
+| `release T<id> [--no-isolate]` | drop one claim without acquiring another | `verbs/release.md` |
 
 ## Workflow
 

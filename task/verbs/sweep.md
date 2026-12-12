@@ -31,7 +31,7 @@ bash <skills-root>/todo/scripts/todo-sweep.sh apply --phase 1|2|3a [--root DIR] 
 
 - Stale `Blocked by` (all blockers gone from `dev/TODO/`): status becomes `Design` if the task has a `## Design` section, else `Open`, notes kept; matching `## Dependencies` lines are struck with a journal link when one exists.
 - Satisfied `depends_on` (`DEPDROP`): an entry whose task left `dev/TODO/` is dropped (the key goes when none is left, the `## Dependencies` line is struck); one in `dev/PARKING/` stays. Status is never rewritten.
-- Broken order: a blocker queued behind its dependant moves immediately ahead of it (`/top --before`, never to the absolute front); blockers of one task keep their relative order, giving a topological order.
+- Broken order: a blocker queued behind its dependant moves immediately ahead of it (`/task top --before`, never to the absolute front); blockers of one task keep their relative order, giving a topological order.
 
 ### Phase 3: Prune the backlog
 
@@ -59,4 +59,4 @@ Parked tasks live in `dev/PARKING/*.md` — same format as TODO files but not co
 - `/task list` shows a `Parking lot: N parked` count at the bottom. Legacy `Revisit` items may still appear in TODO results until `/task sweep` parks them.
 - `/task next` should not pick legacy `Revisit` items; they are effectively parked pending migration.
 - `/drive` reviews one parked task after completing each TODO item (see drive skill).
-- To revive: `git mv dev/PARKING/{file} dev/TODO/{file}`, update status to `Open` or `Design`, and add it back to `queue.md` (`/stage` it, or let the next `sweep` pick it up).
+- To revive: `git mv dev/PARKING/{file} dev/TODO/{file}`, update status to `Open` or `Design`, and add it back to `queue.md` (`/task stage` it, or let the next `sweep` pick it up).

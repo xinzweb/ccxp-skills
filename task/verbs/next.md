@@ -35,7 +35,7 @@ move it forward, if evident from the file" — that requires interpreting
 free-form task-body prose. The algorithm below is what the script
 implements; it stays documented here for a human reading this skill.
 
-1. Read `dev/TODO/queue.md` for order — this is the walk order, top to bottom. Do not re-sort it by deadline, estimation, or anything else; if the order is wrong, that's a `/top`/`/stage`/hand-edit problem, not something this workflow second-guesses.
+1. Read `dev/TODO/queue.md` for order — this is the walk order, top to bottom. Do not re-sort it by deadline, estimation, or anything else; if the order is wrong, that's a `/task top`/`/task stage`/hand-edit problem, not something this workflow second-guesses.
 2. **Walk the queue top to bottom, skipping only**:
    - `Done`, legacy `Revisit`/`Parked` — finished or not active backlog, never useful as "next" work.
    - **By default (peer mode; disable with `CCXP_PEER_MODE=0`)** tasks **claimed by another live session**: read the frontmatter `claimed_by:` (`bash <skills-root>/_session/task_claim.sh read <id>`) — if it is non-empty and not this session's id (`task_claim.sh claimant-id`), skip it *unless* `task_claim.sh reclaimable <id>` reports `reclaimable` (a stale claim — no open PR, no commits in N days). This keeps the recommendation off tickets another peer is actively driving. With `CCXP_PEER_MODE=0`: no claim filtering.
@@ -52,4 +52,4 @@ implements; it stays documented here for a human reading this skill.
 
 ### P0 escape hatch
 
-A true P0 — production down, customer-blocked, security incident — preempts the queue entirely and doesn't wait for `/top`/IPM ceremony. P0s come through the Slack escalation protocol (`#acme-dev-notifications` with explicit human ack), not the normal task flow. Anything less than P0 — including newly-noticed deadline pressure — should go through `/top` (immediate) or `/stage` + the next IPM (routine). If the escape hatch is invoked more than once a week, that's a signal something structural is off; surface it in the Friday retro.
+A true P0 — production down, customer-blocked, security incident — preempts the queue entirely and doesn't wait for `/task top`/IPM ceremony. P0s come through the Slack escalation protocol (`#acme-dev-notifications` with explicit human ack), not the normal task flow. Anything less than P0 — including newly-noticed deadline pressure — should go through `/task top` (immediate) or `/task stage` + the next IPM (routine). If the escape hatch is invoked more than once a week, that's a signal something structural is off; surface it in the Friday retro.

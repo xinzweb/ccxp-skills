@@ -103,3 +103,44 @@ DEP="$REPO_ROOT/_task/deprecated.sh"
   grep -q "todo/hub.md" "$REPO_ROOT/task/verbs/hub.md"
   [ -f "$REPO_ROOT/todo/hub.md" ]
 }
+
+@test "task router lists top/bottom/stage/claim/release with existing verb files" {
+  for v in top bottom stage claim release; do
+    grep -q "^| \`$v[ \`]" "$REPO_ROOT/task/SKILL.md"
+    [ -f "$REPO_ROOT/task/verbs/$v.md" ]
+  done
+  [ "$(wc -c < "$REPO_ROOT/task/SKILL.md")" -lt 3072 ]
+}
+
+@test "top/bottom/stage aliases forward to their own verb and stay thin" {
+  for v in top bottom stage; do
+    f="$REPO_ROOT/$v/SKILL.md"
+    grep -q "_task/deprecated.sh $v $v" "$f"
+    grep -q "task/verbs/$v.md" "$f"
+    grep -q "^description: \"Use when the user types /$v: deprecated alias for /task $v" "$f"
+    [ "$(wc -c < "$f")" -lt 2048 ]
+    run bash "$REPO_ROOT/_task/deprecated.sh" "$v" "$v"
+    [ "$output" = "/$v is deprecated, use /task $v instead; it will be removed in the next major release." ]
+  done
+}
+
+@test "claim alias forwards claim and release to their verbs, release gets its own notice" {
+  f="$REPO_ROOT/claim/SKILL.md"
+  grep -q "_task/deprecated.sh claim <verb>" "$f"
+  grep -q "task/verbs/<verb>.md" "$f"
+  grep -q "release" "$f"
+  [ "$(wc -c < "$f")" -lt 2048 ]
+  run bash "$REPO_ROOT/_task/deprecated.sh" claim release
+  [ "$output" = "/claim is deprecated, use /task release instead; it will be removed in the next major release." ]
+  run bash "$REPO_ROOT/_task/deprecated.sh" claim claim
+  [ "$output" = "/claim is deprecated, use /task claim instead; it will be removed in the next major release." ]
+}
+
+@test "moved queue and claim verbs keep their script paths and drop the skill frontmatter" {
+  grep -q "top/scripts/top.sh" "$REPO_ROOT/task/verbs/top.md"
+  grep -q "bottom/scripts/bottom.sh" "$REPO_ROOT/task/verbs/bottom.md"
+  grep -q "stage/scripts/stage.sh" "$REPO_ROOT/task/verbs/stage.md"
+  grep -q "_session/task_claim.sh" "$REPO_ROOT/task/verbs/claim.md"
+  grep -q "task_claim.sh release T<id>" "$REPO_ROOT/task/verbs/release.md"
+  for s in top bottom stage; do [ -f "$REPO_ROOT/$s/scripts/$s.sh" ]; done
+}

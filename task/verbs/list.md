@@ -40,7 +40,7 @@ checks) and for a human reading this skill — don't re-derive it by hand.
 |---|----|-------|--------|-----|----------|-----------|---------|
 ```
 
-(`#` is the 1-based queue position — makes "move this to #1" via `/top` concrete.)
+(`#` is the 1-based queue position — makes "move this to #1" via `/task top` concrete.)
 
 6. Show counts: total, by status, and: `N committed to active iteration` / `N claimed (M mine, K by peers)`
 7. Count files in `dev/PARKING/*.md` and show: `Parking lot: N parked`
