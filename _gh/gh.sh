@@ -77,7 +77,11 @@ _gh_target_slug() {
   [[ -z "$slug" ]] && slug="${GH_REPO:-}"
   [[ -n "$slug" ]] || return 1
   slug="${slug%.git}"
+  slug="${slug#*://}"
   [[ "$slug" == */*/* ]] && slug="${slug#*/}"
+  # Not owner/repo-shaped (e.g. a flag's value like `--body "-R foo"` misread
+  # as the flag): fall back to origin, exactly as with no flag.
+  [[ "$slug" =~ ^[^/[:space:]]+/[^/[:space:]]+$ ]] || return 1
   printf '%s' "$slug"
 }
 
@@ -200,7 +204,7 @@ main() {
   local slug user tok status errfile
   slug="$(_gh_target_slug "$@")" \
     || slug="$(_gh_repo_slug)" || _gh_die "no github 'origin' remote in $PWD"
-  [[ -n "$slug" && "$slug" == */* ]] || _gh_die "could not parse owner/repo from the target repo"
+  [[ -n "$slug" && "$slug" == */* ]] || _gh_die "could not parse owner/repo from origin URL"
   user="$(_gh_pick_account "$slug")" \
     || _gh_die "no authenticated gh account has access to $slug (try: gh auth login)"
   tok="$(_gh_token_for "$user")" || _gh_die "could not read token for account $user"
