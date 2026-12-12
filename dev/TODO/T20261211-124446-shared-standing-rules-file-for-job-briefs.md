@@ -61,4 +61,4 @@ claimed_role: interactive
 |------|--------|
 | `agent-pairing/standing-rules.md` | new |
 | `tests/standing_rules.bats` | new |
-| `agent-pairing/SKILL.md`, `agent-pairing/job-prompt.md` | doc pointers |
+| `agent-pairing/job-prompt.md` | doc pointer |
