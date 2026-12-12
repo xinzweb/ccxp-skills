@@ -21,7 +21,7 @@ scheduled: 2026-12-07
 
 ## Closed (2026-12-11)
 
-- Shipped in PR #240 (number confirmed at merge): `drive/SKILL.md` Phase 6 step 1a (check, push in-repo work, draft, ask; never send or act for the owner; no Synx-Data-Labs, HashData or upstream contact), `autopilot/SKILL.md` pointer, bats check in `tests/drive.bats`.
+- Shipped in PR #240: `drive/SKILL.md` Phase 6 step 1a (check, push in-repo work, draft, ask; never send or act for the owner; no Synx-Data-Labs, HashData or upstream contact), `autopilot/SKILL.md` pointer, bats check in `tests/drive.bats`.
 - Done criteria: SKILL text states the chase procedure and guardrail (`drive/SKILL.md` Phase 6 step 1a); bats check passes (`tests/drive.bats` last test); no schema category split added.
 - ccxp-agent persona unchanged: /drive runs in a job, so it needs no line.
 - Follow-ups: sub-task 4 of T20261211-168622 (migration pass) stays open.
