@@ -79,6 +79,7 @@ function todo-next-main() {
   fi
 
   local total=0 picked=0 total_entries=0 dim_ids="" dim_filter=0 qargs=()
+  local gleaf=""
   local query="$TODO_SCRIPTS_DIR/task-query.sh"
   if [ "$here" = 1 ] || [ -n "$when" ]; then
     dim_filter=1
@@ -125,7 +126,14 @@ function todo-next-main() {
     if [ "$dim_filter" = 1 ]; then
       case $'\n'"$dim_ids"$'\n' in *$'\n'"$id"$'\n'*) : ;; *) continue ;; esac
     fi
-    if [ "$skip_gated" = 1 ] && todo-gated "$status" "$task_file"; then continue; fi
+    if [ "$skip_gated" = 1 ] && todo-gated "$status" "$task_file"; then
+      # a typed wait or a legacy needs: line is a hard gate; a goal gated only by an external
+      # depends_on entry still yields the first free open leaf of its task chain (d101)
+      todo-gated "$status" "" && continue
+      [ -z "$(todo-needs "$task_file")" ] || continue
+      gleaf="$(bash "$TODO_SCRIPTS_DIR/todo-deps.sh" leaf "$id" --dir "$TODO_QUEUE_DIR/dev/TODO" 2>/dev/null)" || continue
+      [ -n "$gleaf" ] && [ "$gleaf" != "$id" ] || continue
+    fi
     if [ -n "$exclude" ]; then
       case "$exclude" in *",$id,"*) continue ;; esac
       if [[ "$status" =~ ^Blocked\ by\ (T[0-9-]+) ]]; then
