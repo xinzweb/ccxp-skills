@@ -118,15 +118,45 @@ def tz_known(tz):
         return False
 
 
-def skill_exists(name, root):
+PLUGIN_SKILL = re.compile(r"[a-z0-9][a-z0-9-]*:[a-z0-9][a-z0-9-]*")
+
+
+def installed_plugins():
+    """-> set of installed plugin names, or None when the registry cannot be read (then nothing is checked).
+
+    Reads CCXP_INSTALLED_PLUGINS_FILE, else ${CLAUDE_CONFIG_DIR:-~/.claude}/plugins/installed_plugins.json
+    (keys are '<plugin>@<marketplace>')."""
+    path = os.environ.get("CCXP_INSTALLED_PLUGINS_FILE") or os.path.join(
+        os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"), "plugins", "installed_plugins.json")
+    try:
+        with open(path) as f:
+            data = json.load(f)
+        return {k.split("@", 1)[0] for k in data["plugins"]}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
+def skill_problem(name, root):
+    """-> None when the step's skill is usable, else a short reason.
+
+    A bare name is a ccxp-skills skill (SKILL.md under root). '<plugin>:<skill>' names a skill of an installed
+    plugin; 'ccxp-skills:<skill>' is checked against root like a bare name."""
     if not isinstance(name, str) or not name.strip():
-        return False
+        return "unknown skill %r" % (name,)
     n = name.strip().lstrip("/")
     if ":" in n:
-        prefix, n = n.split(":", 1)
+        prefix, skill = n.split(":", 1)
+        if not PLUGIN_SKILL.fullmatch(n):
+            return "bad skill name '%s' (use <plugin>:<skill>, lowercase letters, digits and hyphens)" % name
         if prefix != "ccxp-skills":
-            return True  # another plugin's skill: cannot be checked from here
-    return bool(n) and os.path.isfile(os.path.join(root, n, "SKILL.md"))
+            have = installed_plugins()
+            if have is not None and prefix not in have:
+                return "plugin '%s' is not installed (skill '%s')" % (prefix, name)
+            return None
+        n = skill
+    if n and os.path.isfile(os.path.join(root, n, "SKILL.md")):
+        return None
+    return "unknown skill '%s'" % name
 
 
 def validate(name, r, root):
@@ -146,8 +176,10 @@ def validate(name, r, root):
         for i, st in enumerate(steps):
             if not isinstance(st, dict) or not set(st) <= {"skill", "args"} or "skill" not in st:
                 errs.append("routine '%s': step %d must be {skill: ..., args: ...}" % (name, i + 1))
-            elif not skill_exists(st["skill"], root):
-                errs.append("routine '%s': unknown skill '%s'" % (name, st["skill"]))
+            else:
+                why = skill_problem(st["skill"], root)
+                if why:
+                    errs.append("routine '%s': %s" % (name, why))
     sch = r.get("schedule", {})
     if not isinstance(sch, dict):
         errs.append("routine '%s': schedule must be a mapping" % name)
