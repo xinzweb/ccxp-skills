@@ -219,7 +219,7 @@ EOF
 @test "asset: HUD job ledger section has the start/finish lines every job prompt must carry" {
   local f="$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
   grep -q '^## HUD job ledger' "$f"
-  grep -q 'hud/scripts/ledger.sh"; CCXP_LEDGER_FILE=<abs path of THIS session.s ledger.json, from `bash "\$L" file`> bash "\$L" start <n> "<title>"' "$f"
+  grep -q 'hud/scripts/ledger.sh"; CCXP_LEDGER_FILE=<abs path of THIS session.s ledger.json, from bash "\$L" file> bash "\$L" start <n> "<title>"' "$f"
   grep -q 'bash "\$L" finish <n>' "$f"
   grep -q 'As your very first action, before reading CLAUDE.md' "$f"
   grep -q 'As your very last action' "$f"
