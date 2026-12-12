@@ -15,7 +15,7 @@ soup beyond the one optional preview flag.
 
 - `<task-id>`: a `T<id>` that resolves to exactly one `dev/TODO/T<id>-*.md`
   in the **current working repo** (found via `bash <skills-root>/_taskid/in-this-repo.sh
-  <id>`, same as `/stage`/`/drive`).
+  <id>`, same as `/task stage`/`/drive`).
 - `<target-repo>`: a local sibling directory path, a registry name or alias
   (`/repo list`, matched by `repo-resolve`), or a
   `Synx-Data-Labs/<repo>` slug (resolved to a clone URL via `gh repo view
@@ -32,7 +32,7 @@ soup beyond the one optional preview flag.
 ## Workflow
 
 1. **Resolve source and target.** Confirm `dev/TODO/T<id>-*.md` exists in
-   the current repo (hard-fail with the same diagnosis `/stage` uses
+   the current repo (hard-fail with the same diagnosis `/task stage` uses
    otherwise). Resolve `<target-repo>` to a clone URL.
 2. **Clone both fresh under `/tmp/`** — never the caller's interactive
    sibling clones (`/drive` Phase 1.5's ephemeral-clone pattern; mutating an
@@ -98,7 +98,7 @@ soup beyond the one optional preview flag.
   (`tests/migrate_task.bats`, repo root): frontmatter get/delete, the
   collision check, the bidirectional-blocking check, and the
   queue wrapper `mt-queue-insert` (delegates to the shared
-  `_queue/queue.sh`, the same implementation `/stage`, `/top`, `/bottom`
+  `_queue/queue.sh`, the same implementation `/task stage`, `/task top`, `/task bottom`
   and `/task sweep` use). The live push/PR-opening
   path is integration surface, not unit-tested — same convention as
   `_session/task_claim.sh`'s thin `gh`/git I/O wrappers.

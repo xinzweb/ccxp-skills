@@ -4,7 +4,6 @@
 # stale entries. Regenerate after fixing: --coverage --coverage-write FILE.
 ccxp	skills-root-note
 claim	no-scripts
-claim	skills-root-note
 email-triage	no-scripts
 ipm	skills-root-note
 iterate	no-scripts

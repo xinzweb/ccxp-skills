@@ -163,11 +163,11 @@ setup() {
   grep -q '/drive T<id> --auto-selected --no-isolate' "$REPO_ROOT/autopilot/SKILL.md"
 }
 
-@test "land, stage, claim and ipm call the helper on their write path" {
-  for s in land stage claim ipm; do
-    grep -q '_worktree/self-isolate.sh isolated' "$REPO_ROOT/$s/SKILL.md"
-    grep -q '_worktree/self-isolate.sh acquire' "$REPO_ROOT/$s/SKILL.md"
-    grep -q '_worktree/self-isolate.sh release' "$REPO_ROOT/$s/SKILL.md"
+@test "land, stage, claim, release and ipm call the helper on their write path" {
+  for f in land/SKILL.md task/verbs/stage.md task/verbs/claim.md task/verbs/release.md ipm/SKILL.md; do
+    grep -q '_worktree/self-isolate.sh isolated' "$REPO_ROOT/$f"
+    grep -q '_worktree/self-isolate.sh acquire' "$REPO_ROOT/$f"
+    grep -q '_worktree/self-isolate.sh release' "$REPO_ROOT/$f"
   done
 }
 

@@ -97,7 +97,7 @@ Mint the ID and write the file as `/task new` steps 3-4 do (`status: Open`, `est
 
 ### 6. Stage and hand off
 
-Invoke `/stage T<id>`, then end with: "Run `/drive T<id>`." Do not claim or drive the task here.
+Invoke `/task stage T<id>`, then end with: "Run `/drive T<id>`." Do not claim or drive the task here.
 
 ## Important Notes
 
