@@ -1,9 +1,12 @@
 ---
-status: Open
+status: In Progress
 estimation: 2
 source: split of T20261211-168622 (merge needs into depends_on)
 related: T20261211-168622
 description: Schema step: depends_on accepts external condition entries; needs: still read; migrate moves needs into depends_on
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261211-215356: depends_on holds external conditions: lint, reader, migrate pass
