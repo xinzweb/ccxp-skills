@@ -1,11 +1,14 @@
 ---
-status: Open
+status: In Progress
 estimation: 3
 type: feature
 source: Owner chat 2026-12-11; dispatcher filed it (assumed yes)
 related: T20261207-281855, T20261211-307689
 depends_on: [T20261211-599533]
 description: Let several live Claude Code sessions on one profile use the bus, each with its own address
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261211-135660: bus: support several live sessions on one profile (per-session address)
