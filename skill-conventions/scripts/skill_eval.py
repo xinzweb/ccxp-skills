@@ -30,7 +30,11 @@ evals.json:
 
 Assertion types: skill_invoked, skill_not_invoked, command_ran,
 command_not_ran, command_succeeded (ran AND never errored), tool_called, tool_not_called, output_matches,
-output_not_matches, file_exists, file_absent, file_matches.
+output_not_matches, file_exists, file_absent, file_matches, plus two for a router skill:
+skill_first_arg / skill_first_arg_not ({"skill": "task", "verb": "next"}: the first word of
+the skill's args, from the slash prompt or a Skill call) and tool_input_matches /
+tool_input_not_matches ({"tool": "Read", "pattern": "verbs/next\\.md"}: regex over the
+JSON input of that tool's calls).
 """
 import argparse
 import datetime
@@ -95,6 +99,18 @@ def skills_invoked(run, prompt=""):
         [i.get("skill", "") for n, i in run["tools"] if n == "Skill"]
 
 
+def skill_calls(run, prompt=""):
+    """[(skill name, first word of args, lower-cased)] for the slash prompt and
+    every Skill tool call: what the router (`/task <verb>`) was asked to do."""
+    def first(args):
+        words = args.lower().split() if isinstance(args, str) else []
+        return words[0] if words else ""
+    slash = re.match(r"^/([\w:.-]+)(?:[ \t]+(.*))?$", prompt.strip(), re.S)
+    calls = [(slash.group(1), first(slash.group(2) or ""))] if slash else []
+    return calls + [(i.get("skill", ""), first(i.get("args", "")))
+                    for n, i in run["tools"] if n == "Skill"]
+
+
 def commands(run):
     return [i.get("command", "") for n, i in run["tools"] if n == "Bash"]
 
@@ -115,6 +131,19 @@ def check(assertion, run, workdir, prompt=""):
         names = skills_invoked(run, prompt)
         hit = _skill_match(names, assertion["skill"])
         return hit == (t == "skill_invoked"), f"skills: {names}"
+    if t in ("skill_first_arg", "skill_first_arg_not"):
+        # first word of a skill's args, e.g. {"skill": "task", "verb": "track"}
+        calls = skill_calls(run, prompt)
+        hit = any(_skill_match([n], assertion["skill"]) and
+                  v == assertion["verb"].lower() for n, v in calls)
+        return hit == (t == "skill_first_arg"), f"skill calls: {calls}"
+    if t in ("tool_input_matches", "tool_input_not_matches"):
+        # regex over the JSON input of calls to one tool (e.g. the file a Read opened)
+        inputs = [json.dumps(i, sort_keys=True) for n, i in run["tools"]
+                  if n == assertion["tool"]]
+        hits = [x for x in inputs if rx.search(x)]
+        return bool(hits) == (t == "tool_input_matches"), \
+            f"matching: {hits[:2]}" if hits else f"{len(inputs)} call(s), none match"
     if t in ("command_ran", "command_not_ran"):
         hits = [c for c in commands(run) if rx.search(c)]
         return bool(hits) == (t == "command_ran"), \

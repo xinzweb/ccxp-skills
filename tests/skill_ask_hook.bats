@@ -8,6 +8,9 @@ setup() {
 }
 
 run_hook() { printf '{"tool_name":"Skill","tool_input":{"skill":"%s"}}' "$1" | "$HOOK"; }
+# run_hook_args <skill> <args>: the Skill call carries an args string
+run_hook_args() { jq -cn --arg s "$1" --arg a "$2" '{tool_name:"Skill",tool_input:{skill:$s,args:$a}}' | "$HOOK"; }
+decision() { jq -r '.hookSpecificOutput.permissionDecision // empty' <<<"$output"; }
 
 @test "listed skill (bare name) -> ask" {
   run run_hook autopilot
@@ -47,11 +50,78 @@ run_hook() { printf '{"tool_name":"Skill","tool_input":{"skill":"%s"}}' "$1" | "
   grep -q 'hooks/skill-ask.sh' "$REPO_ROOT/hooks/hooks.json"
 }
 
+@test "task track (bare and qualified) -> ask" {
+  run run_hook_args task "track https://github.com/o/r/issues/1"
+  [ "$status" -eq 0 ]
+  [ "$(decision)" = ask ]
+  run run_hook_args ccxp-skills:task "track o/r#1"
+  [ "$(decision)" = ask ]
+}
+
+@test "task track: leading blanks, bare verb and upper case still ask" {
+  run run_hook_args task "  track"
+  [ "$(decision)" = ask ]
+  run run_hook_args task "TRACK o/r#1"
+  [ "$(decision)" = ask ]
+}
+
+@test "task with any other first word -> silent (list, next, sweep, hub, new, top, ...)" {
+  local v
+  for v in list next sweep hub new migrate top bottom stage claim release "list --blocked"; do
+    run run_hook_args task "$v"
+    [ "$status" -eq 0 ]
+    [ -z "$output" ] || { echo "asked for: $v"; return 1; }
+  done
+}
+
+@test "task: track only counts as the FIRST word (not later, not a prefix)" {
+  run run_hook_args task "list track"
+  [ -z "$output" ]
+  run run_hook_args task "tracker"
+  [ -z "$output" ]
+  run run_hook_args task "track-me"
+  [ -z "$output" ]
+  run run_hook_args task "new track the thing"
+  [ -z "$output" ]
+}
+
+@test "task with no args, empty args or a non-string args -> silent" {
+  run run_hook task
+  [ -z "$output" ]
+  run run_hook_args task ""
+  [ -z "$output" ]
+  run bash -c "echo '{\"tool_input\":{\"skill\":\"task\",\"args\":42}}' | '$HOOK'"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "the ask reason names the verb for a scoped entry" {
+  run run_hook_args task "track o/r#1"
+  [[ "$(jq -r .hookSpecificOutput.permissionDecisionReason <<<"$output")" == */task\ track* ]]
+}
+
+@test "a whole-skill entry ignores args (autopilot with args still asks)" {
+  run run_hook_args autopilot "status"
+  [ "$(decision)" = ask ]
+}
+
+@test "ask-skills.txt: task is scoped to track only, never listed bare" {
+  run grep -vE '^[[:space:]]*(#|$)' "$REPO_ROOT/hooks/ask-skills.txt"
+  grep -qx 'task:track' <<<"$output"
+  ! grep -qx 'task' <<<"$output"
+}
+
+@test "deprecated alias to-task still asks (alias of /task track)" {
+  run run_hook to-task
+  [ "$(decision)" = ask ]
+}
+
 @test "every skill listed in ask-skills.txt gets an ask (bare and qualified)" {
   local n=0 s
   while IFS= read -r s; do
     s="${s%%#*}"; s="${s//[[:space:]]/}"
     [ -n "$s" ] || continue
+    [[ "$s" != *:* ]] || continue
     n=$((n+1))
     run run_hook "$s"
     [ "$(jq -r .hookSpecificOutput.permissionDecision <<<"$output")" = ask ]
@@ -64,7 +134,7 @@ run_hook() { printf '{"tool_name":"Skill","tool_input":{"skill":"%s"}}' "$1" | "
 @test "every skill listed in ask-skills.txt exists as a skill directory" {
   local s
   while IFS= read -r s; do
-    s="${s%%#*}"; s="${s//[[:space:]]/}"
+    s="${s%%#*}"; s="${s//[[:space:]]/}"; s="${s%%:*}"
     [ -n "$s" ] || continue
     [ -f "$REPO_ROOT/$s/SKILL.md" ] || { echo "missing skill: $s"; return 1; }
   done <"$REPO_ROOT/hooks/ask-skills.txt"
