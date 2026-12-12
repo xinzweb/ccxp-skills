@@ -9,6 +9,9 @@
 #   2. review list: each such PR with its reasons, traced to the task id (from
 #      the branch name or title) and, when the ledger still holds that task's
 #      job row, the saved prompt and context path.
+# Merge commits are ignored. The denominator is every PR created in the window
+# (human-authored ones count as interventions). The trace only sees running
+# ledger rows, so a finished job has an empty prompt/context.
 # Ledger side (counts only): Next items a human closed in the window, and
 # restarts (`resumed`) of running jobs.
 #
@@ -42,14 +45,14 @@ function interventions-main() {
   [ -r "$ledger" ] && led="$(jq -c . "$ledger" 2>/dev/null || echo '{}')"
 
   jq -n --argjson prs "$prs" --argjson led "$led" --arg since "$since" '
-    def isbot: (. // "") | test("\\[bot\\]$|^merge-bot$|^github-actions$");
+    def isbot: (. // "") | test("bot|^github-actions$"; "i");
     def task: ((.headRefName + " " + .title) | ascii_upcase
                | capture("(?<t>T[0-9]{8}-[0-9]{6})") | .t) // "";
     ($led.running // []) as $run
     | [ $prs[] | select(.createdAt >= $since)
         | . as $p
         | ([ (.reviews // [])[] | select(.state == "CHANGES_REQUESTED" and (.author.login | isbot | not)) ] | length) as $cr
-        | ([ (.commits // [])[] | select(((.messageBody // "") | test("Co-Authored-By: Claude"; "i")) | not) ] | length) as $hc
+        | ([ (.commits // [])[] | select((((.messageBody // "") | test("Co-Authored-By: Claude"; "i")) or ((.messageHeadline // "") | test("^Merge "))) | not) ] | length) as $hc
         | (.state == "CLOSED" and .mergedAt == null) as $rej
         | { pr: .number, title: .title, task: task,
             reasons: ([ (if $cr > 0 then "changes_requested" else empty end),
