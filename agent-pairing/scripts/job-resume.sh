@@ -7,11 +7,14 @@
 # A job blocked on a permission prompt cannot be answered this way: attach.
 set -euo pipefail
 
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SLOT="$(bash "$HERE/../../hud/scripts/ledger.sh" job-slot 2>/dev/null)" || SLOT=""   # empty unless per-session isolation is on
+
 function resume() {
   (( $# == 2 )) || { echo "usage: job-resume.sh <job-number>|<name> \"<answer>\"" >&2; return 2; }
   local sel="$1" answer="$2" row id sid cwd waiting
-  row="$(claude agents --json --all | jq -c --arg sel "$sel" '
-    [.[] | select(.name == $sel or ((.name // "") | startswith("j" + $sel + "-")))] | sort_by(.startedAt // 0) | last // empty')"
+  row="$(claude agents --json --all | jq -L "$HERE" -c --arg sel "$sel" --arg slot "$SLOT" 'include "job-names";
+    [.[] | select(.name == $sel or jobnum($slot) == $sel)] | sort_by(.startedAt // 0) | last // empty')"
   [[ -n "$row" ]] || { echo "no such job: $sel" >&2; return 1; }
   id="$(jq -r .id <<< "$row")"
   sid="$(jq -r .sessionId <<< "$row")"

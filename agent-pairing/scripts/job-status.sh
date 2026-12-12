@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # job-status.sh [<job-number>|<name>] [--report]
-# Lists detached ccxp jobs (names `j<N>-...`) from `claude agents --json --all`,
+# Lists detached ccxp jobs (names `j<N>-...`, or `<label>.j<N>-...` with per-session isolation: this session's only) from `claude agents --json --all`,
 # one line each: #N name state/status [waitingFor] id. With a job given and
 # --report, also prints that job's last assistant message (its report) from the
 # session transcript. Read-only; run it at turn start or when asked for status.
@@ -10,12 +10,15 @@ set -euo pipefail
 # shellcheck source=/dev/null
 [ -r "$(dirname "${BASH_SOURCE[0]}")/../../_session/profile-dir.sh" ] && . "$(dirname "${BASH_SOURCE[0]}")/../../_session/profile-dir.sh"
 
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SLOT="$(bash "$HERE/../../hud/scripts/ledger.sh" job-slot 2>/dev/null)" || SLOT=""   # empty unless per-session isolation is on
+
 function list-jobs() {
   local sel="${1:-}"
-  claude agents --json --all | jq -r --arg sel "$sel" '
-    .[] | select((.name // "") | test("^j[0-9]+-"))
-    | select($sel == "" or .name == $sel or (.name | startswith("j" + $sel + "-")))
-    | "#" + (.name | capture("^j(?<n>[0-9]+)-").n) + " " + .name + " "
+  claude agents --json --all | jq -L "$HERE" -r --arg sel "$sel" --arg slot "$SLOT" 'include "job-names";
+    .[] | select(jobnum($slot) != null)
+    | select($sel == "" or .name == $sel or jobnum($slot) == $sel)
+    | "#" + jobnum($slot) + " " + .name + " "
       + (.state // "?") + "/" + (.status // "-")
       + (if .waitingFor then " waiting:" + (.waitingFor | gsub(" "; "_")) else "" end)
       + " " + .id'
@@ -23,8 +26,8 @@ function list-jobs() {
 
 function report() {
   local sel="$1" sid f
-  sid="$(claude agents --json --all | jq -r --arg sel "$sel" '
-    [.[] | select(.name == $sel or ((.name // "") | startswith("j" + $sel + "-")))] | sort_by(.startedAt // 0) | last | .sessionId // empty')"
+  sid="$(claude agents --json --all | jq -L "$HERE" -r --arg sel "$sel" --arg slot "$SLOT" 'include "job-names";
+    [.[] | select(.name == $sel or jobnum($slot) == $sel)] | sort_by(.startedAt // 0) | last | .sessionId // empty')"
   [[ -n "$sid" ]] || { echo "no such job: $sel" >&2; return 1; }
   f="$(find "${CCXP_PROFILE_DIR:-}/projects" -name "$sid.jsonl" 2>/dev/null | head -1)"
   [[ -n "$f" ]] || { echo "transcript not found for $sid" >&2; return 1; }

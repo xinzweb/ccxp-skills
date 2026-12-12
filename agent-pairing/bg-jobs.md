@@ -8,7 +8,7 @@ re-probe after a major upgrade.
 
 - **Detached `--bg` job**: builds, promotes, nightly/release work, waits over ~10 minutes, anything that must survive restarting the dispatcher.
 - **In-process Agent-tool subagent**: short read-only lookups and quick edits in an isolated worktree.
-- Both kinds use the same ledger number; a detached job's name is `j<N>-<slug>`.
+- Both kinds use the same ledger number; a detached job's name is `j<N>-<slug>`, or `<label>.j<N>-<slug>` once per-session isolation is on (`<label>` = this session's slot, so two sessions' `j12-` jobs never collide in `claude agents`).
 
 ## Launch
 
@@ -56,7 +56,8 @@ bash <skills-root>/agent-pairing/scripts/job-resume.sh <N|name> "<user's answer>
 - `--bg` works from a Bash tool and survives the launching process; accepts `--permission-mode`, `--allowedTools`, `--disallowedTools`, `--settings`, `--add-dir`, `--model`, `--append-system-prompt`, `--plugin-dir`, `--agent`.
 - `--add-dir` and `--allowedTools` are variadic and swallow a trailing prompt: the launcher passes the prompt after `--`.
 - Jobs inherit the user's default agent (`ccxp-agent` would recurse as a dispatcher): the launcher passes `--agent claude`.
-- Shell env vars are NOT inherited; the settings `env` block is.
+- Shell env vars are NOT inherited; the settings `env` block is. With per-session isolation on the launcher always puts `CCXP_SESSION` (label) and `CCXP_LEDGER_FILE` (absolute path of this session's `ledger.json`) there, so `ledger.sh` in the job lands in the dispatcher's slot whatever the job's cwd; with the flag off they are forwarded only when already set. The job's own `start`/`finish` lines still carry `CCXP_LEDGER_FILE=<abs path>` in the prompt (the dispatcher writes it), which also covers in-process subagents.
+- `job-status.sh` and `job-resume.sh` read a bare number against this session's label (plain `j<N>-` names count only for the migrated slot, `CCXP_LEGACY_JOB_SLOT`, default `ccxp-skills`).
 - Workspace trust: a fresh git root (a /tmp clone, or a clone under a trusted dir) fails with `Workspace not trusted`. A non-git directory under an already trusted parent works. Use `--cwd <trusted non-git dir> --add-dir <clone>`, or accept the trust prompt once by hand. The launcher exits 3 with this hint.
 - A job needing a permission prompt stalls (`blocked`, `waitingFor: permission prompt`); a message cannot approve it, so only `claude attach <id>` answers. Pre-scope the allow-list instead.
 - `--resume` with any flag, or on a live process, starts an unsandboxed COPY; `job-resume.sh` stops first and passes no flags.
