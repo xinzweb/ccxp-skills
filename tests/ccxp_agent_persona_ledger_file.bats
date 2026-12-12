@@ -5,7 +5,7 @@ load test_helper
 setup() { P="$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"; }
 
 @test "persona: the start and finish lines carry CCXP_LEDGER_FILE=<abs path>" {
-  grep -q 'CCXP_LEDGER_FILE=<abs path of THIS session.s ledger.json, from `bash "\$L" file`> bash "\$L" start <n>' "$P"
+  grep -q 'CCXP_LEDGER_FILE=<abs path of THIS session.s ledger.json, from bash "\$L" file> bash "\$L" start <n>' "$P"
   grep -q 'CCXP_LEDGER_FILE=<the same abs path> bash "\$L" finish <n>' "$P"
 }
 
