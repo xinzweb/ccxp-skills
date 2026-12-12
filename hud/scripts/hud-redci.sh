@@ -58,9 +58,12 @@ hrc-handled-ids() {
   local ctx led
   ctx="${HUD_REDCI_CONTEXT_DIR:-${CCXP_PROFILE_DIR:-}/ccxp-context}"
   led="${HUD_REDCI_LEDGER_FILE:-${CCXP_LEDGER_FILE:-${CCXP_PROFILE_DIR:-}/ccxp-ledger.json}}"
+  local sdir="${CCXP_SESSIONS_DIR:-${CCXP_PROFILE_DIR:-}/ccxp-sessions}" sl
   {
     [ -d "$ctx" ] && grep -rhoE '[0-9]{8,}' "$ctx" 2>/dev/null
     [ -r "$led" ] && grep -hoE '[0-9]{8,}' "$led" 2>/dev/null
+    # isolation on: a failure handled in ANY session's slot is handled (this cell describes the repo, not a session)
+    if [ -f "$sdir/.isolation" ]; then for sl in "$sdir"/*/ledger.json "$sdir"/*/context; do [ -e "$sl" ] && grep -rhoE '[0-9]{8,}' "$sl" 2>/dev/null; done; fi
     [ -n "$1" ] && [ -d "$1" ] && grep -rhoE '[0-9]{8,}' "$1" 2>/dev/null
   } | sort -u
   return 0

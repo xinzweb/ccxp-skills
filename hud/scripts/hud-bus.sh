@@ -13,11 +13,13 @@
 # is untrusted: only plain names, whole counts, an owner word and ISO times survive, so no terminal escape and never note text.
 
 hud-bus-info() { # <root> <session_id> -> info JSON on stdout (cached), empty when unavailable
-  local root="$1" sid="$2" ttl="${CCXP_HUD_BUS_TTL:-15}" cdir="${CCXP_HUD_CACHE_DIR:-${CCXP_PROFILE_DIR:-}/state/hud-cache}" key f now m out
+  local root="$1" sid="$2" ttl="${CCXP_HUD_BUS_TTL:-15}" slot cdir="${CCXP_HUD_CACHE_DIR:-${CCXP_PROFILE_DIR:-}/state/hud-cache}" key f now m out
   [[ "$ttl" =~ ^[0-9]+$ ]] || ttl=15
   now=$(date +%s)
   key=$(printf '%s|%s' "${CCXP_PROFILE_DIR:-${CLAUDE_CONFIG_DIR:-}}" "$sid" | cksum | awk '{print $1}')
   f="$cdir/bus-info-$key"
+  # Isolation on (T20261212-303878): the cache is a file in this session's slot (carries the slot, survives /clear).
+  if [ -z "${CCXP_HUD_CACHE_DIR:-}" ] && declare -F sl-slot-dir >/dev/null 2>&1 && slot=$(sl-slot-dir "$sid"); then cdir="$slot"; f="$slot/hud-bus-info"; fi
   if [ "$ttl" -gt 0 ] && [ -r "$f" ]; then
     m=$(head -n 1 "$f" 2>/dev/null)
     if [[ "$m" =~ ^[0-9]+$ ]] && [ $(( now - m )) -ge 0 ] && [ $(( now - m )) -lt "$ttl" ]; then tail -n +2 "$f"; return 0; fi

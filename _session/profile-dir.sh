@@ -11,7 +11,7 @@
 #      may carry no CLAUDE_CONFIG_DIR); the LAST such segment splits it
 #   3. $HOME/.claude — the legacy default, the only place that literal may live
 #
-# DELIBERATELY SIDE-EFFECT-FREE, like claimant-id.sh: no `set`, no writes, no
+# DELIBERATELY SIDE-EFFECT-FREE (ccxp_slot_file spawns one read-only session.sh only when called), like claimant-id.sh: no `set`, no writes, no
 # exports, tolerates an unset HOME. Only `cd`/`pwd` and string work at source
 # time, so HUD polls and prompt hooks can source it. Bash-only (BASH_SOURCE).
 #
@@ -43,6 +43,17 @@ CCXP_PROFILE_DIR="$(_ccxp_profile_dir_resolve)"
 
 # The profile dir. Cheap: prints the value computed at source time.
 ccxp_profile_dir() { printf '%s\n' "$CCXP_PROFILE_DIR"; }
+
+# ccxp_slot_file <relative-name>: per-session isolation (T20261212-303878). Prints <slot>/<name> when the flag file
+# <sessions>/.isolation exists and `_session/session.sh slot` resolves this caller; returns 1 with no output otherwise (flag
+# absent, unresolved caller), so the caller keeps its legacy path: flag absent stays byte-identical. Never creates anything.
+ccxp_slot_file() {
+  local sd="${CCXP_SESSIONS_DIR:-${CCXP_PROFILE_DIR:+$CCXP_PROFILE_DIR/ccxp-sessions}}" here slot
+  [ -n "$sd" ] && [ -f "$sd/.isolation" ] || return 1
+  here="${BASH_SOURCE[0]%/*}"
+  slot=$(CCXP_SESSIONS_DIR="$sd" bash "$here/session.sh" slot 2>/dev/null) && [ -n "$slot" ] || return 1
+  printf '%s/%s' "$slot" "${1:?ccxp_slot_file: name}"
+}
 
 # Candidate .env files, one per line: <profile>/.env, then the legacy
 # $HOME/.claude/.env when it is a different path. Existence is the caller's check.

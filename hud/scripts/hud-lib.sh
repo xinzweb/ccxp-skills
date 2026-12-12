@@ -424,8 +424,42 @@ sl-autopilot-config() {
 
 # Job ledger (written by ledger.sh). Same default path convention as the other
 # state files: CLAUDE_CONFIG_DIR, else ~/.claude. CCXP_LEDGER_FILE overrides.
+# Per-session isolation (T20261212-303878; design T20261212-144625 section 2): when <sessions>/.isolation exists the statusline
+# shows ONLY this session's slot. It reads the registry record <sessions>/<session_id>.json (or the record listing the id in
+# `aliases`) directly, no process spawn, takes `slot`, and uses <sessions>/<slot>/ledger.json. Fail-safe: an unresolvable
+# session gets an empty ledger (<sessions>/.none/ledger.json never exists), never another session's rows, unless no slot
+# folder exists at all (then the legacy ledger, like `session.sh ledger-file`). Flag absent: unchanged.
+sl-sessions-dir() { printf '%s' "${CCXP_SESSIONS_DIR:-${CCXP_PROFILE_DIR:+${CCXP_PROFILE_DIR%/}/ccxp-sessions}}"; }
+
+sl-isolated() { local d; d=$(sl-sessions-dir); [ -n "$d" ] && [ -f "$d/.isolation" ]; }
+
+# $1 = session id -> the slot dir of that session; nothing and status 1 when isolation is off or the session is unknown.
+sl-slot-dir() {
+  local sid="${1:-}" d f n
+  sl-isolated && [ -n "$sid" ] || return 1
+  d=$(sl-sessions-dir)
+  n=$(printf '%s' "$sid" | tr -c 'A-Za-z0-9._-' '_'); n="${n#.}"
+  f="$d/$n.json"
+  if [ ! -f "$f" ]; then
+    f=$(jq -r --arg s "$sid" 'select((.aliases // []) | index($s)) | input_filename' "$d"/*.json 2>/dev/null | head -n 1)
+    [ -n "$f" ] && [ -f "$f" ] || return 1
+  fi
+  n=$(jq -r '.slot // .label // empty' "$f" 2>/dev/null | tr -c 'A-Za-z0-9._\n-' '_' | head -n 1)
+  while [ "${n#.}" != "$n" ]; do n="${n#.}"; done
+  [ -n "$n" ] || return 1
+  printf '%s/%s' "$d" "$n"
+}
+
+# $1 = optional session id (hook JSON session_id)
 sl-ledger-file() {
-  printf '%s' "${CCXP_LEDGER_FILE:-${CCXP_PROFILE_DIR:-}/ccxp-ledger.json}"
+  local sid="${1:-}" slot d x
+  if [ -n "${CCXP_LEDGER_FILE:-}" ]; then printf '%s' "$CCXP_LEDGER_FILE"; return 0; fi
+  if sl-isolated; then
+    if slot=$(sl-slot-dir "$sid"); then printf '%s/ledger.json' "$slot"; return 0; fi
+    d=$(sl-sessions-dir)
+    for x in "$d"/*/; do [ -d "$x" ] && { printf '%s/.none/ledger.json' "$d"; return 0; }; done
+  fi
+  printf '%s' "${CCXP_PROFILE_DIR:-}/ccxp-ledger.json"
 }
 
 # -> one normalized compact JSON object, or nothing when the ledger is
@@ -434,7 +468,7 @@ sl-ledger-file() {
 # lifetime average per day) comes from `ledger.sh stats --json` (read-only, from the start log ledger.sh writes);
 # absent when the ledger has never counted a job or the call fails.
 sl-ledger-json() {
-  local f stats script="$_SL_DIR/ledger.sh" sess="${1:-}"; f=$(sl-ledger-file)
+  local f stats script="$_SL_DIR/ledger.sh" sess="${1:-}"; f=$(sl-ledger-file "${2:-}")
   [ -f "$f" ] || return 0
   [ -n "$sess" ] || sess=null
   stats=""
@@ -477,6 +511,7 @@ SL_JQ_MINE='def sl_mine($me):
 sl-session-json() {
   local sid="${1:-}" dir="${CCXP_SESSIONS_DIR:-}" script="$_SL_DIR/../../_session/session.sh" live
   [ -n "$sid" ] && [ -r "$script" ] || return 0
+  sl-isolated && return 0   # one ledger per session: no registry-based row filter, no chip (the HUD never shows other sessions)
   if [ -z "$dir" ]; then
     [ -n "${CCXP_PROFILE_DIR:-}" ] && [ "$(dirname "$(sl-ledger-file)")" = "${CCXP_PROFILE_DIR%/}" ] || return 0
     dir="${CCXP_PROFILE_DIR%/}/ccxp-sessions"
