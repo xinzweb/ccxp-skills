@@ -195,3 +195,38 @@ MD
   [ "$status" -eq 0 ]
   [[ "$output" != *"not an open task"* ]]
 }
+
+@test "re-pinning the only pin is a no-op, unpinning it leaves no double blank" {
+  mkdir -p "$ROOT/seed/dev"
+  printf '# Hub\n\n## Members\n\n- acme/alpha\n\n## Pins\n\n- alpha:T20261201-000001\n\n## Next\n\nx\n' >"$ROOT/seed/dev/HUB.md"
+  git -C "$ROOT/seed" add -A; git -C "$ROOT/seed" commit -q -m one; git -C "$ROOT/seed" push -q origin main
+  pin pin alpha:T20261201-000001 "${H[@]}"
+  [ "$status" -eq 3 ]
+  pin unpin alpha:T20261201-000001 "${H[@]}"
+  [ "$status" -eq 0 ]
+  run branch_file
+  [ "$output" = "$(printf '# Hub\n\n## Members\n\n- acme/alpha\n\n## Pins\n\n## Next\n\nx')" ]
+}
+
+@test "a CRLF HUB.md keeps its line endings" {
+  mkdir -p "$ROOT/seed/dev"
+  printf '## Members\r\n\r\n- acme/alpha\r\n\r\n## Pins\r\n\r\n- alpha:T20261201-000001\r\n' >"$ROOT/seed/dev/HUB.md"
+  git -C "$ROOT/seed" add -A; git -C "$ROOT/seed" commit -q -m crlf; git -C "$ROOT/seed" push -q origin main
+  pin pin alpha:T20261203-000004 "${H[@]}"
+  [ "$status" -eq 0 ]
+  b="$(git -C "$ROOT/hub.git" for-each-ref --format='%(refname:short)' 'refs/heads/pin/*' | head -1)"
+  [ "$(git -C "$ROOT/hub.git" diff --numstat main "$b" | cut -f1,2)" = "$(printf '1\t0')" ]
+}
+
+@test "a multi-line note, a self-referencing --before and an unpinned --before target are refused" {
+  pin pin beta:T20261203-000004 --note $'x\n## Evil' "${H[@]}"
+  [ "$status" -eq 2 ]
+  pin pin beta:T20261203-000004 --before beta:T20261203-000004 "${H[@]}"
+  [ "$status" -eq 2 ]
+  pin pin beta:T20261203-000004 --before alpha:T20261299-000001 "${H[@]}"
+  [ "$status" -eq 5 ]
+  pin pin beta:T20261203-000004 --note
+  [ "$status" -eq 2 ]
+  pin pin beta:T20261203-000004 --bogus
+  [ "$status" -eq 2 ]
+}
