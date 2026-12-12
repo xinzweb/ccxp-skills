@@ -31,7 +31,7 @@ argument-hint: "[task-id]"
 
 **Gated tasks.**
 
-- Auto-pick never takes a gated task: a non-empty `needs:` list, or a typed `Blocked by person:`/`ext:` wait (the words `SUPERVISED`, `BLOCKED`, `needs manual`, `sign-off` and `Blocked by T<id>` are not gates). A task with open `depends_on` is replaced by the first free open leaf of its chain (`todo-deps.sh leaf`). One shared definition: `todo-gated` in `todo/scripts/_lib.sh`, applied by `todo-next.sh --skip-gated`.
+- Auto-pick never takes a gated task: an open external condition in `depends_on` (any entry that is not a task id; a legacy `needs:` list gates the same until migrated), or a typed `Blocked by person:`/`ext:` wait (the words `SUPERVISED`, `BLOCKED`, `needs manual`, `sign-off` and `Blocked by T<id>` are not gates). A task with open `depends_on` is replaced by the first free open leaf of its chain (`todo-deps.sh leaf`). One shared definition: `todo-gated` in `todo/scripts/_lib.sh`, applied by `todo-next.sh --skip-gated`.
 - An explicit task id is never filtered: a human asking for that task gets it.
 - Nothing is written to a task file to say why a run could not finish it. Under `/autopilot` the dispatcher records a hold for a task that did not advance and passes over it until the release condition is met (`autopilot/SKILL.md` Phase 3 and 4).
 
