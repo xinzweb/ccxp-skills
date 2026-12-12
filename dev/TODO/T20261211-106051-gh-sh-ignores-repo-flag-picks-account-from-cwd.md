@@ -1,9 +1,12 @@
 ---
-status: Open
+status: In Progress
 estimation: 2
 type: bug
 source: T20261021-164802 Part A review (2026-12-11)
 related: T20261021-164802, T20261016-278922
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261211-106051: `_gh/gh.sh` ignores `-R/--repo` and `GH_REPO`, so it picks the account for the wrong repo
