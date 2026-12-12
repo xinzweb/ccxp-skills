@@ -124,10 +124,13 @@ PLUGIN_SKILL = re.compile(r"[a-z0-9][a-z0-9-]*:[a-z0-9][a-z0-9-]*")
 def installed_plugins():
     """-> set of installed plugin names, or None when the registry cannot be read (then nothing is checked).
 
-    Reads CCXP_INSTALLED_PLUGINS_FILE, else ${CLAUDE_CONFIG_DIR:-~/.claude}/plugins/installed_plugins.json
-    (keys are '<plugin>@<marketplace>')."""
-    path = os.environ.get("CCXP_INSTALLED_PLUGINS_FILE") or os.path.join(
-        os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"), "plugins", "installed_plugins.json")
+    Reads CCXP_INSTALLED_PLUGINS_FILE, else <CCXP_PROFILE_DIR>/plugins/installed_plugins.json (routine-due.sh
+    passes the profile dir from _session/profile-dir.sh); keys are '<plugin>@<marketplace>'."""
+    path = os.environ.get("CCXP_INSTALLED_PLUGINS_FILE")
+    if not path and os.environ.get("CCXP_PROFILE_DIR"):
+        path = os.path.join(os.environ["CCXP_PROFILE_DIR"], "plugins", "installed_plugins.json")
+    if not path:
+        return None
     try:
         with open(path) as f:
             data = json.load(f)

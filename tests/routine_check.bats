@@ -78,6 +78,17 @@ check() { printf '%s\n' "$1" >"$REPO/dev/.routines.yml"; run --separate-stderr b
   [ "$status" -eq 0 ]
 }
 
+@test "without an override the registry is read from the profile dir" {
+  unset CCXP_INSTALLED_PLUGINS_FILE
+  export CCXP_PROFILE_DIR="$BATS_TEST_TMPDIR/profile"
+  mkdir -p "$CCXP_PROFILE_DIR/plugins"
+  printf '{"plugins":{"acme-skills@mk":[{}]}}\n' >"$CCXP_PROFILE_DIR/plugins/installed_plugins.json"
+  check $'routines:\n  r:\n    steps: [{skill: "acme-skills:x"}]'
+  [ "$status" -eq 0 ]
+  check $'routines:\n  r:\n    steps: [{skill: "other-skills:x"}]'
+  [ "$status" -eq 1 ]
+}
+
 @test "empty steps is rejected" {
   check $'routines:\n  r:\n    schedule: {days: daily}\n    steps: []'
   [ "$status" -eq 1 ]

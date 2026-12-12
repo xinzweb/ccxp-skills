@@ -33,7 +33,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 def default_config():
-    return os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"), "ccxp-biz-review.yml")
+    d = os.environ.get("CCXP_PROFILE_DIR", "")
+    return os.path.join(d, "ccxp-biz-review.yml") if d else ""
 
 
 def load_yaml(path):
