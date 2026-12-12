@@ -155,7 +155,7 @@ ledger.sh start <n> "<title>" --flags repo-changing --no-task "<reason>"   # dec
 - A reader whose session cannot be resolved sees an empty ledger, never another session's rows; a writer fails with the live labels.
 - Scoping (next section) is not applied once isolation is on: one ledger per session leaves nothing to filter.
   - The 7.7.0 views are gone in this mode: `--all`, `--mine`, `--repo <name>` and `CCXP_LEDGER_ALL` are accepted and do nothing (no filter, no `+N in other sessions` footer), kept as no-ops for one release and then deleted.
-  - Nothing is stamped but `repo`: `session` and `session_label` stop being written.
+  - Rows are not stamped any more: `repo`, `session` and `session_label` are not written (the slot is the identity). Existing `repo` values stay readable.
   - `reconcile --alive` has no ownership logic: it reports every running row of this slot, so a row left running by a dead session shows up for the next session that registers under the same label (the restart case). Other sessions' rows are unreachable.
 
 ## Session scoping (schema 5)

@@ -84,7 +84,7 @@
 #   Older scripts ignore the extra fields on read and refuse to write a schema 5 file (their "newer schema" guard), so they cannot drop them.
 #   The first write that makes a schema 4 file schema 5 copies it to <file>.bak-<UTC>-<pid>.
 #   Legacy only (flag <profile>/ccxp-sessions/.isolation absent): with isolation on there is one ledger per session, so none of this
-#   scoping applies, nothing is stamped but "repo", and --all/--mine/--repo/CCXP_LEDGER_ALL are accepted no-ops (removed after one release).
+#   scoping applies, nothing is stamped (no repo, session or session_label), and --all/--mine/--repo/CCXP_LEDGER_ALL are accepted no-ops (removed after one release).
 #   reply, render, show and check list only this repo's rows plus rows with an empty repo, but only while two or more sessions are live
 #   (--all or CCXP_LEDGER_ALL=1 shows everything; --repo <name> shows that repo, --mine this repo even with one live session; all three
 #   work on reply, render, show, check, thread list and thread default). A filtered reply and render end with a footer line before the
