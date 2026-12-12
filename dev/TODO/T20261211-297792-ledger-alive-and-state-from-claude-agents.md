@@ -1,9 +1,12 @@
 ---
-status: Open
+status: In Progress
 estimation: 2
 type: feature
 source: result of spike T20261207-406741 (adopt in part), 2026-12-11
 related: T20261207-406741, E2
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261211-297792: Ledger reconcile and HUD job state read from claude agents --json
