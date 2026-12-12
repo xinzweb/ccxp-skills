@@ -15,13 +15,13 @@ skill_score.py's maturity ladder). --grade re-grades a saved transcript
 offline — how the grader itself is unit-tested.
 
 evals.json:
-  {"skill_name": "todo", "evals": [{
+  {"skill_name": "task", "evals": [{
      "id": "next-picks-top", "prompt": "/task next",
      "fixture": "fixtures/basic",          # optional, copied as the cwd
      "runs": 3, "max_turns": 15,           # optional
      "allowed_tools": ["Read", "Bash"],    # optional, see DEFAULT_TOOLS
      "assertions": [
-       {"type": "skill_invoked", "skill": "todo"},
+       {"type": "skill_invoked", "skill": "task"},
        {"type": "command_ran", "pattern": "todo/scripts/todo-next\\.sh"},
        {"type": "command_not_ran", "pattern": "gh pr merge"},
        {"type": "output_matches", "pattern": "T\\d{8}-\\d{6}"},
