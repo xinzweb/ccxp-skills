@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Rewrite legacy `blocks:` lines into `depends_on` entries (T20261125-366351).
+"""Rewrite legacy `blocks:` lines into `depends_on` entries (T20261125-366351), and move
+`needs:` entries into `depends_on` (d101: one field for task ids and external conditions;
+`status: Blocked by person:/ext:` forms land there too, T20261211-215356). Do not run this
+on live task files until the gate step (T20261211-351336) reads external depends_on entries,
+or a migrated task stops being gated.
 
 For each task A with `blocks: [X, ...]`: add A's id to X's `depends_on` (key
 created when absent, de-duplicated, trailing comments and notes kept), then
@@ -66,17 +70,19 @@ def ids_of(lines, span):
 
 
 def members(lines, span, key):
-    if key == "depends_on":
-        return ids_of(lines, span)
     out = []
     for l in lines[span[0]:span[1]]:
         l = re.sub(r"#.*$", "", l.rstrip("\r"))
         l = re.sub(r"^\s*" + re.escape(key) + r":", "", l)
         for part in re.split(r"[,\[\]\n]", l):
             part = re.sub(r"^\s*-\s*", "", part).strip()
-            if part:
+            if not part:
+                continue
+            if key == "depends_on" and ID.search(part):
+                out.extend(ID.findall(part))  # `T1 T2` scalar forms: ids only
+            else:
                 out.append(part)
-    return out
+    return list(dict.fromkeys(out))
 
 
 def add_dep(lines, dep, key="depends_on"):
@@ -273,7 +279,7 @@ def main(argv):
             if add_dep(work, x) == "cannot":
                 ok = False
         for n in needs:
-            if add_dep(work, n, "needs") == "cannot":
+            if add_dep(work, n) == "cannot":
                 ok = False
         if not ok:
             bstats["cannot"] += 1
@@ -286,14 +292,39 @@ def main(argv):
         dirty.add(a)
         bstats["converted"] += 1
         parts = []
-        if ids:
-            parts.append("depends_on [%s]" % ", ".join(ids))
-        if needs:
-            parts.append("needs [%s]" % ", ".join(needs))
+        if ids or needs:
+            parts.append("depends_on [%s]" % ", ".join(ids + needs))
         print("  %s: Blocked by -> status %s, %s" % (a, real, ", ".join(parts)))
     print("SUMMARY-BLOCKED-BY files=%d converted=%d unknown=%d free-text=%d cycle=%d cannot=%d%s" % (
         bstats["files"], bstats["converted"], bstats["unknown"], bstats["free"],
         bstats["cycle"], bstats["cannot"], " (nothing written)" if dry else ""))
+    # --- third pass: `needs:` -> depends_on (d101, T20261211-168622) --------
+    nstats = dict(files=0, moved=0, cannot=0)
+    print("%s: needs -> depends_on" % ("DRY RUN" if dry else "MIGRATE"))
+    for a in sorted(files):
+        lines = load(a)
+        span = find_key(lines, "needs")
+        if span is None:
+            continue
+        items = members(lines, span, "needs")
+        if not items:
+            del lines[span[0]:span[1]]  # bare/empty needs: nothing to carry
+            dirty.add(a)
+            continue
+        nstats["files"] += 1
+        work = list(lines)
+        if any(add_dep(work, n) == "cannot" for n in items):
+            nstats["cannot"] += 1
+            print("  %s: needs -> cannot edit depends_on (no frontmatter, multi-line flow list or free text); left as is" % a)
+            continue
+        sp = find_key(work, "needs")
+        del work[sp[0]:sp[1]]
+        docs[a] = work
+        dirty.add(a)
+        nstats["moved"] += 1
+        print("  %s: needs [%s] -> depends_on" % (a, ", ".join(items)))
+    print("SUMMARY-NEEDS files=%d moved=%d cannot=%d%s" % (
+        nstats["files"], nstats["moved"], nstats["cannot"], " (nothing written)" if dry else ""))
     if not dry:
         for i in sorted(dirty):
             with open(files[i], "w", encoding="utf-8", newline="") as f:

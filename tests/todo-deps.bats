@@ -182,15 +182,31 @@ bb() { # id status-text extra-frontmatter-lines [body]
   grep -q '^depends_on: \[T20260101-000002, T20260101-000003\]$' "$BOARD/T20260101-000001-x.md"
 }
 
-@test "migrate: typed person: and ext: forms become needs" {
+@test "migrate: typed person: and ext: forms become depends_on entries (d101)" {
   bb T20260101-000001 'Blocked by person:alice'
   bb T20260101-000002 'Blocked by ext:vendor release' 'needs: [vpn]'
   run bash "$SCRIPT" migrate --dir "$BOARD"
   [ "$status" -eq 0 ]
   grep -q '^status: Open$' "$BOARD/T20260101-000001-x.md"
-  grep -q '^needs: \[person:alice\]$' "$BOARD/T20260101-000001-x.md"
-  grep -q '^needs: \[vpn, ext:vendor release\]$' "$BOARD/T20260101-000002-x.md"
-  ! grep -q depends_on "$BOARD/T20260101-000001-x.md"
+  grep -q '^depends_on: \[person:alice\]$' "$BOARD/T20260101-000001-x.md"
+  grep -q '^depends_on: \[ext:vendor release, vpn\]$' "$BOARD/T20260101-000002-x.md"
+  ! grep -q '^needs:' "$BOARD/T20260101-000001-x.md" "$BOARD/T20260101-000002-x.md"
+}
+
+@test "migrate: needs moves into depends_on next to task ids, de-duplicated, idempotent" {
+  bb T20260101-000001 'Open' 'depends_on: [T20260101-000002, vpn]\nneeds: [human, vpn, ext:vendor reply]'
+  bb T20260101-000002 'Open' 'needs: [person:bob]'
+  bb T20260101-000003 'Open' 'depends_on: waits on the vendor\nneeds: [human]'
+  run bash "$SCRIPT" migrate --dir "$BOARD"
+  [ "$status" -eq 0 ]
+  grep -q '^depends_on: \[T20260101-000002, vpn, human, ext:vendor reply\]$' "$BOARD/T20260101-000001-x.md"
+  grep -q '^depends_on: \[person:bob\]$' "$BOARD/T20260101-000002-x.md"
+  ! grep -q '^needs:' "$BOARD/T20260101-000001-x.md" "$BOARD/T20260101-000002-x.md"
+  grep -q '^needs: \[human\]$' "$BOARD/T20260101-000003-x.md"
+  [[ "$output" == *"SUMMARY-NEEDS files=3 moved=2 cannot=1"* ]]
+  after="$(cat "$BOARD"/*.md | cksum)"
+  run bash "$SCRIPT" migrate --dir "$BOARD"
+  [ "$after" = "$(cat "$BOARD"/*.md | cksum)" ]
 }
 
 @test "migrate: ext: text stops before a following task id and never carries brackets" {
@@ -199,9 +215,8 @@ bb() { # id status-text extra-frontmatter-lines [body]
   bb T20260101-000003 'Blocked by ext:a]b, c'
   run bash "$SCRIPT" migrate --dir "$BOARD"
   [ "$status" -eq 0 ]
-  grep -q '^needs: \[ext:vendor release\]$' "$BOARD/T20260101-000001-x.md"
-  grep -q '^depends_on: \[T20260101-000002\]$' "$BOARD/T20260101-000001-x.md"
-  ! grep -q '^needs: .*\]b' "$BOARD/T20260101-000003-x.md"
+  grep -q '^depends_on: \[T20260101-000002, ext:vendor release\]$' "$BOARD/T20260101-000001-x.md"
+  ! grep -q '^depends_on:.*\]b' "$BOARD/T20260101-000003-x.md"
 }
 
 @test "migrate: Blocked by an unknown id, free text, or a cycle is reported and left alone" {
@@ -230,7 +245,7 @@ bb() { # id status-text extra-frontmatter-lines [body]
   run bash "$SCRIPT" migrate --dry-run --dir "$BOARD"
   [ "$status" -eq 0 ]
   [[ "$output" == *"T20260101-000001: Blocked by -> status Open, depends_on [T20260101-000002]"* ]]
-  [[ "$output" == *"T20260101-000002: Blocked by -> status Open, needs [person:bob]"* ]]
+  [[ "$output" == *"T20260101-000002: Blocked by -> status Open, depends_on [person:bob]"* ]]
   [[ "$output" == *"SUMMARY-BLOCKED-BY files=2 converted=2"*"(nothing written)"* ]]
   [ "$before" = "$(cat "$BOARD"/*.md | cksum)" ]
   bash "$SCRIPT" migrate --dir "$BOARD" >/dev/null

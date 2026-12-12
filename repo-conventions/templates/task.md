@@ -3,8 +3,8 @@ status: Open
 estimation: 1
 # Optional — delete the lines you don't use:
 # deadline: 2026-06-30         # hard date (release / compliance / customer) — informational, does not affect queue order
-# depends_on: [T20260101-000002] # tasks this one waits on (the ONLY relation field; dependants are derived); keep your real status
-# needs: [human]               # human-only condition: human|vpn|owner-decision|person:<alias>|ext:<text>
+# depends_on: [T20260101-000002, owner-decision] # task ids and external conditions the agent chases; keep your real status
+# (external conditions go in depends_on too: human|vpn|owner-decision|person:<alias>|ext:<text>; `needs:` is retired, d101)
 # source: Retro 2026-06-09     # one-line origin (retro / RCA run / ticket / conversation)
 # related: T20260101-000003    # see-also, non-blocking
 # owner: Your Name             # who is driving it
@@ -21,7 +21,7 @@ estimation: 1
 # place: [office, vpn]         # context needed to do the work (slugs); absent = anywhere
 # person: [person-a]           # aliases involved (call, review, handoff) — never emails or real names
 # type: feature                # chore|feature|bug|event|research|spike|rca|support|other; `event` needs `when`
-#   (waiting on someone: `needs: [person:<alias>]` or `needs: [ext:<text>]`)
+#   (waiting on someone: `depends_on: [person:<alias>]` or `depends_on: [ext:<text>]`)
 # tier: 3                     # autopilot tier 1..4 (1 urgent: red nightly and the like; 2 support issues; 3 default when absent; 4 low) — omit unless the owner states one
 # support-report: on                   # opt in to outward status reports (default off; later phase)
 #

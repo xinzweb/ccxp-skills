@@ -2,7 +2,7 @@
 status: Open
 estimation: 1
 source: owner conversation, 2026-12-11 (decision d101)
-depends_on: [T20261211-215356, T20261211-351336, T20261211-203504, T20261211-372251]
+depends_on: [T20261211-351336, T20261211-203504, T20261211-372251]
 related: T20261211-125733
 description: Retire the `needs:` field; `depends_on:` holds every dependency (task ids and external conditions) and /drive chases all of them
 ---

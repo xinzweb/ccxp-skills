@@ -66,6 +66,26 @@ function todo-needs() {
   ' | sed -E "s/^[[:space:]]+//; s/[[:space:]]+\$//; s/^[\"']//; s/[\"']\$//" | grep -v '^$' || true
 }
 
+# External conditions a task waits on (d101, T20261211-215356): the non-task-id entries of
+# its `depends_on:` list (human, vpn, owner-decision, person:<alias>, ext:<text>, ...) followed
+# by the items of a legacy `needs:` list (read for one release), one per line, de-duplicated.
+# Task ids are never printed (todo-deps does that). Prints nothing when there are none. Read-only.
+function todo-external() {
+  local file="$1"
+  {
+    tr -d '\r' < "$file" | awk '
+      NR==1 && $0=="---" { infm=1; next }
+      infm && $0=="---" { exit }
+      infm && /^depends_on:/ { indep=1; line=$0; sub(/^depends_on:[ \t]*/, "", line); sub(/[ \t]+#.*$/, "", line)
+        gsub(/^\[|\]$/, "", line); n=split(line, a, ","); for (i=1;i<=n;i++) print a[i]; next }
+      infm && indep && /^[[:space:]]*-/ { line=$0; sub(/^[[:space:]]*-[[:space:]]*/, "", line); sub(/[ \t]+#.*$/, "", line); print line; next }
+      infm && indep && /^[[:space:]]*(#.*)?$/ { next }
+      infm && indep { indep=0 }
+    ' | sed -E "s/^[[:space:]]+//; s/[[:space:]]+\$//; s/^[\"']//; s/[\"']\$//" | grep -v '^$' | grep -vE '^T[0-9]{8}-[0-9]{6}$' || true
+    todo-needs "$file"
+  } | awk '!seen[$0]++' || true
+}
+
 # --- dependencies (compat reader, epic E3, T20261124-320024) -------------------
 # Prints the task ids a task depends on, one per line, de-duplicated: the ids in
 # its `depends_on:` (flow `[T1, T2]` or block list form) followed by the ids in a

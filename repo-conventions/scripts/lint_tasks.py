@@ -363,27 +363,50 @@ def dependency_ids(ctx):
                               + legacy_blocker_ids(ctx)))
 
 
+def check_condition_entry(field, i):
+    """One external-condition entry (human, vpn, owner-decision, person:<alias>,
+    ext:<text>): problems as strings, none when well formed. Shared by depends_on
+    and the legacy needs: field (d101: one vocabulary, no category split)."""
+    if "\n" in i:
+        return [f"{field} entries must be single-line"]
+    if i.startswith("person:"):
+        alias = i[len("person:"):]
+        if not alias or "@" in alias or not SLUG_RE.match(alias):
+            return [f"{field} '{i}': person needs a slug alias (no email)"]
+        return []
+    if i.startswith("ext:"):
+        return [] if i[len("ext:"):].strip() else [f"{field} 'ext:' needs text"]
+    if not SLUG_RE.match(i):
+        return [f"{field} '{i}' must be a task id (T<YYYYMMDD>-<NNNNNN>), a slug "
+                f"(human, vpn, owner-decision), person:<alias> or ext:<text>"]
+    return []
+
+
 def check_depends_on(ctx):
-    """depends_on must be a list of well-formed T<id>s, never the task itself."""
+    """depends_on: task ids and external conditions alike (d101), never the task itself.
+    Task ids are T<YYYYMMDD>-<NNNNNN>; a condition is a slug, person:<alias> or ext:<text>."""
     if "depends_on" not in ctx.keys:
         return []
     v = ctx.keys["depends_on"]
     if v is None or str(v).strip() in ("", "~", "null"):
         return []  # a bare `depends_on:` means none
-    items = v if isinstance(v, (list, tuple)) else re.split(r"[\s,\[\]]+", str(v))
-    items = [str(i).strip() for i in items if str(i).strip()]
+    if isinstance(v, (list, tuple)):
+        items = [str(i).strip() for i in v if str(i).strip()]
+    else:
+        text = re.sub(r"#.*$", "", str(v), flags=re.M).strip("[] \n")
+        items = [i.strip() for i in re.split(r"\s*,\s*", text) if i.strip()]
     out = []
     for i in items:
-        if not re.fullmatch(r"T\d{8}-\d{6}", i):
-            out.append(f"depends_on entry '{i}' is not a task id (T<YYYYMMDD>-<NNNNNN>)")
-        elif i == ctx.file_id:
-            out.append("depends_on names the task itself")
+        if re.fullmatch(r"T\d{8}-\d{6}", i):
+            if i == ctx.file_id:
+                out.append("depends_on names the task itself")
+        else:
+            out.extend(check_condition_entry("depends_on", i))
     return out
 
 
 def check_needs(ctx):
-    """needs: a list of short tokens (human, vpn, owner-decision, ...); the
-    typed forms person:<alias> and ext:<text> follow the Blocked by rules."""
+    """needs: (retired by d101, still read for one release): same entry rules."""
     if "needs" not in ctx.keys:
         return []
     v = ctx.keys["needs"]
@@ -393,21 +416,20 @@ def check_needs(ctx):
     out = []
     for raw in items:
         i = str(raw).strip()
-        if not i:
-            continue
-        if "\n" in i:
-            out.append("needs entries must be single-line")
-        elif i.startswith("person:"):
-            alias = i[len("person:"):]
-            if not alias or "@" in alias or not SLUG_RE.match(alias):
-                out.append(f"needs '{i}': person needs a slug alias (no email)")
-        elif i.startswith("ext:"):
-            if not i[len("ext:"):].strip():
-                out.append("needs 'ext:' needs text")
-        elif not SLUG_RE.match(i):
-            out.append(f"needs '{i}' must be a slug (human, vpn, owner-decision) "
-                       f"or person:<alias> / ext:<text>")
+        if i:
+            out.extend(check_condition_entry("needs", i))
     return out
+
+
+def warn_needs(ctx):
+    """Soft nudge: `needs:` is retired (d101); depends_on holds external conditions too."""
+    if "needs" not in ctx.keys:
+        return []
+    v = ctx.keys["needs"]
+    if v is None or str(v).strip() in ("", "~", "null", "[]"):
+        return []
+    return ["needs: is retired (T20261211-168622, d101): move the entries into depends_on "
+            "(todo-deps.sh migrate does it)"]
 
 
 def warn_blocked_by(ctx):
@@ -462,7 +484,7 @@ def warnings_for(path, today=None):
     if ctx.error:
         return []
     return warn_dimensions(ctx, today) + warn_blocked_by(ctx) + warn_blocks(ctx)\
-        + warn_long_values(ctx)
+        + warn_needs(ctx) + warn_long_values(ctx)
 
 
 CHECKS = (check_required, check_status, check_estimation,
