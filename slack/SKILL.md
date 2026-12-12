@@ -38,7 +38,7 @@ Example usage (illustrative, not the only options):
 
 `$ARGUMENTS` contains:
 
-- Optional channel: `--channel <name>` — any name, maps to `SLACK_WEBHOOK_URL_<NAME_UPPERCASED>` (default: absent, uses plain `SLACK_WEBHOOK_URL`)
+- Optional channel: `--channel <name>` — a whitelisted name, maps to `SLACK_WEBHOOK_URL_<NAME_UPPERCASED>` (default: absent, uses plain `SLACK_WEBHOOK_URL`)
 - Then either a plain text message or structured flags:
   - `/slack hello world`
   - `/slack --channel cloud --product "AcmeDB Cloud" --version "0.5.0" --status success`
@@ -90,6 +90,6 @@ Send a Slack notification whenever a long-running operation (CI run, build, pipe
 /slack hello world                                          # → default (SLACK_WEBHOOK_URL), e.g. #acme-automation-alerts
 /slack --channel cloud --product "AcmeDB Cloud" --version "0.5.0" --status success  # → SLACK_WEBHOOK_URL_CLOUD, e.g. #acme-cloud
 /slack --channel dev MCP send failed, this is the webhook fallback  # → SLACK_WEBHOOK_URL_DEV, e.g. #acme-dev-notifications
-/slack --channel foo Deploy finished                        # → SLACK_WEBHOOK_URL_FOO (any name works, not just the examples above)
+/slack --channel foo Deploy finished                        # → SLACK_WEBHOOK_URL_FOO (works once `foo` is on the whitelist)
 /slack --product "AcmeWidget4" --version "4.4.0" --status failure --details "Phase 3.3 timeout"
 ```
