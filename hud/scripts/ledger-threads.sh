@@ -15,8 +15,9 @@
 #   ledger.sh thread alias <old ref> <handle>     make an old n/r/k ref (or any lower-case name) resolve to the thread
 #   ledger.sh thread merge <from> <into>          fold one thread into another (links, aliases, jobs move; <from> stays as an alias)
 #   ledger.sh thread resolve <handle>             print the slug; exit 1 unknown, 3 ambiguous (a T id linked from several threads)
-#   ledger.sh thread default                      print the one thread waiting on you (the target of a reply with no prefix); exit 3 when none or several
-#   ledger.sh thread list [--json] [--state s]    TSV: slug, state, title, question
+#   ledger.sh thread default [scope]              print the one thread waiting on you (the target of a reply with no prefix); exit 3 when none or several
+#   ledger.sh thread list [--json] [--state s] [scope]   TSV: slug, state, title, question
+#     [scope] = --all | --repo <name> | --mine: the same filter as reply (default: this repo plus threads with no repo, while 2+ sessions are live)
 #   ledger.sh thread show <handle> [--json]
 #   ledger.sh thread migrate [--dry-run]          seed threads from existing Next and parked items (idempotent; Done items are history)
 # <handle> = a slug, an old ref (n12, r45, k3, any case), or a task id linked from exactly one thread.
@@ -260,11 +261,12 @@ ledger-thread() {
       [[ $rc -eq 0 ]] || { [[ $rc -eq 3 ]] && echo "ledger: ${1:-} links to several threads; name one" >&2 || echo "ledger: unknown thread: ${1:-}" >&2; return $rc; }
       printf '%s\n' "$out" ;;
     list)
-      thread-args "$@" || return 2
+      ledger-scope-strip "$@" || return 2
+      thread-args ${SCOPE_REST[@]+"${SCOPE_REST[@]}"} || return 2
       if [[ "$TH_JSON" == true ]]; then
-        ledger-read | jq -c --arg st "$TH_STATE" '.threads | map(select($st == "" or .state == $st))'
+        ledger-view | jq -c --arg st "$TH_STATE" '.threads | map(select($st == "" or .state == $st))'
       else
-        ledger-read | jq -r --arg st "$TH_STATE" '.threads[] | select($st == "" or .state == $st) | [.slug, .state, .title, .question] | @tsv'
+        ledger-view | jq -r --arg st "$TH_STATE" '.threads[] | select($st == "" or .state == $st) | [.slug, .state, .title, .question] | @tsv'
       fi ;;
     show)
       thread-args "$@" || return 2
@@ -284,7 +286,8 @@ ledger-thread() {
       fi ;;
     default)
       # The thread a reply without a prefix answers: the only thread waiting on the owner. Exit 3 (candidates on stderr) when none or several.
-      local w; w=$(ledger-read | jq -r '.threads[] | select(.state == "waiting-on-you") | .slug')
+      ledger-scope-strip "$@" || return 2
+      local w; w=$(ledger-view | jq -r '.threads[] | select(.state == "waiting-on-you") | .slug')
       local cnt=0; [[ -z "$w" ]] || cnt=$(printf '%s\n' "$w" | wc -l)
       if [[ $cnt -eq 1 ]]; then printf '%s\n' "$w"; return 0; fi
       if [[ $cnt -eq 0 ]]; then echo "ledger: no thread is waiting on you; name one" >&2

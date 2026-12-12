@@ -311,3 +311,99 @@ Parked:
   as A move n1 --to-ledger "$BATS_TEST_TMPDIR/other/ledger.json" >/dev/null
   [ "$(jq -r '.done[0].repo' "$CCXP_LEDGER_FILE")" = "shop-api" ]
 }
+
+# --- reply and thread filters (T20261211-246068) ---
+
+two_repos() {
+  reg A shop-api
+  reg B ccxp-skills
+  as A next add "shop item" --context /c/n1-shop.md >/dev/null
+  as A next add "shop item two" --context /c/n2-shop.md >/dev/null
+  as B next add "skills item" --context /c/n3-skills.md >/dev/null
+  CCXP_SESSION=A bash "$LEDGER" start 7 "shop job" --context /c/r7.md --started-at 10:00 >/dev/null
+}
+
+@test "filters: default reply for two live sessions shows this repo and the footer, Ledger line stays last" {
+  two_repos
+  run as B reply
+  [[ "$output" == *"n3 skills item"* && "$output" != *"shop item"* ]]
+  [[ "$output" == *"+3 in other sessions (shop-api: 2 next, 1 running)"* ]]
+  [[ "${lines[${#lines[@]}-1]}" == "Ledger: "* ]]
+  run as B render
+  [[ "$output" == *"+3 in other sessions (shop-api: 2 next, 1 running)"* ]]
+  [[ "${lines[${#lines[@]}-1]}" == "Ledger: "* ]]
+}
+
+@test "filters: --all and CCXP_LEDGER_ALL show everything with no footer" {
+  two_repos
+  run as B reply --all
+  [[ "$output" == *"shop item"* && "$output" == *"skills item"* && "$output" != *"in other sessions"* ]]
+  run env CCXP_LEDGER_ALL=1 CCXP_SESSION=B bash "$LEDGER" reply
+  [[ "$output" == *"shop item"* && "$output" != *"in other sessions"* ]]
+}
+
+@test "filters: --repo shows that repo (name or last path part) with a footer for the rest" {
+  two_repos
+  run as B reply --repo shop-api
+  [[ "$output" == *"shop item two"* && "$output" != *"skills item"* ]]
+  [[ "$output" == *"+1 in other sessions (ccxp-skills: 1 next)"* ]]
+  # explicit --repo wins over CCXP_LEDGER_ALL in the environment
+  run env CCXP_LEDGER_ALL=1 CCXP_SESSION=B bash "$LEDGER" reply --repo shop-api
+  [[ "$output" != *"skills item"* ]]
+  run as B show --repo shop-api
+  [ "$(jq -c '.next | map(.ref)' <<<"$output")" = '["n1","n2"]' ]
+}
+
+@test "filters: --mine filters with one live session too; footer counts the other repo" {
+  reg A shop-api
+  as A next add "shop item" --context /c/n1-shop.md >/dev/null
+  # a legacy row of another repo, written without a registry
+  jq '.next += [{"ref":"n9","text":"other repo item","context":"/c/n9.md","added_at":"2026-12-09T10:00:00Z","repo":"billing"}]' "$CCXP_LEDGER_FILE" > "$BATS_TEST_TMPDIR/l.json" && mv "$BATS_TEST_TMPDIR/l.json" "$CCXP_LEDGER_FILE"
+  run as A reply
+  [[ "$output" == *"other repo item"* && "$output" != *"in other sessions"* ]]
+  run as A reply --mine
+  [[ "$output" != *"other repo item"* && "$output" == *"+1 in other sessions (billing: 1 next)"* ]]
+}
+
+@test "filters: conflicting or malformed flags exit 2" {
+  two_repos
+  run as B reply --all --repo shop-api
+  [ "$status" -eq 2 ]
+  run as B reply --repo
+  [ "$status" -eq 2 ]
+  run as B thread list --all --mine
+  [ "$status" -eq 2 ]
+}
+
+@test "filters: thread list is scoped; thread default counts waiting threads in scope (one per repo is not exit 3)" {
+  reg A shop-api
+  reg B ccxp-skills
+  as A thread add shop-t --title "shop thread" --question "shop q?" >/dev/null
+  as B thread add skills-t --title "skills thread" --question "skills q?" >/dev/null
+  as B thread add cross-t --title "cross thread" >/dev/null
+  jq '(.threads[] | select(.slug == "cross-t")) |= del(.repo)' "$CCXP_LEDGER_FILE" > "$BATS_TEST_TMPDIR/l.json" && mv "$BATS_TEST_TMPDIR/l.json" "$CCXP_LEDGER_FILE"
+  run as A thread default
+  [ "$status" -eq 0 ]; [ "$output" = "shop-t" ]
+  run as B thread default
+  [ "$status" -eq 0 ]; [ "$output" = "skills-t" ]
+  run as B thread default --all
+  [ "$status" -eq 3 ]
+  run as B thread list
+  [[ "$output" == *"skills-t"* && "$output" == *"cross-t"* && "$output" != *"shop-t"* ]]
+  run as B thread list --all
+  [[ "$output" == *"shop-t"* ]]
+  run as B thread list --repo shop-api --json
+  [ "$(jq -r 'map(.slug) | join(",")' <<<"$output")" = "shop-t,cross-t" ]
+  run as B reply
+  [[ "$output" == *"+1 in other sessions (shop-api: 1 thread)"* ]]
+}
+
+@test "filters: one live session or no registry prints no footer and the same exit codes" {
+  reg A shop-api
+  as A thread add alpha-t --title "one" --question "q?" >/dev/null
+  as A thread add beta-t --title "two" --question "q2?" >/dev/null
+  run as A reply
+  [[ "$output" != *"in other sessions"* ]]
+  run as A thread default
+  [ "$status" -eq 3 ]
+}

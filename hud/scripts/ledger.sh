@@ -72,7 +72,9 @@
 #   Older scripts ignore the extra fields on read and refuse to write a schema 5 file (their "newer schema" guard), so they cannot drop them.
 #   The first write that makes a schema 4 file schema 5 copies it to <file>.bak-<UTC>-<pid>.
 #   reply, render, show and check list only this repo's rows plus rows with an empty repo, but only while two or more sessions are live
-#   (--all or CCXP_LEDGER_ALL=1 shows everything). The registry applies only when the ledger sits in the profile dir or CCXP_SESSIONS_DIR is set.
+#   (--all or CCXP_LEDGER_ALL=1 shows everything; --repo <name> shows that repo, --mine this repo even with one live session; all three
+#   work on reply, render, show, check, thread list and thread default). A filtered reply and render end with a footer line before the
+#   "Ledger:" line: "+4 in other sessions (shop-api: 3 next, 1 running)". The registry applies only when the ledger sits in the profile dir or CCXP_SESSIONS_DIR is set.
 #   "done" keeps the last 20 per repo.
 #
 # File: ${CCXP_LEDGER_FILE:-<profile>/ccxp-ledger.json}
@@ -372,17 +374,78 @@ ledger-scope-stamp() {
   jq -c '{repo, session, session_label: .label} | with_entries(select(.value != ""))' <<<"$LEDGER_SCOPE"
 }
 
-# The ledger as this session should see it: this repo's rows plus rows with an empty repo, while 2+ sessions are live.
-# One live session, no registry, --all or CCXP_LEDGER_ALL: the full ledger, byte for byte as ledger-read.
-ledger-view() {
-  local cur; cur=$(ledger-read)
+# Which repo the views filter on. Prints the repo name and returns 0 when a filter applies, returns 1 for the whole ledger.
+#   --repo <name> (LEDGER_REPO): that repo, wherever the caller sits; the name matches the stored repo or its last path part.
+#   --all (LEDGER_ALL, or CCXP_LEDGER_ALL in the environment): no filter; --repo and --mine given on the command line win over the environment.
+#   --mine (LEDGER_MINE): the caller's own repo even with one live session; ignored when the caller cannot be resolved.
+#   default: the caller's own repo, but only while two or more sessions are live.
+LEDGER_MINE=""
+LEDGER_REPO=""
+LEDGER_ALLF=""      # --all was given on the command line (the environment alone does not conflict with --repo or --mine)
+ledger-scope-repo() {
+  if [[ -n "$LEDGER_REPO" ]]; then printf '%s' "$LEDGER_REPO"; return 0; fi
   ledger-scope-load
-  if [[ -z "$LEDGER_SCOPE" || -n "$LEDGER_ALL" ]] || ! jq -e '(.live | length) >= 2' <<<"$LEDGER_SCOPE" >/dev/null 2>&1; then
-    printf '%s' "$cur"; return 0
-  fi
-  jq -c --argjson sc "$LEDGER_SCOPE" 'def mine: (.repo // "") == "" or .repo == $sc.repo;
+  [[ -n "$LEDGER_SCOPE" ]] || return 1
+  if [[ -n "$LEDGER_MINE" ]]; then jq -r '.repo' <<<"$LEDGER_SCOPE"; return 0; fi
+  [[ -z "$LEDGER_ALL" ]] || return 1
+  jq -e '(.live | length) >= 2' <<<"$LEDGER_SCOPE" >/dev/null 2>&1 || return 1
+  jq -r '.repo' <<<"$LEDGER_SCOPE"
+}
+
+# One scope flag at the front of "$@": sets the variables above and SCOPE_N (words used, 0 when $1 is not a scope flag). Returns 2 on a bad value.
+ledger-scope-opt() {
+  SCOPE_N=0
+  case "${1:-}" in
+    --all) LEDGER_ALL=1; LEDGER_ALLF=1; SCOPE_N=1 ;;
+    --mine) LEDGER_MINE=1; SCOPE_N=1 ;;
+    --repo) [[ $# -ge 2 && "$2" =~ ^[A-Za-z0-9._/-]{1,80}$ ]] || { echo "ledger: --repo needs a repo name (letters, digits, . _ - /): ${2:-}" >&2; return 2; }
+      LEDGER_REPO="$2"; SCOPE_N=2 ;;
+  esac
+  return 0
+}
+
+# Split "$@" into scope flags (consumed) and the rest (SCOPE_REST). --all excludes --repo and --mine.
+ledger-scope-strip() {
+  SCOPE_REST=()
+  while [[ $# -gt 0 ]]; do
+    ledger-scope-opt "$@" || return 2
+    if [[ $SCOPE_N -gt 0 ]]; then shift "$SCOPE_N"; else SCOPE_REST+=("$1"); shift; fi
+  done
+  ledger-scope-conflict
+}
+
+ledger-scope-conflict() {
+  [[ -z "$LEDGER_ALLF" || ( -z "$LEDGER_REPO" && -z "$LEDGER_MINE" ) ]] || { echo "ledger: --all cannot be combined with --repo or --mine" >&2; return 2; }
+  [[ -z "$LEDGER_REPO" || -z "$LEDGER_MINE" ]] || { echo "ledger: --repo cannot be combined with --mine" >&2; return 2; }
+  return 0
+}
+
+# jq predicate over a row: belongs to the filtered repo, or has no repo. $r is the repo, $loose true for --repo (also matches the last path part).
+LEDGER_JQ_MINE='def mine: (.repo // "") == "" or .repo == $r or ($loose and ((.repo | split("/") | last) == $r));'
+
+# The ledger as this session should see it (filter: see ledger-scope-repo). No filter: the full ledger, byte for byte as ledger-read.
+ledger-view() {
+  local cur repo; cur=$(ledger-read)
+  repo=$(ledger-scope-repo) || { printf '%s' "$cur"; return 0; }
+  jq -c --arg r "$repo" --argjson loose "$([[ -n "$LEDGER_REPO" ]] && echo true || echo false)" "$LEDGER_JQ_MINE"'
     .running |= map(select(mine)) | .next |= map(select(mine)) | .done |= map(select(mine))
     | .parked |= map(select(mine)) | .threads |= map(select(mine))' <<<"$cur" 2>/dev/null || printf '%s' "$cur"
+}
+
+# Footer for a filtered view: the rows hidden because they belong to another repo, e.g.
+#   +4 in other sessions (shop-api: 3 next, 1 running)
+# Counts running, Next and parked rows and open threads. Empty (prints nothing) when no filter applies or nothing is hidden.
+ledger-footer() {
+  local repo; repo=$(ledger-scope-repo) || return 0
+  ledger-read | jq -r --arg r "$repo" --argjson loose "$([[ -n "$LEDGER_REPO" ]] && echo true || echo false)" "$LEDGER_JQ_MINE"'
+    [(.running[] | {repo, k: "running"}), (.next[] | {repo, k: "next"}), (.parked[] | {repo, k: "parked"}),
+     (.threads[] | select(.state != "closed") | {repo, k: "thread"})]
+    | map(select(mine | not)) as $h
+    | if ($h | length) == 0 then empty else
+        "+\($h | length) in other sessions (" + ($h | group_by(.repo) | map(. as $g | $g[0].repo + ": "
+          + (["next", "running", "parked", "thread"] | map(. as $k | ([$g[] | select(.k == $k)] | length) as $n
+              | if $n > 0 then "\($n) \($k)" + (if $k == "thread" and $n > 1 then "s" else "" end) else empty end) | join(", "))) | join("; ")) + ")"
+      end' 2>/dev/null || true
 }
 
 ledger-int() {
@@ -511,7 +574,7 @@ ledger-render-text() {
   decisions-render-file
   local view; view=$(ledger-view)
   if [[ $(jq '.threads | length' <<<"$view") -gt 0 ]]; then ledger-reply "" yes; return; fi
-  jq -r --arg md "$md" --arg dec "$dec" --argjson az "$(authz-effective-if-file)" "$LEDGER_JQ_TASK"'
+  jq -r --arg md "$md" --arg dec "$dec" --arg foot "$(ledger-footer)" --argjson az "$(authz-effective-if-file)" "$LEDGER_JQ_TASK"'
     def enc: split("/") | map(@uri) | join("/");
     def ctx: if .context != "" then "\n  file://" + (.context | enc) else "" end;
     def sect($name; $rows): if ($rows | length) == 0 then empty else $name + "\n" + ($rows | join("\n")) + "\n" end;
@@ -520,6 +583,7 @@ ledger-render-text() {
     sect("Parked:"; [.parked[] | "**\(.id)**" + (if .title then " " + .title else "" end) + ctx]),
     (if ($az | length) == 0 then empty else sect("Authorization:"; [$az[] | "  " + .key + ": " + .value]) end),
     (if $dec != "" then $dec + "\n" else empty end),
+    (if $foot != "" then $foot + "\n" else empty end),
     "Ledger: " + $md' <<<"$view"
 }
 
@@ -541,7 +605,7 @@ ledger-reply() {
   local md dec=""; md=$(ledger-md-file)
   [[ "$md" == /* ]] || md="$(pwd)/$md"
   [[ "${2:-}" == "no" ]] || dec=$(decisions-summary)
-  ledger-view | jq -r --arg md "$md" --arg tldr "${1:-}" --arg dec "$dec" --argjson az "$(authz-effective-if-file)" "$LEDGER_JQ_TASK$LEDGER_JQ_THREADS"'
+  ledger-view | jq -r --arg md "$md" --arg tldr "${1:-}" --arg dec "$dec" --arg foot "$(ledger-footer)" --argjson az "$(authz-effective-if-file)" "$LEDGER_JQ_TASK$LEDGER_JQ_THREADS"'
     def ctx: if .context != "" then "\n  file://" + (.context | enc) else "\n  context: MISSING" end;
     def sect($name; $rows): if ($rows | length) == 0 then empty else $name + "\n" + ($rows | join("\n")) + "\n" end;
     . as $L |
@@ -555,6 +619,7 @@ ledger-reply() {
     end),
     (if ($az | length) == 0 then empty else sect("Authorization:"; [$az[] | "  " + .key + ": " + .value]) end),
     (if $dec != "" then $dec + "\n" else empty end),
+    (if $foot != "" then $foot + "\n" else empty end),
     "Ledger: " + $md'
 }
 
@@ -1480,7 +1545,8 @@ ledger() {
       ledger-int "${2:-}" || return 2
       ledger-update '.ref_counters[$p] = $v' --arg p "$1" --argjson v "$((10#$2))" ;;
     render)
-      [[ "${1:-}" == "--all" ]] && LEDGER_ALL=1
+      ledger-scope-strip "$@" || return 2
+      [[ ${#SCOPE_REST[@]} -eq 0 ]] || { echo "usage: ledger.sh render [--all|--repo <name>|--mine]" >&2; return 2; }
       ledger-render-text ;;
     reply)
       local tldr="" nodec=yes
@@ -1489,10 +1555,12 @@ ledger() {
           --tldr) [[ $# -ge 2 ]] || { echo "ledger: --tldr needs text" >&2; return 2; }
             tldr=$(ledger-clip "$2" 300); shift 2 ;;
           --no-decisions) nodec=no; shift ;;
-          --all) LEDGER_ALL=1; shift ;;
-          *) echo "usage: ledger.sh reply [--tldr <text>] [--no-decisions] [--all]" >&2; return 2 ;;
+          *) ledger-scope-opt "$@" || return 2
+            [[ $SCOPE_N -gt 0 ]] || { echo "usage: ledger.sh reply [--tldr <text>] [--no-decisions] [--all|--repo <name>|--mine]" >&2; return 2; }
+            shift "$SCOPE_N" ;;
         esac
       done
+      ledger-scope-conflict || return 2
       ledger-reply "$tldr" "$([[ "$nodec" == no ]] && echo no || echo yes)" ;;
     thread) ledger-thread "$@" ;;
     decision) ledger-decision "$@" ;;
@@ -1506,9 +1574,8 @@ ledger() {
     ctxname) [[ -n "${1:-}" ]] || { echo "usage: ledger.sh ctxname <file name>" >&2; return 2; }
       ledger-ctxname "$1" ;;
     check)
-      if [[ "${1:-}" == "--all" ]]; then LEDGER_ALL=1; shift; fi
-      if [[ "${2:-}" == "--all" ]]; then LEDGER_ALL=1; fi
-      ledger-check "${1:-}" ;;
+      ledger-scope-strip "$@" || return 2
+      ledger-check "${SCOPE_REST[0]:-}" ;;
     next | input | action) case "${1:-}" in
         add) shift; ledger-args "$@" || return 2
           [[ -n "$CTX" ]] || echo "ledger: warning: next add without --context (every item needs a context file)" >&2
@@ -1546,9 +1613,10 @@ ledger() {
         *) echo "usage: ledger.sh ref next <n|s|k|d> | ref bump <ref>" >&2; return 2 ;;
       esac ;;
     show)
-      local sa
-      for sa in "$@"; do [[ "$sa" == "--all" ]] && LEDGER_ALL=1; done
-      if [[ "${1:-}" == "--brief" || "${2:-}" == "--brief" ]]; then
+      local sa brief=false
+      ledger-scope-strip "$@" || return 2
+      for sa in ${SCOPE_REST[@]+"${SCOPE_REST[@]}"}; do [[ "$sa" == "--brief" ]] && brief=true; done
+      if [[ "$brief" == true ]]; then
         ledger-view | jq -r '"running=\(.running | length) parked=\(.parked | length) next=\(.next | length)"' \
           | { read -r line; [[ -f "$(decisions-file)" ]] && line+=" decisions=$(decisions-read | jq '[.decisions[] | select(.status == "active")] | length')"; printf '%s\n' "$line"; }
       elif jq -e 'type == "object"' "$(ledger-file)" >/dev/null 2>&1; then
