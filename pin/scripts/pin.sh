@@ -70,7 +70,8 @@ function pin-hub-slug() {
 function pin-edit() {
   local in="$1" out="$2" verb="$3" repo="$4" id="$5" brepo="$6" bid="$7" note="$8"
   local -a lines=() pidx=() pkey=() pline=() pnote=()
-  local l n i h=-1 fence="" marker x=-1 tkey bkey ins=-1 newline orepo="$repo" k j
+  local crlf=0 l n i h=-1 fence="" marker x=-1 tkey bkey ins=-1 newline orepo="$repo" k j
+  grep -q $'\r' "$in" && crlf=1
   while IFS= read -r l || [ -n "$l" ]; do lines+=("${l%$'\r'}"); done <"$in"
   n=${#lines[@]}
   for ((i = 0; i < n; i++)); do
@@ -88,7 +89,14 @@ function pin-edit() {
   for ((k = 0; k < ${#pidx[@]}; k++)); do [ "${pkey[k]}" = "$tkey" ] && { x="${pidx[k]}"; [ -n "$note" ] || note="${pnote[k]}"; orepo="${pline[k]}"; break; }; done
   if [ "$verb" = unpin ]; then
     [ "$x" -ge 0 ] || return 3
-    for ((i = 0; i < n; i++)); do [ "$i" -eq "$x" ] || printf '%s\n' "${lines[i]}"; done >"$out"; return 0
+    for ((i = 0; i < n; i++)); do
+      [ "$i" -ne "$x" ] || continue
+      # the removed bullet sat between two blank lines: keep one of them
+      if [ "$i" -eq $((x + 1)) ] && [ -z "${lines[i]}" ] && [ "$x" -gt 0 ] && [ -z "${lines[x-1]}" ]; then continue; fi
+      printf '%s\n' "${lines[i]}"
+    done >"$out"
+    if [ "$crlf" -eq 1 ]; then sed 's/$/\r/' "$out" >"$out.crlf" && mv "$out.crlf" "$out"; fi
+    return 0
   fi
   newline="- ${orepo}:${id}"; [ -z "$note" ] || newline="$newline — $note"
   # target slot: before --before / before the first pin (top) / after the last pin; indices are of the original lines
@@ -110,8 +118,8 @@ function pin-edit() {
       # no other pin: bullet right under the heading, a blank line either side
       for ((i = 0; i <= h; i++)); do printf '%s\n' "${lines[i]}"; done
       printf '\n%s\n' "$newline"
-      j=$((h + 1)); [ "$x" -ne "$j" ] || j=$((j + 1))
-      if [ "$j" -lt "$n" ] && [ -z "${lines[j]}" ]; then j=$((j + 1)); fi
+      j=$((h + 1))
+      while [ "$j" -lt "$n" ] && { [ -z "${lines[j]}" ] || [ "$j" -eq "$x" ]; }; do j=$((j + 1)); done
       if [ "$j" -lt "$n" ]; then printf '\n'; fi
       for ((i = j; i < n; i++)); do [ "$i" -eq "$x" ] || printf '%s\n' "${lines[i]}"; done
     else
@@ -122,6 +130,7 @@ function pin-edit() {
       [ "$ins" -lt "$n" ] || printf '%s\n' "$newline"
     fi
   } >"$out"
+  if [ "$crlf" -eq 1 ]; then sed 's/$/\r/' "$out" >"$out.crlf" && mv "$out.crlf" "$out"; fi
 }
 
 # pin-section <file> — the Pins section as written, for --dry-run.
@@ -147,10 +156,12 @@ function pin-main() {
     shift
   done
   [ -n "$ref" ] || { pin-err "missing task reference"; return 2; }
+  case "$note" in *$'\n'*|*$'\r'*) pin-err "--note must be a single line"; return 2 ;; esac
   [ "$verb" = pin ] || [ -z "$before$note" ] || { pin-err "--before and --note belong to the pin verb"; return 2; }
   local repo id brepo="" bid="" parsed slug scratch clone git_cmd member ok=0 f
   parsed="$(pin-parse-ref "$ref")" || return 2; repo="${parsed% *}"; id="${parsed#* }"
   if [ -n "$before" ]; then parsed="$(pin-parse-ref "$before")" || return 2; brepo="${parsed% *}"; bid="${parsed#* }"; fi
+  [ -z "$before" ] || [ "$(pin-key "$brepo" "$bid")" != "$(pin-key "$repo" "$id")" ] || { pin-err "--before names the task being pinned"; return 2; }
   slug="$(pin-hub-slug "$hub_repo")" || return 2
   [ -n "$url" ] || url="git@github.com:$slug.git"
   scratch="$(mktemp -d "${TMPDIR:-/tmp}/pin-hub.XXXXXX")"
@@ -159,7 +170,7 @@ function pin-main() {
   clone="$scratch/hub"
   git_cmd="${PIN_GIT:-bash $PIN_ROOT/_gh/git.sh}"
   # shellcheck disable=SC2086  # PIN_GIT is a command line, split on purpose
-  $git_cmd clone -q --depth 1 "$url" "$clone" >&2 || { pin-err "cannot clone the hub ($slug)"; return 2; }
+  $git_cmd clone -q --depth 1 -- "$url" "$clone" >&2 || { pin-err "cannot clone the hub ($slug)"; return 2; }
   [ -f "$clone/dev/HUB.md" ] || { pin-err "no dev/HUB.md in $slug"; return 2; }
   if [ -z "$(git -C "$clone" config user.email || true)" ]; then
     git -C "$clone" config user.email "pin-helper@users.noreply.github.com"; git -C "$clone" config user.name "pin-helper"
