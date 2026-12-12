@@ -1,10 +1,12 @@
 ---
-status: Open
+status: In Progress
 scheduled: 2026-12-14
 estimation: 2
 source: T20261019-174788 gap analysis, 2026-12-11
 description: one convention for where task/PR worktrees live and a sweep that removes finished or abandoned ones
 related: [T20261019-174788, T20261020-260751]
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
 ---
 
 # T20261211-255564: Worktree lifecycle convention and stale-worktree sweep
