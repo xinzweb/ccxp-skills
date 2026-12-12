@@ -105,7 +105,7 @@ The gate (§1) already resolved the owner via `_session/task_claim.sh pr-owner <
 **`free` → claim now, same mechanism as `/drive` Phase 1's Claim PR** (this is the one case where `/address-pr` *does* acquire, not just read):
 
 1. `$TASK_ID` is already resolved from §1.5. From `main`: `bash <skills-root>/drive/scripts/claim-pr.sh <id>` (branches `t<id>-claim`, `release-others`, `acquire`, status-preserve, commit).
-2. Commit (pure frontmatter change — status + `claimed_by`), push, `gh pr create`, and drive *that* claim PR through this same `/address-pr` loop to merge (it's docs-only, auto-merge-eligible under the status-change tier).
+2. The script already committed (pure frontmatter change — status + `claimed_by`); push, `gh pr create`, and drive *that* claim PR through this same `/address-pr` loop to merge (it's docs-only, auto-merge-eligible under the status-change tier).
 3. **Conflict on the `claimed_by:` line = you lost the race** — another session claimed the task in the same window. `git checkout main && git pull && git remote prune origin`, re-run `task_claim.sh pr-owner <number>`; it should now read `owned:<other>` — defer per that case.
 4. Once the claim PR merges, `git checkout main && git pull && git remote prune origin`, run `bash <skills-root>/_session/task_claim.sh verify-landed <id> [--repo <hub-owner/repo>]` (bare `acquire` is local-only; branch on the stdout token: only `landed` proceeds), then continue to §2 on the *original* PR you were addressing.
 

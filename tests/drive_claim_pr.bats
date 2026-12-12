@@ -30,10 +30,10 @@ setup() {
   run bash "$CP" "$ID" --keep bad; [ "$status" -eq 2 ]
 }
 
-@test "claim-pr: unknown task exits 4 and no commit lands" {
+@test "claim-pr: unknown task leaves no commit" {
   head="$(git rev-parse HEAD)"
   run bash "$CP" T20000101-999999
-  [ "$status" -eq 4 ]
+  [ "$status" -eq 3 ]
   [ "$(git rev-parse HEAD)" = "$head" ]
 }
 
@@ -97,4 +97,19 @@ setup() {
   [ "$status" -eq 0 ]
   [ "$(git rev-parse HEAD)" = "$head" ]
   ! git diff --quiet
+}
+
+@test "claim-pr: unknown task exits 3 before any branch is created" {
+  run bash "$CP" T20000101-999999
+  [ "$status" -eq 3 ]
+  [ "$(git rev-parse --abbrev-ref HEAD)" = "main" ]
+}
+
+@test "claim-pr: other staged work is not swept into the claim commit" {
+  echo x > other.txt; git add other.txt
+  run --separate-stderr bash "$CP" "$ID"
+  [ "$status" -eq 0 ]
+  run git show --stat --format= HEAD
+  [[ "$output" != *other.txt* ]]
+  git diff --cached --name-only | grep -q other.txt
 }
