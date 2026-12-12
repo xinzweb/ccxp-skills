@@ -31,7 +31,6 @@ reprioritize.
 - [T20261103-169088](T20261103-169088-autopilot-config-and-raise-default-caps.md): Add /autopilot config and raise autopilot default caps
 - [T20261109-179471](T20261109-179471-rituals-usage-cost-warning.md): Usage-cost warning for the persona-driven daily rituals
 - [T20261109-584639](T20261109-584639-verify-rituals-live-after-release.md): Verify the persona-driven daily rituals live after the release
-- [T20261123-248916](T20261123-248916-hud-drop-alerts-cell.md): drop the alerts cell from the HUD
 - [T20261124-177980](T20261124-177980-blocked-by-migration-script-and-dry-run-report.md): Blocked by migration script and dry-run report
 - [T20261211-125733](T20261211-125733-remove-blocked-by-status-and-compat-reader.md): Remove `Blocked by` status and the compat reader
 - [T20261124-395783](T20261124-395783-ci-failure-response-skill-d148.md): CI-failure response into a skill and script (d148)
