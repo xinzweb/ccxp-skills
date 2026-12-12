@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # Tests for todo/scripts/todo-hub.sh (T20261210-756563): the read-only cross-repo
-# aggregate behind `/todo hub`. Hermetic: real git repos with a faked origin ref,
+# aggregate behind `/task hub`. Hermetic: real git repos with a faked origin ref,
 # a temp profile dir for the registry, no network.
 
 load test_helper

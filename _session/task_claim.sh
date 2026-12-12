@@ -83,7 +83,7 @@
 #                                    read as a sibling of `release`.
 #   pr-owner <pr-number>         → derive PR ownership from its task's claimed_by.
 #                                    Prints "mine" | "free" | "new" (T20260918-404944:
-#                                    a same-repo PR, e.g. /stage, introduces the task
+#                                    a same-repo PR, e.g. /task stage, introduces the task
 #                                    file itself — unclaimed, not yet on `main`; claim
 #                                    procedure differs from "free", see address-pr
 #                                    SKILL.md §1.6) | "owned:<by>" | "untracked" (PR
@@ -322,7 +322,7 @@ _tc_reclaim_decide() {
   #      the verdict in as $6, keeping this function pure/unit-testable.
   local status="$1" claimed_by="$2" commit_days="$3" pr_days="$4" stale="$5" live_signal="${6:-}"
   # Prefix match, not exact match (T20260925-244717): a narrated status
-  # (e.g. "Review — implementation complete, PR #3416 open", per the /todo
+  # (e.g. "Review — implementation complete, PR #3416 open", per the /task
   # convention of appending free-form narration after the leading token)
   # must still enter the staleness window below, not fall straight to the
   # "live" default the way an unrecognized status does.
@@ -683,7 +683,7 @@ _tc_release() {
 _tc_release_others() {
   # Release-on-pickup: free EVERY task currently claimed by THIS identity across
   # TODO + PARKING, EXCEPT $1 if given, so a session holds ≤1 active claim. The
-  # pick step (/drive Phase 1, /todo, /ccxp) calls this before acquiring a new
+  # pick step (/drive Phase 1, /task claim, /ccxp) calls this before acquiring a new
   # task; the clone-stable claimant id (_tc_claimant_id) is what makes "mine"
   # recognizable across CC invocations — without it a live session never
   # releases its prior task and claims accumulate until the backlog reads
@@ -706,7 +706,7 @@ _tc_release_others() {
   #     eligibility marker (T20260730-256265).
   #   - `Blocked by T<id>` (the compound blocked status): resetting it to Open
   #     would re-inject a still-blocked task and destroy the blocker linkage
-  #     /todo + the lint board-pass rely on.
+  #     /task + the lint board-pass rely on.
   #   - `Review` (a live PR drives it), and the terminal Done/Closed/Parked.
   # Prints "released:<id>" per freed task (nothing if none).
   local except="${1:-}" mine dir f status b id except_file=""
@@ -888,7 +888,7 @@ _tc_fetch_fm_field() {
 _tc_resolve_task_location_head() {
   # $1 pr  $2 task-id → echo "<owner/repo>\t<path>\t<head-sha>" for a task
   # file that exists on THIS PR's own head ref but is absent from `main` —
-  # the /stage "commit queue.md + the new task file in the same PR" case
+  # the /task stage "commit queue.md + the new task file in the same PR" case
   # (T20260918-404944): the file legitimately doesn't exist on `main` yet at
   # the moment `/address-pr` is asked to drive the very PR that will put it
   # there. Same-repo only — a cross-repo PR's `Task:` body link (when it
@@ -1030,7 +1030,7 @@ _tc_pr_owner() {
   # returns "unknown" so the caller defers, never silently proceeds on a PR it
   # cannot prove is free.
   #
-  # "new" (T20260918-404944): a same-repo PR (e.g. `/stage`) that introduces
+  # "new" (T20260918-404944): a same-repo PR (e.g. `/task stage`) that introduces
   # the task file itself, unclaimed — the file legitimately doesn't exist on
   # `main` yet. Distinct from "free" because its claim procedure differs (see
   # address-pr/SKILL.md §1.6) — "free"'s claim-on-a-branch-off-main procedure

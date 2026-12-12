@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
-# --repo <name|path> on the read-only /todo verbs, /stage|/top|/bottom and
-# /migrate-task, all through repo-resolve (T20261101-115518). Hermetic: temp
+# --repo <name|path> on the read-only /task verbs, /task stage|/task top|/task bottom and
+# /task migrate, all through repo-resolve (T20261101-115518). Hermetic: temp
 # registry via CLAUDE_CONFIG_DIR, real git repos, nothing outside $BATS_TEST_TMPDIR.
 
 load test_helper

@@ -3,7 +3,7 @@
 # Phase 1 pre-claim gate chain, as one verdict.
 #
 #   <task-id>        an explicit id: run the gates below, in this order
-#   -                bare /drive (auto-pick): nothing to gate (/todo next only
+#   -                bare /drive (auto-pick): nothing to gate (/task next only
 #                    surfaces free, unfrozen tasks of this clone)
 #   --auto-selected  the id came from an orchestrator (/autopilot), not a human
 #
@@ -90,7 +90,7 @@ else
       elif [ "$(bash "$TASK_CLAIM_SH" reclaimable "$id" 2>/dev/null || true)" = reclaimable ]; then
         note="reclaimable (stale claim by $by)"
       else
-        verdict held 10 "claimed_by $by (live); re-pick via /todo next, or exit for an explicit id"
+        verdict held 10 "claimed_by $by (live); re-pick via /task next, or exit for an explicit id"
       fi
     fi
   fi

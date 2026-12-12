@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# _queue/queue-op.sh — the mechanical half of /stage, /top and /bottom:
+# _queue/queue-op.sh — the mechanical half of /task stage, /task top and /task bottom:
 # resolve task ids to dev/TODO files, expand blocker chains, edit queue.md
 # through queue.sh (never by hand) and print the confirmation block. Landing
 # the change (branch, PR, merge) stays with the skill (_gh/land.sh, /address-pr).
@@ -11,7 +11,7 @@
 # --repo DIR (default .) holds dev/TODO/: a directory, or a registry
 # name/alias resolved by `repo-resolve` (_repos/resolve.sh). Only --dry-run without --repo reads the
 # active-repo pointer of `/repo switch` (a preview of another clone's queue); a real
-# run always acts on the cwd repo, so /drive and /new-task are never redirected by
+# run always acts on the cwd repo, so /drive and /task new are never redirected by
 # a pointer another session set on the same profile. Every id must resolve to exactly one
 # dev/TODO/T<id>-*.md BEFORE queue.md is touched; any failure leaves it as it was.
 #   stage   adds missing ids: appended, or immediately before the frontmost queued
@@ -259,7 +259,7 @@ function queue_op_main() {
   for id in "${IDS[@]}"; do qo_resolve "$id" >/dev/null; done
   if [ -n "$BEFORE" ]; then
     qo_resolve "$BEFORE" >/dev/null
-    { [ -f "$real" ] && q_has "$real" "$BEFORE"; } || qo_die 1 "$BEFORE is not in queue.md; /stage it first or drop --before"
+    { [ -f "$real" ] && q_has "$real" "$BEFORE"; } || qo_die 1 "$BEFORE is not in queue.md; /task stage it first or drop --before"
   fi
   if [ "$verb" = top ]; then
     local chain rev l k x

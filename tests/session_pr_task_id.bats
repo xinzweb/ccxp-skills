@@ -83,7 +83,7 @@ setup() {
 }
 
 @test "a bare T<id> mentioned as DATA in a commit subject does not false-positive via signal 3 (T20260925-332662)" {
-  # The exact shape that caused the false positive: /top's own commit message
+  # The exact shape that caused the false positive: /task top's own commit message
   # names the task being reordered as data, not "this PR implements that
   # task" — e.g. "docs(queue): move T<id> to the top". A bare substring must
   # NOT resolve via signal 3.

@@ -39,7 +39,7 @@ EOF
 @test "does NOT flag a Design task with no claimed_by (never-claimed backlog design is normal)" {
   # T20260809-310724: verified live that 3 of 4 Design-status tasks flagged by
   # this detector had simply never been claimed at all -- claimed_by empty
-  # since the seed-migration commit, untouched since. /todo next's peer-claim
+  # since the seed-migration commit, untouched since. /task next's peer-claim
   # filter only skips on a NON-empty claimed_by, so nothing is actually
   # invisible to claim-based coordination here. Flagging this as a "gap" was
   # the actual bug.

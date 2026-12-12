@@ -32,7 +32,7 @@ setup() {
 @test "an every: routine maps to /loop or desktop, with the cloud 1-hour floor noted" {
   mkdir -p "$BATS_TEST_TMPDIR/r/dev/TODO"
   git -C "$BATS_TEST_TMPDIR/r" init -q
-  printf 'routines:\n  poll:\n    description: d\n    schedule: {days: daily, every: 15m}\n    steps:\n      - {skill: "/todo"}\n' > "$BATS_TEST_TMPDIR/r/dev/.routines.yml"
+  printf 'routines:\n  poll:\n    description: d\n    schedule: {days: daily, every: 15m}\n    steps:\n      - {skill: "/task"}\n' > "$BATS_TEST_TMPDIR/r/dev/.routines.yml"
   run bash "$S" --repo "$BATS_TEST_TMPDIR/r"
   [ "$status" -eq 0 ]
   [[ "$output" == *"poll: every 900s"*"cloud minimum is 1 hour"* ]]
@@ -49,7 +49,7 @@ setup() {
 @test "an every: routine of two hours may use cloud" {
   mkdir -p "$BATS_TEST_TMPDIR/r/dev/TODO"
   git -C "$BATS_TEST_TMPDIR/r" init -q
-  printf 'routines:\n  slow:\n    description: d\n    schedule: {days: daily, every: 2h}\n    steps:\n      - {skill: "/todo"}\n' > "$BATS_TEST_TMPDIR/r/dev/.routines.yml"
+  printf 'routines:\n  slow:\n    description: d\n    schedule: {days: daily, every: 2h}\n    steps:\n      - {skill: "/task"}\n' > "$BATS_TEST_TMPDIR/r/dev/.routines.yml"
   run bash "$S" --repo "$BATS_TEST_TMPDIR/r"
   [ "$status" -eq 0 ]
   [[ "$output" == *"slow: every 7200s -> cloud or desktop cron"* ]]
@@ -58,7 +58,7 @@ setup() {
 @test "an explicit at: time is used as hour and minute" {
   mkdir -p "$BATS_TEST_TMPDIR/r/dev/TODO"
   git -C "$BATS_TEST_TMPDIR/r" init -q
-  printf 'routines:\n  t:\n    description: d\n    schedule: {days: daily, at: "14:30", once_per: day}\n    steps:\n      - {skill: "/todo"}\n' > "$BATS_TEST_TMPDIR/r/dev/.routines.yml"
+  printf 'routines:\n  t:\n    description: d\n    schedule: {days: daily, at: "14:30", once_per: day}\n    steps:\n      - {skill: "/task"}\n' > "$BATS_TEST_TMPDIR/r/dev/.routines.yml"
   run bash "$S" --repo "$BATS_TEST_TMPDIR/r"
   [[ "$output" == *"t: cron '30 14 * * 1,2,3,4,5,6,0'"* ]]
 }

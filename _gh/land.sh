@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # _gh/land.sh — the shared "land these paths as a PR" step: (branch) -> add ->
-# commit -> push -> gh pr create. Used by /stage, /top, /bottom and anything
+# commit -> push -> gh pr create. Used by /task stage, /task top, /task bottom and anything
 # else that lands a small bookkeeping change. Prints the new PR's URL on stdout;
 # driving it to merge stays with /address-pr.
 #

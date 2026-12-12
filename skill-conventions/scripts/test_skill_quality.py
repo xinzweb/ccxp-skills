@@ -285,7 +285,7 @@ class GraderTest(unittest.TestCase):
                                          "/ccxp-skills:task  NEXT --all")[0])
         self.assertFalse(skill_eval.check(a, empty, self.wd, "/task sweep")[0])
         self.assertFalse(skill_eval.check(a, empty, self.wd, "/task")[0])
-        self.assertFalse(skill_eval.check(a, empty, self.wd, "/to-task next")[0])
+        self.assertFalse(skill_eval.check(a, empty, self.wd, "/task track next")[0])
         n = dict(a, type="skill_first_arg_not", verb="track")
         self.assertTrue(skill_eval.check(n, empty, self.wd, "/task list")[0])
         self.assertFalse(skill_eval.check(n, empty, self.wd, "/task track x")[0])

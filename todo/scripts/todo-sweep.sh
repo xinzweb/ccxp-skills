@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# todo-sweep.sh — the mechanical half of `/todo sweep`, as a read-only PLAN
+# todo-sweep.sh — the mechanical half of `/task sweep`, as a read-only PLAN
 # and a writing APPLY. Judgment stays with the caller: the Park
 # recommendation is never scripted, and SUPERSEDE_CANDIDATE lines are only
 # explicit "superseded/absorbed by T<id>" cross-references, never closed

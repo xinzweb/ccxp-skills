@@ -13,7 +13,7 @@
 # Design/Review are deliberately NOT flagged (T20260809-310724, corrected
 # 2026-08-09): `Design`/`Review` + empty `claimed_by` is the NORMAL resting
 # state of an unclaimed backlog design/review, not a coordination gap --
-# `/todo next`'s peer-claim filter only skips a task when `claimed_by` is
+# `/task next`'s peer-claim filter only skips a task when `claimed_by` is
 # NON-empty, so nothing is actually invisible to claim-based coordination for
 # those statuses. Verified live: 3 of 4 previously-flagged Design tasks had
 # simply never been claimed (claimed_by empty since their seed-migration

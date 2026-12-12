@@ -14,7 +14,7 @@
 #   tasks      one row per proposed conversion (bucket persona|skill-task|script-or-hook|
 #              profile-config): ref, bucket, stage, repo, file|exists:<task file>, text.
 #              The dedupe check looks for an open task naming the ref; the retro agent files
-#              the `file` rows with /new-task (one task per row, refs and target in the body)
+#              the `file` rows with /task new (one task per row, refs and target in the body)
 #   retire-enforced [--apply]   decisions with `enforced-by` (ledger.sh decision enforce) whose
 #              target is a file (blob) on origin/main or a PR number merged into main AND that a T<id> task
 #              file names both the ref and the target (origin/main is not fetched here): dry-run

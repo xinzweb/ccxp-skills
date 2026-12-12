@@ -76,7 +76,7 @@ function todo-list-main() {
     task_file="$TODO_DIR/$relpath"
 
     if [ ! -f "$task_file" ]; then
-      printf 'stale queue entry: %s (%s) — no matching dev/TODO/ file, run /todo sweep\n' "$id" "$relpath"
+      printf 'stale queue entry: %s (%s) — no matching dev/TODO/ file, run /task sweep\n' "$id" "$relpath"
       continue
     fi
 
@@ -113,7 +113,7 @@ function todo-list-main() {
     if [[ "$status" =~ ^Blocked\ by\ (T[0-9-]+) ]]; then
       local blocker_id="${BASH_REMATCH[1]}"
       if ! compgen -G "$TODO_DIR/${blocker_id}-*.md" > /dev/null 2>&1; then
-        printf 'stale blocker: %s is Blocked by %s, which is no longer in dev/TODO/ — run /todo sweep\n' "$id" "$blocker_id"
+        printf 'stale blocker: %s is Blocked by %s, which is no longer in dev/TODO/ — run /task sweep\n' "$id" "$blocker_id"
       fi
     fi
 
@@ -125,7 +125,7 @@ function todo-list-main() {
     while IFS= read -r dep_id; do
       [ -n "$dep_id" ] || continue
       if ! compgen -G "$TODO_DIR/${dep_id}-*.md" > /dev/null 2>&1; then
-        printf 'stale dependency reference: %s references %s, which is no longer in dev/TODO/ — run /todo sweep\n' "$id" "$dep_id"
+        printf 'stale dependency reference: %s references %s, which is no longer in dev/TODO/ — run /task sweep\n' "$id" "$dep_id"
       fi
     done < <(awk '
       /^## Dependencies/ { insec=1; next }
@@ -146,7 +146,7 @@ function todo-list-main() {
       *$'\n'"$task_id"$'\n'*) : ;;
       *)
         untracked=$((untracked+1))
-        printf 'untracked task not in queue.md: %s — run /todo sweep\n' "$base"
+        printf 'untracked task not in queue.md: %s — run /task sweep\n' "$base"
         ;;
     esac
   done

@@ -6,11 +6,11 @@
 # check until the maintainer-owned schema fork (T20260626-353630) lands.
 #
 # Used by:
-#   - /todo next  (step 4 "Exclude") — drop frozen candidates from the ranking,
+#   - /task next  (step 4 "Exclude") — drop frozen candidates from the ranking,
 #     so the picker never recommends a task /drive could only abandon at claim
 #     time (the wasted-claim-cycle class — see T20260629-185057, PR #1812).
 #   - /drive      (Phase 1 claim guard) — refuse to open an un-mergeable claim PR
-#     for a frozen task (backstop for the explicit-id path that skips /todo next).
+#     for a frozen task (backstop for the explicit-id path that skips /task next).
 #
 # This is the PICK-PATH ANALOGUE of the IPM drain-gate exemption
 # (_ipm_drain_is_lint_frozen, build-pipeline-repo T20260628-951477) — SAME

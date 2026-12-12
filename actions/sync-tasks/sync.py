@@ -47,7 +47,7 @@ IPM_FILE_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})-ipm-weekly\.md$")
 # the IPM-issue analogue of how _parse_issue_ref() recovers a task id from the
 # body permalink.
 IPM_MARKER_RE = re.compile(r"<!-- ipm:(\d{4}-\d{2}-\d{2}) -->")
-# The /stage skill's pre-IPM staging stub header — same sniff `_ipm/current.sh`
+# The /task stage skill's pre-IPM staging stub header — same sniff `_ipm/current.sh`
 # uses to exclude it from "the current committed IPM". A stub is candidates
 # only, not yet a committed iteration, so it must not get an Issue.
 _IPM_STAGING_RE = re.compile(r"Status.*Pre-IPM staging", re.IGNORECASE)
@@ -202,7 +202,7 @@ def extract_ipm_date(path):
 
 
 def is_ipm_staging_stub(file_path):
-    """True if the ipm-weekly.md file is still the /stage pre-IPM staging
+    """True if the ipm-weekly.md file is still the /task stage pre-IPM staging
     stub (candidates only, not yet committed). Mirrors the header-sniff
     `_ipm/current.sh` uses to exclude the same stub. Defaults to False on a
     read error rather than skipping a real file."""
@@ -1041,7 +1041,7 @@ def mode_backfill(issue_map, ipm_map=None):
     """Create Issues for any current TODO/PARKING file not in the map, then
     ensure every mapped Issue is on Project V2. Also backfills committed
     ipm-weekly.md files in dev/JOURNAL/ into ipm_map (a separate index — see
-    build_ipm_index()) — a /stage staging stub is skipped, not backfilled."""
+    build_ipm_index()) — a /task stage staging stub is skipped, not backfilled."""
     if ipm_map is None:
         ipm_map = {}
     created = 0
@@ -1221,7 +1221,7 @@ def _apply_move(num, old_kind, new_kind, new, sha):
 def _sync_ipm_line(status, old, new, ipm_date, ipm_map, fields):
     """Handle one git-diff line for an ipm-weekly.md file. IPM files have a
     simpler lifecycle than task files — no TODO/PARKING/JOURNAL moves, just
-    A (created, possibly still a /stage staging stub) and M (in-place edits:
+    A (created, possibly still a /task stage staging stub) and M (in-place edits:
     the /ipm commit step that drops the staging marker and commits the iteration,
     or a later in-place edit). Returns (actions, field_updates)."""
     path = new or old
@@ -1232,7 +1232,7 @@ def _sync_ipm_line(status, old, new, ipm_date, ipm_map, fields):
         # sync.py's.
         return 0, 0
     if is_ipm_staging_stub(path):
-        # Still a /stage candidates stub — not a committed IPM yet.
+        # Still a /task stage candidates stub — not a committed IPM yet.
         return 0, 0
     entry = ipm_map.get(ipm_date)
     actions = 0

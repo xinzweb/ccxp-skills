@@ -95,8 +95,8 @@ append_queue_line() {
     echo "# TODO Queue"
     echo ""
     echo "Ordered priority queue. Top = highest priority. One line per task, kept in"
-    echo "sync with dev/TODO/ by /todo sweep (adds missing, strikes closed/parked)."
-    echo "Reordered by /stage and /top."
+    echo "sync with dev/TODO/ by /task sweep (adds missing, strikes closed/parked)."
+    echo "Reordered by /task stage and /task top."
     echo ""
   } > dev/TODO/queue.md
   write_task T1 "first" "Open"
@@ -118,7 +118,7 @@ append_queue_line() {
 
 # --- step 5: stale-blocker callout ---------------------------------------
 
-@test "flags a top-3 task still Blocked by an open task, pointing at /todo sweep" {
+@test "flags a top-3 task still Blocked by an open task, pointing at /task sweep" {
   echo "# TODO Queue" > dev/TODO/queue.md
   write_task T1 "blocked one" "Blocked by T2"
   write_task T2 "the blocker" "Open"
@@ -127,7 +127,7 @@ append_queue_line() {
 
   run bash "$SCRIPT"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"/todo sweep"* ]]
+  [[ "$output" == *"/task sweep"* ]]
 }
 
 @test "does not flag a Blocked-by status whose blocker file is gone (stale, not this script's job)" {
@@ -137,7 +137,7 @@ append_queue_line() {
 
   run bash "$SCRIPT"
   [ "$status" -eq 0 ]
-  [[ "$output" != *"/todo sweep"* ]]
+  [[ "$output" != *"/task sweep"* ]]
 }
 
 # --- peer mode ------------------------------------------------------------

@@ -221,7 +221,7 @@ class MainCliTest(unittest.TestCase):
             self.assertIn("your-org/hub-repo", f.read_text(encoding="utf-8"))
 
     def test_no_own_repo_exclusion_flag_disables_the_exclusion(self):
-        # Regression for the /migrate-task integration bug found in
+        # Regression for the /task migrate integration bug found in
         # independent review of PR #104: main()'s own_slug is computed
         # from repo_path, which defaults to "." -- when invoked from
         # migrate.sh's cwd (the SOURCE repo being migrated OUT of), that
