@@ -203,7 +203,7 @@ _commit() { git add -A && git commit -q -m "$1"; }
 }
 
 @test "sensitivity-check: --pii ignores package@version strings" {
-  printf 'lodash@4.17.21 and actions/setup-node@v4.1.0\n' > a.md
+  printf 'lodash@4.17.21 and actions/setup-node@v4.1.0 and git@gitlab.com:o/r.git\n' > a.md
   _sens --pii
   [ "$status" -eq 0 ]
 }
