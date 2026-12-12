@@ -1,9 +1,12 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 type: feature
 source: Owner request "setup business routines", 2026-12-11
 description: Add a /biz-review skill so routines can report SOC2, costs and the engineering scorecard
+claimed_by: cc1-50ac6891:561c1ae639182f00
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261211-828407: `/biz-review` skill (read-only) for the business-review routine
