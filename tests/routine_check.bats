@@ -80,7 +80,7 @@ check() { printf '%s\n' "$1" >"$REPO/dev/.routines.yml"; run --separate-stderr b
 
 @test "without an override the registry is read from the profile dir" {
   unset CCXP_INSTALLED_PLUGINS_FILE
-  export CCXP_PROFILE_DIR="$BATS_TEST_TMPDIR/profile"
+  export CLAUDE_CONFIG_DIR="$BATS_TEST_TMPDIR/profile"; CCXP_PROFILE_DIR="$CLAUDE_CONFIG_DIR"
   mkdir -p "$CCXP_PROFILE_DIR/plugins"
   printf '{"plugins":{"acme-skills@mk":[{}]}}\n' >"$CCXP_PROFILE_DIR/plugins/installed_plugins.json"
   check $'routines:\n  r:\n    steps: [{skill: "acme-skills:x"}]'
