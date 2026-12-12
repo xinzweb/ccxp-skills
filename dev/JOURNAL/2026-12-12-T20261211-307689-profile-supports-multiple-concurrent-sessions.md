@@ -1,11 +1,13 @@
 ---
-status: Open
+status: Done
 estimation: 1
 type: feature
 source: Owner chat 2026-12-11 (two sessions on one profile); design written by job r945
 related: T20261211-135660, T20261207-281855
 depends_on: [T20261211-226150, T20261211-599533, T20261211-186336, T20261211-246068, T20261211-135660, T20261211-369114, T20261211-777743, T20261211-336874]
 description: Design for a profile session registry so several live Claude Code sessions share one profile without mixing ledger rows, killing each other's jobs or losing the bus
+claimed_by:
+claimed_role:
 ---
 
 # T20261211-307689: Profile supports multiple concurrent Claude Code sessions (session registry; ledger, bus, HUD scoping)
@@ -215,9 +217,15 @@ Owner, 2026-12-11 (n179): "n179 all recommended". All nine questions resolved as
 - Q8 per-repo authz override: not now, authz stays profile-wide (decided).
 - Q9 bus: a bare profile name (`--to home`) goes to the oldest live session; option A (address `profile/label`) is chosen for T20261211-135660 (decided).
 
-## Closed (YYYY-MM-DD)
+## Closed (2026-12-12)
 
-Not closed. Design decided and sub-tasks filed 2026-12-11; this umbrella closes when all its `depends_on` tasks are done.
+- All eight sub-tasks are done; shipped in PR #198/#200 (the design and the bus groundwork), #261 (session registry), #263 (ledger scoping), #265 (reply and thread filters), #267 (bus per session), #269 (HUD session view), #271 (scope-migrate) and #273 (small scoping fixes: idle wake, rule-book stamp, alerts duty owner, persona and terms locks).
+- Alerts duty: exactly one session owns it, the oldest live one (rule in T20261211-336874's design).
+- Not yet in effect: the hooks and new commands take effect after the next plugin release.
+- Owner steps still open:
+  - Run `ledger.sh scope-migrate --apply` on the real ledger (dry run first).
+  - Run the two-session end-to-end check on one real profile: HUD chip, `reply`, a bus note to each label.
+- Follow-ups filed: none.
 
 ## Skills invoked
 

@@ -4,6 +4,7 @@
 load test_helper
 
 setup() {
+  export CCXP_SESSIONS_DIR="$BATS_TEST_TMPDIR/no-sessions"   # never read the real session registry
   export CLAUDE_CONFIG_DIR="$BATS_TEST_TMPDIR/profile"
   export CCXP_PROFILE_DIR="$CLAUDE_CONFIG_DIR"
   mkdir -p "$CLAUDE_CONFIG_DIR"

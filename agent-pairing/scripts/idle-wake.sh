@@ -23,7 +23,8 @@
 # Interval: {"minutes": N} in that file or CCXP_IDLE_MINUTES (default 30, never below 5: the alerts check's own
 # 5-minute rate limit). Autopilot state: `autopilot-state.sh status` of the working directory's repo (autopilot wakes
 # already carry the checks, so autopilot on means no idle wake).
-# State: ${CCXP_IDLE_DIR:-<profile dir>/ccxp-idle}/next-at. Test hook: CCXP_IDLE_NOW (epoch seconds).
+# State: ${CCXP_IDLE_DIR:-<profile dir>/ccxp-idle}/next-at, or .../<session label>/next-at when the session registry knows this
+# session (T20261211-336874: ScheduleWakeup belongs to one session, so each session keeps its own pending record). Test hook: CCXP_IDLE_NOW (epoch seconds).
 set -euo pipefail
 
 _IW_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -61,9 +62,17 @@ function iw-autopilot-on() {
   [ "$(bash "$_IW_DIR/../../autopilot/scripts/autopilot-state.sh" status 2>/dev/null || echo off)" = on ]
 }
 
+# The file of the recorded wake: per session label when the registry resolves this session, else the profile-wide one.
+function iw-next-file() {
+  local dir label; dir="$(iw-dir)" || return 1
+  label="$(bash "$_IW_DIR/../../_session/session.sh" whoami --field label 2>/dev/null | tr -c 'A-Za-z0-9._\n-' '_' | head -n1)" || label=""
+  label="${label#.}"
+  if [ -n "$label" ]; then echo "$dir/$label/next-at"; else echo "$dir/next-at"; fi
+}
+
 function iw-next() {
-  local dir v=0; dir="$(iw-dir 2>/dev/null)" || { echo 0; return 0; }
-  [ -r "$dir/next-at" ] && v="$(head -c 20 "$dir/next-at" 2>/dev/null | tr -d '[:space:]')" || true
+  local nf v=0; nf="$(iw-next-file 2>/dev/null)" || { echo 0; return 0; }
+  [ -r "$nf" ] && v="$(head -c 20 "$nf" 2>/dev/null | tr -d '[:space:]')" || true
   [[ "$v" =~ ^[0-9]{1,12}$ ]] || v=0
   echo "$((10#$v))"
 }
@@ -79,7 +88,7 @@ function iw-bus-notes() {
 }
 
 function iw-plan() {
-  local dir now next gap why wake=0
+  local dir nf now next gap why wake=0
   [ "${1:-}" != --wake ] || wake=1
   why="$(iw-disabled)"
   [ -z "$why" ] || return 1
@@ -91,7 +100,8 @@ function iw-plan() {
   # Pending: a wake is recorded and not yet more than 2 minutes past due.
   if [ "$wake" = 0 ] && [ "$next" -gt 0 ] && [ "$now" -le $((next + 120)) ]; then return 1; fi
   gap=$(( $(iw-minutes) * 60 ))
-  { mkdir -p "$dir" && echo $((now + gap)) >"$dir/next-at"; } || { echo "idle-wake: cannot write $dir" >&2; return 3; }
+  nf="$(iw-next-file)"
+  { mkdir -p "$(dirname "$nf")" && echo $((now + gap)) >"$nf"; } || { echo "idle-wake: cannot write $dir" >&2; return 3; }
   echo "schedule $gap"
 }
 

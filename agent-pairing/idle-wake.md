@@ -27,7 +27,7 @@ red CI or a Slack alert was only noticed at the next user turn or autopilot wake
 
 - `CCXP_IDLE_WAKE=0` in the environment, or `{"enabled": false}` in `<profile dir>/ccxp-idle/config.json`.
 - Interval: `{"minutes": N}` in that file or `CCXP_IDLE_MINUTES` (default 30, never below 5, the alerts check's own rate limit).
-- State: `<profile dir>/ccxp-idle/next-at` (epoch of the pending wake). `CCXP_IDLE_DIR` relocates it; `CCXP_IDLE_NOW` is a test hook.
+- State: `<profile dir>/ccxp-idle/next-at` (epoch of the pending wake); a session known to the session registry keeps its own at `<profile dir>/ccxp-idle/<session label>/next-at`, because `ScheduleWakeup` belongs to one session. `CCXP_IDLE_DIR` relocates it; `CCXP_IDLE_NOW` is a test hook.
 - `bash <plugin-dir>/agent-pairing/scripts/idle-wake.sh status` prints the state in one line.
 
 ## Cost and limits

@@ -9,12 +9,16 @@
 # CCXP_PERSONA_AUTO_REFRESH=0, or {"autoRefresh":false} in that state file (for people who hand-edit).
 # Silent (exit 0, no output) when jq is missing, the persona file is not installed, the profile does not use
 # the ccxp-agent persona, the files are identical, the content was already handled, or anything fails.
+# The refresh itself runs under one lock file (ccxp-persona-check.lock, _session/lock.sh), so two sessions starting together
+# refresh once (without the helper or the lock it runs unlocked as before): the second one re-checks after the first finishes and finds nothing to do (T20261211-336874).
 # settings.json is only touched by agent-pairing.sh itself. See agent-pairing/SKILL.md.
 set -uo pipefail
 
 # Active profile dir (CCXP_PROFILE_DIR), see _session/profile-dir.sh.
 # shellcheck source=/dev/null
 [ -r "$(dirname "${BASH_SOURCE[0]}")/../_session/profile-dir.sh" ] && . "$(dirname "${BASH_SOURCE[0]}")/../_session/profile-dir.sh"
+# shellcheck source=/dev/null
+[ -r "$(dirname "${BASH_SOURCE[0]}")/../_session/lock.sh" ] && . "$(dirname "${BASH_SOURCE[0]}")/../_session/lock.sh"
 
 # hash_of FILE -> content hash ("" when no tool is available)
 function hash_of() {
@@ -67,12 +71,22 @@ function persona-check() {
     rm -f "$tmp"; return 1
   }
 
+  # One refresher at a time. When the lock cannot be taken (no helper, or a holder that never lets go) refresh anyway, as before.
+  local lock="$dir/ccxp-persona-check.lock" locked=0
+  if declare -F lock_acquire >/dev/null && lock_acquire "$lock" 60 100 0.05; then locked=1; fi
+  # Re-check under the lock: the session that held it may have refreshed already.
+  if [ "$locked" = 1 ] && { cmp -s "$asset" "$file" || [ "$(jq -r '.lastHandled // empty' "$state" 2>/dev/null)" = "$h" ]; }; then
+    lock_release "$lock"; return 0
+  fi
+
   if [ -f "$here/agent-pairing/scripts/agent-pairing.sh" ] \
      && bash "$here/agent-pairing/scripts/agent-pairing.sh" update --claude-dir "$dir" >/dev/null 2>&1; then
     record_handled
+    [ "$locked" = 0 ] || lock_release "$lock"
     emit "$event" "ccxp-agent persona refreshed to match the installed ccxp-skills (previous copy kept as agents/ccxp-agent.md.bak-*). It usually shows in the next turn; if the new behavior does not show, restart Claude Code once no background jobs run."
   else
     # Failure: one notice; without a writable state file stay silent rather than repeat it on every prompt.
+    [ "$locked" = 0 ] || lock_release "$lock"
     record_handled || return 0
     emit "$event" "The installed ccxp-agent persona (agents/ccxp-agent.md) is outdated versus this ccxp-skills version and the automatic refresh failed. It is not retried for this persona version; fix the write problem (agents/ccxp-agent.md), then delete ccxp-persona-check.json to retry."
   fi

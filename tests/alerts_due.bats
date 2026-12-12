@@ -9,6 +9,7 @@ AD="$REPO_ROOT/agent-pairing/scripts/alerts-due.sh"
 NOW=1794247200
 
 setup() {
+  export CCXP_SESSIONS_DIR="$BATS_TEST_TMPDIR/no-sessions"   # never read the real session registry
   export CCXP_ALERTS_DIR="$BATS_TEST_TMPDIR/alerts"
   export CCXP_CONTEXT_DIR="$BATS_TEST_TMPDIR/ctx"
   export CCXP_LEDGER_FILE="$BATS_TEST_TMPDIR/ledger.json"

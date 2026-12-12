@@ -47,14 +47,24 @@ function rulebook-pending-status() {
   echo pending
 }
 
+# The surfaced stamp is per session id (T20261211-336874) so one session's reminder does not hide it from the others;
+# an unresolved caller keeps the single profile-wide stamp.
+function rulebook-pending-stamp-file() {
+  local m="$1" sid
+  sid=$(bash "$(rulebook-pending-here)/../../_session/session.sh" whoami --field session 2>/dev/null | tr -c 'A-Za-z0-9._\n-' '_' | head -n1)
+  sid="${sid#.}"
+  if [ -n "$sid" ]; then printf '%s.surfaced.%s' "$m" "$sid"; else printf '%s.surfaced' "$m"; fi
+}
+
 function rulebook-pending-surface() {
-  local m stamp target; m=$(rulebook-pending-marker "${1:-}")
+  local m stamp target sf; m=$(rulebook-pending-marker "${1:-}")
   [ -f "$m" ] || return 0
   target=$(rulebook-pending-target)
   [ -n "$target" ] || return 0
   stamp=$(cat "$m" 2>/dev/null) || return 0
-  [ "$(cat "$m.surfaced" 2>/dev/null)" != "$stamp" ] || return 0
-  printf '%s\n' "$stamp" >"$m.surfaced" 2>/dev/null || return 0
+  sf=$(rulebook-pending-stamp-file "$m")
+  [ "$(cat "$sf" 2>/dev/null)" != "$stamp" ] || return 0
+  printf '%s\n' "$stamp" >"$sf" 2>/dev/null || return 0
   printf 'Rule book export pending: the decisions log changed since the last export. Dispatch ONE background job to run `bash %q export` (it renders %s and clears this marker), then tell the owner in one line. Do not export again for the same burst of changes.\n' \
     "$(rulebook-pending-here)/rulebook-pending.sh" "$target"
 }
@@ -72,7 +82,7 @@ function rulebook-pending-export() {
 
 function rulebook-pending-clear() {
   local m; m=$(rulebook-pending-marker "${1:-}")
-  rm -f "$m" "$m.surfaced" 2>/dev/null
+  rm -f "$m" "$m.surfaced" "$m".surfaced.* 2>/dev/null
   return 0
 }
 
