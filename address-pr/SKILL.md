@@ -270,11 +270,12 @@ It reads our own latest `**Claude Code review:**` comment, takes the `(sha: …)
 
 ```bash
 # --clean-bill: the review of HEAD_SHA was a clean bill (wins); --findings-open: a finding is still unanswered
-bash <skills-root>/address-pr/scripts/approve-dispatch.sh <NUMBER> "$HEAD_SHA" --auto \
-  ${CLEAN_BILL:+--clean-bill} ${FINDINGS_OPEN:+--findings-open} ${PUSHBACK_AT:+--after "$PUSHBACK_AT"}   # add --dry-run to preview
+FLAGS=(); [ "${CLEAN_BILL:-0}" = 1 ] && FLAGS+=(--clean-bill); [ "${FINDINGS_OPEN:-0}" = 1 ] && FLAGS+=(--findings-open)
+[ -n "${PUSHBACK_AT:-}" ] && FLAGS+=(--after "$PUSHBACK_AT")
+bash <skills-root>/address-pr/scripts/approve-dispatch.sh <NUMBER> "$HEAD_SHA" --auto "${FLAGS[@]}"   # add --dry-run to preview
 ```
 
-`--auto` picks the trigger: a clean bill, else the author's LGTM (`has-lgtm.sh`, `--after` = our latest pushback comment), else exit `14` `no-trigger` (skip the gate, notify/wait as usual). Set `CLEAN_BILL=1` / `FINDINGS_OPEN=1` only when true (empty or unset omits the flag).
+`--auto` picks the trigger: a clean bill, else the author's LGTM (`has-lgtm.sh`, `--after` = our latest pushback comment), else exit `14` `no-trigger` (skip the gate, notify/wait as usual). `CLEAN_BILL` / `FINDINGS_OPEN` count only when exactly `1`.
 
 `approve-dispatch.sh <NUMBER> <HEAD_SHA> (--auto [--clean-bill] [--findings-open] [--after <time>] | --clean-bill | --lgtm-by <login> [--findings-open]) [--dry-run]` encodes the dispatch: it runs `gh workflow run pr-approve.yml -f pr_number=… -f commit_sha=<HEAD_SHA>`, then polls the PR's own reviews (not the workflow run) for a genuine `APPROVED` review pinned to that exact commit.
 

@@ -18,8 +18,9 @@ IN_THIS_REPO_SH="${IN_THIS_REPO_SH:-$HERE/../../_taskid/in-this-repo.sh}"
 GH_SH="${GH_SH:-$HERE/../../_gh/gh.sh}"
 
 pr_sync() {
-  [ "$#" -eq 2 ] && [[ "$1" =~ ^[0-9]+$ ]] || { echo "usage: pr-sync.sh <pr-number> <task-id>" >&2; return 2; }
-  local pr="$1" task="$2" url
+  local n="${1:-}"; n="${n##*/}"   # a .../pull/<n> URL is accepted, as the old inline call did
+  [ "$#" -eq 2 ] && [[ "$n" =~ ^[0-9]+$ ]] || { echo "usage: pr-sync.sh <pr-number> <task-id>" >&2; return 2; }
+  local pr="$n" task="$2" url
   [ -n "$task" ] || { echo "skipped: no task id"; return 0; }
   bash "$STATUS_SH" "$task" Review || true
   url="$(bash "$GH_SH" pr view "$pr" --json url --jq .url 2>/dev/null)" || url=""

@@ -119,3 +119,14 @@ setup() {
   ! grep -q 'TRIGGER=(' "$S"
   ! grep -q 'set-pr-ref.sh" "$TASK_ID"' "$S"
 }
+
+@test "pr-sync accepts a PR url" {
+  run --separate-stderr bash "$SYNC" https://github.com/o/r/pull/7 T1
+  [ "$status" -eq 0 ]
+  grep -q 'gh pr view 7 ' "$STUB_LOG"
+}
+
+@test "SKILL.md trigger snippet counts CLEAN_BILL only when exactly 1" {
+  grep -q 'CLEAN_BILL:-0}" = 1' "$REPO_ROOT/address-pr/SKILL.md"
+  ! grep -q 'CLEAN_BILL:+' "$REPO_ROOT/address-pr/SKILL.md"
+}
