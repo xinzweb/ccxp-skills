@@ -33,7 +33,20 @@
 #                       pattern caused).
 set -uo pipefail
 
-case "${1:-}" in
+# Skip leading global options (-C dir, -c k=v, --git-dir X, ...) to find the
+# subcommand, so `git -C dir remote ...` is still delegated (T20261211-329948).
+_sub=""
+_args=("$@")
+_i=0
+while [ $_i -lt ${#_args[@]} ]; do
+  case "${_args[$_i]}" in
+    -C|-c|--git-dir|--work-tree) _i=$((_i + 2)) ;;
+    -*) _i=$((_i + 1)) ;;
+    *) _sub="${_args[$_i]}"; break ;;
+  esac
+done
+
+case "$_sub" in
   remote|config)
     [ -n "${REAL_GIT:-}" ] || { echo "fake-git.sh: REAL_GIT not set" >&2; exit 99; }
     exec "$REAL_GIT" "$@"

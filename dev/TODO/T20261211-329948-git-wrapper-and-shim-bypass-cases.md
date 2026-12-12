@@ -11,25 +11,60 @@ scheduled: 2026-12-07
 
 # T20261211-329948: git wrapper and PATH shim silently bypass account picking in three cases
 
+## TLDR
+
+- Three bypasses of the gh/git account picking: alias-host origins, git global options before the subcommand, `insteadOf` covering only `github.com`.
+- Fix in repo code: `_gh/git.sh` honors `-C`/`-c`/`--git-dir`/`--work-tree`; alias-host origins run the wrapper as a best-effort token provider (no remote rewrite).
+- Shim sources are now versioned in `_gh/shims/` (templates plus `install.sh`), with tests. Installing them over `~/workspace/.bin` stays a manual owner step.
+- Decision recorded in the `_gh/git.sh` header: alias hosts keep ssh.
+
 ## Problem
 
-- **Alias-host origins skip the shim.** `~/workspace/.bin/gh` and `git` route only when `origin` matches `*github.com*`. A clone whose origin uses an SSH host alias (`git@github-<alias>:owner/repo`, the shape `_gh_repo_slug` explicitly supports at `_gh/gh.sh:45-49`, and the shape this very repo's clone has) falls through to the real binary. The wrapper never runs for the case it was written for (**verified** by reading the shim, 2026-12-11).
-- **Global options hide the subcommand.** The git shim tests `$1` against `push|pull|fetch|ls-remote`, so `git -C <dir> push` and `git -c k=v push` are not routed. Inside `git.sh`, `_gh_repo_slug` and the credential wiring use `$PWD`, not `-C <dir>`.
-- **`insteadOf` rewrites only `github.com`.** `_git_wire_credentials` (`_gh/git.sh:61-63`) rewrites `git@github.com:` and `ssh://git@github.com/`, not alias hosts, so on an alias-origin clone the credential helper is never consulted and `GH_TOKEN` is unused (git goes over ssh).
-- The shim copies hardcode `/Users/<user>/workspace/synx-data-labs/ccxp-skills/_gh/*.sh`; they live outside the repo and are not versioned or tested (machine state, read-only for this review).
+- Alias-host origin (`git@github-<alias>:owner/repo`): the shim routed only `*github.com*` origins (**verified**: `~/workspace/.bin/git`, `~/workspace/.bin/gh`, read 2026-12-12), so the wrapper never ran.
+- Global options: the shim tested `$1` against `push|pull|fetch|ls-remote`, so `git -C dir push` skipped it; `git.sh` also read `$PWD`'s origin (`_gh/git.sh:70` before the fix), ignoring `-C dir`.
+- `insteadOf` rewrote `github.com` forms only (`_gh/git.sh:61-63`), so on an alias clone the credential helper is never consulted.
+- Repro: bats cases in `tests/git.bats` (`-C` from a non-repo PWD died with "no github 'origin' remote") and `tests/gh_shims.bats` (templates did not exist).
+
+## Root cause
+
+- The shim and `git.sh` were written for the plain `github.com` HTTPS shape and `$PWD`; alias hosts and global options were never in scope.
+- Introduced in the original wrapper (T20260911-140914) and the shim copy under `~/workspace/.bin` (not in the repo, so never tested). Oversight, not deliberate.
+
+## Context
+
+- PR #300 (T20261211-106051) taught `_gh/gh.sh` `-R/--repo`/`GH_REPO`; this builds on it and leaves `gh.sh`'s `main()` untouched.
+- The wrapper redesign tasks (T20261021-164802, T20261016-278922, T20261020-231370) wait on owner decisions and are not touched.
 
 ## Solution
 
-- Decide per case with the owner-visible effect first: is an alias-host clone meant to use ssh (the alias key) or the wrapper? Document the answer in `_gh/git.sh` header either way.
-- Shim: match the origin by shape (any host resolving to github via `_gh_repo_slug`, or an explicit alias allowlist) and skip git global options (`-C`, `-c`, `--git-dir`) when locating the subcommand.
-- Ship the shim sources inside the repo (for example `_gh/shims/`) with a test, instead of an untracked copy under `~/workspace/.bin`. Installing them stays a manual owner step.
+- `_gh/gh.sh`: `_gh_repo_slug` runs `git ${_GH_GIT_PRE[@]} remote get-url origin`; `_GH_GIT_PRE` is empty for gh.sh, so its behavior is identical.
+- `_gh/git.sh`: `_git_parse_global_opts` fills `_GH_GIT_PRE` from the leading options; slug lookup and credential wiring use it; all original argv is still passed to git.
+- Alias hosts (`_git_origin_is_alias`: origin host is not `github.com`):
+  - export `GH_TOKEN` of the picked account, never rewrite the remote or write config
+  - no accessible account: exec plain git instead of failing (the alias key may be a deploy key)
+- Shims: `_gh/shims/{git,gh}.tmpl` match origin by shape (`github.com`, `github-*`, `github.com-*`, or `GIT_SHIM_ALIAS_HOSTS` globs) and skip global options when finding the subcommand; `_gh/shims/install.sh <bin-dir>` renders them.
+- Alternatives rejected:
+  - rewrite alias hosts to HTTPS: overrides the owner's deliberate per-account ssh key and breaks machines without the matching gh account
+  - a hardcoded alias allowlist only: new aliases would bypass silently again
+  - editing `~/workspace/.bin` in place: machine state outside the repo
+- Default path unchanged: plain `github.com` origin with no global options takes the same code and prints the same output.
 
 ## Test plan
 
-- [ ] bats: shim routes an alias-host origin, `git -C dir push`, `git -c k=v fetch`; passes through `git status`.
-- [ ] bats: `git.sh -C dir push` uses `dir`'s origin.
+- [x] bats: shim routes alias-host origin, `git -C dir push`, `git -c k=v fetch`; passes through `git status` (`tests/gh_shims.bats`).
+- [x] bats: `git.sh -C dir push` uses `dir`'s origin (`tests/git.bats`).
+- [x] bats: alias origin leaves remote and config untouched; no account runs plain git.
 
 ## Done criteria
 
-- [ ] Each of the three bypass cases is covered by a bats case that fails before the fix.
-- [ ] The alias-host behavior decision is written in `_gh/git.sh`'s header.
+- [x] Each bypass case is covered by a bats case that fails before the fix: `tests/gh_shims.bats` (alias, `-C`, `-c`), `tests/git.bats` ("git.sh -C dir push ...", "alias-host origin ...").
+- [x] The alias-host decision is written in the header of `_gh/git.sh` (lines 22-31).
+
+## Repo file references
+
+| File | Change |
+|---|---|
+| `_gh/git.sh` | global-option parsing, alias handling, header decision |
+| `_gh/gh.sh` | `_GH_GIT_PRE` in `_gh_repo_slug` |
+| `_gh/shims/` | git/gh templates, `install.sh` |
+| `tests/git.bats`, `tests/gh_shims.bats`, `tests/fixtures/git/fake-git.sh` | tests |

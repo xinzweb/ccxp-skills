@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# PATH shim for `gh` (template: _gh/shims/install.sh renders @CCXP_GH@).
+# Acts only under ~/workspace; routes to _gh/gh.sh when origin points at
+# GitHub directly or through an SSH host alias (github-<alias>,
+# github.com-<alias>, or GIT_SHIM_ALIAS_HOSTS globs), T20261211-329948.
+set -uo pipefail
+
+_self_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+_clean_path() {
+  local IFS=: p out=()
+  for p in $PATH; do
+    [[ "$p" == "$_self_dir" ]] && continue
+    out+=("$p")
+  done
+  local IFS=:
+  printf '%s' "${out[*]}"
+}
+export PATH="$(_clean_path)"
+
+REAL_GH="$(command -v gh)" || { echo "gh shim: no real gh found on PATH" >&2; exit 127; }
+
+case "$PWD" in
+  "$HOME"/workspace|"$HOME"/workspace/*) ;;
+  *) exec "$REAL_GH" "$@" ;;
+esac
+
+CCXP_GH="@CCXP_GH@"
+
+case "${1:-}" in
+  auth|config|extension|alias|completion|version|help|"")
+    exec "$REAL_GH" "$@"
+    ;;
+esac
+
+_origin_is_github() {
+  local url host g
+  url="$1"
+  [[ "$url" == *github.com* ]] && return 0
+  host="$(printf '%s' "$url" | sed -E -e 's|^[a-z+]+://([^@/]+@)?||' -e 's|^[^/:@]+@||' -e 's|[:/].*$||')"
+  case "$host" in github-*|github.com-*) return 0 ;; esac
+  for g in ${GIT_SHIM_ALIAS_HOSTS:-}; do
+    # shellcheck disable=SC2254
+    case "$host" in $g) return 0 ;; esac
+  done
+  return 1
+}
+
+if [[ -f "$CCXP_GH" ]] && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  origin="$(git remote get-url origin 2>/dev/null || true)"
+  if _origin_is_github "$origin"; then
+    exec bash "$CCXP_GH" "$@"
+  fi
+fi
+
+exec "$REAL_GH" "$@"

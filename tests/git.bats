@@ -200,3 +200,71 @@ setup() {
   run git config --local --get-all 'url.https://github.com/.insteadOf'
   [ "$status" -ne 0 ]
 }
+
+# --- global options and alias hosts (T20261211-329948) ----------------------
+
+@test "git.sh -C dir push uses dir's origin and wires dir's config, not PWD's" {
+  OTHER="$BATS_TEST_TMPDIR/other"
+  mkdir -p "$OTHER" "$BATS_TEST_TMPDIR/elsewhere"
+  git -C "$OTHER" init -q .
+  git -C "$OTHER" remote add origin https://github.com/other-owner/other-repo.git
+  cd "$BATS_TEST_TMPDIR/elsewhere"   # not a repo: PWD lookup would die
+  PATH="$FAKEBIN:$PATH" REAL_GIT="$REAL_GIT" \
+    FAKE_GH_ACCOUNTS="alice" FAKE_GH_PERM="alice-token:true" \
+    FAKE_GIT_CALLLOG="$CALLLOG" \
+    run bash "$REPO_ROOT/_gh/git.sh" -C "$OTHER" push origin main
+  [ "$status" -eq 0 ]
+  run grep '^ARGV: ' "$CALLLOG"
+  [ "$output" = "ARGV: -C $OTHER push origin main" ]
+  run grep '^ENV_GH_TOKEN: ' "$CALLLOG"
+  [ "$output" = "ENV_GH_TOKEN: alice-token" ]
+  run git -C "$OTHER" config --local --get-all credential.helper
+  [ "$status" -eq 0 ]
+}
+
+@test "git.sh -c k=v fetch keeps its -c args and still picks the account" {
+  PATH="$FAKEBIN:$PATH" REAL_GIT="$REAL_GIT" \
+    FAKE_GH_ACCOUNTS="alice" FAKE_GH_PERM="alice-token:true" \
+    FAKE_GIT_CALLLOG="$CALLLOG" \
+    run bash "$REPO_ROOT/_gh/git.sh" -c core.foo=bar fetch origin
+  [ "$status" -eq 0 ]
+  run grep '^ARGV: ' "$CALLLOG"
+  [ "$output" = "ARGV: -c core.foo=bar fetch origin" ]
+  run grep '^ENV_GH_TOKEN: ' "$CALLLOG"
+  [ "$output" = "ENV_GH_TOKEN: alice-token" ]
+}
+
+@test "alias-host origin: token exported, remote and git config left untouched" {
+  git remote set-url origin git@github-work:owner/repo.git
+  PATH="$FAKEBIN:$PATH" REAL_GIT="$REAL_GIT" \
+    FAKE_GH_ACCOUNTS="alice" FAKE_GH_PERM="alice-token:true" \
+    FAKE_GIT_CALLLOG="$CALLLOG" \
+    run bash "$REPO_ROOT/_gh/git.sh" push origin main
+  [ "$status" -eq 0 ]
+  run grep '^ENV_GH_TOKEN: ' "$CALLLOG"
+  [ "$output" = "ENV_GH_TOKEN: alice-token" ]
+  [ "$(git remote get-url origin)" = "git@github-work:owner/repo.git" ]
+  run git config --local --get-all credential.helper
+  [ "$status" -ne 0 ]
+  run git config --local --get-all 'url.https://github.com/.insteadOf'
+  [ "$status" -ne 0 ]
+}
+
+@test "alias-host origin with no accessible account runs plain git instead of failing" {
+  git remote set-url origin git@github-work:owner/repo.git
+  PATH="$FAKEBIN:$PATH" REAL_GIT="$REAL_GIT" \
+    FAKE_GH_ACCOUNTS="alice" FAKE_GH_PERM="" \
+    FAKE_GIT_CALLLOG="$CALLLOG" \
+    run bash "$REPO_ROOT/_gh/git.sh" push origin main
+  [ "$status" -eq 0 ]
+  run grep '^ARGV: ' "$CALLLOG"
+  [ "$output" = "ARGV: push origin main" ]
+}
+
+@test "_git_parse_global_opts keeps repo-selecting options, stops at the subcommand" {
+  source "$REPO_ROOT/_gh/git.sh"
+  _git_parse_global_opts -p -C /x -c a=b --git-dir=/g --no-pager push -C notme
+  [ "${_GH_GIT_PRE[*]}" = "-C /x -c a=b --git-dir=/g" ]
+  _git_parse_global_opts push origin
+  [ "${#_GH_GIT_PRE[@]}" -eq 0 ]
+}

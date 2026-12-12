@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# PATH shim for `git` (template: _gh/shims/install.sh renders @CCXP_GIT@).
+# Acts only when $PWD is under ~/workspace; elsewhere a transparent
+# passthrough to the real git. Routes push|pull|fetch|ls-remote through
+# _gh/git.sh when origin points at GitHub, either directly (github.com) or
+# through an SSH host alias (github-<alias>, github.com-<alias>, or a host
+# named in GIT_SHIM_ALIAS_HOSTS, space-separated globs). Git global options
+# before the subcommand (-C dir, -c k=v, --git-dir, --work-tree, -p, ...)
+# are skipped when finding the subcommand, and the origin is read with the
+# repo-selecting ones (T20261211-329948). Everything else goes to real git.
+set -uo pipefail
+
+_GIT_SHIM_DEPTH=$(( ${_GIT_SHIM_DEPTH:-0} + 1 ))
+if (( _GIT_SHIM_DEPTH > 8 )); then
+  echo "git shim: recursion detected (depth $_GIT_SHIM_DEPTH): the 'real git' on PATH leads back to this shim or a ccw wrapper." >&2
+  exit 1
+fi
+export _GIT_SHIM_DEPTH
+
+_self_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+_tmp_root="${TMPDIR:-/tmp}"
+_tmp_root="${_tmp_root%/}"
+
+_clean_path() {
+  local IFS=: p out=()
+  for p in $PATH; do
+    [[ "$p" == "$_self_dir" ]] && continue
+    case "$p" in
+      /tmp/ccw-git-*|/private/tmp/ccw-git-*|"$_tmp_root"/ccw-git-*) continue ;;
+    esac
+    out+=("$p")
+  done
+  local IFS=:
+  printf '%s' "${out[*]}"
+}
+export PATH="$(_clean_path)"
+
+REAL_GIT="$(command -v git)" || { echo "git shim: no real git found on PATH" >&2; exit 127; }
+
+case "$PWD" in
+  "$HOME"/workspace|"$HOME"/workspace/*) ;;
+  *) exec "$REAL_GIT" "$@" ;;
+esac
+
+CCXP_GIT="@CCXP_GIT@"
+
+# Sets _sub (first non-option word) and _pre (repo-selecting global options).
+_find_subcommand() {
+  _sub=""; _pre=()
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      -C|-c|--git-dir|--work-tree|--namespace|--config-env|--super-prefix)
+        [[ $# -ge 2 ]] || return 0
+        case "$1" in -C|-c|--git-dir|--work-tree) _pre+=("$1" "$2") ;; esac
+        shift 2 ;;
+      --git-dir=*|--work-tree=*) _pre+=("$1"); shift ;;
+      -*) shift ;;
+      *) _sub="$1"; return 0 ;;
+    esac
+  done
+}
+
+_origin_is_github() {
+  local url host g
+  url="$1"
+  [[ "$url" == *github.com* ]] && return 0
+  host="$(printf '%s' "$url" | sed -E -e 's|^[a-z+]+://([^@/]+@)?||' -e 's|^[^/:@]+@||' -e 's|[:/].*$||')"
+  case "$host" in github-*|github.com-*) return 0 ;; esac
+  for g in ${GIT_SHIM_ALIAS_HOSTS:-}; do
+    # shellcheck disable=SC2254
+    case "$host" in $g) return 0 ;; esac
+  done
+  return 1
+}
+
+_find_subcommand "$@"
+case "$_sub" in
+  push|pull|fetch|ls-remote)
+    if [[ -f "$CCXP_GIT" ]]; then
+      origin="$("$REAL_GIT" ${_pre[@]+"${_pre[@]}"} remote get-url origin 2>/dev/null || true)"
+      if _origin_is_github "$origin"; then
+        exec bash "$CCXP_GIT" "$@"
+      fi
+    fi
+    ;;
+esac
+
+exec "$REAL_GIT" "$@"
