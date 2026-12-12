@@ -1,0 +1,294 @@
+#!/usr/bin/env bats
+# Tests for ledger scoping (schema 5) and reconcile safety (T20261211-186336).
+# Everything runs against temp paths: CCXP_LEDGER_FILE, CCXP_SESSIONS_DIR and CCXP_PROFILE_DIR point into BATS_TEST_TMPDIR.
+
+bats_require_minimum_version 1.5.0
+load test_helper
+LEDGER="$REPO_ROOT/hud/scripts/ledger.sh"
+SESSION="$REPO_ROOT/_session/session.sh"
+
+setup() {
+  export CCXP_PROFILE_DIR="$BATS_TEST_TMPDIR/profile"
+  export CCXP_LEDGER_FILE="$CCXP_PROFILE_DIR/ccxp-ledger.json"
+  export CCXP_SESSIONS_DIR="$BATS_TEST_TMPDIR/sessions"
+  export CLAUDE_CONFIG_DIR="$CCXP_PROFILE_DIR"
+  unset CCXP_SESSION CCXP_LEDGER_ALL CCXP_SESSION_PID
+  mkdir -p "$CCXP_PROFILE_DIR" "$BATS_TEST_TMPDIR/shop-api" "$BATS_TEST_TMPDIR/ccxp-skills"
+  PIDS=()
+}
+
+teardown() {
+  local p
+  for p in "${PIDS[@]:-}"; do [[ -n "$p" ]] && kill "$p" 2>/dev/null || true; done
+}
+
+# reg <session-id> <repo dir name>: register a live session (a sleeping process stands in for claude)
+reg() {
+  sleep 300 >/dev/null 2>&1 3>&- &
+  local pid=$!
+  PIDS+=("$pid")
+  bash "$SESSION" register --session "$1" --pid "$pid" --cwd "$BATS_TEST_TMPDIR/$2"
+}
+
+# as <session-id> <ledger args...>
+as() { local s="$1"; shift; CCXP_SESSION="$s" bash "$LEDGER" "$@"; }
+
+# Schema 4 fixture with invented rows: one shop-api-like, one ccxp-skills-like, one unscoped (legacy).
+schema4_fixture() {
+  cat > "$CCXP_LEDGER_FILE" <<'EOF'
+{"schema":4,"updated_at":"2026-12-10T10:00:00Z","next_job":8,"lifetime_jobs":7,
+ "running":[{"job":5,"title":"legacy job","context":"/c/r5.md","prompt":"","agent":"","flags":"","task":"","no_task":"","thread":"","resumed":0,"started_at":"09:00"}],
+ "next":[{"ref":"n1","text":"legacy item","context":"/c/n1.md","added_at":"2026-12-09T10:00:00Z"}],
+ "done":[{"ref":"n9","text":"old done","context":"/c/n9.md","closed_at":"2026-12-08T10:00:00Z"}],
+ "parked":[{"id":"k2","context":"/c/k2.md"}],
+ "threads":[],"aliases":{"n3":"gone"},"ref_counters":{"n":9,"s":1,"k":2}}
+EOF
+  cp "$CCXP_LEDGER_FILE" "$BATS_TEST_TMPDIR/fixture4.json"
+}
+
+@test "schema 4 file migrates on the first scoped write: every row, counter and alias survives, one .bak copy" {
+  schema4_fixture
+  reg A shop-api
+  as A next add "shop item" --context /c/n10-shop.md >/dev/null
+  run jq -c '{schema, r: (.running | map(.job)), n: (.next | map(.ref)), d: (.done | map(.ref)), k: (.parked | map(.id)), a: .aliases, c: .ref_counters, lj: .lifetime_jobs}' "$CCXP_LEDGER_FILE"
+  [ "$output" = '{"schema":5,"r":[5],"n":["n1","n10"],"d":["n9"],"k":["k2"],"a":{"n3":"gone"},"c":{"n":10,"s":1,"k":2},"lj":7}' ]
+  # the legacy rows were not touched: no repo field appeared on them
+  [ "$(jq -c '.next[0]' "$CCXP_LEDGER_FILE")" = '{"ref":"n1","text":"legacy item","context":"/c/n1.md","added_at":"2026-12-09T10:00:00Z"}' ]
+  [ "$(jq -r '.next[1].repo' "$CCXP_LEDGER_FILE")" = "shop-api" ]
+  [ "$(ls "$CCXP_LEDGER_FILE".bak-* | wc -l | tr -d ' ')" = "1" ]
+  [ "$(jq -c . "$(ls "$CCXP_LEDGER_FILE".bak-*)")" = "$(jq -c . "$BATS_TEST_TMPDIR/fixture4.json")" ]
+  # a second write onto the schema 5 file makes no new backup
+  as A next add "another" --context /c/n11-x.md >/dev/null
+  [ "$(ls "$CCXP_LEDGER_FILE".bak-* | wc -l | tr -d ' ')" = "1" ]
+}
+
+@test "without a registry the file stays schema 4 with no repo or session field, and no .bak appears" {
+  schema4_fixture
+  CCXP_SESSIONS_DIR="$BATS_TEST_TMPDIR/empty-sessions" bash "$LEDGER" next add "plain" --context /c/n10-plain.md >/dev/null
+  CCXP_SESSIONS_DIR="$BATS_TEST_TMPDIR/empty-sessions" bash "$LEDGER" start 8 "job" --context /c/r8.md >/dev/null
+  [ "$(jq .schema "$CCXP_LEDGER_FILE")" = "4" ]
+  [ "$(jq '[.. | objects | select(has("repo") or has("session"))] | length' "$CCXP_LEDGER_FILE")" = "0" ]
+  run compgen -G "$CCXP_LEDGER_FILE.bak-*"
+  [ "$status" -ne 0 ]
+}
+
+@test "writes stamp repo (all rows) and session plus label (running rows)" {
+  reg A shop-api
+  as A job next >/dev/null
+  as A start 1 "shop job" --context /c/r1.md >/dev/null
+  as A next add "shop item" --context /c/n1-shop.md >/dev/null
+  as A park k1 --context /c/k1.md >/dev/null
+  as A thread add shop-t --title "Shop thread" --context /c/t.md >/dev/null
+  run jq -c '[.running[0].session, .running[0].session_label, .running[0].repo, .next[0].repo, .parked[0].repo, .threads[0].repo]' "$CCXP_LEDGER_FILE"
+  [ "$output" = '["A","shop-api","shop-api","shop-api","shop-api","shop-api"]' ]
+  [ "$(jq .schema "$CCXP_LEDGER_FILE")" = "5" ]
+  # a session field never appears on next, done, parked or threads
+  [ "$(jq '[.next[], .parked[], .threads[] | select(has("session"))] | length' "$CCXP_LEDGER_FILE")" = "0" ]
+}
+
+@test "reconcile: session A's rows are not reported to session B, even when B's alive list is empty" {
+  reg A shop-api
+  reg B ccxp-skills
+  as A start 11 "A job one" --context /c/r11.md >/dev/null
+  as A start 12 "A job two" --context /c/r12.md >/dev/null
+  run --separate-stderr as B reconcile --alive -
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  [[ "$stderr" == *"2 running row(s) belong to other sessions"* ]]
+  # A itself sees them dead when its alive list is empty
+  run as A reconcile --alive -
+  [ "$(printf '%s\n' "$output" | cut -f1 | tr '\n' ' ')" = "11 12 " ]
+  # and not when they are alive
+  run as A reconcile --alive 11,12
+  [ -z "$output" ]
+}
+
+@test "reconcile: B reports its own rows only; A's live rows are skipped and counted" {
+  reg A shop-api
+  reg B ccxp-skills
+  as A start 11 "A job" --context /c/r11.md >/dev/null
+  as B start 12 "B job" --context /c/r12.md >/dev/null
+  run --separate-stderr as B reconcile --alive -
+  [ "$(cut -f1 <<<"$output")" = "12" ]
+  [[ "$stderr" == *"1 running row(s) belong to other sessions"*"r11"* ]]
+}
+
+@test "reconcile: legacy rows without a session are reported only while no other session is live" {
+  schema4_fixture
+  reg A shop-api
+  run as A reconcile --alive -
+  [ "$(cut -f1 <<<"$output")" = "5" ]
+  reg B ccxp-skills
+  run --separate-stderr as A reconcile --alive -
+  [ -z "$output" ]
+  [[ "$stderr" == *"not touched: r5"* ]]
+}
+
+@test "reconcile: rows of a dead session are adopted by a session on the same repo, not by another repo" {
+  reg A shop-api
+  as A start 11 "orphan job" --context /c/r11.md >/dev/null
+  # A ends: its record stays but the process is gone
+  kill "${PIDS[0]}"; wait "${PIDS[0]}" 2>/dev/null || true
+  reg B ccxp-skills
+  run --separate-stderr as B reconcile --alive -
+  [ -z "$output" ]
+  reg C shop-api
+  run as C reconcile --alive -
+  [ "$(cut -f1 <<<"$output")" = "11" ]
+}
+
+@test "reconcile: no registry or an unresolved caller keeps today's output" {
+  bash "$LEDGER" start 11 "plain" --context /c/r11.md
+  run --separate-stderr env CCXP_SESSIONS_DIR="$BATS_TEST_TMPDIR/none" bash "$LEDGER" reconcile --alive -
+  [ "$(cut -f1 <<<"$output")" = "11" ]
+  [ -z "$stderr" ]
+  # registry exists, caller not resolvable (no env, no ancestry hit, cwd repo has no live session)
+  reg A shop-api
+  reg B ccxp-skills
+  run --separate-stderr bash -c "cd '$BATS_TEST_TMPDIR' && bash '$LEDGER' reconcile --alive -"
+  [ "$(cut -f1 <<<"$output")" = "11" ]
+}
+
+@test "views: reply, render, show and check list this repo plus unscoped rows once two sessions are live" {
+  schema4_fixture
+  reg A shop-api
+  reg B ccxp-skills
+  as A next add "shop item" --context /c/n10-shop.md >/dev/null
+  as B next add "skills item" --context /c/n11-skills.md >/dev/null
+  as A park k3 --context /c/k3.md >/dev/null
+  run as A show
+  [ "$(jq -c '.next | map(.ref)' <<<"$output")" = '["n1","n10"]' ]
+  [ "$(jq -c '.parked | map(.id)' <<<"$output")" = '["k2","k3"]' ]
+  run as B show
+  [ "$(jq -c '.next | map(.ref)' <<<"$output")" = '["n1","n11"]' ]
+  [ "$(jq -c '.parked | map(.id)' <<<"$output")" = '["k2"]' ]
+  run as B reply
+  [[ "$output" == *"n11 skills item"* && "$output" == *"n1 legacy item"* && "$output" != *"n10"* && "$output" != *"k3"* ]]
+  run as B render
+  [[ "$output" == *"n11"* && "$output" != *"n10"* ]]
+  # check: B's reply passes against B's view; A's item is not MISSING
+  as B reply > "$BATS_TEST_TMPDIR/b-reply.txt"
+  run as B check "$BATS_TEST_TMPDIR/b-reply.txt"
+  [ "$status" -eq 0 ]
+  # --all and CCXP_LEDGER_ALL show everything
+  run as B show --all
+  [ "$(jq -c '.next | map(.ref)' <<<"$output")" = '["n1","n10","n11"]' ]
+  run env CCXP_LEDGER_ALL=1 CCXP_SESSION=B bash "$LEDGER" show --brief
+  [ "$output" = "running=1 parked=2 next=3" ] || [[ "$output" == running=*next=3* ]]
+  # the markdown view and the JSON file keep every row
+  [ "$(jq '.next | length' "$CCXP_LEDGER_FILE")" = "3" ]
+  grep -q "n10" "${CCXP_LEDGER_FILE%.json}.md"
+}
+
+@test "views: one live session sees the whole ledger, rows of other repos included" {
+  reg A shop-api
+  as A next add "shop item" --context /c/n1-shop.md >/dev/null
+  reg B ccxp-skills
+  as B next add "skills item" --context /c/n2-skills.md >/dev/null
+  kill "${PIDS[1]}"; wait "${PIDS[1]}" 2>/dev/null || true
+  run as A show
+  [ "$(jq -c '.next | map(.ref)' <<<"$output")" = '["n1","n2"]' ]
+}
+
+@test "single session without a registry: reply, render and show are what they were (no repo or session keys, schema 4)" {
+  export CCXP_SESSIONS_DIR="$BATS_TEST_TMPDIR/no-registry"
+  bash "$LEDGER" start 3 "job three" --context /c/r3.md --started-at 10:15
+  bash "$LEDGER" next add "item" --context /c/n1-item.md >/dev/null
+  bash "$LEDGER" park k1 --context /c/k1.md --title "Parked one" >/dev/null
+  run bash "$LEDGER" show
+  [ "$(jq -c 'del(.updated_at)' <<<"$output")" = '{"schema":4,"lifetime_jobs":3,"running":[{"job":3,"title":"job three","context":"/c/r3.md","prompt":"","sha":"","started_on":"'"$(date +%F)"'","agent":"","flags":"","task":"","no_task":"","thread":"","resumed":0,"started_at":"10:15"}],"next":[{"ref":"n1","text":"item","context":"/c/n1-item.md","added_at":"'"$(jq -r '.next[0].added_at' "$CCXP_LEDGER_FILE")"'"}],"done":[],"parked":[{"id":"k1","context":"/c/k1.md","title":"Parked one"}],"threads":[],"aliases":{},"ref_counters":{"n":1,"s":0,"k":1},"next_job":4}' ]
+  run bash "$LEDGER" reply
+  [[ "$output" == "Running:
+r3 [10:15] job three
+  file:///c/r3.md
+
+Next:
+n1 item
+  file:///c/n1-item.md
+
+Parked:
+k1 Parked one
+  file:///c/k1.md
+
+Ledger: "* ]]
+  run bash "$LEDGER" render
+  [[ "$output" == "Next:
+**n1** item
+  file:///c/n1-item.md
+
+Running:
+r3 [10:15] job three
+  file:///c/r3.md
+
+Parked:
+**k1** Parked one
+  file:///c/k1.md
+"* ]]
+}
+
+@test "done cap is 20 per repo: a busy repo does not evict the other's history" {
+  reg A shop-api
+  reg B ccxp-skills
+  local i
+  as B next add "keep me" --context /c/n1-keep.md >/dev/null
+  as B next done n1
+  for i in $(seq 2 26); do
+    as A next add "shop $i" --context "/c/n$i-s.md" >/dev/null
+    as A next done "n$i"
+  done
+  run jq -c '[.done[] | .text] | {total: length, keep: (index("keep me") != null), shop: ([.[] | select(startswith("shop"))] | length)}' "$CCXP_LEDGER_FILE"
+  [ "$output" = '{"total":21,"keep":true,"shop":20}' ]
+  # the oldest shop rows went, the newest stayed
+  [ "$(jq -r '[.done[] | select(.text | startswith("shop")) | .ref] | first' "$CCXP_LEDGER_FILE")" = "n7" ]
+}
+
+@test "done cap: an unscoped ledger still keeps the last 20 overall" {
+  export CCXP_SESSIONS_DIR="$BATS_TEST_TMPDIR/no-registry"
+  local i
+  for i in $(seq 1 23); do
+    bash "$LEDGER" next add "t$i" --context "/c/n$i-s.md" >/dev/null
+    bash "$LEDGER" next done "n$i"
+  done
+  [ "$(jq '.done | length' "$CCXP_LEDGER_FILE")" = "20" ]
+  [ "$(jq -r '.done[0].ref' "$CCXP_LEDGER_FILE")" = "n4" ]
+}
+
+@test "an older script reads a schema 5 file, ignores the extra fields and refuses to write it" {
+  git -C "$REPO_ROOT" cat-file -e 6dcaa1b:hud/scripts/ledger.sh 2>/dev/null || skip "pre-scoping commit 6dcaa1b not in this clone"
+  local old="$BATS_TEST_TMPDIR/old"
+  mkdir -p "$old"
+  git -C "$REPO_ROOT" archive 6dcaa1b hud/scripts _session | tar -x -C "$old"
+  reg A shop-api
+  as A start 4 "scoped job" --context /c/r4.md >/dev/null
+  as A next add "scoped item" --context /c/n1-x.md >/dev/null
+  [ "$(jq .schema "$CCXP_LEDGER_FILE")" = "5" ]
+  run env CCXP_SESSIONS_DIR="$BATS_TEST_TMPDIR/no-registry" bash "$old/hud/scripts/ledger.sh" show
+  [ "$status" -eq 0 ]
+  [ "$(jq -c '[.running[].job, (.next[].ref)]' <<<"$output")" = '[4,"n1"]' ]
+  [ "$(jq '[.. | objects | select(has("repo") or has("session"))] | length' <<<"$output")" = "0" ]
+  local before; before=$(cat "$CCXP_LEDGER_FILE")
+  run bash "$old/hud/scripts/ledger.sh" next add "from old" --context /c/n2-old.md
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"newer schema"* ]]
+  [ "$(cat "$CCXP_LEDGER_FILE")" = "$before" ]
+}
+
+@test "a ledger outside the profile dir is unscoped even when a registry exists (tests and move targets)" {
+  reg A shop-api
+  reg B ccxp-skills
+  export CCXP_LEDGER_FILE="$BATS_TEST_TMPDIR/elsewhere/ledger.json"
+  unset CCXP_SESSIONS_DIR
+  run env CCXP_SESSION=A bash "$LEDGER" next add "x" --context /c/n1-x.md
+  [ "$status" -eq 0 ]
+  [ "$(jq .schema "$CCXP_LEDGER_FILE")" = "4" ]
+}
+
+@test "resumed adopts the row for the calling session" {
+  reg A shop-api
+  as A start 11 "orphan job" --context /c/r11.md >/dev/null
+  kill "${PIDS[0]}"; wait "${PIDS[0]}" 2>/dev/null || true
+  reg C shop-api
+  as C resumed 11
+  [ "$(jq -r '.running[0].session' "$CCXP_LEDGER_FILE")" = "C" ]
+  [ "$(jq -r '.running[0].resumed' "$CCXP_LEDGER_FILE")" = "1" ]
+}

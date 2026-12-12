@@ -184,8 +184,8 @@ ledger-thread() {
       ledger-update 'if (.threads | map(.slug) | index($s)) != null or .aliases[$s] != null then error("exists")
         else .threads += [{slug: $s, title: $t, state: $st, question: $q, question_ref: "", question_at: (if $q == "" then "" else $now end),
                            links: {tasks: (if $tk == "" then [] else [$tk] end), prs: [], jobs: [], decisions: []},
-                           briefing: $c, created_at: $now, updated_at: $now}] end' \
-        --arg s "$slug" --arg t "$TH_TITLE" --arg st "$st" --arg q "$TH_Q" --arg c "$TH_CTX" --arg tk "$TH_TASK" \
+                           briefing: $c, created_at: $now, updated_at: $now} + ($sc | del(.session, .session_label))] end' \
+        --arg s "$slug" --arg t "$TH_TITLE" --arg st "$st" --arg q "$TH_Q" --arg c "$TH_CTX" --arg tk "$TH_TASK" --argjson sc "$(ledger-scope-stamp)" \
         || { echo "ledger: thread $slug already exists (or is an alias)" >&2; return 1; }
       printf '%s\n' "$slug"
       [[ "$TH_HAVE_CTX" == true && -n "$TH_CTX" ]] || echo "ledger: warning: thread $slug has no briefing (pass --context <abs path>)" >&2 ;;

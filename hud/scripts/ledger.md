@@ -143,6 +143,18 @@ ledger.sh start <n> "<title>" --flags repo-changing --no-task "<reason>"   # dec
 - HUD (phase 3): the helper adds `ledger.threads` = `{waiting, open, parked}` (closed not counted) and the WORK row shows `threads 2 waiting · 5 open · 1 parked` (see `hud/README.md`). Persona routing rules (`<handle>: <answer>`, `thread default`) live in `agent-pairing/threads.md`.
 - Rollout and rollback: a v3 file loads unchanged and its first write keeps a `ccxp-ledger.json.bak-*`; a schema 3 script refuses to write a v4 file, so after a thread was created a rollback restores that `.bak`. `thread migrate` is never automatic: run `--dry-run` first, then the real one, and only on a scratch copy (`CCXP_LEDGER_FILE=<copy>`) unless the owner asks for the live file.
 
+## Session scoping (schema 5)
+
+- Design: the umbrella task T20261211-307689 (sections 3 and 4); built here by T20261211-186336 on the session registry (`_session/session.sh`, T20261211-599533).
+- Written: `start`, `job next`, `resumed` (adopts the row), `next add`, `park` and `thread add` stamp `repo` (every row) plus `session` and `session_label` (running rows) from `session.sh whoami`. Empty values are never written.
+- Schema: the file says `"schema":5` only while some row carries `repo` or `session`; a profile without a registry stays schema 4, byte for byte. Decision: additive fields, no forced bump, so nothing changes for a single session.
+- Older scripts: they ignore the extra fields on read and refuse to write a schema 5 file ("newer schema", the guard every released version has), so they cannot drop the fields. Rollback: restore the `.bak-*` taken by the first write that turned the file into schema 5 (a schema 4 file is copied once, a schema 5 file never again).
+- Applies only when the ledger sits in the profile dir or `CCXP_SESSIONS_DIR` is set; any other ledger path (tests, `move --to-ledger` targets) is unscoped.
+- Views: `reply`, `render`, `show` and `check` list this repo's rows plus rows with an empty repo (legacy rows show in every session), but only while two or more sessions are live. `--all` (or `CCXP_LEDGER_ALL=1`) lists everything. The JSON file and the `.md` view keep every row.
+- `reconcile --alive`: prints the caller's own rows, rows of a dead session on the same repo (adopted), and legacy rows without a session only while no other session is live. Rows of another live session, and rows of a dead session on another repo, are skipped and counted on stderr. No registry or no resolved caller: every row, as before.
+- `done` keeps the last 20 per repo (rows with an empty repo count as one group).
+- Not here: footer line, `--repo`, `thread list` and `thread default` scoping (T20261211-246068), HUD cell (T20261211-369114), `scope-migrate` and backfill (T20261211-777743).
+
 ## Start log and stats
 
 - `start` of a NEW job appends `<epoch><TAB><n>` to `ccxp-ledger-starts.log` (same directory and base name as the ledger, `-starts.log`; mode 600; no titles). A one-time `#seed<TAB><first-job estimate><TAB><log began>` line comes first when the ledger already counted jobs.
