@@ -16,7 +16,7 @@ related: T20261207-299714, E2
 
 ## Plan
 
-- Add the hook to `hooks/hooks.json` (SessionStart, `startup|resume`, timeout about 20); optional `UserPromptSubmit` twin for the alerts check only if the rate limit makes it cheap.
+- Add a read-only `--peek` to `alerts-due.sh check` first (the prototype consumes the rate-limit window), then add the hook to `hooks/hooks.json` (SessionStart, `startup|resume`, timeout about 20); optional `UserPromptSubmit` twin for the alerts check only if the rate limit makes it cheap.
 - Shrink the two persona sections to the rules that must stay (never touch the owner's clone; d115 read-only; one `labrun-rca` job per alert); update `agent-pairing/repo-freshness.md` and `alerts.md`.
 - Keep consent/authorization wording unchanged; hook text stays factual.
 - Verify autopilot wake behaviour (does a wake fire `UserPromptSubmit`) before dropping any per-wake persona text.
