@@ -1,5 +1,5 @@
 ---
-status: Open
+status: Done
 estimation: 1
 type: spike
 source: follow-up of T20261207-306853 (dev/docs/2026-12-08-ccxp-best-practice-research.md), 2026-12-08
@@ -15,3 +15,7 @@ related: T20261207-306853, E4
 - Question: which entries can be native allow or deny rules (E4, decisions to code), and what stays? Also check the claim reclaim sweep covers a dead session (lease expiry).
 - Source report: `dev/docs/2026-12-08-ccxp-best-practice-research.md` (check the cited page again first; several features are research previews).
 - Done looks like: a short written result (keep, adopt or drop) with a test or demo, and a follow-up implementation task if adopted.
+
+## Result
+
+Spike done 2026-12-12. Adopt a stricter native layer (ask for `no` keys, one hard deny for `admin_or_bypass`, never an allow); keep the list, quotes and per-job limits in ccxp. The dead-session claim is freed only after the staleness window (no lease or registry check). Per-key verdicts, doc re-check, demo (`hud/scripts/authz-rules.sh`, `tests/authz_rules.bats`): `dev/docs/2026-12-12-consent-native-permission-rules-spike.md`. Follow-up: T20261212-318412.
