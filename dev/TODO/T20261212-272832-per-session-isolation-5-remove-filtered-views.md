@@ -1,10 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 depends_on: [T20261212-295227]
 source: sub-task of T20261212-144625 (per-session isolation), design PR #314, filed 2026-12-12
 related: T20261212-144625
 description: per-session isolation 5/7: remove 7.7.0 filtered views and update docs
+claimed_by: cc1-9f320372:60961d4287499f0a
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261212-272832: per-session isolation 5/7: remove 7.7.0 filtered views and update docs
