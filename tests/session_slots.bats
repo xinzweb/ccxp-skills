@@ -106,16 +106,23 @@ flag_on() { mkdir -p "$REG"; : > "$REG/.isolation"; }
   [ ! -d "$REG/alpha" ]
   flag_on
   run bash "$S" ledger-file --session s1
-  [ "$output" = "$REG/alpha/ledger.json" ]; [ -d "$REG/alpha" ]
+  [ "$status" -eq 0 ]; [ "$output" = "$REG/alpha/ledger.json" ]; [ -d "$REG/alpha" ]
 }
 
 @test "labels are never a path escape: unsafe label gives a safe folder name" {
   flag_on
-  mkdir -p "$BATS_TEST_TMPDIR/ws/.."; mkdir -p "$BATS_TEST_TMPDIR/ws/we ird"
-  git init -q "$BATS_TEST_TMPDIR/ws/we ird"
+  mkdir -p "$BATS_TEST_TMPDIR/ws/we ird" "$BATS_TEST_TMPDIR/ws/we_ird" "$BATS_TEST_TMPDIR/ws/.hid"
   reg s1 "$P1" "we ird"
   [ -d "$REG/we_ird" ]
   [ "$(jq -r .slot "$REG/s1.json")" = we_ird ]
+  # a second live label that sanitizes to the same folder name gets its own slot
+  reg s2 "$P2" "we_ird"
+  [ "$(jq -r .slot "$REG/s2.json")" != we_ird ]
+  [ -d "$REG/$(jq -r .slot "$REG/s2.json")" ]
+  # a leading dot is stripped, never a hidden or parent folder
+  reg s3 "$P3" ".hid"
+  [ "$(jq -r .slot "$REG/s3.json")" = hid ]
+  [ ! -e "$REG/.hid" ]
 }
 
 @test "slot and ledger-file never write outside the scratch profile (CCXP_SESSIONS_DIR override)" {

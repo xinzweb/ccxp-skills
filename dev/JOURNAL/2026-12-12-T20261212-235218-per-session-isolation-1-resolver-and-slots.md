@@ -32,11 +32,11 @@ scheduled: 2026-12-07
 
 - Shipped in this PR: `session.sh slot`, `session.sh ledger-file [--hook] [--fail-open]`, `session.sh isolation status`, registry `slot` field, slot folder at register when the `.isolation` flag exists, fail-safe rule (exit 3, or the empty `.none` path with `--fail-open`). Tests: `tests/session_slots.bats` (12 cases) plus the existing session bats unchanged.
 - Not in scope here (sub-task 2): `ledger.sh` calling the resolver; nothing writes the flag yet (sub-task 4), so behavior is unchanged for everyone today.
-- Quality regression (shellcheck_info,max_fn_lines,file_loc): the new resolver functions and the `session_main` case arms grew `session.sh` (322 to about 420 lines); one long main dispatcher already existed. Splitting `session.sh` is a separate cleanup.
+- Quality regression (shellcheck_info,max_fn_lines,file_loc): the new resolver functions and the `session_main` case arms grew `session.sh` (322 to about 400 lines); one long main dispatcher already existed. Splitting `session.sh` is a separate cleanup.
 
 ## Skills invoked
 
 - TDD (`ccxp-skills:tdd`): yes, resolver tests written with the code, code-class
 - Verification (`ccxp-skills:verification-before-completion`): yes, related bats files run locally, CI on the PR
 - Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, did not get stuck
-- Receiving code review (`superpowers:receiving-code-review`): see PR
+- Receiving code review (`superpowers:receiving-code-review`): yes, 1 fix (slot-name collisions), 2 pushbacks (inherited whoami cwd fallback, comment wording)
