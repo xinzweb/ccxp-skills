@@ -1,9 +1,11 @@
 ---
-status: Open
+status: Done
 estimation: 1
 needs: [owner-decision]
 source: owner request, job 1545, 2026-11-24
 description: Publish the latest ccxp-skills as a new public repo under the xinzweb user and freeze the Synx-Data-Labs one (not authorized to start until the owner says go)
+claimed_by:
+claimed_role:
 ---
 
 # T20261124-297524: Move ccxp-skills development to a new public xinzweb/ccxp-skills repo
@@ -80,3 +82,11 @@ description: Publish the latest ccxp-skills as a new public repo under the xinzw
 - Nothing in the old repo is removed or renamed, so it keeps working as the fallback until the owner says otherwise.
 - If the new repo is bad, point the manifests, HUD default and consumer entries back at `Synx-Data-Labs/ccxp-skills` (revert the PRs) and keep developing there; the new repo can be made private or deleted by the owner.
 - Keep a `git clone --mirror` of the old repo and the inventory of secrets and App installs (names only).
+
+## Closed (2026-12-11)
+
+Closed on the owner's instruction (answer to a sweep question about owner-decision tasks): "close the T20261124-297524, and keep the last 3."
+
+- The repo now lives at `xinzweb/ccxp-skills` (verified read-only: public, not archived).
+- The state of the old Synx-Data-Labs copy was not checked from this profile (owner decision d98: never access Synx-Data-Labs repos or links), so nothing is claimed about its freeze or README pointer.
+- The remaining migration steps in this file were not executed under this task; closing records the owner's decision, not a completed checklist.

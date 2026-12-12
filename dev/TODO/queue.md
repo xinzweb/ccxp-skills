@@ -42,7 +42,6 @@ reprioritize.
 - [T20261123-135901](T20261123-135901-scrub-pii-from-public-repo.md): Scrub PII from the public repo
 - [T20261123-136500](T20261123-136500-configurable-ci-job-cap.md): Configurable CI job cap
 - [T20261124-153489](T20261124-153489-hud-details-sectioned-layout.md): HUD details: one labeled row per section
-- [T20261124-297524](T20261124-297524-migrate-ccxp-skills-to-xinzweb.md): Move ccxp-skills development to a new public xinzweb/ccxp-skills repo
 - [T20261126-213289](T20261126-213289-todo-sweep-orders-queue-by-depends-on.md): `/todo sweep` orders queue.md by depends_on
 - [T20261130-125954](T20261130-125954-hud-kpi-cell-and-project-skill-routine-steps.md): HUD KPI cell from the ops KPI JSON, and routine steps that call repo skills
 - [T20261207-406741](T20261207-406741-ledger-job-state-from-claude-agents-json.md): Spike: ledger and HUD job state from claude agents --json
