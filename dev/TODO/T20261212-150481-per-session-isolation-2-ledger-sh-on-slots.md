@@ -1,10 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 3
 depends_on: [T20261212-235218]
 source: sub-task of T20261212-144625 (per-session isolation), design PR #314, filed 2026-12-12
 related: T20261212-144625
 description: per-session isolation 2/7: ledger.sh on slots
+claimed_by: cc1-9f320372:82f45ddb83255495
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261212-150481: per-session isolation 2/7: ledger.sh on slots
