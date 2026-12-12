@@ -1,12 +1,12 @@
 ---
-status: In Progress
+status: Done
 estimation: 3
 source: this conversation, 2026-12-12 (owner request, jobs after T20261212-144625)
 related: T20261212-144625
 type: feature
 description: /migrate skill runs one-time data migrations after a manual plugin update; SessionStart nudges when legacy data is found
-claimed_by: cc1-9f320372:c449ccbc3d476841
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-12-07
 ---
 
@@ -73,19 +73,19 @@ scheduled: 2026-12-07
 
 ## Test plan
 
-- [ ] `tests/migrate.bats` (scratch dirs only, `CLAUDE_CONFIG_DIR`/`CCXP_*` under `$BATS_TEST_TMPDIR`): dispatcher `detect`/`list`/`status`, nudge text and silence, run log mode and content, `apply` refusal while a question is open, `answer` validation, a fake migration unit for the contract, the isolation unit end to end (detect, dry-run, answer, apply, verify, detect again not due, rollback).
-- [ ] Hook shape test: `hooks.json` registers `migrate-nudge.sh` on SessionStart and it is silent with no legacy data.
-- [ ] CI: Markdown Lint, skill-quality, context-budget, identifier-scan.
+- [x] `tests/migrate.bats` (scratch dirs only, `CLAUDE_CONFIG_DIR`/`CCXP_*` under `$BATS_TEST_TMPDIR`): dispatcher `detect`/`list`/`status`, nudge text and silence, run log mode and content, `apply` refusal while a question is open, `answer` validation, a fake migration unit for the contract, the isolation unit end to end (detect, dry-run, answer, apply, verify, detect again not due, rollback).
+- [x] Hook shape test: `hooks.json` registers `migrate-nudge.sh` on SessionStart and it is silent with no legacy data.
+- [x] CI: Markdown Lint, skill-quality, context-budget, identifier-scan.
 - [ ] Post-merge, owner: after the next release run `/migrate` once on the real profile (not done by this task).
 
 ## Done criteria
 
-- [ ] `/migrate` skill exists with the argument forms above and a description distinct from `/migrate-task` (`migrate/SKILL.md`, `migrate-task/SKILL.md`; `tests/migrate.bats` frontmatter test).
-- [ ] Contract implemented and a unit runs through it (`tests/migrate.bats` contract test).
-- [ ] SessionStart nudge prints the one line when due and is silent otherwise, never applies (`tests/migrate.bats` nudge tests).
-- [ ] Isolation migration works end to end including interactive answers (`tests/migrate.bats` isolation test).
-- [ ] Release procedure and README updated (`dev/guidelines.md`, `README.md`).
-- [ ] `agent-pairing/hud-ledger.md:7` no longer names `ccxp-ledger.md` (grep in `tests/migrate.bats`).
+- [x] `/migrate` skill exists with the argument forms above and a description distinct from `/migrate-task` (`migrate/SKILL.md`, `migrate-task/SKILL.md`; `tests/migrate.bats` frontmatter test).
+- [x] Contract implemented and a unit runs through it (`tests/migrate.bats` contract test).
+- [x] SessionStart nudge prints the one line when due and is silent otherwise, never applies (`tests/migrate.bats` nudge tests).
+- [x] Isolation migration works end to end including interactive answers (`tests/migrate.bats` isolation test).
+- [x] Release procedure and README updated (`dev/guidelines.md`, `README.md`).
+- [x] `agent-pairing/hud-ledger.md:7` no longer names `ccxp-ledger.md` (grep in `tests/migrate.bats`).
 
 ## Repo file references
 
@@ -96,3 +96,19 @@ scheduled: 2026-12-07
 | `tests/migrate.bats` | new |
 | `migrate-task/SKILL.md`, `README.md`, `dev/guidelines.md` | descriptions and release rule |
 | `agent-pairing/hud-ledger.md`, `hud/scripts/ledger.sh` | `ccxp-ledger.md` wording |
+
+## Closed (2026-12-12)
+
+- Shipped in the `/migrate` PR (see PR link in the git history for this file): `migrate/SKILL.md`, `migrate/scripts/migrate.sh`, `migrate/migrations/7.8.0-session-isolation.sh`, SessionStart nudge in `hooks/hooks.json`, `tests/migrate.bats` (9 cases), README and `dev/guidelines.md` release step, `/migrate-task` description disambiguated, `hud-ledger.md:7` wording fixed (also `hud/scripts/ledger.sh` comment).
+- Deviation from the design: the nudge calls `migrate/scripts/migrate.sh nudge` directly from `hooks/hooks.json` (no separate `hooks/migrate-nudge.sh`).
+- Not verified here (external): the owner runs `/migrate` once on the real profile after the release that ships 7.8.0; the unit id `7.8.0-session-isolation` assumes the next minor ships isolation.
+- Quality regression (shellcheck_info,max_fn_lines,file_loc): the probe compares totals over touched files and this PR adds a new skill, a 2-file migration pair and a 140-line test file (plus a one-line comment edit in `hud/scripts/ledger.sh`); the two SC2018/SC2019 infos copy the repo's existing lowercase idiom; no function was made longer than the existing migrate-isolation helpers.
+- Quality regression (design_score): design scored 84, a little below the trailing mean; above the 70 gate.
+- Follow-ups filed: none.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no — tests written alongside the scripts in one pass; the red/green steps were the failing bats cases fixed in the same session
+- Verification (`ccxp-skills:verification-before-completion`): yes — pre-pr checks (bats, skill_score, lint, identifiers) run locally; /address-pr gate
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no — didn't get stuck
+- Receiving code review (`superpowers:receiving-code-review`): see PR
