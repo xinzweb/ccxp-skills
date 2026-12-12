@@ -85,6 +85,38 @@ decision() { jq -r '.hookSpecificOutput.permissionDecision // empty' <<<"$output
   [ -z "$output" ]
 }
 
+@test "task track: tab, newline and mixed leading whitespace still ask (jq and python3 agree)" {
+  local a
+  for a in $'\ttrack x' $'\ntrack x' $'track\tx' $'track\nx' $' \t\n track'; do
+    run run_hook_args task "$a"
+    [ "$(decision)" = ask ] || { printf 'no ask for %q\n' "$a"; return 1; }
+  done
+  run run_hook_args task $'list\ttrack'
+  [ -z "$output" ]
+}
+
+@test "python3 fallback (no jq) gives the same verdicts, incl. null/non-string fields" {
+  command -v python3 >/dev/null
+  d="$BATS_TEST_TMPDIR/nojq"; mkdir -p "$d"
+  for b in bash python3 cat dirname tr pwd; do ln -s "$(command -v $b)" "$d/$b"; done
+  nojq() { printf '%s' "$1" | PATH="$d" "$d/bash" "$HOOK"; }
+  run nojq '{"tool_input":{"skill":"task","args":"\ttrack x"}}'
+  [ "$(decision)" = ask ]
+  run nojq '{"tool_input":{"skill":"task","args":"list"}}'
+  [ "$status" -eq 0 ]; [ -z "$output" ]
+  run nojq '{"tool_input":{"skill":null,"args":"track"}}'
+  [ "$status" -eq 0 ]; [ -z "$output" ]
+  run nojq '{"tool_input":null}'
+  [ "$status" -eq 0 ]; [ -z "$output" ]
+}
+
+@test "an entry written with upper case verb still matches" {
+  d="$BATS_TEST_TMPDIR/plug"; mkdir -p "$d"
+  cp "$HOOK" "$d/"; printf 'task:Track\n' >"$d/ask-skills.txt"
+  run bash -c "jq -cn '{tool_input:{skill:\"task\",args:\"track x\"}}' | '$d/skill-ask.sh'"
+  [ "$(decision)" = ask ]
+}
+
 @test "task with no args, empty args or a non-string args -> silent" {
   run run_hook task
   [ -z "$output" ]
