@@ -118,7 +118,7 @@ Implementation design (refines the chosen option A; verified against `_bus/bus.s
 
 ## Closed (2026-12-12)
 
-- Shipped in PR #PRNUM: per-session address `profile/label`, per-session mailboxes, bare profile name read by the oldest live session, `info` and HUD cell show sessions; tests `tests/bus_sessions.bats` (18), existing bus and HUD bus tests unchanged.
+- Shipped in PR #267: per-session address `profile/label`, per-session mailboxes, bare profile name read by the oldest live session, `info` and HUD cell show sessions; tests `tests/bus_sessions.bats` (18), existing bus and HUD bus tests unchanged.
 - Quality probe: shellcheck clean (0 errors, 0 warnings). One-line summary: 12 files, design score 100.
 - Quality regression (shellcheck_info,max_fn_lines,file_loc): bus.sh grew by the session layer (about 260 lines, two long functions: `bus_cmd_info` and `bus_cmd_deliver` gained session handling); splitting `bus.sh` is out of scope here and not filed as its own task.
 - Not verified: the manual end-to-end check with two real sessions on one profile (owner's machine, after merge); the TypeScript test `hud/pure.test.ts` was added but is not run in CI.
