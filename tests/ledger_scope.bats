@@ -91,12 +91,12 @@ EOF
   reg B ccxp-skills
   as A start 11 "A job one" --context /c/r11.md >/dev/null
   as A start 12 "A job two" --context /c/r12.md >/dev/null
-  run --separate-stderr as B reconcile --alive -
+  run --separate-stderr as B reconcile --alive - </dev/null
   [ "$status" -eq 0 ]
   [ -z "$output" ]
   [[ "$stderr" == *"2 running row(s) belong to other sessions"* ]]
   # A itself sees them dead when its alive list is empty
-  run as A reconcile --alive -
+  run as A reconcile --alive - </dev/null
   [ "$(printf '%s\n' "$output" | cut -f1 | tr '\n' ' ')" = "11 12 " ]
   # and not when they are alive
   run as A reconcile --alive 11,12
@@ -108,7 +108,7 @@ EOF
   reg B ccxp-skills
   as A start 11 "A job" --context /c/r11.md >/dev/null
   as B start 12 "B job" --context /c/r12.md >/dev/null
-  run --separate-stderr as B reconcile --alive -
+  run --separate-stderr as B reconcile --alive - </dev/null
   [ "$(cut -f1 <<<"$output")" = "12" ]
   [[ "$stderr" == *"1 running row(s) belong to other sessions"*"r11"* ]]
 }
@@ -116,10 +116,10 @@ EOF
 @test "reconcile: legacy rows without a session are reported only while no other session is live" {
   schema4_fixture
   reg A shop-api
-  run as A reconcile --alive -
+  run as A reconcile --alive - </dev/null
   [ "$(cut -f1 <<<"$output")" = "5" ]
   reg B ccxp-skills
-  run --separate-stderr as A reconcile --alive -
+  run --separate-stderr as A reconcile --alive - </dev/null
   [ -z "$output" ]
   [[ "$stderr" == *"not touched: r5"* ]]
 }
@@ -130,22 +130,22 @@ EOF
   # A ends: its record stays but the process is gone
   kill "${PIDS[0]}"; wait "${PIDS[0]}" 2>/dev/null || true
   reg B ccxp-skills
-  run --separate-stderr as B reconcile --alive -
+  run --separate-stderr as B reconcile --alive - </dev/null
   [ -z "$output" ]
   reg C shop-api
-  run as C reconcile --alive -
+  run as C reconcile --alive - </dev/null
   [ "$(cut -f1 <<<"$output")" = "11" ]
 }
 
 @test "reconcile: no registry or an unresolved caller keeps today's output" {
   bash "$LEDGER" start 11 "plain" --context /c/r11.md
-  run --separate-stderr env CCXP_SESSIONS_DIR="$BATS_TEST_TMPDIR/none" bash "$LEDGER" reconcile --alive -
+  run --separate-stderr env CCXP_SESSIONS_DIR="$BATS_TEST_TMPDIR/none" bash "$LEDGER" reconcile --alive - </dev/null
   [ "$(cut -f1 <<<"$output")" = "11" ]
   [ -z "$stderr" ]
   # registry exists, caller not resolvable (no env, no ancestry hit, cwd repo has no live session)
   reg A shop-api
   reg B ccxp-skills
-  run --separate-stderr bash -c "cd '$BATS_TEST_TMPDIR' && bash '$LEDGER' reconcile --alive -"
+  run --separate-stderr bash -c "cd '$BATS_TEST_TMPDIR' && bash '$LEDGER' reconcile --alive - </dev/null"
   [ "$(cut -f1 <<<"$output")" = "11" ]
 }
 
@@ -291,4 +291,23 @@ Parked:
   as C resumed 11
   [ "$(jq -r '.running[0].session' "$CCXP_LEDGER_FILE")" = "C" ]
   [ "$(jq -r '.running[0].resumed' "$CCXP_LEDGER_FILE")" = "1" ]
+}
+
+@test "reconcile: a caller that cannot be resolved still never reports a row of a live session" {
+  reg A shop-api
+  reg B shop-api
+  as A start 11 "A job" --context /c/r11.md >/dev/null
+  as B start 12 "B job" --context /c/r12.md >/dev/null
+  bash "$LEDGER" start 13 "legacy job" --context /c/r13.md >/dev/null
+  run --separate-stderr bash -c "cd '$BATS_TEST_TMPDIR' && bash '$LEDGER' reconcile --alive - </dev/null"
+  [ "$status" -eq 0 ]
+  [ "$(cut -f1 <<<"$output")" = "13" ]
+  [[ "$stderr" == *"2 running row(s)"* ]]
+}
+
+@test "move --to-ledger keeps the repo on the done row and the per-repo cap" {
+  reg A shop-api
+  as A next add "mover" --context /c/n1-mover.md >/dev/null
+  as A move n1 --to-ledger "$BATS_TEST_TMPDIR/other/ledger.json" >/dev/null
+  [ "$(jq -r '.done[0].repo' "$CCXP_LEDGER_FILE")" = "shop-api" ]
 }
