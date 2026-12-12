@@ -7,10 +7,19 @@ but this check needs whole-word matching and must not echo the matched term,
 so it carries its own small matcher instead of calling that linter (which
 substring-matches and prints the term).
 
-Deny-list: SENSITIVE_NAMES_DENYLIST_FILE (path to a private file) wins over
-SENSITIVE_NAMES_DENYLIST (the same newline-separated content inline). One term
-per line; blank lines and lines starting with # are ignored. Matching is
+Deny-list / alias map (private, outside the repo): SENSITIVE_NAMES_DENYLIST_FILE
+(path) wins over SENSITIVE_NAMES_DENYLIST (same content inline); when neither is
+set the default file ${XDG_CONFIG_HOME:-~/.config}/ccxp/sensitive-aliases is read
+if it exists. One entry per line: `term` or `term => alias` (the alias, a safe
+stand-in such as `customer A`, is printed as the suggested replacement; the term
+never is). Blank lines and lines starting with # are ignored. Matching is
 whole-word and case-insensitive.
+
+--pii adds pattern classes that need no list: e-mail addresses (except example.*,
+anthropic.com, github.com, reserved test TLDs; extend with
+SENSITIVE_PII_EMAIL_ALLOW=dom1,dom2) and US SSN-shaped numbers. --text-file F
+scans a whole file (context file, ledger, Slack draft); its path is redacted
+when it matches.
 
 Scope: lines ADDED by the working tree vs HEAD (staged, unstaged, untracked),
 by every commit in <base>..HEAD, and the text of those commit messages plus
@@ -31,7 +40,35 @@ import sys
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
 
-def load_terms():
+DEFAULT_LIST = os.path.join(
+    os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"),
+    "ccxp", "sensitive-aliases")
+EMAIL_RX = re.compile(r"[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)")
+SSN_RX = re.compile(r"(?<![\w-])\d{3}-\d{2}-\d{4}(?![\w-])")
+EMAIL_OK = ("example.com", "example.org", "example.net", "anthropic.com",
+            "github.com", "localhost")
+EMAIL_OK_TLD = ("test", "invalid", "example", "local", "localhost")
+
+
+def pii_kinds(text):
+    kinds = []
+    extra = [d.strip().lower() for d in
+             os.environ.get("SENSITIVE_PII_EMAIL_ALLOW", "").split(",") if d.strip()]
+    for m in EMAIL_RX.finditer(text):
+        dom = m.group(1).lower()
+        ok = EMAIL_OK + tuple(extra)
+        if dom.rsplit(".", 1)[-1] in EMAIL_OK_TLD or any(
+                dom == d or dom.endswith("." + d) for d in ok):
+            continue
+        kinds.append("email")
+        break
+    if SSN_RX.search(text):
+        kinds.append("ssn")
+    return kinds
+
+
+def load_entries():
+    """Return (terms, aliases): aliases maps lower(term) -> safe alias text."""
     path = os.environ.get("SENSITIVE_NAMES_DENYLIST_FILE", "")
     raw = None
     if path:
@@ -42,15 +79,29 @@ def load_terms():
             print("sensitivity-check: WARNING deny-list file unreadable", file=sys.stderr)
     if raw is None:
         raw = os.environ.get("SENSITIVE_NAMES_DENYLIST", "")
-    terms = []
+    if not raw and not path:
+        try:
+            with open(DEFAULT_LIST, encoding="utf-8") as fh:
+                raw = fh.read()
+        except OSError:
+            raw = ""
+    terms, aliases = [], {}
     for ln in raw.splitlines():
         ln = ln.strip()
-        if ln and not ln.startswith("#"):
-            terms.append(ln)
-    return terms
+        if not ln or ln.startswith("#"):
+            continue
+        term, sep, alias = ln.partition("=>")
+        term, alias = term.strip(), alias.strip()
+        if term:
+            terms.append(term)
+            if sep and alias:
+                aliases[term.lower()] = alias
+    return terms, aliases
 
 
 def build_regex(terms):
+    if not terms:
+        return re.compile(r"(?!x)x")
     alts = "|".join(re.escape(t) for t in sorted(set(terms), key=len, reverse=True))
     return re.compile(r"(?<!\w)(?:%s)(?!\w)" % alts, re.IGNORECASE)
 
@@ -116,12 +167,15 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--base-ref", default="")
     ap.add_argument("--message-file", action="append", default=[])
+    ap.add_argument("--text-file", action="append", default=[])
+    ap.add_argument("--pii", action="store_true")
     args = ap.parse_args(argv)
 
-    terms = load_terms()
-    if not terms:
+    terms, aliases = load_entries()
+    if not terms and not args.pii:
         print("sensitivity-check: WARNING no deny-list configured (set "
-              "SENSITIVE_NAMES_DENYLIST_FILE or SENSITIVE_NAMES_DENYLIST); "
+              "SENSITIVE_NAMES_DENYLIST_FILE, SENSITIVE_NAMES_DENYLIST or create "
+              "~/.config/ccxp/sensitive-aliases); "
               "customer/partner names were NOT checked", file=sys.stderr)
         print("SENSITIVITY=skipped")
         return 0
@@ -134,10 +188,21 @@ def main(argv=None):
             return "file#" + hashlib.sha1(path.encode()).hexdigest()[:8]
         return path
 
+    def suggest(text):
+        # Only the alias (a safe stand-in) is ever printed, never the term.
+        for m in rx.finditer(text):
+            a = aliases.get(m.group(0).lower())
+            if a:
+                return f' use "{a}"'
+        return ""
+
     def scan(path, ln, text, sha=None):
         where = f"{label(path)}:{ln}" + (f" ({sha})" if sha else "")
         if rx.search(text):
-            hits.append(where)
+            hits.append(where + suggest(text))
+        if args.pii:
+            for k in pii_kinds(text):
+                hits.append(f"{where} [pii:{k}]")
 
     def scan_name(path, sha=None):
         if rx.search(path):
@@ -178,7 +243,10 @@ def main(argv=None):
                 sha, _, body = rec.strip().partition("\x1f")
                 for i, text in enumerate(body.splitlines(), 1):
                     if rx.search(text):
-                        hits.append(f"commit {sha} message:{i}")
+                        hits.append(f"commit {sha} message:{i}" + suggest(text))
+                    if args.pii:
+                        for k in pii_kinds(text):
+                            hits.append(f"commit {sha} message:{i} [pii:{k}]")
     except GitError as e:
         print(f"SENSITIVITY=blocked reason=git-{e}-failed")
         return 2
@@ -192,7 +260,20 @@ def main(argv=None):
             continue
         for i, text in enumerate(lines, 1):
             if rx.search(text):
-                hits.append(f"message-file:{i}")
+                hits.append(f"message-file:{i}" + suggest(text))
+            if args.pii:
+                for k in pii_kinds(text):
+                    hits.append(f"message-file:{i} [pii:{k}]")
+
+    for tf in args.text_file:
+        try:
+            with open(tf, encoding="utf-8", errors="replace") as fh:
+                lines = fh.read().splitlines()
+        except OSError:
+            print("sensitivity-check: WARNING text file unreadable", file=sys.stderr)
+            continue
+        for i, text in enumerate(lines, 1):
+            scan(tf, i, text)
 
     hits = list(dict.fromkeys(hits))
     for h in hits:
@@ -202,7 +283,7 @@ def main(argv=None):
         print("sensitivity-check: replace names with aliases (customer A / partner B); "
               "do not print the matched term", file=sys.stderr)
         return 1
-    print(f"SENSITIVITY=clean terms={len(set(terms))}")
+    print(f"SENSITIVITY=clean terms={len(set(terms))}" + (" pii=on" if args.pii else ""))
     return 0
 
 

@@ -11,7 +11,8 @@ TERM1="Zorblax"
 setup() {
   R="$(make_fixture_repo "$BATS_TEST_TMPDIR/repo")"
   cd "$R"
-  unset SENSITIVE_NAMES_DENYLIST SENSITIVE_NAMES_DENYLIST_FILE
+  unset SENSITIVE_NAMES_DENYLIST SENSITIVE_NAMES_DENYLIST_FILE SENSITIVE_PII_EMAIL_ALLOW
+  export XDG_CONFIG_HOME="$BATS_TEST_TMPDIR/xdg"
   DL="$BATS_TEST_TMPDIR/denylist"
   printf '# private list\n%s\nQuux Partners\n\n' "$TERM1" > "$DL"
 }
@@ -158,4 +159,45 @@ _commit() { git add -A && git commit -q -m "$1"; }
   [ "$status" -eq 1 ]
   [[ "$output" == *'HIT my file.txt:2'* ]]
   [[ "$output" == *'HIT q"x.txt:2'* ]]
+}
+
+@test "sensitivity-check: 'term => alias' entry prints the alias, never the term" {
+  printf 'Zorblax => customer A\n' > "$DL"
+  export SENSITIVE_NAMES_DENYLIST_FILE="$DL"
+  echo "met zorblax" > a.md
+  _sens
+  [ "$status" -eq 1 ]
+  [[ "$output" == *'HIT a.md:1 use "customer A"'* ]]
+  [[ "$output" != *[Zz]orblax* ]]
+}
+
+@test "sensitivity-check: default list file is read when no env is set" {
+  mkdir -p "$XDG_CONFIG_HOME/ccxp"
+  printf '%s\n' "$TERM1" > "$XDG_CONFIG_HOME/ccxp/sensitive-aliases"
+  echo "met $TERM1" > a.md
+  _sens
+  [ "$status" -eq 1 ]
+}
+
+@test "sensitivity-check: --pii works without any list; allow-list env extends domains" {
+  echo "write to jdoe@acme-corp.io" > a.md
+  _sens
+  [ "$status" -eq 0 ]
+  _sens --pii
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"HIT a.md:1 [pii:email]"* ]]
+  [[ "$output" != *acme-corp* ]]
+  SENSITIVE_PII_EMAIL_ALLOW=acme-corp.io _sens --pii
+  [ "$status" -eq 0 ]
+}
+
+@test "sensitivity-check: --text-file scans a whole file, redacting a matching path" {
+  export SENSITIVE_NAMES_DENYLIST_FILE="$DL"
+  printf 'ok\nnote: %s\n' "$TERM1" > "$BATS_TEST_TMPDIR/ctx.md"
+  printf 'x %s\n' "$TERM1" > "$BATS_TEST_TMPDIR/$TERM1.md"
+  _sens --text-file "$BATS_TEST_TMPDIR/ctx.md" --text-file "$BATS_TEST_TMPDIR/$TERM1.md"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"ctx.md:2"* ]]
+  [[ "$output" == *"file#"* ]]
+  [[ "$output" != *"$TERM1"* ]]
 }
