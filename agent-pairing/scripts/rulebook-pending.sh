@@ -69,6 +69,7 @@ function rulebook-pending-surface() {
   stamp=$(cat "$m" 2>/dev/null) || return 0
   sf=$(rulebook-pending-stamp-file "$m")
   [ "$(cat "$sf" 2>/dev/null)" != "$stamp" ] || return 0
+  mkdir -p "$(dirname "$sf")" 2>/dev/null
   printf '%s\n' "$stamp" >"$sf" 2>/dev/null || return 0
   printf 'Rule book export pending: the decisions log changed since the last export. Dispatch ONE background job to run `bash %q export` (it renders %s and clears this marker), then tell the owner in one line. Do not export again for the same burst of changes.\n' \
     "$(rulebook-pending-here)/rulebook-pending.sh" "$target"
