@@ -36,6 +36,8 @@
 #   ledger.sh next done <ref>     close it (n3, N3 or 3; legacy i3/a2 refs work too); kept in "done" (last 20)
 #   ledger.sh next set <ref> [--text <t>] [--context <abs-path>]   edit an open item
 #   ledger.sh set-counter <n|s|k> <value>   set a ref counter exactly (to initialise it)
+#   ledger.sh scope-migrate       backfill repo on rows without one; dry run by default, --apply writes (backup first); unattributed rows are listed
+#   ledger.sh scope <ref> <repo>  set one row's repo by hand
 #   ledger.sh lint-profile        warn (exit 0) about active decisions whose --scope repo:<name> belongs to the other Claude profile; names `move` as the repair
 #   ledger.sh move <n<k>|d<n>|thread> --to-ledger <path>   copy a Next item, decision or thread into another profile's ledger (new ref
 #                                 there, own counters), then close the source with a pointer; target first, a failure leaves the source open
@@ -1374,6 +1376,169 @@ ledger-native-alive() {
   [[ ${PIPESTATUS[0]} -eq 0 ]] || return 1
 }
 
+# --- scope-migrate and scope (T20261211-777743) -----------------------------------------------------------------------
+# Backfill `repo` on rows that have none. The write edits the raw file in place: it adds `repo` (and sets "schema":5) and
+# nothing else; every other byte-level field, row and order stays as it was. A backup `<ledger>.bak-<UTC>-<pid>` is made first.
+
+# Registry (`/repo scan`): lines `<path><TAB><label>`; label is the owner/name slug, else the name (what `session.sh` stores as repo).
+ledger-scope-registry() {
+  local f="${CCXP_REPOS_FILE:-${CCXP_PROFILE_DIR:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}}/ccxp-repos.json}"
+  [[ -s "$f" ]] || return 0
+  jq -r '(.repos // [])[] | select(type == "object" and (.path | type) == "string")
+    | [(.path | rtrimstr("/")), (if (.slug | strings // "") != "" then .slug else (.name | strings // "") end)]
+    | select(.[1] != "") | @tsv' "$f" 2>/dev/null || true
+}
+
+# $1 = context file path, $2 = registry lines. Prints `<repo><TAB><how>` when the row can be attributed, else `<TAB><why not>` (always rc 0).
+ledger-scope-infer() {
+  local ctx="$1" reg="$2" line p path label best="" bl=0 base id hits="" n
+  local why="no file:// line in a registered repo, and no task id in the file name"
+  if [[ -n "$ctx" && -r "$ctx" ]]; then
+    line=$(grep -m1 -o 'file://[^][ )<>"]*' "$ctx" 2>/dev/null | head -1) || line=""
+    if [[ -n "$line" ]]; then
+      p="${line#file://}"; p=$(printf '%b' "${p//%/\\x}")
+      while IFS=$'\t' read -r path label; do
+        [[ -n "$path" ]] || continue
+        if [[ ( "$p" == "$path" || "$p" == "$path/"* ) && ${#path} -gt $bl ]]; then best="$label"; bl=${#path}; fi
+      done <<<"$reg"
+      if [[ -n "$best" ]]; then printf '%s\tcontext file:// line\n' "$best"; return 0; fi
+    fi
+  fi
+  base="${ctx##*/}"
+  if [[ "$base" =~ (^|[-_])[tT]([0-9]{8}-[0-9]{6}|[0-9]{5,7})([-_.]|$) ]]; then
+    id="${BASH_REMATCH[2]}"
+    while IFS=$'\t' read -r path label; do
+      [[ -n "$path" ]] || continue
+      if compgen -G "$path/dev/TODO/*[Tt]${id}[-.]*" >/dev/null 2>&1 || compgen -G "$path/dev/JOURNAL/*[Tt]${id}[-.]*" >/dev/null 2>&1; then
+        case $'\n'"$hits"$'\n' in *$'\n'"$label"$'\n'*) ;; *) hits+="$label"$'\n' ;; esac
+      fi
+    done <<<"$reg"
+    n=$(printf '%s' "$hits" | grep -c . || true)
+    if [[ "$n" == 1 ]]; then printf '%s\ttask t%s in dev/TODO or dev/JOURNAL\n' "${hits%$'\n'}" "$id"; return 0; fi
+    if [[ "$n" -gt 1 ]]; then why="task t$id exists in several repos"; else why="task t$id is in no registered repo"; fi
+  fi
+  printf '\t%s\n' "$why"
+}
+
+# $1 = JSON array [{kind, id, repo}], $2 = force (true: overwrite a set repo). Caller holds the lock and has made the backup.
+# kind: running (job), next (ref), done (ref), parked (id), threads (slug). Writes only when something would change.
+ledger-scope-apply-raw() {
+  local f tmp; f=$(ledger-file)
+  tmp=$(mktemp "$f.XXXXXX") || return 1
+  if jq --argjson a "$1" --argjson force "$2" '
+      def put($k; $kind; $idf):
+        if (has($k) and (.[$k] | type) == "array") then
+          .[$k] |= map(. as $r | if ($r | type) == "object" then
+              ([$a[] | select(.kind == $kind and .id == ($r[$idf] | tostring))] | first // null) as $m
+              | if $m != null and ($force or (($r.repo | strings // "") == "")) then $r + {repo: $m.repo} else $r end
+            else $r end)
+        else . end;
+      . as $orig
+      | put("running"; "running"; "job") | put("next"; "next"; "ref") | put("inputs"; "next"; "ref") | put("actions"; "next"; "ref")
+      | put("done"; "done"; "ref") | put("parked"; "parked"; "id") | put("threads"; "threads"; "slug")
+      | if . == $orig then . else .schema = 5 end' "$f" > "$tmp" 2>/dev/null && [[ -s "$tmp" ]]; then
+    if cmp -s "$tmp" "$f"; then unlink "$tmp" 2>/dev/null; return 0; fi
+    chmod 600 "$tmp" 2>/dev/null
+    mv "$tmp" "$f"
+  else
+    unlink "$tmp" 2>/dev/null; return 1
+  fi
+}
+
+ledger-scope-guard() {
+  local f; f=$(ledger-file)
+  [[ -s "$f" ]] || { echo "ledger: no ledger at $f; nothing to do" >&2; return 1; }
+  jq -e 'type == "object"' "$f" >/dev/null 2>&1 || { echo "ledger: $f is not a JSON object; not touching it" >&2; return 1; }
+  if jq -e '(.schema | numbers // 0) > 5' "$f" >/dev/null 2>&1; then
+    echo "ledger: $f has a newer schema than this script (5); not writing" >&2; return 1
+  fi
+}
+
+# $1 = apply (true|false). Run under the ledger lock when applying.
+ledger-scope-migrate-run() {
+  local apply="$1" f reg rows kind id ctx got repo how asg='[]' disp bak="" n=0 un=0 line
+  local -a ok=() bad=()
+  ledger-scope-guard || return 1
+  f=$(ledger-file)
+  reg=$(ledger-scope-registry)
+  rows=$(ledger-read | jq -r '
+    (.running[] | select((.repo // "") == "") | ["running", (.job | tostring), .context]),
+    (.next[] | select((.repo // "") == "") | ["next", .ref, .context]),
+    (.done[] | select((.repo // "") == "") | ["done", .ref, .context]),
+    (.parked[] | select((.repo // "") == "") | ["parked", .id, .context]),
+    (.threads[] | select((.repo // "") == "") | ["threads", .slug, .briefing]) | @tsv')
+  while IFS=$'\t' read -r kind id ctx; do
+    [[ -n "$kind" ]] || continue
+    disp="$kind $id"; [[ "$kind" == running ]] && disp="running r$id"
+    got=$(ledger-scope-infer "${ctx:-}" "$reg"); repo="${got%%$'\t'*}"; how="${got#*$'\t'}"
+    if [[ -n "$repo" ]]; then
+      asg=$(jq -c --arg k "$kind" --arg i "$id" --arg r "$repo" '. + [{kind: $k, id: $i, repo: $r}]' <<<"$asg")
+      ok+=("  $disp -> $repo ($how)"); n=$((n + 1))
+    else
+      bad+=("  $disp: $how"); un=$((un + 1))
+    fi
+  done <<<"$rows"
+  if [[ "$apply" == true && $n -gt 0 ]]; then
+    bak="$f.bak-$(date -u +%Y%m%dT%H%M%SZ)-$$"
+    cp -p "$f" "$bak" 2>/dev/null || { echo "ledger: cannot back up $f; not migrating" >&2; return 1; }
+    ledger-scope-apply-raw "$asg" false || { echo "ledger: scope-migrate write failed; the ledger is unchanged, backup at $bak" >&2; return 1; }
+  fi
+  if [[ "$apply" == true ]]; then
+    if [[ $n -gt 0 ]]; then echo "scope-migrate: set repo on $n row(s); backup $bak (rollback: cp -p it over $f)"
+    else echo "scope-migrate: nothing to change (no backup written)"; fi
+  else
+    echo "scope-migrate (dry run, nothing written): would set repo on $n row(s); run with --apply to write"
+  fi
+  for line in ${ok[@]+"${ok[@]}"}; do printf '%s\n' "$line"; done
+  if [[ $un -gt 0 ]]; then
+    echo "unattributed: $un row(s) left unchanged; assign one with: ledger.sh scope <ref> <repo>"
+    for line in "${bad[@]}"; do printf '%s\n' "$line"; done
+  fi
+  [[ -n "$reg" ]] || echo "note: no repo registry found (run /repo scan); only rows of the same repo name in dev/ can not be matched" >&2
+  return 0
+}
+
+# ledger.sh scope-migrate [--dry-run|--apply]: dry run by default.
+ledger-scope-migrate() {
+  local apply=false a
+  for a in "$@"; do
+    case "$a" in
+      --apply) apply=true ;;
+      --dry-run) apply=false ;;
+      *) echo "usage: ledger.sh scope-migrate [--dry-run|--apply]" >&2; return 2 ;;
+    esac
+  done
+  if [[ "$apply" == true ]]; then ledger-with-lock "$(ledger-file).lock" ledger-scope-migrate-run true
+  else ledger-scope-migrate-run false; fi
+}
+
+ledger-scope-set-locked() {
+  local ref="$1" repo="$2" kind id r
+  r=$(printf '%s' "$ref" | tr 'A-Z' 'a-z')
+  ledger-scope-guard || return 1
+  if [[ "$r" =~ ^r0*([0-9]+)$ ]]; then kind=running; id="${BASH_REMATCH[1]}"
+    ledger-read | jq -e --argjson j "$id" '.running | any(.job == $j)' >/dev/null || { echo "ledger: no running job $ref" >&2; return 1; }
+  elif [[ "$r" =~ ^n[0-9]+$ ]]; then id="$r"
+    if ledger-read | jq -e --arg i "$id" '.next | any(.ref == $i)' >/dev/null; then kind=next
+    elif ledger-read | jq -e --arg i "$id" '.done | any(.ref == $i)' >/dev/null; then kind="done"
+    else echo "ledger: no such item: $ref" >&2; return 1; fi
+  elif [[ "$r" =~ ^k[0-9]+$ ]]; then kind=parked; id="$r"
+    ledger-read | jq -e --arg i "$id" '.parked | any(.id == $i)' >/dev/null || { echo "ledger: no parked item $ref" >&2; return 1; }
+  else kind=threads; id="$ref"
+    ledger-read | jq -e --arg i "$id" '.threads | any(.slug == $i)' >/dev/null || { echo "ledger: no such ref or thread: $ref" >&2; return 1; }
+  fi
+  ledger-migrate-backup "$(ledger-file)" 5 || return 1
+  ledger-scope-apply-raw "$(jq -cn --arg k "$kind" --arg i "$id" --arg r "$repo" '[{kind: $k, id: $i, repo: $r}]')" true || return 1
+  echo "scope: $ref -> $repo"
+}
+
+# ledger.sh scope <ref> <repo>: set the repo of one row by hand (running r<n>, Next or done n<k>, parked k<n>, or a thread slug).
+ledger-scope-set() {
+  [[ $# -eq 2 && -n "$1" ]] || { echo "usage: ledger.sh scope <ref> <repo>" >&2; return 2; }
+  [[ "$2" =~ ^[A-Za-z0-9._/-]{1,80}$ ]] || { echo "ledger: repo must be letters, digits, . _ - / (at most 80): $2" >&2; return 2; }
+  ledger-with-lock "$(ledger-file).lock" ledger-scope-set-locked "$1" "$2"
+}
+
 ledger() {
   local cmd="${1:-show}"; shift || true
   case "$cmd" in
@@ -1567,6 +1732,8 @@ ledger() {
     decision) ledger-decision "$@" ;;
     move) ledger-move "$@" ;;
     lint-profile) ledger-lint-profile ;;
+    scope-migrate) ledger-scope-migrate "$@" ;;
+    scope) ledger-scope-set "$@" ;;
     context) case "${1:-}" in
         set) shift; ledger-context-set "$@" ;;
         *) echo "usage: ledger.sh context set <d<n>|n<k>|r<n>|k<n>> <abs path>" >&2; return 2 ;;
@@ -1628,7 +1795,7 @@ ledger() {
       else
         printf '{}\n'
       fi ;;
-    *) echo "usage: ledger.sh start <n> <title> [--thread t] | job next | finish <n> | thread add|set|ask|answer|state|link|alias|merge|resolve|default|list|show|migrate | stats [--json] | reconcile --alive <list> | resumed <n> | set-started <n> HH:MM | park <k> | unpark <k> | next add|done|set | set-counter <n|s|k|d> <v> | ref next|bump | decision add|supersede|enforce|retire|list|show | context set <id> <abs path> | move <ref> --to-ledger <path> | lint-profile | authz list|show|set | render | reply [--tldr t] | check <file|-> | show [--brief]" >&2; return 2 ;;
+    *) echo "usage: ledger.sh start <n> <title> [--thread t] | job next | finish <n> | thread add|set|ask|answer|state|link|alias|merge|resolve|default|list|show|migrate | stats [--json] | reconcile --alive <list> | resumed <n> | set-started <n> HH:MM | park <k> | unpark <k> | next add|done|set | set-counter <n|s|k|d> <v> | ref next|bump | decision add|supersede|enforce|retire|list|show | context set <id> <abs path> | move <ref> --to-ledger <path> | lint-profile | scope-migrate [--dry-run|--apply] | scope <ref> <repo> | authz list|show|set | render | reply [--tldr t] | check <file|-> | show [--brief]" >&2; return 2 ;;
   esac
 }
 
