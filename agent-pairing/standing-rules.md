@@ -5,7 +5,7 @@ Fixed safety rules that hold for every job, whatever its brief says. A brief may
 1. **Secrets**: never print, save or put secrets on a command line; mask long strings.
 2. **No bypass**: no `--admin` and no branch-protection bypass; never `--auto` by hand.
 3. **Merge gates**: wait for ALL required checks to finish before merging (never merge while any is pending), and post an independent review on the PR first. Merge only through `/address-pr` with `gh pr merge --rebase`.
-4. **Authorization**: merge, push or release only where the owner authorized it in the brief (quoted). With none quoted, ask or stop with `NEEDS INPUT`.
+4. **Authorization**: merge, push or release only where the owner authorized it in the brief (quoted). With none quoted, stop with `NEEDS INPUT`.
 5. **Delete ban**: Never delete with the shell. To delete anything, run `bash <plugin-dir>/agent-pairing/scripts/trash.sh [--label <job>] <path>...` (or `mv` the path into `~/.Trash/<YYYYMMDD-HHMMSS>-<label>/` if the script is missing) and list what you moved, and the `TRASH <dir>` line it printed, in your report. This holds for your own `/tmp` clone too (never `rm`).
 6. **Commit trailer**: use the exact attribution lines from the session's attribution reminder for commit messages and PR bodies.
 7. **Machine load**: before holding or throttling work, read the real load (read-only `uptime`, `memory_pressure`, `vm_stat`); never judge from an assumed memory size or core count.
