@@ -42,7 +42,7 @@ bash <skills-root>/agent-pairing/scripts/job-resume.sh <N|name> "<user's answer>
 ```
 
 - `job-status.sh` prints `#N name state/status [waiting:...] id` for names `j<N>-*` only; `--report` prints the job's last assistant message from its transcript.
-- `claude agents --json --all` states: `working/busy`, `done/idle` (also `failed` when the job's final line starts with `failed:`), `blocked/waiting` with `waitingFor: permission prompt`, `stopped`.
+- `claude agents --json --all` states: `working/busy`, `done/idle`, `failed` (a native state, not derived from the final line), `blocked/waiting` with `waitingFor: permission prompt`, `stopped`.
 - Completion without polling: a finished job wakes the dispatcher only through cross-session messages (the job can `SendMessage` the dispatcher by its session name; same permission class, or the dispatcher accepts inbound). The dispatcher (main conversation only) can subscribe with `SendMessage ... notify_when_idle: true`. Otherwise check `job-status.sh` at the start of a turn and when asked; never loop.
 - `NEEDS INPUT`: relay the question, then `job-resume.sh`. It stops the live process, waits, and wakes the SAME session with its saved options.
 - `claude logs` is a raw screen dump; prefer `--report`.

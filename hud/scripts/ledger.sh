@@ -12,6 +12,11 @@
 #   ledger.sh stats [--json]      jobs started in the rolling last 24 h vs the lifetime average per day (read-only; see ledger-stats)
 #   ledger.sh reconcile --alive <n,n,...|->              print running rows NOT in the alive list, one TSV line each:
 #                                 job title context prompt started_at agent flags resumed prompt_check started_on   ("-" = empty / no prompt file)
+#       reconcile also takes --alive-from-agents (alone or with --alive): adds the job numbers of `claude agents --json --all` rows named
+#       j<N>- whose state is working or blocked to the alive list (native state only ever ADDS alive jobs; rows with no native session
+#       stay alive only through --alive). CCXP_AGENTS_JSON_FILE reads that JSON from a file instead; CCXP_AGENTS_TIMEOUT (default 5 s)
+#       bounds the CLI. When the read is missing, slow, fails or is not a JSON array it behaves as if the flag were absent: with --alive
+#       a warning goes to stderr and the output is today's; alone, exit 3 and nothing is printed (an unknown list never marks all rows dead)
 #   ledger.sh set-started <n> HH:MM   set a running row's start time (24h, validated)
 #   ledger.sh resumed <n>         count a restart of running row r<n> (keeps its number)
 #   ledger.sh park <k> [--context <abs-path>] [--title <t>]   park id k<k> (k5, K5 or 5 all mean k5); re-park updates
@@ -1207,6 +1212,24 @@ ledger-lint-profile() {
   return 0
 }
 
+# Alive job numbers from `claude agents --json --all` (agent view is a research preview, so every failure just returns 1).
+# Test/override hook: CCXP_AGENTS_JSON_FILE. Prints one number per line (jobs named j<N>- with state working|blocked).
+ledger-native-alive() {
+  local json="" t="${CCXP_AGENTS_TIMEOUT:-5}"
+  [[ "$t" =~ ^[0-9]{1,3}$ ]] || t=5
+  if [[ -n "${CCXP_AGENTS_JSON_FILE:-}" ]]; then
+    json=$(cat "$CCXP_AGENTS_JSON_FILE" 2>/dev/null) || return 1
+  elif command -v claude >/dev/null 2>&1; then
+    if command -v timeout >/dev/null 2>&1; then json=$(timeout "$t" claude agents --json --all 2>/dev/null </dev/null) || return 1
+    elif command -v gtimeout >/dev/null 2>&1; then json=$(gtimeout "$t" claude agents --json --all 2>/dev/null </dev/null) || return 1
+    elif command -v perl >/dev/null 2>&1; then json=$(perl -e 'alarm shift; exec @ARGV' "$t" claude agents --json --all 2>/dev/null </dev/null) || return 1
+    else return 1; fi
+  else return 1; fi
+  jq -er 'if type == "array" then [.[] | select(((.name // "") | test("^j[0-9]+-")) and (.state == "working" or .state == "blocked"))
+      | (.name | capture("^j(?<n>[0-9]+)-").n)] | .[] else error("not an array") end' <<<"$json" 2>/dev/null
+  [[ ${PIPESTATUS[0]} -eq 0 ]] || return 1
+}
+
 ledger() {
   local cmd="${1:-show}"; shift || true
   case "$cmd" in
@@ -1269,14 +1292,26 @@ ledger() {
       esac ;;
     stats) ledger-stats "$@" ;;
     reconcile)
-      local alive="" have=false
+      local alive="" have=false native=false
       while [[ $# -gt 0 ]]; do
         case "$1" in
           --alive) [[ $# -ge 2 ]] || { echo "ledger: --alive needs a list (or -)" >&2; return 2; }
             alive="$2"; have=true; shift 2 ;;
-          *) echo "usage: ledger.sh reconcile --alive <n,n,...|->" >&2; return 2 ;;
+          --alive-from-agents) native=true; shift ;;
+          *) echo "usage: ledger.sh reconcile --alive <n,n,...|-> [--alive-from-agents]" >&2; return 2 ;;
         esac
       done
+      if [[ "$native" == true ]]; then
+        local nat
+        if nat=$(ledger-native-alive); then
+          [[ "$have" == true && "$alive" == "-" ]] && alive=$(cat)
+          alive="${alive:-}"$'\n'"$nat"; have=true
+        elif [[ "$have" != true ]]; then
+          echo "ledger: claude agents --json unavailable; pass --alive <list>" >&2; return 3
+        else
+          echo "ledger: claude agents --json unavailable; using --alive only" >&2
+        fi
+      fi
       [[ "$have" == true ]] || { echo "usage: ledger.sh reconcile --alive <n,n,...|->  (the alive list is required, may be empty)" >&2; return 2; }
       [[ "$alive" == "-" ]] && alive=$(cat)
       alive=$(printf '%s' "$alive" | tr ',\n\t' '   ')
