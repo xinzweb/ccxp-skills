@@ -119,7 +119,8 @@ Per-repo CI secret (set in each repo's GitHub settings, not locally):
 | `claim` | Claim/check/release a task outside the full `/drive` loop |
 | `epic` | `status`/`refresh`/`drive` a standing epic in `dev/EPICS/` — `drive` runs its member tasks one at a time via `/drive` (user-invoked; merges PRs) |
 | `stage` | Ensure a task is present in `dev/TODO/queue.md` |
-| `migrate-task` | Move a task file (and its `queue.md` entry) from one repo's `dev/TODO/` to another's |
+| `migrate-task` | Move a task file (and its `queue.md` entry) from one repo's `dev/TODO/` to another's (not data migrations: see `migrate`) |
+| `migrate` | After a manual plugin update, run the one-time data migrations the release needs (`/migrate`, `status`, `--rollback <id>`); detect-based, dry run, backup, verify, rollback; SessionStart prints `legacy data found: run /migrate` and never applies |
 | `top` / `bottom` | Move a task (or several) to the front/back of the priority queue |
 | `pin` | Pin, unpin or re-rank a task in a hub repo's `dev/HUB.md` by PR (also `/top --hub`) |
 | `eta` | Projected finish time for the current (or an explicit) task — elapsed vs. remaining estimation |

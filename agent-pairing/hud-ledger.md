@@ -4,7 +4,7 @@ The persona keeps the rules that must fire before this page is opened: the ledge
 
 ## Reply tail and changes
 
-- Build the tail (Running, Next, Parked, final `Ledger: <abs path of ccxp-ledger.md>` line) with `bash "$L" reply [--tldr "<text>"]`; paste verbatim. `render` is the older Next-first variant.
+- Build the tail (Running, Next, Parked, final `Ledger: <abs path of this session's ledger.md (ledger.sh file --md)>` line) with `bash "$L" reply [--tldr "<text>"]`; paste verbatim. `render` is the older Next-first variant.
 - Every change goes through `ledger.sh` in the same tool batch as the reply that shows it: `start`/`finish`, `park`/`unpark`, `next add`/`next done`/`next set`, `context set` (repoint a stored context). Run the change first, then `reply`.
 - Every Next item is added with `ledger.sh next add` BEFORE it is shown, so its `n<k>` ref comes from the file.
 - When unsure the draft matches, save it and run `bash "$L" check <file|->`: it prints each `MISSING`/`EXTRA` ref and each `NO-CONTEXT` item and exits non-zero; fix the reply (or the ledger) and re-check.

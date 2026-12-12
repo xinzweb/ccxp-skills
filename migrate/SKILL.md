@@ -1,0 +1,56 @@
+---
+name: migrate
+description: "Use when the user explicitly asks to run the one-time data migrations a ccxp-skills plugin update needs (after updating the plugin), or SessionStart said legacy data was found: run /migrate. Not for moving a task file between repos (that is /migrate-task)"
+argument-hint: "[status | --rollback <id>]"
+---
+
+> `<skills-root>` = this skill's "Base directory" minus its last component; substitute the literal path (`skill-conventions` §9).
+
+Run the one-time data steps a plugin release needs, after the owner updated the plugin by hand (`/plugin`). Each step is a migration unit in `<skills-root>/migrate/migrations/<version>-<slug>.sh`. Not `/migrate-task`, which moves a task file between repos.
+
+## Argument
+
+- *(none)*: do the Workflow below.
+- `status`: `bash <skills-root>/migrate/scripts/migrate.sh status` and show it (every migration, due or ok, last run).
+- `--rollback <id>`: ask the owner to confirm, then `bash <skills-root>/migrate/scripts/migrate.sh rollback <id>` followed by `verify <id>` (expected to fail now) and report. Rolling back never deletes; the unit keeps what it set aside.
+
+## Workflow
+
+### 1. List what is due
+
+`bash <skills-root>/migrate/scripts/migrate.sh detect` prints `<id><TAB><title>` per due migration (empty = nothing to do: say so and stop). Due means legacy data is present, read from the data itself, so a skipped release, a manual edit or a rollback all work.
+
+### 2. Dry run each
+
+For each id: `bash <skills-root>/migrate/scripts/migrate.sh dry-run <id>` and show the summary. A dry run writes nothing but the unit's own review file.
+
+### 3. Ask only the judgment items
+
+`bash <skills-root>/migrate/scripts/migrate.sh questions <id>` prints `<key><TAB><prompt>` per open item (empty = none). Ask the owner each one, with your recommendation; for session isolation the answer is `slot: <label>` (a repo name) or `skip`. Record it with `migrate.sh answer <id> <key> <value>`. Never edit the unit's review file by hand and never guess an answer.
+
+### 4. Apply, verify
+
+- Confirm once with the owner, then `migrate.sh apply <id>` (idempotent; the unit backs up first). Exit 3 means an item is still unanswered: go back to step 3.
+- `migrate.sh verify <id>` must exit 0. On failure stop and report; offer `--rollback <id>`.
+- Report per id: applied or not, verify result, where the backup and the run log are (`<profile>/ccxp-migrate.log`).
+
+## Migration unit contract
+
+A unit is an executable `<version>-<slug>.sh` run as `bash <unit> <cmd>`; `<id>` is the file name without `.sh`. Paths come from `$CLAUDE_CONFIG_DIR` / `CCXP_*`, never a literal profile path.
+
+| cmd | Contract |
+|---|---|
+| `title` | one line |
+| `detect` | read-only, fast; exit 0 = due, 1 = not due, other = unknown (not due) |
+| `dry-run` | prints what `apply` would do |
+| `questions` / `answer <key> <value>` | open judgment items as `key<TAB>prompt`; record one |
+| `apply` | idempotent, backup first; exit 3 while a question is open |
+| `verify` | exit 0 when the data is in the new shape |
+| `rollback` | restore from the backup; delete nothing |
+
+## Important Notes
+
+- The SessionStart nudge (`migrate.sh nudge`, registered in `hooks/hooks.json`) is read-only and prints one line such as `legacy data found (session isolation): run /migrate`. Nothing ever applies without this skill and an owner confirmation.
+- The run log holds the unit id, command and exit code only: no row data, no secrets.
+- A release that needs a one-time data step must ship a unit here and list it in the release notes (`dev/guidelines.md` Release & Versioning).
+- Tests: `tests/migrate.bats`.
