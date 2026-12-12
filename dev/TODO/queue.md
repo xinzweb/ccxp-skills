@@ -6,6 +6,14 @@ Reordered by `/stage` (append to the end if missing) and `/top` (move to the
 front). It's a plain list — hand-editing the order is a fully valid way to
 reprioritize.
 
+- [T20261211-599533](T20261211-599533-session-registry.md): Session registry: _session/session.sh and hook entries
+- [T20261211-186336](T20261211-186336-ledger-scoping-and-reconcile-safety.md): Ledger scoping (schema 5) and reconcile safety
+- [T20261211-246068](T20261211-246068-reply-and-thread-filters.md): reply and thread filters: --repo, --all, footer, thread default in scope
+- [T20261211-135660](T20261211-135660-bus-multi-session-per-profile.md): bus: support several live sessions on one profile (per-session address)
+- [T20261211-369114](T20261211-369114-hud-session-view.md): HUD session view: label chip, per-session jobs cell, +N other sessions
+- [T20261211-777743](T20261211-777743-ledger-scope-migrate.md): Ledger scope-migrate: backfill repo on legacy rows
+- [T20261211-336874](T20261211-336874-small-session-scoping-fixes.md): Small scoping fixes: idle wake, rule-book stamp, alerts duty owner, persona and terms locks
+- [T20261211-307689](T20261211-307689-profile-supports-multiple-concurrent-sessions.md): Profile supports multiple concurrent Claude Code sessions (session registry; ledger, bus, HUD scoping)
 - [T20261211-297792](T20261211-297792-ledger-alive-and-state-from-claude-agents.md): Ledger reconcile and HUD job state read from claude agents --json
 - [T20261211-351336](T20261211-351336-gate-and-pick-external-depends-on.md): todo-gated, leaf and autopilot pick read external depends_on entries
 - [T20261211-203504](T20261211-203504-drive-chases-external-depends-on.md): /drive pushes every dependency forward, including external conditions
@@ -60,14 +68,6 @@ reprioritize.
 - [T20261211-106051](T20261211-106051-gh-sh-ignores-repo-flag-picks-account-from-cwd.md): gh.sh ignores -R/--repo/GH_REPO
 - [T20261211-329948](T20261211-329948-git-wrapper-and-shim-bypass-cases.md): git wrapper and shim bypass cases
 - [T20261211-332871](T20261211-332871-hud-ts-tests-fix-stale-failures-and-ci.md): HUD TS tests: fix 2 stale failures and run `claude plugin test .` in CI
-- [T20261211-599533](T20261211-599533-session-registry.md): Session registry: _session/session.sh and hook entries
-- [T20261211-186336](T20261211-186336-ledger-scoping-and-reconcile-safety.md): Ledger scoping (schema 5) and reconcile safety
-- [T20261211-246068](T20261211-246068-reply-and-thread-filters.md): reply and thread filters: --repo, --all, footer, thread default in scope
-- [T20261211-135660](T20261211-135660-bus-multi-session-per-profile.md): bus: support several live sessions on one profile (per-session address)
-- [T20261211-369114](T20261211-369114-hud-session-view.md): HUD session view: label chip, per-session jobs cell, +N other sessions
-- [T20261211-777743](T20261211-777743-ledger-scope-migrate.md): Ledger scope-migrate: backfill repo on legacy rows
-- [T20261211-336874](T20261211-336874-small-session-scoping-fixes.md): Small scoping fixes: idle wake, rule-book stamp, alerts duty owner, persona and terms locks
-- [T20261211-307689](T20261211-307689-profile-supports-multiple-concurrent-sessions.md): Profile supports multiple concurrent Claude Code sessions (session registry; ledger, bus, HUD scoping)
 - [T20261211-156876](T20261211-156876-drive-claim-pr-script.md): drive claim-pr.sh: claim branch, release-others, acquire, status-preserve
 - [T20261211-134169](T20261211-134169-address-pr-pr-sync-and-approve-trigger.md): address-pr: pr-sync.sh (§1.5 status and PR ref) and approve trigger decision
 - [T20261211-179014](T20261211-179014-ipm-skill-prose-to-scripts.md): ipm: survey (8 bash fences, 0 scripts) and first script
