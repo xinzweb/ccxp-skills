@@ -1648,7 +1648,7 @@ ledger-show-remote() {
      elif ($r | test("^n[0-9]+$")) then (((.next // []) | map(select(.ref == $r) | {kind: "next"} + .)[]), ((.done // []) | map(select(.ref == $r) | {kind: "done"} + .)[]))
      elif ($r | test("^k[0-9]+$")) then ((.parked // [])[] | select(.id == $r) | {kind: "parked"} + .)
      else ((.threads // [])[] | select(.slug == $r or .slug == ((.aliases // {})[$r] // "")) | {kind: "thread"} + .) end)
-    | {ref: ($l + ":" + $r)} + .' <<<"$v" 2>/dev/null | head -n 1)
+    | . + {ref: ($l + ":" + $r)}' <<<"$v" 2>/dev/null | head -n 1)
   if [[ -z "$out" ]]; then
     # a thread alias (s<n>, r<n> of a thread) lives in .aliases of the slot
     out=$(jq -c --arg l "$label" --arg r "$ref" '(.aliases // {})[$r] as $s | select($s != null) | (.threads // [])[] | select(.slug == $s) | {ref: ($l + ":" + $r), kind: "thread"} + .' <<<"$v" 2>/dev/null | head -n 1)
