@@ -46,30 +46,17 @@ GATE=$(bash <skills-root>/address-pr/scripts/entry-gate.sh <number|url|->); RC=$
 
 ### 1.5. Status=Review + PR ref (best-effort)
 
-`/address-pr` may be invoked independently of `/drive` (e.g., reviewing an already-open PR). To make the Project board show the PR is in human-reviewable state, do two things up front:
+`/address-pr` may be invoked independently of `/drive` (e.g., reviewing an already-open PR). To make the Project board show the PR is in human-reviewable state, sync it up front:
 
-1. **Correlate the PR back to its task**: the gate's `task_id` (from `_session/pr_task_id.sh`: branch name → PR body `Task:` link → commit-message scan).
-2. **Set Project Status = Review** so the board flips out of `In Progress` for the duration of the PR loop.
-3. **Append the PR ref to the task's Project item title** (`set-pr-ref.sh`) so the board shows the task→PR mapping at a glance. Idempotent — a no-op if `/gcpr` already stamped it, or on re-entry.
+One call does it (`pr-sync.sh`): correlates via the gate's `task_id` (from `_session/pr_task_id.sh`: branch name, PR body `Task:` link, commit-message scan), sets Project Status = Review, appends the PR ref to the task's Project item title (`set-pr-ref.sh`, idempotent), and prints the clone-locality note (`_taskid/in-this-repo.sh`):
 
 ```bash
-TASK_ID=$(jq -r .task_id <<<"$GATE")
-if [ -n "$TASK_ID" ]; then
-  # 1) Status=Review
-  bash <skills-root>/_session/status.sh "$TASK_ID" Review
-  # 2) Append the PR ref to the item title (board task->PR mapping)
-  PR_URL=$(bash <skills-root>/_gh/gh.sh pr view <number> --json url --jq .url 2>/dev/null)
-  [ -n "$PR_URL" ] && bash <skills-root>/_session/set-pr-ref.sh "$TASK_ID" "$PR_URL"
-fi
+bash <skills-root>/address-pr/scripts/pr-sync.sh <number> "$(jq -r .task_id <<<"$GATE")"
 ```
 
-Both calls are best-effort: failures log to stderr and don't block the workflow. If `task_id` is empty (untracked branch, no body Task: link, no T-id in commits), skip the Project writes — the file-driven mirror workflow will reconcile state on the next push.
+Every step is best-effort: failures log to stderr and the script exits 0. If `task_id` is empty (untracked branch, no body Task: link, no T-id in commits), skip the Project writes — the file-driven mirror workflow will reconcile state on the next push.
 
-**Clone-locality note (informational only):** once `TASK_ID` is resolved you *may* run the guard for visibility:
-
-```bash
-[ -n "$TASK_ID" ] && bash <skills-root>/_taskid/in-this-repo.sh "$TASK_ID" || true
-```
+**Clone-locality note (informational only):** `pr-sync.sh` runs the `in-this-repo.sh` guard for visibility.
 
 - Unlike `/drive`, here a non-zero result is **expected and fine**: cross-repo `/address-pr` runs in the *target* clone (e.g. hub=hub-repo, target=ccxp-skills) where the task file is *not* present by design. So this is **warn-only/informational** in `/address-pr` — never refuse, and ignore `DRIVE_STRICT_CLONE` here.
 - Its only purpose is to surface the rare case where you expected a same-repo PR but are standing in the wrong clone.
@@ -282,20 +269,21 @@ It reads our own latest `**Claude Code review:**` comment, takes the `(sha: …)
 - No `pr-approve.yml` in the repo: nothing is triggered; notify/wait as usual, and note "LGTM seen, no approval workflow" in the §3 report.
 
 ```bash
-LGTM_BY="$(bash <skills-root>/address-pr/scripts/has-lgtm.sh <NUMBER> ${PUSHBACK_AT:+--after "$PUSHBACK_AT"} 2>/dev/null || true)"
-if [ "${CLEAN_BILL:-0}" = 1 ]; then TRIGGER=(--clean-bill)                 # review of HEAD_SHA was a clean bill
-elif [ -n "$LGTM_BY" ]; then TRIGGER=(--lgtm-by "$LGTM_BY"); [ "${FINDINGS_OPEN:-0}" = 1 ] && TRIGGER+=(--findings-open)
-else TRIGGER=(); fi                                                          # no trigger: skip the gate
-[ "${#TRIGGER[@]}" -gt 0 ] && bash <skills-root>/address-pr/scripts/approve-dispatch.sh <NUMBER> "$HEAD_SHA" "${TRIGGER[@]}"   # add --dry-run to preview
+# --clean-bill: the review of HEAD_SHA was a clean bill (wins); --findings-open: a finding is still unanswered
+bash <skills-root>/address-pr/scripts/approve-dispatch.sh <NUMBER> "$HEAD_SHA" --auto \
+  ${CLEAN_BILL:+--clean-bill} ${FINDINGS_OPEN:+--findings-open} ${PUSHBACK_AT:+--after "$PUSHBACK_AT"}   # add --dry-run to preview
 ```
 
-`approve-dispatch.sh <NUMBER> <HEAD_SHA> (--clean-bill | --lgtm-by <login> [--findings-open]) [--dry-run]` encodes the dispatch: it runs `gh workflow run pr-approve.yml -f pr_number=… -f commit_sha=<HEAD_SHA>`, then polls the PR's own reviews (not the workflow run) for a genuine `APPROVED` review pinned to that exact commit.
+`--auto` picks the trigger: a clean bill, else the author's LGTM (`has-lgtm.sh`, `--after` = our latest pushback comment), else exit `14` `no-trigger` (skip the gate, notify/wait as usual). Set `CLEAN_BILL=1` / `FINDINGS_OPEN=1` only when true (empty or unset omits the flag).
+
+`approve-dispatch.sh <NUMBER> <HEAD_SHA> (--auto [--clean-bill] [--findings-open] [--after <time>] | --clean-bill | --lgtm-by <login> [--findings-open]) [--dry-run]` encodes the dispatch: it runs `gh workflow run pr-approve.yml -f pr_number=… -f commit_sha=<HEAD_SHA>`, then polls the PR's own reviews (not the workflow run) for a genuine `APPROVED` review pinned to that exact commit.
 
 The poll is bounded (`APPROVE_POLL_TRIES` x `APPROVE_POLL_INTERVAL`, default 12 x 10s) so a slow or failed dispatch never hangs the loop. One line on stdout, and the exit is the verdict; an exit not listed here, or empty output, is a stop:
 
 - `0` `approved via workflow|fallback <sha>`: a real approval landed
 - `10` `no-workflow`: no `pr-approve.yml` (the check cannot tell "absent" from a transient/auth failure: deliberately fail-safe, worst case a repo that should auto-approve is skipped and the merge stalls, never an approval that should not exist); nothing dispatched. Note "LGTM seen, no approval workflow" in the §3 report when it was an LGTM
 - `11` `timeout`: dispatched but no approval landed and the fallback was unavailable or failed: warn and continue; the §2.a mergeability check is the backstop
+- `14` `no-trigger`: only with `--auto`: no clean bill and no author LGTM; nothing dispatched, skip the gate
 - `13` `dry-run`: only with `--dry-run`; nothing was changed, never an approval
 - `12` `not-eligible`: `--lgtm-by` with `--findings-open` (an LGTM never silences an open finding); nothing dispatched
 - `2` usage: no trigger flag, both flags, or a bad sha (fail closed)

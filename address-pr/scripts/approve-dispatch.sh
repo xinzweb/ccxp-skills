@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# approve-dispatch.sh <pr-number> <head-sha> (--clean-bill | --lgtm-by <login> [--findings-open]) [--dry-run]
+# approve-dispatch.sh <pr-number> <head-sha> (--clean-bill | --lgtm-by <login> [--findings-open] | --auto [--clean-bill] [--findings-open] [--after <time>]) [--dry-run]
 # /address-pr §2.d approval gate: dispatch the repo's `pr-approve.yml` (merge-bot) for
 # <head-sha>, poll the PR's own reviews for a genuine APPROVED review pinned to that exact
 # commit, and, only if none landed, take the local-mint fallback (when the App credentials
@@ -13,6 +13,11 @@
 #                       enough while findings are open
 #   --findings-open     with --lgtm-by: a finding is still unanswered -> not-eligible
 #                       (a usage error together with --clean-bill)
+#   --auto              pick the trigger here instead of in the caller: --clean-bill when given
+#                       (it wins, as before); else the PR author's LGTM from has-lgtm.sh
+#                       (optionally --after <time of our latest pushback comment>), with
+#                       --findings-open kept; else no trigger: `no-trigger`, exit 14, nothing
+#                       dispatched. Strictness is unchanged: --auto never adds an approval path.
 # --dry-run: runs the read-only check (workflow present), prints what would be
 #   dispatched/polled/posted, and changes nothing on GitHub. It exits 13, never 0, so a
 #   caller that branches on the exit code alone cannot mistake a preview for an approval.
@@ -24,13 +29,14 @@
 #   11  timeout       dispatched, but no approval landed in the window and the fallback was
 #                     unavailable or failed; the §2.a mergeability check is the backstop
 #   12  not-eligible  --lgtm-by with --findings-open; nothing was dispatched
+#   14  no-trigger    --auto found neither a clean bill nor an author LGTM: skip the gate
 #   13  dry-run       (stdout `dry-run: ...`) nothing was changed
 #    2  usage / <head-sha> is not a full 40-hex commit id
 # The token is never printed. The fallback POST calls plain `gh` (not the wrapper, which
 # replaces GH_TOKEN with a local account's token and would drop the minted bot token).
 #
 # Env: APPROVE_POLL_TRIES (default 12, >=1), APPROVE_POLL_INTERVAL seconds (default 10, >=0).
-# Env (tests): GH_SH, GH_APP_TOKEN_SH, GH_BIN (plain gh for the fallback POST) override the sibling scripts; GH_APP_ID and
+# Env (tests): HAS_LGTM_SH, GH_SH, GH_APP_TOKEN_SH, GH_BIN (plain gh for the fallback POST) override the sibling scripts; GH_APP_ID and
 #   GH_APP_PRIVATE_KEY_FILE | GH_APP_PRIVATE_KEY enable the fallback.
 
 set -uo pipefail
@@ -39,19 +45,22 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GH_SH="${GH_SH:-$HERE/../../_gh/gh.sh}"
 GH_APP_TOKEN_SH="${GH_APP_TOKEN_SH:-$HERE/../../_gh/gh-app-token.sh}"
 GH_BIN="${GH_BIN:-gh}"
+HAS_LGTM_SH="${HAS_LGTM_SH:-$HERE/has-lgtm.sh}"
 TRIES="${APPROVE_POLL_TRIES:-12}"
 INTERVAL="${APPROVE_POLL_INTERVAL:-10}"
 
 usage() {
-  echo "usage: approve-dispatch.sh <pr-number> <head-sha> (--clean-bill | --lgtm-by <login> [--findings-open]) [--dry-run]" >&2
+  echo "usage: approve-dispatch.sh <pr-number> <head-sha> (--clean-bill | --lgtm-by <login> [--findings-open] | --auto [--clean-bill] [--findings-open] [--after <time>]) [--dry-run]" >&2
   exit 2
 }
-dry=0 clean=0 lgtm="" findings=0 args=()
+dry=0 clean=0 lgtm="" findings=0 auto=0 after="" args=()
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --dry-run) dry=1 ;;
     --clean-bill) clean=1 ;;
     --findings-open) findings=1 ;;
+    --auto) auto=1 ;;
+    --after) [ "$#" -ge 2 ] && [ -n "$2" ] || usage; after="$2"; shift ;;
     --lgtm-by) [ "$#" -ge 2 ] && [ -n "$2" ] || usage; lgtm="$2"; shift ;;
     -*) usage ;;
     *) args+=("$1") ;;
@@ -64,6 +73,17 @@ pr="${args[0]}" sha="${args[1]}"
 [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "approve-dispatch.sh: head-sha must be a full 40-hex commit id: $sha" >&2; exit 2; }
 [[ "$TRIES" =~ ^[0-9]+$ ]] && [ "$TRIES" -ge 1 ] || { echo "approve-dispatch.sh: APPROVE_POLL_TRIES must be an integer >= 1" >&2; exit 2; }
 [[ "$INTERVAL" =~ ^[0-9]+$ ]] || { echo "approve-dispatch.sh: APPROVE_POLL_INTERVAL must be an integer >= 0" >&2; exit 2; }
+if [ "$auto" = 1 ]; then
+  [ -z "$lgtm" ] || usage
+  if [ "$clean" = 1 ]; then
+    findings=0   # a clean bill wins; an open-finding flag is ignored, as the caller's shell block did
+  else
+    lgtm="$(bash "$HAS_LGTM_SH" "$pr" ${after:+--after "$after"} 2>/dev/null || true)"
+    [ -n "$lgtm" ] || { echo "no-trigger"; exit 14; }
+  fi
+else
+  [ -z "$after" ] || usage
+fi
 if [ "$clean" = 1 ]; then
   [ -z "$lgtm" ] && [ "$findings" = 0 ] || usage
 elif [ -z "$lgtm" ]; then
