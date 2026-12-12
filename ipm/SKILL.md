@@ -112,31 +112,14 @@ For each candidate, time-box ~10–15 min. **The design pass is `/iterate`** —
 2. **Escalate and skip when a decision can't be made here.** If the synthesis leaves an *Open* item that blocks implementation and needs someone not at the keyboard, file a Slack escalation via the existing protocol (`#acme-dev-notifications`) and **skip this task for this week** — do not claim it. It re-enters the candidate pool next IPM. (Non-blocking *Open* items are fine — they stay recorded in the Design section and get resolved in `/drive` Phase 2.)
 3. **Confirm the estimate landed.** `/iterate` step 4 rewrites `estimation:` and appends `Estimation revised from {old} to {new}: {reason}` to the Design section when the estimate moved — check the frontmatter before step 4 consumes it. A free-text grill (no task file) writes nothing: file the task via `/new-task` first, then re-run.
 4. **Claim the task before touching its status** — an unclaimed task stays
-   pickable mid-pass by a peer session's `/todo next`:
+   pickable mid-pass by a peer session's `/todo next`. A grilled-but-not-yet-implemented task belongs in `Design`, not `In Progress`:
 
    ```bash
-   bash <skills-root>/_session/task_claim.sh release-others <task-id>
-   bash <skills-root>/_session/task_claim.sh acquire <task-id>
+   bash <skills-root>/drive/scripts/claim-pr.sh <task-id> --status Design --no-branch --no-commit
    ```
 
-   `acquire` writes `claimed_by` **and** `status: In Progress` directly into
-   the task file's own frontmatter (the durable write — see
-   `_session/task_claim.sh`'s own header comment). A grilled-but-not-yet-
-   implemented task belongs in `Design`, not `In Progress`, so correct the
-   frontmatter `status:` line back by hand right after `acquire`:
-
-   ```bash
-   # In <task-file>'s frontmatter: status: In Progress -> status: Design
-   # (leave claimed_by untouched — only the status token moves)
-   ```
-
-   Don't reach for `_session/status.sh` for this correction.
-
-   - Its own header documents it as a best-effort *GH Project board* mirror
-     only — it never writes the task file.
-   - Calling it here used to leave the frontmatter silently stuck at
-     `In Progress` after every grill — moot now that the board mirror is
-     optional and nothing reads it back.
+   - It runs `release-others` and `acquire`, then writes `status: Design` into the task file's frontmatter (the durable write); `claimed_by` stays.
+   - Don't reach for `_session/status.sh` alone: it is a best-effort board mirror and never writes the task file.
 5. Carry-overs do **not** get a re-grill — once a task is In Progress, the design is presumed adequate. If implementation has revealed the design is wrong, that's a separate "stop and re-scope" event handled outside the IPM ritual.
 
 The grilled task files (Design sections, estimation revisions, claims) are left uncommitted by `/iterate`; they land together with the IPM file in step 5's commit PR, not one PR per candidate.
