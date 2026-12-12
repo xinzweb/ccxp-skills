@@ -145,6 +145,15 @@ ledger.sh start <n> "<title>" --flags repo-changing --no-task "<reason>"   # dec
 - HUD (phase 3): the helper adds `ledger.threads` = `{waiting, open, parked}` (closed not counted) and the WORK row shows `threads 2 waiting · 5 open · 1 parked` (see `hud/README.md`). Persona routing rules (`<handle>: <answer>`, `thread default`) live in `agent-pairing/threads.md`.
 - Rollout and rollback: a v3 file loads unchanged and its first write keeps a `ccxp-ledger.json.bak-*`; a schema 3 script refuses to write a v4 file, so after a thread was created a rollback restores that `.bak`. `thread migrate` is never automatic: run `--dry-run` first, then the real one, and only on a scratch copy (`CCXP_LEDGER_FILE=<copy>`) unless the owner asks for the live file.
 
+## Per-session slots (isolation)
+
+- Flag `<profile>/ccxp-sessions/.isolation` on: each session owns `<profile>/ccxp-sessions/<label>/ledger.json` (and `ledger.md`, `prompts/`); the path comes from `_session/session.sh ledger-file`. Flag absent: the single legacy ledger, unchanged.
+- `CCXP_LEDGER_FILE` still wins (jobs pass it in their start/finish lines). Decisions (their `d` counter lives in the decisions file header), authz and repos stay in the profile dir, shared by every session.
+- Counters (`next_job`, `n`/`s`/`k`) stay in each slot's ledger: a ref is unique within its session only. Across sessions say `<label>:<ref>`.
+- `ledger.sh show <label>:<ref>` reads one row of another slot (read-only); `ledger.sh sessions [--rows]` is the explicit peek; `ledger.sh file [--md]` prints this session's own file path.
+- A reader whose session cannot be resolved sees an empty ledger, never another session's rows; a writer fails with the live labels.
+- Scoping (next section) is not applied once isolation is on: one ledger per session leaves nothing to filter.
+
 ## Session scoping (schema 5)
 
 - Design: the umbrella task T20261211-307689 (sections 3 and 4); built here by T20261211-186336 on the session registry (`_session/session.sh`, T20261211-599533).

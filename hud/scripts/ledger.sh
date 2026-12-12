@@ -63,6 +63,15 @@
 #   ledger.sh thread add|set|ask|answer|state|link|alias|merge|resolve|default|list|show|migrate   thread handles (slug + task); see ledger-threads.sh
 #       start and next add also take [--thread <slug|n<k>|r<n>|k<n>>]; CCXP_THREAD in the environment is the default for start
 #   ledger.sh show [--brief] [--all]   print the ledger JSON, or one summary line (never fails)
+#   ledger.sh show <label>:<ref>      one row of ANOTHER session's slot ledger as JSON (r<job>, n<k>, k<n>, s<n>/thread slug); read-only.
+#                                 Refs are per session: anything crossing sessions says <label>:<ref> (reachy-mini:r12). Decisions are profile-wide (decision show).
+#   ledger.sh file [--md]         absolute path of THIS session's ledger.json (ledger.md with --md); the persona's "Ledger:" footer line
+#   ledger.sh sessions [--rows]   the explicit peek (the HUD never shows other sessions): TSV label, live|idle, running=N, next=N per slot;
+#                                 --rows lists every slot's running and Next rows as <label>:<ref> kind text
+# Per-session isolation (flag <sessions>/.isolation, see _session/session.sh): the ledger is <sessions>/<label>/ledger.json, resolved by
+# `session.sh ledger-file` (CCXP_LEDGER_FILE still wins); job/ref counters stay inside it; job prompts live in <slot>/prompts/. Decisions
+# (with their d counter, in the decisions file header), authz and repos stay in the profile dir. Readers of an unresolvable session see an
+# empty ledger; writers fail. Flag absent: unchanged legacy behavior.
 #   ledger.sh authz list [--json]            one TSV line per key: key value note quote date (unlisted keys read as no)
 #   ledger.sh authz show [<key>]             <key>: yes|no (default no); no key: the effective list as JSON
 #   ledger.sh authz set <key> yes|no [--quote "<owner words>"] [--note "<text>"]   owner's typed words only; yes requires --quote
@@ -118,8 +127,41 @@
 . "$(dirname "${BASH_SOURCE[0]}")/../../_session/lock.sh"
 # shellcheck source=/dev/null
 . "$(dirname "${BASH_SOURCE[0]}")/ledger-threads.sh"
+# Per-session isolation (T20261212-150481; design T20261212-144625 sections 2 and 4). The flag file <sessions>/.isolation turns it on;
+# flag absent = the legacy single ledger, byte-identical. Flag on: _session/session.sh ledger-file resolves this caller's slot ledger
+# (<sessions>/<label>/ledger.json); CCXP_LEDGER_FILE still wins. Decisions, authz and repos stay pinned to the profile dir.
+ledger-sessions-dir() { printf '%s' "${CCXP_SESSIONS_DIR:-${CCXP_PROFILE_DIR:+$CCXP_PROFILE_DIR/ccxp-sessions}}"; }
+
+ledger-isolated() { local d; d=$(ledger-sessions-dir); [[ -n "$d" && -f "$d/.isolation" ]]; }
+
+LEDGER_RESOLVED=""   # the slot ledger path, set once per call by ledger-resolve (subshells inherit it)
+
+# $1 failopen (1: an unresolvable caller reads as an empty ledger, never an error). Sets LEDGER_RESOLVED; returns session.sh's code.
+ledger-resolve() {
+  local script out rc=0
+  LEDGER_RESOLVED=""
+  [[ -z "${CCXP_LEDGER_FILE:-}" ]] && ledger-isolated || return 0
+  script="$(dirname "${BASH_SOURCE[0]}")/../../_session/session.sh"
+  [[ -r "$script" ]] || return 0
+  if [[ "${1:-0}" == 1 ]]; then out=$(bash "$script" ledger-file --fail-open) || rc=$?
+  else out=$(bash "$script" ledger-file) || rc=$?; fi
+  [[ $rc -eq 0 && -n "$out" ]] || { [[ $rc -ne 0 ]] || rc=3; return $rc; }
+  LEDGER_RESOLVED="$out"
+}
+
 ledger-file() {
-  printf '%s' "${CCXP_LEDGER_FILE:-${CCXP_PROFILE_DIR:-}/ccxp-ledger.json}"
+  if [[ -n "${CCXP_LEDGER_FILE:-}" ]]; then printf '%s' "$CCXP_LEDGER_FILE"; return 0; fi
+  if ledger-isolated; then
+    [[ -n "$LEDGER_RESOLVED" ]] || ledger-resolve 1 || true
+    [[ -n "$LEDGER_RESOLVED" ]] && { printf '%s' "$LEDGER_RESOLVED"; return 0; }
+  fi
+  printf '%s' "${CCXP_PROFILE_DIR:-}/ccxp-ledger.json"
+}
+
+# The directory profile-wide siblings (decisions, authz) live in: the profile dir once isolation is on (a slot ledger must not
+# split them per session), else next to the ledger exactly as before.
+ledger-shared-dir() {
+  if ledger-isolated && [[ -n "${CCXP_PROFILE_DIR:-}" ]]; then printf '%s' "${CCXP_PROFILE_DIR%/}"; else dirname "$(ledger-file)"; fi
 }
 
 ledger-md-file() {
@@ -352,6 +394,7 @@ ledger-scope-load() {
   [[ "$LEDGER_SCOPE_LOADED" == true ]] && return 0
   LEDGER_SCOPE_LOADED=true; LEDGER_SCOPE=""; LEDGER_LIVE=""
   local script me live
+  ledger-isolated && return 0   # one ledger per session: nothing to filter or stamp (a bug here must never widen what is seen)
   script="$(dirname "${BASH_SOURCE[0]}")/../../_session/session.sh"
   [[ -r "$script" ]] || return 0
   if [[ -z "${CCXP_SESSIONS_DIR:-}" ]]; then
@@ -668,7 +711,9 @@ ledger-hm() { [[ "${1:-}" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]] || { echo "ledge
 
 ledger-sha() { { shasum -a 256 "$1" 2>/dev/null || sha256sum "$1" 2>/dev/null; } | cut -d' ' -f1; }
 
-ledger-prompt-dir() { printf '%s/ccxp-prompts' "$(dirname "$(ledger-file)")"; }
+ledger-prompt-dir() {
+  if ledger-isolated; then printf '%s/prompts' "$(dirname "$(ledger-file)")"; else printf '%s/ccxp-prompts' "$(dirname "$(ledger-file)")"; fi
+}
 
 # True when $1 looks like it holds a credential (prompt saving and the decisions log share this check).
 ledger-secret-like() {
@@ -692,7 +737,7 @@ ledger-save-prompt() {
 # ---- Decisions log: ccxp-decisions.json (+ rendered .md, + archive) next to the ledger ----
 
 decisions-file() {
-  printf '%s' "${CCXP_DECISIONS_FILE:-$(dirname "$(ledger-file)")/ccxp-decisions.json}"
+  printf '%s' "${CCXP_DECISIONS_FILE:-$(ledger-shared-dir)/ccxp-decisions.json}"
 }
 
 decisions-md-file() { local f; f=$(decisions-file); printf '%s.md' "${f%.json}"; }
@@ -1089,7 +1134,7 @@ ledger-decision() {
 # ---- Authorization list: ccxp-authz.json next to the ledger. Unknown or unlisted keys are NO (ask). ----
 
 authz-file() {
-  printf '%s' "${CCXP_AUTHZ_FILE:-$(dirname "$(ledger-file)")/ccxp-authz.json}"
+  printf '%s' "${CCXP_AUTHZ_FILE:-$(ledger-shared-dir)/ccxp-authz.json}"
 }
 
 # Known capability keys, in display order: key<TAB>note. Everything ships as no.
@@ -1277,7 +1322,9 @@ ledger-move() {
   [[ "$to" != "$src" ]] || { echo "ledger: --to-ledger is this ledger: $to" >&2; return 2; }
   [[ -e "$to" && -e "$src" && "$to" -ef "$src" ]] && { echo "ledger: --to-ledger is this ledger: $to" >&2; return 2; }
   # the target ledger runs as its own profile: its own ledger, decisions and profile dir
-  local -a tgt=(env -u CCXP_DECISIONS_FILE "CCXP_LEDGER_FILE=$to" "CCXP_PROFILE_DIR=$(dirname "$to")" bash "$self")
+  local -a tgt
+  if ledger-isolated; then tgt=(env -u CCXP_DECISIONS_FILE "CCXP_LEDGER_FILE=$to" bash "$self")   # decisions stay profile-wide
+  else tgt=(env -u CCXP_DECISIONS_FILE "CCXP_LEDGER_FILE=$to" "CCXP_PROFILE_DIR=$(dirname "$to")" bash "$self"); fi
   local low newref row
   low=$(printf '%s' "$ref" | tr 'A-Z' 'a-z')
   row=""
@@ -1299,7 +1346,7 @@ ledger-move() {
   elif [[ "$low" =~ ^d[0-9]{1,9}$ ]]; then
     low=$(decisions-id "$low") || return 2
     [[ "$(decisions-status "$low")" == active ]] || { echo "ledger: $low is not an active decision" >&2; return 1; }
-    local tdec; tdec="$(dirname "$to")/ccxp-decisions.json"
+    local tdec; if ledger-isolated; then tdec="$(decisions-file)"; else tdec="$(dirname "$to")/ccxp-decisions.json"; fi
     if [[ "$tdec" == "$(decisions-file)" || ( -e "$tdec" && "$tdec" -ef "$(decisions-file)" ) ]]; then
       echo "ledger: the target ledger shares this decisions file ($tdec); not moving $low" >&2; return 2
     fi
@@ -1544,8 +1591,77 @@ ledger-scope-set() {
   ledger-with-lock "$(ledger-file).lock" ledger-scope-set-locked "$1" "$2"
 }
 
+# ---- Isolation views: file, sessions, show <label>:<ref> (T20261212-150481; design section 3 and Q9) ----
+# ledger.sh file [--md]: the absolute path of this session's ledger.json (or ledger.md with --md).
+ledger-file-cmd() {
+  case "${1:-}" in
+    "") ledger-file ;;
+    --md) ledger-md-file ;;
+    *) echo "usage: ledger.sh file [--md]" >&2; return 2 ;;
+  esac
+  printf '\n'
+}
+
+# <label>: a slot folder name (what session.sh makes of a label): safe characters, not hidden.
+ledger-slot-label() { [[ "${1:-}" =~ ^[A-Za-z0-9_-][A-Za-z0-9._-]*$ ]]; }
+
+# $1 slot label -> prints that slot's normalized ledger view (JSON; {} when it has none). Read-only: the slot is only read.
+ledger-slot-view() {
+  local f; f="$(ledger-sessions-dir)/$1/ledger.json"
+  [[ -f "$f" ]] || { printf '{}'; return 0; }
+  env CCXP_LEDGER_FILE="$f" bash "${BASH_SOURCE[0]}" show 2>/dev/null || printf '{}'
+}
+
+# ledger.sh sessions [--rows]: one TSV line per slot (label, live|idle, running=N, next=N); --rows lists the running and Next
+# rows of every slot qualified as <label>:<ref>. Read-only; the HUD never shows other sessions, this is the explicit peek.
+ledger-sessions() {
+  local rows=false d dir label live v script
+  case "${1:-}" in "") ;; --rows) rows=true ;; *) echo "usage: ledger.sh sessions [--rows]" >&2; return 2 ;; esac
+  dir=$(ledger-sessions-dir); [[ -n "$dir" && -d "$dir" ]] || return 0
+  script="$(dirname "${BASH_SOURCE[0]}")/../../_session/session.sh"
+  live=$(bash "$script" list --json 2>/dev/null | jq -r '[.[] | (.slot // .label) | strings] | join("\n")' 2>/dev/null) || live=""
+  for d in "$dir"/*/; do
+    [[ -d "$d" ]] || continue
+    label=$(basename "$d"); ledger-slot-label "$label" || continue
+    v=$(ledger-slot-view "$label")
+    if [[ "$rows" == true ]]; then
+      jq -r --arg l "$label" '((.running // [])[] | "\($l):r\(.job)\trunning\t\(.title)"), ((.next // [])[] | "\($l):\(.ref)\tnext\t\(.text)")' <<<"$v" 2>/dev/null || true
+    else
+      jq -r --arg l "$label" --arg s "$(grep -qxF -- "$label" <<<"$live" && echo live || echo idle)" \
+        '[$l, $s, "running=\((.running // []) | length)", "next=\((.next // []) | length)"] | @tsv' <<<"$v" 2>/dev/null || true
+    fi
+  done
+}
+
+# ledger.sh show <label>:<ref>: read another slot's row (r<job> running, n<k> Next or done, k<n> parked, s<n> or a thread slug).
+# Strictly read-only; writes to another slot go only through `move --to-ledger`. Decisions (d<n>) are profile-wide: use `decision show`.
+ledger-show-remote() {
+  local label="${1%%:*}" ref="${1#*:}" v out
+  ledger-slot-label "$label" || { echo "ledger: bad slot label in $1" >&2; return 2; }
+  [[ "$ref" =~ ^[a-z][0-9]{1,9}$ || "$ref" =~ ^[a-z0-9][a-z0-9-]{0,63}$ ]] || { echo "ledger: bad ref in $1" >&2; return 2; }
+  [[ -f "$(ledger-sessions-dir)/$label/ledger.json" ]] || { echo "ledger: no ledger for session $label" >&2; return 1; }
+  v=$(ledger-slot-view "$label")
+  out=$(jq -c --arg l "$label" --arg r "$ref" '
+    (if ($r | test("^r[0-9]+$")) then ((.running // [])[] | select(.job == ($r[1:] | tonumber)) | {kind: "running"} + .)
+     elif ($r | test("^n[0-9]+$")) then (((.next // []) | map(select(.ref == $r) | {kind: "next"} + .)[]), ((.done // []) | map(select(.ref == $r) | {kind: "done"} + .)[]))
+     elif ($r | test("^k[0-9]+$")) then ((.parked // [])[] | select(.id == $r) | {kind: "parked"} + .)
+     else ((.threads // [])[] | select(.slug == $r or .slug == ((.aliases // {})[$r] // "")) | {kind: "thread"} + .) end)
+    | {ref: ($l + ":" + $r)} + .' <<<"$v" 2>/dev/null | head -n 1)
+  if [[ -z "$out" ]]; then
+    # a thread alias (s<n>, r<n> of a thread) lives in .aliases of the slot
+    out=$(jq -c --arg l "$label" --arg r "$ref" '(.aliases // {})[$r] as $s | select($s != null) | (.threads // [])[] | select(.slug == $s) | {ref: ($l + ":" + $r), kind: "thread"} + .' <<<"$v" 2>/dev/null | head -n 1)
+  fi
+  [[ -n "$out" ]] || { echo "ledger: $1 not found" >&2; return 1; }
+  printf '%s\n' "$out"
+}
+
 ledger() {
   local cmd="${1:-show}"; shift || true
+  # isolation on: resolve this caller's slot ledger once. Readers fail open (an empty ledger, never someone else's); writers fail.
+  case "$cmd" in
+    show|render|reply|check|stats|sessions|decision|authz|ctxname|lint-profile) ledger-resolve 1 ;;
+    *) ledger-resolve 0 || return $? ;;
+  esac
   case "$cmd" in
     start)
       ledger-args "$@" || return 2
@@ -1785,8 +1901,11 @@ ledger() {
           ledger-update '.ref_counters[$p] = ([.ref_counters[$p], $n] | max)' --arg p "$p" --argjson n "$n" ;;
         *) echo "usage: ledger.sh ref next <n|s|k|d> | ref bump <ref>" >&2; return 2 ;;
       esac ;;
+    file) ledger-file-cmd "$@" ;;
+    sessions) ledger-sessions "$@" ;;
     show)
       local sa brief=false
+      if [[ "${1:-}" == *:* && "${1:-}" != -* ]]; then ledger-show-remote "$1"; return; fi
       ledger-scope-strip "$@" || return 2
       for sa in ${SCOPE_REST[@]+"${SCOPE_REST[@]}"}; do [[ "$sa" == "--brief" ]] && brief=true; done
       if [[ "$brief" == true ]]; then
@@ -1800,7 +1919,7 @@ ledger() {
       else
         printf '{}\n'
       fi ;;
-    *) echo "usage: ledger.sh start <n> <title> [--thread t] | job next | finish <n> | thread add|set|ask|answer|state|link|alias|merge|resolve|default|list|show|migrate | stats [--json] | reconcile --alive <list> | resumed <n> | set-started <n> HH:MM | park <k> | unpark <k> | next add|done|set | set-counter <n|s|k|d> <v> | ref next|bump | decision add|supersede|enforce|retire|list|show | context set <id> <abs path> | move <ref> --to-ledger <path> | lint-profile | scope-migrate [--dry-run|--apply] | scope <ref> <repo> | authz list|show|set | render | reply [--tldr t] | check <file|-> | show [--brief]" >&2; return 2 ;;
+    *) echo "usage: ledger.sh start <n> <title> [--thread t] | job next | finish <n> | thread add|set|ask|answer|state|link|alias|merge|resolve|default|list|show|migrate | stats [--json] | reconcile --alive <list> | resumed <n> | set-started <n> HH:MM | park <k> | unpark <k> | next add|done|set | set-counter <n|s|k|d> <v> | ref next|bump | decision add|supersede|enforce|retire|list|show | context set <id> <abs path> | move <ref> --to-ledger <path> | lint-profile | scope-migrate [--dry-run|--apply] | scope <ref> <repo> | authz list|show|set | render | reply [--tldr t] | check <file|-> | show [--brief|<label>:<ref>] | file [--md] | sessions [--rows]" >&2; return 2 ;;
   esac
 }
 
