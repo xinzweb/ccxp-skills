@@ -7,9 +7,9 @@
 #   tools                              the connector tools the skill may call, with the capability each needs
 #   check-tool <tool>                  exit 0 allowed; 4 never grantable (send, reply, forward, trash, spam, delete); 1 unknown
 #   query [--window all|<N>h|<N>d|<N>m|<N>y]       the search_threads query; no --window = all (whole inbox, no date filter)
-#   window [--cap N] [--now E] [--floor E] [--last A B COUNT]   next date window to search (epoch seconds), newest first; see ic-window
-#   coverage <windows-file> [--floor E]   windows log (A<TAB>B<TAB>count<TAB>ok|capped per line) -> coverage=complete|incomplete
-#   plan [--dry-run] [--routine R] [--repo DIR] [--windows FILE [--floor E]]   TSV on stdin (thread_id, archive|label|draft, [label]) -> ordered calls
+#   window [--cap N] [--now E] [--floor D] [--last A B COUNT]   next date window to search (calendar dates YYYY/MM/DD), newest first; see ic-window
+#   coverage <windows-file> [--floor D]   windows log (A<TAB>B<TAB>count<TAB>ok|capped per line) -> coverage=complete|incomplete
+#   plan [--dry-run] [--routine R] [--repo DIR] [--windows FILE [--floor D]]   TSV on stdin (thread_id, archive|label|draft, [label]) -> ordered calls
 #   undo <file>                        the calls that reverse an undo note (archive, label); drafts are listed for hand removal
 #   rules [--file F] validate|list|add|remove|match|export-gmail   owner inbox rules (T20261211-188420; see rules.py)
 #     match: stdin TSV thread_id, from, to, subject, list_id -> `thread_id<TAB>rule<TAB>name`, pipe-able into `plan` (rule hits first)
@@ -64,67 +64,109 @@ function ic-query() {
   esac
 }
 
-# Whole-inbox coverage by date windows (T20261211-580051). Gmail search_threads may return no nextPageToken, so the read
-# step slices the inbox into `after:<A> before:<B>` windows (epoch seconds), newest first. Stateless: pass the last window
-# and its thread count, get the next window.
-#   count >= cap  -> the window overflowed: retry its newest half (same B); at the minimum span (1h) print `stuck`, exit 3
-#   count <  cap  -> accept it; next window is [A - span, A); an empty window doubles the span (max 366d)
-#   B <= floor    -> `done` (the floor is the oldest date a Gmail inbox can hold; pass --floor <epoch of the oldest thread> if known)
+# Whole-inbox coverage by calendar-date windows (T20261211-580051, T20261211-240463). Gmail search_threads may return no
+# nextPageToken, so the read step slices the inbox into `after:YYYY/MM/DD before:YYYY/MM/DD` windows, newest first.
+# The Gmail MCP connector ignores epoch-second after:/before: values, so epoch never reaches a query; it stays internal
+# (`--now`, the day arithmetic). Gmail reads date operators in the account's time zone and `before:` is exclusive, so a
+# window is [A, B) in whole days and the next window ends exactly where this one starts: contiguous, no gap, no overlap.
+# Stateless: pass the last window and its thread count, get the next window.
+#   count >= cap  -> the window overflowed: retry its newest half (same B); at the minimum span (1 day) print `stuck`, exit 3
+#   count <  cap  -> accept it; next window is [A - span, A); an empty window doubles the span (max 366 days)
+#   B <= floor    -> `done` (the floor is the oldest date a Gmail inbox can hold; pass --floor YYYY/MM/DD of the oldest thread if known)
+# The first window ends two UTC days after today, so mail from today still falls inside whatever the account's time zone is.
 # Output: `window<TAB>A<TAB>B<TAB>query` | `done` | `stuck<TAB>A<TAB>B`
-IC_FLOOR=1072915200       # 2004-01-01, before Gmail existed
-IC_MIN_SPAN=3600
-IC_MAX_SPAN=31622400
-IC_INIT_SPAN=2592000      # 30 days
+IC_FLOOR="2004/01/01"     # before Gmail existed
+IC_MIN_SPAN=1             # days
+IC_MAX_SPAN=366
+IC_INIT_SPAN=30
+
+# YYYY/MM/DD -> days since 1970-01-01 (proleptic Gregorian, UTC arithmetic, no date(1) so BSD and GNU agree); fails on a malformed or impossible date
+function ic-date-days() {
+  local s="${1:-}" y m d days back
+  [[ "$s" =~ ^([0-9]{4})/([0-9]{2})/([0-9]{2})$ ]] || return 1
+  y=$((10#${BASH_REMATCH[1]})); m=$((10#${BASH_REMATCH[2]})); d=$((10#${BASH_REMATCH[3]}))
+  (( m >= 1 && m <= 12 && d >= 1 )) || return 1
+  days="$(ic-ymd-days "$y" "$m" "$d")"
+  back="$(ic-days-date "$days")"
+  [ "$back" = "$s" ] || return 1      # round trip rejects 2026/02/30
+  echo "$days"
+}
+
+function ic-ymd-days() {
+  local y=$1 m=$2 d=$3 era yoe doy doe
+  (( m <= 2 )) && y=$((y - 1))
+  era=$(( (y >= 0 ? y : y - 399) / 400 )); yoe=$((y - era * 400))
+  doy=$(( (153 * (m > 2 ? m - 3 : m + 9) + 2) / 5 + d - 1 ))
+  doe=$(( yoe * 365 + yoe / 4 - yoe / 100 + doy ))
+  echo $(( era * 146097 + doe - 719468 ))
+}
+
+# days since 1970-01-01 -> YYYY/MM/DD
+function ic-days-date() {
+  local z=$(( $1 + 719468 )) era doe yoe y doy mp d m
+  era=$(( (z >= 0 ? z : z - 146096) / 146097 )); doe=$((z - era * 146097))
+  yoe=$(( (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365 )); y=$((yoe + era * 400))
+  doy=$(( doe - (365 * yoe + yoe / 4 - yoe / 100) )); mp=$(( (5 * doy + 2) / 153 ))
+  d=$(( doy - (153 * mp + 2) / 5 + 1 )); m=$(( mp < 10 ? mp + 3 : mp - 9 ))
+  (( m <= 2 )) && y=$((y + 1))
+  printf '%04d/%02d/%02d\n' "$y" "$m" "$d"
+}
+
 function ic-window() {
-  local cap=100 now floor="$IC_FLOOR" a="" b="" count="" span A B v
+  local cap=100 now floor="$IC_FLOOR" a="" b="" count="" span A B v fl ad bd Ad Bd today
   now="$(date +%s)"
   while [ $# -gt 0 ]; do
     case "$1" in
       --cap) cap="${2:?--cap needs a value}"; shift 2 ;;
       --now) now="${2:?--now needs an epoch}"; shift 2 ;;
-      --floor) floor="${2:?--floor needs an epoch}"; shift 2 ;;
+      --floor) floor="${2:?--floor needs a date YYYY/MM/DD}"; shift 2 ;;
       --last) a="${2:?--last needs A B COUNT}"; b="${3:?--last needs A B COUNT}"; count="${4:?--last needs A B COUNT}"; shift 4 ;;
       *) ic-die "window: unknown argument '$1'"; return ;;
     esac
   done
-  for v in "$cap" "$now" "$floor" "$a" "$b" "$count"; do
+  for v in "$cap" "$now" "$count"; do
     [[ -z "$v" || "$v" =~ ^(0|[1-9][0-9]*)$ ]] || { ic-die "window: plain decimal numbers only, got '$v'"; return; }
   done
   (( cap > 0 )) || { ic-die "window: --cap must be positive"; return; }
+  fl="$(ic-date-days "$floor")" || { ic-die "window: --floor must be a date YYYY/MM/DD, got '$floor'"; return; }
   if [ -z "$a" ]; then
-    B=$((now + 1)); span=$IC_INIT_SPAN
+    today=$((now / 86400)); Bd=$((today + 2)); span=$IC_INIT_SPAN
   else
-    (( b > a )) || { ic-die "window: --last needs B greater than A"; return; }
-    span=$((b - a))
+    ad="$(ic-date-days "$a")" && bd="$(ic-date-days "$b")" || { ic-die "window: --last needs dates YYYY/MM/DD"; return; }
+    (( bd > ad )) || { ic-die "window: --last needs B after A"; return; }
+    span=$((bd - ad))
     if (( count >= cap )); then
       if (( span <= IC_MIN_SPAN )); then printf 'stuck\t%s\t%s\n' "$a" "$b"; return 3; fi
-      B=$b; span=$((span / 2)); (( span >= IC_MIN_SPAN )) || span=$IC_MIN_SPAN
+      Bd=$bd; span=$((span / 2)); (( span >= IC_MIN_SPAN )) || span=$IC_MIN_SPAN
     else
-      B=$a
+      Bd=$ad
       if (( count == 0 )); then span=$((span * 2)); (( span <= IC_MAX_SPAN )) || span=$IC_MAX_SPAN; fi
     fi
   fi
-  if (( B <= floor )); then echo done; return 0; fi
-  A=$((B - span)); (( A >= floor )) || A=$floor
+  if (( Bd <= fl )); then echo done; return 0; fi
+  Ad=$((Bd - span)); (( Ad >= fl )) || Ad=$fl
+  A="$(ic-days-date "$Ad")"; B="$(ic-days-date "$Bd")"
   printf 'window\t%s\t%s\tin:inbox after:%s before:%s\n' "$A" "$B" "$A" "$B"
 }
 
-# coverage <file>: lines `A<TAB>B<TAB>count<TAB>ok|capped`, newest first. Complete = every window ok, each B equal to the
-# previous window's A (no gap), and the last A at or below the floor (--floor E, default the Gmail floor).
+# coverage <file>: lines `A<TAB>B<TAB>count<TAB>ok|capped` (dates YYYY/MM/DD), newest first. Complete = every window ok, each B equal to the
+# previous window's A (no gap), and the last A at or before the floor (--floor YYYY/MM/DD, default the Gmail floor).
 function ic-coverage() {
-  local file="${1:?coverage needs a windows file}" floor="$IC_FLOOR" a b count st prev="" n=0 total=0 last="" extra=""
+  local file="${1:?coverage needs a windows file}" floor="$IC_FLOOR" a b count st prev="" n=0 total=0 last="" extra="" fl
   shift
   while [ $# -gt 0 ]; do
     case "$1" in
-      --floor) floor="${2:?--floor needs an epoch}"; shift 2 ;;
+      --floor) floor="${2:?--floor needs a date YYYY/MM/DD}"; shift 2 ;;
       *) ic-die "coverage: unknown argument '$1'"; return ;;
     esac
   done
+  fl="$(ic-date-days "$floor")" || { ic-die "coverage: --floor must be a date YYYY/MM/DD, got '$floor'"; return; }
   [ -r "$file" ] || { IC_RC=3 ic-die "cannot read $file"; return; }
-  # validate every line before judging any: the windows file is copied beside the undo note, so it may hold numbers and ok|capped only
+  # validate every line before judging any: the windows file is copied beside the undo note, so it may hold dates, a count and ok|capped only
   while IFS=$'\t' read -r a b count st extra || [ -n "${a:-}" ]; do
     [ -n "$a" ] || continue
-    [[ "$a" =~ ^(0|[1-9][0-9]*)$ && "$b" =~ ^(0|[1-9][0-9]*)$ && "$count" =~ ^(0|[1-9][0-9]*)$ && "${st:-}" =~ ^(ok|capped)$ && -z "${extra:-}" ]] \
+    [[ "$count" =~ ^(0|[1-9][0-9]*)$ && "${st:-}" =~ ^(ok|capped)$ && -z "${extra:-}" ]] \
+      && ic-date-days "$a" >/dev/null && ic-date-days "$b" >/dev/null \
       || { IC_RC=4 ic-die "bad windows line"; return; }
   done <"$file"
   while IFS=$'\t' read -r a b count st extra || [ -n "${a:-}" ]; do
@@ -135,7 +177,7 @@ function ic-coverage() {
     prev="$a"; last="$a"
   done <"$file"
   (( n > 0 )) || { echo "coverage=incomplete reason=no-windows windows=0 threads=0"; return 1; }
-  if (( last > floor )); then echo "coverage=incomplete reason=stopped-at-$last windows=$n threads=$total"; return 1; fi
+  if (( $(ic-date-days "$last") > fl )); then echo "coverage=incomplete reason=stopped-at-$last windows=$n threads=$total"; return 1; fi
   echo "coverage=complete windows=$n threads=$total"
 }
 
@@ -165,7 +207,7 @@ function ic-plan() {
       --routine) routine="${2:?--routine needs a name}"; shift 2 ;;
       --repo) repo="${2:?--repo needs a dir}"; shift 2 ;;
       --windows) windows="${2:?--windows needs a file}"; shift 2 ;;
-      --floor) floor_arg=(--floor "${2:?--floor needs an epoch}"); shift 2 ;;
+      --floor) floor_arg=(--floor "${2:?--floor needs a date YYYY/MM/DD}"); shift 2 ;;
       --rules) rules_file=(--file "${2:?--rules needs a file}"); shift 2 ;;
       *) ic-die "plan: unknown argument '$1'"; return ;;
     esac
