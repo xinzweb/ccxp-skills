@@ -6,6 +6,7 @@
 #   cleanup-branch.sh <branch>         # PR-verified sweep, scoped to one branch (§1)
 #   cleanup-branch.sh prune            # delete branches whose upstream is [gone] (§2)
 #   cleanup-branch.sh prune --dry-run  # list what §2 would delete, no deletion
+#   cleanup-branch.sh worktrees [--apply]  # stale-worktree sweep (§3): dry run unless --apply
 #
 # Prints a tab-separated report to stdout. Exits non-zero only on conditions
 # that need a human/agent decision (e.g. checkout blocked by local changes) —
@@ -110,7 +111,10 @@ run_pr_verified() {
 }
 
 main() {
-  if [ "${1:-}" = "prune" ]; then
+  if [ "${1:-}" = "worktrees" ]; then
+    shift
+    exec bash "$(dirname "${BASH_SOURCE[0]}")/../../_repos/worktrees.sh" sweep "$@"
+  elif [ "${1:-}" = "prune" ]; then
     shift
     run_prune "${1:-}"
   else

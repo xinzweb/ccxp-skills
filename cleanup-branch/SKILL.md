@@ -18,6 +18,7 @@ report; it does not re-derive the per-branch decisions.
 - `/cleanup-branch docs/foo` — PR-verified sweep scoped to one branch (§1)
 - `/cleanup-branch prune` — delete branches whose upstream is gone, no PR check (§2)
 - `/cleanup-branch prune --dry-run` — list what §2 would delete, don't delete (§2)
+- `/cleanup-branch worktrees [--apply]` — stale-worktree sweep (§3): a dry run unless `--apply`
 
 ## Workflow
 
@@ -41,6 +42,14 @@ inside the script, so there is no per-branch judgment call left to make.
 - §2 always force-deletes (no merge confirmation to justify the safe path
   first), and never touches the default branch or the one currently checked
   out.
+
+## 3. Stale worktrees
+
+`worktrees` runs `_repos/worktrees.sh sweep` (convention and rules: `_repos/README.md`, "Worktrees").
+
+- Dry run by default: it lists what it would remove and changes nothing; `--apply` removes.
+- Only merged, clean, idle worktrees of the job and legacy kinds go; anything dirty, unmerged, locked, in use by a live process or younger than 24 h is kept.
+- Removal moves the directory to the Trash (`agent-pairing/scripts/trash.sh`), then drops the registration; the local branch is left for §1/§2.
 
 ## Important Notes
 
