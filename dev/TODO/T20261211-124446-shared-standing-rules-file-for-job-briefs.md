@@ -1,10 +1,12 @@
 ---
-status: Open
-scheduled: 2026-12-14
+status: In Progress
+scheduled: 2026-12-07
 estimation: 1
 source: gap analysis of T20261021-337802 (problem 3)
 related: [T20261021-337802]
 description: one standing-rules file that job prompts reference instead of re-pasting each rule
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
 ---
 
 # T20261211-124446: Shared standing-rules file for job briefs
