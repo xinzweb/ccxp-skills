@@ -700,6 +700,7 @@ function bus_cmd_status() {
   BUS_ROOT="$root"; BUS_ME="$me"; bus_resolve_session ""
   [[ -f "$root/inbox/$me.jsonl" || ( -n "$BUS_SLUG" && -f "$root/inbox/$me.$BUS_SLUG.jsonl" ) ]] || return 0
   bus_unsafe "$root" "$me" >/dev/null || return 0
+  [[ -z "$BUS_SLUG" ]] || bus_unsafe "$root" "$me.$BUS_SLUG" >/dev/null || return 0
   while IFS= read -r k; do # unread across this session's mailboxes (its own, plus the profile mailbox when it is the primary)
     inbox="$root/inbox/$k.jsonl"; [[ -f "$inbox" ]] || continue
     bus_cursor_read "$root/cursor/$k.json"; off="$BUS_C_OFF"
@@ -738,6 +739,7 @@ function bus_cmd_info() {
   ent="$(jq -c --arg n "$me" '.[$n] // empty' "$root/agents.json" 2>/dev/null)"
   [[ -n "$ent" ]] || return 0
   BUS_ROOT="$root"; BUS_ME="$me"; bus_resolve_session ""; slug="$BUS_SLUG"
+  [[ -z "$slug" ]] || bus_unsafe "$root" "$me.$slug" >/dev/null || return 0
   st="$(bus_cmd_status --json 2>/dev/null)"
   unread="$(jq -r '.unread // 0' <<<"${st:-null}" 2>/dev/null)"; [[ "$unread" =~ ^[0-9]+$ ]] || unread=0
   from="$(jq -r '.from // ""' <<<"${st:-null}" 2>/dev/null)"
@@ -803,6 +805,7 @@ function bus_cmd_read() {
   me="$(bus_name)" || return 3; root="$(bus_root)"
   bus_unsafe "$root" "$me" >/dev/null || { echo "bus: refusing to read an unsafe bus" >&2; return 5; }
   bus_resolve_session ""; slug="$BUS_SLUG"
+  [[ -z "$slug" ]] || bus_unsafe "$root" "$me.$slug" >/dev/null || { echo "bus: refusing to read an unsafe bus" >&2; return 5; }
   { cat "$root"/inbox/*.jsonl "$root"/archive/*.jsonl 2>/dev/null; true; } | jq -R -s -r --argjson now "$(bus_now)" --arg me "$me" --arg th "$thread" --arg slug "$slug" \
     --argjson maxbody "$BUS_MAX_BODY" "$BUS_JQ_DEFS"'
     def mine: (.to // "" | tostring) as $t | $t == $me or ($slug != "" and $t == ($me + "/" + $slug)) or ($slug == "" and ($t | startswith($me + "/")));
@@ -837,8 +840,10 @@ function bus_prune_sessions() {
     [[ -f "$f" && ! -L "$f" ]] || continue
     key="$(basename "$f" .jsonl)"; n="${key%%.*}"; slug="${key#*.}"
     jq -e --arg n "$n" --arg s "$slug" '.[$n].sessions[$s]' "$root/agents.json" >/dev/null 2>&1 && continue
+    lock_acquire "$root/lock/$key.lock" "${BUS_LOCK_MAX_AGE:-10}" 100 0.01 || continue # a sender may be appending
     size="$(bus_stat_size "$f")"; bus_cursor_read "$root/cursor/$key.json"; off="$BUS_C_OFF"
     [[ "${size:-0}" -eq 0 || ( "$BUS_C_INO" == "$(bus_stat_ino "$f")" && "$off" -ge "$size" ) ]] && rm -f "$f" "$root/cursor/$key.json" "$root/watch/$key.pid"
+    lock_release "$root/lock/$key.lock"
   done
   return 0
 }
