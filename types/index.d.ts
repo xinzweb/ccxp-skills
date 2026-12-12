@@ -260,6 +260,9 @@ export type Bus = {
   truncated?: boolean
   /** Other registered agents and when each was last seen (epoch seconds, 0 = unknown). */
   others?: Array<{ name: string; seen: number }>
+  /** This session's bus address `name/label` and how many sessions of this profile are live (several live sessions on one profile). */
+  address?: string
+  sessions?: number
 }
 
 /** How far the branch is from its remote (hud-behind.sh); absent data (0 behind and 0 ahead, detached, no reference) is null on the helper. */

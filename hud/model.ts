@@ -323,6 +323,8 @@ export function parseHelper(stdout: string): HelperData | null {
         window_days: whole(o.window_days, 3650) || 14,
         truncated: o.truncated === true,
         others,
+        address: typeof o.address === 'string' && /^[a-z0-9-]{1,32}(\/[a-z0-9-]{1,32})?$/.test(o.address) ? o.address : undefined,
+        sessions: whole(o.sessions, 99),
       }
     } else if (typeof o.unread === 'number' && Number.isFinite(o.unread) && o.unread >= 1) bus = { unread: Math.min(Math.floor(o.unread), 999), from }
   }
@@ -1116,7 +1118,9 @@ export function busVariants(b: Bus, full = false, nowMs: number = Date.now()): V
     if (full) return [[{ text: `bus ${unreadWord}${b.from ? ` · newest from ${b.from}` : ''}`, color: 'warning' }]]
     return [[{ text: b.from ? `bus ${b.unread} · ${b.from}` : `bus ${b.unread}`, color: 'warning' }], [{ text: `bus ${b.unread}`, color: 'warning' }]]
   }
-  const name = b.name
+  // With several live sessions on this profile the cell names this session's address (`home/ccxp-skills`), not just the profile
+  const many = (b.sessions ?? 0) > 1 && b.address !== undefined
+  const name = many ? (b.address as string) : b.name
   const clash = b.clash === true
   const tilde = b.truncated ? '~' : ''
   const counts = clash ? '' : ` · ↑${tilde}${b.sent ?? 0} ↓${tilde}${b.received ?? 0}`
@@ -1126,6 +1130,7 @@ export function busVariants(b: Bus, full = false, nowMs: number = Date.now()): V
     if (!clash) parts.push(`sent ${b.sent ?? 0} · received ${b.received ?? 0}${b.unread ? `, ${b.unread} unread${b.from ? ` from ${b.from}` : ''}` : ''}, last ${b.window_days ?? 14} days${b.truncated ? ' (may be low)' : ''}`)
     else if (b.unread) parts.push(`${unreadWord}${b.from ? ` from ${b.from}` : ''}`)
     if (clash) parts.push(`name "${name}" is also used by another profile: send --to ${name} is ambiguous`)
+    if (many) parts.push(`${b.sessions} live sessions on this profile`)
     const others = (b.others ?? []).map((o) => (o.seen > 0 ? `${o.name} seen ${formatAge(o.seen, nowMs)}` : o.name))
     if (others.length) parts.push(`others: ${others.join(', ')}`)
     return [[{ text: parts.join(' · '), color: clash || b.unread ? 'warning' : undefined }]]

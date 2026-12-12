@@ -141,3 +141,19 @@ FAKE
   for f in "$CCXP_HUD_CACHE_DIR"/bus-info-*; do printf 'junk\n{"name":"stale"}\n' > "$f"; done
   run cell; [ "$(jq -r .name <<<"$output")" = work ]
 }
+
+@test "cell: address and live session count when several sessions of the profile are registered" {
+  sleep 300 >/dev/null 2>&1 3>&- &
+  pa=$!
+  sleep 300 >/dev/null 2>&1 3>&- &
+  pb=$!
+  mkdir -p "$BATS_TEST_TMPDIR/repo-a" "$BATS_TEST_TMPDIR/repo-b"
+  for x in "a $pa" "b $pb"; do
+    set -- $x
+    printf '{"session_id":"s-%s","cwd":"%s/repo-%s","hook_event_name":"UserPromptSubmit"}' "$1" "$BATS_TEST_TMPDIR" "$1" \
+      | CCXP_BUS_SESSION_PID="$2" CLAUDE_CONFIG_DIR="$P/prof-home" bash "$BUS" deliver --register
+  done
+  run env CCXP_BUS_SESSION_PID="$pb" CLAUDE_CONFIG_DIR="$P/prof-home" bash -c ". '$REPO_ROOT/hud/scripts/hud-bus.sh'; CCXP_HUD_BUS_TTL=0 hud-bus-json '$REPO_ROOT' 1 s-b"
+  kill "$pa" "$pb"
+  [ "$(jq -c '[.address, .sessions]' <<<"$output")" = '["home/repo-b",2]' ]
+}

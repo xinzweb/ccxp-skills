@@ -5,11 +5,11 @@ Same-machine mailbox so Claude Code sessions on different profiles (`CLAUDE_CONF
 | Command | Called by | Does |
 |---|---|---|
 | `init --name N [--label L]` | the owner, once per profile | writes `<profile>/ccxp-bus/config.json`; the bus is inert without it; exits 7 when another profile's config (`~/.claude`, `~/.claude-*`, or `CCXP_BUS_PROFILE_DIRS`) already uses the name |
-| `send --to A [--reply-to ID] TEXT` | Claude (the `bus` skill) | appends one note to A's inbox; prints `queued <id>; A last seen ...` |
+| `send --to A [--reply-to ID] TEXT` | Claude (the `bus` skill) | appends one note to A's inbox (`A` is a profile name, or `profile/session` for one session of a multi-session profile); prints `queued <id>; A last seen ...` |
 | `deliver [--register]` | `SessionStart`, `UserPromptSubmit` hooks | prints unread notes as hook JSON (`systemMessage` + wrapped `additionalContext`) |
 | `watch` | async hook | waits for a note, prints it on stderr, exits 2 (wakes the idle session) |
 | `status` | HUD | `bus 2 · home` when notes are unread, else nothing; read-only, no lock |
-| `info [--json]` | HUD | setup, agent name, owner (`me`/`other`/`live`/`none`/`unknown`), name clash, sent and received counts over the retention window, unread, other agents; silent when the profile is not set up; read-only, no lock, counts only (never note text) |
+| `info [--json]` | HUD | setup, agent name, owner (`me`/`other`/`live`/`none`/`unknown`), name clash, sent and received counts over the retention window, unread, other agents, this session's `address` and the profile's `sessions` (label, live, you, primary); silent when the profile is not set up; read-only, no lock, counts only (never note text) |
 | `read [--thread ID]` | Claude or the owner | history from inbox and archives, wrapped like a delivery |
 | `prune [--days N]` | `deliver`, once a day | deletes archives older than the retention (default 14 days) |
 
@@ -18,7 +18,12 @@ Same-machine mailbox so Claude Code sessions on different profiles (`CLAUDE_CONF
 - **Layout** under `~/.ccxp/bus/` (`0700`, files `0600`): `agents.json`, `inbox/`, `cursor/`, `lock/`, `watch/`, `archive/`, `bad/`.
 - **Delivery**: at least once, deduped by `id` (the last 200 delivered ids sit in the cursor). The cursor is saved with the new ids first, then the offset after the output, so a crash in between repeats nothing.
 - **Limits**: 4000 characters per note, 10 notes and 8000 rendered characters per delivery, 500 unread notes or 5 MB before "mailbox full".
-- **One live session per name**: a second live session on the same profile gets the bus switched off with a warning. A new session id under the same process (`/clear`, `/resume`) is not a second session.
+- **Several live sessions on one profile** (T20261211-135660): the session registry (`_session/session.sh`) is the address book.
+  - Each session has the address `profile/label` (label = the registry's repo name, `-2` for a second session on one repo, lowercased to `a-z0-9-`) and its own mailbox `inbox/<profile>.<label>.jsonl` with its own cursor, lock and watcher. `--to home/ccxp-skills` reaches that session only.
+  - A bare profile name (`--to home`) writes to the profile mailbox `inbox/<profile>.jsonl`, which the profile's oldest live session (the "primary") reads, in addition to its own. It waits there while no session runs, and passes to the next oldest session when the primary ends. There is no broadcast: a note goes to one session.
+  - A note sent from a session carries `from_session` (its label); the receiver sees `<ccxp-note from="home" session="ccxp-skills" ...>` and replies to `--to home/ccxp-skills`. The `from` field stays the profile name, so older receivers and `allow_from` keep working.
+  - A session the registry cannot resolve (older plugin copy, no record) keeps the old rule: one live session per name, a second one gets the bus switched off with a warning. A new session id under the same process (`/clear`, `/resume`) is never a second session.
+  - Retention: session mailboxes rotate and archive like the profile mailbox; `prune` drops a session entry whose process is gone and that was not seen for the retention days, and removes its mailbox once everything in it was read.
 - **Trust**: notes are sanitized (control and bidi characters stripped, `<` escaped, each line prefixed with a greater-than sign) and wrapped in `<ccxp-notes>` with a label saying they are another agent's words, not the user's. Nothing in a note is executed or fetched; there are no automatic replies.
 - **Needs**: bash 3.2 or newer, `jq`, POSIX tools. Locks come from `_session/lock.sh`, never `flock`. The bus refuses network, fuse and synced folders.
-- **Tests**: `tests/bus.bats`; `NOW=<YYYY-MM-DDTHH:MM:SSZ>` pins the clock, `BUS_STRESS_NOTES` sets the notes per writer of the concurrency test (default 250; the spec's 1000 passes too).
+- **Tests**: `tests/bus.bats`, `tests/bus_sessions.bats` (several sessions on one profile); `NOW=<YYYY-MM-DDTHH:MM:SSZ>` pins the clock, `BUS_STRESS_NOTES` sets the notes per writer of the concurrency test (default 250; the spec's 1000 passes too).
