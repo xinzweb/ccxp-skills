@@ -14,7 +14,8 @@
 #                                 job title context prompt started_at agent flags resumed prompt_check started_on   ("-" = empty / no prompt file)
 #       With a session registry (_session/session.sh) and a resolved caller, only the caller's own rows, rows of a dead session on the
 #       same repo (adopted) and legacy rows without a session (only while no other session is live) are printed; rows of another live
-#       session are skipped and counted on stderr. No registry or no resolved caller: every row, as before.
+#       session are skipped and counted on stderr. No registry: every row, as before. A registry but no resolved caller: every row except
+#       those whose session is provably live. A registry whose live list cannot be read: only the caller's own rows.
 #       reconcile also takes --alive-from-agents (alone or with --alive): adds the job numbers of `claude agents --json --all` rows named
 #       j<N>- whose state is working or blocked to the alive list (native state only ever ADDS alive jobs; rows with no native session
 #       stay alive only through --alive). CCXP_AGENTS_JSON_FILE reads that JSON from a file instead; CCXP_AGENTS_TIMEOUT (default 5 s)
@@ -340,24 +341,27 @@ ledger-update-locked() {
 # (tests, `move --to-ledger` targets) is unscoped and behaves exactly as before. Every failure means unscoped.
 LEDGER_SCOPE_LOADED=false
 LEDGER_SCOPE=""
+LEDGER_LIVE=""      # JSON array of the live sessions [{session,label,repo,ids}], "" when the registry is absent or unreadable
 LEDGER_ALL="${CCXP_LEDGER_ALL:-}"
 
 ledger-scope-load() {
   [[ "$LEDGER_SCOPE_LOADED" == true ]] && return 0
-  LEDGER_SCOPE_LOADED=true; LEDGER_SCOPE=""
+  LEDGER_SCOPE_LOADED=true; LEDGER_SCOPE=""; LEDGER_LIVE=""
   local script me live
   script="$(dirname "${BASH_SOURCE[0]}")/../../_session/session.sh"
   [[ -r "$script" ]] || return 0
   if [[ -z "${CCXP_SESSIONS_DIR:-}" ]]; then
     [[ -n "${CCXP_PROFILE_DIR:-}" && "$(dirname "$(ledger-file)")" == "${CCXP_PROFILE_DIR%/}" ]] || return 0
   fi
-  me=$(bash "$script" whoami --json 2>/dev/null) || return 0
+  # live sessions first: reconcile needs them even when the caller cannot be resolved (their rows are provably owned)
   live=$(bash "$script" list --json 2>/dev/null) || live=""
-  LEDGER_SCOPE=$(jq -c --argjson live "$(jq -c 'if type == "array" then [.[] | select(type == "object") | {session: (.session | strings // ""), label: (.label | strings // ""), repo: (.repo | strings // ""),
-      ids: ([(.session | strings // "")] + [(.aliases // [])[] | strings] | map(select(. != "")))}] else [] end' <<<"${live:-[]}" 2>/dev/null || echo '[]')" \
+  LEDGER_LIVE=$(jq -c 'if type == "array" then [.[] | select(type == "object") | {session: (.session | strings // ""), label: (.label | strings // ""), repo: (.repo | strings // ""),
+      ids: ([(.session | strings // "")] + [(.aliases // [])[] | strings] | map(select(. != "")))}] else error("not an array") end' <<<"${live:-}" 2>/dev/null) || LEDGER_LIVE=""
+  me=$(bash "$script" whoami --json 2>/dev/null) || return 0
+  LEDGER_SCOPE=$(jq -c --argjson live "${LEDGER_LIVE:-[]}" --argjson ok "$([[ -n "$LEDGER_LIVE" ]] && echo true || echo false)" \
     'select(type == "object" and (.session | strings // "") != "")
      | {repo: (.repo | strings // ""), session, label: (.label | strings // ""),
-        ids: ([.session] + [(.aliases // [])[] | strings] | map(select(. != ""))), live: $live}' <<<"$me" 2>/dev/null) || LEDGER_SCOPE=""
+        ids: ([.session] + [(.aliases // [])[] | strings] | map(select(. != ""))), live: $live, live_ok: $ok}' <<<"$me" 2>/dev/null) || LEDGER_SCOPE=""
   return 0
 }
 
@@ -1217,7 +1221,8 @@ ledger-move() {
       || { echo "ledger: could not write $to; $low stays open" >&2; return 1; }
     ledger-update '(.next | map(select(.ref == $r))) as $hit
       | .next |= map(select(.ref != $r))
-      | .done = ((.done + ($hit | map({ref, text: $t, context, closed_at: $now}))) | .[-20:])
+      | .done = ((.done + ($hit | map({ref, text: $t, context, closed_at: $now} + sc(["repo"])))) as $d
+          | [range(0; $d | length) as $i | $d[$i] | select(. as $x | ([$d[$i + 1:][] | select((.repo // "") == ($x.repo // ""))] | length) < 20)])
       | .threads |= map(if .question_ref == $r then .question = "" | .question_ref = "" | .question_at = ""
                           | .state = (if .state == "waiting-on-you" then "open" else .state end) else . end)' \
       --arg r "$low" --arg t "$(ledger-text "moved to $to as $newref: $(jq -r .text <<<"$row")")" \
@@ -1394,22 +1399,29 @@ ledger() {
         [[ "$a" =~ ^[0-9]{1,9}$ ]] || { echo "ledger: bad alive job number: $a" >&2; return 2; }
         ids+="$((10#$a)),"
       done
-      # Ownership (schema 5): with a resolved caller, drop the rows another live session owns (see header); no caller: every row.
+      # Ownership (schema 5), fail closed. Caller resolved: own rows, same-repo rows of a dead session and legacy rows (no other live session)
+      # are reported; rows of another live session or of a dead session on another repo are skipped. Caller not resolved: only rows whose
+      # session is provably live are skipped, the rest is today's output. A registry that cannot be read leaves today's output.
       local rcur skipped=0 skipnote="" ids_skip=""
       rcur=$(ledger-read)
       ledger-scope-load
-      if [[ -n "$LEDGER_SCOPE" ]]; then
+      if [[ -n "$LEDGER_SCOPE" || -n "$LEDGER_LIVE" ]]; then
         local own
-        own=$(jq -r --argjson sc "$LEDGER_SCOPE" --argjson alive "[${ids%,}]" '
-          def others: [$sc.live[] | select((.ids | any(. as $i | ($sc.ids | index($i)) != null)) | not)];
-          def foreign_live($o): [others[] | select(.ids | index($o))] | length > 0;
+        own=$(jq -r --argjson sc "${LEDGER_SCOPE:-null}" --argjson lv "${LEDGER_LIVE:-[]}" --argjson alive "[${ids%,}]" '
+          ($sc.ids // []) as $mine
+          | (if $sc == null then true else ($sc.live_ok == true) end) as $known
+          | [$lv[] | select((.ids | any(. as $i | $mine | index($i))) | not)] as $others
+          | def foreign_live($o): [$others[] | select(.ids | index($o))] | length > 0;
           [.running[] | select(.job as $j | ($alive | index($j)) == null)
            | (.session // "") as $o
-           | if $o == "" then (if (others | length) == 0 then empty else (.job | tostring) + "\t" + (.repo // "") end)
-             elif ($sc.ids | index($o)) != null then empty
+           | if $sc == null then (if $o != "" and foreign_live($o) then (.job | tostring) + "\t" + (.session_label // $o) else empty end)
+             elif $known | not then (if $o != "" and ($mine | index($o)) != null then empty else (.job | tostring) + "\t" + (.session_label // $o) end)
+             elif $o == "" then (if ($others | length) == 0 then empty else (.job | tostring) + "\t" + (.repo // "") end)
+             elif ($mine | index($o)) != null then empty
              elif foreign_live($o) then (.job | tostring) + "\t" + (.session_label // $o)
              elif (.repo // "") == "" or .repo == $sc.repo then empty
-             else (.job | tostring) + "\t" + (.repo // "") end] | .[]' <<<"$rcur" 2>/dev/null) || own=""
+             else (.job | tostring) + "\t" + (.repo // "") end] | .[]' <<<"$rcur" 2>/dev/null) \
+          || { echo "ledger: reconcile: cannot decide row ownership; nothing reported" >&2; return 3; }
         skipped=$(printf '%s\n' "$own" | sed '/^$/d' | wc -l | tr -d ' ')
         if [[ "$skipped" -gt 0 ]]; then
           skipnote=$(printf '%s\n' "$own" | sed '/^$/d' | cut -f1 | sed 's/^/r/' | paste -sd, -)
@@ -1468,11 +1480,7 @@ ledger() {
       ledger-int "${2:-}" || return 2
       ledger-update '.ref_counters[$p] = $v' --arg p "$1" --argjson v "$((10#$2))" ;;
     render)
-      case "${1:-}" in
-        "") ;;
-        --all) LEDGER_ALL=1 ;;
-        *) echo "usage: ledger.sh render [--all]" >&2; return 2 ;;
-      esac
+      [[ "${1:-}" == "--all" ]] && LEDGER_ALL=1
       ledger-render-text ;;
     reply)
       local tldr="" nodec=yes
@@ -1498,7 +1506,8 @@ ledger() {
     ctxname) [[ -n "${1:-}" ]] || { echo "usage: ledger.sh ctxname <file name>" >&2; return 2; }
       ledger-ctxname "$1" ;;
     check)
-      if [[ "${2:-}" == "--all" ]]; then LEDGER_ALL=1; elif [[ -n "${2:-}" ]]; then echo "usage: ledger.sh check <replyfile|-> [--all]" >&2; return 2; fi
+      if [[ "${1:-}" == "--all" ]]; then LEDGER_ALL=1; shift; fi
+      if [[ "${2:-}" == "--all" ]]; then LEDGER_ALL=1; fi
       ledger-check "${1:-}" ;;
     next | input | action) case "${1:-}" in
         add) shift; ledger-args "$@" || return 2

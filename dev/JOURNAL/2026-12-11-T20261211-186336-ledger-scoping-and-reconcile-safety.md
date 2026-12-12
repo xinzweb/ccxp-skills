@@ -31,7 +31,7 @@ scheduled: 2026-12-07
 - **Schema bump is additive**: the file is `"schema":5` only while a row carries `repo` or `session`, else it stays 4 byte for byte. Older scripts ignore the fields on read and refuse to write a newer schema (the guard in every released version, checked in the 6.10 to 6.12 cache), so they cannot drop them. The first write that makes a schema 4 file schema 5 copies it to `.bak-*` (verified: `hud/scripts/ledger.sh` `ledger-migrate-backup`).
 - **Registry only for this profile's ledger**: scoping applies when the ledger is in the profile dir or `CCXP_SESSIONS_DIR` is set. Other paths (tests, `move --to-ledger`) stay unscoped.
 - **Filtering needs two live sessions**; with one the output is today's. `--all` or `CCXP_LEDGER_ALL=1` shows everything.
-- **Reconcile**: own rows, same-repo dead-session rows and (only while no other session is live) legacy rows are reported; rows of another live session and of a dead session on another repo are skipped and counted on stderr. No resolved caller: unchanged.
+- **Reconcile**: own rows, same-repo dead-session rows and (only while no other session is live) legacy rows are reported; rows of another live session and of a dead session on another repo are skipped and counted on stderr. Caller not resolved: rows of a provably live session are still skipped (review of the PR), the rest is today's output.
 - Out of scope here (other sub-tasks): footer, `--repo`, `thread list` and `thread default`, HUD cell, `scope-migrate`.
 
 ## Test plan
