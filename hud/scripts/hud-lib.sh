@@ -453,7 +453,7 @@ sl-ledger-json() {
                    open: ([$t[] | select(type == "object" and .state == "open")] | length),
                    parked: ([$t[] | select(type == "object" and .state == "parked")] | length)})}
     + (if $st then {stats: $st} else {} end)
-    + (if $me then {running_total: ((.running // []) | length)} else {} end)' "$f" 2>/dev/null || true
+    + (if $me then {running_total: ([(.running // [])[] | select(type == "object") | select(((.flags | strings // "") | split(",") | index("autopilot")) == null)] | length)} else {} end)' "$f" 2>/dev/null || true
 }
 
 # A running row belongs in this session's view (T20261211-369114): no resolved session ($me null) keeps every row, as before;
@@ -472,7 +472,7 @@ SL_JQ_MINE='def sl_mine($me):
 # The session registry as this session sees it, for the chip and the per-session jobs count (T20261211-369114).
 # $1 = this session's id (hook JSON session_id). One compact object {label, repo, ids, live_ids, others, other_labels} when the registry
 # lists TWO OR MORE live sessions and one of them is this one; nothing in every other case (no registry, no id, one live session,
-# unknown caller, unreadable or slow registry), so the HUD is unchanged. One bounded call (2 s) of `_session/session.sh list`.
+# unknown caller, unreadable or slow registry), so the HUD is unchanged. `running_total` (ledger) counts the profile's running rows without the autopilot flag, like the WORKING count. One bounded call (2 s) of `_session/session.sh list`.
 # The registry applies only when CCXP_SESSIONS_DIR is set or the ledger sits directly in the profile dir (same rule as ledger.sh).
 sl-session-json() {
   local sid="${1:-}" dir="${CCXP_SESSIONS_DIR:-}" script="$_SL_DIR/../../_session/session.sh" live

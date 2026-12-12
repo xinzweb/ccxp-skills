@@ -864,6 +864,10 @@ JSON
   # own row, legacy row, and the dead session's row on this repo stay; the other live session's row is hidden
   [ "$(jq -c '[.ledger.running[].job]' <<<"$output")" = "[5,7,8]" ]
   [ "$(jq '.ledger.running_total' <<<"$output")" = "4" ]
+  # the profile total skips autopilot rows, like the WORKING count
+  jq '.running += [{"job":9,"title":"ap","flags":"autopilot","session":"sessB","repo":"shop-api"}]' "$CCXP_LEDGER_FILE" > "$BATS_TEST_TMPDIR/l.json" && mv "$BATS_TEST_TMPDIR/l.json" "$CCXP_LEDGER_FILE"
+  run _hud "$repo" --json
+  [ "$(jq '.ledger.running_total' <<<"$output")" = "4" ]
 }
 
 @test "--json: an unknown caller, no registry or a missing registry dir leaves the HUD unscoped" {
