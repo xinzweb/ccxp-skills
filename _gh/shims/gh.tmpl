@@ -38,7 +38,7 @@ _origin_is_github() {
   url="$1"
   [[ "$url" == *github.com* ]] && return 0
   host="$(printf '%s' "$url" | tr '[:upper:]' '[:lower:]' | sed -E -e 's|^[a-z+]+://([^@/]+@)?||' -e 's|^[^/:@]+@||' -e 's|[:/].*$||')"
-  case "$host" in github-*|github.com-*) return 0 ;; esac
+  case "$host" in github.com|github-*|github.com-*) return 0 ;; esac
   set -f   # no filename expansion of the alias globs
   for g in ${GIT_SHIM_ALIAS_HOSTS:-}; do
     # shellcheck disable=SC2254
