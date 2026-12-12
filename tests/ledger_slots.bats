@@ -113,6 +113,8 @@ as() { local s="$1"; shift; CCXP_SESSION="$s" bash "$LEDGER" "$@"; }
   run as a1 show alpha:r12; [ "$(jq -r .title <<<"$output")" = "alpha twelve" ]
   run as a1 show beta:n1; [ "$(jq -r .text <<<"$output")" = "beta next" ]
   [ "$(cksum "$REG/beta/ledger.json")" = "$before" ]
+  as b1 thread add feat-x --title "feature x" >/dev/null
+  run as a1 show beta:feat-x; [ "$status" -eq 0 ]; [ "$(jq -r .kind <<<"$output")" = thread ]
   run as a1 show beta:r99; [ "$status" -eq 1 ]
   run as a1 show nosuch:r1; [ "$status" -eq 1 ]
   run as a1 show "../x:r1"; [ "$status" -eq 2 ]
@@ -150,4 +152,16 @@ as() { local s="$1"; shift; CCXP_SESSION="$s" bash "$LEDGER" "$@"; }
   CCXP_LEDGER_FILE="$REG/solo/ledger.json" bash "$LEDGER" start 2 "bare job"
   run env CCXP_LEDGER_FILE="$REG/solo/ledger.json" bash "$LEDGER" show --brief
   [[ "$output" == *"running=1"* ]]
+}
+
+@test "flag absent: show with a colon argument is the plain show (remote reads need isolation)" {
+  run bash "$LEDGER" show foo:bar
+  [ "$status" -eq 0 ]
+}
+
+@test "flag on, unresolvable reader never falls back to the legacy ledger" {
+  echo '{"schema":4,"running":[{"job":9,"title":"legacy row"}]}' > "$CLAUDE_CONFIG_DIR/ccxp-ledger.json"
+  flag_on; reg a1 alpha
+  run bash "$LEDGER" show
+  [ "$(jq '.running | length' <<<"$output")" = 0 ]
 }
