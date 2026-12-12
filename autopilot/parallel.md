@@ -3,7 +3,7 @@
 Loaded by `autopilot/SKILL.md` Phase 3. `max_dop` is 3-16 (default 3) and `reserved_slots` (0-8, default 2, at most `max_dop` minus 1) are kept for urgent tier 1 or tier 2 work (d154, d157).
 
 - Routine picks fill at most `max_dop` minus `reserved_slots`: `autopilot-state.sh routine-free` prints how many more routine cycles may start (0 = none); `slots --summary` prints `routine 8 of 10, reserved 2, busy 3, routine-free 5, free 7`. With the default (one routine slot) the loop is single-cycle for routine work and the rest of this file applies only to urgent work.
-- Urgent work (a new or `/top`'d task, a CI-failure response) takes the lowest free slot number up to `max_dop` with `busy on <id> --slot <N> --urgent`, even when `routine-free` is 0 while `free` (in `slots --summary`) is above 0. An urgent cycle never counts against `routine-free`. Only urgent work belongs in the reserved slots: pick it with `autopilot-state.sh top --urgent`, which considers only tier 1 and tier 2 tasks (`tier:` frontmatter, default 3).
+- Urgent work (a new or `/task top`'d task, a CI-failure response) takes the lowest free slot number up to `max_dop` with `busy on <id> --slot <N> --urgent`, even when `routine-free` is 0 while `free` (in `slots --summary`) is above 0. An urgent cycle never counts against `routine-free`. Only urgent work belongs in the reserved slots: pick it with `autopilot-state.sh top --urgent`, which considers only tier 1 and tier 2 tasks (`tier:` frontmatter, default 3).
 - A `max_dop` below 3 in the config file reads as 3 (`config-show` and `report` print a notice); `config set max_dop 2` is refused.
 
 For each free routine slot in turn, all in the same reply (one `Agent` call per slot, issued together so they run side by side):
