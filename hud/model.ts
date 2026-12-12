@@ -1,6 +1,6 @@
 // ccxp-hud model: pure snapshot + band layout. No `$`, so it is unit-testable.
 
-import type { ApConfig, ApStats, Behind, Bus, Autopilot, Ci, CiState, Field, HelperData, HudConfig, JobStats, Jobs, Issues, Ledger, Nightly, PluginVersion, Queue, Rca, RcaState, Snapshot, Trend, TrendRow } from '../types'
+import type { ApConfig, ApStats, Behind, Bus, Autopilot, Ci, CiState, Field, HelperData, HudConfig, JobStats, Jobs, Issues, Kpi, Ledger, Nightly, PluginVersion, Queue, Rca, RcaState, Snapshot, Trend, TrendRow } from '../types'
 
 export type { Autopilot, Ci, HelperData, Jobs, Snapshot }
 
@@ -235,6 +235,19 @@ export function parseHelper(stdout: string): HelperData | null {
       nightly = { red: Math.min(31, Math.floor(o.red)), ...(green !== undefined ? { green } : {}), strip: o.strip }
     }
   }
+  const kp = r.kpi
+  let kpi: Kpi | null = null
+  if (typeof kp === 'object' && kp !== null && !Array.isArray(kp)) {
+    // Untrusted: finite non-negative numbers only; a missing or odd value is skipped, no value at all means no cell.
+    const o = kp as Record<string, unknown>
+    const ok = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x) && x >= 0
+    const k: Kpi = { at: ok(o.at) ? o.at : 0 }
+    if (ok(o.ci_green)) k.ciGreen = Math.min(7, Math.floor(o.ci_green))
+    if (ok(o.backlog)) k.backlog = Math.floor(o.backlog)
+    if (ok(o.ttfr_h)) k.ttfrH = o.ttfr_h
+    if (ok(o.ttr_h)) k.ttrH = o.ttr_h
+    if (k.ciGreen !== undefined || k.backlog !== undefined || k.ttfrH !== undefined || k.ttrH !== undefined) kpi = k
+  }
   const rc = r.rca
   let rca: Rca | null = null
   if (typeof rc === 'object' && rc !== null && !Array.isArray(rc)) {
@@ -373,6 +386,7 @@ export function parseHelper(stdout: string): HelperData | null {
     queue,
     ci,
     nightly,
+    kpi,
     rca,
     issues,
     trend,
@@ -947,6 +961,10 @@ function itemFor(field: Field, snap: Snapshot, cfg: HudConfig, nowMs: number = D
       const n = h?.nightly
       return n ? one(...nightlyVariants(n, false)) : null
     }
+    case 'kpi': {
+      const k = h?.kpi
+      return k ? one(...kpiVariants(k)) : null
+    }
     case 'rca': {
       const r = h?.rca
       return r ? one(...rcaVariants(r)) : null
@@ -1029,6 +1047,35 @@ export function nightlyVariants(n: Nightly, full = false): Variants {
     [{ text: 'nightly ' }, ...strip, { text: ' ' }, ...counts(`${g}✓`, `${n.red}✗`)],
     [{ text: 'nightly ' }, ...strip],
   ]
+}
+
+/** Hours as `Nh` below 24 and `Nd` from 24 (one decimal, no trailing zero): 28.8 -> `1.2d`, 120 -> `5d`, 5.5 -> `5.5h`. */
+export function formatKpiDuration(hours: number): string {
+  const trim = (x: number) => String(Math.round(x * 10) / 10)
+  return hours >= 24 ? `${trim(hours / 24)}d` : `${trim(hours)}h`
+}
+
+/** Standing targets: the nightly interim target (6 of 7 days green) and the confirmed first-response target (p90 within 24 h). */
+export const KPI_CI_TARGET = 6
+export const KPI_TTFR_TARGET_HOURS = 24
+
+/**
+ * The ops KPI cell, from the KPI file a routine writes. Band: `CI 6/7 · SUP 4 open · TTFR 1.2d · TTR 5d`, then `CI 6/7 · SUP 4 · TTFR 1.2d`,
+ * then `CI 6/7 · SUP 4`, then `CI 6/7` (the first present value). A value that misses its target (CI below 6 of 7, TTFR p90 over 24 h) is
+ * drawn in the warning colour and carries a `!` (so it reads without colour). A value the file lacks is left out. TTR has no target.
+ */
+export function kpiVariants(k: Kpi): Variants {
+  const miss = (m: boolean): Pick<Seg, 'color'> => (m ? { color: 'warning' } : {})
+  const ci = (): Seg[] => k.ciGreen === undefined ? [] : [{ text: `CI ${k.ciGreen}/7${k.ciGreen < KPI_CI_TARGET ? '!' : ''}`, ...miss(k.ciGreen < KPI_CI_TARGET) }]
+  const sup = (open: boolean): Seg[] => k.backlog === undefined ? [] : [{ text: `SUP ${k.backlog}${open ? ' open' : ''}` }]
+  const ttfr = (): Seg[] => k.ttfrH === undefined ? [] : [{ text: `TTFR ${formatKpiDuration(k.ttfrH)}${k.ttfrH > KPI_TTFR_TARGET_HOURS ? '!' : ''}`, ...miss(k.ttfrH > KPI_TTFR_TARGET_HOURS) }]
+  const ttr = (): Seg[] => k.ttrH === undefined ? [] : [{ text: `TTR ${formatKpiDuration(k.ttrH)}` }]
+  const join = (parts: Seg[][]): Seg[] => parts.filter(p => p.length > 0).flatMap((p, i): Seg[] => (i > 0 ? [{ text: ' · ', dim: true }, ...p] : p))
+  const out: Variants = []
+  for (const v of [join([ci(), sup(true), ttfr(), ttr()]), join([ci(), sup(false), ttfr()]), join([ci(), sup(false)]), join([ci()])]) {
+    if (v.length > 0 && !out.some(o => o.map(s => s.text).join('') === v.map(s => s.text).join(''))) out.push(v)
+  }
+  return out.length > 0 ? out : [join([sup(false), ttfr(), ttr()])]
 }
 
 /**
@@ -1115,14 +1162,14 @@ export function rcaVariants(r: Rca): Variants {
 
 /** Band order per mode; `fields` in the config only switches members of the mode on or off. */
 const ORDER = {
-  off: ['repo', 'branch', 'task', 'jobs', 'queue', 'nightly', 'rca', 'issues', 'bus', 'rate', 'lastat', 'ver'],
-  on: ['ap', 'queue', 'nightly', 'rca', 'issues', 'bus', 'ctx', 'jobs', 'rate', 'lastat', 'ver'], // AP, its 24h cell, then queue: AP and queue share a row
+  off: ['repo', 'branch', 'task', 'jobs', 'queue', 'nightly', 'rca', 'issues', 'kpi', 'bus', 'rate', 'lastat', 'ver'],
+  on: ['ap', 'queue', 'nightly', 'rca', 'issues', 'kpi', 'bus', 'ctx', 'jobs', 'rate', 'lastat', 'ver'], // AP, its 24h cell, then queue: AP and queue share a row
 } as const
 
 /** Shrink and drop steps, applied one at a time until the row fits (see README). */
 const STEPS = {
-  off: ['drop:stale', 'step:rate', 'step:rate', 'drop:rate', 'drop:lastat', 'step:queue', 'step:queue', 'step:queue', 'step:ver0', 'drop:ver0', 'step:nightly', 'step:nightly', 'step:rca', 'step:rca', 'step:issues', 'step:issues', 'step:issues', 'drop:issues', 'step:bus', 'drop:queue', 'drop:nightly', 'drop:bus', 'step:ver', 'step:ver', 'step:jobs', 'step:task', 'step:task', 'step:repo', 'step:repo', 'drop:task', 'step:repo', 'step:repo', 'step:repo', 'drop:rca', 'drop:ver'],
-  on: ['drop:stale', 'step:rate', 'step:rate', 'drop:rate', 'drop:lastat', 'step:queue', 'step:queue', 'step:queue', 'step:ver0', 'drop:ver0', 'step:nightly', 'step:nightly', 'step:rca', 'step:rca', 'step:issues', 'step:issues', 'step:issues', 'drop:issues', 'step:bus', 'drop:queue', 'drop:nightly', 'drop:bus', 'step:ver', 'step:ver', 'step:ctx', 'step:jobs', 'step:apstats', 'step:apstats', 'step:apstats', 'step:apstats', 'step:ap', 'step:ap', 'drop:dop', 'drop:ctx', 'drop:apstats', 'drop:rca', 'drop:ver', 'drop:stall'],
+  off: ['drop:stale', 'step:rate', 'step:rate', 'drop:rate', 'drop:lastat', 'step:queue', 'step:queue', 'step:queue', 'step:ver0', 'drop:ver0', 'step:nightly', 'step:nightly', 'step:rca', 'step:rca', 'step:issues', 'step:issues', 'step:issues', 'drop:issues', 'step:kpi', 'step:kpi', 'step:kpi', 'drop:kpi', 'step:bus', 'drop:queue', 'drop:nightly', 'drop:bus', 'step:ver', 'step:ver', 'step:jobs', 'step:task', 'step:task', 'step:repo', 'step:repo', 'drop:task', 'step:repo', 'step:repo', 'step:repo', 'drop:rca', 'drop:ver'],
+  on: ['drop:stale', 'step:rate', 'step:rate', 'drop:rate', 'drop:lastat', 'step:queue', 'step:queue', 'step:queue', 'step:ver0', 'drop:ver0', 'step:nightly', 'step:nightly', 'step:rca', 'step:rca', 'step:issues', 'step:issues', 'step:issues', 'drop:issues', 'step:kpi', 'step:kpi', 'step:kpi', 'drop:kpi', 'step:bus', 'drop:queue', 'drop:nightly', 'drop:bus', 'step:ver', 'step:ver', 'step:ctx', 'step:jobs', 'step:apstats', 'step:apstats', 'step:apstats', 'step:apstats', 'step:ap', 'step:ap', 'drop:dop', 'drop:ctx', 'drop:apstats', 'drop:rca', 'drop:ver', 'drop:stall'],
 }
 
 function render(items: Item[]): Seg[] {
@@ -1436,7 +1483,7 @@ export function detailRows(snap: Snapshot, cfg: HudConfig, columns: number, nowM
   if (alerts.length > RCA_ROWS) rows.push(...sectionRows('', [[{ text: `+${alerts.length - RCA_ROWS} more`, dim: true }]], width))
 
   // SUPPORT: the customer-issue stats (opt-in): open, not delivered, max open over 180 / 30 / 7 days
-  section('SUPPORT', [h?.issues ? full(one('issues', ...issuesVariants(h.issues, true))) : null])
+  section('SUPPORT', [h?.issues ? full(one('issues', ...issuesVariants(h.issues, true))) : null, h?.kpi ? full(one('kpi', ...kpiVariants(h.kpi))) : null])
 
   // WORK: autopilot, the stalled signal, its 24h cell, then the jobs from the ledger (no ledger: no jobs cells)
   const ap = h?.autopilot

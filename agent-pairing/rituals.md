@@ -91,7 +91,7 @@ routines:
     schedule: {at: "08:30"}
 ```
 
-- **Routine keys** (all optional but `steps`): `description`, `enabled`, `schedule`, `steps` (`{skill, args}` list; `skill` is a ccxp-skills skill or `<plugin>:<skill>` from another installed plugin, e.g. `acme-skills:biz-cost`: `check` rejects a malformed name or a plugin missing from `installed_plugins.json`, and does not look inside the plugin; capabilities and `allow:` apply as for any step), `on_failure` (`stop|continue`),
+- **Routine keys** (all optional but `steps`): `description`, `enabled`, `schedule`, `steps` (`{skill, args}` list; `skill` is a ccxp-skills skill or `<plugin>:<skill>` from another installed plugin, e.g. `acme-skills:biz-cost`, or a repo skill of the repo `check` runs in (`<repo>/.claude/skills/<name>/SKILL.md`, a bare name; a ccxp-skills skill of the same name wins): `check` rejects a malformed name or a plugin missing from `installed_plugins.json`, and does not look inside the plugin; capabilities and `allow:` apply as for any step), `on_failure` (`stop|continue`),
   `report` (`slack|journal|none`), `tz` (IANA name), `also_claims` (a claim also claims the named routine with the same key; `standup` declares `[retro]`),
   `allow` (honored only from the profile file), `scope` (`repo`, the default, or `any` for repo-less routines such as the inbox).
 - **Schedule keys**: `at` or `every` (`5m`, `2h`, `1d`; not both), `days` (`daily`, `weekdays` or a list of `mon`..`sun`), `once_per` (`day` or `week`), `not_before`, `not_after` (all `"HH:MM"`).

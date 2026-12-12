@@ -68,6 +68,14 @@ Where `dev/TODO/queue.md` stands: `queue 44 = 30r 6w 3x` = 30 ready to take, 6 w
 
 The nightly build at a glance: `nightly +-++.-+ · 30d: 16✓ 14✗`. One character per UTC day, oldest to newest, last = today: `+` every nightly that day succeeded, `-` at least one failed or timed out, `.` no finished run. `30d` counts green and red days over 30 days. Source: `gh run list` for the `Nightly Orchestrator` workflow (scheduled runs), cached 30 minutes. No access or no data: no cell. Switch: `nightly`.
 
+## kpi
+
+Standing ops KPIs from a file a routine writes: `CI 6/7 · SUP 4 open · TTFR 1.2d · TTR 5d` = green nightly days of the last 7, open support issues, time to first response (p90) and time to resolution (median). Durations read in days from 24 hours up, in hours below.
+
+- A value that misses its target is yellow with a `!`: CI below 6 of 7 (interim target), TTFR over 24 hours (confirmed target). TTR has no target. A value the file lacks is left out; narrow rows drop `TTR`, then `TTFR`, then `SUP`.
+- Source: `${CLAUDE_CONFIG_DIR:-~/.claude}/ccxp-kpi/<repo>.json` (`<repo>` = this repo's name), fields `ci.green_of_7`, `support.backlog`, `support.ttfr.p90_hours`, `support.ttr.median_hours`, `generated_at`. A local file read only.
+- No cell when the file is missing, unreadable, has no usable value or `generated_at` is older than 2 days (`HUD_KPI_MAX_AGE`, seconds). Never an error. `HUD_KPI_OFF=1` turns it off, `HUD_KPI_DIR` moves the folder. Switch: `kpi`.
+
 ## rca
 
 The RCA progress of the Slack failure alerts of the last 7 days: `RCA 3/5` = 3 of 5 alerts have an RCA done. Red (with `(2 unhandled)` at full width) when an alert has been reported or unhandled for longer than the grace period (`rcaGraceMinutes`, default 30). Narrow: `RCA 3/5`, then `3/5`. Source: the local alert-state file the ccxp-agent writes; no Slack, no network. No alerts or no state file: no cell. `/hud details` adds one RCA row per alert (run id, workflow, state, age; newest first, at most 10), red by the same rule. Switch: `rca`.

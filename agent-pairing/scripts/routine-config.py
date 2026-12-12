@@ -118,6 +118,10 @@ def tz_known(tz):
         return False
 
 
+SKILL_DIR = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
+REPO_SKILLS = None  # <working repo>/.claude/skills, set by --repo-skills
+
+
 PLUGIN_SKILL = re.compile(r"[a-z0-9][a-z0-9-]*:[a-z0-9][a-z0-9-]*")
 
 
@@ -158,6 +162,9 @@ def skill_problem(name, root):
             return None
         n = skill
     if n and os.path.isfile(os.path.join(root, n, "SKILL.md")):
+        return None
+    # a repo skill: <working repo>/.claude/skills/<name>/SKILL.md (name is a plain directory name, never a path)
+    if REPO_SKILLS and SKILL_DIR.fullmatch(n) and os.path.isfile(os.path.join(REPO_SKILLS, n, "SKILL.md")):
         return None
     return "unknown skill '%s'" % name
 
@@ -332,7 +339,7 @@ def main(argv):
     rest = []
     while i < len(argv):
         a = argv[i]
-        if a in ("--default", "--tracked", "--profile", "--skills-root"):
+        if a in ("--default", "--tracked", "--profile", "--skills-root", "--repo-skills"):
             if i + 1 >= len(argv):
                 print("routine-config: %s needs a value" % a, file=sys.stderr)
                 return 2
@@ -342,8 +349,10 @@ def main(argv):
             rest.append(a)
             i += 1
     if not rest:
-        print("usage: routine-config.py [--default F --tracked F --profile F --skills-root D] rows|all|check|show NAME", file=sys.stderr)
+        print("usage: routine-config.py [--default F --tracked F --profile F --skills-root D --repo-skills D] rows|all|check|show NAME", file=sys.stderr)
         return 2
+    global REPO_SKILLS
+    REPO_SKILLS = args.get("repo_skills")
     merged, probs, _here = resolve(args)
     mode = rest[0]
     if mode == "check":
