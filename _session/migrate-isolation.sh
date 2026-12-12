@@ -94,7 +94,7 @@ function mig_has_word() { # <text> <word> <preceding-char-class>
 
 # mig_ev_text <text> <source-tag>: lines "<label><TAB><source>: <how>" for every registered repo the text names
 function mig_ev_text() {
-  local t="$1" src="$2" path name slug id tok hits n p
+  local t="$1" src="$2" path name slug id tok hits n
   [[ -n "$t" ]] || return 0
   while IFS=$'\t' read -r path name slug; do
     [[ -n "$path" ]] || continue
@@ -118,7 +118,7 @@ function mig_ev_text() {
       [[ -n "$path" ]] || continue
       if [[ -e "$path/${tok%/}" ]]; then hits="$name"; n=$((n + 1)); fi
     done <<<"$MIG_REG"
-    p=""; [[ "$n" == 1 ]] && printf '%s\t%s: path %s\n' "$hits" "$src" "$tok"
+    [[ "$n" == 1 ]] && printf '%s\t%s: path %s\n' "$hits" "$src" "$tok"
   done
   return 0
 }
@@ -134,7 +134,7 @@ function mig_classify() {
   local lab lines="" f body labels n srcs l how
   CL_SLOT=""; CL_CONF=none; CL_EV="no evidence"
   if [[ -n "$1" ]] && lab="$(mig_norm_repo "$1")" && [[ -n "$lab" ]]; then CL_SLOT="$lab"; CL_CONF=high; CL_EV="repo field $1"; return 0; fi
-  if [[ -n "$2" ]] && mig_is_regname "$2"; then CL_SLOT="$2"; CL_CONF=high; CL_EV="session_label $2"; return 0; fi
+  if [[ -n "$2" ]] && mig_is_regname "$2"; then CL_SLOT="$(session_slot_name "$2")"; CL_CONF=high; CL_EV="session_label $2"; return 0; fi
   for f in "$3" "$4"; do
     [[ -n "$f" ]] || continue
     body="$(mig_file_text "$f")"
@@ -146,7 +146,7 @@ function mig_classify() {
   n="$(printf '%s' "$labels" | grep -c . || true)"
   if [[ "$n" == 1 ]]; then
     srcs="$(printf '%s\n' "$lines" | awk -F'\t' -v l="$labels" '$1 == l { split($2, a, ":"); s[a[1]] = 1 } END { c = 0; for (k in s) c++; print c }')"
-    CL_SLOT="$labels"; CL_CONF=medium; [[ "${srcs:-1}" -ge 2 ]] && CL_CONF=high
+    CL_SLOT="$(session_slot_name "$labels")"; CL_CONF=medium; [[ "${srcs:-1}" -ge 2 ]] && CL_CONF=high
     CL_EV="$(printf '%s\n' "$lines" | awk -F'\t' '$1 != "" { print $2 }' | sort -u | head -3 | paste -sd';' - | sed 's/;/; /g')"
   elif [[ "$n" -gt 1 ]]; then
     CL_EV="conflict: "
@@ -174,7 +174,7 @@ function mig_plan() {
     MIG_PLAN+="$key$MIG_US""thread$MIG_US$disp$MIG_US$CL_SLOT$MIG_US$CL_CONF$MIG_US$CL_EV$MIG_US$(mig_snip "$text")"$'\n'
   done < <(jq -r '(.threads // [])[] | select(type == "object" and (.slug | strings))
     | ["thread:" + .slug, .slug, (.repo // ""), (.briefing // ""),
-       ([.title, .question, ((.links // {}).tasks // [] | map(strings) | join(" ")), ((.links // {}).prs // [] | map(strings) | join(" "))] | map(strings) | join(" "))] | map(tostring) | join("\u001f")' "$MIG_LEG")
+       ([.title, .question, ((.links // {}).tasks // [] | map(strings) | join(" ")), ((.links // {}).prs // [] | map(strings) | join(" "))] | map(strings) | join(" "))] | map(tostring | gsub("[\n\r\u001f]"; " ")) | join("\u001f")' "$MIG_LEG")
   for kind in running next parked "done"; do
     while IFS=$MIG_US read -r key disp repo sl c1 c2 text thr; do
       [[ -n "$key" ]] || continue
@@ -193,8 +193,8 @@ function mig_plan() {
       elif $kind == "parked" then (.parked // [])[] | select(type == "object" and (.id | strings))
         | ["parked:" + .id, .id, (.repo // ""), "", (.context // ""), "", (.title // ""), ""]
       else (.done // []) | to_entries[] | select(.value | type == "object")
-        | ["done:" + (.key | tostring), (.value.ref // "done"), (.value.repo // ""), "", (.value.context // ""), "", (.value.text // ""), ""] end
-      | map(tostring) | join("\u001f")' "$MIG_LEG")
+        | ["done:" + (.key | tostring) + ":" + (.value.ref // "done"), (.value.ref // "done"), (.value.repo // ""), "", (.value.context // ""), "", (.value.text // ""), ""] end
+      | map(tostring | gsub("[\n\r\u001f]"; " ")) | join("\u001f")' "$MIG_LEG")
   done
   return 0
 }
@@ -291,7 +291,7 @@ function mig_build_slot() {
     | ([($L.running // [])[] | select(type == "object" and mine("running:" + (.job | tostring)))]) as $r
     | ([($L.next // [])[] | select(type == "object" and (.ref | strings) and mine("next:" + .ref))]) as $n
     | ([($L.parked // [])[] | select(type == "object" and (.id | strings) and mine("parked:" + .id))]) as $k
-    | ([($L.done // []) | to_entries[] | select(.value | type == "object") | select(mine("done:" + (.key | tostring))) | .value]) as $d
+    | ([($L.done // []) | to_entries[] | select(.value | type == "object") | select(mine("done:" + (.key | tostring) + ":" + (.value.ref // "done"))) | .value]) as $d
     | ([($L.threads // [])[] | select(type == "object" and (.slug | strings) and mine("thread:" + .slug))]) as $t
     | ([($base.threads // [])[].slug]) as $bslugs
     | ($t | map(.slug)) as $tslugs
@@ -364,8 +364,25 @@ function mig_do_renames() { # <renamed-json> -> mv each from -> to (never overwr
   done < <(jq -r '.[] | [.from, .to] | @tsv' <<<"$1")
 }
 
+# mig_abort: a failure after slot files were written: put every slot ledger of this run back as it was (the pre-existing copy
+# restored, a new file moved aside), so a retry never places the same rows twice. The legacy ledger was never touched.
+function mig_abort() { # <ts>
+  local f bak
+  while IFS= read -r f; do
+    [[ -n "$f" ]] || continue
+    bak="$f.bak-$1-$$"
+    if [[ -e "$bak" ]]; then cp -p "$bak" "$f" 2>/dev/null; elif [[ -e "$f" ]]; then mv "$f" "$f.aborted-$1" 2>/dev/null; fi
+    [[ -e "${f%.json}.md" && ! -e "$bak" ]] && mv "${f%.json}.md" "${f%.json}.md.aborted-$1" 2>/dev/null
+  done <<<"$MIG_WRITTEN"
+  return 0
+}
+
+function mig_fail() { # <ts> <message>
+  mig_abort "$1"; mig_err "$2"; return 1
+}
+
 function mig_apply() {
-  local flagj renamed ts day slots slot keeper best cnt verb base slotdir slotf f files="[]" slotsj="{}" nrows
+  local flagj rc
   if session_isolation_on; then
     # a previous apply that stopped between the flag and the renames: finish them
     flagj="$(cat "$MIG_FLAG" 2>/dev/null)"
@@ -377,6 +394,16 @@ function mig_apply() {
     fi
     echo "migrate-isolation: already isolated ($MIG_FLAG exists); nothing to do"; return 0
   fi
+  # the legacy ledger is read and renamed under its own lock, so no writer's row is lost in between
+  lock_acquire "$MIG_LEG.lock" 60 200 0.05 || { mig_err "could not lock $MIG_LEG"; return 1; }
+  mig_apply_locked; rc=$?
+  lock_release "$MIG_LEG.lock"
+  return $rc
+}
+
+function mig_apply_locked() {
+  local renamed ts day slots slot keeper best cnt verb base slotdir slotf f files="[]" slotsj="{}" nrows
+  MIG_WRITTEN=""
   mig_plan || return $?
   mig_assignments
   if [[ "$MIG_MISSING" -gt 0 ]]; then
@@ -389,7 +416,6 @@ function mig_apply() {
   slots="$(jq -r '[.[]] | unique | .[]' <<<"$MIG_ASG")"
   MIG_SKIPPED=$(( MIG_SKIPPED - $(jq 'length' <<<"$MIG_ASG") ))
   [[ -n "$slots" ]] || { mig_err "nothing to place (every row skipped); not migrating"; return 3; }
-  lock_acquire "$MIG_LEG.lock" 60 200 0.05 || { mig_err "could not lock $MIG_LEG"; return 1; }
   # keeper: the slot with the most rows (ties: first label); it keeps refs and counters when its folder holds no rows yet
   keeper=""; best=-1
   while IFS= read -r slot; do
@@ -398,27 +424,29 @@ function mig_apply() {
   done <<<"$slots"
   ts="$(date -u +%Y%m%dT%H%M%SZ)"; day="$(date -u +%Y%m%d)"
   MIG_BACKUP="$MIG_LEG.bak-$ts-$$"
-  cp -p "$MIG_LEG" "$MIG_BACKUP" || { lock_release "$MIG_LEG.lock"; mig_err "cannot back up $MIG_LEG"; return 1; }
+  cp -p "$MIG_LEG" "$MIG_BACKUP" || { mig_err "cannot back up $MIG_LEG"; return 1; }
   while IFS= read -r slot; do
     slotdir="$MIG_SD/$slot"; slotf="$slotdir/ledger.json"
-    ( umask 077; mkdir -p "$slotdir" ) 2>/dev/null || { lock_release "$MIG_LEG.lock"; mig_err "cannot create $slotdir"; return 1; }
+    ( umask 077; mkdir -p "$slotdir" ) 2>/dev/null || { mig_fail "$ts" "cannot create $slotdir"; return 1; }
     base='{}'; verb=0
     if [[ -s "$slotf" ]] && jq -e 'type == "object"' "$slotf" >/dev/null 2>&1; then
       base="$(jq -c . "$slotf")"
-      cp -p "$slotf" "$slotf.bak-$ts-$$" 2>/dev/null || { lock_release "$MIG_LEG.lock"; mig_err "cannot back up $slotf"; return 1; }
+      cp -p "$slotf" "$slotf.bak-$ts-$$" 2>/dev/null || { mig_fail "$ts" "cannot back up $slotf"; return 1; }
     fi
+    MIG_WRITTEN+="$slotf"$'\n'
     nrows="$(jq '[(.running // []), (.next // []), (.parked // []), (.threads // [])] | map(length) | add' <<<"$base")"
     [[ "$slot" == "$keeper" && "$nrows" == 0 && "$(jq '(.lifetime_jobs // 0) + ((.ref_counters // {}) | (.n // 0) + (.s // 0) + (.k // 0))' <<<"$base")" == 0 ]] && verb=1
     f="$(mig_build_slot "$slot" "$verb" <<<"$base")" && [[ -n "$f" ]] \
-      || { lock_release "$MIG_LEG.lock"; mig_err "could not build the ledger for slot $slot; nothing written for it"; return 1; }
-    mig_write_atomic "$slotf" "$f" || { lock_release "$MIG_LEG.lock"; mig_err "cannot write $slotf"; return 1; }
+      || { mig_fail "$ts" "could not build the ledger for slot $slot; every slot file of this run was put back"; return 1; }
+    mig_write_atomic "$slotf" "$f" || { mig_fail "$ts" "cannot write $slotf"; return 1; }
     # normalize and render ledger.md through the real writer (a no-op counter set); then check the row counts
     CCXP_LEDGER_FILE="$slotf" bash "$_MIG_LEDGER_SH" set-counter n "$(jq '.ref_counters.n' <<<"$f")" >/dev/null 2>&1 || mig_err "warning: could not render $slotdir/ledger.md"
     jq -e --argjson want "$(jq -c '{r: (.running | length), n: (.next | length), k: (.parked | length), t: (.threads | length)}' <<<"$f")" \
       '{r: (.running | length), n: (.next | length), k: (.parked | length), t: (.threads | length)} == $want' "$slotf" >/dev/null 2>&1 \
-      || { lock_release "$MIG_LEG.lock"; mig_err "slot $slot failed the row-count check after writing; stopping before the flag (backup: $MIG_BACKUP)"; return 1; }
-    files="$(jq -c --arg f "$slotf" '. + [$f]' <<<"$files")"
-    slotsj="$(jq -c --arg s "$slot" --argjson c "$(jq '.' <<<"$nrows")" '. + {($s): $c}' <<<"$slotsj")"
+      || { mig_fail "$ts" "slot $slot failed the row-count check after writing; every slot file of this run was put back (backup: $MIG_BACKUP)"; return 1; }
+    files="$(jq -c --arg f "$slotf" --arg b "$slotf.bak-$ts-$$" --arg sum "$(cksum < "$slotf")" '. + [{file: $f, bak: $b, sum: $sum}]' <<<"$files")"
+    cnt="$(jq --arg s "$slot" '[.[] | select(. == $s)] | length' <<<"$MIG_ASG")"
+    slotsj="$(jq -c --arg s "$slot" --argjson c "$cnt" '. + {($s): $c}' <<<"$slotsj")"
   done <<<"$slots"
   renamed="$(jq -nc --arg a "$MIG_LEG" --arg am "$MIG_LEG.migrated-$day" --arg b "$MIG_LEGMD" --arg bm "$MIG_LEGMD.migrated-$day" \
     '[{from: $a, to: $am}] + (if ($b | length) > 0 then [{from: $b, to: $bm}] else [] end)')"
@@ -427,11 +455,10 @@ function mig_apply() {
   # the flag goes after every slot is written; the renames after the flag (an interrupted run finishes them on re-run)
   mkdir -p "$MIG_SD" 2>/dev/null
   mig_write_atomic "$MIG_FLAG" "$(mig_flag_json false "$renamed" "$slotsj" "$files")" \
-    || { lock_release "$MIG_LEG.lock"; mig_err "cannot write the flag $MIG_FLAG"; return 1; }
-  mig_do_renames "$renamed" || { lock_release "$MIG_LEG.lock"; return 1; }
+    || { mig_fail "$ts" "cannot write the flag $MIG_FLAG"; return 1; }
+  mig_do_renames "$renamed" || return 1
   mig_write_atomic "$MIG_FLAG" "$(mig_flag_json true "$renamed" "$slotsj" "$files")"
-  lock_release "$MIG_LEG.lock"
-  echo "migrate-isolation: applied. slots: $(jq -r 'to_entries | map(.key + "=" + (.value | tostring)) | join(", ")' <<<"$slotsj"); skipped rows: $MIG_SKIPPED"
+  echo "migrate-isolation: applied. rows placed per slot: $(jq -r 'to_entries | map(.key + "=" + (.value | tostring)) | join(", ")' <<<"$slotsj"); skipped rows: $MIG_SKIPPED"
   echo "migrate-isolation: backup $MIG_BACKUP; old ledger kept as $(jq -r '.[0].to' <<<"$renamed"); rollback: session.sh migrate-isolation --rollback"
 }
 
@@ -453,12 +480,16 @@ function mig_rollback() {
     mv "$to" "$from" || { mig_err "cannot restore $from"; return 1; }
     n=$((n + 1))
   done < <(jq -r '.renamed[] | [.from, .to] | @tsv' <<<"$flagj")
-  # the slot ledgers this run wrote move aside, so a later --apply does not place the same rows twice
-  while IFS= read -r f; do
-    [[ -n "$f" ]] || continue
-    [[ -e "$f" ]] && mv "$f" "$f.rolled-back-$ts"
+  # the slot ledgers this run wrote move aside, so a later --apply does not place the same rows twice; a slot ledger that held rows
+  # before the migration gets its pre-apply copy back, and one that changed since (rows added while isolation was on) is named
+  local bak sum
+  while IFS=$'\t' read -r f bak sum; do
+    [[ -n "$f" && -e "$f" ]] || continue
+    [[ "$(cksum < "$f")" == "$sum" ]] || echo "migrate-isolation: warning: $f changed since the migration; its newer rows are only in $f.rolled-back-$ts, not in the restored ledger" >&2
+    mv "$f" "$f.rolled-back-$ts"
     [[ -e "${f%.json}.md" ]] && mv "${f%.json}.md" "${f%.json}.md.rolled-back-$ts"
-  done < <(jq -r '.slot_files[]?' <<<"$flagj")
+    [[ -e "$bak" ]] && cp -p "$bak" "$f"
+  done < <(jq -r '.slot_files[]? | [.file, .bak, .sum] | @tsv' <<<"$flagj")
   mv "$MIG_FLAG" "$MIG_FLAG.rolled-back-$ts" || { mig_err "cannot move the flag aside"; return 1; }
   echo "migrate-isolation: rolled back: $n file(s) restored, flag moved to $MIG_FLAG.rolled-back-$ts; slot ledgers kept as *.rolled-back-$ts"
 }
