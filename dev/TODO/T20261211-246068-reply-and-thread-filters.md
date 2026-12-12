@@ -1,11 +1,14 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 type: feature
 source: Owner answer n179 2026-12-11 (all recommended); sub-task 4 of T20261211-307689
 related: T20261211-307689, T20261211-135660
 depends_on: [T20261211-186336]
 description: reply and thread filters: --repo, --all, footer, thread default in scope
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261211-246068: reply and thread filters: --repo, --all, footer, thread default in scope
