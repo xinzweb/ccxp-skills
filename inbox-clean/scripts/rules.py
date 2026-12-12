@@ -29,12 +29,15 @@ import yaml
 MATCH_KEYS = ("to", "from", "from_domain", "subject_contains", "list_id")
 ACTIONS = ("label", "archive", "label+archive")
 ORIGINS = ("owner", "proposed")
-NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
-DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-LABEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _.-]{0,99}(/[A-Za-z0-9][A-Za-z0-9 _.-]{0,99})*$")
+NAME_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
+DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
+LABEL_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _.-]{0,99}(/[A-Za-z0-9][A-Za-z0-9 _.-]{0,99})*")
+CCXP_RE = re.compile(r"ccxp/[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*")
 # Gmail system labels (any case) and the CATEGORY_* family: never an owner label, never added by a rule.
 SYSTEM_LABELS = {"inbox", "trash", "spam", "sent", "draft", "drafts", "unread", "starred", "important", "chat",
-                 "snoozed", "scheduled", "outbox", "all mail", "category"}
+                 "snoozed", "scheduled", "outbox", "all mail", "category", "yellow_star", "blue_star", "red_star",
+                 "orange_star", "green_star", "purple_star", "red_bang", "orange_guillemet", "yellow_bang",
+                 "green_check", "blue_info", "purple_question"}
 ADDR_RE = re.compile(r"[^\s<>,;\"']+@[^\s<>,;\"']+")
 
 
@@ -51,7 +54,7 @@ def die(msg, rc=4):
 
 def label_problem(label):
     """Why `label` is not an allowed owner label, or None. The ccxp/ namespace is allowed too."""
-    if not isinstance(label, str) or not LABEL_RE.match(label) or label.endswith((" ", ".")):
+    if not isinstance(label, str) or not LABEL_RE.fullmatch(label) or label.endswith((" ", ".")):
         return "label is not a plain Gmail label name"
     first = label.split("/")[0].lower().strip()
     if first in SYSTEM_LABELS or first.startswith("category_") or first.startswith("category "):
@@ -64,7 +67,7 @@ def check_rule(idx, r, names):
     if not isinstance(r, dict):
         raise Bad("%s: not a mapping" % where)
     name = r.get("name")
-    if not isinstance(name, str) or not NAME_RE.match(name):
+    if not isinstance(name, str) or not NAME_RE.fullmatch(name):
         raise Bad("%s: name must match [a-z0-9][a-z0-9_-]*" % where)
     where = "rule '%s'" % name
     if name in names:
@@ -98,18 +101,20 @@ def check_rule(idx, r, names):
     added = r.get("added")
     if isinstance(added, datetime.date):
         added = added.isoformat()
-    if not isinstance(added, str) or not DATE_RE.match(added):
+    if not isinstance(added, str) or not DATE_RE.fullmatch(added):
         raise Bad("%s: added must be YYYY-MM-DD" % where)
     r["added"] = added
 
 
-def load(path):
+def load(path, explicit=False):
     if not os.path.exists(path):
+        if explicit:
+            raise Bad("rules file not found", 3)
         return []
     try:
         with open(path) as fh:
             data = yaml.safe_load(fh)
-    except (OSError, yaml.YAMLError) as e:
+    except (OSError, ValueError, yaml.YAMLError) as e:
         raise Bad("cannot read rules file: %s" % type(e).__name__, 3)
     if data is None:
         return []
@@ -142,7 +147,12 @@ def save(path, rules):
 
 
 def addrs(s):
-    return [a.lower().rstrip(".") for a in ADDR_RE.findall(s or "")]
+    """Addresses of a From/To header. A display name never counts: only the <addr> part, or a bare address."""
+    out = []
+    for part in re.sub(r'"(?:[^"\\]|\\.)*"', "", s or "").split(","):
+        m = re.search(r"<([^<>]*)>", part)
+        out += ADDR_RE.findall(m.group(1) if m else part)
+    return [a.lower().rstrip(".") for a in out]
 
 
 def list_id(s):
@@ -241,12 +251,13 @@ def parse_args(argv, spec):
 def main(argv):
     path = os.environ.get("CCXP_INBOX_RULES_FILE", "")
     default = ""
+    explicit = False
     rest = []
     i = 0
     while i < len(argv):   # --file / --default-file may come before or after the verb
         if argv[i] in ("--file", "--default-file") and i + 1 < len(argv):
             if argv[i] == "--file":
-                path = argv[i + 1]
+                path, explicit = argv[i + 1], True
             else:
                 default = argv[i + 1]
             i += 2
@@ -258,7 +269,8 @@ def main(argv):
         raise Bad("rules: verb needed (validate|list|add|remove|match|export-gmail)", 2)
     verb, args = rest[0], rest[1:]
     if verb == "check-labels":
-        bad = [l for l in sys.stdin.read().splitlines() if l and not l.startswith("ccxp/") and label_problem(l)]
+        bad = [l for l in sys.stdin.read().splitlines()
+               if l and not (CCXP_RE.fullmatch(l) if l.startswith("ccxp/") else not label_problem(l))]
         if bad:
             raise Bad("a label in the note is not allowed")
         return
@@ -266,7 +278,7 @@ def main(argv):
         raise Bad("rules: no rules file (set --file, CCXP_INBOX_RULES_FILE or a profile dir)", 3)
     if verb in ("add", "remove") and os.environ.get("CCXP_CRON_MODE") == "1":
         raise Bad("an unattended run (CCXP_CRON_MODE=1) never changes the rules file", 5)
-    rules = load(path)
+    rules = load(path, explicit and verb in ("validate", "list", "match", "export-gmail", "expand"))
     if verb == "validate":
         if os.path.exists(path) and os.stat(path).st_mode & 0o077:
             print("inbox-clean: warning: rules file is readable by others; chmod 600", file=sys.stderr)

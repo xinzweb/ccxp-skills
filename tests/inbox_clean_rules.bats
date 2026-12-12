@@ -237,3 +237,36 @@ assert d[3]["subject"]=="Q&A <1>" and d[3]["label"]=="Vendors/A B", d[3]
   run bash -c "grep -oE '[A-Za-z0-9._-]+@[A-Za-z0-9.-]+' '$REPO_ROOT/inbox-clean/rules.example.yml' | grep -vE '@example\.com$'"
   [ "$status" -ne 0 ]
 }
+
+@test "match: a display name never counts, only the address (spoofed From and To)" {
+  seed
+  run bash "$IC" rules match <<<$'aaa111\t"x@vendor.example.com" <evil@example.org>\t"careers@example.com" <someone@example.org>\tHi\t'
+  [ "$status" -eq 0 ]; [ -z "$output" ]
+  run bash "$IC" rules match <<<$'bbb222\tn@vendor.example.com\tMe <me@example.org>, "Careers, Team" <careers@example.com>\tHi\t'
+  [[ "$output" == *$'bbb222\trule\tresumes'* ]]
+}
+
+@test "plan: create_label is emitted once per distinct label, also when one label name is a word of another" {
+  mkdir -p "$(dirname "$CCXP_INBOX_RULES_FILE")"
+  printf -- '- {name: one, match: {to: a@example.com}, action: label, label: Work Stuff, origin: owner, added: 2026-12-11}\n- {name: two, match: {to: b@example.com}, action: label, label: Stuff, origin: owner, added: 2026-12-11}\n' >"$CCXP_INBOX_RULES_FILE"
+  run bash "$IC" plan --dry-run <<<$'aaa111\trule\tone\nbbb222\trule\ttwo\nccc333\trule\ttwo'
+  [ "$status" -eq 0 ]
+  [ "$(grep -c 'create_label' <<<"$output")" -eq 2 ]
+  [[ "$output" == *$'create_label\t-\tStuff'* && "$output" == *$'create_label\t-\tWork Stuff'* ]]
+}
+
+@test "validate: a trailing newline in a label or name is refused; a missing explicit --file is an error" {
+  mkdir -p "$(dirname "$CCXP_INBOX_RULES_FILE")"
+  printf -- '- name: r\n  match: {to: a@example.com}\n  action: label\n  label: "Stuff\\n"\n  origin: owner\n  added: 2026-12-11\n' >"$CCXP_INBOX_RULES_FILE"
+  run bash "$IC" rules validate; [ "$status" -eq 4 ]
+  run bash "$IC" rules --file "$BATS_TEST_TMPDIR/typo.yml" validate; [ "$status" -eq 3 ]
+  printf '\xff\xfe' >"$CCXP_INBOX_RULES_FILE"
+  run bash "$IC" rules validate; [ "$status" -eq 3 ]
+}
+
+@test "undo: a ccxp/ label with odd characters is refused; star labels are system labels" {
+  printf 'label\taaa111\tccxp/a b"; x\n' >"$BATS_TEST_TMPDIR/n.tsv"
+  run bash "$IC" undo "$BATS_TEST_TMPDIR/n.tsv"; [ "$status" -eq 4 ]
+  printf 'label\taaa111\tYELLOW_STAR\n' >"$BATS_TEST_TMPDIR/n.tsv"
+  run bash "$IC" undo "$BATS_TEST_TMPDIR/n.tsv"; [ "$status" -eq 4 ]
+}
