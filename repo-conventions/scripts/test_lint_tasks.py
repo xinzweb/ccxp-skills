@@ -574,7 +574,7 @@ class LintTasksTest(unittest.TestCase):
         self.assertTrue(any("scheduled:" in m and "not a valid" in m for m in out), out)
 
     def test_queue_md_is_not_a_task_file(self):
-        # dev/TODO/queue.md is the /todo priority-queue index (T20260702-947261
+        # dev/TODO/queue.md is the /task priority-queue index (T20260702-947261
         # follow-up), not a task file — it has no frontmatter and won't match
         # the T<id>-<slug>.md filename pattern by design.
         f = Path(self.root) / "dev" / "TODO" / "queue.md"
@@ -592,7 +592,7 @@ class LintTasksTest(unittest.TestCase):
 
     def test_changed_mode_ignores_queue_md(self):
         # main()'s --changed path filters through is_task_file too — a PR that
-        # only touches queue.md (e.g. /stage, /top) must not fail schema lint.
+        # only touches queue.md (e.g. /task stage, /task top) must not fail schema lint.
         queue = Path(self.root) / "dev" / "TODO" / "queue.md"
         queue.parent.mkdir(parents=True, exist_ok=True)
         queue.write_text("# TODO Queue\n", encoding="utf-8")

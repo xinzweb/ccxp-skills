@@ -62,9 +62,9 @@ setup() { mkdir -p "$BATS_TEST_TMPDIR/r/dev"; }
 }
 
 @test "a line naming two other skills counts as binding" {
-  printf -- '- Never run the retro without checking /drive, /todo and the queue because ordering matters here.\n' | mk alpha
-  mkdir -p "$BATS_TEST_TMPDIR/r/drive" "$BATS_TEST_TMPDIR/r/todo"
-  echo "# drive" > "$BATS_TEST_TMPDIR/r/drive/SKILL.md"; echo "# todo" > "$BATS_TEST_TMPDIR/r/todo/SKILL.md"
+  printf -- '- Never run the retro without checking /drive, /ipm and the queue because ordering matters here.\n' | mk alpha
+  mkdir -p "$BATS_TEST_TMPDIR/r/drive" "$BATS_TEST_TMPDIR/r/ipm"
+  echo "# drive" > "$BATS_TEST_TMPDIR/r/drive/SKILL.md"; echo "# ipm" > "$BATS_TEST_TMPDIR/r/ipm/SKILL.md"
   audit
   [[ "$output" == *"alpha/SKILL.md:1"* ]]
 }

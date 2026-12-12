@@ -172,7 +172,7 @@ fi
 
 # Start-time derivation: the git commit that introduced this exact
 # "claimed_by: <value>" line, oldest match. Every claim path (task_claim.sh
-# acquire, /drive Phase 1, /claim) lands this line in its own claim-PR commit,
+# acquire, /drive Phase 1, /task claim) lands this line in its own claim-PR commit,
 # so its author date is a reliable proxy for "when work started" — see
 # T20260922-453135's Problem section for the CCXP_PEER_MODE=0 bypass this
 # doesn't cover, which is exactly the fallback below.

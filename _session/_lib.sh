@@ -291,7 +291,7 @@ session_pr_task_id() {
   #   2. Branch name pattern `t<8-digit-date>-<id>` (tracked-task convention)
   #   3. PR commit messageHeadline scan for a `(T<id>)`-parenthesized or
   #      leading `T<id>:` mention — NOT any bare `T<id>` substring. A bare
-  #      substring also matches a task ID mentioned as *data* (e.g. /top's
+  #      substring also matches a task ID mentioned as *data* (e.g. /task top's
   #      own `docs(queue): move T<id> to the top` reorder commit), which is
   #      not the same as "this commit implements/closes that task"
   #      (T20260925-332662).

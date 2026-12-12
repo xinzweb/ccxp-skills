@@ -66,7 +66,7 @@ function todo-next-main() {
   done
   # /drive and /autopilot pick work with these flags and then claim it in their own
   # clone: they must never see another repo's backlog, so the active-repo pointer
-  # (/repo switch) applies to interactive `/todo next` only.
+  # (/repo switch) applies to interactive `/task next` only.
   if [ -z "${TODO_QUEUE_DIR_EXPLICIT:-}" ] && [ "$TODO_QUEUE_DIR" != "." ] \
      && { [ "$skip_gated" = 1 ] || [ "$check" = 1 ] || [ "$ids" = 1 ] || [ -n "$tiers" ] || [ -n "$exclude" ]; }; then
     TODO_QUEUE_DIR="."; QUEUE_FILE="./dev/TODO/queue.md"
@@ -199,7 +199,7 @@ function todo-next-main() {
     if [[ "$status" =~ ^Blocked\ by\ (T[0-9-]+) ]]; then
       local blocker_id="${BASH_REMATCH[1]}"
       if compgen -G "$TODO_QUEUE_DIR/dev/TODO/${blocker_id}-*.md" > /dev/null 2>&1; then
-        printf '  Blocked by an open task (%s) — run /todo sweep, not interpreted further here\n' "$blocker_id"
+        printf '  Blocked by an open task (%s) — run /task sweep, not interpreted further here\n' "$blocker_id"
       fi
     fi
 

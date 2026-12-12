@@ -76,7 +76,7 @@ J
   [ "$status" -eq 0 ]
   [[ "$output" == *"immediately started investigation and create new task, top it, and drive it right away"* ]]
   [[ "$output" == *"/rca 101"* ]]
-  [[ "$output" == *"/new-task"* && "$output" == *"/top"* && "$output" == *"/drive"* ]]
+  [[ "$output" == *"/task new"* && "$output" == *"/task top"* && "$output" == *"/drive"* ]]
   [[ "$output" == *"never publish, promote, tag or release"* ]]
   [[ "$output" == *"NEEDS INPUT"* ]]
   [[ "$output" == *"/labrun-rca"* ]]

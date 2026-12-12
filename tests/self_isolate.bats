@@ -172,5 +172,5 @@ setup() {
 }
 
 @test "drive passes --no-isolate to its internal stage, claim and land calls" {
-  grep -q 'calls to `/stage`, `/claim` and `/land` pass `--no-isolate`' "$REPO_ROOT/drive/SKILL.md"
+  grep -q 'calls to `/task stage`, `/task claim` and `/land` pass `--no-isolate`' "$REPO_ROOT/drive/SKILL.md"
 }

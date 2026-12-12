@@ -26,11 +26,11 @@ A bare ``term`` (no ``=``) is still flagged, just reported without a
 suggestion.
 
 Modes: ``--all`` (every tracked file under repo_path, wired into
-``lint.sh``) / ``--changed <files>`` (wired into CI + ``/migrate-task``);
+``lint.sh``) / ``--changed <files>`` (wired into CI + ``/task migrate``);
 ``--fix`` substitutes any DENYLIST hit that carries a mapped placeholder,
 in place. A hit with no mapping (or any structural hit) still fails even
 under ``--fix`` — there is nothing safe to substitute — which is what
-gives ``/migrate-task`` its "genericize on the way in, or refuse" behavior.
+gives ``/task migrate`` its "genericize on the way in, or refuse" behavior.
 """
 import argparse
 import os
@@ -290,7 +290,7 @@ def main(argv=None):
                      help="don't exempt repo_path's own slug from denylist/"
                           "private-repo-link hits. Use this when repo_path "
                           "is not the repo being protected -- e.g. "
-                          "/migrate-task invokes this script with its cwd "
+                          "/task migrate invokes this script with its cwd "
                           "at the SOURCE repo being migrated OUT of, which "
                           "is exactly the repo an operator would list in "
                           "INTERNAL_PRIVATE_REPOS; the default own-slug "

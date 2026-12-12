@@ -26,11 +26,11 @@ routines:
   retro: {enabled: false}
   stopper:
     schedule: {days: daily, at: "00:00", once_per: day}
-    steps: [{skill: "/todo"}, {skill: "/top", args: "--x"}, {skill: "/stage"}]
+    steps: [{skill: "/task", args: "list"}, {skill: "/task", args: "top --x"}, {skill: "/task", args: "stage"}]
     on_failure: stop
   keeper:
     schedule: {days: daily, at: "00:00", once_per: day}
-    steps: [{skill: "/todo"}, {skill: "/top"}, {skill: "/stage"}]
+    steps: [{skill: "/task", args: "list"}, {skill: "/task", args: "top"}, {skill: "/task", args: "stage"}]
     on_failure: continue
     allow: [archive]
 YML
@@ -43,7 +43,7 @@ field() { python3 -I -c 'import json,sys,glob;r=json.load(open(glob.glob(sys.arg
 @test "plan prints the steps and writes nothing" {
   run rr plan stopper
   [ "$status" -eq 0 ]
-  [ "$output" = $'1\t/todo\t\n2\t/top\t--x\n3\t/stage\t' ]
+  [ "$output" = $'1\t/task\tlist\n2\t/task\ttop --x\n3\t/task\tstage' ]
   [ ! -e "$CCXP_ROUTINES_RUN_DIR" ]
 }
 
@@ -96,7 +96,7 @@ field() { python3 -I -c 'import json,sys,glob;r=json.load(open(glob.glob(sys.arg
 @test "a single failing step with nothing else run rolls up as failed" {
   python3 -I - "$REPO/dev/.routines.yml" <<'PY'
 import sys
-open(sys.argv[1], "a").write('  solo:\n    schedule: {days: daily, at: "00:00", once_per: day}\n    steps: [{skill: "/todo"}]\n')
+open(sys.argv[1], "a").write('  solo:\n    schedule: {days: daily, at: "00:00", once_per: day}\n    steps: [{skill: "/task"}]\n')
 PY
   rr begin solo --key 2026-11-13
   rr step solo 2026-11-13 1 failed "bad"
@@ -206,7 +206,7 @@ PY
 }
 
 @test "every: routine has no retry cap and its attempt counter resets" {
-  printf '  ticker:\n    schedule: {every: 5m}\n    steps: [{skill: "/todo"}]\n' >>"$REPO/dev/.routines.yml"
+  printf '  ticker:\n    schedule: {every: 5m}\n    steps: [{skill: "/task"}]\n' >>"$REPO/dev/.routines.yml"
   for n in 1 2 3 4 5; do
     rr begin ticker --key every >/dev/null
     rr step ticker every 1 failed x >/dev/null

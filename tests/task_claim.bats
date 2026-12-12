@@ -222,7 +222,7 @@ print('ok')
   [ "$(_tc_reclaim_decide Review h:/p 2 99999 2)" = "reclaimable" ]
 }
 
-@test "_tc_reclaim_decide: a NARRATED status (documented /todo convention) is matched like its bare token (T20260925-244717)" {
+@test "_tc_reclaim_decide: a NARRATED status (documented /task convention) is matched like its bare token (T20260925-244717)" {
   # Identical commit_days/pr_days/stale as the bare-token cases above — only
   # the status string gains a narration suffix. Before the fix, the exact
   # `case` match missed every one of these and returned "live" regardless of
@@ -1081,7 +1081,7 @@ CC_B_HUB='cc1-bbbbbbbb:1111111111111111'      # machine B, hub clone
 }
 
 # --- pr-owner head-ref fallback for a task file new in THIS PR (T20260918-404944) --
-# /stage commits queue.md + the new task file in the SAME PR the first time a
+# /task stage commits queue.md + the new task file in the SAME PR the first time a
 # task is staged, so the file legitimately doesn't exist on `main` yet at the
 # moment `/address-pr` drives that very PR. _tc_resolve_task_location (main-only)
 # must still fail closed for this case; the head-ref fallback is a SEPARATE

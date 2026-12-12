@@ -952,7 +952,7 @@ _plan() { _report "$@"; _ap plan "$BATS_TEST_TMPDIR/report.txt"; }
   run grep -n 'autopilot-state.sh hold-report' "$s"; [ "$status" -eq 0 ]
   run grep -n 'autopilot-state.sh holds-check' "$s"; [ "$status" -eq 0 ]
   run grep -n 'autopilot-state.sh prune' "$s"; [ "$status" -eq 0 ]
-  run grep -n 'No `/bottom`, no `queue.md` edit, no housekeeping agent' "$s"; [ "$status" -eq 0 ]
+  run grep -n 'No `/task bottom`, no `queue.md` edit, no housekeeping agent' "$s"; [ "$status" -eq 0 ]
   run grep -n -E 'autopilot-state.sh visit|park refused|BOTTOMED:|HOUSEKEEPING-FAILED' "$s"; [ "$status" -ne 0 ]
   run grep -n -E 'max_visits|parked-list|park after|no-progress visit' "$s"; [ "$status" -ne 0 ]   # retired in T20261124-115593
   run grep -n -E 'needs-human\.sh|autopilot-state\.sh (marked|attention-list|skip|unskip)|skip_ids|--skip-needs-human' "$s"; [ "$status" -ne 0 ]

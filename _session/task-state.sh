@@ -7,7 +7,7 @@
 # (humanlayer/12-factor-agents) surfaced repeatedly while driving
 # T20260629-281129 and its blocker chain this session.
 #
-# Resolution reuses the SAME primitives /stage, /top, and /drive already use
+# Resolution reuses the SAME primitives /task stage, /task top, and /drive already use
 # (DRY, not a parallel resolver): `_taskid/url.sh`'s `taskid-path` for the
 # TODO > PARKING > JOURNAL glob, and `_taskid/in-this-repo.sh`'s
 # `taskid-in-this-repo` for the cross-repo / closed-here diagnostic banner
@@ -21,7 +21,7 @@
 # Blocking-chain depth is intentionally ONE LEVEL, not full recursion: each
 # id referenced by `status:`/`depends_on:`/`related:`/`blocked-by:` (plus its
 # derived dependants, and a legacy `blocks:` line) gets one line
-# of its OWN status, not a walk of ITS blockers too. `/stage`/`/top` already
+# of its OWN status, not a walk of ITS blockers too. `/task stage`/`/task top` already
 # reject chasing transitive chains for the same reason (see their "does NOT
 # chase indirect/transitive blocking" notes) — an unbounded walk risks a
 # cycle and drowns the one-shot query in noise.
@@ -180,7 +180,7 @@ ts_main() {
 
   if [ -z "$file" ]; then
     # Not resolvable by direct glob — surface the same diagnostic banner
-    # /stage and /drive already show (cross-repo sibling-clone hint, or a
+    # /task stage and /drive already show (cross-repo sibling-clone hint, or a
     # distinct "closed here" note). Never fatal: still report branches/PRs.
     taskid-in-this-repo "$id" || true
   else

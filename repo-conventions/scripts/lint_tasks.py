@@ -29,7 +29,7 @@ ALLOWED = REQUIRED | {
     "when", "when-end", "place", "person", "type",
     # autopilot tier (T20261124-345756): 1..4, default 3
     "tier",
-    # runtime (tooling-written: /stage, IPM, /focus)
+    # runtime (tooling-written: /task stage, IPM, /focus)
     "scheduled", "claimed_by", "claimed_role", "claimed_takeover_from", "iteration",
 }
 STATUS_TOKENS = {"open", "design", "in progress", "review",
@@ -557,7 +557,7 @@ def check_blocked_by(ctx, live_ids, done_ids):
 
     Scope is within-board: a `status: Blocked by T<id>` is expected to name a
     task in *this* repo's dev/ tree (the only blocker model the lifecycle and
-    `/todo next` understand). A cross-repo / external dependency should NOT be
+    `/task next` understand). A cross-repo / external dependency should NOT be
     written as `status: Blocked by T<id>` — it would resolve to "not found" —
     use `related:` or prose to record it instead."""
     status = ctx.keys.get("status")

@@ -5,7 +5,7 @@
 #
 # `/repo switch` never changes the working directory. It writes one absolute
 # path to a per-profile state file; backlog and queue lookups (HUD queue cell,
-# /todo list|next, /stage|/top|/bottom dry runs, the ccxp-agent dispatcher) read
+# /task list|next, /task stage|/task top|/task bottom dry runs, the ccxp-agent dispatcher) read
 # it and look at that clone with `git -C <path>` / `<path>/dev/TODO` instead of
 # the session cwd. Nothing here cd's, checks out, fetches or writes into the
 # pointed-at repo; the only write is the pointer file (mode 600, temp + mv).

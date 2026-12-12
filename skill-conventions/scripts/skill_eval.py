@@ -16,7 +16,7 @@ offline — how the grader itself is unit-tested.
 
 evals.json:
   {"skill_name": "todo", "evals": [{
-     "id": "next-picks-top", "prompt": "/todo next",
+     "id": "next-picks-top", "prompt": "/task next",
      "fixture": "fixtures/basic",          # optional, copied as the cwd
      "runs": 3, "max_turns": 15,           # optional
      "allowed_tools": ["Read", "Bash"],    # optional, see DEFAULT_TOOLS

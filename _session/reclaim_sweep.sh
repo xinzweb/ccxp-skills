@@ -6,7 +6,7 @@
 # `claimed_by: <machine>:<working-dir>` line on `main`, which is what lets it
 # survive restarts. The flip side — a claim whose owning CC session has *died*
 # (crash / kill / reboot) is never released. The task stays `status: In
-# Progress`, `claimed_by: <dead session>`, and peer-mode `/todo next`
+# Progress`, `claimed_by: <dead session>`, and peer-mode `/task next`
 # excludes it from every OTHER session, so it silently
 # leaks out of the backlog.
 #
@@ -17,7 +17,7 @@
 # re-pick (seen as "other" + stale from a DIFFERENT clone) and all foreign dead
 # claims; the self-guard below intentionally never frees the running clone's own.
 #
-# On-demand reclaim already exists (`/drive` + `/todo` call `task_claim.sh
+# On-demand reclaim already exists (`/drive` + `/task` call `task_claim.sh
 # reclaimable` when they happen to consider a task), but nothing PROACTIVELY
 # sweeps. This script is that sweep: run once per ccxp Phase-0 tick, it
 # enumerates actively-claimed task files, asks the unit-tested `reclaimable`

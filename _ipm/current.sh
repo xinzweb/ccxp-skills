@@ -3,7 +3,7 @@
 #
 # Several skills locate the active iteration's IPM with a naive
 # `ls -t dev/JOURNAL/*-ipm-weekly.md | head -1`. That idiom mis-selects the
-# pre-IPM staging stub the `/stage` skill writes (named with the *upcoming*
+# pre-IPM staging stub the `/task stage` skill writes (named with the *upcoming*
 # Monday's date, header `**Status**: Pre-IPM staging`), because the stub sorts
 # newest. See T20260604-194697.
 #

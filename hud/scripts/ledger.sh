@@ -1744,7 +1744,7 @@ ledger() {
       warn=$(ledger-read | jq -r --argjson n "$((10#$1))" "$LEDGER_JQ_TASK"'.running[] | select(.job == $n and untasked) | "r\(.job)"' 2>/dev/null) || warn=""
       ledger-update '.running |= map(select(.job != $n))' --argjson n "$((10#$1))" || return 1
       [[ -f "$pf" ]] && unlink "$pf" 2>/dev/null
-      [[ -z "$warn" ]] || echo "ledger: warning: $warn is a repo-changing job that ended without a task id; file one with /new-task and drive it, or pass --no-task \"<reason>\" (see agent-pairing/task-per-job.md)" >&2
+      [[ -z "$warn" ]] || echo "ledger: warning: $warn is a repo-changing job that ended without a task id; file one with /task new and drive it, or pass --no-task \"<reason>\" (see agent-pairing/task-per-job.md)" >&2
       return 0 ;;
     job)
       case "${1:-}" in

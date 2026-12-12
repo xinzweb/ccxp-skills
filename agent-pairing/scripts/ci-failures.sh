@@ -94,7 +94,7 @@ function cf-prompt() {
 CI failure job for run ${id}${wf:+ (workflow ${wf})}${url:+ ${url}}. Put the run id ${id} in the job title and this context file.
 Owner's standing rule: "if you detect the CI failure, ... immediately started investigation and create new task, top it, and drive it right away." Do not ask first.
 1. Run /rca ${id}. If it classifies the failure infra-flaky and the re-run is green, that is the investigation: no new task.
-2. Otherwise file a task with /new-task (title names the workflow and the root cause), /top it, then /drive it to completion (merge only through /address-pr, plain --rebase, never --admin).
+2. Otherwise file a task with /task new (title names the workflow and the root cause), /task top it, then /drive it to completion (merge only through /address-pr, plain --rebase, never --admin).
    Evidence line: before filing the task or opening any fix, quote the failing job, step and the first meaningful error from the run log (a few lines, with the commit SHA) in the task body; /rca's Evidence-required rule applies. If the log is gone or the cause cannot be proven, say Unconfirmed and file the instrumentation task /rca describes: the investigation and the task still start at once, the evidence line is never a reason to wait or to ask.
    Per-run cap: at most ${fixcap} fix PRs for run ${id}. After that stop with NEEDS INPUT, giving the PRs tried and the log lines each fix assumed, so the owner sees it.
 3. If the run has an alert in #slack-automation-alerts, use /labrun-rca instead of a bare /rca (one path); the RCA is one reply in the thread with no secrets or customer names.

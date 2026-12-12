@@ -6,7 +6,7 @@
 # The peer-mode lock (_session/task_claim.sh, build-pipeline-repo
 # T20260611-104067) is heartbeat-free by design, so a claim whose owning
 # session died is never released on its own — this sweep is the proactive
-# backstop (on-demand reclaim in /todo next covers the pick path).
+# backstop (on-demand reclaim in /task next covers the pick path).
 #
 # Detects first (read-only, via _session/reclaim_sweep.sh with no --apply) so
 # a clean board is a no-op: nothing branched, nothing committed. Only when

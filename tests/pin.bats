@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# Tests for pin/scripts/pin.sh (T20261212-183657): `/pin` and `/top --hub` edit dev/HUB.md
+# Tests for pin/scripts/pin.sh (T20261212-183657): `/pin` and `/task top --hub` edit dev/HUB.md
 # in a fresh clone of the hub and open a PR. Hermetic: the "hub" is a local bare repo,
 # the PR step is a stub, nothing leaves the temp dir.
 
