@@ -1,5 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
+import { formatKpiDuration, kpiVariants } from './model'
 import { ALL_FIELDS, DEFAULTS, borderOf, ciFromAnswer, cleanAnswer, configPaths, heartbeatPath, mergeConfig, parseCi, parseConfigText, parseIssues, withConfig, withEnabled } from './config'
 import { FILL_BG, FILL_COLORS, charWidth, displayWidth, fillRow, fillStyleFor, fitSegs, stripAnsi, truncateDisplay } from './fill'
 import { findTopic, helpText, parseHelp } from './help'
@@ -1937,6 +1938,7 @@ const SUPERSET_MARK: Record<string, RegExp> = {
   queue: /queue \d+ = /,
   nightly: /nightly [-+.]{7}.*last 30 days: \d+ green ✓ \/ \d+ red ✗/,
   issues: /issues \d+ open \| \d+ not delivered \| max open \d+ in 180 days/,
+  kpi: /CI 6\/7 · SUP 4 open · TTFR 1\.2d! · TTR 5d/,
   bus: /bus 2 unread notes · newest from home/,
   ci: /CI \(/,
   rate: /\d+% left · .*reset (\d{4}-\d\d-\d\d )?\d\d:\d\d/,
@@ -1957,6 +1959,7 @@ test('details is a superset of the band: every band cell has a details counterpa
     queue: AP_Q,
     nightly: { red: 14, green: 16, strip: '+-++.-+' },
     rca: { total: 5, done: 3, unhandled: 1, items: [] },
+    kpi: { at: 1, ciGreen: 6, backlog: 4, ttfrH: 28.8, ttrH: 120 },
     issues: { open: 12, undelivered: 7, hwm: { d180: 18, d30: 15, d7: 12 } },
     bus: { unread: 2, from: 'home' },
     plugin: PLUGIN_NEW,
@@ -2551,4 +2554,40 @@ test('rca details: one RCA row per alert (run, workflow, state, age), red past t
   expect(l2.some(l => l.includes('+3 more'))).toBe(true)
   const none = detailRows(withHelper({ rca: RCA({ items: [] }) }) as any, NOCI, 140, DETAIL_NOW).map(r => r.map(x => x.text).join(''))
   expect(none.some(l => l.startsWith('RCA '))).toBe(false)
+})
+
+test('kpi cell: durations, targets, skipped values, absence and shrinking', async () => {
+  const k = { at: 1, ciGreen: 6, backlog: 4, ttfrH: 20, ttrH: 120 }
+  const band = (kpi: any, w = 200, cfg: any = NOCI) => text(bandRows(withHelper({ kpi }) as any, cfg, w))
+  expect(band(k)).toContain('CI 6/7 · SUP 4 open · TTFR 20h · TTR 5d')
+  expect(formatKpiDuration(28.8)).toBe('1.2d')
+  expect(formatKpiDuration(24)).toBe('1d')
+  expect(formatKpiDuration(23.96)).toBe('24h')
+  expect(formatKpiDuration(5.5)).toBe('5.5h')
+  // a missed target is marked (readable without colour) and drawn in the warning colour; TTR has none
+  const miss = bandRows(withHelper({ kpi: { ...k, ciGreen: 5, ttfrH: 28.8 } }) as any, NOCI, 200).flat()
+  expect(miss.find(x => x.text === 'CI 5/7!')!.color).toBe('warning')
+  expect(miss.find(x => x.text === 'TTFR 1.2d!')!.color).toBe('warning')
+  expect(miss.find(x => x.text === 'TTR 5d')!.color).toBeUndefined()
+  const ok = bandRows(withHelper({ kpi: { ...k, ttfrH: 24 } }) as any, NOCI, 200).flat()
+  expect(ok.find(x => x.text === 'CI 6/7')!.color).toBeUndefined()
+  expect(ok.find(x => x.text === 'TTFR 1d')!.color).toBeUndefined()
+  // a missing value is skipped, odd ones too; no usable value means no cell
+  expect(band({ at: 1, backlog: 2, ttrH: 3 })).toContain('SUP 2 open · TTR 3h')
+  expect(band({ at: 1, ciGreen: undefined })).not.toMatch(/CI \d|SUP|TTFR/)
+  expect(band(null)).not.toMatch(/CI \d|SUP|TTFR/)
+  expect(band({ at: 1 })).not.toMatch(/CI \d|SUP|TTFR/)
+  expect(text(bandRows(withHelper({ kpi: k }) as any, { ...NOCI, fields: ['repo'] }, 200))).not.toContain('SUP 4')
+  expect(DEFAULTS.fields).toContain('kpi')
+  // narrower: the cell steps down, shortest first form is the CI value
+  expect(kpiVariants({ at: 1, ciGreen: 6, backlog: 4, ttfrH: 20, ttrH: 120 }).map(v => v.map(s => s.text).join(''))).toEqual([
+    'CI 6/7 · SUP 4 open · TTFR 20h · TTR 5d', 'CI 6/7 · SUP 4 · TTFR 20h', 'CI 6/7 · SUP 4', 'CI 6/7'])
+})
+
+test('kpi: parseHelper keeps only finite non-negative numbers and drops a helper with no usable value', async () => {
+  const p = (kpi: unknown) => parseHelper(JSON.stringify({ branch: 'main', kpi }))!.kpi
+  expect(p({ at: 5, ci_green: 6, backlog: 4, ttfr_h: 28.8, ttr_h: 120 })).toEqual({ at: 5, ciGreen: 6, backlog: 4, ttfrH: 28.8, ttrH: 120 })
+  expect(p({ at: 5, ci_green: 'x', backlog: -1, ttfr_h: null, ttr_h: 3 })).toEqual({ at: 5, ttrH: 3 })
+  expect(p({ at: 5, ci_green: 'x' })).toBeNull()
+  for (const bad of [null, [], 'str', 7, undefined]) expect(p(bad)).toBeNull()
 })

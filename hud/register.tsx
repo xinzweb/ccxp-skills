@@ -423,6 +423,8 @@ export const register: Register = on => {
           HUD_NIGHTLY_REPO: await read(() => $.env.get('HUD_NIGHTLY_REPO')),
           HUD_NIGHTLY_WORKFLOW: await read(() => $.env.get('HUD_NIGHTLY_WORKFLOW')),
           HUD_NIGHTLY_TTL: await read(() => $.env.get('HUD_NIGHTLY_TTL')),
+          HUD_KPI_DIR: await read(() => $.env.get('HUD_KPI_DIR')),
+          HUD_KPI_OFF: await read(() => $.env.get('HUD_KPI_OFF')),
           HUD_ISSUES_STATE_DIR: await read(() => $.env.get('HUD_ISSUES_STATE_DIR')),
           HUD_ISSUES_TTL: await read(() => $.env.get('HUD_ISSUES_TTL')),
           HUD_QUEUE_STATE_DIR: await read(() => $.env.get('HUD_QUEUE_STATE_DIR')),

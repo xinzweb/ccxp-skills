@@ -55,7 +55,7 @@ function rt-config() {
     return 1
   fi
   CCXP_PROFILE_DIR="${CCXP_PROFILE_DIR:-}" python3 -I "$_RT_DIR/routine-config.py" --default "$_RT_DIR/../routines.default.yml" \
-    ${tracked:+--tracked "$tracked"} ${profile:+--profile "$profile"} "$mode" "$@"
+    ${tracked:+--tracked "$tracked"} ${profile:+--profile "$profile"} ${repo_top:+--repo-skills "$repo_top/.claude/skills"} "$mode" "$@"
 }
 
 # the marker dir of a row's scope

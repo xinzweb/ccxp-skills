@@ -202,3 +202,23 @@ check() { printf '%s\n' "$1" >"$REPO/dev/.routines.yml"; run --separate-stderr b
   run python3 -I "$REPO_ROOT/agent-pairing/scripts/routine-config.py" --default
   [ "$status" -eq 2 ]
 }
+
+@test "a repo skill under <repo>/.claude/skills/<name>/SKILL.md is a known step" {
+  check $'routines:\n  r:\n    steps: [{skill: "/ops-kpi"}]'
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"unknown skill '/ops-kpi'"* ]]
+  mkdir -p "$REPO/.claude/skills/ops-kpi"
+  : >"$REPO/.claude/skills/ops-kpi/SKILL.md"
+  check $'routines:\n  r:\n    steps: [{skill: "/ops-kpi"}, {skill: "rca"}]'
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "a repo skill lookup never leaves the skills dir (no path names, no SKILL.md-less dir)" {
+  mkdir -p "$REPO/.claude/skills/empty" "$REPO/.claude/other"
+  : >"$REPO/.claude/other/SKILL.md"
+  check $'routines:\n  r:\n    steps: [{skill: "../other"}]'
+  [ "$status" -ne 0 ]
+  check $'routines:\n  r:\n    steps: [{skill: "empty"}]'
+  [ "$status" -ne 0 ]
+}

@@ -2,7 +2,7 @@
 // contract must be self-contained, so the shared shapes are defined here and the
 // module's files import them from '../types'.
 
-export type Field = 'repo' | 'branch' | 'task' | 'ap' | 'ctx' | 'jobs' | 'ci' | 'rate' | 'lastat' | 'ver' | 'queue' | 'nightly' | 'rca' | 'issues' | 'bus'
+export type Field = 'repo' | 'branch' | 'task' | 'ap' | 'ctx' | 'jobs' | 'ci' | 'rate' | 'lastat' | 'ver' | 'queue' | 'nightly' | 'rca' | 'issues' | 'kpi' | 'bus'
 
 /** Which CI run the band shows; unset (undefined) means no CI segment. */
 export type CiConfig = {
@@ -177,6 +177,20 @@ export type Nightly = {
   strip: string
 }
 
+/** Ops KPIs (hud-kpi.sh): a fresh `ccxp-kpi/<repo>.json`; every value is optional, at least one is present. */
+export type Kpi = {
+  /** generated_at of the file, epoch seconds. */
+  at: number
+  /** ci.green_of_7: green nightly days of the last 7. */
+  ciGreen?: number
+  /** support.backlog: open support issues. */
+  backlog?: number
+  /** support.ttfr.p90_hours: time to first response, 90th percentile, in hours. */
+  ttfrH?: number
+  /** support.ttr.median_hours: time to resolution, median, in hours. */
+  ttrH?: number
+}
+
 /** RCA state of one Slack failure alert (alerts-due.sh record). */
 export type RcaState = 'reported' | 'running' | 'done' | 'unhandled'
 
@@ -287,6 +301,8 @@ export type HelperData = {
   ci: Ci | null
   /** Nightly last-7-days strip and 30-day green and red day counts (cached by the helper), null when unknown. */
   nightly: Nightly | null
+  /** Ops KPIs from the repo's KPI file; null when the file is missing, unreadable or older than 2 days. */
+  kpi: Kpi | null
   /** RCA progress of the Slack failure alerts (local alert-state file); null when there is nothing to show. */
   rca: Rca | null
   /** Customer-issue stats; null when not configured or unknown. */
