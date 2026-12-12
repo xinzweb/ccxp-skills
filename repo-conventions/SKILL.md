@@ -123,7 +123,7 @@ reach a public repo (T20260919-231319) — two independent signal classes:
   the task/journal-authoring channel the two real leak incidents both came through.
 - `--fix` substitutes any denylist hit that carries a mapped placeholder; a hit with no mapping
   (or any structural hit) still fails even under `--fix` — nothing safe to substitute — which is
-  what gives `/task migrate` (see that skill) its genericize-or-refuse behavior on its
+  what gives `/task migrate` (see that verb) its genericize-or-refuse behavior on its
   `--dry-run` staged copy.
 
 ### Authoring a skill
