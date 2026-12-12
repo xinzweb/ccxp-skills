@@ -17,3 +17,8 @@ The persona keeps every rule a job prompt must carry to be safe without this doc
 - `general-purpose` by default; `Explore` for read-only searches; `Plan` for design work; `fork` when the request builds on earlier conversation (it inherits your context).
 - `Explore` and `Plan` skip CLAUDE.md, so use `general-purpose` when the repo's rules matter.
 - Default job model is `sonnet` unless the user says otherwise.
+
+## Merge-gate paragraph
+
+- `bash agent-pairing/scripts/job-gates.sh [--repo <owner/repo>] [--task <T-id>] [--authz "<owner's quote>"]` prints the standard merge-gate and authorization paragraph (d101); paste its output into a job prompt instead of retyping it.
+- `autopilot-state.sh dispatch-prompt` and `ci-failures.sh prompt` already call it; edit the wording only in the script.

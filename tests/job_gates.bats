@@ -1,0 +1,39 @@
+#!/usr/bin/env bats
+# Tests for agent-pairing/scripts/job-gates.sh and its callers (T20261124-290097).
+
+load test_helper
+JG="$REPO_ROOT/agent-pairing/scripts/job-gates.sh"
+
+@test "print names every gate" {
+  run bash "$JG"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"fresh independent review"* ]]
+  [[ "$output" == *"ALL required checks finished"* ]]
+  [[ "$output" == *"never merge while any check is pending"* ]]
+  [[ "$output" == *'gh pr merge --rebase'* ]]
+  [[ "$output" == *'never `--admin`'* ]]
+  [[ "$output" == *'`--auto`'* ]]
+  [[ "$output" == *"separate task-close PR"* ]]
+  [[ "$output" == *"only where the user authorized it"* ]]
+}
+
+@test "repo, task and authz options are quoted into the paragraph; print subcommand is optional" {
+  run bash "$JG" print --repo o/r --task T1 --authz '"merge ok"'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Authorization in o/r for T1: \"merge ok\""* ]]
+  [ "$(wc -l <<<"$output")" -eq 1 ]
+}
+
+@test "bad option is a usage error" {
+  run bash "$JG" --nope
+  [ "$status" -eq 2 ]
+}
+
+@test "dispatch-prompt and ci-failures prompt carry the shared paragraph" {
+  gates="$(bash "$JG" | cut -c1-200)"
+  run bash "$REPO_ROOT/autopilot/scripts/autopilot-state.sh" dispatch-prompt /tmp/c T1
+  [[ "$output" == *"$gates"* ]]
+  [[ "$output" == *"standing autopilot rule"* ]]
+  run bash "$REPO_ROOT/agent-pairing/scripts/ci-failures.sh" prompt 7
+  [[ "$output" == *"$gates"* ]]
+}

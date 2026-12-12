@@ -1,10 +1,13 @@
 ---
-status: Open
+status: Done
 estimation: 1
 source: owner request 2026-11-24 (job 1524), epic E4
 related: [T20261121-412600]
 description: Script that prints the standard merge-gate and authorization paragraph so job prompts and autopilot cycle prompts stop re-typing it
 type: chore
+claimed_by:
+claimed_role:
+scheduled: 2026-12-07
 ---
 
 # T20261124-290097: Shared job-prompt snippet for the merge gates (d101)
@@ -21,3 +24,17 @@ type: chore
 ## Done criteria
 
 - Script and bats test merged; autopilot and persona use it instead of a typed paragraph.
+
+## Closed (2026-12-11)
+
+- Shipped: `agent-pairing/scripts/job-gates.sh` prints the d101 merge-gate and authorization paragraph (`--repo`, `--task`, `--authz`); tests in `tests/job_gates.bats`.
+- Callers: `autopilot-state.sh dispatch-prompt` (template placeholder `__GATES__`) and `ci-failures.sh prompt` use it; the persona's job-prompt line and `agent-pairing/job-prompt.md` point at it.
+- Verified: `bats tests/job_gates.bats tests/ci_failures.bats tests/autopilot_state.bats tests/agent_pairing.bats` all pass.
+- Note: claim and implementation landed in one PR (autopilot dispatch holds the task).
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no — tests written with the script in one pass
+- Verification (`ccxp-skills:verification-before-completion`): yes — related bats run
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no — didn't get stuck
+- Receiving code review (`superpowers:receiving-code-review`): n/a

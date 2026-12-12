@@ -75,6 +75,7 @@ Owner's standing rule: "if you detect the CI failure, ... immediately started in
 1. Run /rca ${id}. If it classifies the failure infra-flaky and the re-run is green, that is the investigation: no new task.
 2. Otherwise file a task with /new-task (title names the workflow and the root cause), /top it, then /drive it to completion (merge only through /address-pr, plain --rebase, never --admin).
 3. If the run has an alert in #slack-automation-alerts, use /labrun-rca instead of a bare /rca (one path); the RCA is one reply in the thread with no secrets or customer names.
+$(bash "$(dirname "${BASH_SOURCE[0]}")/job-gates.sh" --authz "owner's standing rule for CI-failure jobs: investigate, file and drive a task, merge only through /address-pr for PRs the owner's account authored")
 Stops: never publish, promote, tag or release, and never re-run a release or publish workflow (only nightly-style test runs may be re-run). Expired credentials or owner-account needs: stop with NEEDS INPUT. Never use the autopilot dispatch clone. Do not use Workflow or ScheduleWakeup.
 TXT
 }
