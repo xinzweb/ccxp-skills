@@ -52,7 +52,6 @@ reprioritize.
 - [T20261210-153806](T20261210-153806-hud-limit-row-and-drop-stats.md): HUD limit row (runout, reset) and drop old stats and next-loop info
 - [T20261210-233012](T20261210-233012-persona-line-flaky-tests.md): Persona docs PR, one line on flaky tests
 - [T20261210-423026](T20261210-423026-meeting-agendas-short-topic-level.md): Meeting agenda rule (d107), decide where it lives
-- [T20261124-607534](T20261124-607534-retro-distill-pipeline-enforced-by.md): Retro distill pipeline: decisions to persona to skill to script
 - [T20261211-147747](T20261211-147747-support-p2-owner-decisions-q1-q2-q4-q5-q6-q11.md): owner decisions for support P2 reporter (Q1, Q2, Q4, Q5, Q6, Q11)
 - [T20261211-255564](T20261211-255564-worktree-lifecycle-convention-and-sweep.md): Worktree lifecycle convention and stale-worktree sweep
 - [T20261211-135837](T20261211-135837-dispatcher-lesson-capture-trigger.md): Dispatcher lesson capture trigger and promote step
