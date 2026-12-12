@@ -42,6 +42,16 @@ Prints the absolute path to `~/.claude/projects/<encoded-cwd>/memory`, or
 exits 1 if this clone has never accumulated memory — in that case, report
 "no memory to review" and stop.
 
+### 1b. Lint the memory directory
+
+```bash
+bash <skills-root>/memory-to-skill/scripts/memory-lint.sh --memory-dir "<dir from step 1>"
+```
+
+Report only, never edits: `CAP` (memory files over 100 lines / 5 KB in total), `MISSING`/`BADDATE`/`OVERDUE` (`verify_by:` absent, malformed, or before today) and `SECRET` (credential-looking text, location only, never shown). Treat each finding as input to step 3. An `OVERDUE` memory is a re-check candidate: re-verify it, then either delete it or push `verify_by` forward.
+
+Every memory file this skill writes or edits carries a `verify_by: YYYY-MM-DD` line in its frontmatter (default: 90 days out; sooner for a fast-moving fact).
+
 ### 2. Read every memory
 
 Read that directory's `MEMORY.md` for the index, then read each linked
