@@ -67,7 +67,7 @@ If neither is available — you have a hypothesis ("probably a network glitch") 
 
 ### 3.5 Check for an existing open task
 
-Only when step 3 matched a KB entry, Confirmed (else step 6). Determination only — `/top` runs in step 6:
+Only when step 3 matched a KB entry, Confirmed (else step 6). Determination only — `/task top` runs in step 6:
 
 - No `task:` on the entry → step 6 as normal.
 - Resolves in `dev/TODO/` → open. Note "T<id>: re-top" as the Action item.
@@ -132,9 +132,9 @@ bash <skills-root>/rca/scripts/action-plan.sh --class <our-code|upstream|configu
 
 `--recent` (transient; optional with `--kb-task-open`) = occurrences in the last 7 days; `--retry-result` is infrastructure only. One action per line, in order: `RETRY`, `TOP`, `TASK kind=fix|instrument`, `PROMOTE`, `NOTE`; the `IF_RETRY_FAILS` prefix = only after the retry failed. Exit 2 = bad inputs: fix them, never guess a plan.
 
-If 3.5 flagged an open task: invoke `/top <id>` here instead of any task-creation gate below (Infrastructure's retry still always runs; Transient's 3+ check no longer applies).
+If 3.5 flagged an open task: invoke `/task top <id>` here instead of any task-creation gate below (Infrastructure's retry still always runs; Transient's 3+ check no longer applies).
 
-**If classification is Unconfirmed** (step 3): always create a task, regardless of category — this is additive to that category's own action below, not a replacement for it (e.g. an Unconfirmed Infrastructure failure still gets retried first per that path; the instrumentation task is filed either way, retry outcome aside). The task's action item is adding the instrumentation/logging needed to make the next occurrence provable — not "fix the bug," since the bug isn't diagnosed yet. Apply the same `/top` promote + `scheduled:` stamp as below.
+**If classification is Unconfirmed** (step 3): always create a task, regardless of category — this is additive to that category's own action below, not a replacement for it (e.g. an Unconfirmed Infrastructure failure still gets retried first per that path; the instrumentation task is filed either way, retry outcome aside). The task's action item is adding the instrumentation/logging needed to make the next occurrence provable — not "fix the bug," since the bug isn't diagnosed yet. Apply the same `/task top` promote + `scheduled:` stamp as below.
 
 If classification is **Our code**, **Upstream**, or **Configuration**:
 
@@ -145,7 +145,7 @@ If classification is **Our code**, **Upstream**, or **Configuration**:
    ```
 
 2. Create `dev/TODO/<id>-<slug>.md` with the RCA findings
-3. **Promote the new task to the front of the queue** (red-pipeline rule): `/top <id>` (or `/stage` when it must sit behind a blocker). Mid-week additions no longer edit the IPM file; `dev/TODO/queue.md` is the single priority order.
+3. **Promote the new task to the front of the queue** (red-pipeline rule): `/task top <id>` (or `/task stage` when it must sit behind a blocker). Mid-week additions no longer edit the IPM file; `dev/TODO/queue.md` is the single priority order.
 
 4. **Stamp `scheduled:` on the new task file** so its iteration mapping matches the current iteration (without this it's mapped to no board iteration). The shared helper resolves the Monday token-free (committed IPM → Project API → next Monday) and writes it update-forward-only:
 
@@ -158,13 +158,13 @@ If classification is **Our code**, **Upstream**, or **Configuration**:
 If classification is **Transient**:
 
 - Check if it's happened 3+ times in the last week
-- If yes: create task (pattern indicates a real problem) — and apply the same `/top` promote + `scheduled:` stamp (steps 3–4 above)
+- If yes: create task (pattern indicates a real problem) — and apply the same `/task top` promote + `scheduled:` stamp (steps 3–4 above)
 - If no: note it, no task needed
 
 If classification is **Infrastructure**:
 
 - Retry the run: `bash <skills-root>/_gh/gh.sh run rerun <run-id> --failed`
-- If retry also fails: create task — and apply `/top` promote + `scheduled:` stamp (steps 3–4 above)
+- If retry also fails: create task — and apply `/task top` promote + `scheduled:` stamp (steps 3–4 above)
 
 ### 7. Update the local knowledge base
 
@@ -172,7 +172,7 @@ If the classification is **Confirmed** (step 3 verified it with a concrete comma
 
 - No existing entry matches: append one to `dev/known-failures.md` (create it, with a short header, if it doesn't exist — repo-local, not part of this skill). Record: the grep-able signature, root cause, verify command that confirmed it, false positives ruled out, the run URL, `task:` (step 6's ID, if filed), and today as "last confirmed."
 - If an existing entry's signature matched but its stated cause turned out wrong or incomplete this time (e.g. a `403`'s cause drifting across reproductions): correct that entry in place — don't add a duplicate. Bump "last confirmed" and note the correction.
-- Entry existed, cause still holds: bump "last confirmed"; sync `task:` too — write it if step 6 just filed the entry's first task (e.g. Transient at 3 occurrences), update it if the old task closed and a replacement was filed, else leave it (step 6 ran `/top`).
+- Entry existed, cause still holds: bump "last confirmed"; sync `task:` too — write it if step 6 just filed the entry's first task (e.g. Transient at 3 occurrences), update it if the old task closed and a replacement was filed, else leave it (step 6 ran `/task top`).
 
 Skip this step entirely if the classification is Unconfirmed — there's nothing confirmed yet to record.
 

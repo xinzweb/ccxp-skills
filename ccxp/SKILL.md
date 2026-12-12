@@ -6,7 +6,7 @@ argument-hint: "[task-id]"
 
 Claude Code Extreme Programming: the master skill that orchestrates daily engineering work following XP best practices. Starts with a daily standup (review yesterday, check progress against the week's IPM commit if one exists, plan today), focused work via `/drive`, and a weekly retrospective on Fridays.
 
-**The Monday Iteration Planning Meeting is a separate, opt-in ritual, not something this orchestrator auto-triggers**. The day-to-day planning loop is continuous `/todo next` + `/drive` pulling straight off `dev/TODO/queue.md`'s existing priority order. A repo that wants an explicit weekly iteration commit invokes `/ipm` directly, any day — see `ipm/SKILL.md`. (`/ccxp` still never invokes it itself; the ccxp-agent persona dispatches the standup, the Monday IPM and the Friday retro as separate jobs, see `agent-pairing/rituals.md`.)
+**The Monday Iteration Planning Meeting is a separate, opt-in ritual, not something this orchestrator auto-triggers**. The day-to-day planning loop is continuous `/task next` + `/drive` pulling straight off `dev/TODO/queue.md`'s existing priority order. A repo that wants an explicit weekly iteration commit invokes `/ipm` directly, any day — see `ipm/SKILL.md`. (`/ccxp` still never invokes it itself; the ccxp-agent persona dispatches the standup, the Monday IPM and the Friday retro as separate jobs, see `agent-pairing/rituals.md`.)
 
 ## Argument
 
@@ -42,7 +42,7 @@ skill/argument surface.
 
 | XP Practice | How ccxp applies it |
 |-------------|---------------------|
-| Planning game | Day-to-day: `/todo next` + `/drive` pull straight off `dev/TODO/queue.md`'s priority order — no ceremony required. Optional, ad hoc: `/ipm` (invoked directly, not cron-triggered) budget-cuts whatever's design-ready → ipm-weekly.md, fed by the pre-IPM design pass (`/ipm` step 3, run as `/iterate` per candidate) and **continuous pre-IPM staging** via `/stage` (candidates accrue all week under `## Candidates`, IPM folds them in) |
+| Planning game | Day-to-day: `/task next` + `/drive` pull straight off `dev/TODO/queue.md`'s priority order — no ceremony required. Optional, ad hoc: `/ipm` (invoked directly, not cron-triggered) budget-cuts whatever's design-ready → ipm-weekly.md, fed by the pre-IPM design pass (`/ipm` step 3, run as `/iterate` per candidate) and **continuous pre-IPM staging** via `/task stage` (candidates accrue all week under `## Candidates`, IPM folds them in) |
 | Small releases | Continuous PR flow — ship small, ship often |
 | Simple design | KISS principle from `dev/guidelines.md` |
 | Testing | TDD — test plan before code, `bats tests/` before push |
@@ -101,7 +101,7 @@ bash <skills-root>/ccxp/scripts/prune-drive-threads.sh
 Idempotent — a no-op on a clean file; a malformed file is left untouched (non-zero exit). Age is measured from `resolved_at`, falling back to `sent_at`; the work is done by `_threads/threads.sh prune`. Unresolved escalations and recently-resolved ones are always kept; the Slack channel (the standup channel) remains the canonical archive of historical escalations, so this file is only `/drive`'s working index, not a long-term record.
 
 - **3. Dead task-claim reclaim sweep.** The peer-mode lock (`_session/task_claim.sh`) is **heartbeat-free by design** — a `claimed_by:` line on `main` is what lets a claim survive restarts, but a claim whose owning CC session *died* (crash / kill / reboot) is never released.
-- The task stays `status: In Progress`, `claimed_by: <dead session>`, and peer-mode `/todo next` excludes it from every *other* session, so it silently leaks out of the backlog (this is the orphaned-claim cause behind the recurring "PR stranded under a stale owner" escalations).
+- The task stays `status: In Progress`, `claimed_by: <dead session>`, and peer-mode `/task next` excludes it from every *other* session, so it silently leaks out of the backlog (this is the orphaned-claim cause behind the recurring "PR stranded under a stale owner" escalations).
 - On-demand reclaim covers the pick path; this sweep is the proactive backstop. Run it once per tick (active by default with peer mode; no-op only on the `CCXP_PEER_MODE=0` opt-out — symmetric with the lock):
 
 ```bash
@@ -125,7 +125,7 @@ bash <skills-root>/ccxp/scripts/reclaim-sweep-pr.sh
 bash <skills-root>/_session/claim_gap.sh
 ```
 
-- **Only `In Progress` is flagged — `Design`/`Review` + empty `claimed_by` is NOT a gap** (corrected 2026-08-09, after this detector re-Slacked the same 7-task list every tick for a day, half of them genuinely misclassified): an abandoned-but-real design/review is the normal resting state of an unclaimed backlog item — `/todo next`'s peer-claim filter only skips a task when `claimed_by` is *non-empty*, so nothing is actually invisible to claim-based coordination there.
+- **Only `In Progress` is flagged — `Design`/`Review` + empty `claimed_by` is NOT a gap** (corrected 2026-08-09, after this detector re-Slacked the same 7-task list every tick for a day, half of them genuinely misclassified): an abandoned-but-real design/review is the normal resting state of an unclaimed backlog item — `/task next`'s peer-claim filter only skips a task when `claimed_by` is *non-empty*, so nothing is actually invisible to claim-based coordination there.
 - Verified live: 3 of a previously-flagged set of 4 `Design`-status tasks had simply never been claimed at all (`claimed_by` empty since their seed-migration commit, untouched since) — flagging those was the bug, not a symptom of one.
 - `In Progress` is different: a task mid-implementation with no claimant means someone flipped status without acquiring the lock, which IS a real coordination gap.
 
@@ -160,7 +160,7 @@ Still yours: item 5b, reading the files it names (`journal_yesterday`, `previous
    - **Disregard any prior daily-summary note claiming "MCP can't see the channel" / "can't re-read replies from a fresh session" — that was a wrong conclusion from using the public-only search; overwrite it.** A reply preempts: split a batched standup reply into per-task directives, treat each as resolving that blocker, and file any new scope it raises as follow-up tasks.
 
 6. **Previous ccxp summary**: Read the most recent `dev/JOURNAL/*-daily-summary.md` for continuity (for continuity only — never let a prior note about Slack-unreadability suppress step 5b)
-7. **Current weekly focus**: Read the current committed IPM — `IPM_FILE=$(bash <skills-root>/_ipm/current.sh)` (staging-aware: skips the future-dated pre-IPM staging stub `/stage` writes). If `$IPM_FILE` is empty, no IPM commit exists yet — note "No active IPM commit (IPM is opt-in — invoke `/ipm` directly if this repo wants one)" and skip the progress block in 1.2.
+7. **Current weekly focus**: Read the current committed IPM — `IPM_FILE=$(bash <skills-root>/_ipm/current.sh)` (staging-aware: skips the future-dated pre-IPM staging stub `/task stage` writes). If `$IPM_FILE` is empty, no IPM commit exists yet — note "No active IPM commit (IPM is opt-in — invoke `/ipm` directly if this repo wants one)" and skip the progress block in 1.2.
 
 #### 1.1a Cheap-hold short-circuit (Option C)
 
@@ -173,7 +173,7 @@ Still yours: item 5b, reading the files it names (`journal_yesterday`, `previous
 - **No new maintainer reply** — `/slack-check-reply all` (step 1.1#5b, already run — *mandatory, never skipped*) returned nothing actionable.
 - **Nightly all-green** — a cheap peek (`gh run list --branch main --created ">=<last-tick>"`, conclusions only — *not* a full Phase-1.5 RCA) shows no new `failure`.
 - **No drainable PR** — Phase 0 (`/address-pr`) already exited non-actionable (every open PR `owned:`/draft/blocked, nothing `mine`/`free`/`untracked` + mergeable).
-- **No clean autonomous leg** — `/todo next` yields nothing workable: its top candidates are all peer-owned / external-blocked. This is the **genuine-gate** determination from Phase 3 ("VPN and the Workflow tool are tools, not walls"), **not** the reflexive "all gated" bail — each candidate maps to a concrete gate.
+- **No clean autonomous leg** — `/task next` yields nothing workable: its top candidates are all peer-owned / external-blocked. This is the **genuine-gate** determination from Phase 3 ("VPN and the Workflow tool are tools, not walls"), **not** the reflexive "all gated" bail — each candidate maps to a concrete gate.
 - **Not a Friday tick** — retro (2b) always runs the full ritual regardless of gating. Monday carries no special exemption anymore — the IPM (2a) is opt-in and no longer auto-invoked (see Phase 2a), so a cheap hold can fire on a Monday tick the same as any other weekday.
 
 **Decide with the script, not by eye.** Feed it the four counts from the checks above (an input you did not obtain: omit the flag — a check that did not run never justifies a hold); it prints `DECISION=hold|full` + `REASONS=` (the Friday test is built in, in the cron's `America/Chicago` frame):
@@ -324,7 +324,7 @@ For each flagged PR, record: PR number, title, and the one-line reason it's flag
 
 #### 1.2b Compute top 5 next
 
-Run the `/todo next` logic (same walk that skill documents: queue order top-to-bottom, skipping blocked / peer-claimed / lint-frozen candidates) to get the top 5 actionable tasks. This is the same computation `/ipm` step 2 does when it's invoked — reuse it here for the daily glance; this call **reports only, commits nothing**.
+Run the `/task next` logic (same walk that skill documents: queue order top-to-bottom, skipping blocked / peer-claimed / lint-frozen candidates) to get the top 5 actionable tasks. This is the same computation `/ipm` step 2 does when it's invoked — reuse it here for the daily glance; this call **reports only, commits nothing**.
 
 - **Peer mode (the default; opt out with `CCXP_PEER_MODE=0`):** ccxp runs as a **parallel peer** alongside interactive sessions (even ones sharing GitHub state), coordinated by the durable `claimed_by:` task-claim lock on `main` (`_session/task_claim.sh`).
 - In that mode ccxp does **not** globally HOLD focused work just because an interactive session is alive — it runs `/drive`, which claims its task before working, so two sessions pick up *different* tickets and never race.
@@ -344,7 +344,7 @@ Judgment keys (full schema in the script header; all optional except `top5`):
 - `resolved[{pr,text}]` — one **highlight** per merged PR, not just a number/title: `"<…|Tid> — what it does or fixes, and why it mattered, one line"` (the renderer appends `(PR #N)`). Draw it from the task's `## Closed` section when the task/journal entry resolves (richer than a PR title); a PR with no entry falls back to its title.
 - `nightly_failures[{run,classification,task_link,task_id}]` — one per failed run in `.nightly.failures` (from 1.2.2's recorded lines); a missing one is an error (exit 4), not a guess. `alert_replies{posted,no_alert,already}` from 1.2.2a.
 - `attention[{pr,title,why}]` — only to add the CI rule on top of `.attention`; absent means use the script's list.
-- `top5[]` — from 1.2b (`/todo next`'s top 5, reporting only): `"<…|Tid> — one-line what + why it's next"`.
+- `top5[]` — from 1.2b (`/task next`'s top 5, reporting only): `"<…|Tid> — one-line what + why it's next"`.
 - `weekly_focus{shipped,total,in_flight,not_started,trend,table}` — from the IPM table; omit when `ipm_file` is empty (IPM is opt-in). `trend` is On-track / Slipping / At-risk from remaining days vs remaining cumulative estimate.
 - `links{<thread key>: "<…|Tid>"}` — mrkdwn links for Blockers.
 - `retro_gap` — Friday ticks only: pass the line from `bash <skills-root>/_session/retro_gap.sh` verbatim (omit when silent). Detector only; Phase 2b still runs `/retro`.
@@ -515,7 +515,7 @@ No step waits on a human in a ritual job:
 
 ### Phase 2a: Monday IPM — optional, not auto-invoked
 
-- **This phase no longer runs as part of `/ccxp`'s automatic sequence, in either cron or interactive mode.** The mandatory Monday budget-cut ceremony was retired: continuous `/todo next` + `/drive` off `dev/TODO/queue.md`'s existing priority order is the documented day-to-day planning loop (it never required a weekly ceremony to pick the next task).
+- **This phase no longer runs as part of `/ccxp`'s automatic sequence, in either cron or interactive mode.** The mandatory Monday budget-cut ceremony was retired: continuous `/task next` + `/drive` off `dev/TODO/queue.md`'s existing priority order is the documented day-to-day planning loop (it never required a weekly ceremony to pick the next task).
 - `/ccxp` does not check the day of week to decide whether to run `/ipm`, and never calls it itself.
 
 `/ipm` remains a fully-functional, standalone skill for a repo that *wants* an explicit weekly iteration commit snapshot. Invoke it directly, any day: `/ipm` (see `ipm/SKILL.md`). It reads `CCXP_CRON_MODE` from the environment itself, so a cron-spawned session that chooses to call it still gets the interactive-only pre-IPM design pass (step 3) skipped correctly — no extra plumbing needed here.
@@ -553,9 +553,9 @@ Run `/retro` before starting any focused work. This ensures the weekly retrospec
 
 Invoke `/drive` and monitor it. `/drive` runs in continuous mode (complete task → pick next → repeat), but it can exit for several reasons. ccxp supervises and re-invokes as needed.
 
-**Invoke:** Run `/drive` (no arguments — let it auto-pick via `/todo next`). On Fridays, retro action items are already in the backlog and will be picked up naturally.
+**Invoke:** Run `/drive` (no arguments — let it auto-pick via `/task next`). On Fridays, retro action items are already in the backlog and will be picked up naturally.
 
-- **Pick and work the task — do NOT pre-empt `/drive` with a "supervise, nothing's actionable" triage.** `/drive`'s `/todo next` does the picking; your job is to let it run, not to hand-filter the backlog down to "no clean leg" and bail to "supervise." (Audit 2026-06-27: of 16 due-now Open tasks, 12 had an autonomous path — the "all gated" posture was wrong on ~10 of them.) Two capabilities the headless cron HAS — treat them as **tools, never as walls** that justify "supervise":
+- **Pick and work the task — do NOT pre-empt `/drive` with a "supervise, nothing's actionable" triage.** `/drive`'s `/task next` does the picking; your job is to let it run, not to hand-filter the backlog down to "no clean leg" and bail to "supervise." (Audit 2026-06-27: of 16 due-now Open tasks, 12 had an autonomous path — the "all gated" posture was wrong on ~10 of them.) Two capabilities the headless cron HAS — treat them as **tools, never as walls** that justify "supervise":
 
 - **A company VPN is a tool, not a wall.** A task whose only blocker is a company-internal VPN-gated resource (an internal GitLab/registry, inspecting internal source, mirroring an internal image, filing an internal MR) is often still **doable** headless — connect via whatever VPN mechanism your team provides and use the appropriate credential/token over HTTPS. Do NOT reflexively classify such a task "VPN-gated → supervise."
 - **The Workflow tool is the substantive-work path — ultracode is NOT required.** Phase 3.1 of `/drive` drives design→implement→test as a sequential Workflow, which runs fine headless. Do NOT defer a substantial task to "supervise" for lack of ultracode.

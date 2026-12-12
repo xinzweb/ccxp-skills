@@ -6,7 +6,7 @@ argument-hint: "<repo>:T<id> [--before <repo>:T<id>] [--note <text>] | unpin <re
 
 > `<skills-root>` = this skill's "Base directory" minus its last component; substitute the literal path (`skill-conventions` §9).
 
-Change the ranking a hub repo keeps in `dev/HUB.md` (`## Pins`, see `todo/hub.md`): pinned tasks come first in `/todo hub`, everything else ranks by task id. Anybody may do it; the change is a PR in the hub repo (owner decision d237).
+Change the ranking a hub repo keeps in `dev/HUB.md` (`## Pins`, see `todo/hub.md`): pinned tasks come first in `/task hub`, everything else ranks by task id. Anybody may do it; the change is a PR in the hub repo (owner decision d237).
 
 ## Run
 

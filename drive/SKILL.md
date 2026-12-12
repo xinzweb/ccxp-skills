@@ -15,7 +15,7 @@ argument-hint: "[task-id]"
 
 `<arg>` is optional:
 
-- `/drive` — auto-pick using `/todo next` scoring; gated tasks are skipped (see "Gated tasks" below)
+- `/drive` — auto-pick using `/task next` scoring; gated tasks are skipped (see "Gated tasks" below)
 - `/drive T254701` — work on a specific task
 - `--dispatch-blockers` (combinable with either form above) — at Phase 6 step 3, drive each
   blocker via a fresh dispatched sub-agent instead of inline in this conversation. See Phase 6
@@ -27,7 +27,7 @@ argument-hint: "[task-id]"
   (`/drive --auto-selected`) it auto-picks exactly like bare `/drive`. Only effect: Phase 0's skip rule does not
   apply (see Phase 0 below) — nothing else about Phase 1 onward changes.
 
-- `--no-isolate` (combinable) — skip same-repo self-isolation (Phase 1) and work in the current clone; `DRIVE_NO_ISOLATE=1` does it for a whole session. Default is isolate-on. Implied by Solo-repo mode and by an already-isolated caller (`/autopilot` passes it). `/drive`'s own calls to `/stage`, `/claim` and `/land` pass `--no-isolate` (it already holds `$WORK` or opted out).
+- `--no-isolate` (combinable) — skip same-repo self-isolation (Phase 1) and work in the current clone; `DRIVE_NO_ISOLATE=1` does it for a whole session. Default is isolate-on. Implied by Solo-repo mode and by an already-isolated caller (`/autopilot` passes it). `/drive`'s own calls to `/task stage`, `/task claim` and `/land` pass `--no-isolate` (it already holds `$WORK` or opted out).
 
 **Gated tasks.**
 
@@ -67,8 +67,8 @@ Before picking new work, check if prior escalations have received replies:
 
 If no task ID given (auto-pick):
 
-1. **Run `/todo sweep` first.** Auto-pick reads `queue.md`'s order via `/todo next`, and `sweep` is the only workflow that keeps `queue.md` in sync with `dev/TODO/` (adds untracked files, strikes closed/parked entries, fixes stale blockers, re-orders on blocker violations). Skipping it risks picking a stale queue entry (a task already closed by another session) or missing blocker-ordering fixes that would have changed the #1 slot. Run it every auto-pick, not just periodically — it's idempotent and a no-op when nothing has drifted.
-2. Run `/todo next` logic — read all `dev/TODO/*.md`, build dependency graph, score by readiness + priority + unblocks — through `bash <skills-root>/todo/scripts/todo-next.sh --skip-gated` so gated tasks are never the #1 pick and a dependant yields its first open leaf
+1. **Run `/task sweep` first.** Auto-pick reads `queue.md`'s order via `/task next`, and `sweep` is the only workflow that keeps `queue.md` in sync with `dev/TODO/` (adds untracked files, strikes closed/parked entries, fixes stale blockers, re-orders on blocker violations). Skipping it risks picking a stale queue entry (a task already closed by another session) or missing blocker-ordering fixes that would have changed the #1 slot. Run it every auto-pick, not just periodically — it's idempotent and a no-op when nothing has drifted.
+2. Run `/task next` logic — read all `dev/TODO/*.md`, build dependency graph, score by readiness + priority + unblocks — through `bash <skills-root>/todo/scripts/todo-next.sh --skip-gated` so gated tasks are never the #1 pick and a dependant yields its first open leaf
 3. Select the #1 recommendation
 4. Flip the task file's Status `Open` → `Design` (in-place). **Peer mode is on by default** (disable with `CCXP_PEER_MODE=0`), so cross-session collisions ARE possible (ccxp + interactive sessions run as parallel peers) — see the peer-mode claim block in "Claim PR" below before picking. (With `CCXP_PEER_MODE=0`, the old one-session-per-clone assumption applies — no separate claim registry, no collisions to detect.)
 5. Report the pick to the user: task ID, title, current status, what "done" looks like.
@@ -93,14 +93,14 @@ bash <skills-root>/drive/scripts/preflight.sh <task-id|-> [--auto-selected]
 | Exit | `verdict=` | Meaning (gate order: clone-locality, claim, lint-frozen) | Do |
 |---|---|---|---|
 | 0 | `go` | here, free / mine / reclaimable | claim and continue |
-| 10 | `held` | `claimed_by` another live session | do not pick; `/todo next` for another, or exit for an explicit id |
+| 10 | `held` | `claimed_by` another live session | do not pick; `/task next` for another, or exit for an explicit id |
 | 11 | `frozen` | the claim PR could not merge (whole-file frontmatter lint) | report the reason; re-pick or exit. Never open the un-mergeable claim PR |
 | 12 | `cross-repo` | no task file here | below |
 | 13 | `closed` | file only in `dev/JOURNAL` | do not re-work; file a new task for follow-up |
 | 14 | `refused` | cross-repo while `DRIVE_STRICT_CLONE=1` | abort with the reason |
 | 2 | (usage) | bad arguments | fix the call |
 
-`go` with `CCXP_PEER_MODE=0` skips the claim gate (no registry). Bare `/drive` (`-`) is always `go`: `/todo next` only surfaces free, unfrozen tasks of this clone. Deciding what to do about a verdict stays with you.
+`go` with `CCXP_PEER_MODE=0` skips the claim gate (no registry). Bare `/drive` (`-`) is always `go`: `/task next` only surfaces free, unfrozen tasks of this clone. Deciding what to do about a verdict stays with you.
 
 - **`cross-repo`** — the task's real hub is a *different* repo (its `owner/repo` slug is in `detail`). This is the same situation Phase 1.5 handles for a declared `Target repo:` — treat it identically: **clone that repo fresh** into an ephemeral path (`/tmp/T<id>-<slug>-hub`, same literal-path, explicit-`rm -rf`-at-close pattern as Phase 1.5's target clone) and do all remaining work — claim, design, implementation (when it lands in the same repo — the common case), journal-move — from that clone. **Never `cd` into an existing local clone the guard's diagnostic line points at**, yours or anyone else's. A clone already checked out locally may be another live session's (interactive or the `/ccxp` cron's) working tree, mid-operation — that's exactly the collision the maintainer's "we work on our own clones, and if we need to across repo, we create a new clone" decision rules out. If the task *also* declares a separate `Target repo:` different from its own hub, that repo gets its own further Phase 1.5 clone as usual — the guard's ephemeral clone only replaces where the *hub* work happens, not Phase 1.5's target-repo logic.
 - **`DRIVE_STRICT_CLONE=1`** — cross-repo becomes `refused` (14): abort (for unattended ccxp loops that must never pick a task they can't fully own from their own clone).
@@ -137,9 +137,9 @@ Close that gap by landing a tiny **claim PR as the very first thing**, before an
 - (Default-on means *every* session claims — no env-var-symmetry gap.) The lock lives in a single frontmatter field the merge-to-`main` arbitrates atomically: `claimed_by: cc1-<machine-id>:<path-hash>` (the canonical single-line conflict point — a clone-stable identity that already carries the working-dir, so a new invocation in the same clone is the *same* claimant).
 - Use `_session/task_claim.sh` instead of a bare `status:` flip:
 
-1. **Before picking, confirm the task is free and not lint-frozen:** `preflight.sh` above already ran `task_claim.sh read`/`claimant-id`/`reclaimable` and `lint_frozen.sh is-frozen` for an explicit id (`held` = another live session, `frozen` = the claim PR cannot merge). `/todo next` excludes both kinds of candidate itself, so auto-pick needs no extra check. An unclassifiable freeze probe counts as claimable (never hide pickable work).
+1. **Before picking, confirm the task is free and not lint-frozen:** `preflight.sh` above already ran `task_claim.sh read`/`claimant-id`/`reclaimable` and `lint_frozen.sh is-frozen` for an explicit id (`held` = another live session, `frozen` = the claim PR cannot merge). `/task next` excludes both kinds of candidate itself, so auto-pick needs no extra check. An unclassifiable freeze probe counts as claimable (never hide pickable work).
 2. **Release any prior claim, then `acquire`** (release-on-pickup — keeps ≤1 active claim per clone): from a fresh `main` run `bash <skills-root>/drive/scripts/claim-pr.sh <id> [--status Design]`. It branches `t<id>-claim`, runs `task_claim.sh release-others <id>` then `acquire <id>` (sets `claimed_by`, `status: In Progress`; `--status Design` for the Design-PR path), restores a non-`Open`/`In Progress` pre-status, and commits the task-file edits (the claim on `<id>` **plus** any `release-others` edits to *other* task files all land in this one claim PR; released tasks return to the pickable pool: `In Progress` → `Open`, `Design`, `Blocked by`, `Review` and terminal statuses preserved). Opt-in `--keep <other-id>` (repeatable) reverts `release-others`' edit to a claim that must be kept (e.g. one held for the owner). It never pushes and never forces or takes over a live claim (exit 4). Then push and open the PR as in step 3.
-3. **Claim-PR conflict = you lost the race.** If the claim PR cannot merge because of a conflict on the `claimed_by:` line, another session acquired the same task in the same window. Do **not** force it — `git checkout main && git pull && git remote prune origin`, then re-pick via `/todo next`. **The merge conflict IS the lock rejecting your acquire.**
+3. **Claim-PR conflict = you lost the race.** If the claim PR cannot merge because of a conflict on the `claimed_by:` line, another session acquired the same task in the same window. Do **not** force it — `git checkout main && git pull && git remote prune origin`, then re-pick via `/task next`. **The merge conflict IS the lock rejecting your acquire.**
 3a. **Verify the claim landed before any other work.**
     - Bare `acquire` is local-only: it edits the working tree and warns on stderr; the lock exists once the claim PR is on `main`.
     - After the claim PR merges run `bash <skills-root>/_session/task_claim.sh verify-landed <id>` (cross-repo: add `--repo <hub-owner/repo>`) and branch on its stdout token.
@@ -150,7 +150,7 @@ With **`CCXP_PEER_MODE=0`** (the opt-out), the claim PR flips only `status:` exa
 
 - **Solo-repo mode (no CI, direct-to-`main`):** a repo whose own `dev/guidelines.md`/`CLAUDE.md` Branch and Merge Policy declares itself solo/no-CI (direct-to-`main`, no feature-branch PRs) has no CI to gate the claim PR and no peer session to race — but still wants the two signals a branch + durable claim give: the statusline (`statusline-setup/scripts/statusline-command.sh`) shows the live `branch:` (so staying on `main` the whole task shows nothing useful) and `TASK:` (from whichever `dev/TODO/*.md` has `claimed_by:` set to this clone, which requires the claim to actually land as its own commit rather than being collapsed straight into a later close).
 - Replace steps 1–3 above with: branch `t<id>-<slug>`, `claim-pr.sh <id> --no-branch` (`release-others`, `acquire`, commit on it), `git checkout main && git merge --ff-only t<id>-<slug> && bash <skills-root>/_gh/git.sh push` to land the claim immediately, then `git checkout t<id>-<slug>` back and stay there for all of Phase 2/3's work (never commit to `main` directly mid-task).
-- At Phase 7 close: `task_claim.sh release`, commit, merge `--ff-only` back to `main`, push, delete the branch. Full recipe: `/claim` skill's own "Solo-repo mode" section (kept in sync with this one).
+- At Phase 7 close: `task_claim.sh release`, commit, merge `--ff-only` back to `main`, push, delete the branch. Full recipe: the `/task claim` verb's own "Solo-repo mode" section (kept in sync with this one).
 
 Interaction with the Phase 2 design PR:
 
@@ -372,7 +372,7 @@ implement stage ran as a subagent, so confirm the working-tree changes match the
 **New dependency discovered**: If implementation reveals a blocker not in the task file — or ANY new issue worth tracking on its own (a regression your own fix caused, a latent bug you tripped over, anything with a "why does this exist" a future reader would ask) — file it **before** touching any code for it:
 
 1. **Mint the ID and immediately create the task file** — `bash <skills-root>/_taskid/new.sh --check ./dev` then write `dev/TODO/<id>-<slug>.md` from `repo-conventions/templates/task.md` in the same breath. **Do not reference the ID anywhere else — code comments, test names, commit messages — until the task file exists on disk.** An ID minted and used but never filed is an orphaned reference (`_taskid/check-orphaned-refs.sh` catches this in CI, but don't rely on the backstop over doing it in order — this rule exists because of a real observed incident, not a hypothetical one).
-2. It's a **dependency**, so auto-stage it into the **current** iteration by stamping `scheduled:` after the file is written: `bash <skills-root>/_ipm/stamp-scheduled.sh dev/TODO/<id>-<slug>.md current` (token-free: committed IPM → Project API → next-Monday fallback; update-forward-only) — then promote it to the very front of the queue: `/top <id>` (see Important Notes).
+2. It's a **dependency**, so auto-stage it into the **current** iteration by stamping `scheduled:` after the file is written: `bash <skills-root>/_ipm/stamp-scheduled.sh dev/TODO/<id>-<slug>.md current` (token-free: committed IPM → Project API → next-Monday fallback; update-forward-only) — then promote it to the very front of the queue: `/task top <id>` (see Important Notes).
 3. **If you're about to fix it right now** (soft blocker, working around it inline): claim it first — `bash <skills-root>/_session/task_claim.sh acquire <id>` on a claim-PR branch, same as any other task pickup (Phase 1) — *then* write the fix. Filed-but-unclaimed is fine when you're just noting it and moving on; claimed-and-being-worked-right-now without a claim on record is the gap this rule closes.
 4. Escalate (see Slack Escalation Protocol):
    - Send: `*T{id}*: New blocker discovered — created T{new_id} ({title}). Continuing on T{id} if possible, otherwise stopping.`
@@ -405,7 +405,7 @@ bash <skills-root>/_docs/doc-impact.sh "${BASE_REF:-origin/main}"
 - Kind-scaled via the Phase 3.0 classifier; for a large doc surface, escalate to `/proof-read` on the touched docs.
 
 - **Interactive (a human is driving):** soft gate — resolve every flag (update or acknowledge) before Phase 4.
-- **Unattended (ccxp loop):** never block the loop — update what's clearly in scope, then for any remaining flags **file a follow-up doc-conformance task** (`bash <skills-root>/_taskid/new.sh --check ./dev`) — a **follow-up**, so stage it into the **next** iteration by stamping `scheduled:` after the file is written: `bash <skills-root>/_ipm/stamp-scheduled.sh dev/TODO/<id>-<slug>.md next`, then promote it to the front of the queue (`/top <id>`; see Important Notes) — and proceed. Drift becomes tracked backlog, not a silent miss.
+- **Unattended (ccxp loop):** never block the loop — update what's clearly in scope, then for any remaining flags **file a follow-up doc-conformance task** (`bash <skills-root>/_taskid/new.sh --check ./dev`) — a **follow-up**, so stage it into the **next** iteration by stamping `scheduled:` after the file is written: `bash <skills-root>/_ipm/stamp-scheduled.sh dev/TODO/<id>-<slug>.md next`, then promote it to the front of the queue (`/task top <id>`; see Important Notes) — and proceed. Drift becomes tracked backlog, not a silent miss.
 
 Cross-repo: run this in `$TARGET` (the repo whose code changed); doc updates land in the target PR.
 
@@ -470,7 +470,7 @@ If a pipeline or build is triggered for verification (5+ min wait), **wait in th
 
 When the current task (G, the goal) can't progress because it depends on another task (B, the blocker), do NOT switch laterally to an unrelated task. Chase B:
 
-1. **Identify the blocker.** A blocker is another `T{id}` task referenced from G's file as a `depends_on` entry, or discovered mid-work (e.g., a failing CI is the symptom of an undiagnosed bug — file it as a new task, that's B). A newly-filed blocker is a **dependency** → auto-stage it into the **current** iteration (`bash <skills-root>/_ipm/stamp-scheduled.sh dev/TODO/<id>-<slug>.md current`) and promote it to the front of the queue (`/top <id>`; see Important Notes).
+1. **Identify the blocker.** A blocker is another `T{id}` task referenced from G's file as a `depends_on` entry, or discovered mid-work (e.g., a failing CI is the symptom of an undiagnosed bug — file it as a new task, that's B). A newly-filed blocker is a **dependency** → auto-stage it into the **current** iteration (`bash <skills-root>/_ipm/stamp-scheduled.sh dev/TODO/<id>-<slug>.md current`) and promote it to the front of the queue (`/task top <id>`; see Important Notes).
 1a. **Chase every external `depends_on` entry** (owner decision d101: task or external condition, `/drive` pushes both forward; no category split in the schema). `bash <skills-root>/todo/scripts/todo-deps.sh external G` lists them (a legacy `needs:` item reads the same until migrated). For each entry, in this order:
    - **Check** whether the condition is already met (read-only: `gh`, the repo, the clone); if so, drop the entry from `depends_on` in G's next commit and carry on.
    - **Push** what is in reach: in-repo or in-clone work that moves the condition forward (a script, a fix, a draft file in the repo, a dry run).
@@ -531,7 +531,7 @@ After merge (auto or approved):
 **Final verification.** Before declaring the goal-task done, invoke `ccxp-skills:verification-before-completion` in `post-merge` mode, from the merged-on-main perspective. Common catches: a follow-up cross-repo PR still needed (the hub journal-move PR); a source GitHub issue not yet closed; a memory rule worth saving from this task's surprises; unchecked "Done when" items.
 
 - **Quality regression note** (Phase 3.8): if the probe flagged a regression, the `## Closed` section must carry `- Quality regression (<metrics>): <explanation>`; `verify-close.sh` enforces it.
-- **Write the `## Closed (YYYY-MM-DD)` section** (standardized name — **not** "Resolution"/"Outcome"/"Done", so `/retro` and greps find it predictably) per [`repo-conventions/templates/design-doc.md`](../repo-conventions/templates/design-doc.md): shipped-in **PR #N** + run/evidence links, what's met, what's external/unverified and when it'll be confirmed, and any **follow-up tasks filed** (T-ids) — file each as a **follow-up** staged into the **next** iteration (`bash <skills-root>/_ipm/stamp-scheduled.sh dev/TODO/<id>-<slug>.md next`) and promoted to the front of the queue (`/top <id>`; see Important Notes).
+- **Write the `## Closed (YYYY-MM-DD)` section** (standardized name — **not** "Resolution"/"Outcome"/"Done", so `/retro` and greps find it predictably) per [`repo-conventions/templates/design-doc.md`](../repo-conventions/templates/design-doc.md): shipped-in **PR #N** + run/evidence links, what's met, what's external/unverified and when it'll be confirmed, and any **follow-up tasks filed** (T-ids) — file each as a **follow-up** staged into the **next** iteration (`bash <skills-root>/_ipm/stamp-scheduled.sh dev/TODO/<id>-<slug>.md next`) and promoted to the front of the queue (`/task top <id>`; see Important Notes).
 
 Then **append a "Skills invoked" block to the task body** before the close (Phase 4/Phase 7 `status: Done` flip or immediate journal move), so `/retro` Phase 4c can grade compliance by grepping JOURNAL:
 
@@ -672,7 +672,7 @@ Follow `dev/guidelines.md`:
   - Token-free means it still stages correctly in the ccxp cron (no PAT) — unlike the old `_session/iteration.sh` inline call, which returned empty without a token and silently left the task unscheduled. It only no-ops on a non-YAML/legacy task file. `scheduled` is a lint-allowlisted key.
   - (Closed tasks get their iteration automatically from the close-date via `sync-tasks` — see that action; this rule is only for *live* tasks at creation.)
 
-- **Promote every task you CREATE to the front of the queue** (trying this 2026-10-02 — revisit at `/retro` if it causes churn): right after stamping `scheduled:` above, also run `/top <id>` so the new task lands at position 1 of `dev/TODO/queue.md`, not the tail `/stage`'s default or the next `/todo sweep` would give it. Applies to **every** kind `/drive` creates — blocker *and* follow-up alike — not just the current-iteration ones: a task filed while driving another to completion is a direct loose end of the work just done (a blocker, a doc-conformance gap, a close-time follow-up), and doing it next while the context is still warm beats letting it sit behind unrelated backlog. This overrides `/stage`'s normal "blocks nothing queued → append" rule specifically for tasks `/drive` itself files; tasks filed by other means (`/new-task`, hand-filed, another session) still get `/stage`'s plain append. If a `/top`'d task is itself `Blocked by` something open, `/top` pulls that blocker along to the very front too (its own step 2) — expected, not a bug.
+- **Promote every task you CREATE to the front of the queue** (trying this 2026-10-02 — revisit at `/retro` if it causes churn): right after stamping `scheduled:` above, also run `/task top <id>` so the new task lands at position 1 of `dev/TODO/queue.md`, not the tail `/task stage`'s default or the next `/task sweep` would give it. Applies to **every** kind `/drive` creates — blocker *and* follow-up alike — not just the current-iteration ones: a task filed while driving another to completion is a direct loose end of the work just done (a blocker, a doc-conformance gap, a close-time follow-up), and doing it next while the context is still warm beats letting it sit behind unrelated backlog. This overrides `/task stage`'s normal "blocks nothing queued → append" rule specifically for tasks `/drive` itself files; tasks filed by other means (`/task new`, hand-filed, another session) still get `/task stage`'s plain append. If a `/task top`'d task is itself `Blocked by` something open, `/task top` pulls that blocker along to the very front too (its own step 2) — expected, not a bug.
 
 - **Keep the task file current.** Update the task file in `dev/TODO/` after every phase transition, checklist item completion, pipeline result (pass or fail), or new issue discovered. The task file is the single source of truth for progress — if it's stale, the user can't tell what happened. Specifically:
   - Phase transition (Open → Design, In Progress → Review, etc.): update status line

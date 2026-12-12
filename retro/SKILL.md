@@ -257,7 +257,7 @@ Things that are working adequately — not broken, not exceptional. Acknowledgin
 ### Phase 2b: Batch journal-move sweep (backstop, not the primary mechanism)
 
 - **Why**: `/drive` Phase 4/Phase 7 always journal-moves a task immediately on close (retiring the old in-place-only default) — so this phase is no longer where the *expected* weekly volume gets swept.
-- It's a **backstop** for the paths that don't go through `/drive`'s close at all: a task closed by hand, one closed by a session that predates this change, or `/todo sweep`'s own out-of-band "already shipped outside `/drive`" case.
+- It's a **backstop** for the paths that don't go through `/drive`'s close at all: a task closed by hand, one closed by a session that predates this change, or `/task sweep`'s own out-of-band "already shipped outside `/drive`" case.
 - Left unswept, a `dev/TODO/` file with `status: Done` from one of those paths would linger indefinitely rather than accumulating for a week — still worth a sweep, just a rarer one now.
 
 1. Move every task in `dev/TODO/` whose frontmatter `status:` is `Done` (leading token only; some files append narration after it):
@@ -422,10 +422,10 @@ bash <skills-root>/_gh/gh.sh api \
 - **Held the bar** (no regressed metric) → ✓, no action.
 - **Regressed** → list the task, the metric(s), and the delta. The strong default is to hold; a regression whose cause is **not** recorded (in the task's JOURNAL close note / PR) is flagged **"unexplained"**.
 
-**Step 4 — remediation chores via `/stage`.** Each **unresolved** regression (regressed *and* either unexplained, or explained but not yet restored) gets a chore — `/stage` takes an existing `T<id>`, so it is a two-step:
+**Step 4 — remediation chores via `/task stage`.** Each **unresolved** regression (regressed *and* either unexplained, or explained but not yet restored) gets a chore — `/task stage` takes an existing `T<id>`, so it is a two-step:
 
 1. **Create** the chore in the hub via Phase 4's task-creation steps — `Category: quality`, Source `Retro YYYY-MM-DD`, title `quality: restore <metric> on <repo> (regressed in T<id>, Δ<delta>)`.
-2. **Stage** it for the next IPM candidate pool (non-urgent, observe-first — no queue-jump): `/stage T<new-id> "restore <metric> regressed in T<id>"`.
+2. **Stage** it for the next IPM candidate pool (non-urgent, observe-first — no queue-jump): `/task stage T<new-id> "restore <metric> regressed in T<id>"`.
 
 Idempotent — skip if an open chore for that same `<metric> on <repo>` regression already exists in `dev/TODO/`.
 

@@ -113,7 +113,7 @@ idempotently. Record shape:
   regression, never blocks.
 - **`/retro` Phase 4d** (Friday) — reads the rolling **3-week trend** in the
   scoreboard, gives per-task hold/regress feedback, and files remediation chores
-  via `/stage` on unresolved regressions; also emits the gate-readiness signal.
+  via `/task stage` on unresolved regressions; also emits the gate-readiness signal.
 
 ## Testing
 
