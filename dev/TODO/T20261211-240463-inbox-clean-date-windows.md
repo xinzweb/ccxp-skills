@@ -1,10 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: job 1956 finding on v7.4.0, 2026-12-11
 related: T20261211-580051
 type: bug
 description: inbox-clean window walk must emit calendar-date queries, not epoch seconds
+claimed_by: cc1-50ac6891:1573f17f14b95b60
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261211-240463: inbox-clean window walk emits calendar dates
