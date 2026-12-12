@@ -6,6 +6,7 @@ Reordered by `/stage` (append to the end if missing) and `/top` (move to the
 front). It's a plain list — hand-editing the order is a fully valid way to
 reprioritize.
 
+- [T20261212-235218](T20261212-235218-per-session-isolation-1-resolver-and-slots.md): per-session isolation 1/7: resolver and slots
 - [T20261211-599533](T20261211-599533-session-registry.md): Session registry: _session/session.sh and hook entries
 - [T20261211-186336](T20261211-186336-ledger-scoping-and-reconcile-safety.md): Ledger scoping (schema 5) and reconcile safety
 - [T20261211-246068](T20261211-246068-reply-and-thread-filters.md): reply and thread filters: --repo, --all, footer, thread default in scope
@@ -75,3 +76,9 @@ reprioritize.
 - [T20261212-366577](T20261212-366577-retro-stale-escalations.md): retro: script Phase 1c's stale escalation rules A and B
 - [T20261212-392574](T20261212-392574-retro-cron-utilization.md): retro: script Phase 1 step 11's cron-utilization log loop
 - [T20261212-112084](T20261212-112084-subagent-model-by-complexity.md): Subagents choose their model by job complexity
+- [T20261212-150481](T20261212-150481-per-session-isolation-2-ledger-sh-on-slots.md): per-session isolation 2/7: ledger.sh on slots
+- [T20261212-303878](T20261212-303878-per-session-isolation-3-hud-hooks-and-session-files.md): per-session isolation 3/7: HUD, hooks and per-session files
+- [T20261212-295227](T20261212-295227-per-session-isolation-4-migrate-isolation.md): per-session isolation 4/7: migrate-isolation
+- [T20261212-272832](T20261212-272832-per-session-isolation-5-remove-filtered-views.md): per-session isolation 5/7: remove 7.7.0 filtered views and update docs
+- [T20261212-295745](T20261212-295745-per-session-isolation-6-job-prompts-and-job-launch.md): per-session isolation 6/7: job prompts, job-launch and persona
+- [T20261212-831210](T20261212-831210-per-session-isolation-7-bus-on-slots.md): per-session isolation 7/7: bus on slots
