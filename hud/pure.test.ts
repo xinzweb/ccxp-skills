@@ -2230,6 +2230,9 @@ test('bus cell: warning colour, narrows to the count, details spells it out (old
   expect(busVariants({ unread: 1, from: '' })[0][0].text).toBe('bus 1')
   expect(busVariants({ unread: 1, from: 'home' }, true)[0][0].text).toBe('bus 1 unread note · newest from home')
   expect(busVariants({ unread: 3, from: 'home' }, true)[0][0].text).toBe('bus 3 unread notes · newest from home')
+  // several live sessions on one profile: the cell names this session's address; one session keeps the plain name
+  expect(busVariants({ unread: 0, from: '', name: 'home', address: 'home/ccxp-skills', sessions: 2, sent: 1, received: 2 })[0][0].text).toBe('bus home/ccxp-skills · ↑1 ↓2')
+  expect(busVariants({ unread: 0, from: '', name: 'home', address: 'home/ccxp-skills', sessions: 1, sent: 1, received: 2 })[0][0].text).toBe('bus home · ↑1 ↓2')
 })
 
 const BUSSET = { unread: 0, from: '', name: 'work', label: 'work', profile: 'p', owner: 'me', clash: false, sent: 3, received: 5, window_days: 14, truncated: false, others: [] } as any

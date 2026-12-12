@@ -80,7 +80,7 @@ Each Claude Code profile (`CLAUDE_CONFIG_DIR`) is one named agent, `work` or `ho
 - **Register:** at session start the agent adds or refreshes its entry in `agents.json` (under that file's lock) and creates its inbox if missing. Each hook run updates `last_seen`.
 - **Label:** a free-text label the user picks ("work session"). Never the account email.
 - **Unknown recipient:** `send` fails and lists the registered names.
-- **One live session per name, enforced:** if the registered `pid` for a name is still alive, a second session on that profile gets the bus switched off, with a one-line warning, instead of splitting the inbox.
+- **One live session per name, enforced (legacy path):** if the registered `pid` for a name is still alive, a second session on that profile gets the bus switched off, with a one-line warning, instead of splitting the inbox. Since T20261211-135660 this applies only to a session the session registry cannot resolve; see "Several sessions on one profile".
 
 ## Message format
 
@@ -278,3 +278,17 @@ The owner settled these on Nov 22, 2026, and the sections above follow them.
 
 - [Claude Code hooks reference](https://code.claude.com/docs/en/hooks), read Nov 22, 2026
 - [ccxp-skills](https://github.com/xinzweb/ccxp-skills) main, version 6.4.0: `hooks/hooks.json`, `_session/profile-dir.sh`, `_session/lock.sh`, `hud/README.md`, `agent-pairing/scripts/idle-wake.sh`, read Nov 22, 2026
+
+## Several sessions on one profile (T20261211-135660)
+
+Owner decisions 2026-12-11 (umbrella T20261211-307689, Q1 and Q9): option A, address `profile/label`; a bare profile name goes to the oldest live session; a second session on one repo is `-2`, then `-3`.
+
+- **Address:** `<profile>/<slug>`, `slug` = the registry label (`_session/session.sh`) lowercased to `a-z0-9-`, 32 characters at most. A bare `<profile>` stays valid.
+- **Layout additions:** `inbox/<profile>.<slug>.jsonl`, `cursor/`, `lock/` and `watch/` keyed the same way; `agents.json` gains `<profile>.sessions.<slug> = {session, pid, started_at, registered_at, last_seen}`. The old per-profile fields (`pid`, `session`, `last_seen`) remain, so an older sender or receiver still finds the name.
+- **Who reads what:** a session reads its own mailbox, and the profile mailbox `inbox/<profile>.jsonl` when it is the primary (oldest registry `started_at`, then slug, among sessions whose process is alive). The choice is made by the reader at each hook run, not by the sender, so a bare-name note waits durably while no session runs and moves to the next oldest session when the primary ends.
+- **Broadcast:** not offered. A note goes to one session; sending to all would multiply the injection surface and the chance of a reply loop. A sender who wants several sessions addresses each.
+- **Format:** `from` stays the sender's profile name; an optional `from_session` carries its label. `to` is the address as written. The reader renders `session="<label>"` in the `<ccxp-note>` tag and ignores unknown fields, so older agents keep working.
+- **Registration:** `deliver --register`, `watch` and the other hooks resolve the session through the registry (registering it when the registry's own hook has not run yet). An unresolved session takes the legacy one-live-session path. The one-live-session guard is not needed for resolved sessions: the registry gives live sessions distinct labels.
+- **Safety unchanged:** notes stay data inside `<ccxp-notes>`, no automatic reply, the 0700/0600 and ownership checks cover session mailboxes, the 4000 character limit and mailbox-full limits apply per mailbox.
+- **Migration:** none needed; entries without `sessions` and the profile mailbox work as before.
+- **Retention:** session mailboxes rotate into `archive/<profile>.<slug>-YYYYMMDD.jsonl`; `prune` removes dead, long-unseen session entries and their fully read mailboxes.

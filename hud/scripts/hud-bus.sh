@@ -3,7 +3,7 @@
 #
 # hud-bus-json <plugin_root> <enabled 1|0> [session_id]
 #   prints {"setup":true,"name","label","profile","owner","clash","unread","from","sent","received","window_days",
-#           "truncated","others":[{"name","seen"}]} or "null".
+#           "truncated","address","sessions","others":[{"name","seen"}]} or "null".
 #
 # `unread`/`from` come live from `_bus/bus.sh status --json` (a size comparison, so a read clears the cell at once); the rest
 # from `_bus/bus.sh info --json` (a bounded count over the mailbox files), cached for CCXP_HUD_BUS_TTL seconds (default 15,
@@ -36,7 +36,7 @@ hud-bus-json() {
   [[ "$sid" =~ ^[A-Za-z0-9:._-]{0,80}$ ]] || sid=""
   info=$(hud-bus-info "$root" "$sid") || info=""
   [ -n "$info" ] || { printf 'null'; return 0; }
-  st=$(bash "$root/_bus/bus.sh" status --json 2>/dev/null </dev/null) || st=""
+  st=$(CCXP_BUS_SESSION="$sid" bash "$root/_bus/bus.sh" status --json 2>/dev/null </dev/null) || st=""
   [ -n "$st" ] || st='{"unread":0,"from":""}'
   jq -cn --argjson i "$info" --argjson s "$st" '
     def ok($re): strings | select((contains("\n") | not) and test($re));   # jq`s $ also matches before a trailing newline
@@ -53,6 +53,8 @@ hud-bus-json() {
        unread: (($s.unread | cnt) // 0), from: (($s.from | nm) // ""),
        sent: (($i.sent | cnt) // 0), received: (($i.received | cnt) // 0),
        window_days: (($i.window_days | cnt) // 14), truncated: ($i.truncated == true),
+       address: (($i.address | ok("^[a-z0-9-]{1,32}(/[a-z0-9-]{1,32})?$")) // $name),
+       sessions: ([($i.sessions // [])[]? | select(type == "object" and .live == true)] | length),
        others: ([($i.others // [])[]? | select(type == "object") | {name: (.name | nm), seen: ((.seen | iso) // "")} | select(.name != null)] | .[:8])}
       end' 2>/dev/null || printf 'null'
 }
