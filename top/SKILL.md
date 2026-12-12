@@ -30,6 +30,8 @@ leapfrog everything else in the queue. Plain `/top` (no `--before`) is for
 
 **Active repo (`/repo switch`).** With an active-repo pointer set, only a bare `top.sh --dry-run` previews that clone's queue; a real run always acts on the cwd repo (a pointer set by another session must never redirect `/drive` or `/new-task`). To change another repo's queue, work from a fresh clone of it, or pass `--repo <path>` explicitly. Never `cd` or check out to get around it.
 
+**`--hub` (hub pin).** `/top --hub <repo>:T<id>` (or a bare `T<id>` for the cwd repo) pins that task at rank 1 of the hub's `dev/HUB.md`, by PR: run `bash <skills-root>/pin/scripts/pin.sh top <ref> [--hub-repo <owner/repo>]` and show its output (the PR URL) instead of the steps below, which stay for the plain `/top`. It edits a fresh clone of the hub, never this repo's `queue.md`; see `/pin` (`pin/SKILL.md`) for hub resolution, exit codes and `--before`/`--note`. Plain `/top` without `--hub` is unchanged.
+
 ## Behavior
 
 ### 1. Branch off `origin/main`
