@@ -1,6 +1,6 @@
 ---
 status: In Progress
-scheduled: 2026-12-07
+scheduled: 2026-12-14
 estimation: 2
 source: T20261124-444596 survey (epic E2)
 description: ipm: survey (8 bash fences, 0 scripts) and first script
