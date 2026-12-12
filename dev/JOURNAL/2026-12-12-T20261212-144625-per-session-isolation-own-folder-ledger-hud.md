@@ -1,11 +1,10 @@
 ---
 estimation: 5
-status: In Progress
+status: Done
 source: owner chat 2026-12-12 (session isolation redesign, job #1035); supersedes the design of T20261211-307689
-depends_on: [T20261212-235218, T20261212-150481, T20261212-303878, T20261212-295227, T20261212-272832, T20261212-295745, T20261212-831210]
 related: T20261211-307689, T20261211-777743, T20261211-135660, dev/JOURNAL/2026-12-12-T20261211-307689-profile-supports-multiple-concurrent-sessions.md
-claimed_by: cc1-9f320372:73f73bb8eea4cb8d
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-12-07
 ---
 
@@ -18,7 +17,7 @@ scheduled: 2026-12-07
 - **Type**: feature (redesign; replaces the shipped 7.7.0 scoping model)
 - **Problem**: two sessions on one profile (ccxp-skills and reachy-mini, both `CLAUDE_CONFIG_DIR=$CLAUDE_CONFIG_DIR`) share one ledger and HUD, filtered by `repo`; the owner wants them totally separated.
 - **Solution**: each session gets its own folder under `$CLAUDE_CONFIG_DIR/ccxp-sessions/<label>/` with its own `ledger.json`/`ledger.md`, context, prompts and HUD state; only decisions (and their `d` counter), authz, terms, rate limits, persona and plugins stay profile-wide. Job and ref numbers are per session; anything crossing sessions says `<label>:<ref>` (`reachy-mini:r12`).
-- **Status**: design revised with the owner's review answers of 2026-12-12 (all 12 questions answered: the 8 originals, then Q9-Q12 "yes" on all); kept `Open` (`Design` needs a scheduled iteration).
+- **Status**: Done 2026-12-12; all 7 sub-tasks merged (see Closed).
 
 ## Owner's words (verbatim)
 
@@ -210,12 +209,27 @@ None remain. All twelve are answered (see Design review): 1 yes, 2 yes, 3 per-se
 ## Done criteria (design PR)
 
 - [x] Owner reviewed the revised design and answered questions 9-12 (all yes) on PR #314.
-- [ ] Sub-tasks 1-7 are filed with `/new-task`, then the design PR is merged by the owner's call; it stays open until then.
+- [x] Sub-tasks 1-7 are filed (PR #315) and the design PR #314 is merged.
 
-## Closed
+## Closed (2026-12-12)
 
-Open: design PR #314 has all 12 questions answered; awaits the owner's merge call and sub-task filing.
+- **Shipped in**: design PR #314, sub-task filing PR #315, and the 7 sub-tasks (each journaled):
+  - 1 resolver and slots, T20261212-235218: PRs #316/#317
+  - 2 `ledger.sh` on slots, T20261212-150481: PRs #318/#319
+  - 3 HUD, hooks, per-session files, T20261212-303878: PRs #320/#321
+  - 4 `migrate-isolation`, T20261212-295227: PRs #322/#323
+  - 5 remove 7.7.0 filtered views, T20261212-272832: PRs #324/#325
+  - 6 persona and job prompts, T20261212-295745: PRs #326/#328
+  - 7 bus on slots, T20261212-831210: PRs #329/#330
+- **Met**: every Done criterion of the design PR; all `depends_on` entries are done and were dropped at close.
+- **External, left to the owner** (nothing here is run by this task):
+  - Persona PR #327 stays OPEN for the owner's approval.
+  - After the release: run `session.sh migrate-isolation --dry-run`, fill the slot answers in `ccxp-sessions/migration-review.md`, then `--apply`.
+  - Later, after one release: clean up the legacy scoping code and `scope-migrate` (design section 5, Q8).
+- **Follow-up tasks filed**: none at close; the cleanup above is filed when the release ships.
 
 ## Skills invoked
 
 - `/design-score` (structure check of this file), `/new-task` (sub-task filing, later).
+- Verification (`ccxp-skills:verification-before-completion`): yes, close checked with `verify-close.sh`
+- TDD, diagnosing-bugs: no, docs-only close of the parent
