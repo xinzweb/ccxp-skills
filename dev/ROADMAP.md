@@ -27,7 +27,7 @@ file lives locally in this repo; there is no separate hub repo.
 | 2026-12-07 | [T20261123-135901](https://github.com/xinzweb/ccxp-skills/blob/main/dev/TODO/T20261123-135901-scrub-pii-from-public-repo.md) — Scrub PII from the public repo | Carry-over |
 | 2026-12-07 | [T20261123-136500](https://github.com/xinzweb/ccxp-skills/blob/main/dev/TODO/T20261123-136500-configurable-ci-job-cap.md) — Configurable CI job cap | Carry-over |
 | 2026-12-07 | [T20261124-153489](https://github.com/xinzweb/ccxp-skills/blob/main/dev/TODO/T20261124-153489-hud-details-sectioned-layout.md) — HUD details: one labeled row per section | Carry-over |
-| 2026-12-07 | [T20261126-213289](https://github.com/xinzweb/ccxp-skills/blob/main/dev/TODO/T20261126-213289-todo-sweep-orders-queue-by-depends-on.md) — `/todo sweep` orders queue.md by depends_on | Carry-over |
+| 2026-12-07 | [T20261126-213289](https://github.com/xinzweb/ccxp-skills/blob/main/dev/JOURNAL/2026-12-11-T20261126-213289-todo-sweep-orders-queue-by-depends-on.md) — `/todo sweep` orders queue.md by depends_on | Carry-over |
 | 2026-12-07 | [T20261124-363815](https://github.com/xinzweb/ccxp-skills/blob/main/dev/TODO/T20261124-363815-hud-limit-cell-gap-coloring.md) — HUD limit cell colored by the gap to runout | Carry-over |
 | 2026-12-07 | [T20260813-406012](https://github.com/xinzweb/ccxp-skills/blob/main/dev/TODO/T20260813-406012-ccxp-phase0-sync-abandons-unmerged-self-authored-pr.md) — `ccxp` Phase 0 sync silently switches away from a self-authored branch with an open, unmerged PR | New pick: Retro-sourced, Open with estimation (cron-eligible); process fix |
 

@@ -1,11 +1,11 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: owner request 2026-11-26 (typed words quoted below), epic E3 spec item 7, decisions d158 and d182
 type: feature
 description: /todo sweep Phase 2 derives queue order violations from depends_on (legacy Blocked by and blocks read as a fallback), cycles reported and never applied
-claimed_by: cc1-50ac6891:3259fb54c60ab149
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-12-07
 ---
 
@@ -39,3 +39,10 @@ Design approved in-conversation 2026-11-26 (owner request above); no design PR.
 - Split with [T20261124-158321](../JOURNAL/2026-12-11-T20261124-158321-hud-chain-display-and-sweep-phase-2.md) (epic E3 item e): this task takes the sweep Phase 2 ordering part; that task keeps the HUD chain display and dropping satisfied `depends_on` entries.
 - A release, version bump or tag (maintainer-triggered).
 - Dropping a satisfied `depends_on` entry or striking `## Dependencies` lines for it.
+
+## Closed (2026-12-11)
+
+- Already on main before this run, shipped by 11670b6 (`feat(queue): consumers read derived dependants`, T20261125-361713): `todo-sweep.sh` `sw_deps` and `sw_violations` order the queue from `depends_on` (plus legacy `Blocked by` and `blocks:` as fallbacks, `blocks:` with a stderr warning); an entry that is not an open task in `dev/TODO/` (done, parked, unknown, `person:`/`ext:` conditions) is skipped via `sw_has_file`; `apply --phase 2` moves the dependency before its dependant and a cycle exits 4 with nothing moved.
+- Tests on main: `tests/todo_sweep.bats` (ORDER_VIOLATION from `depends_on`, clean order, legacy `blocks:`, shared-target relative order, chain convergence, cycle exit 4); `bats tests/todo_sweep.bats tests/todo-deps.bats tests/todo-lib.bats` ran green in this run (0 failures).
+- Not shipped: the third `<edge>` column on `ORDER_VIOLATION` lines (the plan prints `<dependency> <dependant>` only); no consumer reads it, so it was left out rather than change a live output format.
+- This run only closed the task: the stale interactive claim was released by `task_claim.sh release ... Done` in this docs PR (no `--force`).
