@@ -17,7 +17,7 @@
 # written last by the migration (sub-task 4). Flag absent = today's behavior, byte-identical, no slot folders. Flag on = each
 # session owns <sessions>/<label>/ (created at register and on first ledger-file); the registry record carries `slot` (= label).
 # ledger-file order: CCXP_LEDGER_FILE, then (flag off) <profile>/ccxp-ledger.json, then the resolved slot's ledger.json.
-# Fail-safe: flag on and the caller unresolvable gets the legacy ledger only while no slot folder exists; with slots present it
+# Fail-safe (the cwd-repo fallback of whoami, exactly one live session on that repo, still applies): flag on and the caller unresolvable gets the legacy ledger only while no slot folder exists; with slots present it
 # exits 3 with the live labels on stderr (never guesses), or with --fail-open (hooks, HUD) prints <sessions>/.none/ledger.json,
 # a path that is never created by register, which reads as an empty ledger.
 #
@@ -185,12 +185,13 @@ function session_register_locked() { # <dir> <sid> <pid> <cwd>
       mine_aliases="$(jq -c '.aliases // []' "$f" 2>/dev/null)" || mine_aliases='[]'
       continue
     fi
-    session_live "$p" "$ps" && used="$used|$l|"
+    session_live "$p" "$ps" && used="$used|$(session_slot_name "$l" || printf '%s' "$l")|"
   done < <(session_records)
+  # collisions are checked on the slot (folder) name, so labels that sanitize alike ("we ird", "we_ird") never share a folder
   label="$mine_label"
-  if [[ -z "$label" || "$used" == *"|$label|"* ]]; then
+  if [[ -z "$label" || "$used" == *"|$(session_slot_name "$label" || printf '%s' "$label")|"* ]]; then
     label="$name"; n=1
-    while [[ "$used" == *"|$label|"* ]]; do n=$((n + 1)); label="$name-$n"; done
+    while [[ "$used" == *"|$(session_slot_name "$label" || printf '%s' "$label")|"* ]]; do n=$((n + 1)); label="$name-$n"; done
   fi
   aliases="$(jq -cn --argjson a "$mine_aliases" --arg old "$mine_session" --arg sid "$sid" \
     '($a + (if $old != "" then [$old] else [] end)) | map(select(. != $sid)) | unique')" || aliases='[]'
@@ -273,7 +274,7 @@ function session_whoami() {
   return 1
 }
 
-# session_slot: prints the slot dir of the resolved session; returns 1 (no output) when unresolved. Pure read.
+# session_slot: prints the slot dir of the resolved session; returns 1 (no output) when unresolved. Pure read (session_ledger_file creates the folder).
 function session_slot() {
   local dir f name
   dir="$(session_dir)" || return 1
