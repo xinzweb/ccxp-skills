@@ -99,6 +99,6 @@ soup beyond the one optional preview flag.
   collision check, the bidirectional-blocking check, and the
   queue wrapper `mt-queue-insert` (delegates to the shared
   `_queue/queue.sh`, the same implementation `/stage`, `/top`, `/bottom`
-  and `/todo sweep` use). The live push/PR-opening
+  and `/task sweep` use). The live push/PR-opening
   path is integration surface, not unit-tested — same convention as
   `_session/task_claim.sh`'s thin `gh`/git I/O wrappers.

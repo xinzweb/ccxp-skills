@@ -30,7 +30,7 @@ Tasks live as individual files — the filesystem is the index. **Never mirror t
 
 ### Task File Header
 
-Task metadata uses **YAML frontmatter** (`---` … `---` at the top of the file), same convention as `SKILL.md` files in `ccxp-skills`. The H1 title follows. See `todo/SKILL.md` for the full field schema and semantics.
+Task metadata uses **YAML frontmatter** (`---` … `---` at the top of the file), same convention as `SKILL.md` files in `ccxp-skills`. The H1 title follows. See `task/backlog.md` for the full field schema and semantics.
 
 ```markdown
 ---

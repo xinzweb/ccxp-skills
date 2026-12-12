@@ -80,7 +80,7 @@ bash <skills-root>/ipm/scripts/ipm-carry.sh
 
 ### 2 Pick candidates
 
-Run `/todo next` for the top 5 tasks (`Design` or `Open`) off `dev/TODO/queue.md`. **There is no separate scoring** — `queue.md`'s position *is* the priority; `/todo next` is a flat top-to-bottom walk (skipping only `Done`/peer-claimed/legacy-`Revisit`), not a deadline/urgency/unblocks computation (see `../todo/SKILL.md` Workflow: `next`).
+Run `/todo next` for the top 5 tasks (`Design` or `Open`) off `dev/TODO/queue.md`. **There is no separate scoring** — `queue.md`'s position *is* the priority; `/todo next` is a flat top-to-bottom walk (skipping only `Done`/peer-claimed/legacy-`Revisit`), not a deadline/urgency/unblocks computation (see `../task/verbs/next.md`).
 
 Do not re-derive a ranking the queue already encodes: a wrong order is a `/top`/`/stage`/hand-edit fix to `queue.md`.
 

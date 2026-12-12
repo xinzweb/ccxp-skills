@@ -73,3 +73,33 @@ DEP="$REPO_ROOT/_task/deprecated.sh"
 @test "migrate SKILL.md points at /task migrate, not the deprecated alias" {
   ! grep -q "/migrate-task" "$REPO_ROOT/migrate/SKILL.md"
 }
+
+@test "task router lists list/next/sweep/hub with existing verb files" {
+  for v in list next sweep hub; do
+    grep -q "^| \`$v[ \`]" "$REPO_ROOT/task/SKILL.md"
+    [ -f "$REPO_ROOT/task/verbs/$v.md" ]
+  done
+}
+
+@test "todo alias forwards each verb through deprecated.sh and stays a thin file" {
+  f="$REPO_ROOT/todo/SKILL.md"
+  grep -q "_task/deprecated.sh todo <verb>" "$f"
+  grep -q "^description: \"Use when the user types /todo: deprecated alias for /task list" "$f"
+  grep -q "task/verbs/<verb>.md" "$f"
+  [ "$(wc -c < "$f")" -lt 2048 ]
+  run bash "$REPO_ROOT/_task/deprecated.sh" todo sweep
+  [ "$output" = "/todo is deprecated, use /task sweep instead; it will be removed in the next major release." ]
+}
+
+@test "moved verb files keep the script paths and the shared backlog reference" {
+  for v in list next sweep; do
+    grep -q "../backlog.md" "$REPO_ROOT/task/verbs/$v.md"
+  done
+  [ -f "$REPO_ROOT/task/backlog.md" ]
+  grep -q "todo/scripts/todo-list.sh" "$REPO_ROOT/task/verbs/list.md"
+  grep -q "todo/scripts/todo-next.sh" "$REPO_ROOT/task/verbs/next.md"
+  grep -q "todo/scripts/todo-sweep.sh" "$REPO_ROOT/task/verbs/sweep.md"
+  grep -q "todo/scripts/todo-hub.sh" "$REPO_ROOT/task/verbs/hub.md"
+  grep -q "todo/hub.md" "$REPO_ROOT/task/verbs/hub.md"
+  [ -f "$REPO_ROOT/todo/hub.md" ]
+}
