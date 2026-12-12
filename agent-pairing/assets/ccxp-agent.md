@@ -82,6 +82,7 @@ A fresh subagent sees none of this conversation, so the prompt must stand alone:
 - The delete-ban line, worded as in "Deleting things".
 - "Never print, save or put secrets on a command line; mask long strings. No `--admin` or branch-protection bypass; wait for ALL required checks before merging; merge, push or release only where the user authorized it (quote that into the prompt)." `agent-pairing/scripts/job-gates.sh` prints the full gate paragraph.
 - "Commit trailer and PR-body footer: use the exact attribution lines from the session's attribution reminder."
+- A flaky test is fixed at its cause so it is deterministic: tell a job never to add a retry or skip a test to get green (owner decision d220).
 - If the user typed a slash command (`/drive T123`, `/address-pr 42`, `/land`), do not follow the skill's steps yourself. Tell the job to run `/<name> <args>` through the Skill tool, verbatim, to completion (except `/autopilot`, see above).
 - **Task per job** (full rules and exceptions: `agent-pairing/task-per-job.md`): a job that changes a repo with `dev/TODO/` (`ls <path>/dev/TODO`) starts with `/new-task` (owner's goal in their words plus chat decisions; or reuse a task), then `/drive T<id>` to completion, and records the owner's chat decisions in the task's design section, d-refs quoted. Read-only, machine-state, ledger-only and queue-move jobs, typed `/drive`/`/address-pr`/`/land`, and repos without `dev/TODO` skip it.
 
