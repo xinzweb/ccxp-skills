@@ -217,7 +217,7 @@ class RepoEvalsTest(unittest.TestCase):
 TRANSCRIPT = [
     json.dumps({"type": "assistant", "message": {"content": [
         {"type": "tool_use", "name": "Skill",
-         "input": {"skill": "ccxp-skills:todo"}}]}}),
+         "input": {"skill": "ccxp-skills:task"}}]}}),
     json.dumps({"type": "assistant", "message": {"content": [
         {"type": "tool_use", "name": "Bash",
          "input": {"command": "bash todo/scripts/todo-next.sh"}}]}}),
@@ -244,8 +244,8 @@ class GraderTest(unittest.TestCase):
         return skill_eval.check(a, self.run, self.wd)[0]
 
     def test_skill_assertions_handle_plugin_namespace(self):
-        self.assertTrue(self.ok({"type": "skill_invoked", "skill": "todo"}))
-        self.assertFalse(self.ok({"type": "skill_invoked", "skill": "do"}))
+        self.assertTrue(self.ok({"type": "skill_invoked", "skill": "task"}))
+        self.assertFalse(self.ok({"type": "skill_invoked", "skill": "ask"}))
         self.assertTrue(self.ok({"type": "skill_not_invoked",
                                  "skill": "drive"}))
 
