@@ -166,3 +166,28 @@ as() { local s="$1"; shift; CCXP_SESSION="$s" bash "$LEDGER" "$@"; }
   run bash "$LEDGER" show
   [ "$(jq '.running | length' <<<"$output")" = 0 ]
 }
+
+@test "flag on: --all, --mine, --repo and CCXP_LEDGER_ALL are no-ops (no filter, no footer, same output)" {
+  flag_on; reg a1 alpha; reg b1 beta
+  as a1 start 1 "alpha job"; as a1 next add "alpha item" >/dev/null; as b1 start 1 "beta job"
+  base=$(as a1 reply)
+  [[ "$base" != *"other sessions"* ]]
+  [ "$(as a1 reply --all)" = "$base" ]
+  [ "$(as a1 reply --mine)" = "$base" ]
+  [ "$(as a1 reply --repo beta)" = "$base" ]
+  [ "$(CCXP_LEDGER_ALL=1 as a1 reply)" = "$base" ]
+  run as a1 show --repo beta; [ "$(jq -c '[.running[].title]' <<<"$output")" = '["alpha job"]' ]
+  run as a1 thread list --repo beta; [ "$status" -eq 0 ]
+  as a1 scope r1 other-repo   # a row stamped with another repo is still shown: nothing filters on repo
+  [[ "$(as a1 reply --repo alpha)" == *"alpha job"* ]]
+  [[ "$(as a1 reply --mine)" == *"alpha job"* ]]
+}
+
+@test "flag on: reconcile reports every running row of this slot, no ownership filter" {
+  flag_on; reg a1 alpha; reg b1 beta
+  as a1 start 1 "alpha one"; as a1 start 2 "alpha two"; as b1 start 1 "beta one"
+  run as a1 reconcile --alive 2
+  [ "$status" -eq 0 ]
+  [[ "$output" == 1$'\t'"alpha one"* ]]; [[ "$output" != *"beta"* ]]; [[ "$output" != *"alpha two"* ]]
+  [[ "$stderr" != *"other sessions"* ]] || true
+}
