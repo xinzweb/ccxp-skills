@@ -76,3 +76,4 @@ reprioritize.
 - [T20261211-274104](T20261211-274104-ccxp-retro-skill-prose-to-scripts.md): ccxp and retro: survey (17 and 14 bash fences) and first script
 - [T20261211-240463](T20261211-240463-inbox-clean-date-windows.md): inbox-clean window walk emits calendar dates
 - [T20261211-503774](T20261211-503774-drop-legacy-needs-reader.md): drop the legacy needs: reader one release after the merge
+- [T20261211-203779](T20261211-203779-session-brief-hook-for-persona.md): Wire the session-brief SessionStart hook and shrink two persona sections
