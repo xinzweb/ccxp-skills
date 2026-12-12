@@ -17,7 +17,7 @@
 #       session are skipped and counted on stderr. No registry: every row, as before. A registry but no resolved caller: every row except
 #       those whose session is provably live. A registry whose live list cannot be read: only the caller's own rows.
 #       reconcile also takes --alive-from-agents (alone or with --alive): adds the job numbers of `claude agents --json --all` rows named
-#       j<N>- whose state is working or blocked to the alive list (native state only ever ADDS alive jobs; rows with no native session
+#       j<N>- (isolation on: <slot>.j<N>-, this session's label only) whose state is working or blocked to the alive list (native state only ever ADDS alive jobs; rows with no native session
 #       stay alive only through --alive). CCXP_AGENTS_JSON_FILE reads that JSON from a file instead; CCXP_AGENTS_TIMEOUT (default 5 s)
 #       bounds the CLI. When the read is missing, slow, fails or is not a JSON array it behaves as if the flag were absent: with --alive
 #       a warning goes to stderr and the output is today's; alone, exit 3 and nothing is printed (an unknown list never marks all rows dead)
@@ -67,6 +67,7 @@
 #   ledger.sh show <label>:<ref>      one row of ANOTHER session's slot ledger as JSON (r<job>, n<k>, k<n>, s<n>/thread slug); read-only.
 #                                 Refs are per session: anything crossing sessions says <label>:<ref> (reachy-mini:r12). Decisions are profile-wide (decision show).
 #   ledger.sh file [--md]         absolute path of THIS session's ledger.json (ledger.md with --md); the persona's "Ledger:" footer line
+#   ledger.sh job-slot            this session's slot name when isolation is on (prints nothing otherwise); detached jobs are named <slot>.j<job>-<slug>
 #   ledger.sh sessions [--rows]   the explicit peek (the HUD never shows other sessions): TSV label, live|idle, running=N, next=N per slot;
 #                                 --rows lists every slot's running and Next rows as <label>:<ref> kind text
 # Per-session isolation (flag <sessions>/.isolation, see _session/session.sh): the ledger is <sessions>/<label>/ledger.json, resolved by
@@ -1414,10 +1415,27 @@ ledger-lint-profile() {
   return 0
 }
 
+# This caller's slot name when isolation is on and its ledger is a slot ledger (<sessions>/<slot>/ledger.json); empty otherwise (legacy,
+# unresolved, or a CCXP_LEDGER_FILE outside the sessions dir). Detached jobs are named <slot>.j<job>-<slug> only when this is non-empty.
+ledger-job-slot() {
+  local lf d s
+  ledger-isolated || return 0
+  lf=$(ledger-file); d=$(ledger-sessions-dir)
+  [[ "$(dirname "$(dirname "$lf")")" == "${d%/}" ]] || return 0
+  s=$(basename "$(dirname "$lf")")
+  [[ -n "$s" && "$s" != .* ]] || return 0
+  printf '%s' "$s"
+}
+
 # Alive job numbers from `claude agents --json --all` (agent view is a research preview, so every failure just returns 1).
-# Test/override hook: CCXP_AGENTS_JSON_FILE. Prints one number per line (jobs named j<N>- with state working|blocked).
+# Test/override hook: CCXP_AGENTS_JSON_FILE. Prints one number per line (jobs with state working|blocked). Legacy: names j<N>-.
+# Isolation on: only names carrying this slot's label (<slot>.j<N>-); plain j<N>- names count for the migrated slot only
+# (agent-pairing/scripts/job-names.jq), so two sessions' jobs with the same number never mix.
 ledger-native-alive() {
-  local json="" t="${CCXP_AGENTS_TIMEOUT:-5}"
+  local json="" t="${CCXP_AGENTS_TIMEOUT:-5}" slot lib
+  slot=$(ledger-job-slot)
+  lib="$(dirname "${BASH_SOURCE[0]}")/../../agent-pairing/scripts"
+  [[ -r "$lib/job-names.jq" ]] || return 1
   [[ "$t" =~ ^[0-9]{1,3}$ ]] || t=5
   if [[ -n "${CCXP_AGENTS_JSON_FILE:-}" ]]; then
     json=$(cat "$CCXP_AGENTS_JSON_FILE" 2>/dev/null) || return 1
@@ -1427,8 +1445,8 @@ ledger-native-alive() {
     elif command -v perl >/dev/null 2>&1; then json=$(perl -e 'alarm shift; exec @ARGV' "$t" claude agents --json --all 2>/dev/null </dev/null) || return 1
     else return 1; fi
   else return 1; fi
-  jq -r 'if type == "array" then [.[] | select(((.name // "") | test("^j[0-9]+-")) and (.state == "working" or .state == "blocked"))
-      | (.name | capture("^j(?<n>[0-9]+)-").n)] | .[] else error("not an array") end' <<<"$json" 2>/dev/null
+  jq -L "$lib" -r --arg slot "$slot" 'include "job-names";
+    if type == "array" then [.[] | select(.state == "working" or .state == "blocked") | jobnum($slot)] | .[] else error("not an array") end' <<<"$json" 2>/dev/null
   [[ ${PIPESTATUS[0]} -eq 0 ]] || return 1
 }
 
@@ -1920,6 +1938,7 @@ ledger() {
         *) echo "usage: ledger.sh ref next <n|s|k|d> | ref bump <ref>" >&2; return 2 ;;
       esac ;;
     file) ledger-file-cmd "$@" ;;
+    job-slot) ledger-job-slot; printf '\n' ;;
     sessions) ledger-sessions "$@" ;;
     show)
       local sa brief=false

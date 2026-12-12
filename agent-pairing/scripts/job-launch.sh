@@ -10,7 +10,10 @@
 #   ## Authorization
 #   > "<the user's words, quoted>"
 #   allow: push | pr-create | pr-merge | workflow-run
-# Prints: JOB <n> name=<jN-slug> id=<id> dir=<job dir>
+# Per-session isolation (flag on, T20261212-144625): the job is named <label>.j<n>-<slug> and ALWAYS gets CCXP_SESSION and
+#   CCXP_LEDGER_FILE (this session's label and ledger path) in its settings env, so its start/finish lines and ledger.sh
+#   land in this session's slot. Flag off: names stay j<n>-<slug>; the two variables are forwarded only when already set.
+# Prints: JOB <n> name=<[label.]jN-slug> id=<id> dir=<job dir>
 set -euo pipefail
 
 # token -> allow rule; the same rules are denied by default.
@@ -31,6 +34,10 @@ DEFAULT_ALLOW=(Read Grep Glob Edit Write 'Bash(git status *)' 'Bash(git diff *)'
   'Bash(gh pr view *)' 'Bash(gh pr checks *)' 'Bash(gh run view *)'
   'Bash(gh run list *)' 'Bash(ls *)'
   'Bash(bash */agent-pairing/scripts/trash.sh *)')
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+LEDGER_SH="$HERE/../../hud/scripts/ledger.sh"
+SESSION_SH="$HERE/../../_session/session.sh"
 
 function die() { echo "job-launch: $*" >&2; exit 2; }
 
@@ -126,8 +133,21 @@ function launch() {
     esac
   done
   [[ -d "$cwd" ]] || die "--cwd not a directory: $cwd"
-  local name
-  name="j${num}-$(slugify "$title")"
+  local name slot="" v sess=""
+  slot="$(bash "$LEDGER_SH" job-slot 2>/dev/null)" || slot=""
+  if [[ -n "$slot" ]]; then
+    # isolation on: pin the job to this session's slot (exact ledger path, label), whatever its cwd or ancestry
+    [[ -n "${CCXP_LEDGER_FILE:-}" ]] || CCXP_LEDGER_FILE="$(bash "$LEDGER_SH" file 2>/dev/null)"
+    if [[ -z "${CCXP_SESSION:-}" ]]; then
+      sess="$(bash "$SESSION_SH" whoami --field label 2>/dev/null)" || sess=""
+      CCXP_SESSION="${sess:-$slot}"
+    fi
+    export CCXP_LEDGER_FILE CCXP_SESSION
+  fi
+  for v in CCXP_SESSION CCXP_LEDGER_FILE; do
+    [[ -n "${!v:-}" ]] && st_args+=(--envname "$v")
+  done
+  name="${slot:+$slot.}j${num}-$(slugify "$title")"
   local base="${CCXP_JOBS_DIR:-${TMPDIR:-/tmp}/ccxp-jobs}"
   local jobdir="$base/$name"
   mkdir -p "$base"; chmod 700 "$base" 2>/dev/null || true
