@@ -1,10 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 2
 depends_on: [T20261212-150481]
 source: sub-task of T20261212-144625 (per-session isolation), design PR #314, filed 2026-12-12
 related: T20261212-144625
 description: per-session isolation 6/7: job prompts, job-launch and persona
+claimed_by: cc1-9f320372:6a9b225bd62de11f
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261212-295745: per-session isolation 6/7: job prompts, job-launch and persona
