@@ -46,7 +46,7 @@ DEFAULT_LIST = os.path.join(
 EMAIL_RX = re.compile(r"[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})(?![\w-])")
 SSN_RX = re.compile(r"(?<![\w-])\d{3}-\d{2}-\d{4}(?![\w-])")
 EMAIL_OK = ("example.com", "example.org", "example.net", "anthropic.com",
-            "github.com", "localhost")
+            "github.com", "gitlab.com", "bitbucket.org", "localhost")
 EMAIL_OK_TLD = ("test", "invalid", "example", "local", "localhost")
 
 
@@ -55,6 +55,8 @@ def pii_kinds(text):
     extra = [d.strip().lower() for d in
              os.environ.get("SENSITIVE_PII_EMAIL_ALLOW", "").split(",") if d.strip()]
     for m in EMAIL_RX.finditer(text):
+        if text[max(0, m.start() - 0):m.end()].lower().startswith("git@"):
+            continue
         dom = m.group(1).lower()
         ok = EMAIL_OK + tuple(extra)
         if dom.rsplit(".", 1)[-1] in EMAIL_OK_TLD or any(
