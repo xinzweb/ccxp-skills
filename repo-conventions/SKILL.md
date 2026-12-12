@@ -44,7 +44,7 @@ dev/
   PARKING/<id>-slug.md    # Valid but not actionable now
   JOURNAL/yyyy-mm-dd-<id>-slug.md  # Completed — the folder IS the index
   guidelines.md
-  HUB.md                  # hub repos only: members + pins for `/todo hub`
+  HUB.md                  # hub repos only: members + pins for `/task hub`
 ```
 
 Filesystem is the index — never mirror it elsewhere.
@@ -55,7 +55,7 @@ A hub repo coordinates several repos that each keep their own `dev/TODO/queue.md
 
 - `## Members`: `- owner/repo` per repo with a `dev/TODO/queue.md`, optional `(path: ~/dir)` local clone hint.
 - `## Pins`: `- repo:T<id>` per pinned task in rank order, optionally followed by an em dash and a note; `repo` is the member name or `owner/repo`; changed by PR in the hub repo.
-- Outside `dev/TODO`, so `/todo sweep` and the task lint never touch it; every other heading, prose and fenced block is ignored.
+- Outside `dev/TODO`, so `/task sweep` and the task lint never touch it; every other heading, prose and fenced block is ignored.
 - Member `queue.md` files stay the only order inside a repo; the hub never edits them.
 
 ### Task-file frontmatter
@@ -123,7 +123,7 @@ reach a public repo (T20260919-231319) — two independent signal classes:
   the task/journal-authoring channel the two real leak incidents both came through.
 - `--fix` substitutes any denylist hit that carries a mapped placeholder; a hit with no mapping
   (or any structural hit) still fails even under `--fix` — nothing safe to substitute — which is
-  what gives `/migrate-task` (see that skill) its genericize-or-refuse behavior on its
+  what gives `/task migrate` (see that skill) its genericize-or-refuse behavior on its
   `--dry-run` staged copy.
 
 ### Authoring a skill
@@ -163,7 +163,7 @@ For each missing or empty file, offer to copy from the template:
 
 **Always show a diff and ask before overwriting** an existing non-empty file. Never clobber silently.
 
-The `templates/` dir also holds the **per-task scaffolds** — `task.md` (new TODO files, used by `/todo`) and `design-doc.md` (design sections, used by `/drive`). These are copied per *task*, not stamped into a repo, so `sync` leaves them alone.
+The `templates/` dir also holds the **per-task scaffolds** — `task.md` (new TODO files, used by `/task new`) and `design-doc.md` (design sections, used by `/drive`). These are copied per *task*, not stamped into a repo, so `sync` leaves them alone.
 
 ### `show` (default)
 
@@ -220,7 +220,7 @@ explicit choice for a repo that wants it.
      category is outside `setup`'s fix surface by design, not an
      unfinished loop.
 5. **Queue init**: if `dev/TODO/*.md` files exist but `dev/TODO/queue.md`
-   is missing, dispatch `/todo sweep` to initialize it. Conditional, not
+   is missing, dispatch `/task sweep` to initialize it. Conditional, not
    unconditional — mirrors the `.env.tpl`-presence-gated pattern in the
    next step.
 6. **Secrets bootstrap**: independent of step 4's outcome — run this

@@ -77,7 +77,7 @@ bash <skills-root>/hud/scripts/lessons.sh list      # unpromoted: id, date, repo
 
 **`dry-run` gate applies to every action step below (3, 4, 5): decide and
 record what you WOULD do; only actually delete a file, edit a doc, or run
-`/new-task`/`_taskid/new.sh` when NOT in `dry-run` mode.** This gate is
+`/task new`/`_taskid/new.sh` when NOT in `dry-run` mode.** This gate is
 checked at the point of each action, not deferred to step 6's report.
 
 For each entry, decide:
@@ -117,10 +117,10 @@ exist yet): in `dry-run`, record it as a "would file" new-skill candidate
 and move on. Otherwise, file a task to **design a new skill** for it:
 
 ```bash
-/new-task "Design /<candidate-name>: <one-line gloss of the recurring need, sourced from the memory>"
+/task new "Design /<candidate-name>: <one-line gloss of the recurring need, sourced from the memory>"
 ```
 
-Let `/new-task` gather the rest through its normal back-and-forth — don't
+Let `/task new` gather the rest through its normal back-and-forth — don't
 fabricate the task's Problem/estimation from the memory alone. Reference
 the source memory's content in the task's Problem bullets so the design
 work has the original evidence, then delete the memory (its job — get
@@ -160,7 +160,7 @@ consolidate" / "would file" — make no file changes and file no tasks.
   cross-clone sweep + stale-directory detection on top, instead of
   duplicating the assess/codify logic — noted here as a follow-up, not
   implemented as part of this task.
-- `/new-task` — files both the new-skill-design tasks (step 4) and the
+- `/task new` — files both the new-skill-design tasks (step 4) and the
   consolidation tasks (step 5)
 - `dev/guidelines.md`, `gotchas.md`, `DEPENDENCIES.md` — common
   consolidation targets

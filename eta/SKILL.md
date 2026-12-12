@@ -64,7 +64,7 @@ bash <skills-root>/eta/scripts/eta.sh
 3. **Derive a start time**: `git log -S"claimed_by: <value>"
    --format=%aI -- <task-file>`, oldest match — the commit that first landed
    the current `claimed_by:` line. Every claim path in this repo
-   (`_session/task_claim.sh acquire`, `/drive` Phase 1's claim PR, `/claim`)
+   (`_session/task_claim.sh acquire`, `/drive` Phase 1's claim PR, `/task claim`)
    lands that line in its own dedicated commit, so its author date is a
    reliable "work started" proxy — `task_claim.sh` never writes a separate
    timestamp field (confirmed: `_tc_acquire`, `_session/task_claim.sh:525-546`).

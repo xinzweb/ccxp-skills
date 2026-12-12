@@ -60,7 +60,7 @@ Every step is best-effort: failures log to stderr and the script exits 0. If `ta
 
 - Unlike `/drive`, here a non-zero result is **expected and fine**: cross-repo `/address-pr` runs in the *target* clone (e.g. hub=hub-repo, target=ccxp-skills) where the task file is *not* present by design. So this is **warn-only/informational** in `/address-pr` — never refuse, and ignore `DRIVE_STRICT_CLONE` here.
 - Its only purpose is to surface the rare case where you expected a same-repo PR but are standing in the wrong clone.
-- `/address-pr` reads ownership (§1.6) and, on a `free` verdict, claims the task itself (see §1.6's `free` handling) — this note is about the *clone-locality* guard specifically, which stays informational-only here; the guard's harder, refusing teeth are in `/drive` and `/stage`.
+- `/address-pr` reads ownership (§1.6) and, on a `free` verdict, claims the task itself (see §1.6's `free` handling) — this note is about the *clone-locality* guard specifically, which stays informational-only here; the guard's harder, refusing teeth are in `/drive` and `/task stage`.
 
 **Self-isolation (standalone only).** When this run must check out or edit the PR branch (a fix, a rebase), do it in a worktree, not the ambient clone: `bash <skills-root>/_worktree/self-isolate.sh isolated` exit 0 means already isolated, so work in place; exit 1 means `WORK=$(bash <skills-root>/_worktree/self-isolate.sh acquire <pr-number> pr)`, then inside it `git fetch origin <headRefName> && git checkout --detach origin/<headRefName>` (detached: the branch is often checked out in the ambient clone) and push with `git push origin HEAD:<headRefName>`; `release "$WORK"` on exit. A run that is a step of `/drive` (or `/autopilot`) never acquires: the caller owns the checkout. Review-only or merge-only runs need no checkout.
 
@@ -83,7 +83,7 @@ The gate (§1) already resolved the owner via `_session/task_claim.sh pr-owner <
 
 - **`mine`** — this clone holds the task claim (the normal `/drive` path: it claimed the task before opening the PR). Proceed.
 - **`free`** — the task exists **on `main`** but is unclaimed. **Claim it before doing anything else** — see below. Don't just "proceed"; a PR can sit open against an unclaimed task for weeks, during which the Project board reads `Open`/unclaimed even while a PR against it exists, and a peer session could pick the same task for duplicate work.
-- **`new`** — the task file does **not exist on `main` yet**: this very PR introduces it (the `/stage` pattern — `queue.md` + the new task file committed together) and it's unclaimed. Distinct from `free` because the claim mechanics differ — see its own procedure below.
+- **`new`** — the task file does **not exist on `main` yet**: this very PR introduces it (the `/task stage` pattern — `queue.md` + the new task file committed together) and it's unclaimed. Distinct from `free` because the claim mechanics differ — see its own procedure below.
 - **`untracked`** — the PR maps to no task (`fix/*` branch, no `Task:` link). No cross-session task to coordinate on; proceed.
 - **`owned:<agent>`** — a *different* (machine, clone) agent holds the task. Defer; do not drive or merge.
 - **`unknown`** — the task file couldn't be resolved (network / not found). Fail-safe: defer, never a silent merge.

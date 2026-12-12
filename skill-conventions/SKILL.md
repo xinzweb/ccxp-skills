@@ -37,7 +37,7 @@ Naming: kebab-case, a single clear verb where possible, no abbreviations or inve
 
 ### 3. Argument design
 
-Use a small set of **positional verbs**, not a flag soup. The canonical pattern is `list` / `next` / `sweep` (see `/todo`, whose `argument-hint: list | next | sweep`). Always set `argument-hint`. The default (no arg) should do the most common thing.
+Use a small set of **positional verbs**, not a flag soup. The canonical pattern is `list` / `next` / `sweep` (see `/task`, whose `argument-hint` lists its verbs). Always set `argument-hint`. The default (no arg) should do the most common thing.
 
 ### 4. Shared libraries (`_<prefix>/`)
 
@@ -83,7 +83,7 @@ What stays in prose: logic that makes a real judgment call (a Park recommendatio
 
 **Required validation gate before switchover**: add tests (BATS/unit, per §5) that prove behavior parity — the script's output matches the skill's own prior real invocations (or a hand-verified fixture) — before rewriting the SKILL.md workflow section to invoke the script instead of the prose it replaces. This makes §5's existing test requirement explicit as a *port-safety* gate, not just "has tests."
 
-Worked example: [T20260914-359646](../dev/JOURNAL/2026-09-22-T20260914-359646-todo-next-as-local-script.md) ported `/todo list`'s table-rendering and `/todo next`'s queue-walk into `todo/scripts/{_lib,todo-list,todo-next}.sh`, keeping `sweep`'s judgment-call logic (blocker-order enforcement, Park recommendations) in prose since those genuinely decide, not just read.
+Worked example: [T20260914-359646](../dev/JOURNAL/2026-09-22-T20260914-359646-todo-next-as-local-script.md) ported `/task list`'s table-rendering and `/task next`'s queue-walk into `todo/scripts/{_lib,todo-list,todo-next}.sh`, keeping `sweep`'s judgment-call logic (blocker-order enforcement, Park recommendations) in prose since those genuinely decide, not just read.
 
 After the switchover, edit the SKILL.md step and its script in the same change; `skill_score.py --coverage` flags `missing-script:` (prose cites a script that is gone) and `unreferenced-script:` (script no prose invokes), and the §5 tests hold behavioral parity.
 

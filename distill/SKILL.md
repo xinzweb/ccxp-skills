@@ -31,7 +31,7 @@ Applies when the ccxp-agent persona (`agent-pairing/assets/ccxp-agent.md`) and a
 
 ### 2. Apply (`apply` only)
 
-1. File each `file` row with `/new-task` (default tier, staged) in its target repo: one task per decision, goal in the owner's words, body naming the decision refs, the persona/skill/script target path or PR, and the retire reason. Skip `exists:` rows.
+1. File each `file` row with `/task new` (default tier, staged) in its target repo: one task per decision, goal in the owner's words, body naming the decision refs, the persona/skill/script target path or PR, and the retire reason. Skip `exists:` rows.
 2. `bash $P retire-enforced --apply`: retires a decision whose `enforced-by` is a merged PR number or a file on origin/main and that a task names together with the ref. Pending rows stay.
 
 ### 3. Report

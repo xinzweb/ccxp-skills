@@ -25,7 +25,7 @@ Design section so `/ipm` step 3 and `/drive` Phase 2 can consume it.
   Problem section (and any existing Design section) seeds the tree. On
   synthesis, write the result back into that file (Workflow step 4).
 - free text — grill a raw idea. No file is touched; synthesis is printed.
-  Offer `/new-task` at the end if the user wants it filed.
+  Offer `/task new` at the end if the user wants it filed.
 - omitted — ask what to grill.
 
 ## Workflow

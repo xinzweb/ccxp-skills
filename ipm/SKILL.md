@@ -5,11 +5,11 @@ description: Use when the user explicitly asks to run or re-run the Iteration Pl
 
 # IPM
 
-The Iteration Planning Meeting commits a slice of the week's focused work. `dev/TODO/queue.md` is already the single ordered priority list (see `/todo`) — this skill does not re-rank it or run a separate scoring pass; it walks that order top to bottom, auto-including in-flight work and committing whatever candidates fit this iteration.
+The Iteration Planning Meeting commits a slice of the week's focused work. `dev/TODO/queue.md` is already the single ordered priority list (see `/task`) — this skill does not re-rank it or run a separate scoring pass; it walks that order top to bottom, auto-including in-flight work and committing whatever candidates fit this iteration.
 
 Output is a single `ipm-weekly.md` file that the daily standup grades against and the Friday retro grades final on.
 
-- **Ad-hoc tool, no `/ccxp` step.** Continuous `/todo next` + `/drive` off `queue.md` is the day-to-day planning loop (T20260924-252293 retired the mandatory Monday ceremony), and `/ccxp` no longer invokes this skill (see `ccxp/SKILL.md` Phase 2a). `/ipm` stays available for a deliberate iteration re-plan, invoked directly, any day; the ccxp-agent persona also dispatches it once per ISO week (`agent-pairing/rituals.md`).
+- **Ad-hoc tool, no `/ccxp` step.** Continuous `/task next` + `/drive` off `queue.md` is the day-to-day planning loop (T20260924-252293 retired the mandatory Monday ceremony), and `/ccxp` no longer invokes this skill (see `ccxp/SKILL.md` Phase 2a). `/ipm` stays available for a deliberate iteration re-plan, invoked directly, any day; the ccxp-agent persona also dispatches it once per ISO week (`agent-pairing/rituals.md`).
 - **Missed Monday** (for a repo that does run it weekly) — the persona catches it up Tue-Fri of the same week, else the next Monday's IPM covers the gap; invoke `/ipm` directly for a deliberate ad-hoc re-plan.
 - **Cron vs. interactive mode** — reads `CCXP_CRON_MODE` from the environment (inherited, no argument needed), same branching `/ccxp`'s own "Cron mode vs. interactive mode" section describes. Step 3 (pre-IPM design pass) is interactive-only, skipped when `CCXP_CRON_MODE=1`.
 
@@ -28,7 +28,7 @@ Before step 0's first command below, verify the substituted path is real and fai
 [ -x "<skills-root>/_gh/gh.sh" ] || { echo "ipm: <skills-root> (<the literal path you substituted>) doesn't look like a ccxp-skills checkout — check the Base directory reported above" >&2; exit 1; }
 ```
 
-**Self-isolation (always).** Run `bash <skills-root>/_worktree/self-isolate.sh isolated [--no-isolate]`; on exit 1, `WORK=$(bash <skills-root>/_worktree/self-isolate.sh acquire $(date +%Y%m%d) ipm)` and run everything from `$WORK` (absolute paths; never fall back to this clone); after the merge `bash <skills-root>/_worktree/self-isolate.sh release "$WORK"`. `/drive` and `/new-task` pass `--no-isolate`.
+**Self-isolation (always).** Run `bash <skills-root>/_worktree/self-isolate.sh isolated [--no-isolate]`; on exit 1, `WORK=$(bash <skills-root>/_worktree/self-isolate.sh acquire $(date +%Y%m%d) ipm)` and run everything from `$WORK` (absolute paths; never fall back to this clone); after the merge `bash <skills-root>/_worktree/self-isolate.sh release "$WORK"`. `/drive` and `/task new` pass `--no-isolate`.
 
 ### 0 Capture this IPM's Scheduled date
 
@@ -47,11 +47,11 @@ For mid-week additions, the Scheduled date is the current iteration's Monday (i.
 
 ### 0.1 Sweep stale tasks before scoping
 
-`/ipm` runs both unattended (via `/ccxp`'s cron) and interactively (see "Cron mode vs. interactive mode" above). Per maintainer guidance: autonomous-only restrictions on `/todo sweep` are no longer needed — git history is the audit trail; the sweep operation runs with the maintainer's standing permission for autonomous-mode invocations:
+`/ipm` runs both unattended (via `/ccxp`'s cron) and interactively (see "Cron mode vs. interactive mode" above). Per maintainer guidance: autonomous-only restrictions on `/task sweep` are no longer needed — git history is the audit trail; the sweep operation runs with the maintainer's standing permission for autonomous-mode invocations:
 
-1. **Inline the stale-blocker auto-fix** — run `/todo sweep`'s Phase 1 recipe verbatim (autonomous, no approval needed: it only strikes resolved blockers in the Status field and links to the JOURNAL entry that closed them). Idempotent — a no-op when no stale blockers exist. Don't duplicate that recipe here; `/todo sweep`'s own "Phase 1: Fix stale blockers" section is the source of truth.
+1. **Inline the stale-blocker auto-fix** — run `/task sweep`'s Phase 1 recipe verbatim (autonomous, no approval needed: it only strikes resolved blockers in the Status field and links to the JOURNAL entry that closed them). Idempotent — a no-op when no stale blockers exist. Don't duplicate that recipe here; `/task sweep`'s own "Phase 1: Fix stale blockers" section is the source of truth.
 
-2. **Run the full prune step** (`/todo sweep` Phase 3 — auto-close / park). Same scoring as `/todo sweep` documents — `Done`/superseded tasks auto-close straight to `dev/JOURNAL/` (no approval needed), while indefinitely-blocked / `Revisit`-status legacy tasks are surfaced as Park candidates and only moved to `dev/PARKING/` after the maintainer approves. Git history captures every move; if a sweep was over-eager, revert is one `git revert` away.
+2. **Run the full prune step** (`/task sweep` Phase 3 — auto-close / park). Same scoring as `/task sweep` documents — `Done`/superseded tasks auto-close straight to `dev/JOURNAL/` (no approval needed), while indefinitely-blocked / `Revisit`-status legacy tasks are surfaced as Park candidates and only moved to `dev/PARKING/` after the maintainer approves. Git history captures every move; if a sweep was over-eager, revert is one `git revert` away.
 
 3. **Skip cleanly if zero candidates.** Don't add a `## Housekeeping` block if there's nothing to surface; daily summaries shouldn't carry empty sections.
 
@@ -80,16 +80,16 @@ bash <skills-root>/ipm/scripts/ipm-carry.sh
 
 ### 2 Pick candidates
 
-Run `/todo next` for the top 5 tasks (`Design` or `Open`) off `dev/TODO/queue.md`. **There is no separate scoring** — `queue.md`'s position *is* the priority; `/todo next` is a flat top-to-bottom walk (skipping only `Done`/peer-claimed/legacy-`Revisit`), not a deadline/urgency/unblocks computation (see `../task/verbs/next.md`).
+Run `/task next` for the top 5 tasks (`Design` or `Open`) off `dev/TODO/queue.md`. **There is no separate scoring** — `queue.md`'s position *is* the priority; `/task next` is a flat top-to-bottom walk (skipping only `Done`/peer-claimed/legacy-`Revisit`), not a deadline/urgency/unblocks computation (see `../task/verbs/next.md`).
 
-Do not re-derive a ranking the queue already encodes: a wrong order is a `/top`/`/stage`/hand-edit fix to `queue.md`.
+Do not re-derive a ranking the queue already encodes: a wrong order is a `/task top`/`/task stage`/hand-edit fix to `queue.md`.
 
 **Dimension-tagged candidates.** List `when:`/`deadline` and `type: event` tasks in the coming iteration (`task-query.sh`) as owner inputs, never auto-picks.
 
 **Also fold in the staged candidates.** Look for this week's pre-IPM stub directly at `dev/JOURNAL/${SCHEDULED}-ipm-weekly.md` — not via `_ipm/current.sh`, which deliberately skips it (the selector returns the last *committed* IPM, never the still-`Pre-IPM staging` stub).
 
-- If it exists, read its `## Candidates` section — each entry was appended via `/stage` through the week and carries its own one-line rationale ("Why this iteration"), a signal the plain queue walk doesn't carry on its own.
-- Merge these into the candidate pool alongside the `/todo next` top-5, dedupe by task ID.
+- If it exists, read its `## Candidates` section — each entry was appended via `/task stage` through the week and carries its own one-line rationale ("Why this iteration"), a signal the plain queue walk doesn't carry on its own.
+- Merge these into the candidate pool alongside the `/task next` top-5, dedupe by task ID.
 - A staged candidate is a deliberate nomination: weight its rationale, but it still passes step 4's commit decision.
 
 **Cron-mode eligibility filter.**
@@ -109,9 +109,9 @@ For each candidate, time-box ~10–15 min. **The design pass is `/iterate`** —
 
 1. **Grill it.** `/iterate T<id>`. It reads the task's Problem (and any existing Design section — a refresh re-validates the assumptions rather than starting cold), asks the frontier rounds, and stops at its synthesis for a go/no-go. Do not run the rounds yourself or summarize on the user's behalf — the whole point is the human answering.
 2. **Escalate and skip when a decision can't be made here.** If the synthesis leaves an *Open* item that blocks implementation and needs someone not at the keyboard, file a Slack escalation via the existing protocol (`#acme-dev-notifications`) and **skip this task for this week** — do not claim it. It re-enters the candidate pool next IPM. (Non-blocking *Open* items are fine — they stay recorded in the Design section and get resolved in `/drive` Phase 2.)
-3. **Confirm the estimate landed.** `/iterate` step 4 rewrites `estimation:` and appends `Estimation revised from {old} to {new}: {reason}` to the Design section when the estimate moved — check the frontmatter before step 4 consumes it. A free-text grill (no task file) writes nothing: file the task via `/new-task` first, then re-run.
+3. **Confirm the estimate landed.** `/iterate` step 4 rewrites `estimation:` and appends `Estimation revised from {old} to {new}: {reason}` to the Design section when the estimate moved — check the frontmatter before step 4 consumes it. A free-text grill (no task file) writes nothing: file the task via `/task new` first, then re-run.
 4. **Claim the task before touching its status** — an unclaimed task stays
-   pickable mid-pass by a peer session's `/todo next`. A grilled-but-not-yet-implemented task belongs in `Design`, not `In Progress`:
+   pickable mid-pass by a peer session's `/task next`. A grilled-but-not-yet-implemented task belongs in `Design`, not `In Progress`:
 
    ```bash
    bash <skills-root>/drive/scripts/claim-pr.sh <task-id> --status Design --no-branch --no-commit
@@ -153,7 +153,7 @@ in this repo's own history and, after `estimation:` moved to story points
 
 Write `dev/JOURNAL/YYYY-MM-DD-ipm-weekly.md`.
 
-- **Revise-in-place if a `/stage` stub already exists at this path** — `/stage` may have already created `dev/JOURNAL/${SCHEDULED}-ipm-weekly.md` during the prior week, header `**Status**: Pre-IPM staging` plus a populated `## Candidates` section. Don't create cold (it'd clobber the staged rationale): edit in place, populate the Committed table, and **drop the `**Status**: Pre-IPM staging` marker line** so `_ipm/current.sh` starts selecting it as committed. Create cold only when no stub exists.
+- **Revise-in-place if a `/task stage` stub already exists at this path** — `/task stage` may have already created `dev/JOURNAL/${SCHEDULED}-ipm-weekly.md` during the prior week, header `**Status**: Pre-IPM staging` plus a populated `## Candidates` section. Don't create cold (it'd clobber the staged rationale): edit in place, populate the Committed table, and **drop the `**Status**: Pre-IPM staging` marker line** so `_ipm/current.sh` starts selecting it as committed. Create cold only when no stub exists.
 - Deliverables: (a) the committed list — carry-over + new picks + infra/tooling, one table, in `queue.md` order (see template below), (b) cuts with reasons, (c) notes/escalations, (d) a disposition for every carry-over candidate from step 1.5 (accepted into the committed list, or re-cut under `## Considered but cut`). This is a record of what was committed, not a schedule — `/drive` works it off `queue.md` order day-to-day, same as any other week.
 
 **Render every task reference as a clickable markdown link.** In every table below (Committed this iteration, Carry-over candidates, Mid-week additions, Considered but cut), the `Task` column is a link plus the title, not bare text — `[T<id>](<issue-url>) — {title}` (append the task's title after the link), built via the same map-free resolver the daily standup uses (`/ccxp` Phase 1.4):
@@ -177,9 +177,9 @@ In the same step, for each task in the committed list (carry-over, new pick, or 
 NEXT_MON=$(date -d "${SCHEDULED} +7 days" +%F 2>/dev/null || date -j -v+7d -f %Y-%m-%d "${SCHEDULED}" +%F)
 ```
 
-Then **pre-append** each cut task to next-Monday's pre-IPM stub `dev/JOURNAL/${NEXT_MON}-ipm-weekly.md` under `## Candidates`, as a `### Re-surfaced YYYY-MM-DD (cut at IPM)` sub-section (the same shape `/stage` uses for duplicates).
+Then **pre-append** each cut task to next-Monday's pre-IPM stub `dev/JOURNAL/${NEXT_MON}-ipm-weekly.md` under `## Candidates`, as a `### Re-surfaced YYYY-MM-DD (cut at IPM)` sub-section (the same shape `/task stage` uses for duplicates).
 
-- If that stub doesn't exist yet, create it from the `/stage` header template first.
+- If that stub doesn't exist yet, create it from the `/task stage` header template first.
 - Step 1.5 re-folds the same cut at next IPM and **dedupes by task ID**, so a pre-appended cut is not double-listed.
 
 ```markdown
@@ -211,7 +211,7 @@ Then **pre-append** each cut task to next-Monday's pre-IPM stub `dev/JOURNAL/${N
 
 ## Mid-week additions (appended after IPM commit)
 
-*Initialize empty at IPM commit. Tasks added throughout the week — via `/stage` or manual append (`/rca` now promotes through `/top` and no longer edits this file) — land here as a plain running list, same judgment call as any other pick (no budget cap to weigh against).*
+*Initialize empty at IPM commit. Tasks added throughout the week — via `/task stage` or manual append (`/rca` now promotes through `/task top` and no longer edits this file) — land here as a plain running list, same judgment call as any other pick (no budget cap to weigh against).*
 
 | # | Task | Est | Added | Why this iteration |
 |---|------|-----|-------|--------------------|
