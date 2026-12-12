@@ -112,6 +112,7 @@ as() { local s="$1"; shift; CCXP_SESSION="$s" bash "$LEDGER" "$@"; }
   [ "$(jq -r .ref <<<"$output")" = beta:r12 ]; [ "$(jq -r .title <<<"$output")" = "beta twelve" ]
   run as a1 show alpha:r12; [ "$(jq -r .title <<<"$output")" = "alpha twelve" ]
   run as a1 show beta:n1; [ "$(jq -r .text <<<"$output")" = "beta next" ]
+  [ "$(jq -r .ref <<<"$output")" = beta:n1 ]
   [ "$(cksum "$REG/beta/ledger.json")" = "$before" ]
   as b1 thread add feat-x --title "feature x" >/dev/null
   run as a1 show beta:feat-x; [ "$status" -eq 0 ]; [ "$(jq -r .kind <<<"$output")" = thread ]
