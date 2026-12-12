@@ -1,11 +1,14 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 type: feature
 depends_on: [T20261212-547054, T20261212-734106, T20261212-165210]
 source: design T20261212-346021 (PR #334), sub-task 5
 related: T20261212-346021
 description: task router 5/7: migrate call sites to /task <verb>
+claimed_by: cc1-9f320372:59d9197f305d4d5a
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261212-122198: task router 5/7: migrate call sites to /task <verb>
