@@ -1,10 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 type: feature
 source: owner chat 2026-12-12 (L61, L71, L74) via job r1058
 related: T20261212-373549
 description: Design a /task router skill (new, migrate, track, list, next, sweep, hub, top, bottom, stage, claim, release) and deprecate the old task skill names
+claimed_by: cc1-9f320372:94c1cd7250313104
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261212-346021: Design a /task router skill and deprecate the old task skill names
