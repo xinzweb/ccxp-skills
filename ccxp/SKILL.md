@@ -324,7 +324,7 @@ For each flagged PR, record: PR number, title, and the one-line reason it's flag
 
 #### 1.2b Compute top 5 next
 
-Run the `/task next` logic (same walk that skill documents: queue order top-to-bottom, skipping blocked / peer-claimed / lint-frozen candidates) to get the top 5 actionable tasks. This is the same computation `/ipm` step 2 does when it's invoked — reuse it here for the daily glance; this call **reports only, commits nothing**.
+Run the `/task next` logic (same walk that verb documents: queue order top-to-bottom, skipping blocked / peer-claimed / lint-frozen candidates) to get the top 5 actionable tasks. This is the same computation `/ipm` step 2 does when it's invoked — reuse it here for the daily glance; this call **reports only, commits nothing**.
 
 - **Peer mode (the default; opt out with `CCXP_PEER_MODE=0`):** ccxp runs as a **parallel peer** alongside interactive sessions (even ones sharing GitHub state), coordinated by the durable `claimed_by:` task-claim lock on `main` (`_session/task_claim.sh`).
 - In that mode ccxp does **not** globally HOLD focused work just because an interactive session is alive — it runs `/drive`, which claims its task before working, so two sessions pick up *different* tickets and never race.
