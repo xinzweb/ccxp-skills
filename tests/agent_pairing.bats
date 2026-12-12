@@ -219,7 +219,7 @@ EOF
 @test "asset: HUD job ledger section has the start/finish lines every job prompt must carry" {
   local f="$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
   grep -q '^## HUD job ledger' "$f"
-  grep -q 'hud/scripts/ledger.sh"; bash "\$L" start <n> "<title>"' "$f"
+  grep -q 'hud/scripts/ledger.sh"; CCXP_LEDGER_FILE=<abs path of THIS session.s ledger.json, from `bash "\$L" file`> bash "\$L" start <n> "<title>"' "$f"
   grep -q 'bash "\$L" finish <n>' "$f"
   grep -q 'As your very first action, before reading CLAUDE.md' "$f"
   grep -q 'As your very last action' "$f"
@@ -574,7 +574,7 @@ install_outdated_agent() {
 
 @test "asset: replies end with a full-path Ledger footer and ledger calls pass --context" {
   local f="$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
-  grep -q 'End every reply with the footer line `Ledger: <absolute path of ccxp-ledger.md>`' "$f"
+  grep -q 'End every reply with the footer line `Ledger: <absolute path of this session.s ledger.md>`' "$f"
   grep -q 'start <n> "<title>" --context' "$f"
   grep -q 'park <n> --context <abs path> --title' "$f"
   grep -q 'next add "<text>" --ref n<k> --context <abs path>' "$f"
