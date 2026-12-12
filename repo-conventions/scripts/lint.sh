@@ -116,6 +116,8 @@ fi
 #    T20260919-231319 -- INTERNAL_IDENTIFIERS(_FILE)/INTERNAL_PRIVATE_REPOS
 #    are optional env vars, unset here by design -- see that script's module
 #    docstring)
+# (lint_task_aliases.py is ccxp-skills-specific: wired in CI's repo-checks.yml,
+#  allowlist task_aliases_exempt.json; deliberately not part of this consumer bundle.)
 echo ""
 echo "dev/ internal identifiers..."
 if command -v python3 >/dev/null 2>&1; then

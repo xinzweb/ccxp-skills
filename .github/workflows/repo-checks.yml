@@ -34,6 +34,18 @@ jobs:
         env:
           INTERNAL_IDENTIFIERS: ${{ secrets.INTERNAL_IDENTIFIERS }}
           INTERNAL_PRIVATE_REPOS: ${{ secrets.INTERNAL_PRIVATE_REPOS }}
+  task-alias-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Old task skill names (new uses of the eight aliases are blocked)
+        # Allowlist is data: repo-conventions/scripts/task_aliases_exempt.json.
+        # Self-tests run in tests.yml (test_lint_task_aliases.py).
+        run: python3 repo-conventions/scripts/lint_task_aliases.py --all .
+        shell: bash
   skill-quality:
     runs-on: ubuntu-latest
     steps:

@@ -1,0 +1,39 @@
+{
+  "paths": [
+    {"glob": "new-task/SKILL.md", "why": "deprecated alias: names itself"},
+    {"glob": "migrate-task/SKILL.md", "why": "deprecated alias: names itself"},
+    {"glob": "migrate-task/scripts/migrate.sh", "why": "alias-owned script: header comment names its own entry point"},
+    {"glob": "to-task/SKILL.md", "why": "deprecated alias: names itself"},
+    {"glob": "todo/SKILL.md", "why": "deprecated alias: names itself"},
+    {"glob": "top/SKILL.md", "why": "deprecated alias: names itself"},
+    {"glob": "top/scripts/top.sh", "why": "alias-owned script: header comment names its own entry point"},
+    {"glob": "bottom/SKILL.md", "why": "deprecated alias: names itself"},
+    {"glob": "bottom/scripts/bottom.sh", "why": "alias-owned script: header comment names its own entry point"},
+    {"glob": "stage/SKILL.md", "why": "deprecated alias: names itself"},
+    {"glob": "stage/scripts/stage.sh", "why": "alias-owned script: header comment names its own entry point"},
+    {"glob": "claim/SKILL.md", "why": "deprecated alias: names itself"},
+    {"glob": "_task/deprecated.sh", "why": "the one deprecation-notice helper: prints the old names"},
+    {"glob": "tests/task_router.bats", "why": "tests of _task/deprecated.sh and the aliases: assert the old names"},
+    {"glob": "skill-conventions/scripts/test_skill_quality.py", "why": "skill_eval name-boundary fixture: /to-task next must NOT match skill task (review of #350)"},
+    {"glob": "repo-conventions/scripts/lint_task_aliases.py", "why": "this lint: its own docs and replacement table"},
+    {"glob": "repo-conventions/scripts/test_lint_task_aliases.py", "why": "this lint's self-tests: fixtures are old names on purpose"},
+    {"glob": "repo-conventions/scripts/task_aliases_exempt.json", "why": "this allowlist"},
+    {"glob": "dev/JOURNAL/**", "why": "permanent record, immutable history"},
+    {"glob": "dev/TODO/**", "why": "open task files (and queue.md) are history of what was asked; migrate when closed"},
+    {"glob": "dev/PARKING/**", "why": "parked task files, same as dev/TODO"},
+    {"glob": "dev/quality/skill-review-2026-09-28/**", "why": "dated review snapshot, immutable"},
+    {"glob": "dev/docs/customer-support-run-design.md", "why": "dated design doc written against the old names"},
+    {"glob": "dev/ROADMAP.md", "why": "dated roadmap entries quote old task titles"},
+    {"glob": "agent-pairing/assets/ccxp-agent.md", "why": "persona file: owner-gated separate PR (design T20261212-346021 Q4); never edited here"},
+    {"glob": "agent-pairing/SKILL.md", "why": "TODO sub-task 7 (T20261212-197892): migrate, then delete this entry", "remove_by": "T20261212-197892"},
+    {"glob": "agent-pairing/ci-failure.md", "why": "TODO sub-task 7 (T20261212-197892): migrate, then delete this entry", "remove_by": "T20261212-197892"},
+    {"glob": "agent-pairing/decisions.md", "why": "TODO sub-task 7 (T20261212-197892): migrate, then delete this entry", "remove_by": "T20261212-197892"},
+    {"glob": "agent-pairing/rituals.md", "why": "TODO sub-task 7 (T20261212-197892): migrate, then delete this entry", "remove_by": "T20261212-197892"},
+    {"glob": "agent-pairing/task-per-job.md", "why": "TODO sub-task 7 (T20261212-197892): migrate, then delete this entry", "remove_by": "T20261212-197892"},
+    {"glob": "tests/agent_pairing.bats", "why": "TODO sub-task 7 (T20261212-197892): its assertions follow agent-pairing/*.md; migrate with them, then delete this entry", "remove_by": "T20261212-197892"}
+  ],
+  "line_markers": [
+    {"text": "/support -> /to-task", "why": "rename note: the legacy support-issue alias pre-dates the /support to /to-task rename (history, not a use)"},
+    {"text": "`/support` -> `/to-task`", "why": "same rename note, backticked form"}
+  ]
+}
