@@ -23,22 +23,28 @@ function rn-dow() {
 function rn-line() {
   local name kind at secs days once _nb _na tz scope also dow hm gaps=""
   IFS=$'\t' read -r name kind at secs days once _nb _na tz scope also <<<"$1"
+  # no `at` means no time gate; 09:00 below is only a placeholder the owner must pick
   hm="${at/#-/09:00}"
+  [ "$at" != - ] || gaps+="no time gate in routine-due.sh, 09:00 is a placeholder; "
   dow="$(rn-dow "$days")"
   if [ "$kind" = every ]; then
-    echo "$name: every ${secs}s -> /loop or desktop task (cloud minimum is 1 hour); GAP: no done-marker, runs even if the last run is still going"
+    if ((secs < 3600)); then
+      echo "$name: every ${secs}s -> /loop or desktop task only (cloud minimum is 1 hour); GAP: not_before/not_after and days windows have no native form"
+    else
+      echo "$name: every ${secs}s -> cloud or desktop cron; GAP: not_before/not_after and days windows have no native form"
+    fi
     return 0
   fi
   [ "$days" = "1,2,3,4,5,6,7" ] || [ "$once" != week ] || gaps+="catch-up days (${dow}) would fire every listed day, not once per week; "
-  [ "$once" = day ] || gaps+="once_per week needs the persona's done-marker to skip a repeat; "
+  [ "$once" != week ] || gaps+="once_per week needs the persona's done-marker to skip a repeat; "
   [ "$also" = - ] || gaps+="also_claims ${also} (companion routine) has no native equivalent; "
   [ "$tz" = - ] || gaps+="tz ${tz}: cloud cron is UTC unless CRON_TZ= is given; "
   [ "$scope" = repo ] && gaps+="scope repo: cloud runs a fresh clone, desktop needs the folder; "
-  echo "$name: cron '${hm#*:} ${hm%%:*} * * ${dow}' (local time on desktop, UTC on cloud) -> prompt '$(rt-row-steps "$name")'; GAP: ${gaps:-none}"
+  echo "$name: cron '${hm#*:} ${hm%%:*} * * ${dow}' (desktop: machine local time; cloud: UTC unless CRON_TZ=; routine-due.sh itself uses the routine tz, default America/Chicago) -> prompt '$(rn-steps "$name")'; GAP: ${gaps:-none}"
 }
 
 # the step prompt of the built-ins (custom routines need routine-due.sh show)
-function rt-row-steps() {
+function rn-steps() {
   case "$1" in standup) echo "/ccxp" ;; ipm) echo "/ipm" ;; retro) echo "/retro" ;; *) echo "(see: routine-due.sh show $1)" ;; esac
 }
 

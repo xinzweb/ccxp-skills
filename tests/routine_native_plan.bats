@@ -23,6 +23,7 @@ setup() {
 @test "gaps are named: week catch-up, companion claim, repo scope" {
   cd "$BATS_TEST_TMPDIR"
   run bash "$S"
+  [ "$status" -eq 0 ]
   [[ "$output" == *"catch-up days"* ]]
   [[ "$output" == *"also_claims retro"* ]]
   [[ "$output" == *"fresh clone"* ]]
@@ -39,7 +40,25 @@ setup() {
 
 @test "the script creates no file and no schedule" {
   cd "$BATS_TEST_TMPDIR"
+  before="$(find "$BATS_TEST_TMPDIR" | sort)"
   run bash "$S"
-  [ -z "$(ls -A "$BATS_TEST_TMPDIR/profile" 2>/dev/null)" ]
-  ! grep -qE 'crontab|launchctl|systemctl|/schedule|CronCreate' <(grep -v '^#' "$S" | grep -v 'echo\|never\|DRY')
+  [ "$status" -eq 0 ]
+  [ "$before" = "$(find "$BATS_TEST_TMPDIR" | sort)" ]
+}
+
+@test "an every: routine of two hours may use cloud" {
+  mkdir -p "$BATS_TEST_TMPDIR/r/dev/TODO"
+  git -C "$BATS_TEST_TMPDIR/r" init -q
+  printf 'routines:\n  slow:\n    description: d\n    schedule: {days: daily, every: 2h}\n    steps:\n      - {skill: "/todo"}\n' > "$BATS_TEST_TMPDIR/r/dev/.routines.yml"
+  run bash "$S" --repo "$BATS_TEST_TMPDIR/r"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"slow: every 7200s -> cloud or desktop cron"* ]]
+}
+
+@test "an explicit at: time is used as hour and minute" {
+  mkdir -p "$BATS_TEST_TMPDIR/r/dev/TODO"
+  git -C "$BATS_TEST_TMPDIR/r" init -q
+  printf 'routines:\n  t:\n    description: d\n    schedule: {days: daily, at: "14:30", once_per: day}\n    steps:\n      - {skill: "/todo"}\n' > "$BATS_TEST_TMPDIR/r/dev/.routines.yml"
+  run bash "$S" --repo "$BATS_TEST_TMPDIR/r"
+  [[ "$output" == *"t: cron '30 14 * * 1,2,3,4,5,6,0'"* ]]
 }

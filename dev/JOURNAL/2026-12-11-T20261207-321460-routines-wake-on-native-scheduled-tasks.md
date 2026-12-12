@@ -19,7 +19,7 @@ related: T20261207-306853, E2
 ## Closed (2026-12-11)
 
 - Result: `dev/docs/2026-12-11-native-scheduled-tasks-spike.md`. Drop as a replacement: cloud tasks lack the profile dir, local `gh`/1Password and repos and are a research preview with a 1-hour floor; desktop tasks need the app open and awake and cannot express once-per-week or the shared claim; `/loop` expires after 30 days. Keep `routine-due.sh` and the persona wake. Cloud trigger for read-only CI RCA noted for T20261207-514966.
-- Demo and test: `agent-pairing/scripts/routine-native-plan.sh` (dry run, creates nothing) with `tests/routine_native_plan.bats`, 4 tests green.
+- Demo and test: `agent-pairing/scripts/routine-native-plan.sh` (dry run, creates nothing) with `tests/routine_native_plan.bats`, 6 tests green.
 - Follow-up: none (nothing adopted).
 - Docs checked: routines, scheduled-tasks and desktop-scheduled-tasks pages.
 
