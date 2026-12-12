@@ -726,6 +726,7 @@ test('no ci configured: the band is one row and nothing is highlighted', async (
   await $.session.start(START)
   const band = await $.ui.mount(BAND(100))
   expect(await band.find({ type: 'Text', text: /failing|FAILING/ })).toBeUndefined()
-  expect((await band.findAll({ type: 'Box' })).length).toBe(2) // the column and its one row
+  // One band row. The engine now also wraps the composed parts in an outer column, so count rows, not every Box.
+  expect((await band.findAll({ type: 'Box' })).filter((b: any) => b.props?.flexDirection === 'row').length).toBe(1)
   await band.unmount()
 })
