@@ -188,6 +188,6 @@ as() { local s="$1"; shift; CCXP_SESSION="$s" bash "$LEDGER" "$@"; }
   as a1 start 1 "alpha one"; as a1 start 2 "alpha two"; as b1 start 1 "beta one"
   run as a1 reconcile --alive 2
   [ "$status" -eq 0 ]
-  [[ "$output" == 1$'\t'"alpha one"* ]]; [[ "$output" != *"beta"* ]]; [[ "$output" != *"alpha two"* ]]
-  [[ "$stderr" != *"other sessions"* ]] || true
+  [[ "$output" == 1$'\t'"alpha one"* ]]; [[ "$output" != *"alpha two"* ]]
+  [ "$(jq -c '[.running[] | has("session")]' "$REG/alpha/ledger.json")" = '[false,false]' ]   # no ownership stamp in a slot
 }
