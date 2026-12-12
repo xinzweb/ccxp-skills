@@ -18,14 +18,16 @@
 #   - commits not on origin's default branch (unpushed or unmerged work). Merged means
 #     an ancestor of origin/<default> OR every commit's patch is already there
 #     (`git cherry`, covers rebase merges); a commit only the branch has (pushed or
-#     not) keeps it, so nothing unique is ever lost.
+#     not) keeps it, so no commit is ever lost. Git-ignored files are not checked: they
+#     travel to the Trash with the directory and can be restored from there.
 #   - a live process has its cwd inside it (lsof; when lsof is missing everything is kept)
 #   - its newest activity (HEAD/index mtime) is younger than --min-age hours (default 24)
 #
 # Removal mechanism (nothing is deleted outright): the directory is moved to the Trash
 # with agent-pairing/scripts/trash.sh (override: CCXP_TRASH_SH), and only after that
 # succeeded `git worktree prune` drops the now-missing registration (`git worktree
-# remove` needs the directory, which is already gone). A failed trash keeps the
+# remove` needs the directory, which is already gone; the prune also drops any other
+# registration whose directory is missing, which `list` reports as such). A failed trash keeps the
 # worktree. The local branch is left for /cleanup-branch.
 # Exit: 0 ok | 1 a removal failed | 2 usage / not a git repo.
 
@@ -80,16 +82,21 @@ function _wt_verdict() {
   git -C "$root" rev-parse -q --verify "$def" >/dev/null 2>&1 || { printf 'keep\tno %s\n' "$def"; return; }
   local merged=""
   if git -C "$root" merge-base --is-ancestor "$br" "$def" 2>/dev/null; then merged="merged"
-  elif ! git -C "$root" cherry "$def" "$br" 2>/dev/null | grep -q '^+' \
-       && git -C "$root" rev-parse -q --verify "$br" >/dev/null; then merged="merged (patches in $def)"
+  else
+    local ch
+    if ch="$(git -C "$root" cherry "$def" "$br" 2>/dev/null)" && ! grep -q '^+' <<<"$ch"; then
+      merged="merged (patches in $def)"
+    fi
   fi
   [[ -n "$merged" ]] || { printf 'keep\tunmerged commits\n'; return; }
   local rc=0; _wt_busy "$p" || rc=$?
   [[ $rc == 1 ]] || { printf 'keep\t%s\n' "$([[ $rc == 0 ]] && echo 'in use by a live process' || echo 'cannot check live use')"; return; }
   local gd newest m age f
   gd="$(git -C "$p" rev-parse --path-format=absolute --git-dir 2>/dev/null)" || gd=""
+  [[ -n "$gd" ]] || { printf 'keep\tcannot read activity time\n'; return; }
   newest=0
   for f in "$gd/HEAD" "$gd/index"; do [[ -e "$f" ]] && { m="$(_wt_mtime "$f")"; (( m > newest )) && newest=$m; }; done
+  (( newest > 0 )) || { printf 'keep\tcannot read activity time\n'; return; }
   age=$(( ( $(date +%s) - newest ) / 3600 ))
   (( age >= min_age )) || { printf 'keep\tactive %sh ago (< %sh)\n' "$age" "$min_age"; return; }
   [[ "$merged" == merged* ]] && printf 'stale\t%s' "$merged"
@@ -126,9 +133,9 @@ function wt_main() {
   local repo="." apply=0 min_age=24
   while (( $# )); do
     case "$1" in
-      --repo) repo="${2:-}"; shift 2 || return "$(_wt_die "--repo needs a value")" ;;
+      --repo) [[ -n "${2:-}" ]] || { _wt_die "--repo needs a value"; return 2; }; repo="$2"; shift 2 ;;
       --apply) apply=1; shift ;;
-      --min-age) min_age="${2:-}"; [[ "$min_age" =~ ^[0-9]+$ ]] || return "$(_wt_die "--min-age needs whole hours")"; shift 2 ;;
+      --min-age) min_age="${2:-}"; [[ "$min_age" =~ ^[0-9]+$ ]] || { _wt_die "--min-age needs whole hours"; return 2; }; shift 2 ;;
       *) _wt_die "unknown argument: $1"; return 2 ;;
     esac
   done
