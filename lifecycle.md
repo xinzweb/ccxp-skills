@@ -57,7 +57,7 @@ There is no `priority:` field. Priority is a task's position in `dev/TODO/queue.
 one to the front. `/todo next` reads the queue top-to-bottom; it no longer
 computes a score.
 
-See `task/backlog.md` section for the full field semantics.
+See `task/backlog.md` for the full field semantics.
 
 **Templates** (the canonical scaffolds — copy these, don't hand-copy a recent file):
 

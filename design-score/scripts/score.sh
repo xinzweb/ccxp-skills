@@ -143,7 +143,7 @@ ds-has-anchor() {
 # --- the seven checks -------------------------------------------------------
 
 # C1: frontmatter completeness — 16 (estimation/status/source/related 4 each).
-# There is no `priority:` field (lifecycle.md, todo/SKILL.md,
+# There is no `priority:` field (lifecycle.md, task/backlog.md,
 # repo-conventions/templates/task.md all agree it's retired) — not scored
 # here (T20260923-433144).
 ds-check-c1() {

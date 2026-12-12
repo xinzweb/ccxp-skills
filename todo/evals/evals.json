@@ -68,8 +68,8 @@
       "assertions": [
         {
           "type": "skill_invoked",
-          "skill": "todo",
-          "text": "plain-English ask triggers /todo"
+          "skill": "task",
+          "text": "plain-English ask triggers /task"
         },
         {
           "type": "skill_not_invoked",
