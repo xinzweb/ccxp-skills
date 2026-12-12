@@ -1,10 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: owner request 2026-11-24 (job 1524), epic E4
 related: [T20261121-412600]
 description: Customer, partner-name and PII check in /secrets-check or sensitivity-audit driven by an alias list; no real names in the repo
 type: feature
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261124-271756: Customer and partner name check driven by an alias list (d96)
