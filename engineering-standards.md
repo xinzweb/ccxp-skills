@@ -55,7 +55,7 @@ and keep a trend, so decay is visible instead of silent:
   improve** every metric, task by task; chronic regression is surfaced at `/retro`.
 - **How** — the `quality-probe` skill appends one record per task to
   `dev/quality/metrics.jsonl` in the target repo; `/retro` reviews the rolling
-  3-week trend and files remediation chores via `/stage`.
+  3-week trend and files remediation chores via `/task stage`.
 
 *Why record+warn rather than a gate:* the cheap deterministic check
 (`design-score`) gates; the noisier trailing metrics observe-first until the

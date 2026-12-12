@@ -92,7 +92,7 @@ Monday date, not a task id:
   `build_index()` derives the task map, but recovers the date from a hidden
   `<!-- ipm:YYYY-MM-DD -->` marker in the Issue body (written by
   `ipm_issue_body()`) rather than a task-file permalink.
-- A `/stage`-written **pre-IPM staging stub** (header `**Status**: Pre-IPM
+- A `/task stage`-written **pre-IPM staging stub** (header `**Status**: Pre-IPM
   staging` — candidates accrued for next Monday, not yet committed) never
   gets an Issue. Only a *committed* IPM file syncs; the stub-to-committed
   transition (the IPM-commit commit that drops the staging marker) is what

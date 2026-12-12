@@ -37,7 +37,7 @@ There's no CI to gate a PR and no peer session to race against, so §1's
 PR step is pure ceremony there — but the **branch** and the **claim commit
 landing on `main` before other work** both still earn their keep for a
 different reason: the ccxp-hud band
-(`../hud/scripts/hud-lib.sh`) reads
+(`../../hud/scripts/hud-lib.sh`) reads
 the **live working tree**, not a remote — `branch: <name>` is literally
 `git symbolic-ref --short HEAD` in the repo root, and `TASK: <id>: <title>`
 is whichever `dev/TODO/*.md` has `claimed_by:` matching this clone's

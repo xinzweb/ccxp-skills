@@ -100,7 +100,7 @@ Every job that changes a repo with `dev/TODO/` files a task first (persona rule 
 
 ```bash
 ledger.sh start <n> "<title>" --flags repo-changing [--context ...]   # dispatcher: the job changes a repo
-ledger.sh start <n> "<title>" --task T<id>                            # job: once /new-task filed (or reused) the task
+ledger.sh start <n> "<title>" --task T<id>                            # job: once /task new filed (or reused) the task
 ledger.sh start <n> "<title>" --flags repo-changing --no-task "<reason>"   # declared exception (read-only, machine state, queue move, typed /drive ...)
 ```
 
