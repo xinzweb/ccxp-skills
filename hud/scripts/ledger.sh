@@ -1382,7 +1382,7 @@ ledger-native-alive() {
 
 # Registry (`/repo scan`): lines `<path><TAB><label>`; label is the owner/name slug, else the name (what `session.sh` stores as repo).
 ledger-scope-registry() {
-  local f="${CCXP_REPOS_FILE:-${CCXP_PROFILE_DIR:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}}/ccxp-repos.json}"
+  local f="${CCXP_REPOS_FILE:-${CCXP_PROFILE_DIR:-${CLAUDE_CONFIG_DIR:-}}/ccxp-repos.json}"
   [[ -s "$f" ]] || return 0
   jq -r '(.repos // [])[] | select(type == "object" and (.path | type) == "string")
     | [(.path | rtrimstr("/")), (if (.slug | strings // "") != "" then .slug else (.name | strings // "") end)]
