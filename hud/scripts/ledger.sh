@@ -1225,7 +1225,7 @@ ledger-native-alive() {
     elif command -v perl >/dev/null 2>&1; then json=$(perl -e 'alarm shift; exec @ARGV' "$t" claude agents --json --all 2>/dev/null </dev/null) || return 1
     else return 1; fi
   else return 1; fi
-  jq -er 'if type == "array" then [.[] | select(((.name // "") | test("^j[0-9]+-")) and (.state == "working" or .state == "blocked"))
+  jq -r 'if type == "array" then [.[] | select(((.name // "") | test("^j[0-9]+-")) and (.state == "working" or .state == "blocked"))
       | (.name | capture("^j(?<n>[0-9]+)-").n)] | .[] else error("not an array") end' <<<"$json" 2>/dev/null
   [[ ${PIPESTATUS[0]} -eq 0 ]] || return 1
 }

@@ -88,3 +88,14 @@ setup() {
   run bash "$L" reconcile
   [ "$status" -eq 2 ]
 }
+
+@test "a valid empty or all-done native list is a successful read, not an unavailable CLI" {
+  export CCXP_AGENTS_JSON_FILE="$BATS_TEST_TMPDIR/empty.json"
+  printf '[]' > "$CCXP_AGENTS_JSON_FILE"
+  run --separate-stderr bash "$L" reconcile --alive 41 --alive-from-agents
+  [ "$status" -eq 0 ]
+  [[ "$stderr" != *unavailable* ]]
+  run bash "$L" reconcile --alive-from-agents
+  [ "$status" -eq 0 ]
+  [[ "$output" == 41$'\t'* ]]
+}
