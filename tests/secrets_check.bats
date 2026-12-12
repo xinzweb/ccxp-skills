@@ -111,7 +111,7 @@ setup() {
 
 @test "names: PII e-mail flagged, reserved domains allowed, address never printed" {
   printf 'ok a@example.com b@x.test\n' >"$FX/ok.md"
-  printf 'mail jdoe@acme-corp.io now\nid 123-45-6789\n' >"$FX/pii.md"
+  printf 'mail %s now\nid %s\n' "jdoe@acme-corp"".io" "123-45""-6789" >"$FX/pii.md"
   git -C "$FX" add -A; git -C "$FX" commit -q -m c
   cd "$FX"
   run bash "$SC" main
@@ -128,5 +128,6 @@ setup() {
   cd "$FX"
   run bash "$SC" main
   [ "$status" -eq 0 ]
-  [[ "$output" == *"SENSITIVITY=skipped"* || "$output" == *clean* ]]
+  [[ "$output" == *"names=skipped"* ]]
+  [[ "$output" == *"NOT checked"* ]]
 }

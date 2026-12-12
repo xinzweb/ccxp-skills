@@ -180,7 +180,7 @@ _commit() { git add -A && git commit -q -m "$1"; }
 }
 
 @test "sensitivity-check: --pii works without any list; allow-list env extends domains" {
-  echo "write to jdoe@acme-corp.io" > a.md
+  printf "write to %s\n" "jdoe@acme-corp"".io" > a.md
   _sens
   [ "$status" -eq 0 ]
   _sens --pii
@@ -200,4 +200,10 @@ _commit() { git add -A && git commit -q -m "$1"; }
   [[ "$output" == *"ctx.md:2"* ]]
   [[ "$output" == *"file#"* ]]
   [[ "$output" != *"$TERM1"* ]]
+}
+
+@test "sensitivity-check: --pii ignores package@version strings" {
+  printf 'lodash@4.17.21 and actions/setup-node@v4.1.0\n' > a.md
+  _sens --pii
+  [ "$status" -eq 0 ]
 }
