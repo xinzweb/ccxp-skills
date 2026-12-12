@@ -1,5 +1,5 @@
 {
-  "skill_name": "todo",
+  "skill_name": "task",
   "evals": [
     {
       "id": "next-skips-done-and-is-read-only",
