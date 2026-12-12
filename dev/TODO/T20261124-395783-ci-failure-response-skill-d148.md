@@ -1,10 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: owner request 2026-11-24 (job 1524), epic E4
 related: [T20261121-412600]
 description: Move the persona's CI-failure response flow into a skill and script with a dedupe step; the persona keeps a one-line pointer
 type: chore
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261124-395783: CI-failure response into a skill and script (d148)
