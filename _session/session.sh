@@ -237,7 +237,7 @@ function session_whoami() {
     done < <(session_records)
   fi
   repo="$(session_repo "$cwd")"
-  while IFS="$SESSION_US" read -r f s p ps r l c t; do
+  while IFS="$SESSION_US" read -r f s p ps r l c _; do
     [[ -n "$f" && "$r" == "$repo" ]] && session_live "$p" "$ps" && { hit="$f"; cnt=$((cnt + 1)); }
   done < <(session_records)
   [[ "$cnt" -eq 1 ]] && { printf '%s' "$hit"; return 0; }
@@ -245,10 +245,10 @@ function session_whoami() {
 }
 
 function session_list() { # [--all] [--json]
-  local all=0 json=0 f s p ps r l c t out="[]" rec live
+  local all=0 json=0 f p ps out="[]" rec live
   while [[ $# -gt 0 ]]; do case "$1" in --all) all=1 ;; --json) json=1 ;; esac; shift; done
   command -v jq >/dev/null 2>&1 || return 0
-  while IFS="$SESSION_US" read -r f s p ps r l c t; do
+  while IFS="$SESSION_US" read -r f _ p ps _ _ _ _; do
     [[ -n "$f" ]] || continue
     live=false; session_live "$p" "$ps" && live=true
     [[ "$all" == 1 || "$live" == true ]] || continue
