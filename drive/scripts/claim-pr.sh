@@ -10,8 +10,10 @@
 #      this with an explicit target (the /drive "Open -> Design" case).
 #   5. --keep <id> (opt-in, repeatable): revert release-others' edit to that task's file so
 #      a claim that must stay (e.g. one held for the owner) is not dropped by this commit.
-#   6. commit the task-file edits (git add -u on dev/TODO and dev/PARKING); --no-commit stops
-#      before this.
+#   6. commit ONLY the modified task files under dev/TODO and dev/PARKING (path-scoped, so
+#      other staged work is not swept in); --no-commit stops before this. --keep reverts the
+#      whole file to HEAD, so keep ids must have no uncommitted work of their own.
+#   The branch is cut from HEAD: run it from a fresh main.
 # Never pushes, never opens a PR, never uses acquire --force or any takeover; judgment (push,
 # gh pr create, /address-pr, verify-landed) stays with the caller.
 # stdout: one line per freed task (released:<id>), kept:<id> per reverted edit, then
@@ -45,6 +47,7 @@ cd "$root" || exit 3
 claim="${TASK_CLAIM_SH:-$here/../../_session/task_claim.sh}"
 
 pre="$(bash "$claim" read "$id" 2>/dev/null | cut -f1)"
+[ -n "$pre" ] || { echo "claim-pr.sh: no task file for $id" >&2; exit 3; }   # before any branch or edit
 
 if [ "$nobranch" -eq 0 ]; then
   br="$(printf 't%s-claim' "${id#T}")"
@@ -83,8 +86,14 @@ done
 
 if [ "$nocommit" -eq 0 ]; then
   [ -n "$msg" ] || msg="chore(todo): claim $id"
-  for d in dev/TODO dev/PARKING; do [ -d "$d" ] && git add -u -- "$d"; done
-  git commit -q -m "$msg" || { echo "claim-pr.sh: commit failed (nothing to commit?)" >&2; exit 4; }
+  files=()
+  for d in dev/TODO dev/PARKING; do
+    [ -d "$d" ] || continue
+    while IFS= read -r f; do files+=("$f"); done < <(git diff --name-only -- "$d")
+  done
+  [ "${#files[@]}" -gt 0 ] || { echo "claim-pr.sh: nothing to commit" >&2; exit 4; }
+  git add -- "${files[@]}"
+  git commit -q -m "$msg" -- "${files[@]}" || { echo "claim-pr.sh: commit failed (nothing to commit?)" >&2; exit 4; }
 fi
 
 final="$(bash "$claim" read "$id" 2>/dev/null | cut -f1)"
