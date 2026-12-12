@@ -1,13 +1,13 @@
 ---
-status: In Progress
+status: Done
 estimation: 3
 type: feature
 source: Owner chat 2026-12-11; dispatcher filed it (assumed yes)
 related: T20261207-281855, T20261211-307689
 depends_on: [T20261211-599533]
 description: Let several live Claude Code sessions on one profile use the bus, each with its own address
-claimed_by: cc1-9f320372:cfee2880697ef807
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-12-07
 ---
 
@@ -116,9 +116,13 @@ Implementation design (refines the chosen option A; verified against `_bus/bus.s
 | `hud/scripts/hud-bus.sh`, `hud/model.ts` | cell data and text | address and live count |
 | `tests/bus_sessions.bats` | all | new behavior |
 
-## Closed (YYYY-MM-DD)
+## Closed (2026-12-12)
 
-Not closed.
+- Shipped in PR #PRNUM: per-session address `profile/label`, per-session mailboxes, bare profile name read by the oldest live session, `info` and HUD cell show sessions; tests `tests/bus_sessions.bats` (18), existing bus and HUD bus tests unchanged.
+- Quality probe: shellcheck clean (0 errors, 0 warnings). One-line summary: 12 files, design score 100.
+- Quality regression (shellcheck_info,max_fn_lines,file_loc): bus.sh grew by the session layer (about 260 lines, two long functions: `bus_cmd_info` and `bus_cmd_deliver` gained session handling); splitting `bus.sh` is out of scope here and not filed as its own task.
+- Not verified: the manual end-to-end check with two real sessions on one profile (owner's machine, after merge); the TypeScript test `hud/pure.test.ts` was added but is not run in CI.
+- Follow-ups: none filed. Possible later: explicit broadcast (`--to home/*`) if the owner wants it.
 
 ## Skills invoked
 
