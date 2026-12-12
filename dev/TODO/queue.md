@@ -48,7 +48,6 @@ reprioritize.
 - [T20261124-141354](T20261124-141354-rulebook-rerender-trigger-d113.md): Rulebook re-render trigger on decision changes (d113)
 - [T20261122-192945](T20261122-192945-hud-one-ci-with-failed-run-url.md): HUD shows one CI, with the failed run URL when red
 - [T20261130-125954](T20261130-125954-hud-kpi-cell-and-project-skill-routine-steps.md): HUD KPI cell from the ops KPI JSON, and routine steps that call repo skills
-- [T20261207-304946](T20261207-304946-consent-as-native-permission-rules.md): Consent list: express standing allow and deny as native permission rules
 - [T20261207-514966](T20261207-514966-ci-auto-rca-scope-and-cost-caps.md): CI auto-RCA: scope and cost caps, evidence rule
 - [T20261207-156817](T20261207-156817-retro-deviation-rate-and-rejected-pr-review.md): Retro: deviation rate and human-rejected PR review
 - [T20261210-433758](T20261210-433758-hub-hud-cell-and-pin-helpers.md): HUD hub cell and pin helpers (`/top --hub`, `/pin`)
@@ -75,3 +74,4 @@ reprioritize.
 - [T20261211-240463](T20261211-240463-inbox-clean-date-windows.md): inbox-clean window walk emits calendar dates
 - [T20261211-503774](T20261211-503774-drop-legacy-needs-reader.md): drop the legacy needs: reader one release after the merge
 - [T20261211-203779](T20261211-203779-session-brief-hook-for-persona.md): Wire the session-brief SessionStart hook and shrink two persona sections
+- [T20261212-318412](T20261212-318412-authz-rules-generator-native-ask-deny.md): Authz list to native ask and deny rules (generator, owner applies)
