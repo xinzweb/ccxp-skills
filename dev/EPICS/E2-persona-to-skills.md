@@ -36,7 +36,7 @@ Constraints:
 - [T20261211-309837](../JOURNAL/2026-12-11-T20261211-309837-persona-move-writing-a-job-prompt.md) — persona move 6: Writing a job prompt becomes a pointer (measured 37282 B to 36873 B; the section 3195 B to 2786 B; every job-prompt rule kept in the persona, detail in `agent-pairing/job-prompt.md`)
 - [T20261124-870400](../JOURNAL/2026-12-11-T20261124-870400-autopilot-phase-3-4-prose-to-scripts.md) — autopilot Phase 3/4 classification and housekeeping dispatch into scripts
 - [T20261124-444596](../JOURNAL/2026-12-11-T20261124-444596-address-pr-gates-and-drive-phases-prose-to-scripts-survey.md) — address-pr gate steps and drive phases: survey, then first script
-- [T20261211-156876](../TODO/T20261211-156876-drive-claim-pr-script.md) — drive claim-pr.sh: claim branch, release-others, acquire, status-preserve
+- [T20261211-156876](../JOURNAL/2026-12-12-T20261211-156876-drive-claim-pr-script.md) — drive claim-pr.sh: claim branch, release-others, acquire, status-preserve
 - [T20261211-134169](../TODO/T20261211-134169-address-pr-pr-sync-and-approve-trigger.md) — address-pr: pr-sync.sh (§1.5 status and PR ref) and approve trigger decision
 - [T20261211-179014](../TODO/T20261211-179014-ipm-skill-prose-to-scripts.md) — ipm: survey (8 bash fences, 0 scripts) and first script
 - [T20261211-274104](../TODO/T20261211-274104-ccxp-retro-skill-prose-to-scripts.md) — ccxp and retro: survey (17 and 14 bash fences) and first script
