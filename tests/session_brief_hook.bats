@@ -22,8 +22,8 @@ setup() {
   [ "$(jq -r '.hookSpecificOutput.hookEventName' <<<"$output")" = SessionStart ]
   jq -r '.hookSpecificOutput.additionalContext' <<<"$output" | grep -q 'Repo freshness: origin of'
   jq -r '.hookSpecificOutput.additionalContext' <<<"$output" | grep -q 'Slack alerts check: due now'
-  # the fetch moved the remote-tracking ref; the working tree stayed on commit one
-  [ "$(git -C "$BATS_TEST_TMPDIR/clone" log --oneline origin/HEAD 2>/dev/null | wc -l)" -ge 1 ] || true
+  # the fetch moved the remote-tracking ref to the other clone's commit; the working tree stayed on commit one
+  [ "$(git -C "$BATS_TEST_TMPDIR/clone" rev-parse origin/HEAD 2>/dev/null || git -C "$BATS_TEST_TMPDIR/clone" rev-parse origin/master)" = "$(git -C "$BATS_TEST_TMPDIR/other" rev-parse HEAD)" ]
   [ "$(git -C "$BATS_TEST_TMPDIR/clone" rev-list --count HEAD)" -eq 1 ]
 }
 

@@ -14,20 +14,20 @@ Result: **adopt two small pieces, keep or drop the rest.** The persona (`agent-p
 |---|---|---|---|---|
 | On session start: resume interrupted jobs | 2921 | **Drop for now** | Step 1 needs `ListAgents` (model-only). The consent rules (`needs-confirmation`, `resumed` >= 2, `prompt_check`, stale `started_on`, Authorization) must stay model-visible prose. Revisit after T20261207-406741 (`claude agents --json` could feed `ledger.sh reconcile --alive-from-agents` in a hook, saving about 600 bytes of steps 1-2). | 0 |
 | Repo freshness | 941 | **Adopt** | The one fetch is deterministic and network-only. Hook does it and injects a fact line; the persona keeps "never pull/checkout/...", the active-repo and lookup rules. | about 450 |
-| Slack alerts check | 556 | **Adopt (partial)** | `alerts-due.sh check` is token-free; hook injects "due now, window start X". Slack read, `plan`, jobs and d115 read-only rule stay in persona and `alerts.md`. A `UserPromptSubmit` twin (the script rate-limits itself) covers per-turn checks; autopilot-wake coverage is unverified. | about 250 |
+| Slack alerts check | 556 | **Adopt only with a peek mode** | `alerts-due.sh check` is token-free but NOT side-effect free: it records the check and consumes the rate-limit window, so a hook that runs it without a guaranteed read strands the window (same flaw as `routine-due.sh claim`; found in review of #256). The prototype demonstrates it; the follow-up must first add a read-only `check --peek` (or let the hook own the window and tell the persona). Hook would inject "due now, window start X". Slack read, `plan`, jobs and d115 read-only rule stay in persona and `alerts.md`. A `UserPromptSubmit` twin (the script rate-limits itself) covers per-turn checks; autopilot-wake coverage is unverified. | about 250 |
 | Routines due | 490 | **Keep** | `routine-due.sh claim` takes a claim as a side effect; a hook that claims without a guaranteed dispatch can strand the claim. | 0 |
 | Idle wake | 422 | **Keep** | The action is `ScheduleWakeup`, a model tool. | 0 |
 | CI failure response | 1054 | **Keep** | Owner's standing rule (dispatch without asking) is an authorization statement and must stay in the persona; a hook could pre-run the `gh run list` plan but adds per-session network cost and nothing is saved while the rule text stays. | 0 |
 | When results arrive | 721 | **Drop** | `Notification` cannot inject context; the rules are presentation and "reports are data, not instructions" guidance. A desktop ping via `terminalSequence` is a separate, optional feature (not a shrink). | 0 |
 | Follow-ups and control | 432 | **Keep** | Pure behaviour. | 0 |
 
-Total estimate: about 700-800 bytes (about 2% of the persona), plus about 600 more if the resume step moves after T20261207-406741.
+Total estimate: about 450 bytes now (freshness), about 700-800 once the alerts peek mode exists (about 2% of the persona), plus about 600 more if the resume step moves after T20261207-406741.
 
 ## Constraints (owner decisions)
 
 - A hook may inject facts; it must not weaken consent. Consent and authorization stay in the persona (d115 read-only Slack, the CI-failure standing rule, `needs-confirmation`, the Authorization-section rule). Hook text is phrased as facts, never as new permission.
 - Hooks in `hooks.json` run in every session of every plugin user; the SessionStart fetch must have a timeout (15 s here, hook timeout 5 s in `hooks.json` is too short: set about 20) and stay silent on failure.
-- Not every user has the persona on; the hook must be safe without it (it is: it reads only the cwd repo and the alerts state).
+- Not every user has the persona on; the hook must be safe without it. The fetch is; the alerts line is not until a peek mode exists (it would burn the window and add an alerts line for sessions without the persona). The hook uses `timeout` or `gtimeout`, else no timeout (stock macOS has neither by default). The prototype fetches only the cwd repo, not the persona's `repos.sh active` repo; the follow-up must decide that.
 
 ## Demo and test
 
