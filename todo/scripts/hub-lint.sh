@@ -21,7 +21,7 @@ function hub-lint-say() {
 }
 
 function hub-lint-main() {
-  local hub_arg="" tasks=0 hub file kind a b c members="|" seen="|" key repo lc n=0
+  local hub_arg="" tasks=0 hub file kind a members="|" seen="|" key repo lc n=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --hub) [ $# -ge 2 ] || { printf 'usage: --hub needs a path\n' >&2; return 2; }; hub_arg="$2"; shift ;;
