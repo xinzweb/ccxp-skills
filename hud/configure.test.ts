@@ -222,7 +222,7 @@ test('config: the queue source question is asked after version, default branch i
   const r = await run([URL1, COLOR_DEFAULT, VERSION_SHOW, QUEUE_DEFAULT_BRANCH, SCOPE_USER, WRITE])
   expect(r.asked.length).toBe(6)
   expect(r.headers[3]).toBe('Queue source')
-  expect(r.asked[3]).toContain('default branch (recommended')
+  expect(r.asked[3]).toContain('default branch (the default and recommended')
   expect(r.counts[3]).toBe(3)
   expect(JSON.parse(r.writes[0].text).queue).toEqual({ source: 'default-branch' })
   expect(r.asked[5]).toContain('"queue": {"source":"default-branch"}')

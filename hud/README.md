@@ -375,3 +375,8 @@ Plugins cannot register a `UserPromptSubmit` hook for you here, so add it once p
 - Context: every running, next and parked item needs a context file path; `reply` shows `context: MISSING` and `next add`/`park` warn without `--context`. A context file is named `n<k>-r<job>-t<taskid>-<slug>.md` (parts left out when absent, order kept; job-only `r<job>-[t<taskid>-]<slug>.md`, parked `k<n>-<slug>.md`; legacy `n<k>-j<job>-...` and `n<k>-<slug>[-T<taskid>].md` stay accepted; `next add` warns on stderr when the `n<k>-` prefix is missing; see `scripts/ledger.md`, "Context file naming"). After a rename, `ledger.sh context set <d<n>|n<k>|r<n>|k<n>> <abs path>` repoints the stored context of a Next or Done row, a decision, a running job or a parked item (the file must exist inside the context dir; see "Repointing a context path" there).
 
 The job ledger writer is `hud/scripts/ledger.sh` (calls in `hud/scripts/ledger.md`). It also keeps what a restart needs to resume running jobs (`reconcile`, `resumed`; see the Resume section there). Tests for the bash layer: `bats tests/hud_lib.bats tests/hud_data.bats tests/hud_ci.bats tests/hud_version.bats tests/hud_queue_source.bats tests/last_input_hook.bats tests/ledger.bats`.
+
+## TypeScript tests
+
+- Run `claude plugin test .` from the repo root (not `claude plugin test hud`: the hooks live in `hooks/hooks.json` at the root, so the hud folder alone has no hooks module to load). It runs every `hud/*.test.ts` and `*.test.tsx` and needs no login.
+- CI runs the same command in the `hud-ts` job of `.github/workflows/tests.yml`, with the CLI version pinned there.
