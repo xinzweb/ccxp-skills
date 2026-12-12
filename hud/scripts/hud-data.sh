@@ -6,7 +6,7 @@
 # so there is a single source of truth and the claimant secret never
 # leaves bash (the mod only ever sees task id/title, never the claimed_by value):
 #
-#   {"repo","task_id","task_title","branch","worktree",
+#   {"repo","task_id","task_title","chain","branch","worktree",   # chain: null | {"ids","depth","capped","cycle"} = the claimed task's dependency chain (null without an open dependency)
 #    "cwd","repo_slug","repo_root","head","dirty","gh_account",  # repo identity for the session
 #                         # cwd. `repo` stays the always-present name (origin's last path part, else
 #                         # the folder name). The rest are null outside a git repo: repo_slug =
@@ -25,7 +25,7 @@
 #    "ap_config": null | {"max_dop","reserved_slots","source","file"},   # the autopilot's EFFECTIVE settings (autopilot-state.sh config-show --json via sl-autopilot-config, cached per repo): null unless the autopilot is on/paused or dev/.autopilot-config.json exists; reserved_slots is null when the autopilot script does not report it; source = override|default; file = the config file exists
 #    "ledger": null | {"running":[{"job","title"}],"lifetime_jobs","parked":[{"id"}],
 #                      "next_job","updated_at"},   # ledger.sh file
-#    "queue": null | {"total","ready","blocked","epic","claimed","apholds"[,"source","branch"|"fallback"][,"active_repo"]},   # active_repo (a name) is set when /repo switch points the cell at another clone
+#    "queue": null | {"total","ready","blocked","epic","claimed","apholds","needs"[,"source","branch"|"fallback"][,"active_repo"]},   # active_repo (a name) is set when /repo switch points the cell at another clone
 #                         # dev/TODO/queue.md breakdown (sl-queue-json in hud-lib.sh: buckets sum to total); null without a queue.
 #                         # `source`/`branch` unless stdin `queue_source` is "working-tree" (opt-in): read from origin/<branch>
 #                         # (git object reads, no checkout); `source:"working-tree",fallback:true` when origin/<default> was unavailable
@@ -104,6 +104,9 @@ hud-data() {
     task_id="${label%%:*}"
     [ "$label" = "$task_id" ] || task_title="${label#*: }"
   fi
+  local chain="null"
+  [ -z "$task_id" ] || chain=$(sl-task-chain-json "$id_root" "$task_id" 2>/dev/null) || chain="null"
+  [ -n "$chain" ] || chain="null"
   branch=$(sl-branch-name "$id_root")
   # Linked worktree name ("" in the main checkout): git-dir differs from the
   # shared common dir only inside `git worktree add` checkouts.
@@ -184,9 +187,9 @@ hud-data() {
   jq -n -c \
     --arg task_id "$task_id" --arg task_title "$task_title" \
     --arg branch "$branch" --arg worktree "$worktree" --arg cwd "$cwd" --arg slug "$slug" --arg top "$top" \
-    --arg head "$head" --arg dirty "$dirty" --arg gh_account "$gh_account" --arg rec "$rec" --argjson apstats "$ap_stats" --argjson apconfig "$ap_config" --argjson ledger "$ledger" --argjson queue "$queue" --argjson ci "$ci" --argjson bus "$bus" --argjson nightly "$nightly" --argjson rca "$rca" --argjson issues "$issues" --argjson trend "$trend" --argjson plugin "$plugin" --argjson behind "$behind" --arg repo "$repo_name" --arg active_repo "$active_name" --argjson last_input_at "$last_input_at" '
+    --arg head "$head" --arg dirty "$dirty" --arg gh_account "$gh_account" --arg rec "$rec" --argjson apstats "$ap_stats" --argjson apconfig "$ap_config" --argjson ledger "$ledger" --argjson queue "$queue" --argjson chain "$chain" --argjson ci "$ci" --argjson bus "$bus" --argjson nightly "$nightly" --argjson rca "$rca" --argjson issues "$issues" --argjson trend "$trend" --argjson plugin "$plugin" --argjson behind "$behind" --arg repo "$repo_name" --arg active_repo "$active_name" --argjson last_input_at "$last_input_at" '
     ($rec | split("\u001f")) as $f
-    | {repo: $repo, task_id: $task_id, task_title: $task_title, branch: $branch, worktree: $worktree,
+    | {repo: $repo, task_id: $task_id, task_title: $task_title, chain: $chain, branch: $branch, worktree: $worktree,
        cwd: $cwd, repo_slug: (if $slug == "" then null else $slug end),
        repo_root: (if $top == "" then null else $top end), head: $head,
        dirty: (if $dirty == "" then null else ($dirty | tonumber? // null) end),

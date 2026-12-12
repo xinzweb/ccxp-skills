@@ -78,6 +78,18 @@ EOT
   [[ "$output" != *"$cid"* ]]
 }
 
+@test "--json: the claimed task's dependency chain is in chain, null without an open dependency" {
+  local repo cid; repo=$(_make_repo r-chain); cid=$(_clone_id "$repo")
+  printf -- '---\nclaimed_by: %s\ndepends_on: [T20260427-000002]\n---\n# T20260427-242654: Goal\n' "$cid" > "$repo/dev/TODO/T20260427-242654-x.md"
+  printf -- '---\nstatus: Open\n---\n# T20260427-000002: Dep\n' > "$repo/dev/TODO/T20260427-000002-d.md"
+  run _hud "$repo" --json
+  [ "$(jq -c .chain.ids <<<"$output")" = '["T20260427-242654","T20260427-000002"]' ] || { echo "$output"; false; }
+  [ "$(jq -r .chain.depth <<<"$output")" = 1 ]
+  rm "$repo/dev/TODO/T20260427-000002-d.md"
+  run _hud "$repo" --json
+  [ "$(jq -c .chain <<<"$output")" = null ] || { echo "$output"; false; }
+}
+
 @test "--json: a task claimed by another clone is not shown" {
   local repo; repo=$(_make_repo r-other)
   printf -- '---\nclaimed_by: otherhost:/other\n---\n# T20260427-242654: Not mine\n' > "$repo/dev/TODO/T20260427-242654-x.md"
@@ -567,10 +579,10 @@ _commit() { git_identity "$1"; git -C "$1" commit -q --allow-empty -m init; }
   printf -- '---\nstatus: Blocked by T20260101-000001\n---\n# T20260101-000001: a\n' > "$repo/dev/TODO/T20260101-000001-a.md"
   # the default is the default branch; this repo has no origin, so it falls back to the working tree and says so
   run _hud "$repo" --json
-  [ "$(jq -c .queue <<<"$output")" = '{"total":2,"ready":1,"blocked":1,"epic":0,"claimed":0,"apholds":0,"source":"working-tree","fallback":true}' ] || { echo "$output"; false; }
+  [ "$(jq -c .queue <<<"$output")" = '{"total":2,"ready":1,"blocked":1,"epic":0,"claimed":0,"apholds":0,"needs":0,"source":"working-tree","fallback":true}' ] || { echo "$output"; false; }
   # the explicit working-tree opt-in reads this clone with no extra keys
   HUD_STDIN_EXTRA=',"queue_source":"working-tree"' run _hud "$repo" --json
-  [ "$(jq -c .queue <<<"$output")" = '{"total":2,"ready":1,"blocked":1,"epic":0,"claimed":0,"apholds":0}' ] || { echo "$output"; false; }
+  [ "$(jq -c .queue <<<"$output")" = '{"total":2,"ready":1,"blocked":1,"epic":0,"claimed":0,"apholds":0,"needs":0}' ] || { echo "$output"; false; }
   # no high watermark any more (owner decision d190: the TREND one-liner replaces it)
   [ "$(jq -c '.queue | has("hwm")' <<<"$output")" = 'false' ]
 }

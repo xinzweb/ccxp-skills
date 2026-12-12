@@ -474,7 +474,7 @@ _queue_fixture() {
   local repo; repo=$(_queue_fixture q-fm)
   run bash -c "source '$SCRIPT'; sl-queue-json '$repo'"
   [ "$status" -eq 0 ]
-  [ "$output" = '{"total":15,"ready":10,"blocked":1,"epic":3,"claimed":1,"apholds":0}' ] || { echo "$output"; false; }
+  [ "$output" = '{"total":15,"ready":10,"blocked":1,"epic":3,"claimed":1,"apholds":0,"needs":0}' ] || { echo "$output"; false; }
   [ "$(jq '.ready + .blocked + .epic + .claimed - .total' <<<"$output")" = 0 ]
 }
 
@@ -507,11 +507,11 @@ _queue_fixture() {
   _task "$repo" 3 Open
   local i; for i in 1 2 3; do _qline "$i" "$repo"; done
   run bash -c "source '$SCRIPT'; sl-queue-json '$repo'"
-  [ "$output" = '{"total":3,"ready":3,"blocked":0,"epic":0,"claimed":0,"apholds":0}' ] || { echo "$output"; false; }
+  [ "$output" = '{"total":3,"ready":3,"blocked":0,"epic":0,"claimed":0,"apholds":0,"needs":0}' ] || { echo "$output"; false; }
   # an old state file with visits/parked (the park path is retired) is read without error and adds no key
   printf '{"schema":2,"status":"on","started_at":"2026-10-28T14:00:00Z","run_started_at":"2026-10-28T09:00:00Z","dispatch_clone_path":null,"visits":{"T20260101-000001":2},"parked":[{"id":"T20260101-000051","at":"2026-10-28T10:00:00Z"}]}' > "$repo/dev/.autopilot-state.json"
   run bash -c "source '$SCRIPT'; sl-queue-json '$repo'"
-  [ "$output" = '{"total":3,"ready":3,"blocked":0,"epic":0,"claimed":0,"apholds":0}' ] || { echo "$output"; false; }
+  [ "$output" = '{"total":3,"ready":3,"blocked":0,"epic":0,"claimed":0,"apholds":0,"needs":0}' ] || { echo "$output"; false; }
   # paused, off and a malformed file leave the buckets alone
   jq '.status = "paused"' "$repo/dev/.autopilot-state.json" > "$repo/s.t" && mv "$repo/s.t" "$repo/dev/.autopilot-state.json"
   run bash -c "source '$SCRIPT'; sl-queue-json '$repo'"
@@ -538,7 +538,7 @@ _queue_fixture() {
   printf '### E1 — Thing\n\n**Parent design task:** [T20260101-000008](../TODO/T20260101-000008-t.md) (supersedes T20260101-000001)\n\n- [T20260101-000010](../TODO/T20260101-000010-t.md) — member\n' > "$repo/dev/EPICS/E1-thing.md"
   local i; for i in 1 2 3 4 5 6 7 8 9 10; do _qline "$i" "$repo"; done
   run bash -c "source '$SCRIPT'; sl-queue-json '$repo'"
-  [ "$output" = '{"total":10,"ready":5,"blocked":1,"epic":4,"claimed":0,"apholds":0}' ] || { echo "$output"; false; }
+  [ "$output" = '{"total":10,"ready":5,"blocked":1,"epic":4,"claimed":0,"apholds":0,"needs":0}' ] || { echo "$output"; false; }
 }
 
 @test "sl-queue-json: a released claim (null), UNBLOCKED and the dispatch clone's claim are not misfiled" {
@@ -552,5 +552,35 @@ _queue_fixture() {
   local i; for i in 1 2 3 4; do _qline "$i" "$repo"; done
   printf '{"schema":2,"status":"paused","dispatch_clone_path":"%s"}' "$ap" > "$repo/dev/.autopilot-state.json"
   run bash -c "source '$SCRIPT'; sl-queue-json '$repo'"
-  [ "$output" = '{"total":4,"ready":4,"blocked":0,"epic":0,"claimed":0,"apholds":0}' ] || { echo "$output"; false; }
+  [ "$output" = '{"total":4,"ready":4,"blocked":0,"epic":0,"claimed":0,"apholds":0,"needs":0}' ] || { echo "$output"; false; }
+}
+
+# --- sl-task-chain-json: the claimed task's dependency chain (T20261124-158321) ---
+
+@test "sl-task-chain-json: prints ids from the task to its first open leaf, with depth" {
+  local repo; repo=$(_make_repo chain1)
+  _task "$repo" 1 "In Progress" "depends_on: [T20260101-000002]"
+  _task "$repo" 2 Open "depends_on: [T20260101-000003]"
+  _task "$repo" 3 Open
+  run bash -c "source '$SCRIPT'; sl-task-chain-json '$repo' T20260101-000001"
+  [ "$status" -eq 0 ]
+  [ "$output" = '{"ids":["T20260101-000001","T20260101-000002","T20260101-000003"],"depth":2,"capped":false,"cycle":false}' ] || { echo "$output"; false; }
+}
+
+@test "sl-task-chain-json: a task without open dependencies, or whose dependency is done, prints nothing" {
+  local repo; repo=$(_make_repo chain2)
+  _task "$repo" 1 "In Progress" "depends_on: [T20260101-000009]"   # 9 has no file: done
+  _task "$repo" 2 Open
+  run bash -c "source '$SCRIPT'; sl-task-chain-json '$repo' T20260101-000001; sl-task-chain-json '$repo' T20260101-000002"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "sl-task-chain-json: a cycle is flagged, never looped" {
+  local repo; repo=$(_make_repo chain3)
+  _task "$repo" 1 Open "depends_on: [T20260101-000002]"
+  _task "$repo" 2 Open "depends_on: [T20260101-000001]"
+  run bash -c "source '$SCRIPT'; sl-task-chain-json '$repo' T20260101-000001"
+  [ "$status" -eq 0 ]
+  [ "$(jq -c '.cycle' <<<"$output")" = true ] || { echo "$output"; false; }
 }

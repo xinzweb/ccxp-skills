@@ -61,16 +61,16 @@ _origin_moves_on() {
   _world; _origin_moves_on
   run _q "$ME"
   [ "$status" -eq 0 ]
-  [ "$output" = '{"total":2,"ready":2,"blocked":0,"epic":0,"claimed":0,"apholds":0}' ] || { echo "$output"; false; }
+  [ "$output" = '{"total":2,"ready":2,"blocked":0,"epic":0,"claimed":0,"apholds":0,"needs":0}' ] || { echo "$output"; false; }
   run _q "$ME" working-tree
-  [ "$output" = '{"total":2,"ready":2,"blocked":0,"epic":0,"claimed":0,"apholds":0}' ]
+  [ "$output" = '{"total":2,"ready":2,"blocked":0,"epic":0,"claimed":0,"apholds":0,"needs":0}' ]
 }
 
 @test "default-branch mode reads origin/<default> after the fetch: newer queue, same bucketing, labelled with the branch" {
   _world; _origin_moves_on
   run _q "$ME" default-branch
   [ "$status" -eq 0 ]
-  [ "$(jq -c . <<<"$output")" = '{"total":3,"ready":1,"blocked":1,"epic":0,"claimed":1,"apholds":0,"source":"default-branch","branch":"main"}' ] || { echo "$output"; false; }
+  [ "$(jq -c . <<<"$output")" = '{"total":3,"ready":1,"blocked":1,"epic":0,"claimed":1,"apholds":0,"needs":0,"source":"default-branch","branch":"main"}' ] || { echo "$output"; false; }
 }
 
 @test "stale clone, tasks finished or parked upstream (T20261030-716636): default-branch ready is 0, the stale working tree still says 2" {
@@ -296,4 +296,11 @@ _dep_world() {
   _dep_task 3 'children: [T20260101-000004]\ndepends_on: [T20260101-000001]\n'; _dep_task 4 ''
   run _q "$WT"
   [ "$(jq -c '[.blocked,.epic,.ready]' <<<"$output")" = '[1,1,2]' ] || { echo "$output"; false; }
+}
+
+@test "needs: a non-empty needs: (flow or list form) is counted apart, never as waiting on deps" {
+  _dep_world
+  _dep_task 1 'needs: [owner-decision]\n'; _dep_task 2 'needs:\n  - vpn   # laptop only\n'; _dep_task 3 'needs: []\n'; _dep_task 4 'depends_on: [T20260101-000001]\n'
+  run _q "$WT"
+  [ "$(jq -c '[.total,.needs,.blocked,.ready]' <<<"$output")" = '[4,2,1,3]' ] || { echo "$output"; false; }
 }

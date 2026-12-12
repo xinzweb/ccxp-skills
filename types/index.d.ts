@@ -147,6 +147,8 @@ export type Queue = {
   claimed: number
   /** Autopilot holds (keys of the state file's `.holds`); shown in the AUTOPILOT section as `2 held by autopilot` only when above 0. Absent in an older helper answer = 0. */
   apholds?: number
+  /** Queued tasks with a non-empty `needs:` (a human-only condition, never counted as waiting on deps); shown only when above 0. Absent in an older helper answer = 0. */
+  needs?: number
   /** Set when the queue was read from origin/<branch> (queue.source `default-branch`): the cell then reads `queue@<branch>`. */
   branch?: string
   /** `default-branch` was asked for but origin/<default> was unavailable, so the working tree was read; the cell reads `queue@wt`. */
@@ -254,6 +256,8 @@ export type HelperData = {
   repo: string
   task_id: string
   task_title: string
+  /** The dependency chain of the claimed task (ids from the task to its first open leaf), null when it has no open dependency. */
+  chain: { ids: string[]; depth: number; capped: boolean; cycle: boolean } | null
   branch: string
   worktree: string
   /** The session cwd the helper ran for ('' when unknown). */
