@@ -346,7 +346,7 @@ _run_wrapper() {
   _target_env
   mkdir -p "$BATS_TEST_TMPDIR/norepo"
   cd "$BATS_TEST_TMPDIR/norepo"
-  _run_wrapper api repos/target/repo -R target/repo
+  _run_wrapper repo view -R target/repo
   [ "$status" -eq 0 ]
   GH_REPO=target/repo _run_wrapper pr list
   [ "$status" -eq 0 ]
@@ -375,4 +375,13 @@ _run_wrapper() {
   git remote add origin https://github.com/own/origin-repo.git
   _run_wrapper pr list --repo target/repo
   [[ "$output" != *"-token"* ]]
+}
+
+@test "_gh_target_slug: a non-slug value after a flag-like word falls back (returns 1)" {
+  unset GH_REPO
+  run _gh_target_slug pr create --body "-R foo"
+  [ "$status" -eq 1 ]
+  run _gh_target_slug pr create --title "-Rx"
+  [ "$status" -eq 1 ]
+  [ "$(_gh_target_slug pr list -R https://github.com/a/b)" = "a/b" ]
 }
