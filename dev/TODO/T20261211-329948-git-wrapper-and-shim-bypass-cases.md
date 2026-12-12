@@ -1,9 +1,12 @@
 ---
-status: Open
+status: In Progress
 estimation: 2
 type: bug
 source: T20261021-164802 Part A review (2026-12-11)
 related: T20261021-164802, T20261016-278922
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261211-329948: git wrapper and PATH shim silently bypass account picking in three cases
