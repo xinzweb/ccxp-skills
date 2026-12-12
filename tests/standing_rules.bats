@@ -40,6 +40,19 @@ setup() {
   grep -qF 'trash.sh' "$RULES"
 }
 
+@test "delete ban has no carve-outs and matches the persona line" {
+  line=$(grep -E '^5\. ' "$RULES")
+  [[ "$line" == *"Never delete with the shell. To delete anything, run"* ]]
+  [[ "$line" != *"outside"* ]]
+  grep -qF 'Never delete with the shell. To delete anything, run' "$PERSONA"
+}
+
+@test "merge and bypass rules keep the persona's strict clauses" {
+  grep -qF 'no `--admin` and no branch-protection bypass' "$RULES"
+  grep -qF 'wait for ALL required checks' "$RULES"
+  grep -qF 'never judge from an assumed memory size or core count' "$RULES"
+}
+
 @test "a persona pointer, when present, names a file that exists" {
   if grep -qF 'standing-rules.md' "$PERSONA"; then
     [ -f "$REPO_ROOT/agent-pairing/standing-rules.md" ]
