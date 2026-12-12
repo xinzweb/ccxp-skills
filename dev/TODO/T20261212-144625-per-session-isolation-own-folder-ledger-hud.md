@@ -12,7 +12,7 @@ related: T20261211-307689, T20261211-777743, T20261211-135660, dev/JOURNAL/2026-
 ## TLDR
 
 - **Type**: feature (redesign; replaces the shipped 7.7.0 scoping model)
-- **Problem**: two sessions on one profile (ccxp-skills and reachy-mini, both `CLAUDE_CONFIG_DIR=/Users/xlj/.claude-home`) share one ledger and HUD, filtered by `repo`; the owner wants them totally separated.
+- **Problem**: two sessions on one profile (ccxp-skills and reachy-mini, both `CLAUDE_CONFIG_DIR=$CLAUDE_CONFIG_DIR`) share one ledger and HUD, filtered by `repo`; the owner wants them totally separated.
 - **Solution**: each session gets its own folder under `$CLAUDE_CONFIG_DIR/ccxp-sessions/<label>/` with its own `ledger.json`/`ledger.md`, context, prompts and HUD state; only decisions (and their `d` counter), authz, terms, rate limits, persona and plugins stay profile-wide. Job and ref numbers are per session; anything crossing sessions says `<label>:<ref>` (`reachy-mini:r12`).
 - **Status**: design revised with the owner's review answers of 2026-12-12 (all 12 questions answered: the 8 originals, then Q9-Q12 "yes" on all); kept `Open` (`Design` needs a scheduled iteration).
 
@@ -22,7 +22,7 @@ related: T20261211-307689, T20261211-777743, T20261211-135660, dev/JOURNAL/2026-
 
 > "L589, we need a redesign."
 
-> Earlier: "my orginal expectation is that, you will create another folder under /Users/xlj/.claude-home, for each session, and each session will have their own ledger.md file."
+> Earlier: "my orginal expectation is that, you will create another folder under $CLAUDE_CONFIG_DIR, for each session, and each session will have their own ledger.md file."
 
 ## Problem
 
@@ -136,11 +136,11 @@ Owner answers, verbatim:
 
 ### 6. Migration, backup, rollback
 
-- Today's single ledger (`/Users/xlj/.claude-home/ccxp-ledger.json`, already `scope-migrate`d; backup `ccxp-ledger.json.bak-20261212T134740Z-70422`) holds rows of more than one repo, and most rows carry no `repo`: Next rows have only `ref`, `text`, `context`, `added_at`; only the running rows carry `repo`. So there is **no blanket default** (Q5): each row is placed by its content.
+- Today's single ledger (`$CLAUDE_CONFIG_DIR/ccxp-ledger.json`, already `scope-migrate`d; backup `ccxp-ledger.json.bak-20261212T134740Z-70422`) holds rows of more than one repo, and most rows carry no `repo`: Next rows have only `ref`, `text`, `context`, `added_at`; only the running rows carry `repo`. So there is **no blanket default** (Q5): each row is placed by its content.
 - New explicit, idempotent command `session.sh migrate-isolation --dry-run | --apply`:
   1. **Classify** each running, Next, parked, done row and each thread. Evidence, strongest first:
      - the row's `repo` field and `session_label`, when present
-     - the row's context file (and a thread's `briefing`, `links`): `dev/TODO/T<id>` links looked up in the repo registry (`ccxp-repos.json`), repo paths (`/Users/xlj/workspace/<org>/<repo>/`), `owner/repo` slugs, PR and issue URLs
+     - the row's context file (and a thread's `briefing`, `links`): `dev/TODO/T<id>` links looked up in the repo registry (`ccxp-repos.json`), repo paths (`<workspace>/<org>/<repo>/`), `owner/repo` slugs, PR and issue URLs
      - the row text itself (task ids, repo names, skill paths)
      - A row is **placed** only when its evidence names exactly one repo. Evidence for two repos, or none, makes it **unplaced**.
   2. **Dry run** prints a table (kind, ref, text snippet, proposed slot, evidence, confidence) and writes `ccxp-sessions/migration-review.md` with every unplaced row. Nothing else is written.
@@ -148,7 +148,7 @@ Owner answers, verbatim:
   4. **Apply**: back up the ledger to `.bak-<UTC>-<pid>`; write each slot's `ccxp-sessions/<label>/ledger.json` by the existing target-first `move --to-ledger` machinery (`hud/scripts/ledger.sh:1260`) so locks and counters apply; the repo that holds the most rows keeps its refs and counters unchanged (ccxp-skills continues from `next_job` and `n`/`s`/`k` as they are), other slots start at 1 with old refs in `aliases`; the `d` counter moves to the decisions file.
   5. Write the flag `ccxp-sessions/.isolation` last. Before the flag exists everything behaves exactly as today (byte-identical).
   6. Rename the old `ccxp-ledger.json/.md` to `*.migrated-<date>` (via `mv`, never deleted) so nothing keeps writing to it.
-- Rollback: move the `.migrated-<date>` files back and remove the flag (trash); the slot folders can stay or be trashed. Test it in bats on a scratch profile dir (`CCXP_PROFILE_DIR`, `CCXP_SESSIONS_DIR` set) with a fixture ledger that has unscoped, ambiguous and cross-repo rows; tests never touch `/Users/xlj/.claude-home`.
+- Rollback: move the `.migrated-<date>` files back and remove the flag (trash); the slot folders can stay or be trashed. Test it in bats on a scratch profile dir (`CCXP_PROFILE_DIR`, `CCXP_SESSIONS_DIR` set) with a fixture ledger that has unscoped, ambiguous and cross-repo rows; tests never touch `$CLAUDE_CONFIG_DIR`.
 - The owner's real migration is run by the owner (or on explicit request) after reading the review list, never by CI or a test.
 
 ### 7. Bus impact (T20261211-135660)
@@ -197,7 +197,7 @@ None remain. All twelve are answered (see Design review): 1 yes, 2 yes, 3 per-se
 
 ## Test plan (for the implementation tasks)
 
-- [ ] All tests use scratch dirs (`CCXP_PROFILE_DIR`, `CCXP_SESSIONS_DIR`, `CCXP_LEDGER_FILE`); none reads or writes the owner's real files under `/Users/xlj/.claude-home`.
+- [ ] All tests use scratch dirs (`CCXP_PROFILE_DIR`, `CCXP_SESSIONS_DIR`, `CCXP_LEDGER_FILE`); none reads or writes the owner's real files under `$CLAUDE_CONFIG_DIR`.
 - [ ] Two simulated sessions on one scratch profile: each `reply`/`render`/HUD shows only its own rows; a job started with `CCXP_LEDGER_FILE` writes only to its slot; `/clear` (new id, same pid) keeps the slot; restart of the same repo reuses the folder.
 - [ ] Migration dry-run and real run on a copy of a schema 5 ledger with unscoped, ambiguous and cross-repo rows: placed rows land in the right slot, unplaced rows block `--apply` until answered; rollback restores byte-identical files.
 - [ ] Per-session numbering: two slots both issue `r1`/`n1`; `show <label>:<ref>` resolves the right one; two detached jobs with the same number but different labels do not collide in `reconcile --alive-from-agents`.
