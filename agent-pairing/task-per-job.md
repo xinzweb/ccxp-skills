@@ -9,7 +9,7 @@ Every job that changes a repo gets a task in that repo, so the owner's goal and 
 
 ## What the job does first
 
-- Step 1: `/new-task` with the goal in the owner's own words plus the decisions made in chat. If a task for this work already exists (the owner named one, or `ls dev/TODO` shows it), reuse it and skip `/new-task`.
+- Step 1: `/task new` with the goal in the owner's own words plus the decisions made in chat. If a task for this work already exists (the owner named one, or `ls dev/TODO` shows it), reuse it and skip `/task new`.
 - Step 2: `/drive T<id>` to completion, through the Skill tool. The task file, design section and journal then carry the decisions; merges go only through `/address-pr`.
 - Step 3: once the task exists, repeat the ledger start line with `--task T<id>` (a repeated `start` keeps everything else stored). Needs the ledger check change (T20261121-412600, second PR); an older `ledger.sh` refuses `--task`, and the job ignores that failure.
 
@@ -18,7 +18,7 @@ Every job that changes a repo gets a task in that repo, so the owner's goal and 
 - Read-only jobs (research, lookups, reports that write nothing in the repo).
 - Machine-state jobs (disk cleanup, installs, settings, profile moves).
 - Pure ledger or decision bookkeeping.
-- Mechanical queue moves: `/top`, `/bottom`, `/stage`.
+- Mechanical queue moves: `/task top`, `/task bottom`, `/task stage`.
 - The owner typed a skill command that already runs the lifecycle: `/drive`, `/address-pr`, `/land` (the persona already tells the job to run it verbatim).
 - A repo without `dev/TODO/`.
 
@@ -32,5 +32,5 @@ From the ledger check change on, an exception is declared, not silent: the dispa
 
 ## Keeping the overhead low
 
-- A tiny job still files a task: `/new-task` is a short back-and-forth, files at `estimation: 1`, and the job drives it as `estimation: 1`.
+- A tiny job still files a task: `/task new` is a short back-and-forth, files at `estimation: 1`, and the job drives it as `estimation: 1`.
 - If the job is really an exception, say so in `--no-task` instead of skipping the check.

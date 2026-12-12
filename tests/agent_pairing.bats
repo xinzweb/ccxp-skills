@@ -630,7 +630,8 @@ install_outdated_agent() {
   grep -q 'gh run list --status failure --limit 20' "$f"
   grep -q 'ignore PR-branch runs' "$f"
   grep -q '`/rca <run>`' "$f"
-  grep -q '`/new-task`' "$f"; grep -q '`/top`' "$f"; grep -q '`/drive`' "$f"
+  # persona wording moves to `/task <verb>` in its own owner-gated PR (T20261212-197892): accept both
+  grep -qE '`/(new-task|task new)`' "$f"; grep -qE '`/(top|task top)`' "$f"; grep -q '`/drive`' "$f"
   grep -q 'immediately started investigation and create new task, top it, and drive it right away' "$f"
   grep -q 'at most N such jobs per turn, N from `bash <plugin-dir>/agent-pairing/scripts/ci-job-cap.sh` (default 6)' "$f"
   grep -q 'never re-dispatch the same run id' "$f"
@@ -661,7 +662,7 @@ install_outdated_agent() {
   local c="$REPO_ROOT/agent-pairing/ci-failure.md" r="$REPO_ROOT/agent-pairing/repo-freshness.md"
   grep -q 'keep any run on the repo.s default branch' "$c"
   grep -q 'any `schedule` run and release runs from a tag push' "$c"
-  grep -q 'run `/rca <run>`; file a task with `/new-task`' "$c"
+  grep -q 'run `/rca <run>`; file a task with `/task new`' "$c"
   grep -q 'ci-job-cap.sh` (default 6)' "$c"
   grep -q 'Never re-dispatch the same run id' "$c"
   grep -q 'The job must not publish, promote, tag or release' "$c"
@@ -795,15 +796,15 @@ install_outdated_agent() {
   [ "$(grep -n '^## Idle wake' "$f" | cut -d: -f1)" -lt "$(grep -n '^## Writing a job prompt' "$f" | cut -d: -f1)" ]
 }
 
-@test "asset: task-per-job rule names /new-task, /drive, the exceptions doc, decisions into git and the ledger flag (T20261121-412600)" {
+@test "asset: task-per-job rule names /task new, /drive, the exceptions doc, decisions into git and the ledger flag (T20261121-412600)" {
   local f="$REPO_ROOT/agent-pairing/assets/ccxp-agent.md" d="$REPO_ROOT/agent-pairing/task-per-job.md"
   grep -q '\*\*Task per job\*\*' "$f"
   grep -q 'agent-pairing/task-per-job.md' "$f"
-  grep -q '`/new-task`' "$f"; grep -q '/drive T<id>' "$f"
+  grep -qE '`/(new-task|task new)`' "$f"; grep -q '/drive T<id>' "$f"
   grep -q 'dev/TODO' "$f"; grep -q 'design section' "$f"
   grep -q '`repo-changing`' "$f"; grep -q -- '--no-task' "$f"; grep -q -- '--task T<id>' "$f"
   [ -f "$d" ]
-  for w in 'Read-only' 'Machine-state' 'ledger' '/top' '/address-pr' '/land' 'dev/TODO/' 'd-ref'; do grep -q -- "$w" "$d"; done
+  for w in 'Read-only' 'Machine-state' 'ledger' '/task top' '/address-pr' '/land' 'dev/TODO/' 'd-ref'; do grep -q -- "$w" "$d"; done
   [ "$(wc -c < "$f")" -lt 48500 ]
 }
 
@@ -894,7 +895,7 @@ install_outdated_agent() {
 }
 
 @test "asset: persona carve-out lists every self-isolating skill" {
-  grep -q '`/land`, `/stage`, `/claim` and `/ipm` isolate themselves' "$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
+  grep -qE '`/land`, `/(stage|task stage)`, `/(claim|task claim)` and `/ipm` isolate themselves' "$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
   ! grep -q 'does not yet' "$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
 }
 

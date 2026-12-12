@@ -68,6 +68,7 @@ A task's hub repo (where its `dev/TODO/` file lives) and its implementation's ta
 - `lifecycle.md` — task status transitions
 - `/repo-conventions` — CLAUDE.md / guidelines.md / dev/ layout
 - `superpowers:writing-skills` — generic skill-authoring this skill defers to
+- [`router-recipe.md`](router-recipe.md) — folding a skill family into a `/<noun> <verb>` router
 
 ### 9. Deterministic logic → bundled scripts
 

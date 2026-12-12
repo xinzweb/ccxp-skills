@@ -24,13 +24,7 @@
     {"glob": "dev/quality/skill-review-2026-09-28/**", "why": "dated review snapshot, immutable"},
     {"glob": "dev/docs/customer-support-run-design.md", "why": "dated design doc written against the old names"},
     {"glob": "dev/ROADMAP.md", "why": "dated roadmap entries quote old task titles"},
-    {"glob": "agent-pairing/assets/ccxp-agent.md", "why": "persona file: owner-gated separate PR (design T20261212-346021 Q4); never edited here"},
-    {"glob": "agent-pairing/SKILL.md", "why": "TODO sub-task 7 (T20261212-197892): migrate, then delete this entry", "remove_by": "T20261212-197892"},
-    {"glob": "agent-pairing/ci-failure.md", "why": "TODO sub-task 7 (T20261212-197892): migrate, then delete this entry", "remove_by": "T20261212-197892"},
-    {"glob": "agent-pairing/decisions.md", "why": "TODO sub-task 7 (T20261212-197892): migrate, then delete this entry", "remove_by": "T20261212-197892"},
-    {"glob": "agent-pairing/rituals.md", "why": "TODO sub-task 7 (T20261212-197892): migrate, then delete this entry", "remove_by": "T20261212-197892"},
-    {"glob": "agent-pairing/task-per-job.md", "why": "TODO sub-task 7 (T20261212-197892): migrate, then delete this entry", "remove_by": "T20261212-197892"},
-    {"glob": "tests/agent_pairing.bats", "why": "TODO sub-task 7 (T20261212-197892): its assertions follow agent-pairing/*.md; migrate with them, then delete this entry", "remove_by": "T20261212-197892"}
+    {"glob": "agent-pairing/assets/ccxp-agent.md", "why": "persona file: owner-gated separate PR (design T20261212-346021 Q4); never edited here"}
   ],
   "line_markers": [
     {"text": "/support -> /to-task", "why": "rename note: the legacy support-issue alias pre-dates the /support to /to-task rename (history, not a use)"},

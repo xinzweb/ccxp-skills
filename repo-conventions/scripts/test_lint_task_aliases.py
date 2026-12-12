@@ -105,11 +105,9 @@ class ExemptionTest(unittest.TestCase):
         for entry in ex.line_markers:
             self.assertTrue(entry["why"])
 
-    def test_sub_task_7_list_is_marked(self):
+    def test_sub_task_7_exemptions_are_gone(self):
         ex = lta.load_exemptions()
-        marked = [e["glob"] for e in ex.paths if e.get("remove_by") == "T20261212-197892"]
-        self.assertIn("agent-pairing/SKILL.md", marked)
-        self.assertIn("tests/agent_pairing.bats", marked)
+        self.assertEqual([e["glob"] for e in ex.paths if e.get("remove_by") == "T20261212-197892"], [])
         persona = [e for e in ex.paths if e["glob"] == "agent-pairing/assets/ccxp-agent.md"]
         self.assertEqual(len(persona), 1)
 

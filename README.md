@@ -148,6 +148,19 @@ Per-repo CI secret (set in each repo's GitHub settings, not locally):
 | `repo` | List or scan for the repos on this machine (git repos with a `dev/TODO/`), or `switch <name>` to point ccxp's backlog and queue lookups at another clone (no `cd`; `switch -` or `--reset` resets; an unregistered name triggers one scan first) |
 | `skill-conventions` | Conventions for authoring a SKILL.md in this suite |
 
+#### Renamed in 7.8
+
+The task skills became verbs of one router, `/task <verb>`. The old names still work as deprecated aliases: each prints a one-line notice and forwards unchanged. They are removed in the next major release (8.0.0).
+
+| Old name | Use instead |
+|---|---|
+| `new-task` | `/task new` |
+| `migrate-task` | `/task migrate` |
+| `to-task` | `/task track` |
+| `todo` (`list`, `next`, `sweep`, `hub`) | `/task list`, `/task next`, `/task sweep`, `/task hub` |
+| `top`, `bottom`, `stage` | `/task top`, `/task bottom`, `/task stage` |
+| `claim`, `claim release` | `/task claim`, `/task release` |
+
 ### Notification & integration
 
 | Skill | Purpose |
