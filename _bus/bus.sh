@@ -309,6 +309,27 @@ function bus_my_keys() {
   return 0
 }
 
+# ---- addresses under per-session isolation (T20261212-831210; design T20261212-144625 section 7) ----------
+# Flag on (_session/session.sh isolation status): every session is addressed "<profile>/<label>", labels are unique, there
+# is no bare-profile address, an unknown label is rejected with nothing written, and a known but dead label is queued with
+# a warning. Flag off: the rules of T20261211-135660 stay exactly as they were.
+
+function bus_isolation_on() {
+  local sh="$BUS_DIR/../_session/session.sh"
+  [[ -f "$sh" && -n "${CCXP_PROFILE_DIR:-}" ]] || return 1
+  bash "$sh" isolation status </dev/null >/dev/null 2>&1
+}
+
+# bus_live_addresses <root> [profile]: "profile/label" of every live session (of one profile when given), comma separated.
+function bus_live_addresses() {
+  local root="$1" n="${2:-}" a sl pid out=""
+  while IFS=$'\t' read -r a sl pid; do
+    [[ -n "$sl" ]] && bus_pid_alive "$pid" && out="${out:+$out, }$a/$sl"
+  done < <(jq -r --arg n "$n" 'to_entries | map(select(($n == "" or .key == $n) and (.value | type) == "object")) | .[] | .key as $k
+    | (.value.sessions // {}) | to_entries | .[] | "\($k)\t\(.key)\t\(.value.pid // 0)"' "$root/agents.json" 2>/dev/null)
+  printf '%s' "$out"
+}
+
 # ---- the jq renderer shared by deliver, watch and read ---------------------------------------------------
 
 # shellcheck disable=SC2016
@@ -473,7 +494,7 @@ function bus_cmd_init() {
 
 function bus_cmd_send() {
   local to="" reply="" text="" have=0 root me inbox lock seen thread id line size partial keep orig unreadb off ls rec t
-  local toname toslug="" tokey myslug fslug
+  local toname toslug="" tokey myslug fslug iso dead live
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --to) [[ $# -ge 2 ]] || { bus_usage; return 2; }; to="$2"; shift 2 ;;
@@ -505,9 +526,24 @@ function bus_cmd_send() {
     rec="$(jq -r --arg t "$toname" --arg s "$toslug" 'if .[$t].sessions[$s] then "ok\t" + (.[$t].sessions[$s].last_seen // "")
       else "no\t" + (if has($t) then ((.[$t].sessions // {}) | keys | map($t + "/" + .) | join(", ")) else (keys | join(", ")) end) end' "$root/agents.json" 2>/dev/null)"
   fi
+  iso=0; bus_isolation_on && iso=1
   if [[ "${rec%%$'\t'*}" != ok ]]; then
-    echo "bus: unknown recipient '$to'; registered: ${rec#*$'\t'}" >&2
+    if [[ "$iso" == 1 ]]; then
+      live="$(bus_live_addresses "$root" "$toname")"; [[ -n "$live" ]] || live="$(bus_live_addresses "$root")"
+      echo "bus: unknown recipient '$to'; nothing written; live: ${live:-none}" >&2
+    else
+      echo "bus: unknown recipient '$to'; registered: ${rec#*$'\t'}" >&2
+    fi
     return 3
+  fi
+  if [[ "$iso" == 1 && -z "$toslug" ]] && jq -e --arg t "$toname" '(.[$t].sessions // {}) | length > 0' "$root/agents.json" >/dev/null 2>&1; then
+    live="$(bus_live_addresses "$root" "$toname")"
+    echo "bus: '$to' is a profile, not an address; send to <profile>/<label>; live: ${live:-none live}" >&2
+    return 3
+  fi
+  dead=0
+  if [[ "$iso" == 1 && -n "$toslug" ]]; then
+    bus_pid_alive "$(jq -r --arg t "$toname" --arg s "$toslug" '.[$t].sessions[$s].pid // empty' "$root/agents.json" 2>/dev/null)" || dead=1
   fi
   seen="${rec#*$'\t'}"
   tokey="$toname"; [[ -z "$toslug" ]] || tokey="$toname.$toslug"
@@ -539,6 +575,7 @@ function bus_cmd_send() {
   if [[ "${BUS_TEST_CRASH:-}" == send-mid ]]; then printf '%s' "${line:0:20}" >> "$inbox"; kill -9 $$; fi
   printf '%s\n' "$line" >> "$inbox" || { lock_release "$lock"; echo "bus: write failed" >&2; return 1; }
   lock_release "$lock"
+  [[ "$dead" == 0 ]] || echo "bus: warning: '$to' is not live, queued; it is delivered when a session registers that label" >&2
   echo "queued $id; $to $(bus_ago "$seen")"
 }
 

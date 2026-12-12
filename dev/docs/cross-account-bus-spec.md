@@ -292,3 +292,13 @@ Owner decisions 2026-12-11 (umbrella T20261211-307689, Q1 and Q9): option A, add
 - **Safety unchanged:** notes stay data inside `<ccxp-notes>`, no automatic reply, the 0700/0600 and ownership checks cover session mailboxes, the 4000 character limit and mailbox-full limits apply per mailbox.
 - **Migration:** none needed; entries without `sessions` and the profile mailbox work as before.
 - **Retention:** session mailboxes rotate into `archive/<profile>.<slug>-YYYYMMDD.jsonl`; `prune` removes dead, long-unseen session entries and their fully read mailboxes.
+
+## Bus on slots (T20261212-831210)
+
+Design T20261212-144625 section 7. Applies only while per-session isolation is on (`_session/session.sh isolation status` of the sender's profile); flag off keeps "Several sessions on one profile" exactly.
+
+- **Address:** `<profile>/<label>`, unique on the machine (profile unique, `-2`, `-3` separate sessions on one repo). No bare-profile address and no "oldest live session": `--to <profile>` exits 3 and lists the live labels. A profile with no `sessions` record (older plugin copy) still takes its bare name.
+- **Unknown label** (never in `agents.json`): exit 3 at send, nothing written, live addresses listed.
+- **Known but dead label** (record exists, pid gone): queued, with a stderr warning "not live, queued"; delivered when a session registers that label (the restart case); expired by the existing retention.
+- **Where the inbox lives (deviation recorded):** the design says `ccxp-sessions/<label>/inbox.jsonl`. The mailbox stays `inbox/<profile>.<label>.jsonl` in the bus tree, one per slot. Reason: a sender on another profile would write inside the recipient's profile directory, outside the bus tree's permission, ownership and sync-folder checks, and the cursor, lock, watcher and archive files are all keyed in that tree. The label is the slot name, so the mapping is one to one.
+- **Registration guard:** unchanged, "label held by a live pid" (the registry's label allocation).
