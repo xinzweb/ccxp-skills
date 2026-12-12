@@ -33,3 +33,10 @@ The persona keeps the rules that must fire before this page is opened: the ledge
 - Parked (`k<n>`) items are not jobs, so no job records them: `bash "$L" park <n> --context <abs path> --title "<short title>"`, `unpark <n>` when resumed or dropped. Every running and parked item carries its briefing file (never the prompt file), so the user can open it from `ccxp-ledger.md`.
 - New Next item: `bash "$L" ref next n` (reserves and prints `n<k>`), write the briefing named for it, then `bash "$L" next add "<text>" --ref n<k> --context <abs path>` (prints the same ref); `next done <ref>`. `ref next s|k|n` reserves a new status bullet, parked item or Next ref; `ref bump <ref>` (e.g. `ref bump n22`) syncs a ref already shown in an earlier reply.
 - `show` lists `next`, `parked`, `running` and `ref_counters`; continue numbering above those counters after a restart. A script failure never blocks the reply: note it and move on.
+
+## One ledger per session (isolation on)
+
+- With `<profile>/ccxp-sessions/.isolation` present, every session has its own ledger, HUD and prompts folder; `bash "$L" file [--md]` prints this session's path (flag absent: the single `ccxp-ledger.json`, as above).
+- The reply shows only this session's rows. The 7.7.0 views (`--all`, `--mine`, `--repo`, `CCXP_LEDGER_ALL`, the `+N in other sessions` footer, the HUD session chip) are gone; the flags are accepted no-ops for one release. Another session's row is read on request with `ledger.sh show <label>:<ref>`.
+- `reconcile` touches only this session's rows; a row left running by a dead session shows up for the next session registered under the same label.
+- `ledger.sh scope-migrate` is legacy-only and retires one release after isolation ships; the one-time move into slots is `session.sh migrate-isolation`, run by the owner after reading its dry run.

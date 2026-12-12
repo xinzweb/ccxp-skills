@@ -37,6 +37,7 @@
 #   ledger.sh next set <ref> [--text <t>] [--context <abs-path>]   edit an open item
 #   ledger.sh set-counter <n|s|k> <value>   set a ref counter exactly (to initialise it)
 #   ledger.sh scope-migrate       backfill repo on rows without one; dry run by default, --apply writes (backup first); unattributed rows are listed
+#                                 (legacy ledger only; retires one release after isolation ships, T20261212-144625 section 5)
 #   ledger.sh scope <ref> <repo>  set one row's repo by hand
 #   ledger.sh lint-profile        warn (exit 0) about active decisions whose --scope repo:<name> belongs to the other Claude profile; names `move` as the repair
 #   ledger.sh move <n<k>|d<n>|thread> --to-ledger <path>   copy a Next item, decision or thread into another profile's ledger (new ref
@@ -82,6 +83,8 @@
 #   "schema":5 only while some row carries one, so a profile without a registry keeps writing schema 4, byte for byte as before.
 #   Older scripts ignore the extra fields on read and refuse to write a schema 5 file (their "newer schema" guard), so they cannot drop them.
 #   The first write that makes a schema 4 file schema 5 copies it to <file>.bak-<UTC>-<pid>.
+#   Legacy only (flag <profile>/ccxp-sessions/.isolation absent): with isolation on there is one ledger per session, so none of this
+#   scoping applies, nothing is stamped but "repo", and --all/--mine/--repo/CCXP_LEDGER_ALL are accepted no-ops (removed after one release).
 #   reply, render, show and check list only this repo's rows plus rows with an empty repo, but only while two or more sessions are live
 #   (--all or CCXP_LEDGER_ALL=1 shows everything; --repo <name> shows that repo, --mine this repo even with one live session; all three
 #   work on reply, render, show, check, thread list and thread default). A filtered reply and render end with a footer line before the
@@ -431,6 +434,9 @@ LEDGER_MINE=""
 LEDGER_REPO=""
 LEDGER_ALLF=""      # --all was given on the command line (the environment alone does not conflict with --repo or --mine)
 ledger-scope-repo() {
+  # Isolation on (design T20261212-144625 section 5): the one ledger is this session's own, so --all, --mine, --repo and
+  # CCXP_LEDGER_ALL are accepted but do nothing (no filter, no footer). Deleted after one release.
+  ledger-isolated && return 1
   if [[ -n "$LEDGER_REPO" ]]; then printf '%s' "$LEDGER_REPO"; return 0; fi
   ledger-scope-load
   [[ -n "$LEDGER_SCOPE" ]] || return 1

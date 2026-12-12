@@ -154,8 +154,13 @@ ledger.sh start <n> "<title>" --flags repo-changing --no-task "<reason>"   # dec
 - `ledger.sh show <label>:<ref>` reads one row of another slot (read-only); `ledger.sh sessions [--rows]` is the explicit peek; `ledger.sh file [--md]` prints this session's own file path.
 - A reader whose session cannot be resolved sees an empty ledger, never another session's rows; a writer fails with the live labels.
 - Scoping (next section) is not applied once isolation is on: one ledger per session leaves nothing to filter.
+  - The 7.7.0 views are gone in this mode: `--all`, `--mine`, `--repo <name>` and `CCXP_LEDGER_ALL` are accepted and do nothing (no filter, no `+N in other sessions` footer), kept as no-ops for one release and then deleted.
+  - Nothing is stamped but `repo`: `session` and `session_label` stop being written.
+  - `reconcile --alive` has no ownership logic: it reports every running row of this slot, so a row left running by a dead session shows up for the next session that registers under the same label (the restart case). Other sessions' rows are unreachable.
 
 ## Session scoping (schema 5)
+
+Legacy mode only (flag `.isolation` absent). With isolation on none of this applies (see "Per-session slots"); the code stays until the owner has migrated, then goes with the release that retires `scope-migrate` (one release after isolation ships).
 
 - Design: the umbrella task T20261211-307689 (sections 3 and 4); built here by T20261211-186336 on the session registry (`_session/session.sh`, T20261211-599533).
 - Written: `start`, `job next`, `resumed` (adopts the row), `next add`, `park` and `thread add` stamp `repo` (every row) plus `session` and `session_label` (running rows) from `session.sh whoami`. Empty values are never written.
