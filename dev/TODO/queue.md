@@ -85,4 +85,3 @@ reprioritize.
 - [T20261211-179014](T20261211-179014-ipm-skill-prose-to-scripts.md): ipm: survey (8 bash fences, 0 scripts) and first script
 - [T20261211-274104](T20261211-274104-ccxp-retro-skill-prose-to-scripts.md): ccxp and retro: survey (17 and 14 bash fences) and first script
 - [T20261211-240463](T20261211-240463-inbox-clean-date-windows.md): inbox-clean window walk emits calendar dates
-- [T20261211-828407](T20261211-828407-biz-review-skill-and-routine-steps.md): `/biz-review` skill (read-only) for the business-review routine
