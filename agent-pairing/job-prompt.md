@@ -22,3 +22,9 @@ The persona keeps every rule a job prompt must carry to be safe without this doc
 
 - `bash agent-pairing/scripts/job-gates.sh [--repo <owner/repo>] [--task <T-id>] [--authz "<owner's quote>"]` prints the standard merge-gate and authorization paragraph (d101); paste its output into a job prompt instead of retyping it.
 - `autopilot-state.sh dispatch-prompt` and `ci-failures.sh prompt` already call it; edit the wording only in the script.
+
+## Lesson line
+
+- The persona's `LESSON:` bullet: a job that hit a surprise (stale plugin cache, `op` sessions invisible to agent shells, gh wrapper account choice with `--repo`, /tmp wiped by reboot, tokened URLs in comments) ends its report with `LESSON: <one line>`.
+- The dispatcher pipes the report to `bash <hud>/scripts/lessons.sh from-report --repo <repo> --job <n>` (at most 5 per report). It masks secrets and tokened URLs, refuses text that reads as an instruction to the agent, and keeps one JSONL line per lesson next to the ledger (`ccxp-lessons.jsonl`).
+- `/memory-to-skill` step 2b and `/retro` Phase 1b read the open lessons and promote them into a skill, doc or hook, then `lessons.sh promote <id> <where>`.

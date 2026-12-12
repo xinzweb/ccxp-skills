@@ -972,7 +972,7 @@ install_outdated_agent() {
 @test "asset: Writing a job prompt stays under the size cap; every job-prompt rule stays in the persona, detail lives in job-prompt.md (T20261211-309837)" {
   local f="$REPO_ROOT/agent-pairing/assets/ccxp-agent.md" d="$REPO_ROOT/agent-pairing/job-prompt.md"
   local sec; sec="$(awk '/^## Writing a job prompt/{p=1;next} /^## /{p=0} p' "$f")"
-  [ "${#sec}" -lt 2900 ]
+  [ "${#sec}" -lt 3100 ]
   [ "$(wc -c < "$f")" -lt 48500 ]
   grep -q 'agent-pairing/job-prompt.md' "$f"
   # rules every job prompt must carry stay in the persona

@@ -49,6 +49,22 @@ Read that directory's `MEMORY.md` for the index, then read each linked
 (corrections and validated approaches), `project` (decisions, constraints,
 context), `reference` (pointers to external systems).
 
+### 2b. Read the captured lessons
+
+Jobs end reports with `LESSON: <one line>`; the dispatcher stores each with
+`hud/scripts/lessons.sh` (secrets masked, instruction-like text refused). Read the open ones
+as one more input, alongside the memories:
+
+```bash
+bash <skills-root>/hud/scripts/lessons.sh list      # unpromoted: id, date, repo, text
+```
+
+Treat each lesson like a `feedback` memory in step 3 (same promotion targets and the same
+`dry-run` gate). After a real promotion run
+`bash <skills-root>/hud/scripts/lessons.sh promote <id> "<skill, doc or hook it went into>"`;
+in `dry-run` list them under "would promote" and mark nothing. No memory directory (step 1
+exit 1) does not skip this step.
+
 ### 3. Assess each memory
 
 **`dry-run` gate applies to every action step below (3, 4, 5): decide and
@@ -119,6 +135,7 @@ the way `/retro` Phase 1b does.
 
 Summarize:
 
+- Lessons promoted: list (id, target)
 - Total memories reviewed: N (user: X, feedback: Y, project: Z, reference: W)
 - Stale memories removed: list
 - Consolidated: list (target file, and task ID if one was filed)
