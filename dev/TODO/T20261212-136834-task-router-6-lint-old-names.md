@@ -1,11 +1,14 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 type: feature
 depends_on: [T20261212-122198]
 source: design T20261212-346021 (PR #334), sub-task 6
 related: T20261212-346021
 description: task router 6/7: lint blocking new uses of old task skill names
+claimed_by: cc1-9f320372:01a3cc6d90152ab1
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261212-136834: task router 6/7: lint blocking new uses of old task skill names
