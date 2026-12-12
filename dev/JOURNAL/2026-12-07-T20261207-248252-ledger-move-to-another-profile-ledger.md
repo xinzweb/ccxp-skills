@@ -3,7 +3,7 @@ status: Done
 estimation: 1
 source: home-profile session patch request over the bus, owner "sure, go ahead", 2026-12-07 (job 1817)
 related: [T20261207-874095, T20261207-101997]
-owner: Shine
+owner: owner
 type: feature
 description: ledger.sh move <ref> --to-ledger <path> moves a thread, Next item or decision to another profile's ledger, keeping refs and aliases resolvable
 claimed_by:

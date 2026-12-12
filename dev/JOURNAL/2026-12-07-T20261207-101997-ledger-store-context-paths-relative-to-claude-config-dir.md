@@ -3,7 +3,7 @@ status: Done
 estimation: 1
 source: home-profile session patch request over the bus, owner "sure, go ahead", 2026-12-07 (job 1817)
 related: [T20261002-303999]
-owner: Shine
+owner: owner
 type: bug
 description: ledger.sh stores absolute context/prompt paths; a profile rename left 147 rows on a retired symlink; store them relative to CLAUDE_CONFIG_DIR or resolve through it (d82)
 claimed_by:

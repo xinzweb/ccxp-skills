@@ -1,7 +1,7 @@
 ---
 status: Done
 estimation: 1
-owner: Shine
+owner: owner
 source: owner request in this conversation, 2026-12-07 (decision d216 in the work profile)
 related: T20261202-792890
 type: feature

@@ -3,7 +3,7 @@ status: Done
 estimation: 1
 source: home-profile session patch request over the bus, owner "sure, go ahead", 2026-12-07 (job 1817)
 related: [T20261207-340210, T20261207-241271]
-owner: Shine
+owner: owner
 type: feature
 description: A lint (ledger.sh check) flags ledger rows, threads and decisions whose repo belongs to the other Claude profile
 claimed_by:

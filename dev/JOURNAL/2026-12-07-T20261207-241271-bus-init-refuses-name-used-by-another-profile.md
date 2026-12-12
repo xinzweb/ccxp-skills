@@ -3,7 +3,7 @@ status: Done
 estimation: 1
 source: home-profile session patch request over the bus, owner "sure, go ahead", 2026-12-07 (job 1817)
 related: [T20261207-340210, T20261207-874095]
-owner: Shine
+owner: owner
 type: bug
 description: bus init refuses a name another profile's bus config already uses, so two profiles cannot both register as work
 claimed_by:
