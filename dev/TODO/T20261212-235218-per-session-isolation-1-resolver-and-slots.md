@@ -1,9 +1,12 @@
 ---
-status: Open
+status: In Progress
 estimation: 2
 source: sub-task of T20261212-144625 (per-session isolation), design PR #314, filed 2026-12-12
 related: T20261212-144625
 description: per-session isolation 1/7: resolver and slots
+claimed_by: cc1-9f320372:e036b5210a3c87c8
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261212-235218: per-session isolation 1/7: resolver and slots
