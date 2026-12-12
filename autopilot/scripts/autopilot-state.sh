@@ -964,9 +964,35 @@ _ap_rotate() {
   if [ "$pos" -ge 0 ]; then for ((i = 0; i <= pos; i++)); do printf '%s\n' "${ids[i]}"; done; fi
 }
 
+# --- hub pins (T20261210-270381) -----------------------------------------------
+# A member repo's autopilot works the hub's pins for its own repo before its tier order. The hub clone is
+# named by AUTOPILOT_HUB_DIR or the config file's string key `hub` (a path, ~ allowed); neither set = no
+# hub, today's order. Pins are read from the hub clone's origin/<default> by todo/scripts/hub-pins.sh
+# (local git only). Any failure or a slow read (5 s) yields no pins: the pick falls back to the local order.
+
+# _ap_hub_dir: the configured hub clone path, nothing when none is configured or it is not a folder.
+_ap_hub_dir() {
+  local h="${AUTOPILOT_HUB_DIR:-}" f
+  if [ -z "$h" ]; then
+    f=$(ap-config-file)
+    [ -f "$f" ] && h=$(jq -r '.hub | strings // empty' "$f" 2>/dev/null || true)
+  fi
+  case "$h" in "~"|"~/"*) h="$HOME${h#\~}" ;; esac
+  [ -n "$h" ] && [ -d "$h" ] && printf '%s' "$h"
+  return 0
+}
+
+# _ap_hub_pins <root>: this repo's pinned task ids in pin order, one per line; nothing on any failure.
+_ap_hub_pins() {
+  local hub t=""; hub=$(_ap_hub_dir); [ -n "$hub" ] || return 0
+  if command -v timeout >/dev/null 2>&1; then t=timeout; elif command -v gtimeout >/dev/null 2>&1; then t=gtimeout; fi
+  ${t:+$t 5} bash "$(_ap_dir)/../../todo/scripts/hub-pins.sh" "$hub" "$1" 2>/dev/null || true
+}
+
 # top [repo-root] [--nth N] [--urgent]: the id of the first (Nth) task of the tiered order: tiers 1..4
 # (--urgent: 1 and 2 only, what a reserved slot may take), each tier in queue order rotated by its cursor,
-# skipping gated tasks, tasks in flight in a busy slot and held tasks; a task with open dependencies yields the first free open leaf of its chain. Nothing
+# skipping gated tasks, tasks in flight in a busy slot and held tasks, after this repo's hub pins when a hub is
+# configured (_ap_hub_pins); a task with open dependencies yields the first free open leaf of its chain. Nothing
 # when none. With no cursor and no tiers set it is the id bare /drive picks.
 ap-top() {
   local root="" nth=1 urgent=0 tiers="1 2 3 4" t excl order="" ids all
@@ -983,6 +1009,15 @@ ap-top() {
   local -a args=(--skip-gated --ids)
   [ "$urgent" = 0 ] || args+=(--tier 1,2)
   all=$(cd "$root" && bash "$(_ap_dir)/../../todo/scripts/todo-next.sh" "${args[@]}" 2>/dev/null) || all=""
+  # hub pins for this repo come first, in pin order, when still pickable (in `all`: open, ungated, in the
+  # tier set); the loop below applies the same hold, in-flight, leaf and peer-claim checks to them
+  local pin
+  while IFS= read -r pin; do
+    [[ "$pin" =~ $AP_TASK_ID_RE ]] || continue
+    printf '%s\n' "$all" | awk -F'\t' -v p="$pin" '$1 == p {f = 1} END {exit !f}' || continue
+    printf '%s\n' "$excl" | tr , '\n' | grep -qxF "$pin" && continue
+    order="$order$pin"$'\n'
+  done < <(_ap_hub_pins "$root")
   for t in $tiers; do
     # rotate the tier's whole list (so the cursor keeps its place even while its task is in flight or held),
     # then keep only the tasks that are free to pick
