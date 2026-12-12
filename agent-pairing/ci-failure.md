@@ -26,6 +26,14 @@ Owner's standing rule: "if you detect the CI failure, ... immediately started in
 - **Nightly runs**: when the `nightly-check` routine is enabled it handles them (`/nightly-check`, no inline job); otherwise this path does.
 - **One path**: a failed run that has an alert in #slack-automation-alerts gets the `labrun-rca` job of the "Slack alerts check" (`alerts.md`) instead of a bare `/rca` job; no alert keeps this job.
 
+## Cost caps and the evidence rule (T20261207-514966)
+
+- Source: GitHub Agentic Workflows "CI Doctor" (read-only, `timeout-minutes: 10`, one issue or comment per investigation, log excerpts and confidence required) and a community write-up (limit scope, track cost per failed run, require evidence before the agent acts). Result: **keep and extend**, not drop.
+- Scope: unchanged. Red is red (owner, 2026-11-20), so no failure type is dropped to save cost; the caps below bound spend, never the response.
+- Caps: per turn `ci-job-cap.sh` (default 6, unchanged); **per run id** one job (the marker) and at most `CCXP_CI_RUN_FIX_CAP` fix PRs (default 2); past it the job stops with `NEEDS INPUT` naming the PRs tried.
+- Evidence line: the task body quotes the failing job, step and first meaningful error (a few log lines, commit SHA) before any task is filed or fix opened; unprovable means `Unconfirmed` plus an instrumentation task (`/rca` step 3). It is an output requirement, never a question and never a wait: the owner's rule above still starts the investigation, task, `/top` and `/drive` at once.
+- Never silent: a failure over the per-turn cap is listed under Next (the `plan` command prints a stderr notice with the count), and a hit per-run cap is a `NEEDS INPUT` report.
+
 ## Limits
 
 - At most N such jobs per turn, N from `bash <plugin-dir>/agent-pairing/scripts/ci-job-cap.sh` (default 6); list the rest under Next. Never re-dispatch the same run id; never loop or poll.
