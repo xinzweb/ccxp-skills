@@ -2680,7 +2680,7 @@ test('hub cell: parseHelper keeps a validated hub object and hides anything unus
   expect(p({ ...HUB(), top: { repo: 'a b', id: 'T20261203-000001', title: 'x' } })!.top).toBeNull() // odd repo: no top
   expect(p({ ...HUB(), top: { repo: 'alpha', id: 'nope', title: 'x' } })!.top).toBeNull()
   expect(p({ ...HUB(), pins: 0 })!.top).toBeNull()
-  expect(p(HUB({ top: { repo: 'alpha', id: 'T20261203-000001', title: 'a\u001b[31mb' } }))!.top!.title).toBe('a [31mb')
+  expect(p(HUB({ top: { repo: 'alpha', id: 'T20261203-000001', title: 'a\u001b[31mb\u009bc\u202ed' } }))!.top!.title).toBe('a [31mb c d')
   for (const bad of [null, 'x', 5, [], {}, { hub: 'ok' }, { hub: 'a b', open: 1, pins: 0 }, { hub: 'ok', open: -1, pins: 0 }, { hub: 'ok', open: 'x', pins: 0 }]) expect(p(bad)).toBeNull()
   expect(parseHelper(JSON.stringify(BASE))!.hub).toBeNull() // an older helper has no hub key
 })

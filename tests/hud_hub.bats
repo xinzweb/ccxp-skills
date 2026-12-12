@@ -121,6 +121,15 @@ MD
   [ "$(jq -r .open <<<"$output")" = 4 ]
 }
 
+@test "a cache older than HUD_HUB_MAX_AGE is not shown (a refresh that keeps failing must not freeze the cell)" {
+  git -C "$ROOT/alpha" config ccxp.hubRepo acme/hub
+  run cell "$ROOT/alpha"
+  [ "$(jq -r .open <<<"$output")" = 3 ]
+  touch -t 202001010000 "$HUD_HUB_STATE_DIR"/hub-*.json
+  HUD_HUB_TTL=99999999999 run cell "$ROOT/alpha"
+  [ "$output" = null ]
+}
+
 @test "a cache written for another hub is not shown" {
   git -C "$ROOT/alpha" config ccxp.hubRepo acme/hub
   run cell "$ROOT/alpha"

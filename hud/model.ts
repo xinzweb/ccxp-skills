@@ -295,7 +295,7 @@ export function parseHelper(stdout: string): HelperData | null {
       if (pins > 0 && typeof t === 'object' && t !== null && !Array.isArray(t)) {
         const e = t as Record<string, unknown>
         if (typeof e.repo === 'string' && /^[A-Za-z0-9._/-]{1,80}$/.test(e.repo) && typeof e.id === 'string' && /^T\d{8}-\d{6}$/.test(e.id)) {
-          const title = typeof e.title === 'string' ? e.title.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 100) : ''
+          const title = typeof e.title === 'string' ? e.title.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, ' ').trim().slice(0, 100) : ''
           hub.top = { repo: e.repo, id: e.id, title }
         }
       }
