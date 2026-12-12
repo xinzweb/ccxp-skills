@@ -1,5 +1,6 @@
 ---
 status: Open
+depends_on: [ext:one plugin release ships after the needs merge]
 estimation: 2
 source: plan from T20261211-372251 (merge needs into depends_on)
 related: T20261211-168622
