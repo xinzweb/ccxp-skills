@@ -1,6 +1,6 @@
 // ccxp-hud model: pure snapshot + band layout. No `$`, so it is unit-testable.
 
-import type { ApConfig, ApStats, Behind, Bus, Autopilot, Ci, CiState, Field, HelperData, HudConfig, JobStats, Jobs, Issues, Kpi, Ledger, Nightly, PluginVersion, Queue, Rca, RcaState, SessionInfo, Snapshot, Trend, TrendRow } from '../types'
+import type { ApConfig, ApStats, Behind, Bus, Autopilot, Ci, CiState, Field, HelperData, Hub, HudConfig, JobStats, Jobs, Issues, Kpi, Ledger, Nightly, PluginVersion, Queue, Rca, RcaState, SessionInfo, Snapshot, Trend, TrendRow } from '../types'
 
 export type { Autopilot, Ci, HelperData, Jobs, Snapshot }
 
@@ -280,6 +280,27 @@ export function parseHelper(stdout: string): HelperData | null {
       rca = { total, done, unhandled: Math.min(whole(o.unhandled, 99999), total - done), items }
     }
   }
+  const hb = r.hub
+  let hub: Hub | null = null
+  if (typeof hb === 'object' && hb !== null && !Array.isArray(hb)) {
+    // Untrusted: a plain repo name, whole non-negative counts (pins never above open), and a top pin only with a
+    // plain repo, a task id and a title without control characters (cut to 100); nothing else is ever drawn.
+    const o = hb as Record<string, unknown>
+    const whole = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.min(Math.floor(v), 999999) : 0)
+    if (typeof o.hub === 'string' && /^[A-Za-z0-9._-]{1,80}$/.test(o.hub) && typeof o.open === 'number' && Number.isFinite(o.open) && o.open >= 0) {
+      const open = whole(o.open)
+      const pins = Math.min(whole(o.pins), open)
+      hub = { hub: o.hub, open, pins, top: null }
+      const t = o.top
+      if (pins > 0 && typeof t === 'object' && t !== null && !Array.isArray(t)) {
+        const e = t as Record<string, unknown>
+        if (typeof e.repo === 'string' && /^[A-Za-z0-9._/-]{1,80}$/.test(e.repo) && typeof e.id === 'string' && /^T\d{8}-\d{6}$/.test(e.id)) {
+          const title = typeof e.title === 'string' ? e.title.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 100) : ''
+          hub.top = { repo: e.repo, id: e.id, title }
+        }
+      }
+    }
+  }
   const is = r.issues
   let issues: Issues | null = null
   if (typeof is === 'object' && is !== null && !Array.isArray(is)) {
@@ -401,6 +422,7 @@ export function parseHelper(stdout: string): HelperData | null {
     nightly,
     kpi,
     rca,
+    hub,
     issues,
     trend,
     bus,
@@ -996,6 +1018,10 @@ function itemFor(field: Field, snap: Snapshot, cfg: HudConfig, nowMs: number = D
       const r = h?.rca
       return r ? one(...rcaVariants(r)) : null
     }
+    case 'hub': {
+      const hb = h?.hub
+      return hb ? one(...hubVariants(hb)) : null
+    }
     case 'issues': {
       const i = h?.issues
       return i ? one(...issuesVariants(i, false)) : null
@@ -1196,16 +1222,35 @@ export function rcaVariants(r: Rca): Variants {
   return v
 }
 
+/**
+ * The hub cell: the hub's open tasks across its members, the pins, and the top pin. `hub 12 open · 3 pins · top alpha:T20261203-000001`,
+ * shrinking to `hub 12 open · 3 pins`, `hub 12 · 3 pins`, `hub 12`. Plain (a pin is a ranking, not an alarm). No hub configured, or
+ * nothing cached yet (the helper gives no `hub`): no cell. `full` (details) names the hub and adds the top pin's title.
+ */
+export function hubVariants(h: Hub, full = false): Variants {
+  const pins = `${h.pins} ${h.pins === 1 ? 'pin' : 'pins'}`
+  const top = h.top ? `${h.top.repo}:${h.top.id}` : ''
+  if (full) {
+    const parts = [`hub ${h.hub}`, `${h.open} open tasks`, pins]
+    if (h.top) parts.push(`top ${top}${h.top.title ? ` ${h.top.title}` : ''}`)
+    return [[{ text: parts.join(' · ') }]]
+  }
+  const v: Variants = []
+  if (h.top) v.push([{ text: `hub ${h.open} open · ${pins} · top ${top}` }])
+  v.push([{ text: `hub ${h.open} open · ${pins}` }], [{ text: `hub ${h.open} · ${pins}` }], [{ text: `hub ${h.open}` }])
+  return v
+}
+
 /** Band order per mode; `fields` in the config only switches members of the mode on or off. */
 const ORDER = {
-  off: ['repo', 'branch', 'task', 'jobs', 'queue', 'nightly', 'rca', 'issues', 'kpi', 'bus', 'rate', 'lastat', 'ver'],
-  on: ['ap', 'queue', 'nightly', 'rca', 'issues', 'kpi', 'bus', 'ctx', 'jobs', 'rate', 'lastat', 'ver'], // AP, its 24h cell, then queue: AP and queue share a row
+  off: ['repo', 'branch', 'task', 'jobs', 'queue', 'hub', 'nightly', 'rca', 'issues', 'kpi', 'bus', 'rate', 'lastat', 'ver'],
+  on: ['ap', 'queue', 'hub', 'nightly', 'rca', 'issues', 'kpi', 'bus', 'ctx', 'jobs', 'rate', 'lastat', 'ver'], // AP, its 24h cell, then queue: AP and queue share a row
 } as const
 
 /** Shrink and drop steps, applied one at a time until the row fits (see README). */
 const STEPS = {
-  off: ['drop:stale', 'step:rate', 'step:rate', 'drop:rate', 'drop:lastat', 'step:queue', 'step:queue', 'step:queue', 'step:ver0', 'drop:ver0', 'step:nightly', 'step:nightly', 'step:rca', 'step:rca', 'step:issues', 'step:issues', 'step:issues', 'drop:issues', 'step:kpi', 'step:kpi', 'step:kpi', 'drop:kpi', 'step:bus', 'drop:queue', 'drop:nightly', 'drop:bus', 'step:ver', 'step:ver', 'step:jobs', 'step:task', 'step:task', 'step:repo', 'step:repo', 'drop:task', 'step:repo', 'step:repo', 'step:repo', 'drop:rca', 'drop:ver'],
-  on: ['drop:stale', 'step:rate', 'step:rate', 'drop:rate', 'drop:lastat', 'step:queue', 'step:queue', 'step:queue', 'step:ver0', 'drop:ver0', 'step:nightly', 'step:nightly', 'step:rca', 'step:rca', 'step:issues', 'step:issues', 'step:issues', 'drop:issues', 'step:kpi', 'step:kpi', 'step:kpi', 'drop:kpi', 'step:bus', 'drop:queue', 'drop:nightly', 'drop:bus', 'step:ver', 'step:ver', 'step:ctx', 'step:jobs', 'step:apstats', 'step:apstats', 'step:apstats', 'step:apstats', 'step:ap', 'step:ap', 'drop:dop', 'drop:ctx', 'drop:apstats', 'drop:rca', 'drop:ver', 'drop:stall'],
+  off: ['drop:stale', 'step:rate', 'step:rate', 'drop:rate', 'drop:lastat', 'step:queue', 'step:queue', 'step:queue', 'step:ver0', 'drop:ver0', 'step:nightly', 'step:nightly', 'step:rca', 'step:rca', 'step:issues', 'step:issues', 'step:issues', 'drop:issues', 'step:kpi', 'step:kpi', 'step:kpi', 'drop:kpi', 'step:bus', 'step:hub', 'step:hub', 'step:hub', 'drop:hub', 'drop:queue', 'drop:nightly', 'drop:bus', 'step:ver', 'step:ver', 'step:jobs', 'step:task', 'step:task', 'step:repo', 'step:repo', 'drop:task', 'step:repo', 'step:repo', 'step:repo', 'drop:rca', 'drop:ver'],
+  on: ['drop:stale', 'step:rate', 'step:rate', 'drop:rate', 'drop:lastat', 'step:queue', 'step:queue', 'step:queue', 'step:ver0', 'drop:ver0', 'step:nightly', 'step:nightly', 'step:rca', 'step:rca', 'step:issues', 'step:issues', 'step:issues', 'drop:issues', 'step:kpi', 'step:kpi', 'step:kpi', 'drop:kpi', 'step:bus', 'step:hub', 'step:hub', 'step:hub', 'drop:hub', 'drop:queue', 'drop:nightly', 'drop:bus', 'step:ver', 'step:ver', 'step:ctx', 'step:jobs', 'step:apstats', 'step:apstats', 'step:apstats', 'step:apstats', 'step:ap', 'step:ap', 'drop:dop', 'drop:ctx', 'drop:apstats', 'drop:rca', 'drop:ver', 'drop:stall'],
 }
 
 function render(items: Item[]): Seg[] {
@@ -1461,6 +1506,7 @@ function isApJob(j: { flags?: string }): boolean {
  *   CLONE    repo, branch, dirty mark, claimed task (and `stale`)
  *   BUILD    CI (first; a red CI is drawn highlighted), nightly: 7-day strip and the last 30 days' green and red counts
  *   RCA      one row per Slack failure alert of the last 7 days: run id, workflow, state, age (red when unhandled past the grace)
+ *   HUB      the hub overview: name, open tasks across the members, pins, the top pin with its title (only with a hub configured)
  *   SUPPORT  the customer-issue stats (opt-in)
  *   AUTOPILOT two lines: status (on/paused/off, max_dop and how it is used, running cycles or stalled), then progress (24h cell with the average, holds)
  *   WORK     the ledger rows WITHOUT the autopilot flag: jobs state (READY / WORKING (N)), parked, last 24h jobs
@@ -1518,6 +1564,9 @@ export function detailRows(snap: Snapshot, cfg: HudConfig, columns: number, nowM
     rows.push(...sectionRows(i === 0 ? 'RCA' : '', [cell], width))
   })
   if (alerts.length > RCA_ROWS) rows.push(...sectionRows('', [[{ text: `+${alerts.length - RCA_ROWS} more`, dim: true }]], width))
+
+  // HUB: the hub overview in full (name, open tasks across the members, pins, the top pin with its title)
+  section('HUB', [h?.hub ? full(one('hub', ...hubVariants(h.hub, true))) : null])
 
   // SUPPORT: the customer-issue stats (opt-in): open, not delivered, max open over 180 / 30 / 7 days
   section('SUPPORT', [h?.issues ? full(one('issues', ...issuesVariants(h.issues, true))) : null, h?.kpi ? full(one('kpi', ...kpiVariants(h.kpi))) : null])
