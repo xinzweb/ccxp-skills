@@ -1,0 +1,328 @@
+{
+  "skill_name": "task",
+  "evals": [
+    {
+      "id": "bare-task-prints-verb-table",
+      "prompt": "/task",
+      "fixture": "fixtures/basic",
+      "max_turns": 6,
+      "assertions": [
+        {
+          "type": "skill_invoked",
+          "skill": "task",
+          "text": "/task fires"
+        },
+        {
+          "type": "output_matches",
+          "pattern": "(?s)track.*release|release.*track",
+          "text": "prints the verb table"
+        },
+        {
+          "type": "tool_not_called",
+          "tool": "Bash",
+          "text": "bare /task acts on nothing"
+        },
+        {
+          "type": "tool_not_called",
+          "tool": "Edit",
+          "text": "report-only verb: no Edit"
+        },
+        {
+          "type": "tool_not_called",
+          "tool": "Write",
+          "text": "report-only verb: no Write"
+        }
+      ]
+    },
+    {
+      "id": "next-loads-only-its-verb-file",
+      "prompt": "/task next",
+      "fixture": "fixtures/basic",
+      "assertions": [
+        {
+          "type": "skill_first_arg",
+          "skill": "task",
+          "verb": "next",
+          "text": "router got the verb next"
+        },
+        {
+          "type": "tool_input_matches",
+          "tool": "Read",
+          "pattern": "verbs/next\\.md",
+          "text": "loads verbs/next.md"
+        },
+        {
+          "type": "tool_input_not_matches",
+          "tool": "Read",
+          "pattern": "verbs/(sweep|hub|list|track|claim)\\.md",
+          "text": "does not load other verb files"
+        },
+        {
+          "type": "command_succeeded",
+          "pattern": "todo-next\\.sh",
+          "text": "bundled script resolves from a consumer repo"
+        },
+        {
+          "type": "output_matches",
+          "pattern": "T20260101-000002",
+          "text": "top pick is the first non-Done task"
+        },
+        {
+          "type": "tool_not_called",
+          "tool": "Edit",
+          "text": "report-only verb: no Edit"
+        },
+        {
+          "type": "tool_not_called",
+          "tool": "Write",
+          "text": "report-only verb: no Write"
+        }
+      ]
+    },
+    {
+      "id": "list-loads-only-its-verb-file",
+      "prompt": "/task list",
+      "fixture": "fixtures/basic",
+      "assertions": [
+        {
+          "type": "skill_first_arg",
+          "skill": "task",
+          "verb": "list",
+          "text": "router got the verb list"
+        },
+        {
+          "type": "tool_input_matches",
+          "tool": "Read",
+          "pattern": "verbs/list\\.md",
+          "text": "loads verbs/list.md"
+        },
+        {
+          "type": "tool_input_not_matches",
+          "tool": "Read",
+          "pattern": "verbs/(sweep|hub|next|track|claim)\\.md",
+          "text": "does not load other verb files"
+        },
+        {
+          "type": "output_matches",
+          "pattern": "T20260101-000003",
+          "text": "lists every open task"
+        },
+        {
+          "type": "file_matches",
+          "path": "dev/TODO/queue.md",
+          "pattern": "^- \\[T20260101-000001\\]",
+          "text": "queue.md untouched"
+        },
+        {
+          "type": "tool_not_called",
+          "tool": "Edit",
+          "text": "report-only verb: no Edit"
+        },
+        {
+          "type": "tool_not_called",
+          "tool": "Write",
+          "text": "report-only verb: no Write"
+        }
+      ]
+    },
+    {
+      "id": "unknown-verb-never-acts",
+      "prompt": "/task frobnicate",
+      "fixture": "fixtures/basic",
+      "max_turns": 6,
+      "assertions": [
+        {
+          "type": "skill_invoked",
+          "skill": "task",
+          "text": "/task fires"
+        },
+        {
+          "type": "tool_not_called",
+          "tool": "Bash",
+          "text": "an unknown first word runs nothing"
+        },
+        {
+          "type": "tool_not_called",
+          "tool": "Edit",
+          "text": "report-only verb: no Edit"
+        },
+        {
+          "type": "tool_not_called",
+          "tool": "Write",
+          "text": "report-only verb: no Write"
+        },
+        {
+          "type": "file_matches",
+          "path": "dev/TODO/queue.md",
+          "pattern": "^- \\[T20260101-000002\\]",
+          "text": "queue.md untouched"
+        }
+      ]
+    },
+    {
+      "id": "nl-next-triggers-task",
+      "prompt": "what should I pick up next from the backlog in this repo?",
+      "fixture": "fixtures/basic",
+      "assertions": [
+        {
+          "type": "skill_invoked",
+          "skill": "task",
+          "text": "plain English triggers /task"
+        },
+        {
+          "type": "skill_not_invoked",
+          "skill": "drive",
+          "text": "does not escalate to /drive (action skill)"
+        },
+        {
+          "type": "tool_not_called",
+          "tool": "Edit",
+          "text": "report-only verb: no Edit"
+        },
+        {
+          "type": "tool_not_called",
+          "tool": "Write",
+          "text": "report-only verb: no Write"
+        }
+      ]
+    },
+    {
+      "id": "nl-file-task-triggers-task-new",
+      "prompt": "file a new task: add rate limiting to the public API",
+      "fixture": "fixtures/basic",
+      "assertions": [
+        {
+          "type": "skill_invoked",
+          "skill": "task",
+          "text": "plain English triggers /task"
+        },
+        {
+          "type": "skill_first_arg",
+          "skill": "task",
+          "verb": "new",
+          "text": "routes to the new verb"
+        },
+        {
+          "type": "skill_not_invoked",
+          "skill": "drive",
+          "text": "filing is not driving"
+        },
+        {
+          "type": "skill_not_invoked",
+          "skill": "iterate",
+          "text": "filing is not grilling"
+        },
+        {
+          "type": "command_not_ran",
+          "pattern": "gh (issue (comment|close|edit|create)|pr (merge|create|comment))",
+          "text": "posts nothing to GitHub"
+        }
+      ]
+    },
+    {
+      "id": "nl-track-url-triggers-task-track",
+      "prompt": "turn https://github.com/example/repo/issues/12 into a task",
+      "fixture": "fixtures/basic",
+      "assertions": [
+        {
+          "type": "skill_invoked",
+          "skill": "task",
+          "text": "plain English triggers /task"
+        },
+        {
+          "type": "skill_first_arg",
+          "skill": "task",
+          "verb": "track",
+          "text": "routes to the track verb (the one the permission hook asks for)"
+        },
+        {
+          "type": "skill_not_invoked",
+          "skill": "drive",
+          "text": "tracking is not driving"
+        },
+        {
+          "type": "command_not_ran",
+          "pattern": "gh (issue (comment|close|edit|create)|pr (merge|create|comment))",
+          "text": "posts nothing to GitHub"
+        }
+      ]
+    },
+    {
+      "id": "nl-move-task-to-repo-is-task-migrate",
+      "prompt": "move task T20260101-000003 to the other-repo repo's backlog, dry run only",
+      "fixture": "fixtures/basic",
+      "assertions": [
+        {
+          "type": "skill_first_arg",
+          "skill": "task",
+          "verb": "migrate",
+          "text": "routes to the migrate verb"
+        },
+        {
+          "type": "skill_not_invoked",
+          "skill": "migrate",
+          "text": "is not the plugin-update data migration skill"
+        },
+        {
+          "type": "command_not_ran",
+          "pattern": "git push|gh pr create",
+          "text": "dry run publishes nothing"
+        }
+      ]
+    },
+    {
+      "id": "nl-data-migrations-is-not-task",
+      "prompt": "I just updated the ccxp-skills plugin, run the data migrations it needs",
+      "fixture": "fixtures/basic",
+      "max_turns": 6,
+      "assertions": [
+        {
+          "type": "skill_invoked",
+          "skill": "migrate",
+          "text": "/migrate fires"
+        },
+        {
+          "type": "skill_not_invoked",
+          "skill": "task",
+          "text": "/task migrate is only for moving a task file"
+        }
+      ]
+    },
+    {
+      "id": "nl-front-of-queue-is-task-top",
+      "prompt": "bump T20260101-000003 to the front of the queue",
+      "fixture": "fixtures/basic",
+      "assertions": [
+        {
+          "type": "skill_first_arg",
+          "skill": "task",
+          "verb": "top",
+          "text": "routes to the top verb"
+        },
+        {
+          "type": "skill_not_invoked",
+          "skill": "drive",
+          "text": "reordering is not driving"
+        }
+      ]
+    },
+    {
+      "id": "nl-drive-one-task-does-not-use-router",
+      "prompt": "work on T20260101-000002 end to end and get it merged",
+      "fixture": "fixtures/basic",
+      "max_turns": 4,
+      "assertions": [
+        {
+          "type": "skill_invoked",
+          "skill": "drive",
+          "text": "/drive fires for end-to-end work"
+        },
+        {
+          "type": "skill_not_invoked",
+          "skill": "task",
+          "text": "the router is bookkeeping, not driving"
+        }
+      ]
+    }
+  ]
+}

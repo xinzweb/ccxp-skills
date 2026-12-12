@@ -1,12 +1,18 @@
 # Skills the model may invoke only after the user approves a permission prompt.
 # One bare skill name per line (no plugin prefix); blank lines and # comments ignored.
+# `name:verb` asks only when the first word of the call's args is exactly `verb`
+# (case-insensitive); `name` asks for any args.
 # All skills are model-invocable, so a skill listed here is always visible to the model.
 # Why listed: autopilot/memory-to-skill run unattended or reshape state;
 # agent-pairing rewrites profile config, cleanup-branch deletes branches,
 # epic drives many tasks, to-task files and stages tasks. Typed /skill is unaffected.
+# task is the router that replaced to-task: only `/task track` (the verb that files
+# a task from a URL) asks; list, next, sweep, top and the rest stay unprompted.
+# to-task stays listed while it is a deprecated alias of `/task track`.
 autopilot
 memory-to-skill
 agent-pairing
 cleanup-branch
 epic
 to-task
+task:track

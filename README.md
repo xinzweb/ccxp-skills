@@ -191,7 +191,7 @@ Per-repo CI secret (set in each repo's GitHub settings, not locally):
 
 ### Ask-first skills (model-invoked, user-approved)
 
-`autopilot`, `memory-to-skill`, `agent-pairing`, `cleanup-branch`, `epic` and `to-task` are model-visible, but the plugin's `hooks/skill-ask.sh` PreToolUse hook (matcher `Skill`) makes Claude Code prompt you before the model may run them. Typed `/skill` is unaffected. Edit `hooks/ask-skills.txt` to change the list. Headless `-p`, `dontAsk` and dispatched sub-agents cannot answer the prompt, so the call is denied there. Every other skill is model-invocable with no prompt.
+`autopilot`, `memory-to-skill`, `agent-pairing`, `cleanup-branch`, `epic`, `to-task` and `/task track` (only that verb of the `task` router; `/task list`, `next`, `sweep` and the rest stay unprompted) are model-visible, but the plugin's `hooks/skill-ask.sh` PreToolUse hook (matcher `Skill`) makes Claude Code prompt you before the model may run them. Typed `/skill` is unaffected. Edit `hooks/ask-skills.txt` to change the list (a `name:verb` line asks only when the first word of the call's args is `verb`). Headless `-p`, `dontAsk` and dispatched sub-agents cannot answer the prompt, so the call is denied there. Every other skill is model-invocable with no prompt.
 
 ### Delete guard (`rm-guard` hook)
 

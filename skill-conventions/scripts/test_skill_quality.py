@@ -176,6 +176,43 @@ class RepoFrontmatterTest(unittest.TestCase):
         self.assertEqual(bad, [], f"invalid/missing YAML frontmatter in: {bad}")
 
 
+class RepoEvalsTest(unittest.TestCase):
+    """Every real <skill>/evals/evals.json is well formed (a typo'd assertion
+    type or a missing fixture would only surface in a paid `claude -p` run)."""
+
+    REPO = Path(__file__).resolve().parents[2]
+
+    def test_every_evals_file_is_well_formed(self):
+        empty = skill_eval.parse_transcript([])
+        problems = []
+        for f in sorted(self.REPO.glob("*/evals/evals.json")):
+            spec = json.loads(f.read_text(encoding="utf-8"))
+            ids = [c["id"] for c in spec["evals"]]
+            if len(ids) != len(set(ids)):
+                problems.append(f"{f}: duplicate case ids")
+            for c in spec["evals"]:
+                if c.get("fixture") and not (f.parent / c["fixture"]).is_dir():
+                    problems.append(f"{f}:{c['id']}: missing fixture")
+                if not c.get("assertions"):
+                    problems.append(f"{f}:{c['id']}: no assertions")
+                for a in c.get("assertions", []):
+                    try:
+                        skill_eval.check(a, empty, self.REPO, c["prompt"])
+                    except (ValueError, KeyError) as e:
+                        problems.append(f"{f}:{c['id']}: {a.get('type')}: {e!r}")
+        self.assertEqual(problems, [])
+
+    def test_router_evals_cover_the_verbs_and_the_migrate_split(self):
+        spec = json.loads((self.REPO / "task/evals/evals.json").read_text())
+        text = json.dumps(spec)
+        for verb in ("new", "migrate", "track", "list", "next", "top"):
+            self.assertIn(f'"verb": "{verb}"', text, verb)
+        self.assertGreaterEqual(len(spec["evals"]), 8)
+        # both directions of the /task migrate vs /migrate confusion
+        self.assertIn('"skill_not_invoked", "skill": "migrate"', text)
+        self.assertIn('"skill_not_invoked", "skill": "task"', text)
+
+
 TRANSCRIPT = [
     json.dumps({"type": "assistant", "message": {"content": [
         {"type": "tool_use", "name": "Skill",
@@ -238,6 +275,41 @@ class GraderTest(unittest.TestCase):
         self.assertTrue(self.ok({"type": "file_matches", "path": "q.md",
                                  "pattern": "^1\\. T2026"}))
         self.assertTrue(self.ok({"type": "file_absent", "path": "nope"}))
+
+    def test_skill_first_arg_reads_slash_prompt_and_skill_calls(self):
+        empty = skill_eval.parse_transcript([])
+        a = {"type": "skill_first_arg", "skill": "task", "verb": "next"}
+        self.assertTrue(skill_eval.check(a, empty, self.wd, "/task next")[0])
+        self.assertTrue(skill_eval.check(a, empty, self.wd,
+                                         "/ccxp-skills:task  NEXT --all")[0])
+        self.assertFalse(skill_eval.check(a, empty, self.wd, "/task sweep")[0])
+        self.assertFalse(skill_eval.check(a, empty, self.wd, "/task")[0])
+        self.assertFalse(skill_eval.check(a, empty, self.wd, "/to-task next")[0])
+        n = dict(a, type="skill_first_arg_not", verb="track")
+        self.assertTrue(skill_eval.check(n, empty, self.wd, "/task list")[0])
+        self.assertFalse(skill_eval.check(n, empty, self.wd, "/task track x")[0])
+        called = skill_eval.parse_transcript([json.dumps({
+            "type": "assistant", "message": {"content": [{
+                "type": "tool_use", "id": "s1", "name": "Skill",
+                "input": {"skill": "ccxp-skills:task", "args": "track o/r#1"}}]}})])
+        t = {"type": "skill_first_arg", "skill": "task", "verb": "track"}
+        self.assertTrue(skill_eval.check(t, called, self.wd, "file this")[0])
+
+    def test_tool_input_matches_checks_the_calls_input(self):
+        called = skill_eval.parse_transcript([json.dumps({
+            "type": "assistant", "message": {"content": [{
+                "type": "tool_use", "id": "r1", "name": "Read",
+                "input": {"file_path": "/p/task/verbs/next.md"}}]}})])
+        m = {"type": "tool_input_matches", "tool": "Read",
+             "pattern": r"verbs/next\.md"}
+        self.assertTrue(skill_eval.check(m, called, self.wd)[0])
+        self.assertFalse(skill_eval.check(dict(m, pattern=r"verbs/sweep\.md"),
+                                          called, self.wd)[0])
+        self.assertTrue(skill_eval.check(
+            dict(m, type="tool_input_not_matches", pattern=r"verbs/sweep\.md"),
+            called, self.wd)[0])
+        self.assertFalse(skill_eval.check(dict(m, tool="Glob"), called,
+                                          self.wd)[0])
 
     def test_grade_uses_viewer_field_names(self):
         case = {"assertions": [{"type": "file_exists", "path": "q.md"}]}
