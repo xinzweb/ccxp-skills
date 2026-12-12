@@ -242,3 +242,37 @@ answer() {
   run mig --dry-run
   [ "$status" -eq 3 ]
 }
+
+@test "a failure while writing slots puts every slot file back: no flag, no duplicate rows on retry" {
+  mig --dry-run >/dev/null 2>&1; answer
+  mkdir -p "$SD"; : > "$SD/beta"   # beta's folder cannot be created: alpha is written first, then the run fails
+  run mig --apply
+  [ "$status" -eq 1 ]
+  [ ! -e "$SD/.isolation" ]; [ ! -e "$SD/alpha/ledger.json" ]
+  [ "$(cksum < "$CCXP_LEDGER_FILE")" = "$ORIG_SUM" ]
+  mv "$SD/beta" "$SD/beta.was-a-file"
+  run mig --apply
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '[.next[].ref] | sort | join(",")' "$SD/alpha/ledger.json")" = n1,n2,n3 ]
+}
+
+@test "a row text with a newline stays one row" {
+  jq '.next[1].text = "retro across\nalpha and beta"' "$CCXP_LEDGER_FILE" > "$CCXP_LEDGER_FILE.n" && mv "$CCXP_LEDGER_FILE.n" "$CCXP_LEDGER_FILE"
+  run mig --dry-run
+  [ "$status" -eq 0 ]
+  [ "$(grep -c '^- \[' "$SD/migration-review.md")" = 4 ]
+}
+
+@test "rollback restores a slot ledger that held rows before the migration and warns about one that changed since" {
+  mkdir -p "$SD/beta"
+  pre='{"schema":4,"lifetime_jobs":4,"running":[{"job":4,"title":"live"}],"next":[],"parked":[],"threads":[],"aliases":{},"ref_counters":{"n":0,"s":0,"k":0}}'
+  echo "$pre" > "$SD/beta/ledger.json"
+  mig --dry-run >/dev/null 2>&1; answer
+  mig --apply >/dev/null 2>&1
+  CCXP_LEDGER_FILE="$SD/alpha/ledger.json" bash "$L" next add "added later" --context /tmp/x >/dev/null
+  run --separate-stderr mig --rollback
+  [ "$status" -eq 0 ]
+  [[ "$stderr" == *"alpha/ledger.json changed since the migration"* ]]
+  [ "$(cat "$SD/beta/ledger.json")" = "$pre" ]
+  jq -e '.next[] | select(.text == "added later")' "$SD"/alpha/ledger.json.rolled-back-* >/dev/null
+}
