@@ -54,14 +54,11 @@ Cleans the inbox after `/email-triage` has read it: archives noise, labels what 
 
 ## Owner rules
 
-- The owner's rules are a YAML list in the private profile: `--file F`, else `$CCXP_INBOX_RULES_FILE`, else `<profile>/ccxp-inbox-rules.yml` (mode 600, written atomically with a `.bak`). The file holds addresses: it never goes into a repo, a test, the journal, Slack or a report; reports name a rule by its `name`. Example (example.com only): `inbox-clean/rules.example.yml`.
-- Rule: `name`, `match` (`to`, `from`, `from_domain`, `subject_contains`, `list_id`; every key must match, case-insensitive, first rule in file order wins), `action` (`label`, `archive`, `label+archive`), `label` (any owner-named label such as `Resumes` or `Vendors/Acme`), `origin` (`owner|proposed`), `added`.
-- Labels: owner-named labels are allowed from the rules file only (a plan `label` line still takes `ccxp/*` only). System labels (INBOX, TRASH, SPAM, SENT, DRAFT, STARRED, IMPORTANT, CATEGORY_*, any case) are refused by `rules validate`, `rules add` and `undo`. A rule never drafts, sends, trashes or deletes.
-- Verbs: `bash $IC rules validate|list|add|remove|match|export-gmail`. `add` takes `--name N --action A [--label L] [--origin owner|proposed] [--to|--from|--from-domain|--subject-contains|--list-id V]`. `plan` expands a `rule` line into `create_label`, `label_thread` and `unlabel_thread` calls; the undo note records the labels, so `undo` reverses them.
-- Applying a rule needs the capabilities its action implies (`gmail.label`, `gmail.archive`), nothing new; an unattended run checks them like any other plan. Adding or removing rules is interactive only: `rules add|remove` exits 5 under `CCXP_CRON_MODE=1`, and a routine never proposes-and-saves.
-- **Create a rule on request.** When the owner says "put mail to X under label Y", run `rules add` (origin `owner`) and confirm by rule name. Do not call Gmail for it.
-- **Propose after a run.** Look at the run's own repeated patterns (the same sender archived 3+ times, mail to one recipient alias) and list at most 3 `proposed` rules in the report as `proposed: <name> (<kind of match>) -> <action> <label>`, no addresses in Slack. Interactively, ask; save a proposal with `rules add --origin proposed` only when the owner says yes. Under a routine, propose nothing to the file.
-- **Let Gmail apply them natively:** `bash $IC rules export-gmail > mailFilters.xml`, then import it once in Gmail Settings > Filters and Blocked Addresses > Import filters. Gmail `from`/`to` filters match by substring; the file is private, do not commit it.
+Details: [`rules.md`](rules.md); example (example.com only): `rules.example.yml`.
+
+- Private YAML list at `<profile>/ccxp-inbox-rules.yml` (mode 600; `--file` or `$CCXP_INBOX_RULES_FILE` override); never in a repo, test, journal or report. Reports name a rule, not an address.
+- Run `bash $IC rules match` on the thread headers first and keep its `thread_id<TAB>rule<TAB>name` hits at the top of the plan TSV; classify only the rest. A rule never drafts, sends, trashes or deletes; system labels are refused.
+- "Put mail to X under label Y": `rules add` (interactive only; exit 5 when unattended). After a run propose at most 3 rules in the report, saved only on the owner's yes.
 
 ## Whole-inbox runs
 
