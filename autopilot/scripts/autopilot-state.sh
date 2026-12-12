@@ -1215,13 +1215,15 @@ ap-clone-path() {
 
 # dispatch-prompt <clone-path> [<task-id>]: the dispatch prompt text (see the usage header).
 ap-dispatch-prompt() {
-  local clone="${1:-}" id="${2:-}" tpl
+  local clone="${1:-}" id="${2:-}" tpl gates
   [ -n "$clone" ] || { echo "usage: dispatch-prompt <clone-path> [<task-id>]" >&2; return 2; }
   tpl="$(dirname "${BASH_SOURCE[0]}")/../dispatch-prompt.md"
   [ -r "$tpl" ] || { echo "dispatch-prompt: template missing: $tpl" >&2; return 1; }
-  awk -v clone="$clone" -v id="$id" '
+  gates="$(bash "$(dirname "${BASH_SOURCE[0]}")/../../agent-pairing/scripts/job-gates.sh" ${id:+--task "$id"} --authz "owner's standing autopilot rule: push, open PRs and merge through /drive's gates for this repo only")" || return 1
+  awk -v clone="$clone" -v id="$id" -v gates="$gates" '
     function rep(s, a, b,   o, i) { o = ""; while ((i = index(s, a)) > 0) { o = o substr(s, 1, i - 1) b; s = substr(s, i + length(a)) } return o s }
     { l = $0
+      if (l == "__GATES__") { print gates; next }
       if (id == "") { l = rep(l, "/drive __TASK__ --auto-selected", "/drive --auto-selected") }
       l = rep(l, "__TASK__", id); l = rep(l, "__CLONE__", clone); print l }' "$tpl"
 }

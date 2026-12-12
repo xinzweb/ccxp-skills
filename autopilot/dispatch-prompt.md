@@ -19,7 +19,9 @@ If the design calls for any of the following, stop and answer `NEEDS-ATTENTION: 
 
 Task size, estimation or being an umbrella is not on this list.
 
-Stopping: write nothing to the task file to say why (the dispatcher holds the task). If a design PR, a split, a pushed branch, an open PR or real work landed before the stop, also report `ADVANCED:` for it (only work that landed in this run, never earlier runs). When /drive recursed into a `depends_on` blocker and that blocker stalls, report `NEEDS-ATTENTION: T<blocker>`; the goal keeps its real status. Merge gates stay: green CI with all required checks finished, independent review posted on the PR, `gh pr merge --rebase`, never `--admin` or a bypass.
+Stopping: write nothing to the task file to say why (the dispatcher holds the task). If a design PR, a split, a pushed branch, an open PR or real work landed before the stop, also report `ADVANCED:` for it (only work that landed in this run, never earlier runs). When /drive recursed into a `depends_on` blocker and that blocker stalls, report `NEEDS-ATTENTION: T<blocker>`; the goal keeps its real status.
+
+__GATES__
 
 ## Big tasks
 
