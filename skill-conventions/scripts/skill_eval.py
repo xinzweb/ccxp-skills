@@ -118,7 +118,7 @@ def commands(run):
 # --- grading --------------------------------------------------------------------
 
 def _skill_match(names, skill):
-    # Plugin skills are namespaced ("ccxp-skills:todo").
+    # Plugin skills are namespaced ("ccxp-skills:task").
     return any(re.search(rf"(^|:){re.escape(skill)}$", n) for n in names)
 
 

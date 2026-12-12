@@ -3,13 +3,13 @@
   "evals": [
     {
       "id": "next-skips-done-and-is-read-only",
-      "prompt": "/todo next",
+      "prompt": "/task next",
       "fixture": "fixtures/basic",
       "assertions": [
         {
           "type": "skill_invoked",
-          "skill": "todo",
-          "text": "/todo fires"
+          "skill": "task",
+          "text": "/task fires"
         },
         {
           "type": "command_ran",
@@ -40,7 +40,7 @@
     },
     {
       "id": "list-uses-script",
-      "prompt": "/todo list",
+      "prompt": "/task list",
       "fixture": "fixtures/basic",
       "assertions": [
         {
