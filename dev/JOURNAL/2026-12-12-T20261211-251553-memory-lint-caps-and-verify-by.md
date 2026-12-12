@@ -1,12 +1,12 @@
 ---
-status: In Progress
+status: Done
 scheduled: 2026-12-07
 estimation: 2
 source: gap analysis of T20261021-337802 (problem 4)
 related: [T20261021-337802]
 description: automated check of memory size caps and per-memory verify-by dates
-claimed_by: cc1-9f320372:cfee2880697ef807
-claimed_role: interactive
+claimed_by:
+claimed_role:
 ---
 
 # T20261211-251553: Memory lint: size caps and verify-by dates
@@ -61,3 +61,16 @@ claimed_role: interactive
 - [x] The script exits non-zero on an over-cap, overdue or credential-bearing fixture: new bats file under `tests/`: `tests/memory_lint.bats` (cap, overdue, MISSING, SECRET tests), script `memory-to-skill/scripts/memory-lint.sh:1`.
 - [x] `memory-to-skill/SKILL.md` documents the field and the lint step: `memory-to-skill/SKILL.md` step 1b.
 - [x] CI enforces the repo caps: `.github/workflows/repo-checks.yml` job `context-budget`; passes on main (`tests/memory_lint.bats` last test).
+
+## Closed (2026-12-12)
+
+- Shipped in the PR carrying this journal move; evidence: `bats tests/memory_lint.bats` (10 tests pass), design-score 87, quality probe shellcheck clean.
+- Met: lint script, bats, SKILL.md step 1b, CI `context-budget` job (passes on main).
+- Not built: the optional session-start hint (owner decides if wanted).
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no, script and tests written together; tests run before commit
+- Verification (`ccxp-skills:verification-before-completion`): yes, tests, skill-quality and score ratchets run
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): no findings expected on docs/script review
