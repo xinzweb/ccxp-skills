@@ -1,11 +1,11 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 type: feature
 source: Owner request "setup business routines", 2026-12-11
 description: Generic /biz-review skill (configured sections, queue-health, needs-reply email-digest) plus cross-plugin routine steps
-claimed_by: cc1-50ac6891:561c1ae639182f00
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-12-07
 ---
 
@@ -44,3 +44,17 @@ scheduled: 2026-12-07
 - [x] `/biz-review` reads the config, runs sections, assembles one report: `biz-review/SKILL.md` Workflow, `tests/biz_review.bats` ("assemble").
 - [x] Built-ins `queue-health` and read-only `email-digest`: `biz-review/scripts/biz_review.py` `cmd_queue_health`, `cmd_email_flag`; SKILL.md forbids Gmail writes.
 - [x] Example config with generic names: `biz-review/biz-review.example.yml`.
+
+## Closed (2026-12-11)
+
+- Shipped in PR #226 (generic `/biz-review`, `<plugin>:<skill>` routine steps); the release follows in a bump PR.
+- Met: all four done criteria (see the mapped tests above).
+- Out of scope, tracked elsewhere: the company sections in a private plugin and the profile config.
+- Quality probe: no regression recorded.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no, tests written alongside the code in one pass
+- Verification (`ccxp-skills:verification-before-completion`): yes, tests and lints run before the PR
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): see PR comments
