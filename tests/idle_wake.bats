@@ -5,6 +5,7 @@ load test_helper
 SCRIPT="$REPO_ROOT/agent-pairing/scripts/idle-wake.sh"
 
 setup() {
+  export CCXP_SESSIONS_DIR="$BATS_TEST_TMPDIR/no-sessions"   # never read the real session registry
   export CCXP_IDLE_DIR="$BATS_TEST_TMPDIR/ccxp-idle"
   export AUTOPILOT_STATE_FILE="$BATS_TEST_TMPDIR/no-autopilot.json"
   export CCXP_IDLE_NOW=1000000

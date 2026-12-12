@@ -33,7 +33,7 @@ A team can point the plugin at a rule book file it owns, so the ccxp-agent perso
 ## The pending-export marker
 
 - **Set**: `ledger.sh decision add|supersede|retire`, and `enforce`, write `<decisions log>.rulebook-pending` (beside `ccxp-decisions.json`), only when the config key is set. Key unset: no file, no output.
-- **Surfaced**: `hooks/rulebook-hook.sh` runs at session start (`startup|resume`) and on each reply. It adds one context note per marker change telling the agent to dispatch one export job; later replies stay silent until the log changes again (a `.surfaced` stamp tracks this).
+- **Surfaced**: `hooks/rulebook-hook.sh` runs at session start (`startup|resume`) and on each reply. It adds one context note per marker change telling the agent to dispatch one export job; later replies stay silent until the log changes again (a `.surfaced` stamp tracks this; with the session registry it is one stamp per session id, `.surfaced.<session id>`, so one session's note does not hide it from the others).
 - **Cleared**: `scripts/rulebook-pending.sh export` renders the rule book to the configured path and removes the marker; a failed render keeps it. `clear` removes it by hand; `status` prints `pending` when set.
 - **Safe**: hooks exit 0 and stay silent on any failure (no `jq`, bad input, unwritable dir).
 

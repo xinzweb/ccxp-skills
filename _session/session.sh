@@ -6,6 +6,8 @@
 #   session.sh touch    [--session ID] [--pid N] [--cwd DIR]   heartbeat last_seen (UserPromptSubmit and Stop hooks)
 #   session.sh whoami   [--session ID] [--cwd DIR] [--json|--field NAME]   resolve this session; exit 1 + no output = none
 #   session.sh list     [--all] [--json]                      live sessions (--all adds dead ones)
+#   session.sh is-primary [--session ID] [--cwd DIR]       exit 0 when this session owns profile-wide duties (the oldest live
+#                                                          session, ties by session id), or when that cannot be decided; exit 1 otherwise
 #   session.sh sweep    [--days N]                            drop dead records older than N days (default 7)
 #
 # Storage: <profile>/ccxp-sessions/<session_id>.json (mode 600, temp file + mv), one owner per file, so a heartbeat needs no
@@ -263,6 +265,21 @@ function session_list() { # [--all] [--json]
   return 0
 }
 
+# session_primary: exit 1 only when this session is resolved, live sessions exist and another one is the oldest
+# (started_at, then session id). Everything else (no registry, unresolved caller, no live session) exits 0, so a profile-wide
+# duty is never left with zero owners; exactly one resolved session passes while the registry is healthy.
+function session_primary() {
+  local f me first live
+  f="$(session_whoami)" || return 0
+  me="$(jq -r '.session // empty' "$f" 2>/dev/null)"
+  [[ -n "$me" ]] || return 0
+  live="$(session_list --json)" || return 0
+  first="$(jq -r 'map(select(.live)) | sort_by([.started_at, .session]) | .[0].session // empty' <<<"$live" 2>/dev/null)"
+  [[ -z "$first" || "$first" == "$me" ]] && return 0
+  jq -e --arg me "$me" 'any(.[]; .live and .session == $me)' <<<"$live" >/dev/null 2>&1 || return 0
+  return 1
+}
+
 function session_main() {
   local cmd="${1:-}"; shift || true
   SESS_ID=""; SESS_PID=""; SESS_CWD=""
@@ -287,6 +304,7 @@ function session_main() {
       f="$(session_whoami)" || return 1
       if [[ "$fmt" == json ]]; then cat "$f"
       else jq -r --arg k "${field:-label}" '.[$k] // empty | tostring' "$f"; fi ;;
+    is-primary) session_primary ;;
     list) session_list "${rest[@]+"${rest[@]}"}" ;;
     sweep)
       local dir; dir="$(session_dir)" || return 0
@@ -294,7 +312,7 @@ function session_main() {
       lock_acquire "$dir/.lock" 10 50 0.02 || return 0
       session_sweep "$days"; echo
       lock_release "$dir/.lock" ;;
-    *) echo "usage: session.sh register|touch|whoami|list|sweep [options]" >&2; return 2 ;;
+    *) echo "usage: session.sh register|touch|whoami|is-primary|list|sweep [options]" >&2; return 2 ;;
   esac
 }
 

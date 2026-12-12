@@ -45,13 +45,17 @@
 # it (keys lowercased, definitions merged) and terms.json is renamed terms.json.migrated; from then on
 # only wtf.json is read.
 # Writes are atomic (temp file + mv) and keep the previous version as wtf.json.bak; an unreadable
-# file is moved aside (wtf.json.corrupt-<time>), never overwritten. Not locked: last write wins.
+# file is moved aside (wtf.json.corrupt-<time>), never overwritten. The read-modify-write holds one lock file
+# (wtf.json.lock, _session/lock.sh, waits about 5 s, a lock older than 30 s is stale), so two sessions adding terms at once
+# lose nothing; when the lock cannot be taken the write goes ahead unlocked (last write wins, as before).
 # Definitions are shorthand only: NEVER store secrets. Exit: 0 ok, 1 not found, 2 usage/invalid, 3 limit.
 
 
 # Active profile dir (CCXP_PROFILE_DIR), see _session/profile-dir.sh.
 # shellcheck source=/dev/null
 [ -r "$(dirname "${BASH_SOURCE[0]}")/../../_session/profile-dir.sh" ] && . "$(dirname "${BASH_SOURCE[0]}")/../../_session/profile-dir.sh"
+# shellcheck source=/dev/null
+[ -r "$(dirname "${BASH_SOURCE[0]}")/../../_session/lock.sh" ] && . "$(dirname "${BASH_SOURCE[0]}")/../../_session/lock.sh"
 terms-file() {
   printf '%s' "${CCXP_WTF_FILE:-${CCXP_TERMS_FILE:-${CCXP_PROFILE_DIR:-}/wtf.json}}"
 }
@@ -226,13 +230,13 @@ terms-transform() {
     "$TERMS_LIB $filter | .version = 1 | .updated_at = \$now"
 }
 
-# Same, then write atomically, keeping the previous file as wtf.json.bak.
+# Same, then write atomically, keeping the previous file as wtf.json.bak. One lock file around the whole
+# read-modify-write (T20261211-336874).
 terms-update() {
-  local f dir tmp err
+  local f dir hops=0 target locked=0 rc
   terms-migrate
   f=$(terms-file)
   # A symlinked store (shared between profiles) is written through the link, not replaced by it.
-  local hops=0 target
   while [[ -L "$f" && $hops -lt 10 ]]; do
     target=$(readlink "$f") || break
     if [[ "$target" == /* ]]; then f="$target"; else f="$(dirname "$f")/$target"; fi
@@ -240,6 +244,14 @@ terms-update() {
   done
   dir=$(dirname "$f")
   mkdir -p "$dir" 2>/dev/null || { echo "terms: cannot create $dir" >&2; return 1; }
+  if declare -F lock_acquire >/dev/null && lock_acquire "$f.lock" 30 100 0.05; then locked=1; fi
+  terms-update-locked "$f" "$dir" "$@"; rc=$?
+  [[ "$locked" == 1 ]] && lock_release "$f.lock"
+  return $rc
+}
+
+terms-update-locked() {
+  local f="$1" dir="$2" tmp err; shift 2
   if [[ -e "$f" ]] && ! jq -e . "$f" >/dev/null 2>&1; then
     mv "$f" "$f.corrupt-$(date -u +%Y%m%d-%H%M%S)" || return 1
     echo "terms: unreadable $f moved aside as $f.corrupt-*; starting fresh" >&2

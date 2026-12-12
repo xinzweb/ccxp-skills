@@ -10,6 +10,9 @@
 #               minus CCXP_ALERTS_OVERLAP seconds (default 600) as "<sec>.000000", or "-" when no ts has been
 #               seen yet (read only the newest 20). Exit 0. Too soon: print nothing, exit 1. A state failure
 #               (no profile dir, unwritable dir) exits 3 with a message on stderr.
+#               Duty owner (T20261211-336874): with several live sessions in the profile only the oldest live one
+#               (`_session/session.sh is-primary`) runs the check; the others print nothing and exit 1 (not due) without
+#               touching the rate-limit state. One live session, no registry or an unresolved caller: unchanged.
 #   done <ts>   advance the last-seen marker to <ts> (the newest message ts the read returned); never moves back.
 #   plan        stdin: one line per candidate failure alert, tab separated:
 #                 <ts> <reply_count> <ack_only 0|1> <age_minutes>  (whitespace separated)
@@ -59,8 +62,17 @@ function ad-is-ts() { [[ "${1:-}" =~ ^[0-9]{1,12}\.[0-9]{1,9}$ ]]; }
 
 function ad-int() { if [[ "${2:-}" =~ ^[0-9]+$ ]]; then echo $((10#$2)); else echo "$1"; fi; }
 
+# false only when the session registry says another live session owns the alerts duty
+function ad-duty-owner() {
+  local s; s="$(dirname "${BASH_SOURCE[0]}")/../../_session/session.sh"
+  [ -r "$s" ] || return 0
+  bash "$s" is-primary >/dev/null 2>&1 && return 0
+  [ $? -ne 1 ]
+}
+
 function ad-check() {
   local dir now gap overlap last seen sec
+  ad-duty-owner || return 1
   dir="$(ad-state-dir)" || { echo "alerts-due: no profile dir; set CCXP_ALERTS_DIR" >&2; return 3; }
   now="$(ad-now)"
   gap="$(ad-int 300 "${CCXP_ALERTS_MIN_GAP:-}")"
