@@ -40,7 +40,6 @@ reprioritize.
 - [T20261124-141354](T20261124-141354-rulebook-rerender-trigger-d113.md): Rulebook re-render trigger on decision changes (d113)
 - [T20261122-192945](T20261122-192945-hud-one-ci-with-failed-run-url.md): HUD shows one CI, with the failed run URL when red
 - [T20261130-125954](T20261130-125954-hud-kpi-cell-and-project-skill-routine-steps.md): HUD KPI cell from the ops KPI JSON, and routine steps that call repo skills
-- [T20261207-299714](T20261207-299714-hooks-for-session-briefing-and-notification.md): Spike: SessionStart and Notification hooks replace persona prose
 - [T20261207-321460](T20261207-321460-routines-wake-on-native-scheduled-tasks.md): Spike: routine wake on native scheduled tasks
 - [T20261207-281855](T20261207-281855-bus-transport-channels-or-cross-session-messaging.md): Spike: bus transport on Claude Code channels or cross-session messaging
 - [T20261207-304946](T20261207-304946-consent-as-native-permission-rules.md): Consent list: express standing allow and deny as native permission rules
