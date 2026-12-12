@@ -26,7 +26,7 @@ scheduled: 2026-12-07
 - Shipped in PR #357: README "Renamed in 7.8" table, `skill-conventions/router-recipe.md`, `agent-pairing/**` (except the persona) and `tests/agent_pairing.bats` migrated to `/task <verb>`, the `remove_by` lint exemptions deleted (persona stays permanent).
 - Parked 8.0 removal filed: T20261212-146673 in `dev/PARKING/` (status Open, stays parked until the 8.0.0 cut).
 - Persona PR #358 (`agent-pairing/assets/ccxp-agent.md` only) left open for the owner: not merged, no auto-merge, no approval dispatch. It needs a rebase onto main once #357 is merged.
-- Version bump pending owner: the MINOR bump PR, tag and release were not authorized here; the owner can request them (`claude plugin validate .` must report zero warnings first).
+- Version bump: not done here (not authorized). It was already done by the owner side before this PR: `.claude-plugin/plugin.json` is 7.8.0 (fdec822) with tag `ccxp-skills--v7.8.0` and a GitHub release, so no bump PR is pending; the owner can request any further release step.
 
 ## Skills invoked
 
