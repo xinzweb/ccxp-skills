@@ -2,6 +2,7 @@
 estimation: 5
 status: In Progress
 source: owner chat 2026-12-12 (session isolation redesign, job #1035); supersedes the design of T20261211-307689
+depends_on: [T20261212-235218, T20261212-150481, T20261212-303878, T20261212-295227, T20261212-272832, T20261212-295745, T20261212-831210]
 related: T20261211-307689, T20261211-777743, T20261211-135660, dev/JOURNAL/2026-12-12-T20261211-307689-profile-supports-multiple-concurrent-sessions.md
 claimed_by: cc1-9f320372:73f73bb8eea4cb8d
 claimed_role: interactive
