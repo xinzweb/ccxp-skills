@@ -39,4 +39,7 @@ Constraints:
 - [T20261211-156876](../JOURNAL/2026-12-12-T20261211-156876-drive-claim-pr-script.md) — drive claim-pr.sh: claim branch, release-others, acquire, status-preserve
 - [T20261211-134169](../JOURNAL/2026-12-12-T20261211-134169-address-pr-pr-sync-and-approve-trigger.md) — address-pr: pr-sync.sh (§1.5 status and PR ref) and approve trigger decision
 - [T20261211-179014](../JOURNAL/2026-12-12-T20261211-179014-ipm-skill-prose-to-scripts.md) — ipm: survey (8 bash fences, 0 scripts) and first script
-- [T20261211-274104](../TODO/T20261211-274104-ccxp-retro-skill-prose-to-scripts.md) — ccxp and retro: survey (17 and 14 bash fences) and first script
+- [T20261211-274104](../JOURNAL/2026-12-12-T20261211-274104-ccxp-retro-skill-prose-to-scripts.md) — ccxp and retro: survey (17 and 14 bash fences) and first script
+- [T20261212-247805](../TODO/T20261212-247805-ccxp-lint-changed-md.md) — ccxp: script step 1.3b's changed-markdown lint guard
+- [T20261212-366577](../TODO/T20261212-366577-retro-stale-escalations.md) — retro: script Phase 1c's stale escalation rules A and B
+- [T20261212-392574](../TODO/T20261212-392574-retro-cron-utilization.md) — retro: script Phase 1 step 11's cron-utilization log loop

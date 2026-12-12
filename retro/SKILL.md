@@ -260,40 +260,24 @@ Things that are working adequately — not broken, not exceptional. Acknowledgin
 - It's a **backstop** for the paths that don't go through `/drive`'s close at all: a task closed by hand, one closed by a session that predates this change, or `/todo sweep`'s own out-of-band "already shipped outside `/drive`" case.
 - Left unswept, a `dev/TODO/` file with `status: Done` from one of those paths would linger indefinitely rather than accumulating for a week — still worth a sweep, just a rarer one now.
 
-1. Find every task in `dev/TODO/` whose frontmatter `status:` is `Done`:
+1. Move every task in `dev/TODO/` whose frontmatter `status:` is `Done` (leading token only; some files append narration after it):
 
    ```bash
-   git checkout -b "retro/$(date +%F)-journal-sweep"
-   swept=()
-   swept_paths=()
-   for f in dev/TODO/T*.md; do
-     status=$(awk -F': ' '/^status:/ {print $2; exit}' "$f")
-     status=${status%% *}   # leading token only — some files append narration after Done
-     if [ "$status" = "Done" ]; then
-       closed_date=$(awk '/^## Closed/ {gsub(/[()]/, ""); print $3; exit}' "$f")
-       dest="dev/JOURNAL/${closed_date:-$(date +%F)}-$(basename "$f")"
-       git mv "$f" "$dest"
-       swept+=("$(basename "$f" .md) -> $dest")
-       swept_paths+=("$dest")
-     fi
-   done
+   bash <skills-root>/retro/scripts/journal-sweep.sh   # [--date YYYY-MM-DD]
    ```
 
-2. **Zero candidates → skip cleanly.** If `swept` is empty, do not open a PR or
+   - Creates and switches to `retro/<date>-journal-sweep` only when something moves, `git mv`s each file to `dev/JOURNAL/<closed-date>-<file>` (closed date = the `## Closed (YYYY-MM-DD)` heading, else today), syncs epic member links (`git add dev/EPICS`), and runs the check-only doc-lint guard on exactly the moved files (shared script, see `/gcpr` Step 1.5).
+   - stdout: one `swept<TAB><id-slug><TAB><dest>` line per moved task. It does not commit.
+
+2. **Zero candidates → skip cleanly.** No output means nothing moved: do not open a PR or
    add a report section — an empty sweep is a no-op, not a finding.
-3. Otherwise, commit and open one PR with all the renames:
+3. Otherwise, commit and open one PR with all the renames (`N` = the count of `swept` lines, `LIST` = their `<id-slug> -> <dest>` pairs joined with semicolons):
 
    ```bash
-   bash <skills-root>/_taskid/epic-links.sh sync && git add dev/EPICS   # epic member links follow the moved files (no-op without epics)
-   # doc-lint guard, scoped to exactly the files just moved (lint-docs.sh
-   # requires an explicit path and is check-only) —
-   # shared script, see /gcpr Step 1.5
-   bash <skills-root>/_docs/lint-docs.sh "${swept_paths[@]}" \
-     || echo "::warning::lint-docs: markdown issues remain — CI Markdown Lint will gate"
    git commit -m "docs(tasks): batch journal-move for $(date +%F) (Friday sweep)"
    bash <skills-root>/_gh/git.sh push -u origin "retro/$(date +%F)-journal-sweep"
    bash <skills-root>/_gh/gh.sh pr create --title "docs(tasks): batch journal-move $(date +%F)" \
-     --body "Friday retro journal sweep — moves $(printf '%s\n' "${swept[@]}" | wc -l | tr -d ' ') Done task(s): $(printf '%s; ' "${swept[@]}")"
+     --body "Friday retro journal sweep — moves N Done task(s): LIST"
    ```
 
 4. Run `/address-pr` on it — auto-merge tier per `dev/guidelines.md` (pure
