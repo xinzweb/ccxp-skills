@@ -67,12 +67,12 @@ function secrets-check() {
   fi
   echo "secrets-check: no scripts/lint-secret-handling.sh here; using the rough built-in fallback" >&2
   secrets-check-fallback "$base"
+  local nrc=0
+  secrets-check-names "$base" || nrc=$?
   if (( found )); then
     echo "secrets-check: findings (values withheld); fix by moving the secret to stdin, --token-file or op run" >&2
     return 1
   fi
-  local nrc=0
-  secrets-check-names "$base" || nrc=$?
   (( nrc )) && return "$nrc"
   echo "secrets-check: clean (fallback grep set)"
 }

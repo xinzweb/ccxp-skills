@@ -43,7 +43,7 @@ EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 DEFAULT_LIST = os.path.join(
     os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"),
     "ccxp", "sensitive-aliases")
-EMAIL_RX = re.compile(r"[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)")
+EMAIL_RX = re.compile(r"[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})(?![\w-])")
 SSN_RX = re.compile(r"(?<![\w-])\d{3}-\d{2}-\d{4}(?![\w-])")
 EMAIL_OK = ("example.com", "example.org", "example.net", "anthropic.com",
             "github.com", "localhost")
@@ -180,6 +180,10 @@ def main(argv=None):
         print("SENSITIVITY=skipped")
         return 0
     rx = build_regex(terms)
+    names_off = not terms
+    if names_off:
+        print("sensitivity-check: WARNING no deny-list configured; customer/partner "
+              "names were NOT checked (PII patterns only)", file=sys.stderr)
     hits = []
 
     def label(path):
@@ -283,7 +287,8 @@ def main(argv=None):
         print("sensitivity-check: replace names with aliases (customer A / partner B); "
               "do not print the matched term", file=sys.stderr)
         return 1
-    print(f"SENSITIVITY=clean terms={len(set(terms))}" + (" pii=on" if args.pii else ""))
+    print(f"SENSITIVITY=clean terms={len(set(terms))}" + (" pii=on" if args.pii else "")
+          + (" names=skipped" if names_off else ""))
     return 0
 
 
