@@ -74,3 +74,4 @@ reprioritize.
 - [T20261212-247805](T20261212-247805-ccxp-lint-changed-md.md): ccxp: script step 1.3b's changed-markdown lint guard
 - [T20261212-366577](T20261212-366577-retro-stale-escalations.md): retro: script Phase 1c's stale escalation rules A and B
 - [T20261212-392574](T20261212-392574-retro-cron-utilization.md): retro: script Phase 1 step 11's cron-utilization log loop
+- [T20261212-112084](T20261212-112084-subagent-model-by-complexity.md): Subagents choose their model by job complexity
