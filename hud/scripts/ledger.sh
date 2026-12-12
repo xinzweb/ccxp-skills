@@ -568,6 +568,7 @@ ledger-set() {
 
 # Reply sections as plain text, ready to paste: Next, Running, Parked (empty ones omitted), then the Ledger line.
 ledger-render-text() {
+  ledger-scope-load   # once here, so the $(...) subshells below reuse it
   local md dec; md=$(ledger-md-file)
   [[ "$md" == /* ]] || md="$(pwd)/$md"
   dec=$(decisions-summary)
@@ -602,6 +603,7 @@ ledger-ctxname() {
 # Reply tail in the user-mandated order (Running, Next, Parked, Ledger line), plain text, no markdown.
 # $1 optional TL;DR text (printed first), $2 "no" to leave out the Decisions lines.
 ledger-reply() {
+  ledger-scope-load   # once here, so the $(...) subshells below reuse it
   local md dec=""; md=$(ledger-md-file)
   [[ "$md" == /* ]] || md="$(pwd)/$md"
   [[ "${2:-}" == "no" ]] || dec=$(decisions-summary)
@@ -1546,7 +1548,6 @@ ledger() {
       ledger-update '.ref_counters[$p] = $v' --arg p "$1" --argjson v "$((10#$2))" ;;
     render)
       ledger-scope-strip "$@" || return 2
-      [[ ${#SCOPE_REST[@]} -eq 0 ]] || { echo "usage: ledger.sh render [--all|--repo <name>|--mine]" >&2; return 2; }
       ledger-render-text ;;
     reply)
       local tldr="" nodec=yes
