@@ -12,9 +12,7 @@ journal-compact	no-scripts
 md-to-pdf	desc-use-when
 md-to-pdf	no-scripts
 memory-to-skill	repo-relative-script:../_taskid/new.sh
-migrate-task	broken-ref:../../dev/TODO/T<id>-migrate-task-skill.md
 new-task	no-scripts
-new-task	skills-root-note
 proof-read	no-scripts
 quality-probe	desc-use-when
 rca	unreferenced-script:midweek-add.sh

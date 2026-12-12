@@ -1,0 +1,75 @@
+#!/usr/bin/env bats
+# /task router core (T20261212-134335): deprecation helper, alias forwarding, router table.
+load test_helper
+
+DEP="$REPO_ROOT/_task/deprecated.sh"
+
+@test "deprecated.sh prints the exact sentence" {
+  run bash "$DEP" new-task new
+  [ "$status" -eq 0 ]
+  [ "$output" = "/new-task is deprecated, use /task new instead; it will be removed in the next major release." ]
+}
+
+@test "deprecated.sh prints one line per old name and verb" {
+  for pair in "migrate-task migrate" "to-task track"; do
+    set -- $pair
+    run bash "$DEP" "$1" "$2"
+    [ "$status" -eq 0 ]
+    [ "$output" = "/$1 is deprecated, use /task $2 instead; it will be removed in the next major release." ]
+  done
+}
+
+@test "deprecated.sh rejects missing or malformed arguments" {
+  run bash "$DEP"
+  [ "$status" -eq 2 ]
+  run bash "$DEP" new-task
+  [ "$status" -eq 2 ]
+  run bash "$DEP" /new-task new
+  [ "$status" -eq 2 ]
+}
+
+@test "deprecated.sh is sourceable and prints nothing on source" {
+  run bash -c "source '$DEP'; task-deprecated-notice to-task track"
+  [ "$status" -eq 0 ]
+  [[ "$output" == "/to-task is deprecated, use /task track instead;"* ]]
+}
+
+@test "each alias SKILL.md calls deprecated.sh with its own name and an existing verb file" {
+  for pair in "new-task new" "migrate-task migrate" "to-task track"; do
+    set -- $pair
+    grep -q "_task/deprecated.sh $1 $2" "$REPO_ROOT/$1/SKILL.md"
+    grep -q "task/verbs/$2.md" "$REPO_ROOT/$1/SKILL.md"
+    [ -f "$REPO_ROOT/task/verbs/$2.md" ]
+  done
+}
+
+@test "alias descriptions point at /task" {
+  for pair in "new-task new" "migrate-task migrate" "to-task track"; do
+    set -- $pair
+    grep -q "^description: \"Use when the user types /$1: deprecated alias for /task $2" "$REPO_ROOT/$1/SKILL.md"
+  done
+}
+
+@test "every verb in the router table has a verb file" {
+  verbs=$(sed -n 's/^| `\([a-z]*\)[ `].*verbs\/\([a-z]*\)\.md.*/\1 \2/p' "$REPO_ROOT/task/SKILL.md")
+  [ -n "$verbs" ]
+  while read -r v f; do
+    [ "$v" = "$f" ]
+    [ -f "$REPO_ROOT/task/verbs/$f.md" ]
+  done <<<"$verbs"
+}
+
+@test "router SKILL.md stays under 3 KB and keeps the migrate pairing" {
+  [ "$(wc -c < "$REPO_ROOT/task/SKILL.md")" -lt 3072 ]
+  grep -q "that is /migrate" "$REPO_ROOT/task/SKILL.md"
+}
+
+@test "verb files carry no frontmatter (only the router is a skill)" {
+  for f in "$REPO_ROOT"/task/verbs/*.md; do
+    [ "$(head -1 "$f")" != "---" ]
+  done
+}
+
+@test "migrate SKILL.md points at /task migrate, not the deprecated alias" {
+  ! grep -q "/migrate-task" "$REPO_ROOT/migrate/SKILL.md"
+}

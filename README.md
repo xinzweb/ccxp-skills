@@ -15,7 +15,7 @@ or config-driven via environment variables with no baked-in default.
 ## Install
 
 This repo is a Claude Code plugin *and* its own single-plugin marketplace,
-so `/plugin` can install all 65 skills in one step:
+so `/plugin` can install all 66 skills in one step:
 
 ```
 /plugin marketplace add xinzweb/ccxp-skills
@@ -119,13 +119,14 @@ Per-repo CI secret (set in each repo's GitHub settings, not locally):
 | `claim` | Claim/check/release a task outside the full `/drive` loop |
 | `epic` | `status`/`refresh`/`drive` a standing epic in `dev/EPICS/` — `drive` runs its member tasks one at a time via `/drive` (user-invoked; merges PRs) |
 | `stage` | Ensure a task is present in `dev/TODO/queue.md` |
-| `migrate-task` | Move a task file (and its `queue.md` entry) from one repo's `dev/TODO/` to another's (not data migrations: see `migrate`) |
+| `migrate-task` | Deprecated alias for `/task migrate`: move a task file (and its `queue.md` entry) to another repo's `dev/TODO/` (not data migrations: see `migrate`) |
 | `migrate` | After a manual plugin update, run the one-time data migrations the release needs (`/migrate`, `status`, `--rollback <id>`); detect-based, dry run, backup, verify, rollback; SessionStart prints `legacy data found: run /migrate` and never applies |
 | `top` / `bottom` | Move a task (or several) to the front/back of the priority queue |
 | `pin` | Pin, unpin or re-rank a task in a hub repo's `dev/HUB.md` by PR (also `/top --hub`) |
 | `eta` | Projected finish time for the current (or an explicit) task — elapsed vs. remaining estimation |
 | `bus` | Send, read and handle notes between Claude Code sessions on different accounts (profiles) on one machine, through `_bus/bus.sh` |
-| `new-task` | File a new task to the `dev/TODO` backlog |
+| `task` | Router for the task family: `/task new`, `migrate`, `track` (more verbs follow); `new-task`, `migrate-task` and `to-task` are deprecated aliases that print a notice and forward (removed in the next major release) |
+| `new-task` | Deprecated alias for `/task new` |
 | `support` | Track a customer-reported GitHub issue as a staged `support` task (intake only, posts nothing) |
 | `tdd` | Test-first loop reference (seams, anti-patterns, red before green) ported from `mattpocock/skills`; the `/drive` Phase 3.0 code-class gate |
 | `diagnosing-bugs` | Feedback-loop-first debugging discipline (redaction, minimise, ranked hypotheses) ported from `mattpocock/skills`; the `/drive` Phase 3.5 stuck gate |

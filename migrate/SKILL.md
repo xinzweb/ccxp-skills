@@ -1,12 +1,12 @@
 ---
 name: migrate
-description: "Use when the user explicitly asks to run the one-time data migrations a ccxp-skills plugin update needs (after updating the plugin), or SessionStart said legacy data was found: run /migrate. Not for moving a task file between repos (that is /migrate-task)"
+description: "Use when the user explicitly asks to run the one-time data migrations a ccxp-skills plugin update needs (after updating the plugin), or SessionStart said legacy data was found: run /migrate. Not for moving a task file between repos (that is /task migrate)"
 argument-hint: "[status | --rollback <id>]"
 ---
 
 > `<skills-root>` = this skill's "Base directory" minus its last component; substitute the literal path (`skill-conventions` §9).
 
-Run the one-time data steps a plugin release needs, after the owner updated the plugin by hand (`/plugin`). Each step is a migration unit in `<skills-root>/migrate/migrations/<version>-<slug>.sh`. Not `/migrate-task`, which moves a task file between repos.
+Run the one-time data steps a plugin release needs, after the owner updated the plugin by hand (`/plugin`). Each step is a migration unit in `<skills-root>/migrate/migrations/<version>-<slug>.sh`. Not `/task migrate`, which moves a task file between repos.
 
 ## Argument
 
