@@ -1,10 +1,12 @@
 ---
-status: Review
+status: Done
 scheduled: 2026-12-07
 estimation: 1
 source: owner request, this conversation, 2026-11-24
 description: /hud details becomes one labeled row per section (SESSION, BUILD, SUPPORT, WORK, QUEUE, RELEASE)
 type: feature
+claimed_by:
+claimed_role:
 ---
 
 # T20261124-153489: HUD details: one labeled row per section
@@ -18,3 +20,8 @@ type: feature
 - Requirement: every cell shown today in details-on still appears; the old cells are inventoried in the PR and a test asserts each is present.
 - In-flight HUD additions (behind-remote, subscription time-left, AP max_dop, queue max rolling windows, unreleased commits) slot into their section row.
 - Done: layout shipped, tests green, `hud/README.md` and `hud/HELP.md` describe the sections; no release.
+
+## Closed (2026-12-11)
+
+- Shipped in bb5260e (`feat(hud): /hud details as one labeled row per section`): `hud/model.ts` renders SESSION, REPO, BUILD, SUPPORT, WORK, QUEUE, RELEASE rows (long rows wrap onto an indented line), `hud/README.md` and `hud/HELP.md` describe the sections, and `hud/pure.test.ts` asserts every old details-on cell is still present.
+- Found already on main at dispatch (status was Review, no claim, no PR). No code change in this closing PR.
