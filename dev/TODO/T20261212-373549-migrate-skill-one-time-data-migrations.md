@@ -1,10 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: this conversation, 2026-12-12 (owner request, jobs after T20261212-144625)
 related: T20261212-144625
 type: feature
 description: /migrate skill runs one-time data migrations after a manual plugin update; SessionStart nudges when legacy data is found
+claimed_by: cc1-9f320372:c449ccbc3d476841
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261212-373549: Build the /migrate skill (one-time data migrations after a plugin update)
