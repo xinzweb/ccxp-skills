@@ -16,7 +16,7 @@ etc.) is `/customer-support`'s job.
 
 ## Task shape
 
-- Frontmatter: `source-url: <canonical url>` (dedup key; `support-issue:` is a recognized legacy alias, pre-dates the `/support` -> `/task track` rename), optional `support-report: on|off` (absent = off; read only by the later reporter phase), existing `deadline: YYYY-MM-DD`.
+- Frontmatter: `source-url: <canonical url>` (dedup key; `support-issue:` is a recognized legacy alias, pre-dates the `/support` -> `/to-task` rename), optional `support-report: on|off` (absent = off; read only by the later reporter phase), existing `deadline: YYYY-MM-DD`.
 - Body: `- **Type**: support`, `## Customer summary`, `## Repro`, `## Regression test`.
 
 ## Fix-side gates (via `/drive`)
