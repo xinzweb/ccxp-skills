@@ -1,5 +1,5 @@
 ---
-status: Open
+status: Done
 estimation: 1
 source: owner conversation, 2026-12-11 (decision d101)
 depends_on: [T20261211-351336, T20261211-203504, T20261211-372251]
@@ -41,3 +41,8 @@ description: Retire the `needs:` field; `depends_on:` holds every dependency (ta
   - A bus note told the work session the schema will change once more; notify it when this lands.
 - **Split (2026-12-11, autopilot)**: filed as four sub-tasks in order: T20261211-215356 (schema, lint, migrate), T20261211-351336 (gate and pick), T20261211-203504 (/drive chase), T20261211-372251 (HUD and docs). This task closes when all four land.
 - **Estimation**: filed at 1 per convention; likely 3-5 once iterated, and autopilot may split it later.
+
+## Closed (2026-12-11)
+
+- All four sub-tasks landed: T20261211-215356 (PR #232), T20261211-351336 (PR #235), T20261211-203504 (PR #240), T20261211-372251 (PR #241); the split itself in PR #230.
+- Result: `depends_on:` holds task ids and external conditions alike, `/drive` chases every entry (d101); `needs:` is retired and its reader goes after one release (T20261211-503774).
