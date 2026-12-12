@@ -1,6 +1,6 @@
 Run `/drive __TASK__ --auto-selected --no-isolate` through the Skill tool (skill `ccxp-skills:drive`), verbatim, to completion. This prompt is self-contained.
 
-Dispatch clone: `__CLONE__`. Every bash command for the whole /drive run begins `cd __CLONE__ &&` (a sub-agent's Bash does not keep `cd` between calls). `--no-isolate` keeps /drive from adding a worktree: the clone is already isolated and a new toplevel would change `claimant_id`. Run `/drive` to completion; a `/todo sweep` park ask (Step B) needs a human: report it as `STUCK`.
+Dispatch clone: `__CLONE__`. Every bash command for the whole /drive run begins `cd __CLONE__ &&` (a sub-agent's Bash does not keep `cd` between calls). `--no-isolate` keeps /drive from adding a worktree: the clone is already isolated and a new toplevel would change `claimant_id`. Run `/drive` to completion; a `/task sweep` park ask (Step B) needs a human: report it as `STUCK`.
 
 ## Eligibility guardrail
 
@@ -25,7 +25,7 @@ __GATES__
 
 ## Big tasks
 
-There is no size limit. If the task is too big for one run (e.g. estimation 5, or an umbrella), do not stop or skip: break it into small sub-tasks (estimation 1-2 each, about 5 per cycle; a sub-task that is itself too big may split again only once), file them with the repo's normal task flow (`/new-task`, or the template plus `_taskid/new.sh`), enqueue them right before the original (give the original `depends_on: [<sub-ids>]` and run `/stage <sub-id>`; for one already queued, `/top <sub-id> --before <original-id>`; leave the original's `status:` alone), land the split as one small docs-only PR through the normal gates, then `/drive` the first sub-task end to end in the same run. Report the split (sub-task ids and titles) before the MERGED/STUCK lines. A task claimed by another live session is still not taken over.
+There is no size limit. If the task is too big for one run (e.g. estimation 5, or an umbrella), do not stop or skip: break it into small sub-tasks (estimation 1-2 each, about 5 per cycle; a sub-task that is itself too big may split again only once), file them with the repo's normal task flow (`/task new`, or the template plus `_taskid/new.sh`), enqueue them right before the original (give the original `depends_on: [<sub-ids>]` and run `/task stage <sub-id>`; for one already queued, `/task top <sub-id> --before <original-id>`; leave the original's `status:` alone), land the split as one small docs-only PR through the normal gates, then `/drive` the first sub-task end to end in the same run. Report the split (sub-task ids and titles) before the MERGED/STUCK lines. A task claimed by another live session is still not taken over.
 
 ## Final message
 
