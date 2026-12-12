@@ -1,6 +1,7 @@
 #!/usr/bin/env bats
 # Tests for agent-pairing/scripts/ci-failures.sh: dedupe, cap, PR-branch exclusion, prompt stops (T20261124-395783).
 
+bats_require_minimum_version 1.5.0
 load test_helper
 CF="$REPO_ROOT/agent-pairing/scripts/ci-failures.sh"
 
@@ -95,4 +96,34 @@ J
   [ -z "$output" ]
   run bash "$CF" plan <<<'[{"databaseId":8,"workflowName":"","event":"schedule","headBranch":"main","createdAt":"","url":"u8"}]'
   [ "$output" = "$(printf 'dispatch\t8\t-\tu8')" ]
+}
+
+@test "prompt carries the evidence rule: cited log lines before any task or fix (T20261207-514966)" {
+  run bash "$CF" prompt 101 CI u101
+  [[ "$output" == *"Evidence line"* ]]
+  [[ "$output" == *"failing job, step and the first meaningful error"* ]]
+  [[ "$output" == *"Unconfirmed"* ]]
+  # the evidence rule must not become a consent question or a stop before investigating
+  [[ "$output" == *"Do not ask first"* ]]
+  [[ "$output" == *"never a reason to wait"* ]]
+}
+
+@test "prompt carries the per-run cap, default 2 fix PRs, overridable, and reports to the owner when hit" {
+  run bash "$CF" prompt 101 CI u101
+  [[ "$output" == *"at most 2 fix PRs for run 101"* ]]
+  [[ "$output" == *"NEEDS INPUT"* ]]
+  CCXP_CI_RUN_FIX_CAP=3 run bash "$CF" prompt 101 CI u101
+  [[ "$output" == *"at most 3 fix PRs for run 101"* ]]
+  CCXP_CI_RUN_FIX_CAP=abc run bash "$CF" prompt 101 CI u101
+  [[ "$output" == *"at most 2 fix PRs for run 101"* ]]
+}
+
+@test "a capped failure is never silent: next lines plus a stderr notice naming the count and the cap" {
+  CCXP_CI_JOB_CAP=2 run --separate-stderr bash "$CF" plan <"$RUNS"
+  [ "$(grep -c '^next' <<<"$output")" -eq 1 ]
+  [[ "$stderr" == *"1 failure(s) over the cap of 2"* ]]
+  [[ "$stderr" == *"Next"* ]]
+  # under the cap: no notice
+  CCXP_CI_JOB_CAP=9 run --separate-stderr bash "$CF" plan <"$RUNS"
+  [ -z "$stderr" ]
 }

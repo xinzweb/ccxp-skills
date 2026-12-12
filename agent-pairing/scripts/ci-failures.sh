@@ -60,20 +60,31 @@ function cf-plan() {
              or ((.headBranch // "") | test("^v?[0-9]+(\\.[0-9]+)+$"))))) 
     | sort_by(.createdAt)[]
     | [(.databaseId | tostring), (.workflowName // "-"), ((.createdAt // "")[0:10]), (.url // "-")] | map(if . == "" then "-" else . end) | @tsv' |
+    {
     while IFS=$'\t' read -r id wf day url; do
       cf-handled "$id" "$wf" "$day" "$todo" && continue
       if [ "$n" -lt "$cap" ]; then printf 'dispatch\t%s\t%s\t%s\n' "$id" "$wf" "$url"; else printf 'next\t%s\t%s\t%s\n' "$id" "$wf" "$url"; fi
       n=$((n + 1))
     done
+    # Capped failures are never silent: the notice (stderr) tells the caller to name them under Next (T20261207-514966).
+    [ "$n" -gt "$cap" ] && echo "ci-failures: $((n - cap)) failure(s) over the cap of $cap: not dispatched this turn, list them under Next so the owner sees them" >&2
+    return 0
+    }
 }
 
+# Per-run fix-PR cap (T20261207-514966): CCXP_CI_RUN_FIX_CAP, a positive integer, default 2.
+function cf-run-fix-cap() { local v="${CCXP_CI_RUN_FIX_CAP:-}"; if [[ "$v" =~ ^[0-9]{1,3}$ ]] && ((10#$v > 0)); then echo $((10#$v)); else echo 2; fi; }
+
 function cf-prompt() {
-  local id="${1:?run id}" wf="${2:-}" url="${3:-}"
+  local id="${1:?run id}" wf="${2:-}" url="${3:-}" fixcap
+  fixcap="$(cf-run-fix-cap)"
   cat <<TXT
 CI failure job for run ${id}${wf:+ (workflow ${wf})}${url:+ ${url}}. Put the run id ${id} in the job title and this context file.
 Owner's standing rule: "if you detect the CI failure, ... immediately started investigation and create new task, top it, and drive it right away." Do not ask first.
 1. Run /rca ${id}. If it classifies the failure infra-flaky and the re-run is green, that is the investigation: no new task.
 2. Otherwise file a task with /new-task (title names the workflow and the root cause), /top it, then /drive it to completion (merge only through /address-pr, plain --rebase, never --admin).
+   Evidence line: before filing the task or opening any fix, quote the failing job, step and the first meaningful error from the run log (a few lines, with the commit SHA) in the task body; /rca's Evidence-required rule applies. If the log is gone or the cause cannot be proven, say Unconfirmed and file the instrumentation task /rca describes: the investigation and the task still start at once, the evidence line is never a reason to wait or to ask.
+   Per-run cap: at most ${fixcap} fix PRs for run ${id}. After that stop with NEEDS INPUT, giving the PRs tried and the log lines each fix assumed, so the owner sees it.
 3. If the run has an alert in #slack-automation-alerts, use /labrun-rca instead of a bare /rca (one path); the RCA is one reply in the thread with no secrets or customer names.
 $(bash "$(dirname "${BASH_SOURCE[0]}")/job-gates.sh" --authz "owner's standing rule for CI-failure jobs: investigate, file and drive a task, merge only through /address-pr for PRs the owner's account authored")
 Stops: never publish, promote, tag or release, and never re-run a release or publish workflow (only nightly-style test runs may be re-run). Expired credentials or owner-account needs: stop with NEEDS INPUT. Never use the autopilot dispatch clone. Do not use Workflow or ScheduleWakeup.
