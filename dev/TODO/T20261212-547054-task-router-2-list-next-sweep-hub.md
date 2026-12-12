@@ -1,11 +1,14 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 type: feature
 depends_on: [T20261212-134335]
 source: design T20261212-346021 (PR #334), sub-task 2
 related: T20261212-346021
 description: task router 2/7: list, next, sweep, hub verbs
+claimed_by: cc1-9f320372:29425bcb26279512
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261212-547054: task router 2/7: list, next, sweep, hub verbs
