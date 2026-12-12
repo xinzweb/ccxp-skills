@@ -6,7 +6,6 @@ Reordered by `/stage` (append to the end if missing) and `/top` (move to the
 front). It's a plain list — hand-editing the order is a fully valid way to
 reprioritize.
 
-- [T20261211-215788](T20261211-215788-audit-single-skill-rules.md): Audit or lint for rules that live in only one SKILL.md
 - [T20261125-288322](T20261125-288322-migrate-ccxp-skills-blocks-to-depends-on.md): Migrate ccxp-skills' own task files from `blocks:` to `depends_on`
 - [T20261125-315142](T20261125-315142-migrate-synxdb-build-pipeline-blocks-to-depends-on.md): Migrate synxdb-build-pipeline from `blocks:` to `depends_on`
 - [T20261022-287778](T20261022-287778-ccxp-hud-live-ui-smoke.md): ccxp-hud live-UI smoke test (manual)
@@ -16,46 +15,22 @@ reprioritize.
 - [T20261211-286460](T20261211-286460-cloudflare-vendored-skill-policy.md): Cloudflare vendored-skill policy: normalize or mark `upstream:`
 - [T20261010-762961](T20261010-762961-cloudflare-family-router-and-dedupe.md): Cloudflare family: router description, 'not for' lines, drop duplicated references
 - [T20260928-101526](T20260928-101526-fix-skill-review-2026-09-28-findings.md): Fix the 2026-09-28 skill-review findings (bugs → script paths → concision)
-- [T20260929-128287](T20260929-128287-changed-md-unquoted-splitting-not-portable-to-zsh.md): `$CHANGED_MD`-style unquoted word-splitting silently lints zero files under zsh
 - [T20261001-319589](T20261001-319589-replace-slack-mcp-with-bot-token-webapi.md): Retire MCP-based Slack access for ccxp automation — move to a bot-token Web API
-- [T20261001-350662](T20261001-350662-reality-stamp-monday-no-dedicated-helper.md): `lifecycle.md`'s reality-stamp `scheduled:` Monday has no dedicated helper, inviting `stamp-scheduled.sh` misuse
-- [T20261002-363468](T20261002-363468-skill-conventions-script-drift-detection.md): Detect drift between a bundled `scripts/` helper and the SKILL.md prose it replaced
 - [T20261008-636871](T20261008-636871-auto-bump-plugin-version.md): Auto-bump plugin.json version on release
 - [T20261012-949870](T20261012-949870-support-skill-p2-reporter-dry-run.md): support skill P2: status reporter engine in dry-run (cadence, renderer, marker, tick)
 - [T20261012-383399](T20261012-383399-support-skill-p3-live-reporting.md): support skill P3: live reporting (manual-approved one-shot, then scheduled tick on one real task)
 - [T20261012-278418](T20261012-278418-support-skill-p4-ci-enforcement-and-tuning.md): support skill P4: CI enforcement of the regression-commit rule and cadence tuning
-- [T20261012-342180](T20261012-342180-claimant-id-reverse-lookup-cache.md): Local reverse-lookup cache for claimant ids (who owns what on this box)
 - [T20260827-238870](T20260827-238870-remove-solo-repo-mode.md): Remove solo-repo (no-CI) mode; always follow the team-repo (peer/CI) process
 - [T20260829-362863](T20260829-362863-solo-to-team-mode-conversion-checklist.md): Write the solo-mode → team-mode conversion checklist for any ccxp repo
 - [T20261014-144630](T20261014-144630-epic-skill-status-refresh-drive.md): /epic skill (status | refresh | drive)
-- [T20261016-360850](T20261016-360850-fix-chore-review-list-due-test-failure.md): Fix pre-existing failure in chore_review.bats "list-due" test
-- [T20261020-260751](T20261020-260751-self-isolate-drive-address-pr-autopilot.md): Self-isolate ccxp-skills write-operations (worktree) inside /drive, /address-pr, /autopilot — not just at dispatcher level
-- [T20261211-242009](T20261211-242009-customer-support-run-plan-and-transition-flags.md): customer-support run: run_plan.sh planner + transition.sh flags (sub-task 2 of T20261020-131330)
-- [T20261211-367967](T20261211-367967-customer-support-run-draft-reply-lint.md): customer-support run: draft_reply.sh + deny-list lint (sub-task 3 of T20261020-131330)
-- [T20261211-136729](T20261211-136729-customer-support-run-artifact-evidence-helper.md): customer-support run: artifact-evidence helper (sub-task 4 of T20261020-131330)
-- [T20261211-272094](T20261211-272094-customer-support-run-skill-evals-bypass-tests.md): customer-support run: run.md, SKILL.md row, evals, bypass tests (sub-task 5 of T20261020-131330)
 - [T20261020-131330](T20261020-131330-customer-support-skill-automate-full-support-issue-lifecycle.md): customer-support skill: automate the full lifecycle of a support issue (triage -> deliver)
 - [T20261021-164802](T20261021-164802-review-and-redesign-gh-git-wrappers.md): Review and redesign the gh/git wrappers (bash review + separate-repo Go redesign for per-repo account switching)
-- [T20261026-542905](T20261026-542905-lint-nudge-frontmatter-field-length.md): lint_tasks.py nudge for over-long frontmatter field values
-- [T20260813-406012](T20260813-406012-ccxp-phase0-sync-abandons-unmerged-self-authored-pr.md): `ccxp` Phase 0 sync silently switches away from a self-authored branch with an open, unmerged PR
-- [T20261027-237157](T20261027-237157-ccxp-hud-one-row-modes-ci.md): ccxp-hud one-row band, AP on/off modes, configurable CI cell
-- [T20261028-392844](T20261028-392844-triage-task-comment-leaks-internal-details-to-customer-issue.md): triage --task posts internal task ID/hub path/title into a customer-visible issue comment
-- [T20261030-716636](T20261030-716636-hud-queue-cell-counts-stale-checkout-as-ready.md): HUD queue cell counts a stale local checkout as ready
 - [T20261019-187676](T20261019-187676-claim-id-pid-orphan-reclaim.md): Change claim-id from host-hash:path-hash to host-hash:PID so orphaned claims can be reclaimed
-- [T20261028-273649](T20261028-273649-ledger-inputs-actions-refs.md): Ledger persists inputs, actions and ref counters
 - [T20261103-169088](T20261103-169088-autopilot-config-and-raise-default-caps.md): Add /autopilot config and raise autopilot default caps
 - [T20261109-179471](T20261109-179471-rituals-usage-cost-warning.md): Usage-cost warning for the persona-driven daily rituals
 - [T20261109-584639](T20261109-584639-verify-rituals-live-after-release.md): Verify the persona-driven daily rituals live after the release
-- [T20261120-160823](T20261120-160823-flaky-lock-bats-tests-on-ci.md): Flaky lock bats tests on CI (ledger concurrent adds, autopilot state lock)
 - [T20261123-248916](T20261123-248916-hud-drop-alerts-cell.md): drop the alerts cell from the HUD
-- [T20261211-271843](T20261211-271843-alerts-state-file-record.md): Local alert-state file written by the Slack alerts check
-- [T20261211-394337](T20261211-394337-hud-rca-details-docs.md): `/hud details` rows and docs for the RCA cell
-- [T20261123-424791](T20261123-424791-hud-slack-failure-rca-progress.md): HUD shows RCA progress for each Slack-reported failure
-- [T20261124-420719](T20261124-420719-persona-move-alerts-routines-idle-wake-to-docs.md): Persona move 1: alerts, routines due, idle wake become pointers
-- [T20261124-444596](T20261124-444596-address-pr-gates-and-drive-phases-prose-to-scripts-survey.md): address-pr gates and drive phases: survey, then first script
-- [T20261124-419462](T20261124-419462-todo-deps-chain-and-tree.md): todo-deps.sh chain and tree
 - [T20261124-177980](T20261124-177980-blocked-by-migration-script-and-dry-run-report.md): Blocked by migration script and dry-run report
-- [T20261124-112157](T20261124-112157-drive-and-autopilot-work-first-open-leaf.md): Drive and autopilot work the first open leaf
 - [T20261211-125733](T20261211-125733-remove-blocked-by-status-and-compat-reader.md): Remove `Blocked by` status and the compat reader
 - [T20261124-395783](T20261124-395783-ci-failure-response-skill-d148.md): CI-failure response into a skill and script (d148)
 - [T20261124-290097](T20261124-290097-shared-merge-gate-prompt-snippet-d101.md): Shared job-prompt snippet for the merge gates (d101)
@@ -94,7 +69,6 @@ reprioritize.
 - [T20261211-106051](T20261211-106051-gh-sh-ignores-repo-flag-picks-account-from-cwd.md): gh.sh ignores -R/--repo/GH_REPO
 - [T20261211-329948](T20261211-329948-git-wrapper-and-shim-bypass-cases.md): git wrapper and shim bypass cases
 - [T20261211-332871](T20261211-332871-hud-ts-tests-fix-stale-failures-and-ci.md): HUD TS tests: fix 2 stale failures and run `claude plugin test .` in CI
-- [T20261211-226150](T20261211-226150-ledger-locking-and-job-numbers.md): Ledger locking: lock all writes, job next, ref next under lock
 - [T20261211-599533](T20261211-599533-session-registry.md): Session registry: _session/session.sh and hook entries
 - [T20261211-186336](T20261211-186336-ledger-scoping-and-reconcile-safety.md): Ledger scoping (schema 5) and reconcile safety
 - [T20261211-246068](T20261211-246068-reply-and-thread-filters.md): reply and thread filters: --repo, --all, footer, thread default in scope
@@ -107,6 +81,5 @@ reprioritize.
 - [T20261211-134169](T20261211-134169-address-pr-pr-sync-and-approve-trigger.md): address-pr: pr-sync.sh (§1.5 status and PR ref) and approve trigger decision
 - [T20261211-179014](T20261211-179014-ipm-skill-prose-to-scripts.md): ipm: survey (8 bash fences, 0 scripts) and first script
 - [T20261211-274104](T20261211-274104-ccxp-retro-skill-prose-to-scripts.md): ccxp and retro: survey (17 and 14 bash fences) and first script
-- [T20261211-188420](T20261211-188420-inbox-clean-owner-rules.md): /inbox-clean owner-defined inbox rules
 - [T20261211-240463](T20261211-240463-inbox-clean-date-windows.md): inbox-clean window walk emits calendar dates
 - [T20261211-828407](T20261211-828407-biz-review-skill-and-routine-steps.md): `/biz-review` skill (read-only) for the business-review routine
