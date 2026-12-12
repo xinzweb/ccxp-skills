@@ -1,12 +1,12 @@
 ---
-status: In Progress
+status: Done
 estimation: 2
 depends_on: [T20261212-235218]
 source: sub-task of T20261212-144625 (per-session isolation), design PR #314, filed 2026-12-12
 related: T20261212-144625
 description: per-session isolation 7/7: bus on slots
-claimed_by: cc1-9f320372:c226cfbd7267be25
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-12-07
 ---
 
@@ -47,7 +47,7 @@ scheduled: 2026-12-07
 
 - [x] Tests use scratch dirs only (`CCXP_BUS_ROOT`, fake profile dirs under `$BATS_TEST_TMPDIR`, `HOME` redirected); none reads or writes the owner's real files under `$CLAUDE_CONFIG_DIR` or `~/workspace/.bin`: `tests/bus_slots.bats` `setup`.
 - [x] Legacy path (flag absent, single session) stays byte-identical (parent section 8): `tests/bus_slots.bats` "flag absent ..." plus `tests/bus_sessions.bats`, `tests/bus.bats` unchanged.
-- [ ] Related bats files pass locally and CI is green.
+- [x] Related bats files pass locally and CI is green (CI on PR #330).
 
 ## Done criteria
 
@@ -61,7 +61,7 @@ scheduled: 2026-12-07
 
 ## Closed (2026-12-12)
 
-- Shipped in PR #PR_NUMBER (implementation); claim PR #329.
+- Shipped in PR #330 (implementation); claim PR #329.
 - Met: every Done criterion above, with the inbox-location deviation recorded under "Alternatives rejected".
 - Unverified: a live two-profile run (owner's end-to-end check after the owner runs `migrate-isolation`).
 - Follow-ups: none filed; the persona edit stays in the owner's PR #327.
