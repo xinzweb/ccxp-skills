@@ -54,7 +54,7 @@ function rt-config() {
     echo "routine-due: neither PyYAML nor yq found; cannot read the routine config" >&2
     return 1
   fi
-  python3 -I "$_RT_DIR/routine-config.py" --default "$_RT_DIR/../routines.default.yml" \
+  CCXP_PROFILE_DIR="${CCXP_PROFILE_DIR:-}" python3 -I "$_RT_DIR/routine-config.py" --default "$_RT_DIR/../routines.default.yml" \
     ${tracked:+--tracked "$tracked"} ${profile:+--profile "$profile"} "$mode" "$@"
 }
 
