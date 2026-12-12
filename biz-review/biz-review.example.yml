@@ -1,0 +1,14 @@
+# Example profile config for /biz-review. Copy to ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/ccxp-biz-review.yml and chmod 600.
+# Sections run in this order. `skill` is a built-in (queue-health, email-digest), a ccxp-skills skill, or
+# <plugin>:<skill> from another installed plugin. `args` go to the skill; `note` is a threshold the section
+# should apply, passed to it as text (for example "red below 50%").
+sections:
+  - skill: acme-skills:biz-soc2
+    note: red if the audit date is at risk
+  - skill: acme-skills:biz-cost
+    args: "--vendor-org acme"
+    note: amber above 80% of quota, red above 95%
+  - skill: queue-health
+    args: "--stale-days 14 --old-days 30"
+  - skill: email-digest
+    args: "--label ops/needs-reply --days 3"

@@ -8,6 +8,8 @@ RT="$REPO_ROOT/agent-pairing/scripts/routine-due.sh"
 setup() {
   export CCXP_RITUAL_DIR="$BATS_TEST_TMPDIR/markers"
   export CCXP_ROUTINES_PROFILE_FILE="$BATS_TEST_TMPDIR/profile.yml"
+  export CCXP_INSTALLED_PLUGINS_FILE="$BATS_TEST_TMPDIR/installed_plugins.json"
+  printf '{"version":2,"plugins":{"superpowers@mk":[{}],"acme-skills@mk":[{}]}}\n' >"$CCXP_INSTALLED_PLUGINS_FILE"
   REPO="$BATS_TEST_TMPDIR/repo"
   mkdir -p "$REPO/dev/TODO"
   git -C "$REPO" init -q
@@ -47,6 +49,32 @@ check() { printf '%s\n' "$1" >"$REPO/dev/.routines.yml"; run --separate-stderr b
   [ "$status" -eq 1 ]
   [[ "$output" == *"unknown skill '/no-such-skill'"* ]]
   check $'routines:\n  r:\n    steps: [{skill: "ccxp-skills:rca"}, {skill: "superpowers:brainstorming"}]'
+  [ "$status" -eq 0 ]
+}
+
+@test "a <plugin>:<skill> step needs a well-formed name and an installed plugin" {
+  check $'routines:\n  r:\n    steps: [{skill: "acme-skills:biz-cost", args: "--no-slack"}]'
+  [ "$status" -eq 0 ]
+  check $'routines:\n  r:\n    steps: [{skill: "nope-skills:biz-cost"}]'
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"plugin 'nope-skills' is not installed"* ]]
+  check $'routines:\n  r:\n    steps: [{skill: "acme-skills:Biz Cost"}]'
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"bad skill name 'acme-skills:Biz Cost'"* ]]
+  check $'routines:\n  r:\n    steps: [{skill: "acme-skills:"}]'
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"bad skill name"* ]]
+}
+
+@test "ccxp-skills:<skill> is checked against this plugin, not the registry" {
+  check $'routines:\n  r:\n    steps: [{skill: "ccxp-skills:no-such-skill"}]'
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"unknown skill 'ccxp-skills:no-such-skill'"* ]]
+}
+
+@test "an unreadable plugin registry skips the installed check" {
+  rm -f "$CCXP_INSTALLED_PLUGINS_FILE"
+  check $'routines:\n  r:\n    steps: [{skill: "nope-skills:biz-cost"}]'
   [ "$status" -eq 0 ]
 }
 

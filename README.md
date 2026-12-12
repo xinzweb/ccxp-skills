@@ -155,6 +155,7 @@ Per-repo CI secret (set in each repo's GitHub settings, not locally):
 | `nightly-rca` | Read-only investigation of a red nightly whose cause may be a moved upstream input; writes a fixed-structure briefing |
 | `slack-check-reply` | Check replies on escalation/standup Slack threads |
 | `email-triage` | Triage the Gmail inbox — summarize, surface the top action item |
+| `biz-review` | Read-only business review: runs the sections named in a profile config (any plugin's skills, plus built-in `queue-health` and a needs-reply `email-digest`) and prints one green/amber/red report with the top 3 actions |
 | `inbox-clean` | Archive, label and draft replies for review in the Gmail inbox (whole inbox by default, `--window 7d` to narrow); never sends |
 | `1password-env-setup` | Bootstrap a repo's `.env` via `op inject`, plus a content-hash `.envrc` and a standalone `refresh-env` helper |
 | `secrets-check` | Pre-PR secret-handling check: runs the repo's `scripts/lint-secret-handling.sh --diff` and reports masked findings |

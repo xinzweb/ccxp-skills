@@ -8,7 +8,7 @@ argument-hint: "list | show <name> | run <name> [--dry-run] [--key <key>] | enab
 
 > `<skills-root>` = this skill's "Base directory" minus its last component; substitute the literal path (`skill-conventions` §9).
 
-Runs and manages routines: named step lists defined by part 1 (`agent-pairing/rituals.md` "Routines", `routine-due.sh`). A step is one Skill-tool call of a named skill with static args. This skill records what happened; it never decides whether a routine is due.
+Runs and manages routines: named step lists defined by part 1 (`agent-pairing/rituals.md` "Routines", `routine-due.sh`). A step is one Skill-tool call of a named skill (a ccxp-skills skill, or `<plugin>:<skill>` of another installed plugin) with static args. This skill records what happened; it never decides whether a routine is due.
 
 - `RR=<skills-root>/routine/scripts/run-routine.sh` (keep cwd on the working repo; add `--repo DIR` to name another).
 - `RD=<skills-root>/agent-pairing/scripts/routine-due.sh`.
