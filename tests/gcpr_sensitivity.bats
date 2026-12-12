@@ -113,9 +113,9 @@ _commit() { git add -A && git commit -q -m "$1"; }
 }
 
 @test "intake skills tell the agent to alias names before writing" {
-  for s in new-task to-task iterate; do
-    grep -q 'never paste raw email' "$REPO_ROOT/$s/SKILL.md"
-    grep -q 'customer A' "$REPO_ROOT/$s/SKILL.md"
+  for f in task/verbs/new.md task/verbs/track.md iterate/SKILL.md; do
+    grep -q 'never paste raw email' "$REPO_ROOT/$f"
+    grep -q 'customer A' "$REPO_ROOT/$f"
   done
 }
 
