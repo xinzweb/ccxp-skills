@@ -1,10 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 2
 type: feature
 source: Owner answer n179 2026-12-11 (all recommended); sub-task 1 of T20261211-307689
 related: T20261211-307689, T20261211-135660
 description: Session registry: _session/session.sh and hook entries
+claimed_by: cc1-9f320372:cfee2880697ef807
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261211-599533: Session registry: _session/session.sh and hook entries
