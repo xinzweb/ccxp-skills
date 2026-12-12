@@ -133,9 +133,9 @@ U
   run bash "$M" detect; [ "$output" = $'7.8.0-session-isolation\tsession isolation' ]
 }
 
-@test "skill: /migrate and /migrate-task descriptions are distinct; hud-ledger.md line 7 no longer names ccxp-ledger.md" {
+@test "skill: /migrate and /task migrate descriptions are distinct; hud-ledger.md line 7 no longer names ccxp-ledger.md" {
   grep -q '^name: migrate$' "$REPO_ROOT/migrate/SKILL.md"
   grep -qi 'plugin update' "$REPO_ROOT/migrate/SKILL.md"
-  grep -q '^description:.*task file' "$REPO_ROOT/migrate-task/SKILL.md"
+  grep -q '^description:.*task file' "$REPO_ROOT/task/SKILL.md"
   ! sed -n 7p "$REPO_ROOT/agent-pairing/hud-ledger.md" | grep -q 'ccxp-ledger.md'
 }

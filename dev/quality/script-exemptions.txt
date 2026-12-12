@@ -20,3 +20,4 @@ bus	reference	Drives the shared _bus/bus.sh, which has its own bats suite (tests
 tdd	reference	Prose-only reference skill (test-first rules); no script to test.
 diagnosing-bugs	reference	Prose-only reference skill (debugging discipline); no script to test.
 verification-before-completion	reference	Prose-only reference skill (evidence-before-claims checklists); no script to test.
+task	reference	Router: verb files run existing scripts; its helper _task/deprecated.sh is tested in tests/task_router.bats.
