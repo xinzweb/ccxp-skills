@@ -256,7 +256,8 @@ LEDGER_JQ_TASK='def rc: ((.flags | split(",") | index("repo-changing")) != null)
 
 # Scoping helpers (schema 5). sc(keys) keeps only the non-empty string fields among keys (so an unscoped row has no repo/session
 # field at all); scoped = some row carries one, which is what makes the file schema 5.
-LEDGER_JQ_SCOPE='def sc($ks): . as $o | reduce $ks[] as $k ({}; ($o[$k] | strings // "") as $v | if $v != "" then .[$k] = $v else . end);
+LEDGER_JQ_SCOPE='def al: (if (.aliases | type) == "array" then {aliases: [.aliases[] | strings]} else {} end);
+  def sc($ks): . as $o | reduce $ks[] as $k ({}; ($o[$k] | strings // "") as $v | if $v != "" then .[$k] = $v else . end);
   def scoped: [(.running // [])[], (.next // [])[], (.done // [])[], (.parked // [])[], (.threads // [])[]] | any(has("repo") or has("session"));
 '
 
@@ -285,16 +286,16 @@ ledger-read() {
                  | {job: (.job | numbers // 0), title: (.title | strings // ""), context: (.context | strings // ""),
                   prompt: (.prompt | strings // ""), sha: (.sha | strings // ""), started_on: (.started_on | strings // ""), agent: (.agent | strings // ""), flags: (.flags | strings // ""),
                   task: (.task | strings // ""), no_task: (.no_task | strings // ""), thread: (.thread | strings // ""),
-                  resumed: (.resumed | numbers // 0), started_at: (.started_at | strings // "")} + sc(["repo", "session", "session_label"])],
+                  resumed: (.resumed | numbers // 0), started_at: (.started_at | strings // "")} + sc(["repo", "session", "session_label"]) + al],
        next: [((.next // []) + (.inputs // []) + (.actions // []))[]
               | select(type == "object" and (.ref | strings))
-              | {ref, text: (.text | strings // ""), context: (.context | strings // ""), added_at: (.added_at | strings // "")} + sc(["repo"])],
+              | {ref, text: (.text | strings // ""), context: (.context | strings // ""), added_at: (.added_at | strings // "")} + sc(["repo"]) + al],
        done: [(.done // [])[] | select(type == "object" and (.ref | strings))
               | {ref, text: (.text | strings // ""), context: (.context | strings // ""), closed_at: (.closed_at | strings // "")} + sc(["repo"])],
        parked: [(if (.parked | type) == "array" then .parked else [(.parked_ids // [])[]] end)[]
                 | (if type == "string" then {id: .} elif type == "object" then . else {} end)
                 | select(.id | strings)
-                | {id, context: (.context | strings // "")} + (if (.title | strings // "") != "" then {title} else {} end) + sc(["repo"])],
+                | {id, context: (.context | strings // "")} + (if (.title | strings // "") != "" then {title} else {} end) + sc(["repo"]) + al],
        threads: [(.threads // [])[] | select(type == "object" and (.slug | strings))
                  | (.links | if type == "object" then . else {} end) as $l
                  | {slug, title: (.title | strings // ""),
@@ -1657,8 +1658,17 @@ ledger-show-remote() {
   printf '%s\n' "$out"
 }
 
+# Old plugin copy next to an isolated profile (T20261212-295227): the migration renamed <profile>/ccxp-ledger.json away, so a file
+# there again means an old copy is writing a fresh legacy ledger that no slot will ever read. Warn on stderr; never fails.
+ledger-stray-warn() {
+  [[ -z "${CCXP_LEDGER_FILE:-}" && -n "${CCXP_PROFILE_DIR:-}" ]] && ledger-isolated && [[ -e "${CCXP_PROFILE_DIR%/}/ccxp-ledger.json" ]] || return 0
+  echo "ledger: warning: ${CCXP_PROFILE_DIR%/}/ccxp-ledger.json exists although per-session isolation is on; an old plugin copy is still writing the legacy ledger. Update or stop it, then move its rows with 'ledger.sh move' and trash the file (rollback: session.sh migrate-isolation --rollback)." >&2
+  return 0
+}
+
 ledger() {
   local cmd="${1:-show}"; shift || true
+  case "$cmd" in show|stats|file|ctxname|decision|authz|lint-profile|sessions) ;; *) ledger-stray-warn ;; esac
   # isolation on: resolve this caller's slot ledger once. Readers fail open (an empty ledger, never someone else's); writers fail.
   case "$cmd" in
     show|render|reply|check|stats|sessions|decision|authz|ctxname|lint-profile) ledger-resolve 1 ;;
@@ -1694,7 +1704,7 @@ ledger() {
                           thread: (if $th != "" then $th else ($old.thread // "") end),
                           resumed: ($old.resumed // 0),
                           started_at: (if $hs then $s elif ($old.started_at // "") != "" then $old.started_at else $hm end)}
-                         + ($sc + ($old | {repo, session, session_label} | with_entries(select(.value != null and .value != ""))))] | sort_by(.job))
+                         + ($sc + ($old | {repo, session, session_label, aliases} | with_entries(select(.value != null and .value != ""))))] | sort_by(.job))
         | .lifetime_jobs = ([.lifetime_jobs, $n] | max)
         | (.running[] | select(.job == $n) | .thread) as $jt
         | if $jt != "" and (.threads | map(.slug) | index($jt)) then

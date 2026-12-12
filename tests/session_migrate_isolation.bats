@@ -1,0 +1,244 @@
+#!/usr/bin/env bats
+# _session/migrate-isolation.sh via session.sh migrate-isolation (T20261212-295227). Scratch dirs only: every path below lives
+# under $BATS_TEST_TMPDIR; nothing reads or writes a real profile.
+
+bats_require_minimum_version 1.5.0
+load test_helper
+
+setup() {
+  umask 077
+  export HOME="$BATS_TEST_TMPDIR/h" CLAUDE_CONFIG_DIR="$BATS_TEST_TMPDIR/profile"
+  export CCXP_PROFILE_DIR="$CLAUDE_CONFIG_DIR" CCXP_SESSIONS_DIR="$CLAUDE_CONFIG_DIR/ccxp-sessions"
+  export CCXP_LEDGER_FILE="$CLAUDE_CONFIG_DIR/ccxp-ledger.json" CCXP_REPOS_FILE="$CLAUDE_CONFIG_DIR/ccxp-repos.json"
+  unset CCXP_SESSION CCXP_DECISIONS_FILE
+  mkdir -p "$HOME" "$CLAUDE_CONFIG_DIR/ccxp-context"
+  S="$REPO_ROOT/_session/session.sh"; L="$REPO_ROOT/hud/scripts/ledger.sh"
+  SD="$CCXP_SESSIONS_DIR"; WS="$BATS_TEST_TMPDIR/ws"
+  mkdir -p "$WS/alpha/dev/TODO" "$WS/beta/dev/TODO" "$WS/alpha/tools"
+  : > "$WS/alpha/dev/TODO/T20261201-000001-alpha-task.md"
+  : > "$WS/beta/dev/TODO/T20261202-000002-beta-task.md"
+  : > "$WS/alpha/tools/alpha-only.sh"
+  jq -n --arg a "$WS/alpha" --arg b "$WS/beta" \
+    '{repos: [{path: $a, name: "alpha", slug: "acme/alpha"}, {path: $b, name: "beta", slug: "acme/beta"}]}' > "$CCXP_REPOS_FILE"
+  # context files: one in stored form (d82), one naming beta, one naming both repos
+  echo "see $WS/beta/dev/TODO/x.md for the plan" > "$CLAUDE_CONFIG_DIR/ccxp-context/beta-ctx.md"
+  echo "alpha and beta both" > "$CLAUDE_CONFIG_DIR/ccxp-context/both.md"
+  echo "https://github.com/acme/beta/pull/7" > "$CLAUDE_CONFIG_DIR/ccxp-context/pr.md"
+  cat > "$CCXP_LEDGER_FILE" <<'J'
+{"schema":5,"updated_at":"2026-12-12T00:00:00Z","lifetime_jobs":9,
+ "running":[
+  {"job":3,"title":"alpha job","context":"","prompt":"","agent":"","flags":"","task":"","no_task":"","thread":"","resumed":0,"started_at":"10:00","repo":"acme/alpha","session":"s-old","session_label":"alpha"},
+  {"job":4,"title":"unscoped job","context":"${CLAUDE_CONFIG_DIR}/ccxp-context/beta-ctx.md","prompt":"","agent":"","flags":"","task":"","no_task":"","thread":"","resumed":0,"started_at":"10:05"},
+  {"job":5,"title":"mystery job","context":"","prompt":"","agent":"","flags":"","task":"","no_task":"","thread":"","resumed":0,"started_at":"10:10"},
+  {"job":9,"title":"threaded job","context":"","prompt":"","agent":"","flags":"","task":"","no_task":"","thread":"beta-thread","resumed":0,"started_at":"10:20"}],
+ "next":[
+  {"ref":"n1","text":"do T20261201-000001 soon","context":"","added_at":"2026-12-01T00:00:00Z"},
+  {"ref":"n2","text":"retro across alpha and beta","context":"","added_at":"2026-12-01T00:00:00Z"},
+  {"ref":"n3","text":"cut the release","context":"","added_at":"2026-12-01T00:00:00Z"},
+  {"ref":"n4","text":"review the pull request","context":"${CLAUDE_CONFIG_DIR}/ccxp-context/pr.md","added_at":"2026-12-01T00:00:00Z"},
+  {"ref":"n5","text":"check tools/alpha-only.sh","context":"","added_at":"2026-12-01T00:00:00Z"},
+  {"ref":"n6","text":"decide","context":"${CLAUDE_CONFIG_DIR}/ccxp-context/both.md","added_at":"2026-12-01T00:00:00Z"}],
+ "done":[{"ref":"n0","text":"old thing","context":"","closed_at":"2026-11-01T00:00:00Z","repo":"beta"}],
+ "parked":[{"id":"k2","context":"","title":"beta parked T20261202-000002"}],
+ "threads":[{"slug":"beta-thread","title":"beta thread","state":"open","question":"","question_ref":"","question_at":"",
+   "links":{"tasks":["T20261202-000002"],"prs":[],"jobs":[9],"decisions":[]},"briefing":"","created_at":"","updated_at":""}],
+ "aliases":{"s1":"beta-thread"},
+ "ref_counters":{"n":6,"s":1,"k":2}}
+J
+  chmod 600 "$CCXP_LEDGER_FILE"
+  echo '# CCXP ledger (rendered)' > "${CCXP_LEDGER_FILE%.json}.md"
+  ORIG_SUM="$(cksum < "$CCXP_LEDGER_FILE")"; ORIG_MD_SUM="$(cksum < "${CCXP_LEDGER_FILE%.json}.md")"
+}
+
+mig() { bash "$S" migrate-isolation "$@"; }
+
+# fill every unplaced answer: r5 -> beta, n2 -> skip, n3 -> alpha, n6 -> beta
+answer() {
+  sed -i.orig -E \
+    -e 's/(\[running:5\].*slot:).*/\1 beta/' -e 's/(\[next:n2\].*slot:).*/\1 skip/' \
+    -e 's/(\[next:n3\].*slot:).*/\1 alpha/' -e 's/(\[next:n6\].*slot:).*/\1 beta/' "$SD/migration-review.md"
+}
+
+@test "dry run: classifies by content, writes only the review list, leaves the ledger and profile untouched" {
+  run mig --dry-run
+  [ "$status" -eq 0 ]
+  [ "$(cksum < "$CCXP_LEDGER_FILE")" = "$ORIG_SUM" ]
+  [ ! -e "$SD/.isolation" ]
+  [ ! -d "$SD/alpha" ] && [ ! -d "$SD/beta" ]
+  [ "$(ls -A "$SD")" = migration-review.md ]
+  # placed: repo field, task id in a registered repo, context path, PR url slug, thread inherit, repo-only file path
+  grep -Eq '^running +r3 +alpha +high' <<<"$output"
+  grep -Eq '^next +n1 +alpha ' <<<"$output"
+  grep -Eq '^running +r4 +beta ' <<<"$output"
+  grep -Eq '^next +n4 +beta ' <<<"$output"
+  grep -Eq '^running +r9 +beta ' <<<"$output"
+  grep -Eq '^next +n5 +alpha ' <<<"$output"
+  grep -Eq '^parked +k2 +beta ' <<<"$output"
+  grep -Eq '^done +n0 +beta +high' <<<"$output"
+  grep -Eq '^thread +beta-thread +beta ' <<<"$output"
+  # unplaced: no evidence, two repos, and two repos through a context file
+  grep -Eq '^running +r5 +UNPLACED' <<<"$output"
+  grep -Eq '^next +n2 +UNPLACED' <<<"$output"
+  grep -Eq '^next +n3 +UNPLACED' <<<"$output"
+  grep -Eq '^next +n6 +UNPLACED' <<<"$output"
+  grep -q '^- \[running:5\] ' "$SD/migration-review.md"
+  grep -q '^- \[next:n2\] .*conflict' "$SD/migration-review.md"
+  ! grep -q 'next:n1\]' "$SD/migration-review.md"
+}
+
+@test "dry run keeps answers already typed into the review list" {
+  mig --dry-run >/dev/null 2>&1
+  answer
+  mig --dry-run >/dev/null 2>&1
+  grep -q '^- \[running:5\] .*slot: beta$' "$SD/migration-review.md"
+  grep -q '^- \[next:n2\] .*slot: skip$' "$SD/migration-review.md"
+}
+
+@test "apply refuses while an unplaced row has no answer; nothing is written" {
+  run mig --apply
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"no answer"* ]]
+  [ ! -e "$SD/.isolation" ]
+  [ ! -d "$SD/alpha" ] && [ ! -d "$SD/beta" ]
+  [ "$(cksum < "$CCXP_LEDGER_FILE")" = "$ORIG_SUM" ]
+  [ -f "$SD/migration-review.md" ]
+}
+
+@test "apply refuses a bad answer" {
+  mig --dry-run >/dev/null 2>&1
+  sed -i.orig -E 's/(\[running:5\].*slot:).*/\1 not a label!/' "$SD/migration-review.md"
+  run mig --apply
+  [ "$status" -eq 3 ]
+  [ ! -e "$SD/.isolation" ]
+}
+
+@test "apply: backup, slots, keeper keeps refs and counters, others renumber with aliases, flag, old ledger renamed" {
+  mig --dry-run >/dev/null 2>&1; answer
+  run mig --apply
+  [ "$status" -eq 0 ]
+  # backup is byte-identical to the original
+  b="$(ls "$CLAUDE_CONFIG_DIR"/ccxp-ledger.json.bak-* | head -1)"; [ "$(cksum < "$b")" = "$ORIG_SUM" ]
+  # flag written, complete, records the renames
+  [ -f "$SD/.isolation" ]; [ "$(jq -r .complete "$SD/.isolation")" = true ]
+  # old ledger renamed (never deleted), nothing at the legacy path
+  [ ! -e "$CCXP_LEDGER_FILE" ]; ls "$CLAUDE_CONFIG_DIR"/ccxp-ledger.json.migrated-* >/dev/null
+  # beta holds the most rows (8 against 4): its refs and counters are unchanged, the session stamps are gone
+  B="$SD/beta/ledger.json"
+  [ "$(jq -r '[.running[].job] | sort | join(",")' "$B")" = 4,5,9 ]
+  [ "$(jq -r '[.next[].ref] | sort | join(",")' "$B")" = n4,n6 ]
+  [ "$(jq -r '.parked[0].id' "$B")" = k2 ]
+  [ "$(jq -r '.lifetime_jobs' "$B")" = 9 ]; [ "$(jq -r '.ref_counters | [.n, .s, .k] | join(",")' "$B")" = 6,1,2 ]
+  [ "$(jq -r '.running[] | select(.title == "threaded job") | .thread' "$B")" = beta-thread ]
+  [ "$(jq -r '.threads[0].links.jobs | join(",")' "$B")" = 9 ]
+  [ "$(jq -r '.aliases.s1' "$B")" = beta-thread ]
+  # alpha starts at 1: old refs go into the rows' aliases; no stamp of the old session survives
+  A="$SD/alpha/ledger.json"
+  [ "$(jq -r '[.running[].job] | join(",")' "$A")" = 1 ]
+  [ "$(jq -r '.running[0].aliases[0]' "$A")" = r3 ]
+  [ "$(jq -r '.running[0] | has("session_label") or has("session")' "$A")" = false ]
+  [ "$(jq -r '[.next[].ref] | sort | join(",")' "$A")" = n1,n2,n3 ]
+  [ "$(jq -r '.next[] | select(.text == "cut the release") | .aliases[0]' "$A")" = n3 ]
+  [ "$(jq -r '.next[] | select(.text == "check tools/alpha-only.sh") | .aliases[0]' "$A")" = n5 ]
+  [ "$(jq -r '.ref_counters | [.n, .k] | join(",")' "$A")" = 3,0 ]
+  # the skipped row stays only in the old file
+  ! jq -e '.. | strings | select(. == "retro across alpha and beta")' "$A" "$B" >/dev/null 2>&1
+  jq -e '.next[] | select(.ref == "n2")' "$CLAUDE_CONFIG_DIR"/ccxp-ledger.json.migrated-* >/dev/null
+  # the rendered ledger.md exists, and the real ledger.sh reads the slot (aliases survive a write)
+  [ -f "$SD/alpha/ledger.md" ] && [ -f "$SD/beta/ledger.md" ]
+  CCXP_LEDGER_FILE="$A" run bash "$L" show --all
+  [ "$(jq -r '.running | length' <<<"$output")" = 1 ]
+  CCXP_LEDGER_FILE="$A" bash "$L" next add "after migration" --context /tmp/x >/dev/null
+  [ "$(jq -r '.next[] | select(.text == "cut the release") | .aliases[0]' "$A")" = n3 ]
+  [ "$(jq -r '.next | length' "$A")" = 4 ]
+}
+
+@test "apply tolerates a missing or already existing empty slot folder and continues an existing slot's numbering" {
+  mkdir -p "$SD/beta"
+  echo '{"schema":4,"lifetime_jobs":4,"running":[{"job":4,"title":"live"}],"next":[],"parked":[],"threads":[],"aliases":{},"ref_counters":{"n":0,"s":0,"k":0}}' > "$SD/beta/ledger.json"
+  mig --dry-run >/dev/null 2>&1; answer
+  run mig --apply
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '[.running[].job] | sort | join(",")' "$SD/beta/ledger.json")" = 4,5,6,7 ]
+  ls "$SD"/beta/ledger.json.bak-* >/dev/null
+}
+
+@test "apply is idempotent once the flag is on" {
+  mig --dry-run >/dev/null 2>&1; answer
+  mig --apply >/dev/null 2>&1
+  before="$(cksum < "$SD/alpha/ledger.json")"
+  run mig --apply
+  [ "$status" -eq 0 ]; [[ "$output" == *"already isolated"* ]]
+  [ "$(cksum < "$SD/alpha/ledger.json")" = "$before" ]
+  run mig --dry-run
+  [ "$status" -eq 0 ]; [[ "$output" == *"already isolated"* ]]
+}
+
+@test "rollback restores the old ledger and its markdown byte-identical, moves the flag and slot ledgers aside, and apply can run again" {
+  mig --dry-run >/dev/null 2>&1; answer
+  mig --apply >/dev/null 2>&1
+  run mig --rollback
+  [ "$status" -eq 0 ]
+  [ "$(cksum < "$CCXP_LEDGER_FILE")" = "$ORIG_SUM" ]
+  [ "$(cksum < "${CCXP_LEDGER_FILE%.json}.md")" = "$ORIG_MD_SUM" ]
+  [ ! -e "$SD/.isolation" ]; ls "$SD"/.isolation.rolled-back-* >/dev/null
+  [ ! -e "$SD/alpha/ledger.json" ]; ls "$SD"/alpha/ledger.json.rolled-back-* >/dev/null
+  ! session_on=$(bash "$S" isolation status) 2>/dev/null
+  # legacy behavior is back, and a second pass starts from the restored ledger (no rows placed twice)
+  run bash "$L" show --brief
+  [ "$status" -eq 0 ]
+  mig --dry-run >/dev/null 2>&1; answer; sleep 1
+  run mig --apply
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '[.next[].ref] | sort | join(",")' "$SD/alpha/ledger.json")" = n1,n2,n3 ]
+}
+
+@test "rollback refuses when a stray legacy ledger already sits at the old path" {
+  mig --dry-run >/dev/null 2>&1; answer
+  mig --apply >/dev/null 2>&1
+  echo '{"schema":4}' > "$CCXP_LEDGER_FILE"
+  run mig --rollback
+  [ "$status" -eq 4 ]; [[ "$output" == *"stray"* ]]
+  [ -f "$SD/.isolation" ]
+}
+
+@test "rollback with isolation off does nothing" {
+  run mig --rollback
+  [ "$status" -eq 0 ]; [ "$(cksum < "$CCXP_LEDGER_FILE")" = "$ORIG_SUM" ]
+}
+
+@test "a legacy ledger reappearing next to the flag (old plugin copy) makes ledger.sh warn; without the flag it is silent" {
+  unset CCXP_LEDGER_FILE
+  echo '{"schema":4,"running":[],"next":[],"parked":[],"threads":[]}' > "$CLAUDE_CONFIG_DIR/ccxp-ledger.json"
+  run --separate-stderr bash "$L" render
+  [[ "$stderr" != *"legacy ledger"* ]]
+  mkdir -p "$SD"; : > "$SD/.isolation"
+  run --separate-stderr bash "$L" render
+  [[ "$stderr" == *"ccxp-ledger.json exists although per-session isolation is on"* ]]
+  run --separate-stderr bash "$L" show --brief
+  [[ "$stderr" != *"legacy ledger"* ]]
+}
+
+@test "flag absent and single session: ledger.sh output is byte-identical to before the new code touches anything" {
+  run bash "$L" reply
+  one="$output"
+  mig --dry-run >/dev/null 2>&1
+  run bash "$L" reply
+  [ "$output" = "$one" ]
+}
+
+@test "usage errors" {
+  run mig
+  [ "$status" -eq 2 ]
+  run mig --apply --rollback
+  [ "$status" -eq 2 ]
+  run mig --bogus
+  [ "$status" -eq 2 ]
+}
+
+@test "an older-than-schema-4 or missing ledger is refused, nothing written" {
+  echo '{"schema":3}' > "$CCXP_LEDGER_FILE"
+  run mig --apply
+  [ "$status" -eq 3 ]; [ ! -e "$SD/.isolation" ]
+  run mig --dry-run
+  [ "$status" -eq 3 ]
+}

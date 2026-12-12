@@ -12,6 +12,8 @@
 #   session.sh slot     [--session ID] [--cwd DIR] [--hook]   print this session's slot dir (<sessions>/<label>); exit 1 + no output = unresolved
 #   session.sh ledger-file [--session ID] [--cwd DIR] [--hook] [--fail-open]   print the ledger path this caller must use
 #   session.sh isolation status                           exit 0 when per-session isolation is on (flag file <sessions>/.isolation)
+#   session.sh migrate-isolation --dry-run|--apply|--rollback   the one-time move of the profile ledger into per-session slots
+#                                                          (classifier, review list, backup, flag written after the slots; see migrate-isolation.sh)
 #
 # Per-session isolation (T20261212-235218; design T20261212-144625 sections 1, 2, 8): the flag file <sessions>/.isolation is
 # written last by the migration (sub-task 4). Flag absent = today's behavior, byte-identical, no slot folders. Flag on = each
@@ -379,6 +381,7 @@ function session_main() {
     isolation)
       [[ "${rest[0]:-status}" == status ]] || { echo "usage: session.sh isolation status" >&2; return 2; }
       session_isolation_on ;;
+    migrate-isolation) bash "$_SESSION_HERE/migrate-isolation.sh" "${rest[@]+"${rest[@]}"}" ;;
     list) session_list "${rest[@]+"${rest[@]}"}" ;;
     sweep)
       local dir; dir="$(session_dir)" || return 0
@@ -386,7 +389,7 @@ function session_main() {
       lock_acquire "$dir/.lock" 10 50 0.02 || return 0
       session_sweep "$days"; echo
       lock_release "$dir/.lock" ;;
-    *) echo "usage: session.sh register|touch|whoami|is-primary|list|sweep|slot|ledger-file|isolation [options]" >&2; return 2 ;;
+    *) echo "usage: session.sh register|touch|whoami|is-primary|list|sweep|slot|ledger-file|isolation|migrate-isolation [options]" >&2; return 2 ;;
   esac
 }
 
