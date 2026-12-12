@@ -257,3 +257,122 @@ _gh_bats_use_fake_gh() {
   [ "$status" -eq 1 ]
   [ "$(grep -c 'pr create' "$calllog")" -eq 1 ]
 }
+
+# --- -R/--repo/GH_REPO target slug (T20261211-106051) ------------------------
+#
+# Account choice follows the repo the command targets, not $PWD's origin.
+# Hermetic: fake gh on PATH, TMPDIR (account cache) in the test tmp dir,
+# GH_CONFIG_DIR a temp dir; no real gh, config or token is touched.
+
+_target_env() {
+  FAKEBIN="$BATS_TEST_TMPDIR/fakebin"
+  mkdir -p "$FAKEBIN" "$BATS_TEST_TMPDIR/ghcfg"
+  cp "$REPO_ROOT/tests/fixtures/gh/fake-gh.sh" "$FAKEBIN/gh"
+  chmod +x "$FAKEBIN/gh"
+  calllog="$BATS_TEST_TMPDIR/calllog"
+  cache_file="$BATS_TEST_TMPDIR/.gh-account-cache-anon"
+  unset GH_REPO
+}
+
+# alice can write only to target/repo; bob can write only to the cwd origin repo.
+_run_wrapper() {
+  PATH="$FAKEBIN:$PATH" TMPDIR="$BATS_TEST_TMPDIR" USER="anon" \
+    GH_CONFIG_DIR="$BATS_TEST_TMPDIR/ghcfg" \
+    FAKE_GH_ACCOUNTS="alice bob" \
+    FAKE_GH_PERM="alice-token:true bob-token:true" \
+    FAKE_GH_WRITE_OK="alice-token bob-token" \
+    FAKE_GH_CALLLOG="$calllog" \
+    run bash "$REPO_ROOT/_gh/gh.sh" "$@"
+}
+
+@test "_gh_target_slug: -R, --repo, --repo=, -Rslug and GH_REPO all resolve" {
+  unset GH_REPO
+  [ "$(_gh_target_slug pr list -R a/b)" = "a/b" ]
+  [ "$(_gh_target_slug pr list --repo a/b)" = "a/b" ]
+  [ "$(_gh_target_slug pr list --repo=a/b)" = "a/b" ]
+  [ "$(_gh_target_slug pr list -Ra/b)" = "a/b" ]
+  [ "$(GH_REPO=c/d _gh_target_slug pr list)" = "c/d" ]
+}
+
+@test "_gh_target_slug: flag beats GH_REPO; host prefix is stripped" {
+  [ "$(GH_REPO=c/d _gh_target_slug pr list -R a/b)" = "a/b" ]
+  [ "$(_gh_target_slug pr list -R github.com/a/b)" = "a/b" ]
+  [ "$(GH_REPO=ghe.example.com/c/d _gh_target_slug pr list)" = "c/d" ]
+}
+
+@test "_gh_target_slug: nothing after -- is read as a flag; no flag returns 1" {
+  unset GH_REPO
+  run _gh_target_slug api x -- --repo a/b
+  [ "$status" -eq 1 ]
+  run _gh_target_slug pr list --state open
+  [ "$status" -eq 1 ]
+  [ -z "$output" ]
+}
+
+@test "main() with --repo probes and caches the account for that slug, not origin" {
+  _target_env
+  git remote add origin https://github.com/own/origin-repo.git
+  # alice cannot see origin-repo, bob cannot see target/repo
+  PATH="$FAKEBIN:$PATH" TMPDIR="$BATS_TEST_TMPDIR" USER="anon" \
+    GH_CONFIG_DIR="$BATS_TEST_TMPDIR/ghcfg" \
+    FAKE_GH_ACCOUNTS="bob alice" \
+    FAKE_GH_PERM="alice-token:true" \
+    FAKE_GH_WRITE_OK="alice-token" \
+    FAKE_GH_CALLLOG="$calllog" \
+    run bash "$REPO_ROOT/_gh/gh.sh" pr list --repo target/repo
+  [ "$status" -eq 0 ]
+  grep -q 'pr list --repo target/repo | GH_TOKEN=alice-token' "$calllog"
+  ! grep -q 'own/origin-repo' "$calllog"
+  [ "$(cat "$cache_file")" = "target/repo	alice" ]
+}
+
+@test "main() honors -R, --repo=, GH_REPO and a host-prefixed slug" {
+  _target_env
+  git remote add origin https://github.com/own/origin-repo.git
+  for form in "-R target/repo" "--repo=target/repo" "--repo github.com/target/repo"; do
+    rm -f "$cache_file" "$calllog"
+    # shellcheck disable=SC2086
+    _run_wrapper pr list $form
+    [ "$status" -eq 0 ]
+    [ "$(cut -f1 "$cache_file")" = "target/repo" ]
+  done
+  rm -f "$cache_file" "$calllog"
+  GH_REPO=target/repo _run_wrapper pr list
+  [ "$status" -eq 0 ]
+  [ "$(cut -f1 "$cache_file")" = "target/repo" ]
+}
+
+@test "main() works outside a git repo when -R or GH_REPO names the target" {
+  _target_env
+  mkdir -p "$BATS_TEST_TMPDIR/norepo"
+  cd "$BATS_TEST_TMPDIR/norepo"
+  _run_wrapper api repos/target/repo -R target/repo
+  [ "$status" -eq 0 ]
+  GH_REPO=target/repo _run_wrapper pr list
+  [ "$status" -eq 0 ]
+  [ "$(cut -f1 "$cache_file" | sort -u)" = "target/repo" ]
+}
+
+@test "main() outside a git repo with no flag or GH_REPO still dies as before" {
+  _target_env
+  mkdir -p "$BATS_TEST_TMPDIR/norepo"
+  cd "$BATS_TEST_TMPDIR/norepo"
+  _run_wrapper pr list
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"no github 'origin' remote"* ]]
+}
+
+@test "main() with no flag keys the cache on origin, as before" {
+  _target_env
+  git remote add origin https://github.com/own/origin-repo.git
+  _run_wrapper pr list
+  [ "$status" -eq 0 ]
+  [ "$(cut -f1 "$cache_file")" = "own/origin-repo" ]
+}
+
+@test "main() never prints a token in its own output or errors" {
+  _target_env
+  git remote add origin https://github.com/own/origin-repo.git
+  _run_wrapper pr list --repo target/repo
+  [[ "$output" != *"-token"* ]]
+}
