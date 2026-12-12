@@ -192,7 +192,11 @@ bash <skills-root>/todo/scripts/todo-sweep.sh apply --phase 1|2|3a [--root DIR] 
 
 ### Phase 2: Fix stale blockers + enforce blocker ordering
 
-`apply --phase 2`, fully automatic. A `Blocked by T{id}` status whose blockers are all gone from `dev/TODO/` (moved to `dev/JOURNAL/` or `dev/PARKING/`) is stale: status becomes `Design` if the task has a `## Design` section, else `Open`, trailing notes kept, and the matching `## Dependencies` lines are struck through with a link to the journal file when one exists. A `depends_on:` entry whose task has left `dev/TODO/` (journaled, or gone) is satisfied and dropped (`DEPDROP`; the key goes when none is left, the matching `## Dependencies` lines are struck like above); a dependency in `dev/PARKING/` is kept, it is not done. The status is never rewritten for a `depends_on` entry. A blocker still in `dev/TODO/` but queued *behind* the task it blocks is a broken order, not a priority call: it is moved immediately ahead of that task (the `/top --before` mode, never to the absolute front); blockers of the same task keep their relative order, and the result is a topological order.
+`apply --phase 2`, fully automatic:
+
+- Stale `Blocked by` (all blockers gone from `dev/TODO/`): status becomes `Design` if the task has a `## Design` section, else `Open`, notes kept; matching `## Dependencies` lines are struck with a journal link when one exists.
+- Satisfied `depends_on` (`DEPDROP`): an entry whose task left `dev/TODO/` is dropped (the key goes when none is left, the `## Dependencies` line is struck); one in `dev/PARKING/` stays. Status is never rewritten.
+- Broken order: a blocker queued behind its dependant moves immediately ahead of it (`/top --before`, never to the absolute front); blockers of one task keep their relative order, giving a topological order.
 
 ### Phase 3: Prune the backlog
 
