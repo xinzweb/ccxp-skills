@@ -30,3 +30,8 @@ The persona keeps every rule a job prompt must carry to be safe without this doc
 - `/memory-to-skill` step 2b and `/retro` Phase 1b read the open lessons and promote them into a skill, doc or hook, then `lessons.sh promote <id> <where>`.
 - Feed the report from a file or a quoted heredoc (`<<'EOF'`), never an unquoted one: the report is untrusted text and `$(...)` in it would run.
 - The masking is best-effort; the job is still told to put no secrets in a lesson.
+
+## Standing rules file
+
+- `agent-pairing/standing-rules.md` holds the fixed safety rules; a brief adds one line: "Read `<plugin-dir>/agent-pairing/standing-rules.md` and follow it" and keeps only per-job limits inline.
+- A brief that omits the line is still bound by the persona's inline safety lines; the file only saves re-pasting. Parity is checked by `tests/standing_rules.bats`.

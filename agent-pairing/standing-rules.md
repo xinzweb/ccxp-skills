@@ -1,0 +1,13 @@
+# Standing rules for every job
+
+Fixed safety rules that hold for every job, whatever its brief says. A brief may add per-job limits; it never loosens these. When a brief and this file differ, the stricter wins. Owner rules that change over time live in the decisions log (`ledger.sh decision`), not here. Cap: 40 lines (`tests/standing_rules.bats`).
+
+1. **Secrets**: never print, save or put secrets on a command line; mask long strings.
+2. **No bypass**: no `--admin` and no branch-protection bypass; never `--auto` by hand.
+3. **Merge gates**: wait for ALL required checks to finish before merging (never merge while any is pending), and post an independent review on the PR first. Merge only through `/address-pr` with `gh pr merge --rebase`.
+4. **Authorization**: merge, push or release only where the owner authorized it in the brief (quoted). With none quoted, ask or stop with `NEEDS INPUT`.
+5. **Delete ban**: never delete with the shell. To delete anything outside git-tracked repo files and outside `/tmp`, run `bash <plugin-dir>/agent-pairing/scripts/trash.sh --label <job> <path>...` (or `mv` the path into `~/.Trash/<YYYYMMDD-HHMMSS>-<label>/` if the script is missing) and list what you moved plus its `TRASH <dir>` line in your report.
+6. **Commit trailer**: use the exact attribution lines from the session's attribution reminder for commit messages and PR bodies.
+7. **Machine load**: before holding or throttling work, read the real load (read-only `uptime`, `memory_pressure`, `vm_stat`); never judge from an assumed memory size or core count.
+8. **No questions, no loops**: you cannot ask the user; if blocked, stop with `NEEDS INPUT: <question>` plus what you did. Do not use Workflow or ScheduleWakeup.
+9. **Other people's repos and accounts**: touch only the repo named in the brief; never touch the owner's own clones; never call Slack tools unless the brief says so.

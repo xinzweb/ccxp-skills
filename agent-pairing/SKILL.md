@@ -135,6 +135,7 @@ right now."
 - `hud-ledger.md` — the persona's "HUD job ledger" procedure (reply tail, context files, job start/finish, parked items, refs)
 - `consent.md` — the persona's "Consent comes before dispatch" detail (authorization list, auto-yes, standing `/address-pr` and CI-failure authorizations)
 - `job-prompt.md` — the persona's "Writing a job prompt" detail (why the prompt stands alone, the own-clone job, agent type and default model)
+- `standing-rules.md` — the fixed safety rules every job follows (secrets, no bypass, merge gates, delete ban, trailer, machine load); a job brief adds one line "Read <abs path> and follow it" and keeps only per-job limits inline
 - `deleting.md` — the persona's "Deleting things" detail (`trash.sh`, the `rm-guard` hook)
 - `concepts.md` — the concept pool and the distill pipeline (decision, persona, skill, script), what to merge or retire; `/distill` runs it
 - `decisions.md` — the agent's decisions log (`ledger.sh decision ...`, `ccxp-decisions.json`/`.md`)
