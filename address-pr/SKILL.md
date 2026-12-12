@@ -104,31 +104,21 @@ The gate (§1) already resolved the owner via `_session/task_claim.sh pr-owner <
 
 **`free` → claim now, same mechanism as `/drive` Phase 1's Claim PR** (this is the one case where `/address-pr` *does* acquire, not just read):
 
-1. `$TASK_ID` is already resolved from §1.5. On a fresh `t<id>-claim` branch off `main`: `bash <skills-root>/_session/task_claim.sh release-others <id>` (free any stale claim this clone holds), then `bash <skills-root>/_session/task_claim.sh acquire <id>`, plus the status-preserve step below.
+1. `$TASK_ID` is already resolved from §1.5. From `main`: `bash <skills-root>/drive/scripts/claim-pr.sh <id>` (branches `t<id>-claim`, `release-others`, `acquire`, status-preserve, commit).
 2. Commit (pure frontmatter change — status + `claimed_by`), push, `gh pr create`, and drive *that* claim PR through this same `/address-pr` loop to merge (it's docs-only, auto-merge-eligible under the status-change tier).
 3. **Conflict on the `claimed_by:` line = you lost the race** — another session claimed the task in the same window. `git checkout main && git pull && git remote prune origin`, re-run `task_claim.sh pr-owner <number>`; it should now read `owned:<other>` — defer per that case.
 4. Once the claim PR merges, `git checkout main && git pull && git remote prune origin`, run `bash <skills-root>/_session/task_claim.sh verify-landed <id> [--repo <hub-owner/repo>]` (bare `acquire` is local-only; branch on the stdout token: only `landed` proceeds), then continue to §2 on the *original* PR you were addressing.
 
-**Status-preserve (both `free` and `new`).** `task_claim.sh acquire` hard-sets `status: In Progress` (`_tc_acquire`'s `none` branch in `_session/task_claim.sh`), so a task already at `Design` (e.g. just recorded by `/iterate`) would be silently demoted in the claim commit. Capture the status first, restore it after:
+**Status-preserve (both `free` and `new`)** is built into `claim-pr.sh`: `task_claim.sh acquire` hard-sets `status: In Progress`, so the script captures the status first and writes it back when it was neither `Open` nor `In Progress` (e.g. `Design` just recorded by `/iterate`), plus a best-effort `status.sh` board mirror.
 
-```bash
-PRE=$(bash <skills-root>/_session/task_claim.sh read <id> | cut -f1)   # before acquire
-bash <skills-root>/_session/task_claim.sh acquire <id>
-if [ -n "$PRE" ] && [ "$PRE" != "Open" ] && [ "$PRE" != "In Progress" ]; then
-  PRE="$PRE" bash -c '. <skills-root>/_session/task_claim.sh; _tc_fm_set "$(_tc_find_file <id>)" status "$PRE"'
-  bash <skills-root>/_session/status.sh <id> "$PRE"   # board mirror, best-effort
-fi
-```
-
-- The frontmatter edit is what matters: it merges to `main` in the claim commit. `status.sh` only mirrors the Project board and never touches the file, so it is not enough alone.
-- This is the stronger form of `/ipm` step 3.4's `acquire` then `status.sh <id> Design` (`ipm/SKILL.md`) — same intent, plus the frontmatter write.
-- `Open` and `In Progress` need no correction (`acquire`'s result is already right).
+- The frontmatter edit is what merges to `main` in the claim commit; `status.sh` alone would not be enough.
+- This is the stronger form of `/ipm` step 3.4's `acquire` then `status.sh <id> Design`.
 
 **`new` → claim directly on the PR's own branch** — unlike `free`, there is **no separate claim-branch/merge round-trip**, because `free`'s procedure above can't work here: `task_claim.sh acquire`'s file lookup (`_tc_find_file`) is a **local filesystem glob**, and a fresh branch cut off `main` does not have a file that exists only on this PR's own (not-yet-merged) branch. Instead:
 
 1. `git fetch && git checkout <the PR's headRefName>` — the **existing** PR branch, not a new one, so the just-added task file is present in the local working tree.
-2. `bash <skills-root>/_session/task_claim.sh release-others <id>` then `bash <skills-root>/_session/task_claim.sh acquire <id>` — now succeeds, since the file is right there on this checked-out branch.
-3. Commit (pure frontmatter change) and push — lands as one more commit on the **same** PR; no separate claim PR.
+2. `bash <skills-root>/drive/scripts/claim-pr.sh <id> --no-branch` (release-others, acquire, status-preserve, commit) — now succeeds, since the file is right there on this checked-out branch.
+3. Push — lands as one more commit on the **same** PR; no separate claim PR.
 4. **Push rejected (non-fast-forward) = you lost the race** — mirrors `free`'s step 3 above: another session saw `new` on this same PR and pushed its own claim commit first. Do **not** force-push. `git fetch && git checkout <branch>` again (picks up their commit) and re-run `task_claim.sh pr-owner <number>` — it re-resolves via the same head-ref path against the *new* head SHA, reads their now-stamped `claimed_by`, and reports `owned:<other>`. Defer per that case.
 5. Otherwise, continue driving this PR through the rest of this loop (§2 onward) as normal — one PR, one push, done.
 

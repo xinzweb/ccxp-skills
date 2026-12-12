@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# claim-pr.sh <task-id> [--status <S>] [--keep <task-id>]... [--no-branch] [--no-commit]
+#                       [--message <msg>]
+# /drive Phase 1 Claim PR mechanics (and /address-pr §1.6 free|new, /ipm step 3.4):
+#   1. branch t<id>-claim off HEAD (skipped when already on it or with --no-branch)
+#   2. task_claim.sh release-others <id>      free every other claim this clone holds
+#   3. PRE=$(task_claim.sh read <id> | cut -f1); task_claim.sh acquire <id>
+#   4. status-preserve: acquire hard-sets In Progress, so a PRE that is neither Open nor
+#      In Progress (Design, Review, Blocked by ..) is written back. --status <S> overrides
+#      this with an explicit target (the /drive "Open -> Design" case).
+#   5. --keep <id> (opt-in, repeatable): revert release-others' edit to that task's file so
+#      a claim that must stay (e.g. one held for the owner) is not dropped by this commit.
+#   6. commit the task-file edits (git add -u on dev/TODO and dev/PARKING); --no-commit stops
+#      before this.
+# Never pushes, never opens a PR, never uses acquire --force or any takeover; judgment (push,
+# gh pr create, /address-pr, verify-landed) stays with the caller.
+# stdout: one line per freed task (released:<id>), kept:<id> per reverted edit, then
+# claimed:<id> status=<final>. Exit 0 ok, 2 usage, 3 not a git repository / no task file,
+# 4 a step failed (acquire refused included: the live claim of another session stands).
+
+set -uo pipefail
+
+usage() { echo "usage: claim-pr.sh <task-id> [--status <S>] [--keep <task-id>]... [--no-branch] [--no-commit] [--message <msg>]" >&2; exit 2; }
+
+id="" status_to="" nobranch=0 nocommit=0 msg="" keep=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --status) [ $# -ge 2 ] || usage; status_to="$2"; shift 2 ;;
+    --keep) [ $# -ge 2 ] || usage; keep+=("$2"); shift 2 ;;
+    --message) [ $# -ge 2 ] || usage; msg="$2"; shift 2 ;;
+    --no-branch) nobranch=1; shift ;;
+    --no-commit) nocommit=1; shift ;;
+    -*) usage ;;
+    *) [ -z "$id" ] || usage; id="$1"; shift ;;
+  esac
+done
+[ -n "$id" ] || usage
+idre='^T[0-9]+(-[0-9]+)?$'
+[[ "$id" =~ $idre ]] || { echo "claim-pr.sh: not a task id: $id" >&2; exit 2; }
+for k in ${keep[@]+"${keep[@]}"}; do [[ "$k" =~ $idre ]] || { echo "claim-pr.sh: not a task id: $k" >&2; exit 2; }; done
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+root="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "claim-pr.sh: not a git repository" >&2; exit 3; }
+cd "$root" || exit 3
+claim="${TASK_CLAIM_SH:-$here/../../_session/task_claim.sh}"
+
+pre="$(bash "$claim" read "$id" 2>/dev/null | cut -f1)"
+
+if [ "$nobranch" -eq 0 ]; then
+  br="$(printf 't%s-claim' "${id#T}")"
+  cur="$(git rev-parse --abbrev-ref HEAD 2>/dev/null)"
+  if [ "$cur" != "$br" ]; then
+    git checkout -q -b "$br" || { echo "claim-pr.sh: cannot create branch $br" >&2; exit 4; }
+  fi
+fi
+
+bash "$claim" release-others "$id" || { echo "claim-pr.sh: release-others failed" >&2; exit 4; }
+bash "$claim" acquire "$id" >&2 || { echo "claim-pr.sh: acquire refused or failed for $id" >&2; exit 4; }
+
+target=""
+if [ -n "$status_to" ]; then
+  target="$status_to"
+elif [ -n "$pre" ] && [ "$pre" != "Open" ] && [ "$pre" != "In Progress" ]; then
+  target="$pre"
+fi
+if [ -n "$target" ]; then
+  (
+    # shellcheck disable=SC1090
+    . "$claim"
+    _tc_fm_set "$(_tc_find_file "$id")" status "$target"
+  ) || { echo "claim-pr.sh: could not set status $target" >&2; exit 4; }
+  bash "$here/../../_session/status.sh" "$id" "$target" >/dev/null 2>&1 || true   # board mirror, best-effort
+fi
+
+for k in ${keep[@]+"${keep[@]}"}; do
+  f="$(ls dev/TODO/"$k"-*.md dev/TODO/"$k".md dev/PARKING/"$k"-*.md dev/PARKING/"$k".md 2>/dev/null | head -1)"
+  [ -n "$f" ] || continue
+  if ! git diff --quiet -- "$f"; then
+    git checkout -- "$f" || { echo "claim-pr.sh: cannot revert $f" >&2; exit 4; }
+    echo "kept:$k"
+  fi
+done
+
+if [ "$nocommit" -eq 0 ]; then
+  [ -n "$msg" ] || msg="chore(todo): claim $id"
+  for d in dev/TODO dev/PARKING; do [ -d "$d" ] && git add -u -- "$d"; done
+  git commit -q -m "$msg" || { echo "claim-pr.sh: commit failed (nothing to commit?)" >&2; exit 4; }
+fi
+
+final="$(bash "$claim" read "$id" 2>/dev/null | cut -f1)"
+echo "claimed:$id status=${final:-?}"
