@@ -145,3 +145,13 @@ merge() { bash "$S" merge-slot "$@"; }
   run merge pointer lawyer
   [ ! -e "$SD/lawyer/ledger.json.lock" ] && [ ! -e "$SD/pointer/ledger.json.lock" ]
 }
+
+@test "a source alias or question_ref that would shadow a live ref of the target is dropped" {
+  jq '.done += [{"ref":"n1","text":"old","context":"","closed_at":"x"}] | .aliases = {"n1":"only-lawyer"} | .threads[1].question_ref = "n1"' "$SD/lawyer/ledger.json" > "$SD/l.n" && mv "$SD/l.n" "$SD/lawyer/ledger.json"
+  jq '.next = (.next | map(select(.ref != "n1")))' "$SD/lawyer/ledger.json" > "$SD/l.n" && mv "$SD/l.n" "$SD/lawyer/ledger.json"
+  run merge lawyer pointer
+  [ "$status" -eq 0 ]
+  P="$SD/pointer/ledger.json"
+  [ "$(jq -r '.aliases | has("n1")' "$P")" = false ]
+  [ "$(jq -r '.threads[] | select(.slug == "only-lawyer") | .question_ref' "$P")" = "" ]
+}

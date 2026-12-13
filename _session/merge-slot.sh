@@ -50,6 +50,7 @@ function ms_merge_jq() { # <from-ledger> <now>
     | ([($L.aliases // {}) | to_entries[] | select(.value as $v | $told | index($v)) | select(.key | startswith("s"))] | sort_by(.key | num("s"))) as $sa
     | ($sa | to_entries | map({old: .value.key, new: ("s" + (($s0 + .key + 1) | tostring)), slug: .value.value})) as $sm
     | ([($L.aliases // {}) | to_entries[] | select(.value as $v | $told | index($v)) | select(.key | startswith("s") | not)]) as $oa
+    | ([($B.next // [])[]? | .ref | strings] + [($B.parked // [])[]? | .id | strings]) as $live
     | def mapref($r): ([$nm[] | select(.old == $r) | .new][0]) // ([$km[] | select(.old == $r) | .new][0]) // $r;
     def tnew($s): [$tm[] | select(.old == $s) | .new][0];
     def alias($old; $new): if $old == $new then . else .aliases = (((.aliases // []) + [$old]) | unique) end;
@@ -57,11 +58,11 @@ function ms_merge_jq() { # <from-ledger> <now>
     ($nm | map(. as $m | $m.row | strip | .ref = $m.new | alias($m.old; $m.new))) as $n1
     | ($km | map(. as $m | $m.row | strip | .id = $m.new | alias($m.old; $m.new))) as $k1
     | ($tm | map(. as $m | $m.row | strip | .slug = $m.new
-        | (if (.question_ref // "") != "" then .question_ref = mapref(.question_ref) else . end)
+        | (if (.question_ref // "") != "" then .question_ref = (mapref(.question_ref) as $q | if $q == .question_ref and ($live | index($q)) != null then "" else $q end) else . end)
         | .links = ((.links // {}) + {jobs: []}))) as $t1
     | (($B.aliases // {}) | keys) as $bk
     | ((($sm | map({key: .new, value: tnew(.slug)}))
-        + ($oa | map({key: mapref(.key), value: tnew(.value)}) | map(select(.key as $k | $bk | index($k) | not))))
+        + ($oa | map({key: mapref(.key), value: tnew(.value), old: .key}) | map(select(.key as $k | ($bk | index($k) | not) and (.key != .old or ($live | index($k) | not)))) | map({key, value})))
        | from_entries) as $al
     | {merged: ($B
         | .running = (.running // []) | .next = ((.next // []) + $n1) | .parked = ((.parked // []) + $k1)

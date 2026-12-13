@@ -361,9 +361,20 @@ function mig_merge_answers() {
   awk -F'\t' 'NF >= 2 && $1 != "" && $2 != "" { if (!($1 in a)) { n++; k[n] = $1 } a[$1] = $2 } END { for (i = 1; i <= n; i++) print k[i] "\t" a[k[i]] }'
 }
 
-# the answers in force: the store, overlaid by what the review file holds (a hand edit wins)
+# the answers in force: the store, overlaid by what the review file holds (a hand edit wins). A review value that is only the row's
+# prefilled default (and not in the store) is no answer: the classifier and the default keep deciding that row.
 function mig_answers() {
-  { [[ -f "$MIG_ANSWERS" ]] && cat "$MIG_ANSWERS"; mig_review_answers; } 2>/dev/null | mig_merge_answers
+  local k v d st=""
+  [[ -f "$MIG_ANSWERS" ]] && st="$(cat "$MIG_ANSWERS" 2>/dev/null)"
+  {
+    printf '%s\n' "$st"
+    while IFS=$'\t' read -r k v; do
+      [[ -n "$k" ]] || continue
+      d="$(printf '%s' "${MIG_PLAN:-}" | awk -F"$MIG_US" -v k="$k" '$1 == k { print $8; exit }')"
+      if [[ "$v" == "$d" ]] && ! printf '%s\n' "$st" | awk -F'\t' -v k="$k" '$1 == k { f = 1 } END { exit !f }'; then continue; fi
+      printf '%s\t%s\n' "$k" "$v"
+    done < <(mig_review_answers)
+  } | mig_merge_answers
 }
 
 function mig_answer_ok() { local v; v="$(printf '%s' "$1" | tr 'A-Z' 'a-z')"; [[ "$v" == skip ]] || [[ "$1" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; }
@@ -455,11 +466,12 @@ function mig_dry_run() {
 # mig_assignments: JSON {key: slot} from every row: an answer wins over the classifier (verbatim; a hub anchor such as pointer is never
 # swapped for a member repo's slot), else the placed slot; skip leaves the row out; sets MIG_MISSING (rows with no slot and no valid answer)
 function mig_assignments() {
-  local ans key kind disp slot _conf _ev _snip a missing=0 lines=""
+  local ans key kind disp slot _conf _ev _snip dflt a missing=0 lines=""
   ans="$(mig_answers)"
-  while IFS=$MIG_US read -r key kind disp slot _conf _ev _snip; do
+  while IFS=$MIG_US read -r key kind disp slot _conf _ev _snip dflt; do
     [[ -n "$key" ]] || continue
     a="$(printf '%s\n' "$ans" | awk -F'\t' -v k="$key" '$1 == k { print $2; exit }')"
+    [[ -n "$a" || -n "$slot" ]] || a="$dflt"   # an unplaced row with no answer takes its owner-answer default (applying confirms it)
     if [[ -n "$a" ]]; then
       if ! mig_answer_ok "$a"; then mig_err "bad answer for $key: '$a' (a label or skip)"; missing=$((missing + 1)); continue; fi
       [[ "$(printf '%s' "$a" | tr 'A-Z' 'a-z')" == skip ]] && continue
