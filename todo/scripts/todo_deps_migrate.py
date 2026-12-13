@@ -352,6 +352,10 @@ def main(argv):
             print("  %s: blocked-by -> cannot edit depends_on (no frontmatter, multi-line flow list or free text); left as is" % a)
             continue
         sp = find_key(work, "blocked-by")
+        for ln in work[sp[0]:sp[1]]:
+            note = re.search(r"(?:^|\s)#(.*)$", ln)
+            if note:
+                print("  %s: note on blocked-by line not carried over:%s" % (a, note.group(1).rstrip("\r")))
         del work[sp[0]:sp[1]]
         docs[a] = work
         dirty.add(a)
