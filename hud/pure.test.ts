@@ -1409,7 +1409,7 @@ test('version: /hud details shows it in the RELEASE section (and `you` in SESSIO
 })
 
 test('details: the LEDGER row shows the absolute ledger.md path, bare (no ~), and only when the helper reports one', async () => {
-  const md = '/Users/me/.claude/ccxp-sessions/ccxp-skills/ledger.md'
+  const md = '/home/dev/.claude/ccxp-sessions/ccxp-skills/ledger.md'
   const led = (extra = {}) => ({ running: [], lifetime_jobs: 1, parked: [], next_job: 2, updated_at: '', ...extra })
   const lines = detail(withHelper({ ledger: led({ md }) }), 160)
   expect(sect(lines, 'LEDGER')).toBe(md)
