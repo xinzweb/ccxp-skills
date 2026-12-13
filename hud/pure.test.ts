@@ -723,7 +723,7 @@ test('AP ON (no duration): elapsed shows without a requested window; idle names 
 
 test('details: sections in order: SESSION, CLONE, AUTOPILOT, WORK (no queue data, no `ci`: no QUEUE or BUILD row)', async () => {
   const lines = detail(fullSnap({ rateUsed: 42 }))
-  expect(lines.map(l => l.slice(0, 9).trim())).toEqual(['SESSION', 'CLONE', 'AUTOPILOT', 'WORK'])
+  expect(lines.map(l => l.slice(0, 9).trim())).toEqual(['SESSION', 'CLONE', 'AUTOPILOT', 'WORK', 'LEDGER'])
   expect(lines[0]).toMatch(/^SESSION {3}context 64% left ▓▓▓▓▓▓░░░░ │ 58% left │ you \d\d:\d\d \(5m ago\)$/)
   expect(lines[1]).toBe('CLONE     acme/widgets @ t20261021-354035-decouple* │ T20261021-354035 Decouple the nightly orchestrator')
   expect(lines[2]).toMatch(/^AUTOPILOT AP on 2\/6h 3 loops ✓2 merged$/)
@@ -1722,7 +1722,7 @@ test('AP stats: the details WORK row keeps the 24h cell in full and, when narrow
 test('details: BUILD (CI first), then CLONE, WORK, QUEUE with the queue on its own row, SESSION first', async () => {
   const q = { total: 44, ready: 30, blocked: 6, epic: 3, claimed: 0 }
   const lines = detail(withHelper({ ...fullSnap().helper, queue: q }), 400, CI)
-  expect(lines.map(l => l.slice(0, 9).trim())).toEqual(['SESSION', 'CLONE', 'BUILD', 'AUTOPILOT', 'WORK', 'QUEUE'])
+  expect(lines.map(l => l.slice(0, 9).trim())).toEqual(['SESSION', 'CLONE', 'BUILD', 'AUTOPILOT', 'WORK', 'LEDGER', 'QUEUE'])
   expect(sect(lines, 'BUILD')).toMatch(/^CI \(nightly\.yml\) ✓ passing \d\d-\d\d \(2h ago\)$/)
   expect(sect(lines, 'CLONE')).toContain('acme/widgets')
   expect(sect(lines, 'AUTOPILOT') + sect(lines, 'WORK')).not.toContain('queue')
