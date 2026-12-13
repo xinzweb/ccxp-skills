@@ -2,7 +2,7 @@
 # _session/session.sh — per-session registry for a profile that runs several Claude Code sessions at once
 # (T20261211-599533; design T20261211-307689 section 1).
 #
-#   session.sh register [--session ID] [--pid N] [--cwd DIR]   add or refresh this session's record (SessionStart hook)
+#   session.sh register [--session ID] [--pid N] [--cwd DIR] [--anchor NAME]   add or refresh this session's record (SessionStart hook)
 #   session.sh touch    [--session ID] [--pid N] [--cwd DIR]   heartbeat last_seen (UserPromptSubmit and Stop hooks)
 #   session.sh whoami   [--session ID] [--cwd DIR] [--json|--field NAME]   resolve this session; exit 1 + no output = none
 #   session.sh list     [--all] [--json]                      live sessions (--all adds dead ones)
@@ -22,6 +22,15 @@
 # Fail-safe (the cwd-repo fallback of whoami, exactly one live session on that repo, still applies): flag on and the caller unresolvable gets the legacy ledger only while no slot folder exists; with slots present it
 # exits 3 with the live labels on stderr (never guesses), or with --fail-open (hooks, HUD) prints <sessions>/.none/ledger.json,
 # a path that is never created by register, which reads as an empty ledger.
+#
+# Session anchor (T20261212-574891; design T20261212-346166 sections 1 and 5): a session is named, not guessed. The label is the
+# anchor: CCXP_ANCHOR (or register --anchor), else the one already bound to this process/session, else the default (the start
+# folder's repo name, else its basename; a hub is its own repo name). Names: letters, digits . _ -, at most 40, not hidden; two
+# anchors with the same bus slug are one anchor. One live session per anchor: a second asking for a held anchor is NOT bound
+# (record `anchor` empty, label unanchored-<pid>, `anchor_status` refused) and register prints a warning naming the free
+# anchors; a child process of the holder joins it (`child_of`). The record also carries `active_repo` (written by /repo switch).
+#   session.sh anchor [NAME]   print this session's anchor, or rename it to a free NAME (moves the slot folder with the ledger
+#                              lock held, keeps the old name in aliases; also binds an unanchored session)
 #
 # Storage: <profile>/ccxp-sessions/<session_id>.json (mode 600, temp file + mv), one owner per file, so a heartbeat needs no
 # lock; only label allocation (register) holds ccxp-sessions/.lock. CCXP_SESSIONS_DIR overrides the directory (tests).
@@ -100,6 +109,57 @@ function session_slot_name() {
   printf '%s' "$n"
 }
 
+# session_valid_anchor <name>: letters, digits, . _ -, first a letter or digit, at most 40 characters
+function session_valid_anchor() { [[ "${1:-}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$ ]]; }
+
+# session_bus_slug <name>: the bus address slug of a name (same rule as _bus/bus.sh bus_slugify)
+function session_bus_slug() {
+  local s; s="$(printf '%s' "${1:-}" | tr '[:upper:]' '[:lower:]' | sed -e 's/[^a-z0-9-]/-/g' -e 's/^-*//' | cut -c1-32)"
+  [[ -n "$s" ]] || s=session
+  printf '%s' "$s"
+}
+
+# session_is_ancestor <pid> <of-pid>: <pid> is a process ancestor of <of-pid> (at most 8 levels)
+function session_is_ancestor() {
+  local anc="$1" p="${2:-}" i=0
+  while [[ "$i" -lt 8 && "$p" =~ ^[0-9]+$ && "$p" -gt 1 ]]; do
+    p="$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')"
+    [[ "$p" == "$anc" ]] && return 0
+    i=$((i + 1))
+  done
+  return 1
+}
+
+# session_anchor_holder <anchor> <exclude-file>: the record file of a live session (other than <exclude-file>) whose label has the
+# same slot name or bus slug as <anchor>; exit 1 when it is free. Prints the file.
+function session_anchor_holder() {
+  local want="$1" skip="${2:-}" wslot wslug f s p ps r l c
+  wslot="$(session_slot_name "$want" || printf '%s' "$want")"; wslug="$(session_bus_slug "$want")"
+  while IFS="$SESSION_US" read -r f s p ps r l c _; do
+    [[ -n "$f" && "$f" != "$skip" ]] || continue
+    session_live "$p" "$ps" || continue
+    if [[ "$(session_slot_name "$l" || printf '%s' "$l")" == "$wslot" || "$(session_bus_slug "$l")" == "$wslug" ]]; then
+      printf '%s' "$f"; return 0
+    fi
+  done < <(session_records)
+  return 1
+}
+
+# session_free_anchors: known anchors (slot folders and dead records' labels) with no live holder, one per line, at most 8
+function session_free_anchors() {
+  local dir d n f s p ps r l c names=""
+  dir="$(session_dir)" || return 0
+  for d in "$dir"/*/; do [[ -d "$d" ]] && { n="$(basename "$d")"; names="$names"$'\n'"$n"; }; done
+  while IFS="$SESSION_US" read -r f s p ps r l c _; do
+    [[ -n "$f" && -n "$l" && "$l" != unanchored-* ]] && names="$names"$'\n'"$l"
+  done < <(session_records)
+  printf '%s\n' "$names" | sed '/^$/d' | sort -u | while read -r n; do
+    session_valid_anchor "$n" || continue
+    session_anchor_holder "$n" >/dev/null && continue
+    printf '%s\n' "$n"
+  done | head -8
+}
+
 # session_isolation_on: the flag file exists
 function session_isolation_on() { local d; d="$(session_dir)" || return 1; [[ -f "$d/.isolation" ]]; }
 
@@ -174,39 +234,60 @@ function session_register() {
 
 function session_register_locked() { # <dir> <sid> <pid> <cwd>
   local dir="$1" sid="$2" pid="$3" cwd="$4"
-  local pstart repo name now ts mine_file="" mine_label="" mine_started="" mine_aliases='[]' mine_session=""
-  local f s p ps r l c used="" label n aliases json slot
+  local pstart repo name now ts mine_file="" mine_started="" mine_aliases='[]' mine_session="" mine_anchor="" mine_active="" mine_pidmatch=0
+  local f s p ps r l c label aliases json slot want holder="" child_of="" status="bound" refused="" ctx_warn=""
   pstart="$(session_pid_start "$pid")"
   repo="$(session_repo "$cwd")"; name="${repo##*/}"
   now="$(session_iso)"; ts="$(date +%s)"
   while IFS="$SESSION_US" read -r f s p ps r l c _; do
     [[ -n "$f" ]] || continue
     if [[ "$s" == "$sid" ]] || { [[ "$p" == "$pid" ]] && session_live "$p" "$ps"; }; then
-      mine_file="$f"; mine_label="$l"; mine_session="$s"
+      mine_file="$f"; mine_session="$s"
+      { [[ "$p" == "$pid" ]] && session_live "$p" "$ps"; } && mine_pidmatch=1
       mine_started="$(jq -r '.started_at // empty' "$f" 2>/dev/null)"
       mine_aliases="$(jq -c '.aliases // []' "$f" 2>/dev/null)" || mine_aliases='[]'
-      continue
+      mine_anchor="$(jq -r '.anchor // empty' "$f" 2>/dev/null)"
+      mine_active="$(jq -r '.active_repo // empty' "$f" 2>/dev/null)"
+      child_of="$(jq -r '.child_of // empty' "$f" 2>/dev/null)"
     fi
-    session_live "$p" "$ps" && used="$used|$(session_slot_name "$l" || printf '%s' "$l")|"
   done < <(session_records)
-  # collisions are checked on the slot (folder) name, so labels that sanitize alike ("we ird", "we_ird") never share a folder
-  label="$mine_label"
-  if [[ -z "$label" || "$used" == *"|$(session_slot_name "$label" || printf '%s' "$label")|"* ]]; then
-    label="$name"; n=1
-    while [[ "$used" == *"|$(session_slot_name "$label" || printf '%s' "$label")|"* ]]; do n=$((n + 1)); label="$name-$n"; done
+  # the anchor: this same process keeps the one it is bound to (a rename must stick); a new process takes CCXP_ANCHOR, else the
+  # bound one, else the default (the start folder's repo name)
+  want=""
+  if [[ "$mine_pidmatch" == 1 && -n "$mine_anchor" ]]; then want="$mine_anchor"
+  elif [[ -n "${SESS_ANCHOR:-${CCXP_ANCHOR:-}}" ]]; then
+    if session_valid_anchor "${SESS_ANCHOR:-${CCXP_ANCHOR:-}}"; then want="${SESS_ANCHOR:-${CCXP_ANCHOR:-}}"
+    else ctx_warn="ccxp session anchor: ignoring invalid CCXP_ANCHOR (letters, digits, . _ - ; at most 40 characters; first a letter or digit)."; fi
   fi
+  if [[ -z "$want" && -n "$mine_anchor" ]]; then want="$mine_anchor"; fi
+  [[ -n "$want" ]] || { want="$name"; [[ -n "$want" ]] || want=session; }   # the default keeps the raw name; slot_name makes the folder safe
+  holder="$(session_anchor_holder "$want" "$mine_file")" || holder=""
+  if [[ -n "$holder" ]]; then
+    local hsid hpid
+    hsid="$(jq -r '.session // empty' "$holder" 2>/dev/null)"; hpid="$(jq -r '.pid // empty' "$holder" 2>/dev/null)"
+    if [[ "$hpid" =~ ^[0-9]+$ ]] && session_is_ancestor "$hpid" "$pid"; then
+      child_of="$hsid"                                  # a nested claude of the holder joins it
+    else
+      refused="$want"; status=refused; label="unanchored-$pid"; want=""
+      ctx_warn="ccxp session anchor: \"$refused\" is held by a live session (pid ${hpid:-?}); this session is UNANCHORED (its ledger is $label). Free anchors: $(session_free_anchors | paste -sd, - | sed 's/,/, /g' | sed 's/^$/none/'). Restart with CCXP_ANCHOR=<free anchor> ccx, or run: session.sh anchor <free name>."
+    fi
+  fi
+  [[ -n "$want" ]] && label="$want"
   aliases="$(jq -cn --argjson a "$mine_aliases" --arg old "$mine_session" --arg sid "$sid" \
     '($a + (if $old != "" then [$old] else [] end)) | map(select(. != $sid)) | unique')" || aliases='[]'
   slot="$(session_slot_name "$label")" || slot=""
   json="$(jq -n --arg session "$sid" --arg label "$label" --arg slot "$slot" --arg repo "$repo" --arg cwd "$cwd" --argjson pid "$pid" \
     --arg ps "$pstart" --arg started "${mine_started:-$now}" --arg now "$now" --argjson ts "$ts" --argjson aliases "$aliases" \
-    '{schema: 1, session: $session, label: $label, slot: $slot, repo: $repo, cwd: $cwd, pid: $pid, pid_start: $ps, started_at: $started,
-      last_seen: $now, last_seen_ts: $ts, aliases: $aliases}')" || return 0
+    --arg anchor "$want" --arg astatus "$status" --arg refused "$refused" --arg active "$mine_active" --arg child "$child_of" \
+    '{schema: 1, session: $session, label: $label, slot: $slot, anchor: $anchor, anchor_status: $astatus, active_repo: $active,
+      repo: $repo, cwd: $cwd, pid: $pid, pid_start: $ps, started_at: $started, last_seen: $now, last_seen_ts: $ts, aliases: $aliases}
+     + (if $refused != "" then {refused_anchor: $refused} else {} end) + (if $child != "" then {child_of: $child} else {} end)')" || return 0
   session_write "$dir/$sid.json" "$json" || return 0
   [[ -n "$mine_file" && "$mine_file" != "$dir/$sid.json" ]] && rm -f "$mine_file"
   # flag on: the session's slot folder exists from its first register on (flag off: no new folders)
   [[ -n "$slot" && -f "$dir/.isolation" ]] && { ( umask 077; mkdir -p "$dir/$slot" ) 2>/dev/null; chmod 700 "$dir/$slot" 2>/dev/null; }
   session_sweep 7 >/dev/null
+  [[ -z "$ctx_warn" ]] || printf '%s\n' "$ctx_warn"
   return 0
 }
 
@@ -312,6 +393,49 @@ function session_ledger_file() {
   return 3
 }
 
+# session_anchor [NAME]: print this session's anchor, or move it to NAME (a free, valid anchor). The slot folder moves with the ledger
+# lock held; the old name joins aliases so CCXP_SESSION=<old name> keeps resolving. Exit 1 unresolved, 2 invalid, 3 held or folder clash.
+function session_anchor() {
+  local new="${1:-}" f dir old oslot nslot lock tmp json sid rc=0
+  command -v jq >/dev/null 2>&1 || return 1
+  dir="$(session_dir)" || return 1
+  f="$(session_whoami)" || { echo "session.sh anchor: cannot resolve this session" >&2; return 1; }
+  if [[ -z "$new" ]]; then jq -r '.anchor // empty' "$f"; return 0; fi
+  session_valid_anchor "$new" || { echo "session.sh anchor: invalid name (letters, digits, . _ - ; at most 40 characters; first a letter or digit)" >&2; return 2; }
+  old="$(jq -r '.anchor // empty' "$f")"; sid="$(jq -r '.session // empty' "$f")"
+  [[ "$old" == "$new" ]] && { printf '%s\n' "$new"; return 0; }
+  oslot="$(jq -r '.slot // .label // empty' "$f")"; nslot="$(session_slot_name "$new")" || return 2
+  lock_acquire "$dir/.lock" 10 50 0.02 || { echo "session.sh anchor: could not lock the registry" >&2; return 1; }
+  if session_anchor_holder "$new" "$f" >/dev/null; then
+    lock_release "$dir/.lock"
+    echo "session.sh anchor: \"$new\" is held by a live session. Free anchors: $(session_free_anchors | paste -sd, - | sed 's/,/, /g')" >&2; return 3
+  fi
+  if [[ -n "$oslot" && "$oslot" != "$nslot" && -d "$dir/$oslot" ]]; then
+    lock="$dir/$oslot/ledger.json.lock"
+    if [[ -e "$dir/$nslot" ]]; then
+      # adopt an existing (dead) anchor folder only when this session's own folder holds nothing
+      if ! rmdir "$dir/$oslot" 2>/dev/null; then
+        lock_release "$dir/.lock"
+        echo "session.sh anchor: folder \"$nslot\" already exists and \"$oslot\" is not empty; pick another name or move the rows first (ledger.sh move)" >&2; return 3
+      fi
+    else
+      lock_acquire "$lock" 60 100 0.1 || { lock_release "$dir/.lock"; echo "session.sh anchor: could not lock the ledger" >&2; return 1; }
+      mv "$dir/$oslot" "$dir/$nslot" 2>/dev/null || rc=1
+      rm -f "$dir/$nslot/ledger.json.lock"
+      [[ "$rc" == 0 ]] || { lock_release "$dir/.lock"; echo "session.sh anchor: could not move the slot folder" >&2; return 1; }
+    fi
+  elif [[ -f "$dir/.isolation" ]]; then
+    ( umask 077; mkdir -p "$dir/$nslot" ) 2>/dev/null
+  fi
+  json="$(jq --arg a "$new" --arg slot "$nslot" --arg now "$(session_iso)" --argjson ts "$(date +%s)" \
+    '.aliases = (((.aliases // []) + [.label]) | map(select(. != $a and . != "")) | unique)
+     | .anchor = $a | .anchor_status = "bound" | .label = $a | .slot = $slot | del(.refused_anchor) | .last_seen = $now | .last_seen_ts = $ts' "$f")" || { lock_release "$dir/.lock"; return 1; }
+  session_write "$f" "$json" || rc=1
+  lock_release "$dir/.lock"
+  [[ "$rc" == 0 ]] && printf '%s\n' "$new"
+  return "$rc"
+}
+
 function session_list() { # [--all] [--json]
   local all=0 json=0 f p ps out="[]" rec live
   while [[ $# -gt 0 ]]; do case "$1" in --all) all=1 ;; --json) json=1 ;; esac; shift; done
@@ -346,7 +470,7 @@ function session_primary() {
 
 function session_main() {
   local cmd="${1:-}"; shift || true
-  SESS_ID=""; SESS_PID=""; SESS_CWD=""
+  SESS_ID=""; SESS_PID=""; SESS_CWD=""; SESS_ANCHOR=""
   local fmt="" field="" days=7 rest=() hook=0 failopen=0
   while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -356,6 +480,7 @@ function session_main() {
       --json) fmt=json; rest+=(--json) ;;
       --field) field="${2:-}"; shift ;;
       --days) days="${2:-7}"; shift ;;
+      --anchor) SESS_ANCHOR="${2:-}"; shift ;;
       --hook) hook=1 ;;
       --fail-open) failopen=1 ;;
       *) rest+=("$1") ;;
@@ -370,6 +495,7 @@ function session_main() {
       f="$(session_whoami)" || return 1
       if [[ "$fmt" == json ]]; then cat "$f"
       else jq -r --arg k "${field:-label}" '.[$k] // empty | tostring' "$f"; fi ;;
+    anchor) session_anchor "${rest[0]:-}" ;;
     is-primary) session_primary ;;
     slot|ledger-file)
       if [[ "$hook" == 1 && -z "$SESS_ID" ]]; then
@@ -389,7 +515,7 @@ function session_main() {
       lock_acquire "$dir/.lock" 10 50 0.02 || return 0
       session_sweep "$days"; echo
       lock_release "$dir/.lock" ;;
-    *) echo "usage: session.sh register|touch|whoami|is-primary|list|sweep|slot|ledger-file|isolation|migrate-isolation [options]" >&2; return 2 ;;
+    *) echo "usage: session.sh register|touch|whoami|anchor|is-primary|list|sweep|slot|ledger-file|isolation|migrate-isolation [options]" >&2; return 2 ;;
   esac
 }
 

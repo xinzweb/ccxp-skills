@@ -51,12 +51,12 @@ flag_on() { mkdir -p "$REG"; : > "$REG/.isolation"; }
   [ "$status" -eq 0 ]
 }
 
-@test "two live sessions on one repo get separate slots (-2)" {
+@test "two live sessions on one repo get separate slots (named anchors)" {
   flag_on
-  reg s1 "$P1" alpha; reg s2 "$P2" alpha
-  [ -d "$REG/alpha" ]; [ -d "$REG/alpha-2" ]
+  reg s1 "$P1" alpha; CCXP_ANCHOR=alpha-two reg s2 "$P2" alpha
+  [ -d "$REG/alpha" ]; [ -d "$REG/alpha-two" ]
   run bash "$S" ledger-file --session s1; [ "$output" = "$REG/alpha/ledger.json" ]
-  run bash "$S" ledger-file --session s2; [ "$output" = "$REG/alpha-2/ledger.json" ]
+  run bash "$S" ledger-file --session s2; [ "$output" = "$REG/alpha-two/ledger.json" ]
 }
 
 @test "slot resolves by CCXP_SESSION (label, id) and by session id; CCXP_LEDGER_FILE wins" {
@@ -115,8 +115,8 @@ flag_on() { mkdir -p "$REG"; : > "$REG/.isolation"; }
   reg s1 "$P1" "we ird"
   [ -d "$REG/we_ird" ]
   [ "$(jq -r .slot "$REG/s1.json")" = we_ird ]
-  # a second live label that sanitizes to the same folder name gets its own slot
-  reg s2 "$P2" "we_ird"
+  # a second live label that sanitizes to the same folder name is refused the anchor and gets its own unanchored slot
+  reg s2 "$P2" "we_ird" >/dev/null
   [ "$(jq -r .slot "$REG/s2.json")" != we_ird ]
   [ -d "$REG/$(jq -r .slot "$REG/s2.json")" ]
   # a leading dot is stripped, never a hidden or parent folder
