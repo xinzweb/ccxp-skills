@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Rewrite legacy `blocks:` lines into `depends_on` entries (T20261125-366351), and move
 `needs:` entries into `depends_on` (d101: one field for task ids and external conditions;
-`status: Blocked by person:/ext:` forms land there too, T20261211-215356). Do not run this
+`status: Blocked by person:/ext:` forms land there too, T20261211-215356), and the legacy plain
+`blocked-by:` frontmatter key moves there as well (T20261213-342026: task ids and person:/ext:
+forms, de-duplicated, key removed; any other text stays and is reported). Do not run this
 on live task files until the gate step (T20261211-351336) reads external depends_on entries,
 or a migrated task stops being gated.
 
@@ -325,6 +327,38 @@ def main(argv):
         print("  %s: needs [%s] -> depends_on" % (a, ", ".join(items)))
     print("SUMMARY-NEEDS files=%d moved=%d cannot=%d%s" % (
         nstats["files"], nstats["moved"], nstats["cannot"], " (nothing written)" if dry else ""))
+    # --- fourth pass: legacy plain `blocked-by:` frontmatter key -> depends_on (T20261213-342026) ---
+    kstats = dict(files=0, moved=0, kept=0)
+    print("%s: blocked-by key -> depends_on" % ("DRY RUN" if dry else "MIGRATE"))
+    for a in sorted(files):
+        lines = load(a)
+        span = find_key(lines, "blocked-by")
+        if span is None:
+            continue
+        items = members(lines, span, "blocked-by")
+        if not items:
+            del lines[span[0]:span[1]]  # bare/empty key: nothing to carry
+            dirty.add(a)
+            continue
+        kstats["files"] += 1
+        odd = [x for x in items if not re.fullmatch(ID.pattern + r"|person:[\w.-]+|ext:.+", x)]
+        if odd or a in items:
+            kstats["kept"] += 1
+            print("  %s: blocked-by key holds %s, not a task id or person:/ext: form; left as is" % (a, ("itself" if a in items else "'%s'" % odd[0])))
+            continue
+        work = list(lines)
+        if any(add_dep(work, n) == "cannot" for n in items):
+            kstats["kept"] += 1
+            print("  %s: blocked-by -> cannot edit depends_on (no frontmatter, multi-line flow list or free text); left as is" % a)
+            continue
+        sp = find_key(work, "blocked-by")
+        del work[sp[0]:sp[1]]
+        docs[a] = work
+        dirty.add(a)
+        kstats["moved"] += 1
+        print("  %s: blocked-by [%s] -> depends_on" % (a, ", ".join(items)))
+    print("SUMMARY-BLOCKED-BY-KEY files=%d moved=%d kept=%d%s" % (
+        kstats["files"], kstats["moved"], kstats["kept"], " (nothing written)" if dry else ""))
     if not dry:
         for i in sorted(dirty):
             with open(files[i], "w", encoding="utf-8", newline="") as f:

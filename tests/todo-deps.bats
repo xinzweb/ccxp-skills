@@ -449,3 +449,35 @@ mk() { # id status extra-frontmatter-lines
   run bash "$SCRIPT" leaf T20269999-000001 --dir "$BOARD"; [ "$status" -eq 1 ]
   run bash "$SCRIPT" leaf --dir "$BOARD"; [ "$status" -eq 2 ]
 }
+
+@test "migrate: legacy blocked-by key moves into depends_on, de-duplicated, key removed, idempotent (T20261213-342026)" {
+  bb T20260101-000001 'Open' 'blocked-by: [T20260101-000002, T20260101-000003]\ndepends_on: [T20260101-000002]'
+  bb T20260101-000002 'Open' 'blocked-by: T20260101-000003'
+  bb T20260101-000003 'Open' 'blocked-by: [person:bob, ext:vendor reply]'
+  run bash "$SCRIPT" migrate --dir "$BOARD"
+  [ "$status" -eq 0 ]
+  grep -q '^depends_on: \[T20260101-000002, T20260101-000003\]$' "$BOARD/T20260101-000001-x.md"
+  grep -q '^depends_on: \[T20260101-000003\]$' "$BOARD/T20260101-000002-x.md"
+  grep -q '^depends_on: \[person:bob, ext:vendor reply\]$' "$BOARD/T20260101-000003-x.md"
+  ! grep -q '^blocked-by:' "$BOARD"/*.md
+  [[ "$output" == *"SUMMARY-BLOCKED-BY-KEY files=3 moved=3 kept=0"* ]]
+  after="$(cat "$BOARD"/*.md | cksum)"
+  run bash "$SCRIPT" migrate --dir "$BOARD"
+  [ "$status" -eq 0 ]
+  [ "$after" = "$(cat "$BOARD"/*.md | cksum)" ]
+  [[ "$output" == *"SUMMARY-BLOCKED-BY-KEY files=0 moved=0 kept=0"* ]]
+}
+
+@test "migrate: blocked-by key with free text is reported and kept; --dry-run writes nothing" {
+  bb T20260101-000001 'Open' 'blocked-by: waiting on the vendor'
+  bb T20260101-000002 'Open' 'blocked-by: [T20260101-000001]'
+  before="$(cat "$BOARD"/*.md | cksum)"
+  run bash "$SCRIPT" migrate --dry-run --dir "$BOARD"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"T20260101-000001: blocked-by key holds 'waiting on the vendor'"* ]]
+  [[ "$output" == *"SUMMARY-BLOCKED-BY-KEY files=2 moved=1 kept=1"*"(nothing written)"* ]]
+  [ "$before" = "$(cat "$BOARD"/*.md | cksum)" ]
+  run bash "$SCRIPT" migrate --dir "$BOARD"
+  grep -q '^blocked-by: waiting on the vendor$' "$BOARD/T20260101-000001-x.md"
+  grep -q '^depends_on: \[T20260101-000001\]$' "$BOARD/T20260101-000002-x.md"
+}
