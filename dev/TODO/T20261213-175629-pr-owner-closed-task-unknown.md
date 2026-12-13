@@ -1,8 +1,11 @@
 ---
-status: Open
+status: Design
 estimation: 1
 source: owner request, job #1096, 2026-12-13
 type: bug
+claimed_by: cc1-07446173:0df45b6c0298b42f
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261213-175629: pr-owner returns unknown for own PR whose task is already journaled
