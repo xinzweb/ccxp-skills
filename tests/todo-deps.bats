@@ -453,9 +453,10 @@ mk() { # id status extra-frontmatter-lines
 @test "migrate: legacy blocked-by key moves into depends_on, de-duplicated, key removed, idempotent (T20261213-342026)" {
   bb T20260101-000001 'Open' 'blocked-by: [T20260101-000002, T20260101-000003]\ndepends_on: [T20260101-000002]'
   bb T20260101-000002 'Open' 'blocked-by: T20260101-000003'
-  bb T20260101-000003 'Open' 'blocked-by: [person:bob, ext:vendor reply]'
+  bb T20260101-000003 'Open' 'blocked-by: [person:bob, ext:vendor reply] # waits on bob'
   run bash "$SCRIPT" migrate --dir "$BOARD"
   [ "$status" -eq 0 ]
+  [[ "$output" == *"T20260101-000003: note on blocked-by line not carried over: waits on bob"* ]]
   grep -q '^depends_on: \[T20260101-000002, T20260101-000003\]$' "$BOARD/T20260101-000001-x.md"
   grep -q '^depends_on: \[T20260101-000003\]$' "$BOARD/T20260101-000002-x.md"
   grep -q '^depends_on: \[person:bob, ext:vendor reply\]$' "$BOARD/T20260101-000003-x.md"
