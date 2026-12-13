@@ -1,12 +1,12 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: owner /migrate dry run 2026-12-12 (job #1079)
 related: T20261212-346166, T20261212-295227
 description: The session-isolation /migrate classifier leaves rows starting with "xinzweb/ccxp-skills" unplaced; they should place to ccxp-skills
 type: bug
-claimed_by: cc1-9f320372:d30b5d43a755102e
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-12-07
 ---
 
@@ -24,3 +24,16 @@ scheduled: 2026-12-07
 ## Notes
 
 - Do not drive this as a standalone fix: the anchor design (T20261212-346166, sub-task "migrate rework") rewrites the classifier to sort by anchor and hub membership. Fold this fix and its bats case into that rework; if the rework slips, drive this task alone (est 1).
+
+## Closed (2026-12-12)
+
+- Shipped in the T20261212-481207 fix PR (see git log). `mig_load_registry` now fills a blank registry slug from the repo's git `origin` (`owner/name`), so a row opening `xinzweb/ccxp-skills: ...` places to `ccxp-skills` through the existing slug test. Name test and every other placement rule are unchanged.
+- Cause confirmed: the name test excludes a preceding `/`, and the registry record carried no slug.
+- Verified: new bats case in `tests/session_migrate_isolation.bats` fails on the old script and passes on the fix; the whole file passes (19 tests).
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): yes, red on old script then green
+- Verification (`ccxp-skills:verification-before-completion`): yes
+- Diagnosing bugs: no
+- Receiving code review: see PR

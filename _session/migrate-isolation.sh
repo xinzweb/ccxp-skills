@@ -64,6 +64,23 @@ function mig_load_registry() {
   MIG_REG="$(jq -r '(.repos // [])[] | select(type == "object" and (.path | type) == "string")
     | (.path | rtrimstr("/")) as $p
     | [$p, ((.name | strings // "") | if . == "" then ($p | split("/") | last) else . end), (.slug | strings // "")] | @tsv' "$MIG_REPOS" 2>/dev/null)" || MIG_REG=""
+  mig_fill_slugs
+}
+
+# A record without a slug gets the owner/name of its git origin, so a row that opens with the owner/repo slug names the repo
+# (the name test alone cannot match: the owner's "/" precedes the name). No origin, or one that is not owner/name: stays blank.
+function mig_fill_slugs() {
+  local out="" path name slug url
+  while IFS=$'\t' read -r path name slug; do
+    [[ -n "$path" ]] || continue
+    if [[ -z "$slug" && -d "$path" ]]; then
+      url="$(git -C "$path" config --get remote.origin.url 2>/dev/null || true)"
+      url="${url%/}"; url="${url%.git}"
+      [[ "$url" =~ [:/]([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)$ ]] && slug="${BASH_REMATCH[1]}"
+    fi
+    out+="$path"$'\t'"$name"$'\t'"$slug"$'\n'
+  done <<<"$MIG_REG"
+  MIG_REG="${out%$'\n'}"
 }
 
 # mig_norm_repo <value>: the slot label a repo name or owner/name slug stands for
