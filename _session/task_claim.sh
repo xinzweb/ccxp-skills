@@ -1039,6 +1039,18 @@ _tc_pr_own_on_closed_task() {
   [ -n "$me" ] && [ -n "$author" ] && [ "$me" = "$author" ]
 }
 
+_tc_task_is_closed() {
+  # $1 task-id -> 0 only when the task's file is in the journal dir on `main`.
+  # Fail closed toward "not closed" (1) on any API failure: the caller then
+  # takes the pre-existing head-ref path, unchanged.
+  local id="$1" repo jd names
+  repo="$(_session_gh repo view --json nameWithOwner --jq '.nameWithOwner' 2>/dev/null || true)"
+  [ -n "$repo" ] || return 1
+  jd="$(_tc_journal_dir)"
+  names="$(_session_gh api "/repos/$repo/contents/$jd?ref=main" --jq '.[].name' 2>/dev/null)" || return 1
+  printf '%s\n' "$names" | grep -qE -- "-${id}(-.*)?\.md$"
+}
+
 _tc_pr_owner() {
   # $1 pr → "mine" | "free" | "new" | "owned:<by>" | "untracked" | "unknown".
   # Derive PR ownership from the claim on the task the PR implements. The task's
@@ -1066,7 +1078,10 @@ _tc_pr_owner() {
     if _tc_pr_has_cross_repo_task_link "$pr"; then
       printf 'unknown\n'; return 0
     fi
-    if ! loc="$(_tc_resolve_task_location_head "$pr" "$id")"; then
+    # T20261213-112469: a task journaled on `main` is closed; the head branch's
+    # TODO copy is a stale pre-close snapshot whose claimed_by must never be
+    # read. The head fallback is only for tasks genuinely absent from `main`.
+    if _tc_task_is_closed "$id" || ! loc="$(_tc_resolve_task_location_head "$pr" "$id")"; then
       # A closed task's file lives in the journal: a docs-only journal amendment
       # has no claim to defer to (T20261207-165038); anything else stays unknown.
       if _tc_pr_is_journal_amendment "$pr" "$id" || _tc_pr_own_on_closed_task "$pr" "$id"; then printf 'untracked\n'; else printf 'unknown\n'; fi
