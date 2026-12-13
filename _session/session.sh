@@ -562,6 +562,7 @@ function session_main() {
       [[ "${rest[0]:-status}" == status ]] || { echo "usage: session.sh isolation status" >&2; return 2; }
       session_isolation_on ;;
     migrate-isolation) bash "$_SESSION_HERE/migrate-isolation.sh" "${rest[@]+"${rest[@]}"}" ;;
+    merge-slot) bash "$_SESSION_HERE/merge-slot.sh" "${rest[@]+"${rest[@]}"}" ;;
     list) session_list "${rest[@]+"${rest[@]}"}" ;;
     sweep)
       local dir; dir="$(session_dir)" || return 0
@@ -569,7 +570,7 @@ function session_main() {
       lock_acquire "$dir/.lock" 10 50 0.02 || return 0
       session_sweep "$days"; echo
       lock_release "$dir/.lock" ;;
-    *) echo "usage: session.sh register|touch|whoami|anchor|active-repo|is-primary|list|sweep|slot|ledger-file|isolation|migrate-isolation [options]" >&2; return 2 ;;
+    *) echo "usage: session.sh register|touch|whoami|anchor|active-repo|is-primary|list|sweep|slot|ledger-file|isolation|migrate-isolation|merge-slot [options]" >&2; return 2 ;;
   esac
 }
 

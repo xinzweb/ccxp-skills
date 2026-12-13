@@ -26,7 +26,7 @@ For each id: `bash <skills-root>/migrate/scripts/migrate.sh dry-run <id>` and sh
 
 ### 3. Ask only the judgment items
 
-`bash <skills-root>/migrate/scripts/migrate.sh questions <id>` prints `<key><TAB><prompt>` per open item (empty = none). Ask the owner each one, with your recommendation; for session isolation the answer is a slot label (a repo name) or `skip`. Record it with `migrate.sh answer <id> <key> <value>`. Never edit the unit's review file by hand and never guess an answer.
+`bash <skills-root>/migrate/scripts/migrate.sh questions <id>` prints `<key><TAB><prompt>` per open item (empty = none). Ask the owner each one, with your recommendation; for session isolation the answer is a slot label (a repo name) or `skip`. Record it with `migrate.sh answer <id> <key> <value>`. Never edit the unit's review file by hand and never guess an answer. A recorded answer is kept verbatim: it stays through later `dry-run`/`questions` runs and wins over the classifier at `apply`, even for a row the classifier would place elsewhere (T20261213-256493).
 
 ### 4. Apply, verify
 
