@@ -428,3 +428,59 @@ J
   CCXP_MIGRATE_ANCHORS="only-this" CCXP_SESSION=home-admin run mig --dry-run
   grep -Eq '^next +n2 +pointer ' <<<"$output"
 }
+
+# ---- T20261213-426486: owner/repo text rows with no registry record; hub file read from origin (job #1103) ----
+
+@test "a row opening with an owner/repo slug places to a known anchor even when no registry record names that repo (T20261213-426486)" {
+  anchor_fixture
+  # the registry has no ccxp-skills record at all (the owner's profile case): only the baked-in known anchor remains
+  jq '.repos |= map(select(.name != "ccxp-skills"))' "$CCXP_REPOS_FILE" > "$CCXP_REPOS_FILE.n" && mv "$CCXP_REPOS_FILE.n" "$CCXP_REPOS_FILE"
+  jq '.next += [{"ref":"n20","text":"xinzweb/ccxp-skills T20261125-288322 (migrate own blocks: to depends_on)","context":"","added_at":"2026-12-01T00:00:00Z"},
+                {"ref":"n21","text":"xinzweb/unknown-repo do a thing","context":"","added_at":"2026-12-01T00:00:00Z"},
+                {"ref":"n22","text":"ask xinzweb/ccxp-skills about it","context":"","added_at":"2026-12-01T00:00:00Z"},
+                {"ref":"n23","text":"src/ccxp-skills-tool tidy","context":"","added_at":"2026-12-01T00:00:00Z"},
+                {"ref":"n24","text":"xinzweb/ccxp-skills: release notes","context":"","repo":"xinzweb/ccxp-skills","added_at":"2026-12-01T00:00:00Z"}]
+      | .done += [{"ref":"n175","text":"xinzweb/ccxp-skills T20261125-288322 shipped","context":"","closed_at":"2026-11-01T00:00:00Z"}]' \
+    "$CCXP_LEDGER_FILE" > "$CCXP_LEDGER_FILE.n" && mv "$CCXP_LEDGER_FILE.n" "$CCXP_LEDGER_FILE"
+  run mig --dry-run
+  [ "$status" -eq 0 ]
+  grep -Eq '^next +n20 +ccxp-skills ' <<<"$output"
+  grep -Eq '^done +n175 +ccxp-skills ' <<<"$output"
+  grep -Eq '^next +n24 +ccxp-skills ' <<<"$output"
+  # only a leading owner/name whose name is a known anchor places: others still need an answer
+  grep -Eq '^next +n21 +UNPLACED' <<<"$output"
+  grep -Eq '^next +n22 +UNPLACED' <<<"$output"
+  grep -Eq '^next +n23 +UNPLACED' <<<"$output"
+  # rows that placed before still place the same way
+  grep -Eq '^next +n1 +pointer ' <<<"$output"
+  grep -Eq '^next +n2 +reachy-mini ' <<<"$output"
+}
+
+@test "the leading owner/repo fallback follows CCXP_MIGRATE_ANCHORS (no known anchor, no placement)" {
+  anchor_fixture
+  jq '.repos |= map(select(.name != "ccxp-skills"))' "$CCXP_REPOS_FILE" > "$CCXP_REPOS_FILE.n" && mv "$CCXP_REPOS_FILE.n" "$CCXP_REPOS_FILE"
+  jq '.next += [{"ref":"n20","text":"xinzweb/ccxp-skills T20261125-288322 (x)","context":"","added_at":"2026-12-01T00:00:00Z"}]' "$CCXP_LEDGER_FILE" > "$CCXP_LEDGER_FILE.n" && mv "$CCXP_LEDGER_FILE.n" "$CCXP_LEDGER_FILE"
+  CCXP_MIGRATE_ANCHORS="only-this" run mig --dry-run
+  grep -Eq '^next +n20 +UNPLACED' <<<"$output"
+}
+
+@test "hub members come from the clone's origin/main dev/HUB.md when the working tree lacks the file, read only (T20261213-426486)" {
+  anchor_fixture
+  # pointer is a git repo whose origin/main has dev/HUB.md; the working tree (a lagging shared clone) does not
+  git -C "$WS/pointer" init -q -b main
+  git -C "$WS/pointer" -c user.email=t@t -c user.name=t add dev/HUB.md
+  git -C "$WS/pointer" -c user.email=t@t -c user.name=t commit -q -m hub
+  git -C "$WS/pointer" update-ref refs/remotes/origin/main HEAD
+  git -C "$WS/pointer" -c user.email=t@t -c user.name=t rm -q dev/HUB.md
+  git -C "$WS/pointer" -c user.email=t@t -c user.name=t commit -q -m "working tree lags"
+  [ ! -e "$WS/pointer/dev/HUB.md" ]
+  HEAD_BEFORE="$(git -C "$WS/pointer" rev-parse HEAD)"
+  run mig --dry-run
+  [ "$status" -eq 0 ]
+  grep -Eq '^next +n1 +pointer ' <<<"$output"
+  grep -Eq '^next +n2 +reachy-mini ' <<<"$output"
+  # nothing in the clone changed
+  [ "$(git -C "$WS/pointer" rev-parse HEAD)" = "$HEAD_BEFORE" ]
+  [ ! -e "$WS/pointer/dev/HUB.md" ]
+  [ -z "$(git -C "$WS/pointer" status --porcelain)" ]
+}

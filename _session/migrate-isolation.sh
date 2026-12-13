@@ -20,10 +20,11 @@
 #      question, linked tasks, PRs and briefing. Looked for: dev/TODO|JOURNAL/T<id> files of a registered repo (ccxp-repos.json),
 #      repo paths, owner/repo slugs (incl. PR and issue URLs), repo names, and repo-relative file paths that exist in exactly one repo.
 #      One repo named: placed (high when two kinds of source agree, else medium). Two repos, or none: unplaced.
+#      None named, but the row text opens with owner/name and name is a known anchor (T20261213-426486): placed to that anchor (medium).
 #   3. a running row with a thread inherits the thread's slot when it has no evidence of its own (medium)
 #   4. anchors (T20261212-344514; design T20261212-346166 sections 2 and 8): the repo that evidence names maps to the anchor that
 #    covers it: a live or known anchor named like the repo wins (exact name beats membership, so reachy-mini stays out of a hub
-#    that lists it); else the hub anchor whose dev/HUB.md `## Members` lists the repo (read only, no fetch, a missing or unreadable
+#    that lists it); else the hub anchor whose dev/HUB.md `## Members` lists the repo (read from the clone's origin/<default> ref, never the lagging working tree unless there is no origin ref; read only, no fetch, a missing or unreadable
 #    HUB.md means no members); else the current anchor (CCXP_SESSION), else the repo's own name (no session context to ask).
 #    Owner-answer defaults (d98) are pre-filled in the review file's `slot:` for the rows they match, so the owner confirms by
 #    applying or edits them first: Synx-Data-Labs repos and k3 skip, personal and Mac rows pointer, n185 reachy-mini.
@@ -177,6 +178,8 @@ function mig_classify_repo() {
     srcs="$(printf '%s\n' "$lines" | awk -F'\t' -v l="$labels" '$1 == l { split($2, a, ":"); s[a[1]] = 1 } END { c = 0; for (k in s) c++; print c }')"
     CL_SLOT="$(session_slot_name "$labels")"; CL_CONF=medium; [[ "${srcs:-1}" -ge 2 ]] && CL_CONF=high
     CL_EV="$(printf '%s\n' "$lines" | awk -F'\t' '$1 != "" { print $2 }' | sort -u | head -3 | paste -sd';' - | sed 's/;/; /g')"
+  elif [[ "$n" == 0 ]] && lab="$(mig_text_anchor "$5")"; then
+    CL_SLOT="$(session_slot_name "$lab")"; CL_CONF=medium; CL_EV="text: opens with owner/$lab, a known anchor"
   elif [[ "$n" -gt 1 ]]; then
     CL_EV="conflict: "
     while IFS= read -r l; do
@@ -189,6 +192,19 @@ function mig_classify_repo() {
 
 function mig_lc() { printf '%s' "$1" | tr 'A-Z' 'a-z'; }
 
+# mig_text_anchor <text>: when a row opens with an owner/name slug whose name is a known anchor, print that anchor.
+# Covers a repo no registry record names (a profile whose ccxp-repos.json lacks it); the registry tests above come first.
+function mig_text_anchor() {
+  local o n a
+  [[ "$1" =~ ^[[:space:]]*([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)([^A-Za-z0-9_./-]|$) ]] || return 1
+  o="${BASH_REMATCH[1]}"; n="${BASH_REMATCH[2]}"
+  case "$o" in dev|http|https|www|src|docs|tests|scripts) return 1 ;; esac
+  while IFS= read -r a; do
+    [[ -n "$a" && "$(mig_lc "$a")" == "$(mig_lc "$n")" ]] && { printf '%s' "$a"; return 0; }
+  done <<<"$MIG_KNOWN"
+  return 1
+}
+
 # mig_load_anchors: MIG_KNOWN (slot folders, registry record labels, baked defaults) and MIG_HUBS (members of every registered
 # repo that has a dev/HUB.md, via todo-hub.sh's parser; read only, a failure means no members)
 function mig_load_anchors() {
@@ -200,7 +216,7 @@ function mig_load_anchors() {
   done < <(session_records 2>/dev/null)
   for l in ${CCXP_MIGRATE_ANCHORS:-$MIG_KNOWN_ANCHORS_DEFAULT}; do MIG_KNOWN+="$l"$'\n'; done
   while IFS=$'\t' read -r path name slug; do
-    [[ -n "$path" && -f "$path/dev/HUB.md" ]] || continue
+    [[ -n "$path" ]] || continue   # hub-source reads origin/<default>:dev/HUB.md (working tree only without an origin ref); no HUB.md = no members
     while IFS= read -r m; do
       [[ -n "$m" ]] || continue
       MIG_HUBS+="$(session_slot_name "$name")"$'\t'"$(mig_lc "$m")"$'\n'
