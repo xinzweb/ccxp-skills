@@ -658,3 +658,29 @@ info() { local a="$1"; shift; CLAUDE_CONFIG_DIR="$P/prof-$a" bash "$BUS" info "$
   [ "$status" -eq 7 ]
   [[ "$output" == *"$HOME/.claude-work"* ]]
 }
+
+# ---- address from the session anchor (T20261212-190407) -------------------------------------------------
+
+@test "address: <profile>/<anchor> from the registry; unknown anchor rejected with nothing written; same-slug anchors refused" {
+  mkdir -p "$BATS_TEST_TMPDIR/cwd-a"
+  sleep 300 >/dev/null 2>&1 3>&- & PA=$!
+  sleep 300 >/dev/null 2>&1 3>&- & PB=$!
+  sleep 300 >/dev/null 2>&1 3>&- & PC=$!
+  reg() { # <pid> <session id> <anchor>
+    printf '{"session_id":"%s","cwd":"%s","hook_event_name":"UserPromptSubmit"}' "$2" "$BATS_TEST_TMPDIR/cwd-a" \
+      | CCXP_ANCHOR="$3" CCXP_BUS_SESSION_PID="$1" CLAUDE_CONFIG_DIR="$P/prof-home" bash "$BUS" deliver --register
+  }
+  reg "$PA" s-a Foo_Bar >/dev/null
+  reg "$PB" s-b other.name >/dev/null
+  reg "$PC" s-c foo-bar >/dev/null      # same bus slug as Foo_Bar: the registry refuses it
+  kill "$PA" "$PB" "$PC" 2>/dev/null || true
+  [ "$(jq -r '.home.sessions | keys | join(",")' "$CCXP_BUS_ROOT/agents.json")" = "foo-bar,other-name,unanchored-$PC" ]
+  # a note to a known anchor is queued under it; to an unknown anchor it is rejected and nothing is written
+  run as work send --to home/other-name "hi"
+  [ "$status" -eq 0 ]
+  [ -s "$CCXP_BUS_ROOT/inbox/home.other-name.jsonl" ]
+  run as work send --to home/nope "hi"
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"unknown recipient"* ]]
+  [ ! -e "$CCXP_BUS_ROOT/inbox/home.nope.jsonl" ]
+}
