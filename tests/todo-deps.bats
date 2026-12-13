@@ -517,3 +517,11 @@ mk() { # id status extra-frontmatter-lines
   run bash "$SCRIPT" migrate --prune-missing --dir "$BOARD"
   [ "$after" = "$(cat "$BOARD"/*.md | cksum)" ]
 }
+
+@test "migrate --prune-missing prints every line of a multi-line blocks entry it removes" {
+  printf -- '---\nstatus: Open\nestimation: 1\nblocks:\n  - waits on vendor\n  - human review\n---\n\n# T20260101-000001: t\n' > "$BOARD/T20260101-000001-x.md"
+  run bash "$SCRIPT" migrate --prune-missing --dir "$BOARD"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"pruned: blocks: | - waits on vendor | - human review"* ]]
+  ! grep -q '^blocks:' "$BOARD/T20260101-000001-x.md"
+}

@@ -216,7 +216,7 @@ def main(argv):
             continue
         stats["files"] += 1
         keep = []
-        shown = lines[span[0]].rstrip("\r")
+        shown = " | ".join(l.rstrip("\r").strip() for l in lines[span[0]:span[1]])  # the whole entry, multi-line lists included
         if not ids_of(lines, span):
             if not prune:
                 unres["kept"] += 1
