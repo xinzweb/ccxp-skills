@@ -105,7 +105,7 @@ flag_on() { mkdir -p "$REG"; : > "$REG/.isolation"; }
 @test "a child process of the holder joins the anchor instead of being refused" {
   CCXP_ANCHOR=pointer reg s1 "$P1" alpha
   # a nested claude: the holder pid is its ancestor (the test shell's own pid chain is faked with the holder = this shell)
-  jq --argjson me "$$" '.pid = $me' "$REG/s1.json" > "$REG/s1.tmp" && mv "$REG/s1.tmp" "$REG/s1.json"
+  jq --argjson me "$$" --arg ps "$(ps -o lstart= -p $$ | sed -e 's/^ *//' -e 's/ *$//' -e 's/  */ /g')" '.pid = $me | .pid_start = $ps' "$REG/s1.json" > "$REG/s1.tmp" && mv "$REG/s1.tmp" "$REG/s1.json"
   run bash -c 'bash "$0" register --session s2 --pid $$ --cwd "$1" --anchor pointer </dev/null' "$S" "$(ws alpha)"
   [ -z "$output" ]
   [ "$(field s2 anchor)" = pointer ]; [ "$(field s2 child_of)" = s1 ]
@@ -141,4 +141,27 @@ flag_on() { mkdir -p "$REG"; : > "$REG/.isolation"; }
   reg s1 "$P1" alpha
   run bash "$REPO_ROOT/session/scripts/anchor.sh" --session s1; [ "$output" = alpha ]
   run bash "$REPO_ROOT/session/scripts/anchor.sh" gamma --session s1; [ "$output" = gamma ]
+}
+
+@test "a renamed session's old name never shadows a live session that took that name" {
+  reg s1 "$P1" alpha
+  bash "$S" anchor gamma --session s1 >/dev/null
+  CCXP_ANCHOR=alpha reg s9 "$P2" plain-dir
+  CCXP_SESSION=alpha run bash "$S" whoami --field session; [ "$output" = s9 ]
+}
+
+@test "a child cannot rename the shared anchor; renaming the parent moves the child's record too" {
+  CCXP_ANCHOR=pointer reg s1 "$P1" alpha
+  jq --argjson me "$$" --arg ps "$(ps -o lstart= -p $$ | sed -e 's/^ *//' -e 's/ *$//' -e 's/  */ /g')" '.pid = $me | .pid_start = $ps' "$REG/s1.json" > "$REG/s1.tmp" && mv "$REG/s1.tmp" "$REG/s1.json"
+  run bash -c 'bash "$0" register --session s2 --pid $$ --cwd "$1" --anchor pointer </dev/null' "$S" "$(ws alpha)"
+  run bash "$S" anchor other --session s2; [ "$status" -eq 3 ]
+  run bash "$S" anchor renamed --session s1; [ "$status" -eq 0 ]
+  [ "$(field s2 anchor)" = renamed ]; [ "$(field s2 label)" = renamed ]
+}
+
+@test "an explicit --anchor beats the bound anchor of the same process; a stale child_of is dropped" {
+  reg s1 "$P1" alpha
+  run bash "$S" register --session s1 --pid "$P1" --cwd "$(ws alpha)" --anchor explicit </dev/null
+  [ "$(field s1 anchor)" = explicit ]
+  [ "$(field s1 child_of)" = null ]
 }

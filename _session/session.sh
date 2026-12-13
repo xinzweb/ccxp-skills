@@ -254,7 +254,8 @@ function session_register_locked() { # <dir> <sid> <pid> <cwd>
   # the anchor: this same process keeps the one it is bound to (a rename must stick); a new process takes CCXP_ANCHOR, else the
   # bound one, else the default (the start folder's repo name)
   want=""
-  if [[ "$mine_pidmatch" == 1 && -n "$mine_anchor" ]]; then want="$mine_anchor"
+  if [[ -n "${SESS_ANCHOR:-}" ]] && session_valid_anchor "$SESS_ANCHOR"; then want="$SESS_ANCHOR"   # an explicit --anchor always wins
+  elif [[ "$mine_pidmatch" == 1 && -n "$mine_anchor" ]]; then want="$mine_anchor"
   elif [[ -n "${SESS_ANCHOR:-${CCXP_ANCHOR:-}}" ]]; then
     if session_valid_anchor "${SESS_ANCHOR:-${CCXP_ANCHOR:-}}"; then want="${SESS_ANCHOR:-${CCXP_ANCHOR:-}}"
     else ctx_warn="ccxp session anchor: ignoring invalid CCXP_ANCHOR (letters, digits, . _ - ; at most 40 characters; first a letter or digit)."; fi
@@ -262,6 +263,7 @@ function session_register_locked() { # <dir> <sid> <pid> <cwd>
   if [[ -z "$want" && -n "$mine_anchor" ]]; then want="$mine_anchor"; fi
   [[ -n "$want" ]] || { want="$name"; [[ -n "$want" ]] || want=session; }   # the default keeps the raw name; slot_name makes the folder safe
   holder="$(session_anchor_holder "$want" "$mine_file")" || holder=""
+  [[ -n "$holder" ]] || child_of=""   # a stale child_of from an earlier record never survives once nothing holds the anchor
   if [[ -n "$holder" ]]; then
     local hsid hpid
     hsid="$(jq -r '.session // empty' "$holder" 2>/dev/null)"; hpid="$(jq -r '.pid // empty' "$holder" 2>/dev/null)"
@@ -309,8 +311,11 @@ function session_touch() {
   [[ -n "$pid" ]] || { session_pid_alive "$cur" && pid="$cur"; }
   [[ -n "$pid" ]] || pid="$PPID"
   if [[ -f "$f" && "$cur" == "$pid" ]]; then
-    json="$(jq --arg now "$(session_iso)" --argjson ts "$(date +%s)" '.last_seen = $now | .last_seen_ts = $ts' "$f" 2>/dev/null)" || return 0
-    [[ -n "$json" ]] && session_write "$f" "$json"
+    # under the registry lock (bounded wait, then skip this heartbeat) so a concurrent rename is never overwritten
+    lock_acquire "$dir/.lock" 10 5 0.02 || return 0
+    json="$(jq --arg now "$(session_iso)" --argjson ts "$(date +%s)" '.last_seen = $now | .last_seen_ts = $ts' "$f" 2>/dev/null)" || { lock_release "$dir/.lock"; return 0; }
+    [[ -n "$json" && -f "$f" ]] && session_write "$f" "$json"
+    lock_release "$dir/.lock"
     return 0
   fi
   # not registered yet (session started before the plugin update) or resumed under a new process: register
@@ -318,20 +323,22 @@ function session_touch() {
   return 0
 }
 
-# session_find <key>: the record file whose session, alias or label equals <key>
+# session_find <key>: the record file whose session id equals <key>, else the live record with that label, else one whose aliases
+# hold it (a renamed session's old name must not shadow a live session that has since taken that name as its label)
 function session_find() {
   local key="$1" dir f s p ps r l c
   dir="$(session_dir)" || return 1
   [[ -n "$key" ]] || return 1
   while IFS="$SESSION_US" read -r f s p ps r l c _; do
-    [[ -n "$f" ]] || continue
-    if [[ "$s" == "$key" ]] || jq -e --arg k "$key" '(.aliases // []) | index($k) != null' "$f" >/dev/null 2>&1; then
-      printf '%s' "$f"; return 0
-    fi
+    [[ -n "$f" && "$s" == "$key" ]] && { printf '%s' "$f"; return 0; }
   done < <(session_records)
   while IFS="$SESSION_US" read -r f s p ps r l c _; do
     [[ -n "$f" ]] || continue
     [[ "$l" == "$key" ]] && session_live "$p" "$ps" && { printf '%s' "$f"; return 0; }
+  done < <(session_records)
+  while IFS="$SESSION_US" read -r f s p ps r l c _; do
+    [[ -n "$f" ]] || continue
+    jq -e --arg k "$key" '(.aliases // []) | index($k) != null' "$f" >/dev/null 2>&1 && { printf '%s' "$f"; return 0; }
   done < <(session_records)
   return 1
 }
@@ -404,15 +411,17 @@ function session_anchor() {
   session_valid_anchor "$new" || { echo "session.sh anchor: invalid name (letters, digits, . _ - ; at most 40 characters; first a letter or digit)" >&2; return 2; }
   old="$(jq -r '.anchor // empty' "$f")"; sid="$(jq -r '.session // empty' "$f")"
   [[ "$old" == "$new" ]] && { printf '%s\n' "$new"; return 0; }
+  [[ -z "$(jq -r '.child_of // empty' "$f")" ]] || { echo "session.sh anchor: this session joined another session's anchor (a nested claude); rename it from the parent session" >&2; return 3; }
   oslot="$(jq -r '.slot // .label // empty' "$f")"; nslot="$(session_slot_name "$new")" || return 2
   lock_acquire "$dir/.lock" 10 50 0.02 || { echo "session.sh anchor: could not lock the registry" >&2; return 1; }
+  f="$(session_whoami)" || { lock_release "$dir/.lock"; echo "session.sh anchor: cannot resolve this session" >&2; return 1; }   # re-read under the lock
   if session_anchor_holder "$new" "$f" >/dev/null; then
     lock_release "$dir/.lock"
     echo "session.sh anchor: \"$new\" is held by a live session. Free anchors: $(session_free_anchors | paste -sd, - | sed 's/,/, /g')" >&2; return 3
   fi
   if [[ -n "$oslot" && "$oslot" != "$nslot" && -d "$dir/$oslot" ]]; then
     lock="$dir/$oslot/ledger.json.lock"
-    if [[ -e "$dir/$nslot" ]]; then
+    if [[ -e "$dir/$nslot" && "$(printf '%s' "$oslot" | tr '[:upper:]' '[:lower:]')" != "$(printf '%s' "$nslot" | tr '[:upper:]' '[:lower:]')" ]]; then
       # adopt an existing (dead) anchor folder only when this session's own folder holds nothing
       if ! rmdir "$dir/$oslot" 2>/dev/null; then
         lock_release "$dir/.lock"
@@ -420,7 +429,9 @@ function session_anchor() {
       fi
     else
       lock_acquire "$lock" 60 100 0.1 || { lock_release "$dir/.lock"; echo "session.sh anchor: could not lock the ledger" >&2; return 1; }
-      mv "$dir/$oslot" "$dir/$nslot" 2>/dev/null || rc=1
+      if [[ "$(printf '%s' "$oslot" | tr '[:upper:]' '[:lower:]')" == "$(printf '%s' "$nslot" | tr '[:upper:]' '[:lower:]')" ]]; then
+        mv "$dir/$oslot" "$dir/.rename.$$" 2>/dev/null && mv "$dir/.rename.$$" "$dir/$nslot" 2>/dev/null || rc=1   # case-only change on a case-insensitive disk
+      else mv "$dir/$oslot" "$dir/$nslot" 2>/dev/null || rc=1; fi
       rm -f "$dir/$nslot/ledger.json.lock"
       [[ "$rc" == 0 ]] || { lock_release "$dir/.lock"; echo "session.sh anchor: could not move the slot folder" >&2; return 1; }
     fi
@@ -431,6 +442,13 @@ function session_anchor() {
     '.aliases = (((.aliases // []) + [.label]) | map(select(. != $a and . != "")) | unique)
      | .anchor = $a | .anchor_status = "bound" | .label = $a | .slot = $slot | del(.refused_anchor) | .last_seen = $now | .last_seen_ts = $ts' "$f")" || { lock_release "$dir/.lock"; return 1; }
   session_write "$f" "$json" || rc=1
+  # records of nested children share the holder's label and slot: follow the rename
+  local cf
+  for cf in "$dir"/*.json; do
+    [[ -f "$cf" && "$cf" != "$f" ]] || continue
+    jq -e --arg s "$sid" '.child_of == $s' "$cf" >/dev/null 2>&1 || continue
+    session_write "$cf" "$(jq --arg a "$new" --arg slot "$nslot" '.anchor = $a | .label = $a | .slot = $slot' "$cf")" || true
+  done
   lock_release "$dir/.lock"
   [[ "$rc" == 0 ]] && printf '%s\n' "$new"
   return "$rc"
