@@ -44,14 +44,14 @@ flag_on() { mkdir -p "$REG"; : > "$REG/.isolation"; }
 }
 
 @test "invalid anchor names are ignored with a warning and fall back to the default" {
-  for bad in ".hidden" "-lead" "has space" "a/b" "$(printf 'x%.0s' $(seq 1 41))"; do
+  for bad in ".hidden" "-lead" "has space" "a/b" "Upper" "snake_case" "dot.ted" "$(printf 'x%.0s' $(seq 1 33))"; do
     rm -f "$REG"/*.json
     CCXP_ANCHOR="$bad" run reg s1 "$P1" alpha
     [[ "$output" == *"ignoring invalid CCXP_ANCHOR"* ]]
     [ "$(field s1 anchor)" = alpha ]
   done
-  CCXP_ANCHOR="$(printf 'x%.0s' $(seq 1 40))" run reg s9 "$P2" alpha
-  [ "$(field s9 anchor)" = "$(printf 'x%.0s' $(seq 1 40))" ]
+  CCXP_ANCHOR="$(printf 'x%.0s' $(seq 1 32))" run reg s9 "$P2" alpha
+  [ "$(field s9 anchor)" = "$(printf 'x%.0s' $(seq 1 32))" ]
 }
 
 @test "held anchor: the second session is refused, told the free anchors, and runs unanchored" {
@@ -76,9 +76,11 @@ flag_on() { mkdir -p "$REG"; : > "$REG/.isolation"; }
   [ "$(ls -d "$REG"/*/ | wc -l | tr -d ' ')" = 1 ]
 }
 
-@test "two anchors with the same bus slug are one anchor: the second is refused" {
-  CCXP_ANCHOR=Pointer reg s1 "$P1" alpha
-  CCXP_ANCHOR=pointer run reg s2 "$P2" alpha
+@test "a default anchor from a mixed-case repo name is the bus-safe key; the same key is one anchor and the second is refused" {
+  mkdir -p "$(ws Pointer_X)"
+  reg s1 "$P1" Pointer_X
+  [ "$(field s1 anchor)" = pointer-x ]; [ "$(field s1 slot)" = pointer-x ]
+  CCXP_ANCHOR=pointer-x run reg s2 "$P2" alpha
   [[ "$output" == *"is held"* ]]
   [ "$(field s2 anchor_status)" = refused ]
 }

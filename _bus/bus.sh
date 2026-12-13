@@ -2,14 +2,16 @@
 # _bus/bus.sh — same-machine mailbox between Claude Code sessions on different profiles
 # (T20261123-352398; spec: dev/docs/cross-account-bus-spec.md). Sourceable; runs only when executed.
 #
-#   init --name N [--label L]         write <profile>/ccxp-bus/config.json (turns the bus on for this profile)
+#   init --name N [--label L]         write <profile>/ccxp-bus/config.json (turns the bus on for this profile; on a profile that already has another name this is a rename)
+#   name [NEW]                        print this profile's name, or rename it to NEW (config, registry entry and mailboxes carried over; exit 7 when another profile uses NEW)
+#   whoami [--json]                   this session's address "<profile>/<session>" and its ledger slot (session = anchor = slot folder = address slug)
 #   send --to A [--reply-to ID] TEXT  append one note to A's inbox ("-" reads TEXT from stdin)
 #   deliver [--register] [--event E]  hook: print unread notes as hook JSON (silent when none / unconfigured)
 #   watch                             async hook: wait for a note, print it on stderr, exit 2 (wakes the session)
 #   status [--json]                   one line "bus N · sender" when notes are unread, else nothing (lock-free)
 #   info [--json]                     read-only profile summary (always JSON): setup, name, owner, name clash, sent/received counts, other agents (counts only, never note text)
 #   read [--thread ID]                history (inbox + archives) for this agent, wrapped like a delivery
-#   prune [--days N]                  delete archives older than N days (default retention_days, else 14)
+#   prune [--days N] [--registry]     delete archives older than N days (default retention_days, else 14); --registry also drops stale registrations (see bus_prune_registry)
 # Exit: 0 ok / nothing to do, 2 usage, 3 unknown recipient or not configured, 4 mailbox full, 5 unsafe bus, 6 lock timeout, 7 init name already used by another profile.
 # Hooks (deliver, watch, status) never fail loudly: any problem is a silent exit 0.
 #
@@ -266,14 +268,32 @@ function bus_resolve_session() {
 # (refused, BUS_OUT_WARN set, nothing written), 2 error. The registry already refuses a second live session on one anchor
 # (or on an anchor with the same bus slug); this is the bus's own guard, with no silent "-2" (T20261212-190407).
 function bus_claim_session() {
-  local root="$1" n="$2" sess="$3" pid="$4" slug="$5" started="$6" lock="$1/lock/agents.lock" mine ent epid label pfid tmp
+  local root="$1" n="$2" sess="$3" pid="$4" slug="$5" started="$6" lock="$1/lock/agents.lock" mine ent epid label pfid tmp kind f dst
   bus_init_tree "$root" || return 2
   lock_acquire "$lock" "${BUS_LOCK_MAX_AGE:-10}" 100 0.01 || return 2
   [[ -f "$root/agents.json" ]] || ( umask 077; printf '{}\n' > "$root/agents.json" )
   # the same session (or the same process after /clear or /resume) keeps its slug
   mine="$(jq -r --arg n "$n" --arg s "$sess" --argjson p "${pid:-0}" \
     '(.[$n].sessions // {}) | to_entries | map(select(.value.session == $s or .value.pid == $p)) | .[0].key // empty' "$root/agents.json" 2>/dev/null)"
-  if [[ -n "$mine" ]]; then slug="$mine"
+  if [[ -n "$mine" && "$mine" != "$slug" ]]; then
+    # the session's anchor was renamed (/session anchor): its bus slug follows, so the address stays equal to the anchor and the
+    # ledger slot (T20261213-359208). The mailbox and cursor move with it; a held new slug keeps the old one (nothing is lost).
+    ent="$(jq -c --arg n "$n" --arg s "$slug" '.[$n].sessions[$s] // empty' "$root/agents.json" 2>/dev/null)"
+    if [[ -n "$ent" ]] && bus_pid_alive "$(jq -r '.pid // empty' <<<"$ent")"; then slug="$mine"
+    else
+      tmp="$(umask 077; mktemp "$root/lock/agents.XXXXXX")" || { lock_release "$lock"; return 2; }
+      if jq --arg n "$n" --arg o "$mine" --arg s "$slug" '.[$n].sessions[$s] = (.[$n].sessions[$o] | . + {renamed_from: $o}) | del(.[$n].sessions[$o])' "$root/agents.json" > "$tmp" 2>/dev/null; then
+        chmod 600 "$tmp"; mv -f "$tmp" "$root/agents.json"
+        for kind in inbox cursor; do
+          for f in "$root/$kind/$n.$mine".jsonl "$root/$kind/$n.$mine".json; do
+            [[ -f "$f" && ! -L "$f" ]] || continue
+            dst="$root/$kind/$n.$slug.${f##*.}"
+            [[ -s "$dst" ]] || mv -f "$f" "$dst"
+          done
+        done
+      else rm -f "$tmp"; slug="$mine"; fi
+    fi
+  elif [[ -n "$mine" ]]; then slug="$mine"
   else
     # one anchor, one live session: a slug held by another live session is refused, never renamed to "-2" (T20261212-190407)
     ent="$(jq -c --arg n "$n" --arg s "$slug" '.[$n].sessions[$s] // empty' "$root/agents.json" 2>/dev/null)"
@@ -466,29 +486,118 @@ function bus_take_commit() { # <root> <name>
 
 # ---- commands --------------------------------------------------------------------------------------------
 
-function bus_usage() { sed -n '2,12p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2; return 2; }
+function bus_usage() { sed -n '2,15p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2; return 2; }
 
 # bus_name_clash <name> -> prints "<profile dir>" and returns 0 when ANOTHER profile's bus config already uses <name>.
 # Scans the profile dirs a machine normally has (~/.claude, ~/.claude-*, and the same under this profile's parent dir)
 # plus CCXP_BUS_PROFILE_DIRS (colon-separated). Never reads a note; only config.json "name". A dir that is this profile is skipped.
-function bus_name_clash() {
-  local n="$1" own d other par cands=() extra=() IFS_SAVE="$IFS"
-  own="$(cd "${CCXP_PROFILE_DIR:-/nonexistent}" 2>/dev/null && pwd -P)" || own=""
+function bus_profile_dirs() {
+  local d par cands=() extra=() IFS_SAVE="$IFS"
   par="${CCXP_PROFILE_DIR%/*}"
   for d in "${HOME:-}"/.claude "${HOME:-}"/.claude-* "$par"/.claude "$par"/.claude-*; do cands+=("$d"); done # profile-dir-ok: scanning OTHER profiles
   IFS=: read -r -a extra <<<"${CCXP_BUS_PROFILE_DIRS:-}"; IFS="$IFS_SAVE"
   for d in ${extra[@]+"${extra[@]}"}; do [[ -n "$d" ]] && cands+=("$d"); done # profile-dir-ok: scanning OTHER profiles
-  for d in "${cands[@]}"; do
-    [[ -f "$d/ccxp-bus/config.json" ]] || continue
+  for d in "${cands[@]}"; do [[ -f "$d/ccxp-bus/config.json" ]] && printf '%s\n' "$d"; done
+  return 0
+}
+
+function bus_name_clash() {
+  local n="$1" own d other
+  own="$(cd "${CCXP_PROFILE_DIR:-/nonexistent}" 2>/dev/null && pwd -P)" || own=""
+  while IFS= read -r d; do
     [[ "$(cd "$d" 2>/dev/null && pwd -P)" == "$own" ]] && continue
     other="$(jq -r '.name // empty' "$d/ccxp-bus/config.json" 2>/dev/null)"
     if [[ "$other" == "$n" ]]; then printf '%s' "$d"; return 0; fi
-  done
+  done < <(bus_profile_dirs)
   return 1
 }
 
+# bus_known_profiles: the names of the real profiles on this machine (every scanned config's name, this profile's included), one per line.
+function bus_known_profiles() {
+  local d
+  while IFS= read -r d; do jq -r '.name // empty' "$d/ccxp-bus/config.json" 2>/dev/null; done < <(bus_profile_dirs)
+  bus_name 2>/dev/null; echo
+  return 0
+}
+
+# bus_known_anchors: the session names this profile really has: the slot folders and the record labels of its session registry
+# (bus slugs of them), one per line. Read-only.
+function bus_known_anchors() {
+  local dir="${CCXP_SESSIONS_DIR:-${CCXP_PROFILE_DIR:-}/ccxp-sessions}" d f l
+  [[ -d "$dir" ]] || return 0
+  for d in "$dir"/*/; do [[ -d "$d" ]] && bus_slugify "$(basename "$d")" && echo; done
+  for f in "$dir"/*.json; do
+    [[ -f "$f" ]] || continue
+    l="$(jq -r '(.label // empty), (.aliases // [])[]' "$f" 2>/dev/null)"
+    while IFS= read -r l; do [[ -n "$l" && "$l" != unanchored-* ]] && { bus_slugify "$l"; echo; }; done <<<"$l"
+  done
+  return 0
+}
+
+# bus_write_cfg <file> <name> <label>: atomic (temp file + mv), so a reader never sees a half-written config.
+function bus_write_cfg() {
+  local cfg="$1" tmp
+  mkdir -p "$(dirname "$cfg")" || return 1
+  tmp="$(umask 077; mktemp "$(dirname "$cfg")/.config.XXXXXX")" || return 1
+  if jq -n --arg n "$2" --arg l "${3:-}" '{name: $n} + (if $l != "" then {label: $l} else {} end)' > "$tmp"; then mv -f "$tmp" "$cfg"; else rm -f "$tmp"; return 1; fi
+}
+
+# bus_rename_registry <root> <old> <new>: carry this profile's registry entry and mailboxes from <old> to <new> (T20261213-359208).
+# Exit 0 done (or nothing to carry), 7 <new> is registered by another LIVE profile, 2 lock or write error. A mailbox that already
+# has notes under <new> is left where it is (warning on stderr): nothing is ever overwritten or merged blindly.
+function bus_rename_registry() {
+  local root="$1" old="$2" new="$3" lock="$1/lock/agents.lock" pfid tmp epf f key nk kind dst
+  [[ -d "$root" ]] || return 0
+  bus_init_tree "$root" || return 2
+  lock_acquire "$lock" "${BUS_LOCK_MAX_AGE:-10}" 100 0.01 || return 2
+  pfid="$(bus_profile_id)"
+  if [[ -f "$root/agents.json" ]]; then
+    epf="$(jq -r --arg n "$new" '.[$n].profile_id // empty' "$root/agents.json" 2>/dev/null)"
+    if [[ -n "$epf" && "$epf" != "$pfid" ]] && bus_entry_alive "$root" "$new"; then lock_release "$lock"; return 7; fi
+    tmp="$(umask 077; mktemp "$root/lock/agents.XXXXXX")" || { lock_release "$lock"; return 2; }
+    if jq --arg o "$old" --arg n "$new" 'if has($o) then .[$n] = ((.[$n] // {}) * .[$o]) | del(.[$o]) else . end' "$root/agents.json" > "$tmp" 2>/dev/null
+    then chmod 600 "$tmp"; mv -f "$tmp" "$root/agents.json"; else rm -f "$tmp"; lock_release "$lock"; return 2; fi
+  fi
+  for kind in inbox cursor watch; do
+    for f in "$root/$kind/$old".jsonl "$root/$kind/$old".json "$root/$kind/$old".pid "$root/$kind/$old".*.jsonl "$root/$kind/$old".*.json "$root/$kind/$old".*.pid; do
+      [[ -f "$f" && ! -L "$f" ]] || continue
+      key="${f##*/}"; nk="$new${key#"$old"}"; dst="$root/$kind/$nk"
+      if [[ -s "$dst" ]]; then echo "bus: kept $f (the mailbox $nk already holds notes)" >&2; continue; fi
+      mv -f "$f" "$dst"
+    done
+  done
+  lock_release "$lock"
+  return 0
+}
+
+# bus_cmd_name [NEW]: print this profile's name, or rename it (config + registry + mailboxes).
+function bus_cmd_name() {
+  local new="${1:-}" cfg old label clash rc
+  [[ $# -le 1 ]] || { bus_usage; return 2; }
+  [[ -n "${CCXP_PROFILE_DIR:-}" ]] || { echo "bus: no profile directory" >&2; return 2; }
+  cfg="$(bus_cfg)"
+  if [[ -z "$new" ]]; then
+    [[ -f "$cfg" ]] || { echo "bus: not configured for this profile (run: bus.sh init --name <name>)" >&2; return 3; }
+    bus_name || { echo "bus: the config has no valid name" >&2; return 3; }; echo; return 0
+  fi
+  bus_valid_name "$new" || { echo "bus: the name must be 1-32 chars of a-z 0-9 - (never an email or account name)" >&2; return 2; }
+  [[ -f "$cfg" ]] || { echo "bus: not configured for this profile (run: bus.sh init --name $new)" >&2; return 3; }
+  old="$(jq -r '.name // empty' "$cfg" 2>/dev/null)"; label="$(jq -r '.label // empty' "$cfg" 2>/dev/null)"
+  [[ "$old" != "$new" ]] || { echo "bus: profile is already '$new'"; return 0; }
+  if clash="$(bus_name_clash "$new")"; then
+    echo "bus: name '$new' is already used by another profile ($clash/ccxp-bus/config.json); pick a different name" >&2
+    return 7
+  fi
+  if [[ -n "$old" ]] && bus_valid_name "$old"; then
+    bus_rename_registry "$(bus_root)" "$old" "$new"; rc=$?
+    [[ "$rc" -eq 0 ]] || { echo "bus: '$new' is registered by another live profile; nothing changed" >&2; return "$rc"; }
+  fi
+  bus_write_cfg "$cfg" "$new" "$label" || return 1
+  echo "bus: profile renamed '${old:-?}' -> '$new'; sessions already running keep the old name until they restart"
+}
+
 function bus_cmd_init() {
-  local name="" label="" cfg clash
+  local name="" label="" cfg clash old rc
   while [[ $# -gt 0 ]]; do
     case "$1" in --name|--label) [[ $# -ge 2 ]] || { bus_usage; return 2; }; if [[ "$1" == --name ]]; then name="$2"; else label="$2"; fi; shift 2 ;; *) bus_usage; return 2 ;; esac
   done
@@ -499,8 +608,15 @@ function bus_cmd_init() {
     return 7
   fi
   cfg="$(bus_cfg)"; mkdir -p "$(dirname "$cfg")"
-  jq -n --arg n "$name" --arg l "$label" '{name: $n} + (if $l != "" then {label: $l} else {} end)' > "$cfg" || return 1
+  # a profile that already has another name is renamed, not forked: the registry entry and mailboxes follow (T20261213-359208)
+  old="$(jq -r '.name // empty' "$cfg" 2>/dev/null)"
   bus_init_tree "$(bus_root)" || return 5
+  if [[ -n "$old" && "$old" != "$name" ]] && bus_valid_name "$old"; then
+    bus_rename_registry "$(bus_root)" "$old" "$name"; rc=$?
+    [[ "$rc" -eq 0 ]] || { echo "bus: '$name' is registered by another live profile; nothing changed" >&2; return "$rc"; }
+    [[ -n "$label" ]] || label="$(jq -r '.label // empty' "$cfg" 2>/dev/null)"
+  fi
+  bus_write_cfg "$cfg" "$name" "$label" || return 1
   echo "bus: profile is agent '$name' ($cfg)"
 }
 
@@ -779,7 +895,7 @@ function bus_cmd_status() {
 BUS_INFO_FILES=${BUS_INFO_FILES:-20}  # archives read at most
 function bus_cmd_info() {
   local files root me inbox ent st unread from days since cutoff cap f date arch="" trunc=0 na counts sid owner clash alive pfid epf label prof others
-  local slug="" prim="" sess="[]" sl spid live
+  local slug="" prim="" sess="[]" sl spid live known stale anchors hidden=0
   bus_configured || return 0
   command -v jq >/dev/null 2>&1 || return 0
   me="$(bus_name)" || return 0; root="$(bus_root)"; inbox="$root/inbox/$me.jsonl"
@@ -827,22 +943,52 @@ function bus_cmd_info() {
   else owner=live; fi
   # this profile's sessions: address label, whether the process is alive, which one is this session, which one reads the bare name
   prim="$(bus_primary_slug "$root" "$me")"
+  anchors="$(bus_known_anchors)"
   while IFS=$'\t' read -r sl spid; do
     [[ -n "$sl" ]] || continue
     live=false; bus_pid_alive "$spid" && live=true
+    if [[ "$live" == false && "$sl" != "$slug" ]] && ! grep -qxF -- "$sl" <<<"$anchors"; then hidden=$((hidden + 1)); continue; fi # a dead entry that is no anchor of this profile
     sess="$(jq -c --arg sl "$sl" --argjson live "$live" --arg me "$slug" --arg pr "$prim" '. + [{session: $sl, live: $live, you: ($sl == $me), primary: ($sl == $pr)}]' <<<"$sess")"
   done < <(jq -r --arg n "$me" '(.[$n].sessions // {}) | to_entries | sort_by([(.value.started_at // .value.registered_at // ""), .key]) | .[:16][] | "\(.key)\t\(.value.pid // 0)"' "$root/agents.json" 2>/dev/null)
   label="$(jq -r '.label // empty' <<<"$ent")"
   prof="${CCXP_PROFILE_DIR##*/}"
-  others="$(jq -c --arg n "$me" 'to_entries | map(select(.key != $n and (.key | test("^[a-z0-9-]{1,32}$"))))
+  # real profiles only: a registry key counts when some scanned profile config carries that name (a session that registered as if it
+  # were a profile, or an old profile name, is stale and not listed); stale = how many keys were left out
+  known="$(bus_known_profiles | jq -R . | jq -sc 'map(select(. != ""))')"
+  others="$(jq -c --arg n "$me" --argjson known "$known" 'to_entries | map(select(.key != $n and (.key | test("^[a-z0-9-]{1,32}$")) and (.key as $k | $known | index($k) != null)))
     | sort_by(.value.last_seen // "") | reverse | .[:8] | map({name: .key, seen: ((.value.last_seen // "") | if test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$") then . else "" end)})' "$root/agents.json" 2>/dev/null)"
+  stale="$(jq -r --arg n "$me" --argjson known "$known" '[to_entries[] | select(.key as $k | $k != $n and ($known | index($k) == null))] | length' "$root/agents.json" 2>/dev/null)"; [[ "$stale" =~ ^[0-9]+$ ]] || stale=0
   [[ -n "$others" ]] || others='[]'
   jq -cn --arg name "$me" --arg label "$label" --arg prof "$prof" --arg owner "$owner" --argjson clash "$clash" \
-    --argjson unread "$unread" --arg from "$from" --argjson counts "$counts" --argjson days "$days" --argjson trunc "$trunc" --argjson others "$others" --arg slug "$slug" --argjson sess "$sess" '
+    --argjson unread "$unread" --arg from "$from" --argjson counts "$counts" --argjson days "$days" --argjson trunc "$trunc" --argjson others "$others" --arg slug "$slug" --argjson sess "$sess" --argjson stale "$stale" --argjson hidden "$hidden" '
     {setup: true, name: $name, label: (if ($label | test("^[A-Za-z0-9 ._-]{1,40}$")) then $label else $name end),
      profile: (if ($prof | test("^[A-Za-z0-9._-]{1,64}$")) then $prof else "" end), owner: $owner, clash: $clash,
      unread: $unread, from: $from, sent: $counts.sent, received: $counts.received, window_days: $days, truncated: ($trunc == 1), others: $others,
-     address: (if $slug != "" then $name + "/" + $slug else $name end), sessions: $sess}'
+     address: (if $slug != "" then $name + "/" + $slug else $name end), sessions: $sess, stale: ($stale + $hidden)}'
+}
+
+# whoami [--json]: this session's address and ledger slot. One name: the session's anchor is its ledger slot folder AND its address slug.
+function bus_cmd_whoami() {
+  local json=0 me slug anchor slot dir consistent=true
+  [[ "${1:-}" == --json ]] && json=1
+  bus_configured || { echo "bus: not configured for this profile (run: bus.sh init --name <name>)" >&2; return 3; }
+  me="$(bus_name)" || return 3
+  bus_resolve_session ""; slug="$BUS_SLUG"
+  dir="${CCXP_SESSIONS_DIR:-${CCXP_PROFILE_DIR:-}/ccxp-sessions}"
+  anchor=""; slot=""
+  if [[ -f "$BUS_DIR/../_session/session.sh" ]]; then
+    anchor="$(CCXP_SESSION_PID="${CCXP_BUS_SESSION_PID:-${CCXP_SESSION_PID:-}}" bash "$BUS_DIR/../_session/session.sh" anchor </dev/null 2>/dev/null)"
+    slot="$(CCXP_SESSION_PID="${CCXP_BUS_SESSION_PID:-${CCXP_SESSION_PID:-}}" bash "$BUS_DIR/../_session/session.sh" slot --hook </dev/null 2>/dev/null)"; slot="${slot##*/}"
+  fi
+  [[ -z "$slug" || -z "$slot" || "$slot" == "$slug" ]] || consistent=false # a legacy anchor (older than the one-name rule) until it is renamed
+  if [[ "$json" == 1 ]]; then
+    jq -cn --arg p "$me" --arg s "$slug" --arg a "$anchor" --arg slot "$slot" --argjson ok "$consistent" \
+      '{profile: $p, session: $s, address: (if $s != "" then $p + "/" + $s else $p end), anchor: $a, slot: $slot, one_name: $ok}'
+    return 0
+  fi
+  if [[ -n "$slug" ]]; then echo "$me/$slug"; else echo "$me (this session is not in the session registry; the bare profile address)"; fi
+  [[ -z "$slot" ]] || echo "ledger slot: $slot${dir:+ ($dir/$slot)}$([[ "$consistent" == true ]] || echo ' (differs from the address: rename the anchor with /session anchor <name>)')"
+  return 0
 }
 
 function bus_cmd_read() {
@@ -897,6 +1043,44 @@ function bus_prune_sessions() {
   return 0
 }
 
+# bus_prune_registry <root>: drop stale registrations (T20261213-359208), never a live one and never unread notes:
+#   - a registry key that no scanned profile config names (a session that registered as a profile, an old profile name) and has
+#     no live process; its empty or fully read mailbox files go with it
+#   - a dead session entry of this profile that is no anchor of its session registry
+# Prints the dropped names, one per line.
+function bus_prune_registry() {
+  local root="$1" me lock="$1/lock/agents.lock" known anchors drop n s pid tmp f key size off
+  [[ -f "$root/agents.json" ]] || return 0
+  me="$(bus_name)" || return 0
+  known="$(bus_known_profiles | jq -R . | jq -sc 'map(select(. != ""))')"
+  anchors="$(bus_known_anchors | jq -R . | jq -sc 'map(select(. != ""))')"
+  lock_acquire "$lock" "${BUS_LOCK_MAX_AGE:-10}" 100 0.01 || return 0
+  drop=()
+  while IFS='|' read -r n s pid; do
+    [[ -n "$n" ]] || continue
+    bus_pid_alive "$pid" && continue
+    if [[ -z "$s" ]]; then bus_entry_alive "$root" "$n" || drop+=("$n"); else drop+=("$n/$s"); fi
+  done < <(jq -r --arg me "$me" --argjson known "$known" --argjson anchors "$anchors" '
+      to_entries[] | select(.value | type == "object") | .key as $k
+      | if ($known | index($k)) == null and $k != $me then "\($k)||\(.value.pid // 0)"
+        elif $k == $me then ((.value.sessions // {}) | to_entries[] | select(.key as $a | ($anchors | index($a)) == null) | "\($k)|\(.key)|\(.value.pid // 0)")
+        else empty end' "$root/agents.json" 2>/dev/null)
+  if [[ "${#drop[@]}" -gt 0 ]]; then
+    tmp="$(umask 077; mktemp "$root/lock/agents.XXXXXX")" && {
+      if jq --argjson d "$(printf '%s\n' "${drop[@]}" | jq -R . | jq -sc .)" \
+          'reduce $d[] as $a (.; ($a | split("/")) as $p | if ($p | length) == 1 then del(.[$p[0]]) else del(.[$p[0]].sessions[$p[1]]) end)' "$root/agents.json" > "$tmp" 2>/dev/null
+      then chmod 600 "$tmp"; mv -f "$tmp" "$root/agents.json"; else rm -f "$tmp"; fi; }
+    for key in "${drop[@]}"; do
+      f="$root/inbox/${key//\//.}.jsonl"; [[ -f "$f" && ! -L "$f" ]] || { echo "$key"; continue; }
+      size="$(bus_stat_size "$f")"; bus_cursor_read "$root/cursor/${key//\//.}.json"; off="$BUS_C_OFF"
+      [[ "${size:-0}" -eq 0 || ( "$BUS_C_INO" == "$(bus_stat_ino "$f")" && "$off" -ge "$size" ) ]] && rm -f "$f" "$root/cursor/${key//\//.}.json" "$root/watch/${key//\//.}.pid"
+      echo "$key"
+    done
+  fi
+  lock_release "$lock"
+  return 0
+}
+
 # Delete archives and bad/ files dated more than <days> days before today.
 function bus_prune_files() { # <root> <days>
   local root="$1" days="$2" cutoff f date n=0
@@ -911,9 +1095,9 @@ function bus_prune_files() { # <root> <days>
 }
 
 function bus_cmd_prune() {
-  local days="" root n
+  local days="" root n reg=0
   while [[ $# -gt 0 ]]; do
-    case "$1" in --days) [[ $# -ge 2 ]] || { bus_usage; return 2; }; days="$2"; shift 2 ;; *) bus_usage; return 2 ;; esac
+    case "$1" in --days) [[ $# -ge 2 ]] || { bus_usage; return 2; }; days="$2"; shift 2 ;; --registry) reg=1; shift ;; *) bus_usage; return 2 ;; esac
   done
   [[ -n "$days" ]] || days="$(bus_retention)"
   [[ "$days" =~ ^[0-9]+$ ]] || { echo "bus: --days needs a number" >&2; return 2; }
@@ -921,12 +1105,15 @@ function bus_cmd_prune() {
   n="$(bus_prune_files "$root" "$days")"
   bus_prune_sessions "$root" "$days"
   echo "pruned $n files"
+  [[ "$reg" == 0 ]] || { bus_configured || return 0; bus_prune_registry "$root" | sed 's/^/dropped stale registration: /'; }
 }
 
 function bus_main() {
   local cmd="${1:-}"; [[ $# -gt 0 ]] && shift
   case "$cmd" in
     init) bus_cmd_init "$@" ;;
+    name) bus_cmd_name "$@" ;;
+    whoami) bus_cmd_whoami "$@" ;;
     send) bus_cmd_send "$@" ;;
     # hook commands: nothing to say or any failure is a silent exit 0; only a wake from watch exits 2
     deliver) bus_cmd_deliver "$@" 2>/dev/null; return 0 ;;

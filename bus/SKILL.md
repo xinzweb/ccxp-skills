@@ -1,7 +1,7 @@
 ---
 name: bus
 description: Use when the user explicitly asks to send a note to, read notes from, or follow a thread with a Claude Code session on another account or profile on this machine (the cross-account bus), or when a delivered <ccxp-notes> block needs handling
-argument-hint: "send <agent> <text> | reply <note-id> <text> | read [thread-id] | status | init <name>"
+argument-hint: "send <agent> <text> | reply <note-id> <text> | read [thread-id] | status | init <name> | name [<new>] | whoami"
 ---
 
 > `<skills-root>` = this skill's "Base directory" minus its last component; substitute the literal path (`skill-conventions` §9).
@@ -15,6 +15,7 @@ The bus is a same-machine mailbox between Claude Code sessions that run under di
 - `read [thread-id]`: history of notes to and from this profile, or one thread
 - `status`: unread count for this profile (`_bus/bus.sh info` adds setup, session name, sent and received counts: it is what the HUD bus cell shows)
 - `init <name>`: turn the bus on for this profile (the owner does this once)
+- `name [<new>]`: show or rename this profile (`home` for the personal account, `work` for the work account); `whoami`: this session's address `<profile>/<session>` and ledger slot
 - No argument: `status`, then offer `read` when notes are unread
 
 ## Workflow
@@ -66,6 +67,8 @@ bash <skills-root>/_bus/bus.sh init --name <agent> [--label "<free text>"]
 
 - `status` prints `bus <n> · <sender>` when notes are unread, nothing otherwise.
 - `init` writes `<profile>/ccxp-bus/config.json`; without it every bus hook stays silent. Names are lowercase `a-z0-9-`, 32 characters at most, never an email or account name. `init` exits 7 and names the profile dir when another profile's config already uses the name (then pick another name; do not edit the other profile). Run it only when the user asks.
+- `name <new>` renames the profile (config, registry entry and session mailboxes move with it); exit 7 means another profile uses the name. Run it only when the user asks; sessions already running keep the old name until they restart. `whoami` prints `<profile>/<session>`: the session name is the anchor, the same name as the ledger folder `ccxp-sessions/<anchor>/`, never a separate bus label.
+- `info` lists real profiles in `others` and real anchors in `sessions`; `stale` counts leftovers, which the owner clears with `bus.sh prune --registry`.
 - Several live sessions on one profile each have their own address `<profile>/<label>` and mailbox; `bus.sh info` lists them. A session the registry cannot resolve (older plugin copy) keeps the old rule: its bus is off while another session holds the profile, and it says so.
 
 ## Important Notes

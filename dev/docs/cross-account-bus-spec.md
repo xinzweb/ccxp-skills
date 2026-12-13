@@ -302,3 +302,14 @@ Design T20261212-144625 section 7. Applies only while per-session isolation is o
 - **Known but dead label** (record exists, pid gone): queued, with a stderr warning "not live, queued"; delivered when a session registers that label (the restart case); expired by the existing retention.
 - **Where the inbox lives (deviation recorded):** the design says `ccxp-sessions/<label>/inbox.jsonl`. The mailbox stays `inbox/<profile>.<label>.jsonl` in the bus tree, one per slot. Reason: a sender on another profile would write inside the recipient's profile directory, outside the bus tree's permission, ownership and sync-folder checks, and the cursor, lock, watcher and archive files are all keyed in that tree. The label is the slot name, so the mapping is one to one.
 - **Registration guard:** unchanged, "label held by a live pid" (the registry's label allocation).
+
+## Profile name and session name (T20261213-359208)
+
+Owner: an address is `<profile>/<session>` (`home/pointer`, `home/ccxp-skills`, `work/synxdb-team`), and the session name is the same key as the per-session ledger folder.
+
+- **Profile name:** the owner's choice per profile (`home` personal, `work` the synx org account per decision d98), `a-z0-9-`, never an email or account name. `bus.sh name <new>` (and `init --name` on a named profile) renames: the config is rewritten atomically, the registry entry and the profile's mailboxes and cursors move to the new name, and the rename refuses a name another profile's config uses (exit 7) or another live profile registered. A rename leaves no window with a missing registry entry (the earlier hand edit did, so `info` printed nothing until the next hook). Running sessions keep the old name until they restart.
+- **Session name:** the anchor, from `CCXP_ANCHOR` / `ccx --anchor` / `/session anchor`, else the start repo's name. One key for the anchor, the slot folder `ccxp-sessions/<anchor>/`, the HUD name and the bus slug: `session_valid_anchor` accepts only `[a-z0-9-]{1,32}` and the default anchor is the repo name lowercased to it, so `bus_slugify` is the identity on it. An older record with a legacy name keeps it until renamed; `whoami --json` reports `one_name: false` for it.
+- **Rename:** `/session anchor <new>` moves the slot folder; the next bus hook moves the session's registry entry, mailbox and cursor to the new slug (a held new slug keeps the old address, nothing is lost).
+- **merge-slot:** merges ledger rows only; the surviving session's address and slot stay equal, and the merged-away name stays a dead anchor (its address is queued-with-warning, expired by retention).
+- **Stale registrations:** `info.others` shows only registry keys some scanned profile config names; `info.sessions` shows live sessions and real anchors; `info.stale` counts the rest; `prune --registry` drops them (never a live process, never unread notes).
+- **Tests:** `tests/bus_names.bats`.
