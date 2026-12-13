@@ -15,7 +15,7 @@ A session's anchor is the name it was given at start (`CCXP_ANCHOR=<name> ccx`, 
 
 ## Workflow
 
-1. `bash <skills-root>/_session/session.sh anchor [<name>]`; show its output.
+1. `bash <skills-root>/session/scripts/anchor.sh [<name>]` (runs `_session/session.sh anchor`); show its output.
 2. Exit `2`: the name is invalid (letters, digits, `.`, `_`, `-`, at most 40, not starting with a dot or dash). Exit `3`: the name is held by a live session (the message lists free anchors) or its folder exists and this session's own folder is not empty. Exit `1`: the session could not be resolved. Say so; never retry with another name unasked.
 3. After a rename, a shell that still has the old name in `CCXP_SESSION` keeps resolving (the old name stays in the record's `aliases`).
 

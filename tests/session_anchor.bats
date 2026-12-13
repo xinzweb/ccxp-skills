@@ -136,3 +136,9 @@ flag_on() { mkdir -p "$REG"; : > "$REG/.isolation"; }
   [ "$(field s2 anchor)" = second ]; [ "$(field s2 anchor_status)" = bound ]
   [ -z "$(field s2 refused_anchor | grep -v '^null$')" ]
 }
+
+@test "session/scripts/anchor.sh wraps session.sh anchor" {
+  reg s1 "$P1" alpha
+  run bash "$REPO_ROOT/session/scripts/anchor.sh" --session s1; [ "$output" = alpha ]
+  run bash "$REPO_ROOT/session/scripts/anchor.sh" gamma --session s1; [ "$output" = gamma ]
+}
