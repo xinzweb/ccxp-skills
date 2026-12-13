@@ -193,6 +193,7 @@ export function parseHelper(stdout: string): HelperData | null {
       threads: parseThreadCounts(l.threads),
       next_job: num(l.next_job),
       updated_at: str(l.updated_at),
+      ...(typeof l.md === 'string' && l.md.startsWith('/') ? { md: l.md } : {}),
       ...(typeof l.running_total === 'number' && Number.isFinite(l.running_total) && l.running_total >= 0 ? { running_total: Math.floor(l.running_total) } : {}),
     }
   }
@@ -1523,6 +1524,7 @@ function isApJob(j: { flags?: string }): boolean {
  *   SUPPORT  the customer-issue stats (opt-in)
  *   AUTOPILOT two lines: status (on/paused/off, max_dop and how it is used, running cycles or stalled), then progress (24h cell with the average, holds)
  *   WORK     the ledger rows WITHOUT the autopilot flag: jobs state (READY / WORKING (N)), parked, last 24h jobs
+ *   LEDGER   the absolute path of this session's ledger.md
  *   QUEUE    the queue breakdown (dev/TODO/queue.md), labels in full
  *   TREND    the weekly trend lines for queue, support and AP, one row each (the band shows their short forms)
  *   RELEASE  the plugin's GitHub URL, the ccxp version label, the number of unreleased commits
@@ -1633,6 +1635,8 @@ export function detailRows(snap: Snapshot, cfg: HudConfig, columns: number, nowM
   const progressRows = sectionRows(statusRows.length > 0 ? '' : 'AUTOPILOT', progressCells.map(c => (c ? full(c) : null)), width)
   rows.push(...statusRows, ...progressRows)
   section('WORK', jobCells)
+  // LEDGER: this session's ledger.md as a bare absolute path (no `~`, so the terminal makes it clickable); there can be several ledgers per profile.
+  section('LEDGER', [led?.md ? [{ text: led.md, dim: true }] : null])
 
   // QUEUE: the breakdown (labels in full)
   section('QUEUE', [h?.queue ? full(one('queue', ...queueVariants(h.queue, true))) : null])

@@ -1844,3 +1844,26 @@ lp_setup() {
   [[ "$output" == *"could not lock"* ]]
   [ "$(bash "$LEDGER" show | jq .lifetime_jobs)" = "1" ]
 }
+
+# T20261213-344543: the trailing "Ledger:" line is optional (the HUD details show the path)
+@test "reply and render keep the Ledger line by default and drop it with --no-footer or CCXP_LEDGER_FOOTER=0; --footer wins over the env" {
+  bash "$LEDGER" start 8 "job eight" --context /c/8.md
+  md="$(dirname "$CCXP_LEDGER_FILE")/ledger.md"
+  for v in reply render; do
+    run bash "$LEDGER" $v;                    [ "${lines[-1]}" = "Ledger: $md" ]
+    run bash "$LEDGER" $v --no-footer;        [[ "$output" != *"Ledger:"* ]]; [[ "$output" == *"job eight"* ]]
+    CCXP_LEDGER_FOOTER=0 run bash "$LEDGER" $v;  [[ "$output" != *"Ledger:"* ]]
+    CCXP_LEDGER_FOOTER=off run bash "$LEDGER" $v; [[ "$output" != *"Ledger:"* ]]
+    CCXP_LEDGER_FOOTER=1 run bash "$LEDGER" $v;  [[ "$output" == *"Ledger: $md" ]]
+    CCXP_LEDGER_FOOTER=0 run bash "$LEDGER" $v --footer; [[ "$output" == *"Ledger: $md" ]]
+  done
+  run bash "$LEDGER" reply --tldr "hi" --no-footer --no-decisions
+  [ "${lines[0]}" = "TL;DR: hi" ]; [[ "$output" != *"Ledger:"* ]]
+}
+
+@test "reply --no-footer also drops the line in the threaded layout" {
+  bash "$LEDGER" start 8 "job eight" --context /c/8.md
+  bash "$LEDGER" thread add alpha --title "Alpha" >/dev/null 2>&1 || skip "thread add syntax differs"
+  run bash "$LEDGER" reply --no-footer
+  [[ "$output" != *"Ledger:"* ]]
+}

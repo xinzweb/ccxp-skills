@@ -134,6 +134,8 @@ export type Ledger = {
   updated_at: string
   /** Running rows in the whole profile; present only when `running` is filtered to this session (two or more live sessions). */
   running_total?: number
+  /** Absolute path of this session's ledger.md (never `~`), resolved like ledger.sh does; `/hud details` shows it on the LEDGER row. Absent on older helpers. */
+  md?: string
 }
 
 /** The session registry as this session sees it; present only while two or more sessions are live (T20261211-369114). */

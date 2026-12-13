@@ -16,8 +16,8 @@ bash <plugin>/hud/scripts/ledger.sh resumed <n>                                 
 bash <plugin>/hud/scripts/ledger.sh park <k> [--context <abs-path>] [--title "<t>"]   # k<k> parked (k5 or 5); re-park updates
 bash <plugin>/hud/scripts/ledger.sh unpark <k>                                   # k<k> resumed/dropped
 bash <plugin>/hud/scripts/ledger.sh show [--brief]
-bash <plugin>/hud/scripts/ledger.sh render                                       # reply sections + "Ledger: <abs path>" line
-bash <plugin>/hud/scripts/ledger.sh reply [--tldr "<t>"]                         # reply tail: Running, Next, Parked, "Ledger: <abs path>"
+bash <plugin>/hud/scripts/ledger.sh render [--no-footer]                         # reply sections + "Ledger: <abs path>" line (--no-footer / CCXP_LEDGER_FOOTER=0 drops it; /hud details shows the path)
+bash <plugin>/hud/scripts/ledger.sh reply [--tldr "<t>"] [--no-footer]          # reply tail: Running, Next, Parked, "Ledger: <abs path>"
 bash <plugin>/hud/scripts/ledger.sh check <replyfile|->                           # draft reply vs ledger: MISSING / EXTRA / NO-CONTEXT refs, exit 1
 bash <plugin>/hud/scripts/ledger.sh set-counter <n|s|k|d> <value>                # initialise a ref counter exactly (d = the decisions counter)
 bash <plugin>/hud/scripts/ledger.sh context set <d<n>|n<k>|r<n>|k<n>> <abs path> # repoint a stored context (Done rows, decisions too; see below)

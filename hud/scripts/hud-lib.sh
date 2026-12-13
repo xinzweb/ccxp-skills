@@ -473,7 +473,10 @@ sl-ledger-json() {
   [ -n "$sess" ] || sess=null
   stats=""
   [ -f "$script" ] && stats=$(CCXP_LEDGER_FILE="$f" bash "$script" stats --json 2>/dev/null | jq -c '{approx, avg_approx, jobs_24h, avg_jobs_day, trend}' 2>/dev/null) || stats=""
-  jq -c --argjson st "${stats:-null}" --argjson me "$sess" "$SL_JQ_MINE"'select(type == "object") | {
+  # `md`: the absolute path of this session's ledger.md (the same file ledger.sh renders next to the json), never relative or `~`.
+  local abs="$f"; case "$abs" in /*) ;; *) abs="$PWD/$abs" ;; esac
+  jq -c --arg md "${abs%.json}.md" --argjson st "${stats:-null}" --argjson me "$sess" "$SL_JQ_MINE"'select(type == "object") | {
+      md: $md,
       updated_at: (.updated_at | strings // ""),
       next_job: (.next_job | numbers // 0),
       lifetime_jobs: (.lifetime_jobs | numbers // 0),
