@@ -1,10 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: dispatcher job #7, 2026-12-13 (PR #394 / T20261213-344543)
 related: T20261213-175629
 type: bug
 description: /address-pr ownership gate returns owned:<dead claimant> from a stale claimed_by on the PR head branch when the task was closed on main
+claimed_by: cc1-9f320372:5a4f9b9280811e7c
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261213-112469: pr-owner reads a stale claim from the PR branch when the task is closed on main
