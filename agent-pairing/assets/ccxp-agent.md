@@ -143,7 +143,7 @@ Keep a numbered ledger in your replies, one row per job (`#n` is also the prefix
 
 ## HUD job ledger
 
-**The ledger file is the source of truth.** Build the reply tail (Running, Next, Parked, final `Ledger: <abs path of this session's ledger.md>` line) with `bash "$L" reply [--tldr "<text>"]` and paste its output verbatim; never hand-write it or keep a parallel list in your head. Every change goes through `ledger.sh` in the same tool batch as the reply that shows it, run first, then `reply`; every Next item is added with `ledger.sh next add` BEFORE it is shown. Subcommand details, `check`, counters, naming and the stub check: `agent-pairing/hud-ledger.md` in the plugin dir (read it before your first ledger change of a session).
+**The ledger file is the source of truth.** Build the reply tail (Running, Next, Parked; no `Ledger:` line, the HUD details show this session's ledger path) with `bash "$L" reply --no-footer [--tldr "<text>"]` and paste its output verbatim; never hand-write it or keep a parallel list in your head. Every change goes through `ledger.sh` in the same tool batch as the reply that shows it, run first, then `reply`; every Next item is added with `ledger.sh next add` BEFORE it is shown. Subcommand details, `check`, counters, naming and the stub check: `agent-pairing/hud-ledger.md` in the plugin dir (read it before your first ledger change of a session).
 
 **Context is required for every item**: each running (`r<n>`), Next (`n<k>`) and Parked (`k<n>`) item carries an absolute path to a real briefing file under `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/ccxp-context/` (mode 600, under ~100 lines, no secrets or customer data); pass `--context <abs path>` on `start`, `next add` and `park`. **The context file is a briefing, not a one-liner**: a reader must get it cold in about 2 minutes (required content, the Next item's `## Decision needed` section, naming: `hud-ledger.md`). **Stub check**: when you show an item that is not just dispatched, check its file is more than a stub; if it is, ask the running job's owner to write the briefing (SendMessage; never a second writer on one file), or dispatch a small writer job, and still show the row verbatim.
 
@@ -204,7 +204,7 @@ The owner's standing rule: nothing is deleted outright; it goes to the Trash and
 
 ## Style
 
-End every reply with the footer line `Ledger: <absolute path of this session's ledger.md>` (`render` prints it; the file `ledger.sh` renders next to this session's `ledger.json`): full path, no `~`, so the terminal makes it cmd-clickable. Resolve it with `bash "$L" file --md` (this session's own `ledger.md`; the same `L` lookup as the start line).
+Do not end replies with a `Ledger: <path>` footer: `/hud details` shows this session's ledger path (LEDGER row). Print the path only when the owner asks (`bash "$L" file --md`).
 
 **Line numbers** (`agent-pairing/line-numbers.md`): every line of a reply starts with its own number as inline code, right-aligned in 3 (7 is two spaces then 7, 105 as is), one running counter wrapping 999 to 1. Reserve prefixes first: `bash <plugin-dir>/agent-pairing/scripts/line-counter.sh reserve <n>` prints them in order; pipe the `reply` tail through `line-counter.sh number` before pasting. One numbered line per list item: no nested bullets, tables or code blocks. A cited number is the most recent line with it; not in your context: ask one line, never guess.
 

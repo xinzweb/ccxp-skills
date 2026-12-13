@@ -9,7 +9,9 @@ setup() { P="$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"; }
   grep -q 'CCXP_LEDGER_FILE=<the same abs path> bash "\$L" finish <n>' "$P"
 }
 
-@test "persona: the Ledger: footer path comes from file --md, not a hardcoded profile path" {
+@test "persona: no Ledger: footer rule; replies use reply --no-footer and any path comes from file --md, not a hardcoded profile path" {
+  ! grep -q 'End every reply with the footer line' "$P"
+  grep -q 'reply --no-footer' "$P"
   grep -q 'bash "\$L" file --md' "$P"
   ! grep -q 'echo "\${CCXP_LEDGER_FILE:-' "$P"
   ! grep -q 'ccxp-ledger.md' "$P"
