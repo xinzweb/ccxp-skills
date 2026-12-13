@@ -19,7 +19,6 @@ scheduled: 2026-12-07
 - Also (coordinator add-on, job #1103): hub discovery read `dev/HUB.md` from the working tree, so a lagging shared clone gave no members; it now reads origin/<default> via `hub-source`, read only.
 - Design approved in-conversation 2026-12-13 (owner: "fix problem 2", "sure go").
 
-
 ## Problem
 
 - **Type**: bug
