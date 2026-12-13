@@ -583,3 +583,13 @@ slot_has() { jq -e "$2" "$SD/$1/ledger.json" >/dev/null; }
   run mig --answer next:n1; [ "$status" -eq 2 ]
   [ ! -e "$SD/migration-answers.tsv" ]
 }
+
+@test "answers: prefilled owner-answer defaults are not frozen into the store; an explicit answer equal to a default is" {
+  anchor_fixture
+  mig --dry-run >/dev/null 2>&1
+  grep -q '^- \[next:n185\] .*slot: reachy-mini$' "$SD/migration-review.md"
+  mig --dry-run >/dev/null 2>&1
+  [ ! -e "$SD/migration-answers.tsv" ]
+  run mig --answer next:n185 reachy-mini; [ "$status" -eq 0 ]
+  grep -q "^next:n185"$'\t'"reachy-mini$" "$SD/migration-answers.tsv"
+}
