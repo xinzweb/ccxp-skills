@@ -98,3 +98,4 @@ reprioritize.
 - [T20261213-426486](T20261213-426486-migrate-text-slug-rows-unplaced-without-registry-record.md): migrate-isolation still leaves "owner/repo ..." text rows unplaced (regression of T20261212-481207)
 - [T20261213-342026](T20261213-342026-migrate-handle-legacy-blocked-by-key.md): migrate handles the legacy blocked-by frontmatter key
 - [T20261213-315919](T20261213-315919-migrate-report-unresolvable-blocks-lines.md): migrate and unresolvable blocks lines
+- [T20261213-256493](T20261213-256493-migrate-answers-and-merge-slot.md): Keep /migrate answers verbatim and add a session slot merge
