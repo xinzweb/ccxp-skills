@@ -21,7 +21,7 @@
 #      repo paths, owner/repo slugs (incl. PR and issue URLs), repo names, and repo-relative file paths that exist in exactly one repo.
 #      One repo named: placed (high when two kinds of source agree, else medium). Two repos, or none: unplaced.
 #   3. a running row with a thread inherits the thread's slot when it has no evidence of its own (medium)
-# 4. anchors (T20261212-344514; design T20261212-346166 sections 2 and 8): the repo that evidence names maps to the anchor that
+#   4. anchors (T20261212-344514; design T20261212-346166 sections 2 and 8): the repo that evidence names maps to the anchor that
 #    covers it: a live or known anchor named like the repo wins (exact name beats membership, so reachy-mini stays out of a hub
 #    that lists it); else the hub anchor whose dev/HUB.md `## Members` lists the repo (read only, no fetch, a missing or unreadable
 #    HUB.md means no members); else the current anchor (CCXP_SESSION), else the repo's own name (no session context to ask).
@@ -43,7 +43,7 @@ _MIG_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 _MIG_LEDGER_SH="$_MIG_HERE/../hud/scripts/ledger.sh"
 
 MIG_US=$'\x1f'  # field separator of plan lines (a non-whitespace IFS keeps empty fields)
-MIG_PLAN=""      # lines: key<US>kind<TAB>disp<TAB>slot<TAB>conf<TAB>evidence<TAB>snippet
+MIG_PLAN=""      # lines: key<US>kind<TAB>disp<TAB>slot<TAB>conf<TAB>evidence<TAB>snippet<US>default
 MIG_REG=""       # lines: path<TAB>name<TAB>slug
 
 # Owner answers baked in as review-file defaults (d98; design T20261212-346166 section 8). Change here, not in a ledger.
@@ -221,6 +221,7 @@ function mig_route() {
   done <<<"$MIG_REG"
   while IFS=$'\t' read -r hub m; do
     [[ -n "$hub" ]] || continue
+    [[ "$(mig_lc "$hub")" == "$rlc" ]] && { printf '%s' "$hub"; return 0; }
     if [[ "$m" == "$rlc" || "${m##*/}" == "$rlc" || ( -n "$mslug" && "$m" == "$(mig_lc "$mslug")" ) ]]; then printf '%s' "$hub"; return 0; fi
   done <<<"$MIG_HUBS"
   # 3. the current anchor; with no session context the repo's own name
@@ -238,9 +239,15 @@ function mig_repo_is_synx() {
 }
 
 # mig_default <key> <text>: the owner-answer default for a row (a label or skip), blank when none
-function mig_default() {
+function mig_key_default() {
   local k a
   while IFS=$'\t' read -r k a; do [[ "$k" == "$1" && -n "$a" ]] && { printf '%s' "$a"; return 0; }; done <<<"$MIG_KEY_DEFAULTS"
+  return 0
+}
+# the text rules apply to rows with no repo evidence only (a placed row is never moved by a word in its text)
+function mig_default() {
+  local a
+  a="$(mig_key_default "$1")"; [[ -z "$a" ]] || { printf '%s' "$a"; return 0; }
   if [[ "$(mig_lc "$2")" == *synx-data-labs* ]]; then printf skip; return 0; fi
   if [[ "$(mig_lc "$2")" =~ (^|[^a-z])personal([^a-z]|$) || "$2" =~ (^|[^A-Za-z])(Mac|macOS|MacBook)([^A-Za-z]|$) ]]; then printf pointer; return 0; fi
   return 0
@@ -253,16 +260,15 @@ function mig_classify() {
   shift
   mig_classify_repo "$@"
   CL_DEFAULT=""
-  dflt="$(mig_default "$key" "$5")"
   if [[ -n "$CL_SLOT" ]]; then
-    if mig_repo_is_synx "$CL_SLOT"; then dflt=skip; CL_EV="$CL_EV; synx org repo (d98)"; fi
-    if [[ -n "$dflt" && "$dflt" == skip ]] || { [[ -n "$dflt" ]] && printf '%s\n' "$MIG_KEY_DEFAULTS" | grep -q "^$key"$'\t'; }; then
-      CL_SLOT=""; CL_DEFAULT="$dflt"; return 0
-    fi
+    dflt="$(mig_key_default "$key")"
+    if [[ "$(mig_lc "$1")" == synx-data-labs/* ]] || mig_repo_is_synx "$CL_SLOT"; then dflt=skip; CL_EV="$CL_EV; synx org repo (d98)"; fi
+    if [[ -n "$dflt" ]]; then CL_SLOT=""; CL_DEFAULT="$dflt"; return 0; fi
     anchor="$(mig_route "$CL_SLOT")"
     [[ "$anchor" == "$CL_SLOT" ]] || CL_EV="$CL_EV; repo $CL_SLOT -> anchor $anchor"
     CL_SLOT="$anchor"
   else
+    dflt="$(mig_default "$key" "$5")"
     CL_DEFAULT="$dflt"
     [[ -z "$dflt" ]] || CL_EV="$CL_EV; default per owner answers"
   fi

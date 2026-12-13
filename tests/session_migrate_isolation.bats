@@ -369,13 +369,15 @@ J
   [ "$(jq -c '[.next[].text] | sort' "$SD/pointer/ledger.json")" = '["member row","order a Mac charger","personal budget","something with no evidence"]' ]
   [ "$(jq -r '.next[].text' "$SD/reachy-mini/ledger.json" | sort)" = $'calibrate the arm\nlisted by the hub but its own anchor' ]
   [ "$(jq -r '.next[].text' "$SD/ccxp-skills/ledger.json")" = "skills work" ]
-  [ ! -e "$SD/sdl" ] && [ ! -e "$SD/alpha" ]
+  [ ! -e "$SD/sdl" ]
+  [ ! -e "$SD/alpha" ]
   [ "$(jq '.skipped' "$SD/.isolation")" = 2 ]
   # skipped rows stay only in the old file
   grep -q 'synx work' "$CCXP_LEDGER_FILE.migrated-"*
   run mig --rollback
   [ "$status" -eq 0 ]
-  [ -f "$CCXP_LEDGER_FILE" ] && [ ! -e "$SD/.isolation" ]
+  [ -f "$CCXP_LEDGER_FILE" ]
+  [ ! -e "$SD/.isolation" ]
 }
 
 @test "anchors: a missing, unreadable or malformed HUB.md means no members, never an error" {
@@ -388,7 +390,8 @@ J
   chmod 000 "$WS/pointer/dev/HUB.md"
   run mig --dry-run
   [ "$status" -eq 0 ]
-  grep -Eq '^next +n1 +alpha ' <<<"$output"
+  # root reads a 000 file; the unreadable case only proves anything for another user
+  [ "$(id -u)" -eq 0 ] || grep -Eq '^next +n1 +alpha ' <<<"$output"
   chmod 600 "$WS/pointer/dev/HUB.md"
 }
 
@@ -400,4 +403,28 @@ J
   grep -Eq '^next +n9 +gamma ' <<<"$output"
   CCXP_SESSION=home-admin run mig --dry-run
   grep -Eq '^next +n9 +home-admin ' <<<"$output"
+}
+
+@test "anchors: a Synx-Data-Labs repo field skips even when the repo is not registered; text never moves a placed row" {
+  anchor_fixture
+  jq '.next += [{"ref":"n10","text":"unregistered synx repo","context":"","repo":"Synx-Data-Labs/zeta","added_at":"2026-12-01T00:00:00Z"},
+                {"ref":"n11","text":"see https://github.com/Synx-Data-Labs/x/pull/1","context":"","repo":"acme/ccxp-skills","added_at":"2026-12-01T00:00:00Z"}]' \
+    "$CCXP_LEDGER_FILE" > "$CCXP_LEDGER_FILE.n" && mv "$CCXP_LEDGER_FILE.n" "$CCXP_LEDGER_FILE"
+  run mig --dry-run
+  grep -q '^- \[next:n10\] .*slot: skip$' "$SD/migration-review.md"
+  grep -Eq '^next +n11 +ccxp-skills ' <<<"$output"
+}
+
+@test "anchors: a hub repo's own rows stay in the hub even with a current anchor; an edited answer survives a re-run; CCXP_MIGRATE_ANCHORS overrides the known list" {
+  anchor_fixture
+  jq '.next += [{"ref":"n12","text":"hub chore","context":"","repo":"acme/pointer","added_at":"2026-12-01T00:00:00Z"}]' "$CCXP_LEDGER_FILE" > "$CCXP_LEDGER_FILE.n" && mv "$CCXP_LEDGER_FILE.n" "$CCXP_LEDGER_FILE"
+  CCXP_SESSION=home-admin run mig --dry-run
+  grep -Eq '^next +n12 +pointer ' <<<"$output"
+  sed -i.orig -E 's/(\[next:n4\].*slot:).*/\1 ccxp-skills/' "$SD/migration-review.md"
+  mig --dry-run >/dev/null 2>&1
+  grep -q '^- \[next:n4\] .*slot: ccxp-skills$' "$SD/migration-review.md"
+  CCXP_MIGRATE_ANCHORS="only-this" run mig --dry-run
+  grep -Eq '^next +n3 +ccxp-skills ' <<<"$output"
+  CCXP_MIGRATE_ANCHORS="only-this" CCXP_SESSION=home-admin run mig --dry-run
+  grep -Eq '^next +n2 +pointer ' <<<"$output"
 }
