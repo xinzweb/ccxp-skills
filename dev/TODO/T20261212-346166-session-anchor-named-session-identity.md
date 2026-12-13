@@ -5,6 +5,8 @@ scheduled: 2026-12-07
 source: owner chat 2026-12-12 (session anchor, job #1079); follows T20261212-144625 (per-session isolation, merged 7.8.0)
 related: T20261212-144625, T20261212-295745, T20261212-831210, T20261212-295227, T20261212-481207, T20261211-135660
 description: A session's anchor is the name it is given at start, not its cwd; it keys the session folder, ledger, HUD and bus address and stays fixed across /repo switch
+claimed_by: cc1-9f320372:5768fd164106142a
+claimed_role: interactive
 ---
 
 # T20261212-346166: Session anchor: a chosen name keys the session folder, ledger, HUD and bus address
