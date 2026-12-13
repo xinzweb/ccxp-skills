@@ -319,7 +319,7 @@ SUPPORT   issues 12 open | 7 not delivered | max open 18 in 180 days / 15 in 30 
 AUTOPILOT AP on 2/6h 3 loops ✓2 merged │ max_dop 6 · 4 running
           last 24h: 8 merged ▲ / 26 loops · average 5.2/day │ 2 held by autopilot
 WORK      WORKING (2) │ parked 2 │ last 24h: jobs 8 ▲ / average 5.2/day
-LEDGER    /home/dev/.claude/ccxp-sessions/ccxp-skills/ledger.md
+LEDGER    /var/profile/ccxp-sessions/ccxp-skills/ledger.md
 QUEUE     queue (main) 44 = 30 ready | 6 waiting on deps | 3 epics
 TREND     Queue   172 ▇▇▆▆▅▅*  -9 vs last wk   (in 14 / out 23)
           Support   5 ▃▅▆▄▃▂*  -1 vs last wk   (opened 2 / delivered 3)

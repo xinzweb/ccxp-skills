@@ -1886,10 +1886,11 @@ ledger() {
       ledger-int "${2:-}" || return 2
       ledger-update '.ref_counters[$p] = $v' --arg p "$1" --argjson v "$((10#$2))" ;;
     render)
-      ledger-footer-strip "$@"; set -- ${FOOTER_REST[@]+"${FOOTER_REST[@]}"}
+      ledger-footer-strip "$@"; if [[ ${#FOOTER_REST[@]} -gt 0 ]]; then set -- "${FOOTER_REST[@]}"; else set --; fi
       ledger-scope-strip "$@" || return 2
       ledger-render-text ;;
     reply)
+      LEDGER_NO_FOOTER=""
       local tldr="" nodec=yes
       while [[ $# -gt 0 ]]; do
         case "$1" in
