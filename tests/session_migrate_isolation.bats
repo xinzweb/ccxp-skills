@@ -285,3 +285,21 @@ answer() {
   [ "$(cat "$SD/beta/ledger.json")" = '{not json' ]
   [ ! -e "$SD/.isolation" ]; [ ! -e "$SD/alpha/ledger.json" ]
 }
+
+@test "a row opening with an owner/repo slug places to that repo when its registry record has no slug (T20261212-481207)" {
+  mkdir -p "$WS/gamma"
+  git -C "$WS/gamma" init -q
+  git -C "$WS/gamma" remote add origin git@github.com:acme/gamma.git
+  jq -n --arg a "$WS/alpha" --arg b "$WS/beta" --arg g "$WS/gamma" \
+    '{repos: [{path: $a, name: "alpha", slug: "acme/alpha"}, {path: $b, name: "beta", slug: "acme/beta"}, {path: $g, name: "gamma"}]}' > "$CCXP_REPOS_FILE"
+  jq '.next += [{"ref":"n7","text":"acme/gamma: tidy the docs","context":"","added_at":"2026-12-01T00:00:00Z"},
+                {"ref":"n8","text":"src/gamma tidy","context":"","added_at":"2026-12-01T00:00:00Z"}]' "$CCXP_LEDGER_FILE" > "$CCXP_LEDGER_FILE.new"
+  mv "$CCXP_LEDGER_FILE.new" "$CCXP_LEDGER_FILE"
+  run mig --dry-run
+  [ "$status" -eq 0 ]
+  grep -Eq '^next +n7 +gamma ' <<<"$output"
+  grep -Eq '^next +n8 +UNPLACED' <<<"$output"
+  # the rows that placed before still place the same way
+  grep -Eq '^next +n1 +alpha ' <<<"$output"
+  grep -Eq '^running +r4 +beta ' <<<"$output"
+}
