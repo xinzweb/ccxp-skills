@@ -417,6 +417,7 @@ export function parseHelper(stdout: string): HelperData | null {
     ap_config,
     ledger,
     ...(session ? { session } : {}),
+    ...(str(r.anchor_chip) ? { anchor_chip: str(r.anchor_chip) } : {}),
     queue,
     ci,
     nightly,
@@ -987,14 +988,26 @@ function itemFor(field: Field, snap: Snapshot, cfg: HudConfig, nowMs: number = D
       const full = jobState(n)
       const slim = jobState(n, false)
       const ses = h?.session
+      const anchor = h?.anchor_chip ?? ''
       if (ses) {
         // Two or more live sessions: the session label chip, this session's count, then `+N other sessions` (T20261211-369114).
-        const chip: Seg = { text: ses.label, bold: true }
+        // The chip is the anchor (`pointer · lsc-pa` after a /repo switch) when the registry record has one (T20261212-121402).
+        const chip: Seg = { text: anchor || ses.label, bold: true }
         const sep: Seg = { text: ' · ', dim: true }
         const more = `+${ses.others} other ${ses.others === 1 ? 'session' : 'sessions'}`
         return one(
           [chip, sep, { text: full.text, color: full.color }, sep, { text: more, dim: true }],
           [chip, sep, { text: full.text, color: full.color }, sep, { text: `+${ses.others}`, dim: true }],
+          [chip, sep, { text: slim.text, color: slim.color }],
+          [{ text: full.text, color: full.color }],
+          [{ text: slim.text, color: slim.color }],
+        )
+      }
+      if (anchor) {
+        const chip: Seg = { text: anchor, bold: true }
+        const sep: Seg = { text: ' · ', dim: true }
+        return one(
+          [chip, sep, { text: full.text, color: full.color }],
           [chip, sep, { text: slim.text, color: slim.color }],
           [{ text: full.text, color: full.color }],
           [{ text: slim.text, color: slim.color }],

@@ -10,6 +10,8 @@
 # the session cwd. Nothing here cd's, checks out, fetches or writes into the
 # pointed-at repo; the only write is the pointer file (mode 600, temp + mv).
 #
+# The switch also sets `active_repo` (the repo folder name; empty on clear) in the session's registry record, nothing else in it.
+#
 # File: ${CCXP_ACTIVE_REPO_FILE:-<profile dir>/state/ccxp-active-repo}
 # (profile dir: _session/profile-dir.sh). No profile dir and no override = no
 # pointer: every reader falls back to the cwd repo. Sourceable; bash 3.2 safe.
@@ -20,6 +22,15 @@
 
 # shellcheck source=/dev/null
 [ -r "$(dirname "${BASH_SOURCE[0]}")/../_session/profile-dir.sh" ] && . "$(dirname "${BASH_SOURCE[0]}")/../_session/profile-dir.sh"
+
+# active-record <name> — mirror the switch into this session's registry record (`active_repo`, T20261212-121402): the HUD chip
+# reads it. Best effort and silent: no registry, no resolvable session or no jq changes nothing and never fails a switch.
+# Only that one field of the record is written; the anchor, folder and bus address stay as they are.
+function active-record() {
+  local s; s="$(dirname "${BASH_SOURCE[0]}")/../_session/session.sh"
+  [ -r "$s" ] || return 0
+  bash "$s" active-repo "$1" >/dev/null 2>&1 || true
+}
 
 function active-file() {
   if [ -n "${CCXP_ACTIVE_REPO_FILE:-}" ]; then printf '%s\n' "$CCXP_ACTIVE_REPO_FILE"; return 0; fi
@@ -51,11 +62,13 @@ function active-set() {
   dir="${f%/*}"
   mkdir -p "$dir" || return 6
   tmp="$(umask 077 && mktemp "$dir/.active-repo.XXXXXX")" || return 6
-  printf '%s\n' "$abs" >"$tmp" && chmod 600 "$tmp" && mv -f "$tmp" "$f"
+  printf '%s\n' "$abs" >"$tmp" && chmod 600 "$tmp" && mv -f "$tmp" "$f" || return $?
+  active-record "${abs##*/}"
 }
 
 function active-clear() {
   local f
+  active-record ""
   f="$(active-file)" || return 0
   [ -e "$f" ] || return 0
   rm -f "$f"

@@ -503,6 +503,25 @@ SL_JQ_MINE='def sl_mine($me):
   end;
 '
 
+# The anchor chip text (T20261212-121402; design T20261212-346166 section 7): `anchor · repo` when the session's active repo
+# (set by `/repo switch`) differs from its anchor, the anchor alone otherwise, `unanchored` for a record whose anchor was refused.
+# $1 = session id. One registry file read (the record <sessions>/<id>.json, or the record listing the id in `aliases`) and one jq;
+# no session.sh spawn. Nothing (status 0) when there is no registry, no id or no record, so an unregistered session shows no chip.
+sl-anchor-chip() {
+  local sid="${1:-}" d n f
+  [ -n "$sid" ] || return 0
+  d=$(sl-sessions-dir); [ -n "$d" ] && [ -d "$d" ] || return 0
+  n=$(printf '%s' "$sid" | tr -c 'A-Za-z0-9._-' '_'); n="${n#.}"
+  f="$d/$n.json"
+  if [ ! -f "$f" ]; then
+    f=$(jq -r --arg s "$sid" 'select((.aliases // []) | index($s)) | input_filename' "$d"/*.json 2>/dev/null | head -n 1)
+    [ -n "$f" ] && [ -f "$f" ] || return 0
+  fi
+  jq -r '(.anchor // "") as $a | (.active_repo // "") as $r
+    | if .anchor_status == "refused" then "unanchored" elif $a == "" then empty
+      elif $r != "" and $r != $a then "\($a) · \($r)" else $a end' "$f" 2>/dev/null || true
+}
+
 # The session registry as this session sees it, for the chip and the per-session jobs count (T20261211-369114).
 # $1 = this session's id (hook JSON session_id). One compact object {label, repo, ids, live_ids, others, other_labels} when the registry
 # lists TWO OR MORE live sessions and one of them is this one; nothing in every other case (no registry, no id, one live session,

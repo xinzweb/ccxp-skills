@@ -29,6 +29,8 @@
 # anchors with the same bus slug are one anchor. One live session per anchor: a second asking for a held anchor is NOT bound
 # (record `anchor` empty, label unanchored-<pid>, `anchor_status` refused) and register prints a warning naming the free
 # anchors; a child process of the holder joins it (`child_of`). The record also carries `active_repo` (written by /repo switch).
+#   session.sh active-repo [NAME|--clear]   print this session's active repo (written by /repo switch), or set it (the ONLY field that
+#                              changes: anchor, label, slot, folder and bus address stay byte-identical); --clear or "" empties it
 #   session.sh anchor [NAME]   print this session's anchor, or rename it to a free NAME (moves the slot folder with the ledger
 #                              lock held, keeps the old name in aliases; also binds an unanchored session)
 #
@@ -500,6 +502,25 @@ function session_primary() {
   return 1
 }
 
+# session_active_repo [NAME|--clear]: print the record's active_repo, or set it (T20261212-121402; design T20261212-346166 sections 1, 7).
+# Writes ONLY `active_repo` of this session's own record, under the registry lock; the anchor never moves with /repo switch.
+# Exit 1 unresolved or no jq, 2 invalid name. A name is a plain repo name (no path, at most 80 characters).
+function session_active_repo() {
+  local new="${1-}" dir f json rc=0
+  command -v jq >/dev/null 2>&1 || return 1
+  dir="$(session_dir)" || return 1
+  f="$(session_whoami)" || return 1
+  if [[ $# -eq 0 ]]; then jq -r '.active_repo // empty' "$f"; return 0; fi
+  [[ "$new" == --clear ]] && new=""
+  if [[ -n "$new" && ! "$new" =~ ^[A-Za-z0-9._-]{1,80}$ ]]; then echo "session.sh active-repo: invalid repo name" >&2; return 2; fi
+  lock_acquire "$dir/.lock" 10 50 0.02 || return 1
+  f="$(session_whoami)" || { lock_release "$dir/.lock"; return 1; }   # re-read under the lock
+  json="$(jq --arg a "$new" '.active_repo = $a' "$f")" || { lock_release "$dir/.lock"; return 1; }
+  session_write "$f" "$json" || rc=1
+  lock_release "$dir/.lock"
+  return "$rc"
+}
+
 function session_main() {
   local cmd="${1:-}"; shift || true
   SESS_ID=""; SESS_PID=""; SESS_CWD=""; SESS_ANCHOR=""
@@ -528,6 +549,7 @@ function session_main() {
       if [[ "$fmt" == json ]]; then cat "$f"
       else jq -r --arg k "${field:-label}" '.[$k] // empty | tostring' "$f"; fi ;;
     anchor) session_anchor "${rest[0]:-}" ;;
+    active-repo) if [[ ${#rest[@]} -gt 0 ]]; then session_active_repo "${rest[0]}"; else session_active_repo; fi ;;
     is-primary) session_primary ;;
     slot|ledger-file)
       if [[ "$hook" == 1 && -z "$SESS_ID" ]]; then
@@ -547,7 +569,7 @@ function session_main() {
       lock_acquire "$dir/.lock" 10 50 0.02 || return 0
       session_sweep "$days"; echo
       lock_release "$dir/.lock" ;;
-    *) echo "usage: session.sh register|touch|whoami|anchor|is-primary|list|sweep|slot|ledger-file|isolation|migrate-isolation [options]" >&2; return 2 ;;
+    *) echo "usage: session.sh register|touch|whoami|anchor|active-repo|is-primary|list|sweep|slot|ledger-file|isolation|migrate-isolation [options]" >&2; return 2 ;;
   esac
 }
 
