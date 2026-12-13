@@ -29,7 +29,10 @@
 function active-record() {
   local s; s="$(dirname "${BASH_SOURCE[0]}")/../_session/session.sh"
   [ -r "$s" ] || return 0
-  bash "$s" active-repo "$1" >/dev/null 2>&1 || true
+  # the registry accepts [A-Za-z0-9._-] only: a folder name with a space or other characters is stored with each such run replaced by "-"
+  local n="$1"
+  n="$(printf '%s' "$n" | LC_ALL=C tr -c 'A-Za-z0-9._\n-' '-' | cut -c1-80)"
+  bash "$s" active-repo "$n" >/dev/null 2>&1 || true
 }
 
 function active-file() {
@@ -68,10 +71,9 @@ function active-set() {
 
 function active-clear() {
   local f
+  f="$(active-file)" || { active-record ""; return 0; }
+  [ -e "$f" ] && rm -f "$f"
   active-record ""
-  f="$(active-file)" || return 0
-  [ -e "$f" ] || return 0
-  rm -f "$f"
 }
 
 # active-differs-from-cwd <path> — 0 when <path> is not the git toplevel of $PWD.

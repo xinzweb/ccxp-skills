@@ -40,6 +40,7 @@ scheduled: 2026-12-07
 - Shipped in the implementation PR for this task (see the git log for `T20261212-121402`); claim PR #369.
 - Met: all done criteria above. Not run: the owner check on the live profile (design test plan, last item), an owner step.
 - Quality regression (shellcheck_error,shellcheck_info,max_fn_lines,file_loc): the probe measures whole touched files; the touched files (`_session/session.sh`, `hud/scripts/hud-lib.sh`, new bats files) are large and carry findings that predate this change (the one shellcheck error is SC2066 at `hud/scripts/hud-lib.sh:33`, untouched); the new code adds none above warning level.
+- By design: the chip reads the session's own record, while the pointer file is per profile; a second session in the same profile does not show the switch in its chip (its own `/repo switch` does).
 - Follow-up tasks filed: none.
 
 ## Skills invoked
