@@ -137,6 +137,7 @@ Opt-in: how much of your Claude subscription's usage window is left, when it wou
 - `SUPPORT` customer issues (when configured)
 - `AUTOPILOT` two lines: status (on / paused / off, `max_dop` use with running cycles, red `stalled 2d` when the loop is overdue), then progress (24h merged and loops, average per day, `N held by autopilot`)
 - `WORK` everything the autopilot does not run: READY / WORKING counts only jobs without the `autopilot` flag, then parked, thread counts by state (waiting on you, open, parked; hidden without threads) and the 24 hour job count (all jobs started, autopilot cycles included). The one-row band's READY / WORKING still counts every running job
+- `LEDGER` this session's ledger.md as a full absolute path (clickable); each session has its own, so replies no longer end with a `Ledger:` line
 - `QUEUE` the task queue breakdown
 - `TREND` the weekly queue, support and AP lines in full
 - `RELEASE` the plugin's GitHub address, the version, and the count of unreleased commits

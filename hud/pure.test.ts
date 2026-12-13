@@ -677,7 +677,7 @@ test('anchor chip: with two live sessions the anchor replaces the label in the c
 const DETAIL_NOW = Math.floor(Date.now() / 1000) * 1000 // whole seconds, so 'in 12m' is exact
 const detail = (s: object, cols = 140, cfg: typeof CI | typeof NOCI = NOCI) => detailRows(s as any, cfg, cols, DETAIL_NOW).map(r => r.map(x => x.text).join(''))
 /** The sections of a details render: label -> its lines (label column stripped, continuation lines included). */
-const DETAIL_LABELS = ['SESSION', 'CLONE', 'BUILD', 'SUPPORT', 'AUTOPILOT', 'WORK', 'QUEUE', 'RELEASE']
+const DETAIL_LABELS = ['SESSION', 'CLONE', 'BUILD', 'SUPPORT', 'AUTOPILOT', 'WORK', 'LEDGER', 'QUEUE', 'RELEASE']
 const sections = (lines: string[]): Record<string, string[]> => {
   const out: Record<string, string[]> = {}
   let cur = ''
@@ -1406,6 +1406,19 @@ test('version: /hud details shows it in the RELEASE section (and `you` in SESSIO
   expect(lines[lines.length - 1]).toMatch(/^RELEASE /)
   const off = detailRows(verSnap(PLUGIN_NEW), { ...DEFAULTS, version: false }, 120).map(r => r.map(s => s.text).join(''))
   expect(off.join('\n')).not.toContain('ccxp')
+})
+
+test('details: the LEDGER row shows the absolute ledger.md path, bare (no ~), and only when the helper reports one', async () => {
+  const md = '/Users/me/.claude/ccxp-sessions/ccxp-skills/ledger.md'
+  const led = (extra = {}) => ({ running: [], lifetime_jobs: 1, parked: [], next_job: 2, updated_at: '', ...extra })
+  const lines = detail(withHelper({ ledger: led({ md }) }), 160)
+  expect(sect(lines, 'LEDGER')).toBe(md)
+  expect(sect(lines, 'LEDGER')).not.toContain('~')
+  expect(lines.findIndex(l => l.startsWith('LEDGER '))).toBeGreaterThan(lines.findIndex(l => l.startsWith('WORK ')))
+  expect(detail(withHelper({ ledger: led() }), 160).join('\n')).not.toContain('LEDGER')
+  expect(parseHelper(JSON.stringify({ ...BASE, ledger: led({ md }) }))?.ledger?.md).toBe(md)
+  expect(parseHelper(JSON.stringify({ ...BASE, ledger: led({ md: '~/x/ledger.md' }) }))?.ledger?.md).toBeUndefined()
+  expect(detail(withHelper({ ledger: null }), 160).join('\n')).not.toContain('LEDGER')
 })
 
 const PLUGIN_LATEST = { installed: '5.2.0', latest: '5.2.0' }

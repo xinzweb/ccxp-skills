@@ -882,3 +882,22 @@ JSON
   run _hud "$repo" --json
   [ "$(jq 'has("session")' <<<"$output")" = "false" ]
 }
+
+# T20261213-344543: /hud details shows this session's ledger path
+@test "--json: ledger.md is the absolute path of ledger.md next to the ledger file (never ~ or relative)" {
+  local repo; repo=$(_make_repo r-ledger-md)
+  bash "$REPO_ROOT/hud/scripts/ledger.sh" start 230 "do it"
+  run _hud "$repo" --json
+  [ "$(jq -r .ledger.md <<<"$output")" = "${CCXP_LEDGER_FILE%.json}.md" ]
+  [[ "$(jq -r .ledger.md <<<"$output")" == /* ]]
+}
+
+@test "--json: ledger.md follows the session slot when isolation is on (same resolution as ledger.sh)" {
+  local repo; repo=$(_make_repo r-ledger-slot)
+  local prof="$BATS_TEST_TMPDIR/prof" slot="$BATS_TEST_TMPDIR/prof/ccxp-sessions/alpha"
+  mkdir -p "$slot"; : > "$BATS_TEST_TMPDIR/prof/ccxp-sessions/.isolation"
+  CCXP_LEDGER_FILE="$slot/ledger.json" bash "$REPO_ROOT/hud/scripts/ledger.sh" start 5 "slot job"
+  run env CCXP_LEDGER_FILE="$slot/ledger.json" bash -c "source '$SCRIPT'; sl-ledger-json '' sess1 | jq -r .md"
+  [ "$output" = "$slot/ledger.md" ]
+  rm -f "$BATS_TEST_TMPDIR/ledger.json"
+}

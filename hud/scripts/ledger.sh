@@ -48,8 +48,9 @@
 #                                 (${CCXP_CONTEXT_DIR:-<profile dir>/ccxp-context}). Exit 2 bad id or path, 1 refused (unknown id, bad file).
 #                                 Locking: decisions use their lock; every ledger write takes <ledger>.lock (see "Locking" below).
 #                                 No .bak copy (the atomic temp file + mv is the safety net).
-#   ledger.sh render              print Next / Running / Parked as the reply sections + a "Ledger:" line
-#   ledger.sh reply [--tldr "<text>"]   the reply tail, plain text, to paste verbatim: Running (r<n> [HH:MM] title, context file:// url),
+#   ledger.sh render [--no-footer]   print Next / Running / Parked as the reply sections + a "Ledger:" line (--no-footer, or CCXP_LEDGER_FOOTER=0, leaves
+#                                 the line out: the HUD details show the path; --footer forces it back on; default stays on)
+#   ledger.sh reply [--tldr "<text>"] [--no-footer]   the reply tail, plain text, to paste verbatim: Running (r<n> [HH:MM] title, context file:// url),
 #                                 Next: (n<k>, context file:// url), Parked: (k<n>, context file:// url), then "Ledger: <abs path of this session's ledger.md (ledger.sh file --md)>"
 #                                 With threads (ledger.sh thread ...) reply/render group by thread instead: "Waiting on you:", "Open:", "Parked:" thread
 #                                 blocks (question, tasks, PRs, briefing, the thread's running r<n> rows), then "Unthreaded:"; see agent-pairing/threads.md
@@ -621,6 +622,22 @@ ledger-set() {
     || { echo "ledger: no open item n$n" >&2; return 1; }
 }
 
+# "1" when the trailing "Ledger: <path>" line is left out: --no-footer sets LEDGER_NO_FOOTER=1 (--footer sets 0), else the
+# CCXP_LEDGER_FOOTER env (0|off|no|false leaves it out). Default: the line is printed (backward compatible); the HUD details show the path.
+ledger-no-footer() {
+  case "${LEDGER_NO_FOOTER:-}" in 1) echo 1; return ;; 0) echo 0; return ;; esac
+  case "${CCXP_LEDGER_FOOTER:-1}" in 0 | off | no | false) echo 1 ;; *) echo 0 ;; esac
+}
+
+# Reads --no-footer / --footer out of the arguments into LEDGER_NO_FOOTER and leaves the rest in FOOTER_REST.
+ledger-footer-strip() {
+  LEDGER_NO_FOOTER=""; FOOTER_REST=()
+  local a
+  for a in "$@"; do
+    case "$a" in --no-footer) LEDGER_NO_FOOTER=1 ;; --footer) LEDGER_NO_FOOTER=0 ;; *) FOOTER_REST+=("$a") ;; esac
+  done
+}
+
 # Reply sections as plain text, ready to paste: Next, Running, Parked (empty ones omitted), then the Ledger line.
 ledger-render-text() {
   ledger-scope-load   # once here, so the $(...) subshells below reuse it
@@ -630,7 +647,7 @@ ledger-render-text() {
   decisions-render-file
   local view; view=$(ledger-view)
   if [[ $(jq '.threads | length' <<<"$view") -gt 0 ]]; then ledger-reply "" yes; return; fi
-  jq -r --arg md "$md" --arg dec "$dec" --arg foot "$(ledger-footer)" --argjson az "$(authz-effective-if-file)" "$LEDGER_JQ_TASK"'
+  jq -r --arg md "$md" --arg dec "$dec" --arg nf "$(ledger-no-footer)" --arg foot "$(ledger-footer)" --argjson az "$(authz-effective-if-file)" "$LEDGER_JQ_TASK"'
     def enc: split("/") | map(@uri) | join("/");
     def ctx: if .context != "" then "\n  file://" + (.context | enc) else "" end;
     def sect($name; $rows): if ($rows | length) == 0 then empty else $name + "\n" + ($rows | join("\n")) + "\n" end;
@@ -640,7 +657,7 @@ ledger-render-text() {
     (if ($az | length) == 0 then empty else sect("Authorization:"; [$az[] | "  " + .key + ": " + .value]) end),
     (if $dec != "" then $dec + "\n" else empty end),
     (if $foot != "" then $foot + "\n" else empty end),
-    "Ledger: " + $md' <<<"$view"
+    (if $nf == "1" then empty else "Ledger: " + $md end)' <<<"$view"
 }
 
 # Parse a context file name: tokens n|k<digits>-, then r|j<digits>- (j is legacy, printed as r), then t<8 digits>-<6 digits>-, each once
@@ -662,7 +679,7 @@ ledger-reply() {
   local md dec=""; md=$(ledger-md-file)
   [[ "$md" == /* ]] || md="$(pwd)/$md"
   [[ "${2:-}" == "no" ]] || dec=$(decisions-summary)
-  ledger-view | jq -r --arg md "$md" --arg tldr "${1:-}" --arg dec "$dec" --arg foot "$(ledger-footer)" --argjson az "$(authz-effective-if-file)" "$LEDGER_JQ_TASK$LEDGER_JQ_THREADS"'
+  ledger-view | jq -r --arg md "$md" --arg tldr "${1:-}" --arg dec "$dec" --arg nf "$(ledger-no-footer)" --arg foot "$(ledger-footer)" --argjson az "$(authz-effective-if-file)" "$LEDGER_JQ_TASK$LEDGER_JQ_THREADS"'
     def ctx: if .context != "" then "\n  file://" + (.context | enc) else "\n  context: MISSING" end;
     def sect($name; $rows): if ($rows | length) == 0 then empty else $name + "\n" + ($rows | join("\n")) + "\n" end;
     . as $L |
@@ -677,7 +694,7 @@ ledger-reply() {
     (if ($az | length) == 0 then empty else sect("Authorization:"; [$az[] | "  " + .key + ": " + .value]) end),
     (if $dec != "" then $dec + "\n" else empty end),
     (if $foot != "" then $foot + "\n" else empty end),
-    "Ledger: " + $md'
+    (if $nf == "1" then empty else "Ledger: " + $md end)'
 }
 
 # $1 file or "-" (stdin). Refs count only when they open a line (after list/bold markers), so prose is ignored.
@@ -1869,6 +1886,7 @@ ledger() {
       ledger-int "${2:-}" || return 2
       ledger-update '.ref_counters[$p] = $v' --arg p "$1" --argjson v "$((10#$2))" ;;
     render)
+      ledger-footer-strip "$@"; set -- ${FOOTER_REST[@]+"${FOOTER_REST[@]}"}
       ledger-scope-strip "$@" || return 2
       ledger-render-text ;;
     reply)
@@ -1878,8 +1896,10 @@ ledger() {
           --tldr) [[ $# -ge 2 ]] || { echo "ledger: --tldr needs text" >&2; return 2; }
             tldr=$(ledger-clip "$2" 300); shift 2 ;;
           --no-decisions) nodec=no; shift ;;
+          --no-footer) LEDGER_NO_FOOTER=1; shift ;;
+          --footer) LEDGER_NO_FOOTER=0; shift ;;
           *) ledger-scope-opt "$@" || return 2
-            [[ $SCOPE_N -gt 0 ]] || { echo "usage: ledger.sh reply [--tldr <text>] [--no-decisions] [--all|--repo <name>|--mine]" >&2; return 2; }
+            [[ $SCOPE_N -gt 0 ]] || { echo "usage: ledger.sh reply [--tldr <text>] [--no-decisions] [--no-footer] [--all|--repo <name>|--mine]" >&2; return 2; }
             shift "$SCOPE_N" ;;
         esac
       done
