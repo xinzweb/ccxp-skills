@@ -235,7 +235,7 @@ E
 @test "hooks.json: register on SessionStart, touch on UserPromptSubmit and Stop, 5 s timeout, executable" {
   H="$REPO_ROOT/hooks/hooks.json"
   [ -x "$S" ]
-  jq -e '[.hooks.SessionStart[] | select(.matcher == "startup|resume") | .hooks[] | select(.command | endswith("_session/session.sh\" register")) | .timeout == 5] == [true]' "$H"
+  jq -e '[.hooks.SessionStart[] | select(.matcher == "startup|resume|clear") | .hooks[] | select(.command | endswith("_session/session.sh\" register")) | .timeout == 5] == [true]' "$H"
   jq -e '[.hooks.UserPromptSubmit[].hooks[] | select(.command | endswith("_session/session.sh\" touch")) | .timeout == 5] == [true]' "$H"
   jq -e '[.hooks.Stop[].hooks[] | select(.command | endswith("_session/session.sh\" touch")) | (.timeout == 5 and (.async // false) == false)] == [true]' "$H"
 }
