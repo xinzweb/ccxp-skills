@@ -1,0 +1,18 @@
+---
+status: Open
+estimation: 2
+depends_on: [T20261212-574891, T20261212-481207]
+source: sub-task of T20261212-346166 (design PR #360, owner approved 2026-12-12), job #1088
+related: T20261212-346166
+type: feature
+description: migrate-isolation classifier sorts by anchor and hub membership with owner-answer defaults; includes the xinzweb/ccxp-skills fix
+---
+
+# T20261212-344514: Session anchor: /migrate rework by anchor and hub membership
+
+## Problem
+
+- **Type**: feature
+- Sub-task of the session-anchor design (`dev/TODO/T20261212-346166-session-anchor-named-session-identity.md`, sections cited below).
+- Rework the classifier (`_session/migrate-isolation.sh`) to sort by anchor and hub `## Members` (exact anchor name beats membership); defaults: ccxp-skills rows to `ccxp-skills`, personal and Mac rows to `pointer`, n185 reachy to `reachy-mini`, Synx-Data-Labs rows and k3 `skip` (design section 8, d98).
+- Includes the bug T20261212-481207 (rows starting `xinzweb/ccxp-skills` unplaced) with its bats case in `tests/migrate_isolation.bats`. Tests never touch the real profile; /migrate apply is not run.
