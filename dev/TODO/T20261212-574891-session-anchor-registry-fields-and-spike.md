@@ -1,10 +1,13 @@
 ---
-status: Open
+status: Design
 estimation: 3
 source: sub-task of T20261212-346166 (design PR #360, owner approved 2026-12-12), job #1088
 related: T20261212-346166
 type: feature
 description: anchor and active_repo registry fields, default rules, CCXP_ANCHOR, name rules, held-anchor refusal, /session anchor rename, and the SessionStart env-export spike
+claimed_by: cc1-9f320372:ed39e399c599d88d
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261212-574891: Session anchor: registry fields, default rules, one-live-per-anchor, SessionStart env spike
