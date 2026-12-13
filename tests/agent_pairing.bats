@@ -572,9 +572,10 @@ install_outdated_agent() {
   echo "$output" | grep -q "agent definition: not installed"
 }
 
-@test "asset: replies end with a full-path Ledger footer and ledger calls pass --context" {
+@test "asset: replies carry no Ledger footer (the HUD details show the path) and ledger calls pass --context" {
   local f="$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
-  grep -q 'End every reply with the footer line `Ledger: <absolute path of this session.s ledger.md>`' "$f"
+  ! grep -q 'End every reply with the footer line' "$f"
+  grep -q 'Do not end replies with a `Ledger: <path>` footer' "$f"
   grep -q 'start <n> "<title>" --context' "$f"
   grep -q 'park <n> --context <abs path> --title' "$f"
   grep -q 'next add "<text>" --ref n<k> --context <abs path>' "$f"
