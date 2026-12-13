@@ -89,3 +89,5 @@ reprioritize.
 - [T20261212-122198](T20261212-122198-task-router-5-call-site-migration.md): task router 5/7: migrate call sites to /task <verb>
 - [T20261212-136834](T20261212-136834-task-router-6-lint-old-names.md): task router 6/7: lint blocking new uses of old task skill names
 - [T20261212-197892](T20261212-197892-task-router-7-docs-release-removal-tracking.md): task router 7/7: docs, release note, persona PR, 8.0 removal tracking
+- [T20261212-346166](T20261212-346166-session-anchor-named-session-identity.md): session anchor: a chosen name keys the session folder, ledger, HUD and bus address (design)
+- [T20261212-481207](T20261212-481207-migrate-classifier-xinzweb-ccxp-skills-rows-unplaced.md): /migrate classifier leaves "xinzweb/ccxp-skills" rows unplaced
