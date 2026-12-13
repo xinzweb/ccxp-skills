@@ -203,3 +203,60 @@ setup() {
   ! grep -q 'prints the `/cd` line' "$REPO_ROOT/dev/guidelines.md"
   ! grep -q 'prints the `/cd` line' "$REPO_ROOT/repo-conventions/templates/guidelines.md"
 }
+
+# --- /repo switch writes active_repo into the session record only (T20261212-121402; design T20261212-346166 sections 1, 7) ---
+
+anchored_session() {
+  export CCXP_SESSIONS_DIR="$BATS_TEST_TMPDIR/reg"
+  unset CCXP_SESSION
+  sleep 300 & SPID=$!
+  bash "$REPO_ROOT/_session/session.sh" register --session s1 --pid "$SPID" --cwd "$ROOT/here" --anchor pointer </dev/null
+  REC="$CCXP_SESSIONS_DIR/s1.json"
+  export CCXP_SESSION=pointer
+}
+
+@test "switch sets active_repo in the session record; anchor, label, slot and the rest stay byte-identical" {
+  anchored_session
+  cd "$ROOT/here"
+  [ "$(jq -r '.active_repo' "$REC")" = "" ]
+  before="$(jq -S 'del(.active_repo)' "$REC")"; folders="$(ls -A "$CCXP_SESSIONS_DIR")"
+  bash "$REPOS" switch there >/dev/null
+  [ "$(jq -r '.active_repo' "$REC")" = "there" ]
+  [ "$(jq -S 'del(.active_repo)' "$REC")" = "$before" ]
+  [ "$(jq -r '.anchor' "$REC")" = pointer ]; [ "$(jq -r '.label' "$REC")" = pointer ]
+  [ "$(ls -A "$CCXP_SESSIONS_DIR")" = "$folders" ]
+  [ "$(bash "$REPO_ROOT/_session/session.sh" whoami --field active_repo)" = there ]
+  # the pointer file still works for the other readers
+  [ "$(cat "$PTR")" = "$ROOT/there" ]
+  kill "$SPID" 2>/dev/null || true
+}
+
+@test "switch --clear and switching to the cwd repo empty active_repo again" {
+  anchored_session
+  cd "$ROOT/here"
+  bash "$REPOS" switch there >/dev/null
+  [ "$(jq -r '.active_repo' "$REC")" = there ]
+  bash "$REPOS" switch --clear >/dev/null
+  [ "$(jq -r '.active_repo' "$REC")" = "" ]
+  bash "$REPOS" switch there >/dev/null
+  bash "$REPOS" switch here >/dev/null
+  [ "$(jq -r '.active_repo' "$REC")" = "" ]
+  kill "$SPID" 2>/dev/null || true
+}
+
+@test "switch without a resolvable session record still works and creates no record" {
+  export CCXP_SESSIONS_DIR="$BATS_TEST_TMPDIR/reg-none"; unset CCXP_SESSION
+  cd "$ROOT/here"
+  run bash "$REPOS" switch there
+  [ "$status" -eq 0 ]
+  [ "$(cat "$PTR")" = "$ROOT/there" ]
+  [ ! -e "$CCXP_SESSIONS_DIR" ]
+}
+
+@test "session.sh active-repo rejects a path-like name and changes nothing" {
+  anchored_session
+  run bash "$REPO_ROOT/_session/session.sh" active-repo "../x"
+  [ "$status" -eq 2 ]
+  [ "$(jq -r '.active_repo' "$REC")" = "" ]
+  kill "$SPID" 2>/dev/null || true
+}

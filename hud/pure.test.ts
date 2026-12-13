@@ -655,6 +655,23 @@ test('session view: details show the session line and the profile total next to 
   expect(single.join('\n')).not.toMatch(/profile total|other session/)
 })
 
+// --- anchor chip (T20261212-121402): the registry record's anchor (+ active repo after /repo switch) leads the jobs cell ---
+
+test('anchor chip: a single session with a registry record shows `anchor · repo` before the jobs state', async () => {
+  const jobs = (extra: object, n = 2) => bandRows(withHelper({ ...ledgerOf(n), ...extra }), { ...NOCI, fields: ['jobs'] }, 200)[0].map(s => s.text).join('')
+  expect(jobs({ anchor_chip: 'pointer · lsc-pa' })).toBe('pointer · lsc-pa · WORKING (2)')
+  expect(jobs({ anchor_chip: 'pointer' })).toBe('pointer · WORKING (2)')
+  expect(jobs({ anchor_chip: 'unanchored' }, 0)).toBe('unanchored · READY')
+  expect(jobs({})).toBe('WORKING (2)') // no record: unchanged
+  expect(parseHelper(JSON.stringify({ ...BASE, anchor_chip: 'pointer' }))?.anchor_chip).toBe('pointer')
+  expect(parseHelper(JSON.stringify({ ...BASE, anchor_chip: 5 }))?.anchor_chip).toBeUndefined()
+})
+
+test('anchor chip: with two live sessions the anchor replaces the label in the chip', async () => {
+  const row = bandRows(withHelper(sessionHelper(2, { anchor_chip: 'ccxp-skills · lsc-pa' })), { ...NOCI, fields: ['jobs'] }, 200)[0]
+  expect(row.map(s => s.text).join('')).toBe('ccxp-skills · lsc-pa · WORKING (2) · +1 other session')
+})
+
 // --- /hud details: the band expanded to live lines (seven at most, eight with a CI row) ---
 
 const DETAIL_NOW = Math.floor(Date.now() / 1000) * 1000 // whole seconds, so 'in 12m' is exact

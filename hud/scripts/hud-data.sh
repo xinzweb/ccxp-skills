@@ -39,6 +39,7 @@
 #    "bus": null | {"setup","name","label","profile","owner","clash","unread","from","sent","received","window_days","truncated","address","sessions","others"},   # cross-account bus: setup, this session's agent name, who holds the name, counts of notes sent and received in the retention window, unread (live), other agents; local files only, counts and names (hud-bus.sh, _bus/bus.sh info --json); null when off or not set up for this profile
 #    "behind": null | {"behind","ahead","base"},   # commits the branch is behind / ahead of its upstream ("base":"upstream") or origin's default branch ("origin"); null when 0/0, detached, or no reference (hud-behind.sh)
 #    "plugin": null | {"installed","latest","url"?},   # ccxp-skills version; latest = highest known release, null when unknown (hud-version.sh)
+#    "anchor_chip": "pointer · lsc-pa",   # (only when this session has a registry record) anchor, plus ` · <active repo>` after a /repo switch, `unanchored` when refused; one file read (sl-anchor-chip)
 #    "last_input_at": 0}        # epoch secs of this session's last prompt (0 = unknown)
 #
 # stdin also carries the mod's `ci` config ({workflow,branch?,repo?} or null) and
@@ -143,6 +144,7 @@ hud-data() {
 
   local session; session=$(sl-session-json "$session_id" 2>/dev/null) || session=""
   [ -n "$session" ] || session="null"
+  local anchor_chip; anchor_chip=$(sl-anchor-chip "$session_id" 2>/dev/null) || anchor_chip=""
   local ledger; ledger=$(sl-ledger-json "$session" "$session_id")
   [ -n "$ledger" ] || ledger="null"
 
@@ -203,7 +205,7 @@ hud-data() {
   jq -n -c \
     --arg task_id "$task_id" --arg task_title "$task_title" \
     --arg branch "$branch" --arg worktree "$worktree" --arg cwd "$cwd" --arg slug "$slug" --arg top "$top" \
-    --arg head "$head" --arg dirty "$dirty" --arg gh_account "$gh_account" --arg rec "$rec" --argjson apstats "$ap_stats" --argjson apconfig "$ap_config" --argjson ledger "$ledger" --argjson session "$session" --argjson queue "$queue" --argjson chain "$chain" --argjson ci "$ci" --argjson kpi "$kpi" --argjson bus "$bus" --argjson nightly "$nightly" --argjson rca "$rca" --argjson hub "$hub" --argjson issues "$issues" --argjson trend "$trend" --argjson plugin "$plugin" --argjson behind "$behind" --arg repo "$repo_name" --arg active_repo "$active_name" --argjson last_input_at "$last_input_at" '
+    --arg head "$head" --arg dirty "$dirty" --arg gh_account "$gh_account" --arg rec "$rec" --argjson apstats "$ap_stats" --argjson apconfig "$ap_config" --argjson ledger "$ledger" --argjson session "$session" --argjson queue "$queue" --argjson chain "$chain" --argjson ci "$ci" --argjson kpi "$kpi" --argjson bus "$bus" --argjson nightly "$nightly" --argjson rca "$rca" --argjson hub "$hub" --argjson issues "$issues" --argjson trend "$trend" --argjson plugin "$plugin" --argjson behind "$behind" --arg repo "$repo_name" --arg active_repo "$active_name" --arg anchor_chip "$anchor_chip" --argjson last_input_at "$last_input_at" '
     ($rec | split("\u001f")) as $f
     | {repo: $repo, task_id: $task_id, task_title: $task_title, chain: $chain, branch: $branch, worktree: $worktree,
        cwd: $cwd, repo_slug: (if $slug == "" then null else $slug end),
@@ -221,7 +223,8 @@ hud-data() {
          busy: (($f[12] // "") == "1"), current_task: ($f[13] // ""), busy_slots: (($f[14] // "") | tonumber? // 0), busy_routine: (($f[15] // "") | tonumber? // 0), stats: $apstats} end),
        ap_config: $apconfig, ledger: $ledger, queue: $queue, ci: $ci, nightly: $nightly, kpi: $kpi, rca: $rca, hub: $hub, issues: $issues, trend: $trend, bus: $bus, plugin: $plugin, behind: $behind,
        last_input_at: $last_input_at}
-      + (if $session then {session: {label: $session.label, others: $session.others, other_labels: $session.other_labels}} else {} end)'
+      + (if $session then {session: {label: $session.label, others: $session.others, other_labels: $session.other_labels}} else {} end)
+      + (if $anchor_chip != "" then {anchor_chip: $anchor_chip} else {} end)'
 }
 
 if [[ "${BASH_SOURCE[0]:-}" == "${0:-}" ]]; then

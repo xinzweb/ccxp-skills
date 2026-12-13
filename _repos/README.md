@@ -33,6 +33,7 @@ Commands are shown relative to the plugin root; skills call them as `<skills-roo
 - `bash _repos/repos.sh active`: prints the pointer, or `none`.
 - `_repos/active.sh` (`get | set <path> | clear | file`, sourceable): the one reader/writer of the pointer.
   - File: `${CCXP_ACTIVE_REPO_FILE:-<profile dir>/state/ccxp-active-repo}`, one absolute path, mode 600, written with temp + mv.
+  - `set` and `clear` also write `active_repo` (the repo folder name, empty on clear) into this session's registry record via `_session/session.sh active-repo`; that is the only field changed (anchor, label, slot, folder and bus address stay as they are). Best effort: no registry or no resolvable session changes nothing. The HUD chip reads it.
   - `active-get` exits 0 (valid), 1 (none), 3 (stale: folder gone or no longer a repo with `dev/TODO/`; ignored with a note).
   - `active-queue-dir` is what read-only backlog scripts call: the pointer when it names a repo other than the cwd's, else `.`.
   - Followers: `todo-list.sh`, `todo-next.sh` (interactive only), `queue-op.sh` (`--dry-run` previews only; a real run acts on the cwd repo, since the pointer is per profile and other sessions' `/drive` files tasks through it), `hud-data.sh` (queue cell), `todo-hub.sh` (finds the hub repo; its members come from `dev/HUB.md` and the registry, read at `origin/<default>`: its `HUB.md` with `git show`, members with `git archive`).

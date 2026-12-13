@@ -317,6 +317,8 @@ export type HelperData = {
   ledger: Ledger | null
   /** This session's label and the other live sessions; absent with one live session or no registry. */
   session?: SessionInfo | null
+  /** The anchor chip text from the registry record: `anchor`, `anchor · repo` after a /repo switch, `unanchored`; absent without a record. */
+  anchor_chip?: string
   /** dev/TODO/queue.md breakdown; null when the repo has no queue. */
   queue: Queue | null
   /** Last run of the configured CI workflow (cached by the helper), null when unconfigured or unknown. */

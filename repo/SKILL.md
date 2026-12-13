@@ -50,7 +50,7 @@ Run `bash <skills-root>/repo/scripts/repo.sh active` and show the output (`Activ
 
 ## Important Notes
 
-- `switch` only writes the pointer file. It never changes the working directory or the conversation's repo, and never runs `cd`, `/cd`, `git checkout`, `git fetch` or any claim.
+- `switch` only writes the pointer file and the session record's `active_repo` field (the anchor never changes). It never changes the working directory or the conversation's repo, and never runs `cd`, `/cd`, `git checkout`, `git fetch` or any claim.
 - Read-only lookups of the pointed-at repo use `git -C <path>`, `git show origin/<default>:<path>` and plain file reads of `<path>/dev/TODO`.
 - Consumers: `_repos/active.sh` (`active-get`, `active-queue-dir`) is the one reader; `todo-list.sh`, `todo-next.sh` (interactive use only: `--skip-gated`, `--check`, `--ids`, `--tier` and `--exclude`, which `/drive` and `/autopilot` use, ignore it), `queue-op.sh` dry runs, `hud-data.sh` (identity and queue cells, tagged `active_repo`) and the ccxp-agent dispatcher ("Repo context per job", "Repo freshness").
 - Read-only toward every repo: the scripts only read, and you must not run `cd`, `git checkout`, `git fetch` or any claim in another repo.
