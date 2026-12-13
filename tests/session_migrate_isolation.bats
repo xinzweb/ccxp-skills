@@ -484,3 +484,102 @@ J
   [ ! -e "$WS/pointer/dev/HUB.md" ]
   [ -z "$(git -C "$WS/pointer" status --porcelain)" ]
 }
+
+# ---- T20261213-256493: a recorded answer is kept verbatim (job #2) ----
+
+# slot_has <slot> <jq filter over the slot ledger>
+slot_has() { jq -e "$2" "$SD/$1/ledger.json" >/dev/null; }
+
+@test "answers: recorded for placed rows of every kind (thread, next, parked, done); they survive dry-run and questions, and win at apply" {
+  mig --dry-run >/dev/null 2>&1
+  run mig --answer thread:beta-thread alpha; [ "$status" -eq 0 ]
+  run mig --answer next:n1 beta; [ "$status" -eq 0 ]
+  run mig --answer parked:k2 alpha; [ "$status" -eq 0 ]
+  run mig --answer done:0:n0 alpha; [ "$status" -eq 0 ]
+  for i in 1 2; do
+    mig --dry-run >/dev/null 2>&1
+    mig --answer next:n3 alpha >/dev/null 2>&1
+    bash "$REPO_ROOT/migrate/migrations/7.8.0-session-isolation.sh" questions >/dev/null 2>&1
+    grep -q '^- \[thread:beta-thread\] .*slot: alpha$' "$SD/migration-review.md"
+    grep -q '^- \[next:n1\] .*slot: beta$' "$SD/migration-review.md"
+    grep -q '^- \[parked:k2\] .*slot: alpha$' "$SD/migration-review.md"
+    grep -q '^- \[done:0:n0\] .*slot: alpha$' "$SD/migration-review.md"
+  done
+  [ "$(cat "$SD/migration-answers.tsv" | wc -l | tr -d ' ')" = 5 ]
+  # an old review file without the store still keeps its answers (the store is rebuilt from it)
+  mv "$SD/migration-answers.tsv" "$BATS_TEST_TMPDIR/store.bak"
+  mig --dry-run >/dev/null 2>&1
+  grep -q '^- \[next:n1\] .*slot: beta$' "$SD/migration-review.md"
+  answer
+  run mig --apply
+  [ "$status" -eq 0 ]
+  slot_has alpha '[.threads[].slug] | index("beta-thread") != null'
+  slot_has alpha '[.parked[].title] | index("beta parked T20261202-000002") != null'
+  slot_has alpha '[.done[].text] | index("old thing") != null'
+  slot_has beta '[.next[].text] | index("do T20261201-000001 soon") != null'
+  ! slot_has alpha '[.next[].text] | index("do T20261201-000001 soon") != null'
+}
+
+@test "answers: an answer survives the row's classification changing afterwards (conflict row becomes placed, then unplaced)" {
+  jq '.threads += [{"slug":"t-conflict","title":"alpha and beta","state":"open","question":"","question_ref":"","question_at":"","links":{"tasks":[],"prs":[],"jobs":[],"decisions":[]},"briefing":"","created_at":"","updated_at":""}]' "$CCXP_LEDGER_FILE" > "$CCXP_LEDGER_FILE.n" && mv "$CCXP_LEDGER_FILE.n" "$CCXP_LEDGER_FILE"
+  run mig --dry-run
+  grep -Eq '^thread +t-conflict +UNPLACED' <<<"$output"
+  run mig --answer thread:t-conflict pointer; [ "$status" -eq 0 ]
+  # the thread's text now names beta only: the classifier places it to beta
+  jq '(.threads[] | select(.slug == "t-conflict") | .title) = "beta only"' "$CCXP_LEDGER_FILE" > "$CCXP_LEDGER_FILE.n" && mv "$CCXP_LEDGER_FILE.n" "$CCXP_LEDGER_FILE"
+  run mig --dry-run
+  grep -Eq '^thread +t-conflict +beta ' <<<"$output"
+  grep -q '^- \[thread:t-conflict\] .*slot: pointer$' "$SD/migration-review.md"
+  # and later it conflicts again
+  jq '(.threads[] | select(.slug == "t-conflict") | .title) = "alpha and beta again"' "$CCXP_LEDGER_FILE" > "$CCXP_LEDGER_FILE.n" && mv "$CCXP_LEDGER_FILE.n" "$CCXP_LEDGER_FILE"
+  mig --dry-run >/dev/null 2>&1
+  grep -q '^- \[thread:t-conflict\] .*slot: pointer$' "$SD/migration-review.md"
+  run bash "$REPO_ROOT/migrate/migrations/7.8.0-session-isolation.sh" questions
+  ! grep -q 't-conflict' <<<"$output"
+  # a row that left the ledger keeps its answer, listed as no longer there, never lost
+  jq '.threads |= map(select(.slug != "t-conflict"))' "$CCXP_LEDGER_FILE" > "$CCXP_LEDGER_FILE.n" && mv "$CCXP_LEDGER_FILE.n" "$CCXP_LEDGER_FILE"
+  mig --dry-run >/dev/null 2>&1
+  grep -q '^- \[thread:t-conflict\] (no longer in the ledger) | slot: pointer$' "$SD/migration-review.md"
+  grep -q "^thread:t-conflict"$'\t'"pointer$" "$SD/migration-answers.tsv"
+}
+
+@test "answers: a hub anchor answer is placed verbatim, never swapped for a member repo's slot" {
+  anchor_fixture
+  jq '.threads = [{"slug":"t-hub","title":"alpha and reachy-mini","state":"open","question":"","question_ref":"","question_at":"","links":{"tasks":[],"prs":[],"jobs":[],"decisions":[]},"briefing":"","created_at":"","updated_at":""},
+                  {"slug":"t-member","title":"x","repo":"acme/alpha","state":"open","question":"","question_ref":"","question_at":"","links":{"tasks":[],"prs":[],"jobs":[],"decisions":[]},"briefing":"","created_at":"","updated_at":""}]' "$CCXP_LEDGER_FILE" > "$CCXP_LEDGER_FILE.n" && mv "$CCXP_LEDGER_FILE.n" "$CCXP_LEDGER_FILE"
+  mkdir -p "$SD/alpha"   # a member's own slot folder exists, as lawyer/trade do for pointer
+  run mig --dry-run
+  grep -Eq '^thread +t-hub +UNPLACED' <<<"$output"
+  grep -Eq '^thread +t-member +alpha ' <<<"$output"
+  run mig --answer thread:t-hub pointer; [ "$status" -eq 0 ]
+  run mig --answer thread:t-member pointer; [ "$status" -eq 0 ]
+  mig --dry-run >/dev/null 2>&1
+  grep -q '^- \[thread:t-hub\] .*slot: pointer$' "$SD/migration-review.md"
+  grep -q '^- \[thread:t-member\] .*slot: pointer$' "$SD/migration-review.md"
+  sed -i.orig -E -e 's/(slot:)[[:space:]]*$/\1 skip/' "$SD/migration-review.md"
+  run mig --apply
+  [ "$status" -eq 0 ]
+  slot_has pointer '[.threads[].slug] | contains(["t-hub", "t-member"])'
+  [ ! -s "$SD/alpha/ledger.json" ] || ! slot_has alpha '.threads | length > 0'
+}
+
+@test "answers: concurrent answers lose none of each other" {
+  mig --dry-run >/dev/null 2>&1
+  local pids=() k
+  for k in running:5 next:n2 next:n3 next:n6 parked:k2 next:n1 done:0:n0 thread:beta-thread; do
+    mig --answer "$k" alpha >/dev/null 2>&1 &
+    pids+=($!)
+  done
+  for k in "${pids[@]}"; do wait "$k"; done
+  [ "$(grep -c 'slot: alpha$' "$SD/migration-review.md")" = 8 ]
+  [ "$(wc -l < "$SD/migration-answers.tsv" | tr -d ' ')" = 8 ]
+  [ ! -e "$SD/.migration-review.lock" ]
+}
+
+@test "answers: bad input is refused and records nothing" {
+  mig --dry-run >/dev/null 2>&1
+  run mig --answer next:n999 alpha; [ "$status" -eq 2 ]
+  run mig --answer next:n1 "not a label!"; [ "$status" -eq 2 ]
+  run mig --answer next:n1; [ "$status" -eq 2 ]
+  [ ! -e "$SD/migration-answers.tsv" ]
+}

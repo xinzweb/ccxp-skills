@@ -51,15 +51,13 @@ function mi_questions() {
 function mi_valid_answer() { local v; v="$(printf '%s' "$1" | tr 'A-Z' 'a-z')"; [[ "$v" == skip ]] || [[ "$1" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; }
 
 function mi_answer() {
-  local key="${1:-}" val="${2:-}" tmp
+  local key="${1:-}" val="${2:-}"
   mi_paths || return 2
   [[ -n "$key" && -n "$val" ]] || { echo "usage: answer <key> <slot|skip>" >&2; return 2; }
   mi_valid_answer "$val" || { echo "answer must be skip or a label of letters, digits, . _ -" >&2; return 2; }
   [[ -f "$MI_REVIEW" ]] || { echo "no review file; run dry-run first" >&2; return 2; }
-  grep -qF -- "- [$key] " "$MI_REVIEW" || { echo "no such row: $key" >&2; return 2; }
-  tmp="$MI_REVIEW.tmp$$"
-  awk -v k="- [$key] " -v v="$val" 'index($0, k) == 1 { sub(/slot:[^|]*$/, "slot: " v) } { print }' "$MI_REVIEW" > "$tmp" \
-    && chmod 600 "$tmp" 2>/dev/null && mv "$tmp" "$MI_REVIEW"
+  # recorded by the engine under its review lock: verbatim, kept across dry-run/questions/apply, wins over the classifier
+  mi_session --answer "$key" "$val"
 }
 
 function mi_verify() {

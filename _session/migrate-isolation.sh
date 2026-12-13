@@ -4,6 +4,10 @@
 #
 #   session.sh migrate-isolation --dry-run    classify every row, print the table, write <sessions>/migration-review.md
 #                                             (the unplaced rows, each with a `slot:` answer to fill in). Writes nothing else.
+#   session.sh migrate-isolation --answer <key> <slot|skip>
+#                                             record one answer verbatim (thread:<slug>, next:<ref>, parked:<id>, done:<i>:<ref>, running:<job>),
+#                                             under a lock; kept in the review file and <sessions>/migration-answers.tsv, and it wins over the
+#                                             classifier on every later dry-run, questions and apply (T20261213-256493)
 #   session.sh migrate-isolation --apply      back up, write <sessions>/<label>/ledger.json per slot, write the flag
 #                                             <sessions>/.isolation, rename the old ledger to *.migrated-<date>. Refuses (exit 3)
 #                                             while an unplaced row has no answer. Idempotent: with the flag on it does nothing.
@@ -64,6 +68,7 @@ function mig_init() {
   MIG_REPOS="${CCXP_REPOS_FILE:-$MIG_PROFILE/ccxp-repos.json}"
   MIG_FLAG="$MIG_SD/.isolation"
   MIG_REVIEW="$MIG_SD/migration-review.md"
+  MIG_ANSWERS="$MIG_SD/migration-answers.tsv"
   command -v jq >/dev/null 2>&1 || { mig_err "jq is required"; return 2; }
   echo "migrate-isolation: profile=$MIG_PROFILE ledger=$MIG_LEG sessions=$MIG_SD" >&2
 }
@@ -333,45 +338,98 @@ function mig_plan() {
   return 0
 }
 
-# answers from an existing review file: lines "key<TAB>answer"
-function mig_answers() {
+# Answers are kept in two places that always agree: the review file (the view the owner may edit) and <sessions>/migration-answers.tsv
+# (lines "key<TAB>answer"), which never depends on how a row classifies on a later run (T20261213-256493). An answer is the owner's
+# verbatim word: it survives dry-run, questions and apply, even when the row has since become placed or has left the ledger.
+
+# answers typed into the review file: lines "key<TAB>answer" (empty answers left out)
+function mig_review_answers() {
   local line key val
   [[ -f "$MIG_REVIEW" ]] || return 0
   while IFS= read -r line; do
     if [[ "$line" =~ ^-\ \[([^]]+)\]\ .*slot:[[:space:]]*(.*)$ ]]; then
       key="${BASH_REMATCH[1]}"; val="${BASH_REMATCH[2]}"
-      val="${val%"${val##*[![:space:]]}"}"
-      printf '%s\t%s\n' "$key" "$val"
+      val="${val%"${val##*[![:space:]]}"}"; val="${val//$'\t'/ }"
+      [[ -n "$val" ]] && printf '%s\t%s\n' "$key" "$val"
     fi
   done < "$MIG_REVIEW"
+  return 0
+}
+
+# stdin "key<TAB>answer" lines, later non-empty lines win -> one line per key, first-seen order
+function mig_merge_answers() {
+  awk -F'\t' 'NF >= 2 && $1 != "" && $2 != "" { if (!($1 in a)) { n++; k[n] = $1 } a[$1] = $2 } END { for (i = 1; i <= n; i++) print k[i] "\t" a[k[i]] }'
+}
+
+# the answers in force: the store, overlaid by what the review file holds (a hand edit wins)
+function mig_answers() {
+  { [[ -f "$MIG_ANSWERS" ]] && cat "$MIG_ANSWERS"; mig_review_answers; } 2>/dev/null | mig_merge_answers
 }
 
 function mig_answer_ok() { local v; v="$(printf '%s' "$1" | tr 'A-Z' 'a-z')"; [[ "$v" == skip ]] || [[ "$1" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; }
 
-# mig_write_review: the unplaced rows, keeping answers already given
+# mig_write_review: the unplaced rows plus every row that has an answer, keeping all answers given (also MIG_SET_KEY/MIG_SET_VAL,
+# an answer being recorded now). Runs under the review lock, so concurrent answers and dry runs lose nothing.
 function mig_write_review() {
-  local old tmp n=0 key kind disp slot _conf ev snip dflt ans
-  old="$(mig_answers)"
+  local lock="$MIG_SD/.migration-review.lock" rc
   mkdir -p "$MIG_SD" 2>/dev/null || { mig_err "cannot create $MIG_SD"; return 1; }
+  lock_acquire "$lock" 60 300 0.1 || { mig_err "could not lock $MIG_REVIEW"; return 1; }
+  mig_write_review_locked; rc=$?
+  lock_release "$lock"
+  return $rc
+}
+
+function mig_write_review_locked() {
+  local old tmp n=0 shown=0 key kind disp slot _conf ev snip dflt ans keys orphans
+  old="$({ mig_answers; [[ -n "${MIG_SET_KEY:-}" ]] && printf '%s\t%s\n' "$MIG_SET_KEY" "${MIG_SET_VAL:-}"; } | mig_merge_answers)"
+  keys="$(printf '%s' "$MIG_PLAN" | awk -F"$MIG_US" 'NF >= 7 { print $1 }')"
   tmp="$MIG_REVIEW.tmp$$"
   {
     printf '# Isolation migration review\n\n'
-    printf 'Generated %s from %s. Rows below could not be placed by their content (none or several repos named), or are covered by an owner answer (d98).\n' "$(session_iso)" "$MIG_LEG"
-    printf 'A slot already filled in is a default from the owner answers (Synx-Data-Labs and k3 skip, personal and Mac pointer, n185 reachy-mini): confirm or change it.\n'
+    printf 'Generated %s from %s. Rows below could not be placed by their content (none or several repos named), or are covered by an owner answer (d98), or carry an answer you gave.\n' "$(session_iso)" "$MIG_LEG"
+    printf 'A slot already filled in is a default from the owner answers (Synx-Data-Labs and k3 skip, personal and Mac pointer, n185 reachy-mini) or your own answer: confirm or change it.\n'
     printf 'Type a slot label (a repo name such as ccxp-skills) after `slot:` on each line, or `skip` to leave the row in the old\n'
     printf '*.migrated-* file. `--apply` refuses while a line below has an empty answer. Re-running `--dry-run` keeps your answers.\n\n'
     while IFS=$MIG_US read -r key kind disp slot _conf ev snip dflt; do
-      [[ -n "$key" && -z "$slot" ]] || continue
-      n=$((n + 1))
+      [[ -n "$key" ]] || continue
       ans="$(printf '%s\n' "$old" | awk -F'\t' -v k="$key" '$1 == k { print $2; exit }')"
+      [[ -z "$slot" ]] && n=$((n + 1))
+      [[ -z "$slot" || -n "$ans" ]] || continue
+      shown=$((shown + 1))
       [[ -n "$ans" ]] || ans="$dflt"
+      [[ -z "$slot" ]] || ev="$ev; placed to $slot unless answered"
       printf -- '- [%s] %s %s | %s | slot: %s\n' "$key" "$kind" "$disp" "$snip (evidence: $ev)" "$ans"
     done <<<"$MIG_PLAN"
-    [[ "$n" -gt 0 ]] || printf 'No unplaced rows: every row was placed by its content.\n'
+    orphans="$(printf '%s\n' "$old" | awk -F'\t' 'NR == FNR { k[$0] = 1; next } NF >= 2 && !($1 in k) { print }' <(printf '%s\n' "$keys") -)"
+    if [[ -n "$orphans" ]]; then
+      printf '\nAnswers for rows that are no longer in the ledger (kept, not used):\n\n'
+      while IFS=$'\t' read -r key ans; do printf -- '- [%s] (no longer in the ledger) | slot: %s\n' "$key" "$ans"; done <<<"$orphans"
+    fi
+    [[ "$shown" -gt 0 ]] || printf 'No unplaced rows: every row was placed by its content.\n'
   } > "$tmp" || return 1
   chmod 600 "$tmp" 2>/dev/null
   mv "$tmp" "$MIG_REVIEW" || return 1
+  # the store follows the review file (never the other way round, so a failed write leaves the newer review answer winning)
+  [[ -n "$old" || -f "$MIG_ANSWERS" ]] || { MIG_UNPLACED="$n"; return 0; }
+  tmp="$MIG_ANSWERS.tmp$$"
+  { printf '%s\n' "$old" | sed '/^$/d'; } > "$tmp" && chmod 600 "$tmp" 2>/dev/null && mv "$tmp" "$MIG_ANSWERS" \
+    || { mig_err "cannot write $MIG_ANSWERS"; return 1; }
   MIG_UNPLACED="$n"
+}
+
+# mig_answer <key> <value>: record one answer verbatim (any row of the plan: unplaced or placed), serialized with the review writer
+function mig_answer() {
+  local key="${1:-}" val="${2:-}" rc
+  [[ -n "$key" && -n "$val" ]] || { echo "usage: answer <key> <slot|skip>" >&2; return 2; }
+  mig_answer_ok "$val" || { mig_err "answer must be skip or a label of letters, digits, . _ -"; return 2; }
+  if session_isolation_on; then mig_err "already isolated ($MIG_FLAG exists); answers no longer apply"; return 2; fi
+  mig_plan || return $?
+  printf '%s' "$MIG_PLAN" | awk -F"$MIG_US" -v k="$key" 'NF >= 7 && $1 == k { f = 1 } END { exit !f }' \
+    || { mig_err "no such row: $key"; return 2; }
+  MIG_SET_KEY="$key"; MIG_SET_VAL="$val"
+  mig_write_review; rc=$?
+  MIG_SET_KEY=""; MIG_SET_VAL=""
+  return $rc
 }
 
 function mig_print_table() {
@@ -394,18 +452,20 @@ function mig_dry_run() {
 
 # ---- apply ----
 
-# mig_assignments: JSON {key: slot} from placed rows and answered unplaced rows (skip leaves the row out); sets MIG_MISSING
+# mig_assignments: JSON {key: slot} from every row: an answer wins over the classifier (verbatim; a hub anchor such as pointer is never
+# swapped for a member repo's slot), else the placed slot; skip leaves the row out; sets MIG_MISSING (rows with no slot and no valid answer)
 function mig_assignments() {
   local ans key kind disp slot _conf _ev _snip a missing=0 lines=""
   ans="$(mig_answers)"
   while IFS=$MIG_US read -r key kind disp slot _conf _ev _snip; do
     [[ -n "$key" ]] || continue
-    if [[ -z "$slot" ]]; then
-      a="$(printf '%s\n' "$ans" | awk -F'\t' -v k="$key" '$1 == k { print $2; exit }')"
-      if [[ -z "$a" ]]; then missing=$((missing + 1)); continue; fi
+    a="$(printf '%s\n' "$ans" | awk -F'\t' -v k="$key" '$1 == k { print $2; exit }')"
+    if [[ -n "$a" ]]; then
       if ! mig_answer_ok "$a"; then mig_err "bad answer for $key: '$a' (a label or skip)"; missing=$((missing + 1)); continue; fi
       [[ "$(printf '%s' "$a" | tr 'A-Z' 'a-z')" == skip ]] && continue
       slot="$(session_slot_name "$a")" || { missing=$((missing + 1)); continue; }
+    elif [[ -z "$slot" ]]; then
+      missing=$((missing + 1)); continue
     fi
     lines+="$key"$'\t'"$slot"$'\n'
   done <<<"$MIG_PLAN"
@@ -635,19 +695,22 @@ function mig_rollback() {
 }
 
 function migrate_isolation_main() {
-  local mode=""
-  for a in "$@"; do
-    case "$a" in
-      --dry-run|--apply|--rollback) [[ -z "$mode" ]] || { echo "usage: session.sh migrate-isolation --dry-run | --apply | --rollback" >&2; return 2; }; mode="$a" ;;
-      *) echo "usage: session.sh migrate-isolation --dry-run | --apply | --rollback" >&2; return 2 ;;
+  local mode="" akey="" aval="" usage="usage: session.sh migrate-isolation --dry-run | --apply | --rollback | --answer <key> <slot|skip>"
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --dry-run|--apply|--rollback) [[ -z "$mode" ]] || { echo "$usage" >&2; return 2; }; mode="$1" ;;
+      --answer) [[ -z "$mode" && $# -ge 3 ]] || { echo "$usage" >&2; return 2; }; mode="$1"; akey="$2"; aval="$3"; shift 2 ;;
+      *) echo "$usage" >&2; return 2 ;;
     esac
+    shift
   done
-  [[ -n "$mode" ]] || { echo "usage: session.sh migrate-isolation --dry-run | --apply | --rollback" >&2; return 2; }
+  [[ -n "$mode" ]] || { echo "$usage" >&2; return 2; }
   mig_init || return $?
   case "$mode" in
     --dry-run) mig_dry_run ;;
     --apply) mig_apply ;;
     --rollback) mig_rollback ;;
+    --answer) mig_answer "$akey" "$aval" ;;
   esac
 }
 
