@@ -12,7 +12,8 @@
 #                                                 (Design if a `## Design` section exists, else
 #                                                 Open; notes kept) plus depends_on (task ids) and
 #                                                 needs (person:/ext: forms). Unknown ids, free
-#                                                 text, cycles are reported and left alone.
+#                                                 text, cycles are reported and left alone. A legacy
+#                                                 plain `blocked-by:` key moves into depends_on too.
 #                                                 --dry-run reports and writes nothing.
 #
 #   todo-deps.sh chain T<id> [--json] [--dir DIR]
