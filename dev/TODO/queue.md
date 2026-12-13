@@ -99,3 +99,4 @@ reprioritize.
 - [T20261213-342026](T20261213-342026-migrate-handle-legacy-blocked-by-key.md): migrate handles the legacy blocked-by frontmatter key
 - [T20261213-315919](T20261213-315919-migrate-report-unresolvable-blocks-lines.md): migrate and unresolvable blocks lines
 - [T20261213-344543](T20261213-344543-hud-details-show-ledger-path.md): HUD details show this session's ledger path
+- [T20261213-112469](T20261213-112469-pr-owner-stale-branch-claim-on-closed-task.md): pr-owner reads a stale claim from the PR branch when the task is closed on main
