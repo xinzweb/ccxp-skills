@@ -1021,6 +1021,24 @@ _tc_pr_is_journal_amendment() {
   return 0
 }
 
+_tc_pr_own_on_closed_task() {
+  # $1 pr  $2 task-id -> 0 only when the task is CLOSED (its file is in the
+  # journal dir on `main`) AND the PR author is the current gh user
+  # (T20261213-175629): a closed task has no claim to defer to, so our own PR
+  # that still references it (e.g. a follow-up edit) proceeds as untracked.
+  # Fail closed: any API failure, an empty login/author, or another author
+  # returns 1 (the caller keeps `unknown`).
+  local pr="$1" id="$2" repo jd names me author
+  repo="$(_session_gh repo view --json nameWithOwner --jq '.nameWithOwner' 2>/dev/null || true)"
+  [ -n "$repo" ] || return 1
+  jd="$(_tc_journal_dir)"
+  names="$(_session_gh api "/repos/$repo/contents/$jd?ref=main" --jq '.[].name' 2>/dev/null)" || return 1
+  printf '%s\n' "$names" | grep -qE -- "-${id}(-.*)?\.md$" || return 1
+  me="$(_session_gh api user --jq .login 2>/dev/null)" || return 1
+  author="$(_session_gh pr view "$pr" --json author --jq '.author.login' 2>/dev/null)" || return 1
+  [ -n "$me" ] && [ -n "$author" ] && [ "$me" = "$author" ]
+}
+
 _tc_pr_owner() {
   # $1 pr → "mine" | "free" | "new" | "owned:<by>" | "untracked" | "unknown".
   # Derive PR ownership from the claim on the task the PR implements. The task's
@@ -1051,7 +1069,7 @@ _tc_pr_owner() {
     if ! loc="$(_tc_resolve_task_location_head "$pr" "$id")"; then
       # A closed task's file lives in the journal: a docs-only journal amendment
       # has no claim to defer to (T20261207-165038); anything else stays unknown.
-      if _tc_pr_is_journal_amendment "$pr" "$id"; then printf 'untracked\n'; else printf 'unknown\n'; fi
+      if _tc_pr_is_journal_amendment "$pr" "$id" || _tc_pr_own_on_closed_task "$pr" "$id"; then printf 'untracked\n'; else printf 'unknown\n'; fi
       return 0
     fi
     ref="${loc##*$'\t'}"

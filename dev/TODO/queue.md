@@ -95,4 +95,3 @@ reprioritize.
 - [T20261212-190407](T20261212-190407-session-anchor-bus-address.md): Session anchor: bus address from the anchor, slug-clash refusal
 - [T20261212-344514](T20261212-344514-session-anchor-migrate-rework.md): Session anchor: /migrate rework by anchor and hub membership
 - [T20261212-346166](T20261212-346166-session-anchor-named-session-identity.md): session anchor: a chosen name keys the session folder, ledger, HUD and bus address (design)
-- [T20261213-175629](T20261213-175629-pr-owner-closed-task-unknown.md): pr-owner returns unknown for own PR whose task is already journaled
