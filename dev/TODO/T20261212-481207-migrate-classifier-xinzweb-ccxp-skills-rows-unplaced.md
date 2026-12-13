@@ -1,10 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: owner /migrate dry run 2026-12-12 (job #1079)
 related: T20261212-346166, T20261212-295227
 description: The session-isolation /migrate classifier leaves rows starting with "xinzweb/ccxp-skills" unplaced; they should place to ccxp-skills
 type: bug
+claimed_by: cc1-9f320372:d30b5d43a755102e
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261212-481207: /migrate classifier leaves "xinzweb/ccxp-skills ..." rows unplaced
