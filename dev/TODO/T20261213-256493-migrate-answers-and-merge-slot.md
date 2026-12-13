@@ -1,8 +1,11 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: owner request, conversation 2026-12-13 ("4 fix it")
 description: /migrate answers get overwritten in the session-isolation unit; add session.sh merge-slot to fold one slot folder into another
+claimed_by: cc1-9f320372:660bdf3ae1677169
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261213-256493: Keep /migrate answers verbatim and add a session slot merge
