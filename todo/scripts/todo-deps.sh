@@ -4,7 +4,7 @@
 #   todo-deps.sh dependants T<id> [--dir DIR]     tasks that depend on T<id>
 #                                                 (derived from depends_on; a legacy
 #                                                 blocks: line is read with a warning)
-#   todo-deps.sh migrate [--dry-run] [--dir DIR]...
+#   todo-deps.sh migrate [--dry-run] [--prune-missing] [--dir DIR]...
 #                                                 rewrite each `blocks: [X]` on task A
 #                                                 into A's id in X's depends_on, then
 #                                                 remove the blocks: key; also converts each
@@ -14,7 +14,10 @@
 #                                                 needs (person:/ext: forms). Unknown ids, free
 #                                                 text, cycles are reported and left alone. A legacy
 #                                                 plain `blocked-by:` key moves into depends_on too.
-#                                                 --dry-run reports and writes nothing.
+#                                                 --dry-run reports and writes nothing. A blocks
+#                                                 entry with no task file, or a free-text blocks
+#                                                 line, is kept and warned about; --prune-missing
+#                                                 removes it, printing every removed line.
 #
 #   todo-deps.sh chain T<id> [--json] [--dir DIR]
 #                                                 the derived dependency chain of T<id>: one
@@ -256,7 +259,8 @@ function todo-deps-main() {
   while [ $# -gt 0 ]; do
     case "$1" in
       --dir) dirs+=("$2"); shift 2 ;;
-      --dry-run) dry=(--dry-run); shift ;;
+      --dry-run) dry+=(--dry-run); shift ;;
+      --prune-missing) dry+=(--prune-missing); shift ;;
       --json) json=1; shift ;;
       --exclude) [ $# -ge 2 ] || { echo "todo-deps.sh: --exclude needs a comma list of task ids" >&2; return 2; }; excl="$2"; shift 2 ;;
       -*) echo "todo-deps.sh: unknown flag $1" >&2; return 2 ;;
