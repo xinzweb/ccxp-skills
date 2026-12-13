@@ -28,7 +28,7 @@ GATE=$(bash <skills-root>/address-pr/scripts/entry-gate.sh <number|url|->); RC=$
 
 `<number|url|->`: a PR number, a `…/pull/<n>` URL, or `-` to auto-pick (our own open PRs only; oldest-first, skipping `owned:<other>`/`unknown`, so one permanently-owned PR cannot block the rest). `$GATE` is one JSON line `{number, task_id, author, verdict, head_ref}`. `$RC` is the gate; **anything not in this table, or an empty `$GATE`, is a stop** (fail closed):
 
-- `0` (`mine`, `untracked`): proceed to §1.5 (`untracked` includes a docs-only PR whose every changed file is under `dev/JOURNAL/` and whose task is closed: nothing left to claim)
+- `0` (`mine`, `untracked`): proceed to §1.5 (`untracked` includes a docs-only PR whose every changed file is under `dev/JOURNAL/` and whose task is closed: nothing left to claim; also our own PR, any files, whose task is closed: no claim to defer to)
 - `10` (`free`): claim the task first (§1.6 `free`), then proceed
 - `11` (`new`): claim on the PR's own branch (§1.6 `new`), then proceed
 - `20` (`foreign`): **hard stop, no write action of any kind** (below)

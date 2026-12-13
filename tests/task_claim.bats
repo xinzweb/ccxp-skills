@@ -1266,6 +1266,7 @@ CC_B_HUB='cc1-bbbbbbbb:1111111111111111'      # machine B, hub clone
   _tc_resolve_task_location()        { return 1; }
   _tc_pr_has_cross_repo_task_link()  { return 1; }
   _tc_resolve_task_location_head()   { return 1; }
+  _session_gh()                      { return 1; }   # offline: no journal/author lookup
   [ "$(_tc_pr_owner 123)" = "unknown" ]
 }
 
@@ -1782,6 +1783,8 @@ _amend_stubs() { # closed task in the journal; $1 = changed paths (newline-separ
       "api /repos/O/R/contents/dev/JOURNAL"*) printf '2026-12-01-T20261207-165038-x.md\n2026-12-01-T1-y.md\n' ;;
       "pr view 834 --json files"*) printf '%s\n' "$AMEND_PATHS" ;;
       "pr view 834 --json changedFiles"*) printf '%s' "${AMEND_TOTAL:-$(printf '%s\n' "$AMEND_PATHS" | grep -c .)}" ;;
+      "api user"*) [ -n "${AMEND_ME-}" ] && printf '%s' "$AMEND_ME" || return 1 ;;
+      "pr view 834 --json author"*) [ -n "${AMEND_AUTHOR-}" ] && printf '%s' "$AMEND_AUTHOR" || return 1 ;;
       *) return 1 ;;
     esac
   }
@@ -1792,7 +1795,7 @@ _amend_stubs() { # closed task in the journal; $1 = changed paths (newline-separ
   [ "$(_tc_pr_owner 834)" = "untracked" ]
 }
 
-@test "pr-owner: code PR on a closed task -> still unknown" {
+@test "pr-owner: code PR on a closed task, author/login unreadable -> still unknown" {
   _amend_stubs $'dev/JOURNAL/2026-12-01-T20261207-165038-x.md\n_session/task_claim.sh'
   [ "$(_tc_pr_owner 834)" = "unknown" ]
 }
@@ -1812,5 +1815,32 @@ _amend_stubs() { # closed task in the journal; $1 = changed paths (newline-separ
 @test "pr-owner: file list shorter than changedFiles (capped) -> unknown (fail closed)" {
   _amend_stubs 'dev/JOURNAL/2026-12-01-T20261207-165038-x.md'
   AMEND_TOTAL=150
+  [ "$(_tc_pr_owner 834)" = "unknown" ]
+}
+
+# --- T20261213-175629: own PR on a closed (journaled) task --------------------
+
+@test "pr-owner: code PR on a closed task, author is the current user -> untracked (PR 358 shape)" {
+  _amend_stubs $'dev/JOURNAL/2026-12-01-T20261207-165038-x.md\n_session/task_claim.sh'
+  AMEND_ME=me AMEND_AUTHOR=me
+  [ "$(_tc_pr_owner 834)" = "untracked" ]
+}
+
+@test "pr-owner: code PR on a closed task, another author -> unknown (fail closed)" {
+  _amend_stubs '_session/task_claim.sh'
+  AMEND_ME=me AMEND_AUTHOR=someone-else
+  [ "$(_tc_pr_owner 834)" = "unknown" ]
+}
+
+@test "pr-owner: own code PR but the task is not in the journal -> unknown" {
+  _amend_stubs '_session/task_claim.sh'
+  session_pr_task_id() { printf 'T20261207-999999'; }
+  AMEND_ME=me AMEND_AUTHOR=me
+  [ "$(_tc_pr_owner 834)" = "unknown" ]
+}
+
+@test "pr-owner: own code PR on a closed task, login unreadable -> unknown (fail closed)" {
+  _amend_stubs '_session/task_claim.sh'
+  AMEND_ME="" AMEND_AUTHOR=me
   [ "$(_tc_pr_owner 834)" = "unknown" ]
 }
