@@ -697,7 +697,7 @@ const fullSnap = (over = {}) => ({
     repo_slug: 'acme/widgets',
     dirty: 2,
     autopilot: { ...AP, next_wake_at: Math.floor(DETAIL_NOW / 1000) + 720 },
-    ledger: { running: [{ job: 70, title: 'Redo HUD repo field' }, { job: 73, title: 'Autopilot cycle 2' }], lifetime_jobs: 82, stats: { approx: false, avg_approx: false, jobs_24h: 8, avg_jobs_day: 5.2, trend: 'up' }, parked: [{ id: 'k1' }, { id: 'k2' }], next_job: 83, updated_at: '' },
+    ledger: { running: [{ job: 70, title: 'Redo HUD repo field' }, { job: 73, title: 'Autopilot cycle 2' }], lifetime_jobs: 82, stats: { approx: false, avg_approx: false, jobs_24h: 8, avg_jobs_day: 5.2, trend: 'up' }, parked: [{ id: 'k1' }, { id: 'k2' }], next_job: 83, updated_at: '', md: '/var/profile/ccxp-sessions/alpha/ledger.md' },
     ci: { state: 'passing', at: Math.floor(DETAIL_NOW / 1000) - 7200 },
     last_input_at: Math.floor(DETAIL_NOW / 1000) - 300,
   }),
@@ -730,7 +730,7 @@ test('details: sections in order: SESSION, CLONE, AUTOPILOT, WORK (no queue data
   expect(lines[3]).toBe('WORK      WORKING (2) │ parked 2 │ last 24h: jobs 8 ▲ / average 5.2/day')
 })
 
-test('details: the section order is SESSION, CLONE, BUILD, SUPPORT, AUTOPILOT, WORK, QUEUE, RELEASE, one labeled row each', async () => {
+test('details: the section order is SESSION, CLONE, BUILD, SUPPORT, AUTOPILOT, WORK, LEDGER, QUEUE, RELEASE, one labeled row each', async () => {
   const snap = fullSnap({ rateUsed: 42 }) as any
   snap.helper = { ...snap.helper, queue: { total: 44, ready: 30, blocked: 6, epic: 3, claimed: 0 }, nightly: { red: 14, green: 16, strip: '+-++.-+' }, issues: { open: 12, undelivered: 7 }, plugin: { installed: '5.2.0', latest: '5.2.0' } }
   const lines = detail(snap, 400, CI)
