@@ -17,7 +17,7 @@ claimed_role: interactive
 
 - **Type**: feature (design v3 of per-session identity; builds on the merged 7.8.0 isolation)
 - **Problem**: the session folder key (`label`) is guessed from the cwd repo at register time, so a session started from a non-repo folder, from a repo that is not "its" repo, or one that later runs `/repo switch`, has no stable identity; the bus address and the ccxp-agent link inherit that.
-- **Solution**: the owner names the session (`CCXP_ANCHOR=<name> ccx` or `/session anchor <name>`); the anchor keys `ccxp-sessions/<anchor>/`, ledger, HUD and bus address `<profile>/<anchor>`, is unique per machine (one live session per anchor), and never changes when the active repo does. A hub anchor covers its `## Members` repos; a free name covers non-repo work.
+- **Solution**: the owner names the session (`CCXP_ANCHOR=<name> ccx` or `/session anchor <name>`); the anchor keys `ccxp-sessions/<anchor>/`, ledger, HUD and bus address `<profile>/<anchor>`, is unique per profile on a machine (one live session per anchor; the same name may exist in two profiles, the bus address carries the profile), and never changes when the active repo does. A hub anchor covers its `## Members` repos; a free name covers non-repo work.
 - **Status**: Design, waiting for the owner's design review.
 
 ## Owner's words (verbatim)
@@ -63,12 +63,12 @@ Earlier /migrate answers kept here (d98 included): ccxp-skills rows go to `ccxp-
 ### 1. The anchor
 
 - **Anchor = the session's chosen name, not its cwd.** Set once per live session:
-  - at start: `CCXP_ANCHOR=<anchor> ccx` (works today with the unmodified launcher, see Context); a short form `ccx <anchor>` is an optional owner edit of `~/.local/bin/ccx` that strips the first non-flag argument into `CCXP_ANCHOR` before `ccx:294` (a documented snippet, section 9);
+  - at start: `CCXP_ANCHOR=<anchor> ccx` (works today with the unmodified launcher, see Context); a short form `ccx --anchor <name>` is an optional owner edit of `~/.local/bin/ccx` that turns an explicit `--anchor <name>` flag into `CCXP_ANCHOR` before `ccx:294` (a documented snippet, section 9);
   - inside: `/session anchor <name>` renames or sets it for a session started without one (a rename moves the folder only when no other process holds it; see section 5).
 - **Default when none is given** (the owner did not object to a guessed default; asking is the rejected alternative):
   1. the start folder is a hub (it has `dev/HUB.md`): the hub's name (`pointer`);
   2. else the start folder's repo name (`reachy-mini`, `ccxp-skills`);
-  3. else the start folder's basename (`home-admin`).
+  3. else the start folder's basename (`home-admin`, the folder name, not a username).
   - A member repo started directly is its own anchor (owner decision for reachy-mini): hub membership never renames a session, it only routes rows (section 2).
 - **The anchor never changes with `/repo switch`.** The pointer only sets the active repo; the registry record gets a separate `active_repo` field so the HUD can show it.
 - **Name rules**: letters, digits, `.`, `_`, `-`, at most 40 characters, not hidden; the folder name is `session_slot_name(anchor)` (`_session/session.sh:95-112`); the bus slug is its `bus_slugify` form. Two anchors that slugify alike are one anchor to the bus, so registration rejects the second (same check as the slot-name clash at `_session/session.sh:190-197`).
@@ -92,14 +92,15 @@ Earlier /migrate answers kept here (d98 included): ccxp-skills rows go to `ccxp-
 ### 4. SessionStart hook and agent hand-off
 
 - The SessionStart hook (`hooks/hooks.json`, `startup|resume` register entry) reads the anchor in this order: `CCXP_ANCHOR` env from the launcher, else the registry record of this session id or alias (so `--resume` and `/clear` re-bind), else the default of section 1.
-- It then sets `CCXP_SESSION=<anchor>` for the session (via the hook's env-file channel, to be verified) and creates the folder; every `ledger.sh`/`session.sh` call already resolves `CCXP_SESSION` first (`_session/session.sh:263`).
+- It then sets `CCXP_SESSION=<anchor>` for the session (via the hook's env-file channel, to be verified; fallback if it cannot: `session.sh` resolves the slot from the registry by session id and pid, as it does today) and creates the folder; every `ledger.sh`/`session.sh` call already resolves `CCXP_SESSION` first (`_session/session.sh:263`).
 - The ccxp-agent persona passes `CCXP_SESSION` and the ledger path to every job as 7.8.0 does (T20261212-295745); nothing about that contract changes, only the value is now the anchor.
 
 ### 5. One live session per anchor
 
-- A second session asking for a held anchor is refused at register with the list of free anchors (known folders with no live pid) and the hint `CCXP_ANCHOR=<free anchor> ccx`; there is no silent `-2`.
+- A second session asking for a held anchor is refused at register (a SessionStart hook cannot abort a session, and the unmodified `ccx` has already exec'd claude, so "refused" means: the hook binds no anchor, injects a loud warning with the list of free anchors and `CCXP_ANCHOR=<free anchor> ccx`, and the session runs unanchored until `/session anchor <free name>`; only a launcher change could exit non-zero) with the list of free anchors (known folders with no live pid) and the hint `CCXP_ANCHOR=<free anchor> ccx`; there is no silent `-2`.
   - "Held" = a live pid with matching start time, the existing liveness test (`session_live`, `_session/session.sh:51`).
-  - Unattended starts (cron, `claude --bg`) that name no anchor and hit a held default get the same refusal; the launcher reports it and exits non-zero.
+  - Unattended starts (cron, `claude --bg`) that name no anchor and hit a held default get the same refusal; the hook records the refusal in the registry log and the HUD chip shows `unanchored`.
+- Child processes (a nested `claude -p` or `claude --bg`) inherit `CCXP_ANCHOR`/`CCXP_SESSION`: a child whose parent pid is the holder is treated as the same session, never refused.
 - A rename (`/session anchor`) is allowed only to a free anchor and moves the folder with the ledger lock held; the old name is kept in the record's `aliases`.
 
 ### 6. Bus address
@@ -123,11 +124,11 @@ Earlier /migrate answers kept here (d98 included): ccxp-skills rows go to `ccxp-
 ### 9. Launcher and shipping
 
 - The anchor reaches the session from the ccxp side, so no change to `~/.local/bin/ccx` is required:
-  - primary: the env var `CCXP_ANCHOR`, set by the caller (`CCXP_ANCHOR=pointer ccx`, a shell alias, or a `.envrc` line next to `CLAUDE_CONFIG_DIR`; direnv-exported variables are also visible to the final `exec`, since only the account lookup is isolated at `ccx:219`);
+  - primary: the env var `CCXP_ANCHOR`, set by the caller (`CCXP_ANCHOR=pointer ccx`, a shell alias or a shell-profile export). A `.envrc` line does not reach claude through `ccx`: direnv runs only inside a captured, cleaned call and only `CLAUDE_CONFIG_DIR` is carried back (`ccx:219-243`), so that option is rejected;
   - inside a running session: `/session anchor <name>` (section 1);
   - fallback: the default of section 1, so a plain `ccx` keeps working.
-- Documented snippet (this repo ships the text in `session` docs; the owner decides whether to apply it): in `ccx-main`, before `exec` (`ccx:294`), if the first argument does not start with `-`, export it as `CCXP_ANCHOR` and shift it. Edit to `~/.local/bin/ccx` is an owner step, or a sub-task that edits only with the owner's explicit OK; the file is installed by `setup-ccx` in the pointer repo, so a lasting change belongs in that skill, not in a hand edit.
-- Ships in two parts: this repo (hook, registry, `/session anchor`, bus, HUD, `/migrate`) needs nothing from `ccx`; the optional `ccx <anchor>` short form is the owner step (sub-task 6).
+- Documented snippet (this repo ships the text in `session` docs; the owner decides whether to apply it): in `ccx-main`, before `exec` (`ccx:294`), read an explicit `--anchor <name>` flag (never a bare first argument, which would swallow a real initial prompt or a subcommand such as `ccx mcp list`), export it as `CCXP_ANCHOR` and drop it from the arguments. Edit to `~/.local/bin/ccx` is an owner step, or a sub-task that edits only with the owner's explicit OK; the file is installed by `setup-ccx` in the pointer repo, so a lasting change belongs in that skill, not in a hand edit.
+- Ships in two parts: this repo (hook, registry, `/session anchor`, bus, HUD, `/migrate`) needs nothing from `ccx`; the optional `ccx --anchor <name>` short form is the owner step (sub-task 6).
 
 ### Alternatives considered and rejected
 
@@ -195,8 +196,7 @@ Not closed: design PR open for the owner's design review; this section is filled
 | 3 | `/repo switch` writes `active_repo`; HUD chip `anchor · repo` | 1 | 1 |
 | 4 | Bus address from the anchor, slug-clash refusal; T20261211-135660 stays as the base | 1 | 1 |
 | 5 | /migrate rework by anchor and hub membership, owner-answer defaults, includes T20261212-481207 | 2 | 1 |
-
-| 6 | Owner step, optional: add the `ccx <anchor>` short form to `~/.local/bin/ccx` (via `setup-ccx` in the pointer repo); edits only with the owner's explicit OK | 1 | 1 |
+| 6 | Owner step, optional: add the `ccx --anchor <name>` short form to `~/.local/bin/ccx` (via `setup-ccx` in the pointer repo); edits only with the owner's explicit OK | 1 | 1 |
 
 - Rough total: 9 points (+1 for the optional owner step). The persona (`agent-pairing/assets/ccxp-agent.md`) is not edited by any of these; if the hand-off needs a persona change it becomes its own owner-approved task.
 
