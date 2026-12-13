@@ -280,17 +280,21 @@ function bus_claim_session() {
     # ledger slot (T20261213-359208). The mailbox and cursor move with it; a held new slug keeps the old one (nothing is lost).
     ent="$(jq -c --arg n "$n" --arg s "$slug" '.[$n].sessions[$s] // empty' "$root/agents.json" 2>/dev/null)"
     if [[ -n "$ent" ]] && bus_pid_alive "$(jq -r '.pid // empty' <<<"$ent")"; then slug="$mine"
+    elif [[ -s "$root/inbox/$n.$slug.jsonl" ]]; then slug="$mine" # the new mailbox already holds notes: keep the old address, nothing stranded
     else
       tmp="$(umask 077; mktemp "$root/lock/agents.XXXXXX")" || { lock_release "$lock"; return 2; }
       if jq --arg n "$n" --arg o "$mine" --arg s "$slug" '.[$n].sessions[$s] = (.[$n].sessions[$o] | . + {renamed_from: $o}) | del(.[$n].sessions[$o])' "$root/agents.json" > "$tmp" 2>/dev/null; then
         chmod 600 "$tmp"; mv -f "$tmp" "$root/agents.json"
-        for kind in inbox cursor; do
-          for f in "$root/$kind/$n.$mine".jsonl "$root/$kind/$n.$mine".json; do
-            [[ -f "$f" && ! -L "$f" ]] || continue
-            dst="$root/$kind/$n.$slug.${f##*.}"
-            [[ -s "$dst" ]] || mv -f "$f" "$dst"
+        if lock_acquire "$root/lock/$n.$mine.lock" "${BUS_LOCK_MAX_AGE:-10}" 100 0.01; then
+          for kind in inbox cursor watch; do
+            for f in "$root/$kind/$n.$mine".jsonl "$root/$kind/$n.$mine".json "$root/$kind/$n.$mine".pid; do
+              [[ -f "$f" && ! -L "$f" ]] || continue
+              dst="$root/$kind/$n.$slug.${f##*.}"
+              [[ -s "$dst" ]] || mv -f "$f" "$dst"
+            done
           done
-        done
+          lock_release "$root/lock/$n.$mine.lock"
+        fi
       else rm -f "$tmp"; slug="$mine"; fi
     fi
   elif [[ -n "$mine" ]]; then slug="$mine"
@@ -539,14 +543,15 @@ function bus_write_cfg() {
   local cfg="$1" tmp
   mkdir -p "$(dirname "$cfg")" || return 1
   tmp="$(umask 077; mktemp "$(dirname "$cfg")/.config.XXXXXX")" || return 1
-  if jq -n --arg n "$2" --arg l "${3:-}" '{name: $n} + (if $l != "" then {label: $l} else {} end)' > "$tmp"; then mv -f "$tmp" "$cfg"; else rm -f "$tmp"; return 1; fi
+  # keep every other key (allow_from, retention_days, ...): a rename must not turn an allowlist into "allow everyone"
+  if jq -n --arg n "$2" --arg l "${3:-}" --slurpfile old <(cat "$cfg" 2>/dev/null; true) '(($old[0] // {}) | if type == "object" then . else {} end) + {name: $n} + (if $l != "" then {label: $l} else {} end)' > "$tmp"; then mv -f "$tmp" "$cfg"; else rm -f "$tmp"; return 1; fi
 }
 
 # bus_rename_registry <root> <old> <new>: carry this profile's registry entry and mailboxes from <old> to <new> (T20261213-359208).
 # Exit 0 done (or nothing to carry), 7 <new> is registered by another LIVE profile, 2 lock or write error. A mailbox that already
 # has notes under <new> is left where it is (warning on stderr): nothing is ever overwritten or merged blindly.
 function bus_rename_registry() {
-  local root="$1" old="$2" new="$3" lock="$1/lock/agents.lock" pfid tmp epf f key nk kind dst
+  local root="$1" old="$2" new="$3" lock="$1/lock/agents.lock" pfid tmp epf f key nk kind dst lk
   [[ -d "$root" ]] || return 0
   bus_init_tree "$root" || return 2
   lock_acquire "$lock" "${BUS_LOCK_MAX_AGE:-10}" 100 0.01 || return 2
@@ -563,7 +568,8 @@ function bus_rename_registry() {
       [[ -f "$f" && ! -L "$f" ]] || continue
       key="${f##*/}"; nk="$new${key#"$old"}"; dst="$root/$kind/$nk"
       if [[ -s "$dst" ]]; then echo "bus: kept $f (the mailbox $nk already holds notes)" >&2; continue; fi
-      mv -f "$f" "$dst"
+      lk="$root/lock/${key%.*}.lock"
+      if lock_acquire "$lk" "${BUS_LOCK_MAX_AGE:-10}" 100 0.01; then mv -f "$f" "$dst"; lock_release "$lk"; else echo "bus: kept $f (its lock is busy)" >&2; fi
     done
   done
   lock_release "$lock"
@@ -590,9 +596,10 @@ function bus_cmd_name() {
   fi
   if [[ -n "$old" ]] && bus_valid_name "$old"; then
     bus_rename_registry "$(bus_root)" "$old" "$new"; rc=$?
-    [[ "$rc" -eq 0 ]] || { echo "bus: '$new' is registered by another live profile; nothing changed" >&2; return "$rc"; }
+    if [[ "$rc" -eq 7 ]]; then echo "bus: '$new' is registered by another live profile; nothing changed" >&2; return 7; fi
+    [[ "$rc" -eq 0 ]] || { echo "bus: could not update the registry (lock or write error); nothing changed" >&2; return "$rc"; }
   fi
-  bus_write_cfg "$cfg" "$new" "$label" || return 1
+  bus_write_cfg "$cfg" "$new" "$label" || { echo "bus: the registry moved but the config write failed; re-run: bus.sh name $new" >&2; return 1; }
   echo "bus: profile renamed '${old:-?}' -> '$new'; sessions already running keep the old name until they restart"
 }
 
@@ -613,7 +620,8 @@ function bus_cmd_init() {
   bus_init_tree "$(bus_root)" || return 5
   if [[ -n "$old" && "$old" != "$name" ]] && bus_valid_name "$old"; then
     bus_rename_registry "$(bus_root)" "$old" "$name"; rc=$?
-    [[ "$rc" -eq 0 ]] || { echo "bus: '$name' is registered by another live profile; nothing changed" >&2; return "$rc"; }
+    if [[ "$rc" -eq 7 ]]; then echo "bus: '$name' is registered by another live profile; nothing changed" >&2; return 7; fi
+    [[ "$rc" -eq 0 ]] || { echo "bus: could not update the registry (lock or write error); nothing changed" >&2; return "$rc"; }
     [[ -n "$label" ]] || label="$(jq -r '.label // empty' "$cfg" 2>/dev/null)"
   fi
   bus_write_cfg "$cfg" "$name" "$label" || return 1
@@ -1072,8 +1080,11 @@ function bus_prune_registry() {
       then chmod 600 "$tmp"; mv -f "$tmp" "$root/agents.json"; else rm -f "$tmp"; fi; }
     for key in "${drop[@]}"; do
       f="$root/inbox/${key//\//.}.jsonl"; [[ -f "$f" && ! -L "$f" ]] || { echo "$key"; continue; }
-      size="$(bus_stat_size "$f")"; bus_cursor_read "$root/cursor/${key//\//.}.json"; off="$BUS_C_OFF"
-      [[ "${size:-0}" -eq 0 || ( "$BUS_C_INO" == "$(bus_stat_ino "$f")" && "$off" -ge "$size" ) ]] && rm -f "$f" "$root/cursor/${key//\//.}.json" "$root/watch/${key//\//.}.pid"
+      if lock_acquire "$root/lock/${key//\//.}.lock" "${BUS_LOCK_MAX_AGE:-10}" 100 0.01; then # a sender may be appending
+        size="$(bus_stat_size "$f")"; bus_cursor_read "$root/cursor/${key//\//.}.json"; off="$BUS_C_OFF"
+        [[ "${size:-0}" -eq 0 || ( "$BUS_C_INO" == "$(bus_stat_ino "$f")" && "$off" -ge "$size" ) ]] && rm -f "$f" "$root/cursor/${key//\//.}.json" "$root/watch/${key//\//.}.pid"
+        lock_release "$root/lock/${key//\//.}.lock"
+      fi
       echo "$key"
     done
   fi

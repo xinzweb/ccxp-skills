@@ -191,3 +191,9 @@ slots() { ls -1 "$P/prof-$1/ccxp-sessions" | while read -r d; do [ -d "$P/prof-$
   [ "$(jq -r '.sessions[] | select(.session == "ccxp-skills") | .live' <<<"$output")" = false ]
   [ "$(jq -r '.sessions[] | select(.you) | .session' <<<"$output")" = pointer ]
 }
+
+@test "a rename keeps allow_from, retention_days and the label" {
+  jq '. + {allow_from: ["work"], retention_days: 3, label: "Mine"}' "$P/prof-home/ccxp-bus/config.json" > "$BATS_TEST_TMPDIR/c.json" && mv "$BATS_TEST_TMPDIR/c.json" "$P/prof-home/ccxp-bus/config.json"
+  as home name home >/dev/null
+  [ "$(jq -c '[.name, .allow_from, .retention_days, .label]' "$P/prof-home/ccxp-bus/config.json")" = '["home",["work"],3,"Mine"]' ]
+}
