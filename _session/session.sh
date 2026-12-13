@@ -289,7 +289,21 @@ function session_register_locked() { # <dir> <sid> <pid> <cwd>
   # flag on: the session's slot folder exists from its first register on (flag off: no new folders)
   [[ -n "$slot" && -f "$dir/.isolation" ]] && { ( umask 077; mkdir -p "$dir/$slot" ) 2>/dev/null; chmod 700 "$dir/$slot" 2>/dev/null; }
   session_sweep 7 >/dev/null
+  session_export_env "$label" "$status"
   [[ -z "$ctx_warn" ]] || printf '%s\n' "$ctx_warn"
+  return 0
+}
+
+# session_export_env <label> <status>: SessionStart hooks (and only they) get CLAUDE_ENV_FILE; an `export` line appended there
+# reaches every Bash command the agent runs (spike T20261212-574891). A bound session (own anchor or a holder's, as a child)
+# exports CCXP_SESSION=<anchor>, so ledger.sh/session.sh resolve it first and the agent hand-off carries the anchor; a refused
+# session clears the variable (it stays unanchored and resolves through the registry). Other hooks and the statusline do not see
+# the variable and keep resolving via the registry. No CLAUDE_ENV_FILE, or one that cannot be appended to: nothing happens.
+function session_export_env() {
+  local label="$1" status="$2" f="${CLAUDE_ENV_FILE:-}"
+  [[ -n "$f" && ! -d "$f" && -n "$label" ]] || return 0
+  if [[ "$status" == bound ]]; then printf 'export CCXP_SESSION=%q\n' "$label" >> "$f" 2>/dev/null || true
+  else printf 'unset CCXP_SESSION\n' >> "$f" 2>/dev/null || true; fi
   return 0
 }
 
