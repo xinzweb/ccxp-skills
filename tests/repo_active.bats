@@ -260,3 +260,14 @@ anchored_session() {
   [ "$(jq -r '.active_repo' "$REC")" = "" ]
   kill "$SPID" 2>/dev/null || true
 }
+
+@test "switch to a folder name the registry would reject (space) stores a sanitized name, never keeps the old repo" {
+  anchored_session
+  cd "$ROOT/here"
+  bash "$REPOS" switch there >/dev/null
+  mkrepo "$ROOT/my repo" T20260101-000003 "Task spaced" spaced
+  bash "$REPOS" scan "$ROOT" >/dev/null
+  bash -c "source '$ACTIVE'; active-set '$ROOT/my repo'"
+  [ "$(jq -r '.active_repo' "$REC")" = "my-repo" ]
+  kill "$SPID" 2>/dev/null || true
+}
