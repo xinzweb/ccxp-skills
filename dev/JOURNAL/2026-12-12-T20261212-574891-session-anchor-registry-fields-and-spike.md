@@ -57,7 +57,7 @@ scheduled: 2026-12-07
 
 ## Closed (2026-12-12)
 
-- Shipped in the PR titled "feat(session): session anchor in the registry (T20261212-574891)"; tests `tests/session_anchor.bats` (12), `tests/session_registry.bats`, `tests/session_slots.bats` green; `tests/todo-next.bats` fails the same way on unmodified `origin/main` (not touched here).
+- Shipped in the PR titled "feat(session): session anchor in the registry (T20261212-574891)"; tests `tests/session_anchor.bats` (17), `tests/session_registry.bats`, `tests/session_slots.bats` green; `tests/todo-next.bats` fails the same way on unmodified `origin/main` (not touched here).
 - Spike answers: SessionStart can export env through `CLAUDE_ENV_FILE` (Bash tool commands only); `CCXP_ANCHOR` passes through `ccx` unchanged. No stop needed.
 - Quality regression (shellcheck_warning,shellcheck_info,max_fn_lines,file_loc): the anchor rules added about 460 lines to `session.sh`, including a longer `session_register_locked`; the unused-variable warnings were fixed before the PR, remaining info items are the existing SC1091 source-follow notes.
 - Not done here: the `/repo switch` write of `active_repo` (T20261212-121402), the hook binding and `CCXP_SESSION` export (T20261212-235846), the bus allocation that still keeps its own `-2` (T20261212-190407).
