@@ -1213,6 +1213,7 @@ CC_B_HUB='cc1-bbbbbbbb:1111111111111111'      # machine B, hub clone
   # If the gate wrongly fell through anyway, this stub resolving successfully
   # (with an empty claimed_by) would produce "new", not "unknown" — proving
   # the assertion below actually exercises the gate, not a coincidence.
+  _tc_task_is_closed()               { return 1; }
   _tc_resolve_task_location_head()   { printf 'O/R\tdev/TODO/T20260622-404636-x.md\tdeadbeef'; }
   _tc_fetch_fm_field()               { printf ''; }
   _tc_claimant_id()                  { printf 'cdw:/home/ci/clone'; }
@@ -1223,6 +1224,7 @@ CC_B_HUB='cc1-bbbbbbbb:1111111111111111'      # machine B, hub clone
   session_pr_task_id()               { printf 'T20260918-404944'; }
   _tc_resolve_task_location()        { return 1; }
   _tc_pr_has_cross_repo_task_link()  { return 1; }   # Task:-worded line exists but has no link
+  _tc_task_is_closed()               { return 1; }
   _tc_resolve_task_location_head()   { printf 'O/R\tdev/TODO/T20260918-404944-x.md\tdeadbeef'; }
   _tc_fetch_fm_field()               { [ "$4" = "deadbeef" ] && printf '' || printf 'WRONG-REF-%s' "${4:-}"; }
   _tc_claimant_id()                  { printf 'cdw:/home/ci/clone'; }
@@ -1233,6 +1235,7 @@ CC_B_HUB='cc1-bbbbbbbb:1111111111111111'      # machine B, hub clone
   session_pr_task_id()               { printf 'T20260918-404944'; }
   _tc_resolve_task_location()        { return 1; }   # not on main yet
   _tc_pr_has_cross_repo_task_link()  { return 1; }   # no Task: line at all
+  _tc_task_is_closed()               { return 1; }
   _tc_resolve_task_location_head()   { printf 'O/R\tdev/TODO/T20260918-404944-x.md\tdeadbeef'; }
   # Assert we're asked to read the HEAD ref, not `main` (the whole point of
   # this fix) — a wrong ref would surface as a distinct, obviously-wrong value.
@@ -1245,6 +1248,7 @@ CC_B_HUB='cc1-bbbbbbbb:1111111111111111'      # machine B, hub clone
   session_pr_task_id()               { printf 'T20260918-404944'; }
   _tc_resolve_task_location()        { return 1; }
   _tc_pr_has_cross_repo_task_link()  { return 1; }
+  _tc_task_is_closed()               { return 1; }
   _tc_resolve_task_location_head()   { printf 'O/R\tdev/TODO/T20260918-404944-x.md\tdeadbeef'; }
   _tc_claimant_id()                  { printf 'cdw:/home/ci/clone'; }
   _tc_fetch_fm_field()               { [ "$4" = "deadbeef" ] && printf 'cdw:/home/ci/clone' || printf 'WRONG-REF-%s' "${4:-}"; }
@@ -1255,6 +1259,7 @@ CC_B_HUB='cc1-bbbbbbbb:1111111111111111'      # machine B, hub clone
   session_pr_task_id()               { printf 'T20260918-404944'; }
   _tc_resolve_task_location()        { return 1; }
   _tc_pr_has_cross_repo_task_link()  { return 1; }
+  _tc_task_is_closed()               { return 1; }
   _tc_resolve_task_location_head()   { printf 'O/R\tdev/TODO/T20260918-404944-x.md\tdeadbeef'; }
   _tc_claimant_id()                  { printf 'cdw:/home/ci/clone'; }
   _tc_fetch_fm_field()               { [ "$4" = "deadbeef" ] && printf 'otherbox:/home/other/clone' || printf 'WRONG-REF-%s' "${4:-}"; }
@@ -1842,5 +1847,25 @@ _amend_stubs() { # closed task in the journal; $1 = changed paths (newline-separ
 @test "pr-owner: own code PR on a closed task, login unreadable -> unknown (fail closed)" {
   _amend_stubs '_session/task_claim.sh'
   AMEND_ME="" AMEND_AUTHOR=me
+  [ "$(_tc_pr_owner 834)" = "unknown" ]
+}
+
+# --- T20261213-112469: stale claim on the PR head branch, task closed on main --
+
+@test "pr-owner: task journaled on main, head branch has a stale open-task claim, own PR -> untracked (PR 394 shape)" {
+  _amend_stubs '_session/task_claim.sh'
+  AMEND_ME=me AMEND_AUTHOR=me
+  _tc_resolve_task_location_head() { printf 'O/R\tdev/TODO/T20261207-165038-x.md\tdeadbeef'; }
+  _tc_fetch_fm_field()             { printf 'cc1-deadbeef:0123456789abcdef'; }
+  _tc_claimant_id()                { printf 'cdw:/home/ci/clone'; }
+  [ "$(_tc_pr_owner 834)" = "untracked" ]
+}
+
+@test "pr-owner: task journaled on main, stale head claim, another author -> unknown, never owned:<stale>" {
+  _amend_stubs '_session/task_claim.sh'
+  AMEND_ME=me AMEND_AUTHOR=someone-else
+  _tc_resolve_task_location_head() { printf 'O/R\tdev/TODO/T20261207-165038-x.md\tdeadbeef'; }
+  _tc_fetch_fm_field()             { printf 'cc1-deadbeef:0123456789abcdef'; }
+  _tc_claimant_id()                { printf 'cdw:/home/ci/clone'; }
   [ "$(_tc_pr_owner 834)" = "unknown" ]
 }
