@@ -89,5 +89,10 @@ reprioritize.
 - [T20261212-122198](T20261212-122198-task-router-5-call-site-migration.md): task router 5/7: migrate call sites to /task <verb>
 - [T20261212-136834](T20261212-136834-task-router-6-lint-old-names.md): task router 6/7: lint blocking new uses of old task skill names
 - [T20261212-197892](T20261212-197892-task-router-7-docs-release-removal-tracking.md): task router 7/7: docs, release note, persona PR, 8.0 removal tracking
+- [T20261212-574891](T20261212-574891-session-anchor-registry-fields-and-spike.md): Session anchor: registry fields, default rules, one-live-per-anchor, SessionStart env spike
+- [T20261212-235846](T20261212-235846-session-anchor-sessionstart-hook-binding.md): Session anchor: SessionStart hook binds the anchor
+- [T20261212-121402](T20261212-121402-session-anchor-repo-switch-and-hud-chip.md): Session anchor: /repo switch writes active_repo, HUD chip anchor · repo
+- [T20261212-190407](T20261212-190407-session-anchor-bus-address.md): Session anchor: bus address from the anchor, slug-clash refusal
+- [T20261212-344514](T20261212-344514-session-anchor-migrate-rework.md): Session anchor: /migrate rework by anchor and hub membership
 - [T20261212-346166](T20261212-346166-session-anchor-named-session-identity.md): session anchor: a chosen name keys the session folder, ledger, HUD and bus address (design)
 - [T20261212-481207](T20261212-481207-migrate-classifier-xinzweb-ccxp-skills-rows-unplaced.md): /migrate classifier leaves "xinzweb/ccxp-skills" rows unplaced
