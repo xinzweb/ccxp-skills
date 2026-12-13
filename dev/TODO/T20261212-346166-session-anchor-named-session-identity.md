@@ -136,7 +136,6 @@ Earlier /migrate answers kept here (d98 included): ccxp-skills rows go to `ccxp-
 
 - Test file names below are the planned (new) files unless a file of that name already exists; the sub-tasks create them.
 
-
 - [ ] Default and explicit anchors resolve as in section 1 (test `tests/session_anchor.bats`, sub-task 1).
 - [ ] A held anchor is refused with the free list (test `tests/session_anchor.bats` register refusal, sub-task 1).
 - [ ] The anchor survives `/repo switch`, `--resume` and `/clear` (test `tests/session_anchor.bats` and `tests/repo_active.bats` cases, sub-tasks 1 and 3).
