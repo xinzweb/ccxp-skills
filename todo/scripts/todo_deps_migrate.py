@@ -15,7 +15,13 @@ placed (also: the target has no frontmatter, or a multi-line flow
 A's `blocks:` (nothing is dropped silently). A trailing comment on a `blocks:`
 line is printed in the report, not carried over. Idempotent. `--dry-run` reports and writes nothing.
 
-Usage: todo_deps_migrate.py [--dry-run] DIR [DIR ...]
+Unresolvable `blocks:` entries (T20261213-315919). Default: reported and kept, never dropped. The
+warning names the task, the line and the missing id (`unresolved`); a free-text line with no task
+id is kept whole. `--prune-missing` removes them instead: ids with no task file and id-less
+free-text lines, each printed verbatim as `pruned` (a line with both resolvable and missing ids
+keeps the resolvable ones). Nothing is ever removed without a printed line.
+
+Usage: todo_deps_migrate.py [--dry-run] [--prune-missing] DIR [DIR ...]
 Exit: 0 ok, 2 usage.
 """
 import os
@@ -167,10 +173,13 @@ def reaches(graph, start, goal):
 
 def main(argv):
     dry = False
+    prune = False
     dirs = []
     for a in argv:
         if a == "--dry-run":
             dry = True
+        elif a == "--prune-missing":
+            prune = True
         elif a.startswith("-"):
             sys.stderr.write(__doc__)
             return 2
@@ -198,6 +207,7 @@ def main(argv):
         return docs[i]
 
     stats = dict(files=0, relations=0, added=0, already=0, unknown=0, self=0, cannot=0)
+    unres = dict(kept=0, pruned=0)
     print("%s: blocks -> depends_on" % ("DRY RUN" if dry else "MIGRATE"))
     for a in sorted(files):
         lines = load(a)
@@ -206,8 +216,14 @@ def main(argv):
             continue
         stats["files"] += 1
         keep = []
+        shown = lines[span[0]].rstrip("\r")
         if not ids_of(lines, span):
-            print("  %s: blocks line names no task id, removed: %s" % (a, lines[span[0]].rstrip("\r")))
+            if not prune:
+                unres["kept"] += 1
+                print("  %s: blocks line names no task id, kept (free text is never dropped; --prune-missing removes it): %s" % (a, shown))
+                continue
+            unres["pruned"] += 1
+            print("  %s: blocks line names no task id, pruned: %s" % (a, shown))
         for x in ids_of(lines, span):
             stats["relations"] += 1
             if x == a:
@@ -215,8 +231,13 @@ def main(argv):
                 print("  %s blocks itself: dropped" % a)
             elif x not in files:
                 stats["unknown"] += 1
+                if prune:
+                    unres["pruned"] += 1
+                    print("  %s blocks %s: unknown id, pruned (line: %s)" % (a, x, shown))
+                    continue
+                unres["kept"] += 1
                 keep.append(x)
-                print("  %s blocks %s: unknown id, cannot convert (kept in blocks:)" % (a, x))
+                print("  %s blocks %s: unknown id, cannot convert (kept in blocks:; --prune-missing removes it) (line: %s)" % (a, x, shown))
             else:
                 r = add_dep(load(x), a)
                 if r == "cannot":
@@ -241,6 +262,7 @@ def main(argv):
     print("SUMMARY files-with-blocks=%d relations=%d added=%d already=%d unknown=%d self=%d cannot=%d%s" % (
         stats["files"], stats["relations"], stats["added"], stats["already"],
         stats["unknown"], stats["self"], stats["cannot"], " (nothing written)" if dry else ""))
+    print("SUMMARY-BLOCKS-UNRESOLVED kept=%d pruned=%d%s" % (unres["kept"], unres["pruned"], " (nothing written)" if dry else ""))
     # --- second pass: `status: Blocked by ...` -> depends_on / needs ---------
     bstats = dict(files=0, converted=0, unknown=0, free=0, cycle=0, cannot=0)
     print("%s: blocked-by -> depends_on / needs" % ("DRY RUN" if dry else "MIGRATE"))

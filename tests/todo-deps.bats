@@ -153,7 +153,8 @@ fixture() {
   run bash "$SCRIPT" migrate --dir "$BOARD"
   [ "$status" -eq 0 ]
   grep -q '^depends_on: \[T20260101-000009, T20260101-000001\]$' "$BOARD/T20260101-000002-x.md"
-  [[ "$output" == *"T20260101-000003: blocks line names no task id, removed: blocks: nothing yet"* ]]
+  [[ "$output" == *"T20260101-000003: blocks line names no task id, kept"*"blocks: nothing yet"* ]]
+  grep -q '^blocks: nothing yet$' "$BOARD/T20260101-000003-x.md"
 }
 
 # --- Blocked by status -> depends_on / needs (T20261124-177980) --------------
@@ -481,4 +482,38 @@ mk() { # id status extra-frontmatter-lines
   run bash "$SCRIPT" migrate --dir "$BOARD"
   grep -q '^blocked-by: waiting on the vendor$' "$BOARD/T20260101-000001-x.md"
   grep -q '^depends_on: \[T20260101-000001\]$' "$BOARD/T20260101-000002-x.md"
+}
+
+@test "migrate: unresolvable blocks lines are kept and warned about with the line and id (T20261213-315919)" {
+  task T20260101-000001 'blocks: [T20260101-000002, T20260101-000777]'
+  task T20260101-000002 ''
+  task T20260101-000003 'blocks: waits on the vendor'
+  run bash "$SCRIPT" migrate --dir "$BOARD"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"T20260101-000001 blocks T20260101-000777: unknown id"*"(line: blocks: [T20260101-000002, T20260101-000777])"* ]]
+  [[ "$output" == *"T20260101-000003: blocks line names no task id, kept"*"blocks: waits on the vendor"* ]]
+  [[ "$output" == *"SUMMARY-BLOCKS-UNRESOLVED kept=2 pruned=0"* ]]
+  grep -q '^blocks: \[T20260101-000777\]$' "$BOARD/T20260101-000001-x.md"
+  grep -q '^depends_on: \[T20260101-000001\]$' "$BOARD/T20260101-000002-x.md"
+  grep -q '^blocks: waits on the vendor$' "$BOARD/T20260101-000003-x.md"
+}
+
+@test "migrate --prune-missing removes missing ids and free-text blocks lines, printing each; rerun is a no-op" {
+  task T20260101-000001 'blocks: [T20260101-000002, T20260101-000777]'
+  task T20260101-000002 ''
+  task T20260101-000003 'blocks: waits on the vendor'
+  before="$(cat "$BOARD"/*.md | cksum)"
+  run bash "$SCRIPT" migrate --dry-run --prune-missing --dir "$BOARD"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"SUMMARY-BLOCKS-UNRESOLVED kept=0 pruned=2 (nothing written)"* ]]
+  [ "$before" = "$(cat "$BOARD"/*.md | cksum)" ]
+  run bash "$SCRIPT" migrate --prune-missing --dir "$BOARD"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"T20260101-000001 blocks T20260101-000777: unknown id, pruned"* ]]
+  [[ "$output" == *"T20260101-000003: blocks line names no task id, pruned: blocks: waits on the vendor"* ]]
+  ! grep -q '^blocks:' "$BOARD"/*.md
+  grep -q '^depends_on: \[T20260101-000001\]$' "$BOARD/T20260101-000002-x.md"
+  after="$(cat "$BOARD"/*.md | cksum)"
+  run bash "$SCRIPT" migrate --prune-missing --dir "$BOARD"
+  [ "$after" = "$(cat "$BOARD"/*.md | cksum)" ]
 }
