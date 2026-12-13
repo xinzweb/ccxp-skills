@@ -101,11 +101,11 @@ start_sessions() {
   [[ "$output" != *"not live"* ]]
 }
 
-@test "flag on: two live sessions of one repo keep unique names (-2)" {
+@test "flag on: two live sessions of one anchor get no -2; the second is addressed unanchored-<pid>" {
   isolate home
   hook home "$PA" sess-a "$BATS_TEST_TMPDIR/repo-alpha" deliver --register >/dev/null
   hook home "$PB" sess-b "$BATS_TEST_TMPDIR/repo-alpha" deliver --register >/dev/null
-  [ "$(jq -r '.home.sessions | keys | join(",")' "$CCXP_BUS_ROOT/agents.json")" = repo-alpha,repo-alpha-2 ]
+  [ "$(jq -r '.home.sessions | keys | join(",")' "$CCXP_BUS_ROOT/agents.json")" = "repo-alpha,unanchored-$PB" ]
 }
 
 @test "flag absent: the bare name still goes to the oldest live session and a dead label queues silently (byte-identical)" {

@@ -59,10 +59,11 @@ start_sessions() {
   [ -f "$CCXP_BUS_ROOT/inbox/home.jsonl" ]
 }
 
-@test "a label is turned into a bus-safe slug, and two sessions on one repo get -2" {
+@test "a label is turned into a bus-safe slug; a second session on the same anchor gets no -2, its address is unanchored-<pid>" {
   hook home "$PA" sess-a "$BATS_TEST_TMPDIR/Repo_Two" deliver --register >/dev/null
   hook home "$PB" sess-b "$BATS_TEST_TMPDIR/Repo_Two" deliver --register >/dev/null
-  [ "$(agents '.home.sessions | keys | join(",")')" = repo-two,repo-two-2 ]
+  [ "$(agents '.home.sessions | keys | join(",")')" = "repo-two,unanchored-$PB" ]
+  [ "$(agents '.home.sessions | keys | map(select(test("-2$"))) | length')" = 0 ]
 }
 
 @test "a note to home/<label> reaches that session only" {

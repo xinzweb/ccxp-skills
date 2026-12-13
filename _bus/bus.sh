@@ -228,7 +228,7 @@ function bus_claim() {
 
 # ---- sessions of one profile (T20261211-135660) -----------------------------------------------------------
 # The session registry (_session/session.sh) is the address book. A session that resolves there gets the address
-# "<name>/<slug>" and its own mailbox "<name>.<slug>"; the bare profile mailbox "<name>" stays and is read by the profile's
+# "<name>/<slug>" (the slug of the session's anchor, the registry label; T20261212-190407) and its own mailbox "<name>.<slug>"; the bare profile mailbox "<name>" stays and is read by the profile's
 # oldest live session ("primary"), so old senders, old receivers and notes sent while nobody runs all keep working.
 # A session the registry cannot resolve (old plugin copy, no record) takes the legacy path: one live session per name.
 
@@ -249,16 +249,24 @@ function bus_resolve_session() {
     bash "$sh" register --session "$hooksid" --pid "$BUS_HOOK_PID" ${cwd:+--cwd "$cwd"} </dev/null >/dev/null 2>&1
     rec="$(CCXP_SESSION_PID="$pid" bash "$sh" whoami --session "$hooksid" ${cwd:+--cwd "$cwd"} --json </dev/null 2>/dev/null)"
   fi
+  if [[ -n "$rec" && -n "$hooksid" && -n "${BUS_HOOK_PID:-}" ]] \
+      && ! jq -e --arg s "$hooksid" --argjson p "${BUS_HOOK_PID:-0}" '.session == $s or .pid == $p or ((.aliases // []) | index($s))' <<<"$rec" >/dev/null 2>&1; then
+    # the registry answered with ANOTHER session's record (its cwd-repo fallback): this session is not registered yet, so register it
+    # now; the registry refuses a held anchor (label unanchored-<pid>) instead of sharing the holder's address
+    bash "$sh" register --session "$hooksid" --pid "$BUS_HOOK_PID" ${cwd:+--cwd "$cwd"} </dev/null >/dev/null 2>&1
+    rec="$(CCXP_SESSION_PID="$pid" bash "$sh" whoami --session "$hooksid" ${cwd:+--cwd "$cwd"} --json </dev/null 2>/dev/null)"
+  fi
   [[ -n "$rec" ]] || return 0
   BUS_SLUG="$(bus_slugify "$(jq -r '.label // empty' <<<"$rec" 2>/dev/null)")"
   BUS_SLUG_STARTED="$(jq -r '.started_at // empty' <<<"$rec" 2>/dev/null)"
   return 0
 }
 
-# bus_claim_session <root> <name> <session> <pid> <slug> <started> -> 0 ok (BUS_SLUG may gain a -N suffix), 2 error.
-# No one-live-session check: the registry already gives live sessions distinct labels.
+# bus_claim_session <root> <name> <session> <pid> <slug> <started> -> 0 ok, 1 the slug is held by another live session
+# (refused, BUS_OUT_WARN set, nothing written), 2 error. The registry already refuses a second live session on one anchor
+# (or on an anchor with the same bus slug); this is the bus's own guard, with no silent "-2" (T20261212-190407).
 function bus_claim_session() {
-  local root="$1" n="$2" sess="$3" pid="$4" slug="$5" started="$6" lock="$1/lock/agents.lock" mine base i=1 ent epid label pfid tmp
+  local root="$1" n="$2" sess="$3" pid="$4" slug="$5" started="$6" lock="$1/lock/agents.lock" mine ent epid label pfid tmp
   bus_init_tree "$root" || return 2
   lock_acquire "$lock" "${BUS_LOCK_MAX_AGE:-10}" 100 0.01 || return 2
   [[ -f "$root/agents.json" ]] || ( umask 077; printf '{}\n' > "$root/agents.json" )
@@ -267,12 +275,16 @@ function bus_claim_session() {
     '(.[$n].sessions // {}) | to_entries | map(select(.value.session == $s or .value.pid == $p)) | .[0].key // empty' "$root/agents.json" 2>/dev/null)"
   if [[ -n "$mine" ]]; then slug="$mine"
   else
-    base="$slug"
-    while ent="$(jq -c --arg n "$n" --arg s "$slug" '.[$n].sessions[$s] // empty' "$root/agents.json" 2>/dev/null)"; [[ -n "$ent" ]]; do
+    # one anchor, one live session: a slug held by another live session is refused, never renamed to "-2" (T20261212-190407)
+    ent="$(jq -c --arg n "$n" --arg s "$slug" '.[$n].sessions[$s] // empty' "$root/agents.json" 2>/dev/null)"
+    if [[ -n "$ent" ]]; then
       epid="$(jq -r '.pid // empty' <<<"$ent")"
-      bus_pid_alive "$epid" || break # a dead session's label is taken over, with its unread notes
-      i=$((i + 1)); slug="${base:0:$((32 - ${#i} - 1))}-$i"
-    done
+      if bus_pid_alive "$epid"; then
+        lock_release "$lock"
+        BUS_OUT_WARN="ccxp bus: off in this session; the anchor '$slug' is held by another live session of '$n' (one session per anchor, no -2). Live: $(bus_live_addresses "$root" "$n")"
+        return 1
+      fi # a dead session's anchor is taken over, with its unread notes
+    fi
   fi
   label="$(bus_cfg_get .label | jq -r '. // empty' 2>/dev/null)"; [[ -n "$label" ]] || label="$n"
   pfid="$(bus_profile_id)"
