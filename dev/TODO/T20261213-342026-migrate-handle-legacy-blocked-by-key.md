@@ -1,9 +1,12 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: work-session report via the bus, 2026-12-13 (gap found after running the migration on its repos)
 related: T20261124-177980
 description: todo-deps.sh migrate leaves the legacy plain blocked-by frontmatter key behind, so the dependency is listed twice; convert it into depends_on and remove the key
+claimed_by: cc1-9f320372:49d09246f7f3d957
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261213-342026: migrate handles the legacy blocked-by frontmatter key
