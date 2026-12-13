@@ -1,9 +1,12 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: owner request, this conversation, 2026-12-13
 related: T20261213-256493
 description: HUD details show this session's ledger path; ledger.sh footer optional; persona drops the Ledger footer
+claimed_by: cc1-9f320372:4429f72e33ced9ef
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261213-344543: HUD details show this session's ledger path
