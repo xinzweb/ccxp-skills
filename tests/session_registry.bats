@@ -39,11 +39,13 @@ field() { jq -r ".$2" "$REG/$1.json"; }
   [ -z "$(ls -A "$REG" | grep '^\.tmp' || true)" ]
 }
 
-@test "a second live session on one repo gets -2, then -3; another repo keeps its name" {
-  reg s1 "$P1" alpha; reg s2 "$P2" alpha; reg s3 "$P3" alpha
+@test "a second live session on one repo is refused the anchor (no silent -2); another repo keeps its name" {
+  reg s1 "$P1" alpha
+  run reg s2 "$P2" alpha
+  [[ "$output" == *'"alpha" is held by a live session'* ]]
   [ "$(field s1 label)" = alpha ]
-  [ "$(field s2 label)" = alpha-2 ]
-  [ "$(field s3 label)" = alpha-3 ]
+  [ "$(field s2 label)" = "unanchored-$P2" ]
+  [ -z "$(field s2 anchor)" ]; [ "$(field s2 anchor_status)" = refused ]
   kill "$P3"; wait "$P3" 2>/dev/null || true
   reg s4 "$$" beta
   [ "$(field s4 label)" = beta ]
@@ -68,10 +70,10 @@ field() { jq -r ".$2" "$REG/$1.json"; }
 }
 
 @test "label is kept for the life of the session across touch" {
-  reg s1 "$P1" alpha; reg s2 "$P2" alpha
+  reg s1 "$P1" alpha; CCXP_ANCHOR=alpha-two reg s2 "$P2" alpha
   run bash "$S" touch --session s2 --pid "$P2" </dev/null
   [ "$status" -eq 0 ]; [ -z "$output" ]
-  [ "$(field s2 label)" = alpha-2 ]
+  [ "$(field s2 label)" = alpha-two ]
 }
 
 @test "touch updates last_seen_ts and registers an unknown session" {
@@ -151,9 +153,9 @@ field() { jq -r ".$2" "$REG/$1.json"; }
 }
 
 @test "whoami 3: process ancestry to the claude pid beats the cwd" {
-  reg s1 "$P1" alpha; reg s2 "$P2" alpha
+  reg s1 "$P1" alpha; CCXP_ANCHOR=alpha-two reg s2 "$P2" alpha
   CCXP_SESSION_PID="$P2" run bash "$S" whoami --cwd "$(ws alpha)"
-  [ "$output" = alpha-2 ]
+  [ "$output" = alpha-two ]
   CCXP_SESSION_PID="$P2" run bash "$S" whoami --field session
   [ "$output" = s2 ]
 }
