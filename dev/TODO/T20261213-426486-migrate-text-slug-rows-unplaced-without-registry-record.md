@@ -1,10 +1,13 @@
 ---
-status: Open
+status: Design
 estimation: 1
 source: owner /migrate dry run on installed 7.9.0, 2026-12-13 (job #1103, "fix problem 2")
 related: T20261212-481207, T20261212-295227
 description: Regression of T20261212-481207 (PR #367) - migrate-isolation text rows starting "xinzweb/ccxp-skills ..." stay UNPLACED when no registry record backs the slug; they should place to ccxp-skills
 type: bug
+claimed_by: cc1-9f320372:d7d7ba7789ced43c
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261213-426486: migrate-isolation still leaves "owner/repo ..." text rows unplaced (regression of T20261212-481207)
