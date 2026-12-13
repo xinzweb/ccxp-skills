@@ -303,3 +303,101 @@ answer() {
   grep -Eq '^next +n1 +alpha ' <<<"$output"
   grep -Eq '^running +r4 +beta ' <<<"$output"
 }
+
+# ---- anchors and hub membership (T20261212-344514; design T20261212-346166 sections 2 and 8) ----
+
+anchor_fixture() {
+  mkdir -p "$WS/pointer/dev" "$WS/reachy-mini" "$WS/ccxp-skills" "$WS/synx-data-labs/sdl"
+  printf '# Hub\n\n## Members\n\n- acme/alpha\n- acme/reachy-mini\n\n## Pins\n' > "$WS/pointer/dev/HUB.md"
+  jq -n --arg a "$WS/alpha" --arg p "$WS/pointer" --arg r "$WS/reachy-mini" --arg c "$WS/ccxp-skills" --arg s "$WS/synx-data-labs/sdl" \
+    '{repos: [{path: $a, name: "alpha", slug: "acme/alpha"}, {path: $p, name: "pointer", slug: "acme/pointer"},
+              {path: $r, name: "reachy-mini", slug: "acme/reachy-mini"}, {path: $c, name: "ccxp-skills", slug: "acme/ccxp-skills"},
+              {path: $s, name: "sdl", slug: "Synx-Data-Labs/sdl"}]}' > "$CCXP_REPOS_FILE"
+  cat > "$CCXP_LEDGER_FILE" <<'J'
+{"schema":5,"updated_at":"2026-12-12T00:00:00Z","lifetime_jobs":0,"running":[],
+ "next":[
+  {"ref":"n1","text":"member row","context":"","repo":"acme/alpha","added_at":"2026-12-01T00:00:00Z"},
+  {"ref":"n2","text":"listed by the hub but its own anchor","context":"","repo":"acme/reachy-mini","added_at":"2026-12-01T00:00:00Z"},
+  {"ref":"n3","text":"skills work","context":"","repo":"acme/ccxp-skills","added_at":"2026-12-01T00:00:00Z"},
+  {"ref":"n4","text":"order a Mac charger","context":"","added_at":"2026-12-01T00:00:00Z"},
+  {"ref":"n185","text":"calibrate the arm","context":"","added_at":"2026-12-01T00:00:00Z"},
+  {"ref":"n5","text":"synx work","context":"","repo":"Synx-Data-Labs/sdl","added_at":"2026-12-01T00:00:00Z"},
+  {"ref":"n6","text":"personal budget","context":"","added_at":"2026-12-01T00:00:00Z"},
+  {"ref":"n7","text":"something with no evidence","context":"","added_at":"2026-12-01T00:00:00Z"}],
+ "parked":[{"id":"k3","context":"","title":"old parked item"}],
+ "done":[],"threads":[],"aliases":{},"ref_counters":{"n":185,"s":0,"k":3}}
+J
+}
+
+@test "anchors: member repo routes to its hub, exact anchor name beats membership, repo-named anchor keeps its rows" {
+  anchor_fixture
+  run mig --dry-run
+  [ "$status" -eq 0 ]
+  grep -Eq '^next +n1 +pointer ' <<<"$output"
+  grep -Eq '^next +n2 +reachy-mini ' <<<"$output"
+  grep -Eq '^next +n3 +ccxp-skills ' <<<"$output"
+  # a live/known anchor folder named like the repo also wins over membership
+  mkdir -p "$SD/alpha"
+  run mig --dry-run
+  grep -Eq '^next +n1 +alpha ' <<<"$output"
+}
+
+@test "anchors: owner-answer defaults are pre-filled in the review file (skip rows, personal and Mac, n185, k3)" {
+  anchor_fixture
+  run mig --dry-run
+  [ "$status" -eq 0 ]
+  R="$SD/migration-review.md"
+  grep -q '^- \[next:n4\] .*slot: pointer$' "$R"
+  grep -q '^- \[next:n6\] .*slot: pointer$' "$R"
+  grep -q '^- \[next:n185\] .*slot: reachy-mini$' "$R"
+  grep -q '^- \[next:n5\] .*slot: skip$' "$R"
+  grep -q '^- \[parked:k3\] .*slot: skip$' "$R"
+  # a row with no evidence and no default still has to be answered
+  grep -q '^- \[next:n7\] .*slot: $' "$R"
+  # defaults are not auto-applied: the unanswered row blocks --apply
+  run mig --apply
+  [ "$status" -eq 3 ]
+  [ ! -e "$SD/.isolation" ]
+}
+
+@test "anchors: apply places by anchor, skips skip rows, rollback restores the old ledger" {
+  anchor_fixture
+  mig --dry-run >/dev/null 2>&1
+  sed -i.orig -E 's/(\[next:n7\].*slot:).*/\1 pointer/' "$SD/migration-review.md"
+  run mig --apply
+  [ "$status" -eq 0 ]
+  [ "$(jq -c '[.next[].text] | sort' "$SD/pointer/ledger.json")" = '["member row","order a Mac charger","personal budget","something with no evidence"]' ]
+  [ "$(jq -r '.next[].text' "$SD/reachy-mini/ledger.json" | sort)" = $'calibrate the arm\nlisted by the hub but its own anchor' ]
+  [ "$(jq -r '.next[].text' "$SD/ccxp-skills/ledger.json")" = "skills work" ]
+  [ ! -e "$SD/sdl" ] && [ ! -e "$SD/alpha" ]
+  [ "$(jq '.skipped' "$SD/.isolation")" = 2 ]
+  # skipped rows stay only in the old file
+  grep -q 'synx work' "$CCXP_LEDGER_FILE.migrated-"*
+  run mig --rollback
+  [ "$status" -eq 0 ]
+  [ -f "$CCXP_LEDGER_FILE" ] && [ ! -e "$SD/.isolation" ]
+}
+
+@test "anchors: a missing, unreadable or malformed HUB.md means no members, never an error" {
+  anchor_fixture
+  run bash -c 'rm "$1"' _ "$WS/pointer/dev/HUB.md"
+  run mig --dry-run
+  [ "$status" -eq 0 ]
+  grep -Eq '^next +n1 +alpha ' <<<"$output"
+  printf '\0garbage\n## Members\n- not a member line\n' > "$WS/pointer/dev/HUB.md"
+  chmod 000 "$WS/pointer/dev/HUB.md"
+  run mig --dry-run
+  [ "$status" -eq 0 ]
+  grep -Eq '^next +n1 +alpha ' <<<"$output"
+  chmod 600 "$WS/pointer/dev/HUB.md"
+}
+
+@test "anchors: with a current anchor (CCXP_SESSION) an unrouted repo goes to it" {
+  anchor_fixture
+  mkdir -p "$WS/gamma"; jq '.repos += [{path: "'"$WS/gamma"'", name: "gamma", slug: "acme/gamma"}]' "$CCXP_REPOS_FILE" > "$CCXP_REPOS_FILE.n" && mv "$CCXP_REPOS_FILE.n" "$CCXP_REPOS_FILE"
+  jq '.next += [{"ref":"n9","text":"gamma chore","context":"","repo":"acme/gamma","added_at":"2026-12-01T00:00:00Z"}]' "$CCXP_LEDGER_FILE" > "$CCXP_LEDGER_FILE.n" && mv "$CCXP_LEDGER_FILE.n" "$CCXP_LEDGER_FILE"
+  run mig --dry-run
+  grep -Eq '^next +n9 +gamma ' <<<"$output"
+  CCXP_SESSION=home-admin run mig --dry-run
+  grep -Eq '^next +n9 +home-admin ' <<<"$output"
+}
