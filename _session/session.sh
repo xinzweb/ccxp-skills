@@ -25,8 +25,8 @@
 #
 # Session anchor (T20261212-574891; design T20261212-346166 sections 1 and 5): a session is named, not guessed. The label is the
 # anchor: CCXP_ANCHOR (or register --anchor), else the one already bound to this process/session, else the default (the start
-# folder's repo name, else its basename; a hub is its own repo name). Names: letters, digits . _ -, at most 40, not hidden; two
-# anchors with the same bus slug are one anchor. One live session per anchor: a second asking for a held anchor is NOT bound
+# folder's repo name, else its basename; a hub is its own repo name), lowercased to the key. Names: lowercase letters, digits, -, at most 32; the
+# anchor IS the slot folder name and the bus address slug (one name, T20261213-359208). An older record may keep a legacy name until renamed. One live session per anchor: a second asking for a held anchor is NOT bound
 # (record `anchor` empty, label unanchored-<pid>, `anchor_status` refused) and register prints a warning naming the free
 # anchors; a child process of the holder joins it (`child_of`). The record also carries `active_repo` (written by /repo switch).
 #   session.sh active-repo [NAME|--clear]   print this session's active repo (written by /repo switch), or set it (the ONLY field that
@@ -111,8 +111,9 @@ function session_slot_name() {
   printf '%s' "$n"
 }
 
-# session_valid_anchor <name>: letters, digits, . _ -, first a letter or digit, at most 40 characters
-function session_valid_anchor() { [[ "${1:-}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$ ]]; }
+# session_valid_anchor <name>: lowercase letters, digits, -, first a letter or digit, at most 32 characters. This is the bus-safe
+# key, so ONE name is the anchor, the slot folder and the bus address slug (T20261213-359208); session_bus_slug of a valid anchor is itself.
+function session_valid_anchor() { [[ "${1:-}" =~ ^[a-z0-9][a-z0-9-]{0,31}$ ]]; }
 
 # session_bus_slug <name>: the bus address slug of a name (same rule as _bus/bus.sh bus_slugify)
 function session_bus_slug() {
@@ -260,10 +261,10 @@ function session_register_locked() { # <dir> <sid> <pid> <cwd>
   elif [[ "$mine_pidmatch" == 1 && -n "$mine_anchor" ]]; then want="$mine_anchor"
   elif [[ -n "${SESS_ANCHOR:-${CCXP_ANCHOR:-}}" ]]; then
     if session_valid_anchor "${SESS_ANCHOR:-${CCXP_ANCHOR:-}}"; then want="${SESS_ANCHOR:-${CCXP_ANCHOR:-}}"
-    else ctx_warn="ccxp session anchor: ignoring invalid CCXP_ANCHOR (letters, digits, . _ - ; at most 40 characters; first a letter or digit)."; fi
+    else ctx_warn="ccxp session anchor: ignoring invalid CCXP_ANCHOR (lowercase letters, digits, - ; at most 32 characters; first a letter or digit)."; fi
   fi
   if [[ -z "$want" && -n "$mine_anchor" ]]; then want="$mine_anchor"; fi
-  [[ -n "$want" ]] || { want="$name"; [[ -n "$want" ]] || want=session; }   # the default keeps the raw name; slot_name makes the folder safe
+  [[ -n "$want" ]] || { want="$(session_bus_slug "$name")"; [[ -n "$want" ]] || want=session; }   # the default is the repo name as a bus-safe key: anchor = slot = bus slug
   holder="$(session_anchor_holder "$want" "$mine_file")" || holder=""
   [[ -n "$holder" ]] || child_of=""   # a stale child_of from an earlier record never survives once nothing holds the anchor
   if [[ -n "$holder" ]]; then
@@ -424,7 +425,7 @@ function session_anchor() {
   dir="$(session_dir)" || return 1
   f="$(session_whoami)" || { echo "session.sh anchor: cannot resolve this session" >&2; return 1; }
   if [[ -z "$new" ]]; then jq -r '.anchor // empty' "$f"; return 0; fi
-  session_valid_anchor "$new" || { echo "session.sh anchor: invalid name (letters, digits, . _ - ; at most 40 characters; first a letter or digit)" >&2; return 2; }
+  session_valid_anchor "$new" || { echo "session.sh anchor: invalid name (lowercase letters, digits, - ; at most 32 characters; first a letter or digit)" >&2; return 2; }
   old="$(jq -r '.anchor // empty' "$f")"; sid="$(jq -r '.session // empty' "$f")"
   [[ "$old" == "$new" ]] && { printf '%s\n' "$new"; return 0; }
   [[ -z "$(jq -r '.child_of // empty' "$f")" ]] || { echo "session.sh anchor: this session joined another session's anchor (a nested claude); rename it from the parent session" >&2; return 3; }

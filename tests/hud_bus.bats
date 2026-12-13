@@ -11,7 +11,7 @@ setup() {
   export HUD_BEHIND_STATE_DIR="$BATS_TEST_TMPDIR/hud-behind" # the behind fetch never touches ~/.claude
   umask 077
   export CCXP_BUS_ROOT="$BATS_TEST_TMPDIR/bus" HOME="$BATS_TEST_TMPDIR/h" CCXP_BUS_SESSION_PID="$$"
-  P="$BATS_TEST_TMPDIR/profiles"; mkdir -p "$HOME" "$P/prof-home" "$P/prof-work"
+  P="$BATS_TEST_TMPDIR/profiles"; mkdir -p "$HOME" "$P/prof-home" "$P/prof-work"; export CCXP_BUS_PROFILE_DIRS="$P/prof-home:$P/prof-work"
   unset CCXP_BUS_NAME
   as home init --name home >/dev/null; as work init --name work >/dev/null
   as home deliver --register </dev/null; as work deliver --register </dev/null
@@ -51,7 +51,7 @@ cell() { ( export CLAUDE_CONFIG_DIR="$P/prof-work"; source "$BUSH"; hud-bus-json
   run bash -c "export CLAUDE_CONFIG_DIR='$P/prof-work'; source '$BUSH'; hud-bus-json '$REPO_ROOT' 1 s1"
   [ "$(jq -r .owner <<<"$output")" = me ]
   mkdir -p "$BATS_TEST_TMPDIR/p2/prof-work"
-  CLAUDE_CONFIG_DIR="$BATS_TEST_TMPDIR/p2/prof-work" bash "$BUS" init --name work >/dev/null
+  CCXP_BUS_PROFILE_DIRS="" CLAUDE_CONFIG_DIR="$BATS_TEST_TMPDIR/p2/prof-work" bash "$BUS" init --name work >/dev/null # a deliberate second profile with the same name
   run bash -c "export CLAUDE_CONFIG_DIR='$BATS_TEST_TMPDIR/p2/prof-work'; source '$BUSH'; hud-bus-json '$REPO_ROOT' 1 s9"
   [ "$(jq -c '[.owner, .clash]' <<<"$output")" = '["other",true]' ]
 }

@@ -18,6 +18,7 @@ setup() {
   export HOME="$BATS_TEST_TMPDIR/h"
   P="$BATS_TEST_TMPDIR/profiles"
   mkdir -p "$HOME" "$P/prof-home" "$P/prof-work"
+  export CCXP_BUS_PROFILE_DIRS="$P/prof-home:$P/prof-work"
   export NOW=2026-11-23T12:00:00Z
   unset CCXP_BUS_NAME CCXP_BUS_SESSION CLAUDE_CONFIG_DIR BUS_TEST_CRASH
   export CCXP_BUS_SESSION_PID="$$"
@@ -591,7 +592,7 @@ info() { local a="$1"; shift; CLAUDE_CONFIG_DIR="$P/prof-$a" bash "$BUS" info "$
 
 @test "info: two profiles under one name: the second sees a clash and another holder" {
   mkdir -p "$BATS_TEST_TMPDIR/p2/prof-work"
-  CLAUDE_CONFIG_DIR="$BATS_TEST_TMPDIR/p2/prof-work" bash "$BUS" init --name work >/dev/null
+  CCXP_BUS_PROFILE_DIRS="" CLAUDE_CONFIG_DIR="$BATS_TEST_TMPDIR/p2/prof-work" bash "$BUS" init --name work >/dev/null # a deliberate second profile with the same name
   run env CCXP_BUS_SESSION=s9 bash -c "CLAUDE_CONFIG_DIR='$BATS_TEST_TMPDIR/p2/prof-work' bash '$BUS' info --json"
   [ "$(jq -c '[.owner, .clash]' <<<"$output")" = '["other",true]' ]
   # the holder died: the name is still shared
@@ -670,9 +671,9 @@ info() { local a="$1"; shift; CLAUDE_CONFIG_DIR="$P/prof-$a" bash "$BUS" info "$
     printf '{"session_id":"%s","cwd":"%s","hook_event_name":"UserPromptSubmit"}' "$2" "$BATS_TEST_TMPDIR/cwd-a" \
       | CCXP_ANCHOR="$3" CCXP_BUS_SESSION_PID="$1" CLAUDE_CONFIG_DIR="$P/prof-home" bash "$BUS" deliver --register
   }
-  reg "$PA" s-a Foo_Bar >/dev/null
-  reg "$PB" s-b other.name >/dev/null
-  reg "$PC" s-c foo-bar >/dev/null      # same bus slug as Foo_Bar: the registry refuses it
+  reg "$PA" s-a foo-bar >/dev/null
+  reg "$PB" s-b other-name >/dev/null
+  reg "$PC" s-c foo-bar >/dev/null      # the same anchor key as s-a: the registry refuses it
   kill "$PA" "$PB" "$PC" 2>/dev/null || true
   [ "$(jq -r '.home.sessions | keys | join(",")' "$CCXP_BUS_ROOT/agents.json")" = "foo-bar,other-name,unanchored-$PC" ]
   # a note to a known anchor is queued under it; to an unknown anchor it is rejected and nothing is written

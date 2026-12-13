@@ -113,11 +113,11 @@ flag_on() { mkdir -p "$REG"; : > "$REG/.isolation"; }
   flag_on
   mkdir -p "$BATS_TEST_TMPDIR/ws/we ird" "$BATS_TEST_TMPDIR/ws/we_ird" "$BATS_TEST_TMPDIR/ws/.hid"
   reg s1 "$P1" "we ird"
-  [ -d "$REG/we_ird" ]
-  [ "$(jq -r .slot "$REG/s1.json")" = we_ird ]
-  # a second live label that sanitizes to the same folder name is refused the anchor and gets its own unanchored slot
+  [ -d "$REG/we-ird" ]
+  [ "$(jq -r .slot "$REG/s1.json")" = we-ird ]
+  # a second live name that normalizes to the same key is refused the anchor and gets its own unanchored slot
   reg s2 "$P2" "we_ird" >/dev/null
-  [ "$(jq -r .slot "$REG/s2.json")" != we_ird ]
+  [ "$(jq -r .slot "$REG/s2.json")" != we-ird ]
   [ -d "$REG/$(jq -r .slot "$REG/s2.json")" ]
   # a leading dot is stripped, never a hidden or parent folder
   reg s3 "$P3" ".hid"
