@@ -35,22 +35,23 @@ scheduled: 2026-12-14
 - **Read from the base**: the helper reads the file through `GH_SH api repos/<owner>/<repo>/contents/<path>?ref=<default branch>` (default branch from `repo view --json defaultBranchRef`). Never from the PR head and never from the local working tree, so a PR cannot add its own author. Same authoritative-main pattern `task_claim.sh pr-owner` uses for `claimed_by`.
 - **Match**: exact string equality after lowercasing both sides. No globs, no prefixes.
 - **Fail closed**: a missing file, an API error, an empty default branch, or any malformed line (a line not matching the login pattern `(app/)?[A-Za-z0-9][A-Za-z0-9-]*` with an optional `[bot]` suffix, so glob characters, spaces and any other `/` are malformed) rejects the whole file, so the result is today's behaviour: `foreign`, exit 20.
-- **Helper contract**: `trusted-authors.sh check <login>` exits 0 (trusted, prints the file path) or 1 (not trusted, or any failure); stderr names the malformed line number.
+- **Helper contract**: `trusted-authors.sh check <login>` exits 0 (trusted, prints the file path) or 1 (not trusted, or any failure); stderr names the malformed line number. The file is fetched with the raw `Accept: application/vnd.github.raw+json` header (otherwise the API returns base64 JSON); a 404, a directory or any non-file answer fails closed.
 - **Gate output**: `entry-gate.sh` JSON gains `admitted`: `gh-user` | `trusted-author:dev/address-pr-trusted-authors.txt` | `claim-takeover`. `/address-pr` SKILL.md section 1 says to print it in the run report as "admitted by: <rule>".
 - **Unchanged for a trusted author**: section 1.6 ownership (a trusted-author PR whose task another claimant holds still exits 21; `free`/`new` still claim as today), the independent review (no skip, no lowered fresh-review requirement), ALL required checks green, `merge.sh`, `gh pr merge --rebase`.
+- **No writes to the bot's branch**: for a trusted-author PR, `/address-pr` never pushes, force-pushes or commits to the PR head (review fixes, a DIRTY rebase, a `new` claim commit would all write there). A needed fix, rebase or claim becomes `NEEDS INPUT` naming the PR; review, checks, approval gate and `merge.sh` run as usual. SKILL.md states this next to the gate table.
 - **Auto-pick**: `auto-pick.sh` keeps `--author @me`. v1 does NOT auto-pick trusted authors: an explicit `/address-pr <n>` is required. Stated in SKILL.md.
-- **Branch clean-up (`merge.sh`)**: omit `--delete-branch` when the head ref is the default branch, is protected (`branches/<ref>` `.protected`), matches `^(release|releases|rel)([-/_.]|$)` (case-insensitive), or cannot be read (fail safe: keep the branch). Ordinary PR branches are still deleted. Also check `cleanup-branch` and SKILL.md's local clean-up text for the same rule.
+- **Branch clean-up (`merge.sh`)**: omit `--delete-branch` when the head ref is the default branch, is protected (`branches/<ref>` `.protected`), matches `^(release|releases|rel)([-/_.]|$)` (case-insensitive), or cannot be read (fail safe: keep the branch). Ordinary PR branches are still deleted. The predicate lives in one place (`address-pr/scripts/keep-branch.sh <head-ref>`, exit 0 = keep) and `merge.sh` calls it; also check `cleanup-branch` and SKILL.md's local clean-up text for the same rule.
 
 **Change 2: stale claimant (narrow exception in `entry-gate.sh`).**
 
-- Only when verdict would be `owned:<x>` AND all hold: the PR author is the gh user; `pr view --json files` lists exactly one path, `dev/TODO/T<id>-*.md` of the PR's own task; every added or removed frontmatter line in the diff starts with `claimed_by:`, `claimed_role:`, `claimed_takeover_from:`, `status:` or `scheduled:` (the fields `acquire --force` writes) and the body is untouched; the removed `claimed_by:` line equals main's current claimant `<x>`; `task_claim.sh reclaimable <id>` reads `reclaimable` against main's copy of the task file (never the PR head's copy).
+- Only when verdict would be `owned:<x>` AND all hold: the PR author is the gh user; `pr view --json files` lists exactly one path, `dev/TODO/T<id>-*.md` of the PR's own task; the diff is checked by position: every hunk lies inside the `---` frontmatter block of main's copy (a body line starting with `status:` does not count), and every added or removed line there starts with `claimed_by:`, `claimed_role:`, `claimed_takeover_from:`, `status:` or `scheduled:` (the fields `acquire --force` writes) (so the body is untouched); the removed `claimed_by:` line equals main's current claimant `<x>`; `task_claim.sh reclaimable <id>` reads `reclaimable` against main's copy of the task file (never the PR head's copy).
 - Result: verdict `reclaim`, exit 12 (proceed to section 1.5, then the normal loop and gates), `admitted: claim-takeover`. An old caller that stops on unknown codes fails closed. Every other `owned:` case still exits 21.
 
 **Files.**
 
 - Scripts: `address-pr/scripts/entry-gate.sh`, `address-pr/scripts/trusted-authors.sh` (new), `address-pr/scripts/merge.sh`.
-- Docs: `address-pr/SKILL.md` (section 1 gate table and exit codes, the foreign paragraph, section 1.6, the clean-up text), `glossary.md` (add `trusted author`, `claim takeover PR`; reuse claim, claimant, reclaimable, PR ownership (derived), hard gate), `README.md` where the gate is described, journal entry on close.
-- Config and tests: `dev/address-pr-trusted-authors.txt` (this repo's own, comment header, no entries), `tests/address_pr_entry_gate.bats`, `tests/address_pr_merge.bats`, `tests/address_pr_trusted_authors.bats` (new).
+- Docs: `address-pr/SKILL.md` (section 1 gate table and exit codes, the foreign paragraph, section 1.6, the clean-up text), `glossary.md` (add `trusted author`, `claim takeover PR`, `claimant`, `reclaimable`; reuse `claim PR`, `PR ownership (derived)`, `hard gate`), `README.md` where the gate is described, journal entry on close.
+- Config and tests: `dev/address-pr-trusted-authors.txt` (this repo's own, comment header, no entries), `tests/address_pr_entry_gate.bats`, `tests/address_pr_merge.bats`, `tests/address_pr_trusted_authors.bats` (new: helper exit codes, stderr line number, `[bot]` suffix, comments and blank lines, base64-vs-raw answer, 404).
 
 ## Test plan
 
@@ -62,8 +63,8 @@ Hermetic bats: fixtures and temp dirs, stubbed `GH_SH` and `TASK_CLAIM_SH`; neve
 - Config missing (404) and malformed (glob line, stray text): bot exit 20; a gh-user PR is unchanged (exit 0 `admitted: gh-user`).
 - Case-insensitive exact match admitted; `app/*`, `app/synx`, `app/synx-build-pipeline-bot-evil`, `xapp/synx-build-pipeline-bot` do not match.
 - Trusted-author PR on a task claimed by another claimant still exits 21.
-- `merge.sh`: release-branch head, default-branch head and unreadable head get no `--delete-branch`; an ordinary branch still does.
-- Claim-takeover PR: admitted (exit 12) only when reclaimable and claim-only; refused (exit 21) when not reclaimable, with a second file, with a body or non-claim frontmatter line changed, when authored by someone else, or when the removed `claimed_by` differs from main's. Other `owned:` cases still exit 21.
+- `merge.sh`: release-branch head, default-branch head, protected head and unreadable head get no `--delete-branch`; an ordinary branch still does.
+- Claim-takeover PR: admitted (exit 12) only when reclaimable and claim-only; refused (exit 21) when not reclaimable, with a second file, with a body or non-claim frontmatter line changed, when authored by someone else, when a body line starting with `status:` changed, or when the removed `claimed_by` differs from main's. Other `owned:` cases still exit 21.
 
 ## Done criteria
 
@@ -73,6 +74,7 @@ Hermetic bats: fixtures and temp dirs, stubbed `GH_SH` and `TASK_CLAIM_SH`; neve
 - Missing or malformed config gives today's behaviour (bats).
 - A release-branch head survives the merge; an ordinary branch is still deleted (bats: `merge.sh`).
 - Claim-takeover PR admitted only when reclaimable and claim-only (bats).
+- A trusted-author PR never gets a push, force-push or commit from `/address-pr` (SKILL.md; `NEEDS INPUT` instead).
 - SKILL.md, glossary, README updated; `bats` suite and repo lint green.
 
 ## Closed
