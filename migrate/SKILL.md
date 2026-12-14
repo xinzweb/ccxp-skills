@@ -36,6 +36,11 @@ An answer is kept verbatim across later `dry-run`/`questions` and wins at `apply
 - `migrate.sh verify <id>` must exit 0. On failure stop and report; offer `--rollback <id>`.
 - Report per id: applied or not, verify result, where the backup and the run log are (`<profile>/ccxp-migrate.log`).
 
+## Units shipped
+
+- `7.8.0-session-isolation`: the profile ledger becomes one ledger per session.
+- `7.13.0-autopilot-data-by-slug`: the autopilot's `dev/.autopilot-*` files in each registered clone are copied once to `<profile>/ccxp-autopilot/<owner>--<repo>/` (newest state and config win, histories merge, a state that is `on` or `paused` is skipped and reported, old files untouched).
+
 ## Migration unit contract
 
 A unit is an executable `<version>-<slug>.sh` run as `bash <unit> <cmd>`; `<id>` is the file name without `.sh`. Paths come from `$CLAUDE_CONFIG_DIR` / `CCXP_*`, never a literal profile path.

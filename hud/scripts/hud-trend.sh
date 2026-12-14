@@ -133,7 +133,7 @@ ht-ap-series() {
 # reads the snapshots back (a week without one is null; the current week shows the live count).
 ht-holds-series() {
   local root="$1" now="$2" bounds="$3" live="" dir file key week sf
-  sf="$root/dev/.autopilot-state.json"
+  sf="$(sl-ap-data-dir "$root")/state.json"
   [ -r "$sf" ] || return 1
   live=$(jq -r '((.holds | objects) // {}) | length' "$sf" 2>/dev/null) || live=""
   [[ "$live" =~ ^[0-9]+$ ]] || return 1
@@ -182,7 +182,7 @@ ht-data() {
     raw=$(_ht-support-fetch "$repo" "$ghdir") || raw=""
     [ -z "$raw" ] || s=$(printf '%s' "$raw" | ht-support-series "$now" "$bounds") || s=""
   fi
-  hf="${AUTOPILOT_HISTORY_FILE:-$root/dev/.autopilot-history.jsonl}"
+  hf="${AUTOPILOT_HISTORY_FILE:-$(sl-ap-data-dir "$root")/history.jsonl}"
   a=$(ht-ap-series "$hf" "$now" "$bounds" 2>/dev/null) || a=""
   h=$(ht-holds-series "$root" "$now" "$bounds" 2>/dev/null) || h=""
   jq -n -c --argjson b "$(printf '%s' "$bounds" | jq -R -c 'split(" ") | map(tonumber)')" --argjson now "$now" \

@@ -120,7 +120,7 @@ Per-repo CI secret (set in each repo's GitHub settings, not locally):
 | `epic` | `status`/`refresh`/`drive` a standing epic in `dev/EPICS/` — `drive` runs its member tasks one at a time via `/drive` (user-invoked; merges PRs) |
 | `stage` | Deprecated alias for `/task stage`: ensure a task is present in `dev/TODO/queue.md` |
 | `migrate-task` | Deprecated alias for `/task migrate`: move a task file (and its `queue.md` entry) to another repo's `dev/TODO/` (not data migrations: see `migrate`) |
-| `migrate` | After a manual plugin update, run the one-time data migrations the release needs (`/migrate`, `status`, `--rollback <id>`); detect-based, dry run, backup, verify, rollback; SessionStart prints `legacy data found: run /migrate` and never applies |
+| `migrate` | After a manual plugin update, run the one-time data migrations the release needs (`/migrate`, `status`, `--rollback <id>`); detect-based, dry run, backup, verify, rollback; units: session isolation, autopilot data by repo; SessionStart prints `legacy data found: run /migrate` and never applies |
 | `top` / `bottom` | Deprecated aliases for `/task top` / `/task bottom`: move a task (or several) to the front/back of the priority queue |
 | `session` | Show or rename this session's anchor (`/session anchor [<name>]`): the chosen name that keys the session folder, ledger and bus address |
 | `pin` | Pin, unpin or re-rank a task in a hub repo's `dev/HUB.md` by PR (also `/task top --hub`) |

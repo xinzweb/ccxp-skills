@@ -7,6 +7,7 @@ HUD="$REPO_ROOT/hud/scripts/hud-data.sh"
 SCRIPT="$REPO_ROOT/hud/scripts/hud-lib.sh"
 
 setup() {
+  export CLAUDE_CONFIG_DIR="$BATS_TEST_TMPDIR/profile" # the autopilot data lives under the profile (T20261214-220182)
   export HUD_BEHIND_STATE_DIR="$BATS_TEST_TMPDIR/hud-behind" # the behind fetch never touches ~/.claude
   export HUD_QUEUE_STATE_DIR="$BATS_TEST_TMPDIR/hud-queue" HUD_HWM_SYNC=1 HUD_NIGHTLY_OFF=1 HUD_TREND_OFF=1 # fetch stamps and the queue watermark never touch ~/.claude
   isolate_claimant_state
@@ -38,7 +39,7 @@ _make_repo() {
 }
 
 # $1 repo, $2 json state body (written verbatim)
-_state() { printf '%s' "$2" > "$1/dev/.autopilot-state.json"; }
+_state() { printf '%s' "$2" > "$(ap_data_dir_mk "$1")/state.json"; }
 
 _iso_ago() { date -u -v-"$1"M +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "$1 minutes ago" +%Y-%m-%dT%H:%M:%SZ; }
 _iso_ahead() { date -u -v+"$1"M +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "$1 minutes" +%Y-%m-%dT%H:%M:%SZ; }
@@ -609,7 +610,7 @@ _commit() { git_identity "$1"; git -C "$1" commit -q --allow-empty -m init; }
 @test "--json: autopilot.stats carries the rolling 24h counts, the average and the trend" {
   local repo; repo=$(_make_repo r-stats)
   _state "$repo" "{\"schema\":2,\"status\":\"on\",\"started_at\":\"$(_iso_ago 90)\",\"lifetime_started_at\":\"$(date -u -d '4 days ago' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v-4d +%Y-%m-%dT%H:%M:%SZ)\",\"lifetime_cycles\":20,\"lifetime_merged\":8,\"stuck_count\":0,\"cycle_count\":3}"
-  printf '{"ts":"%s","outcome":"progress","merged":3,"task":""}\n{"ts":"%s","outcome":"idle","merged":0,"task":""}\n' "$(_iso_ago 30)" "$(_iso_ago 10)" > "$repo/dev/.autopilot-history.jsonl"
+  printf '{"ts":"%s","outcome":"progress","merged":3,"task":""}\n{"ts":"%s","outcome":"idle","merged":0,"task":""}\n' "$(_iso_ago 30)" "$(_iso_ago 10)" > "$(ap_data_dir_mk "$repo")/history.jsonl"
   run _hud "$repo" --json
   [ "$(jq -r '.autopilot.stats | [.has_history, .merged_24h, .cycles_24h, .avg_merged_24h, .trend] | join(",")' <<<"$output")" = "true,3,2,2,up" ]
 }
@@ -638,12 +639,12 @@ _commit() { git_identity "$1"; git -C "$1" commit -q --allow-empty -m init; }
 @test "--json: a malformed history file or an AP-off repo never breaks the helper" {
   local repo; repo=$(_make_repo r-stats-bad)
   _state "$repo" "{\"schema\":2,\"status\":\"on\",\"started_at\":\"$(_iso_ago 90)\",\"stuck_count\":0,\"cycle_count\":2,\"merged_count\":1}"
-  printf 'garbage\n{{{\n' > "$repo/dev/.autopilot-history.jsonl"
+  printf 'garbage\n{{{\n' > "$(ap_data_dir_mk "$repo")/history.jsonl"
   run _hud "$repo" --json
   [ "$(jq -r '.autopilot.status' <<<"$output")" = on ]
   [ "$(jq -r '.autopilot.stats.has_history' <<<"$output")" = false ]
   local off; off=$(_make_repo r-stats-off)
-  printf '{"ts":"%s","outcome":"progress","merged":1,"task":""}\n' "$(_iso_ago 5)" > "$off/dev/.autopilot-history.jsonl"
+  printf '{"ts":"%s","outcome":"progress","merged":1,"task":""}\n' "$(_iso_ago 5)" > "$(ap_data_dir_mk "$off")/history.jsonl"
   run _hud "$off" --json
   [ "$(jq -r '.autopilot' <<<"$output")" = null ]
 }
@@ -665,7 +666,7 @@ _commit() { git_identity "$1"; git -C "$1" commit -q --allow-empty -m init; }
 
 # ---- ap_config: the autopilot's effective max_dop (T20261124-239428) ----
 
-_cfg() { printf '%s' "$2" > "$1/dev/.autopilot-config.json"; }
+_cfg() { printf '%s' "$2" > "$(ap_data_dir_mk "$1")/config.json"; }
 
 @test "--json: ap_config is null with the autopilot off and no config file" {
   local repo; repo=$(_make_repo r-cfg-none)
@@ -718,6 +719,7 @@ _cfg() { printf '%s' "$2" > "$1/dev/.autopilot-config.json"; }
   local fake="$BATS_TEST_TMPDIR/plugin"
   mkdir -p "$fake/hud/scripts" "$fake/autopilot/scripts"
   cp "$REPO_ROOT"/hud/scripts/*.sh "$fake/hud/scripts/"
+  mkdir -p "$fake/_session"; cp "$REPO_ROOT/autopilot/scripts/ap-data.sh" "$fake/autopilot/scripts/"; cp "$REPO_ROOT/_session/profile-dir.sh" "$fake/_session/"
   # An older autopilot script without the key.
   cat > "$fake/autopilot/scripts/autopilot-state.sh" <<'STUB'
 #!/usr/bin/env bash
@@ -742,6 +744,7 @@ STUB
   local fake="$BATS_TEST_TMPDIR/plugin2"
   mkdir -p "$fake/hud/scripts" "$fake/autopilot/scripts"
   cp "$REPO_ROOT"/hud/scripts/*.sh "$fake/hud/scripts/"
+  mkdir -p "$fake/_session"; cp "$REPO_ROOT/autopilot/scripts/ap-data.sh" "$fake/autopilot/scripts/"; cp "$REPO_ROOT/_session/profile-dir.sh" "$fake/_session/"
   printf '#!/usr/bin/env bash\nexit 1\n' > "$fake/autopilot/scripts/autopilot-state.sh"
   run bash -c "source '$fake/hud/scripts/hud-lib.sh'; sl-autopilot-config '$repo' ''"
   [ "$status" -eq 0 ]
@@ -759,6 +762,7 @@ STUB
   local fake="$BATS_TEST_TMPDIR/plugin3"
   mkdir -p "$fake/hud/scripts" "$fake/autopilot/scripts"
   cp "$REPO_ROOT"/hud/scripts/*.sh "$fake/hud/scripts/"
+  mkdir -p "$fake/_session"; cp "$REPO_ROOT/autopilot/scripts/ap-data.sh" "$fake/autopilot/scripts/"; cp "$REPO_ROOT/_session/profile-dir.sh" "$fake/_session/"
   cat > "$fake/autopilot/scripts/autopilot-state.sh" <<'STUB'
 #!/usr/bin/env bash
 echo x >> "$HUD_TEST_CALLS"
@@ -809,11 +813,11 @@ STUB
   local repo="$BATS_TEST_TMPDIR/repo" cache="$BATS_TEST_TMPDIR/hudcache" now
   mkdir -p "$repo/dev" "$cache"; now=$(date +%s)
   export CCXP_HUD_CACHE_DIR="$cache"
-  printf '{"max_dop":8}' > "$repo/dev/.autopilot-config.json"
+  printf '{"max_dop":8}' > "$(ap_data_dir_mk "$repo")/config.json"
   printf '{"version":1,"written_at":%s,"five_hour":{"used_percentage":90,"resets_at":%s}}' "$now" $(( now + 14000 )) > "$cache/rate-limits.json"
   run bash -c "source '$SCRIPT'; sl-autopilot-config '$repo' ''"
   [ "$status" -eq 0 ]; [ "$(jq -r 'has("quota") or has("steer")' <<<"$output")" = false ]
-  printf '{"max_dop":8,"quota_steer":1}' > "$repo/dev/.autopilot-config.json"
+  printf '{"max_dop":8,"quota_steer":1}' > "$(ap_data_dir_mk "$repo")/config.json"
   run bash -c "source '$SCRIPT'; sl-autopilot-config '$repo' ''"
   [ "$(jq -r '.quota.state' <<<"$output")" = floor ]; [ "$(jq -r '.quota.effective' <<<"$output")" = 3 ]
   [ "$(jq -r 'has("steer")' <<<"$output")" = false ]

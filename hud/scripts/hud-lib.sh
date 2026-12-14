@@ -133,6 +133,11 @@ sl-dirty-count() {
 # soft switch gate, agent-pairing/scripts/repo-account.sh); these keep the HUD's names.
 # shellcheck source=/dev/null
 [ -r "$_SL_DIR/../../_repos/gh-config.sh" ] && . "$_SL_DIR/../../_repos/gh-config.sh"
+# The autopilot's data lives in <profile>/ccxp-autopilot/<owner>--<repo>/ (autopilot/scripts/ap-data.sh), not in any clone
+# (T20261214-220182): sl-ap-data-dir <repo-root> prints that directory, or nothing when it cannot be told.
+# shellcheck source=/dev/null
+[ -r "$_SL_DIR/../../autopilot/scripts/ap-data.sh" ] && . "$_SL_DIR/../../autopilot/scripts/ap-data.sh"
+sl-ap-data-dir() { ap-data-dir "$1" 2>/dev/null || true; }
 sl-gh-config-dir-from-envrc() { gh-config-dir-from-envrc "$@"; }
 sl-gh-config-dir() { gh-config-dir "$@"; }
 
@@ -252,8 +257,9 @@ sl-iso-to-epoch() {
 # other sl- helper). The ONE place the state file is parsed; hud-data.sh (--json)
 # renders from this record.
 sl-autopilot-fields() {
-  local repo_root="$1" state_file line
-  state_file="$repo_root/dev/.autopilot-state.json"
+  local repo_root="$1" state_file line dd
+  dd=$(sl-ap-data-dir "$repo_root"); [ -n "$dd" ] || return 0
+  state_file="$dd/state.json"
   [ -f "$state_file" ] || return 0
 
   # One jq call for all fields (not several separate ones) — avoids a TOCTOU
@@ -329,9 +335,10 @@ sl-autopilot-fields() {
 # fails. The math lives in `autopilot-state.sh stats` (one jq pass, no network,
 # read-only); this only points it at the repo's files. Never fails the prompt.
 sl-autopilot-stats() {
-  local repo_root="$1" script="$_SL_DIR/../../autopilot/scripts/autopilot-state.sh" out
+  local repo_root="$1" script="$_SL_DIR/../../autopilot/scripts/autopilot-state.sh" out dd
   [ -f "$script" ] || return 0
-  out=$(AUTOPILOT_STATE_FILE="$repo_root/dev/.autopilot-state.json" AUTOPILOT_HISTORY_FILE="$repo_root/dev/.autopilot-history.jsonl" \
+  dd=$(sl-ap-data-dir "$repo_root"); [ -n "$dd" ] || return 0
+  out=$(AUTOPILOT_STATE_FILE="$dd/state.json" AUTOPILOT_HISTORY_FILE="$dd/history.jsonl" \
     bash "$script" stats --json 2>/dev/null) || return 0
   printf '%s' "$out" | jq -c 'select(type == "object" and (.has_history or ((.lifetime_cycles // 0) > 0)))
     | {has_history, approx, merged_24h, cycles_24h, avg_merged_24h, trend}' 2>/dev/null || true
@@ -351,8 +358,8 @@ sl-autopilot-stats() {
 # `quota: {state, effective}` while it lowers max_dop or pauses dispatch; absent otherwise.
 # Never fails the prompt.
 _sl-ap-quota() {
-  local line="$1" repo_root="$2" script="$_SL_DIR/../../autopilot/scripts/autopilot-state.sh" cf q
-  cf="$repo_root/dev/.autopilot-config.json"
+  local line="$1" repo_root="$2" script="$_SL_DIR/../../autopilot/scripts/autopilot-state.sh" cf q dd
+  dd=$(sl-ap-data-dir "$repo_root"); cf="${dd:-/nonexistent}/config.json"
   if ! printf '%s' "$line" | jq -e '.steer == true' >/dev/null 2>&1; then printf '%s' "$line" | jq -c 'del(.steer)' 2>/dev/null || printf '%s' "$line"; return 0; fi
   q=$(AUTOPILOT_CONFIG_FILE="$cf" AUTOPILOT_REPO_ROOT="$repo_root" bash "$script" effective-dop --json 2>/dev/null \
     | jq -c 'select(.state == "reduced" or .state == "floor") | {state, effective: .effective_max_dop}' 2>/dev/null) || q=""
@@ -361,8 +368,8 @@ _sl-ap-quota() {
 sl-autopilot-config() {
   local repo_root="$1" rec="${2:-}" script="$_SL_DIR/../../autopilot/scripts/autopilot-state.sh" cf out
   local ttl="${CCXP_HUD_CACHE_TTL:-60}" cdir="${CCXP_HUD_CACHE_DIR:-${CCXP_PROFILE_DIR:-}/state/hud-cache}"
-  local key f now stamp croot csig line sig="none"
-  cf="$repo_root/dev/.autopilot-config.json"
+  local key f now stamp croot csig line sig="none" dd
+  dd=$(sl-ap-data-dir "$repo_root"); cf="${dd:-/nonexistent}/config.json"
   [ -n "$rec" ] || [ -f "$cf" ] || return 0
   [ -f "$script" ] || return 0
   [[ "$ttl" =~ ^[0-9]+$ ]] || ttl=60
@@ -722,7 +729,8 @@ _sl-queue-json() {
   local parents; parents=$(cat "$src_root"/dev/EPICS/E*.md 2>/dev/null \
     | grep -iE '^[*_ ]*parent( design task)?[*_ ]*:' | sed -E 's/^[^T]*(T[0-9]+-[0-9]+).*/\1/' | grep -E '^T[0-9]+-[0-9]+$' || true)
   local open_ids; open_ids=$(ls "$todo" 2>/dev/null | grep -oE '^T[0-9]+-[0-9]+' || true)
-  local state='{"clone":""}' sf="$repo_root/dev/.autopilot-state.json" st
+  local state='{"clone":""}' sf st dd
+  dd=$(sl-ap-data-dir "$repo_root"); sf="${dd:-/nonexistent}/state.json"
   if [ -f "$sf" ]; then
     st=$(jq -c 'select(.schema == 2 and (.status == "on" or .status == "paused")) | {clone: ((.dispatch_clone_path // "") | strings)}' "$sf" 2>/dev/null) || st=""
     [ -z "$st" ] || state="$st"

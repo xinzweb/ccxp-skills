@@ -28,7 +28,7 @@ The unattended `/drive` loop (`/autopilot`). Example `AP 2/6h 3 loops ✓2 merge
 
 - `⏸ paused` (yellow) = paused with `/autopilot pause`. A quiet word in yellow (idle, capped) = on, but nothing to do right now or a daily cap was hit. `⚠N` (red) = N loops in a row got stuck.
 - Narrow terminals shorten it to `AP 2/6h 3L ✓2`.
-- Source: `dev/.autopilot-state.json` of this repo. No autopilot state or `off`: no cell. Switch: `ap`.
+- Source: the autopilot's `state.json` (data directory of this repo, `autopilot/SKILL.md`). No autopilot state or `off`: no cell. Switch: `ap`.
 
 ## ap24h | 24h, progress
 
@@ -36,7 +36,7 @@ The autopilot's last 24 hours (a rolling window, not a calendar day) against its
 
 - Green `▲` = more merged than the average, red `▼` = fewer, no arrow = equal at one decimal.
 - `~8` = an estimate (the history log is younger than 24 hours); an estimate never gets an arrow.
-- Source: `autopilot-state.sh stats` over `dev/.autopilot-history.jsonl`. Shown with AP on. Switch: `ap`.
+- Source: `autopilot-state.sh stats` over the autopilot's `history.jsonl`. Shown with AP on. Switch: `ap`.
 
 ## dop | max_dop | parallel
 
@@ -46,7 +46,7 @@ The autopilot's parallelism, so you can see the current config: `dop 8/16` = 8 c
 - `/hud details` spells it out on the first AUTOPILOT line: `max_dop 16 (14 routine + 2 reserved) · 8 running`, and `(limit lowered)` when more cycles run than `max_dop` allows. With the autopilot off but a config file present it shows the dim configured value: `max_dop 16`.
 - The reserved part comes from the autopilot's `reserved_slots` setting (default 2); with an older autopilot script that does not report it, `max_dop` is shown alone, e.g. `max_dop 16`.
 - A narrow terminal drops it whole (after the AP cell is at its shortest form, before the ctx cell). Silent with the autopilot off and no config file.
-- Source: `autopilot-state.sh config-show --json` (the effective value, default or override, from `dev/.autopilot-config.json`) and the number of busy slots in `dev/.autopilot-state.json`. Shown with AP on. Switch: `ap`.
+- Source: `autopilot-state.sh config-show --json` (the effective value, default or override, from the autopilot's `config.json`) and the number of busy slots in `dev/.autopilot-state.json`. Shown with AP on. Switch: `ap`.
 
 ## stalled
 

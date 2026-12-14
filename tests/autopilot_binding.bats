@@ -48,7 +48,8 @@ teardown() { kill "$P1" "$P2" 2>/dev/null || true; }
 _ap() { bash "$AP" "$@"; }
 bind() { bash "$SESS" autopilot-bind; }
 set_active() { bash "$SESS" active-repo "$1" "${2:-}"; }
-state_of() { jq -r .status "$1/dev/.autopilot-state.json"; }
+dd_of() { ap_data_dir_of "$1"; }
+state_of() { jq -r .status "$(dd_of "$1")/state.json"; }
 
 # --- session.sh --------------------------------------------------------------------------------
 
@@ -134,7 +135,7 @@ state_of() { jq -r .status "$1/dev/.autopilot-state.json"; }
   [ "$status" -eq 0 ]; [ "$output" = started ]
   [ "$(bind)" = "$(printf 'acme/there\t%s' "$ROOT/there")" ]
   [ "$(state_of "$ROOT/there")" = on ]
-  [ ! -e "$ROOT/here/dev/.autopilot-state.json" ]
+  [ ! -e "$(dd_of "$ROOT/here")/state.json" ]
 }
 
 @test "start with no active repo binds the cwd repo" {
@@ -168,7 +169,7 @@ state_of() { jq -r .status "$1/dev/.autopilot-state.json"; }
   run _ap start; [ "$output" = dispatch ]
   [ "$(bind | cut -f2)" = "$ROOT/there" ]
   run _ap report; [[ "$output" == *"repo: bound acme/there ($ROOT/there)"* ]]
-  [ ! -e "$ROOT/third/dev/.autopilot-state.json" ]
+  [ ! -e "$(dd_of "$ROOT/third")/state.json" ]
 }
 
 @test "unbound: target names the repo it would use; status and config show never bind" {
@@ -177,7 +178,7 @@ state_of() { jq -r .status "$1/dev/.autopilot-state.json"; }
   run _ap status; [ "$output" = off ]
   run _ap config-show; [ "$status" -eq 0 ]
   run _ap config-set daily_cycle_cap 7; [ "$status" -eq 0 ]
-  [ -f "$ROOT/there/dev/.autopilot-config.json" ]; [ ! -e "$ROOT/here/dev/.autopilot-config.json" ]
+  [ -f "$(dd_of "$ROOT/there")/config.json" ]; [ ! -e "$(dd_of "$ROOT/here")/config.json" ]
   [ -z "$(bind)" ]
 }
 
@@ -218,7 +219,7 @@ state_of() { jq -r .status "$1/dev/.autopilot-state.json"; }
 @test "off clears the binding with a missing dispatch clone, no wake and an already-off state" {
   set_active there "$ROOT/there"
   _ap start >/dev/null
-  jq '.dispatch_clone_path = "/nonexistent/clone"' "$ROOT/there/dev/.autopilot-state.json" >"$BATS_TEST_TMPDIR/s" && mv "$BATS_TEST_TMPDIR/s" "$ROOT/there/dev/.autopilot-state.json"
+  jq '.dispatch_clone_path = "/nonexistent/clone"' "$(dd_of "$ROOT/there")/state.json" >"$BATS_TEST_TMPDIR/s" && mv "$BATS_TEST_TMPDIR/s" "$(dd_of "$ROOT/there")/state.json"
   run _ap off
   [ "$status" -eq 0 ]; [[ "$output" == "off /nonexistent/clone" ]]
   [ -z "$(bind)" ]
@@ -292,9 +293,9 @@ state_of() { jq -r .status "$1/dev/.autopilot-state.json"; }
 
 @test "start fails non-zero and binds nothing when the state cannot be written" {
   set_active there "$ROOT/there"
-  chmod 500 "$ROOT/there/dev"
+  mkdir -p "$(dd_of "$ROOT/there")"; chmod 500 "$(dd_of "$ROOT/there")"
   run _ap start
-  chmod 700 "$ROOT/there/dev"
+  chmod 700 "$(dd_of "$ROOT/there")"
   [ "$status" -ne 0 ]
   [ -z "$(bind)" ]
 }
@@ -317,9 +318,9 @@ state_of() { jq -r .status "$1/dev/.autopilot-state.json"; }
 @test "off with an unwritable state still clears the binding and exits non-zero" {
   set_active there "$ROOT/there"
   _ap start >/dev/null
-  chmod 400 "$ROOT/there/dev/.autopilot-state.json"; chmod 500 "$ROOT/there/dev"
+  chmod 400 "$(dd_of "$ROOT/there")/state.json"; chmod 500 "$(dd_of "$ROOT/there")"
   run _ap off
-  chmod 700 "$ROOT/there/dev"; chmod 600 "$ROOT/there/dev/.autopilot-state.json"
+  chmod 700 "$(dd_of "$ROOT/there")"; chmod 600 "$(dd_of "$ROOT/there")/state.json"
   [ "$status" -ne 0 ]
   [ -z "$(bind)" ]
 }

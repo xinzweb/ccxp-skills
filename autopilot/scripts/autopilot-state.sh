@@ -120,9 +120,9 @@
 #                               file mode 600); exit 2 on a bad key/value, state untouched
 #   config-reset [<key>]        drop one override, or all five settings' overrides
 # Env (tests): AUTOPILOT_GUARD_MEM_FREE_PCT, AUTOPILOT_GUARD_LOAD, AUTOPILOT_GUARD_NCPU, AUTOPILOT_STATE_FILE, AUTOPILOT_CONFIG_FILE, AUTOPILOT_HISTORY_FILE,
-#   AUTOPILOT_NOW, AUTOPILOT_TODAY, AUTOPILOT_SLACK_SEND, AUTOPILOT_REPO_ROOT, AUTOPILOT_TARGET_ROOT (the repo every call acts on; CCXP_SESSIONS_DIR
+#   AUTOPILOT_DATA_DIR (the whole data directory), AUTOPILOT_NOW, AUTOPILOT_TODAY, AUTOPILOT_SLACK_SEND, AUTOPILOT_REPO_ROOT, AUTOPILOT_TARGET_ROOT (the repo every call acts on; CCXP_SESSIONS_DIR
 #   enables the session record when AUTOPILOT_STATE_FILE is set).
-# Config (dev/.autopilot-config.json): daily_cycle_cap, daily_merge_cap, idle_retry_minutes,
+# Config (config.json in the data directory, see ap-data.sh): daily_cycle_cap, daily_merge_cap, idle_retry_minutes,
 #   max_dop (cycles at the
 #   same time, 3-16, default 3: 2 slots are always reserved for urgent work, so below 3 is refused and a
 #   smaller file value reads as 3), reserved_slots (0-8, default 2, at most max_dop minus 1: slots kept for
@@ -132,6 +132,8 @@
 set -euo pipefail
 
 _ap_dir() { dirname "${BASH_SOURCE[0]}"; }
+# shellcheck source=/dev/null
+. "$(dirname "${BASH_SOURCE[0]}")/ap-data.sh"
 
 # --- the target repo and the autopilot binding (T20261214-213302; d100000031, d100000034) -------------------------------------
 # Every helper call acts on ONE repo, in this order: AUTOPILOT_TARGET_ROOT (tests), the session's binding (its path, from
@@ -140,18 +142,10 @@ _ap_dir() { dirname "${BASH_SOURCE[0]}"; }
 # autopilot-bind), written only here: `start`/`resume` bind, `off` clears. While it exists nothing re-resolves.
 # Test mode: with AUTOPILOT_STATE_FILE set and no CCXP_SESSIONS_DIR the session record is not touched or read (a test must never
 # write the developer's real record).
-_ap_session_ok() { [ -n "${CCXP_SESSIONS_DIR:-}" ] || [ -z "${AUTOPILOT_STATE_FILE:-}" ]; }
+_ap_session_ok() { [ -n "${CCXP_SESSIONS_DIR:-}" ] || { [ -z "${AUTOPILOT_STATE_FILE:-}" ] && [ -z "${AUTOPILOT_DATA_DIR:-}" ]; }; }
 _ap_skills_root() { printf '%s' "$(_ap_dir)/../.."; }
 # ap-bind-get: "<slug><TAB><path>" of this session's binding, or nothing
 ap-bind-get() { _ap_session_ok || return 0; bash "$(_ap_skills_root)/_session/session.sh" autopilot-bind 2>/dev/null || true; }
-# ap-slug <repo-root>: owner/repo from origin; no origin: local-<folder>-<8 hex of the path>
-ap-slug() {
-  local root="$1" u slug
-  u=$(git -C "$root" remote get-url origin 2>/dev/null || true); u="${u%.git}"; u="${u%/}"
-  slug=""; [ -z "$u" ] || slug=$(printf '%s\n' "$u" | awk -F'[:/]' 'NF>=2 { print $(NF-1) "/" $NF }')
-  if [ -z "$slug" ]; then slug="local-$(basename "$root")-$(printf '%s' "$root" | cksum | awk '{printf "%08x", $1}')"; fi
-  printf '%s' "$slug"
-}
 # ap-resolve-active: the repo this session acts on when nothing is bound (reason for an unusable stored name on stderr
 # when AP_SHOW_REASON is set)
 ap-resolve-active() {
@@ -196,9 +190,16 @@ ap-target() {
   printf 'not bound (target %s (%s))\n' "$(ap-slug "$root")" "$root"
 }
 ap-repo-root() { printf '%s' "${AUTOPILOT_REPO_ROOT:-$(_ap_root)}"; }
-ap-state-file() { printf '%s' "${AUTOPILOT_STATE_FILE:-$(_ap_root)/dev/.autopilot-state.json}"; }
-ap-config-file() { printf '%s' "${AUTOPILOT_CONFIG_FILE:-$(_ap_root)/dev/.autopilot-config.json}"; }
-ap-history-file() { printf '%s' "${AUTOPILOT_HISTORY_FILE:-$(dirname "$(ap-state-file)")/.autopilot-history.jsonl}"; }
+# The data directory of the target repo (see ap-data.sh): resolved once per command by autopilot-state() into AP_DATA.
+# With AUTOPILOT_STATE_FILE set (tests) the history sits next to it under its legacy name, as before.
+ap-data() { printf '%s' "${AP_DATA:-$(ap-data-dir "$(_ap_root)")}"; }
+ap-state-file() { printf '%s' "${AUTOPILOT_STATE_FILE:-$(ap-data)/state.json}"; }
+ap-config-file() { printf '%s' "${AUTOPILOT_CONFIG_FILE:-$(ap-data)/config.json}"; }
+ap-history-file() {
+  if [ -n "${AUTOPILOT_HISTORY_FILE:-}" ]; then printf '%s' "$AUTOPILOT_HISTORY_FILE"
+  elif [ -n "${AUTOPILOT_STATE_FILE:-}" ]; then printf '%s/.autopilot-history.jsonl' "$(dirname "$AUTOPILOT_STATE_FILE")"
+  else printf '%s/history.jsonl' "$(ap-data)"; fi
+}
 ap-now() { printf '%s' "${AUTOPILOT_NOW:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}"; }
 ap-today() { printf '%s' "${AUTOPILOT_TODAY:-$(date +%F)}"; }
 
@@ -359,9 +360,10 @@ _ap_unlock() { lock_release "$(ap-state-file).lock"; }
 
 _ap_update() {
   local f tmp rc=0; f=$(ap-state-file); tmp="$f.tmp.$$"
+  ap-mkdir "$(dirname "$f")"
   _ap_lock || { echo "autopilot-state: could not lock $f" >&2; return 1; }
   # the retired visits counter and parked list (T20261124-115593) are dropped from an old file on its next write
-  if jq "$@" "$f" | jq 'if type == "object" then del(.visits, .parked) else . end' > "$tmp" && mv "$tmp" "$f"; then :; else rm -f "$tmp"; rc=1; fi
+  if ( umask 077; jq "$@" "$f" | jq 'if type == "object" then del(.visits, .parked) else . end' > "$tmp" ) && mv "$tmp" "$f"; then :; else rm -f "$tmp"; rc=1; fi
   _ap_unlock
   return $rc
 }
@@ -370,7 +372,7 @@ _ap_update() {
 # lifetime_* fields are carried over from the previous state file (seeded from its
 # run counters when it predates them), so `off` then `start` keeps the average.
 _ap_fresh() {
-  local f carry=""; f=$(ap-state-file); mkdir -p "$(dirname "$f")"
+  local f carry=""; f=$(ap-state-file); ap-mkdir "$(dirname "$f")"
   [ -f "$f" ] && carry=$(jq -c 'select(type == "object") | {
       lifetime_started_at: (((.lifetime_started_at // .started_at) | strings | select(test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"))) // null),
       lifetime_cycles: ((.lifetime_cycles // .cycle_count) | numbers // 0),
@@ -388,7 +390,7 @@ _ap_fresh() {
     dispatch_clone_path: null, dispatch_clone_paths: {}, slots: {}, idle_notified: false, stuck_notified: false,
     waiting_notified: false, capped_notified: false,
     day: $day, cycles_today: 0, merges_today: 0, notices: [],
-    next_wake_at: null, busy_since: null, current_task: null}' > "$f.tmp.$$" && mv "$f.tmp.$$" "$f"
+    next_wake_at: null, busy_since: null, current_task: null}' > "$f.tmp.$$" && chmod 600 "$f.tmp.$$" && mv "$f.tmp.$$" "$f"
 }
 
 # jq prelude: the state with `.slots` materialized. A file from before slots (no `.slots` key) that
@@ -686,9 +688,9 @@ ap-history-append() {
   [[ "$task" =~ ^T[0-9]{8}-[0-9]{6}$ ]] || task=""
   {
     h=$(ap-history-file)
-    mkdir -p "$(dirname "$h")" &&
+    ap-mkdir "$(dirname "$h")" &&
       line=$(jq -nc --arg ts "$(ap-now)" --arg o "$outcome" --argjson m "$merged" --arg t "$task" '{ts: $ts, outcome: $o, merged: $m, task: $t}') &&
-      printf '%s\n' "$line" >> "$h"
+      ( umask 077; printf '%s\n' "$line" >> "$h" )
   } 2>/dev/null || true
   return 0
 }
@@ -758,7 +760,7 @@ ap-hold-add() {
   reason=$(printf '%s' "$reason" | tr '\n\t\r' '   ' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//' | cut -c1-200)
   [ -n "$reason" ] || { echo "hold-add: a hold needs a reason (d152: no hold without a reason and a release condition)" >&2; return 2; }
   f=$(ap-state-file)
-  if [ ! -s "$f" ]; then mkdir -p "$(dirname "$f")"; printf '{}\n' > "$f"; fi
+  if [ ! -s "$f" ]; then ap-mkdir "$(dirname "$f")"; ( umask 077; printf '{}\n' > "$f" ); fi
   _ap_update --arg id "$id" --arg k "$kind" --arg c "$cond" --arg r "$reason" --arg now "$(ap-now)" \
     '.holds = (((.holds | objects) // {}) | .[$id] = {kind: $k, reason: $r, cond: $c, since: $now})' || return 1
   printf 'held %s %s\n' "$id" "$kind"
@@ -1327,11 +1329,14 @@ _ap_sha256() {
 
 ap-clone-path() {
   _ap_parse_slot "$@" || return 2
-  local root="${AP_REST[0]:-}" hash suffix=""
+  local root="${AP_REST[0]:-}" hash suffix="" slug name
   [ -n "$root" ] || root=$(_ap_root)
   [ "$AP_SLOT" = 1 ] || suffix="-s$AP_SLOT"
-  hash=$(printf '%s' "$root" | _ap_sha256 | cut -c1-8)
-  printf '/tmp/autopilot-clone-%s-%s%s\n' "$(basename "$root")" "$hash" "$suffix"
+  # hashed from the repo slug, not the clone path: every clone of a repo shares one dispatch clone (T20261214-220182)
+  slug=$(ap-slug "$root")
+  hash=$(printf '%s' "$slug" | _ap_sha256 | cut -c1-8)
+  name="${slug##*/}"; case "$slug" in local-*) name=$(basename "$root") ;; esac
+  printf '/tmp/autopilot-clone-%s-%s%s\n' "$(ap-data-key "$name")" "$hash" "$suffix"
 }
 
 # dispatch-prompt <clone-path> [<task-id>]: the dispatch prompt text (see the usage header).
@@ -1468,7 +1473,7 @@ ap-config-show() {
 # Atomic config write: jq filter (args like _ap_update) over the file's object, temp file + mv, mode 600.
 _ap_config_write() {
   local f tmp cur; f=$(ap-config-file); tmp="$f.tmp.$$"
-  mkdir -p "$(dirname "$f")"
+  ap-mkdir "$(dirname "$f")"
   cur='{}'
   if [ -f "$f" ]; then
     cur=$(cat "$f")
@@ -1525,7 +1530,7 @@ autopilot-state() {
   local AP_SHOW_REASON=""
   case "$cmd" in start|resume|target) AP_SHOW_REASON=1 ;; esac
   # one target repo per command (see the top of the file)
-  local AP_TARGET; AP_TARGET=$(ap-target-root)
+  local AP_TARGET AP_DATA; AP_TARGET=$(ap-target-root); AP_DATA=$(ap-data-dir "$AP_TARGET" 2>/dev/null || true)
   case "$cmd" in
     target) ap-target "$@" ;; status) ap-status "$@" ;; effective-dop) ap-effective-dop "$@" ;; report) ap-report ;; start) ap-start ;; pause) ap-pause ;; resume) ap-resume ;;
     off) ap-off ;; busy) ap-busy "$@" ;; cap) ap-cap ;; record) ap-record "$@" ;; stats) ap-stats "$@" ;; delay) ap-delay "$@" ;;

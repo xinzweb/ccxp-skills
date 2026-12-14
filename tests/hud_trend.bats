@@ -15,6 +15,7 @@ MON_1123=1795392000
 DAY=86400
 
 setup() {
+  export CLAUDE_CONFIG_DIR="$BATS_TEST_TMPDIR/profile" # the autopilot data lives under the profile (T20261214-220182)
   export HUD_BEHIND_STATE_DIR="$BATS_TEST_TMPDIR/hud-behind"
   isolate_claimant_state
   export HUD_NIGHTLY_OFF=1 HUD_ISSUES_TTL=999999
@@ -73,7 +74,7 @@ JSON
 }
 
 _ap_history() {
-  cat > "$R/dev/.autopilot-history.jsonl" <<'JSONL'
+  cat > "$(ap_data_dir_mk "$R")/history.jsonl" <<'JSONL'
 {"ts":"2026-10-28T10:00:00Z","outcome":"progress","merged":2,"task":"T1"}
 {"ts":"2026-11-24T10:00:00Z","outcome":"progress","merged":1,"task":"T2"}
 {"ts":"2026-11-25T10:00:00Z","outcome":"progress","merged":2,"task":"T3"}
@@ -81,7 +82,7 @@ _ap_history() {
 {"ts":"2026-11-25T12:00:00Z","outcome":"visit","merged":0}
 not json at all
 JSONL
-  echo '{"holds":{"T1":{},"T2":{}}}' > "$R/dev/.autopilot-state.json"
+  echo '{"holds":{"T1":{},"T2":{}}}' > "$(ap_data_dir_mk "$R")/state.json"
 }
 
 _data() { bash -c "source '$TREND'; ht-data '$R' 'acme/support' ''"; }
@@ -154,7 +155,7 @@ _cli() { bash "$TREND" --root "$R" --support acme/support "$@"; }
 
 @test "ap: merged and cycles per week; capped ticks, visit lines and junk are not cycles" {
   _ap_history
-  run bash -c "source '$TREND'; ht-ap-series '$R/dev/.autopilot-history.jsonl' $NOW \"\$(ht-bounds $NOW)\""
+  run bash -c "source '$TREND'; ht-ap-series '$(ap_data_dir_of "$R")/history.jsonl' $NOW \"\$(ht-bounds $NOW)\""
   [ "$status" -eq 0 ]
   [ "$output" = '{"merged":[0,2,0,0,0,3],"cycles":[0,1,0,0,0,2]}' ]
 }
