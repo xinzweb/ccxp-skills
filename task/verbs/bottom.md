@@ -14,7 +14,7 @@ One or more `T<id>`s, space-separated. `/task bottom T<id1> T<id2> T<id3>` moves
 **first-listed wins the very bottom.** (Same "first argument wins the
 extreme slot" contract as `/task top`, just the opposite slot.)
 
-**Active repo (`/repo switch`).** The queue changed is the one of the repo this session acts on (`active-resolve`: the session record, never another session's pointer file). Bare `bottom.sh --dry-run` previews its `origin/<default>`. A real run in the cwd repo is unchanged; when the session acts on another repo, `bottom.sh` opens its own worktree of that repo (`active-work-root`: `_worktree/self-isolate.sh`, branch `t<id>-queue-bottom` off a fresh `origin/<default>`), edits `queue.md` there and prints the path: commit and land it from there (`/land`), then release the worktree. It never edits the other clone's working tree and never needs a `cd` or a checkout. `--repo <path>` still names a repo explicitly.
+**Active repo (`/repo switch`).** The queue changed is the one of the repo this session acts on (`active-resolve`: the session record, never another session's pointer file). Bare `bottom.sh --dry-run` previews its `origin/<default>`. A real run in the cwd repo is unchanged; when the session acts on another repo, `bottom.sh` opens its own worktree of that repo (`active-work-root`: `_worktree/self-isolate.sh`, branch `t<id>-queue-bottom-<timestamp>` off a freshly fetched `origin/<default>`, one worktree per run), edits `queue.md` there and prints the path: commit and land it from there (`/land`), then release the worktree. It never edits the other clone's working tree and never needs a `cd` or a checkout. `--repo <path>` still names a repo explicitly.
 
 ## Behavior
 

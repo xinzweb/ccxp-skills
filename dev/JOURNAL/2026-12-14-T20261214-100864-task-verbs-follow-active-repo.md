@@ -84,9 +84,10 @@ scheduled: 2026-12-14
 - Deviations and limits:
   - Only the queue-changing verbs have code (`stage|top|bottom` through `queue-op.sh`); `sweep|claim|release|new|migrate` are agent-run flows, so they get the same worktree rule through `active.sh work-root` in their docs, not a code change.
   - The optional rate-limited detached fetch for the snapshot is not added: the snapshot reads the clone's local `origin/<default>` ref (the HUD keeps its own fetch), and a clone with no such ref is read from its working tree with a stderr note.
-  - Snapshots are cached per repo and commit under `${CCXP_SNAPSHOT_DIR:-$TMPDIR/ccxp-active-snap-<uid>}`; old ones are not pruned (small trees).
+  - Snapshots are cached per repo and commit under `${CCXP_SNAPSHOT_DIR:-$TMPDIR/ccxp-active-snap-<uid>}` (mode 700, owner-checked; entries older than a week are removed).
   - A queue edit in the worktree is committed and landed by the caller (`/land`), as for any other branch; `queue-op.sh` only prepares it.
 - Quality regression (max_fn_lines): `active.sh` gained `active-snapshot` and `active-work-root` (one longer function each, with their error branches); no existing function grew.
+- Review round 1 (PR #419): the autopilot's own picks (`ap-top`, `ap-pickable`) pin `todo-next.sh` to their dispatch clone with `TODO_QUEUE_DIR`, so the new session-repo reads cannot reach a stale snapshot of the main clone; a linked worktree of the session's own repo counts as "here"; each queue-op real run gets its own worktree (`t<id>-queue-<verb>-<timestamp>`, so never a stale resumed branch); the HUD reads the session record with one file read (`sl-active-record`, by the hook's session id) and only runs the full resolver when the record names a repo without a path; the snapshot cache is owner-checked, archived at the commit its key names and pruned after a week; `active-work-root` has no opt-out for another repo.
 - Follow-ups: none filed. Part E (T20261214-565295, /drive) follows.
 
 ## Skills invoked

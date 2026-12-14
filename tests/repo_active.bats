@@ -152,7 +152,7 @@ with_origin() {
   [[ "$output" == *"T20260101-000001"* ]] && [[ "$output" != *"T20260101-000002"* ]]
   run bash "$REPO_ROOT/todo/scripts/todo-next.sh" --skip-gated
   [[ "$output" == *"T20260101-000001"* ]] && [[ "$output" != *"T20260101-000002"* ]]
-  out="$(printf '{"cwd":"%s","queue_source":"working-tree"}' "$ROOT/here" | bash "$REPO_ROOT/hud/scripts/hud-data.sh")"
+  out="$(printf '{"cwd":"%s","session_id":"s1","queue_source":"working-tree"}' "$ROOT/here" | bash "$REPO_ROOT/hud/scripts/hud-data.sh")"
   [ "$(printf '%s' "$out" | jq -r '.active_repo')" = "null" ]
 }
 
@@ -192,8 +192,16 @@ with_origin() {
   run bash "$REPO_ROOT/stage/scripts/stage.sh" T20260101-000006
   [ "$status" -eq 0 ]
   [[ "$output" == *"real run in the worktree"* ]]
-  wt="$ROOT/there/.claude/worktrees/t20260101-000006-queue-stage"
+  wt="$(printf '%s\n' "$ROOT"/there/.claude/worktrees/t20260101-000006-queue-stage-* | head -1)"
   [ -d "$wt" ]
+  # a second run gets its own worktree off the current origin/main, never a stale resumed branch
+  sleep 1
+  git -C "$ROOT/there" checkout -q -b scratch-x && git -C "$ROOT/there" checkout -q main
+  printf -- '---\nstatus: Open\nestimation: 1\n---\n\n# T20260101-000008: Later\n' >"$ROOT/there/dev/TODO/T20260101-000008-later.md"
+  git -C "$ROOT/there" add -A && git -C "$ROOT/there" commit -q -m later && git -C "$ROOT/there" push -q origin main
+  run bash "$REPO_ROOT/stage/scripts/stage.sh" T20260101-000006
+  [ "$status" -eq 0 ]
+  [ "$(ls -d "$ROOT"/there/.claude/worktrees/t20260101-000006-queue-stage-* | wc -l | tr -d ' ')" = 2 ]
   grep -q T20260101-000006 "$wt/dev/TODO/queue.md"
   # the pointed-at clone's own working tree and the cwd repo are untouched
   ! grep -q T20260101-000006 "$ROOT/there/dev/TODO/queue.md"
@@ -227,13 +235,13 @@ with_origin() {
   command -v jq >/dev/null || skip "jq"
   anchored_session
   cd "$ROOT/here"
-  out="$(printf '{"cwd":"%s","queue_source":"working-tree"}' "$ROOT/here" | bash "$REPO_ROOT/hud/scripts/hud-data.sh")"
+  out="$(printf '{"cwd":"%s","session_id":"s1","queue_source":"working-tree"}' "$ROOT/here" | bash "$REPO_ROOT/hud/scripts/hud-data.sh")"
   [ "$(printf '%s' "$out" | jq -r '.queue.total')" = "1" ]
   [ "$(printf '%s' "$out" | jq -r '.queue.active_repo // "none"')" = "none" ]
   bash "$REPOS" switch there >/dev/null
   printf -- '---\nstatus: Open\nestimation: 1\n---\n\n# T20260101-000009: Extra\n' >"$ROOT/there/dev/TODO/T20260101-000009-extra.md"
   printf -- '- [T20260101-000009](T20260101-000009-extra.md): Extra\n' >>"$ROOT/there/dev/TODO/queue.md"
-  out="$(printf '{"cwd":"%s","queue_source":"working-tree"}' "$ROOT/here" | bash "$REPO_ROOT/hud/scripts/hud-data.sh")"
+  out="$(printf '{"cwd":"%s","session_id":"s1","queue_source":"working-tree"}' "$ROOT/here" | bash "$REPO_ROOT/hud/scripts/hud-data.sh")"
   [ "$(printf '%s' "$out" | jq -r '.queue.total')" = "2" ]
   [ "$(printf '%s' "$out" | jq -r '.queue.active_repo')" = "there" ]
 }
@@ -246,7 +254,7 @@ with_origin() {
   printf 'x\n' >>"$ROOT/there/dev/TODO/queue.md"   # one dirty tracked file in the pointed clone
   head_there="$(git -C "$ROOT/there" rev-parse HEAD)"
   cd "$ROOT/here"
-  hud() { printf '{"cwd":"%s","queue_source":"working-tree"}' "$ROOT/here" | bash "$REPO_ROOT/hud/scripts/hud-data.sh"; }
+  hud() { printf '{"cwd":"%s","session_id":"s1","queue_source":"working-tree"}' "$ROOT/here" | bash "$REPO_ROOT/hud/scripts/hud-data.sh"; }
   out="$(hud)"
   [ "$(printf '%s' "$out" | jq -r '.active_repo')" = "null" ]
   [ "$(printf '%s' "$out" | jq -r '.branch')" = "here-branch" ]
@@ -341,4 +349,39 @@ with_origin() {
   bash -c "source '$ACTIVE'; active-set '$ROOT/my repo'"
   [ "$(jq -r '.active_repo' "$REC")" = "my-repo" ]
   kill "$SPID" 2>/dev/null || true
+}
+
+@test "a linked worktree of the session's own repo counts as here: no snapshot, no second worktree" {
+  anchored_session
+  with_origin "$ROOT/there"
+  git -C "$ROOT/there" worktree add -q "$BATS_TEST_TMPDIR/there-wt" -b wt-branch
+  cd "$ROOT/here"
+  bash "$REPOS" switch there >/dev/null
+  cd "$BATS_TEST_TMPDIR/there-wt"
+  printf -- '---\nstatus: Open\nestimation: 1\n---\n\n# T20260101-000011: Wt only\n' >dev/TODO/T20260101-000011-wt.md
+  printf -- '- [T20260101-000011](T20260101-000011-wt.md): Wt only\n' >>dev/TODO/queue.md
+  [ "$(bash -c 'source "$1/_repos/active.sh"; active-queue-dir' _ "$REPO_ROOT")" = "." ]
+  run bash "$REPO_ROOT/todo/scripts/todo-list.sh"
+  [[ "$output" == *"T20260101-000011"* ]]
+  [[ "$output" != *"backlog of the active repo"* ]]
+  run bash "$REPO_ROOT/stage/scripts/stage.sh" --dry-run T20260101-000011
+  [[ "$output" != *"worktree"* ]]
+}
+
+@test "the autopilot's picks stay in its own dispatch clone, whatever the session's record names" {
+  grep -q 'TODO_QUEUE_DIR="$root" bash "$(_ap_dir)/../../todo/scripts/todo-next.sh"' "$REPO_ROOT/autopilot/scripts/autopilot-state.sh"
+  grep -q 'TODO_QUEUE_DIR="$root" bash "$scripts/todo-next.sh"' "$REPO_ROOT/autopilot/scripts/autopilot-state.sh"
+}
+
+@test "the snapshot cache is a private directory, filled once per commit and reused" {
+  with_origin "$ROOT/there"
+  export CCXP_SNAPSHOT_DIR="$BATS_TEST_TMPDIR/snaps"
+  run bash "$ACTIVE" snapshot "$ROOT/there"
+  [ "$status" -eq 0 ]
+  [ -f "$output/dev/TODO/queue.md" ]
+  [ -f "$output/.ccxp-snapshot-of" ]
+  [ "$(ls -ld "$CCXP_SNAPSHOT_DIR" | cut -c1-10)" = "drwx------" ]
+  snap="$output"
+  run bash "$ACTIVE" snapshot "$ROOT/there"
+  [ "$output" = "$snap" ]
 }

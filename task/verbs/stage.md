@@ -16,7 +16,7 @@ One or more `T<id>`s, space-separated. Each must match an existing file
 `dev/TODO/T<id>-*.md` in the current working repo (the same repo whose
 `dev/TODO/queue.md` will be updated).
 
-**Active repo (`/repo switch`).** The queue changed is the one of the repo this session acts on (`active-resolve`: the session record, never another session's pointer file). Bare `stage.sh --dry-run` previews its `origin/<default>`. A real run in the cwd repo is unchanged; when the session acts on another repo, `stage.sh` opens its own worktree of that repo (`active-work-root`: `_worktree/self-isolate.sh`, branch `t<id>-queue-stage` off a fresh `origin/<default>`), edits `queue.md` there and prints the path: commit and land it from there (`/land`), then release the worktree. It never edits the other clone's working tree and never needs a `cd` or a checkout. `--repo <path>` still names a repo explicitly.
+**Active repo (`/repo switch`).** The queue changed is the one of the repo this session acts on (`active-resolve`: the session record, never another session's pointer file). Bare `stage.sh --dry-run` previews its `origin/<default>`. A real run in the cwd repo is unchanged; when the session acts on another repo, `stage.sh` opens its own worktree of that repo (`active-work-root`: `_worktree/self-isolate.sh`, branch `t<id>-queue-stage-<timestamp>` off a freshly fetched `origin/<default>`, one worktree per run), edits `queue.md` there and prints the path: commit and land it from there (`/land`), then release the worktree. It never edits the other clone's working tree and never needs a `cd` or a checkout. `--repo <path>` still names a repo explicitly.
 
 ## Behavior
 

@@ -505,6 +505,21 @@ sl-anchor-chip() {
       elif $r != "" and $r != $a then "\($a) · \($r)" else $a end' "$f" 2>/dev/null || true
 }
 
+# sl-active-record <session id> — "<active_repo_path><TAB><active_repo>" of this session's record, one file read (T20261214-100864);
+# nothing when there is no record, no id or neither field is set.
+sl-active-record() {
+  local sid="${1:-}" d n f
+  [ -n "$sid" ] || return 0
+  d=$(sl-sessions-dir); [ -n "$d" ] && [ -d "$d" ] || return 0
+  n=$(printf '%s' "$sid" | tr -c 'A-Za-z0-9._-' '_'); n="${n#.}"
+  f="$d/$n.json"
+  if [ ! -f "$f" ]; then
+    f=$(jq -r --arg s "$sid" 'select((.aliases // []) | index($s)) | input_filename' "$d"/*.json 2>/dev/null | head -n 1)
+    [ -n "$f" ] && [ -f "$f" ] || return 0
+  fi
+  jq -r '[(.active_repo_path // ""), (.active_repo // "")] | select(.[0] != "" or .[1] != "") | @tsv' "$f" 2>/dev/null || true
+}
+
 # The session registry as this session sees it, for the chip and the per-session jobs count (T20261211-369114).
 # $1 = this session's id (hook JSON session_id). One compact object {label, repo, ids, live_ids, others, other_labels} when the registry
 # lists TWO OR MORE live sessions and one of them is this one; nothing in every other case (no registry, no id, one live session,

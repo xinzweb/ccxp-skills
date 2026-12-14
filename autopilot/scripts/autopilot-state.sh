@@ -1099,7 +1099,7 @@ ap-top() {
   # one scan of the queue (it is the slow part): "<id><TAB><tier>" in queue order, gated tasks left out
   local -a args=(--skip-gated --ids)
   [ "$urgent" = 0 ] || args+=(--tier 1,2)
-  all=$(cd "$root" && bash "$(_ap_dir)/../../todo/scripts/todo-next.sh" "${args[@]}" 2>/dev/null) || all=""
+  all=$(cd "$root" && TODO_QUEUE_DIR="$root" bash "$(_ap_dir)/../../todo/scripts/todo-next.sh" "${args[@]}" 2>/dev/null) || all=""
   # hub pins for this repo come first, in pin order, when still pickable (in `all`: open, ungated, in the
   # tier set); the loop below applies the same hold, in-flight, leaf and peer-claim checks to them
   local pin
@@ -1140,7 +1140,7 @@ ap-pickable() {
   local root="${1:-$(ap-work-root)}" scripts plan excl; local -a args=(--skip-gated --check)
   scripts="$(_ap_dir)/../../todo/scripts"
   excl=$(_ap_exclude); [ -z "$excl" ] || args+=(--exclude "$excl")
-  if (cd "$root" && bash "$scripts/todo-next.sh" "${args[@]}") 2>/dev/null; then echo pick; return 0; fi
+  if (cd "$root" && TODO_QUEUE_DIR="$root" bash "$scripts/todo-next.sh" "${args[@]}") 2>/dev/null; then echo pick; return 0; fi
   if _ap_is_busy; then echo none; return 0; fi
   plan=$(bash "$scripts/todo-sweep.sh" plan --root "$root" 2>/dev/null || true)
   if printf '%s\n' "$plan" | grep -qE $'^(ADD|REMOVE|UNBLOCK|CLOSE_DONE|ORDER_VIOLATION)\t'; then echo drift; else echo none; fi

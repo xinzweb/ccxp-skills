@@ -244,12 +244,12 @@ function queue_op_main() {
       REPO="$(active-queue-dir)"
       if [ "$REPO" != "." ]; then
         printf 'queue-op.sh: dry run against the active repo %s\n' "$REPO" >&2
-        REPO="$(active-snapshot "$REPO" 2>/dev/null || printf '%s' "$REPO")"
+        REPO="$(active-snapshot "$REPO" 2>/dev/null)" || { printf 'queue-op.sh: no origin/<default> snapshot of %s; previewing its working tree\n' "$REPO" >&2; }
       fi
     else
       # a real run acts on the session's repo (T20261214-100864): the cwd repo, or, when the session acts on another repo,
       # its own worktree of that repo (never another live session's working tree); the caller commits and lands it there
-      REPO="$(active-work-root "${IDS[0]}" "queue-$verb")" || qo_die 1 "cannot open a worktree of the active repo"
+      REPO="$(active-work-root "${IDS[0]}" "queue-$verb-$(date +%Y%m%d%H%M%S)")" || qo_die 1 "cannot open a worktree of the active repo"
       [ "$REPO" = "." ] || printf 'queue-op.sh: real run in the worktree %s of the active repo; commit and land it from there, then release it (_worktree/self-isolate.sh release)\n' "$REPO" >&2
     fi
   fi
