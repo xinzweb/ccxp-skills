@@ -500,6 +500,52 @@ gate_setup() {
   [ "$anchor" = "other-repo-with-odd-chars-and-a-" ]
 }
 
+# profile_stub <verdict> <profile dir>: a repo-profile check printing "<verdict> <dir>"
+profile_stub() {
+  mkdir -p "$BATS_TEST_TMPDIR/stubs"
+  printf '#!/bin/sh\necho "%s %s"\n' "$1" "$2" >"$BATS_TEST_TMPDIR/stubs/pdir.sh"
+  printf '%s' "$BATS_TEST_TMPDIR/stubs/pdir.sh"
+}
+
+@test "refusal names the bus address <profile>/<anchor>: sanitised anchor, profile from the folder name" {
+  gate_setup
+  CCXP_REPO_PROFILE_SH="$(profile_stub other "$ROOT/.claude-work")" CCXP_REPO_ACCOUNT_SH="$(gate_stub a same)" run bash "$REPOS" switch Other
+  [ "$status" -eq 7 ]
+  [[ "$output" == *"reachable on the bus as work/other-repo-with-odd-chars-and-a-;"* ]]
+  # the clause sits before the command, which still ends the line
+  [[ "$output" == *"; open it yourself: cd "*" && ccx --anchor other-repo-with-odd-chars-and-a-" ]]
+}
+
+@test "refusal bus address for a plain anchor, the profile name from the target's bus config when it has one" {
+  gate_setup
+  mkrepo "$ROOT/plainrepo"
+  bash "$REPOS" scan "$ROOT" >/dev/null
+  mkdir -p "$ROOT/.claude-lab/ccxp-bus"
+  printf '{"name":"labbench"}' >"$ROOT/.claude-lab/ccxp-bus/config.json"
+  CCXP_REPO_PROFILE_SH="$(profile_stub other "$ROOT/.claude-lab")" CCXP_REPO_ACCOUNT_SH="$(gate_stub a same)" run bash "$REPOS" switch plainrepo
+  [ "$status" -eq 7 ]
+  [[ "$output" == *"reachable on the bus as labbench/plainrepo;"* ]]
+}
+
+@test "refusal bus address says <profile> when the target profile is not known or has no bus-safe name" {
+  gate_setup
+  CCXP_REPO_PROFILE_SH="$(gate_stub p unknown)" CCXP_REPO_ACCOUNT_SH="$(gate_stub a same)" run bash "$REPOS" switch Other
+  [ "$status" -eq 7 ]
+  [[ "$output" == *"reachable on the bus as <profile>/other-repo-with-odd-chars-and-a-;"* ]]
+  CCXP_REPO_PROFILE_SH="$(profile_stub other "$ROOT/me@example.com")" CCXP_REPO_ACCOUNT_SH="$(gate_stub a same)" run bash "$REPOS" switch Other
+  [[ "$output" == *"reachable on the bus as <profile>/other-repo-with-odd-chars-and-a-;"* ]]
+}
+
+@test "refusal leaves the bus clause out when the target profile turned the bus off" {
+  gate_setup
+  mkdir -p "$ROOT/.claude-off/ccxp-bus"
+  printf '{"name":"off","auto":false}' >"$ROOT/.claude-off/ccxp-bus/config.json"
+  CCXP_REPO_PROFILE_SH="$(profile_stub other "$ROOT/.claude-off")" CCXP_REPO_ACCOUNT_SH="$(gate_stub a same)" run bash "$REPOS" switch Other
+  [ "$status" -eq 7 ]
+  [[ "$output" != *"on the bus"* ]]
+  [[ "$output" == *"gh account: same); open it yourself: cd "* ]]
+}
+
 @test "refusal writes nothing: neither the pointer nor the session active_repo" {
   gate_setup
   export CCXP_PROFILE_DIR="$BATS_TEST_TMPDIR/prof"; mkdir -p "$CCXP_PROFILE_DIR"

@@ -81,6 +81,7 @@ bash <skills-root>/_bus/bus.sh init --name <agent> [--label "<free text>"]
 ### 5. Self-registration (ccx sessions) and peers
 
 - A session started by `ccx` (the launcher exports `CCXP_VIA_CCX=1`) needs no `init`: the SessionStart hook writes the profile's config itself (name from the profile folder: `.claude-home` gives `home`, `.claude-work` gives `work`, marked `"auto": true`) and registers the session as `<profile>/<anchor>`. A plain `claude` session stays off unless `init` was run for the profile.
+- A refused `/repo switch` (`repo` skill) already names the address the new `ccx` session will get (`<profile>/<anchor>`), so a note can be sent there once it is up.
 - Opt out: `bus.sh init --off` (this profile, only on an automatic config) or `CCXP_BUS_AUTO=0` in the environment. Running `init --name <name>` (or `name <new>`) later makes the config the owner's: it then applies to every session, marker or not.
 - If the folder name gives no valid name (email-like), another profile uses the name, the bus folder is unsafe or `jq` is missing, the session starts normally with one warning line and is not on the bus; tell the user, who can run `init --name <name>`.
 - `bus.sh peers` (`--json` for scripts) lists the live sessions of every profile, so `--to home/<anchor>` can name another session of this profile. A session that ended is dropped from the registry at the next registration unless its mailbox holds an unread note.

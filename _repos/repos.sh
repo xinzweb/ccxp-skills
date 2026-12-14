@@ -630,22 +630,48 @@ function repos-anchor-name() {
   printf '%s' "${s:-repo}"
 }
 
+# repos-bus-profile <profile dir or -> — the profile half of the bus address a ccx session of that profile gets: its bus
+# config "name", else the folder name (_bus/bus.sh bus_name; this session's CCXP_BUS_NAME is ignored), else the literal
+# "<profile>". Exit 1 and no output when that profile turned the bus off ("auto": false).
+function repos-bus-profile() {
+  local dir="${1:-}" here n="" rc=0
+  here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  if [ -n "$dir" ] && [ "$dir" != - ]; then
+    n="$(
+      # shellcheck source=/dev/null
+      . "$here/../_bus/bus.sh" >/dev/null 2>&1 || exit 0
+      unset CCXP_BUS_NAME
+      CCXP_PROFILE_DIR="$dir"
+      [ "$(bus_cfg_auto)" != false ] || exit 3
+      bus_name
+    )" || rc=$?
+    [ "$rc" -ne 3 ] || return 1
+  fi
+  printf '%s' "${n:-<profile>}"
+}
+
 # repos-soft-switch-gate <path> <name> — a soft switch stays inside one CLAUDE_CONFIG_DIR and one GitHub account
 # (T20261214-664125, d100000033). Anything but same+same is refused with exit 7 and nothing written; the message
-# prints the command that opens the repo in a new session. CCXP_REPO_PROFILE_SH / CCXP_REPO_ACCOUNT_SH override the
+# prints the command that opens the repo in a new session and the bus address that session gets (T20261214-240060).
+# CCXP_REPO_PROFILE_SH / CCXP_REPO_ACCOUNT_SH override the
 # two checks (tests). A check that is missing or fails to print counts as unknown.
 function repos-soft-switch-gate() {
-  local path="$1" name="$2" here prof acct pv av
+  local path="$1" name="$2" here prof acct pl pd pv av anchor bp bus=""
   here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
   prof="${CCXP_REPO_PROFILE_SH:-$here/../agent-pairing/scripts/repo-profile.sh}"
   acct="${CCXP_REPO_ACCOUNT_SH:-$here/../agent-pairing/scripts/repo-account.sh}"
-  pv="$(bash "$prof" "$path" 2>/dev/null | awk 'NR==1{print $1}' || true)"
+  pl="$(bash "$prof" "$path" 2>/dev/null | head -n 1 || true)"   # "<verdict> <profile dir or ->"
+  pv="${pl%% *}"
+  pd=-
+  case "$pl" in *" "*) pd="${pl#* }" ;; esac
   av="$(bash "$acct" "$path" 2>/dev/null | awk 'NR==1{print $1}' || true)"
   case "$pv" in same|other|unknown) ;; *) pv=unknown ;; esac
   case "$av" in same|other|unknown) ;; *) av=unknown ;; esac
   if [ "$pv" = same ] && [ "$av" = same ]; then return 0; fi
-  printf 'soft switch refused: %s uses a different CLAUDE_CONFIG_DIR or GitHub account (profile: %s, gh account: %s); open it yourself: cd %s && ccx --anchor %s\n' \
-    "$name" "$pv" "$av" "$(printf '%q' "$path")" "$(repos-anchor-name "$(basename "$path")")" >&2
+  anchor="$(repos-anchor-name "$(basename "$path")")"
+  if bp="$(repos-bus-profile "$pd")"; then bus="; the new session is reachable on the bus as $bp/$anchor"; fi
+  printf 'soft switch refused: %s uses a different CLAUDE_CONFIG_DIR or GitHub account (profile: %s, gh account: %s)%s; open it yourself: cd %s && ccx --anchor %s\n' \
+    "$name" "$pv" "$av" "$bus" "$(printf '%q' "$path")" "$anchor" >&2
   return 7
 }
 
