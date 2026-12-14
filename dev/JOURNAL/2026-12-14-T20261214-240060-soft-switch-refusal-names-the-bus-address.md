@@ -1,13 +1,13 @@
 ---
-status: In Progress
+status: Done
 scheduled: 2026-12-14
 estimation: 1
 source: follow-up of T20261213-381954 (the /repo refusal line was left alone: the refusal landed on main while that task was in review, and the file is in flux under T20261213-371253)
 related: [T20261213-381954, T20261214-664125, T20261213-371253]
 type: feature
 description: The refused soft switch also says the new ccx session will be reachable as <profile>/<name> on the bus
-claimed_by: cc1-9f320372:f4af0b02fba1849b
-claimed_role: interactive
+claimed_by:
+claimed_role:
 ---
 
 # T20261214-240060: soft switch refusal names the bus address
@@ -30,9 +30,23 @@ claimed_role: interactive
 
 ## Test plan
 
-- [ ] `tests/repos.bats`: the refusal text carries the bus-address clause, for an anchor that needed sanitising and for a plain one.
+- [x] `tests/repos.bats`: the refusal text carries the bus-address clause, for an anchor that needed sanitising and for a plain one.
 
 ## Done criteria
 
-- [ ] The refusal prints the bus-address clause: `tests/repos.bats` refusal cases.
-- [ ] `repo/SKILL.md` and `bus/SKILL.md` mention it in one line each: docs lint and review.
+- [x] The refusal prints the bus-address clause: `tests/repos.bats` refusal cases.
+- [x] `repo/SKILL.md` and `bus/SKILL.md` mention it in one line each: docs lint and review.
+
+## Closed (2026-12-14)
+
+- Shipped in the PR that carries this file: the soft switch refusal now says `the new session is reachable on the bus as <profile>/<anchor>` before `open it yourself` (`repos-bus-profile`, `repos-soft-switch-gate` in `_repos/repos.sh`).
+- `<profile>` is the target profile's bus config name, else its folder name, else the literal `<profile>`; the clause is left out when that profile turned the bus off (`"auto": false`), since no address would exist.
+- Verified: `tests/repos.bats` (four new refusal cases, red before the change), with `drive_active`, `autopilot_binding` and `hud_hub` bats: 100 of 100 pass; skill score ratchet and docs lint pass.
+- Quality regression (max_fn_lines): the 137-line function is the untouched `repos-scan`; the delta compares against another task's file set. The new helper is under 20 lines.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no, skill not loaded; tests were written first and seen failing, by hand
+- Verification (`ccxp-skills:verification-before-completion`): yes, pre-PR (repos, repo_active, repo_profile, repo_account bats 105 of 105; `claude plugin validate .` passed)
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): no, not needed before the PR
