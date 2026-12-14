@@ -1,12 +1,12 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: Split of T20261213-371253 at drive time (phase 1, part A); owner decisions d100000033 and d100000034
 description: /repo switch becomes a soft switch - allowed only within one CLAUDE_CONFIG_DIR and one GitHub account, refused otherwise with the ccx --anchor command; glossary terms
 related: T20261213-371253
 type: feature
-claimed_by: cc1-9f320372:079adf5b6dc200b9
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-12-14
 ---
 
@@ -68,24 +68,33 @@ scheduled: 2026-12-14
 
 ## Test plan
 
-- [ ] `tests/repo_account.bats` (new): same dir is `same`; different dir `other`; no assignment on both sides `same`; `$VAR`/command substitution `unknown`; `source_up` chain; session `GH_CONFIG_DIR` env wins; direnv absent falls back to the parse.
-- [ ] `tests/repos.bats`: soft switch matrix (profile same/other/unknown x account same/other/unknown, via the override scripts): only same+same switches; refusal text carries `cd <path> && ccx --anchor <anchor>` (uppercase, spaces, over 32 characters); refusal writes neither pointer nor `active_repo`; `-`/`--clear`/cwd repo pass; no `dev/HUB.md` read anywhere.
-- [ ] `tests/hud_lib.bats` and the existing HUD tests stay green after the resolver move.
-- [ ] Doc guards: `repo/SKILL.md` and `glossary.md` carry the new terms.
+- [x] `tests/repo_account.bats` (new): same dir is `same`; different dir `other`; no assignment on both sides `same`; `$VAR`/command substitution `unknown`; `source_up` chain; session `GH_CONFIG_DIR` env wins; direnv absent falls back to the parse.
+- [x] `tests/repos.bats`: soft switch matrix (profile same/other/unknown x account same/other/unknown, via the override scripts): only same+same switches; refusal text carries `cd <path> && ccx --anchor <anchor>` (uppercase, spaces, over 32 characters); refusal writes neither pointer nor `active_repo`; `-`/`--clear`/cwd repo pass; no `dev/HUB.md` read anywhere.
+- [x] `tests/hud_lib.bats` and the existing HUD tests stay green after the resolver move.
+- [x] Doc guards: `repo/SKILL.md` and `glossary.md` carry the new terms.
 
 ## Done criteria
 
-- [ ] Soft switch to a same-profile same-account repo works; `other` or `unknown` on either check is refused and writes nothing: `tests/repos.bats` matrix.
-- [ ] Refusal prints `cd <path> && ccx --anchor <anchor>` with a valid anchor: `tests/repos.bats` anchor cases.
-- [ ] `repo-account.sh` prints `same|other|unknown` with the stated rules: `tests/repo_account.bats`.
-- [ ] One shared resolver file used by the HUD and `repo-account.sh`: `_repos/gh-config.sh`, `tests/hud_lib.bats`.
-- [ ] Glossary has the five terms: `glossary.md` `## Repos & sessions`, doc guard in `tests/repos.bats`.
-- [ ] No `dev/HUB.md` or member-repo check in the switch path: `tests/repos.bats` (grep guard on `_repos/repos.sh`).
+- [x] Soft switch to a same-profile same-account repo works; `other` or `unknown` on either check is refused and writes nothing: `tests/repos.bats` matrix.
+- [x] Refusal prints `cd <path> && ccx --anchor <anchor>` with a valid anchor: `tests/repos.bats` anchor cases.
+- [x] `repo-account.sh` prints `same|other|unknown` with the stated rules: `tests/repo_account.bats`.
+- [x] One shared resolver file used by the HUD and `repo-account.sh`: `_repos/gh-config.sh`, `tests/hud_lib.bats`.
+- [x] Glossary has the five terms: `glossary.md` `## Repos & sessions`, doc guard in `tests/repos.bats`.
+- [x] No `dev/HUB.md` or member-repo check in the switch path: `tests/repos.bats` (grep guard on `_repos/repos.sh`).
 
-## Closed (YYYY-MM-DD)
+## Closed (2026-12-14)
 
-Pending.
+- Shipped in the PR that adds `_repos/gh-config.sh`, `agent-pairing/scripts/repo-account.sh`, the `repos-soft-switch-gate` in `_repos/repos.sh` (exit 7) and the docs; claim PR #406, split PR #404.
+- Design approved in-conversation 2026-12-14 (owner decisions d100000033 and d100000034, parent T20261213-371253); design-score 100.
+- Met: all six done criteria (tests `tests/repo_account.bats`, `tests/repos.bats` soft switch section, HUD tests green after the resolver move).
+- The glossary section `## Repos & sessions` already existed (added with the parent task); this part only reworded its "Planned" note.
+- Quality probe: 14 files, no new shellcheck findings in the new files.
+- Quality regression (shellcheck_error,shellcheck_warning,shellcheck_info,max_fn_lines,file_loc): the probe scores whole touched files; `hud/scripts/hud-lib.sh` (SC2066, SC2010, SC2086, SC2016) and `tests/test_helper.bash` (SC2016) carry findings that predate this change, and `_repos/repos.sh` grew by the new gate functions; `_repos/gh-config.sh` and `repo-account.sh` are shellcheck clean.
+- Follow-ups: none filed; parts B to E of T20261213-371253 continue.
 
 ## Skills invoked
 
-Pending.
+- TDD (`ccxp-skills:tdd`): yes, Phase 3.0, code-class (tests written red first for `repo-account.sh` and the gate)
+- Verification (`ccxp-skills:verification-before-completion`): yes, per-criterion evidence run in Phase 3.6
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): see PR comments
