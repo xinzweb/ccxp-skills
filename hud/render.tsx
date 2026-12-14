@@ -25,6 +25,11 @@ export function alertSegs(row: Seg[], noColor: boolean): Seg[] {
   return row.map(s => (whole || s.alert ? { ...s, bold: true, dim: false, color: noColor ? undefined : 'error', text: noColor && s.marker ? s.text.toUpperCase() : s.text } : s))
 }
 
+/** With colour off (`NO_COLOR`) a segment that carries a `plain` text (the usage bar's fill) draws that instead, so the zone still reads without colour. */
+export function plainSegs(row: Seg[], noColor: boolean): Seg[] {
+  return row.map(({ plain, ...s }) => (noColor && plain !== undefined ? { ...s, text: plain } : s))
+}
+
 /** The prompt row wrapped in the configured frame; `inner` is the engine's own drawing. */
 export function userMessageTree(
   ui: { Box: any; Text: any },
@@ -61,7 +66,7 @@ export function bandTree(
   const cap = Math.max(1, maxRows)
   // Rows past the engine's height cap are not dropped silently: the last visible row says how many are hidden.
   const detail: Seg[][] = detailAll.length <= cap ? detailAll : [...detailAll.slice(0, Math.max(0, cap - 1)), [{ text: `… ${detailAll.length - Math.max(0, cap - 1)} more rows hidden (not enough height)`, dim: true }]]
-  const rawRows = detail.length > 0 ? detail : bandRows(snap, cfg, columns)
+  const rawRows = (detail.length > 0 ? detail : bandRows(snap, cfg, columns)).map(row => plainSegs(row, noColor))
   if (rawRows.length === 0) return null
   const whole = rawRows.map(isWholeAlertRow)
   const mixed = rawRows.map((row, i) => isAlertRow(row) && !whole[i])

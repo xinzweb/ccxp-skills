@@ -118,20 +118,28 @@ In `/hud details` the RELEASE row shows the plugin's GitHub address first (click
 
 ## rate
 
-Opt-in: how much of your Claude subscription's usage window is left, when it would run out at your pace, and when it resets, e.g. `20% left · runs out in 28m · reset 13:55 CST` (a reset on another day carries the date: `reset 2026-12-17 13:55 CST`). It shows the window that runs out first (the 5 hour or the 7 day one), without saying which; a window that would not run out before its own reset ranks last, and when neither runs out it shows the one with less left. `runs out in` shows only when you would use it all up before the reset; otherwise it is left out. The colour follows the gap to the runout, in whole minutes rounded down (10m20s reads `10m`; from an hour up the text shows hours): green above 30 minutes (or when it will not run out), yellow above 10, red at 10 minutes or less. A limit Claude does not report (API-key use, older versions) is left out. When the band is tight it drops the reset time first, then the runout, then goes entirely before any other cell. `/hud details` shows the full text on the SESSION row. The HUD also saves the latest numbers, both windows, to a small file for the autopilot (`rate-limits.json` in the HUD cache folder). Switch: `rate` in `fields` (not on by default).
+Opt-in: how your Claude subscription's 5-hour usage window is going, e.g. `▁▁▂▂▃··············· │ ███████┃░░ 70% │ reset 13:55 CST`. Switch: `rate` in `fields` (not on by default).
+
+- Strip (left): 20 cells of 15 minutes across the window, left edge = last refill, right edge = next refill. Each cell is how much you had USED then (`▁` low to `█` full); `·` = the future, or no sample yet. History starts when logging starts, so right after an upgrade it is mostly `·`.
+- Bar (middle): how much is LEFT (full = 100%), with a `┃` tick where you would be if you used it evenly over the window. Fill shorter than the tick = faster than even.
+- Right: when it resets (the date is added when not today).
+- Colour, one rule for the bar, the percent, `runs out in` and the weekly `▲`: red = you would hit 100% before the reset (or nothing is left), amber = you would end above 80% of the limit, green = fine. With `NO_COLOR` the fill reads `▓` red, `▒` amber, `█` green.
+- `▲` after the cell: the 7-day window is in worse shape than the 5-hour one (same colours). `/hud details` has a `week` row for it and shows `runs out in 28m` when red.
+- A window with no reset time, or no 5-hour window, falls back to the short text, e.g. `66% left · runs out in 38h · reset 13:55 CST`. A limit Claude does not report (API-key use, older versions) is left out.
+- When the band is tight it shrinks in steps (strip, then bar, then one glyph, then just the percent) and then goes before any other cell. The HUD also saves the latest numbers and the usage history to small files in the HUD cache folder (`rate-limits.json`, `rate-history.jsonl`).
 
 ## colors | colours, markers
 
 - Green = fine (`success`), yellow = look at it (`warning`), red = broken or waiting for you (`error`), grey or dim = background information.
 - Solid red row (bold, reverse video) = failed CI (`ci`), the one thing meant to catch your eye.
-- `▲` green / `▼` red = above / below your own average; `~` before a number = an estimate; `*` yellow after a branch = uncommitted changes; `✓` / `✗` = ok / failed; `⏸` = paused; `⚠N` = N stuck loops.
+- `▲` green / `▼` red = above / below your own average (the amber or red `▲` after the `rate` cell is a different thing: the weekly limit is worse);  `~` before a number = an estimate; `*` yellow after a branch = uncommitted changes; `✓` / `✗` = ok / failed; `⏸` = paused; `⚠N` = N stuck loops.
 - Theme colours only, so your theme and `NO_COLOR` keep working.
 
 ## details
 
 `/hud details` toggles an expanded view: one labeled row per section, spelling the cells out in full (never abbreviated). Run it again to collapse. It updates live like the band.
 
-- `SESSION` context left, subscription limit left with its reset time, the bus (name, sent and received counts, unread), your last prompt time
+- `SESSION` context left, subscription limit (strip, bar, reset time, and a `week` row), the bus (name, sent and received counts, unread), your last prompt time
 - `CLONE` the clone you work in: repo, branch, claimed task
 - `BUILD` CI (red when failing), nightly
 - `SUPPORT` customer issues (when configured)

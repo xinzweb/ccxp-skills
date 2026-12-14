@@ -357,6 +357,8 @@ export type Snapshot = {
   /** 7-day window: percent used and reset epoch seconds (null when the engine reports no such window). */
   rate7Used: number | null
   rate7ResetsAt: number | null
+  /** Usage samples of the live 5-hour window, one per 15-minute slot (`t` = slot start epoch s, `u` = percent used); absent or empty means no history yet. */
+  rateHistory?: ReadonlyArray<{ t: number; u: number }>
   jobs: Jobs
   /** True when the last helper run failed: the helper part is the previous one. */
   stale: boolean

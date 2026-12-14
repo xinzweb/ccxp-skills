@@ -6,12 +6,21 @@
 #   hud-rate-cache.sh write            stdin: {"five_hour":{"used_percentage":N,"resets_at":E},"seven_day":{...}}
 #   hud-rate-cache.sh read [--max-age SECONDS]
 #   hud-rate-cache.sh path
+#   hud-rate-cache.sh history RESETS_AT   the usage samples of the live 5-hour window, as JSON (below)
 #
 # File: <cache dir>/rate-limits.json, the cache dir being $CCXP_HUD_CACHE_DIR or <profile>/state/hud-cache. Mode 600,
 # replaced atomically (temp file, then rename), so a reader never sees half a file.
 #   {"version":1,"written_at":<epoch s>,"five_hour":{"used_percentage":23.5,"resets_at":1738425600},"seven_day":{...}}
 # Field names and units follow the status-line docs: used_percentage 0-100, resets_at Unix epoch seconds. A window the
 # engine did not report (API-key login, older version, one window missing) is simply absent, never null.
+#
+# Snapshot log (T20261214-795038): `write` also appends ONE sample of the five-hour window per 15-minute slot to
+# <cache dir>/rate-history.jsonl, one line each, {"t":<slot start epoch s>,"u":<percent used>,"r":<resets_at>}. The first
+# sample of a slot wins. Mode 600, numbers only. Retention 3 days and a 64 KiB cap (oldest lines dropped first), applied on
+# write; the file is rebuilt under a mkdir lock (a busy lock skips the sample, never waits) and renamed into place. It never
+# breaks the caller: no cache dir, no jq, a stuck lock or a full disk all exit 0 silently. `history RESETS_AT` prints
+# [{"t":..,"u":..}, ...] (oldest first) for the samples whose `r` is within 60 s of RESETS_AT; nothing at all (exit 0) when
+# there are none. History starts when logging starts: the strip has gaps until samples accrue.
 #
 # write: nothing valid on stdin (no window with a numeric percentage) means no write and exit 0; an older file is kept
 # and goes stale by its own written_at. read: exit 0 and the JSON on stdout, with windows whose resets_at has passed
@@ -20,6 +29,10 @@
 _HRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=/dev/null
 [ -r "$_HRC_DIR/../../_session/profile-dir.sh" ] && . "$_HRC_DIR/../../_session/profile-dir.sh"
+
+_HRC_HIST_KEEP_SEC=$(( 3 * 86400 ))
+_HRC_HIST_MAX_BYTES=65536
+_HRC_SLOT_SEC=900
 
 _hrc-now() { printf '%s' "${HUD_RATE_NOW:-$(date +%s)}"; }
 
@@ -38,7 +51,8 @@ hud-rate-cache-path() {
 
 # stdin: the windows object -> the file. Untrusted input: only numbers survive.
 hud-rate-cache-write() {
-  local dir file now body tmp old
+  local dir file now body tmp old input
+  input=$(cat)
   dir=$(_hrc-dir) || return 0
   file="$dir/rate-limits.json"
   now=$(_hrc-now)
@@ -67,7 +81,7 @@ hud-rate-cache-write() {
       else pick($old.five_hour; $f) as $pf | pick($old.seven_day; $s) as $ps
            | {version: 1, written_at: $now}
              + (if $pf != null then {five_hour: $pf} else {} end)
-             + (if $ps != null then {seven_day: $ps} else {} end) end' 2>/dev/null) || return 0
+             + (if $ps != null then {seven_day: $ps} else {} end) end' <<<"$input" 2>/dev/null) || return 0
   [ -n "$body" ] || return 0
   (
     umask 077
@@ -79,7 +93,60 @@ hud-rate-cache-write() {
       command rm -f "$tmp" 2>/dev/null
     fi
   )
+  hud-rate-history-append "$body"
   return 0
+}
+
+# $1: the merged snapshot body. Appends the five-hour sample of the current slot (see the header); never fails the caller.
+hud-rate-history-append() {
+  local body="$1" dir file lock now slot sample used resets
+  command -v jq >/dev/null 2>&1 || return 0
+  dir=$(_hrc-dir) || return 0
+  file="$dir/rate-history.jsonl"
+  lock="$dir/rate-history.lock"
+  now=$(_hrc-now); now=${now%.*}
+  [[ "$now" =~ ^[0-9]+$ ]] || return 0
+  slot=$(( now / _HRC_SLOT_SEC * _HRC_SLOT_SEC ))
+  sample=$(jq -r --argjson now "$now" '.five_hour | select(type == "object" and (.resets_at | type) == "number" and .resets_at > $now) | "\(.used_percentage) \(.resets_at)"' <<<"$body" 2>/dev/null) || return 0
+  [ -n "$sample" ] || return 0
+  used=${sample%% *}; resets=${sample#* }
+  (
+    umask 077
+    mkdir -p "$dir" 2>/dev/null || exit 0
+    # A lock older than a minute is a dead writer (integer -mmin: BSD find rejects fractions).
+    if [ -d "$lock" ] && [ -n "$(find "$lock" -maxdepth 0 -mmin +1 2>/dev/null)" ]; then rmdir "$lock" 2>/dev/null || true; fi
+    mkdir "$lock" 2>/dev/null || exit 0   # busy: skip this sample, never wait
+    trap 'rmdir "$lock" 2>/dev/null' EXIT
+    if [ -s "$file" ] && jq -cR --argjson s "$slot" 'fromjson? | select(type == "object" and .t == $s)' "$file" 2>/dev/null | grep -q .; then exit 0; fi
+    tmp=$(mktemp "$dir/rate-history.XXXXXX" 2>/dev/null) || exit 0
+    {
+      [ -r "$file" ] && jq -cR --argjson cut "$(( now - _HRC_HIST_KEEP_SEC ))" 'fromjson? | select(type == "object" and (.t | type) == "number" and .t >= $cut)' "$file" 2>/dev/null
+      jq -nc --argjson t "$slot" --argjson u "$used" --argjson r "$resets" '{t: $t, u: $u, r: $r}' 2>/dev/null
+    } > "$tmp" 2>/dev/null
+    if [ "$(wc -c < "$tmp" 2>/dev/null | tr -d ' ')" -gt "$_HRC_HIST_MAX_BYTES" ] 2>/dev/null; then
+      # over the cap: keep the newest bytes, then drop the (possibly cut) first line
+      tail -c "$_HRC_HIST_MAX_BYTES" "$tmp" 2>/dev/null | tail -n +2 > "$tmp.cap" 2>/dev/null && mv -f "$tmp.cap" "$tmp" 2>/dev/null
+    fi
+    if [ -s "$tmp" ] && chmod 600 "$tmp" 2>/dev/null; then
+      mv -f "$tmp" "$file" 2>/dev/null || command rm -f "$tmp" 2>/dev/null
+    else
+      command rm -f "$tmp" "$tmp.cap" 2>/dev/null
+    fi
+  )
+  return 0
+}
+
+# $1: a reset time (epoch seconds). The window's samples as JSON, oldest first; nothing when there are none.
+hud-rate-history-read() {
+  local resets="${1:-}" dir file out
+  [[ "$resets" =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "usage: hud-rate-cache.sh history RESETS_AT (epoch seconds)" >&2; return 64; }
+  command -v jq >/dev/null 2>&1 || return 0
+  dir=$(_hrc-dir) || return 0
+  file="$dir/rate-history.jsonl"
+  [ -r "$file" ] || return 0
+  out=$(jq -csR --argjson r "$resets" '[split("\n")[] | fromjson? | select(type == "object" and (.t | type) == "number" and (.u | type) == "number" and (.r | type) == "number" and ((if .r > $r then .r - $r else $r - .r end) <= 60)) | {t, u}] | sort_by(.t)' "$file" 2>/dev/null) || return 0
+  [ -n "$out" ] && [ "$out" != "[]" ] || return 0
+  printf '%s\n' "$out"
 }
 
 hud-rate-cache-read() {
@@ -115,7 +182,8 @@ hud-rate-cache() {
     write) hud-rate-cache-write ;;
     read) hud-rate-cache-read "$@" ;;
     path) hud-rate-cache-path ;;
-    *) echo "usage: hud-rate-cache.sh write | read [--max-age SECONDS] | path" >&2; return 64 ;;
+    history) hud-rate-history-read "$@" ;;
+    *) echo "usage: hud-rate-cache.sh write | read [--max-age SECONDS] | path | history RESETS_AT" >&2; return 64 ;;
   esac
 }
 
