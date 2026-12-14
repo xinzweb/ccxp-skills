@@ -2,8 +2,8 @@
 status: Open
 estimation: 1
 source: owner request, this conversation, 2026-12-13
-related: [T20261213-359208]
-depends_on: ["ext:companion task in 75033us/pointer, to be filed: ccx exports CCXP_VIA_CCX=1"]
+related: [T20261213-359208, T20261213-371253]
+depends_on: ["ext:T20261213-104505 in 75033us/pointer (ccx exports CCXP_VIA_CCX=1)"]
 type: feature
 description: A new ccx session registers itself on the bus with no owner step, so sessions of one account can note each other
 ---
@@ -22,9 +22,9 @@ description: A new ccx session registers itself on the bus with no owner step, s
 ### What exists today (read before designing)
 
 - Registration already runs on every session start: `hooks/hooks.json` SessionStart `startup|resume` calls `_bus/bus.sh deliver --register` (then an async `watch`), and `startup|resume|clear` calls `_session/session.sh register`.
-- The gate is `bus_configured` (`_bus/bus.sh`): without `<profile>/ccxp-bus/config.json` every bus hook stays silent. That file exists only after the owner runs `/bus init <name>` once per profile. This is the one manual step in the way.
+- The gate is `bus_configured` (`_bus/bus.sh`): without `CCXP_BUS_NAME` or `<profile>/ccxp-bus/config.json` every bus hook stays silent. That file exists only after the owner runs `/bus init <name>` once per profile. This is the one manual step in the way.
 - Per-session addresses exist (T20261211-135660, T20261213-359208): address `<profile>/<anchor>`, one mailbox per session, `--to home/<label>` reaches one session of the same profile. The anchor comes from `CCXP_ANCHOR` (`ccx --anchor NAME`, task T20261213-375481 in the 75033us/pointer repo; referenced by id only), else the start repo's name.
-- `prune` drops a dead session entry only after `retention_days` (14) without a heartbeat, so a crashed session stays in `info` and `--to` for up to two weeks.
+- `prune` drops a dead session entry only after `retention_days` (14) without a heartbeat, so a crashed session stays in the registry for up to two weeks: `info` already hides a dead entry that is not an anchor of the profile and marks the rest `live:false`, and `send` to a dead address queues the note with a warning (`bus.sh:714`, deliberate).
 
 ### Design: where registration runs
 
@@ -40,7 +40,8 @@ description: A new ccx session registers itself on the bus with no owner step, s
   - Marker: `ccx` exports `CCXP_VIA_CCX=1` before its `exec` (named like `CCXP_ANCHOR`, which it already exports). The SessionStart hook auto-inits and registers only when the marker is set.
   - Marker unset (plain `claude`): the bus stays inert unless the owner ran `/bus init` for that profile, exactly as today. A profile that was `init`ed keeps its old behavior for every session, marker or not.
   - Opt-out for ccx sessions: `bus.sh init --off` (writes `auto: false` into the profile's bus config) or `CCXP_BUS_AUTO=0`.
-  - Where the marker lives: the `ccx` launcher, installed from the 75033us/pointer repo's `setup-ccx` skill. Read-only check of that repo's origin/main: T20261213-375481 (`ccx --anchor`) is already Done (its journal entry), so it is not the place; the marker needs a companion task there, not yet filed (this task files nothing in the pointer repo). It is recorded as `depends_on` (external condition). The hook side can be built and tested first with the marker set by the test.
+  - Auto-created versus owner-made config: `bus_auto_init` writes `"auto": true`; `/bus init` writes no `auto` key. `bus_configured` treats a config with `auto: true` as configured only for marker-set sessions, and a config with `auto: false` as not configured for everyone (so `init --off` turns auto-registration off rather than the bus on). A config without `auto` is the owner's and applies to every session, as today.
+  - Where the marker lives: the `ccx` launcher, installed from the 75033us/pointer repo's `setup-ccx` skill. Read-only check of that repo's origin/main: T20261213-375481 (`ccx --anchor`) is already Done (its journal entry), so it is not the place; the marker needs a companion task there, T20261213-104505 (this task files nothing in the pointer repo). It is recorded as `depends_on` (external condition); the companion task is T20261213-104505 in that repo. The hook side can be built and tested first with the marker set by the test.
 - **Q2, profile name: decided as written.** Owner: "yes, follow your way to derive the profile name."
   - Derive from the profile folder base name with a leading `.claude-` stripped (`.claude-home` gives `home`, `.claude-work` gives `work`); `.claude` gives `claude`.
   - A derived name that another profile uses (exit 7) or that came from an email-like folder name (contains `@`) is not used: stay off and warn once. Never an email, never an account name.
@@ -51,27 +52,27 @@ description: A new ccx session registers itself on the bus with no owner step, s
 - **Session name**: the anchor and nothing else (one-name rule of T20261213-359208: anchor = ledger slot = bus slug). A tmux window or session name is never read as the name: it is mutable, not unique and may hold characters the address rejects.
 - **Addressing sessions of the same profile**: `--to <profile>/<anchor>` already works; make it dependable.
   - A profile's own name is always allowed as sender when `allow_from` is set (a same-profile note must not be dropped by an allowlist that lists only other profiles).
-  - Sending to one's own address is refused with a clear message (no self-loop).
-  - Add `bus.sh peers [--json]`: live sessions of every profile, own marked (a thin view over `info`'s `sessions` and the registry).
-- **Dead sessions**: at registration, under the lock the registry write already takes, drop entries whose pid is gone and whose mailbox has nothing unread (never a live one, never unread notes); `prune --registry` stays the full sweep. A reused pid must not keep a dead entry alive (compare process start time as `bus_entry_alive` can).
+  - Sending to one's own address is already refused (`cannot send to yourself`); only a test is added.
+  - Add `bus.sh peers [--json]`: live sessions of every profile, own marked (reads the registry as `bus_live_addresses` does; `info.sessions` covers only the own profile).
+- **Dead sessions**: at registration, under the lock the registry write already takes, drop entries whose pid is gone and whose mailbox has nothing unread (never a live one, never unread notes); `prune --registry` stays the full sweep. A reused pid must not keep a dead entry alive (compare process start time as `session_pid_start` in `_session/session.sh` does; `bus_entry_alive` only checks `kill -0`).
 - **Idempotent**: the second start of the same session (resume, `/clear`, hook run twice) changes nothing; auto-init never overwrites an existing config, never renames, keeps `allow_from` and `retention_days`.
 - **A failure never blocks a launch**: exit 0 always, inside the 5 s timeout, no output unless one warning line (as `perm-warned` already does) for an unsafe bus tree, a name clash or a missing `jq`; the session starts regardless.
 - **Privacy**: local only, no network, no daemon. The registry holds profile name, anchor, pid, timestamps; no tmux data, no email, token, account name or file contents. Folder and tree permissions are the existing checks (`0700`/`0600`, no synced folder).
 
 ### How `/repo` uses it
 
-- **Refused soft switch** (cross-account, per d100000033): the refusal already prints `cd <path> && ccx --anchor <name>`. With this task the line adds `then reachable as <profile>/<name>`, and once that session is live the refusing session may `/bus send <profile>/<name>` a handoff note (only on the user's word, as `bus` requires).
-- **Future hard switch** (`/repo open`, deferred; the tmux field and a wait-until-live primitive wait for it, owner Q3): a new tmux session would run `ccx --anchor <name>`; because ccx sessions self-register, the address `<profile>/<name>` is then reachable with no further step. Nothing for it is built here.
+- **Refused soft switch** (cross-account, per d100000033): the refusal (specified in T20261213-371253, not on main yet) will print `cd <path> && ccx --anchor <anchor>`. With this task the line adds `then reachable as <profile>/<name>`, and once that session is live the refusing session may `/bus send <profile>/<name>` a handoff note (only on the user's word, as `bus` requires).
+- **Future hard switch** (`/repo open`, deferred; the tmux field and a wait-until-live primitive wait for it, owner Q3): a new tmux window would run `ccx --anchor <anchor>`; because ccx sessions self-register, the address `<profile>/<name>` is then reachable with no further step. Nothing for it is built here.
 - The bus works across accounts and the soft switch does not; they stay separate. The bus carries notes, never a switch of repo or account.
 
 ## Done when
 
 - A first ccx session (marker `CCXP_VIA_CCX=1` set) on a fresh profile (no `ccxp-bus/config.json`) is registered by the SessionStart hook with no owner step: `bus.sh whoami` prints `<profile>/<anchor>`, `bus.sh info` shows it live.
 - Two live sessions of one profile (anchors `pointer` and `ccxp-skills`) send each other notes with `--to home/<anchor>`; `peers` lists both.
-- A dead session is gone from `info` and `--to` at the next registration; a live one and any unread note are untouched.
+- A dead session is gone from the registry at the next registration (so `info` lists it no more and `send --to` it is an unknown recipient unless its mailbox holds unread notes); a live one and any unread note are untouched.
 - A session without the marker on a fresh profile stays inert; a profile the owner `init`ed behaves as before, marker or not.
 - Opt-out (`init --off`, `CCXP_BUS_AUTO=0`) works; a failure (unsafe tree, name clash, no `jq`) never fails the hook and never blocks the launch.
-- Docs updated: `bus/SKILL.md` (`init` becomes optional for ccx sessions, `peers`), `_bus/README.md`, `dev/docs/cross-account-bus-spec.md` (a "Self-registration" section), and the `/repo` refusal text. `glossary.md` is not edited here.
+- Docs updated: `bus/SKILL.md` (`init` becomes optional for ccx sessions, `peers`), `_bus/README.md`, `dev/docs/cross-account-bus-spec.md` (a "Self-registration" section), and the `/repo` refusal text. `glossary.md` is not edited here (its terms landed with PR #402).
 
 ## Test plan (bats, temp profile and `CCXP_BUS_ROOT`, as `tests/bus_hooks.bats`)
 
@@ -98,5 +99,5 @@ description: A new ccx session registers itself on the bus with no owner step, s
 ## Not in scope
 
 - `/repo open` itself and any tmux control; cross-machine messaging; a daemon.
-- Editing `glossary.md` (job 1109, PR #402) or the `ccx` launcher: the `CCXP_VIA_CCX=1` export is a companion task in the pointer repo (T20261213-375481, which added `--anchor`, is already Done).
+- Editing `glossary.md` (landed with PR #402) or the `ccx` launcher: the `CCXP_VIA_CCX=1` export is the companion task T20261213-104505 in the pointer repo (T20261213-375481, which added `--anchor`, is already Done).
 - tmux pane or session fields and a wait-until-live primitive (deferred with `/repo open`).
