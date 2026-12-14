@@ -163,6 +163,14 @@ reg() { hook "$1" "$2" "$3" "$4" deliver --register; }
   [ "$(agents '.home.sessions | keys | join(",")')" = alpha,pointer ]
 }
 
+@test "name NEW on an auto config makes it the owner's: the flag is cleared and the profile is renamed" {
+  reg .claude-home "$PA" sess-a "$BATS_TEST_TMPDIR/pointer" >/dev/null
+  run as .claude-home name homebase
+  [ "$status" -eq 0 ]
+  [ "$(jq -c . "$(cfgf .claude-home)")" = '{"name":"homebase"}' ]
+  [ "$(agents 'keys | join(",")')" = homebase ]
+}
+
 @test "init --off is refused on a config the owner made with init --name, and works on a fresh profile" {
   as .claude-home init --name home >/dev/null
   run as .claude-home init --off
@@ -315,7 +323,7 @@ reg() { hook "$1" "$2" "$3" "$4" deliver --register; }
   reg .claude-home "$PA" sess-a "$BATS_TEST_TMPDIR/pointer" >/dev/null
   printf '%s' "$PC" > "$CCXP_BUS_ROOT/lock/agents.lock"
   start=$SECONDS
-  run reg .claude-home "$PB" sess-b "$BATS_TEST_TMPDIR/ccxp-skills"
+  CCXP_LOCK_WAIT_SCALE=1 run reg .claude-home "$PB" sess-b "$BATS_TEST_TMPDIR/ccxp-skills"   # CI stretches lock waits by CCXP_LOCK_WAIT_SCALE; a real hook never does
   [ "$status" -eq 0 ]
   [ $((SECONDS - start)) -lt 5 ]
 }
