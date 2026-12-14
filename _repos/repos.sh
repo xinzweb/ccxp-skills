@@ -10,7 +10,8 @@
 #   repos.sh paths
 #   repos.sh resolve [query] [--any]    (exit 0 one | 2 usage | 3 ambiguous | 4 none | 5 refused | 6 malformed)
 #   repos.sh switch [<query>|--clear|--reset|-]   set (or clear) the working-repo pointer; never changes directory
-#                                       (soft switch: same CLAUDE_CONFIG_DIR and GitHub account only, else exit 7)
+#                                       (soft switch: same CLAUDE_CONFIG_DIR and GitHub account only, else exit 7;
+#                                       exit 8 while this session has an autopilot binding)
 #   repos.sh active                     show the pointer
 #
 # Files (both honour CLAUDE_CONFIG_DIR, default ~/.claude):
@@ -564,6 +565,7 @@ function repos-paths() {
 # folder of the current repo) and one retry before "no match" is reported.
 function repos-switch() {
   local q="$*" out rc=0 path top slug
+  repos-binding-gate || return $?
   if [ -z "$q" ] || [ "$q" = "--clear" ] || [ "$q" = "--reset" ] || [ "$q" = "-" ]; then
     active-clear
     top="$(repos-toplevel)"
@@ -601,6 +603,23 @@ function repos-switch() {
   repos-soft-switch-gate "$path" "${slug:-$(basename "$path")}" || return $?
   active-set "$path" || return $?
   printf 'working repo: %s (%s)\n' "${slug:-$(basename "$path")}" "$path"
+}
+
+# repos-binding-gate — a switch in every form is refused while THIS session has an autopilot binding (T20261214-213302,
+# d100000031): exit 8, nothing written. Reads only this session's own record (`session.sh autopilot-bind`), so another session's
+# binding, a crashed session's old record and a missing registry (no record, no jq) never block.
+function repos-binding-gate() {
+  local here s b slug path st
+  here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  s="$here/../_session/session.sh"
+  [ -r "$s" ] || return 0
+  b="$(bash "$s" autopilot-bind 2>/dev/null || true)"
+  [ -n "$b" ] || return 0
+  slug="$(printf '%s' "$b" | cut -f1)"; path="$(printf '%s' "$b" | cut -f2)"
+  st="$(AUTOPILOT_TARGET_ROOT="$path" bash "$here/../autopilot/scripts/autopilot-state.sh" status 2>/dev/null || true)"
+  case "$st" in on|paused) ;; *) st=on ;; esac
+  printf 'autopilot binding exists (autopilot %s for %s); run /autopilot off first\n' "$st" "$slug" >&2
+  return 8
 }
 
 # repos-anchor-name <folder> — the `ccx --anchor` name of a repo folder: lowercase, characters outside [a-z0-9-] turned

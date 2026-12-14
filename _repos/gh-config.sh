@@ -11,7 +11,7 @@
 #   gh-config-dir-from-envrc <dir> the `value` path, or nothing
 #   gh-config-dir <dir>            direnv's answer (2 s timeout, local) when direnv exists, else the .envrc parse, else nothing
 #
-# Known limits: a value is taken from the first matching line of the nearest .envrc that assigns it (a later override in the same
+# Known limits: a value is taken from the last assignment line of the nearest .envrc that assigns it (a later override in the same
 # file or in a parent after source_up is not followed); GH_TOKEN / GITHUB_TOKEN are not looked at. Both are on the safe side for
 # the owner's setups and noted in repo/SKILL.md.
 #

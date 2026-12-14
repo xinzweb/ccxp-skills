@@ -31,6 +31,10 @@
 # anchors; a child process of the holder joins it (`child_of`). The record also carries `active_repo` (written by /repo switch).
 #   session.sh active-repo [NAME|--clear]   print this session's active repo (written by /repo switch), or set it (the ONLY field that
 #                              changes: anchor, label, slot, folder and bus address stay byte-identical); --clear or "" empties it
+#   session.sh active-repo NAME PATH   also stores `active_repo_path` (the clone's absolute path; cleared with the name);
+#                              `session.sh active-repo --path` prints it (T20261214-213302)
+#   session.sh autopilot-bind <slug> <path> | --clear | (no arg: print "<slug><TAB><path>")   the autopilot binding: the ONLY
+#                              field that changes is `autopilot_bind`; written by `/autopilot on` (autopilot-state.sh), cleared by `off`
 #   session.sh anchor [NAME]   print this session's anchor, or rename it to a free NAME (moves the slot folder with the ledger
 #                              lock held, keeps the old name in aliases; also binds an unanchored session)
 #
@@ -237,7 +241,7 @@ function session_register() {
 
 function session_register_locked() { # <dir> <sid> <pid> <cwd>
   local dir="$1" sid="$2" pid="$3" cwd="$4"
-  local pstart repo name now ts mine_file="" mine_started="" mine_aliases='[]' mine_session="" mine_anchor="" mine_active="" mine_pidmatch=0
+  local pstart repo name now ts mine_file="" mine_started="" mine_aliases='[]' mine_session="" mine_anchor="" mine_active="" mine_active_path="" mine_bind="null" mine_pidmatch=0
   local f s p ps r l c label aliases json slot want holder="" child_of="" status="bound" refused="" ctx_warn=""
   pstart="$(session_pid_start "$pid")"
   repo="$(session_repo "$cwd")"; name="${repo##*/}"
@@ -251,6 +255,8 @@ function session_register_locked() { # <dir> <sid> <pid> <cwd>
       mine_aliases="$(jq -c '.aliases // []' "$f" 2>/dev/null)" || mine_aliases='[]'
       mine_anchor="$(jq -r '.anchor // empty' "$f" 2>/dev/null)"
       mine_active="$(jq -r '.active_repo // empty' "$f" 2>/dev/null)"
+      mine_active_path="$(jq -r '.active_repo_path // empty' "$f" 2>/dev/null)"
+      mine_bind="$(jq -c '.autopilot_bind // null' "$f" 2>/dev/null)" || mine_bind="null"
       child_of="$(jq -r '.child_of // empty' "$f" 2>/dev/null)"
     fi
   done < <(session_records)
@@ -284,9 +290,11 @@ function session_register_locked() { # <dir> <sid> <pid> <cwd>
   json="$(jq -n --arg session "$sid" --arg label "$label" --arg slot "$slot" --arg repo "$repo" --arg cwd "$cwd" --argjson pid "$pid" \
     --arg ps "$pstart" --arg started "${mine_started:-$now}" --arg now "$now" --argjson ts "$ts" --argjson aliases "$aliases" \
     --arg anchor "$want" --arg astatus "$status" --arg refused "$refused" --arg active "$mine_active" --arg child "$child_of" \
+    --arg activepath "$mine_active_path" --argjson bind "${mine_bind:-null}" \
     '{schema: 1, session: $session, label: $label, slot: $slot, anchor: $anchor, anchor_status: $astatus, active_repo: $active,
       repo: $repo, cwd: $cwd, pid: $pid, pid_start: $ps, started_at: $started, last_seen: $now, last_seen_ts: $ts, aliases: $aliases}
-     + (if $refused != "" then {refused_anchor: $refused} else {} end) + (if $child != "" then {child_of: $child} else {} end)')" || return 0
+     + (if $refused != "" then {refused_anchor: $refused} else {} end) + (if $child != "" then {child_of: $child} else {} end)
+     + (if $activepath != "" then {active_repo_path: $activepath} else {} end) + (if $bind != null then {autopilot_bind: $bind} else {} end)')" || return 0
   session_write "$dir/$sid.json" "$json" || return 0
   [[ -n "$mine_file" && "$mine_file" != "$dir/$sid.json" ]] && rm -f "$mine_file"
   # flag on: the session's slot folder exists from its first register on (flag off: no new folders)
@@ -507,16 +515,47 @@ function session_primary() {
 # Writes ONLY `active_repo` of this session's own record, under the registry lock; the anchor never moves with /repo switch.
 # Exit 1 unresolved or no jq, 2 invalid name. A name is a plain repo name (no path, at most 80 characters).
 function session_active_repo() {
-  local new="${1-}" dir f json rc=0
+  local new="${1-}" newpath="${2-}" dir f json rc=0
   command -v jq >/dev/null 2>&1 || return 1
   dir="$(session_dir)" || return 1
   f="$(session_whoami)" || return 1
   if [[ $# -eq 0 ]]; then jq -r '.active_repo // empty' "$f"; return 0; fi
+  if [[ "$new" == --path ]]; then jq -r '.active_repo_path // empty' "$f"; return 0; fi
   [[ "$new" == --clear ]] && new=""
   if [[ -n "$new" && ! "$new" =~ ^[A-Za-z0-9._-]{1,80}$ ]]; then echo "session.sh active-repo: invalid repo name" >&2; return 2; fi
+  if [[ -z "$new" ]]; then newpath=""; fi
+  if [[ -n "$newpath" && "$newpath" != /* ]]; then echo "session.sh active-repo: the path must be absolute" >&2; return 2; fi
   lock_acquire "$dir/.lock" 10 50 0.02 || return 1
   f="$(session_whoami)" || { lock_release "$dir/.lock"; return 1; }   # re-read under the lock
-  json="$(jq --arg a "$new" '.active_repo = $a' "$f")" || { lock_release "$dir/.lock"; return 1; }
+  json="$(jq --arg a "$new" --arg p "$newpath" '.active_repo = $a | .active_repo_path = $p' "$f")" || { lock_release "$dir/.lock"; return 1; }
+  session_write "$f" "$json" || rc=1
+  lock_release "$dir/.lock"
+  return "$rc"
+}
+
+# session_autopilot_bind [<slug> <path> | --clear]: the autopilot binding of this session (T20261214-213302; d100000031, d100000034).
+# No argument prints "<slug><TAB><path>" (nothing when unbound). Writes ONLY `autopilot_bind` of this session's own record, under
+# the registry lock, like session_active_repo. Exit 1 unresolved or no jq, 2 invalid arguments.
+function session_autopilot_bind() {
+  local dir f json rc=0 slug="${1-}" path="${2-}"
+  command -v jq >/dev/null 2>&1 || return 1
+  dir="$(session_dir)" || return 1
+  f="$(session_whoami)" || return 1
+  if [[ $# -eq 0 ]]; then jq -r 'select(.autopilot_bind != null) | .autopilot_bind | [.slug, .path] | @tsv' "$f"; return 0; fi
+  if [[ "$slug" == --clear ]]; then
+    json=""
+  else
+    if [[ -z "$slug" || "$slug" == *$'\t'* || "$slug" == *$'\n'* || "$path" != /* || "$path" == *$'\t'* || "$path" == *$'\n'* ]]; then
+      echo "usage: session.sh autopilot-bind <slug> <absolute path> | --clear" >&2; return 2
+    fi
+  fi
+  lock_acquire "$dir/.lock" 10 50 0.02 || return 1
+  f="$(session_whoami)" || { lock_release "$dir/.lock"; return 1; }   # re-read under the lock
+  if [[ "$slug" == --clear ]]; then
+    json="$(jq 'del(.autopilot_bind)' "$f")" || { lock_release "$dir/.lock"; return 1; }
+  else
+    json="$(jq --arg s "$slug" --arg p "$path" '.autopilot_bind = {slug: $s, path: $p}' "$f")" || { lock_release "$dir/.lock"; return 1; }
+  fi
   session_write "$f" "$json" || rc=1
   lock_release "$dir/.lock"
   return "$rc"
@@ -550,7 +589,8 @@ function session_main() {
       if [[ "$fmt" == json ]]; then cat "$f"
       else jq -r --arg k "${field:-label}" '.[$k] // empty | tostring' "$f"; fi ;;
     anchor) session_anchor "${rest[0]:-}" ;;
-    active-repo) if [[ ${#rest[@]} -gt 0 ]]; then session_active_repo "${rest[0]}"; else session_active_repo; fi ;;
+    active-repo) if [[ ${#rest[@]} -gt 1 ]]; then session_active_repo "${rest[0]}" "${rest[1]}"; elif [[ ${#rest[@]} -gt 0 ]]; then session_active_repo "${rest[0]}"; else session_active_repo; fi ;;
+    autopilot-bind) session_autopilot_bind "${rest[@]+"${rest[@]}"}" ;;
     is-primary) session_primary ;;
     slot|ledger-file)
       if [[ "$hook" == 1 && -z "$SESS_ID" ]]; then
@@ -571,7 +611,7 @@ function session_main() {
       lock_acquire "$dir/.lock" 10 50 0.02 || return 0
       session_sweep "$days"; echo
       lock_release "$dir/.lock" ;;
-    *) echo "usage: session.sh register|touch|whoami|anchor|active-repo|is-primary|list|sweep|slot|ledger-file|isolation|migrate-isolation|merge-slot [options]" >&2; return 2 ;;
+    *) echo "usage: session.sh register|touch|whoami|anchor|active-repo|autopilot-bind|is-primary|list|sweep|slot|ledger-file|isolation|migrate-isolation|merge-slot [options]" >&2; return 2 ;;
   esac
 }
 
