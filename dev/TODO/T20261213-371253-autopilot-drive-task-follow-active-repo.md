@@ -2,7 +2,7 @@
 status: Open
 estimation: 1
 source: Owner chat 2026-12-13, decisions d100000031, d100000033 and d100000034 (repo:ccxp-skills; d100000034 supersedes d100000032)
-description: /autopilot, /drive and /task act on the session's active repo; the soft switch is allowed only within the same CLAUDE_CONFIG_DIR and GitHub account and is refused while the autopilot binding exists; autopilot state, config and history are keyed by repo slug under the profile folder
+description: /autopilot, /drive and /task follow the session's active repo; soft switch only within one profile and account, refused while an autopilot binding exists; autopilot state keyed by repo slug
 related: T20261209-117117
 type: feature
 ---
@@ -45,7 +45,7 @@ type: feature
 
 **1. `/repo switch` is a soft switch only.**
 
-- Allowed only when the target repo resolves to the same `CLAUDE_CONFIG_DIR` AND the same GitHub account as this session. No member-repo or `dev/HUB.md` gate. Naming the cwd repo (or `-`/`--clear`) is always allowed: it is the default and crosses nothing.
+- Allowed only when the target repo resolves to the same `CLAUDE_CONFIG_DIR` AND the same GitHub account as this session. No member-repo or `dev/HUB.md` gate. Naming the cwd repo (or `-`/`--clear`) is always allowed while no autopilot binding exists (section 2 refuses every form of switch while one does): it is the default and crosses nothing.
 - Profile: `agent-pairing/scripts/repo-profile.sh <path>` prints `same|other|unknown <dir>` from the nearest `.envrc` setting `CLAUDE_CONFIG_DIR` (with `source_up` chains) or `direnv exec`; no network.
 - GitHub account (new `repo-account.sh <path>`, same `same|other|unknown` output, no network): compare `GH_CONFIG_DIR` values, since each account has its own gh config dir.
   - Target side: the `GH_CONFIG_DIR` a shell started in the target would have: `direnv exec <path> printenv GH_CONFIG_DIR` (local, 2 s timeout, as `hud/scripts/hud-lib.sh` `sl-gh-config-dir`), else the nearest `.envrc` with its `source_up`/`source_up_if_exists` chain (`sl-gh-config-dir-from-envrc`, `hud-lib.sh:132-153`).
@@ -95,7 +95,7 @@ type: feature
 
 - Reads (`/task list`, `/task next`, `todo-next.sh --skip-gated|--check`) come from `origin/<default>` of the active repo (`git show` / `git archive`, as `todo-hub.sh` already does), never from its working tree, which may hold another session's uncommitted edits. A rate-limited detached `git fetch origin <default>` is allowed (the HUD already does this); nothing else touches that clone.
 - Writes (`/task stage|top|bottom|sweep|claim|release|new|migrate`): `top` and `bottom` run in their own worktree or clone like `/task stage` (self-isolation, `task/verbs/stage.md`), in the active repo; the queue edit, claim and PR happen there. Claims key on the worktree path, so `claim status` looks in the active repo's worktrees.
-- Source of the active repo: the session record (name to path as in Phase 1), never the profile-wide pointer file (the reason the docs forbid following it today). Read-only verbs use the same resolver, so the HUD, `/task list` and `/task stage` cannot disagree. The pointer file stays only as a fallback when no session record resolves.
+- Source of the active repo: the session record (name to path as in Phase 1), never the profile-wide pointer file (the reason the docs forbid following it today). Read-only verbs use the same resolver, so the HUD, `/task list` and `/task stage` cannot disagree. What the fallback is when no session record resolves is open question 2 (provisional until decided).
 - The cwd repo's `CLAUDE.md` and `dev/guidelines.md` are what the session loaded: before the first write in the active repo, read that repo's own.
 - No per-verb profile check: the soft switch already guaranteed the same `CLAUDE_CONFIG_DIR` and GitHub account (d98 ownership of repos is handled by that refusal). The rule text changes: "Mutating work stays in the launch repo" (`dev/guidelines.md:99`, `repo-conventions/templates/guidelines.md:101`, `repo/SKILL.md:57`) becomes "in the cwd repo or the active repo, always in a worktree or ephemeral clone, never in another live session's working tree"; `agent-pairing/assets/ccxp-agent.md:112` ("never for a job that writes") changes with it.
 
@@ -119,7 +119,7 @@ type: feature
 ## Acceptance criteria
 
 - Phase 1:
-  - Soft switch to a repo with the same `CLAUDE_CONFIG_DIR` and same `GH_CONFIG_DIR` works; `other` or `unknown` on either is refused, writes nothing and prints `cd <path> && ccx --anchor <anchor>` with a valid anchor; the cwd repo, `-` and `--clear` always work. No `dev/HUB.md` or member-repo check anywhere.
+  - Soft switch to a repo with the same `CLAUDE_CONFIG_DIR` and same `GH_CONFIG_DIR` works; `other` or `unknown` on either is refused, writes nothing and prints `cd <path> && ccx --anchor <anchor>` with a valid anchor; the cwd repo, `-` and `--clear` always work while unbound. No `dev/HUB.md` or member-repo check anywhere.
   - While this session's autopilot binding exists, every form of `/repo switch` is refused with the `/autopilot off` message and writes nothing; after `off` it works; another session's binding, or a new session after a crash, does not block.
   - `/autopilot on` binds the active repo (cwd repo when none or unresolvable, reason printed), no prompt; every later helper call and wake uses the bound repo's clone and slug whatever the cwd; reply and `status` name it.
   - `off` clears the binding even with a missing dispatch clone, wake, state or bound folder; stale `on` state behaves as in section 4.
@@ -133,7 +133,7 @@ type: feature
 ## Test plan (bats)
 
 - `tests/repo_account.bats` (new, `repo_profile.bats` style, temp `.envrc` chains, no network): same dir is `same`; different dir `other`; no assignment on both sides is `same`; `$VAR`/command substitution is `unknown`; `source_up` chain; the session's `GH_CONFIG_DIR` env wins; direnv absent falls back to the parse. `tests/repo_profile.bats` keeps its cases.
-- `tests/repos.bats`: soft switch matrix (profile same/other/unknown x account same/other/unknown): only same+same switches; the refusal text carries the exact `cd <path> && ccx --anchor <anchor>` and anchor rule (uppercase, spaces, over 32 characters); `-`/`--clear` and the cwd repo always pass; a bound session is refused with the `/autopilot off` message in every form, an unbound one (and another session's binding) is not; no resolvable record is not a refusal; docs guard that `repo/SKILL.md` no longer lists `/autopilot`, `/drive`, `/task` as cwd-only and uses the glossary terms.
+- `tests/repos.bats`: soft switch matrix (profile same/other/unknown x account same/other/unknown): only same+same switches; the refusal text carries the exact `cd <path> && ccx --anchor <anchor>` and anchor rule (uppercase, spaces, over 32 characters); `-`/`--clear` and the cwd repo always pass while unbound; a bound session is refused with the `/autopilot off` message in every form, an unbound one (and another session's binding) is not; no resolvable record is not a refusal; docs guard that `repo/SKILL.md` no longer lists `/autopilot`, `/drive`, `/task` as cwd-only and uses the glossary terms.
 - `tests/autopilot_state.bats` (temp `CCXP_PROFILE_DIR`, session record, registry fixture as `tests/repos.bats`, temp git repos with an origin):
   - target resolution: `active_repo` registered gives that clone; empty gives cwd; unknown, ambiguous, gone-folder give cwd plus a reason; the pointer file is ignored.
   - `on` writes the binding (slug and path); later calls from another cwd use the bound repo; all reads and writes are under `<profile>/ccxp-autopilot/<owner>--<repo>/` and nothing under any clone's `dev/`; no-origin repos use the `local-` key.
