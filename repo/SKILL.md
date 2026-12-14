@@ -40,8 +40,8 @@ The pointer is one absolute path in `<profile dir>/state/ccxp-active-repo` (mode
 - `switch` into any repo but the cwd repo runs two read-only checks (no network), each printing `same|other|unknown`:
   - `agent-pairing/scripts/repo-profile.sh <path>` compares `CLAUDE_CONFIG_DIR`.
   - `agent-pairing/scripts/repo-account.sh <path>` compares `GH_CONFIG_DIR` (one gh config dir per account; rule in `_repos/gh-config.sh`).
-- Only same + same switches. Anything else exits 7 with `soft switch refused: <name> uses a different CLAUDE_CONFIG_DIR or GitHub account (profile: <x>, gh account: <y>); open it yourself: cd <path> && ccx --anchor <anchor>`.
-- `<anchor>` is the repo folder name lowercased, characters outside `[a-z0-9-]` turned into `-`, at most 32 (the `ccx --anchor` name rule, `setup-ccx`). Different gh directories may still be one login; that is refused too (safe side). An `.envrc` the parser cannot read (`source_env`, `eval` and the like) is `unknown`; `GH_TOKEN` is not looked at. No member-repo or `dev/HUB.md` check exists.
+- Only same + same switches. Anything else exits 7 with `soft switch refused: … (profile: <x>, gh account: <y>); the new session is reachable on the bus as <profile>/<anchor>; open it yourself: cd <path> && ccx --anchor <anchor>`.
+- `<anchor>` is the repo folder name lowercased, characters outside `[a-z0-9-]` turned into `-`, at most 32 (the `ccx --anchor` name rule, `setup-ccx`). Different gh directories may still be one login; that is refused too (safe side). An `.envrc` the parser cannot read (`source_env`, `eval` and the like) is `unknown`; `GH_TOKEN` is not looked at. No member-repo or `dev/HUB.md` check.
 - The cwd repo, `-`, `--clear`, `--reset` and a bare `switch` cross nothing and always work. Tests override the checks with `CCXP_REPO_PROFILE_SH` and `CCXP_REPO_ACCOUNT_SH`.
 
 ## Workflow: `active`
