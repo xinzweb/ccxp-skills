@@ -201,8 +201,9 @@ function bus_init_tree() {
 
 function bus_pid_alive() { [[ "${1:-}" =~ ^[0-9]+$ ]] && kill -0 "$1" 2>/dev/null; }
 
-# Start time of a process (ps lstart, whitespace squeezed), as _session/session.sh's session_pid_start: tells a reused pid from the session's own.
-function bus_pid_start() { ps -o lstart= -p "$1" 2>/dev/null | sed -e 's/^ *//' -e 's/ *$//' -e 's/  */ /g'; }
+# Start time of a process (ps lstart, whitespace squeezed; in UTC and the C locale, so a caller with another TZ reads the value the session recorded):
+# tells a reused pid from the session's own.
+function bus_pid_start() { TZ=UTC LC_ALL=C ps -o lstart= -p "$1" 2>/dev/null | sed -e 's/^ *//' -e 's/ *$//' -e 's/  */ /g'; }
 
 # bus_pid_live <pid> [recorded start]: alive, and when a start time was recorded it still matches (a reused pid is a dead session).
 function bus_pid_live() {
@@ -662,7 +663,10 @@ function bus_cmd_name() {
   bus_valid_name "$new" || { echo "bus: the name must be 1-32 chars of a-z 0-9 - (never an email or account name)" >&2; return 2; }
   [[ -f "$cfg" ]] || { echo "bus: not configured for this profile (run: bus.sh init --name $new)" >&2; return 3; }
   old="$(jq -r '.name // empty' "$cfg" 2>/dev/null)"; label="$(jq -r '.label // empty' "$cfg" 2>/dev/null)"
-  [[ "$old" != "$new" ]] || { echo "bus: profile is already '$new'"; return 0; }
+  if [[ "$old" == "$new" ]]; then
+    [[ -z "$(bus_cfg_auto)" ]] || bus_write_cfg "$cfg" "" "" clear # naming the profile is the owner's act, also when the name stays
+    echo "bus: profile is already '$new'"; return 0
+  fi
   if clash="$(bus_name_clash "$new")"; then
     echo "bus: name '$new' is already used by another profile ($clash/ccxp-bus/config.json); pick a different name" >&2
     return 7
