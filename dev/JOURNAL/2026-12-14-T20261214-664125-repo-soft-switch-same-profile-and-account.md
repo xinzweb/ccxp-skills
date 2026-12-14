@@ -90,6 +90,7 @@ scheduled: 2026-12-14
 - The glossary section `## Repos & sessions` already existed (added with the parent task); this part only reworded its "Planned" note.
 - Quality probe: 14 files, no new shellcheck findings in the new files.
 - Quality regression (shellcheck_error,shellcheck_warning,shellcheck_info,max_fn_lines,file_loc): the probe scores whole touched files; `hud/scripts/hud-lib.sh` (SC2066, SC2010, SC2086, SC2016) and `tests/test_helper.bash` (SC2016) carry findings that predate this change, and `_repos/repos.sh` grew by the new gate functions; `_repos/gh-config.sh` and `repo-account.sh` are shellcheck clean.
+- Review round 1 (independent agent) fixed before merge: the printed `cd <path>` is shell-quoted (`printf %q`); an `.envrc` the parse cannot read (`export A=1 GH_CONFIG_DIR=x`, `source_env`, `dotenv`, `eval`) is `unknown`, so the gate fails closed; tests now run the real `repo-profile.sh` and `repo-account.sh` through the default path.
 - Follow-ups: none filed; parts B to E of T20261213-371253 continue.
 
 ## Skills invoked
