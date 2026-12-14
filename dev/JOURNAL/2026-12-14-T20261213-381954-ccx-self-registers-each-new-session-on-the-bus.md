@@ -138,7 +138,7 @@ Checkboxes tick as each is verified; all in `bats`, temp profile folders, `CCXP_
 - [x] A session without the marker on a fresh profile stays inert; an `init`ed profile behaves as before, marker or not: `tests/bus_autoreg.bats` "marker unset" (two cases), "only CCXP_VIA_CCX=1 counts".
 - [x] Opt-out (`init --off`, `CCXP_BUS_AUTO=0`) works; a failure (unsafe tree, name clash, no `jq`, held lock) never fails the hook: `tests/bus_autoreg.bats` "CCXP_BUS_AUTO=0 and init --off", "jq missing, an unsafe bus tree and a held lock".
 - [x] Docs updated: `bus/SKILL.md` (section 5), `_bus/README.md` (table, config, self-registration), `dev/docs/cross-account-bus-spec.md` ("Self-registration"). `glossary.md` untouched.
-- [ ] The `/repo` refusal line `then reachable as <profile>/<name>` and its `tests/repos.bats` case: the refusal itself (T20261214-664125, part of T20261213-371253, another job) is not on `main` yet, so there is nothing to extend; follow-up filed instead (see Closed).
+- [ ] The `/repo` refusal line `then reachable as <profile>/<name>` and its `tests/repos.bats` case: left to follow-up T20261214-240060 (the refusal landed on `main` during review and its file is being reshaped by T20261213-371253's sub-tasks; see Closed).
 
 ## Not in scope
 
@@ -152,7 +152,7 @@ Checkboxes tick as each is verified; all in `bats`, temp profile folders, `CCXP_
 - Met: every Done criterion except the `/repo` refusal line; verified by `bats tests/bus_autoreg.bats` (23 cases), the extended `tests/bus_hooks.bats` and `tests/bus_names.bats`, and the unchanged existing bus suites (113 cases green), shellcheck clean.
 - External, not verified here: the end-to-end start of a real `ccx` session. The launcher side (`CCXP_VIA_CCX=1`) is merged in the pointer repo (PR #868); `~/.local/bin/ccx` still needs the owner's reinstall, after which `bus.sh whoami` and `bus.sh peers` in a fresh `ccx` session confirm it.
 - Known limit (review finding, documented in the spec): `CCXP_VIA_CCX=1` is inherited, so a `claude` child process of a ccx session also self-registers; a launcher pid in the marker would close it, the owner chose the plain `1`.
-- Not done: the `/repo` refusal line; the refusal (T20261214-664125) is not on `main`. Follow-up filed: **T20261214-240060**, staged next iteration.
+- Not done: the `/repo` refusal line. The refusal (T20261214-664125) landed on `main` while this PR was in review, and `_repos/repos.sh` and `tests/repos.bats` are being reshaped by T20261213-371253's sub-tasks, so the one-line extension is filed as **T20261214-240060** instead of colliding with them.
 - Quality regression (file_loc): `_bus/bus.sh` grows by about 125 lines (auto-init, dead-session drop, `peers`, `init --off`); the bus is one script by design, no split attempted in this change.
 
 ## Skills invoked

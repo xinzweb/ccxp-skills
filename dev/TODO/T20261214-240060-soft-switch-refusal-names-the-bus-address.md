@@ -2,8 +2,7 @@
 status: Open
 scheduled: 2026-12-14
 estimation: 1
-depends_on: [T20261214-664125]
-source: follow-up of T20261213-381954 (the /repo refusal line could not be extended: the refusal is not on main yet)
+source: follow-up of T20261213-381954 (the /repo refusal line was left alone: the refusal landed on main while that task was in review, and the file is in flux under T20261213-371253)
 related: [T20261213-381954, T20261214-664125, T20261213-371253]
 type: feature
 description: The refused soft switch also says the new ccx session will be reachable as <profile>/<name> on the bus
@@ -14,12 +13,12 @@ description: The refused soft switch also says the new ccx session will be reach
 ## TLDR
 
 - **Type**: feature
-- **Problem**: T20261213-381954 made every ccx session reachable as `<profile>/<anchor>`, but the refused soft switch of `/repo` (T20261214-664125) only prints `cd <path> && ccx --anchor <anchor>`.
-- **Solution**: once that refusal is on `main`, append `then reachable as <profile>/<anchor>` to the line, and add the case to `tests/repos.bats`.
+- **Problem**: T20261213-381954 made every ccx session reachable as `<profile>/<anchor>`, but the refused soft switch of `/repo` (`repos-soft-switch-gate`, `_repos/repos.sh`) only prints `cd <path> && ccx --anchor <anchor>`.
+- **Solution**: add `then reachable as <profile>/<anchor>` to that message and a case to `tests/repos.bats`.
 
 ## Problem
 
-- The refusal message is specified in T20261214-664125 and is not on `main` (`grep "soft switch refused"` finds only task files), so T20261213-381954 could not extend it.
+- The refusal is on `main` (T20261214-664125, `_repos/repos.sh` `repos-soft-switch-gate`); T20261213-381954 left it alone because the line is still being reshaped by the sub-tasks of T20261213-371253 and `tests/repos.bats` ("refusal prints cd <path> && ccx --anchor <anchor>") reads the anchor from the end of the output, so the clause must go before `; open it yourself` or that test must change.
 - The profile part is the target repo's profile name, which the refusing session does not know when the target uses another `CLAUDE_CONFIG_DIR`; the line can only say `<profile>/<anchor>` generically unless the bus registry or the profile scan names it.
 
 ## Solution
