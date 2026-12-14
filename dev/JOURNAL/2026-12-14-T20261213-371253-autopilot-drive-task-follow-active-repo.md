@@ -1,13 +1,12 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: Owner chat 2026-12-13, decisions d100000031, d100000033 and d100000034 (repo:ccxp-skills; d100000034 supersedes d100000032)
 description: /autopilot, /drive and /task follow the session's active repo; soft switch only within one profile and account, refused while an autopilot binding exists; autopilot state keyed by repo slug
 related: T20261209-117117
-depends_on: [T20261214-664125, T20261214-213302, T20261214-220182, T20261214-100864, T20261214-565295]
 type: feature
-claimed_by: cc1-9f320372:079adf5b6dc200b9
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-12-14
 ---
 
@@ -173,3 +172,30 @@ scheduled: 2026-12-14
 ## Queue position
 
 - Staged at the back of `queue.md`, no `/task top`. Move it up at the next IPM if the owner switches repos daily; phase 1 alone fixes the reported surprise.
+
+## Closed (2026-12-14)
+
+- Shipped in five parts, each through its own task, claim PR and reviewed implementation PR (all merged to `main`; no tag, release or version bump):
+  - A: soft switch, `repo-account.sh`, shared gh resolver, glossary: T20261214-664125.
+  - B: autopilot binding, target resolution, switch refusal, `off`/stale/`resume`: T20261214-213302 (PR #414).
+  - C: state, config and history keyed by repo slug, migration, HUD and `overdue`: T20261214-220182 (PR #417).
+  - D: `/task` verbs and the HUD follow the active repo through one resolver: T20261214-100864 (PR #419).
+  - E: `/drive` follows the active repo; `_taskid` helpers take `--repo`: T20261214-565295 (PR #421).
+- Defaults used for the open questions (the owner may veto; each part applied them):
+  - Two sessions on one repo share one state; no owner-session refusal.
+  - No session record resolves: the cwd repo only (the profile pointer file of another session never moves a session).
+  - No `.envrc` chain (`repo-profile.sh` prints `unknown`): the soft switch stays refused.
+  - `off` for a stale run in a repo the soft switch refuses: the limit is accepted; `off` works for the session's own binding and the resolved repo.
+  - Stored `active_repo` lookup: exact folder-name match, preferring the additive `active_repo_path`; a vanished folder falls back to the cwd repo with a reason.
+  - `/autopilot resume` in a new session binds like `on`; a stale `on` run is adopted once `next_wake_at` has passed (`already-on` before that).
+- Choices made while implementing:
+  - Part C: a legacy `on`/`paused` state is migrated as `off`; the data-dir key is lower case, drops the host and credentials, keeps subgroups, and maps `/` to `--`; a repo with no origin uses `local-<folder>-<cksum of the physical path>`.
+  - Part D: the cwd repo is read from its working tree as before; only another repo is read at `origin/<default>` (a `git archive` snapshot under `$TMPDIR`, owner-checked, pruned after a week). Writes in another repo use their own worktree, one per run. The HUD reads the session record with one file read.
+  - Part E: the `_taskid` helpers default to the cwd repo, not the active one (callers that `cd` into a repo rely on it); `--repo active` is explicit and `preflight.sh` does the lookup itself. Another clone of the session's own repo (same origin, alias-aware host) counts as "here", so a fresh clone and `/autopilot`'s dispatch clone need no flag. Another session's claim on a task in the active repo is `held`; `DRIVE_STRICT_CLONE=1` skips the lookup.
+- Limits left: a hook payload without `session_id` shows no switched repo in the HUD; the HUD compares paths itself, so a same-origin clone still shows the switched marker; `repo=<path>` is not quoted for a path with spaces; a session with no `.envrc` chain cannot soft-switch.
+- Release note (for the owner, nothing cut here): MINOR; behaviour changes only for a session that has used `/repo switch`; the migration unit `migrate/migrations/7.13.0-autopilot-data-by-slug.sh` copies `dev/.autopilot-*` into `<profile>/ccxp-autopilot/<owner>--<repo>/` once (a stale `on`/`paused` run comes over as `off`).
+- Quality regression: none for the closing PR (docs only); the parts recorded theirs in their own entries (`max_fn_lines` in part D).
+
+## Skills invoked
+
+- `/drive` (this run, every part), `/tdd`, `/address-pr` (every claim and implementation PR), independent read-only review before each merge.
