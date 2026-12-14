@@ -32,7 +32,7 @@ One cell: `<strip> │ <bar> <pct>% │ reset <clock time> <tz abbrev>`. Three s
   - Colour is the zone tone (next section), taken from the function, never re-derived from the drawn cells (cell rounding can put the fill and the tick in the same cell).
 - **Reset** (right, "keep the right section"): clock time with the timezone abbreviation as today (`reset 05:00 CST`). Owner decisions d166 and d167 stand: no `5h` or `5-hour limit` label, no API-equivalent cost. Decided: "3: clock time only", no countdown.
 - **Colour scope** (default, not asked): the bar fill, the percent, the `runs out in` text and the `▲` marker carry the zone tone. The strip is dim and the reset time uses the default text colour.
-- **Where `runs out in` shows**: the `/hud details` SESSION rows only (5-hour and weekly) and the no-5-hour-window text fallback. The band layout above has no slot for it: in the band the red bar, red percent and `▲` carry the warning. Decided here so the four band forms need no extra width for it.
+- **Where `runs out in` shows**: the `/hud details` SESSION rows only (5-hour and weekly) and the no-5-hour-window text fallback. The five-part band layout above has no slot for it (the text fallback in the band is the exception, it keeps today's form): in the band the red bar, red percent and `▲` carry the warning. Decided here so the four band forms need no extra width for it.
 
 ### Zone rule: one three-tone function, used everywhere
 
@@ -84,9 +84,9 @@ Colour off (NO_COLOR): the same lines with the fill swapped, for the red and amb
 - Owner: "4: ok" (the weekly window in a `/hud details` row plus a `▲` marker in the band when it runs out first).
 - The 7-day window gets its own `/hud details` SESSION row, e.g. `week 66% left · reset 2026-12-17 13:55 CST`, with `runs out in 38h` when red; the `week` label is a default, since the 5-hour cell carries no label (d166, d167).
 - Band marker `▲`, coloured by `usageTone(...)` of the 7-day window (`windowSec` = 7 days, same function, same guards): shown when the 7-day tone is worse than the 5-hour tone (red over amber over green), or both are red and the 7-day runout comes first (`firstToRunOut` ordering). Placed after the reset time, kept in every band form that still shows the cell.
-- No 5-hour window reported (the engine can drop one window on its own): the cell falls back to today's text form for the 7-day window (`66% left · reset ...`, no strip or bar), coloured by the same rule.
+- No 5-hour window reported (the engine can drop one window on its own): the cell falls back to today's text form for the 7-day window (`66% left · runs out in 38h · reset ...`, no strip or bar), coloured by the same rule.
 - A 5-hour window with no `resets_at`: the strip, tick and reset time cannot be placed, so the cell uses the same text form as the no-5-hour fallback without the reset part (`66% left`), tone from `usageTone` (green, red at 0% left). Covered by a test.
-- `▲` needs a 5-hour window with a `resets_at` to compare against: in either fallback form (no 5-hour window, or no `resets_at`) the cell already carries the weekly or the bare reading and `▲` is not drawn. The text fallback has two forms (with and without the reset part) that step through ladder indices 0-3 by dropping the reset part, then the `runs out in` part never shows in the band, then the pct only, then the drop.
+- `▲` needs a 5-hour window with a `resets_at` to compare against: in either fallback form (no 5-hour window, or no `resets_at`) the cell already carries the weekly or the bare reading and `▲` is not drawn. The text fallback keeps today's form and today's narrowing (`rateSegs` with its existing variants, `runs out in` included when red, so the band text fallback is the one band form that can show it); the third `step:rate` simply maps to the narrowest existing variant (`fitRow` clamps the variant index).
 
 ### Data: a snapshot log
 
