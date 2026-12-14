@@ -40,6 +40,8 @@ source skill / phase / doc.
 
 ## Repos & sessions
 
+Planned: these terms describe what T20261213-371253 implements; until it lands, `repo/SKILL.md` still states the old rule.
+
 - **active repo** — the repo this session's `/autopilot`, `/drive` and `/task` act on: the session record's `active_repo` set by a soft switch, else the cwd repo (`/repo`, `_session/session.sh active-repo`).
 - **autopilot binding** — the target repo's slug and clone path stored in the session record from `/autopilot on` until `/autopilot off`, which keeps every autopilot call and wake on that repo and makes `/repo switch` refuse (`/autopilot`, `/repo`).
 - **hard switch** — *(deferred)* opening another repo in a new ccx session (`cd <path> && ccx --anchor <anchor>` in a new tmux window) instead of re-pointing this one; today only printed by a refused soft switch (`/repo`).

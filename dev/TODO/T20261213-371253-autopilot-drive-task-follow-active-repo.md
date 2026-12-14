@@ -54,7 +54,7 @@ type: feature
   - Implementation: move the two resolvers out of `hud-lib.sh` into one sourceable file under `_repos/` that the HUD and `repo-account.sh` both source (one home for the rule, `dev/guidelines.md` Multi-repo).
 - `other` or `unknown` on either check: refused, nothing written (neither the pointer file nor `active_repo`), exit non-zero, and the message prints the exact command to run in a new tmux window (owner uses tmux in iTerm2, d86):
   - `soft switch refused: <name> uses a different CLAUDE_CONFIG_DIR or GitHub account (profile: <same|other|unknown>, gh account: <same|other|unknown>); open it yourself: cd <path> && ccx --anchor <anchor>`
-  - `<anchor>` is the repo folder name lowercased with characters outside `[a-z0-9-]` turned into `-`, at most 32 (the `ccx --anchor` rule, commit 294e3de).
+  - `<anchor>` is the repo folder name lowercased with characters outside `[a-z0-9-]` turned into `-`, at most 32 (the `ccx --anchor` plugin-name rule, as in the `setup-ccx` skill).
 - Deferred, not in this task: `/repo open` (a **hard switch** that launches ccx in a new tmux session), and the owner's idea that ccx sessions register themselves on the bus (a separate task, filed by another job). Possible follow-ups only.
 
 **2. The switch is refused while this session has an autopilot binding.**
@@ -95,9 +95,9 @@ type: feature
 
 - Reads (`/task list`, `/task next`, `todo-next.sh --skip-gated|--check`) come from `origin/<default>` of the active repo (`git show` / `git archive`, as `todo-hub.sh` already does), never from its working tree, which may hold another session's uncommitted edits. A rate-limited detached `git fetch origin <default>` is allowed (the HUD already does this); nothing else touches that clone.
 - Writes (`/task stage|top|bottom|sweep|claim|release|new|migrate`): `top` and `bottom` run in their own worktree or clone like `/task stage` (self-isolation, `task/verbs/stage.md`), in the active repo; the queue edit, claim and PR happen there. Claims key on the worktree path, so `claim status` looks in the active repo's worktrees.
-- Source of the active repo: the session record (name to path as in Phase 1), never the profile-wide pointer file (the reason the docs forbid following it today). Read-only verbs use the same resolver, so the HUD, `/task list` and `/task stage` cannot disagree. What the fallback is when no session record resolves is open question 2 (provisional until decided).
+- Source of the active repo: the session record (name to path as in Phase 1), never the profile-wide pointer file (the reason the docs forbid following it today). Read-only verbs use the same resolver, so the HUD, `/task list` and `/task stage` cannot disagree. The HUD's repo source (`hud-data.sh` reads `active-get`, the profile pointer today) moves to the same record-first resolver. What the fallback is when no session record resolves is an open question (undecided; Phase 1 meanwhile uses the cwd repo).
 - The cwd repo's `CLAUDE.md` and `dev/guidelines.md` are what the session loaded: before the first write in the active repo, read that repo's own.
-- No per-verb profile check: the soft switch already guaranteed the same `CLAUDE_CONFIG_DIR` and GitHub account (d98 ownership of repos is handled by that refusal). The rule text changes: "Mutating work stays in the launch repo" (`dev/guidelines.md:99`, `repo-conventions/templates/guidelines.md:101`, `repo/SKILL.md:57`) becomes "in the cwd repo or the active repo, always in a worktree or ephemeral clone, never in another live session's working tree"; `agent-pairing/assets/ccxp-agent.md:112` ("never for a job that writes") changes with it.
+- No per-verb profile check: the soft switch already guaranteed the same `CLAUDE_CONFIG_DIR` and GitHub account (d98 ownership of repos is handled by that refusal). The rule text changes: "Mutating work stays in the launch repo" (`dev/guidelines.md:99`, `repo-conventions/templates/guidelines.md:101`; `repo/SKILL.md:57` says it in other words) becomes "in the cwd repo or the active repo, always in a worktree or ephemeral clone, never in another live session's working tree"; `agent-pairing/assets/ccxp-agent.md:112` ("never for a job that writes") changes with it.
 
 ### Phase 3: `/drive` follows the active repo
 
@@ -114,7 +114,11 @@ type: feature
 ### Open questions for the owner
 
 - **Two sessions on one repo.** The slug key makes them share one `state.json`, `config.json` and history. The busy marks and the task claim (peer mode) arbitrate, best-effort, as for two sessions in one clone today. Add the owning session id to the state and refuse `on` when it names another live session?
-- **Source when no session record resolves** (no registry, no jq): fall back to the profile pointer file for `/task` and `/drive`, or to the cwd repo only?
+- **Source when no session record resolves** (no registry, no jq): fall back to the profile pointer file for `/task` and `/drive`, or to the cwd repo only? The cwd-only answer keeps `/task`, the HUD and `/autopilot on` in agreement.
+- **No `.envrc` chain** (`repo-profile.sh` prints `unknown`): the gh check treats no `GH_CONFIG_DIR` as the default (`same`) but the profile check refuses `unknown`, so a repo with no `.envrc` can never be soft-switched to. Intended, or mirror the gh rule?
+- **`off` for a stale run in a repo the soft switch refuses** (same state folder, other account): allow `/autopilot off <repo>` with an explicit repo, or accept the limit and soften "always works"?
+- **Stored `active_repo` name resolution** may match by prefix or substring: require an exact match for this lookup (or make `active_repo_path` mandatory) so a vanished folder falls back to cwd instead of binding the wrong repo?
+- **`/autopilot resume` in a new session**: does it bind like `on`? Proposed: yes.
 
 ## Acceptance criteria
 
