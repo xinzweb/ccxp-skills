@@ -263,7 +263,8 @@ function bus_profile_id() { local c; [[ -n "${CCXP_PROFILE_DIR:-}" ]] || return 
 function bus_entry_alive() {
   local root="$1" n="$2" pid wp ps
   pid="$(jq -r --arg n "$n" '.[$n].pid // empty' "$root/agents.json" 2>/dev/null)"
-  bus_pid_alive "$pid" && return 0
+  ps="$(jq -r --arg n "$n" '.[$n].pid_start // empty' "$root/agents.json" 2>/dev/null)"
+  bus_pid_live "$pid" "$ps" && return 0
   while IFS=$'\t' read -r pid ps; do [[ "$ps" != - ]] || ps=""; bus_pid_live "$pid" "$ps" && return 0; done < <(jq -r --arg n "$n" '(.[$n].sessions // {}) | .[] | select(.pid) | "\(.pid)\t\(.pid_start // "-")"' "$root/agents.json" 2>/dev/null)
   wp="$(cat "$root/watch/$n.pid" 2>/dev/null)"
   bus_pid_alive "$wp"
@@ -271,7 +272,7 @@ function bus_entry_alive() {
 
 # bus_claim <root> <name> <session> <pid> -> 0 = this session owns <name> (entry written), 1 = another live session does.
 function bus_claim() {
-  local root="$1" n="$2" sess="$3" pid="$4" lock="$1/lock/agents.lock" cur curpid tmp label pfid
+  local root="$1" n="$2" sess="$3" pid="$4" lock="$1/lock/agents.lock" cur curpid tmp label pfid pstart
   bus_init_tree "$root" || return 2
   lock_acquire "$lock" "${BUS_LOCK_MAX_AGE:-10}" 100 0.01 || return 2
   [[ -f "$root/agents.json" ]] || ( umask 077; printf '{}\n' > "$root/agents.json" )
@@ -282,10 +283,10 @@ function bus_claim() {
     lock_release "$lock"; return 1
   fi
   label="$(bus_cfg_get .label | jq -r '. // empty' 2>/dev/null)"; [[ -n "$label" ]] || label="$n"
-  pfid="$(bus_profile_id)"
+  pfid="$(bus_profile_id)"; pstart="$(bus_pid_start "${pid:-0}")"
   tmp="$(umask 077; mktemp "$root/lock/agents.XXXXXX")" || { lock_release "$lock"; return 2; }
-  if jq --arg n "$n" --arg s "$sess" --argjson p "${pid:-0}" --arg now "$(bus_iso)" --arg l "$label" --arg pf "$pfid" \
-      '.[$n] = ((.[$n] // {registered_at: $now}) + {label: $l, last_seen: $now, pid: $p, session: $s} + (if $pf != "" then {profile_id: $pf} else {} end))' \
+  if jq --arg n "$n" --arg s "$sess" --argjson p "${pid:-0}" --arg now "$(bus_iso)" --arg l "$label" --arg pf "$pfid" --arg ps "$pstart" \
+      '.[$n] = ((.[$n] // {registered_at: $now}) + {label: $l, last_seen: $now, pid: $p, session: $s} + (if $pf != "" then {profile_id: $pf} else {} end) + (if $ps != "" then {pid_start: $ps} else {} end))' \
       "$root/agents.json" > "$tmp" 2>/dev/null; then
     chmod 600 "$tmp"; mv -f "$tmp" "$root/agents.json"
   else rm -f "$tmp"; fi
@@ -381,7 +382,7 @@ function bus_claim_session() {
   pfid="$(bus_profile_id)"; pstart="$(bus_pid_start "${pid:-0}")"
   tmp="$(umask 077; mktemp "$root/lock/agents.XXXXXX")" || { lock_release "$lock"; return 2; }
   if jq --arg n "$n" --arg s "$sess" --argjson p "${pid:-0}" --arg now "$(bus_iso)" --arg l "$label" --arg pf "$pfid" --arg slug "$slug" --arg st "$started" --arg ps "$pstart" \
-      '.[$n] = ((.[$n] // {registered_at: $now}) + {label: $l, last_seen: $now, pid: $p, session: $s} + (if $pf != "" then {profile_id: $pf} else {} end))
+      '.[$n] = ((.[$n] // {registered_at: $now}) + {label: $l, last_seen: $now, pid: $p, session: $s} + (if $pf != "" then {profile_id: $pf} else {} end) + (if $ps != "" then {pid_start: $ps} else {} end))
        | .[$n].sessions = ((.[$n].sessions // {}) + {($slug): (((.[$n].sessions // {})[$slug] // {registered_at: $now}) + {session: $s, pid: $p, last_seen: $now}
            + (if $st != "" then {started_at: $st} else {} end) + (if $ps != "" then {pid_start: $ps} else {} end))})' \
       "$root/agents.json" > "$tmp" 2>/dev/null; then
@@ -671,7 +672,7 @@ function bus_cmd_name() {
     if [[ "$rc" -eq 7 ]]; then echo "bus: '$new' is registered by another live profile; nothing changed" >&2; return 7; fi
     [[ "$rc" -eq 0 ]] || { echo "bus: could not update the registry (lock or write error); nothing changed" >&2; return "$rc"; }
   fi
-  bus_write_cfg "$cfg" "$new" "$label" || { echo "bus: the registry moved but the config write failed; re-run: bus.sh name $new" >&2; return 1; }
+  bus_write_cfg "$cfg" "$new" "$label" clear || { echo "bus: the registry moved but the config write failed; re-run: bus.sh name $new" >&2; return 1; }
   echo "bus: profile renamed '${old:-?}' -> '$new'; sessions already running keep the old name until they restart"
 }
 
