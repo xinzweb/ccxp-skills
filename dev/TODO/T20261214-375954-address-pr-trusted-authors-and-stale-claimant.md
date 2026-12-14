@@ -1,9 +1,12 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: cross-account bus note from the owner's work-profile session, 2026-12-14 (decision d243); owner answer in the job-1124 chat
 type: feature
 description: /address-pr admits per-repo trusted PR authors (e.g. app bots) and claim-takeover PRs for a reclaimable claimant
+claimed_by: cc1-9f320372:d1c30ca760eb1810
+claimed_role: interactive
+scheduled: 2026-12-14
 ---
 
 # T20261214-375954: /address-pr trusted authors and a narrow stale-claimant exception
