@@ -107,3 +107,4 @@ reprioritize.
 - [T20261214-565295](T20261214-565295-drive-follows-active-repo.md): /drive follows the active repo
 - [T20261213-371253](T20261213-371253-autopilot-drive-task-follow-active-repo.md): /autopilot, /drive and /task follow the active repo (/repo switch refused while autopilot is on)
 - [T20261213-381954](T20261213-381954-ccx-self-registers-each-new-session-on-the-bus.md): ccx self-registers each new session on the bus
+- [T20261214-795038](T20261214-795038-hud-usage-strip-pace-bar.md): HUD usage indicator: 5-hour used-level strip, %left bar with pace tick, reset time
