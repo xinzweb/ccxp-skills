@@ -1,9 +1,12 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: Owner chat 2026-12-14 (job 1118)
 related: T20261124-168446, T20261124-140678
 description: HUD usage indicator - 5-hour used-level strip, %left bar with pace tick, reset time
+claimed_by: cc1-9f320372:b73134a9b959d356
+claimed_role: interactive
+scheduled: 2026-12-14
 ---
 
 # T20261214-795038: HUD usage indicator: 5-hour used-level strip, %left bar with pace tick, reset time
