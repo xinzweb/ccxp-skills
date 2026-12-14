@@ -144,3 +144,11 @@ _ap() { AUTOPILOT_TARGET_ROOT="$1" bash "$AP" "${@:2}"; }
   grep -q 'ccxp-autopilot/<owner>--<repo>' "$REPO_ROOT/hud/README.md"
   ! grep -q 'dev/.autopilot-state.json' "$REPO_ROOT/autopilot/SKILL.md"
 }
+
+@test "with only AUTOPILOT_STATE_FILE set, config-set stays beside it and never reaches the profile data dir" {
+  export CLAUDE_CONFIG_DIR="$BATS_TEST_TMPDIR/profile2"; mkdir -p "$CLAUDE_CONFIG_DIR"
+  export AUTOPILOT_STATE_FILE="$BATS_TEST_TMPDIR/st/state.json"; mkdir -p "$BATS_TEST_TMPDIR/st"
+  unset AUTOPILOT_CONFIG_FILE
+  run bash "$REPO_ROOT/autopilot/scripts/autopilot-state.sh" config-set max_dop 3
+  [ -z "$(find "$CLAUDE_CONFIG_DIR" -name config.json 2>/dev/null)" ]
+}

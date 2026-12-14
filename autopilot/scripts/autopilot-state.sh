@@ -194,7 +194,11 @@ ap-repo-root() { printf '%s' "${AUTOPILOT_REPO_ROOT:-$(_ap_root)}"; }
 # With AUTOPILOT_STATE_FILE set (tests) the history sits next to it under its legacy name, as before.
 ap-data() { printf '%s' "${AP_DATA:-$(ap-data-dir "$(_ap_root)")}"; }
 ap-state-file() { printf '%s' "${AUTOPILOT_STATE_FILE:-$(ap-data)/state.json}"; }
-ap-config-file() { printf '%s' "${AUTOPILOT_CONFIG_FILE:-$(ap-data)/config.json}"; }
+ap-config-file() {
+  if [ -n "${AUTOPILOT_CONFIG_FILE:-}" ]; then printf '%s' "$AUTOPILOT_CONFIG_FILE"
+  elif [ -n "${AUTOPILOT_STATE_FILE:-}" ]; then printf '%s/.autopilot-config.json' "$(dirname "$AUTOPILOT_STATE_FILE")"
+  else printf '%s/config.json' "$(ap-data)"; fi
+}
 ap-history-file() {
   if [ -n "${AUTOPILOT_HISTORY_FILE:-}" ]; then printf '%s' "$AUTOPILOT_HISTORY_FILE"
   elif [ -n "${AUTOPILOT_STATE_FILE:-}" ]; then printf '%s/.autopilot-history.jsonl' "$(dirname "$AUTOPILOT_STATE_FILE")"
@@ -1530,8 +1534,10 @@ autopilot-state() {
   local AP_SHOW_REASON=""
   case "$cmd" in start|resume|target) AP_SHOW_REASON=1 ;; esac
   # one target repo per command (see the top of the file)
-  local AP_TARGET AP_DATA; AP_TARGET=$(ap-target-root); AP_DATA=$(ap-data-dir "$AP_TARGET" 2>/dev/null || true)
-  case "$cmd" in start|resume|record|busy|hold-add|set-clone|config-set|config-reset)
+  local AP_TARGET AP_DATA=""; AP_TARGET=$(ap-target-root)
+  # a caller that names both the state and the history file (the HUD's stats) needs no data directory
+  if [ -z "${AUTOPILOT_STATE_FILE:-}" ] || [ -z "${AUTOPILOT_HISTORY_FILE:-}" ]; then AP_DATA=$(ap-data-dir "$AP_TARGET" 2>/dev/null || true); fi
+  case "$cmd" in start|resume|pause|record|busy|hold-add|set-clone|config-set|config-reset|cap|delay|wake|release|notify|prune)
     if [ -z "$AP_DATA" ] && [ -z "${AUTOPILOT_STATE_FILE:-}" ]; then echo "autopilot: no data directory (no profile dir or no repo)" >&2; return 1; fi ;;
   esac
   case "$cmd" in

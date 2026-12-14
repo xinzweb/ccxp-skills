@@ -250,7 +250,7 @@ sl-iso-to-epoch() {
 # `urgent` (they alone count against the routine limit), equal to busy_slots without a `slots` object; next_wake_epoch: next_wake_at as epoch seconds, empty when absent or unparseable;
 # busy: 1 while a cycle is marked running (busy_since set and under 3 h old, else
 # empty); current_task: the task id that cycle drives, only when busy, else empty)
-# when /autopilot's dev/.autopilot-state.json (schema 2) has status "on" or
+# when /autopilot's state.json in its data directory (schema 2) has status "on" or
 # "paused", else nothing (off, a legacy pre-redesign file, missing or malformed:
 # the band then shows AP off). prefix: [p] paused (clock frozen at paused_at),
 # [b] on but backing off (last_outcome == "stuck"), [i] on and idle or capped
@@ -648,7 +648,7 @@ sl-queue-materialize() {
 #             waiting on deps by itself; a task can be in a bucket and in needs.
 #   apholds   (extra, not a bucket) = the number of keys of the state file's `.holds` object (task id -> hold),
 #             counted whatever the autopilot status; no task text is read. Absent file/key or a non-object is 0.
-# autopilot state (dev/.autopilot-state.json) is read only while status is on|paused, for its
+# autopilot state (state.json in its data directory) is read only while status is on|paused, for its
 # dispatch clone path (so the clone's own claims count as this clone's).
 # A queue line whose task file is missing has no hints and counts as ready.
 sl-queue-json() {

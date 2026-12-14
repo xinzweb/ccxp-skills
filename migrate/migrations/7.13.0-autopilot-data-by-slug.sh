@@ -121,17 +121,17 @@ function ma_apply_group() {
   while IFS=$'\t' read -r verb what a b; do
     case "$verb" in
       copy)
-        { ( umask 077; cp "$a" "$b.tmp.$$" ) && chmod 600 "$b.tmp.$$" && mv "$b.tmp.$$" "$b" && copied+=("$b"); } || { echo "copy failed: $a" >&2; rc=1; } ;;
+        { ( umask 077; cp "$a" "$b.tmp.$$" ) && chmod 600 "$b.tmp.$$" && mv "$b.tmp.$$" "$b" && copied+=("$b"); } || { echo "copy failed: $a" >&2; rc=1; rm -f "$b.tmp.$$"; } ;;
       copyoff)
         { ( umask 077; jq '.status = "off" | .paused_at = null | .dispatch_clone_path = null | .dispatch_clone_paths = {} | .slots = {}
               | .busy_since = null | .current_task = null | .next_wake_at = null' "$a" > "$b.tmp.$$" ) \
           && chmod 600 "$b.tmp.$$" && mv "$b.tmp.$$" "$b" && copied+=("$b") && skipped+=("state: the autopilot was on or paused in $a; copied as off"); } \
-          || { echo "copy failed: $a" >&2; rc=1; } ;;
+          || { echo "copy failed: $a" >&2; rc=1; rm -f "$b.tmp.$$"; } ;;
       merge)
         hist=(); [[ -f "$a" ]] && hist+=("$a")
         for c in "$@"; do [[ -f "$c/dev/.autopilot-history.jsonl" ]] && hist+=("$c/dev/.autopilot-history.jsonl"); done
-        { ( umask 077; cat "${hist[@]}" | grep -v '^[[:space:]]*$' | LC_ALL=C sort -u > "$a.tmp.$$" ) \
-          && chmod 600 "$a.tmp.$$" && mv "$a.tmp.$$" "$a" && copied+=("$a"); } || { echo "history merge failed: $a" >&2; rc=1; } ;;
+        { ( umask 077; cat "${hist[@]}" | { grep -v '^[[:space:]]*$' || true; } | LC_ALL=C sort -u > "$a.tmp.$$" ) \
+          && chmod 600 "$a.tmp.$$" && mv "$a.tmp.$$" "$a" && copied+=("$a"); } || { echo "history merge failed: $a" >&2; rc=1; rm -f "$a.tmp.$$"; } ;;
       skip) skipped+=("$what: $a") ;;
     esac
   done < <(ma_plan_group "$d" "$@")
