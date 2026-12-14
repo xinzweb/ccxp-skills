@@ -1,11 +1,14 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 depends_on: [T20261214-100864]
 source: Split of T20261213-371253 at drive time (phase 3); owner decision d100000031
 description: /drive picks and works tasks in the active repo from a fresh clone or worktree of it; taskid helpers take the repo
 related: T20261213-371253
 type: feature
+claimed_by: cc1-9f320372:079adf5b6dc200b9
+claimed_role: interactive
+scheduled: 2026-12-14
 ---
 
 # T20261214-565295: /drive follows the active repo
