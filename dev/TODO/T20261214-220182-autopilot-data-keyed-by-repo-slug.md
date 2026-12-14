@@ -1,11 +1,14 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 depends_on: [T20261214-213302]
 source: Split of T20261213-371253 at drive time (phase 1, part C); owner decision d100000034
 description: autopilot state, config, history, holds and cursors move to <profile>/ccxp-autopilot/<owner>--<repo>/, with a migration unit and the HUD and overdue reading the slug directory
 related: T20261213-371253
 type: feature
+claimed_by: cc1-9f320372:079adf5b6dc200b9
+claimed_role: interactive
+scheduled: 2026-12-14
 ---
 
 # T20261214-220182: autopilot data keyed by repo slug under the profile folder
