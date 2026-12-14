@@ -1,8 +1,8 @@
 ---
 status: Open
 estimation: 1
-source: Owner chat 2026-12-13, decisions d100000031 and d100000032 (repo:ccxp-skills; they supersede d100000029 and d100000030)
-description: /autopilot, /drive and /task act on the session's active repo; /repo switch is refused while this session's autopilot is on or paused; the binding lives in the session record, state, config and history stay per repo clone
+source: Owner chat 2026-12-13, decisions d100000031, d100000033 and d100000034 (repo:ccxp-skills; d100000034 supersedes d100000032)
+description: /autopilot, /drive and /task act on the session's active repo; the soft switch is allowed only within the same CLAUDE_CONFIG_DIR and GitHub account and is refused while the autopilot binding exists; autopilot state, config and history are keyed by repo slug under the profile folder
 related: T20261209-117117
 type: feature
 ---
@@ -22,105 +22,128 @@ type: feature
   - `task/verbs/stage.md:19`, `top.md:25`, `bottom.md:17`: a real run always acts on the cwd repo "(a pointer set by another session must never redirect `/drive` or `/task new`)"; `_repos/README.md:39`: "the pointer is per profile".
   - `repo/SKILL.md:55`, `todo/scripts/todo-next.sh:68`: `--skip-gated`, `--check`, `--ids`, `--tier`, `--exclude` ignore the pointer.
   - `autopilot/scripts/autopilot-state.sh:130-132`: `_ap_root` is the cwd's `git rev-parse --show-toplevel`; the state file is `<root>/dev/.autopilot-state.json`.
-- Done looks like: after a switch, `/autopilot`, `/drive` and `/task` all act on the switched repo, the owner always sees which repo that is, and a switch can never move a running autopilot.
+- Done looks like: after a soft switch, `/autopilot`, `/drive` and `/task` all act on the active repo, the owner always sees which repo that is, and a switch can never move a running autopilot.
 
 ## Design
 
+### Terms
+
+- Defined in `glossary.md` (added by this task), used verbatim in the task, the skill docs and the refusal messages: **soft switch**, **active repo**, **target repo**, **autopilot binding**; **hard switch** is the deferred new-session route.
+- Collision to note: a task's `target-repo:` frontmatter field (where a cross-repo change lands) is a different thing from the **target repo** of a run; the glossary entry says so.
+
 ### Owner decisions this task carries
 
-- d100000031 (repo:ccxp-skills), supersedes d100000029: `/autopilot`, `/drive` and `/task` all act on the active repo; `/repo switch` is refused while this session's autopilot is on or paused; autopilot binds at `on` and keeps the binding until `off`.
-  - Owner: "yes, and "/drive" and "/task" will follow the active repo. And let's keep the design simple, each repo will have their own AP config along with the AP history."
-  - Owner: "if the AP is on, we don't allow /repo switch, e.g. AP has to be off in order to switch the repo. Today, the .autopilot-*.json is in its correct location, e.g. each clone remembers their own AP progress, and as we switch repos, the HUD will read the corresponding AP history."
-- d100000032 (repo:ccxp-skills), supersedes d100000030: state, config and history stay per repo clone (`dev/.autopilot-*.json` as today); only the binding lives in the session record; no shared config across repos.
-- Earlier designs (per-cycle follow, state in the session slot) are dropped; nothing from them is carried.
+- d100000031 (repo:ccxp-skills): `/autopilot`, `/drive` and `/task` all act on the active repo; `/repo switch` is refused while this session's autopilot is on or paused; autopilot binds at `on` and keeps the binding until `off`.
+  - Owner: "yes, and "/drive" and "/task" will follow the active repo."
+  - Owner: "if the AP is on, we don't allow /repo switch, e.g. AP has to be off in order to switch the repo."
+- d100000033 and d100000034 (repo:ccxp-skills; d100000034 supersedes d100000032, the per-clone state file design): the trimmed design below, "go".
+  - Owner: "L204 go, we can remove "member repo" requirements now"
+  - Owner: "I don't want to over complicate the design ... only keep /repo switch as soft, ... and refuse to switch a repo that can use different CLAUDE_CONFIG_DIR and Github account"
+- Dropped designs, nothing carried: per-cycle follow, state in the session slot, state files in each clone, a member-repo (`dev/HUB.md`) gate, a profile-check question at switch.
 
-### Phase 1: block-switch rule, autopilot binding, HUD
+### Phase 1: soft switch rule, autopilot binding, per-slug state, HUD
 
-**1. The binding (session record).**
+**1. `/repo switch` is a soft switch only.**
 
-- A new field of the session record, `autopilot_repo` (absolute clone path), written only by autopilot through one new single-field command next to `active-repo` (`session.sh autopilot-bind <path> | --clear | (no arg: print)`, `session.sh:506-523` is the model: one record, the registry lock, nothing else changes). A binding exists exactly when it is set, which means autopilot is `on` or `paused` for this session.
-- Source of the target at `on`: the record's `active_repo` (a folder name, see below), else the cwd repo.
-  - `active_repo` is per session: records are one file per session (`<profile>/ccxp-sessions/<session_id>.json`, `session.sh:37`), and `session_active_repo` writes only the caller's own record (`session.sh:506-523`). The profile-wide pointer file is not used by autopilot.
-  - It stores a name, not a path (characters outside `[A-Za-z0-9._-]` become `-`, at most 80; `_repos/active.sh` `active-record`). So `on` resolves the name through the registry (`_repos/resolve.sh` `repo-resolve`: exact, prefix, substring; ambiguous or no match is an error). Unresolvable (unknown, ambiguous, folder gone, no `dev/TODO`): use the cwd repo and say why in the reply. Never guess among candidates.
-  - Implementation choice: have `/repo switch` also write an additive `active_repo_path` into the record and prefer it, to remove the ambiguity at the source.
+- Allowed only when the target repo resolves to the same `CLAUDE_CONFIG_DIR` AND the same GitHub account as this session. No member-repo or `dev/HUB.md` gate. Naming the cwd repo (or `-`/`--clear`) is always allowed: it is the default and crosses nothing.
+- Profile: `agent-pairing/scripts/repo-profile.sh <path>` prints `same|other|unknown <dir>` from the nearest `.envrc` setting `CLAUDE_CONFIG_DIR` (with `source_up` chains) or `direnv exec`; no network.
+- GitHub account (new `repo-account.sh <path>`, same `same|other|unknown` output, no network): compare `GH_CONFIG_DIR` values, since each account has its own gh config dir.
+  - Target side: the `GH_CONFIG_DIR` a shell started in the target would have: `direnv exec <path> printenv GH_CONFIG_DIR` (local, 2 s timeout, as `hud/scripts/hud-lib.sh` `sl-gh-config-dir`), else the nearest `.envrc` with its `source_up`/`source_up_if_exists` chain (`sl-gh-config-dir-from-envrc`, `hud-lib.sh:132-153`).
+  - Session side: the session's own `GH_CONFIG_DIR` environment value, else the same resolution from the session's cwd.
+  - Normalise (`~`, `$HOME`, trailing `/`); no assignment anywhere in the chain means the gh default (`$HOME/.config/gh`), which equals another unassigned side. A value the parser cannot resolve (`$VAR`, command substitution) is `unknown`. Equal gives `same`, different gives `other`. Different directories may still be one account; that is refused too, deliberately (safe side).
+  - Implementation: move the two resolvers out of `hud-lib.sh` into one sourceable file under `_repos/` that the HUD and `repo-account.sh` both source (one home for the rule, `dev/guidelines.md` Multi-repo).
+- `other` or `unknown` on either check: refused, nothing written (neither the pointer file nor `active_repo`), exit non-zero, and the message prints the exact command to run in a new tmux window (owner uses tmux in iTerm2, d86):
+  - `soft switch refused: <name> uses a different CLAUDE_CONFIG_DIR or GitHub account (profile: <same|other|unknown>, gh account: <same|other|unknown>); open it yourself: cd <path> && ccx --anchor <anchor>`
+  - `<anchor>` is the repo folder name lowercased with characters outside `[a-z0-9-]` turned into `-`, at most 32 (the `ccx --anchor` rule, commit 294e3de).
+- Deferred, not in this task: `/repo open` (a **hard switch** that launches ccx in a new tmux session), and the owner's idea that ccx sessions register themselves on the bus (a separate task, filed by another job). Possible follow-ups only.
 
-**2. `/autopilot on`.**
+**2. The switch is refused while this session has an autopilot binding.**
 
-- Resolves the target as above, stores the binding (target clone path) with `autopilot-bind`, then runs as today. Every helper call and every wake then runs against the bound clone: `_ap_root` order becomes the test override (new `AUTOPILOT_TARGET_ROOT`), then the session binding, then the cwd toplevel. `AUTOPILOT_REPO_ROOT` keeps its present meaning (the dispatch clone for `ap-work-root`); do not reuse it for the target.
-- While bound, `on` (typed or a wake) uses the binding and never re-resolves; the clone, `dispatch_clone_paths`, state, config and history are all the bound clone's `dev/.autopilot-*` files, as today.
-- `status` names the bound repo; with no binding it resolves the target the same way and shows `not bound (target <repo>)`. `config show|set|reset` act on the bound clone, or the resolved target when unbound; they never bind.
+- Binding = the target repo's slug and clone path stored in this session's record, from `/autopilot on` until `/autopilot off` (on or paused). Written only through one new single-field command next to `active-repo` (`session.sh autopilot-bind <slug> <path> | --clear | (no arg: print)`; `session.sh:506-523` is the model: one record, the registry lock, nothing else changes).
+- `repo.sh switch` in every form checks the session's own record first: with a binding it exits non-zero and says `autopilot binding exists (autopilot on|paused for <repo>); run /autopilot off first`. The check never looks at a state file or another session, so a new session after a crash (new record) is not blocked, and a switch in session A is not blocked by session B. No resolvable record (no registry, no jq): no binding, the check passes.
 
-**3. `/autopilot off` and the stale cases.**
+**3. The target repo of `/autopilot on` and the binding.**
 
-- `off` clears the binding (inside `autopilot-state.sh off`, so every route clears it) and tolerates all of: a missing dispatch clone (skip the pull, take the final report from the repo root; the literal-path `rm -rf` of a missing directory is fine), a missing wake (`ScheduleWakeup(stop: true)` with nothing armed is not an error), a state file that is missing or already `off` (`noop`, binding still cleared), and a bound folder that no longer exists.
-- This also clears a stale binding in a restarted session (the same session id resumed keeps its record). No "overdue" escape is needed or added: `off` always works.
-- A new session after a crash has a new record, so no binding: it is not blocked. Its stale peer is only a clone's `dev/.autopilot-state.json` that says `on` with a dead session behind it. Behaviour, as today:
-  - `/autopilot on` in the new session (target resolves to that clone): `start` prints `dispatch` once `next_wake_at` has passed (it adopts the run: the new session binds, runs the cycle, arms its own wake), and `already-on` before that (it still binds, arms nothing, says `already on, next cycle at <time>`; typing `on` again after that time adopts it). `paused` state: `paused; use /autopilot resume`, binding set.
-  - `/autopilot off` in the new session: resolves the target (active repo or cwd), clears that clone's state; if the stale state is in a different clone, `/repo switch` there first (allowed, the new session has no binding) and then `off`.
+- `on` resolves the active repo: the record's `active_repo`, else the cwd repo. `active_repo` is per session (one file per session, `<profile>/ccxp-sessions/<session_id>.json`, `session.sh:37`; written only for the caller's own record, `session.sh:506-523`); the profile pointer file is not used.
+  - It stores a folder name, not a path (characters outside `[A-Za-z0-9._-]` become `-`, at most 80; `_repos/active.sh` `active-record`). `on` resolves it through the registry (`_repos/resolve.sh` `repo-resolve`: exact, prefix, substring; ambiguous or none is an error). Unresolvable (unknown, ambiguous, folder gone, no `dev/TODO`): use the cwd repo and say why. Never guess.
+  - Implementation choice: `/repo switch` may also write an additive `active_repo_path` into the record and `on` prefers it.
+- `on` stores the binding, then runs as today. Every helper call and every wake runs against the bound clone (and its slug), whatever the cwd: the target override is the new `AUTOPILOT_TARGET_ROOT` (tests), then the session binding, then the cwd toplevel. `AUTOPILOT_REPO_ROOT` keeps its meaning (the dispatch clone, `ap-work-root`).
+- While the binding exists `on` (typed or a wake) never re-resolves. `status` names the target repo (`bound` or `not bound (target <repo>)`). `config show|set|reset` act on the bound repo, or the resolved one when unbound; they never bind.
 
-**4. `/repo switch` is refused while this session is bound.**
+**4. `/autopilot off` and stale cases.**
 
-- `repo.sh switch` in every form (`<name>`, `-`, `--clear`, `--reset`, no argument) first asks the session record (`session.sh autopilot-bind` with no argument). A binding means exit non-zero, nothing written (neither the pointer file nor `active_repo`), and: `autopilot is on|paused for <repo>; run /autopilot off first`.
-- The check is on this session's own record, never on any clone's state file or any other session: a new session has no binding and a switch in session A is not blocked by session B's autopilot. No record resolvable (no registry, no jq): no binding exists, the switch proceeds as today.
+- `off` clears the binding inside `autopilot-state.sh off` (every route clears it) and tolerates: a missing dispatch clone (skip the pull, final report from the repo root), a missing wake (`ScheduleWakeup(stop: true)` with nothing armed is not an error), a missing or already-off state (`noop`, binding still cleared), and a bound folder that is gone. It also clears a stale binding in a restarted session. There is no "overdue" escape: `off` always works.
+- Stale `on` state with no live session behind it (the state is keyed by slug, so it is the repo's): `/autopilot on` in a new session binds that session; `start` prints `dispatch` once `next_wake_at` has passed (the run is adopted, the new session arms its own wake) and `already-on` before that (bound, no wake armed, says `already on, next cycle at <time>`; type `on` again after that time). `paused` prints the resume hint. `/autopilot off` in a new session resolves the active repo and clears that repo's state; if the stale run belongs to another repo, soft switch there first (no binding blocks it), then `off`.
 
-**5. HUD.**
+**5. State, config, history, holds and cursors are keyed by repo slug under the profile folder.**
 
-- Finding, `hud/scripts/hud-data.sh`: repo identity and the queue cell already use `id_root` (the pointed clone, `:98-105`, `:134`), but `sl-autopilot-fields`, `sl-autopilot-stats`, `sl-autopilot-config` (`:124-128`) and `hud-trend-json` (`:189`) read `$repo_root`, the cwd clone. This is what `repo/SKILL.md:59` records: "autopilot, ledger, CI and trend stay with the session's clone".
-- Change: the autopilot cell, its stats and config, and the trend/history read `id_root`, the active clone's `dev/.autopilot-*.json`. The ledger and CI stay with the session's clone.
-- Safe because a session's autopilot is bound to the active repo while it runs (switch is refused), and with no binding this session runs none. Caveat to record in the docs: another session's autopilot running in a clone this session switched to is shown as that clone's run (same as two sessions sharing a cwd clone today).
+- Path: `<profile>/ccxp-autopilot/<owner>--<repo>/` (the `owner/repo` slug from origin, `repos-slug` in `_repos/repos.sh:104`, with `/` written `--`), holding `state.json` (status, counters, `holds`, `cursors`, `slots`, `dispatch_clone_paths`, lifetime fields), `config.json` and `history.jsonl`. Profile dir: `_session/profile-dir.sh`. Modes 600, atomic writes, as today. Nothing autopilot writes goes inside any clone; there are no `dev/.autopilot-*.json` files any more.
+  - No origin remote (no slug): key `local-<folder>-<8-char hash of the path>`.
+  - Every clone of the repo shares the data and it survives clone changes. Each repo still has its own config and history; nothing is shared across repos.
+  - The dispatch clone path is hashed from the slug, not the clone path (`ap-clone-path`), so all clones of a repo reuse one dispatch clone.
+  - Test overrides stay: `AUTOPILOT_STATE_FILE`, `AUTOPILOT_CONFIG_FILE`, `AUTOPILOT_HISTORY_FILE`, plus `AUTOPILOT_DATA_DIR`.
+- One resolver, `ap-data-dir <repo-root>`, in a sourceable file that `autopilot-state.sh` and the HUD both use.
+- Migration (a unit in `migrate/migrations/<version>-autopilot-data-by-slug.sh`, contract in `migrate/SKILL.md`; the release notes list it):
+  - For each clone in the registry with `dev/.autopilot-state.json`, `.autopilot-config.json`, `.autopilot-history.jsonl`: copy once into that clone's slug directory when the destination file is missing. Several clones of one slug: the newest file wins for state and config; history lines are merged, unique by line, sorted by `ts`.
+  - A state saying `on` or `paused` is skipped and reported (an old-plugin loop may still write it; run `/autopilot off` first, then `/migrate` again).
+  - The clone's old files are never deleted, rewritten, staged or ignored by the unit: they are the clone's own untracked or ignored files, and git status is unchanged. Nothing reads them afterwards. A marker `migrated.json` in the slug directory lists the sources, so a re-run changes nothing.
+- HUD: `hud-data.sh` already shows identity and queue from `id_root` (`:98-105`, `:134`), but reads the autopilot cell, stats, config (`:124-128`) and trend (`:189`) from `$repo_root`, the cwd clone; this matches `repo/SKILL.md:59` ("autopilot, ledger, CI and trend stay with the session's clone"). Change: those four read the slug directory of `id_root`; ledger and CI stay with the session's clone.
+  - Safe because a session's autopilot is bound to its active repo while it runs, and the switch cannot move it. Caveat for the docs: another session's autopilot on the same repo shows as that repo's run (state is per repo).
+- `overdue`: `ap-overdue` and the `report` line "overdue: no wake fired since ..." (`autopilot-state.sh:376`, `:1090`) read the slug directory's `state.json`, same logic. A wake belongs to the session that armed it, and the binding is in that session's record, so a restarted session finds its own binding and clone and `/autopilot on` recovers it.
 
 ### Phase 2: `/task` verbs follow the active repo
 
-- Today `/task list` and `/task next` follow the pointer file (read-only, via `active-queue-dir`), while `stage`, `top`, `bottom` (real runs), `sweep`, `claim`, `release`, `new` and `migrate` act on the cwd repo by design.
-- Real impact to handle:
-  - **Source of truth.** The pointer file is per profile, the session record is per session. Mutating verbs must read the session's `active_repo` (via the same name-to-path resolver as `autopilot`), never the shared file, which is why the docs forbid it today; the read-only followers move to the same resolver, so the HUD, `/task list` and `/task stage` cannot disagree. The pointer file stays only as the fallback when no session record resolves.
-  - **Writes in another clone.** `queue-op.sh --repo` already takes a path; self-isolation (`_worktree/self-isolate.sh`, based on the cwd's git root) and `land.sh` / the gh wrappers must run in a worktree of the active repo; claims key on the worktree path (`claimant_id`), so a claim now lives in that repo's worktree and `claim status` must look there.
-  - **Instructions are the cwd repo's.** The session loaded the cwd repo's `CLAUDE.md` and `dev/guidelines.md`; acting on the active repo means reading that repo's own (merge policy, queue rules) before the first write.
-  - **Profile and ownership.** `/repo switch` is the one choke point: it runs the persona's profile check (`agent-pairing/scripts/repo-profile.sh <path>`: `same|other|unknown`, `agent-pairing/assets/ccxp-agent.md:112-113`) and asks once on `other`; a repo of another org or profile (the d98 ownership answers encoded in `_session/migrate-isolation.sh:54,252,286` treat synx org repos as not this profile's) is the case it flags. Later verbs do not re-check. `dev/guidelines.md` still assumes one GitHub account for sibling repos.
-  - **The rule text changes.** "Mutating work stays in the launch repo" (`dev/guidelines.md:99`, `repo-conventions/templates/guidelines.md:101`, `repo/SKILL.md:57`, "Read-only toward every repo") becomes: mutating work stays in the cwd repo or the session's active repo, always in a worktree or ephemeral clone, never in another live session's working tree. The ccxp-agent line "never for a job that writes" (`ccxp-agent.md:112`) changes with it.
+- Reads (`/task list`, `/task next`, `todo-next.sh --skip-gated|--check`) come from `origin/<default>` of the active repo (`git show` / `git archive`, as `todo-hub.sh` already does), never from its working tree, which may hold another session's uncommitted edits. A rate-limited detached `git fetch origin <default>` is allowed (the HUD already does this); nothing else touches that clone.
+- Writes (`/task stage|top|bottom|sweep|claim|release|new|migrate`): `top` and `bottom` run in their own worktree or clone like `/task stage` (self-isolation, `task/verbs/stage.md`), in the active repo; the queue edit, claim and PR happen there. Claims key on the worktree path, so `claim status` looks in the active repo's worktrees.
+- Source of the active repo: the session record (name to path as in Phase 1), never the profile-wide pointer file (the reason the docs forbid following it today). Read-only verbs use the same resolver, so the HUD, `/task list` and `/task stage` cannot disagree. The pointer file stays only as a fallback when no session record resolves.
+- The cwd repo's `CLAUDE.md` and `dev/guidelines.md` are what the session loaded: before the first write in the active repo, read that repo's own.
+- No per-verb profile check: the soft switch already guaranteed the same `CLAUDE_CONFIG_DIR` and GitHub account (d98 ownership of repos is handled by that refusal). The rule text changes: "Mutating work stays in the launch repo" (`dev/guidelines.md:99`, `repo-conventions/templates/guidelines.md:101`, `repo/SKILL.md:57`) becomes "in the cwd repo or the active repo, always in a worktree or ephemeral clone, never in another live session's working tree"; `agent-pairing/assets/ccxp-agent.md:112` ("never for a job that writes") changes with it.
 
-### Phase 3: `/drive`
+### Phase 3: `/drive` follows the active repo
 
-- A bare `/drive` pick and `/drive T<id>` resolve in the active repo. When it differs from the cwd repo, `/drive` handles it like Phase 1.5 (cross-repo dispatch): a fresh clone or a self-isolation worktree of the active repo (decide at drive time; the fresh ephemeral clone is the safe default, per "never `cd` into an existing local clone"), claim, design, PR and `/address-pr` from there. `_taskid/in-this-repo.sh` and `_taskid/url.sh` (cwd-based) must take the repo.
-- Autopilot already dispatches `/drive` in its own clone with `--no-isolate`; the dispatch clone is now a clone of the bound repo, so nothing else changes for it.
-- Phases 2 and 3 are larger than phase 1; the task may be split at drive time (phase 1 first, it settles the owner's report). No extra task is filed now.
+- A bare `/drive` pick and `/drive T<id>` resolve in the active repo. When it differs from the cwd repo, `/drive` treats it like Phase 1.5 (cross-repo dispatch): a fresh clone or a self-isolation worktree of the active repo (decide at drive time; the fresh clone is the safe default), claim, design, PR and `/address-pr` from there. `_taskid/in-this-repo.sh` and `_taskid/url.sh` (cwd-based) take the repo.
+- Autopilot already dispatches `/drive` in its own clone with `--no-isolate`; the dispatch clone is now keyed by slug, nothing else changes for it.
+- Phases 2 and 3 are larger than phase 1 and may be split at drive time (phase 1 first: it fixes the reported surprise). No extra task is filed now.
 
-### Docs and tests to update
+### Docs, terms and tests to update
 
-- `repo/SKILL.md` (`:22-28` the switch refusal and what now follows the active repo, `:55`, `:57`, `:59` HUD), `_repos/README.md` (followers list, `:39`), `autopilot/SKILL.md` (Target repo and binding, `on`/`off`/stale behaviour, "Helper and files"), `task/SKILL.md` and `task/verbs/stage|top|bottom|sweep|claim|release|new.md` (the "Active repo" paragraphs), `drive/SKILL.md` (Phase 1 and 1.5), `dev/guidelines.md` and its template, `agent-pairing/assets/ccxp-agent.md`, `hud/README.md`.
-- Release note: MINOR; behaviour changes only for a session that has used `/repo switch`.
+- `glossary.md`: new section `## Repos & sessions`, entries `**term** — definition (source).` sorted, one sentence each: **active repo**, **autopilot binding**, **hard switch** (deferred), **soft switch**, **target repo** (with the `target-repo:` note).
+- `repo/SKILL.md` (`:22-28`, `:55`, `:57`, `:59`; the refusal messages), `_repos/README.md`, `autopilot/SKILL.md` (binding, `on`/`off`/stale, "Helper and files": the slug directory), `task/SKILL.md` and `task/verbs/*.md` "Active repo" paragraphs, `drive/SKILL.md`, `dev/guidelines.md` and its template, `agent-pairing/assets/ccxp-agent.md`, `hud/README.md`.
+- Release note: MINOR; behaviour changes only for a session that has used `/repo switch`; list the migration.
 
 ### Open questions for the owner
 
-- **Two sessions on one clone.** State is per clone, so two live sessions bound to the same clone share one `dev/.autopilot-state.json`; the busy marks and the task claim arbitrate (best-effort, as today). Add the owning session id to the state and refuse `on` when it names another live session?
-- **Which source when no session record resolves** (no registry, no jq): fall back to the pointer file for `/task` and `/drive` as proposed, or to the cwd repo only?
+- **Two sessions on one repo.** The slug key makes them share one `state.json`, `config.json` and history. The busy marks and the task claim (peer mode) arbitrate, best-effort, as for two sessions in one clone today. Add the owning session id to the state and refuse `on` when it names another live session?
+- **Source when no session record resolves** (no registry, no jq): fall back to the profile pointer file for `/task` and `/drive`, or to the cwd repo only?
 
 ## Acceptance criteria
 
 - Phase 1:
-  - With `active_repo` naming registered repo B and cwd repo A, `/autopilot on` binds B, clones B, reads B's queue and B's `dev/.autopilot-*.json`; its reply and `status` name B. With no `active_repo`, or an unresolvable one (reason printed), it binds A. No prompt in any case.
-  - Every later helper call and wake uses the bound clone, whatever the cwd.
-  - `/repo switch <x>`, `switch -` and `switch --clear` are refused while this session is `on` or `paused`, with the `/autopilot off` message, and write nothing; after `off` they work. A second session, or a new session after a crash, is not blocked.
-  - `off` clears the binding even when the dispatch clone, the wake, the state file or the bound folder is missing.
-  - Stale `on` state in a clone with no live session behaves as spelled out in 3 above.
-  - The HUD autopilot cell, stats, config and trend read the active clone's `dev/.autopilot-*.json`; the ledger and CI stay with the session's clone.
-  - Each repo keeps its own `dev/.autopilot-config.json` and history; nothing shared.
-- Phase 2: `/task stage|top|bottom|sweep|claim|release|new` real runs act on the session's active repo (queue edit, claim, PR in that repo's worktree), read-only verbs agree with them, and a pointer set by another session changes nothing.
+  - Soft switch to a repo with the same `CLAUDE_CONFIG_DIR` and same `GH_CONFIG_DIR` works; `other` or `unknown` on either is refused, writes nothing and prints `cd <path> && ccx --anchor <anchor>` with a valid anchor; the cwd repo, `-` and `--clear` always work. No `dev/HUB.md` or member-repo check anywhere.
+  - While this session's autopilot binding exists, every form of `/repo switch` is refused with the `/autopilot off` message and writes nothing; after `off` it works; another session's binding, or a new session after a crash, does not block.
+  - `/autopilot on` binds the active repo (cwd repo when none or unresolvable, reason printed), no prompt; every later helper call and wake uses the bound repo's clone and slug whatever the cwd; reply and `status` name it.
+  - `off` clears the binding even with a missing dispatch clone, wake, state or bound folder; stale `on` state behaves as in section 4.
+  - State, config, history, holds and cursors live in `<profile>/ccxp-autopilot/<owner>--<repo>/`; a run writes nothing into any clone; two clones of one repo see the same data; two repos never share any of it.
+  - The migration copies existing `dev/.autopilot-*` files once, skips `on`/`paused`, leaves every clone file and `git status` untouched, and is idempotent.
+  - The HUD autopilot cell, stats, config and trend and the `overdue` check read the slug directory of the active repo; ledger and CI stay with the session's clone.
+- Phase 2: `/task list|next` read `origin/<default>` (a dirty working tree is invisible to them); `top`, `bottom`, `stage`, `sweep`, `claim`, `release`, `new` act in their own worktree of the active repo; read-only and mutating verbs resolve the same repo; a pointer written by another session changes nothing.
 - Phase 3: `/drive` with an active repo other than the cwd works that repo's task end to end from its own clone or worktree and never writes in the live working tree of the active clone.
-- Docs above updated; `repo/SKILL.md` no longer lists `/drive`, `/task` or `/autopilot` as cwd-only.
+- Docs above updated, including the glossary entries; `repo/SKILL.md` no longer lists `/drive`, `/task` or `/autopilot` as cwd-only.
 
 ## Test plan (bats)
 
-- `tests/autopilot_state.bats` (temp `CCXP_PROFILE_DIR` with `ccxp-sessions/` and a session record, the `ccxp-repos.json` registry fixture built as `tests/repos.bats` does with `CCXP_REPO_ROOTS` plus `scan`, temp git repos with `dev/TODO`):
-  - target resolution: record `active_repo` registered gives that clone; empty gives the cwd repo; unknown, ambiguous and gone-folder give the cwd repo plus a reason; the profile pointer file set differently is ignored.
-  - `on` writes the binding; later helper calls from another cwd use the bound clone; state, config and history are read and written only under that clone's `dev/`.
-  - `off` clears the binding; it succeeds with a missing dispatch clone, no wake, a missing or already-off state file, and a bound folder that is gone; a leftover binding in a restarted session is cleared by `off`.
-  - stale `on` state in a clone, no binding in the session: `on` before `next_wake_at` prints already-on and binds; after it, dispatches; `paused` prints the resume hint; `off` clears it.
-  - per-clone files: a run on B leaves A's `dev/.autopilot-*.json` untouched and switching back after `off` finds A's history.
-- `tests/repos.bats`: `switch` (name, `-`, `--clear`, `--reset`) with a binding in this session's record is refused with the message and leaves the pointer file and `active_repo` unchanged; without a binding (and with another session's binding) it works; no resolvable record means no refusal; docs guard: `repo/SKILL.md` no longer lists `/autopilot`, `/drive`, `/task` as cwd-only.
-- Session test file (`tests/session_registry.bats`): `autopilot-bind` sets and clears only `autopilot_repo`, per record, under the lock.
-- HUD tests (`tests/hud_*`): with a valid switch the AP cell, stats, config and trend come from the active clone's files; with none, from the cwd clone.
-- Phase 2/3 (when implemented): `queue-op` real run with the active repo set acts in that repo's worktree; the read-only verbs and the mutating verbs resolve the same repo; a pointer file written by another session is ignored when the record resolves.
+- `tests/repo_account.bats` (new, `repo_profile.bats` style, temp `.envrc` chains, no network): same dir is `same`; different dir `other`; no assignment on both sides is `same`; `$VAR`/command substitution is `unknown`; `source_up` chain; the session's `GH_CONFIG_DIR` env wins; direnv absent falls back to the parse. `tests/repo_profile.bats` keeps its cases.
+- `tests/repos.bats`: soft switch matrix (profile same/other/unknown x account same/other/unknown): only same+same switches; the refusal text carries the exact `cd <path> && ccx --anchor <anchor>` and anchor rule (uppercase, spaces, over 32 characters); `-`/`--clear` and the cwd repo always pass; a bound session is refused with the `/autopilot off` message in every form, an unbound one (and another session's binding) is not; no resolvable record is not a refusal; docs guard that `repo/SKILL.md` no longer lists `/autopilot`, `/drive`, `/task` as cwd-only and uses the glossary terms.
+- `tests/autopilot_state.bats` (temp `CCXP_PROFILE_DIR`, session record, registry fixture as `tests/repos.bats`, temp git repos with an origin):
+  - target resolution: `active_repo` registered gives that clone; empty gives cwd; unknown, ambiguous, gone-folder give cwd plus a reason; the pointer file is ignored.
+  - `on` writes the binding (slug and path); later calls from another cwd use the bound repo; all reads and writes are under `<profile>/ccxp-autopilot/<owner>--<repo>/` and nothing under any clone's `dev/`; no-origin repos use the `local-` key.
+  - two clones of one slug share `state.json`, config, history, holds and cursors and one dispatch clone path; two slugs share nothing.
+  - `off` clears the binding with a missing dispatch clone, no wake, missing or already-off state, a gone bound folder, and a leftover binding; stale `on` state: `on` before `next_wake_at` is already-on plus binds, after it dispatches, `paused` prints the hint.
+  - `overdue` and `report` read the slug directory.
+- `tests/session_registry.bats`: `autopilot-bind` sets and clears only its field, per record, under the lock.
+- Migration test (`tests/migrate_*.bats` style): copy-once, newest wins, history merge, `on`/`paused` skipped and reported, old files byte-identical, `git status` of the clone unchanged, re-run is a no-op via `migrated.json`.
+- HUD tests (`tests/hud_*`): with an active repo the autopilot cell, stats, config and trend come from its slug directory; without one, from the cwd repo's.
+- Phase 2/3 (when implemented): `todo-list.sh`/`todo-next.sh` on a dirty working tree return the `origin/<default>` content; `queue-op.sh` real runs for `stage|top|bottom` use their own worktree of the active repo; a pointer file written by another session is ignored when the record resolves.
 - Existing `autopilot_state.bats`, `repos.bats`, `todo_next` and HUD tests stay green (no-switch behaviour unchanged).
 
 ## Queue position

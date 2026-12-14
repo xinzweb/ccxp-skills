@@ -37,3 +37,11 @@ source skill / phase / doc.
 - **record + warn** — a non-blocking posture: record the metric and emit a loud warning on regression, but let the merge proceed (contrast with a hard gate).
 - **thread (owner handle)** — a named topic in the ccxp-agent ledger (slug such as `kind-arm64`) with a state, at most one open question, links to tasks, PRs and jobs, and a briefing file; with the task id (`T<id>`) it replaces the old n/r/k refs, and the owner answers per thread with `<handle>: <answer>` (`agent-pairing/threads.md`, `hud/scripts/ledger.md`).
 - **Slack escalation protocol** — the configured-channel-based gate where `/drive` posts design questions, blockers, and scope checks, tracking replies in `.claude/state/drive-threads.json` (`/drive`, `DRIVE_ESCALATION_CHANNEL_ID`).
+
+## Repos & sessions
+
+- **active repo** — the repo this session's `/autopilot`, `/drive` and `/task` act on: the session record's `active_repo` set by a soft switch, else the cwd repo (`/repo`, `_session/session.sh active-repo`).
+- **autopilot binding** — the target repo's slug and clone path stored in the session record from `/autopilot on` until `/autopilot off`, which keeps every autopilot call and wake on that repo and makes `/repo switch` refuse (`/autopilot`, `/repo`).
+- **hard switch** — *(deferred)* opening another repo in a new ccx session (`cd <path> && ccx --anchor <name>` in a new tmux window) instead of re-pointing this one; today only printed by a refused soft switch (`/repo`).
+- **soft switch** — `/repo switch`: re-pointing this session's active repo without a directory change, allowed only when the target resolves to the same `CLAUDE_CONFIG_DIR` and GitHub account and refused while an autopilot binding exists (`/repo`).
+- **target repo** — the repo one autopilot cycle or one `/task` or `/drive` run acts on (the active repo, or the clone an autopilot binding holds), not a task's `target-repo:` field, which names where a cross-repo change lands (`/autopilot`, `/repo`).
