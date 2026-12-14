@@ -6,7 +6,7 @@
 #   -                bare /drive (auto-pick): nothing to gate (/task next only
 #                    surfaces free, unfrozen tasks of this clone)
 #   --auto-selected  the id came from an orchestrator (/autopilot), not a human
-#   --no-active      do not look at the session's active repo (stay in this clone)
+#   --no-active      do not look at the session's active repo (stay in this clone); so does DRIVE_STRICT_CLONE=1
 #
 # Active repo (T20261214-565295): when the session acts on another repo than this clone (`/repo switch`, `/autopilot on`; the
 # session record via _repos/active.sh, never another session's pointer file) and the id lives there (its origin/<default>
@@ -72,7 +72,8 @@ verdict() { # <verdict> <exit> <detail>
 
 # the repo this session acts on, when it is not this clone (a clone or worktree of it counts as here)
 active="" snap="" in_active=0
-if [ "$noactive" != 1 ] && [ -r "$ACTIVE_SH" ]; then
+# DRIVE_STRICT_CLONE=1 (unattended loops that must own every task from their own clone) never takes the fresh-clone route.
+if [ "$noactive" != 1 ] && [ "${DRIVE_STRICT_CLONE:-0}" != 1 ] && [ -r "$ACTIVE_SH" ]; then
   active="$(bash -c 'source "$1" || exit 1; p="$(active-resolve 2>/dev/null)" || exit 1; active-differs-from-cwd "$p" && printf "%s" "$p"' _ "$ACTIVE_SH" 2>/dev/null)" || active=""
   if [ -n "$active" ]; then snap="$(bash -c 'source "$1" && active-snapshot "$2"' _ "$ACTIVE_SH" "$active" 2>/dev/null)" || snap=""; fi
 fi
@@ -85,7 +86,7 @@ if [ -n "$active" ]; then
       export TASK_CLAIM_DIR="$snap/dev/TODO"
     else
       ref="$(bash -c 'source "$1" && active-default-ref "$2"' _ "$ACTIVE_SH" "$active" 2>/dev/null || true)"
-      if [ -n "$ref" ] && git -C "$active" ls-tree -r --name-only "$ref" -- dev/JOURNAL 2>/dev/null | grep -q -- "$id"; then
+      if [ -n "$ref" ] && git -C "$active" ls-tree -r --name-only "$ref" -- dev/JOURNAL 2>/dev/null | grep -Eq -- "/[0-9-]*${id}(\.md$|-[^0-9])"; then
         verdict closed 13 "closed in the active repo $active (task file is in dev/JOURNAL); do not re-work, file a new task"
       fi
     fi
@@ -122,6 +123,9 @@ else
       mine="$(bash "$TASK_CLAIM_SH" claimant-id 2>/dev/null || true)"
       if [ -n "$mine" ] && [ "$by" = "$mine" ]; then
         note=mine
+      elif [ "$in_active" = 1 ]; then
+        # staleness is judged from the commits, PRs and runs of the repo it runs in; this clone is another repo
+        verdict held 10 "claimed_by $by in the active repo (liveness is judged from a clone of it); re-pick, or exit for an explicit id"
       elif [ "$(bash "$TASK_CLAIM_SH" reclaimable "$id" 2>/dev/null || true)" = reclaimable ]; then
         note="reclaimable (stale claim by $by)"
       else
