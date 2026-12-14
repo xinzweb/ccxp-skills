@@ -100,6 +100,17 @@ reg() { hook "$1" "$2" "$3" "$4" deliver --register; }
   [ "$status" -eq 0 ]; [ -z "$output" ]
 }
 
+@test "the async watcher never swallows the warning: only the start hook speaks and sets the stamp" {
+  mkdir -p "$P/me@example.com"
+  run hook me@example.com "$PA" sa "$BATS_TEST_TMPDIR/pointer" watch
+  [ "$status" -eq 0 ]; [ -z "$output" ]
+  [ ! -e "$P/me@example.com/ccxp-bus/auto-warned" ]
+  run hook me@example.com "$PA" sa "$BATS_TEST_TMPDIR/pointer" deliver
+  [ "$status" -eq 0 ]; [ -z "$output" ]
+  run reg me@example.com "$PA" sa "$BATS_TEST_TMPDIR/pointer"
+  [[ "$(jq -r .systemMessage <<<"$output")" == "ccxp bus: off"* ]]
+}
+
 @test "a name another profile uses leaves the bus off with one warning and exit 0" {
   mkdir -p "$P/.claude-other/ccxp-bus"
   printf '{"name":"home"}\n' > "$P/.claude-other/ccxp-bus/config.json"
@@ -269,6 +280,19 @@ reg() { hook "$1" "$2" "$3" "$4" deliver --register; }
   [ "$(jq -r 'map(.session) | join(",")' <<<"$output")" = pointer ]
   reg .claude-home "$PC" sess-c "$BATS_TEST_TMPDIR/alpha" >/dev/null
   [ "$(agents '.home.sessions | keys | join(",")')" = alpha,pointer ]
+}
+
+@test "a reused pid with an unread note neither holds the anchor nor counts as live" {
+  reg .claude-home "$PA" sess-a "$BATS_TEST_TMPDIR/pointer" >/dev/null
+  reg .claude-home "$PB" sess-b "$BATS_TEST_TMPDIR/ccxp-skills" >/dev/null
+  cli .claude-home "$PA" send --to home/ccxp-skills "unread, so the entry stays" >/dev/null
+  jq '.home.sessions["ccxp-skills"].pid_start = "Mon Jan  1 00:00:00 1990"' "$CCXP_BUS_ROOT/agents.json" > "$BATS_TEST_TMPDIR/a.json" && cat "$BATS_TEST_TMPDIR/a.json" > "$CCXP_BUS_ROOT/agents.json"
+  # a new session on the same anchor takes it over (with the unread notes) instead of being refused
+  export CCXP_BUS_SESSION_LABEL=ccxp-skills   # the bus's own override of the label: this case is about the bus entry, not the session registry
+  run reg .claude-home "$PC" sess-c "$BATS_TEST_TMPDIR/ccxp-skills"
+  unset CCXP_BUS_SESSION_LABEL
+  [ "$status" -eq 0 ]; [[ "$output" != *"held by another live session"* ]]
+  [ "$(agents '.home.sessions["ccxp-skills"].pid')" = "$PC" ]
 }
 
 @test "jq missing, an unsafe bus tree and a held lock each end in exit 0 within the timeout" {
