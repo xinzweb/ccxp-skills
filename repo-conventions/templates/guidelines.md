@@ -98,7 +98,7 @@ Rules: wrap logic in functions, make scripts sourceable, keep operations idempot
 ## Multi-repo
 
 - **Which repos exist**: `/repo scan` writes a registry of the repos on this machine (a git repo with a `dev/TODO/` directory); `/repo list` reads it; `/repo switch <name>` sets the working repo for backlog and queue lookups (no `/cd`, no directory change; `switch -` resets). See `_repos/README.md`.
-- **Mutating work stays in the launch repo**: a session never claims, branches or commits in a repo other than the one it started in.
+- **Mutating work stays in a worktree or ephemeral clone**: a session claims, branches and commits in its cwd repo or in the repo it acts on (`/repo switch`, `/autopilot on`), always in a worktree or ephemeral clone of it, never in another live session's working tree.
 - **Cross-repo work** (the one home of this rule; skills link here, never restate it):
   - Work in another repo happens only in a fresh ephemeral clone (e.g. `/tmp/T<id>-<slug>-target`; a user-supplied checkout path is the one exception), never by `cd` into an existing local clone, which may be another live session's working tree.
   - Branch, commit and open the PR from that clone; remove the clone explicitly after merge. Mechanics: the ccxp-skills `/drive` skill, Phase 1.5.

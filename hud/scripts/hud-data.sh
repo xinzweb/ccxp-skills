@@ -91,14 +91,16 @@ hud-data() {
 
   local repo_root clone_id label task_id="" task_title="" branch rec
   repo_root=$(sl-repo-root "$cwd")
-  # The `/repo switch` pointer (T20261210-234811): when valid and not the cwd clone, the repo identity
+  # The repo this session acts on (`active-resolve`, T20261214-100864: the session record, never the profile pointer file, so
+  # another session's `/repo switch` cannot move this HUD): when valid and not the cwd clone, the repo identity
   # cells (name, slug, branch, worktree, dirty, behind, account, task) and the queue describe that
   # clone (`id_root`); ledger and CI stay with the session's own clone, while the autopilot cell, its stats and config and the
-  # trend read the data directory of that same repo (T20261214-220182; part D moves this to the session's own record). Read-only:
+  # trend read the data directory of that same repo (T20261214-220182; it is the repo `/autopilot on` binds). Read-only:
   # `git -C`, plain reads, no checkout. A stale or absent pointer leaves id_root = repo_root.
   local id_root="$repo_root" active="" active_name=""
-  if declare -F active-get >/dev/null 2>&1; then
-    active=$(active-get 2>/dev/null) || active=""
+  if declare -F active-resolve >/dev/null 2>&1; then
+    # the cwd fallback of the resolver is the HUD input's repo, not this process's directory
+    active=$( cd "$repo_root" 2>/dev/null && active-resolve 2>/dev/null ) || active=""
     if [ -n "$active" ] && [ "$active" != "$(cd -P "$repo_root" 2>/dev/null && pwd -P)" ]; then id_root="$active"; else active=""; fi
   fi
   # A pointer git cannot read (corrupt .git, unsafe owner) counts as stale: never a marker without an identity.

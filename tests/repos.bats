@@ -581,3 +581,18 @@ gate_setup() {
   [ "$status" -eq 7 ]
   [[ "$output" == *"(profile: unknown, gh account: same)"* ]]
 }
+
+@test "docs (T20261214-100864): /task verbs follow the session's repo through a worktree; the rule text says so" {
+  ! grep -q 'still act on the repo of the session cwd' "$REPO_ROOT/repo/SKILL.md"
+  ! grep -q 'a real run always acts on the cwd repo' "$REPO_ROOT/task/verbs/stage.md" "$REPO_ROOT/task/verbs/top.md" "$REPO_ROOT/task/verbs/bottom.md"
+  grep -q 'active.sh work-root' "$REPO_ROOT/repo/SKILL.md"
+  for v in stage top bottom; do grep -q 'active-work-root' "$REPO_ROOT/task/verbs/$v.md"; done
+  for v in sweep claim release new migrate; do grep -q 'active.sh work-root' "$REPO_ROOT/task/verbs/$v.md"; done
+  grep -q 'origin/<default>' "$REPO_ROOT/task/verbs/list.md"
+  ! grep -q 'always use the current repo' "$REPO_ROOT/task/verbs/next.md"
+  for f in "$REPO_ROOT/dev/guidelines.md" "$REPO_ROOT/repo-conventions/templates/guidelines.md"; do
+    grep -q 'Mutating work stays in a worktree or ephemeral clone' "$f"
+    ! grep -q 'Mutating work stays in the launch repo' "$f"
+  done
+  grep -q 'active.sh resolve' "$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
+}

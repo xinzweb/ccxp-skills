@@ -232,15 +232,28 @@ print((d - datetime.timedelta(days=d.weekday())).isoformat())
 # not the caller's own cwd.
 TODO_LIB_REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
-# Read-only backlog scripts (list, next, query) default their repo root to the
-# active-repo pointer of `/repo switch` (T20261209-117117) instead of ".". An
-# explicit TODO_QUEUE_DIR wins; no or stale pointer = ".". Mutating scripts
-# (sweep, deps) deliberately do not use this.
+# Read-only backlog scripts (list, next, query) default their repo root to the repo this SESSION acts on
+# (`active-resolve`: the session record, never the profile pointer file; T20261214-100864, d100000031) instead of ".". When
+# that is not the cwd repo they read its `origin/<default>` snapshot (`git archive`, so another session's uncommitted edits in
+# that clone stay invisible; no origin ref = its working tree, said on stderr). An explicit TODO_QUEUE_DIR wins; no record or
+# no other repo = ".". Mutating scripts (sweep, deps) do not use this.
 # shellcheck source=../../_repos/active.sh
 source "$TODO_LIB_REPO_ROOT/_repos/active.sh"
-function todo-default-queue-dir() {
+# todo-default-repo-dir — the repo CLONE a reader works from (explicit TODO_QUEUE_DIR, else the session's repo, else "."): for
+# callers that need git, not a snapshot (todo-hub.sh).
+function todo-default-repo-dir() {
   if [ -n "${TODO_QUEUE_DIR:-}" ]; then printf '%s\n' "$TODO_QUEUE_DIR"; return 0; fi
   active-queue-dir
+}
+function todo-default-queue-dir() {
+  if [ -n "${TODO_QUEUE_DIR:-}" ]; then printf '%s\n' "$TODO_QUEUE_DIR"; return 0; fi
+  local d snap
+  d="$(todo-default-repo-dir)"
+  if [ "$d" != "." ]; then
+    if snap="$(active-snapshot "$d")"; then d="$snap"
+    else printf 'repo: %s has no origin/<default> ref; reading its working tree\n' "$d" >&2; fi
+  fi
+  printf '%s\n' "$d"
 }
 
 # --repo <name|path> for the read-only verbs (T20261101-115518). The one matcher is

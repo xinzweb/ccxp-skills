@@ -6,9 +6,11 @@ Queue format and metadata: [`../backlog.md`](../backlog.md).
 
 ## Argument
 
-None. `sweep` always works the current repo (it claims and writes there).
+None. `sweep` works the repo this session acts on (the cwd repo unless `/repo switch` or `/autopilot on` named another; see the Active repo note below): it claims and writes there, in a worktree.
 
 ## Workflow
+
+**Active repo (`/repo switch`).** `/task sweep` acts on the repo this session acts on (`active-resolve`: the session record, never another session's pointer file). When that is not the cwd repo, work from `WORK=$(bash <skills-root>/_repos/active.sh work-root sweep-$(date +%Y%m%d) sweep)`: its own worktree of that repo (`_worktree/self-isolate.sh`), never its working tree; `.` means the cwd repo and nothing changes. Release the worktree after landing.
 
 Clean up the TODO backlog: sync the queue, fix stale blockers, then prune. Unlike `list`/`next` (which only report), `sweep` modifies files. **Phases 1, 2, and Phase 3's auto-close step all act without asking** — they're mechanical (membership sync, stale-blocker resolution, ordering) or unambiguous (a task already marked `Done`, or already pointed at its superseding task). The **only** point where `sweep` stops and asks is Phase 3's Park recommendation — a move between `dev/TODO/` and `dev/PARKING/` is a judgment call about whether work is still worth tracking, so it always gets user sign-off first.
 

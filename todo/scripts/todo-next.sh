@@ -64,14 +64,9 @@ function todo-next-main() {
     esac
     shift
   done
-  # /drive and /autopilot pick work with these flags and then claim it in their own
-  # clone: they must never see another repo's backlog, so the active-repo pointer
-  # (/repo switch) applies to interactive `/task next` only.
-  if [ -z "${TODO_QUEUE_DIR_EXPLICIT:-}" ] && [ "$TODO_QUEUE_DIR" != "." ] \
-     && { [ "$skip_gated" = 1 ] || [ "$check" = 1 ] || [ "$ids" = 1 ] || [ -n "$tiers" ] || [ -n "$exclude" ]; }; then
-    TODO_QUEUE_DIR="."; QUEUE_FILE="./dev/TODO/queue.md"
-  fi
-  { [ -n "$TODO_QUEUE_DIR_EXPLICIT" ] || [ "$TODO_QUEUE_DIR" = "." ]; } || printf '(backlog of the active repo %s; /repo switch --clear to reset)\n' "$TODO_QUEUE_DIR" >&2
+  # The picking flags (--skip-gated, --check, --ids, --tier, --exclude) follow the session's repo like the plain listing
+  # (T20261214-100864): /drive and /autopilot work in the repo the session acts on, so they pick from that repo's backlog.
+  { [ -n "$TODO_QUEUE_DIR_EXPLICIT" ] || [ "$TODO_QUEUE_DIR" = "." ]; } || printf '(backlog of the active repo %s; /repo switch --clear to reset)\n' "$(active-snapshot-label "$TODO_QUEUE_DIR")" >&2
   if [ ! -f "$QUEUE_FILE" ]; then
     [ "$check" = 1 ] && return 1
     printf 'No dev/TODO/queue.md found at %s\n' "$QUEUE_FILE"

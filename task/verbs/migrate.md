@@ -31,6 +31,8 @@ soup beyond the one optional preview flag.
 
 ## Workflow
 
+**Active repo (`/repo switch`).** `/task migrate` acts on the repo this session acts on (`active-resolve`: the session record, never another session's pointer file). When that is not the cwd repo, work from `WORK=$(bash <skills-root>/_repos/active.sh work-root T<id> migrate)`: its own worktree of that repo (`_worktree/self-isolate.sh`), never its working tree; `.` means the cwd repo and nothing changes. Release the worktree after landing.
+
 1. **Resolve source and target.** Confirm `dev/TODO/T<id>-*.md` exists in
    the current repo (hard-fail with the same diagnosis `/task stage` uses
    otherwise). Resolve `<target-repo>` to a clone URL.

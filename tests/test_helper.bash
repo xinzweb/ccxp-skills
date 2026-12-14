@@ -271,3 +271,10 @@ soft_switch_allow_all() {
 # CCXP_PROFILE_DIR) pointing at a scratch profile. ap_data_dir_mk also creates it.
 ap_data_dir_of() { bash -c 'source "$1/autopilot/scripts/ap-data.sh"; ap-data-dir "$2"' _ "$REPO_ROOT" "$1"; }
 ap_data_dir_mk() { local d; d="$(ap_data_dir_of "$1")"; mkdir -p "$d"; printf '%s' "$d"; }
+
+# Hermetic active repo (T20261214-100864): `active-resolve` reads the session record, and the session resolver walks the process
+# ancestry to the REAL claude session when no registry is named, so a suite run from inside one would see its repo. Every test
+# file starts with the record switched off and no session id; a test about the record does `unset CCXP_ACTIVE_SESSION_OFF`
+# after `load` and names its own CCXP_SESSIONS_DIR and CCXP_SESSION.
+unset CCXP_SESSION
+export CCXP_ACTIVE_SESSION_OFF=1

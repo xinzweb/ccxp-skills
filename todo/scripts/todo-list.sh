@@ -28,7 +28,7 @@ function todo-list-main() {
     TODO_DIR="$TODO_QUEUE_DIR/dev/TODO"
     PARKING_DIR="$TODO_QUEUE_DIR/dev/PARKING"
   fi
-  { [ -n "$TODO_QUEUE_DIR_EXPLICIT" ] || [ "$TODO_QUEUE_DIR" = "." ]; } || printf '(backlog of the active repo %s; /repo switch --clear to reset)\n' "$TODO_QUEUE_DIR" >&2
+  { [ -n "$TODO_QUEUE_DIR_EXPLICIT" ] || [ "$TODO_QUEUE_DIR" = "." ]; } || printf '(backlog of the active repo %s; /repo switch --clear to reset)\n' "$(active-snapshot-label "$TODO_QUEUE_DIR")" >&2
   # Dimension filters / grouping (T20261114-380745) are answered by task-query.sh;
   # without them the output below is unchanged (golden-file tested).
   local a
