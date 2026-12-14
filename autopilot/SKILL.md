@@ -12,7 +12,7 @@ While `on`, keep running `/drive` one task after another, using `ScheduleWakeup`
 
 Exactly one of these (case-insensitive; `config` takes its own sub-arguments, nothing else is accepted). There is no duration argument and no resume token.
 
-- `on` — start the loop, or (when already on) run the next cycle if one is due. See Phase 1.
+- `on` — start the loop, or (when already on) run the next cycle if one is due. Binds the active repo (target and binding: `binding.md`).
 - `off` — stop the loop and remove the dispatch clone. Phase 0.1.
 - `pause` / `resume` — stop dispatching but keep the clone and state / continue. Phase 0.1.
 - `status` — read-only report. Phase 0.
@@ -24,7 +24,7 @@ Anything else (including a leftover pre-redesign wake such as `/autopilot until 
 
 All state arithmetic lives in `<skills-root>/autopilot/scripts/autopilot-state.sh` (unit-tested in `tests/autopilot_state.bats`); call it instead of editing JSON by hand. One command per call.
 
-- `dev/.autopilot-state.json` (gitignored, schema 2) — the loop's source of truth. Fields: `status` on|paused|off, `started_at`, `paused_at`, counters (`cycle_count`, `merged_count`, `stuck_count`, `waiting_count`, `*_today`), `last_outcome`/`last_task`/`last_stuck_reason`, `next_wake_at`, `busy_since`, `current_task` (the busy cycle's task id, informational; with parallel cycles both mirror the oldest running slot), `slots`, `dispatch_clone_paths`, `last_hold`, notify-once flags, `notices`. Also `holds` and `cursors` (below), local to this machine and carried over `off`/`start`. There is **no skip list and nothing in any task file** that says why a task could not be finished: the queue order is the record of priority (Phase 3).
+- `dev/.autopilot-state.json` (gitignored, schema 2; in the target repo) — the loop's source of truth. Fields: `status` on|paused|off, `started_at`, `paused_at`, counters (`cycle_count`, `merged_count`, `stuck_count`, `waiting_count`, `*_today`), `last_outcome`/`last_task`/`last_stuck_reason`, `next_wake_at`, `busy_since`, `current_task` (the busy cycle's task id, informational; with parallel cycles both mirror the oldest running slot), `slots`, `dispatch_clone_paths`, `last_hold`, notify-once flags, `notices`. Also `holds` and `cursors` (below), local to this machine and carried over `off`/`start`. There is **no skip list and nothing in any task file** that says why a task could not be finished: the queue order is the record of priority (Phase 3).
 - Holds (state `holds`, kept over `off`/`start`): `hold-add <T-id> waiting|needs-human|stalled <condition> "<reason>"`, `holds`, `release <T-id>`, `holds-check`. Condition: `until <time>`, `run:<id>`, `pr:<n>`, `file-changed <path>`, `task-left-todo <T-id>`; no hold without both (d152).
 - Tier cursors (state `cursors`): `top` picks in the highest tier (`tier:` 1-4, default 3) with a free, not-held task, the last-dispatched task of a tier last; `top --urgent`: tiers 1-2.
 - Hub pins (member repos only, opt-in; `todo/hub.md`): with `AUTOPILOT_HUB_DIR` or a string `hub` (a hub clone path) in the config file, `top` first takes the hub's pins for this repo (`todo/scripts/hub-pins.sh`: hub clone's `origin/<default>` `dev/HUB.md`, repo listed under `## Members`), in pin order, then its tier order. A pin is only a reorder: a held, in-flight, claimed, gated or closed task is passed over as always. No hub set, not a member, hub missing, no `HUB.md` or a read over 5 s (when `timeout` or `gtimeout` is installed): today's order, silently. `pickable` and `eligible` ignore the hub.
@@ -59,7 +59,7 @@ Touches neither the state file nor the schedule; a running loop reads the value 
 
 1. `ScheduleWakeup(stop: true)` first, always (for `off` and `pause`).
 2. A sub-agent dispatched (mid-cycle: the cycle agents)? `SendMessage` each to commit and push WIP (no PR needed, `/drive` resumes from a pushed branch) and report; wait up to 2 minutes, then `TaskStop`. When they have reported (or been stopped), run `autopilot-state.sh busy off`.
-3. `off`: `autopilot-state.sh off` prints `off <clone-path>` (plus a `clone <path>` line per extra slot clone). Capture the final report **before** removing the clone, from the clone's fresh `main`: `git -C <clone-path> pull -q`, then `AUTOPILOT_REPO_ROOT=<clone-path> autopilot-state.sh final-report > <tmp file>` (Phase 5). Then remove each clone directory with `rm -rf` of the literal path (they are under `/tmp`, which the rm-guard hook allows) and post the saved report to the user. `noop` (already off, or nothing to pause): report the current state and stop.
+3. `off`: first `ROOT=$(autopilot-state.sh target --path)`, then `autopilot-state.sh off` prints `off <clone-path>` (plus a `clone <path>` line per extra slot clone) and clears the binding. Capture the final report **before** removing the clone, from the clone's fresh `main`: `git -C <clone-path> pull -q`, then `AUTOPILOT_TARGET_ROOT=$ROOT AUTOPILOT_REPO_ROOT=<clone-path> autopilot-state.sh final-report > <tmp file>` (Phase 5). Then remove each clone directory with `rm -rf` of the literal path (they are under `/tmp`, which the rm-guard hook allows) and post the saved report to the user. `noop` (already off, or nothing to pause): report the current state and stop.
 4. `pause`: `autopilot-state.sh pause` (`noop` if not on: report the state); keep the clone and state; report.
 5. `resume`: `autopilot-state.sh resume` prints `dispatch` (go to Phase 2, the cap check, then one cycle now) or `busy` (the interrupted cycle is still finishing: do nothing, its Phase 4 re-reads `on` and arms the next wake) or `noop` (not paused: report).
 
@@ -82,7 +82,7 @@ Run `autopilot-state.sh start`:
 **Dispatch clone** (once per run, one per slot; the same path keeps the same `claimant_id`). Read `dispatch_clone_path`; if `null` or missing, create it (full clone, never a worktree or shallow; a dirty or mid-rebase leftover: remove it and re-run) and record the path:
 
 ```bash
-REPO_ROOT="$(git rev-parse --show-toplevel)"
+REPO_ROOT="$(bash <skills-root>/autopilot/scripts/autopilot-state.sh target --path)"
 CLONE_PATH="$(bash <skills-root>/autopilot/scripts/autopilot-state.sh clone-path "$REPO_ROOT")"
 [ -d "$CLONE_PATH" ] || git clone --recurse-submodules "$(git -C "$REPO_ROOT" remote get-url origin)" "$CLONE_PATH"
 ```
@@ -121,7 +121,7 @@ Then `ScheduleWakeup(delaySeconds: <autopilot-state.sh delay <outcome>>, prompt:
 
 ### Phase 5: Final report (on `off`)
 
-After `autopilot-state.sh off` (and before the clone is removed, see Phase 0.1), run `autopilot-state.sh final-report` (with `AUTOPILOT_REPO_ROOT=<clone-path>`) and post its output unchanged (it also serves as the `off` notice text for `notify`). Append to "Needs your attention" any open PR stuck beyond what a skill resolves (not derivable from state). The template it prints:
+After `autopilot-state.sh off` (and before the clone is removed, see Phase 0.1), run `autopilot-state.sh final-report` (with `AUTOPILOT_TARGET_ROOT=$ROOT AUTOPILOT_REPO_ROOT=<clone-path>`) and post its output unchanged (it also serves as the `off` notice text for `notify`). Append to "Needs your attention" any open PR stuck beyond what a skill resolves (not derivable from state). The template it prints:
 
 ```
 Autopilot run: <elapsed> elapsed — stopped: user-requested

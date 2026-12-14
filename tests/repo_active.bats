@@ -220,10 +220,11 @@ anchored_session() {
   anchored_session
   cd "$ROOT/here"
   [ "$(jq -r '.active_repo' "$REC")" = "" ]
-  before="$(jq -S 'del(.active_repo)' "$REC")"; folders="$(ls -A "$CCXP_SESSIONS_DIR")"
+  before="$(jq -S 'del(.active_repo, .active_repo_path)' "$REC")"; folders="$(ls -A "$CCXP_SESSIONS_DIR")"
   bash "$REPOS" switch there >/dev/null
   [ "$(jq -r '.active_repo' "$REC")" = "there" ]
-  [ "$(jq -S 'del(.active_repo)' "$REC")" = "$before" ]
+  [ "$(jq -r '.active_repo_path' "$REC")" = "$ROOT/there" ]
+  [ "$(jq -S 'del(.active_repo, .active_repo_path)' "$REC")" = "$before" ]
   [ "$(jq -r '.anchor' "$REC")" = pointer ]; [ "$(jq -r '.label' "$REC")" = pointer ]
   [ "$(ls -A "$CCXP_SESSIONS_DIR")" = "$folders" ]
   [ "$(bash "$REPO_ROOT/_session/session.sh" whoami --field active_repo)" = there ]

@@ -12,7 +12,7 @@ All deterministic parts are in `<skills-root>/repo/scripts/repo.sh` (over the `_
 
 ## Argument
 
-- `switch <name>`: a **soft switch**: resolve a repo by name, `owner/name` or alias and set the **working repo** pointer. Only a repo with this session's `CLAUDE_CONFIG_DIR` and GitHub account is accepted (gate below). The working directory does not change. A name that is not registered triggers one scan (remembered roots plus the parent folder of the current repo) and one retry before "no match".
+- `switch <name>`: a **soft switch**: resolve a repo by name, `owner/name` or alias and set the **working repo** pointer. Only a repo with this session's profile and GitHub account is accepted (gate below). A name that is not registered triggers one scan (remembered roots plus the parent folder of the current repo) and one retry before "no match".
 - `switch -`, `switch --reset`, `switch --clear` or `switch` (no target): reset the pointer, lookups use the current repo again.
 - `active`: show the pointer.
 - `scan [path]`: find repos and write the registry. No path: the siblings of the current repo plus every remembered root. Flags: `--depth N`, `--all` (display only), `--roots a:b` (one call).
@@ -25,14 +25,15 @@ The pointer is one absolute path in `<profile dir>/state/ccxp-active-repo` (mode
 
 1. Run `bash <skills-root>/repo/scripts/repo.sh switch <name>` (quote a name with spaces). Matching is case-insensitive over name, `owner/name` and aliases; the first tier with a hit wins (exact, unique prefix, unique substring, subsequence) and is never widened.
 2. Exit 0: show the one-line output as is (`working repo: <slug> (<path>)`). Do not run `cd`, `/cd` or `git checkout`, and do not tell the user to. Say that the working directory is unchanged and that lookups now read that clone: the HUD queue cell, `/task list` and `/task next`, `/task stage`, `/task top` and `/task bottom` as dry runs, and the dispatcher's repo-state lookups.
-3. Mutating work (`/drive`, `/task stage`, `/task top`, `/task bottom`, `/task sweep`, `/autopilot`) still acts on the repo of the session cwd, never on the pointer. `/task stage`, `/task top` and `/task bottom` only preview (`--dry-run`) against the pointer; a real run always acts on the cwd repo. For another repo's queue use a fresh clone (`/drive` Phase 1.5) or `--repo <path>`.
-3a. Exit 7 (soft switch refused): another `CLAUDE_CONFIG_DIR` or GitHub account, or a check says `unknown`. Nothing was written.
+3. `/autopilot` acts on the active repo: `/autopilot on` binds it (`autopilot-state.sh target`). `/drive`, `/task stage`, `/task top`, `/task bottom` and `/task sweep` still act on the repo of the session cwd, never on the pointer; `/task stage|top|bottom` only preview (`--dry-run`) against the pointer. For another repo's queue use a fresh clone (`/drive` Phase 1.5) or `--repo <path>`.
+4. Exit 7 (soft switch refused): another `CLAUDE_CONFIG_DIR` or GitHub account, or a check says `unknown`. Nothing was written.
    - Show the message as is. It ends with `cd <path> && ccx --anchor <anchor>`, which the owner runs in a new tmux window (a **hard switch**; no `/repo open` yet).
    - Never retry, never `cd`, never launch it for them.
-4. Exit 3 (ambiguous): the output lists candidates as `path`, `name`, `slug`, `branch tasks`. Ask with `AskUserQuestion` (at most 4 candidates plus Other), then re-run `switch` with the chosen absolute path.
-5. Exit 4 (no match even after the automatic scan): say so and suggest `/repo scan <path>` for a folder outside the remembered roots. Exit 5 (path not in the registry): suggest `/repo scan`. Exit 6: the registry file is malformed; show the message, do not rewrite the file. Never guess a repo.
-6. If the output says "Already in <path>", the target is the cwd repo: the pointer was cleared (it is the default); stop.
-7. `switch` with no target, `-`, `--reset` or `--clear`, resets the pointer. A pointer whose folder is gone is ignored with a note; every reader then falls back to the cwd repo.
+5. Exit 8 (autopilot binding): this session's autopilot is on or paused for a repo, so every form of `switch` is refused with `autopilot binding exists (autopilot on|paused for <repo>); run /autopilot off first`. Nothing is written. Another session's binding and a session that crashed (a new record) never block.
+6. Exit 3 (ambiguous): the output lists candidates as `path`, `name`, `slug`, `branch tasks`. Ask with `AskUserQuestion` (at most 4 candidates plus Other), then re-run `switch` with the chosen absolute path.
+7. Exit 4 (no match even after the automatic scan): say so and suggest `/repo scan <path>` for a folder outside the remembered roots. Exit 5 (path not in the registry): suggest `/repo scan`. Exit 6: the registry file is malformed; show the message, do not rewrite the file. Never guess a repo.
+8. If the output says "Already in <path>", the target is the cwd repo: the pointer was cleared (it is the default); stop.
+9. `switch` with no target, `-`, `--reset` or `--clear`, resets the pointer. A pointer whose folder is gone is ignored with a note; every reader then falls back to the cwd repo.
 
 ## Soft switch gate
 
@@ -62,7 +63,7 @@ Run `bash <skills-root>/repo/scripts/repo.sh active` and show the output (`Activ
 
 ## Important Notes
 
-- `switch` only writes the pointer file and the session record's `active_repo` field (the anchor never changes). It never changes the working directory or the conversation's repo, and never runs `cd`, `/cd`, `git checkout`, `git fetch` or any claim.
+- `switch` only writes the pointer file and the session record's `active_repo` and `active_repo_path` fields (the anchor never changes). It never changes the working directory or the conversation's repo, and never runs `cd`, `/cd`, `git checkout`, `git fetch` or any claim.
 - Read-only lookups of the pointed-at repo use `git -C <path>`, `git show origin/<default>:<path>` and plain file reads of `<path>/dev/TODO`.
 - Consumers: `_repos/active.sh` (`active-get`, `active-queue-dir`) is the one reader; `todo-list.sh`, `todo-next.sh` (interactive use only: `--skip-gated`, `--check`, `--ids`, `--tier` and `--exclude`, which `/drive` and `/autopilot` use, ignore it), `queue-op.sh` dry runs, `hud-data.sh` (identity and queue cells, tagged `active_repo`) and the ccxp-agent dispatcher ("Repo context per job", "Repo freshness").
 - Read-only toward every repo: the scripts only read, and you must not run `cd`, `git checkout`, `git fetch` or any claim in another repo.

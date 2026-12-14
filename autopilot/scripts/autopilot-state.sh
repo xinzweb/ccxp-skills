@@ -8,7 +8,11 @@
 #                               while that opt-in is on (nothing more otherwise)
 #   effective-dop [--json]      the effective max_dop: the configured one unless the opt-in quota steering
 #                               (config quota_steer 1) lowers it from the HUD's rate-limit cache (T20261124-140678)
-#   report                      human-readable status (counters, notices, overdue)
+#   target [--path]             which repo this autopilot acts on: `bound <slug> (<path>)` or `not bound (target <slug> (<path>))`;
+#                               --path prints the path only. The target is AUTOPILOT_TARGET_ROOT (tests), else this session's binding
+#                               (the record's autopilot_bind: written by start/resume, cleared by off, whatever the cwd), else the
+#                               active repo (the session record's, via _repos/active.sh resolve), else the cwd repo
+#   report                      human-readable status (counters, notices, overdue, the target repo)
 #   start                       print started|busy|dispatch|already-on|paused
 #   pause | off                 transitions; print paused | "off <clone-path>" | noop
 #   resume                      print dispatch|busy (a cycle is still finishing: do nothing)|noop
@@ -116,7 +120,8 @@
 #                               file mode 600); exit 2 on a bad key/value, state untouched
 #   config-reset [<key>]        drop one override, or all five settings' overrides
 # Env (tests): AUTOPILOT_GUARD_MEM_FREE_PCT, AUTOPILOT_GUARD_LOAD, AUTOPILOT_GUARD_NCPU, AUTOPILOT_STATE_FILE, AUTOPILOT_CONFIG_FILE, AUTOPILOT_HISTORY_FILE,
-#   AUTOPILOT_NOW, AUTOPILOT_TODAY, AUTOPILOT_SLACK_SEND, AUTOPILOT_REPO_ROOT.
+#   AUTOPILOT_NOW, AUTOPILOT_TODAY, AUTOPILOT_SLACK_SEND, AUTOPILOT_REPO_ROOT, AUTOPILOT_TARGET_ROOT (the repo every call acts on; CCXP_SESSIONS_DIR
+#   enables the session record when AUTOPILOT_STATE_FILE is set).
 # Config (dev/.autopilot-config.json): daily_cycle_cap, daily_merge_cap, idle_retry_minutes,
 #   max_dop (cycles at the
 #   same time, 3-16, default 3: 2 slots are always reserved for urgent work, so below 3 is refused and a
@@ -126,8 +131,63 @@
 
 set -euo pipefail
 
-_ap_root() { git rev-parse --show-toplevel 2>/dev/null || pwd; }
 _ap_dir() { dirname "${BASH_SOURCE[0]}"; }
+
+# --- the target repo and the autopilot binding (T20261214-213302; d100000031, d100000034) -------------------------------------
+# Every helper call acts on ONE repo, in this order: AUTOPILOT_TARGET_ROOT (tests), the session's binding (its path, from
+# `/autopilot on` until `off`, whatever the cwd), else the repo this session acts on (`active-resolve`: the session record's
+# active repo, never the profile pointer file), else the cwd repo. The binding lives in the session record (_session/session.sh
+# autopilot-bind), written only here: `start`/`resume` bind, `off` clears. While it exists nothing re-resolves.
+# Test mode: with AUTOPILOT_STATE_FILE set and no CCXP_SESSIONS_DIR the session record is not touched or read (a test must never
+# write the developer's real record).
+_ap_session_ok() { [ -n "${CCXP_SESSIONS_DIR:-}" ] || [ -z "${AUTOPILOT_STATE_FILE:-}" ]; }
+_ap_skills_root() { printf '%s' "$(_ap_dir)/../.."; }
+# ap-bind-get: "<slug><TAB><path>" of this session's binding, or nothing
+ap-bind-get() { _ap_session_ok || return 0; bash "$(_ap_skills_root)/_session/session.sh" autopilot-bind 2>/dev/null || true; }
+# ap-slug <repo-root>: owner/repo from origin; no origin: local-<folder>-<8 hex of the path>
+ap-slug() {
+  local root="$1" u slug
+  u=$(git -C "$root" remote get-url origin 2>/dev/null || true); u="${u%.git}"; u="${u%/}"
+  slug=""; [ -z "$u" ] || slug=$(printf '%s\n' "$u" | awk -F'[:/]' 'NF>=2 { print $(NF-1) "/" $NF }')
+  if [ -z "$slug" ]; then slug="local-$(basename "$root")-$(printf '%s' "$root" | cksum | awk '{printf "%08x", $1}')"; fi
+  printf '%s' "$slug"
+}
+# ap-resolve-active: the repo this session acts on when nothing is bound (reason for an unusable stored name on stderr
+# when AP_SHOW_REASON is set)
+ap-resolve-active() {
+  local r="" err=/dev/null
+  [ -z "${AP_SHOW_REASON:-}" ] || err=/dev/stderr
+  if _ap_session_ok; then r=$(bash "$(_ap_skills_root)/_repos/active.sh" resolve 2>"$err") || r=""; fi
+  [ -n "$r" ] || r=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+  printf '%s' "$r"
+}
+ap-target-root() {
+  local b
+  if [ -n "${AUTOPILOT_TARGET_ROOT:-}" ]; then printf '%s' "$AUTOPILOT_TARGET_ROOT"; return 0; fi
+  b=$(ap-bind-get | cut -f2)
+  if [ -n "$b" ]; then printf '%s' "$b"; return 0; fi
+  ap-resolve-active
+}
+# resolved once per process by autopilot-state() (a $(...) subshell cannot cache), so one command acts on one repo
+_ap_root() { printf '%s' "${AP_TARGET:-$(ap-target-root)}"; }
+# ap-bind-self: bind this session to the target repo unless it is already bound (start / resume)
+ap-bind-self() {
+  _ap_session_ok || return 0
+  [ -z "$(ap-bind-get)" ] || return 0
+  local root; root=$(_ap_root)
+  [ -d "$root" ] || return 0
+  bash "$(_ap_skills_root)/_session/session.sh" autopilot-bind "$(ap-slug "$root")" "$root" >/dev/null 2>&1 || true
+}
+ap-bind-clear() { _ap_session_ok || return 0; bash "$(_ap_skills_root)/_session/session.sh" autopilot-bind --clear >/dev/null 2>&1 || true; }
+# target: which repo this autopilot acts on, and whether it is bound
+ap-target() {
+  local b root
+  if [ "${1:-}" = --path ]; then _ap_root; echo; return 0; fi
+  b=$(ap-bind-get)
+  if [ -n "$b" ]; then printf 'bound %s (%s)\n' "$(printf '%s' "$b" | cut -f1)" "$(printf '%s' "$b" | cut -f2)"; return 0; fi
+  root=$(_ap_root)
+  printf 'not bound (target %s (%s))\n' "$(ap-slug "$root")" "$root"
+}
 ap-repo-root() { printf '%s' "${AUTOPILOT_REPO_ROOT:-$(_ap_root)}"; }
 ap-state-file() { printf '%s' "${AUTOPILOT_STATE_FILE:-$(_ap_root)/dev/.autopilot-state.json}"; }
 ap-config-file() { printf '%s' "${AUTOPILOT_CONFIG_FILE:-$(_ap_root)/dev/.autopilot-config.json}"; }
@@ -400,7 +460,7 @@ _ap_due() {
   if [ "$(ap-remaining)" -gt "$tol" ]; then echo already-on; else echo dispatch; fi
 }
 
-ap-start() {
+_ap_start() {
   case "$(ap-status)" in
     on) _ap_due ;;
     paused) echo paused ;;
@@ -414,14 +474,26 @@ ap-start() {
   esac
 }
 
+# start binds this session to the target repo (the active repo unless already bound), except when the run is paused: that only prints the resume hint
+ap-start() {
+  local out; out=$(_ap_start) || return $?
+  printf '%s\n' "$out"
+  [ "$out" = paused ] || ap-bind-self
+}
+
 ap-pause() {
   [ "$(ap-status)" = on ] || { echo noop; return 0; }
   _ap_update --arg now "$(ap-now)" '.status = "paused" | .paused_at = $now'
   echo paused
 }
 
-# Shifts started_at by the pause length so HUD elapsed stays frozen across it.
+# Shifts started_at by the pause length so HUD elapsed stays frozen across it. Binds like start.
 ap-resume() {
+  local out; out=$(_ap_resume) || return $?
+  printf '%s\n' "$out"
+  case "$out" in dispatch|busy) ap-bind-self ;; esac
+}
+_ap_resume() {
   [ "$(ap-status)" = paused ] || { echo noop; return 0; }
   local f p s pe se now d=0; f=$(ap-state-file)
   p=$(jq -r '.paused_at // empty' "$f"); s=$(jq -r '.started_at // empty' "$f")
@@ -433,8 +505,15 @@ ap-resume() {
   if [ "$(_ap_routine_busy)" -ge "$(ap-routine-limit)" ] || [ "$(_ap_busy_count)" -ge "$(ap-max-dop)" ]; then echo busy; else echo dispatch; fi
 }
 
-# Prints the dispatch clone path for the caller to remove, and clears the state's copy.
+# Prints the dispatch clone path for the caller to remove, and clears the state's copy. Every route clears the binding: a missing or
+# already-off state, a gone bound folder and a leftover binding included (`off` always works).
 ap-off() {
+  local rc=0
+  _ap_off || rc=$?
+  ap-bind-clear
+  return "$rc"
+}
+_ap_off() {
   local f clone=""; f=$(ap-state-file)
   [ "$(ap-status)" = off ] && { echo noop; return 0; }
   clone=$(jq -r '.dispatch_clone_path // empty' "$f" 2>/dev/null || true)
@@ -1073,6 +1152,7 @@ ap-report() {
   local f st; f=$(ap-state-file); st=$(ap-status)
   echo "autopilot: $st"
   [ "$st" = off ] && return 0
+  echo "repo: $(ap-target)"
   jq -r '"cycles \(.cycle_count) (today \(.cycles_today)), merged \(.merged_count) (today \(.merges_today)), stuck \(.stuck_count), last \(.last_outcome // "none")",
          (if .next_wake_at then "next cycle \(.next_wake_at)" else empty end),
          (.notices[-3:][]? | "notice [\(.via)] \(.kind): \(.text)")' "$f"
@@ -1436,8 +1516,11 @@ ap-config-reset() {
 
 autopilot-state() {
   local cmd="${1:-}"; shift || true
+  case "$cmd" in start|resume|target) AP_SHOW_REASON=1 ;; esac
+  # one target repo per command (see the top of the file)
+  if [ -z "${AP_TARGET:-}" ]; then AP_TARGET=$(ap-target-root); export AP_TARGET; fi
   case "$cmd" in
-    status) ap-status "$@" ;; effective-dop) ap-effective-dop "$@" ;; report) ap-report ;; start) ap-start ;; pause) ap-pause ;; resume) ap-resume ;;
+    target) ap-target "$@" ;; status) ap-status "$@" ;; effective-dop) ap-effective-dop "$@" ;; report) ap-report ;; start) ap-start ;; pause) ap-pause ;; resume) ap-resume ;;
     off) ap-off ;; busy) ap-busy "$@" ;; cap) ap-cap ;; record) ap-record "$@" ;; stats) ap-stats "$@" ;; delay) ap-delay "$@" ;;
     remaining) ap-remaining ;; overdue) ap-overdue "$@" ;; eligible) ap-eligible "$@" ;; pickable) ap-pickable "$@" ;;
     slots) ap-slots "$@" ;; routine-free) ap-routine-free ;; guard) ap-guard ;; hold) ap-hold "$@" ;; wake) ap-wake "$@" ;; set-clone) ap-set-clone "$@" ;;
