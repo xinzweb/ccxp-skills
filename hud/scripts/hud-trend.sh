@@ -16,9 +16,9 @@
 #   Support  gh issue list --state all (createdAt / closedAt) of the support repo: open at each Monday, opened, closed
 #            (closed = delivered). The repo comes from --support, HUD_TREND_SUPPORT_REPO, else `issues.repo` of the HUD
 #            config (project file, then user file). HUD_TREND_SUPPORT_FILE reads the JSON from a file instead of gh.
-#   AP       dev/.autopilot-history.jsonl (AUTOPILOT_HISTORY_FILE): merged and cycles per week; the holds series is the
+#   AP       history.jsonl in the autopilot data directory (AUTOPILOT_HISTORY_FILE): merged and cycles per week; the holds series is the
 #            only stored one, a snapshot line per week appended to <state>/holds-<key>.jsonl when that week has none
-#            (the count of `.holds` in dev/.autopilot-state.json cannot be recomputed). HUD_TREND_SNAPSHOT=0 skips it.
+#            (the count of `.holds` in the data directory's state.json cannot be recomputed). HUD_TREND_SNAPSHOT=0 skips it.
 # A missing or unreadable source prints a dash for that line; the repo is only ever read. Weeks are UTC.
 #
 # hud-trend-json <root> [support repo] [gh config dir] prints {"rows":[{"key","label","short","full"}...],"at":N} or "null".

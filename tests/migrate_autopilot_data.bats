@@ -101,6 +101,14 @@ mode() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
   run bash "$U" detect; [ "$status" -eq 0 ]
 }
 
+@test "an empty or blank-only legacy history does not fail the migration" {
+  : > "$WS/a2/dev/.autopilot-history.jsonl"; printf '\n\n' > "$WS/a1/dev/.autopilot-history.jsonl"
+  run bash "$U" apply
+  [ "$status" -eq 0 ]
+  [ -f "$D/acme--widget/migrated.json" ]
+  [ -z "$(ls "$D"/acme--widget/*.tmp.* 2>/dev/null)" ]
+}
+
 @test "a clone registered after the marker is not touched by a re-run" {
   bash "$U" apply >/dev/null
   mkrepo "$WS/a3" acme/widget
