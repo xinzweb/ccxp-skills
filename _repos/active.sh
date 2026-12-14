@@ -117,12 +117,28 @@ function active-clear() {
   active-record ""
 }
 
-# active-origin-slug <repo> — lower-cased "owner/name" path of the clone's origin URL (host, user and a trailing .git dropped, so
-# an ssh alias and github.com name the same repo); empty when there is no origin.
+# active-origin-slug <repo> — lower-cased "<host>|<owner/name>" of the clone's origin URL (user and a trailing .git dropped);
+# empty when there is no origin or it is a local path.
 function active-origin-slug() {
-  local u; u="$(git -C "$1" remote get-url origin 2>/dev/null || true)"; u="${u%.git}"; u="${u%/}"
-  case "$u" in *://*) u="${u#*://}"; u="${u#*/}" ;; *:*) u="${u#*:}" ;; *) u="" ;; esac
-  printf '%s' "${u#/}" | tr '[:upper:]' '[:lower:]'
+  local u host; u="$(git -C "$1" remote get-url origin 2>/dev/null || true)"; u="${u%.git}"; u="${u%/}"
+  case "$u" in
+    *://*) u="${u#*://}"; host="${u%%/*}"; u="${u#*/}" ;;
+    *:*) host="${u%%:*}"; u="${u#*:}" ;;
+    *) return 0 ;;
+  esac
+  host="${host##*@}"; host="${host%%:*}"
+  printf '%s|%s' "$host" "${u#/}" | tr '[:upper:]' '[:lower:]'
+}
+
+# active-same-origin <slugA> <slugB> — 0 when both name one repo: same owner/name, and the same host or one side an ssh alias
+# (a host without a dot, e.g. github-work), which cannot be resolved here.
+function active-same-origin() {
+  local ha="${1%%|*}" pa="${1#*|}" hb="${2%%|*}" pb="${2#*|}"
+  [ -n "$1" ] && [ -n "$2" ] && [ "$pa" = "$pb" ] || return 1
+  [ "$ha" = "$hb" ] && return 0
+  case "$ha" in *.*) ;; *) return 0 ;; esac
+  case "$hb" in *.*) ;; *) return 0 ;; esac
+  return 1
 }
 
 # active-differs-from-cwd <path> — 0 when <path> is not the repo of $PWD. The same repo counts as here: a linked worktree of it
@@ -139,7 +155,7 @@ function active-differs-from-cwd() {
   cb="$(git -C "$want" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
   [ -n "$ca" ] && [ "$ca" = "$cb" ] && return 1
   sa="$(active-origin-slug "$top")"; sb="$(active-origin-slug "$want")"
-  [ -n "$sa" ] && [ "$sa" = "$sb" ] && return 1
+  active-same-origin "$sa" "$sb" && return 1
   return 0
 }
 

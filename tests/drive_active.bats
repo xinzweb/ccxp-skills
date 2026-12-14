@@ -135,6 +135,43 @@ switched() { anchored_session; (cd "$ROOT/here" && bash "$REPOS" switch there >/
   [ "$status" -eq 0 ]
 }
 
+@test "a claim by another session on a task in the active repo is held (10), not judged stale from here" {
+  switched
+  f="$ROOT/there/dev/TODO/T20260101-000002-there.md"
+  sed -i.bak 's/^status: Open/status: In Progress\nclaimed_by: cc1-otherhost:0123456789abcdef/' "$f" && mv "$f.bak" "$BATS_TEST_TMPDIR/bak.md"
+  git -C "$ROOT/there" add -A && git -C "$ROOT/there" commit -q -m claim && git -C "$ROOT/there" push -q origin main
+  cd "$ROOT/here"
+  run bash "$PREFLIGHT" T20260101-000002
+  [ "$status" -eq 10 ]
+  [[ "$output" == "verdict=held "*"in the active repo"* ]]
+}
+
+@test "DRIVE_STRICT_CLONE=1 keeps the old verdicts: never the fresh-clone route" {
+  switched
+  cd "$ROOT/here"
+  DRIVE_STRICT_CLONE=1 run bash "$PREFLIGHT" T20260101-000002
+  [ "$status" -eq 14 ]
+}
+
+@test "same-origin rule: same owner/name on the same host or through an ssh alias; other hosts and owners differ" {
+  run bash -c 'source "$1"
+    s() { active-same-origin "$1" "$2"; }
+    s "github.com|acme/tool" "github.com|acme/tool" &&
+    s "github.com|acme/tool" "github-work|acme/tool" &&
+    s "github-a|acme/tool" "github-b|acme/tool" &&
+    ! s "github.com|acme/tool" "gitlab.com|acme/tool" &&
+    ! s "github.com|acme/tool" "github.com|acme/other" &&
+    ! s "" "github.com|acme/tool" &&
+    ! s "github.com|acme/tool" ""' _ "$ACTIVE"
+  [ "$status" -eq 0 ]
+  git -C "$ROOT/there" remote set-url origin git@github.com:Acme/Tool.git
+  [ "$(bash -c 'source "$1"; active-origin-slug "$2"' _ "$ACTIVE" "$ROOT/there")" = "github.com|acme/tool" ]
+  git -C "$ROOT/there" remote set-url origin https://user:tok@gitlab.example.com/acme/tool/
+  [ "$(bash -c 'source "$1"; active-origin-slug "$2"' _ "$ACTIVE" "$ROOT/there")" = "gitlab.example.com|acme/tool" ]
+  git -C "$ROOT/there" remote set-url origin /tmp/some/local/tool.git
+  [ -z "$(bash -c 'source "$1"; active-origin-slug "$2"' _ "$ACTIVE" "$ROOT/there")" ]
+}
+
 @test "/drive's docs name the active-repo route, the fresh-clone default and the repo= field" {
   grep -q 'repo=<path>' "$REPO_ROOT/drive/SKILL.md"
   grep -q 'fresh clone' "$REPO_ROOT/drive/SKILL.md"
