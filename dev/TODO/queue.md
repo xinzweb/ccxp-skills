@@ -101,3 +101,4 @@ reprioritize.
 - [T20261213-344543](T20261213-344543-hud-details-show-ledger-path.md): HUD details show this session's ledger path
 - [T20261213-112469](T20261213-112469-pr-owner-stale-branch-claim-on-closed-task.md): pr-owner reads a stale claim from the PR branch when the task is closed on main
 - [T20261213-371253](T20261213-371253-autopilot-drive-task-follow-active-repo.md): /autopilot, /drive and /task follow the active repo (/repo switch refused while autopilot is on)
+- [T20261213-381954](T20261213-381954-ccx-self-registers-each-new-session-on-the-bus.md): ccx self-registers each new session on the bus
