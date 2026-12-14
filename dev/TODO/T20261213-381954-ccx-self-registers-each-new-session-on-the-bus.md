@@ -3,7 +3,7 @@ status: Open
 estimation: 1
 source: owner request, this conversation, 2026-12-13
 related: [T20261213-359208, T20261213-371253]
-depends_on: ["ext:T20261213-104505 in 75033us/pointer (ccx exports CCXP_VIA_CCX=1)"]
+depends_on: ["ext:ccx launcher exports the CCXP_VIA_CCX marker (companion task in 75033us/pointer)"]
 type: feature
 description: A new ccx session registers itself on the bus with no owner step, so sessions of one account can note each other
 ---
@@ -17,7 +17,7 @@ description: A new ccx session registers itself on the bus with no owner step, s
 - **Type**: feature
 - Owner's words: "as soon as a new ccx is running, it should self-register a bus. Then, in this case, if you have /repo open with an independent tmux session, CC sessions can automatically [talk to] one another through /bus."
 - Goal: starting `ccx` (in tmux, one tmux session per repo) is the only step; every session is then reachable as `<profile>/<session>` (for example `home/pointer`) by every other live session, with no `/bus init`.
-- Terms (see `glossary.md`): **soft switch** (`/repo switch`, same account only, moves the **active repo** pointer, never the cwd), **hard switch** (`/repo open`, a new tmux session; deferred by owner decision d100000033). This task makes the hard switch's receiving end possible; it does not build `/repo open`.
+- Terms (see `glossary.md`): **soft switch** (`/repo switch`, same account only, moves the **active repo** pointer, never the cwd), **hard switch** (`/repo open`, a new tmux window; deferred by owner decision d100000033). This task makes the hard switch's receiving end possible; it does not build `/repo open`.
 
 ### What exists today (read before designing)
 
@@ -40,7 +40,7 @@ description: A new ccx session registers itself on the bus with no owner step, s
   - Marker: `ccx` exports `CCXP_VIA_CCX=1` before its `exec` (named like `CCXP_ANCHOR`, which it already exports). The SessionStart hook auto-inits and registers only when the marker is set.
   - Marker unset (plain `claude`): the bus stays inert unless the owner ran `/bus init` for that profile, exactly as today. A profile that was `init`ed keeps its old behavior for every session, marker or not.
   - Opt-out for ccx sessions: `bus.sh init --off` (writes `auto: false` into the profile's bus config) or `CCXP_BUS_AUTO=0`.
-  - Auto-created versus owner-made config: `bus_auto_init` writes `"auto": true`; `/bus init` writes no `auto` key. `bus_configured` treats a config with `auto: true` as configured only for marker-set sessions, and a config with `auto: false` as not configured for everyone (so `init --off` turns auto-registration off rather than the bus on). A config without `auto` is the owner's and applies to every session, as today.
+  - Auto-created versus owner-made config: `bus_auto_init` writes `"auto": true`; `/bus init <name>` writes no `auto` key and removes one from an auto-created config (the owner takes over; `bus_write_cfg` otherwise keeps old keys). `bus_configured` treats a config with `auto: true` as configured only for marker-set sessions, and a config with `auto: false` as not configured for everyone (so `init --off` turns auto-registration off rather than the bus on). A config without `auto` is the owner's and applies to every session, as today. `init --off` is its own parse path (no name needed) and is refused on an owner-made config. `CCXP_BUS_AUTO=0` skips auto-init and makes an `auto: true` config count as not configured.
   - Where the marker lives: the `ccx` launcher, installed from the 75033us/pointer repo's `setup-ccx` skill. Read-only check of that repo's origin/main: T20261213-375481 (`ccx --anchor`) is already Done (its journal entry), so it is not the place; the marker needs a companion task there, T20261213-104505 (this task files nothing in the pointer repo). It is recorded as `depends_on` (external condition); the companion task is T20261213-104505 in that repo. The hook side can be built and tested first with the marker set by the test.
 - **Q2, profile name: decided as written.** Owner: "yes, follow your way to derive the profile name."
   - Derive from the profile folder base name with a leading `.claude-` stripped (`.claude-home` gives `home`, `.claude-work` gives `work`); `.claude` gives `claude`.
@@ -74,6 +74,13 @@ description: A new ccx session registers itself on the bus with no owner step, s
 - Opt-out (`init --off`, `CCXP_BUS_AUTO=0`) works; a failure (unsafe tree, name clash, no `jq`) never fails the hook and never blocks the launch.
 - Docs updated: `bus/SKILL.md` (`init` becomes optional for ccx sessions, `peers`), `_bus/README.md`, `dev/docs/cross-account-bus-spec.md` (a "Self-registration" section), and the `/repo` refusal text. `glossary.md` is not edited here (its terms landed with PR #402).
 
+### Open points from review (decide at drive time, not filing facts)
+
+- **Dead-session drop versus queue-on-dead.** The drop changes documented and tested behaviour: `tests/bus_names.bats` (a real anchor stays, a merged-away anchor stays dead and addressable), the "Bus on slots" section of `dev/docs/cross-account-bus-spec.md` and `bus/SKILL.md:38` (a note to a dead label is queued until that label registers again, the restart case). Drop only entries that are not anchors, or drop anchored ones too and change those tests and docs?
+- **Warnings without `jq` or a bus folder.** `bus_emit_warn` and `bus_write_cfg` need `jq`, and the `perm-warned` dedupe file lives in `<profile>/ccxp-bus/`, which does not exist when no config is written. Needs a non-`jq` warning path and another dedupe location (or accept a repeated warning).
+- **Hook race.** The async `watch` hook sits in the same `startup|resume` group as `deliver --register`; on a fresh profile it can run before auto-init writes the config and exit silently, leaving the first session without a watcher until its first Stop hook. Order them, or have `watch` retry once.
+- **Name fallback.** Q2 strips `.claude-` (`home`); today's `bus_name` fallback strips only leading dots (`claude-home`). Align `bus_name` with Q2, or keep both because the fallback is unreachable without a config.
+
 ## Test plan (bats, temp profile and `CCXP_BUS_ROOT`, as `tests/bus_hooks.bats`)
 
 - New file `tests/bus_autoreg.bats`:
@@ -82,7 +89,9 @@ description: A new ccx session registers itself on the bus with no owner step, s
   - `marker unset on a profile that was init-ed: registers and delivers exactly as before`
   - `profile name comes from the folder: .claude-home gives home, .claude-work gives work, .claude gives claude`
   - `an email-like folder name or a name another profile uses leaves the bus off with one warning and exit 0`
-  - `a second start (resume, hook run twice) changes neither config nor registry`
+  - `a second start (resume, hook run twice) changes neither config nor registry, except last_seen timestamps`
+  - `auto config matrix: auto true with the marker unset stays inert; auto false with the marker set is off; an owner config (no auto key) applies to every session; /bus init on an auto config clears the flag`
+  - `only CCXP_VIA_CCX=1 counts as the marker: 0, empty and yes stay inert`
   - `an existing config is never renamed and keeps allow_from and retention_days`
   - `CCXP_BUS_AUTO=0 and init --off keep a fresh profile inert even with the marker set`
   - `two sessions of one profile reach each other with --to home/<anchor>; sending to one's own address is refused`
@@ -91,7 +100,7 @@ description: A new ccx session registers itself on the bus with no owner step, s
   - `a reused pid does not keep a dead entry alive`
   - `jq missing, unsafe bus tree and a 5 s stall each end in exit 0 within the timeout`
   - `registry and config hold no email, token or path outside the profile and bus tree`
-  - `peers --json lists own and other sessions with live flags`
+  - `peers --json lists the live sessions of every profile, own marked (dead entries are not listed)`
 - Extend `tests/bus_hooks.bats`: the `SessionStart` entries keep their order and timeouts (no new hook entry).
 - Extend `tests/bus_names.bats`: the auto-derived name passes the same validation as `init --name`, and anchor, ledger slot and address still agree.
 - `tests/repos.bats`: the refused-switch line includes the address.
