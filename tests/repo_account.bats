@@ -117,7 +117,7 @@ setup() {
 
 @test "fail closed: an assignment the parse cannot see is unknown, never the default" {
   local body
-  for body in 'export FOO=1 GH_CONFIG_DIR=$HOME/.config/gh-x' 'source_env ../other/.envrc' 'dotenv' 'eval "$(cat x)"' 'source_env_if_exists .envrc.local'; do
+  for body in 'export FOO=1 GH_CONFIG_DIR=$HOME/.config/gh-x' 'source_env ../other/.envrc' 'dotenv' 'eval "$(cat x)"' 'source_env_if_exists .envrc.local' 'source ./local.sh' '. ./local.sh' 'source_url https://x/y.envrc sha256-abc'; do
     printf '%s\n' "$body" > "$REPO/.envrc"
     run bash "$RA" "$REPO"
     [ "$output" = "unknown -" ] || { echo "body=$body out=$output"; false; }
@@ -129,4 +129,13 @@ setup() {
   echo 'export GH_CONFIG_DIR=$HOME/.config/gh-up' > "$BATS_TEST_TMPDIR/org/.envrc"
   GH_CONFIG_DIR="$HOME/.config/gh-up" run bash "$RA" "$REPO"
   [ "$output" = "same $HOME/.config/gh-up" ]
+}
+
+@test "the owner's usual shape: source_up_if_exists, then exports, resolves normally" {
+  printf 'source_up_if_exists\nexport CLAUDE_CONFIG_DIR=$HOME/.claude-work\n' > "$REPO/.envrc"
+  run bash "$RA" "$REPO"
+  [ "$output" = "same $HOME/.config/gh" ]
+  printf 'source_up_if_exists\nexport GH_CONFIG_DIR=$HOME/.config/gh-work\n' > "$REPO/.envrc"
+  GH_CONFIG_DIR="$HOME/.config/gh-work" run bash "$RA" "$REPO"
+  [ "$output" = "same $HOME/.config/gh-work" ]
 }
