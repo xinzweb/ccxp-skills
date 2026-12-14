@@ -8,7 +8,7 @@
 # local-<folder>-<8 hex of the path>. The profile dir is CCXP_PROFILE_DIR (_session/profile-dir.sh), never a literal ~/.claude.
 #
 #   ap-slug <repo-root>        owner/repo from origin, else local-<folder>-<hash>
-#   ap-data-key <slug>         the directory name: "/" becomes "--", anything outside [A-Za-z0-9._-] becomes "_"
+#   ap-data-key <slug>         the directory name: lower case, "/" becomes "--", anything outside [a-z0-9._-] becomes "_"
 #   ap-data-dir <repo-root>    the data directory (AUTOPILOT_DATA_DIR overrides, for tests); nothing is created
 #   ap-mkdir <dir>             mkdir -p with mode 700 (an existing directory is left as it is)
 # Per-file overrides (AUTOPILOT_STATE_FILE, AUTOPILOT_CONFIG_FILE, AUTOPILOT_HISTORY_FILE) stay in autopilot-state.sh.
@@ -21,7 +21,18 @@ _AP_DATA_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ap-slug() {
   local root="$1" u slug
   u=$(git -C "$root" remote get-url origin 2>/dev/null || true); u="${u%.git}"; u="${u%/}"
-  slug=""; [ -z "$u" ] || slug=$(printf '%s\n' "$u" | awk -F'[:/]' 'NF>=2 { print $(NF-1) "/" $NF }')
+  # the path after the host, subgroups kept (scp form host:path, ssh:// and https:// forms); the host is not part of it, so an
+  # ssh alias (github-work) and github.com name the same repo
+  slug=""
+  if [ -n "$u" ]; then
+    case "$u" in
+      *://*) slug="${u#*://}"; slug="${slug#*/}" ;;
+      *:*) slug="${u#*:}" ;;
+      *) slug="" ;;
+    esac
+    slug="${slug#/}"
+    case "$slug" in */*) ;; *) slug="" ;; esac
+  fi
   if [ -z "$slug" ]; then
     # the physical path, so /var and /private/var (or a symlinked workspace) name the same folder
     root=$(cd -P "$root" 2>/dev/null && pwd -P || printf '%s' "$root")
@@ -32,7 +43,7 @@ ap-slug() {
 
 ap-data-key() {
   local k="${1//\//--}"
-  k=$(printf '%s' "$k" | LC_ALL=C sed 's/[^A-Za-z0-9._-]/_/g')
+  k=$(printf '%s' "$k" | LC_ALL=C sed 's/[^A-Za-z0-9._-]/_/g' | tr '[:upper:]' '[:lower:]')
   case "$k" in .*) k="_${k#.}" ;; esac
   printf '%s' "$k"
 }

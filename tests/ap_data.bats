@@ -49,6 +49,15 @@ _ap() { AUTOPILOT_TARGET_ROOT="$1" bash "$AP" "${@:2}"; }
   [ "$output" = "$D/acme--widget" ]
 }
 
+@test "ap-data-dir: case and ssh alias do not split a repo; subgroups stay in the key" {
+  git -C "$WS/one" remote set-url origin git@github-work:Acme/Widget.git
+  run bash -c "source '$APD'; ap-data-dir '$WS/one'"
+  [ "$output" = "$D/acme--widget" ]
+  git -C "$WS/other" remote set-url origin ssh://git@gitlab.com:2222/g1/sub/repo.git
+  run bash -c "source '$APD'; ap-data-dir '$WS/other'"
+  [ "$output" = "$D/g1--sub--repo" ]
+}
+
 @test "ap-data-key: slashes become --, odd characters _, never a dot-leading or traversal name" {
   run bash -c "source '$APD'; ap-data-key 'a/b'; echo; ap-data-key 'a b/c\$d'; echo; ap-data-key '../x'"
   [ "${lines[0]}" = "a--b" ]; [ "${lines[1]}" = "a_b--c_d" ]

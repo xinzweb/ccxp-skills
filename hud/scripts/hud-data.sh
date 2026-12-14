@@ -93,7 +93,8 @@ hud-data() {
   repo_root=$(sl-repo-root "$cwd")
   # The `/repo switch` pointer (T20261210-234811): when valid and not the cwd clone, the repo identity
   # cells (name, slug, branch, worktree, dirty, behind, account, task) and the queue describe that
-  # clone (`id_root`); autopilot, ledger, CI and trend stay with the session's own clone. Read-only:
+  # clone (`id_root`); ledger and CI stay with the session's own clone, while the autopilot cell, its stats and config and the
+  # trend read the data directory of that same repo (T20261214-220182; part D moves this to the session's own record). Read-only:
   # `git -C`, plain reads, no checkout. A stale or absent pointer leaves id_root = repo_root.
   local id_root="$repo_root" active="" active_name=""
   if declare -F active-get >/dev/null 2>&1; then
@@ -121,6 +122,8 @@ hud-data() {
   gd=$(git -C "$id_root" rev-parse --absolute-git-dir 2>/dev/null) || gd=""
   cd_=$(git -C "$id_root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || cd_=""
   if [ -n "$gd" ] && [ -n "$cd_" ] && [ "$gd" != "$cd_" ]; then worktree=$(basename "$id_root"); fi
+  local HUD_AP_DATA_DIR_ROOT="$id_root" HUD_AP_DATA_DIR=""
+  HUD_AP_DATA_DIR=$(sl-ap-data-dir "$id_root")
   rec=$(sl-autopilot-fields "$id_root")
   local ap_stats=""
   [ -z "$rec" ] || ap_stats=$(sl-autopilot-stats "$id_root" 2>/dev/null) || ap_stats=""

@@ -1531,6 +1531,9 @@ autopilot-state() {
   case "$cmd" in start|resume|target) AP_SHOW_REASON=1 ;; esac
   # one target repo per command (see the top of the file)
   local AP_TARGET AP_DATA; AP_TARGET=$(ap-target-root); AP_DATA=$(ap-data-dir "$AP_TARGET" 2>/dev/null || true)
+  case "$cmd" in start|resume|record|busy|hold-add|set-clone|config-set|config-reset)
+    if [ -z "$AP_DATA" ] && [ -z "${AUTOPILOT_STATE_FILE:-}" ]; then echo "autopilot: no data directory (no profile dir or no repo)" >&2; return 1; fi ;;
+  esac
   case "$cmd" in
     target) ap-target "$@" ;; status) ap-status "$@" ;; effective-dop) ap-effective-dop "$@" ;; report) ap-report ;; start) ap-start ;; pause) ap-pause ;; resume) ap-resume ;;
     off) ap-off ;; busy) ap-busy "$@" ;; cap) ap-cap ;; record) ap-record "$@" ;; stats) ap-stats "$@" ;; delay) ap-delay "$@" ;;
