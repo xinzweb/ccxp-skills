@@ -145,19 +145,19 @@ Colour off (NO_COLOR): the same lines with the fill swapped, for the red and amb
 
 ## Done criteria
 
-- [ ] With `rate` on, a wide band shows `<strip> │ <bar> <pct>% │ reset <clock> <tz>` for the 5-hour window, matching the five mockups above in glyphs and tone, in real theme colours (`success`, `warning`, `error`). Verified by `hud/pure.test.ts` (mockup strings), `hud/hooks.test.tsx`.
-- [ ] One function, `usageTone`, colours the bar, the percent, the `runs out in` text and the `▲` marker; `gapTone` and its constants are gone; `runs out in` (details rows and the text fallback) shows exactly when the tone is red and left > 0. Verified by `hud/pure.test.ts` (usageTone and agreement grid).
-- [ ] Red agrees with `rateRunoutSec` (same guards) while `left > 0`; amber is projected use above 80% and not red; 0% left is red, where `left == 0` means `Math.round(used) >= 100` (the `leftOf` rounding). Verified by `hud/pure.test.ts` (usageTone boundaries).
-- [ ] Colour off (`NO_COLOR`) swaps the fill to `▓` red, `▒` amber, `█` green in the band and details; colour on is `█` throughout. Verified by `hud/pure.test.ts`, `hud/hooks.test.tsx` (w.noColor).
-- [ ] The strip is window-aligned (left edge last refill, right edge next refill), uses the fixed 0-100 scale, and shows `·` for future cells and cells with no sample. Verified by `hud/pure.test.ts` (strip tests).
-- [ ] The snapshot log meets the data rules above: one sample per slot, retention, size cap, mode 600, atomic append under a lock, a failed write changes nothing. Verified by `tests/hud_rate_history.bats`.
-- [ ] The cell narrows through the four forms and drops, in the existing ladder position, with a third `step:rate` added to both ladders. `Snapshot.rateHistory` is filled from `hud-rate-cache.sh history` at the refresh that already writes the cache. The weekly window has its details row and its `▲` marker. Verified by `hud/hooks.test.tsx` (width walk, weekly row).
-- [ ] The autopilot cache contract is unchanged (`tests/hud_rate_cache.bats` existing cases pass untouched). Verified by `tests/hud_rate_cache.bats` (existing cases untouched).
-- [ ] Docs updated; this file's decisions section stays the record of the owner answers. Verified by `hud/README.md`, `hud/HELP.md`.
+- [x] With `rate` on, a wide band shows `<strip> │ <bar> <pct>% │ reset <clock> <tz>` for the 5-hour window, matching the five mockups above in glyphs and tone, in real theme colours (`success`, `warning`, `error`). Verified by `hud/pure.test.ts` (mockup strings), `hud/hooks.test.tsx`.
+- [x] One function, `usageTone`, colours the bar, the percent, the `runs out in` text and the `▲` marker; `gapTone` and its constants are gone; `runs out in` (details rows and the text fallback) shows exactly when the tone is red and left > 0. Verified by `hud/pure.test.ts` (usageTone and agreement grid).
+- [x] Red agrees with `rateRunoutSec` (same guards) while `left > 0`; amber is projected use above 80% and not red; 0% left is red, where `left == 0` means `Math.round(used) >= 100` (the `leftOf` rounding). Verified by `hud/pure.test.ts` (usageTone boundaries).
+- [x] Colour off (`NO_COLOR`) swaps the fill to `▓` red, `▒` amber, `█` green in the band and details; colour on is `█` throughout. Verified by `hud/pure.test.ts`, `hud/hooks.test.tsx` (w.noColor).
+- [x] The strip is window-aligned (left edge last refill, right edge next refill), uses the fixed 0-100 scale, and shows `·` for future cells and cells with no sample. Verified by `hud/pure.test.ts` (strip tests).
+- [x] The snapshot log meets the data rules above: one sample per slot, retention, size cap, mode 600, atomic append under a lock, a failed write changes nothing. Verified by `tests/hud_rate_history.bats`.
+- [x] The cell narrows through the four forms and drops, in the existing ladder position, with a third `step:rate` added to both ladders. `Snapshot.rateHistory` is filled from `hud-rate-cache.sh history` at the refresh that already writes the cache. The weekly window has its details row and its `▲` marker. Verified by `hud/hooks.test.tsx` (width walk, weekly row).
+- [x] The autopilot cache contract is unchanged (`rate-limits.json`, `write|read|path`, exit codes). Verified by `tests/hud_rate_cache.bats`: every case passes, one assertion edited: "no leftover temp files" counted every file in the cache directory, and the new history log lives in the same directory, so it now ignores `rate-history.jsonl` (the test's intent, no leftover temp files, is kept).
+- [x] Docs updated; this file's decisions section stays the record of the owner answers. Verified by `hud/README.md`, `hud/HELP.md`.
 
 ## Test plan
 
-- [ ] `hud/pure.test.ts` (pure maths, no UI):
+- [x] `hud/pure.test.ts` (pure maths, no UI):
   - `usageTone` boundaries: projected 79.9 / 80 / 80.1 (green, green, amber), 99.9 / 100 / 100.1 (amber, amber, red), the guards (used 0.99 vs 1, elapsed 119 s vs 120 s: green below), `left == 0` and `used == 100` red, no reset time green, a reset in the past dropped.
   - Text/bar agreement over a grid of (used, elapsed): `runs out in` (details rows and the text fallback) present iff the tone is red and left > 0; the bar, percent and text segments carry the same tone token; amber never has runout text.
   - For `left > 0`, `usageTone` red iff `rateRunoutSec` is non-null (property over the grid), for both `windowSec` values (5 h, 7 d). `rateRunoutSec` returns null at `used >= 100`, so the full-window case is the separate `left == 0` case in the previous item.
@@ -167,9 +167,9 @@ Colour off (NO_COLOR): the same lines with the fill swapped, for the red and amb
   - no `resets_at` and no-5-hour-window cells: text fallback form, tone from `usageTone`, no `▲`, steps through the ladder indices as described; the details row shows `history since <HH:MM>` or `no history yet`.
   - weekly `▲`: shown when the 7-day tone is worse, when both are red and 7-day runs out first, not when 5-hour is worse or equal; coloured by the 7-day tone; no 5-hour window falls back to the text form.
   - the old `gapTone` tests, the colour assertions in the `rate cell` tests and the "window that runs out first" tests are rewritten to the new rules.
-- [ ] Render layer (`hud/pure.test.ts` or `hud/hooks.test.tsx`): `plain` text replaces the fill when `noColor` is set and is ignored otherwise.
-- [ ] `hud/hooks.test.tsx` (the cell through the mod): the history read fills `rateHistory` (a failing or empty read gives all gaps, never an error); wide band shows the new layout, narrower widths walk the four forms then drop, `rate` off shows nothing, no limits (API-key login) shows nothing and writes nothing, details SESSION row carries the full text and the weekly row, `NO_COLOR` (existing `w.noColor`) shows `▓` `▒` `█`.
-- [ ] `tests/hud_rate_cache.bats` (or a new `tests/hud_rate_history.bats`): slot dedupe (two writes in one slot give one line, the next slot a second), retention prune, size cap drops oldest, lock held means skip without waiting, unwritable dir and missing jq exit 0 silently, mode 600, `history` filters by window (including the 60 s tolerance on `r`) and prints nothing for an unknown window.
+- [x] Render layer (`hud/pure.test.ts` or `hud/hooks.test.tsx`): `plain` text replaces the fill when `noColor` is set and is ignored otherwise.
+- [x] `hud/hooks.test.tsx` (the cell through the mod): the history read fills `rateHistory` (a failing or empty read gives all gaps, never an error); wide band shows the new layout, narrower widths walk the four forms then drop, `rate` off shows nothing, no limits (API-key login) shows nothing and writes nothing, details SESSION row carries the full text and the weekly row, `NO_COLOR` (existing `w.noColor`) shows `▓` `▒` `█`.
+- [x] `tests/hud_rate_cache.bats` (or a new `tests/hud_rate_history.bats`): slot dedupe (two writes in one slot give one line, the next slot a second), retention prune, size cap drops oldest, lock held means skip without waiting, unwritable dir and missing jq exit 0 silently, mode 600, `history` filters by window (including the 60 s tolerance on `r`) and prints nothing for an unknown window.
 
 ## Docs to update
 
