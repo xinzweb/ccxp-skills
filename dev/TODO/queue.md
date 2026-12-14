@@ -100,4 +100,4 @@ reprioritize.
 - [T20261213-315919](T20261213-315919-migrate-report-unresolvable-blocks-lines.md): migrate and unresolvable blocks lines
 - [T20261213-344543](T20261213-344543-hud-details-show-ledger-path.md): HUD details show this session's ledger path
 - [T20261213-112469](T20261213-112469-pr-owner-stale-branch-claim-on-closed-task.md): pr-owner reads a stale claim from the PR branch when the task is closed on main
-- [T20261213-371253](T20261213-371253-autopilot-runs-on-active-repo.md): /autopilot runs on the active repo (the /repo switch pointer)
+- [T20261213-371253](T20261213-371253-autopilot-drive-task-follow-active-repo.md): /autopilot, /drive and /task follow the active repo (/repo switch refused while autopilot is on)
