@@ -151,6 +151,7 @@ Checkboxes tick as each is verified; all in `bats`, temp profile folders, `CCXP_
 - Shipped in **PR #409** (`_bus/bus.sh`, `tests/bus_autoreg.bats`, docs); claim in PR #407.
 - Met: every Done criterion except the `/repo` refusal line; verified by `bats tests/bus_autoreg.bats` (20 cases), the extended `tests/bus_hooks.bats` and `tests/bus_names.bats`, and the unchanged existing bus suites (113 cases green), shellcheck clean.
 - External, not verified here: the end-to-end start of a real `ccx` session. The launcher side (`CCXP_VIA_CCX=1`) is merged in the pointer repo (PR #868); `~/.local/bin/ccx` still needs the owner's reinstall, after which `bus.sh whoami` and `bus.sh peers` in a fresh `ccx` session confirm it.
+- Known limit (review finding, documented in the spec): `CCXP_VIA_CCX=1` is inherited, so a `claude` child process of a ccx session also self-registers; a launcher pid in the marker would close it, the owner chose the plain `1`.
 - Not done: the `/repo` refusal line; the refusal (T20261214-664125) is not on `main`. Follow-up filed: **T20261214-240060**, staged next iteration.
 - Quality regression (file_loc): `_bus/bus.sh` grows by about 125 lines (auto-init, dead-session drop, `peers`, `init --off`); the bus is one script by design, no split attempted in this change.
 

@@ -261,10 +261,10 @@ function bus_profile_id() { local c; [[ -n "${CCXP_PROFILE_DIR:-}" ]] || return 
 
 # A name is live when its registered session pid is alive or its watcher is.
 function bus_entry_alive() {
-  local root="$1" n="$2" pid wp
+  local root="$1" n="$2" pid wp ps
   pid="$(jq -r --arg n "$n" '.[$n].pid // empty' "$root/agents.json" 2>/dev/null)"
   bus_pid_alive "$pid" && return 0
-  while IFS= read -r pid; do bus_pid_alive "$pid" && return 0; done < <(jq -r --arg n "$n" '(.[$n].sessions // {}) | .[] | .pid // empty' "$root/agents.json" 2>/dev/null)
+  while IFS=$'\t' read -r pid ps; do [[ "$ps" != - ]] || ps=""; bus_pid_live "$pid" "$ps" && return 0; done < <(jq -r --arg n "$n" '(.[$n].sessions // {}) | .[] | select(.pid) | "\(.pid)\t\(.pid_start // "-")"' "$root/agents.json" 2>/dev/null)
   wp="$(cat "$root/watch/$n.pid" 2>/dev/null)"
   bus_pid_alive "$wp"
 }
@@ -346,7 +346,7 @@ function bus_claim_session() {
     # the session's anchor was renamed (/session anchor): its bus slug follows, so the address stays equal to the anchor and the
     # ledger slot (T20261213-359208). The mailbox and cursor move with it; a held new slug keeps the old one (nothing is lost).
     ent="$(jq -c --arg n "$n" --arg s "$slug" '.[$n].sessions[$s] // empty' "$root/agents.json" 2>/dev/null)"
-    if [[ -n "$ent" ]] && bus_pid_alive "$(jq -r '.pid // empty' <<<"$ent")"; then slug="$mine"
+    if [[ -n "$ent" ]] && bus_pid_live "$(jq -r '.pid // empty' <<<"$ent")" "$(jq -r '.pid_start // empty' <<<"$ent")"; then slug="$mine"
     elif [[ -s "$root/inbox/$n.$slug.jsonl" ]]; then slug="$mine" # the new mailbox already holds notes: keep the old address, nothing stranded
     else
       tmp="$(umask 077; mktemp "$root/lock/agents.XXXXXX")" || { lock_release "$lock"; return 2; }
@@ -370,7 +370,7 @@ function bus_claim_session() {
     ent="$(jq -c --arg n "$n" --arg s "$slug" '.[$n].sessions[$s] // empty' "$root/agents.json" 2>/dev/null)"
     if [[ -n "$ent" ]]; then
       epid="$(jq -r '.pid // empty' <<<"$ent")"
-      if bus_pid_alive "$epid"; then
+      if bus_pid_live "$epid" "$(jq -r '.pid_start // empty' <<<"$ent")"; then
         lock_release "$lock"
         BUS_OUT_WARN="ccxp bus: off in this session; the anchor '$slug' is held by another live session of '$n' (one session per anchor, no -2). Live: $(bus_live_addresses "$root" "$n")"
         return 1
@@ -396,10 +396,11 @@ function bus_claim_session() {
 
 # bus_primary_slug <root> <name>: the oldest live session of the profile (registry started_at, then slug); empty when none.
 function bus_primary_slug() {
-  local slug pid
-  while IFS=$'\t' read -r slug pid; do
-    [[ -n "$slug" ]] && bus_pid_alive "$pid" && { printf '%s' "$slug"; return 0; }
-  done < <(jq -r --arg n "$2" '(.[$n].sessions // {}) | to_entries | sort_by([(.value.started_at // .value.registered_at // ""), .key]) | .[] | "\(.key)\t\(.value.pid // 0)"' "$1/agents.json" 2>/dev/null)
+  local slug pid ps
+  while IFS=$'\t' read -r slug pid ps; do
+    [[ "$ps" != - ]] || ps=""
+    [[ -n "$slug" ]] && bus_pid_live "$pid" "$ps" && { printf '%s' "$slug"; return 0; }
+  done < <(jq -r --arg n "$2" '(.[$n].sessions // {}) | to_entries | sort_by([(.value.started_at // .value.registered_at // ""), .key]) | .[] | "\(.key)\t\(.value.pid // 0)\t\(.value.pid_start // "-")"' "$1/agents.json" 2>/dev/null)
   return 0
 }
 
@@ -770,7 +771,8 @@ function bus_cmd_send() {
   fi
   dead=0
   if [[ "$iso" == 1 && -n "$toslug" ]]; then
-    bus_pid_alive "$(jq -r --arg t "$toname" --arg s "$toslug" '.[$t].sessions[$s].pid // empty' "$root/agents.json" 2>/dev/null)" || dead=1
+    bus_pid_live "$(jq -r --arg t "$toname" --arg s "$toslug" '.[$t].sessions[$s].pid // empty' "$root/agents.json" 2>/dev/null)" \
+      "$(jq -r --arg t "$toname" --arg s "$toslug" '.[$t].sessions[$s].pid_start // empty' "$root/agents.json" 2>/dev/null)" || dead=1
   fi
   seen="${rec#*$'\t'}"
   tokey="$toname"; [[ -z "$toslug" ]] || tokey="$toname.$toslug"
@@ -823,6 +825,7 @@ function bus_ago() {
 # may not exist yet: it is made, and a failure to write it only means the line repeats).
 function bus_auto_warn() { # <text>
   local d stamp
+  [[ "${BUS_AUTO_REG:-0}" == 1 ]] || return 0 # only the start hook speaks: the async watcher's stderr is never read, and it must not use up the stamp
   d="$(dirname "$(bus_cfg)")"; stamp="$d/auto-warned"
   [[ "$(cat "$stamp" 2>/dev/null)" != "$1" ]] || return 0
   ( umask 077; mkdir -p "$d" && printf '%s' "$1" > "$stamp" ) 2>/dev/null
@@ -835,6 +838,7 @@ function bus_auto_warn() { # <text>
 # CCXP_BUS_NAME set, or on a profile that has a config (the owner's, or init --off).
 function bus_auto_init() {
   local cfg root name msg clash epf tmp
+  BUS_AUTO_REG="$1"
   bus_via_ccx || return 1
   [[ "${CCXP_BUS_AUTO:-}" != 0 && -z "${CCXP_BUS_NAME:-}" && -n "${CCXP_PROFILE_DIR:-}" ]] || return 1
   cfg="$(bus_cfg)"; [[ ! -e "$cfg" ]] || return 1
@@ -1050,7 +1054,7 @@ function bus_cmd_status() {
 BUS_INFO_FILES=${BUS_INFO_FILES:-20}  # archives read at most
 function bus_cmd_info() {
   local files root me inbox ent st unread from days since cutoff cap f date arch="" trunc=0 na counts sid owner clash alive pfid epf label prof others
-  local slug="" prim="" sess="[]" sl spid live known stale anchors hidden=0
+  local slug="" prim="" sess="[]" sl spid spst live known stale anchors hidden=0
   bus_configured || return 0
   command -v jq >/dev/null 2>&1 || return 0
   me="$(bus_name)" || return 0; root="$(bus_root)"; inbox="$root/inbox/$me.jsonl"
@@ -1099,12 +1103,13 @@ function bus_cmd_info() {
   # this profile's sessions: address label, whether the process is alive, which one is this session, which one reads the bare name
   prim="$(bus_primary_slug "$root" "$me")"
   anchors="$(bus_known_anchors)"
-  while IFS=$'\t' read -r sl spid; do
+  while IFS=$'\t' read -r sl spid spst; do
     [[ -n "$sl" ]] || continue
-    live=false; bus_pid_alive "$spid" && live=true
+    [[ "$spst" != - ]] || spst=""
+    live=false; bus_pid_live "$spid" "$spst" && live=true
     if [[ "$live" == false && "$sl" != "$slug" ]] && ! grep -qxF -- "$sl" <<<"$anchors"; then hidden=$((hidden + 1)); continue; fi # a dead entry that is no anchor of this profile
     sess="$(jq -c --arg sl "$sl" --argjson live "$live" --arg me "$slug" --arg pr "$prim" '. + [{session: $sl, live: $live, you: ($sl == $me), primary: ($sl == $pr)}]' <<<"$sess")"
-  done < <(jq -r --arg n "$me" '(.[$n].sessions // {}) | to_entries | sort_by([(.value.started_at // .value.registered_at // ""), .key]) | .[:16][] | "\(.key)\t\(.value.pid // 0)"' "$root/agents.json" 2>/dev/null)
+  done < <(jq -r --arg n "$me" '(.[$n].sessions // {}) | to_entries | sort_by([(.value.started_at // .value.registered_at // ""), .key]) | .[:16][] | "\(.key)\t\(.value.pid // 0)\t\(.value.pid_start // "-")"' "$root/agents.json" 2>/dev/null)
   label="$(jq -r '.label // empty' <<<"$ent")"
   prof="${CCXP_PROFILE_DIR##*/}"
   # real profiles only: a registry key counts when some scanned profile config carries that name (a session that registered as if it
