@@ -1,11 +1,14 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: owner request, this conversation, 2026-12-13
 related: [T20261213-359208, T20261213-371253]
 depends_on: ["ext:ccx launcher exports the CCXP_VIA_CCX marker (companion task in 75033us/pointer)"]
 type: feature
 description: A new ccx session registers itself on the bus with no owner step, so sessions of one account can note each other
+claimed_by: cc1-9f320372:77f13c41a99b9799
+claimed_role: interactive
+scheduled: 2026-12-14
 ---
 
 # T20261213-381954: ccx self-registers each new session on the bus
