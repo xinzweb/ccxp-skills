@@ -33,7 +33,7 @@ type: feature
 ## Solution
 
 - **`session.sh autopilot-bind <slug> <path> | --clear | (no arg: print)`** next to `active-repo`: one field `autopilot_bind {slug, path}`, this session's own record, under the registry lock, nothing else changes (model `session_active_repo`, `session.sh:509-523`).
-- **Active repo resolution** (new `autopilot-state.sh target` and helpers): the record's `active_repo_path` if it is a repo with `dev/TODO`, else the registry lookup of `active_repo` by exact folder name, else the cwd repo with a printed reason (unknown, ambiguous, gone folder, no `dev/TODO`). The profile pointer file is never used. `repos-switch` also writes `active_repo_path` (additive; cleared with `--clear`).
+- **Active repo resolution** (new `active-resolve` in `_repos/active.sh`, the one shared resolver; `autopilot-state.sh target` is a thin wrapper): the record's `active_repo_path` if it is a repo with `dev/TODO`, else the registry lookup of `active_repo` by exact folder name, else the cwd repo with a printed reason (unknown, ambiguous, gone folder, no `dev/TODO`). The profile pointer file is never used. `repos-switch` also writes `active_repo_path` (additive; cleared with `--clear`).
 - **Target override order** for `_ap_root`: `AUTOPILOT_TARGET_ROOT` (tests), the session binding, the cwd toplevel. `AUTOPILOT_REPO_ROOT` keeps its meaning (dispatch clone).
 - **`on`** binds before it runs; while a binding exists `on` (typed or wake) never re-resolves. `status` names the repo (`bound` or `not bound (target <repo>)`); `config show|set|reset` use the bound repo or the resolved one when unbound and never bind.
 - **`repos-switch`**: every form checks this session's record first; with a binding exit 8 and `autopilot binding exists (autopilot on|paused for <repo>); run /autopilot off first`. No registry, no jq or no resolvable record: no binding, check passes. Another session's binding and a restarted session do not block.
@@ -53,7 +53,7 @@ type: feature
 |---|---|---|
 | `autopilot/scripts/autopilot-state.sh` | `118-134`, `376`, `914-920`, `1242-1245`, `1293` | root resolution, overdue, work root, clone path, off |
 | `_session/session.sh` | `31-32`, `253`, `287`, `506-523` | record schema and the single-field writer to copy |
-| `_repos/repos.sh` | `563-601` | `repos-switch` refusal |
+| `_repos/repos.sh`, `_repos/active.sh` | `563-601` | `repos-switch` refusal; home of `active-resolve` |
 | `autopilot/SKILL.md`, `repo/SKILL.md`, `_repos/README.md` | autopilot "Helper and files", switch notes | docs |
 | `tests/autopilot_state.bats`, `tests/session_registry.bats`, `tests/repos.bats` | n/a | tests to extend |
 
