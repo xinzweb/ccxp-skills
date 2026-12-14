@@ -100,5 +100,10 @@ reprioritize.
 - [T20261213-315919](T20261213-315919-migrate-report-unresolvable-blocks-lines.md): migrate and unresolvable blocks lines
 - [T20261213-344543](T20261213-344543-hud-details-show-ledger-path.md): HUD details show this session's ledger path
 - [T20261213-112469](T20261213-112469-pr-owner-stale-branch-claim-on-closed-task.md): pr-owner reads a stale claim from the PR branch when the task is closed on main
+- [T20261214-664125](T20261214-664125-repo-soft-switch-same-profile-and-account.md): /repo switch is a soft switch (same profile and GitHub account only)
+- [T20261214-213302](T20261214-213302-autopilot-binding-and-active-repo-target.md): autopilot binding and the active repo as autopilot target
+- [T20261214-220182](T20261214-220182-autopilot-data-keyed-by-repo-slug.md): autopilot data keyed by repo slug under the profile folder
+- [T20261214-100864](T20261214-100864-task-verbs-follow-active-repo.md): /task verbs follow the active repo
+- [T20261214-565295](T20261214-565295-drive-follows-active-repo.md): /drive follows the active repo
 - [T20261213-371253](T20261213-371253-autopilot-drive-task-follow-active-repo.md): /autopilot, /drive and /task follow the active repo (/repo switch refused while autopilot is on)
 - [T20261213-381954](T20261213-381954-ccx-self-registers-each-new-session-on-the-bus.md): ccx self-registers each new session on the bus

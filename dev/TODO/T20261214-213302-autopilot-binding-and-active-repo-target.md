@@ -1,0 +1,82 @@
+---
+status: Open
+estimation: 1
+depends_on: [T20261214-664125]
+source: Split of T20261213-371253 at drive time (phase 1, part B); owner decisions d100000031 and d100000034
+description: /autopilot on binds the active repo in the session record, every helper call and wake runs against the bound clone, /repo switch is refused while bound, off always clears the binding
+related: T20261213-371253
+type: feature
+---
+
+# T20261214-213302: autopilot binding and the active repo as autopilot target
+
+> `<skills-root>` = this skill's "Base directory" minus its last component; substitute the literal path (`skill-conventions` §9).
+
+## TLDR
+
+- **Type**: feature
+- **Problem**: `/autopilot` acts on the cwd repo (`autopilot/scripts/autopilot-state.sh:129`) whatever `/repo switch` set, and nothing stops a switch moving the work mid-run.
+- **Solution**: `/autopilot on` stores a binding (slug and clone path) in this session's record via `session.sh autopilot-bind`; helpers resolve the target as `AUTOPILOT_TARGET_ROOT`, then the binding, then the cwd toplevel; `repo.sh switch` is refused while a binding exists; `off` clears it on every route. Part B of phase 1 of T20261213-371253.
+
+## Problem
+
+- `_ap_root` is `git rev-parse --show-toplevel` of the cwd and the state file sits under it (`autopilot-state.sh:129-134`), so after `/repo switch` the HUD shows one repo while `/autopilot on` runs in another.
+- Owner: "I expect the "autopilot" to run from that "repo"'s queue" and "if the AP is on, we don't allow /repo switch, e.g. AP has to be off in order to switch the repo" (d100000031).
+- No field in the session record can hold a binding: `session.sh` only has `active_repo` (`_session/session.sh:506-523`).
+
+## Context
+
+- Decisions carried: d100000031 (act on the active repo; switch refused while this session's autopilot is on or paused; bind at `on`, keep until `off`) and d100000034 (binding in the session record).
+- State location does not change in this part (still `<clone>/dev/.autopilot-*`, rooted at the bound clone); part C (T20261214-220182) moves it to the slug directory.
+- Open-question defaults chosen at drive time (recorded in the parent task): exact-match lookup for the stored `active_repo` (an additive `active_repo_path` is written by `/repo switch` and preferred); `/autopilot resume` in a new session binds like `on`.
+
+## Solution
+
+- **`session.sh autopilot-bind <slug> <path> | --clear | (no arg: print)`** next to `active-repo`: one field `autopilot_bind {slug, path}`, this session's own record, under the registry lock, nothing else changes (model `session_active_repo`, `session.sh:509-523`).
+- **Active repo resolution** (new `autopilot-state.sh target` and helpers): the record's `active_repo_path` if it is a repo with `dev/TODO`, else the registry lookup of `active_repo` by exact folder name, else the cwd repo with a printed reason (unknown, ambiguous, gone folder, no `dev/TODO`). The profile pointer file is never used. `repos-switch` also writes `active_repo_path` (additive; cleared with `--clear`).
+- **Target override order** for `_ap_root`: `AUTOPILOT_TARGET_ROOT` (tests), the session binding, the cwd toplevel. `AUTOPILOT_REPO_ROOT` keeps its meaning (dispatch clone).
+- **`on`** binds before it runs; while a binding exists `on` (typed or wake) never re-resolves. `status` names the repo (`bound` or `not bound (target <repo>)`); `config show|set|reset` use the bound repo or the resolved one when unbound and never bind.
+- **`repos-switch`**: every form checks this session's record first; with a binding exit 8 and `autopilot binding exists (autopilot on|paused for <repo>); run /autopilot off first`. No registry, no jq or no resolvable record: no binding, check passes. Another session's binding and a restarted session do not block.
+- **`off`** clears the binding inside `autopilot-state.sh off` on every route; tolerates a missing dispatch clone (skip the pull, final report from the repo root), a missing wake, missing or already-off state (`noop`, binding still cleared) and a gone bound folder. Stale `on` state in a new session: `start` prints `dispatch` once `next_wake_at` has passed, `already-on` before that; `paused` prints the resume hint; `resume` binds like `on`.
+- **Alternatives rejected**:
+  - Per-cycle follow of the pointer: a switch mid-run would move a running autopilot (owner dropped it).
+  - Binding in the profile pointer file: shared by all sessions, so session A's switch would move session B (d100000034).
+  - An "overdue" escape for `off`: `off` must always work; the `ap-overdue` logic stays informational.
+
+## Root cause
+
+- `_ap_root` was written when one session meant one clone and no pointer existed (`autopilot-state.sh:129`); the pointer (T20261209-117117) added a second notion of "which repo" without telling the autopilot: an oversight of the pointer's read-only scope, documented as deliberate in `repo/SKILL.md:28` until d100000031 reversed it.
+
+## Repo file references
+
+| File | Lines | Purpose |
+|---|---|---|
+| `autopilot/scripts/autopilot-state.sh` | `118-134`, `376`, `914-920`, `1242-1245`, `1293` | root resolution, overdue, work root, clone path, off |
+| `_session/session.sh` | `31-32`, `253`, `287`, `506-523` | record schema and the single-field writer to copy |
+| `_repos/repos.sh` | `563-601` | `repos-switch` refusal |
+| `autopilot/SKILL.md`, `repo/SKILL.md`, `_repos/README.md` | autopilot "Helper and files", switch notes | docs |
+| `tests/autopilot_state.bats`, `tests/session_registry.bats`, `tests/repos.bats` | n/a | tests to extend |
+
+## Test plan
+
+- [ ] `tests/session_registry.bats`: `autopilot-bind` sets and clears only its field, per record, under the lock; invalid args refused.
+- [ ] `tests/autopilot_state.bats` (temp `CCXP_PROFILE_DIR`, session record, registry fixture, temp git repos): target resolution (registered `active_repo`, `active_repo_path`, empty, unknown, ambiguous, gone folder, pointer file ignored); `on` binds and later calls from another cwd use the bound repo; `status` names it.
+- [ ] `tests/autopilot_state.bats`: `off` clears the binding with a missing dispatch clone, no wake, missing or already-off state, gone bound folder and a leftover binding; stale `on` before and after `next_wake_at`; `paused` hint; `resume` binds.
+- [ ] `tests/repos.bats`: a bound session is refused in every switch form with the `/autopilot off` message and writes nothing; unbound, another session's binding and no resolvable record are not refused; docs guard that `repo/SKILL.md` no longer lists `/autopilot` as cwd-only.
+
+## Done criteria
+
+- [ ] `session.sh autopilot-bind` writes one field per record: `tests/session_registry.bats`.
+- [ ] `/autopilot on` binds the active repo (cwd repo plus reason when none or unresolvable), no prompt; later helper calls use it from any cwd: `tests/autopilot_state.bats` target cases.
+- [ ] Every `/repo switch` form is refused while this session is bound, allowed after `off`, not blocked by another session or a crashed one: `tests/repos.bats`.
+- [ ] `off` clears the binding on every route listed above: `tests/autopilot_state.bats` off cases.
+- [ ] `status` and the reply name the target repo: `tests/autopilot_state.bats` status case, `autopilot/SKILL.md`.
+- [ ] Open-question defaults (exact match, `resume` binds) behave as stated: `tests/autopilot_state.bats`.
+
+## Closed (YYYY-MM-DD)
+
+Pending.
+
+## Skills invoked
+
+Pending.

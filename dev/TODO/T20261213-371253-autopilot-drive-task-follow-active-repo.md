@@ -4,6 +4,7 @@ estimation: 1
 source: Owner chat 2026-12-13, decisions d100000031, d100000033 and d100000034 (repo:ccxp-skills; d100000034 supersedes d100000032)
 description: /autopilot, /drive and /task follow the session's active repo; soft switch only within one profile and account, refused while an autopilot binding exists; autopilot state keyed by repo slug
 related: T20261209-117117
+depends_on: [T20261214-664125, T20261214-213302, T20261214-220182, T20261214-100864, T20261214-565295]
 type: feature
 claimed_by: cc1-9f320372:079adf5b6dc200b9
 claimed_role: interactive
@@ -122,6 +123,22 @@ scheduled: 2026-12-14
 - **`off` for a stale run in a repo the soft switch refuses** (same state folder, other account): allow `/autopilot off <repo>` with an explicit repo, or accept the limit and soften "always works"?
 - **Stored `active_repo` name resolution** may match by prefix or substring: require an exact match for this lookup (or make `active_repo_path` mandatory) so a vanished folder falls back to cwd instead of binding the wrong repo?
 - **`/autopilot resume` in a new session**: does it bind like `on`? Proposed: yes.
+
+## Split at drive time (2026-12-14)
+
+- Split into five sub-tasks, each carrying its slice of the design above; this task closes when all five are merged (`depends_on`).
+  - A: soft switch, `repo-account.sh`, shared gh resolver, glossary: T20261214-664125
+  - B: autopilot binding, target resolution, switch refusal, `off`/stale/`resume`: T20261214-213302 (after A)
+  - C: state, config, history keyed by repo slug, migration, HUD and `overdue`: T20261214-220182 (after B)
+  - D: `/task` verbs follow the active repo (Phase 2): T20261214-100864 (after B)
+  - E: `/drive` follows the active repo (Phase 3): T20261214-565295 (after D)
+- Defaults chosen for the open questions (owner may veto; each sub-task applies them):
+  - Two sessions on one repo: share one state; no owner-session refusal (the task's own stated default: busy marks and the task claim arbitrate best-effort).
+  - No session record resolves: cwd repo only, so `/task`, the HUD and `/autopilot on` agree.
+  - No `.envrc` chain (`repo-profile.sh` prints `unknown`): keep refusing the soft switch (safe side, as designed).
+  - `off` for a stale run in a repo the soft switch refuses: accept the limit; `off` always works for the session's own binding and the resolved active repo.
+  - Stored `active_repo` lookup: exact folder-name match only, preferring an additive `active_repo_path`; a vanished folder falls back to the cwd repo with a reason.
+  - `/autopilot resume` in a new session binds like `on`.
 
 ## Acceptance criteria
 
