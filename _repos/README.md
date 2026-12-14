@@ -30,7 +30,9 @@ Commands are shown relative to the plugin root; skills call them as `<skills-roo
 - `bash _repos/repos.sh switch [<query>|--reset|--clear|-]`
   - Resolves like above and writes the **active repo** pointer; prints one line `working repo: <slug> (<path>)`. A name with no match first runs one scan (remembered roots plus the parent folder of the cwd repo) and retries once. Never changes directory, never checks out or fetches.
   - No query, `--clear`, `--reset` or `-`: removes the pointer. Naming the cwd repo also removes it (that is the default).
+  - Soft switch gate (T20261214-664125): a switch into another repo runs `agent-pairing/scripts/repo-profile.sh` and `repo-account.sh`; only same profile + same GitHub account switches. Anything else exits 7, writes nothing and prints `cd <path> && ccx --anchor <anchor>`. `CCXP_REPO_PROFILE_SH` and `CCXP_REPO_ACCOUNT_SH` override the two checks (tests).
 - `bash _repos/repos.sh active`: prints the pointer, or `none`.
+- `_repos/gh-config.sh` (sourceable): which `GH_CONFIG_DIR` a shell started in a folder would have (`gh-config-envrc-lookup`, `gh-config-dir-from-envrc`, `gh-config-dir`: direnv, else the `.envrc` and `source_up` chain). The one home of that rule: the HUD (`hud-lib.sh`) and `repo-account.sh` both source it.
 - `_repos/active.sh` (`get | set <path> | clear | file`, sourceable): the one reader/writer of the pointer.
   - File: `${CCXP_ACTIVE_REPO_FILE:-<profile dir>/state/ccxp-active-repo}`, one absolute path, mode 600, written with temp + mv.
   - `set` and `clear` also write `active_repo` (the repo folder name, empty on clear) into this session's registry record via `_session/session.sh active-repo`; that is the only field changed (anchor, label, slot, folder and bus address stay as they are). Best effort: no registry or no resolvable session changes nothing. The HUD chip reads it.

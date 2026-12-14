@@ -446,3 +446,105 @@ HOOK
   [[ "$output" == *"$ROOT/sibling"* ]]
   [[ "$output" != *"skipme"* ]]
 }
+
+# --- soft switch gate (T20261214-664125) -------------------------------------
+# `repos.sh switch` is allowed only into a repo with the same CLAUDE_CONFIG_DIR and GitHub account.
+# The two checks are stubbed through CCXP_REPO_PROFILE_SH / CCXP_REPO_ACCOUNT_SH (their own tests:
+# repo_profile.bats, repo_account.bats).
+
+# gate_stub <name> <verdict>: a check script printing "<verdict> -"
+gate_stub() {
+  mkdir -p "$BATS_TEST_TMPDIR/stubs"
+  printf '#!/bin/sh\necho "%s -"\n' "$2" >"$BATS_TEST_TMPDIR/stubs/$1.sh"
+  printf '%s' "$BATS_TEST_TMPDIR/stubs/$1.sh"
+}
+
+gate_setup() {
+  export CCXP_ACTIVE_REPO_FILE="$BATS_TEST_TMPDIR/active"
+  unset CCXP_REPO CCXP_PROFILE_DIR
+  mkrepo "$ROOT/here"
+  mkrepo "$ROOT/Other Repo.With_Odd Chars-and-a-very-long-folder-name-over-32"
+  bash "$REPOS" scan "$ROOT" >/dev/null
+  cd "$ROOT/here"
+}
+
+@test "soft switch matrix: only profile same + account same switches" {
+  gate_setup
+  local p a
+  for p in same other unknown; do
+    for a in same other unknown; do
+      rm -f "$CCXP_ACTIVE_REPO_FILE"
+      CCXP_REPO_PROFILE_SH="$(gate_stub "p-$p" "$p")" CCXP_REPO_ACCOUNT_SH="$(gate_stub "a-$a" "$a")" \
+        run bash "$REPOS" switch Other
+      if [ "$p" = same ] && [ "$a" = same ]; then
+        [ "$status" -eq 0 ] || { echo "p=$p a=$a status=$status $output"; false; }
+        [ -f "$CCXP_ACTIVE_REPO_FILE" ]
+      else
+        [ "$status" -eq 7 ] || { echo "p=$p a=$a status=$status $output"; false; }
+        [[ "$output" == *"soft switch refused:"*"(profile: $p, gh account: $a)"* ]]
+        [ ! -e "$CCXP_ACTIVE_REPO_FILE" ]
+      fi
+    done
+  done
+}
+
+@test "refusal prints cd <path> && ccx --anchor <anchor> with a valid anchor" {
+  gate_setup
+  CCXP_REPO_PROFILE_SH="$(gate_stub p other)" CCXP_REPO_ACCOUNT_SH="$(gate_stub a same)" run bash "$REPOS" switch Other
+  [ "$status" -eq 7 ]
+  local dir="$ROOT/Other Repo.With_Odd Chars-and-a-very-long-folder-name-over-32"
+  [[ "$output" == *"open it yourself: cd $dir && ccx --anchor "* ]]
+  local anchor="${output##*--anchor }"
+  [[ "$anchor" =~ ^[a-z0-9][a-z0-9-]{0,31}$ ]]
+  [ "$anchor" = "other-repo-with-odd-chars-and-a-" ]
+}
+
+@test "refusal writes nothing: neither the pointer nor the session active_repo" {
+  gate_setup
+  export CCXP_PROFILE_DIR="$BATS_TEST_TMPDIR/prof"; mkdir -p "$CCXP_PROFILE_DIR"
+  CCXP_REPO_PROFILE_SH="$(gate_stub p unknown)" CCXP_REPO_ACCOUNT_SH="$(gate_stub a same)" run bash "$REPOS" switch Other
+  [ "$status" -eq 7 ]
+  [ ! -e "$CCXP_ACTIVE_REPO_FILE" ]
+  [ -z "$(find "$CCXP_PROFILE_DIR" -type f 2>/dev/null)" ]
+}
+
+@test "a missing or failing check script counts as unknown (refused)" {
+  gate_setup
+  CCXP_REPO_PROFILE_SH="$BATS_TEST_TMPDIR/nope.sh" CCXP_REPO_ACCOUNT_SH="$(gate_stub a same)" run bash "$REPOS" switch Other
+  [ "$status" -eq 7 ]
+  [[ "$output" == *"(profile: unknown, gh account: same)"* ]]
+}
+
+@test "the cwd repo, -, --clear and --reset always pass the gate" {
+  gate_setup
+  export CCXP_REPO_PROFILE_SH="$(gate_stub p other)" CCXP_REPO_ACCOUNT_SH="$(gate_stub a other)"
+  run bash "$REPOS" switch here
+  [ "$status" -eq 0 ]
+  local arg
+  for arg in - --clear --reset; do
+    run bash "$REPOS" switch "$arg"
+    [ "$status" -eq 0 ]
+  done
+  run bash "$REPOS" switch
+  [ "$status" -eq 0 ]
+}
+
+@test "no member-repo or dev/HUB.md gate in the switch path" {
+  ! grep -n "HUB" "$REPO_ROOT/_repos/repos.sh" | grep -v "^[0-9]*:[[:space:]]*#"
+  gate_setup
+  mkdir -p "$ROOT/Other Repo.With_Odd Chars-and-a-very-long-folder-name-over-32/dev"
+  # no dev/HUB.md anywhere: a same+same switch still works
+  CCXP_REPO_PROFILE_SH="$(gate_stub p same)" CCXP_REPO_ACCOUNT_SH="$(gate_stub a same)" run bash "$REPOS" switch Other
+  [ "$status" -eq 0 ]
+}
+
+@test "docs: glossary has the Repos & sessions terms and repo/SKILL.md describes the soft switch gate" {
+  local t
+  for t in "active repo" "autopilot binding" "hard switch" "soft switch" "target repo"; do
+    grep -q "^- \*\*$t\*\*" "$REPO_ROOT/glossary.md"
+  done
+  grep -q '^## Repos & sessions' "$REPO_ROOT/glossary.md"
+  grep -q 'Soft switch gate' "$REPO_ROOT/repo/SKILL.md"
+  grep -q 'ccx --anchor' "$REPO_ROOT/repo/SKILL.md"
+  grep -q 'gh-config.sh' "$REPO_ROOT/_repos/README.md"
+}

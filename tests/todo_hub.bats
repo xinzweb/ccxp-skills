@@ -52,6 +52,7 @@ setup() {
   mkdir -p "$ROOT"
   export CLAUDE_CONFIG_DIR="$BATS_TEST_TMPDIR/cfg"
   unset CCXP_REPO CCXP_PROFILE_DIR TODO_QUEUE_DIR CCXP_ACTIVE_REPO_FILE
+  soft_switch_allow_all
   mkrepo hub; mkrepo alpha; mkrepo beta
   task alpha T20261201-000002 "alpha second" Open
   task alpha T20261203-000001 "alpha third" Open

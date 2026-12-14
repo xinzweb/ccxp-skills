@@ -256,3 +256,13 @@ space_skills_root() {
   printf '#!/usr/bin/env bash\n[ -n "${SPACE_PR_TASK_ID:-}" ] && echo "$SPACE_PR_TASK_ID"\nexit 0\n' > "$dest/_session/pr_task_id.sh"
   printf '%s\n' "$dest"
 }
+
+# soft_switch_allow_all — make `repos.sh switch` accept any registered repo: the soft switch gate
+# (T20261214-664125) runs the profile and account checks, and temp repos have no .envrc. Points the two
+# check overrides at stubs that print `same -`; tests of the gate itself set their own stubs instead.
+soft_switch_allow_all() {
+  local d="$BATS_TEST_TMPDIR/softswitch-stubs"
+  mkdir -p "$d"
+  printf '#!/bin/sh\necho "same -"\n' > "$d/same.sh"
+  export CCXP_REPO_PROFILE_SH="$d/same.sh" CCXP_REPO_ACCOUNT_SH="$d/same.sh"
+}

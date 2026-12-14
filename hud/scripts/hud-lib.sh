@@ -129,43 +129,12 @@ sl-dirty-count() {
   printf '%s' "$out"
 }
 
-# GH_CONFIG_DIR a shell started in $1 would have, from .envrc files only:
-# direnv loads the NEAREST .envrc, which may chain to a parent with source_up.
-# Understands `export GH_CONFIG_DIR=<path>` with ~, $HOME, ${HOME} and quotes;
-# anything else (other variables, command substitution) is treated as unknown.
-sl-gh-config-dir-from-envrc() {
-  local dir="$1" f line val
-  while [ -n "$dir" ] && [ "$dir" != "/" ] && [ "$dir" != "." ]; do
-    f="$dir/.envrc"
-    if [ -r "$f" ]; then
-      line=$(grep -E '^[[:space:]]*(export[[:space:]]+)?GH_CONFIG_DIR=' "$f" 2>/dev/null | tail -n 1) || line=""
-      if [ -n "$line" ]; then
-        val="${line#*GH_CONFIG_DIR=}"
-        val="${val%%[[:space:]]#*}"
-        val="${val%\"}"; val="${val#\"}"; val="${val%\'}"; val="${val#\'}"
-        val="${val//\$\{HOME\}/$HOME}"; val="${val//\$HOME/$HOME}"
-        if [ "${val:0:1}" = "~" ] && { [ "${#val}" -eq 1 ] || [ "${val:1:1}" = "/" ]; }; then val="$HOME${val:1}"; fi
-        case "$val" in *'$'*|*'`'*|'') return 0 ;; esac
-        printf '%s' "$val"
-        return 0
-      fi
-      grep -qE '^[[:space:]]*source_up(_if_exists)?([[:space:]]|$)' "$f" 2>/dev/null || return 0
-    fi
-    dir=$(dirname "$dir")
-  done
-}
-
-# gh's own config dir for a shell in $1: direnv's answer when direnv is
-# installed and allows the .envrc, else the .envrc parse, else empty.
-sl-gh-config-dir() {
-  local root="$1" d=""
-  if command -v direnv >/dev/null 2>&1; then
-    # The launch directory's value must not leak into the answer.
-    d=$( (unset GH_CONFIG_DIR; cd "$root" 2>/dev/null && sl-run-timeout 2 direnv exec "$root" printenv GH_CONFIG_DIR) 2>/dev/null ) || d=""
-  fi
-  [ -n "$d" ] || d=$(sl-gh-config-dir-from-envrc "$root")
-  printf '%s' "$d"
-}
+# GH_CONFIG_DIR a shell started in $1 would have: the rule lives in _repos/gh-config.sh (shared with the
+# soft switch gate, agent-pairing/scripts/repo-account.sh); these keep the HUD's names.
+# shellcheck source=/dev/null
+[ -r "$_SL_DIR/../../_repos/gh-config.sh" ] && . "$_SL_DIR/../../_repos/gh-config.sh"
+sl-gh-config-dir-from-envrc() { gh-config-dir-from-envrc "$@"; }
+sl-gh-config-dir() { gh-config-dir "$@"; }
 
 # Account name (the `user:` line only; never the token) from <dir>/hosts.yml,
 # preferring the github.com host.
