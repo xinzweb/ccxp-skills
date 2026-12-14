@@ -9,7 +9,10 @@
 # Rules (one data directory per repo slug, from the registered clones that still carry the old files):
 #   - copy once: a destination file that already exists is never replaced;
 #   - several clones of one slug: the newest state and the newest config win (mtime), the histories merge unique, sorted by ts;
-#   - a state saying on or paused is skipped and reported (a live run is not copied under it); config and history still move;
+#   - a state saying on or paused is copied as `off` (holds, cursors and lifetime counters are kept; a run, its slots, its
+#     dispatch clone and its wake are not: the new autopilot starts its own run) and reported;
+#   - a history file that already exists in the data directory is merged with the old ones (union, sorted), never replaced;
+#   - the marker is written only when every step succeeded, so a failed run is still due;
 #   - the old files are never touched, so `git status` of every clone is unchanged;
 #   - <slug dir>/migrated.json marks the slug done: a re-run is a no-op, and `rollback` sets the copied files aside (renamed
 #     *.rolled-back, nothing deleted) and removes the marker so the unit is due again.
@@ -66,17 +69,17 @@ function ma_newest() {
 
 # ma_each_group <callback>: calls <callback> <data dir> <clone>... for every data dir that has old files and no marker
 function ma_each_group() {
-  local cb="$1" d p cur="" clones=()
+  local cb="$1" d p cur="" clones=() fail=0
   while IFS=$'\t' read -r d p; do
     [[ -n "$d" ]] || continue
     if [[ "$d" != "$cur" ]]; then
-      [[ -z "$cur" ]] || { [[ -f "$cur/migrated.json" ]] || "$cb" "$cur" "${clones[@]}"; }
+      [[ -z "$cur" ]] || { [[ -f "$cur/migrated.json" ]] || "$cb" "$cur" "${clones[@]}" || fail=1; }
       cur="$d"; clones=()
     fi
     clones+=("$p")
   done < <(ma_groups)
-  [[ -z "$cur" ]] || { [[ -f "$cur/migrated.json" ]] || "$cb" "$cur" "${clones[@]}"; }
-  return 0
+  [[ -z "$cur" ]] || { [[ -f "$cur/migrated.json" ]] || "$cb" "$cur" "${clones[@]}" || fail=1; }
+  return "$fail"
 }
 
 function ma_state_status() { jq -r '.status // ""' "$1" 2>/dev/null; }
@@ -90,7 +93,9 @@ function ma_plan_group() {
   if [[ -n "$sc" ]]; then
     st="$(ma_state_status "$sc/dev/.autopilot-state.json")"
     case "$st" in
-      on|paused) printf 'skip\tstate\tthe autopilot is %s in %s: run /autopilot off there first, or start fresh\n' "$st" "$sc" ;;
+      on|paused)
+        if [[ -e "$d/state.json" ]]; then printf 'skip\tstate\t%s exists\n' "$d/state.json"
+        else printf 'copyoff\tstate\t%s\t%s\n' "$sc/dev/.autopilot-state.json" "$d/state.json"; fi ;;
       *) if [[ -e "$d/state.json" ]]; then printf 'skip\tstate\t%s exists\n' "$d/state.json"
          else printf 'copy\tstate\t%s\t%s\n' "$sc/dev/.autopilot-state.json" "$d/state.json"; fi ;;
     esac
@@ -101,8 +106,7 @@ function ma_plan_group() {
   fi
   for c in "$@"; do [[ -f "$c/dev/.autopilot-history.jsonl" ]] && any=1; done
   if [[ -n "$any" ]]; then
-    if [[ -e "$d/history.jsonl" ]]; then printf 'skip\thistory\t%s exists\n' "$d/history.jsonl"
-    else printf 'merge\thistory\t%s\n' "$d/history.jsonl"; fi
+    printf 'merge\thistory\t%s\n' "$d/history.jsonl"
   fi
 }
 
@@ -111,25 +115,32 @@ function ma_dry_group() { local d="$1"; shift; echo "== $d (clones: $*)"; ma_pla
 function ma_json_array() { if [[ $# -eq 0 ]]; then echo '[]'; else printf '%s\n' "$@" | jq -R . | jq -s .; fi; }
 
 function ma_apply_group() {
-  local d="$1" verb what a b c copied=() skipped=() hist=()
+  local d="$1" verb what a b c copied=() skipped=() hist=() rc=0
   shift
-  ( umask 077; mkdir -p "$d" ) && chmod 700 "$d"
+  ap-mkdir "$d"; [[ -d "$d" ]] || { echo "cannot create $d" >&2; return 1; }
   while IFS=$'\t' read -r verb what a b; do
     case "$verb" in
       copy)
-        ( umask 077; cp "$a" "$b.tmp.$$" ) && chmod 600 "$b.tmp.$$" && mv "$b.tmp.$$" "$b" && copied+=("$b") ;;
+        { ( umask 077; cp "$a" "$b.tmp.$$" ) && chmod 600 "$b.tmp.$$" && mv "$b.tmp.$$" "$b" && copied+=("$b"); } || { echo "copy failed: $a" >&2; rc=1; } ;;
+      copyoff)
+        { ( umask 077; jq '.status = "off" | .paused_at = null | .dispatch_clone_path = null | .dispatch_clone_paths = {} | .slots = {}
+              | .busy_since = null | .current_task = null | .next_wake_at = null' "$a" > "$b.tmp.$$" ) \
+          && chmod 600 "$b.tmp.$$" && mv "$b.tmp.$$" "$b" && copied+=("$b") && skipped+=("state: the autopilot was on or paused in $a; copied as off"); } \
+          || { echo "copy failed: $a" >&2; rc=1; } ;;
       merge)
+        hist=(); [[ -f "$a" ]] && hist+=("$a")
         for c in "$@"; do [[ -f "$c/dev/.autopilot-history.jsonl" ]] && hist+=("$c/dev/.autopilot-history.jsonl"); done
-        ( umask 077; cat "${hist[@]}" | grep -v '^[[:space:]]*$' | LC_ALL=C sort -u > "$a.tmp.$$" ) \
-          && chmod 600 "$a.tmp.$$" && mv "$a.tmp.$$" "$a" && copied+=("$a") ;;
+        { ( umask 077; cat "${hist[@]}" | grep -v '^[[:space:]]*$' | LC_ALL=C sort -u > "$a.tmp.$$" ) \
+          && chmod 600 "$a.tmp.$$" && mv "$a.tmp.$$" "$a" && copied+=("$a"); } || { echo "history merge failed: $a" >&2; rc=1; } ;;
       skip) skipped+=("$what: $a") ;;
     esac
   done < <(ma_plan_group "$d" "$@")
+  if (( rc != 0 )); then echo "not migrated $d: a step failed, so no marker was written and it is still due" >&2; return 1; fi
   ( umask 077; jq -n --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --argjson c "$(ma_json_array ${copied[@]+"${copied[@]}"})" \
       --argjson s "$(ma_json_array ${skipped[@]+"${skipped[@]}"})" --argjson f "$(ma_json_array "$@")" \
       '{migrated_at: $at, clones: $f, copied: $c, skipped: $s}' > "$d/migrated.json" ) && chmod 600 "$d/migrated.json"
   echo "migrated $d: copied ${#copied[@]} file(s)"
-  for c in ${skipped[@]+"${skipped[@]}"}; do echo "  skipped $c"; done
+  for c in ${skipped[@]+"${skipped[@]}"}; do echo "  note: $c"; done
 }
 
 function ma_detect() {
@@ -154,18 +165,21 @@ function ma_verify() {
 
 function ma_rollback() {
   ma_paths || return 2
-  local d p f seen=""
+  local d p f seen="" ts rc=0 st
+  ts="$(date -u +%Y%m%dT%H%M%SZ)"
   while IFS=$'\t' read -r d p; do
     [[ -n "$d" && "$seen" != *"|$d|"* ]] || continue
     seen="$seen|$d|"
     [[ -f "$d/migrated.json" ]] || continue
+    st="$(ma_state_status "$d/state.json")"
+    case "$st" in on|paused) echo "not rolled back $d: the autopilot is $st there; run /autopilot off first" >&2; rc=1; continue ;; esac
     while IFS= read -r f; do
-      [[ -n "$f" && -f "$f" ]] && mv "$f" "$f.rolled-back"
+      [[ -n "$f" && -f "$f" ]] && mv "$f" "$f.rolled-back-$ts"
     done < <(jq -r '.copied[]?' "$d/migrated.json" 2>/dev/null)
-    mv "$d/migrated.json" "$d/migrated.json.rolled-back"
-    echo "rolled back $d (files set aside as *.rolled-back, nothing deleted)"
+    mv "$d/migrated.json" "$d/migrated.json.rolled-back-$ts"
+    echo "rolled back $d (files set aside as *.rolled-back-$ts, nothing deleted)"
   done < <(ma_groups)
-  return 0
+  return "$rc"
 }
 
 function ma_main() {

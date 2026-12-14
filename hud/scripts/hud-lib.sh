@@ -137,7 +137,11 @@ sl-dirty-count() {
 # (T20261214-220182): sl-ap-data-dir <repo-root> prints that directory, or nothing when it cannot be told.
 # shellcheck source=/dev/null
 [ -r "$_SL_DIR/../../autopilot/scripts/ap-data.sh" ] && . "$_SL_DIR/../../autopilot/scripts/ap-data.sh"
-sl-ap-data-dir() { ap-data-dir "$1" 2>/dev/null || true; }
+# hud-data() resolves it once for the repo it shows (HUD_AP_DATA_DIR_ROOT / HUD_AP_DATA_DIR, plain variables): the lookup spawns git.
+sl-ap-data-dir() {
+  if [ -n "${HUD_AP_DATA_DIR:-}" ] && [ "${HUD_AP_DATA_DIR_ROOT:-}" = "$1" ]; then printf '%s' "$HUD_AP_DATA_DIR"; return 0; fi
+  ap-data-dir "$1" 2>/dev/null || true
+}
 sl-gh-config-dir-from-envrc() { gh-config-dir-from-envrc "$@"; }
 sl-gh-config-dir() { gh-config-dir "$@"; }
 

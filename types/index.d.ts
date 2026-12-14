@@ -75,9 +75,9 @@ export type ApConfig = {
   max_dop: number
   /** Slots kept back from routine picks; null until the autopilot knows the key (then max_dop is shown alone). */
   reserved_slots: number | null
-  /** `override` (set in dev/.autopilot-config.json) or `default`. */
+  /** `override` (set in the autopilot's config.json) or `default`. */
   source: 'override' | 'default'
-  /** dev/.autopilot-config.json exists. */
+  /** the autopilot's config.json exists. */
   file: boolean
   /** Opt-in quota steering (`effective-dop --json`): present only while it lowers the effective max_dop (reduced) or pauses new dispatch (floor). */
   quota?: { state: 'reduced' | 'floor'; effective: number }

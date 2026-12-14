@@ -46,7 +46,7 @@ The autopilot's parallelism, so you can see the current config: `dop 8/16` = 8 c
 - `/hud details` spells it out on the first AUTOPILOT line: `max_dop 16 (14 routine + 2 reserved) · 8 running`, and `(limit lowered)` when more cycles run than `max_dop` allows. With the autopilot off but a config file present it shows the dim configured value: `max_dop 16`.
 - The reserved part comes from the autopilot's `reserved_slots` setting (default 2); with an older autopilot script that does not report it, `max_dop` is shown alone, e.g. `max_dop 16`.
 - A narrow terminal drops it whole (after the AP cell is at its shortest form, before the ctx cell). Silent with the autopilot off and no config file.
-- Source: `autopilot-state.sh config-show --json` (the effective value, default or override, from the autopilot's `config.json`) and the number of busy slots in `dev/.autopilot-state.json`. Shown with AP on. Switch: `ap`.
+- Source: `autopilot-state.sh config-show --json` (the effective value, default or override, from the autopilot's `config.json`) and the number of busy slots in the autopilot's `state.json`. Shown with AP on. Switch: `ap`.
 
 ## stalled
 

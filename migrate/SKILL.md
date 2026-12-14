@@ -39,7 +39,7 @@ An answer is kept verbatim across later `dry-run`/`questions` and wins at `apply
 ## Units shipped
 
 - `7.8.0-session-isolation`: the profile ledger becomes one ledger per session.
-- `7.13.0-autopilot-data-by-slug`: the autopilot's `dev/.autopilot-*` files in each registered clone are copied once to `<profile>/ccxp-autopilot/<owner>--<repo>/` (newest state and config win, histories merge, a state that is `on` or `paused` is skipped and reported, old files untouched).
+- `7.13.0-autopilot-data-by-slug`: the autopilot's `dev/.autopilot-*` files in each registered clone are copied once to `<profile>/ccxp-autopilot/<owner>--<repo>/` (newest state and config win, histories merge, a state that is `on` or `paused` is copied as `off` and reported, old files untouched, never a backup needed).
 
 ## Migration unit contract
 

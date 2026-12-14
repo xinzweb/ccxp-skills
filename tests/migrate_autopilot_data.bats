@@ -72,13 +72,42 @@ mode() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
   [ "$(git -C "$WS/a1" status --porcelain)" = "$s1" ]
 }
 
-@test "a state saying on or paused is skipped and reported; config and history still move" {
-  printf '{"schema":2,"status":"on","cycle_count":99}\n' > "$WS/a2/dev/.autopilot-state.json"
+@test "a state saying on or paused is copied as off with its runtime fields cleared, and reported" {
+  printf '{"schema":2,"status":"on","cycle_count":99,"slots":{"1":{"task":"T1-2","since":"x"}},"dispatch_clone_path":"/tmp/c","next_wake_at":"2026-12-14T10:00:00Z","holds":{"T20260101-000001":{"kind":"waiting"}},"lifetime_cycles":40}\n' > "$WS/a2/dev/.autopilot-state.json"
   run bash "$U" apply
-  [[ "$output" == *"skipped state: the autopilot is on"* ]]
-  [ ! -e "$D/acme--widget/state.json" ]
+  [[ "$output" == *"note: state: the autopilot was on or paused"* ]]
+  [ "$(jq -r .status "$D/acme--widget/state.json")" = off ]
+  [ "$(jq -c '[.slots, .dispatch_clone_path, .next_wake_at]' "$D/acme--widget/state.json")" = '[{},null,null]' ]
+  [ "$(jq -r '.holds | keys[0]' "$D/acme--widget/state.json")" = T20260101-000001 ]
+  [ "$(jq -r .lifetime_cycles "$D/acme--widget/state.json")" = 40 ]
+  [ "$(jq -r .status "$WS/a2/dev/.autopilot-state.json")" = on ]
   [ -f "$D/acme--widget/config.json" ] && [ -f "$D/acme--widget/history.jsonl" ]
   [ "$(jq -r '.skipped | length' "$D/acme--widget/migrated.json")" = 1 ]
+}
+
+@test "an existing history file is merged with the old ones, never replaced" {
+  mkdir -p "$D/acme--widget"; printf '{"ts":"2026-12-12T00:00:00Z","outcome":"progress","merged":4,"task":""}\n' > "$D/acme--widget/history.jsonl"
+  bash "$U" apply >/dev/null
+  [ "$(wc -l < "$D/acme--widget/history.jsonl" | tr -d ' ')" = 4 ]
+  [ "$(tail -1 "$D/acme--widget/history.jsonl" | jq -r .ts)" = 2026-12-12T00:00:00Z ]
+}
+
+@test "a failed copy writes no marker, exits non-zero and leaves the unit due" {
+  mkdir -p "$D/acme--widget"; chmod 500 "$D/acme--widget"
+  run bash "$U" apply
+  chmod 700 "$D/acme--widget"
+  [ "$status" -ne 0 ]
+  [ ! -e "$D/acme--widget/migrated.json" ]
+  run bash "$U" detect; [ "$status" -eq 0 ]
+}
+
+@test "a clone registered after the marker is not touched by a re-run" {
+  bash "$U" apply >/dev/null
+  mkrepo "$WS/a3" acme/widget
+  printf '{"schema":2,"status":"off","cycle_count":123}\n' > "$WS/a3/dev/.autopilot-state.json"
+  jq --arg p "$WS/a3" '.repos += [{path: $p, name: "a3", slug: "acme/widget"}]' "$CCXP_REPOS_FILE" > "$BATS_TEST_TMPDIR/r" && mv "$BATS_TEST_TMPDIR/r" "$CCXP_REPOS_FILE"
+  bash "$U" apply >/dev/null
+  [ "$(jq -r .cycle_count "$D/acme--widget/state.json")" = 9 ]
 }
 
 @test "copy once: an existing destination file is never replaced" {
@@ -101,11 +130,18 @@ mode() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
   run bash "$U" verify; [ "$status" -ne 0 ]
   bash "$U" apply >/dev/null
   run bash "$U" rollback; [ "$status" -eq 0 ]
-  [ -f "$D/acme--widget/state.json.rolled-back" ] && [ ! -e "$D/acme--widget/state.json" ]
-  [ -f "$D/acme--widget/migrated.json.rolled-back" ]
+  [ -n "$(ls "$D"/acme--widget/state.json.rolled-back-* 2>/dev/null)" ] && [ ! -e "$D/acme--widget/state.json" ]
+  [ -n "$(ls "$D"/acme--widget/migrated.json.rolled-back-* 2>/dev/null)" ]
   run bash "$U" detect; [ "$status" -eq 0 ]
   run bash "$U" apply; [ "$status" -eq 0 ]
   [ -f "$D/acme--widget/state.json" ]
+}
+
+@test "rollback is refused while the autopilot runs in the new data directory" {
+  bash "$U" apply >/dev/null
+  jq '.status = "on"' "$D/acme--widget/state.json" > "$BATS_TEST_TMPDIR/s" && mv "$BATS_TEST_TMPDIR/s" "$D/acme--widget/state.json"
+  run bash "$U" rollback
+  [ "$status" -ne 0 ]; [ -f "$D/acme--widget/state.json" ] && [ -f "$D/acme--widget/migrated.json" ]
 }
 
 @test "a clone path with spaces migrates" {
