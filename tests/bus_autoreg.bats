@@ -171,6 +171,22 @@ reg() { hook "$1" "$2" "$3" "$4" deliver --register; }
   [ "$(agents 'keys | join(",")')" = homebase ]
 }
 
+@test "name with the current name also clears the auto flag" {
+  reg .claude-home "$PA" sess-a "$BATS_TEST_TMPDIR/pointer" >/dev/null
+  run as .claude-home name home
+  [ "$status" -eq 0 ]
+  [ "$(jq -c . "$(cfgf .claude-home)")" = '{"name":"home"}' ]
+}
+
+@test "the recorded process start time does not depend on the caller's TZ" {
+  TZ=America/Chicago reg .claude-home "$PA" sess-a "$BATS_TEST_TMPDIR/pointer" >/dev/null
+  TZ=America/Chicago reg .claude-home "$PB" sess-b "$BATS_TEST_TMPDIR/ccxp-skills" >/dev/null
+  run env TZ=Asia/Tokyo CCXP_VIA_CCX=1 CCXP_BUS_SESSION_PID="$PA" CLAUDE_CONFIG_DIR="$P/.claude-home" bash "$BUS" peers --json
+  [ "$(jq -r 'map(.session) | join(",")' <<<"$output")" = ccxp-skills,pointer ]
+  TZ=Asia/Tokyo reg .claude-home "$PC" sess-c "$BATS_TEST_TMPDIR/alpha" >/dev/null   # a start hook in another TZ drops no live session
+  [ "$(agents '.home.sessions | keys | join(",")')" = alpha,ccxp-skills,pointer ]
+}
+
 @test "init --off is refused on a config the owner made with init --name, and works on a fresh profile" {
   as .claude-home init --name home >/dev/null
   run as .claude-home init --off

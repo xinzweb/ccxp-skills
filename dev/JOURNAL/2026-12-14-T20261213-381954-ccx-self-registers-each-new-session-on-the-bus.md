@@ -113,7 +113,7 @@ scheduled: 2026-12-14
 
 Checkboxes tick as each is verified; all in `bats`, temp profile folders, `CCXP_BUS_ROOT` and fake pids, never the real profile or `~/.ccxp`.
 
-- [x] `tests/bus_autoreg.bats` (new, 23 cases):
+- [x] `tests/bus_autoreg.bats` (new, 25 cases):
   - `marker set: the SessionStart hook on an unconfigured profile writes config.json and registers the session`
   - `marker unset: an unconfigured profile stays inert`, `marker unset on a profile that was init-ed: registers and delivers exactly as before`
   - `profile name comes from the folder`, `an email-like folder name ...`, `a name another profile uses ...`
@@ -149,7 +149,7 @@ Checkboxes tick as each is verified; all in `bats`, temp profile folders, `CCXP_
 ## Closed (2026-12-14)
 
 - Shipped in **PR #409** (`_bus/bus.sh`, `tests/bus_autoreg.bats`, docs); claim in PR #407.
-- Met: every Done criterion except the `/repo` refusal line; verified by `bats tests/bus_autoreg.bats` (23 cases), the extended `tests/bus_hooks.bats` and `tests/bus_names.bats`, and the unchanged existing bus suites (113 cases green), shellcheck clean.
+- Met: every Done criterion except the `/repo` refusal line; verified by `bats tests/bus_autoreg.bats` (25 cases), the extended `tests/bus_hooks.bats` and `tests/bus_names.bats`, and the unchanged existing bus suites (113 cases green), shellcheck clean.
 - External, not verified here: the end-to-end start of a real `ccx` session. The launcher side (`CCXP_VIA_CCX=1`) is merged in the pointer repo (PR #868); `~/.local/bin/ccx` still needs the owner's reinstall, after which `bus.sh whoami` and `bus.sh peers` in a fresh `ccx` session confirm it.
 - Known limit (review finding, documented in the spec): `CCXP_VIA_CCX=1` is inherited, so a `claude` child process of a ccx session also self-registers; a launcher pid in the marker would close it, the owner chose the plain `1`.
 - Not done: the `/repo` refusal line. The refusal (T20261214-664125) landed on `main` while this PR was in review, and `_repos/repos.sh` and `tests/repos.bats` are being reshaped by T20261213-371253's sub-tasks, so the one-line extension is filed as **T20261214-240060** instead of colliding with them.
