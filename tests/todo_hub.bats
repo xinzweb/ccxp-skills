@@ -306,8 +306,14 @@ MD
   [[ "$output" == *"beta first"* ]]
   TODO_QUEUE_DIR="$ROOT/hub" run bash "$SCRIPT"
   [ "$status" -eq 0 ]
+  # the session's own record names the hub (another session's pointer file would not)
+  unset CCXP_ACTIVE_SESSION_OFF
+  export CCXP_SESSIONS_DIR="$BATS_TEST_TMPDIR/reg-hub" CCXP_SESSION=hubsess
+  sleep 300 & SPID=$!
+  bash "$REPO_ROOT/_session/session.sh" register --session hs --pid "$SPID" --cwd "$ROOT/alpha" --anchor hubsess </dev/null
   bash "$REPOS" switch hub >/dev/null
   run bash "$SCRIPT"
+  kill "$SPID" 2>/dev/null || true
   [ "$status" -eq 0 ]
   [[ "$output" == *"hub: $ROOT/hub"* ]]
 }

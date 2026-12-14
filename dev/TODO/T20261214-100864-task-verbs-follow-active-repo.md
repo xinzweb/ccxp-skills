@@ -1,7 +1,6 @@
 ---
 status: In Progress
 estimation: 1
-depends_on: [T20261214-213302]
 source: Split of T20261213-371253 at drive time (phase 2); owner decision d100000031
 description: /task list and next read origin/<default> of the active repo; stage, top, bottom, sweep, claim, release, new and migrate act in their own worktree of the active repo; one record-first resolver for HUD, reads and writes
 related: T20261213-371253
@@ -60,7 +59,7 @@ scheduled: 2026-12-14
 | `task/verbs/stage.md`, `top.md`, `bottom.md` | `:19`, `:25`, `:17` | rule text |
 | `hud/scripts/hud-data.sh` | `92-105` | move to the record-first resolver |
 | `dev/guidelines.md`, `repo-conventions/templates/guidelines.md`, `repo/SKILL.md`, `agent-pairing/assets/ccxp-agent.md` | `guidelines.md:99`, `ccxp-agent.md:112` | docs |
-| `tests/todo_repo_flag.bats`, `tests/repo_active.bats`, `tests/queue_op.bats`, `tests/hud_queue_source.bats` | n/a | tests |
+| `tests/repo_active.bats`, `tests/repos.bats`, `tests/todo_hub.bats`, `tests/test_helper.bash` | n/a | tests |
 
 ## Test plan
 
@@ -71,10 +70,10 @@ scheduled: 2026-12-14
 
 ## Done criteria
 
-- [ ] `/task list|next` read `origin/<default>`; a dirty tree is invisible: `tests/todo_repo_flag.bats` cases.
-- [ ] Mutating verbs act in their own worktree of the active repo: `tests/queue_op.bats` cases.
-- [ ] Read and write verbs and the HUD resolve the same repo; a foreign pointer changes nothing: `tests/repo_active.bats`, `tests/hud_queue_source.bats`.
-- [ ] Rule text and docs updated, `repo/SKILL.md` no longer lists `/task` as cwd-only: doc guard in `tests/repos.bats`.
+- [ ] `/task list|next` read `origin/<default>`; a dirty tree is invisible: `tests/repo_active.bats` "list and next read origin/<default>".
+- [ ] Mutating verbs act in their own worktree of the active repo: `tests/repo_active.bats` "queue-op ... its own worktree".
+- [ ] Read and write verbs and the HUD resolve the same repo; a foreign pointer changes nothing: `tests/repo_active.bats` ("another session's pointer file", the HUD cases).
+- [ ] Rule text and docs updated, `repo/SKILL.md` no longer lists `/task` as cwd-only: doc guard in `tests/repos.bats` "docs (T20261214-100864)".
 
 ## Closed (YYYY-MM-DD)
 

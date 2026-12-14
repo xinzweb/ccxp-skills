@@ -17,6 +17,8 @@ it first.
 
 ## Workflow
 
+**Active repo (`/repo switch`).** `/task new` acts on the repo this session acts on (`active-resolve`: the session record, never another session's pointer file). When that is not the cwd repo, work from `WORK=$(bash <skills-root>/_repos/active.sh work-root T<id> new)`: its own worktree of that repo (`_worktree/self-isolate.sh`), never its working tree; `.` means the cwd repo and nothing changes. Release the worktree after landing.
+
 ### 1. Determine the type
 
 Ask which of these the task is, unless it's obvious from context:

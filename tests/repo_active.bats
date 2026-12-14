@@ -32,6 +32,28 @@ setup() {
   bash "$REPOS" scan "$ROOT" >/dev/null
 }
 
+anchored_session() {
+  unset CCXP_ACTIVE_SESSION_OFF
+  export CCXP_SESSIONS_DIR="$BATS_TEST_TMPDIR/reg"
+  unset CCXP_SESSION
+  sleep 300 & SPID=$!
+  bash "$REPO_ROOT/_session/session.sh" register --session s1 --pid "$SPID" --cwd "$ROOT/here" --anchor pointer </dev/null
+  REC="$CCXP_SESSIONS_DIR/s1.json"
+  export CCXP_SESSION=pointer
+}
+
+teardown() { [ -z "${SPID:-}" ] || kill "$SPID" 2>/dev/null || true; }
+
+# an origin/<default> ref for a fixture repo, so the readers have a snapshot source (no network: the bare copy is local)
+with_origin() {
+  local d="$1"
+  git -C "$d" branch -M main
+  git clone -q --bare "$d" "$BATS_TEST_TMPDIR/$(basename "$d").git"
+  git -C "$d" remote add origin "$BATS_TEST_TMPDIR/$(basename "$d").git"
+  git -C "$d" fetch -q origin
+  git -C "$d" remote set-head origin main >/dev/null 2>&1 || true
+}
+
 @test "bare active reports none, then the pointer after a switch" {
   cd "$ROOT/here"
   run bash "$REPOS" active
@@ -94,6 +116,7 @@ setup() {
 }
 
 @test "todo-list and todo-next read the pointed-at backlog" {
+  anchored_session
   cd "$ROOT/here"
   run bash "$REPO_ROOT/todo/scripts/todo-list.sh"
   [[ "$output" == *"T20260101-000001"* ]] && [[ "$output" != *"T20260101-000002"* ]]
@@ -105,31 +128,82 @@ setup() {
 }
 
 @test "an explicit TODO_QUEUE_DIR beats the pointer" {
+  anchored_session
   cd "$ROOT/here"
   bash "$REPOS" switch there >/dev/null
   TODO_QUEUE_DIR="$ROOT/here" run bash "$REPO_ROOT/todo/scripts/todo-list.sh"
   [[ "$output" == *"T20260101-000001"* ]]
 }
 
-@test "todo-next automation flags (drive/autopilot) ignore the pointer" {
+@test "todo-next picking flags (drive/autopilot) follow the session's repo like the listing" {
+  anchored_session
   cd "$ROOT/here"
   bash "$REPOS" switch there >/dev/null
   run bash "$REPO_ROOT/todo/scripts/todo-next.sh" --skip-gated
-  [[ "$output" == *"T20260101-000001"* ]]
-  run bash "$REPO_ROOT/todo/scripts/todo-next.sh" --ids
-  [[ "$output" == T20260101-000001* ]]
+  [[ "$output" == *"T20260101-000002"* ]] && [[ "$output" != *"T20260101-000001"* ]]
+  ids="$(bash "$REPO_ROOT/todo/scripts/todo-next.sh" --ids 2>/dev/null)"
+  [[ "$ids" == T20260101-000002* ]]
 }
 
-@test "queue-op dry run reads the pointed-at repo; a real run always acts on the cwd repo" {
+@test "another session's pointer file does not move this session: no record, no switch" {
+  cd "$ROOT/here"
+  printf '%s\n' "$ROOT/there" > "$PTR"; mkdir -p "$(dirname "$PTR")"; printf '%s\n' "$ROOT/there" > "$PTR"
+  run bash "$REPO_ROOT/todo/scripts/todo-list.sh"
+  [[ "$output" == *"T20260101-000001"* ]] && [[ "$output" != *"T20260101-000002"* ]]
+  run bash "$REPO_ROOT/todo/scripts/todo-next.sh" --skip-gated
+  [[ "$output" == *"T20260101-000001"* ]] && [[ "$output" != *"T20260101-000002"* ]]
+  out="$(printf '{"cwd":"%s","queue_source":"working-tree"}' "$ROOT/here" | bash "$REPO_ROOT/hud/scripts/hud-data.sh")"
+  [ "$(printf '%s' "$out" | jq -r '.active_repo')" = "null" ]
+}
+
+@test "list and next read origin/<default> of the pointed-at repo: a dirty working tree is invisible" {
+  anchored_session
+  with_origin "$ROOT/there"
+  cd "$ROOT/here"
+  bash "$REPOS" switch there >/dev/null
+  head_there="$(git -C "$ROOT/there" rev-parse HEAD)"
+  # uncommitted edits in the pointed clone: a new task file, a queue line, a changed title
+  printf -- '---\nstatus: Open\nestimation: 1\n---\n\n# T20260101-000077: Dirty only\n' >"$ROOT/there/dev/TODO/T20260101-000077-dirty.md"
+  printf -- '- [T20260101-000077](T20260101-000077-dirty.md): Dirty only\n' >>"$ROOT/there/dev/TODO/queue.md"
+  run bash "$REPO_ROOT/todo/scripts/todo-list.sh"
+  [[ "$output" == *"T20260101-000002"* ]] && [[ "$output" != *"T20260101-000077"* ]]
+  [[ "$output" == *"origin/main"* ]]
+  run bash "$REPO_ROOT/todo/scripts/todo-next.sh"
+  [[ "$output" == *"T20260101-000002"* ]] && [[ "$output" != *"T20260101-000077"* ]]
+  # read-only: HEAD and the dirty files stay as they were
+  [ "$(git -C "$ROOT/there" rev-parse HEAD)" = "$head_there" ]
+  [ -f "$ROOT/there/dev/TODO/T20260101-000077-dirty.md" ]
+  # a new commit on origin/main shows up (the snapshot is keyed by commit)
+  git -C "$ROOT/there" add -A && git -C "$ROOT/there" commit -q -m more && git -C "$ROOT/there" push -q origin main
+  run bash "$REPO_ROOT/todo/scripts/todo-list.sh"
+  [[ "$output" == *"T20260101-000077"* ]]
+}
+
+@test "queue-op dry run reads the pointed-at repo; a real run uses its own worktree of that repo" {
+  anchored_session
+  with_origin "$ROOT/there"
   cd "$ROOT/here"
   bash "$REPOS" switch there >/dev/null
   run bash "$REPO_ROOT/stage/scripts/stage.sh" --dry-run T20260101-000002
   [ "$status" -eq 3 ]
-  # a real run does not see the pointed-at repo's task, and writes nothing there
-  run bash "$REPO_ROOT/stage/scripts/stage.sh" T20260101-000002
-  [ "$status" -eq 1 ]
+  # a task that exists on the pointed-at repo's origin/main but is not queued there
+  printf -- '---\nstatus: Open\nestimation: 1\n---\n\n# T20260101-000006: Unqueued\n' >"$ROOT/there/dev/TODO/T20260101-000006-unq.md"
+  git -C "$ROOT/there" add -A && git -C "$ROOT/there" commit -q -m unq && git -C "$ROOT/there" push -q origin main
+  run bash "$REPO_ROOT/stage/scripts/stage.sh" T20260101-000006
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"real run in the worktree"* ]]
+  wt="$ROOT/there/.claude/worktrees/t20260101-000006-queue-stage"
+  [ -d "$wt" ]
+  grep -q T20260101-000006 "$wt/dev/TODO/queue.md"
+  # the pointed-at clone's own working tree and the cwd repo are untouched
+  ! grep -q T20260101-000006 "$ROOT/there/dev/TODO/queue.md"
   [ -z "$(git -C "$ROOT/there" status --porcelain)" ]
-  # a task created in the cwd repo is staged in the cwd repo despite the pointer
+  ! grep -q T20260101-000006 "$ROOT/here/dev/TODO/queue.md"
+}
+
+@test "queue-op without a session record acts on the cwd repo, whatever the pointer file says" {
+  cd "$ROOT/here"
+  mkdir -p "$(dirname "$PTR")"; printf '%s\n' "$ROOT/there" > "$PTR"
   printf -- '---\nstatus: Open\nestimation: 1\n---\n\n# T20260101-000005: Fresh\n' >dev/TODO/T20260101-000005-fresh.md
   run bash "$REPO_ROOT/stage/scripts/stage.sh" T20260101-000005
   [ "$status" -eq 0 ]
@@ -138,6 +212,7 @@ setup() {
 }
 
 @test "queue-op with an explicit --repo writes there even with a pointer set" {
+  anchored_session
   cd "$ROOT/here"
   printf -- '---\nstatus: Open\nestimation: 1\n---\n\n# T20260101-000003: New\n' >dev/TODO/T20260101-000003-new.md
   run bash "$REPO_ROOT/stage/scripts/stage.sh" T20260101-000003
@@ -150,6 +225,7 @@ setup() {
 
 @test "HUD queue cell follows the pointer and tags active_repo" {
   command -v jq >/dev/null || skip "jq"
+  anchored_session
   cd "$ROOT/here"
   out="$(printf '{"cwd":"%s","queue_source":"working-tree"}' "$ROOT/here" | bash "$REPO_ROOT/hud/scripts/hud-data.sh")"
   [ "$(printf '%s' "$out" | jq -r '.queue.total')" = "1" ]
@@ -164,6 +240,7 @@ setup() {
 
 @test "HUD identity cells follow the pointer (read-only) and fall back to cwd when it is cleared or stale" {
   command -v jq >/dev/null || skip "jq"
+  anchored_session
   git -C "$ROOT/there" checkout -q -b other-branch
   git -C "$ROOT/here" checkout -q -b here-branch
   printf 'x\n' >>"$ROOT/there/dev/TODO/queue.md"   # one dirty tracked file in the pointed clone
@@ -197,7 +274,7 @@ setup() {
 }
 
 @test "dispatcher and skill docs name the pointer and never tell the user to cd" {
-  grep -q 'repos.sh active' "$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
+  grep -q 'active.sh resolve' "$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
   grep -q 'Active repo' "$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
   grep -q 'ccxp-active-repo' "$REPO_ROOT/repo/SKILL.md"
   ! grep -q 'print the `/cd` line' "$REPO_ROOT/repo/SKILL.md"
@@ -207,14 +284,6 @@ setup() {
 
 # --- /repo switch writes active_repo into the session record only (T20261212-121402; design T20261212-346166 sections 1, 7) ---
 
-anchored_session() {
-  export CCXP_SESSIONS_DIR="$BATS_TEST_TMPDIR/reg"
-  unset CCXP_SESSION
-  sleep 300 & SPID=$!
-  bash "$REPO_ROOT/_session/session.sh" register --session s1 --pid "$SPID" --cwd "$ROOT/here" --anchor pointer </dev/null
-  REC="$CCXP_SESSIONS_DIR/s1.json"
-  export CCXP_SESSION=pointer
-}
 
 @test "switch sets active_repo in the session record; anchor, label, slot and the rest stay byte-identical" {
   anchored_session

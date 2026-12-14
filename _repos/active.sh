@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # active.sh — the active-repo pointer behind `/repo switch` (T20261209-117117).
 #
-#   active.sh get | set <path> | clear | file | resolve
+#   active.sh get | set <path> | clear | file | resolve | work-root <id> <slug> | snapshot <repo>
 #
 # `/repo switch` never changes the working directory. It writes one absolute
 # path to a per-profile state file; backlog and queue lookups (HUD queue cell,
@@ -124,12 +124,70 @@ function active-differs-from-cwd() {
   [ "$top" != "$1" ]
 }
 
-# active-queue-dir — what a backlog reader uses as its repo root: the valid
-# pointer when it names a repo other than the cwd's, else ".". Never fails.
+# active-queue-dir — what a backlog reader uses as its repo root: the repo this SESSION acts on (active-resolve: record first,
+# never the profile pointer file; T20261214-100864) when it is not the cwd's repo, else ".". Never fails. A reason for a stored
+# name that could not be used goes to stderr (from active-resolve).
 function active-queue-dir() {
   local p
-  p="$(active-get 2>/dev/null)" || { printf '.\n'; return 0; }
+  p="$(active-resolve)" || { printf '.\n'; return 0; }
   if active-differs-from-cwd "$p"; then printf '%s\n' "$p"; else printf '.\n'; fi
+}
+
+# active-default-ref <repo> — the clone's remote default branch ref (origin/HEAD, else origin/main|master); rc 1 when none.
+function active-default-ref() {
+  local d="$1" c head
+  head="$(git -C "$d" symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null || true)"
+  for c in "$head" origin/main origin/master; do
+    [ -n "$c" ] || continue
+    if git -C "$d" rev-parse --verify -q "${c}^{commit}" >/dev/null 2>&1; then printf '%s\n' "$c"; return 0; fi
+  done
+  return 1
+}
+
+# active-snapshot <repo> — a directory holding <repo>'s dev/TODO (and dev/PARKING) as of its origin/<default> (`git archive`;
+# the working tree is never read, so another session's uncommitted edits stay invisible). Keyed by repo and commit, so it is
+# extracted once per commit and reused; the note file `.ccxp-snapshot-of` says where it came from. Prints the directory; rc 1
+# when the repo has no origin/<default> ref (callers then read the working tree and say so). Nothing is fetched or written
+# in the repo.
+function active-snapshot() {
+  local repo="$1" ref sha base key dir tmp
+  ref="$(active-default-ref "$repo")" || return 1
+  sha="$(git -C "$repo" rev-parse "${ref}^{commit}" 2>/dev/null)" || return 1
+  base="${CCXP_SNAPSHOT_DIR:-${TMPDIR:-/tmp}/ccxp-active-snap-$(id -u)}"
+  key="$(printf '%s' "$repo" | cksum | awk '{printf "%08x", $1}')-${sha:0:12}"
+  dir="$base/$key"
+  if [ -d "$dir/dev/TODO" ]; then printf '%s\n' "$dir"; return 0; fi
+  mkdir -p "$base" && chmod 700 "$base" 2>/dev/null || return 1
+  tmp="$(mktemp -d "$base/.tmp.XXXXXX")" || return 1
+  if { git -C "$repo" archive "$ref" dev/TODO dev/PARKING 2>/dev/null || git -C "$repo" archive "$ref" dev/TODO 2>/dev/null; } | tar -x -C "$tmp" 2>/dev/null \
+     && [ -d "$tmp/dev/TODO" ]; then
+    printf '%s (%s %s)\n' "$repo" "$ref" "${sha:0:12}" > "$tmp/.ccxp-snapshot-of"
+    if [ -d "$dir" ]; then rm -rf "$tmp"; else mv "$tmp" "$dir" || { rm -rf "$tmp"; [ -d "$dir/dev/TODO" ] || return 1; }; fi
+    printf '%s\n' "$dir"; return 0
+  fi
+  rm -rf "$tmp"
+  return 1
+}
+
+# active-snapshot-label <dir> — what to print for a backlog root: the snapshot's source (repo, ref and commit), else the dir.
+function active-snapshot-label() {
+  if [ -r "$1/.ccxp-snapshot-of" ]; then head -1 "$1/.ccxp-snapshot-of"; else printf '%s\n' "$1"; fi
+}
+
+# active-work-root <id> <slug> — where a MUTATING verb works (T20261214-100864): "." when the session's repo is the cwd repo,
+# else (never in another live session's working tree) its own worktree of the session's repo, acquired through
+# _worktree/self-isolate.sh (branch t<id>-<slug> off a fresh origin/<default>; idempotent). Prints the path; the creation
+# note goes to stderr. A failed acquire is an error, never a fallback to the cwd repo. WS_NO_ISOLATE=1 / DRIVE_NO_ISOLATE=1
+# opt out: the session's repo path itself is printed.
+function active-work-root() {
+  local id="${1:-}" slug="${2:-}" p here
+  [ -n "$id" ] && [ -n "$slug" ] || { printf 'active-work-root: usage: <id> <slug>\n' >&2; return 2; }
+  p="$(active-resolve)" || { printf '.\n'; return 0; }
+  active-differs-from-cwd "$p" || { printf '.\n'; return 0; }
+  case "${WS_NO_ISOLATE:-}${DRIVE_NO_ISOLATE:-}" in *1*) printf '%s\n' "$p"; return 0 ;; esac
+  here="$(dirname "${BASH_SOURCE[0]}")/../_worktree/self-isolate.sh"
+  [ -r "$here" ] || { printf 'active-work-root: _worktree/self-isolate.sh not found\n' >&2; return 1; }
+  ( cd "$p" && bash "$here" acquire "$id" "$slug" )
 }
 
 function active-main() {
@@ -139,7 +197,9 @@ function active-main() {
     clear) active-clear ;;
     file) active-file ;;
     resolve) active-resolve ;;
-    *) printf 'usage: active.sh get | set <path> | clear | file | resolve\n' >&2; return 2 ;;
+    work-root) shift; active-work-root "$@" ;;
+    snapshot) shift; active-snapshot "$@" ;;
+    *) printf 'usage: active.sh get | set <path> | clear | file | resolve | work-root <id> <slug> | snapshot <repo>\n' >&2; return 2 ;;
   esac
 }
 

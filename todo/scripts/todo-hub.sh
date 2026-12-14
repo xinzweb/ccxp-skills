@@ -10,7 +10,7 @@
 # the rest by ascending task id (the date comes first in the id). Writes nothing.
 #
 #   todo-hub.sh [--hub <path>] [--worktree] [--json] [--limit N]
-#     --hub <path>  hub repo (default: TODO_QUEUE_DIR, else the /repo switch pointer, else this repo)
+#     --hub <path>  hub repo (default: TODO_QUEUE_DIR, else the repo this session acts on (/repo switch), else this repo)
 #     --worktree    read dev/HUB.md from the hub's working tree (edit pins locally before pushing)
 #     --json        one JSON object {hub, members, warnings, tasks}; text output otherwise
 #     --limit N     text only: print the first N tasks, then a "... M more" line
@@ -46,7 +46,7 @@ function hub-git() {
 # hub-root [explicit] — physical path of the hub repo (git toplevel when inside one).
 function hub-root() {
   local dir top
-  if [ -n "${1:-}" ]; then dir="$1"; else dir="$(todo-default-queue-dir)"; fi
+  if [ -n "${1:-}" ]; then dir="$1"; else dir="$(todo-default-repo-dir)"; fi
   [ -d "$dir" ] || { printf 'todo-hub: not a folder: %s\n' "$dir" >&2; return 2; }
   top="$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null || true)"
   if [ -n "$top" ]; then dir="$top"; fi

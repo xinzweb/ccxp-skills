@@ -10,7 +10,7 @@ Queue format and metadata: [`../backlog.md`](../backlog.md).
 
 ## Active repo (`/repo switch`)
 
-`list` and `next` read the backlog of the active-repo pointer when one is set (`_repos/active.sh`; stderr names it), else the current repo. `TODO_QUEUE_DIR` overrides it. `next` with `--skip-gated`, `--check`, `--ids`, `--tier` or `--exclude` (what `/drive` and `/autopilot` call) and `sweep` always use the current repo: they claim and write there.
+`list` and `next` (with every flag, including `--skip-gated`, `--check`, `--ids`, `--tier` and `--exclude`, which `/drive` and `/autopilot` call) read the backlog of the repo this session acts on (`active-resolve` in `_repos/active.sh`: the session record, never another session's pointer file; stderr names it), else the current repo. When that is another repo they read its `origin/<default>` (a `git archive` snapshot, so uncommitted edits in that clone are invisible; no `origin` ref means its working tree, said on stderr). `TODO_QUEUE_DIR` overrides it. `sweep` and the other mutating verbs work in a worktree (see `stage.md`).
 
 ## Workflow
 
