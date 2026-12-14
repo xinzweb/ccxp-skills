@@ -1,10 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: Owner chat 2026-12-13, decisions d100000031, d100000033 and d100000034 (repo:ccxp-skills; d100000034 supersedes d100000032)
 description: /autopilot, /drive and /task follow the session's active repo; soft switch only within one profile and account, refused while an autopilot binding exists; autopilot state keyed by repo slug
 related: T20261209-117117
 type: feature
+claimed_by: cc1-9f320372:079adf5b6dc200b9
+claimed_role: interactive
+scheduled: 2026-12-14
 ---
 
 # T20261213-371253: /autopilot, /drive and /task follow the active repo
