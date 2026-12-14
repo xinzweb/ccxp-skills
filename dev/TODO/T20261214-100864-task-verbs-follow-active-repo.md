@@ -1,11 +1,14 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 depends_on: [T20261214-213302]
 source: Split of T20261213-371253 at drive time (phase 2); owner decision d100000031
 description: /task list and next read origin/<default> of the active repo; stage, top, bottom, sweep, claim, release, new and migrate act in their own worktree of the active repo; one record-first resolver for HUD, reads and writes
 related: T20261213-371253
 type: feature
+claimed_by: cc1-9f320372:079adf5b6dc200b9
+claimed_role: interactive
+scheduled: 2026-12-14
 ---
 
 # T20261214-100864: /task verbs follow the active repo
