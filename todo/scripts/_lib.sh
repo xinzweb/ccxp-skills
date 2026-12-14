@@ -251,7 +251,7 @@ function todo-default-queue-dir() {
   d="$(todo-default-repo-dir)"
   if [ "$d" != "." ]; then
     if snap="$(active-snapshot "$d")"; then d="$snap"
-    else printf 'repo: %s has no origin/<default> ref; reading its working tree\n' "$d" >&2; fi
+    else printf 'repo: no origin/<default> snapshot of %s; reading its working tree\n' "$d" >&2; fi
   fi
   printf '%s\n' "$d"
 }

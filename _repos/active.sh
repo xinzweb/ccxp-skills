@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
-# active.sh — the active-repo pointer behind `/repo switch` (T20261209-117117).
+# active.sh — the active-repo pointer behind `/repo switch` (T20261209-117117) and the one resolver of the repo a session
+# acts on (`active-resolve`, T20261214-213302; readers, snapshots and worktrees on top of it, T20261214-100864).
 #
 #   active.sh get | set <path> | clear | file | resolve | work-root <id> <slug> | snapshot <repo>
 #
-# `/repo switch` never changes the working directory. It writes one absolute
-# path to a per-profile state file; backlog and queue lookups (HUD queue cell,
-# /task list|next, /task stage|/task top|/task bottom dry runs, the ccxp-agent dispatcher) read
-# it and look at that clone with `git -C <path>` / `<path>/dev/TODO` instead of
-# the session cwd. Nothing here cd's, checks out, fetches or writes into the
-# pointed-at repo; the only write is the pointer file (mode 600, temp + mv).
+# `/repo switch` never changes the working directory. It writes one absolute path to a per-profile state file (the legacy
+# pointer, still shown by `/repo active`) and the session's own record (`active_repo`, `active_repo_path`); the readers
+# (HUD, /task list|next, /task stage|top|bottom, /autopilot, the ccxp-agent dispatcher) follow the RECORD through
+# `active-resolve`, read the other repo at its `origin/<default>` (`active-snapshot`) and write only in a worktree of it
+# (`active-work-root`). Nothing here cd's, checks out, fetches or writes into the other repo's working tree; the writes are
+# the pointer file (mode 600, temp + mv), the session record, a snapshot cache dir under $TMPDIR and, on request, a worktree.
 #
 # The switch also sets `active_repo` (the repo folder name; empty on clear) in the session's registry record, nothing else in it.
 #
@@ -116,12 +117,19 @@ function active-clear() {
   active-record ""
 }
 
-# active-differs-from-cwd <path> — 0 when <path> is not the git toplevel of $PWD.
+# active-differs-from-cwd <path> — 0 when <path> is not the repo of $PWD. A linked worktree of the same repo counts as the same
+# repo (same git common dir), so a session working in a worktree of its own active repo is "here".
 function active-differs-from-cwd() {
-  local top
+  local top want ca cb
   top="$(git -C "$PWD" rev-parse --show-toplevel 2>/dev/null || true)"
   top="$(CDPATH='' cd -P -- "$top" 2>/dev/null && pwd -P)" || top=""
-  [ "$top" != "$1" ]
+  want="$(CDPATH='' cd -P -- "$1" 2>/dev/null && pwd -P)" || want="$1"
+  [ "$top" != "$want" ] || return 1
+  [ -n "$top" ] || return 0
+  ca="$(git -C "$top" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
+  cb="$(git -C "$want" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
+  [ -n "$ca" ] && [ "$ca" = "$cb" ] && return 1
+  return 0
 }
 
 # active-queue-dir — what a backlog reader uses as its repo root: the repo this SESSION acts on (active-resolve: record first,
@@ -154,12 +162,17 @@ function active-snapshot() {
   ref="$(active-default-ref "$repo")" || return 1
   sha="$(git -C "$repo" rev-parse "${ref}^{commit}" 2>/dev/null)" || return 1
   base="${CCXP_SNAPSHOT_DIR:-${TMPDIR:-/tmp}/ccxp-active-snap-$(id -u)}"
+  mkdir -p "$base" && chmod 700 "$base" 2>/dev/null || return 1
+  # only a cache directory this user owns is trusted (a shared /tmp could hold one planted by someone else)
+  [ -O "$base" ] && [ ! -L "$base" ] || return 1
   key="$(printf '%s' "$repo" | cksum | awk '{printf "%08x", $1}')-${sha:0:12}"
   dir="$base/$key"
   if [ -d "$dir/dev/TODO" ]; then printf '%s\n' "$dir"; return 0; fi
-  mkdir -p "$base" && chmod 700 "$base" 2>/dev/null || return 1
+  # entries older than a week are dropped, so the cache does not grow without bound
+  find "$base" -mindepth 1 -maxdepth 1 -mtime +7 -exec rm -rf {} + 2>/dev/null || true
   tmp="$(mktemp -d "$base/.tmp.XXXXXX")" || return 1
-  if { git -C "$repo" archive "$ref" dev/TODO dev/PARKING 2>/dev/null || git -C "$repo" archive "$ref" dev/TODO 2>/dev/null; } | tar -x -C "$tmp" 2>/dev/null \
+  # the archive is taken at the commit the key names, never at a ref that may have moved since
+  if { git -C "$repo" archive "$sha" dev/TODO dev/PARKING 2>/dev/null || git -C "$repo" archive "$sha" dev/TODO 2>/dev/null; } | tar -x -C "$tmp" 2>/dev/null \
      && [ -d "$tmp/dev/TODO" ]; then
     printf '%s (%s %s)\n' "$repo" "$ref" "${sha:0:12}" > "$tmp/.ccxp-snapshot-of"
     if [ -d "$dir" ]; then rm -rf "$tmp"; else mv "$tmp" "$dir" || { rm -rf "$tmp"; [ -d "$dir/dev/TODO" ] || return 1; }; fi
@@ -174,17 +187,16 @@ function active-snapshot-label() {
   if [ -r "$1/.ccxp-snapshot-of" ]; then head -1 "$1/.ccxp-snapshot-of"; else printf '%s\n' "$1"; fi
 }
 
-# active-work-root <id> <slug> — where a MUTATING verb works (T20261214-100864): "." when the session's repo is the cwd repo,
-# else (never in another live session's working tree) its own worktree of the session's repo, acquired through
-# _worktree/self-isolate.sh (branch t<id>-<slug> off a fresh origin/<default>; idempotent). Prints the path; the creation
-# note goes to stderr. A failed acquire is an error, never a fallback to the cwd repo. WS_NO_ISOLATE=1 / DRIVE_NO_ISOLATE=1
-# opt out: the session's repo path itself is printed.
+# active-work-root <id> <slug> — where a MUTATING verb works (T20261214-100864): "." when the session's repo is the cwd repo (or
+# a worktree of it), else (never in another live session's working tree) its own worktree of the session's repo, acquired through
+# _worktree/self-isolate.sh (branch t<id>-<slug> off a freshly fetched origin/<default>; a branch that already exists is
+# resumed, so callers put what makes a run new in the slug). Prints the path; the creation note goes to stderr. A failed
+# acquire is an error, never a fallback to the cwd repo. There is no opt-out: another repo's working tree is never written.
 function active-work-root() {
   local id="${1:-}" slug="${2:-}" p here
   [ -n "$id" ] && [ -n "$slug" ] || { printf 'active-work-root: usage: <id> <slug>\n' >&2; return 2; }
   p="$(active-resolve)" || { printf '.\n'; return 0; }
   active-differs-from-cwd "$p" || { printf '.\n'; return 0; }
-  case "${WS_NO_ISOLATE:-}${DRIVE_NO_ISOLATE:-}" in *1*) printf '%s\n' "$p"; return 0 ;; esac
   here="$(dirname "${BASH_SOURCE[0]}")/../_worktree/self-isolate.sh"
   [ -r "$here" ] || { printf 'active-work-root: _worktree/self-isolate.sh not found\n' >&2; return 1; }
   ( cd "$p" && bash "$here" acquire "$id" "$slug" )

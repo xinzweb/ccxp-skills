@@ -99,8 +99,16 @@ hud-data() {
   # `git -C`, plain reads, no checkout. A stale or absent pointer leaves id_root = repo_root.
   local id_root="$repo_root" active="" active_name=""
   if declare -F active-resolve >/dev/null 2>&1; then
-    # the cwd fallback of the resolver is the HUD input's repo, not this process's directory
-    active=$( cd "$repo_root" 2>/dev/null && active-resolve 2>/dev/null ) || active=""
+    # one file read of this session's record (the hook's session_id); the full resolver (a registry lookup by name) only runs
+    # when the record names a repo without a usable path. No record = no switch, with no process spawned.
+    local arec apath aname
+    arec=$(sl-active-record "$session_id" 2>/dev/null) || arec=""
+    apath="${arec%%$'\t'*}"; aname="${arec#*$'\t'}"
+    if [ -n "$apath" ] && [ -d "$apath/dev/TODO" ] && [ -e "$apath/.git" ]; then active="$apath"
+    elif [ -n "$aname" ]; then
+      # the cwd fallback of the resolver is the HUD input's repo, not this process's directory
+      active=$( cd "$repo_root" 2>/dev/null && active-resolve 2>/dev/null ) || active=""
+    fi
     if [ -n "$active" ] && [ "$active" != "$(cd -P "$repo_root" 2>/dev/null && pwd -P)" ]; then id_root="$active"; else active=""; fi
   fi
   # A pointer git cannot read (corrupt .git, unsafe owner) counts as stale: never a marker without an identity.
