@@ -22,7 +22,7 @@
 #                         "busy_slots",   # parallel cycles running (max_dop > 1), 0 when none, 1 for a single cycle
 #                         "busy_routine", # of those, the cycles in routine slots (not marked urgent), the ones counted against max_dop less reserved
 #                         "stats"},   # null | {"has_history","approx","merged_24h","cycles_24h","avg_merged_24h","trend"}: rolling 24h vs lifetime avg/day
-#    "ap_config": null | {"max_dop","reserved_slots","source","file"},   # the autopilot's EFFECTIVE settings (autopilot-state.sh config-show --json via sl-autopilot-config, cached per repo): null unless the autopilot is on/paused or dev/.autopilot-config.json exists; reserved_slots is null when the autopilot script does not report it; source = override|default; file = the config file exists
+#    "ap_config": null | {"max_dop","reserved_slots","source","file"},   # the autopilot's EFFECTIVE settings (autopilot-state.sh config-show --json via sl-autopilot-config, cached per repo): null unless the autopilot is on/paused or the repo's autopilot config file exists; reserved_slots is null when the autopilot script does not report it; source = override|default; file = the config file exists
 #    "ledger": null | {"running":[{"job","title"}],"lifetime_jobs","parked":[{"id"}],
 #                      "next_job","updated_at","md"},   # ledger.sh file; md = absolute path of this session's ledger.md (shown on the details LEDGER row)
 #    "queue": null | {"total","ready","blocked","epic","claimed","apholds","needs"[,"source","branch"|"fallback"][,"active_repo"]},   # active_repo (a name) is set when /repo switch points the cell at another clone
@@ -121,11 +121,11 @@ hud-data() {
   gd=$(git -C "$id_root" rev-parse --absolute-git-dir 2>/dev/null) || gd=""
   cd_=$(git -C "$id_root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || cd_=""
   if [ -n "$gd" ] && [ -n "$cd_" ] && [ "$gd" != "$cd_" ]; then worktree=$(basename "$id_root"); fi
-  rec=$(sl-autopilot-fields "$repo_root")
+  rec=$(sl-autopilot-fields "$id_root")
   local ap_stats=""
-  [ -z "$rec" ] || ap_stats=$(sl-autopilot-stats "$repo_root" 2>/dev/null) || ap_stats=""
+  [ -z "$rec" ] || ap_stats=$(sl-autopilot-stats "$id_root" 2>/dev/null) || ap_stats=""
   [ -n "$ap_stats" ] || ap_stats="null"
-  local ap_config; ap_config=$(sl-autopilot-config "$repo_root" "$rec" 2>/dev/null) || ap_config=""
+  local ap_config; ap_config=$(sl-autopilot-config "$id_root" "$rec" 2>/dev/null) || ap_config=""
   [ -n "$ap_config" ] || ap_config="null"
 
   # Repo identity: only when cwd is really inside a git work tree. Outside one
@@ -186,7 +186,7 @@ hud-data() {
 
   local trend="null" show_trend
   show_trend=$(printf '%s' "$input" | jq -r 'if .show_trend == false then 0 else 1 end' 2>/dev/null) || show_trend=1
-  if [ "$show_trend" = 1 ]; then trend=$(hud-trend-json "$repo_root" "$issues_repo" "$issues_gh" 2>/dev/null) || trend="null"; fi
+  if [ "$show_trend" = 1 ]; then trend=$(hud-trend-json "$id_root" "$issues_repo" "$issues_gh" 2>/dev/null) || trend="null"; fi
   [ -n "$trend" ] || trend="null"
 
   local bus show_bus

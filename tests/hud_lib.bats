@@ -11,6 +11,7 @@ load test_helper
 SCRIPT="$REPO_ROOT/hud/scripts/hud-lib.sh"
 
 setup() {
+  export CLAUDE_CONFIG_DIR="$BATS_TEST_TMPDIR/profile" # the autopilot data lives under the profile (T20261214-220182)
   # The machine-id/secret cache lives under ~/.claude/state by default; tests
   # must neither read the developer's real identity nor write to their home.
   isolate_claimant_state
@@ -254,7 +255,7 @@ EOF
 # ---------------------------------------------------------------------------
 
 # $1 repo, $2 json body (written verbatim to the state file)
-_ap_state() { mkdir -p "$1/dev"; printf '%s' "$2" > "$1/dev/.autopilot-state.json"; }
+_ap_state() { printf '%s' "$2" > "$(ap_data_dir_mk "$1")/state.json"; }
 _ap_ago() { date -u -v-"$1"M +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "$1 minutes ago" +%Y-%m-%dT%H:%M:%SZ; }
 
 @test "sl-autopilot-fields prints nothing when the state file doesn't exist" {
@@ -485,15 +486,15 @@ _queue_fixture() {
   _qline 1 "$repo"
   run bash -c "source '$SCRIPT'; sl-queue-json '$repo'"
   [ "$(jq -c '.apholds' <<<"$output")" = 0 ] || { echo "$output"; false; }
-  printf '{"schema":2,"status":"on","holds":{"T20260101-000001":{"kind":"needs-human","reason":"r","cond":"c","since":"2026-11-24T00:00:00Z"},"T20260101-000002":{"kind":"stalled","reason":"r","cond":"c","since":"2026-11-24T00:00:00Z"}}}' > "$repo/dev/.autopilot-state.json"
+  printf '{"schema":2,"status":"on","holds":{"T20260101-000001":{"kind":"needs-human","reason":"r","cond":"c","since":"2026-11-24T00:00:00Z"},"T20260101-000002":{"kind":"stalled","reason":"r","cond":"c","since":"2026-11-24T00:00:00Z"}}}' > "$(ap_data_dir_mk "$repo")/state.json"
   run bash -c "source '$SCRIPT'; sl-queue-json '$repo'"
   [ "$(jq -c '[.ready,.apholds]' <<<"$output")" = '[1,2]' ] || { echo "$output"; false; }
-  jq '.status = "off"' "$repo/dev/.autopilot-state.json" > "$repo/s.t" && mv "$repo/s.t" "$repo/dev/.autopilot-state.json"
+  jq '.status = "off"' "$(ap_data_dir_mk "$repo")/state.json" > "$repo/s.t" && mv "$repo/s.t" "$(ap_data_dir_mk "$repo")/state.json"
   run bash -c "source '$SCRIPT'; sl-queue-json '$repo'"
   [ "$(jq -c '.apholds' <<<"$output")" = 2 ]
   # an old state file without holds, a non-object holds and a malformed file are all zero, never an error
   for body in '{"schema":2,"status":"on"}' '{"schema":2,"status":"on","holds":["T1"]}' '{"holds":null}' 'not json'; do
-    printf '%s' "$body" > "$repo/dev/.autopilot-state.json"
+    printf '%s' "$body" > "$(ap_data_dir_mk "$repo")/state.json"
     run bash -c "source '$SCRIPT'; sl-queue-json '$repo'"
     [ "$(jq -c '[.total,.apholds]' <<<"$output")" = '[1,0]' ] || { echo "$body: $output"; false; }
   done
@@ -509,14 +510,14 @@ _queue_fixture() {
   run bash -c "source '$SCRIPT'; sl-queue-json '$repo'"
   [ "$output" = '{"total":3,"ready":3,"blocked":0,"epic":0,"claimed":0,"apholds":0,"needs":0}' ] || { echo "$output"; false; }
   # an old state file with visits/parked (the park path is retired) is read without error and adds no key
-  printf '{"schema":2,"status":"on","started_at":"2026-10-28T14:00:00Z","run_started_at":"2026-10-28T09:00:00Z","dispatch_clone_path":null,"visits":{"T20260101-000001":2},"parked":[{"id":"T20260101-000051","at":"2026-10-28T10:00:00Z"}]}' > "$repo/dev/.autopilot-state.json"
+  printf '{"schema":2,"status":"on","started_at":"2026-10-28T14:00:00Z","run_started_at":"2026-10-28T09:00:00Z","dispatch_clone_path":null,"visits":{"T20260101-000001":2},"parked":[{"id":"T20260101-000051","at":"2026-10-28T10:00:00Z"}]}' > "$(ap_data_dir_mk "$repo")/state.json"
   run bash -c "source '$SCRIPT'; sl-queue-json '$repo'"
   [ "$output" = '{"total":3,"ready":3,"blocked":0,"epic":0,"claimed":0,"apholds":0,"needs":0}' ] || { echo "$output"; false; }
   # paused, off and a malformed file leave the buckets alone
-  jq '.status = "paused"' "$repo/dev/.autopilot-state.json" > "$repo/s.t" && mv "$repo/s.t" "$repo/dev/.autopilot-state.json"
+  jq '.status = "paused"' "$(ap_data_dir_mk "$repo")/state.json" > "$repo/s.t" && mv "$repo/s.t" "$(ap_data_dir_mk "$repo")/state.json"
   run bash -c "source '$SCRIPT'; sl-queue-json '$repo'"
   [ "$(jq -c '[.ready,.apholds]' <<<"$output")" = '[3,0]' ]
-  printf 'not json' > "$repo/dev/.autopilot-state.json"
+  printf 'not json' > "$(ap_data_dir_mk "$repo")/state.json"
   run bash -c "source '$SCRIPT'; sl-queue-json '$repo'"
   [ "$(jq -r .total <<<"$output")" = 3 ]
 }
@@ -550,7 +551,7 @@ _queue_fixture() {
   _task "$repo" 3 Open "claimed_by: $(_clone_id "$ap")"
   _task "$repo" 4 "Open — sign-off pending"
   local i; for i in 1 2 3 4; do _qline "$i" "$repo"; done
-  printf '{"schema":2,"status":"paused","dispatch_clone_path":"%s"}' "$ap" > "$repo/dev/.autopilot-state.json"
+  printf '{"schema":2,"status":"paused","dispatch_clone_path":"%s"}' "$ap" > "$(ap_data_dir_mk "$repo")/state.json"
   run bash -c "source '$SCRIPT'; sl-queue-json '$repo'"
   [ "$output" = '{"total":4,"ready":4,"blocked":0,"epic":0,"claimed":0,"apholds":0,"needs":0}' ] || { echo "$output"; false; }
 }

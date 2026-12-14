@@ -1,7 +1,6 @@
 ---
 status: In Progress
 estimation: 1
-depends_on: [T20261214-213302]
 source: Split of T20261213-371253 at drive time (phase 1, part C); owner decision d100000034
 description: autopilot state, config, history, holds and cursors move to <profile>/ccxp-autopilot/<owner>--<repo>/, with a migration unit and the HUD and overdue reading the slug directory
 related: T20261213-371253
@@ -59,21 +58,21 @@ scheduled: 2026-12-14
 | `hud/scripts/hud-lib.sh` | `sl-autopilot-*` | readers to point at the slug directory |
 | `migrate/SKILL.md`, `migrate/migrations/` | contract | new unit |
 | `autopilot/SKILL.md`, `hud/README.md` | "Helper and files" | docs |
-| `tests/autopilot_state.bats`, `tests/migrate*.bats`, `tests/hud_*.bats` | n/a | tests |
+| `tests/ap_data.bats` (new), `tests/migrate_autopilot_data.bats` (new), `tests/hud_*.bats` | n/a | tests |
 
 ## Test plan
 
-- [ ] `tests/autopilot_state.bats`: all reads and writes under `<profile>/ccxp-autopilot/<owner>--<repo>/`, nothing under any clone's `dev/`; no-origin repo uses the `local-` key; two clones of one slug share state, config, history, holds, cursors and one dispatch clone path; two slugs share nothing; `overdue` and `report` read the slug directory.
+- [ ] `tests/ap_data.bats`: all reads and writes under `<profile>/ccxp-autopilot/<owner>--<repo>/`, nothing under any clone's `dev/`; no-origin repo uses the `local-` key; two clones of one slug share state, config, history, holds, cursors and one dispatch clone path; two slugs share nothing; `overdue` and `report` read the slug directory.
 - [ ] Migration test (`tests/migrate_*.bats` style): copy-once, newest wins, history merge, `on`/`paused` skipped and reported, old files byte-identical, clone `git status` unchanged, re-run no-op via `migrated.json`.
 - [ ] HUD tests: with an active repo the autopilot cell, stats, config and trend come from its slug directory; without one, from the cwd repo's.
 - [ ] Existing `autopilot_state.bats`, `hud_*` tests stay green.
 
 ## Done criteria
 
-- [ ] State, config, history, holds and cursors live in the slug directory; a run writes nothing into any clone: `tests/autopilot_state.bats` path cases.
-- [ ] Two clones of one repo see the same data, two repos share nothing: `tests/autopilot_state.bats` sharing cases.
-- [ ] Migration copies once, skips `on`/`paused`, leaves clone files and `git status` untouched, idempotent: migration bats.
-- [ ] HUD autopilot cell, stats, config and trend and `overdue` read the active repo's slug directory; ledger and CI stay with the session clone: `tests/hud_data.bats` cases.
+- [ ] State, config, history, holds and cursors live in the slug directory; a run writes nothing into any clone: `tests/ap_data.bats` path cases.
+- [ ] Two clones of one repo see the same data, two repos share nothing: `tests/ap_data.bats` sharing cases.
+- [ ] Migration copies once, skips `on`/`paused`, leaves clone files and `git status` untouched, idempotent: `tests/migrate_autopilot_data.bats`.
+- [ ] HUD autopilot cell, stats, config and trend and `overdue` read the active repo's slug directory; ledger and CI stay with the session clone: `tests/hud_data.bats`, `tests/hud_lib.bats`, `tests/hud_trend.bats` cases.
 - [ ] Release note lists the migration: `migrate/SKILL.md` unit contract, `README.md` migrations line.
 
 ## Closed (YYYY-MM-DD)

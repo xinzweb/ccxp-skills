@@ -356,7 +356,9 @@ _report() { printf '%s\n' "$@" > "$BATS_TEST_TMPDIR/report.txt"; }
 @test "clone-path: deterministic, repo-named, 8-hex hash that matches the original shasum recipe" {
   run _ap clone-path /work/some-repo
   [ "$status" -eq 0 ]
-  want="/tmp/autopilot-clone-some-repo-$(printf '%s' /work/some-repo | shasum -a 256 | cut -c1-8)"
+  # hashed from the repo slug (T20261214-220182): no origin, so local-<folder>-<cksum of the path>
+  slug="local-some-repo-$(printf '%s' /work/some-repo | cksum | awk '{printf "%08x", $1}')"
+  want="/tmp/autopilot-clone-some-repo-$(printf '%s' "$slug" | shasum -a 256 | cut -c1-8)"
   [ "$output" = "$want" ]
   [[ "$output" =~ ^/tmp/autopilot-clone-some-repo-[0-9a-f]{8}$ ]]
   run _ap clone-path /other/some-repo
@@ -743,7 +745,7 @@ _stat() { _ap stats --json | jq -r "$1"; }
 
 @test "SKILL.md documents the stats subcommand and the history file" {
   grep -q 'autopilot-state.sh stats' "$REPO_ROOT/autopilot/SKILL.md"
-  grep -q '.autopilot-history.jsonl' "$REPO_ROOT/autopilot/SKILL.md"
+  grep -q 'history.jsonl' "$REPO_ROOT/autopilot/SKILL.md"
 }
 
 @test "stats: a future-dated history line is not in the 24h window" {

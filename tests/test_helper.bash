@@ -266,3 +266,8 @@ soft_switch_allow_all() {
   printf '#!/bin/sh\necho "same -"\n' > "$d/same.sh"
   export CCXP_REPO_PROFILE_SH="$d/same.sh" CCXP_REPO_ACCOUNT_SH="$d/same.sh"
 }
+
+# The autopilot data directory of a repo (T20261214-220182), computed by the production code. Needs CLAUDE_CONFIG_DIR (or
+# CCXP_PROFILE_DIR) pointing at a scratch profile. ap_data_dir_mk also creates it.
+ap_data_dir_of() { bash -c 'source "$1/autopilot/scripts/ap-data.sh"; ap-data-dir "$2"' _ "$REPO_ROOT" "$1"; }
+ap_data_dir_mk() { local d; d="$(ap_data_dir_of "$1")"; mkdir -p "$d"; printf '%s' "$d"; }
