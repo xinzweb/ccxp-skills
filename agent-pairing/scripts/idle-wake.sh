@@ -21,8 +21,9 @@
 #
 # Opt-out: CCXP_IDLE_WAKE=0, or {"enabled": false} in ${CCXP_IDLE_DIR:-<profile dir>/ccxp-idle}/config.json.
 # Interval: {"minutes": N} in that file or CCXP_IDLE_MINUTES (default 30, never below 5: the alerts check's own
-# 5-minute rate limit). Autopilot state: `autopilot-state.sh status` of the repo this session is bound to (else its active repo, else the working directory's) (autopilot wakes
-# already carry the checks, so autopilot on means no idle wake).
+# 5-minute rate limit). Autopilot state: `autopilot-state.sh status` of the repo this session is bound to
+# (else its active repo, else the working directory's); autopilot wakes
+# already carry the checks, so autopilot on means no idle wake.
 # State: ${CCXP_IDLE_DIR:-<profile dir>/ccxp-idle}/next-at, or .../<session label>/next-at when the session registry knows this
 # session (T20261211-336874: ScheduleWakeup belongs to one session, so each session keeps its own pending record). Test hook: CCXP_IDLE_NOW (epoch seconds).
 set -euo pipefail

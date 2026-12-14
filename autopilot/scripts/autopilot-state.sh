@@ -177,7 +177,7 @@ ap-bind-self() {
   local root; root=$(_ap_root)
   [ -d "$root" ] || return 0
   bash "$(_ap_skills_root)/_session/session.sh" autopilot-bind "$(ap-slug "$root")" "$root" >/dev/null 2>&1 \
-    || echo "autopilot: no session record to bind to; /repo switch is not blocked and the next call resolves the repo again" >&2
+    || echo "autopilot: could not bind this session (no session record, or the record write failed); /repo switch is not blocked and the next call resolves the repo again" >&2
 }
 # clear the binding if there is one; a failed clear is loud (the binding would keep blocking /repo switch) and a non-zero exit
 ap-bind-clear() {
@@ -523,7 +523,8 @@ _ap_off() {
   [ "$(ap-status)" = off ] && { echo noop; return 0; }
   clone=$(jq -r '.dispatch_clone_path // empty' "$f" 2>/dev/null || true)
   local extra; extra=$(jq -r '(.dispatch_clone_paths | objects // {}) | to_entries | sort_by(.key | tonumber)[] | .value | strings' "$f" 2>/dev/null || true)
-  _ap_update '.status = "off" | .paused_at = null | .dispatch_clone_path = null | .dispatch_clone_paths = {} | .next_wake_at = null'
+  _ap_update '.status = "off" | .paused_at = null | .dispatch_clone_path = null | .dispatch_clone_paths = {} | .next_wake_at = null' \
+    || { ap-bind-clear || true; return 1; }
   printf 'off %s\n' "$clone"
   local c; while IFS= read -r c; do [ -z "$c" ] || printf 'clone %s\n' "$c"; done <<< "$extra"
 }

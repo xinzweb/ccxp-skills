@@ -304,7 +304,7 @@ state_of() { jq -r .status "$1/dev/.autopilot-state.json"; }
   cd "$BATS_TEST_TMPDIR"; mkrepo "$BATS_TEST_TMPDIR/solo" -; cd "$BATS_TEST_TMPDIR/solo"
   run _ap start
   [ "$status" -eq 0 ]
-  [[ "$output" == *started* ]]; [[ "$output" == *"no session record to bind to"* ]]
+  [[ "$output" == *started* ]]; [[ "$output" == *"could not bind this session"* ]]
 }
 
 @test "the switch refusal names the real state when the bound run is already off" {
@@ -312,4 +312,14 @@ state_of() { jq -r .status "$1/dev/.autopilot-state.json"; }
   run bash "$REPOS" switch third
   [ "$status" -eq 8 ]
   [[ "$output" == "autopilot binding exists (autopilot off for acme/there); run /autopilot off first" ]]
+}
+
+@test "off with an unwritable state still clears the binding and exits non-zero" {
+  set_active there "$ROOT/there"
+  _ap start >/dev/null
+  chmod 400 "$ROOT/there/dev/.autopilot-state.json"; chmod 500 "$ROOT/there/dev"
+  run _ap off
+  chmod 700 "$ROOT/there/dev"; chmod 600 "$ROOT/there/dev/.autopilot-state.json"
+  [ "$status" -ne 0 ]
+  [ -z "$(bind)" ]
 }
