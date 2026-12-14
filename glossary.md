@@ -42,6 +42,6 @@ source skill / phase / doc.
 
 - **active repo** — the repo this session's `/autopilot`, `/drive` and `/task` act on: the session record's `active_repo` set by a soft switch, else the cwd repo (`/repo`, `_session/session.sh active-repo`).
 - **autopilot binding** — the target repo's slug and clone path stored in the session record from `/autopilot on` until `/autopilot off`, which keeps every autopilot call and wake on that repo and makes `/repo switch` refuse (`/autopilot`, `/repo`).
-- **hard switch** — *(deferred)* opening another repo in a new ccx session (`cd <path> && ccx --anchor <name>` in a new tmux window) instead of re-pointing this one; today only printed by a refused soft switch (`/repo`).
+- **hard switch** — *(deferred)* opening another repo in a new ccx session (`cd <path> && ccx --anchor <anchor>` in a new tmux window) instead of re-pointing this one; today only printed by a refused soft switch (`/repo`).
 - **soft switch** — `/repo switch`: re-pointing this session's active repo without a directory change, allowed only when the target resolves to the same `CLAUDE_CONFIG_DIR` and GitHub account and refused while an autopilot binding exists (`/repo`).
 - **target repo** — the repo one autopilot cycle or one `/task` or `/drive` run acts on (the active repo, or the clone an autopilot binding holds), not a task's `target-repo:` field, which names where a cross-repo change lands (`/autopilot`, `/repo`).
