@@ -234,9 +234,10 @@ state_of() { jq -r .status "$(dd_of "$1")/state.json"; }
   [ "$output" = noop ]; [ -z "$(bind)" ]
   set_active there "$ROOT/there"
   _ap start >/dev/null
-  rm -rf "$ROOT/there"
+  mv "$ROOT/there" "$ROOT/there-moved"
   run _ap off
-  [ "$status" -eq 0 ]; [ "$output" = noop ]
+  [ "$status" -eq 0 ]; [ "$output" != noop ]
+  [ "$(jq -r .status "$CLAUDE_CONFIG_DIR/ccxp-autopilot/acme--there/state.json")" = off ]
   [ -z "$(bind)" ]
 }
 

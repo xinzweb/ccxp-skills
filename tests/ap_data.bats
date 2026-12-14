@@ -152,3 +152,13 @@ _ap() { AUTOPILOT_TARGET_ROOT="$1" bash "$AP" "${@:2}"; }
   run bash "$REPO_ROOT/autopilot/scripts/autopilot-state.sh" config-set max_dop 3
   [ -z "$(find "$CLAUDE_CONFIG_DIR" -name config.json 2>/dev/null)" ]
 }
+
+@test "a bound repo whose folder is gone: off still reaches its data directory" {
+  export CLAUDE_CONFIG_DIR="$BATS_TEST_TMPDIR/profile3" CCXP_PROFILE_DIR="$BATS_TEST_TMPDIR/profile3"
+  export CCXP_SESSIONS_DIR="$BATS_TEST_TMPDIR/sessions3" CCXP_SESSION=sx
+  mkdir -p "$CCXP_PROFILE_DIR/ccxp-autopilot/own--gone" "$CCXP_SESSIONS_DIR"
+  printf '{"schema":2,"status":"paused","holds":{}}\n' > "$CCXP_PROFILE_DIR/ccxp-autopilot/own--gone/state.json"
+  printf '{"session":"sx","autopilot_bind":{"slug":"own/gone","path":"%s/vanished"}}\n' "$BATS_TEST_TMPDIR" > "$CCXP_SESSIONS_DIR/sx.json"
+  run bash "$AP" off
+  [ "$(jq -r .status "$CCXP_PROFILE_DIR/ccxp-autopilot/own--gone/state.json")" = off ]
+}

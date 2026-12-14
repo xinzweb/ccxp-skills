@@ -130,7 +130,7 @@ function ma_apply_group() {
       merge)
         hist=(); [[ -f "$a" ]] && hist+=("$a")
         for c in "$@"; do [[ -f "$c/dev/.autopilot-history.jsonl" ]] && hist+=("$c/dev/.autopilot-history.jsonl"); done
-        { ( umask 077; cat "${hist[@]}" | { grep -v '^[[:space:]]*$' || true; } | LC_ALL=C sort -u > "$a.tmp.$$" ) \
+        { ( umask 077; awk 1 "${hist[@]}" | { grep -v '^[[:space:]]*$' || true; } | LC_ALL=C sort -u > "$a.tmp.$$" ) \
           && chmod 600 "$a.tmp.$$" && mv "$a.tmp.$$" "$a" && copied+=("$a"); } || { echo "history merge failed: $a" >&2; rc=1; rm -f "$a.tmp.$$"; } ;;
       skip) skipped+=("$what: $a") ;;
     esac
