@@ -617,7 +617,7 @@ function repos-binding-gate() {
   [ -n "$b" ] || return 0
   slug="$(printf '%s' "$b" | cut -f1)"; path="$(printf '%s' "$b" | cut -f2)"
   st="$(AUTOPILOT_TARGET_ROOT="$path" bash "$here/../autopilot/scripts/autopilot-state.sh" status 2>/dev/null || true)"
-  case "$st" in on|paused) ;; *) st=on ;; esac
+  [ -n "$st" ] || st=unknown
   printf 'autopilot binding exists (autopilot %s for %s); run /autopilot off first\n' "$st" "$slug" >&2
   return 8
 }

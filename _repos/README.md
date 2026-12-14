@@ -34,7 +34,7 @@ Commands are shown relative to the plugin root; skills call them as `<skills-roo
   - Autopilot binding (T20261214-213302): while this session's record carries an `autopilot_bind` the switch, in every form, exits 8 with `autopilot binding exists (autopilot on|paused for <repo>); run /autopilot off first` and writes nothing. It reads only this session's record.
 - `bash _repos/repos.sh active`: prints the pointer, or `none`.
 - `_repos/gh-config.sh` (sourceable): which `GH_CONFIG_DIR` a shell started in a folder would have (`gh-config-envrc-lookup`, `gh-config-dir-from-envrc`, `gh-config-dir`: direnv, else the `.envrc` and `source_up` chain). The one home of that rule: the HUD (`hud-lib.sh`) and `repo-account.sh` both source it.
-- `_repos/active.sh` (`get | set <path> | clear | file`, sourceable): the one reader/writer of the pointer.
+- `_repos/active.sh` (`get | set <path> | clear | file | resolve`, sourceable): the one reader/writer of the pointer.
   - File: `${CCXP_ACTIVE_REPO_FILE:-<profile dir>/state/ccxp-active-repo}`, one absolute path, mode 600, written with temp + mv.
   - `set` and `clear` also write `active_repo` (the repo folder name, empty on clear) into this session's registry record via `_session/session.sh active-repo`; that is the only field changed (anchor, label, slot, folder and bus address stay as they are). Best effort: no registry or no resolvable session changes nothing. The HUD chip reads it.
   - `active-get` exits 0 (valid), 1 (none), 3 (stale: folder gone or no longer a repo with `dev/TODO/`; ignored with a note).
@@ -43,7 +43,7 @@ Commands are shown relative to the plugin root; skills call them as `<skills-roo
   - `set` also stores `active_repo_path` (the absolute clone path) next to the name; `clear` drops both.
   - Followers: `todo-list.sh`, `todo-next.sh` (interactive only), `queue-op.sh` (`--dry-run` previews only; a real run acts on the cwd repo, since the pointer is per profile and other sessions' `/drive` files tasks through it), `hud-data.sh` (queue cell), `todo-hub.sh` (finds the hub repo; its members come from `dev/HUB.md` and the registry, read at `origin/<default>`: its `HUB.md` with `git show`, members with `git archive`).
   - Explicit `--repo <name|path>` (repo-resolve; beats the pointer): `todo-list.sh`, `todo-next.sh`, `task-query.sh`; `queue-op.sh --repo` and `/task migrate`'s target also accept a registry name.
-  - Not followers by design: anything that claims, writes or commits (`/drive`, `/autopilot`, `/task sweep`, `/task claim`).
+  - Not followers by design: anything that claims, writes or commits (`/drive`, `/task sweep`, `/task claim`; `/autopilot` follows the active repo since T20261214-213302).
 
 - `bash _repos/worktrees.sh list|sweep [--repo DIR] [--apply] [--min-age HOURS]`: worktree lifecycle, see "Worktrees" below.
 

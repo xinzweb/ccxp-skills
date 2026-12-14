@@ -176,9 +176,16 @@ ap-bind-self() {
   [ -z "$(ap-bind-get)" ] || return 0
   local root; root=$(_ap_root)
   [ -d "$root" ] || return 0
-  bash "$(_ap_skills_root)/_session/session.sh" autopilot-bind "$(ap-slug "$root")" "$root" >/dev/null 2>&1 || true
+  bash "$(_ap_skills_root)/_session/session.sh" autopilot-bind "$(ap-slug "$root")" "$root" >/dev/null 2>&1 \
+    || echo "autopilot: no session record to bind to; /repo switch is not blocked and the next call resolves the repo again" >&2
 }
-ap-bind-clear() { _ap_session_ok || return 0; bash "$(_ap_skills_root)/_session/session.sh" autopilot-bind --clear >/dev/null 2>&1 || true; }
+# clear the binding if there is one; a failed clear is loud (the binding would keep blocking /repo switch) and a non-zero exit
+ap-bind-clear() {
+  _ap_session_ok || return 0
+  [ -n "$(ap-bind-get)" ] || return 0
+  bash "$(_ap_skills_root)/_session/session.sh" autopilot-bind --clear >/dev/null 2>&1 \
+    || { echo "autopilot: could not clear the session binding; run /autopilot off again" >&2; return 1; }
+}
 # target: which repo this autopilot acts on, and whether it is bound
 ap-target() {
   local b root
@@ -475,10 +482,10 @@ _ap_start() {
 }
 
 # start binds this session to the target repo (the active repo unless already bound), except when the run is paused: that only prints the resume hint
+# (no command substitution around the work: it would drop `set -e` inside it and hide a failed state write)
 ap-start() {
-  local out; out=$(_ap_start) || return $?
-  printf '%s\n' "$out"
-  [ "$out" = paused ] || ap-bind-self
+  _ap_start
+  if [ "$(ap-status)" = on ]; then ap-bind-self; fi
 }
 
 ap-pause() {
@@ -489,9 +496,9 @@ ap-pause() {
 
 # Shifts started_at by the pause length so HUD elapsed stays frozen across it. Binds like start.
 ap-resume() {
-  local out; out=$(_ap_resume) || return $?
-  printf '%s\n' "$out"
-  case "$out" in dispatch|busy) ap-bind-self ;; esac
+  local was; was=$(ap-status)
+  _ap_resume
+  if [ "$was" = paused ] && [ "$(ap-status)" = on ]; then ap-bind-self; fi
 }
 _ap_resume() {
   [ "$(ap-status)" = paused ] || { echo noop; return 0; }
@@ -508,10 +515,8 @@ _ap_resume() {
 # Prints the dispatch clone path for the caller to remove, and clears the state's copy. Every route clears the binding: a missing or
 # already-off state, a gone bound folder and a leftover binding included (`off` always works).
 ap-off() {
-  local rc=0
-  _ap_off || rc=$?
+  _ap_off
   ap-bind-clear
-  return "$rc"
 }
 _ap_off() {
   local f clone=""; f=$(ap-state-file)
@@ -1516,9 +1521,10 @@ ap-config-reset() {
 
 autopilot-state() {
   local cmd="${1:-}"; shift || true
+  local AP_SHOW_REASON=""
   case "$cmd" in start|resume|target) AP_SHOW_REASON=1 ;; esac
   # one target repo per command (see the top of the file)
-  if [ -z "${AP_TARGET:-}" ]; then AP_TARGET=$(ap-target-root); export AP_TARGET; fi
+  local AP_TARGET; AP_TARGET=$(ap-target-root)
   case "$cmd" in
     target) ap-target "$@" ;; status) ap-status "$@" ;; effective-dop) ap-effective-dop "$@" ;; report) ap-report ;; start) ap-start ;; pause) ap-pause ;; resume) ap-resume ;;
     off) ap-off ;; busy) ap-busy "$@" ;; cap) ap-cap ;; record) ap-record "$@" ;; stats) ap-stats "$@" ;; delay) ap-delay "$@" ;;
