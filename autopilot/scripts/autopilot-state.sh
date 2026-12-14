@@ -1537,7 +1537,12 @@ autopilot-state() {
   local AP_TARGET AP_DATA=""; AP_TARGET=$(ap-target-root)
   # a caller that names both the state and the history file (the HUD's stats) needs no data directory
   if [ -z "${AUTOPILOT_STATE_FILE:-}" ] || [ -z "${AUTOPILOT_HISTORY_FILE:-}" ]; then AP_DATA=$(ap-data-dir "$AP_TARGET" 2>/dev/null || true); fi
-  case "$cmd" in start|resume|pause|record|busy|hold-add|set-clone|config-set|config-reset|cap|delay|wake|release|notify|prune)
+  # a bound repo whose folder is gone still has its data: take the directory from the binding's slug, so `off` reaches it
+  if [ -z "${AUTOPILOT_TARGET_ROOT:-}" ] && [ -z "${AUTOPILOT_STATE_FILE:-}" ]; then
+    local bnd bpath; bnd=$(ap-bind-get); bpath=$(printf '%s' "$bnd" | cut -f2)
+    if [ -n "$bpath" ] && [ ! -d "$bpath" ]; then AP_DATA=$(ap-data-dir-slug "$(printf '%s' "$bnd" | cut -f1)" 2>/dev/null || true); fi
+  fi
+  case "$cmd" in start|resume|pause|record|busy|hold-add|set-clone|config-set|config-reset|cap|delay|wake|release|notify|prune|hold|holds-check|top|pickable)
     if [ -z "$AP_DATA" ] && [ -z "${AUTOPILOT_STATE_FILE:-}" ]; then echo "autopilot: no data directory (no profile dir or no repo)" >&2; return 1; fi ;;
   esac
   case "$cmd" in
