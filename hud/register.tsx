@@ -185,6 +185,7 @@ async function refresh($: any, cfg: HudConfig) {
   }
   const usage = await readUsage($)
   await writeRateCache($, usage, mem.lastHelperAt)
+  const rateHistory = await readRateHistory($, usage.rateResetsAt)
   if (isOk && helper) {
     // A different working tree than last time (or a different folder outside any repo) is a move.
     const key = helper.repo_root ?? (helper.cwd || where.cwd)
@@ -195,6 +196,7 @@ async function refresh($: any, cfg: HudConfig) {
   await update($, snapshotAtom, (prev: Snapshot) => ({
     ...prev,
     ...usage,
+    rateHistory,
     moved: mem.movedLeft > 0,
     sessionRoot: where.root,
     helper: isOk ? helper : prev.helper,
@@ -247,6 +249,24 @@ async function writeRateCache($: any, usage: Partial<Snapshot>, now: number) {
     await $.process.run(['bash', `${$.plugin.root}/hud/scripts/hud-rate-cache.sh`, 'write'], { stdin: body, timeoutMs: 3000 })
   } catch {
     /* the cache is an extra: never disturb the band */
+  }
+}
+
+/**
+ * The usage samples of the live 5-hour window (one per 15-minute slot) from hud-rate-cache.sh's snapshot log, for the strip.
+ * Run right after `writeRateCache` so the newest slot is in. Best effort and silent: any failure, or output that is not a
+ * JSON array of {t, u} numbers, means no history (the strip then shows gaps). Not called on the render path.
+ */
+async function readRateHistory($: any, resetsAt: number | null | undefined): Promise<Snapshot['rateHistory']> {
+  if (typeof resetsAt !== 'number') return undefined
+  try {
+    const res = await $.process.run(['bash', `${$.plugin.root}/hud/scripts/hud-rate-cache.sh`, 'history', String(resetsAt)], { timeoutMs: 3000 })
+    if (res.exitCode !== 0 || !String(res.stdout).trim()) return undefined
+    const v = JSON.parse(String(res.stdout))
+    if (!Array.isArray(v)) return undefined
+    return v.filter((x: any) => typeof x?.t === 'number' && Number.isFinite(x.t) && typeof x?.u === 'number' && Number.isFinite(x.u)).map((x: any) => ({ t: x.t, u: x.u }))
+  } catch {
+    return undefined
   }
 }
 
