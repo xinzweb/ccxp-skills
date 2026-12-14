@@ -1,12 +1,12 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: Split of T20261213-371253 at drive time (phase 1, part C); owner decision d100000034
 description: autopilot state, config, history, holds and cursors move to <profile>/ccxp-autopilot/<owner>--<repo>/, with a migration unit and the HUD and overdue reading the slug directory
 related: T20261213-371253
 type: feature
-claimed_by: cc1-9f320372:079adf5b6dc200b9
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-12-14
 ---
 
@@ -62,23 +62,38 @@ scheduled: 2026-12-14
 
 ## Test plan
 
-- [ ] `tests/ap_data.bats`: all reads and writes under `<profile>/ccxp-autopilot/<owner>--<repo>/`, nothing under any clone's `dev/`; no-origin repo uses the `local-` key; two clones of one slug share state, config, history, holds, cursors and one dispatch clone path; two slugs share nothing; `overdue` and `report` read the slug directory.
-- [ ] Migration test (`tests/migrate_*.bats` style): copy-once, newest wins, history merge, `on`/`paused` skipped and reported, old files byte-identical, clone `git status` unchanged, re-run no-op via `migrated.json`.
-- [ ] HUD tests: with an active repo the autopilot cell, stats, config and trend come from its slug directory; without one, from the cwd repo's.
-- [ ] Existing `autopilot_state.bats`, `hud_*` tests stay green.
+- [x] `tests/ap_data.bats`: all reads and writes under `<profile>/ccxp-autopilot/<owner>--<repo>/`, nothing under any clone's `dev/`; no-origin repo uses the `local-` key; two clones of one slug share state, config, history, holds, cursors and one dispatch clone path; two slugs share nothing; `overdue` and `report` read the slug directory.
+- [x] Migration test (`tests/migrate_*.bats` style): copy-once, newest wins, history merge, `on`/`paused` skipped and reported, old files byte-identical, clone `git status` unchanged, re-run no-op via `migrated.json`.
+- [x] HUD tests: with an active repo the autopilot cell, stats, config and trend come from its slug directory; without one, from the cwd repo's.
+- [x] Existing `autopilot_state.bats`, `hud_*` tests stay green.
 
 ## Done criteria
 
-- [ ] State, config, history, holds and cursors live in the slug directory; a run writes nothing into any clone: `tests/ap_data.bats` path cases.
-- [ ] Two clones of one repo see the same data, two repos share nothing: `tests/ap_data.bats` sharing cases.
-- [ ] Migration copies once, skips `on`/`paused`, leaves clone files and `git status` untouched, idempotent: `tests/migrate_autopilot_data.bats`.
-- [ ] HUD autopilot cell, stats, config and trend and `overdue` read the active repo's slug directory; ledger and CI stay with the session clone: `tests/hud_data.bats`, `tests/hud_lib.bats`, `tests/hud_trend.bats` cases.
-- [ ] Release note lists the migration: `migrate/SKILL.md` unit contract, `README.md` migrations line.
+- [x] State, config, history, holds and cursors live in the slug directory; a run writes nothing into any clone: `tests/ap_data.bats` path cases.
+- [x] Two clones of one repo see the same data, two repos share nothing: `tests/ap_data.bats` sharing cases.
+- [x] Migration copies once, skips `on`/`paused`, leaves clone files and `git status` untouched, idempotent: `tests/migrate_autopilot_data.bats`.
+- [x] HUD autopilot cell, stats, config and trend and `overdue` read the active repo's slug directory; ledger and CI stay with the session clone: `tests/hud_data.bats`, `tests/hud_lib.bats`, `tests/hud_trend.bats` cases.
+- [x] Release note lists the migration: `migrate/SKILL.md` unit contract, `README.md` migrations line.
 
-## Closed (YYYY-MM-DD)
+## Closed (2026-12-14)
 
-Pending.
+- Shipped in one PR: `autopilot/scripts/ap-data.sh` (`ap-slug`, `ap-data-key`, `ap-data-dir`, `ap-mkdir`), `autopilot-state.sh` reading and writing `state.json`, `config.json`, `history.jsonl` in `<profile>/ccxp-autopilot/<owner>--<repo>/` (dir 700, files 600), the dispatch clone path hashed from the slug, the HUD readers (`hud-lib.sh`, `hud-trend.sh`, `hud-data.sh`) pointed at the data directory, the migration unit `migrate/migrations/7.13.0-autopilot-data-by-slug.sh`, and the docs. Claim PR #416, split PR #404.
+- Design approved in-conversation 2026-12-14 (owner decision d100000034, parent T20261213-371253); design-score 100.
+- Met: all five done criteria. Tests: `tests/ap_data.bats` (12), `tests/migrate_autopilot_data.bats` (10), the HUD suites moved to the data directory through `ap_data_dir_mk` in `tests/test_helper.bash`, `tests/autopilot_binding.bats` and `tests/autopilot_state.bats` adjusted.
+- Deviations and choices:
+  - A repo without an origin is keyed `local-<folder>-<8 hex of the physical path>` (`cd -P`, so `/var` and `/private/var` agree).
+  - With `AUTOPILOT_STATE_FILE` set (tests) the history stays next to it under its legacy name; `AUTOPILOT_DATA_DIR` relocates all three files and, like `AUTOPILOT_STATE_FILE`, keeps the session record untouched unless `CCXP_SESSIONS_DIR` is set.
+  - The HUD reads the autopilot data of `id_root` (the profile pointer's repo, else the session clone), not of the session's binding: HUD, `/task` reads and writes share `active-resolve` in part D, which moves it to the binding too.
+  - `ap-mkdir` creates a missing directory with mode 700 and leaves an existing one as it is.
+  - A migrated `state.json` that said `on` or `paused` is skipped and reported (the run is not copied under a live one); config and history still move. `migrated.json` is written either way, so the unit is not due forever.
+- Release: the unit adds a MINOR bump (7.13.0) when released; no tag or release was made here. Listed in `migrate/SKILL.md` ("Units shipped") and the README migrations line.
+- Quality probe: no new shellcheck findings in the changed scripts (`hud-lib.sh` keeps its one pre-existing finding set; `ap-data.sh`, the unit and `hud-trend.sh` are clean except the usual SC1091 info).
+- Quality regression (shellcheck_error,shellcheck_warning,shellcheck_info,max_fn_lines,file_loc): the probe scores whole touched files and this change touches `hud/scripts/hud-lib.sh` (one error, several warnings and infos that predate it) and `hud/scripts/hud-data.sh` for the first time in the recorded series, plus a new 100-line unit; the finding counts per file are unchanged from `origin/main`.
+- Follow-ups: none filed; parts D and E of T20261213-371253 continue.
 
 ## Skills invoked
 
-Pending.
+- TDD (`ccxp-skills:tdd`): yes, Phase 3.0, code-class (data-directory, migration and HUD cases written against the design)
+- Verification (`ccxp-skills:verification-before-completion`): yes, per-criterion evidence run in Phase 3.6
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): see PR comments
