@@ -152,6 +152,15 @@ EOF
   [ "$status" -eq 64 ]
 }
 
+@test "write: a new window's first sample is kept when the old window's sample is in the same slot" {
+  HUD_RATE_NOW=1800000100 bash -c "$(declare -f win); win 95 1800000500 | bash '$RC' write"
+  HUD_RATE_NOW=1800000600 bash -c "$(declare -f win); win 1 1800018500 | bash '$RC' write"
+  run bash "$RC" history 1800018500
+  [ "$output" = '[{"t":1800000000,"u":1}]' ]
+  run bash "$RC" history 1800000500
+  [ "$output" = '[{"t":1800000000,"u":95}]' ]
+}
+
 @test "write then history round trip; the autopilot verbs are unchanged" {
   win 23.5 1800004000 | bash "$RC" write
   run bash "$RC" history 1800004000

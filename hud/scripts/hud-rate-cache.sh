@@ -117,7 +117,9 @@ hud-rate-history-append() {
     if [ -d "$lock" ] && [ -n "$(find "$lock" -maxdepth 0 -mmin +1 2>/dev/null)" ]; then rmdir "$lock" 2>/dev/null || true; fi
     mkdir "$lock" 2>/dev/null || exit 0   # busy: skip this sample, never wait
     trap 'rmdir "$lock" 2>/dev/null' EXIT
-    if [ -s "$file" ] && jq -cR --argjson s "$slot" 'fromjson? | select(type == "object" and .t == $s)' "$file" 2>/dev/null | grep -q .; then exit 0; fi
+    # One sample per slot AND window (same reset time, 60 s tolerance as `history`): a new window's first sample is not dropped
+    # because the old window already has one in this slot.
+    if [ -s "$file" ] && jq -cR --argjson s "$slot" --argjson r "$resets" 'fromjson? | select(type == "object" and .t == $s and (.r | type) == "number" and ((if .r > $r then .r - $r else $r - .r end) <= 60))' "$file" 2>/dev/null | grep -q .; then exit 0; fi
     tmp=$(mktemp "$dir/rate-history.XXXXXX" 2>/dev/null) || exit 0
     {
       [ -r "$file" ] && jq -cR --argjson cut "$(( now - _HRC_HIST_KEEP_SEC ))" 'fromjson? | select(type == "object" and (.t | type) == "number" and .t >= $cut)' "$file" 2>/dev/null

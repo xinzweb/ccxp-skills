@@ -444,6 +444,14 @@ test('truncateWords: whole words only, with an ellipsis; a single long word is h
   expect(truncateWords('anything', 0)).toBe('')
 })
 
+test('compactLine (the VS Code status line has no colour) shows the plain fill of the usage tone', () => {
+  const resets = Math.floor(Date.now() / 1000) + 18000 - 3660   // 30% used one hour in: red
+  const red = { rateUsed: 30, rateResetsAt: resets, rateHistory: [] }
+  const line = compactLine({ ...EMPTY, ...red } as any, { ...CI, fields: ['rate'] } as any)
+  expect(line).toContain('▓▓▓▓▓▓▓┃░░')
+  expect(line).not.toContain('█')
+})
+
 test('compactLine is one plain line within the 2,000 character limit', async () => {
   const line = compactLine(snap(), CI)
   expect(line).not.toContain('\n')

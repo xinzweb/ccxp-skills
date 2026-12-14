@@ -185,7 +185,8 @@ async function refresh($: any, cfg: HudConfig) {
   }
   const usage = await readUsage($)
   await writeRateCache($, usage, mem.lastHelperAt)
-  const rateHistory = await readRateHistory($, usage.rateResetsAt)
+  // Only the `rate` cell draws the strip, so skip the extra process when it is off.
+  const rateHistory = cfg.fields.includes('rate') ? await readRateHistory($, usage.rateResetsAt) : undefined
   if (isOk && helper) {
     // A different working tree than last time (or a different folder outside any repo) is a move.
     const key = helper.repo_root ?? (helper.cwd || where.cwd)
