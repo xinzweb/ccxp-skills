@@ -161,6 +161,12 @@ EOF
   [ "$output" = '[{"t":1800000000,"u":95}]' ]
 }
 
+@test "write: a snapshot with only the weekly window logs no five-hour sample (the old window is not a live reading)" {
+  win 23.5 1800004000 | bash "$RC" write
+  HUD_RATE_NOW=1800000900 bash -c 'printf "{\"seven_day\":{\"used_percentage\":9,\"resets_at\":1800400000}}" | bash "$0" write' "$RC"
+  [ "$(wc -l < "$H" | tr -d ' ')" = 1 ]
+}
+
 @test "write then history round trip; the autopilot verbs are unchanged" {
   win 23.5 1800004000 | bash "$RC" write
   run bash "$RC" history 1800004000

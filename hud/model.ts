@@ -1489,7 +1489,7 @@ function fitRow(all: Item[], steps: readonly string[], width: number, ellipsis =
     for (let i = row.length - 1; i >= 0 && over > 0; i--) {
       const cur = row[i]!
       const cut = Math.min(over, cur.text.length)
-      row[i] = { ...cur, text: cur.text.slice(0, cur.text.length - cut) }
+      row[i] = { ...cur, text: cur.text.slice(0, cur.text.length - cut), ...(cur.plain !== undefined ? { plain: cur.plain.slice(0, Math.max(0, cur.plain.length - cut)) } : {}) }
       over -= cut
     }
     if (ellipsis) {

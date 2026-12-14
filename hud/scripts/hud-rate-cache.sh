@@ -93,14 +93,18 @@ hud-rate-cache-write() {
       command rm -f "$tmp" 2>/dev/null
     fi
   )
-  hud-rate-history-append "$body"
+  hud-rate-history-append "$body" "$input"
   return 0
 }
 
-# $1: the merged snapshot body. Appends the five-hour sample of the current slot (see the header); never fails the caller.
+# $1: the merged snapshot body; $2: the raw input of this write (a window it lacks logs nothing). Appends the five-hour sample of the current slot (see the header); never fails the caller.
 hud-rate-history-append() {
-  local body="$1" dir file lock now slot sample used resets
+  local body="$1" input="${2:-}" dir file lock now slot sample used resets
   command -v jq >/dev/null 2>&1 || return 0
+  # Only a reading the engine just sent counts: a five-hour window carried over from the old file is not a live sample.
+  if [ -n "$input" ]; then
+    jq -e '(.five_hour | type) == "object" and (.five_hour.used_percentage | type) == "number"' <<<"$input" >/dev/null 2>&1 || return 0
+  fi
   dir=$(_hrc-dir) || return 0
   file="$dir/rate-history.jsonl"
   lock="$dir/rate-history.lock"
