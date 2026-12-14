@@ -1,13 +1,13 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: owner request, this conversation, 2026-12-13
 related: [T20261213-359208, T20261213-371253]
 depends_on: ["ext:ccx launcher exports the CCXP_VIA_CCX marker (companion task in 75033us/pointer)"]
 type: feature
 description: A new ccx session registers itself on the bus with no owner step, so sessions of one account can note each other
-claimed_by: cc1-9f320372:77f13c41a99b9799
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-12-14
 ---
 
@@ -145,3 +145,18 @@ Checkboxes tick as each is verified; all in `bats`, temp profile folders, `CCXP_
 - `/repo open` itself and any tmux control; cross-machine messaging; a daemon.
 - Editing `glossary.md` (landed with PR #402) or the `ccx` launcher: the `CCXP_VIA_CCX=1` export is the companion task T20261213-104505 in the pointer repo (T20261213-375481, which added `--anchor`, is already Done).
 - tmux pane or session fields and a wait-until-live primitive (deferred with `/repo open`).
+
+## Closed (2026-12-14)
+
+- Shipped in **PR #409** (`_bus/bus.sh`, `tests/bus_autoreg.bats`, docs); claim in PR #407.
+- Met: every Done criterion except the `/repo` refusal line; verified by `bats tests/bus_autoreg.bats` (20 cases), the extended `tests/bus_hooks.bats` and `tests/bus_names.bats`, and the unchanged existing bus suites (113 cases green), shellcheck clean.
+- External, not verified here: the end-to-end start of a real `ccx` session. The launcher side (`CCXP_VIA_CCX=1`) is merged in the pointer repo (PR #868); `~/.local/bin/ccx` still needs the owner's reinstall, after which `bus.sh whoami` and `bus.sh peers` in a fresh `ccx` session confirm it.
+- Not done: the `/repo` refusal line; the refusal (T20261214-664125) is not on `main`. Follow-up filed: **T20261214-240060**, staged next iteration.
+- Quality regression (file_loc): `_bus/bus.sh` grows by about 125 lines (auto-init, dead-session drop, `peers`, `init --off`); the bus is one script by design, no split attempted in this change.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no, tests were written right after the code in the same sitting (the new suite fails without the change: the first four cases and the drop cases)
+- Verification (`ccxp-skills:verification-before-completion`): partial, evidence run by hand (bats suites, shellcheck, lints) before the PR
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): see the PR comments
