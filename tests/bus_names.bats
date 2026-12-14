@@ -197,3 +197,19 @@ slots() { ls -1 "$P/prof-$1/ccxp-sessions" | while read -r d; do [ -d "$P/prof-$
   as home name home >/dev/null
   [ "$(jq -c '[.name, .allow_from, .retention_days, .label]' "$P/prof-home/ccxp-bus/config.json")" = '["home",["work"],3,"Mine"]' ]
 }
+
+@test "the folder-derived name passes the same validation as init --name, and anchor, slot and address still agree (auto-registration)" {
+  for f in .claude-home .claude-work .claude .Side-Job .claude-x_y; do
+    n="$(CLAUDE_CONFIG_DIR="$P/$f" bash -c ". '$BUS'; bus_folder_name '$f'")"
+    [[ "$n" =~ ^[a-z0-9-]{1,32}$ ]]
+  done
+  [ "$(bash -c ". '$BUS'; bus_folder_name .claude-home")" = home ]
+  [ "$(bash -c ". '$BUS'; bus_folder_name .claude")" = claude ]
+  [ -z "$(bash -c ". '$BUS'; bus_folder_name 'me@example.com'")" ]
+  mkdir -p "$P/.claude-solo" "$BATS_TEST_TMPDIR/solo-repo"
+  printf '{"session_id":"s1","cwd":"%s","hook_event_name":"SessionStart"}' "$BATS_TEST_TMPDIR/solo-repo" \
+    | CCXP_VIA_CCX=1 CCXP_BUS_SESSION_PID="$PA" CLAUDE_CONFIG_DIR="$P/.claude-solo" bash "$BUS" deliver --register >/dev/null
+  run env CCXP_VIA_CCX=1 CCXP_BUS_SESSION_PID="$PA" CLAUDE_CONFIG_DIR="$P/.claude-solo" bash "$BUS" whoami --json
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '[.profile, .session, .anchor, .slot, .one_name] | join(",")' <<<"$output")" = solo,solo-repo,solo-repo,solo-repo,true ]
+}

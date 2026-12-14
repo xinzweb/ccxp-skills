@@ -86,3 +86,10 @@ run_hook() { local p="$1" in="$2" cmd="$3"; run bash -c "printf '%s' '$in' | CLA
   run env PATH="$nojq" CLAUDE_CONFIG_DIR="$P/work" bash "$REPO_ROOT/_bus/bus.sh" deliver </dev/null
   [ "$status" -eq 0 ]; [ -z "$output" ]
 }
+
+@test "self-registration adds no hook entry: SessionStart keeps its order, matchers and timeouts (T20261213-381954)" {
+  [ "$(jq -r '[.hooks.SessionStart[].matcher] | join(" ")' "$HOOKS")" = 'startup startup|resume startup|resume startup|resume|clear' ]
+  [ "$(jq -r '[.hooks.SessionStart[].hooks[] | select(.command | contains("_bus/bus.sh"))] | length' "$HOOKS")" = 2 ]
+  [ "$(jq -r '.hooks.SessionStart[1].hooks[0].timeout' "$HOOKS")" = 5 ]
+  [ "$(jq -r '.hooks.SessionStart[1].hooks[1].timeout' "$HOOKS")" = 28800 ]
+}

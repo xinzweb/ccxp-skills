@@ -310,6 +310,31 @@ Owner: an address is `<profile>/<session>` (`home/pointer`, `home/ccxp-skills`, 
 - **Profile name:** the owner's choice per profile (`home` personal, `work` the synx org account per decision d98), `a-z0-9-`, never an email or account name. `bus.sh name <new>` (and `init --name` on a named profile) renames: the config is rewritten atomically, the registry entry and the profile's mailboxes and cursors move to the new name, and the rename refuses a name another profile's config uses (exit 7) or another live profile registered. A rename leaves no window with a missing registry entry (the earlier hand edit did, so `info` printed nothing until the next hook). Running sessions keep the old name until they restart.
 - **Session name:** the anchor, from `CCXP_ANCHOR` / `ccx --anchor` / `/session anchor`, else the start repo's name. One key for the anchor, the slot folder `ccxp-sessions/<anchor>/`, the HUD name and the bus slug: `session_valid_anchor` accepts only `[a-z0-9-]{1,32}` and the default anchor is the repo name lowercased to it, so `bus_slugify` is the identity on it. An older record with a legacy name keeps it until renamed; `whoami --json` reports `one_name: false` for it.
 - **Rename:** `/session anchor <new>` moves the slot folder; the next bus hook moves the session's registry entry, mailbox and cursor to the new slug (a held new slug keeps the old address, nothing is lost).
-- **merge-slot:** merges ledger rows only; the surviving session's address and slot stay equal, and the merged-away name stays a dead anchor (its address is queued-with-warning, expired by retention).
+- **merge-slot:** merges ledger rows only; the surviving session's address and slot stay equal, and the merged-away name stays a dead anchor (its address is queued-with-warning while it has an unread note, otherwise dropped at the next registration of a session of the profile, see Self-registration).
 - **Stale registrations:** `info.others` shows only registry keys some scanned profile config names; `info.sessions` shows live sessions and real anchors; `info.stale` counts the rest; `prune --registry` drops them (never a live process, never unread notes).
 - **Tests:** `tests/bus_names.bats`.
+
+## Self-registration (T20261213-381954)
+
+Owner: starting `ccx` is the only step; the session is then reachable as `<profile>/<anchor>` (`home/pointer`) with no `/bus init`. Only ccx sessions, "only for ccx sessions" (owner, 2026-12-13).
+
+- **Where:** the plugin's SessionStart hook (`bus_hook_start` in `_bus/bus.sh`), not the `ccx` wrapper: the hook has the session id, the real pid, the cwd and the session registry; `ccx` execs `claude` and sees none of them. No new hook entry.
+- **Marker:** `ccx` exports `CCXP_VIA_CCX=1` before its exec (companion change in the launcher, installed from the pointer repo's `setup-ccx` skill; not made here). Only the value `1` counts. A plain `claude` session stays off unless the owner ran `/bus init` for that profile; a profile that was init-ed behaves as before for every session.
+- **Config matrix** (`bus_configured`, read with `grep`, no `jq` on the hot path):
+
+| `config.json` | marker session | plain session |
+|---|---|---|
+| absent | hook writes `{"name": <folder>, "auto": true}` and registers | off |
+| no `auto` key (owner's, `init --name`) | on | on |
+| `"auto": true` | on, unless `CCXP_BUS_AUTO=0` | off |
+| `"auto": false` (`init --off`) | off | off |
+
+- **Name** (owner Q2): the profile folder's base name with a leading `.claude-` dropped (`.claude-home` gives `home`, `.claude-work` gives `work`, `.claude` gives `claude`); the same rule is the fallback of `bus_name`. An email-like folder (contains `@`) or a name another profile uses (config scan, or a live registry entry of another profile) leaves the bus off with one warning line; never an email, never an account name.
+- **Idempotent, never destructive:** the config is created with `mv -n` only when absent; an existing config is never overwritten or renamed and keeps `allow_from` and `retention_days`; a second start (resume, `/clear`, a hook run twice, the async `watch` hook racing the register hook) changes nothing but `last_seen`. Every bus hook may create the config, which removes the first-session race between `deliver --register` and the async `watch`.
+- **Opt-out:** `init --off` (writes `auto: false`; refused on an owner config) or `CCXP_BUS_AUTO=0`. `init --name` clears the flag: the owner takes over.
+- **Failure never blocks a launch:** hooks exit 0 always; one warning line (a `systemMessage`, hand-built when `jq` is missing) for an email-like folder, a name clash, an unsafe or synced bus folder or a missing `jq`, deduped through `<profile>/ccxp-bus/auto-warned` (the missing-`jq` line has no stamp and is printed only by the start hook); a held registry lock gives up within the lock's own 1 s wait, inside the 5 s hook timeout.
+- **Same-profile addressing:** `--to <profile>/<anchor>`; sending to one's own address exits 2; `allow_from` always admits the profile's own name (a same-profile note is not "another agent"; a corrupt `allow_from` still admits nobody); `bus.sh peers [--json]` lists the live sessions of every profile, own marked.
+- **Dead sessions (decision at drive time):** at registration, under the registry lock, drop the profile's entries whose process is gone, or whose pid now runs another process (`pid_start`, `ps lstart`, recorded at registration and compared like `session_pid_start`), and whose mailbox holds nothing unread; never a live one, never the entry being registered, never an entry with an unread note. This changes "known but dead label is queued": a dead anchor with an empty mailbox is now an unknown label after the next registration; with an unread note (or before any session registers) it still queues. `prune --registry` stays the full sweep.
+- **Privacy:** local only, no network, no daemon. The registry holds profile name, anchor, pid, pid start time, session id and timestamps; the config holds `name` and `auto`. No tmux data, no email, token, account name or file contents; folder and tree permissions are the existing checks (`0700`/`0600`, no synced folder).
+- **Deferred with `/repo open` (owner Q3):** a tmux pane field and a wait-until-live primitive.
+- **Tests:** `tests/bus_autoreg.bats`, plus the hook-shape guard in `tests/bus_hooks.bats`.
