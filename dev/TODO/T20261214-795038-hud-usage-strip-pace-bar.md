@@ -69,7 +69,6 @@ Colour on (fill `█`; tone in brackets). "N h in" = elapsed in [N h, N h + 15 m
 ```
 
 - Zones: 30% at 2 h projects 75% (green); 36% at 2 h projects 90% (amber); 30% at 1 h projects 150% (red); 100% used is red.
-- Corrected from the first draft: the tick position now follows one rule (`k` above); the first draft placed it inconsistently.
 
 Colour off (NO_COLOR): the same lines with the fill swapped, for the red and amber examples.
 
@@ -80,13 +79,14 @@ Colour off (NO_COLOR): the same lines with the fill swapped, for the red and amb
 
 ### Weekly window
 
-- **The cell's window changes** (owner: "let's do 5 hour"; weekly via row and `▲`, "4: ok"): today the cell shows whichever window runs out first (d167 amended, `firstToRunOut`). The new cell always shows the 5-hour window; the weekly window is reachable only through the SESSION row and the `▲`, which fires when it is worse. `firstToRunOut` stays, used for the `▲` tie-break. Docs and tests below follow this.
+- **The cell's window changes** (owner: "let's do 5 hour"; weekly via row and `▲`): today the cell shows whichever window runs out first (d167 amended, `firstToRunOut`). The new cell always shows the 5-hour window; the weekly window is reachable only through the SESSION row and the `▲`, which fires when it is worse. `firstToRunOut` stays, used for the `▲` tie-break. Docs and tests below follow this.
 
 - Owner: "4: ok" (the weekly window in a `/hud details` row plus a `▲` marker in the band when it runs out first).
 - The 7-day window gets its own `/hud details` SESSION row, e.g. `week 66% left · reset 2026-12-17 13:55 CST`, with `runs out in 38h` when red; the `week` label is a default, since the 5-hour cell carries no label (d166, d167).
 - Band marker `▲`, coloured by `usageTone(...)` of the 7-day window (`windowSec` = 7 days, same function, same guards): shown when the 7-day tone is worse than the 5-hour tone (red over amber over green), or both are red and the 7-day runout comes first (`firstToRunOut` ordering). Placed after the reset time, kept in every band form that still shows the cell.
 - No 5-hour window reported (the engine can drop one window on its own): the cell falls back to today's text form for the 7-day window (`66% left · reset ...`, no strip or bar), coloured by the same rule.
 - A 5-hour window with no `resets_at`: the strip, tick and reset time cannot be placed, so the cell uses the same text form as the no-5-hour fallback without the reset part (`66% left`), tone from `usageTone` (green, red at 0% left). Covered by a test.
+- `▲` needs a 5-hour window with a `resets_at` to compare against: in either fallback form (no 5-hour window, or no `resets_at`) the cell already carries the weekly or the bare reading and `▲` is not drawn. The text fallback has two forms (with and without the reset part) that step through ladder indices 0-3 by dropping the reset part, then the `runs out in` part never shows in the band, then the pct only, then the drop.
 
 ### Data: a snapshot log
 
@@ -96,7 +96,7 @@ Colour off (NO_COLOR): the same lines with the fill swapped, for the red and amb
 - Retention a few days (proposed 3), pruned on write; size cap (proposed 64 KiB, oldest lines dropped first). Mode 600. Numbers and times only, no secrets.
 - A write failure (no cache dir, full disk, jq missing, lock stuck) never breaks the HUD: exit 0, silent, same as `write` today.
 - Reading (`hud-rate-cache.sh history`): prints the samples whose `r` equals the live window's `resets_at` (tolerance 60 s for jitter; the history read shares the 60 s unchanged-reading skip of `write`, so it can be up to 60 s stale, harmless because the current cell is drawn live) as JSON; none means all gaps.
-- **History starts when logging starts**: after the upgrade the strip is mostly `·` until samples accrue; docs and the details row say so.
+- **History starts when logging starts**: after the upgrade the strip is mostly `·` until samples accrue; docs and the details row say so (details wording: `history since <HH:MM>` where the time is the first sample of the live window, or `no history yet` when there is none).
 
 ### Band degradation (widest first)
 
@@ -122,6 +122,7 @@ Colour off (NO_COLOR): the same lines with the fill swapped, for the red and amb
 - The amber margin (projected use above 80% of the limit) is proposed by this task; the owner may change the number.
 - Strip dim and reset time in the default colour (colour is on the bar, percent, runout text and `▲`).
 - The details-row label `week` for the weekly window.
+- `runs out in` is not shown in the band, only in the details rows and the text fallback (the band's red bar, red percent and `▲` carry the warning). This reverses what the README and HELP promise for the band today; the owner may ask for it back.
 
 ## Follow-up (not filed here)
 
@@ -148,6 +149,7 @@ Colour off (NO_COLOR): the same lines with the fill swapped, for the red and amb
   - strip: level to glyph at the step boundaries (0, 12.4, 12.5, 100), gaps for no sample and for future cells, window edges (first cell at `resetsAt - 5h`, last cell ends at `resetsAt`), samples of an older window ignored.
   - bar: fill rounding, tick cell `k` including the clamps at 1 and 10.
   - the five mockups as exact strings (colour on) and the two colour-off lines.
+  - no `resets_at` and no-5-hour-window cells: text fallback form, tone from `usageTone`, no `▲`, steps through the ladder indices as described; the details row shows `history since <HH:MM>` or `no history yet`.
   - weekly `▲`: shown when the 7-day tone is worse, when both are red and 7-day runs out first, not when 5-hour is worse or equal; coloured by the 7-day tone; no 5-hour window falls back to the text form.
   - the old `gapTone` tests, the colour assertions in the `rate cell` tests and the "window that runs out first" tests are rewritten to the new rules.
 - Render layer (`hud/pure.test.ts` or `hud/hooks.test.tsx`): `plain` text replaces the fill when `noColor` is set and is ignored otherwise.
@@ -157,7 +159,7 @@ Colour off (NO_COLOR): the same lines with the fill swapped, for the red and amb
 ## Docs to update
 
 - `hud/README.md`: "Subscription limits cell (`rate`)" (new layout, the three-tone rule and its margin, `gapTone` retired and the old colour paragraph at line 286 replaced, `NO_COLOR` glyphs, weekly row and `▲`), "Rate-limit cache file" (the history log and `history` verb, retention, "history starts when logging starts"), `/hud details` SESSION row.
-- `hud/HELP.md`: the `## rate` section and the SESSION line (`/hud details`).
+- `hud/HELP.md`: the `## rate` section, the SESSION line (`/hud details`) and the `## colors` bullet for `▲`/`▼`: the new `▲` is an amber or red weekly-limit warning, a different meaning from the green `▲` / red `▼` above or below average in other cells; say so there.
 - Also in `hud/README.md`: the "Which window" paragraph (the cell is now always the 5-hour window) and the SESSION table entry (about line 333).
 - Terms: use `glossary.md` wording (repo root); there is no `TERMS.md`. Add no new term without owner sign-off.
 - Per-task decisions go in this file's Design section with the owner quotes (d85), not the global decisions log.
