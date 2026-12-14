@@ -404,6 +404,7 @@ test('usage cell: with the rate field off nothing is drawn', async ($: any, on: 
   const none = await $.ui.mount(BAND(200))
   expect(await none.find({ type: 'Text', text: /┃|20%/ })).toBeUndefined()
   await none.unmount()
+  expect(w.runs.some(r => r.includes('history'))).toBe(false)
 })
 
 for (const noColor of [true, false]) {

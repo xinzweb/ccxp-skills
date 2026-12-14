@@ -1803,7 +1803,8 @@ export function detailRows(snap: Snapshot, cfg: HudConfig, columns: number, nowM
 
 /** One plain line for surfaces with no band (VS Code `$.ui.status`), 2,000 chars at most. */
 export function compactLine(snap: Snapshot, cfg: HudConfig): string {
-  return bandRows(snap, cfg, 200).map(joinText).join(SEP).slice(0, 2000)
+  // No colour on this surface, so the plain fill glyphs (the usage tone) are the only tone signal.
+  return bandRows(snap, cfg, 200).map(row => row.map(s => s.plain ?? s.text).join('')).join(SEP).slice(0, 2000)
 }
 
 /** Details cell: the claimed task's dependency chain, `chain T1 -> T2 -> T3 (depth 2)`; a cycle or the depth cap is named. */

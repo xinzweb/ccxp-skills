@@ -132,7 +132,7 @@ Opt-in: how your Claude subscription's 5-hour usage window is going, e.g. `▁�
 
 - Green = fine (`success`), yellow = look at it (`warning`), red = broken or waiting for you (`error`), grey or dim = background information.
 - Solid red row (bold, reverse video) = failed CI (`ci`), the one thing meant to catch your eye.
-- `▲` green / `▼` red = above / below your own average (the amber or red `▲` after the `rate` cell is a different thing: the weekly limit is worse);  `~` before a number = an estimate; `*` yellow after a branch = uncommitted changes; `✓` / `✗` = ok / failed; `⏸` = paused; `⚠N` = N stuck loops.
+- `▲` green / `▼` red = above / below your own average (the amber or red `▲` after the `rate` cell is a different thing: the weekly limit is worse); `~` before a number = an estimate; `*` yellow after a branch = uncommitted changes; `✓` / `✗` = ok / failed; `⏸` = paused; `⚠N` = N stuck loops.
 - Theme colours only, so your theme and `NO_COLOR` keep working.
 
 ## details
