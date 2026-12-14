@@ -6,7 +6,8 @@
 #   gh-config-envrc-lookup <dir>   `value <path>` | `none` | `unknown`
 #       direnv loads the NEAREST .envrc, which may chain to a parent with source_up / source_up_if_exists.
 #       Understands `export GH_CONFIG_DIR=<path>` with ~, $HOME, ${HOME} and quotes; any other variable or
-#       command substitution is `unknown`; no assignment in the chain is `none`.
+#       command substitution is `unknown`, and so is an .envrc that mentions GH_CONFIG_DIR, source_env, dotenv or eval in a way
+#       the parse cannot read (fail closed for the soft switch gate); no assignment in the chain is `none`.
 #   gh-config-dir-from-envrc <dir> the `value` path, or nothing
 #   gh-config-dir <dir>            direnv's answer (2 s timeout, local) when direnv exists, else the .envrc parse, else nothing
 #
@@ -42,6 +43,9 @@ function gh-config-envrc-lookup() {
         printf 'value %s\n' "$val"
         return 0
       fi
+      # An assignment the strict parse above cannot see (`export A=1 GH_CONFIG_DIR=x`, `source_env`, `dotenv`, `eval`, `use ...`)
+      # must not read as "no assignment": the soft switch gate would fail open. Comments do not count.
+      if grep -qE '^[^#]*(GH_CONFIG_DIR|source_env|dotenv|(^|[;&|[:space:]])eval[[:space:]])' "$f" 2>/dev/null; then printf 'unknown\n'; return 0; fi
       grep -qE '^[[:space:]]*source_up(_if_exists)?([[:space:]]|$)' "$f" 2>/dev/null || { printf 'none\n'; return 0; }
     fi
     dir=$(dirname "$dir")

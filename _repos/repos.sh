@@ -626,7 +626,7 @@ function repos-soft-switch-gate() {
   case "$av" in same|other|unknown) ;; *) av=unknown ;; esac
   if [ "$pv" = same ] && [ "$av" = same ]; then return 0; fi
   printf 'soft switch refused: %s uses a different CLAUDE_CONFIG_DIR or GitHub account (profile: %s, gh account: %s); open it yourself: cd %s && ccx --anchor %s\n' \
-    "$name" "$pv" "$av" "$path" "$(repos-anchor-name "$(basename "$path")")" >&2
+    "$name" "$pv" "$av" "$(printf '%q' "$path")" "$(repos-anchor-name "$(basename "$path")")" >&2
   return 7
 }
 

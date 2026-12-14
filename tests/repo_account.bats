@@ -99,3 +99,34 @@ setup() {
   run bash "$RA" "$BATS_TEST_TMPDIR/nope"
   [ "$status" -eq 2 ]
 }
+
+@test "unknown: a relative path or a ( in the value" {
+  echo 'export GH_CONFIG_DIR=relative/gh' > "$REPO/.envrc"
+  run bash "$RA" "$REPO"
+  [ "$output" = "unknown -" ]
+  echo 'export GH_CONFIG_DIR=/x/(y)' > "$REPO/.envrc"
+  run bash "$RA" "$REPO"
+  [ "$output" = "unknown -" ]
+}
+
+@test "an explicit default path equals an unassigned session" {
+  echo 'export GH_CONFIG_DIR=~/.config/gh' > "$REPO/.envrc"
+  run bash "$RA" "$REPO"
+  [ "$output" = "same $HOME/.config/gh" ]
+}
+
+@test "fail closed: an assignment the parse cannot see is unknown, never the default" {
+  local body
+  for body in 'export FOO=1 GH_CONFIG_DIR=$HOME/.config/gh-x' 'source_env ../other/.envrc' 'dotenv' 'eval "$(cat x)"' 'source_env_if_exists .envrc.local'; do
+    printf '%s\n' "$body" > "$REPO/.envrc"
+    run bash "$RA" "$REPO"
+    [ "$output" = "unknown -" ] || { echo "body=$body out=$output"; false; }
+  done
+}
+
+@test "a comment that mentions GH_CONFIG_DIR is not an assignment" {
+  printf '# GH_CONFIG_DIR is set by the parent\nsource_up\n' > "$REPO/.envrc"
+  echo 'export GH_CONFIG_DIR=$HOME/.config/gh-up' > "$BATS_TEST_TMPDIR/org/.envrc"
+  GH_CONFIG_DIR="$HOME/.config/gh-up" run bash "$RA" "$REPO"
+  [ "$output" = "same $HOME/.config/gh-up" ]
+}

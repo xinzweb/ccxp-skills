@@ -493,7 +493,8 @@ gate_setup() {
   CCXP_REPO_PROFILE_SH="$(gate_stub p other)" CCXP_REPO_ACCOUNT_SH="$(gate_stub a same)" run bash "$REPOS" switch Other
   [ "$status" -eq 7 ]
   local dir="$ROOT/Other Repo.With_Odd Chars-and-a-very-long-folder-name-over-32"
-  [[ "$output" == *"open it yourself: cd $dir && ccx --anchor "* ]]
+  # the path is shell-quoted so the printed command pastes safely (spaces, metacharacters)
+  [[ "$output" == *"open it yourself: cd $(printf '%q' "$dir") && ccx --anchor "* ]]
   local anchor="${output##*--anchor }"
   [[ "$anchor" =~ ^[a-z0-9][a-z0-9-]{0,31}$ ]]
   [ "$anchor" = "other-repo-with-odd-chars-and-a-" ]
@@ -547,4 +548,36 @@ gate_setup() {
   grep -q 'Soft switch gate' "$REPO_ROOT/repo/SKILL.md"
   grep -q 'ccx --anchor' "$REPO_ROOT/repo/SKILL.md"
   grep -q 'gh-config.sh' "$REPO_ROOT/_repos/README.md"
+}
+
+@test "the default gate uses the real repo-profile.sh and repo-account.sh" {
+  gate_setup
+  local other="$ROOT/Other Repo.With_Odd Chars-and-a-very-long-folder-name-over-32"
+  export HOME="$BATS_TEST_TMPDIR/home"; mkdir -p "$HOME"
+  export CLAUDE_CONFIG_DIR="$HOME/.claude-a" CCXP_PROFILE_DIR="$HOME/.claude-a"
+  unset GH_CONFIG_DIR CCXP_REPO_PROFILE_SH CCXP_REPO_ACCOUNT_SH
+  mkdir -p "$BATS_TEST_TMPDIR/nobin"; printf '#!/bin/sh\nexit 1\n' >"$BATS_TEST_TMPDIR/nobin/direnv"; chmod +x "$BATS_TEST_TMPDIR/nobin/direnv"
+  PATH="$BATS_TEST_TMPDIR/nobin:$PATH"
+  # same profile, no gh assignment on either side: switches
+  printf 'export CLAUDE_CONFIG_DIR=$HOME/.claude-a\n' >"$other/.envrc"
+  run bash "$REPOS" switch Other
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [ -f "$CCXP_ACTIVE_REPO_FILE" ]
+  rm -f "$CCXP_ACTIVE_REPO_FILE"
+  # another gh account: refused, nothing written
+  printf 'export CLAUDE_CONFIG_DIR=$HOME/.claude-a\nexport GH_CONFIG_DIR=$HOME/.config/gh-b\n' >"$other/.envrc"
+  run bash "$REPOS" switch Other
+  [ "$status" -eq 7 ]
+  [[ "$output" == *"(profile: same, gh account: other)"* ]]
+  [ ! -e "$CCXP_ACTIVE_REPO_FILE" ]
+  # another profile: refused
+  printf 'export CLAUDE_CONFIG_DIR=$HOME/.claude-b\n' >"$other/.envrc"
+  run bash "$REPOS" switch Other
+  [ "$status" -eq 7 ]
+  [[ "$output" == *"(profile: other, gh account: same)"* ]]
+  # no .envrc at all: the profile cannot be told, refused
+  rm -f "$other/.envrc"
+  run bash "$REPOS" switch Other
+  [ "$status" -eq 7 ]
+  [[ "$output" == *"(profile: unknown, gh account: same)"* ]]
 }
