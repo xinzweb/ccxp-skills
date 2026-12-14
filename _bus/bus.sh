@@ -926,7 +926,7 @@ function bus_hook_start() { # <register 0|1> <explicit-event>
 function bus_emit_warn() {
   [[ -n "${BUS_OUT_WARN:-}" ]] || return 0
   if command -v jq >/dev/null 2>&1; then jq -cn --arg m "$BUS_OUT_WARN" '{systemMessage: $m}'
-  else printf '{"systemMessage":"%s"}\n' "$(printf '%s' "$BUS_OUT_WARN" | tr -d '"\\')"; fi
+  else local m="${BUS_OUT_WARN//\"/}"; printf '{"systemMessage":"%s"}\n' "${m//\\/}"; fi
   return 0
 }
 
