@@ -1,10 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: Split of T20261213-371253 at drive time (phase 1, part A); owner decisions d100000033 and d100000034
 description: /repo switch becomes a soft switch - allowed only within one CLAUDE_CONFIG_DIR and one GitHub account, refused otherwise with the ccx --anchor command; glossary terms
 related: T20261213-371253
 type: feature
+claimed_by: cc1-9f320372:079adf5b6dc200b9
+claimed_role: interactive
+scheduled: 2026-12-14
 ---
 
 # T20261214-664125: /repo switch is a soft switch (same profile and GitHub account only)
