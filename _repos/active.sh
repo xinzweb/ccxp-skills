@@ -162,14 +162,19 @@ function active-snapshot() {
   ref="$(active-default-ref "$repo")" || return 1
   sha="$(git -C "$repo" rev-parse "${ref}^{commit}" 2>/dev/null)" || return 1
   base="${CCXP_SNAPSHOT_DIR:-${TMPDIR:-/tmp}/ccxp-active-snap-$(id -u)}"
-  mkdir -p "$base" && chmod 700 "$base" 2>/dev/null || return 1
+  mkdir -p "$base" 2>/dev/null || return 1
   # only a cache directory this user owns is trusted (a shared /tmp could hold one planted by someone else)
   [ -O "$base" ] && [ ! -L "$base" ] || return 1
+  chmod 700 "$base" 2>/dev/null || true
   key="$(printf '%s' "$repo" | cksum | awk '{printf "%08x", $1}')-${sha:0:12}"
   dir="$base/$key"
   if [ -d "$dir/dev/TODO" ]; then printf '%s\n' "$dir"; return 0; fi
-  # entries older than a week are dropped, so the cache does not grow without bound
-  find "$base" -mindepth 1 -maxdepth 1 -mtime +7 -exec rm -rf {} + 2>/dev/null || true
+  # snapshots older than a week are dropped, so the cache does not grow without bound; only directories carrying our own note
+  # file are touched, never anything else a CCXP_SNAPSHOT_DIR override happens to hold
+  local old
+  while IFS= read -r old; do
+    [ -n "$old" ] && [ -d "${old%/.ccxp-snapshot-of}/dev/TODO" ] && rm -rf "${old%/.ccxp-snapshot-of}"
+  done < <(find "$base" -mindepth 2 -maxdepth 2 -name .ccxp-snapshot-of -mtime +7 2>/dev/null)
   tmp="$(mktemp -d "$base/.tmp.XXXXXX")" || return 1
   # the archive is taken at the commit the key names, never at a ref that may have moved since
   if { git -C "$repo" archive "$sha" dev/TODO dev/PARKING 2>/dev/null || git -C "$repo" archive "$sha" dev/TODO 2>/dev/null; } | tar -x -C "$tmp" 2>/dev/null \
@@ -197,7 +202,7 @@ function active-work-root() {
   [ -n "$id" ] && [ -n "$slug" ] || { printf 'active-work-root: usage: <id> <slug>\n' >&2; return 2; }
   p="$(active-resolve)" || { printf '.\n'; return 0; }
   active-differs-from-cwd "$p" || { printf '.\n'; return 0; }
-  here="$(dirname "${BASH_SOURCE[0]}")/../_worktree/self-isolate.sh"
+  here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/_worktree/self-isolate.sh"
   [ -r "$here" ] || { printf 'active-work-root: _worktree/self-isolate.sh not found\n' >&2; return 1; }
   ( cd "$p" && bash "$here" acquire "$id" "$slug" )
 }

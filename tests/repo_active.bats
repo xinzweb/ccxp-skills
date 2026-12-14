@@ -385,3 +385,19 @@ with_origin() {
   run bash "$ACTIVE" snapshot "$ROOT/there"
   [ "$output" = "$snap" ]
 }
+
+@test "the snapshot prune touches only snapshots (their note file), nothing else a CCXP_SNAPSHOT_DIR override holds" {
+  with_origin "$ROOT/there"
+  export CCXP_SNAPSHOT_DIR="$BATS_TEST_TMPDIR/snaps2"
+  mkdir -p "$CCXP_SNAPSHOT_DIR/keep-me" "$CCXP_SNAPSHOT_DIR/old-snap/dev/TODO"
+  : > "$CCXP_SNAPSHOT_DIR/keep-me/file"; : > "$CCXP_SNAPSHOT_DIR/old-snap/.ccxp-snapshot-of"
+  touch -t 202001010000 "$CCXP_SNAPSHOT_DIR/keep-me" "$CCXP_SNAPSHOT_DIR/keep-me/file" "$CCXP_SNAPSHOT_DIR/old-snap" "$CCXP_SNAPSHOT_DIR/old-snap/.ccxp-snapshot-of"
+  run bash "$ACTIVE" snapshot "$ROOT/there"
+  [ "$status" -eq 0 ]
+  [ -f "$CCXP_SNAPSHOT_DIR/keep-me/file" ]
+  [ ! -e "$CCXP_SNAPSHOT_DIR/old-snap" ]
+}
+
+@test "/drive's auto-pick is pinned to its own clone until it follows the active repo" {
+  grep -q 'TODO_QUEUE_DIR=. bash <skills-root>/todo/scripts/todo-next.sh --skip-gated' "$REPO_ROOT/drive/SKILL.md"
+}
