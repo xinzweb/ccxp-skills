@@ -1,11 +1,13 @@
 ---
-status: Open
+status: In Progress
 scheduled: 2026-12-14
 estimation: 1
 source: follow-up of T20261213-381954 (the /repo refusal line was left alone: the refusal landed on main while that task was in review, and the file is in flux under T20261213-371253)
 related: [T20261213-381954, T20261214-664125, T20261213-371253]
 type: feature
 description: The refused soft switch also says the new ccx session will be reachable as <profile>/<name> on the bus
+claimed_by: cc1-9f320372:f4af0b02fba1849b
+claimed_role: interactive
 ---
 
 # T20261214-240060: soft switch refusal names the bus address
