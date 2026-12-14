@@ -1,8 +1,11 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: /distill apply 2026-12-10 (job 1921), decision d220
 description: Docs PR adding one persona line, flaky tests get a root-cause fix, never retry or skip
+claimed_by: cc1-9f320372:f4af0b02fba1849b
+claimed_role: interactive
+scheduled: 2026-12-14
 ---
 
 # T20261210-233012: Persona docs PR, one line on flaky tests
