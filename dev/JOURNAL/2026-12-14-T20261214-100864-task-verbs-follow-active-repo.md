@@ -1,12 +1,12 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: Split of T20261213-371253 at drive time (phase 2); owner decision d100000031
 description: /task list and next read origin/<default> of the active repo; stage, top, bottom, sweep, claim, release, new and migrate act in their own worktree of the active repo; one record-first resolver for HUD, reads and writes
 related: T20261213-371253
 type: feature
-claimed_by: cc1-9f320372:079adf5b6dc200b9
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-12-14
 ---
 
@@ -63,22 +63,35 @@ scheduled: 2026-12-14
 
 ## Test plan
 
-- [ ] `todo-list.sh` and `todo-next.sh` on a dirty working tree return the `origin/<default>` content.
-- [ ] `queue-op.sh` real runs for `stage|top|bottom` use their own worktree of the active repo; the active clone's working tree is untouched.
-- [ ] A pointer file written by another session is ignored when the record resolves; no record resolving falls back to the cwd repo.
-- [ ] HUD, `/task list` and `/task stage` resolve the same repo (one shared test over the resolver).
+- [x] `todo-list.sh` and `todo-next.sh` on a dirty working tree return the `origin/<default>` content.
+- [x] `queue-op.sh` real runs for `stage|top|bottom` use their own worktree of the active repo; the active clone's working tree is untouched.
+- [x] A pointer file written by another session is ignored when the record resolves; no record resolving falls back to the cwd repo.
+- [x] HUD, `/task list` and `/task stage` resolve the same repo (one shared test over the resolver).
 
 ## Done criteria
 
-- [ ] `/task list|next` read `origin/<default>`; a dirty tree is invisible: `tests/repo_active.bats` "list and next read origin/<default>".
-- [ ] Mutating verbs act in their own worktree of the active repo: `tests/repo_active.bats` "queue-op ... its own worktree".
-- [ ] Read and write verbs and the HUD resolve the same repo; a foreign pointer changes nothing: `tests/repo_active.bats` ("another session's pointer file", the HUD cases).
-- [ ] Rule text and docs updated, `repo/SKILL.md` no longer lists `/task` as cwd-only: doc guard in `tests/repos.bats` "docs (T20261214-100864)".
+- [x] `/task list|next` read `origin/<default>`; a dirty tree is invisible: `tests/repo_active.bats` "list and next read origin/<default>".
+- [x] Mutating verbs act in their own worktree of the active repo: `tests/repo_active.bats` "queue-op ... its own worktree".
+- [x] Read and write verbs and the HUD resolve the same repo; a foreign pointer changes nothing: `tests/repo_active.bats` ("another session's pointer file", the HUD cases).
+- [x] Rule text and docs updated, `repo/SKILL.md` no longer lists `/task` as cwd-only: doc guard in `tests/repos.bats` "docs (T20261214-100864)".
 
-## Closed (YYYY-MM-DD)
+## Closed (2026-12-14)
 
-Pending.
+- Shipped in one PR: `_repos/active.sh` is the one resolver (`active-queue-dir` over `active-resolve`; new `active-default-ref`, `active-snapshot`, `active-snapshot-label`, `active-work-root`, plus `work-root` and `snapshot` subcommands); `todo-list.sh`, `todo-next.sh` (every flag, including `--skip-gated|--check|--ids|--tier|--exclude`) and `task-query.sh` read an `origin/<default>` `git archive` snapshot of the session's repo when it is not the cwd repo; `queue-op.sh` previews read the snapshot and real runs work in their own worktree of that repo (branch `t<id>-queue-<verb>`); `hud-data.sh` resolves through `active-resolve` (run from the HUD input's repo); `todo-hub.sh` keeps the clone path (`todo-default-repo-dir`). Claim PR #418, split PR #404.
+- Rule text: `dev/guidelines.md` and the guidelines template ("Mutating work stays in a worktree or ephemeral clone"), `repo/SKILL.md`, `_repos/README.md`, `task/verbs/{list,next,stage,top,bottom}.md` and an Active-repo note in `sweep`, `claim`, `release`, `new`, `migrate`, the ccxp-agent dispatcher lines.
+- Met: all four done criteria. Tests: `tests/repo_active.bats` (dirty tree invisible, picking flags follow the session's repo, another session's pointer file changes nothing, queue-op worktree, no-record fallback), `tests/repos.bats` doc guard, `tests/todo_hub.bats` (record-driven hub lookup), the helper now switches the session record off by default (`CCXP_ACTIVE_SESSION_OFF=1`) so suites never see the real session.
+- Defaults used (parent task): no session record resolves, so the cwd repo only; the cwd repo is read from the working tree as before (only another repo is read at `origin/<default>`).
+- Deviations and limits:
+  - Only the queue-changing verbs have code (`stage|top|bottom` through `queue-op.sh`); `sweep|claim|release|new|migrate` are agent-run flows, so they get the same worktree rule through `active.sh work-root` in their docs, not a code change.
+  - The optional rate-limited detached fetch for the snapshot is not added: the snapshot reads the clone's local `origin/<default>` ref (the HUD keeps its own fetch), and a clone with no such ref is read from its working tree with a stderr note.
+  - Snapshots are cached per repo and commit under `${CCXP_SNAPSHOT_DIR:-$TMPDIR/ccxp-active-snap-<uid>}`; old ones are not pruned (small trees).
+  - A queue edit in the worktree is committed and landed by the caller (`/land`), as for any other branch; `queue-op.sh` only prepares it.
+- Quality regression (max_fn_lines): `active.sh` gained `active-snapshot` and `active-work-root` (one longer function each, with their error branches); no existing function grew.
+- Follow-ups: none filed. Part E (T20261214-565295, /drive) follows.
 
 ## Skills invoked
 
-Pending.
+- TDD (`ccxp-skills:tdd`): yes, Phase 3.0, code-class (cases written against the design before the helpers)
+- Verification (`ccxp-skills:verification-before-completion`): yes, per-criterion evidence run in Phase 3.6
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): see PR comments
