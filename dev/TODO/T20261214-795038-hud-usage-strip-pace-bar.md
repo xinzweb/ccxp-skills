@@ -25,34 +25,70 @@ description: HUD usage indicator - 5-hour used-level strip, %left bar with pace 
 One cell: `<strip> │ <bar> <pct>% │ reset <clock time> <tz abbrev>`. Three sections, each with one job.
 
 - **Strip** (left, "histogram is the compliment of %left, e.g. %used = 1 - %left, so that I can see the usage"):
-  - 20 cells of 15 minutes covering the current 5-hour window. Left edge = last refill (`resets_at` minus 5 h), right edge = next refill (`resets_at`).
-  - Each cell is the %used LEVEL at that time (not the hourly change), drawn with the 8 height glyphs `▁▂▃▄▅▆▇█` over a fixed 0-100 scale (about 12.5% per step). No auto-scale: the 5-hour window climbs from 0 to 100.
-  - A cell in the future, or with no sample, is `·` (a gap, never zero).
+  - 20 cells of 15 minutes covering the current 5-hour window. Left edge = last refill (`resets_at` minus 5 h), right edge = next refill (`resets_at`). Decided: 20 cells ("5: ok").
+  - Each cell is the %used LEVEL at that time (not the hourly change), drawn with the 8 height glyphs `▁▂▃▄▅▆▇█` over a fixed 0-100 scale. Glyph index = `min(7, floor(used / 12.5))`. No auto-scale: the 5-hour window climbs from 0 to 100.
+  - A cell in the future, or with no sample, is `·` (a gap, never zero). The current (in-progress) cell is drawn from the live reading.
 - **Bar** (middle, "using a bar to show current %left, with full width indicating 100%, and color coding the remaining bar in red and green. If we are in the red zone, we may runout of tokens before refill, if we are in the green zone, we will be ok"):
-  - 10 cells, fill = %left. A `┃` tick marks the share of the window's TIME still left.
-  - Red when the fill is shorter than the tick, which is the same as %used greater than the share of the window elapsed. Green otherwise. 0% left is red.
-  - Red fill glyph `▓`, green `█`, so the state reads without colour (proposed default, owner has not confirmed).
-- **Reset** (right, "keep the right section"): clock time with the timezone abbreviation as today (`reset 05:00 CST`). Owner decisions d166 and d167 stand: no `5h` or `5-hour limit` label, no API-equivalent cost. Proposed default: clock time only, no countdown.
+  - 10 cells. Fill = `Math.round(left / 10)` cells. Tick `┃` overlays cell `k = clamp(Math.round(timeLeftPct / 10), 1, 10)`, where `timeLeftPct` is the share of the window's TIME still left.
+  - Colour is the zone tone (next section), taken from the function, never re-derived from the drawn cells (cell rounding can put the fill and the tick in the same cell).
+- **Reset** (right, "keep the right section"): clock time with the timezone abbreviation as today (`reset 05:00 CST`). Owner decisions d166 and d167 stand: no `5h` or `5-hour limit` label, no API-equivalent cost. Decided: "3: clock time only", no countdown.
+- **Colour scope** (default, not asked): the bar fill, the percent, the `runs out in` text and the `▲` marker carry the zone tone. The strip is dim and the reset time uses the default text colour.
 
-### Mockups (colour in brackets)
+### Zone rule: one three-tone function, used everywhere
+
+- Owner: "1: let's add amber zone, 2: I need real color, red, amber, and green." and "keep consistent, e.g. red, amber, green".
+- One new pure function `usageTone(used, resetsAt, nowMs, windowSec): Tone` in `hud/model.ts`, returning the HUD's own palette tokens `error` (red), `warning` (amber, the existing yellow) and `success` (green). The bar, the percent text, the `runs out in` text and the weekly `▲` marker all take their colour from one call per window per refresh, so they cannot disagree.
+- **Red** (`error`): `left == 0`, or `rateRunoutSec(...)` is non-null, meaning the existing linear-runout rule says 100% is reached before the reset. Same function, same guards (needs 1% used and 2 minutes into the window). Equivalent on the bar: the fill is shorter than the tick (used% greater than the share of the window elapsed).
+- **Amber** (`warning`): not red, the same guards hold, and the projected use at the reset is above `RATE_AMBER_PROJECTED_PCT = 80`. Projected use is `used / elapsedShare`, so 100 is exactly the red line. On the bar: the fill ends less than `0.2 × elapsed%` points above the tick.
+- **Green** (`success`): everything else, including no reset time, under 1% used and under 2 minutes elapsed (too little to project).
+- Why a relative margin of 80% of the limit (proposed, owner may tune it):
+  - Scale-free: no noise early in the window. At 5 minutes in, 1% used is a projected 60%, green. A fixed margin of 10 points would turn that same reading amber.
+  - It grows with the window: 0 points at the start, 10 points (one bar cell) half way, 16 points at 4 hours, when a miss is the most costly.
+  - Boundaries: projected exactly 100% is amber, not red (`rateRunoutSec` needs the runout strictly before the reset); projected exactly 80% is green, strictly above is amber.
+- **Relation to `gapTone`**: `gapTone`, `RATE_GAP_GREEN_MIN` (30) and `RATE_GAP_YELLOW_MIN` (10) grade by minutes to runout, so a runout 2 hours away read green in the text while the new bar is red. Owner answer: keep consistent. They are retired for the `rate` cell and removed (nothing else in `hud/` uses them); `usageTone` replaces them everywhere, including the details row. Consequences:
+  - `runs out in` shows exactly when the tone is red and left > 0, so the text and the colour agree by construction; the whole-minute rounding is no longer needed for the colour, only for the text.
+  - Amber never carries `runs out in` text (no runout is projected).
+  - The d166 behaviour "colour by gap to runout, percent does not colour" changes by this owner decision; note it in the README.
+
+### Fill glyph and colour off
+
+- With colour on the fill glyph is `█` in all three zones; the colour alone says the zone ("I need real color").
+- With colour off the fill uses `▓` red, `▒` amber, `█` green so the zone still reads. Empty cells stay `░`, the tick `┃`.
+- Detection (existing code): the only no-colour mode is `NO_COLOR`, read once per render in `register.tsx` (`noColorOf`, backed by `noColorValue` in `render.tsx`) and already passed down to the renderer (`alertSegs(row, noColor)`). `bandRows` and `detailRows` in the model do not know about it, so the model gives the fill segment `text: '█…'` plus a `plain` field (the colour-off text), and `render.tsx` swaps `text` for `plain` when `noColor` is set, next to `alertSegs`. No new environment read.
+
+### Mockups
+
+Colour on (fill `█`; tone in brackets). "N h in" = elapsed in [N h, N h + 15 min), so the current cell is drawn.
 
 ```
-0% used, 1 h in      ▁▁▁▁················ │ ████████┃█ 100% │ reset 05:00 CST   [green]
-30% used, 2 h in     ▁▁▁▂▂▃▃▃············ │ ██████┃█░░  70% │ reset 05:00 CST   [green]
-30% used, 1 h in     ▁▁▂▃················ │ ▓▓▓▓▓▓▓┃░░  70% │ reset 05:00 CST   [red]
-100% used, 3 h in    ▁▁▂▃▄▅▆▇▇▇██········ │ ░░░░┃░░░░░   0% │ reset 05:00 CST   [red]
+0% used, 1 h in      ▁▁▁▁▁··············· │ ███████┃██ 100% │ reset 05:00 CST   [green]
+30% used, 2 h in     ▁▁▁▁▂▂▂▃▃··········· │ █████┃█░░░ 70% │ reset 05:00 CST   [green]
+36% used, 2 h in     ▁▁▁▂▂▂▃▃▃··········· │ █████┃░░░░ 64% │ reset 05:00 CST   [amber]
+30% used, 1 h in     ▁▁▂▂▃··············· │ ███████┃░░ 70% │ reset 05:00 CST   [red]
+100% used, 3 h in    ▁▁▂▃▃▄▅▅▆▇▇██······· │ ░░░┃░░░░░░ 0% │ reset 05:00 CST   [red]
 ```
 
-### Zone rule (one rule, reused)
+- Zones: 30% at 2 h projects 75% (green); 36% at 2 h projects 90% (amber); 30% at 1 h projects 150% (red); 100% used is red.
+- Corrected from the first draft: the tick position now follows one rule (`k` above); the first draft placed it inconsistently.
 
-- Red iff `rateRunoutSec(used, resetsAt, nowMs)` in `hud/model.ts` is non-null, or %left is 0. Green otherwise. No second formula.
-- Same thresholds as that function (needs 1% used and 2 minutes into the window), so the bar colour and the existing `runs out in` text never disagree about whether a runout is projected.
-- Tick position = `(resetsAt - now) / 18000`, clamped to 0..1, drawn at the nearest of the 10 cells.
+Colour off (NO_COLOR): the same lines with the fill swapped, for the red and amber examples.
+
+```
+30% used, 1 h in     ▁▁▂▂▃··············· │ ▓▓▓▓▓▓▓┃░░ 70% │ reset 05:00 CST
+36% used, 2 h in     ▁▁▁▂▂▂▃▃▃··········· │ ▒▒▒▒▒┃░░░░ 64% │ reset 05:00 CST
+```
+
+### Weekly window
+
+- Owner: "4: ok" (the weekly window in a `/hud details` row plus a `▲` marker in the band when it runs out first).
+- The 7-day window gets its own `/hud details` SESSION row, e.g. `week 66% left · reset 2026-12-17 13:55 CST`, with `runs out in 38h` when red; the `week` label is a default, since the 5-hour cell carries no label (d166, d167).
+- Band marker `▲`, coloured by `usageTone(...)` of the 7-day window (`windowSec` = 7 days, same function, same guards): shown when the 7-day tone is worse than the 5-hour tone (red over amber over green), or both are red and the 7-day runout comes first (`firstToRunOut` ordering). Placed after the reset time, kept in every band form that still shows the cell.
+- No 5-hour window reported (the engine can drop one window on its own): the cell falls back to today's text form for the 7-day window (`66% left · reset ...`, no strip or bar), coloured by the same rule.
 
 ### Data: a snapshot log
 
 - New append-only log written by `hud/scripts/hud-rate-cache.sh` next to `rate-limits.json` in `<profile>/state/hud-cache/` (`$CCXP_HUD_CACHE_DIR` still overrides). Proposed name `rate-history.jsonl`, one line per sample: `{"t":<slot start epoch s>,"u":<five_hour used %>,"r":<five_hour resets_at>}`. The five-hour window only.
-- One sample per 15-minute slot at most (slot = `floor(epoch / 900)`), deduped under a lock. The first sample of a slot wins (append-only); the strip's current cell is drawn from the live reading instead, so the newest cell is never up to 15 minutes stale.
+- One sample per 15-minute slot at most (slot = `floor(epoch / 900)`), deduped under a lock. The first sample of a slot wins (append-only); the strip's current cell is drawn from the live reading, so the newest cell is never up to 15 minutes stale.
 - Append is atomic and under a lock. `mkdir`-style lock like `hud-ci.sh` (no `flock` on macOS); a busy lock skips the sample, never waits.
 - Retention a few days (proposed 3), pruned on write; size cap (proposed 64 KiB, oldest lines dropped first). Mode 600. Numbers and times only, no secrets.
 - A write failure (no cache dir, full disk, jq missing, lock stuck) never breaks the HUD: exit 0, silent, same as `write` today.
@@ -61,54 +97,66 @@ One cell: `<strip> │ <bar> <pct>% │ reset <clock time> <tz abbrev>`. Three s
 
 ### Band degradation (widest first)
 
-- Same slot in the cell order as the `rate` cell today, and the existing band steps (`step:rate`, `drop:rate` in the ladders in `model.ts`) decide when it narrows.
-- Forms: strip + bar + pct + reset (about 60 columns) -> bar + pct + reset -> `▓` or `█` + `pct%` + reset time -> colour-coded pct only -> dropped.
-- `/hud details`: the SESSION row shows the full text, strip and bar included, plus the existing `runs out in` text.
+- Same slot in the cell order as the `rate` cell today; the existing band steps (`step:rate`, `drop:rate` in the ladders in `model.ts`) decide when it narrows.
+- Forms: strip + bar + pct + reset (about 60 columns) -> bar + pct + reset -> fill glyph + `pct%` + reset time -> tone-coloured pct only -> dropped. The `▁` strip and `▲` follow the rules above.
+- `/hud details`: the SESSION row shows the full text, strip and bar included, plus `runs out in` when red.
 
 ### Relation to the existing `rate` cell
 
-- Preferred: extend `rate` (same field, same opt-in, `register.tsx` and config fields unchanged). The new layout is the wide form; the current text (`20% left · runs out in 28m · reset 13:55 CST`) stays as the narrow fallback.
+- Extend `rate` (same field, same opt-in; `register.tsx` and config fields unchanged). The current text form (`20% left · runs out in 28m · reset 13:55 CST`) stays for the no-5-hour-window fallback and the details row.
 - The cache-file contract for the autopilot is unchanged: `rate-limits.json`, `hud-rate-cache.sh write|read|path`, exit codes, quota steering (T20261124-140678). The log is an extra file and a new verb.
-- Window choice: the existing cell shows the window that runs out first (`firstToRunOut`, 5-hour or 7-day). The strip and bar are 5-hour only; see open question 4.
 
-## Open questions for the owner (recommended default first)
+## Decisions (owner, 2026-12-14)
 
-1. **Amber zone near the tick.** Default: none, red and green only (as the owner described). The old cell has yellow between 10 and 30 minutes to runout (`gapTone`); the bar forms would not.
-2. **Glyph change.** Default: red fill `▓`, green fill `█`, so the state reads without colour. Alternative: one glyph for both, colour only.
-3. **Countdown next to the reset time.** Default: no, clock time only (d166 and d167).
-4. **Weekly window.** The engine also reports a 7-day window. Default: details row only (`7d 34% left, reset ...`), no strip. If the weekly window would run out first while the 5-hour bar is green, default: a red marker `▲` after the reset time in the band, and a spelled-out line in details. Alternative: swap the whole cell to the weekly window then (today's `firstToRunOut` behaviour).
-5. **Cell width.** Default: 20 cells of 15 minutes. Alternative: fewer, wider slots (10 cells of 30 minutes) to save about 10 columns.
-6. **24-hour history.** The owner first asked for hourly history; deferred in favour of the 5-hour view. Default: later task, reusing the same log (retention would grow to 24 h plus).
-7. **Colour of the old text forms.** The narrow fallback keeps `gapTone` (green over 30 minutes to runout, yellow, red), so a runout 2 hours away is red on the bar but green in the fallback text. Default: bar forms use the red/green zone, text forms keep `gapTone`. Alternative: one rule everywhere (red iff a runout is projected), which drops the yellow warning.
+- "1: let's add amber zone, 2: I need real color, red, amber, and green. 3: clock time only, 4: ok, 5: ok, 6: ok. L431, keep consistent, e.g. red, amber, green."
+- Amber zone: yes. Real colours red, amber (the existing yellow), green; non-colour glyphs only with colour off. One rule everywhere.
+- Reset: clock time only. Weekly: details row plus `▲`. Width: 20 cells of 15 minutes. 24-hour strip: later.
+
+## Remaining small defaults (no owner answer needed unless they object)
+
+- The amber margin (projected use above 80% of the limit) is proposed by this task; the owner may change the number.
+- Strip dim and reset time in the default colour (colour is on the bar, percent, runout text and `▲`).
+- The details-row label `week` for the weekly window.
+
+## Follow-up (not filed here)
+
+- 24-hour history strip: reuses the same log, with retention raised above 24 h. Own task when wanted.
 
 ## Done when
 
-- With `rate` on, a wide band shows `<strip> │ <bar> <pct>% │ reset <clock> <tz>` for the 5-hour window, matching the four mockups above in glyphs and colour.
-- Red/green agrees with `rateRunoutSec` and the `runs out in` text in every case (same function, same thresholds); 0% left is red.
+- With `rate` on, a wide band shows `<strip> │ <bar> <pct>% │ reset <clock> <tz>` for the 5-hour window, matching the five mockups above in glyphs and tone, in real theme colours (`success`, `warning`, `error`).
+- One function, `usageTone`, colours the bar, the percent, the `runs out in` text and the `▲` marker; `gapTone` and its constants are gone; `runs out in` shows exactly when the tone is red and left > 0.
+- Red agrees with `rateRunoutSec` (same guards); amber is projected use above 80% and not red; 0% left is red.
+- Colour off (`NO_COLOR`) swaps the fill to `▓` red, `▒` amber, `█` green in the band and details; colour on is `█` throughout.
 - The strip is window-aligned (left edge last refill, right edge next refill), uses the fixed 0-100 scale, and shows `·` for future cells and cells with no sample.
 - The snapshot log meets the data rules above: one sample per slot, retention, size cap, mode 600, atomic append under a lock, a failed write changes nothing.
-- The cell narrows through the four forms and drops, in the existing ladder position; the old text remains as the narrow fallback.
+- The cell narrows through the four forms and drops, in the existing ladder position. The weekly window has its details row and its `▲` marker.
 - The autopilot cache contract is unchanged (`tests/hud_rate_cache.bats` existing cases pass untouched).
-- Docs updated; the open questions are answered by the owner or the defaults recorded as decisions in this file.
+- Docs updated; this file's decisions section stays the record of the owner answers.
 
 ## Test plan
 
 - `hud/pure.test.ts` (pure maths, no UI):
-  - strip: level to glyph at the step boundaries (0, 12.5, 100), gaps (`·`) for no sample and for future cells, window edges (first cell at `resetsAt - 5h`, last cell ends at `resetsAt`), samples of an older window ignored.
-  - bar: fill rounding, tick position, tick clamped at both ends, red when fill is shorter than tick, green otherwise, 0% left red.
-  - zone vs `rateRunoutSec`: same verdict across a grid of (used, elapsed), including the 1% and 2 minute thresholds.
-  - the four mockups: 0% used 1 h in, 30% used 2 h in, 30% used 1 h in, 100% used 3 h in, as exact strings.
-- `hud/hooks.test.tsx` (the cell through the mod): wide band shows the new layout, narrower widths walk the four forms then drop, the `rate` field off shows nothing, no limits (API-key login) shows nothing and writes nothing, details SESSION row carries the full text.
+  - `usageTone` boundaries: projected 79.9 / 80 / 80.1 (green, green, amber), 99.9 / 100 / 100.1 (amber, amber, red), the guards (used 0.99 vs 1, elapsed 119 s vs 120 s: green below), `left == 0` and `used == 100` red, no reset time green, a reset in the past dropped.
+  - Text/bar agreement over a grid of (used, elapsed): `runs out in` present iff the tone is red and left > 0; the bar, percent and text segments carry the same tone token; amber never has runout text.
+  - `usageTone` red iff `rateRunoutSec` is non-null (property over the grid), for both `windowSec` values (5 h, 7 d).
+  - strip: level to glyph at the step boundaries (0, 12.4, 12.5, 100), gaps for no sample and for future cells, window edges (first cell at `resetsAt - 5h`, last cell ends at `resetsAt`), samples of an older window ignored.
+  - bar: fill rounding, tick cell `k` including the clamps at 1 and 10.
+  - the five mockups as exact strings (colour on) and the two colour-off lines.
+  - weekly `▲`: shown when the 7-day tone is worse, when both are red and 7-day runs out first, not when 5-hour is worse or equal; coloured by the 7-day tone; no 5-hour window falls back to the text form.
+  - the old `gapTone` tests and the colour assertions in the `rate cell` tests are rewritten to the new rule.
+- Render layer (`hud/pure.test.ts` or `hud/hooks.test.tsx`): `plain` text replaces the fill when `noColor` is set and is ignored otherwise.
+- `hud/hooks.test.tsx` (the cell through the mod): wide band shows the new layout, narrower widths walk the four forms then drop, `rate` off shows nothing, no limits (API-key login) shows nothing and writes nothing, details SESSION row carries the full text and the weekly row, `NO_COLOR` (existing `w.noColor`) shows `▓` `▒` `█`.
 - `tests/hud_rate_cache.bats` (or a new `tests/hud_rate_history.bats`): slot dedupe (two writes in one slot give one line, the next slot a second), retention prune, size cap drops oldest, lock held means skip without waiting, unwritable dir and missing jq exit 0 silently, mode 600, `history` filters by window and prints nothing for an unknown window.
 
 ## Docs to update
 
-- `hud/README.md`: "Subscription limits cell (`rate`)" (new layout, zone rule, narrow forms), "Rate-limit cache file" (the history log and `history` verb, retention, "history starts when logging starts"), `/hud details` SESSION row.
+- `hud/README.md`: "Subscription limits cell (`rate`)" (new layout, the three-tone rule and its margin, `gapTone` retired and the old colour paragraph at line 286 replaced, `NO_COLOR` glyphs, weekly row and `▲`), "Rate-limit cache file" (the history log and `history` verb, retention, "history starts when logging starts"), `/hud details` SESSION row.
 - `hud/HELP.md`: the `## rate` section and the SESSION line (`/hud details`).
 - Terms: use `glossary.md` wording (repo root); there is no `TERMS.md`. Add no new term without owner sign-off.
-- Per-task decisions (the answers to the open questions) go in this file's Design section with the owner quotes (d85), not the global decisions log.
+- Per-task decisions go in this file's Design section with the owner quotes (d85), not the global decisions log.
 
 ## Notes
 
-- Out of scope: the weekly strip, a 24-hour strip, the autopilot steering changes (T20261124-140678 reads the unchanged cache), any change to `firstToRunOut` ranking for the details row.
+- Out of scope: the weekly strip, the 24-hour strip, the autopilot steering changes (T20261124-140678 reads the unchanged cache).
 - Foundation: T20261124-168446 (the cache file and the first `rate` cell, done).
