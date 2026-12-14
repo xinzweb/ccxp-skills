@@ -1,12 +1,12 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: Split of T20261213-371253 at drive time (phase 1, part B); owner decisions d100000031 and d100000034
 description: /autopilot on binds the active repo in the session record, every helper call and wake runs against the bound clone, /repo switch is refused while bound, off always clears the binding
 related: T20261213-371253
 type: feature
-claimed_by: cc1-9f320372:079adf5b6dc200b9
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-12-14
 ---
 
@@ -61,24 +61,39 @@ scheduled: 2026-12-14
 
 ## Test plan
 
-- [ ] `tests/autopilot_binding.bats`: `autopilot-bind` sets and clears only its field, per record, under the lock; invalid args refused.
-- [ ] `tests/autopilot_binding.bats` (temp `CCXP_PROFILE_DIR`, session record, registry fixture, temp git repos): target resolution (registered `active_repo`, `active_repo_path`, empty, unknown, ambiguous, gone folder, pointer file ignored); `on` binds and later calls from another cwd use the bound repo; `status` names it.
-- [ ] `tests/autopilot_binding.bats`: `off` clears the binding with a missing dispatch clone, no wake, missing or already-off state, gone bound folder and a leftover binding; stale `on` before and after `next_wake_at`; `paused` hint; `resume` binds.
-- [ ] `tests/autopilot_binding.bats`: a bound session is refused in every switch form with the `/autopilot off` message and writes nothing; unbound, another session's binding and no resolvable record are not refused; docs guard that `repo/SKILL.md` no longer lists `/autopilot` as cwd-only.
+- [x] `tests/autopilot_binding.bats`: `autopilot-bind` sets and clears only its field, per record, under the lock; invalid args refused.
+- [x] `tests/autopilot_binding.bats` (temp `CCXP_PROFILE_DIR`, session record, registry fixture, temp git repos): target resolution (registered `active_repo`, `active_repo_path`, empty, unknown, ambiguous, gone folder, pointer file ignored); `on` binds and later calls from another cwd use the bound repo; `target` names it.
+- [x] `tests/autopilot_binding.bats`: `off` clears the binding with a missing dispatch clone, no wake, missing or already-off state, gone bound folder and a leftover binding; stale `on` before and after `next_wake_at`; `paused` hint; `resume` binds.
+- [x] `tests/autopilot_binding.bats`: a bound session is refused in every switch form with the `/autopilot off` message and writes nothing; unbound, another session's binding and no resolvable record are not refused; docs guard that `repo/SKILL.md` no longer lists `/autopilot` as cwd-only.
 
 ## Done criteria
 
-- [ ] `session.sh autopilot-bind` writes one field per record: `tests/autopilot_binding.bats`.
-- [ ] `/autopilot on` binds the active repo (cwd repo plus reason when none or unresolvable), no prompt; later helper calls use it from any cwd: `tests/autopilot_binding.bats` target cases.
-- [ ] Every `/repo switch` form is refused while this session is bound, allowed after `off`, not blocked by another session or a crashed one: `tests/autopilot_binding.bats`.
-- [ ] `off` clears the binding on every route listed above: `tests/autopilot_binding.bats` off cases.
-- [ ] `target` and `report` name the target repo (`status` stays `on|paused|off`): `tests/autopilot_binding.bats` target cases, `autopilot/binding.md`.
-- [ ] Open-question defaults (exact match, `resume` binds) behave as stated: `tests/autopilot_binding.bats`.
+- [x] `session.sh autopilot-bind` writes one field per record: `tests/autopilot_binding.bats`.
+- [x] `/autopilot on` binds the active repo (cwd repo plus reason when none or unresolvable), no prompt; later helper calls use it from any cwd: `tests/autopilot_binding.bats` target cases.
+- [x] Every `/repo switch` form is refused while this session is bound, allowed after `off`, not blocked by another session or a crashed one: `tests/autopilot_binding.bats`.
+- [x] `off` clears the binding on every route listed above: `tests/autopilot_binding.bats` off cases.
+- [x] `target` and `report` name the target repo (`status` stays `on|paused|off`): `tests/autopilot_binding.bats` target cases, `autopilot/binding.md`.
+- [x] Open-question defaults (exact match, `resume` binds) behave as stated: `tests/autopilot_binding.bats`.
 
-## Closed (YYYY-MM-DD)
+## Closed (2026-12-14)
 
-Pending.
+- Shipped in one PR: `session.sh autopilot-bind` and `active-repo <name> <path>`, `active-resolve` in `_repos/active.sh`, target resolution and the binding in `autopilot-state.sh` (`start`, `resume`, `off`, `target`, a `repo:` line in `report`), the exit 8 refusal in `repos-switch`, and the docs (`autopilot/binding.md`, `autopilot/SKILL.md`, `repo/SKILL.md`, `_repos/README.md`, `glossary.md`). Claim PR #411, split PR #404.
+- Design approved in-conversation 2026-12-14 (owner decisions d100000031 and d100000034, parent T20261213-371253); design-score 100.
+- Met: all six done criteria; tests in `tests/autopilot_binding.bats` (22 cases, hermetic: temp profile, temp sessions dir, temp git repos), `tests/repo_active.bats` adjusted for the additive `active_repo_path`.
+- Deviations from the task text, on purpose:
+  - `status` still prints `on|paused|off` (the HUD and the wake parse it); the repo is named by `target` and by the `repo:` line of `report`.
+  - Tests live in one new file, `tests/autopilot_binding.bats`, instead of extending three files; `tests/autopilot_state.bats` is unchanged and keeps its isolation (with `AUTOPILOT_STATE_FILE` set and no `CCXP_SESSIONS_DIR` the session record is never read or written, so no test touches a real record).
+  - The detail text moved to `autopilot/binding.md` to keep `autopilot/SKILL.md` at its score baseline.
+- Open-question defaults used (the owner can veto): two sessions on one repo share the state; no resolvable record falls back to the cwd repo; a stored `active_repo` is matched by exact folder name, preferring `active_repo_path`; `/autopilot resume` binds like `on`; a stale `on` run is adopted once `next_wake_at` has passed.
+- Interim limit: the state files still live in the bound clone (part C moves them to the slug directory), and the HUD still reads the cwd clone until part C.
+- Carried-over nit from part A fixed: the `gh-config.sh` comment now says the last assignment line wins, as the code does.
+- Quality probe: 13 files, no new shellcheck findings (`_repos/active.sh`, `_repos/repos.sh`, `gh-config.sh` clean; `_session/session.sh` 2 and `autopilot-state.sh` 30 findings, identical to `origin/main`).
+- Quality regression (shellcheck_warning,shellcheck_info,file_loc): the probe scores whole touched files and this change touches `autopilot/scripts/autopilot-state.sh` (30 findings, 2 warnings, more than 1400 lines) and `_session/session.sh` for the first time in the recorded series; the finding counts per file are unchanged from `origin/main`.
+- Follow-ups: none filed; parts C to E of T20261213-371253 continue.
 
 ## Skills invoked
 
-Pending.
+- TDD (`ccxp-skills:tdd`): yes, Phase 3.0, code-class (cases written against the design before the code)
+- Verification (`ccxp-skills:verification-before-completion`): yes, per-criterion evidence run in Phase 3.6
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): see PR comments
