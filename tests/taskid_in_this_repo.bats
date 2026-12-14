@@ -125,3 +125,39 @@ setup() {
   [ "$status" -eq 0 ]
   [ -z "$output" ]
 }
+
+@test "--repo <path> checks that clone, not the cwd repo (T20261214-565295)" {
+  touch "$BATS_TEST_TMPDIR/sibling-repo/dev/TODO/T20260101-000050-there.md"
+  run bash "$REPO_ROOT/_taskid/in-this-repo.sh" T20260101-000050
+  [ "$status" -ne 0 ]
+  run bash "$REPO_ROOT/_taskid/in-this-repo.sh" --repo "$BATS_TEST_TMPDIR/sibling-repo" T20260101-000050
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  run bash "$REPO_ROOT/_taskid/in-this-repo.sh" T20260101-000050 --repo="$BATS_TEST_TMPDIR/sibling-repo"
+  [ "$status" -eq 0 ]
+}
+
+@test "--repo reports a task closed in that clone as closed (3), naming its slug" {
+  mkdir -p "$BATS_TEST_TMPDIR/sibling-repo/dev/JOURNAL"
+  touch "$BATS_TEST_TMPDIR/sibling-repo/dev/JOURNAL/2026-01-01-T20260101-000051-done.md"
+  run bash "$REPO_ROOT/_taskid/in-this-repo.sh" --repo "$BATS_TEST_TMPDIR/sibling-repo" T20260101-000051
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"your-org/hub-repo"* ]]
+}
+
+@test "--repo with a missing folder or no value is a usage error (2), never a silent fallback" {
+  run bash "$REPO_ROOT/_taskid/in-this-repo.sh" --repo "$BATS_TEST_TMPDIR/nope" T20260101-000050
+  [ "$status" -eq 2 ]
+  run bash "$REPO_ROOT/_taskid/in-this-repo.sh" T20260101-000050 --repo
+  [ "$status" -eq 2 ]
+}
+
+@test "--repo active follows the session's record; no record falls back to the cwd repo" {
+  touch "$BATS_TEST_TMPDIR/sibling-repo/dev/TODO/T20260101-000052-there.md"
+  touch dev/TODO/T20260101-000053-here.md
+  # no record: active-resolve is the cwd repo
+  run bash "$REPO_ROOT/_taskid/in-this-repo.sh" --repo active T20260101-000053
+  [ "$status" -eq 0 ]
+  run bash "$REPO_ROOT/_taskid/in-this-repo.sh" --repo active T20260101-000052
+  [ "$status" -ne 0 ]
+}

@@ -24,8 +24,13 @@
 # paths is legitimate); with DRIVE_STRICT_CLONE=1 it is a hard refuse, so an
 # unattended ccxp loop never picks a task it can't fully own from its own clone.
 #
+# --repo <path|active> (or TASKID_REPO when sourced) checks another repo's clone instead of the cwd repo (T20261214-565295):
+# `active` is the repo this session acts on (_repos/active.sh active-resolve). The default stays the cwd repo, since callers
+# that `cd` into a repo rely on it. The check reads that clone's files; /drive's preflight uses the origin/<default> snapshot.
+#
 # Usage (CLI):
 #   bash in-this-repo.sh T20260626-190842
+#   bash in-this-repo.sh --repo active T20260626-190842
 #   DRIVE_STRICT_CLONE=1 bash in-this-repo.sh T...   # refuse
 #
 # Sourceable form:
@@ -121,18 +126,19 @@ function taskid-in-this-repo() {
   local id="${1:-}"
   [ -n "$id" ] || { echo "taskid-in-this-repo: missing task ID" >&2; return 2; }
 
+  local pre; pre="$(taskid-repo-prefix)"
   # Present + actionable here -> proceed silently.
-  if [ -n "$(in-this-repo--match-in dev/TODO "$id")" ] \
-     || [ -n "$(in-this-repo--match-in dev/PARKING "$id")" ]; then
+  if [ -n "$(in-this-repo--match-in "${pre}dev/TODO" "$id")" ] \
+     || [ -n "$(in-this-repo--match-in "${pre}dev/PARKING" "$id")" ]; then
     return 0
   fi
 
   local slug
   slug="$(taskid-repo-slug 2>/dev/null || true)"
-  [ -n "$slug" ] || slug="$(basename "$PWD")"
+  [ -n "$slug" ] || slug="$(basename "${TASKID_REPO:-$PWD}")"
 
   # Closed here (JOURNAL only) -> distinct message, don't re-work.
-  if [ -n "$(in-this-repo--match-in dev/JOURNAL "$id")" ]; then
+  if [ -n "$(in-this-repo--match-in "${pre}dev/JOURNAL" "$id")" ]; then
     echo "⚠ $id is already closed in this repo ($slug) — its task file is in dev/JOURNAL." >&2
     echo "  Don't re-work it; file a new task if there's follow-up." >&2
     return 3
@@ -165,5 +171,6 @@ function taskid-in-this-repo() {
 
 # Run only when executed directly (not when sourced).
 if [ "${BASH_SOURCE[0]:-}" = "${0:-}" ]; then
-  taskid-in-this-repo "$@"
+  taskid-strip-repo "$@" || exit $?
+  taskid-in-this-repo ${TASKID_REST[@]+"${TASKID_REST[@]}"}
 fi

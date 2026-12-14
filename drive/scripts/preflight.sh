@@ -6,6 +6,15 @@
 #   -                bare /drive (auto-pick): nothing to gate (/task next only
 #                    surfaces free, unfrozen tasks of this clone)
 #   --auto-selected  the id came from an orchestrator (/autopilot), not a human
+#   --no-active      do not look at the session's active repo (stay in this clone)
+#
+# Active repo (T20261214-565295): when the session acts on another repo than this clone (`/repo switch`, `/autopilot on`; the
+# session record via _repos/active.sh, never another session's pointer file) and the id lives there (its origin/<default>
+# snapshot), the gates below run against THAT task file and the verdict is `go` with an extra `repo=<path>` field before
+# `detail=`: the work happens in a fresh clone of that repo, never in its working tree (drive/SKILL.md Phase 1.5). A bare `-`
+# says the same. `--no-active` (or DRIVE_NO_ACTIVE=1) skips this. /autopilot's dispatch clone needs no flag: it is a clone of the
+# session's repo. A clone or worktree of the session's repo counts as here, so no `repo=` appears there. An id found only in this
+# clone behaves as before; closed in the active repo gives `closed` 13.
 #
 # Gates (first failure wins):
 #   1 clone-locality  _taskid/in-this-repo.sh: absent here -> cross-repo,
@@ -31,13 +40,15 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 IN_THIS_REPO_SH="${IN_THIS_REPO_SH:-$HERE/../../_taskid/in-this-repo.sh}"
 TASK_CLAIM_SH="${TASK_CLAIM_SH:-$HERE/../../_session/task_claim.sh}"
 LINT_FROZEN_SH="${LINT_FROZEN_SH:-$HERE/../../_session/lint_frozen.sh}"
+ACTIVE_SH="${ACTIVE_SH:-$HERE/../../_repos/active.sh}"
 
-usage() { echo "usage: preflight.sh <task-id|-> [--auto-selected]" >&2; exit 2; }
+usage() { echo "usage: preflight.sh <task-id|-> [--auto-selected] [--no-active]" >&2; exit 2; }
 
-id="" auto=0
+id="" auto=0 noactive="${DRIVE_NO_ACTIVE:-0}"
 for a in "$@"; do
   case "$a" in
     --auto-selected) auto=1 ;;
+    --no-active) noactive=1 ;;
     -h|--help) usage ;;
     -) [ -z "$id" ] || usage; id=- ;;
     -*) usage ;;
@@ -52,15 +63,39 @@ fi
 phase0=run
 if [ "$id" != - ] && [ "$auto" = 0 ]; then phase0=skip; fi
 
+WORK_REPO=""
 verdict() { # <verdict> <exit> <detail>
-  printf 'verdict=%s phase0=%s detail=%s\n' "$1" "$phase0" "$3"
+  if [ -n "$WORK_REPO" ] && [ "$1" = go ]; then printf 'verdict=%s phase0=%s repo=%s detail=%s\n' "$1" "$phase0" "$WORK_REPO" "$3"
+  else printf 'verdict=%s phase0=%s detail=%s\n' "$1" "$phase0" "$3"; fi
   exit "$2"
 }
 
+# the repo this session acts on, when it is not this clone (a clone or worktree of it counts as here)
+active="" snap="" in_active=0
+if [ "$noactive" != 1 ] && [ -r "$ACTIVE_SH" ]; then
+  active="$(bash -c 'source "$1" || exit 1; p="$(active-resolve 2>/dev/null)" || exit 1; active-differs-from-cwd "$p" && printf "%s" "$p"' _ "$ACTIVE_SH" 2>/dev/null)" || active=""
+  if [ -n "$active" ]; then snap="$(bash -c 'source "$1" && active-snapshot "$2"' _ "$ACTIVE_SH" "$active" 2>/dev/null)" || snap=""; fi
+fi
+
+if [ -n "$active" ]; then
+  if [ "$id" = - ]; then WORK_REPO="$active"; verdict go 0 "auto-pick in the active repo; work in a fresh clone of it"; fi
+  if [ -n "$snap" ]; then
+    if compgen -G "$snap/dev/TODO/$id-*.md" >/dev/null || compgen -G "$snap/dev/PARKING/$id-*.md" >/dev/null; then
+      WORK_REPO="$active"; in_active=1
+      export TASK_CLAIM_DIR="$snap/dev/TODO"
+    else
+      ref="$(bash -c 'source "$1" && active-default-ref "$2"' _ "$ACTIVE_SH" "$active" 2>/dev/null || true)"
+      if [ -n "$ref" ] && git -C "$active" ls-tree -r --name-only "$ref" -- dev/JOURNAL 2>/dev/null | grep -q -- "$id"; then
+        verdict closed 13 "closed in the active repo $active (task file is in dev/JOURNAL); do not re-work, file a new task"
+      fi
+    fi
+  fi
+fi
+
 [ "$id" != - ] || verdict go 0 auto-pick
 
-# 1 clone-locality
-err="$(bash "$IN_THIS_REPO_SH" "$id" 2>&1 >/dev/null)"; rc=$?
+# 1 clone-locality (already decided when the id was found in the active repo's snapshot)
+if [ "$in_active" = 1 ]; then rc=0; err=""; else err="$(bash "$IN_THIS_REPO_SH" "$id" 2>&1 >/dev/null)"; rc=$?; fi
 case "$rc" in
   0) ;;
   3) verdict closed 13 "closed here (task file is in dev/JOURNAL); do not re-work, file a new task" ;;
@@ -99,4 +134,5 @@ else
     verdict frozen 11 "lint-frozen ($file): a claim PR cannot merge; re-pick, or exit with this reason"
   fi
 fi
+if [ -n "$WORK_REPO" ]; then note="$note; the task is in the active repo, work in a fresh clone of it"; fi
 verdict go 0 "$note"

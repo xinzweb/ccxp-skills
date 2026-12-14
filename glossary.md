@@ -40,7 +40,7 @@ source skill / phase / doc.
 
 ## Repos & sessions
 
-Partly planned: these terms describe what T20261213-371253 implements. The soft switch rule (T20261214-664125) and the autopilot binding (T20261214-213302) are in force; `/task` and `/drive` following the active repo land with its other parts, and until then `repo/SKILL.md` still states the cwd-only rule for those.
+In force (T20261213-371253): the soft switch rule (T20261214-664125), the autopilot binding (T20261214-213302), the data keyed by repo slug (T20261214-220182), `/task` reading and writing the session's repo (T20261214-100864) and `/drive` working it from a fresh clone (T20261214-565295).
 
 - **active repo** — the repo this session's `/autopilot`, `/drive` and `/task` act on: the session record's `active_repo` set by a soft switch, else the cwd repo (`/repo`, `_session/session.sh active-repo`).
 - **autopilot binding** — the target repo's slug and clone path stored in the session record from `/autopilot on` until `/autopilot off`, which keeps every autopilot call and wake on that repo and makes `/repo switch` refuse (`/autopilot`, `/repo`).

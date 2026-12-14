@@ -43,7 +43,7 @@ Commands are shown relative to the plugin root; skills call them as `<skills-roo
   - `set` also stores `active_repo_path` (the absolute clone path) next to the name; `clear` drops both.
   - Followers (T20261214-100864; all through `active-resolve`): `todo-list.sh`, `todo-next.sh` (every flag; they read the `origin/<default>` snapshot), `task-query.sh`, `queue-op.sh` (previews read the snapshot; a real run uses `active-work-root`, a worktree of the session's repo), `hud-data.sh` (identity, queue, autopilot cells), `todo-hub.sh` (finds the hub repo; its members come from `dev/HUB.md` and the registry, read at `origin/<default>`: its `HUB.md` with `git show`, members with `git archive`).
   - Explicit `--repo <name|path>` (repo-resolve; beats the pointer): `todo-list.sh`, `todo-next.sh`, `task-query.sh`; `queue-op.sh --repo` and `/task migrate`'s target also accept a registry name.
-  - Writers follow it only through a worktree or ephemeral clone, never the repo's working tree (`/task stage|top|bottom`: `active-work-root`; `/autopilot` since T20261214-213302; `/drive` in part E, T20261214-565295).
+  - Writers follow it only through a worktree or ephemeral clone, never the repo's working tree (`/task stage|top|bottom`: `active-work-root`; `/autopilot` since T20261214-213302; `/drive` since T20261214-565295: `preflight.sh` answers `go repo=<path>` and the work runs in a fresh clone of it).
 
 - `bash _repos/worktrees.sh list|sweep [--repo DIR] [--apply] [--min-age HOURS]`: worktree lifecycle, see "Worktrees" below.
 
