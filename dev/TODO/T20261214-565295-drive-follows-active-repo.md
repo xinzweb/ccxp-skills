@@ -16,7 +16,7 @@ type: feature
 
 - **Type**: feature
 - **Problem**: `/drive` and `/drive T<id>` resolve the task in the cwd repo even when the session's active repo is another one.
-- **Solution**: `/drive` resolves the active repo (record-first resolver from part D); when it differs from the cwd repo it takes the Phase 1.5 route (fresh ephemeral clone by default, or a self-isolation worktree), so claim, design, PR and `/address-pr` all happen from there and never in the live working tree of the active clone; `_taskid/in-this-repo.sh` and `_taskid/url.sh` take the repo. Phase 3 of T20261213-371253.
+- **Solution**: `/drive` resolves the active repo (`active-resolve` from part B, wired into `/task` by part D); when it differs from the cwd repo it takes the Phase 1.5 route (fresh ephemeral clone by default, or a self-isolation worktree), so claim, design, PR and `/address-pr` all happen from there and never in the live working tree of the active clone; `_taskid/in-this-repo.sh` and `_taskid/url.sh` take the repo. Phase 3 of T20261213-371253.
 
 ## Problem
 
