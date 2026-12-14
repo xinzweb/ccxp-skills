@@ -1146,6 +1146,22 @@ test('rate cell: runs out in is not in the band layout (the bar, percent and mar
   expect(runs.color).toBe('error')
 })
 
+test('rate rows: runs out in is present exactly when the tone is red and left > 0, over a grid, and the bar, percent and runout carry the same tone', () => {
+  for (const used of [0, 1, 20, 50, 79, 85, 95, 99, 99.6, 100]) {
+    for (const E of [60, 600, 3600, 9000, 15000, 17900]) {
+      const snap = usageSnap(E, used)
+      const tone = usageTone(used, snap.rateResetsAt, RATE_NOW)
+      const segs = detailRows(fullSnap(snap) as any, NOCI, 400, RATE_NOW).flat()
+      const runs = segs.find(g => /runs out in/.test(g.text))
+      expect(runs !== undefined).toBe(tone === 'error' && Math.round(used) < 100)
+      if (runs) expect(runs.color).toBe(tone)
+      const bar = segs.find(g => g.plain !== undefined && /[┃░]/.test(g.text))!
+      expect(bar.color).toBe(tone)
+      expect(segs.find(g => g.text === ` ${100 - Math.round(used)}%`)?.color).toBe(tone)
+    }
+  }
+})
+
 test('rate cell: a 5-hour window with no reset time and no 5-hour window fall back to the text form, tone from usageTone, no marker', () => {
   // no resets_at: percent only, no strip or tick or reset
   expect(text(rateBand({ rateUsed: 42 }))).toBe('58% left')
