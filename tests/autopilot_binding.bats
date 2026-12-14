@@ -283,6 +283,33 @@ state_of() { jq -r .status "$1/dev/.autopilot-state.json"; }
   [ "$status" -eq 0 ]
   # no resolvable record at all
   export CCXP_SESSION=nobody
+  cd "$BATS_TEST_TMPDIR"
   run bash "$REPOS" switch there
   [ "$status" -eq 0 ]
+}
+
+# --- failures stay loud (review round 1) --------------------------------------------------------
+
+@test "start fails non-zero and binds nothing when the state cannot be written" {
+  set_active there "$ROOT/there"
+  chmod 500 "$ROOT/there/dev"
+  run _ap start
+  chmod 700 "$ROOT/there/dev"
+  [ "$status" -ne 0 ]
+  [ -z "$(bind)" ]
+}
+
+@test "a start with no session record to bind to still starts and says so on stderr" {
+  export CCXP_SESSION=nobody
+  cd "$BATS_TEST_TMPDIR"; mkrepo "$BATS_TEST_TMPDIR/solo" -; cd "$BATS_TEST_TMPDIR/solo"
+  run _ap start
+  [ "$status" -eq 0 ]
+  [[ "$output" == *started* ]]; [[ "$output" == *"no session record to bind to"* ]]
+}
+
+@test "the switch refusal names the real state when the bound run is already off" {
+  bash "$SESS" autopilot-bind acme/there "$ROOT/there"
+  run bash "$REPOS" switch third
+  [ "$status" -eq 8 ]
+  [[ "$output" == "autopilot binding exists (autopilot off for acme/there); run /autopilot off first" ]]
 }
