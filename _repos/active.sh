@@ -117,10 +117,19 @@ function active-clear() {
   active-record ""
 }
 
-# active-differs-from-cwd <path> — 0 when <path> is not the repo of $PWD. A linked worktree of the same repo counts as the same
-# repo (same git common dir), so a session working in a worktree of its own active repo is "here".
+# active-origin-slug <repo> — lower-cased "owner/name" path of the clone's origin URL (host, user and a trailing .git dropped, so
+# an ssh alias and github.com name the same repo); empty when there is no origin.
+function active-origin-slug() {
+  local u; u="$(git -C "$1" remote get-url origin 2>/dev/null || true)"; u="${u%.git}"; u="${u%/}"
+  case "$u" in *://*) u="${u#*://}"; u="${u#*/}" ;; *:*) u="${u#*:}" ;; *) u="" ;; esac
+  printf '%s' "${u#/}" | tr '[:upper:]' '[:lower:]'
+}
+
+# active-differs-from-cwd <path> — 0 when <path> is not the repo of $PWD. The same repo counts as here: a linked worktree of it
+# (same git common dir) and another clone of it (same origin), so a session working in a worktree, an ephemeral clone or the
+# autopilot's dispatch clone of its own active repo is "here".
 function active-differs-from-cwd() {
-  local top want ca cb
+  local top want ca cb sa sb
   top="$(git -C "$PWD" rev-parse --show-toplevel 2>/dev/null || true)"
   top="$(CDPATH='' cd -P -- "$top" 2>/dev/null && pwd -P)" || top=""
   want="$(CDPATH='' cd -P -- "$1" 2>/dev/null && pwd -P)" || want="$1"
@@ -129,6 +138,8 @@ function active-differs-from-cwd() {
   ca="$(git -C "$top" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
   cb="$(git -C "$want" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
   [ -n "$ca" ] && [ "$ca" = "$cb" ] && return 1
+  sa="$(active-origin-slug "$top")"; sb="$(active-origin-slug "$want")"
+  [ -n "$sa" ] && [ "$sa" = "$sb" ] && return 1
   return 0
 }
 

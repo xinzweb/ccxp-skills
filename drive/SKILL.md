@@ -27,6 +27,8 @@ argument-hint: "[task-id]"
   (`/drive --auto-selected`) it auto-picks exactly like bare `/drive`. Only effect: Phase 0's skip rule does not
   apply (see Phase 0 below) — nothing else about Phase 1 onward changes.
 
+- `--no-active` (combinable) — do not look at the session's active repo; stay in this clone (`DRIVE_NO_ACTIVE=1` for a session). See "Active repo" under Phase 1's gates.
+
 - `--no-isolate` (combinable) — skip same-repo self-isolation (Phase 1) and work in the current clone; `DRIVE_NO_ISOLATE=1` does it for a whole session. Default is isolate-on. Implied by Solo-repo mode and by an already-isolated caller (`/autopilot` passes it). `/drive`'s own calls to `/task stage`, `/task claim` and `/land` pass `--no-isolate` (it already holds `$WORK` or opted out).
 
 **Gated tasks.**
@@ -68,7 +70,7 @@ Before picking new work, check if prior escalations have received replies:
 If no task ID given (auto-pick):
 
 1. **Run `/task sweep` first.** Auto-pick reads `queue.md`'s order via `/task next`, and `sweep` is the only workflow that keeps `queue.md` in sync with `dev/TODO/` (adds untracked files, strikes closed/parked entries, fixes stale blockers, re-orders on blocker violations). Skipping it risks picking a stale queue entry (a task already closed by another session) or missing blocker-ordering fixes that would have changed the #1 slot. Run it every auto-pick, not just periodically — it's idempotent and a no-op when nothing has drifted.
-2. Run `/task next` logic — read all `dev/TODO/*.md`, build dependency graph, score by readiness + priority + unblocks — through `TODO_QUEUE_DIR=. bash <skills-root>/todo/scripts/todo-next.sh --skip-gated` (pinned to this clone until `/drive` follows the active repo, T20261214-565295) so gated tasks are never the #1 pick and a dependant yields its first open leaf
+2. Run `/task next` logic — read all `dev/TODO/*.md`, build dependency graph, score by readiness + priority + unblocks — through `bash <skills-root>/todo/scripts/todo-next.sh --skip-gated` (it follows the session's active repo, read at its `origin/<default>`; `--no-active` runs pin it to this clone with `TODO_QUEUE_DIR=.`) so gated tasks are never the #1 pick and a dependant yields its first open leaf
 3. Select the #1 recommendation
 4. Flip the task file's Status `Open` → `Design` (in-place). **Peer mode is on by default** (disable with `CCXP_PEER_MODE=0`), so cross-session collisions ARE possible (ccxp + interactive sessions run as parallel peers) — see the peer-mode claim block in "Claim PR" below before picking. (With `CCXP_PEER_MODE=0`, the old one-session-per-clone assumption applies — no separate claim registry, no collisions to detect.)
 5. Report the pick to the user: task ID, title, current status, what "done" looks like.
@@ -87,8 +89,10 @@ A task's claim, journal, and file all live in ONE repo; working it from a *diffe
 
 ```bash
 bash <skills-root>/drive/scripts/preflight.sh <task-id|-> [--auto-selected]
-# verdict=<v> phase0=<run|skip> detail=<text>
+# verdict=<v> phase0=<run|skip> [repo=<path>] detail=<text>
 ```
+
+**Active repo (T20261214-565295).** The id is looked up in the repo the session acts on (`/repo switch`, `/autopilot on`; `_repos/active.sh active-resolve`, the session's own record) when that is another repo than this clone: `preflight.sh` reads its `origin/<default>` snapshot, never its working tree, and runs the claim and freeze gates on that task file. A `go` then carries `repo=<path>` before `detail=`: the work happens in a **fresh clone** of that repo, the Phase 1.5 route (below), never in the active clone's working tree (it may be another live session's). A bare `-` also says `repo=` when the active repo is another one. An id found only in this clone, no record, or a clone or worktree of the session's own repo (same git dir or same origin) gives the plain `go` as before; an id closed in the active repo gives `closed` (13). `--no-active` (or `DRIVE_NO_ACTIVE=1`) skips the lookup. `/autopilot`'s dispatch clone is a clone of the session's repo, so it counts as here and needs no flag.
 
 | Exit | `verdict=` | Meaning (gate order: clone-locality, claim, lint-frozen) | Do |
 |---|---|---|---|
@@ -102,6 +106,7 @@ bash <skills-root>/drive/scripts/preflight.sh <task-id|-> [--auto-selected]
 
 `go` with `CCXP_PEER_MODE=0` skips the claim gate (no registry). Bare `/drive` (`-`) is always `go`: `/task next` only surfaces free, unfrozen tasks of this clone. Deciding what to do about a verdict stays with you.
 
+- **`go` with `repo=<path>`** — the task lives in the session's active repo, not here. Take the Phase 1.5 route for it: read that repo's own `CLAUDE.md` and `dev/guidelines.md` first (its rules win), then `git clone` it fresh into `/tmp/T<id>-<slug>-hub` (literal path, explicit `rm -rf` at close, same as Phase 1.5's target clone; `bash <skills-root>/_repos/active.sh work-root <id> <slug>` gives an own worktree of it instead), and run claim, design, implementation, PR, `/address-pr` and the journal-move from that clone as absolute paths (preflight run there reports no `repo=`, it is the same repo). `/task sweep`, `/task top` and the claim PR then happen in that clone too. Never `cd` into the active clone itself.
 - **`cross-repo`** — the task's real hub is a *different* repo (its `owner/repo` slug is in `detail`). This is the same situation Phase 1.5 handles for a declared `Target repo:` — treat it identically: **clone that repo fresh** into an ephemeral path (`/tmp/T<id>-<slug>-hub`, same literal-path, explicit-`rm -rf`-at-close pattern as Phase 1.5's target clone) and do all remaining work — claim, design, implementation (when it lands in the same repo — the common case), journal-move — from that clone. **Never `cd` into an existing local clone the guard's diagnostic line points at**, yours or anyone else's. A clone already checked out locally may be another live session's (interactive or the `/ccxp` cron's) working tree, mid-operation — that's exactly the collision the maintainer's "we work on our own clones, and if we need to across repo, we create a new clone" decision rules out. If the task *also* declares a separate `Target repo:` different from its own hub, that repo gets its own further Phase 1.5 clone as usual — the guard's ephemeral clone only replaces where the *hub* work happens, not Phase 1.5's target-repo logic.
 - **`DRIVE_STRICT_CLONE=1`** — cross-repo becomes `refused` (14): abort (for unattended ccxp loops that must never pick a task they can't fully own from their own clone).
 

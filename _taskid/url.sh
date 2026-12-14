@@ -11,6 +11,9 @@
 # a link must never 404. (Both lookups previously read the committed
 # .github/task-issue-map.json sidecar, retired in T20260610-023106.)
 #
+# --repo <path|active> (CLI) or TASKID_REPO (sourced) names another repo's clone instead of the cwd repo
+# (T20261214-565295): the file lookup and the slug read that clone; `active` is the repo this session acts on
+# (_repos/active.sh active-resolve). The default stays the cwd repo, because callers that `cd` into a repo rely on it.
 # Runs in the cwd of the repo that owns the task files (e.g. the
 # build-pipeline-repo clone). Repo slug is derived from `origin`, so the
 # helper is repo-agnostic.
@@ -54,10 +57,41 @@ function taskid-gh() {
   fi
 }
 
-# Derive "owner/repo" from the origin remote of the cwd repo.
+# taskid-repo-prefix — "" for the cwd repo, else "<TASKID_REPO>/" (paths stay relative for the cwd repo, as they always were).
+function taskid-repo-prefix() {
+  case "${TASKID_REPO:-}" in ""|.) return 0 ;; *) printf '%s/' "${TASKID_REPO%/}" ;; esac
+}
+
+# taskid-repo-arg <value> — set TASKID_REPO from a `--repo` value; `active` asks the session's repo resolver.
+function taskid-repo-arg() {
+  local v="${1:-}"
+  if [ "$v" = active ]; then
+    # shellcheck source=/dev/null
+    source "$_TASKID_URL_DIR/../_repos/active.sh" 2>/dev/null || { echo "taskid: cannot resolve the active repo" >&2; return 1; }
+    v="$(active-resolve 2>/dev/null)" || v=""
+    [ -n "$v" ] || v="."
+  fi
+  [ -n "$v" ] || { echo "taskid: --repo needs a path or 'active'" >&2; return 2; }
+  [ "$v" = . ] || [ -d "$v" ] || { echo "taskid: no such repo folder: $v" >&2; return 2; }
+  TASKID_REPO="$v"
+}
+
+# taskid-strip-repo "$@" — consume a leading/trailing `--repo <v>` / `--repo=<v>`; the rest lands in TASKID_REST.
+function taskid-strip-repo() {
+  TASKID_REST=()
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --repo) [ $# -ge 2 ] || { echo "taskid: --repo needs a value" >&2; return 2; }; taskid-repo-arg "$2" || return $?; shift 2 ;;
+      --repo=*) taskid-repo-arg "${1#--repo=}" || return $?; shift ;;
+      *) TASKID_REST+=("$1"); shift ;;
+    esac
+  done
+}
+
+# Derive "owner/repo" from the origin remote of the cwd repo (or of TASKID_REPO).
 function taskid-repo-slug() {
   local url
-  url="$(git remote get-url origin 2>/dev/null)" || return 1
+  url="$(git -C "${TASKID_REPO:-.}" remote get-url origin 2>/dev/null)" || return 1
   url="${url%.git}"          # strip trailing .git
   url="${url#*github.com[:/]}"  # strip scheme/host/user up through github.com[:/]
   [ -n "$url" ] || return 1
@@ -68,12 +102,13 @@ function taskid-repo-slug() {
 # Precedence TODO > PARKING > JOURNAL (mirrors find_task_file in the
 # sync-tasks script) for the abnormal case of a file present in more than one.
 function taskid-path() {
-  local id="${1:-}" d hit
+  local id="${1:-}" d hit pre
   [ -n "$id" ] || return 1
+  pre="$(taskid-repo-prefix)"
   # find, not a shell glob: portable across bash and zsh callers (no compgen,
   # no nullglob mutation, no zsh no-matches-found abort).
   for d in dev/TODO dev/PARKING dev/JOURNAL; do
-    hit="$(find "$d" -maxdepth 1 -name "*${id}*.md" 2>/dev/null | sort | head -n1)"
+    hit="$(find "$pre$d" -maxdepth 1 -name "*${id}*.md" 2>/dev/null | sort | head -n1)"
     if [ -n "$hit" ]; then
       printf '%s\n' "$hit"
       return 0
@@ -116,7 +151,7 @@ function taskid-url() {
       return 0
     fi
   elif task_file="$(taskid-path "$id")"; then
-    printf 'https://github.com/%s/blob/%s/%s\n' "$slug" "$TASKID_URL_BRANCH" "$task_file"
+    printf 'https://github.com/%s/blob/%s/%s\n' "$slug" "$TASKID_URL_BRANCH" "${task_file#"$(taskid-repo-prefix)"}"
     return 0
   fi
 
@@ -152,10 +187,12 @@ function taskid-mdlink() {
 
 # CLI dispatch (skipped when sourced).
 if [ "${BASH_SOURCE[0]}" = "${0}" ]; then
+  taskid-strip-repo "$@" || exit $?
+  set -- ${TASKID_REST[@]+"${TASKID_REST[@]}"}
   case "${1:-}" in
     --slack) shift; taskid-slacklink "$@" ;;
     --mdlink) shift; taskid-mdlink "$@" ;;
-    -h|--help) sed -n '2,28p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' ;;
+    -h|--help) sed -n '2,32p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' ;;
     *) taskid-url "$@" ;;
   esac
 fi

@@ -250,3 +250,16 @@ STUB
   run grep -c '\.claude/skills/_gh' "$REPO_ROOT/_taskid/url.sh"
   [ "$status" -ne 0 ]
 }
+
+@test "--repo <path> builds the URL from that clone's origin and task file (T20261214-565295)" {
+  other="$BATS_TEST_TMPDIR/other-repo"
+  mkdir -p "$other/dev/TODO"
+  git -C "$other" init -q .
+  git -C "$other" remote add origin https://github.com/acme/other.git
+  touch "$other/dev/TODO/T20260101-000060-thing.md"
+  run bash "$REPO_ROOT/_taskid/url.sh" --repo "$other" T20260101-000060
+  [ "$status" -eq 0 ]
+  [ "$output" = "https://github.com/acme/other/blob/main/dev/TODO/T20260101-000060-thing.md" ]
+  run bash "$REPO_ROOT/_taskid/url.sh" --mdlink --repo="$other" T20260101-000060 --blob
+  [[ "$output" == *"acme/other/blob/main/dev/TODO/T20260101-000060-thing.md"* ]]
+}

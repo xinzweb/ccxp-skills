@@ -1,7 +1,6 @@
 ---
 status: In Progress
 estimation: 1
-depends_on: [T20261214-100864]
 source: Split of T20261213-371253 at drive time (phase 3); owner decision d100000031
 description: /drive picks and works tasks in the active repo from a fresh clone or worktree of it; taskid helpers take the repo
 related: T20261213-371253
@@ -57,14 +56,14 @@ scheduled: 2026-12-14
 | `drive/scripts/preflight.sh` | whole | verdict gate |
 | `_taskid/in-this-repo.sh`, `_taskid/url.sh` | whole | repo-aware lookups |
 | `dev/guidelines.md` | `96-104` | Multi-repo rule text |
-| `tests/in_this_repo.bats`, `tests/taskid_in_this_repo.bats`, drive preflight tests | n/a | tests |
+| `tests/drive_active.bats`, `tests/taskid_in_this_repo.bats`, `tests/taskid_url.bats`, `tests/repos.bats` | n/a | tests |
 
 ## Test plan
 
-- [ ] Preflight with an active repo other than the cwd finds the task there and says where the work happens.
-- [ ] `in-this-repo.sh`/`url.sh --repo` and default-to-active cases.
-- [ ] A doc guard: `drive/SKILL.md` names the active-repo route and the fresh-clone default; `repo/SKILL.md` no longer lists `/drive` as cwd-only.
-- [ ] Nothing writes in the active clone's live working tree (fixture with a dirty active clone).
+- [x] Preflight with an active repo other than the cwd finds the task there and says where the work happens (`tests/drive_active.bats`: go with `repo=`, bare `-`, closed, `--no-active`, no record).
+- [x] `in-this-repo.sh`/`url.sh --repo` and `--repo active` (`tests/taskid_in_this_repo.bats`, `tests/taskid_url.bats`).
+- [x] A doc guard: `drive/SKILL.md` names the active-repo route and the fresh-clone default; `repo/SKILL.md` no longer lists `/drive` as cwd-only (`tests/repos.bats`, `tests/drive_active.bats`).
+- [x] Nothing writes in the active clone's live working tree (dirty-clone fixture in `tests/drive_active.bats`).
 
 ## Done criteria
 

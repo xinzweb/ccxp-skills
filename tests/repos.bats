@@ -596,3 +596,13 @@ gate_setup() {
   done
   grep -q 'active.sh resolve' "$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
 }
+
+@test "docs (T20261214-565295): /drive follows the session's repo; no cwd-only list is left" {
+  grep -q 'preflight.sh' "$REPO_ROOT/repo/SKILL.md"
+  grep -q 'go repo=<path>' "$REPO_ROOT/repo/SKILL.md"
+  grep -q '/drive. since T20261214-565295' "$REPO_ROOT/_repos/README.md"
+  ! grep -q 'Partly planned' "$REPO_ROOT/glossary.md"
+  ! grep -q 'cwd-only rule' "$REPO_ROOT/glossary.md" "$REPO_ROOT/repo/SKILL.md"
+  grep -q 'repo=<path>' "$REPO_ROOT/drive/SKILL.md"
+  grep -q 'never in the active clone' "$REPO_ROOT/drive/SKILL.md" || grep -q "Never \`cd\` into the active clone" "$REPO_ROOT/drive/SKILL.md"
+}

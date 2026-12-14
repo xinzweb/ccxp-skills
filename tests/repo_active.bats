@@ -398,6 +398,7 @@ with_origin() {
   [ ! -e "$CCXP_SNAPSHOT_DIR/old-snap" ]
 }
 
-@test "/drive's auto-pick is pinned to its own clone until it follows the active repo" {
-  grep -q 'TODO_QUEUE_DIR=. bash <skills-root>/todo/scripts/todo-next.sh --skip-gated' "$REPO_ROOT/drive/SKILL.md"
+@test "/drive's auto-pick follows the session's repo and --no-active pins it to the clone" {
+  grep -q 'it follows the session.s active repo' "$REPO_ROOT/drive/SKILL.md"
+  grep -q 'TODO_QUEUE_DIR=.' "$REPO_ROOT/drive/SKILL.md"
 }
