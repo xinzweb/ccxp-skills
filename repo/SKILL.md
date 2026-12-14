@@ -12,7 +12,7 @@ All deterministic parts are in `<skills-root>/repo/scripts/repo.sh` (over the `_
 
 ## Argument
 
-- `switch <name>`: resolve a repo by name, `owner/name` or alias and set the **working repo** pointer. The working directory does not change and the user types nothing. A name that is not registered triggers one scan (remembered roots plus the parent folder of the current repo) and one retry before "no match".
+- `switch <name>`: a **soft switch**: resolve a repo by name, `owner/name` or alias and set the **working repo** pointer. Only a repo with this session's `CLAUDE_CONFIG_DIR` and GitHub account is accepted (gate below). The working directory does not change. A name that is not registered triggers one scan (remembered roots plus the parent folder of the current repo) and one retry before "no match".
 - `switch -`, `switch --reset`, `switch --clear` or `switch` (no target): reset the pointer, lookups use the current repo again.
 - `active`: show the pointer.
 - `scan [path]`: find repos and write the registry. No path: the siblings of the current repo plus every remembered root. Flags: `--depth N`, `--all` (display only), `--roots a:b` (one call).
@@ -26,10 +26,22 @@ The pointer is one absolute path in `<profile dir>/state/ccxp-active-repo` (mode
 1. Run `bash <skills-root>/repo/scripts/repo.sh switch <name>` (quote a name with spaces). Matching is case-insensitive over name, `owner/name` and aliases; the first tier with a hit wins (exact, unique prefix, unique substring, subsequence) and is never widened.
 2. Exit 0: show the one-line output as is (`working repo: <slug> (<path>)`). Do not run `cd`, `/cd` or `git checkout`, and do not tell the user to. Say that the working directory is unchanged and that lookups now read that clone: the HUD queue cell, `/task list` and `/task next`, `/task stage`, `/task top` and `/task bottom` as dry runs, and the dispatcher's repo-state lookups.
 3. Mutating work (`/drive`, `/task stage`, `/task top`, `/task bottom`, `/task sweep`, `/autopilot`) still acts on the repo of the session cwd, never on the pointer. `/task stage`, `/task top` and `/task bottom` only preview (`--dry-run`) against the pointer; a real run always acts on the cwd repo. For another repo's queue use a fresh clone (`/drive` Phase 1.5) or `--repo <path>`.
+3a. Exit 7 (soft switch refused): another `CLAUDE_CONFIG_DIR` or GitHub account, or a check says `unknown`. Nothing was written.
+   - Show the message as is. It ends with `cd <path> && ccx --anchor <anchor>`, which the owner runs in a new tmux window (a **hard switch**; no `/repo open` yet).
+   - Never retry, never `cd`, never launch it for them.
 4. Exit 3 (ambiguous): the output lists candidates as `path`, `name`, `slug`, `branch tasks`. Ask with `AskUserQuestion` (at most 4 candidates plus Other), then re-run `switch` with the chosen absolute path.
 5. Exit 4 (no match even after the automatic scan): say so and suggest `/repo scan <path>` for a folder outside the remembered roots. Exit 5 (path not in the registry): suggest `/repo scan`. Exit 6: the registry file is malformed; show the message, do not rewrite the file. Never guess a repo.
 6. If the output says "Already in <path>", the target is the cwd repo: the pointer was cleared (it is the default); stop.
 7. `switch` with no target, `-`, `--reset` or `--clear`, resets the pointer. A pointer whose folder is gone is ignored with a note; every reader then falls back to the cwd repo.
+
+## Soft switch gate
+
+- `switch` into any repo but the cwd repo runs two read-only checks (no network), each printing `same|other|unknown`:
+  - `agent-pairing/scripts/repo-profile.sh <path>` compares `CLAUDE_CONFIG_DIR`.
+  - `agent-pairing/scripts/repo-account.sh <path>` compares `GH_CONFIG_DIR` (one gh config dir per account; rule in `_repos/gh-config.sh`).
+- Only same + same switches. Anything else exits 7 with `soft switch refused: <name> uses a different CLAUDE_CONFIG_DIR or GitHub account (profile: <x>, gh account: <y>); open it yourself: cd <path> && ccx --anchor <anchor>`.
+- `<anchor>` is the repo folder name lowercased, characters outside `[a-z0-9-]` turned into `-`, at most 32 (the `ccx --anchor` name rule, `setup-ccx`). Different gh directories may still be one login; that is refused too (safe side). No member-repo or `dev/HUB.md` check exists.
+- The cwd repo, `-`, `--clear`, `--reset` and a bare `switch` cross nothing and always work. Tests override the checks with `CCXP_REPO_PROFILE_SH` and `CCXP_REPO_ACCOUNT_SH`.
 
 ## Workflow: `active`
 
@@ -55,5 +67,5 @@ Run `bash <skills-root>/repo/scripts/repo.sh active` and show the output (`Activ
 - Consumers: `_repos/active.sh` (`active-get`, `active-queue-dir`) is the one reader; `todo-list.sh`, `todo-next.sh` (interactive use only: `--skip-gated`, `--check`, `--ids`, `--tier` and `--exclude`, which `/drive` and `/autopilot` use, ignore it), `queue-op.sh` dry runs, `hud-data.sh` (identity and queue cells, tagged `active_repo`) and the ccxp-agent dispatcher ("Repo context per job", "Repo freshness").
 - Read-only toward every repo: the scripts only read, and you must not run `cd`, `git checkout`, `git fetch` or any claim in another repo.
 - Mutating work in a repo other than the one this session started in is never done in-session. Use a fresh clone or a detached job (`/drive` Phase 1.5).
-- Every repo is assumed to belong to the same org and GitHub account as the current one; nothing here probes or switches accounts.
+- `switch` only moves within this session's `CLAUDE_CONFIG_DIR` and GitHub account (the gate above); it never switches accounts or profiles itself.
 - With a valid pointer the HUD's repo identity cells (name and slug, branch, worktree, dirty mark, behind/ahead, task) and its queue cell show the pointed clone, marked `⇄` (`(switched)` when wide); autopilot, ledger, CI and trend stay with the session's clone, and a stale or cleared pointer means the cwd clone. The cells read the active clone's `origin/<default>` and keep the existing rate-limited detached `git fetch origin <default>` (they write only inside `.git`, as for the cwd repo); it never touches the working tree.

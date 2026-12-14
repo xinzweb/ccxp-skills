@@ -10,6 +10,7 @@
 #   repos.sh paths
 #   repos.sh resolve [query] [--any]    (exit 0 one | 2 usage | 3 ambiguous | 4 none | 5 refused | 6 malformed)
 #   repos.sh switch [<query>|--clear|--reset|-]   set (or clear) the working-repo pointer; never changes directory
+#                                       (soft switch: same CLAUDE_CONFIG_DIR and GitHub account only, else exit 7)
 #   repos.sh active                     show the pointer
 #
 # Files (both honour CLAUDE_CONFIG_DIR, default ~/.claude):
@@ -557,7 +558,8 @@ function repos-paths() {
 # clone (T20261209-117117). It never changes directory and never touches the
 # repo: the only write is the pointer file (_repos/active.sh). No query or
 # --clear (aliases: --reset, -) resets to the cwd repo; naming the cwd repo also
-# resets (it is the default). Output is one line: "working repo: <slug> (<path>)".
+# resets (it is the default). A soft switch (T20261214-664125) is allowed only into a repo with the same
+# CLAUDE_CONFIG_DIR and GitHub account; otherwise exit 7, nothing written. Output is one line: "working repo: <slug> (<path>)".
 # A name that matches nothing triggers one scan (remembered roots plus the parent
 # folder of the current repo) and one retry before "no match" is reported.
 function repos-switch() {
@@ -595,9 +597,37 @@ function repos-switch() {
     printf 'Already in %s; the active repo pointer is cleared (lookups use this repo).\n' "$path"
     return 0
   fi
-  active-set "$path" || return $?
   slug="$(repos-slug "$path")"
+  repos-soft-switch-gate "$path" "${slug:-$(basename "$path")}" || return $?
+  active-set "$path" || return $?
   printf 'working repo: %s (%s)\n' "${slug:-$(basename "$path")}" "$path"
+}
+
+# repos-anchor-name <folder> — the `ccx --anchor` name of a repo folder: lowercase, characters outside [a-z0-9-] turned
+# into "-", leading "-" dropped, at most 32 (the rule of session_bus_slug in _session/session.sh and the setup-ccx skill).
+function repos-anchor-name() {
+  local s
+  s="$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | sed -e 's/[^a-z0-9-]/-/g' -e 's/^-*//' | cut -c1-32)"
+  printf '%s' "${s:-repo}"
+}
+
+# repos-soft-switch-gate <path> <name> — a soft switch stays inside one CLAUDE_CONFIG_DIR and one GitHub account
+# (T20261214-664125, d100000033). Anything but same+same is refused with exit 7 and nothing written; the message
+# prints the command that opens the repo in a new session. CCXP_REPO_PROFILE_SH / CCXP_REPO_ACCOUNT_SH override the
+# two checks (tests). A check that is missing or fails to print counts as unknown.
+function repos-soft-switch-gate() {
+  local path="$1" name="$2" here prof acct pv av
+  here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  prof="${CCXP_REPO_PROFILE_SH:-$here/../agent-pairing/scripts/repo-profile.sh}"
+  acct="${CCXP_REPO_ACCOUNT_SH:-$here/../agent-pairing/scripts/repo-account.sh}"
+  pv="$(bash "$prof" "$path" 2>/dev/null | awk 'NR==1{print $1}' || true)"
+  av="$(bash "$acct" "$path" 2>/dev/null | awk 'NR==1{print $1}' || true)"
+  case "$pv" in same|other|unknown) ;; *) pv=unknown ;; esac
+  case "$av" in same|other|unknown) ;; *) av=unknown ;; esac
+  if [ "$pv" = same ] && [ "$av" = same ]; then return 0; fi
+  printf 'soft switch refused: %s uses a different CLAUDE_CONFIG_DIR or GitHub account (profile: %s, gh account: %s); open it yourself: cd %s && ccx --anchor %s\n' \
+    "$name" "$pv" "$av" "$path" "$(repos-anchor-name "$(basename "$path")")" >&2
+  return 7
 }
 
 # repos-active — show the pointer (bare /repo also ends its list with it).

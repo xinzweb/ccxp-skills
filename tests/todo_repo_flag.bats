@@ -29,6 +29,7 @@ setup() {
   mkdir -p "$ROOT"
   export CLAUDE_CONFIG_DIR="$BATS_TEST_TMPDIR/cfg"
   export CCXP_ACTIVE_REPO_FILE="$BATS_TEST_TMPDIR/active"
+  soft_switch_allow_all
   unset CCXP_REPO TODO_QUEUE_DIR
   mkrepo "$ROOT/here" "$A"
   mkrepo "$ROOT/other-repo" "$B"

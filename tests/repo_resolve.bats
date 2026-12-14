@@ -11,6 +11,7 @@ setup() {
   ROOT="$(cd "$BATS_TEST_TMPDIR" && pwd -P)/ws"
   mkdir -p "$ROOT"
   export CLAUDE_CONFIG_DIR="$BATS_TEST_TMPDIR/cfg"
+  soft_switch_allow_all
   unset CCXP_REPO
   REG="$CLAUDE_CONFIG_DIR/ccxp-repos.json"
 }

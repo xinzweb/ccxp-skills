@@ -25,6 +25,7 @@ setup() {
   mkdir -p "$ROOT"
   export CLAUDE_CONFIG_DIR="$BATS_TEST_TMPDIR/cfg"
   unset CCXP_REPO CCXP_PROFILE_DIR TODO_QUEUE_DIR CCXP_ACTIVE_REPO_FILE
+  soft_switch_allow_all
   PTR="$CLAUDE_CONFIG_DIR/state/ccxp-active-repo"
   mkrepo "$ROOT/here" T20260101-000001 "Task here" here
   mkrepo "$ROOT/there" T20260101-000002 "Task there" there
