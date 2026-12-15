@@ -69,15 +69,19 @@ re-drift-keys() {
 
 # Stop this refresh's op and nothing else; never `kill 0`, which signals the
 # whole process group. A signal can land after op is forked and before _RE_PID is
-# recorded: $! already names it then. _RE_BANG is $! from before the refresh, so
-# a sourcing caller's own job is left alone. (bash 3.2 fails on an unset $!.)
+# recorded: $! already names it then. _RE_BANG is $! from before the fork (find's
+# process substitution sets it), so before op exists nothing is signalled.
+# (bash 3.2 fails on an unset $!.) SIGKILL, then wait: a just-forked child can lose
+# a TERM, and op must not write after the cleanup that follows.
 re-stop-op() {
   local pid="${_RE_PID:-}" bang
   if [ -z "$pid" ]; then
     bang="$(set +u; echo "$!")"
     [ "$bang" = "${_RE_BANG:-}" ] || pid="$bang"
   fi
-  [ -z "$pid" ] || kill "$pid" 2>/dev/null || true
+  [ -n "$pid" ] || return 0
+  kill -KILL "$pid" 2>/dev/null || true
+  wait "$pid" 2>/dev/null || true
 }
 
 # Run `op inject` with a bounded wait. Returns 124 on timeout.

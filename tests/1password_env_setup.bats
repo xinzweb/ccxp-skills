@@ -333,9 +333,10 @@ _no_temp_files() {
 # sent earlier can catch op half started: it outlives a SIGKILL, then runs the
 # stub that replaced it and writes new temp files (T20261214-235304).
 # Sets REFRESH_PID and OP_PID. fd 3 is closed so a survivor cannot hold bats.
+# $1: an optional line the op stub runs first.
 _start_hanging_refresh() {
   local pidfile="$BATS_TEST_TMPDIR/op.pid" i
-  printf '#!/usr/bin/env bash\necho $$ >"%s"\nexec sleep 30\n' "$pidfile" >"$STUB_BIN/op"
+  printf '#!/usr/bin/env bash\n%s\necho $$ >"%s"\nexec sleep 30\n' "${1:-:}" "$pidfile" >"$STUB_BIN/op"
   chmod +x "$STUB_BIN/op"
   env PATH="$STUB_BIN" REFRESH_ENV_OP_TIMEOUT=30 bash -c "source '$REFRESH'; refresh-env '$REPO'" >/dev/null 2>&1 3>&- &
   REFRESH_PID=$!
@@ -615,8 +616,11 @@ EOF
 @test "refresh-env killed mid-refresh removes temp files and the lock" {
   _re_setup
   _start_hanging_refresh
+  local rc=0
   kill -TERM "$REFRESH_PID"
-  wait "$REFRESH_PID" 2>/dev/null || true
+  wait "$REFRESH_PID" 2>/dev/null || rc=$?
+  [ "$rc" -eq 75 ]
+  if kill -0 "$OP_PID" 2>/dev/null; then false; fi   # op went with it
   [ ! -d "$REPO/.env.refresh.lock" ]
   _no_temp_files
 }
@@ -624,6 +628,7 @@ EOF
 # Run refresh-env and send it TERM from inside, right before the first command
 # that starts with $1. It runs in its own process group, with a bystander (the
 # wrapper) and a background job of the caller: a `kill 0` cannot reach bats.
+# $2: the shell that runs refresh-env (default: bash).
 _term_before() {
   local d="$BATS_TEST_TMPDIR/term"
   mkdir -p "$d"
@@ -634,7 +639,8 @@ source "$1"
 d=$3 at=$4
 sleep 30 >/dev/null 2>&1 3>&- &
 echo $! >"$d/own"
-trap 'case "$BASH_COMMAND" in "$at"*) trap - DEBUG; : >"$d/hit"; kill -TERM "$$" ;; esac' DEBUG
+kill() { printf '%s\n' "$*" >>"$d/kills"; builtin kill "$@"; }   # records what refresh-env signals
+trap 'case "$BASH_COMMAND" in "$at"*) trap - DEBUG; : >"$d/hit"; builtin kill -TERM "$$" ;; esac' DEBUG
 refresh-env "$2"
 INNER
   cat >"$d/wrapper.sh" <<'WRAPPER'
@@ -642,10 +648,10 @@ kill -0 -- -$$ || exit 9   # not a group leader: stop before anything is signall
 echo $$ >"$3/pgid"
 trap ': >"$d/signalled"' TERM
 d=$3
-bash "$d/inner.sh" "$@"
+"$SH_UNDER_TEST" "$d/inner.sh" "$@"
 echo "rc=$?"
 WRAPPER
-  run env PATH="$STUB_BIN" REFRESH_ENV_OP_TIMEOUT=30 \
+  run env PATH="$STUB_BIN" REFRESH_ENV_OP_TIMEOUT=30 SH_UNDER_TEST="${2:-bash}" \
     perl -e 'setpgrp(0,0); exec @ARGV' bash "$d/wrapper.sh" "$REFRESH" "$REPO" "$d" "$1"
 }
 
@@ -670,12 +676,35 @@ _assert_only_refresh_stopped() {
   _re_setup
   _term_before 're-run-op "'
   _assert_only_refresh_stopped
+  [ ! -e "$BATS_TEST_TMPDIR/term/kills" ]   # there is no op yet: nothing is signalled
 }
 
 @test "refresh-env TERM before op's PID is recorded still stops that op, and nothing else" {
   _re_setup
   _term_before '_RE_PID=$pid'
   _assert_only_refresh_stopped
+}
+
+# /bin/bash is 3.2 on macOS, which differs on $! and on traps in a new child.
+@test "refresh-env TERM before op's PID is recorded also works under /bin/bash" {
+  _re_setup
+  _term_before '_RE_PID=$pid' /bin/bash
+  _assert_only_refresh_stopped
+}
+
+# A TERM that reaches a just-forked op can be lost (the child still has the
+# shell's trap), so op is stood in for by one that ignores TERM.
+@test "refresh-env TERM ends op even when the TERM does not" {
+  _re_setup
+  _start_hanging_refresh "trap '' TERM"
+  local rc=0 start=$SECONDS
+  kill -TERM "$REFRESH_PID"
+  wait "$REFRESH_PID" 2>/dev/null || rc=$?
+  [ $((SECONDS - start)) -lt 20 ]   # the trap did not sit out op's 30 s
+  if kill -0 "$OP_PID" 2>/dev/null; then kill -KILL "$OP_PID"; false; fi
+  [ "$rc" -eq 75 ]
+  [ ! -d "$REPO/.env.refresh.lock" ]
+  _no_temp_files
 }
 
 @test "refresh-env success leaves no .env.tmp.* or .env.err.* behind" {
