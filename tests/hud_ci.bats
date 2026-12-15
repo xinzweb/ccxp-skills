@@ -248,7 +248,7 @@ _eta_of() { # $1 = JSON array for gh, $2 = ci config; prints .ci as JSON
 
 @test "eta: no history at all (a lone running run) has no eta key" {
   run _eta_of "[$(_running schedule 2026-10-26T03:00:00Z)]"
-  [ "$(jq -c . <<<"$output" | jq -r 'keys | join(",")')" = "at,state" ]
+  [ "$(jq -c . <<<"$output" | jq -r 'keys | join(",")')" = "at,repo,state" ]
 }
 
 @test "eta: same event is preferred when it has >= 3 runs, else any event is used" {
