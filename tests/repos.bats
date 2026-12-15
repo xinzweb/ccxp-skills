@@ -468,7 +468,7 @@ gate_setup() {
   cd "$ROOT/here"
   # the bus clause reads other profiles' bus configs and the registry: keep the developer's own out
   export HOME="$BATS_TEST_TMPDIR/home" CCXP_BUS_ROOT="$BATS_TEST_TMPDIR/busroot"
-  unset CCXP_BUS_NAME CCXP_BUS_PROFILE_DIRS
+  unset CCXP_BUS_NAME CCXP_BUS_PROFILE_DIRS CCXP_BUS_AUTO
 }
 
 @test "soft switch matrix: only profile same + account same switches" {
@@ -557,6 +557,18 @@ no_bus_clause() {
   mkdir -p "$ROOT/.claude-lab/ccxp-bus"
   printf '{"name":"work"}' >"$ROOT/.claude-lab/ccxp-bus/config.json"
   no_bus_clause "$ROOT/.claude-work"
+}
+
+@test "refusal with CCXP_BUS_AUTO=0 names an address only for an owner-made bus config" {
+  gate_setup
+  export CCXP_BUS_AUTO=0
+  no_bus_clause "$ROOT/.claude-work"
+  mkdir -p "$ROOT/.claude-lab/ccxp-bus"
+  printf '{"name":"labbench","auto":true}' >"$ROOT/.claude-lab/ccxp-bus/config.json"
+  no_bus_clause "$ROOT/.claude-lab"
+  printf '{"name":"labbench"}' >"$ROOT/.claude-lab/ccxp-bus/config.json"
+  CCXP_REPO_PROFILE_SH="$(profile_stub other "$ROOT/.claude-lab")" CCXP_REPO_ACCOUNT_SH="$(gate_stub a same)" run bash "$REPOS" switch Other
+  [[ "$output" == *"reachable on the bus as labbench/"* ]]
 }
 
 @test "refusal leaves the bus clause out when the target profile turned the bus off" {
