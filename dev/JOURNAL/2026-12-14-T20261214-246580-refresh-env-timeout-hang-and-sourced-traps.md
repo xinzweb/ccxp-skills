@@ -1,13 +1,13 @@
 ---
-status: Design
+status: Done
 scheduled: 2026-12-14
 estimation: 1
 type: bug
 source: T20261214-837433 (review of PR 449, defects that predate it)
 related: [T20261214-837433, T20261107-939110]
 description: refresh-env can hang past its op timeout, and a sourced run loses the caller's traps
-claimed_by: cc1-9f320372:f4af0b02fba1849b
-claimed_role: interactive
+claimed_by:
+claimed_role:
 ---
 
 # T20261214-246580: refresh-env timeout can hang, and a sourced run takes the caller's traps
@@ -80,29 +80,42 @@ Left as is:
 
 ## Test plan
 
-- [ ] An `op` that ignores TERM is ended at the timeout.
-- [ ] A TERM after `op` was reaped sends no SIGKILL.
-- [ ] A sourced refresh leaves the caller's traps unchanged.
-- [ ] A group INT, TERM or HUP mid-refresh runs a trapped caller's trap and keeps its shell (INT: 130; TERM, HUP: 75), under bash and `/bin/bash`.
-- [ ] A group INT ends an untrapped sourced caller by INT.
-- [ ] A caller that ignores INT gets 75 and keeps running.
-- [ ] A TERM to a sourced caller alone ends it by TERM; `op`, lock and temp files go.
-- [ ] A TERM to a `( refresh-env ) &` subshell, the top shell living, stops `op`.
-- [ ] A `refresh-env &` whose parent exits still completes.
-- [ ] A sourced refresh whose caller died never starts `op`.
-- [ ] The existing signal tests, moved to the direct run, still pass (`bats tests/1password_env_setup.bats`).
+- [x] An `op` that ignores TERM is ended at the timeout.
+- [x] A TERM after `op` was reaped sends no SIGKILL.
+- [x] A sourced refresh leaves the caller's traps unchanged.
+- [x] A group INT, TERM or HUP mid-refresh runs a trapped caller's trap and keeps its shell (INT: 130; TERM, HUP: 75), under bash and `/bin/bash`.
+- [x] A group INT ends an untrapped sourced caller by INT.
+- [x] A caller that ignores INT gets 75 and keeps running.
+- [x] A TERM to a sourced caller alone ends it by TERM; `op`, lock and temp files go.
+- [x] A TERM to a `( refresh-env ) &` subshell, the top shell living, stops `op`.
+- [x] A `refresh-env &` whose parent exits still completes.
+- [x] A sourced refresh whose caller died never starts `op`.
+- [x] The existing signal tests, moved to the direct run, still pass (`bats tests/1password_env_setup.bats`).
   - `_term_before` keeps its DEBUG trap by setting `_RE_DIRECT=1` after `source`.
 
 ## Done criteria
 
-- [ ] Timeout holds against a lost TERM: test "refresh-env ends an op that ignores TERM at the timeout".
-- [ ] No signal to a reaped `op`: test "refresh-env TERM after op was reaped signals nothing".
-- [ ] A sourced run keeps the caller's traps and shell: tests "sourced refresh-env ..." in `tests/1password_env_setup.bats`.
+- [x] Timeout holds against a lost TERM: test "refresh-env ends an op that ignores TERM at the timeout".
+- [x] No signal to a reaped `op`: test "refresh-env TERM after op was reaped signals nothing".
+- [x] A sourced run keeps the caller's traps and shell: tests "sourced refresh-env ..." in `tests/1password_env_setup.bats`.
 
-## Closed
+## Closed (2026-12-14)
 
-Written at close.
+- Shipped in PR #455 (`36c4aaf2`, `585c77cd`); claim PR #453, design PR #454.
+- Met: all three defects reproduced by a test and fixed. 68 tests in `tests/1password_env_setup.bats` pass; CI green on the four bats shards (Linux).
+- Added by the review of PR 455:
+  - the lock's PID is taken before `mkdir`, not between `mkdir` and the pid write;
+  - the traps read the directory from a variable, so its name is no longer evaluated as code on a signal.
+- Two limits of the design text above, settled at implementation:
+  - INT already ignored when the shell started cannot be trapped by bash at all, so it does not stop the refresh (as before);
+  - a direct run is told from a sourced one by `_RE_DIRECT`, set only when the file is executed.
+- An installed `<repo>/refresh-env` copy keeps the old code until the setup skill is re-run there.
+- Quality regression (file_loc): the script grew by the sourced-run handling (caller watch, INT re-raise) and their comments; no function got longer.
+- Follow-up: T20261214-395478 (a kill during the lock `mkdir` leaves a lock that is never broken; predates this task).
 
 ## Skills invoked
 
-Written at close.
+- TDD (`ccxp-skills:tdd`): no — code-class, the skill was not loaded; the tests were written first and seen failing on the old script
+- Verification (`ccxp-skills:verification-before-completion`): yes — Phase 3.6 and 7.0
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no — the causes were clear from the code and reproduced directly
+- Receiving code review (`superpowers:receiving-code-review`): no — the review findings were reproduced and fixed, none pushed back
