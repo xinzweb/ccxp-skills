@@ -1,10 +1,10 @@
 ---
-status: In Progress
+status: Open
 estimation: 1
 source: this conversation, 2026-10-21 (maintainer triage items k2 + k4, folded into one task)
 related: T20261020-231370, T20261020-242723, T20261012-280694, T20261016-278922
-claimed_by: cc1-9f320372:cfee2880697ef807
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-12-07
 ---
 
