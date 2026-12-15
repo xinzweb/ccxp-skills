@@ -60,7 +60,10 @@ Collect the rest over `START`..`END`. Do all reads in parallel:
     bash <skills-root>/retro/scripts/cron-utilization.sh "$CCXP_LOG_DIR" --since "$SINCE_ISO"
     ```
 
-    One line per `ccxp-YYYYMMDD.log` (or `.log.gz`) in the window: `<day> active=<N>min cost=$<X> tools=<N> stop=<reason> preflight=<fires>/<total>`. `active` sums the `DONE duration=` wall-times (actual model work); `cost` is the session's cumulative `total_cost_usd` (max per file — DONE lines repeat it cumulatively on `--continue` resumes). Exit 3 = log dir unreadable (same as "not reachable" above). PREFLIGHT counts are zero for pre-gate logs — report "n/a (pre-gate)" for those days rather than 0/0.
+    - One line per `ccxp-YYYYMMDD.log` (or `.log.gz`) in the window: `<day> active=<N>min cost=$<X> tools=<N> stop=<reason> preflight=<fires>/<total>`.
+    - `active` sums the `DONE duration=` wall-times (actual model work); `cost` is the session's cumulative `total_cost_usd` (max per file — DONE lines repeat it cumulatively on `--continue` resumes).
+    - PREFLIGHT counts are zero for pre-gate logs — report "n/a (pre-gate)" for those days rather than 0/0.
+    - Exit 3 = log dir unreadable (same as "not reachable" above).
 
 ### Phase 1b: Review memory
 
