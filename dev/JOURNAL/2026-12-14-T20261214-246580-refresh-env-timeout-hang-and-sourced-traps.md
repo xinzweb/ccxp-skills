@@ -110,7 +110,7 @@ Left as is:
   - INT already ignored when the shell started cannot be trapped by bash at all, so it does not stop the refresh (as before);
   - a direct run is told from a sourced one by `_RE_DIRECT`, set only when the file is executed.
 - An installed `<repo>/refresh-env` copy keeps the old code until the setup skill is re-run there.
-- Quality regression (file_loc): the script grew by the sourced-run handling (caller watch, INT re-raise) and their comments; no function got longer.
+- Quality regression (file_loc): the script grew by the sourced-run handling (caller watch, INT re-raise) and their comments; the longest function got shorter (46 to 39 lines).
 - Follow-up: T20261214-395478 (a kill during the lock `mkdir` leaves a lock that is never broken; predates this task).
 
 ## Skills invoked
