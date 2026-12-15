@@ -402,3 +402,20 @@ with_origin() {
   grep -q 'it follows the session.s active repo' "$REPO_ROOT/drive/SKILL.md"
   grep -q 'TODO_QUEUE_DIR=.' "$REPO_ROOT/drive/SKILL.md"
 }
+
+# T20261214-821921: CI stays with the session's clone, so its repository name must not follow the pointer.
+@test "HUD CI cell names the session's clone after a switch, while the repo cells describe the pointed one" {
+  command -v jq >/dev/null || skip "jq"
+  anchored_session
+  export HUD_CI_STATE_DIR="$BATS_TEST_TMPDIR/hud-ci" CCXP_HUD_CI_SYNC=1
+  mkdir -p "$BATS_TEST_TMPDIR/bin"
+  printf '#!/usr/bin/env bash\ncase "$1 $2" in "repo view") echo main ;; "run list") echo %s ;; esac\n' \
+    "'[{\"status\":\"completed\",\"conclusion\":\"success\",\"createdAt\":\"2026-10-26T03:00:00Z\"}]'" >"$BATS_TEST_TMPDIR/bin/gh"
+  chmod +x "$BATS_TEST_TMPDIR/bin/gh"
+  cd "$ROOT/here"
+  bash "$REPOS" switch there >/dev/null
+  out="$(printf '{"cwd":"%s","session_id":"s1","queue_source":"working-tree","ci":{"workflow":"w.yml"}}' "$ROOT/here" \
+    | PATH="$BATS_TEST_TMPDIR/bin:$PATH" bash "$REPO_ROOT/hud/scripts/hud-data.sh")"
+  [ "$(printf '%s' "$out" | jq -r '.repo')" = "there" ]
+  [ "$(printf '%s' "$out" | jq -r '.ci.repo')" = "here" ]
+}

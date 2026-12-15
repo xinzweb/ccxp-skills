@@ -1384,10 +1384,10 @@ function render(items: Item[]): Seg[] {
 }
 
 /**
- * The band: up to TWO rows. With `ci` configured (and an answer) the CI cell is alone on the TOP row; the
- * second row has the rest. Two modes: autopilot ON (AP, 24h, queue, ctx, jobs, last input) and OFF (repo,
+ * The band. With `ci` configured (and an answer) the CI cell is alone on the TOP row; then the main row; then the
+ * `DAY` and `WEEK` usage rows (`rate`) and the trend row. Two modes: autopilot ON (AP, 24h, queue, ctx, jobs, last input) and OFF (repo,
  * branch, task, jobs, queue, last input). The tier only picks how abbreviated each field starts; when the
- * row is still too wide the steps in STEPS shrink or drop fields. No `ci`: one row, as ever.
+ * row is still too wide the steps in STEPS shrink or drop fields.
  * Returns [] when there is nothing to show (the caller then yields to the engine).
  */
 export function bandRows(snap: Snapshot, cfg: HudConfig, columns: number, nowMs: number = Date.now()): Seg[][] {
