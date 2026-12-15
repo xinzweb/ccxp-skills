@@ -51,7 +51,7 @@ claimed_role: interactive
 
 ## Test plan
 
-- [ ] Unit (bats, fixture logs only): one day with several `DONE duration=` lines sums to rounded minutes; cost is the max of repeated cumulative `cost=$` values; `] TOOL ` lines counted; last `STOPPED reason=` wins, `-` when none; preflight `actionable/(actionable+idle)`.
+- [ ] Unit (bats, fixture logs only): one day with several `DONE duration=` lines sums to rounded minutes; cost is the max of repeated cumulative `cost=$` values; `TOOL` lines counted; last `STOPPED reason=` wins, `-` when none; preflight `actionable/(actionable+idle)`.
 - [ ] Unit: a pre-gate log (no PREFLIGHT lines) prints `preflight=0/0`; an empty log prints zeros and `stop=-`.
 - [ ] Unit: `--since` filters by day (date and ISO timestamp forms), `.log.gz` is read, a stray file name is skipped, missing dir exits 3, bad flag exits 2.
 - [ ] Local: `claude plugin validate .` and `skill_score.py retro` show no new warning; Markdown lint on the edited files.

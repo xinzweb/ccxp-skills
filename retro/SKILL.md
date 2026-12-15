@@ -54,21 +54,13 @@ Collect the rest over `START`..`END`. Do all reads in parallel:
 9. **This week's IPM commit**: Read `IPM_FILE` (`dev/JOURNAL/<THIS_MONDAY>-ipm-weekly.md`) — the focus list to grade. If it is empty/missing (no IPM ran this Monday — holiday, off day, or pre-rollout), note "No IPM commit this week" and skip Phase 2's focus grading + Phase 3's focus rows.
 10. **Closures in the window**: list the `dev/JOURNAL/` task closures dated in the window (`T<id>` plus title). Phase 2 diffs them against `IPM_FILE`'s list to find work delivered but not planned. No earlier IPM files are read: there is no bump counter.
 
-11. **Cron utilization** (the feedback loop for tuning cron frequency without extra tokens): locate the ccxp cron clone's log dir — `crontab -l` names the `daily-ccxp.sh` path; its repo root contains `.claude-ccxp-logs/`. Fall back to `<current-repo-root>/.claude-ccxp-logs` if crontab is unreadable; if neither exists, report "no cron logs reachable from this clone" and skip the Phase 3 cron rows. For each `ccxp-YYYYMMDD.log` in the window (gunzip `.log.gz` archives as needed):
+11. **Cron utilization** (the feedback loop for tuning cron frequency without extra tokens): locate the ccxp cron clone's log dir — `crontab -l` names the `daily-ccxp.sh` path; its repo root contains `.claude-ccxp-logs/`. Fall back to `<current-repo-root>/.claude-ccxp-logs` if crontab is unreadable; if neither exists, report "no cron logs reachable from this clone" and skip the Phase 3 cron rows. Then, with `CCXP_LOG_DIR` set to that dir:
 
     ```bash
-    for f in "$CCXP_LOG_DIR"/ccxp-*.log; do
-      day=${f#*ccxp-}; day=${day%.log}
-      act=$(grep -oE 'duration=[0-9.]+s' "$f" | tr -d 'duration=s' | awk '{s+=$1} END{printf "%.0f", s/60}')
-      cost=$(grep -oE 'cost=\$[0-9.]+' "$f" | tr -d 'cost=$' | sort -n | tail -1)
-      tools=$(grep -c '] TOOL ' "$f")
-      stop=$(grep -oE 'STOPPED reason=[a-z_]+' "$f" | tail -1 | sed 's/.*=//')
-      skips=$(grep -c 'PREFLIGHT idle' "$f"); fires=$(grep -c 'PREFLIGHT actionable' "$f")
-      echo "$day active=${act:-0}min cost=\$${cost:-0} tools=$tools stop=${stop:--} preflight=$fires/$((fires+skips))"
-    done
+    bash <skills-root>/retro/scripts/cron-utilization.sh "$CCXP_LOG_DIR" --since "$SINCE_ISO"
     ```
 
-    `active` sums the `DONE duration=` wall-times (actual model work); `cost` is the session's cumulative `total_cost_usd` (max per file — DONE lines repeat it cumulatively on `--continue` resumes). PREFLIGHT counts are zero for pre-gate logs — report "n/a (pre-gate)" for those days rather than 0/0.
+    One line per `ccxp-YYYYMMDD.log` (or `.log.gz`) in the window: `<day> active=<N>min cost=$<X> tools=<N> stop=<reason> preflight=<fires>/<total>`. `active` sums the `DONE duration=` wall-times (actual model work); `cost` is the session's cumulative `total_cost_usd` (max per file — DONE lines repeat it cumulatively on `--continue` resumes). Exit 3 = log dir unreadable (same as "not reachable" above). PREFLIGHT counts are zero for pre-gate logs — report "n/a (pre-gate)" for those days rather than 0/0.
 
 ### Phase 1b: Review memory
 
