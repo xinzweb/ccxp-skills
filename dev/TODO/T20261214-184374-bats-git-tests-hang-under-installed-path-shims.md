@@ -1,11 +1,13 @@
 ---
-status: Open
+status: Design
 scheduled: 2026-12-14
 estimation: 1
 type: bug
 source: T20261214-387988 (running every bats file locally)
 related: [T20261214-387988, T20261021-164802]
 description: gh-go and git bats files hang, and gh_shims fails, when the installed gh/git PATH shims are on PATH
+claimed_by: cc1-9f320372:f4af0b02fba1849b
+claimed_role: interactive
 ---
 
 # T20261214-184374: gh and git bats files hang under the installed PATH shims
