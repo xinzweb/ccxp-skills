@@ -37,18 +37,18 @@ claimed_role: interactive
 - `hud/pure.test.ts:11` takes `NOW` the same way, and `bandRows` calls without a clock read the real one again, so a run that crosses midnight has the same shape.
 - Product side: `itemFor`, case `lastat` (`hud/model.ts:1202`), calls `formatStamp(at)` without its `nowMs`, so a test cannot pin the band's `lastat` cell.
 - Git archaeology:
-  - the call dates from `6e809fae` (2026-10-27), before `itemFor` had a clock;
+  - the call dates from `7761ad28` (2026-10-24, which added `lastat`), before `itemFor` had a clock;
   - `15bd021e` (2026-11-04) added `nowMs` to `itemFor` and left this call: an oversight;
-  - the fixtures date from `6e809fae` (`NOW`) and `043756ce` (2026-10-30, `DETAIL_NOW`).
+  - the fixtures date from `6e809fae` (2026-10-27, `NOW`) and `70145ed5` (2026-10-28, `DETAIL_NOW`; `043756ce` only rounded it to whole seconds).
 
 ## Solution
 
 - `hud/model.ts`: `formatStamp(at, nowMs)` in the `lastat` case. No production change: `hud/render.tsx` passes no clock, so the default `Date.now()` still applies.
 - `hud/pure.test.ts`:
   - `NOW` is a fixed local noon (2026-10-27), and `DETAIL_NOW` is `NOW * 1000`;
-  - a local `bandRows` wrapper defaults the clock to `NOW * 1000`, so no call mixes the fixed fixtures with the real clock.
+  - local `bandRows` and `detailRows` wrappers default the clock to `NOW * 1000`, so those calls never read the real clock.
 - New case: a fixed `now` of local 00:02 with input 300 seconds earlier renders `you Oct 26 23:57` on purpose, in the band and in details.
-- Left on the real clock: the `compactLine` rate case (`compactLine` takes no clock; it asserts the bar fill only) and `hud/hooks.test.tsx` (asserts `(3m ago)`, never `you HH:MM`; it passed in the 00:02 run).
+- Left on the real clock: the `compactLine` cases (`compactLine` takes no clock; their assertions do not depend on the time) and `hud/hooks.test.tsx` (asserts `(3m ago)`, never `you HH:MM`; it passed in the 00:02 run).
 - Rejected:
   - loosening the markers to accept either form: the test would stop checking the today form;
   - `last_input_at: NOW` with no offset: still crosses midnight mid-run, and drops the `(5m ago)` check;
@@ -60,7 +60,7 @@ claimed_role: interactive
 | File | Lines | Purpose |
 |---|---|---|
 | `hud/model.ts` | 758-764, 1202 | `formatStamp`; the `lastat` call without a clock |
-| `hud/pure.test.ts` | 11, 416, 685-711 | real-clock fixtures and the markers that miss |
+| `hud/pure.test.ts` | 11, 416, 685-711, 735, 2201 | real-clock fixtures and the markers that miss |
 | `hud/hooks.test.tsx` | 446 | real-clock fixture, date-independent assertions |
 
 ## Test plan
