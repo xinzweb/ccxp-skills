@@ -22,7 +22,7 @@ setup() {
   STUB_BIN="$BATS_TEST_TMPDIR/bin"
   mkdir -p "$STUB_BIN"
   local tool src
-  for tool in bash sh cat printf env rm mkdir dirname basename head wc cut mktemp mv chmod cp cmp grep sleep kill shasum sha256sum perl tr sed find touch ls; do
+  for tool in bash sh cat printf env rm rmdir mkdir dirname basename head wc cut mktemp mv chmod cp cmp grep sleep kill shasum sha256sum perl tr sed find touch ls; do
     src="$(command -v "$tool" 2>/dev/null || true)"
     [ -n "$src" ] && ln -sf "$src" "$STUB_BIN/$tool"
   done
@@ -879,7 +879,110 @@ _wait_unlocked() {
   chmod +x "$STUB_BIN/sh"
   run env PATH="$STUB_BIN" OP_CALLS="$OP_CALLS" bash "$REFRESH" "$REPO"
   [ "$status" -ne 0 ]
-  [ ! -d "$REPO/.env.refresh.lock" ]   # one with no pid file is never broken
+  [ ! -d "$REPO/.env.refresh.lock" ]   # one with no pid file blocks runs for a minute
+}
+
+# A mkdir that runs $1 right after it first creates the lock, $lock
+# (T20261214-395478). Its $PPID is refresh-env.
+_after_lock_mkdir() {
+  local real
+  real="$(command -v mkdir)"
+  rm -f "$STUB_BIN/mkdir"   # a symlink: writing through it would hit the real one
+  cat >"$STUB_BIN/mkdir" <<EOF
+#!/usr/bin/env bash
+"$real" "\$@" || exit
+lock="\$1"
+[ -e "$BATS_TEST_TMPDIR/hooked" ] || { : >"$BATS_TEST_TMPDIR/hooked"; $1; }
+EOF
+  chmod +x "$STUB_BIN/mkdir"
+}
+
+# Run refresh-env directly under shell $1.
+_run_direct() {
+  run env PATH="$STUB_BIN" OP_CALLS="$OP_CALLS" REFRESH_ENV_LOCK_WAIT=1 "$1" "$REFRESH" "$REPO"
+}
+
+_term_during_mkdir_then_rerun() {
+  _re_setup
+  _after_lock_mkdir 'kill -TERM "$PPID"; sleep 0.2'
+  _run_direct "$1"
+  [ "$status" -ne 0 ]
+  [ -d "$REPO/.env.refresh.lock" ]
+  [ ! -e "$REPO/.env.refresh.lock/pid" ]
+  touch -t 200001010000 "$REPO/.env.refresh.lock"   # a minute or more later
+  _run_direct "$1"
+  [ "$status" -eq 0 ]
+  [ -f "$REPO/.env" ]
+  [ ! -d "$REPO/.env.refresh.lock" ]
+}
+
+@test "refresh-env breaks an old lock that a TERM during mkdir left with no pid" {
+  _term_during_mkdir_then_rerun bash
+}
+
+@test "refresh-env breaks an old lock with no pid under /bin/bash too" {
+  _term_during_mkdir_then_rerun /bin/bash
+}
+
+@test "refresh-env breaks an old lock with an empty pid file" {
+  _re_setup
+  mkdir "$REPO/.env.refresh.lock"
+  : >"$REPO/.env.refresh.lock/pid"
+  touch -t 200001010000 "$REPO/.env.refresh.lock/pid" "$REPO/.env.refresh.lock"
+  _run_direct bash
+  [ "$status" -eq 0 ]
+  [ -f "$REPO/.env" ]
+  [ ! -d "$REPO/.env.refresh.lock" ]
+}
+
+@test "refresh-env leaves a young lock with no pid alone" {
+  _re_setup
+  mkdir "$REPO/.env.refresh.lock"
+  _run_direct bash
+  [ "$status" -eq 75 ]
+  [ -d "$REPO/.env.refresh.lock" ]
+  [ ! -s "$OP_CALLS" ]
+}
+
+@test "refresh-env leaves an old lock with a live pid alone" {
+  _re_setup
+  mkdir "$REPO/.env.refresh.lock"
+  echo "$$" >"$REPO/.env.refresh.lock/pid"
+  touch -t 200001010000 "$REPO/.env.refresh.lock/pid" "$REPO/.env.refresh.lock"
+  _run_direct bash
+  [ "$status" -eq 75 ]
+  [ "$(cat "$REPO/.env.refresh.lock/pid")" = "$$" ]
+  [ ! -s "$OP_CALLS" ]
+}
+
+@test "refresh-env waits, then exits 75, on an old lock rmdir cannot remove" {
+  _re_setup
+  mkdir "$REPO/.env.refresh.lock"
+  : >"$REPO/.env.refresh.lock/stray"
+  touch -t 200001010000 "$REPO/.env.refresh.lock"
+  _run_direct bash
+  [ "$status" -eq 75 ]
+  [[ "$output" == *"holds"* ]]
+  [ -e "$REPO/.env.refresh.lock/stray" ]
+}
+
+@test "refresh-env takes the lock again when its new directory is removed" {
+  _re_setup
+  _after_lock_mkdir 'rmdir "$lock"'
+  _run_direct bash
+  [ "$status" -eq 0 ]
+  [ -e "$BATS_TEST_TMPDIR/hooked" ]
+  [ -f "$REPO/.env" ]
+  [ ! -d "$REPO/.env.refresh.lock" ]
+}
+
+@test "refresh-env does not overwrite the pid another run wrote" {
+  _re_setup
+  _after_lock_mkdir "echo $$ >\"\$lock/pid\""   # this bats process is alive
+  _run_direct bash
+  [ "$status" -eq 75 ]
+  [ "$(cat "$REPO/.env.refresh.lock/pid")" = "$$" ]
+  [ ! -s "$OP_CALLS" ]
 }
 
 @test "refresh-env TERM mid-refresh does not evaluate the directory name" {

@@ -167,16 +167,26 @@ re-lock() {
   # The shell doing the refresh, which may be a subshell that outlives $$. Asked
   # for before the mkdir: a signal then must not leave a lock with no pid file.
   me="$(re-self-pid)"
-  while ! mkdir "$lock" 2>/dev/null; do
+  while :; do
+    # Held once our pid is in. noclobber: a second writer cannot replace it, and
+    # a new directory removed under us is just made again.
+    if mkdir "$lock" 2>/dev/null; then
+      ( set -C; echo "$me" >"$lock/pid" ) 2>/dev/null && return 0
+    fi
     p="$(cat "$lock/pid" 2>/dev/null || true)"
-    if [ -n "$p" ] && ! kill -0 "$p" 2>/dev/null; then
-      rm -rf "$lock"; continue   # holder died: break the stale lock
+    if [ -n "$p" ]; then
+      kill -0 "$p" 2>/dev/null || { rm -rf "$lock"; continue; }   # holder died: break the stale lock
+    elif [ -n "$(find "$lock" -maxdepth 0 -mmin +1 2>/dev/null)" ]; then
+      # Killed before it wrote its pid. Over a minute old, so nobody is still
+      # creating it; rmdir leaves a directory that holds anything else.
+      # One command for test and delete: a new holder's fresh pid survives.
+      find "$lock/pid" -maxdepth 0 -size 0 -mmin +1 -delete 2>/dev/null
+      rmdir "$lock" 2>/dev/null && continue
     fi
     [ "$waited" -ge "$max" ] && return 1
     sleep 0.2
     waited=$((waited + 1))
   done
-  echo "$me" >"$lock/pid"
 }
 re-unlock() { rm -rf "$1/.env.refresh.lock"; }
 

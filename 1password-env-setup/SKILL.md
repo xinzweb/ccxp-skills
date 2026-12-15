@@ -96,8 +96,10 @@ its own directory).
   keep the caller's own action, and if the calling shell dies `op` is stopped and
   temp files removed. A trapped signal sent to the caller alone runs after the
   refresh ends.
-- **Safety** — `mkdir` lock with stale-lock recovery, `mktemp` temp file under
-  `umask 077` moved into place only on success, hashes written before the move.
+- **Safety** — `mkdir` lock with stale-lock recovery (a dead holder's lock is
+  broken at once; one with no pid, left by a kill while it was made, once it is
+  over a minute old), `mktemp` temp file under `umask 077` moved into place only
+  on success, hashes written before the move.
 - **Exit codes** — 0 fresh/refreshed, 1 error, 2 usage or no `.env.tpl`,
   3 stale (`--check`), 10 `op` missing, 75 unlock needed, timed out or lock held.
 - **First run after upgrade** — no recorded state counts as stale, so the first
