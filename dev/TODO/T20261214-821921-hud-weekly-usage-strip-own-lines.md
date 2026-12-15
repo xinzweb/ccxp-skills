@@ -44,7 +44,7 @@ Defaults below come from the job brief under the owner's "feel free to do"; he m
   - No backfill: the weekly strip starts mostly empty and fills over the week.
   - Read with a new verb, `history-week RESETS_AT`; `history` is unchanged.
 - **Own lines**: the usage lines leave the main band row and sit after it, before the trend row.
-  - Line 1 starts with the label `DAY` (5-hour window), line 2 with `WEEK` (7-day window), each padded to 5 columns; no text at the end of the line.
+  - Line 1 starts with the label `DAY` (5-hour window), line 2 with `WEEK` (7-day window), each padded to 5 columns; the window label is only in front.
     - Owner, 2026-12-14: "then 745, you can add "DAY" and 746, you can add "WEEK" in the front, and also align them. let me see".
     - The owner's labels override the "no window label" wording of d166 and d167 for these two lines only.
   - **Aligned (hard requirement)**: at every width form, both in the band and in `/hud details`, the strip start, the `│`, the bar, the percent and `reset` start in the same columns on both lines. The 20-cell strip is padded with a space to 21 columns and the percent is right-aligned in 4 columns.
@@ -55,16 +55,20 @@ Defaults below come from the job brief under the owner's "feel free to do"; he m
   - strip, bar, percent, reset (73 columns with both lines), then bar, percent, reset;
   - then one fill glyph, percent, reset; then the percent alone. The labels stay at every form and the lines are never dropped.
 - **Marker**: the weekly `▲` is removed; the week has its own line.
-- **Details**: the same two lines, on their own rows of the SESSION section; `runs out in` follows a line that is red (details only, as today).
+- **Details**: the same two lines, on their own rows of the SESSION section.
+  - The form is chosen by the same rule from the space right of the section label (10 columns less than the band), so details can be one step narrower than the band; both lines stay in one form.
+  - A red line gets `runs out in` after its reset time (details only, as today). It does not take part in choosing the form; a line that then does not fit wraps.
 - **Rejected**:
   - One shared log file with extra keys: the old-version pruning above.
   - Dropping the usage lines on a narrow terminal: they have their own rows, so nothing competes with them.
 
 ### Layout
 
+30% used in both windows, 2 hours into the 5-hour one and 3.5 days into the week:
+
 ```
-DAY  ▁▁▂▂▃···············  │ █████┃█░░░  70% │ reset 22:59 CST
-WEEK ▁▁▂▂▃▃▄·············· │ ███┃███░░░  66% │ reset 2026-12-18 13:55 CST
+DAY  ▁▁▁▁▂▂▂▃▃···········  │ █████┃█░░░  70% │ reset 22:59 CST
+WEEK ▁▁▁▂▂▂▃▃▃▃▃·········· │ ████┃██░░░  70% │ reset 2026-12-18 13:55 CST
 ```
 
 ## Test plan
