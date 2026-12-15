@@ -350,12 +350,12 @@ test('usage strip: the history the cache script prints draws the strip; the hist
   w.helper = { exitCode: 0, stdout: HELPER_AP }
   const { reset5, usage } = USAGE_80()
   w.usage = usage
-  // 15 samples (cells 0-14), 5 points higher each; independent expectation: floor(u / 12.5) is 0,0,0,1,1,2,2,2,3,3,4,4,4,5,5
-  w.history = JSON.stringify(Array.from({ length: 15 }, (_, i) => ({ t: reset5 - 18000 + 900 * i, u: 5 * i })))
+  // 12 quarter-hour log samples (hours 0-2), 5 points higher each; the last of an hour is its cell: 15, 35, 55 -> floor(u / 12.5) is 1, 2, 4
+  w.history = JSON.stringify(Array.from({ length: 12 }, (_, i) => ({ t: reset5 - 18000 + 900 * i, u: 5 * i })))
   world($, on, w)
   await $.session.start(START)
   const band = await $.ui.mount(BAND(200))
-  expect(await band.find({ type: 'Text', text: '▁▁▁▂▂▃▃▃▄▄▅▅▅▆▆▇····' })).toBeDefined() // the current cell is the live 80%
+  expect(await band.find({ type: 'Text', text: '▂▃▅▇·' })).toBeDefined() // the current cell (hour 3) is the live 80%
   await band.unmount()
   const h = w.runs.find(r => r.includes('history'))!
   expect(h.slice(-2)).toEqual(['history', String(reset5)])
@@ -365,19 +365,19 @@ test('weekly strip: the history-week output draws the WEEK strip in the band and
   const w = fresh()
   w.cfg = '{"fields": ["rate"]}'
   w.helper = { exitCode: 0, stdout: HELPER_AP }
-  const reset7 = Math.floor(Date.now() / 1000) + 3 * 86400 + 4 * 3600 // cell 11 of 21 is the current one
+  const reset7 = Math.floor(Date.now() / 1000) + 3 * 86400 + 4 * 3600 // cell 3 of 7 is the current one
   w.usage = { startedAt: 0, context: { window: 200000, percent: 36 }, rateLimits: [{ kind: 'seven_day', percentUsed: 80, resetsAt: reset7 }] }
-  w.historyWeek = JSON.stringify(Array.from({ length: 11 }, (_, i) => ({ t: reset7 - 604800 + 28800 * i, u: 7 * i })))
+  w.historyWeek = JSON.stringify(Array.from({ length: 3 }, (_, i) => ({ t: reset7 - 604800 + 86400 * i, u: 20 * i }))) // 0, 20, 40: floor(u / 12.5) is 0, 1, 3
   world($, on, w)
   await $.session.start(START)
   const band = await $.ui.mount(BAND(200))
-  expect(await band.find({ type: 'Text', text: '▁▁▂▂▃▃▄▄▅▆▆▇·········' })).toBeDefined()
+  expect(await band.find({ type: 'Text', text: '▁▂▄▇···' })).toBeDefined()
   await band.unmount()
   const h = w.runs.find(r => r.includes('history-week'))!
   expect(h.slice(-2)).toEqual(['history-week', String(reset7)])
   await $.command.run({ command: 'hud', args: 'details' })
   const details = await $.ui.mount(BAND(200))
-  expect(await details.find({ type: 'Text', text: '▁▁▂▂▃▃▄▄▅▆▆▇·········' })).toBeDefined()
+  expect(await details.find({ type: 'Text', text: '▁▂▄▇···' })).toBeDefined()
   expect(await details.find({ type: 'Text', text: /history/ })).toBeUndefined()
   await details.unmount()
 })
@@ -391,7 +391,7 @@ test('usage strip: garbage from the history script means gaps, never an error', 
   world($, on, w)
   await $.session.start(START)
   const band = await $.ui.mount(BAND(200))
-  expect(await band.find({ type: 'Text', text: /^·{15}▇····$/ })).toBeDefined()
+  expect(await band.find({ type: 'Text', text: /^·{3}▇·$/ })).toBeDefined()
   await band.unmount()
 })
 
@@ -403,12 +403,12 @@ test('usage cell: wide band shows strip, bar and percent; narrower widths walk t
   world($, on, w)
   await $.session.start(START)
   const wide = await $.ui.mount(BAND(200))
-  expect(await wide.find({ type: 'Text', text: /^[▁▂▃▄▅▆▇█·]{20}$/ })).toBeDefined()
+  expect(await wide.find({ type: 'Text', text: /^[▁▂▃▄▅▆▇█·]{5}$/ })).toBeDefined()
   expect(await wide.find({ type: 'Text', text: /┃/ })).toBeDefined()
   expect((await wide.find({ type: 'Text', text: / 20%/ })).props.color).toBe('error')
   await wide.unmount()
-  const mid = await $.ui.mount(BAND(50)) // no room for the strip: bar, percent, reset
-  expect(await mid.find({ type: 'Text', text: /^[▁▂▃▄▅▆▇█·]{20}$/ })).toBeUndefined()
+  const mid = await $.ui.mount(BAND(45)) // no room for the strip: bar, percent, reset
+  expect(await mid.find({ type: 'Text', text: /^[▁▂▃▄▅▆▇█·]{5}$/ })).toBeUndefined()
   expect(await mid.find({ type: 'Text', text: /┃/ })).toBeDefined()
   await mid.unmount()
   const narrow = await $.ui.mount(BAND(24)) // percent alone

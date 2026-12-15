@@ -123,21 +123,21 @@ Opt-in: how your Claude subscription's two usage windows are going, one line eac
 Both at 0%, 30% and 100% used (the `%` shown is what is LEFT):
 
 ```
-DAY  ▁▁▁▁▁···············  │ ███████┃██ 100% │ reset 22:59 CST
-WEEK ▁▁▁▁▁▁▁▁▁▁▁·········· │ ████┃█████ 100% │ reset 2026-12-18 13:55 CST
+DAY  ▁▁▁▁·   │ ███┃██████ 100% │ reset 22:59 CST
+WEEK ▁▁▁▁··· │ ████┃█████ 100% │ reset 2026-12-18 13:55 CST
 ```
 
 ```
-DAY  ▁▁▁▁▂▂▂▃▃···········  │ █████┃█░░░  70% │ reset 22:59 CST
-WEEK ▁▁▁▂▂▂▃▃▃▃▃·········· │ ████┃██░░░  70% │ reset 2026-12-18 13:55 CST
+DAY  ▁▂▃··   │ █████┃█░░░  70% │ reset 22:59 CST
+WEEK ▁▂▃▃··· │ ████┃██░░░  70% │ reset 2026-12-18 13:55 CST
 ```
 
 ```
-DAY  ▁▁▂▃▃▄▅▅▆▇▇██·······  │ ░░░┃░░░░░░   0% │ reset 22:59 CST
-WEEK ▁▂▃▄▅▆▆▇███·········· │ ░░░░┃░░░░░   0% │ reset 2026-12-18 13:55 CST
+DAY  ▁▄▇█·   │ ░░░┃░░░░░░   0% │ reset 22:59 CST
+WEEK ▁▄▇█··· │ ░░░░┃░░░░░   0% │ reset 2026-12-18 13:55 CST
 ```
 
-- Strip (left): how much you had USED over the window (`▁` low to `█` full), left edge = last refill, right edge = next refill. `DAY` is 20 cells of 15 minutes, `WEEK` 21 cells of 8 hours; `·` = the future, or no sample yet. History starts when logging starts, so right after an upgrade it is mostly `·`; the week fills over the following days.
+- Strip (left): how much you had USED over the window (`▁` low to `█` full), left edge = last refill, right edge = next refill. `DAY` is 5 cells of 1 hour, `WEEK` 7 cells of 1 day; `·` = the future, or no sample yet. History starts when logging starts, so right after an upgrade it is mostly `·`; the week fills over the following days.
 - Bar (middle): how much is LEFT (full = 100%), with a `┃` tick where you would be if you used it evenly over the window. Fill shorter than the tick = faster than even.
 - Right: when it resets (`WEEK` always with the date, `DAY` only when not today).
 - Colour, one rule for the bar, the percent and `runs out in`: red = you would hit 100% before the reset (or nothing is left), amber = you would end above 80% of the limit, green = fine. With `NO_COLOR` the fill reads `▓` red, `▒` amber, `█` green.

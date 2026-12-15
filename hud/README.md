@@ -288,29 +288,29 @@ AP       32 ▂▃▅▆▇▅*  merged/wk       (holds 52 ▅▆▆▇▇▇* u
 Both windows at 0%, 30% and 100% used (the `%` on screen is what is LEFT; a session with a sample in every past cell):
 
 ```
-DAY  ▁▁▁▁▁···············  │ ███████┃██ 100% │ reset 22:59 CST
-WEEK ▁▁▁▁▁▁▁▁▁▁▁·········· │ ████┃█████ 100% │ reset 2026-12-18 13:55 CST
+DAY  ▁▁▁▁·   │ ███┃██████ 100% │ reset 22:59 CST
+WEEK ▁▁▁▁··· │ ████┃█████ 100% │ reset 2026-12-18 13:55 CST
 ```
 
 ```
-DAY  ▁▁▁▁▂▂▂▃▃···········  │ █████┃█░░░  70% │ reset 22:59 CST
-WEEK ▁▁▁▂▂▂▃▃▃▃▃·········· │ ████┃██░░░  70% │ reset 2026-12-18 13:55 CST
+DAY  ▁▂▃··   │ █████┃█░░░  70% │ reset 22:59 CST
+WEEK ▁▂▃▃··· │ ████┃██░░░  70% │ reset 2026-12-18 13:55 CST
 ```
 
 ```
-DAY  ▁▁▂▃▃▄▅▅▆▇▇██·······  │ ░░░┃░░░░░░   0% │ reset 22:59 CST
-WEEK ▁▂▃▄▅▆▆▇███·········· │ ░░░░┃░░░░░   0% │ reset 2026-12-18 13:55 CST
+DAY  ▁▄▇█·   │ ░░░┃░░░░░░   0% │ reset 22:59 CST
+WEEK ▁▄▇█··· │ ░░░░┃░░░░░   0% │ reset 2026-12-18 13:55 CST
 ```
 
-- Layout: `<label> <strip> │ <bar> <pct>% │ reset <clock> <tz>`. The strip start, the `│`, the bar, the percent and `reset` are in the same columns on both lines: the label is padded to 5, the 20-cell strip to 21 and the percent is right-aligned in 4.
-  - Strip: the %USED level over the window, left edge = last refill, right edge = next refill. 5-hour: 20 cells of 15 minutes; 7-day: 21 cells of 8 hours. `▁▂▃▄▅▆▇█` on a fixed 0-100 scale (`min(7, floor(used / 12.5))`), dim. A future cell or a cell with no sample is `·` (a gap, never zero); the current cell is drawn from the live reading.
+- Layout: `<label> <strip> │ <bar> <pct>% │ reset <clock> <tz>`. The strip start, the `│`, the bar, the percent and `reset` are in the same columns on both lines: the label is padded to 5, the 5-cell DAY strip to the 7 cells of the WEEK strip and the percent is right-aligned in 4.
+  - Strip: the %USED level over the window, left edge = last refill, right edge = next refill. 5-hour: 5 cells of 1 hour; 7-day: 7 cells of 1 day (a cell shows the last logged sample inside it, so it can lag the end of that hour or day by up to one log slot; the logs below are finer than the strips). `▁▂▃▄▅▆▇█` on a fixed 0-100 scale (`min(7, floor(used / 12.5))`), dim. A future cell or a cell with no sample is `·` (a gap, never zero); the current cell is drawn from the live reading.
   - Bar: 10 cells, `round(left / 10)` filled, with the pace tick `┃` over cell `clamp(round(timeLeftPct / 10), 1, 10)`, where `timeLeftPct` is the share of the window's TIME still left. Fill shorter than the tick means you are using it faster than the clock. The percent is the share LEFT.
   - Reset: clock time with the timezone abbreviation. `DAY` adds the ISO date when the reset is not today; `WEEK` always has it.
 - Narrowing: both lines take the same form, the widest one in which both fit, and keep their labels. The lines are never dropped.
 
 | Form | Example | Needs about |
 |---|---|---|
-| strip, bar, percent, reset | the examples above | 75 columns |
+| strip, bar, percent, reset | the examples above | 61 columns |
 | bar, percent, reset | `WEEK ████┃██░░░  70% │ reset 2026-12-18 13:55 CST` | 51 columns |
 | one fill glyph, percent, reset | `WEEK █  70% · reset 2026-12-18 13:55 CST` | 42 columns |
 | percent | `WEEK  70%` | the rest |
@@ -320,7 +320,7 @@ WEEK ▁▂▃▄▅▆▆▇███·········· │ ░░░░┃�
   - Red (`error`): nothing left, or the burn rate so far would reach 100% before the reset (`rateRunoutSec`: percent used / time elapsed, needs 1% used and 2 minutes elapsed). On the bar: the fill is usually shorter than the tick (both round to whole cells).
   - Amber (`warning`, the existing yellow): not red, and the projected use at the reset (`used / share of the window elapsed`) is above `RATE_AMBER_PROJECTED_PCT` = 80 percent of the limit. A relative margin (red has no such damping beyond the 1% and 2-minute guards above, so a very early burst can read red): no amber noise early in the window (1% used 5 minutes into the 5-hour window projects 60%, green) and it grows with the window (0 points at the start, 10 half way). Exactly 100 projected is amber, exactly 80 is green. To tune the amber zone, change that one constant.
   - Green (`success`): everything else, including no reset time and too little data to project.
-- Colour off (`NO_COLOR`): the fill glyph tells the zone, `▓` red, `▒` amber, `█` green (colour on is `█` in all three). Empty cells stay `░`, the tick `┃`. The model gives the fill segment a `plain` text and the renderer swaps it when `NO_COLOR` is set (`plainSegs` in `hud/render.tsx`). Example, red one hour into the 5-hour window: `DAY  ▁▁▂▂▃···············  │ ▓▓▓▓▓▓▓┃░░  70% │ reset 22:59 CST`.
+- Colour off (`NO_COLOR`): the fill glyph tells the zone, `▓` red, `▒` amber, `█` green (colour on is `█` in all three). Empty cells stay `░`, the tick `┃`. The model gives the fill segment a `plain` text and the renderer swaps it when `NO_COLOR` is set (`plainSegs` in `hud/render.tsx`). Example, red one hour into the 5-hour window: `DAY  ▁▃···   │ ▓▓▓▓▓▓▓┃░░  70% │ reset 22:59 CST`.
 - `runs out in 28m` (`1.5h` from an hour) shows exactly when the tone is red and something is left, in `/hud details` only, after the reset time of that line. In the band the red bar and percent carry the warning.
 - A window with no reset time is the short text `DAY  58% left` (or `WEEK 66% left`): nothing to place a strip or tick on.
 - Timezone: the abbreviation comes from the system timezone (`Intl`), e.g. `CST`, `PST`, `CET`; Asia/Shanghai, Tokyo, Hong Kong, Seoul, Singapore and Kolkata map to `CST`, `JST`, `HKT`, `KST`, `SGT`, `IST`; any other zone with no abbreviation shows its offset (`GMT+5:30`).
@@ -343,6 +343,7 @@ WEEK ▁▂▃▄▅▆▆▇███·········· │ ░░░░┃�
 
 - Next to `rate-limits.json`, `write` also appends the five-hour window to `<profile>/state/hud-cache/rate-history.jsonl` (`$CCXP_HUD_CACHE_DIR` still overrides): one line per 15-minute slot and window at most (a new window's first sample is kept even when the old window already has one in that slot), `{"t":<slot start epoch s>,"u":<percent used>,"r":<resets_at>}`. The first sample of a slot wins; the strip's current cell is drawn from the live reading, so the newest cell is never stale.
 - The seven-day window goes to a sibling file, `rate-history-week.jsonl`: same line shape, one sample per 1-hour slot, retention 8 days (more than the window; about 9 KB) and the same 64 KiB cap. It is separate so that a session still running an older plugin, which rewrites `rate-history.jsonl` with its 3-day cutoff, cannot cut the weekly history.
+- The strips are coarser than the logs: DAY draws one cell per hour and WEEK one per day, each showing the last sample logged inside it (usage only grows within a window, so that is also its highest). Logging is unchanged, so logs written before this density change read as they did.
 - Numbers and times only, mode 600. Five-hour retention 3 days (about 13 KB at one sample per slot) and a 64 KiB safety cap (oldest lines dropped first), applied on write. Each file is rebuilt under its own `mkdir` lock and renamed into place; a busy lock skips the sample and never waits (a lock older than a minute is treated as dead; two writers racing for a dead lock can lose at most one 15-minute sample).
 - It never breaks the HUD: no cache dir, no `jq`, a stuck lock or a full disk exit 0 silently, same as `write`.
 - Reading: `bash hud/scripts/hud-rate-cache.sh history <resets_at>` prints `[{"t":..,"u":..}, ...]`, oldest first, for the samples whose `r` is within 60 seconds of the live window's `resets_at`; nothing (exit 0) when there are none, 64 for a bad argument. `history-week <resets_at>` does the same for the weekly file. The mod runs both after each write (not on the render path) and hands the results to the strips.
@@ -365,8 +366,8 @@ CI        widgets · ✓ passing (nightly, 2h ago) │ nightly +-++.-+ (last 7 d
 SUPPORT   issues 12 open | 7 not delivered │ ▃▅▆▄▃▂* -1
 ──────────────────────────── session ────────────────────────────
 SESSION   context 64% left ▓▓▓▓▓▓░░░░ │ you 12:41 (5m ago)
-          DAY  ▁▁▁▁▂▂▂▃▃···········  │ █████┃█░░░  70% │ reset 22:59 CST
-          WEEK ▁▁▁▂▂▂▃▃▃▃▃·········· │ ████┃██░░░  70% │ reset 2026-12-18 13:55 CST
+          DAY  ▁▂▃··   │ █████┃█░░░  70% │ reset 22:59 CST
+          WEEK ▁▂▃▃··· │ ████┃██░░░  70% │ reset 2026-12-18 13:55 CST
 WORK      WORKING (2) │ parked 2 │ last 24h: jobs 8 ▲ / average 5.2/day
 RELEASE   https://github.com/xinzweb/ccxp-skills │ ccxp 5.2.0 (latest) │ 5 unreleased
 LEDGER    /var/profile/ccxp-sessions/ccxp-skills/ledger.md

@@ -570,24 +570,26 @@ export function usageTone(used: number, resetsAt: number | null, nowMs: number, 
 /** One usage sample of a live window: the slot start (epoch seconds) and the percent used then. */
 export type RateSample = { t: number; u: number }
 
-/** Length of one 5-hour log slot and one strip cell, seconds: 20 cells of 15 minutes. */
+/** Length of one 5-hour log slot, seconds (the log is finer than the strip: several slots fall in one cell). */
 export const RATE_SLOT_SEC = 900
-/** Length of one 7-day strip cell, seconds: 21 cells of 8 hours. */
-export const RATE_WEEK_CELL_SEC = 8 * 3600
+/** Length of one 5-hour strip cell, seconds: 5 cells of 1 hour. */
+export const RATE_CELL_SEC = 3600
+/** Length of one 7-day strip cell, seconds: 7 cells of 1 day. */
+export const RATE_WEEK_CELL_SEC = 86400
 /** Length of one weekly log slot, seconds. */
 export const RATE_WEEK_SLOT_SEC = 3600
 const STRIP_GLYPHS = '▁▂▃▄▅▆▇█'
 const stripGlyph = (u: number): string => STRIP_GLYPHS[Math.max(0, Math.min(7, Math.floor(u / 12.5)))]!
 
 /**
- * The strip of a window's %used LEVEL, left edge = last refill (`resetsAt` minus the window), right edge = next refill: 20 cells of
- * 15 minutes for the 5-hour window, 21 cells of 8 hours for the 7-day one. Glyph `▁▂▃▄▅▆▇█` = `min(7, floor(used / 12.5))` on a
+ * The strip of a window's %used LEVEL, left edge = last refill (`resetsAt` minus the window), right edge = next refill: 5 cells of
+ * 1 hour for the 5-hour window, 7 cells of 1 day for the 7-day one. Glyph `▁▂▃▄▅▆▇█` = `min(7, floor(used / 12.5))` on a
  * fixed 0-100 scale; `·` for a future cell or one with no sample (a gap, never zero). The current cell is drawn from the live
- * reading `used`. Log slots are not on the window's grid, so a sample belongs to the cell containing its slot start (later wins).
+ * reading `used`. Log slots are not on the window's grid, so a sample belongs to the cell containing its slot start (the last one in a cell wins).
  */
 export function usageStrip(samples: ReadonlyArray<RateSample> | undefined, used: number, resetsAt: number, nowMs: number, windowSec: number = RATE_WINDOW_SEC): string {
   const week = windowSec === RATE_WINDOW_7D_SEC
-  const cellSec = week ? RATE_WEEK_CELL_SEC : RATE_SLOT_SEC
+  const cellSec = week ? RATE_WEEK_CELL_SEC : RATE_CELL_SEC
   const slotSec = week ? RATE_WEEK_SLOT_SEC : RATE_SLOT_SEC
   const count = Math.round(windowSec / cellSec)
   const start = resetsAt - windowSec
@@ -625,7 +627,7 @@ const SEP_BOX: Seg = { text: ' │ ', dim: true }
 
 /** Label of each usage line, padded to one width (owner's choice; it replaces d166/d167's "no window label" for these two lines). */
 const USAGE_LABEL: Record<string, string> = { '5h': 'DAY  ', '7d': 'WEEK ' }
-/** The strip column: the 21-cell week strip; the 20-cell 5-hour one is padded to it. */
+/** The strip column: the 7-cell week strip; the 5-cell 5-hour one is padded to it. */
 const STRIP_COLUMNS = RATE_WINDOW_7D_SEC / RATE_WEEK_CELL_SEC
 
 /** Widest first: 0 `strip │ bar pct% │ reset clock`, 1 `bar pct% │ reset clock`, 2 `fill pct% · reset clock`, 3 `pct%`. */
