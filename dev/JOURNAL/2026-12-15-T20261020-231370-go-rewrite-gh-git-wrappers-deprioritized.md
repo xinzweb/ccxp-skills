@@ -1,10 +1,10 @@
 ---
-status: In Progress
+status: Done
 estimation: 3
 source: Follow-up from T20261020-242723 investigation, 2026-10-20; maintainer raised priority 2026-10-20 (filename suffix `deprioritized` is historical)
 related: T20261020-242723, T20261012-280694
-claimed_by: cc1-9f320372:f4af0b02fba1849b
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-12-07
 ---
 
@@ -89,7 +89,7 @@ scheduled: 2026-12-07
 - [x] Wrappers unchanged by default, opt-in switch works - `tests/gh-go.bats` shim tests (tests 1-5).
 - [x] Build step documented - `_gh/go/build.sh` header, `_gh/go/main.go:1-12`.
 - [x] Stage 2: install.sh + argv[0] mode + forwarders - `_gh/go/install.sh`, `_gh/go/main.go:40-60`, `_gh/go/implicit.go`, `tests/gh-go.bats` (install.sh, forwarder and implicit-mode tests). The machine step (replace the `~/workspace/.bin` shims with links) is owner-run, outside the PRs, see Stage 2 impl notes.
-- [ ] Call sites migrated to bare `gh`/`git`, forwarders deleted - follow-up task (filed at stage 2 close).
+- [x] Call sites migrated to bare `gh`/`git`, forwarders deleted - moved to follow-up task T20261215-624512 (filed at this close).
 - [x] fake-broken-awk / locale regression tests noted as moot for the Go path `tests/gh-go.bats` header comment + test 12.
 
 ## Root cause
@@ -143,10 +143,19 @@ scheduled: 2026-12-07
 - **Not done here (machine state, owner-run)**: `bash _gh/go/install.sh --link-dir ~/workspace/.bin` after trashing the two shim files there. `~/workspace/.bin`, `~/.local/bin` and the plugin cache were not touched by this work.
 - **Effect to know before the next plugin release**: a machine without `~/.local/bin/ccxp-gh` gets plain `gh`/`git` from the forwarders (no account switching); install the binary first.
 
-## Closed
+## Closed (2026-12-15)
 
-(pending)
+- Shipped in PR #470 (stage 2, rebase-merged); claim PR #469. Stage 1 shipped earlier (opt-in binary).
+  - `ccxp-gh` is now the one picker: argv[0] implicit mode, real-binary lookup, `_gh/go/install.sh`; `_gh/gh.sh` / `_gh/git.sh` are forwarders.
+  - Ported before removing the bash logic (landed on main after the design): `-R`/`GH_REPO` target, git global options, alias-host origins, mixed-case/alias routing.
+  - Three independent review rounds; every finding fixed or pushed back on the PR (review comment on the final head).
+- Quality regression (max_fn_lines): +1 line on the longest function (`runGH`) from the ported `-R` target lookup; the function stays single-purpose and covered by tests.
+- External, not verified here: real-machine smoke with two accounts, and the machine step (`bash _gh/go/install.sh --link-dir ~/workspace/.bin` after trashing the two bash shims there). Owner-run; nothing under `~/workspace/.bin`, `~/.local/bin` or the plugin cache was touched.
+- Follow-up filed: T20261215-624512 (migrate call sites to bare gh/git, delete forwarders and `_gh/shims/`; waits on the machine step).
 
 ## Skills invoked
 
-(pending)
+- TDD (`ccxp-skills:tdd`): no - the Go port was driven from an existing WIP branch plus parity tests written alongside; not run as a separate red-green pass
+- Verification (`ccxp-skills:verification-before-completion`): yes - fresh test runs per done criterion before PR and CI + review gate in /address-pr
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no - did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): yes - /address-pr step d, 2 findings pushed back with reasons
