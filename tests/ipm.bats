@@ -556,3 +556,51 @@ aside() { mv "$1" "$BATS_TEST_TMPDIR/aside-$RANDOM"; }
   rows="$(grep -E '^\| [0-9] \|' "$JDIR/2026-12-14-ipm-weekly.md" | grep -oE 'T20261201-00000[0-9]\]' | tr -d ']\n')"
   [ "$rows" = T20261201-000001T20261201-000002 ]
 }
+
+@test "weekly: runs under the system bash 3.2 as well (no associative arrays)" {
+  [ -x /bin/bash ] || skip "no /bin/bash"
+  wk_setup
+  mk_wk_task T20261201-000001 Open 1 2026-12-07
+  mk_wk_task T20261201-000002 Design 2 -
+  run /bin/bash "$WEEKLY" render --todo-dir "$TODO" --journal-dir "$JDIR" --queue "$TODO/queue.md" --scheduled 2026-12-14 \
+    --commit T20261201-000001 a --cut T20261201-000002 b --note n
+  [ "$status" -eq 0 ]
+  grep -q '^scheduled: 2026-12-14$' "$TODO/T20261201-000001-slug.md"
+}
+
+@test "weekly: no origin remote exits 3 instead of writing empty links" {
+  wk_setup
+  git remote remove origin
+  mk_wk_task T20261201-000001 Open 1 2026-12-07
+  wk --scheduled 2026-12-14 --commit T20261201-000001 a
+  [ "$status" -eq 3 ]
+  [ -z "$(ls "$JDIR")" ]
+  grep -q '^scheduled: 2026-12-07$' "$TODO/T20261201-000001-slug.md"
+}
+
+@test "weekly: a task file without frontmatter is reported, nothing is written" {
+  wk_setup
+  printf '# T20261201-000001: No frontmatter\n' > "$TODO/T20261201-000001-slug.md"
+  wk --scheduled 2026-12-14 --commit T20261201-000001 a
+  [ "$status" -eq 3 ]
+  [[ "$output" == *$'nofrontmatter\tT20261201-000001'* ]]
+  [ -z "$(ls "$JDIR")" ]
+}
+
+@test "weekly: a newline in a why or note cannot split a table row" {
+  wk_setup
+  mk_wk_task T20261201-000001 Open 1 -
+  wk --scheduled 2026-12-14 --commit T20261201-000001 $'a\nb'
+  [ "$status" -eq 0 ]
+  grep -qF '| a b |' "$JDIR/2026-12-14-ipm-weekly.md"
+}
+
+@test "weekly: queue order ignores a bracketed mention that is not a queue entry" {
+  wk_setup
+  mk_wk_task T20261201-000001 Open 1 -
+  mk_wk_task T20261201-000002 Open 1 -
+  printf -- '- [T20261201-000001](x): a, blocked by [T20261201-000002]\n- [T20261201-000002](x): b\n' > "$TODO/queue.md"
+  wk --scheduled 2026-12-14 --commit T20261201-000002 a --commit T20261201-000001 b
+  rows="$(grep -E '^\| [0-9] \|' "$JDIR/2026-12-14-ipm-weekly.md" | grep -oE 'T20261201-00000[0-9]\]' | tr -d ']\n')"
+  [ "$rows" = T20261201-000001T20261201-000002 ]
+}
