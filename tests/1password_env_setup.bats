@@ -551,6 +551,101 @@ EOF
   [ ! -d "$REPO/.env.refresh.lock" ]
 }
 
+# A lock left by the dead process 999999.
+_dead_lock() {
+  _re_setup
+  mkdir "$REPO/.env.refresh.lock"
+  echo 999999 >"$REPO/.env.refresh.lock/pid"
+}
+
+# A second run (pid: this bats process) breaks and retakes the dead lock between
+# the first one's check of the holder and its removal (T20261214-339983).
+_late_breaker() {
+  _dead_lock
+  run env PATH="$STUB_BIN" REFRESH_ENV_LOCK_WAIT=1 OTHER="$$" LOCK_DIR="$REPO" RACED="$BATS_TEST_TMPDIR/raced" "$1" -c '
+    source "$1"
+    kill() {
+      if [ "$*" = "-0 999999" ] && [ ! -e "$RACED" ]; then
+        : >"$RACED"
+        ( unset -f kill; re-self-pid() { echo "$OTHER"; }; re-lock "$LOCK_DIR" ) && echo "second run: locked"
+        return 1
+      fi
+      builtin kill "$@"
+    }
+    re-lock "$LOCK_DIR"; echo "first run: $?"' _ "$REFRESH"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"second run: locked"* ]]
+  [[ "$output" == *"first run: 1"* ]]
+  [ "$(cat "$REPO/.env.refresh.lock/pid")" = "$$" ]
+}
+
+@test "refresh-env lock: a late waiter leaves a retaken lock alone" {
+  _late_breaker bash
+}
+
+@test "refresh-env lock: a late waiter leaves a retaken lock alone under /bin/bash too" {
+  _late_breaker /bin/bash
+}
+
+@test "refresh-env leaves a dead lock that a live run is breaking" {
+  _dead_lock
+  echo "$$" >"$REPO/.env.refresh.lock/break.999999.1"
+  _run_direct bash
+  [ "$status" -eq 75 ]
+  [ "$(cat "$REPO/.env.refresh.lock/pid")" = 999999 ]
+  [ ! -s "$OP_CALLS" ]
+}
+
+# Run with the dead lock already claimed: the refresh goes through.
+_expect_broken() {
+  _run_direct bash
+  [ "$status" -eq 0 ]
+  [ -f "$REPO/.env" ]
+  [ ! -d "$REPO/.env.refresh.lock" ]
+}
+
+@test "refresh-env breaks a dead lock past a dead breaker's claim" {
+  _dead_lock
+  echo 999998 >"$REPO/.env.refresh.lock/break.999999.1"
+  _expect_broken
+}
+
+@test "refresh-env waits on a young empty claim" {
+  _dead_lock
+  : >"$REPO/.env.refresh.lock/break.999999.1"
+  _run_direct bash
+  [ "$status" -eq 75 ]
+  [ -d "$REPO/.env.refresh.lock" ]
+  [ ! -s "$OP_CALLS" ]
+}
+
+@test "refresh-env breaks a dead lock past an old empty claim" {
+  _dead_lock
+  : >"$REPO/.env.refresh.lock/break.999999.1"
+  touch -t 200001010000 "$REPO/.env.refresh.lock/break.999999.1"
+  _expect_broken
+}
+
+@test "refresh-env exits 75, without looping, when no claim can be created" {
+  [ "$(id -u)" -ne 0 ] || skip "root can write anywhere"
+  _dead_lock
+  chmod 500 "$REPO/.env.refresh.lock"
+  # perl's alarm ends a run that spins on the claim instead of waiting
+  run env PATH="$STUB_BIN" OP_CALLS="$OP_CALLS" REFRESH_ENV_LOCK_WAIT=1 \
+    perl -e 'alarm 60; exec @ARGV' bash "$REFRESH" "$REPO"
+  chmod 700 "$REPO/.env.refresh.lock"
+  [ "$status" -eq 75 ]
+  [ ! -s "$OP_CALLS" ]
+}
+
+@test "refresh-env breaks an old lock with no pid that holds an old claim" {
+  _re_setup
+  mkdir "$REPO/.env.refresh.lock"
+  echo 999998 >"$REPO/.env.refresh.lock/break.999999.1"
+  touch -t 200001010000 "$REPO/.env.refresh.lock/break.999999.1" "$REPO/.env.refresh.lock"
+  _expect_broken
+}
+
 @test "refresh-env fails cleanly (exit 1) when op produces an empty file" {
   _re_setup
   printf '#!/usr/bin/env bash\nexit 0\n' >"$STUB_BIN/op"

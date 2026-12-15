@@ -162,6 +162,28 @@ re-sweep-stale() {
   return 0
 }
 
+# Remove the lock of the dead holder $3, as the one waiter that claims it. Two
+# waiters that read the same dead pid must not both remove it: the later one
+# would take the new holder's lock. A claim is a file in the lock that holds our
+# pid ($2), written under noclobber and never removed or reused here; past a
+# killed breaker's claim the next number is tried.
+re-break-dead() {
+  local lock="$1" me="$2" dead="$3" n=1 claim b
+  claim="$lock/break.$dead.$n"
+  while ! ( set -C; echo "$me" >"$claim" ) 2>/dev/null; do
+    b="$(cat "$claim" 2>/dev/null || true)"
+    if [ -n "$b" ]; then
+      ! kill -0 "$b" 2>/dev/null || return 1   # a live run is breaking it
+    else   # just made, or its maker was killed before writing
+      [ -n "$(find "$claim" -maxdepth 0 -mmin +1 2>/dev/null)" ] || return 1
+    fi
+    n=$((n + 1))
+    claim="$lock/break.$dead.$n"
+  done
+  # Read again: the directory claimed may be a new holder's.
+  [ "$(cat "$lock/pid" 2>/dev/null || true)" = "$dead" ] && rm -rf "$lock"
+}
+
 re-lock() {
   local lock="$1/.env.refresh.lock" waited=0 max=$(( ${REFRESH_ENV_LOCK_WAIT:-10} * 5 )) p me
   # The shell doing the refresh, which may be a subshell that outlives $$. Asked
@@ -175,12 +197,15 @@ re-lock() {
     fi
     p="$(cat "$lock/pid" 2>/dev/null || true)"
     if [ -n "$p" ]; then
-      kill -0 "$p" 2>/dev/null || { rm -rf "$lock"; continue; }   # holder died: break the stale lock
+      # Holder died: break the stale lock.
+      kill -0 "$p" 2>/dev/null || { re-break-dead "$lock" "$me" "$p" && continue; }
     elif [ -n "$(find "$lock" -maxdepth 0 -mmin +1 2>/dev/null)" ]; then
       # Killed before it wrote its pid. Over a minute old, so nobody is still
       # creating it; rmdir leaves a directory that holds anything else.
       # One command for test and delete: a new holder's fresh pid survives.
-      find "$lock/pid" -maxdepth 0 -size 0 -mmin +1 -delete 2>/dev/null
+      # An old claim goes too, or rmdir would fail on it for good.
+      find "$lock" -mindepth 1 -maxdepth 1 \( -name pid -size 0 -o -name 'break.*' \) \
+        -mmin +1 -delete 2>/dev/null
       rmdir "$lock" 2>/dev/null && continue
     fi
     [ "$waited" -ge "$max" ] && return 1
