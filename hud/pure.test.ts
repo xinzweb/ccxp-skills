@@ -2679,11 +2679,15 @@ test('trend: a section with nothing but its trend still shows it; a short form t
 test('trend: on a narrow terminal the trend stays whole at the end of its section, on an indented line when it does not fit', async () => {
   // 70 columns: `queue ... 3 epics` fits beside the label, the trend does not: it moves down whole
   expect(sections(detailLines(trendFull(), 70))['QUEUE']).toEqual(['queue 44 = 30 ready | 6 waiting on deps | 3 epics', '▇▇▆▆▅▅* -9'])
+  // every width, one assertion at the end: an expect per line and column runs past the runner's 5 s limit on CI
+  const snap = trendFull()
+  const bad: number[] = []
   for (let cols = 140; cols >= 22; cols--) {
-    const lines = detailLines(trendFull(), cols)
-    expect([cols, sections(lines)['QUEUE']!.at(-1)!.endsWith('▇▇▆▆▅▅* -9')]).toEqual([cols, true])
-    for (const l of lines) expect(displayWidth(l)).toBeLessThanOrEqual(Math.max(20, cols - 2))
+    const lines = detailLines(snap, cols)
+    const atEnd = sections(lines)['QUEUE']!.at(-1)!.endsWith('▇▇▆▆▅▅* -9')
+    if (!atEnd || lines.some(l => l.length > Math.max(20, cols - 2))) bad.push(cols)
   }
+  expect(bad).toEqual([])
 })
 
 test('details: the backlog divider spans the width, is dim, sits above HUB, QUEUE and RELEASE, and is left out with nothing below', async () => {
