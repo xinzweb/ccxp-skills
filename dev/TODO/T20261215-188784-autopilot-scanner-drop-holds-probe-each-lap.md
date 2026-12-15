@@ -40,8 +40,8 @@ description: autopilot walks the queue like a scanner (a cursor, no hold list), 
 ## Design direction (owner chose; details at `/iterate`)
 
 - **1. The cursor alone.**
-  - No hold list. Within the highest tier the loop walks `queue.md` order from the last working position and wraps at the end of the tier: one wrap is a lap.
-  - No task-file marker: `/drive` already records a block in the task file.
+  - No hold list and no task-file marker. The one thing kept per task is the scanner's own last-visit record in the local autopilot state (task id, last verdict, time, and the snapshot the `NOT-READY` verdict was derived from, for example the blockers and PR or run states read), because "unchanged" needs something to compare with; it is a visit log, not a skip list, and never makes the picker pass over a task. Within the highest tier the loop walks `queue.md` order from the last working position and wraps at the end of the tier: one wrap is a lap.
+  - `/drive` already records a block in the task file, so the task file needs no marker.
 - **2. Every task is revisited once per lap**, including one that was visited and found blocked in the previous lap.
 - **3. Every scanner visit starts with a read-only probe, not a `/drive` cycle** (a first visit and a revisit of a task whose last result was blocked alike; the readiness check of item 3b is the probe).
   - A script answers the machine-checkable conditions: `depends_on` tasks that left `dev/TODO`, external `depends_on` entries with PR or run conditions (legacy `Blocked by` still read), claim state, related PR and run state.
@@ -70,13 +70,14 @@ description: autopilot walks the queue like a scanner (a cursor, no hold list), 
   - Remove "held by autopilot" from the skill text, the HUD text, the README and replies.
   - The HUD shows claimed and working separately (3b): "working" means a claimed task with a running cycle (a busy slot in the autopilot state, or a live session), "claimed" is every claim; the designer settles the data source.
   - The HUD loses the hold count (`apholds`), or shows blocked-and-probed counts without the word "held".
-  - `autopilot-state.sh holds`, `hold-add` and `release` go away, or become "blocked, last probed <time>"; the final report's held-tasks list follows.
+  - The whole hold surface of `autopilot-state.sh` goes away: `hold-add`, `holds`, `release`, `holds-check`, `prune` and `hold-report` (Phase 4 of `autopilot/SKILL.md` stops creating holds), or becomes "blocked, last probed <time>" read from the last-visit record; the final report's held-tasks list follows.
+  - Wording also lives in `autopilot/dispatch-prompt.md` ("the dispatcher holds the task"), which every cycle reads.
 - **8. Compatibility.** Existing holds in `state.json` are ignored and dropped on upgrade. The designer decides whether that needs a `/migrate` unit (`migrate/SKILL.md`) or a silent drop is enough, and checks T20261215-206625 (the upgrade, migration and deprecation process) for the rule.
 - **9. Tests and docs.**
   - Tests in `tests/autopilot_state.bats`: cursor wrap, lap detection, probe `READY` and `NOT-READY`, probe not counted in the cap, a no-progress lap goes idle, foreign-repo skip.
   - Tests in the drive and claim bats (`tests/` files for `drive/scripts/claim-pr.sh` and the claim flow): a blocked task ends `NEEDS-ATTENTION` with no claim and no claim PR; an owner-typed `/drive` on a blocked goal claims only when there is real work to push; a cycle that ends blocked after claiming releases its claim.
   - Test for the HUD showing claimed and working separately (`hud/pure.test.ts`).
-  - Docs in `autopilot/SKILL.md`, `autopilot/parallel.md`, `drive/SKILL.md` (the new first phase and the claim after it) and `hud/README.md` (plus `hud/HELP.md` and the HUD tests that quote the old wording).
+  - Docs in `autopilot/SKILL.md`, `autopilot/dispatch-prompt.md`, `autopilot/parallel.md`, `drive/SKILL.md` (the new first phase and the claim after it) and `hud/README.md` (plus `hud/HELP.md` and the HUD tests that quote the old wording).
 
 ## Supersedes (decision record)
 
@@ -87,11 +88,11 @@ description: autopilot walks the queue like a scanner (a cursor, no hold list), 
 ## Estimation and split
 
 - Filed at `estimation: 1` as always; the designer re-sizes at `/iterate`.
-- Likely sub-tasks: (a) the shared readiness check and its script form (verdict contract), (a2) "reorder /drive: readiness check before claim" (`drive/SKILL.md` Phase order, `drive/scripts/claim-pr.sh`, tests in the drive and claim bats, docs in `drive/SKILL.md`), release on a blocked end, (b) scanner and lap logic with the idle rule and the cap exemption, (c) HUD and wording, including claimed versus working, (d) docs and the upgrade path for old holds.
+- Likely sub-tasks: (a) the shared readiness check and its script form (verdict contract), (a2) "reorder /drive: readiness check before claim" (`drive/SKILL.md` Phase order, `drive/scripts/claim-pr.sh`, tests in the drive and claim bats, docs in `drive/SKILL.md`), release on a blocked end, (b) scanner and lap logic with the idle rule and the cap exemption, (c) HUD and wording (including `autopilot/dispatch-prompt.md`), claimed versus working, (d) docs and the upgrade path for old holds.
 
 ## Done criteria
 
-- No hold list, no `hold-add`, `release` or `holds-check`; the loop picks by tier, cursor and lap.
+- No hold list and none of `hold-add`, `holds`, `release`, `holds-check`, `prune` or `hold-report`; the loop picks by tier, cursor and lap.
 - A blocked task is probed read-only on its next lap and dispatched only when the probe says `READY`.
 - `/drive` opens with a read-only readiness check and claims only after it passes; a task that cannot move ends `NEEDS-ATTENTION` with no claim and no claim PR; the scanner calls the same check as a script before dispatching.
 - A cycle that ends blocked after claiming releases its claim; no claim outlives its work.
