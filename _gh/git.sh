@@ -13,11 +13,11 @@
 set -uo pipefail
 
 function forward-git() {
-  local bin="${CCXP_GH_BIN:-$HOME/.local/bin/ccxp-gh}"
+  local bin="${CCXP_GH_BIN:-${HOME:-/nonexistent}/.local/bin/ccxp-gh}"
   if [[ -f "$bin" && -x "$bin" ]]; then
     exec "$bin" git "$@"
   fi
-  [[ "${CCXP_GH_DEBUG:-0}" == "1" ]] && printf 'git.sh: no ccxp-gh binary at %s; running plain git (no account switching)\n' "$bin" >&2
+  [[ "${CCXP_GH_DEBUG:-0}" == "1" ]] && printf 'ccxp-gh forwarder: no binary at %s; running plain git (no account switching)\n' "$bin" >&2
   exec git "$@"
 }
 
