@@ -77,6 +77,7 @@
 # empty ledger; writers fail. Flag absent: unchanged legacy behavior.
 #   ledger.sh authz list [--json]            one TSV line per key: key value note quote date (unlisted keys read as no)
 #   ledger.sh authz show [<key>]             <key>: yes|no (default no); no key: the effective list as JSON
+#   ledger.sh authz rules                    print-only: native permission-rules fragment (ask / deny, never allow) from the effective list; applying it is an owner action
 #   ledger.sh authz set <key> yes|no [--quote "<owner words>"] [--note "<text>"]   owner's typed words only; yes requires --quote
 #     (ccxp-authz.json next to the ledger, mode 600, atomic; once it exists reply/render add an "Authorization:" section)
 #
@@ -1234,7 +1235,14 @@ ledger-authz() {
       ledger-with-lock "$(authz-file).lock" authz-update "$k" "$v" "$QUOTE" "$NOTE" || return 1
       ledger-render "$(ledger-read)"
       printf '%s: %s\n' "$k" "$v" ;;
-    *) echo "usage: ledger.sh authz list [--json] | show [<key>] | set <key> yes|no [--quote <owner words>] [--note <text>]" >&2; return 2 ;;
+    rules)
+      # Print-only: the stricter native fragment (ask for no/unlisted keys, deny for admin_or_bypass, never allow). Writes nothing.
+      authz-effective | bash "$(dirname "${BASH_SOURCE[0]}")/authz-rules.sh" || return $?
+      {
+        echo "ledger: fragment above is NOT applied anywhere; adding it to a settings.json is an owner action."
+        echo "ledger: not verified: whether ask still prompts under bypassPermissions, and what ask does in an unattended -p run."
+      } >&2 ;;
+    *) echo "usage: ledger.sh authz list [--json] | show [<key>] | set <key> yes|no [--quote <owner words>] [--note <text>] | rules" >&2; return 2 ;;
   esac
 }
 
@@ -1977,7 +1985,7 @@ ledger() {
       else
         printf '{}\n'
       fi ;;
-    *) echo "usage: ledger.sh start <n> <title> [--thread t] | job next | finish <n> | thread add|set|ask|answer|state|link|alias|merge|resolve|default|list|show|migrate | stats [--json] | reconcile --alive <list> | resumed <n> | set-started <n> HH:MM | park <k> | unpark <k> | next add|done|set | set-counter <n|s|k|d> <v> | ref next|bump | decision add|supersede|enforce|retire|list|show | context set <id> <abs path> | move <ref> --to-ledger <path> | lint-profile | scope-migrate [--dry-run|--apply] | scope <ref> <repo> | authz list|show|set | render | reply [--tldr t] | check <file|-> | show [--brief|<label>:<ref>] | file [--md] | sessions [--rows]" >&2; return 2 ;;
+    *) echo "usage: ledger.sh start <n> <title> [--thread t] | job next | finish <n> | thread add|set|ask|answer|state|link|alias|merge|resolve|default|list|show|migrate | stats [--json] | reconcile --alive <list> | resumed <n> | set-started <n> HH:MM | park <k> | unpark <k> | next add|done|set | set-counter <n|s|k|d> <v> | ref next|bump | decision add|supersede|enforce|retire|list|show | context set <id> <abs path> | move <ref> --to-ledger <path> | lint-profile | scope-migrate [--dry-run|--apply] | scope <ref> <repo> | authz list|show|set|rules | render | reply [--tldr t] | check <file|-> | show [--brief|<label>:<ref>] | file [--md] | sessions [--rows]" >&2; return 2 ;;
   esac
 }
 

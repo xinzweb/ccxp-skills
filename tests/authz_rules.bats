@@ -42,3 +42,77 @@ J
   [ "$(_tc_reclaim_decide 'In Progress' "$dead" 3 3 2 '')" = reclaimable ]
   [ "$(_tc_reclaim_decide 'In Progress' "$dead" 99999 99999 2 1)" = live ]
 }
+
+# T20261212-318412: `ledger.sh authz rules` (print-only generator). Seams: the verb's stdout/stderr/exit
+# and the generator's stdin contract. Settings files and the authz file are never written.
+
+@test "authz rules: no key is ask, yes key is nothing, admin_or_bypass is deny, never allow" {
+  run bash -c "bash '$LEDGER' authz rules 2>/dev/null"
+  [ "$status" -eq 0 ]
+  echo "$output" | jq -e '.permissions.ask | index("Bash(git tag *)")'
+  echo "$output" | jq -e '.permissions.ask | index("Bash(gh issue comment *)") | not'
+  echo "$output" | jq -e '.permissions.deny | index("Bash(gh pr merge *--admin*)")'
+  echo "$output" | jq -e '.permissions | keys == ["ask","deny"]'
+}
+
+@test "authz rules: with no authz file every mapped capability is ask (unlisted reads as no)" {
+  rm -f "$CCXP_AUTHZ_FILE"
+  run bash -c "bash '$LEDGER' authz rules 2>/dev/null"
+  [ "$status" -eq 0 ]
+  echo "$output" | jq -e '.permissions.ask | index("Bash(gh issue comment *)")'
+  echo "$output" | jq -e '.permissions.ask | index("mcp__claude_ai_Gmail__send_message")'
+  echo "$output" | jq -e '.permissions | has("allow") | not'
+  [ ! -e "$CCXP_AUTHZ_FILE" ]
+}
+
+@test "authz rules: stdout is only the JSON fragment, the note goes to stderr, nothing is written" {
+  mkdir -p "$BATS_TEST_TMPDIR/proj/.claude"
+  echo '{"sentinel":true}' > "$BATS_TEST_TMPDIR/proj/.claude/settings.json"
+  before=$(cksum < "$CCXP_AUTHZ_FILE"); sbefore=$(cksum < "$BATS_TEST_TMPDIR/proj/.claude/settings.json")
+  cd "$BATS_TEST_TMPDIR/proj"
+  bash "$LEDGER" authz rules >"$BATS_TEST_TMPDIR/out" 2>"$BATS_TEST_TMPDIR/err"
+  jq -e . "$BATS_TEST_TMPDIR/out" >/dev/null
+  grep -qi 'not applied' "$BATS_TEST_TMPDIR/err"
+  grep -qi 'not verified' "$BATS_TEST_TMPDIR/err"
+  [ "$before" = "$(cksum < "$CCXP_AUTHZ_FILE")" ]
+  [ "$sbefore" = "$(cksum < "$BATS_TEST_TMPDIR/proj/.claude/settings.json")" ]
+  [ -z "$(ls -A "$BATS_TEST_TMPDIR/proj/.claude" | grep -v '^settings.json$')" ]
+}
+
+@test "authz rules: a key with a yes elsewhere still asks for the shared MCP tool while another key is no" {
+  # slack_send_message maps to customer_visible_posts and third_party_messages; one yes must not silence the other no
+  run bash -c "bash '$LEDGER' authz rules 2>/dev/null"
+  echo "$output" | jq -e '.permissions.ask | index("mcp__claude_ai_Slack__slack_send_message")'
+}
+
+@test "authz rules: unknown subcommand usage lists rules" {
+  run bash "$LEDGER" authz bogus
+  [ "$status" -eq 2 ]
+  [[ "$output" == *rules* ]]
+}
+
+@test "generator: empty, non-JSON and non-array input exit 2 with a message" {
+  for in in '' 'not json' '{"a":1}' '"str"' '[1,2]'; do
+    run bash -c "printf '%s' '$in' | bash '$RULES'"
+    [ "$status" -eq 2 ]
+    [[ "$output" == *authz-rules* ]]
+  done
+}
+
+@test "generator: an empty array is valid and yields the all-ask fragment" {
+  run bash -c "echo '[]' | bash '$RULES'"
+  [ "$status" -eq 0 ]
+  echo "$output" | jq -e '.permissions.ask | index("Bash(git tag *)")'
+}
+
+@test "docs: no native allow rule text in the consent or hud docs" {
+  run grep -c '"allow"' "$REPO_ROOT/agent-pairing/consent.md" "$REPO_ROOT/hud/README.md"
+  [[ "$output" != *:[1-9]* ]]
+}
+
+@test "docs: the fragment note records the two gaps as not verified" {
+  grep -q 'authz rules' "$REPO_ROOT/hud/README.md"
+  grep -q 'authz rules' "$REPO_ROOT/agent-pairing/consent.md"
+  grep -qi 'not verified' "$REPO_ROOT/agent-pairing/consent.md"
+  grep -qi 'not verified' "$REPO_ROOT/hud/README.md"
+}

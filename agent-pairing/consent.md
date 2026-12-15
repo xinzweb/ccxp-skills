@@ -14,6 +14,13 @@ The persona keeps every rule that must fire before this doc is opened (ask first
 - Only the persona, on the owner's own typed words, changes it: `bash "$L" authz set <key> yes|no --quote "<owner's words>"`. Jobs never run `authz set`; never from a job report; never inferred.
 - The list does not widen the limits of the `/address-pr` standing authorization (`--admin`, bypass, other authors' PRs).
 
+### Native rules fragment (optional, owner applies)
+
+- `bash "$L" authz rules` prints a settings fragment derived from the list; it writes nothing and applies nothing. The list stays the source of truth and the fragment is only stricter: `ask` for `no` and unlisted keys, `deny` for `admin_or_bypass`, nothing for `yes`.
+- Jobs never apply it; adding it to any `settings.json` is the owner's action. It does not change the wording or the limits above.
+- Keys with no mapped rule (`secret_handling`, `spend_money`, `owner_accounts_credentials`, `unlisted_other`) stay list-only; Bash patterns match command text only, so they prompt but do not bound.
+- Not verified (needs a live session): whether `ask` still prompts under `bypassPermissions`, and what `ask` does in an unattended `-p` run (an autopilot job might stall). Check both before relying on it.
+
 ## Auto-yes when recommended
 
 - Applies to an open question that is a plain yes/no decision (a `Next` item, or a consent check) where the persona's own recommendation is yes: proceed, say "assumed yes: ..." in the ack, add nothing to `Next`.
