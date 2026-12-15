@@ -67,7 +67,7 @@ field() { jq -r --arg k "$1" ".[\$k].$2" "$TF"; }
 @test "Rule A wins when both rules match (the merge time is the resolved_at)" {
   sweep
   [[ "$output" == *$'resolved-a\tT20261001-000004-pr14\t14\t2026-12-05T01:02:03Z'* ]]
-  ! grep -q $'^resolved-b\tT20261001-000004' <<<"$output"
+  [ -z "$(grep $'^resolved-b\tT20261001-000004' <<<"$output")" ]
   [ "$(field T20261001-000004-pr14 resolved_at)" = 2026-12-05T01:02:03Z ]
 }
 
@@ -87,7 +87,7 @@ field() { jq -r --arg k "$1" ".[\$k].$2" "$TF"; }
 @test "the cutoff is exactly 14 days before now" {
   jq '."T20261201-000006".sent_at = "2026-12-01T00:00:01Z" | ."T20261001-000002-pr12".sent_at = "2026-11-30T23:59:59Z"' "$TF" > "$TF.n" && mv "$TF.n" "$TF"
   sweep
-  ! grep -q $'^surfaced\tT20261201-000006\t' <<<"$output"
+  [ -z "$(grep $'^surfaced\tT20261201-000006\t' <<<"$output")" ]
   grep -q $'^surfaced\tT20261001-000002-pr12\t15\t' <<<"$output"
 }
 
@@ -146,5 +146,24 @@ field() { jq -r --arg k "$1" ".[\$k].$2" "$TF"; }
 @test "THREADS_FILE is honoured when --threads-file is absent" {
   THREADS_FILE="$TF" run bash "$S" --journal-dir "$JD"
   [ "$status" -eq 0 ]
+  [[ "${lines[-1]}" == counts* ]]
+}
+
+@test "an entry without sent_at is not surfaced; one without type keeps its fields aligned" {
+  jq 'del(."T20260407-594056".sent_at) | ."T20261201-000006" += {"summary":"1 digit-leading"} | del(."T20261201-000006".sent_at)
+      | ."T20261001-000002-pr12" += {"type":"", "sent_at":"2026-11-01T00:00:00Z", "summary":"no type"}' "$TF" > "$TF.n" && mv "$TF.n" "$TF"
+  sweep
+  [ "$status" -eq 0 ]
+  [ -z "$(grep $'^surfaced\tT20260407-594056' <<<"$output")" ]
+  [ -z "$(grep $'^surfaced\tT20261201-000006' <<<"$output")" ]
+  grep -q $'^surfaced\tT20261001-000002-pr12\t44\t\t2026-11-01T00:00:00Z\tno type$' <<<"$output"
+}
+
+@test "a resolve that fails (entry resolved meanwhile) warns and is not counted" {
+  # a fake threads.sh is overkill: an unwritable threads file makes th_store fail after the PR is seen merged
+  chmod a-w "$BATS_TEST_TMPDIR"
+  sweep
+  chmod u+w "$BATS_TEST_TMPDIR"
+  [[ "$output" == *"could not resolve"* ]]
   [[ "${lines[-1]}" == counts* ]]
 }

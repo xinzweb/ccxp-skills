@@ -47,19 +47,22 @@ function stale-escalations() {
   local cutoff n_a=0 n_b=0 n_s=0
   cutoff="$(d_ago 14)"
   local key _resolved type sent summary
-  while IFS=$'\t' read -r key _resolved type sent summary; do
+  # Tab is IFS whitespace and would collapse an empty type/sent_at field: split on the unit separator.
+  while IFS=$'\x1f' read -r key _resolved type sent summary; do
     [ -n "$key" ] || continue
     local pr="" view state merged_at id jfile
     if [[ "$key" =~ ^T[0-9]+-[0-9]+-pr([0-9]+)$ ]]; then
       pr="${BASH_REMATCH[1]}"
-      if view="$("${gh_cmd[@]}" pr view "$pr" --json state,mergedAt 2>/dev/null)" \
+      if view="$("${gh_cmd[@]}" pr view "$pr" --json state,mergedAt 2>/dev/null </dev/null)" \
         && state="$(jq -r '.state // ""' <<<"$view" 2>/dev/null)" \
         && merged_at="$(jq -r '.mergedAt // ""' <<<"$view" 2>/dev/null)"; then
         if [ "$state" = "MERGED" ]; then
           if "${th[@]}" resolve "$key" --at "$merged_at" \
-            --resolution "PR #$pr merged $merged_at — auto-resolved by retro Phase 1c (stale-by-event)"; then
+            --resolution "PR #$pr merged $merged_at — auto-resolved by retro Phase 1c (stale-by-event)" </dev/null; then
             n_a=$((n_a + 1))
             printf 'resolved-a\t%s\t%s\t%s\n' "$key" "$pr" "$merged_at"
+          else
+            echo "stale-escalations: could not resolve $key (exit $?)" >&2
           fi
           continue
         fi
@@ -72,9 +75,11 @@ function stale-escalations() {
       jfile="$(compgen -G "$journal/*${id}-*.md" | sort | head -n 1 || true)"
       if [ -n "$jfile" ]; then
         if "${th[@]}" resolve "$key" \
-          --resolution "Task closed in dev/JOURNAL/$(basename "$jfile") — auto-resolved by retro Phase 1c (stale-by-event)"; then
+          --resolution "Task closed in dev/JOURNAL/$(basename "$jfile") — auto-resolved by retro Phase 1c (stale-by-event)" </dev/null; then
           n_b=$((n_b + 1))
           printf 'resolved-b\t%s\t%s\n' "$key" "$(basename "$jfile")"
+        else
+          echo "stale-escalations: could not resolve $key (exit $?)" >&2
         fi
         continue
       fi
@@ -86,7 +91,7 @@ function stale-escalations() {
       if sent_epoch="$(d_epoch "${sent%%T*}" 2>/dev/null)"; then age=$(( ($(d_now_epoch) - sent_epoch) / 86400 )); fi
       printf 'surfaced\t%s\t%s\t%s\t%s\t%s\n' "$key" "$age" "$type" "$sent" "$summary"
     fi
-  done <<<"$rows"
+  done < <(printf '%s\n' "$rows" | tr '\t' '\037')
   printf 'counts\tauto_resolved_a=%s\tauto_resolved_b=%s\tstale_surfaced=%s\n' "$n_a" "$n_b" "$n_s"
 }
 
