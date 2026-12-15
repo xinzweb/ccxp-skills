@@ -1,5 +1,5 @@
 ---
-status: Design
+status: In Progress
 scheduled: 2026-12-14
 estimation: 1
 type: bug
@@ -70,18 +70,18 @@ Alternatives considered:
 
 ## Test plan
 
-- [ ] A TERM during `mkdir` leaves a lock with no pid; once it is old, the next run refreshes and removes it (bash and `/bin/bash`).
-- [ ] A young lock with no pid is left alone: exit 75, lock still there.
-- [ ] An old lock with an empty pid file is broken.
-- [ ] An old lock with a live pid is left alone: exit 75.
-- [ ] An old lock that `rmdir` cannot remove (a stray file) still exits 75 after the lock wait.
-- [ ] The comment on the "looks up its own PID" test no longer says such a lock is never broken.
-- [ ] A lock directory removed right after `mkdir` is taken again.
-- [ ] A pid another run wrote into the new directory is not overwritten: exit 75.
-- [ ] `bats tests/1password_env_setup.bats` passes.
+- [x] A TERM during `mkdir` leaves a lock with no pid; once it is old, the next run refreshes and removes it (bash and `/bin/bash`).
+- [x] A young lock with no pid is left alone: exit 75, lock still there.
+- [x] An old lock with an empty pid file is broken.
+- [x] An old lock with a live pid is left alone: exit 75.
+- [x] An old lock that `rmdir` cannot remove (a stray file) still exits 75 after the lock wait.
+- [x] The comment on the "looks up its own PID" test no longer says such a lock is never broken.
+- [x] A lock directory removed right after `mkdir` is taken again.
+- [x] A pid another run wrote into the new directory is not overwritten: exit 75.
+- [x] `bats tests/1password_env_setup.bats` passes.
 
 ## Done criteria
 
-- [ ] A lock left with no pid no longer blocks later runs: test "refresh-env breaks an old lock that a TERM during mkdir left with no pid".
-- [ ] A lock another run is just creating is not broken: test "refresh-env leaves a young lock with no pid alone".
-- [ ] One holder per lock directory: test "refresh-env does not overwrite the pid another run wrote".
+- [x] A lock left with no pid no longer blocks later runs: test "refresh-env breaks an old lock that a TERM during mkdir left with no pid".
+- [x] A lock another run is just creating is not broken: test "refresh-env leaves a young lock with no pid alone".
+- [x] One holder per lock directory: test "refresh-env does not overwrite the pid another run wrote".
