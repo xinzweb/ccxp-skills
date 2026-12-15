@@ -503,6 +503,14 @@ gate_setup() {
   [ "$anchor" = "other-repo-with-odd-chars-and-a-" ]
 }
 
+@test "repos.sh and bus.sh parse under /bin/bash (3.2 on macOS)" {
+  # bash 3.2 reads quotes inside comments in $( ), so a comment there can break the whole file
+  run /bin/bash -n "$REPOS"
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  run /bin/bash -n "$REPO_ROOT/_bus/bus.sh"
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+}
+
 # profile_stub <verdict> <profile dir>: a repo-profile check printing "<verdict> <dir>"
 profile_stub() {
   mkdir -p "$BATS_TEST_TMPDIR/stubs"

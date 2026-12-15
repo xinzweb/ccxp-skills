@@ -645,7 +645,7 @@ function repos-bus-profile() {
       CCXP_PROFILE_DIR="$dir"
       auto="$(bus_cfg_auto)"
       [ "$auto" != false ] || exit 3
-      # CCXP_BUS_AUTO=0 (inherited by the new session) stops registration on every config but the owner's (no "auto" key)
+      # CCXP_BUS_AUTO=0 (inherited by the new session) stops registration on every config but an owner-made one (no "auto" key)
       if [ "${CCXP_BUS_AUTO:-}" = 0 ] && { [ "$auto" = true ] || [ ! -f "$(bus_cfg)" ]; }; then exit 3; fi
       if [ -f "$(bus_cfg)" ]; then bus_name || exit 3; else name="$(bus_auto_name)" || exit 3; printf '%s' "$name"; fi
     )" || rc=$?
