@@ -163,7 +163,10 @@ re-sweep-stale() {
 }
 
 re-lock() {
-  local lock="$1/.env.refresh.lock" waited=0 max=$(( ${REFRESH_ENV_LOCK_WAIT:-10} * 5 )) p
+  local lock="$1/.env.refresh.lock" waited=0 max=$(( ${REFRESH_ENV_LOCK_WAIT:-10} * 5 )) p me
+  # The shell doing the refresh, which may be a subshell that outlives $$. Asked
+  # for before the mkdir: a signal then must not leave a lock with no pid file.
+  me="$(re-self-pid)"
   while ! mkdir "$lock" 2>/dev/null; do
     p="$(cat "$lock/pid" 2>/dev/null || true)"
     if [ -n "$p" ] && ! kill -0 "$p" 2>/dev/null; then
@@ -173,8 +176,7 @@ re-lock() {
     sleep 0.2
     waited=$((waited + 1))
   done
-  # The shell doing the refresh, which may be a subshell that outlives $$.
-  p="$(re-self-pid)"; echo "$p" >"$lock/pid"
+  echo "$me" >"$lock/pid"
 }
 re-unlock() { rm -rf "$1/.env.refresh.lock"; }
 
@@ -266,8 +268,11 @@ re-refresh-locked() {
   # Killed mid-refresh (Ctrl-C, direnv abort, SIGTERM): drop temp files holding
   # resolved secrets, the lock, and the orphaned op.
   _RE_PID=""; _RE_BANG="$(set +u; echo "$!")"
-  trap 're-stop-op; re-cleanup; re-unlock "'"$dir"'"; exit 75' TERM HUP
-  trap 're-stop-op; re-cleanup; re-unlock "'"$dir"'"; '"$on_int" INT
+  # The traps read the directory from a variable: written into the trap string,
+  # its name would be evaluated as code when the signal arrives.
+  _RE_DIR="$dir"
+  trap 're-stop-op; re-cleanup; re-unlock "$_RE_DIR"; exit 75' TERM HUP
+  trap 're-stop-op; re-cleanup; re-unlock "$_RE_DIR"; '"$on_int" INT
   # Another caller may have refreshed while we waited for the lock.
   reason="$(re-stale-reason "$dir")" || reason="error"
   if [ "$mode" != "force" ] && [ -z "$reason" ]; then
