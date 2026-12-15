@@ -4,6 +4,8 @@ scheduled: 2026-12-07
 status: In Progress
 source: owner request, this conversation, 2026-12-13
 description: Bus address is <profile>/<session>; profile renamable without hand edits; session name is the anchor and the ledger slot name
+claimed_by: cc1-9f320372:f4af0b02fba1849b
+claimed_role: interactive
 ---
 
 # T20261213-359208: Bus profile name and session name as one address
