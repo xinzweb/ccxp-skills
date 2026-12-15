@@ -6,10 +6,13 @@ import { FILL_BG, FILL_COLORS, charWidth, displayWidth, fillRow, fillStyleFor, f
 import { findTopic, helpText, parseHelp } from './help'
 import { configReport } from './show'
 import { alertSegs, isAlertRow, plainSegs } from './render'
-import { type Seg, EMPTY, rcaVariants, hubVariants, ciEta, formatResetClock, formatRunout, usageTone, usageStrip, usageBar, RATE_AMBER_PROJECTED_PCT, rateRunoutHours, rateRunoutSec, firstToRunOut, rateWindows, resetEpochSec, STALL_GRACE_SEC, bandRows, baseName, compactLine, countJobs, ctxTone, busVariants, detailRows, issuesVariants, formatAge, formatIn, formatSpan, formatStamp, isApOn, isNewer, isWithin, jobState, meter, parseHelper, stalledFor, tierOf, truncateWords, versionState } from './model'
+import { type Seg, EMPTY, rcaVariants, hubVariants, ciEta, formatResetClock, formatRunout, usageTone, usageStrip, usageBar, RATE_AMBER_PROJECTED_PCT, rateRunoutHours, rateRunoutSec, firstToRunOut, rateWindows, resetEpochSec, STALL_GRACE_SEC, bandRows as bandRowsAt, baseName, compactLine, countJobs, ctxTone, busVariants, detailRows as detailRowsAt, issuesVariants, formatAge, formatIn, formatSpan, formatStamp, isApOn, isNewer, isWithin, jobState, meter, parseHelper, stalledFor, tierOf, truncateWords, versionState } from './model'
 
-const NOW = Math.floor(Date.now() / 1000)
+// The clock is pinned to a local noon, so no result depends on the time of day: a few minutes before `NOW` is still today.
+const NOW = new Date(2026, 9, 27, 12, 0).getTime() / 1000
 const RUN_AT = new Date(2026, 9, 26, 3, 0).getTime() / 1000
+const bandRows = (s: any, cfg: any, cols: number, nowMs = NOW * 1000) => bandRowsAt(s, cfg, cols, nowMs)
+const detailRows = (s: any, cfg: any, cols: number, nowMs = NOW * 1000) => detailRowsAt(s, cfg, cols, nowMs)
 const AP = { status: 'on', prefix: '[r]', elapsed_hr: 2, requested_hr: 6, stuck: 0, cycle: 3, last_outcome: '', last_task: '', stuck_reason: '', stop_reason: '', merged: 2, next_wake_at: 0, busy: false, current_task: '' }
 const BASE = {
   repo: 'synxdb-build-pipeline',
@@ -421,6 +424,13 @@ test('last input: you HH:MM today, date when older, hidden when absent', async (
   expect(formatStamp(at, new Date(2026, 9, 25, 8, 0).getTime())).toBe('Oct 24 09:05')
 })
 
+test('last input just after midnight: the previous day is named, in the band and in details', async () => {
+  const now = new Date(2026, 9, 27, 0, 2).getTime()
+  const h = withHelper({ last_input_at: now / 1000 - 300 })
+  expect(text(bandRows(h, { ...NOCI, fields: ['lastat' as const] }, 140, now))).toBe('you Oct 26 23:57')
+  expect(text(detailRows(h as any, NOCI, 140, now))).toContain('you Oct 26 23:57 (5m ago)')
+})
+
 test('band: empty when there is no data; the stale tag shows when the helper failed', async () => {
   expect(bandRows(EMPTY, DEFAULTS, 140)).toEqual([])
   expect(text(bandRows({ ...EMPTY, stale: true }, DEFAULTS, 140))).toBe('stale')
@@ -682,7 +692,7 @@ test('anchor chip: with two live sessions the anchor replaces the label in the c
 
 // --- /hud details: the band expanded to live lines (seven at most, eight with a CI row) ---
 
-const DETAIL_NOW = Math.floor(Date.now() / 1000) * 1000 // whole seconds, so 'in 12m' is exact
+const DETAIL_NOW = NOW * 1000
 const detail = (s: object, cols = 140, cfg: typeof CI | typeof NOCI = NOCI) => detailRows(s as any, cfg, cols, DETAIL_NOW).map(r => r.map(x => x.text).join(''))
 /** The sections of a details render: label -> its lines (label column stripped, continuation lines included). */
 const DETAIL_LABELS = ['SESSION', 'CLONE', 'BUILD', 'SUPPORT', 'AUTOPILOT', 'WORK', 'LEDGER', 'QUEUE', 'RELEASE']
@@ -2284,7 +2294,7 @@ test('ciEta: nothing when not running or without an eta; +Nd when it lands on an
 })
 
 test('CI row: a running run with an eta carries it after the state; no eta, no extra text; it is dropped when narrow', async () => {
-  const started = NOW - 600 // the band's clock is the real one, so the run started ten minutes ago
+  const started = NOW - 600 // the run started ten minutes before the band's clock
   const row = (eta: object | undefined, cols: number) => text(bandRows(withHelper({ ci: { ...run(eta), at: started } }), { ...CI, fields: ['ci'] }, cols).slice(0, 1))
   expect(row({ ...NARROW, start: started }, 140)).toMatch(/^CI \(nightly\.yml\) ◐ running ETA \d\d:\d\d(?: \+\dd)? \d\d-\d\d /)
   expect(row(undefined, 140)).toMatch(/^CI \(nightly\.yml\) ◐ running \d\d-\d\d /)

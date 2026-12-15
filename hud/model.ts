@@ -1199,7 +1199,7 @@ function itemFor(field: Field, snap: Snapshot, cfg: HudConfig, nowMs: number = D
     }
     case 'lastat': {
       const at = h?.last_input_at
-      return at ? one([{ text: `you ${formatStamp(at)}`, dim: true }], [{ text: formatStamp(at), dim: true }]) : null
+      return at ? one([{ text: `you ${formatStamp(at, nowMs)}`, dim: true }], [{ text: formatStamp(at, nowMs), dim: true }]) : null
     }
     case 'ver':
       // `ver0` (installed only, or `(latest)`) shrinks to `✓` then is dropped early; `ver` (an update is available) is kept almost to the end.
