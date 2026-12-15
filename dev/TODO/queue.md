@@ -66,8 +66,6 @@ reprioritize.
 - [T20261211-240463](T20261211-240463-inbox-clean-date-windows.md): inbox-clean window walk emits calendar dates
 - [T20261211-503774](T20261211-503774-drop-legacy-needs-reader.md): drop the legacy needs: reader one release after the merge
 - [T20261211-203779](T20261211-203779-session-brief-hook-for-persona.md): Wire the session-brief SessionStart hook and shrink two persona sections
-- [T20261212-366577](T20261212-366577-retro-stale-escalations.md): retro: script Phase 1c's stale escalation rules A and B
-- [T20261212-392574](T20261212-392574-retro-cron-utilization.md): retro: script Phase 1 step 11's cron-utilization log loop
 - [T20261212-112084](T20261212-112084-subagent-model-by-complexity.md): Subagents choose their model by job complexity
 - [T20261212-150481](T20261212-150481-per-session-isolation-2-ledger-sh-on-slots.md): per-session isolation 2/7: ledger.sh on slots
 - [T20261212-303878](T20261212-303878-per-session-isolation-3-hud-hooks-and-session-files.md): per-session isolation 3/7: HUD, hooks and per-session files
