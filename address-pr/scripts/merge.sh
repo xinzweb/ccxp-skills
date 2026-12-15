@@ -78,7 +78,7 @@ if [ "$own" = 0 ]; then
   printf '%s' "$view" | jq -e '[.statusCheckRollup[]? | .conclusion // .state]
     | any(. == "SUCCESS") and all(. == "SUCCESS" or . == "NEUTRAL" or . == "SKIPPED")' >/dev/null 2>&1 \
     || refuse "PR #$pr needs a successful check and none failed or unfinished: NEEDS INPUT"
-  [ "$(bash "$REVIEW_STATE_SH" "$pr" --verdict)" = "clean $match" ] \
+  verdict="$(bash "$REVIEW_STATE_SH" "$pr" --verdict)" && [ "$verdict" = "clean $match" ] \
     || refuse "PR #$pr has no clean review of $match by us (open findings are NEEDS INPUT)"
 fi
 
