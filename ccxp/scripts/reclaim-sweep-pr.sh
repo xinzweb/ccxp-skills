@@ -45,23 +45,11 @@ restore_main() {
 trap restore_main EXIT
 git checkout -b "$branch_name"
 bash "$SKILLS_ROOT/_session/reclaim_sweep.sh" --apply >/dev/null   # free on the branch
-# doc-lint guard, scoped to exactly the files the sweep touched — lint-docs.sh
-# requires an explicit path and is check-only (T20260928-608242 removed the
-# bare/default-scope --fix call this used to make). Same porcelain-parsing
-# recipe as gcpr/SKILL.md Step 1.5 / ccxp/SKILL.md 1.3b — skip deleted
-# entries and strip a rename's "old -> new" down to the new path; the naive
-# `awk '{print $2}'` was already found to silently mis-lint (or skip
-# linting) a renamed/deleted file once before (T20260910-919422).
-CHANGED_MD=$(git status --porcelain -- dev/TODO/*.md | awk '
-  substr($0,1,2) ~ /D/ { next }               # deleted — nothing to lint
-  { line=substr($0,4); sub(/.* -> /, "", line); print line }
-' || true)
-if [ -n "$CHANGED_MD" ]; then
-  # Same NUL-delimited form as ccxp/SKILL.md 1.3b (T20260929-128287): no reliance on word-splitting.
-  printf '%s\n' "$CHANGED_MD" | tr '\n' '\0' \
-    | xargs -0 bash "$SKILLS_ROOT/_docs/lint-docs.sh" \
-    || echo "::warning::lint-docs: markdown issues remain — CI Markdown Lint will gate"
-fi
+# doc-lint guard, scoped to exactly the files the sweep touched: the shared check-only
+# script (never blocks; resolved from this script's own directory, SKILLS_ROOT passed
+# through so the test seam holds). It replaces the inline porcelain/awk recipe that
+# T20260910-919422 and T20260929-128287 each had to fix in two places.
+SKILLS_ROOT="$SKILLS_ROOT" bash "$(dirname "${BASH_SOURCE[0]}")/lint-changed-md.sh" -- 'dev/TODO/*.md' >&2
 git add dev/TODO/*.md
 git commit -m "chore(reclaim): free dead task-claims (ccxp Phase-0 sweep)" -m "$reclaimed"
 git push -u origin HEAD
