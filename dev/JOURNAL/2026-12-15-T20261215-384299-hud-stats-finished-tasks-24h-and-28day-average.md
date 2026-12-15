@@ -1,13 +1,13 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: Owner question in this conversation, 2026-12-15, plus the owner's rolling 4-week, finished-tasks and "just 24hr + 28days avg" corrections (owner's wording is the source)
 related: T20261214-821921
 type: bug
 description: HUD stats - show only the finished tasks of the last 24 h and the rolling 28-day average per day, both from the journal, instead of the inflated jobs-started average
-claimed_by: cc1-9f320372:f4af0b02fba1849b
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-14
 ---
 
@@ -122,20 +122,20 @@ Evidence only. The jobs-started figures are no longer shown (see Decisions).
 
 ## Test plan
 
-- [ ] `tests/journal_stats.bats`: fixture repo (mktemp) with an `origin` remote and dated commits: 24 h boundary, 28-day window, young journal divides by its span, archived entries counted, digest and note not counted, no remote falls back to the working tree, empty journal prints nothing, no lifetime or first-entry key.
-- [ ] `tests/ledger.bats` `stats:` cases rewritten to the delegation; `tests/hud_data.bats` `ledger.stats` keys.
-- [ ] `hud/pure.test.ts` and `hud/hooks.test.tsx`: the cell text, arrows, young-window label.
-- [ ] Shallow clone: the 24 h count uses date prefixes (a shallow fixture does not inflate it).
-- [ ] Compaction check: run `_journal/compact.sh` on a fixture month and confirm the count is unchanged.
-- [ ] Reference check (read-only): this repo's 28-day figure is near the measured 259 / 28 = 9.25.
+- [x] `tests/journal_stats.bats`: fixture repo (mktemp) with an `origin` remote and dated commits: 24 h boundary, 28-day window, young journal divides by its span, archived entries counted, digest and note not counted, no remote falls back to the working tree, empty journal prints nothing, no lifetime or first-entry key.
+- [x] `tests/ledger.bats` `stats:` cases rewritten to the delegation; `tests/hud_data.bats` `ledger.stats` keys.
+- [x] `hud/pure.test.ts` and `hud/hooks.test.tsx`: the cell text, arrows, young-window label.
+- [x] Shallow clone: the 24 h count uses date prefixes (a shallow fixture does not inflate it).
+- [x] Compaction check: covered by the archived-entry and compacted-add-time cases in `tests/journal_stats.bats` (a real `compact.sh` run was not needed: it only `git mv`s task files into `archive/<month>/` and writes a digest, both shapes are fixtures).
+- [x] Reference check (read-only): this repo reads 9.43/day over 28 days at the fixed point of the check (measured 9.25 earlier the same day; the window moves).
 
 ## Done criteria
 
-- [ ] The HUD shows only the 24 h finished count and the 28-day average: `hud/pure.test.ts` (jobs line test) and `tests/journal_stats.bats` (keys).
-- [ ] Both figures come from the journal including `archive/`, never digests or notes: `tests/journal_stats.bats` (archive, digest, note cases).
-- [ ] Numerator and divisor cover the same window; a young journal says so: `tests/journal_stats.bats` (young case), `hud/model.ts` cell label.
-- [ ] No lifetime average, total or first-entry date in the text, `--json` or cell: `tests/journal_stats.bats` (keys case), `tests/hud_data.bats`.
-- [ ] Docs updated: `hud/README.md` (Jobs 24h cell), `hud/HELP.md`, `hud/scripts/ledger.md`, `hud/scripts/ledger.sh` header.
+- [x] The HUD shows only the 24 h finished count and the 28-day average: `hud/pure.test.ts` (jobs line test) and `tests/journal_stats.bats` (keys).
+- [x] Both figures come from the journal including `archive/`, never digests or notes: `tests/journal_stats.bats` (archive, digest, note cases).
+- [x] Numerator and divisor cover the same window; a young journal says so: `tests/journal_stats.bats` (young case), `hud/model.ts` cell label.
+- [x] No lifetime average, total or first-entry date in the text, `--json` or cell: `tests/journal_stats.bats` (keys case), `tests/hud_data.bats`.
+- [x] Docs updated: `hud/README.md` (Jobs 24h cell), `hud/HELP.md`, `hud/scripts/ledger.md`, `hud/scripts/ledger.sh` header.
 
 ## Repo file references
 
@@ -147,3 +147,19 @@ Evidence only. The jobs-started figures are no longer shown (see Decisions).
 | `hud/model.ts`, `types/index.d.ts` | `81-87`, `996-1008`; `112-124` | parser and cell; the type |
 | `hud/README.md`, `hud/HELP.md`, `hud/scripts/ledger.md` | `105-110`, `371`, `393`; stats section; `180-184` | docs |
 | `tests/ledger.bats`, `tests/hud_data.bats`, `hud/pure.test.ts`, `hud/hooks.test.tsx` | `1146-1200`; `590-600`; `892-916`; `461` | tests to rewrite |
+
+## Closed (2026-12-15)
+
+- Shipped in the PR that carries this close (journal move in the same PR); design PR #528, claim PR #527.
+- Met: the HUD jobs line shows only `last 24h: N tasks finished / 28d average M/day` from the journal of `origin/<default>` (archive counted, digests and notes not); a young journal divides by its own span and says so; no lifetime, total or first-entry date.
+- Evidence: `tests/journal_stats.bats` (12 cases), `tests/hud_data.bats`, `tests/ledger.bats`, HUD TypeScript suite 335 pass (`claude plugin test .`), docs in `hud/README.md`, `hud/HELP.md`, `hud/scripts/ledger.md`.
+- Cost: about 160 ms per call on this repo (most of it process starts; `git log` is bounded with `--since`), so the optional cache from the design was not added.
+- Known limits (answered in the design PR review): a shallow clone counts entries dated today; an entry dated more than three days ago and merged in the last 24 h is not seen; the start log is still written by `ledger.sh start` but nothing reads it.
+- Quality regression (shellcheck_error,shellcheck_warning,shellcheck_info,max_fn_lines,file_loc,design_score): the probe measures whole touched files and the change touches the 2000-line `hud/scripts/ledger.sh`, `hud/model.ts` and `hud/pure.test.ts`, so their pre-existing findings count as the task's; the new `hud/scripts/journal-stats.sh` itself is shellcheck clean (design score 86 against the probe's prior record).
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): yes, code-class; tests written first (`tests/journal_stats.bats` red, then green)
+- Verification (`ccxp-skills:verification-before-completion`): yes, test suites run fresh before the PR
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): no skill available; design review findings fixed or answered on PR #528
