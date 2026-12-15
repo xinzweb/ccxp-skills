@@ -1,7 +1,6 @@
 ---
 status: Open
 estimation: 2
-depends_on: [T20261125-366351, T20261125-264487]
 target-repo: Synx-Data-Labs/synxdb-build-pipeline
 source: follow-up of T20261125-264487 (retire blocks); cross-repo, drive after the plugin release carrying it
 related: T20261125-288322
