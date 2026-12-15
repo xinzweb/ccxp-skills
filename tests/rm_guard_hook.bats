@@ -2,6 +2,8 @@
 # hooks/rm-guard.sh (+ rm-guard.py) -- PreToolUse(Bash) hook that denies plain
 # file deletion and points the agent at agent-pairing/scripts/trash.sh.
 
+load test_helper
+
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
   HOOK="$REPO_ROOT/hooks/rm-guard.sh"

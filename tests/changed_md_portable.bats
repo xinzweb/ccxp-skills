@@ -3,6 +3,8 @@
 # its own argv entry under bash AND zsh (zsh does not word-split unquoted
 # expansions, which silently linted zero files).
 
+load test_helper
+
 REPO_ROOT="$(cd "$(dirname "$BATS_TEST_FILENAME")/.." && pwd)"
 
 setup() {

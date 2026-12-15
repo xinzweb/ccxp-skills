@@ -2,6 +2,8 @@
 # Tests for _slack/webapi.sh — Slack Web API (bot token) helper, replacing
 # mcp__claude_ai_Slack__* for ccxp automation (T20261001-319589).
 
+load ../tests/test_helper
+
 SCRIPT_DIR="$(cd "$(dirname "$BATS_TEST_FILENAME")" && pwd)"
 WEBAPI="$SCRIPT_DIR/webapi.sh"
 

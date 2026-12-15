@@ -6,6 +6,8 @@
 # build-pipeline-repo/tests/slack-notify.bats when the vendored copy was
 # removed and the build mode was folded into the canonical script.
 
+load test_helper
+
 SCRIPT_DIR="$(cd "$(dirname "$BATS_TEST_FILENAME")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 SLACK_SEND="$REPO_ROOT/slack/scripts/slack-send.sh"

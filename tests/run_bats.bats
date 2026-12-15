@@ -1,6 +1,8 @@
 #!/usr/bin/env bats
 # .github/scripts/run-bats.sh job-count computation (T20261016-393753)
 
+load test_helper
+
 setup() {
   source "$BATS_TEST_DIRNAME/../.github/scripts/run-bats.sh"
   unset BATS_JOBS BATS_JOBS_FORCE CI BATS_CPUS BATS_RAM_MB BATS_JOB_MB

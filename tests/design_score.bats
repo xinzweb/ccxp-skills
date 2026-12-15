@@ -6,6 +6,8 @@
 # repo-conventions/templates/design-doc.md and emits a 0–100 score with a
 # per-check breakdown, exiting 0 iff score >= threshold (default 70).
 
+load test_helper
+
 SCRIPT_DIR="$(cd "$(dirname "$BATS_TEST_FILENAME")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 SCORE="$REPO_ROOT/design-score/scripts/score.sh"

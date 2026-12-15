@@ -4,6 +4,8 @@
 # hooks/persona-check.sh). No doc or script may point users at them again.
 # Migration notes may name them on a line that also says "was removed" or "retired".
 
+load test_helper
+
 setup() { REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"; cd "$REPO_ROOT"; }
 
 @test "the update skill, its scripts and the auto-update hook are gone" {

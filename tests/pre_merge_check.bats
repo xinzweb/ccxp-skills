@@ -5,6 +5,8 @@
 # plugin-only install (confirmed failing with "could not determine repo"
 # before this fix).
 
+load test_helper
+
 SCRIPT_DIR="$(cd "$(dirname "$BATS_TEST_FILENAME")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 SCRIPT="$REPO_ROOT/address-pr/scripts/pre-merge-check.sh"

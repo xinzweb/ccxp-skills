@@ -1,6 +1,8 @@
 #!/usr/bin/env bats
 # Tests for slack/scripts/slack-fallback.sh — uses a stubbed slack-send, never posts.
 
+load test_helper
+
 REPO_ROOT="$(cd "$(dirname "$BATS_TEST_FILENAME")/.." && pwd)"
 FALLBACK="$REPO_ROOT/slack/scripts/slack-fallback.sh"
 

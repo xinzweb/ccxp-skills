@@ -1,6 +1,8 @@
 #!/usr/bin/env bats
 # secrets-check/scripts/secrets-check.sh -- pre-PR secret-handling check.
 
+load test_helper
+
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
   SC="$REPO_ROOT/secrets-check/scripts/secrets-check.sh"

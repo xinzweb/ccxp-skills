@@ -4,6 +4,8 @@
 # Pure decision tests use --from-json (normalized input); one hermetic
 # live-path test overrides GH_SH with a stub (no network).
 
+load test_helper
+
 SCRIPT_DIR="$(cd "$(dirname "$BATS_TEST_FILENAME")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 SCRIPT="$REPO_ROOT/address-pr/scripts/has-lgtm.sh"

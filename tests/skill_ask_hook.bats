@@ -2,6 +2,8 @@
 # hooks/skill-ask.sh -- PreToolUse(Skill) hook returning permissionDecision "ask"
 # for skills listed in hooks/ask-skills.txt (T20261012-352228).
 
+load test_helper
+
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
   HOOK="$REPO_ROOT/hooks/skill-ask.sh"
