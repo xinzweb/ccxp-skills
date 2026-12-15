@@ -42,6 +42,8 @@ claimed_role:
 - Shipped in the PR that carries this file: the soft switch refusal now says `the new session is reachable on the bus as <profile>/<anchor>` before `open it yourself` (`repos-bus-profile`, `repos-soft-switch-gate` in `_repos/repos.sh`).
 - `<profile>` follows the bus registration rules (`bus_auto_name`, split out of `bus_auto_init`): the config name, else the folder name; literal `<profile>` when the target folder is unknown. The clause is left out when that profile gives no address (bus off, no bus-safe name, folder name used by another profile).
 - Verified: `tests/repos.bats` (new refusal cases; the first four were red before the change), with `drive_active`, `autopilot_binding` and `hud_hub` bats: 100 of 100 pass; skill score ratchet and docs lint pass.
+- Follow-up filed: T20261214-106261 (three HUD tests fail between 00:00 and 00:05, seen on this PR's CI; no HUD file is changed here).
+- `tests/repos.bats` also parses `repos.sh` and `bus.sh` with `/bin/bash`: review caught a comment that broke bash 3.2, which Linux CI cannot see.
 - Quality regression (max_fn_lines): the 137-line function is the untouched `repos-scan`; the delta compares against another task's file set. The new helpers are under 25 lines.
 
 ## Skills invoked
