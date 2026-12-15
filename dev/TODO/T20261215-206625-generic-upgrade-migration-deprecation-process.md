@@ -57,7 +57,7 @@ Verified against the tree at `ca8b5490` (labelled; anything not marked verified 
 
 - Three windows, three trigger vocabularies ("next major", "one minor release", an `ext:` condition), and none is machine-checkable.
 - README says "Renamed in 7.8" (`README.md:152`) but the alias notice first shipped in 7.9.0: the one place a version is written is wrong.
-- Release process: `dev/guidelines.md:85-94` has six steps; step 5 lists migrations, nothing lists deprecations due. Release notes already exist as GitHub Releases per tag with an informal "Owner steps after updating" and "Migrations: none due" block (verified: `gh release view ccxp-skills--v7.12.0`), but tags 7.13.0 to 7.16.0 have no Release object (`gh release list` stops at 7.12.0): the notes carrier is a convention, not a step.
+- Release process: `dev/guidelines.md:89-94` has six steps; step 5 lists migrations, nothing lists deprecations due. Release notes already exist as GitHub Releases per tag with an informal "Owner steps after updating" and "Migrations: none due" block (verified: `gh release view ccxp-skills--v7.12.0`), but tags 7.13.0 to 7.16.0 have no Release object (`gh release list` stops at 7.12.0): the notes carrier is a convention, not a step.
 - Install step with no carrier: release 7.15.0 turned `_gh/gh.sh` into a forwarder; `README.md:376-383` documents `bash _gh/go/install.sh`, but no nudge or unit tells the owner.
 - Data migration is the sound half: `migrate/SKILL.md` contract (detect, dry-run, questions, apply, verify, rollback), SessionStart `mg_nudge` at `migrate/scripts/migrate.sh:44`, detection from the data (so a skipped release still works).
 - Awareness cue: the HUD Version cell shows "(X available)" and `N unreleased` (`hud/README.md:254-261`); it sees releases, not what to run after them.
@@ -82,19 +82,20 @@ One process, three kinds of change, one registry. Decisions D1 to D9, each with 
 - `remove in` is a version, or `next MAJOR`: a row is due when the batch being cut is a MAJOR (rows naming a version are due at or below it). Nothing forces a MAJOR; `/ipm` lists due-at-next-MAJOR rows so the owner sees what waits.
 - End of life: the removal PR deletes the row and closes its removal task in the same PR; the lint therefore only ever sees rows whose task is still open.
 - Rejected: a frontmatter `remove_in:` key (schema fork); a JSON file (the owner reads this table in review; the table parses fine with `awk`).
-- Relation to `task_aliases_exempt.json`: none left to reconcile (verified: no `remove_by` entries remain, `grep -c remove_by` is 0); its entries only carry a `why`, and the whole file goes with row `task-aliases`.
+- Relation to `task_aliases_exempt.json`: none left to reconcile (verified: no `remove_by` entries remain, `grep -c remove_by` is 0); its entries only carry a `why`. At removal only the alias-specific entries go (the alias `SKILL.md` and script globs, `_task/deprecated.sh`, `tests/task_router.bats`, as T20261212-146673 scopes it); the permanent entries (`dev/JOURNAL/**`, the persona file, the rename-note line markers) stay, so the lint stays.
 - Registry and alias lint: the registry names old skills bare (`new-task`, never with a slash), so `lint_task_aliases.py --all .` passes with no new exemption; the implementation PR runs it to prove that.
 - `since` means the first release where the notice, the replacement and its migration path are all present (the window start), verified with `git tag --contains <commit>`; where the epic or task defines the start differently, the row says so in `gate`.
 - The lint also checks D1's minimum window: a row is due only when at least one release was cut after `since` and before the release being cut (a notice in 7.17.0 and a cut of 8.0.0 with no 7.18.0 between is "too early", reported by the lint when `remove in` names a version and by the release checklist for `next MAJOR`).
 - Search for the removal task covers `dev/TODO/` and `dev/PARKING/` (the alias removal is parked).
+
 **D3. Notice rules by kind.**
 
 - Skill or verb name: the alias prints one line from a shared helper (today `_task/deprecated.sh`); new ones reuse it, not a copy.
 - Status value or key: the reader warns (as the `Blocked by` reader does) and the lint reports it as a warning until the removal release.
 - Behaviour change with no name: the release notes carry it under "Deprecated"; no runtime notice.
-- A runtime notice names the replacement and says "removed in the next major release"; the exact version lives only in the registry row, so no helper reads the registry at run time (works from an installed plugin and from a consumer repo alike).
+- A runtime notice names the replacement and says "removed in the next major release" (the alias helper does today; the `Blocked by` warning at `lint_tasks.py:438-443` and the `needs:` reader text in `todo/scripts/_lib.sh` do not, and sub-task A adds that sentence to both); the exact version lives only in the registry row, so no helper reads the registry at run time (works from an installed plugin and from a consumer repo alike).
 - Re-dating keeps that sentence true: a row may move only to the next MAJOR after the one it names, never skip one, and the same release that re-dates ships notices that match.
-- The lint finds alias skills by their description (`Use when the user types /<name>: deprecated alias ...`, the shape of `migrate-task/SKILL.md`) and requires a `name` row whose `what` names `<name>`; the reverse check is the row's `what` naming a skill directory that no longer exists.
+- The lint finds alias skills by their description (`Use when the user types /<name>: deprecated alias ...`, the shape of `migrate-task/SKILL.md`) and requires a `name` row whose `what` names `<name>` in backticks or as a bare listed word; the reverse check reads only the backticked tokens of a `name` row's `what` and flags one that matches a skill directory which no longer exists (ordinary words such as `top` are therefore written in backticks only when they are the skill name).
 
 **D4. Migration rules (the existing contract, plus four rules).**
 
@@ -120,7 +121,8 @@ One process, three kinds of change, one registry. Decisions D1 to D9, each with 
 
 - Deprecations: every row whose `remove in` is at or below the batch's version is done in this release or re-dated with the reason written in the row; every deprecation the batch adds has a row.
 - Notes block: the GitHub Release for the tag (the existing convention, now a step: 7.13.0 to 7.16.0 have none) carries Deprecated, Removed, Migrations due (units added since the last tag) and Owner steps after updating (install units among them). Until `release-checklist.sh` exists (sub-task B) this is read by hand from the registry and `git diff <tag> -- migrate/migrations`.
-- Size: the guidelines edit is a link and two short steps, kept under the 8192-byte cap (`dev/guidelines.md` is 7453 bytes now); detail lives in `upgrades.md`.
+- Size: `dev/guidelines.md` is 7453 bytes against the 8192 cap, so the link and the two steps get a budget of about 600 bytes; detail lives in `upgrades.md`.
+- `since: next` must not survive a release: `release-checklist.sh` (sub-task B) rejects a `next` row at the version being cut, and the bump PR fills it in.
 - Rejected: a CI failure when a row is due (CI cannot know a release is being cut; the gate belongs to the release step).
 
 **D8. Enforcement, by who checks what.**
@@ -130,7 +132,7 @@ One process, three kinds of change, one registry. Decisions D1 to D9, each with 
 | Registry lint (sub-task A) | CI (`repo-checks.yml`) | row without an existing removal task; alias skill not in the registry (and the reverse); `since` neither `next` nor at or below `plugin.json`; malformed `remove in` |
 | `release-checklist.sh` (B) | release step in `dev/guidelines.md` | rows due at the version being cut; units and install steps added since the last tag |
 | `/retro` and `/ipm` line (D) | weekly | a row whose `remove in` release is already cut but the name still exists |
-| existing `lint_task_aliases.py` | CI | new uses of a deprecated name; its exemption list shrinks at removal |
+| existing `lint_task_aliases.py` | CI | new uses of a deprecated name; its alias-specific exemptions go at removal, the permanent ones stay |
 
 **D9. Repo-agnostic shape.**
 
@@ -144,7 +146,8 @@ One process, three kinds of change, one registry. Decisions D1 to D9, each with 
   - Why: `/migrate` matches its unit contract and the SessionStart nudge text; the confusing half is the verb that moves a file between repos.
   - How: `/task move` ships as a new verb and `/task migrate` becomes one more registry row on the same window (8.0.0 removes `/migrate-task` anyway, so only the namespaced pair remains).
   - Rejected: renaming `/migrate` to `/upgrade` (breaks the nudge text and every doc, and the confusion would remain once `/migrate-task` is gone).
-  - Touch points if accepted: `task/SKILL.md`, `task/verbs/migrate.md`, `migrate/SKILL.md`, the `migrate-task` alias, `_task/deprecated.sh`, `tests/task_router.bats`, the `REPLACEMENTS` table in `lint_task_aliases.py`, the README rename table.
+  - Touch points if accepted: every file `grep -rn "task migrate"` finds outside `dev/` (among them `task/SKILL.md`, `task/verbs/migrate.md`, `migrate/SKILL.md`, `repo-conventions/SKILL.md`, `repo-conventions/scripts/lint_identifiers.py`, `_repos/README.md`, `task/evals/evals.json`, several bats files), the `migrate-task` alias, `_task/deprecated.sh`, the `REPLACEMENTS` table in `lint_task_aliases.py`, the README rename table.
+  - Window fit: `/task move` must ship in a minor before the 8.0.0 cut, with one more minor release between them (D1's minimum), else the removal of `/task migrate` waits for the next MAJOR.
 - **Q2: window length.** Recommend at least one minor release carrying notice and replacement (the three current windows started at 7.9.0, 7.5.0 and 7.6.0 against 7.16.0, so all clear it; `blocked-by` still waits on its migration task).
 - **Q3: removal timing.** Recommend every removal ships in a MAJOR (guidelines rubric: removing breaks callers).
   - Consequence: T20261211-125733 and T20261211-503774 wait for 8.0.0 with the aliases, one "Removed" section; epic E3 Q5 said "one minor release, then removal", which this reads as the window, not the release type.
@@ -154,11 +157,11 @@ One process, three kinds of change, one registry. Decisions D1 to D9, each with 
 
 | Id | Title | Est | Depends on |
 |---|---|---|---|
-| A | Registry lint: `lint_deprecations.py` plus CI step plus tests | 2 | none |
+| A | Registry lint: `lint_deprecations.py` plus CI step plus tests; add the removal sentence to the `Blocked by` and `needs:` reader warnings | 2 | none |
 | B | `release-checklist.sh <version>`: due rows, units since the last tag, notes block | 2 | A |
 | C | Retrofit unit `7.17.0-ccxp-gh-install` (declinable, version stamp) | 2 | E |
 | D | `/retro` and `/ipm` overdue-removal line | 1 | B |
-| E | `/migrate status` prints the owner checklist; nudge wording "N upgrade steps due"; update `tests/migrate.bats:87,104` and the `migrate/SKILL.md` description | 1 | none |
+| E | `/migrate status` prints the owner checklist; nudge wording "N upgrade steps due"; update `tests/migrate.bats:87,104`, `migrate/SKILL.md` (description, line 60) and `README.md:123` | 1 | none |
 
 Not filed: the `/task move` rename (waits on Q1), any removal (waits on 8.0.0).
 
