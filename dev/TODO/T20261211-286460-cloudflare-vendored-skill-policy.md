@@ -3,8 +3,8 @@ status: Open
 estimation: 1
 source: split from T20261010-762961 (owner decision left open by the task)
 related: [T20261010-762961, T20260928-101526]
-needs: [owner-decision]
 description: Decide the vendored-skill policy for the Cloudflare family - normalize to the Use-when convention, or mark upstream with a scorer exemption
+depends_on: [owner-decision]
 ---
 
 # T20261211-286460: Cloudflare vendored-skill policy: normalize or mark `upstream:`

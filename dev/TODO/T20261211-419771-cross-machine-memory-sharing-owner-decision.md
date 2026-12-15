@@ -2,10 +2,10 @@
 status: Open
 scheduled: 2026-12-14
 estimation: 1
-needs: [owner-decision]
 source: gap analysis of T20261021-337802 (problem 4, cross-machine sharing)
 related: [T20261021-337802]
 description: owner decision on how auto-memory is shared across machines and clones
+depends_on: [owner-decision]
 ---
 
 # T20261211-419771: Cross-machine memory sharing: owner decision

@@ -1,5 +1,5 @@
 ---
-status: Design
+status: In Progress
 estimation: 1
 depends_on: [T20261125-366351, T20261125-264487]
 source: follow-up of T20261125-264487 (retire blocks); drive after the plugin release carrying it
@@ -50,15 +50,15 @@ scheduled: 2026-12-14
 
 ## Test plan
 
-- [ ] `todo-deps.sh migrate --prune-missing` re-run after the change converts nothing (idempotent).
-- [ ] `todo-deps.sh external` output is the same before and after (gating of external conditions unchanged).
-- [ ] `todo-next.sh --skip-gated` before and after: the first pick and `--ids` are the same; in the full listing 383399 and 278418 no longer appear as separate entries, because both now resolve to the already listed leaf 949870.
-- [ ] `todo-deps.sh leaf` and `tree` before and after: only 383399 and 278418 change (leaf 949870), nothing else.
-- [ ] `lint_tasks.py --changed` passes on the edited files.
-- [ ] `bats tests/todo-deps.bats tests/todo-next.bats tests/autopilot_state.bats` green.
+- [x] `todo-deps.sh migrate --prune-missing` re-run after the change converts nothing (idempotent): `SUMMARY files-with-blocks=0 ... needs moved=0 ... blocked-by-key moved=0 kept=1` (the free-text T20261001-319589 line).
+- [x] `todo-deps.sh external` output is the same before and after (gating of external conditions unchanged): identical, 4 lines.
+- [x] `todo-next.sh --skip-gated`, default output and `--ids`: identical before and after. Walk `--skip-gated --nth 1..35`: 31 entries before, 29 after; the only difference is that 383399 (#26) and 278418 (#27) no longer appear as separate entries, because both now resolve to the already listed leaf 949870.
+- [x] `todo-deps.sh leaf` and `tree` before and after: `leaf` changes only for 383399 and 278418 (now 949870); `tree` gains exactly `278418 <- 383399` and `383399 <- 949870`.
+- [x] `lint_tasks.py --all` passes (41 task files, 11 warnings, down from 16 on the base); `lint-docs.sh` on the 7 edited files: 0 errors. New warning accepted: 949870 now lists the Done T20261012-109735 in `depends_on` (lint says drop it; dropping would lose the recorded relation).
+- [x] `bats tests/todo-deps.bats tests/todo-next.bats tests/autopilot_state.bats` green: 250 ok, 0 not ok (they guard the scripts, not the data).
 
 ## Done criteria
 
-- [ ] `grep -rn '^blocks:' dev/TODO dev/PARKING` is empty (command output in the implementation PR).
-- [ ] No relation is lost apart from the one to a Done task (T20261124-112157): the `migrate` report in the implementation PR lists each change.
-- [ ] Lint and bats green (the lint and bats test-plan items; bats guards the scripts, the `grep` above guards the data).
+- [x] `grep -rn '^blocks:' dev/TODO dev/PARKING` is empty (`rg '^blocks:'` and `grep`: exit 1, no output).
+- [x] No relation is lost apart from the one to a Done task (T20261124-112157): the `migrate` report in the implementation PR lists each change (3 `blocks:`, 3 `needs:`, 3 `blocked-by:` conversions).
+- [x] Lint and bats green (the lint and bats test-plan items; bats guards the scripts, the `grep` above guards the data).

@@ -1,8 +1,8 @@
 ---
 status: Open
 estimation: 1
-blocked-by: T20261012-383399
 source: this conversation, 2026-10-12 (customer-support skill plan, phase 4 of 4)
+depends_on: [T20261012-383399]
 ---
 
 # T20261012-278418: support skill P4: CI enforcement of the regression-commit rule and cadence tuning
