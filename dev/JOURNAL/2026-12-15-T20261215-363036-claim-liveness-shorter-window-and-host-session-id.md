@@ -1,12 +1,12 @@
 ---
-status: Design
+status: Done
 estimation: 1
 source: Owner request made in the work profile (session synxdb-team, decision d248), relayed by bus note, 2026-12-15
 related: T20261019-187676
 type: feature
 description: Claim liveness - shorter stale window, taker's own PRs not activity, encoded hostname and session id suffix in claimed_by, leftover worktrees
-claimed_by: cc1-9f320372:22c12903de2dc8f6
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-12-14
 ---
 
@@ -110,8 +110,20 @@ scheduled: 2026-12-14
 - **Mechanism**: `_tc_reclaim_decide` knows only git and PR activity (`task_claim.sh:285`); nothing in it asks whether the owner exists. The claimant cache that could answer was made informational on purpose (`T20261012-342180`, `_session/README.md:118`).
 - **Git archaeology**: the 2-day window dates from `T20260611-104067` (the claim design), when the only signal on hand was git activity; `T20260622-404636` dropped the open-PR block and made PR `updatedAt` the gate, which is how the taker's own PRs entered the signal. Both were deliberate; neither considered a taker with PRs of its own (assumed from the journals, not re-verified line by line).
 
-## Closed (to be written at close)
+## Closed (2026-12-15)
+
+- Shipped in **PR #516** (claim #507, design #509).
+  - Met: every done criterion, each by the bats case named under it above (`tests/task_claim_host_state.bats`, `tests/task_claim.bats`, `tests/address_pr_claim_takeover.bats`); the docs are `_session/README.md`, `glossary.md`, `ccxp/SKILL.md`, `task/verbs/claim.md`.
+  - `claim/SKILL.md` is a deprecated alias with no window text, so it needed no change.
+- Quality regression (shellcheck_info, max_fn_lines, file_loc): `_tc_reclaim_remote_facts` and `_tc_reclaim_decide` carry the new windows, commit-age parsing and probe wiring in the one place that already held the decision, and `task_claim.sh` gained the probe, own-heads and windows helpers; splitting the 1500-line script is a separate task.
+- Not verified here:
+  - the real registry on a machine with a removed worktree (the case 1 and 2 repros live in the work repo); the fixtures use real processes and the real `session.sh`, and a real `gh` run of both `reclaimable` paths came back `live` as expected;
+  - whether headless (`claude -p`) sessions register in the plugin registry: the SessionStart hook is declared for every session, but a headless holder that does not register reads `unknown` (12 hours), never `dead`.
+- Follow-up for the owner: `T20261019-187676` (claimed by another session, not edited) keeps its own lock design; its `stale:*` states map onto the `host_state` argument added here.
 
 ## Skills invoked
 
-- to be filled at close
+- TDD (`ccxp-skills:tdd`): yes, Phase 3.0, code-class
+- Verification (`ccxp-skills:verification-before-completion`): partial, run by hand as the checks above, not through the skill
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): see /address-pr on the PR; six independent design reviews
