@@ -98,6 +98,15 @@ run_cu() { run bash "$S" "$@"; }
   [ "$(printf '%s\n' "$output" | wc -l | tr -d ' ')" = 2 ]
 }
 
+@test "a corrupt .log.gz skips only its own day, with a note on stderr" {
+  day_log 20261209; day_log 20261211
+  printf 'not gzip data\n' > "$LD/ccxp-20261210.log.gz"
+  # no `run` flags: CI's apt bats may predate --separate-stderr (bats 1.5)
+  out="$(bash "$S" "$LD" 2>"$BATS_TEST_TMPDIR/err")"
+  [ "$(printf '%s\n' "$out" | cut -d' ' -f1 | tr '\n' ' ')" = '20261209 20261211 ' ]
+  grep -q 'skipped 20261210' "$BATS_TEST_TMPDIR/err"
+}
+
 @test "names that are not ccxp-<8 digits>.log are skipped" {
   day_log 20261210
   cp "$LD/ccxp-20261210.log" "$LD/ccxp-latest.log"
