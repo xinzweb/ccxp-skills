@@ -23,6 +23,7 @@
 #   weekly<TAB><path><TAB>created|revised|replaced
 #   scheduled<TAB><id><TAB><old><TAB><new><TAB>set|same
 #   missing<TAB><id>            (no dev/TODO file; nothing is written; exit 3)
+#   nofrontmatter<TAB><id>      (task file does not start with ---; nothing is written; exit 3)
 # Exit: 0 ok, 2 usage, 3 missing task file, 4 committed file already there.
 set -euo pipefail
 
@@ -50,7 +51,7 @@ function _ipm_weekly_need() {
   [ $# -ge "$n" ] || { echo "ipm-weekly: $flag needs a value" >&2; return 2; }
 }
 
-function _ipm_weekly_cell() { printf '%s' "$1" | sed 's/|/\\|/g'; }
+function _ipm_weekly_cell() { printf '%s' "$1" | tr '\n\r' '  ' | sed 's/|/\\|/g'; }
 
 function _ipm_weekly_dow() { bash "$_IPM_WEEKLY_DIR/../../_date/date.sh" dow "$1"; }
 
@@ -71,7 +72,7 @@ function _ipm_weekly_order() {
   while IFS= read -r id; do
     n=$((n + 1))
     pos=""
-    [ -f "$queue" ] && pos="$(grep -n -m1 -F -- "[$id]" "$queue" | cut -d: -f1 || true)"
+    [ -f "$queue" ] && pos="$(grep -n -m1 -F -- "[$id](" "$queue" | cut -d: -f1 || true)"
     printf '%s\t%s\t%s\n' "${pos:-999999}" "$n" "$id"
   done | sort -n -k1,1 -k2,2 | cut -f3-
 }
@@ -80,25 +81,33 @@ function _ipm_weekly_order() {
 _IPM_WEEKLY_MARKER='^\*\*Status\*\*:.*Pre-IPM staging'
 
 # Exit 2 on a repeated --commit or --cut id, or one id both committed and cut.
+# (Space-delimited sets, not associative arrays: macOS ships bash 3.2.)
 function _ipm_weekly_check_ids() {
-  local id other
-  local -A seen=()
+  local id c=" " x=" "
   for id in ${cids[@]+"${cids[@]}"}; do
-    [ -z "${seen[$id]:-}" ] || { echo "ipm-weekly: $id is committed twice" >&2; return 2; }
-    seen[$id]=c
+    case "$c" in *" $id "*) echo "ipm-weekly: $id is committed twice" >&2; return 2 ;; esac
+    c="$c$id "
   done
   for id in ${xids[@]+"${xids[@]}"}; do
-    other="${seen[$id]:-}"
-    [ "$other" != c ] || { echo "ipm-weekly: $id is both committed and cut" >&2; return 2; }
-    [ "$other" != x ] || { echo "ipm-weekly: $id is cut twice" >&2; return 2; }
-    seen[$id]=x
+    case "$c" in *" $id "*) echo "ipm-weekly: $id is both committed and cut" >&2; return 2 ;; esac
+    case "$x" in *" $id "*) echo "ipm-weekly: $id is cut twice" >&2; return 2 ;; esac
+    x="$x$id "
   done
+}
+
+# Path of the task file resolved for $1 (fids/fpaths are the caller's parallel arrays).
+function _ipm_weekly_file() {
+  local k
+  for k in "${!fids[@]}"; do
+    if [ "${fids[$k]}" = "$1" ]; then printf '%s' "${fpaths[$k]}"; return 0; fi
+  done
+  return 1
 }
 
 function ipm-weekly() {
   local cmd="${1:-}"
   case "$cmd" in
-    -h|--help) sed -n '2,26p' "${BASH_SOURCE[0]}"; return 0 ;;
+    -h|--help) sed -n '2,27p' "${BASH_SOURCE[0]}"; return 0 ;;
     monday)
       shift
       [ $# -le 1 ] || { echo "ipm-weekly: monday takes at most one date" >&2; return 2; }
@@ -130,7 +139,7 @@ function _ipm_weekly_render() {
         _ipm_weekly_need 4 "--candidate <id> <prior reason> <disposition>" "$@" || return 2
         [[ "$2" =~ ^T[0-9]{8}-[0-9]{6}$ ]] || { echo "ipm-weekly: bad task id: $2" >&2; return 2; }
         kids+=("$2"); kprior+=("$3"); kdisp+=("$4"); shift 4 ;;
-      -h|--help) sed -n '2,26p' "${BASH_SOURCE[0]}"; return 0 ;;
+      -h|--help) sed -n '2,27p' "${BASH_SOURCE[0]}"; return 0 ;;
       *) echo "ipm-weekly: unknown argument: $1" >&2; return 2 ;;
     esac
   done
@@ -144,13 +153,17 @@ function _ipm_weekly_render() {
 
   # Resolve every task file before writing anything.
   local i id tf missing=0
-  local -A files=()
+  local -a fids=() fpaths=()
   for id in ${cids[@]+"${cids[@]}"} ${xids[@]+"${xids[@]}"} ${kids[@]+"${kids[@]}"}; do
-    [ -z "${files[$id]:-}" ] || continue
-    tf="$(ls "$todo/$id"-*.md 2>/dev/null | head -1 || true)"
-    if [ -z "$tf" ]; then printf 'missing\t%s\n' "$id"; missing=1; else files[$id]="$tf"; fi
+    _ipm_weekly_file "$id" >/dev/null || {
+      tf="$(ls "$todo/$id"-*.md 2>/dev/null | head -1 || true)"
+      if [ -z "$tf" ]; then printf 'missing\t%s\n' "$id"; missing=1
+      elif [ "$(sed -n 1p "$tf")" != --- ]; then printf 'nofrontmatter\t%s\n' "$id"; missing=1
+      else fids+=("$id"); fpaths+=("$tf"); fi
+    }
   done
   [ "$missing" -eq 0 ] || return 3
+  taskid-repo-slug >/dev/null || { echo "ipm-weekly: cannot read owner/repo from this repo's origin remote (links need it)" >&2; return 3; }
 
   local friday out state="created" had_stub=0
   friday="$(_ipm_cut_add_days "$scheduled" 4)"
@@ -165,10 +178,10 @@ function _ipm_weekly_render() {
   local body committed="" row=0 line cid why st est dl
   body="$(mktemp)"
   if [ "${#cids[@]}" -gt 0 ]; then
-    local -A whys=()
-    for i in "${!cids[@]}"; do whys[${cids[$i]}]="${cwhy[$i]}"; printf '%s\n' "${cids[$i]}"; done > "$body.in"
+    printf '%s\n' "${cids[@]}" > "$body.in"
     while IFS= read -r cid; do
-      row=$((row + 1)); tf="${files[$cid]}"; why="${whys[$cid]}"
+      row=$((row + 1)); tf="$(_ipm_weekly_file "$cid")"
+      for i in "${!cids[@]}"; do [ "${cids[$i]}" = "$cid" ] && why="${cwhy[$i]}"; done
       st="$(_ipm_cut_fm "$tf" status)"; est="$(_ipm_cut_fm "$tf" estimation)"; dl="$(_ipm_cut_fm "$tf" deadline)"
       committed+="$(printf '| %d | %s | %s | %s | %s | %s |' "$row" "$(_ipm_weekly_task_cell "$cid" "$tf")" \
         "$(_ipm_weekly_or_dash "$st")" "$(_ipm_weekly_or_dash "$est")" "$(_ipm_weekly_or_dash "$dl")" "$(_ipm_weekly_or_dash "$why")")"$'\n'
@@ -190,7 +203,7 @@ function _ipm_weekly_render() {
   if [ "${#kids[@]}" -gt 0 ]; then
     sec_candidates="$(printf '## Carry-over candidates (deferred at %s)\n\n| Task | Prior cut reason | Disposition this IPM |\n|------|------------------|----------------------|\n' "$prev")"$'\n'
     for i in "${!kids[@]}"; do
-      sec_candidates+="$(printf '| %s | %s | %s |' "$(_ipm_weekly_task_cell "${kids[$i]}" "${files[${kids[$i]}]}")" \
+      sec_candidates+="$(printf '| %s | %s | %s |' "$(_ipm_weekly_task_cell "${kids[$i]}" "$(_ipm_weekly_file "${kids[$i]}")")" \
         "$(_ipm_weekly_cell "${kprior[$i]}")" "$(_ipm_weekly_cell "${kdisp[$i]}")")"$'\n'
     done
   fi
@@ -198,7 +211,7 @@ function _ipm_weekly_render() {
   sec_cut="$(printf '## Considered but cut\n\n| Task | Reason |\n|------|--------|')"$'\n'
   if [ "${#xids[@]}" -gt 0 ]; then
     for i in "${!xids[@]}"; do
-      sec_cut+="$(printf '| %s | %s |' "$(_ipm_weekly_task_cell "${xids[$i]}" "${files[${xids[$i]}]}")" "$(_ipm_weekly_cell "${xwhy[$i]}")")"$'\n'
+      sec_cut+="$(printf '| %s | %s |' "$(_ipm_weekly_task_cell "${xids[$i]}" "$(_ipm_weekly_file "${xids[$i]}")")" "$(_ipm_weekly_cell "${xwhy[$i]}")")"$'\n'
     done
   else
     sec_cut+="| (none) | — |"$'\n'
@@ -236,7 +249,7 @@ function _ipm_weekly_render() {
 
   local old
   for id in ${cids[@]+"${cids[@]}"}; do
-    tf="${files[$id]}"
+    tf="$(_ipm_weekly_file "$id")"
     old="$(_ipm_cut_fm "$tf" scheduled)"
     if [ "$old" = "$scheduled" ]; then
       printf 'scheduled\t%s\t%s\t%s\tsame\n' "$id" "$old" "$scheduled"
