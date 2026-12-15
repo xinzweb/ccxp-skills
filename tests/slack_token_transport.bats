@@ -7,7 +7,8 @@ load test_helper
 @test "drive escalation send names the token form and feeds its ts to threads.sh" {
   run grep -n 'webapi.sh post "\$DRIVE_ESCALATION_CHANNEL_ID"' "$REPO_ROOT/drive/SKILL.md"
   [ "$status" -eq 0 ]
-  grep -q 'jq -r .\.ts.' "$REPO_ROOT/drive/SKILL.md"
+  grep -q "jq -er 'select(.ok) | .ts'" "$REPO_ROOT/drive/SKILL.md"
+  grep -q 'set -o pipefail; bash <skills-root>/_slack/webapi.sh post' "$REPO_ROOT/drive/SKILL.md"
 }
 
 @test "drive escalation text no longer says MCP is the only way" {
@@ -17,11 +18,14 @@ load test_helper
 
 @test "ccxp Phase 0.5 reclaim and claim-gap summaries name the token form" {
   sed -n '/#### Phase 0.5/,/^### Phase 1\|^## Phase 1/p' "$REPO_ROOT/ccxp/SKILL.md" > "$BATS_TEST_TMPDIR/p05.txt"
-  [ "$(grep -c 'webapi.sh post' "$BATS_TEST_TMPDIR/p05.txt")" -ge 2 ]
+  grep -q 'reclaimed line to the standup channel (MCP `slack_send_message`; in a cron tick `bash <skills-root>/_slack/webapi.sh post' "$BATS_TEST_TMPDIR/p05.txt"
+  grep -q 'Slack the summary to the standup channel (MCP `slack_send_message`, or in cron `bash <skills-root>/_slack/webapi.sh post' "$BATS_TEST_TMPDIR/p05.txt"
+  [ "$(grep -c 'no Slack access` and go on' "$BATS_TEST_TMPDIR/p05.txt")" -eq 2 ]
 }
 
 @test "ccxp inherited escalation line and 1.4 scope note name the token form" {
   grep -q 'Inherited from `/drive`.*webapi.sh' "$REPO_ROOT/ccxp/SKILL.md"
+  grep -q "Phase 0.5's two posts take the bot-token form" "$REPO_ROOT/ccxp/SKILL.md"
   ! grep -q 'Extending the same pattern to those sites is a reasonable follow-up, not done here' "$REPO_ROOT/ccxp/SKILL.md"
 }
 

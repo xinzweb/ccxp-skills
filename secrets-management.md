@@ -54,7 +54,7 @@ secret:
 
 ## Worked entry: `SLACK_BOT_TOKEN` (Slack Web API bot token)
 
-Example of the "document locally" row (step 5 above) for a Semi-auto secret. A repo that
+Step 5 keeps a repo's own rows out of the canonical policy; this entry is a worked example of what such a row holds (a Semi-auto secret), kept here because `_slack/webapi.sh` ships in this repo. A repo that
 uses `_slack/webapi.sh` adds this to its own inventory doc (for example `dev/SECRETS-ROTATION.md`).
 
 - **What it is**: the Bot User OAuth Token (`xoxb-...`) of the Slack App that already owns the incoming webhooks; it lets cron sessions find, read and reply in a thread, which a webhook cannot do.
