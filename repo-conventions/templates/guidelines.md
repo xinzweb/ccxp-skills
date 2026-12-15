@@ -105,6 +105,11 @@ Rules: wrap logic in functions, make scripts sourceable, keep operations idempot
   - A rule that binds more than one skill lives in this conventions layer (guidelines / `lifecycle.md`) with skills linking to it; a rule found in only one SKILL.md is a gap.
 - **One GitHub account**: sibling repos are assumed to share the current repo's org and account; no per-repo account probing.
 
+## Deprecations
+
+- Anything deprecated gets one row in `dev/DEPRECATIONS.md` (template: `repo-conventions/templates/DEPRECATIONS.md`) and a removal task; removal happens only in a MAJOR, after at least one release carrying both old and new.
+- Release gate: before the version bump and again before tagging, check the table (rows due, `since: next` filled in). Rules: `upgrades.md` in ccxp-skills.
+
 ## Documentation
 
 - **Task tracking**: `dev/TODO/` (active), `dev/JOURNAL/` (completed)

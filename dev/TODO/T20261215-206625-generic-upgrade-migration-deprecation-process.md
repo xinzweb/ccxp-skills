@@ -1,5 +1,5 @@
 ---
-status: Design
+status: In Progress
 estimation: 1
 source: owner request 2026-12-15 ("a generic upgrade, migration, deprecation process for ccxp-skills repo; in the future, we can generalize it for other repos")
 related: T20261212-146673, T20261212-346021, T20261211-125733, T20261212-373549, T20261212-134335, T20261212-197892
@@ -167,19 +167,19 @@ Not filed: the `/task move` rename (waits on Q1), any removal (waits on 8.0.0).
 
 ## Test plan
 
-- [ ] Design PR: `bash design-score/scripts/score.sh` on this file clears 70.
-- [ ] Implementation PR (docs): `lint-docs.sh` on every touched file, `lint_paragraphs.py`, `lint_links.py`, `lint_task_aliases.py --all .` and `lint_tasks.py` pass; `context-budget` stays green (`dev/guidelines.md` under 8 KB).
-- [ ] Registry rows are true: each `since` re-derived with `git tag --contains` (recorded in Context above), each removal task exists.
+- [x] Design PR (#533): `bash design-score/scripts/score.sh` on this file clears 70.
+- [x] Implementation PR (docs): `lint-docs.sh` on every touched file, `lint_paragraphs.py`, `lint_links.py`, `lint_task_aliases.py --all .` and `lint_tasks.py` pass; `context-budget` stays green (`dev/guidelines.md` under 8 KB).
+- [x] Registry rows are true: each `since` re-derived with `git tag --contains` (recorded in Context above), each removal task exists.
 - [ ] Sub-task A (driven this run): python unit tests for the registry lint, run in CI via `tests.yml`.
 
 ## Done criteria
 
-- [ ] New root doc `upgrades.md` (generic rules plus the ccxp-skills instance), linked from `dev/guidelines.md`, `README.md` "Reference docs" and `repo-conventions/SKILL.md`; checked by `lint_links.py` and `grep -n upgrades.md dev/guidelines.md README.md repo-conventions/SKILL.md`.
-- [ ] Release steps in `dev/guidelines.md` "On-Demand Publish Process" name the deprecations gate and the notes block; checked by `lint-docs.sh` and the `context-budget` job (file stays under 8 KB).
-- [ ] README heading "Renamed in 7.8" corrected to 7.9.0 (the tag that first shipped the aliases); checked by `grep -n "Renamed in" README.md`.
-- [ ] `dev/DEPRECATIONS.md` carries the task aliases, `Blocked by` and `needs:` rows, each with a removal task and a `remove in`; checked by `lint_deprecations.py` (sub-task A) and, until it lands, by reading each removal task for its row id.
-- [ ] Sub-tasks A to E filed in `dev/TODO/` with `depends_on` order and queued; checked by `lint_tasks.py` on the five files and `todo-deps.sh chain`.
-- [ ] `/migrate` versus `/task migrate` decision recorded in section "Owner policy questions", Q1; the owner's answer stays the open item; checked by `score.sh` on this file.
+- [x] New root doc `upgrades.md` (generic rules plus the ccxp-skills instance), linked from `dev/guidelines.md`, `README.md` "Reference docs" and `repo-conventions/SKILL.md`; checked by `lint_links.py` and `grep -n upgrades.md dev/guidelines.md README.md repo-conventions/SKILL.md`.
+- [x] Release steps in `dev/guidelines.md` "On-Demand Publish Process" name the deprecations gate and the notes block; checked by `lint-docs.sh` and the `context-budget` job (file stays under 8 KB).
+- [x] README heading "Renamed in 7.8" corrected to 7.9.0 (the tag that first shipped the aliases); checked by `grep -n "Renamed in" README.md`.
+- [x] `dev/DEPRECATIONS.md` carries the task aliases, `Blocked by` and `needs:` rows, each with a removal task and a `remove in`; checked by `lint_deprecations.py` (sub-task A) and, until it lands, by reading each removal task for its row id.
+- [x] Sub-tasks A to E filed in `dev/TODO/` with `depends_on` order and queued; checked by `lint_tasks.py` on the five files and `todo-deps.sh chain`.
+- [x] `/migrate` versus `/task migrate` decision recorded in section "Owner policy questions", Q1; the owner's answer stays the open item; checked by `score.sh` on this file.
 
 ## Related
 

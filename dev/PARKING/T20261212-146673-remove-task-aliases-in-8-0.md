@@ -30,3 +30,8 @@ description: 8.0.0 only: delete the eight deprecated task skill aliases and thei
 - No alias directory and no `_task/deprecated.sh` remain; `lint_task_aliases.py --all` passes with no alias exemptions.
 - Full bats and the skill score ratchet pass.
 - Shipped in the 8.0.0 MAJOR bump only.
+
+## Trigger
+
+- Registry row `task-aliases` in `dev/DEPRECATIONS.md` is the machine-checked trigger: removal in 8.0.0.
+- The row is deleted in the PR that closes this task (`upgrades.md` section 2).

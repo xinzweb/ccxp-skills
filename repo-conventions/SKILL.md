@@ -44,6 +44,7 @@ dev/
   PARKING/<id>-slug.md    # Valid but not actionable now
   JOURNAL/yyyy-mm-dd-<id>-slug.md  # Completed — the folder IS the index
   guidelines.md
+  DEPRECATIONS.md         # deprecations table, see upgrades.md
   HUB.md                  # hub repos only: members + pins for `/task hub`
 ```
 
@@ -114,13 +115,12 @@ reach a public repo (T20260919-231319) — two independent signal classes:
   `INTERNAL_IDENTIFIERS`/`INTERNAL_IDENTIFIERS_FILE` (company/product terms + real personal names,
   each optionally `term=placeholder` for a suggested replacement) and `INTERNAL_PRIVATE_REPOS`
   (private repo slugs, checked against `github.com/<org>/<repo>` links). Unset → empty → a no-op,
-  the same env-var-config-not-committed-data posture as `lint_refs.py`'s `KNOWN_SIBLING_REPOS`
-  above — this is what keeps the check itself company-agnostic.
+  the same posture as `lint_refs.py`'s `KNOWN_SIBLING_REPOS` above — this keeps the check
+  company-agnostic.
 
 - `--all` defaults to `dev/TODO/*.md` + `dev/JOURNAL/*.md` (same `lint_refs.py`-style scope) —
-  a whole-repo scan is available but not the CI-wired default; it produced false positives from
-  illustrative example IPs and synthetic test-fixture paths elsewhere in this repo, well outside
-  the task/journal-authoring channel the two real leak incidents both came through.
+  a whole-repo scan is available but gave false positives from example IPs and test-fixture
+  paths, outside the channel both real leak incidents came through.
 - `--fix` substitutes any denylist hit that carries a mapped placeholder; a hit with no mapping
   (or any structural hit) still fails even under `--fix` — nothing safe to substitute — which is
   what gives `/task migrate` (see that verb) its genericize-or-refuse behavior on its
