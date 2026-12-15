@@ -13,10 +13,12 @@
 #
 # A PR whose author is not the gh user (a trusted author) also needs: --match-head,
 # no --auto (auto-merge does not re-pin later pushes), an entry gate that says
-# `admitted: trusted-author:…`, and at least one successful check. Its head branch
-# is never deleted. The gh user's own head is deleted unless keep-branch.sh says
-# keep. A head keep-branch.sh wants to keep but GitHub would auto-delete stops the
-# merge.
+# `admitted: trusted-author:…`, our clean review of exactly that head
+# (review-state.sh --verdict), and checks of that head that all ended in success,
+# neutral or skipped, at least one in success. Its head branch is never deleted.
+# The gh user's own head is deleted unless keep-branch.sh says keep. GitHub's
+# auto-delete would remove a head anyway, so where it is on the merge stops for
+# our own head that must be kept and for any trusted author's unprotected one.
 #
 # Exit: 0 merge (or auto-merge arming) succeeded | 30 gate failed, NOT merged |
 #       2 usage | other = gh pr merge's own exit code.
@@ -24,13 +26,14 @@
 # non-support PRs; for an app author it ignores task ids in commit headlines),
 # then the checks above.
 # Env (tests): PRE_MERGE_CHECK_SH, SUPPORT_GATE_SH, ENTRY_GATE_SH, KEEP_BRANCH_SH,
-# GH_SH override the sibling scripts.
+# REVIEW_STATE_SH, GH_SH override the sibling scripts.
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PRE_MERGE_CHECK_SH="${PRE_MERGE_CHECK_SH:-$HERE/pre-merge-check.sh}"
 SUPPORT_GATE_SH="${SUPPORT_GATE_SH:-$HERE/../../_support/gate-pr.sh}"
 ENTRY_GATE_SH="${ENTRY_GATE_SH:-$HERE/entry-gate.sh}"
 KEEP_BRANCH_SH="${KEEP_BRANCH_SH:-$HERE/keep-branch.sh}"
+REVIEW_STATE_SH="${REVIEW_STATE_SH:-$HERE/review-state.sh}"
 GH_SH="${GH_SH:-$HERE/../../_gh/gh.sh}"
 
 usage() { echo "usage: merge.sh <pr-number> [--auto] [--match-head <sha>]" >&2; exit 2; }
@@ -70,8 +73,13 @@ fi
 if [ "$own" = 0 ]; then
   [ -n "$match" ] || refuse "PR #$pr is by ${author:-an unreadable author}, not the gh user: --match-head <reviewed sha> is required"
   [ "$auto" = 0 ] || refuse "PR #$pr is by $author: --auto is not allowed (merge now, pinned)"
-  printf '%s' "$view" | jq -e '[.statusCheckRollup[]? | select(.conclusion == "SUCCESS" or .state == "SUCCESS")] | length > 0' >/dev/null 2>&1 \
-    || refuse "PR #$pr has no successful check: NEEDS INPUT"
+  [ "$(printf '%s' "$view" | jq -r '.headRefOid // empty' 2>/dev/null)" = "$match" ] \
+    || refuse "the checks of PR #$pr are not those of the reviewed $match"
+  printf '%s' "$view" | jq -e '[.statusCheckRollup[]? | .conclusion // .state]
+    | any(. == "SUCCESS") and all(. == "SUCCESS" or . == "NEUTRAL" or . == "SKIPPED")' >/dev/null 2>&1 \
+    || refuse "PR #$pr needs a successful check and none failed or unfinished: NEEDS INPUT"
+  [ "$(bash "$REVIEW_STATE_SH" "$pr" --verdict)" = "clean $match" ] \
+    || refuse "PR #$pr has no clean review of $match by us (open findings are NEEDS INPUT)"
 fi
 
 # The verdict that admitted the PR must still hold at the reviewed commit.
@@ -90,11 +98,16 @@ why="$(bash "$KEEP_BRANCH_SH" "$head_ref")"; rc=$?
 [ "$rc" -eq 1 ] || { [ "$rc" -eq 0 ] && [ -n "$why" ]; } || why=unreadable
 delete=0
 [ "$own" = 1 ] && [ "$rc" -eq 1 ] && delete=1
-if { [ "$why" = release-name ] || [ "$why" = unreadable ]; } && [ "$cross" != true ]; then
+check_auto_delete=0
+case "$why" in
+  release-name|unreadable) check_auto_delete=1 ;;
+  '') [ "$own" = 1 ] || check_auto_delete=1 ;;   # a trusted author's ordinary-looking head
+esac
+if [ "$check_auto_delete" = 1 ] && [ "$cross" != true ]; then
   # `// empty` would turn false into empty, so compare the value itself.
   setting="$(bash "$GH_SH" repo view --json deleteBranchOnMerge 2>/dev/null | jq -r '.deleteBranchOnMerge == false' 2>/dev/null)" || setting=""
   [ "$setting" = true ] \
-    || refuse "head '$head_ref' must be kept ($why) but the repo auto-deletes merged branches (protect it or turn the setting off): NEEDS INPUT"
+    || refuse "head '$head_ref' must be kept (${why:-a branch of a trusted author}) but the repo auto-deletes merged branches (protect it or turn the setting off): NEEDS INPUT"
 fi
 
 args=(pr merge "$pr")

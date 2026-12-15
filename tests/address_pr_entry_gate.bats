@@ -223,9 +223,10 @@ repo_gh() {
 # --- claim takeover (T20261214-375954) --------------------------------------
 
 @test "owned + a claim takeover PR of ours: verdict reclaim, exit 12" {
+  echo '{"author":{"login":"me"},"headRefName":"t20000101-000001-thing","headRefOid":"abc123"}' > "$FX/pr_view_12_json_author_headRefName.json"
   STUB_TAKEOVER=1 STUB_OWNER='owned:cc1-host:abcd' gate 12
   [ "$status" -eq 12 ]; [ "$(field verdict)" = reclaim ]; [ "$(field admitted)" = claim-takeover ]
-  assert_calls "$STUB_LOG" '^takeover 12 T20000101-000001 cc1-host:abcd$'
+  assert_calls "$STUB_LOG" '^takeover 12 T20000101-000001 cc1-host:abcd abc123$'
 }
 
 @test "every other owned: case still defers (21)" {
@@ -247,4 +248,6 @@ repo_gh() {
   grep -q 'never push, force-push or commit to the PR head' "$skill"
   grep -q 'does not auto-pick trusted authors' "$skill"
   grep -q 'merge.sh <number> --match-head' "$skill"
+  grep -q 'review-state.sh <NUMBER> --verdict' "$skill"
+  grep -q 'skip this step for `admitted: claim-takeover`' "$skill"
 }

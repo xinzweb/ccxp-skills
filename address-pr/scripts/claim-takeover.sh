@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# claim-takeover.sh <pr-number> <task-id> <claimant> — the one exception to the
+# claim-takeover.sh <pr-number> <task-id> <claimant> <head-sha> — the one exception to the
 # `owned:` verdict (T20261214-375954): a claim takeover PR is the very thing that
 # clears the claim it is deferred for. Writes nothing. Run from the clone that
 # takes over.
@@ -8,6 +8,7 @@
 #           (stderr says why); the caller keeps `owned:<claimant>`.
 #
 # All of these must hold:
+#   - the PR head is still <head-sha>, the one entry-gate.sh reports;
 #   - the PR is the gh user's, targets the default branch and changes exactly one
 #     file: dev/TODO/<task-id>[-slug].md, modified (not added, removed, renamed);
 #   - against the default branch's copy, the body and every non-claim
@@ -29,8 +30,8 @@ TASK_CLAIM_SH="${TASK_CLAIM_SH:-$HERE/../../_session/task_claim.sh}"
 
 no() { echo "claim-takeover.sh: $1" >&2; exit 1; }
 
-[ "$#" -eq 3 ] || no "usage: claim-takeover.sh <pr-number> <task-id> <claimant>"
-pr="$1" id="$2" claimant="$3"
+[ "$#" -eq 4 ] || no "usage: claim-takeover.sh <pr-number> <task-id> <claimant> <head-sha>"
+pr="$1" id="$2" claimant="$3" gated="$4"
 [[ "$pr" =~ ^[0-9]+$ && "$id" =~ ^T[0-9]+(-[0-9]+)?$ && -n "$claimant" ]] || no "bad arguments"
 
 repo_json="$(bash "$GH_SH" repo view --json nameWithOwner,defaultBranchRef 2>/dev/null)" || no "cannot read the repo"
@@ -46,6 +47,7 @@ field() { printf '%s' "$view" | jq -r "$1 // empty" 2>/dev/null; }
 [ "$(field .changedFiles)" = 1 ] || no "PR #$pr does not change exactly one file"
 sha="$(field .headRefOid)"
 [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || no "cannot read the head of PR #$pr"
+[ "$sha" = "$gated" ] || no "the head of PR #$pr moved while it was gated"
 
 files="$(bash "$GH_SH" api --paginate "repos/$repo/pulls/$pr/files?per_page=100" 2>/dev/null)" || no "cannot list the files of PR #$pr"
 path="$(printf '%s' "$files" | jq -rs 'add | if type == "array" and length == 1 and .[0].status == "modified" then .[0].filename else empty end' 2>/dev/null)" || path=""

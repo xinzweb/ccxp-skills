@@ -189,6 +189,7 @@ go() { run bash "$SCRIPT" --from-json "$BATS_TEST_TMPDIR/in.json"; }
   cat > "$BATS_TEST_TMPDIR/gh-stub.sh" <<'STUB'
 #!/usr/bin/env bash
 case "$*" in
+  "api user --jq .login") echo "${STUB_ME-alice}" ;;
   "pr view 7 --json author,commits,comments,reviews")
     cat <<'JSON'
 {"author":{"login":"alice"},
@@ -207,6 +208,11 @@ STUB
   run env GH_SH="$BATS_TEST_TMPDIR/gh-stub.sh" bash "$SCRIPT" 7
   [ "$status" -eq 0 ]
   [ "$output" = "alice" ]
+  # T20261214-375954: a trusted author's own LGTM (author is not the gh user) never counts
+  run env STUB_ME=me GH_SH="$BATS_TEST_TMPDIR/gh-stub.sh" bash "$SCRIPT" 7
+  [ "$status" -eq 1 ]
+  run env STUB_ME= GH_SH="$BATS_TEST_TMPDIR/gh-stub.sh" bash "$SCRIPT" 7
+  [ "$status" -eq 2 ]
 }
 
 @test "--after raises the lower bound (LGTM must postdate our pushback)" {
