@@ -36,7 +36,7 @@ export REPO_ROOT
 for _var in ${!CCXP_@} ${!AUTOPILOT_@} ${!CLAIMANT_@} ${!HUD_@} ${!LAST_INPUT_@}; do
   [ "$_var" = CCXP_LOCK_WAIT_SCALE ] || unset "$_var"
 done
-unset _var CLAUDE_DIR CLAUDE_ENV_FILE
+unset _var CLAUDE_DIR CLAUDE_ENV_FILE XDG_CONFIG_HOME XDG_STATE_HOME
 export npm_config_cache="${npm_config_cache:-${HOME:-}/.npm}"
 export HOME="$BATS_RUN_TMPDIR/profiles/${BATS_SUITE_TEST_NUMBER:-file-${BATS_TEST_FILENAME##*/}}"
 export CLAUDE_CONFIG_DIR="$HOME/.claude"
