@@ -50,6 +50,7 @@ A new `re-break-dead <lock> <me> <dead-pid>`, called by `re-lock`:
 - Take a claim, `$lock/break.<dead-pid>.<n>`, holding our pid, under `set -C`: one waiter gets it.
   - A claim of a live process means another waiter is breaking the lock: wait as usual.
   - A claim of a dead process, or an empty one over a minute old, was left by a killed breaker: try the next `<n>`.
+  - Only a claim file that exists and is abandoned advances `<n>`; any other failed create (no directory, no permission, a claim gone before it is read) goes to the bounded wait.
   - No claim is removed on this path, so a slot seen as abandoned is never handed out twice.
 - With the claim, read the pid again and remove the directory only if it is still `<dead-pid>`.
   - A retaken lock names another pid, so the late waiter leaves it alone.
@@ -67,7 +68,12 @@ Alternatives considered:
 - `flock` or `lockf`: rejected. Neither is on both macOS and Linux, and the helper is self-contained.
 - Read the pid twice with no claim: rejected. It narrows the window and does not close it.
 
-Limit: an installed older `<repo>/refresh-env` copy ignores claims until the setup skill is re-run there.
+Limits:
+
+- An installed older `<repo>/refresh-env` copy ignores claims until the setup skill is re-run there; its `rmdir` also fails on a no-pid lock that holds a claim, which then needs a new copy to clear.
+- A claim created while the winner's `rm -rf` is running can leave the directory with no pid: runs exit 75 until the no-pid branch clears it, a minute later.
+  - Retrying `rm -rf` is not the fix: the lock may be retaken by then.
+- A killed breaker's pid reused by a long-lived process keeps the claim looking live, as a reused holder pid already does.
 
 ## Repo file references
 
@@ -83,6 +89,7 @@ Limit: an installed older `<repo>/refresh-env` copy ignores claims until the set
 - [ ] A live process's claim on a dead lock is respected: exit 75, lock still there.
 - [ ] A dead process's claim is passed over and the lock is broken.
 - [ ] A young empty claim is respected; an old empty one is passed over.
+- [ ] A dead lock that no claim can be created in exits 75 within the lock wait.
 - [ ] An old lock with no pid and an old claim is broken.
 - [ ] `bats tests/1password_env_setup.bats` passes.
 
