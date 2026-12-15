@@ -12,9 +12,71 @@ claimed_role: interactive
 
 # T20261214-395478: refresh-env can leave a lock that is never broken
 
+## TLDR
+
+- **Type**: bug
+- **Problem**: a `refresh-env` killed between the lock `mkdir` and the pid write leaves a lock that every later run treats as held.
+- **Solution**: break a lock that has no pid once it is over a minute old, with `rmdir`; take the lock by writing the pid under noclobber, so a creator whose new directory is removed retries.
+
 ## Problem
 
-- A TERM, INT or HUP that arrives while `re-lock` runs `mkdir` kills `refresh-env` before it writes `lock/pid` (`1password-env-setup/scripts/refresh-env.sh`, `re-lock`); no trap is set yet.
-- Stale-lock recovery only breaks a lock whose pid is non-empty, so every later run that needs a refresh exits 75 with "another refresh holds ..." until someone removes `.env.refresh.lock` by hand.
-- Reproduced in the review of PR 455 with a `mkdir` stub that sends the TERM, on bash 3.2 and 5.3; the script before that PR does the same.
-- Done: a test leaves a lock with no pid file that way, and the next run gets past it (for example by breaking such a lock once it is old enough) without breaking a lock another run is just creating.
+- A TERM, INT or HUP that arrives while `re-lock` runs `mkdir` kills the run before `lock/pid` is written; no trap is set yet.
+- Every later run that needs a refresh then exits 75 until someone removes `.env.refresh.lock` by hand.
+- Reproduced 2026-12-14 on `0fc53230`, bash 3.2.57 and 5.3.9, with a `mkdir` stub that sends TERM after creating the directory:
+
+```text
+first run  -> Terminated: 15, rc=143, .env.refresh.lock left empty
+next run   -> "another refresh holds .../.env.refresh.lock; try again shortly", rc=75
+```
+
+## Context
+
+- The helper is copied into each adopting repo as `<repo>/refresh-env` and run by direnv, hooks and scripts, so one stuck lock stops all of them.
+- SIGKILL, a crash or a full disk at the same point leave the same directory; no trap can cover those.
+
+## Root cause
+
+- `1password-env-setup/scripts/refresh-env.sh:170-178`: the stale-lock branch needs a non-empty pid (`[ -n "$p" ] && ! kill -0 "$p"`), so a lock without one is only ever waited on.
+- `refresh-env.sh:179`: the pid is written after `mkdir` returns, so the two are not atomic.
+- Introduced in `0bfb8fc0` (2026-11-07, the first version). Oversight: `:167-168` shows the window was known and narrowed (the PID lookup moved before `mkdir`), not closed.
+
+## Solution
+
+All in `re-lock`:
+
+- A lock with no pid (file missing or empty) whose directory is over 1 minute old (`find -maxdepth 0 -mmin +1`) is broken.
+  - A live creator writes its pid right after `mkdir`, so a minute is far past its window.
+  - An empty `pid` file is removed first, then `rmdir`: it fails on a directory that holds anything else.
+- The pid write is part of taking the lock: `set -C` in a subshell, and on failure the loop goes round again.
+  - A creator whose new directory was removed under it retries instead of reporting a held lock.
+  - A second writer cannot overwrite the pid of the run that holds the lock.
+- A run that arrives within that minute still exits 75, as today; a later one gets through.
+
+Alternatives considered:
+
+- A trap set before `mkdir`: rejected. It cannot tell whether the directory is ours, and SIGKILL still leaves the lock.
+- Break after the waiter has seen no pid for some seconds: rejected. A caller with a short `REFRESH_ENV_LOCK_WAIT` would never break it.
+- A pid file as the lock itself (`_session/lock.sh`): rejected. The helper is self-contained, and installed older copies use the directory.
+
+## Repo file references
+
+| File | Lines | Purpose |
+|---|---|---|
+| `1password-env-setup/scripts/refresh-env.sh` | 165-180 | `re-lock` |
+| `tests/1password_env_setup.bats` | 534-552, 873-883 | the lock tests; new ones go beside them |
+| `1password-env-setup/SKILL.md` | the Safety bullet | state when a lock with no pid is broken |
+
+## Test plan
+
+- [ ] A TERM during `mkdir` leaves a lock with no pid; once it is old, the next run refreshes and removes it (bash and `/bin/bash`).
+- [ ] A young lock with no pid is left alone: exit 75, lock still there.
+- [ ] An old lock with an empty pid file is broken.
+- [ ] A lock directory removed right after `mkdir` is taken again.
+- [ ] A pid another run wrote into the new directory is not overwritten: exit 75.
+- [ ] `bats tests/1password_env_setup.bats` passes.
+
+## Done criteria
+
+- [ ] A lock left with no pid no longer blocks later runs: test "refresh-env breaks an old lock that a TERM during mkdir left with no pid".
+- [ ] A lock another run is just creating is not broken: test "refresh-env leaves a young lock with no pid alone".
+- [ ] One holder per lock directory: test "refresh-env does not overwrite the pid another run wrote".
