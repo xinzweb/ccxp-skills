@@ -18,7 +18,7 @@ scheduled: 2026-12-14
 - Relayed through the work session (owner's request in the work profile, d251). Owner, verbatim: "for ccxp hud, another question, can we reduce the number of cells for DAY and WEEK? for DAY, I just want 1 cell per hour, and for WEEK i want 1 cell per day."
 - Pointer: `hud/scripts/hud-rate-cache.sh` logs the day window at `_HRC_SLOT_SEC=900` (15 minutes) and the week window at `_HRC_WEEK_SLOT_SEC=3600` (1 hour), added by `T20261214-821921`.
 - Ask: render DAY at 1 cell per hour and WEEK at 1 cell per day. Aggregate the finer samples per bucket (last or max per bucket: the designer's call); whether to sample at the coarser step too is also the designer's call.
-- Done looks like: the DAY strip shows 24 hourly cells and the WEEK strip 7 daily cells in the band and in `/hud details`, from the existing log without losing history.
+- Done looks like: the DAY strip shows 5 hourly cells (the 24 first written here assumed a 24-hour window; there is none, see Context) and the WEEK strip 7 daily cells in the band and in `/hud details`, from the existing log without losing history.
 - Needs: README update and tests (`tests/` bats for the cache, the HUD model tests for the strips).
 
 ## TLDR
@@ -32,23 +32,25 @@ scheduled: 2026-12-14
 
 - The strips exist since `T20261214-795038` (DAY) and `T20261214-821921` (WEEK); `usageStrip` (`hud/model.ts:588`) puts each log sample in the cell containing its slot start, a later sample overwriting an earlier one in the same cell.
 - Cell length and log slot length are already separate constants for WEEK (`RATE_WEEK_CELL_SEC` 8 h, `RATE_WEEK_SLOT_SEC` 1 h, `hud/model.ts:576-578`); for DAY one constant, `RATE_SLOT_SEC` (900 s, `hud/model.ts:574`), is both the log slot and the cell.
-- The label `DAY` belongs to the `five_hour` window (`USAGE_LABEL`, `hud/model.ts:632`; `RATE_WINDOW_SEC` is `5 * 3600`, `hud/model.ts:463`), verified. The Problem text's "24 hourly cells" assumed a 24-hour window; no such window exists.
+- The label `DAY` belongs to the `five_hour` window (`USAGE_LABEL`, `hud/model.ts:627`; `RATE_WINDOW_SEC` is `5 * 3600`, `hud/model.ts:463`), verified. The Problem text's "24 hourly cells" assumed a 24-hour window; no such window exists.
 - The strip column is padded to the 21-cell week strip (`STRIP_COLUMNS`, `hud/model.ts:629`), so both lines stay aligned; with 7 cells it becomes 7.
 
 ## Solution
 
 - `hud/model.ts`: add `RATE_CELL_SEC = 3600` (DAY cell); keep `RATE_SLOT_SEC = 900` as the log slot only; `RATE_WEEK_CELL_SEC = 86400`. `usageStrip` takes the cell length from the window (5 cells for DAY, 7 for WEEK); `STRIP_COLUMNS` follows (7). The cell rule stays "last sample wins": within one window usage only grows, so the last sample of an hour or day is also its maximum.
+- Staleness: a past cell shows the last logged sample of its span, which can lag the cell end by up to one log slot (15 minutes DAY, 1 hour WEEK); accepted, the current cell is drawn from the live reading.
 - Logging stays at 15 minutes (DAY) and 1 hour (WEEK): finer samples keep the last-in-cell value close to the end of the cell and cost nothing; existing logs are read as before, so no history is lost and no migration is needed.
-- Docs: `hud/README.md` (strip layout line, column widths, usage logs section) and `hud/HELP.md` (strip line) say 5 hourly and 7 daily cells.
+- Docs, all to say 5 hourly and 7 daily cells: `hud/README.md` (examples 291-302, layout and strip lines 305-306, 323, log section 330-345 with a note that one cell now covers several log slots, 368-369), `hud/HELP.md` (examples 126-137, strip line 140), and the doc comments in `hud/model.ts:573-584`.
 - Alternatives rejected:
-  - Max per cell: equal to last (monotonic within a window), but a sample from a lower, newer window in an unaligned cell would be hidden; last wins is the existing rule.
+  - Max per cell: equal to last within one window (usage only grows), but a sample of an older, higher window pulled into cell 0 by the straddling-slot rule (`hud/model.ts:599`) would beat the newer window's lower samples; last wins lets the newer one overwrite it and is the existing rule.
   - Sampling the logs at 1 hour and 1 day: coarser logs, the end of a cell would be up to a day stale, and it needs a log migration; rejected.
   - 24 hourly cells for DAY: no 24-hour window exists, so cells past hour 5 would be permanently empty; rejected.
 
 ## Test plan
 
 - [ ] Unit (`hud/pure.test.ts`): `usageStrip` for DAY gives 5 cells (glyph boundaries, gaps, window edges, straddling slot, later sample wins), for WEEK 7 cells.
-- [ ] Unit: band and details lines keep their column alignment and the width-form tests pass with the 7-column strip.
+- [ ] Unit: rewrite the strip tests that pin 15-minute or 8-hour spacing in `hud/pure.test.ts`: the fixtures `usageSnap`, `lv`, `weekSnap` (1066-1088), the `{20,21}` regexes (1103, 1158), the pinned strip strings (1114-1137, 1178, 1199-1200, 1235-1236) and the cases whose meaning changes at 1-hour cells (1030, 1043, 1260).
+- [ ] Unit: band and details lines keep their column alignment, and the width-form narrowing test (1172-1190, derived from the widest form) passes with the 7-column strip.
 - [ ] Local: `bats tests/hud_rate_cache.bats tests/hud_rate_history.bats` still pass unchanged (the cache is untouched), and the HUD vitest/bun suite passes.
 - [ ] CI: all required checks green on the PR.
 
@@ -67,7 +69,7 @@ scheduled: 2026-12-14
 | File | Lines | Purpose |
 |---|---|---|
 | `hud/model.ts` | `570-657` | strip constants, `usageStrip`, `STRIP_COLUMNS`, `usageLine` |
-| `hud/pure.test.ts` | `1022-1045`, `1249-1260` | strip tests for DAY and WEEK |
-| `hud/README.md` | `305-345` | strip layout and log description |
-| `hud/HELP.md` | `140` | strip help line |
+| `hud/pure.test.ts` | `1022-1045`, `1066-1260` | strip tests, fixtures and pinned strings for DAY and WEEK |
+| `hud/README.md` | `291-345`, `368-369` | strip examples, layout and log description |
+| `hud/HELP.md` | `126-140` | strip examples and help line |
 | `hud/scripts/hud-rate-cache.sh` | `1-30` | log writer, header comment only if at all |
