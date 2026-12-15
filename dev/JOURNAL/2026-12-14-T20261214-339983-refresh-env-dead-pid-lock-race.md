@@ -1,13 +1,13 @@
 ---
-status: Design
+status: Done
 scheduled: 2026-12-14
 estimation: 1
 type: bug
 source: T20261214-395478 (review of PR 459, a defect that predates it)
 related: [T20261214-395478]
 description: two refresh-env waiters can both break a dead holder's lock, and the later one removes the live lock of the first
-claimed_by: cc1-9f320372:f4af0b02fba1849b
-claimed_role: interactive
+claimed_by:
+claimed_role:
 ---
 
 # T20261214-339983: refresh-env can let two runs hold the lock
@@ -85,16 +85,33 @@ Limits:
 
 ## Test plan
 
-- [ ] A second real `re-lock` breaks and retakes the lock between the first one's check and removal: the first does not get it, the pid is the second's (bash and `/bin/bash`).
-- [ ] A live process's claim on a dead lock is respected: exit 75, lock still there.
-- [ ] A dead process's claim is passed over and the lock is broken.
-- [ ] A young empty claim is respected; an old empty one is passed over.
-- [ ] A dead lock that no claim can be created in exits 75 within the lock wait.
-- [ ] An old lock with no pid and an old claim is broken.
-- [ ] `bats tests/1password_env_setup.bats` passes.
+- [x] A second real `re-lock` breaks and retakes the lock between the first one's check and removal: the first does not get it, the pid is the second's (bash and `/bin/bash`).
+- [x] A live process's claim on a dead lock is respected: exit 75, lock still there.
+- [x] A dead process's claim is passed over and the lock is broken.
+- [x] A young empty claim is respected; an old empty one is passed over.
+- [x] A dead lock that no claim can be created in exits 75 within the lock wait.
+- [x] An old lock with no pid and an old claim is broken.
+- [x] `bats tests/1password_env_setup.bats` passes.
 
 ## Done criteria
 
-- [ ] Only one run holds the lock in that interleaving: test "refresh-env lock: a late waiter leaves a retaken lock alone".
-- [ ] A killed breaker does not leave the lock stuck: test "refresh-env breaks a dead lock past a dead breaker's claim".
-- [ ] A dead holder's lock is still broken: test "refresh-env breaks a stale lock left by a dead process".
+- [x] Only one run holds the lock in that interleaving: test "refresh-env lock: a late waiter leaves a retaken lock alone".
+- [x] A killed breaker does not leave the lock stuck: test "refresh-env breaks a dead lock past a dead breaker's claim".
+- [x] A dead holder's lock is still broken: test "refresh-env breaks a stale lock left by a dead process".
+
+## Closed (2026-12-14)
+
+- Shipped in PR #463; claim PR #461, design PR #462.
+- Met: only the waiter that claims a dead lock removes it, and only while the lock still names that dead pid.
+  - The interleaving is driven by test "refresh-env lock: a late waiter leaves a retaken lock alone", which failed on the old script.
+  - All 85 tests in `tests/1password_env_setup.bats` passed on macOS; CI was green on the four bats shards (Linux).
+- Also fixed by the same change: a run that could not remove a dead holder's lock looped without end; it now exits 75 after the lock wait.
+- The limits under Solution stand; an installed `<repo>/refresh-env` copy keeps the old code until the setup skill is re-run there.
+- Quality regression (file_loc): the script grew by the new `re-break-dead` function and its comments.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): yes — Phase 3.0, code-class
+- Verification (`ccxp-skills:verification-before-completion`): yes — Phase 3.6 and 7.0
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no — the race was clear from the code and reproduced directly
+- Receiving code review (`superpowers:receiving-code-review`): no — the review findings were checked against the code and fixed, none pushed back
