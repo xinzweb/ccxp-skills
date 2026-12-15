@@ -1,12 +1,12 @@
 ---
-status: Design
+status: Done
 estimation: 1
 source: Owner request made in the work profile (session synxdb-team, decision d251), relayed by bus note, 2026-12-15
 related: T20261214-821921
 type: feature
 description: HUD - DAY window at 1 cell per hour, WEEK window at 1 cell per day
-claimed_by: cc1-9f320372:7ad452a1589b4f8e
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-12-14
 ---
 
@@ -48,18 +48,18 @@ scheduled: 2026-12-14
 
 ## Test plan
 
-- [ ] Unit (`hud/pure.test.ts`): `usageStrip` for DAY gives 5 cells (glyph boundaries, gaps, window edges, straddling slot, later sample wins), for WEEK 7 cells.
-- [ ] Unit: rewrite the strip tests that pin 15-minute or 8-hour spacing in `hud/pure.test.ts`: the DAY cases (1022-1045: 20-character strings at 1027-1029, 1035, 1037, spacing at 1030), the fixtures `usageSnap`, `lv`, `weekSnap` (1066-1088), the `{20,21}` regexes (1103, 1158), the pinned strip strings (1114-1137, 1178, 1199-1200, 1235-1236) and the week test (1249-1259: title, strings 1254-1255, the `28800 * i` helper).
-- [ ] Unit: the same for `hud/hooks.test.tsx` (333-411): 20 and 21 character strings, the `{20}` regexes, the `900 * i` and `28800 * i` fixtures.
-- [ ] Unit: band and details lines keep their column alignment, and the width-form narrowing test (1172-1190, derived from the widest form) passes with the 7-column strip.
-- [ ] Local: `bats tests/hud_rate_cache.bats tests/hud_rate_history.bats` still pass unchanged (the cache is untouched), and the HUD vitest/bun suite passes.
-- [ ] CI: all required checks green on the PR.
+- [x] Unit (`hud/pure.test.ts`): `usageStrip` for DAY gives 5 cells (glyph boundaries, gaps, window edges, straddling slot, later sample wins), for WEEK 7 cells.
+- [x] Unit: rewrite the strip tests that pin 15-minute or 8-hour spacing in `hud/pure.test.ts`: the DAY cases (1022-1045: 20-character strings at 1027-1029, 1035, 1037, spacing at 1030), the fixtures `usageSnap`, `lv`, `weekSnap` (1066-1088), the `{20,21}` regexes (1103, 1158), the pinned strip strings (1114-1137, 1178, 1199-1200, 1235-1236) and the week test (1249-1259: title, strings 1254-1255, the `28800 * i` helper).
+- [x] Unit: the same for `hud/hooks.test.tsx` (333-411): 20 and 21 character strings, the `{20}` regexes, the `900 * i` and `28800 * i` fixtures.
+- [x] Unit: band and details lines keep their column alignment, and the width-form narrowing test (1172-1190, derived from the widest form) passes with the 7-column strip.
+- [x] Local: `bats tests/hud_rate_cache.bats tests/hud_rate_history.bats` still pass unchanged (the cache is untouched), and the HUD vitest/bun suite passes.
+- [x] CI: all required checks green on the PR.
 
 ## Done criteria
 
-- [ ] DAY strip is 5 hourly cells, WEEK strip 7 daily cells, in the band and in `/hud details`: `hud/pure.test.ts` (`usageStrip` tests, usage line tests).
-- [ ] Existing logs are read unchanged, no history lost: `tests/hud_rate_history.bats` unchanged and green.
-- [ ] README and HELP describe the new density: `hud/README.md` strip and logs sections, `hud/HELP.md:140`.
+- [x] DAY strip is 5 hourly cells, WEEK strip 7 daily cells, in the band and in `/hud details`: `hud/pure.test.ts` (`usageStrip` tests, usage line tests).
+- [x] Existing logs are read unchanged, no history lost: `tests/hud_rate_history.bats` unchanged and green.
+- [x] README and HELP describe the new density: `hud/README.md` strip and logs sections, `hud/HELP.md:140`.
 
 ## Root cause
 
@@ -75,3 +75,18 @@ scheduled: 2026-12-14
 | `hud/README.md` | `291-346`, `368-369` | strip examples, layout and log description |
 | `hud/HELP.md` | `126-140` | strip examples and help line |
 | `hud/scripts/hud-rate-cache.sh` | `1-30` | log writer, header comment only if at all |
+
+## Closed (2026-12-15)
+
+- Shipped in **PR #515** (design in PR #513, claim in PR #505).
+- Met: DAY strip is 5 hourly cells and WEEK 7 daily cells (`hud/pure.test.ts` strip and usage line tests, `hud/hooks.test.tsx`); logs unchanged (`tests/hud_rate_history.bats`, `tests/hud_rate_cache.bats` green); README and HELP updated.
+- Judgement call recorded: DAY is the 5-hour window, so 5 cells, not the 24 the Problem text assumed; the sampling step was left at 15 minutes and 1 hour.
+- Quality probe: 5 files, shellcheck clean, other scanners not installed, no regression.
+- Follow-up tasks filed: none.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no, strip tests were rewritten together with the change and run against the runner (code-class, behaviour covered by the rewritten unit tests)
+- Verification (`ccxp-skills:verification-before-completion`): yes, evidence gathered before the PR (HUD suite 334 pass, bats suites green)
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): yes, three design review rounds on PR #513 answered by fixes or a stated pushback
