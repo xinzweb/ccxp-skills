@@ -158,6 +158,16 @@ implicit_setup() {
   [ ! -e "$BATS_TEST_TMPDIR/out4/ccxp-gh" ]
 }
 
+@test "install.sh: refuses to repoint a link that is not a ccxp-gh binary (e.g. the real gh)" {
+  need_go
+  mkdir -p "$BATS_TEST_TMPDIR/links7"
+  ln -s /bin/ls "$BATS_TEST_TMPDIR/links7/gh"
+  run bash "$REPO_ROOT/_gh/go/install.sh" --dest "$BATS_TEST_TMPDIR/out7/ccxp-gh" --link-dir "$BATS_TEST_TMPDIR/links7"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"not ccxp-gh"* ]]
+  [ "$(readlink "$BATS_TEST_TMPDIR/links7/gh")" = "/bin/ls" ]
+}
+
 @test "install.sh: a relative --dest still gives absolute (non-dangling) links" {
   need_go
   cd "$BATS_TEST_TMPDIR"
@@ -179,7 +189,7 @@ implicit_setup() {
 
 @test "forwarders: CCXP_GH_DEBUG=1 says so when the binary is missing" {
   CCXP_GH_DEBUG=1 CCXP_GH_BIN="$BATS_TEST_TMPDIR/nope" run bash "$REPO_ROOT/_gh/gh.sh" version
-  [[ "$output" == *"no ccxp-gh binary"* ]]
+  [[ "$output" == *"ccxp-gh forwarder: no binary"* ]]
 }
 
 @test "install.sh: unknown argument is a usage error" {
@@ -250,8 +260,9 @@ implicit_setup() {
 @test "implicit gh: gh link first on PATH is never exec'd by itself (no recursion)" {
   implicit_setup
   # only the link on PATH + the fake: a bare lookup would loop forever
+  local t; t="$(command -v timeout || command -v gtimeout || true)"
   FAKE_GH_ACCOUNTS="alice" FAKE_GH_PERM="alice-token:true" FAKE_GH_WRITE_OK="alice-token" \
-    FAKE_GH_CALLLOG="$CALLLOG" timeout 20 gh pr list
+    FAKE_GH_CALLLOG="$CALLLOG" ${t:+$t 20} gh pr list
 }
 
 @test "implicit git push uses the picked account via env; status passes through" {
@@ -404,7 +415,11 @@ implicit_setup() {
 
 @test "go gh: the token never appears in its own output or errors" {
   need_go
-  PATH="$FAKEBIN:$PATH" FAKE_GH_ACCOUNTS="alice" FAKE_GH_PERM="" run "$GH_GO_BIN" gh pr list
+  PATH="$FAKEBIN:$PATH" FAKE_GH_ACCOUNTS="alice" FAKE_GH_PERM="alice-token:true" \
+    FAKE_GH_WRITE_OK="alice-token" run "$GH_GO_BIN" gh pr list
+  [ "$output" = "ok" ]
+  PATH="$FAKEBIN:$PATH" FAKE_GH_ACCOUNTS="alice" FAKE_GH_PERM="alice-token:true" \
+    FAKE_GH_GENERIC_FAIL=1 run "$GH_GO_BIN" gh pr list
   [[ "$output" != *alice-token* ]]
 }
 

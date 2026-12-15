@@ -74,7 +74,7 @@ const execDepthEnv = "CCXP_GH_EXEC_DEPTH"
 
 func execReal(name string, args []string, stderr io.Writer) int {
 	depth, _ := strconv.Atoi(os.Getenv(execDepthEnv))
-	if depth >= 4 {
+	if depth >= 16 {
 		fmt.Fprintf(stderr, "ccxp-gh: exec loop: the real %s on PATH leads back to ccxp-gh (a copied binary?)\n", name)
 		return 126
 	}

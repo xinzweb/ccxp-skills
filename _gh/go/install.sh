@@ -43,6 +43,12 @@ function install-ccxp-gh() {
         echo "install.sh: $link_dir/$n is a regular file; move it aside first, then re-run" >&2
         return 1
       fi
+      # Only repoint a link that already points at a ccxp-gh binary (or dangles):
+      # never replace e.g. Homebrew's own gh link.
+      if [[ -L "$link_dir/$n" && -e "$link_dir/$n" && "$(basename "$(readlink "$link_dir/$n")")" != ccxp-gh* ]]; then
+        echo "install.sh: $link_dir/$n is a link to $(readlink "$link_dir/$n"), not ccxp-gh; remove it yourself first" >&2
+        return 1
+      fi
     done
   fi
   tmp="$(mktemp "$dest.tmp.XXXXXX")"

@@ -554,7 +554,7 @@ func TestRealBinSkipsOldBashShims(t *testing.T) {
 }
 
 func TestExecRealStopsAnExecLoop(t *testing.T) {
-	t.Setenv(execDepthEnv, "4")
+	t.Setenv(execDepthEnv, "16")
 	var eb bytes.Buffer
 	if code := execReal("gh", []string{"pr"}, &eb); code != 126 || !strings.Contains(eb.String(), "exec loop") {
 		t.Fatalf("code=%d %q", code, eb.String())
