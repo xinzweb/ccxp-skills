@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# authz-rules.sh — PROTOTYPE (spike T20261207-304946). Prints a settings.json fragment
+# authz-rules.sh — generator behind `ledger.sh authz rules` (spike T20261207-304946, T20261212-318412). Prints a settings.json fragment
 # {"permissions":{"ask":[...],"deny":[...]}} derived from the authorization list.
 # Input: the effective list as JSON on stdin (`ledger.sh authz show`, array of {key,value,...}).
 # It NEVER writes a settings file and NEVER emits an allow rule: a native rule may only be
@@ -40,6 +40,9 @@ admin_or_bypass	deny	Bash(gh api *--admin*)'
 
 function authz-rules() {
   local list; list=$(cat)
+  # Only a JSON array of objects (the `ledger.sh authz show` shape) is accepted; anything else is a caller bug.
+  printf '%s' "$list" | jq -e 'type == "array" and all(.[]; type == "object")' >/dev/null 2>&1 \
+    || { echo "authz-rules: stdin must be the authorization list as a JSON array of objects (ledger.sh authz show)" >&2; return 2; }
   local map; map=$(printf '%s\n' "$AUTHZ_RULE_MAP" | jq -Rn '[inputs | split("\t") | {key: .[0], kind: .[1], rule: .[2]}]')
   jq -n --argjson l "$list" --argjson m "$map" '
     ([$l[] | select(.value == "yes") | .key]) as $yes
