@@ -56,8 +56,10 @@ fi
 echo "reclaimed: T1 (dead-clone)"
 STUB
   chmod +x "$fake/_session/reclaim_sweep.sh"
-  cat > "$fake/_docs/lint-docs.sh" <<'STUB'
+  lintlog="$BATS_TEST_TMPDIR/lint-args.log"
+  cat > "$fake/_docs/lint-docs.sh" <<STUB
 #!/usr/bin/env bash
+printf '%s\n' "\$@" >> "$lintlog"
 exit 0
 STUB
   chmod +x "$fake/_docs/lint-docs.sh"
@@ -90,5 +92,7 @@ EOF
   [[ "$output" == *"reclaimed: T1 (dead-clone)"* ]]
   [[ "$output" == *"https://github.com/acme-org/acme-repo/pull/99"* ]]
   grep -q -- "pr create --fill" "$callog"
+  # the doc-lint guard (ccxp/scripts/lint-changed-md.sh, T20261212-247805) lints the swept task file
+  [ "$(cat "$lintlog")" = "dev/TODO/T1-fake.md" ]
   (cd "$target" && [ "$("$REAL_GIT" branch --show-current)" = "main" ])
 }
