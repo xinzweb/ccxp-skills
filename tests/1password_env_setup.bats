@@ -333,12 +333,16 @@ _no_temp_files() {
 # sent earlier can catch op half started: it outlives a SIGKILL, then runs the
 # stub that replaced it and writes new temp files (T20261214-235304).
 # Sets REFRESH_PID and OP_PID. fd 3 is closed so a survivor cannot hold bats.
-# $1: an optional line the op stub runs first.
+# $1: an optional line the op stub runs first. $2: "sourced" to run refresh-env
+# as a function of a caller's shell instead of executing the script.
 _start_hanging_refresh() {
   local pidfile="$BATS_TEST_TMPDIR/op.pid" i
   printf '#!/usr/bin/env bash\n%s\necho $$ >"%s"\nexec sleep 30\n' "${1:-:}" "$pidfile" >"$STUB_BIN/op"
   chmod +x "$STUB_BIN/op"
-  env PATH="$STUB_BIN" REFRESH_ENV_OP_TIMEOUT=30 bash -c "source '$REFRESH'; refresh-env '$REPO'" >/dev/null 2>&1 3>&- &
+  local cmd=(bash "$REFRESH" "$REPO")
+  # The trailing exit keeps the caller a shell of its own, never exec'd away.
+  [ "${2:-}" != sourced ] || cmd=(bash -c "source '$REFRESH'; refresh-env '$REPO'; exit \$?")
+  env PATH="$STUB_BIN" REFRESH_ENV_OP_TIMEOUT=30 "${cmd[@]}" >/dev/null 2>&1 3>&- &
   REFRESH_PID=$!
   for i in $(seq 1 300); do [ -s "$pidfile" ] && break; sleep 0.1; done
   OP_PID="$(cat "$pidfile")"
@@ -636,6 +640,7 @@ _term_before() {
   cat >"$d/inner.sh" <<'INNER'
 set -T
 source "$1"
+_RE_DIRECT=1   # the executed script's path: refresh in this shell, where the hooks below are
 d=$3 at=$4
 sleep 30 >/dev/null 2>&1 3>&- &
 echo $! >"$d/own"
@@ -705,6 +710,198 @@ _assert_only_refresh_stopped() {
   [ "$rc" -eq 75 ]
   [ ! -d "$REPO/.env.refresh.lock" ]
   _no_temp_files
+}
+
+@test "refresh-env ends an op that ignores TERM at the timeout" {
+  _re_setup
+  local pidfile="$BATS_TEST_TMPDIR/op.pid" start=$SECONDS
+  printf '#!/usr/bin/env bash\ntrap "" TERM\necho $$ >"%s"\nexec sleep 30\n' "$pidfile" >"$STUB_BIN/op"
+  chmod +x "$STUB_BIN/op"
+  run env PATH="$STUB_BIN" REFRESH_ENV_OP_TIMEOUT=1 bash "$REFRESH" "$REPO"
+  [ "$status" -eq 75 ]
+  [ $((SECONDS - start)) -lt 20 ]   # not op's 30 s
+  if kill -0 "$(cat "$pidfile")" 2>/dev/null; then false; fi
+  _no_temp_files
+}
+
+@test "refresh-env TERM after op was reaped signals nothing" {
+  _re_setup
+  local real kills="$BATS_TEST_TMPDIR/kills"
+  real="$(command -v mv)"
+  rm -f "$STUB_BIN/mv"   # a symlink: writing through it would hit the real mv
+  # mv runs after op was reaped: TERM the refresh from there
+  printf '#!/usr/bin/env bash\n"%s" "$@"\nkill -TERM "$PPID"\n' "$real" >"$STUB_BIN/mv"
+  chmod +x "$STUB_BIN/mv"
+  run env PATH="$STUB_BIN" OP_CALLS="$OP_CALLS" KILLS="$kills" bash -c '
+    kill() { printf "%s\n" "$*" >>"$KILLS"; builtin kill "$@"; }
+    source "$1"; refresh-env "$2"' _ "$REFRESH" "$REPO"
+  [ "$status" -eq 75 ]        # the TERM arrived
+  grep -q -- '^-0 ' "$kills"  # and the recorder was in place
+  if grep -- '-KILL' "$kills"; then false; fi
+}
+
+@test "sourced refresh-env leaves the caller's traps as they were" {
+  _re_setup
+  run env PATH="$STUB_BIN" OP_CALLS="$OP_CALLS" bash -c '
+    trap "echo mine >/dev/null" INT TERM HUP EXIT
+    source "$1"; before="$(trap -p)"
+    refresh-env "$2" || exit 8
+    [ "$(trap -p)" = "$before" ] && echo same-traps' _ "$REFRESH" "$REPO"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"materialized: $REPO/.env"* ]]
+  [[ "$output" == *"same-traps"* ]]
+}
+
+# Run a sourced refresh in a caller shell with its own process group, and have op
+# signal that whole group, as Ctrl-C does. perl keeps bats out of the group and
+# gives INT and HUP their defaults (a background test job inherits INT ignored).
+# $1: signal, $2: the caller's "trapped", "untrapped" or "ignored" disposition,
+# $3: the caller's shell.
+_signal_caller_group() {
+  local d="$BATS_TEST_TMPDIR/group"
+  mkdir -p "$d"
+  printf '#!/usr/bin/env bash\nkill -s "$SIG" -- "-$CALLER"\nexec sleep 30\n' >"$STUB_BIN/op"
+  chmod +x "$STUB_BIN/op"
+  cat >"$d/caller.sh" <<'CALLER'
+kill -0 -- -$$ || exit 9   # not a group leader: stop before anything is signalled
+export CALLER=$$
+echo $$ >"$3/pgid"
+[ "$4" != trapped ] || trap 'echo "caller trap ran"' "$SIG"
+[ "$4" != ignored ] || trap '' "$SIG"
+source "$1"
+rc=0; refresh-env "$2" || rc=$?
+echo "caller goes on, rc=$rc"
+trap -p "$SIG"
+CALLER
+  run env PATH="$STUB_BIN" REFRESH_ENV_OP_TIMEOUT=30 SIG="$1" \
+    perl -e '$SIG{INT} = $SIG{HUP} = "DEFAULT"; setpgrp(0,0); exec @ARGV' "${3:-bash}" "$d/caller.sh" "$REFRESH" "$REPO" "$d" "$2"
+}
+
+# After _signal_caller_group: nothing of the refresh is left, and the group empties.
+_assert_group_cleaned() {
+  local i pgid
+  pgid="$(cat "$BATS_TEST_TMPDIR/group/pgid")"
+  [ ! -d "$REPO/.env.refresh.lock" ]
+  _no_temp_files
+  for i in $(seq 1 100); do kill -0 -- -"$pgid" 2>/dev/null || return 0; sleep 0.1; done
+  kill -KILL -- -"$pgid"
+  return 1
+}
+
+# $1: the caller's shell.
+_check_trapped_caller() {
+  local sig rc
+  for sig in INT:130 TERM:75 HUP:75; do
+    rc="${sig#*:}"; sig="${sig%:*}"
+    _signal_caller_group "$sig" trapped "$1"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"caller trap ran"* ]]
+    [[ "$output" == *"caller goes on, rc=$rc"* ]]
+    [[ "$output" == *"trap -- 'echo \"caller trap ran\"' SIG$sig"* ]]   # still the caller's trap
+    _assert_group_cleaned
+  done
+}
+
+@test "sourced refresh-env: a signal mid-refresh runs the caller's trap and keeps its shell" {
+  _re_setup
+  _check_trapped_caller bash
+}
+
+@test "sourced refresh-env: a signal mid-refresh runs the caller's trap under /bin/bash too" {
+  _re_setup
+  _check_trapped_caller /bin/bash
+}
+
+@test "sourced refresh-env: Ctrl-C ends a caller with no INT trap" {
+  _re_setup
+  local shell
+  for shell in bash /bin/bash; do
+    _signal_caller_group INT untrapped "$shell"
+    [ "$status" -eq 130 ]
+    [[ "$output" != *"caller goes on"* ]]
+    _assert_group_cleaned
+  done
+}
+
+@test "sourced refresh-env: a caller that ignores INT gets 75 and goes on" {
+  _re_setup
+  local shell
+  for shell in bash /bin/bash; do
+    _signal_caller_group INT ignored "$shell"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"caller goes on, rc=75"* ]]
+    [[ "$output" == *"trap -- '' SIGINT"* ]]
+    _assert_group_cleaned
+  done
+}
+
+# Wait for an orphaned refresh to drop its lock, the last thing it does.
+_wait_unlocked() {
+  local i
+  for i in $(seq 1 100); do [ -d "$REPO/.env.refresh.lock" ] || return 0; sleep 0.1; done
+  return 1
+}
+
+@test "sourced refresh-env: a TERM to the caller alone ends it by TERM, then op and files go" {
+  _re_setup
+  _start_hanging_refresh "trap '' TERM" sourced
+  local rc=0
+  kill -TERM "$REFRESH_PID"
+  wait "$REFRESH_PID" 2>/dev/null || rc=$?
+  [ "$rc" -eq 143 ]   # the caller's own (default) action, not an exit of ours
+  _wait_unlocked
+  if kill -0 "$OP_PID" 2>/dev/null; then kill -KILL "$OP_PID"; false; fi
+  _no_temp_files
+}
+
+@test "sourced refresh-env whose caller died never starts op" {
+  _re_setup
+  env PATH="$STUB_BIN" OP_CALLS="$OP_CALLS" bash -c '
+    source "$1"
+    # hashing runs under the lock, before op: kill the caller there
+    re-sha256() { kill -KILL "$$"; while kill -0 "$$" 2>/dev/null; do sleep 0.05; done; echo hash; }
+    refresh-env "$2"; exit $?' _ "$REFRESH" "$REPO" >/dev/null 2>&1 3>&- &
+  wait $! 2>/dev/null || true
+  _wait_unlocked
+  [ ! -s "$OP_CALLS" ]
+  _no_temp_files
+}
+
+@test "sourced refresh-env: TERM to the calling subshell stops op though the top shell lives" {
+  _re_setup
+  local pidfile="$BATS_TEST_TMPDIR/op.pid" sub="$BATS_TEST_TMPDIR/sub.pid" shell i
+  printf '#!/usr/bin/env bash\necho $$ >"%s"\nexec sleep 30\n' "$pidfile" >"$STUB_BIN/op"
+  chmod +x "$STUB_BIN/op"
+  for shell in bash /bin/bash; do
+    rm -f "$pidfile" "$sub"
+    env PATH="$STUB_BIN" SUB="$sub" REFRESH_ENV_OP_TIMEOUT=30 "$shell" -c '
+      source "$1"
+      ( refresh-env "$2"; true ) & echo $! >"$SUB"
+      wait; sleep 3' _ "$REFRESH" "$REPO" >/dev/null 2>&1 3>&- &
+    local top=$!
+    for i in $(seq 1 300); do [ -s "$pidfile" ] && break; sleep 0.1; done
+    kill -TERM "$(cat "$sub")"
+    _wait_unlocked
+    kill -0 "$top"   # the top shell is still there
+    if kill -0 "$(cat "$pidfile")" 2>/dev/null; then kill -KILL "$(cat "$pidfile")"; false; fi
+    _no_temp_files
+    wait "$top" 2>/dev/null || true
+  done
+}
+
+@test "sourced refresh-env in the background completes after its parent script exits" {
+  _re_setup
+  local shell i
+  for shell in bash /bin/bash; do
+    rm -f "$REPO/.env"
+    # op answers only after the parent script is gone
+    printf '#!/usr/bin/env bash\nwhile kill -0 "$PARENT" 2>/dev/null; do sleep 0.1; done\nsleep 0.5\nwhile [ $# -gt 0 ]; do [ "$1" != -o ] || echo materialized >"$2"; shift; done\n' >"$STUB_BIN/op"
+    chmod +x "$STUB_BIN/op"
+    env PATH="$STUB_BIN" "$shell" -c 'export PARENT=$$; source "$1"; refresh-env "$2" & sleep 0.3' _ "$REFRESH" "$REPO" >/dev/null 2>&1 3>&-
+    for i in $(seq 1 100); do [ -s "$REPO/.env" ] && break; sleep 0.1; done
+    [ -s "$REPO/.env" ]
+    _wait_unlocked
+  done
 }
 
 @test "refresh-env success leaves no .env.tmp.* or .env.err.* behind" {

@@ -67,10 +67,15 @@ re-drift-keys() {
   return 0
 }
 
+# op is reaped and its PID is free for reuse: nothing may signal it again.
+# _RE_BANG first: $! still names that PID, so re-stop-op must see it as old.
+re-forget-op() { _RE_BANG="$1"; _RE_PID=""; }
+
 # Stop this refresh's op and nothing else; never `kill 0`, which signals the
 # whole process group. A signal can land after op is forked and before _RE_PID is
 # recorded: $! already names it then. _RE_BANG is $! from before the fork (find's
-# process substitution sets it), so before op exists nothing is signalled.
+# process substitution sets it) or the reaped op, so with no live op nothing is
+# signalled.
 # (bash 3.2 fails on an unset $!.) SIGKILL, then wait: a just-forked child can lose
 # a TERM, and op must not write after the cleanup that follows.
 re-stop-op() {
@@ -82,29 +87,49 @@ re-stop-op() {
   [ -n "$pid" ] || return 0
   kill -KILL "$pid" 2>/dev/null || true
   wait "$pid" 2>/dev/null || true
+  re-forget-op "$pid"
 }
 
-# Run `op inject` with a bounded wait. Returns 124 on timeout.
+# This shell's own PID, subshells included (bash 3.2 has no BASHPID).
+# Call it as $(re-self-pid).
+re-self-pid() { exec sh -c 'echo "$PPID"'; }
+
+# A sourced refresh runs in a subshell of the shell that called it, which a
+# signal sent to that shell alone does not reach: the subshell watches for its
+# death instead. _RE_CALLER is its PID, empty when this file was executed.
+re-caller-gone() { [ -n "${_RE_CALLER:-}" ] && ! kill -0 "$_RE_CALLER" 2>/dev/null; }
+
+# INT, after the cleanup. Sourced: die by it, since bash takes a child that exits
+# normally to have handled a Ctrl-C and lets the caller go on. Not for a caller
+# that ignores INT, where the refresh just stops.
+re-exit-int() {
+  if [ -n "${_RE_CALLER:-}" ]; then trap - INT; kill -INT "$(re-self-pid)"; fi
+  exit 75
+}
+
+# Run `op inject` with a bounded wait. Returns 124 on timeout (op is SIGKILLed:
+# one that ignores or loses a TERM must not outlast it), 125 when a sourced
+# caller has died.
 re-run-op() {
   local tpl="$1" out="$2" errf="$3" tmo="${REFRESH_ENV_OP_TIMEOUT:-60}"
+  re-caller-gone && return 125
   # No empty-array expansion: bash 3.2 (macOS) fails on it under set -u.
   if [ -n "${OP_ACCOUNT:-}" ]; then
     op inject -i "$tpl" -o "$out" --account "$OP_ACCOUNT" >/dev/null 2>"$errf" &
   else
     op inject -i "$tpl" -o "$out" >/dev/null 2>"$errf" &
   fi
-  local pid=$! ticks=0 max=$((tmo * 10))
+  local pid=$! ticks=0 max=$((tmo * 10)) rc=0
   _RE_PID=$pid
   while kill -0 "$pid" 2>/dev/null; do
-    if [ "$ticks" -ge "$max" ]; then
-      kill "$pid" 2>/dev/null || true
-      wait "$pid" 2>/dev/null || true
-      return 124
-    fi
+    if [ "$ticks" -ge "$max" ]; then re-stop-op; return 124; fi
+    if re-caller-gone; then re-stop-op; return 125; fi
     sleep 0.1
     ticks=$((ticks + 1))
   done
-  wait "$pid"
+  wait "$pid" || rc=$?
+  re-forget-op "$pid"
+  return "$rc"
 }
 
 re-unlock-msg() {
@@ -119,6 +144,8 @@ re-safe-err() { grep -v -e 'op://' -e '=' "$1" 2>/dev/null | head -n 3 || true; 
 # Temp files of the refresh in flight; removed by the signal/EXIT traps and
 # after every refresh, so no exit path leaves them behind.
 _RE_TMP=""; _RE_ERR=""
+_RE_DIRECT=""   # set only when this file is executed, never by the environment
+_RE_CALLER=""
 re-cleanup() { rm -f "${_RE_TMP:-}" "${_RE_ERR:-}"; _RE_TMP=""; _RE_ERR=""; }
 
 # Remove leftovers of killed runs (SIGKILL, older helper versions, an old
@@ -146,7 +173,8 @@ re-lock() {
     sleep 0.2
     waited=$((waited + 1))
   done
-  echo "$$" >"$lock/pid"
+  # The shell doing the refresh, which may be a subshell that outlives $$.
+  p="$(re-self-pid)"; echo "$p" >"$lock/pid"
 }
 re-unlock() { rm -rf "$1/.env.refresh.lock"; }
 
@@ -166,6 +194,8 @@ re-do-refresh() {
   re-run-op "$dir/.env.tpl" "$tmp" "$errf" || rc=$?
   if [ "$rc" -eq 124 ]; then
     re-unlock-msg "$dir"; rm -f "$tmp" "$errf"; return 75
+  elif [ "$rc" -eq 125 ]; then   # nobody is left to tell
+    rm -f "$tmp" "$errf"; return 75
   elif [ "$rc" -ne 0 ]; then
     if ! grep -q "isn't a vault in this account" "$errf" \
        && grep -qiE 'not signed in|sign in|unlock|biometric|session expired|authentication required' "$errf"; then
@@ -190,7 +220,7 @@ re-do-refresh() {
 }
 
 refresh-env() {
-  local mode="refresh" dir="" arg reason rc=0 keys
+  local mode="refresh" dir="" arg reason keys caller
   for arg in "$@"; do
     case "$arg" in
       --check) mode="check" ;;
@@ -217,11 +247,27 @@ refresh-env() {
     return 0
   fi
   echo "refresh-env: refreshing $dir/.env (reason: $reason)" >&2
+  if [ -n "${_RE_DIRECT:-}" ]; then
+    re-refresh-locked "$dir" "$mode"
+  else
+    # Sourced: the signal traps and their exit stay in a subshell, so the
+    # caller's own traps and shell are left alone.
+    caller="$(re-self-pid)"
+    ( _RE_CALLER="$caller"; re-refresh-locked "$dir" "$mode" )
+  fi
+}
+
+# Lock, then refresh unless another caller just did.
+re-refresh-locked() {
+  local dir="$1" mode="$2" rc=0 reason on_int="re-exit-int"
+  # Read before our own trap replaces it.
+  case "$(trap -p INT)" in "trap -- '' "*) on_int="exit 75" ;; esac
   re-lock "$dir" || { echo "refresh-env: another refresh holds $dir/.env.refresh.lock; try again shortly" >&2; return 75; }
   # Killed mid-refresh (Ctrl-C, direnv abort, SIGTERM): drop temp files holding
   # resolved secrets, the lock, and the orphaned op.
   _RE_PID=""; _RE_BANG="$(set +u; echo "$!")"
-  trap 're-stop-op; re-cleanup; re-unlock "'"$dir"'"; exit 75' INT TERM HUP
+  trap 're-stop-op; re-cleanup; re-unlock "'"$dir"'"; exit 75' TERM HUP
+  trap 're-stop-op; re-cleanup; re-unlock "'"$dir"'"; '"$on_int" INT
   # Another caller may have refreshed while we waited for the lock.
   reason="$(re-stale-reason "$dir")" || reason="error"
   if [ "$mode" != "force" ] && [ -z "$reason" ]; then
@@ -240,6 +286,7 @@ refresh-env() {
 # defaults to its own directory so callers need no argument.
 if [[ "${BASH_SOURCE[0]:-}" == "${0:-}" ]]; then
   set -euo pipefail
+  _RE_DIRECT=1
   trap 're-cleanup' EXIT   # direct run only: a sourced caller's EXIT trap stays untouched
   default_dir="."
   [ "$(basename "$0")" = "refresh-env" ] && default_dir="$(cd "$(dirname "$0")" && pwd)"
