@@ -46,7 +46,10 @@ function _ipm_eligible_verdict() {
 }
 
 function ipm-eligible() {
-  [ $# -gt 0 ] || { echo "usage: ipm-eligible.sh <task-file>..." >&2; return 2; }
+  case "${1:-}" in
+    -h|--help) sed -n '2,16p' "${BASH_SOURCE[0]}"; return 0 ;;
+  esac
+  [ $# -gt 0 ] || { echo "ipm-eligible: usage: ipm-eligible.sh <task-file>..." >&2; return 2; }
   local f base id v reason missing=0
   for f in "$@"; do
     if [ ! -f "$f" ]; then
