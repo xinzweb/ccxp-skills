@@ -3,8 +3,8 @@ status: In Progress
 estimation: 3
 source: Follow-up from T20261020-242723 investigation, 2026-10-20; maintainer raised priority 2026-10-20 (filename suffix `deprioritized` is historical)
 related: T20261020-242723, T20261012-280694
-claimed_by:
-claimed_role:
+claimed_by: cc1-9f320372:f4af0b02fba1849b
+claimed_role: interactive
 scheduled: 2026-12-07
 ---
 
