@@ -1,10 +1,13 @@
 ---
-status: Open
+status: Design
 estimation: 1
 source: Owner request made in the work profile (session synxdb-team, decision d251), relayed by bus note, 2026-12-15
 related: T20261214-821921
 type: feature
 description: HUD - DAY window at 1 cell per hour, WEEK window at 1 cell per day
+claimed_by: cc1-9f320372:7ad452a1589b4f8e
+claimed_role: interactive
+scheduled: 2026-12-14
 ---
 
 # T20261215-202390: HUD DAY and WEEK cell density
