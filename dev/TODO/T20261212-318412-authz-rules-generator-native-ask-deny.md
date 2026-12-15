@@ -14,14 +14,14 @@ scheduled: 2026-12-14
 ## TLDR
 
 - **Type**: feature
-- **Problem**: the spike prototype (`hud/scripts/authz-rules.sh`) is not reachable from `ledger.sh`, has no input validation, and its two doc gaps are unrecorded.
+- **Problem**: the spike prototype (`hud/scripts/authz-rules.sh`) is not reachable from `ledger.sh`, has no input validation, and its two doc gaps are recorded only in the spike doc, not in the user-facing docs.
 - **Solution**: add `ledger.sh authz rules` (print only, never write, never `allow`), harden the generator, document it as a stricter layer, and record the two live-session gaps as "not verified".
 
 ## Problem
 
 - The spike (T20261207-304946) adopted a stricter native layer: `no` and unlisted authz keys become `ask`, `admin_or_bypass` a hard `deny`, `yes` keys emit nothing, never an `allow` (`dev/docs/2026-12-12-consent-native-permission-rules-spike.md`, "Per entry type").
-- Verified: the prototype exists only as a loose script fed by `ledger.sh authz show | authz-rules.sh` (`tests/authz_rules.bats:19`); `ledger.sh authz` has only `list|show|set` (`hud/scripts/ledger.sh:1237`).
-- Verified: the generator accepts any stdin, so an empty or non-array input dies with a raw `jq` error (`hud/scripts/authz-rules.sh:38-45`).
+- Verified: the prototype exists only as a loose script fed by `ledger.sh authz show | authz-rules.sh` (`tests/authz_rules.bats:18`); `ledger.sh authz` has only `list|show|set` (`hud/scripts/ledger.sh:1237`).
+- Verified: the generator accepts any stdin: empty or non-JSON input exits 2 with a raw `jq` error, while `{}` or `[]` silently print the all-`ask` fragment (`hud/scripts/authz-rules.sh:41-49`, run on 2026-12-15).
 - Not verified (needs a live `claude` session, which this run may not start): does `ask` still prompt under `bypassPermissions`, and what does `ask` do in an unattended `-p` run (spike doc, "Docs re-check", last bullet).
 
 ## Context
@@ -32,9 +32,9 @@ scheduled: 2026-12-14
 
 ## Plan
 
-- `ledger.sh authz rules [--json]`: read `authz-effective`, pipe it to `authz-rules.sh` (sibling of `ledger.sh`), print the fragment on stdout; a one-line stderr note says it is print-only and the two behaviors are not verified. Writes nothing.
-- Harden `authz-rules.sh`: exit 2 with a clear message on non-array or empty input; keep `unique` ordering and the "no `allow` key" guarantee; keep `admin_or_bypass` deny regardless of its value.
-- Docs: `hud/README.md` Authorization bullet and `agent-pairing/consent.md` get a short "Native rules fragment" note (list stays the source of truth; fragment is stricter only; owner applies; two gaps "not verified"). The consent wording itself is unchanged (no allow added).
+- `ledger.sh authz rules`: read `authz-effective`, pipe it to `authz-rules.sh` (sibling of `ledger.sh`), print the fragment on stdout (it is already JSON, so no `--json` flag); a one-line stderr note says it is print-only and the two behaviors are not verified. Writes nothing.
+- Harden `authz-rules.sh`: exit 2 with a clear message on empty, non-JSON or non-array input (only a JSON array of objects is accepted); keep `unique` ordering and the "no `allow` key" guarantee; keep `admin_or_bypass` deny regardless of its value.
+- Docs: say which keys have no mapped rule (`secret_handling`, `spend_money`, `owner_accounts_credentials`, `unlisted_other`: list-only). `hud/README.md` Authorization bullet and `agent-pairing/consent.md` get a short "Native rules fragment" note (list stays the source of truth; fragment is stricter only; owner applies; two gaps "not verified"). The consent wording itself is unchanged (no allow added).
 - Spike doc stays as is (it already lists the gap as not verified); the task and docs record the gaps and the owner's follow-up ask.
 - Reclaim follow-up (reuse `session.sh` pid plus pid_start) stays in T20261019-187676; no change here.
 - Alternatives rejected:
@@ -47,18 +47,18 @@ scheduled: 2026-12-14
 | File | Lines | Purpose |
 |---|---|---|
 | `hud/scripts/ledger.sh` | `1161-1238`, `1919` | `ledger-authz` verbs and dispatch; add `rules` |
-| `hud/scripts/authz-rules.sh` | `1-46` | the generator; add input validation |
-| `tests/authz_rules.bats` | `1-45` | existing 4 tests; add rules-verb tests |
+| `hud/scripts/authz-rules.sh` | `1-51` | the generator; add input validation |
+| `tests/authz_rules.bats` | `1-44` | existing 4 tests; add rules-verb tests |
 | `hud/README.md` | `432` | Authorization bullet; add the fragment note |
 | `agent-pairing/consent.md` | `5-14` | consent mechanics; add the fragment note |
 
 ## Test plan
 
-- [ ] Unit (`tests/authz_rules.bats`): `ledger.sh authz rules` on a sample list gives `ask` for a `no` key, nothing for a `yes` key, `deny` for `admin_or_bypass`, and no `allow` key.
+- [ ] Unit (`tests/authz_rules.bats`): `ledger.sh authz rules` (no `--json` flag) on a sample list gives `ask` for a `no` key, nothing for a `yes` key, `deny` for `admin_or_bypass`, and no `allow` key.
 - [ ] Unit: with no authz file every mapped capability is `ask` (unlisted reads as `no`).
 - [ ] Unit: the verb writes no file (settings, authz file mtime and a fake `settings.json` in the temp dir unchanged), and stdout is valid JSON while the note goes to stderr only.
 - [ ] Unit: empty or non-array stdin to `authz-rules.sh` exits 2 with a message.
-- [ ] Unit: `git diff` of `agent-pairing/consent.md` against `main` adds no line containing `allow` as a rule (grep in the test or the PR check).
+- [ ] Unit: `grep -ci '"allow"' agent-pairing/consent.md hud/README.md` shows no `"allow"` rule text (grep of the files, no git ref needed, so it works in a shallow CI clone).
 - [ ] CI: full `tests/` suite and doc lint green on the PR.
 - [ ] Post-merge, owner only (not verified here): in a live session with a temp settings file, check `ask` under `bypassPermissions` and in a `-p` run.
 
@@ -66,6 +66,6 @@ scheduled: 2026-12-14
 
 - [ ] `ledger.sh authz rules` prints the fragment, writes nothing, never emits `allow` (`tests/authz_rules.bats`, new rules-verb tests).
 - [ ] `bats tests/authz_rules.bats` green (the file itself).
-- [ ] Consent wording unchanged apart from the documented fragment note, no allow added (diff of `agent-pairing/consent.md` in the PR; the test above).
+- [ ] Consent wording unchanged apart from the documented fragment note, no allow added (the grep test above; reviewer reads the `agent-pairing/consent.md` diff).
 - [ ] The two doc gaps are recorded as "not verified" in `hud/README.md` and `agent-pairing/consent.md`, with the owner ask reported as NEEDS-ATTENTION.
 - [ ] Live-session verification of the two gaps: external (the owner), left unchecked on purpose.
