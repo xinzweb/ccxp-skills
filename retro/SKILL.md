@@ -129,7 +129,7 @@ Include a **Memory Review** section in the retro report (Phase 5) summarizing:
   - **Rule B**: a `dev/JOURNAL/*T<id>-*.md` exists (`<id>` = the key without its `-pr<N>`): resolved now. A wins when both match.
   - **Surfaced**: neither rule and `sent_at` more than 14 days ago: reported, never auto-resolved (these need a design pick or a go/no-go from the owner).
 - Output is TSV, one line per event: `resolved-a<TAB>key<TAB>N<TAB>mergedAt`, `resolved-b<TAB>key<TAB>journal file`, `surfaced<TAB>key<TAB>age days<TAB>type<TAB>sent_at<TAB>summary`, then `counts<TAB>auto_resolved_a=..<TAB>auto_resolved_b=..<TAB>stale_surfaced=..`. Those three counters feed Phase 5 and 6.
-- A gh failure for one PR is a stderr warning (that entry falls through to Rule B and surfacing); exit 4 = malformed state file, left untouched.
+- A gh failure for one PR is a stderr warning (that entry falls through to Rule B and surfacing); an entry with no `sent_at` has no age and is never surfaced; exit 4 = malformed state file (left untouched), 2 = usage.
 
 ### Phase 1d: Chore index review
 

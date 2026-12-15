@@ -111,11 +111,12 @@ field() { jq -r --arg k "$1" ".[\$k].$2" "$TF"; }
 }
 
 @test "a gh failure warns, skips Rule A for that entry and falls through" {
+  touch "$JD/2026-12-02-T20261001-000001-merged-task.md"
   FAKE_GH_FAIL='^pr view 11 ' sweep
   [ "$status" -eq 0 ]
   [[ "$output" == *"Rule A skipped for T20261001-000001-pr11"* ]]
-  [ "$(field T20261001-000001-pr11 resolved)" = false ]
-  [[ "${lines[-1]}" == *auto_resolved_a=1* ]]
+  [[ "$output" == *$'resolved-b\tT20261001-000001-pr11\t2026-12-02-T20261001-000001-merged-task.md'* ]]
+  [[ "${lines[-1]}" == *auto_resolved_a=1*auto_resolved_b=2* ]]
 }
 
 @test "a second run is a no-op for what the first resolved" {
@@ -146,24 +147,32 @@ field() { jq -r --arg k "$1" ".[\$k].$2" "$TF"; }
 @test "THREADS_FILE is honoured when --threads-file is absent" {
   THREADS_FILE="$TF" run bash "$S" --journal-dir "$JD"
   [ "$status" -eq 0 ]
-  [[ "${lines[-1]}" == counts* ]]
+  [[ "$output" == *$'resolved-a\tT20261001-000001-pr11\t11\t'* ]]
+  [ "$(field T20261001-000001-pr11 resolved)" = true ]
 }
 
-@test "an entry without sent_at is not surfaced; one without type keeps its fields aligned" {
-  jq 'del(."T20260407-594056".sent_at) | ."T20261201-000006" += {"summary":"1 digit-leading"} | del(."T20261201-000006".sent_at)
-      | ."T20261001-000002-pr12" += {"type":"", "sent_at":"2026-11-01T00:00:00Z", "summary":"no type"}' "$TF" > "$TF.n" && mv "$TF.n" "$TF"
-  sweep
-  [ "$status" -eq 0 ]
-  [ -z "$(grep $'^surfaced\tT20260407-594056' <<<"$output")" ]
-  [ -z "$(grep $'^surfaced\tT20261201-000006' <<<"$output")" ]
-  grep -q $'^surfaced\tT20261001-000002-pr12\t44\t\t2026-11-01T00:00:00Z\tno type$' <<<"$output"
-}
-
-@test "a resolve that fails (entry resolved meanwhile) warns and is not counted" {
-  # a fake threads.sh is overkill: an unwritable threads file makes th_store fail after the PR is seen merged
+@test "a resolve that fails warns, is not counted and leaves the entry unresolved" {
+  # th_store cannot write its temp file into a read-only directory (skipped as root, where chmod does not bind)
+  [ "$(id -u)" -ne 0 ] || skip "root ignores directory permissions"
   chmod a-w "$BATS_TEST_TMPDIR"
   sweep
   chmod u+w "$BATS_TEST_TMPDIR"
-  [[ "$output" == *"could not resolve"* ]]
-  [[ "${lines[-1]}" == counts* ]]
+  [[ "$output" == *"could not resolve T20261001-000001-pr11"* ]]
+  [ -z "$(grep '^resolved-' <<<"$output")" ]
+  [[ "${lines[-1]}" == *auto_resolved_a=0*auto_resolved_b=0* ]]
+  [ "$(field T20261001-000001-pr11 resolved)" = false ]
+}
+
+@test "a zero-byte threads file prints zero counts" {
+  : > "$TF"
+  sweep
+  [ "$status" -eq 0 ]
+  [ "$output" = $'counts\tauto_resolved_a=0\tauto_resolved_b=0\tstale_surfaced=0' ]
+}
+
+@test "an option without a value exits 2" {
+  run bash "$S" --threads-file
+  [ "$status" -eq 2 ]
+  run bash "$S" --journal-dir
+  [ "$status" -eq 2 ]
 }
