@@ -1,10 +1,10 @@
 ---
-status: In Progress
+status: Open
 estimation: 2
 source: owner request 2026-11-24 (decision d158), epic E3
 description: Migration script from status Blocked by to depends_on with a dry-run mode, plus a read-only dry-run report on synxdb-build-pipeline
-claimed_by: cc1-9f320372:cfee2880697ef807
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-12-07
 ---
 
