@@ -97,6 +97,19 @@ verdict() { "$ELIG" "$TODO/$1"-*.md | cut -f1; }
   [ "$status" -eq 2 ]
 }
 
+@test "the tag and the Retro prefix are case-sensitive, as the prose is" {
+  mk_task T20261201-000015 Open 1 "Retro 2026-12-11" "Category: Quality"
+  mk_task T20261201-000016 Open 1 "retro 2026-12-11"
+  [ "$(verdict T20261201-000015)" = eligible ]
+  [ "$(verdict T20261201-000016)" = excluded ]
+}
+
+@test "--help prints the header and exits 0" {
+  run "$ELIG" --help
+  [ "$status" -eq 0 ]
+  [[ "${lines[0]}" == *ipm-eligible.sh* ]]
+}
+
 @test "a Design-looking line in the body does not count as frontmatter" {
   {
     printf -- '---\nstatus: Open\nestimation: 1\nsource: user\n---\n\n# T20261201-000014: t\n\nstatus: Design\n'
