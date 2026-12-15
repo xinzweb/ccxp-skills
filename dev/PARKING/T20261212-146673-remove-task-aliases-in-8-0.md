@@ -22,7 +22,7 @@ description: 8.0.0 only: delete the eight deprecated task skill aliases and thei
 - Delete `_task/deprecated.sh` (and its README entry) and its tests in `tests/task_router.bats`.
 - Remove the `todo/evals/evals.json` overlap with the `task` evals.
 - Remove the alias entries from `repo-conventions/scripts/task_aliases_exempt.json` (the alias `SKILL.md` and alias-owned script globs, `_task/deprecated.sh`, `tests/task_router.bats`); the lint then guards the old names with no alias exemption left. The persona entry is permanent and stays.
-- Drop the "Renamed in 7.8" README section and the alias rows; add the removal to the 8.0.0 release note.
+- Drop the "Renamed in 7.9" README section and the alias rows; add the removal to the 8.0.0 release note.
 - Drop `to-task` from `hooks/ask-skills.txt` (the `task:track` entry stays).
 
 ## Done criteria

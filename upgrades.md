@@ -30,7 +30,7 @@ One process for everything a release changes that an owner must notice: a name t
   - `gate`: an extra condition that must hold before removal (for example "migration run in every consumer repo"), empty if none; also says so where the window start is defined differently.
 - A task file cannot carry the trigger: its frontmatter is a closed allowlist, and prose triggers ("next major", "one minor release") are not machine-checkable. The registry row is the trigger; the removal task names its row id in its body.
 - A row is deleted in the PR that performs the removal, which also closes the removal task.
-- A row is due when the release being cut is a MAJOR and the row says `next MAJOR`, or names a version at or below the one being cut; it is "too early" when no release lies between `since` and the cut. Nothing forces a MAJOR: the owner decides when to cut one, and the weekly review lists what waits for it.
+- A row is due when the release being cut is a MAJOR and the row says `next MAJOR`, or names a version at or below the one being cut; it is "too early" when no release lies between `since` and the cut (checked at release time, and by the CI lint only for a row already due at the plugin version, since after a release no later tag exists yet). Nothing forces a MAJOR: the owner decides when to cut one, and the weekly review lists what waits for it.
 
 ## 3. Notices
 
@@ -78,7 +78,7 @@ One process for everything a release changes that an owner must notice: a name t
 
 | Check | Where | Catches |
 |---|---|---|
-| Registry lint | CI | row without a removal task in `dev/TODO/` or `dev/PARKING/`; alias skill missing from the registry (and a row naming a skill that no longer exists); `since` neither `next` nor at or below the plugin version; malformed `remove in`; too-early removal |
+| Registry lint | CI | row without a removal task in `dev/TODO/` or `dev/PARKING/`; alias skill missing from the registry (and a row naming a skill that no longer exists); `since` neither `next` nor at or below the plugin version; malformed `remove in`; a row already due by the plugin version that is too early |
 | Release checklist | release step | rows due at the version being cut; `next` left in `since`; units added since the last tag |
 | Weekly review | `/retro`, `/ipm` | a row whose release is already cut but the name still exists; rows waiting for the next MAJOR |
 | Alias lint | CI | new uses of a deprecated name |
