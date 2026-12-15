@@ -1,13 +1,13 @@
 ---
-status: In Progress
+status: Done
 scheduled: 2026-12-14
 estimation: 1
 type: bug
 source: T20261214-387988 (running every bats file locally)
 related: [T20261214-387988, T20261021-164802]
 description: gh-go and git bats files hang, and gh_shims fails, when the installed gh/git PATH shims are on PATH
-claimed_by: cc1-9f320372:f4af0b02fba1849b
-claimed_role: interactive
+claimed_by:
+claimed_role:
 ---
 
 # T20261214-184374: gh and git bats files hang under the installed PATH shims
@@ -57,16 +57,16 @@ claimed_role: interactive
 
 ## Test plan
 
-- [ ] `tests/test_helper_fakes.bats`: `drop_path_shims` removes a rendered shim directory and keeps every other entry, in order (red first).
-- [ ] `tests/gh_shims.bats`: an exported `REAL_GIT` / `REAL_GH` reaches the real binary unchanged (red first).
-- [ ] With the installed shims on `PATH`: `gh-go.bats`, `git.bats` and `gh_shims.bats` finish and pass.
-- [ ] Full suite locally with the shims on `PATH`, and CI.
+- [x] `tests/test_helper_fakes.bats`: `drop_path_shims` removes a rendered shim directory and keeps every other entry, in order (red first).
+- [x] `tests/gh_shims.bats`: an exported `REAL_GIT` / `REAL_GH` reaches the real binary unchanged (red first).
+- [x] With the installed shims on `PATH`: `gh-go.bats`, `git.bats` and `gh_shims.bats` finish and pass.
+- [x] Full suite locally with the shims on `PATH`, and CI.
 
 ## Done criteria
 
-- [ ] The three files finish and pass with the shims on `PATH` (`tests/test_helper.bash` `drop_path_shims`; local run of the three files).
-- [ ] The helper's filter is covered where no shim is installed (`tests/test_helper_fakes.bats`, CI).
-- [ ] A shim rendered from the templates keeps a caller's `REAL_GIT` / `REAL_GH` (`tests/gh_shims.bats`).
+- [x] The three files finish and pass with the shims on `PATH` (`tests/test_helper.bash` `drop_path_shims`; local run of the three files).
+- [x] The helper's filter is covered where no shim is installed (`tests/test_helper_fakes.bats`, CI).
+- [x] A shim rendered from the templates keeps a caller's `REAL_GIT` / `REAL_GH` (`tests/gh_shims.bats`).
 
 ## Repo file references
 
@@ -77,3 +77,19 @@ claimed_role: interactive
 | `_gh/shims/gh.tmpl` | 21-58 | same for `REAL_GH` |
 | `tests/fixtures/git/fake-git.sh` | 51-52 | execs `$REAL_GIT` |
 | `tests/gh_shims.bats` | 14-33 | builds its stubs from the real `git` |
+
+## Closed (2026-12-14)
+
+- Shipped in PR #443 (`5312226d`, `9ba521c5`); claim PR #441, design PR #442.
+- Met on merged `main` with the installed shims on `PATH`: `git.bats` 11/11, `gh-go.bats` 15/15, `gh_shims.bats` 14/14. CI green on all four bats shards.
+- Full local run on the branch before the rebase, shims on `PATH`: 230 files, 4350 ok, 2 skipped, 1 failure.
+  - `1password_env_setup.bats` test 49 failed once with four files in parallel and passed 3 of 3 alone; filed as T20261214-235304.
+- Not done, owner's step: the installed shims keep the old `REAL_GIT` name until the next `_gh/shims/install.sh` run. Tests do not depend on it.
+- Seen, not touched: hung `ccxp-gh git` processes from earlier sessions' bats runs were still alive (about 17 hours).
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): yes — Phase 3.0, code-class
+- Verification (`ccxp-skills:verification-before-completion`): yes — Phase 3.6, its post-merge checklist at 7.0
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no — the cause was found during design
+- Receiving code review (`superpowers:receiving-code-review`): no — only small accuracy findings, all applied
