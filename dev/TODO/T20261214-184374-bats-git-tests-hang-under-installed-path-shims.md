@@ -12,13 +12,68 @@ claimed_role: interactive
 
 # T20261214-184374: gh and git bats files hang under the installed PATH shims
 
+## TLDR
+
+- **Type**: bug
+- **Problem**: with the `gh`/`git` PATH shims on `PATH`, `tests/git.bats` and `tests/gh-go.bats` never finish and `tests/gh_shims.bats` fails 12 of 12.
+- **Solution**: `tests/test_helper.bash` drops shim directories from `PATH`, and the shim templates stop assigning `REAL_GIT` / `REAL_GH`.
+
 ## Problem
 
-- On a machine whose `PATH` holds the installed `gh`/`git` shims (`~/workspace/.bin`), `tests/gh-go.bats` and `tests/git.bats` never finish and `tests/gh_shims.bats` fails 12 of 12 ("recursion detected (depth 9)").
-- Seen 2026-12-14 on `main` at `8574f867`; with that directory removed from `PATH`, all 230 files on the PR #437 branch pass.
-- Hung `gh-go.bats` processes from earlier sessions were still running 15 hours later.
-- CI has no shims, so it stays green. The cause of the hang is not investigated.
+- Verified 2026-12-14 on `main` at `43b1c478`, each file under `timeout -k 5 45`:
+  - `tests/gh_shims.bats`: exit 1, 12 of 12 `not ok`, `git shim: recursion detected (depth 9)`.
+  - `tests/git.bats`: exit 124, hangs on the first of 11 tests.
+  - `tests/gh-go.bats`: exit 124, 12 of 15 pass, then hangs.
+- Impact: a local full-suite run never ends, and hung processes pile up (one was 16 hours old on 2026-12-14).
 
-## Done
+## Context
 
-- The three files finish and pass with the shims on `PATH`, for example by dropping shim directories from `PATH` in `tests/test_helper.bash`.
+- The shims (`~/workspace/.bin/git`, `gh`) are on `PATH` in every shell on this machine; CI has none, so CI stays green.
+- Outside `~/workspace` a shim is meant to be a transparent passthrough, which is where bats temp repos live.
+- `_gh/shims/install.sh:18` copies the templates, so an installed shim changes only when the owner runs it again.
+
+## Root cause
+
+- Verified, hang (`git.bats`, `gh-go.bats`):
+  - `tests/git.bats:23` and `tests/gh-go.bats:23` set `REAL_GIT="$(command -v git)"`, which is the shim, and pass it exported to `tests/fixtures/git/fake-git.sh:52` (`exec "$REAL_GIT"`).
+  - `_gh/shims/git.tmpl:38` (same line in the installed copy) assigns `REAL_GIT="$(command -v git)"`. Assigning to an exported variable changes the exported value, and `command -v` now finds the fake `git`.
+  - So the fake `git` execs itself forever. The shim is never entered again, so `_GIT_SHIM_DEPTH` cannot fire.
+  - Check: `REAL_GIT=/sentinel ~/workspace/.bin/git -c alias.x='!echo "$REAL_GIT"' x` prints `/opt/homebrew/bin/git`.
+- Verified, failure (`gh_shims.bats`): its stub `git` execs the installed shim (`tests/gh_shims.bats:14-18`), which strips only its own directory, finds the stub again, and loops until the depth guard stops it.
+- Git archaeology:
+  - The tests have captured `REAL_GIT` this way since `5afe8358` (2026-09-28, initial release).
+  - The templates took the name from the installed shims when they were versioned in `a00a8a4c` (2026-12-12). Oversight: nothing reads the variable after the shim.
+
+## Solution
+
+- `tests/test_helper.bash`: a `drop_path_shims` function, called at load, removes every `PATH` directory whose `git` or `gh` is a `#!` script with a `CCXP_GIT=` / `CCXP_GH=` line. This works with the shims installed today.
+- `_gh/shims/git.tmpl`, `gh.tmpl`: rename the shim's own variable to `_real_git` / `_real_gh`, so a caller's exported variable is left alone. Takes effect at the owner's next `install.sh` run.
+- Rejected:
+  - Only `BATS_TEST_TIMEOUT`: turns the hang into a failure, not a pass.
+  - Only renaming the variable in the tests or fixtures: `gh_shims.bats` still fails, and tests still run through the machine's shims.
+  - Only fixing the templates: the installed copies are outside the repo, so the tests stay broken until a reinstall.
+  - Matching the directory `~/workspace/.bin`: machine-specific; `install.sh` accepts any directory.
+- Cost: other tools in a shim directory also leave the tests' `PATH`. Today it holds only `git`, `gh` and a backup.
+
+## Test plan
+
+- [ ] `tests/test_helper_fakes.bats`: `drop_path_shims` removes a rendered shim directory and keeps every other entry, in order (red first).
+- [ ] `tests/gh_shims.bats`: an exported `REAL_GIT` / `REAL_GH` reaches the real binary unchanged (red first).
+- [ ] With the installed shims on `PATH`: `gh-go.bats`, `git.bats` and `gh_shims.bats` finish and pass.
+- [ ] Full suite locally with the shims on `PATH`, and CI.
+
+## Done criteria
+
+- [ ] The three files finish and pass with the shims on `PATH` (`tests/test_helper.bash` `drop_path_shims`; local run of the three files).
+- [ ] The helper's filter is covered where no shim is installed (`tests/test_helper_fakes.bats`, CI).
+- [ ] A shim rendered from the templates keeps a caller's `REAL_GIT` / `REAL_GH` (`tests/gh_shims.bats`).
+
+## Repo file references
+
+| File | Lines | Purpose |
+|---|---|---|
+| `tests/test_helper.bash` | 26-30 | every bats file loads it; home of the filter |
+| `_gh/shims/git.tmpl` | 38-90 | shim that overwrites `REAL_GIT` |
+| `_gh/shims/gh.tmpl` | 21-58 | same for `REAL_GH` |
+| `tests/fixtures/git/fake-git.sh` | 51-52 | execs `$REAL_GIT` |
+| `tests/gh_shims.bats` | 14-33 | builds its stubs from the real `git` |
