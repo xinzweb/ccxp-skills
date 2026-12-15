@@ -39,8 +39,10 @@ scheduled: 2026-12-14
   - `blocks:`: one line pruned, T20261124-177980 `blocks: [T20261124-112157]`; its target is Done and has no open task file (`dev/JOURNAL/2026-12-11-T20261124-112157-drive-and-autopilot-work-first-open-leaf.md`).
   - `needs: [owner-decision]` to `depends_on` in T20261211-147747, 286460 and 419771.
   - `blocked-by:` to `depends_on` in T20261012-949870, 383399 and 278418.
+    - 383399 and 278418 duplicate what `blocks:` already says, so they de-duplicate; 949870 points at T20261012-109735, which is Done (journal only), and readers omit ids with no open file.
+    - Visible effect (scratch copy): `todo-deps.sh leaf` for 383399 and 278418 returns 949870 instead of themselves, and `tree` gains two lines, so auto-pick works 949870 first.
   - T20261001-319589 `blocked-by: none (...)` is free text: left as is.
-- T20261124-177980 carries another claim (`task_claim.sh reclaimable`: `reclaimable`); only its `blocks:` line is removed, the claim fields stay.
+- T20261124-177980 carries another claim (`task_claim.sh reclaimable`: `reclaimable`); only its `blocks:` line is removed, the claim fields stay. The implementation PR lands right after this one and rebases if that file moved.
 - Alternatives rejected:
   - Run without `--prune-missing`: keeps the line on T20261124-177980, so the empty-`blocks:` check fails.
   - Add `--dir dev/JOURNAL` so the Done target takes the relation: rewrites closed records for a dependency that no longer gates anything.
@@ -51,11 +53,12 @@ scheduled: 2026-12-14
 - [ ] `todo-deps.sh migrate --prune-missing` re-run after the change converts nothing (idempotent).
 - [ ] `todo-deps.sh external` output is the same before and after (gating of external conditions unchanged).
 - [ ] `todo-next.sh --skip-gated` output is the same before and after.
+- [ ] `todo-deps.sh leaf` and `tree` before and after: only 383399 and 278418 change (leaf 949870), nothing else.
 - [ ] `lint_tasks.py --changed` passes on the edited files.
 - [ ] `bats tests/todo-deps.bats tests/todo-next.bats tests/autopilot_state.bats` green.
 
 ## Done criteria
 
 - [ ] `grep -rn '^blocks:' dev/TODO dev/PARKING` is empty (command output in the implementation PR).
-- [ ] No relation is lost apart from the one to a Done task: the `migrate` report in the implementation PR lists each change.
-- [ ] Lint and bats green (the two test-plan items above).
+- [ ] No relation is lost apart from the one to a Done task (T20261124-112157): the `migrate` report in the implementation PR lists each change.
+- [ ] Lint and bats green (the lint and bats test-plan items; bats guards the scripts, the `grep` above guards the data).
