@@ -1,10 +1,12 @@
 ---
-status: Open
+status: Design
 scheduled: 2026-11-23
 estimation: 1
 source: owner decision 2026-11-09 (T20261107-228304 scope cut)
 related: T20261107-228304
 description: The old daily-ccxp usage-cost warning, as a separate follow-up to the persona-driven rituals
+claimed_by: cc1-9f320372:f4af0b02fba1849b
+claimed_role: interactive
 ---
 
 # T20261109-179471: Usage-cost warning for the persona-driven daily rituals
