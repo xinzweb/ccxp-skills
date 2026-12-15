@@ -66,7 +66,6 @@ reprioritize.
 - [T20261211-240463](T20261211-240463-inbox-clean-date-windows.md): inbox-clean window walk emits calendar dates
 - [T20261211-503774](T20261211-503774-drop-legacy-needs-reader.md): drop the legacy needs: reader one release after the merge
 - [T20261211-203779](T20261211-203779-session-brief-hook-for-persona.md): Wire the session-brief SessionStart hook and shrink two persona sections
-- [T20261212-277861](T20261212-277861-ipm-cut-advance.md): ipm: script step 5's cut handling (advance scheduled, pre-append to next stub)
 - [T20261212-157032](T20261212-157032-ipm-cron-eligibility-filter.md): ipm: script step 2's cron-mode eligibility filter
 - [T20261212-181194](T20261212-181194-ipm-weekly-skeleton.md): ipm: script step 5's ipm-weekly.md skeleton and scheduled stamping
 - [T20261212-247805](T20261212-247805-ccxp-lint-changed-md.md): ccxp: script step 1.3b's changed-markdown lint guard
