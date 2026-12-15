@@ -1,11 +1,11 @@
 ---
-status: In Progress
+status: Done
 scheduled: 2026-12-14
 estimation: 1
 source: T20261211-179014 survey of ipm/SKILL.md (epic E2)
 description: ipm: script step 2's cron-mode eligibility filter
-claimed_by: cc1-9f320372:f4af0b02fba1849b
-claimed_role: interactive
+claimed_by:
+claimed_role:
 ---
 
 # T20261212-157032: ipm: script step 2's cron-mode eligibility filter
@@ -40,16 +40,16 @@ claimed_role: interactive
 
 ## Test plan
 
-- [ ] Unit: cases in `tests/ipm_cron_eligibility.bats` for Design with and without estimation, Open with Retro source with and without estimation, with `Category: quality`, plain Open, other statuses, missing file, usage.
-- [ ] Prose: the SKILL.md case asserts the call is present and the old prose rule is gone.
-- [ ] Regression: `bats tests/ipm.bats tests/ipm_current.bats tests/ipm_cron_eligibility.bats tests/skill_script_contract.bats`; `skill_score.py --check` stays green.
+- [x] Unit: cases in `tests/ipm_cron_eligibility.bats` for Design with and without estimation, Open with Retro source with and without estimation, with `Category: quality`, plain Open, other statuses, missing file, usage.
+- [x] Prose: the SKILL.md case asserts the call is present and the old prose rule is gone.
+- [x] Regression: `bats tests/ipm.bats tests/ipm_current.bats tests/ipm_cron_eligibility.bats tests/skill_script_contract.bats`; `skill_score.py --check` stays green.
 
 ## Done criteria
 
-- [ ] The script lands with bats cases (`ipm/scripts/ipm-eligible.sh`, `tests/ipm_cron_eligibility.bats`).
-- [ ] SKILL.md prose replaced by a call (`ipm/SKILL.md` step 2 "Cron-mode eligibility filter").
-- [ ] Behaviour identical: every status and source combination of the prose rule maps to the same verdict (`tests/ipm_cron_eligibility.bats` verdict cases).
-- [ ] No real `/ipm` run; fixtures in a bats temp dir only (scope limit).
+- [x] The script lands with bats cases (`ipm/scripts/ipm-eligible.sh`, `tests/ipm_cron_eligibility.bats`).
+- [x] SKILL.md prose replaced by a call (`ipm/SKILL.md` step 2 "Cron-mode eligibility filter").
+- [x] Behaviour identical: every status and source combination of the prose rule maps to the same verdict (`tests/ipm_cron_eligibility.bats` verdict cases).
+- [x] No real `/ipm` run; fixtures in a bats temp dir only (scope limit).
 
 ## Repo file references
 
@@ -59,3 +59,19 @@ claimed_role: interactive
 | `ipm/SKILL.md` | 95-99 | step 2 filter bullet becomes one call |
 | `tests/ipm_cron_eligibility.bats` | whole file | prose greps re-pointed to script cases |
 | `ipm/scripts/ipm-cut.sh` | 33-39 | frontmatter reader reused in style |
+
+## Closed (2026-12-15)
+
+- Shipped in PR #486 (claim PR #485): `ipm/scripts/ipm-eligible.sh`, `tests/ipm_cron_eligibility.bats` re-pointed from prose greps to 16 script and SKILL.md cases, `ipm/SKILL.md` step 2 filter bullet replaced by one call (293 lines, unchanged count). The design section was written after the claim (design PR skipped: the task text states the scope), design score 79/100.
+- Met: all four done criteria (verify: `bats tests/ipm_cron_eligibility.bats tests/skill_script_contract.bats` 30/30, `skill_score.py --check` and `--coverage --coverage-check` green, all 12 CI checks green on the merged head).
+- Review: three independent reviews; findings were minor (`--help` line range and usage prefix, case-sensitivity tests) and were fixed before merge; the last review was a clean bill. Noted and kept: Design without estimation and non-Open/Design statuses are reported `excluded`, matching the old "Eligible:" list.
+- Quality regression (design_score): probe delta -4 against the previous record (83 to 79); the design section was written after the claim to clear the 70 gate and the sibling's design carried an extra code-only section, no code-quality metric regressed (shellcheck 0).
+- Quality probe: shellcheck clean.
+- Follow-ups: none new. Open sibling from the same survey: T20261212-181194 (ipm-weekly skeleton and stamping).
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no, tests written alongside the script (behaviour-preserving extraction), red run observed on the SKILL.md case first
+- Verification (`ccxp-skills:verification-before-completion`): yes, test, score and CI gates run fresh
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): yes, 3 minor findings fixed, 0 pushbacks
