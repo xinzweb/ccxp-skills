@@ -1,9 +1,8 @@
 ---
 status: Open
 estimation: 1
-blocked-by: T20261012-949870
-blocks: [T20261012-278418]
 source: this conversation, 2026-10-12 (customer-support skill plan, phase 3 of 4)
+depends_on: [T20261012-949870]
 ---
 
 # T20261012-383399: support skill P3: live reporting (manual-approved one-shot, then scheduled tick on one real task)

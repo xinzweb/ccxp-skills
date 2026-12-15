@@ -1,10 +1,10 @@
 ---
 status: Open
 estimation: 1
-needs: [owner-decision]
 source: autopilot cycle 2026-12-11, T20261012-949870 stopped on unanswered open questions
 related: T20261012-949870
 type: research
+depends_on: [owner-decision]
 ---
 
 # T20261211-147747: owner decisions for support P2 reporter (Q1, Q2, Q4, Q5, Q6, Q11)
