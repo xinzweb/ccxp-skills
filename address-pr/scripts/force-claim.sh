@@ -52,7 +52,7 @@ prepare() {
   cd "$root" || exit 3
   [ -z "$(git status --porcelain --untracked-files=no)" ] || refuse "the working tree is not clean"
   if git rev-parse --verify -q origin/main >/dev/null 2>&1; then
-    git fetch -q origin main 2>/dev/null || true
+    git fetch -q origin main 2>/dev/null || refuse "cannot fetch origin/main to check that this clone is fresh"
     [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] \
       || refuse "HEAD is not origin/main (behind or with local commits): start from a fresh main, the claim PR must be only the claim"
   fi
@@ -64,10 +64,11 @@ prepare() {
   br="$(printf 't%s-claim' "${id#T}")"
   git rev-parse --verify -q "refs/heads/$br" >/dev/null 2>&1 && refuse "branch $br already exists"
 
-  prev="$(git rev-parse --abbrev-ref HEAD 2>/dev/null)"
+  prev="$(git symbolic-ref -q --short HEAD 2>/dev/null || git rev-parse HEAD)"   # the branch, or the commit when detached
   git checkout -q -b "$br" || fail "cannot create branch $br"
   # Any failure from here on puts the clone back: the file, the branch, the old checkout.
-  undo() { git checkout -q -- "$file" 2>/dev/null; git checkout -q "$prev" 2>/dev/null; git branch -q -D "$br" 2>/dev/null; fail "$1"; }
+  # (the tree was clean when we started, so a hard reset only drops what this script wrote)
+  undo() { git reset -q --hard HEAD 2>/dev/null; git checkout -q "$prev" 2>/dev/null; git branch -q -D "$br" 2>/dev/null; fail "$1"; }
   out="$(bash "$TASK_CLAIM_SH" acquire "$id" --force 2>/dev/null)" || undo "the forced takeover failed"
   # The takeover names the old claim as it is written (it may hold a space); compare without whitespace.
   [ "$(printf '%s' "${out#taken-over:}" | tr -d '[:space:]')" = "$holder" ] && [ "${out#taken-over:}" != "$out" ] \

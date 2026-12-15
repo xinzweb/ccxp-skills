@@ -134,6 +134,18 @@ run_prep() { cd "$REPO" && run --separate-stderr bash "$FC" prepare 7 "${1:-$HOL
   ! git -C "$REPO" rev-parse --verify -q refs/heads/t20000101-000001-claim
 }
 
+@test "prepare: a failed takeover from a detached HEAD puts HEAD back and leaves no claim branch" {
+  git -C "$REPO" checkout -q --detach
+  before="$(git -C "$REPO" rev-parse HEAD)"
+  printf '#!/usr/bin/env bash\ncase "$1" in read) printf "In Progress\\t%%s\\n" "$HOLDER" ;; acquire) echo "dirty" >> "dev/TODO/$ID-thing.md"; echo "taken-over:somebody-else" ;; esac\n' > "$BATS_TEST_TMPDIR/tc.sh"
+  export HOLDER ID TASK_CLAIM_SH="$BATS_TEST_TMPDIR/tc.sh"
+  run_prep
+  [ "$status" -ne 0 ]
+  [ "$(git -C "$REPO" rev-parse HEAD)" = "$before" ]
+  [ -z "$(git -C "$REPO" status --porcelain)" ]
+  ! git -C "$REPO" rev-parse --verify -q refs/heads/t20000101-000001-claim
+}
+
 @test "prepare: a local commit ahead of origin/main is refused (the claim PR must be only the claim)" {
   git clone -q --bare "$REPO" "$BATS_TEST_TMPDIR/origin.git"
   git -C "$REPO" remote add origin "$BATS_TEST_TMPDIR/origin.git"; git -C "$REPO" fetch -q origin
