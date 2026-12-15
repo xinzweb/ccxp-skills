@@ -581,9 +581,17 @@ _tc_host_state() {
 }
 
 _tc_origin_is_github() {
-  # 0 when this clone's origin is on github.com (so a PR list that cannot be read
-  # means "unknown", not "no PRs").
-  case "$(git remote get-url origin 2>/dev/null)" in *github.com*) return 0 ;; *) return 1 ;; esac
+  # 0 when this clone has a hosted origin, so a PR list that cannot be read means
+  # "unknown", not "no PRs". Any remote that is not a local path counts: an ssh
+  # alias (git@github-work:org/repo.git) never contains "github.com" itself.
+  local url
+  url="$(git remote get-url origin 2>/dev/null)" || return 1
+  case "$url" in ""|/*|.*|file:*) return 1 ;; *) return 0 ;; esac
+}
+
+_tc_json_array() {
+  # stdin is a JSON array (an unparseable answer is an unreadable one, not "no PRs")
+  python3 -c 'import json, sys; sys.exit(0 if isinstance(json.load(sys.stdin), list) else 1)' 2>/dev/null
 }
 
 _tc_has_live_run() {
@@ -602,6 +610,7 @@ _tc_has_live_run() {
   pr_json="$(_session_gh pr list --state open --limit 200 \
              --json headRefName,body,title,updatedAt 2>/dev/null)" || { printf '%s' "$unreadable"; return 0; }
   [ -n "$pr_json" ] || { printf '%s' "$unreadable"; return 0; }
+  _tc_json_array <<<"$pr_json" || { printf '%s' "$unreadable"; return 0; }
   head="$(_tc_pick_pr_head_ref "$id" "$pr_json" "$(_tc_own_heads "$id")")"
   [ -n "$head" ] || { printf ''; return 0; }
   statuses="$(_session_gh run list --branch "$head" --limit 5 \
@@ -632,6 +641,7 @@ _tc_pr_activity_hours() {
   json="$(_session_gh pr list --state open --limit 200 \
           --json updatedAt,headRefName,body,title 2>/dev/null)" || { printf '%s' "$unreadable"; return 0; }
   [ -n "$json" ] || { printf '%s' "$unreadable"; return 0; }
+  _tc_json_array <<<"$json" || { printf '%s' "$unreadable"; return 0; }
   ts="$(_tc_pick_pr_updated_at "$id" "$json" "$(_tc_own_heads "$id")")"
   [ -n "$ts" ] || { printf '99999'; return 0; }
   last="$(_tc_iso_to_epoch "$ts")"
