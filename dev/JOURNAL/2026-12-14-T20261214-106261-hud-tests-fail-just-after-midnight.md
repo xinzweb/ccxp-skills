@@ -1,13 +1,13 @@
 ---
-status: Design
+status: Done
 scheduled: 2026-12-07
 estimation: 1
 type: bug
 source: CI on PR #429 (runs 49424975100 and 49425451892, 2026-12-15 00:00 and 00:03 UTC)
 related: [T20261214-240060]
 description: Three hud/pure.test.ts cases fail in the first five minutes after midnight because last_input_at falls on the previous day
-claimed_by: cc1-9f320372:f4af0b02fba1849b
-claimed_role: interactive
+claimed_by:
+claimed_role:
 ---
 
 # T20261214-106261: HUD tests fail just after midnight
@@ -65,13 +65,29 @@ claimed_role: interactive
 
 ## Test plan
 
-- [ ] Red first: with the pinned fixtures and before the `model.ts` fix, `claude plugin test .` fails on the band `lastat` cell.
-- [ ] `claude plugin test .` passes on the branch.
-- [ ] In a scratch copy with `Date.now()` replaced by 00:02, by 23:59 and by a far date, `claude plugin test` passes.
-- [ ] CI `hud-ts` is green on the PR.
+- [x] Red first: with the pinned fixtures and before the `model.ts` fix, `claude plugin test .` fails on the band `lastat` cell.
+- [x] `claude plugin test .` passes on the branch.
+- [x] In a scratch copy with `Date.now()` replaced by 00:02, by 23:59 and by a far date, `claude plugin test` passes.
+- [x] CI `hud-ts` is green on the PR.
 
 ## Done criteria
 
-- [ ] The fixtures pin their clock, so the result does not depend on the time of day: `hud/pure.test.ts` `NOW` / `DETAIL_NOW`, shown by the substituted-clock runs.
-- [ ] A case renders the previous-day form on purpose with a fixed `now`: new test in `hud/pure.test.ts`.
-- [ ] The band's `lastat` cell honours the injected clock: `hud/model.ts` `lastat` case, shown by the red-then-green run.
+- [x] The fixtures pin their clock, so the result does not depend on the time of day: `hud/pure.test.ts` `NOW` / `DETAIL_NOW`, shown by the substituted-clock runs.
+- [x] A case renders the previous-day form on purpose with a fixed `now`: new test in `hud/pure.test.ts`.
+- [x] The band's `lastat` cell honours the injected clock: `hud/model.ts` `lastat` case, shown by the red-then-green run.
+
+## Closed (2026-12-14)
+
+- Shipped in PR #432 (claim #430, design #431); all 11 CI checks passed, `hud-ts` included.
+- Red first: 325 pass / 5 fail with the pinned fixtures; after the `hud/model.ts` change 330 pass, also with `Date.now()` substituted by 00:02, 23:59, 2031 and 2020.
+- On `main` after the merge: `claude plugin test .` 330 pass, 0 fail.
+- Known limit: the new case's band assertion does not fail without the `model.ts` change (its date is in the past); the `you HH:MM` markers guard it.
+- Quality probe: no regression to explain; it does not measure TypeScript.
+- Follow-up filed: T20261214-387988 (the ledger bats tests write into the running session's profile).
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): yes, Phase 3.0, code-class
+- Verification (`ccxp-skills:verification-before-completion`): yes, Phase 3.6; the claim, design and close PRs through `/address-pr`
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): no; the design review's three corrections were checked against git and applied, the code review's two nits left with a reason on PR #432
