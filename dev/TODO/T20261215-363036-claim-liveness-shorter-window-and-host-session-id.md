@@ -58,9 +58,11 @@ scheduled: 2026-12-14
   - not a current-shape id, or a machine id that is not this profile's: `unknown`;
   - no cache row for the id: `unknown`; a row whose clone path is missing and whose parent directory exists and is not empty (an unmounted volume leaves an empty mount point): `gone` (case 1). The id hashes the clone path, so a moved clone has a new identity and its old claim is orphaned by construction;
   - otherwise read `session.sh list --all --json` (no `jq`, an error, or no record for the calling session itself: `unknown`, the registry is only trusted when it knows the caller):
-    - a live record whose `session` or `aliases` end with the claim's suffix, or any live record whose `cwd` is inside the cached clone path: `alive`;
+    - a live record whose `session` or `aliases` end with the claim's suffix, or any live record whose `cwd` or `active_repo_path` is inside the cached clone path (a hub session that works in another clone through `/repo switch`): `alive`;
     - else a dead record that matches the suffix: `dead` (case 2), which is positive evidence of death, not a missing record;
     - else `unknown` (never registered, or swept);
+  - a resumed session keeps its id (`--resume` reuses the session id, verified in the other task's design notes), and `/clear` is covered by `aliases`;
+  - the cache row is only dropped by the manual `task_claim.sh claimants --prune` (`_session/task_claim.sh:1262`, no automatic caller); a pruned row reads `unknown`, the 12-hour window, never `gone`;
   - a profile that adopted the legacy machine id shares it with another profile; such a claim has no cache row here unless this profile wrote it, so it reads `unknown`;
   - overrides for tests: `CCXP_SESSIONS_DIR` (the registry's own).
 - **S5, the decision**: `_tc_reclaim_decide` gets `host_state` as argument 7 and the two alternative windows as arguments 8 and 9 (dead, alive; empty means the base window). `T20261019-187676` also names an argument 7 (`lock_state`); this one is the shared seam, and the lock's states map onto `host_state` values when it lands. `unknown` uses the 12-hour window, `alive` 48, `dead` 1, `gone` none. The existing pre-checks (status, shape, live CI run) run first, so a live CI run on a PR that is not the taker's still wins.
