@@ -1,6 +1,8 @@
 #!/usr/bin/env bats
 # tests/lock.bats — _session/lock.sh wait budget (T20261120-160823).
 
+load test_helper
+
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
   L="$BATS_TEST_TMPDIR/x.lock"

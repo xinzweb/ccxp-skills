@@ -8,6 +8,8 @@
 # tests/lint_frozen.bats's precedent for calling repo-conventions'
 # lint_tasks.py from BATS (command -v python3 >/dev/null || skip).
 
+load test_helper
+
 SCRIPT_DIR="$(cd "$(dirname "$BATS_TEST_FILENAME")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 SCRIPT="$REPO_ROOT/translate-patent/scripts/postprocess.py"

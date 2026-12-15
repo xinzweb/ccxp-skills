@@ -11,6 +11,8 @@
 # dev/TODO/, and pins "today" with --today (or --prev-start) so the gate never
 # depends on the wall clock.
 
+load test_helper
+
 SCRIPT_DIR="$(cd "$(dirname "$BATS_TEST_FILENAME")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 SCRIPT="$PROJECT_ROOT/_ipm/ipm-iteration-drain-check.sh"

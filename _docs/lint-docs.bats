@@ -9,6 +9,8 @@
 # real-runner (markdownlint-cli2 / npx) path is network-dependent and is NOT
 # exercised here (a consuming repo's own CI Markdown Lint workflow covers it).
 
+load ../tests/test_helper
+
 SCRIPT_DIR="$(cd "$(dirname "$BATS_TEST_FILENAME")" && pwd)"
 SCRIPT="$SCRIPT_DIR/lint-docs.sh"
 

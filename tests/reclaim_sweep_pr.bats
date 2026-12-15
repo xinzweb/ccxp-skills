@@ -5,6 +5,8 @@
 # ~/.claude/skills/... path that only exists under the retired symlink-install
 # layout (T20260914-871616).
 
+load test_helper
+
 SCRIPT_DIR="$(cd "$(dirname "$BATS_TEST_FILENAME")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 SCRIPT="$REPO_ROOT/ccxp/scripts/reclaim-sweep-pr.sh"

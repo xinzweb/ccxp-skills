@@ -2,6 +2,8 @@
 # Tests for _queue/queue.sh — shared queue.md editing used by stage/top/bottom/
 # todo sweep/migrate-task.
 
+load test_helper
+
 setup() {
   Q="$BATS_TEST_DIRNAME/../_queue/queue.sh"
   F="$BATS_TEST_TMPDIR/queue.md"

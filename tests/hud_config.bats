@@ -2,6 +2,8 @@
 # Static checks for the /hud config rename and the always-on fill (the TS suites in hud/ need the
 # claude-code test runner; these run anywhere with bats).
 
+load test_helper
+
 setup() {
   ROOT="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
 }

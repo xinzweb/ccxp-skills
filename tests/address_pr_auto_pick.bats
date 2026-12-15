@@ -6,6 +6,8 @@
 # invocation. Each test writes its own stub pair so the PR list and the
 # per-PR ownership verdicts are fully controlled.
 
+load test_helper
+
 SCRIPT_DIR="$(cd "$(dirname "$BATS_TEST_FILENAME")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 SCRIPT="$REPO_ROOT/address-pr/scripts/auto-pick.sh"

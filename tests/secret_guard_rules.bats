@@ -4,6 +4,8 @@
 # tests/fixtures/lint-secret-handling.header, refreshed by hand when the hub
 # script's rule ids change).
 
+load test_helper
+
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
 }

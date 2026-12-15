@@ -9,6 +9,8 @@
 # last-input-hook is tested end-to-end by piping a synthetic UserPromptSubmit
 # payload, same pattern as the other hook tests.
 
+load test_helper
+
 SCRIPT_DIR="$(cd "$(dirname "$BATS_TEST_FILENAME")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 SCRIPT="$REPO_ROOT/hud/scripts/last-input-hook.sh"

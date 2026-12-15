@@ -2,6 +2,8 @@
 # Guard for /hud help (T20261122-212315): every HUD cell has a section in hud/HELP.md, the one source of the help text.
 # The TS suites in hud/ need the claude-code test runner; these run anywhere with bats.
 
+load test_helper
+
 setup() {
   ROOT="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
   HELP="$ROOT/hud/HELP.md"

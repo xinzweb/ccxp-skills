@@ -3,6 +3,8 @@
 # cell would have thrown at runtime. The TS suites need the claude-code test runner, so this checks statically, with bats only,
 # that every `*Variants(` helper hud/model.ts calls is defined in hud/model.ts.
 
+load test_helper
+
 setup() {
   MODEL="$BATS_TEST_DIRNAME/../hud/model.ts"
 }

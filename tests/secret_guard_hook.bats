@@ -3,6 +3,8 @@
 # command lines carrying a secret. Fake secrets are assembled from fragments so
 # no real token-shaped literal sits in this file.
 
+load test_helper
+
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
   HOOK="$REPO_ROOT/hooks/secret-guard.sh"

@@ -3,6 +3,8 @@
 # (T20261010-355951). Prose-only skills have no script to unit-test, so each
 # case asserts the broken wording stays gone and the fixed contract stays in.
 
+load test_helper
+
 REPO_ROOT="$(cd "$(dirname "$BATS_TEST_FILENAME")/.." && pwd)"
 
 @test "drive: Phase 1.5 sets no EXIT trap (per-call shell would delete the clone)" {

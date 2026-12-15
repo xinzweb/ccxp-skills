@@ -23,6 +23,25 @@
 REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
 export REPO_ROOT
 
+# Profile sandbox (T20261214-387988). A run from inside an agent session inherits
+# that session's profile (CLAUDE_CONFIG_DIR) and its CCXP_* overrides, so a test
+# that only redirected one file wrote the owner's decisions log and authorization
+# list. Every bats file loads this helper: each test gets an empty HOME and, under
+# it, an empty profile, so dropping CLAUDE_CONFIG_DIR still lands in the sandbox.
+# A test that needs another profile or HOME sets it after this (setup or test).
+# The suite-wide test number keeps the directories apart across files;
+# setup_file has none and gets a directory named after its file.
+# CCXP_LOCK_WAIT_SCALE is the CI runner's knob (.github/scripts/run-bats.sh); the
+# npm cache stays where it was, so npx does not download again in every test.
+for _var in ${!CCXP_@} ${!AUTOPILOT_@} ${!CLAIMANT_@} ${!HUD_@} ${!LAST_INPUT_@}; do
+  [ "$_var" = CCXP_LOCK_WAIT_SCALE ] || unset "$_var"
+done
+unset _var CLAUDE_DIR CLAUDE_ENV_FILE
+export npm_config_cache="${npm_config_cache:-${HOME:-}/.npm}"
+export HOME="$BATS_RUN_TMPDIR/profiles/${BATS_SUITE_TEST_NUMBER:-file-${BATS_TEST_FILENAME##*/}}"
+export CLAUDE_CONFIG_DIR="$HOME/.claude"
+mkdir -p "$CLAUDE_CONFIG_DIR"
+
 # git_identity <dir> [email] [name]
 # Sets a deterministic git identity on an already-`git init`'d repo at <dir>,
 # and disables commit signing so a host's global `commit.gpgsign=true`

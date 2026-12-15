@@ -8,6 +8,8 @@
 # `op`/`direnv` presence is controlled via a PATH-stub dir so
 # tests never touch a real 1Password session or shell hook.
 
+load test_helper
+
 SCRIPT_DIR="$(cd "$(dirname "$BATS_TEST_FILENAME")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 SCRIPT="$REPO_ROOT/1password-env-setup/scripts/1password-env-setup.sh"
