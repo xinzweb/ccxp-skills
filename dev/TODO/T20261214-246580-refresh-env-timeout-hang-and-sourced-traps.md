@@ -57,7 +57,7 @@ Behaviour change for a sourced caller: the helper no longer exits the caller's s
 - Ctrl-C (group INT): an untrapped caller dies by INT; a trapped one runs its trap and sees 130.
 - TERM or HUP to the group: the caller's own action; if its trap returns, the call returns 75.
 - A trapped signal sent to the caller alone runs after the refresh ends (at most the `op` timeout); an untrapped INT sent to it alone is discarded by bash.
-- A signal the caller ignores still stops the refresh (75), as today.
+- A signal the caller ignores still stops the refresh (75), as today: an ignored INT is read with `trap -p INT` before the subshell traps it, and is not re-raised.
 
 Alternatives considered:
 
@@ -65,14 +65,17 @@ Alternatives considered:
 - Subshell without the caller check: rejected, a TERM to the caller alone would leave `op` waiting up to the timeout.
 - TERM, grace period, then KILL on timeout: rejected, more code for an `op` whose partial output is deleted anyway.
 
-Left as is: bash may reap `op` during the last 0.1s `sleep`, before the script notices; a signal there still targets the freed PID (needs PID reuse inside one tick).
+Left as is:
+
+- A dead caller its parent has not reaped still passes `kill -0`, so the refresh completes, bounded by the `op` timeout.
+- bash may reap `op` during the last 0.1s `sleep`, before the script notices; a signal there still targets the freed PID (needs PID reuse inside one tick).
 
 ## Repo file references
 
 | File | Lines | Purpose |
 |---|---|---|
 | `1password-env-setup/scripts/refresh-env.sh` | 76-108, 192-237 | the three fixes |
-| `tests/1password_env_setup.bats` | 338-352, 616-732 | new tests; signal tests move to the direct run |
+| `tests/1password_env_setup.bats` | 338-352, 616-732 | new tests; the signal tests, sourced today, move to the direct run |
 | `1password-env-setup/SKILL.md` | the `refresh-env` helper section | state the sourced and timeout behaviour |
 
 ## Test plan
@@ -82,11 +85,13 @@ Left as is: bash may reap `op` during the last 0.1s `sleep`, before the script n
 - [ ] A sourced refresh leaves the caller's traps unchanged.
 - [ ] A group INT, TERM or HUP mid-refresh runs a trapped caller's trap and keeps its shell (INT: 130; TERM, HUP: 75), under bash and `/bin/bash`.
 - [ ] A group INT ends an untrapped sourced caller by INT.
+- [ ] A caller that ignores INT gets 75 and keeps running.
 - [ ] A TERM to a sourced caller alone ends it by TERM; `op`, lock and temp files go.
 - [ ] A TERM to a `( refresh-env ) &` subshell, the top shell living, stops `op`.
 - [ ] A `refresh-env &` whose parent exits still completes.
 - [ ] A sourced refresh whose caller died never starts `op`.
-- [ ] Existing direct-run signal tests still pass (`bats tests/1password_env_setup.bats`).
+- [ ] The existing signal tests, moved to the direct run, still pass (`bats tests/1password_env_setup.bats`).
+  - `_term_before` keeps its DEBUG trap by setting `_RE_DIRECT=1` after `source`.
 
 ## Done criteria
 
