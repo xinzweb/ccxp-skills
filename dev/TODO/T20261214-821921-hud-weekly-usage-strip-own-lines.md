@@ -41,14 +41,16 @@ Defaults below come from the job brief under the owner's "feel free to do"; he m
   - No backfill: the weekly strip starts mostly empty and fills over the week.
   - Read with a new verb, `history-week RESETS_AT`; `history` is unchanged.
 - **Own lines**: the usage lines leave the main band row and sit after it, before the trend row.
-  - Line 1 is the 5-hour window with no label (d166, d167); line 2 ends in `· week`, after its reset text.
-  - **Aligned (hard requirement)**: at every width form, both in the band and in `/hud details`, the `│`, the bar, the percent and `reset` start in the same columns on both lines. The 20-cell strip is padded with a space to 21 columns and the percent is right-aligned in 4 columns.
-  - Owner follow-up, 2026-12-14: "can you align the bars? you can pad some empty spaces there".
-  - A window that is not reported has no line; with one line only there is no padding for the other.
-  - A window with no `resets_at` shows the short text form (`58% left`, `66% left · week`); it has no bar to align.
+  - Line 1 starts with the label `DAY` (5-hour window), line 2 with `WEEK` (7-day window), each padded to 5 columns; no text at the end of the line.
+    - Owner, 2026-12-14: "then 745, you can add "DAY" and 746, you can add "WEEK" in the front, and also align them. let me see".
+    - The owner's labels override the "no window label" wording of d166 and d167 for these two lines only.
+  - **Aligned (hard requirement)**: at every width form, both in the band and in `/hud details`, the strip start, the `│`, the bar, the percent and `reset` start in the same columns on both lines. The 20-cell strip is padded with a space to 21 columns and the percent is right-aligned in 4 columns.
+    - Owner, 2026-12-14: "can you align the bars? you can pad some empty spaces there".
+  - A window that is not reported has no line; a lone line keeps its label, so it still says which window it is.
+  - A window with no `resets_at` shows the short text form (`DAY  58% left`, `WEEK 66% left`); it has no bar to align.
 - **Narrowing** (both lines take the same form, the widest one where both fit):
-  - strip, bar, percent, reset (75 columns with both lines), then bar, percent, reset;
-  - then one fill glyph, percent, reset; then the percent alone. The lines are never dropped.
+  - strip, bar, percent, reset (73 columns with both lines), then bar, percent, reset;
+  - then one fill glyph, percent, reset; then the percent alone. The labels stay at every form and the lines are never dropped.
 - **Marker**: the weekly `▲` is removed; the week has its own line.
 - **Details**: the same two lines, on their own rows of the SESSION section; `runs out in` follows a line that is red (details only, as today).
 - **Rejected**:
@@ -58,20 +60,20 @@ Defaults below come from the job brief under the owner's "feel free to do"; he m
 ### Layout
 
 ```
-▁▁▂▂▃···············  │ █████┃█░░░  70% │ reset 22:59 CST
-▁▁▂▂▃▃▄·············· │ ███┃███░░░  66% │ reset 2026-12-18 13:55 CST · week
+DAY  ▁▁▂▂▃···············  │ █████┃█░░░  70% │ reset 22:59 CST
+WEEK ▁▁▂▂▃▃▄·············· │ ███┃███░░░  66% │ reset 2026-12-18 13:55 CST
 ```
 
 ## Test plan
 
-- [ ] `hud/pure.test.ts`: weekly strip cells (unaligned `resets_at`, gaps, current cell), exact strings for both lines at 0%, 30% and 100% used with and without `NO_COLOR` asserting matching column positions of `│`, bar, percent and `reset`, each narrowing step, one-window and no-reset cases, no `▲`, no history note.
+- [ ] `hud/pure.test.ts`: weekly strip cells (unaligned `resets_at`, gaps, current cell), exact strings for both lines at 0%, 30% and 100% used with and without `NO_COLOR` asserting matching column positions of the strip start, `│`, bar, percent and `reset`, the `DAY` and `WEEK` labels, each narrowing step, one-window and no-reset cases, no `▲`, no history note.
 - [ ] `hud/hooks.test.tsx`: the mod reads both histories and draws both lines in the band and in `/hud details`.
 - [ ] `tests/hud_rate_history.bats`: weekly samples (hourly slot, 8-day retention, cap, new window), `history-week`, old 5-hour lines, `rate-limits.json` unchanged.
 
 ## Done criteria
 
 - [ ] No `history since` or `no history yet` anywhere outside `dev/`.
-- [ ] With `rate` on, the band shows the two lines with `│`, bar, percent and `reset` in the same columns at every width form; `/hud details` shows the same.
+- [ ] With `rate` on, the band shows the `DAY` and `WEEK` lines with strip, `│`, bar, percent and `reset` in the same columns at every width form; `/hud details` shows the same.
 - [ ] `rate-history-week.jsonl` covers more than 7 days within its size cap.
 - [ ] README and HELP describe both lines with 0%, 30% and 100% examples.
 
