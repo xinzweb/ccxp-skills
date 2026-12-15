@@ -52,7 +52,7 @@ both='{"five_hour":{"used_percentage":23.5,"resets_at":1800004000},"seven_day":{
 @test "write: no leftover temp files after repeated writes" {
   for i in 1 2 3; do printf '%s' "$both" | bash "$RC" write; done
   # the snapshot log (rate-history.jsonl, tests/hud_rate_history.bats) lives in the same directory; only temp files count here
-  [ "$(ls "$CCXP_HUD_CACHE_DIR" | grep -vc '^rate-history\.jsonl$')" = 1 ]
+  [ "$(ls "$CCXP_HUD_CACHE_DIR" | grep -Evc '^rate-history(-week)?\.jsonl$')" = 1 ]
 }
 
 @test "read: fresh file prints the snapshot; no file is exit 1" {

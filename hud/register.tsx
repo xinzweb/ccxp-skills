@@ -186,7 +186,8 @@ async function refresh($: any, cfg: HudConfig) {
   const usage = await readUsage($)
   await writeRateCache($, usage, mem.lastHelperAt)
   // Read whether or not the `rate` cell is on: /hud details always draws the usage rows from it.
-  const rateHistory = await readRateHistory($, usage.rateResetsAt)
+  const rateHistory = await readRateHistory($, 'history', usage.rateResetsAt)
+  const rate7History = await readRateHistory($, 'history-week', usage.rate7ResetsAt)
   if (isOk && helper) {
     // A different working tree than last time (or a different folder outside any repo) is a move.
     const key = helper.repo_root ?? (helper.cwd || where.cwd)
@@ -198,6 +199,7 @@ async function refresh($: any, cfg: HudConfig) {
     ...prev,
     ...usage,
     rateHistory,
+    rate7History,
     moved: mem.movedLeft > 0,
     sessionRoot: where.root,
     helper: isOk ? helper : prev.helper,
@@ -254,14 +256,15 @@ async function writeRateCache($: any, usage: Partial<Snapshot>, now: number) {
 }
 
 /**
- * The usage samples of the live 5-hour window (one per 15-minute slot) from hud-rate-cache.sh's snapshot log, for the strip.
- * Run right after `writeRateCache` so the newest slot is in. Best effort and silent: any failure, or output that is not a
- * JSON array of {t, u} numbers, means no history (the strip then shows gaps). Not called on the render path.
+ * The usage samples of a live window from hud-rate-cache.sh's snapshot log, for its strip: `history` is the 5-hour window (one
+ * per 15-minute slot), `history-week` the 7-day one (one per hour). Run right after `writeRateCache` so the newest slot is in.
+ * Best effort and silent: any failure, or output that is not a JSON array of {t, u} numbers, means no history (the strip then
+ * shows gaps). Not called on the render path.
  */
-async function readRateHistory($: any, resetsAt: number | null | undefined): Promise<Snapshot['rateHistory']> {
+async function readRateHistory($: any, verb: 'history' | 'history-week', resetsAt: number | null | undefined): Promise<Snapshot['rateHistory']> {
   if (typeof resetsAt !== 'number') return undefined
   try {
-    const res = await $.process.run(['bash', `${$.plugin.root}/hud/scripts/hud-rate-cache.sh`, 'history', String(resetsAt)], { timeoutMs: 3000 })
+    const res = await $.process.run(['bash', `${$.plugin.root}/hud/scripts/hud-rate-cache.sh`, verb, String(resetsAt)], { timeoutMs: 3000 })
     if (res.exitCode !== 0 || !String(res.stdout).trim()) return undefined
     const v = JSON.parse(String(res.stdout))
     if (!Array.isArray(v)) return undefined

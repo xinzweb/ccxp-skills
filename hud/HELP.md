@@ -118,28 +118,45 @@ In `/hud details` the RELEASE row shows the plugin's GitHub address first (click
 
 ## rate
 
-Opt-in: how your Claude subscription's 5-hour usage window is going, e.g. `▁▁▂▂▃··············· │ ███████┃░░ 70% │ reset 13:55 CST`. Switch: `rate` in `fields` (not on by default).
+Opt-in: how your Claude subscription's two usage windows are going, one line each under the band: `DAY` = the 5-hour window, `WEEK` = the 7-day one. Switch: `rate` in `fields` (not on by default).
 
-- Strip (left): 20 cells of 15 minutes across the window, left edge = last refill, right edge = next refill. Each cell is how much you had USED then (`▁` low to `█` full); `·` = the future, or no sample yet. History starts when logging starts, so right after an upgrade it is mostly `·`.
+Both at 0%, 30% and 100% used (the `%` shown is what is LEFT):
+
+```
+DAY  ▁▁▁▁▁···············  │ ███████┃██ 100% │ reset 22:59 CST
+WEEK ▁▁▁▁▁▁▁▁▁▁▁·········· │ ████┃█████ 100% │ reset 2026-12-18 13:55 CST
+```
+
+```
+DAY  ▁▁▁▁▂▂▂▃▃···········  │ █████┃█░░░  70% │ reset 22:59 CST
+WEEK ▁▁▁▂▂▂▃▃▃▃▃·········· │ ████┃██░░░  70% │ reset 2026-12-18 13:55 CST
+```
+
+```
+DAY  ▁▁▂▃▃▄▅▅▆▇▇██·······  │ ░░░┃░░░░░░   0% │ reset 22:59 CST
+WEEK ▁▂▃▄▅▆▆▇███·········· │ ░░░░┃░░░░░   0% │ reset 2026-12-18 13:55 CST
+```
+
+- Strip (left): how much you had USED over the window (`▁` low to `█` full), left edge = last refill, right edge = next refill. `DAY` is 20 cells of 15 minutes, `WEEK` 21 cells of 8 hours; `·` = the future, or no sample yet. History starts when logging starts, so right after an upgrade it is mostly `·`; the week fills over the following days.
 - Bar (middle): how much is LEFT (full = 100%), with a `┃` tick where you would be if you used it evenly over the window. Fill shorter than the tick = faster than even.
-- Right: when it resets (the date is added when not today).
-- Colour, one rule for the bar, the percent, `runs out in` and the weekly `▲`: red = you would hit 100% before the reset (or nothing is left), amber = you would end above 80% of the limit, green = fine. With `NO_COLOR` the fill reads `▓` red, `▒` amber, `█` green.
-- `▲` after the cell: the 7-day window is in worse shape than the 5-hour one (same colours). `/hud details` has a `week` row for it and shows `runs out in 28m` when red.
-- A window with no reset time, or no 5-hour window, falls back to the short text, e.g. `66% left · runs out in 38h · reset 13:55 CST`. A limit Claude does not report (API-key use, older versions) is left out.
-- When the band is tight it shrinks in steps (strip, then bar, then one glyph, then just the percent) and then goes before any other cell. The HUD also saves the latest numbers and the usage history to small files in the HUD cache folder (`rate-limits.json`, `rate-history.jsonl`).
+- Right: when it resets (`WEEK` always with the date, `DAY` only when not today).
+- Colour, one rule for the bar, the percent and `runs out in`: red = you would hit 100% before the reset (or nothing is left), amber = you would end above 80% of the limit, green = fine. With `NO_COLOR` the fill reads `▓` red, `▒` amber, `█` green.
+- `/hud details` shows the same two lines, with `runs out in 28m` after a red one.
+- A window with no reset time is the short text `58% left`. A limit Claude does not report (API-key use, older versions) has no line.
+- When the terminal is narrow both lines shrink together (strip, then bar, then one glyph, then just the percent), keeping their labels and columns. The HUD also saves the latest numbers and the usage history to small files in the HUD cache folder (`rate-limits.json`, `rate-history.jsonl`, `rate-history-week.jsonl`).
 
 ## colors | colours, markers
 
 - Green = fine (`success`), yellow = look at it (`warning`), red = broken or waiting for you (`error`), grey or dim = background information.
 - Solid red row (bold, reverse video) = failed CI (`ci`), the one thing meant to catch your eye.
-- `▲` green / `▼` red = above / below your own average (the amber or red `▲` after the `rate` cell is a different thing: the weekly limit is worse); `~` before a number = an estimate; `*` yellow after a branch = uncommitted changes; `✓` / `✗` = ok / failed; `⏸` = paused; `⚠N` = N stuck loops.
+- `▲` green / `▼` red = above / below your own average; `~` before a number = an estimate; `*` yellow after a branch = uncommitted changes; `✓` / `✗` = ok / failed; `⏸` = paused; `⚠N` = N stuck loops.
 - Theme colours only, so your theme and `NO_COLOR` keep working.
 
 ## details
 
 `/hud details` toggles an expanded view: one labeled row per section, spelling the cells out in full (never abbreviated). Run it again to collapse. It updates live like the band.
 
-- `SESSION` context left, subscription limit (strip, bar, reset time, and a `week` row), the bus (name, sent and received counts, unread), your last prompt time
+- `SESSION` context left, subscription limits (the `DAY` and `WEEK` lines), the bus (name, sent and received counts, unread), your last prompt time
 - `CLONE` the clone you work in: repo, branch, claimed task
 - `BUILD` CI (red when failing), nightly
 - `SUPPORT` customer issues (when configured)
