@@ -84,15 +84,15 @@ function ipm-cut() {
   local -a ids=() reasons=()
   while [ $# -gt 0 ]; do
     case "$1" in
-      --scheduled) scheduled="${2:?--scheduled needs a value}"; shift 2 ;;
-      --today) today="${2:?--today needs a value}"; shift 2 ;;
-      --todo-dir) todo="${2:?--todo-dir needs a value}"; shift 2 ;;
-      --journal-dir) journal="${2:?--journal-dir needs a value}"; shift 2 ;;
+      --scheduled) [ $# -ge 2 ] || { echo "ipm-cut: --scheduled needs a value" >&2; return 2; }; scheduled="$2"; shift 2 ;;
+      --today) [ $# -ge 2 ] || { echo "ipm-cut: --today needs a value" >&2; return 2; }; today="$2"; shift 2 ;;
+      --todo-dir) [ $# -ge 2 ] || { echo "ipm-cut: --todo-dir needs a value" >&2; return 2; }; todo="$2"; shift 2 ;;
+      --journal-dir) [ $# -ge 2 ] || { echo "ipm-cut: --journal-dir needs a value" >&2; return 2; }; journal="$2"; shift 2 ;;
       --cut)
         [ $# -ge 3 ] || { echo "ipm-cut: --cut needs <id> and <reason>" >&2; return 2; }
         [[ "$2" =~ ^T[0-9]{8}-[0-9]{6}$ ]] || { echo "ipm-cut: bad task id: $2" >&2; return 2; }
         ids+=("$2"); reasons+=("$3"); shift 3 ;;
-      -h|--help) sed -n '2,27p' "${BASH_SOURCE[0]}"; return 0 ;;
+      -h|--help) sed -n '2,23p' "${BASH_SOURCE[0]}"; return 0 ;;
       *) echo "ipm-cut: unknown argument: $1" >&2; return 2 ;;
     esac
   done
@@ -100,7 +100,7 @@ function ipm-cut() {
   [[ "$today" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { echo "ipm-cut: bad --today: $today" >&2; return 2; }
 
   local next friday stub state
-  next="$(_ipm_cut_add_days "$scheduled" 7)"
+  next="$(_ipm_cut_add_days "$scheduled" 7 2>/dev/null)" || { echo "ipm-cut: not a real date: $scheduled" >&2; return 2; }
   printf 'next-monday\t%s\n' "$next"
   [ "${#ids[@]}" -gt 0 ] || return 0
 
