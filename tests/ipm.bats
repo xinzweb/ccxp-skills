@@ -604,3 +604,17 @@ aside() { mv "$1" "$BATS_TEST_TMPDIR/aside-$RANDOM"; }
   rows="$(grep -E '^\| [0-9] \|' "$JDIR/2026-12-14-ipm-weekly.md" | grep -oE 'T20261201-00000[0-9]\]' | tr -d ']\n')"
   [ "$rows" = T20261201-000001T20261201-000002 ]
 }
+
+@test "weekly: queue order reads list entries only, and a marker-only stub still renders" {
+  wk_setup
+  mk_wk_task T20261201-000001 Open 1 -
+  mk_wk_task T20261201-000002 Open 1 -
+  printf 'See [T20261201-000002](x) for context.\n\n- [T20261201-000001](x): a\n- [T20261201-000002](x): b\n' > "$TODO/queue.md"
+  printf '**Status**: Pre-IPM staging\n' > "$JDIR/2026-12-14-ipm-weekly.md"
+  wk --scheduled 2026-12-14 --commit T20261201-000002 a --commit T20261201-000001 b
+  [ "$status" -eq 0 ]
+  f="$JDIR/2026-12-14-ipm-weekly.md"
+  rows="$(grep -E '^\| [0-9] \|' "$f" | grep -oE 'T20261201-00000[0-9]\]' | tr -d ']\n')"
+  [ "$rows" = T20261201-000001T20261201-000002 ]
+  ! grep -q 'Pre-IPM staging' "$f"
+}
