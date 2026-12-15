@@ -12,8 +12,50 @@ scheduled: 2026-12-14
 
 # T20261125-288322: Migrate ccxp-skills' own task files from `blocks:` to `depends_on`
 
-## Problem
+## TLDR
 
 - **Type**: chore
+- **Problem**: three task files in this repo still carry the retired `blocks:` key.
+- **Solution**: run `todo-deps.sh migrate --prune-missing` on `dev/TODO` and `dev/PARKING`.
+- **Effect**: 7 task files change in frontmatter only; two dependencies recorded in `blocked-by:` become visible to the chain readers.
+
+## Problem
+
 - After the plugin release carrying T20261125-264487 (the owner releases separately): run `todo-deps.sh migrate --dry-run`, review, then `migrate` on this repo's `dev/TODO` and `dev/PARKING`; lint and bats green; one PR.
 - Check `rg '^blocks:' dev/TODO dev/PARKING` is empty afterwards.
+- Evidence (verified 2026-12-14, `main` at `61f4d896`): `grep -rn '^blocks:' dev/TODO dev/PARKING` finds three lines, in T20261012-949870, T20261012-383399 and T20261124-177980.
+
+## Context
+
+- Release precondition met: `git tag --contains 2ada4dd` (the commit that added `migrate`) lists tags from `ccxp-skills--v6.9.0`; 7.14.0 is installed, and its `todo_deps_migrate.py` is identical to `main`.
+- The script says to wait for the gate step before migrating live files (`todo/scripts/todo_deps_migrate.py:6`); that step, T20261211-351336, is Done.
+- `migrate` has no per-pass switch, so besides `blocks:` it also moves `needs:` and the plain `blocked-by:` key into `depends_on` (`todo_deps_migrate.py`, passes three and four).
+
+## Solution
+
+- Run `todo-deps.sh migrate --prune-missing --dir dev/TODO --dir dev/PARKING` and commit what it writes.
+- Dry run plus a run on a scratch copy of `dev/` (verified 2026-12-14):
+  - `blocks:`: two relations added to `depends_on` (383399 to 278418, 949870 to 383399).
+  - `blocks:`: one line pruned, T20261124-177980 `blocks: [T20261124-112157]`; its target is Done and has no open task file (`dev/JOURNAL/2026-12-11-T20261124-112157-drive-and-autopilot-work-first-open-leaf.md`).
+  - `needs: [owner-decision]` to `depends_on` in T20261211-147747, 286460 and 419771.
+  - `blocked-by:` to `depends_on` in T20261012-949870, 383399 and 278418.
+  - T20261001-319589 `blocked-by: none (...)` is free text: left as is.
+- T20261124-177980 carries another claim (`task_claim.sh reclaimable`: `reclaimable`); only its `blocks:` line is removed, the claim fields stay.
+- Alternatives rejected:
+  - Run without `--prune-missing`: keeps the line on T20261124-177980, so the empty-`blocks:` check fails.
+  - Add `--dir dev/JOURNAL` so the Done target takes the relation: rewrites closed records for a dependency that no longer gates anything.
+  - Hand-edit only the three `blocks:` lines: skips the reviewed tool and leaves the same relations split over three keys.
+
+## Test plan
+
+- [ ] `todo-deps.sh migrate --prune-missing` re-run after the change converts nothing (idempotent).
+- [ ] `todo-deps.sh external` output is the same before and after (gating of external conditions unchanged).
+- [ ] `todo-next.sh --skip-gated` output is the same before and after.
+- [ ] `lint_tasks.py --changed` passes on the edited files.
+- [ ] `bats tests/todo-deps.bats tests/todo-next.bats tests/autopilot_state.bats` green.
+
+## Done criteria
+
+- [ ] `grep -rn '^blocks:' dev/TODO dev/PARKING` is empty (command output in the implementation PR).
+- [ ] No relation is lost apart from the one to a Done task: the `migrate` report in the implementation PR lists each change.
+- [ ] Lint and bats green (the two test-plan items above).
