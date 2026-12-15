@@ -294,6 +294,19 @@ TASK
   [ -z "$(_tc_has_live_run T20261215-363036)" ]
 }
 
+@test "an ssh alias origin counts as hosted, and an answer that is not a JSON array is unreadable" {
+  d="$BATS_TEST_TMPDIR/aliasrepo"; mkdir -p "$d"; git -C "$d" init -q -b main; git_identity "$d"
+  git -C "$d" remote add origin git@github-work:acme/repo.git
+  git -C "$d" commit -q --allow-empty -m init; cd "$d"
+  _session_gh() { return 1; }
+  [ "$(_tc_pr_activity_hours T20261215-363036)" = 0 ]
+  _session_gh() { printf 'not json at all'; }
+  [ "$(_tc_pr_activity_hours T20261215-363036)" = 0 ]
+  [ "$(_tc_has_live_run T20261215-363036)" = 1 ]
+  _session_gh() { printf '{"message":"rate limited"}'; }
+  [ "$(_tc_pr_activity_hours T20261215-363036)" = 0 ]
+}
+
 @test "outside GitHub an unreadable PR list stays no PR (a repo with no origin has none)" {
   d="$BATS_TEST_TMPDIR/nogh"; mkdir -p "$d"; git -C "$d" init -q -b main; cd "$d"
   _session_gh() { return 1; }
