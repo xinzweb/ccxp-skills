@@ -5,8 +5,8 @@
 # decision, claimant-id format, PR-ownership derivation) is tested by sourcing
 # the script. The keystone test exercises the CORRECTNESS INVARIANT against real
 # git: two concurrent claims of the same task MUST collide at merge — that
-# conflict IS the lock. The thin gh/git I/O wrappers (_tc_pr_activity_days,
-# _tc_days_since_last_commit, _tc_resolve_task_location, _tc_fetch_fm_field) are
+# conflict IS the lock. The thin gh/git I/O wrappers (_tc_pr_activity_hours,
+# _tc_hours_since_last_commit, _tc_resolve_task_location, _tc_fetch_fm_field) are
 # integration surface; _tc_pr_owner's DECISION is exercised by stubbing them.
 
 bats_require_minimum_version 1.5.0
@@ -345,6 +345,71 @@ print('ok')
 @test "_tc_reclaim_decide: live_signal explicitly empty/0 -> unchanged staleness-window behavior" {
   [ "$(_tc_reclaim_decide "In Progress" h:/p 99999 99999 2 '')" = "reclaimable" ]
   [ "$(_tc_reclaim_decide "In Progress" h:/p 99999 99999 2 0)" = "reclaimable" ]
+}
+
+# --- T20261215-363036: host state shortens or lengthens the window -----------
+# _tc_reclaim_decide <status> <by> <commit_h> <pr_h> <stale> <live> <host_state> <dead> <alive>
+# Units are whatever the caller passes (hours in production).
+
+@test "_tc_reclaim_decide: host_state gone -> reclaimable with fully fresh activity (case 1)" {
+  [ "$(_tc_reclaim_decide "In Progress" cc1-a1b2c3d4:9f8e7d6c5b4a3210 0 0 12 '' gone 1 48)" = "reclaimable" ]
+}
+
+@test "_tc_reclaim_decide: host_state gone still yields to a live CI run and to a human claimant" {
+  [ "$(_tc_reclaim_decide "In Progress" cc1-a1b2c3d4:9f8e7d6c5b4a3210 0 0 12 1 gone 1 48)" = "live" ]
+  [ "$(_tc_reclaim_decide "In Progress" Alex 0 0 12 '' gone 1 48)" = "live" ]
+  [ "$(_tc_reclaim_decide Open cc1-a1b2c3d4:9f8e7d6c5b4a3210 0 0 12 '' gone 1 48)" = "live" ]
+}
+
+@test "_tc_reclaim_decide: host_state dead uses the dead window (case 2)" {
+  id=cc1-a1b2c3d4:9f8e7d6c5b4a3210
+  [ "$(_tc_reclaim_decide "In Progress" $id 2 99999 12 '' dead 1 48)" = "reclaimable" ]
+  [ "$(_tc_reclaim_decide "In Progress" $id 0 99999 12 '' dead 1 48)" = "live" ]
+  [ "$(_tc_reclaim_decide "In Progress" $id 2 0 12 '' dead 1 48)" = "live" ]
+}
+
+@test "_tc_reclaim_decide: host_state alive keeps the long window" {
+  id=cc1-a1b2c3d4:9f8e7d6c5b4a3210
+  [ "$(_tc_reclaim_decide "In Progress" $id 20 20 12 '' alive 1 48)" = "live" ]
+  [ "$(_tc_reclaim_decide "In Progress" $id 47 99999 12 '' alive 1 48)" = "live" ]
+  [ "$(_tc_reclaim_decide "In Progress" $id 48 99999 12 '' alive 1 48)" = "reclaimable" ]
+}
+
+@test "_tc_reclaim_decide: host_state unknown or empty uses the base window" {
+  id=cc1-a1b2c3d4:9f8e7d6c5b4a3210
+  [ "$(_tc_reclaim_decide "In Progress" $id 11 99999 12 '' unknown 1 48)" = "live" ]
+  [ "$(_tc_reclaim_decide "In Progress" $id 12 99999 12 '' unknown 1 48)" = "reclaimable" ]
+  [ "$(_tc_reclaim_decide "In Progress" $id 12 99999 12 '' '' 1 48)" = "reclaimable" ]
+  [ "$(_tc_reclaim_decide "In Progress" $id 11 99999 12)" = "live" ]
+}
+
+@test "_tc_reclaim_decide: a missing dead or alive window falls back to the base window" {
+  id=cc1-a1b2c3d4:9f8e7d6c5b4a3210
+  [ "$(_tc_reclaim_decide "In Progress" $id 12 99999 12 '' dead)" = "reclaimable" ]
+  [ "$(_tc_reclaim_decide "In Progress" $id 11 99999 12 '' alive)" = "live" ]
+}
+
+# --- T20261215-363036: the taker's own PRs are not holder activity -----------
+
+@test "_tc_pick_pr_field: heads named in the skip list are not matched" {
+  json='[{"updatedAt":"2026-06-20T00:00:00Z","headRefName":"t20260622-404636-claim","body":"","title":""},{"updatedAt":"2026-06-10T00:00:00Z","headRefName":"t20260622-404636-impl","body":"","title":""}]'
+  [ "$(_tc_pick_pr_updated_at T20260622-404636 "$json")" = "2026-06-20T00:00:00Z" ]
+  [ "$(_tc_pick_pr_updated_at T20260622-404636 "$json" t20260622-404636-claim)" = "2026-06-10T00:00:00Z" ]
+  [ -z "$(_tc_pick_pr_updated_at T20260622-404636 "$json" $'t20260622-404636-claim\nt20260622-404636-impl')" ]
+  [ "$(_tc_pick_pr_head_ref T20260622-404636 "$json" t20260622-404636-claim)" = "t20260622-404636-impl" ]
+}
+
+@test "_tc_own_heads: the claim branch, and the branch checked out in this worktree" {
+  d="$BATS_TEST_TMPDIR/ownrepo"; mkdir -p "$d"; git -C "$d" init -q -b main; git_identity "$d"
+  git -C "$d" commit -q --allow-empty -m init; git -C "$d" checkout -q -b t20260622-404636-work
+  cd "$d"
+  run _tc_own_heads T20260622-404636
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"t20260622-404636-claim"* ]]
+  [[ "$output" == *"t20260622-404636-work"* ]]
+  git checkout -q -b unrelated-branch
+  run _tc_own_heads T20260622-404636
+  [[ "$output" != *"unrelated-branch"* ]]
 }
 
 # --- claimant-id format (working-dir identity; T20260615-169917) ------------
@@ -1868,4 +1933,64 @@ _amend_stubs() { # closed task in the journal; $1 = changed paths (newline-separ
   _tc_fetch_fm_field()             { printf 'cc1-deadbeef:0123456789abcdef'; }
   _tc_claimant_id()                { printf 'cdw:/home/ci/clone'; }
   [ "$(_tc_pr_owner 834)" = "unknown" ]
+}
+
+# --- T20261215-363036: claimed_session beside claimed_by ---------------------
+
+_cs_setup() {
+  TASK_CLAIM_DIR="$BATS_TEST_TMPDIR/dev/TODO"; mkdir -p "$TASK_CLAIM_DIR"
+  _mk_task_file "$TASK_CLAIM_DIR/T1-a.md"
+  F="$TASK_CLAIM_DIR/T1-a.md"
+  _tc_claimant_id() { printf 'box:/clone'; }
+}
+
+@test "acquire writes claimed_session, the last 8 characters of the session id" {
+  _cs_setup
+  CLAUDE_CODE_SESSION_ID=edeea0ec-c068-4e55-b796-cc8d6dc8b215 _tc_acquire T1 >/dev/null
+  [ "$(_tc_fm_get "$F" claimed_session)" = "6dc8b215" ]
+}
+
+@test "acquire without a session id writes no claimed_session key" {
+  _cs_setup
+  unset CLAUDE_CODE_SESSION_ID
+  _tc_acquire T1 >/dev/null
+  ! grep -q '^claimed_session' "$F"
+}
+
+@test "acquire on an already-mine claim refreshes claimed_session (resumed or restarted session)" {
+  _cs_setup
+  CLAUDE_CODE_SESSION_ID=aaaaaaaa-0000-0000-0000-111111111111 _tc_acquire T1 >/dev/null
+  [ "$(_tc_fm_get "$F" claimed_session)" = "11111111" ]
+  [ "$(CLAUDE_CODE_SESSION_ID=bbbbbbbb-0000-0000-0000-222222222222 _tc_acquire T1)" = "mine" ]
+  [ "$(_tc_fm_get "$F" claimed_session)" = "22222222" ]
+  [ "$(unset CLAUDE_CODE_SESSION_ID; _tc_acquire T1)" = "mine" ]
+  [ -z "$(_tc_fm_get "$F" claimed_session)" ]
+}
+
+@test "acquire --force writes claimed_session too" {
+  _cs_setup
+  sed -i.bak 's/^claimed_by:.*/claimed_by: cc1-22222222:bbbbbbbbbbbbbbbb/' "$F"
+  CLAUDE_CODE_SESSION_ID=aaaaaaaa-0000-0000-0000-333333333333 _tc_acquire T1 --force >/dev/null 2>&1
+  [ "$(_tc_fm_get "$F" claimed_session)" = "33333333" ]
+}
+
+@test "release and release-others clear claimed_session, and add no empty key to a task that never had one" {
+  _cs_setup
+  CLAUDE_CODE_SESSION_ID=aaaaaaaa-0000-0000-0000-444444444444 _tc_acquire T1 >/dev/null
+  [ -n "$(_tc_fm_get "$F" claimed_session)" ]
+  run _tc_release_others
+  [ -z "$(_tc_fm_get "$F" claimed_session)" ]
+  CLAUDE_CODE_SESSION_ID=aaaaaaaa-0000-0000-0000-444444444444 _tc_acquire T1 >/dev/null
+  run _tc_release T1 Open
+  [ -z "$(_tc_fm_get "$F" claimed_session)" ]
+  _tc_release T1 Open >/dev/null
+  ! grep -q '^claimed_session' "$BATS_TEST_TMPDIR/dev/TODO/T1-a.md" || [ -z "$(_tc_fm_get "$F" claimed_session)" ]
+}
+
+@test "a task that never had a session key gains no empty claimed_session on release" {
+  _cs_setup
+  unset CLAUDE_CODE_SESSION_ID
+  _tc_acquire T1 >/dev/null
+  _tc_release T1 Open >/dev/null
+  ! grep -q '^claimed_session' "$F"
 }
