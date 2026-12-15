@@ -50,15 +50,15 @@ The mode is picked automatically: **AP on** while autopilot is on (working, back
 | AP off | `acme/widgets @ main* \| T<id> <task slug> \| WORKING (2) \| queue 44 = 30r 6w 3x \| you 09:05` (no AP cell, no ctx) |
 | AP on | `AP 2/6h 3 loops ✓2 merged \| last 24h: 8 merged ▲ / 26 loops · average 5.2/day \| queue 44 = 30r 6w 3x \| ctx 64% ▓▓▓▓▓▓░░░░ \| WORKING (2) \| you 09:05` (no repo or task); paused reads `AP ⏸ paused 2/6h ...` |
 
-With `ci` set, the band is two rows, CI alone on top (AP on, red CI shown; the mock is drawn with `[ ]` where the row is reverse video):
+With `ci` set, CI is alone on a row above the main row (AP on, red CI shown; the mock is drawn with `[ ]` where the row is reverse video):
 
 ```text
 [ CI (nightly.yml) ✗ failing 10-28 (2h ago)                                                    ]
  AP 2/6h 3 loops ✓2 merged │ last 24h: 8 merged ▲ / 26 loops · average 5.2/day │ queue 30/44 │ ctx 64% │ WORKING (2)
 ```
 
-- Row 2 order: AP, the max_dop cell (when the config is known), the 24h cell, then queue (so AP and queue always share a row), then nightly, then issues (when configured), then ctx, jobs, last input, version. Queue is never on the CI row.
-- No `ci` (or no answer yet): row 2 alone, exactly as before.
+- Main row order: AP, the max_dop cell (when the config is known), the 24h cell, then queue (so AP and queue always share a row), then nightly, then issues (when configured), then ctx, jobs, last input, version. Queue is never on the CI row.
+- No `ci` (or no answer yet): the main row and the rows under it, no CI row.
 
 | Width | Tier | AP | ctx |
 |---|---|---|---|
@@ -117,7 +117,7 @@ With `ci` set, the band is two rows, CI alone on top (AP on, red CI shown; the m
 
 ## CI cell
 
-- Layout: the CI cell is not part of the second row; it has its own TOP row, only when `ci` is configured and the helper has an answer (`fields` still switches it off with `ci`). No `ci`: the band stays one row.
+- Layout: the CI cell is not part of the main row; it has its own TOP row, only when `ci` is configured and the helper has an answer (`fields` still switches it off with `ci`). No `ci`: no CI row.
 - Colours (state, text, row look):
 
 | State | Text | Colour | Row highlight |
@@ -358,7 +358,7 @@ WEEK ▁▂▃▄▅▆▆▇███·········· │ ░░░░┃�
 
 ## `/hud details`
 
-Toggles the band between the one-row view and the **sectioned view** (this session only; a new session starts collapsed): one labeled row per section, details kept on the row, so a glance finds the group you want. There is no compact variant of the sectioned view; the one-row band is unchanged. **Details is a superset of the band**: every cell the one-row band can show (repo and branch, task, AP and its 24h cell and stalled state, ctx, jobs, queue, nightly, issues, CI, last input, version, rate, stale) has its full-form counterpart in a section; a test (`hud/pure.test.ts`, "details is a superset of the band") pins it, so a new `fields` entry cannot ship without one, and a second test ("every cell of the old details-on output is still present") pins the cell-by-cell inventory of the view this one replaced. It is the same band, so it refreshes live with it (the 15 s poll, each finished turn, `/cd`, and context and limit measurements) and adds no extra `git` or `gh` calls. It ignores `fields` and needs `band` on (otherwise `/hud details` says so).
+Toggles the band between the compact view and the **sectioned view** (this session only; a new session starts collapsed): one labeled row per section, details kept on the row, so a glance finds the group you want. There is no compact variant of the sectioned view; the one-row band is unchanged. **Details is a superset of the band**: every cell the one-row band can show (repo and branch, task, AP and its 24h cell and stalled state, ctx, jobs, queue, nightly, issues, CI, last input, version, rate, stale) has its full-form counterpart in a section; a test (`hud/pure.test.ts`, "details is a superset of the band") pins it, so a new `fields` entry cannot ship without one, and a second test ("every cell of the old details-on output is still present") pins the cell-by-cell inventory of the view this one replaced. It is the same band, so it refreshes live with it (the 15 s poll, each finished turn, `/cd`, and context and limit measurements) and adds no extra `git` or `gh` calls. It ignores `fields` and needs `band` on (otherwise `/hud details` says so).
 
 ```
 CI        widgets · ✓ passing (nightly, 2h ago) │ nightly +-++.-+ (last 7 days)
