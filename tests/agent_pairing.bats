@@ -991,6 +991,7 @@ install_outdated_agent() {
   grep -q 'No `--admin` or branch-protection bypass; wait for ALL required checks before merging' "$f"
   grep -q 'merge, push or release only where the user authorized it (quote that into the prompt)' "$f"
   grep -q 'use the exact attribution lines from the session' "$f"
+  grep -q 'never to add a retry or skip a test to get green' "$f"
   grep -q 'through the Skill tool, verbatim, to completion' "$f"
   grep -q '\*\*Task per job\*\*' "$f"
   grep -q 'never touch the user.s own clones, and trash the /tmp clone when done (never `rm`)' "$f"
