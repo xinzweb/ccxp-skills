@@ -6,6 +6,11 @@ Reordered by `/stage` (append to the end if missing) and `/top` (move to the
 front). It's a plain list — hand-editing the order is a fully valid way to
 reprioritize.
 
+- [T20261215-208108](T20261215-208108-registry-lint-deprecations.md): Registry lint for dev/DEPRECATIONS.md, plus removal wording in reader warnings
+- [T20261215-116210](T20261215-116210-migrate-status-checklist-and-nudge.md): /migrate status prints the owner checklist; nudge says upgrade steps due
+- [T20261215-215382](T20261215-215382-release-checklist-script.md): release-checklist.sh: due deprecations, units since the last tag, release notes block
+- [T20261215-201828](T20261215-201828-ccxp-gh-install-unit.md): Retrofit a declinable install unit for ccxp-gh (7.17.0)
+- [T20261215-425450](T20261215-425450-retro-ipm-deprecation-line.md): /retro and /ipm: overdue and waiting deprecation rows
 - [T20261215-241086](T20261215-241086-verify-ask-rules-under-bypass-and-p-mode.md): Verify native ask rules under bypassPermissions and in an unattended -p run
 - [T20261215-624512](T20261215-624512-migrate-gh-git-wrapper-call-sites-to-bare-gh-git.md): Migrate gh.sh / git.sh call sites to bare `gh` / `git`, delete the forwarders and bash shims
 - [T20261125-315142](T20261125-315142-migrate-synxdb-build-pipeline-blocks-to-depends-on.md): Migrate synxdb-build-pipeline from `blocks:` to `depends_on`
