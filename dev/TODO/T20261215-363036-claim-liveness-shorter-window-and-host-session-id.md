@@ -1,10 +1,13 @@
 ---
-status: Open
+status: Design
 estimation: 1
 source: Owner request made in the work profile (session synxdb-team, decision d248), relayed by bus note, 2026-12-15
 related: T20261019-187676
 type: feature
 description: Claim liveness - shorter stale window, taker's own PRs not activity, encoded hostname and session id suffix in claimed_by, leftover worktrees
+claimed_by: cc1-9f320372:22c12903de2dc8f6
+claimed_role: interactive
+scheduled: 2026-12-14
 ---
 
 # T20261215-363036: Claim liveness: shorter stale window, hostname and session suffix in claimed_by
