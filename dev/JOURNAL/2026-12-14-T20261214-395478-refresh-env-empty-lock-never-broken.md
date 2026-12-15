@@ -1,13 +1,13 @@
 ---
-status: In Progress
+status: Done
 scheduled: 2026-12-14
 estimation: 1
 type: bug
 source: T20261214-246580 (review of PR 455, a defect that predates it)
 related: [T20261214-246580]
 description: a refresh-env killed during the lock mkdir leaves a lock with no pid file that is never broken
-claimed_by: cc1-9f320372:f4af0b02fba1849b
-claimed_role: interactive
+claimed_by:
+claimed_role:
 ---
 
 # T20261214-395478: refresh-env can leave a lock that is never broken
@@ -85,3 +85,21 @@ Alternatives considered:
 - [x] A lock left with no pid no longer blocks later runs: test "refresh-env breaks an old lock that a TERM during mkdir left with no pid".
 - [x] A lock another run is just creating is not broken: test "refresh-env leaves a young lock with no pid alone".
 - [x] One holder per lock directory: test "refresh-env does not overwrite the pid another run wrote".
+
+## Closed (2026-12-14)
+
+- Shipped in PR #459 (`a4d6adcf`, `24e9939c`, `47d16518`); claim PR #457, design PR #458.
+- Met: a lock left with no pid is broken once over a minute old, and writing the pid is part of taking the lock.
+  - Five of the new tests failed on the old script; on `main` after the merge all 77 tests in `tests/1password_env_setup.bats` pass on macOS, and CI was green on the four bats shards (Linux).
+- Added by the review of PR 459: a test that a fresh empty `pid` file in an old lock is kept.
+- A run within the minute after such a kill still exits 75.
+- An installed `<repo>/refresh-env` copy keeps the old code until the setup skill is re-run there.
+- Quality regression (file_loc,design_score): the script grew by the second lock branch and its comments; the design score (92, threshold 70) is compared with the previous task's doc, not an earlier one of this task.
+- Follow-up: T20261214-339983 (two waiters can both break a dead holder's lock; predates this task).
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): yes — Phase 3.0, code-class
+- Verification (`ccxp-skills:verification-before-completion`): yes — Phase 3.6 and 7.0
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no — the cause was clear from the code and reproduced directly
+- Receiving code review (`superpowers:receiving-code-review`): no — the review findings were checked against the code and fixed, none pushed back
