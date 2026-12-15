@@ -630,9 +630,10 @@ function repos-anchor-name() {
   printf '%s' "${s:-repo}"
 }
 
-# repos-bus-profile <profile dir or -> — the profile half of the bus address a ccx session of that profile gets: its bus
-# config "name", else the folder name (_bus/bus.sh bus_name; this session's CCXP_BUS_NAME is ignored), else the literal
-# "<profile>". Exit 1 and no output when that profile turned the bus off ("auto": false).
+# repos-bus-profile <profile dir or -> — the profile half of the bus address a ccx session of that profile gets, by the
+# rules of _bus/bus.sh (this session's CCXP_BUS_NAME is ignored): its config "name", else the name self-registration would
+# take (bus_auto_name). The literal "<profile>" when the folder is unknown. Exit 1 and no output when that profile gives no
+# address: bus turned off ("auto": false), no bus-safe name, or a folder name another profile already uses.
 function repos-bus-profile() {
   local dir="${1:-}" here n="" rc=0
   here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -643,7 +644,7 @@ function repos-bus-profile() {
       unset CCXP_BUS_NAME
       CCXP_PROFILE_DIR="$dir"
       [ "$(bus_cfg_auto)" != false ] || exit 3
-      bus_name
+      if [ -f "$(bus_cfg)" ]; then bus_name || exit 3; else name="$(bus_auto_name)" || exit 3; printf '%s' "$name"; fi
     )" || rc=$?
     [ "$rc" -ne 3 ] || return 1
   fi

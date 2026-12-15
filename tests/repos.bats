@@ -466,6 +466,9 @@ gate_setup() {
   mkrepo "$ROOT/Other Repo.With_Odd Chars-and-a-very-long-folder-name-over-32"
   bash "$REPOS" scan "$ROOT" >/dev/null
   cd "$ROOT/here"
+  # the bus clause reads other profiles' bus configs and the registry: keep the developer's own out
+  export HOME="$BATS_TEST_TMPDIR/home" CCXP_BUS_ROOT="$BATS_TEST_TMPDIR/busroot"
+  unset CCXP_BUS_NAME CCXP_BUS_PROFILE_DIRS
 }
 
 @test "soft switch matrix: only profile same + account same switches" {
@@ -527,23 +530,40 @@ profile_stub() {
   [[ "$output" == *"reachable on the bus as labbench/plainrepo;"* ]]
 }
 
-@test "refusal bus address says <profile> when the target profile is not known or has no bus-safe name" {
+@test "refusal bus address says <profile> when the target profile is not known" {
   gate_setup
   CCXP_REPO_PROFILE_SH="$(gate_stub p unknown)" CCXP_REPO_ACCOUNT_SH="$(gate_stub a same)" run bash "$REPOS" switch Other
   [ "$status" -eq 7 ]
   [[ "$output" == *"reachable on the bus as <profile>/other-repo-with-odd-chars-and-a-;"* ]]
-  CCXP_REPO_PROFILE_SH="$(profile_stub other "$ROOT/me@example.com")" CCXP_REPO_ACCOUNT_SH="$(gate_stub a same)" run bash "$REPOS" switch Other
-  [[ "$output" == *"reachable on the bus as <profile>/other-repo-with-odd-chars-and-a-;"* ]]
+}
+
+# no_bus_clause <profile dir>: the refusal for a target in that profile promises no bus address
+no_bus_clause() {
+  CCXP_REPO_PROFILE_SH="$(profile_stub other "$1")" CCXP_REPO_ACCOUNT_SH="$(gate_stub a same)" run bash "$REPOS" switch Other
+  [ "$status" -eq 7 ] && [[ "$output" != *"on the bus"* ]] && [[ "$output" == *"gh account: same); open it yourself: cd "* ]]
+}
+
+@test "refusal leaves the bus clause out when the target profile gives no bus name" {
+  gate_setup
+  no_bus_clause "$ROOT/me@example.com"
+  [[ "$output" != *"@example.com/"* ]]
+  mkdir -p "$ROOT/.claude-bad/ccxp-bus"
+  printf '{"name":"Not A Name"}' >"$ROOT/.claude-bad/ccxp-bus/config.json"
+  no_bus_clause "$ROOT/.claude-bad"
+}
+
+@test "refusal leaves the bus clause out when another profile already uses the target's folder name" {
+  gate_setup
+  mkdir -p "$ROOT/.claude-lab/ccxp-bus"
+  printf '{"name":"work"}' >"$ROOT/.claude-lab/ccxp-bus/config.json"
+  no_bus_clause "$ROOT/.claude-work"
 }
 
 @test "refusal leaves the bus clause out when the target profile turned the bus off" {
   gate_setup
   mkdir -p "$ROOT/.claude-off/ccxp-bus"
   printf '{"name":"off","auto":false}' >"$ROOT/.claude-off/ccxp-bus/config.json"
-  CCXP_REPO_PROFILE_SH="$(profile_stub other "$ROOT/.claude-off")" CCXP_REPO_ACCOUNT_SH="$(gate_stub a same)" run bash "$REPOS" switch Other
-  [ "$status" -eq 7 ]
-  [[ "$output" != *"on the bus"* ]]
-  [[ "$output" == *"gh account: same); open it yourself: cd "* ]]
+  no_bus_clause "$ROOT/.claude-off"
 }
 
 @test "refusal writes nothing: neither the pointer nor the session active_repo" {
