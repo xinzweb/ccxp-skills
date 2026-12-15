@@ -2,7 +2,6 @@
 status: Open
 estimation: 1
 source: this conversation, 2026-10-12 (customer-support skill plan, phase 2 of 4)
-depends_on: [T20261012-109735]
 ---
 
 # T20261012-949870: support skill P2: status reporter engine in dry-run (cadence, renderer, marker, tick)
