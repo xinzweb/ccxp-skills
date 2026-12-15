@@ -24,7 +24,7 @@
 #   scheduled<TAB><id><TAB><old><TAB><new><TAB>set|same
 #   missing<TAB><id>            (no dev/TODO file; nothing is written; exit 3)
 #   nofrontmatter<TAB><id>      (task file does not start with ---; nothing is written; exit 3)
-# Exit: 0 ok, 2 usage, 3 missing task file, 4 committed file already there.
+# Exit: 0 ok, 2 usage, 3 missing or frontmatter-less task file or no owner/repo in origin, 4 committed file already there.
 set -euo pipefail
 
 _IPM_WEEKLY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -66,13 +66,13 @@ function _ipm_weekly_task_cell() {
 function _ipm_weekly_or_dash() { if [ -n "$1" ]; then _ipm_weekly_cell "$1"; else printf '—'; fi; }
 
 # Print the committed-table rows in queue.md order (stable; unlisted tasks last).
-# $1 queue file, then one task id per line on stdin; a queue entry reads `[T<id>](...)`.
+# $1 queue file, then one task id per line on stdin; a queue entry reads `- [T<id>](...)`.
 function _ipm_weekly_order() {
   local queue="$1" id pos n=0
   while IFS= read -r id; do
     n=$((n + 1))
     pos=""
-    [ -f "$queue" ] && pos="$(grep -n -m1 -F -- "[$id](" "$queue" | cut -d: -f1 || true)"
+    [ -f "$queue" ] && pos="$(grep -n -m1 -E -- "^[-*][[:space:]]+\\[$id\\]\\(" "$queue" | cut -d: -f1 || true)"
     printf '%s\t%s\t%s\n' "${pos:-999999}" "$n" "$id"
   done | sort -n -k1,1 -k2,2 | cut -f3-
 }
@@ -229,7 +229,7 @@ function _ipm_weekly_render() {
   title="# Weekly Focus: $scheduled (Mon) → $friday (Fri)"
   if [ "$had_stub" -eq 1 ]; then
     line="$(grep -m1 '^# ' "$out" || true)"; [ -z "$line" ] || title="$line"
-    rest="$(grep -v -iE "$_IPM_WEEKLY_MARKER" "$out" | sed '1{/^# /d;}' | cat -s | sed '/./,$!d')"
+    rest="$(grep -v -iE "$_IPM_WEEKLY_MARKER" "$out" | sed '1{/^# /d;}' | cat -s | sed '/./,$!d' || true)"
   fi
   hdr="$(printf '**Scheduled**: %s' "$scheduled")"
   [ -z "$duration" ] || hdr+=$'\n'"**IPM duration**: $duration"
