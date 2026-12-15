@@ -109,4 +109,3 @@ reprioritize.
 - [T20261213-381954](T20261213-381954-ccx-self-registers-each-new-session-on-the-bus.md): ccx self-registers each new session on the bus
 - [T20261214-795038](T20261214-795038-hud-usage-strip-pace-bar.md): HUD usage indicator: 5-hour used-level strip, %left bar with pace tick, reset time
 - [T20261214-375954](T20261214-375954-address-pr-trusted-authors-and-stale-claimant.md): /address-pr trusted authors and a narrow stale-claimant exception
-- [T20261214-821921](T20261214-821921-hud-weekly-usage-strip-own-lines.md): HUD: weekly usage strip, usage on its own lines, drop the "history since" note
