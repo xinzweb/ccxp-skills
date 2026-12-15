@@ -110,7 +110,7 @@ bash <skills-root>/ccxp/scripts/reclaim-sweep-pr.sh
 
 - No-op (prints nothing, exits 0) when `CCXP_PEER_MODE=0` or when the read-only detect pass finds nothing to reclaim — nothing branched, nothing committed.
 - Otherwise it branches off main, applies the sweep, runs the doc-lint guard, commits, pushes, opens a PR, and returns to main (never leaves the cron working tree on a branch), printing the reclaimed-lines summary and the PR URL on stdout.
-- Then `/address-pr` the new PR (pure status-change → auto-merge tier) and MCP-Slack each reclaimed line to the standup channel — a reclaimed task may have had real WIP, so a reclaim is never silent.
+- Then `/address-pr` the new PR (pure status-change → auto-merge tier) and post each reclaimed line to the standup channel (MCP `slack_send_message`; in a cron tick `bash <skills-root>/_slack/webapi.sh post <standup-id> <text>`, `standup-id` from `ritual-job.sh channel standup-id`) — a reclaimed task may have had real WIP, so a reclaim is never silent.
 
 - Detect-on-`main` → branch-only-if-work keeps the cron working tree clean.
 - The reclaim decision reuses the unit-tested `task_claim.sh reclaimable` primitive: a claim is freed only when status is `In Progress`/`Review`, `claimed_by` is session-shaped (either the current `cc1-` form or the legacy `<sid>@<machine>` form — a non-session value like a bare human name is never auto-reclaimable), there is no caller-observed in-progress GH Actions run on the claim's open PR branch, AND **both** activity signals exceed `TASK_CLAIM_STALE_DAYS` (default 2) — the last commit mentioning it on `main` (the relevant signal for a no-PR task) **and** the open PR's last activity (`updatedAt`: push/comment/review — the relevant signal for an open-PR task).
@@ -130,7 +130,7 @@ bash <skills-root>/_session/claim_gap.sh
 - `In Progress` is different: a task mid-implementation with no claimant means someone flipped status without acquiring the lock, which IS a real coordination gap.
 
 - No-op (prints nothing) when every `In Progress` task is properly claimed, **or when the flagged list is unchanged since the last call** (dedup — the script now remembers the last-posted list's hash in a durable per-user, per-repo file under `~/.claude/state/claim-gap/`, shared by every clone of the repo, and stays silent on a repeat).
-- Otherwise, log each `unclaimed <task-id> …` line and Slack the summary to the standup channel — same "never silent" principle as the reclaim sweep, since a genuinely new (or changed) gap is exactly the kind of coordination issue a peer session could step into.
+- Otherwise, log each `unclaimed <task-id> …` line and Slack the summary to the standup channel (MCP `slack_send_message`, or in cron `bash <skills-root>/_slack/webapi.sh post <standup-id> <text>`) — same "never silent" principle as the reclaim sweep, since a genuinely new (or changed) gap is exactly the kind of coordination issue a peer session could step into.
 - See `_session/claim_gap.sh` + `tests/claim_gap.bats`.
 
 ### Phase 1: Daily standup
@@ -461,7 +461,7 @@ miss streak on the daily standup, 2026-07-30 through 2026-08-05. Don't let a fai
 
 - **Scope note.** This fallback is wired only into this phase and `/ipm` step 6 (Weekly Focus) — the two sends across this file and `/ipm` that fire unconditionally on their cadence (daily / weekly).
 - The other `slack_send_message` call sites (Phase 0.5's reclaim-sweep and claim-gap summaries in this file, `/ipm` step 5b's ROADMAP-failure escalation) are conditional — they post only when something's already been found — so an occasional miss there is lower-stakes than losing a guaranteed daily/weekly notification.
-- Extending the same pattern to those sites is a reasonable follow-up, not done here to keep this change scoped to the tracked failure.
+- They take the bot-token form (`_slack/webapi.sh post`) in a cron tick instead of a webhook: a conditional post has no standing need for the webhook's no-token path, and without `SLACK_BOT_TOKEN` it skips with a one-line note.
 
 #### 1.4a Same-tick completion check (every tick that posts or journals)
 
@@ -647,4 +647,4 @@ CRON_TZ=America/Chicago
 - **Cron does rituals, not engineering.** In cron mode the loop's job is standup + nightly health/reclaim housekeeping + the Friday retro — never the (opt-in) Monday IPM, never the pre-IPM design pass, and never Phase 3. Focused implementation work happens in interactive pairing sessions, where a human's judgment on business priority and design readiness is available.
 - **Retro is honest.** See the `/retro` skill notes — the retro exists to improve the process, not to report status.
 - **Read guidelines first.** Always read `dev/guidelines.md` before making changes — this rule cascades from `/drive`.
-- **Escalation protocol.** Inherited from `/drive` — all Slack escalations go to the standup channel via MCP `slack_send_message`.
+- **Escalation protocol.** Inherited from `/drive` — all Slack escalations go to the standup channel via MCP `slack_send_message`, or `_slack/webapi.sh post` in a cron tick (see `/drive`'s Slack Escalation Protocol).

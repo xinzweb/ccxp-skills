@@ -612,7 +612,7 @@ This call is best-effort, idempotent, and never blocks subsequent steps. If `/ad
 - Escalate-and-WAIT is reserved for: (a) genuinely can't determine *what* to do or *how* to do it correctly, (b) design forks with real trade-offs the maintainer owns, (c) irreversible / outward-facing actions, (d) missing credentials/access. Everything else is decide-and-report.
 - An escalation may still be *sent* for visibility on a decision made — but then continue working; don't park the task. (Context: 2026-06-06 — sessions were draining to `no_actionable_items` while decidable questions sat in Slack threads.)
 
-When escalating to the user via Slack, use the MCP `slack_send_message` tool (not the `/slack` webhook) so that replies can be tracked.
+When escalating to the user via Slack, post with a call that returns the message `ts` (not the `/slack` webhook, which returns none) so that replies can be tracked: the MCP `slack_send_message` tool when present, else (a cron or headless session, which has no MCP) the bot-token helper `_slack/webapi.sh`.
 
 ### Sending
 
@@ -622,7 +622,12 @@ When escalating to the user via Slack, use the MCP `slack_send_message` tool (no
 - The triggering condition still governs whether `/drive` stops or continues (see Escalation Rules below); only the Slack transport degrades, an escalation mechanism is not something that gets skipped with a one-line note the way a read-only search does.
 
 1. Use the `$DRIVE_ESCALATION_CHANNEL_ID` channel
-2. Send via `slack_send_message` with `channel_id: "$DRIVE_ESCALATION_CHANNEL_ID"` and the message text
+2. Send via `slack_send_message` with `channel_id: "$DRIVE_ESCALATION_CHANNEL_ID"` and the message text. With no Slack MCP, use the token form (needs `SLACK_BOT_TOKEN`; without it the helper fails closed, so treat that as the unset-channel case above and record the escalation in the task file):
+
+   ```bash
+   TS=$(bash <skills-root>/_slack/webapi.sh post "$DRIVE_ESCALATION_CHANNEL_ID" "<message text>" | jq -r '.ts')   # use as <message_ts> in step 3
+   ```
+
 3. Save the thread reference: `bash <skills-root>/_threads/threads.sh add <key> --channel "$DRIVE_ESCALATION_CHANNEL_ID" --ts <message_ts> --type <type> --summary "<summary>"` (`<key>` = task id, or `<id>-pr<N>` for a PR thread). It creates the state file and directory if missing, writes atomically, and replaces any earlier entry for the same key, so a previous unresolved escalation is superseded by the re-send. A malformed state file exits 4 and is left untouched; never edit `.claude/state/drive-threads.json` by hand.
 
 ### Checking replies
