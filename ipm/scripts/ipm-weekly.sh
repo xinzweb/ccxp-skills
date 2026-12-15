@@ -65,15 +65,34 @@ function _ipm_weekly_task_cell() {
 function _ipm_weekly_or_dash() { if [ -n "$1" ]; then _ipm_weekly_cell "$1"; else printf '—'; fi; }
 
 # Print the committed-table rows in queue.md order (stable; unlisted tasks last).
-# $1 queue file, then "id<TAB>why<TAB>file" lines on stdin.
+# $1 queue file, then one task id per line on stdin; a queue entry reads `[T<id>](...)`.
 function _ipm_weekly_order() {
-  local queue="$1" line id pos n=0
-  while IFS= read -r line; do
-    id="${line%%$'\t'*}"; n=$((n + 1))
+  local queue="$1" id pos n=0
+  while IFS= read -r id; do
+    n=$((n + 1))
     pos=""
-    [ -f "$queue" ] && pos="$(grep -n -m1 -- "$id" "$queue" | cut -d: -f1 || true)"
-    printf '%s\t%s\t%s\n' "${pos:-999999}" "$n" "$line"
+    [ -f "$queue" ] && pos="$(grep -n -m1 -F -- "[$id]" "$queue" | cut -d: -f1 || true)"
+    printf '%s\t%s\t%s\n' "${pos:-999999}" "$n" "$id"
   done | sort -n -k1,1 -k2,2 | cut -f3-
+}
+
+# The `/task stage` stub marker line, as _ipm/current.sh reads it but anchored to the header line.
+_IPM_WEEKLY_MARKER='^\*\*Status\*\*:.*Pre-IPM staging'
+
+# Exit 2 on a repeated --commit or --cut id, or one id both committed and cut.
+function _ipm_weekly_check_ids() {
+  local id other
+  local -A seen=()
+  for id in ${cids[@]+"${cids[@]}"}; do
+    [ -z "${seen[$id]:-}" ] || { echo "ipm-weekly: $id is committed twice" >&2; return 2; }
+    seen[$id]=c
+  done
+  for id in ${xids[@]+"${xids[@]}"}; do
+    other="${seen[$id]:-}"
+    [ "$other" != c ] || { echo "ipm-weekly: $id is both committed and cut" >&2; return 2; }
+    [ "$other" != x ] || { echo "ipm-weekly: $id is cut twice" >&2; return 2; }
+    seen[$id]=x
+  done
 }
 
 function ipm-weekly() {
@@ -121,6 +140,8 @@ function _ipm_weekly_render() {
     [[ "$prev" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { echo "ipm-weekly: --candidate needs --prev-ipm YYYY-MM-DD" >&2; return 2; }
   fi
 
+  _ipm_weekly_check_ids || return 2
+
   # Resolve every task file before writing anything.
   local i id tf missing=0
   local -A files=()
@@ -135,7 +156,7 @@ function _ipm_weekly_render() {
   friday="$(_ipm_cut_add_days "$scheduled" 4)"
   out="$journal/${scheduled}-ipm-weekly.md"
   if [ -e "$out" ]; then
-    if grep -qi 'Status.*Pre-IPM staging' "$out"; then state=revised; had_stub=1
+    if grep -qiE "$_IPM_WEEKLY_MARKER" "$out"; then state=revised; had_stub=1
     elif [ "$replace" -eq 1 ]; then state=replaced
     else echo "ipm-weekly: $out is already committed (use --replace to rewrite it)" >&2; return 4
     fi
@@ -144,9 +165,10 @@ function _ipm_weekly_render() {
   local body committed="" row=0 line cid why st est dl
   body="$(mktemp)"
   if [ "${#cids[@]}" -gt 0 ]; then
-    for i in "${!cids[@]}"; do printf '%s\t%s\t%s\n' "${cids[$i]}" "${cwhy[$i]}" "${files[${cids[$i]}]}"; done > "$body.in"
-    while IFS=$'\t' read -r cid why tf; do
-      row=$((row + 1))
+    local -A whys=()
+    for i in "${!cids[@]}"; do whys[${cids[$i]}]="${cwhy[$i]}"; printf '%s\n' "${cids[$i]}"; done > "$body.in"
+    while IFS= read -r cid; do
+      row=$((row + 1)); tf="${files[$cid]}"; why="${whys[$cid]}"
       st="$(_ipm_cut_fm "$tf" status)"; est="$(_ipm_cut_fm "$tf" estimation)"; dl="$(_ipm_cut_fm "$tf" deadline)"
       committed+="$(printf '| %d | %s | %s | %s | %s | %s |' "$row" "$(_ipm_weekly_task_cell "$cid" "$tf")" \
         "$(_ipm_weekly_or_dash "$st")" "$(_ipm_weekly_or_dash "$est")" "$(_ipm_weekly_or_dash "$dl")" "$(_ipm_weekly_or_dash "$why")")"$'\n'
@@ -194,7 +216,7 @@ function _ipm_weekly_render() {
   title="# Weekly Focus: $scheduled (Mon) → $friday (Fri)"
   if [ "$had_stub" -eq 1 ]; then
     line="$(grep -m1 '^# ' "$out" || true)"; [ -z "$line" ] || title="$line"
-    rest="$(grep -v -i 'Status.*Pre-IPM staging' "$out" | sed '1{/^# /d;}' | cat -s | sed '/./,$!d')"
+    rest="$(grep -v -iE "$_IPM_WEEKLY_MARKER" "$out" | sed '1{/^# /d;}' | cat -s | sed '/./,$!d')"
   fi
   hdr="$(printf '**Scheduled**: %s' "$scheduled")"
   [ -z "$duration" ] || hdr+=$'\n'"**IPM duration**: $duration"

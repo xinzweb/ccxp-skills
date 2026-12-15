@@ -49,7 +49,7 @@ claimed_role: interactive
 
 ## Test plan
 
-- [x] Unit: 14 new `weekly:` cases in `tests/ipm.bats` (Monday, cold render and order, real-format parity, pipe escaping, alias-host and https/ssh remotes, stub revision, refuse and `--replace`, always-overwrite stamping, cuts untouched, candidates and notes, missing task, usage).
+- [x] Unit: 18 new `weekly:` cases in `tests/ipm.bats` (Monday, cold render and order, real-format parity, pipe escaping, alias-host and https/ssh remotes, stub revision, refuse and `--replace`, always-overwrite stamping, cuts untouched, candidates and notes, missing task, usage, empty or tab why, duplicate ids, marker only on the header line, queue entry order).
 - [x] Regression: `bats tests/ipm.bats tests/ipm_current.bats tests/ipm_cron_eligibility.bats tests/skill_script_contract.bats tests/stamp_scheduled.bats`.
 - [x] Gates: `skill_score.py --check` and `--coverage --coverage-check` stay green.
 
