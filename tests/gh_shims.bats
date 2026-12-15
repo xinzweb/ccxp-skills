@@ -110,6 +110,19 @@ STUB
   [ "$output" = "REAL gh auth status" ]
 }
 
+# A test that exports REAL_GIT for its fake git ran that fake forever when the shim reused the name (T20261214-184374).
+@test "git shim: a caller's exported REAL_GIT reaches the real git unchanged" {
+  printf '#!/usr/bin/env bash\necho "REAL_GIT=${REAL_GIT:-}"\n' > "$STUBS/git"
+  REAL_GIT=/caller/git run git status
+  [ "$output" = "REAL_GIT=/caller/git" ]
+}
+
+@test "gh shim: a caller's exported REAL_GH reaches the real gh unchanged" {
+  printf '#!/usr/bin/env bash\necho "REAL_GH=${REAL_GH:-}"\n' > "$STUBS/gh"
+  REAL_GH=/caller/gh run gh auth status
+  [ "$output" = "REAL_GH=/caller/gh" ]
+}
+
 @test "install.sh renders both shims for this checkout into a temp dir" {
   run bash "$REPO_ROOT/_gh/shims/install.sh" "$BATS_TEST_TMPDIR/rendered"
   [ "$status" -eq 0 ]

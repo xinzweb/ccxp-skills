@@ -35,11 +35,13 @@ _clean_path() {
 }
 export PATH="$(_clean_path)"
 
-REAL_GIT="$(command -v git)" || { echo "git shim: no real git found on PATH" >&2; exit 127; }
+# Lower-case on purpose: assigning a name the caller already exports would change what the child sees. A test
+# exports REAL_GIT for its fake git, which then ran itself forever (T20261214-184374).
+_real_git="$(command -v git)" || { echo "git shim: no real git found on PATH" >&2; exit 127; }
 
 case "$PWD" in
   "$HOME"/workspace|"$HOME"/workspace/*) ;;
-  *) exec "$REAL_GIT" "$@" ;;
+  *) exec "$_real_git" "$@" ;;
 esac
 
 CCXP_GIT="@CCXP_GIT@"
@@ -79,7 +81,7 @@ _find_subcommand "$@"
 case "$_sub" in
   push|pull|fetch|ls-remote)
     if [[ -f "$CCXP_GIT" ]]; then
-      origin="$("$REAL_GIT" ${_pre[@]+"${_pre[@]}"} remote get-url origin 2>/dev/null || true)"
+      origin="$("$_real_git" ${_pre[@]+"${_pre[@]}"} remote get-url origin 2>/dev/null || true)"
       if _origin_is_github "$origin"; then
         exec bash "$CCXP_GIT" "$@"
       fi
@@ -87,4 +89,4 @@ case "$_sub" in
     ;;
 esac
 
-exec "$REAL_GIT" "$@"
+exec "$_real_git" "$@"
