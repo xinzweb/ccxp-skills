@@ -6,7 +6,7 @@ Reordered by `/stage` (append to the end if missing) and `/top` (move to the
 front). It's a plain list — hand-editing the order is a fully valid way to
 reprioritize.
 
-- [T20261214-387988](T20261214-387988-bats-ledger-tests-write-into-the-real-profile.md): bats ledger tests write into the real profile
+- [T20261214-184374](T20261214-184374-bats-git-tests-hang-under-installed-path-shims.md): gh and git bats files hang under the installed PATH shims
 - [T20261212-134335](T20261212-134335-task-router-1-core-and-deprecation-helper.md): task router 1/7: router core, deprecation helper, new/migrate/track verbs
 - [T20261212-235218](T20261212-235218-per-session-isolation-1-resolver-and-slots.md): per-session isolation 1/7: resolver and slots
 - [T20261211-599533](T20261211-599533-session-registry.md): Session registry: _session/session.sh and hook entries
