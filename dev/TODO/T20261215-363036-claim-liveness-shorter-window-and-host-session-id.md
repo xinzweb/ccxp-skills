@@ -56,19 +56,22 @@ scheduled: 2026-12-14
   - `claimed_by` itself is unchanged: `_tc_decide` stays exact-match, the `cc1-` shape regex stays a one-way door.
 - **S4, `_tc_host_state <claimed_by> <claimed_session>`** (impure; the decision stays pure):
   - not a current-shape id, or a machine id that is not this profile's: `unknown`;
-  - no cache row for the id: `unknown`; a row whose clone path is missing and whose parent directory exists (so not an unmounted volume): `gone` (case 1). The id hashes the clone path, so a moved clone has a new identity and its old claim is orphaned by construction;
+  - no cache row for the id: `unknown`; a row whose clone path is missing and whose parent directory exists and is not empty (an unmounted volume leaves an empty mount point): `gone` (case 1). The id hashes the clone path, so a moved clone has a new identity and its old claim is orphaned by construction;
   - session suffix empty or the registry unreadable: `unknown`;
   - a registry record whose `sessionId` ends with the suffix and whose pid is alive, or any live record whose `cwd` is inside the cached clone path (a session whose id rotated, for example after `/clear`): `alive`; none of them: `dead` (case 2);
   - the registry is trusted only when it holds a record for the calling session itself (matched by `CLAUDE_CODE_SESSION_ID`); an unreadable or empty directory, a malformed record, or a caller with no record of its own gives `unknown`, never `dead`;
+  - `dead` applies to `claimed_role: interactive` claims only: only an interactive session is verified to write a registry record (the one record on this box is `kind interactive`, entrypoint `cli`); a `ccxp` (headless) holder reads `unknown` unless its clone is gone, until implementation verifies that headless sessions register;
+  - any error while reading or parsing the registry or the cache (a missing tool, bad JSON) gives `unknown`;
   - a profile that adopted the legacy machine id shares it with another profile; such a claim has no cache row here unless this profile wrote it, so it reads `unknown`;
   - overrides for tests: `TASK_CLAIM_SESSIONS_DIR`.
-- **S5, the decision**: `_tc_reclaim_decide` gets `host_state` as argument 7 and the three alternative windows as arguments 8 to 10 (dead, alive; empty means the base window). `unknown` uses the 12-hour window, `alive` 48, `dead` 1, `gone` none. The existing pre-checks (status, shape, live CI run) run first, so a live CI run on a PR that is not the taker's still wins.
+- **S5, the decision**: `_tc_reclaim_decide` gets `host_state` as argument 7 and the two alternative windows as arguments 8 and 9 (dead, alive; empty means the base window). `T20261019-187676` also names an argument 7 (`lock_state`); this one is the shared seam, and the lock's states map onto `host_state` values when it lands. `unknown` uses the 12-hour window, `alive` 48, `dead` 1, `gone` none. The existing pre-checks (status, shape, live CI run) run first, so a live CI run on a PR that is not the taker's still wins.
 - **Alternatives rejected**:
   - **Put the session suffix inside `claimed_by`**: breaks `_tc_decide` equality (a resumed or restarted session would read its own claim as foreign) and every anchored shape regex; the failure mode is the one-way-door stranding noted at `task_claim.sh:345-356`.
   - **Exclude every PR by the same GitHub login**: one account is shared by all sessions of an owner, so a live holder's PR would stop counting as activity and a live claim would be stolen.
   - **A pid or boot-id clone lock here**: that is `T20261019-187676`; two lock mechanisms is what the task forbids.
   - **A published hostname**: the PII rule of `T20260911-698434`.
 - **Interpretations chosen** (owner can overrule):
+  - `dead` means the session process is gone, not that the work is abandoned: a holder who quits and comes back after more than an hour of no commit and no PR may find the task taken (it then reads `claimed:<by>`);
   - "taker's own PRs" means the claim branch and the calling worktree's branch, not all PRs of the taker;
   - a live same-host session keeps the old 2 days, and a claim from another profile is `unknown` (12 hours), because each profile has its own machine id and registry;
   - the default for unknown liveness is 12 hours, short of the old 2 days as the owner asked; an overnight idle holder of another profile can lose a task with no commit and no PR.
