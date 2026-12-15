@@ -225,6 +225,8 @@ export function parseHelper(stdout: string): HelperData | null {
     const state = str((c as Record<string, unknown>).state)
     if (CI_STATES.includes(state as CiState)) {
       ci = { state: state as CiState, at: num((c as Record<string, unknown>).at) }
+      const repo = str((c as Record<string, unknown>).repo)
+      if (/^[A-Za-z0-9_.-]{1,100}$/.test(repo)) ci.repo = repo
       // Untrusted: only an exact GitHub run address of a failing run is kept.
       const u = str((c as Record<string, unknown>).url)
       if (state === 'failing' && /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/actions\/runs\/\d+$/.test(u)) ci.url = u
@@ -820,6 +822,26 @@ function ciRowVariants(ci: Ci, workflow: string, nowMs: number): Variants {
     return red ? segs.map(x => ({ ...x, alert: true, bold: true, dim: false })) : segs
   }
   return [mk(true, true, true, true, true, true), mk(false, true, true, true, true, true), mk(false, false, true, true, true, true), mk(false, false, false, true), mk(false, false, false, false)]
+}
+
+/**
+ * The `/hud details` form of the CI cell, under the `CI` label: `pointer · ✓ passing (tests, 2h ago)`. It names the repository
+ * it reports (CI stays with the session's clone, which `/repo switch` can leave behind the CLONE row), then the state, the ETA
+ * while running, the workflow (without `.yml`) with the age, and on red the run's address. A red cell is all highlighted.
+ */
+function ciDetailSegs(ci: Ci, workflow: string, nowMs: number): Seg[] {
+  const look = CI_LOOK[ci.state]
+  const red = isCiRed(ci)
+  const eta = ciEta(ci, nowMs)
+  const about = [truncate(workflow.replace(/\.ya?ml$/, ''), 30), ...(ci.at > 0 ? [formatAge(ci.at, nowMs)] : [])].join(', ')
+  const segs: Seg[] = [
+    ...(ci.repo ? [{ text: ci.repo }, { text: ' · ', dim: true }] : []),
+    { text: `${look.glyph} ${look.word}`, color: look.color, marker: true },
+    ...(eta ? [{ text: ` ${eta}`, color: look.color }] : []),
+    { text: ` (${about})`, dim: true },
+    ...(red && ci.url ? [{ text: ` ${ci.url.replace(/^https:\/\//, '')}` }] : []),
+  ]
+  return red ? segs.map(x => ({ ...x, alert: true, bold: true, dim: false })) : segs
 }
 
 /**
@@ -1602,20 +1624,21 @@ function isApJob(j: { flags?: string }): boolean {
 
 /**
  * `/hud details`: the band expanded into labeled SECTIONS, one row each (a long row wraps onto an indented line, nothing is
- * truncated or abbreviated; the one-row band keeps the short forms). A section with nothing to say is left out. The top half is
- * what is happening now, the bottom half the backlog (owner's order, T20261214-821921). Order:
- *   CLONE    repo, branch, dirty mark, claimed task (and `stale`)
- *   SESSION  context left, the bus (name, counts, unread), last prompt (stamp and age); then the DAY and WEEK usage lines on own rows
- *   CI       the CI cell without its own `CI ` word (first; a red CI is drawn highlighted), nightly: 7-day strip and the last 30 days' counts
+ * truncated or abbreviated; the one-row band keeps the short forms). A section with nothing to say is left out. Three groups with
+ * dim labelled dividers across the width (owner's order, T20261214-821921); a divider is drawn only when its group has a row:
+ *   CI       repository, state, workflow and age (a red CI is drawn highlighted), nightly: 7-day strip and the last 30 days' counts
  *   RCA      one row per Slack failure alert of the last 7 days: run id, workflow, state, age (red when unhandled past the grace)
  *   SUPPORT  the customer-issue stats (opt-in), then the support trend
+ *   ──── session ────
+ *   SESSION  context left, the bus (name, counts, unread), last prompt (stamp and age); then the DAY and WEEK usage lines on own rows
  *   WORK     the ledger rows WITHOUT the autopilot flag: jobs state (READY / WORKING (N)), parked, last 24h jobs
- *   AUTOPILOT two lines: status (on/paused/off, max_dop and how it is used, running cycles or stalled), then progress (24h cell with the average, holds, the AP trend)
+ *   RELEASE  the plugin's GitHub URL, the ccxp version label, the number of unreleased commits
  *   LEDGER   the absolute path of this session's ledger.md
- *   ──── backlog ────  a dim divider across the width, only when a section below it is drawn
+ *   ──── repo ────
+ *   CLONE    repo, branch, dirty mark, claimed task (and `stale`)
  *   HUB      the hub overview: name, open tasks across the members, pins, the top pin with its title (only with a hub configured)
  *   QUEUE    the queue breakdown (dev/TODO/queue.md), labels in full, then the queue trend
- *   RELEASE  the plugin's GitHub URL, the ccxp version label, the number of unreleased commits
+ *   AUTOPILOT two lines: status (on/paused/off, max_dop and how it is used, running cycles or stalled), then progress (24h cell with the average, holds, the AP trend)
  * A weekly trend (sparkline and delta) is the last cell of its section; a section with a trend and no other data shows the trend alone.
  * Details is a SUPERSET of the band: every cell the band can show has its full-form counterpart here (pinned by the
  * superset test in pure.test.ts). It ignores `fields`: the rows are the view. [] when there is no data at all.
@@ -1631,32 +1654,21 @@ export function detailRows(snap: Snapshot, cfg: HudConfig, columns: number, nowM
     rows.push(...sectionRows(label, cells.map(c => (c === null || Array.isArray(c) ? c : full(c))), width))
   }
 
-  // CLONE: where you are
-  section('CLONE', [pick('repo'), pick('task'), h?.chain ? chainCell(h.chain) : null, snap.stale ? one('stale', [{ text: 'stale', dim: true }]) : null])
-
-  // SESSION: context is what is LEFT (the band's ctx); the usage lines follow on rows of their own (the share LEFT of each
-  // subscription window, its reset time, and `runs out in` when red). The API-equivalent cost cell was retired (d166, d167).
-  const usage: Array<Item | null> = []
-  if (snap.ctxLeft !== null) {
-    const left = Math.round(snap.ctxLeft)
-    usage.push(one('ctx', [{ text: `context ${left}% left ${meter(left)}`, color: ctxTone(left, cfg) }]))
+  // A group of sections under a labelled divider, which is drawn only when the group drew a row.
+  const group = (word: string, draw: () => void) => {
+    const mark = rows.length
+    draw()
+    if (rows.length > mark) rows.splice(mark, 0, [divider(word, width)])
   }
-  const at = h?.last_input_at
-  const sessionStart = rows.length
-  section('SESSION', [
-    ...usage,
-    h?.bus ? full(one('bus', ...busVariants(h.bus, true, nowMs))) : null,
-    h?.session ? sessionDetailSegs(h.session) : null,
-    at ? [{ text: `you ${formatStamp(at, nowMs)}`, dim: true }, ...ageSegs(at, nowMs)] : null,
-  ])
-  // Each usage line is a row of its own, in the form that fits beside the section label; the first carries the label when alone.
-  for (const line of usageLines(snap, width - DETAIL_LABEL_WIDTH, nowMs, true)) rows.push(...sectionRows(rows.length > sessionStart ? '' : 'SESSION', [line], width))
+  // A section's weekly trend, the last cell of its line
+  const trend = (key: TrendRow['key']): Seg[] | null => {
+    const r = h?.trend?.rows.find(x => x.key === key)
+    return r ? [{ text: trendTail(r) }] : null
+  }
 
-  // CI: the workflow cell first (highlighted when red; only when `ci` is set and answered; its own `CI ` word is the label here),
-  // the nightly right after it
+  // CI: the workflow cell first (highlighted when red; only when `ci` is set and answered), the nightly right after it
   const ci = h?.ci
-  const ciCell = cfg.ci && ci ? ciRowVariants(ci, cfg.ci.workflow, nowMs)[0]!.slice(1) : null
-  section('CI', [ciCell, h?.nightly ? full(one('nightly', ...nightlyVariants(h.nightly, true))) : null, h?.rca ? full(one('rca', ...rcaVariants(h.rca))) : null])
+  section('CI', [cfg.ci && ci ? ciDetailSegs(ci, cfg.ci.workflow, nowMs) : null, h?.nightly ? full(one('nightly', ...nightlyVariants(h.nightly, true))) : null, h?.rca ? full(one('rca', ...rcaVariants(h.rca))) : null])
 
   // RCA: one row per Slack failure alert of the last 7 days (newest first): run id, workflow, state, age. Red when the alert is
   // reported or unhandled past the grace (the same rule as the band cell). At most RCA_ROWS rows, then `+N more`.
@@ -1671,12 +1683,6 @@ export function detailRows(snap: Snapshot, cfg: HudConfig, columns: number, nowM
     rows.push(...sectionRows(i === 0 ? 'RCA' : '', [cell], width))
   })
   if (alerts.length > RCA_ROWS) rows.push(...sectionRows('', [[{ text: `+${alerts.length - RCA_ROWS} more`, dim: true }]], width))
-
-  // A section's weekly trend, the last cell of its line
-  const trend = (key: TrendRow['key']): Seg[] | null => {
-    const r = h?.trend?.rows.find(x => x.key === key)
-    return r ? [{ text: trendTail(r) }] : null
-  }
 
   // SUPPORT: the customer-issue stats (opt-in): open, not delivered, max open over 180 / 30 / 7 days
   section('SUPPORT', [h?.issues ? full(one('issues', ...issuesVariants(h.issues, true))) : null, h?.kpi ? full(one('kpi', ...kpiVariants(h.kpi))) : null, trend('support')])
@@ -1722,39 +1728,57 @@ export function detailRows(snap: Snapshot, cfg: HudConfig, columns: number, nowM
   // Holds (the state file's `.holds`, via the queue breakdown): only while there is an autopilot record (on, paused, idle), and only above 0.
   const holds = ap ? h?.queue?.apholds ?? 0 : 0
   const holdsItem = holds > 0 ? one('apholds', [{ text: `${holds} held by autopilot`, color: 'warning' }]) : null
-  section('WORK', jobCells)
   // AUTOPILOT takes two lines: status (state, max_dop use, running / stalled), then progress (24h merged and average, holds, trend).
   // Each line wraps on its own when the terminal is narrow; the second line has a blank label column. A line with no cell is left out.
   const statusCells = [apItem, dopSegs ? one('dop', dopSegs) : null, wakeItem]
   const progressCells = [apStats ? apStats[0]! : null, full(holdsItem), trend('ap')]
-  const statusRows = sectionRows('AUTOPILOT', statusCells.map(c => (c ? full(c) : null)), width)
-  const progressRows = sectionRows(statusRows.length > 0 ? '' : 'AUTOPILOT', progressCells, width)
-  rows.push(...statusRows, ...progressRows)
-  // LEDGER: this session's ledger.md as a bare absolute path (no `~`, so the terminal makes it clickable); there can be several ledgers per profile.
-  section('LEDGER', [led?.md ? [{ text: led.md, dim: true }] : null])
-
-  // Below the divider: the backlog
-  const backlog = rows.length
-
-  // HUB: the hub overview in full (name, open tasks across the members, pins, the top pin with its title)
-  section('HUB', [h?.hub ? full(one('hub', ...hubVariants(h.hub, true))) : null])
-
-  // QUEUE: the breakdown (labels in full)
-  section('QUEUE', [h?.queue ? full(one('queue', ...queueVariants(h.queue, true))) : null, trend('queue')])
 
   // RELEASE: the plugin's GitHub location as a bare URL (terminals make it cmd-clickable; no OSC 8) from the manifest via the helper
   // (the public URL otherwise), the version label, then how many commits came after the installed release (a count only). Shown with the version label, so only when that is.
   const verItem = pick('ver')
   const urlItem = verItem && h?.plugin ? one('url', [{ text: h.plugin.url ?? PLUGIN_URL_DEFAULT, dim: true }]) : null
   const unreleasedItem = urlItem && h?.plugin?.unreleased ? one('unreleased', ...unreleasedVariants(h.plugin.unreleased)) : null
-  section('RELEASE', [urlItem, verItem, unreleasedItem])
-  if (rows.length > backlog) rows.splice(backlog, 0, [backlogDivider(width)])
+
+  group('session', () => {
+    // SESSION: context is what is LEFT (the band's ctx); the usage lines follow on rows of their own (the share LEFT of each
+    // subscription window, its reset time, and `runs out in` when red). The API-equivalent cost cell was retired (d166, d167).
+    const usage: Array<Item | null> = []
+    if (snap.ctxLeft !== null) {
+      const left = Math.round(snap.ctxLeft)
+      usage.push(one('ctx', [{ text: `context ${left}% left ${meter(left)}`, color: ctxTone(left, cfg) }]))
+    }
+    const at = h?.last_input_at
+    const sessionStart = rows.length
+    section('SESSION', [
+      ...usage,
+      h?.bus ? full(one('bus', ...busVariants(h.bus, true, nowMs))) : null,
+      h?.session ? sessionDetailSegs(h.session) : null,
+      at ? [{ text: `you ${formatStamp(at, nowMs)}`, dim: true }, ...ageSegs(at, nowMs)] : null,
+    ])
+    // Each usage line is a row of its own, in the form that fits beside the section label; the first carries the label when alone.
+    for (const line of usageLines(snap, width - DETAIL_LABEL_WIDTH, nowMs, true)) rows.push(...sectionRows(rows.length > sessionStart ? '' : 'SESSION', [line], width))
+    section('WORK', jobCells)
+    section('RELEASE', [urlItem, verItem, unreleasedItem])
+    // LEDGER: this session's ledger.md as a bare absolute path (no `~`, so the terminal makes it clickable); there can be several ledgers per profile.
+    section('LEDGER', [led?.md ? [{ text: led.md, dim: true }] : null])
+  })
+  group('repo', () => {
+    // CLONE: where you are
+    section('CLONE', [pick('repo'), pick('task'), h?.chain ? chainCell(h.chain) : null, snap.stale ? one('stale', [{ text: 'stale', dim: true }]) : null])
+    // HUB: the hub overview in full (name, open tasks across the members, pins, the top pin with its title)
+    section('HUB', [h?.hub ? full(one('hub', ...hubVariants(h.hub, true))) : null])
+    // QUEUE: the breakdown (labels in full)
+    section('QUEUE', [h?.queue ? full(one('queue', ...queueVariants(h.queue, true))) : null, trend('queue')])
+    const statusRows = sectionRows('AUTOPILOT', statusCells.map(c => (c ? full(c) : null)), width)
+    const progressRows = sectionRows(statusRows.length > 0 ? '' : 'AUTOPILOT', progressCells, width)
+    rows.push(...statusRows, ...progressRows)
+  })
   return rows
 }
 
-/** `──── backlog ────` across `width` columns: the line between what is happening now and the backlog. */
-function backlogDivider(width: number): Seg {
-  const word = ' backlog '
+/** `──── session ────` across `width` columns: the labelled line above a group of details sections. */
+function divider(name: string, width: number): Seg {
+  const word = ` ${name} `
   const side = Math.floor((width - word.length) / 2)
   return { text: '─'.repeat(side) + word + '─'.repeat(width - word.length - side), dim: true }
 }

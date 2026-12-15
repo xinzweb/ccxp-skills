@@ -307,3 +307,17 @@ _eta_of() { # $1 = JSON array for gh, $2 = ci config; prints .ci as JSON
   run _eta_of "[$h]"
   [ "$(jq -c '.eta | [.typ, .n]' <<<"$output")" = "[3600,3]" ]
 }
+
+# ---- the repository the CI cell names (T20261214-821921) ----
+
+@test "ci.repo names the session clone by its origin, the config's repo when it has one, the folder without an origin" {
+  local repo; repo=$(_make_repo r-name)
+  _fake_gh "$OK_RUN"
+  run _hud_ci "$repo" '{"workflow":"w.yml"}'
+  [ "$(jq -r .ci.repo <<<"$output")" = "r-name" ]
+  git -C "$repo" remote add origin https://github.com/acme/widgets.git
+  run _hud_ci "$repo" '{"workflow":"w.yml"}'
+  [ "$(jq -r .ci.repo <<<"$output")" = "widgets" ]
+  run _hud_ci "$repo" '{"workflow":"w.yml","repo":"acme/gadgets"}'
+  [ "$(jq -r .ci.repo <<<"$output")" = "gadgets" ]
+}

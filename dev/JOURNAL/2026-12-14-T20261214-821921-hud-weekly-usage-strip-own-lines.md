@@ -60,13 +60,12 @@ Defaults below come from the job brief under the owner's "feel free to do"; he m
   - Details never drops to the percent alone, so the reset time stays; the longer line wraps instead (found while implementing: the details view must not lose information).
   - A red line gets `runs out in` after its reset time (details only, as today). It does not take part in choosing the form; a line that then does not fit wraps.
 - **Details section order** (owner, 2026-12-14, added during the work; details view only, the compact band is unchanged):
-  - "let's also reorder the sessions in the hud a little bit: SESSION, CLONE, BUILD --> CI, WORK, HUB, QUEUE (QUEUE TREND), AUTOPILOT (AUTOPILOT TREND), LEDGER, RELEASE"
-  - "let's move SUPPORT below CI. Then, after SUPPORT, let's put a \"===\" or something like that to separate the top and bottom half of the hud. The top is for now, and bottom is for the backlog"
-  - "I will put the AUTOPILOT right below WORK in the top half then", "put CLONE on top", "all the trend histogram can be put in the same line at the end", and "do it" to the order below.
-  - Order: CLONE, SESSION (with the `DAY` and `WEEK` lines), CI, RCA alert rows, SUPPORT, WORK, AUTOPILOT, LEDGER, a dim `──── backlog ────` divider across the width, HUB, QUEUE, RELEASE.
-  - `BUILD` is renamed `CI`, and the CI cell drops its own leading "CI" word there; its format is otherwise unchanged.
+  - First form, replaced before it merged: "let's also reorder the sessions in the hud a little bit: SESSION, CLONE, BUILD --> CI, WORK, HUB, QUEUE (QUEUE TREND), AUTOPILOT (AUTOPILOT TREND), LEDGER, RELEASE"; "let's move SUPPORT below CI. Then, after SUPPORT, let's put a \"===\" or something like that to separate the top and bottom half of the hud. The top is for now, and bottom is for the backlog"; "put CLONE on top"; "all the trend histogram can be put in the same line at the end".
+  - Final form: "I am thinking to see another variation of the HUD: CI, SUPPORT | SESSION, WORK, RELEASE, LEDGER | CLONE, HUB, QUEUE, AUTOPILOT" and, after seeing the render, "use this one, i like it".
+  - Order: CI, RCA alert rows, SUPPORT; a dim `──── session ────` divider, SESSION (with the `DAY` and `WEEK` lines), WORK, RELEASE, LEDGER; a `──── repo ────` divider, CLONE, HUB, QUEUE, AUTOPILOT.
+  - The CI row names the repository it reports (`ci.repo`, else the session's clone, which `/repo switch` can leave behind the CLONE row) and reads `pointer · ✓ passing (tests, 2h ago)`, as in the render the owner approved: the run date leaves this row (the age stays). `hud-data.sh` adds `ci.repo`. The band's CI row is unchanged.
   - No TREND section: the sparkline with its delta is the last cell of the SUPPORT line, the second AUTOPILOT line and the QUEUE line. The in/out flows and the holds sparkline leave the screen (`hud-trend.sh --line` still prints them).
-  - A section with a trend and no other data shows the trend alone. The divider is left out when no row is below it.
+  - A section with a trend and no other data shows the trend alone. A divider is left out when its group has no row.
   - Narrow terminals: the trend wraps like any cell, moving whole to an indented line when it does not fit.
 - **Rejected**:
   - One shared log file with extra keys: the old-version pruning above.
@@ -84,7 +83,7 @@ WEEK ▁▁▁▂▂▂▃▃▃▃▃·········· │ ████┃�
 ## Test plan
 
 - [x] `hud/pure.test.ts`: weekly strip cells (unaligned `resets_at`, gaps, current cell), exact strings for both lines at 0%, 30% and 100% used with and without `NO_COLOR` asserting matching column positions of the strip start, `│`, bar, percent and `reset`, the `DAY` and `WEEK` labels, each narrowing step, one-window and no-reset cases, no `▲`, no history note.
-- [x] `hud/pure.test.ts`: section order, divider (width, dim, hidden with nothing below), trend placement, trend alone, narrow wrap.
+- [x] `hud/pure.test.ts`: section order, dividers (width, dim, hidden with their group), trend placement, trend alone, narrow wrap, the CI row.
 - [x] `hud/hooks.test.tsx`: the mod reads both histories and draws both lines in the band and in `/hud details`.
 - [x] `tests/hud_rate_history.bats`: weekly samples (hourly slot, 8-day retention, cap, new window), `history-week`, old 5-hour lines, `rate-limits.json` unchanged.
 
@@ -94,7 +93,7 @@ WEEK ▁▁▁▂▂▂▃▃▃▃▃·········· │ ████┃�
 - [x] With `rate` on, the band shows the `DAY` and `WEEK` lines with strip, `│`, bar, percent and `reset` in the same columns at every width form; `/hud details` shows the same.
 - [x] `rate-history-week.jsonl` covers more than 7 days within its size cap.
 - [x] README and HELP describe both lines with 0%, 30% and 100% examples.
-- [x] `/hud details` follows the section order above, with the divider and the trends at the line ends (`hud/pure.test.ts`).
+- [x] `/hud details` follows the section order above, with the two dividers, the trends at the line ends (`hud/pure.test.ts`) and the CI repository name (`hud/pure.test.ts`, `tests/hud_ci.bats`).
 
 ## Repo file references
 
@@ -104,11 +103,13 @@ WEEK ▁▁▁▂▂▂▃▃▃▃▃·········· │ ████┃�
 | `hud/register.tsx` | reads the weekly history |
 | `hud/scripts/hud-rate-cache.sh` | weekly log and `history-week` |
 | `hud/README.md`, `hud/HELP.md` | docs |
-| `types/index.d.ts` | `rate7History` |
+| `types/index.d.ts` | `rate7History`, `ci.repo` |
+| `hud/scripts/hud-data.sh` | `ci.repo` |
 
 ## Closed (2026-12-14)
 
-- Shipped in the implementation PR for this task (after the queue and claim PR #438).
+- Shipped in PR #440 (after the queue and claim PR #438).
+- Review of PR #440 found that the weekly log could store an older file's window instead of the live reading; fixed, with tests (`tests/hud_rate_history.bats`).
 - Met: every done criterion above (`claude plugin test .`, `tests/hud_*.bats`).
 - One `hud_issues.bats` case fails only when the caller's shell exports `GH_CONFIG_DIR`; it passes with it unset and is not touched here.
 - Not verified: a look at the live band after the plugin update (no release or install is part of this task).
