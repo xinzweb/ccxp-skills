@@ -30,7 +30,7 @@ claimed_role: interactive
 
 - The shims (`~/workspace/.bin/git`, `gh`) are on `PATH` in every shell on this machine; CI has none, so CI stays green.
 - Outside `~/workspace` a shim is meant to be a transparent passthrough, which is where bats temp repos live.
-- `_gh/shims/install.sh:18` copies the templates, so an installed shim changes only when the owner runs it again.
+- `_gh/shims/install.sh:16-17` renders the templates, so an installed shim changes only when the owner runs it again.
 
 ## Root cause
 
@@ -41,7 +41,7 @@ claimed_role: interactive
   - Check: `REAL_GIT=/sentinel ~/workspace/.bin/git -c alias.x='!echo "$REAL_GIT"' x` prints `/opt/homebrew/bin/git`.
 - Verified, failure (`gh_shims.bats`): its stub `git` execs the installed shim (`tests/gh_shims.bats:14-18`), which strips only its own directory, finds the stub again, and loops until the depth guard stops it.
 - Git archaeology:
-  - The tests have captured `REAL_GIT` this way since `5afe8358` (2026-09-28, initial release).
+  - `git.bats` has captured `REAL_GIT` this way since `5afe8358` (2026-09-28, initial release), `gh-go.bats` since `8a1dacca` (2026-10-20).
   - The templates took the name from the installed shims when they were versioned in `a00a8a4c` (2026-12-12). Oversight: nothing reads the variable after the shim.
 
 ## Solution
@@ -51,7 +51,7 @@ claimed_role: interactive
 - Rejected:
   - Only `BATS_TEST_TIMEOUT`: turns the hang into a failure, not a pass.
   - Only renaming the variable in the tests or fixtures: `gh_shims.bats` still fails, and tests still run through the machine's shims.
-  - Only fixing the templates: the installed copies are outside the repo, so the tests stay broken until a reinstall.
+  - Only fixing the templates: the installed copies are outside the repo. Even after a reinstall the fake `git` would exec the shim, which finds the fake again until the depth guard stops it (read from the code, not run).
   - Matching the directory `~/workspace/.bin`: machine-specific; `install.sh` accepts any directory.
 - Cost: other tools in a shim directory also leave the tests' `PATH`. Today it holds only `git`, `gh` and a backup.
 
