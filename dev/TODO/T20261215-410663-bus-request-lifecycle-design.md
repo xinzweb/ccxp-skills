@@ -1,11 +1,15 @@
 ---
-status: Open
+status: Design
 estimation: 1
 source: Owner question made in the work profile (session synxdb-team, decision d250, proposed), relayed by bus note, 2026-12-15
 depends_on: [T20261215-266416]
 related: T20261215-266416
 type: research
 description: Design a bus request lifecycle (request id, status events back to the requester, anti-bounce rules); ends in a design doc and an owner confirmation
+claimed_by: cc1-9f320372:c570c06f25e010d4
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-14
 ---
 
 # T20261215-410663: Bus request lifecycle (design only)
