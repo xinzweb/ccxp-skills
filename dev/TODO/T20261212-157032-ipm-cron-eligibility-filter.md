@@ -1,9 +1,11 @@
 ---
-status: Open
+status: In Progress
 scheduled: 2026-12-14
 estimation: 1
 source: T20261211-179014 survey of ipm/SKILL.md (epic E2)
 description: ipm: script step 2's cron-mode eligibility filter
+claimed_by: cc1-9f320372:f4af0b02fba1849b
+claimed_role: interactive
 ---
 
 # T20261212-157032: ipm: script step 2's cron-mode eligibility filter
