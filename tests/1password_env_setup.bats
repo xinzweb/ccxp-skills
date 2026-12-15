@@ -935,6 +935,17 @@ _term_during_mkdir_then_rerun() {
   [ ! -d "$REPO/.env.refresh.lock" ]
 }
 
+@test "refresh-env keeps a fresh empty pid file in an old lock" {
+  _re_setup
+  mkdir "$REPO/.env.refresh.lock"
+  : >"$REPO/.env.refresh.lock/pid"   # a creator between opening and writing it
+  touch -t 200001010000 "$REPO/.env.refresh.lock"
+  _run_direct bash
+  [ "$status" -eq 75 ]
+  [ -e "$REPO/.env.refresh.lock/pid" ]
+  [ ! -s "$OP_CALLS" ]
+}
+
 @test "refresh-env leaves a young lock with no pid alone" {
   _re_setup
   mkdir "$REPO/.env.refresh.lock"
