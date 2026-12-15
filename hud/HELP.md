@@ -86,7 +86,7 @@ The RCA progress of the Slack failure alerts of the last 7 days: `RCA 3/5` = 3 o
 
 ## trend | weekly, sparkline
 
-Where the queue, the support issues and the autopilot are heading, one line each: `Queue 172 ▇▇▆▆▅▅* -9` = 172 tasks now, a block per week (the last 5 full weeks, Monday to Sunday UTC, then this week so far, marked `*`), and the change since the end of last week. `/hud details` spells it out: `(in 14 / out 23)` = tasks added and closed this week, `(opened 2 / delivered 3)` for support issues, and for AP the merges per week with `(holds 52 ... up)` = tasks the autopilot holds against last week. Each line is scaled to its own highest week. Computed from git history, `gh issue list` (the `issues.repo` in your config) and the autopilot's `history.jsonl`, cached 10 minutes, never waiting on the network; a source it cannot read leaves its line out. Run `hud/scripts/hud-trend.sh --table` or `--hist` for the numbers or a histogram. Switch: `"trend": false`.
+Where the queue, the support issues and the autopilot are heading, one line each: `Queue 172 ▇▇▆▆▅▅* -9` = 172 tasks now, a block per week (the last 5 full weeks, Monday to Sunday UTC, then this week so far, marked `*`), and the change since the end of last week. `/hud details` puts each sparkline and its change at the end of its section (QUEUE, SUPPORT, and the second AUTOPILOT line, where the number is merges this week). `hud/scripts/hud-trend.sh --line` spells the rest out: `(in 14 / out 23)` = tasks added and closed this week, `(opened 2 / delivered 3)` for support issues, and for AP `(holds 52 ... up)` = tasks the autopilot holds against last week. Each line is scaled to its own highest week. Computed from git history, `gh issue list` (the `issues.repo` in your config) and the autopilot's `history.jsonl`, cached 10 minutes, never waiting on the network; a source it cannot read leaves its line out. Run `hud/scripts/hud-trend.sh --table` or `--hist` for the numbers or a histogram. Switch: `"trend": false`.
 
 ## issues
 
@@ -156,16 +156,23 @@ WEEK ▁▂▃▄▅▆▆▇███·········· │ ░░░░┃�
 
 `/hud details` toggles an expanded view: one labeled row per section, spelling the cells out in full (never abbreviated). Run it again to collapse. It updates live like the band.
 
-- `SESSION` context left, subscription limits (the `DAY` and `WEEK` lines), the bus (name, sent and received counts, unread), your last prompt time
+Top half, what is happening now:
+
 - `CLONE` the clone you work in: repo, branch, claimed task
-- `BUILD` CI (red when failing), nightly
-- `SUPPORT` customer issues (when configured)
-- `AUTOPILOT` two lines: status (on / paused / off, `max_dop` use with running cycles, red `stalled 2d` when the loop is overdue), then progress (24h merged and loops, average per day, `N held by autopilot`)
+- `SESSION` context left, the bus (name, sent and received counts, unread), your last prompt time, then the subscription limits (the `DAY` and `WEEK` lines)
+- `CI` CI (red when failing), nightly; then one `RCA` row per failure alert
+- `SUPPORT` customer issues (when configured), then their weekly trend
 - `WORK` everything the autopilot does not run: READY / WORKING counts only jobs without the `autopilot` flag, then parked, thread counts by state (waiting on you, open, parked; hidden without threads) and the 24 hour job count (all jobs started, autopilot cycles included). The one-row band's READY / WORKING still counts every running job
+- `AUTOPILOT` two lines: status (on / paused / off, `max_dop` use with running cycles, red `stalled 2d` when the loop is overdue), then progress (24h merged and loops, average per day, `N held by autopilot`, merges per week)
 - `LEDGER` this session's ledger.md as a full absolute path (clickable); each session has its own, so replies no longer end with a `Ledger:` line
-- `QUEUE` the task queue breakdown
-- `TREND` the weekly queue, support and AP lines in full
+
+A `──── backlog ────` divider, then the bottom half (the divider shows only when something is below it):
+
+- `HUB` the hub overview (when configured)
+- `QUEUE` the task queue breakdown, then its weekly trend
 - `RELEASE` the plugin's GitHub address, the version, and the count of unreleased commits
+
+There is no separate trend section: each weekly sparkline with its change ends its section's line, and a section with only a trend shows just that.
 
 A row too long for the terminal wraps onto an indented line; nothing is cut. A section with nothing to say is left out.
 

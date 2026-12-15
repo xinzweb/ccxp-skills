@@ -59,6 +59,15 @@ Defaults below come from the job brief under the owner's "feel free to do"; he m
   - The form is chosen by the same rule from the space right of the section label (10 columns less than the band), so details can be one step narrower than the band; both lines stay in one form.
   - Details never drops to the percent alone, so the reset time stays; the longer line wraps instead (found while implementing: the details view must not lose information).
   - A red line gets `runs out in` after its reset time (details only, as today). It does not take part in choosing the form; a line that then does not fit wraps.
+- **Details section order** (owner, 2026-12-14, added during the work; details view only, the compact band is unchanged):
+  - "let's also reorder the sessions in the hud a little bit: SESSION, CLONE, BUILD --> CI, WORK, HUB, QUEUE (QUEUE TREND), AUTOPILOT (AUTOPILOT TREND), LEDGER, RELEASE"
+  - "let's move SUPPORT below CI. Then, after SUPPORT, let's put a \"===\" or something like that to separate the top and bottom half of the hud. The top is for now, and bottom is for the backlog"
+  - "I will put the AUTOPILOT right below WORK in the top half then", "put CLONE on top", "all the trend histogram can be put in the same line at the end", and "do it" to the order below.
+  - Order: CLONE, SESSION (with the `DAY` and `WEEK` lines), CI, RCA alert rows, SUPPORT, WORK, AUTOPILOT, LEDGER, a dim `──── backlog ────` divider across the width, HUB, QUEUE, RELEASE.
+  - `BUILD` is renamed `CI`, and the CI cell drops its own leading "CI" word there; its format is otherwise unchanged.
+  - No TREND section: the sparkline with its delta is the last cell of the SUPPORT line, the second AUTOPILOT line and the QUEUE line. The in/out flows and the holds sparkline leave the screen (`hud-trend.sh --line` still prints them).
+  - A section with a trend and no other data shows the trend alone. The divider is left out when no row is below it.
+  - Narrow terminals: the trend wraps like any cell, moving whole to an indented line when it does not fit.
 - **Rejected**:
   - One shared log file with extra keys: the old-version pruning above.
   - Dropping the usage lines on a narrow terminal: they have their own rows, so nothing competes with them.
@@ -75,6 +84,7 @@ WEEK ▁▁▁▂▂▂▃▃▃▃▃·········· │ ████┃�
 ## Test plan
 
 - [ ] `hud/pure.test.ts`: weekly strip cells (unaligned `resets_at`, gaps, current cell), exact strings for both lines at 0%, 30% and 100% used with and without `NO_COLOR` asserting matching column positions of the strip start, `│`, bar, percent and `reset`, the `DAY` and `WEEK` labels, each narrowing step, one-window and no-reset cases, no `▲`, no history note.
+- [ ] `hud/pure.test.ts`: section order, divider (width, dim, hidden with nothing below), trend placement, trend alone, narrow wrap.
 - [ ] `hud/hooks.test.tsx`: the mod reads both histories and draws both lines in the band and in `/hud details`.
 - [ ] `tests/hud_rate_history.bats`: weekly samples (hourly slot, 8-day retention, cap, new window), `history-week`, old 5-hour lines, `rate-limits.json` unchanged.
 
@@ -84,6 +94,7 @@ WEEK ▁▁▁▂▂▂▃▃▃▃▃·········· │ ████┃�
 - [ ] With `rate` on, the band shows the `DAY` and `WEEK` lines with strip, `│`, bar, percent and `reset` in the same columns at every width form; `/hud details` shows the same.
 - [ ] `rate-history-week.jsonl` covers more than 7 days within its size cap.
 - [ ] README and HELP describe both lines with 0%, 30% and 100% examples.
+- [ ] `/hud details` follows the section order above, with the divider and the trends at the line ends (`hud/pure.test.ts`).
 
 ## Repo file references
 
