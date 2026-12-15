@@ -4,7 +4,7 @@ estimation: 1
 source: owner request 2026-12-15 (this conversation); supersedes the holds half of T20261124-989194
 related: T20261124-989194, T20261124-115593, T20261102-296642, T20261102-261809, T20261215-206625
 type: feature
-description: autopilot walks the queue like a scanner (a cursor, no hold list), revisits every task once per lap, and a blocked task is revisited with a read-only probe instead of a /drive cycle
+description: autopilot walks the queue like a scanner (a cursor, no hold list), revisits every task once per lap with a read-only probe, claims only a task that can move, and drives only claimed tasks
 ---
 
 # T20261215-188784: Autopilot as a scanner: drop holds, revisit every task once per lap with a read-only probe
@@ -22,6 +22,10 @@ description: autopilot walks the queue like a scanner (a cursor, no hold list), 
   > A read-only probe to check if anything changes for a given task would be a good idea, that will skip the heavy /drive cycle.
   >
   > again, I don't need to see "held by autopilot", since AP doesn't really HOLD anythings.
+  >
+  > here is the thing, then for the "probe" it is more like a "probe and claim", and then "drive" is only going to work on the task which is already claimed, is that a better design?
+  >
+  > why claim a task, but don't work on it?
 - What exists today (T20261124-989194, journaled 2026-11-24; owner decisions d152 and d156)
   - `autopilot/scripts/autopilot-state.sh` keeps a per-tier cursor: `top` picks in the highest tier with a free task, the last-dispatched task of a tier comes last (`autopilot/SKILL.md`, "Tier cursors").
   - It also keeps a local list of holds in `<profile>/ccxp-autopilot/<owner>--<repo>/state.json`: `hold-add`, `holds`, `release`, `holds-check`, `prune`; kinds `waiting|needs-human|stalled`; release conditions `until`, `run:`, `pr:`, `file-changed`, `task-left-todo`.
@@ -30,6 +34,7 @@ description: autopilot walks the queue like a scanner (a cursor, no hold list), 
   - They assume nothing changed: only an `until` time or a task-file edit releases one, but external conditions (a PR merged, a run finished, a decision made in chat) change without any file change, so a task is skipped long after it could move.
   - They are invisible to everyone but one machine and need manual re-holding.
   - "held by autopilot" is a misleading word: the autopilot holds nothing. It appears in `hud/model.ts` (the AUTOPILOT row, `N held by autopilot`), `hud/README.md`, `hud/HELP.md`, `hud/pure.test.ts` and the skill text. The state script's `holds`, `hold-add`, `release` and the `final-report` held-tasks list carry the same idea.
+- Observed problem (2026-12-15): the HUD showed 7 claimed tasks but only 1 working, because cycles that ended blocked left their claims behind; three were released by hand afterwards. A claim that nobody is working is the same "assume nothing changed" mistake as a hold, kept in the task file.
 - Filing note: the facts above were re-read on `main`; the HUD queue cell does not show the hold count, the AUTOPILOT details row does (`apholds`), so the wording change lands there.
 
 ## Design direction (owner chose; details at `/iterate`)
@@ -42,6 +47,13 @@ description: autopilot walks the queue like a scanner (a cursor, no hold list), 
   - A script answers the machine-checkable conditions: `depends_on` tasks that left `dev/TODO`, `Blocked by` entries with PR or run conditions, claim state, related PR and run state.
   - What a script cannot answer goes to a small read-only agent that replies `CHANGED` or `UNCHANGED` plus one line.
   - A probe never claims, never writes and never opens a PR. Only `CHANGED` dispatches the real `/drive` cycle.
+- **3b. Probe, then claim, then drive** (owner's later words, quoted above).
+  - The scanner's visit is the probe: read-only, "can this task move?" (it reads the design, the blockers, the claim state and the related PR and run state).
+  - Probe says it can move: only now the loop claims it; the claim PR is the commit point.
+  - `/drive` runs only on a task the loop already claimed; its own claim phase becomes a no-op for an already-claimed task (the designer checks `drive/SKILL.md` Phase 1 and `drive/scripts/claim-pr.sh` for how).
+  - Probe says unchanged or blocked: no claim, no PR.
+  - Claim-only-while-working invariant: a claim exists only while a PR, a branch or a session is actually progressing the task. A driven cycle that ends blocked (for example an open owner decision found only mid-run) releases its claim at the end of that cycle, so no claim is left behind.
+  - The HUD shows claimed and working separately.
 - **4. A lap in which every visit ended blocked and unchanged makes the loop idle** for the usual `idle_retry_minutes` before the next lap, so it cannot spin.
 - **5. Probes do not count toward `daily_cycle_cap`**; only real `/drive` cycles do.
 - **6. Tasks whose target repo is not this repo do not belong in this queue.**
@@ -65,12 +77,14 @@ description: autopilot walks the queue like a scanner (a cursor, no hold list), 
 ## Estimation and split
 
 - Filed at `estimation: 1` as always; the designer re-sizes at `/iterate`.
-- Likely sub-tasks: (a) the probe script and agent contract, (b) scanner and lap logic with the idle rule and the cap exemption, (c) HUD and wording, (d) docs and the upgrade path for old holds.
+- Likely sub-tasks: (a) the probe script and agent contract, (a2) claim-after-probe, `/drive` on a claimed task, release on a blocked end, (b) scanner and lap logic with the idle rule and the cap exemption, (c) HUD and wording, (d) docs and the upgrade path for old holds.
 
 ## Done criteria
 
 - No hold list, no `hold-add`, `release` or `holds-check`; the loop picks by tier, cursor and lap.
 - A blocked task is probed read-only on its next lap and dispatched only on `CHANGED`.
+- A task is claimed only after a probe says it can move; a cycle that ends blocked releases its claim; no claim outlives its work.
+- The HUD shows claimed and working separately.
 - A no-progress lap idles for `idle_retry_minutes`; probes do not consume `daily_cycle_cap`.
 - A foreign-repo task is skipped by rule.
 - The words "held by autopilot" no longer appear in skills, HUD, README or replies.
