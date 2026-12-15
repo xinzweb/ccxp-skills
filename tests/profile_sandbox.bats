@@ -22,25 +22,33 @@ snapshot() {
 
 @test "every bats file loads test_helper" {
   cd "$REPO_ROOT"
-  local f missing=""
+  local f missing="" n=0
   while IFS= read -r f; do
+    n=$((n + 1))
     grep -qE '^load (\.\./tests/)?test_helper$' "$f" || missing+="$f "
   done < <(git ls-files '*.bats')
-  echo "missing: $missing"
+  echo "checked: $n, missing: $missing"
+  # No file listed (not a git checkout) would pass for the wrong reason.
+  [ "$n" -gt 100 ]
   [ -z "$missing" ]
 }
 
 @test "the sandbox overrides what the caller exported" {
-  run env HOME=/caller CLAUDE_CONFIG_DIR=/caller CCXP_PROFILE_DIR=/caller CCXP_DECISIONS_FILE=/caller/d.json \
-    CCXP_AUTHZ_FILE=/caller/a.json CCXP_SESSIONS_DIR=/caller/s CCXP_LEDGER_FILE=/caller/l.json \
-    CCXP_LOCK_WAIT_SCALE=6 BATS_TEST_DIRNAME="$REPO_ROOT/tests" BATS_RUN_TMPDIR="$BATS_TEST_TMPDIR" \
+  local v redirects="CCXP_PROFILE_DIR CCXP_DECISIONS_FILE CCXP_AUTHZ_FILE CCXP_SESSIONS_DIR CCXP_LEDGER_FILE
+    CCXP_SESSION CCXP_HUD_CACHE_DIR AUTOPILOT_STATE_FILE CLAIMANT_STATE_DIR HUD_REDCI_LEDGER_FILE
+    LAST_INPUT_STATE_DIR CLAUDE_DIR CLAUDE_ENV_FILE XDG_CONFIG_HOME XDG_STATE_HOME"
+  local exported=()
+  for v in $redirects; do exported+=("$v=/caller/$v"); done
+  run env "${exported[@]}" HOME=/caller CLAUDE_CONFIG_DIR=/caller CCXP_LOCK_WAIT_SCALE=6 \
+    BATS_TEST_DIRNAME="$REPO_ROOT/tests" BATS_RUN_TMPDIR="$BATS_TEST_TMPDIR" \
     bash -c '. "$BATS_TEST_DIRNAME/test_helper.bash"
       echo "$CLAUDE_CONFIG_DIR $HOME"
-      echo "${CCXP_PROFILE_DIR-}${CCXP_DECISIONS_FILE-}${CCXP_AUTHZ_FILE-}${CCXP_SESSIONS_DIR-}${CCXP_LEDGER_FILE-}"
-      echo "$CCXP_LOCK_WAIT_SCALE"'
+      left=""; for v in $1; do [ -z "${!v-}" ] || left+="$v "; done; echo "left: $left"
+      echo "$CCXP_LOCK_WAIT_SCALE"' _ "$redirects"
   [ "$status" -eq 0 ]
   [[ "${lines[0]}" == "$BATS_TEST_TMPDIR/"*"/.claude $BATS_TEST_TMPDIR/"* ]]
-  [ "${lines[1]}" = "6" ]
+  [ "${lines[1]}" = "left: " ]
+  [ "${lines[2]}" = "6" ]
 }
 
 @test "a run under an isolated profile leaves it unchanged" {
