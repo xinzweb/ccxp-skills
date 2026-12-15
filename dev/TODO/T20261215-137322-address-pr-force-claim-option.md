@@ -1,10 +1,13 @@
 ---
-status: Open
+status: Design
 estimation: 1
 source: Owner request made in the work profile (session synxdb-team, decision d249), relayed by bus note, 2026-12-15
 related: [T20261215-363036, T20261109-745828, T20261214-375954]
 type: feature
 description: /address-pr <n> --force-claim - owner-typed takeover of a task claim through the normal claim PR, all other gates stay
+claimed_by: cc1-9f320372:a63d8dd878f280a0
+claimed_role: interactive
+scheduled: 2026-12-14
 ---
 
 # T20261215-137322: `/address-pr <n> --force-claim`
