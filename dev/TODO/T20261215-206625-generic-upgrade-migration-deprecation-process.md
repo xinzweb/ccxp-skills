@@ -1,10 +1,14 @@
 ---
-status: Open
+status: Design
 estimation: 1
 source: owner request 2026-12-15 ("a generic upgrade, migration, deprecation process for ccxp-skills repo; in the future, we can generalize it for other repos")
 related: T20261212-146673, T20261212-346021, T20261211-125733, T20261212-373549, T20261212-134335, T20261212-197892
 type: feature
 description: design and document one upgrade, migration and deprecation process for ccxp-skills, with the lint and tooling hooks it needs, reusable by other repos
+claimed_by: cc1-9f320372:f4af0b02fba1849b
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-14
 ---
 
 # T20261215-206625: A generic upgrade, migration and deprecation process for ccxp-skills
