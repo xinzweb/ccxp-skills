@@ -856,14 +856,44 @@ _wait_unlocked() {
 
 @test "sourced refresh-env whose caller died never starts op" {
   _re_setup
-  env PATH="$STUB_BIN" OP_CALLS="$OP_CALLS" bash -c '
+  local kills="$BATS_TEST_TMPDIR/kills"
+  env PATH="$STUB_BIN" OP_CALLS="$OP_CALLS" KILLS="$kills" bash -c '
     source "$1"
+    kill() { printf "%s\n" "$*" >>"$KILLS"; builtin kill "$@"; }
     # hashing runs under the lock, before op: kill the caller there
     re-sha256() { kill -KILL "$$"; while kill -0 "$$" 2>/dev/null; do sleep 0.05; done; echo hash; }
     refresh-env "$2"; exit $?' _ "$REFRESH" "$REPO" >/dev/null 2>&1 3>&- &
   wait $! 2>/dev/null || true
   _wait_unlocked
   [ ! -s "$OP_CALLS" ]
+  # the one SIGKILL is the hook's: an op that was started would have drawn another
+  [ "$(grep -c -- '^-KILL' "$kills")" -eq 1 ]
+  _no_temp_files
+}
+
+@test "refresh-env TERM while it looks up its own PID leaves no lock behind" {
+  _re_setup
+  rm -f "$STUB_BIN/sh"   # a symlink: writing through it would hit the real sh
+  # refresh-env asks sh for its PID: TERM it from there, before any trap is set
+  printf '#!/usr/bin/env bash\nkill -TERM "$PPID"\nsleep 0.2\necho "$PPID"\n' >"$STUB_BIN/sh"
+  chmod +x "$STUB_BIN/sh"
+  run env PATH="$STUB_BIN" OP_CALLS="$OP_CALLS" bash "$REFRESH" "$REPO"
+  [ "$status" -ne 0 ]
+  [ ! -d "$REPO/.env.refresh.lock" ]   # one with no pid file is never broken
+}
+
+@test "refresh-env TERM mid-refresh does not evaluate the directory name" {
+  REPO="$BATS_TEST_TMPDIR/repo\$(echo x >evaluated)"
+  mkdir -p "$REPO"
+  _re_setup
+  cd "$BATS_TEST_TMPDIR"
+  _start_hanging_refresh
+  local rc=0
+  kill -TERM "$REFRESH_PID"
+  wait "$REFRESH_PID" 2>/dev/null || rc=$?
+  [ "$rc" -eq 75 ]
+  [ ! -e "$BATS_TEST_TMPDIR/evaluated" ]
+  [ ! -d "$REPO/.env.refresh.lock" ]
   _no_temp_files
 }
 
