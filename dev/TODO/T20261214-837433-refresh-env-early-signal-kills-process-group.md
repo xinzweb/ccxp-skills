@@ -1,11 +1,13 @@
 ---
-status: Open
+status: In Progress
 scheduled: 2026-12-14
 estimation: 1
 type: bug
 source: T20261214-235304 (found while investigating the flaky kill tests)
 related: [T20261214-235304, T20261107-939110]
 description: refresh-env runs kill 0 when a signal arrives before op has started
+claimed_by: cc1-9f320372:f4af0b02fba1849b
+claimed_role: interactive
 ---
 
 # T20261214-837433: refresh-env signals its whole process group when stopped before `op` starts
