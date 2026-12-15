@@ -6,7 +6,6 @@ Reordered by `/stage` (append to the end if missing) and `/top` (move to the
 front). It's a plain list — hand-editing the order is a fully valid way to
 reprioritize.
 
-- [T20261214-339983](T20261214-339983-refresh-env-dead-pid-lock-race.md): refresh-env can let two runs hold the lock
 - [T20261212-134335](T20261212-134335-task-router-1-core-and-deprecation-helper.md): task router 1/7: router core, deprecation helper, new/migrate/track verbs
 - [T20261212-235218](T20261212-235218-per-session-isolation-1-resolver-and-slots.md): per-session isolation 1/7: resolver and slots
 - [T20261211-599533](T20261211-599533-session-registry.md): Session registry: _session/session.sh and hook entries
