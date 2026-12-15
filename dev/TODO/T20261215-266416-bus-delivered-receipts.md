@@ -1,10 +1,13 @@
 ---
-status: Open
+status: Design
 estimation: 1
 source: Owner decision made in the work profile (session synxdb-team, decision d250), relayed by bus note, 2026-12-15
 related: T20261215-410663
 type: feature
 description: Bus delivered-receipts - a mechanical receipt written back to the sender's sent log when a note is handed to the receiving session
+claimed_by: cc1-9f320372:0b868f24b4575cad
+claimed_role: interactive
+scheduled: 2026-12-14
 ---
 
 # T20261215-266416: Bus delivered-receipts
