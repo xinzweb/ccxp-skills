@@ -17,7 +17,8 @@ scheduled: 2026-12-14
 - **Type**: feature
 - **Problem**: `/address-pr` stops at exit 21 when the PR's task is held by a claimant `reclaimable` calls live, and the owner has no way to take the claim over short of waiting or hand-editing.
 - **Solution**:
-  - `/address-pr <n> --force-claim`, owner-typed only, takes the claim over through a claim PR of ours (a forced takeover, `T20261109-745828`); the merge stays the lock;
+  - `/address-pr <n> --force-claim=<holder>`, owner-typed only, takes the claim over through a claim PR of ours (a forced takeover, `T20261109-745828`); the merge stays the lock;
+  - the bare flag only reports who holds the task and what to type: the owner must name the holder (`--force-claim=<holder>`) before anything is written, so the owner has seen who is displaced and an unattended run has nobody to type it;
   - the claim PR is admitted by `claim-takeover.sh` in a forced mode that skips only the `reclaimable` verdict; every other gate (independent review, checks, `merge.sh`, no `--admin`) is unchanged;
   - the takeover is recorded in both PR bodies, the commit message and the task's `claimed_takeover_from`; the flag is refused for unattended runs and for auto-pick.
 
@@ -40,15 +41,17 @@ scheduled: 2026-12-14
 - **Two PRs, one flag.** `P` is the PR the owner typed (owned by `H`); `C` is a new claim PR of ours that takes the task from `H`. `C` merges first, then `P` reads `mine` and the normal loop runs.
 - **S1, the gate** (`entry-gate.sh <n> --force-claim`):
   - the flag is honoured only with an explicit PR number or URL; `-` (auto-pick) and `CCXP_CRON_MODE=1` refuse it with exit 2 and a stderr line;
-  - for `owned:<H>` on a PR we may touch (`admitted` is not empty, a task id is known): if the PR is a claim-only takeover of `H`, the forced check admits it, exit 12, `admitted: claim-takeover:forced`; otherwise exit 13, verdict `owned:<H>`, meaning "force-claim requested, nothing admitted";
+  - `--force-claim` alone (no value) on `owned:<H>` exits 23 with the holder shown (`claimant_display`, or the raw value for a human-assigned claim) and the exact flag to type; nothing is written, nothing is admitted;
+  - `--force-claim=<holder>` must equal that display (the holder's short form), else exit 23 again; a match, on a PR we may touch (`admitted` is not empty, a task id is known): if the PR is a claim-only takeover of `H`, the forced check admits it, exit 12, `admitted: claim-takeover:forced`; otherwise exit 13, verdict `owned:<H>`, meaning "forced takeover confirmed, claim it first";
   - every other verdict (`mine`, `free`, `new`, `foreign`, `unknown`) behaves as before, with or without the flag.
 - **S2, `claim-takeover.sh ... --forced`**: skips only the final `reclaimable` verdict. The PR is still ours, changes exactly one task file, only claim fields, `claimed_takeover_from` equals the holder on `main`, and the holder still holds the task on `main`.
 - **S3, `address-pr/scripts/force-claim.sh`** (the one script that passes the forced takeover, and the test allow-list names it):
-  - `prepare <pr>`: re-runs the gate with the flag and needs exit 13, needs a clean tree on a fresh `main`, cuts `t<id>-claim`, runs the forced takeover, commits `docs(claim): claim T<id> (FORCED takeover from <H>)`; prints the claim PR body (a line `Claim forced by owner (/address-pr <n> --force-claim), previous holder <H>`);
+  - `prepare <pr> <holder>`: re-runs the gate with the typed value and needs exit 13, needs a clean tree on a fresh `main`, cuts `t<id>-claim`, runs the forced takeover, commits `docs(claim): claim T<id> (FORCED takeover from <H>)`; prints the claim PR body (a line `Claim forced by owner (/address-pr <n> --force-claim), previous holder <H>`);
   - `record <pr> <claim-pr-url>`: appends the same line, with the claim PR link, to `P`'s body once (marker, idempotent).
-- **S4, `merge.sh <n> --force-claim --match-head <sha>`**: passes the flag to the gate it re-runs for `C`, and accepts exit 12 as it does for any takeover PR. Without the flag a forced takeover PR fails closed at the merge.
+- **S4, `merge.sh <n> --force-claim=<holder> --match-head <sha>`**: passes the flag to the gate it re-runs for `C`, and accepts exit 12 as it does for any takeover PR. Without the flag a forced takeover PR fails closed at the merge.
 - **S5, the procedure** (`address-pr/SKILL.md` new section 1.7):
-  - gate exit 13: `force-claim.sh prepare`, push, `gh pr create` with that body, then `/address-pr <C> --force-claim` (fresh independent review, checks, `merge.sh <C> --force-claim --match-head`);
+  - gate exit 23: report holder and the flag to type, stop; the session never supplies the value itself (a rule in the skill: the value must come from the user's own message);
+  - gate exit 13: `force-claim.sh prepare`, push, `gh pr create` with that body, then address `C` in the same run with the same typed value (fresh independent review, checks, `merge.sh <C> --force-claim=<holder> --match-head`);
   - after the merge: `task_claim.sh verify-landed`, `force-claim.sh record`, re-run the gate for `P` without the flag (`mine`, exit 0) and continue at section 2;
   - a conflict on the claim line means another session got there first: defer, never retry.
 - **S6, what stays**: independent review, all required checks, the hard gate, `--match-head`, no `--admin`; `/drive`, `/autopilot`, auto-pick and every script except `force-claim.sh` never pass the flag (a bats test greps for it).
@@ -59,22 +62,23 @@ scheduled: 2026-12-14
   - **An environment variable instead of a typed flag**: it can be set by a job that was never told by the owner.
 - **Interpretations chosen** (owner can overrule):
   - "recorded in the task's Progress" is the task file's `claimed_takeover_from` line, which the takeover PR writes and which stays until close, plus the two PR bodies and the commit message; the verifier forbids body edits in the claim PR, so no prose lands in the task file;
-  - "owner typed it" cannot be proven by a script: it is the explicit flag, an explicit PR number, `CCXP_CRON_MODE` not set, and a skill rule that the flag must come from the user's own message.
+  - "owner typed it" cannot be proven by a script. The layers: an explicit PR number, `CCXP_CRON_MODE` not set, the holder's name typed back (a two-step confirmation, so the owner has seen who is displaced and a run with nobody to answer stops at exit 23), no script but `force-claim.sh` passing the flag, and a skill rule that the value comes from the user's own message. Autopilot dispatch sets no environment variable the scripts could read, so for an autopilot run the guard is the confirmation step plus that rule, not a mechanical refusal;
+  - a human-assigned claim (not session-shaped) can be forced the same way, by typing its name back.
 
 ## Test plan
 
-- [ ] `tests/address_pr_entry_gate.bats`: the flag with `owned:<H>` gives 13, a forced claim-only takeover gives 12, `-` and `CCXP_CRON_MODE=1` give 2, other verdicts are unchanged.
+- [ ] `tests/address_pr_entry_gate.bats`: the bare flag or a wrong value with `owned:<H>` gives 23 and shows the holder, the right value gives 13, a forced claim-only takeover gives 12, `-` and `CCXP_CRON_MODE=1` give 2, other verdicts are unchanged.
 - [ ] `tests/address_pr_claim_takeover.bats`: `--forced` admits a live claimant's takeover and still refuses a PR that is not claim-only, not ours, or whose holder is not the one on `main`.
 - [ ] `tests/address_pr_merge.bats`: `--force-claim` is passed to the re-run gate; without it a forced takeover is refused.
 - [ ] `tests/address_pr_force_claim.bats` (new): `prepare` needs exit 13, a clean fresh tree, writes the takeover, commit message and body; `record` is idempotent.
-- [ ] `tests/task_claim.bats`: the no-caller tests name `force-claim.sh` as the single allowed caller; no other script or doc passes the flag.
+- [ ] `tests/task_claim.bats`: the no-caller tests name `force-claim.sh` as the single allowed caller and no longer trip on the `--force-claim` flag name; no other script or doc passes a forced takeover.
 
 ## Done criteria
 
 - [ ] `/address-pr <n> --force-claim` reaches exit 13 and exit 12 for the claim PR: `tests/address_pr_entry_gate.bats`.
 - [ ] The forced claim PR is admitted only when claim-only and ours: `tests/address_pr_claim_takeover.bats`.
 - [ ] The takeover is recorded in the PR bodies, commit message and `claimed_takeover_from`: `tests/address_pr_force_claim.bats`.
-- [ ] The flag is refused when unattended or with auto-pick, and nothing else passes it: `tests/address_pr_entry_gate.bats`, `tests/task_claim.bats`.
+- [ ] The flag needs the holder typed back, is refused with auto-pick and `CCXP_CRON_MODE=1`, and nothing else passes it: `tests/address_pr_entry_gate.bats`, `tests/task_claim.bats`.
 - [ ] All other gates are unchanged: `tests/address_pr_merge.bats`.
 - [ ] `address-pr/SKILL.md` documents section 1.7, the new exit 13 and `merge.sh --force-claim`.
 
