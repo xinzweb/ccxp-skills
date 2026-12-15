@@ -4,7 +4,7 @@ estimation: 1
 source: owner request 2026-12-15 (this conversation); supersedes the holds half of T20261124-989194
 related: T20261124-989194, T20261124-115593, T20261102-296642, T20261102-261809, T20261215-206625
 type: feature
-description: autopilot walks the queue like a scanner (a cursor, no hold list), revisits every task once per lap with a read-only probe, claims only a task that can move, and drives only claimed tasks
+description: autopilot walks the queue like a scanner (a cursor, no hold list), revisits every task once per lap with a read-only readiness check shared with /drive, and a task is claimed only when it can move
 ---
 
 # T20261215-188784: Autopilot as a scanner: drop holds, revisit every task once per lap with a read-only probe
@@ -47,12 +47,18 @@ description: autopilot walks the queue like a scanner (a cursor, no hold list), 
   - A script answers the machine-checkable conditions: `depends_on` tasks that left `dev/TODO`, `Blocked by` entries with PR or run conditions, claim state, related PR and run state.
   - What a script cannot answer goes to a small read-only agent that replies `CHANGED` or `UNCHANGED` plus one line.
   - A probe never claims, never writes and never opens a PR. Only `CHANGED` dispatches the real `/drive` cycle.
-- **3b. Probe, then claim, then drive** (owner's later words, quoted above).
-  - The scanner's visit is the probe: read-only, "can this task move?" (it reads the design, the blockers, the claim state and the related PR and run state).
-  - Probe says it can move: only now the loop claims it; the claim PR is the commit point.
-  - `/drive` runs only on a task the loop already claimed; its own claim phase becomes a no-op for an already-claimed task (the designer checks `drive/SKILL.md` Phase 1 and `drive/scripts/claim-pr.sh` for how).
-  - Probe says unchanged or blocked: no claim, no PR.
-  - Claim-only-while-working invariant: a claim exists only while a PR, a branch or a session is actually progressing the task. A driven cycle that ends blocked (for example an open owner decision found only mid-run) releases its claim at the end of that cycle, so no claim is left behind.
+- **3b. Readiness check before claim, shared by `/drive` and the scanner** (owner's later words, quoted above; the owner answered "add it" to the proposal below, 2026-12-15).
+  - First proposal (owner): the scanner's visit is "probe and claim", and `/drive` works only on a task already claimed. Refined to the shape below, which keeps `/drive` usable on its own:
+  - `/drive` gets a read-only readiness check as its first phase: design, blockers, `depends_on`, open owner decisions already written in the task, claim state, related PR and run state.
+    - The claim (and its claim PR, the commit point) happens only after the check passes.
+    - A task that cannot move ends `NEEDS-ATTENTION` with no claim and no claim PR.
+    - This covers every caller: interactive `/drive T<id>`, autopilot cycles and dispatcher jobs.
+    - An explicit `/drive` the owner types on a blocked goal keeps today's chase behaviour (`drive/SKILL.md` Phase 6 step 1a: check, push in-repo work, draft, end `NEEDS-ATTENTION`) and claims only when there is real work to push.
+  - A script form of the same check (shared code, for example a `task-ready.sh` or probe helper) is what the scanner calls on every visit, without starting an agent.
+    - Only when it passes does the scanner dispatch a full `/drive` cycle.
+    - Conditions the script cannot read are left to `/drive`'s own read-only first phase, which stops before claiming.
+    - Probe says unchanged or blocked: no claim, no PR.
+  - Claim-only-while-working invariant: a claim exists only while a PR, a branch or a session is actually progressing the task. A cycle that ends blocked after claiming (for example an open owner decision found only mid-run) releases its claim at the end of that cycle.
   - The HUD shows claimed and working separately.
 - **4. A lap in which every visit ended blocked and unchanged makes the loop idle** for the usual `idle_retry_minutes` before the next lap, so it cannot spin.
 - **5. Probes do not count toward `daily_cycle_cap`**; only real `/drive` cycles do.
@@ -77,13 +83,14 @@ description: autopilot walks the queue like a scanner (a cursor, no hold list), 
 ## Estimation and split
 
 - Filed at `estimation: 1` as always; the designer re-sizes at `/iterate`.
-- Likely sub-tasks: (a) the probe script and agent contract, (a2) claim-after-probe, `/drive` on a claimed task, release on a blocked end, (b) scanner and lap logic with the idle rule and the cap exemption, (c) HUD and wording, (d) docs and the upgrade path for old holds.
+- Likely sub-tasks: (a) the probe script and agent contract, (a2) "reorder /drive: readiness check before claim" (`drive/SKILL.md` Phase order, `drive/scripts/claim-pr.sh`, tests in the drive and claim bats, docs in `drive/SKILL.md`), release on a blocked end, (b) scanner and lap logic with the idle rule and the cap exemption, (c) HUD and wording, (d) docs and the upgrade path for old holds.
 
 ## Done criteria
 
 - No hold list, no `hold-add`, `release` or `holds-check`; the loop picks by tier, cursor and lap.
 - A blocked task is probed read-only on its next lap and dispatched only on `CHANGED`.
-- A task is claimed only after a probe says it can move; a cycle that ends blocked releases its claim; no claim outlives its work.
+- `/drive` opens with a read-only readiness check and claims only after it passes; a task that cannot move ends `NEEDS-ATTENTION` with no claim and no claim PR; the scanner calls the same check as a script before dispatching.
+- A cycle that ends blocked after claiming releases its claim; no claim outlives its work.
 - The HUD shows claimed and working separately.
 - A no-progress lap idles for `idle_retry_minutes`; probes do not consume `daily_cycle_cap`.
 - A foreign-repo task is skipped by rule.
