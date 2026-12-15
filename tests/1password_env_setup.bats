@@ -322,6 +322,35 @@ _re_setup() {
   _stub_op
 }
 
+# Fails when a temp file of EITHER kind is left (`! ls a b` passes when only one is).
+_no_temp_files() {
+  local left
+  left="$(find "$REPO" -maxdepth 1 \( -name '.env.tmp.*' -o -name '.env.err.*' \))"
+  [ -z "$left" ] || { echo "left behind: $left" >&2; return 1; }
+}
+
+# Start a refresh whose op hangs, and return only once op itself runs. A signal
+# sent earlier can catch op half started: it outlives a SIGKILL, then runs the
+# stub that replaced it and writes new temp files (T20261214-235304).
+# Sets REFRESH_PID and OP_PID. fd 3 is closed so a survivor cannot hold bats.
+_start_hanging_refresh() {
+  local pidfile="$BATS_TEST_TMPDIR/op.pid" i
+  printf '#!/usr/bin/env bash\necho $$ >"%s"\nexec sleep 30\n' "$pidfile" >"$STUB_BIN/op"
+  chmod +x "$STUB_BIN/op"
+  env PATH="$STUB_BIN" REFRESH_ENV_OP_TIMEOUT=30 bash -c "source '$REFRESH'; refresh-env '$REPO'" >/dev/null 2>&1 3>&- &
+  REFRESH_PID=$!
+  for i in $(seq 1 300); do [ -s "$pidfile" ] && break; sleep 0.1; done
+  OP_PID="$(cat "$pidfile")"
+}
+
+# End the op stub _start_hanging_refresh started, and wait until it is gone.
+_stop_op() {
+  local i
+  kill "$OP_PID"
+  for i in $(seq 1 100); do kill -0 "$OP_PID" 2>/dev/null || return 0; sleep 0.1; done
+  return 1
+}
+
 @test "refresh-env first run (no state) refreshes, records both hashes, mode 0600" {
   _re_setup
   _run_re "'$REPO'"
@@ -478,7 +507,7 @@ EOF
   [ "$status" -eq 1 ]
   [[ "$output" == *"failed: op inject"* ]]
   [ "$(cat "$REPO/.env")" = "FOO=fake-old" ]
-  ! ls "$REPO"/.env.tmp.* "$REPO"/.env.err.* 2>/dev/null
+  _no_temp_files
   [ ! -d "$REPO/.env.refresh.lock" ]
 }
 
@@ -585,16 +614,11 @@ EOF
 
 @test "refresh-env killed mid-refresh removes temp files and the lock" {
   _re_setup
-  printf '#!/usr/bin/env bash\nexec sleep 30\n' >"$STUB_BIN/op"; chmod +x "$STUB_BIN/op"
-  env PATH="$STUB_BIN" REFRESH_ENV_OP_TIMEOUT=30 bash -c "source '$REFRESH'; refresh-env '$REPO'" >/dev/null 2>&1 &
-  local pid=$! i
-  for i in $(seq 1 50); do [ -d "$REPO/.env.refresh.lock" ] && break; sleep 0.1; done
-  sleep 0.3
-  kill -TERM "$pid"
-  wait "$pid" 2>/dev/null || true
-  sleep 0.3
+  _start_hanging_refresh
+  kill -TERM "$REFRESH_PID"
+  wait "$REFRESH_PID" 2>/dev/null || true
   [ ! -d "$REPO/.env.refresh.lock" ]
-  ! ls "$REPO"/.env.tmp.* "$REPO"/.env.err.* 2>/dev/null
+  _no_temp_files
 }
 
 @test "refresh-env success leaves no .env.tmp.* or .env.err.* behind" {
@@ -603,24 +627,22 @@ EOF
   _run_re "'$REPO'"
   [ "$status" -eq 0 ]
   [ -s "$REPO/.env" ]
-  ! ls "$REPO"/.env.tmp.* "$REPO"/.env.err.* 2>/dev/null
+  _no_temp_files
 }
 
 @test "refresh-env SIGKILLed mid-refresh: next run sweeps the stale leftovers" {
   _re_setup
-  printf '#!/usr/bin/env bash\nexec sleep 30\n' >"$STUB_BIN/op"; chmod +x "$STUB_BIN/op"
-  env PATH="$STUB_BIN" REFRESH_ENV_OP_TIMEOUT=30 bash -c "source '$REFRESH'; refresh-env '$REPO'" >/dev/null 2>&1 &
-  local pid=$! i
-  for i in $(seq 1 50); do ls "$REPO"/.env.err.* >/dev/null 2>&1 && break; sleep 0.1; done
-  kill -KILL "$pid"
-  wait "$pid" 2>/dev/null || true
+  _start_hanging_refresh
+  kill -KILL "$REFRESH_PID"
+  wait "$REFRESH_PID" 2>/dev/null || true
+  _stop_op   # op outlives the SIGKILL; it must be gone before its file is replaced
   # SIGKILL cannot be trapped: the leftovers and stale lock stay until the next run.
   ls "$REPO"/.env.tmp.* >/dev/null
   touch -t 202001010000 "$REPO"/.env.tmp.* "$REPO"/.env.err.*
   _stub_op
   _run_re "'$REPO'"
   [ "$status" -eq 0 ]
-  ! ls "$REPO"/.env.tmp.* "$REPO"/.env.err.* 2>/dev/null
+  _no_temp_files
 }
 
 @test "refresh-env sweep removes only old exact-shape temp files" {
