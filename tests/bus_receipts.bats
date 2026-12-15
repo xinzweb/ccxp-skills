@@ -220,11 +220,20 @@ rcpt_regular() { find "$CCXP_BUS_ROOT/receipts" -type f -name "receipts-*.jsonl"
 
 @test "a FIFO among the receipts does not block deliver" {
   as home send --to work a >/dev/null
-  mkdir -p "$CCXP_BUS_ROOT/receipts"; mkfifo "$CCXP_BUS_ROOT/receipts/receipts-20261124.jsonl"
+  mkdir -p "$CCXP_BUS_ROOT/receipts"; mkfifo "$CCXP_BUS_ROOT/receipts/receipts-20261124.jsonl"   # another day: the existing-receipt check
   run timeout 10 bash -c "CLAUDE_CONFIG_DIR='$P/prof-work' bash '$BUS' deliver </dev/null"
   [ "$status" -eq 0 ]
   [[ "$(ctx <<<"$output")" == *"> a"* ]]
   [ "$(rcpt_regular | wc -l | tr -d ' ')" = 1 ]
+}
+
+@test "a FIFO named like today's receipt file does not block deliver either; the delivery still completes" {
+  as home send --to work a >/dev/null
+  mkdir -p "$CCXP_BUS_ROOT/receipts"; mkfifo "$CCXP_BUS_ROOT/receipts/receipts-20261123.jsonl"   # NOW is 2026-11-23: the append target
+  run timeout 10 bash -c "CLAUDE_CONFIG_DIR='$P/prof-work' bash '$BUS' deliver </dev/null"
+  [ "$status" -eq 0 ]
+  [[ "$(ctx <<<"$output")" == *"> a"* ]]
+  [ "$(jq .offset "$CCXP_BUS_ROOT/cursor/work.json")" = "$(wc -c < "$(inbox work)" | tr -d ' ')" ]   # the cursor still advanced
 }
 
 @test "info: a FIFO among the receipts is ignored and a capped receipt file marks the counts truncated" {

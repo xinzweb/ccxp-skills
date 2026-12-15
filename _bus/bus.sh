@@ -593,7 +593,9 @@ function bus_receipts_write() {
   [[ "${#ids[@]}" -gt 0 ]] || return 0
   lines="$(printf '%s\n' "${ids[@]}" | jq -R -c --arg at "$(bus_iso)" --arg by "$by" '{v: 1, kind: "receipt", note: ., delivered_at: $at, by: $by}' 2>/dev/null)" || return 0
   [[ -n "$lines" ]] || return 0
-  ( umask 077; mkdir -p "$dir" && chmod 700 "$dir" && printf '%s\n' "$lines" >> "$dir/receipts-$(d_fmt "$(bus_now)" %Y%m%d).jsonl" ) 2>/dev/null
+  f="$dir/receipts-$(d_fmt "$(bus_now)" %Y%m%d).jsonl"
+  [[ ! -e "$f" && ! -L "$f" ]] || { [[ -f "$f" && ! -L "$f" ]] || return 0; } # never open a FIFO or a link in its place
+  ( umask 077; mkdir -p "$dir" && chmod 700 "$dir" && printf '%s\n' "$lines" >> "$f" ) 2>/dev/null
   return 0
 }
 
