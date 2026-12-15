@@ -108,3 +108,26 @@ load test_helper
   [ "$(cat "$FAKE_GH_LOG.stdin")" = "hello body" ]
   assert_calls "$FAKE_GH_LOG" '^pr comment 1 --body-file -$'
 }
+
+# A directory holding the gh and git PATH shims, as the owner installs them (T20261214-184374).
+_render_shims() { bash "$REPO_ROOT/_gh/shims/install.sh" "$1"; }
+
+@test "drop_path_shims: removes shim directories and keeps every other entry in order" {
+  _render_shims "$BATS_TEST_TMPDIR/shims"
+  mkdir -p "$BATS_TEST_TMPDIR/gh-only" "$BATS_TEST_TMPDIR/plain"
+  cp "$BATS_TEST_TMPDIR/shims/gh" "$BATS_TEST_TMPDIR/gh-only/gh"
+  printf '#!/bin/sh\nexit 0\n' > "$BATS_TEST_TMPDIR/plain/git"
+  chmod +x "$BATS_TEST_TMPDIR/plain/git"
+  before="$PATH"
+  PATH="$BATS_TEST_TMPDIR/shims:$BATS_TEST_TMPDIR/plain:$BATS_TEST_TMPDIR/gh-only:$before"
+  drop_path_shims
+  [ "$PATH" = "$BATS_TEST_TMPDIR/plain:$before" ]
+}
+
+@test "loading test_helper takes an installed shim off PATH" {
+  _render_shims "$BATS_TEST_TMPDIR/shims"
+  PATH="$BATS_TEST_TMPDIR/shims:$PATH" BATS_TEST_DIRNAME="$BATS_TEST_DIRNAME" BATS_RUN_TMPDIR="$BATS_RUN_TMPDIR" \
+    run bash -c 'source "$BATS_TEST_DIRNAME/test_helper.bash"; command -v git'
+  [ "$status" -eq 0 ]
+  [ "$output" != "$BATS_TEST_TMPDIR/shims/git" ]
+}
