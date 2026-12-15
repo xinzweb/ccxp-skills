@@ -837,10 +837,6 @@ function bus_auto_warn() { # <text>
   BUS_OUT_WARN="$1"
 }
 
-# bus_auto_init <register 0|1>: a session started by ccx (CCXP_VIA_CCX=1) on a profile with no bus config creates it (name from the profile
-# folder, "auto": true) so the session registers with no owner step (T20261213-381954). 0 = configured now, 1 = stay off (BUS_OUT_WARN set
-# when the user should hear about it). Never overwrites or renames a config, never runs without the marker, with CCXP_BUS_AUTO=0, with
-# CCXP_BUS_NAME set, or on a profile that has a config (the owner's, or init --off).
 # The name self-registration would give CCXP_PROFILE_DIR when it has no config yet (also read by /repo's refusal message):
 # prints it; 1 the folder name gives none, 2 another profile's config has it, 3 a live registration of another profile has it.
 function bus_auto_name() {
@@ -856,6 +852,10 @@ function bus_auto_name() {
   return 0
 }
 
+# bus_auto_init <register 0|1>: a session started by ccx (CCXP_VIA_CCX=1) on a profile with no bus config creates it (name from the profile
+# folder, "auto": true) so the session registers with no owner step (T20261213-381954). 0 = configured now, 1 = stay off (BUS_OUT_WARN set
+# when the user should hear about it). Never overwrites or renames a config, never runs without the marker, with CCXP_BUS_AUTO=0, with
+# CCXP_BUS_NAME set, or on a profile that has a config (the owner's, or init --off).
 function bus_auto_init() {
   local cfg root name msg tmp rc=0
   BUS_AUTO_REG="$1"
