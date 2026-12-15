@@ -94,7 +94,7 @@ Do not re-derive a ranking the queue already encodes: a wrong order is a `/task 
 
 **Cron-mode eligibility filter.**
 
-- When `CCXP_CRON_MODE=1`, drop any `Open` candidate (no interactive pre-IPM design pass ran; step 3 is skipped). Eligible: `status: Design` with a non-empty `estimation`, or `Open` whose `source:` begins "Retro" with a non-empty `estimation` and no `Category: quality` tag (`/retro` Phase 4 writes the definition of done and context; its quality items still need a design pass). Every other `Open` task stays excluded.
+- When `CCXP_CRON_MODE=1` (step 3 is skipped, so no design pass ran), run the pool through `bash <skills-root>/ipm/scripts/ipm-eligible.sh dev/TODO/<id>-*.md ...` (`eligible|excluded<TAB>id<TAB>reason` per file) and drop every task it prints as `excluded`. It admits `status: Design` with a non-empty `estimation`, or `Open` whose `source:` begins "Retro" with a non-empty `estimation` and no `Category: quality` tag (its quality items still need a design pass). Every other `Open` task stays excluded.
 - A thin pool goes under `## Notes` (e.g. "3 candidates skipped, still `Open`"); never fill the gap from other `Open` tasks.
 - Interactive runs (`CCXP_CRON_MODE` unset/`0`) skip this filter and proceed straight to step 3.
 
