@@ -86,9 +86,16 @@ its own directory).
 - **`--force`** — refresh regardless of hashes (a vault value rotated while the
   template did not change cannot be seen by hashes).
 - **Unlock** — `op inject` runs with a bounded wait (`REFRESH_ENV_OP_TIMEOUT`,
-  default 60s). Timeout or an auth/sign-in failure prints a clear "1Password
-  needs your unlock" message naming the command to run, exits 75, leaves the old
-  cache and hashes untouched, and callers must not load the stale cache.
+  default 60s); at the limit `op` is SIGKILLed. Timeout or an auth/sign-in
+  failure prints a clear "1Password needs your unlock" message naming the command
+  to run, exits 75, leaves the old cache and hashes untouched, and callers must
+  not load the stale cache.
+- **Sourced** — `source refresh-env.sh; refresh-env <dir>` refreshes in a
+  subshell, so the caller's traps are left alone and its shell is never exited:
+  Ctrl-C ends an untrapped caller by INT (a trapped one sees 130), TERM and HUP
+  keep the caller's own action, and if the calling shell dies `op` is stopped and
+  temp files removed. A trapped signal sent to the caller alone runs after the
+  refresh ends.
 - **Safety** — `mkdir` lock with stale-lock recovery, `mktemp` temp file under
   `umask 077` moved into place only on success, hashes written before the move.
 - **Exit codes** — 0 fresh/refreshed, 1 error, 2 usage or no `.env.tpl`,
