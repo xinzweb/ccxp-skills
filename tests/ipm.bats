@@ -146,8 +146,12 @@ mk_cut_task() {
   CUT="$REPO_ROOT/ipm/scripts/ipm-cut.sh"
   mk_cut_task T20261201-000001 2026-12-14
   bash "$CUT" --scheduled 2026-12-14 --todo-dir "$TODO" --journal-dir "$JDIR" --cut T20261201-000001 "r"
-  run bash -c "source '$REPO_ROOT/_ipm/current.sh'; _ipm_current '$JDIR'"
+  # IPM_TODAY is past the stub's date, so only the Status marker can exclude it
+  run env IPM_TODAY=2027-01-04 bash -c "source '$REPO_ROOT/_ipm/current.sh'; _ipm_current '$JDIR'"
   [ -z "$output" ]
+  sed -i.bak '/Pre-IPM staging/d' "$JDIR/2026-12-21-ipm-weekly.md"
+  run env IPM_TODAY=2027-01-04 bash -c "source '$REPO_ROOT/_ipm/current.sh'; _ipm_current '$JDIR'"
+  [[ "$output" == *2026-12-21-ipm-weekly.md ]]
 }
 
 @test "cut: scheduled is forward-only (later kept, missing added, empty filled)" {
@@ -247,4 +251,11 @@ mk_cut_task() {
   [ "$status" -eq 2 ]
   run bash "$CUT" --scheduled 2026-12-14 --bogus
   [ "$status" -eq 2 ]
+  run bash "$CUT" --scheduled
+  [ "$status" -eq 2 ]
+  run bash "$CUT" --scheduled 2026-13-45
+  [ "$status" -eq 2 ]
+  run bash "$CUT" --help
+  [ "$status" -eq 0 ]
+  [[ "$output" != *pipefail* ]]
 }
