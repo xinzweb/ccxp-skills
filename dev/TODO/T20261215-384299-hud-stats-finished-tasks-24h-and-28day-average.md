@@ -104,7 +104,13 @@ Evidence only. The jobs-started figures are no longer shown (see Decisions).
   - Lists `dev/JOURNAL` recursively at `refs/remotes/origin/<default>` with `git ls-tree` (read-only, no checkout, no network); no remote ref falls back to the working tree.
   - Counts only names matching `YYYY-MM-DD-T<digits>...md` (a task entry), under `dev/JOURNAL/` or `dev/JOURNAL/archive/YYYY-MM/`; digests (`YYYY-MM-digest.md`) and notes never match; one basename counts once.
   - **28-day average**: entries dated from today minus 27 days through today (local dates), divided by the window length. The window is 28 days, or the journal's own span in days (first entry to today, inclusive) when shorter. Numerator and divisor always cover the same days.
-  - **24 h count**: entries whose add-commit time (`git log --diff-filter=A --no-renames`, restricted by pathspec to the last four date prefixes, earliest per basename) is in (now-86400, now]; an entry with no commit time falls back to its date prefix equal to today.
+  - **24 h count**: entries whose add-commit time is in (now-86400, now].
+    - Command: `git log <ref> --diff-filter=A --no-renames --format=@%ct --name-only -- ':(glob)dev/JOURNAL/**/<date>-T*'` for the last four local dates; the `:(glob)` magic is required (the default pathspec reads `**/` as needing a slash, so top-level entries would not match). Verified in a fixture repo: it matches both `dev/JOURNAL/<f>` and `dev/JOURNAL/archive/<m>/<f>`.
+    - Earliest add time per basename, so a compacted entry keeps its original time (the archive move adds the name again later).
+    - An entry with no commit time falls back to its date prefix equal to today. A shallow repository (`git rev-parse --is-shallow-repository`) uses that fallback for every entry, because the boundary commit would "add" every file at its own time and inflate the count.
+  - **Two clocks, by design**: the average buckets by the file's date prefix (the finish day the close wrote), the 24 h count uses the merge instant of the journal move; an entry dated yesterday and merged today counts in today's 24 h figure. The trend arrow compares the two.
+  - **Repo**: the stats follow the repo the HUD describes (`id_root`: the active repo, else the cwd clone), unlike the rest of the ledger cell, which stays with the session's clone. Documented in the README.
+  - **Cost**: one `git ls-tree -r` of `dev/JOURNAL` plus one `git log` over four pathspecs per refresh; the implementation measures it on this repo (about 600 entries) and adds a cache keyed on the ref's commit sha and the date only if it exceeds about 150 ms.
   - **Output**: `{finished_24h, avg_finished_day, window_days, trend}` and the text `24h: 8 finished · 28d average 9.25/day`; nothing when the journal holds no task entry. No lifetime figure, total or first-entry date is printed.
 - **`ledger.sh stats`** delegates to the reader (repo = `--repo`, else the cwd's repo); the old jobs-started math is deleted. `hud-lib.sh` `sl-ledger-json` takes the HUD's `id_root` and passes the reader's JSON through; `hud-data.sh` hands it over.
 - **HUD** (`model.ts`): the cell reads `last 24h: 8 tasks finished ▲ / 28d average 9.3/day` (`9d average` for a young journal); trend arrow as before; `approx` and `avg_approx` are gone.
@@ -119,6 +125,7 @@ Evidence only. The jobs-started figures are no longer shown (see Decisions).
 - [ ] `tests/journal_stats.bats`: fixture repo (mktemp) with an `origin` remote and dated commits: 24 h boundary, 28-day window, young journal divides by its span, archived entries counted, digest and note not counted, no remote falls back to the working tree, empty journal prints nothing, no lifetime or first-entry key.
 - [ ] `tests/ledger.bats` `stats:` cases rewritten to the delegation; `tests/hud_data.bats` `ledger.stats` keys.
 - [ ] `hud/pure.test.ts` and `hud/hooks.test.tsx`: the cell text, arrows, young-window label.
+- [ ] Shallow clone: the 24 h count uses date prefixes (a shallow fixture does not inflate it).
 - [ ] Compaction check: run `_journal/compact.sh` on a fixture month and confirm the count is unchanged.
 - [ ] Reference check (read-only): this repo's 28-day figure is near the measured 259 / 28 = 9.25.
 
