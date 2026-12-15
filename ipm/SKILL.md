@@ -171,16 +171,15 @@ In the same step, for each task in the committed list (carry-over, new pick, or 
 - **Applies to claimed / peer-owned tasks too** — being claimed does not exempt a task from `scheduled:` advancement. Editing only that field is an IPM planning action (re-tracking the iteration), not a touch on the peer's branch/PR/work — not a collective-ownership violation.
 - `scheduled:` is the only iteration record there is (no board to derive from) — a carry-over whose `scheduled:` is left stale stays pinned to the old iteration even though the IPM prose "carried" it. Carrying a task in the prose and advancing its `scheduled:` are one action, not two: do both, every claimed task included.
 
-**Cut candidates — advance, never clear.** For every task placed under this IPM's `## Considered but cut`, set `scheduled:` in its `dev/TODO/` frontmatter to **next** Monday — never delete the field (`scheduled` is update-forward-only). Compute next Monday from `${SCHEDULED}`:
+**Cut candidates — advance, never clear.** For every task under this IPM's `## Considered but cut` (which tasks are cut stays your step 4 judgment), one call does the rest:
 
 ```bash
-NEXT_MON=$(date -d "${SCHEDULED} +7 days" +%F 2>/dev/null || date -j -v+7d -f %Y-%m-%d "${SCHEDULED}" +%F)
+bash <skills-root>/ipm/scripts/ipm-cut.sh --scheduled "${SCHEDULED}" --cut T<id> "<cut reason>" [--cut T<id> "<reason>" ...]
 ```
 
-Then **pre-append** each cut task to next-Monday's pre-IPM stub `dev/JOURNAL/${NEXT_MON}-ipm-weekly.md` under `## Candidates`, as a `### Re-surfaced YYYY-MM-DD (cut at IPM)` sub-section (the same shape `/task stage` uses for duplicates).
-
-- If that stub doesn't exist yet, create it from the `/task stage` header template first.
-- Step 1.5 re-folds the same cut at next IPM and **dedupes by task ID**, so a pre-appended cut is not double-listed.
+- It sets each task's `scheduled:` to `${SCHEDULED}` + 7 days (next Monday), forward-only, never cleared.
+- It creates next Monday's pre-IPM stub from the `/task stage` header if missing, and pre-appends a `### Re-surfaced YYYY-MM-DD (cut at IPM)` sub-section per cut under `## Candidates` (idempotent; step 1.5 dedupes by task ID).
+- Output lines: `next-monday`, `stub`, `advance`, `resurface`, `missing` (a task with no `dev/TODO` file; exit 3). `--help` lists the rest.
 
 ```markdown
 # Weekly Focus: YYYY-MM-DD (Mon) → YYYY-MM-DD (Fri)
