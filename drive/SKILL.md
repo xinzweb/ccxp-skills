@@ -625,8 +625,11 @@ When escalating to the user via Slack, post with a call that returns the message
 2. Send via `slack_send_message` with `channel_id: "$DRIVE_ESCALATION_CHANNEL_ID"` and the message text. With no Slack MCP, use the token form (needs `SLACK_BOT_TOKEN`; without it the helper fails closed, so treat that as the unset-channel case above and record the escalation in the task file):
 
    ```bash
-   TS=$(bash <skills-root>/_slack/webapi.sh post "$DRIVE_ESCALATION_CHANNEL_ID" "<message text>" | jq -r '.ts')   # use as <message_ts> in step 3
+   TS=$(set -o pipefail; bash <skills-root>/_slack/webapi.sh post "$DRIVE_ESCALATION_CHANNEL_ID" "<message text>" | jq -er 'select(.ok) | .ts') \
+     || echo "ERROR: token post failed for T<id>; record the escalation in the task file"   # on success use $TS as <message_ts> in step 3
    ```
+
+   The helper exits 0 on Slack's own `{"ok":false,...}` (for example `not_in_channel`), so the `select(.ok)` is what makes a refused post an error here; on failure skip step 3 and record the escalation in the task file, as for an unset channel.
 
 3. Save the thread reference: `bash <skills-root>/_threads/threads.sh add <key> --channel "$DRIVE_ESCALATION_CHANNEL_ID" --ts <message_ts> --type <type> --summary "<summary>"` (`<key>` = task id, or `<id>-pr<N>` for a PR thread). It creates the state file and directory if missing, writes atomically, and replaces any earlier entry for the same key, so a previous unresolved escalation is superseded by the re-send. A malformed state file exits 4 and is left untouched; never edit `.claude/state/drive-threads.json` by hand.
 

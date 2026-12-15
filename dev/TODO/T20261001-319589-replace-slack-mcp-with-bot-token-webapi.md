@@ -170,8 +170,8 @@ doesn't block landing the implementation.
       user-token-only). 20 BATS tests (`_slack/webapi.bats`), shellcheck
       clean, wired into `tests.yml`'s bats glob (was missing it — the test
       file alone wouldn't have run in CI otherwise).
-- [ ] `ccxp/SKILL.md` rewritten to use the helper instead of (test `tests/slack_token_transport.bats`)
-      `mcp__claude_ai_Slack__*` tools. **Scope turned out larger than this
+- [ ] `ccxp/SKILL.md` rewritten to use the helper instead of
+      `mcp__claude_ai_Slack__*` tools (test `tests/slack_token_transport.bats`). **Scope turned out larger than this
       task's original estimate** — grepping `ccxp/SKILL.md` for MCP Slack
       calls found 7 distinct call sites, not just 1.2.2a:
       - L142 — 1.1#5b mandatory maintainer-reply check (delegates to
