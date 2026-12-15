@@ -8,7 +8,8 @@
 #   tools      count of `] TOOL ` lines
 #   stop       the last `STOPPED reason=<r>` ("-" when none)
 #   preflight  `PREFLIGHT actionable` count over actionable + `PREFLIGHT idle` (0/0 on a pre-gate log)
-# Names that are not `ccxp-<8 digits>.log[.gz]` are skipped. No day in range prints nothing.
+# Names that are not `ccxp-<8 digits>.log[.gz]` are skipped; an unreadable or corrupt file skips its day with a
+# note on stderr. No day in range prints nothing.
 # Exit: 0 ok, 2 usage, 3 log dir missing or unreadable.
 #
 # Usage: cron-utilization.sh <log-dir> [--since <YYYY-MM-DD|ISO timestamp>]
@@ -26,7 +27,7 @@ function _cu_read() {
 # _cu_day_line <day> <file>: the output line for one day's log.
 function _cu_day_line() {
   local day="$1" text act cost tools stop fires skips
-  text="$(_cu_read "$2")"
+  text="$(_cu_read "$2")" || { echo "cron-utilization: skipped $day, cannot read ${2##*/}" >&2; return 0; }
   act="$(printf '%s\n' "$text" | { grep -oE 'duration=[0-9.]+s' || true; } | sed 's/^duration=//; s/s$//' \
     | awk '{s+=$1} END{printf "%.0f", s/60}')"
   cost="$(printf '%s\n' "$text" | { grep -oE 'cost=\$[0-9.]+' || true; } | sed 's/^cost=\$//' | sort -n | tail -n 1)"
