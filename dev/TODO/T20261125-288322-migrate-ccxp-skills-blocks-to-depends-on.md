@@ -40,7 +40,7 @@ scheduled: 2026-12-14
   - `needs: [owner-decision]` to `depends_on` in T20261211-147747, 286460 and 419771.
   - `blocked-by:` to `depends_on` in T20261012-949870, 383399 and 278418.
     - 383399 and 278418 duplicate what `blocks:` already says, so they de-duplicate; 949870 points at T20261012-109735, which is Done (journal only), and readers omit ids with no open file.
-    - Visible effect (scratch copy): `todo-deps.sh leaf` for 383399 and 278418 returns 949870 instead of themselves, and `tree` gains two lines, so auto-pick works 949870 first.
+    - Visible effect (scratch copy): `todo-deps.sh leaf` for 383399 and 278418 returns 949870 instead of themselves, and `tree` gains two lines, so auto-pick works 949870 first; the first pick is unchanged (949870 already leads), and the two tasks drop out of the full `todo-next.sh` listing as separate entries.
   - T20261001-319589 `blocked-by: none (...)` is free text: left as is.
 - T20261124-177980 carries another claim (`task_claim.sh reclaimable`: `reclaimable`); only its `blocks:` line is removed, the claim fields stay. The implementation PR lands right after this one and rebases if that file moved.
 - Alternatives rejected:
@@ -52,7 +52,7 @@ scheduled: 2026-12-14
 
 - [ ] `todo-deps.sh migrate --prune-missing` re-run after the change converts nothing (idempotent).
 - [ ] `todo-deps.sh external` output is the same before and after (gating of external conditions unchanged).
-- [ ] `todo-next.sh --skip-gated` output is the same before and after.
+- [ ] `todo-next.sh --skip-gated` before and after: the first pick and `--ids` are the same; in the full listing 383399 and 278418 no longer appear as separate entries, because both now resolve to the already listed leaf 949870.
 - [ ] `todo-deps.sh leaf` and `tree` before and after: only 383399 and 278418 change (leaf 949870), nothing else.
 - [ ] `lint_tasks.py --changed` passes on the edited files.
 - [ ] `bats tests/todo-deps.bats tests/todo-next.bats tests/autopilot_state.bats` green.
