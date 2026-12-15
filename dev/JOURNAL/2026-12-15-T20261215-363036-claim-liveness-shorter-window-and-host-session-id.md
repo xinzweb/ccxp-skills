@@ -116,6 +116,7 @@ scheduled: 2026-12-14
   - Met: every done criterion, each by the bats case named under it above (`tests/task_claim_host_state.bats`, `tests/task_claim.bats`, `tests/address_pr_claim_takeover.bats`); the docs are `_session/README.md`, `glossary.md`, `ccxp/SKILL.md`, `task/verbs/claim.md`.
   - `claim/SKILL.md` is a deprecated alias with no window text, so it needed no change.
 - Quality regression (shellcheck_info, max_fn_lines, file_loc): `_tc_reclaim_remote_facts` and `_tc_reclaim_decide` carry the new windows, commit-age parsing and probe wiring in the one place that already held the decision, and `task_claim.sh` gained the probe, own-heads and windows helpers; splitting the 1500-line script is a separate task.
+- Changes after the independent code review of PR #516: `dead` also needs a heartbeat older than the dead window (a hook can register the wrong pid), an unreadable PR list reads as live activity instead of "no PR", windows with a leading zero are decimal, and a session id that does not end in 8 lowercase hex writes no key.
 - Not verified here:
   - the real registry on a machine with a removed worktree (the case 1 and 2 repros live in the work repo); the fixtures use real processes and the real `session.sh`, and a real `gh` run of both `reclaimable` paths came back `live` as expected;
   - whether headless (`claude -p`) sessions register in the plugin registry: the SessionStart hook is declared for every session, but a headless holder that does not register reads `unknown` (12 hours), never `dead`.

@@ -80,10 +80,42 @@ state() { _tc_host_state "${1:-$ID}" "${2:-}"; }
   [ "$(state "$ID" aaaa1111)" = alive ]
 }
 
-@test "dead: the matching record belongs to a process that is gone" {
+_age_record() { # <session> <seconds ago>: make the record's last heartbeat old
+  jq --argjson ts "$(( $(date +%s) - $2 ))" '.last_seen_ts = $ts' "$CCXP_SESSIONS_DIR/$1.json" > "$BATS_TEST_TMPDIR/r.json"
+  mv "$BATS_TEST_TMPDIR/r.json" "$CCXP_SESSIONS_DIR/$1.json"
+}
+
+@test "dead: the matching record belongs to a process that is gone and has stopped heartbeating" {
   reg sess-dddd4444 "$P2" "$WS/elsewhere"
   kill "$P2"; wait "$P2" 2>/dev/null || true
+  _age_record sess-dddd4444 7200
   [ "$(state "$ID" dddd4444)" = dead ]
+}
+
+@test "a record with a dead pid but a fresh heartbeat is unknown, not dead (the hook registered the wrong pid)" {
+  reg sess-dddd4444 "$P2" "$WS/elsewhere"
+  kill "$P2"; wait "$P2" 2>/dev/null || true
+  [ "$(state "$ID" dddd4444)" = unknown ]
+  _age_record sess-dddd4444 600
+  [ "$(state "$ID" dddd4444)" = unknown ]
+}
+
+@test "the heartbeat age needed for dead follows TASK_CLAIM_DEAD_HOURS" {
+  reg sess-dddd4444 "$P2" "$WS/elsewhere"
+  kill "$P2"; wait "$P2" 2>/dev/null || true
+  _age_record sess-dddd4444 7200
+  TASK_CLAIM_DEAD_HOURS=3 run state "$ID" dddd4444
+  [ "$output" = unknown ]
+  TASK_CLAIM_DEAD_HOURS=2 run state "$ID" dddd4444
+  [ "$output" = dead ]
+}
+
+@test "a record without a live flag or heartbeat time is never dead" {
+  reg sess-dddd4444 "$P2" "$WS/elsewhere"
+  kill "$P2"; wait "$P2" 2>/dev/null || true
+  jq 'del(.last_seen_ts)' "$CCXP_SESSIONS_DIR/sess-dddd4444.json" > "$BATS_TEST_TMPDIR/r.json"
+  mv "$BATS_TEST_TMPDIR/r.json" "$CCXP_SESSIONS_DIR/sess-dddd4444.json"
+  [ "$(state "$ID" dddd4444)" = unknown ]
 }
 
 @test "unknown: no record matches the suffix (never registered, or swept)" {
@@ -246,4 +278,42 @@ TASK
   run python3 -I "$REPO_ROOT/repo-conventions/scripts/lint_tasks.py" --changed "$d/dev/TODO/T20261215-000001-fixture.md"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [[ "$output" != *claimed_session* ]]
+}
+
+# --- review fixes: unreadable PR list fails live, octal numbers, non-hex ids -
+
+@test "in a GitHub repo an unreadable PR list reads as live activity, not as no PR" {
+  d="$BATS_TEST_TMPDIR/ufrepo"; mkdir -p "$d"; git -C "$d" init -q -b main; git_identity "$d"
+  git -C "$d" remote add origin git@github.com:acme/repo.git
+  git -C "$d" commit -q --allow-empty -m init; cd "$d"
+  _session_gh() { return 1; }
+  [ "$(_tc_pr_activity_hours T20261215-363036)" = 0 ]
+  [ "$(_tc_has_live_run T20261215-363036)" = 1 ]
+  _session_gh() { printf '[]'; }
+  [ "$(_tc_pr_activity_hours T20261215-363036)" = 99999 ]
+  [ -z "$(_tc_has_live_run T20261215-363036)" ]
+}
+
+@test "outside GitHub an unreadable PR list stays no PR (a repo with no origin has none)" {
+  d="$BATS_TEST_TMPDIR/nogh"; mkdir -p "$d"; git -C "$d" init -q -b main; cd "$d"
+  _session_gh() { return 1; }
+  [ "$(_tc_pr_activity_hours T20261215-363036)" = 99999 ]
+  [ -z "$(_tc_has_live_run T20261215-363036)" ]
+}
+
+@test "windows given with a leading zero are decimal" {
+  unset TASK_CLAIM_STALE_HOURS TASK_CLAIM_DEAD_HOURS TASK_CLAIM_ALIVE_HOURS
+  TASK_CLAIM_STALE_DAYS=08 run _tc_reclaim_windows
+  [ "$output" = "192 1 192" ]
+  _rc_task
+  [ "$(_rc 191 99999 unknown 08)" = live ]
+  [ "$(_rc 192 99999 unknown 08)" = reclaimable ]
+  [ "$(_rc 9 99999 unknown --hours 09)" = reclaimable ]
+}
+
+@test "a session id that does not end in 8 lowercase hex characters writes no claimed_session" {
+  [ "$(CLAUDE_CODE_SESSION_ID=pid-12345-abcdefghij _tc_session_suffix)" = "" ]
+  [ "$(CLAUDE_CODE_SESSION_ID=short _tc_session_suffix)" = "" ]
+  [ "$(CLAUDE_CODE_SESSION_ID=AAAAAAAA-0000-0000-0000-ABCDEF123456 _tc_session_suffix)" = "" ]
+  [ "$(CLAUDE_CODE_SESSION_ID=aaaaaaaa-0000-0000-0000-abcdef123456 _tc_session_suffix)" = "ef123456" ]
 }
