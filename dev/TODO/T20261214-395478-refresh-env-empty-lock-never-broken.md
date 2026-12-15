@@ -46,11 +46,13 @@ All in `re-lock`:
 
 - A lock with no pid (file missing or empty) whose directory is over 1 minute old (`find -maxdepth 0 -mmin +1`) is broken.
   - A live creator writes its pid right after `mkdir`, so a minute is far past its window.
-  - An empty `pid` file is removed first, then `rmdir`: it fails on a directory that holds anything else.
+  - An empty `pid` file is removed first, testing and deleting in one command (`find "$lock/pid" -maxdepth 0 -size 0 -mmin +1 -delete`), so a new holder's fresh pid survives.
+  - Then `rmdir`: the loop goes round at once only when it succeeds. A directory that holds anything else falls through to the bounded wait and exit 75.
 - The pid write is part of taking the lock: `set -C` in a subshell, and on failure the loop goes round again.
   - A creator whose new directory was removed under it retries instead of reporting a held lock.
   - A second writer cannot overwrite the pid of the run that holds the lock.
 - A run that arrives within that minute still exits 75, as today; a later one gets through.
+- Out of scope: the dead-pid branch's `rm -rf` can race between two waiters (check, then remove). It predates this task and is unchanged.
 
 Alternatives considered:
 
@@ -71,6 +73,9 @@ Alternatives considered:
 - [ ] A TERM during `mkdir` leaves a lock with no pid; once it is old, the next run refreshes and removes it (bash and `/bin/bash`).
 - [ ] A young lock with no pid is left alone: exit 75, lock still there.
 - [ ] An old lock with an empty pid file is broken.
+- [ ] An old lock with a live pid is left alone: exit 75.
+- [ ] An old lock that `rmdir` cannot remove (a stray file) still exits 75 after the lock wait.
+- [ ] The comment on the "looks up its own PID" test no longer says such a lock is never broken.
 - [ ] A lock directory removed right after `mkdir` is taken again.
 - [ ] A pid another run wrote into the new directory is not overwritten: exit 75.
 - [ ] `bats tests/1password_env_setup.bats` passes.
