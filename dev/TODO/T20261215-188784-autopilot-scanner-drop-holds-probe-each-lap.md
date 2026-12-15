@@ -43,10 +43,10 @@ description: autopilot walks the queue like a scanner (a cursor, no hold list), 
   - No hold list. Within the highest tier the loop walks `queue.md` order from the last working position and wraps at the end of the tier: one wrap is a lap.
   - No task-file marker: `/drive` already records a block in the task file.
 - **2. Every task is revisited once per lap**, including one that was visited and found blocked in the previous lap.
-- **3. A revisit of a task whose last result was blocked is a read-only probe, not a `/drive` cycle.**
+- **3. Every scanner visit starts with a read-only probe, not a `/drive` cycle** (a first visit and a revisit of a task whose last result was blocked alike; the readiness check of item 3b is the probe).
   - A script answers the machine-checkable conditions: `depends_on` tasks that left `dev/TODO`, `Blocked by` entries with PR or run conditions, claim state, related PR and run state.
-  - What a script cannot answer goes to a small read-only agent that replies `CHANGED` or `UNCHANGED` plus one line.
-  - A probe never claims, never writes and never opens a PR. Only `CHANGED` dispatches the real `/drive` cycle.
+  - What a script cannot answer goes to a small read-only agent that replies `CHANGED` or `UNCHANGED` plus one line; for a task whose last result was blocked, `CHANGED` means "something relevant moved since that result", for any other task it means "can move", so one verdict vocabulary covers both.
+  - A probe never claims, never writes and never opens a PR. Only `CHANGED` dispatches the real `/drive` cycle, whose own first phase (item 3b) re-checks and then claims.
 - **3b. Readiness check before claim, shared by `/drive` and the scanner** (owner's later words, quoted above; the owner answered "add it" to the proposal below, 2026-12-15).
   - First proposal (owner): the scanner's visit is "probe and claim", and `/drive` works only on a task already claimed. Refined to the shape below, which keeps `/drive` usable on its own:
   - `/drive` gets a read-only readiness check as its first phase: design, blockers, `depends_on`, open owner decisions already written in the task, claim state, related PR and run state.
@@ -72,7 +72,9 @@ description: autopilot walks the queue like a scanner (a cursor, no hold list), 
 - **8. Compatibility.** Existing holds in `state.json` are ignored and dropped on upgrade. The designer decides whether that needs a `/migrate` unit (`migrate/SKILL.md`) or a silent drop is enough, and checks T20261215-206625 (the upgrade, migration and deprecation process) for the rule.
 - **9. Tests and docs.**
   - Tests in `tests/autopilot_state.bats`: cursor wrap, lap detection, probe CHANGED and UNCHANGED, probe not counted in the cap, a no-progress lap goes idle, foreign-repo skip.
-  - Docs in `autopilot/SKILL.md`, `autopilot/parallel.md` and `hud/README.md` (plus `hud/HELP.md` and the HUD tests that quote the old wording).
+  - Tests in the drive and claim bats (`tests/` files for `drive/scripts/claim-pr.sh` and the claim flow): a blocked task ends `NEEDS-ATTENTION` with no claim and no claim PR; an owner-typed `/drive` on a blocked goal claims only when there is real work to push; a cycle that ends blocked after claiming releases its claim.
+  - Test for the HUD showing claimed and working separately (`hud/pure.test.ts`).
+  - Docs in `autopilot/SKILL.md`, `autopilot/parallel.md`, `drive/SKILL.md` (the new first phase and the claim after it) and `hud/README.md` (plus `hud/HELP.md` and the HUD tests that quote the old wording).
 
 ## Supersedes (decision record)
 
@@ -95,7 +97,7 @@ description: autopilot walks the queue like a scanner (a cursor, no hold list), 
 - A no-progress lap idles for `idle_retry_minutes`; probes do not consume `daily_cycle_cap`.
 - A foreign-repo task is skipped by rule.
 - The words "held by autopilot" no longer appear in skills, HUD, README or replies.
-- Tests listed under item 9 pass; `claude plugin validate .` shows zero warnings.
+- The tests listed under item 9 pass; `claude plugin validate .` shows zero warnings.
 
 ## Related
 
