@@ -1,10 +1,13 @@
 ---
-status: Open
+status: Design
 estimation: 1
 depends_on: [T20261125-366351, T20261125-264487]
 source: follow-up of T20261125-264487 (retire blocks); drive after the plugin release carrying it
 related: T20261125-315142
 description: Run todo-deps.sh migrate on ccxp-skills own dev/TODO and dev/PARKING once the release with the derived-dependants readers is installed
+claimed_by: cc1-9f320372:f4af0b02fba1849b
+claimed_role: interactive
+scheduled: 2026-12-14
 ---
 
 # T20261125-288322: Migrate ccxp-skills' own task files from `blocks:` to `depends_on`
