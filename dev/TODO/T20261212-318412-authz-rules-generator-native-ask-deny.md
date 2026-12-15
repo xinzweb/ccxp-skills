@@ -1,9 +1,12 @@
 ---
-status: Open
+status: Design
 estimation: 2
 type: feature
 source: spike T20261207-304946 (dev/docs/2026-12-12-consent-native-permission-rules-spike.md)
 related: T20261207-304946, T20261019-187676, E4
+claimed_by: cc1-9f320372:f4af0b02fba1849b
+claimed_role: interactive
+scheduled: 2026-12-14
 ---
 
 # T20261212-318412: Authz list to native ask and deny rules (generator, owner applies)
