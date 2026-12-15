@@ -35,7 +35,7 @@ Before step 0's first command below, verify the substituted path is real and fai
 Snapshot the IPM's Monday date as the `Scheduled` value to stamp on every picked task:
 
 ```bash
-SCHEDULED=$(date -d 'monday' +%Y-%m-%d 2>/dev/null || date -v-Mon +%Y-%m-%d)
+SCHEDULED=$(bash <skills-root>/ipm/scripts/ipm-weekly.sh monday)   # the Monday on or before today
 echo "This IPM is Scheduled = ${SCHEDULED}"
 ```
 
@@ -151,25 +151,20 @@ in this repo's own history and, after `estimation:` moved to story points
 
 ### 5 Write ipm-weekly.md + tag committed task files with Scheduled
 
-Write `dev/JOURNAL/YYYY-MM-DD-ipm-weekly.md`.
-
-- **Revise-in-place if a `/task stage` stub already exists at this path** — `/task stage` may have already created `dev/JOURNAL/${SCHEDULED}-ipm-weekly.md` during the prior week, header `**Status**: Pre-IPM staging` plus a populated `## Candidates` section. Don't create cold (it'd clobber the staged rationale): edit in place, populate the Committed table, and **drop the `**Status**: Pre-IPM staging` marker line** so `_ipm/current.sh` starts selecting it as committed. Create cold only when no stub exists.
-- Deliverables: (a) the committed list — carry-over + new picks + infra/tooling, one table, in `queue.md` order (see template below), (b) cuts with reasons, (c) notes/escalations, (d) a disposition for every carry-over candidate from step 1.5 (accepted into the committed list, or re-cut under `## Considered but cut`). This is a record of what was committed, not a schedule — `/drive` works it off `queue.md` order day-to-day, same as any other week.
-
-**Render every task reference as a clickable markdown link.** In every table below (Committed this iteration, Carry-over candidates, Mid-week additions, Considered but cut), the `Task` column is a link plus the title, not bare text — `[T<id>](<issue-url>) — {title}` (append the task's title after the link), built via the same map-free resolver the daily standup uses (`/ccxp` Phase 1.4):
+Write `dev/JOURNAL/YYYY-MM-DD-ipm-weekly.md` and stamp `scheduled:` with **one call** (the judgment stays yours: which tasks are committed and why, which are cut and why, the notes). Pass the committed tasks and the cuts as step 4 decided them:
 
 ```bash
-source <skills-root>/_taskid/url.sh
-taskid-mdlink T<id>      # -> [T<id>](https://github.com/…/issues/…)
+bash <skills-root>/ipm/scripts/ipm-weekly.sh render --scheduled "${SCHEDULED}" [--duration "<text>"] \
+  --commit T<id> "<why>" [--commit T<id> "<why>" ...] [--cut T<id> "<reason>" ...] \
+  [--prev-ipm <date> --candidate T<id> "<prior cut reason>" "<disposition>" ...] [--note "<text>" ...]
 ```
 
-`taskid-mdlink` defaults to `--issue` mode (unlike `taskid-slacklink`'s blob-mode default): an IPM file is written once and never regenerated, so an issue URL is the right choice — a blob-mode link baked in at write time can rot if the referenced task later moves (`dev/TODO/` → `dev/JOURNAL/` on close), the issue URL never does.
-
-In the same step, for each task in the committed list (carry-over, new pick, or infra/tooling), edit the task file in `dev/TODO/` to set `scheduled: ${SCHEDULED}` in its YAML frontmatter.
-
-- **Always overwrite**, never skip — when a task moves between IPMs (carried over, or a business-priority shift pulling it from a later iteration), the new IPM's Monday becomes the authoritative scheduled date. The task file's git log preserves the full `scheduled` history.
-- **Applies to claimed / peer-owned tasks too** — being claimed does not exempt a task from `scheduled:` advancement. Editing only that field is an IPM planning action (re-tracking the iteration), not a touch on the peer's branch/PR/work — not a collective-ownership violation.
-- `scheduled:` is the only iteration record there is (no board to derive from) — a carry-over whose `scheduled:` is left stale stays pinned to the old iteration even though the IPM prose "carried" it. Carrying a task in the prose and advancing its `scheduled:` are one action, not two: do both, every claimed task included.
+- It writes `dev/JOURNAL/${SCHEDULED}-ipm-weekly.md` with the sections `## Committed this iteration` (columns `#`, `Task`, `Status`, `Est`, `Deadline`, `Why`; rows in `queue.md` order, a task not in `queue.md` last), `## Carry-over candidates (deferred at <prev IPM date>)` (only when `--candidate` is given), `## Mid-week additions (appended after IPM commit)` (an empty `(none yet)` row), `## Considered but cut` and `## Notes`, under the header `**Scheduled**` and optional `**IPM duration**`.
+- Every task cell is `[T<id>](<issue url>) — <title>` (`taskid-mdlink`, issue mode: a file written once must not rot when the task moves to `dev/JOURNAL/`). `Status`, `Est` and `Deadline` come from the task's frontmatter (`—` when empty).
+- **Revise-in-place if a `/task stage` stub exists at that path** (`**Status**: Pre-IPM staging`, a populated `## Candidates`): the script keeps the staged rationale, adds the sections, and drops the marker line so `_ipm/current.sh` selects the file as committed. No stub: it creates the file. A file that is already committed is refused (exit 4); `--replace` rewrites it.
+- **Always overwrite `scheduled:`** to `${SCHEDULED}` on every `--commit` task (carry-over, new pick, claimed or peer-owned too): the new IPM's Monday is the authoritative date, the task file's git log keeps the history, and a carry-over whose `scheduled:` stays stale pins to the old iteration. Carrying a task and advancing its `scheduled:` are one action. Editing only that field is an IPM planning action, not a touch on the peer's branch or work.
+- Output lines: `weekly`, `scheduled` (`set` or `same`), `missing` (a task with no `dev/TODO` file: nothing is written, exit 3). `--help` lists the rest. `--cut` here only fills the `## Considered but cut` table; the cut tasks' own `scheduled:` is the next call's job.
+- Deliverables: (a) the committed list (carry-over + new picks + infra/tooling; name an infra pick's "why this now" in `Why`), (b) cuts with reasons, (c) notes/escalations, (d) a disposition for every step 1.5 candidate (a `--commit` row, or re-cut with `--cut`). A record of what was committed, not a schedule: `/drive` works it off `queue.md` order.
 
 **Cut candidates — advance, never clear.** For every task under this IPM's `## Considered but cut` (which tasks are cut stays your step 4 judgment), one call does the rest:
 
@@ -180,53 +175,6 @@ bash <skills-root>/ipm/scripts/ipm-cut.sh --scheduled "${SCHEDULED}" --cut T<id>
 - It sets each task's `scheduled:` to `${SCHEDULED}` + 7 days (next Monday), forward-only, never cleared.
 - It creates next Monday's pre-IPM stub from the `/task stage` header if missing, and pre-appends a `### Re-surfaced YYYY-MM-DD (cut at IPM)` sub-section per cut under `## Candidates` (idempotent; step 1.5 dedupes by task ID).
 - Output lines: `next-monday`, `stub`, `advance`, `resurface`, `missing` (a task with no `dev/TODO` file; exit 3). `--help` lists the rest.
-
-```markdown
-# Weekly Focus: YYYY-MM-DD (Mon) → YYYY-MM-DD (Fri)
-
-**Scheduled**: {SCHEDULED}
-**IPM duration**: ~{N} min ({start time}–{end time})
-
-## Committed this iteration
-
-*One list, in `queue.md` order — no separate carry-over/new-pick tables. `Status` shows what's auto-carried (`In Progress`/`Review`/claimed — always carried, never cut) vs. a new pick (`Design`/`Open` — picked in step 4). `Est` is the task's story-point `estimation`.*
-
-| # | Task | Status | Est | Deadline | Why |
-|---|------|--------|-----|----------|-----|
-| 1 | T... | In Progress | 2 | 2026-04-30 | Carry-over |
-| 2 | T... | Open | 1 | — | Unblocks T... |
-| 3 | T... | Design | 5 | 2026-05-08 | ARM deadline next week |
-| 4 | T... | Design | 2 | — | Infra/tooling — `/ccxp` Phase-X fix surfaced by last retro |
-
-*Infra/tooling picks (step 4 item 3) are just rows here like any other pick — named with a one-line "why this now" in `Why`, not a separate category.*
-
-## Carry-over candidates (deferred at {prev IPM date})
-
-*Seeded in step 1.5 from last IPM's `Considered but cut`. Each must be dispositioned: accepted into the committed list above (gets `scheduled`) or re-cut below. Omit the section if there were no prior cuts.*
-
-| Task | Prior cut reason | Disposition this IPM |
-|------|------------------|----------------------|
-| T... | {reason from last IPM} | Committed / re-cut: {reason} |
-
-## Mid-week additions (appended after IPM commit)
-
-*Initialize empty at IPM commit. Tasks added throughout the week — via `/task stage` or manual append (`/rca` now promotes through `/task top` and no longer edits this file) — land here as a plain running list, same judgment call as any other pick (no budget cap to weigh against).*
-
-| # | Task | Est | Added | Why this iteration |
-|---|------|-----|-------|--------------------|
-| (none yet) | | | | |
-
-## Considered but cut
-
-| Task | Reason |
-|------|--------|
-| T... | Design pass revealed much larger effort than expected — re-rank next IPM |
-| T... | Blocked on customer reply — waiting |
-
-## Notes
-
-- Design pass on T... raised ABI compatibility question → escalated to Slack thread {url}
-```
 
 ### 5a Drain the previous iteration (HARD GATE — the IPM commit is not final until this is green)
 
