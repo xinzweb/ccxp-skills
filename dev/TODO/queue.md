@@ -42,3 +42,4 @@ reprioritize.
 - [T20261215-410663](T20261215-410663-bus-request-lifecycle-design.md): Bus request lifecycle (design only)
 - [T20261215-384299](T20261215-384299-hud-stats-finished-tasks-24h-and-28day-average.md): HUD stats - finished tasks in the last 24 h and a rolling 28-day average, from the journal
 - [T20261215-206625](T20261215-206625-generic-upgrade-migration-deprecation-process.md): A generic upgrade, migration and deprecation process for ccxp-skills
+- [T20261215-188784](T20261215-188784-autopilot-scanner-drop-holds-probe-each-lap.md): Autopilot as a scanner: drop holds, revisit every task once per lap with a read-only probe
