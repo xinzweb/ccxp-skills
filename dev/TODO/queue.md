@@ -19,7 +19,6 @@ reprioritize.
 - [T20261211-297792](T20261211-297792-ledger-alive-and-state-from-claude-agents.md): Ledger reconcile and HUD job state read from claude agents --json
 - [T20261211-351336](T20261211-351336-gate-and-pick-external-depends-on.md): todo-gated, leaf and autopilot pick read external depends_on entries
 - [T20261211-203504](T20261211-203504-drive-chases-external-depends-on.md): /drive pushes every dependency forward, including external conditions
-- [T20261125-288322](T20261125-288322-migrate-ccxp-skills-blocks-to-depends-on.md): Migrate ccxp-skills' own task files from `blocks:` to `depends_on`
 - [T20261125-315142](T20261125-315142-migrate-synxdb-build-pipeline-blocks-to-depends-on.md): Migrate synxdb-build-pipeline from `blocks:` to `depends_on`
 - [T20261022-287778](T20261022-287778-ccxp-hud-live-ui-smoke.md): ccxp-hud live-UI smoke test (manual)
 - [T20261021-291375](T20261021-291375-schedule-delivered-autoclose-sweep-synxdb-support.md): Schedule the customer-support delivered-autoclose sweep (cron) for synxdb-support
