@@ -1,36 +1,105 @@
 #!/usr/bin/env bash
-# merge.sh <pr-number> [--auto] — the only way /address-pr merges: runs the hard
-# gate (pre-merge-check.sh) and merges ONLY when it exits 0. A non-zero gate
-# stops here with exit 30 and no `gh pr merge` is attempted. Never chain a bare
-# `gh pr merge` after the gate with `;` or `||`: a repo without branch protection
-# (ccxp-skills main) enforces nothing on GitHub's side, so this is the enforcement.
+# merge.sh <pr-number> [--auto] [--match-head <sha>] — the only way /address-pr
+# merges: runs the hard gate (pre-merge-check.sh) and merges ONLY when it exits 0.
+# A non-zero gate stops here with exit 30 and no `gh pr merge` is attempted. Never
+# chain a bare `gh pr merge` after the gate with `;` or `||`: a repo without branch
+# protection (ccxp-skills main) enforces nothing on GitHub's side, so this is the
+# enforcement.
 #
-#   --auto   arm auto-merge (`gh pr merge --auto`); without it, merge now.
+#   --auto              arm auto-merge (`gh pr merge --auto`); without it, merge now.
+#   --match-head <sha>  the reviewed head (40 hex): merge only that commit, and only
+#                       if entry-gate.sh, re-run now, still proceeds at that sha.
+#                       Required for a trusted author and a claim takeover PR.
+#
+# A PR whose author is not the gh user (a trusted author) also needs: --match-head,
+# no --auto (auto-merge does not re-pin later pushes), an entry gate that says
+# `admitted: trusted-author:…`, and at least one successful check. Its head branch
+# is never deleted. The gh user's own head is deleted unless keep-branch.sh says
+# keep. A head keep-branch.sh wants to keep but GitHub would auto-delete stops the
+# merge.
+#
 # Exit: 0 merge (or auto-merge arming) succeeded | 30 gate failed, NOT merged |
 #       2 usage | other = gh pr merge's own exit code.
-# Gates run, in order: pre-merge-check.sh, then _support/gate-pr.sh (no-op for non-support PRs).
-# Env (tests): PRE_MERGE_CHECK_SH, SUPPORT_GATE_SH, GH_SH override the sibling scripts.
+# Gates run, in order: pre-merge-check.sh, _support/gate-pr.sh (no-op for
+# non-support PRs; for an app author it ignores task ids in commit headlines),
+# then the checks above.
+# Env (tests): PRE_MERGE_CHECK_SH, SUPPORT_GATE_SH, ENTRY_GATE_SH, KEEP_BRANCH_SH,
+# GH_SH override the sibling scripts.
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PRE_MERGE_CHECK_SH="${PRE_MERGE_CHECK_SH:-$HERE/pre-merge-check.sh}"
 SUPPORT_GATE_SH="${SUPPORT_GATE_SH:-$HERE/../../_support/gate-pr.sh}"
+ENTRY_GATE_SH="${ENTRY_GATE_SH:-$HERE/entry-gate.sh}"
+KEEP_BRANCH_SH="${KEEP_BRANCH_SH:-$HERE/keep-branch.sh}"
 GH_SH="${GH_SH:-$HERE/../../_gh/gh.sh}"
 
-pr="${1:-}"; mode="${2:-}"
-if ! [[ "$pr" =~ ^[0-9]+$ ]] || { [ -n "$mode" ] && [ "$mode" != "--auto" ]; } || [ "$#" -gt 2 ]; then
-  echo "usage: merge.sh <pr-number> [--auto]" >&2; exit 2
-fi
+usage() { echo "usage: merge.sh <pr-number> [--auto] [--match-head <sha>]" >&2; exit 2; }
+refuse() { echo "merge.sh: $1: NOT merging." >&2; exit 30; }
+
+pr="${1:-}"
+[[ "$pr" =~ ^[0-9]+$ ]] || usage
+shift
+auto=0 match=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --auto) [ "$auto" = 0 ] || usage; auto=1; shift ;;
+    --match-head) [ -z "$match" ] && [[ "${2:-}" =~ ^[0-9a-f]{40}$ ]] || usage; match="$2"; shift 2 ;;
+    *) usage ;;
+  esac
+done
 
 if ! bash "$PRE_MERGE_CHECK_SH" "$pr"; then
-  echo "merge.sh: pre-merge-check.sh failed for PR #$pr: NOT merging. Fix the failures and re-run the gate." >&2
-  exit 30
+  refuse "pre-merge-check.sh failed for PR #$pr (fix the failures and re-run the gate)"
 fi
+
+view="$(bash "$GH_SH" pr view "$pr" --json author,headRefName,headRefOid,isCrossRepository,statusCheckRollup 2>/dev/null)" \
+  || refuse "cannot read PR #$pr"
+author="$(printf '%s' "$view" | jq -r '.author.login // empty' 2>/dev/null)" || author=""
+head_ref="$(printf '%s' "$view" | jq -r '.headRefName // empty' 2>/dev/null)" || head_ref=""
+cross="$(printf '%s' "$view" | jq -r '.isCrossRepository == true' 2>/dev/null)" || cross=""
+me="$(bash "$GH_SH" api user --jq .login 2>/dev/null)" || me=""
+own=0
+[ -n "$me" ] && [ "$author" = "$me" ] && own=1
+
+unset SESSION_PR_TASK_ID_NO_COMMITS
+[[ "$own" = 0 && "$author" == app/* ]] && export SESSION_PR_TASK_ID_NO_COMMITS=1
 if ! bash "$SUPPORT_GATE_SH" "$pr"; then
-  echo "merge.sh: support gate (_support/gate-pr.sh) blocked PR #$pr: NOT merging." >&2
-  exit 30
+  refuse "support gate (_support/gate-pr.sh) blocked PR #$pr"
+fi
+
+if [ "$own" = 0 ]; then
+  [ -n "$match" ] || refuse "PR #$pr is by ${author:-an unreadable author}, not the gh user: --match-head <reviewed sha> is required"
+  [ "$auto" = 0 ] || refuse "PR #$pr is by $author: --auto is not allowed (merge now, pinned)"
+  printf '%s' "$view" | jq -e '[.statusCheckRollup[]? | select(.conclusion == "SUCCESS" or .state == "SUCCESS")] | length > 0' >/dev/null 2>&1 \
+    || refuse "PR #$pr has no successful check: NEEDS INPUT"
+fi
+
+# The verdict that admitted the PR must still hold at the reviewed commit.
+if [ -n "$match" ]; then
+  gate="$(bash "$ENTRY_GATE_SH" "$pr")"; rc=$?
+  [ "$rc" -eq 0 ] || [ "$rc" -eq 12 ] || refuse "entry-gate.sh no longer proceeds for PR #$pr (exit $rc)"
+  [ "$(printf '%s' "$gate" | jq -r '.head_sha // empty' 2>/dev/null)" = "$match" ] \
+    || refuse "the head of PR #$pr is not the reviewed $match (review the new head)"
+  if [ "$own" = 0 ]; then
+    [[ "$(printf '%s' "$gate" | jq -r '.admitted // empty' 2>/dev/null)" == trusted-author:* ]] \
+      || refuse "PR #$pr is not admitted as a trusted author"
+  fi
+fi
+
+why="$(bash "$KEEP_BRANCH_SH" "$head_ref")"; rc=$?
+[ "$rc" -eq 1 ] || { [ "$rc" -eq 0 ] && [ -n "$why" ]; } || why=unreadable
+delete=0
+[ "$own" = 1 ] && [ "$rc" -eq 1 ] && delete=1
+if { [ "$why" = release-name ] || [ "$why" = unreadable ]; } && [ "$cross" != true ]; then
+  # `// empty` would turn false into empty, so compare the value itself.
+  setting="$(bash "$GH_SH" repo view --json deleteBranchOnMerge 2>/dev/null | jq -r '.deleteBranchOnMerge == false' 2>/dev/null)" || setting=""
+  [ "$setting" = true ] \
+    || refuse "head '$head_ref' must be kept ($why) but the repo auto-deletes merged branches (protect it or turn the setting off): NEEDS INPUT"
 fi
 
 args=(pr merge "$pr")
-[ "$mode" = "--auto" ] && args+=(--auto)
-args+=(--rebase --delete-branch)
+[ "$auto" = 1 ] && args+=(--auto)
+args+=(--rebase)
+[ "$delete" = 1 ] && args+=(--delete-branch)
+[ -n "$match" ] && args+=(--match-head-commit "$match")
 bash "$GH_SH" "${args[@]}"

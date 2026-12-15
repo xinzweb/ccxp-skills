@@ -7,15 +7,19 @@
 #                 name the repo of the current clone: otherwise exit 2)
 #   -             auto-pick (auto-pick.sh) the next pickable PR, then gate it
 #
-# stdout: one JSON line {number, task_id, author, verdict, head_ref}.
-#   verdict: mine | untracked | free | new | foreign | owned:<agent> | unknown
-#   task_id: "" when the PR maps to no task. author/head_ref: "" when unreadable.
-# Exit codes (the caller MUST stop on anything but 0, 10 and 11):
+# stdout: one JSON line {number, task_id, author, verdict, head_ref, head_sha, admitted}.
+#   verdict: mine | untracked | free | new | reclaim | foreign | owned:<agent> | unknown
+#   task_id: "" when the PR maps to no task. author/head_ref/head_sha: "" when unreadable.
+#   admitted: the rule that let the PR in: gh-user |
+#     trusted-author:dev/address-pr-trusted-authors.txt | claim-takeover ("" when foreign)
+# Exit codes (the caller MUST stop on anything but 0, 10, 11 and 12):
 #    0  proceed (verdict mine | untracked)
 #   10  proceed after claiming the task first: verdict free (separate claim PR)
 #   11  proceed after claiming on the PR's own branch: verdict new
-#   20  foreign PR (not authored by the current gh user, or author/user unreadable):
-#       take NO write action of any kind
+#   12  proceed: verdict reclaim, a claim takeover PR of ours (claim-takeover.sh);
+#       merge it only with merge.sh --match-head <head_sha>
+#   20  foreign PR (author neither the current gh user nor a trusted author, or
+#       author/user unreadable): take NO write action of any kind
 #   21  owned by another session (verdict owned:<agent>): defer, do not touch
 #   22  ownership unresolvable (verdict unknown, or an unrecognised/empty answer
 #       from pr-owner): defer, fail-safe, never a silent merge
@@ -24,9 +28,14 @@
 # Fail-closed: a missing value (empty author, empty login, gh error, empty
 # pr-owner answer) never yields a proceed code; the authorship check runs first and
 # a foreign PR is never asked for its ownership.
+# Trusted authors (T20261214-375954): trusted-authors.sh reads the list from the
+# default branch; a trusted author's PR that changes the list is foreign. For an
+# app/ author the task id never comes from commit headlines (a merge-back carries
+# old ones). Ownership and every later gate are the same as for our own PRs.
 # Judgment stays with the caller: what to tell the user, how to claim.
 #
-# Env (tests): GH_SH, TASK_CLAIM_SH, PR_TASK_ID_SH, AUTO_PICK_SH override the sibling scripts.
+# Env (tests): GH_SH, TASK_CLAIM_SH, PR_TASK_ID_SH, AUTO_PICK_SH, TRUSTED_AUTHORS_SH,
+# CLAIM_TAKEOVER_SH override the sibling scripts.
 
 set -uo pipefail
 
@@ -35,6 +44,10 @@ GH_SH="${GH_SH:-$HERE/../../_gh/gh.sh}"
 TASK_CLAIM_SH="${TASK_CLAIM_SH:-$HERE/../../_session/task_claim.sh}"
 PR_TASK_ID_SH="${PR_TASK_ID_SH:-$HERE/../../_session/pr_task_id.sh}"
 AUTO_PICK_SH="${AUTO_PICK_SH:-$HERE/auto-pick.sh}"
+TRUSTED_AUTHORS_SH="${TRUSTED_AUTHORS_SH:-$HERE/trusted-authors.sh}"
+CLAIM_TAKEOVER_SH="${CLAIM_TAKEOVER_SH:-$HERE/claim-takeover.sh}"
+# Set below for an app author only; never inherited.
+unset SESSION_PR_TASK_ID_NO_COMMITS
 
 usage() { echo "usage: entry-gate.sh <pr-number | pr-url | ->" >&2; exit 2; }
 [ "$#" -eq 1 ] || usage
@@ -59,20 +72,33 @@ else
   echo "entry-gate.sh: not a PR number or URL: $arg" >&2; usage
 fi
 
+head_sha="" admitted=""
 emit() { # <task_id> <author> <verdict> <head_ref>
-  jq -cn --argjson n "$num" --arg t "$1" --arg a "$2" --arg v "$3" --arg h "$4" \
-    '{number: $n, task_id: $t, author: $a, verdict: $v, head_ref: $h}'
+  jq -cn --argjson n "$num" --arg t "$1" --arg a "$2" --arg v "$3" --arg h "$4" --arg s "$head_sha" --arg r "$admitted" \
+    '{number: $n, task_id: $t, author: $a, verdict: $v, head_ref: $h, head_sha: $s, admitted: $r}'
 }
 
 me="$(bash "$GH_SH" api user --jq .login 2>/dev/null)" || me=""
-view="$(bash "$GH_SH" pr view "$num" --json author,headRefName 2>/dev/null)" || view=""
+view="$(bash "$GH_SH" pr view "$num" --json author,headRefName,headRefOid,changedFiles 2>/dev/null)" || view=""
 author="$(printf '%s' "$view" | jq -r '.author.login // empty' 2>/dev/null)" || author=""
 head_ref="$(printf '%s' "$view" | jq -r '.headRefName // empty' 2>/dev/null)" || head_ref=""
 
-# §1.3: ours only. An unreadable author or login is foreign (err toward not touching).
-if [ -z "$me" ] || [ -z "$author" ] || [ "$author" != "$me" ]; then
-  emit "" "$author" foreign "$head_ref"
-  exit 20
+head_sha="$(printf '%s' "$view" | jq -r '.headRefOid // empty' 2>/dev/null)" || head_sha=""
+
+foreign() { admitted=""; emit "" "$author" foreign "$head_ref"; exit 20; }
+
+# §1.3: ours, or a trusted author. An unreadable author or login is foreign (err
+# toward not touching).
+[ -n "$me" ] && [ -n "$author" ] || foreign
+if [ "$author" = "$me" ]; then
+  admitted=gh-user
+else
+  # §1.4: the default branch's list, and a PR that leaves that list alone.
+  list="$(bash "$TRUSTED_AUTHORS_SH" check "$author")" || foreign
+  count="$(printf '%s' "$view" | jq -r '.changedFiles // empty' 2>/dev/null)" || count=""
+  bash "$TRUSTED_AUTHORS_SH" untouched "$num" "$count" || foreign
+  admitted="trusted-author:$list"
+  [[ "$author" == app/* ]] && export SESSION_PR_TASK_ID_NO_COMMITS=1
 fi
 
 task_id="$(bash "$PR_TASK_ID_SH" "$num" 2>/dev/null)" || task_id=""
@@ -85,6 +111,14 @@ case "$own" in
   mine|untracked) emit "$task_id" "$author" "$own" "$head_ref"; exit 0 ;;
   free)           emit "$task_id" "$author" free "$head_ref"; exit 10 ;;
   new)            emit "$task_id" "$author" new "$head_ref"; exit 11 ;;
-  owned:?*)       emit "$task_id" "$author" "$own" "$head_ref"; exit 21 ;;
+  owned:?*)
+    # The one exception: our own PR whose whole diff takes over the stale claim.
+    if [ "$admitted" = gh-user ] && [ -n "$task_id" ] \
+      && bash "$CLAIM_TAKEOVER_SH" "$num" "$task_id" "${own#owned:}" >/dev/null; then
+      admitted=claim-takeover
+      emit "$task_id" "$author" reclaim "$head_ref"
+      exit 12
+    fi
+    emit "$task_id" "$author" "$own" "$head_ref"; exit 21 ;;
   *)              emit "$task_id" "$author" unknown "$head_ref"; exit 22 ;;
 esac

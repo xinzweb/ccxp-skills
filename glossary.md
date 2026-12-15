@@ -16,6 +16,9 @@ source skill / phase / doc.
 
 - **Candidates staging** — appending tasks to the upcoming Monday's `## Candidates` section throughout the week via `/task stage`, accumulating rationale before the IPM decides (`/task stage`, `/ipm` step 2).
 - **ccxp** — Claude Code Extreme Programming: the orchestrator skill that runs the daily standup, focused-work loops, and Friday retro (`/ccxp`). The Monday IPM is a separate, opt-in skill it no longer auto-invokes — see `/ipm`.
+- **claim takeover PR** — a PR of ours whose whole diff is one task file's claim fields, written by a forced takeover of a reclaimable claimant; `/address-pr` admits it although it reads `owned:` (§1.4).
+- **claimant** — who holds a task: the `claimed_by:` value on `main`, `cc1-<machine-id>:<path-hash>` for a session, any other text for a human.
+- **reclaimable** — a session claimant whose task has had no commit on `main`, no open-PR activity and no running workflow for the stale window (`task_claim.sh reclaimable`; a failed read counts as live in `--exclude-pr` mode).
 - **claim PR** — a pure-status-change PR that flips a task `Open → In Progress`/`Design` and lands the ownership marker on `main` *before* design or implementation, so "someone is working on this" is durable and board-visible (`/drive` Phase 1).
 - **IPM** — Iteration Planning Meeting: the Monday commit that picks the week's work from candidates and cuts, revises estimates, and commits the picks in queue order (no hour budget) (`/ipm`, optional/ad-hoc — no longer auto-invoked by `/ccxp`).
 - **IPM commit** — the moment the (optional, ad-hoc) IPM writes `dev/JOURNAL/<Mon>-ipm-weekly.md` with the committed list, cuts, and execution order, and stamps `scheduled:` on every picked task (`/ipm` step 5).
@@ -30,6 +33,7 @@ source skill / phase / doc.
 - **code-class / docs-class** — the change classification that routes `/drive`: code-class invokes TDD before implementing; docs-class skips TDD and uses lighter verification (`/drive` Phase 3.0).
 - **decide-don't-wait** — the maintainer policy to make and record a defensible call rather than escalate-and-wait, reserving blocking escalation for genuinely un-decidable forks, irreversible actions, or missing access (`/drive`).
 - **design-score** — a deterministic 0–100 scorer for a design doc's structural quality, gating `/drive` Phase 2 → 3 before any code is written.
+- **trusted author** — a PR author besides the gh user that a repo lists in `dev/address-pr-trusted-authors.txt` on its default branch; `/address-pr` may review and merge their PRs, without writing to the PR head (§1.4).
 - **hard gate** — the pre-merge check that must pass before merge: CI green, review comments resolved, test-plan boxes ticked, pipeline verified (`/address-pr` §2.a).
 - **P0 escape hatch** — the Slack escalation that preempts the normal queue for production-down / customer-blocked / security incidents, bypassing normal queue/IPM discipline (`/task`).
 - **quality-probe** — a record-and-warn skill that measures per-task code metrics (shellcheck, coverage, complexity, duplication, code-scanning alerts) on touched files into an append-only scoreboard.
