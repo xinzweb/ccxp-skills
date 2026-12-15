@@ -503,9 +503,10 @@ const TZ_ABBR: Record<string, string> = { 'Asia/Shanghai': 'CST', 'Asia/Hong_Kon
 /**
  * Reset clock time in the local zone with its abbreviation: `13:55 CST`, with the ISO date when the reset is not today
  * (`2026-12-17 13:55 CST`). The abbreviation comes from the system timezone (`tz` overrides it, for tests); a zone with no
- * abbreviation shows its offset (`GMT+8`). null when `resetsAt` is not a usable time.
+ * abbreviation shows its offset (`GMT+8`). `withDate` keeps the date even when the reset is today (the WEEK line).
+ * null when `resetsAt` is not a usable time.
  */
-export function formatResetClock(resetsAt: number, nowMs: number, tz?: string): string | null {
+export function formatResetClock(resetsAt: number, nowMs: number, tz?: string, withDate = false): string | null {
   if (!Number.isFinite(resetsAt)) return null
   const zone = tz ?? Intl.DateTimeFormat().resolvedOptions().timeZone
   const at = new Date(resetsAt * 1000)
@@ -516,7 +517,7 @@ export function formatResetClock(resetsAt: number, nowMs: number, tz?: string): 
   if (/^(GMT|UTC)[+-]/.test(name)) name = abbr('en-GB')
   if (/^(GMT|UTC)[+-]/.test(name) && TZ_ABBR[zone]) name = TZ_ABBR[zone]!
   const sameDay = part('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' }) === part('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' }, new Date(nowMs))
-  return `${sameDay ? '' : `${part('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' })} `}${hm}${name ? ` ${name}` : ''}`
+  return `${sameDay && !withDate ? '' : `${part('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' })} `}${hm}${name ? ` ${name}` : ''}`
 }
 
 /** One subscription window as the HUD knows it: percent used and the reset epoch (seconds), either may be unknown. */
@@ -540,26 +541,6 @@ export function rateWindows(snap: Pick<Snapshot, 'rateUsed' | 'rateResetsAt' | '
 
 const leftOf = (w: RateWindow): number => Math.max(0, 100 - Math.round(w.used))
 
-/** Seconds until a window is spent: 0 when nothing is left, null when it will not run out before its own reset. */
-function gapOf(w: RateWindow, nowMs: number): number | null {
-  return leftOf(w) <= 0 ? 0 : rateRunoutSec(w.used, w.resetsAt, nowMs, w.sec)
-}
-
-/**
- * The window that binds first (owner decision d167, amended): the earliest projected runout that falls before the window's
- * own reset; a window with no runout before its reset ranks last. When none runs out, or on a tie, the one with less % left
- * (the old rule); a full tie keeps the 5-hour window.
- */
-export function firstToRunOut(ws: RateWindow[], nowMs: number): { w: RateWindow; gap: number | null } {
-  const ranked = ws.map(w => ({ w, gap: gapOf(w, nowMs) }))
-  return ranked.reduce((a, b) => {
-    const ga = a.gap ?? Infinity
-    const gb = b.gap ?? Infinity
-    if (gb !== ga) return gb < ga ? b : a
-    return leftOf(b.w) < leftOf(a.w) ? b : a
-  })
-}
-
 /**
  * Projected use at the reset, as a share of the limit, above which the usage tone turns amber (T20261214-795038).
  * Projected use is `used / (share of the window elapsed)`, so 100 is exactly the red line (`rateRunoutSec`). 80 is the owner's
@@ -568,7 +549,7 @@ export function firstToRunOut(ws: RateWindow[], nowMs: number): { w: RateWindow;
 export const RATE_AMBER_PROJECTED_PCT = 80
 
 /**
- * The one three-tone rule for the usage indicator: the bar, the percent, the `runs out in` text and the weekly `▲` marker all
+ * The one three-tone rule for the usage indicator: the bar, the percent and the `runs out in` text all
  * take their colour from one call per window (owner: "keep consistent, e.g. red, amber, green"; replaces the old gap-to-runout rule).
  * Red: nothing left (`round(used) >= 100`), or `rateRunoutSec` is non-null (100% is reached before the reset, same guards: 1% used
  * and 2 minutes in). Amber: not red, same guards, and projected use at the reset above `RATE_AMBER_PROJECTED_PCT`. Green: the rest,
@@ -584,42 +565,42 @@ export function usageTone(used: number, resetsAt: number | null, nowMs: number, 
   return (used * windowSec) / elapsed > RATE_AMBER_PROJECTED_PCT ? 'warning' : 'success'
 }
 
-/** One usage sample of the live 5-hour window: the slot start (epoch seconds) and the percent used then. */
+/** One usage sample of a live window: the slot start (epoch seconds) and the percent used then. */
 export type RateSample = { t: number; u: number }
 
-/** The usage strip: 20 cells of 15 minutes across the 5-hour window. */
+/** The 5-hour usage strip: 20 cells of 15 minutes. */
 export const RATE_STRIP_CELLS = 20
-/** Length of one log slot and one strip cell, seconds. */
+/** Length of one 5-hour log slot and one strip cell, seconds. */
 export const RATE_SLOT_SEC = 900
+/** Length of one 7-day strip cell, seconds: 21 cells of 8 hours. */
+export const RATE_WEEK_CELL_SEC = 8 * 3600
+/** Length of one weekly log slot, seconds. */
+export const RATE_WEEK_SLOT_SEC = 3600
 const STRIP_GLYPHS = '▁▂▃▄▅▆▇█'
 const stripGlyph = (u: number): string => STRIP_GLYPHS[Math.max(0, Math.min(7, Math.floor(u / 12.5)))]!
 
-/** Strip cells (percent used or null for a gap), the current cell index, and the first sample time that landed in the window. */
-function stripCells(samples: ReadonlyArray<RateSample> | undefined, used: number, resetsAt: number, nowMs: number): { cells: Array<number | null>; cur: number; first: number | null } {
-  const start = resetsAt - RATE_WINDOW_SEC
-  const cur = Math.max(0, Math.min(RATE_STRIP_CELLS - 1, Math.floor((nowMs / 1000 - start) / RATE_SLOT_SEC)))
-  const cells: Array<number | null> = new Array(RATE_STRIP_CELLS).fill(null)
-  let first: number | null = null
+/**
+ * The strip of a window's %used LEVEL, left edge = last refill (`resetsAt` minus the window), right edge = next refill: 20 cells of
+ * 15 minutes for the 5-hour window, 21 cells of 8 hours for the 7-day one. Glyph `▁▂▃▄▅▆▇█` = `min(7, floor(used / 12.5))` on a
+ * fixed 0-100 scale; `·` for a future cell or one with no sample (a gap, never zero). The current cell is drawn from the live
+ * reading `used`. Log slots are not on the window's grid, so a sample belongs to the cell containing its slot start (later wins).
+ */
+export function usageStrip(samples: ReadonlyArray<RateSample> | undefined, used: number, resetsAt: number, nowMs: number, windowSec: number = RATE_WINDOW_SEC): string {
+  const week = windowSec === RATE_WINDOW_7D_SEC
+  const cellSec = week ? RATE_WEEK_CELL_SEC : RATE_SLOT_SEC
+  const slotSec = week ? RATE_WEEK_SLOT_SEC : RATE_SLOT_SEC
+  const count = Math.round(windowSec / cellSec)
+  const start = resetsAt - windowSec
+  const cur = Math.max(0, Math.min(count - 1, Math.floor((nowMs / 1000 - start) / cellSec)))
+  const cells: Array<number | null> = new Array(count).fill(null)
   const sorted = (samples ?? []).filter(s => Number.isFinite(s.t) && Number.isFinite(s.u)).sort((a, b) => a.t - b.t)
   for (const { t, u } of sorted) {
     // a sample whose slot straddles the window start belongs to cell 0; one that ended before it is an older window
-    const i = t < start ? (t + RATE_SLOT_SEC > start ? 0 : -1) : Math.floor((t - start) / RATE_SLOT_SEC)
+    const i = t < start ? (t + slotSec > start ? 0 : -1) : Math.floor((t - start) / cellSec)
     if (i < 0 || i >= cur) continue // the current cell is drawn from the live reading, later cells are the future
     cells[i] = u
-    first = first === null ? t : Math.min(first, t)
   }
   cells[cur] = used
-  return { cells, cur, first }
-}
-
-/**
- * The 20-cell strip of the 5-hour window's %used LEVEL, left edge = last refill (`resetsAt` minus 5 h), right edge = next refill.
- * Glyph `▁▂▃▄▅▆▇█` = `min(7, floor(used / 12.5))` on a fixed 0-100 scale; `·` for a future cell or one with no sample (a gap, never
- * zero). The current cell is drawn from the live reading `used`. A log slot is 15 minutes but the window start is not on that grid,
- * so a sample belongs to the cell containing its slot start (later wins).
- */
-export function usageStrip(samples: ReadonlyArray<RateSample> | undefined, used: number, resetsAt: number, nowMs: number): string {
-  const { cells, cur } = stripCells(samples, used, resetsAt, nowMs)
   return cells.map((c, i) => (i > cur || c === null ? '·' : stripGlyph(c))).join('')
 }
 
@@ -637,107 +618,68 @@ export function usageBar(left: number, timeLeftPct: number, fill: string = '█'
 
 /** Fill glyph per tone when colour is off, so the zone still reads: red `▓`, amber `▒`, green `█`. */
 const PLAIN_FILL: Record<Tone, string> = { error: '▓', warning: '▒', success: '█' }
-const TONE_RANK: Record<Tone, number> = { success: 0, warning: 1, error: 2 }
 
-type ResetWindow = RateWindow & { resetsAt: number }
-const hasReset = (w: RateWindow | undefined): w is ResetWindow => w !== undefined && w.resetsAt !== null
 const toneOf = (w: RateWindow, nowMs: number): Tone => usageTone(w.used, w.resetsAt, nowMs, w.sec)
-
-/**
- * The text form of a window: `66% left · runs out in 38h · reset 13:55 CST`. The percent and the runout text carry the tone; the
- * reset time is the default colour. `runs out in` shows exactly when the tone is red and something is left (red there means
- * `rateRunoutSec` is non-null), so text and colour agree by construction. `label` prefixes it (`week`). Used for the weekly details
- * row, the no-5-hour-window fallback and the no-reset-time fallback.
- */
-function textSegs(w: RateWindow, nowMs: number, parts: { runout: boolean; reset: boolean }, label = ''): Seg[] {
-  const tone = toneOf(w, nowMs)
-  const left = leftOf(w)
-  const segs: Seg[] = label ? [{ text: label }] : []
-  segs.push({ text: `${left}% left`, color: tone })
-  if (parts.runout && tone === 'error' && left > 0) {
-    const s = rateRunoutSec(w.used, w.resetsAt, nowMs, w.sec)
-    if (s !== null) segs.push({ text: ` · runs out in ${formatRunout(s / 3600)}`, color: tone })
-  }
-  const clock = parts.reset && w.resetsAt !== null ? formatResetClock(w.resetsAt, nowMs) : null
-  if (clock !== null) segs.push({ text: ` · reset ${clock}` })
-  return segs
-}
-
-/**
- * The `▲` marker: the 7-day window is worse than the 5-hour one (red over amber over green), or both are red and the 7-day one
- * runs out first. Coloured by the 7-day tone.
- */
-function weekMarker(w5: RateWindow, w7: RateWindow | undefined, nowMs: number): Seg | null {
-  if (!w7) return null
-  const t5 = toneOf(w5, nowMs)
-  const t7 = toneOf(w7, nowMs)
-  const worse = TONE_RANK[t7] > TONE_RANK[t5] || (t5 === 'error' && t7 === 'error' && firstToRunOut([w5, w7], nowMs).w === w7)
-  return worse ? { text: ' ▲', color: t7 } : null
-}
 
 const SEP_BOX: Seg = { text: ' │ ', dim: true }
 
+/** Label of each usage line, padded to one width (owner's choice; it replaces d166/d167's "no window label" for these two lines). */
+const USAGE_LABEL: Record<string, string> = { '5h': 'DAY  ', '7d': 'WEEK ' }
+/** The strip column: the 21-cell week strip; the 20-cell 5-hour one is padded to it. */
+const STRIP_COLUMNS = RATE_WINDOW_7D_SEC / RATE_WEEK_CELL_SEC
+
+/** Widest first: 0 `strip │ bar pct% │ reset clock`, 1 `bar pct% │ reset clock`, 2 `fill pct% · reset clock`, 3 `pct%`. */
+type UsageForm = 0 | 1 | 2 | 3
+
 /**
- * The strip layout of the 5-hour window, widest first: form 0 `strip │ bar pct% │ reset clock`, 1 `bar pct% │ reset clock`,
- * 2 `fill pct% · reset clock`, 3 `pct%`. Only the strip is dim, the fill, the percent carry the tone, the reset time is the
- * default colour. The fill segment has `text` with `█` and `plain` with the colour-off glyph of its tone.
+ * One window's line. Every part has a fixed width before `reset` (label, strip column, `│`, 10-cell bar, percent right-aligned in
+ * 4 columns), so the two lines align at every form. Only the strip is dim, the fill and percent carry the tone, the label and the
+ * reset time are the default colour. The fill segment has `text` with `█` and `plain` with the colour-off glyph of its tone. A
+ * window with no reset time has nothing to place a strip or tick on: `58% left`.
  */
-function stripSegs(w: ResetWindow, snap: Snapshot, nowMs: number, form: 0 | 1 | 2 | 3): Seg[] {
+function usageLine(w: RateWindow, snap: Snapshot, nowMs: number, form: UsageForm): Seg[] {
   const tone = toneOf(w, nowMs)
   const left = leftOf(w)
-  const timeLeftPct = Math.max(0, Math.min(100, ((w.resetsAt - nowMs / 1000) / w.sec) * 100))
-  const plainFill = PLAIN_FILL[tone]
-  const clock = formatResetClock(w.resetsAt, nowMs)
+  const label: Seg = { text: USAGE_LABEL[w.label]! }
+  if (w.resetsAt === null) return [label, { text: `${left}% left`, color: tone }]
+  const week = w.sec === RATE_WINDOW_7D_SEC
+  const clock = formatResetClock(w.resetsAt, nowMs, undefined, week)
   const reset: Seg[] = clock !== null ? [{ text: `reset ${clock}` }] : []
-  const pct: Seg = { text: `${left}%`, color: tone }
-  if (form === 3) return [pct]
-  if (form === 2) return [{ text: '█', plain: plainFill, color: tone }, { text: ` ${left}%`, color: tone }, ...(reset.length ? [{ text: ' · ', dim: true }, ...reset] : [])]
+  const pct: Seg = { text: `${left}%`.padStart(4), color: tone }
+  if (form === 3) return [label, pct]
+  const plainFill = PLAIN_FILL[tone]
+  if (form === 2) return [label, { text: '█', plain: plainFill, color: tone }, { text: ' ' }, pct, ...(reset.length ? [{ text: ' · ', dim: true }, ...reset] : [])]
+  const timeLeftPct = Math.max(0, Math.min(100, ((w.resetsAt - nowMs / 1000) / w.sec) * 100))
   const bar: Seg = { text: usageBar(left, timeLeftPct), plain: usageBar(left, timeLeftPct, plainFill), color: tone }
-  const tail: Seg[] = [bar, { text: ` ${left}%`, color: tone }, ...(reset.length ? [SEP_BOX, ...reset] : [])]
-  if (form === 1) return tail
-  return [{ text: usageStrip(snap.rateHistory, w.used, w.resetsAt, nowMs), dim: true }, SEP_BOX, ...tail]
+  const tail: Seg[] = [bar, { text: ' ' }, pct, ...(reset.length ? [SEP_BOX, ...reset] : [])]
+  if (form === 1) return [label, ...tail]
+  const strip = usageStrip(week ? snap.rate7History : snap.rateHistory, w.used, w.resetsAt, nowMs, w.sec)
+  return [label, { text: strip, dim: true }, ...(strip.length < STRIP_COLUMNS ? [{ text: ' '.repeat(STRIP_COLUMNS - strip.length) }] : []), SEP_BOX, ...tail]
 }
 
-/** The band's `rate` cell, widest form first; null when no window is reported. */
-function rateCellVariants(snap: Snapshot, nowMs: number): Seg[][] | null {
-  const ws = rateWindows(snap, nowMs)
-  if (ws.length === 0) return null
-  const w5 = ws.find(w => w.label === '5h')
-  const w7 = ws.find(w => w.label === '7d')
-  if (hasReset(w5)) {
-    const marker = weekMarker(w5, w7, nowMs)
-    return ([0, 1, 2, 3] as const).map(f => [...stripSegs(w5, snap, nowMs, f), ...(marker ? [marker] : [])])
-  }
-  // No 5-hour window (the engine can drop one) or no reset time for it: today's text form, narrowing by dropping the reset, then the runout
-  const w = (w5 ?? w7)!
-  const forms = [textSegs(w, nowMs, { runout: true, reset: true }), textSegs(w, nowMs, { runout: true, reset: false }), textSegs(w, nowMs, { runout: false, reset: false })]
-  const key = (v: Seg[]) => v.map(g => g.text).join('')
-  return forms.filter((v, i) => i === 0 || key(v) !== key(forms[i - 1]!))
+/** `runs out in 28m` of a window: shown exactly when the tone is red and something is left (red there means `rateRunoutSec` is non-null). */
+function runoutSegs(w: RateWindow, nowMs: number): Seg[] {
+  const tone = toneOf(w, nowMs)
+  if (tone !== 'error' || leftOf(w) <= 0) return []
+  const s = rateRunoutSec(w.used, w.resetsAt, nowMs, w.sec)
+  return s === null ? [] : [{ text: ` · runs out in ${formatRunout(s / 3600)}`, color: tone }]
 }
 
 /**
- * The `/hud details` SESSION rows of the subscription windows: the 5-hour row with the full strip layout, `runs out in` when red,
- * and a history note (`history since 13:00`, or `no history yet`); then the weekly row (`week 66% left · reset ...`). Without a
- * 5-hour window or reset time the first row is the text form of the window itself.
+ * The usage lines, `DAY` (5-hour window) then `WEEK` (7-day), one per reported window: all in the same form, the widest one in which
+ * every line fits `width`. They are never dropped; only an absurdly narrow terminal cuts them. `details` stops at form 2, so the
+ * reset time is never lost there (a longer line wraps), and appends `runs out in` to a red line without it taking part in the
+ * choice of form.
  */
-function rateDetailRows(snap: Snapshot, nowMs: number): Seg[][] {
+export function usageLines(snap: Snapshot, width: number, nowMs: number, details = false): Seg[][] {
   const ws = rateWindows(snap, nowMs)
-  if (ws.length === 0) return []
-  const w5 = ws.find(w => w.label === '5h')
-  const w7 = ws.find(w => w.label === '7d')
-  const rows: Seg[][] = []
-  if (hasReset(w5)) {
-    const row = stripSegs(w5, snap, nowMs, 0)
-    const text = textSegs(w5, nowMs, { runout: true, reset: false }).filter(g => g.text.includes('runs out in'))
-    row.push(...text)
-    const first = stripCells(snap.rateHistory, w5.used, w5.resetsAt, nowMs).first
-    row.push({ text: first === null ? ' · no history yet' : ` · history since ${formatStamp(first, nowMs)}`, dim: true })
-    rows.push(row)
-  } else {
-    rows.push(textSegs((w5 ?? w7)!, nowMs, { runout: true, reset: true }))
+  const at = (form: UsageForm) => ws.map(w => usageLine(w, snap, nowMs, form))
+  let lines = at(0)
+  for (const form of (details ? [1, 2] : [1, 2, 3]) as UsageForm[]) {
+    if (lines.every(l => widthOf(l) <= width)) break
+    lines = at(form)
   }
-  if (w5 && w7) rows.push(textSegs(w7, nowMs, { runout: true, reset: true }, 'week '))
-  return rows
+  return details ? lines.map((l, i) => [...l, ...runoutSegs(ws[i]!, nowMs)]) : lines
 }
 
 /** Jobs cell: green READY when nothing runs, yellow WORKING (N) otherwise; `withCount: false` is the narrow form. */
@@ -1193,10 +1135,8 @@ function itemFor(field: Field, snap: Snapshot, cfg: HudConfig, nowMs: number = D
     }
     case 'ci':
       return null // the CI cell has its own row (ciRow), never a cell of the main row
-    case 'rate': {
-      const v = rateCellVariants(snap, nowMs)
-      return v ? one(...v) : null
-    }
+    case 'rate':
+      return null // the usage lines are rows of their own (usageLines), never a cell of the main row
     case 'lastat': {
       const at = h?.last_input_at
       return at ? one([{ text: `you ${formatStamp(at, nowMs)}`, dim: true }], [{ text: formatStamp(at, nowMs), dim: true }]) : null
@@ -1404,14 +1344,14 @@ export function hubVariants(h: Hub, full = false): Variants {
 
 /** Band order per mode; `fields` in the config only switches members of the mode on or off. */
 const ORDER = {
-  off: ['repo', 'branch', 'task', 'jobs', 'queue', 'hub', 'nightly', 'rca', 'issues', 'kpi', 'bus', 'rate', 'lastat', 'ver'],
-  on: ['ap', 'queue', 'hub', 'nightly', 'rca', 'issues', 'kpi', 'bus', 'ctx', 'jobs', 'rate', 'lastat', 'ver'], // AP, its 24h cell, then queue: AP and queue share a row
+  off: ['repo', 'branch', 'task', 'jobs', 'queue', 'hub', 'nightly', 'rca', 'issues', 'kpi', 'bus', 'lastat', 'ver'],
+  on: ['ap', 'queue', 'hub', 'nightly', 'rca', 'issues', 'kpi', 'bus', 'ctx', 'jobs', 'lastat', 'ver'], // AP, its 24h cell, then queue: AP and queue share a row
 } as const
 
 /** Shrink and drop steps, applied one at a time until the row fits (see README). */
 const STEPS = {
-  off: ['drop:stale', 'step:rate', 'step:rate', 'step:rate', 'drop:rate', 'drop:lastat', 'step:queue', 'step:queue', 'step:queue', 'step:ver0', 'drop:ver0', 'step:nightly', 'step:nightly', 'step:rca', 'step:rca', 'step:issues', 'step:issues', 'step:issues', 'drop:issues', 'step:kpi', 'step:kpi', 'step:kpi', 'drop:kpi', 'step:bus', 'step:hub', 'step:hub', 'step:hub', 'drop:hub', 'drop:queue', 'drop:nightly', 'drop:bus', 'step:ver', 'step:ver', 'step:jobs', 'step:task', 'step:task', 'step:repo', 'step:repo', 'drop:task', 'step:repo', 'step:repo', 'step:repo', 'drop:rca', 'drop:ver'],
-  on: ['drop:stale', 'step:rate', 'step:rate', 'step:rate', 'drop:rate', 'drop:lastat', 'step:queue', 'step:queue', 'step:queue', 'step:ver0', 'drop:ver0', 'step:nightly', 'step:nightly', 'step:rca', 'step:rca', 'step:issues', 'step:issues', 'step:issues', 'drop:issues', 'step:kpi', 'step:kpi', 'step:kpi', 'drop:kpi', 'step:bus', 'step:hub', 'step:hub', 'step:hub', 'drop:hub', 'drop:queue', 'drop:nightly', 'drop:bus', 'step:ver', 'step:ver', 'step:ctx', 'step:jobs', 'step:apstats', 'step:apstats', 'step:apstats', 'step:apstats', 'step:ap', 'step:ap', 'drop:dop', 'drop:ctx', 'drop:apstats', 'drop:rca', 'drop:ver', 'drop:stall'],
+  off: ['drop:stale', 'drop:lastat', 'step:queue', 'step:queue', 'step:queue', 'step:ver0', 'drop:ver0', 'step:nightly', 'step:nightly', 'step:rca', 'step:rca', 'step:issues', 'step:issues', 'step:issues', 'drop:issues', 'step:kpi', 'step:kpi', 'step:kpi', 'drop:kpi', 'step:bus', 'step:hub', 'step:hub', 'step:hub', 'drop:hub', 'drop:queue', 'drop:nightly', 'drop:bus', 'step:ver', 'step:ver', 'step:jobs', 'step:task', 'step:task', 'step:repo', 'step:repo', 'drop:task', 'step:repo', 'step:repo', 'step:repo', 'drop:rca', 'drop:ver'],
+  on: ['drop:stale', 'drop:lastat', 'step:queue', 'step:queue', 'step:queue', 'step:ver0', 'drop:ver0', 'step:nightly', 'step:nightly', 'step:rca', 'step:rca', 'step:issues', 'step:issues', 'step:issues', 'drop:issues', 'step:kpi', 'step:kpi', 'step:kpi', 'drop:kpi', 'step:bus', 'step:hub', 'step:hub', 'step:hub', 'drop:hub', 'drop:queue', 'drop:nightly', 'drop:bus', 'step:ver', 'step:ver', 'step:ctx', 'step:jobs', 'step:apstats', 'step:apstats', 'step:apstats', 'step:apstats', 'step:ap', 'step:ap', 'drop:dop', 'drop:ctx', 'drop:apstats', 'drop:rca', 'drop:ver', 'drop:stall'],
 }
 
 function render(items: Item[]): Seg[] {
@@ -1462,6 +1402,8 @@ export function bandRows(snap: Snapshot, cfg: HudConfig, columns: number, nowMs:
   if (top && top.length > 0) rows.push(top)
   const row = items.length === 0 ? [] : fitRow(items, STEPS[mode], width)
   if (row.length > 0) rows.push(row)
+  // The subscription usage, one line per window under the main row; `fields` switches it (`rate`).
+  if (cfg.fields.includes('rate')) rows.push(...usageLines(snap, width, nowMs).map(l => fitRow([{ field: 'rate', variants: [l], at: 0 }], [], width)))
   // The trend row (weekly queue / support / AP one-liners) is its own bottom row; the `trend` key switches it.
   const trend = trendRow(snap, cfg, width)
   if (trend.length > 0) rows.push(trend)
@@ -1663,7 +1605,7 @@ function isApJob(j: { flags?: string }): boolean {
 /**
  * `/hud details`: the band expanded into labeled SECTIONS, one row each (a long row wraps onto an indented line, nothing is
  * truncated or abbreviated; the one-row band keeps the short forms). A section with nothing to say is left out. Order:
- *   SESSION  context left, subscription limit left with its reset time, the bus (name, counts, unread), last prompt (stamp and age)
+ *   SESSION  context left, the bus (name, counts, unread), last prompt (stamp and age); then the DAY and WEEK usage lines on own rows
  *   CLONE    repo, branch, dirty mark, claimed task (and `stale`)
  *   BUILD    CI (first; a red CI is drawn highlighted), nightly: 7-day strip and the last 30 days' green and red counts
  *   RCA      one row per Slack failure alert of the last 7 days: run id, workflow, state, age (red when unhandled past the grace)
@@ -1689,21 +1631,23 @@ export function detailRows(snap: Snapshot, cfg: HudConfig, columns: number, nowM
     rows.push(...sectionRows(label, cells.map(c => (c === null || Array.isArray(c) ? c : full(c))), width))
   }
 
-  // SESSION: context is what is LEFT (the band's ctx); the rate cell is the share LEFT of the subscription window that runs out first,
-  // when it runs out and when it resets, coloured by the gap to runout (owner decisions d166, d167). The API-equivalent cost cell was retired.
+  // SESSION: context is what is LEFT (the band's ctx); the usage lines follow on rows of their own (the share LEFT of each
+  // subscription window, its reset time, and `runs out in` when red). The API-equivalent cost cell was retired (d166, d167).
   const usage: Array<Item | null> = []
   if (snap.ctxLeft !== null) {
     const left = Math.round(snap.ctxLeft)
     usage.push(one('ctx', [{ text: `context ${left}% left ${meter(left)}`, color: ctxTone(left, cfg) }]))
   }
-  for (const row of rateDetailRows(snap, nowMs)) usage.push(one('rate', row))
   const at = h?.last_input_at
+  const sessionStart = rows.length
   section('SESSION', [
     ...usage,
     h?.bus ? full(one('bus', ...busVariants(h.bus, true, nowMs))) : null,
     h?.session ? sessionDetailSegs(h.session) : null,
     at ? [{ text: `you ${formatStamp(at, nowMs)}`, dim: true }, ...ageSegs(at, nowMs)] : null,
   ])
+  // Each usage line is a row of its own, in the form that fits beside the section label; the first carries the label when alone.
+  for (const line of usageLines(snap, width - DETAIL_LABEL_WIDTH, nowMs, true)) rows.push(...sectionRows(rows.length > sessionStart ? '' : 'SESSION', [line], width))
 
   // CLONE: where you are
   section('CLONE', [pick('repo'), pick('task'), h?.chain ? chainCell(h.chain) : null, snap.stale ? one('stale', [{ text: 'stale', dim: true }]) : null])

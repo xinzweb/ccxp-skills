@@ -6,7 +6,8 @@
 #   hud-rate-cache.sh write            stdin: {"five_hour":{"used_percentage":N,"resets_at":E},"seven_day":{...}}
 #   hud-rate-cache.sh read [--max-age SECONDS]
 #   hud-rate-cache.sh path
-#   hud-rate-cache.sh history RESETS_AT   the usage samples of the live 5-hour window, as JSON (below)
+#   hud-rate-cache.sh history RESETS_AT        the usage samples of the live 5-hour window, as JSON (below)
+#   hud-rate-cache.sh history-week RESETS_AT   the same for the live 7-day window
 #
 # File: <cache dir>/rate-limits.json, the cache dir being $CCXP_HUD_CACHE_DIR or <profile>/state/hud-cache. Mode 600,
 # replaced atomically (temp file, then rename), so a reader never sees half a file.
@@ -22,6 +23,10 @@
 # [{"t":..,"u":..}, ...] (oldest first) for the samples whose `r` is within 60 s of RESETS_AT; nothing at all (exit 0) when
 # there are none. History starts when logging starts: the strip has gaps until samples accrue.
 #
+# Weekly log (T20261214-821921): the seven-day window goes to the sibling <cache dir>/rate-history-week.jsonl, same line
+# shape, one sample per 1-hour slot, retention 8 days (more than the window), same cap and rules; `history-week` reads it.
+# A sibling file, not extra lines: a session still running an older plugin rewrites rate-history.jsonl with its 3-day cutoff.
+#
 # write: nothing valid on stdin (no window with a numeric percentage) means no write and exit 0; an older file is kept
 # and goes stale by its own written_at. read: exit 0 and the JSON on stdout, with windows whose resets_at has passed
 # removed; 1 no usable file; 2 older than --max-age; 3 no live window left. HUD_RATE_NOW is the test clock.
@@ -33,6 +38,8 @@ _HRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 _HRC_HIST_KEEP_SEC=$(( 3 * 86400 ))
 _HRC_HIST_MAX_BYTES=65536
 _HRC_SLOT_SEC=900
+_HRC_WEEK_KEEP_SEC=$(( 8 * 86400 ))
+_HRC_WEEK_SLOT_SEC=3600
 
 _hrc-now() { printf '%s' "${HUD_RATE_NOW:-$(date +%s)}"; }
 
@@ -97,21 +104,30 @@ hud-rate-cache-write() {
   return 0
 }
 
-# $1: the merged snapshot body; $2: the raw input of this write (a window it lacks logs nothing). Appends the five-hour sample of the current slot (see the header); never fails the caller.
+# $1: the merged snapshot body; $2: the raw input of this write (a window it lacks logs nothing). Appends the sample of
+# the current slot to each window's log (see the header); never fails the caller.
 hud-rate-history-append() {
-  local body="$1" input="${2:-}" dir file lock now slot sample used resets
+  local body="$1" input="${2:-}"
+  _hrc-log-sample five_hour rate-history "$_HRC_SLOT_SEC" "$_HRC_HIST_KEEP_SEC" "$body" "$input"
+  _hrc-log-sample seven_day rate-history-week "$_HRC_WEEK_SLOT_SEC" "$_HRC_WEEK_KEEP_SEC" "$body" "$input"
+  return 0
+}
+
+# _hrc-log-sample WINDOW STEM SLOT_SEC KEEP_SEC BODY INPUT: one window's sample into <cache dir>/STEM.jsonl.
+_hrc-log-sample() {
+  local win="$1" stem="$2" slot_sec="$3" keep_sec="$4" body="$5" input="${6:-}" dir file lock now slot sample used resets
   command -v jq >/dev/null 2>&1 || return 0
-  # Only a reading the engine just sent counts: a five-hour window carried over from the old file is not a live sample.
+  # Only a reading the engine just sent counts: a window carried over from the old file is not a live sample.
   if [ -n "$input" ]; then
-    jq -e '(.five_hour | type) == "object" and (.five_hour.used_percentage | type) == "number"' <<<"$input" >/dev/null 2>&1 || return 0
+    jq -e --arg w "$win" '(.[$w] | type) == "object" and (.[$w].used_percentage | type) == "number"' <<<"$input" >/dev/null 2>&1 || return 0
   fi
   dir=$(_hrc-dir) || return 0
-  file="$dir/rate-history.jsonl"
-  lock="$dir/rate-history.lock"
+  file="$dir/$stem.jsonl"
+  lock="$dir/$stem.lock"
   now=$(_hrc-now); now=${now%.*}
   [[ "$now" =~ ^[0-9]+$ ]] || return 0
-  slot=$(( now / _HRC_SLOT_SEC * _HRC_SLOT_SEC ))
-  sample=$(jq -r --argjson now "$now" '.five_hour | select(type == "object" and (.resets_at | type) == "number" and .resets_at > $now) | "\(.used_percentage) \(.resets_at)"' <<<"$body" 2>/dev/null) || return 0
+  slot=$(( now / slot_sec * slot_sec ))
+  sample=$(jq -r --arg w "$win" --argjson now "$now" '.[$w] | select(type == "object" and (.resets_at | type) == "number" and .resets_at > $now) | "\(.used_percentage) \(.resets_at)"' <<<"$body" 2>/dev/null) || return 0
   [ -n "$sample" ] || return 0
   used=${sample%% *}; resets=${sample#* }
   (
@@ -124,9 +140,9 @@ hud-rate-history-append() {
     # One sample per slot AND window (same reset time, 60 s tolerance as `history`): a new window's first sample is not dropped
     # because the old window already has one in this slot.
     if [ -s "$file" ] && jq -cR --argjson s "$slot" --argjson r "$resets" 'fromjson? | select(type == "object" and .t == $s and (.r | type) == "number" and ((if .r > $r then .r - $r else $r - .r end) <= 60))' "$file" 2>/dev/null | grep -q .; then exit 0; fi
-    tmp=$(mktemp "$dir/rate-history.XXXXXX" 2>/dev/null) || exit 0
+    tmp=$(mktemp "$dir/$stem.XXXXXX" 2>/dev/null) || exit 0
     {
-      [ -r "$file" ] && jq -cR --argjson cut "$(( now - _HRC_HIST_KEEP_SEC ))" 'fromjson? | select(type == "object" and (.t | type) == "number" and .t >= $cut)' "$file" 2>/dev/null
+      [ -r "$file" ] && jq -cR --argjson cut "$(( now - keep_sec ))" 'fromjson? | select(type == "object" and (.t | type) == "number" and .t >= $cut)' "$file" 2>/dev/null
       jq -nc --argjson t "$slot" --argjson u "$used" --argjson r "$resets" '{t: $t, u: $u, r: $r}' 2>/dev/null
     } > "$tmp" 2>/dev/null
     if [ "$(wc -c < "$tmp" 2>/dev/null | tr -d ' ')" -gt "$_HRC_HIST_MAX_BYTES" ] 2>/dev/null; then
@@ -142,13 +158,13 @@ hud-rate-history-append() {
   return 0
 }
 
-# $1: a reset time (epoch seconds). The window's samples as JSON, oldest first; nothing when there are none.
+# $1: the log's file stem; $2: a reset time (epoch seconds). The window's samples as JSON, oldest first; nothing when there are none.
 hud-rate-history-read() {
-  local resets="${1:-}" dir file out
-  [[ "$resets" =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "usage: hud-rate-cache.sh history RESETS_AT (epoch seconds)" >&2; return 64; }
+  local stem="$1" resets="${2:-}" dir file out
+  [[ "$resets" =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "usage: hud-rate-cache.sh history|history-week RESETS_AT (epoch seconds)" >&2; return 64; }
   command -v jq >/dev/null 2>&1 || return 0
   dir=$(_hrc-dir) || return 0
-  file="$dir/rate-history.jsonl"
+  file="$dir/$stem.jsonl"
   [ -r "$file" ] || return 0
   out=$(jq -csR --argjson r "$resets" '[split("\n")[] | fromjson? | select(type == "object" and (.t | type) == "number" and (.u | type) == "number" and (.r | type) == "number" and ((if .r > $r then .r - $r else $r - .r end) <= 60)) | {t, u}] | sort_by(.t)' "$file" 2>/dev/null) || return 0
   [ -n "$out" ] && [ "$out" != "[]" ] || return 0
@@ -188,8 +204,9 @@ hud-rate-cache() {
     write) hud-rate-cache-write ;;
     read) hud-rate-cache-read "$@" ;;
     path) hud-rate-cache-path ;;
-    history) hud-rate-history-read "$@" ;;
-    *) echo "usage: hud-rate-cache.sh write | read [--max-age SECONDS] | path | history RESETS_AT" >&2; return 64 ;;
+    history) hud-rate-history-read rate-history "$@" ;;
+    history-week) hud-rate-history-read rate-history-week "$@" ;;
+    *) echo "usage: hud-rate-cache.sh write | read [--max-age SECONDS] | path | history RESETS_AT | history-week RESETS_AT" >&2; return 64 ;;
   esac
 }
 

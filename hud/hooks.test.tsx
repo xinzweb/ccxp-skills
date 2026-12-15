@@ -35,6 +35,8 @@ type World = {
   usage?: unknown
   /** stdout of the hud-rate-cache.sh history verb */
   history?: string
+  /** stdout of the hud-rate-cache.sh history-week verb */
+  historyWeek?: string
 }
 
 // Stands for the engine beneath the mod: every hook here answers `{ value }`.
@@ -61,6 +63,7 @@ function world($: any, on: any, w: World) {
     w.cwds.push(e.init?.cwd)
     if (w.helper === 'throw') throw new Error('boom')
     if (w.history !== undefined && e.argv.includes('history')) return { value: { exitCode: 0, stdout: w.history, stderr: '' } }
+    if (w.historyWeek !== undefined && e.argv.includes('history-week')) return { value: { exitCode: 0, stdout: w.historyWeek, stderr: '' } }
     if (w.helperByCwd?.[e.init?.cwd]) return { value: { exitCode: 0, stdout: w.helperByCwd[e.init?.cwd], stderr: '' } }
     return { value: w.helper ?? { exitCode: 0, stdout: HELPER, stderr: '' } }
   })
@@ -316,7 +319,7 @@ test('a partial session.measure updates context and keeps the other units', asyn
   await band.unmount()
 })
 
-test('rate limits (5h and 7d) reach the cache file and the band shows the 5-hour window; both are handed to hud-rate-cache.sh; none means no write', async ($: any, on: any) => {
+test('rate limits (5h and 7d) reach the cache file and the band shows a DAY and a WEEK line; both are handed to hud-rate-cache.sh; none means no write', async ($: any, on: any) => {
   const w = fresh()
   w.cfg = '{"fields": ["rate"]}'
   w.helper = { exitCode: 0, stdout: HELPER_AP }
@@ -326,10 +329,9 @@ test('rate limits (5h and 7d) reach the cache file and the band shows the 5-hour
   w.usage = { startedAt: 0, context: { window: 200000, percent: 36 }, rateLimits: [{ kind: 'five_hour', percentUsed: 80, resetsAt: reset5 }, { kind: 'seven_day', percentUsed: 34, resetsAt: reset7 }] }
   await $.session.start(START)
   const band = await $.ui.mount(BAND(200))
-  // the 5-hour window: bar and percent left (20%), reset time, no window label; the 7-day window is only a marker when it is worse (here it is not)
-  expect(await band.find({ type: 'Text', text: /20%/ })).toBeDefined()
-  expect(await band.find({ type: 'Text', text: /reset (\d{4}-\d\d-\d\d )?\d\d:\d\d/ })).toBeDefined()
-  expect(await band.find({ type: 'Text', text: /66%|7d|5h|▲/ })).toBeUndefined()
+  // one line per window: label, bar and percent left, reset time; no marker
+  for (const t of [/^DAY  $/, /^WEEK $/, /20%/, /66%/, /reset (\d{4}-\d\d-\d\d )?\d\d:\d\d/]) expect(await band.find({ type: 'Text', text: t })).toBeDefined()
+  expect(await band.find({ type: 'Text', text: /7d|5h|▲/ })).toBeUndefined()
   await band.unmount()
   const i = w.runs.findIndex(r => r.some(a => a.endsWith('hud-rate-cache.sh')))
   expect(i).toBeGreaterThanOrEqual(0)
@@ -357,6 +359,27 @@ test('usage strip: the history the cache script prints draws the strip; the hist
   await band.unmount()
   const h = w.runs.find(r => r.includes('history'))!
   expect(h.slice(-2)).toEqual(['history', String(reset5)])
+})
+
+test('weekly strip: the history-week output draws the WEEK strip in the band and in /hud details', async ($: any, on: any) => {
+  const w = fresh()
+  w.cfg = '{"fields": ["rate"]}'
+  w.helper = { exitCode: 0, stdout: HELPER_AP }
+  const reset7 = Math.floor(Date.now() / 1000) + 3 * 86400 + 4 * 3600 // cell 11 of 21 is the current one
+  w.usage = { startedAt: 0, context: { window: 200000, percent: 36 }, rateLimits: [{ kind: 'seven_day', percentUsed: 80, resetsAt: reset7 }] }
+  w.historyWeek = JSON.stringify(Array.from({ length: 11 }, (_, i) => ({ t: reset7 - 604800 + 28800 * i, u: 7 * i })))
+  world($, on, w)
+  await $.session.start(START)
+  const band = await $.ui.mount(BAND(200))
+  expect(await band.find({ type: 'Text', text: '▁▁▂▂▃▃▄▄▅▆▆▇·········' })).toBeDefined()
+  await band.unmount()
+  const h = w.runs.find(r => r.includes('history-week'))!
+  expect(h.slice(-2)).toEqual(['history-week', String(reset7)])
+  await $.command.run({ command: 'hud', args: 'details' })
+  const details = await $.ui.mount(BAND(200))
+  expect(await details.find({ type: 'Text', text: '▁▁▂▂▃▃▄▄▅▆▆▇·········' })).toBeDefined()
+  expect(await details.find({ type: 'Text', text: /history/ })).toBeUndefined()
+  await details.unmount()
 })
 
 test('usage strip: garbage from the history script means gaps, never an error', async ($: any, on: any) => {
@@ -390,7 +413,7 @@ test('usage cell: wide band shows strip, bar and percent; narrower widths walk t
   await mid.unmount()
   const narrow = await $.ui.mount(BAND(24)) // percent alone
   expect(await narrow.find({ type: 'Text', text: /┃/ })).toBeUndefined()
-  expect((await narrow.find({ type: 'Text', text: /^20%$/ })).props.color).toBe('error')
+  expect((await narrow.find({ type: 'Text', text: /^ 20%$/ })).props.color).toBe('error')
   await narrow.unmount()
 })
 

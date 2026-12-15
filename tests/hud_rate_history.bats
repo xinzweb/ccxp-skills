@@ -176,3 +176,83 @@ EOF
   run bash "$RC" path
   [ "$output" = "$CCXP_HUD_CACHE_DIR/rate-limits.json" ]
 }
+
+# ---- weekly window (T20261214-821921): a sibling log, one sample per hour, kept 8 days ----
+
+# week USED RESETS -> the stdin of `write` for the seven-day window
+week() { printf '{"seven_day":{"used_percentage":%s,"resets_at":%s}}' "$1" "$2"; }
+W() { printf '%s' "$CCXP_HUD_CACHE_DIR/rate-history-week.jsonl"; }
+
+@test "weekly: one sample per hour and window, slot start floored, the first wins, mode 600" {
+  HUD_RATE_NOW=1800000100 bash -c "$(declare -f week); week 23.5 1800400000 | bash '$RC' write"
+  HUD_RATE_NOW=1800001700 bash -c "$(declare -f week); week 55 1800400000 | bash '$RC' write"
+  [ "$(cat "$(W)")" = '{"t":1800000000,"u":23.5,"r":1800400000}' ]
+  [ "$(mode "$(W)")" = 600 ]
+  HUD_RATE_NOW=1800003600 bash -c "$(declare -f week); week 56 1800400000 | bash '$RC' write"
+  [ "$(jq -c '[.t, .u]' "$(W)" | tr '\n' ' ')" = '[1800000000,23.5] [1800003600,56] ' ]
+  [ ! -e "$H" ]
+}
+
+@test "weekly: one write with both windows logs both files; the five-hour lines keep their shape" {
+  printf '{"five_hour":{"used_percentage":10,"resets_at":1800004000},"seven_day":{"used_percentage":41,"resets_at":1800400000}}' | bash "$RC" write
+  [ "$(cat "$H")" = '{"t":1800000000,"u":10,"r":1800004000}' ]
+  [ "$(cat "$(W)")" = '{"t":1800000000,"u":41,"r":1800400000}' ]
+  [ ! -d "$CCXP_HUD_CACHE_DIR/rate-history-week.lock" ]
+}
+
+@test "weekly: a snapshot without the seven-day window adds no weekly sample (a carried-over window is not a live reading)" {
+  week 9 1800400000 | bash "$RC" write
+  HUD_RATE_NOW=1800007200 bash -c "$(declare -f win); win 5 1800010000 | bash '$RC' write"
+  [ "$(wc -l < "$(W)" | tr -d ' ')" = 1 ]
+}
+
+@test "weekly: retention keeps more than 7 days (8) and prunes older lines on write" {
+  mkdir -p "$CCXP_HUD_CACHE_DIR"
+  old=$(( 1800000000 - 8 * 86400 - 3600 ))
+  keep=$(( 1800000000 - 7 * 86400 - 3600 ))
+  printf '{"t":%s,"u":5,"r":1800400000}\n{"t":%s,"u":6,"r":1800400000}\n' "$old" "$keep" > "$(W)"
+  week 20 1800400000 | bash "$RC" write
+  [ "$(jq -r '.t' "$(W)" | tr '\n' ' ')" = "$keep 1800000000 " ]
+}
+
+@test "weekly: a full 8 days of hourly samples fits under the size cap with nothing dropped" {
+  mkdir -p "$CCXP_HUD_CACHE_DIR"
+  awk -v s=1799312400 'BEGIN { for (i = 0; i < 190; i++) printf "{\"t\":%d,\"u\":99.9,\"r\":1800400000}\n", s + i * 3600 }' > "$(W)"
+  week 20 1800400000 | bash "$RC" write
+  [ "$(wc -l < "$(W)" | tr -d ' ')" = 191 ]
+  [ "$(wc -c < "$(W)" | tr -d ' ')" -le 65536 ]
+}
+
+@test "weekly: the size cap drops the oldest lines first" {
+  mkdir -p "$CCXP_HUD_CACHE_DIR"
+  awk -v s=1799900000 'BEGIN { for (i = 0; i < 3000; i++) printf "{\"t\":%d,\"u\":%d,\"r\":1800400000}\n", s + i, i % 100 }' > "$(W)"
+  week 20 1800400000 | bash "$RC" write
+  [ "$(wc -c < "$(W)" | tr -d ' ')" -le 65536 ]
+  [ "$(tail -n 1 "$(W)")" = '{"t":1800000000,"u":20,"r":1800400000}' ]
+  [ "$(head -n 1 "$(W)" | jq -r .t)" -gt 1799900000 ]
+}
+
+@test "history-week: samples of the live weekly window only; history stays five-hour only" {
+  printf '{"five_hour":{"used_percentage":10,"resets_at":1800004000},"seven_day":{"used_percentage":41,"resets_at":1800400000}}' | bash "$RC" write
+  run bash "$RC" history-week 1800400030
+  [ "$status" -eq 0 ]
+  [ "$output" = '[{"t":1800000000,"u":41}]' ]
+  run bash "$RC" history 1800400000
+  [ -z "$output" ]
+  run bash "$RC" history-week 1800004000
+  [ -z "$output" ]
+  run bash "$RC" history-week
+  [ "$status" -eq 64 ]
+}
+
+@test "weekly: a held weekly lock skips only the weekly sample" {
+  mkdir -p "$CCXP_HUD_CACHE_DIR/rate-history-week.lock"
+  printf '{"five_hour":{"used_percentage":10,"resets_at":1800004000},"seven_day":{"used_percentage":41,"resets_at":1800400000}}' | bash "$RC" write
+  [ -f "$H" ]
+  [ ! -e "$(W)" ]
+}
+
+@test "weekly: rate-limits.json keeps its shape" {
+  printf '{"seven_day":{"used_percentage":41,"resets_at":1800400000}}' | bash "$RC" write
+  [ "$(jq -cS . "$CCXP_HUD_CACHE_DIR/rate-limits.json")" = '{"seven_day":{"resets_at":1800400000,"used_percentage":41},"version":1,"written_at":1800000000}' ]
+}

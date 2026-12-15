@@ -31,7 +31,7 @@ scheduled: 2026-12-14
 
 ## Solution
 
-Defaults below come from the job brief under the owner's "feel free to do"; he may change any of them.
+Defaults below come from the job brief under the owner's "feel free to do"; he may change any of them. No separate design PR: the design is on `main` and the owner approved the work in conversation on 2026-12-14.
 
 - **History note**: `history since ...` and `no history yet` are removed from code, tests and docs.
 - **Weekly strip**: 21 cells of 8 hours, left edge = `resets_at` minus 7 days.
@@ -57,6 +57,7 @@ Defaults below come from the job brief under the owner's "feel free to do"; he m
 - **Marker**: the weekly `▲` is removed; the week has its own line.
 - **Details**: the same two lines, on their own rows of the SESSION section.
   - The form is chosen by the same rule from the space right of the section label (10 columns less than the band), so details can be one step narrower than the band; both lines stay in one form.
+  - Details never drops to the percent alone, so the reset time stays; the longer line wraps instead (found while implementing: the details view must not lose information).
   - A red line gets `runs out in` after its reset time (details only, as today). It does not take part in choosing the form; a line that then does not fit wraps.
 - **Rejected**:
   - One shared log file with extra keys: the old-version pruning above.
@@ -79,7 +80,7 @@ WEEK ▁▁▁▂▂▂▃▃▃▃▃·········· │ ████┃�
 
 ## Done criteria
 
-- [ ] No `history since` or `no history yet` anywhere outside `dev/`.
+- [ ] No `history since` or `no history yet` usage note in `hud/`, `types/`, README or HELP (`hud/pure.test.ts` asserts it for details).
 - [ ] With `rate` on, the band shows the `DAY` and `WEEK` lines with strip, `│`, bar, percent and `reset` in the same columns at every width form; `/hud details` shows the same.
 - [ ] `rate-history-week.jsonl` covers more than 7 days within its size cap.
 - [ ] README and HELP describe both lines with 0%, 30% and 100% examples.
@@ -92,3 +93,4 @@ WEEK ▁▁▁▂▂▂▃▃▃▃▃·········· │ ████┃�
 | `hud/register.tsx` | reads the weekly history |
 | `hud/scripts/hud-rate-cache.sh` | weekly log and `history-week` |
 | `hud/README.md`, `hud/HELP.md` | docs |
+| `types/index.d.ts` | `rate7History` |
