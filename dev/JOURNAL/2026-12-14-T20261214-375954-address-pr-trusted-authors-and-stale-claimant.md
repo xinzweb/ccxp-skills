@@ -139,6 +139,11 @@ Hermetic bats: fixtures and temp dirs, stubbed `GH_SH` and `TASK_CLAIM_SH`; neve
 
 ## Closed (2026-12-14)
 
+- Implementation review added, beyond the design above:
+  - a trusted author needs our review marked clean at the reviewed head (`post-review.sh --clean`, `review-state.sh --verdict`), and every check finished without failure;
+  - where the repo auto-deletes merged branches, any unprotected same-repo head of a trusted author stops the merge (this replaces "GitHub still cleans up ordinary bot branches");
+  - `has-lgtm.sh` counts an `LGTM` only from the gh user; a claim takeover merge does not set the task Done; the takeover check judges the gate's `head_sha`.
+
 - Shipped in the implementation PR of this task (branch `t20261214-375954-trusted-authors`); filing and design review in PR #426.
 - Verified: the related bats suites, 477 of 478 pass; the one not reported is `tests/profile_sandbox.bats`'s self-run, which passed my 120 s per-test limit and is left to CI. Skill score, coverage ratchet, shellcheck on the new scripts.
 - Not verified: no real bot-authored PR has gone through the gate yet. A repo opts in by committing its own `dev/address-pr-trusted-authors.txt`; this repo's list is empty.

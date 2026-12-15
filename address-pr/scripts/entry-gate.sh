@@ -114,7 +114,7 @@ case "$own" in
   owned:?*)
     # The one exception: our own PR whose whole diff takes over the stale claim.
     if [ "$admitted" = gh-user ] && [ -n "$task_id" ] \
-      && bash "$CLAIM_TAKEOVER_SH" "$num" "$task_id" "${own#owned:}" >/dev/null; then
+      && bash "$CLAIM_TAKEOVER_SH" "$num" "$task_id" "${own#owned:}" "$head_sha" >/dev/null; then
       admitted=claim-takeover
       emit "$task_id" "$author" reclaim "$head_ref"
       exit 12

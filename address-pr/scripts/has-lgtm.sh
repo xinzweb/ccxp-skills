@@ -102,6 +102,11 @@ function has-lgtm-main() {
     data="$(cat "$from")"
   elif [ -n "$pr" ]; then
     data="$(has-lgtm-fetch "$pr")" || { echo "has-lgtm: fetch failed" >&2; return 2; }
+    # Only the gh user's own LGTM: a trusted author (T20261214-375954) must not
+    # be able to trigger the bot approval of their own PR.
+    local me
+    me="$(bash "$GH_SH" api user --jq .login)" && [ -n "$me" ] || { echo "has-lgtm: cannot read the gh user" >&2; return 2; }
+    [ "$(jq -r '.author // empty' <<<"$data")" = "$me" ] || { echo "has-lgtm: the PR author is not the gh user" >&2; return 1; }
   else
     echo "usage: has-lgtm.sh <pr-number> | --from-json <file> [--after <iso>]" >&2
     return 2

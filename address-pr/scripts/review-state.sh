@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# review-state.sh <pr-number> — /address-pr §2.d: has OUR independent Claude Code
+# review-state.sh <pr-number> [--verdict] — /address-pr §2.d: has OUR independent Claude Code
 # review already covered this PR's current head commit? Read-only.
 #
 # Looks at our own most recent PR comment whose body starts with
@@ -11,6 +11,10 @@
 # head: skip to the approval gate) or `needs-review <head-sha>` (no review,
 # review of an older commit, or a header without a sha: dispatch a fresh one).
 # Pass that head sha to post-review.sh so the comment pins what was reviewed.
+# With --verdict the line is `clean <head-sha>` (that review's header ends in
+# `(clean)`, see post-review.sh --clean), `findings <head-sha>` (reviewed, not
+# clean) or `needs-review <head-sha>`. merge.sh requires `clean` for a trusted
+# author: an open finding must not merge on a later run.
 # Exit: 0 | 2 usage | 3 gh failed or output unusable (never read as `reviewed`).
 # Judgment stays with the caller: the review itself, fix vs pushback.
 #
@@ -21,9 +25,9 @@ set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GH_SH="${GH_SH:-$HERE/../../_gh/gh.sh}"
 
-usage() { echo "usage: review-state.sh <pr-number>" >&2; exit 2; }
-[ "$#" -eq 1 ] || usage
-pr="$1"
+usage() { echo "usage: review-state.sh <pr-number> [--verdict]" >&2; exit 2; }
+[ "$#" -eq 1 ] || { [ "$#" -eq 2 ] && [ "$2" = --verdict ]; } || usage
+pr="$1" verdict="${2:-}"
 [[ "$pr" =~ ^[0-9]+$ ]] || usage
 
 fail() { echo "review-state.sh: $*" >&2; exit 3; }
@@ -42,7 +46,13 @@ last_header="$(printf '%s' "$comments" | jq -r --arg me "$me" \
 sha="$(printf '%s' "$last_header" | sed -nE 's/^\*\*Claude Code review:\*\* \(sha: ([0-9a-f]{7,40})\).*$/\1/p')"
 
 if [ -n "$sha" ] && [ "$sha" = "$head" ]; then
-  echo "reviewed $head"
+  if [ -z "$verdict" ]; then
+    echo "reviewed $head"
+  elif [[ "$last_header" =~ ^\*\*Claude\ Code\ review:\*\*\ \(sha:\ [0-9a-f]+\)\ \(clean\)[[:space:]]*$ ]]; then
+    echo "clean $head"
+  else
+    echo "findings $head"
+  fi
 else
   echo "needs-review $head"
 fi

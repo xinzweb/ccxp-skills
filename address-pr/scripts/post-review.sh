@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# post-review.sh <pr-number> <head-sha> <report-file> [--dry-run] — /address-pr
+# post-review.sh <pr-number> <head-sha> <report-file> [--clean] [--dry-run] — /address-pr
 # §2.d step 3: post the independent reviewer's report as a PR comment, pinned to
 # the commit it covered. The comment is
 #
@@ -26,10 +26,10 @@ set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GH_SH="${GH_SH:-$HERE/../../_gh/gh.sh}"
 
-usage() { echo "usage: post-review.sh <pr-number> <head-sha> <report-file> [--dry-run]" >&2; exit 2; }
-dry=0 args=()
+usage() { echo "usage: post-review.sh <pr-number> <head-sha> <report-file> [--clean] [--dry-run]" >&2; exit 2; }
+dry=0 mark="" args=()
 for a in "$@"; do
-  case "$a" in --dry-run) dry=1 ;; -*) usage ;; *) args+=("$a") ;; esac
+  case "$a" in --dry-run) dry=1 ;; --clean) mark=" (clean)" ;; -*) usage ;; *) args+=("$a") ;; esac
 done
 [ "${#args[@]}" -eq 3 ] || usage
 pr="${args[0]}" sha="${args[1]}" file="${args[2]}"
@@ -46,7 +46,7 @@ if [ "$head" != "$sha" ]; then
   exit 3
 fi
 
-body() { printf '**Claude Code review:** (sha: %s)\n\n' "$sha"; cat "$file"; }
+body() { printf '**Claude Code review:** (sha: %s)%s\n\n' "$sha" "$mark"; cat "$file"; }
 
 if [ "$dry" = 1 ]; then body; exit 0; fi
 body | bash "$GH_SH" pr comment "$pr" --body-file - >/dev/null 2>&1 \

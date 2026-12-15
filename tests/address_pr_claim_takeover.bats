@@ -53,7 +53,7 @@ takeover_pr() { echo "[{\"number\":12,\"updatedAt\":\"$NOW\",\"headRefName\":\"t
 # head_edit <sed-expr>: change the PR head's copy
 head_edit() { head_file | sed "$1" > "$RFX/contents/$SHA/$TASK"; }
 
-check() { run --separate-stderr bash "$ROOT/address-pr/scripts/claim-takeover.sh" 12 "$ID" "${CLAIMANT:-$OLD}"; }
+check() { run --separate-stderr bash "$ROOT/address-pr/scripts/claim-takeover.sh" 12 "$ID" "${CLAIMANT:-$OLD}" "${GATED:-$SHA}"; }
 admitted() { check; [ "$status" -eq 0 ] || { echo "refused: $stderr"; return 1; }; }
 refused() { check; [ "$status" -eq 1 ] || { echo "admitted ($status) $stderr"; return 1; }; }
 reclaimable() { bash "$ROOT/_session/task_claim.sh" reclaimable "$ID" "$@" 2>/dev/null; }
@@ -165,6 +165,11 @@ reclaimable() { bash "$ROOT/_session/task_claim.sh" reclaimable "$ID" "$@" 2>/de
 
 @test "refused: the claimant passed in is not the one on the default branch" {
   CLAIMANT=cc1-11111111:bbbbbbbbbbbbbbbb refused
+}
+
+@test "refused: the head is no longer the one the gate read" {
+  GATED=2222222222222222222222222222222222222222 refused
+  GATED=none refused
 }
 
 @test "refused: another author, or a base other than the default branch" {

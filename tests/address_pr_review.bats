@@ -30,6 +30,28 @@ state() { run --separate-stderr bash "$STATE" "$@"; }
 
 # --- review-state ---
 
+@test "review-state --verdict: clean only for our latest review of the head that says so" {
+  comments "[$(rc me "**Claude Code review:** (sha: $HEAD1) (clean)"$'\n\nok')]"
+  state 12 --verdict; [ "$status" -eq 0 ]; [ "$output" = "clean $HEAD1" ]
+  state 12; [ "$output" = "reviewed $HEAD1" ]
+  comments "[$(rc me "**Claude Code review:** (sha: $HEAD1)"$'\n\nbug (clean)')]"
+  state 12 --verdict; [ "$output" = "findings $HEAD1" ]
+  comments "[$(rc me "**Claude Code review:** (sha: $HEAD1) (clean)"), $(rc me "**Claude Code review:** (sha: $HEAD1)")]"
+  state 12 --verdict; [ "$output" = "findings $HEAD1" ]
+  comments "[$(rc alice "**Claude Code review:** (sha: $HEAD1) (clean)")]"
+  state 12 --verdict; [ "$output" = "needs-review $HEAD1" ]
+  comments "[$(rc me "**Claude Code review:** (sha: $HEAD2) (clean)")]"
+  state 12 --verdict; [ "$output" = "needs-review $HEAD1" ]
+  state 12 --bogus; [ "$status" -eq 2 ]
+}
+
+@test "post-review --clean marks the header; without it there is no mark" {
+  run --separate-stderr bash "$POST" 12 "$HEAD1" "$REPORT" --clean --dry-run
+  [ "$status" -eq 0 ]; [ "${lines[0]}" = "**Claude Code review:** (sha: $HEAD1) (clean)" ]
+  run --separate-stderr bash "$POST" 12 "$HEAD1" "$REPORT" --dry-run
+  [ "${lines[0]}" = "**Claude Code review:** (sha: $HEAD1)" ]
+}
+
 @test "review-state: no review comment yet needs a review of the head" {
   state 12
   [ "$status" -eq 0 ]; [ "$output" = "needs-review $HEAD1" ]

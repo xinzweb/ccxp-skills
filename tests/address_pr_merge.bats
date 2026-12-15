@@ -22,6 +22,8 @@ setup() {
   printf '#!/usr/bin/env bash\necho "entry $*" >> "$GATE_LOG"\nprintf "%%s\\n" "${EG_JSON:-}"\nexit "${EG_RC:-0}"\n' > "$BATS_TEST_TMPDIR/entry.sh"
   export SUPPORT_GATE_SH="$BATS_TEST_TMPDIR/support.sh" PRE_MERGE_CHECK_SH="$BATS_TEST_TMPDIR/gate.sh"
   export ENTRY_GATE_SH="$BATS_TEST_TMPDIR/entry.sh"
+  printf '#!/usr/bin/env bash\necho "review $*" >> "$GATE_LOG"\nprintf "%%s\\n" "${REVIEW_SAYS-clean %s}"\nexit "${REVIEW_RC:-0}"\n' "$SHA" > "$BATS_TEST_TMPDIR/review.sh"
+  export REVIEW_STATE_SH="$BATS_TEST_TMPDIR/review.sh"
   pr me t20000101-000001-thing
 }
 
@@ -137,6 +139,18 @@ not_merged() { [ "$status" -eq 30 ] && refute_calls "$RGH_LOG" '^pr merge'; }
   pr me release/9 '[]' true; : > "$RGH_LOG"; merge 7; [ "$status" -eq 0 ]; merged_with '7 --rebase'
 }
 
+@test "auto-delete on: any unprotected head of a trusted author stops the merge, whatever its name" {
+  autodelete true; admit "trusted-author:x"
+  local ref
+  for ref in stable/2.x v4.x bot/topic; do
+    protected "$ref" false; pr "$BOT" "$ref"
+    merge 7 --match-head "$SHA"; not_merged || { echo "$ref merged"; return 1; }
+    [[ "$stderr" == *"NEEDS INPUT"* ]]
+  done
+  protected stable/2.x true; pr "$BOT" stable/2.x; merge 7 --match-head "$SHA"; [ "$status" -eq 0 ]
+  pr "$BOT" bot/topic '' true; merge 7 --match-head "$SHA"; [ "$status" -eq 0 ]
+}
+
 # --- claim takeover (own PR, pinned) ----------------------------------------
 
 @test "--match-head re-runs the entry gate and pins the merge to the sha" {
@@ -184,6 +198,39 @@ not_merged() { [ "$status" -eq 30 ] && refute_calls "$RGH_LOG" '^pr merge'; }
   merge 7 --match-head "$SHA"; [ "$status" -eq 0 ]
 }
 
+@test "trusted author: a failed or unfinished check beside a successful one stops the merge" {
+  protected bot/topic false; admit "trusted-author:x"
+  local r
+  for r in '{"conclusion":"FAILURE"}' '{"conclusion":"","status":"IN_PROGRESS"}' '{"conclusion":null}' '{"conclusion":"CANCELLED"}' '{"state":"PENDING"}' '{"state":"ERROR"}'; do
+    pr "$BOT" bot/topic "[{\"conclusion\":\"SUCCESS\"},$r]"; merge 7 --match-head "$SHA"; not_merged || { echo "$r merged"; return 1; }
+  done
+  pr "$BOT" bot/topic '[{"conclusion":"SUCCESS"},{"conclusion":"SKIPPED"},{"conclusion":"NEUTRAL"}]'
+  merge 7 --match-head "$SHA"; [ "$status" -eq 0 ]
+}
+
+@test "trusted author: the checks read must be those of the reviewed head" {
+  protected bot/topic false; admit "trusted-author:x" "$OTHER"
+  pr "$BOT" bot/topic
+  REVIEW_SAYS="clean $OTHER" merge 7 --match-head "$OTHER"; not_merged
+}
+
+@test "trusted author: only with our clean review of exactly the reviewed head" {
+  protected bot/topic false; pr "$BOT" bot/topic; admit "trusted-author:x"
+  local says
+  for says in "findings $SHA" "needs-review $SHA" "clean $OTHER" "reviewed $SHA" ""; do
+    REVIEW_SAYS="$says" merge 7 --match-head "$SHA"; not_merged || { echo "'$says' merged"; return 1; }
+  done
+  REVIEW_RC=3 merge 7 --match-head "$SHA"; not_merged
+  merge 7 --match-head "$SHA"; [ "$status" -eq 0 ]
+  assert_calls "$GATE_LOG" '^review 7 --verdict$'
+}
+
+@test "our own PR does not ask for a review verdict" {
+  protected t20000101-000001-thing false
+  REVIEW_SAYS="findings $SHA" merge 7; [ "$status" -eq 0 ]
+  refute_calls "$GATE_LOG" '^review'
+}
+
 @test "another author is refused unless the gate says trusted-author" {
   pr "$BOT" bot/topic
   local a
@@ -215,6 +262,10 @@ not_merged() { [ "$status" -eq 30 ] && refute_calls "$RGH_LOG" '^pr merge'; }
   jq -n --arg a "$BOT" --arg s "$SHA" '{author:{login:$a},headRefName:"bot/topic",headRefOid:$s,changedFiles:1,isCrossRepository:false,statusCheckRollup:[{conclusion:"SUCCESS"}]}' > "$RFX/pr.json"
   echo '[{"filename":"a.sh","status":"modified"}]' > "$RFX/files.json"
   merge 7 --match-head "$SHA"; [ "$status" -eq 0 ] || { echo "$stderr"; return 1; }
+  # the same, with the real review-state.sh: no clean review comment, no merge
+  : > "$RGH_LOG"; unset REVIEW_STATE_SH
+  merge 7 --match-head "$SHA"; not_merged
+  export REVIEW_STATE_SH="$BATS_TEST_TMPDIR/review.sh"
   : > "$RGH_LOG"
   echo '[{"filename":"dev/address-pr-trusted-authors.txt","status":"modified"}]' > "$RFX/files.json"
   merge 7 --match-head "$SHA"; not_merged
