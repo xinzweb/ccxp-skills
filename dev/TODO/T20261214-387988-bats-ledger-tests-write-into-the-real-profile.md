@@ -1,11 +1,13 @@
 ---
-status: Open
+status: Design
 scheduled: 2026-12-14
 estimation: 1
 type: bug
 source: T20261214-106261 (running the bats files from inside an agent session)
 related: [T20261214-106261]
 description: The ledger bats tests write fixture decisions and authorizations into the running session's profile
+claimed_by: cc1-9f320372:f4af0b02fba1849b
+claimed_role: interactive
 ---
 
 # T20261214-387988: bats ledger tests write into the real profile
