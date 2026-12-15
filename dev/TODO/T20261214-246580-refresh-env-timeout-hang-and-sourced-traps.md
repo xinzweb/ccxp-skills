@@ -47,15 +47,21 @@ All three reproduced on `976ee856` with a fake `op` (bash 3.2 and 5.3 on macOS):
 - Move the locked part of `refresh-env` into `re-refresh-locked`:
   - direct run: called in-process, unchanged contract (a signal exits 75);
   - sourced: called in a `( )` subshell, so its traps and `exit` never touch the caller.
-- A signal that kills only the caller does not reach the subshell, so `re-run-op` checks `kill -0 "$$"` before starting `op` and on every tick; a dead caller means stop `op`, clean up, exit.
+- A signal that kills only the caller does not reach the subshell, so `re-run-op` checks the caller's PID before starting `op` and on every tick; a gone caller means stop `op`, clean up, exit.
+  - The caller is the shell that called `refresh-env`, not `$$` (the top shell): in `( refresh-env ) &` or `refresh-env &` they differ. bash 3.2 has no `BASHPID`, so take it with `exec sh -c 'echo "$PPID"'`.
+  - The lock records the same way the PID of the shell doing the refresh, not `$$`.
+- Sourced, on INT: after cleanup the subshell drops its trap and kills itself with INT. bash takes a child that exits normally to have handled the Ctrl-C, and lets the caller go on.
 
-Behaviour change for a sourced caller: a signal now has the caller's own effect (its trap, or death by that signal) instead of an exit 75 forced by the helper.
+Behaviour change for a sourced caller: the helper no longer exits the caller's shell, so the signal has the effect it has on any foreground child.
 
-- A trapped signal sent to the caller alone runs after the refresh ends (at most the `op` timeout), as for any foreground child.
+- Ctrl-C (group INT): an untrapped caller dies by INT; a trapped one runs its trap and sees 130.
+- TERM or HUP to the group: the caller's own action; if its trap returns, the call returns 75.
+- A trapped signal sent to the caller alone runs after the refresh ends (at most the `op` timeout); an untrapped INT sent to it alone is discarded by bash.
+- A signal the caller ignores still stops the refresh (75), as today.
 
 Alternatives considered:
 
-- Save with `trap -p`, restore, re-raise the signal: rejected. A caller trap that returns would resume a half-cleaned refresh, and bash 3.2 has no `BASHPID` to re-raise to.
+- Save with `trap -p`, restore, re-raise the signal in the caller's shell: rejected. A caller trap that returns would resume a half-cleaned refresh, with our cleanup already done under it.
 - Subshell without the caller check: rejected, a TERM to the caller alone would leave `op` waiting up to the timeout.
 - TERM, grace period, then KILL on timeout: rejected, more code for an `op` whose partial output is deleted anyway.
 
@@ -74,8 +80,11 @@ Left as is: bash may reap `op` during the last 0.1s `sleep`, before the script n
 - [ ] An `op` that ignores TERM is ended at the timeout.
 - [ ] A TERM after `op` was reaped sends no SIGKILL.
 - [ ] A sourced refresh leaves the caller's traps unchanged.
-- [ ] A group TERM mid-refresh runs the caller's trap, returns 75, and keeps the caller's shell.
+- [ ] A group INT, TERM or HUP mid-refresh runs a trapped caller's trap and keeps its shell (INT: 130; TERM, HUP: 75), under bash and `/bin/bash`.
+- [ ] A group INT ends an untrapped sourced caller by INT.
 - [ ] A TERM to a sourced caller alone ends it by TERM; `op`, lock and temp files go.
+- [ ] A TERM to a `( refresh-env ) &` subshell, the top shell living, stops `op`.
+- [ ] A `refresh-env &` whose parent exits still completes.
 - [ ] A sourced refresh whose caller died never starts `op`.
 - [ ] Existing direct-run signal tests still pass (`bats tests/1password_env_setup.bats`).
 
