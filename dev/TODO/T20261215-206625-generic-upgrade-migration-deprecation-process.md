@@ -13,6 +13,13 @@ scheduled: 2026-12-14
 
 # T20261215-206625: A generic upgrade, migration and deprecation process for ccxp-skills
 
+## TLDR
+
+- **Type**: feature (design + docs; tooling is filed as sub-tasks)
+- **Problem**: deprecation windows, data migrations and install steps follow three ad hoc paths, so nothing says how long an old name lives, who removes it, or how an owner learns what to run after `/plugin`.
+- **Solution**: one lifecycle (announce, window, remove) tracked in one registry file `dev/DEPRECATIONS.md`, one mechanism for every post-update step (`/migrate` units, install steps included), a release gate that reads both, and a generic doc `upgrades.md` that other repos can adopt.
+- **Owner decisions needed** (recommendations below, nothing implemented): rename of `/task migrate`, window length, removal timing.
+
 ## Problem
 
 - **Type**: feature (design + docs; the deliverable is a written process, plus the small lint and tooling hooks the design finds necessary, filed as sub-tasks by the designer at `/iterate`)
@@ -35,15 +42,126 @@ scheduled: 2026-12-14
 - **Owner upgrade checklist after `/plugin`**: `/migrate`, reload, install steps such as `ccxp-gh`, what changed; whether a release can carry a machine-readable "upgrade action" notice.
 - **Enforcement**: what lint (repo-conventions), tests, the release process step list, and `/retro` or `/ipm` (overdue removals) each check; one lint or script check for deprecated names past their window.
 - **Repo-agnostic shape**: write it as a reusable section in the repo-conventions layer, with the ccxp-skills specifics as the first instance, so another repo can adopt it later.
+- Alternatives rejected for each design choice: see Solution D1 to D9 and the policy questions.
 - Out of scope here: implementing the tooling (filed as sub-tasks), cutting any release, performing the 8.0.0 removals (T20261212-146673 stays parked), and the `Blocked by` removal (T20261211-125733).
+
+## Context
+
+Verified against the tree at `ca8b5490` (labelled; anything not marked verified is assumed).
+
+| Window today | Mechanism | Shipped (tag containing the notice) | Removal task |
+|---|---|---|---|
+| 8 task skill aliases | alias `SKILL.md` + one-line notice from `_task/deprecated.sh:19`; lint `repo-conventions/scripts/lint_task_aliases.py` with data file `task_aliases_exempt.json` | v7.9.0 (verified: `git tag --contains b4ffe64f`) | T20261212-146673, in `dev/PARKING/`, prose says "8.0.0" |
+| `Blocked by` status, compat reader | reader warning plus HUD chain (E3 (e)) | v7.5.0 (verified: tag containing `e9bc4f78`) | T20261211-125733, `dev/TODO/`, prose says "one minor release" |
+| legacy `needs:` key | `todo-needs` reader | v7.7.0 (verified: tag containing `85d46b9f`) | T20261211-503774, `dev/TODO/`, gated by `ext:` entry |
+
+- Three windows, three trigger vocabularies ("next major", "one minor release", an `ext:` condition), and none is machine-checkable.
+- README says "Renamed in 7.8" (`README.md:152`) but the alias notice first shipped in 7.9.0: the one place a version is written is wrong.
+- Release process: `dev/guidelines.md:85-94` has six steps; step 5 lists migrations, nothing lists deprecations due. Latest published release is 7.12.0 (`gh release list`), `plugin.json` says 7.16.0: the unreleased gap is where a missed notice hides.
+- Install step with no carrier: release 7.15.0 turned `_gh/gh.sh` into a forwarder; `README.md:376-383` documents `bash _gh/go/install.sh`, but no nudge or unit tells the owner.
+- Data migration is the sound half: `migrate/SKILL.md` contract (detect, dry-run, questions, apply, verify, rollback), SessionStart `mg_nudge` at `migrate/scripts/migrate.sh:44`, detection from the data (so a skipped release still works).
+- Awareness cue: the HUD Version cell shows "(X available)" and `N unreleased` (`hud/README.md:254-261`); it sees releases, not what to run after them.
+
+## Solution
+
+One process, three kinds of change, one registry. Decisions D1 to D9, each with the alternative rejected.
+
+**D1. One lifecycle: announce, window, remove.**
+
+- Announce (release N): the replacement ships first; the old thing keeps working and says so; a registry row and a removal task exist before the PR merges.
+- Window: at least one full minor release (N+1) carries both old and new.
+- Remove: only in a MAJOR, through the removal task named in the registry row; the release notes say "Removed".
+- Rejected: calendar-time windows (releases are cut on demand, `dev/guidelines.md:83`, so days measure nothing).
+
+**D2. One registry: `dev/DEPRECATIONS.md`, a markdown table.**
+
+- Columns: `id`, `what`, `kind` (name, status-value, key, behaviour), `use instead`, `since` (first release carrying the notice), `remove in` (a MAJOR version, or `next MAJOR`), `removal task`, `gate` (extra condition, may be empty).
+- It is the machine-readable trigger: a task file cannot carry one (`lint_tasks.py` allowlist has no such key; adding one couples every consumer repo to a schema change), and the three prose triggers above prove prose does not get checked.
+- Seeded in this task with the three windows (D-ids `D1-task-aliases`, `D2-blocked-by`, `D3-needs-key`); the removal tasks gain one line pointing at their row.
+- Rejected: a frontmatter `remove_in:` key (schema fork); a JSON file (the owner reads this table in review; the table parses fine with `awk`).
+
+**D3. Notice rules by kind.**
+
+- Skill or verb name: the alias prints one line from a shared helper (today `_task/deprecated.sh`); new ones reuse it, not a copy.
+- Status value or key: the reader warns (as the `Blocked by` reader does) and the lint reports it as a warning until the removal release.
+- Behaviour change with no name: the release notes carry it under "Deprecated"; no runtime notice.
+- Every notice names the replacement and the removal version, read from the registry row, never typed by hand.
+
+**D4. Migration rules (the existing contract, plus four rules).**
+
+- Required when a release changes on-disk data, settings shape, or an installed artifact the old version left behind.
+- Named `<release>-<slug>.sh` for the release that ships it; detection reads the data, never the version (existing contract, kept).
+- Never removed inside the window of the row it serves; the unit and its compat reader leave in the same MAJOR.
+- Rollback never deletes (existing contract); every unit's `rollback` is exercised in `tests/migrate.bats`.
+
+**D5. Install steps are migration units, not a second mechanism.**
+
+- A unit whose `detect` is "the artifact is missing or stale", whose `apply` runs the documented installer, whose `rollback` removes what it linked. Retrofit: `7.15.0-ccxp-gh-install` for the 7.15.0 gap.
+- One nudge, one `/migrate status`, one list in the release notes, one confirmation point (the owner confirms before `apply`, so a machine-state change is always the owner's act).
+- Rejected: a separate `upgrade-actions` file with its own nudge (two mechanisms to learn); a README note (it is why 7.15.0 had no carrier).
+
+**D6. Owner upgrade checklist after `/plugin` (printed by `/migrate status` and in every release's notes).**
+
+- 1. Update with `/plugin`. 2. Reload or restart the session. 3. `/migrate` until `migrate.sh status` shows every unit `ok` (data and install steps). 4. Read the notes: Deprecated, Removed, Migrations due, Upgrade actions.
+- The HUD needs no new cell: the Version cell already says an update exists and the SessionStart nudge already says a unit is due; adding a third cue would repeat both.
+
+**D7. Release process: two new gate steps in `dev/guidelines.md` (after step 2).**
+
+- Deprecations: every row whose `remove in` is at or below the batch's version is done in this release or re-dated with the reason written in the row; every deprecation the batch adds has a row.
+- Notes block: lists Deprecated, Removed, Migrations due (units added since the last tag), Upgrade actions (install units among them). Until `release-checklist.sh` exists (sub-task B) this is read by hand from the registry and `git diff <tag> -- migrate/migrations`.
+- Rejected: a CI failure when a row is due (CI cannot know a release is being cut; the gate belongs to the release step).
+
+**D8. Enforcement, by who checks what.**
+
+| Check | Where | What it catches |
+|---|---|---|
+| Registry lint (sub-task A) | CI (`repo-checks.yml`) | row without an existing removal task; alias skill not in the registry (and the reverse); `since` newer than `plugin.json`; unknown `remove in` |
+| `release-checklist.sh` (B) | release step in `dev/guidelines.md` | rows due at the version being cut; units and install steps added since the last tag |
+| `/retro` and `/ipm` line (D) | weekly | a row whose `remove in` release is already cut but the name still exists |
+| existing `lint_task_aliases.py` | CI | new uses of a deprecated name; its exemption list shrinks at removal |
+
+**D9. Repo-agnostic shape.**
+
+- Generic rules live in a new root doc `upgrades.md` (peer of `lifecycle.md`), with a final "ccxp-skills instance" section naming the registry path, the helper and the `/migrate` skill.
+- `repo-conventions/SKILL.md` gains a canonical rule "Deprecations registry" and `repo-conventions/templates/DEPRECATIONS.md`; the guidelines template points at `upgrades.md`. Another repo adopts the process by copying the template and reading the doc.
+- `dev/guidelines.md` stays under its 8 KB cap (now 7453 bytes): the new section is a link plus the two release steps, the rest is in `upgrades.md`.
+
+## Owner policy questions (recommendation recorded; not implemented)
+
+- **Q1: naming.** Recommend: keep `/migrate`; rename the verb `/task migrate` to `/task move`.
+  - Why: `/migrate` matches its unit contract and the SessionStart nudge text; the confusing half is the verb that moves a file between repos.
+  - How: `/task move` ships as a new verb and `/task migrate` becomes one more registry row on the same window (8.0.0 removes `/migrate-task` anyway, so only the namespaced pair remains).
+  - Rejected: renaming `/migrate` to `/upgrade` (breaks the nudge text and every doc, and the confusion would remain once `/migrate-task` is gone).
+- **Q2: window length.** Recommend at least one minor release carrying notice and replacement (all three current windows already clear it: 7.9.0, 7.5.0, 7.7.0 against 7.16.0).
+- **Q3: removal timing.** Recommend every removal ships in a MAJOR (guidelines rubric: removing breaks callers).
+  - Consequence: T20261211-125733 and T20261211-503774 wait for 8.0.0 with the aliases, one "Removed" section; epic E3 Q5 said "one minor release, then removal", which this reads as the window, not the release type.
+  - Alternative: let data-shape readers go in the first minor after the window, gated by the migration having run; costs a `class` column and a second rule. The owner's call; 8.0.0's date is also the owner's.
+
+## Sub-tasks (filed with the implementation PR; first one driven this run)
+
+| Id | Title | Est | Depends on |
+|---|---|---|---|
+| A | Registry lint: `lint_deprecations.py` plus CI step plus tests | 2 | none |
+| B | `release-checklist.sh <version>`: due rows, units since the last tag, notes block | 2 | A |
+| C | Retrofit unit `7.15.0-ccxp-gh-install` | 2 | none |
+| D | `/retro` and `/ipm` overdue-removal line | 1 | B |
+
+Not filed: the `/task move` rename (waits on Q1), any removal (waits on 8.0.0).
+
+## Test plan
+
+- [ ] Design PR: `bash design-score/scripts/score.sh` on this file clears 70.
+- [ ] Implementation PR (docs): `lint-docs.sh` on every touched file, `lint_paragraphs.py`, `lint_links.py`, `lint_task_aliases.py --all .` and `lint_tasks.py` pass; `context-budget` stays green (`dev/guidelines.md` under 8 KB).
+- [ ] Registry rows are true: each `since` re-derived with `git tag --contains` (recorded in Context above), each removal task exists.
+- [ ] Sub-task A (driven this run): python unit tests for the registry lint, run in CI via `tests.yml`.
 
 ## Done criteria
 
-- A new "Upgrade, migration and deprecation" section or file, linked from `dev/guidelines.md` and (generic part) from `repo-conventions`.
-- Release process step list in `dev/guidelines.md` updated to check deprecations due and migrations required.
-- The existing windows (task aliases, `Blocked by`) re-expressed under the one process, each with a removal task and trigger.
-- Sub-tasks filed for each tooling piece the design finds necessary (candidates: deprecated-names-past-window lint, release-note checklist, upgrade-action notice, `/retro` or `/ipm` overdue check); the designer confirms the list at `/iterate`.
-- Decision recorded on the `/migrate` versus `/task migrate` naming.
+- [ ] New root doc `upgrades.md` (generic rules plus the ccxp-skills instance), linked from `dev/guidelines.md`, `README.md` "Reference docs" and `repo-conventions/SKILL.md`; checked by `lint_links.py` and `grep -n upgrades.md dev/guidelines.md README.md repo-conventions/SKILL.md`.
+- [ ] Release steps in `dev/guidelines.md` "On-Demand Publish Process" name the deprecations gate and the notes block; checked by `lint-docs.sh` and the `context-budget` job (file stays under 8 KB).
+- [ ] `dev/DEPRECATIONS.md` carries the task aliases, `Blocked by` and `needs:` rows, each with a removal task and a `remove in`; checked by `lint_deprecations.py` (sub-task A) and, until it lands, by reading each removal task for its row id.
+- [ ] Sub-tasks A to D filed in `dev/TODO/` with `depends_on` order and queued; checked by `lint_tasks.py` on the four files and `todo-deps.sh chain`.
+- [ ] `/migrate` versus `/task migrate` decision recorded in section "Owner policy questions", Q1; the owner's answer stays the open item; checked by `score.sh` on this file.
 
 ## Related
 
