@@ -208,6 +208,7 @@ Every write also renders `ccxp-ledger.md` next to the JSON (same name, `.md`): r
 ```
 ledger.sh authz list [--json]       # TSV: key value note quote date, known keys first
 ledger.sh authz show [<key>]        # yes|no for a key (default no), or the whole list as JSON
+ledger.sh authz rules               # print-only settings fragment: ask for no/unlisted keys, deny for admin_or_bypass, never allow; owner applies it
 ledger.sh authz set <key> yes|no [--quote "<owner words>"] [--note "<text>"]   # owner's typed words only; yes requires --quote
 ```
 
