@@ -33,13 +33,13 @@ scheduled: 2026-12-07
 - [x] Defaults changed in `autopilot/scripts/autopilot-state.sh` (cap check, `delay idle`, visit limit, `config-show` table, comments).
 - [x] `autopilot/SKILL.md` prose and the config JSON example state the new defaults.
 - [x] `tests/autopilot_state.bats` asserts the new defaults; the suite passes.
-- [x] Maintainer step (done by later releases): bump the plugin version (MINOR: new subcommand), `claude plugin validate .` with zero warnings, tag, then `/plugin update` so `/autopilot config` works in installed sessions. Evidence: ccxp-skills 7.13.0 (PR #425, tag `ccxp-skills--v7.13.0`) shipped `/autopilot config` and the new caps; 7.14.0 (PR #448) and 7.14.1 (PR #452, `plugin.json` version 7.14.1) followed; the installed 7.14.0 plugin carries `config-show`.
+- [x] Maintainer step (done by later releases): bump the plugin version (MINOR: new subcommand), `claude plugin validate .` with zero warnings, tag, then `/plugin update` so `/autopilot config` works in installed sessions. Evidence: `/autopilot config` and the new caps first shipped in tag `ccxp-skills--v5.11.0` (a 5.10.0 session has neither) and are still in 7.13.0, 7.14.0 and 7.14.1 (`plugin.json` 7.14.1); the installed 7.14.0 plugin carries `config-show`.
 
 ## Closed (2026-12-15)
 
 - Code and docs landed earlier (defaults 64/64/32, `/autopilot config`); the last box, the release step, is met by released plugin versions, verified from the tags:
-  - `ccxp-skills--v7.13.0` (PR #425): `autopilot/SKILL.md` documents `config` / `config set` and the `config.json` example with `daily_cycle_cap` 64, `daily_merge_cap` 64, `idle_retry_minutes` 32; `autopilot-state.sh` has `config-show|set|reset` and the 64/64/32 defaults in the cap check, `delay idle` and the `config-show` table.
-  - `ccxp-skills--v7.14.0` (PR #448) and `ccxp-skills--v7.14.1` (PR #452, `plugin.json` 7.14.1) carry the same; all three tags are on `origin`.
+  - `ccxp-skills--v5.11.0`: first release with it; 5.10.0 has neither `config-show` nor the 64 defaults in `autopilot-state.sh`.
+  - `ccxp-skills--v7.13.0` (PR #425), `ccxp-skills--v7.14.0` (PR #448) and `ccxp-skills--v7.14.1` (PR #452, `plugin.json` 7.14.1) still carry it: `autopilot/SKILL.md` documents `config` / `config set` and the `config.json` example with `daily_cycle_cap` 64, `daily_merge_cap` 64, `idle_retry_minutes` 32; `autopilot-state.sh` has `config-show|set|reset` and the 64/64/32 defaults in the cap check, `delay idle` and the `config-show` table. All these tags are on `origin`.
   - The installed 7.14.0 plugin has `config-show` in `autopilot-state.sh`.
 - `max_visits` (default 4) no longer exists: T20261124-115593 retired the visits counter and the key, so that part of the original ask is superseded, not unmet.
 - No release was cut for this close; it only records the evidence.
