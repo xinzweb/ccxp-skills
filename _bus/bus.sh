@@ -10,8 +10,8 @@
 #   deliver [--register] [--event E]  hook: print unread notes as hook JSON (silent when none / unconfigured)
 #   watch                             async hook: wait for a note, print it on stderr, exit 2 (wakes the session)
 #   status [--json]                   one line "bus N · sender" when notes are unread, else nothing (lock-free)
-#   info [--json]                     read-only profile summary (always JSON): setup, name, owner, name clash, sent/received counts, other agents (counts only, never note text)
-#   read [--thread ID]                history (inbox + archives) for this agent, wrapped like a delivery
+#   info [--json]                     read-only profile summary (always JSON): setup, name, owner, name clash, sent/received/delivered/queued counts, other agents (counts only, never note text)
+#   read [--thread ID]                history (inbox + archives) for this agent, wrapped like a delivery; a note this profile sent says status="queued" or "delivered HH:MM" (delivery receipts)
 #   peers [--json]                    live sessions of every profile as <profile>/<session>, this session marked
 #   prune [--days N] [--registry]     delete archives older than N days (default retention_days, else 14); --registry also drops stale registrations (see bus_prune_registry)
 # Exit: 0 ok / nothing to do, 2 usage, 3 unknown recipient or not configured, 4 mailbox full, 5 unsafe bus, 6 lock timeout, 7 init name already used by another profile.
@@ -20,7 +20,7 @@
 # Env: CCXP_BUS_ROOT (default ~/.ccxp/bus), CCXP_BUS_NAME (overrides the profile's name), CCXP_VIA_CCX=1 (set by the ccx launcher: the
 #      SessionStart hook then creates the profile's config itself and registers the session), CCXP_BUS_AUTO=0 (opt out of that), CCXP_BUS_SESSION,
 #      CCXP_BUS_SESSION_PID, NOW=<YYYY-MM-DDTHH:MM:SSZ> (pins the clock), BUS_WATCH_SECS, BUS_WATCH_POLL,
-#      BUS_ROTATE_BYTES, BUS_LOCK_MAX_AGE, BUS_MAX_NOTES, BUS_MAX_CHARS, BUS_FULL_NOTES, BUS_FULL_BYTES, CCXP_BUS_PROFILE_DIRS (extra profile dirs for the init clash scan, colon-separated), BUS_TEST_CRASH (test hook: send-mid | deliver-after-inject).
+#      BUS_ROTATE_BYTES, BUS_LOCK_MAX_AGE, BUS_MAX_NOTES, BUS_MAX_CHARS, BUS_FULL_NOTES, BUS_FULL_BYTES, BUS_QUEUED_WARN_HOURS (default 4), CCXP_BUS_PROFILE_DIRS (extra profile dirs for the init clash scan, colon-separated), BUS_TEST_CRASH (test hook: send-mid | deliver-after-inject).
 # Needs bash, jq and POSIX tools (stat, tail, head, od, ps, kill) available on macOS and Linux. No flock.
 #
 # Trust: a note is another agent's text. It is sanitized (control chars stripped, "<" escaped, each line quoted)
@@ -482,7 +482,7 @@ function bus_take_json() {
             else .pos += $x.len | .chars += ($r | length) | .ids += [$x.obj.id] | .notes += [$x.obj + {rendered: $r}] end
           end)
     | {consumed: .pos, bad: .bad, dup: .dup, filtered: .filtered, more: .more, ids: (.ids[-$keep:]),
-       count: (.notes | length), froms: (.notes | map(.from) | unique),
+       count: (.notes | length), froms: (.notes | map(.from) | unique), got: (.notes | map(.id)),
        context: (if (.notes | length) == 0 then "" else
          hdr + (.notes | map(.rendered) | join("\n"))
          + (if .more > 0 then "\n(\(.more) more waiting; they arrive with your next prompt)" else "" end) + "\n</ccxp-notes>" end)}'
@@ -558,6 +558,52 @@ function bus_take_prepare() { # <root> <name> [peek-only]
 function bus_take_commit() { # <root> <name>
   bus_cursor_write "$1/cursor/$2.json" "$BUS_T_OFF" "$BUS_T_INO" "$(jq -c '.ids' <<<"$BUS_T_JSON")"
   bus_rotate "$1" "$2"
+}
+
+# ---- delivery receipts (T20261215-266416) ----------------------------------------------------------------
+# A receipt is metadata, never a note: one line {"v":1,"kind":"receipt","note":ID,"delivered_at":ISO,"by":ADDRESS} appended to
+# <root>/receipts/receipts-YYYYMMDD.jsonl once the receiving session was handed the note. It has no "text" or "from", so no reader takes it
+# for a note, it is never wrapped in <ccxp-notes>, nothing watches that folder (no wake-up) and nothing invites a reply.
+
+# bus_receipts_since <root> <iso>: stamp the time the first tracked note was sent (once, noclobber); notes older than it get no status.
+function bus_receipts_since() {
+  local f="$1/receipts/.since"
+  [[ -e "$f" ]] && return 0
+  ( umask 077; mkdir -p "$1/receipts" && chmod 700 "$1/receipts" && set -o noclobber && printf '%s\n' "$2" > "$f" ) 2>/dev/null
+  return 0
+}
+
+# bus_receipts_write <root> <take-json>...: one receipt per note taken in this delivery (every mailbox of the session), written with one
+# append; an id that already has a receipt is skipped (a redelivery adds nothing). Needs BUS_ME and BUS_SLUG. Never fails a delivery.
+function bus_receipts_write() {
+  local root="$1" dir by id lines="" ids=() j
+  shift
+  [[ -n "${BUS_ME:-}" ]] || return 0
+  by="$BUS_ME"; [[ -z "${BUS_SLUG:-}" ]] || by="$BUS_ME/$BUS_SLUG"
+  dir="$root/receipts"
+  for j in "$@"; do
+    [[ -n "$j" ]] || continue
+    while IFS= read -r id; do
+      [[ "$id" =~ ^[A-Za-z0-9_-]{1,64}$ ]] || continue
+      grep -qsF "\"note\":\"$id\"" "$dir"/*.jsonl 2>/dev/null && continue
+      ids+=("$id")
+    done < <(jq -r '.got[]?' <<<"$j" 2>/dev/null)
+  done
+  [[ "${#ids[@]}" -gt 0 ]] || return 0
+  lines="$(printf '%s\n' "${ids[@]}" | jq -R -c --arg at "$(bus_iso)" --arg by "$by" '{v: 1, kind: "receipt", note: ., delivered_at: $at, by: $by}' 2>/dev/null)" || return 0
+  [[ -n "$lines" ]] || return 0
+  ( umask 077; mkdir -p "$dir" && chmod 700 "$dir" && printf '%s\n' "$lines" >> "$dir/receipts-$(d_fmt "$(bus_now)" %Y%m%d).jsonl" ) 2>/dev/null
+  return 0
+}
+
+# bus_warn_hours: hours a sent note may stay queued before it is flagged (BUS_QUEUED_WARN_HOURS, default 4).
+function bus_warn_hours() { local h="${BUS_QUEUED_WARN_HOURS:-4}"; [[ "$h" =~ ^[0-9]+$ ]] || h=4; printf '%s' "$h"; }
+
+# bus_receipts_since_iso <root>: the stamp, or nothing when it is absent or not an ISO time (then no note is tracked).
+function bus_receipts_since_iso() {
+  local v; v="$(head -n 1 "$1/receipts/.since" 2>/dev/null)"
+  [[ "$v" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$ ]] && printf '%s' "$v"
+  return 0
 }
 
 # ---- commands --------------------------------------------------------------------------------------------
@@ -788,6 +834,7 @@ function bus_cmd_send() {
     thread="$(jq -r '.thread // .id // empty' <<<"$orig" 2>/dev/null)"; [[ -n "$thread" ]] || thread="$reply"
   fi
   t="$(bus_now)"; id="$(bus_ulid "$t")"
+  bus_receipts_since "$root" "$(bus_iso "$t")"
   line="$(jq -cn --arg id "$id" --arg f "$me" --arg t "$to" --arg time "$(bus_iso "$t")" --arg text "$text" --arg r "$reply" --arg th "$thread" --arg fs "$fslug" --argjson max "$BUS_MAX_TEXT" \
     'if ($text | length) > $max then error("long") else {v: 1, id: $id, from: $f, to: $t, time: $time, text: $text} + (if $fs != "" then {from_session: $fs} else {} end) + (if $r != "" then {reply_to: $r, thread: $th} else {} end) end' 2>/dev/null)" \
     || { echo "bus: text is over $BUS_MAX_TEXT characters" >&2; return 2; }
@@ -978,6 +1025,7 @@ function bus_cmd_deliver() {
   if [[ -n "$ctxs" ]]; then
     jq -cn --arg m "$msgs" --arg c "$ctxs" --arg e "$BUS_EVENT" '{systemMessage: $m, hookSpecificOutput: {hookEventName: $e, additionalContext: $c}}'
     [[ "${BUS_TEST_CRASH:-}" == deliver-after-inject ]] && kill -9 $$
+    bus_receipts_write "$root" "${jsons[@]}" # after the print: a receipt is never written for a note that was not handed over
   fi
   for ((i = 0; i < ${#held[@]}; i++)); do
     if [[ -n "${jsons[$i]}" ]]; then BUS_T_JSON="${jsons[$i]}"; BUS_T_OFF="${offs[$i]}"; BUS_T_INO="${inos[$i]}"; bus_take_commit "$root" "${held[$i]}"; fi
@@ -1012,6 +1060,7 @@ function bus_cmd_watch() {
         if lock_acquire "$root/lock/$k.lock" "${BUS_LOCK_MAX_AGE:-10}" 100 0.01; then
           if bus_take_prepare "$root" "$k" && [[ "$(jq '.count' <<<"$BUS_T_JSON")" -gt 0 ]]; then
             jq -r '.context' <<<"$BUS_T_JSON" >&2
+            bus_receipts_write "$root" "$BUS_T_JSON"
             bus_take_commit "$root" "$k"
             lock_release "$root/lock/$k.lock"
             return 2
@@ -1067,7 +1116,7 @@ function bus_cmd_status() {
 BUS_INFO_FILES=${BUS_INFO_FILES:-20}  # archives read at most
 function bus_cmd_info() {
   local files root me inbox ent st unread from days since cutoff cap f date arch="" trunc=0 na counts sid owner clash alive pfid epf label prof others
-  local slug="" prim="" sess="[]" sl spid spst live known stale anchors hidden=0
+  local slug="" prim="" sess="[]" sl spid spst live known stale anchors hidden=0 rfiles=() rf rsince rwarn
   bus_configured || return 0
   command -v jq >/dev/null 2>&1 || return 0
   me="$(bus_name)" || return 0; root="$(bus_root)"; inbox="$root/inbox/$me.jsonl"
@@ -1097,12 +1146,24 @@ function bus_cmd_info() {
   while IFS= read -r f; do [[ -n "$f" ]] && files+=("$f"); done <<<"$arch"
   [[ "${#files[@]}" -gt 0 ]] || return 0
   [[ -z "$(find "${files[@]}" -maxdepth 0 -size +"${cap}"c 2>/dev/null)" ]] || trunc=1
-  counts="$(for f in "${files[@]}"; do tail -c "$cap" "$f" 2>/dev/null; printf '\n'; done | jq -R -s -c --arg me "$me" --argjson since "$since" '
-      split("\n") | map(try fromjson catch null)
-      | map(select(type == "object" and (.id | type) == "string" and (.time | type) == "string"))
-      | unique_by(.id) | map(select(((.time | try fromdateiso8601 catch 0)) >= $since))
-      | {sent: (map(select(.from == $me)) | length), received: (map(select(((.to // "") | tostring | split("/")[0]) == $me)) | length)}' 2>/dev/null)"
-  [[ -n "$counts" ]] || counts='{"sent":0,"received":0}'
+  # delivery receipts (a separate input: regular files only, newest days first, tail-capped; a capped file makes the counts "may be low")
+  while IFS= read -r rf; do [[ -f "$rf" && ! -L "$rf" ]] && rfiles+=("$rf"); done < <(printf '%s\n' "$root"/receipts/receipts-*.jsonl | sort -r | head -n "$BUS_INFO_FILES")
+  [[ "${#rfiles[@]}" -eq 0 ]] || [[ -z "$(find "${rfiles[@]}" -maxdepth 0 -size +"${cap}"c 2>/dev/null)" ]] || trunc=1
+  rsince="$(bus_receipts_since_iso "$root")"
+  rwarn="$(bus_warn_hours)"
+  counts="$(for f in "${files[@]}" ${rfiles[@]+"${rfiles[@]}"}; do tail -c "$cap" "$f" 2>/dev/null; printf '\n'; done | jq -R -s -c --arg me "$me" --argjson since "$since" --arg rsince "$rsince" --argjson warn "$rwarn" --argjson now "$(bus_now)" '
+      split("\n") | map(try fromjson catch null) as $all
+      | ($all | map(select(type == "object" and .kind == "receipt" and (.note | type) == "string") | {key: .note, value: true}) | from_entries) as $rc
+      | $all | map(select(type == "object" and (.id | type) == "string" and (.time | type) == "string"))
+      | unique_by(.id) | map(select(((.time | try fromdateiso8601 catch 0)) >= $since)) as $m
+      | ($m | map(select(.from == $me))) as $sent
+      | ($rsince | if . == "" then 0 else (try fromdateiso8601 catch 0) end) as $rs
+      | (if $rs > 0 then $sent | map(select((.time | try fromdateiso8601 catch 0) >= $rs)) else [] end) as $tr
+      | ($tr | map(select($rc[.id] | not))) as $q
+      | {sent: ($sent | length), received: ($m | map(select(((.to // "") | tostring | split("/")[0]) == $me)) | length),
+         delivered: (($tr | length) - ($q | length)), queued: ($q | length),
+         queued_late: ($q | map(select(($now - (.time | try fromdateiso8601 catch $now)) >= $warn * 3600)) | length)}' 2>/dev/null)"
+  [[ -n "$counts" ]] || counts='{"sent":0,"received":0,"delivered":0,"queued":0,"queued_late":0}'
   sid="${CCXP_BUS_SESSION:-}"; pfid="$(bus_profile_id)"
   epf="$(jq -r '.profile_id // empty' <<<"$ent")"
   alive=0; bus_entry_alive "$root" "$me" && alive=1
@@ -1136,7 +1197,7 @@ function bus_cmd_info() {
     --argjson unread "$unread" --arg from "$from" --argjson counts "$counts" --argjson days "$days" --argjson trunc "$trunc" --argjson others "$others" --arg slug "$slug" --argjson sess "$sess" --argjson stale "$stale" --argjson hidden "$hidden" '
     {setup: true, name: $name, label: (if ($label | test("^[A-Za-z0-9 ._-]{1,40}$")) then $label else $name end),
      profile: (if ($prof | test("^[A-Za-z0-9._-]{1,64}$")) then $prof else "" end), owner: $owner, clash: $clash,
-     unread: $unread, from: $from, sent: $counts.sent, received: $counts.received, window_days: $days, truncated: ($trunc == 1), others: $others,
+     unread: $unread, from: $from, sent: $counts.sent, received: $counts.received, delivered: $counts.delivered, queued: $counts.queued, queued_late: $counts.queued_late, window_days: $days, truncated: ($trunc == 1), others: $others,
      address: (if $slug != "" then $name + "/" + $slug else $name end), sessions: $sess, stale: ($stale + $hidden)}'
 }
 
@@ -1192,7 +1253,7 @@ function bus_cmd_peers() {
 }
 
 function bus_cmd_read() {
-  local thread="" root me slug
+  local thread="" root me slug since
   while [[ $# -gt 0 ]]; do
     case "$1" in --thread) [[ $# -ge 2 ]] || { bus_usage; return 2; }; thread="$2"; shift 2 ;; *) bus_usage; return 2 ;; esac
   done
@@ -1201,12 +1262,26 @@ function bus_cmd_read() {
   bus_unsafe "$root" "$me" >/dev/null || { echo "bus: refusing to read an unsafe bus" >&2; return 5; }
   bus_resolve_session ""; slug="$BUS_SLUG"
   [[ -z "$slug" ]] || bus_unsafe "$root" "$me.$slug" >/dev/null || { echo "bus: refusing to read an unsafe bus" >&2; return 5; }
-  { cat "$root"/inbox/*.jsonl "$root"/archive/*.jsonl 2>/dev/null; true; } | jq -R -s -r --argjson now "$(bus_now)" --arg me "$me" --arg th "$thread" --arg slug "$slug" \
-    --argjson maxbody "$BUS_MAX_BODY" "$BUS_JQ_DEFS"'
+  since="$(bus_receipts_since_iso "$root")"
+  { cat "$root"/inbox/*.jsonl "$root"/archive/*.jsonl "$root"/receipts/*.jsonl 2>/dev/null; true; } | jq -R -s -r --argjson now "$(bus_now)" --arg me "$me" --arg th "$thread" --arg slug "$slug" \
+    --argjson maxbody "$BUS_MAX_BODY" --arg since "$since" --argjson cut "$(( $(bus_now) - $(bus_retention) * 86400 ))" --argjson warn "$(bus_warn_hours)" "$BUS_JQ_DEFS"'
     def mine: (.to // "" | tostring) as $t | $t == $me or ($slug != "" and $t == ($me + "/" + $slug)) or ($slug == "" and ($t | startswith($me + "/")));
-    split("\n") | map(try fromjson catch null) | map(select(isnote and (.from == $me or mine)))
+    def isrcpt: type == "object" and .kind == "receipt" and (.note | okid) and ((.delivered_at // "") | type == "string" and test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$"))
+      and ((.by // "") | type == "string" and test("^[a-z0-9-]{1,32}(/[a-z0-9-]{1,32})?$"));
+    # status of a note this profile sent: only inside the retention window and not older than the .since stamp (older notes have no receipt to find)
+    def status($rc): if .from != $me or $since == "" then ""
+      else (.time | try fromdateiso8601 catch 0) as $t
+        | if $t < ($since | try fromdateiso8601 catch 0) or $t < $cut then ""
+          elif $rc[.id] then ($rc[.id].delivered_at | try fromdateiso8601 catch 0) as $d
+            | "delivered " + ($d | if strflocaltime("%Y-%m-%d") == ($now | strflocaltime("%Y-%m-%d")) then strflocaltime("%H:%M") else strflocaltime("%m-%d %H:%M") end)
+          elif ($now - $t) >= $warn * 3600 then "queued \(($now - $t) / 3600 | floor)h, not picked up"
+          else "queued" end end;
+    def withstatus($s): if $s == "" then . else sub("\">\n"; "\" status=\"\($s)\">\n") end;
+    split("\n") | map(try fromjson catch null) as $all
+    | ($all | map(select(isrcpt)) | sort_by(.delivered_at) | reverse | map({key: .note, value: .}) | from_entries) as $rc
+    | $all | map(select(isnote and (.from == $me or mine)))
     | map(select($th == "" or .id == $th or .thread == $th)) | to_entries | map(.value + {_i: .key}) | unique_by(.id) | sort_by(.time, ._i)
-    | if length == 0 then "(no notes)" else hdr + (map(note) | join("\n")) + "\n</ccxp-notes>" end'
+    | if length == 0 then "(no notes)" else hdr + (map(. as $n | note | withstatus($n | status($rc))) | join("\n")) + "\n</ccxp-notes>" end'
 }
 
 function bus_retention() {
@@ -1288,7 +1363,7 @@ function bus_prune_registry() {
 function bus_prune_files() { # <root> <days>
   local root="$1" days="$2" cutoff f date n=0
   cutoff="$(d_fmt $(( $(bus_now) - days * 86400 )) %Y%m%d)"
-  for f in "$root"/archive/*.jsonl "$root"/bad/*.jsonl; do
+  for f in "$root"/archive/*.jsonl "$root"/bad/*.jsonl "$root"/receipts/*.jsonl; do
     [[ -e "$f" ]] || continue
     date="$(basename "$f" | sed -n 's/^.*-\([0-9]\{8\}\)\(-[0-9]*\)\{0,1\}\.jsonl$/\1/p')"
     [[ -n "$date" ]] || continue

@@ -354,6 +354,9 @@ export function parseHelper(stdout: string): HelperData | null {
         clash: o.clash === true ? true : o.clash === false ? false : null,
         sent: whole(o.sent, 999999),
         received: whole(o.received, 999999),
+        delivered: whole(o.delivered, 999999),
+        queued: whole(o.queued, 999999),
+        queued_late: whole(o.queued_late, 999999),
         window_days: whole(o.window_days, 3650) || 14,
         truncated: o.truncated === true,
         others,
@@ -1290,7 +1293,9 @@ export function issuesVariants(i: Issues, full = false): Variants {
  * and 5 received in the retention window (`~` after the arrow when the count may be low); with unread notes (warning colour)
  * `bus work · 2 from home · ↑3 ↓5`, then the older narrow forms `bus 2 · home`, `bus 2`; another profile registered under the
  * same name (warning colour, the counts mix two profiles so they are left out) `bus work · name shared`, then `bus work ⚠`.
- * An older helper (no `name`): only the unread forms, as before. `full` (details) is one long row.
+ * With notes still queued (delivery receipts) the plain and the unread forms add ` · 2 queued`, in the warning colour once one has waited
+ * too long (`queued_late`); the clash and the narrow fallback forms leave it out. An older helper (no `name`): only the unread forms, as
+ * before. `full` (details) is one long row.
  */
 export function busVariants(b: Bus, full = false, nowMs: number = Date.now()): Variants {
   const unreadWord = `${b.unread} unread note${b.unread === 1 ? '' : 's'}`
@@ -1303,11 +1308,14 @@ export function busVariants(b: Bus, full = false, nowMs: number = Date.now()): V
   const name = many ? (b.address as string) : b.name
   const clash = b.clash === true
   const tilde = b.truncated ? '~' : ''
+  const queued = b.queued ?? 0
+  const late = (b.queued_late ?? 0) > 0
   const counts = clash ? '' : ` · ↑${tilde}${b.sent ?? 0} ↓${tilde}${b.received ?? 0}`
+  const queuedPart = clash || queued <= 0 ? '' : ` · ${queued} queued`
   if (full) {
     const parts: string[] = [b.label && b.label !== name ? `bus ${name} (${b.label})` : `bus ${name}`]
     parts.push(b.owner === 'me' ? 'live receiver' : b.owner === 'other' ? 'another profile holds this name' : b.owner === 'live' ? 'a registered session is live (id differs)' : b.owner === 'none' ? 'no live session' : 'session id unknown')
-    if (!clash) parts.push(`sent ${b.sent ?? 0} · received ${b.received ?? 0}${b.unread ? `, ${b.unread} unread${b.from ? ` from ${b.from}` : ''}` : ''}, last ${b.window_days ?? 14} days${b.truncated ? ' (may be low)' : ''}`)
+    if (!clash) parts.push(`sent ${b.sent ?? 0}${queued > 0 || (b.delivered ?? 0) > 0 ? ` (${b.delivered ?? 0} delivered, ${queued} queued${late ? `, ${b.queued_late} late` : ''})` : ''} · received ${b.received ?? 0}${b.unread ? `, ${b.unread} unread${b.from ? ` from ${b.from}` : ''}` : ''}, last ${b.window_days ?? 14} days${b.truncated ? ' (may be low)' : ''}`)
     else if (b.unread) parts.push(`${unreadWord}${b.from ? ` from ${b.from}` : ''}`)
     if (clash) parts.push(`name "${name}" is also used by another profile: send --to ${name} is ambiguous`)
     if (many) parts.push(`${b.sessions} live sessions on this profile`)
@@ -1321,12 +1329,12 @@ export function busVariants(b: Bus, full = false, nowMs: number = Date.now()): V
   }
   if (b.unread) {
     return [
-      [{ text: `bus ${name} · ${b.unread}${b.from ? ` from ${b.from}` : ' unread'}${counts}`, color: 'warning' }],
+      [{ text: `bus ${name} · ${b.unread}${b.from ? ` from ${b.from}` : ' unread'}${counts}${queuedPart}`, color: 'warning' }],
       [{ text: b.from ? `bus ${b.unread} · ${b.from}` : `bus ${b.unread}`, color: 'warning' }],
       [{ text: `bus ${b.unread}`, color: 'warning' }],
     ]
   }
-  return [[{ text: `bus ${name}${counts}` }], [{ text: `bus ${name}` }]]
+  return [[{ text: `bus ${name}${counts}${queuedPart}`, color: late ? 'warning' : undefined }], [{ text: `bus ${name}` }]]
 }
 
 /**

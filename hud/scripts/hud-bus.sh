@@ -2,7 +2,7 @@
 # Cross-account bus data for the ccxp-hud band (hud-data.sh sources this). Local files only, no network, no lock.
 #
 # hud-bus-json <plugin_root> <enabled 1|0> [session_id]
-#   prints {"setup":true,"name","label","profile","owner","clash","unread","from","sent","received","window_days",
+#   prints {"setup":true,"name","label","profile","owner","clash","unread","from","sent","received","delivered","queued","queued_late","window_days",
 #           "truncated","address","sessions","others":[{"name","seen"}]} or "null".
 #
 # `unread`/`from` come live from `_bus/bus.sh status --json` (a size comparison, so a read clears the cell at once); the rest
@@ -54,6 +54,7 @@ hud-bus-json() {
        clash: (if $i.clash == true then true elif $i.clash == false then false else null end),
        unread: (($s.unread | cnt) // 0), from: (($s.from | nm) // ""),
        sent: (($i.sent | cnt) // 0), received: (($i.received | cnt) // 0),
+       delivered: (($i.delivered | cnt) // 0), queued: (($i.queued | cnt) // 0), queued_late: (($i.queued_late | cnt) // 0),
        window_days: (($i.window_days | cnt) // 14), truncated: ($i.truncated == true),
        address: (($i.address | ok("^[a-z0-9-]{1,32}(/[a-z0-9-]{1,32})?$")) // $name),
        sessions: ([($i.sessions // [])[]? | select(type == "object" and .live == true)] | length),

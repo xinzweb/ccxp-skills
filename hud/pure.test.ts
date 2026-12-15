@@ -2486,6 +2486,19 @@ test('bus cell (set up): idle shows name and counts, unread keeps the old narrow
   expect(btext(busVariants({ ...BUSSET, clash: true, owner: 'none', unread: 2 }))[0]).toBe('bus work · name shared · 2 unread')
 })
 
+test('bus cell (set up): queued notes add a part, yellow once late; clash and narrow forms leave it out', async () => {
+  expect(btext(busVariants({ ...BUSSET, delivered: 1, queued: 2, queued_late: 0 }))).toEqual(['bus work · ↑3 ↓5 · 2 queued', 'bus work'])
+  expect(busVariants({ ...BUSSET, delivered: 1, queued: 2, queued_late: 0 })[0][0].color).toBeUndefined()
+  expect(busVariants({ ...BUSSET, delivered: 1, queued: 2, queued_late: 1 })[0][0].color).toBe('warning')
+  expect(btext(busVariants({ ...BUSSET, unread: 2, from: 'home', queued: 1 }))).toEqual(['bus work · 2 from home · ↑3 ↓5 · 1 queued', 'bus 2 · home', 'bus 2'])
+  expect(btext(busVariants({ ...BUSSET, clash: true, owner: 'other', queued: 3 }))).toEqual(['bus work · name shared', 'bus work · name shared', 'bus work ⚠'])
+  expect(btext(busVariants({ ...BUSSET, queued: 0, delivered: 0 }))).toEqual(['bus work · ↑3 ↓5', 'bus work'])
+  expect(btext(busVariants({ ...BUSSET, delivered: 1, queued: 2, queued_late: 1 }, true, ANOW))[0]).toContain('sent 3 (1 delivered, 2 queued, 1 late) · received 5')
+  const b = (x: unknown) => parseHelper(JSON.stringify({ ...BASE, bus: x }))!.bus
+  const got = b({ name: 'work', unread: 0, from: '', delivered: 4.8, queued: -2, queued_late: 'x' })!
+  expect([got.delivered, got.queued, got.queued_late]).toEqual([4, 0, 0])
+})
+
 test('bus cell (set up): details row says owner, counts, window and the other agents; a clash says send --to is ambiguous', async () => {
   const set = { ...BUSSET, label: 'home-box', others: [{ name: 'home', seen: ANOW / 1000 - 3 * 3600 }] }
   expect(btext(busVariants(set, true, ANOW))[0]).toBe('bus work (home-box) · live receiver · sent 3 · received 5, last 14 days · others: home seen 3h ago')

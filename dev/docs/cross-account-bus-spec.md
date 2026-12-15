@@ -339,3 +339,17 @@ Owner: starting `ccx` is the only step; the session is then reachable as `<profi
 - **Privacy:** local only, no network, no daemon. The registry holds profile name, anchor, pid, pid start time, session id and timestamps; the config holds `name` and `auto`. No tmux data, no email, token, account name or file contents; folder and tree permissions are the existing checks (`0700`/`0600`, no synced folder).
 - **Deferred with `/repo open` (owner Q3):** a tmux pane field and a wait-until-live primitive.
 - **Tests:** `tests/bus_autoreg.bats`, plus the hook-shape guard in `tests/bus_hooks.bats`.
+
+## Delivery receipts (T20261215-266416)
+
+- **Why:** a sender could not tell a note still queued from one the receiving session had seen. Owner decision d250: a mechanical receipt, no probe or ping.
+- **Shape:** `deliver` and `watch` append `{"v":1,"kind":"receipt","note":<id>,"delivered_at":<ISO>,"by":<address>}` to `receipts/receipts-YYYYMMDD.jsonl` (`0600`, folder `0700`) right after the notes are printed, one append per delivery, once per note id.
+- **Not a note:** no `text` and no `from`, so no reader takes it for one; never in an inbox, never wrapped in `<ccxp-notes>`, never unread; `watch` only looks at `inbox/`, so it wakes nobody; nothing invites a reply.
+- **Sender view:** `read` adds `status="queued"` or `status="delivered HH:MM"` to the notes this profile sent; `info --json` adds `delivered`, `queued`, `queued_late`; the HUD cell shows `· N queued` (yellow when late). `BUS_QUEUED_WARN_HOURS` (default 4) sets "late".
+- **Trust:** a receipt counts only for a note the reader sent, with a valid id, ISO time and address; the earliest wins. Same-user files, so a forged receipt can only mark one's own notes delivered.
+- **Edges (accepted):**
+  - A crash between the print and the receipt leaves the note `queued` for good.
+  - A receiver on an older plugin, or a note dropped by `allow_from`, never gets a receipt.
+  - `receipts/.since` (stamped by `send`) marks when tracking began; older notes get no status.
+  - Receipt files are pruned by their date with the archives.
+- **Tests:** `tests/bus_receipts.bats`, the HUD part in `tests/hud_bus.bats` and `hud/pure.test.ts`.

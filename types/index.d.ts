@@ -275,6 +275,10 @@ export type Bus = {
   clash?: boolean | null
   sent?: number
   received?: number
+  /** Of the notes sent since receipts began: how many the receiver was handed (delivered), how many are still queued, and how many of those have waited past the warning hours (delivery receipts). */
+  delivered?: number
+  queued?: number
+  queued_late?: number
   /** Retention window the counts cover, in days. */
   window_days?: number
   /** The counts may be low: a mailbox file hit the read cap. */
