@@ -51,7 +51,7 @@ ledger.sh context set <id> <abs path>    # prints "<id>: <path>"
 - `<id>` is `d<n>` (a decision, live file only; an archived one is refused), `n<k>` (a Next or Done row; every match in `next` and `done` is updated; legacy `i<k>`/`a<k>` work), `r<n>` (a running job) or `k<n>` (a parked item). Case does not matter; a bare number, `s<k>` or anything else is refused.
 - The path must be absolute, at most 500 characters, without control characters, `.`, `..` or `//` parts, and not credential-looking. It must be an existing regular file (not a symlink) whose real directory is inside the context dir: `${CCXP_CONTEXT_DIR:-<profile dir>/ccxp-context}`. With neither known (`profile-dir.sh` missing and `CCXP_CONTEXT_DIR` unset) it refuses. A path built from a directory variable that ends in `/` (for example macOS `$TMPDIR`) contains `//` and is refused: strip the trailing slash. The path is stored as given, not canonicalized, so a symlinked sub-directory inside the context dir is accepted.
 - Exit `2`: bad id form, bad path or usage. Exit `1`: refused with a message (unknown id, malformed or newer-schema file, lock timeout). Nothing is written in either case.
-- Writes are atomic (temp file + `mv`) and re-render the `.md` views. There is no `.bak` copy: the migration backup is the only `.bak-*` kind, and `stats` reads the oldest one as the first-job time.
+- Writes are atomic (temp file + `mv`) and re-render the `.md` views. There is no `.bak` copy: the migration backup is the only `.bak-*` kind, and the start log's seed reads the oldest one as the first-job estimate.
 - Locking: decisions use their own lock. Ledger rows take `<ledger>.lock`, which only other `context set` calls take; `start`, `finish`, `next *` and `park` stay unlocked (last write wins), so run a batch of repoints while the dispatcher is idle.
 - Only the last 20 closed Next items stay in `done`; an older Done row is gone and cannot be repointed.
 
@@ -177,10 +177,10 @@ Legacy mode only (flag `.isolation` absent). With isolation on none of this appl
   - `ledger.sh scope <ref> <repo>` sets one row by hand (`r<n>` running, `n<k>` Next or done, `k<n>` parked, or a thread slug); it overwrites an existing `repo` and backs up once (a schema 4 file only).
 - Not here: HUD cell (T20261211-369114).
 
-## Start log and stats
+## Start log and stats (the log is written, `stats` reads the journal)
 
 - `start` of a NEW job appends `<epoch><TAB><n>` to `ccxp-ledger-starts.log` (same directory and base name as the ledger, `-starts.log`; mode 600; no titles). A one-time `#seed<TAB><first-job estimate><TAB><log began>` line comes first when the ledger already counted jobs.
-- `ledger.sh stats [--json]` (read-only): jobs started in the rolling last 24 h vs lifetime jobs per day; the HUD jobs line shows it as `last 24h: jobs 8 ▲ / average 5.2/day`. `LEDGER_NOW` overrides the clock in tests.
+- `ledger.sh stats [--json] [--repo <dir>]` (read-only) no longer reads the start log (T20261215-384299): it delegates to `journal-stats.sh`, which counts the tasks finished in the last 24 h and the rolling 28-day average per day from the repo's `dev/JOURNAL` on `origin/<default>` (archive included, digests and notes not). The HUD jobs line shows it as `last 24h: 8 tasks finished ▲ / 28d average 9.3/day`. `LEDGER_NOW` overrides the clock in tests.
 
 ## Markdown view
 

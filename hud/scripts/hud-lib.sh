@@ -444,15 +444,15 @@ sl-ledger-file() {
 
 # -> one normalized compact JSON object, or nothing when the ledger is
 # missing/unreadable/not an object (callers hide the section or show a dash).
-# `stats` ({approx, avg_approx, jobs_24h, avg_jobs_day, trend}: jobs started in the rolling last 24 h vs the
-# lifetime average per day) comes from `ledger.sh stats --json` (read-only, from the start log ledger.sh writes);
-# absent when the ledger has never counted a job or the call fails.
+# `stats` ({finished_24h, avg_finished_day, window_days, trend}: tasks finished in the rolling last 24 h and the
+# rolling 28-day average per day, from the dev/JOURNAL of the repo in $3, see journal-stats.sh) is read-only; absent when
+# that repo has no journal task entry or the call fails. $3 = the repo the HUD describes (the active repo, else the cwd clone).
 sl-ledger-json() {
-  local f stats script="$_SL_DIR/ledger.sh" sess="${1:-}"; f=$(sl-ledger-file "${2:-}")
+  local f stats script="$_SL_DIR/journal-stats.sh" sess="${1:-}" repo="${3:-}"; f=$(sl-ledger-file "${2:-}")
   [ -f "$f" ] || return 0
   [ -n "$sess" ] || sess=null
   stats=""
-  [ -f "$script" ] && stats=$(CCXP_LEDGER_FILE="$f" bash "$script" stats --json 2>/dev/null | jq -c '{approx, avg_approx, jobs_24h, avg_jobs_day, trend}' 2>/dev/null) || stats=""
+  [ -f "$script" ] && [ -n "$repo" ] && stats=$(bash "$script" --json --repo "$repo" 2>/dev/null | jq -c '{finished_24h, avg_finished_day, window_days, trend}' 2>/dev/null) || stats=""
   # `md`: the absolute path of this session's ledger.md (the same file ledger.sh renders next to the json), never relative or `~`.
   local abs="$f"; case "$abs" in /*) ;; *) abs="$PWD/$abs" ;; esac
   jq -c --arg md "${abs%.json}.md" --argjson st "${stats:-null}" --argjson me "$sess" "$SL_JQ_MINE"'select(type == "object") | {

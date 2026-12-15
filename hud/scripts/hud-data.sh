@@ -158,7 +158,7 @@ hud-data() {
   local session; session=$(sl-session-json "$session_id" 2>/dev/null) || session=""
   [ -n "$session" ] || session="null"
   local anchor_chip; anchor_chip=$(sl-anchor-chip "$session_id" 2>/dev/null) || anchor_chip=""
-  local ledger; ledger=$(sl-ledger-json "$session" "$session_id")
+  local ledger; ledger=$(sl-ledger-json "$session" "$session_id" "$id_root")
   [ -n "$ledger" ] || ledger="null"
 
   # The queue cell follows the same pointer, tagged with `active_repo` (its name).

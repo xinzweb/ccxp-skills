@@ -718,7 +718,7 @@ const fullSnap = (over = {}) => ({
     repo_slug: 'acme/widgets',
     dirty: 2,
     autopilot: { ...AP, next_wake_at: Math.floor(DETAIL_NOW / 1000) + 720 },
-    ledger: { running: [{ job: 70, title: 'Redo HUD repo field' }, { job: 73, title: 'Autopilot cycle 2' }], lifetime_jobs: 82, stats: { approx: false, avg_approx: false, jobs_24h: 8, avg_jobs_day: 5.2, trend: 'up' }, parked: [{ id: 'k1' }, { id: 'k2' }], next_job: 83, updated_at: '', md: '/var/profile/ccxp-sessions/alpha/ledger.md' },
+    ledger: { running: [{ job: 70, title: 'Redo HUD repo field' }, { job: 73, title: 'Autopilot cycle 2' }], lifetime_jobs: 82, stats: { finished_24h: 8, avg_finished_day: 5.2, window_days: 28, trend: 'up' }, parked: [{ id: 'k1' }, { id: 'k2' }], next_job: 83, updated_at: '', md: '/var/profile/ccxp-sessions/alpha/ledger.md' },
     ci: { state: 'passing', at: Math.floor(DETAIL_NOW / 1000) - 7200 },
     last_input_at: Math.floor(DETAIL_NOW / 1000) - 300,
   }),
@@ -747,7 +747,7 @@ test('details: the session group then the repo group, each under its divider (no
   expect(lines.map(l => (DIVIDER.test(l) ? l.replace(/─+/g, '─') : l.slice(0, 9).trim()))).toEqual(['─ session ─', 'SESSION', '', 'WORK', 'LEDGER', '─ repo ─', 'CLONE', 'AUTOPILOT'])
   expect(lines[1]).toMatch(/^SESSION {3}context 64% left ▓▓▓▓▓▓░░░░ │ you \d\d:\d\d \(5m ago\)$/)
   expect(lines[2]).toBe('          DAY  58% left')
-  expect(lines[3]).toBe('WORK      WORKING (2) │ parked 2 │ last 24h: jobs 8 ▲ / average 5.2/day')
+  expect(lines[3]).toBe('WORK      WORKING (2) │ parked 2 │ last 24h: 8 tasks finished ▲ / 28d average 5.2/day')
   expect(lines[6]).toBe('CLONE     acme/widgets @ t20261021-354035-decouple* │ T20261021-354035 Decouple the nightly orchestrator')
   expect(lines[7]).toMatch(/^AUTOPILOT AP on 2\/6h 3 loops ✓2 merged$/)
 })
@@ -889,31 +889,30 @@ test('details: parked shows the count only, never the parked ids', async () => {
 
 const jobsLine = (stats: unknown) => jobsPart(detail(withHelper({ ledger: { running: [], lifetime_jobs: 782, stats, parked: [], next_job: 783, updated_at: '' } }) as any, 400))
 const jobsPart = (lines: string[]): string => sect(lines, 'WORK').replace(/^.*?(?=READY|WORKING)/, '')
-const JS = { approx: false, avg_approx: false, jobs_24h: 8, avg_jobs_day: 5.2, trend: 'up' }
+const JS = { finished_24h: 8, avg_finished_day: 5.2, window_days: 28, trend: 'up' }
 
-test('details: the jobs cells end with `last 24h: jobs n / average m/day` and never show a total-jobs figure', async () => {
-  expect(jobsLine(JS)).toBe('READY │ parked 0 │ last 24h: jobs 8 ▲ / average 5.2/day')
-  expect(jobsLine({ ...JS, jobs_24h: 3, trend: 'down' })).toBe('READY │ parked 0 │ last 24h: jobs 3 ▼ / average 5.2/day')
-  expect(jobsLine({ ...JS, jobs_24h: 5, avg_jobs_day: 5.04, trend: 'flat' })).toBe('READY │ parked 0 │ last 24h: jobs 5 / average 5.0/day') // equal at one decimal: no arrow
-  expect(jobsLine({ ...JS, approx: true })).toBe('READY │ parked 0 │ last 24h: jobs ~8 / average 5.2/day') // estimate: ~, no arrow
-  expect(jobsLine({ ...JS, avg_approx: true })).toBe('READY │ parked 0 │ last 24h: jobs 8 ▲ / average ~5.2/day')
+test('details: the jobs cells end with `last 24h: n tasks finished / 28d average m/day` and never show a total, lifetime or first-entry figure', async () => {
+  expect(jobsLine(JS)).toBe('READY │ parked 0 │ last 24h: 8 tasks finished ▲ / 28d average 5.2/day')
+  expect(jobsLine({ ...JS, finished_24h: 3, trend: 'down' })).toBe('READY │ parked 0 │ last 24h: 3 tasks finished ▼ / 28d average 5.2/day')
+  expect(jobsLine({ ...JS, finished_24h: 5, avg_finished_day: 5.04, trend: 'flat' })).toBe('READY │ parked 0 │ last 24h: 5 tasks finished / 28d average 5.0/day') // equal at one decimal: no arrow
+  expect(jobsLine({ ...JS, window_days: 9 })).toBe('READY │ parked 0 │ last 24h: 8 tasks finished ▲ / 9d average 5.2/day') // a young journal says its own span
   expect(jobsLine(null)).toBe('READY │ parked 0') // no stats, no cell, no total fallback
   expect(jobsLine(undefined)).toBe('READY │ parked 0')
-  expect(detail(fullSnap(), 140).join('\n')).not.toMatch(/total jobs/)
+  const text = detail(fullSnap(), 140).join('\n') + jobsLine(JS)
+  expect(text).not.toMatch(/total jobs|lifetime|jobs started|since /)
 })
 
-test('details: the jobs 24h arrow is green above, red below, and absent for equal or an estimate', async () => {
+test('details: the jobs 24h arrow is green above, red below, and absent for equal', async () => {
   const arrow = (stats: object) => detailRows(withHelper({ ledger: { running: [], lifetime_jobs: 782, stats, parked: [], next_job: 783, updated_at: '' } }) as any, NOCI, 140, DETAIL_NOW).find(r => r[0]!.text.startsWith('WORK'))!.find(g => /[▲▼]/.test(g.text))
   expect(arrow(JS)?.color).toBe('success')
   expect(arrow({ ...JS, trend: 'down' })?.color).toBe('error')
   expect(arrow({ ...JS, trend: 'flat' })).toBeUndefined()
-  expect(arrow({ ...JS, approx: true })).toBeUndefined()
 })
 
-test('parseHelper: ledger.stats is kept when it is an object, otherwise null', async () => {
+test('parseHelper: ledger.stats is kept when it is an object, otherwise null; only the two figures and the window survive', async () => {
   const get = (stats: unknown) => parseHelper(JSON.stringify({ ...BASE, ledger: { running: [], lifetime_jobs: 5, stats, parked: [], next_job: 6, updated_at: '' } }))!.ledger!.stats
   expect(get(JS)).toEqual(JS)
-  expect(get({ jobs_24h: 2.7, avg_jobs_day: 1, trend: 'sideways' })).toEqual({ approx: false, avg_approx: false, jobs_24h: 2, avg_jobs_day: 1, trend: 'flat' })
+  expect(get({ finished_24h: 2.7, avg_finished_day: 1, trend: 'sideways', lifetime_jobs: 99, first: '2026-01-01' })).toEqual({ finished_24h: 2, avg_finished_day: 1, window_days: 28, trend: 'flat' })
   for (const bad of [undefined, null, 'x', []]) expect(get(bad)).toBeNull()
 })
 
@@ -1297,7 +1296,7 @@ test('details: the jobs cells never list the running jobs (the band already show
   expect(sect(lines, 'SESSION')).toMatch(/^context 88% left ▓▓▓▓▓▓▓▓▓░ │ you .* DAY {2}96% left$/)
   const all = lines.join('\n')
   expect(all).not.toMatch(/r70|r73|Redo HUD|Autopilot cycle|\btot\b|\bctx\b/)
-  expect(jobsPart(lines)).toBe('WORKING (2) │ parked 2 │ last 24h: jobs 8 ▲ / average 5.2/day')
+  expect(jobsPart(lines)).toBe('WORKING (2) │ parked 2 │ last 24h: 8 tasks finished ▲ / 28d average 5.2/day')
   // ...but the one-row band keeps its short forms
   expect(text(bandRows(fullSnap({ rateUsed: 4 }) as any, { ...NOCI, fields: [...CI.fields, 'rate'] }, 200))).toContain('ctx 64% ▓▓▓▓▓▓░░░░ │ WORKING (2)')
 })
@@ -2245,7 +2244,7 @@ const OLD_CELLS: Array<[string, string, RegExp]> = [
   ['you', 'SESSION', /you \d\d:\d\d \(5m ago\)/],
   ['jobs state', 'WORK', /WORKING \(2\)/],
   ['parked', 'WORK', /parked 2/],
-  ['jobs 24h', 'WORK', /last 24h: jobs 8 ▲ \/ average 5\.2\/day/],
+  ['jobs 24h', 'WORK', /last 24h: 8 tasks finished ▲ \/ 28d average 5\.2\/day/],
   ['AP', 'AUTOPILOT', /AP on 2\/6h 3 loops ✓2 merged/],
   ['stalled', 'AUTOPILOT', /stalled \d/],
   ['AP 24h', 'AUTOPILOT', /last 24h: 8 merged ▲ \/ 26 loops · average 5\.2\/day/],

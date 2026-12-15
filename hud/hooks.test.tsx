@@ -458,7 +458,7 @@ test('no rate limits (API-key login): no cache write, no 7d text, no error', asy
   expect(w.runs.some(r => r.some(a => a.endsWith('hud-rate-cache.sh')))).toBe(false)
 })
 
-const LEDGER = { running: [{ job: 70, title: 'Redo HUD repo field' }], lifetime_jobs: 82, stats: { approx: false, avg_approx: false, jobs_24h: 8, avg_jobs_day: 5.2, trend: 'up' }, parked: [{ id: 'k2' }], next_job: 83, updated_at: '' }
+const LEDGER = { running: [{ job: 70, title: 'Redo HUD repo field' }], lifetime_jobs: 82, stats: { finished_24h: 8, avg_finished_day: 5.2, window_days: 28, trend: 'up' }, parked: [{ id: 'k2' }], next_job: 83, updated_at: '' }
 const HELPER_FULL = JSON.stringify({
   ...JSON.parse(HELPER_AP),
   ledger: LEDGER,
@@ -478,7 +478,7 @@ test('/hud details is a toggle: the first run expands the band to detail lines, 
   // Only the expanded view has the jobs-per-day cell.
   const expanded = async () => {
     const band = await $.ui.mount(BAND(140))
-    const isExpanded = (await band.find({ type: 'Text', text: /^last 24h: jobs 8/ })) !== undefined
+    const isExpanded = (await band.find({ type: 'Text', text: /^last 24h: 8 tasks finished/ })) !== undefined
     await band.unmount()
     return isExpanded
   }

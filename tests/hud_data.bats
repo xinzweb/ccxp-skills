@@ -588,19 +588,26 @@ _commit() { git_identity "$1"; git -C "$1" commit -q --allow-empty -m init; }
   [ "$(jq -c '.queue | has("hwm")' <<<"$output")" = 'false' ]
 }
 
-@test "--json: ledger.stats (jobs started in the last 24h vs the lifetime average per day) comes from ledger.sh's start log; no total-jobs key beyond lifetime_jobs" {
+@test "--json: ledger.stats (tasks finished in the last 24h and the rolling 28-day average) is read from the journal of origin/<default>, not from the start log" {
   local repo; repo=$(_make_repo r-jobstats)
   bash "$REPO_ROOT/hud/scripts/ledger.sh" start 230 "a"
   bash "$REPO_ROOT/hud/scripts/ledger.sh" start 231 "b"
-  run _hud "$repo" --json
-  [ "$(jq -c '.ledger.stats | keys' <<<"$output")" = '["approx","avg_approx","avg_jobs_day","jobs_24h","trend"]' ]
-  [ "$(jq -r '.ledger.stats.jobs_24h' <<<"$output")" = "2" ]
-  [ "$(jq -r '.ledger.stats.approx' <<<"$output")" = "false" ]
-  # a ledger without a start log and without jobs has no stats key at all
-  echo '{"schema":3,"lifetime_jobs":0,"running":[]}' > "$CCXP_LEDGER_FILE"
-  unlink "${CCXP_LEDGER_FILE%.json}-starts.log"
+  git -C "$repo" config user.email t@example.com
+  git -C "$repo" config user.name t
+  # a journal-less repo has no stats key, however many jobs the ledger counts
   run _hud "$repo" --json
   [ "$(jq -r '.ledger | has("stats")' <<<"$output")" = "false" ]
+  mkdir -p "$repo/dev/JOURNAL"
+  local today; today=$(date +%F)
+  printf 'x\n' > "$repo/dev/JOURNAL/$today-T20261215-000001-a.md"
+  printf 'x\n' > "$repo/dev/JOURNAL/$today-daily-summary.md"
+  git -C "$repo" add -A && git -C "$repo" commit -q -m j
+  git -C "$repo" update-ref refs/remotes/origin/main HEAD
+  run _hud "$repo" --json
+  [ "$(jq -c '.ledger.stats | keys' <<<"$output")" = '["avg_finished_day","finished_24h","trend","window_days"]' ]
+  [ "$(jq -r '.ledger.stats.finished_24h' <<<"$output")" = "1" ]
+  # no jobs-started, lifetime or first-entry figure in the stats object
+  [ "$(jq -r '.ledger.stats | tostring | test("jobs|lifetime|approx")' <<<"$output")" = "false" ]
 }
 
 # ---------------------------------------------------------------------------

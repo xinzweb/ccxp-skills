@@ -109,16 +109,14 @@ export type Autopilot = {
   stats: ApStats | null
 }
 
-/** Jobs started in the rolling last 24 h against the lifetime average per day (`ledger.sh stats`); absent when the ledger has never counted a job. */
+/** Tasks finished in the rolling last 24 h and the rolling 28-day average per day, counted from dev/JOURNAL (`journal-stats.sh`); absent when the repo has no journal task entry. */
 export type JobStats = {
-  /** jobs_24h may be too low (the start log does not cover the whole window yet); false = exact. No trend arrow is drawn for it. */
-  approx: boolean
-  /** The average rests on an estimated first-job time (the log was seeded from the lifetime counter). */
-  avg_approx: boolean
-  jobs_24h: number
-  /** Lifetime jobs per day. */
-  avg_jobs_day: number
-  /** jobs_24h against the average at one decimal: up = busier (green arrow), down = quieter (red arrow), flat = same (no arrow). */
+  finished_24h: number
+  /** Tasks finished per day over the last `window_days` days. */
+  avg_finished_day: number
+  /** 28, or the journal's own span in days when it is younger than 28 days (numerator and divisor cover the same days). */
+  window_days: number
+  /** finished_24h against the average at one decimal: up = busier (green arrow), down = quieter (red arrow), flat = same (no arrow). */
   trend: 'up' | 'down' | 'flat'
 }
 
