@@ -508,3 +508,51 @@ aside() { mv "$1" "$BATS_TEST_TMPDIR/aside-$RANDOM"; }
   [[ "$output" == *"ipm-weekly.sh render"* ]]
   [[ "$output" != *pipefail* ]]
 }
+
+@test "weekly: an empty or tab-bearing why keeps the row intact" {
+  wk_setup
+  mk_wk_task T20261201-000001 Open 1 -
+  mk_wk_task T20261201-000002 Design 2 -
+  wk --scheduled 2026-12-14 --commit T20261201-000001 "" --commit T20261201-000002 $'a\tb'
+  [ "$status" -eq 0 ]
+  f="$JDIR/2026-12-14-ipm-weekly.md"
+  grep -qF -- '— Title of T20261201-000001 | Open | 1 | — | — |' "$f"
+  grep -qF -- '— Title of T20261201-000002 | Design | 2 | — | a'$'\t''b |' "$f"
+  ! grep -q 'dev/TODO\|/TODO/' "$f"
+}
+
+@test "weekly: a repeated id, or one id both committed and cut, exits 2 and writes nothing" {
+  wk_setup
+  mk_wk_task T20261201-000001 Open 1 2026-12-07
+  wk --scheduled 2026-12-14 --commit T20261201-000001 a --commit T20261201-000001 b
+  [ "$status" -eq 2 ]
+  wk --scheduled 2026-12-14 --commit T20261201-000001 a --cut T20261201-000001 b
+  [ "$status" -eq 2 ]
+  wk --scheduled 2026-12-14 --cut T20261201-000001 a --cut T20261201-000001 b
+  [ "$status" -eq 2 ]
+  [ -z "$(ls "$JDIR")" ]
+  grep -q '^scheduled: 2026-12-07$' "$TODO/T20261201-000001-slug.md"
+  # a carry-over candidate that is accepted is both a candidate row and a commit row
+  wk --scheduled 2026-12-14 --commit T20261201-000001 a --prev-ipm 2026-12-07 --candidate T20261201-000001 old Committed
+  [ "$status" -eq 0 ]
+}
+
+@test "weekly: only the stub's own marker line makes a file a stub, not a mention in Notes" {
+  wk_setup
+  mk_wk_task T20261201-000001 Open 1 -
+  printf '# Weekly Focus: 2026-12-14\n\n## Notes\n\n- Status of the staging: Pre-IPM staging was dropped\n' > "$JDIR/2026-12-14-ipm-weekly.md"
+  cp "$JDIR/2026-12-14-ipm-weekly.md" "$BATS_TEST_TMPDIR/committed"
+  wk --scheduled 2026-12-14 --commit T20261201-000001 a
+  [ "$status" -eq 4 ]
+  cmp "$JDIR/2026-12-14-ipm-weekly.md" "$BATS_TEST_TMPDIR/committed"
+}
+
+@test "weekly: queue order reads the queue entry, not any mention of the id" {
+  wk_setup
+  mk_wk_task T20261201-000001 Open 1 -
+  mk_wk_task T20261201-000002 Open 1 -
+  printf '# Queue (T20261201-000002 first)\n\n- [T20261201-000001](x): a, blocked by T20261201-000002\n- [T20261201-000002](x): b\n' > "$TODO/queue.md"
+  wk --scheduled 2026-12-14 --commit T20261201-000002 a --commit T20261201-000001 b
+  rows="$(grep -E '^\| [0-9] \|' "$JDIR/2026-12-14-ipm-weekly.md" | grep -oE 'T20261201-00000[0-9]\]' | tr -d ']\n')"
+  [ "$rows" = T20261201-000001T20261201-000002 ]
+}
