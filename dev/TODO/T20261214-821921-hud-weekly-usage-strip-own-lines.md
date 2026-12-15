@@ -1,9 +1,12 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: Owner chat 2026-12-14 (job 1134)
 related: T20261214-795038, T20261124-140678
 description: HUD - weekly usage strip like the 5-hour one, usage on its own band lines, no "history since" note
+claimed_by: cc1-9f320372:dee994be9e1703e4
+claimed_role: interactive
+scheduled: 2026-12-14
 ---
 
 # T20261214-821921: HUD: weekly usage strip, usage on its own lines, drop the "history since" note
