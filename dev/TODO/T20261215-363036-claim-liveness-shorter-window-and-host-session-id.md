@@ -12,22 +12,95 @@ scheduled: 2026-12-14
 
 # T20261215-363036: Claim liveness: shorter stale window, hostname and session suffix in claimed_by
 
-## Problem
+## TLDR
 
 - **Type**: feature
-- Relayed through the work session (owner's request in the work profile, d248). Owner, verbatim: "shorter slaeness windows, and also put encoded hostname, and last N digits of session ID there, so that we can easily figure out whether that given session is alive or not."
-- Case 1, a work-repo task (id suffix 263108):
-  - It was claimed by `cc1-50ac6891:f40c...` (masked), a removed worktree on the same machine: `clone_path` missing, `last_seen` 2026-12-14T00:34Z.
-  - `task_claim.sh reclaimable` still said `live`. `_tc_decide` needs both the last main commit touching the task file and the open-PR activity to be at least `TASK_CLAIM_STALE_DAYS` (default 2 days) old, and the taker's own fresh PRs (two of them) kept the window open.
-  - `/address-pr` (entry gate, exit 21) and `claim-takeover.sh` then refused.
-- Case 2, a work-repo task (id suffix 231381): the claim was held by a finished dispatcher job's worktree (the path still exists), and a new job from another worktree was refused.
-- Ask (a), the window:
-  - A shorter default `TASK_CLAIM_STALE_DAYS`, in hours, not 2 days.
-  - The taker's own PRs (the PR author is the claimant) do not count as activity.
-- Ask (b), liveness data in the id:
-  - Extend `claimed_by` with an encoded hostname and the last N digits of the session id, so `reclaimable` can check liveness.
-  - Same host: a process or session check. `clone_path` missing means dead at once.
-  - Handle a finished job's leftover worktree (case 2): a claim whose job ended must not hold the task.
-- Overlap, to settle at `/iterate`: `T20261019-187676` (In Progress, claimed) designs a host-local clone lock for orphaned claims and keeps the id format unchanged. This task adds the window change, the own-PR rule and the id extension; fold the shared parts into one design, do not build two lock mechanisms.
-- Needs: bats tests (`tests/`) for each rule, and docs (`task/`, `claim/` skills, `lifecycle.md` where the window is described).
-- Done looks like: a claim by a dead same-host session or a removed worktree is `reclaimable` within the new short window (immediately when `clone_path` is gone), and the taker's own PRs no longer reset the window.
+- **Problem**: a claim by a dead same-host session or a removed worktree keeps a task `live` for 2 days, and the taker's own PRs keep resetting the window.
+- **Solution**:
+  - the window is in hours (default 6; 1 once the claim's session is gone; 0 once its clone is gone);
+  - the taker's own PRs are not holder activity;
+  - `claimed_session` (last 8 characters of the session id) rides beside `claimed_by`, and `reclaimable` reads this profile's own session registry and claimant cache for same-host claims;
+  - no second lock mechanism: the pid-lock design of `T20261019-187676` plugs into the same seam later.
+
+## Problem
+
+- **Owner ask, verbatim** (work profile, d248): "shorter slaeness windows, and also put encoded hostname, and last N digits of session ID there, so that we can easily figure out whether that given session is alive or not."
+- **Case 1** (work-repo task, id suffix 263108): claimed by `cc1-50ac6891:...`, a removed worktree on the same machine (`clone_path` missing, last seen 2026-12-14T00:34Z).
+  - `task_claim.sh reclaimable` still said `live`, because both signals must be at least `TASK_CLAIM_STALE_DAYS` old (`_tc_reclaim_decide`, `_session/task_claim.sh:326`) and the taker's two fresh PRs matched the task id, so `pr_days` stayed 0 (`_tc_pick_pr_field`, `:391-411`).
+  - `/address-pr` (exit 21) and `claim-takeover.sh` then refused.
+- **Case 2** (work-repo task, id suffix 231381): a finished dispatcher job's worktree still existed, so no clone-gone check could see the claim was dead, and a new job from another worktree was refused.
+- **Reproduction** (verified by reading the code, the live repro is on the work repo): `_tc_reclaim_decide "In Progress" cc1-aaaaaaaa:bbbbbbbbbbbbbbbb 0 99999 2 ""` prints `live`; any open PR of the taker with the id in its branch name gives `pr_days=0`.
+
+## Context
+
+- **Already there** (verified):
+  - the claimant cache `<profile>/ccxp/claimants.tsv` maps each id this profile computed to its clone path (`_session/claimant-cache.sh:6-14`); `whois` already prints `path=missing` (`:92`) but the doc says it never feeds `reclaimable` (`_session/README.md:118`);
+  - `claimed_by` already holds an encoded host: `cc1-<machine-id>`, 8 random hex cached in `<profile>/state` (`_session/claimant-id.sh:91-96`). The hostname itself is never published (public repo, `T20260911-698434`), so "encoded hostname" is satisfied: same host is `machine-id == mine`;
+  - the Claude Code runtime keeps one record per live session in `<profile>/sessions/<pid>.json` with `pid`, `sessionId`, `cwd`, `procStart` (verified on this box: keys read, values not printed; undocumented, so assumed stable);
+  - the claim-takeover verifier allows only named claim keys (`address-pr/scripts/claim-takeover.sh:57`).
+- **Overlap with `T20261019-187676`** (claimed by another session, not edited here): it keeps the id unchanged and designs a host-local clone lock (pid, boot id) feeding `_tc_reclaim_decide` as a new 7th argument. This task adds no lock. It defines the same argument as `host_state` (`gone|dead|alive|unknown`); the lock's `stale:dead`, `stale:rebooted` and `stale:incomplete` map to `dead` when it lands. Whichever lands second adapts; nothing here blocks it.
+
+## Solution
+
+- **S1, window in hours** (`_session/task_claim.sh`):
+  - `TASK_CLAIM_STALE_HOURS`, default 6. `TASK_CLAIM_STALE_DAYS` still works (times 24) when the hours variable is unset; the positional `reclaimable <id> [days]` keeps meaning days, and `--hours <n>` is new.
+  - `_tc_days_since_last_commit` and `_tc_pr_activity_days` become `_tc_hours_since_...`; `_tc_reclaim_decide` arguments 3 to 5 are hours.
+  - `TASK_CLAIM_DEAD_HOURS`, default 1, replaces the window once the claim's session is known dead; a missing clone replaces it with 0.
+- **S2, the taker's own PRs are not activity**: `_tc_pick_pr_field` takes a list of head branches to skip. `_tc_own_heads <id>` gives the claim branch `t<id>-claim` (claim bookkeeping, never work) and the branch checked out in the calling worktree. Used by the activity signal, the live-run signal and the `--exclude-pr` path; `--exclude-pr` stays.
+- **S3, `claimed_session`**: a frontmatter line beside `claimed_by`, the last 8 characters of `CLAUDE_CODE_SESSION_ID`.
+  - Written by `acquire` (and a forced takeover), cleared by `release`, `release-others` and the clear-on-close paths. An unset session id writes nothing and clears a stale value.
+  - Allowlisted in `repo-conventions/scripts/lint_tasks.py`; the takeover verifier accepts it as a claim key (empty or 8 hex).
+  - `claimed_by` itself is unchanged: `_tc_decide` stays exact-match, the `cc1-` shape regex stays a one-way door.
+- **S4, `_tc_host_state <claimed_by> <claimed_session>`** (impure; the decision stays pure):
+  - not a current-shape id, or a machine id that is not this profile's: `unknown`;
+  - no cache row for the id: `unknown`; a row whose clone path is missing: `gone` (case 1);
+  - session suffix empty or the registry unreadable: `unknown`; a record whose `sessionId` ends with the suffix and whose pid is alive: `alive`; no such record: `dead` (case 2);
+  - overrides for tests: `TASK_CLAIM_SESSIONS_DIR`.
+- **S5, the decision**: `_tc_reclaim_decide` gets `host_state` as argument 7. `alive` and `unknown` use the 6-hour window, `dead` the 1-hour window, `gone` no wait. The existing pre-checks (status, shape, live CI run) run first, so a live CI run on a PR that is not the taker's still wins.
+- **Alternatives rejected**:
+  - **Put the session suffix inside `claimed_by`**: breaks `_tc_decide` equality (a resumed or restarted session would read its own claim as foreign) and every anchored shape regex; the failure mode is the one-way-door stranding noted at `task_claim.sh:290-300`.
+  - **Exclude every PR by the same GitHub login**: one account is shared by all sessions of an owner, so a live holder's PR would stop counting as activity and a live claim would be stolen.
+  - **A pid or boot-id clone lock here**: that is `T20261019-187676`; two lock mechanisms is what the task forbids.
+  - **A published hostname**: the PII rule of `T20260911-698434`.
+- **Interpretations chosen** (owner can overrule):
+  - "taker's own PRs" means the claim branch and the calling worktree's branch, not all PRs of the taker;
+  - a live same-host session never gets a shortcut (it keeps the 6-hour window), and a session in another profile is `unknown`, because each profile has its own machine id and registry.
+
+## Test plan
+
+- [ ] Unit (`tests/task_claim.bats`): `_tc_reclaim_decide` rows for `gone`, `dead`, `alive`, `unknown` in hours, with live-run precedence; the 6/1/0 thresholds at the edges.
+- [ ] Unit: `TASK_CLAIM_STALE_HOURS`, the legacy `TASK_CLAIM_STALE_DAYS` and `--hours`; `_tc_pick_pr_field` skipping own heads; `acquire` writes and `release` and `release-others` clear `claimed_session`.
+- [ ] Probe (`tests/task_claim.bats`): `_tc_host_state` against a fixture cache and sessions directory: clone path gone, session record alive, record with a dead pid, no record, unreadable directory, foreign machine id.
+- [ ] Integration: `reclaimable` end to end on a removed worktree; `reclaim_sweep.sh` frees it; `claim-takeover.sh` accepts the new key (`tests/address_pr_claim_takeover.bats`, `tests/reclaim_sweep.bats`).
+- [ ] Lint: `lint_tasks.py` accepts `claimed_session`. Full existing suites stay green.
+
+## Done criteria
+
+- [ ] A claim whose clone path is gone is `reclaimable` at once (case 1): `tests/task_claim.bats` "gone host state".
+- [ ] A claim whose session is gone is `reclaimable` after the dead window and `live` before it (case 2): `tests/task_claim.bats` "dead host state".
+- [ ] The default window is hours and the old variable still works: `_session/task_claim.sh` `_tc_reclaimable` and its bats rows.
+- [ ] The taker's own PRs no longer reset the window: `tests/task_claim.bats` own-heads rows.
+- [ ] `claimed_session` is written, cleared, linted and accepted by the takeover check: `tests/task_claim.bats`, `tests/address_pr_claim_takeover.bats`, `repo-conventions/scripts/lint_tasks.py:33`.
+- [ ] Docs describe the window, the key and the probe: `_session/README.md`, `glossary.md:21`, `ccxp/SKILL.md:116`, `claim/SKILL.md`, `task/verbs/claim.md`.
+
+## Repo file references
+
+| File | Lines | Purpose |
+|---|---|---|
+| `_session/task_claim.sh` | `250-337`, `367`, `391-411`, `474`, `552-575`, `642` | decision, signals, PR matcher, acquire, release, reclaimable |
+| `_session/claimant-cache.sh` | `53-110` | id to clone path lookup the probe reads |
+| `_session/reclaim_sweep.sh` | `73-110` | sweep, picks the new verdict up through `reclaimable` |
+| `address-pr/scripts/claim-takeover.sh` | `57`, `79-95` | allowed claim keys |
+| `repo-conventions/scripts/lint_tasks.py` | `33` | frontmatter allowlist |
+| `_session/README.md`, `glossary.md`, `ccxp/SKILL.md`, `claim/SKILL.md`, `task/verbs/claim.md` | n/a | docs |
+
+## Root cause
+
+- **Mechanism**: `_tc_reclaim_decide` knows only git and PR activity (`task_claim.sh:326`); nothing in it asks whether the owner exists. The claimant cache that could answer was made informational on purpose (`T20261012-342180`, `_session/README.md:118`).
+- **Git archaeology**: the 2-day window dates from `T20260611-104067` (the claim design), when the only signal on hand was git activity; `T20260622-404636` dropped the open-PR block and made PR `updatedAt` the gate, which is how the taker's own PRs entered the signal. Both were deliberate; neither considered a taker with PRs of its own (assumed from the journals, not re-verified line by line).
+
+## Closed (to be written at close)
+
+## Skills invoked
+
+- to be filled at close
