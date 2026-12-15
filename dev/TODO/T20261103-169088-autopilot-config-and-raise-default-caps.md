@@ -3,7 +3,8 @@ estimation: 1
 status: In Progress
 source: Owner chat 2026-11-03
 description: Raise the autopilot defaults (merge cap 64, cycle cap 64, idle retry 32 min, max visits 4) and ship /autopilot config in a release
-claimed_by: cc1-50ac6891:42c26fb875d726e0
+claimed_by: cc1-9f320372:f4af0b02fba1849b
+claimed_takeover_from: cc1-50ac6891:42c26fb875d726e0
 claimed_role: interactive
 scheduled: 2026-12-07
 ---
