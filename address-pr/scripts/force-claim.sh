@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+# force-claim.sh — the one script that writes a forced claim takeover for /address-pr
+# <n> --force-claim=<holder> (T20261215-137322). The owner typed the holder back; the
+# gate said exit 13; this prepares the claim PR and records it. It never pushes, never
+# opens a PR and never merges: the caller does, through the normal /address-pr loop.
+#
+#   force-claim.sh prepare <pr> <holder>
+#       Needs entry-gate.sh <pr> --force-claim=<holder> to exit 13 (anything else stops).
+#       Needs a clean tree, a clone not behind origin/main, the task file here, and that
+#       file's claimed_by equal to <holder> (a stale clone would write a takeover from
+#       nobody). Cuts t<id>-claim, takes the claim over by force (the manual-only
+#       takeover of _session/README.md, written to ONE file), and commits it as
+#         docs(claim): claim T<id> (FORCED takeover from <holder>)
+#       stdout: {"branch","task_id","holder","body_file"}; body_file is the claim PR body.
+#   force-claim.sh record <pr> <claim-pr-url> <holder>
+#       Appends "Claim forced by owner ..., previous holder <holder>, claim PR <url>" to
+#       the body of PR <pr> (idempotent: a marker comment names the claim PR).
+#
+# Exit: 0 ok, 2 usage, 3 refused (gate, tree, clone or task state), 4 a write failed.
+# Env (tests): ENTRY_GATE_SH, TASK_CLAIM_SH, GH_SH override the sibling scripts;
+# COMMIT_TRAILER is appended to the commit message when set (the attribution line).
+
+set -uo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ENTRY_GATE_SH="${ENTRY_GATE_SH:-$HERE/entry-gate.sh}"
+TASK_CLAIM_SH="${TASK_CLAIM_SH:-$HERE/../../_session/task_claim.sh}"
+GH_SH="${GH_SH:-$HERE/../../_gh/gh.sh}"
+
+usage() { echo "usage: force-claim.sh prepare <pr> <holder> | record <pr> <claim-pr-url> <holder>" >&2; exit 2; }
+refuse() { echo "force-claim.sh: $1" >&2; exit 3; }
+fail() { echo "force-claim.sh: $1" >&2; exit 4; }
+
+line() { # <pr> <holder> [<claim-pr-url>] -> the sentence recorded on the PRs
+  printf 'Claim forced by owner (`/address-pr %s --force-claim`), previous holder %s' "$1" "$2"
+  [ -z "${3:-}" ] || printf ', claim PR %s' "$3"
+  printf '.'
+}
+
+prepare() {
+  local pr="${1:-}" holder="${2:-}" gate rc id verdict root file cur br body msg out
+  [[ "$pr" =~ ^[0-9]+$ ]] && [ -n "$holder" ] || usage
+  gate="$(bash "$ENTRY_GATE_SH" "$pr" "--force-claim=$holder" 2>/dev/null)"; rc=$?
+  [ "$rc" -eq 13 ] || refuse "the entry gate does not say 'take the claim over first' for PR #$pr (exit $rc)"
+  id="$(printf '%s' "$gate" | jq -r '.task_id // empty' 2>/dev/null)" || id=""
+  verdict="$(printf '%s' "$gate" | jq -r '.verdict // empty' 2>/dev/null)" || verdict=""
+  [[ "$id" =~ ^T[0-9]+(-[0-9]+)?$ ]] || refuse "the gate names no task for PR #$pr"
+  [ "$verdict" = "owned:$(printf '%s' "$holder" | tr -d '[:space:]')" ] || refuse "the gate's holder ($verdict) is not the one typed"
+  holder="$(printf '%s' "$holder" | tr -d '[:space:]')"
+
+  root="$(git rev-parse --show-toplevel 2>/dev/null)" || refuse "not a git repository"
+  cd "$root" || exit 3
+  [ -z "$(git status --porcelain --untracked-files=no)" ] || refuse "the working tree is not clean"
+  if git rev-parse --verify -q origin/main >/dev/null 2>&1; then
+    git fetch -q origin main 2>/dev/null || true
+    git merge-base --is-ancestor origin/main HEAD 2>/dev/null || refuse "this clone is behind origin/main: start from a fresh main"
+  fi
+  file="$(ls dev/TODO/"$id"-*.md dev/TODO/"$id".md 2>/dev/null | head -1)"
+  [ -n "$file" ] || refuse "no task file for $id in this clone"
+  cur="$(bash "$TASK_CLAIM_SH" read "$id" 2>/dev/null | cut -f2 | tr -d '[:space:]')"
+  [ "$cur" = "$holder" ] || refuse "this clone's $id has claimed_by '$cur', not the holder '$holder' (stale clone?)"
+  br="$(printf 't%s-claim' "${id#T}")"
+  git rev-parse --verify -q "refs/heads/$br" >/dev/null 2>&1 && refuse "branch $br already exists"
+
+  git checkout -q -b "$br" || fail "cannot create branch $br"
+  out="$(bash "$TASK_CLAIM_SH" acquire "$id" --force 2>/dev/null)" || fail "the forced takeover failed"
+  [ "$out" = "taken-over:$holder" ] || fail "unexpected takeover result '$out'"
+  [ "$(git diff --name-only)" = "$file" ] || fail "the takeover changed more than $file"
+  msg="docs(claim): claim $id (FORCED takeover from $holder)
+
+$(line "$pr" "$holder")${COMMIT_TRAILER:+
+
+$COMMIT_TRAILER}"
+  git add -- "$file" && git commit -q -m "$msg" -- "$file" || fail "commit failed"
+
+  body="$(mktemp "${TMPDIR:-/tmp}/force-claim-body.XXXXXX")" || fail "no temp file"
+  {
+    line "$pr" "$holder"; printf '\n\n'
+    printf 'Takes over %s for PR #%s. The diff is the claim fields of the task file only (a forced takeover); independent review, required checks and the hard gate apply as for any claim PR.\n\n' "$id" "$pr"
+    printf '🤖 Generated with [Claude Code](https://claude.com/claude-code)\n'
+  } > "$body"
+  jq -cn --arg b "$br" --arg t "$id" --arg h "$holder" --arg f "$body" '{branch: $b, task_id: $t, holder: $h, body_file: $f}'
+}
+
+record() {
+  local pr="${1:-}" url="${2:-}" holder="${3:-}" cur marker tmp
+  [[ "$pr" =~ ^[0-9]+$ ]] && [[ "$url" =~ ^https?://[^[:space:]]+/pull/[0-9]+$ ]] && [ -n "$holder" ] || usage
+  marker="<!-- force-claim: $url -->"
+  cur="$(bash "$GH_SH" pr view "$pr" --json body --jq '.body // ""' 2>/dev/null)" || fail "cannot read PR #$pr"
+  case "$cur" in *"$marker"*) exit 0 ;; esac
+  tmp="$(mktemp "${TMPDIR:-/tmp}/force-claim-pr.XXXXXX")" || fail "no temp file"
+  { printf '%s\n\n' "$cur"; printf '%s\n%s\n' "$marker" "$(line "$pr" "$holder" "$url")"; } > "$tmp"
+  bash "$GH_SH" pr edit "$pr" --body-file "$tmp" >/dev/null 2>&1 || fail "cannot edit the body of PR #$pr"
+}
+
+main() {
+  local verb="${1:-}"; [ $# -eq 0 ] || shift
+  case "$verb" in
+    prepare) prepare "$@" ;;
+    record) record "$@" ;;
+    *) usage ;;
+  esac
+}
+
+if [ "${BASH_SOURCE[0]}" = "${0}" ]; then
+  main "$@"
+fi

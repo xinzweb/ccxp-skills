@@ -1728,19 +1728,28 @@ _force_setup() {
 @test "no skill script, skill doc or caller passes --force to task_claim.sh acquire (manual-only)" {
   # Only the script itself, its tests, and the docs that describe the flag may
   # mention it. Every other file that invokes task_claim.sh must not.
-  run bash -c "cd '$REPO_ROOT' && grep -rIl -E 'task_claim\\.sh[^|;&]*(acquire|--force)|acquire[^|;&]*--force' \
+  # The one added caller is address-pr/scripts/force-claim.sh (T20261215-137322): the owner-typed
+  # /address-pr --force-claim=<holder> flag, behind its own gate (tests/address_pr_force_claim.bats).
+  # The flag name --force-claim is not a forced takeover and is left out of the pattern.
+  run bash -c "cd '$REPO_ROOT' && grep -rIl -E 'task_claim\\.sh[^|;&]*(acquire|--force([^-]|\$))|acquire[^|;&]*--force([^-]|\$)' \
     --include='*.sh' --include='*.md' --include='*.py' --include='*.yml' . \
-    | grep -v -E '^\\./(_session/task_claim\\.sh|tests/|task/verbs/(claim|release)\\.md|_session/README\\.md|lifecycle\\.md|dev/)' \
-    | xargs -r grep -n -E -- '--force' | grep -E 'task_claim|acquire' || true"
+    | grep -v -E '^\\./(_session/task_claim\\.sh|address-pr/scripts/force-claim\\.sh|tests/|task/verbs/(claim|release)\\.md|_session/README\\.md|lifecycle\\.md|dev/)' \
+    | xargs -r grep -n -E -- '--force([^-]|\$)' | grep -E 'task_claim|acquire' || true"
   [ -z "$output" ]
 }
 
 @test "the drive, autopilot, address-pr and preflight scripts never mention --force on a claim" {
   for f in drive/scripts/preflight.sh address-pr/scripts/entry-gate.sh drive/SKILL.md autopilot/SKILL.md address-pr/SKILL.md; do
     [ -f "$REPO_ROOT/$f" ] || continue
-    run bash -c "grep -n -E 'acquire.*--force|--force.*acquire|task_claim.*--force' '$REPO_ROOT/$f'"
+    run bash -c "grep -n -E 'acquire.*--force([^-]|\$)|--force([^-]|\$).*acquire|task_claim.*--force([^-]|\$)' '$REPO_ROOT/$f'"
     [ "$status" -eq 1 ]
   done
+}
+
+@test "only /address-pr knows --force-claim: drive, autopilot, preflight and auto-pick never pass it (T20261215-137322)" {
+  run bash -c "cd '$REPO_ROOT' && grep -rn -e '--force-claim' drive autopilot ccxp todo task claim land gcpr \
+    address-pr/scripts/auto-pick.sh address-pr/scripts/pr-sync.sh 2>/dev/null"
+  [ "$status" -eq 1 ]
 }
 
 @test "a plain acquire then release leaves no claimed_takeover_from line behind" {

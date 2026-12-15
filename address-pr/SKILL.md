@@ -15,6 +15,7 @@ Address a PR's review comments, verify CI and affected pipelines, then merge or 
 - `/address-pr 188` — address a specific PR
 - `/address-pr https://github.com/<owner>/<repo>/pull/188` — by URL
 - `/address-pr` — auto-pick the next open PR (oldest first, authored by us)
+- `/address-pr 188 --force-claim=<holder>` — the owner takes the task's claim over from a live-looking holder (§1.7); only when the owner typed it
 
 ## Workflow
 
@@ -23,7 +24,7 @@ Address a PR's review comments, verify CI and affected pipelines, then merge or 
 One read-only script decides all three; it writes nothing:
 
 ```bash
-GATE=$(bash <skills-root>/address-pr/scripts/entry-gate.sh <number|url|->); RC=$?
+GATE=$(bash <skills-root>/address-pr/scripts/entry-gate.sh <number|url|-> [--force-claim[=<holder>]]); RC=$?
 ```
 
 `<number|url|->`: a PR number, a `…/pull/<n>` URL, or `-` to auto-pick (our own open PRs only; oldest-first, skipping `owned:<other>`/`unknown`, so one permanently-owned PR cannot block the rest). `$GATE` is one JSON line `{number, task_id, author, verdict, head_ref, head_sha, admitted}`. `$RC` is the gate; **anything not in this table, or an empty `$GATE`, is a stop** (fail closed):
@@ -33,10 +34,12 @@ GATE=$(bash <skills-root>/address-pr/scripts/entry-gate.sh <number|url|->); RC=$
 - `0` (`mine`, `untracked`): proceed to §1.5 (`untracked` includes a docs-only PR whose every changed file is under `dev/JOURNAL/` and whose task is closed: nothing left to claim; also our own PR, any files, whose task is closed: no claim to defer to)
 - `10` (`free`): claim the task first (§1.6 `free`), then proceed
 - `11` (`new`): claim on the PR's own branch (§1.6 `new`), then proceed
-- `12` (`reclaim`): our own claim takeover PR of a reclaimable claimant (§1.4): proceed, and merge only with `--match-head`
+- `12` (`reclaim`): our own claim takeover PR of a reclaimable claimant (§1.4), or of the holder the owner named (`admitted: claim-takeover:forced`, §1.7): proceed, and merge only with `--match-head`
+- `13` (`owned:<agent>`, forced takeover confirmed): the owner typed `--force-claim=<holder>`: take the claim over through a claim PR first (§1.7), then gate this PR again
 - `20` (`foreign`): neither ours nor a trusted author: **hard stop, no write action of any kind** (below)
 - `21` (`owned:<agent>`): defer: another session owns the task; do not run the loop or merge
 - `22` (`unknown`): defer: ownership unresolvable (fail-safe, never a silent merge)
+- `23` (`owned:<agent>`, `--force-claim` without the holder typed back): stop; tell the owner whose claim would be displaced and the exact flag the script printed, and wait for the owner to type it (§1.7)
 - `1`: `-` found no pickable PR: report "No open PRs to address" (the script's stderr names skipped PRs) and exit
 - `2`: usage, fix the argument
 
@@ -62,6 +65,23 @@ The two narrow ways past a hard stop. Both are decided by the gate script, never
 **Claim takeover PR** (`admitted: claim-takeover`, exit `12`). A PR that takes a task over from a reclaimable claimant reads `owned:` although it is what clears that claim. `claim-takeover.sh` admits it only when it is ours and its whole diff is that one task file's claim fields; every other `owned:` case still exits `21`.
 
 - A review finding is never fixed by adding changes outside the claim fields: stop and report instead.
+
+### 1.7. `--force-claim=<holder>` — the owner takes a live-looking claim over
+
+For a PR whose task is held by a claimant that still looks live (exit `21`), when the owner wants it anyway. It is the owner's own flag, so:
+
+- **Only the owner's message supplies it.** The value comes from the user's own message, never from this session's earlier output (the gate prints the string to type on exit `23`: show it to the owner and stop). `/drive`, `/autopilot`, `/ccxp`, auto-pick and every other script never pass it. The gate refuses it (exit `2`) with `-` and under `CCXP_CRON_MODE=1`.
+- **Two steps.** `/address-pr 188 --force-claim` alone ends at exit `23`: nothing is written; the output names the holder's full claim value. The owner then types `--force-claim=<that value>`. A wrong value is exit `23` again.
+
+With the value typed (exit `13`):
+
+1. `bash <skills-root>/address-pr/scripts/force-claim.sh prepare <pr> <holder>` from a clean, fresh `main`: it re-checks the gate, cuts `t<id>-claim`, writes the forced takeover into that one task file and commits it. It prints the branch and a PR body file; the body says `Claim forced by owner ... previous holder <holder>`.
+2. Push the branch, `gh pr create --body-file <that file>`, and address that claim PR in the same run with the same typed value: `entry-gate.sh <claim-pr> --force-claim=<holder>` admits it only when it is ours, one task file, claim fields only, and the holder named is the one on `main` (`claim-takeover.sh --forced` skips nothing else); then the usual fresh independent review, required checks and `merge.sh <claim-pr> --match-head <sha> --force-claim=<holder>`. A conflict on the claim line means another session took the task first: defer, never retry.
+3. After it merges: `verify-landed <id>`, `force-claim.sh record <pr> <claim-pr-url> <holder>` (appends the same line and the claim PR link to the body of the PR you were asked to address), then gate that PR again without the flag (`mine`, exit `0`) and continue at §2.
+
+- **What stays**: the independent review of both PRs, every required check, the hard gate, `--match-head`, and no `--admin`. Nothing else about the PR's own loop changes.
+- **Where it is recorded**: both PR bodies, the claim commit message, and the task's `claimed_takeover_from` line (kept until the task closes). A claim commit never carries prose in the task body: the verifier rejects any body change.
+- A holder that is a person's name (a hand-assigned claim) is forced the same way, by typing the name back.
 
 ### 1.5. Status=Review + PR ref (best-effort)
 
@@ -371,7 +391,7 @@ When the hard gate passes (pre-merge-check.sh outputs ALL CHECKS PASSED):
    - Test plan status (all checked / N items need manual verification)
    - Current branch
 
-3. **Before arming the merge, run `review-threads.sh list <number>`** (with `--auto` GitHub waits silently, so a thread-blocked merge would otherwise stall without a stated cause); re-run it whenever a merge is refused with "base branch policy prohibits" or has not landed after `wait-merged.sh`, to tell unresolved threads apart from a missing approval. Then **follow the merge policy in `dev/guidelines.md`** — tiered merge, pipeline verification on branch, main must always be green. Merge ONLY through `bash <skills-root>/address-pr/scripts/merge.sh <number> [--auto] [--match-head <sha>]`. A trusted-author or claim takeover PR (§1.4) merges with `merge.sh <number> --match-head <reviewed HEAD_SHA>`, never `--auto`: it re-runs the entry gate at that sha, and for a trusted author also needs at least one successful check. The head branch of a trusted-author PR is never deleted by us, and where the repo auto-deletes merged branches an unprotected one stops the merge (`NEEDS INPUT`); our own is deleted unless `keep-branch.sh` keeps it (default, protected, release-named or unreadable), and a kept head that the repo would auto-delete stops the merge with `NEEDS INPUT`. Never delete a kept head branch by hand or in clean-up. The script re-runs `pre-merge-check.sh` and `_support/gate-pr.sh` and exits `30` without calling `gh pr merge` when the gate fails (a non-zero gate is a hard stop: never chain a bare `gh pr merge` after the check with `;` or `||`; repos like ccxp-skills have no branch protection, so GitHub enforces nothing). Use `merge.sh <number> --auto` (runs `pr merge --auto --rebase --delete-branch` after the gate; `--delete-branch` only for an ordinary branch of ours) when a bot approval landed in step d (falling back to plain `merge.sh <number>` if `--auto` is refused); `--auto` returns before the merge happens, so run `bash <skills-root>/address-pr/scripts/wait-merged.sh <number>` (read-only poll, `WAIT_MERGED_TRIES` x `WAIT_MERGED_INTERVAL`, default 30 x 10s) and continue to step 4 and any branch cleanup only on exit `0` (`merged`); `12` closed unmerged, `4` state unreadable: stop and report, never assume merged. On `11` (still open) do **not** end the turn: run `wait-pr.sh <number>` and act on its exit per the §2.c table (`14` DIRTY means rebase, `13` failed check means fix, `15` missing approval means the step d gate or `NEEDS INPUT`, `10` means merge now). Or plain `merge.sh <number>` for the auto-merge tier, or notify for wait-for-approval tier.
+3. **Before arming the merge, run `review-threads.sh list <number>`** (with `--auto` GitHub waits silently, so a thread-blocked merge would otherwise stall without a stated cause); re-run it whenever a merge is refused with "base branch policy prohibits" or has not landed after `wait-merged.sh`, to tell unresolved threads apart from a missing approval. Then **follow the merge policy in `dev/guidelines.md`** — tiered merge, pipeline verification on branch, main must always be green. Merge ONLY through `bash <skills-root>/address-pr/scripts/merge.sh <number> [--auto] [--match-head <sha>] [--force-claim=<holder>]` (the last only for a forced claim PR, §1.7: it is handed to the gate this script re-runs). A trusted-author or claim takeover PR (§1.4) merges with `merge.sh <number> --match-head <reviewed HEAD_SHA>`, never `--auto`: it re-runs the entry gate at that sha, and for a trusted author also needs at least one successful check. The head branch of a trusted-author PR is never deleted by us, and where the repo auto-deletes merged branches an unprotected one stops the merge (`NEEDS INPUT`); our own is deleted unless `keep-branch.sh` keeps it (default, protected, release-named or unreadable), and a kept head that the repo would auto-delete stops the merge with `NEEDS INPUT`. Never delete a kept head branch by hand or in clean-up. The script re-runs `pre-merge-check.sh` and `_support/gate-pr.sh` and exits `30` without calling `gh pr merge` when the gate fails (a non-zero gate is a hard stop: never chain a bare `gh pr merge` after the check with `;` or `||`; repos like ccxp-skills have no branch protection, so GitHub enforces nothing). Use `merge.sh <number> --auto` (runs `pr merge --auto --rebase --delete-branch` after the gate; `--delete-branch` only for an ordinary branch of ours) when a bot approval landed in step d (falling back to plain `merge.sh <number>` if `--auto` is refused); `--auto` returns before the merge happens, so run `bash <skills-root>/address-pr/scripts/wait-merged.sh <number>` (read-only poll, `WAIT_MERGED_TRIES` x `WAIT_MERGED_INTERVAL`, default 30 x 10s) and continue to step 4 and any branch cleanup only on exit `0` (`merged`); `12` closed unmerged, `4` state unreadable: stop and report, never assume merged. On `11` (still open) do **not** end the turn: run `wait-pr.sh <number>` and act on its exit per the §2.c table (`14` DIRTY means rebase, `13` failed check means fix, `15` missing approval means the step d gate or `NEEDS INPUT`, `10` means merge now). Or plain `merge.sh <number>` for the auto-merge tier, or notify for wait-for-approval tier.
 
 4. **Status=Done** (after merge succeeds; skip this step for `admitted: claim-takeover`, whose task was only just taken over):
 
