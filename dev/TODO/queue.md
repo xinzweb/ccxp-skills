@@ -6,6 +6,7 @@ Reordered by `/stage` (append to the end if missing) and `/top` (move to the
 front). It's a plain list — hand-editing the order is a fully valid way to
 reprioritize.
 
+- [T20261215-241086](T20261215-241086-verify-ask-rules-under-bypass-and-p-mode.md): Verify native ask rules under bypassPermissions and in an unattended -p run
 - [T20261215-624512](T20261215-624512-migrate-gh-git-wrapper-call-sites-to-bare-gh-git.md): Migrate gh.sh / git.sh call sites to bare `gh` / `git`, delete the forwarders and bash shims
 - [T20261212-134335](T20261212-134335-task-router-1-core-and-deprecation-helper.md): task router 1/7: router core, deprecation helper, new/migrate/track verbs
 - [T20261212-235218](T20261212-235218-per-session-isolation-1-resolver-and-slots.md): per-session isolation 1/7: resolver and slots
@@ -65,7 +66,6 @@ reprioritize.
 - [T20261211-240463](T20261211-240463-inbox-clean-date-windows.md): inbox-clean window walk emits calendar dates
 - [T20261211-503774](T20261211-503774-drop-legacy-needs-reader.md): drop the legacy needs: reader one release after the merge
 - [T20261211-203779](T20261211-203779-session-brief-hook-for-persona.md): Wire the session-brief SessionStart hook and shrink two persona sections
-- [T20261212-318412](T20261212-318412-authz-rules-generator-native-ask-deny.md): Authz list to native ask and deny rules (generator, owner applies)
 - [T20261212-277861](T20261212-277861-ipm-cut-advance.md): ipm: script step 5's cut handling (advance scheduled, pre-append to next stub)
 - [T20261212-157032](T20261212-157032-ipm-cron-eligibility-filter.md): ipm: script step 2's cron-mode eligibility filter
 - [T20261212-181194](T20261212-181194-ipm-weekly-skeleton.md): ipm: script step 5's ipm-weekly.md skeleton and scheduled stamping

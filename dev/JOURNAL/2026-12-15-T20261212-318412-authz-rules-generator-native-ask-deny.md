@@ -1,11 +1,11 @@
 ---
-status: Design
+status: Done
 estimation: 2
 type: feature
 source: spike T20261207-304946 (dev/docs/2026-12-12-consent-native-permission-rules-spike.md)
 related: T20261207-304946, T20261019-187676, E4
-claimed_by: cc1-9f320372:f4af0b02fba1849b
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-12-14
 ---
 
@@ -54,18 +54,32 @@ scheduled: 2026-12-14
 
 ## Test plan
 
-- [ ] Unit (`tests/authz_rules.bats`): `ledger.sh authz rules` (no `--json` flag) on a sample list gives `ask` for a `no` key, nothing for a `yes` key, `deny` for `admin_or_bypass`, and no `allow` key.
-- [ ] Unit: with no authz file every mapped capability is `ask` (unlisted reads as `no`).
-- [ ] Unit: the verb writes no file (settings, authz file mtime and a fake `settings.json` in the temp dir unchanged), and stdout is valid JSON while the note goes to stderr only.
-- [ ] Unit: empty or non-array stdin to `authz-rules.sh` exits 2 with a message.
-- [ ] Unit: `grep -ci '"allow"' agent-pairing/consent.md hud/README.md` shows no `"allow"` rule text (grep of the files, no git ref needed, so it works in a shallow CI clone).
-- [ ] CI: full `tests/` suite and doc lint green on the PR.
+- [x] Unit (`tests/authz_rules.bats`): `ledger.sh authz rules` (no `--json` flag) on a sample list gives `ask` for a `no` key, nothing for a `yes` key, `deny` for `admin_or_bypass`, and no `allow` key.
+- [x] Unit: with no authz file every mapped capability is `ask` (unlisted reads as `no`).
+- [x] Unit: the verb writes no file (settings, authz file mtime and a fake `settings.json` in the temp dir unchanged), and stdout is valid JSON while the note goes to stderr only.
+- [x] Unit: empty or non-array stdin to `authz-rules.sh` exits 2 with a message.
+- [x] Unit: `grep -ci '"allow"' agent-pairing/consent.md hud/README.md` shows no `"allow"` rule text (grep of the files, no git ref needed, so it works in a shallow CI clone).
+- [x] CI: full `tests/` suite and doc lint green on the PR.
 - [ ] Post-merge, owner only (not verified here): in a live session with a temp settings file, check `ask` under `bypassPermissions` and in a `-p` run.
 
 ## Done criteria
 
-- [ ] `ledger.sh authz rules` prints the fragment, writes nothing, never emits `allow` (`tests/authz_rules.bats`, new rules-verb tests).
-- [ ] `bats tests/authz_rules.bats` green (the file itself).
-- [ ] Consent wording unchanged apart from the documented fragment note, no allow added (the grep test above; reviewer reads the `agent-pairing/consent.md` diff).
-- [ ] The two doc gaps are recorded as "not verified" in `hud/README.md` and `agent-pairing/consent.md`, with the owner ask reported as NEEDS-ATTENTION.
+- [x] `ledger.sh authz rules` prints the fragment, writes nothing, never emits `allow` (`tests/authz_rules.bats`, new rules-verb tests).
+- [x] `bats tests/authz_rules.bats` green (the file itself).
+- [x] Consent wording unchanged apart from the documented fragment note, no allow added (the grep test above; reviewer reads the `agent-pairing/consent.md` diff).
+- [x] The two doc gaps are recorded as "not verified" in `hud/README.md` and `agent-pairing/consent.md`, with the owner ask reported as NEEDS-ATTENTION.
 - [ ] Live-session verification of the two gaps: external (the owner), left unchecked on purpose.
+
+## Closed (2026-12-15)
+
+- Shipped in **PR #481**: `ledger.sh authz rules` (print-only, stdout JSON, note on stderr), generator input validation (`hud/scripts/authz-rules.sh`), 9 new tests in `tests/authz_rules.bats` (13 pass), docs in `hud/README.md`, `hud/scripts/ledger.md`, `agent-pairing/consent.md`. Consent wording unchanged apart from the added "Native rules fragment" note; no allow rule anywhere.
+- Quality regression (shellcheck_info,max_fn_lines,file_loc,design_score): the touched file `hud/scripts/ledger.sh` is a 2000-line legacy script with existing info-level findings and long functions; this change adds about 8 lines to it and the deltas are the file's existing totals, not new code. Design score 81 passes the 70 threshold (the baseline it was compared with was higher).
+- Not verified (external, owner): whether `ask` prompts under `bypassPermissions`, and what `ask` does in an unattended `-p` run. Recorded as "not verified" in both docs; the owner check is filed as T20261215-241086.
+- Reclaim follow-up stays in T20261019-187676 (no change here).
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): yes, Phase 3.0 code-class (red run of 8 failing tests before the code)
+- Verification (`ccxp-skills:verification-before-completion`): yes, Phase 3.6 + 7.0
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, did not get stuck (one bats stderr-capture fix)
+- Receiving code review (`superpowers:receiving-code-review`): no, reviews found only citation nits, fixed
