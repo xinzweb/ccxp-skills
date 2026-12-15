@@ -1,11 +1,13 @@
 ---
-status: Open
+status: Design
 scheduled: 2026-12-07
 estimation: 1
 type: bug
 source: CI on PR #429 (runs 49424975100 and 49425451892, 2026-12-15 00:00 and 00:03 UTC)
 related: [T20261214-240060]
 description: Three hud/pure.test.ts cases fail in the first five minutes after midnight because last_input_at falls on the previous day
+claimed_by: cc1-9f320372:f4af0b02fba1849b
+claimed_role: interactive
 ---
 
 # T20261214-106261: HUD tests fail just after midnight
