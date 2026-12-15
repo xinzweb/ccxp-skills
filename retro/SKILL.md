@@ -117,40 +117,19 @@ Include a **Memory Review** section in the retro report (Phase 5) summarizing:
 
 ### Phase 1c: Sweep stale-by-event escalations
 
-- `.claude/state/drive-threads.json` accumulates entries that were never marked `resolved: true` even after the underlying work shipped. Common shape: a PR-approval thread (`T<id>-prN`) whose PR has since merged, or a thread whose task has moved into `dev/JOURNAL/`.
-- The retro is the right place to reconcile these — left alone, they bloat the "open escalations" list in every standup and obscure the genuinely-pending design decisions.
+- `.claude/state/drive-threads.json` accumulates entries never marked `resolved: true` even after the underlying work shipped (a `T<id>-pr<N>` approval thread whose PR merged, a thread whose task moved into `dev/JOURNAL/`). Left alone they bloat every standup's open-escalations list and hide the pending design decisions.
+- One call sweeps them (writes go through `threads.sh resolve`; never edit the JSON by hand):
 
-**Procedure** — for each entry in `.claude/state/drive-threads.json` where `resolved` is `false`:
+  ```bash
+  bash <skills-root>/retro/scripts/stale-escalations.sh
+  ```
 
-List the candidates with `bash <skills-root>/_threads/threads.sh list --unresolved` (TSV: key, resolved, type, sent_at, summary). Every write below goes through `threads.sh resolve` (exit 3 = absent or already resolved, 4 = malformed file, left untouched); never edit the JSON by hand.
-
-1. **Rule A (PR-suffix auto-resolution).** If the key matches the pattern `T\d+-\d+-pr(\d+)$`, extract the trailing PR number and run `bash <skills-root>/_gh/gh.sh pr view <N> --json state,mergedAt`. If the PR is `MERGED`, mark the entry:
-
-   ```bash
-   bash <skills-root>/_threads/threads.sh resolve "<key>" --at "<mergedAt>" \
-     --resolution "PR #<N> merged <mergedAt> — auto-resolved by retro Phase 1c (stale-by-event)"
-   ```
-
-2. **Rule B (task-closure auto-resolution).** If the key starts with `T<id>` (with or without a PR suffix) and a file matching `dev/JOURNAL/*T<id>-*.md` exists, the underlying task has been closed. Mark resolved:
-
-   ```bash
-   bash <skills-root>/_threads/threads.sh resolve "<key>" \
-     --resolution "Task closed in dev/JOURNAL/<filename> — auto-resolved by retro Phase 1c (stale-by-event)"
-   ```
-
-   (`resolved_at` defaults to now.)
-
-   If both Rule A and Rule B match, prefer Rule A's `resolved_at` (the merge timestamp is the truer "resolved when" signal).
-
-3. **Surface anything left.** For entries that match neither rule AND are older than 14 days (today − `sent_at` > 14d), collect them for the "Stale escalations" section in the retro report (Phase 5). Do not auto-resolve — these typically need explicit user action (a design pick, an external go/no-go, etc.).
-
-Each `resolve` call writes atomically; there is no separate write-back step.
-
-**Track counts for Phase 5 + Phase 6**:
-
-- `auto_resolved_a`: number of Rule A hits
-- `auto_resolved_b`: number of Rule B hits
-- `stale_surfaced`: number of stale-by-event entries surfaced for manual review
+- It walks `threads.sh list --unresolved` and applies, in order:
+  - **Rule A**: key `T<digits>-<digits>-pr<N>` and `gh pr view <N>` says MERGED: resolved at the PR's `mergedAt`.
+  - **Rule B**: a `dev/JOURNAL/*T<id>-*.md` exists (`<id>` = the key without its `-pr<N>`): resolved now. A wins when both match.
+  - **Surfaced**: neither rule and `sent_at` more than 14 days ago: reported, never auto-resolved (these need a design pick or a go/no-go from the owner).
+- Output is TSV, one line per event: `resolved-a<TAB>key<TAB>N<TAB>mergedAt`, `resolved-b<TAB>key<TAB>journal file`, `surfaced<TAB>key<TAB>age days<TAB>type<TAB>sent_at<TAB>summary`, then `counts<TAB>auto_resolved_a=..<TAB>auto_resolved_b=..<TAB>stale_surfaced=..`. Those three counters feed Phase 5 and 6.
+- A gh failure for one PR is a stderr warning (that entry falls through to Rule B and surfacing); exit 4 = malformed state file, left untouched.
 
 ### Phase 1d: Chore index review
 
