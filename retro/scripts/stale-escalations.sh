@@ -29,8 +29,10 @@ function stale-escalations() {
   local threads_file="" journal="dev/JOURNAL"
   while [ $# -gt 0 ]; do
     case "$1" in
-      --threads-file) threads_file="${2:?--threads-file needs a value}"; shift 2 ;;
-      --journal-dir) journal="${2:?--journal-dir needs a value}"; shift 2 ;;
+      --threads-file|--journal-dir)
+        [ $# -ge 2 ] || { echo "stale-escalations: $1 needs a value" >&2; return 2; }
+        if [ "$1" = "--threads-file" ]; then threads_file="$2"; else journal="$2"; fi
+        shift 2 ;;
       -h|--help) sed -n '2,/^set -/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//; /^set -/d'; return 0 ;;
       *) echo "stale-escalations: unknown argument: $1" >&2; return 2 ;;
     esac
