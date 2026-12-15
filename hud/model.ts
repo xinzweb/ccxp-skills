@@ -568,9 +568,7 @@ export function usageTone(used: number, resetsAt: number | null, nowMs: number, 
 /** One usage sample of a live window: the slot start (epoch seconds) and the percent used then. */
 export type RateSample = { t: number; u: number }
 
-/** The 5-hour usage strip: 20 cells of 15 minutes. */
-export const RATE_STRIP_CELLS = 20
-/** Length of one 5-hour log slot and one strip cell, seconds. */
+/** Length of one 5-hour log slot and one strip cell, seconds: 20 cells of 15 minutes. */
 export const RATE_SLOT_SEC = 900
 /** Length of one 7-day strip cell, seconds: 21 cells of 8 hours. */
 export const RATE_WEEK_CELL_SEC = 8 * 3600
