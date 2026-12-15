@@ -16,6 +16,14 @@ scheduled: 2026-09-28
 
 # T20261001-319589: retire MCP-based Slack access for ccxp automation — move to a bot-token Web API
 
+## TLDR
+
+- **Type**: bug (recurring, now architectural)
+- **Problem**: Slack MCP tools are absent in cron/headless ccxp ticks, so RCA thread replies and maintainer-reply checks never ran
+- **Solution**: bot-token Web API helper (`_slack/webapi.sh`, landed) plus a token-form fallback at every remaining MCP-only call site
+- **This slice (2026-12-15)**: the last MCP-only sites in this repo (`drive/SKILL.md` escalation send, `ccxp/SKILL.md` Phase 0.5 summaries and escalation line) and the `SLACK_BOT_TOKEN` inventory entry in `secrets-management.md`
+- **Left for the owner or another repo**: the Slack app token and Actions secret, `_slack-notify.yml` in `synxdb-build-pipeline`, the end-to-end run
+
 ## Problem
 
 - **Type**: bug (recurring, now architectural)
@@ -116,6 +124,41 @@ but it can all be written, reviewed, and merged dark (new code paths simply
 no-op / fall back when `SLACK_BOT_TOKEN` is unset), so the manual step
 doesn't block landing the implementation.
 
+## Solution
+
+- Land the helper and rewire call sites one section per PR (done: helper, 1.2.2a, 1.1#5b, 1.1a, `labrun-rca`, `slack-check-reply`).
+- This slice adds the token form where MCP is the only named transport left:
+  - `drive/SKILL.md` Slack Escalation Protocol: send with `_slack/webapi.sh post "$DRIVE_ESCALATION_CHANNEL_ID" <text>` when no MCP; `ts` is `.ts` of the JSON reply, fed to `threads.sh add --ts`.
+  - `ccxp/SKILL.md` Phase 0.5 items 3 and 4 (reclaim and claim-gap summaries), the 1.4 scope note and the inherited escalation line.
+  - `secrets-management.md`: a `SLACK_BOT_TOKEN` worked entry (scopes, rotation, channels the bot must stay in); `README.md` Prerequisites text is brought current.
+- Alternatives rejected:
+  - Keep MCP and fix the cron OAuth grant: a connector grant is per interactive session, so cron cannot hold one (the original 2026-08 theory, still the best fit for 4 consecutive skipped ticks).
+  - Use `search.messages`: user-token-only, a bot token cannot call it, hence `find-by-text` over `history`.
+  - One big rewrite PR: each call site is verifiable against the real API only after the manual step, so sections land separately.
+- Hard limits for unattended runs: no Slack API call, no token or secret handling; the code side is verified with grep-level tests and the existing fake-curl `_slack/webapi.bats`.
+
+## Test plan
+
+- [ ] Unit: `tests/slack_token_transport.bats` asserts each named SKILL.md site carries the `_slack/webapi.sh` form (red before the edit, green after).
+- [ ] Local: `bats _slack/webapi.bats tests/slack_token_transport.bats tests/labrun_rca.bats tests/slack_check_reply.bats` and the `skill-quality` / doc-lint scripts the CI runs.
+- [ ] CI: Markdown Lint, context-budget, identifier-scan, skill-quality, task-alias-scan green on the PR.
+- [ ] Post-merge, owner: end-to-end on a real alert after the manual step (Done criteria, last item).
+
+## Root cause
+
+- Slack MCP tools are an OAuth connector bound to an interactive session; the ccxp cron runs `-p`/`CCXP_CRON_MODE=1`, where the connector is not attached (verified: four consecutive skipped ticks quoted in Problem above).
+- Introduced by design, not by one commit: the skills named `slack_*` MCP tools as the only transport since the first ccxp standup; the token helper arrived in `bffff800` (2026-10) and `93f5ebf5` added the headless forms.
+
+## Repo file references
+
+| File | Lines | Purpose |
+|---|---|---|
+| `_slack/webapi.sh` | whole file | the token helper (post, history, thread-replies, find-by-text) |
+| `drive/SKILL.md` | Slack Escalation Protocol | escalation send, still MCP-only before this slice |
+| `ccxp/SKILL.md` | Phase 0.5, 1.4 scope note, closing notes | summaries and inherited escalation line |
+| `secrets-management.md` | new section | `SLACK_BOT_TOKEN` inventory entry |
+| `tests/slack_token_transport.bats` | new | guards the token form in the SKILL files |
+
 ## Done criteria
 
 - [x] A small Slack Web API helper (curl-based, no MCP) added to this repo:
@@ -127,7 +170,7 @@ doesn't block landing the implementation.
       user-token-only). 20 BATS tests (`_slack/webapi.bats`), shellcheck
       clean, wired into `tests.yml`'s bats glob (was missing it — the test
       file alone wouldn't have run in CI otherwise).
-- [ ] `ccxp/SKILL.md` rewritten to use the helper instead of
+- [ ] `ccxp/SKILL.md` rewritten to use the helper instead of (test `tests/slack_token_transport.bats`)
       `mcp__claude_ai_Slack__*` tools. **Scope turned out larger than this
       task's original estimate** — grepping `ccxp/SKILL.md` for MCP Slack
       calls found 7 distinct call sites, not just 1.2.2a:
@@ -161,6 +204,13 @@ doesn't block landing the implementation.
       path kept for interactive/persona sessions). Still MCP-only: Phase 0.5
       summaries and `/drive` escalation posts (1.4 already has the token
       read-back and webhook fallback).
+- [x] Third pass (2026-12-15, this slice): `/drive` escalation send, `ccxp` Phase 0.5
+      summaries, 1.4 scope note and the inherited escalation line name the
+      `_slack/webapi.sh` form; `secrets-management.md` gains the `SLACK_BOT_TOKEN`
+      entry; README prerequisites brought current (`tests/slack_token_transport.bats`).
+      Still MCP-only by design: none in this repo except where MCP is the
+      preferred path and the token form is the fallback; `/ipm` step 5b keeps
+      its existing no-MCP handling.
 - [x] `labrun-rca/SKILL.md` steps 2–5 rewritten the same way. (read + ack + reply have the token form).
 - [x] `slack-check-reply/SKILL.md`'s maintainer-reply search + standup-thread
       discovery (step 1a) rewritten the same way — note its `from:me` search
@@ -169,15 +219,20 @@ doesn't block landing the implementation.
       Standup") is the replacement, not a user filter. This skill already
       degrades gracefully today (explicit "skip if `SLACK_STANDUP_CHANNEL`
       unset" path) so it's lower urgency than 1.2.2a.
-- [ ] `synxdb-build-pipeline`'s `.github/workflows/_slack-notify.yml` posts
+- [ ] `synxdb-build-pipeline`'s `.github/workflows/_slack-notify.yml` (other repo, not this run) posts
       via `chat.postMessage` (bot token) instead of the bare webhook, with a
       fallback to the existing webhook if `SLACK_BOT_TOKEN` isn't configured
       (keeps the workflow safe to merge before the manual step completes).
-- [ ] `dev/SECRETS-ROTATION.md` (both repos, wherever it's duplicated) gets
+- [ ] `dev/SECRETS-ROTATION.md` (other repo) and `secrets-management.md` (this repo, this slice, test `tests/slack_token_transport.bats`) get
       a `SLACK_BOT_TOKEN` entry documenting scope, rotation procedure, and
       which channels the bot must stay joined to.
-- [ ] Once the manual step is done and the secret is live: verify end-to-end
+- [ ] Owner, after the manual step (post-merge `.github/workflows` run, nothing to test here): verify end-to-end
       on a real (or deliberately triggered) failure — alert posts, a
       subsequent ccxp tick finds it via history-scan, replies in-thread with
       the RCA, and `/slack-check-reply` can find/read a maintainer reply —
       before closing this task.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): yes, `tests/slack_token_transport.bats` first
+- Verification (`ccxp-skills:verification-before-completion`): yes, pre-pr

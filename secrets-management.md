@@ -51,3 +51,16 @@ secret:
    rotation procedure. This canonical doc is not the place for that row.
 6. **Wire monitoring** — if the repo has a health-check workflow, add a probe; if the
    secret is Auto-tier, extend the rotation workflow's matrix.
+
+## Worked entry: `SLACK_BOT_TOKEN` (Slack Web API bot token)
+
+Example of the "document locally" row (step 5 above) for a Semi-auto secret. A repo that
+uses `_slack/webapi.sh` adds this to its own inventory doc (for example `dev/SECRETS-ROTATION.md`).
+
+- **What it is**: the Bot User OAuth Token (`xoxb-...`) of the Slack App that already owns the incoming webhooks; it lets cron sessions find, read and reply in a thread, which a webhook cannot do.
+- **Tier**: Semi-auto. A human mints it in the Slack App admin UI; there is no programmatic mint path.
+- **Scopes**: `chat:write`, `channels:history`, `channels:read`; add `groups:history` and `groups:read` for any private channel. Adding a scope needs a reinstall of the app, which issues a new token.
+- **Channels**: the bot must stay joined to every channel it posts to or reads (invite it with `/invite @<bot name>`, or grant `channels:join`). A removed bot makes `history` return an error, which `find-by-text` reports as `[]`.
+- **Where it lives**: source of truth in the secrets vault first, then the runtime stores: the profile or repo `.env` (cron reads), and a GitHub Actions secret named `SLACK_BOT_TOKEN` for any workflow that posts through `chat.postMessage`.
+- **Rotation**: on suspected exposure or when the app's scopes change. Reinstall the app, copy the new token, update the vault, the `.env` and the Actions secret in that order, then run `bash _slack/webapi.sh history <channel_id> "" "" 1` for one channel as the check.
+- **Cadence**: no scheduled rotation (same as webhooks); the token does not expire unless token rotation is enabled on the app.

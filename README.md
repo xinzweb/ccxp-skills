@@ -67,10 +67,10 @@ shares:
     The webhook fallback (`slack-fallback.sh`) still routes through
     `SLACK_WEBHOOK_URL_DEV`, which is bound to its own channel.
   - `SLACK_BOT_TOKEN` / `SLACK_AUTOMATION_ALERTS_CHANNEL_ID` — bot-token
-    Slack Web API access (`_slack/webapi.sh`, no MCP), currently used by
-    `ccxp`'s 1.2.2a RCA-in-thread reply (`labrun-rca`/`slack-check-reply`
-    still call MCP Slack tools as of this writing — same underlying need,
-    rewrite pending as a follow-up on T20261001-319589); `_CHANNEL_ID` is
+    Slack Web API access (`_slack/webapi.sh`, no MCP), used in cron and
+    headless sessions by `ccxp` (1.1, 1.2.2a, 1.4 read-back, Phase 0.5
+    summaries), `labrun-rca`, `slack-check-reply` and `/drive`'s escalation
+    send (MCP stays the path when its tools are present; T20261001-319589); `_CHANNEL_ID` is
     the raw channel ID (e.g. `C0ALGAPRCA3`), not a
     name — a bot token can't resolve names the way the retired MCP search
     could. Unset degrades to a one-line skip note (see `ccxp/SKILL.md`
