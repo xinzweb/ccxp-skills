@@ -88,7 +88,7 @@ scheduled: 2026-12-07
 - [x] Account detection uses `gh auth status --json hosts`, no text parsing - `_gh/go/accounts.go:36-52` + `TestParseAccounts` in `_gh/go/gh_test.go`.
 - [x] Wrappers unchanged by default, opt-in switch works - `tests/gh-go.bats` shim tests (tests 1-5).
 - [x] Build step documented - `_gh/go/build.sh` header, `_gh/go/main.go:1-12`.
-- [ ] Stage 2: install.sh + argv[0] mode + forwarders + shim removal - `_gh/go/install.sh`, `tests/gh-go.bats` (stage 2 impl PR).
+- [x] Stage 2: install.sh + argv[0] mode + forwarders - `_gh/go/install.sh`, `_gh/go/main.go:40-60`, `_gh/go/implicit.go`, `tests/gh-go.bats` (install.sh, forwarder and implicit-mode tests). The machine step (replace the `~/workspace/.bin` shims with links) is owner-run, outside the PRs, see Stage 2 impl notes.
 - [ ] Call sites migrated to bare `gh`/`git`, forwarders deleted - follow-up task (filed at stage 2 close).
 - [x] fake-broken-awk / locale regression tests noted as moot for the Go path `tests/gh-go.bats` header comment + test 12.
 
@@ -131,6 +131,17 @@ scheduled: 2026-12-07
 - **Tests**: `tests/gh.bats`/`git.bats` internals tests (sourcing removed bash functions) are replaced by forwarder tests; `tests/gh-go.bats` and `tests/git.bats` set their own `PATH=/opt/homebrew/bin:/usr/bin:...` so no user shim can hang them (the hang was a shim recursing into the fake git); Go tests cover routing parity (`""`, `-R x pr list`, `auth`, non-github origin), argv[0] mode, real-binary lookup incl. symlink-first-on-PATH and a dangling symlink, the sentinel, and the fall-through.
 - **Machine change (maintainer-authorized, not in the PRs)**: after the install is verified, trash the two bash shims in `~/workspace/.bin` (copies kept for restore) and link `gh`/`git` there to `ccxp-gh`.
 - **Alternatives rejected**: `~/.local/bin` links only (does not shadow real gh/git - appended last); editing PATH in `~/.zprofile` (outside authorization, affects every shell); keeping bash as fallback (maintainer: no bash in between).
+
+## Stage 2 impl notes (2026-12-15)
+
+- **Parity with the bash wrapper changes that landed after the design** (verified by reading `origin/main` `_gh/gh.sh`, `_gh/git.sh`, `_gh/shims/*.tmpl`; ported before the bash logic was removed):
+  - `-R` / `--repo` / `--repo=` / `-Rslug` / `GH_REPO` target slug, so the account follows the targeted repo, also outside a repo (T20261211-106051) - `_gh/go/slug.go` `targetSlug`, `TestTargetSlug`, `tests/gh-go.bats` "go gh: -R ...".
+  - git global options `-C`, `-c`, `--git-dir`, `--work-tree` select the repo for the origin lookup and the credential wiring (T20261211-329948) - `parseGlobalOpts`, `tests/gh-go.bats` "go git: -C dir ...".
+  - alias-host origins (`git@github-<alias>:o/r`) run plain git: no token, no remote rewrite, no config writes - `runGit`, `tests/gh-go.bats` "go git: alias-host ...".
+  - implicit routing: mixed-case `github.com`, `github-*`, `github.com-*` and `GIT_SHIM_ALIAS_HOSTS` globs count as GitHub (`isGitHubOrigin`, `TestOriginHostAndRouting`); git's subcommand is found after the global options.
+- **Left in place on purpose**: `_gh/shims/` and `tests/gh_shims.bats` stay until the owner has switched the machine to the `ccxp-gh` links; removing them belongs to the follow-up that migrates the call sites.
+- **Not done here (machine state, owner-run)**: `bash _gh/go/install.sh --link-dir ~/workspace/.bin` after trashing the two shim files there. `~/workspace/.bin`, `~/.local/bin` and the plugin cache were not touched by this work.
+- **Effect to know before the next plugin release**: a machine without `~/.local/bin/ccxp-gh` gets plain `gh`/`git` from the forwarders (no account switching); install the binary first.
 
 ## Closed
 
