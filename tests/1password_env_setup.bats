@@ -621,6 +621,63 @@ EOF
   _no_temp_files
 }
 
+# Run refresh-env and send it TERM from inside, right before the first command
+# that starts with $1. It runs in its own process group, with a bystander (the
+# wrapper) and a background job of the caller: a `kill 0` cannot reach bats.
+_term_before() {
+  local d="$BATS_TEST_TMPDIR/term"
+  mkdir -p "$d"
+  printf '#!/usr/bin/env bash\nexec sleep 30\n' >"$STUB_BIN/op"; chmod +x "$STUB_BIN/op"
+  cat >"$d/inner.sh" <<'INNER'
+set -T
+source "$1"
+d=$3 at=$4
+sleep 30 >/dev/null 2>&1 3>&- &
+echo $! >"$d/own"
+trap 'case "$BASH_COMMAND" in "$at"*) trap - DEBUG; : >"$d/hit"; kill -TERM "$$" ;; esac' DEBUG
+refresh-env "$2"
+INNER
+  cat >"$d/wrapper.sh" <<'WRAPPER'
+kill -0 -- -$$ || exit 9   # not a group leader: stop before anything is signalled
+echo $$ >"$3/pgid"
+trap ': >"$d/signalled"' TERM
+d=$3
+bash "$d/inner.sh" "$@"
+echo "rc=$?"
+WRAPPER
+  run env PATH="$STUB_BIN" REFRESH_ENV_OP_TIMEOUT=30 \
+    perl -e 'setpgrp(0,0); exec @ARGV' bash "$d/wrapper.sh" "$REFRESH" "$REPO" "$d" "$1"
+}
+
+# After _term_before: only refresh-env and its own op ended.
+_assert_only_refresh_stopped() {
+  local d="$BATS_TEST_TMPDIR/term" own pgid i
+  own="$(cat "$d/own")"; pgid="$(cat "$d/pgid")"
+  [ -e "$d/hit" ]                       # the TERM was sent where intended
+  [[ "$output" == *"rc=75"* ]]
+  [ ! -e "$d/signalled" ]               # the bystander got nothing
+  kill -0 "$own"                        # nor did the caller's own job
+  kill "$own"
+  [ ! -d "$REPO/.env.refresh.lock" ]
+  _no_temp_files
+  # op is gone too: the group empties
+  for i in $(seq 1 100); do kill -0 -- -"$pgid" 2>/dev/null || return 0; sleep 0.1; done
+  kill -KILL -- -"$pgid"
+  return 1
+}
+
+@test "refresh-env TERM before op is forked stops only refresh-env" {
+  _re_setup
+  _term_before 're-run-op "'
+  _assert_only_refresh_stopped
+}
+
+@test "refresh-env TERM before op's PID is recorded still stops that op, and nothing else" {
+  _re_setup
+  _term_before '_RE_PID=$pid'
+  _assert_only_refresh_stopped
+}
+
 @test "refresh-env success leaves no .env.tmp.* or .env.err.* behind" {
   _re_setup
   _stub_op
