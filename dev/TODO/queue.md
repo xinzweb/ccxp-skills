@@ -35,3 +35,8 @@ reprioritize.
 - [T20261211-503774](T20261211-503774-drop-legacy-needs-reader.md): drop the legacy needs: reader one release after the merge
 - [T20261211-203779](T20261211-203779-session-brief-hook-for-persona.md): Wire the session-brief SessionStart hook and shrink two persona sections
 - [T20261212-112084](T20261212-112084-subagent-model-by-complexity.md): Subagents choose their model by job complexity
+- [T20261215-363036](T20261215-363036-claim-liveness-shorter-window-and-host-session-id.md): Claim liveness: shorter stale window, hostname and session suffix in claimed_by
+- [T20261215-137322](T20261215-137322-address-pr-force-claim-option.md): `/address-pr <n> --force-claim`
+- [T20261215-266416](T20261215-266416-bus-delivered-receipts.md): Bus delivered-receipts
+- [T20261215-202390](T20261215-202390-hud-day-and-week-cell-density.md): HUD DAY and WEEK cell density
+- [T20261215-410663](T20261215-410663-bus-request-lifecycle-design.md): Bus request lifecycle (design only)
