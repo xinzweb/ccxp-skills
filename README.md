@@ -73,7 +73,7 @@ shares:
     send (MCP stays the path when its tools are present; T20261001-319589); `_CHANNEL_ID` is
     the raw channel ID (e.g. `C0ALGAPRCA3`), not a
     name — a bot token can't resolve names the way the retired MCP search
-    could. Unset degrades to a one-line skip note (see `ccxp/SKILL.md`
+    could. Unset degrades to a one-line skip note in `ccxp` (`/drive` records the escalation in the task file instead; see `ccxp/SKILL.md`
     1.2.2a, `_slack/README.md`). See T20261001-319589.
   - `PROJECT_OWNER` / `PROJECT_NUMBER` — the org login + Project V2 number
     that `_session/_lib.sh` mirrors task status onto. Unset means the

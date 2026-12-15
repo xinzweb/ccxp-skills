@@ -21,7 +21,7 @@ scheduled: 2026-09-28
 - **Type**: bug (recurring, now architectural)
 - **Problem**: Slack MCP tools are absent in cron/headless ccxp ticks, so RCA thread replies and maintainer-reply checks never ran
 - **Solution**: bot-token Web API helper (`_slack/webapi.sh`, landed) plus a token-form fallback at every remaining MCP-only call site
-- **This slice (2026-12-15)**: the last MCP-only sites in this repo (`drive/SKILL.md` escalation send, `ccxp/SKILL.md` Phase 0.5 summaries and escalation line) and the `SLACK_BOT_TOKEN` inventory entry in `secrets-management.md`
+- **This slice (2026-12-15)**: the last MCP-only sites on the drive/ccxp path (`drive/SKILL.md` escalation send, `ccxp/SKILL.md` Phase 0.5 summaries and escalation line; `rca/SKILL.md` step 5 and `email-triage/SKILL.md` also still post through MCP, a possible follow-up) and the `SLACK_BOT_TOKEN` inventory entry in `secrets-management.md`
 - **Left for the owner or another repo**: the Slack app token and Actions secret, `_slack-notify.yml` in `synxdb-build-pipeline`, the end-to-end run
 
 ## Problem
@@ -208,9 +208,8 @@ doesn't block landing the implementation.
       summaries, 1.4 scope note and the inherited escalation line name the
       `_slack/webapi.sh` form; `secrets-management.md` gains the `SLACK_BOT_TOKEN`
       entry; README prerequisites brought current (`tests/slack_token_transport.bats`).
-      Still MCP-only by design: none in this repo except where MCP is the
-      preferred path and the token form is the fallback; `/ipm` step 5b keeps
-      its existing no-MCP handling.
+      Still MCP-only: `rca/SKILL.md` step 5 and `email-triage/SKILL.md`
+      (out of this slice); `/ipm` step 5b keeps its existing no-MCP handling.
 - [x] `labrun-rca/SKILL.md` steps 2–5 rewritten the same way. (read + ack + reply have the token form).
 - [x] `slack-check-reply/SKILL.md`'s maintainer-reply search + standup-thread
       discovery (step 1a) rewritten the same way — note its `from:me` search
