@@ -40,7 +40,7 @@ scheduled: 2026-12-14
 - `hud/model.ts`: add `RATE_CELL_SEC = 3600` (DAY cell); keep `RATE_SLOT_SEC = 900` as the log slot only; `RATE_WEEK_CELL_SEC = 86400`. `usageStrip` takes the cell length from the window (5 cells for DAY, 7 for WEEK); `STRIP_COLUMNS` follows (7). The cell rule stays "last sample wins": within one window usage only grows, so the last sample of an hour or day is also its maximum.
 - Staleness: a past cell shows the last logged sample of its span, which can lag the cell end by up to one log slot (15 minutes DAY, 1 hour WEEK); accepted, the current cell is drawn from the live reading.
 - Logging stays at 15 minutes (DAY) and 1 hour (WEEK): finer samples keep the last-in-cell value close to the end of the cell and cost nothing; existing logs are read as before, so no history is lost and no migration is needed.
-- Docs, all to say 5 hourly and 7 daily cells: `hud/README.md` (examples 291-302, layout and strip lines 305-306, 323, log section 330-345 with a note that one cell now covers several log slots, 368-369), `hud/HELP.md` (examples 126-137, strip line 140), and the doc comments in `hud/model.ts:573-584`.
+- Docs, all to say 5 hourly and 7 daily cells: `hud/README.md` (examples 291-302, layout and strip lines 305-306, 323, log section 342-346 with a note that one cell now covers several log slots, 368-369), `hud/HELP.md` (examples 126-137, strip line 140), and the doc comments in `hud/model.ts:573-584` and `:628`.
 - Alternatives rejected:
   - Max per cell: equal to last within one window (usage only grows), but a sample of an older, higher window pulled into cell 0 by the straddling-slot rule (`hud/model.ts:599`) would beat the newer window's lower samples; last wins lets the newer one overwrite it and is the existing rule.
   - Sampling the logs at 1 hour and 1 day: coarser logs, the end of a cell would be up to a day stale, and it needs a log migration; rejected.
@@ -49,7 +49,8 @@ scheduled: 2026-12-14
 ## Test plan
 
 - [ ] Unit (`hud/pure.test.ts`): `usageStrip` for DAY gives 5 cells (glyph boundaries, gaps, window edges, straddling slot, later sample wins), for WEEK 7 cells.
-- [ ] Unit: rewrite the strip tests that pin 15-minute or 8-hour spacing in `hud/pure.test.ts`: the fixtures `usageSnap`, `lv`, `weekSnap` (1066-1088), the `{20,21}` regexes (1103, 1158), the pinned strip strings (1114-1137, 1178, 1199-1200, 1235-1236) and the cases whose meaning changes at 1-hour cells (1030, 1043, 1260).
+- [ ] Unit: rewrite the strip tests that pin 15-minute or 8-hour spacing in `hud/pure.test.ts`: the DAY cases (1022-1045: 20-character strings at 1027-1029, 1035, 1037, spacing at 1030), the fixtures `usageSnap`, `lv`, `weekSnap` (1066-1088), the `{20,21}` regexes (1103, 1158), the pinned strip strings (1114-1137, 1178, 1199-1200, 1235-1236) and the week test (1249-1259: title, strings 1254-1255, the `28800 * i` helper).
+- [ ] Unit: the same for `hud/hooks.test.tsx` (333-411): 20 and 21 character strings, the `{20}` regexes, the `900 * i` and `28800 * i` fixtures.
 - [ ] Unit: band and details lines keep their column alignment, and the width-form narrowing test (1172-1190, derived from the widest form) passes with the 7-column strip.
 - [ ] Local: `bats tests/hud_rate_cache.bats tests/hud_rate_history.bats` still pass unchanged (the cache is untouched), and the HUD vitest/bun suite passes.
 - [ ] CI: all required checks green on the PR.
@@ -69,7 +70,8 @@ scheduled: 2026-12-14
 | File | Lines | Purpose |
 |---|---|---|
 | `hud/model.ts` | `570-657` | strip constants, `usageStrip`, `STRIP_COLUMNS`, `usageLine` |
-| `hud/pure.test.ts` | `1022-1045`, `1066-1260` | strip tests, fixtures and pinned strings for DAY and WEEK |
-| `hud/README.md` | `291-345`, `368-369` | strip examples, layout and log description |
+| `hud/pure.test.ts` | `1022-1045`, `1066-1259` | strip tests, fixtures and pinned strings for DAY and WEEK |
+| `hud/hooks.test.tsx` | `333-411` | strip and band width tests with pinned strips |
+| `hud/README.md` | `291-346`, `368-369` | strip examples, layout and log description |
 | `hud/HELP.md` | `126-140` | strip examples and help line |
 | `hud/scripts/hud-rate-cache.sh` | `1-30` | log writer, header comment only if at all |
