@@ -67,6 +67,19 @@ re-drift-keys() {
   return 0
 }
 
+# Stop this refresh's op and nothing else; never `kill 0`, which signals the
+# whole process group. A signal can land after op is forked and before _RE_PID is
+# recorded: $! already names it then. _RE_BANG is $! from before the refresh, so
+# a sourcing caller's own job is left alone. (bash 3.2 fails on an unset $!.)
+re-stop-op() {
+  local pid="${_RE_PID:-}" bang
+  if [ -z "$pid" ]; then
+    bang="$(set +u; echo "$!")"
+    [ "$bang" = "${_RE_BANG:-}" ] || pid="$bang"
+  fi
+  [ -z "$pid" ] || kill "$pid" 2>/dev/null || true
+}
+
 # Run `op inject` with a bounded wait. Returns 124 on timeout.
 re-run-op() {
   local tpl="$1" out="$2" errf="$3" tmo="${REFRESH_ENV_OP_TIMEOUT:-60}"
@@ -203,8 +216,8 @@ refresh-env() {
   re-lock "$dir" || { echo "refresh-env: another refresh holds $dir/.env.refresh.lock; try again shortly" >&2; return 75; }
   # Killed mid-refresh (Ctrl-C, direnv abort, SIGTERM): drop temp files holding
   # resolved secrets, the lock, and the orphaned op.
-  _RE_PID=""
-  trap 'kill "${_RE_PID:-0}" 2>/dev/null; re-cleanup; re-unlock "'"$dir"'"; exit 75' INT TERM HUP
+  _RE_PID=""; _RE_BANG="$(set +u; echo "$!")"
+  trap 're-stop-op; re-cleanup; re-unlock "'"$dir"'"; exit 75' INT TERM HUP
   # Another caller may have refreshed while we waited for the lock.
   reason="$(re-stale-reason "$dir")" || reason="error"
   if [ "$mode" != "force" ] && [ -z "$reason" ]; then
