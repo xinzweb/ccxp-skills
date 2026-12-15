@@ -1,11 +1,13 @@
 ---
-status: Open
+status: Design
 scheduled: 2026-12-14
 estimation: 1
 type: bug
 source: T20261214-837433 (review of PR 449, defects that predate it)
 related: [T20261214-837433, T20261107-939110]
 description: refresh-env can hang past its op timeout, and a sourced run loses the caller's traps
+claimed_by: cc1-9f320372:f4af0b02fba1849b
+claimed_role: interactive
 ---
 
 # T20261214-246580: refresh-env timeout can hang, and a sourced run takes the caller's traps
