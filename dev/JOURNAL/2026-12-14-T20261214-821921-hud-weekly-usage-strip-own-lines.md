@@ -1,11 +1,11 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: Owner chat 2026-12-14 (job 1134)
 related: T20261214-795038, T20261124-140678
 description: HUD - weekly usage strip like the 5-hour one, usage on its own band lines, no "history since" note
-claimed_by: cc1-9f320372:dee994be9e1703e4
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-12-14
 ---
 
@@ -83,18 +83,18 @@ WEEK ▁▁▁▂▂▂▃▃▃▃▃·········· │ ████┃�
 
 ## Test plan
 
-- [ ] `hud/pure.test.ts`: weekly strip cells (unaligned `resets_at`, gaps, current cell), exact strings for both lines at 0%, 30% and 100% used with and without `NO_COLOR` asserting matching column positions of the strip start, `│`, bar, percent and `reset`, the `DAY` and `WEEK` labels, each narrowing step, one-window and no-reset cases, no `▲`, no history note.
-- [ ] `hud/pure.test.ts`: section order, divider (width, dim, hidden with nothing below), trend placement, trend alone, narrow wrap.
-- [ ] `hud/hooks.test.tsx`: the mod reads both histories and draws both lines in the band and in `/hud details`.
-- [ ] `tests/hud_rate_history.bats`: weekly samples (hourly slot, 8-day retention, cap, new window), `history-week`, old 5-hour lines, `rate-limits.json` unchanged.
+- [x] `hud/pure.test.ts`: weekly strip cells (unaligned `resets_at`, gaps, current cell), exact strings for both lines at 0%, 30% and 100% used with and without `NO_COLOR` asserting matching column positions of the strip start, `│`, bar, percent and `reset`, the `DAY` and `WEEK` labels, each narrowing step, one-window and no-reset cases, no `▲`, no history note.
+- [x] `hud/pure.test.ts`: section order, divider (width, dim, hidden with nothing below), trend placement, trend alone, narrow wrap.
+- [x] `hud/hooks.test.tsx`: the mod reads both histories and draws both lines in the band and in `/hud details`.
+- [x] `tests/hud_rate_history.bats`: weekly samples (hourly slot, 8-day retention, cap, new window), `history-week`, old 5-hour lines, `rate-limits.json` unchanged.
 
 ## Done criteria
 
-- [ ] No `history since` or `no history yet` usage note in `hud/`, `types/`, README or HELP (`hud/pure.test.ts` asserts it for details).
-- [ ] With `rate` on, the band shows the `DAY` and `WEEK` lines with strip, `│`, bar, percent and `reset` in the same columns at every width form; `/hud details` shows the same.
-- [ ] `rate-history-week.jsonl` covers more than 7 days within its size cap.
-- [ ] README and HELP describe both lines with 0%, 30% and 100% examples.
-- [ ] `/hud details` follows the section order above, with the divider and the trends at the line ends (`hud/pure.test.ts`).
+- [x] No `history since` or `no history yet` usage note in `hud/`, `types/`, README or HELP (`hud/pure.test.ts` asserts it for details).
+- [x] With `rate` on, the band shows the `DAY` and `WEEK` lines with strip, `│`, bar, percent and `reset` in the same columns at every width form; `/hud details` shows the same.
+- [x] `rate-history-week.jsonl` covers more than 7 days within its size cap.
+- [x] README and HELP describe both lines with 0%, 30% and 100% examples.
+- [x] `/hud details` follows the section order above, with the divider and the trends at the line ends (`hud/pure.test.ts`).
 
 ## Repo file references
 
@@ -105,3 +105,18 @@ WEEK ▁▁▁▂▂▂▃▃▃▃▃·········· │ ████┃�
 | `hud/scripts/hud-rate-cache.sh` | weekly log and `history-week` |
 | `hud/README.md`, `hud/HELP.md` | docs |
 | `types/index.d.ts` | `rate7History` |
+
+## Closed (2026-12-14)
+
+- Shipped in the implementation PR for this task (after the queue and claim PR #438).
+- Met: every done criterion above (`claude plugin test .`, `tests/hud_*.bats`).
+- One `hud_issues.bats` case fails only when the caller's shell exports `GH_CONFIG_DIR`; it passes with it unset and is not touched here.
+- Not verified: a look at the live band after the plugin update (no release or install is part of this task).
+- Quality regression (max_fn_lines,file_loc,design_score): the touched set holds the two large HUD files (`hud/model.ts`, `hud/pure.test.ts`); the design score compares against a docs-light neighbour. No new long function was added beyond the existing details builder.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): yes in practice (tests written and run red first); the skill file was not loaded
+- Verification (`ccxp-skills:verification-before-completion`): evidence gathered directly (test runs above); the skill file was not loaded
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): no; review findings handled in the PR
