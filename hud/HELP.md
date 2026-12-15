@@ -58,7 +58,7 @@ Context LEFT in this session, as a percent and a bar: `ctx 64% ▓▓▓▓▓�
 
 ## jobs | ready, working
 
-Background jobs from the job ledger: green `READY` = no job is running, yellow `WORKING (N)` = N jobs running now. Source: the ledger file `hud/scripts/ledger.sh` writes (`ccxp-ledger.json` in the profile dir), not the engine's agent list. No ledger, no cell. `/hud details` adds `parked N`, thread counts (`threads 2 waiting · 5 open · 1 parked`, only when the ledger has threads) and the finished-tasks cell: `last 24h: 8 tasks finished ▲ / 28d average 9.3/day` (tasks finished in the last 24 hours and the average per day over the last 28 days, `9d average` for a younger journal, counted from the repo's `dev/JOURNAL` on `origin/<default>`; green `▲` above the average, red `▼` below). Switch: `jobs`.
+Background jobs from the job ledger: green `READY` = no job is running, yellow `WORKING (N)` = N jobs running now. Source: the ledger file `hud/scripts/ledger.sh` writes (`ccxp-ledger.json` in the profile dir), not the engine's agent list. No ledger, no cell. `/hud details` adds `parked N`, thread counts (`threads 2 waiting · 5 open · 1 parked`, only when the ledger has threads) and the finished-tasks cell: `last 24h: 12 tasks finished ▲ / 28d average 9.3/day` (tasks finished in the last 24 hours and the average per day over the last 28 days, `9d average` for a younger journal, counted from the repo's `dev/JOURNAL` on `origin/<default>`; green `▲` above the average, red `▼` below). Switch: `jobs`.
 
 ## queue
 

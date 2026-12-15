@@ -180,7 +180,7 @@ Legacy mode only (flag `.isolation` absent). With isolation on none of this appl
 ## Start log and stats (the log is written, `stats` reads the journal)
 
 - `start` of a NEW job appends `<epoch><TAB><n>` to `ccxp-ledger-starts.log` (same directory and base name as the ledger, `-starts.log`; mode 600; no titles). A one-time `#seed<TAB><first-job estimate><TAB><log began>` line comes first when the ledger already counted jobs.
-- `ledger.sh stats [--json] [--repo <dir>]` (read-only) no longer reads the start log (T20261215-384299): it delegates to `journal-stats.sh`, which counts the tasks finished in the last 24 h and the rolling 28-day average per day from the repo's `dev/JOURNAL` on `origin/<default>` (archive included, digests and notes not). The HUD jobs line shows it as `last 24h: 8 tasks finished ▲ / 28d average 9.3/day`. `LEDGER_NOW` overrides the clock in tests.
+- `ledger.sh stats [--json] [--repo <dir>]` (read-only) no longer reads the start log (T20261215-384299): it delegates to `journal-stats.sh`, which counts the tasks finished in the last 24 h and the rolling 28-day average per day from the repo's `dev/JOURNAL` on `origin/<default>` (archive included, digests and notes not). The HUD jobs line shows it as `last 24h: 12 tasks finished ▲ / 28d average 9.3/day`. `LEDGER_NOW` overrides the clock in tests.
 
 ## Markdown view
 
