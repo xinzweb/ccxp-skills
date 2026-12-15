@@ -36,7 +36,7 @@ scheduled: 2026-12-14
 - **Already there** (verified):
   - the claimant cache `<profile>/ccxp/claimants.tsv` maps each id this profile computed to its clone path (`_session/claimant-cache.sh:6-14`); `whois` already prints `path=missing` (`:85`) but the doc says it never feeds `reclaimable` (`_session/README.md:118`);
   - `claimed_by` already holds an encoded host: `cc1-<machine-id>`, 8 random hex cached in `<profile>/state` (`_session/claimant-id.sh:91-96`). The hostname itself is never published (public repo, `T20260911-698434`), so "encoded hostname" is satisfied: same host is `machine-id == mine`;
-  - the Claude Code runtime keeps one record per live session in `<profile>/sessions/<pid>.json` with `pid`, `sessionId`, `cwd`, `procStart` (verified on this box: keys read, values not printed; undocumented, so assumed stable);
+  - the plugin keeps its own per-session registry, `<profile>/ccxp-sessions/<session-id>.json` (`_session/session.sh:1-70`): pid, `pid_start` (a pid-reuse guard), `cwd`, `aliases` (the ids a `/clear` rotated through) and a `live` flag from `session.sh list --all --json`. A SessionStart hook registers every session (`hooks/hooks.json:51`), and a dead record is kept 7 days (`session.sh sweep`);
   - the claim-takeover verifier allows only named claim keys (`address-pr/scripts/claim-takeover.sh:71`).
 - **Overlap with `T20261019-187676`** (claimed by another session, not edited here): it keeps the id unchanged and designs a host-local clone lock (pid, boot id) feeding `_tc_reclaim_decide` as a new 7th argument. This task adds no lock. It defines the same argument as `host_state` (`gone|dead|alive|unknown`); the lock's `stale:dead`, `stale:rebooted` and `stale:incomplete` map to `dead` when it lands. Whichever lands second adapts; nothing here blocks it.
 
@@ -48,7 +48,7 @@ scheduled: 2026-12-14
   - `TASK_CLAIM_DEAD_HOURS`, default 1, replaces the window once the claim's session is known dead; a missing clone replaces it with 0.
   - `TASK_CLAIM_ALIVE_HOURS`, default 48, applies while the holder's session is verified alive: a live holder (idle overnight, working on an unpushed branch) keeps today's 2 days. This is the safety valve the independent review asked for; a stuck record (pid reused) still ages out.
 - **S2, the taker's own PRs are not activity**: `_tc_pick_pr_field` takes a list of head branches to skip. `_tc_own_heads <id>` gives the claim branch `t<id>-claim` (claim bookkeeping, never work) and the branch checked out in the calling worktree. Used by the activity signal, the live-run signal and the `--exclude-pr` path; `--exclude-pr` stays.
-  - The remote path (`_tc_reclaim_remote_facts`, the one `claim-takeover.sh` runs) gets the same: the own-heads skip, the hours window for its `since` bound, `claimed_session` read from the default branch, and `host_state` from the probe.
+  - The remote path (`_tc_reclaim_remote_facts`, the one `claim-takeover.sh` runs) gets the same: the own-heads skip, `claimed_session` read from the default branch, and `host_state` from the probe. Its `since` bound for commits is the largest window (the alive one), so a commit that only an alive holder's longer window needs is not hidden.
 - **S3, `claimed_session`**: a frontmatter line beside `claimed_by`, the last 8 characters of `CLAUDE_CODE_SESSION_ID`.
   - Written by `acquire` (and a forced takeover), cleared by `release`, `release-others` and the clear-on-close paths. An unset session id writes nothing and clears a stale value.
   - The `mine` branch of `acquire` refreshes it too (a resumed or restarted session in the same clone has a new id), so the suffix follows the live holder.
@@ -57,13 +57,12 @@ scheduled: 2026-12-14
 - **S4, `_tc_host_state <claimed_by> <claimed_session>`** (impure; the decision stays pure):
   - not a current-shape id, or a machine id that is not this profile's: `unknown`;
   - no cache row for the id: `unknown`; a row whose clone path is missing and whose parent directory exists and is not empty (an unmounted volume leaves an empty mount point): `gone` (case 1). The id hashes the clone path, so a moved clone has a new identity and its old claim is orphaned by construction;
-  - session suffix empty or the registry unreadable: `unknown`;
-  - a registry record whose `sessionId` ends with the suffix and whose pid is alive, or any live record whose `cwd` is inside the cached clone path (a session whose id rotated, for example after `/clear`): `alive`; none of them: `dead` (case 2);
-  - the registry is trusted only when it holds a record for the calling session itself (matched by `CLAUDE_CODE_SESSION_ID`); an unreadable or empty directory, a malformed record, or a caller with no record of its own gives `unknown`, never `dead`;
-  - `dead` applies to `claimed_role: interactive` claims only: only an interactive session is verified to write a registry record (the one record on this box is `kind interactive`, entrypoint `cli`); a `ccxp` (headless) holder reads `unknown` unless its clone is gone, until implementation verifies that headless sessions register;
-  - any error while reading or parsing the registry or the cache (a missing tool, bad JSON) gives `unknown`;
+  - otherwise read `session.sh list --all --json` (no `jq`, an error, or no record for the calling session itself: `unknown`, the registry is only trusted when it knows the caller):
+    - a live record whose `session` or `aliases` end with the claim's suffix, or any live record whose `cwd` is inside the cached clone path: `alive`;
+    - else a dead record that matches the suffix: `dead` (case 2), which is positive evidence of death, not a missing record;
+    - else `unknown` (never registered, or swept);
   - a profile that adopted the legacy machine id shares it with another profile; such a claim has no cache row here unless this profile wrote it, so it reads `unknown`;
-  - overrides for tests: `TASK_CLAIM_SESSIONS_DIR`.
+  - overrides for tests: `CCXP_SESSIONS_DIR` (the registry's own).
 - **S5, the decision**: `_tc_reclaim_decide` gets `host_state` as argument 7 and the two alternative windows as arguments 8 and 9 (dead, alive; empty means the base window). `T20261019-187676` also names an argument 7 (`lock_state`); this one is the shared seam, and the lock's states map onto `host_state` values when it lands. `unknown` uses the 12-hour window, `alive` 48, `dead` 1, `gone` none. The existing pre-checks (status, shape, live CI run) run first, so a live CI run on a PR that is not the taker's still wins.
 - **Alternatives rejected**:
   - **Put the session suffix inside `claimed_by`**: breaks `_tc_decide` equality (a resumed or restarted session would read its own claim as foreign) and every anchored shape regex; the failure mode is the one-way-door stranding noted at `task_claim.sh:345-356`.
@@ -71,7 +70,7 @@ scheduled: 2026-12-14
   - **A pid or boot-id clone lock here**: that is `T20261019-187676`; two lock mechanisms is what the task forbids.
   - **A published hostname**: the PII rule of `T20260911-698434`.
 - **Interpretations chosen** (owner can overrule):
-  - `dead` means the session process is gone, not that the work is abandoned: a holder who quits and comes back after more than an hour of no commit and no PR may find the task taken (it then reads `claimed:<by>`);
+  - `dead` means the session process is gone (its registry record is dead), not that the work is abandoned: a holder who quits and comes back after more than an hour of no commit and no PR may find the task taken (it then reads `claimed:<by>`);
   - "taker's own PRs" means the claim branch and the calling worktree's branch, not all PRs of the taker;
   - a live same-host session keeps the old 2 days, and a claim from another profile is `unknown` (12 hours), because each profile has its own machine id and registry;
   - the default for unknown liveness is 12 hours, short of the old 2 days as the owner asked; an overnight idle holder of another profile can lose a task with no commit and no PR.
@@ -80,7 +79,7 @@ scheduled: 2026-12-14
 
 - [ ] Unit (`tests/task_claim.bats`): `_tc_reclaim_decide` rows for `gone`, `dead`, `alive`, `unknown` in hours, with live-run precedence; the 12/1/48/0 thresholds at the edges.
 - [ ] Unit: `TASK_CLAIM_STALE_HOURS`, the legacy `TASK_CLAIM_STALE_DAYS` and `--hours`; `_tc_pick_pr_field` skipping own heads; `acquire` writes and `release` and `release-others` clear `claimed_session`.
-- [ ] Probe (`tests/task_claim.bats`): `_tc_host_state` against a fixture cache and sessions directory: clone path gone (and an unmounted parent is not gone), session record alive, rotated id with a live session in the clone, record with a dead pid, no record, unreadable directory, foreign machine id.
+- [ ] Probe (`tests/task_claim.bats`): `_tc_host_state` against a fixture cache and `CCXP_SESSIONS_DIR`: clone path gone (and an empty parent is not gone), live record by suffix, by alias, by cwd, dead record, no record, caller not registered, no `jq`, foreign machine id.
 - [ ] Integration: `reclaimable` end to end on a removed worktree; `reclaim_sweep.sh` frees it; the `--exclude-pr` path with the hours window and `host_state`; `claim-takeover.sh` accepts the new key (`tests/address_pr_claim_takeover.bats`, `tests/reclaim_sweep.bats`).
 - [ ] Lint: `lint_tasks.py` accepts `claimed_session`. Full existing suites stay green.
 
