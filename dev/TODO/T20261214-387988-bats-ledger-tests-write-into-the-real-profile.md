@@ -47,7 +47,7 @@ claimed_role: interactive
 
 - `tests/test_helper.bash`, at load time (so `setup_file`, `setup` and every test see it):
   - unset every `CCXP_*`, `AUTOPILOT_*`, `CLAIMANT_*`, `HUD_*` and `LAST_INPUT_*` variable except `CCXP_LOCK_WAIT_SCALE` (set by the CI runner), plus `CLAUDE_DIR` and `CLAUDE_ENV_FILE`; this covers `CCXP_PROFILE_DIR`, `CCXP_DECISIONS_FILE`, `CCXP_AUTHZ_FILE` and `CCXP_SESSIONS_DIR`;
-  - create and export a `HOME` per test under `BATS_RUN_TMPDIR` (`profiles/<test number>`, `profiles/file` in `setup_file`), with `CLAUDE_CONFIG_DIR=$HOME/.claude`, keeping the npm cache where it was.
+  - create and export a `HOME` per test under `BATS_RUN_TMPDIR` (`profiles/<BATS_SUITE_TEST_NUMBER>`, unique across the files of a run; `setup_file` has no test number and gets `profiles/file-<file name>`), with `CLAUDE_CONFIG_DIR=$HOME/.claude`, keeping the npm cache where it was.
 - Every `.bats` file loads the helper; `_docs/` and `_slack/` files use `load ../tests/test_helper`.
 - A test that drops `CLAUDE_CONFIG_DIR` (as `tests/terms.bats` and the `env -i` case of `tests/ipm_iteration_drain_check.bats` do) lands in the sandbox `HOME`, so no file needs its own guard.
 - New `tests/profile_sandbox.bats` holds the proof.
