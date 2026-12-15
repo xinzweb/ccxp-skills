@@ -9,8 +9,10 @@ import (
 
 // sentinelEnv marks every child/exec'd real binary. When it is already set,
 // implicit mode (argv[0]=gh|git) execs the real binary directly and never
-// re-picks: this stops gh-to-git and git-to-credential-helper chains, and a
-// copied/hard-linked binary, from recursing into the picker.
+// re-picks: this stops gh-to-git and git-to-credential-helper chains from
+// recursing into the picker. Known trade-off: a hook or `git rebase -x` that
+// runs gh/git inside such a child also skips the picker (plain real binary).
+// Explicit mode (`ccxp-gh gh ...`) ignores it.
 const sentinelEnv = "CCXP_GH_ACTIVE"
 
 var fallbackDirs = []string{"/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"}
@@ -30,6 +32,20 @@ func isSelf(path string) bool {
 	fa, err1 := os.Stat(path)
 	fb, err2 := os.Stat(exe)
 	return err1 == nil && err2 == nil && os.SameFile(fa, fb)
+}
+
+// isOldShim reports whether path is one of the retired bash PATH shims
+// (_gh/shims/*.tmpl). While such a shim is still on PATH it would re-enter the
+// picker for our own probes and override their GH_TOKEN, so it is skipped.
+func isOldShim(path string) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	head := make([]byte, 400)
+	n, _ := f.Read(head)
+	return strings.HasPrefix(string(head[:n]), "#!") && strings.Contains(string(head[:n]), "PATH shim for")
 }
 
 func usable(path string) bool {
@@ -55,7 +71,7 @@ func realBin(name string) (string, error) {
 			continue
 		}
 		c := filepath.Join(d, name)
-		if usable(c) && !isSelf(c) {
+		if usable(c) && !isSelf(c) && !isOldShim(c) {
 			return c, nil
 		}
 	}

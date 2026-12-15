@@ -17,6 +17,11 @@
 # launch (there is no runtime fallback for one that exists but cannot start).
 set -euo pipefail
 
+# Global, not local: the EXIT trap runs after the function's locals are gone
+# (and a RETURN trap does not fire when `set -e` aborts, e.g. a failed build).
+_INSTALL_TMP=""
+function install-cleanup() { [[ -n "$_INSTALL_TMP" ]] && rm -f "$_INSTALL_TMP"; return 0; }
+
 function install-ccxp-gh() {
   local here dest="${HOME}/.local/bin/ccxp-gh" link_dir="" tmp
   here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -29,8 +34,20 @@ function install-ccxp-gh() {
   done
 
   mkdir -p "$(dirname "$dest")"
+  dest="$(cd "$(dirname "$dest")" && pwd)/$(basename "$dest")"   # absolute: links must not dangle
+  if [[ -n "$link_dir" ]]; then
+    # Refuse before building or linking anything: no half-installed state.
+    local n
+    for n in gh git; do
+      if [[ -e "$link_dir/$n" && ! -L "$link_dir/$n" ]]; then
+        echo "install.sh: $link_dir/$n is a regular file; move it aside first, then re-run" >&2
+        return 1
+      fi
+    done
+  fi
   tmp="$(mktemp "$dest.tmp.XXXXXX")"
-  trap 'rm -f "$tmp"' RETURN
+  _INSTALL_TMP="$tmp"
+  trap install-cleanup EXIT
   (cd "$here" && go build -ldflags '-s -w' -o "$tmp" .)
   chmod 755 "$tmp"
 
@@ -48,10 +65,6 @@ function install-ccxp-gh() {
     local name target
     for name in gh git; do
       target="$link_dir/$name"
-      if [[ -e "$target" && ! -L "$target" ]]; then
-        echo "install.sh: $target is a regular file; move it aside first, then re-run" >&2
-        return 1
-      fi
       ln -sfn "$dest" "$target"
       echo "linked $target -> $dest"
     done

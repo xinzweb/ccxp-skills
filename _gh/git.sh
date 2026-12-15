@@ -17,6 +17,7 @@ function forward-git() {
   if [[ -f "$bin" && -x "$bin" ]]; then
     exec "$bin" git "$@"
   fi
+  [[ "${CCXP_GH_DEBUG:-0}" == "1" ]] && printf 'git.sh: no ccxp-gh binary at %s; running plain git (no account switching)\n' "$bin" >&2
   exec git "$@"
 }
 
