@@ -56,7 +56,7 @@ scheduled: 2026-12-14
   - `claimed_by` itself is unchanged: `_tc_decide` stays exact-match, the `cc1-` shape regex stays a one-way door.
 - **S4, `_tc_host_state <claimed_by> <claimed_session>`** (impure; the decision stays pure):
   - not a current-shape id, or a machine id that is not this profile's: `unknown`;
-  - no cache row for the id: `unknown`; a row whose clone path is missing and whose parent directory exists and is not empty (an unmounted volume leaves an empty mount point): `gone` (case 1). The id hashes the clone path, so a moved clone has a new identity and its old claim is orphaned by construction;
+  - no cache row for the id: `unknown`; a row whose clone path is missing and whose parent directory exists and is not empty (an unmounted volume leaves an empty mount point): `gone` (case 1). The id hashes the clone path, so a moved clone has a new identity and its old claim is orphaned by construction. `gone` is checked before the registry and wins over a live record: the claimant id is the clone, so with the clone removed no session can act under that id, whatever its process does;
   - otherwise read `session.sh list --all --json` (no `jq`, an error, or no record for the calling session itself: `unknown`, the registry is only trusted when it knows the caller):
     - a live record whose `session` or `aliases` end with the claim's suffix, or any live record whose `cwd` or `active_repo_path` is inside the cached clone path (a hub session that works in another clone through `/repo switch`): `alive`;
     - else a dead record that matches the suffix: `dead` (case 2), which is positive evidence of death, not a missing record;
