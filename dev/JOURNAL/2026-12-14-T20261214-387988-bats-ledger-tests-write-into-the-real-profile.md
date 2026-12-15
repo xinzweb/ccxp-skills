@@ -1,13 +1,13 @@
 ---
-status: Design
+status: Done
 scheduled: 2026-12-14
 estimation: 1
 type: bug
 source: T20261214-106261 (running the bats files from inside an agent session)
 related: [T20261214-106261]
 description: The ledger bats tests write fixture decisions and authorizations into the running session's profile
-claimed_by: cc1-9f320372:f4af0b02fba1849b
-claimed_role: interactive
+claimed_by:
+claimed_role:
 ---
 
 # T20261214-387988: bats ledger tests write into the real profile
@@ -71,14 +71,32 @@ Alternatives rejected:
 
 ## Test plan
 
-- [ ] `tests/profile_sandbox.bats`: every tracked `.bats` file loads `test_helper`.
-- [ ] `tests/profile_sandbox.bats`: a run of `ledger.bats` and `agent_pairing.bats` started under a decoy isolated profile exits 0 and leaves the decoy byte-identical; it is red before the helper change.
-- [ ] `tests/profile_sandbox.bats`: variables that redirect profile files are unset and `HOME` and `CLAUDE_CONFIG_DIR` are under the bats temp directory, whatever the caller exported.
-- [ ] Every tracked `.bats` file run under its own decoy profile and decoy `HOME`: no decoy changes.
-- [ ] CI: all 4 bats shards green.
+- [x] `tests/profile_sandbox.bats`: every tracked `.bats` file loads `test_helper`.
+- [x] `tests/profile_sandbox.bats`: a run of `ledger.bats` and `agent_pairing.bats` started under a decoy isolated profile exits 0 and leaves the decoy byte-identical; it is red before the helper change.
+- [x] `tests/profile_sandbox.bats`: variables that redirect profile files are unset and `HOME` and `CLAUDE_CONFIG_DIR` are under the bats temp directory, whatever the caller exported.
+- [x] Every tracked `.bats` file run under its own decoy profile and decoy `HOME`: no decoy changes.
+- [x] CI: all 4 bats shards green.
 
 ## Done criteria
 
-- [ ] Every bats file runs against a scratch profile, set in one shared place: `tests/profile_sandbox.bats` ("every bats file loads test_helper", "the sandbox overrides what the caller exported").
-- [ ] A test proves that a run started under an isolated profile leaves it unchanged: `tests/profile_sandbox.bats` ("a run under an isolated profile leaves it unchanged").
+- [x] Every bats file runs against a scratch profile, set in one shared place: `tests/profile_sandbox.bats` ("every bats file loads test_helper", "the sandbox overrides what the caller exported").
+- [x] A test proves that a run started under an isolated profile leaves it unchanged: `tests/profile_sandbox.bats` ("a run under an isolated profile leaves it unchanged").
 - Out of scope: removing or restoring entries already written to a profile (the owner's call).
+
+## Closed (2026-12-14)
+
+- Shipped in PR #437 (design PR #435, claim PR #434). All 11 checks green on `da4120f4`; the proof test passes on `main`.
+- Met: every bats file runs against a scratch profile set in `tests/test_helper.bash`; `tests/profile_sandbox.bats` fails when a run changes a decoy isolated profile (red with the old helper) or a file skips the helper.
+- Verified locally: all 230 bats files, each under its own decoy profile and `HOME`, 4347 ok, 0 not ok, no decoy profile changed (with `~/workspace/.bin` removed from `PATH`).
+- Changes beyond the design:
+  - the helper also unsets `XDG_CONFIG_HOME` and `XDG_STATE_HOME`;
+  - `tests/rm_guard_hook.bats` sets a `HOME` outside temp dirs, because the sandbox `HOME` is under `/tmp` on Linux.
+- Not done, the owner's call: removing or restoring the fixture entries already written to a real profile (the refs and keys are listed under Problem).
+- Follow-up: T20261214-184374 (gh and git bats files hang under the installed PATH shims).
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no, the skill was not loaded; the proof test was run red against the old helper, then green
+- Verification (`ccxp-skills:verification-before-completion`): yes, Phase 3.6
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, didn't get stuck
+- Receiving code review (`superpowers:receiving-code-review`): no, not loaded; findings fixed, or left with the reason in the PR comment
