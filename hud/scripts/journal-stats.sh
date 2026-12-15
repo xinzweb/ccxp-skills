@@ -12,7 +12,7 @@
 #     days: 28, or the journal's own span (first entry to today, inclusive) when that is shorter. Numerator and
 #     divisor always cover the same days.
 #   - 24 h count: entries whose add-commit time (earliest per name) lies in (now-86400, now], looking only at
-#     entries dated in the last four days and commits of the last 5 days; an entry with no commit time (working-tree read, shallow history) counts when its
+#     entries dated tomorrow through three days ago and commits of the last 5 days; an entry with no commit time (working-tree read, shallow history) counts when its
 #     date prefix is today.
 #   - trend compares the 24 h count with the average rounded to one decimal: up | down | flat.
 #   - JSON: {finished_24h, avg_finished_day (2 decimals), window_days, trend}; text (average at 1 decimal): "24h: 8 finished · 28d average 9.3/day".
@@ -38,7 +38,7 @@ journal-stats-ref() {
 journal-stats-names() {
   local root="$1" ref="$2"
   if [[ -n "$ref" ]]; then
-    git -C "$root" ls-tree -r --name-only "$ref" -- dev/JOURNAL 2>/dev/null || true
+    git -C "$root" -c core.quotepath=false ls-tree -r --name-only "$ref" -- dev/JOURNAL 2>/dev/null || true
   elif [[ -d "$root/dev/JOURNAL" ]]; then
     (cd "$root" && find dev/JOURNAL -type f -name '*.md' 2>/dev/null) || true
   fi
@@ -51,7 +51,7 @@ journal-stats-adds() {
   [[ -n "$ref" ]] || return 0
   # a shallow history "adds" every file at its boundary commit: no commit times there, the date-prefix fallback applies
   [[ "$(git -C "$root" rev-parse --is-shallow-repository 2>/dev/null)" == true ]] && return 0
-  git -C "$root" log "$ref" --since="$((now - 5 * 86400))" --diff-filter=A --no-renames --format='@%ct' --name-only -- dev/JOURNAL 2>/dev/null || true
+  git -C "$root" -c core.quotepath=false log "$ref" --since="$((now - 5 * 86400))" --diff-filter=A --no-renames --format='@%ct' --name-only -- dev/JOURNAL 2>/dev/null || true
 }
 
 journal-stats() {
@@ -71,9 +71,10 @@ journal-stats() {
   ref=$(journal-stats-ref "$root")
   names=$(journal-stats-names "$root" "$ref")
   [[ -n "$names" ]] || return 0
-  # the last four local dates, today first (UTC arithmetic on the date string, so DST never shifts a day)
+  # tomorrow (an author in a zone ahead of this one dates a close with its own day) and the last four local dates, today
+  # first (UTC arithmetic on the date string, so DST never shifts a day)
   today=$(jq -n -r --argjson now "$now" '$now | localtime | strftime("%Y-%m-%d")')
-  for i in 0 1 2 3; do
+  for i in -1 0 1 2 3; do
     days+=("$(jq -n -r --arg t "$today" --argjson i "$i" '($t + "T00:00:00Z" | fromdate) - $i * 86400 | strftime("%Y-%m-%d")')")
   done
   adds=$(journal-stats-adds "$root" "$ref" "$now")
@@ -83,7 +84,7 @@ journal-stats() {
     def epoch: (. + "T00:00:00Z" | fromdate);
     def base: split("/") | last;
     [ split("\n")[]
-      | select(test("^dev/JOURNAL/(archive/[0-9]{4}-[0-9]{2}/)?[0-9]{4}-[0-9]{2}-[0-9]{2}-T[0-9][^/]*\\.md$"))
+      | select(test("^dev/JOURNAL/(archive/[0-9]{4}-[0-9]{2}/)?[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])-T[0-9][^/]*\\.md$"))
       | {name: base, d: (base | .[0:10])} ]
     | unique_by(.name) as $e
     | select(($e | length) > 0)

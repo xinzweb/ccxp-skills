@@ -103,6 +103,43 @@ stats() { LEDGER_NOW=$NOW run bash "$JS" --repo "$REPO" "$@"; }
   [ -z "$output" ]
 }
 
+@test "a file with an impossible date is skipped instead of breaking the count" {
+  mk dev/JOURNAL/2026-13-45-T20261345-000001-bogus.md 2026-12-14T10:00:00Z
+  mk dev/JOURNAL/2026-12-15-T20261215-000002-a.md 2026-12-15T10:00:00Z
+  publish
+  stats --json
+  [ "$status" -eq 0 ]
+  [ "$(jq -c '{finished_24h, window_days}' <<<"$output")" = '{"finished_24h":1,"window_days":1}' ]
+}
+
+@test "non-ASCII names are counted (git quoting is off)" {
+  git -C "$REPO" config core.quotepath true
+  mk dev/JOURNAL/2026-12-15-T20261215-000001-中文.md 2026-12-15T10:00:00Z
+  mk dev/JOURNAL/2026-12-15-T20261215-000002-b.md 2026-12-15T11:00:00Z
+  publish
+  stats --json
+  [ "$(jq .finished_24h <<<"$output")" = "2" ]
+}
+
+@test "the 24 h edge: exactly now-86400 is out, one second later is in; an entry dated tomorrow by a zone ahead counts" {
+  mk dev/JOURNAL/2026-12-14-T20261214-000001-edge.md 2026-12-14T12:00:00Z       # exactly 24 h before NOW: out
+  mk dev/JOURNAL/2026-12-14-T20261214-000002-in.md 2026-12-14T12:00:01Z        # 1 s inside
+  mk dev/JOURNAL/2026-12-16-T20261216-000003-ahead.md 2026-12-15T11:30:00Z     # dated by an author a zone ahead
+  publish
+  stats --json
+  [ "$(jq .finished_24h <<<"$output")" = "2" ]
+}
+
+@test "local dates follow the viewer's time zone: 'today' is the local day of now" {
+  mk dev/JOURNAL/2026-12-16-T20261216-000001-a.md 2026-12-15T11:00:00Z
+  mk dev/JOURNAL/2026-12-15-T20261215-000002-b.md 2026-12-15T11:30:00Z
+  publish
+  TZ=Pacific/Auckland stats --json   # NOW is 2026-12-16 01:00 there: both entries are inside the window
+  [ "$(jq -c '{finished_24h, window_days}' <<<"$output")" = '{"finished_24h":2,"window_days":2}' ]
+  TZ=UTC stats --json                # NOW is 2026-12-15 12:00: the 12-16 entry is ahead of today and not in the average
+  [ "$(jq -c '{finished_24h, window_days}' <<<"$output")" = '{"finished_24h":2,"window_days":1}' ]
+}
+
 @test "trend compares the 24 h count with the average at one decimal" {
   local i
   mk dev/JOURNAL/2026-11-18-T20261118-000009-first.md 2026-11-18T10:00:00Z   # a full 28-day span
@@ -152,6 +189,9 @@ stats() { LEDGER_NOW=$NOW run bash "$JS" --repo "$REPO" "$@"; }
 @test "bad arguments are a usage error" {
   run bash "$JS" --nope
   [ "$status" -eq 2 ]
+  run bash "$LEDGER" stats --nope
+  [ "$status" -eq 2 ]
+  [ "$(grep -c usage <<<"$output")" = "1" ]
 }
 
 @test "ledger.sh stats delegates to the journal reader and never reads the start log" {

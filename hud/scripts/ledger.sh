@@ -221,9 +221,8 @@ ledger-log-start() {
 # the repo's dev/JOURNAL by journal-stats.sh (T20261215-384299); the start log and the job counters are not read.
 ledger-stats() {
   local script; script="$(dirname "${BASH_SOURCE[0]}")/journal-stats.sh"
-  case "${1:-}" in --json|--repo|'') ;; *) echo "usage: ledger.sh stats [--json] [--repo <dir>]" >&2; return 2 ;; esac
   [[ -r "$script" ]] || return 0
-  bash "$script" "$@" || { local rc=$?; [[ $rc -eq 2 ]] && echo "usage: ledger.sh stats [--json] [--repo <dir>]" >&2; return $rc; }
+  bash "$script" "$@"
 }
 
 LEDGER_EMPTY='{"schema":4,"lifetime_jobs":0,"running":[],"next":[],"parked":[],"threads":[],"aliases":{},"ref_counters":{"n":0,"s":0,"k":0}}'

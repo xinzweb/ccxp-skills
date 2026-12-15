@@ -999,7 +999,7 @@ function jobStatsSegs(st: JobStats | null | undefined): Seg[] | null {
   if (!st) return null
   const glyph = st.trend === 'up' ? '▲' : st.trend === 'down' ? '▼' : ''
   return [
-    { text: `last 24h: ${st.finished_24h} tasks finished` },
+    { text: `last 24h: ${st.finished_24h} ${st.finished_24h === 1 ? 'task' : 'tasks'} finished` },
     ...(glyph ? [{ text: ` ${glyph}`, color: st.trend === 'up' ? ('success' as const) : ('error' as const) }] : []),
     { text: ` / ${st.window_days}d average ${st.avg_finished_day.toFixed(1)}/day`, dim: true },
   ]

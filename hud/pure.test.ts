@@ -895,6 +895,7 @@ test('details: the jobs cells end with `last 24h: n tasks finished / 28d average
   expect(jobsLine(JS)).toBe('READY │ parked 0 │ last 24h: 8 tasks finished ▲ / 28d average 5.2/day')
   expect(jobsLine({ ...JS, finished_24h: 3, trend: 'down' })).toBe('READY │ parked 0 │ last 24h: 3 tasks finished ▼ / 28d average 5.2/day')
   expect(jobsLine({ ...JS, finished_24h: 5, avg_finished_day: 5.04, trend: 'flat' })).toBe('READY │ parked 0 │ last 24h: 5 tasks finished / 28d average 5.0/day') // equal at one decimal: no arrow
+  expect(jobsLine({ ...JS, finished_24h: 1 })).toBe('READY │ parked 0 │ last 24h: 1 task finished ▲ / 28d average 5.2/day') // singular
   expect(jobsLine({ ...JS, window_days: 9 })).toBe('READY │ parked 0 │ last 24h: 8 tasks finished ▲ / 9d average 5.2/day') // a young journal says its own span
   expect(jobsLine(null)).toBe('READY │ parked 0') // no stats, no cell, no total fallback
   expect(jobsLine(undefined)).toBe('READY │ parked 0')
