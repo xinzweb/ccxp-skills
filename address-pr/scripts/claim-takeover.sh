@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# claim-takeover.sh <pr-number> <task-id> <claimant> <head-sha> — the one exception to the
+# claim-takeover.sh <pr-number> <task-id> <claimant> <head-sha> [--forced] — the one exception to the
 # `owned:` verdict (T20261214-375954): a claim takeover PR is the very thing that
 # clears the claim it is deferred for. Writes nothing. Run from the clone that
 # takes over.
@@ -21,6 +21,10 @@
 #   - <claimant> holds the task on the default branch and
 #     `task_claim.sh reclaimable --exclude-pr <pr-number>` says `reclaimable`.
 #
+# --forced (T20261215-137322, only entry-gate.sh passes it, after the owner typed the holder
+# back): skips ONLY the last check, that <claimant> reads reclaimable. Every other check
+# stands: the PR is ours, claim-only, and the holder named is the one on the default branch.
+#
 # Env (tests): GH_SH, TASK_CLAIM_SH override the sibling scripts.
 
 set -uo pipefail
@@ -31,7 +35,9 @@ TASK_CLAIM_SH="${TASK_CLAIM_SH:-$HERE/../../_session/task_claim.sh}"
 
 no() { echo "claim-takeover.sh: $1" >&2; exit 1; }
 
-[ "$#" -eq 4 ] || no "usage: claim-takeover.sh <pr-number> <task-id> <claimant> <head-sha>"
+forced=0
+if [ "$#" -eq 5 ] && [ "$5" = "--forced" ]; then forced=1; set -- "$1" "$2" "$3" "$4"; fi
+[ "$#" -eq 4 ] || no "usage: claim-takeover.sh <pr-number> <task-id> <claimant> <head-sha> [--forced]"
 pr="$1" id="$2" claimant="$3" gated="$4"
 [[ "$pr" =~ ^[0-9]+$ && "$id" =~ ^T[0-9]+(-[0-9]+)?$ && -n "$claimant" ]] || no "bad arguments"
 
@@ -110,6 +116,7 @@ need(head.get("scheduled") == base.get("scheduled") or re.fullmatch(rb"\d{4}-\d{
 need(head.get("claimed_session", b"") == b"" or re.fullmatch(rb"[0-9a-f]{8}", head["claimed_session"]))
 PY
 
+if [ "$forced" = 1 ]; then exit 0; fi
 verdict="$(bash "$TASK_CLAIM_SH" reclaimable "$id" --exclude-pr "$pr")" || no "cannot tell whether $claimant is reclaimable"
 [ "$verdict" = reclaimable ] || no "$claimant is not reclaimable"
 exit 0

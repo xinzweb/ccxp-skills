@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# merge.sh <pr-number> [--auto] [--match-head <sha>] — the only way /address-pr
+# merge.sh <pr-number> [--auto] [--match-head <sha>] [--force-claim=<holder>] — the only way /address-pr
 # merges: runs the hard gate (pre-merge-check.sh) and merges ONLY when it exits 0.
 # A non-zero gate stops here with exit 30 and no `gh pr merge` is attempted. Never
 # chain a bare `gh pr merge` after the gate with `;` or `||`: a repo without branch
@@ -10,6 +10,11 @@
 #   --match-head <sha>  the reviewed head (40 hex): merge only that commit, and only
 #                       if entry-gate.sh, re-run now, still proceeds at that sha.
 #                       Required for a trusted author and a claim takeover PR.
+#
+#   --force-claim=<holder>  (T20261215-137322) passed on to the entry gate this script re-runs
+#                       with --match-head, so a forced claim takeover PR still proceeds (12);
+#                       without it that PR reads owned (21) and is not merged. Needs
+#                       --match-head. Relaxes no other gate.
 #
 # A PR whose author is not the gh user (a trusted author) also needs: --match-head,
 # no --auto (auto-merge does not re-pin later pushes), an entry gate that says
@@ -36,21 +41,23 @@ KEEP_BRANCH_SH="${KEEP_BRANCH_SH:-$HERE/keep-branch.sh}"
 REVIEW_STATE_SH="${REVIEW_STATE_SH:-$HERE/review-state.sh}"
 GH_SH="${GH_SH:-$HERE/../../_gh/gh.sh}"
 
-usage() { echo "usage: merge.sh <pr-number> [--auto] [--match-head <sha>]" >&2; exit 2; }
+usage() { echo "usage: merge.sh <pr-number> [--auto] [--match-head <sha>] [--force-claim=<holder>]" >&2; exit 2; }
 refuse() { echo "merge.sh: $1: NOT merging." >&2; exit 30; }
 
 pr="${1:-}"
 [[ "$pr" =~ ^[0-9]+$ ]] || usage
 shift
-auto=0 match=""
+auto=0 match="" force=""
 while [ $# -gt 0 ]; do
   case "$1" in
+    --force-claim=?*) [ -z "$force" ] || usage; force="$1"; shift ;;
     --auto) [ "$auto" = 0 ] || usage; auto=1; shift ;;
     --match-head) [ -z "$match" ] && [[ "${2:-}" =~ ^[0-9a-f]{40}$ ]] || usage; match="$2"; shift 2 ;;
     *) usage ;;
   esac
 done
 
+[ -z "$force" ] || [ -n "$match" ] || usage
 if ! bash "$PRE_MERGE_CHECK_SH" "$pr"; then
   refuse "pre-merge-check.sh failed for PR #$pr (fix the failures and re-run the gate)"
 fi
@@ -84,7 +91,7 @@ fi
 
 # The verdict that admitted the PR must still hold at the reviewed commit.
 if [ -n "$match" ]; then
-  gate="$(bash "$ENTRY_GATE_SH" "$pr")"; rc=$?
+  gate="$(bash "$ENTRY_GATE_SH" "$pr" ${force:+"$force"})"; rc=$?
   [ "$rc" -eq 0 ] || [ "$rc" -eq 12 ] || refuse "entry-gate.sh no longer proceeds for PR #$pr (exit $rc)"
   [ "$(printf '%s' "$gate" | jq -r '.head_sha // empty' 2>/dev/null)" = "$match" ] \
     || refuse "the head of PR #$pr is not the reviewed $match (review the new head)"

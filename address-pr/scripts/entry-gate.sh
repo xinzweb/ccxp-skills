@@ -1,11 +1,20 @@
 #!/usr/bin/env bash
-# entry-gate.sh <pr-number | pr-url | -> — /address-pr §1 (find the PR) + §1.3
+# entry-gate.sh <pr-number | pr-url | -> [--force-claim[=<holder>]] — /address-pr §1 (find the PR) + §1.3
 # (authorship gate) + §1.6 (ownership verdict) as one read-only decision.
 # Writes nothing: no claim, no Project-board update, no comment.
 #
 #   <n> | <url>   the PR to address (a .../pull/<n> URL is reduced to <n>, and must
 #                 name the repo of the current clone: otherwise exit 2)
 #   -             auto-pick (auto-pick.sh) the next pickable PR, then gate it
+#   --force-claim[=<holder>]  (T20261215-137322) the owner asks to take the task over from
+#                 its holder. Only with an explicit PR number or URL (never `-`), never
+#                 under CCXP_CRON_MODE=1 (both: exit 2). On an `owned:<holder>` verdict only:
+#                 without a value, or with a value that is not the holder's full claimed_by
+#                 (whitespace removed on both sides): exit 23, nothing admitted, the holder and
+#                 the exact flag to type on stderr; with the right value: exit 13, or exit 12
+#                 when the PR itself is a claim-only takeover of the holder
+#                 (claim-takeover.sh --forced, admitted: claim-takeover:forced). Any other
+#                 verdict is unchanged. The write (the claim PR) is force-claim.sh's, never this gate's.
 #
 # stdout: one JSON line {number, task_id, author, verdict, head_ref, head_sha, admitted}.
 #   verdict: mine | untracked | free | new | reclaim | foreign | owned:<agent> | unknown
@@ -15,6 +24,8 @@
 # Exit codes (the caller MUST stop on anything but 0, 10, 11 and 12):
 #    0  proceed (verdict mine | untracked)
 #   10  proceed after claiming the task first: verdict free (separate claim PR)
+#   13  verdict owned:<holder> with --force-claim=<holder> confirmed: take the claim over
+#       through a claim PR of ours first (force-claim.sh), then gate this PR again
 #   11  proceed after claiming on the PR's own branch: verdict new
 #   12  proceed: verdict reclaim, a claim takeover PR of ours (claim-takeover.sh);
 #       merge it only with merge.sh --match-head <head_sha>
@@ -23,6 +34,8 @@
 #   21  owned by another session (verdict owned:<agent>): defer, do not touch
 #   22  ownership unresolvable (verdict unknown, or an unrecognised/empty answer
 #       from pr-owner): defer, fail-safe, never a silent merge
+#   23  --force-claim asked on an owned PR without the holder typed back: stop and tell
+#       the owner whose claim would be displaced
 #    1  auto-pick found nothing pickable (nothing printed on stdout)
 #    2  usage / not a PR number / URL of a different repo than this clone
 # Fail-closed: a missing value (empty author, empty login, gh error, empty
@@ -49,9 +62,21 @@ CLAIM_TAKEOVER_SH="${CLAIM_TAKEOVER_SH:-$HERE/claim-takeover.sh}"
 # Set below for an app author only; never inherited.
 unset SESSION_PR_TASK_ID_NO_COMMITS
 
-usage() { echo "usage: entry-gate.sh <pr-number | pr-url | ->" >&2; exit 2; }
-[ "$#" -eq 1 ] || usage
-arg="$1"
+usage() { echo "usage: entry-gate.sh <pr-number | pr-url | -> [--force-claim[=<holder>]]" >&2; exit 2; }
+arg="" force=0 typed=""
+for a in "$@"; do
+  case "$a" in
+    --force-claim) [ "$force" = 0 ] || usage; force=1 ;;
+    --force-claim=*) [ "$force" = 0 ] || usage; force=1; typed="${a#--force-claim=}" ;;
+    -?*) usage ;;
+    *) [ -z "$arg" ] || usage; arg="$a" ;;
+  esac
+done
+[ -n "$arg" ] || usage
+if [ "$force" = 1 ]; then
+  [ "$arg" != "-" ] || { echo "entry-gate.sh: --force-claim needs an explicit PR number or URL, never auto-pick" >&2; exit 2; }
+  [ "${CCXP_CRON_MODE:-}" != 1 ] || { echo "entry-gate.sh: --force-claim is refused in an unattended run (CCXP_CRON_MODE=1)" >&2; exit 2; }
+fi
 
 if [ "$arg" = "-" ]; then
   picked="$(bash "$AUTO_PICK_SH")" || picked=""
@@ -118,6 +143,21 @@ case "$own" in
       admitted=claim-takeover
       emit "$task_id" "$author" reclaim "$head_ref"
       exit 12
+    fi
+    # --force-claim (T20261215-137322): the owner names the holder, then the claim is taken
+    # over through a claim PR of ours. Nothing is written here.
+    if [ "$force" = 1 ] && [ -n "$admitted" ] && [ -n "$task_id" ]; then
+      holder="${own#owned:}"
+      if [ -z "$typed" ] || [ "$(printf '%s' "$typed" | tr -d '[:space:]')" != "$holder" ]; then
+        echo "entry-gate.sh: PR #$num implements $task_id, claimed by '$holder'. To take that claim over, type exactly: --force-claim=$holder" >&2
+        emit "$task_id" "$author" "$own" "$head_ref"; exit 23
+      fi
+      if [ "$admitted" = gh-user ] && bash "$CLAIM_TAKEOVER_SH" "$num" "$task_id" "$holder" "$head_sha" --forced >/dev/null; then
+        admitted="claim-takeover:forced"
+        emit "$task_id" "$author" reclaim "$head_ref"
+        exit 12
+      fi
+      emit "$task_id" "$author" "$own" "$head_ref"; exit 13
     fi
     emit "$task_id" "$author" "$own" "$head_ref"; exit 21 ;;
   *)              emit "$task_id" "$author" unknown "$head_ref"; exit 22 ;;

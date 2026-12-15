@@ -32,7 +32,8 @@ STUB
   export STUB_LOG="$BATS_TEST_TMPDIR/stub.log"; : > "$STUB_LOG"
   export STUB_TASK=T20000101-000001
   # the claim takeover check: STUB_TAKEOVER=1 says it applies (a call is logged)
-  printf '#!/usr/bin/env bash\necho "takeover $*" >> "$STUB_LOG"\n[ "${STUB_TAKEOVER:-0}" = 1 ]\n' > "$BATS_TEST_TMPDIR/takeover.sh"
+  # (STUB_FORCED=1 says the forced form, `--forced` as the fifth argument, applies)
+  printf '#!/usr/bin/env bash\necho "takeover $*" >> "$STUB_LOG"\ncase " $* " in *" --forced "*) [ "${STUB_FORCED:-0}" = 1 ] ;; *) [ "${STUB_TAKEOVER:-0}" = 1 ] ;; esac\n' > "$BATS_TEST_TMPDIR/takeover.sh"
   export CLAIM_TAKEOVER_SH="$BATS_TEST_TMPDIR/takeover.sh"
 }
 
@@ -134,10 +135,76 @@ field() { printf '%s' "$output" | jq -r ".$1"; }
   refute_calls "$FAKE_GH_LOG" '^(pr (merge|comment|edit|review)|workflow run|api .*(-X|--method|-f))'
 }
 
+# --- --force-claim (T20261215-137322) ----------------------------------------
+
+HOLDER=cc1-aaaaaaaa:bbbbbbbbbbbbbbbb
+
+@test "force-claim alone on an owned PR: exit 23, the holder and the flag to type on stderr, nothing admitted" {
+  STUB_OWNER="owned:$HOLDER" gate 12 --force-claim
+  [ "$status" -eq 23 ]
+  [ "$(field verdict)" = "owned:$HOLDER" ]; [ "$(field admitted)" = gh-user ]
+  [[ "$stderr" == *"$HOLDER"* ]]; [[ "$stderr" == *"--force-claim=$HOLDER"* ]]
+  refute_calls "$STUB_LOG" '^takeover .*--forced'
+}
+
+@test "force-claim with a wrong value is 23 again; the right value is 13" {
+  STUB_OWNER="owned:$HOLDER" gate 12 --force-claim=cc1-aaaaaaaa:cccccccccccccccc
+  [ "$status" -eq 23 ]
+  STUB_OWNER="owned:$HOLDER" gate 12 --force-claim=cc1-aaaaaaaa
+  [ "$status" -eq 23 ]
+  STUB_OWNER="owned:$HOLDER" gate 12 --force-claim="$HOLDER"
+  [ "$status" -eq 13 ]; [ "$(field verdict)" = "owned:$HOLDER" ]; [ "$(field task_id)" = T20000101-000001 ]
+}
+
+@test "the typed holder is compared without whitespace, and either argument order works" {
+  STUB_OWNER="owned:$HOLDER" gate "--force-claim=cc1-aaaaaaaa: bbbbbbbbbbbbbbbb" 12
+  [ "$status" -eq 13 ]
+  STUB_OWNER="owned:Alex" gate 12 "--force-claim=Alex"
+  [ "$status" -eq 13 ]
+}
+
+@test "force-claim on a claim-only takeover PR of the holder: 12, admitted as forced" {
+  STUB_OWNER="owned:$HOLDER" STUB_FORCED=1 gate 12 --force-claim="$HOLDER"
+  [ "$status" -eq 12 ]; [ "$(field verdict)" = reclaim ]; [ "$(field admitted)" = claim-takeover:forced ]
+  grep -q "^takeover 12 T20000101-000001 $HOLDER .* --forced" "$STUB_LOG"
+}
+
+@test "force-claim never reaches the forced check without the typed holder" {
+  STUB_OWNER="owned:$HOLDER" STUB_FORCED=1 gate 12 --force-claim
+  [ "$status" -eq 23 ]
+  refute_calls "$STUB_LOG" '--forced'
+}
+
+@test "force-claim is refused (2) with auto-pick, in cron mode, twice, or with an unknown flag" {
+  STUB_PICK='{"number":12}' STUB_OWNER="owned:$HOLDER" gate - --force-claim="$HOLDER"
+  [ "$status" -eq 2 ]; [ -z "$output" ]
+  CCXP_CRON_MODE=1 STUB_OWNER="owned:$HOLDER" gate 12 --force-claim="$HOLDER"
+  [ "$status" -eq 2 ]; [ -z "$output" ]; [[ "$stderr" == *"unattended"* ]]
+  STUB_OWNER="owned:$HOLDER" gate 12 --force-claim --force-claim; [ "$status" -eq 2 ]
+  STUB_OWNER="owned:$HOLDER" gate 12 --force; [ "$status" -eq 2 ]
+  [ ! -s "$STUB_LOG" ]
+}
+
+@test "force-claim changes no other verdict" {
+  STUB_OWNER=mine gate 12 --force-claim="$HOLDER"; [ "$status" -eq 0 ]
+  STUB_OWNER=free gate 12 --force-claim="$HOLDER"; [ "$status" -eq 10 ]
+  STUB_OWNER=new gate 12 --force-claim="$HOLDER"; [ "$status" -eq 11 ]
+  STUB_OWNER=unknown gate 12 --force-claim="$HOLDER"; [ "$status" -eq 22 ]
+  STUB_OWNER="owned:$HOLDER" STUB_TASK= gate 12 --force-claim="$HOLDER"; [ "$status" -eq 21 ]   # no task id: nothing to take over
+  echo '{"author":{"login":"alice"},"headRefName":"x"}' > "$FX/pr_view_12_json_author_headRefName.json"
+  STUB_OWNER="owned:$HOLDER" gate 12 --force-claim="$HOLDER"; [ "$status" -eq 20 ]
+}
+
+@test "without the flag an owned PR is still 21 and the forced check is never asked" {
+  STUB_OWNER="owned:$HOLDER" STUB_FORCED=1 gate 12
+  [ "$status" -eq 21 ]
+  refute_calls "$STUB_LOG" '--forced'
+}
+
 @test "address-pr SKILL.md runs entry-gate and the exit-code list covers every code" {
   grep -q 'address-pr/scripts/entry-gate.sh' "$REPO_ROOT/address-pr/SKILL.md"
   local c
-  for c in 10 11 20 21 22; do grep -qE "^- \`$c\` " "$REPO_ROOT/address-pr/SKILL.md" || { echo "no entry for exit $c"; return 1; }; done
+  for c in 10 11 12 13 20 21 22 23; do grep -qE "^- \`$c\` " "$REPO_ROOT/address-pr/SKILL.md" || { echo "no entry for exit $c"; return 1; }; done
 }
 
 # --- trusted authors (T20261214-375954) -------------------------------------

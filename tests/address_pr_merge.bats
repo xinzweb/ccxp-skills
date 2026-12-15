@@ -168,6 +168,35 @@ not_merged() { [ "$status" -eq 30 ] && refute_calls "$RGH_LOG" '^pr merge'; }
   EG_JSON= merge 7 --match-head "$SHA"; not_merged
 }
 
+# --- --force-claim (T20261215-137322): the same typed value reaches the gate re-run ---
+
+@test "--force-claim=<holder> is passed to the entry gate re-run, and 12 still merges pinned" {
+  protected t20000101-000001-thing false
+  admit claim-takeover:forced; EG_RC=12 merge 7 --match-head "$SHA" --force-claim=cc1-aaaaaaaa:bbbbbbbbbbbbbbbb
+  [ "$status" -eq 0 ]; merged_with "7 --rebase --delete-branch --match-head-commit $SHA"
+  assert_calls "$GATE_LOG" '^entry 7 --force-claim=cc1-aaaaaaaa:bbbbbbbbbbbbbbbb$'
+}
+
+@test "without --force-claim the gate is re-run plain, so a forced takeover PR (exit 21 there) is not merged" {
+  admit claim-takeover:forced; EG_RC=21 merge 7 --match-head "$SHA"
+  not_merged
+  assert_calls "$GATE_LOG" '^entry 7$'
+  refute_calls "$GATE_LOG" 'force-claim'
+}
+
+@test "--force-claim needs a value, --match-head, and is not taken twice" {
+  admit claim-takeover:forced
+  merge 7 --match-head "$SHA" --force-claim; [ "$status" -eq 2 ]
+  merge 7 --force-claim=x; [ "$status" -eq 2 ]
+  merge 7 --match-head "$SHA" --force-claim=a --force-claim=b; [ "$status" -eq 2 ]
+  refute_calls "$RGH_LOG" '^pr merge'
+}
+
+@test "--force-claim does not relax any other gate: a failing hard gate still stops the merge" {
+  admit claim-takeover:forced; GATE_RC=1 EG_RC=12 merge 7 --match-head "$SHA" --force-claim=a:b
+  not_merged
+}
+
 # --- trusted author ---------------------------------------------------------
 
 @test "trusted author: merges pinned, with rebase and never delete-branch" {

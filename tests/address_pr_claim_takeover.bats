@@ -182,6 +182,52 @@ reclaimable() { bash "$ROOT/_session/task_claim.sh" reclaimable "$ID" "$@" 2>/de
   head_edit 's/^claimed_role: interactive$/claimed_role: interactive\nclaimed_session: deadbeef\nclaimed_session: x/'; refused
 }
 
+# --- --forced (T20261215-137322): only the reclaimable verdict is skipped -----
+
+check_forced() { run --separate-stderr bash "$ROOT/address-pr/scripts/claim-takeover.sh" 12 "$ID" "${CLAIMANT:-$OLD}" "${GATED:-$SHA}" --forced; }
+forced_ok() { check_forced; [ "$status" -eq 0 ] || { echo "refused: $stderr"; return 1; }; }
+forced_no() { check_forced; [ "$status" -eq 1 ] || { echo "admitted ($status) $stderr"; return 1; }; }
+live_claim() { echo "[{\"commit\":{\"message\":\"wip ($ID)\"}}]" > "$RFX/commits.json"; }
+
+@test "--forced admits the takeover of a claimant that reads live; the plain check refuses it" {
+  live_claim
+  refused
+  forced_ok
+  refute_calls "$RGH_LOG" '^(pr (merge|comment|edit|review)|workflow run|api .*(-X|--method|-f))'
+}
+
+@test "--forced does not read the reclaimable facts at all" {
+  live_claim
+  : > "$RGH_LOG"
+  forced_ok
+  refute_calls "$RGH_LOG" '/commits\?'
+  refute_calls "$RGH_LOG" '^run list'
+}
+
+@test "--forced still refuses everything else: not ours, not claim-only, a different holder, a moved head" {
+  live_claim
+  jq '.author.login = "someone"' "$RFX/pr.json" > "$RFX/pr2.json"; mv "$RFX/pr2.json" "$RFX/pr.json"; forced_no
+  jq '.author.login = "me"' "$RFX/pr.json" > "$RFX/pr2.json"; mv "$RFX/pr2.json" "$RFX/pr.json"; forced_ok
+  head_edit 's/^# T.*/# renamed/'; forced_no
+  head_edit 's/^status: this body line.*/status: In Progress/'; forced_no
+  head_file > "$RFX/contents/$SHA/$TASK"; forced_ok
+  CLAIMANT=cc1-11111111:bbbbbbbbbbbbbbbb forced_no
+  GATED=2222222222222222222222222222222222222222 forced_no
+  echo "[{\"filename\":\"$TASK\",\"status\":\"added\"}]" > "$RFX/files.json"; forced_no
+}
+
+@test "--forced admits a human-assigned holder only when it is the one on the default branch" {
+  base_file | sed "s/^claimed_by: $OLD\$/claimed_by: Alex/" > "$RFX/contents/main/$TASK"
+  head_file | sed "s/^claimed_takeover_from: $OLD\$/claimed_takeover_from: Alex/" > "$RFX/contents/$SHA/$TASK"
+  CLAIMANT=Alex forced_ok
+  CLAIMANT=Bob forced_no
+}
+
+@test "--forced is only a fifth argument: anything else is a usage error" {
+  run --separate-stderr bash "$ROOT/address-pr/scripts/claim-takeover.sh" 12 "$ID" "$OLD" "$SHA" --force
+  [ "$status" -eq 1 ]; [[ "$stderr" == *usage* ]]
+}
+
 @test "refused: the claimant passed in is not the one on the default branch" {
   CLAIMANT=cc1-11111111:bbbbbbbbbbbbbbbb refused
 }
