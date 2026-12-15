@@ -9,8 +9,10 @@ setup() {
   HOOK="$REPO_ROOT/hooks/rm-guard.sh"
   unset CCXP_ALLOW_RM
   TMPDIR_TEST_DIR="$REPO_ROOT/.rm-guard-test-$$"
-  # A cwd outside any temp dir, so relative targets count as "not temp".
+  # A cwd and a HOME outside any temp dir, so relative and $HOME targets count as
+  # "not temp" (the sandbox HOME of test_helper.bash sits under /tmp on Linux).
   CWD=/nonexistent-home/proj
+  export HOME=/nonexistent-home/me
 }
 
 teardown() { rm -rf "$TMPDIR_TEST_DIR"; }
