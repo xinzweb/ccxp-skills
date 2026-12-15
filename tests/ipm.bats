@@ -110,3 +110,141 @@ EOT
   run bash "$CARRY" --bogus
   [ "$status" -eq 2 ]
 }
+
+# --- ipm/scripts/ipm-cut.sh (/ipm step 5 cut handling) ------------------------
+
+# mk_cut_task <id> <scheduled|-> : task file with a title; "-" leaves out `scheduled:`
+mk_cut_task() {
+  {
+    printf -- '---\nstatus: Design\nestimation: 2\n'
+    [ "$2" = "-" ] || printf 'scheduled: %s\n' "$2"
+    printf 'description: d\n---\n\n# %s: Title of %s\n\nBody.\n' "$1" "$1"
+  } > "$TODO/$1-slug.md"
+}
+
+@test "cut: scheduled advances to next Monday, stub is created, section pre-appended" {
+  CUT="$REPO_ROOT/ipm/scripts/ipm-cut.sh"
+  mk_cut_task T20261201-000001 2026-12-14
+  run bash "$CUT" --scheduled 2026-12-14 --today 2026-12-15 --todo-dir "$TODO" --journal-dir "$JDIR" \
+    --cut T20261201-000001 "Too big, re-rank"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'next-monday\t2026-12-21'* ]]
+  [[ "$output" == *$'stub\t'*$'2026-12-21-ipm-weekly.md\tcreated'* ]]
+  [[ "$output" == *$'advance\tT20261201-000001\t2026-12-14\t2026-12-21\tset'* ]]
+  [[ "$output" == *$'resurface\tT20261201-000001\tadded'* ]]
+  grep -q '^scheduled: 2026-12-21$' "$TODO/T20261201-000001-slug.md"
+  stub="$JDIR/2026-12-21-ipm-weekly.md"
+  grep -q '^# Weekly Focus: 2026-12-21 (Mon) → 2026-12-25 (Fri)$' "$stub"
+  grep -q '^\*\*Status\*\*: Pre-IPM staging' "$stub"
+  grep -q '^## Candidates$' "$stub"
+  grep -q '^### Re-surfaced 2026-12-15 (cut at IPM)$' "$stub"
+  grep -q '^- Task: T20261201-000001 — Title of T20261201-000001$' "$stub"
+  grep -q 'Too big, re-rank' "$stub"
+}
+
+@test "cut: the stub still reads as staging (not selected as a committed IPM)" {
+  CUT="$REPO_ROOT/ipm/scripts/ipm-cut.sh"
+  mk_cut_task T20261201-000001 2026-12-14
+  bash "$CUT" --scheduled 2026-12-14 --todo-dir "$TODO" --journal-dir "$JDIR" --cut T20261201-000001 "r"
+  run bash -c "source '$REPO_ROOT/_ipm/current.sh'; _ipm_current '$JDIR'"
+  [ -z "$output" ]
+}
+
+@test "cut: scheduled is forward-only (later kept, missing added, empty filled)" {
+  CUT="$REPO_ROOT/ipm/scripts/ipm-cut.sh"
+  mk_cut_task T20261201-000001 2027-01-04
+  mk_cut_task T20261201-000002 -
+  mk_cut_task T20261201-000003 ""
+  run bash "$CUT" --scheduled 2026-12-14 --todo-dir "$TODO" --journal-dir "$JDIR" \
+    --cut T20261201-000001 a --cut T20261201-000002 b --cut T20261201-000003 c
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'advance\tT20261201-000001\t2027-01-04\t2027-01-04\tkept'* ]]
+  [[ "$output" == *$'advance\tT20261201-000002\t\t2026-12-21\tset'* ]]
+  [[ "$output" == *$'advance\tT20261201-000003\t\t2026-12-21\tset'* ]]
+  grep -q '^scheduled: 2027-01-04$' "$TODO/T20261201-000001-slug.md"
+  grep -q '^scheduled: 2026-12-21$' "$TODO/T20261201-000002-slug.md"
+  grep -q '^scheduled: 2026-12-21$' "$TODO/T20261201-000003-slug.md"
+  [ "$(grep -c '^scheduled:' "$TODO/T20261201-000002-slug.md")" -eq 1 ]
+  # the edit stays inside the frontmatter and leaves the body alone
+  [ "$(sed -n 1p "$TODO/T20261201-000002-slug.md")" = "---" ]
+  grep -q '^Body\.$' "$TODO/T20261201-000002-slug.md"
+  [ "$(grep -c '^---$' "$TODO/T20261201-000002-slug.md")" -eq 2 ]
+}
+
+@test "cut: an existing stub keeps its staged candidates; new cuts land inside ## Candidates" {
+  CUT="$REPO_ROOT/ipm/scripts/ipm-cut.sh"
+  mk_cut_task T20261201-000001 2026-12-14
+  printf '# Weekly Focus: 2026-12-21 (Mon) → 2026-12-25 (Fri)\n\n**Status**: Pre-IPM staging\n\n## Candidates\n\n### T20261201-000009 — staged earlier\n\n- Why this iteration: nominated\n\n## Notes\n\n- n\n' > "$JDIR/2026-12-21-ipm-weekly.md"
+  run bash "$CUT" --scheduled 2026-12-14 --today 2026-12-15 --todo-dir "$TODO" --journal-dir "$JDIR" \
+    --cut T20261201-000001 "waiting"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'stub\t'*$'\texisting'* ]]
+  stub="$JDIR/2026-12-21-ipm-weekly.md"
+  grep -q 'staged earlier' "$stub"
+  grep -q 'nominated' "$stub"
+  # order: staged entry, then the re-surfaced one, then ## Notes
+  a=$(grep -n 'staged earlier' "$stub" | cut -d: -f1)
+  b=$(grep -n 'Re-surfaced' "$stub" | cut -d: -f1)
+  n=$(grep -n '^## Notes' "$stub" | cut -d: -f1)
+  [ "$a" -lt "$b" ]
+  [ "$b" -lt "$n" ]
+  # no doubled blank lines (markdownlint MD012)
+  [ "$(cat -s "$stub" | wc -l)" -eq "$(wc -l < "$stub")" ]
+}
+
+@test "cut: a stub with no ## Candidates section gets one" {
+  CUT="$REPO_ROOT/ipm/scripts/ipm-cut.sh"
+  mk_cut_task T20261201-000001 2026-12-14
+  printf '# Weekly Focus: x\n\n**Status**: Pre-IPM staging\n' > "$JDIR/2026-12-21-ipm-weekly.md"
+  run bash "$CUT" --scheduled 2026-12-14 --todo-dir "$TODO" --journal-dir "$JDIR" --cut T20261201-000001 "r"
+  [ "$status" -eq 0 ]
+  grep -q '^## Candidates$' "$JDIR/2026-12-21-ipm-weekly.md"
+  grep -q 'Re-surfaced' "$JDIR/2026-12-21-ipm-weekly.md"
+}
+
+@test "cut: running twice is idempotent (no duplicate section, same files)" {
+  CUT="$REPO_ROOT/ipm/scripts/ipm-cut.sh"
+  mk_cut_task T20261201-000001 2026-12-14
+  args=(--scheduled 2026-12-14 --today 2026-12-15 --todo-dir "$TODO" --journal-dir "$JDIR" --cut T20261201-000001 "r")
+  bash "$CUT" "${args[@]}"
+  cp "$JDIR/2026-12-21-ipm-weekly.md" "$BATS_TEST_TMPDIR/stub.1"
+  cp "$TODO/T20261201-000001-slug.md" "$BATS_TEST_TMPDIR/task.1"
+  run bash "$CUT" "${args[@]}"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'advance\tT20261201-000001\t2026-12-21\t2026-12-21\tkept'* ]]
+  [[ "$output" == *$'resurface\tT20261201-000001\talready'* ]]
+  cmp "$JDIR/2026-12-21-ipm-weekly.md" "$BATS_TEST_TMPDIR/stub.1"
+  cmp "$TODO/T20261201-000001-slug.md" "$BATS_TEST_TMPDIR/task.1"
+}
+
+@test "cut: several cuts each get a sub-section; an unknown task is reported and exits 3" {
+  CUT="$REPO_ROOT/ipm/scripts/ipm-cut.sh"
+  mk_cut_task T20261201-000001 2026-12-14
+  mk_cut_task T20261201-000002 2026-12-14
+  run bash "$CUT" --scheduled 2026-12-14 --todo-dir "$TODO" --journal-dir "$JDIR" \
+    --cut T20261201-000001 a --cut T20261201-999999 b --cut T20261201-000002 c
+  [ "$status" -eq 3 ]
+  [[ "$output" == *$'missing\tT20261201-999999'* ]]
+  [ "$(grep -c '^### Re-surfaced' "$JDIR/2026-12-21-ipm-weekly.md")" -eq 2 ]
+  grep -q '^scheduled: 2026-12-21$' "$TODO/T20261201-000002-slug.md"
+}
+
+@test "cut: month and year rollover, no cuts prints only the date" {
+  CUT="$REPO_ROOT/ipm/scripts/ipm-cut.sh"
+  run bash "$CUT" --scheduled 2026-12-28 --todo-dir "$TODO" --journal-dir "$JDIR"
+  [ "$status" -eq 0 ]
+  [ "$output" = $'next-monday\t2027-01-04' ]
+  [ -z "$(ls "$JDIR")" ]
+}
+
+@test "cut: usage errors exit 2" {
+  CUT="$REPO_ROOT/ipm/scripts/ipm-cut.sh"
+  run bash "$CUT" --todo-dir "$TODO"
+  [ "$status" -eq 2 ]
+  run bash "$CUT" --scheduled 12/14/2026
+  [ "$status" -eq 2 ]
+  run bash "$CUT" --scheduled 2026-12-14 --cut notanid why
+  [ "$status" -eq 2 ]
+  run bash "$CUT" --scheduled 2026-12-14 --bogus
+  [ "$status" -eq 2 ]
+}
