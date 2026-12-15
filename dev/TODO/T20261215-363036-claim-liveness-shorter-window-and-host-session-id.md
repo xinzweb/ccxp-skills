@@ -59,6 +59,8 @@ scheduled: 2026-12-14
   - no cache row for the id: `unknown`; a row whose clone path is missing and whose parent directory exists (so not an unmounted volume): `gone` (case 1). The id hashes the clone path, so a moved clone has a new identity and its old claim is orphaned by construction;
   - session suffix empty or the registry unreadable: `unknown`;
   - a registry record whose `sessionId` ends with the suffix and whose pid is alive, or any live record whose `cwd` is inside the cached clone path (a session whose id rotated, for example after `/clear`): `alive`; none of them: `dead` (case 2);
+  - the registry is trusted only when it holds a record for the calling session itself (matched by `CLAUDE_CODE_SESSION_ID`); an unreadable or empty directory, a malformed record, or a caller with no record of its own gives `unknown`, never `dead`;
+  - a profile that adopted the legacy machine id shares it with another profile; such a claim has no cache row here unless this profile wrote it, so it reads `unknown`;
   - overrides for tests: `TASK_CLAIM_SESSIONS_DIR`.
 - **S5, the decision**: `_tc_reclaim_decide` gets `host_state` as argument 7 and the three alternative windows as arguments 8 to 10 (dead, alive; empty means the base window). `unknown` uses the 12-hour window, `alive` 48, `dead` 1, `gone` none. The existing pre-checks (status, shape, live CI run) run first, so a live CI run on a PR that is not the taker's still wins.
 - **Alternatives rejected**:
