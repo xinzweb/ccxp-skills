@@ -35,4 +35,3 @@ reprioritize.
 - [T20261211-503774](T20261211-503774-drop-legacy-needs-reader.md): drop the legacy needs: reader one release after the merge
 - [T20261211-203779](T20261211-203779-session-brief-hook-for-persona.md): Wire the session-brief SessionStart hook and shrink two persona sections
 - [T20261212-112084](T20261212-112084-subagent-model-by-complexity.md): Subagents choose their model by job complexity
-- [T20261213-359208](T20261213-359208-bus-profile-and-session-names.md): Bus profile name and session name as one address
