@@ -16,7 +16,7 @@ source skill / phase / doc.
 
 - **Candidates staging** — appending tasks to the upcoming Monday's `## Candidates` section throughout the week via `/task stage`, accumulating rationale before the IPM decides (`/task stage`, `/ipm` step 2).
 - **ccxp** — Claude Code Extreme Programming: the orchestrator skill that runs the daily standup, focused-work loops, and Friday retro (`/ccxp`). The Monday IPM is a separate, opt-in skill it no longer auto-invokes — see `/ipm`.
-- **claim takeover PR** — a PR of ours whose whole diff is one task file's claim fields, written by a forced takeover of a reclaimable claimant; `/address-pr` admits it although it reads `owned:` (§1.4).
+- **claim takeover PR** — a PR of ours whose whole diff is one task file's claim fields, written by a forced takeover of a reclaimable claimant, or of the holder the owner typed back with `--force-claim=<holder>`; `/address-pr` admits it although it reads `owned:` (§1.4, §1.7).
 - **claimant** — who holds a task: the `claimed_by:` value on `main`, `cc1-<machine-id>:<path-hash>` for a session, any other text for a human.
 - **reclaimable** — a session claimant whose task has had no commit on `main`, no open-PR activity (the taker's own PRs do not count) and no running workflow for the stale window, which is 12 hours, 1 hour once the holder's session has ended, 48 hours while it is alive, and none once its clone is gone (`task_claim.sh reclaimable`; a failed read counts as live in `--exclude-pr` mode).
 - **claim PR** — a pure-status-change PR that flips a task `Open → In Progress`/`Design` and lands the ownership marker on `main` *before* design or implementation, so "someone is working on this" is durable and board-visible (`/drive` Phase 1).
