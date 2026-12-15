@@ -22,9 +22,9 @@ claimed_role: interactive
 
 - `tests/1password_env_setup.bats` test "refresh-env SIGKILLed mid-refresh: next run sweeps the stale leftovers" failed once on 2026-12-14.
   - The failing line was `! ls "$REPO"/.env.tmp.* "$REPO"/.env.err.*`: one file of each was left after the second run.
-- Reproduced 2026-12-14 with a harness that runs the test's steps 24 at a time: 15 of 480 runs left a `.env.tmp.*` behind.
-  - The left file held `materialized`, stamped after the test's `touch`. Only the replacement stub writes that word.
-  - All 15 left the `.tmp` file only, which the test's assertion does not catch.
+- Reproduced 2026-12-14 with a harness that runs the test's steps 24 at a time.
+  - With the test's replacement stub, 9 of 192 runs left files: 7 left both (the reported failure), 2 the `.tmp` only, which the assertion does not catch.
+  - A left `.env.tmp.*` held `materialized`, stamped after the test's `touch`. Only the replacement stub writes that word.
 - Impact: a red run that looks like a product defect, and an assertion that hides most leftovers.
 
 ## Context
@@ -37,9 +37,10 @@ claimed_role: interactive
 ## Root cause
 
 - The test takes "`.env.err.*` exists" as "the refresh is under way". `re-do-refresh` creates that file with `mktemp` (`1password-env-setup/scripts/refresh-env.sh`) before it hashes the template and forks `op` in `re-run-op`.
-- The kill therefore often lands while the orphan is still starting:
-  - it reads the stub file after the test replaced it, and writes `materialized` to the old `-o` path (verified by the file content);
-  - it can also open `2>"$errf"` after the sweep, which brings the `.env.err.*` back (inferred: the harness never left that file).
+- The kill therefore often lands while the orphan is still starting. It then reads the stub file after the test replaced it, and:
+  - runs `echo "op $*" >>"$OP_CALLS"`, but the first run was started without `OP_CALLS`, so bash writes an error into the old `.env.err.*` (its stderr) and its mtime is fresh again;
+  - writes `materialized` to the old `-o` path, a fresh `.env.tmp.*`.
+  - Before the sweep this leaves both files; after it, only the `.tmp`. Found by the PR 447 review, then verified with the harness.
 - Introduced in `7bb8c537` (2026-11-10, T20261110-173302), which replaced a lock-directory wait plus `sleep 0.3` with the `.env.err.*` wait. Both were timing guesses: an oversight, not a decision.
 - The weak assertion: `! ls A B` succeeds when either file is missing. It came with `b212a4d2` and `bd3ed583`.
 - Not a product defect: a killed run cannot trap SIGKILL, and a later run sweeps what an orphaned `op` writes once it is old enough.

@@ -14,5 +14,5 @@ description: refresh-env runs kill 0 when a signal arrives before op has started
 
 - The signal trap runs `kill "${_RE_PID:-0}"` (`1password-env-setup/scripts/refresh-env.sh`, in `refresh-env`), and `_RE_PID` is empty until `re-run-op` has forked `op`.
 - A TERM, INT or HUP in that window runs `kill 0`, which signals every process in the caller's process group (direnv, the user's script, a test runner).
-- Verified 2026-12-14: with `shasum` stubbed to take 2 s and the run in its own process group, TERM to `refresh-env` also reached a bystander shell, and bash then died with a segmentation fault (the trap signalled itself).
+- Verified 2026-12-14: with `shasum` stubbed to take 2 s and the run in its own process group, TERM to `refresh-env` also reached a bystander shell.
 - Done: a signal at any point of the refresh ends only `refresh-env` and its own `op`, with a test that fails on the current code. The test must run `refresh-env` in its own process group (`perl -e 'setpgrp(0,0); exec @ARGV'`), so a regression cannot signal the test run.
