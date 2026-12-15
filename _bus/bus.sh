@@ -841,8 +841,23 @@ function bus_auto_warn() { # <text>
 # folder, "auto": true) so the session registers with no owner step (T20261213-381954). 0 = configured now, 1 = stay off (BUS_OUT_WARN set
 # when the user should hear about it). Never overwrites or renames a config, never runs without the marker, with CCXP_BUS_AUTO=0, with
 # CCXP_BUS_NAME set, or on a profile that has a config (the owner's, or init --off).
+# The name self-registration would give CCXP_PROFILE_DIR when it has no config yet (also read by /repo's refusal message):
+# prints it; 1 the folder name gives none, 2 another profile's config has it, 3 a live registration of another profile has it.
+function bus_auto_name() {
+  local name root epf
+  name="$(bus_folder_name "${CCXP_PROFILE_DIR##*/}")"
+  bus_valid_name "$name" || return 1
+  printf '%s' "$name"
+  if bus_name_clash "$name" >/dev/null; then return 2; fi
+  root="$(bus_root)"
+  [[ -f "$root/agents.json" ]] || return 0 # a live registration of that name by a profile with no scanned config is a clash too
+  epf="$(jq -r --arg n "$name" '.[$n].profile_id // empty' "$root/agents.json" 2>/dev/null)"
+  if [[ -n "$epf" && "$epf" != "$(bus_profile_id)" ]] && bus_entry_alive "$root" "$name"; then return 3; fi
+  return 0
+}
+
 function bus_auto_init() {
-  local cfg root name msg clash epf tmp
+  local cfg root name msg tmp rc=0
   BUS_AUTO_REG="$1"
   bus_via_ccx || return 1
   [[ "${CCXP_BUS_AUTO:-}" != 0 && -z "${CCXP_BUS_NAME:-}" && -n "${CCXP_PROFILE_DIR:-}" ]] || return 1
@@ -851,23 +866,16 @@ function bus_auto_init() {
     [[ "$1" == 1 ]] && BUS_OUT_WARN="ccxp bus: off, automatic registration needs jq, which is not installed (this session is not on the bus)"
     return 1
   fi
-  name="$(bus_folder_name "${CCXP_PROFILE_DIR##*/}")"
-  if ! bus_valid_name "$name"; then
-    bus_auto_warn "ccxp bus: off, this profile folder's name gives no bus name (an email-like or empty name); pick one with: bus.sh init --name <name>"
-    return 1
-  fi
-  if clash="$(bus_name_clash "$name")"; then
-    bus_auto_warn "ccxp bus: off, the name '$name' (from this profile's folder) is already used by another profile; pick another with: bus.sh init --name <name>"
-    return 1
-  fi
+  name="$(bus_auto_name)" || rc=$?
+  case "$rc" in
+    1) bus_auto_warn "ccxp bus: off, this profile folder's name gives no bus name (an email-like or empty name); pick one with: bus.sh init --name <name>"
+       return 1 ;;
+    2) bus_auto_warn "ccxp bus: off, the name '$name' (from this profile's folder) is already used by another profile; pick another with: bus.sh init --name <name>"
+       return 1 ;;
+    3) bus_auto_warn "ccxp bus: off, the name '$name' is registered by another live profile; pick another with: bus.sh init --name <name>"
+       return 1 ;;
+  esac
   root="$(bus_root)"
-  if [[ -f "$root/agents.json" ]]; then # a live registration of that name by a profile with no scanned config is a clash too
-    epf="$(jq -r --arg n "$name" '.[$n].profile_id // empty' "$root/agents.json" 2>/dev/null)"
-    if [[ -n "$epf" && "$epf" != "$(bus_profile_id)" ]] && bus_entry_alive "$root" "$name"; then
-      bus_auto_warn "ccxp bus: off, the name '$name' is registered by another live profile; pick another with: bus.sh init --name <name>"
-      return 1
-    fi
-  fi
   if [[ -d "$root" ]]; then msg="$(bus_unsafe "$root")" || { bus_auto_warn "ccxp bus: off, $msg"; return 1; }
   elif bus_path_synced "$root"; then bus_auto_warn "ccxp bus: off, the bus folder sits in a synced folder ($root)"; return 1; fi
   bus_init_tree "$root" || return 1
