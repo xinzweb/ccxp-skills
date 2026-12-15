@@ -294,7 +294,9 @@ session_pr_task_id() {
   #      substring also matches a task ID mentioned as *data* (e.g. /task top's
   #      own `docs(queue): move T<id> to the top` reorder commit), which is
   #      not the same as "this commit implements/closes that task"
-  #      (T20260925-332662).
+  #      (T20260925-332662). SESSION_PR_TASK_ID_NO_COMMITS=1 skips this signal:
+  #      /address-pr sets it for a trusted app author, whose merge-back PR
+  #      carries old headlines of other tasks (T20261214-375954).
   # Echoes the task ID (e.g. T20260515-171645) or empty string. Quiet on
   # miss — callers decide what to do when correlation fails.
   local pr="$1" tid
@@ -311,7 +313,7 @@ session_pr_task_id() {
     tid="$(_session_gh pr view "$pr" --json headRefName --jq .headRefName 2>/dev/null \
       | grep -oE '^t[0-9]{8}-[0-9]+' | head -1 | sed 's/^t/T/')"
   fi
-  if [ -z "$tid" ]; then
+  if [ -z "$tid" ] && [ "${SESSION_PR_TASK_ID_NO_COMMITS:-0}" != 1 ]; then
     tid="$(_session_gh pr view "$pr" --json commits --jq '.commits[].messageHeadline' 2>/dev/null \
       | grep -oE '\(T[0-9]{8}-[0-9]+\)|^T[0-9]{8}-[0-9]+:' \
       | grep -oE 'T[0-9]{8}-[0-9]+' | head -1)"

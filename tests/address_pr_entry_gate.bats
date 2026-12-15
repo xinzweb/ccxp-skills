@@ -3,6 +3,7 @@
 # Offline: the shared fake gh, plus stubs for pr-owner, pr_task_id and auto-pick.
 
 load test_helper
+load address_pr_gh_repo
 bats_require_minimum_version 1.5.0
 
 GATE="$REPO_ROOT/address-pr/scripts/entry-gate.sh"
@@ -18,6 +19,7 @@ setup() {
   cat > "$BATS_TEST_TMPDIR/claim.sh" <<'STUB'
 #!/usr/bin/env bash
 echo "pr-owner $2" >> "$STUB_LOG"
+echo "nocommits=${SESSION_PR_TASK_ID_NO_COMMITS:-0}" >> "$STUB_LOG.env"
 printf '%s' "${STUB_OWNER-}"
 exit "${STUB_OWNER_RC:-0}"
 STUB
@@ -29,6 +31,9 @@ STUB
   export TASK_CLAIM_SH="$BATS_TEST_TMPDIR/claim.sh" PR_TASK_ID_SH="$BATS_TEST_TMPDIR/taskid.sh" AUTO_PICK_SH="$BATS_TEST_TMPDIR/pick.sh"
   export STUB_LOG="$BATS_TEST_TMPDIR/stub.log"; : > "$STUB_LOG"
   export STUB_TASK=T20000101-000001
+  # the claim takeover check: STUB_TAKEOVER=1 says it applies (a call is logged)
+  printf '#!/usr/bin/env bash\necho "takeover $*" >> "$STUB_LOG"\n[ "${STUB_TAKEOVER:-0}" = 1 ]\n' > "$BATS_TEST_TMPDIR/takeover.sh"
+  export CLAIM_TAKEOVER_SH="$BATS_TEST_TMPDIR/takeover.sh"
 }
 
 # gate <arg> -> $status, $output (stdout only)
@@ -38,7 +43,7 @@ field() { printf '%s' "$output" | jq -r ".$1"; }
 @test "ours and claimed by this clone: proceed (0) with the full JSON" {
   STUB_OWNER=mine gate 12
   [ "$status" -eq 0 ]
-  [ "$(printf '%s' "$output" | jq -c .)" = '{"number":12,"task_id":"T20000101-000001","author":"me","verdict":"mine","head_ref":"t20000101-000001-thing"}' ]
+  [ "$(printf '%s' "$output" | jq -c .)" = '{"number":12,"task_id":"T20000101-000001","author":"me","verdict":"mine","head_ref":"t20000101-000001-thing","head_sha":"","admitted":"gh-user"}' ]
 }
 
 @test "untracked (no task) proceeds with an empty task_id" {
@@ -133,4 +138,113 @@ field() { printf '%s' "$output" | jq -r ".$1"; }
   grep -q 'address-pr/scripts/entry-gate.sh' "$REPO_ROOT/address-pr/SKILL.md"
   local c
   for c in 10 11 20 21 22; do grep -qE "^- \`$c\` " "$REPO_ROOT/address-pr/SKILL.md" || { echo "no entry for exit $c"; return 1; }; done
+}
+
+# --- trusted authors (T20261214-375954) -------------------------------------
+
+BOT=app/synx-build-pipeline-bot
+LIST=dev/address-pr-trusted-authors.txt
+
+# repo_gh <author> — the repo stub with PR 12 by <author> (changes a.sh only)
+repo_gh() {
+  fake_repo_gh
+  jq -n --arg a "$1" '{author:{login:$a},headRefName:"release/1.0",headRefOid:"abc123",changedFiles:1}' > "$RFX/pr.json"
+  echo '[{"filename":"a.sh","status":"modified"}]' > "$RFX/files.json"
+}
+
+@test "a listed bot is admitted and the JSON names the rule" {
+  repo_gh "$BOT"; trusted_list "$BOT"
+  STUB_OWNER=untracked STUB_TASK= gate 12
+  [ "$status" -eq 0 ]; [ "$(field verdict)" = untracked ]; [ "$(field author)" = "$BOT" ]
+  [ "$(field admitted)" = "trusted-author:$LIST" ]; [ "$(field head_sha)" = abc123 ]
+}
+
+@test "an unlisted bot is refused (20): no write call, no ownership lookup" {
+  repo_gh app/other-bot; trusted_list "$BOT"
+  STUB_OWNER=mine gate 12
+  [ "$status" -eq 20 ]; [ "$(field verdict)" = foreign ]; [ "$(field admitted)" = "" ]
+  [ ! -s "$STUB_LOG" ]
+  refute_calls "$RGH_LOG" '^(pr (merge|comment|edit|review)|workflow run|api .*(-X|--method|-f))'
+}
+
+@test "a list that exists only on the PR head admits nobody" {
+  repo_gh "$BOT"
+  mkdir -p "$RFX/contents/abc123/dev"; echo "$BOT" > "$RFX/contents/abc123/$LIST"
+  STUB_OWNER=mine gate 12
+  [ "$status" -eq 20 ]
+  refute_calls "$RGH_LOG" 'ref=(abc123|release)'
+}
+
+@test "a missing or malformed list is today's behaviour: bot foreign, gh user unchanged" {
+  repo_gh "$BOT"
+  STUB_OWNER=mine gate 12; [ "$status" -eq 20 ]
+  trusted_list "$BOT" 'app/*'; STUB_OWNER=mine gate 12; [ "$status" -eq 20 ]
+  [[ "$stderr" == *"line 2"* ]]
+  repo_gh me
+  STUB_OWNER=mine gate 12; [ "$status" -eq 0 ]; [ "$(field admitted)" = gh-user ]
+  trusted_list 'app/*'; STUB_OWNER=mine gate 12; [ "$status" -eq 0 ]; [ "$(field admitted)" = gh-user ]
+  refute_calls "$RGH_LOG" 'contents'
+}
+
+@test "a trusted author's PR that changes the list is not admitted" {
+  repo_gh "$BOT"; trusted_list "$BOT"
+  echo "[{\"filename\":\"$LIST\",\"status\":\"modified\"}]" > "$RFX/files.json"
+  STUB_OWNER=mine gate 12
+  [ "$status" -eq 20 ]; [ "$(field verdict)" = foreign ]; [ ! -s "$STUB_LOG" ]
+}
+
+@test "a trusted author on a task another claimant holds still defers (21); no takeover check" {
+  repo_gh "$BOT"; trusted_list "$BOT"
+  STUB_TAKEOVER=1 STUB_OWNER='owned:cc1-host:abcd' gate 12
+  [ "$status" -eq 21 ]; refute_calls "$STUB_LOG" '^takeover'
+}
+
+@test "commit headlines are ignored for an app author only" {
+  repo_gh "$BOT"; trusted_list "$BOT" alice
+  STUB_OWNER=untracked gate 12; [ "$(tail -1 "$STUB_LOG.env")" = nocommits=1 ]
+  repo_gh alice; trusted_list "$BOT" alice
+  SESSION_PR_TASK_ID_NO_COMMITS=1 STUB_OWNER=untracked gate 12; [ "$(tail -1 "$STUB_LOG.env")" = nocommits=0 ]
+  repo_gh me
+  SESSION_PR_TASK_ID_NO_COMMITS=1 STUB_OWNER=mine gate 12; [ "$(tail -1 "$STUB_LOG.env")" = nocommits=0 ]
+}
+
+@test "with the real task id and ownership scripts, a bot's old commit headline claims nothing" {
+  local root; root="$(space_skills_root)"
+  unset TASK_CLAIM_SH PR_TASK_ID_SH SPACE_PR_TASK_ID
+  cp "$REPO_ROOT/_session/pr_task_id.sh" "$root/_session/pr_task_id.sh"
+  isolate_claimant_state
+  repo_gh "$BOT"; trusted_list "$BOT"
+  jq '. + {body:"merge back",commits:[{messageHeadline:"fix: thing (T20000101-000001)"}]}' "$RFX/pr.json" > "$RFX/pr.tmp" && mv "$RFX/pr.tmp" "$RFX/pr.json"
+  run --separate-stderr bash "$root/address-pr/scripts/entry-gate.sh" 12
+  [ "$status" -eq 0 ] || { echo "$status $output $stderr"; return 1; }
+  [ "$(field verdict)" = untracked ]; [ "$(field task_id)" = "" ]
+}
+
+# --- claim takeover (T20261214-375954) --------------------------------------
+
+@test "owned + a claim takeover PR of ours: verdict reclaim, exit 12" {
+  STUB_TAKEOVER=1 STUB_OWNER='owned:cc1-host:abcd' gate 12
+  [ "$status" -eq 12 ]; [ "$(field verdict)" = reclaim ]; [ "$(field admitted)" = claim-takeover ]
+  assert_calls "$STUB_LOG" '^takeover 12 T20000101-000001 cc1-host:abcd$'
+}
+
+@test "every other owned: case still defers (21)" {
+  STUB_OWNER='owned:cc1-host:abcd' gate 12
+  [ "$status" -eq 21 ]; [ "$(field verdict)" = 'owned:cc1-host:abcd' ]
+  STUB_TAKEOVER=1 STUB_TASK= STUB_OWNER='owned:cc1-host:abcd' gate 12; [ "$status" -eq 21 ]
+}
+
+@test "the takeover check runs only on an owned: verdict" {
+  local o
+  for o in mine untracked free new unknown; do STUB_TAKEOVER=1 STUB_OWNER="$o" gate 12; done
+  refute_calls "$STUB_LOG" '^takeover'
+}
+
+@test "address-pr SKILL.md states the reclaim exit, the admitting rule and the no-write rule" {
+  local skill="$REPO_ROOT/address-pr/SKILL.md"
+  grep -qE '^- `12` ' "$skill"
+  grep -q 'admitted by:' "$skill"
+  grep -q 'never push, force-push or commit to the PR head' "$skill"
+  grep -q 'does not auto-pick trusted authors' "$skill"
+  grep -q 'merge.sh <number> --match-head' "$skill"
 }

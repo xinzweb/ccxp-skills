@@ -90,7 +90,7 @@
 #                                    maps to no task, or only amends the journal record
 #                                    of an already-closed task: T20261207-165038) | "unknown" (task file
 #                                    unresolvable — caller defers).
-#   reclaimable <task-id> [days] → "reclaimable" | "live". Stale iff the relevant
+#   reclaimable <task-id> [days] [--exclude-pr <n>] → "reclaimable" | "live". Stale iff the relevant
 #                                    activity signal exceeds the window (default
 #                                    2d): commit date on `main` for a no-PR task,
 #                                    or the open PR's last activity (updatedAt)
@@ -733,8 +733,78 @@ _tc_release_others() {
   return 0
 }
 
+# `reclaimable --exclude-pr <n>` (T20261214-375954): the same decision, for the
+# claim takeover PR <n> itself. The plain form cannot answer there: PR <n> is
+# fresh activity, and it reads the local file and `git log`, which on the PR
+# branch hold the takeover. Here every fact comes from the API (status and
+# claimant from the default branch, commits of the stale window, open PRs and
+# runs without <n>), and any failed or unreadable answer reads `live`.
+_tc_reclaimable_remote() {
+  local id="$1" stale="$2" skip="$3" why
+  why="$(_tc_reclaim_remote_facts "$id" "$stale" "$skip")" || { _session_log "task_claim: reclaimable: cannot read $why: live"; printf 'live\n'; return 0; }
+  printf '%s\n' "$why"
+}
+
+_tc_reclaim_remote_facts() {
+  # $1 id  $2 stale-days  $3 PR to leave out → the verdict on stdout, or (rc 1)
+  # the name of the read that failed.
+  local id="$1" stale="$2" skip="$3" json repo branch path status claimed_by commits
+  local commit_days=99999 pr_days=99999 live="" prs head ts last runs since
+  [[ "$stale" =~ ^[0-9]+$ ]] || { echo "the stale-days value"; return 1; }
+  json="$(_session_gh repo view --json nameWithOwner,defaultBranchRef 2>/dev/null)" || { echo "the repo"; return 1; }
+  repo="$(jq -r '.nameWithOwner // empty' <<<"$json" 2>/dev/null)"
+  branch="$(jq -r '.defaultBranchRef.name // empty' <<<"$json" 2>/dev/null)"
+  [ -n "$repo" ] && [ -n "$branch" ] || { echo "the repo"; return 1; }
+
+  path="$(_session_gh api "repos/$repo/contents/$(_tc_task_dir)?ref=$branch" --jq '.[].name' 2>/dev/null)" \
+    || { echo "the task list"; return 1; }
+  path="$(_tc_filter_task_filename "$id" <<<"$path" | head -1)"
+  [ -n "$path" ] || { echo "the task file"; return 1; }
+  path="$(_tc_task_dir)/$path"
+  status="$(_tc_fetch_fm_field "$repo" "$path" status "$branch" raw)" || { echo "the task file"; return 1; }
+  claimed_by="$(_tc_fetch_fm_field "$repo" "$path" claimed_by "$branch" raw)" || { echo "the task file"; return 1; }
+
+  since="$(jq -rn --argjson d "$stale" 'now - $d * 86400 | todate')" || { echo "the date"; return 1; }
+  commits="$(_session_gh api --paginate "repos/$repo/commits?sha=$branch&since=$since&per_page=100" 2>/dev/null)" \
+    || { echo "the commits"; return 1; }
+  # jq reads an empty answer as "nothing found": every list must be really there.
+  [ -n "$commits" ] || { echo "the commits"; return 1; }
+  commits="$(jq -rs 'if all(.[]; type == "array") then add // [] | .[].commit.message else error("not a list") end' <<<"$commits" 2>/dev/null)" \
+    || { echo "the commits"; return 1; }
+  if grep -qF -- "$id" <<<"$commits"; then commit_days=0; fi
+
+  prs="$(_session_gh pr list --state open --limit 200 --json number,updatedAt,headRefName,body,title 2>/dev/null)" \
+    || { echo "the open PRs"; return 1; }
+  [ -n "$prs" ] || { echo "the open PRs"; return 1; }
+  # 200 is the limit asked for: a full page may hide the PR that matters.
+  prs="$(jq -c --argjson n "$skip" 'if type == "array" and length < 200 then map(select(.number != $n)) else error("unusable") end' <<<"$prs" 2>/dev/null)" \
+    || { echo "the open PRs"; return 1; }
+  head="$(_tc_pick_pr_head_ref "$id" "$prs")"
+  if [ -n "$head" ]; then
+    ts="$(_tc_pick_pr_updated_at "$id" "$prs")"
+    last="$(_tc_iso_to_epoch "$ts")"
+    [ -n "$last" ] || { echo "a PR's last activity"; return 1; }
+    pr_days=$(( ($(date +%s) - last) / 86400 ))
+    runs="$(_session_gh run list --branch "$head" --limit 5 --json status 2>/dev/null)" || { echo "the runs"; return 1; }
+    [ -n "$runs" ] || { echo "the runs"; return 1; }
+    runs="$(jq -r 'if type == "array" then .[].status else error("not a list") end' <<<"$runs" 2>/dev/null)" \
+      || { echo "the runs"; return 1; }
+    if grep -qE '^(in_progress|queued|waiting|requested|pending)$' <<<"$runs"; then live=1; fi
+  fi
+  _tc_reclaim_decide "$status" "$claimed_by" "$commit_days" "$pr_days" "$stale" "$live"
+}
+
 _tc_reclaimable() {
-  local id="$1" stale="${2:-${TASK_CLAIM_STALE_DAYS:-2}}" file status claimed_by commit_days pr_days live_signal
+  local id="${1:-}" stale="${TASK_CLAIM_STALE_DAYS:-2}" skip="" file status claimed_by commit_days pr_days live_signal
+  [ $# -eq 0 ] || shift
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --exclude-pr) [[ "${2:-}" =~ ^[0-9]+$ ]] || { _session_log "task_claim: reclaimable: --exclude-pr needs a PR number"; return 64; }; skip="$2"; shift 2 ;;
+      --*) _session_log "task_claim: reclaimable: unknown argument $1"; return 64 ;;
+      *) stale="$1"; shift ;;
+    esac
+  done
+  if [ -n "$skip" ]; then _tc_reclaimable_remote "$id" "$stale" "$skip"; return; fi
   file="$(_tc_find_file "$id")" || { _session_log "task_claim: no task file for $id"; return 2; }
   status="$(_tc_fm_get "$file" status)"
   claimed_by="$(_tc_fm_get "$file" claimed_by)"
@@ -870,16 +940,21 @@ _tc_resolve_task_location() {
 }
 
 _tc_fetch_fm_field() {
-  # $1 owner/repo  $2 path  $3 field  [$4 ref, default "main"] → echo the
+  # $1 owner/repo  $2 path  $3 field  [$4 ref, default "main"]  [$5 "raw"] → echo the
   # frontmatter field from that file at $4 (`main` is the source of truth for
   # the common case), or nonzero on any fetch/decode failure. $4 exists so a
   # caller can read a file that only exists on a PR's own head ref and not yet
   # on `main` — see _tc_resolve_task_location_head (T20260918-404944).
-  local repo="$1" path="$2" field="$3" ref="${4:-main}" b64 tmp val
-  b64="$(_session_gh api "/repos/$repo/contents/$path?ref=$ref" --jq '.content // ""' 2>/dev/null || true)"
-  [ -n "$b64" ] || return 1
+  local repo="$1" path="$2" field="$3" ref="${4:-main}" mode="${5:-}" b64 tmp val
   tmp="$(mktemp "${TMPDIR:-/tmp}/tc-fm.XXXXXX")" || return 1
-  printf '%s' "$b64" | base64 -d > "$tmp" 2>/dev/null || { rm -f "$tmp"; return 1; }
+  if [ "$mode" = raw ]; then
+    _session_gh api -H 'Accept: application/vnd.github.raw+json' "repos/$repo/contents/$path?ref=$ref" > "$tmp" 2>/dev/null \
+      && [ -s "$tmp" ] || { rm -f "$tmp"; return 1; }
+  else
+    b64="$(_session_gh api "/repos/$repo/contents/$path?ref=$ref" --jq '.content // ""' 2>/dev/null || true)"
+    [ -n "$b64" ] || { rm -f "$tmp"; return 1; }
+    printf '%s' "$b64" | base64 -d > "$tmp" 2>/dev/null || { rm -f "$tmp"; return 1; }
+  fi
   val="$(_tc_fm_get "$tmp" "$field")"
   rm -f "$tmp"
   printf '%s' "$val"
