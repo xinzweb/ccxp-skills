@@ -21,7 +21,7 @@ claimed_role: interactive
 - **Type**: chore
 - `ccxp/SKILL.md:384-405` (step 1.3b) derives `$CHANGED_MD` from `git status --porcelain` (skips deletes, strips a rename to the new path, keeps `*.md`) and runs `_docs/lint-docs.sh` check-only.
 - `ccxp/scripts/reclaim-sweep-pr.sh:48-64` repeats the same awk and `xargs` call with a `-- dev/TODO/*.md` pathspec. The recipe has needed three fixes already: T20260910-919422 (rename/delete), T20260928-608242 (check-only, mandatory path), T20260929-128287 (zsh word-splitting). Each had to be applied in more than one place (verified: `grep -rn CHANGED_MD` lists both files plus `tests/changed_md_portable.bats`).
-- A third copy exists: `gcpr/scripts/gcpr-prep.sh:66-84` (`_gp_changed_all`, NUL-safe, `--untracked-files=all`), behind `gcpr-prep.sh lint`/`changed md|tasks|refs`. It serves `/gcpr` and also feeds the tasks/refs lints and the secrets scan, so it stays out of scope here; listed so the next change checks it.
+- A third copy exists: `gcpr/scripts/gcpr-prep.sh:65-84` (`_gp_changed_all`, NUL-safe, `--untracked-files=all`), behind `gcpr-prep.sh lint`/`changed md|tasks|refs`. It serves `/gcpr` and also feeds the tasks/refs lints and the secrets scan, so it stays out of scope here; listed so the next change checks it.
 
 ## Context
 
@@ -52,7 +52,7 @@ claimed_role: interactive
 
 ## Root cause
 
-- Not a bug: the recipe was written inline in a SKILL.md step (T20260910-919422 era), then copied into the cron script when T20260914-384424 gave it a pathspec; nobody extracted it because each fix was small. The 2026-12-12 survey (T20261211-274104) ranked it as the remaining deterministic duplicate in ccxp.
+- Not a bug: the recipe was written inline in a SKILL.md step (T20260910-919422 era), then carried into the cron script (with a pathspec) in the initial public release; nobody extracted it because each fix was small. The 2026-12-12 survey (T20261211-274104) ranked it as the remaining deterministic duplicate in ccxp.
 
 ## Repo file references
 
@@ -60,7 +60,7 @@ claimed_role: interactive
 |---|---|---|
 | `ccxp/SKILL.md` | 384-405 | step 1.3b, the prose recipe to replace |
 | `ccxp/scripts/reclaim-sweep-pr.sh` | 48-64 | the duplicate with a pathspec |
-| `gcpr/scripts/gcpr-prep.sh` | 66-84 | third parser, out of scope (see Solution) |
+| `gcpr/scripts/gcpr-prep.sh` | 65-84 | third parser, out of scope (see Solution) |
 | `tests/changed_md_portable.bats` | 1-35 | recipe-string tests to retarget |
 | `tests/reclaim_sweep_pr.bats` | 1-90 | `SKILLS_ROOT` seam that must keep working |
 | `retro/scripts/journal-sweep.sh` | 1-70 | sibling script style to follow |
