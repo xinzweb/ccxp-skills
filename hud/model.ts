@@ -83,7 +83,7 @@ function parseJobStats(x: unknown): JobStats | null {
   if (typeof x !== 'object' || x === null || Array.isArray(x)) return null
   const o = x as Record<string, unknown>
   const trend = o.trend === 'up' || o.trend === 'down' ? o.trend : 'flat'
-  return { approx: o.approx === true, avg_approx: o.avg_approx === true, jobs_24h: Math.max(0, Math.floor(num(o.jobs_24h))), avg_jobs_day: Math.max(0, num(o.avg_jobs_day)), trend }
+  return { finished_24h: Math.max(0, Math.floor(num(o.finished_24h))), avg_finished_day: Math.max(0, num(o.avg_finished_day)), window_days: Math.max(1, Math.floor(num(o.window_days)) || 28), trend }
 }
 
 /** What the trend helper may print: letters, digits, spaces, signs, `/ * ( ) . ,` and the sparkline blocks, nothing else is ever drawn. */
@@ -990,19 +990,18 @@ function apStatsVariants(ap: Autopilot): Variants | null {
 }
 
 /**
- * The jobs line's 24h cell (details only): `last 24h: jobs 8 ▲ / average 5.2/day`. Same conventions as the AP cell
- * (apStatsVariants): the count is jobs STARTED in the rolling last 24 h, the average is lifetime jobs per day at one
- * decimal; a green `▲` above, a red `▼` below, NO arrow when equal at that decimal or when the count is an estimate;
- * `~` before the count = it may be too low (the start log is younger than 24 h), `~` before the average = it rests on
- * an estimated first-job time. No stats, no cell (there is no total-jobs fallback).
+ * The jobs line's 24h cell (details only): `last 24h: 8 tasks finished ▲ / 28d average 9.3/day`. The count is the tasks finished
+ * in the rolling last 24 h, the average is tasks per day over the last `window_days` days (28, or the journal's own span in
+ * days when it is younger: `9d average`), both from dev/JOURNAL, at one decimal; a green `▲` above, a red `▼` below, NO arrow
+ * when equal at that decimal. No stats, no cell. Nothing else is shown: no lifetime figure, total or first-entry date.
  */
 function jobStatsSegs(st: JobStats | null | undefined): Seg[] | null {
   if (!st) return null
-  const glyph = st.approx ? '' : st.trend === 'up' ? '▲' : st.trend === 'down' ? '▼' : ''
+  const glyph = st.trend === 'up' ? '▲' : st.trend === 'down' ? '▼' : ''
   return [
-    { text: `last 24h: jobs ${st.approx ? '~' : ''}${st.jobs_24h}` },
+    { text: `last 24h: ${st.finished_24h} tasks finished` },
     ...(glyph ? [{ text: ` ${glyph}`, color: st.trend === 'up' ? ('success' as const) : ('error' as const) }] : []),
-    { text: ` / average ${st.avg_approx ? '~' : ''}${st.avg_jobs_day.toFixed(1)}/day`, dim: true },
+    { text: ` / ${st.window_days}d average ${st.avg_finished_day.toFixed(1)}/day`, dim: true },
   ]
 }
 

@@ -9,7 +9,7 @@
 #   ledger.sh job next            reserve the next job number under the lock; prints it. A "(reserved)" running row holds the number
 #                                 until `start <n> <title>` fills it in (use this, never next_job from `show`, so two sessions never share a number)
 #   ledger.sh finish <n>                                 job r<n> no longer running (drops its saved prompt copy)
-#   ledger.sh stats [--json]      jobs started in the rolling last 24 h vs the lifetime average per day (read-only; see ledger-stats)
+#   ledger.sh stats [--json] [--repo <dir>]   tasks finished in the last 24 h and the rolling 28-day average per day, from dev/JOURNAL (read-only; see journal-stats.sh)
 #   ledger.sh reconcile --alive <n,n,...|->              print running rows NOT in the alive list, one TSV line each:
 #                                 job title context prompt started_at agent flags resumed prompt_check started_on   ("-" = empty / no prompt file)
 #       With a session registry (_session/session.sh) and a resolved caller, only the caller's own rows, rows of a dead session on the
@@ -118,8 +118,8 @@
 # Start log: `start` of a NEW job also appends "<epoch>\t<n>" to <ledger dir>/ccxp-ledger-starts.log (same base
 # name, `-starts.log`; mode 600, append-only, no titles). The first time the log is created while the ledger
 # already counts jobs, a one-time seed line `#seed\t<first-job estimate epoch>\t<log began epoch>` goes first, so the
-# lifetime average is meaningful from day one (the estimate is the oldest `<ledger>.bak-<UTC stamp>` migration
-# backup, else the moment the log began). `stats` reads it; nothing else writes it.
+# estimate of the first job (the oldest `<ledger>.bak-<UTC stamp>` migration backup, else the moment the log began)
+# is kept. `stats` no longer reads the log (T20261215-384299: it counts finished tasks from the journal); nothing else writes it.
 # Locking: every write (start, finish, next, park, ref next, job next, thread, context set, ...) is a read-modify-write under
 # <ledger>.lock (waits up to ~10s, then fails with "could not lock"; a lock older than 60s is stale and broken), so concurrent
 # sessions lose no rows and never share a number. Reads (show, reply, render) take no lock; the .md render is best-effort.
@@ -217,38 +217,13 @@ ledger-log-start() {
   return 0
 }
 
-# stats [--json]: jobs STARTED in the rolling last 24 h (now-86400 < ts <= now) against the lifetime average per day.
-#   - the unit is the job START (the log has no finish times);
-#   - lifetime jobs = the ledger's lifetime_jobs (highest number ever), or the logged starts when larger;
-#   - lifetime days = max(1, (now - first job) / 86400); first job = the seed estimate, else the oldest logged start;
-#   - trend compares jobs_24h with the average rounded to 1 decimal: up|down|flat (as autopilot stats);
-#   - `approx` (the 24h count may be too low) when the log does not reach back over the whole window: no log yet,
-#     or it began less than 24 h ago on top of a seed; `avg_approx` when the first-job time is an estimate (a seed
-#     or no log). Nothing is printed for a ledger that has never counted a job. Never fails.
+# stats [--json] [--repo <dir>]: the tasks FINISHED in the last 24 h and the rolling 28-day average per day, counted from
+# the repo's dev/JOURNAL by journal-stats.sh (T20261215-384299); the start log and the job counters are not read.
 ledger-stats() {
-  local json=0 lf now life out
-  case "${1:-}" in --json) json=1 ;; '') ;; *) echo "usage: ledger.sh stats [--json]" >&2; return 2 ;; esac
-  lf=$(ledger-starts-file); now="${LEDGER_NOW:-$(date +%s)}"
-  life=$(ledger-read | jq '.lifetime_jobs' 2>/dev/null) || life=0
-  [[ -f "$lf" ]] || lf=/dev/null
-  out=$(jq -n -R -c --argjson now "$now" --argjson life "${life:-0}" --argjson est "$(ledger-first-estimate "$now")" '
-    def r2: (. * 100 | round) / 100;
-    [inputs | split("\t")] as $rows
-    | ([$rows[] | select(.[0] == "#seed" and (.[1] | test("^[0-9]+$")) and (.[2] | test("^[0-9]+$"))) | {first: (.[1] | tonumber), began: (.[2] | tonumber)}] | .[0]) as $seed
-    | [$rows[] | select((.[0] | test("^[0-9]+$")) and (.[0] | tonumber) <= $now) | (.[0] | tonumber)] as $t
-    | ($now - 86400) as $cut
-    | ([$life, ($t | length)] | max) as $lt
-    | ([($seed.first // null), ($t | min)] | map(select(. != null)) | min // $est) as $first
-    | ((($now - $first) / 86400) | if . < 1 then 1 else . end) as $days
-    | ($lt / $days | r2) as $avg
-    | ($t | map(select(. > $cut)) | length) as $n24
-    | ((($t | length) == 0) or ($seed != null and $seed.began > $cut)) as $approx
-    | select($lt > 0)
-    | {approx: $approx, avg_approx: ($seed != null or ($t | length) == 0), jobs_24h: $n24, lifetime_jobs: $lt, lifetime_days: ($days | r2), avg_jobs_day: $avg,
-       trend: (($avg * 10 | round) / 10 | if $n24 > . then "up" elif $n24 < . then "down" else "flat" end)}' "$lf" 2>/dev/null) || out=""
-  [[ -n "$out" ]] || return 0
-  if [[ $json == 1 ]]; then printf '%s\n' "$out"; return 0; fi
-  printf '%s' "$out" | jq -r '"24h: \(if .approx then "~" else "" end)\(.jobs_24h) jobs started · lifetime \(.lifetime_jobs) jobs over \(.lifetime_days) days · average \(if .avg_approx then "~" else "" end)\(.avg_jobs_day)/day"'
+  local script; script="$(dirname "${BASH_SOURCE[0]}")/journal-stats.sh"
+  case "${1:-}" in --json|--repo|'') ;; *) echo "usage: ledger.sh stats [--json] [--repo <dir>]" >&2; return 2 ;; esac
+  [[ -r "$script" ]] || return 0
+  bash "$script" "$@" || { local rc=$?; [[ $rc -eq 2 ]] && echo "usage: ledger.sh stats [--json] [--repo <dir>]" >&2; return $rc; }
 }
 
 LEDGER_EMPTY='{"schema":4,"lifetime_jobs":0,"running":[],"next":[],"parked":[],"threads":[],"aliases":{},"ref_counters":{"n":0,"s":0,"k":0}}'

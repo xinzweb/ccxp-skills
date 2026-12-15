@@ -58,7 +58,7 @@ Context LEFT in this session, as a percent and a bar: `ctx 64% ▓▓▓▓▓�
 
 ## jobs | ready, working
 
-Background jobs from the job ledger: green `READY` = no job is running, yellow `WORKING (N)` = N jobs running now. Source: the ledger file `hud/scripts/ledger.sh` writes (`ccxp-ledger.json` in the profile dir), not the engine's agent list. No ledger, no cell. `/hud details` adds `parked N`, thread counts (`threads 2 waiting · 5 open · 1 parked`, only when the ledger has threads) and a 24 hour job count. Switch: `jobs`.
+Background jobs from the job ledger: green `READY` = no job is running, yellow `WORKING (N)` = N jobs running now. Source: the ledger file `hud/scripts/ledger.sh` writes (`ccxp-ledger.json` in the profile dir), not the engine's agent list. No ledger, no cell. `/hud details` adds `parked N`, thread counts (`threads 2 waiting · 5 open · 1 parked`, only when the ledger has threads) and the finished-tasks cell: `last 24h: 8 tasks finished ▲ / 28d average 9.3/day` (tasks finished in the last 24 hours and the average per day over the last 28 days, `9d average` for a younger journal, counted from the repo's `dev/JOURNAL` on `origin/<default>`; green `▲` above the average, red `▼` below). Switch: `jobs`.
 
 ## queue
 
@@ -164,7 +164,7 @@ First, with no divider:
 `──── session ────`, this session:
 
 - `SESSION` context left, the bus (name, sent and received counts, unread), your last prompt time, then the subscription limits (the `DAY` and `WEEK` lines)
-- `WORK` everything the autopilot does not run: READY / WORKING counts only jobs without the `autopilot` flag, then parked, thread counts by state (waiting on you, open, parked; hidden without threads) and the 24 hour job count (all jobs started, autopilot cycles included). The one-row band's READY / WORKING still counts every running job
+- `WORK` everything the autopilot does not run: READY / WORKING counts only jobs without the `autopilot` flag, then parked, thread counts by state (waiting on you, open, parked; hidden without threads) and the finished-tasks cell (tasks finished in the last 24 hours, with the 28-day average per day, from the journal). The one-row band's READY / WORKING still counts every running job
 - `RELEASE` the plugin's GitHub address, the version, and the count of unreleased commits
 - `LEDGER` this session's ledger.md as a full absolute path (clickable); each session has its own, so replies no longer end with a `Ledger:` line
 
