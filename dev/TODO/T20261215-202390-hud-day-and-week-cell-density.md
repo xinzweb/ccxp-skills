@@ -20,3 +20,54 @@ scheduled: 2026-12-14
 - Ask: render DAY at 1 cell per hour and WEEK at 1 cell per day. Aggregate the finer samples per bucket (last or max per bucket: the designer's call); whether to sample at the coarser step too is also the designer's call.
 - Done looks like: the DAY strip shows 24 hourly cells and the WEEK strip 7 daily cells in the band and in `/hud details`, from the existing log without losing history.
 - Needs: README update and tests (`tests/` bats for the cache, the HUD model tests for the strips).
+
+## TLDR
+
+- **Type**: feature
+- **Problem**: the DAY strip has 20 cells of 15 minutes and the WEEK strip 21 cells of 8 hours; the owner wants 1 cell per hour and 1 cell per day.
+- **Solution**: change only the strip cell lengths in `hud/model.ts` (DAY 3600 s, WEEK 86400 s); keep the logs and their sampling as they are, so no history is lost and `hud/scripts/hud-rate-cache.sh` is untouched.
+- **Judgement call**: `DAY` is the 5-hour window, so it gets 5 hourly cells, not the 24 the Problem text says; WEEK gets 7 daily cells.
+
+## Context
+
+- The strips exist since `T20261214-795038` (DAY) and `T20261214-821921` (WEEK); `usageStrip` (`hud/model.ts:588`) puts each log sample in the cell containing its slot start, a later sample overwriting an earlier one in the same cell.
+- Cell length and log slot length are already separate constants for WEEK (`RATE_WEEK_CELL_SEC` 8 h, `RATE_WEEK_SLOT_SEC` 1 h, `hud/model.ts:576-578`); for DAY one constant, `RATE_SLOT_SEC` (900 s, `hud/model.ts:574`), is both the log slot and the cell.
+- The label `DAY` belongs to the `five_hour` window (`USAGE_LABEL`, `hud/model.ts:632`; `RATE_WINDOW_SEC` is `5 * 3600`, `hud/model.ts:463`), verified. The Problem text's "24 hourly cells" assumed a 24-hour window; no such window exists.
+- The strip column is padded to the 21-cell week strip (`STRIP_COLUMNS`, `hud/model.ts:629`), so both lines stay aligned; with 7 cells it becomes 7.
+
+## Solution
+
+- `hud/model.ts`: add `RATE_CELL_SEC = 3600` (DAY cell); keep `RATE_SLOT_SEC = 900` as the log slot only; `RATE_WEEK_CELL_SEC = 86400`. `usageStrip` takes the cell length from the window (5 cells for DAY, 7 for WEEK); `STRIP_COLUMNS` follows (7). The cell rule stays "last sample wins": within one window usage only grows, so the last sample of an hour or day is also its maximum.
+- Logging stays at 15 minutes (DAY) and 1 hour (WEEK): finer samples keep the last-in-cell value close to the end of the cell and cost nothing; existing logs are read as before, so no history is lost and no migration is needed.
+- Docs: `hud/README.md` (strip layout line, column widths, usage logs section) and `hud/HELP.md` (strip line) say 5 hourly and 7 daily cells.
+- Alternatives rejected:
+  - Max per cell: equal to last (monotonic within a window), but a sample from a lower, newer window in an unaligned cell would be hidden; last wins is the existing rule.
+  - Sampling the logs at 1 hour and 1 day: coarser logs, the end of a cell would be up to a day stale, and it needs a log migration; rejected.
+  - 24 hourly cells for DAY: no 24-hour window exists, so cells past hour 5 would be permanently empty; rejected.
+
+## Test plan
+
+- [ ] Unit (`hud/pure.test.ts`): `usageStrip` for DAY gives 5 cells (glyph boundaries, gaps, window edges, straddling slot, later sample wins), for WEEK 7 cells.
+- [ ] Unit: band and details lines keep their column alignment and the width-form tests pass with the 7-column strip.
+- [ ] Local: `bats tests/hud_rate_cache.bats tests/hud_rate_history.bats` still pass unchanged (the cache is untouched), and the HUD vitest/bun suite passes.
+- [ ] CI: all required checks green on the PR.
+
+## Done criteria
+
+- [ ] DAY strip is 5 hourly cells, WEEK strip 7 daily cells, in the band and in `/hud details`: `hud/pure.test.ts` (`usageStrip` tests, usage line tests).
+- [ ] Existing logs are read unchanged, no history lost: `tests/hud_rate_history.bats` unchanged and green.
+- [ ] README and HELP describe the new density: `hud/README.md` strip and logs sections, `hud/HELP.md:140`.
+
+## Root cause
+
+- Not a defect: the 15-minute and 8-hour cell lengths were chosen when the strips were added (`bf3c40a0`, `61a9a4fe`); the owner now wants a coarser view.
+
+## Repo file references
+
+| File | Lines | Purpose |
+|---|---|---|
+| `hud/model.ts` | `570-657` | strip constants, `usageStrip`, `STRIP_COLUMNS`, `usageLine` |
+| `hud/pure.test.ts` | `1022-1045`, `1249-1260` | strip tests for DAY and WEEK |
+| `hud/README.md` | `305-345` | strip layout and log description |
+| `hud/HELP.md` | `140` | strip help line |
+| `hud/scripts/hud-rate-cache.sh` | `1-30` | log writer, header comment only if at all |
