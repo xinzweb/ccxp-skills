@@ -17,8 +17,8 @@ scheduled: 2026-12-14
 
 - **Type**: research (design only; nothing is implemented under this task)
 - **Problem**: a requester gets no word after a request note leaves: not whether the other session took it up, started it, finished it or gave up.
-- **Solution**: a request is an ordinary note with `kind: "request"`, its note id is the request id; the receiving side links that id to its task (`bus_ref`) and sends one structured, terminal `kind: "status"` note per state change (accepted, in-progress, done, aborted, declined). Delivery proof is the receipt (`T20261215-266416`, shipped); no probe, no ping.
-- **Needs the owner**: six decisions below (section "Decisions for the owner"); the one that changes a standing rule is automatic status sending. Implementation tasks are filed only after the confirmation.
+- **Solution**: a request is an ordinary note with `kind: "request"`, its note id is the request id; the receiving side links that id to its task (`bus_ref`) or ledger row and writes one structured status line per state change (accepted, in-progress, done, aborted, declined) into a separate non-waking stream, like the receipts: never a note, never a wake-up, never a reply. Delivery proof is the receipt (`T20261215-266416`, shipped); no probe, no ping.
+- **Needs the owner**: seven decisions below (section "Decisions for the owner"); D1 (automatic status writing) touches a standing rule and D7 (non-waking stream versus inbox notes) is the main design fork. Implementation tasks are filed only after the confirmation.
 
 ## Problem
 
@@ -44,63 +44,70 @@ scheduled: 2026-12-14
 
 ## Solution
 
-- **Request**: `bus.sh send --kind request --to <addr> -` writes the usual note (`_bus/bus.sh:842`) plus `"kind":"request"`. The request id is the note id (a ULID, already unique and time-sorted): no second id to mint or collide, and `reply_to`/`thread` already tie notes to it.
-- **Status event**: a note with `"kind":"status"`, `reply_to` and `thread` = the request id, `state`, optional `ref` (task id, PR number, release) and a bounded one-line `text` rendered from them. Example text: `accepted -> T20261215-410663`, `done -> PR #521 merged`.
-- **State machine** (monotonic, one event per transition):
-  - `requested` (the note) -> `accepted` or `declined`
-  - `accepted` -> `in-progress` -> `done` or `aborted` (`accepted` may go straight to `done` or `aborted`)
-  - `declined`, `done`, `aborted` are terminal: nothing leaves them, a later event for the same request is dropped
-  - `expired` is never sent: the requester derives it locally (receipt still `queued` past the warning hours, or no status within its own limit)
+- **Request**: `bus.sh send --kind request --to <addr> -` writes the usual note (`_bus/bus.sh:842`) plus `"kind":"request"`. The request id is the note id (a ULID: unique, time-sorted, no second id to mint). Replies keep working as today (`--reply-to` and its thread, `bus.sh:837`); the request id is never overloaded onto `thread`.
+- **Status event is not a note**: one line in a separate stream `<bus>/status/status-YYYYMMDD.jsonl` (same folder rules and date-named pruning as `receipts/`): `{"v":1,"kind":"status","req":<request id>,"state":<state>,"ref":<optional>,"at":<ISO>,"by":<profile>/<session>,"to":<requester key>}`.
+  - It never lands in an inbox, so it cannot wake `watch` (`bus.sh:1043-1078`, the poll and `inotifywait` look at `inbox/` only), cannot be wrapped as another agent's words, and cannot invite a reply: the receipts property, kept on purpose. The `allow_from` filter (`bus.sh:478`) never sees it either.
+  - The requester's `deliver` hook shows unseen events for its own key once, at its next prompt, as an information block (`<ccxp-status request="..." state="..." ref="...">` rendered from the validated fields, never from sender text), with a cursor like the inbox cursor. It never wakes an idle session; `bus.sh request show` reads the same files at any time.
+- **State machine** (ranked, one event per state, first terminal wins):
+  - rank 1 `accepted`, rank 2 `in-progress`, rank 3 terminal: `done`, `aborted`, `declined`, rank 4 `released` (only after `done`, once; the optional D4)
+  - `declined` may follow the request directly; `accepted` may jump to a terminal state; an event of lower or equal rank than the request's current state is dropped, and the first terminal event wins a `done`/`aborted` race
+  - a task reopened after `done` keeps its request id but sends nothing further: the requester files a new request (a new id) to continue
+  - `expired` is never sent: the requester derives it (receipt still `queued` past the warning hours, or no event within its own limit)
 - **Where the id is linked**:
-  - the receiving task gets one frontmatter line `bus_ref: <request id>@<requester address>` (needs `bus_ref` on the lint allowlist, the one tooling change outside `_bus/`); `/drive` and `/task` read it at each status change
-  - the ledger row may carry the same value (`ledger.sh start ... --bus-ref`) so a running job without a task can still report
-  - nothing is linked automatically: the receiving session links it when the user (or the owner's instruction) turns the request into a task
-- **Who sends a status event**: the session that makes the transition (`/drive` claim, merge, close; `/task` park or decline) runs `bus.sh status-event <task id> <state> [--ref ...]`. It reads `bus_ref`, sends to the recorded address, and writes `<profile>/ccxp-bus/status-sent.jsonl` (`<request id>/<state>`) so a second session or a retry cannot send the same transition twice.
-- **Anti-bounce rules** (all enforced by code, not by etiquette):
-  - a status note never produces an event: the sender has no hook that reacts to receiving one, and `status-event` refuses a request that is not linked to a task
-  - at most one event per (request, state); at most six per request; the receiver also drops a repeated (request, state) and any event for a terminal request
-  - delivered as information: rendered `<ccxp-status request="..." state="...">` inside the usual wrapper with the line "information only, no reply is expected"; `bus/SKILL.md` section 3 gets "do not offer a reply to a status note"
-  - free text never triggers anything: `kind` and `state` are checked against a fixed list, `ref` against `T<id>`, `PR #<n>`, `<semver>`; a note with an unknown `kind` renders as an ordinary note
-  - a status note from an address other than the one the request was sent to is shown as an ordinary note, never as a state change
-- **Requester view**: `bus.sh request list` and `bus.sh request show <id>` fold the request note, its receipts and its status notes into one timeline (`queued 12:01 -> delivered 12:03 -> accepted T... 12:20 -> done PR #521 13:40`); `info` adds `open_requests`; the HUD cell may show `· 1 open`. All read-only, derived from files that already exist.
-- **Old receivers**: a receiver on an older plugin copy shows the status note as an ordinary note (its `text` already says "status, no reply needed"), and the request note as plain text, so nothing breaks; it just sends no events.
+  - the receiving task gets one frontmatter line `bus_ref: <request id>@<requester key>` (needs `bus_ref` on the lint allowlist, `repo-conventions/scripts/lint_tasks.py:20-33`; the allowlist change ships and merges before any task carries the key, because an older lint run fails the changed file otherwise)
+  - a job with no task carries it on its ledger row (`ledger.sh start ... --bus-ref`, beside `--task`, `hud/scripts/ledger.sh:551`); `status-event` accepts either a task id or a ledger row
+  - nothing is linked automatically: the receiving session links it when the user turns the request into a task or job
+- **Who writes an event**: the session that makes the transition (`/drive` claim, merge, close; `/task` park or decline) runs `bus.sh status-event <task id|job> <state> [--ref ...]`.
+  - It reads the link, checks the rank against the stream, and appends the line under `lock_acquire` on `lock/status.lock` (the existing `_session/lock.sh`): check and append are one atomic step, so two sessions of one profile cannot both write the same (request, state), and a crash cannot leave "recorded but not sent" or the reverse, because the line is the send.
+  - A failed write (lock timeout, disk, bus unsafe) is reported on stderr, never blocks the transition, and leaves no record; the next call or `--resend` (allowed only for a state with no line) writes it. Because a state can have only one line, a "re-send at close" is just the same call, a no-op when the line exists.
+- **Anti-bounce rules**:
+  - a status event never produces an event: nothing reads the stream except `deliver` (display) and `request show`; no hook reacts to an event
+  - at most one line per (request, state) and at most six per request (rank states plus `released`), enforced by the writer under the lock and re-checked by the reader
+  - information only: the block says "information only, no reply is expected" and `bus/SKILL.md` section 3 gets "never offer a reply to a status block"
+  - every field is validated: `state` from the fixed list, `ref` against `T<id>`, `PR #<n>` or a semver, `req` an existing note id the reader sent, `by` the address the request went to compared at profile level (a renamed or reused session label does not matter); anything else is ignored, not shown
+  - free text from the sender is never displayed: the line is rendered from `state` and `ref` by the reader
+- **Requester view**: `bus.sh request list` and `request show <id>` fold the request note, its receipts and its events into one timeline (`queued 12:01 -> delivered 12:03 -> accepted T... 12:20 -> done PR #521 13:40`); `info` adds `open_requests`; the HUD cell may show an open count. Read-only, derived from files that exist.
+- **Versions**: an older receiver ignores `kind` and shows the request as a plain note and writes no events, so the requester sees `delivered` and nothing more (stated in `bus/SKILL.md`). An older requester has no reader for the stream and sees nothing: no stray "reply?" offers, no loops.
 - **Alternatives rejected**:
   - A probe or ping after the note: owner chose receipts (d250); a ping is itself a message that needs an answer, which is the bounce this design avoids.
-  - A separate request registry file: a second source of truth that must be kept in step with the inbox, receipts and task; the request note, its receipts, the task's `bus_ref` and the status notes already carry the facts.
-  - A new id (UUID or counter) per request: the ULID note id is unique, sortable and already the thread key.
-  - Status as an ordinary free-text reply: indistinguishable from a note that wants an answer, so the wrapper cannot say "no reply".
-  - Status events driven by the receiver's own prompt text: puts the lifecycle on prose the model may or may not write; the transitions that matter (claim, merge, close) already happen in scripts.
+  - Status events as inbox notes with `kind: status`: they would wake an idle requester for a model turn, pass through `allow_from` (silently dropped when the receiver is not admitted), wear the "another agent's words" wrapper and need a thread-override rule; the stream keeps the receipts guarantees and fewer moving parts. This is decision D7.
+  - A separate request registry file: a second source of truth to keep in step with the inbox, receipts, task and stream; those already carry every fact.
+  - A new id (UUID or counter) per request: the ULID note id is unique, sortable and already known to both sides.
+  - A `status-sent` log beside the stream: check-then-send-then-append races across sessions; making the stream line the send removes the race.
+  - Events driven by the receiver's prompt text: puts the lifecycle on prose the model may or may not write; the transitions that matter (claim, merge, close) already happen in scripts.
 
 ## Failure cases
 
-- **Receiver idle or closed**: the request shows `queued` (receipt), then `queued 5h, not picked up`; nothing else can be known and nothing is sent.
-- **Receiver never links the request**: no status events; the requester sees `delivered` only. That is the honest state: the request was seen, nobody took it.
-- **Requester session gone**: the event queues in its mailbox (or `unknown recipient` if the label was dropped); `status-event` logs the failure and does not retry in a loop; the transition itself is never blocked by a failed send.
-- **Mailbox full or lock timeout**: `bus.sh` exit 4 or 6; the event is not recorded in `status-sent.jsonl`, so the next transition or a manual `bus.sh status-event ... --resend` can send it.
-- **Task closed without a terminal event** (crash between merge and send): `request show` on the receiving side can list linked tasks whose last state was not sent; the close step re-runs `status-event` idempotently.
-- **Retention**: notes live 14 days (`bus/SKILL.md`), so a task longer than that loses its early timeline; the task file keeps `bus_ref`, and the last state is re-sent at close.
-- **Clock skew or reordered delivery**: states are ranked, not time-ordered: a lower rank arriving after a higher one is ignored.
-- **Spoofed or forged status**: same-user files, so a forged line can only mislead the requester about its own request; the address check and the fixed lists limit it to a wrong state label, never to an action.
+- **Receiver idle or closed**: the request shows `queued`, then `queued 5h, not picked up` (receipts); no event can exist and none is guessed.
+- **Receiver never links the request**: no events; the requester sees `delivered` only, which is the true state: seen, nobody took it.
+- **Requester session gone or its label renamed**: events wait in the stream under the requester key; any session of the requester profile sees them with `request show`, and the label's next session sees the block at its prompt. A label re-registered by a different session receives them, exactly as notes do today (accepted).
+- **Writer cannot write** (lock timeout, bus unsafe, full disk): the transition goes ahead; the event is missing until the next `status-event` call; `request show` on the receiving side lists linked tasks whose latest state has no line.
+- **Race or reorder**: `done` and `aborted` at once: the first line under the lock wins and the second call is a no-op; a lower rank arriving after a higher one is ignored by the reader.
+- **Retention**: stream files are pruned by date with the archives (14 days). A request note older than that is gone, so `request list` forgets it; the events of a long task are written when they happen, so the final state still lands, and `request show` can print a timeline from the stream alone (`request note expired`).
+- **Forged or odd lines**: same-user files, so a forgery can only mislead the requester about its own request; field validation and the profile-level address check limit it to a wrong state label, never an action or text.
+- **Task reopened or request resent**: see the state machine; a resent request is a new request with a new id, by design.
+- **Batching**: the stream has its own cap per prompt (10 blocks), independent of the inbox `BUS_MAX_NOTES`.
 
 ## Decisions for the owner
 
-- **D1. Automatic status sending.** `bus/SKILL.md` today forbids sending without the user's word. Recommendation: allow it only for status events of a request the owner's side linked to a task, to the address recorded in `bus_ref`, one per transition, never free text. (Alternative: the session asks "send status?" at each transition; safe but defeats "the requester can get updates".)
-- **D2. Request id = the request note's id.** Recommendation: yes. (Alternative: a separate short id the sender types, easier to quote in chat, but a second id to keep unique.)
-- **D3. `bus_ref` as a task frontmatter key** (one lint allowlist entry) versus a body line `Bus request: ...`. Recommendation: frontmatter, so `/drive`, `/task` and lint read it without parsing prose.
-- **D4. Released-in link.** The example `released in 7.15.0` needs the release step to emit an event, and releases are the owner's own action. Recommendation: not in the first version; `done` carries the PR link, and `bus.sh status-event <task> released --ref 7.15.0` is a manual command the owner can run later.
-- **D5. Requester-side limit for `expired`.** Recommendation: derived only (no event), warning hours as today (4), no automatic escalation; the requester decides what to do.
-- **D6. Scope of the first implementation.** Recommendation, in this order, each its own task filed only after the confirmation: (1) note fields and rendering (`--kind`, `<ccxp-status>`, dedupe, tests); (2) `bus_ref` key, lint allowlist, `status-event`, `/drive` and `/task` hooks; (3) `request list|show`, `info` and HUD; (4) optional `released`.
+- **D1. Automatic status writing.** `bus/SKILL.md:38` forbids sending without the user's word. A stream line is not a send to a session, but it is still an automatic message to another profile. Recommendation: allow it only for a request the owner's side linked to a task or job, one line per state, fields only, never free text. (Alternative: ask "record status?" at each transition: safe, but defeats "the requester can get updates".)
+- **D2. Request id = the request note's id.** Recommendation: yes. (Alternative: a short id the sender types, easier to quote in chat, but a second id to keep unique.)
+- **D3. `bus_ref` as a task frontmatter key** (one lint allowlist entry, merged first) versus a body line `Bus request: ...`. Recommendation: frontmatter, so `/drive`, `/task` and lint read it without parsing prose.
+- **D4. `released` link.** The example `released in 7.15.0` needs the release step to emit an event, and releases are the owner's own action. Recommendation: not in the first version; `done` carries the PR link, and `bus.sh status-event <task> released --ref 7.15.0` is a manual command the owner can run after a release.
+- **D5. `expired` on the requester side.** Recommendation: derived only (no event), warning hours as today (4), no automatic escalation.
+- **D6. Order of the implementation tasks**, each filed only after this confirmation: (1) `bus_ref` on the lint allowlist and the ledger flag; (2) the stream, writer, `status-event` and tests; (3) the `deliver` block, `request list|show`, `info` and HUD; (4) the `/drive` and `/task` hooks; (5) optional `released`.
+- **D7. Status channel: non-waking stream (recommended) or inbox notes.** The stream never wakes an idle requester, skips `allow_from`, and cannot be answered; the cost is that the requester sees an event at its next prompt (or via `request show`), not the moment it happens. Inbox notes would wake it at once but bring the loop and filter risks listed under the rejected alternatives. If you want an immediate wake for terminal states only, that is a small addition on top of the stream.
 
 ## Test plan
 
 - [x] The design cites its anchors (`_bus/bus.sh`, `bus/SKILL.md`, `lint_tasks.py`, `ledger.sh`) and each is verified on `main` (read, not run; no code changes).
-- [ ] Owner reads the decisions D1 to D6 and confirms or amends them (external; the only open item).
+- [ ] Owner reads the decisions D1 to D7 and confirms or amends them (external; the only open item).
 - [ ] After confirmation: the implementation tasks of D6 are filed, each with its own bats tests (the receipts tests in `tests/bus_receipts.bats` are the pattern).
 
 ## Done criteria
 
 - [x] A design doc with message fields, state machine, id linkage, dedupe and anti-bounce rules and failure cases is written (sections Solution and Failure cases; fields anchored at `_bus/bus.sh:842`).
-- [ ] The owner has confirmed or amended D1 to D6 (external, unverified: this task stays open until then; D1 changes the rule at `bus/SKILL.md:38`).
+- [ ] The owner has confirmed or amended D1 to D7 (external, unverified: this task stays open until then; D1 changes the rule at `bus/SKILL.md:38`).
 - [ ] Implementation tasks filed after the confirmation, none before (external; named in D6, tests follow `tests/bus_receipts.bats`).
 
 ## Skills invoked
