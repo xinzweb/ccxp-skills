@@ -1,14 +1,14 @@
 ---
-status: In Progress
+status: Done
 scheduled: 2026-12-07
 estimation: 1
 source: gap analysis of T20261021-337802 (problem 3)
 related: [T20261021-337802]
 description: one standing-rules file that job prompts reference instead of re-pasting each rule
-claimed_by: cc1-9f320372:f4af0b02fba1849b
-claimed_role: interactive
-claimed_takeover_from: cc1-9f320372:d12d2dbba404eb8e
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_takeover_from:
+claimed_session:
 ---
 
 # T20261211-124446: Shared standing-rules file for job briefs
@@ -43,8 +43,8 @@ claimed_session: 6dc8b215
 
 ## Test plan
 
-- [ ] `bats tests/standing_rules.bats` passes (line cap, numbering, safety keywords, persona parity).
-- [ ] `bats tests/` passes in full.
+- [x] `bats tests/standing_rules.bats` passes (line cap, numbering, safety keywords, persona parity).
+- [x] `bats tests/` passes in full (ran in the PR 295 CI).
 
 ## Done criteria
 
@@ -64,3 +64,20 @@ claimed_session: 6dc8b215
 | `agent-pairing/standing-rules.md` | new |
 | `tests/standing_rules.bats` | new |
 | `agent-pairing/job-prompt.md` | doc pointer |
+
+## Closed (2026-12-15)
+
+- Shipped in PR #295: `agent-pairing/standing-rules.md` (9 numbered fixed safety rules), `tests/standing_rules.bats` (line cap, numbering, safety keywords, persona parity, pointer checks) and a pointer in `agent-pairing/job-prompt.md`.
+- Persona pointer shipped in PR #296 (merged by the owner's approval on 2026-12-14); persona line 82 now reads "Read `<plugin-dir>/agent-pairing/standing-rules.md` and follow it."
+- Done criteria met:
+  - file exists: `agent-pairing/standing-rules.md`, `tests/standing_rules.bats` test 1;
+  - persona and file in step: `tests/standing_rules.bats` tests 4-8, 8/8 ok when re-run on main on 2026-12-15.
+- Closing steps: stale claim reclaimed in PR #525 (the earlier holder's clone no longer existed), then this journal move.
+- External or unverified: none. Follow-up tasks filed: none.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no, docs-class close PR (code landed earlier in PR #295)
+- Verification (`ccxp-skills:verification-before-completion`): yes, bats re-run on main plus the persona pointer grep before the close
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): no, clean bill on PR #525
