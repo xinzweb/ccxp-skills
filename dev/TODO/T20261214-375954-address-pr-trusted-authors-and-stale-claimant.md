@@ -1,8 +1,9 @@
 ---
 status: In Progress
-estimation: 1
+estimation: 3
 source: cross-account bus note from the owner's work-profile session, 2026-12-14 (decision d243); owner answer in the job-1124 chat
 type: feature
+related: [T20260622-404636, T20261109-745828]
 description: /address-pr admits per-repo trusted PR authors (e.g. app bots) and claim-takeover PRs for a reclaimable claimant
 claimed_by: cc1-9f320372:d1c30ca760eb1810
 claimed_role: interactive
@@ -13,15 +14,41 @@ scheduled: 2026-12-14
 
 > `<skills-root>` = this skill's "Base directory" minus its last component; substitute the literal path (`skill-conventions` §9).
 
-## Problem
+## TLDR
 
 - **Type**: feature
+- **Problem**: `/address-pr` hard-stops on every author but the gh user, bot merge-back PRs included, and defers a claim-takeover PR to the dead claimant it replaces.
+- **Solution**: a committed per-repo trusted-author list read from the default branch, plus a narrow claim-takeover exception; merges of both are pinned to the reviewed sha and never delete a trusted author's head branch.
+
+## Problem
+
 - **Trusted authors.** `address-pr/scripts/entry-gate.sh` (lines 67-74) compares the PR author login with `gh api user` only. Any other author, `app/*` bots included, is `foreign` (exit 20, hard stop), and `address-pr/SKILL.md` (lines 40-43) names `app/*` as foreign. A bot-authored merge-back PR (a release branch as head) can never be reviewed and merged by `/address-pr`.
 - **Stale claimant.** `entry-gate.sh` reads a claim-takeover PR as `owned:<dead claimant>` (exit 21) and defers, although that PR is exactly what clears the stale claim. Jobs 1120 and 1121 hit this and landed their force-claim PRs through `merge.sh` by hand, with the owner's authorization.
 - **Branch clean-up.** `merge.sh` always passes `--delete-branch`; a merge-back PR has a release branch as head, which must survive.
 - **Done looks like**: see Done criteria below.
 
-## Design
+## Root cause
+
+- `address-pr/scripts/entry-gate.sh:70` compares `$author` with `$me` and nothing else. Deliberate: the gate exists so that no foreign PR is reviewed, edited or merged; it predates any need to admit a bot.
+- `_session/task_claim.sh:1109-1111` (`_tc_pr_owner`) reads `claimed_by` from `main`, so a PR that changes that very line reads as `owned:` by the claimant it replaces. Oversight: `acquire --force` (commit `aad2dc3`, T20261109-745828) added takeover without a way to land it through `/address-pr`.
+- `address-pr/scripts/merge.sh:35` always passes `--delete-branch` and pins no head sha. Fine for our own short-lived branches, wrong for a release branch as head.
+
+## Repo file references
+
+| File | Lines | Purpose |
+|---|---|---|
+| `address-pr/scripts/entry-gate.sh` | `64-90` | authorship and ownership verdicts |
+| `address-pr/scripts/merge.sh` | `25-36` | the only merge path |
+| `_session/task_claim.sh` | `736-747`, `1109-1111` | `reclaimable`, PR ownership |
+| `_session/_lib.sh` | `280-320` | task id of a PR |
+| `_support/gate-pr.sh` | `23` | second caller of the task id |
+
+## Context
+
+- `/address-pr` is the merge loop `/drive`, `/gcpr` and `/ccxp` hand every PR to; a bot-authored PR today needs a hand merge.
+- `ccxp-skills` `main` has no branch protection, so the scripts are the enforcement.
+
+## Solution
 
 **Owner decisions (d85, quoted).**
 
@@ -38,7 +65,8 @@ scheduled: 2026-12-14
 - **Helper contract**: `trusted-authors.sh check <login>` exits 0 (trusted, prints the file path) or 1 (not trusted, or any failure); stderr names the malformed line number.
 - **No self-widening**: a trusted-author PR that changes, adds, removes or renames `dev/address-pr-trusted-authors.txt` is not admitted (`foreign`, stderr says why). Checked over the paginated `pulls/<n>/files` list; a list whose length differs from the PR's `changedFiles` fails closed. Only the list itself is refused, not `.github/`: merge-back PRs in a pipeline repo mostly change workflows, and those get the same review and checks as any PR.
 - **Gate output**: `entry-gate.sh` JSON gains `head_sha` and `admitted`: `gh-user` | `trusted-author:dev/address-pr-trusted-authors.txt` | `claim-takeover` (`""` when foreign). SKILL.md section 1 says to print it in the run report as "admitted by: <rule>".
-- **Task id for a trusted author**: taken from the body `Task:` line or the `t<id>` branch name only, never from commit headlines (`SESSION_PR_TASK_ID_NO_COMMITS=1` in `session_pr_task_id`, set for the entry gate, ownership, and the support gate `_support/gate-pr.sh`, both from `merge.sh` and from SKILL.md section 2.a). A release branch carries old `(T<id>)` headlines that would otherwise block it (`unknown`, `owned:`) or claim an unrelated task. This is the one deliberate narrowing of an otherwise unchanged gate.
+- **Task id for a trusted author**: for an `app/` author, taken from the body `Task:` line or the `t<id>` branch name only, never from commit headlines (`SESSION_PR_TASK_ID_NO_COMMITS=1` in `session_pr_task_id`, set for the entry gate, ownership, and the support gate `_support/gate-pr.sh`, both from `merge.sh` and from SKILL.md section 2.a). A release branch carries old `(T<id>)` headlines that would otherwise block it (`unknown`, `owned:`) or claim an unrelated task. This is the one deliberate narrowing of an otherwise unchanged gate.
+- **Only for `app/` logins** is the headline rule above applied: a trusted human author keeps the ownership and support gates exactly as they are (round-5 review note; the narrowest narrowing).
 - **Unchanged for a trusted author**: section 1.6 ownership (a task another claimant holds still exits 21), the independent review, ALL required checks green, `merge.sh`, `gh pr merge --rebase`.
 - **No writes to the bot's branch**: for a trusted-author PR, `/address-pr` never pushes, force-pushes or commits to the PR head. A needed review fix, rebase (including a PR GitHub cannot rebase-merge) or `new` claim becomes `NEEDS INPUT` naming the PR. A `free` task is still claimed, through its own claim PR.
 - **Auto-pick**: `auto-pick.sh` keeps `--author @me`. v1 does NOT auto-pick trusted authors: an explicit `/address-pr <n>` is required. Stated in SKILL.md.
@@ -64,6 +92,16 @@ scheduled: 2026-12-14
 - Result: verdict `reclaim`, exit 12 (proceed to section 1.5, then the normal loop and gates), `admitted: claim-takeover`. An old caller that stops on unknown codes fails closed. Every other `owned:` case still exits 21.
 - **Merging** a claim takeover PR: `merge.sh <n> --match-head <reviewed sha>` (which re-runs the gate at that sha). A review finding on such a PR is not fixed by adding changes outside the claim fields.
 
+**Alternatives rejected.**
+
+- A blanket `app/*` rule: any installed app could then get its PR merged; rejected by the owner's "additional author to be approved" list.
+- The list in the PR head or working tree: a PR could admit its own author.
+- A JSON config: needs a parser and diffs worse; one login per line is enough.
+- A `--force`-style flag on `/address-pr` for takeovers: an agent could pass it for any `owned:` PR; the exception must be derived from the diff.
+- Stubbing `reclaimable` inside the takeover check: it hid that the existing verb can never fire on a takeover PR.
+
+**Clean-up paths checked.** `cleanup-branch` and `ccxp/scripts/sync-and-prune-branches.sh` delete local branches only, so they cannot remove a kept remote release branch: no change there.
+
 **Files.**
 
 - Scripts: `address-pr/scripts/entry-gate.sh`, `merge.sh`, and new `trusted-authors.sh`, `keep-branch.sh`, `claim-takeover.sh`; `_session/task_claim.sh`, `_session/_lib.sh`.
@@ -74,31 +112,35 @@ scheduled: 2026-12-14
 
 Hermetic bats: fixtures and temp dirs, stubbed `GH_SH` and `TASK_CLAIM_SH`; never the real GitHub API.
 
-- Trusted bot admitted; the JSON `admitted` names `trusted-author:<file>`.
-- Untrusted bot refused: exit 20, no write call on the stub.
-- Config present only in the PR head (stub serves it for `ref=<head>` only): bot still exit 20.
-- Config missing (404) and malformed (glob line, stray text, `[bot]`): bot exit 20; a gh-user PR is unchanged (exit 0 `admitted: gh-user`).
-- Case-insensitive exact match admitted; `app/*`, `app/synx`, `app/synx-build-pipeline-bot-evil`, `xapp/synx-build-pipeline-bot` do not match. Comments, blank lines, stderr line number.
-- A trusted PR touching the list file (also as a rename source): exit 20.
-- Trusted-author PR on a task claimed by another claimant still exits 21; commit headlines naming a task are ignored (real resolver).
-- `merge.sh` success: `gh pr merge` receives `--match-head-commit <sha> --rebase`. A list change pushed after admission, a moved head, or a non-trusted author: exit 30. A trusted-author support gate ignores commit headlines.
-- `reclaimable --exclude-pr`: a failure of each read (task file, commit list, PR list, run list) reads `live` (gate exit 21); the existing fail-open helpers are not reused as they are.
-- `merge.sh`: a trusted-author PR never gets `--delete-branch` (including a `stable/2.x` head). Own PRs: release-branch, default-branch, protected and unreadable heads get none; an ordinary branch still does. Auto-delete setting on with an unprotected release head: exit 30. Trusted author without `--match-head`, with `--auto`, or with no successful check: exit 30.
-- Claim-takeover PR, with the real `task_claim.sh` and the takeover PR in the stubbed open-PR list: admitted (exit 12) only when reclaimable and claim-only; exit 21 when not reclaimable, with a second file, a renamed or added file, a changed body or non-claim frontmatter line (including a body line starting with `status:`), an emptied or third-party `claimed_by`, `status: Done`, a wrong `claimed_takeover_from`, or another author. Other `owned:` cases still exit 21.
-- SKILL.md states the no-write rule for trusted-author PRs (grep test).
+- [ ] Trusted bot admitted; the JSON `admitted` names `trusted-author:<file>`.
+- [ ] Untrusted bot refused: exit 20, no write call on the stub.
+- [ ] Config present only in the PR head (stub serves it for `ref=<head>` only): bot still exit 20.
+- [ ] Config missing (404) and malformed (glob line, stray text, `[bot]`): bot exit 20; a gh-user PR is unchanged (exit 0 `admitted: gh-user`).
+- [ ] Case-insensitive exact match admitted; `app/*`, `app/synx`, `app/synx-build-pipeline-bot-evil`, `xapp/synx-build-pipeline-bot` do not match. Comments, blank lines, stderr line number.
+- [ ] A trusted PR touching the list file (also as a rename source): exit 20.
+- [ ] Trusted-author PR on a task claimed by another claimant still exits 21; commit headlines naming a task are ignored (real resolver).
+- [ ] `merge.sh` success: `gh pr merge` receives `--match-head-commit <sha> --rebase`. A list change pushed after admission, a moved head, or a non-trusted author: exit 30. A trusted-author support gate ignores commit headlines.
+- [ ] `reclaimable --exclude-pr`: a failure of each read (task file, commit list, PR list, run list) reads `live` (gate exit 21); the existing fail-open helpers are not reused as they are.
+- [ ] `merge.sh`: a trusted-author PR never gets `--delete-branch` (including a `stable/2.x` head). Own PRs: release-branch, default-branch, protected and unreadable heads get none; an ordinary branch still does. Auto-delete setting on with an unprotected release head: exit 30. Trusted author without `--match-head`, with `--auto`, or with no successful check: exit 30.
+- [ ] Claim-takeover PR, with the real `task_claim.sh` and the takeover PR in the stubbed open-PR list: admitted (exit 12) only when reclaimable and claim-only; exit 21 when not reclaimable, with a second file, a renamed or added file, a changed body or non-claim frontmatter line (including a body line starting with `status:`), an emptied or third-party `claimed_by`, `status: Done`, a wrong `claimed_takeover_from`, or another author. Other `owned:` cases still exit 21.
+- [ ] SKILL.md states the no-write rule for trusted-author PRs (grep test).
 
 ## Done criteria
 
-- Trusted bot PR with a clean independent review and all required checks green is admitted and merged by `/address-pr`, and the report names the admitting rule (bats: trusted bot admitted; SKILL.md section 1).
-- Untrusted bot PR stays foreign (bats: untrusted refused).
-- Config read from the base only (bats: head-only config ignored).
-- Missing or malformed config gives today's behaviour (bats).
-- A release-branch head survives the merge, as does every trusted-author head; the gh user's ordinary branch is still deleted (bats: `merge.sh`).
-- Claim-takeover PR admitted only when reclaimable and claim-only (bats).
-- A trusted-author merge is pinned to the reviewed sha and never merges without a successful check (bats: `merge.sh`).
-- A trusted-author PR never gets a push, force-push or commit from `/address-pr` (SKILL.md; `NEEDS INPUT` instead).
-- SKILL.md, glossary, README updated; `bats` suite and repo lint green.
+- [ ] Trusted bot PR is admitted and the gate names the admitting rule; SKILL.md says to report it (`tests/address_pr_entry_gate.bats`).
+- [ ] Untrusted bot PR stays foreign (`tests/address_pr_entry_gate.bats`).
+- [ ] The list is read from the default branch only: a head-only list is ignored (`tests/address_pr_trusted_authors.bats`).
+- [ ] Missing or malformed list gives today's behaviour (`tests/address_pr_trusted_authors.bats`).
+- [ ] A release-branch head survives the merge, as does every trusted-author head where the repo does not auto-delete; the gh user's ordinary branch is still deleted (`tests/address_pr_merge.bats`).
+- [ ] A claim-takeover PR is admitted only when reclaimable and claim-only (`tests/address_pr_claim_takeover.bats`, `tests/task_claim.bats`).
+- [ ] A trusted-author merge is pinned to the reviewed sha and never happens without a successful check (`tests/address_pr_merge.bats`).
+- [ ] A trusted-author PR never gets a push, force-push or commit from `/address-pr` (SKILL.md grep in `tests/address_pr_entry_gate.bats`).
+- [ ] SKILL.md, `glossary.md`, `README.md` updated; bats suite and repo checks green on the PR (`tests/address_pr_entry_gate.bats`, CI).
 
 ## Closed
 
 (not yet)
+
+## Skills invoked
+
+(filled at close)
