@@ -1,12 +1,12 @@
 ---
-status: Design
+status: Done
 estimation: 1
 source: Owner request made in the work profile (session synxdb-team, decision d249), relayed by bus note, 2026-12-15
 related: [T20261215-363036, T20261109-745828, T20261214-375954]
 type: feature
 description: /address-pr <n> --force-claim - owner-typed takeover of a task claim through the normal claim PR, all other gates stay
-claimed_by: cc1-9f320372:a63d8dd878f280a0
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-12-14
 ---
 
@@ -98,8 +98,20 @@ scheduled: 2026-12-14
 - **Mechanism**: the owned verdict is deliberately fail-closed (`entry-gate.sh:110-122`): only a reclaimable claimant can be taken over, so an owner who knows the holder is gone cannot act.
 - **Git archaeology**: exit 21 came with the derived ownership of `T20260622-404636`; the takeover exception was added for stale claimants only in `T20261214-375954`; the forced takeover and its manual-only rule came in `T20261109-745828`. All three were deliberate; none gave the owner a typed override at the PR gate (assumed from the journals).
 
-## Closed (to be written at close)
+## Closed (2026-12-15)
+
+- Shipped in **PR #522** (claim #518, design #519).
+  - Met: every done criterion, each by the bats case named under it above (`tests/address_pr_entry_gate.bats`, `tests/address_pr_claim_takeover.bats`, `tests/address_pr_merge.bats`, `tests/address_pr_force_claim.bats`, `tests/task_claim.bats`); docs in `address-pr/SKILL.md` section 1.7 and the gate table, `_session/README.md`, `glossary.md`.
+  - The gate shows the holder's full claim value on stderr; the design also said "its role": the role is not shown (the gate has only the owner string from `pr-owner`).
+- Quality regression (shellcheck_info): two SC2016/SC2012 info notes in the new `force-claim.sh` (a literal backtick sentence in single quotes, `ls` for a task-file glob), the same shapes the sibling scripts already carry.
+- Not verified here:
+  - the whole flow against a real live-looking holder on a real PR (it needs two PRs and an owner at the keyboard); the units use a real git repo, the real forced takeover and stubbed gate and `gh`;
+  - "owner typed it" is not provable by a script: the guard is the typed holder value, the refusal with auto-pick and `CCXP_CRON_MODE=1`, one allowed caller and a rule in the skill. Autopilot sets no variable the scripts could read.
+- Task-side record is the task's `claimed_takeover_from` line (kept until close) plus both PR bodies and the commit message; the claim PR cannot carry body prose by design.
 
 ## Skills invoked
 
-- to be filled at close
+- TDD (`ccxp-skills:tdd`): yes, tests written first for the gate, verifier, merge passthrough and the new script, code-class
+- Verification (`ccxp-skills:verification-before-completion`): partial, run by hand as the checks above, not through the skill
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): see /address-pr on the PR; three independent design reviews
