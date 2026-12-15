@@ -25,7 +25,7 @@ description: a /migrate unit that installs the ccxp-gh binary, can be declined, 
 
 - Unit file `migrate/migrations/7.17.0-ccxp-gh-install.sh` (renamed at bump if the release number moves).
 - `detect`: binary missing or its reported version differs from the repo stamp, and no recorded skip. `questions`: install or skip. `answer skip` records the skip. `apply`: `_gh/go/install.sh`; fails clearly without a Go toolchain and leaves the question open. `verify`: binary runs. `rollback`: sets the installed link aside, never deletes.
-- Needs a version stamp the binary reports (a `ccxp-gh version` line) and a stamp file in the repo; define both here.
+- The binary already reports its version (`ccxp-gh version` prints `ccxp-gh <n>`, `_gh/go/main.go:46-47`); define the stamp file in the repo the unit compares against.
 - Alternatives rejected: a README note only (it is why 7.15.0 had no carrier); a separate upgrade-actions file with its own nudge (two mechanisms).
 
 ## Test plan
@@ -36,7 +36,7 @@ description: a /migrate unit that installs the ccxp-gh binary, can be declined, 
 
 - [ ] Unit exists, covered by `tests/migrate_ccxp_gh.bats`.
 - [ ] `migrate/SKILL.md` lists it under units shipped; `README.md` install text points at `/migrate`.
-- [ ] The binary reports a version (test in the same bats file).
+- [ ] The unit compares the reported version with the repo stamp (test in the same bats file).
 
 ## Related
 

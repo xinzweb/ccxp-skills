@@ -25,8 +25,8 @@ description: lint_deprecations.py checks the registry in CI; the Blocked by and 
 
 - `lint_deprecations.py --all [root]` (CI) and `--changed FILE...`; exit 1 on any finding, same CLI shape as `lint_task_aliases.py`.
 - Checks: eight columns in order; `id` a unique slug; `kind` in `name|status-value|key|behaviour`; `since` is `next` or a version at or below `.claude-plugin/plugin.json`; `remove in` is a `X.0.0` or `next MAJOR`; `removal task` exists in `dev/TODO/` or `dev/PARKING/`.
-- Skill check: an alias skill (description starts `Use when the user types /<name>: deprecated alias`) needs a `name` row whose `what` names `<name>`; a bare backticked token in a `name` row's `what` that matches no skill directory is reported.
-- Too-early check: when `git tag` lists release tags, a row naming a version needs at least one tag above `since` and below `remove in`; with no tags the check is skipped and says so.
+- Skill check: an alias skill (description starts `Use when the user types /<name>: deprecated alias`) needs a `name` row whose `what` names `<name>`; a bare backticked token (no `/`, `.` or `_`, so `_task/deprecated.sh` is never a candidate) in a `name` row's `what` that matches no skill directory is reported.
+- Too-early check, only for a row whose `remove in` is at or below the plugin version (otherwise every PR after a release would fail until the next tag): it needs at least one tag above `since` and below `remove in`; with no tags it is skipped and says so. The general check belongs to the release checklist (B).
 - Reader warnings: append "; removed in the next major release" to the two messages; update their tests.
 - Alternatives rejected: extending `lint_tasks.py` (it lints task frontmatter, a different file shape); a bats test only (no CI-wide check of real data); failing on `since: next` here (only the release checklist knows a release is being cut).
 
