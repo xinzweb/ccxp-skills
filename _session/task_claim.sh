@@ -536,11 +536,15 @@ _tc_host_state() {
   #   alive   a live record in the plugin's session registry (session.sh) carries
   #           the suffix as its id or one of its aliases (a /clear rotates the
   #           id), or works in the clone (cwd or active repo).
-  #   dead    only a dead record carries the suffix: positive evidence the
-  #           session ended (a missing record is unknown, not dead).
+  #   dead    only a dead record carries the suffix AND its heartbeat stopped at
+  #           least TASK_CLAIM_DEAD_HOURS ago: positive evidence the session
+  #           ended (a missing record is unknown, not dead; a record whose pid
+  #           is dead but still heartbeats was registered under the wrong pid).
   # The registry is trusted only when it knows the CALLING session, so a broken
   # or empty registry can never read as "everyone is dead".
-  local by="${1:-}" sfx="${2:-}" mid row cpath parent file list me hit
+  local by="${1:-}" sfx="${2:-}" mid row cpath parent file list me hit deadsec="${TASK_CLAIM_DEAD_HOURS:-1}"
+  [[ "$deadsec" =~ ^[0-9]+$ ]] || deadsec=1
+  deadsec=$(( 10#$deadsec * 3600 ))
   claimant_is_current_shape "$by" || { printf 'unknown'; return 0; }
   mid="$(claimant_machine_id 2>/dev/null)" || { printf 'unknown'; return 0; }
   [ "${by%%:*}" = "cc1-$mid" ] || { printf 'unknown'; return 0; }
@@ -563,16 +567,23 @@ _tc_host_state() {
   [ -n "$me" ] || { printf 'unknown'; return 0; }
   list="$(bash "$_TC_DIR/session.sh" list --all --json 2>/dev/null)" || { printf 'unknown'; return 0; }
   [ -n "$list" ] || { printf 'unknown'; return 0; }
-  hit="$(jq -r --arg me "$me" --arg sfx "$sfx" --arg cp "$cpath" '
+  hit="$(jq -r --arg me "$me" --arg sfx "$sfx" --arg cp "$cpath" --argjson dsec "$deadsec" --argjson now "$(date +%s)" '
     def ids: [.session] + (.aliases // []);
     def known: ([.[] | select(.live) | ids[] | select(. == $me)] | length) > 0;
     def inclone(p): (p // "") as $q | $q == $cp or ($q | startswith($cp + "/"));
     if (type != "array") or (known | not) then "unknown"
     elif ([.[] | select(.live) | select(
             ($sfx != "" and (ids | map(endswith($sfx)) | any)) or inclone(.cwd) or inclone(.active_repo_path))] | length) > 0 then "alive"
-    elif $sfx != "" and ([.[] | select(.live | not) | select(ids | map(endswith($sfx)) | any)] | length) > 0 then "dead"
+    elif $sfx != "" and ([.[] | select(.live == false) | select((.last_seen_ts // 0) > 0 and ($now - .last_seen_ts) >= $dsec)
+            | select(ids | map(endswith($sfx)) | any)] | length) > 0 then "dead"
     else "unknown" end' <<<"$list" 2>/dev/null)" || { printf 'unknown'; return 0; }
   case "$hit" in alive|dead) printf '%s' "$hit" ;; *) printf 'unknown' ;; esac
+}
+
+_tc_origin_is_github() {
+  # 0 when this clone's origin is on github.com (so a PR list that cannot be read
+  # means "unknown", not "no PRs").
+  case "$(git remote get-url origin 2>/dev/null)" in *github.com*) return 0 ;; *) return 1 ;; esac
 }
 
 _tc_has_live_run() {
@@ -585,9 +596,12 @@ _tc_has_live_run() {
   # staleness-window behavior, never toward blocking a genuinely dead claim
   # from reclaim.
   local id="$1" pr_json head statuses
+  # In a GitHub repo an unreadable PR list reads as live (see _tc_pr_activity_hours).
+  local unreadable=""
+  _tc_origin_is_github && unreadable=1
   pr_json="$(_session_gh pr list --state open --limit 200 \
-             --json headRefName,body,title,updatedAt 2>/dev/null || true)"
-  [ -n "$pr_json" ] || { printf ''; return 0; }
+             --json headRefName,body,title,updatedAt 2>/dev/null)" || { printf '%s' "$unreadable"; return 0; }
+  [ -n "$pr_json" ] || { printf '%s' "$unreadable"; return 0; }
   head="$(_tc_pick_pr_head_ref "$id" "$pr_json" "$(_tc_own_heads "$id")")"
   [ -n "$head" ] || { printf ''; return 0; }
   statuses="$(_session_gh run list --branch "$head" --limit 5 \
@@ -609,9 +623,15 @@ _tc_pr_activity_hours() {
   # The taker's own PRs (_tc_own_heads) are not the holder's activity
   # (T20261215-363036).
   local id="$1" json ts last now
+  # In a GitHub repo an unreadable list (gh failed, no answer) is NOT "no open
+  # PR": it reads as activity right now, so an offline sweep frees nothing
+  # (T20261215-363036: the shorter window made the old fail-open reading
+  # dangerous). A repo with no GitHub origin never has PRs, so there it stays "none".
+  local unreadable=99999
+  _tc_origin_is_github && unreadable=0
   json="$(_session_gh pr list --state open --limit 200 \
-          --json updatedAt,headRefName,body,title 2>/dev/null || true)"
-  [ -n "$json" ] || { printf '99999'; return 0; }
+          --json updatedAt,headRefName,body,title 2>/dev/null)" || { printf '%s' "$unreadable"; return 0; }
+  [ -n "$json" ] || { printf '%s' "$unreadable"; return 0; }
   ts="$(_tc_pick_pr_updated_at "$id" "$json" "$(_tc_own_heads "$id")")"
   [ -n "$ts" ] || { printf '99999'; return 0; }
   last="$(_tc_iso_to_epoch "$ts")"
@@ -693,9 +713,13 @@ _tc_warn_local_only() {
 # registry whether that session is still alive. claimed_by itself never carries it:
 # the identity must stay equal across restarts of the same clone.
 _tc_session_suffix() {
+  # Only 8 lowercase hex characters are written: the takeover verifier accepts
+  # nothing else, and a non-hex id (the pid-based fallback of session.sh) says nothing.
   local s="${CLAUDE_CODE_SESSION_ID:-}"
   [ "${#s}" -ge 8 ] || { printf ''; return 0; }
-  printf '%s' "${s: -8}"
+  s="${s: -8}"
+  [[ "$s" =~ ^[0-9a-f]{8}$ ]] || { printf ''; return 0; }
+  printf '%s' "$s"
 }
 
 _tc_stamp_session() {
@@ -868,11 +892,12 @@ _tc_reclaim_windows() {
   local stale="${1:-}" dead="${TASK_CLAIM_DEAD_HOURS:-1}" alive="${TASK_CLAIM_ALIVE_HOURS:-48}"
   if [ -z "$stale" ]; then
     if [[ "${TASK_CLAIM_STALE_HOURS:-}" =~ ^[0-9]+$ ]]; then stale="$TASK_CLAIM_STALE_HOURS"
-    elif [[ "${TASK_CLAIM_STALE_DAYS:-}" =~ ^[0-9]+$ ]]; then stale=$(( TASK_CLAIM_STALE_DAYS * 24 ))
+    elif [[ "${TASK_CLAIM_STALE_DAYS:-}" =~ ^[0-9]+$ ]]; then stale=$(( 10#$TASK_CLAIM_STALE_DAYS * 24 ))
     else stale=12; fi
   fi
   [[ "$dead" =~ ^[0-9]+$ ]] || dead=1
   [[ "$alive" =~ ^[0-9]+$ ]] || alive=48
+  stale=$(( 10#$stale )); dead=$(( 10#$dead )); alive=$(( 10#$alive ))   # a leading zero is decimal, not octal
   [ "$dead" -le "$stale" ] || dead="$stale"
   [ "$alive" -ge "$stale" ] || alive="$stale"
   printf '%s %s %s' "$stale" "$dead" "$alive"
@@ -966,7 +991,7 @@ _tc_reclaimable() {
       --exclude-pr) [[ "${2:-}" =~ ^[0-9]+$ ]] || { _session_log "task_claim: reclaimable: --exclude-pr needs a PR number"; return 64; }; skip="$2"; shift 2 ;;
       --hours) [[ "${2:-}" =~ ^[0-9]+$ ]] || { _session_log "task_claim: reclaimable: --hours needs a whole number"; return 64; }; base="$2"; shift 2 ;;
       --*) _session_log "task_claim: reclaimable: unknown argument $1"; return 64 ;;
-      *) if [[ "$1" =~ ^[0-9]+$ ]]; then base=$(( $1 * 24 )); else _session_log "task_claim: reclaimable: bad window $1 (days, or --hours <n>)"; return 64; fi; shift ;;
+      *) if [[ "$1" =~ ^[0-9]+$ ]]; then base=$(( 10#$1 * 24 )); else _session_log "task_claim: reclaimable: bad window $1 (days, or --hours <n>)"; return 64; fi; shift ;;
     esac
   done
   w="$(_tc_reclaim_windows "$base")"; read -r stale dead alive <<<"$w"

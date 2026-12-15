@@ -1448,7 +1448,8 @@ CC_B_HUB='cc1-bbbbbbbb:1111111111111111'      # machine B, hub clone
   [ -z "$(_tc_has_live_run T20260724-312324)" ]
 }
 
-@test "_tc_has_live_run: gh failure -> empty (fail toward the pre-existing staleness behavior)" {
+@test "_tc_has_live_run: gh failure -> empty (fail toward the pre-existing staleness behavior) outside GitHub" {
+  d="$BATS_TEST_TMPDIR/norepo"; mkdir -p "$d"; git -C "$d" init -q; cd "$d"
   _session_gh() { return 1; }
   [ -z "$(_tc_has_live_run T20260724-312324)" ]
 }
