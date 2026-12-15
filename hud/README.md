@@ -3,7 +3,7 @@
 A Claude Code **mod** that ships inside the `ccxp-skills` plugin, **on by default**.
 
 - **Prompt rows**: your own prompts get a colored left bar (`quote` border) and yellow text (`USER_TEXT_COLOR` in `config.ts`; the renderer honours `NO_COLOR`); the agent's replies, task notifications and peer messages are left alone.
-- **Status band** above the prompt: one row, or TWO when `ci` is set (the CI cell alone on a top row, red and highlighted when failing), in one of two modes (autopilot on / off). It names the repo you are working in (following `/cd`), colours context left, and shows a READY / WORKING jobs indicator. The HUD replaces the retired `statusline-setup` skill and its `statusLine.command`; the band is the only status line.
+- **Status band** above the prompt: a main row, plus a top row for CI when `ci` is set (red and highlighted when failing), the `DAY` and `WEEK` usage rows with `rate` on, and the trend row; in one of two modes (autopilot on / off). It names the repo you are working in (following `/cd`), colours context left, and shows a READY / WORKING jobs indicator. The HUD replaces the retired `statusline-setup` skill and its `statusLine.command`; the band is the only status line.
 - **`/hud`**: `on | off | status | details | config [edit] | help [topic]`. A bare `/hud` (no argument) or an unknown one only prints the status line and usage; it never opens a dialog or writes. `/hud help` explains every cell (colours, markers, where its data comes from); `/hud help <topic>` explains one, e.g. `/hud help bus` or `/hud help ci`. The text lives in one file, [`hud/HELP.md`](HELP.md) (`tests/hud_help.bats` fails when a cell has no section there), so this README holds the detail and HELP.md the plain-words meaning. `/hud config` prints the effective configuration, read-only (files read and whether they exist, each setting with value, default and source, cells on and off, watched repos, refresh intervals, cache and state folders); `/hud config edit` (or `/hud config <url>`, quoted or not) opens the dialog that asks for a workflow URL, the fill colour, whether to show the version cell and where the queue is read from, and writes them (see below). `details` is a toggle: it expands the band into labeled sections (CI and SUPPORT, then a session group and a repo group, see "`/hud details`"), one row each (run it again to collapse). `/hud pane` was retired: it was a static side pane, `details` updates with the band.
 
 ## Turn it off (without uninstalling ccxp-skills)
@@ -43,7 +43,7 @@ Example, in a repo whose nightly orchestrator workflow is `nightly-orchestrator.
 
 ## Modes and layout
 
-The mode is picked automatically: **AP on** while autopilot is on (working, backing off, idle or capped all count; paused counts and is marked), **AP off** otherwise (`/autopilot off`, an old-format state file, or none). The band is ONE row at every width, or TWO when `ci` is configured and answered: CI is alone on the top row, everything else on the second (see "CI cell"). Cells with nothing to say are dropped, never padded.
+The mode is picked automatically: **AP on** while autopilot is on (working, backing off, idle or capped all count; paused counts and is marked), **AP off** otherwise (`/autopilot off`, an old-format state file, or none). The band has one main row at every width. Around it, each on its own row and only when there is something to show: CI on top (`ci` configured and answered, see "CI cell"), the `DAY` and `WEEK` usage rows below (`rate`, see "Subscription limits lines"), then the trend row (see "Trend band"). Cells with nothing to say are dropped, never padded.
 
 | Mode | Row |
 |---|---|
@@ -350,7 +350,7 @@ WEEK ▁▂▃▄▅▆▆▇███·········· │ ░░░░┃�
 
 ## Fill
 
-- Always on: the band is padded with spaces to the band's width and drawn on a background, so it reads as a solid bar apart from the rest of the output. One row, two with CI (or the detail lines under `/hud details`). A red CI row ignores the fill colour and is drawn in reverse video.
+- Always on: the band is padded with spaces to the band's width and drawn on a background, so it reads as a solid bar apart from the rest of the output. Every band row is filled (or the detail lines under `/hud details`). A red CI row ignores the fill colour and is drawn in reverse video.
 - Width: the engine's `bodyColumns` for the band (the terminal, or the transcript's column beside a docked pane, less the five columns the engine keeps for its `[-]` mark), so the bar ends just before that mark. The band is redrawn by the engine when the width changes.
 - Measured in display columns (`hud/fill.ts`): emoji and CJK count 2, combining marks and joiners 0, ANSI codes 0. Content wider than the bar is cut with an ellipsis before padding, so a row never exceeds the width.
 - Colour (`fillColor`, default gray) follows the `/config` theme: each named colour has a muted dark tint for `dark*` themes and a pale tint for `light*`, so the cell colours (CI, AP, jobs) stay readable on both. Any other theme (auto, unreadable) uses reverse video. A custom `#rrggbb` is drawn as given on every theme (pick one that suits your terminal). An invalid value means gray.
