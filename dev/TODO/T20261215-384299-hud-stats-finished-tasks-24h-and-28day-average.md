@@ -1,10 +1,14 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: Owner question in this conversation, 2026-12-15, plus the owner's rolling 4-week, finished-tasks and "just 24hr + 28days avg" corrections (owner's wording is the source)
 related: T20261214-821921
 type: bug
 description: HUD stats - show only the finished tasks of the last 24 h and the rolling 28-day average per day, both from the journal, instead of the inflated jobs-started average
+claimed_by: cc1-9f320372:f4af0b02fba1849b
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-14
 ---
 
 # T20261215-384299: HUD stats - finished tasks in the last 24 h and a rolling 28-day average, from the journal
