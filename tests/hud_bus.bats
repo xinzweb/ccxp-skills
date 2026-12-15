@@ -46,6 +46,19 @@ cell() { ( export CLAUDE_CONFIG_DIR="$P/prof-work"; source "$BUSH"; hud-bus-json
   [ "$(jq -c '[.unread, .from, .received]' <<<"$output")" = '[0,"",1]' ]
 }
 
+@test "cell: delivered, queued and queued_late come from info, hostile values become whole counts" {
+  as home send --to work a >/dev/null; as home send --to work b >/dev/null
+  as work deliver </dev/null >/dev/null
+  as home send --to work c >/dev/null
+  run bash -c "export CLAUDE_CONFIG_DIR='$P/prof-home'; source '$BUSH'; hud-bus-json '$REPO_ROOT' 1"
+  [ "$(jq -c '[.sent, .delivered, .queued, .queued_late]' <<<"$output")" = '[3,2,1,0]' ]
+  # a forged info answer: negative, fractional and text values are cleaned
+  fake="$BATS_TEST_TMPDIR/fake"; mkdir -p "$fake/_bus"
+  printf '%s\n' '#!/usr/bin/env bash' 'echo '"'"'{"name":"work","delivered":-3,"queued":2.9,"queued_late":"x","sent":1}'"'" > "$fake/_bus/bus.sh"
+  run bash -c "export CLAUDE_CONFIG_DIR='$P/prof-work'; source '$BUSH'; hud-bus-json '$fake' 1"
+  [ "$(jq -c '[.delivered, .queued, .queued_late]' <<<"$output")" = '[0,2,0]' ]
+}
+
 @test "cell: the session id decides owner; a different profile holding the name is a clash" {
   CCXP_BUS_SESSION=s1 as work deliver --register </dev/null
   run bash -c "export CLAUDE_CONFIG_DIR='$P/prof-work'; source '$BUSH'; hud-bus-json '$REPO_ROOT' 1 s1"
