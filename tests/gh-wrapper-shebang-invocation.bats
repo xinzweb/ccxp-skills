@@ -164,12 +164,12 @@ _scan_git_sh_internal_source() {
   grep -qE '_gh/gh\.sh' "$REPO_ROOT/verify-site/scripts/verify.sh"
 }
 
-@test "_gh/git.sh's internal pull-in of gh.sh is via source, not a bare/exec'd invocation" {
+@test "_gh/git.sh no longer pulls in gh.sh at all (stage 2 forwarder, T20261020-231370)" {
   run _scan_git_sh_internal_source "$REPO_ROOT/_gh/git.sh"
   [ "$status" -eq 0 ]
   [ -z "$output" ]
-  # And the safe line is actually there (scan isn't vacuous).
-  grep -qE '^source "\$_gh_git_dir/gh\.sh"' "$REPO_ROOT/_gh/git.sh"
+  run grep -E '^[[:space:]]*(source|\.)[[:space:]]' "$REPO_ROOT/_gh/git.sh"
+  [ "$status" -ne 0 ]
 }
 
 @test "neither _gh/gh.sh nor _gh/git.sh references any OTHER sibling .sh script" {
@@ -189,8 +189,8 @@ _scan_git_sh_internal_source() {
     esac
   done < <(grep -nE '\.sh\b' "$REPO_ROOT/_gh/gh.sh")
 
-  # git.sh: every .sh-referencing line must be a comment OR the one known
-  # source line.
+  # git.sh: every .sh-referencing line must be a comment (the forwarders no
+  # longer source anything; the source-line case stays tolerated).
   while IFS= read -r entry; do
     [ -z "$entry" ] && continue
     local line="${entry#*:}" trimmed

@@ -310,9 +310,10 @@ _split_resolve() {
     bash -c "source '$SCRIPT'; epic_pr_state T20260101-000001 local-org/local-repo"
   [ "$status" -eq 0 ]
   [ "$output" = "PR #7 MERGED" ]
-  # _gh_account_tier() (T20260911-140914) probes via `gh api repos/<slug>
-  # --jq .permissions.push`.
-  grep -q "api repos/local-org/local-repo" "$EPIC_FAKE_GH_CALLLOG"
+  # The _gh/gh.sh forwarder (T20261020-231370 stage 2) reached gh for the
+  # target repo: no ccxp-gh binary here, so it runs plain gh (the account
+  # probe lives in the Go binary, covered by tests/gh-go.bats).
+  grep -q "pr list --repo local-org/local-repo --search T20260101-000001" "$EPIC_FAKE_GH_CALLLOG"
 
   run bash -c "source '$SCRIPT'; epic_pr_state T20260101-000001 local-org/local-repo"
   [ "$status" -eq 0 ]
