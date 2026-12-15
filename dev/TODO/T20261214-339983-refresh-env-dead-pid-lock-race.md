@@ -12,10 +12,82 @@ claimed_role: interactive
 
 # T20261214-339983: refresh-env can let two runs hold the lock
 
+## TLDR
+
+- **Type**: bug
+- **Problem**: two `refresh-env` waiters that read the same dead pid can both remove the lock, and the later one removes the lock the first has just retaken.
+- **Solution**: only the waiter that holds a claim file inside the dead lock may remove it, and only while the lock still names that dead pid.
+
 ## Problem
 
-- In `re-lock` (`1password-env-setup/scripts/refresh-env.sh`), two waiters can read the same dead pid and both take the `rm -rf "$lock"` branch.
+- In `re-lock`, every waiter that reads a dead pid runs `rm -rf "$lock"`.
 - If one retakes the lock between the other's `kill -0` and its `rm -rf`, the late `rm -rf` removes a live lock and both runs refresh at once.
-- Effect: two `op inject` calls (so possibly two unlock prompts), and the hash files of one run can end up beside the `.env` of the other, which the next run sees as stale.
-- Read from the code, not reproduced.
+- Effect: two `op inject` calls (so possibly two unlock prompts), and the hash files of one run can end up beside the `.env` of the other.
+- Reproduced 2026-12-14 on `f476dbe1`, bash 3.2.57 and 5.3.9: a `kill` stub runs a second, real `re-lock` between the first one's check and removal.
+
+```text
+B holds the lock
+A holds the lock too
+```
+
 - Done: a test drives that interleaving and only one run holds the lock.
+
+## Context
+
+- The helper is copied into each adopting repo as `<repo>/refresh-env` and run by direnv, hooks and scripts, so several waiters on one lock are normal.
+- It needs a dead holder first (SIGKILL, crash, reboot), then two waiters within the same few milliseconds.
+
+## Root cause
+
+- `1password-env-setup/scripts/refresh-env.sh:178`: the dead-pid test and the removal are two steps, and nothing stops the directory from being replaced between them.
+- Introduced in `0bfb8fc0` (2026-11-07, the first version). Oversight: `:173-174` guards the creating side with noclobber, and the breaking side has no such guard.
+- T20261214-395478 saw it and left it out of scope.
+
+## Solution
+
+A new `re-break-dead <lock> <me> <dead-pid>`, called by `re-lock`:
+
+- Take a claim, `$lock/break.<dead-pid>.<n>`, holding our pid, under `set -C`: one waiter gets it.
+  - A claim of a live process means another waiter is breaking the lock: wait as usual.
+  - A claim of a dead process, or an empty one over a minute old, was left by a killed breaker: try the next `<n>`.
+  - No claim is removed on this path, so a slot seen as abandoned is never handed out twice.
+- With the claim, read the pid again and remove the directory only if it is still `<dead-pid>`.
+  - A retaken lock names another pid, so the late waiter leaves it alone.
+  - While the claim is held, no one else can replace a dead holder's directory.
+- A failed `rm -rf` now falls through to the bounded wait instead of looping at once.
+
+The no-pid branch also deletes claim files over a minute old, next to the empty pid file:
+
+- A claim can land in a directory that is just being created; if its creator is then killed, `rmdir` would fail on it forever.
+
+Alternatives considered:
+
+- Rename the directory aside, then delete it: rejected. The rename can take a live lock too, and putting it back races with a new `mkdir`.
+- A second `mkdir` lock around the break: rejected. A killed breaker leaves it behind, and removing it has the same check-then-remove race.
+- `flock` or `lockf`: rejected. Neither is on both macOS and Linux, and the helper is self-contained.
+- Read the pid twice with no claim: rejected. It narrows the window and does not close it.
+
+Limit: an installed older `<repo>/refresh-env` copy ignores claims until the setup skill is re-run there.
+
+## Repo file references
+
+| File | Lines | Purpose |
+|---|---|---|
+| `1password-env-setup/scripts/refresh-env.sh` | 165-189 | `re-lock`, the new `re-break-dead` |
+| `tests/1password_env_setup.bats` | 544-552, 969-996 | the lock tests; new ones go beside them |
+| `1password-env-setup/SKILL.md` | the Safety bullet | state who may break a dead holder's lock |
+
+## Test plan
+
+- [ ] A second real `re-lock` breaks and retakes the lock between the first one's check and removal: the first does not get it, the pid is the second's (bash and `/bin/bash`).
+- [ ] A live process's claim on a dead lock is respected: exit 75, lock still there.
+- [ ] A dead process's claim is passed over and the lock is broken.
+- [ ] A young empty claim is respected; an old empty one is passed over.
+- [ ] An old lock with no pid and an old claim is broken.
+- [ ] `bats tests/1password_env_setup.bats` passes.
+
+## Done criteria
+
+- [ ] Only one run holds the lock in that interleaving: test "refresh-env lock: a late waiter leaves a retaken lock alone".
+- [ ] A killed breaker does not leave the lock stuck: test "refresh-env breaks a dead lock past a dead breaker's claim".
+- [ ] A dead holder's lock is still broken: test "refresh-env breaks a stale lock left by a dead process".
