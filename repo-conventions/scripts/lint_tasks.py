@@ -30,7 +30,7 @@ ALLOWED = REQUIRED | {
     # autopilot tier (T20261124-345756): 1..4, default 3
     "tier",
     # runtime (tooling-written: /task stage, IPM, /focus)
-    "scheduled", "claimed_by", "claimed_role", "claimed_takeover_from", "iteration",
+    "scheduled", "claimed_by", "claimed_role", "claimed_session", "claimed_takeover_from", "iteration",
 }
 STATUS_TOKENS = {"open", "design", "in progress", "review",
                  "blocked", "parked", "done", "closed"}

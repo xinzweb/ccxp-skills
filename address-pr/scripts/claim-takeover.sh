@@ -15,6 +15,7 @@
 #     frontmatter line are byte-identical;
 #   - the claim fields hold what a forced takeover writes (_session/README.md):
 #     claimed_by = this clone's claimant id, claimed_takeover_from = <claimant>,
+#     claimed_session absent, empty or 8 lowercase hex,
 #     status In Progress or unchanged, claimed_role interactive|ccxp, scheduled
 #     unchanged or a date;
 #   - <claimant> holds the task on the default branch and
@@ -68,7 +69,7 @@ mine="$(bash "$TASK_CLAIM_SH" claimant-id 2>/dev/null)" || mine=""
 python3 -I - "$tmp/base" "$tmp/head" "$claimant" "$mine" <<'PY' || no "$path changes more than a takeover of $claimant's claim"
 import re, sys
 
-CLAIM = re.compile(rb"^(claimed_by|claimed_role|claimed_takeover_from|status|scheduled):(.*)$")
+CLAIM = re.compile(rb"^(claimed_by|claimed_role|claimed_session|claimed_takeover_from|status|scheduled):(.*)$")
 
 
 def need(ok):
@@ -105,6 +106,8 @@ need(head.get("claimed_takeover_from") == base.get("claimed_by"))
 need(head.get("status") is not None and head["status"] in (b"In Progress", base.get("status")))
 need(head.get("claimed_role") == base.get("claimed_role") or head.get("claimed_role") in (b"interactive", b"ccxp"))
 need(head.get("scheduled") == base.get("scheduled") or re.fullmatch(rb"\d{4}-\d{2}-\d{2}", head.get("scheduled", b"")))
+# claimed_session (T20261215-363036): absent, empty, or the last 8 hex characters of a session id
+need(head.get("claimed_session", b"") == b"" or re.fullmatch(rb"[0-9a-f]{8}", head["claimed_session"]))
 PY
 
 verdict="$(bash "$TASK_CLAIM_SH" reclaimable "$id" --exclude-pr "$pr")" || no "cannot tell whether $claimant is reclaimable"

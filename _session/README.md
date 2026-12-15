@@ -119,7 +119,7 @@ Resolving the identity **fails closed**. If `~/.claude/state/` cannot be written
 
 **Forced takeover (`acquire <id> --force`, T20261109-745828).** A manual override for the case where a task is held by another claimant and nobody can release it: a claim whose id matches no clone, a dead session `reclaimable` still reads as live, a human-assigned claim. The owner asked for it explicitly; it is **never implied**: `/drive`, `/autopilot`, `/address-pr`, `preflight.sh` and `entry-gate.sh` never pass it (`tests/task_claim.bats` greps for that). Behavior:
 
-- Held by another claimant, live or not: re-stamps `claimed_by` / `claimed_role`, sets `status: In Progress`, prints `taken-over:<previous>` (exit 0) and a loud `FORCED TAKEOVER` warning on stderr naming the previous claimant, with a suggested commit message (`docs(claim): claim T<id> (FORCED takeover from <previous>)`).
+- Held by another claimant, live or not: re-stamps `claimed_by` / `claimed_role` / `claimed_session`, sets `status: In Progress`, prints `taken-over:<previous>` (exit 0) and a loud `FORCED TAKEOVER` warning on stderr naming the previous claimant, with a suggested commit message (`docs(claim): claim T<id> (FORCED takeover from <previous>)`).
 - Record that survives the merge: the task's `claimed_takeover_from: <previous claimed_by>` frontmatter key (allowlisted in `lint_tasks.py`, cleared by `release` and `release-others`). The previous id is already public on `main`.
 - Still local-only and still arbitrated by the merge: the forced claim rewrites the same `claimed_by:` line, so a concurrent claim conflicts and the race rule applies unchanged.
 - Free or already-mine task: `--force` is ignored (`acquired` / `mine`, nothing recorded). Unknown flag: exit 64. Without the flag nothing changes (`claimed:<by>`, exit 3).
@@ -130,10 +130,25 @@ Verbs (`task_claim.sh <verb> <id> [...]`): `read` (echo current `claimed_by`), `
 
 ### Reclaiming dead claims
 
-A claim whose owning agent died (crash / kill / reboot) is freed two ways. **Same (machine, clone) agent:** its next pickup runs `release-others` and drops the stale claim (instant; the common case — the cron/clone restarts regularly). **Foreign dead agent:** `reclaim_sweep.sh --apply` (a `/ccxp` Phase-0 tick) frees it once `reclaimable` reports the claim stale. `reclaimable` is **git/PR-activity** liveness, not a process probe (verified-dead PID detection isn't feasible on stable signals — T20260622-404636):
+A claim whose owning agent died (crash / kill / reboot) is freed two ways. **Same (machine, clone) agent:** its next pickup runs `release-others` and drops the stale claim (instant; the common case — the cron/clone restarts regularly). **Foreign dead agent:** `reclaim_sweep.sh --apply` (a `/ccxp` Phase-0 tick) frees it once `reclaimable` reports the claim stale. `reclaimable` is **git/PR-activity** liveness (a process probe alone isn't feasible on stable signals — T20260622-404636), shortened or lengthened by what this machine knows of the holder (below):
 
-- a **no-PR** task is stale when the last commit mentioning it on `main` is older than the window (`TASK_CLAIM_STALE_DAYS`, default 2);
-- an **open-PR** task is stale when the PR's last activity (`updatedAt` — push / comment / review) is older than the window. Open PRs are **no longer** auto-excluded from reclaim (the old rule leaked dead-owner open-PR tasks forever — T20260622-404636), but an actively-driven PR still reads `live`.
+- a **no-PR** task is stale when the last commit mentioning it on `main` is older than the window;
+- an **open-PR** task is stale when the PR's last activity (`updatedAt` — push / comment / review) is older than the window. Open PRs are **no longer** auto-excluded from reclaim (the old rule leaked dead-owner open-PR tasks forever — T20260622-404636), but an actively-driven PR still reads `live`;
+- **the taker's own PRs are not activity** (T20261215-363036): the claim branch `t<id>-claim` and the branch checked out in the calling worktree are left out of the PR signal and of the live-run check. A GitHub login cannot tell the taker from the holder (one account serves every session), so ownership is by branch.
+
+**The window is in hours, and what this machine knows about the holder changes it (T20261215-363036).**
+
+| Holder state (`_tc_host_state`) | Window | Variable |
+|---|---|---|
+| `gone`: the claimant clone no longer exists (its parent directory is there and not empty) | none, reclaimable at once | |
+| `dead`: only a dead session record carries the claim's `claimed_session` | 1 hour | `TASK_CLAIM_DEAD_HOURS` |
+| `unknown`: another machine or profile, no cache row, no registry record, a registry that does not know the caller | 12 hours | `TASK_CLAIM_STALE_HOURS` |
+| `alive`: a live session record carries the suffix as its id or alias, or works in the clone (`cwd`, `active_repo_path`) | 48 hours | `TASK_CLAIM_ALIVE_HOURS` |
+
+- The legacy `TASK_CLAIM_STALE_DAYS` (times 24) and the positional `reclaimable <id> [days]` still work; `--hours <n>` is the new form. The dead window is never longer, and the alive window never shorter, than the base one.
+- **`claimed_session`** is a frontmatter line beside `claimed_by`: the last 8 characters of `CLAUDE_CODE_SESSION_ID`, written by `acquire` (refreshed when the claim is already mine, so a resumed session follows), cleared with the claim, absent when there is no session id. `claimed_by` itself stays the clone identity: the machine half `cc1-<machine-id>` is already the encoded host (the hostname is never published), and a session id in it would break "same clone is the same claimant".
+- **Where the answer comes from**: the claimant cache (`claimants.tsv`, id to clone path) and the plugin's session registry (`session.sh list --all --json`: live pid with its start time, aliases from `/clear`). The registry is trusted only when it knows the calling session; every doubt reads `unknown`. Nothing here is a lock, and a live holder is never stolen early: it keeps 48 hours, the previous behaviour.
+- `gone` wins over a live record: the id is a hash of the clone path, so with the clone removed no session can act under it.
 
 The sweep never frees this session's own claim (self-guard), and a reclaim is never silent (each freed task is logged + Slacked).
 

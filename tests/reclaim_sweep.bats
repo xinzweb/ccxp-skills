@@ -6,11 +6,11 @@
 # self-reclaim guard, the peer-mode gate, dry-run vs --apply) is unit-tested
 # here by sourcing the script and pointing TASK_CLAIM_DIR at a tmp task dir.
 # The liveness probe it delegates to — `task_claim.sh reclaimable`, whose only
-# non-pure parts are the gh/git wrappers `_tc_pr_activity_days` and
-# `_tc_days_since_last_commit` — is the integration seam: we override those two
+# non-pure parts are the gh/git wrappers `_tc_pr_activity_hours` and
+# `_tc_hours_since_last_commit` — is the integration seam: we override those two
 # functions (DI, per dev/guidelines.md) so a test controls "owner alive?"
 # without touching gh or git. (T20260622-404636: `_tc_has_open_pr` was replaced
-# by `_tc_pr_activity_days` — open PRs are now reclaimable when their OWN
+# by `_tc_pr_activity_hours` — open PRs are now reclaimable when their OWN
 # activity is stale, not auto-excluded.)
 
 load test_helper
@@ -34,30 +34,30 @@ _stub_dead_owner() {
   # reclaimable. _tc_has_live_run is a third gh-calling wrapper
   # (T20260724-312324) — stub it here too so these tests stay isolated from a
   # real `gh run list` call, same DI reasoning as the other two.
-  _tc_pr_activity_days() { printf '99999'; }
-  _tc_days_since_last_commit() { printf '99999'; }
+  _tc_pr_activity_hours() { printf '99999'; }
+  _tc_hours_since_last_commit() { printf '99999'; }
   _tc_has_live_run() { printf ''; }
-  export -f _tc_pr_activity_days _tc_days_since_last_commit _tc_has_live_run
+  export -f _tc_pr_activity_hours _tc_hours_since_last_commit _tc_has_live_run
 }
 
 _stub_live_owner() {
   # An open PR was touched recently (push/comment/review) → live, never reclaimed
   # — even though no commit landed on main (commit signal stale). This is the
   # post-T20260622-404636 path: liveness via PR activity, not has-a-PR.
-  _tc_pr_activity_days() { printf '0'; }
-  _tc_days_since_last_commit() { printf '99999'; }
+  _tc_pr_activity_hours() { printf '0'; }
+  _tc_hours_since_last_commit() { printf '99999'; }
   _tc_has_live_run() { printf ''; }
-  export -f _tc_pr_activity_days _tc_days_since_last_commit _tc_has_live_run
+  export -f _tc_pr_activity_hours _tc_hours_since_last_commit _tc_has_live_run
 }
 
 _stub_abandoned_open_pr() {
   # An open PR exists but has been untouched past the window (dead owner) →
   # reclaimable. Guards the T20260622-404636 inversion: an open PR no longer
   # auto-blocks reclaim (the old has_pr=1->live rule leaked these forever).
-  _tc_pr_activity_days() { printf '99999'; }
-  _tc_days_since_last_commit() { printf '99999'; }
+  _tc_pr_activity_hours() { printf '99999'; }
+  _tc_hours_since_last_commit() { printf '99999'; }
   _tc_has_live_run() { printf ''; }
-  export -f _tc_pr_activity_days _tc_days_since_last_commit _tc_has_live_run
+  export -f _tc_pr_activity_hours _tc_hours_since_last_commit _tc_has_live_run
 }
 
 # --- Task-file fixture -------------------------------------------------------

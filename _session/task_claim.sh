@@ -67,7 +67,7 @@
 #                                    reads the claim on `main` via the API; branch on the
 #                                    stdout token (acquire also uses exit 1)
 #   read    <task-id>            → prints "<status>\t<claimed_by>" (empty if none)
-#   release <task-id> [status]   → clear claimed_by, set status (default Open). Prints "released"
+#   release <task-id> [status]   → clear claimed_by (and claimed_role, claimed_session), set status (default Open). Prints "released"
 #   release-others [except-id]   → release-on-pickup: clear EVERY task held by this
 #                                    identity EXCEPT the optional <except-id> (the
 #                                    task about to be acquired), so a session holds
@@ -90,12 +90,21 @@
 #                                    maps to no task, or only amends the journal record
 #                                    of an already-closed task: T20261207-165038) | "unknown" (task file
 #                                    unresolvable — caller defers).
-#   reclaimable <task-id> [days] [--exclude-pr <n>] → "reclaimable" | "live". Stale iff the relevant
-#                                    activity signal exceeds the window (default
-#                                    2d): commit date on `main` for a no-PR task,
-#                                    or the open PR's last activity (updatedAt)
+#   reclaimable <task-id> [days] [--hours <n>] [--exclude-pr <n>] → "reclaimable" | "live".
+#                                    Stale iff the relevant activity signal exceeds
+#                                    the window: commit date on `main` for a no-PR
+#                                    task, or the open PR's last activity (updatedAt)
 #                                    for an open-PR task. Open PRs no longer
 #                                    auto-block reclaim (T20260622-404636).
+#                                    The window is in HOURS (T20261215-363036):
+#                                    TASK_CLAIM_STALE_HOURS (default 12; the legacy
+#                                    TASK_CLAIM_STALE_DAYS and the positional [days]
+#                                    still work). What this machine knows about the
+#                                    holder (_tc_host_state) changes it: a removed
+#                                    clone is reclaimable at once, an ended session
+#                                    waits TASK_CLAIM_DEAD_HOURS (1), a verified-live
+#                                    session TASK_CLAIM_ALIVE_HOURS (48). The taker's
+#                                    own PRs (_tc_own_heads) are not activity.
 #   claimant-id                  → prints this session's claimant id (<machine>:<working-dir>)
 #
 # Frontmatter edits are best-effort-safe: they operate ONLY within the first
@@ -320,7 +329,19 @@ _tc_reclaim_decide() {
   #      live local PID referencing this claim. Gathering it is impure
   #      (gh/ps I/O), so the caller (_tc_reclaimable) computes it and passes
   #      the verdict in as $6, keeping this function pure/unit-testable.
+  #
+  # $7..$9 (T20261215-363036, all optional): what the caller knows about the
+  # holder on THIS machine, from _tc_host_state, and the windows that go with it.
+  # The numbers are in whatever unit $3..$5 use (hours in production).
+  #   $7 host_state — gone | dead | alive | unknown (empty reads unknown)
+  #   $8 dead window  (default: the base window $5)
+  #   $9 alive window (default: the base window $5)
+  # gone: the claimant clone no longer exists, so no session can act under the
+  # id: reclaimable with no wait. dead: the holder's session is over, so the
+  # dead window replaces the base one. alive: a verified live session keeps
+  # the longer alive window. The pre-checks and live_signal still run first.
   local status="$1" claimed_by="$2" commit_days="$3" pr_days="$4" stale="$5" live_signal="${6:-}"
+  local host_state="${7:-}" dead_stale="${8:-}" alive_stale="${9:-}"
   # Prefix match, not exact match (T20260925-244717): a narrated status
   # (e.g. "Review — implementation complete, PR #3416 open", per the /task
   # convention of appending free-form narration after the leading token)
@@ -364,6 +385,11 @@ _tc_reclaim_decide() {
       ;;
   esac
   if [ "$live_signal" = "1" ]; then printf 'live'; return 0; fi
+  case "$host_state" in
+    gone) printf 'reclaimable'; return 0 ;;
+    dead)  [ -z "$dead_stale" ] || stale="$dead_stale" ;;
+    alive) [ -z "$alive_stale" ] || stale="$alive_stale" ;;
+  esac
   if [ "${commit_days:-0}" -ge "$stale" ] 2>/dev/null && [ "${pr_days:-0}" -ge "$stale" ] 2>/dev/null; then
     printf 'reclaimable'
   else
@@ -399,14 +425,15 @@ _tc_find_file_anydir() {
 
 # --- I/O: git-progress liveness ---------------------------------------------
 
-_tc_days_since_last_commit() {
-  # $1 task-id → whole days since the most recent commit mentioning the id on
+_tc_hours_since_last_commit() {
+  # $1 task-id → whole hours since the most recent commit mentioning the id on
   # the current branch, or a large number if none. Uses committer date.
+  # (Hours since T20261215-363036; the window used to be days.)
   local id="$1" last now
   last="$(git log -1 --format=%ct --grep="$id" 2>/dev/null || true)"
   [ -n "$last" ] || { printf '99999'; return 0; }
   now="$(date +%s)"
-  printf '%d' $(( (now - last) / 86400 ))
+  printf '%d' $(( (now - last) / 3600 ))
 }
 
 _tc_iso_to_epoch() {
@@ -449,35 +476,103 @@ _tc_pick_pr_field() {
   # the wrong tradeoff. Both halves of the invariant are pinned in
   # tests/task_claim.bats ("matches a BRANCH-named PR (id only in headRefName)" +
   # "commit-only-id PR is by-design unmatched").
-  local id="$1" field="$2" json="$3" head_token
+  # $4 (optional, T20261215-363036): head branches to leave out, one per line:
+  # the taker's own PRs are not the holder's activity (see _tc_own_heads).
+  local id="$1" field="$2" json="$3" skip="${4:-}" head_token
   head_token="$(printf '%s' "$id" | sed 's/^T/t/')"
   printf '%s' "$json" | python3 -c '
 import json, sys
-tid, h, field = sys.argv[1], sys.argv[2], sys.argv[3]
+tid, h, field, skip = sys.argv[1], sys.argv[2], sys.argv[3], set(sys.argv[4].split("\n"))
 try:
     arr = json.load(sys.stdin)
 except Exception:
     sys.exit(0)
 m = [p for p in arr
-     if (p.get("headRefName") or "").startswith(h)
-     or tid in (p.get("body") or "")
-     or tid in (p.get("title") or "")]
+     if (p.get("headRefName") or "") not in skip
+     and ((p.get("headRefName") or "").startswith(h)
+          or tid in (p.get("body") or "")
+          or tid in (p.get("title") or ""))]
 m.sort(key=lambda p: p.get("updatedAt") or "")
 print((m[-1].get(field) or "") if m else "")
-' "$id" "$head_token" "$field" 2>/dev/null
+' "$id" "$head_token" "$field" "$skip" 2>/dev/null
+}
+
+_tc_own_heads() {
+  # $1 task-id → head branches of the TAKER's own work on this task, one per
+  # line (T20261215-363036): the claim branch t<id>-claim (claim bookkeeping,
+  # never the holder's work) and the branch checked out in the calling
+  # worktree when it is a t<id>- branch. A GitHub login cannot tell the taker
+  # from the holder (one account serves every session), so ownership is by branch.
+  local id="$1" head cur
+  head="$(printf '%s' "$id" | sed 's/^T/t/')"
+  printf '%s\n' "${head}-claim"
+  cur="$(git symbolic-ref --short -q HEAD 2>/dev/null || true)"
+  case "$cur" in "$head"*) printf '%s\n' "$cur" ;; esac
+  return 0
 }
 
 _tc_pick_pr_updated_at() {
-  # $1 task-id  $2 open-PRs JSON → updatedAt of the matched PR. See
+  # $1 task-id  $2 open-PRs JSON  [$3 heads to skip] → updatedAt of the matched PR. See
   # _tc_pick_pr_field for the match semantics (T20260622-404636/T20260625-733429).
-  _tc_pick_pr_field "$1" updatedAt "$2"
+  _tc_pick_pr_field "$1" updatedAt "$2" "${3:-}"
 }
 
 _tc_pick_pr_head_ref() {
   # $1 task-id  $2 open-PRs JSON → headRefName of the same matched PR (see
   # _tc_pick_pr_field) — the branch _tc_has_live_run checks GH Actions run
   # status against (T20260724-312324).
-  _tc_pick_pr_field "$1" headRefName "$2"
+  _tc_pick_pr_field "$1" headRefName "$2" "${3:-}"
+}
+
+_tc_host_state() {
+  # $1 claimed_by  $2 claimed_session (last 8 characters of the holder's session
+  # id, may be empty) → gone | dead | alive | unknown (T20261215-363036).
+  # What THIS machine knows about the holder; every doubt says unknown, which the
+  # decision treats as no information (the base window). Read-only.
+  #   gone    the claimant clone no longer exists. The id is a hash of the clone
+  #           path, so no session can act under it: wins over a live record. The
+  #           parent directory must exist and not be empty (an unmounted volume
+  #           leaves an empty mount point).
+  #   alive   a live record in the plugin's session registry (session.sh) carries
+  #           the suffix as its id or one of its aliases (a /clear rotates the
+  #           id), or works in the clone (cwd or active repo).
+  #   dead    only a dead record carries the suffix: positive evidence the
+  #           session ended (a missing record is unknown, not dead).
+  # The registry is trusted only when it knows the CALLING session, so a broken
+  # or empty registry can never read as "everyone is dead".
+  local by="${1:-}" sfx="${2:-}" mid row cpath parent file list me hit
+  claimant_is_current_shape "$by" || { printf 'unknown'; return 0; }
+  mid="$(claimant_machine_id 2>/dev/null)" || { printf 'unknown'; return 0; }
+  [ "${by%%:*}" = "cc1-$mid" ] || { printf 'unknown'; return 0; }
+  file="$(claimant_cache_file 2>/dev/null)" || { printf 'unknown'; return 0; }
+  [ -f "$file" ] || { printf 'unknown'; return 0; }
+  row="$(awk -F'\t' -v id="$by" '$1 == id {print $2; exit}' "$file" 2>/dev/null)"
+  cpath="$row"
+  [ -n "$cpath" ] || { printf 'unknown'; return 0; }
+  if [ ! -d "$cpath" ]; then
+    parent="${cpath%/*}"
+    if [ -n "$parent" ] && [ -d "$parent" ] && [ -n "$(ls -A "$parent" 2>/dev/null | head -n 1)" ]; then
+      printf 'gone'
+    else
+      printf 'unknown'
+    fi
+    return 0
+  fi
+  command -v jq >/dev/null 2>&1 || { printf 'unknown'; return 0; }
+  me="${CLAUDE_CODE_SESSION_ID:-}"
+  [ -n "$me" ] || { printf 'unknown'; return 0; }
+  list="$(bash "$_TC_DIR/session.sh" list --all --json 2>/dev/null)" || { printf 'unknown'; return 0; }
+  [ -n "$list" ] || { printf 'unknown'; return 0; }
+  hit="$(jq -r --arg me "$me" --arg sfx "$sfx" --arg cp "$cpath" '
+    def ids: [.session] + (.aliases // []);
+    def known: ([.[] | select(.live) | ids[] | select(. == $me)] | length) > 0;
+    def inclone(p): (p // "") as $q | $q == $cp or ($q | startswith($cp + "/"));
+    if (type != "array") or (known | not) then "unknown"
+    elif ([.[] | select(.live) | select(
+            ($sfx != "" and (ids | map(endswith($sfx)) | any)) or inclone(.cwd) or inclone(.active_repo_path))] | length) > 0 then "alive"
+    elif $sfx != "" and ([.[] | select(.live | not) | select(ids | map(endswith($sfx)) | any)] | length) > 0 then "dead"
+    else "unknown" end' <<<"$list" 2>/dev/null)" || { printf 'unknown'; return 0; }
+  case "$hit" in alive|dead) printf '%s' "$hit" ;; *) printf 'unknown' ;; esac
 }
 
 _tc_has_live_run() {
@@ -493,7 +588,7 @@ _tc_has_live_run() {
   pr_json="$(_session_gh pr list --state open --limit 200 \
              --json headRefName,body,title,updatedAt 2>/dev/null || true)"
   [ -n "$pr_json" ] || { printf ''; return 0; }
-  head="$(_tc_pick_pr_head_ref "$id" "$pr_json")"
+  head="$(_tc_pick_pr_head_ref "$id" "$pr_json" "$(_tc_own_heads "$id")")"
   [ -n "$head" ] || { printf ''; return 0; }
   statuses="$(_session_gh run list --branch "$head" --limit 5 \
               --json status --jq '.[].status' 2>/dev/null || true)"
@@ -506,21 +601,23 @@ _tc_has_live_run() {
   fi
 }
 
-_tc_pr_activity_days() {
-  # $1 task-id → whole days since the most-recently-active OPEN PR referencing the
+_tc_pr_activity_hours() {
+  # $1 task-id → whole hours since the most-recently-active OPEN PR referencing the
   # id was last touched (updatedAt: push / comment / review), or a large number
   # when there is NO open PR. Lets an actively-driven PR read as live even with
   # no NEW commits, while an abandoned open PR ages into reclaimability.
+  # The taker's own PRs (_tc_own_heads) are not the holder's activity
+  # (T20261215-363036).
   local id="$1" json ts last now
   json="$(_session_gh pr list --state open --limit 200 \
           --json updatedAt,headRefName,body,title 2>/dev/null || true)"
   [ -n "$json" ] || { printf '99999'; return 0; }
-  ts="$(_tc_pick_pr_updated_at "$id" "$json")"
+  ts="$(_tc_pick_pr_updated_at "$id" "$json" "$(_tc_own_heads "$id")")"
   [ -n "$ts" ] || { printf '99999'; return 0; }
   last="$(_tc_iso_to_epoch "$ts")"
   [ -n "$last" ] || { printf '99999'; return 0; }
   now="$(date +%s)"
-  printf '%d' $(( (now - last) / 86400 ))
+  printf '%d' $(( (now - last) / 3600 ))
 }
 
 # --- Verbs -------------------------------------------------------------------
@@ -591,6 +688,28 @@ _tc_warn_local_only() {
   _session_log "task_claim: local-only: the claim on $1 is not held until the claim PR merges to main (already merged? then ignore; verify with: task_claim.sh verify-landed $1 [--repo <hub-owner/repo>])"
 }
 
+# claimed_session (T20261215-363036): the last 8 characters of the holder's session
+# id, written beside claimed_by so any reader on this machine can ask the session
+# registry whether that session is still alive. claimed_by itself never carries it:
+# the identity must stay equal across restarts of the same clone.
+_tc_session_suffix() {
+  local s="${CLAUDE_CODE_SESSION_ID:-}"
+  [ "${#s}" -ge 8 ] || { printf ''; return 0; }
+  printf '%s' "${s: -8}"
+}
+
+_tc_stamp_session() {
+  # $1 file → set claimed_session from this session; with no session id, clear a stale value
+  # but never insert an empty key.
+  local sfx; sfx="$(_tc_session_suffix)"
+  if [ -n "$sfx" ]; then _tc_fm_set "$1" claimed_session "$sfx"
+  else _tc_clear_session "$1"; fi
+}
+
+_tc_clear_session() {
+  [ -z "$(_tc_fm_get "$1" claimed_session)" ] || _tc_fm_set "$1" claimed_session ""
+}
+
 _tc_clear_takeover_record() {
   # Clear claimed_takeover_from only when present, so an ordinary release never
   # inserts an empty key into tasks that never had a forced takeover.
@@ -630,6 +749,7 @@ _tc_acquire_inner() {
     _session_log "task_claim: migrating legacy claim on $id to the current format"
     _tc_fm_set "$file" claimed_by "$mine" || return 1
     _tc_fm_set "$file" claimed_role "$(_tc_claimed_role)" || return 1
+    _tc_stamp_session "$file" || return 1
     _tc_warn_local_only "$id"
     printf 'mine\n'; return 0
   fi
@@ -641,6 +761,7 @@ _tc_acquire_inner() {
         _session_log "task_claim: re-stamping $id from the pre-6.2.1 identity to the current one"
         _tc_fm_set "$file" claimed_by "$mine" || return 1
       fi
+      _tc_stamp_session "$file" || return 1   # a resumed or restarted session in this clone has a new id
       _tc_warn_local_only "$id"; printf 'mine\n'; return 0 ;;
     other)
       [ "$force" = 1 ] || { printf 'claimed:%s\n' "$cur"; return 3; }
@@ -650,6 +771,7 @@ _tc_acquire_inner() {
       _tc_fm_set "$file" claimed_by "$mine" || return 1
       _tc_fm_set "$file" claimed_role "$(_tc_claimed_role)" || return 1
       _tc_fm_set "$file" claimed_takeover_from "$cur" || return 1
+      _tc_stamp_session "$file" || return 1
       _tc_fm_set "$file" status "In Progress" || return 1
       _tc_stamp_scheduled_if_needed "$file" || return 1
       _tc_warn_local_only "$id"
@@ -657,6 +779,7 @@ _tc_acquire_inner() {
     none)
       _tc_fm_set "$file" claimed_by "$mine" || return 1
       _tc_fm_set "$file" claimed_role "$(_tc_claimed_role)" || return 1
+      _tc_stamp_session "$file" || return 1
       _tc_fm_set "$file" status "In Progress" || return 1
       _tc_stamp_scheduled_if_needed "$file" || return 1
       _tc_warn_local_only "$id"
@@ -675,6 +798,7 @@ _tc_release() {
   file="$(_tc_find_file "$id")" || { _session_log "task_claim: no task file for $id"; return 2; }
   _tc_fm_set "$file" claimed_by "" || return 1
   _tc_fm_set "$file" claimed_role "" || return 1   # same clear-on-close contract as claimed_by
+  _tc_clear_session "$file" || return 1
   _tc_clear_takeover_record "$file" || return 1
   _tc_fm_set "$file" status "$final" || return 1
   printf 'released\n'
@@ -723,6 +847,7 @@ _tc_release_others() {
       case "$status" in "In Progress") status="Open" ;; *) : ;; esac
       _tc_fm_set "$f" claimed_by ""        || return 1
       _tc_fm_set "$f" claimed_role ""      || return 1   # same clear-on-close contract as _tc_release
+      _tc_clear_session "$f"               || return 1
       _tc_clear_takeover_record "$f"       || return 1
       _tc_fm_set "$f" status "$status"     || return 1
       b="$(basename "$f")"
@@ -733,24 +858,44 @@ _tc_release_others() {
   return 0
 }
 
+_tc_reclaim_windows() {
+  # $1 (optional) base window in hours → "<base> <dead> <alive>" on stdout.
+  # base: $1, else TASK_CLAIM_STALE_HOURS, else the legacy TASK_CLAIM_STALE_DAYS
+  # times 24, else 12. dead (default 1, TASK_CLAIM_DEAD_HOURS) is never longer
+  # than the base, alive (default 48, TASK_CLAIM_ALIVE_HOURS) never shorter.
+  # A value that is not a whole number falls back to its default.
+  # (T20261215-363036)
+  local stale="${1:-}" dead="${TASK_CLAIM_DEAD_HOURS:-1}" alive="${TASK_CLAIM_ALIVE_HOURS:-48}"
+  if [ -z "$stale" ]; then
+    if [[ "${TASK_CLAIM_STALE_HOURS:-}" =~ ^[0-9]+$ ]]; then stale="$TASK_CLAIM_STALE_HOURS"
+    elif [[ "${TASK_CLAIM_STALE_DAYS:-}" =~ ^[0-9]+$ ]]; then stale=$(( TASK_CLAIM_STALE_DAYS * 24 ))
+    else stale=12; fi
+  fi
+  [[ "$dead" =~ ^[0-9]+$ ]] || dead=1
+  [[ "$alive" =~ ^[0-9]+$ ]] || alive=48
+  [ "$dead" -le "$stale" ] || dead="$stale"
+  [ "$alive" -ge "$stale" ] || alive="$stale"
+  printf '%s %s %s' "$stale" "$dead" "$alive"
+}
+
 # `reclaimable --exclude-pr <n>` (T20261214-375954): the same decision, for the
 # claim takeover PR <n> itself. The plain form cannot answer there: PR <n> is
 # fresh activity, and it reads the local file and `git log`, which on the PR
 # branch hold the takeover. Here every fact comes from the API (status and
-# claimant from the default branch, commits of the stale window, open PRs and
+# claimant from the default branch, commits of the longest window, open PRs and
 # runs without <n>), and any failed or unreadable answer reads `live`.
 _tc_reclaimable_remote() {
-  local id="$1" stale="$2" skip="$3" why
-  why="$(_tc_reclaim_remote_facts "$id" "$stale" "$skip")" || { _session_log "task_claim: reclaimable: cannot read $why: live"; printf 'live\n'; return 0; }
+  local id="$1" stale="$2" dead="$3" alive="$4" skip="$5" why
+  why="$(_tc_reclaim_remote_facts "$id" "$stale" "$dead" "$alive" "$skip")" || { _session_log "task_claim: reclaimable: cannot read $why: live"; printf 'live\n'; return 0; }
   printf '%s\n' "$why"
 }
 
 _tc_reclaim_remote_facts() {
-  # $1 id  $2 stale-days  $3 PR to leave out → the verdict on stdout, or (rc 1)
-  # the name of the read that failed.
-  local id="$1" stale="$2" skip="$3" json repo branch path status claimed_by commits
-  local commit_days=99999 pr_days=99999 live="" prs head ts last runs since
-  [[ "$stale" =~ ^[0-9]+$ ]] || { echo "the stale-days value"; return 1; }
+  # $1 id  $2 base hours  $3 dead hours  $4 alive hours  $5 PR to leave out → the
+  # verdict on stdout, or (rc 1) the name of the read that failed.
+  local id="$1" stale="$2" dead="$3" alive="$4" skip="$5" json repo branch path status claimed_by claimed_session host commits dates d
+  local commit_hours=99999 pr_hours=99999 live="" prs head ts last runs since newest ec own
+  [[ "$stale" =~ ^[0-9]+$ ]] || { echo "the stale-hours value"; return 1; }
   json="$(_session_gh repo view --json nameWithOwner,defaultBranchRef 2>/dev/null)" || { echo "the repo"; return 1; }
   repo="$(jq -r '.nameWithOwner // empty' <<<"$json" 2>/dev/null)"
   branch="$(jq -r '.defaultBranchRef.name // empty' <<<"$json" 2>/dev/null)"
@@ -763,15 +908,29 @@ _tc_reclaim_remote_facts() {
   path="$(_tc_task_dir)/$path"
   status="$(_tc_fetch_fm_field "$repo" "$path" status "$branch" raw)" || { echo "the task file"; return 1; }
   claimed_by="$(_tc_fetch_fm_field "$repo" "$path" claimed_by "$branch" raw)" || { echo "the task file"; return 1; }
+  claimed_session="$(_tc_fetch_fm_field "$repo" "$path" claimed_session "$branch" raw 2>/dev/null)" || claimed_session=""
 
-  since="$(jq -rn --argjson d "$stale" 'now - $d * 86400 | todate')" || { echo "the date"; return 1; }
+  # The commit list covers the LONGEST window (a verified-alive holder keeps it),
+  # and the age is read from the newest commit that names the task.
+  since="$(jq -rn --argjson h "$alive" 'now - $h * 3600 | todate')" || { echo "the date"; return 1; }
   commits="$(_session_gh api --paginate "repos/$repo/commits?sha=$branch&since=$since&per_page=100" 2>/dev/null)" \
     || { echo "the commits"; return 1; }
   # jq reads an empty answer as "nothing found": every list must be really there.
   [ -n "$commits" ] || { echo "the commits"; return 1; }
-  commits="$(jq -rs 'if all(.[]; type == "array") then add // [] | .[].commit.message else error("not a list") end' <<<"$commits" 2>/dev/null)" \
+  commits="$(jq -cs 'if all(.[]; type == "array") then add // [] else error("not a list") end' <<<"$commits" 2>/dev/null)" \
     || { echo "the commits"; return 1; }
-  if grep -qF -- "$id" <<<"$commits"; then commit_days=0; fi
+  dates="$(jq -r --arg id "$id" '.[] | select((.commit.message // "") | contains($id)) | (.commit.committer.date // "-")' <<<"$commits" 2>/dev/null)" \
+    || { echo "the commits"; return 1; }
+  if [ -n "$dates" ]; then
+    commit_hours=0; newest=""
+    while IFS= read -r d; do
+      [ "$d" = "-" ] && continue
+      ec="$(_tc_iso_to_epoch "$d")"
+      [ -n "$ec" ] || continue
+      if [ -z "$newest" ] || [ "$ec" -gt "$newest" ]; then newest="$ec"; fi
+    done <<<"$dates"
+    [ -z "$newest" ] || commit_hours=$(( ($(date +%s) - newest) / 3600 ))
+  fi
 
   prs="$(_session_gh pr list --state open --limit 200 --json number,updatedAt,headRefName,body,title 2>/dev/null)" \
     || { echo "the open PRs"; return 1; }
@@ -779,39 +938,48 @@ _tc_reclaim_remote_facts() {
   # 200 is the limit asked for: a full page may hide the PR that matters.
   prs="$(jq -c --argjson n "$skip" 'if type == "array" and length < 200 then map(select(.number != $n)) else error("unusable") end' <<<"$prs" 2>/dev/null)" \
     || { echo "the open PRs"; return 1; }
-  head="$(_tc_pick_pr_head_ref "$id" "$prs")"
+  own="$(_tc_own_heads "$id")"
+  head="$(_tc_pick_pr_head_ref "$id" "$prs" "$own")"
   if [ -n "$head" ]; then
-    ts="$(_tc_pick_pr_updated_at "$id" "$prs")"
+    ts="$(_tc_pick_pr_updated_at "$id" "$prs" "$own")"
     last="$(_tc_iso_to_epoch "$ts")"
     [ -n "$last" ] || { echo "a PR's last activity"; return 1; }
-    pr_days=$(( ($(date +%s) - last) / 86400 ))
+    pr_hours=$(( ($(date +%s) - last) / 3600 ))
     runs="$(_session_gh run list --branch "$head" --limit 5 --json status 2>/dev/null)" || { echo "the runs"; return 1; }
     [ -n "$runs" ] || { echo "the runs"; return 1; }
     runs="$(jq -r 'if type == "array" then .[].status else error("not a list") end' <<<"$runs" 2>/dev/null)" \
       || { echo "the runs"; return 1; }
     if grep -qE '^(in_progress|queued|waiting|requested|pending)$' <<<"$runs"; then live=1; fi
   fi
-  _tc_reclaim_decide "$status" "$claimed_by" "$commit_days" "$pr_days" "$stale" "$live"
+  host="$(_tc_host_state "$claimed_by" "$claimed_session")"
+  _tc_reclaim_decide "$status" "$claimed_by" "$commit_hours" "$pr_hours" "$stale" "$live" "$host" "$dead" "$alive"
 }
 
 _tc_reclaimable() {
-  local id="${1:-}" stale="${TASK_CLAIM_STALE_DAYS:-2}" skip="" file status claimed_by commit_days pr_days live_signal
+  # reclaimable <id> [days] [--hours <n>] [--exclude-pr <n>]. The window is in hours
+  # (TASK_CLAIM_STALE_HOURS, default 12); the positional number is the legacy form
+  # and still means DAYS. See _tc_reclaim_windows (T20261215-363036).
+  local id="${1:-}" base="" skip="" file status claimed_by claimed_session host commit_hours pr_hours live_signal w stale dead alive
   [ $# -eq 0 ] || shift
   while [ $# -gt 0 ]; do
     case "$1" in
       --exclude-pr) [[ "${2:-}" =~ ^[0-9]+$ ]] || { _session_log "task_claim: reclaimable: --exclude-pr needs a PR number"; return 64; }; skip="$2"; shift 2 ;;
+      --hours) [[ "${2:-}" =~ ^[0-9]+$ ]] || { _session_log "task_claim: reclaimable: --hours needs a whole number"; return 64; }; base="$2"; shift 2 ;;
       --*) _session_log "task_claim: reclaimable: unknown argument $1"; return 64 ;;
-      *) stale="$1"; shift ;;
+      *) if [[ "$1" =~ ^[0-9]+$ ]]; then base=$(( $1 * 24 )); else _session_log "task_claim: reclaimable: bad window $1 (days, or --hours <n>)"; return 64; fi; shift ;;
     esac
   done
-  if [ -n "$skip" ]; then _tc_reclaimable_remote "$id" "$stale" "$skip"; return; fi
+  w="$(_tc_reclaim_windows "$base")"; read -r stale dead alive <<<"$w"
+  if [ -n "$skip" ]; then _tc_reclaimable_remote "$id" "$stale" "$dead" "$alive" "$skip"; return; fi
   file="$(_tc_find_file "$id")" || { _session_log "task_claim: no task file for $id"; return 2; }
   status="$(_tc_fm_get "$file" status)"
   claimed_by="$(_tc_fm_get "$file" claimed_by)"
-  commit_days="$(_tc_days_since_last_commit "$id")"
-  pr_days="$(_tc_pr_activity_days "$id")"
+  claimed_session="$(_tc_fm_get "$file" claimed_session)"
+  commit_hours="$(_tc_hours_since_last_commit "$id")"
+  pr_hours="$(_tc_pr_activity_hours "$id")"
   live_signal="$(_tc_has_live_run "$id")"
-  _tc_reclaim_decide "$status" "$claimed_by" "$commit_days" "$pr_days" "$stale" "$live_signal"
+  host="$(_tc_host_state "$claimed_by" "$claimed_session")"
+  _tc_reclaim_decide "$status" "$claimed_by" "$commit_hours" "$pr_hours" "$stale" "$live_signal" "$host" "$dead" "$alive"
   printf '\n'
 }
 

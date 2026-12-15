@@ -61,6 +61,11 @@ reclaimable() { bash "$ROOT/_session/task_claim.sh" reclaimable "$ID" "$@" 2>/de
 @test "a claim-only takeover of a stale claim is admitted, although the PR itself is fresh activity" {
   admitted
   [ "$(reclaimable --exclude-pr 12)" = reclaimable ]
+  # the claim branch is the taker's own work (T20261215-363036), so it is not activity even unexcluded
+  [ "$(reclaimable --exclude-pr 99)" = reclaimable ]
+  # a takeover PR on a branch that is not a claim branch is still fresh activity unless excluded
+  takeover_pr | sed 's/-claim/-takeover/' > "$RFX/prs.json"
+  [ "$(reclaimable --exclude-pr 12)" = reclaimable ]
   [ "$(reclaimable --exclude-pr 99)" = live ]
   refute_calls "$RGH_LOG" '^(pr (merge|comment|edit|review)|workflow run|api .*(-X|--method|-f))'
 }
@@ -71,7 +76,7 @@ reclaimable() { bash "$ROOT/_session/task_claim.sh" reclaimable "$ID" "$@" 2>/de
   assert_calls "$RGH_LOG" 'repos/acme/repo/commits\?sha=main&since=[0-9]{4}-[0-9]{2}-[0-9]{2}T'
   local since cutoff
   since="$(grep -o 'since=[0-9TZ:-]*' "$RGH_LOG" | head -1 | cut -d= -f2)"
-  cutoff="$(jq -rn 'now - 2*86400 | todate')"
+  cutoff="$(jq -rn 'now - 48*3600 | todate')"   # the longest window, the alive one
   [ "${since:0:13}" = "${cutoff:0:13}" ]
 }
 
@@ -161,6 +166,20 @@ reclaimable() { bash "$ROOT/_session/task_claim.sh" reclaimable "$ID" "$@" 2>/de
   head_edit '/^claimed_role: interactive$/d'; refused
   head_edit 's/^claimed_role: interactive$/claimed_role: ccxp\nscheduled: soon/'; refused
   head_edit 's/^claimed_role: interactive$/claimed_role: ccxp\nscheduled: 2026-12-14/'; admitted
+}
+
+@test "claimed_session (T20261215-363036): an 8-character session suffix is a claim field, anything else is not" {
+  head_edit 's/^claimed_role: interactive$/claimed_role: interactive\nclaimed_session: 1a2b3c4d/'; admitted
+  head_edit 's/^claimed_role: interactive$/claimed_role: interactive\nclaimed_session: 1A2B3C4D/'; refused
+  head_edit 's/^claimed_role: interactive$/claimed_role: interactive\nclaimed_session:/'; admitted
+  head_edit 's/^claimed_role: interactive$/claimed_role: interactive\nclaimed_session: ..\/..\/x/'; refused
+  head_edit 's/^claimed_role: interactive$/claimed_role: interactive\nclaimed_session: 1a2b3c4d\nclaimed_session: 1a2b3c4d/'; refused
+  head_edit 's/^claimed_role: interactive$/claimed_role: interactive\nclaimed_session: 1a2b3c4d\n  more/'; refused
+  # the old holder's session key may be replaced or dropped
+  base_file | sed 's/^claimed_role: interactive$/claimed_role: interactive\nclaimed_session: deadbeef/' > "$RFX/contents/main/$TASK"
+  head_edit 's/^claimed_role: interactive$/claimed_role: interactive\nclaimed_session: 1a2b3c4d/'; admitted
+  head_file | sed 's/^claimed_role: interactive$/claimed_role: interactive\nclaimed_session: deadbeef/' > "$RFX/contents/$SHA/$TASK"; admitted
+  head_edit 's/^claimed_role: interactive$/claimed_role: interactive\nclaimed_session: deadbeef\nclaimed_session: x/'; refused
 }
 
 @test "refused: the claimant passed in is not the one on the default branch" {
