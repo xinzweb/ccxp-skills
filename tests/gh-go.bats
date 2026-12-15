@@ -58,10 +58,10 @@ fake_bin() {
 implicit_setup() {
   need_go
   LINKS="$BATS_TEST_TMPDIR/links"
-  mkdir -p "$LINKS" "$BATS_TEST_TMPDIR/home/workspace"
+  mkdir -p "$LINKS" "$BATS_TEST_TMPDIR/fakehome/workspace"
   ln -s "$GH_GO_BIN" "$LINKS/gh"
   ln -s "$GH_GO_BIN" "$LINKS/git"
-  export HOME="$BATS_TEST_TMPDIR/home"
+  export HOME="$BATS_TEST_TMPDIR/fakehome"
   rm -rf "$CWD_REPO"
   CWD_REPO="$HOME/workspace/repo"
   mkdir -p "$CWD_REPO"
@@ -87,9 +87,9 @@ implicit_setup() {
 
 @test "forwarders: default binary path is ~/.local/bin/ccxp-gh (absolute, not PATH)" {
   fake_bin
-  mkdir -p "$BATS_TEST_TMPDIR/home/.local/bin"
-  cp "$BATS_TEST_TMPDIR/fake-bin" "$BATS_TEST_TMPDIR/home/.local/bin/ccxp-gh"
-  HOME="$BATS_TEST_TMPDIR/home" run bash "$REPO_ROOT/_gh/gh.sh" api user
+  mkdir -p "$BATS_TEST_TMPDIR/fakehome/.local/bin"
+  cp "$BATS_TEST_TMPDIR/fake-bin" "$BATS_TEST_TMPDIR/fakehome/.local/bin/ccxp-gh"
+  HOME="$BATS_TEST_TMPDIR/fakehome" run bash "$REPO_ROOT/_gh/gh.sh" api user
   [ "$output" = "GO-BINARY gh api user" ]
 }
 
