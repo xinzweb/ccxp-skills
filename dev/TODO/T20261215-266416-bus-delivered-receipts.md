@@ -56,7 +56,7 @@ scheduled: 2026-12-14
 - **Sender view**, all read-only and lock-free, a receipt counts only for a note the reader sent (`from == me`) and only when `note` matches `okid`, `delivered_at` is a strict ISO time and `by` an address; the earliest receipt per note wins:
   - `bus read`: each note from this profile gets a `status="queued"` or `status="delivered 14:05"` attribute (local time via `strflocaltime`; `MM-DD HH:MM` when not today) on its `<ccxp-note>` line. A queued note older than `BUS_QUEUED_WARN_HOURS` (default 4) says `status="queued 6h, not picked up"`. Notes the reader received get no attribute.
   - `bus info --json`: new counts `delivered`, `queued`, `queued_late` over the same retention window as `sent`.
-  - HUD: `hud-bus.sh` passes the three counts (whole numbers, capped); `busVariants` appends `2 queued` after a dot after `↑3 ↓5` when `queued > 0` (warning colour when `queued_late > 0`), the details row says `sent 3 (1 delivered, 2 queued)`.
+  - HUD: `hud-bus.sh` passes the three counts (whole numbers, capped); `busVariants` appends a `2 queued` part after `↑3 ↓5` when `queued > 0` (warning colour when `queued_late > 0`), the details row says `sent 3 (1 delivered, 2 queued)`.
 - **Old notes**: `send` stamps `receipts/.since` (ISO, once) before it appends the first note. Notes older than the stamp get no status and no count, so notes delivered before the update never show as `queued`. A receiver running an older plugin copy writes no receipts: its notes stay `queued` (documented in `bus/SKILL.md`).
 - **Retention**: `bus_prune_files` also globs `receipts/*.jsonl` (the date is in the name); the stamp file stays.
 - **Docs**: `bus/SKILL.md` (sender section and `read`), `_bus/README.md` (command table, layout, tests), `hud/HELP.md` (bus cell), `dev/docs/cross-account-bus-spec.md` (new section).
@@ -72,7 +72,7 @@ scheduled: 2026-12-14
 - [ ] Unit (`tests/bus.bats`): the receipt is not a note: the sender's `status` stays empty, `deliver` for the sender prints nothing, the receipt line is absent from every inbox and from `<ccxp-notes>` output, and `watch` does not wake on it.
 - [ ] Unit (`tests/bus.bats`): `watch` delivery writes the receipt; a forged receipt (bad id, bad time, note not sent by the reader) is ignored; `queued_late` flips past `BUS_QUEUED_WARN_HOURS` with `NOW` pinned; notes older than `.since` get no status; `prune` drops old receipt files.
 - [ ] Unit (`tests/bus.bats`): `info --json` carries `delivered`, `queued`, `queued_late`.
-- [ ] Unit (`tests/hud_bus.bats`, `hud/pure.test.ts`): the cell passes the counts through and clamps hostile values; `busVariants` draws `2 queued` after a dot and the warning colour.
+- [ ] Unit (`tests/hud_bus.bats`, `hud/pure.test.ts`): the cell passes the counts through and clamps hostile values; `busVariants` draws the `2 queued` part and the warning colour.
 - [ ] Local: `bats` for `bus*.bats` and `hud_bus.bats`, one suite at a time; the HUD vitest file if the toolchain exists here, else CI.
 - [ ] Docs: `_docs/doc-impact.sh` clean, markdown lint passes in CI.
 
