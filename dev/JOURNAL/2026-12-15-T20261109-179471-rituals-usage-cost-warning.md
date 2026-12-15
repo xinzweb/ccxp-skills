@@ -1,12 +1,12 @@
 ---
-status: Design
+status: Done
 scheduled: 2026-11-23
 estimation: 1
 source: owner decision 2026-11-09 (T20261107-228304 scope cut)
 related: T20261107-228304
 description: The old daily-ccxp usage-cost warning, as a separate follow-up to the persona-driven rituals
-claimed_by: cc1-9f320372:f4af0b02fba1849b
-claimed_role: interactive
+claimed_by:
+claimed_role:
 ---
 
 # T20261109-179471: Usage-cost warning for the persona-driven daily rituals
@@ -45,15 +45,27 @@ claimed_role: interactive
 
 ## Test plan
 
-- [ ] Docs only: Markdown Lint and the repo's doc checks pass on the changed files.
-- [ ] `grep -n "usage-cost" agent-pairing/rituals.md` shows the line states the decision, not "separate follow-up task".
+- [x] Docs only: Markdown Lint and the repo's doc checks pass on the changed files (PR checks).
+- [x] `grep -n "usage-cost" agent-pairing/rituals.md` shows the line states the decision, not "separate follow-up task".
 
 ## Done criteria
 
-- [ ] Keep or drop decided and recorded: this section plus `agent-pairing/rituals.md:62` (checked by the grep above).
-- [ ] No plugin code or threshold added (diff touches only `dev/` and `agent-pairing/rituals.md`).
+- [x] Keep or drop decided and recorded: this section plus `agent-pairing/rituals.md:62` (checked by the grep above).
+- [x] No plugin code or threshold added (diff touches only `dev/` and `agent-pairing/rituals.md`).
 - [ ] External, unverified here: the hub wrapper's own removal stays with T20261107-431002 and T20261107-406028.
 
 ## Skills invoked
 
-- To be filled at close.
+- TDD (`ccxp-skills:tdd`): no, docs-class change
+- Verification (`ccxp-skills:verification-before-completion`): yes, fresh grep of the changed doc line and PR checks, plus independent fresh review on each PR
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): no findings on #476 and #477, two nits recorded below
+
+## Closed (2026-12-15)
+
+- Shipped in the claim PR #476, design PR #477 and this close PR; CI green on all (Markdown Lint, context-budget, identifier-scan, skill-quality, task-alias-scan); a fresh independent reviewer gave a clean bill on #476 and #477.
+- Decision: **drop**. No plugin-owned usage-cost warning is built. Reasons: the old `usage-warn` was a USD proxy summed from wrapper logs that the persona-driven rituals do not produce; the real subscription windows are already in the HUD `rate` lines and `rate-limits.json`; the wrapper is being retired.
+- Met: `agent-pairing/rituals.md` now states the decision and points at the HUD `rate` lines (see the grep in the Test plan).
+- Qualifications: both the `rate` cell (`fields`) and the autopilot's quota steering (`quota_steer`) are opt-in, so a push alert is not on by default; a percent-threshold alert from the persona is a possible new task if the owner wants one (needs a threshold the owner has not chosen, so not guessed here).
+- External, not verified here: the hub wrapper's removal (T20261107-431002, T20261107-406028) stays with the hub; `T20261107-431002` has no task file in this repo.
+- Follow-up tasks filed: none.
