@@ -384,24 +384,13 @@ bash <skills-root>/_session/attribution.sh table "$(pwd)/dev"
 #### 1.3b Lint the standup doc before committing (catch MD032 locally)
 
 - The standup doc is committed + PR'd each tick (ad-hoc — there is no scripted commit step here), and a list glued to a preceding line is the recurring MD032 red that sits on `main` until a fix-PR lands.
-- Before committing/pushing the daily-summary (and any journal docs written this tick), run the shared doc-lint guard, scoped to whatever `.md` this tick is actually about to commit — `lint-docs.sh` requires an explicit path and is check-only (it replaced the bare/default-scope `--fix` call this used to make, after it hit an `EACCES` running unscoped against the full 1509-file repo glob):
+- Before committing/pushing the daily-summary (and any journal docs written this tick), run the shared doc-lint guard. It scopes itself to the `.md` files `git status` reports as changed (modified, added, untracked, the new path of a rename; deletes skipped) and runs the check-only `lint-docs.sh` on exactly those, one argument each:
 
 ```bash
-CHANGED_MD=$(git status --porcelain | awk '
-  substr($0,1,2) ~ /D/ { next }               # deleted — nothing to lint
-  { line=substr($0,4); sub(/.* -> /, "", line); print line }
-' | grep -E '\.md$' || true)
-if [ -n "$CHANGED_MD" ]; then
-  # NUL-delimited xargs, not bare `$CHANGED_MD`: zsh does not word-split it.
-  printf '%s\n' "$CHANGED_MD" | tr '\n' '\0' \
-    | xargs -0 bash <skills-root>/_docs/lint-docs.sh \
-    || echo "::warning::lint-docs: markdown issues remain — CI Markdown Lint will gate"
-fi
+bash <skills-root>/ccxp/scripts/lint-changed-md.sh
 ```
 
-Check-only: a violation surfaces loudly but does not block (the PR's `Markdown Lint` check is the
-authoritative gate) — same policy `gcpr/SKILL.md` Step 1.5 already uses (this is the same
-`$CHANGED_MD` recipe, reused here for the ad-hoc standup-commit path that bypasses `/gcpr`).
+Check-only: a violation surfaces as a `::warning::` on stderr and the script exits 0 (the PR's `Markdown Lint` check is the authoritative gate), the same policy `gcpr/SKILL.md` Step 1.5 uses. `reclaim-sweep-pr.sh` calls the same script with a `-- 'dev/TODO/*.md'` pathspec.
 
 #### 1.3c Generate the epic-progress section
 

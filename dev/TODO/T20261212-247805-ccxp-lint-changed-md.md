@@ -1,5 +1,5 @@
 ---
-status: Design
+status: In Progress
 scheduled: 2026-12-14
 estimation: 1
 source: T20261211-274104 survey of ccxp and retro SKILL.md (epic E2)
