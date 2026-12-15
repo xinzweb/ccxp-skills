@@ -1,11 +1,13 @@
 ---
-status: Open
+status: Design
 scheduled: 2026-12-14
 estimation: 1
 type: bug
 source: T20261214-184374 (full local bats run)
 related: [T20261214-184374, T20261110-173302]
 description: the refresh-env SIGKILL sweep test failed once under a parallel local run
+claimed_by: cc1-9f320372:f4af0b02fba1849b
+claimed_role: interactive
 ---
 
 # T20261214-235304: refresh-env SIGKILL sweep test fails under load
