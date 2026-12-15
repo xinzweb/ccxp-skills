@@ -576,16 +576,17 @@ function bus_receipts_since() {
 # bus_receipts_write <root> <take-json>...: one receipt per note taken in this delivery (every mailbox of the session), written with one
 # append; an id that already has a receipt is skipped (a redelivery adds nothing). Needs BUS_ME and BUS_SLUG. Never fails a delivery.
 function bus_receipts_write() {
-  local root="$1" dir by id lines="" ids=() j
+  local root="$1" dir by id lines="" ids=() rcfiles=() f j
   shift
   [[ -n "${BUS_ME:-}" ]] || return 0
   by="$BUS_ME"; [[ -z "${BUS_SLUG:-}" ]] || by="$BUS_ME/$BUS_SLUG"
   dir="$root/receipts"
+  for f in "$dir"/*.jsonl; do [[ -f "$f" && ! -L "$f" ]] && rcfiles+=("$f"); done # regular files only: a FIFO here must not block a delivery
   for j in "$@"; do
     [[ -n "$j" ]] || continue
     while IFS= read -r id; do
       [[ "$id" =~ ^[A-Za-z0-9_-]{1,64}$ ]] || continue
-      grep -qsF "\"note\":\"$id\"" "$dir"/*.jsonl 2>/dev/null && continue
+      [[ "${#rcfiles[@]}" -eq 0 ]] || ! grep -qsF "\"note\":\"$id\"" "${rcfiles[@]}" 2>/dev/null || continue
       ids+=("$id")
     done < <(jq -r '.got[]?' <<<"$j" 2>/dev/null)
   done
