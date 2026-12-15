@@ -156,21 +156,26 @@ WEEK ▁▂▃▄▅▆▆▇███·········· │ ░░░░┃�
 
 `/hud details` toggles an expanded view: one labeled row per section, spelling the cells out in full (never abbreviated). Run it again to collapse. It updates live like the band.
 
-Top half, what is happening now:
+First, with no divider:
 
-- `CLONE` the clone you work in: repo, branch, claimed task
-- `SESSION` context left, the bus (name, sent and received counts, unread), your last prompt time, then the subscription limits (the `DAY` and `WEEK` lines)
-- `CI` CI (red when failing), nightly; then one `RCA` row per failure alert
+- `CI` the repository it reports, the state (red when failing), the workflow and age, then the nightly; one `RCA` row per failure alert below
 - `SUPPORT` customer issues (when configured), then their weekly trend
+
+`──── session ────`, this session:
+
+- `SESSION` context left, the bus (name, sent and received counts, unread), your last prompt time, then the subscription limits (the `DAY` and `WEEK` lines)
 - `WORK` everything the autopilot does not run: READY / WORKING counts only jobs without the `autopilot` flag, then parked, thread counts by state (waiting on you, open, parked; hidden without threads) and the 24 hour job count (all jobs started, autopilot cycles included). The one-row band's READY / WORKING still counts every running job
-- `AUTOPILOT` two lines: status (on / paused / off, `max_dop` use with running cycles, red `stalled 2d` when the loop is overdue), then progress (24h merged and loops, average per day, `N held by autopilot`, merges per week)
+- `RELEASE` the plugin's GitHub address, the version, and the count of unreleased commits
 - `LEDGER` this session's ledger.md as a full absolute path (clickable); each session has its own, so replies no longer end with a `Ledger:` line
 
-A `──── backlog ────` divider, then the bottom half (the divider shows only when something is below it):
+`──── repo ────`, the repository:
 
+- `CLONE` the clone you work in: repo, branch, claimed task
 - `HUB` the hub overview (when configured)
 - `QUEUE` the task queue breakdown, then its weekly trend
-- `RELEASE` the plugin's GitHub address, the version, and the count of unreleased commits
+- `AUTOPILOT` two lines: status (on / paused / off, `max_dop` use with running cycles, red `stalled 2d` when the loop is overdue), then progress (24h merged and loops, average per day, `N held by autopilot`, merges per week)
+
+A divider shows only when its group has a row.
 
 There is no separate trend section: each weekly sparkline with its change ends its section's line, and a section with only a trend shows just that.
 

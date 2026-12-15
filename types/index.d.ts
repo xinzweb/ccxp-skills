@@ -233,6 +233,8 @@ export type CiState = 'passing' | 'failing' | 'running' | 'unknown'
 
 export type Ci = {
   state: CiState
+  /** Name of the repository the run belongs to (`ci.repo`, else the session's clone); absent from an older helper. */
+  repo?: string
   /** Epoch seconds the last run was created, 0 when unknown. */
   at: number
   /** Failing only: the failed run's page (`https://github.com/<owner>/<repo>/actions/runs/<id>`), to drill down by hand. */

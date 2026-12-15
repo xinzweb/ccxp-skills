@@ -29,7 +29,7 @@
 #                         # dev/TODO/queue.md breakdown (sl-queue-json in hud-lib.sh: buckets sum to total); null without a queue.
 #                         # `source`/`branch` unless stdin `queue_source` is "working-tree" (opt-in): read from origin/<branch>
 #                         # (git object reads, no checkout); `source:"working-tree",fallback:true` when origin/<default> was unavailable
-#    "ci": null | {"state","at"[,"eta"]},   # last run of the CONFIGURED workflow (hud-ci.sh); eta only while running
+#    "ci": null | {"state","at"[,"eta"][,"repo"]},   # last run of the CONFIGURED workflow (hud-ci.sh); eta only while running; repo = the name of the repository it reports (`ci.repo`, else the session's clone)
 #    "nightly": null | {"red","green"?,"strip"},   # SynxDB nightly: red and green days in the last 30 UTC days + last-7-days strip (+ - .), cached 30 min (hud-nightly.sh)
 #    "kpi": null | {"at","ci_green"?,"backlog"?,"ttfr_h"?,"ttr_h"?},   # ops KPIs from the repo's ccxp-kpi file in the profile dir (hud-kpi.sh): null when the file is missing, unreadable or older than 2 days
 #    "rca": null | {"done","total","unhandled","items":[{"ts","run","workflow","state","age"}]},   # RCA progress of the Slack failure alerts of the last 7 days, from the local alert-state file (alerts-due.sh list; hud-rca.sh): total/done counts, unhandled = reported|unhandled older than stdin `rca_grace_minutes` (default 30), items newest first (max 20; age in minutes); null when there is no alert line; local file only, no Slack or network
@@ -173,6 +173,15 @@ hud-data() {
   [ -n "$repo_name" ] || repo_name=$(basename "$id_root")
   ci=$(hud-ci-json "$repo_root" "$ci_cfg" "$ci_ttl" 2>/dev/null) || ci="null"
   [ -n "$ci" ] || ci="null"
+  # CI stays with the session's clone (or the `ci.repo` of the config), which is not the clone the other cells describe after
+  # `/repo switch`: name the repository it reports.
+  if [ "$ci" != "null" ]; then
+    local ci_repo
+    ci_repo=$(printf '%s' "$ci_cfg" | jq -r 'if type == "object" and (.repo | type) == "string" then .repo | split("/") | last else "" end' 2>/dev/null) || ci_repo=""
+    [ -n "$ci_repo" ] || ci_repo=$(sl-origin-name "$repo_root")
+    [ -n "$ci_repo" ] || [ -z "$repo_root" ] || ci_repo=$(basename "$repo_root")
+    ci=$(printf '%s' "$ci" | jq -c --arg r "$ci_repo" 'if $r == "" then . else . + {repo: $r} end' 2>/dev/null) || ci="null"
+  fi
 
   local nightly
   nightly=$(hud-nightly-json 2>/dev/null) || nightly="null"

@@ -117,17 +117,19 @@ hud-rate-history-append() {
 _hrc-log-sample() {
   local win="$1" stem="$2" slot_sec="$3" keep_sec="$4" body="$5" input="${6:-}" dir file lock now slot sample used resets
   command -v jq >/dev/null 2>&1 || return 0
-  # Only a reading the engine just sent counts: a window carried over from the old file is not a live sample.
-  if [ -n "$input" ]; then
-    jq -e --arg w "$win" '(.[$w] | type) == "object" and (.[$w].used_percentage | type) == "number"' <<<"$input" >/dev/null 2>&1 || return 0
-  fi
   dir=$(_hrc-dir) || return 0
   file="$dir/$stem.jsonl"
   lock="$dir/$stem.lock"
   now=$(_hrc-now); now=${now%.*}
   [[ "$now" =~ ^[0-9]+$ ]] || return 0
   slot=$(( now / slot_sec * slot_sec ))
-  sample=$(jq -r --arg w "$win" --argjson now "$now" '.[$w] | select(type == "object" and (.resets_at | type) == "number" and .resets_at > $now) | "\(.used_percentage) \(.resets_at)"' <<<"$body" 2>/dev/null) || return 0
+  # The sample is the reading the engine just sent ($input): `body` may keep an older file's window (a later reset time, e.g. after an
+  # account switch), which is not live. Only within the same window does the body's higher percent win over an idle session's.
+  sample=$(jq -r --arg w "$win" --argjson now "$now" --argjson b "$body" '.[$w] as $n
+    | select(($n | type) == "object" and ($n.used_percentage | type) == "number" and $n.used_percentage >= 0 and $n.used_percentage <= 100
+             and ($n.resets_at | type) == "number" and $n.resets_at > $now)
+    | $b[$w] as $m
+    | "\(if $m != null and $m.resets_at == $n.resets_at and $m.used_percentage > $n.used_percentage then $m.used_percentage else $n.used_percentage end) \($n.resets_at)"' <<<"$input" 2>/dev/null) || return 0
   [ -n "$sample" ] || return 0
   used=${sample%% *}; resets=${sample#* }
   (
