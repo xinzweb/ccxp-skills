@@ -1,9 +1,11 @@
 ---
-status: Open
+status: Design
 scheduled: 2026-12-14
 estimation: 1
 source: T20261211-274104 survey of ccxp and retro SKILL.md (epic E2)
 description: ccxp: script step 1.3b's changed-markdown lint guard
+claimed_by: cc1-9f320372:f4af0b02fba1849b
+claimed_role: interactive
 ---
 
 # T20261212-247805: ccxp: script step 1.3b's changed-markdown lint guard
