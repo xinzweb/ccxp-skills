@@ -152,7 +152,7 @@ Evidence only. The jobs-started figures are no longer shown (see Decisions).
 
 - Shipped in the PR that carries this close (journal move in the same PR); design PR #528, claim PR #527.
 - Met: the HUD jobs line shows only `last 24h: N tasks finished / 28d average M/day` from the journal of `origin/<default>` (archive counted, digests and notes not); a young journal divides by its own span and says so; no lifetime, total or first-entry date.
-- Evidence: `tests/journal_stats.bats` (12 cases), `tests/hud_data.bats`, `tests/ledger.bats`, HUD TypeScript suite 335 pass (`claude plugin test .`), docs in `hud/README.md`, `hud/HELP.md`, `hud/scripts/ledger.md`.
+- Evidence: `tests/journal_stats.bats` (16 cases), `tests/hud_data.bats`, `tests/ledger.bats`, HUD TypeScript suite 335 pass (`claude plugin test .`), docs in `hud/README.md`, `hud/HELP.md`, `hud/scripts/ledger.md`.
 - Cost: about 160 ms per call on this repo (most of it process starts; `git log` is bounded with `--since`), so the optional cache from the design was not added.
 - Known limits (answered in the design PR review): a shallow clone counts entries dated today; an entry dated more than three days ago and merged in the last 24 h is not seen; the start log is still written by `ledger.sh start` but nothing reads it.
 - Quality regression (shellcheck_error,shellcheck_warning,shellcheck_info,max_fn_lines,file_loc,design_score): the probe measures whole touched files and the change touches the 2000-line `hud/scripts/ledger.sh`, `hud/model.ts` and `hud/pure.test.ts`, so their pre-existing findings count as the task's; the new `hud/scripts/journal-stats.sh` itself is shellcheck clean (design score 86 against the probe's prior record).
