@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 	"syscall"
 )
@@ -66,13 +67,24 @@ func debugNote(stderr io.Writer, format string, a ...any) {
 	}
 }
 
+// execDepthEnv counts execReal hops. A copy (not a link) of the binary named
+// gh/git on PATH is not recognised by isSelf; the counter turns the resulting
+// exec loop into an error instead of a spin.
+const execDepthEnv = "CCXP_GH_EXEC_DEPTH"
+
 func execReal(name string, args []string, stderr io.Writer) int {
+	depth, _ := strconv.Atoi(os.Getenv(execDepthEnv))
+	if depth >= 4 {
+		fmt.Fprintf(stderr, "ccxp-gh: exec loop: the real %s on PATH leads back to ccxp-gh (a copied binary?)\n", name)
+		return 126
+	}
 	path, err := realBin(name)
 	if err != nil {
 		fmt.Fprintf(stderr, "ccxp-gh: %v\n", err)
 		return 127
 	}
-	err = syscall.Exec(path, append([]string{name}, args...), baseEnv())
+	env := setEnv(baseEnv(), execDepthEnv, strconv.Itoa(depth+1))
+	err = syscall.Exec(path, append([]string{name}, args...), env)
 	fmt.Fprintf(stderr, "ccxp-gh: exec %s: %v\n", path, err)
 	return 126
 }

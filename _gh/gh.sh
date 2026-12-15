@@ -24,6 +24,7 @@ function forward-gh() {
   if [[ -f "$bin" && -x "$bin" ]]; then
     exec "$bin" gh "$@"
   fi
+  [[ "${CCXP_GH_DEBUG:-0}" == "1" ]] && printf 'gh.sh: no ccxp-gh binary at %s; running plain gh (no account switching)\n' "$bin" >&2
   exec gh "$@"
 }
 

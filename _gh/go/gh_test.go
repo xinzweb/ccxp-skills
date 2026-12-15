@@ -521,3 +521,42 @@ func TestRoutedAliasAndGlobalOpts(t *testing.T) {
 		t.Error("a non-repo-selecting global flag must be skipped")
 	}
 }
+
+func TestStderrIsTerminalExcludesDevNull(t *testing.T) {
+	null, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
+	if err != nil {
+		t.Skip("no /dev/null")
+	}
+	defer null.Close()
+	old := os.Stderr
+	os.Stderr = null
+	defer func() { os.Stderr = old }()
+	if stderrIsTerminal() {
+		t.Error("2>/dev/null must take the buffered (self-healing) path")
+	}
+	f, _ := os.CreateTemp(t.TempDir(), "err")
+	os.Stderr = f
+	if stderrIsTerminal() {
+		t.Error("a regular file is not a terminal")
+	}
+}
+
+func TestRealBinSkipsOldBashShims(t *testing.T) {
+	shims, real := t.TempDir(), t.TempDir()
+	writeExe(t, filepath.Join(shims, "gh"), "#!/usr/bin/env bash\n# PATH shim for `gh` (template)\nexit 7\n")
+	writeExe(t, filepath.Join(real, "gh"), "#!/bin/sh\nexit 0\n")
+	t.Setenv("PATH", shims+string(os.PathListSeparator)+real)
+	t.Setenv("CCXP_REAL_GH", "")
+	got, err := realBin("gh")
+	if err != nil || got != filepath.Join(real, "gh") {
+		t.Fatalf("realBin = %q, %v; want the non-shim gh", got, err)
+	}
+}
+
+func TestExecRealStopsAnExecLoop(t *testing.T) {
+	t.Setenv(execDepthEnv, "4")
+	var eb bytes.Buffer
+	if code := execReal("gh", []string{"pr"}, &eb); code != 126 || !strings.Contains(eb.String(), "exec loop") {
+		t.Fatalf("code=%d %q", code, eb.String())
+	}
+}

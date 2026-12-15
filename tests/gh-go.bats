@@ -148,6 +148,40 @@ implicit_setup() {
   [ "$(cat "$BATS_TEST_TMPDIR/links3/gh")" = "#!/bin/sh" ]
 }
 
+@test "install.sh: a regular file for either name refuses before anything is linked or built" {
+  need_go
+  mkdir -p "$BATS_TEST_TMPDIR/links4"
+  printf '#!/bin/sh\n' > "$BATS_TEST_TMPDIR/links4/git"
+  run bash "$REPO_ROOT/_gh/go/install.sh" --dest "$BATS_TEST_TMPDIR/out4/ccxp-gh" --link-dir "$BATS_TEST_TMPDIR/links4"
+  [ "$status" -ne 0 ]
+  [ ! -e "$BATS_TEST_TMPDIR/links4/gh" ]
+  [ ! -e "$BATS_TEST_TMPDIR/out4/ccxp-gh" ]
+}
+
+@test "install.sh: a relative --dest still gives absolute (non-dangling) links" {
+  need_go
+  cd "$BATS_TEST_TMPDIR"
+  run bash "$REPO_ROOT/_gh/go/install.sh" --dest rel/ccxp-gh --link-dir "$BATS_TEST_TMPDIR/links5"
+  [ "$status" -eq 0 ]
+  [ -x "$BATS_TEST_TMPDIR/links5/gh" ]
+  [ "$(readlink "$BATS_TEST_TMPDIR/links5/gh")" = "$BATS_TEST_TMPDIR/rel/ccxp-gh" ]
+}
+
+@test "install.sh: a failed build leaves no temp file and no installed binary" {
+  need_go
+  mkdir -p "$BATS_TEST_TMPDIR/failbin"
+  printf '#!/bin/sh\nexit 1\n' > "$BATS_TEST_TMPDIR/failbin/go"
+  chmod +x "$BATS_TEST_TMPDIR/failbin/go"
+  PATH="$BATS_TEST_TMPDIR/failbin:$PATH" run bash "$REPO_ROOT/_gh/go/install.sh" --dest "$BATS_TEST_TMPDIR/out6/ccxp-gh"
+  [ "$status" -ne 0 ]
+  [ -z "$(ls -A "$BATS_TEST_TMPDIR/out6")" ]
+}
+
+@test "forwarders: CCXP_GH_DEBUG=1 says so when the binary is missing" {
+  CCXP_GH_DEBUG=1 CCXP_GH_BIN="$BATS_TEST_TMPDIR/nope" run bash "$REPO_ROOT/_gh/gh.sh" version
+  [[ "$output" == *"no ccxp-gh binary"* ]]
+}
+
 @test "install.sh: unknown argument is a usage error" {
   run bash "$REPO_ROOT/_gh/go/install.sh" --bogus
   [ "$status" -eq 2 ]

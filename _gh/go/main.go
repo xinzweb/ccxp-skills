@@ -27,10 +27,7 @@ import (
 const version = "2"
 
 func main() {
-	live := false
-	if fi, err := os.Stderr.Stat(); err == nil {
-		live = fi.Mode()&os.ModeCharDevice != 0
-	}
+	live := stderrIsTerminal()
 	argv := os.Args
 	if len(argv) == 0 {
 		argv = []string{"ccxp-gh"}
@@ -62,4 +59,18 @@ func dispatch(argv []string, stderr io.Writer, live bool) int {
 	}
 	code, _ := runGit(prog, rest, stderr)
 	return code
+}
+
+// stderrIsTerminal: a character device that is not /dev/null. `2>/dev/null`
+// is a char device too, but that caller wants the buffered path (permission
+// self-heal retry), not a prompt-friendly exec.
+func stderrIsTerminal() bool {
+	fi, err := os.Stderr.Stat()
+	if err != nil || fi.Mode()&os.ModeCharDevice == 0 {
+		return false
+	}
+	if null, err := os.Stat(os.DevNull); err == nil && os.SameFile(fi, null) {
+		return false
+	}
+	return true
 }
