@@ -1,11 +1,13 @@
 ---
-status: Open
+status: Design
 scheduled: 2026-12-14
 estimation: 1
 type: bug
 source: T20261214-395478 (review of PR 459, a defect that predates it)
 related: [T20261214-395478]
 description: two refresh-env waiters can both break a dead holder's lock, and the later one removes the live lock of the first
+claimed_by: cc1-9f320372:f4af0b02fba1849b
+claimed_role: interactive
 ---
 
 # T20261214-339983: refresh-env can let two runs hold the lock
