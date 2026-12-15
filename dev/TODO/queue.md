@@ -6,8 +6,7 @@ Reordered by `/stage` (append to the end if missing) and `/top` (move to the
 front). It's a plain list — hand-editing the order is a fully valid way to
 reprioritize.
 
-- [T20261214-837433](T20261214-837433-refresh-env-early-signal-kills-process-group.md): refresh-env signals its whole process group when stopped before `op` starts
-- [T20261214-235304](T20261214-235304-refresh-env-sigkill-sweep-test-fails-under-load.md): refresh-env SIGKILL sweep test fails under load
+- [T20261214-246580](T20261214-246580-refresh-env-timeout-hang-and-sourced-traps.md): refresh-env timeout can hang, and a sourced run takes the caller's traps
 - [T20261212-134335](T20261212-134335-task-router-1-core-and-deprecation-helper.md): task router 1/7: router core, deprecation helper, new/migrate/track verbs
 - [T20261212-235218](T20261212-235218-per-session-isolation-1-resolver-and-slots.md): per-session isolation 1/7: resolver and slots
 - [T20261211-599533](T20261211-599533-session-registry.md): Session registry: _session/session.sh and hook entries
