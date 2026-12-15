@@ -13,7 +13,7 @@ description: gh-go and git bats files hang, and gh_shims fails, when the install
 ## Problem
 
 - On a machine whose `PATH` holds the installed `gh`/`git` shims (`~/workspace/.bin`), `tests/gh-go.bats` and `tests/git.bats` never finish and `tests/gh_shims.bats` fails 12 of 12 ("recursion detected (depth 9)").
-- Seen 2026-12-14 on `main` at `8574f867`; with that directory removed from `PATH`, all 230 files pass.
+- Seen 2026-12-14 on `main` at `8574f867`; with that directory removed from `PATH`, all 230 files on the PR #437 branch pass.
 - Hung `gh-go.bats` processes from earlier sessions were still running 15 hours later.
 - CI has no shims, so it stays green. The cause of the hang is not investigated.
 
