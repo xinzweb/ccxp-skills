@@ -40,4 +40,4 @@ reprioritize.
 - [T20261215-266416](T20261215-266416-bus-delivered-receipts.md): Bus delivered-receipts
 - [T20261215-202390](T20261215-202390-hud-day-and-week-cell-density.md): HUD DAY and WEEK cell density
 - [T20261215-410663](T20261215-410663-bus-request-lifecycle-design.md): Bus request lifecycle (design only)
-- [T20261215-384299](T20261215-384299-hud-ledger-stats-lifetime-average-inflated.md): HUD ledger stats - lifetime average per day is inflated
+- [T20261215-384299](T20261215-384299-hud-ledger-stats-lifetime-average-inflated.md): HUD stats - finished tasks per day from the journal, not the inflated jobs-started average
