@@ -108,6 +108,7 @@ verdict() { "$ELIG" "$TODO/$1"-*.md | cut -f1; }
   run "$ELIG" --help
   [ "$status" -eq 0 ]
   [[ "${lines[0]}" == *ipm-eligible.sh* ]]
+  [[ "${lines[-1]}" == "# Usage: ipm-eligible.sh <task-file>..." ]]
 }
 
 @test "a Design-looking line in the body does not count as frontmatter" {
