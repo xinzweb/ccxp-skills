@@ -5,7 +5,7 @@
 # Put a fakebin dir containing this file (named `git`) earlier on $PATH than
 # the real git. Only intercepts the *wrapped* invocation main_git() execs
 # into (the caller's own args, e.g. `push -u origin some-branch`) — gh.sh's
-# own internal `git remote get-url origin` (used by _gh_repo_slug(), called
+# own internal `git remote get-url origin` (the Go binary's origin lookup, called
 # *before* main_git()'s account-picking/exec) is delegated straight through
 # to the real git via $REAL_GIT, since that call needs a genuine answer
 # (the test's throwaway repo's actual origin) to reach main_git() at all.
@@ -16,7 +16,7 @@
 #                       delegated to for anything shaped like a plain
 #                       read/plumbing call (`remote get-url ...`, `config
 #                       ...` — the latter is main_git()'s own
-#                       _git_wire_credentials() call, T20260925-219021,
+#                       credential-wiring call, T20260925-219021,
 #                       which needs to land in the throwaway repo's REAL
 #                       .git/config for the wrapped call's credential
 #                       helper to actually matter), and anything else this

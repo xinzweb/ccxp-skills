@@ -1,32 +1,65 @@
-// Command ccxp-gh is the compiled counterpart of _gh/gh.sh and _gh/git.sh
-// (T20261020-231370). Usage: `ccxp-gh gh <gh args...>` or `ccxp-gh git <git args...>`.
+// Command ccxp-gh is the compiled counterpart of the retired gh/git bash
+// shims and _gh/gh.sh / _gh/git.sh (T20261020-231370).
 //
-// It picks the authenticated gh account with access to the repo at $PWD's
-// `origin` (preferring write access) and runs gh/git with that account's
-// token in GH_TOKEN (process-scoped, never in argv). Accounts come from the
-// structured `gh auth status --json hosts`, never from parsing prose.
+// Mode is chosen by argv[0]'s basename:
+//   - `gh` / `git` (a symlink to this binary): implicit mode. Acts only under
+//     ~/workspace on repo-scoped commands with a github.com origin; anything
+//     else, and any picker failure, execs the real gh/git untouched.
+//   - `ccxp-gh gh|git <args...>`: explicit mode. Always picks an account and
+//     reports failures (messages match the old bash wrappers).
 //
-// The bash wrappers remain the default; they exec this binary only when
-// CCXP_GH_GO=1 and a built binary exists. Build with _gh/go/build.sh.
+// The picker chooses the authenticated gh account with access to the repo at
+// $PWD's `origin` (preferring write access) and runs gh/git with that
+// account's token in GH_TOKEN (process-scoped, never argv). Accounts come
+// from `gh auth status --json hosts`, never from parsing prose.
+//
+// Install with _gh/go/install.sh. CCXP_GH_DEBUG=1 prints one note to stderr
+// when implicit mode falls back to the real binary.
 package main
 
 import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 )
 
-func main() { os.Exit(run(os.Args[1:], os.Stderr)) }
+const version = "2"
 
-func run(args []string, stderr io.Writer) int {
+func main() {
+	live := false
+	if fi, err := os.Stderr.Stat(); err == nil {
+		live = fi.Mode()&os.ModeCharDevice != 0
+	}
+	argv := os.Args
+	if len(argv) == 0 {
+		argv = []string{"ccxp-gh"}
+	}
+	os.Exit(dispatch(argv, os.Stderr, live))
+}
+
+func dispatch(argv []string, stderr io.Writer, live bool) int {
+	args := argv[1:]
+	switch filepath.Base(argv[0]) {
+	case "gh":
+		return runImplicit("gh", args, stderr, live)
+	case "git":
+		return runImplicit("git", args, stderr, live)
+	}
+	if len(args) == 1 && args[0] == "version" {
+		fmt.Fprintln(os.Stdout, "ccxp-gh "+version)
+		return 0
+	}
 	if len(args) == 0 || (args[0] != "gh" && args[0] != "git") {
 		fmt.Fprintln(stderr, "usage: ccxp-gh gh|git <args...>")
 		return 2
 	}
 	mode, rest := args[0], args[1:]
-	prog := mode + ".sh" // error prefix matches the bash wrappers' ${0##*/}
+	prog := mode + ".sh" // error prefix matches the old bash wrappers
 	if mode == "gh" {
-		return runGH(prog, rest, stderr)
+		code, _ := runGH(prog, rest, stderr, live)
+		return code
 	}
-	return runGit(prog, rest, stderr)
+	code, _ := runGit(prog, rest, stderr)
+	return code
 }
