@@ -1,12 +1,12 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 depends_on: [T20261125-366351, T20261125-264487]
 source: follow-up of T20261125-264487 (retire blocks); drive after the plugin release carrying it
 related: T20261125-315142
 description: Run todo-deps.sh migrate on ccxp-skills own dev/TODO and dev/PARKING once the release with the derived-dependants readers is installed
-claimed_by: cc1-9f320372:f4af0b02fba1849b
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-12-14
 ---
 
@@ -62,3 +62,22 @@ scheduled: 2026-12-14
 - [x] `grep -rn '^blocks:' dev/TODO dev/PARKING` is empty (`rg '^blocks:'` and `grep`: exit 1, no output).
 - [x] No relation is lost apart from the one to a Done task (T20261124-112157): the `migrate` report in the implementation PR lists each change (3 `blocks:`, 3 `needs:`, 3 `blocked-by:` conversions).
 - [x] Lint and bats green (the lint and bats test-plan items; bats guards the scripts, the `grep` above guards the data).
+
+## Closed (2026-12-15)
+
+- Shipped in PR #467 (design in PR #466, claim in PR #465): `todo-deps.sh migrate --prune-missing` run on `dev/TODO` and `dev/PARKING`; 7 task files changed, frontmatter only.
+  - `blocks:` (3 lines): 2 relations moved into `depends_on`, 1 pruned (T20261124-177980 to T20261124-112157, target Done).
+  - `needs: [owner-decision]` (3 files) and plain `blocked-by:` (3 files) moved into `depends_on` in the same run.
+- Met: `grep -rn '^blocks:' dev/TODO dev/PARKING` empty; re-run converts nothing; lint conforms (41 files, 11 warnings, down from 16); bats `todo-deps`, `todo-next`, `autopilot_state` 250 ok.
+- Effect: `todo-deps.sh leaf` for T20261012-383399 and T20261012-278418 now returns T20261012-949870; external gating and the `todo-next.sh` first pick are unchanged.
+- Left as is: free-text `blocked-by:` in T20261001-319589 (not a `blocks:` line).
+- Accepted lint note: T20261012-949870 lists the Done T20261012-109735 in `depends_on`.
+- Follow-ups filed: none. The sibling T20261125-315142 (synxdb-build-pipeline) stays queued.
+- Quality probe: not run (docs-class change).
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no, docs-class change
+- Verification (`ccxp-skills:verification-before-completion`): evidence gathered directly (before/after reader output, lint, bats), skill not invoked
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): no; three design-review rounds answered by fixes and one pushback comment on PR #466
