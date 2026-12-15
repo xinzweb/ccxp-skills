@@ -32,6 +32,7 @@ dlv() { as "$1" deliver </dev/null; }
 ctx() { jq -r '.hookSpecificOutput.additionalContext // empty'; }
 inbox() { printf '%s' "$CCXP_BUS_ROOT/inbox/$1.jsonl"; }
 rcpt() { cat "$CCXP_BUS_ROOT"/receipts/receipts-*.jsonl 2>/dev/null; }
+rcpt_regular() { find "$CCXP_BUS_ROOT/receipts" -type f -name "receipts-*.jsonl" -exec cat {} +; }
 
 @test "read: a note is queued until deliver, then delivered with the time" {
   as home send --to work "hello" >/dev/null
@@ -85,6 +86,8 @@ rcpt() { cat "$CCXP_BUS_ROOT"/receipts/receipts-*.jsonl 2>/dev/null; }
   [ -z "$(rcpt)" ]
   sleep 2
   BUS_LOCK_MAX_AGE=1 run as work deliver </dev/null
+  [ -z "$output" ]
+  [ "$(jq .offset "$CCXP_BUS_ROOT/cursor/work.json")" = "$(wc -c < "$(inbox work)" | tr -d ' ')" ]   # the second take ran: the id was a dup
   [ -z "$(rcpt)" ]
   run as home read
   [[ "$output" == *'status="queued"'* ]]
@@ -213,6 +216,15 @@ rcpt() { cat "$CCXP_BUS_ROOT"/receipts/receipts-*.jsonl 2>/dev/null; }
   [ "$(jq -c '[.sent, .delivered, .queued, .queued_late]' <<<"$output")" = '[3,2,1,1]' ]
   run as work info --json                                                      # the receiver sent nothing: nothing to track
   [ "$(jq -c '[.sent, .delivered, .queued]' <<<"$output")" = '[0,0,0]' ]
+}
+
+@test "a FIFO among the receipts does not block deliver" {
+  as home send --to work a >/dev/null
+  mkdir -p "$CCXP_BUS_ROOT/receipts"; mkfifo "$CCXP_BUS_ROOT/receipts/receipts-20261124.jsonl"
+  run timeout 10 bash -c "CLAUDE_CONFIG_DIR='$P/prof-work' bash '$BUS' deliver </dev/null"
+  [ "$status" -eq 0 ]
+  [[ "$(ctx <<<"$output")" == *"> a"* ]]
+  [ "$(rcpt_regular | wc -l | tr -d ' ')" = 1 ]
 }
 
 @test "info: a FIFO among the receipts is ignored and a capped receipt file marks the counts truncated" {
