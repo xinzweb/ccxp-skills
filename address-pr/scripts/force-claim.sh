@@ -38,7 +38,7 @@ line() { # <pr> <holder> [<claim-pr-url>] -> the sentence recorded on the PRs
 }
 
 prepare() {
-  local pr="${1:-}" holder="${2:-}" gate rc id verdict root file cur br body msg out
+  local pr="${1:-}" holder="${2:-}" gate rc id verdict root file cur raw br body msg out prev
   [[ "$pr" =~ ^[0-9]+$ ]] && [ -n "$holder" ] || usage
   gate="$(bash "$ENTRY_GATE_SH" "$pr" "--force-claim=$holder" 2>/dev/null)"; rc=$?
   [ "$rc" -eq 13 ] || refuse "the entry gate does not say 'take the claim over first' for PR #$pr (exit $rc)"
@@ -53,33 +53,40 @@ prepare() {
   [ -z "$(git status --porcelain --untracked-files=no)" ] || refuse "the working tree is not clean"
   if git rev-parse --verify -q origin/main >/dev/null 2>&1; then
     git fetch -q origin main 2>/dev/null || true
-    git merge-base --is-ancestor origin/main HEAD 2>/dev/null || refuse "this clone is behind origin/main: start from a fresh main"
+    [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] \
+      || refuse "HEAD is not origin/main (behind or with local commits): start from a fresh main, the claim PR must be only the claim"
   fi
   file="$(ls dev/TODO/"$id"-*.md dev/TODO/"$id".md 2>/dev/null | head -1)"
   [ -n "$file" ] || refuse "no task file for $id in this clone"
-  cur="$(bash "$TASK_CLAIM_SH" read "$id" 2>/dev/null | cut -f2 | tr -d '[:space:]')"
+  raw="$(bash "$TASK_CLAIM_SH" read "$id" 2>/dev/null | cut -f2)"
+  cur="$(printf '%s' "$raw" | tr -d '[:space:]')"
   [ "$cur" = "$holder" ] || refuse "this clone's $id has claimed_by '$cur', not the holder '$holder' (stale clone?)"
   br="$(printf 't%s-claim' "${id#T}")"
   git rev-parse --verify -q "refs/heads/$br" >/dev/null 2>&1 && refuse "branch $br already exists"
 
+  prev="$(git rev-parse --abbrev-ref HEAD 2>/dev/null)"
   git checkout -q -b "$br" || fail "cannot create branch $br"
-  out="$(bash "$TASK_CLAIM_SH" acquire "$id" --force 2>/dev/null)" || fail "the forced takeover failed"
-  [ "$out" = "taken-over:$holder" ] || fail "unexpected takeover result '$out'"
-  [ "$(git diff --name-only)" = "$file" ] || fail "the takeover changed more than $file"
-  msg="docs(claim): claim $id (FORCED takeover from $holder)
+  # Any failure from here on puts the clone back: the file, the branch, the old checkout.
+  undo() { git checkout -q -- "$file" 2>/dev/null; git checkout -q "$prev" 2>/dev/null; git branch -q -D "$br" 2>/dev/null; fail "$1"; }
+  out="$(bash "$TASK_CLAIM_SH" acquire "$id" --force 2>/dev/null)" || undo "the forced takeover failed"
+  # The takeover names the old claim as it is written (it may hold a space); compare without whitespace.
+  [ "$(printf '%s' "${out#taken-over:}" | tr -d '[:space:]')" = "$holder" ] && [ "${out#taken-over:}" != "$out" ] \
+    || undo "unexpected takeover result '$out'"
+  [ "$(git diff --name-only)" = "$file" ] || undo "the takeover changed more than $file"
+  msg="docs(claim): claim $id (FORCED takeover from $raw)
 
-$(line "$pr" "$holder")${COMMIT_TRAILER:+
+$(line "$pr" "$raw")${COMMIT_TRAILER:+
 
 $COMMIT_TRAILER}"
-  git add -- "$file" && git commit -q -m "$msg" -- "$file" || fail "commit failed"
+  git add -- "$file" && git commit -q -m "$msg" -- "$file" || undo "commit failed"
 
   body="$(mktemp "${TMPDIR:-/tmp}/force-claim-body.XXXXXX")" || fail "no temp file"
   {
-    line "$pr" "$holder"; printf '\n\n'
+    line "$pr" "$raw"; printf '\n\n'
     printf 'Takes over %s for PR #%s. The diff is the claim fields of the task file only (a forced takeover); independent review, required checks and the hard gate apply as for any claim PR.\n\n' "$id" "$pr"
     printf '🤖 Generated with [Claude Code](https://claude.com/claude-code)\n'
   } > "$body"
-  jq -cn --arg b "$br" --arg t "$id" --arg h "$holder" --arg f "$body" '{branch: $b, task_id: $t, holder: $h, body_file: $f}'
+  jq -cn --arg b "$br" --arg t "$id" --arg h "$raw" --arg f "$body" '{branch: $b, task_id: $t, holder: $h, body_file: $f}'
 }
 
 record() {

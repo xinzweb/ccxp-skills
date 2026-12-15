@@ -30,7 +30,8 @@ TASK
   git -C "$REPO" add -A; git -C "$REPO" commit -q -m init
   # entry gate stub: EG_RC and EG_JSON; the call is logged
   export LOG="$BATS_TEST_TMPDIR/calls.log"; : > "$LOG"
-  printf '#!/usr/bin/env bash\necho "gate $*" >> "$LOG"\nprintf "%%s\\n" "${EG_JSON-{\\"number\\":7,\\"task_id\\":\\"%s\\",\\"verdict\\":\\"owned:%s\\"}}"\nexit "${EG_RC:-13}"\n' "$ID" "$HOLDER" > "$BATS_TEST_TMPDIR/gate.sh"
+  export DEFAULT_JSON="{\"number\":7,\"task_id\":\"$ID\",\"verdict\":\"owned:$HOLDER\"}"
+  printf '#!/usr/bin/env bash\necho "gate $*" >> "$LOG"\nprintf "%%s\\n" "${EG_JSON-$DEFAULT_JSON}"\nexit "${EG_RC:-13}"\n' > "$BATS_TEST_TMPDIR/gate.sh"
   export ENTRY_GATE_SH="$BATS_TEST_TMPDIR/gate.sh"
   # gh stub for record: a PR body file, edits logged
   export PRBODY="$BATS_TEST_TMPDIR/prbody"; printf 'Original body.\n' > "$PRBODY"
@@ -112,6 +113,32 @@ run_prep() { cd "$REPO" && run --separate-stderr bash "$FC" prepare 7 "${1:-$HOL
   other="$BATS_TEST_TMPDIR/other"; git clone -q "$BATS_TEST_TMPDIR/origin.git" "$other"; git_identity "$other"
   git -C "$other" commit -q --allow-empty -m ahead; git -C "$other" push -q origin main
   run_prep; [ "$status" -ne 0 ]; [[ "$stderr" == *"behind"* || "$stderr" == *"fresh"* ]]
+}
+
+@test "prepare: a hand-assigned name with a space is taken over (the gate compares without whitespace)" {
+  sed -i.bak "s/^claimed_by: .*/claimed_by: Shine Zhang/" "$REPO/dev/TODO/$ID-thing.md"; rm -f "$REPO/dev/TODO/$ID-thing.md.bak"
+  git -C "$REPO" commit -qam "hand assigned"
+  EG_JSON="{\"number\":7,\"task_id\":\"$ID\",\"verdict\":\"owned:ShineZhang\"}" run_prep "Shine Zhang"
+  [ "$status" -eq 0 ] || { echo "$stderr"; return 1; }
+  grep -q "^claimed_takeover_from: Shine Zhang$" "$REPO/dev/TODO/$ID-thing.md"
+  [ "$(git -C "$REPO" log -1 --format=%s)" = "docs(claim): claim $ID (FORCED takeover from Shine Zhang)" ]
+}
+
+@test "prepare: a failed takeover leaves the clone on main, clean, with no claim branch" {
+  printf '#!/usr/bin/env bash\ncase "$1" in read) printf "In Progress\\t%%s\\n" "$HOLDER" ;; acquire) echo "taken-over:somebody-else" ;; esac\n' > "$BATS_TEST_TMPDIR/tc.sh"
+  export HOLDER TASK_CLAIM_SH="$BATS_TEST_TMPDIR/tc.sh"
+  run_prep
+  [ "$status" -ne 0 ] || { echo "ran: $output"; return 1; }; [[ "$stderr" == *"unexpected takeover"* ]] || { echo "stderr: $stderr"; return 1; }
+  [ "$(git -C "$REPO" rev-parse --abbrev-ref HEAD)" = main ]
+  [ -z "$(git -C "$REPO" status --porcelain)" ]
+  ! git -C "$REPO" rev-parse --verify -q refs/heads/t20000101-000001-claim
+}
+
+@test "prepare: a local commit ahead of origin/main is refused (the claim PR must be only the claim)" {
+  git clone -q --bare "$REPO" "$BATS_TEST_TMPDIR/origin.git"
+  git -C "$REPO" remote add origin "$BATS_TEST_TMPDIR/origin.git"; git -C "$REPO" fetch -q origin
+  git -C "$REPO" commit -q --allow-empty -m "local only"
+  run_prep; [ "$status" -ne 0 ]; [[ "$stderr" == *"origin/main"* ]]
 }
 
 @test "prepare: bad arguments are usage errors (2)" {
