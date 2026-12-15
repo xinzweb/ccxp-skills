@@ -1602,19 +1602,21 @@ function isApJob(j: { flags?: string }): boolean {
 
 /**
  * `/hud details`: the band expanded into labeled SECTIONS, one row each (a long row wraps onto an indented line, nothing is
- * truncated or abbreviated; the one-row band keeps the short forms). A section with nothing to say is left out. Order:
- *   SESSION  context left, the bus (name, counts, unread), last prompt (stamp and age); then the DAY and WEEK usage lines on own rows
+ * truncated or abbreviated; the one-row band keeps the short forms). A section with nothing to say is left out. The top half is
+ * what is happening now, the bottom half the backlog (owner's order, T20261214-821921). Order:
  *   CLONE    repo, branch, dirty mark, claimed task (and `stale`)
- *   BUILD    CI (first; a red CI is drawn highlighted), nightly: 7-day strip and the last 30 days' green and red counts
+ *   SESSION  context left, the bus (name, counts, unread), last prompt (stamp and age); then the DAY and WEEK usage lines on own rows
+ *   CI       the CI cell without its own `CI ` word (first; a red CI is drawn highlighted), nightly: 7-day strip and the last 30 days' counts
  *   RCA      one row per Slack failure alert of the last 7 days: run id, workflow, state, age (red when unhandled past the grace)
- *   HUB      the hub overview: name, open tasks across the members, pins, the top pin with its title (only with a hub configured)
- *   SUPPORT  the customer-issue stats (opt-in)
- *   AUTOPILOT two lines: status (on/paused/off, max_dop and how it is used, running cycles or stalled), then progress (24h cell with the average, holds)
+ *   SUPPORT  the customer-issue stats (opt-in), then the support trend
  *   WORK     the ledger rows WITHOUT the autopilot flag: jobs state (READY / WORKING (N)), parked, last 24h jobs
+ *   AUTOPILOT two lines: status (on/paused/off, max_dop and how it is used, running cycles or stalled), then progress (24h cell with the average, holds, the AP trend)
  *   LEDGER   the absolute path of this session's ledger.md
- *   QUEUE    the queue breakdown (dev/TODO/queue.md), labels in full
- *   TREND    the weekly trend lines for queue, support and AP, one row each (the band shows their short forms)
+ *   ──── backlog ────  a dim divider across the width, only when a section below it is drawn
+ *   HUB      the hub overview: name, open tasks across the members, pins, the top pin with its title (only with a hub configured)
+ *   QUEUE    the queue breakdown (dev/TODO/queue.md), labels in full, then the queue trend
  *   RELEASE  the plugin's GitHub URL, the ccxp version label, the number of unreleased commits
+ * A weekly trend (sparkline and delta) is the last cell of its section; a section with a trend and no other data shows the trend alone.
  * Details is a SUPERSET of the band: every cell the band can show has its full-form counterpart here (pinned by the
  * superset test in pure.test.ts). It ignores `fields`: the rows are the view. [] when there is no data at all.
  */
@@ -1628,6 +1630,9 @@ export function detailRows(snap: Snapshot, cfg: HudConfig, columns: number, nowM
   const section = (label: string, cells: Array<Item | Seg[] | null>) => {
     rows.push(...sectionRows(label, cells.map(c => (c === null || Array.isArray(c) ? c : full(c))), width))
   }
+
+  // CLONE: where you are
+  section('CLONE', [pick('repo'), pick('task'), h?.chain ? chainCell(h.chain) : null, snap.stale ? one('stale', [{ text: 'stale', dim: true }]) : null])
 
   // SESSION: context is what is LEFT (the band's ctx); the usage lines follow on rows of their own (the share LEFT of each
   // subscription window, its reset time, and `runs out in` when red). The API-equivalent cost cell was retired (d166, d167).
@@ -1647,12 +1652,11 @@ export function detailRows(snap: Snapshot, cfg: HudConfig, columns: number, nowM
   // Each usage line is a row of its own, in the form that fits beside the section label; the first carries the label when alone.
   for (const line of usageLines(snap, width - DETAIL_LABEL_WIDTH, nowMs, true)) rows.push(...sectionRows(rows.length > sessionStart ? '' : 'SESSION', [line], width))
 
-  // CLONE: where you are
-  section('CLONE', [pick('repo'), pick('task'), h?.chain ? chainCell(h.chain) : null, snap.stale ? one('stale', [{ text: 'stale', dim: true }]) : null])
-
-  // BUILD: CI first (highlighted when red; only when `ci` is set and answered), the nightly right after it
+  // CI: the workflow cell first (highlighted when red; only when `ci` is set and answered; its own `CI ` word is the label here),
+  // the nightly right after it
   const ci = h?.ci
-  section('BUILD', [cfg.ci && ci ? ciRowVariants(ci, cfg.ci.workflow, nowMs)[0]! : null, h?.nightly ? full(one('nightly', ...nightlyVariants(h.nightly, true))) : null, h?.rca ? full(one('rca', ...rcaVariants(h.rca))) : null])
+  const ciCell = cfg.ci && ci ? ciRowVariants(ci, cfg.ci.workflow, nowMs)[0]!.slice(1) : null
+  section('CI', [ciCell, h?.nightly ? full(one('nightly', ...nightlyVariants(h.nightly, true))) : null, h?.rca ? full(one('rca', ...rcaVariants(h.rca))) : null])
 
   // RCA: one row per Slack failure alert of the last 7 days (newest first): run id, workflow, state, age. Red when the alert is
   // reported or unhandled past the grace (the same rule as the band cell). At most RCA_ROWS rows, then `+N more`.
@@ -1668,11 +1672,14 @@ export function detailRows(snap: Snapshot, cfg: HudConfig, columns: number, nowM
   })
   if (alerts.length > RCA_ROWS) rows.push(...sectionRows('', [[{ text: `+${alerts.length - RCA_ROWS} more`, dim: true }]], width))
 
-  // HUB: the hub overview in full (name, open tasks across the members, pins, the top pin with its title)
-  section('HUB', [h?.hub ? full(one('hub', ...hubVariants(h.hub, true))) : null])
+  // A section's weekly trend, the last cell of its line
+  const trend = (key: TrendRow['key']): Seg[] | null => {
+    const r = h?.trend?.rows.find(x => x.key === key)
+    return r ? [{ text: trendTail(r) }] : null
+  }
 
   // SUPPORT: the customer-issue stats (opt-in): open, not delivered, max open over 180 / 30 / 7 days
-  section('SUPPORT', [h?.issues ? full(one('issues', ...issuesVariants(h.issues, true))) : null, h?.kpi ? full(one('kpi', ...kpiVariants(h.kpi))) : null])
+  section('SUPPORT', [h?.issues ? full(one('issues', ...issuesVariants(h.issues, true))) : null, h?.kpi ? full(one('kpi', ...kpiVariants(h.kpi))) : null, trend('support')])
 
   // WORK: autopilot, the stalled signal, its 24h cell, then the jobs from the ledger (no ledger: no jobs cells)
   const ap = h?.autopilot
@@ -1715,24 +1722,25 @@ export function detailRows(snap: Snapshot, cfg: HudConfig, columns: number, nowM
   // Holds (the state file's `.holds`, via the queue breakdown): only while there is an autopilot record (on, paused, idle), and only above 0.
   const holds = ap ? h?.queue?.apholds ?? 0 : 0
   const holdsItem = holds > 0 ? one('apholds', [{ text: `${holds} held by autopilot`, color: 'warning' }]) : null
-  // AUTOPILOT takes two lines: status (state, max_dop use, running / stalled), then progress (24h merged and average, holds).
+  section('WORK', jobCells)
+  // AUTOPILOT takes two lines: status (state, max_dop use, running / stalled), then progress (24h merged and average, holds, trend).
   // Each line wraps on its own when the terminal is narrow; the second line has a blank label column. A line with no cell is left out.
   const statusCells = [apItem, dopSegs ? one('dop', dopSegs) : null, wakeItem]
-  const progressCells = [apStats ? one('apstats', apStats[0]!) : null, holdsItem]
+  const progressCells = [apStats ? apStats[0]! : null, full(holdsItem), trend('ap')]
   const statusRows = sectionRows('AUTOPILOT', statusCells.map(c => (c ? full(c) : null)), width)
-  const progressRows = sectionRows(statusRows.length > 0 ? '' : 'AUTOPILOT', progressCells.map(c => (c ? full(c) : null)), width)
+  const progressRows = sectionRows(statusRows.length > 0 ? '' : 'AUTOPILOT', progressCells, width)
   rows.push(...statusRows, ...progressRows)
-  section('WORK', jobCells)
   // LEDGER: this session's ledger.md as a bare absolute path (no `~`, so the terminal makes it clickable); there can be several ledgers per profile.
   section('LEDGER', [led?.md ? [{ text: led.md, dim: true }] : null])
 
-  // QUEUE: the breakdown (labels in full)
-  section('QUEUE', [h?.queue ? full(one('queue', ...queueVariants(h.queue, true))) : null])
+  // Below the divider: the backlog
+  const backlog = rows.length
 
-  // TREND: the full weekly one-liners (hud-trend.sh), one line per domain, the sparkline's last block is the current partial week
-  ;(h?.trend?.rows ?? []).forEach((r, i) => {
-    rows.push(...sectionRows(i === 0 ? 'TREND' : '', [[{ text: r.full }]], width))
-  })
+  // HUB: the hub overview in full (name, open tasks across the members, pins, the top pin with its title)
+  section('HUB', [h?.hub ? full(one('hub', ...hubVariants(h.hub, true))) : null])
+
+  // QUEUE: the breakdown (labels in full)
+  section('QUEUE', [h?.queue ? full(one('queue', ...queueVariants(h.queue, true))) : null, trend('queue')])
 
   // RELEASE: the plugin's GitHub location as a bare URL (terminals make it cmd-clickable; no OSC 8) from the manifest via the helper
   // (the public URL otherwise), the version label, then how many commits came after the installed release (a count only). Shown with the version label, so only when that is.
@@ -1740,7 +1748,25 @@ export function detailRows(snap: Snapshot, cfg: HudConfig, columns: number, nowM
   const urlItem = verItem && h?.plugin ? one('url', [{ text: h.plugin.url ?? PLUGIN_URL_DEFAULT, dim: true }]) : null
   const unreleasedItem = urlItem && h?.plugin?.unreleased ? one('unreleased', ...unreleasedVariants(h.plugin.unreleased)) : null
   section('RELEASE', [urlItem, verItem, unreleasedItem])
+  if (rows.length > backlog) rows.splice(backlog, 0, [backlogDivider(width)])
   return rows
+}
+
+/** `──── backlog ────` across `width` columns: the line between what is happening now and the backlog. */
+function backlogDivider(width: number): Seg {
+  const word = ' backlog '
+  const side = Math.floor((width - word.length) / 2)
+  return { text: '─'.repeat(side) + word + '─'.repeat(width - word.length - side), dim: true }
+}
+
+/**
+ * The end of a details line: the trend's sparkline with its delta (`▇▇▆▆▅▅* -9`; the autopilot's is `▂▃▅▆▇▅* 32 merged/wk`),
+ * cut from the helper's short form (`Queue 172 ▇▇▆▆▅▅* -9`). A short form it cannot read is shown whole.
+ */
+function trendTail(r: TrendRow): string {
+  const m = /^\S+ (\d+) (\S+) (.+)$/.exec(r.short)
+  if (!m) return r.short
+  return r.key === 'ap' ? `${m[2]} ${m[1]} ${m[3]}` : `${m[2]} ${m[3]}`
 }
 
 /** One plain line for surfaces with no band (VS Code `$.ui.status`), 2,000 chars at most. */

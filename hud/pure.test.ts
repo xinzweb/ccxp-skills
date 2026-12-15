@@ -695,11 +695,14 @@ test('anchor chip: with two live sessions the anchor replaces the label in the c
 const DETAIL_NOW = NOW * 1000
 const detail = (s: object, cols = 140, cfg: typeof CI | typeof NOCI = NOCI) => detailRows(s as any, cfg, cols, DETAIL_NOW).map(r => r.map(x => x.text).join(''))
 /** The sections of a details render: label -> its lines (label column stripped, continuation lines included). */
-const DETAIL_LABELS = ['SESSION', 'CLONE', 'BUILD', 'SUPPORT', 'AUTOPILOT', 'WORK', 'LEDGER', 'QUEUE', 'RELEASE']
+const DETAIL_LABELS = ['CLONE', 'SESSION', 'CI', 'SUPPORT', 'WORK', 'AUTOPILOT', 'LEDGER', 'QUEUE', 'RELEASE']
+/** The divider between the top half (now) and the backlog half. */
+const DIVIDER = /^─+ backlog ─+$/
 const sections = (lines: string[]): Record<string, string[]> => {
   const out: Record<string, string[]> = {}
   let cur = ''
   for (const l of lines) {
+    if (DIVIDER.test(l)) continue
     const lab = DETAIL_LABELS.find(x => l.startsWith(x + ' '))
     if (lab) { cur = lab; out[cur] = [l.slice(10)] } else if (cur && l.startsWith(' '.repeat(10))) out[cur]!.push(l.slice(10))
     else throw new Error(`line outside any section: ${JSON.stringify(l)}`)
@@ -739,31 +742,32 @@ test('AP ON (no duration): elapsed shows without a requested window; idle names 
   expect(paused).toContain('AP ⏸ paused 2h')
 })
 
-test('details: sections in order: SESSION, CLONE, AUTOPILOT, WORK (no queue data, no `ci`: no QUEUE or BUILD row)', async () => {
+test('details: sections in order: CLONE, SESSION, WORK, AUTOPILOT, LEDGER (no queue data, no `ci`: no QUEUE or CI row, no divider)', async () => {
   const lines = detail(fullSnap({ rateUsed: 42 }))
-  expect(lines.map(l => l.slice(0, 9).trim())).toEqual(['SESSION', '', 'CLONE', 'AUTOPILOT', 'WORK', 'LEDGER'])
-  expect(lines[0]).toMatch(/^SESSION {3}context 64% left ▓▓▓▓▓▓░░░░ │ you \d\d:\d\d \(5m ago\)$/)
-  expect(lines[1]).toBe('          DAY  58% left')
-  expect(lines[2]).toBe('CLONE     acme/widgets @ t20261021-354035-decouple* │ T20261021-354035 Decouple the nightly orchestrator')
-  expect(lines[3]).toMatch(/^AUTOPILOT AP on 2\/6h 3 loops ✓2 merged$/)
-  expect(lines[4]).toBe('WORK      WORKING (2) │ parked 2 │ last 24h: jobs 8 ▲ / average 5.2/day')
+  expect(lines.map(l => l.slice(0, 9).trim())).toEqual(['CLONE', 'SESSION', '', 'WORK', 'AUTOPILOT', 'LEDGER'])
+  expect(lines[0]).toBe('CLONE     acme/widgets @ t20261021-354035-decouple* │ T20261021-354035 Decouple the nightly orchestrator')
+  expect(lines[1]).toMatch(/^SESSION {3}context 64% left ▓▓▓▓▓▓░░░░ │ you \d\d:\d\d \(5m ago\)$/)
+  expect(lines[2]).toBe('          DAY  58% left')
+  expect(lines[3]).toBe('WORK      WORKING (2) │ parked 2 │ last 24h: jobs 8 ▲ / average 5.2/day')
+  expect(lines[4]).toMatch(/^AUTOPILOT AP on 2\/6h 3 loops ✓2 merged$/)
 })
 
-test('details: the section order is SESSION, CLONE, BUILD, SUPPORT, AUTOPILOT, WORK, LEDGER, QUEUE, RELEASE, one labeled row each', async () => {
+test('details: the section order is CLONE, SESSION, CI, SUPPORT, WORK, AUTOPILOT, LEDGER, divider, QUEUE, RELEASE, one labeled row each', async () => {
   const snap = fullSnap({ rateUsed: 42 }) as any
   snap.helper = { ...snap.helper, queue: { total: 44, ready: 30, blocked: 6, epic: 3, claimed: 0 }, nightly: { red: 14, green: 16, strip: '+-++.-+' }, issues: { open: 12, undelivered: 7 }, plugin: { installed: '5.2.0', latest: '5.2.0' } }
   const lines = detail(snap, 400, CI)
-  expect(lines.map(l => l.slice(0, 9).trim()).filter(l => l !== '')).toEqual(DETAIL_LABELS) // the unlabelled one is the DAY line
-  expect(sect(lines, 'BUILD')).toMatch(/^CI \(nightly\.yml\) ✓ passing .* │ nightly \+-\+\+\.-\+ \(last 7 days\)/)
+  expect(lines.map(l => l.slice(0, 9).trim()).filter(l => l !== '' && !DIVIDER.test(l) && !l.startsWith('─'))).toEqual(DETAIL_LABELS) // the unlabelled one is the DAY line
+  expect(lines.findIndex(l => DIVIDER.test(l))).toBe(lines.findIndex(l => l.startsWith('QUEUE ')) - 1)
+  expect(sect(lines, 'CI')).toMatch(/^\(nightly\.yml\) ✓ passing .* │ nightly \+-\+\+\.-\+ \(last 7 days\)/)
   expect(sect(lines, 'SUPPORT')).toBe('issues 12 open | 7 not delivered')
   expect(sect(lines, 'QUEUE')).toBe('queue 44 = 30 ready | 6 waiting on deps | 3 epics')
 })
 
 test('details: colours match the band (ctx tone, READY/WORKING) and the dirty mark is yellow', async () => {
   const rows = detailRows(fullSnap({ ctxLeft: 40 }) as any, NOCI, 140, DETAIL_NOW)
-  expect(rows[0].find(s => s.text.startsWith('context '))?.color).toBe('error')
+  expect(rows[1].find(s => s.text.startsWith('context '))?.color).toBe('error')
   expect(rows.flat().find(s => s.text.startsWith('WORKING'))).toEqual({ text: 'WORKING (2)', color: 'warning' })
-  expect(rows[1].find(s => s.text === '*')?.color).toBe('warning')
+  expect(rows[0].find(s => s.text === '*')?.color).toBe('warning')
   const idle = detailRows(withHelper({ ledger: { running: [], lifetime_jobs: 82, parked: [], next_job: 83, updated_at: '' } }) as any, NOCI, 140, DETAIL_NOW)
   expect(idle.flat().find(s => s.text === 'READY')).toEqual({ text: 'READY', color: 'success' })
 })
@@ -772,7 +776,7 @@ test('details: the nightly strip (seven one-character pieces) is never split acr
   const snap = fullSnap() as any
   snap.helper = { ...snap.helper, nightly: { red: 14, green: 16, strip: '+-++.-+' } }
   for (let cols = 60; cols >= 22; cols--) {
-    const build = sections(detail(snap, cols, CI)).BUILD!
+    const build = sections(detail(snap, cols, CI)).CI!
     expect(build.join('\n'), `at ${cols}`).toContain('+-++.-+')
   }
 })
@@ -896,7 +900,7 @@ test('details: the jobs cells end with `last 24h: jobs n / average m/day` and ne
 })
 
 test('details: the jobs 24h arrow is green above, red below, and absent for equal or an estimate', async () => {
-  const arrow = (stats: object) => detailRows(withHelper({ ledger: { running: [], lifetime_jobs: 782, stats, parked: [], next_job: 783, updated_at: '' } }) as any, NOCI, 140, DETAIL_NOW)[3].find(g => /[▲▼]/.test(g.text))
+  const arrow = (stats: object) => detailRows(withHelper({ ledger: { running: [], lifetime_jobs: 782, stats, parked: [], next_job: 783, updated_at: '' } }) as any, NOCI, 140, DETAIL_NOW).find(r => r[0]!.text.startsWith('WORK'))!.find(g => /[▲▼]/.test(g.text))
   expect(arrow(JS)?.color).toBe('success')
   expect(arrow({ ...JS, trend: 'down' })?.color).toBe('error')
   expect(arrow({ ...JS, trend: 'flat' })).toBeUndefined()
@@ -1870,16 +1874,16 @@ test('AP stats: the details WORK row keeps the 24h cell in full and, when narrow
 
 // --- CI top row: detail view, highlight, NO_COLOR ---
 
-test('details: BUILD (CI first), then CLONE, WORK, QUEUE with the queue on its own row, SESSION first', async () => {
+test('details: CLONE first, then SESSION, CI, WORK, AUTOPILOT, the divider and QUEUE with the queue on its own row', async () => {
   const q = { total: 44, ready: 30, blocked: 6, epic: 3, claimed: 0 }
   const lines = detail(withHelper({ ...fullSnap().helper, queue: q }), 400, CI)
-  expect(lines.map(l => l.slice(0, 9).trim())).toEqual(['SESSION', 'CLONE', 'BUILD', 'AUTOPILOT', 'WORK', 'LEDGER', 'QUEUE'])
-  expect(sect(lines, 'BUILD')).toMatch(/^CI \(nightly\.yml\) ✓ passing \d\d-\d\d \(2h ago\)$/)
+  expect(lines.filter(l => !DIVIDER.test(l)).map(l => l.slice(0, 9).trim())).toEqual(['CLONE', 'SESSION', 'CI', 'WORK', 'AUTOPILOT', 'LEDGER', 'QUEUE'])
+  expect(sect(lines, 'CI')).toMatch(/^\(nightly\.yml\) ✓ passing \d\d-\d\d \(2h ago\)$/)
   expect(sect(lines, 'CLONE')).toContain('acme/widgets')
   expect(sect(lines, 'AUTOPILOT') + sect(lines, 'WORK')).not.toContain('queue')
   expect(sect(lines, 'QUEUE')).toBe('queue 44 = 30 ready | 6 waiting on deps | 3 epics')
   expect(lines.filter(l => l.includes('queue')).length).toBe(1)
-  expect(lines.filter(l => l.includes('CI')).length).toBe(1)
+  expect(lines.filter(l => l.includes('CI')).length).toBe(1) // never `CI CI`
   for (let cols = 200; cols >= 22; cols--) for (const l of detail(withHelper({ ...fullSnap().helper, queue: q }), cols, CI)) expect(l.length).toBeLessThanOrEqual(Math.max(20, cols - 2))
 })
 
@@ -1891,11 +1895,11 @@ const linesOf = (helper: object, cols = 240, now = DETAIL_NOW) => detailRows(wit
 const apLineOf = (helper: object, cols = 400) => apPart(linesOf(helper, cols))
 const WAKE = Math.floor(DETAIL_NOW / 1000) + 720
 
-test('details: AP on + queue data: AP (WORK) and queue (QUEUE) are two separate consecutive rows, no `||`', async () => {
+test('details: AP on + queue data: AP (AUTOPILOT) and queue (QUEUE) are separate rows with the divider between, no `||`', async () => {
   const lines = linesOf({ autopilot: { ...AP, next_wake_at: WAKE, stats: STATS }, queue: AP_Q }, 400)
   expect(apPart(lines)).toMatch(/^AP on 2\/6h 3 loops ✓2 merged last 24h: 8 merged ▲ \/ 26 loops · average 5\.2\/day$/)
-  const at = lines.findIndex(l => l.startsWith('WORK '))
-  expect(lines[at + 1]).toBe('QUEUE     ' + QLINE)
+  const at = lines.findIndex(l => l.startsWith('AUTOPILOT '))
+  expect(lines.slice(at + 2).map(l => l.replace(/─+/g, '─'))).toEqual(['─ backlog ─', 'QUEUE     ' + QLINE])
   expect(lines.join('\n')).not.toContain('||')
   expect(lines.filter(l => l.includes('queue')).length).toBe(1)
   // the queue row keeps its colours: ready is green, the other counts plain, zero counts dim
@@ -1906,12 +1910,12 @@ test('details: AP on + queue data: AP (WORK) and queue (QUEUE) are two separate 
   expect(q.find(x => x.text === '6 waiting on deps')?.dim).toBe(false)
 })
 
-test('details: the QUEUE row follows the WORK row in every AP state (due, paused, running, no stats, AP off) and is omitted without queue data', async () => {
+test('details: the QUEUE row sits below the divider in every AP state (due, paused, running, no stats, AP off) and is omitted without queue data', async () => {
   const due = linesOf({ autopilot: { ...AP, next_wake_at: Math.floor(DETAIL_NOW / 1000) - 5, stats: STATS }, queue: AP_Q }, 400)
   expect(apPart(due)).toBe('AP on 2/6h 3 loops ✓2 merged last 24h: 8 merged ▲ / 26 loops · average 5.2/day') // two lines (status, progress), joined by sect
   expect(sections(due)['AUTOPILOT']).toEqual(['AP on 2/6h 3 loops ✓2 merged', 'last 24h: 8 merged ▲ / 26 loops · average 5.2/day'])
   expect(sect(due, 'QUEUE')).toBe(QLINE)
-  const at = (helper: object) => { const l = linesOf(helper, 400); return [apPart(l), sect(l, 'QUEUE'), l.findIndex(x => x.startsWith('QUEUE')) - l.findIndex(x => x.startsWith('WORK '))] }
+  const at = (helper: object) => { const l = linesOf(helper, 400); return [apPart(l), sect(l, 'QUEUE'), l.findIndex(x => x.startsWith('QUEUE')) - l.findIndex(x => DIVIDER.test(x))] }
   expect(at({ autopilot: AP, queue: AP_Q })).toEqual(['AP on 2/6h 3 loops ✓2 merged', QLINE, 1])
   expect(at({ autopilot: { ...AP, status: 'paused', prefix: '[p]', next_wake_at: WAKE }, queue: AP_Q })).toEqual(['AP ⏸ paused 2/6h 3 loops ✓2 merged', QLINE, 1])
   expect(at({ autopilot: { ...AP, busy: true, next_wake_at: WAKE }, queue: AP_Q })).toEqual(['AP on 2/6h 3 loops ✓2 merged │ running', QLINE, 1])
@@ -2008,7 +2012,7 @@ test('stalled: formatSpan and stalledFor; the single-line band shows a short red
 test('details: a red CI cell is flagged for highlight (only the cell, not its label or the nightly beside it); a green one is not; no `ci` means no CI cell', async () => {
   const helper = { ...fullSnap().helper, nightly: { red: 1, green: 2, strip: '+-++.-+' } }
   const red = detailRows(withHelper({ ...helper, ci: { state: 'failing', at: RUN_AT } }) as any, CI, 140, DETAIL_NOW)
-  const build = red.find(r => r[0].text.startsWith('BUILD'))!
+  const build = red.find(r => r[0].text.startsWith('CI '))!
   expect(build[0].alert).toBeFalsy() // the label
   const ciSegs = build.slice(1, build.findIndex(x => x.text.startsWith('nightly')))
   expect(ciSegs.length).toBeGreaterThan(1)
@@ -2120,23 +2124,23 @@ test('nightly cell: shrinks strip+counts, then strip alone, and is dropped only 
 
 test('details: the nightly cell spells out the 7-day strip and the 30-day green and red days', async () => {
   const lines = (n: object | null) => linesOf({ nightly: n }, 400)
-  expect(sect(lines({ red: 14, green: 16, strip: '+-++.-+' }), 'BUILD')).toBe('nightly +-++.-+ (last 7 days) · last 30 days: 16 green ✓ / 14 red ✗')
-  expect(sect(lines({ red: 14, strip: '+-++.-+' }), 'BUILD')).toBe('nightly +-++.-+ (last 7 days) · last 30 days: 14 red ✗')
+  expect(sect(lines({ red: 14, green: 16, strip: '+-++.-+' }), 'CI')).toBe('nightly +-++.-+ (last 7 days) · last 30 days: 16 green ✓ / 14 red ✗')
+  expect(sect(lines({ red: 14, strip: '+-++.-+' }), 'CI')).toBe('nightly +-++.-+ (last 7 days) · last 30 days: 14 red ✗')
   expect(lines(null).join('\n')).not.toMatch(/nightly [-+.]{7}/)
   const segs = detailRows(withHelper({ ci: null, nightly: { red: 14, green: 16, strip: '+-++.-+' } }) as any, DEFAULTS, 240, DETAIL_NOW).flat()
   expect(segs.find(x => x.text === '16 green ✓')!.color).toBe('success')
   expect(segs.find(x => x.text === '14 red ✗')!.color).toBe('error')
 })
 
-test('details: the nightly cell sits right after the CI cell in the BUILD row (first when there is no CI), never in the queue row', async () => {
+test('details: the nightly cell sits right after the CI cell in the CI row (first when there is no CI), never in the queue row', async () => {
   const q = { total: 44, ready: 30, blocked: 6, epic: 3, claimed: 0 }
   const helper = { ...fullSnap().helper, queue: q, nightly: { red: 14, green: 16, strip: '+-++.-+' } }
   const ciOn = detail(withHelper(helper), 400, CI)
-  expect(sect(ciOn, 'BUILD')).toMatch(/^CI \(nightly\.yml\).* │ nightly \+-\+\+\.-\+ \(last 7 days\) · last 30 days: 16 green ✓ \/ 14 red ✗$/)
+  expect(sect(ciOn, 'CI')).toMatch(/^\(nightly\.yml\).* │ nightly \+-\+\+\.-\+ \(last 7 days\) · last 30 days: 16 green ✓ \/ 14 red ✗$/)
   expect(ciOn.filter(l => /nightly [-+.]{7}/.test(l)).length).toBe(1)
   expect(sect(ciOn, 'QUEUE')).not.toMatch(/nightly [-+.]{7}/)
   const noCi = detail(withHelper({ ...helper, ci: null }), 400, NOCI)
-  expect(sect(noCi, 'BUILD')).toMatch(/^nightly /)
+  expect(sect(noCi, 'CI')).toMatch(/^nightly /)
 })
 
 // --- /hud details is a SUPERSET of /hud: every cell the band can show has a counterpart in details ---
@@ -2155,7 +2159,7 @@ const SUPERSET_MARK: Record<string, RegExp> = {
   issues: /issues \d+ open \| \d+ not delivered \| max open \d+ in 180 days/,
   kpi: /CI 6\/7 · SUP 4 open · TTFR 1\.2d! · TTR 5d/,
   bus: /bus 2 unread notes · newest from home/,
-  ci: /CI \(/,
+  ci: /^CI +\(/,
   rate: /\d+% │ reset (\d{4}-\d\d-\d\d )?\d\d:\d\d/,
   rca: /RCA \d+\/\d+/,
   hub: /hub acme-hub · 12 open tasks · 3 pins · top alpha:T20261203-000001 alpha third/,
@@ -2201,8 +2205,8 @@ test('details is a superset of the band: every band cell has a details counterpa
 
 // --- the old details-on output, cell by cell (#1508): every one must still be in the sectioned layout ---
 // INVENTORY (old line -> cell -> new section). Marker texts are what the OLD details view drew, verbatim.
-//   0 CI                CI (workflow) state, run date, age, ETA, red run URL      -> BUILD
-//   0b nightly          7-day strip, last 30 days green/red                       -> BUILD
+//   0 CI                CI (workflow) state, run date, age, ETA, red run URL      -> CI
+//   0b nightly          7-day strip, last 30 days green/red                       -> CI
 //   0c issues           open, not delivered, max open 180/30/7 days               -> SUPPORT
 //   0e bus              unread notes, newest from                                 -> SESSION
 //   1 where             repo @ branch*, worktree, account, root, task, stale      -> CLONE
@@ -2215,8 +2219,8 @@ test('details is a superset of the band: every band cell has a details counterpa
 //   6 url               plugin GitHub URL                                         -> RELEASE
 //   6 unreleased        N unreleased (subjects removed by owner decision, count kept) -> RELEASE
 const OLD_CELLS: Array<[string, string, RegExp]> = [
-  ['CI', 'BUILD', /CI \(nightly\.yml\) ✓ passing/],
-  ['nightly', 'BUILD', /nightly \+-\+\+\.-\+ \(last 7 days\) · last 30 days: 16 green ✓ \/ 14 red ✗/],
+  ['CI', 'CI', /\(nightly\.yml\) ✓ passing/],
+  ['nightly', 'CI', /nightly \+-\+\+\.-\+ \(last 7 days\) · last 30 days: 16 green ✓ \/ 14 red ✗/],
   ['issues', 'SUPPORT', /issues 12 open \| 7 not delivered \| max open 18 in 180 days \/ 15 in 30 days \/ 12 in 7 days/],
   ['bus', 'SESSION', /bus 2 unread notes · newest from home/],
   ['repo', 'CLONE', /acme\/widgets @ t20261021-354035-decouple\*/],
@@ -2653,12 +2657,56 @@ test('trend: parseHelper keeps only known keys and plain text, at most three row
   expect(parseHelper(HELPER)!.trend).toBeNull()
 })
 
-test('trend: details has a TREND section with the full line per domain, one row each', async () => {
-  const rows = detailRows(trendSnap() as any, NOCI, 100, DETAIL_NOW).map(r => r.map(s => s.text).join(''))
-  const i = rows.findIndex(r => r.startsWith('TREND'))
-  expect(i).toBeGreaterThanOrEqual(0)
-  expect(rows.slice(i, i + 3).map(r => r.slice(10))).toEqual(TREND_ROWS.map(r => r.full))
-  expect(rows.find(r => r.startsWith('TREND'))).toContain('Queue   172 ▇▇▆▆▅▅*')
+const detailLines = (snapshot: object, cols: number) => detailRows(snapshot as any, NOCI, cols, DETAIL_NOW).map(r => r.map(x => x.text).join(''))
+const trendFull = (rows: object[] = TREND_ROWS) => withHelper({ autopilot: { ...AP, stats: STATS }, ci: null, queue: AP_Q, issues: { open: 12, undelivered: 7 }, trend: { rows } }) as any
+
+test('trend: details has no TREND section; each sparkline with its delta ends its section line, after a separator', async () => {
+  const lines = detailLines(trendFull(), 200)
+  expect(lines.join('\n')).not.toMatch(/TREND|vs last wk/)
+  expect(sect(lines, 'SUPPORT')).toBe('issues 12 open | 7 not delivered │ ▃▅▆▄▃▂* -1')
+  expect(sections(lines)['AUTOPILOT']).toEqual(['AP on 2/6h 3 loops ✓2 merged', 'last 24h: 8 merged ▲ / 26 loops · average 5.2/day │ ▂▃▅▆▇▅* 32 merged/wk'])
+  expect(sect(lines, 'QUEUE')).toBe('queue 44 = 30 ready | 6 waiting on deps | 3 epics │ ▇▇▆▆▅▅* -9')
+})
+
+test('trend: a section with nothing but its trend still shows it; a short form the HUD cannot read is shown whole', async () => {
+  const bare = detailLines(withHelper({ ci: null, queue: null, issues: null, trend: { rows: TREND_ROWS } }) as any, 200)
+  expect([sect(bare, 'SUPPORT'), sect(bare, 'QUEUE')]).toEqual(['▃▅▆▄▃▂* -1', '▇▇▆▆▅▅* -9'])
+  expect(sections(bare)['AUTOPILOT']!.at(-1)).toBe('▂▃▅▆▇▅* 32 merged/wk')
+  const odd = detailLines(trendFull([{ key: 'queue', label: 'Queue', short: 'Queue n/a', full: 'x' }]), 200)
+  expect(sect(odd, 'QUEUE')).toMatch(/epics │ Queue n\/a$/)
+})
+
+test('trend: on a narrow terminal the trend stays whole at the end of its section, on an indented line when it does not fit', async () => {
+  // 70 columns: `queue ... 3 epics` fits beside the label, the trend does not: it moves down whole
+  expect(sections(detailLines(trendFull(), 70))['QUEUE']).toEqual(['queue 44 = 30 ready | 6 waiting on deps | 3 epics', '▇▇▆▆▅▅* -9'])
+  for (let cols = 140; cols >= 22; cols--) {
+    const lines = detailLines(trendFull(), cols)
+    expect([cols, sections(lines)['QUEUE']!.at(-1)!.endsWith('▇▇▆▆▅▅* -9')]).toEqual([cols, true])
+    for (const l of lines) expect(displayWidth(l)).toBeLessThanOrEqual(Math.max(20, cols - 2))
+  }
+})
+
+test('details: the backlog divider spans the width, is dim, sits above HUB, QUEUE and RELEASE, and is left out with nothing below', async () => {
+  for (const cols of [200, 100, 61, 30]) {
+    const rows = detailRows(trendFull(), NOCI, cols, DETAIL_NOW)
+    const i = rows.findIndex(r => DIVIDER.test(r.map(x => x.text).join('')))
+    expect(i).toBeGreaterThan(0)
+    expect([cols, displayWidth(rows[i]!.map(x => x.text).join(''))]).toEqual([cols, cols - 2])
+    expect(rows[i]!.every(x => x.dim)).toBe(true)
+    expect(rows[i + 1]![0]!.text.startsWith('QUEUE')).toBe(true)
+  }
+  const top = detailLines(withHelper({ ci: null, queue: null, hub: null, plugin: null, trend: null }) as any, 120)
+  expect(top.join('\n')).not.toMatch(/backlog|HUB|QUEUE|RELEASE/)
+  const hub = detailLines(withHelper({ ci: null, queue: null, trend: null, hub: { hub: 'acme-hub', open: 12, pins: 3, top: null } }) as any, 120)
+  expect(hub.findIndex(l => l.startsWith('HUB '))).toBe(hub.findIndex(l => DIVIDER.test(l)) + 1)
+})
+
+test('details: the full order with every section', async () => {
+  const items = [{ ts: '1731500000.123456', run: '123456', workflow: 'build.yml', state: 'reported', age: 45 }]
+  const s = fullSnap({ rateUsed: 42 }) as any
+  s.helper = { ...s.helper, rca: { total: 5, done: 3, unhandled: 1, items }, issues: { open: 12, undelivered: 7 }, hub: { hub: 'acme-hub', open: 12, pins: 3, top: null }, queue: AP_Q, plugin: PLUGIN_NEW }
+  const labels = detailRows(s, CI, 400, DETAIL_NOW).map(r => r.map(x => x.text).join('')).map(l => (DIVIDER.test(l) ? '---' : l.slice(0, 9).trim())).filter(l => l !== '')
+  expect(labels).toEqual(['CLONE', 'SESSION', 'CI', 'RCA', 'SUPPORT', 'WORK', 'AUTOPILOT', 'LEDGER', '---', 'HUB', 'QUEUE', 'RELEASE'])
 })
 
 test('rca: parseHelper keeps a consistent, validated rca object and hides anything unusable', async () => {
