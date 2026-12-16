@@ -5,6 +5,7 @@ estimation: 1
 # deadline: 2026-06-30         # hard date (release / compliance / customer) — informational, does not affect queue order
 # depends_on: [T20260101-000002, owner-decision] # task ids and external conditions the agent chases; keep your real status
 # (external conditions go in depends_on too: human|vpn|owner-decision|person:<alias>|ext:<text>; `needs:` is retired, d101)
+#   `pr:<n>` (met when that PR is merged or closed) and `run:<id>` (met when that run is completed) are read by drive/scripts/task-ready.sh; the other forms wait until you drop them
 # source: Retro 2026-06-09     # one-line origin (retro / RCA run / ticket / conversation)
 # related: T20260101-000003    # see-also, non-blocking
 # owner: Your Name             # who is driving it

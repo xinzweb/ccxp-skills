@@ -32,6 +32,32 @@ scheduled: 2026-12-14
 - Snapshot: task file without `claimed_*`, dependency presence, `pr:`/`run:` states, live-peer flag, remote `t<digits>*` branch heads except `-claim` and `-release` (`git ls-remote` through `_gh/git.sh`).
 - Document the `pr:<n>` and `run:<id>` entry grammar in `todo/scripts/_lib.sh` comments and `repo-conventions/templates/task.md`.
 
+## Context
+
+- Design approved in the parent: T20261215-188784 section "The readiness script (S1)" (merged in PR #555); this file adds the anchors and the build notes.
+- Today `/drive` claims first (`drive/scripts/claim-pr.sh`) and `preflight.sh` only reads claim and freeze state (`drive/scripts/preflight.sh`, "Gates"); nothing reads dependencies, external entries or branch state before the claim.
+- Reusable read-only pieces (verified): `todo-gated`, `todo-external`, `todo-deps`, `todo-claim-state` in `todo/scripts/_lib.sh`; `todo-deps.sh leaf`; `_gh/gh.sh` and `_gh/git.sh` for the network reads (the repo lint forbids bare network `gh` and `git` in skills).
+- Test helpers (verified): `tests/test_helper.bash` (`make_fixture_repo`, `isolate_claimant_state`), the fixture style of `tests/drive_claim_pr.bats`.
+
+## Alternatives considered and rejected
+
+- Extend `preflight.sh` with these checks: it is the claim-and-freeze gate with a fixed verdict table and exit codes other callers read; a separate script keeps its contract and gives the scanner a stateless call.
+- Print JSON: three plain lines need no `jq` in the caller and read well in a transcript; the snapshot is one opaque token.
+- Read `pr:` and `run:` through the REST API directly: `gh api` via `_gh/gh.sh` follows the same account rules as the rest of the repo.
+
+## Root cause
+
+- Not a bug: the gap is structural. `/drive` was written claim-first (the claim PR is the lock), so a task that cannot move still costs a claim PR and leaves a claim behind; holds (T20261124-989194) were the later patch. The parent task records the owner's decision to check first.
+
+## Repo file references
+
+| File | Lines | Purpose |
+|---|---|---|
+| `drive/scripts/task-ready.sh` | new | the readiness script |
+| `tests/drive_task_ready.bats` | new | its tests |
+| `todo/scripts/_lib.sh` | comments near `todo-external` | document the `pr:`/`run:` entry grammar |
+| `repo-conventions/templates/task.md` | `depends_on` comment | the same grammar for task authors |
+
 ## Test plan
 
 - [ ] `tests/drive_task_ready.bats`: one fixture repo per case from `mktemp -d` (cd in, check `pwd`): each check, the three-line contract and exit codes, snapshot stable on a re-run, changed by each input, unchanged by a claim then release, `unread` fail-open.
