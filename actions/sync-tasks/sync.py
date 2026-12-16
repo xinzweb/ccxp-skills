@@ -505,7 +505,7 @@ def journal_close_date(file_path):
 
 def status_to_option_id(status_text, options):
     """Map frontmatter status to Project Status option id. Handles direct
-    match, 'Blocked by T...' → Blocked, 'Closed ...' → Done. Option-name
+    match, 'Blocked ...' → Blocked, 'Closed ...' → Done. Option-name
     lookup is case-insensitive on both sides so callers don't have to know
     the exact casing Project V2 returns."""
     if not status_text or not options:
