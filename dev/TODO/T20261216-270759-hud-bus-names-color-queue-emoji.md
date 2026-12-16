@@ -1,9 +1,13 @@
 ---
-status: Open
+status: Design
 estimation: 1
 source: owner request via bus session job 1245, 2026-12-16
 related: T20261216-324587
 description: bus session names in their own colour (HUD cell, details row, human-facing bus output); emoji for the queued and late counts
+claimed_by: cc1-9f320372:a3fe6fe103d158c1
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-14
 ---
 
 # T20261216-270759: HUD and bus: bus session names in their own color, emoji for queued/late counts
