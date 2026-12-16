@@ -1100,7 +1100,7 @@ ap-visit() {
   root=$(ap-work-root); live=$(_ap_live_ids "$root")
   tier=$(_ap_tier_of "$root" "$id") || true; [[ "$tier" =~ ^[1-4]$ ]] || tier=""
   _ap_update --arg id "$id" --arg v "$verdict" --arg r "$reason" --arg s "$snap" --arg now "$(ap-now)" --arg t "$tier" --argjson live "$live" --argjson keep "$keep" '
-    (.visit_log |= (((. | objects) // {}) | if $keep and ((.[$id] | objects | .verdict) == "stalled") then . else .[$id] = {at: $now, verdict: $v, reason: $r, snapshot: $s} end))
+    (.visit_log |= (((. | objects) // {}) | if $keep and (((.[$id] | objects | .verdict) // "") == "stalled") then . else .[$id] = {at: $now, verdict: $v, reason: $r, snapshot: $s} end))
     | .lap = (((.lap | objects) // {}) | {
         n: ((.n | numbers) // 1), started_at: ((.started_at | strings) // $now),
         visited: (((.visited | arrays) // []) | if index($id) == null then . + [$id] else . end),

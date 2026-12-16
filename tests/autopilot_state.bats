@@ -2035,6 +2035,27 @@ _sc_visit() { local i; for i in "$@"; do _ap visit "$i" stalled "r" snap1 >/dev/
   run _ap visit T20260101-000001 stalled "x" snapD --other; [ "$status" -eq 2 ]
 }
 
+@test "visit --unchanged on an id with no log entry records the visit as given and keeps every other entry" {
+  _sc_repo; _tier_task T20260101-000001 3 a; _tier_task T20260101-000002 3 b
+  _ap_on
+  _ap visit T20260101-000002 stalled "other" snapB
+  run _ap visit T20260101-000001 stalled "first" snapA --unchanged; [ "$status" -eq 0 ]
+  [ "$(_j '.visit_log | keys | join(",")')" = "T20260101-000001,T20260101-000002" ]
+  [ "$(_j '.visit_log["T20260101-000001"] | .reason + "|" + .snapshot')" = "first|snapA" ]
+  [ "$(_j '.visit_log["T20260101-000002"].reason')" = other ]
+}
+
+@test "parallel.md: an empty snapshot is passed quoted, and an empty urgent walk never calls lap-end" {
+  local pl="$REPO_ROOT/autopilot/parallel.md"
+  run grep -n -F -- '"$SNAP"' "$pl"; [ "$status" -eq 0 ]
+  run grep -n -F -- 'never call `lap-end`' "$pl"; [ "$status" -eq 0 ]
+  # the documented behaviour behind it: an empty snapshot argument is accepted only when it is passed (an unquoted one is dropped)
+  _sc_repo; _tier_task T20260101-000001 3 a; _ap_on
+  run _ap visit T20260101-000001 not-ready "no task file" ""; [ "$status" -eq 0 ]
+  run _ap probe-decision T20260101-000001 NOT-READY ""; [ "$output" = "skip not-ready" ]
+  run _ap visit T20260101-000001 not-ready "no task file"; [ "$status" -eq 2 ]
+}
+
 @test "visit and lap-end without a state file are an error and create nothing" {
   _sc_repo; _tier_task T20260101-000001 3 a
   run _ap visit T20260101-000001 stalled "r" s; [ "$status" -eq 1 ]
