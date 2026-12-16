@@ -943,22 +943,33 @@ _plan() { _report "$@"; _ap plan "$BATS_TEST_TMPDIR/report.txt"; }
   [ "$(grep -v 'autopilot_state.bats\|todo-next.bats' <<<"$output" | grep -c .)" = 0 ]
 }
 
-@test "SKILL.md: a stalled cycle creates a hold (no bottom PR, no housekeeping agent), no marker or skip list" {
-  local s="$REPO_ROOT/autopilot/SKILL.md"
+@test "SKILL.md and parallel.md: the scanner loop, no hold surface, no bottom PR, no marker or skip list" {
+  local s="$REPO_ROOT/autopilot/SKILL.md" pl="$REPO_ROOT/autopilot/parallel.md" d="$REPO_ROOT/autopilot/dispatch-prompt.md"
   run grep -n 'Big tasks' "$s"; [ "$status" -eq 0 ]
   run grep -n -F -- 'depends_on: [<sub-ids>]' "$s"; [ "$status" -eq 0 ]
   run grep -n -F -- 'blocks: T<original-id>' "$s"; [ "$status" -ne 0 ]
   run grep -n -i 'umbrella task)' "$s"; [ "$status" -ne 0 ]
   run grep -n -- '/drive --auto-selected' "$s"; [ "$status" -eq 0 ]
-  run grep -n 'autopilot-state.sh pickable' "$s"; [ "$status" -eq 0 ]
-  run grep -n 'autopilot-state.sh hold-report' "$s"; [ "$status" -eq 0 ]
-  run grep -n 'autopilot-state.sh holds-check' "$s"; [ "$status" -eq 0 ]
-  run grep -n 'autopilot-state.sh prune' "$s"; [ "$status" -eq 0 ]
-  run grep -n 'No `/task bottom`, no `queue.md` edit, no housekeeping agent' "$s"; [ "$status" -eq 0 ]
-  run grep -n -E 'autopilot-state.sh visit|park refused|BOTTOMED:|HOUSEKEEPING-FAILED' "$s"; [ "$status" -ne 0 ]
+  # the per-wake loop: next-visit, task-ready.sh, probe-decision, visit, lap-end, the drift check at an idle lap
+  local c
+  for c in 'autopilot-state.sh next-visit' 'drive/scripts/task-ready.sh' 'autopilot-state.sh probe-decision' 'autopilot-state.sh lap-end' 'autopilot-state.sh pickable' 'visit "$ID" not-ready' '--unchanged'; do
+    run grep -n -F -- "$c" "$pl"; [ "$status" -eq 0 ] || { echo "parallel.md misses: $c"; false; }
+  done
+  run grep -n -F 'autopilot-state.sh visit' "$s"; [ "$status" -eq 0 ]            # Phase 4 visits the finished cycle
+  run grep -n -F 'task-ready.sh' "$s"; [ "$status" -eq 0 ]                        # and takes the post-cycle snapshot
+  run grep -n 'No `/task bottom`, no `queue.md` edit, no housekeeping agent' "$s"; [ "$status" -ne 0 ]
+  run grep -n 'no `/task bottom`, no `queue.md` edit, no housekeeping agent' "$s"; [ "$status" -eq 0 ]
+  run grep -n -E 'park refused|BOTTOMED:|HOUSEKEEPING-FAILED' "$s"; [ "$status" -ne 0 ]
   run grep -n -E 'max_visits|parked-list|park after|no-progress visit' "$s"; [ "$status" -ne 0 ]   # retired in T20261124-115593
   run grep -n -E 'needs-human\.sh|autopilot-state\.sh (marked|attention-list|skip|unskip)|skip_ids|--skip-needs-human' "$s"; [ "$status" -ne 0 ]
+  # no hold surface left in the skill text: the removed commands and the words "held" and "holds"
+  run grep -n -E 'hold-add|hold-report|holds-check|autopilot-state\.sh (holds|release|prune)|held by autopilot|\bheld\b|\bholds\b' "$s" "$pl" "$d"
+  [ "$status" -ne 0 ] || { echo "$output"; false; }
+  # the dispatch prompt: the dispatcher records the visit, and the [probe] report mark is part of the format
+  run grep -n -F 'the dispatcher records the visit' "$d"; [ "$status" -eq 0 ]
+  run grep -n -F -- '[probe]' "$d"; [ "$status" -eq 0 ]
 }
+
 
 # --- config-show / config-set / config-reset ---
 
@@ -1368,7 +1379,6 @@ _ap_on() { _ap start >/dev/null; }
   [ "$(_j .last_hold.reason)" = "free memory 12% is under 20%" ]
   [ "$(_j .cycle_count)" = 0 ]
   run _ap hold 0 x; [ "$status" -eq 2 ]
-  run _ap delay held; [ "$output" = 300 ]
 }
 
 @test "report: always shows the slots line with the routine limit (default max_dop 3, reserved 2)" {
@@ -1537,140 +1547,44 @@ _ap_on() { _ap start >/dev/null; }
   AUTOPILOT_NOW="2026-10-28T10:00:05Z" run _ap start; [ "$output" = already-on ] # a longer delay keeps a typed on out
 }
 
-# --- holds (T20261124-340374) ---------------------------------------------------
+# --- the hold surface is gone (T20261215-333055) ---------------------------------
 
-_hold_repo() {
-  HROOT="$BATS_TEST_TMPDIR/hrepo"; mkdir -p "$HROOT/dev/TODO"
-  printf -- '---\nstatus: Open\n---\n' > "$HROOT/dev/TODO/T20261124-000001-a.md"
-  printf -- '---\nstatus: Open\n---\n' > "$HROOT/dev/TODO/T20261124-000002-b.md"
-}
-_gh_stub() { # _gh_stub <runs-status> <pr-state>
-  mkdir -p "$BATS_TEST_TMPDIR/bin"
-  cat > "$BATS_TEST_TMPDIR/bin/gh" <<EOS
-#!/usr/bin/env bash
-case "\$*" in
-  *actions/runs/*) [ "$1" = fail ] && exit 1; echo "$1" ;;
-  *pulls/*) [ "$2" = fail ] && exit 1; echo "$2" ;;
-  *) exit 1 ;;
-esac
-EOS
-  chmod +x "$BATS_TEST_TMPDIR/bin/gh"; export PATH="$BATS_TEST_TMPDIR/bin:$PATH"
+@test "removed: hold-add, holds, release, holds-check, prune and hold-report are unknown commands (exit 2, nothing written)" {
+  _ap_on
+  cp "$AUTOPILOT_STATE_FILE" "$BATS_TEST_TMPDIR/before.json"
+  local c
+  for c in hold-add holds release holds-check prune hold-report; do
+    run _ap "$c" T20261124-000001 stalled "pr:1" "r"; [ "$status" -eq 2 ] || { echo "$c: $status"; false; }
+    [[ "$output" == *"Usage: autopilot-state.sh"* ]] || { echo "$c: $output"; false; }
+  done
+  cmp "$BATS_TEST_TMPDIR/before.json" "$AUTOPILOT_STATE_FILE"
+  # the guard's `hold <seconds> <reason>` (a wake delay, not a task hold) stays
+  run _ap hold 60 "guard"; [ "$status" -eq 0 ]
 }
 
-@test "hold-add: records a hold; holds lists it in TSV and JSON" {
-  run _ap hold-add T20261124-000001 stalled "pr:12" "no progress twice"
-  [ "$status" -eq 0 ]; [ "$output" = "held T20261124-000001 stalled" ]
-  run _ap holds
-  [ "$output" = $'T20261124-000001\tstalled\tno progress twice\tpr:12\t2026-10-28T10:00:00Z' ]
-  run _ap holds --json
-  [ "$(jq -r '.[0].task + " " + .[0].kind + " " + .[0].condition' <<<"$output")" = "T20261124-000001 stalled pr:12" ]
+@test "removed: the script and its header name no hold command or hold reader" {
+  run grep -nE 'ap-(hold-add|holds|release|holds-check|prune|hold-report)\b|_ap_held|_ap_hold_' "$SCRIPT"; [ "$status" -ne 0 ]
+  run grep -nE '^#   (hold-add|holds|release|holds-check|prune|hold-report)[ \[]' "$SCRIPT"; [ "$status" -ne 0 ]
+  run _ap delay held; [ "$status" -ne 0 ]
 }
 
-@test "hold-add: every condition form is accepted, as one argument or several" {
-  _ap hold-add T20261124-000001 waiting "until 2026-11-01" "wait"
-  [ "$(_j '.holds["T20261124-000001"].cond')" = "until 2026-11-01T00:00:00Z" ]
-  _ap hold-add T20261124-000001 waiting until 2026-11-01T12:30Z "wait"
-  [ "$(_j '.holds["T20261124-000001"].cond')" = "until 2026-11-01T12:30:00Z" ]
-  _ap hold-add T20261124-000001 needs-human run:99 "r"
-  [ "$(_j '.holds["T20261124-000001"].cond')" = "run:99" ]
-  _ap hold-add T20261124-000001 needs-human "file-changed dev/TODO/x.md" "r"
-  [ "$(_j '.holds["T20261124-000001"].cond')" = "file-changed dev/TODO/x.md" ]
-  _ap hold-add T20261124-000001 stalled task-left-todo T20261124-000002 "r"
-  [ "$(_j '.holds["T20261124-000001"].cond')" = "task-left-todo T20261124-000002" ]
-  [ "$(_j '.holds | length')" -eq 1 ]   # same task again replaces its hold
-}
-
-@test "hold-add: refuses an unknown kind or condition and an empty reason (exit 2, nothing written)" {
-  run _ap hold-add T20261124-000001 napping "pr:1" "r"; [ "$status" -eq 2 ]
-  run _ap hold-add T20261124-000001 stalled "tomorrow" "r"; [ "$status" -eq 2 ]
-  run _ap hold-add T20261124-000001 stalled "pr:abc" "r"; [ "$status" -eq 2 ]
-  run _ap hold-add T20261124-000001 stalled "until someday" "r"; [ "$status" -eq 2 ]
-  run _ap hold-add T20261124-000001 stalled "file-changed /etc/passwd" "r"; [ "$status" -eq 2 ]
-  run _ap hold-add T20261124-000001 stalled "task-left-todo nope" "r"; [ "$status" -eq 2 ]
-  run _ap hold-add T20261124-000001 stalled "pr:1" "   "; [ "$status" -eq 2 ]
-  run _ap hold-add T20261124-000001 stalled "pr:1"; [ "$status" -eq 2 ]
-  run _ap hold-add nope stalled "pr:1" "r"; [ "$status" -eq 2 ]
-  run _ap hold-add T20261124-000001 stalled $'file-changed a\tb' "r"; [ "$status" -eq 2 ]
-  [ ! -s "$AUTOPILOT_STATE_FILE" ] || [ "$(_j '.holds // {} | length')" -eq 0 ]
-}
-
-@test "release: removes one hold; none when absent; bad id exits 2" {
-  _ap hold-add T20261124-000001 stalled "pr:1" "r"; _ap hold-add T20261124-000002 waiting "pr:2" "r"
-  run _ap release T20261124-000001; [ "$output" = released ]
-  run _ap release T20261124-000001; [ "$output" = none ]
-  [ "$(_j '.holds | keys | join(",")')" = T20261124-000002 ]
-  run _ap release nope; [ "$status" -eq 2 ]
-}
-
-@test "holds: survive off and start; an old state file without holds reads fine" {
-  _ap start >/dev/null; _ap hold-add T20261124-000001 stalled "pr:1" "r"
+@test "holds: an old file's holds still read, are dropped on the next write of a running loop, and are not carried over off and start" {
+  _tier_repo
+  _tier_task T20260101-000001 3 a; _tier_task T20260101-000002 3 b
+  jq -n '{schema: 2, status: "on", started_at: "2026-10-28T09:00:00Z", cycle_count: 0, merged_count: 0, stuck_count: 0, waiting_count: 0,
+          cycles_today: 0, merges_today: 0, day: "2026-10-28", slots: {}, notices: [], next_wake_at: null,
+          holds: {"T20260101-000001": {kind: "stalled", reason: "r", cond: "pr:1", since: "2026-10-28T09:00:00Z"}}}' > "$AUTOPILOT_STATE_FILE"
+  run _ap status; [ "$output" = on ]
+  run _ap report; [ "$status" -eq 0 ]; [[ "$output" != *held* ]]
+  [ "$(_j 'has("holds")')" = true ]                       # a read changes nothing
+  run _ap top "$AUTOPILOT_REPO_ROOT"; [ "$output" = T20260101-000001 ]   # a held id is no longer passed over
+  [ "$(_j 'has("holds")')" = true ]
+  _ap wake 60 >/dev/null                                  # the next write of the running loop
+  [ "$(_j 'has("holds")')" = false ]
+  # the carry over off and start drops them too
+  jq '.holds = {"T20260101-000002": {kind: "waiting", reason: "r", cond: "pr:2", since: "2026-10-28T09:00:00Z"}}' "$AUTOPILOT_STATE_FILE" > "$BATS_TEST_TMPDIR/o.json" && mv "$BATS_TEST_TMPDIR/o.json" "$AUTOPILOT_STATE_FILE"
   _ap off >/dev/null; _ap start >/dev/null
-  [ "$(_j '.holds | keys | join(",")')" = T20261124-000001 ]
-  jq 'del(.holds)' "$AUTOPILOT_STATE_FILE" > "$BATS_TEST_TMPDIR/o.json" && mv "$BATS_TEST_TMPDIR/o.json" "$AUTOPILOT_STATE_FILE"
-  run _ap holds; [ "$status" -eq 0 ]; [ -z "$output" ]
-  run _ap holds --json; [ "$output" = "[]" ]
-  run _ap holds-check "$BATS_TEST_TMPDIR"; [ "$status" -eq 0 ]
-}
-
-@test "holds-check until: released once the time has passed" {
-  _hold_repo
-  _ap hold-add T20261124-000001 waiting "until 2026-10-28T11:00:00Z" "wait"
-  run _ap holds-check "$HROOT"; [ -z "$output" ]
-  AUTOPILOT_NOW="2026-10-28T11:00:00Z" run _ap holds-check "$HROOT"
-  [ "$output" = "released T20261124-000001 (until 2026-10-28T11:00:00Z)" ]
-  [ "$(_j '.holds | length')" -eq 0 ]
-}
-
-@test "holds-check run: and pr: use gh api; an error keeps the hold" {
-  _hold_repo
-  _ap hold-add T20261124-000001 waiting "run:55" "r"; _ap hold-add T20261124-000002 waiting "pr:7" "r"
-  _gh_stub in_progress open
-  run _ap holds-check "$HROOT"; [ -z "$output" ]
-  _gh_stub fail fail
-  run _ap holds-check "$HROOT"; [ -z "$output" ]; [ "$(_j '.holds | length')" -eq 2 ]
-  _gh_stub completed open
-  run _ap holds-check "$HROOT"; [ "$output" = "released T20261124-000001 (run:55)" ]
-  _gh_stub completed closed
-  run _ap holds-check "$HROOT"; [ "$output" = "released T20261124-000002 (pr:7)" ]
-}
-
-@test "holds-check file-changed: mtime or a git commit after the hold releases it" {
-  _hold_repo
-  export AUTOPILOT_NOW="2027-01-01T00:00:00Z"   # later than any real mtime
-  echo a > "$HROOT/dev/f.txt"
-  _ap hold-add T20261124-000001 waiting "file-changed dev/f.txt" "r"
-  run _ap holds-check "$HROOT"; [ -z "$output" ]
-  touch -t 203001010000 "$HROOT/dev/f.txt"
-  run _ap holds-check "$HROOT"; [ "$output" = "released T20261124-000001 (file-changed dev/f.txt)" ]
-  # a commit dated after the hold, file mtime still older
-  touch -t 202001010000 "$HROOT/dev/f.txt"
-  git -C "$HROOT" init -q; git -C "$HROOT" add dev/f.txt
-  GIT_COMMITTER_DATE="2027-06-01T00:00:00Z" GIT_AUTHOR_DATE="2027-06-01T00:00:00Z" git -C "$HROOT" -c user.name=t -c user.email=t@t commit -q -m c
-  _ap hold-add T20261124-000001 waiting "file-changed dev/f.txt" "r"
-  run _ap holds-check "$HROOT"; [ "$output" = "released T20261124-000001 (file-changed dev/f.txt)" ]
-  # a missing file is never a release
-  _ap hold-add T20261124-000001 waiting "file-changed dev/none.txt" "r"
-  run _ap holds-check "$HROOT"; [ -z "$output" ]
-}
-
-@test "holds-check task-left-todo: released when the named task has no dev/TODO file" {
-  _hold_repo
-  _ap hold-add T20261124-000001 stalled "task-left-todo T20261124-000002" "r"
-  run _ap holds-check "$HROOT"; [ -z "$output" ]
-  rm "$HROOT/dev/TODO/T20261124-000002-b.md"
-  run _ap holds-check "$HROOT"; [ "$output" = "released T20261124-000001 (task-left-todo T20261124-000002)" ]
-  # without a dev/TODO directory nothing is released (a wrong root never wipes holds)
-  _ap hold-add T20261124-000001 stalled "task-left-todo T20261124-000002" "r"
-  run _ap holds-check "$BATS_TEST_TMPDIR/nowhere"; [ -z "$output" ]
-}
-
-@test "prune: drops holds of tasks that left dev/TODO, prints each id once" {
-  _hold_repo
-  _ap start >/dev/null
-  _ap hold-add T20261124-000001 stalled "pr:1" "r"; _ap hold-add T20261124-000009 stalled "pr:2" "r"
-  run _ap prune "$HROOT"
-  [ "$output" = "T20261124-000009" ]
-  [ "$(_j '.holds | keys | join(",")')" = T20261124-000001 ]
+  [ "$(_j 'has("holds")')" = false ]
 }
 
 # --- tiers and cursors (T20261124-670976) -----------------------------------------
@@ -1744,18 +1658,18 @@ _tier_repo() { _nh_repo; echo "# TODO Queue" > "$AUTOPILOT_REPO_ROOT/dev/TODO/qu
   run _ap top "$AUTOPILOT_REPO_ROOT"; [ "$output" = T20260101-000001 ]
 }
 
-@test "holds: a held task is passed over by top and pickable, and release puts it back" {
+@test "top and pickable: pass over gated and in-flight tasks only; nothing else makes a pick skip a task" {
   _tier_repo
   _tier_task T20260101-000001 2 a; _tier_task T20260101-000002 2 b; _tier_task T20260101-000003 3 c
   _ap_on
-  _ap hold-add T20260101-000001 needs-human "pr:5" "waiting for the owner"
+  _ap busy on T20260101-000001 --slot 1
   run _ap top "$AUTOPILOT_REPO_ROOT"; [ "$output" = T20260101-000002 ]
-  _ap hold-add T20260101-000002 stalled "pr:6" "r"
+  _ap busy on T20260101-000002 --slot 2
   run _ap top "$AUTOPILOT_REPO_ROOT"; [ "$output" = T20260101-000003 ]
-  _ap hold-add T20260101-000003 waiting "pr:7" "r"
+  _ap busy on T20260101-000003 --slot 3
   run _ap top "$AUTOPILOT_REPO_ROOT"; [ -z "$output" ]
   run _ap pickable "$AUTOPILOT_REPO_ROOT"; [ "$output" = none ]
-  _ap release T20260101-000001
+  _ap busy off --slot 1
   run _ap top "$AUTOPILOT_REPO_ROOT"; [ "$output" = T20260101-000001 ]
   run _ap pickable "$AUTOPILOT_REPO_ROOT"; [ "$output" = pick ]
 }
@@ -1772,7 +1686,7 @@ _tier_repo() { _nh_repo; echo "# TODO Queue" > "$AUTOPILOT_REPO_ROOT/dev/TODO/qu
   run bash "$REPO_ROOT/todo/scripts/todo-next.sh" --tier 2 --check; [ "$status" -eq 0 ]
 }
 
-@test "cursor: keeps its place while the cursor task is in flight or held" {
+@test "cursor: keeps its place while the cursor task is in flight" {
   _tier_repo
   _tier_task T20260101-000001 3 a; _tier_task T20260101-000002 3 b; _tier_task T20260101-000003 3 c
   _ap_on
@@ -1780,50 +1694,7 @@ _tier_repo() { _nh_repo; echo "# TODO Queue" > "$AUTOPILOT_REPO_ROOT/dev/TODO/qu
   run _ap top "$AUTOPILOT_REPO_ROOT"; [ "$output" = T20260101-000003 ]   # c next, not a again
   run _ap top "$AUTOPILOT_REPO_ROOT" --nth 2; [ "$output" = T20260101-000001 ]
   _ap busy off
-  _ap hold-add T20260101-000002 stalled "pr:9" "r"  # b held: the cursor passes over it to c
-  run _ap top "$AUTOPILOT_REPO_ROOT"; [ "$output" = T20260101-000003 ]
-}
-
-# --- a stalled cycle creates a hold, not a bottom PR (T20261124-321658) -------------
-
-@test "hold-report: NEEDS-ATTENTION -> needs-human on the task file, STUCK -> stalled for 2h, nothing written to queue.md" {
-  _tier_repo; _tier_task T20260101-000001 3 a; _tier_task T20260101-000002 3 b
-  cp "$AUTOPILOT_REPO_ROOT/dev/TODO/queue.md" "$BATS_TEST_TMPDIR/q.before"
-  _ap_on
-  printf 'NEEDS-ATTENTION: T20260101-000001 — needs an owner decision\nSTUCK: ci red — last task T20260101-000002 (b)\n' > "$BATS_TEST_TMPDIR/r.txt"
-  run _ap hold-report "$BATS_TEST_TMPDIR/r.txt"
-  [ "$output" = $'held T20260101-000001 needs-human\nheld T20260101-000002 stalled' ]
-  [ "$(_j '.holds["T20260101-000001"].cond')" = "file-changed dev/TODO/T20260101-000001-a.md" ]
-  [ "$(_j '.holds["T20260101-000001"].reason')" = "needs an owner decision" ]
-  [ "$(_j '.holds["T20260101-000002"].cond')" = "until 2026-10-28T12:00:00Z" ]
-  cmp "$BATS_TEST_TMPDIR/q.before" "$AUTOPILOT_REPO_ROOT/dev/TODO/queue.md"     # no queue.md edit
-  # the held tasks are passed over by the next pick
-  run _ap top "$AUTOPILOT_REPO_ROOT"; [ -z "$output" ]
-}
-
-@test "hold-report: an advanced task and a merged report make no hold; a missing task file falls back to until +24h" {
-  _tier_repo; _tier_task T20260101-000001 3 a
-  _ap_on
-  printf 'MERGED: T20260101-000001 (a) — PR #5\n' > "$BATS_TEST_TMPDIR/r.txt"
-  run _ap hold-report "$BATS_TEST_TMPDIR/r.txt"; [ -z "$output" ]; [ "$(_j '.holds // {} | length')" -eq 0 ]
-  printf 'NEEDS-ATTENTION: T20260101-000009 — gone\n' > "$BATS_TEST_TMPDIR/r.txt"
-  run _ap hold-report "$BATS_TEST_TMPDIR/r.txt"
-  [ "$(_j '.holds["T20260101-000009"].cond')" = "until 2026-10-29T10:00:00Z" ]
-  run _ap hold-report; [ "$status" -eq 2 ]
-}
-
-@test "hold-report: WAITING holds the fallback task for 1h; a run of stuck cycles (outage) holds nothing" {
-  _tier_repo; _tier_task T20260101-000001 3 a
-  _ap_on
-  printf 'WAITING: PR #7 needs a human approval\n' > "$BATS_TEST_TMPDIR/r.txt"
-  run _ap hold-report "$BATS_TEST_TMPDIR/r.txt" --fallback T20260101-000001
-  [ "$output" = "held T20260101-000001 waiting" ]
-  [ "$(_j '.holds["T20260101-000001"].cond')" = "until 2026-10-28T11:00:00Z" ]
-  _ap release T20260101-000001 >/dev/null
-  jq '.stuck_count = 3' "$AUTOPILOT_STATE_FILE" > "$BATS_TEST_TMPDIR/o.json" && mv "$BATS_TEST_TMPDIR/o.json" "$AUTOPILOT_STATE_FILE"
-  printf 'STUCK: dispatch failed — last task T20260101-000001 (a)\n' > "$BATS_TEST_TMPDIR/r.txt"
-  run _ap hold-report "$BATS_TEST_TMPDIR/r.txt"; [ "$output" = "skip T20260101-000001" ]
-  [ "$(_j '.holds // {} | length')" -eq 0 ]
+  run _ap top "$AUTOPILOT_REPO_ROOT"; [ "$output" = T20260101-000003 ]   # b is free again but the cursor still passes it to c
 }
 
 # --- visits, max_visits and park-after-N are retired (T20261124-115593) ---------------------
@@ -1832,9 +1703,8 @@ _tier_repo() { _nh_repo; echo "# TODO Queue" > "$AUTOPILOT_REPO_ROOT/dev/TODO/qu
   printf '%s' '{"schema":2,"status":"on","started_at":"2026-10-28T09:00:00Z","cycle_count":1,"merged_count":0,"stuck_count":0,"waiting_count":0,"day":"2026-10-28","cycles_today":0,"merges_today":0,"notices":[],"next_wake_at":null,"visits":{"T20260101-000001":3},"parked":[{"id":"T20260101-000002","at":"2026-10-28T09:00:00Z","reason":"r","visits":4}]}' > "$AUTOPILOT_STATE_FILE"
   run _ap report; [ "$status" -eq 0 ]; [[ "$output" != *"parked by autopilot"* ]]; [[ "$output" != *"revisiting"* ]]
   run _ap start; [ "$output" = dispatch ]
-  _ap hold-add T20260101-000001 stalled "pr:1" "r" >/dev/null     # any write drops the retired keys
+  _ap wake 60 >/dev/null                                           # any write drops the retired keys
   [ "$(_j 'has("visits") or has("parked")')" = false ]
-  [ "$(_j '.holds | length')" -eq 1 ]
   # off then start does not bring them back, and a fresh state has neither
   _ap off >/dev/null; _ap start >/dev/null
   [ "$(_j 'has("visits") or has("parked")')" = false ]
@@ -1857,29 +1727,42 @@ _tier_repo() { _nh_repo; echo "# TODO Queue" > "$AUTOPILOT_REPO_ROOT/dev/TODO/qu
   [ "$(_stat .cycles_24h)" = 1 ]; [ "$(_stat .merged_24h)" = 1 ]
 }
 
-@test "report: lists each hold with its kind, reason and release condition" {
+@test "report: lists each stalled visit with its reason and last probe time, no hold wording" {
+  _tier_repo; _tier_task T20260101-000001 3 a; _tier_task T20260101-000002 3 b
   _ap start >/dev/null
-  _ap hold-add T20260101-000001 needs-human "pr:12" "waiting on HashData" >/dev/null
+  _ap visit T20260101-000001 stalled "waiting on HashData" s1 >/dev/null
+  AUTOPILOT_NOW="2026-10-28T11:00:00Z" _ap visit T20260101-000002 advanced "merged" s2 >/dev/null
   run _ap report
-  [[ "$output" == *"held: T20260101-000001 (needs-human) — waiting on HashData; releases on pr:12"* ]]
+  [[ "$output" == *"stalled: T20260101-000001 — waiting on HashData; last probed 2026-10-28T10:00:00Z"* ]]
+  [[ "$output" != *"T20260101-000002 —"* ]]      # an advanced visit is not listed
+  [[ "$output" != *held* ]]
 }
 
-@test "final-report: holds and a stuck last task are listed once each, with slugs" {
+@test "final-report: stalled visits with their last probe time and a stuck last task are listed once each, with slugs" {
   _final_fixture
   mkdir -p dev/TODO
   printf -- '---\nstatus: Open\n---\n' > dev/TODO/T20261001-555555-big-decision.md
   printf -- '---\nstatus: Open\n---\n' > dev/TODO/T20261001-666666-flaky.md
-  _ap hold-add T20261001-555555 needs-human "file-changed dev/TODO/T20261001-555555-big-decision.md" "needs an owner decision" >/dev/null
+  _ap visit T20261001-555555 stalled "needs an owner decision" snap >/dev/null
+  _ap visit T20261001-666666 not-ready "waits on a person" snap >/dev/null     # not a stalled visit: not listed
   _ap record stuck 0 T20261001-666666 "CI keeps failing" >/dev/null
   AUTOPILOT_NOW="2026-10-28T09:00:00Z" run _ap final-report
-  [[ "$output" == *"- Held (needs-human): T20261001-555555 (big-decision) — needs an owner decision; releases on file-changed dev/TODO/T20261001-555555-big-decision.md"* ]]
+  [[ "$output" == *"- Stalled: T20261001-555555 (big-decision) — needs an owner decision; last probed 2026-10-28T10:00:00Z"* ]]
   [[ "$output" == *"- Stuck: T20261001-666666 (flaky) — CI keeps failing"* ]]
   [[ "$output" != *"Nothing outstanding"* ]]
-  # a stuck task that is also held is not listed twice
-  _ap hold-add T20261001-666666 stalled "pr:3" "r" >/dev/null
+  [[ "$output" != *[Hh]eld* ]]
+  # a stuck task that is also a stalled visit is not listed twice
+  _ap visit T20261001-666666 stalled "r" snap >/dev/null
   _ap record stuck 0 T20261001-555555 "again" >/dev/null
   AUTOPILOT_NOW="2026-10-28T09:00:00Z" run _ap final-report
   [ "$(grep -c 'T20261001-555555' <<<"$output")" = 1 ]
+}
+
+@test "final-report: no stalled visit and nothing stuck prints Nothing outstanding" {
+  _final_fixture
+  _ap visit T20261001-555555 advanced "merged" snap >/dev/null
+  AUTOPILOT_NOW="2026-10-28T09:00:00Z" run _ap final-report
+  [[ "$output" == *"- Nothing outstanding"* ]]
 }
 
 # --- dispatch-prompt (T20261124-870400) ---------------------------------------
@@ -1959,15 +1842,17 @@ _hub_three() {
   run _ap top "$AUTOPILOT_REPO_ROOT"; [ "$output" = T20260101-000002 ]
 }
 
-@test "hub pins: a held, in-flight, gated or closed pin is skipped, never picked because of a pin" {
+@test "hub pins: an in-flight, gated or closed pin is skipped, never picked because of a pin" {
   _hub_three; _hub_fixture '- acme/member\n' member:T20260101-000003 member:T20260101-000002 member:T20260101-000001 member:T20260101-000009
   _ap start >/dev/null
-  _ap hold-add T20260101-000003 waiting "until 2999-01-01" "w" >/dev/null
+  _ap busy on T20260101-000003 >/dev/null
   run _ap top "$AUTOPILOT_REPO_ROOT"; [ "$output" = T20260101-000002 ]
-  _ap busy on T20260101-000002 >/dev/null
+  _ap busy on T20260101-000002 --slot 2 >/dev/null
   run _ap top "$AUTOPILOT_REPO_ROOT"; [ "$output" = T20260101-000001 ]
   printf -- '---\nstatus: Blocked by person:x\nestimation: 1\n---\n# t\n' > "$AUTOPILOT_REPO_ROOT/dev/TODO/T20260101-000001-a.md"
   _ap busy off >/dev/null
+  run _ap top "$AUTOPILOT_REPO_ROOT"; [ "$output" = T20260101-000003 ]   # the first pin is free again; the gated pin 1 and the closed pin 9 are passed over
+  _ap busy on T20260101-000003 >/dev/null
   run _ap top "$AUTOPILOT_REPO_ROOT"; [ "$output" = T20260101-000002 ]
 }
 
@@ -2127,6 +2012,29 @@ _sc_visit() { local i; for i in "$@"; do _ap visit "$i" stalled "r" snap1 >/dev/
   [ "$(_j '.visit_log["T20260101-000001"].reason')" = "two lines and a tab" ]
 }
 
+@test "visit --unchanged: marks the task visited and moves the cursor but keeps the stalled entry, so the recheck bound counts from the last cycle" {
+  _sc_repo; _tier_task T20260101-000001 3 a
+  _ap_on
+  AUTOPILOT_NOW="2026-10-28T10:00:00Z" _ap visit T20260101-000001 stalled "[probe] waits on an owner decision" snapA
+  # a lap later the readiness script says READY with the same snapshot: probe-decision skips, and the loop records the skip as unchanged
+  AUTOPILOT_NOW="2026-10-28T12:00:00Z" run _ap probe-decision T20260101-000001 READY snapA
+  [[ "$output" == "skip unchanged since 2026-10-28T10:00:00Z:"* ]]
+  _ap lap-end >/dev/null
+  AUTOPILOT_NOW="2026-10-28T12:00:00Z" run _ap visit T20260101-000001 stalled "unchanged" snapA --unchanged; [ "$status" -eq 0 ]
+  [ "$(_j '.visit_log["T20260101-000001"] | [.at, .reason, .snapshot] | join("|")')" = "2026-10-28T10:00:00Z|[probe] waits on an owner decision|snapA" ]
+  [ "$(_j '.lap.visited | join(",")')" = T20260101-000001 ]
+  [ "$(_j '.cursors["3"]')" = T20260101-000001 ]
+  [ "$(_j '.lap.progress')" = false ]
+  # still unchanged 25 h after the real stall: the bound has passed, so it is dispatched again (a plain stalled visit would have moved the clock)
+  AUTOPILOT_NOW="2026-10-29T11:00:00Z" run _ap probe-decision T20260101-000001 READY snapA; [ "$output" = dispatch ]
+  # without a stalled entry (none, or another verdict) it records the visit as given; --unchanged goes with stalled only
+  _ap visit T20260101-000001 advanced "merged" snapB
+  _ap visit T20260101-000001 stalled "x" snapC --unchanged
+  [ "$(_j '.visit_log["T20260101-000001"] | .verdict + "|" + .snapshot')" = "stalled|snapC" ]
+  run _ap visit T20260101-000001 advanced "x" snapD --unchanged; [ "$status" -eq 2 ]
+  run _ap visit T20260101-000001 stalled "x" snapD --other; [ "$status" -eq 2 ]
+}
+
 @test "visit and lap-end without a state file are an error and create nothing" {
   _sc_repo; _tier_task T20260101-000001 3 a
   run _ap visit T20260101-000001 stalled "r" s; [ "$status" -eq 1 ]
@@ -2173,12 +2081,12 @@ _sc_visit() { local i; for i in "$@"; do _ap visit "$i" stalled "r" snap1 >/dev/
   run _sc_nv; [ -z "$output" ]
 }
 
-@test "next-visit: a live peer claim is still visited (the readiness script says not-ready), holds are ignored" {
+@test "next-visit: a live peer claim is still visited (the readiness script says not-ready), an old file's holds are ignored" {
   _sc_repo
   _tier_task T20260101-000001 3 a; _tier_task T20260101-000002 3 b
   sed -i.bak 's/^status: Open$/status: Open\nclaimed_by: cc1-peerhost:deadbeef/' "$AUTOPILOT_REPO_ROOT/dev/TODO/T20260101-000001-a.md"; rm "$AUTOPILOT_REPO_ROOT"/dev/TODO/*.bak
   _ap_on
-  _ap hold-add T20260101-000001 stalled "pr:9" "r"
+  jq '.holds = {"T20260101-000001": {kind: "stalled", reason: "r", cond: "pr:9", since: "2026-10-28T09:00:00Z"}}' "$AUTOPILOT_STATE_FILE" > "$BATS_TEST_TMPDIR/o.json" && mv "$BATS_TEST_TMPDIR/o.json" "$AUTOPILOT_STATE_FILE"
   run _sc_nv; [ "$output" = T20260101-000001 ]
   run _ap top "$AUTOPILOT_REPO_ROOT"; [ "$output" = T20260101-000002 ]    # `top` is unchanged
 }
@@ -2223,15 +2131,13 @@ _sc_visit() { local i; for i in "$@"; do _ap visit "$i" stalled "r" snap1 >/dev/
   run _ap status; [ "$output" = on ]
   run _sc_nv; [ "$output" = T20260101-000002 ]            # reads cursors; `visits` and `holds` do not matter
   run _ap top "$AUTOPILOT_REPO_ROOT"; [ "$output" = T20260101-000002 ]
-  run _ap holds; [[ "$output" == T20260101-000001* ]]
   _ap visit T20260101-000002 stalled "r" s
   [ "$(_j 'has("visits")')" = false ]                      # the old write rule still applies
-  [ "$(_j '.holds | keys | join(",")')" = T20260101-000001 ]
+  [ "$(_j 'has("holds")')" = false ]                       # and the holds go with the first write
   [ "$(_j '.visit_log | keys | join(",")')" = T20260101-000002 ]
   # other writes keep it
   _ap record progress 0 T20260101-000002 >/dev/null
   _ap busy on T20260101-000001 --slot 1; _ap busy off
-  _ap hold-add T20260101-000002 waiting "pr:3" "r"
   [ "$(_j '.visit_log["T20260101-000002"].verdict')" = stalled ]
   # an off then start carries it, the lap starts again
   _ap off >/dev/null; _ap start >/dev/null

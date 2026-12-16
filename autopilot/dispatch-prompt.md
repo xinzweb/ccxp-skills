@@ -19,7 +19,7 @@ If the design calls for any of the following, stop and answer `NEEDS-ATTENTION: 
 
 Task size, estimation or being an umbrella is not on this list.
 
-Stopping: write nothing to the task file to say why (the dispatcher holds the task). If a design PR, a split, a pushed branch, an open PR or real work landed before the stop, also report `ADVANCED:` for it (only work that landed in this run, never earlier runs). When /drive recursed into a `depends_on` blocker and that blocker stalls, report `NEEDS-ATTENTION: T<blocker>`; the goal keeps its real status.
+Stopping: write nothing to the task file to say why (the dispatcher records the visit). If a design PR, a split, a pushed branch, an open PR or real work landed before the stop, also report `ADVANCED:` for it (only work that landed in this run, never earlier runs). When /drive recursed into a `depends_on` blocker and that blocker stalls, report `NEEDS-ATTENTION: T<blocker>`; the goal keeps its real status.
 
 __GATES__
 
@@ -36,5 +36,6 @@ MERGED: T<id> (<slug>) — PR #<n>[; runs: <run/registry URLs>]      (one line p
 STUCK: <short reason> — last task T<id> (<slug>)[; runs: <URLs>]   (only if it stopped without merging or hit its own Escalation Rules)
 ADVANCED: T<id> — <what moved>        (moved forward without being finished: design PR merged, split landed, branch pushed or PR opened; never for a claim alone)
 NEEDS-ATTENTION: T<id> — <reason>     (only per the guardrail above)
+NEEDS-ATTENTION: T<id> — [probe] <reason>   (/drive's read-only first phase stopped before any claim: no claim, no claim PR; the `[probe]` mark makes the dispatcher record a probe, not a cycle)
 WAITING: <what is pending>            (only address-pr's wait-for-approval tier; CI-in-progress is never this)
 ```

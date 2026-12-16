@@ -66,13 +66,13 @@
 #   top [repo-root] [--nth N] [--urgent]
 #                               the id of the first (Nth) task of the tiered order: tiers 1..4 (--urgent: 1 and 2,
 #                               what a reserved slot takes), each in queue order rotated by its cursor (the last task
-#                               dispatched from the tier comes last), skipping gated, in-flight and held tasks; or nothing
+#                               dispatched from the tier comes last), skipping gated and in-flight tasks; or nothing
 #   next-visit [repo-root] [--urgent]
 #                               the scanner's next task to visit this lap (T20261215-118117, part of T20261215-188784): tiers 1..4
 #                               (--urgent: 1 and 2), each tier in queue order starting after its cursor and wrapping, after this
 #                               repo's hub pins; leaves out ids already in `lap.visited`, ids in flight in a busy slot and tasks whose
 #                               `target-repo:` names a repo other than this clone's origin repo (a rule, not a hold). It lists the
-#                               queue without --skip-gated (task-ready.sh is the one gate) and ignores holds. A task with open
+#                               queue without --skip-gated (task-ready.sh is the one gate). A task with open
 #                               dependencies yields its first free open leaf (todo-deps.sh leaf: a leaf that is gated, claimed by a
 #                               live peer or already visited this lap is passed over, and so is the task when none is free). Prints one
 #                               id, or nothing when the lap is complete; exit 3 (nothing printed) when <repo>/dev/TODO/queue.md is
@@ -87,8 +87,7 @@
 #                               empty snapshot, no entry, no state file and an `advanced` or `not-ready` last visit all `dispatch`
 #                               (fail open: a change nothing readable shows must not hide a task for more than the bound). Writes
 #                               nothing; exit 2 on a bad task id, a verdict other than READY or NOT-READY, or a wrong argument count.
-#                               Unused until the loop calls it (S4).
-#   visit <task-id> <advanced|stalled|not-ready> "<reason>" <snapshot>
+#   visit <task-id> <advanced|stalled|not-ready> "<reason>" <snapshot> [--unchanged]
 #                               record one visit after a cycle (or a skip): `visit_log[<id>] = {at, verdict, reason, snapshot}`
 #                               (the last-visit log; a record, never a skip list), add the id to `lap.visited`, move the tier cursor to
 #                               it; `advanced` also sets `lap.progress`. The snapshot is the third line of drive/scripts/task-ready.sh
@@ -96,7 +95,10 @@
 #                               branches ending in `-claim` or `-release` out of the digest, so a cycle's own claim and release do not move
 #                               it (a pushed work branch does). The reason is stored on one line. The log is pruned of ids
 #                               that have no file in <repo>/dev/TODO (skipped when there is no T*.md there). An empty snapshot is stored
-#                               as an empty string. Exit 2 on bad
+#                               as an empty string. `--unchanged` (stalled only) is for a `probe-decision` skip "unchanged since
+#                               <time>": the task is marked visited and the cursor moves, but a stalled entry already in the log is
+#                               kept as it is (time, reason, snapshot), so `probe_recheck_hours` counts from the last real cycle and
+#                               not from the last lap; without such an entry it records the visit as given. Exit 2 on bad
 #                               arguments (nothing written), 1 without a state file.
 #   lap-end                     close the lap: only when next-visit is empty and no slot is busy; prints `idle` (no `lap.progress`)
 #                               or `continue`, clears `lap.visited` and `lap.progress`, bumps `lap.n`, prunes `visit_log`. Prints
@@ -109,28 +111,8 @@
 #                               advanced; NEEDS-ATTENTION: or STUCK: last task = stalled
 #                               unless advanced; source = merged|advanced|attention|stuck).
 #                               A STUCK with no task id names the --fallback task, if given.
-#   prune [repo-root]           drop the holds of tasks that are no longer in
-#                               <repo-root>/dev/TODO (closed or parked by someone else);
-#                               prints the dropped ids
-#   hold-add <task-id> <kind> <condition> <reason>
-#                               record a hold (d152: a hold is a recorded fact with a reason AND a release
-#                               condition, never a silent skip). kind waiting|needs-human|stalled; condition
-#                               `until <time>` (ISO UTC, or a date), `run:<id>`, `pr:<n>`, `file-changed <path>`
-#                               or `task-left-todo <T-id>` (one argument, or several joined by spaces); exit 2 on an
-#                               unknown kind/condition or an empty reason, nothing written. Stored in the state
-#                               file's "holds", which `off`/`start` carry over; `top` and `pickable` pass over held tasks.
-#   holds [--json]              "<task><TAB><kind><TAB><reason><TAB><condition><TAB><since>" per hold
-#   release <task-id>           drop one hold; print released|none
-#   holds-check [repo-root]     release every hold whose condition is met (time passed, run completed or PR
-#                               closed via `gh api`, file mtime or git commit after the hold, task no longer in
-#                               dev/TODO); print "released <task> (<condition>)" per release. A gh failure keeps the hold.
-#   hold-report <file> [--fallback T<id>] [--repo <root>]
-#                               Phase 4: turn a /drive report into holds instead of a bottom PR. Per stalled task `plan`
-#                               names: NEEDS-ATTENTION -> needs-human, STUCK -> stalled; a WAITING report with --fallback ->
-#                               waiting. Release conditions: needs-human = the task file changes (else until +24h),
-#                               stalled = until +2h, waiting = until +1h. Prints "held <id> <kind>" per hold, or "skip <id>"
-#                               for a STUCK while stuck_count >= 3 (likely an outage, not the task). Nothing is written to
-#                               queue.md or a task file. A report with nothing stalled prints nothing.
+#   (The per-task skip-list commands of the old design are gone: any of their names is an unknown command and exits 2.
+#   An old state file's `holds` key still reads and is dropped on the next write.)
 #   notify <kind> <text>        Slack (--channel dev) when possible, else record
 #                               in the state file; always exit 0
 #   classify <file|->           parse a /drive sub-agent's final report (the
@@ -155,8 +137,9 @@
 #                               file added since started_at ("- No tasks merged
 #                               this run" when none); needs a git repo
 #   final-report [--stopped <why>]
-#                               the Phase 5 bullet report (elapsed, Done,
-#                               Needs your attention) from the state file
+#                               the Phase 5 bullet report (elapsed, Done, Needs your attention) from the state file; it
+#                               lists the stalled visits of visit_log, each with its reason and last probe time. `report`
+#                               shows the same as `stalled:` lines
 #   effective-dop [--json]      the effective max_dop: the configured one unless the opt-in quota steering (config
 #                               quota_steer 1) lowers it from the HUD's rate-limit cache; status --long adds the steering line
 #   config-show [--json]        every setting with its effective value, default|override
@@ -412,8 +395,8 @@ _ap_update() {
   local f tmp rc=0; f=$(ap-state-file); tmp="$f.tmp.$$"
   ap-mkdir "$(dirname "$f")"
   if [ -z "${AP_LOCK_HELD:-}" ]; then _ap_lock || { echo "autopilot-state: could not lock $f" >&2; return 1; }; fi
-  # the retired visits counter and parked list (T20261124-115593) are dropped from an old file on its next write
-  if ( umask 077; jq "$@" "$f" | jq 'if type == "object" then del(.visits, .parked) else . end' > "$tmp" ) && mv "$tmp" "$f"; then :; else rm -f "$tmp"; rc=1; fi
+  # the retired visits counter and parked list (T20261124-115593) and the retired holds (T20261215-333055) are dropped from an old file on its next write
+  if ( umask 077; jq "$@" "$f" | jq 'if type == "object" then del(.visits, .parked, .holds) else . end' > "$tmp" ) && mv "$tmp" "$f"; then :; else rm -f "$tmp"; rc=1; fi
   if [ -z "${AP_LOCK_HELD:-}" ]; then _ap_unlock; fi
   return $rc
 }
@@ -427,7 +410,6 @@ _ap_fresh() {
       lifetime_started_at: (((.lifetime_started_at // .started_at) | strings | select(test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"))) // null),
       lifetime_cycles: ((.lifetime_cycles // .cycle_count) | numbers // 0),
       lifetime_merged: ((.lifetime_merged // .merged_count) | numbers // 0),
-      holds: ((.holds | objects // {}) | with_entries(select(.value | type == "object"))),
       cursors: ((.cursors | objects // {}) | with_entries(select(.value | type == "string"))),
       visit_log: ((.visit_log | objects // {}) | with_entries(select(.value | type == "object")))}' "$f" 2>/dev/null) || carry=""
   [ -n "$carry" ] || carry=null
@@ -437,7 +419,7 @@ _ap_fresh() {
     lifetime_cycles: ($carry.lifetime_cycles // 0), lifetime_merged: ($carry.lifetime_merged // 0),
     cycle_count: 0, merged_count: 0, stuck_count: 0, waiting_count: 0,
     last_cycle_at: null, last_outcome: null, last_task: null, last_stuck_reason: null,
-    holds: ($carry.holds // {}), cursors: ($carry.cursors // {}), visit_log: ($carry.visit_log // {}),
+    cursors: ($carry.cursors // {}), visit_log: ($carry.visit_log // {}),
     dispatch_clone_path: null, dispatch_clone_paths: {}, slots: {}, idle_notified: false, stuck_notified: false,
     waiting_notified: false, capped_notified: false,
     day: $day, cycles_today: 0, merges_today: 0, notices: [],
@@ -649,7 +631,6 @@ ap-delay() {
     progress|bottomed|probed) echo 60 ;;
     idle) echo $(( $(ap-config idle_retry_minutes 32) * 60 )) ;;
     capped) echo 3600 ;;
-    held) echo 300 ;;
     stuck|waiting)
       key=waiting_count; [ "$outcome" = stuck ] && key=stuck_count
       n=$(jq -r --arg k "$key" '.[$k] // 1' "$f" 2>/dev/null || echo 1)
@@ -747,180 +728,6 @@ ap-history-append() {
 }
 
 AP_TASK_ID_RE='^T[0-9]+(-[0-9]+)?$'
-
-# prune [repo-root]: drop the holds of tasks that no longer have a dev/TODO file. Needs a dev/TODO
-# directory (a wrong root never wipes them); prints each dropped id.
-ap-prune() {
-  local root="${1:-$(ap-work-root)}" f id
-  f=$(ap-state-file)
-  [ -f "$f" ] && [ -d "$root/dev/TODO" ] || return 0
-  while IFS= read -r id; do
-    [ -n "$id" ] || continue
-    if ! compgen -G "$root/dev/TODO/$id-*.md" >/dev/null; then
-      _ap_update --arg id "$id" 'if (.holds | type) == "object" then del(.holds[$id]) else . end' && printf '%s\n' "$id"
-    fi
-  done < <(jq -r '((.holds | objects) // {}) | keys[]' "$f" 2>/dev/null || true)
-  return 0
-}
-
-# --- holds (T20261124-340374) ----------------------------------------------------
-# A hold is a recorded fact: reason + one release condition (d152). The state keeps
-# .holds = {"<T-id>": {kind, reason, cond, since}}; cond is the canonical condition text.
-
-AP_HOLD_KIND_RE='^(waiting|needs-human|stalled)$'
-AP_HOLD_USAGE='hold-add <task-id> <waiting|needs-human|stalled> "<until <time>|run:<id>|pr:<n>|file-changed <path>|task-left-todo <T-id>>" "<reason>"'
-
-# _ap_hold_cond <words...>: print the canonical condition, or return 1 when it is not one of the five forms.
-_ap_hold_cond() {
-  local c arg
-  c=$(printf '%s' "$*" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
-  case "$c" in *$'\t'*|*$'\n'*) return 1 ;; esac   # the TSV listing and holds-check split on tabs
-  case "$c" in
-    "until "*)
-      arg=$(printf '%s' "${c#until }" | sed -E 's/^[[:space:]]+//')
-      [[ "$arg" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}(:[0-9]{2})?Z?)?$ ]] || return 1
-      case "$arg" in
-        *T*:*:*) arg="${arg%Z}Z" ;;
-        *T*) arg="${arg%Z}:00Z" ;;
-        *) arg="${arg}T00:00:00Z" ;;
-      esac
-      [ -n "$(_ap_epoch "$arg")" ] || return 1
-      printf 'until %s' "$arg" ;;
-    run:*) [[ "${c#run:}" =~ ^[0-9]+$ ]] || return 1; printf '%s' "$c" ;;
-    pr:*) [[ "${c#pr:}" =~ ^[0-9]+$ ]] || return 1; printf '%s' "$c" ;;
-    "file-changed "*)
-      arg=$(printf '%s' "${c#file-changed }" | sed -E 's/^[[:space:]]+//')
-      case "$arg" in ""|/*|..|../*|*/../*|*/..) return 1 ;; esac
-      printf 'file-changed %s' "$arg" ;;
-    "task-left-todo "*)
-      arg=$(printf '%s' "${c#task-left-todo }" | sed -E 's/^[[:space:]]+//')
-      [[ "$arg" =~ $AP_TASK_ID_RE ]] || return 1
-      printf 'task-left-todo %s' "$arg" ;;
-    *) return 1 ;;
-  esac
-}
-
-ap-hold-add() {
-  local id="${1:-}" kind="${2:-}" reason cond f
-  if [ $# -lt 4 ]; then echo "$AP_HOLD_USAGE" >&2; return 2; fi
-  shift 2
-  reason="${!#}"
-  cond=$(_ap_hold_cond "${@:1:$#-1}") || { echo "hold-add: unknown release condition '${*:1:$#-1}'. $AP_HOLD_USAGE" >&2; return 2; }
-  [[ "$id" =~ $AP_TASK_ID_RE ]] || { echo "hold-add: bad task id '$id'. $AP_HOLD_USAGE" >&2; return 2; }
-  [[ "$kind" =~ $AP_HOLD_KIND_RE ]] || { echo "hold-add: unknown kind '$kind' (waiting|needs-human|stalled)" >&2; return 2; }
-  reason=$(printf '%s' "$reason" | tr '\n\t\r' '   ' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//' | cut -c1-200)
-  [ -n "$reason" ] || { echo "hold-add: a hold needs a reason (d152: no hold without a reason and a release condition)" >&2; return 2; }
-  f=$(ap-state-file)
-  if [ ! -s "$f" ]; then ap-mkdir "$(dirname "$f")"; ( umask 077; printf '{}\n' > "$f" ); fi
-  _ap_update --arg id "$id" --arg k "$kind" --arg c "$cond" --arg r "$reason" --arg now "$(ap-now)" \
-    '.holds = (((.holds | objects) // {}) | .[$id] = {kind: $k, reason: $r, cond: $c, since: $now})' || return 1
-  printf 'held %s %s\n' "$id" "$kind"
-}
-
-# holds [--json]
-ap-holds() {
-  local f; f=$(ap-state-file)
-  if [ "${1:-}" = --json ]; then
-    { [ -f "$f" ] && jq -c '[((.holds | objects) // {}) | to_entries | sort_by(.value.since, .key)[]
-      | {task: .key, kind: .value.kind, reason: .value.reason, condition: .value.cond, since: .value.since}]' "$f" 2>/dev/null; } || echo '[]'
-    return 0
-  fi
-  [ -f "$f" ] || return 0
-  jq -r '((.holds | objects) // {}) | to_entries | sort_by(.value.since, .key)[]
-    | [.key, .value.kind, .value.reason, .value.cond, .value.since] | join("\t")' "$f" 2>/dev/null || true
-}
-
-# release <task-id> -> released | none
-ap-release() {
-  local id="${1:-}" f
-  [[ "$id" =~ $AP_TASK_ID_RE ]] || { echo "release <task-id>" >&2; return 2; }
-  f=$(ap-state-file)
-  if [ -f "$f" ] && jq -e --arg id "$id" '((.holds | objects) // {}) | has($id)' "$f" >/dev/null 2>&1; then
-    _ap_update --arg id "$id" 'del(.holds[$id])' || return 1
-    echo released
-  else
-    echo none
-  fi
-}
-
-# hold-report <file> [--fallback T<id>] [--repo <root>] (see the usage header)
-ap-hold-report() {
-  local src="" fallback="" root="" id st reason source kind cond f line stuck tab=$'\t'
-  while [ $# -gt 0 ]; do
-    case "$1" in
-      --fallback) fallback="${2:-}"; shift; [ $# -eq 0 ] || shift ;;
-      --repo) root="${2:-}"; shift; [ $# -eq 0 ] || shift ;;
-      *) [ -n "$src" ] || src="$1"; shift ;;
-    esac
-  done
-  { [ -n "$src" ] && [ -f "$src" ]; } || { echo "hold-report <file> [--fallback T<id>] [--repo <root>]" >&2; return 2; }
-  [ -n "$root" ] || root=$(ap-work-root)
-  [ "$(ap-status)" = on ] || return 0
-  stuck=$(jq -r '(.stuck_count | numbers) // 0' "$(ap-state-file)" 2>/dev/null || echo 0)
-  local plan; plan=$(ap-plan "$src" ${fallback:+--fallback "$fallback"}) || return $?
-  local seen=" "
-  while IFS=$tab read -r id st reason source; do
-    [ -n "$id" ] || continue
-    seen="$seen$id "
-    [ "$st" = stalled ] || continue
-    case "$source" in
-      attention)
-        kind=needs-human
-        f=$(compgen -G "$root/dev/TODO/$id-*.md" | head -1) || true
-        if [ -n "$f" ]; then cond="file-changed dev/TODO/$(basename "$f")"; else cond="until $(_ap_iso $(( $(_ap_epoch "$(ap-now)") + 86400 )))"; fi ;;
-      *)
-        kind=stalled
-        if [ "$stuck" -ge 3 ]; then printf 'skip %s\n' "$id"; continue; fi
-        cond="until $(_ap_iso $(( $(_ap_epoch "$(ap-now)") + 7200 )))" ;;
-    esac
-    ap-hold-add "$id" "$kind" "$cond" "$reason" || true
-  done <<< "$plan"
-  if [ -n "$fallback" ] && [[ "$fallback" =~ $AP_TASK_ID_RE ]]; then
-    case "$seen" in *" $fallback "*) ;; *)
-      line=$(_ap_report_lines "$src" | grep -m1 '^WAITING:' || true)
-      if [ -n "$line" ]; then
-        ap-hold-add "$fallback" waiting "until $(_ap_iso $(( $(_ap_epoch "$(ap-now)") + 3600 )))" "waiting: ${line#WAITING:}" || true
-      fi ;;
-    esac
-  fi
-  return 0
-}
-
-_ap_mtime() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || true; }
-
-# _ap_hold_met <condition> <since-iso> <root>: exit 0 when the release condition holds. Anything that
-# cannot be read (gh error, missing path or directory) is "not met": a hold is never dropped on a guess.
-_ap_hold_met() {
-  local cond="$1" since="$2" root="$3" arg v se mt
-  case "$cond" in
-    "until "*) se=$(_ap_epoch "${cond#until }"); v=$(_ap_epoch "$(ap-now)"); [ -n "$se" ] && [ -n "$v" ] && [ "$v" -ge "$se" ] ;;
-    run:*) arg="${cond#run:}"; v=$(cd "$root" && gh api "repos/{owner}/{repo}/actions/runs/$arg" --jq .status 2>/dev/null) || return 1; [ "$v" = completed ] ;;
-    pr:*) arg="${cond#pr:}"; v=$(cd "$root" && gh api "repos/{owner}/{repo}/pulls/$arg" --jq .state 2>/dev/null) || return 1; [ "$v" = closed ] ;;
-    "file-changed "*)
-      arg="${cond#file-changed }"; se=$(_ap_epoch "$since"); [ -n "$se" ] || return 1
-      mt=$(_ap_mtime "$root/$arg")
-      if [ -n "$mt" ] && [ "$mt" -gt "$se" ]; then return 0; fi
-      [ -n "$(git -C "$root" log -1 --format=%H --since="$since" -- "$arg" 2>/dev/null)" ] ;;
-    "task-left-todo "*)
-      arg="${cond#task-left-todo }"; [ -d "$root/dev/TODO" ] || return 1
-      ! compgen -G "$root/dev/TODO/$arg-*.md" >/dev/null ;;
-    *) return 1 ;;
-  esac
-}
-
-# holds-check [repo-root]: release every hold whose condition is met; print "released <task> (<condition>)".
-ap-holds-check() {
-  local root="${1:-$(ap-work-root)}" f id cond since
-  f=$(ap-state-file)
-  [ -f "$f" ] || return 0
-  while IFS=$'\t' read -r id cond since; do
-    [ -n "$id" ] || continue
-    if _ap_hold_met "$cond" "$since" "$root"; then
-      _ap_update --arg id "$id" 'del(.holds[$id])' && printf 'released %s (%s)\n' "$id" "$cond"
-    fi
-  done < <(jq -r '((.holds | objects) // {}) | to_entries | sort_by(.value.since, .key)[] | [.key, .value.cond, .value.since] | join("\t")' "$f" 2>/dev/null || true)
-  return 0
-}
 
 # stats [--json]: progress over the rolling last 24 h (now-86400 < ts <= now) and lifetime
 # averages per 24 h. One jq pass over the state file and the history log.
@@ -1065,8 +872,7 @@ ap-work-root() {
 # A task's tier is its frontmatter `tier:` (todo-tier, default 3). The pick is made inside the
 # highest tier (lowest number) with an eligible task; a per-tier cursor (state `.cursors`, tier ->
 # the last task dispatched from it) rotates that tier's queue-order list so the task just dispatched
-# comes last: a task that ended without a hold is not re-picked ahead of its tier-mates, and the
-# list wraps. Only a recorded hold (`holds`) makes the pick pass over a task (d152).
+# comes last: a task just dispatched is not re-picked ahead of its tier-mates, and the list wraps.
 
 # _ap_tier_of <root> <task-id>: the task file's effective tier, nothing when it has no file there.
 _ap_tier_of() {
@@ -1085,14 +891,8 @@ _ap_cursor_set() {
   _ap_update --arg t "$t" --arg id "$1" '.cursors = (((.cursors | objects) // {}) | .[$t] = $id)' || true
 }
 
-# held task ids, comma separated
-_ap_held() { jq -r '((.holds | objects) // {}) | keys | join(",")' "$(ap-state-file)" 2>/dev/null || true; }
-
-# in-flight and held ids as one --exclude list (empty when none)
-_ap_exclude() {
-  local a b; a=$(_ap_inflight); b=$(_ap_held)
-  if [ -n "$a" ] && [ -n "$b" ]; then printf '%s,%s' "$a" "$b"; else printf '%s%s' "$a" "$b"; fi
-}
+# in-flight ids as one --exclude list (empty when none)
+_ap_exclude() { _ap_inflight; }
 
 # _ap_rotate <tier> : stdin = a tier's ids in queue order; stdout = the same ids, the tier's cursor task last.
 _ap_rotate() {
@@ -1132,7 +932,7 @@ _ap_hub_pins() {
 
 # top [repo-root] [--nth N] [--urgent]: the id of the first (Nth) task of the tiered order: tiers 1..4
 # (--urgent: 1 and 2 only, what a reserved slot may take), each tier in queue order rotated by its cursor,
-# skipping gated tasks, tasks in flight in a busy slot and held tasks, after this repo's hub pins when a hub is
+# skipping gated tasks and tasks in flight in a busy slot, after this repo's hub pins when a hub is
 # configured (_ap_hub_pins); a task with open dependencies yields the first free open leaf of its chain. Nothing
 # when none. With no cursor and no tiers set it is the id bare /drive picks.
 ap-top() {
@@ -1151,7 +951,7 @@ ap-top() {
   [ "$urgent" = 0 ] || args+=(--tier 1,2)
   all=$(cd "$root" && TODO_QUEUE_DIR="$root" bash "$(_ap_dir)/../../todo/scripts/todo-next.sh" "${args[@]}" 2>/dev/null) || all=""
   # hub pins for this repo come first, in pin order, when still pickable (in `all`: open, ungated, in the
-  # tier set); the loop below applies the same hold, in-flight, leaf and peer-claim checks to them
+  # tier set); the loop below applies the same in-flight, leaf and peer-claim checks to them
   local pin
   while IFS= read -r pin; do
     [[ "$pin" =~ $AP_TASK_ID_RE ]] || continue
@@ -1160,14 +960,14 @@ ap-top() {
     order="$order$pin"$'\n'
   done < <(_ap_hub_pins "$root")
   for t in $tiers; do
-    # rotate the tier's whole list (so the cursor keeps its place even while its task is in flight or held),
+    # rotate the tier's whole list (so the cursor keeps its place even while its task is in flight),
     # then keep only the tasks that are free to pick
     ids=$(printf '%s\n' "$all" | awk -F'\t' -v t="$t" '$2 == t {print $1}')
     order="$order$(printf '%s\n' "$ids" | _ap_rotate "$t" | grep -vxF -f <(printf '%s\n' "${excl//,/$'\n'}") || true)"$'\n'
   done
   # the claim check is the slow part of a scan: make it only for the candidates in order, until the Nth is free
   # A task with open dependencies is replaced by the first free open leaf of its chain (todo-deps.sh
-  # leaf: not held, not in flight, not claimed by a live peer, not gated); none free passes it over.
+  # leaf: not in flight, not claimed by a live peer, not gated); none free passes it over.
   local id n=0 picked="" seen=" " goal
   while IFS= read -r id; do
     [[ "$id" =~ $AP_TASK_ID_RE ]] || continue
@@ -1185,13 +985,13 @@ ap-top() {
 }
 
 # --- the scanner: visit_log, lap, next-visit, visit, lap-end (T20261215-118117) ------------------------------------
-# State (additive; an old file with holds, cursors and the retired visits still reads):
+# State (additive; an old file with holds, cursors and the retired visits still reads; holds and visits go on the next write):
 #   .visit_log  {"<T-id>": {at, verdict advanced|stalled|not-ready, reason, snapshot}}: the last visit of each task. A record to
 #               compare with (the snapshot is task-ready.sh's digest), never a skip list. `visit_log` is a new name on purpose:
 #               `_ap_update` deletes the retired `visits` key (another shape) from every write.
 #   .lap        {n, started_at, visited: [ids], progress}: the lap in progress; absent means lap 1, nothing visited.
 #   .cursors    kept: the last task visited per tier.
-# The scanner has no skip list: holds are ignored here, and a task is passed over only by rule (foreign target-repo, in flight,
+# The scanner has no skip list: a task is passed over only by rule (foreign target-repo, in flight,
 # already visited this lap, no free leaf). task-ready.sh (drive/scripts) is the one readiness gate, run by the caller.
 
 AP_VISIT_VERDICT_RE='^(advanced|stalled|not-ready)$'
@@ -1286,19 +1086,21 @@ ap-next-visit() {
 
 # visit <task-id> <verdict> "<reason>" <snapshot>: see the usage header.
 ap-visit() {
-  local usage='visit <task-id> <advanced|stalled|not-ready> "<reason>" <snapshot>'
-  [ $# -eq 4 ] || { echo "$usage" >&2; return 2; }
-  local id="$1" verdict="$2" reason="$3" snap="$4" f root tier live
+  local usage='visit <task-id> <advanced|stalled|not-ready> "<reason>" <snapshot> [--unchanged]'
+  [ $# -eq 4 ] || { [ $# -eq 5 ] && [ "$5" = --unchanged ]; } || { echo "$usage" >&2; return 2; }
+  local id="$1" verdict="$2" reason="$3" snap="$4" keep=false f root tier live
+  [ $# -lt 5 ] || keep=true
   [[ "$id" =~ $AP_TASK_ID_RE ]] || { echo "visit: not a task id: $id" >&2; return 2; }
   [[ "$verdict" =~ $AP_VISIT_VERDICT_RE ]] || { echo "visit: verdict must be advanced|stalled|not-ready, got '$verdict'" >&2; return 2; }
+  if [ "$keep" = true ] && [ "$verdict" != stalled ]; then echo "visit: --unchanged goes with the stalled verdict" >&2; return 2; fi
   f=$(ap-state-file)
   if ! { [ -f "$f" ] && jq -e 'type == "object"' "$f" >/dev/null 2>&1; }; then echo "visit: no state file" >&2; return 1; fi
   reason=$(printf '%s' "$reason" | tr '\n\t\r' '   ' | cut -c1-300)
   snap=$(printf '%s' "$snap" | tr -d '[:space:]')
   root=$(ap-work-root); live=$(_ap_live_ids "$root")
   tier=$(_ap_tier_of "$root" "$id") || true; [[ "$tier" =~ ^[1-4]$ ]] || tier=""
-  _ap_update --arg id "$id" --arg v "$verdict" --arg r "$reason" --arg s "$snap" --arg now "$(ap-now)" --arg t "$tier" --argjson live "$live" '
-    (.visit_log |= (((. | objects) // {}) | .[$id] = {at: $now, verdict: $v, reason: $r, snapshot: $s}))
+  _ap_update --arg id "$id" --arg v "$verdict" --arg r "$reason" --arg s "$snap" --arg now "$(ap-now)" --arg t "$tier" --argjson live "$live" --argjson keep "$keep" '
+    (.visit_log |= (((. | objects) // {}) | if $keep and ((.[$id] | objects | .verdict) == "stalled") then . else .[$id] = {at: $now, verdict: $v, reason: $r, snapshot: $s} end))
     | .lap = (((.lap | objects) // {}) | {
         n: ((.n | numbers) // 1), started_at: ((.started_at | strings) // $now),
         visited: (((.visited | arrays) // []) | if index($id) == null then . + [$id] else . end),
@@ -1360,8 +1162,7 @@ ap-probe-decision() {
   echo dispatch
 }
 
-# pickable [repo-root]: pick | drift | none (see the usage header). Tasks in flight in a busy slot and held
-# tasks are not pickable; drift (a /drive sweep would fix mechanical findings) only counts when no slot is busy.
+# pickable [repo-root]: pick | drift | none (see the usage header). Tasks in flight in a busy slot are not pickable; drift (a /drive sweep would fix mechanical findings) only counts when no slot is busy.
 ap-pickable() {
   local root="${1:-$(ap-work-root)}" scripts plan excl; local -a args=(--skip-gated --check)
   scripts="$(_ap_dir)/../../todo/scripts"
@@ -1386,6 +1187,15 @@ ap-notify() {
   return 0
 }
 
+# _ap_stalled: one "<task-id><TAB><reason><TAB><last probed at>" per stalled visit of visit_log, oldest probe first (the log is a record,
+# never a skip list). Nothing without a state file.
+_ap_stalled() {
+  local f; f=$(ap-state-file)
+  [ -f "$f" ] || return 0
+  jq -r '((.visit_log | objects) // {}) | to_entries | map(select((.value | type) == "object" and .value.verdict == "stalled"))
+    | sort_by(.value.at // "", .key)[] | [.key, ((.value.reason // "") | if . == "" then "no reason recorded" else . end), (.value.at // "")] | join("\t")' "$f" 2>/dev/null || true
+}
+
 ap-report() {
   local f st; f=$(ap-state-file); st=$(ap-status)
   echo "autopilot: $st"
@@ -1394,8 +1204,8 @@ ap-report() {
   jq -r '"cycles \(.cycle_count) (today \(.cycles_today)), merged \(.merged_count) (today \(.merges_today)), stuck \(.stuck_count), last \(.last_outcome // "none")",
          (if .next_wake_at then "next cycle \(.next_wake_at)" else empty end),
          (.notices[-3:][]? | "notice [\(.via)] \(.kind): \(.text)")' "$f"
-  ap-holds | while IFS=$'\t' read -r aid kind areason acond _; do
-    [ -z "$aid" ] || printf 'held: %s (%s) — %s; releases on %s\n' "$aid" "$kind" "$areason" "$acond"
+  _ap_stalled | while IFS=$'\t' read -r aid areason aat; do
+    [ -z "$aid" ] || printf 'stalled: %s — %s; last probed %s\n' "$aid" "$areason" "$aat"
   done
   ap-config-notices
   ap-quota-line
@@ -1476,7 +1286,7 @@ $lines
 EOF_LINES
   # Precedence follows autopilot/SKILL.md Phase 4: progress (merged or advanced, nothing
   # stuck), waiting (nothing merged), stuck, then a lone NEEDS-ATTENTION = progress with 0
-  # merged (the stalled task gets a hold; wake in 60 s).
+  # merged (the stalled task is a stalled visit; wake in 60 s).
   if [ "$merged" -gt 0 ] && [ "$stuck" = 0 ]; then
     printf 'progress %s %s -\n' "$merged" "${merged_id:--}"
   elif [ "$adv" -gt 0 ] && [ "$stuck" = 0 ] && [ "$waiting" = 0 ]; then
@@ -1517,7 +1327,7 @@ EOF_LINES
 # advanced = on a MERGED: or ADVANCED: line; stalled = on a NEEDS-ATTENTION: line, or the "last task"
 # of a STUCK: line, and not also advanced. A STUCK without a task id names the --fallback task (the
 # one the dispatcher recorded before dispatch) when given. WAITING lines and an unparseable report
-# name nothing (`hold-report` handles WAITING).
+# name nothing.
 ap-plan() {
   local src="" fallback="" line rest id reason recs="" lines
   while [ $# -gt 0 ]; do
@@ -1659,12 +1469,12 @@ ap-final-report() {
   printf 'Autopilot run: %s elapsed — stopped: %s\n\nDone:\n' "$el" "$why"
   ap-done
   printf '\nNeeds your attention:\n'
-  local out="" id kind reason cond ids
-  while IFS=$'\t' read -r id kind reason cond _; do
+  local out="" id reason at ids
+  while IFS=$'\t' read -r id reason at; do
     [ -n "$id" ] || continue
-    out="${out}- Held ($kind): $(_ap_label "$id") — ${reason}; releases on ${cond}"$'\n'
-  done < <(ap-holds)
-  ids=$(ap-holds | cut -f1)
+    out="${out}- Stalled: $(_ap_label "$id") — ${reason}; last probed ${at}"$'\n'
+  done < <(_ap_stalled)
+  ids=$(_ap_stalled | cut -f1)
   if [ "$(jq -r '.last_outcome // empty' "$f")" = stuck ]; then
     id=$(jq -r '.last_task // empty' "$f"); reason=$(jq -r '.last_stuck_reason // "stuck"' "$f")
     if [ -n "$id" ] && ! printf '%s\n' "$ids" | grep -qxF "$id"; then
@@ -1781,7 +1591,7 @@ autopilot-state() {
     local bnd bpath; bnd=$(ap-bind-get); bpath=$(printf '%s' "$bnd" | cut -f2)
     if [ -n "$bpath" ] && [ ! -d "$bpath" ]; then AP_DATA=$(ap-data-dir-slug "$(printf '%s' "$bnd" | cut -f1)" 2>/dev/null || true); fi
   fi
-  case "$cmd" in start|resume|pause|record|busy|hold-add|set-clone|config-set|config-reset|cap|delay|wake|release|notify|prune|hold|holds-check|top|pickable|next-visit|probe-decision|visit|lap-end)
+  case "$cmd" in start|resume|pause|record|busy|set-clone|config-set|config-reset|cap|delay|wake|notify|hold|top|pickable|next-visit|probe-decision|visit|lap-end)
     if [ -z "$AP_DATA" ] && [ -z "${AUTOPILOT_STATE_FILE:-}" ]; then echo "autopilot: no data directory (no profile dir or no repo)" >&2; return 1; fi ;;
   esac
   case "$cmd" in
@@ -1789,8 +1599,7 @@ autopilot-state() {
     off) ap-off ;; busy) ap-busy "$@" ;; cap) ap-cap ;; record) ap-record "$@" ;; stats) ap-stats "$@" ;; delay) ap-delay "$@" ;;
     remaining) ap-remaining ;; overdue) ap-overdue "$@" ;; eligible) ap-eligible "$@" ;; pickable) ap-pickable "$@" ;;
     slots) ap-slots "$@" ;; routine-free) ap-routine-free ;; guard) ap-guard ;; hold) ap-hold "$@" ;; wake) ap-wake "$@" ;; set-clone) ap-set-clone "$@" ;;
-    top) ap-top "$@" ;; next-visit) ap-next-visit "$@" ;; probe-decision) ap-probe-decision "$@" ;; visit) ap-visit "$@" ;; lap-end) ap-lap-end "$@" ;; plan) ap-plan "$@" ;; prune) ap-prune "$@" ;; 
-    hold-add) ap-hold-add "$@" ;; hold-report) ap-hold-report "$@" ;; holds) ap-holds "$@" ;; release) ap-release "$@" ;; holds-check) ap-holds-check "$@" ;;
+    top) ap-top "$@" ;; next-visit) ap-next-visit "$@" ;; probe-decision) ap-probe-decision "$@" ;; visit) ap-visit "$@" ;; lap-end) ap-lap-end "$@" ;; plan) ap-plan "$@" ;;
     notify) ap-notify "$@" ;;
     classify) ap-classify "$@" ;; attention) ap-attention "$@" ;; clone-path) ap-clone-path "$@" ;; dispatch-prompt) ap-dispatch-prompt "$@" ;;
     config-show) ap-config-show "$@" ;; config-set) ap-config-set "$@" ;; config-reset) ap-config-reset "$@" ;;
