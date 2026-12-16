@@ -1324,7 +1324,7 @@ export function busVariants(b: Bus, full = false, nowMs: number = Date.now()): V
     return [[{ text: parts.join(' · '), color: clash || b.unread ? 'warning' : undefined }]]
   }
   if (clash) {
-    return [[{ text: `bus ${name} ⚠ name shared${unreadTag ? ` ${unreadTag}` : ''}`, color: 'warning' }], [{ text: `bus ${name} ⚠`, color: 'warning' }]]
+    return [[{ text: `bus ${b.name} ⚠ name shared${unreadTag ? ` ${unreadTag}` : ''}`, color: 'warning' }], [{ text: `bus ${b.name} ⚠`, color: 'warning' }]]
   }
   const queuedTag = queued > 0 ? `⏳${queued}` : ''
   if (b.unread) {
