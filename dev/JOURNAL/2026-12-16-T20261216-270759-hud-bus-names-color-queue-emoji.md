@@ -1,12 +1,12 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: owner request via bus session job 1245, 2026-12-16
 related: T20261216-324587
 description: bus session names in their own colour (HUD cell, details row, human-facing bus output); emoji for the queued and late counts
-claimed_by: cc1-9f320372:a3fe6fe103d158c1
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-14
 ---
 
@@ -63,13 +63,28 @@ scheduled: 2026-12-14
 
 ## Test plan
 
-- [ ] `hud/pure.test.ts`: bus cell and details row segments (cyan on names, no cyan elsewhere), `⏳N ⏰N`, old words gone, width of the row with wide glyphs.
-- [ ] `tests/bus.bats`: `BUS_COLOR=always` colours `read`, `peers`, `status` names; a pipe does not; `NO_COLOR=1` does not; `deliver` output holds no escape byte even with `BUS_COLOR=always`.
-- [ ] Local: full `hud` vitest/bun run and the bus bats files green; CI green.
+- [x] `hud/pure.test.ts`: bus cell and details row segments (cyan on names, no cyan elsewhere), `⏳N ⏰N`, old words gone, width of the row with wide glyphs.
+- [x] `tests/bus.bats`: `BUS_COLOR=always` colours `read`, `peers`, `status` names; a pipe does not; `NO_COLOR=1` does not; `deliver` output holds no escape byte even with `BUS_COLOR=always`.
+- [x] Local: full `hud` vitest/bun run and the bus bats files green; CI green.
 
 ## Done criteria
 
-- [ ] Names cyan in the HUD band and details row: `hud/pure.test.ts` bus cell tests.
-- [ ] `queued`/`late` words replaced by `⏳N ⏰N` and widths counted: `hud/pure.test.ts` width test.
-- [ ] Human `bus.sh read|peers|status` coloured on a terminal only; hook never: `tests/bus.bats`.
-- [ ] Docs explain each glyph and the colour: `hud/README.md`, `hud/HELP.md`.
+- [x] Names cyan in the HUD band and details row: `hud/pure.test.ts` bus cell tests.
+- [x] `queued`/`late` words replaced by `⏳N ⏰N` and widths counted: `hud/pure.test.ts` width test.
+- [x] Human `bus.sh read|peers|status` coloured on a terminal only; hook never: `tests/bus.bats`.
+- [x] Docs explain each glyph and the colour: `hud/README.md`, `hud/HELP.md`.
+
+## Closed (2026-12-16)
+
+- Shipped in PR #599 (xinzweb/ccxp-skills): HUD and bus colour and glyphs as designed; owner choice "Both" honoured (HUD and the human-facing bus output).
+- Evidence: `claude plugin test .` 346 pass; bats bus, bus_autoreg, bus_hooks, bus_sessions, bus_names, bus_receipts, bus_slots, hud_bus, hud_help pass; design-score 83.
+- Quality probe: shellcheck clean, other scanners not installed (recorded in `dev/quality/metrics.jsonl`).
+- Not covered: how the engine draws the named colour `cyan` in a live HUD session was not checked in a real session (the model emits `color: 'cyan'`; tests pin the segments).
+- Follow-ups: none filed; T20261216-324587 (DAY and WEEK on one row) stays its own task.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): yes, code-class; red tests first for the HUD segments and the bus colour, then the implementation
+- Verification (`ccxp-skills:verification-before-completion`): yes, test runs before the PR and /address-pr gates
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, the slow-test regression was a one-step fix (ASCII fast path in `widthOf`)
+- Receiving code review (`superpowers:receiving-code-review`): see the PR review comments
