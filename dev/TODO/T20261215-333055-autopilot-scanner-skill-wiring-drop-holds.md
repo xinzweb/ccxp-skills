@@ -1,11 +1,15 @@
 ---
-status: Open
+status: In Progress
 estimation: 2
 depends_on: [T20261215-145872, T20261215-298278]
 source: split of T20261215-188784 at its design (2026-12-15)
 related: T20261215-188784
 type: feature
 description: autopilot/SKILL.md, parallel.md and dispatch-prompt.md run the scanner loop; hold-add, holds, release, holds-check, prune and hold-report are removed; holds are dropped on the next write
+claimed_by: cc1-9f320372:f4af0b02fba1849b
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-14
 ---
 
 # T20261215-333055: Autopilot skill wiring: switch the loop to the scanner and remove the hold surface
