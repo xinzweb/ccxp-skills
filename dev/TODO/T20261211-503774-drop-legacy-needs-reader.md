@@ -1,10 +1,14 @@
 ---
-status: Open
+status: In Progress
 depends_on: [ext:one plugin release ships after the needs merge]
 estimation: 2
 source: plan from T20261211-372251 (merge needs into depends_on)
 related: T20261211-168622
 description: One release after the needs-to-depends_on merge, remove the legacy needs: readers and compat text
+claimed_by: cc1-9f320372:2e280762894758fe
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-14
 ---
 
 # T20261211-503774: Drop the legacy `needs:` reader
