@@ -41,7 +41,7 @@ scheduled: 2026-12-14
 ## Root cause
 
 - The hold list lives in the same state file as the cursor and says "skip until a condition": `ap-top` passes over every held id (`autopilot/scripts/autopilot-state.sh:1109`, `_ap_exclude`), so a task is skipped long after it could move.
-- The state writer deletes the retired `visits` key from every write (`_ap_update`, line 385), so the scanner's log needs a new key, `visit_log`, and `_ap_fresh` (line 398) must carry it across `off` and `start` as it carries `holds` and `cursors`.
+- The state writer deletes the retired `visits` key from every write (`_ap_update`, line 391), so the scanner's log needs a new key, `visit_log`, and `_ap_fresh` (line 404) must carry it across `off` and `start` as it carries `holds` and `cursors`.
 - Introduced by T20261124-340374 (holds) and T20261124-670976 (cursors), deliberate at the time (d152, d156); the owner reversed the holds half on 2026-12-15.
 
 ## Test plan
@@ -58,6 +58,7 @@ scheduled: 2026-12-14
 
 ## Decisions made while implementing
 
+- `lap-end` takes the state lock for its busy re-check, progress read and write (`_ap_update` honors `AP_LOCK_HELD`); a missing `dev/TODO/queue.md` is an error for `next-visit` (exit 3) and keeps the lap open in `lap-end`, never an empty lap; an empty `dev/TODO` never prunes `visit_log`.
 - `lap-end` called early prints `busy` (a slot is running) or `open <id>` (next-visit still has one), exits 1 and writes nothing; the parent text only fixes the idle/continue outputs.
 - `visit <id> advanced ...` also sets `lap.progress`, so a lap with an advanced visit never idles even before S3b wires `record progress` to the same flag (it is the same fact; S3b may still set it from `record`).
 - A foreign check needs this clone's origin repo: with no origin remote the own repo is unknown and nothing is called foreign (fail open, like the readiness script).
@@ -67,15 +68,15 @@ scheduled: 2026-12-14
 
 | File | Lines | Purpose |
 |---|---|---|
-| `autopilot/scripts/autopilot-state.sh` | 385-398 | `_ap_update` (drops `visits`), `_ap_fresh` (carries `visit_log`) |
-| `autopilot/scripts/autopilot-state.sh` | 1184-1295 | `_ap_foreign`, `ap-next-visit`, `ap-visit`, `ap-lap-end` |
+| `autopilot/scripts/autopilot-state.sh` | 391-404 | `_ap_update` (drops `visits`), `_ap_fresh` (carries `visit_log`) |
+| `autopilot/scripts/autopilot-state.sh` | 1190-1308 | `_ap_foreign`, `ap-next-visit`, `ap-visit`, `ap-lap-end` |
 | `autopilot/scripts/autopilot-state.sh` | 1069, 1109 | `_ap_rotate` (reused), `ap-top` (untouched) |
-| `tests/autopilot_state.bats` | 2012-2272 | the scanner tests; the retired-commands test no longer lists `visit` |
+| `tests/autopilot_state.bats` | 2012-2310 | the scanner tests; the retired-commands test no longer lists `visit` |
 | `drive/scripts/task-ready.sh` | 31-34, 155-159 | snapshot digest the caller passes to `visit` |
 
 ## Done criteria
 
 - [ ] The scanner walk works: `tests/autopilot_state.bats:2020-2128` (`next-visit`, `visit`, `lap-end` tests, "next-visit: tiers" to "visit: a bad id").
 - [ ] Foreign repo skipped by rule: `tests/autopilot_state.bats:2137` ("a task whose target-repo names another repo is skipped by rule").
-- [ ] Old state files still read: `tests/autopilot_state.bats:2216` ("an old file with holds, cursors and the retired visits still reads") and `:2259` (existing commands untouched).
+- [ ] Old state files still read: `tests/autopilot_state.bats:2216` ("an old file with holds, cursors and the retired visits still reads") and `:2297` (existing commands untouched).
 - [ ] `claude plugin validate .` shows zero warnings: command output at close (`Validation passed`, no warning lines).

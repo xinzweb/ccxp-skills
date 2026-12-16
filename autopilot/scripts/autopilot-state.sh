@@ -67,7 +67,10 @@
 #                               repo's hub pins; leaves out ids already in `lap.visited`, ids in flight in a busy slot and tasks whose
 #                               `target-repo:` names a repo other than this clone's origin repo (a rule, not a hold). It lists the
 #                               queue without --skip-gated (task-ready.sh is the one gate) and ignores holds. A task with open
-#                               dependencies yields its first free open leaf. Prints one id, or nothing when the lap is complete.
+#                               dependencies yields its first free open leaf (todo-deps.sh leaf: a leaf that is gated, claimed by a
+#                               live peer or already visited this lap is passed over, and so is the task when none is free). Prints one
+#                               id, or nothing when the lap is complete; exit 3 (nothing printed) when <repo>/dev/TODO/queue.md is
+#                               missing, 2 on an unknown flag.
 #                               Writes nothing. Additive: `top` and `pickable` are unchanged.
 #   visit <task-id> <advanced|stalled|not-ready> "<reason>" <snapshot>
 #                               record one visit after a cycle (or a skip): `visit_log[<id>] = {at, verdict, reason, snapshot}`
@@ -76,11 +79,14 @@
 #                               (`snapshot: <digest>`), taken once more after the cycle and its claim release; that script leaves remote
 #                               branches ending in `-claim` or `-release` out of the digest, so a cycle's own claim and release do not move
 #                               it (a pushed work branch does). The reason is stored on one line. The log is pruned of ids
-#                               that have no file in <repo>/dev/TODO (skipped when that directory is missing). Exit 2 on bad
+#                               that have no file in <repo>/dev/TODO (skipped when there is no T*.md there). An empty snapshot is stored
+#                               as an empty string. Exit 2 on bad
 #                               arguments (nothing written), 1 without a state file.
 #   lap-end                     close the lap: only when next-visit is empty and no slot is busy; prints `idle` (no `lap.progress`)
 #                               or `continue`, clears `lap.visited` and `lap.progress`, bumps `lap.n`, prunes `visit_log`. Prints
-#                               `busy` or `open <id>` (exit 1, nothing written) when the lap is not complete; exit 1 without a state file.
+#                               `busy` or `open <id>` (exit 1, nothing written) when the lap is not complete; exit 1 without a state
+#                               file or when the queue cannot be read (the lap stays open). The busy check, the progress read and the
+#                               write run under the state lock.
 #   plan <file|-> [--fallback T<id>]
 #                               one "<task-id><TAB>advanced|stalled<TAB><reason><TAB><source>"
 #                               line per task a /drive report names (MERGED:/ADVANCED: =
@@ -385,10 +391,10 @@ _ap_unlock() { lock_release "$(ap-state-file).lock"; }
 _ap_update() {
   local f tmp rc=0; f=$(ap-state-file); tmp="$f.tmp.$$"
   ap-mkdir "$(dirname "$f")"
-  _ap_lock || { echo "autopilot-state: could not lock $f" >&2; return 1; }
+  if [ -z "${AP_LOCK_HELD:-}" ]; then _ap_lock || { echo "autopilot-state: could not lock $f" >&2; return 1; }; fi
   # the retired visits counter and parked list (T20261124-115593) are dropped from an old file on its next write
   if ( umask 077; jq "$@" "$f" | jq 'if type == "object" then del(.visits, .parked) else . end' > "$tmp" ) && mv "$tmp" "$f"; then :; else rm -f "$tmp"; rc=1; fi
-  _ap_unlock
+  if [ -z "${AP_LOCK_HELD:-}" ]; then _ap_unlock; fi
   return $rc
 }
 
@@ -1197,15 +1203,19 @@ _ap_lap_visited() {
   jq -r '((.lap | objects) // {}) | ((.visited | arrays) // [])[] | strings' "$(ap-state-file)" 2>/dev/null || true
 }
 
-# _ap_live_files <root>: the file names under <root>/dev/TODO as a JSON array, or null when there is no such directory.
-_ap_live_files() {
+# _ap_live_ids <root>: the ids of the task files under <root>/dev/TODO as a JSON array, or null when there are none to read
+# (no such directory, or no T*.md in it: a clone caught mid-checkout must never wipe the log).
+_ap_live_ids() {
+  local ids
   [ -d "$1/dev/TODO" ] || { printf null; return 0; }
-  find "$1/dev/TODO" -maxdepth 1 -type f -exec basename {} \; | jq -R . | jq -sc .
+  ids=$(find "$1/dev/TODO" -maxdepth 1 -type f -name 'T*.md' -exec basename {} \; \
+    | sed -nE 's/^(T[0-9]+(-[0-9]+)?)-.*$/\1/p' | jq -R . | jq -sc .)
+  if [ "$ids" = "[]" ]; then printf null; else printf '%s' "$ids"; fi
 }
 
 # jq prelude (needs $live): drop the visit_log entries of ids with no file in dev/TODO (not when $live is null).
 AP_JQ_VISIT_PRUNE='(if $live == null then . else
-    (.visit_log |= (((. | objects) // {}) | with_entries(select(.key as $k | any($live[]; startswith($k + "-")))))) end)'
+    (.visit_log |= (((. | objects) // {}) | with_entries(select(.key as $k | $live | index($k) != null)))) end)'
 
 # next-visit [repo-root] [--urgent]: see the usage header.
 ap-next-visit() {
@@ -1213,10 +1223,13 @@ ap-next-visit() {
   while [ $# -gt 0 ]; do
     case "$1" in
       --urgent) urgent=1; tiers="1 2"; shift ;;
+      -*) echo "next-visit [repo-root] [--urgent]" >&2; return 2 ;;
       *) root="$1"; shift ;;
     esac
   done
   [ -n "$root" ] || root=$(ap-work-root)
+  # an unreadable queue is an error, never an empty lap: lap-end must not close a lap it could not read
+  if [ ! -f "$root/dev/TODO/queue.md" ]; then echo "next-visit: no queue at $root/dev/TODO/queue.md" >&2; return 3; fi
   fl=$(_ap_inflight); vis=$(_ap_lap_visited | paste -sd, -)
   if [ -n "$fl" ] && [ -n "$vis" ]; then excl="$fl,$vis"; else excl="$fl$vis"; fi
   local -a args=(--ids)
@@ -1259,7 +1272,7 @@ ap-visit() {
   if ! { [ -f "$f" ] && jq -e 'type == "object"' "$f" >/dev/null 2>&1; }; then echo "visit: no state file" >&2; return 1; fi
   reason=$(printf '%s' "$reason" | tr '\n\t\r' '   ' | cut -c1-300)
   snap=$(printf '%s' "$snap" | tr -d '[:space:]')
-  root=$(ap-work-root); live=$(_ap_live_files "$root")
+  root=$(ap-work-root); live=$(_ap_live_ids "$root")
   tier=$(_ap_tier_of "$root" "$id") || true; [[ "$tier" =~ ^[1-4]$ ]] || tier=""
   _ap_update --arg id "$id" --arg v "$verdict" --arg r "$reason" --arg s "$snap" --arg now "$(ap-now)" --arg t "$tier" --argjson live "$live" '
     (.visit_log |= (((. | objects) // {}) | .[$id] = {at: $now, verdict: $v, reason: $r, snapshot: $s}))
@@ -1274,17 +1287,23 @@ ap-visit() {
 # lap-end: see the usage header.
 ap-lap-end() {
   [ $# -eq 0 ] || { echo "lap-end" >&2; return 2; }
-  local f next out live
+  local f next out live rc=0
   f=$(ap-state-file)
   if ! { [ -f "$f" ] && jq -e 'type == "object"' "$f" >/dev/null 2>&1; }; then echo "lap-end: no state file" >&2; return 1; fi
   if _ap_is_busy; then echo busy; return 1; fi
-  next=$(ap-next-visit) || next=""
+  next=$(ap-next-visit) || { echo "lap-end: the queue could not be read, the lap stays open" >&2; return 1; }
   if [ -n "$next" ]; then echo "open $next"; return 1; fi
+  live=$(_ap_live_ids "$(ap-work-root)")
+  # the busy re-check, the progress read and the write happen under one lock, so a cycle that started or a visit that
+  # landed since the checks above is never lost
+  _ap_lock || { echo "autopilot-state: could not lock $f" >&2; return 1; }
+  if _ap_is_busy; then _ap_unlock; echo busy; return 1; fi
   out=$(jq -r 'if (((.lap | objects) // {}).progress // false) == true then "continue" else "idle" end' "$f")
-  live=$(_ap_live_files "$(ap-work-root)")
-  _ap_update --arg now "$(ap-now)" --argjson live "$live" '
+  AP_LOCK_HELD=1 _ap_update --arg now "$(ap-now)" --argjson live "$live" '
     .lap = {n: ((((.lap | objects) // {}).n | numbers // 1) + 1), started_at: $now, visited: [], progress: false}
-    | '"$AP_JQ_VISIT_PRUNE" || return 1
+    | '"$AP_JQ_VISIT_PRUNE" || rc=1
+  _ap_unlock
+  [ "$rc" -eq 0 ] || return 1
   echo "$out"
 }
 
