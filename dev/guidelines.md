@@ -91,7 +91,7 @@ Workflow:
 3. **Gate**: `claude plugin validate .` must report ZERO warnings before the bump PR and again before tagging — "passed with warnings" is not a pass. CI has no `claude` CLI, so nothing else enforces this; run it locally and fix every warning (the repo's own `CLAUDE.md` lives at `.claude/CLAUDE.md` because a plugin-root `CLAUDE.md` is flagged)
 4. **Bump** `plugin.json`'s `version` field accordingly, in its own small PR (through the normal Branch and Merge Policy above)
 5. **Migrations**: a change that needs a one-time data or install step must ship a unit in `migrate/migrations/<version>-<slug>.sh` (contract: `migrate/SKILL.md`); the GitHub Release notes list the migrations due and the owner steps after updating, and the owner runs `/migrate` after updating the plugin
-6. **Deprecations**: before the bump PR and again before tagging, check `dev/DEPRECATIONS.md` per [`upgrades.md`](../upgrades.md) section 7 (rows due are removed or re-dated, `since: next` is filled in, every new deprecation has a row)
+6. **Deprecations**: before the bump PR and again before tagging, run `bash migrate/scripts/release-checklist.sh <version>` and fix what it lists until it exits 0 (due rows removed or re-dated, `since: next` filled in, unit numbers fit; its release-notes skeleton feeds step 5); by hand, every new deprecation has a row ([`upgrades.md`](../upgrades.md) section 7)
 7. **Tag**: run `claude plugin tag [--push]` from the repo root to cut (and push) the `ccxp-skills--v{version}` tag once the bump PR is merged
 
 ## Multi-repo
