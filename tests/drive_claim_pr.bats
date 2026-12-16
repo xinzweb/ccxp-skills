@@ -178,3 +178,25 @@ blocked() { # a task that waits on an open dependency
   run bash "$CP" "$ID" --work-to-push; [ "$status" -eq 2 ]
   [ "$(git rev-parse --abbrev-ref HEAD)" = "main" ]
 }
+
+@test "claim-pr --ready-check: --work-to-push never overrides a live claim of another session" {
+  printf -- '---\nstatus: In Progress\nclaimed_by: cc1-otherhost:deadbeef\n---\n\n# %s\n\nBody.\n' "$ID" > "dev/TODO/$ID-thing.md"
+  git add -A; git commit -qm c
+  head="$(git rev-parse HEAD)"
+  TASK_READY_NO_NET=1 run --separate-stderr bash "$CP" "$ID" --ready-check --work-to-push
+  [ "$status" -eq 5 ]
+  [[ "$output" == "not-ready: claimed by a live session"* ]]
+  [ "$(git rev-parse HEAD)" = "$head" ]
+  [ "$(git rev-parse --abbrev-ref HEAD)" = "main" ]
+  [ -z "$(git branch --list 't2000*')" ]
+}
+
+@test "claim-pr --ready-check: a readiness script that crashes without a verdict is exit 4, nothing written" {
+  blocked
+  printf '#!/usr/bin/env bash\nexit 1\n' > "$BATS_TEST_TMPDIR/crash.sh"
+  head="$(git rev-parse HEAD)"
+  TASK_READY_SH="$BATS_TEST_TMPDIR/crash.sh" run --separate-stderr bash "$CP" "$ID" --ready-check --work-to-push
+  [ "$status" -eq 4 ]
+  [ "$(git rev-parse HEAD)" = "$head" ]
+  [ "$(git rev-parse --abbrev-ref HEAD)" = "main" ]
+}
