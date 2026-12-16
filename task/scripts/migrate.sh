@@ -65,9 +65,19 @@ mt-collision-check() {
 mt-blocking-check() {
   local todo_dir="$1" task_id="$2" task_file="${3:-}" other blocks
   # A leftover `blocks:` line is no longer read anywhere: warn so the relation is not lost silently.
-  blocks=""; [ -f "$task_file" ] && blocks="$(mt-fm-get "$task_file" blocks)"
-  if [ -n "$blocks" ] && [ "$blocks" != "[]" ]; then
-    echo "warning: blocks: ($blocks) is no longer read; run todo-deps.sh migrate first or the relation is lost" >&2
+  blocks=""
+  if [ -f "$task_file" ]; then
+    # inline value (not empty, not []) or a block list under the key
+    blocks="$(awk '
+      NR==1 && $0=="---" { fm=1; next }
+      fm && $0=="---" { exit }
+      fm && /^blocks:/ { v=$0; sub(/^blocks:[ \t]*/, "", v); gsub(/[ \t]/, "", v); if (v != "" && v != "[]") hit=1; inb=1; next }
+      fm && inb && /^[ \t]*-/ { hit=1; next }
+      fm && inb { inb=0 }
+      END { if (hit) print "yes" }' "$task_file")"
+  fi
+  if [ -n "$blocks" ]; then
+    echo "warning: a blocks: line is no longer read; run todo-deps.sh migrate first or the relation is lost" >&2
   fi
 
   # Derived dependants (todo-dependants): every source task whose depends_on names the migrated id.

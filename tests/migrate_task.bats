@@ -104,6 +104,15 @@ EOF
   [[ "$output" == *"blocks:"*"no longer read"* ]]
 }
 
+@test "mt-blocking-check also warns about a block-list form of blocks:" {
+  src="$BATS_TEST_TMPDIR/src"; mkdir -p "$src/dev/TODO"
+  f="$src/dev/TODO/T20260101-000001-demo.md"
+  printf -- '---\nstatus: Open\nestimation: 1\nblocks:\n  - T20260101-000002\n---\n\n# T20260101-000001: x\n' > "$f"
+  run mt-blocking-check "$src/dev/TODO" T20260101-000001 "$f"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"no longer read"* ]]
+}
+
 @test "mt-blocking-check fails when another source task depends on it" {
   src="$BATS_TEST_TMPDIR/src"; mkdir -p "$src/dev/TODO"
   f="$src/dev/TODO/T20260101-000001-demo.md"; _mk_task_file "$f"

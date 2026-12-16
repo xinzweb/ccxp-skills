@@ -45,8 +45,10 @@ soup beyond the one optional preview flag.
    timestamp-random) — hard-fail loudly if it does.
 4. **Dependency check** (`mt-blocking-check`): hard-fail if another
    source-repo task's `depends_on:` names this task — per
-   `lifecycle.md`'s "Blocking: Bidirectional Links" cascade invariant. A human resolves the relationship first; this skill doesn't
-   guess.
+   `lifecycle.md`'s "Blocking: Bidirectional Links" cascade invariant. A
+   human resolves the relationship first; this skill doesn't guess. A
+   leftover `blocks:` line on the task only warns (nothing reads it any
+   more): run `todo-deps.sh migrate` first.
 5. **Claimed-task guard**: hard-fail if `claimed_by:` is non-empty — release
    the claim before migrating, don't silently carry or drop it.
 6. **Land the destination first** (add before remove — a task existing in

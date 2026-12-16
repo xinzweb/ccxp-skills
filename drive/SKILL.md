@@ -78,7 +78,7 @@ If no task ID given (auto-pick):
 If task ID given:
 
 1. Read the task file
-2. Verify it's not Blocked or Done
+2. Verify it's not Done
 3. Run the **Readiness step** (below), then flip the task file's Status to the appropriate next state (Open → Design, Design → In Progress, etc.) in-place
 
 **Readiness step (read-only; before any status write, claim branch or claim PR — T20261215-145872).** A task that cannot move is never claimed. Run `bash <skills-root>/drive/scripts/ready-gate.sh <id> [--auto-selected]` from a fresh `main`: for a resume, inside the `$WORK` that already exists (so this clone's own earlier claim reads as mine), otherwise in the ambient clone before `acquire` creates a worktree and branch (it wraps `task-ready.sh` and writes nothing), then read the design and the guardrail cases (a) to (h) of the dispatch prompt in the task file, also read-only:
