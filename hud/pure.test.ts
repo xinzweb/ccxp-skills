@@ -931,7 +931,10 @@ const workHelper = (running: number, over: object = {}) => ({
 })
 const workRow = (running: number, cols: number, over: object = {}) => {
   const rows = detailRows(withHelper(workHelper(running, over)) as any, NOCI, cols, DETAIL_NOW)
-  return rows.filter(r => r[0]!.text.startsWith('WORK') || (r[0]!.text.trim() === '' && false)).map(r => r.map(s => s.text).join(''))
+  const at = rows.findIndex(r => r[0]!.text.startsWith('WORK'))
+  const out = [rows[at]!]
+  for (let i = at + 1; i < rows.length && rows[i]![0]!.text.trim() === '' && !/^─/.test(rows[i]![0]!.text); i++) out.push(rows[i]!) // the wrapped lines under the label
+  return out.map(r => r.map(s => s.text).join(''))
 }
 
 test('WORK row: the owner target at full width, every group in its colour', async () => {
@@ -997,9 +1000,10 @@ test('WORK row: no line is ever wider than the terminal, at any width, with or w
 
 test('WORK row: the parking glyph takes two columns like the other WORK emoji, in the width and the wrap', async () => {
   for (const g of ['🔨', '🙋', '📂', '✅', '🅿️']) expect(displayWidth(g), g).toBe(2)
-  // a word made of the parking glyph wraps by its two columns: avail 10 holds one `🅿️ 2` pair per line only when the width counts 2
-  const lines = workRow(0, 21, { parked: Array.from({ length: 5 }, (_, i) => ({ id: `k${i}` })), threads: { waiting: 1, open: 1, parked: 1 }, stats: undefined })
-  for (const l of lines) expect(displayWidth(l)).toBeLessThanOrEqual(21)
+  // at 22 columns the groups wrap word by word; a one-column count for 🅿️ would let a wrapped line run past the width
+  const lines = workRow(0, 22, { parked: Array.from({ length: 5 }, (_, i) => ({ id: `k${i}` })), threads: { waiting: 1, open: 1, parked: 1 }, stats: undefined })
+  expect(lines.length).toBeGreaterThan(1)
+  for (const l of lines) expect(displayWidth(l)).toBeLessThanOrEqual(22 - 2)
 })
 
 test('details: the jobs 24h arrow is green above, red below, and absent for equal', async () => {
