@@ -3,6 +3,7 @@ status: Done
 estimation: 2
 target-repo: Synx-Data-Labs/synxdb-build-pipeline
 source: follow-up of T20261125-264487 (retire blocks); cross-repo, drive after the plugin release carrying it
+scheduled: 2026-12-14
 related: T20261125-288322
 description: Migrate synxdb-build-pipeline task files from blocks to depends_on with todo-deps.sh migrate, after the installed plugin carries the derived-dependants readers
 ---
