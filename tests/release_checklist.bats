@@ -315,6 +315,7 @@ shipped() {
   [[ "$output" == *"- alias:"*"remove in next MAJOR"* ]]
   commit_all "eight" 8.0.0
   run bash "$RC" --report --root "$FX"
+  [ "$status" -eq 0 ]
   over="${output#*## Overdue}"; over="${over%%## Waiting*}"
   [[ "$over" == *"- alias:"* ]]
   [[ "$output" == *"## Waiting for a MAJOR"$'\n'"- none"* ]]
@@ -365,6 +366,16 @@ shipped() {
   [[ "$output" == *"does not have 8 cells"* ]]
 }
 
+@test "--report: a registry whose header is wrong is a problem, not a clean none" {
+  shipped
+  printf '# Deprecations\n\n| name | what |\n|---|---|\n| a | b |\n' > "$FX/dev/DEPRECATIONS.md"
+  commit_all "bad header"
+  run bash "$RC" --report --root "$FX"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"## Registry problems"* ]]
+  [[ "$output" == *"registry header is not"* ]]
+}
+
 @test "--report: usage errors exit 2, and it changes nothing" {
   shipped
   commit_all "x"
@@ -382,9 +393,10 @@ shipped() {
   [ "$before" = "$(git -C "$FX" tag --list; git -C "$FX" rev-parse HEAD; git -C "$FX" status --porcelain)" ]
 }
 
-@test "--report: the real repo's rows are Waiting, none Overdue, no problems" {
+@test "--report: the real repo's registry reads without problems and lists its rows" {
   run bash "$RC" --report --root "$REPO_ROOT"
   [ "$status" -eq 0 ]
   [[ "$output" != *"Registry problems"* ]]
+  [[ "$output" == *"## Overdue"* ]]
   [[ "$output" == *"## Waiting for a MAJOR"* ]]
 }
