@@ -741,7 +741,17 @@ type Item = { field: string; variants: Variants; at: number }
 const joinText = (segs: Seg[]) => segs.map(s => s.text).join('')
 /** Columns a text takes: its length when it is plain ASCII (the hot path: fitRow asks hundreds of times), the display width (wide emoji such as `⏳` take two) otherwise. */
 const ASCII_ONLY = /^[\x20-\x7e]*$/
-const textWidth = (text: string) => (ASCII_ONLY.test(text) ? text.length : displayWidth(text))
+const WIDTHS = new Map<string, number>() // fitRow asks for the same few strings over and over; displayWidth walks every code point
+const textWidth = (text: string) => {
+  if (ASCII_ONLY.test(text)) return text.length
+  let n = WIDTHS.get(text)
+  if (n === undefined) {
+    if (WIDTHS.size > 2000) WIDTHS.clear()
+    n = displayWidth(text)
+    WIDTHS.set(text, n)
+  }
+  return n
+}
 /** Columns of one character (a wide emoji is 2, a joiner or selector 0). */
 const colsOf = (ch: string) => charWidth(ch.codePointAt(0)!)
 /** The text without its last `cols` columns (a wide character that straddles the cut goes whole). */

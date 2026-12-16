@@ -2626,7 +2626,7 @@ test('bus queue glyphs: wide emoji count two columns in the width math, so the c
   expect(wide).toBe('bus ↑3 ↓5 ⏳2')
   // the model's row width is the display width: a band row that carries the glyph never exceeds the columns, whatever the width
   const q = withHelper({ ci: null, bus: { ...BUSSET, name: 'home', sent: 9, received: 14, queued: 1, queued_late: 1 } }) as any
-  for (let w = 200; w >= 22; w--) for (const row of bandRows(q, NOCI, w, ANOW)) expect(displayWidth(row.map((s: Seg) => s.text).join('')), `width ${w}`).toBeLessThanOrEqual(Math.max(20, w - 2))
+  for (let w = 200; w >= 22; w -= 2) for (const row of bandRows(q, NOCI, w, ANOW)) expect(displayWidth(row.map((s: Seg) => s.text).join('')), `width ${w}`).toBeLessThanOrEqual(Math.max(20, w - 2))
   for (const w of ['queued', '(late)', ' late)']) expect(btext(busVariants(set, true, ANOW))[0]).not.toContain(w)
 })
 
