@@ -6,7 +6,6 @@ Reordered by `/stage` (append to the end if missing) and `/top` (move to the
 front). It's a plain list — hand-editing the order is a fully valid way to
 reprioritize.
 
-- [T20261215-376146](T20261215-376146-hud-usage-cell-test-fails-near-utc-midnight.md): HUD usage-cell test fails every day from 22:48 to 24:00 in the runner's time zone
 - [T20261215-116210](T20261215-116210-migrate-status-checklist-and-nudge.md): /migrate status prints the owner checklist; nudge says upgrade steps due
 - [T20261215-215382](T20261215-215382-release-checklist-script.md): release-checklist.sh: due deprecations, units since the last tag, release notes block
 - [T20261215-201828](T20261215-201828-ccxp-gh-install-unit.md): Retrofit a declinable install unit for ccxp-gh (7.17.0)
