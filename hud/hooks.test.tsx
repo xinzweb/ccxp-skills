@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { USER_TEXT_COLOR } from './config'
 import { FILL_BG, FILL_COLORS } from './fill'
-import { formatResetClock } from './model'
+import { formatResetShort } from './model'
 
 const HELPER = JSON.stringify({
   repo: 'proj',
@@ -320,7 +320,7 @@ test('a partial session.measure updates context and keeps the other units', asyn
   await band.unmount()
 })
 
-test('rate limits (5h and 7d) reach the cache file and the band shows a DAY and a WEEK line; both are handed to hud-rate-cache.sh; none means no write', async ($: any, on: any) => {
+test('rate limits (5h and 7d) reach the cache file and the band shows DAY and WEEK on one row; both are handed to hud-rate-cache.sh; none means no write', async ($: any, on: any) => {
   const w = fresh()
   w.cfg = '{"fields": ["rate"]}'
   w.helper = { exitCode: 0, stdout: HELPER_AP }
@@ -330,8 +330,8 @@ test('rate limits (5h and 7d) reach the cache file and the band shows a DAY and 
   w.usage = { startedAt: 0, context: { window: 200000, percent: 36 }, rateLimits: [{ kind: 'five_hour', percentUsed: 80, resetsAt: reset5 }, { kind: 'seven_day', percentUsed: 34, resetsAt: reset7 }] }
   await $.session.start(START)
   const band = await $.ui.mount(BAND(200))
-  // one line per window: label, bar and percent left, reset time; no marker
-  for (const t of [/^DAY  $/, /^WEEK $/, /20%/, /66%/, /reset (\d{4}-\d\d-\d\d )?\d\d:\d\d/]) expect(await band.find({ type: 'Text', text: t })).toBeDefined()
+  // one row for both windows: label, bar and percent left, reset time; no marker
+  for (const t of [/^DAY $/, /^WEEK $/, /20%/, /66%/, /↻(\d\d-\d\d )?\d\d:\d\d/, /^ \|\| $/]) expect(await band.find({ type: 'Text', text: t })).toBeDefined()
   expect(await band.find({ type: 'Text', text: /7d|5h|▲/ })).toBeUndefined()
   await band.unmount()
   const i = w.runs.findIndex(r => r.some(a => a.endsWith('hud-rate-cache.sh')))
@@ -343,11 +343,14 @@ test('rate limits (5h and 7d) reach the cache file and the band shows a DAY and 
 /**
  * The engine renders with the real clock (`Date.now()` in model.ts runs in the hooks module, so a test cannot fake it), and the
  * 5-hour fixture below resets 72 minutes from now. From 22:48 local that is past midnight: the reset clock gains an ISO date
- * (`2026-12-16 00:02 CST`, 11 more columns) and every width that walks the forms moves with it. `resetExtra` is those extra
- * columns for a reset epoch (0 on a same-day clock), so a width asserted below is its same-day width plus this, whatever the
+ * (`↻12-16 00:02 CST`, 6 more columns) and every width that walks the forms moves with it. `form1Width` is the width of the
+ * `bar pct% ↻when zone` form of one window for a reset epoch, so a width asserted below follows the clock, whatever the
  * time of day. The same walk at fixed clocks (22:50, 23:30, 00:10, 12:00) is pinned in pure.test.ts.
  */
-const resetExtra = (resetsAt: number) => formatResetClock(resetsAt, Date.now())!.length - formatResetClock(resetsAt, resetsAt * 1000)!.length
+const form1Width = (resetsAt: number) => {
+  const at = formatResetShort(resetsAt, Date.now())!
+  return 4 + 10 + 1 + 3 + 2 + at.when.length + (at.zone ? 1 + at.zone.length : 0) // `DAY ` bar ` ` `20%` ` ↻when` ` zone`
+}
 
 const USAGE_80 = () => {
   const reset5 = Math.floor(Date.now() / 1000) + 4320 // 80% used, 13680 s into the window: projects 117%, red
@@ -416,15 +419,15 @@ test('usage cell: wide band shows strip, bar and percent; narrower widths walk t
   const wide = await $.ui.mount(BAND(200))
   expect(await wide.find({ type: 'Text', text: /^[▁▂▃▄▅▆▇█·]{5}$/ })).toBeDefined()
   expect(await wide.find({ type: 'Text', text: /┃/ })).toBeDefined()
-  expect((await wide.find({ type: 'Text', text: / 20%/ })).props.color).toBe('error')
+  expect((await wide.find({ type: 'Text', text: /^20%$/ })).props.color).toBe('error')
   await wide.unmount()
-  const mid = await $.ui.mount(BAND(45 + resetExtra(reset5))) // no room for the strip: bar, percent, reset
+  const mid = await $.ui.mount(BAND(form1Width(reset5) + 2)) // no room for the strip (the band keeps 2 columns): bar, percent, reset
   expect(await mid.find({ type: 'Text', text: /^[▁▂▃▄▅▆▇█·]{5}$/ })).toBeUndefined()
   expect(await mid.find({ type: 'Text', text: /┃/ })).toBeDefined()
   await mid.unmount()
-  const narrow = await $.ui.mount(BAND(24)) // percent alone
+  const narrow = await $.ui.mount(BAND(22)) // the narrowest band (20 columns): no bar, the percent stays
   expect(await narrow.find({ type: 'Text', text: /┃/ })).toBeUndefined()
-  expect((await narrow.find({ type: 'Text', text: /^ 20%$/ })).props.color).toBe('error')
+  expect((await narrow.find({ type: 'Text', text: /^20%$/ })).props.color).toBe('error')
   await narrow.unmount()
 })
 
@@ -437,13 +440,13 @@ test('usage cell: a reset on another day carries its date, so the same width tha
   w.usage = { startedAt: 0, context: { window: 200000, percent: 36 }, rateLimits: [{ kind: 'five_hour', percentUsed: 80, resetsAt: reset5 }] }
   world($, on, w)
   await $.session.start(START)
-  expect(resetExtra(reset5)).toBe(11) // `2026-12-16 `
-  const fits = await $.ui.mount(BAND(45 + 11))
-  expect(await fits.find({ type: 'Text', text: /reset \d{4}-\d\d-\d\d \d\d:\d\d/ })).toBeDefined()
+  expect(formatResetShort(reset5, Date.now())!.when).toMatch(/^\d\d-\d\d \d\d:\d\d$/) // `12-16 `
+  const fits = await $.ui.mount(BAND(form1Width(reset5) + 2))
+  expect(await fits.find({ type: 'Text', text: /↻\d\d-\d\d \d\d:\d\d/ })).toBeDefined()
   expect(await fits.find({ type: 'Text', text: /┃/ })).toBeDefined()
   expect(await fits.find({ type: 'Text', text: /^[▁▂▃▄▅▆▇█·]{5}$/ })).toBeUndefined()
   await fits.unmount()
-  const tight = await $.ui.mount(BAND(45))
+  const tight = await $.ui.mount(BAND(form1Width(reset5) + 1)) // one column short: the bar goes
   expect(await tight.find({ type: 'Text', text: /┃/ })).toBeUndefined()
   await tight.unmount()
 })

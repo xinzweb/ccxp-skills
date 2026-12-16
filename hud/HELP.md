@@ -118,32 +118,29 @@ In `/hud details` the RELEASE row shows the plugin's GitHub address first (click
 
 ## rate
 
-Opt-in: how your Claude subscription's two usage windows are going, one line each under the band: `DAY` = the 5-hour window, `WEEK` = the 7-day one. Switch: `rate` in `fields` (not on by default).
+Opt-in: how your Claude subscription's two usage windows are going, on one row under the band: `DAY` = the 5-hour window, `WEEK` = the 7-day one, joined by `||`. Switch: `rate` in `fields` (not on by default).
 
 Both at 0%, 30% and 100% used (the `%` shown is what is LEFT):
 
 ```
-DAY  ▁▁▁▁·   │ ███┃██████ 100% │ reset 22:59 CST
-WEEK ▁▁▁▁··· │ ████┃█████ 100% │ reset 2026-12-18 13:55 CST
+DAY ▁▁▁▁· ███┃██████ 100% ↻22:59 || WEEK ▁▁▁▁··· ████┃█████ 100% ↻12-18 13:55 CST
 ```
 
 ```
-DAY  ▁▂▃··   │ █████┃█░░░  70% │ reset 22:59 CST
-WEEK ▁▂▃▃··· │ ████┃██░░░  70% │ reset 2026-12-18 13:55 CST
+DAY ▁▂▃·· █████┃█░░░ 70% ↻22:59 || WEEK ▁▂▃▃··· ████┃██░░░ 70% ↻12-18 13:55 CST
 ```
 
 ```
-DAY  ▁▄▇█·   │ ░░░┃░░░░░░   0% │ reset 22:59 CST
-WEEK ▁▄▇█··· │ ░░░░┃░░░░░   0% │ reset 2026-12-18 13:55 CST
+DAY ▁▄▇█· ░░░┃░░░░░░ 0% ↻22:59 || WEEK ▁▄▇█··· ░░░░┃░░░░░ 0% ↻12-18 13:55 CST
 ```
 
 - Strip (left): how much you had USED over the window (`▁` low to `█` full), left edge = last refill, right edge = next refill. `DAY` is 5 cells of 1 hour, `WEEK` 7 cells of 1 day; `·` = the future, or no sample yet. History starts when logging starts, so right after an upgrade it is mostly `·`; the week fills over the following days.
 - Bar (middle): how much is LEFT (full = 100%), with a `┃` tick where you would be if you used it evenly over the window. Fill shorter than the tick = faster than even.
-- Right: when it resets (`WEEK` always with the date, `DAY` only when not today).
+- Right: `↻` is "resets at" (`WEEK` always with the date as `MM-DD`, `DAY` only when not today); the timezone is named once, at the end of the row.
 - Colour, one rule for the bar, the percent and `runs out in`: red = you would hit 100% before the reset (or nothing is left), amber = you would end above 80% of the limit, green = fine. With `NO_COLOR` the fill reads `▓` red, `▒` amber, `█` green.
-- `/hud details` shows the same two lines, with `runs out in 28m` after a red one.
-- A window with no reset time is the short text `58% left`. A limit Claude does not report (API-key use, older versions) has no line.
-- When the terminal is narrow both lines shrink together (strip, then bar, then one glyph, then just the percent), keeping their labels and columns. The HUD also saves the latest numbers and the usage history to small files in the HUD cache folder (`rate-limits.json`, `rate-history.jsonl`, `rate-history-week.jsonl`).
+- `/hud details` is unchanged: one row per window, with the word `reset` and `runs out in 28m` after a red one.
+- A window with no reset time is the short text `58% left`. A limit Claude does not report (API-key use, older versions) is left out of the row; with only one window there is no `||`.
+- When the terminal is narrow the row shrinks (strips, then bars, then one glyph, then just the percents) and stays one row, keeping the labels. It needs about 81 columns in full. The HUD also saves the latest numbers and the usage history to small files in the HUD cache folder (`rate-limits.json`, `rate-history.jsonl`, `rate-history-week.jsonl`).
 
 ## colors | colours, markers
 
