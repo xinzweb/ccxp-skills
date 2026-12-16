@@ -63,7 +63,12 @@ mt-collision-check() {
 # to migrate, else exit 1 with a reason. Per lifecycle.md's "Blocking:
 # Bidirectional Links": no other source task's depends_on may name the migrated task.
 mt-blocking-check() {
-  local todo_dir="$1" task_id="$2" other
+  local todo_dir="$1" task_id="$2" task_file="${3:-}" other blocks
+  # A leftover `blocks:` line is no longer read anywhere: warn so the relation is not lost silently.
+  blocks=""; [ -f "$task_file" ] && blocks="$(mt-fm-get "$task_file" blocks)"
+  if [ -n "$blocks" ] && [ "$blocks" != "[]" ]; then
+    echo "warning: blocks: ($blocks) is no longer read; run todo-deps.sh migrate first or the relation is lost" >&2
+  fi
 
   # Derived dependants (todo-dependants): every source task whose depends_on names the migrated id.
   other="$(todo-dependants "$task_id" "$todo_dir" | head -n1)"

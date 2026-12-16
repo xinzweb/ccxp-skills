@@ -775,8 +775,9 @@ def sync_fields(item_id, file_path, fields):
         if opt and update_single_select(item_id, sf["id"], opt):
             updates += 1
 
-    # Blocked by — blocker task IDs from the frontmatter `blocked-by` field. Always written (cleared to "" when none) so an
-    # unblocked task never keeps a stale blocker on the board.
+    # Blocked by — blocker task IDs from the frontmatter `blocked-by` field.
+    # Always written (cleared to "" when none) so an unblocked task never
+    # keeps a stale blocker on the board.
     bbf = fields.get("Blocked by")
     if bbf:
         if update_text(item_id, bbf["id"], extract_blockers(meta)):

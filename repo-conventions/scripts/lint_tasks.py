@@ -122,7 +122,7 @@ def check_status(ctx):
         return []
     head = status_head(ctx.keys["status"])
     if head == "blocked":
-        return [f"status '{ctx.keys['status']}': `Blocked by` was removed in 8.0.0: keep the "
+        return [f"status '{ctx.keys['status']}': the `Blocked` / `Blocked by` status was removed in 8.0.0: keep the "
                 f"real status and record the wait in depends_on: (T<id>, person:<alias> or ext:<text>)"]
     if head not in STATUS_TOKENS:
         return [f"status '{ctx.keys['status']}': leading token "

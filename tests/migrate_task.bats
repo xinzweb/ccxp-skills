@@ -95,12 +95,13 @@ EOF
   [ "$status" -eq 0 ]
 }
 
-@test "mt-blocking-check no longer reads a legacy blocks: line of the migrated task" {
+@test "mt-blocking-check only warns about a legacy blocks: line of the migrated task" {
   src="$BATS_TEST_TMPDIR/src"; mkdir -p "$src/dev/TODO"
   f="$src/dev/TODO/T20260101-000001-demo.md"
   _mk_task_file "$f" "blocks: [T20260101-000002]"
   run mt-blocking-check "$src/dev/TODO" T20260101-000001 "$f"
   [ "$status" -eq 0 ]
+  [[ "$output" == *"blocks:"*"no longer read"* ]]
 }
 
 @test "mt-blocking-check fails when another source task depends on it" {
