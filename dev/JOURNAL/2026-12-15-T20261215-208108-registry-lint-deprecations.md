@@ -1,14 +1,14 @@
 ---
-status: In Progress
+status: Done
 scheduled: 2026-12-14
 estimation: 2
 source: design T20261215-206625 (PR 533), sub-task of the generic upgrade, migration and deprecation process
 related: T20261215-206625
 type: feature
 description: lint_deprecations.py checks the registry in CI; the Blocked by and needs: reader warnings gain the removal sentence
-claimed_by: cc1-9f320372:f4af0b02fba1849b
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 ---
 
 # T20261215-208108: Registry lint for dev/DEPRECATIONS.md, plus removal wording in reader warnings
@@ -35,16 +35,30 @@ claimed_session: 6dc8b215
 
 ## Test plan
 
-- [ ] `test_lint_deprecations.py`: a good table passes; each check above has a failing fixture; `next` passes; a missing removal task fails; a parked removal task passes.
-- [ ] `lint_deprecations.py --all .` passes on the real registry; `test_lint_tasks.py` still passes with the new warning text.
+- [x] `test_lint_deprecations.py`: a good table passes; each check above has a failing fixture; `next` passes; a missing removal task fails; a parked removal task passes.
+- [x] `lint_deprecations.py --all .` passes on the real registry; `test_lint_tasks.py` still passes with the new warning text.
 
 ## Done criteria
 
-- [ ] `lint_deprecations.py` exists with the checks listed, proven by `test_lint_deprecations.py`.
-- [ ] CI runs it: step in `.github/workflows/repo-checks.yml` and the test file in `.github/workflows/tests.yml`.
-- [ ] Both reader warnings carry the removal sentence, proven by `test_lint_tasks.py`.
-- [ ] `upgrades.md` section 10 names the lint (updated in the same PR).
+- [x] `lint_deprecations.py` exists with the checks listed, proven by `test_lint_deprecations.py`.
+- [x] CI runs it: step in `.github/workflows/repo-checks.yml` and the test file in `.github/workflows/tests.yml`.
+- [x] Both reader warnings carry the removal sentence, proven by `test_lint_tasks.py`.
+- [x] `upgrades.md` section 10 names the lint (updated in the same PR).
 
 ## Related
 
 - T20261215-206625: the design (merged in PR 533) and `upgrades.md`.
+
+## Closed (2026-12-15)
+
+- Shipped in **PR #537** (lint, 31 unit tests, CI job `deprecations-registry`, test step, removal sentence in both reader warnings); claim PR #536.
+- Met: all Done criteria above (31 tests in `test_lint_deprecations.py`, 92 in `test_lint_tasks.py`, `lint_deprecations.py --all .` on the real registry, CI green including `bats`, `hud-ts` and `skill-quality`).
+- Known gaps, from the independent review (non-blocking, not filed): the registry separator row is not validated (a missing one silently drops the first data row); a blank line in the middle of the table ends it silently; a pipe in a cell fails loudly as a 9-cell row.
+- Follow-ups: none new; B (T20261215-215382) is next in the chain.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): yes, red then green for the lint and for the reader warning sentence
+- Verification (`ccxp-skills:verification-before-completion`): yes, mutation check on the real registry, ratchets, independent review
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): yes, one clean bill, three non-blocking gaps recorded
