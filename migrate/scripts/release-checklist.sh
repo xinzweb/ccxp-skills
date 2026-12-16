@@ -4,14 +4,16 @@
 #   release-checklist.sh <version> [--root <dir>] [--last-tag <tag>]
 #
 # <version> is the release being cut (X.Y.Z, a leading v is allowed). Reads dev/DEPRECATIONS.md, `git tag` and
-# `git diff <last tag> -- migrate/migrations` of --root (default: the repo this script lives in); prints:
+# `git diff <last tag> -- migrate/migrations` (working tree, untracked units included) of --root, which must be the top level
+# of a git checkout (default: the repo this script lives in, so run it from the repo checkout, not the installed plugin); prints:
 #   Due           rows whose removal falls at or below <version> and whose window is met: remove them or re-date them
 #   Too early     rows due at <version> with no release between `since` and <version>: re-date or drop the removal
 #   Leftover next rows still saying `since: next`: the bump PR fills in the version
 #   Units added   migration units new since the last tag, each with its number checked (above the last tag, at most <version>)
 #   Release notes skeleton: Deprecated, Removed, Migrations due, Owner steps after updating
 # Exit 0 when nothing needs action, 1 when any Due, Too early, Leftover next or wrong unit number is listed (or the registry
-# is malformed), 2 on a usage error. Read-only: it never tags, bumps a version, edits a file or pushes. Bash 3.2 safe, sourceable.
+# is malformed), 2 on a usage or git error. Read-only: it never tags, bumps a version, edits a file or pushes (it runs
+# `bash <unit> title` for each added unit, as migrate.sh does, so --root is a checkout you trust). Bash 3.2 safe, sourceable.
 set -euo pipefail
 
 _RC_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -72,7 +74,9 @@ function rc_check() {
   local vnum; vnum="$(rc_vnum "$version")"
   [[ -n "$vnum" ]] || { rc_usage; return 2; }
   [[ -d "$root" ]] || { printf 'release-checklist: no such directory: %s\n' "$root" >&2; return 2; }
-  root="$(cd "$root" && pwd)"
+  root="$(cd "$root" && pwd -P)"
+  local top; top="$(git -C "$root" rev-parse --show-toplevel 2>/dev/null)" || top=""
+  [[ -n "$top" && "$top" = "$root" ]] || { printf 'release-checklist: --root must be the top level of a git checkout: %s\n' "$root" >&2; return 2; }
 
   local is_major=0 minor patch
   IFS=. read -r _ minor patch <<<"$version"
@@ -83,6 +87,7 @@ function rc_check() {
   tags="$(rc_tags "$root")"
   if [[ -n "$last_tag_arg" ]]; then
     last_tag="$last_tag_arg"
+    git -C "$root" rev-parse --verify --quiet "$last_tag^{commit}" >/dev/null || { printf 'release-checklist: --last-tag is not a commit or tag here: %s\n' "$last_tag" >&2; return 2; }
     if [[ "$last_tag" =~ v?([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then last_ver="${BASH_REMATCH[1]}"; last_num="$(rc_vnum "$last_ver")"; fi
   elif [[ -n "$tags" ]]; then
     while IFS=$'\t' read -r n v t; do
@@ -113,10 +118,14 @@ function rc_check() {
           else
             rnum="$(rc_vnum "$remove_in")"
             if [[ -z "$rnum" ]]; then bad_registry="$bad_registry- row $id: remove in '$remove_in' is neither \`next MAJOR\` nor a version"$'\n'
-            elif [[ "$rnum" -le "$vnum" ]]; then is_due=1; fi
+            else
+              [[ "$remove_in" =~ ^[0-9]+\.0\.0$ ]] || bad_registry="$bad_registry- row $id: remove in '$remove_in' must be an X.0.0 version (a MAJOR)"$'\n'
+              [[ "$rnum" -le "$vnum" ]] && is_due=1
+            fi
           fi
           if [[ "$is_due" = 1 ]]; then
             has_between=0; snum="$(rc_vnum "$since")"
+            [[ "$since" = next || -n "$snum" ]] || bad_registry="$bad_registry- row $id: since '$since' is neither \`next\` nor a version"$'\n'
             if [[ -n "$snum" ]]; then
               while IFS=$'\t' read -r n v t; do
                 [[ -n "$n" && "$n" -gt "$snum" && "$n" -lt "$vnum" ]] && has_between=1
@@ -135,7 +144,9 @@ function rc_check() {
   # units added since the last tag
   local units="" unit_findings="" files f base rel title mark
   if [[ -n "$last_tag" ]]; then
-    files="$(git -C "$root" diff --name-only --no-renames --diff-filter=A "$last_tag" -- migrate/migrations 2>/dev/null || true)"
+    files="$(git -C "$root" diff --name-only --no-renames --diff-filter=A "$last_tag" -- migrate/migrations)" \
+      || { printf 'release-checklist: git diff against %s failed\n' "$last_tag" >&2; return 2; }
+    files="$files"$'\n'"$(git -C "$root" ls-files --others --exclude-standard -- migrate/migrations)"   # not yet added to git still counts
   else
     files="$(cd "$root" && ls migrate/migrations/*.sh 2>/dev/null || true)"
   fi
