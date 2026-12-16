@@ -62,7 +62,7 @@ export function bandTree(
   noColor = false,
 ) {
   const { Box, Text } = ui
-  const detailAll = expanded ? detailRows(snap, cfg, columns) : []
+  const detailAll = expanded ? detailRows(snap, cfg, columns, Date.now(), noColor) : []
   const cap = Math.max(1, maxRows)
   // Rows past the engine's height cap are not dropped silently: the last visible row says how many are hidden.
   const detail: Seg[][] = detailAll.length <= cap ? detailAll : [...detailAll.slice(0, Math.max(0, cap - 1)), [{ text: `… ${detailAll.length - Math.max(0, cap - 1)} more rows hidden (not enough height)`, dim: true }]]

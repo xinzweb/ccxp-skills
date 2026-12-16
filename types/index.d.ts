@@ -154,9 +154,9 @@ export type Queue = {
   apclaimed?: number
   /** Queued tasks with an external `depends_on:` entry (a human-only condition, never counted as waiting on deps); shown only when above 0. Absent in an older helper answer = 0. */
   needs?: number
-  /** Set when the queue was read from origin/<branch> (queue.source `default-branch`): the cell then reads `queue@<branch>`. */
+  /** Set when the queue was read from origin/<branch> (queue.source `default-branch`): the details cell then reads `📋 44 @<branch> = ...` (the band names it unless it is `main` or `master`). */
   branch?: string
-  /** `default-branch` was asked for but origin/<default> was unavailable, so the working tree was read; the cell reads `queue@wt`. */
+  /** `default-branch` was asked for but origin/<default> was unavailable, so the working tree was read; the cell reads `@wt` (`📋44@wt ...`). */
   fallback?: boolean
 }
 

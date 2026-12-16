@@ -1062,9 +1062,9 @@ function dopDetailSegs(h: HelperData | null): Seg[] | null {
 }
 
 /**
- * The autopilot's progress cell, most to least detail:
- * `last 24h: 8 merged ▲ / 26 loops · average 5.2/day`, `24h: 8 merged ▲/26 loops · average 5.2/day`,
- * `24h: ✓8▲/26L average 5.2/d`, then (narrowest only) `24h ✓8▲/26L avg 5.2/d`, `24h ✓8▲`.
+ * The autopilot's progress cell, most to least detail (the same glyphs as the WORK row's finished group):
+ * `✅ 8/24h ▲ 🔁26 AVG = 5.2/day`, `✅8▲/🔁26 AVG 5.2/d`, then (narrowest only) `✅8▲`.
+ * `✅` = merged in the rolling last 24 h, `🔁` = loops (cycles) in it, `AVG` = merged per day over the autopilot's lifetime.
  * The arrow sits right after the 24h merged count and compares it with the lifetime average per 24 h:
  * green `▲` above, red `▼` below, NO arrow when equal (both compared at the displayed one decimal, which
  * the helper's `trend` already is), none for an estimate (`~`) and none when the helper reports no trend. The colour is a theme
@@ -1074,25 +1074,24 @@ function dopDetailSegs(h: HelperData | null): Seg[] | null {
  * no arrow. No mark = exact. The cell always shows the 24h number: with no history it is an exact 0 (no cycle
  * in the window) or the `~` estimate.
  */
-function apStatsVariants(ap: Autopilot): Variants | null {
+export function apStatsVariants(ap: Autopilot): Variants | null {
   const st = ap.stats
   if (!st) return null
   const avg = st.avg_merged_24h.toFixed(1)
   const n = `${st.approx ? '~' : ''}${st.merged_24h}`
   const glyph = st.approx ? '' : st.trend === 'up' ? '▲' : st.trend === 'down' ? '▼' : ''
+  const color = st.trend === 'up' ? ('success' as const) : ('error' as const)
   const mk = (head: string, gap: string, rest: string, tail: string): Seg[] => [
     { text: head },
-    ...(glyph ? [{ text: `${gap}${glyph}`, color: st.trend === 'up' ? ('success' as const) : ('error' as const) }] : []),
+    ...(glyph ? [{ text: `${gap}${glyph}`, color }] : []),
     ...(rest ? [{ text: rest }] : []),
     ...(tail ? [{ text: tail, dim: true }] : []),
   ]
   const c = st.cycles_24h
   return [
-    mk(`last 24h: ${n} merged`, ' ', ` / ${c} loops`, ` · average ${avg}/day`),
-    mk(`24h: ${n} merged`, ' ', `/${c} loops`, ` · average ${avg}/day`),
-    mk(`24h: ✓${n}`, '', `/${c}L`, ` average ${avg}/d`),
-    mk(`24h ✓${n}`, '', `/${c}L`, ` avg ${avg}/d`),
-    mk(`24h ✓${n}`, '', '', ''),
+    mk(`✅ ${n}/24h`, ' ', ` 🔁${c}`, ` AVG = ${avg}/day`),
+    mk(`✅${n}`, '', `/🔁${c}`, ` AVG ${avg}/d`),
+    mk(`✅${n}`, '', '', ''),
   ]
 }
 
@@ -1298,30 +1297,36 @@ function sessionDetailSegs(se: SessionInfo): Seg[] {
 }
 
 /**
- * Details (`full`): `queue 44 = 30 ready | 6 waiting on deps | 3 epics`, the labels always in full
- * (one form only: details never abbreviates, a too-wide line is cut with an ellipsis); `epics` reads
- * singular at a count of 1. The one-row band (`!full`) starts at `queue 44 = 30r 6w 3x` and shrinks to
- * `queue 30/44`. `claimed` (by another session) shows only above 0: `2c` in the band. `waiting on deps` (JSON key `blocked`) = waiting on an open task (`depends_on`). The autopilot's own claims are not here: the AUTOPILOT section shows them as `claimed`.
+ * Glyphs of the queue cell: `📋` total, `🟢` ready, `🔗` waiting on deps (JSON key `blocked` = waiting on an open task, `depends_on`),
+ * `📚` epics, `🔒` claimed by another session, `🙋` needs a human. All are Emoji_Presentation: two columns each.
+ */
+export const QUEUE_GLYPHS = { total: '📋', ready: '🟢', blocked: '🔗', epic: '📚', claimed: '🔒', needs: '🙋' } as const
+
+/**
+ * Details (`full`): `📋 44 @main = 🟢30 🔗6 📚3 🔒2 🙋1` (the branch the queue is read at; `@wt` = the working tree, origin unavailable).
+ * The one-row band (`!full`): `📋44 🟢30 🔗6 📚3`, shrinking to `📋30/44` (ready/total); it names the branch only when it is not
+ * `main` or `master`, and always `@wt` for the working-tree fallback. `🔒` (claimed by another session) and `🙋` (needs a human)
+ * show only above 0; the other counts stay and read dim at 0, ready is green above 0. The autopilot's own claims are not here: the
+ * AUTOPILOT section shows them as `claimed`.
  */
 export function queueVariants(q: Queue, full: boolean): Variants {
-  const parts: Array<[string, string, string, number]> = [
-    ['ready', 'ready', 'r', q.ready],
-    ['waiting on deps', 'waiting on deps', 'w', q.blocked],
-    ['epic', 'epics', 'x', q.epic],
+  const G = QUEUE_GLYPHS
+  const parts: Array<[string, number, boolean]> = [
+    [G.ready, q.ready, true],
+    [G.blocked, q.blocked, false],
+    [G.epic, q.epic, false],
   ]
-  if (q.claimed > 0) parts.push(['claimed', 'claimed', 'c', q.claimed])
-  if ((q.needs ?? 0) > 0) parts.push(['needs a human', 'need a human', 'h', q.needs ?? 0])
-  if (full) {
-    const long: Seg[] = [{ text: `queue${q.branch ? ` (${q.branch})` : q.fallback ? ' (working tree, origin unavailable)' : ''} ${q.total} = ` }]
-    parts.forEach(([one, many, , n], i) => {
-      if (i > 0) long.push({ text: ' | ', dim: true })
-      long.push({ text: `${n} ${n === 1 ? one : many}`, dim: n === 0 && one !== 'ready', color: one === 'ready' && n > 0 ? 'success' : undefined })
-    })
-    return [long]
-  }
-  const at = q.branch ? `@${q.branch}` : q.fallback ? '@wt' : ''
-  const short: Seg[] = [{ text: `queue${at} ${q.total} = ` }, ...parts.flatMap(([, , ch, n], i): Seg[] => [...(i > 0 ? [{ text: ' ' }] : []), { text: `${n}${ch}`, dim: n === 0 && ch !== 'r', color: ch === 'r' && n > 0 ? 'success' : undefined }])]
-  const tiny: Seg[] = [{ text: `queue${at} ${q.ready}/${q.total}`, color: q.ready > 0 ? 'success' : undefined }]
+  if (q.claimed > 0) parts.push([G.claimed, q.claimed, false])
+  if ((q.needs ?? 0) > 0) parts.push([G.needs, q.needs ?? 0, false])
+  const cells: Seg[] = parts.flatMap(([g, n, ready], i): Seg[] => [
+    ...(i > 0 ? [{ text: ' ' }] : []),
+    { text: `${g}${n}`, dim: n === 0 && !ready, color: ready && n > 0 ? 'success' : undefined },
+  ])
+  const where = q.branch ? `@${q.branch}` : q.fallback ? '@wt' : ''
+  if (full) return [[{ text: `${G.total} ${q.total}${where ? ` ${where}` : ''} = ` }, ...cells]]
+  const at = q.fallback && !q.branch ? '@wt' : q.branch && q.branch !== 'main' && q.branch !== 'master' ? `@${q.branch}` : ''
+  const short: Seg[] = [{ text: `${G.total}${q.total}${at} ` }, ...cells]
+  const tiny: Seg[] = [{ text: `${G.total}${q.ready}/${q.total}${at}`, color: q.ready > 0 ? 'success' : undefined }]
   return [short, tiny]
 }
 
@@ -1551,7 +1556,7 @@ export function bandRows(snap: Snapshot, cfg: HudConfig, columns: number, nowMs:
       const dop = dopBandSegs(snap.helper)
       if (dop) items.push({ field: 'dop', variants: [dop], at: 0 })
       const sv = apStatsVariants(snap.helper!.autopilot!)
-      if (sv) items.push({ field: 'apstats', variants: sv, at: Math.min(tier === 'wide' ? 0 : tier === 'compact' ? 1 : 3, sv.length - 1) })
+      if (sv) items.push({ field: 'apstats', variants: sv, at: Math.min(tier === 'wide' ? 0 : 1, sv.length - 1) })
       // A loop days late is dead, not "due": the band says so (red) right after the AP cells. Not shown while paused or busy.
       const late = stalledFor(snap.helper!.autopilot!, nowMs)
       if (late > 0) items.push({ field: 'stall', variants: [[{ text: `stalled ${formatSpan(late, false)}`, color: 'error', bold: true }]], at: 0 })
@@ -1769,28 +1774,42 @@ function isApJob(j: { flags?: string }): boolean {
   return (j.flags ?? '').split(',').includes('autopilot')
 }
 
+/** The three groups of the details view, in order: top (CI, RCA, SUPPORT), session, repo. */
+type DetailGroup = 'top' | 'session' | 'repo'
+/** Each section label's group. */
+export const LABEL_GROUP: Readonly<Record<string, DetailGroup>> = {
+  CI: 'top', RCA: 'top', SUPPORT: 'top',
+  SESSION: 'session', WORK: 'session', RELEASE: 'session', LEDGER: 'session',
+  CLONE: 'repo', HUB: 'repo', QUEUE: 'repo', AUTOPILOT: 'repo',
+}
+/**
+ * The colour of each group's label column (details). Blue, magenta and the brand colour: none is a status colour
+ * (`success`, `warning`, `error` keep their meaning) and none is the bus names' cyan (`BUS_NAME_COLOR`).
+ */
+export const GROUP_COLOR: Readonly<Record<DetailGroup, string>> = { top: 'blue', session: 'magenta', repo: 'claude' }
+
 /**
  * `/hud details`: the band expanded into labeled SECTIONS, one row each (a long row wraps onto an indented line, nothing is
- * truncated or abbreviated; the one-row band keeps the short forms). A section with nothing to say is left out. Three groups with
- * dim labelled dividers across the width (owner's order, T20261214-821921); a divider is drawn only when its group has a row:
+ * truncated or abbreviated; the one-row band keeps the short forms). A section with nothing to say is left out. Three groups, told
+ * apart by the colour of their label column (GROUP_COLOR; owner's order, T20261214-821921, colours T20261216-917005):
  *   CI       repository, state, workflow and age (a red CI is drawn highlighted), nightly: 7-day strip and the last 30 days' counts
  *   RCA      one row per Slack failure alert of the last 7 days: run id, workflow, state, age (red when unhandled past the grace)
  *   SUPPORT  the customer-issue stats (opt-in), then the support trend
- *   ──── session ────
  *   SESSION  context left, the bus (name, counts, unread), last prompt (stamp and age); then the DAY and WEEK usage lines (one row per window in details)
  *   WORK     the ledger rows WITHOUT the autopilot flag, as `WORKING 🔨 3 🅿️ 2 | threads 🙋2 📂5 🅿️1 | ✅ 23/24h ▲ AVG(28d) = 10.3/day` (READY while idle; the finished group has two narrower forms)
  *   RELEASE  the plugin's GitHub URL, the ccxp version label, the number of unreleased commits
  *   LEDGER   the absolute path of this session's ledger.md
- *   ──── repo ────
  *   CLONE    repo, branch, dirty mark, claimed task (and `stale`)
  *   HUB      the hub overview: name, open tasks across the members, pins, the top pin with its title (only with a hub configured)
- *   QUEUE    the queue breakdown (dev/TODO/queue.md), labels in full, then the queue trend
- *   AUTOPILOT two lines: status (on/paused/off, max_dop and how it is used, running cycles or stalled), then progress (24h cell with the average, working and claimed, the AP trend)
+ *   QUEUE    the queue breakdown (dev/TODO/queue.md) as `📋 44 @main = 🟢30 🔗6 📚3`, then the queue trend (`| 172 ▇▇▆▆▅▅* -9`)
+ *   AUTOPILOT two lines: status (on/paused/off, max_dop and how it is used, running cycles or stalled), then progress (`✅ 8/24h ▲ 🔁26 AVG = 5.2/day`, working and claimed, `| AP 32 ▂▃▅▆▇▅* /wk`)
+ * With colour off (`noColor`: NO_COLOR) the colours are gone, so the grouping is drawn instead: a dim labelled divider
+ * (`──── session ────`, `──── repo ────`) above each of the session and repo groups, only when the group drew a row.
  * A weekly trend (sparkline and delta) is the last cell of its section; a section with a trend and no other data shows the trend alone.
  * Details is a SUPERSET of the band: every cell the band can show has its full-form counterpart here (pinned by the
  * superset test in pure.test.ts). It ignores `fields`: the rows are the view. [] when there is no data at all.
  */
-export function detailRows(snap: Snapshot, cfg: HudConfig, columns: number, nowMs: number = Date.now()): Seg[][] {
+export function detailRows(snap: Snapshot, cfg: HudConfig, columns: number, nowMs: number = Date.now(), noColor = false): Seg[][] {
   const h = snap.helper
   const width = Math.max(20, columns - 2)
   const one = (field: string, ...v: Seg[][]): Item => ({ field, variants: v, at: 0 })
@@ -1801,11 +1820,12 @@ export function detailRows(snap: Snapshot, cfg: HudConfig, columns: number, nowM
     rows.push(...sectionRows(label, cells.map(c => (c === null || Array.isArray(c) ? c : full(c))), width))
   }
 
-  // A group of sections under a labelled divider, which is drawn only when the group drew a row.
+  // A group of sections. Colour on: the label colours tell the groups apart (tinted at the end). Colour off: a labelled divider
+  // above the group, drawn only when the group drew a row.
   const group = (word: string, draw: () => void) => {
     const mark = rows.length
     draw()
-    if (rows.length > mark) rows.splice(mark, 0, [divider(word, width)])
+    if (noColor && rows.length > mark) rows.splice(mark, 0, [divider(word, width)])
   }
   // A section's weekly trend, the last cell of its line
   const trend = (key: TrendRow['key']): Seg[] | null => {
@@ -1924,12 +1944,17 @@ export function detailRows(snap: Snapshot, cfg: HudConfig, columns: number, nowM
     // HUB: the hub overview in full (name, open tasks across the members, pins, the top pin with its title)
     section('HUB', [h?.hub ? full(one('hub', ...hubVariants(h.hub, true))) : null])
     // QUEUE: the breakdown (labels in full)
-    section('QUEUE', [h?.queue ? full(one('queue', ...queueVariants(h.queue, true))) : null, trend('queue')])
+    rows.push(...sectionRows('QUEUE', [h?.queue ? full(one('queue', ...queueVariants(h.queue, true))) : null, trend('queue')], width, WORK_SEP))
     const statusRows = sectionRows('AUTOPILOT', statusCells.map(c => (c ? full(c) : null)), width)
-    const progressRows = sectionRows(statusRows.length > 0 ? '' : 'AUTOPILOT', progressCells, width)
+    const progressRows = sectionRows(statusRows.length > 0 ? '' : 'AUTOPILOT', progressCells, width, WORK_SEP)
     rows.push(...statusRows, ...progressRows)
   })
-  return rows
+  // Colour on: the label column takes its group's colour (a continuation line has a blank label and keeps its dim).
+  if (noColor) return rows
+  return rows.map(r => {
+    const g = LABEL_GROUP[r[0]?.text.trimEnd() ?? '']
+    return g ? [{ ...r[0]!, color: GROUP_COLOR[g] }, ...r.slice(1)] : r
+  })
 }
 
 /** `──── session ────` across `width` columns: the labelled line above a group of details sections. */
@@ -1940,13 +1965,17 @@ function divider(name: string, width: number): Seg {
 }
 
 /**
- * The end of a details line: the trend's sparkline with its delta (`▇▇▆▆▅▅* -9`; the autopilot's is `▂▃▅▆▇▅* 32 merged/wk`),
- * cut from the helper's short form (`Queue 172 ▇▇▆▆▅▅* -9`). A short form it cannot read is shown whole.
+ * The end of a details line, cut from the helper's short form (`Queue 172 ▇▇▆▆▅▅* -9`, `AP 32 ▂▃▅▆▇▅* merged/wk`):
+ * the queue's is `172 ▇▇▆▆▅▅* -9` (the count, the sparkline, the delta; the QUEUE label already names it), the autopilot's
+ * `AP 32 ▂▃▅▆▇▅* /wk` (the merged count per week: the `✅` cell before it says merged), the others' `▃▅▆▄▃▂* -1`.
+ * A short form it cannot read is shown whole.
  */
 function trendTail(r: TrendRow): string {
-  const m = /^\S+ (\d+) (\S+) (.+)$/.exec(r.short)
+  const m = /^(\S+) (\d+) (\S+) (.+)$/.exec(r.short)
   if (!m) return r.short
-  return r.key === 'ap' ? `${m[2]} ${m[1]} ${m[3]}` : `${m[2]} ${m[3]}`
+  if (r.key === 'ap') return `${m[1]} ${m[2]} ${m[3]} ${m[4]!.replace(/^merged/, '')}`.trimEnd()
+  if (r.key === 'queue') return `${m[2]} ${m[3]} ${m[4]}`
+  return `${m[3]} ${m[4]}`
 }
 
 /** One plain line for surfaces with no band (VS Code `$.ui.status`), 2,000 chars at most. */
