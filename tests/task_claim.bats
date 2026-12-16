@@ -1747,7 +1747,7 @@ _force_setup() {
 }
 
 @test "only /address-pr knows --force-claim: drive, autopilot, preflight and auto-pick never pass it (T20261215-137322)" {
-  run bash -c "cd '$REPO_ROOT' && grep -rn -e '--force-claim' drive autopilot ccxp todo task claim land gcpr \
+  run bash -c "cd '$REPO_ROOT' && grep -rn -e '--force-claim' drive autopilot ccxp task land gcpr \
     address-pr/scripts/auto-pick.sh address-pr/scripts/pr-sync.sh 2>/dev/null"
   [ "$status" -eq 1 ]
 }

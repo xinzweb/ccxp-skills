@@ -145,11 +145,6 @@ decision() { jq -r '.hookSpecificOutput.permissionDecision // empty' <<<"$output
   ! grep -qx 'task' <<<"$output"
 }
 
-@test "deprecated alias to-task still asks (alias of /task track)" {
-  run run_hook to-task
-  [ "$(decision)" = ask ]
-}
-
 @test "every skill listed in ask-skills.txt gets an ask (bare and qualified)" {
   local n=0 s
   while IFS= read -r s; do
@@ -162,7 +157,7 @@ decision() { jq -r '.hookSpecificOutput.permissionDecision // empty' <<<"$output
     run run_hook "ccxp-skills:$s"
     [ "$(jq -r .hookSpecificOutput.permissionDecision <<<"$output")" = ask ]
   done <"$REPO_ROOT/hooks/ask-skills.txt"
-  [ "$n" -ge 6 ]
+  [ "$n" -ge 5 ]
 }
 
 @test "every skill listed in ask-skills.txt exists as a skill directory" {
