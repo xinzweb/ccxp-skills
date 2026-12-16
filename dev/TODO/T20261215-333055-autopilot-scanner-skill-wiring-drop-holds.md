@@ -19,7 +19,7 @@ description: autopilot/SKILL.md, parallel.md and dispatch-prompt.md run the scan
 ## Problem
 
 - Part of T20261215-188784 (autopilot as a scanner). The parent design names this part and its place in the order: this task is its row in the "Sub-tasks" table.
-- Backward compatible by rule: an old state file with `holds` and `cursors` must still read, and nothing is renamed or removed that a caller types.
+- Backward compatible by rule: an old state file with `holds` and `cursors` must still read. The removed `hold-add`, `holds`, `release`, `holds-check`, `prune` and `hold-report` are internal helper subcommands called only by `autopilot/SKILL.md`, not skill, alias or verb names (parent decision 6), so no deprecation row.
 
 ## Solution
 
@@ -35,5 +35,5 @@ description: autopilot/SKILL.md, parallel.md and dispatch-prompt.md run the scan
 ## Done criteria
 
 - [ ] No hold surface left: `tests/autopilot_state.bats`, `autopilot/scripts/autopilot-state.sh`.
-- [ ] "held by autopilot" and hold wording gone from the skill text: `grep -rn "held by autopilot" --exclude-dir=dev --exclude-dir=.git .` empty.
+- [ ] "held by autopilot" and hold wording gone from the skill text: `grep -rniE "held by autopilot|hold-add|hold-report" autopilot drive tests/autopilot_state.bats` empty except the tests that assert the commands are gone; the whole-tree grep is S5's and the umbrella's final check.
 - [ ] `claude plugin validate .` shows zero warnings.

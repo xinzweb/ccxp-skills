@@ -19,14 +19,14 @@ description: /drive runs the readiness check and reads the design before it clai
 ## Problem
 
 - Part of T20261215-188784 (autopilot as a scanner). The parent design names this part and its place in the order: this task is its row in the "Sub-tasks" table.
-- Backward compatible by rule: an old state file with `holds` and `cursors` must still read, and nothing is renamed or removed that a caller types.
+- Backward compatible by rule: a bare or human-typed `/drive` behaves as before except that it checks readiness first; the old autopilot text keeps working (it reads a `[probe]` stop as an ordinary `NEEDS-ATTENTION` and records a hold until S4 lands).
 
 ## Solution
 
 - `drive/SKILL.md` Phase 1: readiness step (run `task-ready.sh`, read the design and guardrail cases, read-only) before any status write or claim PR.
 - Under `--auto-selected` a `NOT-READY` or guardrail stop ends `NEEDS-ATTENTION: T<id> — [probe] <reason>`: no claim, no claim PR, no status flip. A human-typed `/drive T<id>` keeps Phase 6 step 1a and claims only when there is real work to push.
-- `drive/scripts/release-claim-pr.sh <id>`: the inverse of `claim-pr.sh` (branch `t<id>-release`, `release-others` status mapping for the one task, commit; never pushes, never takes a live claim of another session). `drive/SKILL.md` runs it at the end of a `NEEDS-ATTENTION`, `STUCK` or `WAITING` cycle that claimed, unless an open PR or a pushed `t<digits>` branch under 24 h old is in flight.
-- Docs: `drive/SKILL.md` (new phase order, the mark, the release step), `autopilot/dispatch-prompt.md` report format line for the `[probe]` mark.
+- `drive/scripts/release-claim-pr.sh <id>`: the inverse of `claim-pr.sh` (branch `t<id>-release`, `release-others` status mapping for the one task, commit; never pushes, never takes a live claim of another session). `drive/SKILL.md` runs it at the end of a `NEEDS-ATTENTION`, `STUCK` or `WAITING` cycle that claimed, unless an open PR or a pushed `t<digits>` branch under 24 h old is in flight; a mixed report (`ADVANCED` and `NEEDS-ATTENTION`) follows the same rule, the advance usually leaves a branch or PR so the claim stays.
+- Docs: `drive/SKILL.md` (new phase order, the mark, the release step). `autopilot/dispatch-prompt.md` is S4's: it documents the `[probe]` line there.
 
 ## Test plan
 
@@ -39,3 +39,4 @@ description: /drive runs the readiness check and reads the design before it clai
 - [ ] A blocked task ends with no claim and no claim PR: `tests/drive.bats`, `drive/SKILL.md` Phase 1.
 - [ ] A cycle that ends blocked after claiming releases its claim: `tests/drive_release_claim.bats`, `drive/scripts/release-claim-pr.sh`.
 - [ ] An owner-typed run on a blocked goal claims only with real work to push: `tests/drive_claim_pr.bats`.
+- [ ] `claude plugin validate .` shows zero warnings.

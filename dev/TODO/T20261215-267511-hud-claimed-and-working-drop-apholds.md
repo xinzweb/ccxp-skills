@@ -18,7 +18,7 @@ description: the AUTOPILOT row shows working (busy slots) and claimed (autopilot
 ## Problem
 
 - Part of T20261215-188784 (autopilot as a scanner). The parent design names this part and its place in the order: this task is its row in the "Sub-tasks" table.
-- Backward compatible by rule: an old state file with `holds` and `cursors` must still read, and nothing is renamed or removed that a caller types.
+- Backward compatible by rule: an old state file with `holds` must still read (the key is ignored); no skill, alias or command is renamed or removed.
 
 ## Solution
 
