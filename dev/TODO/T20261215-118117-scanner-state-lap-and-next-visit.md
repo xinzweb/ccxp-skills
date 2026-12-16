@@ -1,11 +1,15 @@
 ---
-status: Open
+status: In Progress
 estimation: 2
 depends_on: [T20261215-142642]
 source: split of T20261215-188784 at its design (2026-12-15)
 related: T20261215-188784
 type: feature
 description: autopilot-state.sh gains the scanner: visit_log and lap state, next-visit (tiers, cursor, foreign skip, no --skip-gated), visit, lap-end; old state files still read
+claimed_by: cc1-9f320372:f4af0b02fba1849b
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-14
 ---
 
 # T20261215-118117: Scanner state: visit_log, lap, next-visit, visit, lap-end
