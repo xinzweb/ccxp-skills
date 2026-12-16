@@ -146,9 +146,9 @@ function rc_check() {
   # units added since the last tag
   local units="" unit_findings="" files f base rel title mark
   if [[ -n "$last_tag" ]]; then
-    files="$(git -C "$root" diff --name-only --no-renames --diff-filter=A "$last_tag" -- migrate/migrations)" \
+    files="$(git -C "$root" -c core.quotePath=false diff --name-only --no-renames --diff-filter=A "$last_tag" -- migrate/migrations)" \
       || { printf 'release-checklist: git diff against %s failed\n' "$last_tag" >&2; return 2; }
-    files="$files"$'\n'"$(git -C "$root" ls-files --others --exclude-standard -- migrate/migrations)"   # not yet added to git still counts
+    files="$files"$'\n'"$(git -C "$root" -c core.quotePath=false ls-files --others --exclude-standard -- migrate/migrations)"   # not yet added to git still counts
   else
     files="$(cd "$root" && ls migrate/migrations/*.sh 2>/dev/null || true)"
   fi
