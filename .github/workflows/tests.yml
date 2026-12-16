@@ -87,6 +87,8 @@ jobs:
         shell: bash
       - run: python3 repo-conventions/scripts/test_lint_task_aliases.py -v
         shell: bash
+      - run: python3 repo-conventions/scripts/test_lint_deprecations.py -v
+        shell: bash
   bats:
     # 4 shards split by .github/scripts/bats-shard.sh (balanced by @test count), each run
     # with bats --jobs 4 via .github/scripts/run-bats.sh (T20261016-393753).

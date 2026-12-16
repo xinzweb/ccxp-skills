@@ -44,7 +44,7 @@ dev/
   PARKING/<id>-slug.md    # Valid but not actionable now
   JOURNAL/yyyy-mm-dd-<id>-slug.md  # Completed — the folder IS the index
   guidelines.md
-  DEPRECATIONS.md         # deprecations table, see upgrades.md
+  DEPRECATIONS.md         # checked by lint_deprecations.py; upgrades.md
   HUB.md                  # hub repos only: members + pins for `/task hub`
 ```
 
