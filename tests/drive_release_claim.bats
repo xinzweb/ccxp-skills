@@ -220,3 +220,22 @@ claim_it() { bash "$TC" acquire "$ID" >/dev/null 2>&1; git add -A; git commit -q
   [ "$output" = "released:$ID status=Open" ]
   [ "$(git rev-parse --abbrev-ref HEAD)" = "$BR-release" ]
 }
+
+@test "release: a failing ls-remote or fetch keeps the claim, never a release on a guess" {
+  claim_it
+  printf '#!/usr/bin/env bash\nexit 1\n' > "$BATS_TEST_TMPDIR/gitfail.sh"
+  GIT_SH="$BATS_TEST_TMPDIR/gitfail.sh" run --separate-stderr bash "$RC" "$ID"
+  [ "$status" -eq 10 ]
+  [[ "$output" == "kept:$ID work in flight could not be read" ]]
+  # a fetch that fails after a branch was listed
+  push_branch "$BR-impl" "$(( $(date +%s) - 3 * 86400 ))"
+  cat > "$BATS_TEST_TMPDIR/gitfetchfail.sh" <<'STUB'
+#!/usr/bin/env bash
+[ "$1" = fetch ] && exit 1
+exec git "$@"
+STUB
+  GIT_SH="$BATS_TEST_TMPDIR/gitfetchfail.sh" run --separate-stderr bash "$RC" "$ID"
+  [ "$status" -eq 10 ]
+  [[ "$output" == "kept:$ID work in flight could not be read" ]]
+  grep -q '^claimed_by: .' "dev/TODO/$ID-thing.md"
+}
