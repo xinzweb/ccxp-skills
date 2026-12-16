@@ -72,14 +72,20 @@ If no task ID given (auto-pick):
 1. **Run `/task sweep` first.** Auto-pick reads `queue.md`'s order via `/task next`, and `sweep` is the only workflow that keeps `queue.md` in sync with `dev/TODO/` (adds untracked files, strikes closed/parked entries, fixes stale blockers, re-orders on blocker violations). Skipping it risks picking a stale queue entry (a task already closed by another session) or missing blocker-ordering fixes that would have changed the #1 slot. Run it every auto-pick, not just periodically — it's idempotent and a no-op when nothing has drifted.
 2. Run `/task next` logic — read all `dev/TODO/*.md`, build dependency graph, score by readiness + priority + unblocks — through `bash <skills-root>/todo/scripts/todo-next.sh --skip-gated` (it follows the session's active repo, read at its `origin/<default>`; `--no-active` runs pin it to this clone with `TODO_QUEUE_DIR=.`) so gated tasks are never the #1 pick and a dependant yields its first open leaf
 3. Select the #1 recommendation
-4. Flip the task file's Status `Open` → `Design` (in-place). **Peer mode is on by default** (disable with `CCXP_PEER_MODE=0`), so cross-session collisions ARE possible (ccxp + interactive sessions run as parallel peers) — see the peer-mode claim block in "Claim PR" below before picking. (With `CCXP_PEER_MODE=0`, the old one-session-per-clone assumption applies — no separate claim registry, no collisions to detect.)
+4. Run the **Readiness step** (below), then flip the task file's Status `Open` → `Design` (in-place). **Peer mode is on by default** (disable with `CCXP_PEER_MODE=0`), so cross-session collisions ARE possible (ccxp + interactive sessions run as parallel peers) — see the peer-mode claim block in "Claim PR" below before picking. (With `CCXP_PEER_MODE=0`, the old one-session-per-clone assumption applies — no separate claim registry, no collisions to detect.)
 5. Report the pick to the user: task ID, title, current status, what "done" looks like.
 
 If task ID given:
 
 1. Read the task file
 2. Verify it's not Blocked or Done
-3. Flip the task file's Status to the appropriate next state (Open → Design, Design → In Progress, etc.) in-place
+3. Run the **Readiness step** (below), then flip the task file's Status to the appropriate next state (Open → Design, Design → In Progress, etc.) in-place
+
+**Readiness step (read-only; before any status write, claim branch or claim PR — T20261215-145872).** A task that cannot move is never claimed. Run `bash <skills-root>/drive/scripts/ready-gate.sh <id> [--auto-selected]` (it wraps `task-ready.sh` and writes nothing), then read the design and the guardrail cases (a) to (h) of the dispatch prompt in the task file, also read-only:
+
+- Exit `0` (`ready: <reason>`): go on to the flip, the gates and the claim. Exit `3` (no task file here): `preflight.sh` below decides (closed, cross-repo).
+- Exit `20` (`--auto-selected`): end the run with the one line it printed, `NEEDS-ATTENTION: T<id> — [probe] <reason>`: no claim, no claim PR, no status flip, nothing to release. A guardrail case found while reading the design is the same stop: `ready-gate.sh <id> --auto-selected --stop "<reason>"` prints the line. The `[probe]` mark means "stopped before the claim"; a stop after the claim (a case found mid-run) carries no mark. Report lines for what Phase 0 merged come first.
+- Exit `21` (a human-typed id, not ready): keep Phase 6 step 1a (check, push in-repo work, draft, ask) and claim only when there is real work to push, with `claim-pr.sh <id> --ready-check --work-to-push`; with none, say what blocks it and stop, nothing claimed.
 
 **Self-isolation (same-repo only, before the gates).** Writes never happen in the ambient clone, which a peer session or the user may be using. When `Target repo` is unset, run `bash <skills-root>/_worktree/self-isolate.sh isolated [--no-isolate]`: exit 0 (opted out, or already in a linked worktree) means continue as before. Exit 1: `WORK=$(bash <skills-root>/_worktree/self-isolate.sh acquire <id> <slug>)` (idempotent, based on fresh `origin/main`; a failure is a stop, never a fallback to this clone; the message names `--no-isolate` where that is the way out), then run every later command of this task from `$WORK` as an absolute path, preflight and claim included (the claimant identity is the worktree, so it stays constant across phases and a resume re-enters the same path). A non-`go` verdict releases `$WORK` only if that `acquire` printed `created` on stderr.
 
@@ -145,7 +151,7 @@ Close that gap by landing a tiny **claim PR as the very first thing**, before an
 - Use `_session/task_claim.sh` instead of a bare `status:` flip:
 
 1. **Before picking, confirm the task is free and not lint-frozen:** `preflight.sh` above already ran `task_claim.sh read`/`claimant-id`/`reclaimable` and `lint_frozen.sh is-frozen` for an explicit id (`held` = another live session, `frozen` = the claim PR cannot merge). `/task next` excludes both kinds of candidate itself, so auto-pick needs no extra check. An unclassifiable freeze probe counts as claimable (never hide pickable work).
-2. **Release any prior claim, then `acquire`** (release-on-pickup — keeps ≤1 active claim per clone): from a fresh `main` run `bash <skills-root>/drive/scripts/claim-pr.sh <id> [--status Design]`. It branches `t<id>-claim`, runs `task_claim.sh release-others <id>` then `acquire <id>` (sets `claimed_by`, `status: In Progress`; `--status Design` for the Design-PR path), restores a non-`Open`/`In Progress` pre-status, and commits the task-file edits (the claim on `<id>` **plus** any `release-others` edits to *other* task files all land in this one claim PR; released tasks return to the pickable pool: `In Progress` → `Open`, `Design`, `Blocked by`, `Review` and terminal statuses preserved). Opt-in `--keep <other-id>` (repeatable) reverts `release-others`' edit to a claim that must be kept (e.g. one held for the owner). It never pushes and never forces or takes over a live claim (exit 4). Then push and open the PR as in step 3.
+2. **Release any prior claim, then `acquire`** (release-on-pickup — keeps ≤1 active claim per clone): from a fresh `main` run `bash <skills-root>/drive/scripts/claim-pr.sh <id> --ready-check [--auto-selected] [--work-to-push] [--status Design]` (the flags of the Readiness step; exit `5` = it cannot move, nothing was written, stop as there). It branches `t<id>-claim`, runs `task_claim.sh release-others <id>` then `acquire <id>` (sets `claimed_by`, `status: In Progress`; `--status Design` for the Design-PR path), restores a non-`Open`/`In Progress` pre-status, and commits the task-file edits (the claim on `<id>` **plus** any `release-others` edits to *other* task files all land in this one claim PR; released tasks return to the pickable pool: `In Progress` → `Open`, `Design`, `Blocked by`, `Review` and terminal statuses preserved). Opt-in `--keep <other-id>` (repeatable) reverts `release-others`' edit to a claim that must be kept (e.g. one held for the owner). It never pushes and never forces or takes over a live claim (exit 4). Then push and open the PR as in step 3.
 3. **Claim-PR conflict = you lost the race.** If the claim PR cannot merge because of a conflict on the `claimed_by:` line, another session acquired the same task in the same window. Do **not** force it — `git checkout main && git pull && git remote prune origin`, then re-pick via `/task next`. **The merge conflict IS the lock rejecting your acquire.**
 3a. **Verify the claim landed before any other work.**
     - Bare `acquire` is local-only: it edits the working tree and warns on stderr; the lock exists once the claim PR is on `main`.
@@ -661,6 +667,13 @@ Use `/slack-check-reply <task-id>` or `/slack-check-reply all`. Phase 0.5 runs t
 | Copilot style suggestion (not a bug) | Reply with justification, resolve, continue |
 | Minor test fix needed | Fix, re-run, continue |
 | Design is clear, implementation is straightforward | Code, test, PR, continue |
+
+### Ending a cycle blocked after a claim
+
+A claim exists only while a PR, a branch or a session is progressing the task. When the cycle ends `NEEDS-ATTENTION`, `STUCK` or `WAITING` (a mixed `ADVANCED` report included) and this run claimed, release the claim as the last step, from a fresh `main`:
+
+- `bash <skills-root>/drive/scripts/release-claim-pr.sh <id>` branches `t<id>-release`, clears this clone's claim (status `In Progress` back to `Open`, every other status kept) and commits; push it and run `/address-pr <number>` (pure status tier). Exit `10` (`kept:`) means an open PR or a pushed `t<digits>` branch under 24 h old is in flight: the claim stays. Exit `4` is another session's claim: never touched.
+- A `[probe]` stop (Readiness step) never claimed, so it has nothing to release.
 
 ### Stopping on an owner-only reason
 

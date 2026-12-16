@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # claim-pr.sh <task-id> [--status <S>] [--keep <task-id>]... [--no-branch] [--no-commit]
-#                       [--message <msg>]
+#                       [--message <msg>] [--ready-check [--auto-selected] [--work-to-push]]
 # /drive Phase 1 Claim PR mechanics (and /address-pr §1.6 free|new, /ipm step 3.4):
 #   1. branch t<id>-claim off HEAD (skipped when already on it or with --no-branch)
 #   2. task_claim.sh release-others <id>      free every other claim this clone holds
@@ -14,23 +14,31 @@
 #      other staged work is not swept in); --no-commit stops before this. --keep reverts the
 #      whole file to HEAD, so keep ids must have no uncommitted work of their own.
 #   The branch is cut from HEAD: run it from a fresh main.
+# --ready-check (opt-in; /drive passes it, other callers keep the old behaviour): FIRST of all, before any
+#   branch or edit, run task-ready.sh. NOT-READY makes no claim, no branch, no commit and exits 5 with
+#   `not-ready: <reason>`, except for a typed (human) run that passes --work-to-push, i.e. it has real work to
+#   push for this task (T20261215-145872). --auto-selected never claims a task that cannot move.
 # Never pushes, never opens a PR, never forces or takes over a claim; judgment (push,
 # gh pr create, /address-pr, verify-landed) stays with the caller.
 # stdout: one line per freed task (released:<id>), kept:<id> per reverted edit, then
 # claimed:<id> status=<final>. Exit 0 ok, 2 usage, 3 not a git repository / no task file,
-# 4 a step failed (acquire refused included: the live claim of another session stands).
+# 4 a step failed (acquire refused included: the live claim of another session stands),
+# 5 --ready-check: the task cannot move, nothing was written.
 
 set -uo pipefail
 
-usage() { echo "usage: claim-pr.sh <task-id> [--status <S>] [--keep <task-id>]... [--no-branch] [--no-commit] [--message <msg>]" >&2; exit 2; }
+usage() { echo "usage: claim-pr.sh <task-id> [--status <S>] [--keep <task-id>]... [--no-branch] [--no-commit] [--message <msg>] [--ready-check [--auto-selected] [--work-to-push]]" >&2; exit 2; }
 
-id="" status_to="" nobranch=0 nocommit=0 msg="" keep=()
+id="" status_to="" nobranch=0 nocommit=0 msg="" keep=() rcheck=0 auto=0 work=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --status) [ $# -ge 2 ] || usage; status_to="$2"; shift 2 ;;
     --keep) [ $# -ge 2 ] || usage; keep+=("$2"); shift 2 ;;
     --message) [ $# -ge 2 ] || usage; msg="$2"; shift 2 ;;
     --no-branch) nobranch=1; shift ;;
+    --ready-check) rcheck=1; shift ;;
+    --auto-selected) auto=1; shift ;;
+    --work-to-push) work=1; shift ;;
     --no-commit) nocommit=1; shift ;;
     -*) usage ;;
     *) [ -z "$id" ] || usage; id="$1"; shift ;;
@@ -45,6 +53,20 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "claim-pr.sh: not a git repository" >&2; exit 3; }
 cd "$root" || exit 3
 claim="${TASK_CLAIM_SH:-$here/../../_session/task_claim.sh}"
+
+if [ "$rcheck" -eq 1 ]; then
+  ready_out="$(bash "${TASK_READY_SH:-$here/task-ready.sh}" "$id" --root "$root")"; ready_rc=$?
+  case "$ready_rc" in
+    0) ;;
+    1)
+      if [ "$auto" -eq 1 ] || [ "$work" -eq 0 ]; then
+        echo "not-ready: $(printf '%s\n' "$ready_out" | sed -n 's/^reason: //p' | head -1)"
+        exit 5
+      fi ;;
+    3) echo "claim-pr.sh: no task file for $id" >&2; exit 3 ;;
+    *) echo "claim-pr.sh: readiness check failed (exit $ready_rc)" >&2; exit 4 ;;
+  esac
+fi
 
 pre="$(bash "$claim" read "$id" 2>/dev/null | cut -f1)"
 [ -n "$pre" ] || { echo "claim-pr.sh: no task file for $id" >&2; exit 3; }   # before any branch or edit
