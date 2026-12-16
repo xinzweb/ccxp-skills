@@ -1288,52 +1288,51 @@ export function issuesVariants(i: Issues, full = false): Variants {
 }
 
 /**
- * The cross-account bus cell. Set up (the helper sends a `name`): `bus work · ↑3 ↓5` = this session is agent `work`, 3 notes sent
- * and 5 received in the retention window (`~` after the arrow when the count may be low); with unread notes (warning colour)
- * `bus work · 2 from home · ↑3 ↓5`, then the older narrow forms `bus 2 · home`, `bus 2`; another profile registered under the
- * same name (warning colour, the counts mix two profiles so they are left out) `bus work · name shared`, then `bus work ⚠`.
- * With notes still queued (delivery receipts) the plain and the unread forms add ` · 2 queued`, in the warning colour once one has waited
- * too long (`queued_late`); the clash and the narrow fallback forms leave it out. An older helper (no `name`): only the unread forms, as
- * before. `full` (details) is one long row.
+ * The cross-account bus cell, short on purpose (T20261216-423454). Set up (the helper sends a `name`): `bus ↑3 ↓5` = 3 notes sent and
+ * 5 received in the retention window (`~` after the arrow when the count may be low); the session's name stays out of the band (details
+ * has it). Notes still queued (delivery receipts) add `⏳2`, in the warning colour once one has waited too long (`queued_late`): `bus ↑3 ↓5 ⏳2`.
+ * With unread notes (the whole cell in the warning colour) `bus ✉2 home ↑3 ↓5` (`✉2` alone when the sender is unknown). Another profile
+ * registered under the same name (warning colour; the counts mix two profiles, so they are left out): `bus work ⚠ name shared`, then `bus work ⚠`.
+ * Narrow steps: the cell without the counts (`bus ⏳2`, or `bus ✉2` when unread), then dropped. An older helper (no `name`): only the
+ * unread forms, `bus ✉2 home`, then `bus ✉2`. `full` (details) is one short row: `bus home/ccxp · ↑3 ↓5 · home 3h`.
  */
 export function busVariants(b: Bus, full = false, nowMs: number = Date.now()): Variants {
   const unreadWord = `${b.unread} unread note${b.unread === 1 ? '' : 's'}`
   if (b.name === undefined) {
     if (full) return [[{ text: `bus ${unreadWord}${b.from ? ` · newest from ${b.from}` : ''}`, color: 'warning' }]]
-    return [[{ text: b.from ? `bus ${b.unread} · ${b.from}` : `bus ${b.unread}`, color: 'warning' }], [{ text: `bus ${b.unread}`, color: 'warning' }]]
+    return [[{ text: b.from ? `bus ✉${b.unread} ${b.from}` : `bus ✉${b.unread}`, color: 'warning' }], [{ text: `bus ✉${b.unread}`, color: 'warning' }]]
   }
-  // With several live sessions on this profile the cell names this session's address (`home/ccxp-skills`), not just the profile
+  // With several live sessions on this profile the details row names this session's address (`home/ccxp-skills`), not just the profile
   const many = (b.sessions ?? 0) > 1 && b.address !== undefined
   const name = many ? (b.address as string) : b.name
   const clash = b.clash === true
   const tilde = b.truncated ? '~' : ''
   const queued = b.queued ?? 0
   const late = (b.queued_late ?? 0) > 0
-  const counts = clash ? '' : ` · ↑${tilde}${b.sent ?? 0} ↓${tilde}${b.received ?? 0}`
-  const queuedPart = clash || queued <= 0 ? '' : ` · ${queued} queued`
+  const counts = `↑${tilde}${b.sent ?? 0} ↓${tilde}${b.received ?? 0}`
+  const unreadTag = b.unread ? `✉${b.unread}` : ''
   if (full) {
-    const parts: string[] = [b.label && b.label !== name ? `bus ${name} (${b.label})` : `bus ${name}`]
-    parts.push(b.owner === 'me' ? 'live receiver' : b.owner === 'other' ? 'another profile holds this name' : b.owner === 'live' ? 'a registered session is live (id differs)' : b.owner === 'none' ? 'no live session' : 'session id unknown')
-    if (!clash) parts.push(`sent ${b.sent ?? 0}${queued > 0 || (b.delivered ?? 0) > 0 ? ` (${b.delivered ?? 0} delivered, ${queued} queued${late ? `, ${b.queued_late} late` : ''})` : ''} · received ${b.received ?? 0}${b.unread ? `, ${b.unread} unread${b.from ? ` from ${b.from}` : ''}` : ''}, last ${b.window_days ?? 14} days${b.truncated ? ' (may be low)' : ''}`)
-    else if (b.unread) parts.push(`${unreadWord}${b.from ? ` from ${b.from}` : ''}`)
-    if (clash) parts.push(`name "${name}" is also used by another profile: send --to ${name} is ambiguous`)
-    if (many) parts.push(`${b.sessions} live sessions on this profile`)
-    const others = (b.others ?? []).map((o) => (o.seen > 0 ? `${o.name} seen ${formatAge(o.seen, nowMs)}` : o.name))
-    if (others.length) parts.push(`others: ${others.join(', ')}`)
+    const parts: string[] = [b.label && b.label !== name && b.label !== b.name ? `bus ${name} (${b.label})` : `bus ${name}`]
+    if (clash) parts.push(`name shared with another profile: send --to ${b.name} is ambiguous`)
+    if (b.unread) parts.push(`${unreadTag}${b.from ? ` from ${b.from}` : ''}`)
+    if (!clash) {
+      parts.push(counts)
+      if (queued > 0) parts.push(`${queued} queued${late ? ((b.queued_late ?? 0) >= queued ? ' (late)' : ` (${b.queued_late} late)`) : ''}`)
+    }
+    const others = (b.others ?? []).map((o) => (o.seen > 0 ? `${o.name} ${formatAge(o.seen, nowMs).replace(/ ago$/, '').replace('just now', 'now')}` : o.name))
+    if (others.length) parts.push(others.join(', '))
     return [[{ text: parts.join(' · '), color: clash || b.unread ? 'warning' : undefined }]]
   }
   if (clash) {
-    const long = b.unread ? `bus ${name} · name shared · ${b.unread} unread` : `bus ${name} · name shared`
-    return [[{ text: long, color: 'warning' }], [{ text: `bus ${name} · name shared`, color: 'warning' }], [{ text: `bus ${name} ⚠`, color: 'warning' }]]
+    return [[{ text: `bus ${name} ⚠ name shared${unreadTag ? ` ${unreadTag}` : ''}`, color: 'warning' }], [{ text: `bus ${name} ⚠`, color: 'warning' }]]
   }
+  const queuedTag = queued > 0 ? `⏳${queued}` : ''
   if (b.unread) {
-    return [
-      [{ text: `bus ${name} · ${b.unread}${b.from ? ` from ${b.from}` : ' unread'}${counts}${queuedPart}`, color: 'warning' }],
-      [{ text: b.from ? `bus ${b.unread} · ${b.from}` : `bus ${b.unread}`, color: 'warning' }],
-      [{ text: `bus ${b.unread}`, color: 'warning' }],
-    ]
+    const wide = `bus ${unreadTag}${b.from ? ` ${b.from}` : ''} ${counts}${queuedTag ? ` ${queuedTag}` : ''}`
+    return [[{ text: wide, color: 'warning' }], [{ text: `bus ${unreadTag}`, color: 'warning' }]]
   }
-  return [[{ text: `bus ${name}${counts}${queuedPart}`, color: late ? 'warning' : undefined }], [{ text: `bus ${name}` }]]
+  const wide: Seg[] = [{ text: `bus ${counts}` }, ...(queuedTag ? [{ text: ` ${queuedTag}`, color: late ? 'warning' : undefined } as Seg] : [])]
+  return queuedTag ? [wide, [{ text: `bus ${queuedTag}`, color: late ? 'warning' : undefined }]] : [wide]
 }
 
 /**
