@@ -368,6 +368,19 @@ reg() { hook "$1" "$2" "$3" "$4" deliver --register; }
   [ "$(jq -r 'map(select(.you) | .address) | join(",")' <<<"$output")" = work/alpha ]
 }
 
+@test "peers colours the addresses only when asked for a terminal (BUS_COLOR=always); a pipe stays plain" {
+  reg .claude-home "$PA" sess-a "$BATS_TEST_TMPDIR/pointer" >/dev/null
+  reg .claude-work "$PW" sess-w "$BATS_TEST_TMPDIR/alpha" >/dev/null
+  run cli .claude-home "$PA" peers
+  [[ "$output" != *$'\033'* ]]
+  BUS_COLOR=always run cli .claude-home "$PA" peers
+  [[ "$output" == *$'\033[36mhome/pointer\033[0m  (you)'* ]]
+  [[ "$output" == *$'\033[36mwork/alpha\033[0m'* ]]
+  [ "$(printf '%s\n' "$output" | sed $'s/\033\\[[0-9;]*m//g')" = "$(cli .claude-home "$PA" peers)" ]
+  BUS_COLOR=always run cli .claude-home "$PA" peers --json
+  [[ "$output" != *$'\033'* ]]
+}
+
 @test "peers on an unconfigured profile exits 3" {
   run as .claude-home peers
   [ "$status" -eq 3 ]

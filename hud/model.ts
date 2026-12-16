@@ -1,5 +1,6 @@
 // ccxp-hud model: pure snapshot + band layout. No `$`, so it is unit-testable.
 
+import { displayWidth } from './fill'
 import type { ApConfig, ApStats, Behind, Bus, Autopilot, Ci, CiState, Field, HelperData, Hub, HudConfig, JobStats, Jobs, Issues, Kpi, Ledger, Nightly, PluginVersion, Queue, Rca, RcaState, SessionInfo, Snapshot, Trend, TrendRow } from '../types'
 
 export type { Autopilot, Ci, HelperData, Jobs, Snapshot }
@@ -738,7 +739,10 @@ type Variants = Seg[][]
 type Item = { field: string; variants: Variants; at: number }
 
 const joinText = (segs: Seg[]) => segs.map(s => s.text).join('')
-const widthOf = (segs: Seg[]) => segs.reduce((n, s) => n + s.text.length, 0)
+/** Columns a text takes: its length when it is plain ASCII (the hot path: fitRow asks hundreds of times), the display width (wide emoji such as `⏳` take two) otherwise. */
+const ASCII_ONLY = /^[\x20-\x7e]*$/
+const textWidth = (text: string) => (ASCII_ONLY.test(text) ? text.length : displayWidth(text))
+const widthOf = (segs: Seg[]) => segs.reduce((n, s) => n + textWidth(s.text), 0)
 const SEP = ' │ '
 const CI_LOOK: Record<CiState, { glyph: string; word: string; color: string }> = {
   passing: { glyph: '✓', word: 'passing', color: 'success' },
@@ -1287,6 +1291,16 @@ export function issuesVariants(i: Issues, full = false): Variants {
   return out
 }
 
+/** The one colour of a bus name (a profile, a `profile/session` address, a sender): it differs from every other text of the cell, and only the name is drawn in it. */
+export const BUS_NAME_COLOR = 'cyan'
+const nameSeg = (name: string): Seg => ({ text: name, color: BUS_NAME_COLOR })
+/** `before` + each name (cyan) + `after`, the text around the names drawn in `color`; the names are joined by nothing, so pass one name. */
+const busSegs = (color: string | undefined, before: string, names: string[], after = ''): Seg[] => [
+  { text: before, ...(color ? { color } : {}) },
+  ...names.map(nameSeg),
+  ...(after ? [{ text: after, ...(color ? { color } : {}) }] : []),
+]
+
 /**
  * The cross-account bus cell, short on purpose (T20261216-423454). Set up (the helper sends a `name`): `bus ↑3 ↓5` = 3 notes sent and
  * 5 received in the retention window (`~` after the arrow when the count may be low); the session's name stays out of the band (details
@@ -1299,8 +1313,8 @@ export function issuesVariants(i: Issues, full = false): Variants {
 export function busVariants(b: Bus, full = false, nowMs: number = Date.now()): Variants {
   const unreadWord = `${b.unread} unread note${b.unread === 1 ? '' : 's'}`
   if (b.name === undefined) {
-    if (full) return [[{ text: `bus ${unreadWord}${b.from ? ` · newest from ${b.from}` : ''}`, color: 'warning' }]]
-    return [[{ text: b.from ? `bus ✉${b.unread} ${b.from}` : `bus ✉${b.unread}`, color: 'warning' }], [{ text: `bus ✉${b.unread}`, color: 'warning' }]]
+    if (full) return [[...busSegs('warning', `bus ${unreadWord}${b.from ? ' · newest from ' : ''}`, b.from ? [b.from] : [])]]
+    return [busSegs('warning', b.from ? `bus ✉${b.unread} ` : `bus ✉${b.unread}`, b.from ? [b.from] : []), [{ text: `bus ✉${b.unread}`, color: 'warning' }]]
   }
   // With several live sessions on this profile the details row names this session's address (`home/ccxp-skills`), not just the profile
   const many = (b.sessions ?? 0) > 1 && b.address !== undefined
@@ -1308,28 +1322,34 @@ export function busVariants(b: Bus, full = false, nowMs: number = Date.now()): V
   const clash = b.clash === true
   const tilde = b.truncated ? '~' : ''
   const queued = b.queued ?? 0
-  const late = (b.queued_late ?? 0) > 0
+  const lateN = b.queued_late ?? 0
+  const late = lateN > 0
   const counts = `↑${tilde}${b.sent ?? 0} ↓${tilde}${b.received ?? 0}`
   const unreadTag = b.unread ? `✉${b.unread}` : ''
   if (full) {
-    const parts: string[] = [b.label && b.label !== name && b.label !== b.name ? `bus ${name} (${b.label})` : `bus ${name}`]
-    if (clash) parts.push(`name shared with another profile: send --to ${b.name} is ambiguous`)
-    if (b.unread) parts.push(`${unreadTag}${b.from ? ` from ${b.from}` : ''}`)
+    // Every part is a list of segments; the row's own colour (warning on a clash or unread notes) goes on its text, names keep BUS_NAME_COLOR
+    const rowColor = clash || b.unread ? 'warning' : undefined
+    const plain = (text: string): Seg => ({ text, ...(rowColor ? { color: rowColor } : {}) })
+    const parts: Seg[][] = [[plain('bus '), nameSeg(name), ...(b.label && b.label !== name && b.label !== b.name ? [plain(` (${b.label})`)] : [])]]
+    if (clash) parts.push([plain('name shared with another profile: send --to '), nameSeg(b.name), plain(' is ambiguous')])
+    if (b.unread) parts.push(b.from ? [plain(`${unreadTag} from `), nameSeg(b.from)] : [plain(unreadTag)])
     if (!clash) {
-      parts.push(counts)
-      if (queued > 0) parts.push(`${queued} queued${late ? ((b.queued_late ?? 0) >= queued ? ' (late)' : ` (${b.queued_late} late)`) : ''}`)
+      parts.push([plain(counts)])
+      // queued is the band's `⏳`, late is `⏰` with the number of late notes (warning colour)
+      if (queued > 0) parts.push([plain(`⏳${queued}`), ...(late ? [plain(' '), { text: `⏰${lateN}`, color: 'warning' } as Seg] : [])])
     }
-    const others = (b.others ?? []).map((o) => (o.seen > 0 ? `${o.name} ${formatAge(o.seen, nowMs).replace(/ ago$/, '').replace('just now', 'now')}` : o.name))
-    if (others.length) parts.push(others.join(', '))
-    return [[{ text: parts.join(' · '), color: clash || b.unread ? 'warning' : undefined }]]
+    const others = (b.others ?? []).map((o): Seg[] => [nameSeg(o.name), ...(o.seen > 0 ? [plain(` ${formatAge(o.seen, nowMs).replace(/ ago$/, '').replace('just now', 'now')}`)] : [])])
+    if (others.length) parts.push(others.flatMap((o, i) => (i === 0 ? o : [plain(', '), ...o])))
+    return [parts.flatMap((p, i) => (i === 0 ? p : [plain(' · '), ...p]))]
   }
   if (clash) {
-    return [[{ text: `bus ${b.name} ⚠ name shared${unreadTag ? ` ${unreadTag}` : ''}`, color: 'warning' }], [{ text: `bus ${b.name} ⚠`, color: 'warning' }]]
+    const tail = unreadTag ? ` ${unreadTag}` : ''
+    return [busSegs('warning', 'bus ', [b.name], ` ⚠ name shared${tail}`), busSegs('warning', 'bus ', [b.name], ' ⚠')]
   }
   const queuedTag = queued > 0 ? `⏳${queued}` : ''
   if (b.unread) {
-    const wide = `bus ${unreadTag}${b.from ? ` ${b.from}` : ''} ${counts}${queuedTag ? ` ${queuedTag}` : ''}`
-    return [[{ text: wide, color: 'warning' }], [{ text: `bus ${unreadTag}`, color: 'warning' }]]
+    const tail = ` ${counts}${queuedTag ? ` ${queuedTag}` : ''}`
+    return [b.from ? busSegs('warning', `bus ${unreadTag} `, [b.from], tail) : busSegs('warning', `bus ${unreadTag}${tail}`, []), [{ text: `bus ${unreadTag}`, color: 'warning' }]]
   }
   const wide: Seg[] = [{ text: `bus ${counts}` }, ...(queuedTag ? [{ text: ` ${queuedTag}`, color: late ? 'warning' : undefined } as Seg] : [])]
   return queuedTag ? [wide, [{ text: `bus ${queuedTag}`, color: late ? 'warning' : undefined }]] : [wide]
