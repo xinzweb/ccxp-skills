@@ -1280,7 +1280,7 @@ function itemFor(field: Field, snap: Snapshot, cfg: HudConfig, nowMs: number = D
     case 'ci':
       return null // the CI cell has its own row (ciRow), never a cell of the main row
     case 'rate':
-      return null // the usage lines are rows of their own (usageLines), never a cell of the main row
+      return null // the usage is a row of its own (usageRow), never a cell of the main row
     case 'lastat': {
       const at = h?.last_input_at
       return at ? one([{ text: `you ${formatStamp(at, nowMs)}`, dim: true }], [{ text: formatStamp(at, nowMs), dim: true }]) : null
@@ -1529,7 +1529,7 @@ function render(items: Item[]): Seg[] {
 
 /**
  * The band. With `ci` configured (and an answer) the CI cell is alone on the TOP row; then the main row; then the
- * `DAY` and `WEEK` usage rows (`rate`) and the trend row. Two modes: autopilot ON (AP, 24h, queue, ctx, jobs, last input) and OFF (repo,
+ * `DAY` and `WEEK` usage row (`rate`, both windows on it) and the trend row. Two modes: autopilot ON (AP, 24h, queue, ctx, jobs, last input) and OFF (repo,
  * branch, task, jobs, queue, last input). The tier only picks how abbreviated each field starts; when the
  * row is still too wide the steps in STEPS shrink or drop fields.
  * Returns [] when there is nothing to show (the caller then yields to the engine).
@@ -1777,7 +1777,7 @@ function isApJob(j: { flags?: string }): boolean {
  *   RCA      one row per Slack failure alert of the last 7 days: run id, workflow, state, age (red when unhandled past the grace)
  *   SUPPORT  the customer-issue stats (opt-in), then the support trend
  *   ──── session ────
- *   SESSION  context left, the bus (name, counts, unread), last prompt (stamp and age); then the DAY and WEEK usage lines on own rows
+ *   SESSION  context left, the bus (name, counts, unread), last prompt (stamp and age); then the DAY and WEEK usage lines (one row per window in details)
  *   WORK     the ledger rows WITHOUT the autopilot flag, as `WORKING 🔨 3 🅿️ 2 | threads 🙋2 📂5 🅿️1 | ✅ 23/24h ▲ AVG(28d) = 10.3/day` (READY while idle; the finished group has two narrower forms)
  *   RELEASE  the plugin's GitHub URL, the ccxp version label, the number of unreleased commits
  *   LEDGER   the absolute path of this session's ledger.md
