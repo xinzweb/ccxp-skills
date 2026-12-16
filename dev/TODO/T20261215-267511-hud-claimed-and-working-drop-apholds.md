@@ -24,6 +24,7 @@ description: the AUTOPILOT row shows working (busy slots) and claimed (autopilot
 
 - `hud/model.ts` AUTOPILOT progress row (lines around 1737-1743) and the parser (line 215): `working N, claimed M` from the state file `slots` and a new `apclaimed` count; remove `apholds`.
 - `hud/scripts/hud-data.sh`, `hud/scripts/hud-lib.sh`, `types/index.d.ts`, `hud/README.md`, `hud/HELP.md`, `hud/pure.test.ts`, `tests/hud_*.bats`: drop `apholds` and "held by autopilot"; settle how the dispatch clones claimant ids are read; the existing queue-cell `claimed` bucket (other sessions) keeps its name and meaning.
+- The history log gains the outcome `probed` (T20261215-298278, not a cycle, as `autopilot-state.sh stats` counts it): `hud/scripts/hud-trend.sh` `ht-ap-series` must leave it out of `cycles` like `capped`, and `hud/scripts/hud-lib.sh` (last-outcome prefix) must not show it as running; tests for both.
 - Tolerates the old state shape (an old `holds` key is ignored; a missing `visit_log` shows nothing).
 
 ## Test plan
