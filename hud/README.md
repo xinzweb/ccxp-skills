@@ -318,6 +318,7 @@ DAY ▁▄▇█· ░░░┃░░░░░░ 0% ↻22:59 || WEEK ▁▄▇�
 | percents | `DAY 70% \|\| WEEK 70%` | 19 columns |
 
 - The widths are for a typical pair; the worst case (a date on `DAY`, `100%`, a zone like `GMT+5:30`) is about 10 columns wider and simply takes the next form.
+- The band is never narrower than 20 columns: the percents-only form with two three-digit percents (`DAY 100% || WEEK 100%`, 21 columns), or two windows with no reset time (`DAY 58% left || WEEK 66% left`, 29 columns, the same text in every form), is cut at the end on a terminal that narrow. It is never dropped.
 - One window only (the engine reports one, or the other's reset passed): just that window, same forms, no `||`.
 - In `/hud details` the two windows keep the two aligned rows (strip, `│`, bar, percent, `reset`, ISO date) beside the section label, so they need 10 columns more and can be one form narrower than the band. Details never drops to the percent alone: a line that does not fit wraps.
 - Tone, one rule everywhere (`usageTone` in `hud/model.ts`, owner: "keep consistent, e.g. red, amber, green"). Each window's bar fill, percent and `runs out in` text take their colour from it; the strip and the `||` are dim, the label and the reset time use the default text colour:
