@@ -11,6 +11,7 @@ setup() {
   export HOME="$BATS_TEST_TMPDIR/h" CLAUDE_CONFIG_DIR="$BATS_TEST_TMPDIR/profile"
   export CCXP_PROFILE_DIR="$CLAUDE_CONFIG_DIR"
   unset CCXP_SESSION CCXP_MIGRATIONS_DIR CCXP_GH_STAMP_FILE
+  export CCXP_LEDGER_FILE="$CLAUDE_CONFIG_DIR/ccxp-ledger.json" CCXP_REPOS_FILE="$CLAUDE_CONFIG_DIR/ccxp-repos.json" CCXP_SESSIONS_DIR="$CLAUDE_CONFIG_DIR/ccxp-sessions"
   mkdir -p "$HOME" "$CLAUDE_CONFIG_DIR" "$BATS_TEST_TMPDIR/bin" "$BATS_TEST_TMPDIR/stubs"
   U="$REPO_ROOT/migrate/migrations/7.17.0-ccxp-gh-install.sh"
   M="$REPO_ROOT/migrate/scripts/migrate.sh"
@@ -146,6 +147,30 @@ fake_binary() {
   bash "$U" answer install skip
   run bash "$U" detect; [ "$status" -eq 1 ]
   run bash "$U" apply; [ "$status" -eq 0 ]
+}
+
+@test "apply: a dangling link at the install path is backed up as a link and replaced" {
+  ln -s "$BATS_TEST_TMPDIR/gone" "$CCXP_GH_BIN"; bash "$U" answer install install
+  run bash "$U" apply; [ "$status" -eq 0 ]
+  [ -L "$BATS_TEST_TMPDIR/bin/ccxp-gh.before-install" ]
+  run bash "$U" verify; [ "$status" -eq 0 ]
+}
+
+@test "dry-run: reports a decline and an up-to-date install without planning an install" {
+  bash "$U" answer install skip
+  run bash "$U" dry-run; [[ "$output" == *declined* && "$output" != *"would run"* ]]
+  rm -f "$CLAUDE_CONFIG_DIR/ccxp-gh-install.answer"; fake_binary "$STAMP"
+  run bash "$U" dry-run; [[ "$output" == *"up to date"* && "$output" != *"would run"* ]]
+}
+
+@test "rollback: points at the backup of an earlier binary" {
+  fake_binary old; bash "$U" answer install install; bash "$U" apply
+  run bash "$U" rollback; [[ "$output" == *before-install* ]]
+}
+
+@test "answer through migrate.sh records the decline" {
+  run bash "$M" answer 7.17.0-ccxp-gh-install install skip; [ "$status" -eq 0 ]
+  run bash "$U" detect; [ "$status" -eq 1 ]
 }
 
 @test "verify: fails while the binary is missing or stale and the owner has not declined" {
