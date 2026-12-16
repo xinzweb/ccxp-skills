@@ -1,10 +1,14 @@
 ---
-status: Open
+status: Design
 estimation: 2
 source: split of T20261215-188784 at its design (2026-12-15)
 related: T20261215-188784
 type: feature
 description: drive/scripts/task-ready.sh prints READY or NOT-READY, a one-line reason and a snapshot digest for one task, read-only; the shared check for /drive and the autopilot scanner
+claimed_by: cc1-9f320372:f4af0b02fba1849b
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-14
 ---
 
 # T20261215-142642: Shared read-only readiness script task-ready.sh and its verdict contract

@@ -6,9 +6,9 @@ related: T20261124-989194, T20261124-115593, T20261102-296642, T20261102-261809,
 type: feature
 depends_on: [T20261215-142642, T20261215-145872, T20261215-118117, T20261215-298278, T20261215-333055, T20261215-267511]
 description: autopilot walks the queue like a scanner (a cursor, no hold list), revisits every task once per lap with a read-only readiness check shared with /drive, and a task is claimed only when it can move
-claimed_by: cc1-9f320372:f4af0b02fba1849b
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-14
 ---
 
