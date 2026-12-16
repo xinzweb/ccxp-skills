@@ -2305,3 +2305,238 @@ _sc_visit() { local i; for i in "$@"; do _ap visit "$i" stalled "r" snap1 >/dev/
   run _ap record progress 1 T20260101-000001; [ "$status" -eq 0 ]
   [ "$(_j .cycles_today)" = 1 ]
 }
+
+# --- the scanner, part 2: probe-decision, the probed outcome, the cap (T20261215-298278) ---------------------------------
+
+# a stalled visit of T20260101-000001 at $1 (UTC) with snapshot $2 and reason "waits on the owner"
+_pd_stall() { AUTOPILOT_NOW="$1" _ap visit T20260101-000001 stalled "waits on the owner" "$2" >/dev/null; }
+
+@test "probe-decision: NOT-READY skips, READY with no visit record dispatches, and nothing is written" {
+  _sc_repo; _tier_task T20260101-000001 3 a
+  run _ap probe-decision T20260101-000001 NOT-READY s1; [ "$status" -eq 0 ]; [ "$output" = "skip not-ready" ]
+  run _ap probe-decision T20260101-000001 READY s1; [ "$status" -eq 0 ]; [ "$output" = dispatch ]
+  [ ! -e "$AUTOPILOT_STATE_FILE" ]
+  _ap_on
+  cp "$AUTOPILOT_STATE_FILE" "$BATS_TEST_TMPDIR/before.json"
+  run _ap probe-decision T20260101-000001 READY s1; [ "$output" = dispatch ]
+  run _ap probe-decision T20260101-000001 NOT-READY s1; [ "$output" = "skip not-ready" ]
+  cmp "$BATS_TEST_TMPDIR/before.json" "$AUTOPILOT_STATE_FILE"
+}
+
+@test "probe-decision: an unchanged snapshot after a stalled visit skips for 24 h, then dispatches again" {
+  _sc_repo; _tier_task T20260101-000001 3 a
+  _ap_on
+  _pd_stall 2026-10-28T10:00:00Z snapA
+  AUTOPILOT_NOW="2026-10-28T10:30:00Z" run _ap probe-decision T20260101-000001 READY snapA
+  [ "$status" -eq 0 ]; [ "$output" = "skip unchanged since 2026-10-28T10:00:00Z: waits on the owner" ]
+  AUTOPILOT_NOW="2026-10-29T09:59:59Z" run _ap probe-decision T20260101-000001 READY snapA; [[ "$output" == "skip unchanged since "* ]]
+  AUTOPILOT_NOW="2026-10-29T10:00:00Z" run _ap probe-decision T20260101-000001 READY snapA; [ "$output" = dispatch ]
+  AUTOPILOT_NOW="2026-11-05T10:00:00Z" run _ap probe-decision T20260101-000001 READY snapA; [ "$output" = dispatch ]
+}
+
+@test "probe-decision: a changed snapshot, an empty snapshot or a last visit that was not stalled dispatches" {
+  _sc_repo; _tier_task T20260101-000001 3 a
+  _ap_on
+  _pd_stall 2026-10-28T10:00:00Z snapA
+  AUTOPILOT_NOW="2026-10-28T10:30:00Z" run _ap probe-decision T20260101-000001 READY snapB; [ "$output" = dispatch ]
+  AUTOPILOT_NOW="2026-10-28T10:30:00Z" run _ap probe-decision T20260101-000001 READY ""; [ "$output" = dispatch ]
+  _ap visit T20260101-000001 stalled "r" "" >/dev/null     # an empty stored snapshot is never "unchanged"
+  AUTOPILOT_NOW="2026-10-28T10:30:00Z" run _ap probe-decision T20260101-000001 READY ""; [ "$output" = dispatch ]
+  _ap visit T20260101-000001 advanced "merged" snapA >/dev/null
+  AUTOPILOT_NOW="2026-10-28T10:30:00Z" run _ap probe-decision T20260101-000001 READY snapA; [ "$output" = dispatch ]
+  _ap visit T20260101-000001 not-ready "peer claim" snapA >/dev/null
+  AUTOPILOT_NOW="2026-10-28T10:30:00Z" run _ap probe-decision T20260101-000001 READY snapA; [ "$output" = dispatch ]
+}
+
+@test "probe-decision: probe_recheck_hours bounds the skip (config key, default 24, validated like the others)" {
+  _sc_repo; _tier_task T20260101-000001 3 a
+  _ap_on
+  _pd_stall 2026-10-28T10:00:00Z snapA
+  run _ap config-set probe_recheck_hours 2; [ "$status" -eq 0 ]
+  AUTOPILOT_NOW="2026-10-28T11:59:00Z" run _ap probe-decision T20260101-000001 READY snapA; [[ "$output" == "skip unchanged since "* ]]
+  AUTOPILOT_NOW="2026-10-28T12:00:00Z" run _ap probe-decision T20260101-000001 READY snapA; [ "$output" = dispatch ]
+  run _ap config-set probe_recheck_hours 0; [ "$status" -eq 2 ]
+  run _ap config-set probe_recheck_hours 169; [ "$status" -eq 2 ]
+  run _ap config-set probe_recheck_hours abc; [ "$status" -eq 2 ]
+  printf '%s' '{"probe_recheck_hours": "lots"}' > "$AUTOPILOT_CONFIG_FILE"     # an invalid file value reads as the default
+  AUTOPILOT_NOW="2026-10-28T12:00:00Z" run _ap probe-decision T20260101-000001 READY snapA; [[ "$output" == "skip unchanged since "* ]]
+  run _ap config-reset probe_recheck_hours; [ "$status" -eq 0 ]
+}
+
+@test "probe-decision: the key shows in config-show with default 24 and range 1-168" {
+  run _ap config-show; [[ "$output" == *"probe_recheck_hours"*"24"*"default"*"24 (1-168)"* ]]
+  run _ap config-show --json
+  [ "$(jq -r .settings.probe_recheck_hours.value <<<"$output")" = 24 ]
+  [ "$(jq -r .settings.probe_recheck_hours.range <<<"$output")" = 1-168 ]
+}
+
+@test "probe-decision: a bad id, verdict or argument count is a usage error and writes nothing; a malformed visit time dispatches" {
+  _sc_repo; _tier_task T20260101-000001 3 a
+  _ap_on
+  cp "$AUTOPILOT_STATE_FILE" "$BATS_TEST_TMPDIR/before.json"
+  run _ap probe-decision; [ "$status" -eq 2 ]
+  run _ap probe-decision T20260101-000001 READY; [ "$status" -eq 2 ]
+  run _ap probe-decision nope READY s; [ "$status" -eq 2 ]
+  run _ap probe-decision T20260101-000001 MAYBE s; [ "$status" -eq 2 ]
+  run _ap probe-decision T20260101-000001 ready s; [ "$status" -eq 2 ]
+  run _ap probe-decision T20260101-000001 READY s extra; [ "$status" -eq 2 ]
+  cmp "$BATS_TEST_TMPDIR/before.json" "$AUTOPILOT_STATE_FILE"
+  jq '.visit_log["T20260101-000001"] = {at: "not a time", verdict: "stalled", reason: "r", snapshot: "s"}' "$AUTOPILOT_STATE_FILE" > "$BATS_TEST_TMPDIR/o.json" && mv "$BATS_TEST_TMPDIR/o.json" "$AUTOPILOT_STATE_FILE"
+  run _ap probe-decision T20260101-000001 READY s; [ "$output" = dispatch ]
+}
+
+@test "probe-decision: an old state file without visit_log or lap still reads" {
+  _sc_repo; _tier_task T20260101-000001 3 a
+  printf '%s' '{"schema":2,"status":"on","started_at":"2026-10-20T10:00:00Z","cycle_count":4,"merged_count":1,"stuck_count":0,"waiting_count":0,"cycles_today":0,"merges_today":0,"day":"2026-10-28","holds":{"T20260101-000001":{"kind":"stalled"}},"cursors":{"3":"T20260101-000001"},"visits":7}' > "$AUTOPILOT_STATE_FILE"
+  run _ap probe-decision T20260101-000001 READY s; [ "$status" -eq 0 ]; [ "$output" = dispatch ]
+}
+
+@test "classify: a lone [probe] NEEDS-ATTENTION is probed with 0 merged and the mark stripped from the reason" {
+  _report 'NEEDS-ATTENTION: T20260101-000001 — [probe] waits on an owner decision'
+  run _ap classify "$BATS_TEST_TMPDIR/report.txt"
+  [ "$status" -eq 0 ]; [ "$output" = "probed 0 T20260101-000001 waits on an owner decision" ]
+  _report '- **NEEDS-ATTENTION: T20260101-000001 — [probe] blocked by a peer claim**; runs: https://x/1'
+  run _ap classify "$BATS_TEST_TMPDIR/report.txt"; [ "$output" = "probed 0 T20260101-000001 blocked by a peer claim" ]
+}
+
+@test "classify: a [probe] stop that merged or advanced is progress; STUCK and WAITING keep their precedence" {
+  _report 'MERGED: T20260101-000009 (drain) — PR #3' 'NEEDS-ATTENTION: T20260101-000001 — [probe] waits'
+  run _ap classify "$BATS_TEST_TMPDIR/report.txt"; [ "$output" = "progress 1 T20260101-000009 -" ]
+  _report 'ADVANCED: T20260101-000009 — design PR merged' 'NEEDS-ATTENTION: T20260101-000001 — [probe] waits'
+  run _ap classify "$BATS_TEST_TMPDIR/report.txt"; [ "$output" = "progress 0 T20260101-000009 -" ]
+  _report 'STUCK: ci down — last task T20260101-000002 (x)' 'NEEDS-ATTENTION: T20260101-000001 — [probe] waits'
+  run _ap classify "$BATS_TEST_TMPDIR/report.txt"; [ "${output%% *}" = stuck ]
+  _report 'WAITING: PR #44 approval' 'NEEDS-ATTENTION: T20260101-000001 — [probe] waits'
+  run _ap classify "$BATS_TEST_TMPDIR/report.txt"; [ "${output%% *}" = waiting ]
+}
+
+@test "classify: without the mark, or with an unmarked line next to a marked one, it stays bottomed (a claim happened)" {
+  _report 'NEEDS-ATTENTION: T20260101-000001 — needs an owner decision'
+  run _ap classify "$BATS_TEST_TMPDIR/report.txt"; [ "${output%% *}" = bottomed ]
+  _report 'NEEDS-ATTENTION: T20260101-000001 — [probe] waits' 'NEEDS-ATTENTION: T20260101-000002 — stopped after the claim'
+  run _ap classify "$BATS_TEST_TMPDIR/report.txt"; [ "${output%% *}" = bottomed ]
+  _report 'NEEDS-ATTENTION: T20260101-000001 — the word [probe] later in the text is no mark'
+  run _ap classify "$BATS_TEST_TMPDIR/report.txt"; [ "${output%% *}" = bottomed ]
+  # the mark is the first thing after the id; the report format the dispatcher teaches still parses
+  _report 'NEEDS-ATTENTION: T20260101-000001 - [probe] plain dash separator'
+  run _ap classify "$BATS_TEST_TMPDIR/report.txt"; [ "$output" = "probed 0 T20260101-000001 plain dash separator" ]
+  run _ap attention "$BATS_TEST_TMPDIR/report.txt"; [ "$status" -eq 0 ]; [[ "$output" == "T20260101-000001"* ]]
+}
+
+@test "record probed: no counter, no notice flag, not progress, wakes in 60 s, one history line" {
+  _ap_on
+  _ap record stuck 0 T20260101-000009 "ci" >/dev/null
+  _ap record progress 1 T20260101-000009 >/dev/null
+  _ap record stuck 0 T20260101-000009 "ci" >/dev/null
+  cp "$AUTOPILOT_STATE_FILE" "$BATS_TEST_TMPDIR/before.json"
+  run _ap record probed 0 T20260101-000001 "waits"; [ "$status" -eq 0 ]; [ "$output" = none ]
+  [ "$(_j .last_outcome)" = probed ]; [ "$(_j .last_task)" = T20260101-000001 ]
+  for k in cycle_count cycles_today merged_count merges_today lifetime_cycles lifetime_merged stuck_count waiting_count last_cycle_at \
+           idle_notified stuck_notified waiting_notified capped_notified; do
+    [ "$(_j ".$k")" = "$(jq -r ".$k" "$BATS_TEST_TMPDIR/before.json")" ]
+  done
+  [ "$(_j .next_wake_at)" = "2026-10-28T10:01:00Z" ]
+  run _ap delay probed; [ "$output" = 60 ]
+  [ "$(_hlines | tail -n 1 | jq -r '[.outcome, .merged, .task] | join("|")')" = "probed|0|T20260101-000001" ]
+  # after an idle notice a probe is not "resumed"
+  _ap record idle >/dev/null
+  run _ap record probed 0 T20260101-000001; [ "$output" = none ]
+  [ "$(_j .idle_notified)" = true ]
+}
+
+@test "cap: probed stops never consume daily_cycle_cap, even many of them" {
+  _ap_on
+  printf '%s' '{"daily_cycle_cap": 1}' > "$AUTOPILOT_CONFIG_FILE"
+  for _ in 1 2 3 4 5; do _ap record probed 0 T20260101-000001 >/dev/null; done
+  run _ap cap; [ "$output" = ok ]; [ "$(_j .cycles_today)" = 0 ]
+  _ap record progress 0 T20260101-000002 >/dev/null
+  run _ap cap; [ "$output" = capped:cycles ]
+}
+
+@test "stats: a probed line is not a cycle and is counted as probed_24h; the text form is unchanged" {
+  _hline 2026-10-28T01:00:00Z progress 1
+  _hline 2026-10-28T02:00:00Z probed 0
+  _hline 2026-10-28T03:00:00Z probed 0
+  run _ap stats --json
+  [ "$(jq -r '[.cycles_24h,.probed_24h,.merged_24h]|join(",")' <<<"$output")" = "1,2,1" ]
+  run _ap stats; [[ "$output" == "24h: 1 merged/1 cycles"* ]]
+}
+
+@test "record progress sets lap.progress (creating the lap when absent) and keeps the lap's other fields" {
+  _sc_repo; _tier_task T20260101-000001 3 a
+  _ap_on
+  [ "$(_j '.lap // "none"')" = none ]
+  _ap record progress 0 T20260101-000001 >/dev/null
+  [ "$(_j '.lap | [.n, .started_at, (.visited | length), .progress] | join("|")')" = "1|2026-10-28T10:00:00Z|0|true" ]
+  _ap visit T20260101-000001 stalled "r" s >/dev/null
+  _ap record progress 0 T20260101-000001 >/dev/null
+  [ "$(_j '.lap.visited | join(",")')" = T20260101-000001 ]; [ "$(_j .lap.n)" = 1 ]
+  # idle, stuck and probed records leave the flag alone
+  run _ap lap-end; [ "$output" = continue ]
+  _ap record probed 0 T20260101-000001 >/dev/null; _ap record stuck 0 T20260101-000001 x >/dev/null; _ap record bottomed 0 T20260101-000001 >/dev/null
+  [ "$(_j .lap.progress)" = false ]
+}
+
+@test "lap walk: a lap of probes and stalls goes idle and waits idle_retry_minutes; a lap with a progress record continues" {
+  _sc_repo; _tier_task T20260101-000001 3 a; _tier_task T20260101-000002 3 b
+  _ap_on
+  _ap record probed 0 T20260101-000001 >/dev/null; _ap visit T20260101-000001 stalled "[probe] waits" s1 >/dev/null
+  _ap record probed 0 T20260101-000002 >/dev/null; _ap visit T20260101-000002 not-ready "claimed" s2 >/dev/null
+  run _sc_nv; [ -z "$output" ]
+  run _ap lap-end; [ "$output" = idle ]
+  run _ap delay idle; [ "$output" = 1920 ]
+  printf '%s' '{"idle_retry_minutes": 45}' > "$AUTOPILOT_CONFIG_FILE"
+  run _ap delay idle; [ "$output" = 2700 ]
+  _ap record progress 1 T20260101-000001 >/dev/null; _ap visit T20260101-000001 stalled "r" s1 >/dev/null; _ap visit T20260101-000002 stalled "r" s2 >/dev/null
+  run _ap lap-end; [ "$output" = continue ]
+}
+
+@test "probed: old reports, old state and the existing outcomes are unchanged (record, delay, cap)" {
+  _ap_on
+  run _ap record bogus; [ "$status" -ne 0 ]
+  run _ap delay bogus; [ "$status" -ne 0 ]
+  run _ap record progress 1 T20260101-000001; [ "$status" -eq 0 ]; [ "$output" = none ]
+  [ "$(_j .cycles_today)" = 1 ]; [ "$(_j .merges_today)" = 1 ]
+  run _ap delay progress; [ "$output" = 60 ]
+  run _ap cap; [ "$output" = ok ]
+}
+
+@test "record probed: a merged argument is ignored (a probe merged nothing); the history says 0" {
+  _ap_on
+  run _ap record probed 3 T20260101-000001 "x"; [ "$status" -eq 0 ]
+  [ "$(_j .merged_count)" = 0 ]; [ "$(_j .merges_today)" = 0 ]; [ "$(_j .lifetime_merged)" = 0 ]
+  [ "$(_hlines | tail -n 1 | jq -r .merged)" = 0 ]
+}
+
+@test "probe-decision: the snapshot is compared whitespace-stripped, a future visit time dispatches, a task id with no entry dispatches" {
+  _sc_repo; _tier_task T20260101-000001 3 a
+  _ap_on
+  _pd_stall 2026-10-28T10:00:00Z "ab cd"          # stored as abcd
+  AUTOPILOT_NOW="2026-10-28T10:30:00Z" run _ap probe-decision T20260101-000001 READY $'ab\ncd '; [[ "$output" == "skip unchanged since "* ]]
+  AUTOPILOT_NOW="2026-10-28T09:00:00Z" run _ap probe-decision T20260101-000001 READY abcd; [ "$output" = dispatch ]   # at is in the future
+  AUTOPILOT_NOW="2026-10-28T10:30:00Z" run _ap probe-decision T20260101-000002 READY abcd; [ "$output" = dispatch ]
+}
+
+@test "classify: with several [probe] lines the last id and reason are reported; an ADVANCED line without an id or an empty MERGED is ignored" {
+  _report 'NEEDS-ATTENTION: T20260101-000001 — [probe] first' 'NEEDS-ATTENTION: T20260101-000002 — [probe] second' 'ADVANCED: nothing yet' 'MERGED:'
+  run _ap classify "$BATS_TEST_TMPDIR/report.txt"; [ "$output" = "probed 0 T20260101-000002 second" ]
+}
+
+@test "probe-decision: an empty stored snapshot never collapses into the reason field (a reason equal to the new snapshot still dispatches)" {
+  _sc_repo; _tier_task T20260101-000001 3 a
+  _ap_on
+  _ap visit T20260101-000001 stalled "waiting" "" >/dev/null
+  AUTOPILOT_NOW="2026-10-28T10:30:00Z" run _ap probe-decision T20260101-000001 READY waiting; [ "$output" = dispatch ]
+}
+
+@test "probe-decision: a hand-edited probe_recheck_hours is clamped to 168 and read as decimal" {
+  _sc_repo; _tier_task T20260101-000001 3 a
+  _ap_on
+  _pd_stall 2026-10-28T10:00:00Z snapA
+  printf '%s' '{"probe_recheck_hours": 99999}' > "$AUTOPILOT_CONFIG_FILE"
+  AUTOPILOT_NOW="2026-11-04T09:00:00Z" run _ap probe-decision T20260101-000001 READY snapA; [[ "$output" == "skip unchanged since "* ]]   # 167 h
+  AUTOPILOT_NOW="2026-11-04T10:00:00Z" run _ap probe-decision T20260101-000001 READY snapA; [ "$output" = dispatch ]                    # 168 h
+  printf '%s' '{"probe_recheck_hours": "08"}' > "$AUTOPILOT_CONFIG_FILE"
+  AUTOPILOT_NOW="2026-10-28T17:00:00Z" run _ap probe-decision T20260101-000001 READY snapA; [ "$status" -eq 0 ]; [[ "$output" == "skip unchanged since "* ]]
+  AUTOPILOT_NOW="2026-10-28T18:00:00Z" run _ap probe-decision T20260101-000001 READY snapA; [ "$output" = dispatch ]
+}
