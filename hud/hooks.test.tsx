@@ -2,6 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { USER_TEXT_COLOR } from './config'
 import { FILL_BG, FILL_COLORS } from './fill'
+import { formatResetClock } from './model'
 
 const HELPER = JSON.stringify({
   repo: 'proj',
@@ -339,6 +340,15 @@ test('rate limits (5h and 7d) reach the cache file and the band shows a DAY and 
   expect(JSON.parse(w.stdins[i]!)).toEqual({ five_hour: { used_percentage: 80, resets_at: reset5 }, seven_day: { used_percentage: 34, resets_at: reset7 } })
 })
 
+/**
+ * The engine renders with the real clock (`Date.now()` in model.ts runs in the hooks module, so a test cannot fake it), and the
+ * 5-hour fixture below resets 72 minutes from now. From 22:48 local that is past midnight: the reset clock gains an ISO date
+ * (`2026-12-16 00:02 CST`, 11 more columns) and every width that walks the forms moves with it. `resetExtra` is those extra
+ * columns for a reset epoch (0 on a same-day clock), so a width asserted below is its same-day width plus this, whatever the
+ * time of day. The same walk at fixed clocks (22:50, 23:30, 00:10, 12:00) is pinned in pure.test.ts.
+ */
+const resetExtra = (resetsAt: number) => formatResetClock(resetsAt, Date.now())!.length - formatResetClock(resetsAt, resetsAt * 1000)!.length
+
 const USAGE_80 = () => {
   const reset5 = Math.floor(Date.now() / 1000) + 4320 // 80% used, 13680 s into the window: projects 117%, red
   return { reset5, usage: { startedAt: 0, context: { window: 200000, percent: 36 }, rateLimits: [{ kind: 'five_hour', percentUsed: 80, resetsAt: reset5 }] } }
@@ -399,7 +409,8 @@ test('usage cell: wide band shows strip, bar and percent; narrower widths walk t
   const w = fresh()
   w.cfg = '{"fields": ["rate"]}'
   w.helper = { exitCode: 0, stdout: HELPER_AP }
-  w.usage = USAGE_80().usage
+  const { reset5, usage } = USAGE_80()
+  w.usage = usage
   world($, on, w)
   await $.session.start(START)
   const wide = await $.ui.mount(BAND(200))
@@ -407,7 +418,7 @@ test('usage cell: wide band shows strip, bar and percent; narrower widths walk t
   expect(await wide.find({ type: 'Text', text: /┃/ })).toBeDefined()
   expect((await wide.find({ type: 'Text', text: / 20%/ })).props.color).toBe('error')
   await wide.unmount()
-  const mid = await $.ui.mount(BAND(45)) // no room for the strip: bar, percent, reset
+  const mid = await $.ui.mount(BAND(45 + resetExtra(reset5))) // no room for the strip: bar, percent, reset
   expect(await mid.find({ type: 'Text', text: /^[▁▂▃▄▅▆▇█·]{5}$/ })).toBeUndefined()
   expect(await mid.find({ type: 'Text', text: /┃/ })).toBeDefined()
   await mid.unmount()
@@ -415,6 +426,26 @@ test('usage cell: wide band shows strip, bar and percent; narrower widths walk t
   expect(await narrow.find({ type: 'Text', text: /┃/ })).toBeUndefined()
   expect((await narrow.find({ type: 'Text', text: /^ 20%$/ })).props.color).toBe('error')
   await narrow.unmount()
+})
+
+test('usage cell: a reset on another day carries its date, so the same width that keeps the bar on a same-day clock drops it', async ($: any, on: any) => {
+  const w = fresh()
+  w.cfg = '{"fields": ["rate"]}'
+  w.helper = { exitCode: 0, stdout: HELPER_AP }
+  // The reset is a day or more away whatever the time of day: the branch the fixture above takes only from 22:48 local.
+  const reset5 = Math.floor(Date.now() / 1000) + 30 * 3600
+  w.usage = { startedAt: 0, context: { window: 200000, percent: 36 }, rateLimits: [{ kind: 'five_hour', percentUsed: 80, resetsAt: reset5 }] }
+  world($, on, w)
+  await $.session.start(START)
+  expect(resetExtra(reset5)).toBe(11) // `2026-12-16 `
+  const fits = await $.ui.mount(BAND(45 + 11))
+  expect(await fits.find({ type: 'Text', text: /reset \d{4}-\d\d-\d\d \d\d:\d\d/ })).toBeDefined()
+  expect(await fits.find({ type: 'Text', text: /┃/ })).toBeDefined()
+  expect(await fits.find({ type: 'Text', text: /^[▁▂▃▄▅▆▇█·]{5}$/ })).toBeUndefined()
+  await fits.unmount()
+  const tight = await $.ui.mount(BAND(45))
+  expect(await tight.find({ type: 'Text', text: /┃/ })).toBeUndefined()
+  await tight.unmount()
 })
 
 test('usage cell: with the rate field off nothing is drawn', async ($: any, on: any) => {

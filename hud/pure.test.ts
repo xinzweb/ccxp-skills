@@ -462,6 +462,24 @@ test('compactLine (the VS Code status line has no colour) shows the plain fill o
   expect(line).not.toContain('█')
 })
 
+// The 5-hour fixture of hooks.test.tsx resets 72 minutes from now, so from 22:48 local the reset clock gains an ISO date prefix.
+// The clock is injected here (local 12:00 and the three clocks around midnight), so this holds at any time of day.
+for (const [h, m, crosses] of [[12, 0, false], [22, 50, true], [23, 30, true], [0, 10, false]] as [number, number, boolean][]) {
+  test(`usage cell at local ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}: the form walk holds, the reset clock has a date only past midnight`, () => {
+    const now = new Date(2026, 11, 15, h, m).getTime()
+    const reset = Math.floor(now / 1000) + 4320 // the hooks fixture: 80% used, 72 minutes left
+    const rows = (cols: number) => bandRows({ ...EMPTY, rateUsed: 80, rateResetsAt: reset, rateHistory: [] }, { ...NOCI, fields: ['rate'] }, cols, now)
+    const extra = formatResetClock(reset, now)!.length - formatResetClock(reset, reset * 1000)!.length
+    expect(extra).toBe(crosses ? 11 : 0) // `2026-12-16 ` is 11 columns
+    expect(text(rows(200))).toMatch(crosses ? /reset 2026-12-16 \d\d:\d\d / : /reset \d\d:\d\d /)
+    expect(text(rows(200))).toMatch(/[▁▂▃▄▅▆▇█·]{5} +│ .┃/) // wide: the strip, then the bar
+    expect(text(rows(45 + extra))).toMatch(/^DAY  .┃/) // mid: no room for the strip, the bar stays
+    expect(text(rows(45 + extra))).not.toMatch(/[▁▂▃▄▅▆▇█·]{5} +│/)
+    expect(text(rows(24))).toBe('DAY   20%') // narrow: the percent alone
+    if (crosses) expect(text(rows(45))).not.toContain('┃') // the date takes the bar's room: what the fixed width 45 of the hooks test must not assume
+  })
+}
+
 test('compactLine is one plain line within the 2,000 character limit', async () => {
   const line = compactLine(snap(), CI)
   expect(line).not.toContain('\n')
