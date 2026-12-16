@@ -8,7 +8,7 @@
 #   1. read the claim: the task must be held by THIS clone; another session's claim (live or stale) is never
 #      touched (exit 4); an unclaimed task has nothing to release (`none:<id>`, exit 0)
 #   2. work in flight keeps the claim (exit 10): an open PR whose head branch is t<digits> or t<digits>-*, or a
-#      pushed branch t<digits> or t<digits>-* (a `-claim` or `-release` branch does not count) whose last commit
+#      pushed branch t<digits> or t<digits>-* (the exact `t<digits>-claim` and `t<digits>-release` branches do not count) whose last commit
 #      is younger than RELEASE_INFLIGHT_HOURS (default 24). A stale unmerged branch does not hold a claim (the
 #      staleness reclaim covers it). A fact that cannot be read (gh failed, ls-remote failed, fetch failed) keeps
 #      the claim: a release is never made on a guess.
@@ -65,13 +65,13 @@ function _in_flight() {
   printf '%s' "$prs" | jq -e 'type == "array"' >/dev/null 2>&1 || return 2
   b="$(printf '%s' "$prs" | jq -r --arg d "t$digits" \
     '[.[] | select(.headRefName == $d or (.headRefName | startswith($d + "-")))
-          | select(.headRefName | test("-(claim|release)$") | not)] | sort_by(.number)
+          | select(.headRefName != ($d + "-claim") and .headRefName != ($d + "-release"))] | sort_by(.number)
      | if length == 0 then empty else "#\(.[0].number) (\(.[0].headRefName))" end')"
   if [ -n "$b" ]; then echo "open PR $b"; return 0; fi
 
   git remote get-url origin >/dev/null 2>&1 || return 1   # no remote: no pushed branch to find
   names="$(GIT_TERMINAL_PROMPT=0 bash "$GIT_SH" ls-remote --heads origin "t${digits}-*" "t${digits}" 2>/dev/null \
-    | awk '{n=$2; sub("^refs/heads/","",n); if (n !~ /-(claim|release)$/) print n}' | sort)" || return 2
+    | awk -v c="t${digits}-claim" -v r="t${digits}-release" '{n=$2; sub("^refs/heads/","",n); if (n != c && n != r) print n}' | sort)" || return 2
   while IFS= read -r b; do
     [ -n "$b" ] || continue
     GIT_TERMINAL_PROMPT=0 bash "$GIT_SH" fetch -q origin "$b" >/dev/null 2>&1 || return 2

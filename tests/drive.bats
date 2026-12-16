@@ -561,3 +561,11 @@ line   reason"
   [ -z "$(git branch --list 't2000*')" ]
   git diff --quiet; git diff --cached --quiet
 }
+
+@test "ready-gate: a readiness script that crashes without a verdict is exit 4, never a stop line" {
+  _gate_task "$ID"
+  printf '#!/usr/bin/env bash\nexit 1\n' > "$BATS_TEST_TMPDIR/crash.sh"
+  TASK_READY_SH="$BATS_TEST_TMPDIR/crash.sh" run --separate-stderr bash "$RGATE" "$ID" --auto-selected
+  [ "$status" -eq 4 ]
+  [ -z "$output" ]
+}

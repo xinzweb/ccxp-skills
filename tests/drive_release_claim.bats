@@ -239,3 +239,16 @@ STUB
   [[ "$output" == "kept:$ID work in flight could not be read" ]]
   grep -q '^claimed_by: .' "dev/TODO/$ID-thing.md"
 }
+
+@test "release: a work branch whose slug ends in -claim or -release still holds the claim; only the exact names do not" {
+  claim_it
+  push_branch "$BR-drive-readiness-before-claim" "$(date +%s)"
+  export GH_STUB_PRS='[{"number":7,"headRefName":"t20000101-000001-drive-readiness-before-claim"}]'
+  run --separate-stderr bash "$RC" "$ID"
+  [ "$status" -eq 10 ]
+  [[ "$output" == "kept:$ID open PR #7 (t20000101-000001-drive-readiness-before-claim)" ]]
+  export GH_STUB_PRS='[]'
+  run --separate-stderr bash "$RC" "$ID"
+  [ "$status" -eq 10 ]
+  [[ "$output" == "kept:$ID pushed branch $BR-drive-readiness-before-claim under 24h old" ]]
+}

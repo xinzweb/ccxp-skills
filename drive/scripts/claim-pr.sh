@@ -17,7 +17,8 @@
 # --ready-check (opt-in; /drive passes it, other callers keep the old behaviour): FIRST of all, before any
 #   branch or edit, run task-ready.sh. NOT-READY makes no claim, no branch, no commit and exits 5 with
 #   `not-ready: <reason>`, except for a typed (human) run that passes --work-to-push, i.e. it has real work to
-#   push for this task (T20261215-145872). --auto-selected never claims a task that cannot move.
+#   push for this task (T20261215-145872). --auto-selected never claims a task that cannot move, and no flag
+#   overrides a live claim of another session (that is exit 5 as well).
 # Never pushes, never opens a PR, never forces or takes over a claim; judgment (push,
 # gh pr create, /address-pr, verify-landed) stays with the caller.
 # stdout: one line per freed task (released:<id>), kept:<id> per reverted edit, then
@@ -62,8 +63,11 @@ if [ "$rcheck" -eq 1 ]; then
   case "$ready_rc" in
     0) ;;
     1)
-      if [ "$auto" -eq 1 ] || [ "$work" -eq 0 ]; then
-        echo "not-ready: $(printf '%s\n' "$ready_out" | sed -n 's/^reason: //p' | head -1)"
+      [ "${ready_out%%$'\n'*}" = "NOT-READY" ] || { echo "claim-pr.sh: readiness check gave no verdict" >&2; exit 4; }
+      ready_reason="$(printf '%s\n' "$ready_out" | sed -n 's/^reason: //p' | head -1)"
+      # real work to push never overrides another session's live claim
+      if [ "$auto" -eq 1 ] || [ "$work" -eq 0 ] || [[ "$ready_reason" == "claimed by a live session"* ]]; then
+        echo "not-ready: $ready_reason"
         exit 5
       fi ;;
     3) echo "claim-pr.sh: no task file for $id" >&2; exit 3 ;;

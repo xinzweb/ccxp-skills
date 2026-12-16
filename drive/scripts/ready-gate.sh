@@ -19,7 +19,8 @@
 # claim in an unattended run"; `autopilot-state.sh classify` will read it as outcome `probed` (S3b, T20261215-298278;
 # until then it is an ordinary NEEDS-ATTENTION line).
 # Exit: 0 ready | 2 usage | 3 no task file in <root>/dev/TODO (closed, parked or absent: preflight.sh decides) |
-#       20 stop, no claim | 21 not ready, human run.
+#       4 the readiness script gave no verdict (a crash: never read as a stop) | 20 stop, no claim |
+#       21 not ready, human run.
 #
 # Env (tests): TASK_READY_SH overrides the readiness script.
 
@@ -60,6 +61,9 @@ function ready-gate() {
     0|1) ;;
     *) return "$rc" ;;   # 2 usage, 3 no task file: nothing printed on stdout, the script's stderr stands
   esac
+  # a crashed script can exit 1 with no verdict: that is a failure (4), never a stop
+  [ "$(printf '%s\n' "$out" | head -1)" = "$([ "$rc" -eq 0 ] && echo READY || echo NOT-READY)" ] \
+    || { echo "ready-gate.sh: readiness check gave no verdict" >&2; return 4; }
   reason="$(printf '%s\n' "$out" | sed -n 's/^reason: //p' | head -1 | tr '\r\n\t' '   ' | tr -s ' ' | sed 's/^ //; s/ $//')"
   [ -n "$reason" ] || reason="no reason given"
   if [ "$rc" -eq 0 ]; then
