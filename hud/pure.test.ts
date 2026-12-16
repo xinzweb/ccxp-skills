@@ -756,6 +756,9 @@ test('AP ON (no duration): elapsed shows without a requested window; idle names 
   expect(on).not.toContain('/0h')
   const idle = text(bandRows(withHelper({ autopilot: { ...AP, status: 'on', prefix: '[i]', last_outcome: 'idle', requested_hr: 0 } }), NOCI, 160))
   expect(idle).toContain('AP idle 2h')
+  // a probe that stopped before its claim (`probed`) leaves the loop quiet, not working: the same quiet word
+  const probed = text(bandRows(withHelper({ autopilot: { ...AP, status: 'on', prefix: '[i]', last_outcome: 'probed', requested_hr: 0 } }), NOCI, 160))
+  expect(probed).toContain('AP probed 2h')
   const paused = text(bandRows(withHelper({ autopilot: { ...AP, status: 'paused', prefix: '[p]', requested_hr: 0 } }), NOCI, 160))
   expect(paused).toContain('AP ⏸ paused 2h')
 })
@@ -2688,7 +2691,7 @@ test('details: AP off shows the configured max_dop dim only when a config exists
 const TREND_ROWS = [
   { key: 'queue', label: 'Queue', short: 'Queue 172 ▇▇▆▆▅▅* -9', full: 'Queue   172 ▇▇▆▆▅▅*  -9 vs last wk   (in 14 / out 23)' },
   { key: 'support', label: 'Support', short: 'Support 5 ▃▅▆▄▃▂* -1', full: 'Support   5 ▃▅▆▄▃▂*  -1 vs last wk   (opened 2 / delivered 3)' },
-  { key: 'ap', label: 'AP', short: 'AP 32 ▂▃▅▆▇▅* merged/wk', full: 'AP       32 ▂▃▅▆▇▅*  merged/wk       (holds 52 ▅▆▆▇▇▇* up)' },
+  { key: 'ap', label: 'AP', short: 'AP 32 ▂▃▅▆▇▅* merged/wk', full: 'AP       32 ▂▃▅▆▇▅*  merged/wk' },
 ]
 const trendSnap = (rows: object[] = TREND_ROWS) => snap({}, JSON.stringify({ ...BASE, trend: { rows } }))
 

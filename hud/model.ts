@@ -747,7 +747,7 @@ const CI_LOOK: Record<CiState, { glyph: string; word: string; color: string }> =
   unknown: { glyph: '?', word: 'unknown', color: 'inactive' },
 }
 
-/** Autopilot counts as ON while working, backing off, idle/capped or paused; off (no record) is OFF. */
+/** Autopilot counts as ON while working, backing off, idle/capped/probed or paused; off (no record) is OFF. */
 export function isApOn(snap: Snapshot): boolean {
   const p = snap.helper?.autopilot?.prefix
   return p === '[r]' || p === '[b]' || p === '[i]' || p === '[p]'
@@ -894,7 +894,7 @@ function unreleasedVariants(u: NonNullable<PluginVersion['unreleased']>): Varian
 
 function apVariants(ap: Autopilot): Variants {
   const paused = ap.prefix === '[p]'
-  // Idle or capped (still on): name the state so a quiet loop is not mistaken for a working one.
+  // Idle, capped or probed (still on): name the state so a quiet loop is not mistaken for a working one.
   const quiet = ap.prefix === '[i]' ? ap.last_outcome : ''
   const mk = (merged: string, loops: string, pause: string): Seg[] => {
     const segs: Seg[] = [{ text: 'AP ', bold: true }]

@@ -26,7 +26,7 @@ Which repo you are working in: `owner/name @ branch ↑2 ↓134*`. It follows `/
 
 The unattended `/drive` loop (`/autopilot`). Example `AP 2/6h 3 loops ✓2 merged`: running 2 hours of a 6 hour request, 3 loops done, 2 merged.
 
-- `⏸ paused` (yellow) = paused with `/autopilot pause`. A quiet word in yellow (idle, capped) = on, but nothing to do right now or a daily cap was hit. `⚠N` (red) = N loops in a row got stuck.
+- `⏸ paused` (yellow) = paused with `/autopilot pause`. A quiet word in yellow (idle, capped, probed) = on, but nothing to do right now, a daily cap was hit, or the last pick was checked and found not ready to start. `⚠N` (red) = N loops in a row got stuck.
 - Narrow terminals shorten it to `AP 2/6h 3L ✓2`.
 - Source: the autopilot's `state.json` (data directory of this repo, `autopilot/SKILL.md`). No autopilot state or `off`: no cell. Switch: `ap`.
 
