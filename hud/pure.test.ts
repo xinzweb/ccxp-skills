@@ -6,7 +6,7 @@ import { FILL_BG, FILL_COLORS, charWidth, displayWidth, fillRow, fillStyleFor, f
 import { findTopic, helpText, parseHelp } from './help'
 import { configReport } from './show'
 import { alertSegs, isAlertRow, plainSegs } from './render'
-import { type Seg, EMPTY, rcaVariants, hubVariants, ciEta, formatResetClock, formatRunout, usageTone, usageStrip, usageBar, RATE_AMBER_PROJECTED_PCT, rateRunoutHours, rateRunoutSec, rateWindows, resetEpochSec, STALL_GRACE_SEC, bandRows as bandRowsAt, baseName, compactLine, countJobs, ctxTone, busVariants, detailRows as detailRowsAt, issuesVariants, formatAge, formatIn, formatSpan, formatStamp, isApOn, isNewer, isWithin, jobState, DETAIL_LABEL_WIDTH, meter, parseHelper, stalledFor, tierOf, truncateWords, versionState } from './model'
+import { type Seg, EMPTY, rcaVariants, hubVariants, ciEta, formatResetClock, formatRunout, usageTone, usageStrip, usageBar, RATE_AMBER_PROJECTED_PCT, rateRunoutHours, rateRunoutSec, rateWindows, resetEpochSec, STALL_GRACE_SEC, bandRows as bandRowsAt, baseName, compactLine, countJobs, ctxTone, busVariants, detailRows as detailRowsAt, issuesVariants, formatAge, formatIn, formatSpan, formatStamp, isApOn, isNewer, isWithin, jobState, cutTail, DETAIL_LABEL_WIDTH, meter, parseHelper, stalledFor, tierOf, truncateWords, versionState } from './model'
 
 // The clock is pinned to a local noon, so no result depends on the time of day: a few minutes before `NOW` is still today.
 const NOW = new Date(2026, 9, 27, 12, 0).getTime() / 1000
@@ -998,6 +998,14 @@ test('WORK row: no line is ever wider than the terminal, at any width, with or w
   }
 })
 
+test('cutTail: a symbol and its emoji selector go together, a wide character that straddles the cut goes whole', async () => {
+  expect(cutTail('ab🅿️', 1)).toBe('ab')
+  expect(cutTail('ab🅿️', 2)).toBe('ab')
+  expect(cutTail('ab🅿️', 3)).toBe('a')
+  expect(cutTail('ab🔨', 1)).toBe('ab')
+  expect(cutTail('abc', 2)).toBe('a')
+})
+
 test('WORK row: the parking glyph takes two columns like the other WORK emoji, in the width and the wrap', async () => {
   for (const g of ['🔨', '🙋', '📂', '✅', '🅿️']) expect(displayWidth(g), g).toBe(2)
   // at 22 columns the groups wrap word by word; a one-column count for 🅿️ would let a wrapped line run past the width
@@ -1488,6 +1496,7 @@ test('fill: displayWidth counts ASCII 1, CJK and emoji 2, marks and joiners 0', 
   expect(displayWidth('e\u0301')).toBe(1)
   expect(displayWidth('a\u200db')).toBe(2)
   expect(charWidth(0x41)).toBe(1)
+  expect([charWidth(0x1f17f), charWidth(0x1f17f), charWidth(0x1f528), charWidth(0x1f528), charWidth(0xfe0f), charWidth(0xfe0f)]).toEqual([1, 1, 2, 2, 0, 0]) // the second call is the memoised one
 })
 
 test('fill: ANSI codes are stripped before measuring', async () => {
@@ -2352,7 +2361,7 @@ test('details is a superset of the band: every band cell has a details counterpa
 //   0e bus              unread notes, newest from                                 -> SESSION
 //   1 where             repo @ branch*, worktree, account, root, task, stale      -> CLONE
 //   2 usage             context left, limit left + reset time (cost cell retired by the owner 2026-11-24) -> SESSION
-//   3 jobs              READY/WORKING (N), parked N, last 24h jobs / average      -> WORK
+//   3 jobs              READY/WORKING 🔨 N, 🅿️ N, ✅ n/24h AVG(28d) = m/day       -> WORK
 //   4 autopilot         AP state/hours/loops/merged, running cycles / stalled, 24h merged/average -> AUTOPILOT
 //   5 queue             queue (branch) N = ready | blocked | epics | claimed -> QUEUE
 //   6 you               you HH:MM (age)                                           -> SESSION
