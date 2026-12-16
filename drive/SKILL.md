@@ -23,7 +23,7 @@ argument-hint: "[task-id]"
   behavior unchanged.
 - `--auto-selected` — marks the run as started by an **orchestrating skill** (`/autopilot`), not a
   human's deliberate single-task request. With an explicit id (what `/autopilot` dispatches each cycle,
-  the id its tier cursor and holds chose) the id was resolved by the orchestrator; bare
+  the id its scanner chose (`autopilot/parallel.md`, "The scanner loop")) the id was resolved by the orchestrator; bare
   (`/drive --auto-selected`) it auto-picks exactly like bare `/drive`. Only effect: Phase 0's skip rule does not
   apply (see Phase 0 below) — nothing else about Phase 1 onward changes.
 
@@ -35,7 +35,7 @@ argument-hint: "[task-id]"
 
 - Auto-pick never takes a gated task: an open external condition in `depends_on` (any entry that is not a task id; a legacy `needs:` list gates the same until migrated), or a typed `Blocked by person:`/`ext:` wait (the words `SUPERVISED`, `BLOCKED`, `needs manual`, `sign-off` and `Blocked by T<id>` are not gates). A task with open `depends_on` is replaced by the first free open leaf of its chain (`todo-deps.sh leaf`). One shared definition: `todo-gated` in `todo/scripts/_lib.sh`, applied by `todo-next.sh --skip-gated`.
 - An explicit task id is never filtered: a human asking for that task gets it.
-- Nothing is written to a task file to say why a run could not finish it. Under `/autopilot` the dispatcher records a hold for a task that did not advance and passes over it until the release condition is met (`autopilot/SKILL.md` Phase 3 and 4).
+- Nothing is written to a task file to say why a run could not finish it. Under `/autopilot` the dispatcher records the visit (a `[probe]` stop: `probed`); a stalled visit is never a skip list (`autopilot/SKILL.md` Phase 3 and 4).
 
 ## Workflow
 
@@ -682,7 +682,7 @@ A claim exists only while a PR, a branch or a session is progressing the task. W
 When a run stops because only the owner can move the task (an open decision, an outside party, a blocker only the owner can clear), do not record the reason in the task file.
 
 - Interactive: say what is needed and stop; the task keeps its status.
-- Under `/autopilot`: end the report with `NEEDS-ATTENTION: T<id> — <reason>` (and `ADVANCED: T<id> — <what moved>` if a design PR, a split, a pushed branch or a PR landed first). When the stalled task is a blocker you recursed into (Phase 6), name the blocker, not the goal. The dispatcher then records a `needs-human` hold.
+- Under `/autopilot`: end the report with `NEEDS-ATTENTION: T<id> — <reason>` (and `ADVANCED: T<id> — <what moved>` if a design PR, a split, a pushed branch or a PR landed first). When the stalled task is a blocker you recursed into (Phase 6), name the blocker, not the goal. The dispatcher records the visit.
 - Task size is never a reason to stop: split a big task (`autopilot/SKILL.md` "Big tasks").
 
 ## Branch naming
