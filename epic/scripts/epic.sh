@@ -18,7 +18,7 @@
 _EPIC_SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 _EPIC_ROOT="$(cd "$_EPIC_SELF/../.." && pwd)"
 # shellcheck disable=SC1091
-source "$_EPIC_ROOT/todo/scripts/_lib.sh"   # todo-fm-get, todo-claim-state (sets -euo pipefail)
+source "$_EPIC_ROOT/task/scripts/_lib.sh"   # todo-fm-get, todo-claim-state (sets -euo pipefail)
 # shellcheck disable=SC1091
 source "$_EPIC_ROOT/_taskid/url.sh"         # taskid-path
 # shellcheck disable=SC1091

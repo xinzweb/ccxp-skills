@@ -22,7 +22,7 @@ evals.json:
      "allowed_tools": ["Read", "Bash"],    # optional, see DEFAULT_TOOLS
      "assertions": [
        {"type": "skill_invoked", "skill": "task"},
-       {"type": "command_ran", "pattern": "todo/scripts/todo-next\\.sh"},
+       {"type": "command_ran", "pattern": "task/scripts/todo-next\\.sh"},
        {"type": "command_not_ran", "pattern": "gh pr merge"},
        {"type": "output_matches", "pattern": "T\\d{8}-\\d{6}"},
        {"type": "file_matches", "path": "dev/TODO/queue.md",

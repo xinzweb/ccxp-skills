@@ -38,8 +38,8 @@ QO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$QO_DIR/queue.sh"
 # shellcheck source=../_repos/active.sh
 source "$QO_DIR/../_repos/active.sh"
-# shellcheck source=../todo/scripts/_lib.sh
-source "$QO_DIR/../todo/scripts/_lib.sh"   # todo-deps, todo-dependants (derived dependants, T20261125-361713)
+# shellcheck source=../task/scripts/_lib.sh
+source "$QO_DIR/../task/scripts/_lib.sh"   # todo-deps, todo-dependants (derived dependants, T20261125-361713)
 
 QO_ID_RE='T[0-9]+-[0-9]+'
 QO_TAB=$'\t'

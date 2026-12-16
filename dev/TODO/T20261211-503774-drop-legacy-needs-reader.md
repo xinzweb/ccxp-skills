@@ -13,7 +13,7 @@ description: One release after the needs-to-depends_on merge, remove the legacy 
 
 - T20261211-168622 retired `needs:` (owner decision d101) but kept readers so old task files and older plugin versions still work. After one release has shipped with the migration, remove them.
 - Remove only after: `todo-deps.sh migrate` has run in every repo the owner uses, and a grep of their `dev/TODO` finds no `needs:` line.
-- Scope: `todo-needs` and its call in `todo-external` (`todo/scripts/_lib.sh`), the `needs:` branch in `_sl-queue-json` (`hud/scripts/hud-lib.sh`), `needs:` mentions in `todo/scripts/todo-next.sh`, `todo-deps.sh`, `autopilot/scripts/autopilot-state.sh`, `drive/SKILL.md`, `autopilot/SKILL.md`, `lifecycle.md`, `todo/SKILL.md`, `hud/README.md`, and the legacy tests. Keep the lint warning for a stray `needs:` line.
+- Scope: `todo-needs` and its call in `todo-external` (`task/scripts/_lib.sh`), the `needs:` branch in `_sl-queue-json` (`hud/scripts/hud-lib.sh`), `needs:` mentions in `task/scripts/todo-next.sh`, `todo-deps.sh`, `autopilot/scripts/autopilot-state.sh`, `drive/SKILL.md`, `autopilot/SKILL.md`, `lifecycle.md`, `todo/SKILL.md`, `hud/README.md`, and the legacy tests. Keep the lint warning for a stray `needs:` line.
 - Done when: no reader of `needs:` remains except the lint warning; tests pass; docs name `depends_on` only. The release itself is the owner's call.
 
 ## Trigger

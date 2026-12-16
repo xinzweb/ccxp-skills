@@ -42,7 +42,7 @@ git checkout -b "$BRANCH" origin/main  # fails on conflicting local changes — 
 ### 2. Run the script
 
 ```bash
-bash <skills-root>/top/scripts/top.sh [--dry-run] T<id> [T<id> ...] [--before T<targetId>]
+bash <skills-root>/task/scripts/top.sh [--dry-run] T<id> [T<id> ...] [--before T<targetId>]
 ```
 
 `top.sh` is `<skills-root>/_queue/queue-op.sh top` (unit-tested in `tests/queue_op.bats`); do not re-derive its logic. In order, it:

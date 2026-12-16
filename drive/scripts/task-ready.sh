@@ -79,8 +79,8 @@ function task-ready-claim() {
 
 function task-ready() (
   # the todo lib turns on errexit; it is sourced inside this subshell so a sourcing caller keeps its options
-  # shellcheck source=../../todo/scripts/_lib.sh
-  source "$HERE/../../todo/scripts/_lib.sh"
+  # shellcheck source=../../task/scripts/_lib.sh
+  source "$HERE/../../task/scripts/_lib.sh"
   local id="" root=""
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -172,7 +172,7 @@ function task-ready() (
     verdict=NOT-READY; reason="waits on ${blocking_ext[0]}"
     [ "${#blocking_ext[@]}" -le 1 ] || reason="$reason (+$(( ${#blocking_ext[@]} - 1 )) more)"
   elif [ "${#open_deps[@]}" -gt 0 ]; then
-    leaf="$(bash "$HERE/../../todo/scripts/todo-deps.sh" leaf "$id" --dir "$ROOT/dev/TODO" 2>/dev/null || true)"
+    leaf="$(bash "$HERE/../../task/scripts/todo-deps.sh" leaf "$id" --dir "$ROOT/dev/TODO" 2>/dev/null || true)"
     verdict=NOT-READY; reason="depends on ${open_deps[0]}"
     [ "${#open_deps[@]}" -le 1 ] || reason="$reason (+$(( ${#open_deps[@]} - 1 )) more)"
     if [ -n "$leaf" ] && [ "$leaf" != "$id" ]; then reason="$reason, first free leaf $leaf"; else reason="$reason, no free leaf"; fi

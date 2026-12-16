@@ -937,8 +937,8 @@ _plan() { _report "$@"; _ap plan "$BATS_TEST_TMPDIR/report.txt"; }
 }
 
 @test "no script writes a marker into a task file: needs-human.sh and its parser are gone" {
-  [ ! -e "$REPO_ROOT/todo/scripts/needs-human.sh" ]
-  run grep -rn 'todo-needs-human-kind\|skip-needs-human' "$REPO_ROOT/todo" "$REPO_ROOT/autopilot" "$REPO_ROOT/drive" "$REPO_ROOT/hud" "$REPO_ROOT/tests"
+  [ ! -e "$REPO_ROOT/task/scripts/needs-human.sh" ]
+  run grep -rn 'todo-needs-human-kind\|skip-needs-human' "$REPO_ROOT/task" "$REPO_ROOT/autopilot" "$REPO_ROOT/drive" "$REPO_ROOT/hud" "$REPO_ROOT/tests"
   # only this test and the todo-next usage-error test may name the retired flag
   [ "$(grep -v 'autopilot_state.bats\|todo-next.bats' <<<"$output" | grep -c .)" = 0 ]
 }
@@ -1678,12 +1678,12 @@ _tier_repo() { _nh_repo; echo "# TODO Queue" > "$AUTOPILOT_REPO_ROOT/dev/TODO/qu
   _tier_repo
   _tier_task T20260101-000001 2 a; _nh_task T20260101-000002 Open b; _tier_task T20260101-000003 2 c
   cd "$AUTOPILOT_REPO_ROOT"
-  run bash "$REPO_ROOT/todo/scripts/todo-next.sh" --ids; [ "$output" = $'T20260101-000001\t2\nT20260101-000002\t3\nT20260101-000003\t2' ]
-  run bash "$REPO_ROOT/todo/scripts/todo-next.sh" --ids --tier 2; [ "$output" = $'T20260101-000001\t2\nT20260101-000003\t2' ]
-  run bash "$REPO_ROOT/todo/scripts/todo-next.sh" --ids --tier 3; [ "$output" = $'T20260101-000002\t3' ]
-  run bash "$REPO_ROOT/todo/scripts/todo-next.sh" --ids --tier 4; [ -z "$output" ]
-  run bash "$REPO_ROOT/todo/scripts/todo-next.sh" --tier 5; [ "$status" -eq 2 ]
-  run bash "$REPO_ROOT/todo/scripts/todo-next.sh" --tier 2 --check; [ "$status" -eq 0 ]
+  run bash "$REPO_ROOT/task/scripts/todo-next.sh" --ids; [ "$output" = $'T20260101-000001\t2\nT20260101-000002\t3\nT20260101-000003\t2' ]
+  run bash "$REPO_ROOT/task/scripts/todo-next.sh" --ids --tier 2; [ "$output" = $'T20260101-000001\t2\nT20260101-000003\t2' ]
+  run bash "$REPO_ROOT/task/scripts/todo-next.sh" --ids --tier 3; [ "$output" = $'T20260101-000002\t3' ]
+  run bash "$REPO_ROOT/task/scripts/todo-next.sh" --ids --tier 4; [ -z "$output" ]
+  run bash "$REPO_ROOT/task/scripts/todo-next.sh" --tier 5; [ "$status" -eq 2 ]
+  run bash "$REPO_ROOT/task/scripts/todo-next.sh" --tier 2 --check; [ "$status" -eq 0 ]
 }
 
 @test "cursor: keeps its place while the cursor task is in flight" {
@@ -1879,9 +1879,9 @@ _hub_three() {
 
 @test "hub pins: hub-pins.sh matches the origin url forms and is case-insensitive" {
   _hub_three; _hub_fixture '- Acme/Member\n' acme/MEMBER:T20260101-000002
-  run bash "$REPO_ROOT/todo/scripts/hub-pins.sh" "$AUTOPILOT_HUB_DIR" "$AUTOPILOT_REPO_ROOT"; [ "$output" = T20260101-000002 ]
+  run bash "$REPO_ROOT/task/scripts/hub-pins.sh" "$AUTOPILOT_HUB_DIR" "$AUTOPILOT_REPO_ROOT"; [ "$output" = T20260101-000002 ]
   git -C "$AUTOPILOT_REPO_ROOT" remote set-url origin https://github.com/acme/member.git
-  run bash "$REPO_ROOT/todo/scripts/hub-pins.sh" "$AUTOPILOT_HUB_DIR" "$AUTOPILOT_REPO_ROOT"; [ "$output" = T20260101-000002 ]
+  run bash "$REPO_ROOT/task/scripts/hub-pins.sh" "$AUTOPILOT_HUB_DIR" "$AUTOPILOT_REPO_ROOT"; [ "$output" = T20260101-000002 ]
 }
 
 @test "hub pins: --urgent ignores a pin outside tiers 1-2; a duplicate pin counts once" {

@@ -15,7 +15,7 @@ scheduled: 2026-12-07
 
 - **Type**: chore
 - Epic E3 (`dev/EPICS/E3-dependency-chain.md`) rollout (e): after the HUD chain display and sweep Phase 2 (T20261124-158321) ship, `Blocked by` is deprecated for one minor release, then removed.
-- Do (in the first release after the window): drop `Blocked by` from the allowed `status:` values and the lint, remove the legacy status reader in `todo/scripts/_lib.sh` (`todo-deps`), the `sw_blockers` / UNBLOCK path in `todo/scripts/todo-sweep.sh`, the legacy `blocks:` reader, and the `Blocked by` clause of the HUD queue bucket in `hud/scripts/hud-lib.sh`; update `lifecycle.md`, `todo/SKILL.md`, `hud/README.md`.
+- Do (in the first release after the window): drop `Blocked by` from the allowed `status:` values and the lint, remove the legacy status reader in `task/scripts/_lib.sh` (`todo-deps`), the `sw_blockers` / UNBLOCK path in `task/scripts/todo-sweep.sh`, the legacy `blocks:` reader, and the `Blocked by` clause of the HUD queue bucket in `hud/scripts/hud-lib.sh`; update `lifecycle.md`, `todo/SKILL.md`, `hud/README.md`.
 - Gate: every consumer repo has run the migration (T20261124-177980) first; this repo's own files carry no `Blocked by` status.
 
 ## Trigger

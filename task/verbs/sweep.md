@@ -14,11 +14,11 @@ None. `sweep` works the repo this session acts on (the cwd repo unless `/repo sw
 
 Clean up the TODO backlog: sync the queue, fix stale blockers, then prune. Unlike `list`/`next` (which only report), `sweep` modifies files. **Phases 1, 2, and Phase 3's auto-close step all act without asking** — they're mechanical (membership sync, stale-blocker resolution, ordering) or unambiguous (a task already marked `Done`, or already pointed at its superseding task). The **only** point where `sweep` stops and asks is Phase 3's Park recommendation — a move between `dev/TODO/` and `dev/PARKING/` is a judgment call about whether work is still worth tracking, so it always gets user sign-off first.
 
-The mechanical parts are `bash <skills-root>/todo/scripts/todo-sweep.sh` (writes nothing but the `apply` calls, never commits):
+The mechanical parts are `bash <skills-root>/task/scripts/todo-sweep.sh` (writes nothing but the `apply` calls, never commits):
 
 ```bash
-bash <skills-root>/todo/scripts/todo-sweep.sh plan [--root DIR]
-bash <skills-root>/todo/scripts/todo-sweep.sh apply --phase 1|2|3a [--root DIR] [--dry-run] [--supersede ID:COVERING]...
+bash <skills-root>/task/scripts/todo-sweep.sh plan [--root DIR]
+bash <skills-root>/task/scripts/todo-sweep.sh apply --phase 1|2|3a [--root DIR] [--dry-run] [--supersede ID:COVERING]...
 ```
 
 `plan` orders dependencies from `depends_on:` (a legacy `Blocked by` status and an old `blocks:` line still read, the latter with a warning) and prints TSV findings (`ADD`, `REMOVE`, `UNBLOCK`, `DEPDROP`, `ORDER_VIOLATION`, `CLOSE_DONE`, `SUPERSEDE_CANDIDATE`), exit 3 when there are none. Each `apply` re-plans from the current files; exit 0 = changed, 3 = nothing to do (fine, continue), 4 = unexpected input (missing queue, duplicate id, a cycle, an existing journal target — nothing moved; report it, do not work around it), 2 = usage. Report each printed line. Re-run `plan` at the end: it must exit 3 apart from judgment items.
@@ -51,7 +51,7 @@ bash <skills-root>/todo/scripts/todo-sweep.sh apply --phase 1|2|3a [--root DIR] 
 
 3. **Ask the user for approval** before acting; the user may override individual recommendations. This is the one step in `sweep` that always waits for a human.
 
-4. Apply the approved list: `bash <skills-root>/todo/scripts/todo-sweep.sh park [--dry-run] T{id}:"{reason}" ...` sets `status: Parked`, adds `## Parked (YYYY-MM-DD)` with the reason, `git mv`s the file to `dev/PARKING/` and removes its `queue.md` line (exit 3 = nothing to do, 4 = unknown id / target exists, nothing parked). It only applies what you pass it; then run `bash <skills-root>/_taskid/epic-links.sh sync` + `git add dev/EPICS` — all in one commit.
+4. Apply the approved list: `bash <skills-root>/task/scripts/todo-sweep.sh park [--dry-run] T{id}:"{reason}" ...` sets `status: Parked`, adds `## Parked (YYYY-MM-DD)` with the reason, `git mv`s the file to `dev/PARKING/` and removes its `queue.md` line (exit 3 = nothing to do, 4 = unknown id / target exists, nothing parked). It only applies what you pass it; then run `bash <skills-root>/_taskid/epic-links.sh sync` + `git add dev/EPICS` — all in one commit.
 5. Show final summary: queue sync (Phase 1) + blockers fixed (Phase 2) + tasks auto-closed (Step A) + tasks parked (Step B) + remaining open count + parking lot count.
 
 ### Parking Lot (`dev/PARKING/`)

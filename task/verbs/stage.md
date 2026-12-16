@@ -25,7 +25,7 @@ One or more `T<id>`s, space-separated. Each must match an existing file
 ### 1. Run the script
 
 ```bash
-bash <skills-root>/stage/scripts/stage.sh [--dry-run] T<id> [T<id> ...]
+bash <skills-root>/task/scripts/stage.sh [--dry-run] T<id> [T<id> ...]
 ```
 
 `stage.sh` is `<skills-root>/_queue/queue-op.sh stage` (unit-tested in `tests/queue_op.bats`); do not re-derive its logic. In order, it:

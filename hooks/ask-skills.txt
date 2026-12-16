@@ -5,14 +5,12 @@
 # All skills are model-invocable, so a skill listed here is always visible to the model.
 # Why listed: autopilot/memory-to-skill run unattended or reshape state;
 # agent-pairing rewrites profile config, cleanup-branch deletes branches,
-# epic drives many tasks, to-task files and stages tasks. Typed /skill is unaffected.
-# task is the router that replaced to-task: only `/task track` (the verb that files
-# a task from a URL) asks; list, next, sweep, top and the rest stay unprompted.
-# to-task stays listed while it is a deprecated alias of `/task track`.
+# epic drives many tasks. Typed /skill is unaffected.
+# task is the router: only `/task track` (the verb that files a task from a URL)
+# asks; list, next, sweep, top and the rest stay unprompted.
 autopilot
 memory-to-skill
 agent-pairing
 cleanup-branch
 epic
-to-task
 task:track

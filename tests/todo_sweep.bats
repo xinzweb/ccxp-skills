@@ -1,9 +1,9 @@
 #!/usr/bin/env bats
-# Tests for todo/scripts/todo-sweep.sh (plan + apply). Offline, fixture
+# Tests for task/scripts/todo-sweep.sh (plan + apply). Offline, fixture
 # dev/TODO trees under $BATS_TEST_TMPDIR; never touches a real repo's tasks.
 
 load test_helper
-SWEEP="$REPO_ROOT/todo/scripts/todo-sweep.sh"
+SWEEP="$REPO_ROOT/task/scripts/todo-sweep.sh"
 A=T20000101-000001
 B=T20000101-000002
 C=T20000101-000003

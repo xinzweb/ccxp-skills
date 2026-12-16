@@ -15,7 +15,7 @@ or config-driven via environment variables with no baked-in default.
 ## Install
 
 This repo is a Claude Code plugin *and* its own single-plugin marketplace,
-so `/plugin` can install all 67 skills in one step:
+so `/plugin` can install all 59 skills in one step:
 
 ```
 /plugin marketplace add xinzweb/ccxp-skills
@@ -115,19 +115,13 @@ Per-repo CI secret (set in each repo's GitHub settings, not locally):
 | `ccxp` | Day-or-week orchestrator — daily standup, Monday IPM, focused work, Friday retro |
 | `autopilot` | `/autopilot on\|off\|pause\|resume\|status\|config` — keep running `/drive` in the background until switched off; Slack once when nothing is drivable, retry later; `config` shows or sets the daily caps, idle retry and `max_dop` (how many `/drive` cycles run at once, 3-16, default 3, each in its own clone on a different task, behind a free-memory and load guard) and `reserved_slots` (0-8, default 2: slots kept for urgent work, so routine picks fill `max_dop` minus `reserved_slots`) |
 | `drive` | Pick ONE task, drive it to done — recurse into blockers, never switch laterally |
-| `todo` | Deprecated alias for `/task list`, `next`, `sweep`, `hub`: list open tasks, pick the next actionable, reorder/clean up the backlog, `hub` for a read-only cross-repo view |
-| `claim` | Deprecated alias for `/task claim` and `/task release`: claim/check/release a task outside the full `/drive` loop |
 | `epic` | `status`/`refresh`/`drive` a standing epic in `dev/EPICS/` — `drive` runs its member tasks one at a time via `/drive` (user-invoked; merges PRs) |
-| `stage` | Deprecated alias for `/task stage`: ensure a task is present in `dev/TODO/queue.md` |
-| `migrate-task` | Deprecated alias for `/task migrate`: move a task file (and its `queue.md` entry) to another repo's `dev/TODO/` (not data migrations: see `migrate`) |
 | `migrate` | After a manual plugin update, run the one-time data migrations the release needs (`/migrate`, `status`, `--rollback <id>`); detect-based, dry run, backup, verify, rollback; units: session isolation, autopilot data by repo, optional `ccxp-gh` install; SessionStart prints `N upgrade steps due (titles): run /migrate` and never applies; `/migrate status` ends with the owner checklist for after an update |
-| `top` / `bottom` | Deprecated aliases for `/task top` / `/task bottom`: move a task (or several) to the front/back of the priority queue |
 | `session` | Show or rename this session's anchor (`/session anchor [<name>]`): the chosen name that keys the session folder, ledger and bus address |
 | `pin` | Pin, unpin or re-rank a task in a hub repo's `dev/HUB.md` by PR (also `/task top --hub`) |
 | `eta` | Projected finish time for the current (or an explicit) task — elapsed vs. remaining estimation |
 | `bus` | Send, read and handle notes between Claude Code sessions on different accounts (profiles) on one machine, through `_bus/bus.sh` |
-| `task` | Router for the task family: `/task new`, `migrate`, `track`, `list`, `next`, `sweep`, `hub`, `top`, `bottom`, `stage`, `claim`, `release`; `new-task`, `migrate-task`, `to-task`, `todo`, `top`, `bottom`, `stage` and `claim` are deprecated aliases that print a notice and forward (removed in the next major release) |
-| `new-task` | Deprecated alias for `/task new` |
+| `task` | Router for the task family: `/task new`, `migrate`, `track`, `list`, `next`, `sweep`, `hub`, `top`, `bottom`, `stage`, `claim`, `release` (the old aliases `new-task`, `migrate-task`, `to-task`, `todo`, `top`, `bottom`, `stage` and `claim` were removed in 8.0.0) |
 | `support` | Track a customer-reported GitHub issue as a staged `support` task (intake only, posts nothing) |
 | `tdd` | Test-first loop reference (seams, anti-patterns, red before green) ported from `mattpocock/skills`; the `/drive` Phase 3.0 code-class gate |
 | `diagnosing-bugs` | Feedback-loop-first debugging discipline (redaction, minimise, ranked hypotheses) ported from `mattpocock/skills`; the `/drive` Phase 3.5 stuck gate |
@@ -148,19 +142,6 @@ Per-repo CI secret (set in each repo's GitHub settings, not locally):
 | `repo-conventions` | CLAUDE.md/guidelines.md structure, `dev/` TODO lifecycle, conventions lint, branch-policy switch, and `setup` — bring a repo fully online in one pass |
 | `repo` | List or scan for the repos on this machine (git repos with a `dev/TODO/`), or `switch <name>` to point ccxp's backlog and queue lookups at another clone (no `cd`; `switch -` or `--reset` resets; an unregistered name triggers one scan first) |
 | `skill-conventions` | Conventions for authoring a SKILL.md in this suite |
-
-#### Renamed in 7.9
-
-The task skills became verbs of one router, `/task <verb>`. The old names still work as deprecated aliases: each prints a one-line notice and forwards unchanged. They are removed in the next major release (8.0.0).
-
-| Old name | Use instead |
-|---|---|
-| `new-task` | `/task new` |
-| `migrate-task` | `/task migrate` |
-| `to-task` | `/task track` |
-| `todo` (`list`, `next`, `sweep`, `hub`) | `/task list`, `/task next`, `/task sweep`, `/task hub` |
-| `top`, `bottom`, `stage` | `/task top`, `/task bottom`, `/task stage` |
-| `claim`, `claim release` | `/task claim`, `/task release` |
 
 ### Notification & integration
 
@@ -205,7 +186,7 @@ The task skills became verbs of one router, `/task <verb>`. The old names still 
 
 ### Ask-first skills (model-invoked, user-approved)
 
-`autopilot`, `memory-to-skill`, `agent-pairing`, `cleanup-branch`, `epic`, `to-task` and `/task track` (only that verb of the `task` router; `/task list`, `next`, `sweep` and the rest stay unprompted) are model-visible, but the plugin's `hooks/skill-ask.sh` PreToolUse hook (matcher `Skill`) makes Claude Code prompt you before the model may run them. Typed `/skill` is unaffected. Edit `hooks/ask-skills.txt` to change the list (a `name:verb` line asks only when the first word of the call's args is `verb`). Headless `-p`, `dontAsk` and dispatched sub-agents cannot answer the prompt, so the call is denied there. Every other skill is model-invocable with no prompt.
+`autopilot`, `memory-to-skill`, `agent-pairing`, `cleanup-branch`, `epic` and `/task track` (only that verb of the `task` router; `/task list`, `next`, `sweep` and the rest stay unprompted) are model-visible, but the plugin's `hooks/skill-ask.sh` PreToolUse hook (matcher `Skill`) makes Claude Code prompt you before the model may run them. Typed `/skill` is unaffected. Edit `hooks/ask-skills.txt` to change the list (a `name:verb` line asks only when the first word of the call's args is `verb`). Headless `-p`, `dontAsk` and dispatched sub-agents cannot answer the prompt, so the call is denied there. Every other skill is model-invocable with no prompt.
 
 ### Delete guard (`rm-guard` hook)
 

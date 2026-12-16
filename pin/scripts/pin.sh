@@ -19,8 +19,8 @@ set -euo pipefail
 
 PIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PIN_ROOT="$(cd "$PIN_DIR/../.." && pwd)"
-# shellcheck source=../../todo/scripts/todo-hub.sh
-source "$PIN_ROOT/todo/scripts/todo-hub.sh"
+# shellcheck source=../../task/scripts/todo-hub.sh
+source "$PIN_ROOT/task/scripts/todo-hub.sh"
 
 PIN_PPAT='^[-*][[:space:]]+([A-Za-z0-9_./-]+):(T[0-9]+-[0-9]+)([[:space:]]+(—|--|-)[[:space:]]+(.*))?[[:space:]]*$'
 
@@ -203,7 +203,7 @@ function pin-main() {
 # pin-warn-not-open <clone> <id> — best effort: warn when the local registry shows the task is not open.
 function pin-warn-not-open() {
   local clone="$1" id="$2" w
-  w="$(bash "$PIN_ROOT/todo/scripts/todo-hub.sh" --hub "$clone" --worktree --json 2>/dev/null \
+  w="$(bash "$PIN_ROOT/task/scripts/todo-hub.sh" --hub "$clone" --worktree --json 2>/dev/null \
     | jq -r --arg id "$id" '.warnings[]? | select(contains($id) and contains("not an open task"))' 2>/dev/null || true)"
   [ -z "$w" ] || printf 'pin: warning: %s\n' "$w" >&2
 }

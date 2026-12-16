@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# Tests for todo/scripts/todo-next.sh (T20260914-359646).
+# Tests for task/scripts/todo-next.sh (T20260914-359646).
 #
 # Hermetic: builds a throwaway dev/TODO/ tree under $BATS_TEST_TMPDIR,
 # points the script at it via TODO_QUEUE_DIR, and never touches this repo's
@@ -7,7 +7,7 @@
 
 load test_helper
 setup() {
-  SCRIPT="$REPO_ROOT/todo/scripts/todo-next.sh"
+  SCRIPT="$REPO_ROOT/task/scripts/todo-next.sh"
   WORK="$BATS_TEST_TMPDIR/work"
   mkdir -p "$WORK/dev/TODO"
   cd "$WORK"

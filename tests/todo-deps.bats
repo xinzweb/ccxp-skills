@@ -1,12 +1,12 @@
 #!/usr/bin/env bats
-# Tests for todo/scripts/todo-deps.sh (T20261125-366351): dependants + migrate.
+# Tests for task/scripts/todo-deps.sh (T20261125-366351): dependants + migrate.
 # Hermetic: a throwaway board under $BATS_TEST_TMPDIR; never touches real dev/TODO.
 
 load test_helper
 bats_require_minimum_version 1.5.0
 
 setup() {
-  SCRIPT="$REPO_ROOT/todo/scripts/todo-deps.sh"
+  SCRIPT="$REPO_ROOT/task/scripts/todo-deps.sh"
   BOARD="$BATS_TEST_TMPDIR/dev/TODO"
   mkdir -p "$BOARD"
 }
@@ -273,8 +273,8 @@ bb() { # id status-text extra-frontmatter-lines [body]
 }
 
 @test "todo_deps_migrate.py: no directory argument is a usage error" {
-  [ -f "$REPO_ROOT/todo/scripts/todo_deps_migrate.py" ]
-  run python3 -I "$REPO_ROOT/todo/scripts/todo_deps_migrate.py"
+  [ -f "$REPO_ROOT/task/scripts/todo_deps_migrate.py" ]
+  run python3 -I "$REPO_ROOT/task/scripts/todo_deps_migrate.py"
   [ "$status" -eq 2 ]
   [[ "$output" == *"Usage: todo_deps_migrate.py"* ]]
 }

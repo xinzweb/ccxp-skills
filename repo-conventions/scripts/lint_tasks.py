@@ -144,7 +144,7 @@ TIER_RE = re.compile(r"^[1-4]$")
 def check_tier(ctx):
     if "tier" not in ctx.keys:
         return []
-    # Judge the raw text, as todo-tier (todo/scripts/_lib.sh) reads it: yaml turns
+    # Judge the raw text, as todo-tier (task/scripts/_lib.sh) reads it: yaml turns
     # `02` or `+2` into the integer 2, but the reader would treat those as the default 3.
     m = re.search(r"^tier:[ \t]*(.*)$", ctx.block, re.M)
     raw = m.group(1) if m else str(ctx.keys["tier"])

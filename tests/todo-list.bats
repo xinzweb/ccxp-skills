@@ -1,9 +1,9 @@
 #!/usr/bin/env bats
-# Tests for todo/scripts/todo-list.sh (T20260914-359646).
+# Tests for task/scripts/todo-list.sh (T20260914-359646).
 
 load test_helper
 setup() {
-  SCRIPT="$REPO_ROOT/todo/scripts/todo-list.sh"
+  SCRIPT="$REPO_ROOT/task/scripts/todo-list.sh"
   WORK="$BATS_TEST_TMPDIR/work"
   mkdir -p "$WORK/dev/TODO" "$WORK/dev/PARKING"
   cd "$WORK"
@@ -161,7 +161,7 @@ EOF
   printf -- '---\nstatus: Open\nestimation: 1\ntype: event\nwhen: 2099-01-01\n---\n\n# T20000101-000001: Evt\n' > dev/TODO/T20000101-000001-e.md
   printf -- '---\nstatus: Open\nestimation: 1\n---\n\n# T20000101-000002: Work\n' > dev/TODO/T20000101-000002-w.md
   printf '# TODO Queue\n\n- [T20000101-000001](T20000101-000001-e.md): Evt\n- [T20000101-000002](T20000101-000002-w.md): Work\n' > dev/TODO/queue.md
-  run bash "$REPO_ROOT/todo/scripts/todo-list.sh" --type event
+  run bash "$REPO_ROOT/task/scripts/todo-list.sh" --type event
   [ "$status" -eq 0 ]
   [[ "$output" == *"T20000101-000001"* ]]
   [[ "$output" != *"| T20000101-000002 |"* ]]

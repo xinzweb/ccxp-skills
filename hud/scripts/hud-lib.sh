@@ -217,7 +217,7 @@ sl-claimed-task-label() {
 # complete path is shown (the first leaf-ending path, else the first path). Never fails.
 sl-task-chain-json() {
   local root="$1" id="$2" td out
-  td="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../todo/scripts" 2>/dev/null && pwd)/todo-deps.sh"
+  td="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../task/scripts" 2>/dev/null && pwd)/todo-deps.sh"
   [ -r "$td" ] || return 0
   [ -d "$root/dev/TODO" ] || return 0
   out=$(bash "$td" chain "$id" --json --dir "$root/dev/TODO" 2>/dev/null) || return 0

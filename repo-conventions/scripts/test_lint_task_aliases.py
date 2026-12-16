@@ -144,9 +144,14 @@ class CliTest(unittest.TestCase):
         self.assertIn("use /task new", out)
 
     def test_exempt_path_passes(self):
-        root = self.repo({"dev/JOURNAL/a.md": "/todo list\n", "todo/SKILL.md": "/todo\n"})
+        root = self.repo({"dev/JOURNAL/a.md": "/todo list\n"})
         rc, out = self.run_main(["--all", str(root)])
         self.assertEqual(rc, 0, out)
+
+    def test_alias_skill_files_have_no_exemption_left(self):
+        root = self.repo({"todo/SKILL.md": "/todo\n"})
+        rc, out = self.run_main(["--all", str(root)])
+        self.assertEqual(rc, 1, out)
 
     def test_changed_mode_scans_only_given_files(self):
         root = self.repo({"a.md": "/top\n", "b.md": "fine\n"})

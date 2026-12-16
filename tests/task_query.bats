@@ -1,12 +1,12 @@
 #!/usr/bin/env bats
-# todo/scripts/task-query.sh (runs task_query.py) and the dimension flags of todo-list.sh / todo-next.sh,
+# task/scripts/task-query.sh (runs task_query.py) and the dimension flags of todo-list.sh / todo-next.sh,
 # plus the standup `dimensions` section (T20261114-380745). Offline, fixture dev/TODO.
 
 load test_helper
 
-Q="$REPO_ROOT/todo/scripts/task-query.sh"
-LIST="$REPO_ROOT/todo/scripts/todo-list.sh"
-NEXT="$REPO_ROOT/todo/scripts/todo-next.sh"
+Q="$REPO_ROOT/task/scripts/task-query.sh"
+LIST="$REPO_ROOT/task/scripts/todo-list.sh"
+NEXT="$REPO_ROOT/task/scripts/todo-next.sh"
 
 setup() {
   W="$BATS_TEST_TMPDIR/w"; mkdir -p "$W/dev/TODO"; cd "$W"

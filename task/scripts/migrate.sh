@@ -9,8 +9,8 @@ set -euo pipefail
 
 # shellcheck source=../../_queue/queue.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../_queue/queue.sh"
-# shellcheck source=../../todo/scripts/_lib.sh
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../todo/scripts/_lib.sh"   # todo-dependants (derived, T20261125-361713)
+# shellcheck source=../../task/scripts/_lib.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../task/scripts/_lib.sh"   # todo-dependants (derived, T20261125-361713)
 
 # --- frontmatter helpers (pure — touch only the leading '---' fence) --------
 
@@ -123,7 +123,7 @@ mt-target-blocked-by() {
   return 0
 }
 
-# --- queue.md append-or-insert-before (Solution — reuses /stage's algorithm) -
+# --- queue.md append-or-insert-before (Solution — reuses /task stage's algorithm) -
 
 # mt-queue-insert <queue-file> <task-id> <slug> <title> <blocks-task-id>
 # Thin wrapper over the shared _queue/queue.sh: append, unless blocks-task-id

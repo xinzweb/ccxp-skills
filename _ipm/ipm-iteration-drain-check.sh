@@ -32,7 +32,7 @@ fi
 # gate has neither hazard, so both partitions are gone along with the board.
 #
 # Deps: bash + python3 (date arithmetic only — same idiom as
-# todo/scripts/_lib.sh's todo-current-monday). No `gh`, no `jq`, no network.
+# task/scripts/_lib.sh's todo-current-monday). No `gh`, no `jq`, no network.
 #
 # A `Parked` task is deliberately set aside (moved to dev/PARKING/), not
 # stranded work, so the default terminal set is "Done|Parked" — only
@@ -71,7 +71,7 @@ EOF
 }
 
 # Current-iteration Monday for a given "today" — most recent Monday <= today.
-# Same weekday-offset idiom as todo/scripts/_lib.sh's todo-current-monday
+# Same weekday-offset idiom as task/scripts/_lib.sh's todo-current-monday
 # (not `date -d monday`, which resolves to the NEXT Monday on any day that
 # isn't itself Monday — a real bug caught in that script's own history).
 _ipm_drain_monday_of() {
@@ -103,7 +103,7 @@ datetime.date.fromisoformat(sys.argv[1])
 
 # Read one YAML frontmatter field from a task file. Prints '' (exit 0) if
 # absent or the file has no frontmatter block — same shape as
-# todo/scripts/_lib.sh's todo-fm-get (kept as its own copy here rather than
+# task/scripts/_lib.sh's todo-fm-get (kept as its own copy here rather than
 # sourcing that file, same each-script-keeps-its-own-copy convention
 # _session/task-state.sh's ts_fm_get documents over reaching into another
 # script's internals).

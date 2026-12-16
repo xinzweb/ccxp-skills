@@ -225,7 +225,7 @@ function mig_load_anchors() {
     while IFS= read -r m; do
       [[ -n "$m" ]] || continue
       MIG_HUBS+="$(session_slot_name "$name")"$'\t'"$(mig_lc "$m")"$'\n'
-    done < <( ( set +e; . "$_MIG_HERE/../todo/scripts/todo-hub.sh" >/dev/null 2>&1 || exit 0
+    done < <( ( set +e; . "$_MIG_HERE/../task/scripts/todo-hub.sh" >/dev/null 2>&1 || exit 0
                 hub-parse <(hub-source "$path" 0 /dev/stdout 2>/dev/null) 2>/dev/null | awk -F'\t' '$1 == "M" { print $2 }' ) 2>/dev/null )
   done <<<"$MIG_REG"
 }
