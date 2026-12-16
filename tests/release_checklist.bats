@@ -276,3 +276,12 @@ shipped() {
   [ "$status" -eq 2 ]
   [[ "$output" == *"must end in a version"* ]]
 }
+
+@test "a unit with a non-ASCII name is still listed (git quotePath on)" {
+  shipped
+  unit "7.10.0-caf$(printf '\303\251').sh" "cafe"
+  commit_all "unit"
+  run env GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.quotePath GIT_CONFIG_VALUE_0=true bash "$RC" 7.10.0 --root "$FX"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"- 7.10.0-caf"*" [ok]"* ]]
+}
