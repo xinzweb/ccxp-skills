@@ -1,11 +1,11 @@
 ---
-status: In Progress
+status: Done
 scheduled: 2026-12-07
 estimation: 2
 source: follow-up of T20261021-266225 (design decision: no cron in the skill PR)
 related: T20261021-266225
-claimed_by: cc1-50ac6891:70c2e1ebb65a8b18
-claimed_role: interactive
+claimed_by:
+claimed_role:
 ---
 
 # T20261021-291375: Schedule the customer-support delivered-autoclose sweep (cron) for synxdb-support
@@ -45,3 +45,11 @@ claimed_role: interactive
 - [ ] The only credential is the App (ID variable + private key secret).
 - [ ] One observed scheduled dry-run; its candidate list reviewed with the support team.
 - [ ] After the support team's go-ahead, the maintainer enables `--apply`.
+
+## Closed (2026-12-16)
+
+- Closed as moved, not implemented here: the work lives in the work session's queue (Synx support repo), now task T20261215-262646, filed through the build-pipeline hub.
+- The claim on this task was released first (`task_claim.sh reclaimable` said `reclaimable`; no `--force`).
+- The acceptance boxes and the one-time maintainer setup above stay unticked here; they carry over to the new task.
+- Owner words (2026-12-15): "let's bus them out to work session and let it secure the new tasks there, and then here, we can remove them from the queue."
+- Source of the confirmation: work session reply by bus 2026-12-15.
