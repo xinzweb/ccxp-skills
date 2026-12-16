@@ -6,9 +6,6 @@ Reordered by `/stage` (append to the end if missing) and `/top` (move to the
 front). It's a plain list — hand-editing the order is a fully valid way to
 reprioritize.
 
-- [T20261215-215382](T20261215-215382-release-checklist-script.md): release-checklist.sh: due deprecations, units since the last tag, release notes block
-- [T20261215-201828](T20261215-201828-ccxp-gh-install-unit.md): Retrofit a declinable install unit for ccxp-gh (7.17.0)
-- [T20261215-425450](T20261215-425450-retro-ipm-deprecation-line.md): /retro and /ipm: overdue and waiting deprecation rows
 - [T20261215-241086](T20261215-241086-verify-ask-rules-under-bypass-and-p-mode.md): Verify native ask rules under bypassPermissions and in an unattended -p run
 - [T20261215-624512](T20261215-624512-migrate-gh-git-wrapper-call-sites-to-bare-gh-git.md): Migrate gh.sh / git.sh call sites to bare `gh` / `git`, delete the forwarders and bash shims
 - [T20261022-287778](T20261022-287778-ccxp-hud-live-ui-smoke.md): ccxp-hud live-UI smoke test (manual)
@@ -30,15 +27,8 @@ reprioritize.
 - [T20261211-125733](T20261211-125733-remove-blocked-by-status-and-compat-reader.md): Remove `Blocked by` status and the compat reader
 - [T20261210-423026](T20261210-423026-meeting-agendas-short-topic-level.md): Meeting agenda rule (d107), decide where it lives
 - [T20261211-147747](T20261211-147747-support-p2-owner-decisions-q1-q2-q4-q5-q6-q11.md): owner decisions for support P2 reporter (Q1, Q2, Q4, Q5, Q6, Q11)
-- [T20261211-124446](T20261211-124446-shared-standing-rules-file-for-job-briefs.md): Shared standing-rules file for job briefs
 - [T20261211-419771](T20261211-419771-cross-machine-memory-sharing-owner-decision.md): Cross-machine memory sharing: owner decision
 - [T20261211-503774](T20261211-503774-drop-legacy-needs-reader.md): drop the legacy needs: reader one release after the merge
 - [T20261211-203779](T20261211-203779-session-brief-hook-for-persona.md): Wire the session-brief SessionStart hook and shrink two persona sections
 - [T20261212-112084](T20261212-112084-subagent-model-by-complexity.md): Subagents choose their model by job complexity
-- [T20261215-363036](T20261215-363036-claim-liveness-shorter-window-and-host-session-id.md): Claim liveness: shorter stale window, hostname and session suffix in claimed_by
-- [T20261215-137322](T20261215-137322-address-pr-force-claim-option.md): `/address-pr <n> --force-claim`
-- [T20261215-266416](T20261215-266416-bus-delivered-receipts.md): Bus delivered-receipts
-- [T20261215-202390](T20261215-202390-hud-day-and-week-cell-density.md): HUD DAY and WEEK cell density
 - [T20261215-410663](T20261215-410663-bus-request-lifecycle-design.md): Bus request lifecycle (design only)
-- [T20261215-384299](T20261215-384299-hud-stats-finished-tasks-24h-and-28day-average.md): HUD stats - finished tasks in the last 24 h and a rolling 28-day average, from the journal
-- [T20261215-142642](T20261215-142642-task-ready-script.md): Shared read-only readiness script task-ready.sh and its verdict contract
