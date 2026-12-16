@@ -61,16 +61,16 @@ _origin_moves_on() {
   _world; _origin_moves_on
   run _q "$ME"
   [ "$status" -eq 0 ]
-  [ "$output" = '{"total":2,"ready":2,"blocked":0,"epic":0,"claimed":0,"apholds":0,"needs":0}' ] || { echo "$output"; false; }
+  [ "$output" = '{"total":2,"ready":2,"blocked":0,"epic":0,"claimed":0,"apclaimed":0,"needs":0}' ] || { echo "$output"; false; }
   run _q "$ME" working-tree
-  [ "$output" = '{"total":2,"ready":2,"blocked":0,"epic":0,"claimed":0,"apholds":0,"needs":0}' ]
+  [ "$output" = '{"total":2,"ready":2,"blocked":0,"epic":0,"claimed":0,"apclaimed":0,"needs":0}' ]
 }
 
 @test "default-branch mode reads origin/<default> after the fetch: newer queue, same bucketing, labelled with the branch" {
   _world; _origin_moves_on
   run _q "$ME" default-branch
   [ "$status" -eq 0 ]
-  [ "$(jq -c . <<<"$output")" = '{"total":3,"ready":1,"blocked":1,"epic":0,"claimed":1,"apholds":0,"needs":0,"source":"default-branch","branch":"main"}' ] || { echo "$output"; false; }
+  [ "$(jq -c . <<<"$output")" = '{"total":3,"ready":1,"blocked":1,"epic":0,"claimed":1,"apclaimed":0,"needs":0,"source":"default-branch","branch":"main"}' ] || { echo "$output"; false; }
 }
 
 @test "stale clone, tasks finished or parked upstream (T20261030-716636): default-branch ready is 0, the stale working tree still says 2" {

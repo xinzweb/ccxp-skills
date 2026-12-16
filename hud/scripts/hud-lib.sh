@@ -253,8 +253,8 @@ sl-iso-to-epoch() {
 # when /autopilot's state.json in its data directory (schema 2) has status "on" or
 # "paused", else nothing (off, a legacy pre-redesign file, missing or malformed:
 # the band then shows AP off). prefix: [p] paused (clock frozen at paused_at),
-# [b] on but backing off (last_outcome == "stuck"), [i] on and idle or capped
-# (last_outcome idle|capped), [r] on and working. requested_hr is always 0
+# [b] on but backing off (last_outcome == "stuck"), [i] on and idle, capped or probed
+# (last_outcome idle|capped|probed; a probe stopped before its claim: nothing is running), [r] on and working. requested_hr is always 0
 # (there is no duration any more) and stop_reason is empty; both keep the
 # record shape stable for hud-data.sh. Never fails the prompt: any
 # missing/malformed field degrades to printing nothing (same convention as every
@@ -302,7 +302,7 @@ sl-autopilot-fields() {
   else
     case "$last_outcome" in
       stuck) prefix='[b]' ;;
-      idle|capped) prefix='[i]' ;;
+      idle|capped|probed) prefix='[i]' ;;
       *) prefix='[r]' ;;
     esac
     elapsed_secs=$(( now_epoch - started_epoch ))
@@ -641,10 +641,10 @@ sl-queue-materialize() {
 # Queue breakdown of <repo>/dev/TODO/queue.md -> one compact JSON object, or nothing
 # when the repo has no queue (the HUD then shows no queue cell). Deterministic, no LLM,
 # one awk over the queued task files plus one jq; read-only, never fails.
-#   {"total","ready","blocked","epic","claimed","apholds","needs"}
+#   {"total","ready","blocked","epic","claimed","apclaimed","needs"}
 # Every queued task line (`- [T<id>](file.md)...`, struck-through lines are not tasks)
 # lands in EXACTLY ONE of ready|blocked|epic|claimed, first match wins, so those four always
-# sum to total; apholds is an extra count from the autopilot state file:
+# sum to total; apclaimed is an extra count from the autopilot state file:
 #   epic      the frontmatter has a `children:` key, or the task is the parent of a dev/EPICS/E*.md epic (that file has a
 #             `Parent design task:` / `Parent:` line naming it), or a deliberate uppercase
 #             marker: the title starts with `EPIC` / contains `— EPIC`, or the status has the
@@ -655,16 +655,19 @@ sl-queue-materialize() {
 #             (compat reader). A resolved dependency is not blocked. The old status words BLOCKED / SUPERVISED / needs manual /
 #             sign-off are no longer a bucket: such a task counts as claimed or ready like any other.
 #             Nothing is derived from any marker text (T20261102-296642).
-#   claimed   `claimed_by:` set to a clone other than this one / the autopilot clone
+#   claimed   `claimed_by:` set to a clone other than this one / the autopilot's dispatch clones
 #   ready     everything else: what the autopilot can take
 #             (An old state file's `visits` / `parked` keys are ignored: the park path is retired.)
 #   needs     (extra, not a bucket) = queued tasks with an external `depends_on:` entry (any entry that is not a task id: human,
 #             vpn, owner-decision, person:, ext:; d101) or a legacy non-empty `needs:` (read until dropped). It is never counted as
 #             waiting on deps by itself; a task can be in a bucket and in needs.
-#   apholds   (extra, not a bucket) = the number of keys of the state file's `.holds` object (task id -> hold),
-#             counted whatever the autopilot status; no task text is read. Absent file/key or a non-object is 0.
+#   apclaimed (extra, not a bucket) = the queued tasks whose `claimed_by:` is the claimant id of one of the autopilot's
+#             dispatch clones (the state file's `dispatch_clone_path` and the values of `dispatch_clone_paths`, existing
+#             directories only), whatever bucket they are in: the autopilot's claims, next to its busy slots ("working").
+#             Read-only from the same task files as the buckets, no network. 0 while the autopilot is off or has no state.
 # autopilot state (state.json in its data directory) is read only while status is on|paused, for its
-# dispatch clone path (so the clone's own claims count as this clone's).
+# dispatch clone paths (so the clones' own claims count as this clone's, not as another session's). An old state
+# file's `holds` key is ignored.
 # A queue line whose task file is missing has no hints and counts as ready.
 sl-queue-json() {
   local repo_root="$1" want_src="${2:-working-tree}" src_root todo q
@@ -748,35 +751,33 @@ _sl-queue-json() {
   local parents; parents=$(cat "$src_root"/dev/EPICS/E*.md 2>/dev/null \
     | grep -iE '^[*_ ]*parent( design task)?[*_ ]*:' | sed -E 's/^[^T]*(T[0-9]+-[0-9]+).*/\1/' | grep -E '^T[0-9]+-[0-9]+$' || true)
   local open_ids; open_ids=$(ls "$todo" 2>/dev/null | grep -oE '^T[0-9]+-[0-9]+' || true)
-  local state='{"clone":""}' sf st dd
+  # The autopilot's dispatch clones (slot 1 and the others), only while it is on or paused: one path per line.
+  local sf dd ap_clones="" ap_ids="" me1 p cid
   dd=$(sl-ap-data-dir "$repo_root"); sf="${dd:-/nonexistent}/state.json"
   if [ -f "$sf" ]; then
-    st=$(jq -c 'select(.schema == 2 and (.status == "on" or .status == "paused")) | {clone: ((.dispatch_clone_path // "") | strings)}' "$sf" 2>/dev/null) || st=""
-    [ -z "$st" ] || state="$st"
+    ap_clones=$(jq -r 'select(.schema == 2 and (.status == "on" or .status == "paused"))
+      | ([(.dispatch_clone_path | strings)] + [((.dispatch_clone_paths | objects) // {}) | .[] | strings]) | .[] | select(. != "")' "$sf" 2>/dev/null) || ap_clones=""
   fi
-  local aph=0
-  if [ -f "$sf" ]; then
-    aph=$(jq -r '((.holds | objects) // {}) | length' "$sf" 2>/dev/null) || aph=0
-    case "$aph" in ''|*[!0-9]*) aph=0 ;; esac
-  fi
-  local me1 me2="" ap_clone
   me1=$(sl-clone-id "$repo_root")
-  ap_clone=$(printf '%s' "$state" | jq -r '.clone' 2>/dev/null) || ap_clone=""
-  [ -z "$ap_clone" ] || [ ! -d "$ap_clone" ] || me2=$(sl-clone-id "$ap_clone")
-  jq -n -c --arg rows "$rows" --arg info "$info" --arg open "$open_ids" --arg parents "$parents" --arg lblocks "$lblocks" --argjson st "$state" --argjson aph "$aph" --arg me1 "$me1" --arg me2 "$me2" --argjson extra "$extra" '
+  while IFS= read -r p; do
+    [ -n "$p" ] && [ -d "$p" ] || continue
+    cid=$(sl-clone-id "$p"); [ -z "$cid" ] || ap_ids+="$cid"$'\n'
+  done <<<"$ap_clones"
+  jq -n -c --arg rows "$rows" --arg info "$info" --arg open "$open_ids" --arg parents "$parents" --arg lblocks "$lblocks" --arg apids "$ap_ids" --arg me1 "$me1" --argjson extra "$extra" '
     ($info | split("\n") | map(select(. != "") | split("\t") | {key: .[0], value: {status: (.[1] // ""), claimed: (.[2] // ""), title: (.[3] // ""), kids: ((.[4] // "0") == "1"), deps: ((.[5] // "") | [scan("T[0-9]+-[0-9]+")]), needs: ((.[6] // "0") == "1")}}) | from_entries) as $meta
     | ($lblocks | split("\n") | map(select(. != ""))) as $legacyBlocked
     | ($open | split("\n") | map(select(. != ""))) as $openIds
     | ($parents | split("\n") | map(select(. != ""))) as $epicParents
     | ($rows | split("\n") | map(select(. != ""))) as $ids
+    | ($apids | split("\n") | map(select(. != ""))) as $apIds
     | [$ids[] | . as $id | ($meta[$id] // {status: "", claimed: "", title: "", kids: false, deps: []}) as $m
         | ($m.status) as $s
         | (if $m.kids or ($epicParents | index($id)) != null or ($m.title | test("^# T[0-9]+-[0-9]+: EPIC\\b|— EPIC\\b")) or ($s | test("\\bEPIC\\b")) then "epic"
            elif ([$s | scan("(?i:blocked by) (T[0-9]+-[0-9]+)") | .[0]] + $m.deps | any(. as $b | $openIds | index($b) != null)) or ($legacyBlocked | index($id)) != null then "blocked"
-           elif $m.claimed != "" and $m.claimed != $me1 and $m.claimed != $me2 then "claimed"
+           elif $m.claimed != "" and $m.claimed != $me1 and ($apIds | index($m.claimed)) == null then "claimed"
            else "ready" end)] as $b
     | {total: ($ids | length)} + (["ready", "blocked", "epic", "claimed"] | map({key: ., value: (. as $k | $b | map(select(. == $k)) | length)}) | from_entries)
-      + {apholds: $aph, needs: ([$ids[] | select(($meta[.] // {needs: false}).needs)] | length)} + $extra' 2>/dev/null || true
+      + {apclaimed: ([$ids[] | (($meta[.] // {claimed: ""}).claimed) as $c | select($c != "" and ($apIds | index($c)) != null)] | length), needs: ([$ids[] | select(($meta[.] // {needs: false}).needs)] | length)} + $extra' 2>/dev/null || true
 }
 
 # $1 last-input state dir, $2 session_id -> epoch seconds of the last prompt

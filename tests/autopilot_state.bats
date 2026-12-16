@@ -963,7 +963,7 @@ _plan() { _report "$@"; _ap plan "$BATS_TEST_TMPDIR/report.txt"; }
   run grep -n -E 'max_visits|parked-list|park after|no-progress visit' "$s"; [ "$status" -ne 0 ]   # retired in T20261124-115593
   run grep -n -E 'needs-human\.sh|autopilot-state\.sh (marked|attention-list|skip|unskip)|skip_ids|--skip-needs-human' "$s"; [ "$status" -ne 0 ]
   # no hold surface left in the skill text: the removed commands and the words "held" and "holds"
-  run grep -n -E 'hold-add|hold-report|holds-check|autopilot-state\.sh (holds|release|prune)|held by autopilot|\bheld\b|\bholds\b' "$s" "$pl" "$d"
+  run grep -n -E 'hold-add|hold-report|holds-check|autopilot-state\.sh (holds|release|prune)|held by auto[p]ilot|\bheld\b|\bholds\b' "$s" "$pl" "$d"
   [ "$status" -ne 0 ] || { echo "$output"; false; }
   # the dispatch prompt: the dispatcher records the visit, and the [probe] report mark is part of the format
   run grep -n -F 'the dispatcher records the visit' "$d"; [ "$status" -eq 0 ]
