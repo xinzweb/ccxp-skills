@@ -173,6 +173,16 @@ mk_dep_task() {
   run todo-external "$f"; [ "$output" = "vpn" ]
 }
 
+@test "a plain Blocked — prose status is inert: no dependency, no dependants, no gate (not the removed Blocked by form)" {
+  local d="$BATS_TEST_TMPDIR/todo" f
+  mk_task "$d" T20260101-000001
+  printf -- '---\nstatus: Blocked — waiting on the vendor, see T20260101-000001\nestimation: 1\n---\n\n# T20260101-000002: t\n' > "$d/T20260101-000002-x.md"
+  f="$d/T20260101-000002-x.md"
+  run todo-deps "$f"; [ -z "$output" ]
+  run todo-dependants T20260101-000001 "$d"; [ -z "$output" ]
+  run todo-gated "$f"; [ "$status" -ne 0 ]
+}
+
 @test "todo-gated: a needs: list is no longer read, even a non-empty one" {
   local f="$BATS_TEST_TMPDIR/n.md"
   printf -- '---\nstatus: Open\nneeds: [human, "ext:vendor reply", person:alice]  # why\n---\n# T\n' > "$f"

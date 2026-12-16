@@ -61,7 +61,7 @@ EOF2
   run bash "$STATUS" render
   [ "$status" -eq 0 ]
   # local Open, remote In Progress, 2x remote Done (plain + URL), remote Open, 1 unresolved
-  grep -q '6 tasks: 2 Done · 0 Review · 1 In Progress · 0 Design · 0 Parked · 2 Open' <<<"$output"
+  grep -q '6 tasks: 2 Done · 0 Review · 1 In Progress · 0 Design · 0 Blocked/Parked · 2 Open' <<<"$output"
   grep -q 'T20260201-999999 unresolved' <<<"$output"
   [ "$(grep -c unresolved <<<"$output")" = "1" ]
 }

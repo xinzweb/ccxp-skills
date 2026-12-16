@@ -318,6 +318,15 @@ class LintTasksTest(unittest.TestCase):
             "status: Blocked by person:person-a\nestimation: 1\nscheduled: 2026-11-16"))
         self.assertEqual(len(lint_tasks.lint_file(typed)), 1)
 
+    def test_plain_blocked_status_with_prose_still_passes(self):
+        # `Blocked — <prose>` was never the legacy `Blocked by` form: a known status with a prose suffix
+        for i, st in enumerate(("Blocked — waiting on the vendor", "Blocked: vendor reply", "Blocked (upstream)",
+                                "Blocked on infra T20260611-000010", "Blocked")):
+            f = write_task(self.root, name=f"T20260611-0001{i:02d}-plain.md", frontmatter=(
+                f"status: {st}\nestimation: 1\nscheduled: 2026-11-16"))
+            self.assertEqual(lint_tasks.lint_file(f), [], st)
+        self.assertEqual(lint_tasks.lint_depends_on(self.root), ({}, {}))
+
     def test_long_value_warns_but_passes(self):
         long = "x" * 201
         f = write_task(self.root, frontmatter=(

@@ -42,6 +42,11 @@ claimed_session:
 - Keep `todo-deps.sh migrate` (and `todo_deps_migrate.py`): it is the tool a repo with leftover legacy data runs; it reads the old shapes by design.
 - Docs: `lifecycle.md`, `task/backlog.md`, `task/verbs/*.md`, `task/hub.md`, `hud/README.md`, `hud/HELP.md`, `drive/SKILL.md`, `autopilot/SKILL.md`, `ccxp/SKILL.md`, `epic/SKILL.md`, `iterate/SKILL.md`, `actions/lint-tasks/README.md`, `repo-conventions/templates/*`, `dev/guidelines.md`.
 - Registry: delete row `blocked-by` from `dev/DEPRECATIONS.md`.
+- Follow-up decision (2026-12-16, owner "L385 yes", after the work session found four synxdb-team task files with `status: Blocked — <prose>`):
+  - Finding: that form was never the legacy `Blocked by` form. Before the removal the lint read it as a known `blocked` status with a prose suffix (7.16.0 lints a fixture clean), and no reader derived a dependency, a gate or a bucket from it (all of them keyed on `blocked by`, with a task id).
+  - The first removal PR wrongly rejected every status starting with `blocked`. Fixed in the follow-up PR: `blocked` is a known status again, only `Blocked by ...` is a lint error, `epic-status.sh` buckets `Blocked*` again; tests cover `Blocked — prose`, `Blocked: ...`, `Blocked (...)`, a bare `Blocked`, and an id in the prose.
+  - `todo-deps.sh migrate` needs no change: `Blocked — <prose>` is valid and stays as written. The release notes say only the `Blocked by` form is removed.
+  - An unmigrated frontmatter `blocked-by:` key (for example synxdb-devenv-launcher PR 28) is tolerated in 8.0.0: `blocked-by` stays on the lint allowlist, nothing warns or rejects, and no scheduling reader uses it (only `task-state.sh` and `epic candidates` show its ids as related); `todo-deps.sh migrate` moves it into `depends_on` whenever the repo runs it.
 - Not touched: `actions/sync-tasks/sync.py` keeps its Project-board `Blocked` status-option mapping (a mirror of an external board); its `extract_blockers` no longer reads the status.
 
 ## Solution
@@ -81,9 +86,9 @@ claimed_session:
   - No reader of `status: Blocked by` or `blocks:` remains outside `todo-deps.sh migrate` and the `blocks:` lint warning; a `Blocked by` status is a lint error naming `depends_on`.
   - The touched bats files and `test_lint_tasks.py` / `test_sync.py` pass; repo lints (identifiers, aliases, deprecations, skill score and coverage ratchets, memory-lint, markdown) pass.
 - Quality regression (file_loc,design_score): the probe sums the whole touched files (73 files, including rewritten bats fixtures and the new rm-and-rewrite of docs), and the new `todo_sweep`/`queue_op` fixtures added lines while the readers shrank; design score 81 clears the 70 gate and sits one point under the previous record.
-- Behaviour changes worth knowing: `todo-gated` takes the task file only; `task-query --waiting-on` reads `person:` entries of `depends_on`; `epic.sh plan` skips a task whose `depends_on` names an open task; the epic status line says `Parked` where it said `Blocked/Parked`; `todo-next` has no stale-blocker callout.
+- Behaviour changes worth knowing: `todo-gated` takes the task file only; `task-query --waiting-on` reads `person:` entries of `depends_on`; `epic.sh plan` skips a task whose `depends_on` names an open task; `todo-next` has no stale-blocker callout.
 - Not touched: `actions/sync-tasks/sync.py` keeps its Project-board option mapping for a `Blocked` status.
-- Release notes line for 8.0.0 "Removed": the `Blocked by T<id>` status (and typed `Blocked by person:` / `ext:` waits) and every reader of it, plus the legacy `blocks:` reader; use `depends_on:` (`person:<alias>`, `ext:<text>` entries for people and outside waits). Repos that still carry old lines run `todo-deps.sh migrate` (the tool stays). Breaking: a `status: Blocked by ...` now fails the task lint.
+- Release notes line for 8.0.0 "Removed": the `Blocked by ...` status form (task ids and typed `person:` / `ext:` waits; a plain `Blocked — <prose>` status still passes) and every reader of it, plus the legacy `blocks:` reader; use `depends_on:` (`person:<alias>`, `ext:<text>` entries for people and outside waits). Repos that still carry old lines run `todo-deps.sh migrate` (the tool stays). Breaking: a `status: Blocked by ...` now fails the task lint.
 
 ## Skills invoked
 

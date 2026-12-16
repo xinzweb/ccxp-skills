@@ -189,16 +189,18 @@ epic_resolve() {
 # --- bucket + rank (pure, no I/O) -------------------------------------------
 
 _epic_status_bucket() {
-  # All 6 lifecycle.md statuses get a distinct case arm — empty/anything-else
-  # (a removed `Blocked by` status included) is "unknown", never silently folded
-  # into "Open" (the bug this task exists to fix: a Done/In Progress/Open-only
-  # enumeration would mis-bucket a Design task).
+  # All 7 lifecycle.md statuses get a distinct case arm (Blocked* prefix-
+  # matches "Blocked — <prose>") — empty/anything-else is "unknown", never
+  # silently folded into "Open" (the bug this task exists to fix: a
+  # Done/In Progress/Blocked/Open-only enumeration would mis-bucket a Design
+  # task).
   local status="$1"
   case "$status" in
     Done)      printf 'Done' ;;
     Review)    printf 'Review' ;;
     "In Progress") printf 'In Progress' ;;
     Design)    printf 'Design' ;;
+    Blocked*)  printf 'Blocked' ;;
     Parked)    printf 'Parked' ;;
     Open)      printf 'Open' ;;
     *)         printf 'unknown' ;;
@@ -214,6 +216,7 @@ _epic_status_rank() {
     Review)    printf '5' ;;
     "In Progress") printf '4' ;;
     Design)    printf '3' ;;
+    Blocked*)  printf '2' ;;
     Parked)    printf '2' ;;
     Open)      printf '1' ;;
     *)         printf '0' ;;
@@ -338,9 +341,9 @@ epic_render() {
       first_block=0
       printf '### %s — %s\n' "$eid" "$title"
       printf 'Goal: %s\n' "$goal"
-      printf '%d tasks: %d Done \xc2\xb7 %d Review \xc2\xb7 %d In Progress \xc2\xb7 %d Design \xc2\xb7 %d Parked \xc2\xb7 %d Open\n' \
+      printf '%d tasks: %d Done \xc2\xb7 %d Review \xc2\xb7 %d In Progress \xc2\xb7 %d Design \xc2\xb7 %d Blocked/Parked \xc2\xb7 %d Open\n' \
         "$n_tasks" "${counts[Done]:-0}" "${counts[Review]:-0}" "${counts[In Progress]:-0}" \
-        "${counts[Design]:-0}" "${counts[Parked]:-0}" "${counts[Open]:-0}"
+        "${counts[Design]:-0}" "$(( ${counts[Blocked]:-0} + ${counts[Parked]:-0} ))" "${counts[Open]:-0}"
       [ -n "$leading_id" ] && printf 'Leading: %s %s (%s)\n' "$leading_id" "$leading_status" "$pr_line"
       if [ -n "$deadline" ]; then
         local dl_epoch k
@@ -367,7 +370,7 @@ epic_render() {
       # content.
       local em=$'\xe2\x80\x94' dot=$'\xc2\xb7' warn=$'\xe2\x9a\xa0'
       local line
-      line="*${eid} ${em} ${title}*: ${counts[Done]:-0}D/${counts[Review]:-0}R/${counts[In Progress]:-0}I/${counts[Design]:-0}Dsg/${counts[Parked]:-0}P/${counts[Open]:-0}O"
+      line="*${eid} ${em} ${title}*: ${counts[Done]:-0}D/${counts[Review]:-0}R/${counts[In Progress]:-0}I/${counts[Design]:-0}Dsg/$(( ${counts[Blocked]:-0} + ${counts[Parked]:-0} ))B${dot}P/${counts[Open]:-0}O"
       if [ -n "$leading_id" ]; then
         line="${line} ${em} leading ${leading_id} (${leading_status}"
         [ "$pr_line" != "no PR" ] && line="${line}, ${pr_line}"
