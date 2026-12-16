@@ -1,10 +1,14 @@
 ---
-status: Open
+status: Design
 estimation: 1
 type: feature
 source: this conversation, 2026-12-16 (owner request, job 1231)
 related: T20261214-821921, T20261214-795038
 description: HUD band: draw the DAY and WEEK usage windows on one row, separated by `||`, with a one-column glyph for `reset`
+claimed_by: cc1-9f320372:ea9a3ed88dc65177
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-14
 ---
 
 # T20261216-324587: HUD: merge the DAY and WEEK usage rows into one row
