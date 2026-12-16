@@ -33,3 +33,4 @@ reprioritize.
 - [T20261212-112084](T20261212-112084-subagent-model-by-complexity.md): Subagents choose their model by job complexity
 - [T20261215-410663](T20261215-410663-bus-request-lifecycle-design.md): Bus request lifecycle (design only)
 - [T20261216-360417](T20261216-360417-explicit-repo-decides-worktree-and-branch-target.md): An explicit `--repo` decides where /task new, stage, claim and release put the worktree and branch
+- [T20261216-324587](T20261216-324587-hud-merge-day-week-usage-rows.md): HUD: merge the DAY and WEEK usage rows into one row
