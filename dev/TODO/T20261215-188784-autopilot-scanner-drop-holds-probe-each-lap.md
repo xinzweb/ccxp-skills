@@ -1,10 +1,14 @@
 ---
-status: Open
+status: Design
 estimation: 1
 source: owner request 2026-12-15 (this conversation); supersedes the holds half of T20261124-989194
 related: T20261124-989194, T20261124-115593, T20261102-296642, T20261102-261809, T20261215-206625
 type: feature
 description: autopilot walks the queue like a scanner (a cursor, no hold list), revisits every task once per lap with a read-only readiness check shared with /drive, and a task is claimed only when it can move
+claimed_by: cc1-9f320372:f4af0b02fba1849b
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-14
 ---
 
 # T20261215-188784: Autopilot as a scanner: drop holds, revisit every task once per lap with a read-only probe
