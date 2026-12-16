@@ -93,18 +93,18 @@ _ap() { AUTOPILOT_TARGET_ROOT="$1" bash "$AP" "${@:2}"; }
   [ ! -e "$WS/one/dev/.autopilot-state.json" ] && [ ! -e "$WS/one/dev/.autopilot-config.json" ] && [ ! -e "$WS/one/dev/.autopilot-history.jsonl" ]
 }
 
-@test "two clones of one repo share state, config, history, holds, cursors and the dispatch clone path; two repos share nothing" {
+@test "two clones of one repo share state, config, history, the visit log, cursors and the dispatch clone path; two repos share nothing" {
   _ap "$WS/one" start >/dev/null
   _ap "$WS/one" config-set daily_cycle_cap 9 >/dev/null
   _ap "$WS/one" record progress 1 T20260101-000001 >/dev/null
-  _ap "$WS/one" hold-add T20260101-000002 waiting "until 2099-01-01T00:00:00Z" "wait" >/dev/null
+  _ap "$WS/one" visit T20260101-000002 stalled "wait" snap >/dev/null
   run _ap "$WS/two" status; [ "$output" = on ]
   [ "$(_ap "$WS/two" config-show --json | jq -r '.daily_cycle_cap.value // .daily_cycle_cap')" = 9 ] || _ap "$WS/two" config-show | grep -q "9"
-  run _ap "$WS/two" holds; [[ "$output" == *T20260101-000002* ]]
+  run _ap "$WS/two" report; [[ "$output" == *"stalled: T20260101-000002 — wait"* ]]
   [ "$(wc -l < "$D/acme--widget/history.jsonl" | tr -d ' ')" = 1 ]
   [ "$(_ap "$WS/one" clone-path)" = "$(_ap "$WS/two" clone-path)" ]
   run _ap "$WS/other" status; [ "$output" = off ]
-  run _ap "$WS/other" holds; [[ "$output" != *T20260101-000002* ]]
+  run _ap "$WS/other" report; [[ "$output" != *T20260101-000002* ]]
   [ "$(_ap "$WS/other" clone-path)" != "$(_ap "$WS/one" clone-path)" ]
 }
 
