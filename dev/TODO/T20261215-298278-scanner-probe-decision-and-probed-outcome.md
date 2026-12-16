@@ -31,7 +31,7 @@ scheduled: 2026-12-14
 
 - Parent design: `T20261215-188784`, section "The scanner" (`probe-decision`, `record` learns `probed`, the cap) and Decisions 3 (revisit bound) and 5 (report mark); verified by reading it on `main` (PR #555).
 - Built on S1 `drive/scripts/task-ready.sh` (its third output line is the `snapshot:` digest), S2 (`/drive` ends a read-only stop `NEEDS-ATTENTION: T<id> — [probe] <reason>`) and S3a (`visit_log`, `lap`, `visit`, `lap-end`, merged as PRs #563 to #565).
-- Not in this task: the loop wiring and hold removal (S4 `T20261215-333055`), the HUD (S5), `task-ready.sh`, the `/drive` skill. The new command and outcome are unused until S4; an installed loop keeps using today's commands.
+- Not in this task: the loop wiring and hold removal (S4 `T20261215-333055`), the HUD (S5 `T20261215-267511`: its `hud/scripts/hud-trend.sh` `ht-ap-series` counts every history line but `capped` as a cycle and `hud/scripts/hud-lib.sh` shows any other last outcome as running, so S5 must also skip `probed` there; noted in the S5 task file), `task-ready.sh`, the `/drive` skill. The new command and outcome are unused until S4; an installed loop keeps using today's commands.
 
 ## Solution
 
@@ -43,7 +43,7 @@ scheduled: 2026-12-14
   - A bad task id, any verdict other than `READY` or `NOT-READY` (exact case) or a wrong argument count is usage error 2; nothing is written.
 - Config key `probe_recheck_hours`: default 24, range 1-168, added to `_ap_config_spec`, so `config-show`, `config-set` and `config-reset` handle it like the other keys.
 - `classify` returns `probed 0 <id> <reason>` (the mark stripped) when the report has at least one `NEEDS-ATTENTION: T<id> — [probe] ...` line, every NEEDS-ATTENTION line that names a task id (the lines `classify` already counts) carries the mark (`[probe]`, lowercase, case-sensitive) at the start of its reason as `_ap_id_reason` splits it (id, then an optional `—` or `-`), and there is no counted MERGED or ADVANCED line (an empty or template `MERGED:` line and an `ADVANCED:` line without an id are ignored as today). With several marked lines the id and reason of the last one are reported (as `merged_id` keeps the last); the reason has the mark and any `; runs:` suffix stripped, and an empty one reads `probe stopped`. A report with a merge or an advance stays `progress` (Phase 0 of `/drive` may merge PRs before the stop), a STUCK or WAITING line keeps its present precedence, a NEEDS-ATTENTION line without the mark is `bottomed` as today.
-- `record probed [merged] [task] [reason]`: the merged argument is forced to 0 (a probe merged nothing, so `lifetime_merged` and `merges_today` cannot move); logged to the history like any outcome; `cycle_count`, `cycles_today`, lifetime counters and `last_cycle_at` unchanged (the same `cycle=0` path as `capped`), the stuck and waiting counters and every notice flag left alone (like `bottomed`), not progress, wake 60 s (`delay probed`).
+- `record probed [merged] [task] [reason]`: the merged argument is forced to 0 (a probe merged nothing, so `lifetime_merged` and `merges_today` cannot move); logged to the history like any outcome; `cycle_count`, `cycles_today`, lifetime counters and `last_cycle_at` unchanged (the same `cycle=0` path as `capped`), the stuck and waiting counters, `last_stuck_reason` (cleared, as for `bottomed`) and every notice flag left alone (like `bottomed`), not progress, wake 60 s (`delay probed`).
 - `record progress` also sets `lap.progress` true; when `lap` is absent it creates `{n: 1, started_at: <now>, visited: [], progress: true}` (the defaults `visit` uses), otherwise only the flag changes. No other outcome touches `lap`.
 - `stats`: a `probed` line is not a cycle (the `cyc` filter excludes it like `capped`), and the JSON gains `probed_24h`; the text form is unchanged.
 - Docs: the header usage text of `autopilot-state.sh` lists `probe-decision`, the `probed` outcome of `record` and `delay`, the `[probe]` rule of `classify`, the config key and the `stats` field. No `SKILL.md` wiring (S4).
@@ -75,7 +75,7 @@ scheduled: 2026-12-14
 | `autopilot/scripts/autopilot-state.sh` | 1264-1285 | `ap-visit`: the `lap` object shape `record progress` mirrors |
 | `autopilot/scripts/autopilot-state.sh` | 1380-1432 | `ap-classify`: the `[probe]` mark |
 | `autopilot/scripts/autopilot-state.sh` | 1614-1617 | `_ap_config_spec`: the new key |
-| `tests/autopilot_state.bats` | 2020-2307 | the scanner tests; new tests follow them |
+| `tests/autopilot_state.bats` | 2012-2307 | the scanner tests; new tests follow them |
 
 ## Done criteria
 
