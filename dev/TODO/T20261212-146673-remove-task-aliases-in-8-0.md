@@ -24,7 +24,7 @@ scheduled: 2026-12-14
 
 - The task router (`/task <verb>`, design T20261212-346021) kept the old skill names as deprecated aliases that print a notice: "it will be removed in the next major release".
 - This task carries that promise so it is tracked, not forgotten.
-- Parked on purpose: removal is a MAJOR change (guidelines SemVer rubric: renaming or removing a skill breaks old invocations). It is picked up only when 8.0.0 is being cut, not before.
+- It was parked until 8.0.0 was being cut: removal is a MAJOR change (guidelines SemVer rubric: renaming or removing a skill breaks old invocations). The owner chose 8.0.0 on 2026-12-16 ("L73 major"), so it is unparked.
 
 ## Scope
 
@@ -41,7 +41,7 @@ scheduled: 2026-12-14
 - Step 1, move first (design T20261212-346021 Q5; verified: `todo/scripts/` holds the live readers `_lib.sh`, `todo-next.sh`, `todo-deps.sh`, `todo-sweep.sh`, `hub-*.sh`, `task_query.py`; 96 files name `todo/scripts`):
   - `git mv` `todo/scripts/*`, `top/scripts/top.sh`, `bottom/scripts/bottom.sh`, `stage/scripts/stage.sh`, `migrate-task/scripts/migrate.sh` into `task/scripts/`; `todo/hub.md` into `task/hub.md`.
   - Rewrite the path in every live file (skills, scripts, tests, docs, open task files); `dev/JOURNAL/**`, `dev/quality/**` snapshots stay as history.
-  - Fix relative `../../` hops in the moved wrappers and `_session/*.sh`, `pin/scripts/pin.sh`.
+  - Fix the paths built from the skill dir name, not just the literal strings: `_session/migrate-isolation.sh` (`../todo/scripts/`), `_session/task-state.sh`, `pin/scripts/pin.sh` (`$PIN_ROOT/todo/scripts/`), and the `top`/`bottom`/`stage` wrappers' `../../_queue/queue-op.sh` hop (same depth after the move, so it stays).
 - Step 2, delete: the eight alias dirs (what is left of them), `_task/deprecated.sh` and its README entry, `todo/evals/`, the deprecated-notice tests in `tests/task_router.bats`.
 - Step 3, lint and docs:
   - Empty the alias entries of `repo-conventions/scripts/task_aliases_exempt.json` (the persona entry and the permanent history entries stay) and fix `test_lint_task_aliases.py` fixtures that point at deleted files.
@@ -55,7 +55,7 @@ scheduled: 2026-12-14
 - [ ] `bats tests/` (the touched files first: `task_router`, `todo-*`, `queue_op`, `migrate_task`, `hub_lint`, `todo_sweep`, `task_query`, `autopilot_state`, `repo_active`, `todo_repo_flag`).
 - [ ] `python3 repo-conventions/scripts/lint_task_aliases.py --all .` and `test_lint_task_aliases.py`, `lint_deprecations.py --all .`.
 - [ ] `bash migrate/scripts/release-checklist.sh 8.0.0` no longer lists `task-aliases`.
-- [ ] `grep -rn "todo/scripts\|top/scripts\|stage/scripts\|bottom/scripts\|migrate-task/scripts"` outside `dev/JOURNAL`, `dev/quality` finds nothing.
+- [ ] `grep -rn "todo/scripts\|top/scripts\|stage/scripts\|bottom/scripts\|migrate-task/scripts"` outside `dev/JOURNAL`, `dev/quality`, `dev/PARKING` and this task file finds nothing (open `dev/TODO` files get the path rewritten too).
 
 ## Done criteria
 
