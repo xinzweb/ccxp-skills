@@ -41,4 +41,10 @@ reprioritize.
 - [T20261215-202390](T20261215-202390-hud-day-and-week-cell-density.md): HUD DAY and WEEK cell density
 - [T20261215-410663](T20261215-410663-bus-request-lifecycle-design.md): Bus request lifecycle (design only)
 - [T20261215-384299](T20261215-384299-hud-stats-finished-tasks-24h-and-28day-average.md): HUD stats - finished tasks in the last 24 h and a rolling 28-day average, from the journal
+- [T20261215-142642](T20261215-142642-task-ready-script.md): Shared read-only readiness script task-ready.sh and its verdict contract
+- [T20261215-145872](T20261215-145872-drive-readiness-before-claim.md): /drive readiness phase before the claim, [probe] mark, release of a claim on a blocked end
+- [T20261215-118117](T20261215-118117-scanner-state-lap-and-next-visit.md): Scanner state: visit_log, lap, next-visit, visit, lap-end
+- [T20261215-298278](T20261215-298278-scanner-probe-decision-and-probed-outcome.md): Scanner: probe-decision, 24 h recheck, probed outcome, cap exemption
+- [T20261215-333055](T20261215-333055-autopilot-scanner-skill-wiring-drop-holds.md): Autopilot skill wiring: switch the loop to the scanner and remove the hold surface
+- [T20261215-267511](T20261215-267511-hud-claimed-and-working-drop-apholds.md): HUD: show claimed and working separately, drop apholds and "held by autopilot"
 - [T20261215-188784](T20261215-188784-autopilot-scanner-drop-holds-probe-each-lap.md): Autopilot as a scanner: drop holds, revisit every task once per lap with a read-only probe

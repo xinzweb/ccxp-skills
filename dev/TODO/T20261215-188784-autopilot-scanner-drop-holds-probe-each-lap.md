@@ -4,6 +4,7 @@ estimation: 8
 source: owner request 2026-12-15 (this conversation); supersedes the holds half of T20261124-989194
 related: T20261124-989194, T20261124-115593, T20261102-296642, T20261102-261809, T20261215-206625
 type: feature
+depends_on: [T20261215-142642, T20261215-145872, T20261215-118117, T20261215-298278, T20261215-333055, T20261215-267511]
 description: autopilot walks the queue like a scanner (a cursor, no hold list), revisits every task once per lap with a read-only readiness check shared with /drive, and a task is claimed only when it can move
 claimed_by: cc1-9f320372:f4af0b02fba1849b
 claimed_role: interactive
@@ -218,16 +219,16 @@ scheduled: 2026-12-14
 
 ## Sub-tasks
 
-| Id | Scope | Est | Depends on |
-|---|---|---|---|
-| S1 | `drive/scripts/task-ready.sh` and its verdict contract, the `pr:`/`run:` grammar, `tests/drive_task_ready.bats` | 2 | none |
-| S2 | `/drive` readiness phase before the claim, `[probe]` mark, `release-claim-pr.sh`, drive and claim bats, `drive/SKILL.md` | 2 | S1 |
-| S3a | state: `visit_log`, `lap`, `next-visit` (tiers, cursor, foreign skip, no `--skip-gated`), `visit`, `lap-end`, old-state compat, tests | 2 | S1 |
-| S3b | `probe-decision` and the 24 h rule, `record probed`, `classify` mark, cap exemption, `probe_recheck_hours` config key, tests | 2 | S3a |
-| S4 | autopilot skill wiring, remove the hold surface, `final-report`, `dispatch-prompt.md`, `parallel.md`, strip `holds` on write | 2 | S2, S3b |
-| S5 | HUD working and claimed, drop `apholds` and "held by autopilot", README, HELP, tests | 2 | none |
+| Id | Task | Scope | Est | Depends on |
+|---|---|---|---|---|
+| S1 | T20261215-142642 | `drive/scripts/task-ready.sh` and its verdict contract, the `pr:`/`run:` grammar, `tests/drive_task_ready.bats` | 2 | none |
+| S2 | T20261215-145872 | `/drive` readiness phase before the claim, `[probe]` mark, `release-claim-pr.sh`, drive and claim bats, `drive/SKILL.md` | 2 | S1 |
+| S3a | T20261215-118117 | state: `visit_log`, `lap`, `next-visit` (tiers, cursor, foreign skip, no `--skip-gated`), `visit`, `lap-end`, old-state compat, tests | 2 | S1 |
+| S3b | T20261215-298278 | `probe-decision` and the 24 h rule, `record probed`, `classify` mark, cap exemption, `probe_recheck_hours` config key, tests | 2 | S3a |
+| S4 | T20261215-333055 | autopilot skill wiring, remove the hold surface, `final-report`, `dispatch-prompt.md`, `parallel.md`, strip `holds` on write | 2 | S2, S3b |
+| S5 | T20261215-267511 | HUD working and claimed, drop `apholds` and "held by autopilot", README, HELP, tests | 2 | none |
 
-- Filed after this design merges (ids in the Closed section); each is staged in dependency order right before this task in `queue.md`, and this task gets `depends_on` on all five.
+- Filed in the split PR (ids below); each is staged in dependency order right before this task in `queue.md`, and this task gets `depends_on` on all six.
 
 ## Repo file references
 
