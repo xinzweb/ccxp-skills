@@ -6,7 +6,7 @@ import { FILL_BG, FILL_COLORS, charWidth, displayWidth, fillRow, fillStyleFor, f
 import { findTopic, helpText, parseHelp } from './help'
 import { configReport } from './show'
 import { alertSegs, isAlertRow, plainSegs } from './render'
-import { type Seg, EMPTY, rcaVariants, hubVariants, ciEta, formatResetClock, formatRunout, usageTone, usageStrip, usageBar, RATE_AMBER_PROJECTED_PCT, rateRunoutHours, rateRunoutSec, rateWindows, resetEpochSec, STALL_GRACE_SEC, bandRows as bandRowsAt, baseName, compactLine, countJobs, ctxTone, busVariants, detailRows as detailRowsAt, issuesVariants, formatAge, formatIn, formatSpan, formatStamp, isApOn, isNewer, isWithin, jobState, meter, parseHelper, stalledFor, tierOf, truncateWords, versionState } from './model'
+import { type Seg, EMPTY, rcaVariants, hubVariants, ciEta, formatResetClock, formatRunout, usageTone, usageStrip, usageBar, RATE_AMBER_PROJECTED_PCT, rateRunoutHours, rateRunoutSec, rateWindows, resetEpochSec, STALL_GRACE_SEC, bandRows as bandRowsAt, baseName, compactLine, countJobs, ctxTone, busVariants, detailRows as detailRowsAt, issuesVariants, formatAge, formatIn, formatSpan, formatStamp, isApOn, isNewer, isWithin, jobState, DETAIL_LABEL_WIDTH, meter, parseHelper, stalledFor, tierOf, truncateWords, versionState } from './model'
 
 // The clock is pinned to a local noon, so no result depends on the time of day: a few minutes before `NOW` is still today.
 const NOW = new Date(2026, 9, 27, 12, 0).getTime() / 1000
@@ -686,7 +686,7 @@ test('session view: the cell shrinks to the plain jobs cell and the row stays on
 test('session view: details show the session line and the profile total next to this session count', async () => {
   const lines = detailRows(withHelper(sessionHelper(1, { ledger: { ...ledgerOf(1).ledger, running_total: 4 } })) as any, NOCI, 140, DETAIL_NOW).map(r => r.map(s => s.text).join(''))
   expect(lines.some(l => l.includes('session ccxp-skills · +1 other session (shop-api)'))).toBe(true)
-  expect(lines.some(l => l.includes('WORKING (1)') && l.includes('profile total: 4 running'))).toBe(true)
+  expect(lines.some(l => l.includes('WORKING 🔨 1 🅿️ 0 | profile total: 4 running'))).toBe(true)
   const single = detailRows(withHelper(ledgerOf(1)) as any, NOCI, 140, DETAIL_NOW).map(r => r.map(s => s.text).join(''))
   expect(single.join('\n')).not.toMatch(/profile total|other session/)
 })
@@ -768,7 +768,7 @@ test('details: the session group then the repo group, each under its divider (no
   expect(lines.map(l => (DIVIDER.test(l) ? l.replace(/─+/g, '─') : l.slice(0, 9).trim()))).toEqual(['─ session ─', 'SESSION', '', 'WORK', 'LEDGER', '─ repo ─', 'CLONE', 'AUTOPILOT'])
   expect(lines[1]).toMatch(/^SESSION {3}context 64% left ▓▓▓▓▓▓░░░░ │ you \d\d:\d\d \(5m ago\)$/)
   expect(lines[2]).toBe('          DAY  58% left')
-  expect(lines[3]).toBe('WORK      WORKING (2) │ parked 2 │ last 24h: 8 tasks finished ▲ / 28d average 5.2/day')
+  expect(lines[3]).toBe('WORK      WORKING 🔨 2 🅿️ 2 | ✅ 8/24h ▲ AVG(28d) = 5.2/day')
   expect(lines[6]).toBe('CLONE     acme/widgets @ t20261021-354035-decouple* │ T20261021-354035 Decouple the nightly orchestrator')
   expect(lines[7]).toMatch(/^AUTOPILOT AP on 2\/6h 3 loops ✓2 merged$/)
 })
@@ -790,7 +790,7 @@ test('details: colours match the band (ctx tone, READY/WORKING) and the dirty ma
   const rows = detailRows(fullSnap({ ctxLeft: 40 }) as any, NOCI, 140, DETAIL_NOW)
   const row = (label: string) => rows.find(r => r[0]!.text.startsWith(label))!
   expect(row('SESSION').find(s => s.text.startsWith('context '))?.color).toBe('error')
-  expect(rows.flat().find(s => s.text.startsWith('WORKING'))).toEqual({ text: 'WORKING (2)', color: 'warning' })
+  expect(rows.flat().find(s => s.text.startsWith('WORKING'))).toEqual({ text: 'WORKING 🔨 2', color: 'warning' })
   expect(row('CLONE').find(s => s.text === '*')?.color).toBe('warning')
   const idle = detailRows(withHelper({ ledger: { running: [], lifetime_jobs: 82, parked: [], next_job: 83, updated_at: '' } }) as any, NOCI, 140, DETAIL_NOW)
   expect(idle.flat().find(s => s.text === 'READY')).toEqual({ text: 'READY', color: 'success' })
@@ -824,7 +824,7 @@ test('details split: autopilot cycles (flag autopilot) do not count as WORK; hou
   expect(sect(onlyAp, 'AUTOPILOT')).toContain('2 cycles running')
   // a non-cycle job the autopilot started (no flag) is WORK
   const mixed = splitLines({ autopilot: { ...AP, busy: true, busy_slots: 1 }, ...led([apRun(5, 'autopilot'), apRun(7, '')]) })
-  expect(sect(mixed, 'WORK')).toMatch(/^WORKING \(1\)/)
+  expect(sect(mixed, 'WORK')).toMatch(/^WORKING 🔨 1/)
   expect(sect(mixed, 'AUTOPILOT')).not.toMatch(/WORKING|READY|parked/)
   expect(sect(mixed, 'AUTOPILOT')).toContain('running')
   expect(sect(mixed, 'AUTOPILOT')).not.toContain('r7')
@@ -835,7 +835,7 @@ test('details split: AUTOPILOT carries status, max_dop use, working and claimed 
   const ap = sections(lines)['AUTOPILOT']!
   expect(ap[0]).toMatch(/^AP on 2\/6h 3 loops ✓2 merged │ max_dop 6 · 0 running$/)
   expect(ap[1]).toBe('last 24h: 8 merged ▲ / 26 loops · average 5.2/day │ working 0, claimed 2')
-  expect(sect(lines, 'WORK')).toMatch(/^WORKING \(1\) │ parked 3/)
+  expect(sect(lines, 'WORK')).toMatch(/^WORKING 🔨 1 🅿️ 3/)
   expect(sect(lines, 'WORK')).not.toMatch(/AP |held|claimed|max_dop|merged|next loop|stalled/)
   // nothing working and nothing claimed: no cell, and the retired hold wording never shows
   expect(sect(splitLines({ autopilot: { ...AP, next_wake_at: WAKE }, queue: AP_Q }), 'AUTOPILOT')).not.toMatch(/held|claimed|working/)
@@ -849,7 +849,7 @@ test('details split: a paused autopilot still shows its claimed count', async ()
 test('details split: autopilot off leaves AUTOPILOT as `AP off` only (no running, claimed, wake or 24h cells) and WORK keeps every job', async () => {
   const lines = splitLines({ autopilot: null, queue: { ...AP_Q, apclaimed: 3 } })
   expect(sect(lines, 'AUTOPILOT')).toBe('AP off')
-  expect(sect(lines, 'WORK')).toMatch(/^WORKING \(1\) │ parked 3/)
+  expect(sect(lines, 'WORK')).toMatch(/^WORKING 🔨 1 🅿️ 3/)
 })
 
 // --- AUTOPILOT on two lines: status, then progress ---
@@ -889,39 +889,117 @@ test('details AUTOPILOT: two lines, status then progress (on with claimed, pause
   expect(squash(narrow.join(''))).toBe(squash(on.join('')))
 })
 
-test('details: WORK shows thread counts by state next to parked, zero parts left out, nothing without threads', async () => {
+test('details: WORK shows thread counts by state after the jobs group, zero parts left out, nothing without threads', async () => {
   const base = { running: [], lifetime_jobs: 82, parked: [{ id: 'k1' }], next_job: 83, updated_at: '' }
   // through parseHelper (the raw helper JSON), so a junk count is normalized the way the HUD sees it
   const row = (threads?: object) => sect(detail(withHelper({}, JSON.stringify({ ...BASE, ledger: { ...base, ...(threads ? { threads } : {}) } })) as any, 140), 'WORK')
-  expect(row({ waiting: 2, open: 5, parked: 1 })).toBe('READY │ parked 1 │ threads 2 waiting · 5 open · 1 parked')
-  expect(row({ waiting: 0, open: 3, parked: 0 })).toBe('READY │ parked 1 │ threads 3 open')
-  expect(row({ waiting: 0, open: 0, parked: 0 })).toBe('READY │ parked 1')
-  expect(row()).toBe('READY │ parked 1') // v3 ledger or an older helper: no threads key
-  expect(row({ waiting: 'x', open: -1, parked: 1.9 })).toBe('READY │ parked 1 │ threads 1 parked') // junk counts are 0, fractions floor
+  expect(row({ waiting: 2, open: 5, parked: 1 })).toBe('READY 🅿️ 1 | threads 🙋2 📂5 🅿️1')
+  expect(row({ waiting: 0, open: 3, parked: 0 })).toBe('READY 🅿️ 1 | threads 📂3')
+  expect(row({ waiting: 0, open: 0, parked: 0 })).toBe('READY 🅿️ 1')
+  expect(row()).toBe('READY 🅿️ 1') // v3 ledger or an older helper: no threads key
+  expect(row({ waiting: 'x', open: -1, parked: 1.9 })).toBe('READY 🅿️ 1 | threads 🅿️1') // junk counts are 0, fractions floor
 })
 
 test('details: parked shows the count only, never the parked ids', async () => {
   const ids = ['k5', 'k6', 'k7', 'k8', 'k9', 'k10', 'k11', 'k12', 'k13']
   const ledger = { running: [], lifetime_jobs: 82, parked: ids.map(id => ({ id })), next_job: 83, updated_at: '' }
   const lines = detail(withHelper({ ledger }) as any, 140)
-  expect(sect(lines, 'WORK')).toMatch(/READY │ parked 9$/)
+  expect(sect(lines, 'WORK')).toMatch(/READY 🅿️ 9$/)
   expect(lines.join('\n')).not.toMatch(/k\d/)
 })
 
-const jobsLine = (stats: unknown) => jobsPart(detail(withHelper({ ledger: { running: [], lifetime_jobs: 782, stats, parked: [], next_job: 783, updated_at: '' } }) as any, 400))
+const jobsLine = (stats: unknown, cols = 400) => jobsPart(detail(withHelper({ ledger: { running: [], lifetime_jobs: 782, stats, parked: [], next_job: 783, updated_at: '' } }) as any, cols))
 const jobsPart = (lines: string[]): string => sect(lines, 'WORK').replace(/^.*?(?=READY|WORKING)/, '')
 const JS = { finished_24h: 8, avg_finished_day: 5.2, window_days: 28, trend: 'up' }
 
-test('details: the jobs cells end with `last 24h: n tasks finished / 28d average m/day` and never show a total, lifetime or first-entry figure', async () => {
-  expect(jobsLine(JS)).toBe('READY │ parked 0 │ last 24h: 8 tasks finished ▲ / 28d average 5.2/day')
-  expect(jobsLine({ ...JS, finished_24h: 3, trend: 'down' })).toBe('READY │ parked 0 │ last 24h: 3 tasks finished ▼ / 28d average 5.2/day')
-  expect(jobsLine({ ...JS, finished_24h: 5, avg_finished_day: 5.04, trend: 'flat' })).toBe('READY │ parked 0 │ last 24h: 5 tasks finished / 28d average 5.0/day') // equal at one decimal: no arrow
-  expect(jobsLine({ ...JS, finished_24h: 1 })).toBe('READY │ parked 0 │ last 24h: 1 task finished ▲ / 28d average 5.2/day') // singular
-  expect(jobsLine({ ...JS, window_days: 9 })).toBe('READY │ parked 0 │ last 24h: 8 tasks finished ▲ / 9d average 5.2/day') // a young journal says its own span
-  expect(jobsLine(null)).toBe('READY │ parked 0') // no stats, no cell, no total fallback
-  expect(jobsLine(undefined)).toBe('READY │ parked 0')
+test('details: the jobs cells end with `✅ n/24h AVG(28d) = m/day` and never show a total, lifetime or first-entry figure', async () => {
+  expect(jobsLine(JS)).toBe('READY 🅿️ 0 | ✅ 8/24h ▲ AVG(28d) = 5.2/day')
+  expect(jobsLine({ ...JS, finished_24h: 3, trend: 'down' })).toBe('READY 🅿️ 0 | ✅ 3/24h ▼ AVG(28d) = 5.2/day')
+  expect(jobsLine({ ...JS, finished_24h: 5, avg_finished_day: 5.04, trend: 'flat' })).toBe('READY 🅿️ 0 | ✅ 5/24h AVG(28d) = 5.0/day') // equal at one decimal: no arrow
+  expect(jobsLine({ ...JS, finished_24h: 1 })).toBe('READY 🅿️ 0 | ✅ 1/24h ▲ AVG(28d) = 5.2/day') // no singular word any more
+  expect(jobsLine({ ...JS, window_days: 9 })).toBe('READY 🅿️ 0 | ✅ 8/24h ▲ AVG(9d) = 5.2/day') // a young journal says its own span
+  expect(jobsLine(null)).toBe('READY 🅿️ 0') // no stats, no cell, no total fallback
+  expect(jobsLine(undefined)).toBe('READY 🅿️ 0')
   const text = detail(fullSnap(), 140).join('\n') + jobsLine(JS)
-  expect(text).not.toMatch(/total jobs|lifetime|jobs started|since /)
+  expect(text).not.toMatch(/total jobs|lifetime|jobs started|since |last 24h|tasks finished|28d average/)
+})
+
+// --- the WORK row in the owner's form (T20261216-188981): `WORKING 🔨 3 🅿️ 2 | threads 🙋2 📂5 🅿️1 | ✅ 23/24h ▲ AVG(28d) = 10.3/day` ---
+const WORK_RUN = (n: number) => Array.from({ length: n }, (_, i) => ({ job: 90 + i, title: `job ${i}` }))
+const workHelper = (running: number, over: object = {}) => ({
+  ledger: { running: WORK_RUN(running), lifetime_jobs: 99, stats: { finished_24h: 23, avg_finished_day: 10.3, window_days: 28, trend: 'up' }, parked: [{ id: 'k1' }, { id: 'k2' }], next_job: 100, updated_at: '', threads: { waiting: 2, open: 5, parked: 1 }, ...over },
+})
+const workRow = (running: number, cols: number, over: object = {}) => {
+  const rows = detailRows(withHelper(workHelper(running, over)) as any, NOCI, cols, DETAIL_NOW)
+  return rows.filter(r => r[0]!.text.startsWith('WORK') || (r[0]!.text.trim() === '' && false)).map(r => r.map(s => s.text).join(''))
+}
+
+test('WORK row: the owner target at full width, every group in its colour', async () => {
+  const lines = workRow(3, 400)
+  expect(lines).toEqual(['WORK      WORKING 🔨 3 🅿️ 2 | threads 🙋2 📂5 🅿️1 | ✅ 23/24h ▲ AVG(28d) = 10.3/day'])
+  const segs = detailRows(withHelper(workHelper(3)) as any, NOCI, 400, DETAIL_NOW).find(r => r[0]!.text.startsWith('WORK'))!
+  expect(segs.find(s => s.text === 'WORKING 🔨 3')?.color).toBe('warning')
+  expect(segs.find(s => s.text === '🅿️ 2')?.dim).toBeFalsy()
+  expect(segs.find(s => s.text === '🙋2')?.color).toBe('warning') // waiting on the owner stays yellow
+  expect(segs.find(s => s.text === '📂5')?.color).toBeUndefined()
+  expect(segs.find(s => s.text.includes('▲'))?.color).toBe('success')
+  expect(segs.filter(s => s.text === ' | ').length).toBe(2)
+  expect(segs.filter(s => s.text === ' | ').every(s => s.dim)).toBe(true)
+})
+
+test('WORK row: idle reads READY with no hammer count, parked is dim at 0 and lit above', async () => {
+  expect(workRow(0, 400)[0]).toBe('WORK      READY 🅿️ 2 | threads 🙋2 📂5 🅿️1 | ✅ 23/24h ▲ AVG(28d) = 10.3/day')
+  const segs = (p: object[]) => detailRows(withHelper(workHelper(0, { parked: p })) as any, NOCI, 400, DETAIL_NOW).find(r => r[0]!.text.startsWith('WORK'))!
+  expect(segs([]).find(s => s.text === '🅿️ 0')?.dim).toBe(true)
+  expect(segs([{ id: 'k' }]).find(s => s.text === '🅿️ 1')?.dim).toBeFalsy()
+  expect(segs([]).find(s => s.text === 'READY')).toEqual({ text: 'READY', color: 'success' })
+})
+
+test('WORK row: the profile total cell sits right after the jobs group', async () => {
+  const rows = detailRows(withHelper(sessionHelper(1, { ledger: { ...workHelper(3).ledger, running_total: 4 } })) as any, NOCI, 400, DETAIL_NOW)
+  const line = rows.find(r => r[0]!.text.startsWith('WORK'))!.map(s => s.text).join('')
+  expect(line).toBe('WORK      WORKING 🔨 3 🅿️ 2 | profile total: 4 running | threads 🙋2 📂5 🅿️1 | ✅ 23/24h ▲ AVG(28d) = 10.3/day')
+})
+
+test('WORK row: narrow steps shorten only the finished group, first `✅23▲ AVG 10.3/d`, then `✅23▲`', async () => {
+  // the jobs group (17) + 3 + threads (19) + 3 = 42 before the finished group
+  const jobs = 'WORKING 🔨 3 🅿️ 2 | threads 🙋2 📂5 🅿️1 | '
+  expect(displayWidth(jobs)).toBe(42)
+  const full = '✅ 23/24h ▲ AVG(28d) = 10.3/day'
+  const mid = '✅23▲ AVG 10.3/d'
+  const tiny = '✅23▲'
+  const at = (avail: number) => workRow(3, avail + DETAIL_LABEL_WIDTH + 2) // the row is cols - 2 wide, minus the label column
+  expect(at(42 + displayWidth(full))).toEqual(['WORK      ' + jobs + full])
+  expect(at(42 + displayWidth(full) - 1)).toEqual(['WORK      ' + jobs + mid])
+  expect(at(42 + displayWidth(mid))).toEqual(['WORK      ' + jobs + mid])
+  expect(at(42 + displayWidth(mid) - 1)).toEqual(['WORK      ' + jobs + tiny])
+  expect(at(42 + displayWidth(tiny))).toEqual(['WORK      ' + jobs + tiny])
+  // the window label stays dynamic in every form that has one, and no arrow when equal
+  expect(workRow(3, 400, { stats: { finished_24h: 23, avg_finished_day: 10.3, window_days: 9, trend: 'up' } })[0]).toContain('AVG(9d) = 10.3/day')
+  expect(workRow(3, 80, { stats: { finished_24h: 23, avg_finished_day: 10.3, window_days: 9, trend: 'flat' } })[0]).toContain('✅23 AVG 10.3/d')
+  expect(workRow(3, 400, { stats: { finished_24h: 4, avg_finished_day: 10.3, window_days: 28, trend: 'down' } })[0]).toContain('✅ 4/24h ▼ AVG(28d)')
+})
+
+test('WORK row: no threads, no thread group; no stats, no finished group', async () => {
+  expect(workRow(3, 400, { threads: undefined, stats: undefined })[0]).toBe('WORK      WORKING 🔨 3 🅿️ 2')
+  expect(workRow(1, 400, { threads: { waiting: 0, open: 0, parked: 0 } })[0]).toBe('WORK      WORKING 🔨 1 🅿️ 2 | ✅ 23/24h ▲ AVG(28d) = 10.3/day')
+})
+
+test('WORK row: no line is ever wider than the terminal, at any width, with or without threads', async () => {
+  for (const running of [0, 3, 12]) {
+    for (const over of [{}, { threads: undefined }, { stats: undefined, threads: { waiting: 11, open: 22, parked: 33 } }]) {
+      for (let cols = 22; cols <= 120; cols++) {
+        for (const line of workRow(running, cols, over)) expect(displayWidth(line), `${running} running, ${cols} cols: ${line}`).toBeLessThanOrEqual(cols - 2)
+      }
+    }
+  }
+})
+
+test('WORK row: the parking glyph takes two columns like the other WORK emoji, in the width and the wrap', async () => {
+  for (const g of ['🔨', '🙋', '📂', '✅', '🅿️']) expect(displayWidth(g), g).toBe(2)
+  // a word made of the parking glyph wraps by its two columns: avail 10 holds one `🅿️ 2` pair per line only when the width counts 2
+  const lines = workRow(0, 21, { parked: Array.from({ length: 5 }, (_, i) => ({ id: `k${i}` })), threads: { waiting: 1, open: 1, parked: 1 }, stats: undefined })
+  for (const l of lines) expect(displayWidth(l)).toBeLessThanOrEqual(21)
 })
 
 test('details: the jobs 24h arrow is green above, red below, and absent for equal', async () => {
@@ -941,7 +1019,7 @@ test('parseHelper: ledger.stats is kept when it is an object, otherwise null; on
 test('details: every line fits the terminal at every width and the band row is untouched', async () => {
   for (let cols = 140; cols >= 22; cols--) {
     for (const s of [fullSnap(), fullSnap({ stale: true, rateUsed: 99 })]) {
-      for (const line of detail(s, cols)) expect(line.length).toBeLessThanOrEqual(Math.max(20, cols - 2))
+      for (const line of detail(s, cols)) expect(displayWidth(line)).toBeLessThanOrEqual(Math.max(20, cols - 2))
     }
   }
   expect(bandRows(fullSnap() as any, NOCI, 140).length).toBe(1)
@@ -962,7 +1040,9 @@ test('details: a narrow terminal wraps a section onto an indented line, never cu
   // at every width every section keeps ALL of its text (modulo the blanks the wrapping eats) and every line fits
   for (let cols = 140; cols >= 22; cols--) {
     const narrow = sections(detail(snap(), cols))
-    for (const label of Object.keys(wide)) expect(squash(narrow[label]!.join('')), `${label} at ${cols} columns`).toBe(squash(wide[label]!.join('')))
+    // WORK is the one section with narrower finished forms (`✅8▲ AVG 5.2/d`, `✅8▲`); its jobs group stays whole at every width
+    for (const label of Object.keys(wide).filter(l => l !== 'WORK')) expect(squash(narrow[label]!.join('')), `${label} at ${cols} columns`).toBe(squash(wide[label]!.join('')))
+    expect(squash(narrow.WORK!.join('')), `WORK at ${cols} columns`).toMatch(/^WORKING🔨2🅿️2\|?✅8(\/24h▲AVG\(28d\)=5\.2\/day|▲(AVG5\.2\/d)?)$/)
     expect(detail(snap(), cols).join('\n')).not.toContain('…')
     // no shortened forms at any width (the band's ctx / 5h / bare `total` forms never appear in details)
     expect(detail(snap(), cols).join('\n')).not.toMatch(/\bctx\b|5h limit|5-hour limit|API-equivalent|total \d|\bnext in\b/)
@@ -1318,7 +1398,7 @@ test('details: the jobs cells never list the running jobs (the band already show
   expect(sect(lines, 'SESSION')).toMatch(/^context 88% left ▓▓▓▓▓▓▓▓▓░ │ you .* DAY {2}96% left$/)
   const all = lines.join('\n')
   expect(all).not.toMatch(/r70|r73|Redo HUD|Autopilot cycle|\btot\b|\bctx\b/)
-  expect(jobsPart(lines)).toBe('WORKING (2) │ parked 2 │ last 24h: 8 tasks finished ▲ / 28d average 5.2/day')
+  expect(jobsPart(lines)).toBe('WORKING 🔨 2 🅿️ 2 | ✅ 8/24h ▲ AVG(28d) = 5.2/day')
   // ...but the one-row band keeps its short forms
   expect(text(bandRows(fullSnap({ rateUsed: 4 }) as any, { ...NOCI, fields: [...CI.fields, 'rate'] }, 200))).toContain('ctx 64% ▓▓▓▓▓▓░░░░ │ WORKING (2)')
 })
@@ -1653,7 +1733,7 @@ test('version: narrow details wrap the RELEASE row (the link is never dropped an
     const rows = detailRows(verSnap({ ...PLUGIN_LATEST, unreleased: { count: 3 } }) as any, DEFAULTS, cols, DETAIL_NOW).map(r => r.map(x => x.text).join(''))
     expect(squash(sect(rows, 'RELEASE')), `at ${cols} columns`).toBe(wide)
     expect(rows.join('\n')).not.toContain('…')
-    for (const l of rows) expect(l.length).toBeLessThanOrEqual(Math.max(20, cols - 2))
+    for (const l of rows) expect(displayWidth(l)).toBeLessThanOrEqual(Math.max(20, cols - 2))
   }
   expect(wide).toContain('github.com/xinzweb/ccxp-skills')
   expect(wide).toContain('3unreleased')
@@ -1941,7 +2021,7 @@ test('details: CI first, then the session group, then the repo group with the qu
   expect(sect(lines, 'QUEUE')).toBe('queue 44 = 30 ready | 6 waiting on deps | 3 epics')
   expect(lines.filter(l => l.includes('queue')).length).toBe(1)
   expect(lines.filter(l => l.includes('CI')).length).toBe(1) // never `CI CI`
-  for (let cols = 200; cols >= 22; cols--) for (const l of detail(withHelper({ ...fullSnap().helper, queue: q }), cols, CI)) expect(l.length).toBeLessThanOrEqual(Math.max(20, cols - 2))
+  for (let cols = 200; cols >= 22; cols--) for (const l of detail(withHelper({ ...fullSnap().helper, queue: q }), cols, CI)) expect(displayWidth(l)).toBeLessThanOrEqual(Math.max(20, cols - 2))
 })
 
 // --- details: the AP line (AP, 24h average) and the queue on its own line right after it ---
@@ -1989,7 +2069,7 @@ test('details: the queue row never abbreviates: narrow widths wrap it; the band 
   const helper = { autopilot: { ...AP, next_wake_at: WAKE, stats: STATS }, queue: AP_Q }
   for (let cols = 240; cols >= 22; cols--) {
     const lines = linesOf(helper, cols)
-    for (const l of lines) expect(l.length).toBeLessThanOrEqual(Math.max(20, cols - 2))
+    for (const l of lines) expect(displayWidth(l)).toBeLessThanOrEqual(Math.max(20, cols - 2))
     const q = sections(lines).QUEUE
     expect(q).toBeDefined()
     // wrapped at its spaces, never cut: the same words in full, so no r/h/x or `30/44` form ever appears
@@ -2286,9 +2366,9 @@ const OLD_CELLS: Array<[string, string, RegExp]> = [
   ['context', 'SESSION', /context 64% left ▓▓▓▓▓▓░░░░/],
   ['limit', 'SESSION', /10% │ ·?reset (\d{4}-\d\d-\d\d )?\d\d:\d\d \S+ · runs out in 27m/],
   ['you', 'SESSION', /you \d\d:\d\d \(5m ago\)/],
-  ['jobs state', 'WORK', /WORKING \(2\)/],
-  ['parked', 'WORK', /parked 2/],
-  ['jobs 24h', 'WORK', /last 24h: 8 tasks finished ▲ \/ 28d average 5\.2\/day/],
+  ['jobs state', 'WORK', /WORKING 🔨 2/],
+  ['parked', 'WORK', /🅿️ 2/],
+  ['jobs 24h', 'WORK', /✅ 8\/24h ▲ AVG\(28d\) = 5\.2\/day|✅8▲ AVG 5\.2\/d/], // the narrow step drops the 24h and 28d labels
   ['AP', 'AUTOPILOT', /AP on 2\/6h 3 loops ✓2 merged/],
   ['stalled', 'AUTOPILOT', /stalled \d/],
   ['AP 24h', 'AUTOPILOT', /last 24h: 8 merged ▲ \/ 26 loops · average 5\.2\/day/],
@@ -2856,7 +2936,7 @@ test('trend: on a narrow terminal the trend stays whole at the end of its sectio
   for (let cols = 140; cols >= 22; cols--) {
     const lines = detailLines(snap, cols)
     const atEnd = sections(lines)['QUEUE']!.at(-1)!.endsWith('▇▇▆▆▅▅* -9')
-    if (!atEnd || lines.some(l => l.length > Math.max(20, cols - 2))) bad.push(cols)
+    if (!atEnd || lines.some(l => displayWidth(l) > Math.max(20, cols - 2))) bad.push(cols)
   }
   expect(bad).toEqual([])
 })
