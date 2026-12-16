@@ -528,6 +528,34 @@ test('/hud details is a toggle: the first run expands the band to detail lines, 
   expect(await expanded()).toBe(true)
 })
 
+// The group colours replace the two divider rows (T20261216-917005); NO_COLOR gets the dividers back.
+for (const noColor of [true, false]) {
+  test(`/hud details ${noColor ? 'with NO_COLOR: the session and repo dividers are drawn, the labels are plain' : 'with colour: no divider rows, the label column is tinted per group'}`, async ($: any, on: any) => {
+    const w = fresh()
+    w.cfg = '{"ci": {"workflow": "nightly.yml"}}'
+    w.helper = { exitCode: 0, stdout: HELPER_FULL }
+    w.noColor = noColor
+    world($, on, w)
+    await $.session.start(START)
+    await $.command.run({ command: 'hud', args: 'details' })
+    const band = await $.ui.mount(BAND(140))
+    const dividers = [await band.find({ type: 'Text', text: /^─+ session ─+$/ }), await band.find({ type: 'Text', text: /^─+ repo ─+$/ })]
+    const clone = await band.find({ type: 'Text', text: /^CLONE/ })
+    const session = await band.find({ type: 'Text', text: /^SESSION/ })
+    expect(clone).toBeDefined()
+    if (noColor) {
+      expect(dividers.every(d => d !== undefined)).toBe(true)
+      expect(clone.props?.color ?? clone.color).toBeUndefined()
+    } else {
+      expect(dividers).toEqual([undefined, undefined])
+      const tint = (n: any) => n.props?.color ?? n.color
+      expect(tint(clone)).toBe('claude')
+      expect(tint(session)).toBe('magenta')
+    }
+    await band.unmount()
+  })
+}
+
 test('/hud details: the detail lines carry repo, ctx, jobs, autopilot with CI, and the last prompt, and follow new data live', async ($: any, on: any) => {
   const w = fresh()
   w.cfg = '{"ci": {"workflow": "nightly.yml"}}'

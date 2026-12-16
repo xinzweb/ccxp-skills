@@ -32,7 +32,7 @@ The unattended `/drive` loop (`/autopilot`). Example `AP 2/6h 3 loops ✓2 merge
 
 ## ap24h | 24h, progress
 
-The autopilot's last 24 hours (a rolling window, not a calendar day) against its lifetime average per day: `last 24h: 8 merged ▲ / 26 loops · average 5.2/day`.
+The autopilot's last 24 hours (a rolling window, not a calendar day) against its lifetime average per day: `✅ 8/24h ▲ 🔁26 AVG = 5.2/day` (`✅` = merged in the last 24 hours, `🔁` = loops in them, `AVG` = merged per day over the autopilot's lifetime). On a tight row it shrinks to `✅8▲/🔁26 AVG 5.2/d`, then `✅8▲`.
 
 - Green `▲` = more merged than the average, red `▼` = fewer, no arrow = equal at one decimal.
 - `~8` = an estimate (the history log is younger than 24 hours); an estimate never gets an arrow.
@@ -62,7 +62,7 @@ Background jobs from the job ledger: green `READY` = no job is running, yellow `
 
 ## queue
 
-Where `dev/TODO/queue.md` stands: `queue 44 = 30r 6w 3x` = 30 ready to take, 6 waiting on deps (an open task named in `depends_on`), 3 epics. `2c` claimed by another session and `1h` needs a human (an external `depends_on` entry such as `owner-decision` or `person:<alias>`) appear only when above 0. `/hud details` also shows the claimed task's dependency chain on the CLONE row: `chain T1 -> T2 -> T3 (depth 2)`. Tasks the autopilot's own clones have claimed are not counted here: the AUTOPILOT row in `/hud details` shows `working 1, claimed 7`. Narrow: it shrinks to `queue 30/44`. Read from the default branch on origin (no checkout), or from the working tree with `queue.source`. No `queue.md`, no cell. Switch: `queue`.
+Where `dev/TODO/queue.md` stands: `📋44 🟢30 🔗6 📚3` = `📋` 44 tasks in all, `🟢` 30 ready to take (green), `🔗` 6 waiting on deps (an open task named in `depends_on`), `📚` 3 epics. `🔒2` claimed by another session and `🙋1` needs a human (an external `depends_on` entry such as `owner-decision` or `person:<alias>`) appear only when above 0; any other count at 0 is dim. `@wt` after the total (`📋44@wt`) = the queue was read from the working tree because origin was unavailable; a branch other than `main` or `master` is named the same way (`📋44@trunk`). `/hud details` also shows the claimed task's dependency chain on the CLONE row: `chain T1 -> T2 -> T3 (depth 2)`. Tasks the autopilot's own clones have claimed are not counted here: the AUTOPILOT row in `/hud details` shows `working 1, claimed 7`. Narrow: it shrinks to `📋30/44` (ready/total). `/hud details` shows `📋 44 @main = 🟢30 🔗6 📚3`. Read from the default branch on origin (no checkout), or from the working tree with `queue.source`. No `queue.md`, no cell. Switch: `queue`.
 
 ## hub
 
@@ -86,7 +86,7 @@ The RCA progress of the Slack failure alerts of the last 7 days: `RCA 3/5` = 3 o
 
 ## trend | weekly, sparkline
 
-Where the queue, the support issues and the autopilot are heading, one line each: `Queue 172 ▇▇▆▆▅▅* -9` = 172 tasks now, a block per week (the last 5 full weeks, Monday to Sunday UTC, then this week so far, marked `*`), and the change since the end of last week. `/hud details` puts each sparkline and its change at the end of its section (QUEUE, SUPPORT, and the second AUTOPILOT line, where the number is merges this week). `hud/scripts/hud-trend.sh --line` spells the rest out: `(in 14 / out 23)` = tasks added and closed this week, `(opened 2 / delivered 3)` for support issues. Each line is scaled to its own highest week. Computed from git history, `gh issue list` (the `issues.repo` in your config) and the autopilot's `history.jsonl`, cached 10 minutes, never waiting on the network; a source it cannot read leaves its line out. Run `hud/scripts/hud-trend.sh --table` or `--hist` for the numbers or a histogram. Switch: `"trend": false`.
+Where the queue, the support issues and the autopilot are heading, one line each: `Queue 172 ▇▇▆▆▅▅* -9` = 172 tasks now, a block per week (the last 5 full weeks, Monday to Sunday UTC, then this week so far, marked `*`), and the change since the end of last week. `/hud details` puts each sparkline and its change at the end of its section (QUEUE as `| 172 ▇▇▆▆▅▅* -9`, SUPPORT, and the second AUTOPILOT line as `| AP 32 ▂▃▅▆▇▅* /wk`, where the number is merges this week). `hud/scripts/hud-trend.sh --line` spells the rest out: `(in 14 / out 23)` = tasks added and closed this week, `(opened 2 / delivered 3)` for support issues. Each line is scaled to its own highest week. Computed from git history, `gh issue list` (the `issues.repo` in your config) and the autopilot's `history.jsonl`, cached 10 minutes, never waiting on the network; a source it cannot read leaves its line out. Run `hud/scripts/hud-trend.sh --table` or `--hist` for the numbers or a histogram. Switch: `"trend": false`.
 
 ## issues
 
@@ -147,32 +147,31 @@ DAY ▁▄▇█· ░░░┃░░░░░░ 0% ↻22:59 || WEEK ▁▄▇�
 - Green = fine (`success`), yellow = look at it (`warning`), red = broken or waiting for you (`error`), grey or dim = background information.
 - Solid red row (bold, reverse video) = failed CI (`ci`), the one thing meant to catch your eye.
 - `▲` green / `▼` red = above / below your own average; `~` before a number = an estimate; `*` yellow after a branch = uncommitted changes; `✓` / `✗` = ok / failed; `⏸` = paused; `⚠N` = N stuck loops.
+- `/hud details` tints the left label column by group: blue = CI, RCA, SUPPORT; magenta = SESSION, WORK, RELEASE, LEDGER; orange (the `claude` theme colour) = CLONE, HUB, QUEUE, AUTOPILOT. Never green, yellow, red or cyan (cyan is for bus names).
 - Theme colours only, so your theme and `NO_COLOR` keep working.
 
 ## details
 
 `/hud details` toggles an expanded view: one labeled row per section, spelling the cells out in full (never abbreviated). Run it again to collapse. It updates live like the band.
 
-First, with no divider:
+Three groups, told apart by the colour of their label (see `colors`); under `NO_COLOR` a dim `──── session ────` and `──── repo ────` divider shows above the last two. First, the top group (blue):
 
 - `CI` the repository it reports, the state (red when failing), the workflow and age, then the nightly; one `RCA` row per failure alert below
 - `SUPPORT` customer issues (when configured), then their weekly trend
 
-`──── session ────`, this session:
+The session group (magenta):
 
 - `SESSION` context left, the bus (name, sent and received counts, unread), your last prompt time, then the subscription limits (the `DAY` and `WEEK` lines)
 - `WORK` everything the autopilot does not run: READY / WORKING counts only jobs without the `autopilot` flag, then `🅿️ N` parked jobs, `threads 🙋 📂 🅿️` thread counts (waiting on you, open, parked; hidden without threads) and the finished cell `✅ n/24h AVG(28d) = m/day` (tasks finished in the last 24 hours, with the 28-day average per day, from the journal), groups joined by `|`. The one-row band's READY / WORKING still counts every running job
 - `RELEASE` the plugin's GitHub address, the version, and the count of unreleased commits
 - `LEDGER` this session's ledger.md as a full absolute path (clickable); each session has its own, so replies no longer end with a `Ledger:` line
 
-`──── repo ────`, the repository:
+The repo group (orange):
 
 - `CLONE` the clone you work in: repo, branch, claimed task
 - `HUB` the hub overview (when configured)
-- `QUEUE` the task queue breakdown, then its weekly trend
-- `AUTOPILOT` two lines: status (on / paused / off, `max_dop` use with running cycles, red `stalled 2d` when the loop is overdue), then progress (24h merged and loops, average per day, `working N, claimed M` = the autopilot's running cycles and the tasks its clones have claimed, shown while something is claimed, in amber when more are claimed than worked on; then merges per week)
-
-A divider shows only when its group has a row.
+- `QUEUE` the task queue breakdown (`📋 44 @main = 🟢30 🔗6 📚3`), then its weekly trend
+- `AUTOPILOT` two lines: status (on / paused / off, `max_dop` use with running cycles, red `stalled 2d` when the loop is overdue), then progress on one row (`✅ 8/24h ▲ 🔁26 AVG = 5.2/day`, then `working N, claimed M` = the autopilot's running cycles and the tasks its clones have claimed, shown while something is claimed, in amber when more are claimed than worked on, then `AP 32 ▂▃▅▆▇▅* /wk` = merges per week; about 49 columns, so the trend stays on the row from 61 terminal columns up)
 
 There is no separate trend section: each weekly sparkline with its change ends its section's line, and a section with only a trend shows just that.
 
