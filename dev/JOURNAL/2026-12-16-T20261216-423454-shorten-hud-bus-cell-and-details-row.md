@@ -1,12 +1,12 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 type: feature
 source: owner conversation 2026-12-16 ("The HUD /bus stats is too long, anyway to reduce the length? give me some variations"; chose "L30, Band D, Details 2"; "L90 file it")
 description: Shorten the HUD bus cell (Band D) and its details row (Details 2); update README, HELP and tests
-claimed_by: cc1-9f320372:f4af0b02fba1849b
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-14
 related: T20261207-204874, T20261215-266416
 ---
@@ -123,3 +123,23 @@ Source: `hud/model.ts` `busVariants` (band and details), `hud/README.md` "Bus ce
 - [x] `hud/README.md` "Bus cell" and the SESSION row, `hud/HELP.md` bus topic, `hud/model.ts` doc comment, and `hud/pure.test.ts` all describe the new forms; no mention of the retired narrow forms remains. Checked by `tests/hud_help.bats` and a grep for the retired forms.
 - [x] The HUD tests pass (`claude plugin test .`, 343 tests in `hud/pure.test.ts` and the other `hud/*.test.ts` files).
 - [x] Release notes line noted for the next release (say it in the PR body; do not release anything): "HUD: the bus cell is shorter (`bus ↑9 ↓14 ⏳1`, `bus ✉2 work ↑9 ↓14`) and the bus details row is one short line; `bus home` and `bus 2 · home` are gone." Said in the PR body.
+
+## Closed (2026-12-16)
+
+- Shipped in **PR #584** (design completed there too; the claim landed in PR #583). Rebase-merged as `4d321181`, `4d7c1050`, `08d3b920`.
+- Met:
+  - Band cell for the 2-session example, quiet with a queue: `bus ↑9 ↓14 ⏳1`, 13 characters (limit 15); pinned by `hud/pure.test.ts` 'bus cell: the 2-session example is short'.
+  - Details row for the same example: `bus home/pointer · ↑9 ↓14 · 1 queued (late) · work 3h`, 53 characters (limit about 60).
+  - README "Bus cell" and SESSION row, HELP bus topic, `busVariants` doc comment and tests describe the new forms; `claude plugin test .` 343 pass, CI green (hud-ts, bats x4, lint).
+- Decisions recorded in "Decisions taken while implementing" (older helper folded into the new wording, clash keeps `✉N`, delivered count dropped from details).
+- Review: two independent reviews; the first found three issues (clash band named the session address, stale spec line, HELP clash form), fixed in `08d3b920`; the second was a clean bill.
+- External or unverified: `⏳` and `✉` may draw double-width in some terminals (assumption recorded in the task); an ASCII fallback is a follow-up only if the owner sees it. No follow-up task filed.
+- Quality probe: shellcheck clean, other scanners not installed (recorded in `dev/quality/metrics.jsonl`); no regression.
+- Release notes line for the next release (nothing released): "HUD: the bus cell is shorter (`bus ↑9 ↓14 ⏳1`, `bus ✉2 work ↑9 ↓14`) and the bus details row is one short line; `bus home` and `bus 2 · home` are gone."
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no, tests were rewritten together with the cell code and run before the PR (docs/format-style change to one pure function, 343 HUD tests green)
+- Verification (`ccxp-skills:verification-before-completion`): yes, Phase 3.6 and 7.0 and /address-pr gates x2
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): yes, /address-pr step d, 3 findings fixed, 0 pushbacks
