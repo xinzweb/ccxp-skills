@@ -1,6 +1,6 @@
 ---
 status: Design
-estimation: 1
+estimation: 8
 source: owner request 2026-12-15 (this conversation); supersedes the holds half of T20261124-989194
 related: T20261124-989194, T20261124-115593, T20261102-296642, T20261102-261809, T20261215-206625
 type: feature
@@ -12,6 +12,12 @@ scheduled: 2026-12-14
 ---
 
 # T20261215-188784: Autopilot as a scanner: drop holds, revisit every task once per lap with a read-only probe
+
+## TLDR
+
+- **Type**: feature (design, then a split; this task is the umbrella and closes when its sub-tasks ship)
+- **Problem**: a hold list assumes nothing changed, and a claim kept after a blocked cycle is the same mistake kept in the task file
+- **Solution**: a scanner (cursor, lap, a last-visit log, no skip list) that runs one read-only readiness script before every dispatch; `/drive` runs the same check before it claims, so only a task that can move is ever claimed
 
 ## Problem
 
@@ -96,15 +102,15 @@ scheduled: 2026-12-14
 
 ## Done criteria
 
-- No hold list and none of `hold-add`, `holds`, `release`, `holds-check`, `prune` or `hold-report`; the loop picks by tier, cursor and lap.
-- A blocked task is probed read-only on its next lap and dispatched only when the probe says `READY`.
-- `/drive` opens with a read-only readiness check and claims only after it passes; a task that cannot move ends `NEEDS-ATTENTION` with no claim and no claim PR; the scanner calls the same check as a script before dispatching.
-- A cycle that ends blocked after claiming releases its claim; no claim outlives its work.
-- The HUD shows claimed and working separately.
-- A no-progress lap idles for `idle_retry_minutes`; probes do not consume `daily_cycle_cap`.
-- A foreign-repo task is skipped by rule.
-- The words "held by autopilot" no longer appear in skills, HUD, README or replies.
-- The tests listed under item 9 pass; `claude plugin validate .` shows zero warnings.
+- [ ] No hold list and none of `hold-add`, `holds`, `release`, `holds-check`, `prune` or `hold-report`; the loop picks by tier, cursor and lap. Verified by: `tests/autopilot_state.bats` (S4: the commands are gone, `start` drops `holds`) and `autopilot/scripts/autopilot-state.sh` (no `.holds` reader left).
+- [ ] A blocked task is probed read-only on its next lap and dispatched only when the probe says `READY`. Verified by: `tests/autopilot_state.bats` (S3: `next-visit`, `probe-decision`, the lap walk) and `tests/drive_task_ready.bats` (S1: verdict contract).
+- [ ] `/drive` opens with a read-only readiness check and claims only after it passes; a task that cannot move ends `NEEDS-ATTENTION` with no claim and no claim PR; the scanner calls the same script. Verified by: `tests/drive.bats` and `tests/drive_claim_pr.bats` (S2), `drive/SKILL.md` Phase 1.
+- [ ] A cycle that ends blocked after claiming releases its claim; no claim outlives its work. Verified by: `tests/drive_release_claim.bats` (S2, `drive/scripts/release-claim-pr.sh`).
+- [ ] The HUD shows claimed and working separately. Verified by: `hud/pure.test.ts` and `tests/hud_data.bats` (S5).
+- [ ] A no-progress lap idles for `idle_retry_minutes`; probes do not consume `daily_cycle_cap`. Verified by: `tests/autopilot_state.bats` (S3: `lap-end`, `record probed`, `cap`).
+- [ ] A foreign-repo task is skipped by rule. Verified by: `tests/autopilot_state.bats` (S3: `next-visit` skips a foreign `target-repo`).
+- [ ] The words "held by autopilot" no longer appear in skills, HUD, README or replies. Verified by: `grep -rn "held by autopilot"` over the tree returns nothing (S5, S4), and `tests/hud_help.bats`.
+- [ ] The tests listed under item 9 pass; `claude plugin validate .` shows zero warnings. Verified by: `bats` per suite and the plugin validator at each sub-task's close.
 
 ## Related
 
@@ -112,3 +118,116 @@ scheduled: 2026-12-14
 - T20261124-115593 (journaled): retired the visits counter.
 - T20261102-296642 and T20261102-261809 (journaled): bottom-and-park and the dispatcher-only `/drive`, the earlier answers to the same "blocked task" problem.
 - T20261215-206625: the upgrade, migration and deprecation process, for the old-holds compatibility decision.
+
+## Context
+
+- Today's pick (`ap-top`, `autopilot/scripts/autopilot-state.sh:1088`) walks tiers 1..4, rotates each tier by a cursor (the last task dispatched), and passes over every task in `.holds` (`_ap_exclude`, line 1042); `ap-pickable` (line 1139) does the same for the cheap read.
+- Holds are created from a cycle report by `ap-hold-report` (line 800) and released by `ap-holds-check` (line 865), conditions in `_ap_hold_met` (line 846). `autopilot/SKILL.md` Phase 3 and 4 wire them in.
+- `/drive` claims first (`drive/SKILL.md` Phase 1, `drive/scripts/claim-pr.sh`) and only then reads the design; a cycle that ends blocked leaves its claim until this clone's next `release-others`.
+- What the read-only check can reuse (verified, all read-only): `todo-gated` and `todo-external` (`todo/scripts/_lib.sh`), `todo-claim-state` (`_lib.sh:181`), `todo-deps.sh external|leaf`, `task_claim.sh read|reclaimable`, `preflight.sh` (gate order and verdict style).
+- The `target-repo:` frontmatter key already exists (`repo-conventions/scripts/lint_tasks.py:26`); no task in `dev/TODO` carries it today (verified by grep), so the foreign-repo skip is a rule with nothing to skip yet.
+
+## Solution (settled 2026-12-15)
+
+### The readiness script (S1)
+
+- `drive/scripts/task-ready.sh <T-id> [--root <dir>]`, read-only: no claim, no write, no PR, no agent.
+- Output, always three lines, so a caller needs no parser beyond `sed -n Np`:
+  - line 1 `READY` or `NOT-READY`
+  - line 2 `reason: <one line>`
+  - line 3 `snapshot: <digest>`, the facts the verdict came from
+- Exit: 0 `READY`, 1 `NOT-READY`, 2 usage, 3 no task file in `<root>/dev/TODO` (closed or parked: nothing to visit).
+- Checks, first failure wins, then `READY`:
+  - a live peer claim (`todo-claim-state` says `peer:*`): `NOT-READY claimed by a live session`
+  - a typed or prose `Blocked by` wait (`todo-gated`): `NOT-READY waits on a person or outside party`
+  - an external `depends_on` entry: `pr:<n>` and `run:<id>` entries are read through `gh` (PR closed, run completed: met, not blocking); any other entry (`human`, `person:`, `ext:`, `owner-decision`) is `NOT-READY waits on <entry>`
+  - an open task-id `depends_on`: `NOT-READY depends on T<a> (first free leaf T<b>)`; the scanner substitutes the leaf (`todo-deps.sh leaf`), as `top` does today
+  - otherwise `READY` with `free`, `mine`, `reclaimable stale claim` or `work in flight on branch <b>` as the reason
+- A fact the script cannot read (no network, `gh` failure) never blocks: that condition counts as met and the snapshot records the token `unread`, so the verdict fails open and `/drive`'s own first phase re-checks (the same rule `preflight.sh` uses for the freeze probe).
+- The foreign `target-repo` rule is NOT in the script: an explicit `/drive` of a task whose code lands in another repo takes the cross-repo route (`drive/SKILL.md` Phase 1.5), so the script must say `READY`; only the scanner skips it (S3).
+- Snapshot digest: sha256 over the task file bytes, each dependency id with in-`dev/TODO` yes/no, each `pr:`/`run:` state, the claimant, and the heads of remote branches `t<digits>*` (`git ls-remote` through `_gh/git.sh`, one call). Anything in it moving changes the digest.
+- What it cannot read stays with `/drive`'s own first phase (S2): the design text, an owner decision written in prose, the guardrail (a) to (h) cases.
+
+### `/drive` readiness phase and claim (S2)
+
+- New Phase 1 step before preflight's `go` is acted on and before any status write: run `task-ready.sh`, then read the design and the guardrail cases, all read-only.
+  - `NOT-READY`, or a guardrail stop, under `--auto-selected`: end `NEEDS-ATTENTION: T<id> — [probe] <reason>` with no claim, no claim PR, no status flip.
+  - A human-typed `/drive T<id>` on a blocked goal keeps Phase 6 step 1a (check, push in-repo work, draft, ask) and claims only when there is real work to push.
+- The `[probe]` prefix is the report mark (decision 5): `autopilot-state.sh classify` reads it as outcome `probed`.
+- `drive/scripts/release-claim-pr.sh <id>`, new, the inverse of `claim-pr.sh`: branch `t<id>-release`, `task_claim.sh release <id> <status the file had before the claim>`, commit; the caller pushes and drives that docs-only PR through `/address-pr` (pure-status tier).
+  - Run at the end of any cycle that ends `NEEDS-ATTENTION`, `STUCK` or `WAITING` after claiming, unless a branch or open PR for the task is in flight (then the claim stays: work is progressing).
+  - Never forces a live claim of another session (same rule as `claim-pr.sh`).
+
+### The scanner (S3 script, S4 skill wiring)
+
+- State, additive (an old file with `holds` and `cursors` still reads; `start` deletes `holds`):
+  - `visits`: `{ "<T-id>": {at, verdict, reason, snapshot} }`, verdict `ready|not-ready|advanced|blocked`; the last-visit log, a record and never a skip list; pruned of ids that left `dev/TODO`
+  - `lap`: `{n, started_at, visited: [ids], progress: bool}`
+  - `cursors`: kept, now the last task visited per tier
+- Commands (all in `autopilot-state.sh`, unit-tested):
+  - `next-visit [root] [--urgent]`: the next id to visit this lap: tier order 1..4 (`--urgent`: 1 and 2), each tier rotated to start after its cursor, minus ids in `lap.visited`, in-flight ids and tasks whose `target-repo` names another repo; hub pins first, as today; open dependencies yield their first free leaf. Empty means the lap is complete.
+  - `probe-decision <id> <verdict> <snapshot>`: prints `dispatch` or `skip <reason>`. `NOT-READY` is `skip`. `READY` is `dispatch`, unless the last visit was `blocked` with the same snapshot and is younger than `probe_recheck_hours` (default 24, config key): then `skip unchanged since <time>: <last reason>`. An older block is re-dispatched even if nothing readable moved (a decision made in chat leaves no file change; `/drive`'s read-only first phase settles it and counts as a probe).
+  - `visit <id> <verdict> "<reason>" <snapshot>`: write the visit, add to `lap.visited`, move the tier cursor.
+  - `lap-end`: prints `idle` when the lap had no `progress`, else `continue`; clears `visited`, bumps `n`.
+- `record` learns outcome `probed` (from the `[probe]` mark): no `cycle_count`, `cycles_today` or lifetime change (like `capped`), not progress, wake 60 s. `record progress` sets `lap.progress`. `record` also writes the visit verdict from the outcome (progress: `advanced`; bottomed, stuck, waiting: `blocked`; probed: `not-ready`).
+- Loop (S4, `autopilot/SKILL.md` Phase 3), per wake: `next-visit`, `task-ready.sh`, `probe-decision`; `skip`: `visit` and take the next id in the same wake (cheap, no agent); `dispatch`: the cap check, then the existing dispatch. Empty `next-visit`: `lap-end`; `idle` records `idle` (wake `idle_retry_minutes`), `continue` starts the next lap at once.
+- The cap: `cap` counts `cycles_today`, so probes and `probed` stops never consume `daily_cycle_cap`.
+- Removal (S4): `hold-add`, `holds`, `release`, `holds-check`, `prune`, `hold-report`, the held-tasks list of `final-report` (it lists blocked visits and their last probe time instead), and every "hold" word of `SKILL.md`, `parallel.md` and `dispatch-prompt.md`.
+
+### HUD and wording (S5)
+
+- `working` = busy slots in the state file (`slots`, fresh under 3 h); `claimed` = tasks whose `claimed_by` belongs to this machine's clones (`hud/scripts/hud-data.sh` already derives claim counts for the queue cell).
+- `apholds` goes: `hud/model.ts` (lines 1737-1743 and the queue type at 215), `hud/scripts/hud-data.sh`, `hud/scripts/hud-lib.sh`, `types/index.d.ts`, `hud/README.md`, `hud/HELP.md`, `hud/pure.test.ts`, `tests/hud_*.bats`. The AUTOPILOT progress row shows `working N, claimed M`, and may show `N blocked, last probed <age>` read from `visits`; never "held".
+
+## Alternatives considered and rejected
+
+- Keep holds, shorten their `until`: still assumes nothing changed between releases and keeps a hidden per-machine list; the owner's complaint.
+- A task-file marker for "blocked, probed at X": `/drive` already records what it needs in the task file; a marker is a write per visit, a PR per visit, and the owner said no file change.
+- A probe agent per visit: costs a model run for facts a script can read; the script plus `/drive`'s own read-only first phase covers it (owner: no separate probe agent).
+- Probe-and-claim in the scanner, `/drive` only on claimed tasks (owner's first proposal): breaks interactive `/drive T<id>` and dispatcher jobs; the shared readiness check before the claim gives the same invariant for every caller.
+- Skip a probe `NOT-READY` forever until the snapshot moves: fails when the cause is unreadable (chat decision); hence `probe_recheck_hours`.
+- A `/migrate` unit for old holds: see decision 6.
+
+## Test plan
+
+- [ ] S1 unit: `tests/drive_task_ready.bats`, a fixture repo from `mktemp -d` per case: each check (peer claim, typed wait, external entry, open dependency, free, in-flight branch, unreadable fact), the three-line contract and exit codes, snapshot stable on a re-run and changed by each input.
+- [ ] S2 unit: `tests/drive.bats`, `tests/drive_claim_pr.bats`, `tests/drive_release_claim.bats`: a blocked task makes no claim commit and no branch; a claimed cycle that ends blocked produces the release commit with the prior status and leaves a task with a pushed branch alone.
+- [ ] S3 unit: `tests/autopilot_state.bats`: cursor wrap and lap detection, `probe-decision` rules and the 24 h bound, `probed` not counted in the cap, a no-progress lap goes idle, foreign repo skipped, an old state with `holds` and `cursors` reads and `start` drops `holds`.
+- [ ] S5 unit: `hud/pure.test.ts` and `tests/hud_data.bats`: claimed and working shown separately, no `apholds` anywhere.
+- [ ] Local gates per sub-task: `bats` one suite at a time with `</dev/null`, `claude plugin validate .` with zero warnings, and the independent review of each PR.
+- [ ] Post-merge, by the owner: none needed before `/plugin` update; the loop on this machine keeps the installed version until then.
+
+## Decisions (this task's own record, per owner decision d85)
+
+1. **d152 is superseded for the autopilot.** New wording: the dispatcher skips a task only by rule (a foreign `target-repo`, an open `depends_on` it resolves to a leaf, a gate, a live peer claim) or when the readiness script says `NOT-READY`; the script's one-line reason, kept in the last-visit record, is the record. No hold, no task-file marker. The owner's global log is theirs to change; nothing was written to it.
+2. **d156 stands**: the cursor stays; it loses its hold-skipping half.
+3. **Revisit bound**: an unchanged `NOT-READY`/blocked task is dispatched again after `probe_recheck_hours` (24) so an unreadable change cannot hide it for long; the owner may set it in the config file.
+4. **Foreign repo**: skipped in `next-visit` only, never in the readiness script, so an explicit `/drive` keeps the cross-repo route. No task in this queue carries `target-repo` today, so no list to move; who moves one later (d98) stays the owner's call and is not filed here.
+5. **Report mark**: a `/drive` that stops at its first phase ends `NEEDS-ATTENTION: T<id> — [probe] <reason>`; a stop after the claim (guardrail case found mid-run) has no `[probe]` mark and counts as a cycle.
+6. **Old holds**: dropped silently by `start`, no `/migrate` unit. `holds` is a local cache of derived facts, not owner data: nothing is lost that the owner would act on, and the new reader ignores it either way. The removed subcommands are internal helper commands called only by `autopilot/SKILL.md`, not skill, alias or verb names, so no deprecation row (`upgrades.md` sections 1 and 3 cover names the owner types); the plugin ships helper and skill text together.
+7. **Claim release**: a small release PR at the end of a blocked cycle, only when no branch or PR for the task is in flight.
+8. **Compatibility order**: S1 to S3 add commands and state without removing any; the loop keeps working on the old text until S4 switches the skill over and removes the hold commands; S5 is independent of S3 after the state shape exists.
+
+## Sub-tasks
+
+| Id | Scope | Est | Depends on |
+|---|---|---|---|
+| S1 | `drive/scripts/task-ready.sh` and its verdict contract, `tests/drive_task_ready.bats` | 2 | none |
+| S2 | `/drive` readiness phase before the claim, `[probe]` mark, `release-claim-pr.sh`, drive and claim bats, `drive/SKILL.md` | 2 | S1 |
+| S3 | scanner commands in `autopilot-state.sh`: `visits`, `lap`, `next-visit`, `probe-decision`, `visit`, `lap-end`, `record probed`, `classify` mark, tests | 2 | S1 |
+| S4 | autopilot skill wiring, remove the hold surface, `final-report`, `dispatch-prompt.md`, `parallel.md`, silent drop of `holds` | 2 | S2, S3 |
+| S5 | HUD claimed and working, drop `apholds` and "held by autopilot", README, HELP, tests | 2 | S3 |
+
+- Filed after this design merges (ids in the Closed section); each is staged in this order right before this task in `queue.md`, and this task gets `depends_on` on all five.
+
+## Repo file references
+
+| File | Lines | Purpose |
+|---|---|---|
+| `autopilot/scripts/autopilot-state.sh` | 800-897, 946-990, 1022-1150 | hold-report, holds-check, record, tier cursor, `top`, `pickable` |
+| `autopilot/SKILL.md` | Phase 3, 4, 5 | pick, hold-report, final report wording |
+| `autopilot/dispatch-prompt.md` | "Stopping" | "the dispatcher holds the task" |
+| `drive/SKILL.md` | Phase 1, 6 step 1a | claim order, chase behaviour |
+| `drive/scripts/claim-pr.sh`, `drive/scripts/preflight.sh` | all | claim mechanics, gate verdict style |
+| `todo/scripts/_lib.sh` | 35-60, 181-215 | `todo-gated`, `todo-claim-state` |
+| `hud/model.ts` | 215, 1737-1743 | `apholds` and the AUTOPILOT progress row |
