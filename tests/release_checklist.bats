@@ -255,3 +255,24 @@ shipped() {
   [[ "$output" == *"## Registry problems"*"row odd: since '' is neither"* ]]
   [[ "$output" == *"row minor: remove in '7.9.0' must be an X.0.0 version"* ]]
 }
+
+@test "only top-level units count, and a unit that reads stdin cannot swallow the list" {
+  shipped
+  mkdir -p "$FX/migrate/migrations/lib"
+  printf '#!/usr/bin/env bash\necho helper\n' > "$FX/migrate/migrations/lib/helper.sh"
+  printf '#!/usr/bin/env bash\n[ "${1:-}" = title ] && cat\nexit 0\n' > "$FX/migrate/migrations/7.10.0-greedy.sh"
+  unit 7.10.0-after.sh "after"
+  commit_all "units"
+  run bash "$RC" 7.10.0 --root "$FX"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"helper"* ]]
+  [[ "$output" == *"- 7.10.0-after: after [ok]"* ]]
+  [[ "$output" == *"- 7.10.0-greedy: 7.10.0-greedy [ok]"* ]]
+}
+
+@test "--last-tag must name a version" {
+  shipped
+  run bash "$RC" 7.10.0 --root "$FX" --last-tag main
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"must end in a version"* ]]
+}
