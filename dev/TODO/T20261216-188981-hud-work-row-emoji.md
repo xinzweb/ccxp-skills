@@ -1,9 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: owner request via bus session job 1251, 2026-12-16
 related: T20261216-270759
 description: details WORK row uses emoji for jobs, parked, threads and finished
+claimed_by: cc1-9f320372:2145e919bcf16a26
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-14
 ---
 
 # T20261216-188981: HUD WORK row: emoji for jobs, parked, threads and finished
