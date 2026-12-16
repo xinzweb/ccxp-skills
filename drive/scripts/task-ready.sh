@@ -19,10 +19,17 @@
 #   4 an open task-id dependency                     (names the first free leaf, todo-deps.sh leaf)
 # A fact that cannot be read (no network, a gh failure) never blocks: the condition counts as met and the
 # snapshot records `unread` (fail open; /drive's own first phase re-checks, as preflight.sh does for freeze).
+# The one exception is another clone's claim whose liveness cannot be read: that counts as live (task_claim.sh
+# `reclaimable` fails closed), so a claim is never taken on a guess.
+# A malformed pr:/run: entry (`pr:#42`, `run:abc`) is not readable, so it waits for the owner like any other entry.
+# Writes: nothing in the repo or the task files. Two side effects of the shared helpers are kept and accepted: the
+# claimant identity files in the profile (created once on first use, as every claim read does), and whatever
+# `_gh/git.sh` (ccxp-gh) sets in the repo-local git config for the one `ls-remote`.
 # Deliberately NOT here: a foreign `target-repo` (an explicit /drive takes the cross-repo route, drive/SKILL.md
 # Phase 1.5; only the scanner skips it) and anything that needs the design text read.
 #
-# snapshot = sha256 over: the task file minus claimed_by/claimed_role/claimed_session; each dependency id with
+# snapshot = sha256 over: the task file minus the claim-written lines (claimed_by, claimed_role, claimed_session,
+# claimed_takeover_from, scheduled: acquire stamps `scheduled` and release leaves it); each dependency id with
 # open|gone; each pr:/run: state; whether a live peer holds a claim; the remote branches `t<digits>*` (name and
 # head, `-claim` and `-release` ones left out so a claim followed by its release does not move it).
 #
@@ -48,6 +55,26 @@ function _net() {
   ( cd "$ROOT" && "$@" ) 2>/dev/null
 }
 
+# task-ready-claim <id>: mine | peer:<claimant> | reclaimable:<claimant> | unclaimed, for the repo in the cwd.
+# Same verdicts as todo-claim-state, read in a subshell from task_claim.sh's functions (sourcing it has no side
+# effect) so the claimant cache is not written; an unreadable liveness reads as live (peer).
+function task-ready-claim() {
+  local id="$1"
+  [ "${CCXP_PEER_MODE:-1}" = 0 ] && { echo unclaimed; return 0; }
+  (
+    export TASK_CLAIM_DIR="$ROOT/dev/TODO" TASK_CLAIM_NO_WARN=1
+    # shellcheck source=../../_session/task_claim.sh
+    source "$HERE/../../_session/task_claim.sh"
+    line="$(_tc_read "$id" 2>/dev/null)" || { echo unclaimed; exit 0; }
+    by="${line#*$'\t'}"; [ "$by" != "$line" ] || by=""
+    [ -n "$by" ] || { echo unclaimed; exit 0; }
+    mine="$(_tc_claimant_id 2>/dev/null || true)"
+    if [ "$by" = "$mine" ]; then echo mine
+    elif [ "$(_tc_reclaimable "$id" 2>/dev/null || true)" = reclaimable ]; then echo "reclaimable:$by"
+    else echo "peer:$by"; fi
+  )
+}
+
 function task-ready() {
   local id="" root=""
   while [ $# -gt 0 ]; do
@@ -63,19 +90,25 @@ function task-ready() {
   [ -n "$root" ] || root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
   [ -d "$root" ] || { echo "task-ready.sh: not a directory: $root" >&2; exit 2; }
   ROOT="$(cd "$root" && pwd)"
+  cd "$ROOT" || exit 2   # every claim, leaf and network read below is about this repo, not the caller's
 
-  local file="" m
-  for m in "$ROOT/dev/TODO/$id"-*.md "$ROOT/dev/TODO/$id.md"; do [ -e "$m" ] && { file="$m"; break; }; done
+  local file="" m rest
+  for m in "$ROOT/dev/TODO/$id"-*.md "$ROOT/dev/TODO/$id.md"; do
+    [ -e "$m" ] || continue
+    rest="$(basename "$m")"; rest="${rest#"$id"}"; rest="${rest#-}"
+    case "$rest" in [0-9]*) continue ;; esac   # T20000101 must not resolve to T20000101-000001-...
+    file="$m"; break
+  done
   [ -n "$file" ] || { echo "task-ready.sh: no task file for $id in $ROOT/dev/TODO" >&2; exit 3; }
 
   local verdict="" reason="" snap="" leaf="" dep state ext n
   local -a parts=()
 
   # --- facts (all read-only), folded into the snapshot -----------------------------------------
-  parts+=("file:$(tr -d '\r' < "$file" | grep -vE '^(claimed_by|claimed_role|claimed_session):' | task-ready-sha)")
+  parts+=("file:$(tr -d '\r' < "$file" | grep -vE '^(claimed_by|claimed_role|claimed_session|claimed_takeover_from|scheduled):' | task-ready-sha)")
 
   local claim=""
-  claim="$(TASK_CLAIM_DIR="$ROOT/dev/TODO" TODO_QUEUE_DIR="$ROOT" todo-claim-state "$id" 2>/dev/null || echo unclaimed)"
+  claim="$(task-ready-claim "$id")"
   case "$claim" in peer:*) parts+=("peer:yes") ;; *) parts+=("peer:no") ;; esac
 
   # dependencies: a task id is open while its file is in dev/TODO
@@ -94,21 +127,19 @@ function task-ready() {
   while IFS= read -r ext; do
     [ -n "$ext" ] || continue
     case "$ext" in
-      pr:*)
-        n="${ext#pr:}"; state=unread
-        if [[ "$n" =~ ^[0-9]+$ ]]; then
-          state="$(_net bash "$GH_SH" pr view "$n" --json state --jq .state | head -1)" || state=unread
-          [ -n "$state" ] || state=unread
-        fi
+      pr:[0-9]*)
+        n="${ext#pr:}"
+        if [[ ! "$n" =~ ^[0-9]+$ ]]; then parts+=("ext:$ext:waits"); blocking_ext+=("$ext"); continue; fi
+        state="$(_net bash "$GH_SH" pr view "$n" --json state --jq .state | head -1)" || state=unread
+        [ -n "$state" ] || state=unread
         parts+=("ext:$ext:$state")
         [ "$state" = OPEN ] && blocking_ext+=("$ext (open)")
         ;;
-      run:*)
-        n="${ext#run:}"; state=unread
-        if [[ "$n" =~ ^[0-9]+$ ]]; then
-          state="$(_net bash "$GH_SH" api "repos/{owner}/{repo}/actions/runs/$n" --jq .status | head -1)" || state=unread
-          [ -n "$state" ] || state=unread
-        fi
+      run:[0-9]*)
+        n="${ext#run:}"
+        if [[ ! "$n" =~ ^[0-9]+$ ]]; then parts+=("ext:$ext:waits"); blocking_ext+=("$ext"); continue; fi
+        state="$(_net bash "$GH_SH" api "repos/{owner}/{repo}/actions/runs/$n" --jq .status | head -1)" || state=unread
+        [ -n "$state" ] || state=unread
         parts+=("ext:$ext:$state")
         [ "$state" != unread ] && [ "$state" != completed ] && blocking_ext+=("$ext ($state)")
         ;;
@@ -118,11 +149,13 @@ function task-ready() {
 
   # remote work branches t<digits>*, minus -claim and -release (a claim then its release leaves no trace)
   local digits="${id#T}" branches="" b
-  branches="$(_net bash "$GIT_SH" ls-remote --heads origin "t${digits}*" | awk '{n=$2; sub("^refs/heads/","",n); if (n !~ /-(claim|release)$/) print n" "substr($1,1,12)}' | sort)" || branches="unread"
+  branches="unread"
+  if git remote get-url origin >/dev/null 2>&1; then
+    branches="$(GIT_TERMINAL_PROMPT=0 _net bash "$GIT_SH" ls-remote --heads origin "t${digits}-*" "t${digits}" | awk '{n=$2; sub("^refs/heads/","",n); if (n !~ /-(claim|release)$/) print n" "substr($1,1,12)}' | sort)" || branches="unread"
+  fi
   [ "${TASK_READY_NO_NET:-0}" = 1 ] && branches="unread"
   parts+=("branches:$(printf '%s' "$branches" | task-ready-sha)")
   snap="$(printf '%s\n' "${parts[@]}" | task-ready-sha)"
-  [ "${TASK_READY_NO_NET:-0}" != 1 ] || snap="${snap}-unread"
 
   # --- verdict, first failure wins ---------------------------------------------------------------
   local status_line; status_line="status: $(todo-fm-get "$file" status)"
