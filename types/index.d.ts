@@ -148,10 +148,10 @@ export type Queue = {
   ready: number
   blocked: number
   epic: number
-  /** Held by another session; shown only when above 0. */
+  /** Claimed by another session (not by this clone or the autopilot's dispatch clones); shown only when above 0. */
   claimed: number
-  /** Autopilot holds (keys of the state file's `.holds`); shown in the AUTOPILOT section as `2 held by autopilot` only when above 0. Absent in an older helper answer = 0. */
-  apholds?: number
+  /** Queued tasks claimed by the autopilot's dispatch clones (not a bucket); shown in the AUTOPILOT section as `claimed M` next to `working N` (the busy slots). Absent in an older helper answer = 0. */
+  apclaimed?: number
   /** Queued tasks with a non-empty `needs:` (a human-only condition, never counted as waiting on deps); shown only when above 0. Absent in an older helper answer = 0. */
   needs?: number
   /** Set when the queue was read from origin/<branch> (queue.source `default-branch`): the cell then reads `queue@<branch>`. */

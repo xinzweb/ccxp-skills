@@ -212,7 +212,7 @@ export function parseHelper(stdout: string): HelperData | null {
     const q = qu as Record<string, unknown>
     // Counts are clamped to whole non-negative numbers; the buckets are the helper's job to keep summing to total.
     const n = (x: unknown) => Math.max(0, Math.floor(num(x)))
-    queue = { total: n(q.total), ready: n(q.ready), blocked: n(q.blocked), epic: n(q.epic), claimed: n(q.claimed), apholds: n(q.apholds), needs: n(q.needs) }
+    queue = { total: n(q.total), ready: n(q.ready), blocked: n(q.blocked), epic: n(q.epic), claimed: n(q.claimed), apclaimed: n(q.apclaimed), needs: n(q.needs) }
     // Untrusted: the branch is only drawn when it is a plain git ref name (the same shape the config accepts for `ci.branch`).
     const branch = str(q.branch)
     if (q.source === 'default-branch' && /^[A-Za-z0-9][A-Za-z0-9._/-]{0,100}$/.test(branch)) queue.branch = branch
@@ -1181,7 +1181,7 @@ function sessionDetailSegs(se: SessionInfo): Seg[] {
  * Details (`full`): `queue 44 = 30 ready | 6 waiting on deps | 3 epics`, the labels always in full
  * (one form only: details never abbreviates, a too-wide line is cut with an ellipsis); `epics` reads
  * singular at a count of 1. The one-row band (`!full`) starts at `queue 44 = 30r 6w 3x` and shrinks to
- * `queue 30/44`. `claimed` (held by another session) shows only above 0: `2c` in the band. `waiting on deps` (JSON key `blocked`) = waiting on an open task (`depends_on`, or the legacy `Blocked by` status / `blocks:`). The autopilot's holds are not here: they show in the AUTOPILOT section.
+ * `queue 30/44`. `claimed` (by another session) shows only above 0: `2c` in the band. `waiting on deps` (JSON key `blocked`) = waiting on an open task (`depends_on`, or the legacy `Blocked by` status / `blocks:`). The autopilot's own claims are not here: the AUTOPILOT section shows them as `claimed`.
  */
 export function queueVariants(q: Queue, full: boolean): Variants {
   const parts: Array<[string, string, string, number]> = [
@@ -1647,7 +1647,7 @@ function isApJob(j: { flags?: string }): boolean {
  *   CLONE    repo, branch, dirty mark, claimed task (and `stale`)
  *   HUB      the hub overview: name, open tasks across the members, pins, the top pin with its title (only with a hub configured)
  *   QUEUE    the queue breakdown (dev/TODO/queue.md), labels in full, then the queue trend
- *   AUTOPILOT two lines: status (on/paused/off, max_dop and how it is used, running cycles or stalled), then progress (24h cell with the average, holds, the AP trend)
+ *   AUTOPILOT two lines: status (on/paused/off, max_dop and how it is used, running cycles or stalled), then progress (24h cell with the average, working and claimed, the AP trend)
  * A weekly trend (sparkline and delta) is the last cell of its section; a section with a trend and no other data shows the trend alone.
  * Details is a SUPERSET of the band: every cell the band can show has its full-form counterpart here (pinned by the
  * superset test in pure.test.ts). It ignores `fields`: the rows are the view. [] when there is no data at all.
@@ -1734,13 +1734,16 @@ export function detailRows(snap: Snapshot, cfg: HudConfig, columns: number, nowM
     jobCells.push(one('state', [{ text: state.text, color: state.color }]), tot, one('parked', [{ text: `parked ${parked}`, dim: parked === 0 }]), thr ? one('threads', thr) : null, js ? one('jobs24', js) : null)
   }
   const dopSegs = dopDetailSegs(h)
-  // Holds (the state file's `.holds`, via the queue breakdown): only while there is an autopilot record (on, paused, idle), and only above 0.
-  const holds = ap ? h?.queue?.apholds ?? 0 : 0
-  const holdsItem = holds > 0 ? one('apholds', [{ text: `${holds} held by autopilot`, color: 'warning' }]) : null
-  // AUTOPILOT takes two lines: status (state, max_dop use, running / stalled), then progress (24h merged and average, holds, trend).
+  // `working N, claimed M`: working = the busy slots (the autopilot's own running cycles), claimed = queued tasks claimed by its dispatch
+  // clones (the queue breakdown's `apclaimed`). Only while there is an autopilot record and something is claimed (the running cycles
+  // are already on line 1); claimed above working (a claim nobody is working) is the stale-claim signal, in the warning colour.
+  const working = ap ? ap.busy_slots || 0 : 0
+  const claimedByAp = ap ? h?.queue?.apclaimed ?? 0 : 0
+  const workClaimItem = claimedByAp > 0 ? one('apclaimed', [{ text: `working ${working}, claimed ${claimedByAp}`, color: claimedByAp > working ? 'warning' : undefined }]) : null
+  // AUTOPILOT takes two lines: status (state, max_dop use, running / stalled), then progress (24h merged and average, working and claimed, trend).
   // Each line wraps on its own when the terminal is narrow; the second line has a blank label column. A line with no cell is left out.
   const statusCells = [apItem, dopSegs ? one('dop', dopSegs) : null, wakeItem]
-  const progressCells = [apStats ? apStats[0]! : null, full(holdsItem), trend('ap')]
+  const progressCells = [apStats ? apStats[0]! : null, full(workClaimItem), trend('ap')]
 
   // RELEASE: the plugin's GitHub location as a bare URL (terminals make it cmd-clickable; no OSC 8) from the manifest via the helper
   // (the public URL otherwise), the version label, then how many commits came after the installed release (a count only). Shown with the version label, so only when that is.

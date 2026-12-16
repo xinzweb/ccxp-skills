@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # Tests for the weekly trend one-liners (hud/scripts/hud-trend.sh, T20261126-122285): Monday-aligned UTC buckets, the queue
 # series from git history of dev/TODO/queue.md, the support series from issue JSON fixtures, the autopilot series from a
-# history jsonl, the weekly holds snapshot, the three views, the cached HUD answer and the hud-data.sh `trend` key.
+# history jsonl, the three views, the cached HUD answer and the hud-data.sh `trend` key.
 # A fake `gh` on PATH logs its argv; nothing here talks to the network or the developer's real state.
 #
 # Fixed clock: Thursday 2026-11-26 12:00 UTC. Buckets (Monday 00:00 UTC): 10-19 10-26 11-02 11-09 11-16 and the current
@@ -27,7 +27,7 @@ setup() {
   export HUD_QUEUE_STATE_DIR="$BATS_TEST_TMPDIR/hud-queue" HUD_QUEUE_FETCH_SYNC=1 HUD_HWM_SYNC=1 HUD_HWM_NOW=$NOW
   export HUD_TREND_STATE_DIR="$BATS_TEST_TMPDIR/hud-trend" HUD_TREND_NOW=$NOW HUD_TREND_SYNC=1
   export GIT_TERMINAL_PROMPT=0 CCXP_PROFILE_DIR="$BATS_TEST_TMPDIR/profile"
-  unset HUD_TREND_OFF HUD_TREND_TTL HUD_TREND_SUPPORT_FILE HUD_TREND_SUPPORT_REPO HUD_TREND_SNAPSHOT AUTOPILOT_HISTORY_FILE
+  unset HUD_TREND_OFF HUD_TREND_TTL HUD_TREND_SUPPORT_FILE HUD_TREND_SUPPORT_REPO AUTOPILOT_HISTORY_FILE
   R="$BATS_TEST_TMPDIR/repo"
   git init -q -b main "$R"
   git_identity "$R"
@@ -79,9 +79,11 @@ _ap_history() {
 {"ts":"2026-11-24T10:00:00Z","outcome":"progress","merged":1,"task":"T2"}
 {"ts":"2026-11-25T10:00:00Z","outcome":"progress","merged":2,"task":"T3"}
 {"ts":"2026-11-25T11:00:00Z","outcome":"capped","merged":0}
+{"ts":"2026-11-25T11:30:00Z","outcome":"probed","merged":0}
 {"ts":"2026-11-25T12:00:00Z","outcome":"visit","merged":0}
 not json at all
 JSONL
+  # an old state file with a `holds` key next to it: the trend never reads it
   echo '{"holds":{"T1":{},"T2":{}}}' > "$(ap_data_dir_mk "$R")/state.json"
 }
 
@@ -165,42 +167,26 @@ _cli() { bash "$TREND" --root "$R" --support acme/support "$@"; }
   [ "$status" -ne 0 ]
 }
 
-@test "holds: the weekly snapshot is appended once per week, the current week shows the live count" {
+@test "ap: capped, probed and the retired visit lines are not cycles; no holds series and no snapshot file" {
   _ap_history
-  mkdir -p "$HUD_TREND_STATE_DIR"
-  key=$(printf '%s' "$R" | cksum | cut -d' ' -f1)
-  printf '{"week":"2026-11-16","holds":1}\n' > "$HUD_TREND_STATE_DIR/holds-$key.jsonl"
-  run bash -c "source '$TREND'; ht-holds-series '$R' $NOW \"\$(ht-bounds $NOW)\""
-  [ "$output" = '{"live":2,"series":[null,null,null,null,1,2]}' ]
-  run bash -c "source '$TREND'; ht-holds-series '$R' $NOW \"\$(ht-bounds $NOW)\" >/dev/null; ht-holds-series '$R' $NOW \"\$(ht-bounds $NOW)\" >/dev/null"
-  [ "$(grep -c '2026-11-23' "$HUD_TREND_STATE_DIR/holds-$key.jsonl")" -eq 1 ]
-  [ "$(wc -l < "$HUD_TREND_STATE_DIR/holds-$key.jsonl" | tr -d ' ')" -eq 2 ]
-}
-
-@test "holds: HUD_TREND_SNAPSHOT=0 writes nothing" {
-  _ap_history
-  HUD_TREND_SNAPSHOT=0 run bash -c "source '$TREND'; ht-holds-series '$R' $NOW \"\$(ht-bounds $NOW)\""
-  [ "$output" = '{"live":2,"series":[null,null,null,null,null,2]}' ]
-  [ -z "$(ls "$HUD_TREND_STATE_DIR" 2>/dev/null)" ]
-}
-
-@test "holds: no state file means no holds series" {
-  run bash -c "source '$TREND'; ht-holds-series '$R' $NOW \"\$(ht-bounds $NOW)\""
+  run bash -c "source '$TREND'; ht-ap-series '$(ap_data_dir_mk "$R")/history.jsonl' $NOW \"\$(ht-bounds $NOW)\""
+  [ "$output" = '{"merged":[0,2,0,0,0,3],"cycles":[0,1,0,0,0,2]}' ] || { echo "$output"; false; }
+  run bash -c "source '$TREND'; type ht-holds-series"
   [ "$status" -ne 0 ]
+  run _data
+  [ "$(jq -c '.ap | has("holds")' <<<"$output")" = false ] || { echo "$output"; false; }
+  [ -z "$(ls "$HUD_TREND_STATE_DIR" 2>/dev/null)" ]
 }
 
 # ---- the views ----
 
 @test "line: all three domains, the stock plus flow, the sparkline scaled per line, the partial week marked" {
   _queue_history; _support_fixture; _ap_history
-  key=$(printf '%s' "$R" | cksum | cut -d' ' -f1)
-  mkdir -p "$HUD_TREND_STATE_DIR"
-  printf '{"week":"2026-11-16","holds":1}\n' > "$HUD_TREND_STATE_DIR/holds-$key.jsonl"
   HUD_TREND_SUPPORT_FILE="$GH_FIXTURE" run _cli
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "Queue     15 ▆██▆▆█*  +4 vs last wk   (in 4 / out 0)" ] || { echo "got: ${lines[0]}"; false; }
   [ "${lines[1]}" = "Support    2 ██▅███*  ±0 vs last wk   (opened 1 / delivered 1)" ] || { echo "got: ${lines[1]}"; false; }
-  [ "${lines[2]}" = "AP         3 ▁▆▁▁▁█*  merged/wk       (holds 2 ····▅█* up)" ] || { echo "got: ${lines[2]}"; false; }
+  [ "${lines[2]}" = "AP         3 ▁▆▁▁▁█*  merged/wk" ] || { echo "got: ${lines[2]}"; false; }
   [ "${#lines[@]}" -eq 3 ]
 }
 
@@ -235,7 +221,7 @@ _cli() { bash "$TREND" --root "$R" --support acme/support "$@"; }
   HUD_TREND_SUPPORT_FILE="$GH_FIXTURE" run _cli --table
   [ "$status" -eq 0 ]
   [ "${#lines[@]}" -eq 7 ]
-  [[ "${lines[0]}" == week*queue*support*"ap merged"*holds ]]
+  [[ "${lines[0]}" == week*queue*support*"ap merged"*cycles ]]
   [[ "${lines[1]}" == 10-19* ]]
   [[ "${lines[6]}" == 11-23\** ]]
   [[ "${lines[4]}" =~ 11-09[[:space:]]+11[[:space:]]+0[[:space:]]+3 ]]

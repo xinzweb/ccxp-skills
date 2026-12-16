@@ -827,35 +827,35 @@ test('details split: autopilot cycles (flag autopilot) do not count as WORK; hou
   expect(sect(mixed, 'AUTOPILOT')).not.toContain('r7')
 })
 
-test('details split: AUTOPILOT carries status, max_dop use, holds count, 24h merged and next wake; WORK none of them', async () => {
-  const lines = splitLines({ autopilot: { ...AP, next_wake_at: WAKE, stats: STATS }, ap_config: { max_dop: 6, reserved_slots: null, source: 'override', file: true }, queue: { ...AP_Q, apholds: 2 } })
+test('details split: AUTOPILOT carries status, max_dop use, working and claimed counts, 24h merged and next wake; WORK none of them', async () => {
+  const lines = splitLines({ autopilot: { ...AP, next_wake_at: WAKE, stats: STATS }, ap_config: { max_dop: 6, reserved_slots: null, source: 'override', file: true }, queue: { ...AP_Q, apclaimed: 2 } })
   const ap = sections(lines)['AUTOPILOT']!
   expect(ap[0]).toMatch(/^AP on 2\/6h 3 loops ✓2 merged │ max_dop 6 · 0 running$/)
-  expect(ap[1]).toBe('last 24h: 8 merged ▲ / 26 loops · average 5.2/day │ 2 held by autopilot')
+  expect(ap[1]).toBe('last 24h: 8 merged ▲ / 26 loops · average 5.2/day │ working 0, claimed 2')
   expect(sect(lines, 'WORK')).toMatch(/^WORKING \(1\) │ parked 3/)
-  expect(sect(lines, 'WORK')).not.toMatch(/AP |held|max_dop|merged|next loop|stalled/)
-  // no holds: no holds cell
-  expect(sect(splitLines({ autopilot: { ...AP, next_wake_at: WAKE }, queue: AP_Q }), 'AUTOPILOT')).not.toContain('held')
+  expect(sect(lines, 'WORK')).not.toMatch(/AP |held|claimed|max_dop|merged|next loop|stalled/)
+  // nothing working and nothing claimed: no cell, and the retired hold wording never shows
+  expect(sect(splitLines({ autopilot: { ...AP, next_wake_at: WAKE }, queue: AP_Q }), 'AUTOPILOT')).not.toMatch(/held|claimed|working/)
 })
 
-test('details split: a paused autopilot still shows its holds', async () => {
-  const lines = splitLines({ autopilot: { ...AP, prefix: '[p]', status: 'paused' }, queue: { ...AP_Q, apholds: 2 } })
-  expect(sections(lines)['AUTOPILOT']).toEqual(['AP ⏸ paused 2/6h 3 loops ✓2 merged', '2 held by autopilot'])
+test('details split: a paused autopilot still shows its claimed count', async () => {
+  const lines = splitLines({ autopilot: { ...AP, prefix: '[p]', status: 'paused' }, queue: { ...AP_Q, apclaimed: 2 } })
+  expect(sections(lines)['AUTOPILOT']).toEqual(['AP ⏸ paused 2/6h 3 loops ✓2 merged', 'working 0, claimed 2'])
 })
 
-test('details split: autopilot off leaves AUTOPILOT as `AP off` only (no running, holds, wake or 24h cells) and WORK keeps every job', async () => {
-  const lines = splitLines({ autopilot: null, queue: { ...AP_Q, apholds: 3 } })
+test('details split: autopilot off leaves AUTOPILOT as `AP off` only (no running, claimed, wake or 24h cells) and WORK keeps every job', async () => {
+  const lines = splitLines({ autopilot: null, queue: { ...AP_Q, apclaimed: 3 } })
   expect(sect(lines, 'AUTOPILOT')).toBe('AP off')
   expect(sect(lines, 'WORK')).toMatch(/^WORKING \(1\) │ parked 3/)
 })
 
 // --- AUTOPILOT on two lines: status, then progress ---
-test('details AUTOPILOT: two lines, status then progress (on with holds, paused, off, overdue, running)', async () => {
+test('details AUTOPILOT: two lines, status then progress (on with claimed, paused, off, overdue, running)', async () => {
   const cfg = { max_dop: 6, reserved_slots: null, source: 'override', file: true }
   const lines = (helper: object, cols = 400) => sections(detail(withHelper({ ci: null, ...helper }) as any, cols))['AUTOPILOT']!
-  const q = { ...AP_Q, apholds: 2 }
-  const progress = 'last 24h: 8 merged ▲ / 26 loops · average 5.2/day │ 2 held by autopilot'
-  // on, with holds: line 1 = state, slots, next loop; line 2 = 24h, average, holds
+  const q = { ...AP_Q, apclaimed: 2 }
+  const progress = 'last 24h: 8 merged ▲ / 26 loops · average 5.2/day │ working 0, claimed 2'
+  // on, with claimed tasks: line 1 = state, slots, next loop; line 2 = 24h, average, working and claimed
   const on = lines({ autopilot: { ...AP, next_wake_at: WAKE, stats: STATS }, ap_config: cfg, queue: q })
   expect(on.length).toBe(2)
   expect(on[0]).toMatch(/^AP on 2\/6h 3 loops ✓2 merged │ max_dop 6 · 0 running$/)
@@ -872,14 +872,14 @@ test('details AUTOPILOT: two lines, status then progress (on with holds, paused,
   expect(lines({ autopilot: { ...AP, busy: true, busy_slots: 3, stats: STATS }, queue: q })[0]).toMatch(/│ 3 cycles running$/)
   // off: one line, `AP off`; nothing for line 2
   expect(lines({ autopilot: null, queue: q })).toEqual(['AP off'])
-  // holds alone (no stats yet) still go on a second line; no holds and no stats: one line
-  expect(lines({ autopilot: { ...AP, next_wake_at: WAKE }, queue: q })).toEqual([expect.stringMatching(/^AP on 2\/6h 3 loops ✓2 merged(?!.*next loop)/), '2 held by autopilot'])
+  // claimed alone (no stats yet) still go on a second line; none and no stats: one line
+  expect(lines({ autopilot: { ...AP, next_wake_at: WAKE }, queue: q })).toEqual([expect.stringMatching(/^AP on 2\/6h 3 loops ✓2 merged(?!.*next loop)/), 'working 0, claimed 2'])
   expect(lines({ autopilot: { ...AP, next_wake_at: WAKE }, queue: AP_Q }).length).toBe(1)
-  // the second line carries a blank label column and the same colours: holds warning, arrow success
+  // the second line carries a blank label column and the same colours: claimed above working warning, arrow success
   const rows = detailRows(withHelper({ ci: null, autopilot: { ...AP, next_wake_at: WAKE, stats: STATS }, queue: q }) as any, NOCI, 400, DETAIL_NOW)
   const second = rows[rows.findIndex(r => r[0].text.startsWith('AUTOPILOT')) + 1]!
   expect(second[0]!.text).toBe(' '.repeat(10))
-  expect(second.find(x => x.text === '2 held by autopilot')?.color).toBe('warning')
+  expect(second.find(x => x.text === 'working 0, claimed 2')?.color).toBe('warning')
   expect(second.find(g => /▲/.test(g.text))?.color).toBe('success')
   // a narrow terminal wraps each line on its own; no label is abbreviated
   const narrow = lines({ autopilot: { ...AP, next_wake_at: WAKE, stats: STATS }, ap_config: cfg, queue: q }, 50)
@@ -1717,14 +1717,14 @@ test('ciFromAnswer: non-workflow URLs are still refused with a reason', () => {
 
 // --- queue breakdown (dev/TODO/queue.md) ---
 
-const QUEUE = { total: 44, ready: 30, blocked: 6, epic: 3, claimed: 0, apholds: 0, needs: 0 }
+const QUEUE = { total: 44, ready: 30, blocked: 6, epic: 3, claimed: 0, apclaimed: 0, needs: 0 }
 // Short names: the queue cell is dropped early on a tight row (before repo/task shrink), so the long BASE names would crowd it out.
 const SHORT = { repo: 'r', branch: 'b', task_id: 'T1', task_title: 't' }
 
 test('queue: parseHelper clamps the counts and a missing or malformed queue is null', async () => {
   expect(parseHelper(HELPER)!.queue).toBeNull()
   expect(parseHelper(JSON.stringify({ ...BASE, queue: 'x' }))!.queue).toBeNull()
-  expect(parseHelper(JSON.stringify({ ...BASE, queue: { total: 5, ready: -2, blocked: 1.9, revisited: 7, decision: 4 } }))!.queue).toEqual({ total: 5, ready: 0, blocked: 1, epic: 0, claimed: 0, apholds: 0, needs: 0 })
+  expect(parseHelper(JSON.stringify({ ...BASE, queue: { total: 5, ready: -2, blocked: 1.9, revisited: 7, decision: 4 } }))!.queue).toEqual({ total: 5, ready: 0, blocked: 1, epic: 0, claimed: 0, apclaimed: 0, needs: 0 })
 })
 
 test('chain: details show the claimed task\'s dependency chain with depth, parseHelper keeps only task ids, no chain draws nothing', async () => {
@@ -1764,17 +1764,39 @@ test('queue: the band shows the compact form, details spell the labels out, clai
   expect(detail(s as any, 140).join('\n')).not.toMatch(/decision|external/)
 })
 
-test('queue: autopilot holds are not in the queue cell (band or details); they show in AUTOPILOT', async () => {
-  const hd = { ...QUEUE, apholds: 2, claimed: 1 }
+test('queue: the autopilot\'s own claims are not in the queue cell (band or details); AUTOPILOT shows them next to the working count', async () => {
+  const hd = { ...QUEUE, apclaimed: 2, claimed: 1 }
   expect(text(bandRows(withHelper({ ...SHORT, queue: hd }) as any, NOCI, 160))).toContain('queue 44 = 30r 6w 3x 1c')
-  expect(text(bandRows(withHelper({ ...SHORT, queue: hd }) as any, NOCI, 160))).not.toContain('hd')
+  expect(text(bandRows(withHelper({ ...SHORT, queue: hd }) as any, NOCI, 160))).not.toContain('apclaimed')
   const lines = detailRows(withHelper({ autopilot: AP, queue: hd }) as any, DEFAULTS, 200, DETAIL_NOW).map(r => r.map(x => x.text).join(''))
   expect(lines.join('\n')).toContain('queue 44 = 30 ready | 6 waiting on deps | 3 epics | 1 claimed')
-  expect(sect(lines, 'QUEUE')).not.toMatch(/hold/)
-  expect(sect(lines, 'AUTOPILOT')).toContain('2 held by autopilot')
+  expect(sect(lines, 'QUEUE')).not.toMatch(/working|apclaimed/)
+  expect(sect(lines, 'AUTOPILOT')).toContain('working 0, claimed 2')
+  expect(sect(lines, 'AUTOPILOT')).not.toMatch(/held|hold/)
   // the helper's count is clamped; a missing or non-numeric one is 0
-  expect(parseHelper(JSON.stringify({ ...BASE, queue: { ...QUEUE, apholds: 4.7 } }))!.queue!.apholds).toBe(4)
-  expect(parseHelper(JSON.stringify({ ...BASE, queue: { ...QUEUE, apholds: 'x' } }))!.queue!.apholds).toBe(0)
+  expect(parseHelper(JSON.stringify({ ...BASE, queue: { ...QUEUE, apclaimed: 4.7 } }))!.queue!.apclaimed).toBe(4)
+  expect(parseHelper(JSON.stringify({ ...BASE, queue: { ...QUEUE, apclaimed: 'x' } }))!.queue!.apclaimed).toBe(0)
+})
+
+test('details AUTOPILOT: working (busy slots) and claimed (the autopilot clones claims) are shown separately; claimed above working is the warning', async () => {
+  const cell = (ap: object, apclaimed?: number) => {
+    const rows = detailRows(withHelper({ ci: null, autopilot: { ...AP, next_wake_at: WAKE, ...ap }, queue: { ...AP_Q, ...(apclaimed === undefined ? {} : { apclaimed }) } }) as any, NOCI, 400, DETAIL_NOW)
+    return rows.flat().find(x => /^working \d+, claimed \d+$/.test(x.text))
+  }
+  // 7 claimed, 1 working: the stale-claim signal the cell exists for
+  expect(cell({ busy: true, busy_slots: 1 }, 7)?.text).toBe('working 1, claimed 7')
+  expect(cell({ busy: true, busy_slots: 1 }, 7)?.color).toBe('warning')
+  // as many working as claimed: plain; more working than claimed (an interactive claim not counted): plain
+  expect(cell({ busy: true, busy_slots: 3 }, 3)?.text).toBe('working 3, claimed 3')
+  expect(cell({ busy: true, busy_slots: 3 }, 3)?.color).toBeUndefined()
+  expect(cell({ busy: true, busy_slots: 2 }, 1)?.color).toBeUndefined()
+  // nothing claimed shows no cell (the running cycles are on line 1); no `apclaimed` in an older helper answer reads as 0
+  expect(cell({ busy: true, busy_slots: 2 })).toBeUndefined()
+  expect(cell({})).toBeUndefined()
+  expect(cell({ busy: true, busy_slots: 2 }, 0)).toBeUndefined()
+  // no autopilot record (off): no cell whatever the queue says
+  const off = detailRows(withHelper({ ci: null, autopilot: null, queue: { ...AP_Q, apclaimed: 4 } }) as any, NOCI, 400, DETAIL_NOW).flat()
+  expect(off.find(x => /claimed \d/.test(x.text))).toBeUndefined()
 })
 
 test('queue: no queue, no cell and no line; a tight band shrinks it to ready/total before dropping it', async () => {

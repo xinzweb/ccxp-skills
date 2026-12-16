@@ -305,10 +305,10 @@ _ap_ago() { date -u -v-"$1"M +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "$1 m
   [ "$output" = "ap:[b] 2hr ⚠2 loops 4 ✓0" ]
 }
 
-@test "sl-autopilot-fields prints ap:[i] when on and idle or capped" {
+@test "sl-autopilot-fields prints ap:[i] when on and idle, capped or probed (a probe is not a running cycle)" {
   local repo outcome
   repo=$(_make_repo repo-ap-idle)
-  for outcome in idle capped; do
+  for outcome in idle capped probed; do
     _ap_state "$repo" "{\"schema\": 2, \"status\": \"on\", \"started_at\": \"$(_ap_ago 90)\", \"stuck_count\": 0, \"cycle_count\": 4, \"last_outcome\": \"$outcome\"}"
     run _ap_line "$repo"
     [ "$output" = "ap:[i] 2hr loops 4 ✓0" ]
@@ -475,28 +475,41 @@ _queue_fixture() {
   local repo; repo=$(_queue_fixture q-fm)
   run bash -c "source '$SCRIPT'; sl-queue-json '$repo'"
   [ "$status" -eq 0 ]
-  [ "$output" = '{"total":15,"ready":10,"blocked":1,"epic":3,"claimed":1,"apholds":0,"needs":0}' ] || { echo "$output"; false; }
+  [ "$output" = '{"total":15,"ready":10,"blocked":1,"epic":3,"claimed":1,"apclaimed":0,"needs":0}' ] || { echo "$output"; false; }
   [ "$(jq '.ready + .blocked + .epic + .claimed - .total' <<<"$output")" = 0 ]
 }
 
-@test "sl-queue-json: apholds counts the keys of the state file's .holds (any status), 0 when absent or not an object" {
-  local repo; repo=$(_make_repo q-holds)
+@test "sl-queue-json: apclaimed counts the queued tasks claimed by the autopilot's dispatch clones (slot 1 and other slots), only while on or paused; a holds key is ignored" {
+  local repo; repo=$(_make_repo q-apclaimed)
+  local c1="$BATS_TEST_TMPDIR/c1" c2="$BATS_TEST_TMPDIR/c2" gone="$BATS_TEST_TMPDIR/gone"
+  mkdir -p "$c1" "$c2"; git -C "$c1" init -q; git -C "$c2" init -q
   printf '# Q\n' > "$repo/dev/TODO/queue.md"
-  _task "$repo" 1 Open
-  _qline 1 "$repo"
+  _task "$repo" 1 Open "claimed_by: $(_clone_id "$c1")"
+  _task "$repo" 2 "In Progress" "claimed_by: $(_clone_id "$c2")"
+  _task "$repo" 3 Open "claimed_by: cc1-other:0123456789abcdef"
+  _task "$repo" 4 Open
+  local i; for i in 1 2 3 4; do _qline "$i" "$repo"; done
+  local sf; sf="$(ap_data_dir_mk "$repo")/state.json"
+  # no state file: the clones' claims read as another session's claims, apclaimed is 0
   run bash -c "source '$SCRIPT'; sl-queue-json '$repo'"
-  [ "$(jq -c '.apholds' <<<"$output")" = 0 ] || { echo "$output"; false; }
-  printf '{"schema":2,"status":"on","holds":{"T20260101-000001":{"kind":"needs-human","reason":"r","cond":"c","since":"2026-11-24T00:00:00Z"},"T20260101-000002":{"kind":"stalled","reason":"r","cond":"c","since":"2026-11-24T00:00:00Z"}}}' > "$(ap_data_dir_mk "$repo")/state.json"
+  [ "$(jq -c '[.ready,.claimed,.apclaimed]' <<<"$output")" = '[1,3,0]' ] || { echo "$output"; false; }
+  # on, with both clones (slot 1 and slot 2) and one that no longer exists: their claims are the autopilot's, not another session's
+  printf '{"schema":2,"status":"on","dispatch_clone_path":"%s","dispatch_clone_paths":{"2":"%s","3":"%s"}}' "$c1" "$c2" "$gone" > "$sf"
   run bash -c "source '$SCRIPT'; sl-queue-json '$repo'"
-  [ "$(jq -c '[.ready,.apholds]' <<<"$output")" = '[1,2]' ] || { echo "$output"; false; }
-  jq '.status = "off"' "$(ap_data_dir_mk "$repo")/state.json" > "$repo/s.t" && mv "$repo/s.t" "$(ap_data_dir_mk "$repo")/state.json"
+  [ "$(jq -c '[.total,.ready,.claimed,.apclaimed]' <<<"$output")" = '[4,3,1,2]' ] || { echo "$output"; false; }
+  [ "$(jq -c 'keys' <<<"$output")" = '["apclaimed","blocked","claimed","epic","needs","ready","total"]' ] || { echo "$output"; false; }
+  # paused counts the same; off and a malformed file count nothing
+  jq '.status = "paused"' "$sf" > "$repo/s.t" && mv "$repo/s.t" "$sf"
   run bash -c "source '$SCRIPT'; sl-queue-json '$repo'"
-  [ "$(jq -c '.apholds' <<<"$output")" = 2 ]
-  # an old state file without holds, a non-object holds and a malformed file are all zero, never an error
-  for body in '{"schema":2,"status":"on"}' '{"schema":2,"status":"on","holds":["T1"]}' '{"holds":null}' 'not json'; do
-    printf '%s' "$body" > "$(ap_data_dir_mk "$repo")/state.json"
+  [ "$(jq -c '.apclaimed' <<<"$output")" = 2 ]
+  jq '.status = "off"' "$sf" > "$repo/s.t" && mv "$repo/s.t" "$sf"
+  run bash -c "source '$SCRIPT'; sl-queue-json '$repo'"
+  [ "$(jq -c '[.claimed,.apclaimed]' <<<"$output")" = '[3,0]' ] || { echo "$output"; false; }
+  # an old state file (a `holds` key, visits, cursors) reads like a new one: the keys are ignored, never an error
+  for body in '{"schema":2,"status":"on","holds":{"T20260101-000001":{"kind":"stalled"}},"visits":{"T1":2},"cursors":{"1":"T1"}}' '{"schema":2,"status":"on","holds":["T1"],"dispatch_clone_paths":["x"]}' '{"holds":null}' 'not json'; do
+    printf '%s' "$body" > "$sf"
     run bash -c "source '$SCRIPT'; sl-queue-json '$repo'"
-    [ "$(jq -c '[.total,.apholds]' <<<"$output")" = '[1,0]' ] || { echo "$body: $output"; false; }
+    [ "$(jq -c '[.total,.apclaimed]' <<<"$output")" = '[4,0]' ] || { echo "$body: $output"; false; }
   done
 }
 
@@ -508,15 +521,15 @@ _queue_fixture() {
   _task "$repo" 3 Open
   local i; for i in 1 2 3; do _qline "$i" "$repo"; done
   run bash -c "source '$SCRIPT'; sl-queue-json '$repo'"
-  [ "$output" = '{"total":3,"ready":3,"blocked":0,"epic":0,"claimed":0,"apholds":0,"needs":0}' ] || { echo "$output"; false; }
+  [ "$output" = '{"total":3,"ready":3,"blocked":0,"epic":0,"claimed":0,"apclaimed":0,"needs":0}' ] || { echo "$output"; false; }
   # an old state file with visits/parked (the park path is retired) is read without error and adds no key
   printf '{"schema":2,"status":"on","started_at":"2026-10-28T14:00:00Z","run_started_at":"2026-10-28T09:00:00Z","dispatch_clone_path":null,"visits":{"T20260101-000001":2},"parked":[{"id":"T20260101-000051","at":"2026-10-28T10:00:00Z"}]}' > "$(ap_data_dir_mk "$repo")/state.json"
   run bash -c "source '$SCRIPT'; sl-queue-json '$repo'"
-  [ "$output" = '{"total":3,"ready":3,"blocked":0,"epic":0,"claimed":0,"apholds":0,"needs":0}' ] || { echo "$output"; false; }
+  [ "$output" = '{"total":3,"ready":3,"blocked":0,"epic":0,"claimed":0,"apclaimed":0,"needs":0}' ] || { echo "$output"; false; }
   # paused, off and a malformed file leave the buckets alone
   jq '.status = "paused"' "$(ap_data_dir_mk "$repo")/state.json" > "$repo/s.t" && mv "$repo/s.t" "$(ap_data_dir_mk "$repo")/state.json"
   run bash -c "source '$SCRIPT'; sl-queue-json '$repo'"
-  [ "$(jq -c '[.ready,.apholds]' <<<"$output")" = '[3,0]' ]
+  [ "$(jq -c '[.ready,.apclaimed]' <<<"$output")" = '[3,0]' ]
   printf 'not json' > "$(ap_data_dir_mk "$repo")/state.json"
   run bash -c "source '$SCRIPT'; sl-queue-json '$repo'"
   [ "$(jq -r .total <<<"$output")" = 3 ]
@@ -539,10 +552,10 @@ _queue_fixture() {
   printf '### E1 — Thing\n\n**Parent design task:** [T20260101-000008](../TODO/T20260101-000008-t.md) (supersedes T20260101-000001)\n\n- [T20260101-000010](../TODO/T20260101-000010-t.md) — member\n' > "$repo/dev/EPICS/E1-thing.md"
   local i; for i in 1 2 3 4 5 6 7 8 9 10; do _qline "$i" "$repo"; done
   run bash -c "source '$SCRIPT'; sl-queue-json '$repo'"
-  [ "$output" = '{"total":10,"ready":5,"blocked":1,"epic":4,"claimed":0,"apholds":0,"needs":0}' ] || { echo "$output"; false; }
+  [ "$output" = '{"total":10,"ready":5,"blocked":1,"epic":4,"claimed":0,"apclaimed":0,"needs":0}' ] || { echo "$output"; false; }
 }
 
-@test "sl-queue-json: a released claim (null), UNBLOCKED and the dispatch clone's claim are not misfiled" {
+@test "sl-queue-json: a released claim (null), UNBLOCKED and the dispatch clone's claim are not misfiled (the clone's claim counts as apclaimed)" {
   local repo; repo=$(_make_repo q-edge)
   local ap="$BATS_TEST_TMPDIR/ap-clone"; mkdir -p "$ap"; git -C "$ap" init -q
   printf '# Q\n' > "$repo/dev/TODO/queue.md"
@@ -553,7 +566,7 @@ _queue_fixture() {
   local i; for i in 1 2 3 4; do _qline "$i" "$repo"; done
   printf '{"schema":2,"status":"paused","dispatch_clone_path":"%s"}' "$ap" > "$(ap_data_dir_mk "$repo")/state.json"
   run bash -c "source '$SCRIPT'; sl-queue-json '$repo'"
-  [ "$output" = '{"total":4,"ready":4,"blocked":0,"epic":0,"claimed":0,"apholds":0,"needs":0}' ] || { echo "$output"; false; }
+  [ "$output" = '{"total":4,"ready":4,"blocked":0,"epic":0,"claimed":0,"apclaimed":1,"needs":0}' ] || { echo "$output"; false; }
 }
 
 # --- sl-task-chain-json: the claimed task's dependency chain (T20261124-158321) ---

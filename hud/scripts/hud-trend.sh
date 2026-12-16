@@ -8,7 +8,7 @@
 #
 #   Queue   172 ▇▇▆▆▅▅*  -9 vs last wk  (in 14 / out 23)
 #   Support   5 ▃▅▆▄▃▂*  -1 vs last wk  (opened 2 / delivered 3)
-#   AP       32 ▂▃▅▆▇▅*  merged/wk      (holds 52 ▅▆▆▇▇▇ up)
+#   AP       32 ▂▃▅▆▇▅*  merged/wk
 #
 # Sources, all recomputed from history (nothing stored unless history cannot reproduce the number):
 #   Queue    git log -p of dev/TODO/queue.md on the default branch (same ref rule as the queue high watermark): the task
@@ -16,9 +16,7 @@
 #   Support  gh issue list --state all (createdAt / closedAt) of the support repo: open at each Monday, opened, closed
 #            (closed = delivered). The repo comes from --support, HUD_TREND_SUPPORT_REPO, else `issues.repo` of the HUD
 #            config (project file, then user file). HUD_TREND_SUPPORT_FILE reads the JSON from a file instead of gh.
-#   AP       history.jsonl in the autopilot data directory (AUTOPILOT_HISTORY_FILE): merged and cycles per week; the holds series is the
-#            only stored one, a snapshot line per week appended to <state>/holds-<key>.jsonl when that week has none
-#            (the count of `.holds` in the data directory's state.json cannot be recomputed). HUD_TREND_SNAPSHOT=0 skips it.
+#   AP       history.jsonl in the autopilot data directory (AUTOPILOT_HISTORY_FILE): merged and cycles per week.
 # A missing or unreadable source prints a dash for that line; the repo is only ever read. Weeks are UTC.
 #
 # hud-trend-json <root> [support repo] [gh config dir] prints {"rows":[{"key","label","short","full"}...],"at":N} or "null".
@@ -113,7 +111,8 @@ ht-support-series() {
 }
 
 # $1 history file $2 now $3 bounds -> {"merged":[..],"cycles":[..]} per bucket (cycles: every logged cycle but `capped`
-# ticks and the retired visit|advance|park lines, as autopilot-state.sh stats counts them); nothing without the file.
+# and `probed` ticks (a probe stops before its claim) and the retired visit|advance|park lines, as autopilot-state.sh
+# stats counts them); nothing without the file.
 ht-ap-series() {
   local file="$1" now="$2" bounds="$3" ends
   [ -r "$file" ] || return 1
@@ -126,28 +125,7 @@ ht-ap-series() {
      | select(.t != null)] as $h
     | [range(0; $b | length)] as $k
     | {merged: [$k[] | $b[.] as $s | $e[.] as $en | [$h[] | select(.t >= $s and .t < $en) | .m] | add // 0],
-       cycles: [$k[] | $b[.] as $s | $e[.] as $en | [$h[] | select(.t >= $s and .t < $en and .o != "capped")] | length]}' "$file" 2>/dev/null
-}
-
-# $1 root $2 now $3 bounds -> {"live":N|null,"series":[N|null ...]} holds: appends this week's snapshot when absent, then
-# reads the snapshots back (a week without one is null; the current week shows the live count).
-ht-holds-series() {
-  local root="$1" now="$2" bounds="$3" live="" dir file key week sf
-  sf="$(sl-ap-data-dir "$root")/state.json"
-  [ -r "$sf" ] || return 1
-  live=$(jq -r '((.holds | objects) // {}) | length' "$sf" 2>/dev/null) || live=""
-  [[ "$live" =~ ^[0-9]+$ ]] || return 1
-  key=$(printf '%s' "$root" | cksum | cut -d' ' -f1); dir=$(_ht-dir); file="$dir/holds-$key.jsonl"
-  week=$(printf '%s' "${bounds##* }" | jq -R -r 'tonumber | strftime("%Y-%m-%d")')
-  if [ "${HUD_TREND_SNAPSHOT:-1}" != 0 ] && mkdir -p "$dir" 2>/dev/null; then
-    grep -qF "\"week\":\"$week\"" "$file" 2>/dev/null || printf '{"week":"%s","holds":%s}\n' "$week" "$live" >>"$file" 2>/dev/null || true
-  fi
-  [ -r "$file" ] || file=/dev/null
-  jq -R -c -n --argjson live "$live" --argjson b "$(printf '%s' "$bounds" | jq -R -c 'split(" ") | map(tonumber)')" '
-    [inputs | fromjson? | select(type == "object" and (.week | type) == "string" and (.holds | type) == "number")] as $s
-    | {live: $live, series: [range(0; $b | length) | . as $i | ($b[$i] | strftime("%Y-%m-%d")) as $w
-        | if $i == ($b | length) - 1 then $live else ([$s[] | select(.week == $w) | .holds] | first // null) end]}' "$file" 2>/dev/null \
-    || printf '{"live":%s,"series":[]}\n' "$live"
+       cycles: [$k[] | $b[.] as $s | $e[.] as $en | [$h[] | select(.t >= $s and .t < $en and .o != "capped" and .o != "probed")] | length]}' "$file" 2>/dev/null
 }
 
 # $1 root -> the support repo from the HUD config (project file, then the user file): `issues.repo` or a bare string.
@@ -172,7 +150,7 @@ _ht-support-fetch() {
 
 # $1 root $2 support repo ("" = from config) $3 gh config dir -> the whole data object on stdout; a missing source is null.
 ht-data() {
-  local root="$1" repo="${2:-}" ghdir="${3:-}" now bounds weeks="${HT_WEEKS:-5}" q="" s="" a="" h="" raw hf
+  local root="$1" repo="${2:-}" ghdir="${3:-}" now bounds weeks="${HT_WEEKS:-5}" q="" s="" a="" raw hf
   now=$(_ht-now); bounds=$(ht-bounds "$now" "$weeks")
   q=$(ht-queue-series "$root" "$now" "$bounds" 2>/dev/null) || q=""
   [ -n "$repo" ] || repo=$(_ht-config-repo "$root") || repo=""
@@ -184,12 +162,11 @@ ht-data() {
   fi
   hf="${AUTOPILOT_HISTORY_FILE:-$(sl-ap-data-dir "$root")/history.jsonl}"
   a=$(ht-ap-series "$hf" "$now" "$bounds" 2>/dev/null) || a=""
-  h=$(ht-holds-series "$root" "$now" "$bounds" 2>/dev/null) || h=""
   jq -n -c --argjson b "$(printf '%s' "$bounds" | jq -R -c 'split(" ") | map(tonumber)')" --argjson now "$now" \
-    --arg q "$q" --arg s "$s" --arg a "$a" --arg h "$h" '
+    --arg q "$q" --arg s "$s" --arg a "$a" '
     def p($x): if $x == "" then null else ($x | fromjson) end;
     {now: $now, weeks: [$b[] | strftime("%m-%d")], queue: p($q), support: p($s),
-     ap: (p($a) as $ap | if $ap == null then null else $ap + {holds: p($h)} end)}'
+     ap: p($a)}'
 }
 
 # stdin: the ht-data object -> one JSON object per domain row {"key","label","short","full"} as {"rows":[...]}.
@@ -219,13 +196,8 @@ ht-rows() {
              full: line("Support"; $n; $sp; "\($dl | sgn) vs last wk"; "opened \($i) / delivered \($o)")} else null end),
         (if $d.ap then
           ($d.ap.merged | last) as $n | ($d.ap.merged | spark) as $sp
-          | ($d.ap.holds // null) as $h
-          | (if $h and ($h.series | length) > 0 then
-               ($h.live) as $hl | ([$h.series[:-1][] | numbers] | last) as $hp
-               | "holds \($hl) \($h.series | spark)" + (if $hp == null then "" elif $hl > $hp then " up" elif $hl < $hp then " down" else " flat" end)
-             else "" end) as $hs
           | {key: "ap", label: "AP", short: "AP \($n) \($sp) merged/wk",
-             full: line("AP"; $n; $sp; "merged/wk"; $hs)} else null end)
+             full: line("AP"; $n; $sp; "merged/wk"; "")} else null end)
       ] | map(select(. != null)))}'
 }
 
@@ -242,12 +214,12 @@ ht-render-table() {
   jq -r '
     def c($v): if $v == null then "-" else ($v | tostring) end;
     . as $d | ($d.weeks | length) as $n
-    | (["week", "queue", "in", "out", "support", "opened", "delivered", "ap merged", "cycles", "holds"] | map(. as $x | $x) | join("\t")),
+    | (["week", "queue", "in", "out", "support", "opened", "delivered", "ap merged", "cycles"] | map(. as $x | $x) | join("\t")),
       ([range(0; $n)][] | . as $i
         | ([ $d.weeks[$i] + (if $i == $n - 1 then "*" else "" end),
              c($d.queue.stock[$i]?), c($d.queue.in[$i]?), c($d.queue.out[$i]?),
              c($d.support.stock[$i]?), c($d.support.opened[$i]?), c($d.support.delivered[$i]?),
-             c($d.ap.merged[$i]?), c($d.ap.cycles[$i]?), c($d.ap.holds.series[$i]?) ] | join("\t")))' | column -t -s "$(printf '\t')"
+             c($d.ap.merged[$i]?), c($d.ap.cycles[$i]?) ] | join("\t")))' | column -t -s "$(printf '\t')"
 }
 
 # stdin: the ht-data object -> a horizontal histogram per domain (bar widths scaled per series, 30 columns at most).
@@ -262,7 +234,7 @@ ht-render-hist() {
     . as $d
     | (if $d.queue then hist("Queue: tasks at the end of each week"; $d.queue.stock; $d.weeks), hist("Queue: added per week"; $d.queue.in; $d.weeks), hist("Queue: closed per week"; $d.queue.out; $d.weeks) else "Queue: no data" end),
       (if $d.support then hist("Support: open issues at the end of each week"; $d.support.stock; $d.weeks), hist("Support: opened per week"; $d.support.opened; $d.weeks), hist("Support: delivered (closed) per week"; $d.support.delivered; $d.weeks) else "Support: no data" end),
-      (if $d.ap then hist("AP: merged per week"; $d.ap.merged; $d.weeks), hist("AP: cycles per week"; $d.ap.cycles; $d.weeks), (if $d.ap.holds then hist("AP: holds (weekly snapshot)"; $d.ap.holds.series; $d.weeks) else empty end) else "AP: no data" end)'
+      (if $d.ap then hist("AP: merged per week"; $d.ap.merged; $d.weeks), hist("AP: cycles per week"; $d.ap.cycles; $d.weeks) else "AP: no data" end)'
 }
 
 # $1 cache file $2 root $3 support repo $4 gh config dir -> rebuild the cache; never fails.

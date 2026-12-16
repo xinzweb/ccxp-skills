@@ -62,7 +62,7 @@ Background jobs from the job ledger: green `READY` = no job is running, yellow `
 
 ## queue
 
-Where `dev/TODO/queue.md` stands: `queue 44 = 30r 6w 3x` = 30 ready to take, 6 waiting on deps (an open task named in `depends_on`, or the legacy `Blocked by`), 3 epics. `2c` claimed by another session and `1h` needs a human (an external `depends_on` entry such as `owner-decision` or `person:<alias>`) appear only when above 0. `/hud details` also shows the claimed task's dependency chain on the CLONE row: `chain T1 -> T2 -> T3 (depth 2)`. Tasks the autopilot holds are not counted here: the AUTOPILOT row in `/hud details` shows `2 held by autopilot`. Narrow: it shrinks to `queue 30/44`. Read from the default branch on origin (no checkout), or from the working tree with `queue.source`. No `queue.md`, no cell. Switch: `queue`.
+Where `dev/TODO/queue.md` stands: `queue 44 = 30r 6w 3x` = 30 ready to take, 6 waiting on deps (an open task named in `depends_on`, or the legacy `Blocked by`), 3 epics. `2c` claimed by another session and `1h` needs a human (an external `depends_on` entry such as `owner-decision` or `person:<alias>`) appear only when above 0. `/hud details` also shows the claimed task's dependency chain on the CLONE row: `chain T1 -> T2 -> T3 (depth 2)`. Tasks the autopilot's own clones have claimed are not counted here: the AUTOPILOT row in `/hud details` shows `working 1, claimed 7`. Narrow: it shrinks to `queue 30/44`. Read from the default branch on origin (no checkout), or from the working tree with `queue.source`. No `queue.md`, no cell. Switch: `queue`.
 
 ## hub
 
@@ -86,7 +86,7 @@ The RCA progress of the Slack failure alerts of the last 7 days: `RCA 3/5` = 3 o
 
 ## trend | weekly, sparkline
 
-Where the queue, the support issues and the autopilot are heading, one line each: `Queue 172 ▇▇▆▆▅▅* -9` = 172 tasks now, a block per week (the last 5 full weeks, Monday to Sunday UTC, then this week so far, marked `*`), and the change since the end of last week. `/hud details` puts each sparkline and its change at the end of its section (QUEUE, SUPPORT, and the second AUTOPILOT line, where the number is merges this week). `hud/scripts/hud-trend.sh --line` spells the rest out: `(in 14 / out 23)` = tasks added and closed this week, `(opened 2 / delivered 3)` for support issues, and for AP `(holds 52 ... up)` = tasks the autopilot holds against last week. Each line is scaled to its own highest week. Computed from git history, `gh issue list` (the `issues.repo` in your config) and the autopilot's `history.jsonl`, cached 10 minutes, never waiting on the network; a source it cannot read leaves its line out. Run `hud/scripts/hud-trend.sh --table` or `--hist` for the numbers or a histogram. Switch: `"trend": false`.
+Where the queue, the support issues and the autopilot are heading, one line each: `Queue 172 ▇▇▆▆▅▅* -9` = 172 tasks now, a block per week (the last 5 full weeks, Monday to Sunday UTC, then this week so far, marked `*`), and the change since the end of last week. `/hud details` puts each sparkline and its change at the end of its section (QUEUE, SUPPORT, and the second AUTOPILOT line, where the number is merges this week). `hud/scripts/hud-trend.sh --line` spells the rest out: `(in 14 / out 23)` = tasks added and closed this week, `(opened 2 / delivered 3)` for support issues, and Each line is scaled to its own highest week. Computed from git history, `gh issue list` (the `issues.repo` in your config) and the autopilot's `history.jsonl`, cached 10 minutes, never waiting on the network; a source it cannot read leaves its line out. Run `hud/scripts/hud-trend.sh --table` or `--hist` for the numbers or a histogram. Switch: `"trend": false`.
 
 ## issues
 
@@ -173,7 +173,7 @@ First, with no divider:
 - `CLONE` the clone you work in: repo, branch, claimed task
 - `HUB` the hub overview (when configured)
 - `QUEUE` the task queue breakdown, then its weekly trend
-- `AUTOPILOT` two lines: status (on / paused / off, `max_dop` use with running cycles, red `stalled 2d` when the loop is overdue), then progress (24h merged and loops, average per day, `N held by autopilot`, merges per week)
+- `AUTOPILOT` two lines: status (on / paused / off, `max_dop` use with running cycles, red `stalled 2d` when the loop is overdue), then progress (24h merged and loops, average per day, `working N, claimed M` = the autopilot's running cycles and the tasks its clones have claimed, shown while something is claimed, in amber when more are claimed than worked on; then merges per week)
 
 A divider shows only when its group has a row.
 
