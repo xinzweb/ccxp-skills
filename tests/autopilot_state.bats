@@ -192,15 +192,15 @@ _j() { jq -r "$1" "$AUTOPILOT_STATE_FILE"; }
   run _ap cap; [ "$output" = ok ]
 }
 
-@test "eligible: a typed Blocked by wait or a needs: list is refused, Blocked by T<id> and SUPERVISED prose are not" {
+@test "eligible: an external depends_on entry or a needs: list is refused; a Blocked by status (removed) and SUPERVISED prose are not a gate" {
   local t="$BATS_TEST_TMPDIR/t.md"
   printf -- '---\nstatus: Open\nestimation: 1\n---\n# T\n' > "$t"
   run _ap eligible "$t"; [ "$status" -eq 0 ]
   printf -- '---\nstatus: In Progress — SUPERVISED (needs VPN)\n---\n# T\n' > "$t"
   run _ap eligible "$t"; [ "$status" -eq 0 ]
   printf -- '---\nstatus: Blocked by T20260101-000001\n---\n# T\n' > "$t"
-  run _ap eligible "$t"; [ "$status" -eq 0 ]   # a dependency now, worked through its chain
-  printf -- '---\nstatus: Blocked by person:person-a\n---\n# T\n' > "$t"
+  run _ap eligible "$t"; [ "$status" -eq 0 ]   # no longer read (lint rejects the status)
+  printf -- '---\nstatus: Open\ndepends_on: [person:person-a]\n---\n# T\n' > "$t"
   run _ap eligible "$t"; [ "$status" -ne 0 ]
   printf -- '---\nstatus: Open\nneeds: [human]\n---\n# T\n' > "$t"
   run _ap eligible "$t"; [ "$status" -ne 0 ]
@@ -797,13 +797,13 @@ _nh_task() {
   for c in skip unskip marked attention-list advance parked parked-list; do run _ap "$c" T1; [ "$status" -eq 2 ]; done
 }
 
-@test "eligible: the old human-only words are no gate any more; only typed Blocked by waits and needs: are refused (d174)" {
+@test "eligible: the old human-only words are no gate any more; only external depends_on entries and needs: are refused (d174)" {
   local t="$BATS_TEST_TMPDIR/t.md" s
   for s in 'In Progress — SUPERVISED (needs VPN)' 'Open — BLOCKED upstream' 'Review — needs manual QA' 'Open — sign-off pending'; do
     printf -- '---\nstatus: %s\n---\n# T\n' "$s" > "$t"
     run _ap eligible "$t"; [ "$status" -eq 0 ]
   done
-  printf -- '---\nstatus: Blocked by ext:vendor reply\n---\n# T\n' > "$t"
+  printf -- '---\nstatus: Open\ndepends_on: [ext:vendor reply]\n---\n# T\n' > "$t"
   run _ap eligible "$t"; [ "$status" -ne 0 ]
   printf -- '---\nstatus: Open — needs a human [decision]: pick one\n---\n# T\n' > "$t"
   run _ap eligible "$t"; [ "$status" -eq 0 ]
@@ -906,11 +906,11 @@ _plan() { _report "$@"; _ap plan "$BATS_TEST_TMPDIR/report.txt"; }
   run _ap record progress 1 T20260101-000004; [ "$output" = resumed ]
 }
 
-@test "top: the id /drive will pick, skipping typed Blocked by waits; a SUPERVISED word is no gate" {
+@test "top: the id /drive will pick, skipping external waits; a SUPERVISED word is no gate" {
   _nh_repo
   echo "# TODO Queue" > "$AUTOPILOT_REPO_ROOT/dev/TODO/queue.md"
   run _ap top "$AUTOPILOT_REPO_ROOT"; [ -z "$output" ]
-  _nh_task T20260101-000001 "Blocked by person:person-a" a
+  _nh_task T20260101-000001 $'Open\ndepends_on: [person:person-a]' a
   _nh_task T20260101-000002 "Open — SUPERVISED (needs VPN)" b
   _nh_task T20260101-000003 "Open" c
   run _ap top "$AUTOPILOT_REPO_ROOT"; [ "$output" = T20260101-000002 ]
@@ -924,10 +924,10 @@ _plan() { _report "$@"; _ap plan "$BATS_TEST_TMPDIR/report.txt"; }
   run _ap final-report; [ "$status" -eq 2 ]
 }
 
-@test "pickable: pick, drift and none; a Blocked by status never counts as pickable, SUPERVISED prose does" {
+@test "pickable: pick, drift and none; an external wait never counts as pickable, SUPERVISED prose does" {
   _nh_repo
   echo "# TODO Queue" > "$AUTOPILOT_REPO_ROOT/dev/TODO/queue.md"
-  _nh_task T20260101-000001 "Blocked by person:person-a" a
+  _nh_task T20260101-000001 $'Open\ndepends_on: [person:person-a]' a
   run _ap pickable "$AUTOPILOT_REPO_ROOT"; [ "$output" = none ]
   _nh_task T20260101-000002 "Open" b
   run _ap pickable "$AUTOPILOT_REPO_ROOT"; [ "$output" = pick ]
@@ -1339,7 +1339,7 @@ _ap_on() { _ap start >/dev/null; }
   _nh_repo
   echo "# TODO Queue" > "$AUTOPILOT_REPO_ROOT/dev/TODO/queue.md"
   _nh_task T20260101-000001 "Open" a
-  _nh_task T20260101-000002 "Blocked by T20260101-000001" b
+  _nh_task T20260101-000002 $'Open\ndepends_on: [T20260101-000001]' b
   _nh_task T20260101-000003 "Open" c
   _nh_task T20260101-000004 "Open" d
   run _ap top "$AUTOPILOT_REPO_ROOT"; [ "$output" = T20260101-000001 ]
@@ -1849,7 +1849,7 @@ _hub_three() {
   run _ap top "$AUTOPILOT_REPO_ROOT"; [ "$output" = T20260101-000002 ]
   _ap busy on T20260101-000002 --slot 2 >/dev/null
   run _ap top "$AUTOPILOT_REPO_ROOT"; [ "$output" = T20260101-000001 ]
-  printf -- '---\nstatus: Blocked by person:x\nestimation: 1\n---\n# t\n' > "$AUTOPILOT_REPO_ROOT/dev/TODO/T20260101-000001-a.md"
+  printf -- '---\nstatus: Open\ndepends_on: [person:x]\nestimation: 1\n---\n# t\n' > "$AUTOPILOT_REPO_ROOT/dev/TODO/T20260101-000001-a.md"
   _ap busy off >/dev/null
   run _ap top "$AUTOPILOT_REPO_ROOT"; [ "$output" = T20260101-000003 ]   # the first pin is free again; the gated pin 1 and the closed pin 9 are passed over
   _ap busy on T20260101-000003 >/dev/null
@@ -2086,11 +2086,11 @@ _sc_visit() { local i; for i in "$@"; do _ap visit "$i" stalled "r" snap1 >/dev/
   run _sc_nv; [ "$output" = T20260101-000001 ]
 }
 
-@test "next-visit: no --skip-gated, so a task with an external depends_on entry or a typed wait is visited; a Done or event task is not" {
+@test "next-visit: no --skip-gated, so a task with an external depends_on entry is visited; a Done or event task is not" {
   _sc_repo
   _tier_task T20260101-000001 3 a; _tier_task T20260101-000002 3 b; _tier_task T20260101-000003 3 c; _tier_task T20260101-000004 3 d
   sed -i.bak 's/^status: Open$/status: Open\ndepends_on: [human]/' "$AUTOPILOT_REPO_ROOT/dev/TODO/T20260101-000001-a.md"
-  sed -i.bak 's/^status: Open$/status: Blocked by person:alice/' "$AUTOPILOT_REPO_ROOT/dev/TODO/T20260101-000002-b.md"
+  sed -i.bak 's/^status: Open$/status: Open\ndepends_on: [person:alice]/' "$AUTOPILOT_REPO_ROOT/dev/TODO/T20260101-000002-b.md"
   sed -i.bak 's/^status: Open$/status: Done/' "$AUTOPILOT_REPO_ROOT/dev/TODO/T20260101-000003-c.md"
   sed -i.bak 's/^status: Open$/status: Open\ntype: event/' "$AUTOPILOT_REPO_ROOT/dev/TODO/T20260101-000004-d.md"
   rm "$AUTOPILOT_REPO_ROOT"/dev/TODO/*.bak

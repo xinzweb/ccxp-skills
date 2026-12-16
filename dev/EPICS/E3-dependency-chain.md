@@ -55,6 +55,6 @@ This epic is a spec for the owner to review; nothing in it is implemented yet. S
 - [T20261124-177980](../JOURNAL/2026-12-15-T20261124-177980-blocked-by-migration-script-and-dry-run-report.md) — (c) migration script with dry run, plus dry-run report on synxdb-build-pipeline
 - [T20261124-112157](../JOURNAL/2026-12-11-T20261124-112157-drive-and-autopilot-work-first-open-leaf.md) — (d) `/drive` Phase 6 and autopilot pick: work the first open leaf
 - [T20261124-158321](../JOURNAL/2026-12-11-T20261124-158321-hud-chain-display-and-sweep-phase-2.md) — (e) HUD chain display and sweep Phase 2
-- [T20261211-125733](../TODO/T20261211-125733-remove-blocked-by-status-and-compat-reader.md) — remove `Blocked by` and the compat reader after the window
+- [T20261211-125733](../JOURNAL/2026-12-16-T20261211-125733-remove-blocked-by-status-and-compat-reader.md) — remove `Blocked by` and the compat reader after the window
 - [T20261125-264487](../JOURNAL/2026-12-11-T20261125-264487-retire-blocks-field-depends-on-only.md) — Retire `blocks`, keep only `depends_on`
 - [T20261126-213289](../JOURNAL/2026-12-11-T20261126-213289-todo-sweep-orders-queue-by-depends-on.md) — `/task sweep` orders queue.md by depends_on

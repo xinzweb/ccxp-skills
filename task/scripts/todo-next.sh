@@ -10,15 +10,14 @@
 #
 #   todo-next.sh [--skip-gated] [--check] [--exclude T<id>[,T<id>...]] [--nth N] [--here] [--when W]
 #                [--tier N[,N...]] [--ids]
-#     --skip-gated  also skip gated tasks (a non-empty `needs:` list, or a typed/prose
-#                   `Blocked by` wait; see todo-gated in _lib.sh) and, for a task with open
+#     --skip-gated  also skip gated tasks (an external `depends_on:` entry or a non-empty
+#                   `needs:` list; see todo-gated in _lib.sh) and, for a task with open
 #                   dependencies, list its first free open leaf instead (todo-deps.sh leaf;
 #                   a task whose leaves are all unavailable is passed over). Used by
 #                   /drive's auto-pick; the default listing still shows them.
 #     --check       print nothing; exit 0 when at least one task would be listed,
 #                   1 when none
-#     --exclude     skip these task ids (in flight in another autopilot slot) and every task whose
-#                   status is `Blocked by` one of them
+#     --exclude     skip these task ids (in flight in another autopilot slot)
 #     --nth N       list only the Nth survivor (1-based) instead of the first 3; with --check,
 #                   exit 0 only when at least N survive
 #     --tier        only tasks whose effective tier (todo-tier: frontmatter `tier:`, default 3) is listed
@@ -121,19 +120,15 @@ function todo-next-main() {
     if [ "$dim_filter" = 1 ]; then
       case $'\n'"$dim_ids"$'\n' in *$'\n'"$id"$'\n'*) : ;; *) continue ;; esac
     fi
-    if [ "$skip_gated" = 1 ] && todo-gated "$status" "$task_file"; then
-      # a typed wait or a legacy needs: line is a hard gate; a goal gated only by an external
+    if [ "$skip_gated" = 1 ] && todo-gated "$task_file"; then
+      # a legacy needs: line is a hard gate; a goal gated only by an external
       # depends_on entry still yields the first free open leaf of its task chain (d101)
-      todo-gated "$status" "" && continue
       [ -z "$(todo-needs "$task_file")" ] || continue
       gleaf="$(bash "$TODO_SCRIPTS_DIR/todo-deps.sh" leaf "$id" --dir "$TODO_QUEUE_DIR/dev/TODO" 2>/dev/null)" || continue
       [ -n "$gleaf" ] && [ "$gleaf" != "$id" ] || continue
     fi
     if [ -n "$exclude" ]; then
       case "$exclude" in *",$id,"*) continue ;; esac
-      if [[ "$status" =~ ^Blocked\ by\ (T[0-9-]+) ]]; then
-        case "$exclude" in *",${BASH_REMATCH[1]},"*) continue ;; esac
-      fi
     fi
 
     if [ -n "$tiers" ]; then
@@ -189,14 +184,6 @@ function todo-next-main() {
 
     blocks="$(todo-dependants "$id" "$TODO_QUEUE_DIR/dev/TODO" | paste -sd, - | sed 's/,/, /g')"
     [ -n "$blocks" ] && printf '  Unblocks: %s\n' "$blocks"
-
-    # Step 5: a still-open blocker gets a plain callout, no interpretation.
-    if [[ "$status" =~ ^Blocked\ by\ (T[0-9-]+) ]]; then
-      local blocker_id="${BASH_REMATCH[1]}"
-      if compgen -G "$TODO_QUEUE_DIR/dev/TODO/${blocker_id}-*.md" > /dev/null 2>&1; then
-        printf '  Blocked by an open task (%s) — run /task sweep, not interpreted further here\n' "$blocker_id"
-      fi
-    fi
 
     if [ "$nth" -gt 0 ]; then break; fi
     [ "$picked" -ge 3 ] && break

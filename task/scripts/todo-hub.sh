@@ -255,8 +255,7 @@ function hub-rank() {
        | map(select(.status | test("^[[:space:]]*(done|parked|revisit)([^a-zA-Z]|$)"; "i") | not))) as $open
     | ($open | map({key: (.slug + "|" + .id), value: .}) | from_entries) as $byk
     | ($open | map(. as $t | . + {
-         gated: ((.status | test("(^|[^a-zA-Z])blocked by([^a-zA-Z]|$)"; "i"))
-                 or (.deps | any(. as $d | $byk[$t.slug + "|" + $d] != null))),
+         gated: (.deps | any(. as $d | $byk[$t.slug + "|" + $d] != null)),
          claimed: (.claimed_by != "") })) as $tasks
     | ($tasks | map({key: (.slug + "|" + .id), value: .}) | from_entries) as $tk
     | ($pins | tsv | map({token: .[0], id: .[1], note: (.[2] // "")})) as $P

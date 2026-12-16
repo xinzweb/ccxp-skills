@@ -12,11 +12,10 @@
 #
 # Checks, in order, first failure wins; none failing is READY:
 #   1 a live peer holds the claim                     (todo-claim-state: peer:*)
-#   2 a typed or prose `Blocked by` wait             (todo-gated on the status line)
-#   3 an external `depends_on` entry                 (todo-external): `pr:<n>` is met when that PR is
+#   2 an external `depends_on` entry                 (todo-external): `pr:<n>` is met when that PR is
 #       merged or closed, `run:<id>` when that run is completed; any other entry (human, person:<alias>,
 #       ext:<text>, owner-decision, vpn, ...) blocks until the owner drops it from the task file
-#   4 an open task-id dependency                     (names the first free leaf, todo-deps.sh leaf)
+#   3 an open task-id dependency                     (names the first free leaf, todo-deps.sh leaf)
 # A fact that cannot be read (no network, a gh failure) never blocks: the condition counts as met and the
 # snapshot records `unread` (fail open; /drive's own first phase re-checks, as preflight.sh does for freeze).
 # The one exception is another clone's claim whose liveness cannot be read: that counts as live (task_claim.sh
@@ -163,11 +162,8 @@ function task-ready() (
   snap="$(printf '%s\n' "${parts[@]}" | task-ready-sha)"
 
   # --- verdict, first failure wins ---------------------------------------------------------------
-  local status_line; status_line="status: $(todo-fm-get "$file" status)"
   if [ "${claim%%:*}" = peer ]; then
     verdict=NOT-READY; reason="claimed by a live session (${claim#peer:})"
-  elif todo-gated "$status_line"; then
-    verdict=NOT-READY; reason="waits on a person or outside party (${status_line#status: })"
   elif [ "${#blocking_ext[@]}" -gt 0 ]; then
     verdict=NOT-READY; reason="waits on ${blocking_ext[0]}"
     [ "${#blocking_ext[@]}" -le 1 ] || reason="$reason (+$(( ${#blocking_ext[@]} - 1 )) more)"

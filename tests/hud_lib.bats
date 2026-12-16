@@ -447,9 +447,9 @@ _queue_fixture() {
   local repo; repo=$(_make_repo "$1")
   printf '# TODO Queue\n\nprose line\n\n' > "$repo/dev/TODO/queue.md"
   _task "$repo" 1 Open                                   # ready
-  _task "$repo" 2 "Blocked by T20260101-000003 — wait"   # blocked (blocker still open)
+  _task "$repo" 2 Open "depends_on: [T20260101-000003]"    # blocked (dependency still open)
   _task "$repo" 3 Open                                   # ready
-  _task "$repo" 4 "Blocked by T20260101-999999"          # blocker gone: ready
+  _task "$repo" 4 Open "depends_on: [T20260101-999999]"    # dependency gone: ready
   _task "$repo" 5 "In Progress — SUPERVISED (needs VPN)" # ready: no longer a bucket
   _task "$repo" 6 "Open — waiting on HashData review"    # ready: free text is no signal any more
   _task "$repo" 7 "Open — needs owner decision"          # ready: same
@@ -541,7 +541,7 @@ _queue_fixture() {
   _task "$repo" 1 "Open — mentions the umbrella repo"                     # false positive: ready
   _task "$repo" 2 Open "" "Dry-run the enterprise-umbrella tag"           # false positive: ready
   _task "$repo" 3 "Open — an epic cleanup of strings" "" "Epic strings tracking task"  # ready
-  _task "$repo" 4 "Blocked by T20260101-000001 — umbrella"                # blocked per other rules
+  _task "$repo" 4 Open "depends_on: [T20260101-000001]"                    # blocked per other rules
   _task "$repo" 5 Open "children: [T20260101-000001]"                     # children: epic
   _task "$repo" 6 Open "" "Design — EPIC (Design)"                        # uppercase marker in title
   _task "$repo" 7 "Design — EPIC (Design)"                                # uppercase marker in status

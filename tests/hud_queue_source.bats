@@ -30,6 +30,7 @@ _q() { bash -c "source '$LIB'; sl-queue-json '$1' '${2:-}'"; }
 _task() {
   printf -- '---\nstatus: %s\n' "$2"
   [ -z "${3:-}" ] || printf 'claimed_by: %s\n' "$3"
+  [ -z "${4:-}" ] || printf 'depends_on: [%s]\n' "$4"
   printf -- '---\n\n# T20260101-00000%s: task %s\n' "$1" "$1"
 }
 
@@ -53,7 +54,7 @@ _origin_moves_on() {
   printf -- '- [T20260101-000003](T20260101-000003-c.md): c\n' >> "$SEED/dev/TODO/queue.md"
   _task 3 Open > "$SEED/dev/TODO/T20260101-000003-c.md"
   _task 2 Open "someone-else:abc" > "$SEED/dev/TODO/T20260101-000002-b.md"
-  _task 1 "Blocked by T20260101-000003" > "$SEED/dev/TODO/T20260101-000001-a.md"
+  _task 1 Open "" T20260101-000003 > "$SEED/dev/TODO/T20260101-000001-a.md"
   git -C "$SEED" add -A && git -C "$SEED" commit -q -m more && git -C "$SEED" push -q origin HEAD:"${1:-main}"
 }
 
@@ -283,19 +284,12 @@ _dep_world() {
   [ "$(jq -c '[.blocked,.ready]' <<<"$output")" = '[1,3]' ] || { echo "$output"; false; }
 }
 
-@test "blocked: a task named in an open task's legacy blocks: line is blocked" {
+@test "blocked: a legacy blocks: line and a Blocked by status are no longer read, and an epic marker still wins over depends_on" {
   _dep_world
-  _dep_task 1 'blocks: [T20260101-000003]\n'; _dep_task 2 ''; _dep_task 3 ''; _dep_task 4 ''
-  run _q "$WT"
-  [ "$(jq -c '[.blocked,.ready]' <<<"$output")" = '[1,3]' ] || { echo "$output"; false; }
-}
-
-@test "blocked: the legacy Blocked by status still blocks, and an epic marker still wins over depends_on" {
-  _dep_world
-  _dep_task 1 ''; printf -- '---\nstatus: Blocked by T20260101-000001\n---\n\n# T20260101-000002: x\n' > "$WT/dev/TODO/T20260101-000002-t.md"
+  _dep_task 1 'blocks: [T20260101-000003]\n'; printf -- '---\nstatus: Blocked by T20260101-000001\n---\n\n# T20260101-000002: x\n' > "$WT/dev/TODO/T20260101-000002-t.md"
   _dep_task 3 'children: [T20260101-000004]\ndepends_on: [T20260101-000001]\n'; _dep_task 4 ''
   run _q "$WT"
-  [ "$(jq -c '[.blocked,.epic,.ready]' <<<"$output")" = '[1,1,2]' ] || { echo "$output"; false; }
+  [ "$(jq -c '[.blocked,.epic,.ready]' <<<"$output")" = '[0,1,3]' ] || { echo "$output"; false; }
 }
 
 @test "needs: a non-empty needs: (flow or list form) is counted apart, never as waiting on deps" {

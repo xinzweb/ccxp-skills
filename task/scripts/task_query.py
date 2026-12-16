@@ -12,7 +12,7 @@ Usage: task-query.sh [filters] [--group-by when|place|person|type] [--json]
   --place <slug>      task lists that place
   --here              place absent (anywhere) or in the `here:` list of the profile file
   --person <alias>    task lists that person
-  --waiting-on <alias|any>   status `Blocked by person:<alias>`
+  --waiting-on <alias|any>   `depends_on:` entry `person:<alias>`
   --type <t>          chore|feature|bug|event|research|spike|rca|support|other
   --all               include Done / Parked / Revisit (default: open only)
   --json              machine-readable output
@@ -79,6 +79,7 @@ def frontmatter(path):
         return keys, ""
     h1 = ""
     if lines and lines[0].strip() == "---":
+        cur = None
         for ln in lines[1:]:
             if ln.strip() == "---":
                 break
@@ -86,6 +87,11 @@ def frontmatter(path):
             if m:
                 v = re.sub(r"\s+#.*$", "", m.group(2)).strip()
                 keys[m.group(1)] = v
+                cur = m.group(1)
+            elif cur == "depends_on" and re.match(r"^\s*-\s+\S", ln):
+                # block-list form: fold each item into one comma list
+                item = re.sub(r"\s+#.*$", "", re.sub(r"^\s*-\s+", "", ln)).strip()
+                keys["depends_on"] = (keys["depends_on"] + "," + item) if keys["depends_on"] else item
     for ln in lines:
         if ln.startswith("# "):
             h1 = ln[2:].strip()
@@ -116,10 +122,9 @@ def status_open(status):
     return head not in CLOSED
 
 
-def waiting_on(status):
-    if not re.match(r"^blocked\b", status.strip(), re.I):
-        return []
-    return [m.group(1).rstrip(",;.") for m in re.finditer(r"\bperson:(\S+)", status)]
+def waiting_on(depends_on):
+    """Aliases of the `person:<alias>` entries of `depends_on:` (the people a task waits on)."""
+    return [i[len("person:"):] for i in as_list(depends_on) if i.startswith("person:") and len(i) > len("person:")]
 
 
 def last_edit(path):
@@ -190,7 +195,7 @@ def load_tasks(root):
             "type": re.sub(r"['\"]", "", k.get("type", "")).strip().lower(),
             "when": k.get("when", "").strip("'\""), "when_end": k.get("when-end", "").strip("'\""),
             "place": as_list(k.get("place")), "person": as_list(k.get("person")),
-            "waiting_on": waiting_on(k.get("status", "")), "deadline": k.get("deadline", ""),
+            "waiting_on": waiting_on(k.get("depends_on", "")), "deadline": k.get("deadline", ""),
             "_path": path,
         })
     return tasks

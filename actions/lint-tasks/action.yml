@@ -27,9 +27,9 @@ runs:
           mapfile -t changed < <(git diff --name-only --diff-filter=d \
             "origin/${base_ref}"...HEAD -- 'dev/TODO/**' 'dev/PARKING/**' || true)
           # Always invoke the linter — even with no changed task files. The
-          # board-wide blocked-by cross-reference pass must run on every task PR,
-          # because a blocker going Done in a close-PR (TODO→JOURNAL) does NOT
-          # modify the blocked file, so it would never appear in the diff. The
+          # board-wide depends_on pass must run on every task PR, because a
+          # dependency going Done in a close-PR (TODO→JOURNAL) does NOT modify
+          # the dependant file, so it would never appear in the diff. The
           # schema pass still scopes to the changed files; the board pass does
           # not. (Run the consumer workflow on dev/JOURNAL/** too, so close-PRs
           # trigger it.)

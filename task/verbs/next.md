@@ -6,7 +6,7 @@ Queue format and metadata: [`../backlog.md`](../backlog.md).
 
 ## Argument
 
-`[--skip-gated | --check | --ids | --tier | --exclude | --here | --when <W>]` — none shows the top 3 non-done, non-peer-claimed tasks off the queue (does not check blocked-by/lint-frozen: that is `sweep`'s job). `--skip-gated` also skips gated tasks (`Blocked by`); `--check` prints nothing and exits 0 when something would be listed, 1 when not; `/drive` auto-pick and `/autopilot` use both.
+`[--skip-gated | --check | --ids | --tier | --exclude | --here | --when <W>]` — none shows the top 3 non-done, non-peer-claimed tasks off the queue (does not check dependencies or lint-frozen: that is `sweep`'s job). `--skip-gated` also skips gated tasks (an external `depends_on` entry); `--check` prints nothing and exits 0 when something would be listed, 1 when not; `/drive` auto-pick and `/autopilot` use both.
 
 ## Active repo (`/repo switch`)
 
@@ -19,7 +19,7 @@ Queue format and metadata: [`../backlog.md`](../backlog.md).
 **Goal: quickly surface the top 3 lines of the queue worth looking at (fits
 one page).** The queue's order already encodes priority; this workflow only
 skips entries that are pure noise to show (already finished, or owned by
-someone else right now). Everything else — a `Blocked by T{id}` status, a
+someone else right now). Everything else — an open `depends_on`, a
 lint-frozen frontmatter — is shown as-is, status and all, rather than
 silently filtered. If the top 3 turn out to be mostly non-actionable, that's
 a signal to run `/task sweep` (which does the deeper analysis: fixing stale
@@ -39,16 +39,16 @@ implements; it stays documented here for a human reading this skill.
 2. **Walk the queue top to bottom, skipping only**:
    - `Done`, legacy `Revisit`/`Parked` — finished or not active backlog, never useful as "next" work.
    - **By default (peer mode; disable with `CCXP_PEER_MODE=0`)** tasks **claimed by another live session**: read the frontmatter `claimed_by:` (`bash <skills-root>/_session/task_claim.sh read <id>`) — if it is non-empty and not this session's id (`task_claim.sh claimant-id`), skip it *unless* `task_claim.sh reclaimable <id>` reports `reclaimable` (a stale claim — no open PR, no commits in N days). This keeps the recommendation off tickets another peer is actively driving. With `CCXP_PEER_MODE=0`: no claim filtering.
-   - Nothing else is checked here — no dependency-graph walk, no lint-frozen probe. A task with `status: Blocked by T{id}` or one `/drive` would refuse to claim (lint-frozen frontmatter, e.g. the [T20260626-353630] schema-fork class) still counts toward the 3; its status column says so.
+   - Nothing else is checked here — no dependency-graph walk, no lint-frozen probe. A task with an open `depends_on` or one `/drive` would refuse to claim (lint-frozen frontmatter, e.g. the [T20260626-353630] schema-fork class) still counts toward the 3; its status column says so.
 3. Collect the first 3 tasks that survive the skips above, in queue order.
 4. Present the top 3 with:
    - What the task is, and its **queue position** (e.g. "#3 of 42")
-   - Current status verbatim, including a `Blocked by T{id}` prefix if present — don't resolve it, just show it
+   - Current status verbatim — don't resolve it, just show it
    - **Deadline** if set, and **Scheduled** (≥ this Monday = landed in the active iteration at a past IPM)
    - **Claim status** (unclaimed / claimed by this session / reclaimable stale peer claim)
-   - **Unblocks:** the tasks whose `depends_on` names this task, derived by `todo-dependants` (e.g. "Unblocks: T20260320-000029, T20260320-000045"); a legacy `blocks:` line is merged in with a warning
+   - **Unblocks:** the tasks whose `depends_on` names this task, derived by `todo-dependants` (e.g. "Unblocks: T20260320-000029, T20260320-000045")
    - The next concrete action to move it forward, if evident from the file
-5. If any of the 3 are `Blocked by` an open task, call that out plainly and point at `/task sweep` rather than trying to interpret it further.
+5. If any of the 3 depend on an open task, call that out plainly and point at `/task sweep` rather than trying to interpret it further.
 
 ### P0 escape hatch
 

@@ -15,11 +15,10 @@
 # a pointer another session set on the same profile. Every id must resolve to exactly one
 # dev/TODO/T<id>-*.md BEFORE queue.md is touched; any failure leaves it as it was.
 #   stage   adds missing ids: appended, or immediately before the frontmost queued
-#           task that depends on it (derived: `depends_on:` or `status: Blocked by`
-#           naming it; a legacy `blocks:` line still reads, with a warning).
+#           task that depends on it (derived: a `depends_on:` naming it).
 #           Never moves a queued id.
-#   top     expands each id into its `depends_on:` chain (a legacy `Blocked by`
-#           status reads too; dependencies first, 10 hops max, cycle = exit 4), then moves the list to the front (first
+#   top     expands each id into its `depends_on:` chain
+#           (dependencies first, 10 hops max, cycle = exit 4), then moves the list to the front (first
 #           listed wins slot 1) or, with --before, immediately above T<id>
 #           (which must already be queued), keeping list order.
 #   bottom  moves the ids to the back (first listed wins the very last slot).
@@ -107,7 +106,7 @@ function qo_total() { grep -c '^- \[' "$QT" || true; }
 
 # ---- blocker chain (top) ----------------------------------------------------
 # qo_chain <id>: ids in dependency order, deepest dependency first, <id> last.
-# Walks todo-deps (depends_on plus a legacy `Blocked by` status); an id with no
+# Walks todo-deps (depends_on); an id with no
 # open file (closed or in another repo) is not followed. Runs in a subshell
 # ($(...)), so its globals never leak.
 QO_ORDER=() QO_PATH=" " QO_DONE=" "
@@ -169,8 +168,7 @@ function qo_stage() {
 }
 
 # Frontmost queued task that depends on <id> (derived by todo-dependants: a
-# `depends_on:` or `Blocked by` naming it, or its own legacy `blocks:` line,
-# which warns on stderr); '' if none.
+# `depends_on:` naming it); '' if none.
 function qo_frontmost_blocked() {
   local id="$1" n tid title deps
   deps="$(todo-dependants "$id" "$REPO/dev/TODO")"

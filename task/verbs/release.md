@@ -20,5 +20,5 @@ Replace `claim.md` §1.3's `release-others` and `acquire` with only:
 bash <skills-root>/_session/task_claim.sh release T<id> Open
 ```
 
-- Pass a different final status (for example `Blocked by T...`) when that is why the claim is dropped, matching `/drive` Phase 7's close-release convention.
+- Pass a different final status (for example `Review`) when that is why the claim is dropped, matching `/drive` Phase 7's close-release convention.
 - The clone-locality guard, the commit, the push, the PR and the `/address-pr` hand-off are `claim.md` §1.1, §1.4 and §1.6 unchanged; there is no race to lose, so §1.5 does not apply.

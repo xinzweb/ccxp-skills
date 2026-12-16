@@ -76,25 +76,16 @@ _sw() { run bash "$SWEEP" "$@" --root "$R"; }
   [[ "$output" == *$'REMOVE\t'"$C"$'\t'"$C-t.md"* ]]
 }
 
-@test "plan: UNBLOCK when every blocker has left dev/TODO, Design if a design section exists" {
-  _task $A t "Blocked by $B — waiting on infra"
-  _task $C t "Blocked by $D" $'## Design\n\nthing'
-  _queue $A $C
-  _sw plan
-  [[ "$output" == *$'UNBLOCK\t'"$A"$'\tOpen\t'"$B"* ]]
-  [[ "$output" == *$'UNBLOCK\t'"$C"$'\tDesign\t'"$D"* ]]
-}
-
-@test "plan: a blocker still in dev/TODO is not stale; one stale of two is not unblocked" {
-  _task $A t "Blocked by $B, $C"
-  _task $B t Open
-  _queue $B $A
+@test "plan: a Blocked by status is no longer read: no UNBLOCK, no ordering" {
+  _task $A t "Blocked by $B — waiting on infra"; _task $B t Open; _task $C t "Blocked by $D"
+  _queue $A $B $C
   _sw plan
   [ "$status" -eq 3 ]
+  [[ "$output" != *UNBLOCK* ]]
 }
 
 @test "plan: ORDER_VIOLATION only when the blocker is queued behind the blocked task" {
-  _task $A t "Blocked by $B"; _task $B t Open
+  _fm_task $A "depends_on: [$B]"; _task $B t Open
   _queue $A $B
   _sw plan
   [ "$output" = "$(printf 'ORDER_VIOLATION\t%s\t%s' "$B" "$A")" ]
@@ -104,7 +95,7 @@ _sw() { run bash "$SWEEP" "$@" --root "$R"; }
 }
 
 @test "plan: ordering counts tasks ADD would append" {
-  _task $A t "Blocked by $B"; _task $B t Open
+  _fm_task $A "depends_on: [$B]"; _task $B t Open
   _queue $A
   _sw plan
   [[ "$output" == *$'ADD\t'"$B"* ]]
@@ -132,7 +123,7 @@ _sw() { run bash "$SWEEP" "$@" --root "$R"; }
 }
 
 @test "plan is read-only" {
-  _task $A t Done; _task $B t "Blocked by $C"
+  _task $A t Done; _fm_task $B "depends_on: [$C]"
   _queue $A $D
   before="$(find "$R" -type f | sort | xargs cat | cksum)"
   _sw plan
@@ -155,41 +146,18 @@ _sw() { run bash "$SWEEP" "$@" --root "$R"; }
 }
 
 @test "apply: --dry-run prints DRY-RUN lines and writes nothing" {
-  _task $A t "Blocked by $D"; _task $B t Done
+  _fm_task $A "depends_on: [$D]"; _task $B t Done
   _queue $A $B
   before="$(find "$R" -type f | sort | xargs cat | cksum)"
   for p in 1 2 3a; do _sw apply --phase $p --dry-run; [[ "$status" -eq 0 || "$status" -eq 3 ]]; done
   _sw apply --phase 2 --dry-run
-  [[ "$output" == DRY-RUN\ UNBLOCKED* ]]
+  [[ "$output" == DRY-RUN\ DEPENDENCY-DROPPED* ]]
   after="$(find "$R" -type f | sort | xargs cat | cksum)"
   [ "$before" = "$after" ]
 }
 
-@test "apply phase 2: unblocks, preserves notes, strikes dependency lines, links the journal file" {
-  printf -- '---\nstatus: Done\n---\n# x\n' > "dev/JOURNAL/2000-01-02-$B-t.md"
-  _task $A t "Blocked by $B — waiting on infra" $'## Dependencies\n\n- **'"$B"$'** — the thing\n- **'"$C"$'** — other\n\n## Notes\n\nmentions '"$B"
-  _queue $A
-  _sw apply --phase 2
-  [ "$status" -eq 0 ]
-  grep -q '^status: Open — waiting on infra$' dev/TODO/$A-t.md
-  grep -q "^- ~~\*\*$B\*\* — the thing~~ ✅ Done (see dev/JOURNAL/2000-01-02-$B-t.md)$" dev/TODO/$A-t.md
-  grep -q "^- \*\*$C\*\* — other$" dev/TODO/$A-t.md
-  grep -q "^mentions $B$" dev/TODO/$A-t.md
-  head -1 dev/TODO/$A-t.md | grep -qx -- '---'
-  _sw apply --phase 2
-  [ "$status" -eq 3 ]
-}
-
-@test "apply phase 2: no journal file -> Resolved wording, Design when a design section exists" {
-  _task $A t "Blocked by $B" $'## Design\n\nx\n\n## Dependencies\n\n- '"$B"
-  _queue $A
-  _sw apply --phase 2
-  grep -q '^status: Design$' dev/TODO/$A-t.md
-  grep -q "^- ~~$B~~ ✅ Resolved (no longer in dev/TODO)$" dev/TODO/$A-t.md
-}
-
 @test "apply phase 2: moves the blocker immediately before the blocked task, not to the top" {
-  _task $A t Open; _task $B t "Blocked by $C"; _task $C t Open; _task $D t Open
+  _task $A t Open; _fm_task $B "depends_on: [$C]"; _task $C t Open; _task $D t Open
   _queue $A $B $D $C
   _sw apply --phase 2
   [ "$status" -eq 0 ]
@@ -200,14 +168,14 @@ _sw() { run bash "$SWEEP" "$@" --root "$R"; }
 }
 
 @test "apply phase 2: blockers sharing a target keep their relative order" {
-  _task $A t "Blocked by $B, $C"; _task $B t Open; _task $C t Open; _task $D t Open
+  _fm_task $A "depends_on: [$B, $C]"; _task $B t Open; _task $C t Open; _task $D t Open
   _queue $A $D $C $B
   _sw apply --phase 2
   [ "$(_ids)" = "$C $B $A $D" ]
 }
 
 @test "apply phase 2: chain converges to a topological order" {
-  _task $A t "Blocked by $B"; _task $B t "Blocked by $C"; _task $C t Open
+  _fm_task $A "depends_on: [$B]"; _fm_task $B "depends_on: [$C]"; _task $C t Open
   _queue $A $B $C
   _sw apply --phase 2
   [ "$status" -eq 0 ]
@@ -215,7 +183,7 @@ _sw() { run bash "$SWEEP" "$@" --root "$R"; }
 }
 
 @test "apply phase 2: a blocking cycle fails closed (exit 4)" {
-  _task $A t "Blocked by $B"; _task $B t "Blocked by $A"
+  _fm_task $A "depends_on: [$B]"; _fm_task $B "depends_on: [$A]"
   _queue $A $B
   _sw apply --phase 2
   [ "$status" -eq 4 ]
@@ -223,7 +191,7 @@ _sw() { run bash "$SWEEP" "$@" --root "$R"; }
 }
 
 @test "apply phase 2: dry run reflects earlier moves without touching the queue" {
-  _task $A t "Blocked by $B"; _task $B t "Blocked by $C"; _task $C t Open
+  _fm_task $A "depends_on: [$B]"; _fm_task $B "depends_on: [$C]"; _task $C t Open
   _queue $A $B $C
   _sw apply --phase 2 --dry-run
   [ "$status" -eq 0 ]
@@ -289,7 +257,7 @@ _sw() { run bash "$SWEEP" "$@" --root "$R"; }
 }
 
 @test "full sweep over a drifted tree converges: second pass of every phase exits 3" {
-  _task $A t "Blocked by $D" ; _task $B t Done; _task $C t "Blocked by $A"
+  _fm_task $A "depends_on: [$D]" ; _task $B t Done; _fm_task $C "depends_on: [$A]"
   _queue $C $A
   for p in 1 2 3a; do _sw apply --phase $p; [ "$status" -eq 0 ]; done
   for p in 1 2 3a; do _sw apply --phase $p; [ "$status" -eq 3 ]; done
@@ -374,33 +342,6 @@ _sw() { run bash "$SWEEP" "$@" --root "$R"; }
   [ -z "$(_ids)" ]
 }
 
-@test "plan: a typed non-task blocker (person:/ext:) is never stale and never unblocked (T20261114-352324)" {
-  _task $A t "Blocked by person:person-a"
-  _task $B t "Blocked by ext:vendor reply"
-  _task $C t "Blocked by $D"
-  _queue $A $B $C
-  _sw plan
-  [ "$status" -eq 0 ]
-  [[ "$output" != *"UNBLOCK"*"$A"* ]]
-  [[ "$output" != *"UNBLOCK"*"$B"* ]]
-  [[ "$output" == *"UNBLOCK"*"$C"* ]]
-}
-
-@test "plan: a mixed task-id plus person: blocker is not unblocked when the task leaves (T20261114-352324)" {
-  _task $A t "Blocked by $D, person:person-a"
-  _queue $A
-  _sw plan
-  [ "$status" -eq 3 ]
-  [[ "$output" != *"UNBLOCK"* ]]
-}
-
-@test "plan: words merely ending in ext: or person: (context:) do not hold a task-id block (T20261114-352324)" {
-  _task $A t "Blocked by $D — see context: notes"
-  _queue $A
-  _sw plan
-  [[ "$output" == *"UNBLOCK"* ]]
-}
-
 @test "sweep leaves dev/HUB.md alone" {
   _task $A t Open
   _task $B t Done
@@ -415,7 +356,7 @@ _sw() { run bash "$SWEEP" "$@" --root "$R"; }
   [[ "$output" != *HUB* ]]
 }
 
-# --- depends_on / legacy blocks: ordering (T20261125-361713) ----------------
+# --- depends_on ordering (T20261125-361713) ----------------
 
 # _fm_task <id> <extra frontmatter line>: Open task with one extra frontmatter line
 _fm_task() {
@@ -441,13 +382,12 @@ _fm_task() {
   [[ "$output" != *ORDER_VIOLATION* ]]
 }
 
-@test "plan: a legacy blocks: line orders as a fallback and warns on stderr" {
+@test "plan: a legacy blocks: line is no longer read: no ordering, no warning" {
   _fm_task $C "blocks: [$A]"; _task $A t Open; _task $B t Open
   _queue $A $B $C
   run --separate-stderr bash "$SWEEP" plan --root "$R"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *$'ORDER_VIOLATION\t'"$C"$'\t'"$A"* ]]
-  [[ "$stderr" == *"legacy blocks:"* ]]
+  [ "$status" -eq 3 ]
+  [[ "$stderr" != *"legacy blocks:"* ]]
 }
 
 # --- satisfied depends_on entries (T20261124-158321) ---

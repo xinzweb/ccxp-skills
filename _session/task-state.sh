@@ -19,8 +19,8 @@
 # `attribution.sh`'s own `attribution_fm_get`; see its header comment).
 #
 # Blocking-chain depth is intentionally ONE LEVEL, not full recursion: each
-# id referenced by `status:`/`depends_on:`/`related:`/`blocked-by:` (plus its
-# derived dependants, and a legacy `blocks:` line) gets one line
+# id referenced by `depends_on:`/`related:`/`blocked-by:` (plus its
+# derived dependants) gets one line
 # of its OWN status, not a walk of ITS blockers too. `/task stage`/`/task top` already
 # reject chasing transitive chains for the same reason (see their "does NOT
 # chase indirect/transitive blocking" notes) — an unbounded walk risks a
@@ -41,7 +41,7 @@ source "$_TS_DIR/../_taskid/url.sh"          # taskid-path, taskid-gh (DI: TASKI
 # shellcheck source=/dev/null
 source "$_TS_DIR/../_taskid/in-this-repo.sh" # taskid-in-this-repo (cross-repo/closed banner)
 # shellcheck source=/dev/null
-source "$_TS_DIR/../task/scripts/_lib.sh"    # todo-deps, todo-dependants, todo-legacy-blocks (derived relations)
+source "$_TS_DIR/../task/scripts/_lib.sh"    # todo-deps, todo-dependants (derived relations)
 set +e   # _lib.sh sets -e; this script is `set -uo pipefail` by design
 
 # --- frontmatter read (pure; own copy, first fence only) ---------------------
@@ -66,10 +66,9 @@ ts_fm_get() {
 
 ts_extract_ids() {
   # $1 self-id  $2... field values → distinct T<id>s referenced, one per line,
-  # excluding self. `blocks:`/`related:`/`blocked-by:` are free-form prose in
-  # this repo (not clean YAML lists — see real dev/TODO examples), and
-  # `status:` itself can read `Blocked by T<id>` — so a token scan across all
-  # of them is the correct extraction, not a YAML list parse.
+  # excluding self. `related:`/`blocked-by:` are free-form prose in this repo
+  # (not clean YAML lists — see real dev/TODO examples), so a token scan across
+  # them is the correct extraction, not a YAML list parse.
   local self="$1"; shift
   printf '%s\n' "$@" | grep -oE 'T[0-9]{8}-[0-9]{6}' | sort -u | grep -v -x "$self" || true
 }
@@ -186,15 +185,13 @@ ts_main() {
   else
     status="$(ts_fm_get "$file" status)"
     claimed="$(ts_fm_get "$file" claimed_by)"
-    local related blocks blockedby
+    local related blockedby
     related="$(ts_fm_get "$file" related)"
-    blocks="$(ts_fm_get "$file" blocks)"
     blockedby="$(ts_fm_get "$file" blocked-by)"
-    # depends_on and the derived dependants (inverse of depends_on across the board)
-    # replace the retired blocks: field; a legacy blocks: line still reads via $blocks.
+    # depends_on and the derived dependants (inverse of depends_on across the board).
     local derived
     derived="$( { todo-deps "$file"; todo-dependants "$id" "$(dirname "$file")"; } | paste -sd' ' -)"
-    chain_ids="$(ts_extract_ids "$id" "$status" "$related" "$blocks" "$blockedby" "$derived")"
+    chain_ids="$(ts_extract_ids "$id" "$related" "$blockedby" "$derived")"
     if [ -n "$chain_ids" ]; then
       while IFS= read -r cid; do
         [ -n "$cid" ] || continue

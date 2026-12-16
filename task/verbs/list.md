@@ -27,9 +27,9 @@ checks) and for a human reading this skill — don't re-derive it by hand.
    - Any `dev/TODO/*.md` file whose ID isn't in `queue.md` — report as "N untracked task(s) not in queue.md: … — run `/task sweep`."
    - Any `queue.md` line whose ID has no matching `dev/TODO/*.md` file — report as "N stale queue entr(y/ies): … — run `/task sweep`."
 4. **Detect stale blockers:**
-   - For any task with status containing `Blocked by T{id}` (may have trailing notes like `— waiting on X`), check whether the blocking task ID exists in `dev/TODO/`. If **not** (i.e. it has been moved to `dev/JOURNAL/` or never existed), the blocker is resolved.
+   - For any task with a `depends_on:` task id, check whether that task ID exists in `dev/TODO/`. If **not** (i.e. it has been moved to `dev/JOURNAL/` or never existed), the dependency is resolved.
    - Also scan dependency sections (e.g. `## Dependencies`) for references to T{id} tasks no longer in `dev/TODO/`.
-   - **Report** stale blockers in a summary after the table (e.g. "T154460 is blocked by T336273 which is now in JOURNAL — run `/task sweep` to update").
+   - **Report** stale blockers in a summary after the table (e.g. "T154460 depends on T336273 which is now in JOURNAL — run `/task sweep` to update").
 5. Present a table **in queue order** (top of `queue.md` first — this is the priority order, not a computed sort) with these columns:
    - `Deadline` — `YYYY-MM-DD` if set, blank otherwise; mark past-deadline rows with `⚠`
    - `Scheduled` — the raw `scheduled` date if set, blank otherwise; append `✓` when it's ≥ this week's Monday (landed in the active iteration at a past IPM commit)
@@ -47,4 +47,4 @@ checks) and for a human reading this skill — don't re-derive it by hand.
 
 ### `list` dimension flags
 
-`--when today|tomorrow|week|overdue|<date>`, `--place`, `--here`, `--person`, `--waiting-on <alias|any>` (matches `Blocked by person:<alias>`), `--type`, `--group-by when|place|person|type`, `--json`, `--all` run `task/scripts/task-query.sh` (read-only, queue order, flags in its header). With none, the table is unchanged.
+`--when today|tomorrow|week|overdue|<date>`, `--place`, `--here`, `--person`, `--waiting-on <alias|any>` (matches a `person:<alias>` entry of `depends_on:`), `--type`, `--group-by when|place|person|type`, `--json`, `--all` run `task/scripts/task-query.sh` (read-only, queue order, flags in its header). With none, the table is unchanged.

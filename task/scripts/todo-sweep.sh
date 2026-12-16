@@ -13,14 +13,13 @@
 # dev/TODO/queue.md. plan prints TSV, one finding per line, in queue order:
 #   ADD                 <id> <file> <title>        task file not in queue.md
 #   REMOVE              <id> <file>                queue.md line with no task file
-#   UNBLOCK             <id> <new-status> <ids>    every `Blocked by` blocker left dev/TODO/
 #   DEPDROP             <id> <dep>                 a `depends_on:` entry whose task left dev/TODO/ (done, or gone; a parked one is kept)
-#   ORDER_VIOLATION     <blocker> <blocked>        dependency queued behind its dependant (depends_on, `Blocked by`, legacy blocks:)
+#   ORDER_VIOLATION     <blocker> <blocked>        dependency queued behind its dependant (depends_on)
 #   CLOSE_DONE          <id> <file>                status Done still in dev/TODO/
 #   SUPERSEDE_CANDIDATE <id> <covering> <evidence> explicit "superseded/absorbed by T<id>" line
 # apply re-plans from the current state (never trusts an old plan):
 #   phase 1   ADD + REMOVE (queue membership sync; never reorders)
-#   phase 2   UNBLOCK (status + struck dependency lines) + DEPDROP (satisfied `depends_on` entries
+#   phase 2   DEPDROP (satisfied `depends_on` entries
 #             removed, the key dropped when none is left, `## Dependencies` lines struck; the status is never rewritten) + ORDER_VIOLATION
 #             (`insert-before`, blockers sharing a target keep their order)
 #   phase 3a  CLOSE_DONE and each --supersede ID:COVERING that plan listed as a
@@ -106,17 +105,6 @@ function sw_title() {
   printf '%s' "$t" | tr '\t' ' '
 }
 
-# Blockers named by a `Blocked by T<id>[, T<id>...]` status; empty if not blocked.
-function sw_blockers() {
-  local status="$1"
-  [[ "$status" =~ ^Blocked\ by\ T[0-9]+-[0-9]+ ]] || return 0
-  # A typed non-task wait (person:/ext:) alongside task ids keeps the block.
-  [[ "$status" =~ (^|[^[:alnum:]_])(person|ext): ]] && return 0
-  sed -E "s/^Blocked by ($SW_ID_RE(,? +(and +)?$SW_ID_RE)*).*/\\1/" <<<"$status" | grep -oE "$SW_ID_RE"
-}
-
-function sw_next_status() { if grep -q '^## Design' "$1"; then echo Design; else echo Open; fi; }
-
 # Task body without frontmatter and fenced code.
 function sw_body() {
   awk '
@@ -128,35 +116,16 @@ function sw_body() {
 }
 
 # ---- plan ------------------------------------------------------------------
-function sw_unblocked_ids() { # ids whose Blocked-by blockers have ALL left dev/TODO/
-  local line id path status b all
-  while IFS= read -r line; do
-    [ -n "$line" ] || continue
-    id="${line%%"$SW_TAB"*}"; path="${line#*"$SW_TAB"}"
-    status="$(todo-fm-get "$path" status)"
-    all="$(sw_blockers "$status")"; [ -n "$all" ] || continue
-    local stale=1
-    for b in $all; do sw_has_file "$b" && stale=0; done
-    [ "$stale" = 1 ] && printf '%s\n' "$id"
-  done <<<"$FILES"
-  return 0
+# Tasks <id> waits on: its `depends_on:` task ids.
+function sw_deps() { # <path>
+  todo-deps "$1" | awk 'NF && !seen[$0]++'
 }
 
-# Tasks <id> waits on: its `Blocked by` ids (sw_blockers) plus its `depends_on:` ids
-# (todo-deps minus the ids only the status names, so a person:/ext: wait keeps its
-# old meaning). A legacy `blocks: [X]` on A is read as "X depends on A" by
-# sw_violations, with one warning per file.
-function sw_deps() { # <path> <status>
-  local path="$1" status="$2"
-  { sw_blockers "$status"; todo-deps "$path" | grep -vxF -f <(grep -oE "$SW_ID_RE" <<<"$status") || true; } | awk 'NF && !seen[$0]++'
-}
-
-# `depends_on:` ids (not the ones only a `Blocked by` status names) whose task has left dev/TODO/ and is not
-# parked: the dependency is satisfied (done, or gone), so the entry is noise. A parked dependency stays: it is
-# not done. Read-only.
-function sw_satisfied_deps() { # <path> <status>
-  local path="$1" status="$2" d
-  for d in $({ todo-deps "$path" | grep -vxF -f <(grep -oE "$SW_ID_RE" <<<"$status") || true; } | awk 'NF && !seen[$0]++'); do
+# `depends_on:` ids whose task has left dev/TODO/ and is not parked: the dependency is satisfied (done, or
+# gone), so the entry is noise. A parked dependency stays: it is not done. Read-only.
+function sw_satisfied_deps() { # <path>
+  local path="$1" d
+  for d in $(todo-deps "$path" | awk 'NF && !seen[$0]++'); do
     sw_has_file "$d" && continue
     compgen -G "$ROOT/dev/PARKING/${d}-*.md" >/dev/null && continue
     printf '%s\n' "$d"
@@ -165,46 +134,32 @@ function sw_satisfied_deps() { # <path> <status>
 }
 
 function sw_depdrop_pairs() { # "id<TAB>dep" for every satisfied depends_on entry, in file order
-  local line id path status d
+  local line id path d
   while IFS= read -r line; do
     [ -n "$line" ] || continue
     id="${line%%"$SW_TAB"*}"; path="${line#*"$SW_TAB"}"
-    status="$(todo-fm-get "$path" status)"
-    for d in $(sw_satisfied_deps "$path" "$status"); do printf '%s\t%s\n' "$id" "$d"; done
+    for d in $(sw_satisfied_deps "$path"); do printf '%s\t%s\n' "$id" "$d"; done
   done <<<"$FILES"
   return 0
 }
 
 function sw_violations() { # "blocker<TAB>blocked" in queue order of the blocked task
-  local id path status b pb pk x lb
+  local id path b pb pk
   while IFS= read -r id; do
     [ -n "$id" ] || continue
-    path="$(sw_path "$id")"; status="$(todo-fm-get "$path" status)"
+    path="$(sw_path "$id")"
     pk="$(sw_pos "$id")"
-    for b in $(sw_deps "$path" "$status"); do
+    for b in $(sw_deps "$path"); do
       sw_has_file "$b" || continue
       pb="$(sw_pos "$b")"
       if [ -n "$pb" ] && [ -n "$pk" ] && [ "$pb" -gt "$pk" ]; then printf '%s\t%s\n' "$b" "$id"; fi
-    done
-  done <<<"$EFF"
-  # legacy blocks: on <id> means each named task depends on <id>
-  while IFS= read -r id; do
-    [ -n "$id" ] || continue
-    path="$(sw_path "$id")"; lb="$(todo-legacy-blocks "$path")"
-    [ -n "$lb" ] || continue
-    printf 'warning: %s carries a legacy blocks: line; depends_on is the only authored field (migration: todo-deps.sh migrate)\n' "${path##*/}" >&2
-    pb="$(sw_pos "$id")"
-    for x in $lb; do
-      sw_has_file "$x" || continue
-      pk="$(sw_pos "$x")"
-      if [ -n "$pb" ] && [ -n "$pk" ] && [ "$pb" -gt "$pk" ]; then printf '%s\t%s\n' "$id" "$x"; fi
     done
   done <<<"$EFF"
   return 0
 }
 
 function sw_plan() {
-  local line id path status title blk
+  local line id path status title
   # 1. membership
   while IFS= read -r line; do
     [ -n "$line" ] || continue
@@ -216,12 +171,7 @@ function sw_plan() {
     id="${line%%"$SW_TAB"*}"
     sw_has_file "$id" || printf 'REMOVE\t%s\t%s\n' "$id" "$(sw_qfield "$id" 2)"
   done <<<"$QENT"
-  # 2. stale blockers, then ordering
-  for id in $(sw_unblocked_ids); do
-    path="$(sw_path "$id")"; status="$(todo-fm-get "$path" status)"
-    blk="$(sw_blockers "$status" | paste -sd, -)"
-    printf 'UNBLOCK\t%s\t%s\t%s\n' "$id" "$(sw_next_status "$path")" "$blk"
-  done
+  # 2. satisfied dependencies, then ordering
   sw_depdrop_pairs | while IFS= read -r line; do printf 'DEPDROP\t%s\n' "$line"; done
   sw_violations | while IFS= read -r line; do printf 'ORDER_VIOLATION\t%s\n' "$line"; done
   # 3a. closable
@@ -326,23 +276,9 @@ function sw_apply_phase1() {
 }
 
 function sw_apply_phase2() {
-  local n=0 id path status next j suf b pass blocked
-  for id in $(sw_unblocked_ids); do
-    n=$((n+1))
-    path="$(sw_path "$id")"; status="$(todo-fm-get "$path" status)"
-    next="$(sw_next_status "$path")"
-    local rest; rest="$(sed -E "s/^Blocked by $SW_ID_RE(,? +(and +)?$SW_ID_RE)*//" <<<"$status")"
-    if sw_do "UNBLOCKED $id -> ${next}${rest}"; then
-      for b in $(sw_blockers "$status"); do
-        j="$(sw_journal_of "$b")"
-        if [ -n "$j" ]; then suf="✅ Done (see dev/JOURNAL/$j)"; else suf="✅ Resolved (no longer in dev/TODO)"; fi
-        sw_strike "$path" "$b" "$suf"
-      done
-      sw_set_status "$path" "${next}${rest}"
-    fi
-  done
+  local n=0 path j suf pass blocked b
   # Satisfied `depends_on` entries: the dependency left dev/TODO/ (journal or gone; a parked one is kept).
-  # The task keeps its status; the matching `## Dependencies` line is struck like an UNBLOCK does.
+  # The task keeps its status; the matching `## Dependencies` line is struck.
   local drop_id drop_dep
   while IFS=$'\t' read -r drop_id drop_dep; do
     [ -n "$drop_id" ] || continue

@@ -116,9 +116,9 @@ append_queue_line() {
   [[ "$output" != *"of 9"* ]]
 }
 
-# --- step 5: stale-blocker callout ---------------------------------------
+# --- no dependency callout (the Blocked by status was removed in 8.0.0) --
 
-@test "flags a top-3 task still Blocked by an open task, pointing at /task sweep" {
+@test "a Blocked by status is shown verbatim, with no stale-blocker callout" {
   echo "# TODO Queue" > dev/TODO/queue.md
   write_task T1 "blocked one" "Blocked by T2"
   write_task T2 "the blocker" "Open"
@@ -127,16 +127,7 @@ append_queue_line() {
 
   run bash "$SCRIPT"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"/task sweep"* ]]
-}
-
-@test "does not flag a Blocked-by status whose blocker file is gone (stale, not this script's job)" {
-  echo "# TODO Queue" > dev/TODO/queue.md
-  write_task T1 "blocked one" "Blocked by T99"
-  append_queue_line T1 "blocked one"
-
-  run bash "$SCRIPT"
-  [ "$status" -eq 0 ]
+  [[ "$output" == *"Status: Blocked by T2"* ]]
   [[ "$output" != *"/task sweep"* ]]
 }
 
@@ -199,11 +190,11 @@ append_queue_line() {
   [[ "$output" == *"T1"* ]]; [[ "$output" == *"SUPERVISED"* ]]
 }
 
-@test "--skip-gated skips only a Blocked by status; SUPERVISED, BLOCKED, needs manual and sign-off words are no gate (d174)" {
+@test "--skip-gated skips only an external depends_on entry; SUPERVISED, BLOCKED, needs manual, sign-off words and a Blocked by status are no gate (d174)" {
   echo "# TODO Queue" > dev/TODO/queue.md
   write_task T1 "marked" "Open — sign-off pending"
   write_task T2 "supervised" "In Progress — SUPERVISED (needs VPN)"
-  write_task T3 "blocked-by" "Blocked by T9"
+  write_task T3 "external" "Open" "depends_on: [human]"
   write_task T4 "signoff" "Review — sign-off pending"
   write_task T5 "free" "Open"
   write_task T6 "old-marker" "Open — needs a human [decision]: pick"
@@ -212,12 +203,12 @@ append_queue_line() {
   run bash "$SCRIPT" --skip-gated
   [ "$status" -eq 0 ]
   [[ "$output" == *"T1"* && "$output" == *"T2"* && "$output" == *"T4"* ]]
-  [[ "$output" != *"T3 "* ]]   # only the Blocked by task is skipped
+  [[ "$output" != *"T3 "* ]]   # only the external-gated task is skipped
 }
 
 @test "--skip-gated with only gated tasks reports none, and a plain status brings the task back" {
   echo "# TODO Queue" > dev/TODO/queue.md
-  write_task T1 "marked" "Blocked by T9"
+  write_task T1 "marked" "Open" "depends_on: [owner-decision]"
   append_queue_line T1 "marked"
   run bash "$SCRIPT" --skip-gated
   [[ "$output" == *"No actionable tasks"* ]]
@@ -228,7 +219,7 @@ append_queue_line() {
 
 @test "--check is silent: exit 0 when a task is pickable, 1 when none, also without a queue file" {
   echo "# TODO Queue" > dev/TODO/queue.md
-  write_task T1 "marked" "Blocked by T9"
+  write_task T1 "marked" "Open" "depends_on: [owner-decision]"
   append_queue_line T1 "marked"
   run bash "$SCRIPT" --skip-gated --check
   [ "$status" -eq 1 ]; [ -z "$output" ]
@@ -249,18 +240,18 @@ append_queue_line() {
 
 # --- --exclude / --nth (T20261106-971582: parallel autopilot slots) -----
 
-@test "--exclude skips in-flight ids and tasks Blocked by one of them" {
+@test "--exclude skips in-flight ids" {
   echo "# TODO Queue" > dev/TODO/queue.md
   write_task T1 "first" "Open"
-  write_task T2 "second" "Blocked by T1"
+  write_task T2 "second" "Open"
   write_task T3 "third" "Open"
   for i in T1 T2 T3; do append_queue_line "$i" "x"; done
   run bash "$SCRIPT" --exclude T1
   [ "$status" -eq 0 ]
   [[ "$output" == *"T3"* ]]
   [[ "$output" != *"T1 —"* ]]
-  [[ "$output" != *"T2 —"* ]]
-  run bash "$SCRIPT" --exclude T1,T3 --check
+  [[ "$output" == *"T2 —"* ]]
+  run bash "$SCRIPT" --exclude T1,T2,T3 --check
   [ "$status" -eq 1 ]
 }
 
@@ -299,13 +290,10 @@ append_queue_line() {
 @test "--skip-gated keeps a task that only records depends_on (real status, not gated) (T20261124-320024)" {
   echo "# TODO Queue" > dev/TODO/queue.md
   write_task T1 "has a dependency" "In Progress" "depends_on: [T20260101-000009]"
-  write_task T2 "legacy block" "Blocked by T9"
   append_queue_line T1 "has a dependency"
-  append_queue_line T2 "legacy block"
   run bash "$SCRIPT" --skip-gated
   [ "$status" -eq 0 ]
   [[ "$output" == *"T1"* ]]
-  [[ "$output" != *"T2 —"* ]]
 }
 
 # --- Unblocks: derived from depends_on (T20261125-264487) ----------------
@@ -322,7 +310,7 @@ append_queue_line() {
   [[ "$output" == *"Unblocks: T20260101-000002, T20260101-000003"* ]]
 }
 
-@test "Unblocks: a legacy blocks: line still shows, with a deprecation warning" {
+@test "Unblocks: a legacy blocks: line is no longer read" {
   echo "# TODO Queue" > dev/TODO/queue.md
   write_task T20260101-000001 "blocker" "Open" "blocks: [T20260101-000002]"
   write_task T20260101-000002 "dep" "Open"
@@ -330,8 +318,8 @@ append_queue_line() {
 
   run bash "$SCRIPT"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Unblocks: T20260101-000002"* ]]
-  [[ "$output" == *"legacy blocks:"* ]]
+  [[ "$output" != *"Unblocks"* ]]
+  [[ "$output" != *"legacy blocks:"* ]]
 }
 
 # --- --skip-gated works the first open leaf of the dependency chain (T20261124-112157) ---

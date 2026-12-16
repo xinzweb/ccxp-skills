@@ -157,7 +157,7 @@ MD
 }
 
 @test "shows gated and claimed state, skips Done and Parked" {
-  task alpha T20261204-000001 "waits on legacy status" "Blocked by T20261203-000001"
+  task alpha T20261204-000001 "legacy status is no longer read" "Blocked by T20261203-000001"
   task alpha T20261204-000002 "waits via depends_on" Open "depends_on: [T20261203-000001]"
   task alpha T20261204-000003 "depends on a closed one" Open "depends_on: [T20261101-000001]"
   task alpha T20261204-000004 "someone has it" "In Progress" "claimed_by: cc1-abc:123"
@@ -167,7 +167,7 @@ MD
   run json --json
   [ "$status" -eq 0 ]
   state() { jq -r --arg id "$1" '.tasks[] | select(.id == $id) | .state | join(",")' <<<"$output"; }
-  [ "$(state T20261204-000001)" = gated ]
+  [ "$(state T20261204-000001)" = ready ]
   [ "$(state T20261204-000002)" = gated ]
   [ "$(state T20261204-000003)" = ready ]
   [ "$(state T20261204-000004)" = "claimed:cc1-abc:123" ]

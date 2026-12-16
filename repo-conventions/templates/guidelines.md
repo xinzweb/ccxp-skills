@@ -53,7 +53,7 @@ Task metadata uses **YAML frontmatter** (`---` … `---` at the top of the file)
 ```markdown
 ---
 estimation: {1|2|3|5|8}
-status: {Open|Design|In Progress|Review}   # `Blocked by T{id}` is deprecated: use depends_on: [T{id}] (epic E3)
+status: {Open|Design|In Progress|Review}   # a wait on a task is depends_on: [T{id}] (the `Blocked by` status was removed in 8.0.0)
 source: {GitHub issue, upstream link, or process note}
 description: {One-line summary}
 ---
@@ -65,8 +65,8 @@ description: {One-line summary}
 
 ```
 Open → Design → In Progress → Review → Done
-         ↕                               ↕
-    Blocked by T{id}                  Parked
+                                         ↕
+                                      Parked
 ```
 
 - **Done** = `git mv` from `dev/TODO/` to `dev/JOURNAL/yyyy-mm-dd-{id}-slug.md`. Include this move in the implementing PR.

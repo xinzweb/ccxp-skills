@@ -82,17 +82,6 @@ append_queue_line() {
   [[ "$output" == *"T20260914-100099"* ]]
 }
 
-@test "detects a stale Blocked-by reference" {
-  echo "# TODO Queue" > dev/TODO/queue.md
-  write_task T20260914-100001 "blocked" "Blocked by T20260914-100099"
-  append_queue_line T20260914-100001 "blocked"
-
-  run bash "$SCRIPT"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"T20260914-100001"* ]]
-  [[ "$output" == *"T20260914-100099"* ]]
-}
-
 @test "correctly counts a task scheduled for THIS week's Monday as committed, on a mid-week run" {
   # Regression test for a real bug: `date -d 'monday'` resolves to NEXT
   # Monday on any non-Monday day, undercounting "committed to active

@@ -26,12 +26,12 @@ fixture() {
   task T20260101-000009 ''
 }
 
-@test "dependants: derived from depends_on, legacy blocks read with a warning" {
+@test "dependants: derived from depends_on only, a legacy blocks: line is not read" {
   fixture
   run --separate-stderr bash "$SCRIPT" dependants T20260101-000001 --dir "$BOARD"
   [ "$status" -eq 0 ]
-  [ "$output" = "$(printf 'T20260101-000005\nT20260101-000002\nT20260101-000003')" ]
-  [[ "$stderr" == *"legacy blocks:"* ]]
+  [ "$output" = "T20260101-000005" ]
+  [ -z "$stderr" ]
 }
 
 @test "migrate --dry-run reports every relation and writes nothing" {
@@ -337,12 +337,12 @@ mk() { # id status extra-frontmatter-lines
   [[ "$output" == *"first open leaf: T20260205-000002[Open, in progress by peer"* ]]
 }
 
-@test "chain: legacy 'Blocked by' status reads through the compat reader; done deps are omitted" {
-  mk T20260206-000001 'Blocked by T20260206-000002 and T20260206-000099' ''
+@test "chain: depends_on is read, a Blocked by status is not; done deps are omitted" {
+  mk T20260206-000001 Open 'depends_on: [T20260206-000002, T20260206-000099]'
   mk T20260206-000002 Open ''
   run bash "$SCRIPT" chain T20260206-000001 --dir "$BOARD"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"T20260206-000001[Blocked by T20260206-000002 and T20260206-000099] <- T20260206-000002[Open]"* ]]
+  [[ "$output" == *"T20260206-000001[Open] <- T20260206-000002[Open]"* ]]
   [[ "$output" != *"<- T20260206-000099"* ]]
 }
 
@@ -405,7 +405,7 @@ mk() { # id status extra-frontmatter-lines
   mk T20260302-000002 Open ''
   mk T20260302-000003 Open 'claimed_by: cc1-peerhost:deadbeef'
   mk T20260302-000004 Open 'needs: [human]'
-  mk T20260302-000005 'Blocked by person:person-a' ''
+  mk T20260302-000005 Open 'depends_on: [person:person-a]'
   run bash "$SCRIPT" leaf T20260302-000001 --exclude T20260302-000002 --dir "$BOARD"
   [ "$status" -eq 1 ]; [ -z "$output" ]
   run bash "$SCRIPT" leaf T20260302-000001 --dir "$BOARD"
@@ -438,7 +438,7 @@ mk() { # id status extra-frontmatter-lines
   [ "$output" = "$(printf 'T20260306-000002\thuman')" ]
 }
 
-@test "leaf: a cycle yields none, a legacy Blocked by T status resolves like depends_on, unknown goal and bad usage fail" {
+@test "leaf: a cycle yields none, a Blocked by T status is not a dependency, unknown goal and bad usage fail" {
   mk T20260303-000001 Open 'depends_on: [T20260303-000002]'
   mk T20260303-000002 Open 'depends_on: [T20260303-000001]'
   run bash "$SCRIPT" leaf T20260303-000001 --dir "$BOARD"
@@ -446,7 +446,7 @@ mk() { # id status extra-frontmatter-lines
   mk T20260304-000001 'Blocked by T20260304-000002' ''
   mk T20260304-000002 Open ''
   run bash "$SCRIPT" leaf T20260304-000001 --dir "$BOARD"
-  [ "$status" -eq 0 ]; [ "$output" = T20260304-000002 ]
+  [ "$status" -eq 0 ]; [ "$output" = T20260304-000001 ]
   run bash "$SCRIPT" leaf T20269999-000001 --dir "$BOARD"; [ "$status" -eq 1 ]
   run bash "$SCRIPT" leaf --dir "$BOARD"; [ "$status" -eq 2 ]
 }

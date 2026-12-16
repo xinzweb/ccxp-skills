@@ -650,9 +650,8 @@ sl-queue-materialize() {
 #             marker: the title starts with `EPIC` / contains `— EPIC`, or the status has the
 #             standalone word EPIC. Free-text "umbrella"/"epic" is NOT a signal (product
 #             terms and prose misfire). Plain members of a dev/EPICS epic stay takeable.
-#   blocked   an open dependency: a `depends_on:` entry, or the legacy `Blocked by T<id>` status, naming a
-#             task that is still in dev/TODO/; or a task named in an open task's legacy `blocks:` line
-#             (compat reader). A resolved dependency is not blocked. The old status words BLOCKED / SUPERVISED / needs manual /
+#   blocked   an open dependency: a `depends_on:` entry naming a task that is still in dev/TODO/.
+#             A resolved dependency is not blocked. The old status words BLOCKED / SUPERVISED / needs manual /
 #             sign-off are no longer a bucket: such a task counts as claimed or ready like any other.
 #             Nothing is derived from any marker text (T20261102-296642).
 #   claimed   `claimed_by:` set to a clone other than this one / the autopilot's dispatch clones
@@ -733,21 +732,6 @@ _sl-queue-json() {
       n >= 2 && title == "" && /^# / { title = $0; gsub(/\t/, " ", title) }
       END { flush() }' "${files[@]}" 2>/dev/null) || info=""
   fi
-  # ids named by an open task's legacy `blocks:` line (flow or list form): those tasks are blocked too
-  local lblocks="" tfs=("$todo"/T*.md)
-  if [ -f "${tfs[0]}" ]; then
-    lblocks=$(awk '
-      FNR == 1 { fm = 0; inb = 0; done = 0 }
-      { sub(/\r$/, "") }
-      done { next }
-      FNR == 1 && $0 == "---" { fm = 1; next }
-      fm && $0 == "---" { fm = 0; done = 1; next }
-      !fm { next }
-      /^blocks:/ { inb = 1; v = $0; sub(/#.*$/, "", v); print v; next }
-      inb && /^[ \t]*-/ { v = $0; sub(/#.*$/, "", v); print v; next }
-      inb && /^[ \t]*(#.*)?$/ { next }
-      { inb = 0 }' "${tfs[@]}" 2>/dev/null | grep -oE 'T[0-9]+-[0-9]+' || true)
-  fi
   local parents; parents=$(cat "$src_root"/dev/EPICS/E*.md 2>/dev/null \
     | grep -iE '^[*_ ]*parent( design task)?[*_ ]*:' | sed -E 's/^[^T]*(T[0-9]+-[0-9]+).*/\1/' | grep -E '^T[0-9]+-[0-9]+$' || true)
   local open_ids; open_ids=$(ls "$todo" 2>/dev/null | grep -oE '^T[0-9]+-[0-9]+' || true)
@@ -763,9 +747,8 @@ _sl-queue-json() {
     [ -n "$p" ] && [ -d "$p" ] || continue
     cid=$(sl-clone-id "$p"); [ -z "$cid" ] || ap_ids+="$cid"$'\n'
   done <<<"$ap_clones"
-  jq -n -c --arg rows "$rows" --arg info "$info" --arg open "$open_ids" --arg parents "$parents" --arg lblocks "$lblocks" --arg apids "$ap_ids" --arg me1 "$me1" --argjson extra "$extra" '
+  jq -n -c --arg rows "$rows" --arg info "$info" --arg open "$open_ids" --arg parents "$parents" --arg apids "$ap_ids" --arg me1 "$me1" --argjson extra "$extra" '
     ($info | split("\n") | map(select(. != "") | split("\t") | {key: .[0], value: {status: (.[1] // ""), claimed: (.[2] // ""), title: (.[3] // ""), kids: ((.[4] // "0") == "1"), deps: ((.[5] // "") | [scan("T[0-9]+-[0-9]+")]), needs: ((.[6] // "0") == "1")}}) | from_entries) as $meta
-    | ($lblocks | split("\n") | map(select(. != ""))) as $legacyBlocked
     | ($open | split("\n") | map(select(. != ""))) as $openIds
     | ($parents | split("\n") | map(select(. != ""))) as $epicParents
     | ($rows | split("\n") | map(select(. != ""))) as $ids
@@ -773,7 +756,7 @@ _sl-queue-json() {
     | [$ids[] | . as $id | ($meta[$id] // {status: "", claimed: "", title: "", kids: false, deps: []}) as $m
         | ($m.status) as $s
         | (if $m.kids or ($epicParents | index($id)) != null or ($m.title | test("^# T[0-9]+-[0-9]+: EPIC\\b|— EPIC\\b")) or ($s | test("\\bEPIC\\b")) then "epic"
-           elif ([$s | scan("(?i:blocked by) (T[0-9]+-[0-9]+)") | .[0]] + $m.deps | any(. as $b | $openIds | index($b) != null)) or ($legacyBlocked | index($id)) != null then "blocked"
+           elif ($m.deps | any(. as $b | $openIds | index($b) != null)) then "blocked"
            elif $m.claimed != "" and $m.claimed != $me1 and ($apIds | index($m.claimed)) == null then "claimed"
            else "ready" end)] as $b
     | {total: ($ids | length)} + (["ready", "blocked", "epic", "claimed"] | map({key: ., value: (. as $k | $b | map(select(. == $k)) | length)}) | from_entries)

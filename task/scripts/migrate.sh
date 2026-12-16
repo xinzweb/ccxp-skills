@@ -61,63 +61,30 @@ mt-collision-check() {
 
 # mt-blocking-check <source-todo-dir> <task-id> <task-file> — exit 0 if clear
 # to migrate, else exit 1 with a reason. Per lifecycle.md's "Blocking:
-# Bidirectional Links": neither the migrated task's own blocks: field nor
-# another source task's "Blocked by T<id>" pointing at it may be non-empty.
+# Bidirectional Links": no other source task's depends_on may name the migrated task.
 mt-blocking-check() {
-  local todo_dir="$1" task_id="$2" task_file="$3" blocks other
+  local todo_dir="$1" task_id="$2" other
 
-  blocks="$(mt-fm-get "$task_file" blocks)"
-  if [ -n "$blocks" ] && [ "$blocks" != "[]" ]; then
-    echo "blocks: non-empty ($blocks) — migrating would move the blocker out from under what it blocks"
-    return 1
-  fi
-
-  # Derived dependants (todo-dependants): every source task whose depends_on or
-  # `Blocked by` status names the migrated id, plus a legacy blocks: line (above).
-  # Replaces the old per-file grep of `Blocked by`; depends_on is now covered too.
+  # Derived dependants (todo-dependants): every source task whose depends_on names the migrated id.
   other="$(todo-dependants "$task_id" "$todo_dir" | head -n1)"
   if [ -n "$other" ]; then
-    echo "another source task ($other) depends on / is Blocked by $task_id"
+    echo "another source task ($other) depends on $task_id"
     return 1
   fi
-  # Fixture-style (non-canonical) ids are invisible to todo-dependants: plain status scan.
-  local self_base; self_base="$(basename "$task_file")"
-  for other in "$todo_dir"/*.md; do
-    [ -f "$other" ] || continue
-    [ "$(basename "$other")" = "$self_base" ] && continue
-    if grep -qE "^status:[[:space:]]*Blocked by .*\b${task_id}\b" "$other"; then
-      echo "another source task ($(basename "$other")) is Blocked by $task_id"
-      return 1
-    fi
-  done
   return 0
 }
 
 # --- target-side "blocked by the migrated task" lookup ---------------------
 
 # mt-target-blocked-by <target-todo-dir> <task-id> — print the T<id> of the
-# first target-repo task that depends on <task-id> (depends_on, or a legacy
-# "Blocked by <task-id>" status), or nothing.
+# first target-repo task that depends on <task-id> (depends_on), or nothing.
 # This is the *legitimate* insert-before trigger: the migrated task becomes
 # someone else's blocker once it lands in the target queue. It is distinct
 # from (and not hard-failed by) mt-blocking-check, which only rejects a
 # still-live dependency on the SOURCE side.
 mt-target-blocked-by() {
-  local todo_dir="$1" task_id="$2" other base
-  # Derived dependants of the migrated id among the target tasks (depends_on or
-  # `Blocked by`); the legacy blocks: line lives on the migrated task, which is
-  # not in the target dir yet and is hard-failed by mt-blocking-check.
-  # Status scan first: it also reads fixture-style ids (T2-*.md), which
-  # todo-dependants (canonical ids only) cannot.
-  for other in "$todo_dir"/*.md; do
-    [ -f "$other" ] || continue
-    if grep -qE "^status:[[:space:]]*Blocked by .*\b${task_id}\b" "$other"; then
-      base="$(basename "$other")"
-      if [[ "$base" =~ ^(T[0-9]{8}-[0-9]{6}) ]]; then echo "${BASH_REMATCH[1]}"; else echo "${base%%-*}"; fi
-      return 0
-    fi
-  done
-  # depends_on (and canonical ids): derived dependants of the migrated id.
+  local todo_dir="$1" task_id="$2" other
+  # Derived dependants of the migrated id among the target tasks (depends_on).
   other="$(todo-dependants "$task_id" "$todo_dir" 2>/dev/null | head -n1)"
   if [ -n "$other" ]; then printf '%s\n' "$other"; return 0; fi
   return 0
@@ -327,10 +294,8 @@ migrate-task() {
   fi
 
   local title; title="$(mt-task-title "$source_file" "$task_id")"
-  # NOTE: the migrated task's own `blocks:` field is always empty by this
-  # point — mt-blocking-check above hard-fails on a non-empty one. The
-  # legitimate insert-before trigger is the OTHER direction: a task already
-  # in the TARGET queue that is itself "Blocked by" the task being migrated.
+  # The insert-before trigger: a task already in the TARGET queue that
+  # depends on the task being migrated.
   local target_blocks; target_blocks="$(mt-target-blocked-by "$target_dir/dev/TODO" "$task_id")"
 
   if [ "$dry_run" -eq 1 ]; then
@@ -354,7 +319,7 @@ migrate-task() {
     echo "=== would update ${target_dir}/dev/TODO/queue.md ==="
     diff -u "$queue_before" "$queue_after" || true
     if [ -n "$target_blocks" ]; then
-      echo "(inserted immediately before $target_blocks — it is Blocked by $task_id)"
+      echo "(inserted immediately before $target_blocks — it depends on $task_id)"
     fi
 
     echo "=== would git mv source to dev/JOURNAL/<today>-${slug} ==="
