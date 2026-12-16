@@ -289,6 +289,8 @@ class LintTasksTest(unittest.TestCase):
             "status: Open\nestimation: 1\nneeds: [human]"))
         self.assertEqual(lint_tasks.lint_file(f), [])
         self.assertTrue(any("needs: is retired" in m for m in lint_tasks.warnings_for(f)))
+        self.assertTrue(all("removed in the next major release" in m
+                            for m in lint_tasks.warnings_for(f) if "needs: is retired" in m))
 
     def test_needs_validation(self):
         ok = write_task(self.root, name="T20260611-000002-ok.md", frontmatter=(
@@ -317,6 +319,8 @@ class LintTasksTest(unittest.TestCase):
         self.assertEqual(lint_tasks.lint_file(dep), [])
         msgs = lint_tasks.warnings_for(dep)
         self.assertTrue(any("deprecated" in m for m in msgs), msgs)
+        self.assertTrue(any("removed in the next major release" in m for m in msgs
+                            if "deprecated" in m), msgs)
         self.assertEqual(lint_tasks.main(["--all", self.root]), 0)
 
     def test_long_value_warns_but_passes(self):

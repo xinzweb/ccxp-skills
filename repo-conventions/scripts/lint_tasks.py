@@ -431,7 +431,7 @@ def warn_needs(ctx):
     if v is None or str(v).strip() in ("", "~", "null", "[]"):
         return []
     return ["needs: is retired (T20261211-168622, d101): move the entries into depends_on "
-            "(todo-deps.sh migrate does it)"]
+            "(todo-deps.sh migrate does it); removed in the next major release"]
 
 
 def warn_blocked_by(ctx):
@@ -439,7 +439,8 @@ def warn_blocked_by(ctx):
     ids = legacy_blocker_ids(ctx)
     if ids:
         return [f"status 'Blocked by {', '.join(ids)}' is deprecated: keep the real "
-                f"status and record depends_on: [{', '.join(ids)}] (epic E3)"]
+                f"status and record depends_on: [{', '.join(ids)}] (epic E3); "
+                f"removed in the next major release"]
     return []
 
 
