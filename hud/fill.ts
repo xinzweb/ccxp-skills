@@ -66,11 +66,15 @@ const WIDE: ReadonlyArray<readonly [number, number]> = [
 
 /** Terminal columns one code point takes: 0 (combining, joiner, selector), 2 (CJK, emoji, fullwidth) or 1. */
 export function charWidth(cp: number): number {
-  if (cp === 0) return 0
-  if (cp < 0x20 || (cp >= 0x7f && cp < 0xa0)) return 0
-  if (inRanges(cp, ZERO)) return 0
-  return inRanges(cp, WIDE) ? 2 : 1
+  if (cp >= 0x20 && cp < 0x7f) return 1 // printable ASCII: the hot path
+  let w = CHAR_WIDTHS.get(cp) // the range tables are walked once per code point, not once per call
+  if (w === undefined) {
+    w = cp === 0 || cp < 0x20 || (cp >= 0x7f && cp < 0xa0) || inRanges(cp, ZERO) ? 0 : inRanges(cp, WIDE) ? 2 : 1
+    CHAR_WIDTHS.set(cp, w)
+  }
+  return w
 }
+const CHAR_WIDTHS = new Map<number, number>()
 
 /** [char, columns] pairs of the text with ANSI stripped; a narrow symbol's emoji selector (U+FE0F) adds the second column. */
 export function cells(text: string): Array<[string, number]> {
