@@ -339,7 +339,7 @@ append_queue_line() {
   [[ "$output" != *"T20260401-000001 —"* && "$output" != *"T20260401-000002 —"* && "$output" == *"T20260401-000003"* ]]
 }
 
-@test "--skip-gated skips a task whose depends_on holds an external condition, (d101)" {
+@test "--skip-gated skips a task whose depends_on holds an external condition (d101)" {
   echo "# TODO Queue" > dev/TODO/queue.md
   write_task T20260402-000011 "ext" "Open" "depends_on: [owner-decision, ext:vendor reply]"
   write_task T20260402-000012 "free" "Open"
@@ -354,13 +354,12 @@ append_queue_line() {
   echo "# TODO Queue" > dev/TODO/queue.md
   write_task T20260402-000021 "mixed" "In Progress" "depends_on: [T20260402-000022, owner-decision]"
   write_task T20260402-000022 "leaf" "Open"
-  write_task T20260402-000023 "legacy" "In Progress" "depends_on: [T20260402-000022]
-needs: [human]"
+  write_task T20260402-000023 "legacy" "In Progress" "needs: [human]"
   append_queue_line T20260402-000021 x; append_queue_line T20260402-000023 x
   run bash "$SCRIPT" --skip-gated --nth 1
   [[ "$output" == *"T20260402-000022"* && "$output" == *"first open leaf of T20260402-000021"* ]]
   run bash "$SCRIPT" --skip-gated --nth 2
-  [[ "$output" != *"T20260402-000023 —"* ]]
+  [[ "$output" == *"T20260402-000023"* ]]   # a needs: line gates nothing any more
 }
 
 @test "--skip-gated no longer skips a task with a needs: list (removed in 8.0.0)" {
