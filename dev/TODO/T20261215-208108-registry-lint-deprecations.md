@@ -1,11 +1,14 @@
 ---
-status: Open
+status: In Progress
 scheduled: 2026-12-14
 estimation: 2
 source: design T20261215-206625 (PR 533), sub-task of the generic upgrade, migration and deprecation process
 related: T20261215-206625
 type: feature
 description: lint_deprecations.py checks the registry in CI; the Blocked by and needs: reader warnings gain the removal sentence
+claimed_by: cc1-9f320372:f4af0b02fba1849b
+claimed_role: interactive
+claimed_session: 6dc8b215
 ---
 
 # T20261215-208108: Registry lint for dev/DEPRECATIONS.md, plus removal wording in reader warnings
