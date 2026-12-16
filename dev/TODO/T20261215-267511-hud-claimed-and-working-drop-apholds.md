@@ -1,10 +1,14 @@
 ---
-status: Open
+status: In Progress
 estimation: 2
 source: split of T20261215-188784 at its design (2026-12-15)
 related: T20261215-188784
 type: feature
 description: the AUTOPILOT row shows working (busy slots) and claimed (autopilot clones claims) separately; apholds and the words held by autopilot are removed from the HUD, README, HELP and types
+claimed_by: cc1-9f320372:f4af0b02fba1849b
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-14
 ---
 
 # T20261215-267511: HUD: show claimed and working separately, drop apholds and "held by autopilot"
