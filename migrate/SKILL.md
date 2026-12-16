@@ -60,5 +60,5 @@ A unit is an executable `<version>-<slug>.sh` run as `bash <unit> <cmd>`; `<id>`
 - The SessionStart nudge (`migrate.sh nudge`, registered in `hooks/hooks.json`) is read-only and prints one line such as `1 upgrade step due (session isolation): run /migrate` (`N upgrade steps due (...)` for several; data and install steps alike). Nothing ever applies without this skill and an owner confirmation.
 - The run log holds the unit id, command and exit code only: no row data, no secrets.
 - A release that needs a one-time data step must ship a unit here and list it in the release notes (`dev/guidelines.md` Release & Versioning).
-- The release gate's checklist is `bash <skills-root>/migrate/scripts/release-checklist.sh <version>` (read-only; prints due deprecation rows, units added since the last tag and the release-notes skeleton; rules in `upgrades.md` section 7).
+- The release gate's checklist is `bash <skills-root>/migrate/scripts/release-checklist.sh <version> --root <the ccxp-skills checkout the release is cut from>` (the installed plugin is no git checkout; read-only; prints due deprecation rows, units added since the last tag and the release-notes skeleton; rules in `upgrades.md` section 7).
 - Tests: `tests/migrate.bats`, `tests/release_checklist.bats`.

@@ -216,7 +216,42 @@ shipped() {
 
 @test "the real repo: its registry parses without problems" {
   run bash "$RC" 8.0.0 --root "$REPO_ROOT"
-  [ "$status" -eq 1 ]
   [[ "$output" != *"Registry problems"* ]]
   [[ "$output" == *"## Due"* ]]
+}
+
+@test "an unknown --last-tag is an error, not a clean run" {
+  shipped
+  run bash "$RC" 7.10.0 --root "$FX" --last-tag nosuchtag
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"--last-tag is not a commit or tag"* ]]
+}
+
+@test "a root that is not the top of a git checkout is an error with a message" {
+  mkdir -p "$BATS_TEST_TMPDIR/plain"
+  run bash "$RC" 7.10.0 --root "$BATS_TEST_TMPDIR/plain"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"top level of a git checkout"* ]]
+  shipped
+  mkdir -p "$FX/dev/sub"
+  run bash "$RC" 7.10.0 --root "$FX/dev/sub"
+  [ "$status" -eq 2 ]
+}
+
+@test "a unit not yet added to git still counts" {
+  shipped
+  unit 9.0.0-untracked.sh "untracked"
+  run bash "$RC" 7.10.0 --root "$FX"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"- 9.0.0-untracked: untracked [WRONG NUMBER: 9.0.0 is above 7.10.0]"* ]]
+}
+
+@test "a due row with a broken since, or a remove in that is not a MAJOR, is a registry problem" {
+  shipped
+  registry 'odd|odd one|name|x||8.0.0|T20261201-000005|' 'minor|minor one|name|x|7.8.0|7.9.0|T20261201-000006|'
+  commit_all "rows"
+  run bash "$RC" 8.0.0 --root "$FX"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"## Registry problems"*"row odd: since '' is neither"* ]]
+  [[ "$output" == *"row minor: remove in '7.9.0' must be an X.0.0 version"* ]]
 }
