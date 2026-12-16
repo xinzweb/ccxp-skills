@@ -1,11 +1,15 @@
 ---
-status: Open
+status: Design
 estimation: 2
 depends_on: [T20261215-118117]
 source: split of T20261215-188784 at its design (2026-12-15)
 related: T20261215-188784
 type: feature
 description: autopilot-state.sh gains probe-decision with the probe_recheck_hours bound, the probed outcome from the [probe] mark, and the cap exemption
+claimed_by: cc1-9f320372:f4af0b02fba1849b
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-14
 ---
 
 # T20261215-298278: Scanner: probe-decision, 24 h recheck, probed outcome, cap exemption
