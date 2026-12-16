@@ -1,11 +1,14 @@
 ---
-status: Open
+status: In Progress
 scheduled: 2026-12-14
 estimation: 1
 source: follow-up of T20261215-333055 (S4 of T20261215-188784), found while removing the hold surface
 related: T20261215-188784, T20261215-333055
 type: chore
 description: drive/SKILL.md still says the autopilot records a hold and that the tier cursor and holds chose the id; the autopilot keeps no holds since S4
+claimed_by: cc1-9f320372:f4af0b02fba1849b
+claimed_role: interactive
+claimed_session: 6dc8b215
 ---
 
 # T20261215-163390: drive/SKILL.md: replace the two stale hold sentences with the scanner wording
