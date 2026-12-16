@@ -19,6 +19,7 @@ setup() {
   mkdir -p "$FIX/dev/TODO"
   cd "$FIX"
   git init -q . && git config user.email t@example.com && git config user.name t
+  git remote add origin https://example.invalid/fixture.git
   # stub network wrappers: GH_STUB_PR=<state> GH_STUB_RUN=<status> GH_STUB_FAIL=1 ; GIT_STUB_HEADS=<lines of "<sha> refs/heads/<n>">
   cat > "$BATS_TEST_TMPDIR/gh.sh" <<'EOF'
 #!/usr/bin/env bash
@@ -70,10 +71,18 @@ snap() { printf '%s\n' "$output" | sed -n '3p'; }
 }
 
 @test "a stale claim by another clone is reclaimable, so the task is READY" {
+  git remote remove origin   # with a remote, liveness is read through gh and an unreadable one counts as live
   mk "$ID" "In Progress" 'claimed_by: cc1-deadbeef:0123456789abcdef'
   run bash "$TR" "$ID" --root "$FIX"
   [ "$status" -eq 0 ]
   [[ "$(line 2)" == "reason: reclaimable stale claim"* ]]
+}
+
+@test "another clone's claim whose liveness cannot be read counts as live" {
+  mk "$ID" "In Progress" 'claimed_by: cc1-deadbeef:0123456789abcdef'
+  run bash "$TR" "$ID" --root "$FIX"
+  [ "$status" -eq 1 ]
+  [[ "$(line 2)" == "reason: claimed by a live session"* ]]
 }
 
 @test "a typed Blocked by wait is NOT-READY, a plain word like BLOCKED is not" {
@@ -123,7 +132,53 @@ snap() { printf '%s\n' "$output" | sed -n '3p'; }
   [ "$(line 1)" = "READY" ]
   TASK_READY_NO_NET=1 run bash "$TR" "$ID" --root "$FIX"
   [ "$status" -eq 0 ]
-  [[ "$(snap)" == *-unread ]]
+  unread="$(snap)"
+  TASK_READY_NO_NET=1 GH_STUB_PR=MERGED GIT_STUB_HEADS='bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\trefs/heads/t20000101-000001-work\n' run bash "$TR" "$ID" --root "$FIX"
+  [ "$(snap)" = "$unread" ]   # no network read at all: the stubs are never asked
+  GH_STUB_PR=MERGED GH_STUB_RUN=completed run bash "$TR" "$ID" --root "$FIX"
+  [ "$(snap)" != "$unread" ]
+}
+
+@test "an unreadable git remote read fails open too" {
+  mk "$ID" Open
+  GIT_STUB_FAIL=1 run bash "$TR" "$ID" --root "$FIX"
+  [ "$status" -eq 0 ]
+  [ "$(line 2)" = "reason: free" ]
+}
+
+@test "a malformed pr: or run: entry waits for the owner" {
+  mk "$ID" Open 'depends_on: [pr:#42]'
+  run bash "$TR" "$ID" --root "$FIX"
+  [ "$status" -eq 1 ]
+  [ "$(line 2)" = "reason: waits on pr:#42" ]
+  mk "$ID" Open 'depends_on: [run:abc]'
+  run bash "$TR" "$ID" --root "$FIX"
+  [ "$status" -eq 1 ]
+}
+
+@test "a legacy Blocked by T<id> status is a dependency, not a gate" {
+  mk "$ID" "Blocked by $DEP"
+  mk "$DEP" Open
+  run bash "$TR" "$ID" --root "$FIX"
+  [ "$status" -eq 1 ]
+  [ "$(line 1)" = "NOT-READY" ]
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d ' ')" -eq 3 ]
+  [[ "$(line 2)" == "reason: depends on $DEP"* ]]
+}
+
+@test "a prefix of an id never resolves to another task" {
+  mk "$ID" Open
+  run --separate-stderr bash "$TR" T20000101 --root "$FIX"
+  [ "$status" -eq 3 ]
+}
+
+@test "--root decides, not the caller's directory: my own claim reads as mine from another repo" {
+  me="$(bash "$REPO_ROOT/_session/task_claim.sh" claimant-id)"
+  mk "$ID" Open "claimed_by: $me"
+  other="$BATS_TEST_TMPDIR/other"; mkdir -p "$other"; cd "$other" && git init -q .
+  run bash "$TR" "$ID" --root "$FIX"
+  [ "$status" -eq 0 ]
+  [ "$(line 2)" = "reason: claimed by this clone" ]
 }
 
 @test "an open task-id dependency is NOT-READY and names the first free leaf" {
@@ -184,6 +239,17 @@ snap() { printf '%s\n' "$output" | sed -n '3p'; }
   [ "$(snap)" = "$before" ]
 }
 
+@test "snapshot: a real acquire then release (scheduled stamped, claim fields cleared) does not move it" {
+  mk "$ID" Open
+  git add -A && git commit -qm base
+  run bash "$TR" "$ID" --root "$FIX"; before="$(snap)"
+  TASK_CLAIM_DIR="$FIX/dev/TODO" bash "$REPO_ROOT/_session/task_claim.sh" acquire "$ID" >/dev/null 2>&1
+  TASK_CLAIM_DIR="$FIX/dev/TODO" bash "$REPO_ROOT/_session/task_claim.sh" release "$ID" Open >/dev/null 2>&1
+  grep -q '^scheduled:' "dev/TODO/$ID-thing.md"
+  run bash "$TR" "$ID" --root "$FIX"
+  [ "$(snap)" = "$before" ]
+}
+
 @test "a dependency leaving dev/TODO moves the snapshot" {
   mk "$ID" Open "depends_on: [$DEP]"
   mk "$DEP" Open
@@ -201,6 +267,20 @@ snap() { printf '%s\n' "$output" | sed -n '3p'; }
   GH_STUB_FAIL=1 bash "$TR" "$DEP" --root "$FIX" >/dev/null || true
   after="$(git rev-parse HEAD)$(git status --porcelain)$(git branch | tr -d ' *')$(cat dev/TODO/*.md | cksum)"
   [ "$before" = "$after" ]
+}
+
+@test "read-only on a claimed task: no claimant cache record is written" {
+  me="$(bash "$REPO_ROOT/_session/task_claim.sh" claimant-id)"
+  bash "$REPO_ROOT/_session/task_claim.sh" claimant-id >/dev/null
+  cache="$(find "$CLAUDE_CONFIG_DIR" "$CLAIMANT_STATE_DIR" -name 'claimants.tsv' 2>/dev/null | head -1)"
+  [ -n "$cache" ]   # control: the public claimant-id verb does write one
+  rm -f "$cache"
+  mk "$ID" Open "claimed_by: $me"
+  before="$(cat dev/TODO/*.md | cksum)"
+  run bash "$TR" "$ID" --root "$FIX"
+  [ "$status" -eq 0 ]
+  [ "$(cat dev/TODO/*.md | cksum)" = "$before" ]
+  [ ! -e "$cache" ]
 }
 
 @test "--root defaults to the current repo" {
