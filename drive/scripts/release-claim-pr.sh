@@ -12,7 +12,10 @@
 #      is younger than RELEASE_INFLIGHT_HOURS (default 24). A stale unmerged branch does not hold a claim (the
 #      staleness reclaim covers it). A fact that cannot be read (gh failed, ls-remote failed, fetch failed) keeps
 #      the claim: a release is never made on a guess.
-#   3. branch t<digits>-release off HEAD (skipped with --no-branch or when already on it)
+#   3. branch t<digits>-release off HEAD (skipped with --no-branch or when already on it; a leftover local branch
+#      of that name from an earlier cycle is reset to HEAD, it only ever holds this status flip)
+#      A cross-repo task (work in a target repo) is not visible here: /drive checks it first with
+#      cross-repo-guard.sh and releases only on `none`.
 #   4. task_claim.sh release <id> <status>: claimed_by, claimed_role, claimed_session and the takeover record
 #      are cleared; status `In Progress` goes back to `Open`, every other status is kept (Design, Review, a
 #      `Blocked by` wait, terminal ones), the same mapping `release-others` uses, so a design PR that merged is
@@ -120,7 +123,7 @@ function release-claim-pr() {
     br="t${digits}-release"
     cur="$(git rev-parse --abbrev-ref HEAD 2>/dev/null)"
     if [ "$cur" != "$br" ]; then
-      git checkout -q -b "$br" || { echo "release-claim-pr.sh: cannot create branch $br" >&2; return 4; }
+      git checkout -q -B "$br" || { echo "release-claim-pr.sh: cannot create branch $br" >&2; return 4; }
     fi
   fi
 

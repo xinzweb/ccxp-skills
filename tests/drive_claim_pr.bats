@@ -132,7 +132,7 @@ blocked() { # a task that waits on an open dependency
   [ "$(git rev-parse --abbrev-ref HEAD)" = "main" ]
   [ -z "$(git branch --list 't2000*')" ]
   git diff --quiet
-  ! grep -q '^claimed_by: .' "dev/TODO/$ID-thing.md"
+  run ! grep -q '^claimed_by: .' "dev/TODO/$ID-thing.md"
 }
 
 @test "claim-pr --ready-check: a typed run on a blocked task claims only with real work to push" {
@@ -171,4 +171,10 @@ blocked() { # a task that waits on an open dependency
   run --separate-stderr bash "$CP" "$ID"
   [ "$status" -eq 0 ]
   [[ "$output" == *"claimed:$ID status=In Progress"* ]]
+}
+
+@test "claim-pr: --auto-selected and --work-to-push without --ready-check are usage errors" {
+  run bash "$CP" "$ID" --auto-selected; [ "$status" -eq 2 ]
+  run bash "$CP" "$ID" --work-to-push; [ "$status" -eq 2 ]
+  [ "$(git rev-parse --abbrev-ref HEAD)" = "main" ]
 }

@@ -81,10 +81,10 @@ If task ID given:
 2. Verify it's not Blocked or Done
 3. Run the **Readiness step** (below), then flip the task file's Status to the appropriate next state (Open → Design, Design → In Progress, etc.) in-place
 
-**Readiness step (read-only; before any status write, claim branch or claim PR — T20261215-145872).** A task that cannot move is never claimed. Run `bash <skills-root>/drive/scripts/ready-gate.sh <id> [--auto-selected]` (it wraps `task-ready.sh` and writes nothing), then read the design and the guardrail cases (a) to (h) of the dispatch prompt in the task file, also read-only:
+**Readiness step (read-only; before any status write, claim branch or claim PR — T20261215-145872).** A task that cannot move is never claimed. Run `bash <skills-root>/drive/scripts/ready-gate.sh <id> [--auto-selected]` from a fresh `main` (it wraps `task-ready.sh` and writes nothing), then read the design and the guardrail cases (a) to (h) of the dispatch prompt in the task file, also read-only:
 
 - Exit `0` (`ready: <reason>`): go on to the flip, the gates and the claim. Exit `3` (no task file here): `preflight.sh` below decides (closed, cross-repo).
-- Exit `20` (`--auto-selected`): end the run with the one line it printed, `NEEDS-ATTENTION: T<id> — [probe] <reason>`: no claim, no claim PR, no status flip, nothing to release. A guardrail case found while reading the design is the same stop: `ready-gate.sh <id> --auto-selected --stop "<reason>"` prints the line. The `[probe]` mark means "stopped before the claim"; a stop after the claim (a case found mid-run) carries no mark. Report lines for what Phase 0 merged come first.
+- Exit `20` (`--auto-selected`): end the run with the one line it printed, `NEEDS-ATTENTION: T<id> — [probe] <reason>`: no claim, no claim PR, no status flip. If this clone already held a claim on the task (a resumed one), release it as under "Ending a cycle blocked after a claim". A guardrail case found while reading the design is the same stop: `ready-gate.sh <id> --auto-selected --stop "<reason>"` prints the line. The `[probe]` mark means "stopped before the claim"; a stop after the claim (a case found mid-run) carries no mark. Report lines for what Phase 0 merged come first.
 - Exit `21` (a human-typed id, not ready): keep Phase 6 step 1a (check, push in-repo work, draft, ask) and claim only when there is real work to push, with `claim-pr.sh <id> --ready-check --work-to-push`; with none, say what blocks it and stop, nothing claimed.
 
 **Self-isolation (same-repo only, before the gates).** Writes never happen in the ambient clone, which a peer session or the user may be using. When `Target repo` is unset, run `bash <skills-root>/_worktree/self-isolate.sh isolated [--no-isolate]`: exit 0 (opted out, or already in a linked worktree) means continue as before. Exit 1: `WORK=$(bash <skills-root>/_worktree/self-isolate.sh acquire <id> <slug>)` (idempotent, based on fresh `origin/main`; a failure is a stop, never a fallback to this clone; the message names `--no-isolate` where that is the way out), then run every later command of this task from `$WORK` as an absolute path, preflight and claim included (the claimant identity is the worktree, so it stays constant across phases and a resume re-enters the same path). A non-`go` verdict releases `$WORK` only if that `acquire` printed `created` on stderr.
@@ -673,7 +673,8 @@ Use `/slack-check-reply <task-id>` or `/slack-check-reply all`. Phase 0.5 runs t
 A claim exists only while a PR, a branch or a session is progressing the task. When the cycle ends `NEEDS-ATTENTION`, `STUCK` or `WAITING` (a mixed `ADVANCED` report included) and this run claimed, release the claim as the last step, from a fresh `main`:
 
 - `bash <skills-root>/drive/scripts/release-claim-pr.sh <id>` branches `t<id>-release`, clears this clone's claim (status `In Progress` back to `Open`, every other status kept) and commits; push it and run `/address-pr <number>` (pure status tier). Exit `10` (`kept:`) means an open PR or a pushed `t<digits>` branch under 24 h old is in flight: the claim stays. Exit `4` is another session's claim: never touched.
-- A `[probe]` stop (Readiness step) never claimed, so it has nothing to release.
+- A cross-repo task (work in a target repo, Phase 1.5.0) is not visible to the script: run `cross-repo-guard.sh <id> <target-repo>` first and release only on `none`.
+- A `[probe]` stop claimed nothing in this run; the script prints `none:<id>` (exit 0) when no claim is held, so running it is always safe.
 
 ### Stopping on an owner-only reason
 

@@ -16,7 +16,8 @@
 # --stop <reason> is the same stop for a case the script cannot read (the guardrail cases (a) to (h) of the
 # dispatch prompt, an owner decision in the design text): it prints the line and exits 20 without asking
 # task-ready.sh. Without --auto-selected the mark is left off: the `[probe]` mark means "stopped before the
-# claim in an unattended run" and `autopilot-state.sh classify` reads it as outcome `probed`.
+# claim in an unattended run"; `autopilot-state.sh classify` will read it as outcome `probed` (S3b, T20261215-298278;
+# until then it is an ordinary NEEDS-ATTENTION line).
 # Exit: 0 ready | 2 usage | 3 no task file in <root>/dev/TODO (closed, parked or absent: preflight.sh decides) |
 #       20 stop, no claim | 21 not ready, human run.
 #
