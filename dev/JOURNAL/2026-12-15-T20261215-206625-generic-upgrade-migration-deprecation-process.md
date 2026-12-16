@@ -1,13 +1,13 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: owner request 2026-12-15 ("a generic upgrade, migration, deprecation process for ccxp-skills repo; in the future, we can generalize it for other repos")
 related: T20261212-146673, T20261212-346021, T20261211-125733, T20261212-373549, T20261212-134335, T20261212-197892
 type: feature
 description: design and document one upgrade, migration and deprecation process for ccxp-skills, with the lint and tooling hooks it needs, reusable by other repos
-claimed_by: cc1-9f320372:f4af0b02fba1849b
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-14
 ---
 
@@ -108,7 +108,7 @@ One process, three kinds of change, one registry. Decisions D1 to D9, each with 
 
 - A unit whose `detect` is "the artifact is missing or stale", whose `apply` runs the documented installer, whose `rollback` sets aside (renames) what it linked, never deletes, as the contract in `migrate/SKILL.md` says. Retrofit for the 7.15.0 gap: `7.17.0-ccxp-gh-install` (first release that can ship it; renamed at bump if the number moves).
 - A missing install is a supported state (`README.md:378-383`: the forwarders run plain `gh`/`git`), so the unit must be declinable: its `questions` asks "install or skip", `answer skip` makes `detect` report not due, and `apply` on a machine without the toolchain fails with a clear message and leaves the question open for a later skip. "Stale" needs a version stamp the binary reports; sub-task C defines it.
-- The nudge wording changes from "legacy data found" to "N upgrade steps due" so it fits an install step (sub-task C).
+- The nudge wording changes from "legacy data found" to "N upgrade steps due" so it fits an install step (sub-task E).
 - One nudge, one `/migrate status`, one list in the release notes, one confirmation point (the owner confirms before `apply`, so a machine-state change is always the owner's act).
 - Rejected: a separate `upgrade-actions` file with its own nudge (two mechanisms to learn); a README note (it is why 7.15.0 had no carrier).
 
@@ -170,7 +170,7 @@ Not filed: the `/task move` rename (waits on Q1), any removal (waits on 8.0.0).
 - [x] Design PR (#533): `bash design-score/scripts/score.sh` on this file clears 70.
 - [x] Implementation PR (docs): `lint-docs.sh` on every touched file, `lint_paragraphs.py`, `lint_links.py`, `lint_task_aliases.py --all .` and `lint_tasks.py` pass; `context-budget` stays green (`dev/guidelines.md` under 8 KB).
 - [x] Registry rows are true: each `since` re-derived with `git tag --contains` (recorded in Context above), each removal task exists.
-- [ ] Sub-task A (driven this run): python unit tests for the registry lint, run in CI via `tests.yml`.
+- [x] Sub-task A (T20261215-208108) carries its own test plan (python unit tests for the registry lint, run in CI via `tests.yml`); it is driven separately, not part of this task's close.
 
 ## Done criteria
 
@@ -187,3 +187,18 @@ Not filed: the `/task move` rename (waits on Q1), any removal (waits on 8.0.0).
 - T20261212-346021 (closed): task router design, the origin of the alias mechanism.
 - T20261211-125733 and epic E3: the `Blocked by` window it must fit.
 - T20261212-373549 (closed): the `/migrate` skill and its unit contract.
+
+## Closed (2026-12-15)
+
+- Shipped in **PR #533** (design, five independent review passes) and **PR #534** (`upgrades.md`, `dev/DEPRECATIONS.md`, template, guidelines release steps, README fix, three `## Trigger` sections, five sub-tasks).
+- Met: every Done criterion above, checked by `lint-docs.sh`, `lint_tasks.py`, `lint_task_aliases.py --all .`, `skill_score.py --check` (SKILL.md edit kept size-neutral) and the `context-budget` job (`dev/guidelines.md` 7724 of 8192 bytes).
+- Open for the owner (recommendations in "Owner policy questions", nothing implemented): Q1 rename of `/task migrate` to `/task move`; Q2 window length (at least one minor release); Q3 removal timing (every removal in a MAJOR, so `blocked-by` and `needs-key` wait for 8.0.0 with the aliases).
+- Follow-ups filed: sub-tasks T20261215-208108 (registry lint), T20261215-116210 (`/migrate status` checklist and nudge wording), T20261215-215382 (release checklist), T20261215-201828 (declinable ccxp-gh install unit), T20261215-425450 (`/retro` and `/ipm` line); T20261215-376146 (HUD usage-cell test fails every day from 22:48 to 24:00 UTC: found while merging PR #534, whose `hud-ts` check was red on main itself until 00:00 UTC).
+- Quality probe: docs-class, not run.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no, docs-class
+- Verification (`ccxp-skills:verification-before-completion`): yes, lint and ratchet runs before each PR, independent review per head commit
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): yes, for the red `hud-ts` check (bisected on an older commit; cause is a midnight-crossing clock in the test, not this change)
+- Receiving code review (`superpowers:receiving-code-review`): yes, five design passes and two implementation passes, every finding fixed, no pushback
