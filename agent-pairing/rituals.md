@@ -61,7 +61,7 @@ Task: T20261107-228304. Owner decision: use the persona's own periodic wake as t
 - The persona needs a release of this plugin to reach installs (persona refresh: `persona-refresh.md`).
 - Not built: the old usage-cost warning of the launchd wrapper (T20261109-179471, decided: dropped). It was a USD
   proxy summed from wrapper logs; the real subscription windows are in the HUD `rate` lines (opt-in `rate` field,
-  `hud/README.md`, "Subscription limits lines") and `rate-limits.json`. Event-driven CI wake: not built either (CI
+  `hud/README.md`, "Subscription limits row") and `rate-limits.json`. Event-driven CI wake: not built either (CI
   failures are still found by the persona's polling at the same check points).
 
 ## Routines (configurable rituals)

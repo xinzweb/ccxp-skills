@@ -1,5 +1,5 @@
 ---
-status: Design
+status: In Progress
 estimation: 1
 type: feature
 source: this conversation, 2026-12-16 (owner request, job 1231)
@@ -12,6 +12,8 @@ scheduled: 2026-12-14
 ---
 
 # T20261216-324587: HUD: merge the DAY and WEEK usage rows into one row
+
+Design approved in-conversation 2026-12-16 (owner: "492, yes drive it"); the design below is the approved one, no design PR.
 
 ## Problem
 

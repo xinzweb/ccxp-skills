@@ -510,12 +510,11 @@ export function resetEpochSec(v: unknown): number | null {
 const TZ_ABBR: Record<string, string> = { 'Asia/Shanghai': 'CST', 'Asia/Hong_Kong': 'HKT', 'Asia/Tokyo': 'JST', 'Asia/Seoul': 'KST', 'Asia/Singapore': 'SGT', 'Asia/Kolkata': 'IST' }
 
 /**
- * Reset clock time in the local zone with its abbreviation: `13:55 CST`, with the ISO date when the reset is not today
- * (`2026-12-17 13:55 CST`). The abbreviation comes from the system timezone (`tz` overrides it, for tests); a zone with no
- * abbreviation shows its offset (`GMT+8`). `withDate` keeps the date even when the reset is today (the WEEK line).
- * null when `resetsAt` is not a usable time.
+ * The parts of a reset time in the local zone: the ISO `date` (empty when the reset is today, unless `withDate`), the `hm` clock and
+ * the `zone` abbreviation. The abbreviation comes from the system timezone (`tz` overrides it, for tests); a zone with no
+ * abbreviation shows its offset (`GMT+8`). null when `resetsAt` is not a usable time.
  */
-export function formatResetClock(resetsAt: number, nowMs: number, tz?: string, withDate = false): string | null {
+function resetParts(resetsAt: number, nowMs: number, tz?: string, withDate = false): { date: string; hm: string; zone: string } | null {
   if (!Number.isFinite(resetsAt)) return null
   const zone = tz ?? Intl.DateTimeFormat().resolvedOptions().timeZone
   const at = new Date(resetsAt * 1000)
@@ -525,8 +524,28 @@ export function formatResetClock(resetsAt: number, nowMs: number, tz?: string, w
   let name = abbr('en-US')
   if (/^(GMT|UTC)[+-]/.test(name)) name = abbr('en-GB')
   if (/^(GMT|UTC)[+-]/.test(name) && TZ_ABBR[zone]) name = TZ_ABBR[zone]!
-  const sameDay = part('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' }) === part('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' }, new Date(nowMs))
-  return `${sameDay && !withDate ? '' : `${part('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' })} `}${hm}${name ? ` ${name}` : ''}`
+  const day = (d?: Date) => part('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' }, d)
+  const date = day()
+  return { date: day(new Date(nowMs)) === date && !withDate ? '' : date, hm, zone: name }
+}
+
+/**
+ * Reset clock time in the local zone with its abbreviation: `13:55 CST`, with the ISO date when the reset is not today
+ * (`2026-12-17 13:55 CST`). `withDate` keeps the date even when the reset is today (the WEEK line of `/hud details`).
+ * null when `resetsAt` is not a usable time.
+ */
+export function formatResetClock(resetsAt: number, nowMs: number, tz?: string, withDate = false): string | null {
+  const p = resetParts(resetsAt, nowMs, tz, withDate)
+  return p === null ? null : `${p.date ? `${p.date} ` : ''}${p.hm}${p.zone ? ` ${p.zone}` : ''}`
+}
+
+/**
+ * The reset time of the merged usage row: `MM-DD HH:MM` (a 7-day window never needs the year), the date only when the reset is not
+ * today or `withDate`, and the zone abbreviation apart, because the row says it once at its end. null when `resetsAt` is not usable.
+ */
+export function formatResetShort(resetsAt: number, nowMs: number, tz?: string, withDate = false): { when: string; zone: string } | null {
+  const p = resetParts(resetsAt, nowMs, tz, withDate)
+  return p === null ? null : { when: `${p.date ? `${p.date.slice(5)} ` : ''}${p.hm}`, zone: p.zone }
 }
 
 /** One subscription window as the HUD knows it: percent used and the reset epoch (seconds), either may be unknown. */
@@ -675,7 +694,8 @@ function runoutSegs(w: RateWindow, nowMs: number): Seg[] {
 }
 
 /**
- * The usage lines, `DAY` (5-hour window) then `WEEK` (7-day), one per reported window: all in the same form, the widest one in which
+ * The usage lines of `/hud details`, `DAY` (5-hour window) then `WEEK` (7-day), one per reported window (the band draws them as one
+ * row, `usageRow`): all in the same form, the widest one in which
  * every line fits `width`. They are never dropped; only an absurdly narrow terminal cuts them. `details` stops at form 2, so the
  * reset time is never lost there (a longer line wraps), and appends `runs out in` to a red line without it taking part in the
  * choice of form.
@@ -689,6 +709,59 @@ export function usageLines(snap: Snapshot, width: number, nowMs: number, details
     lines = at(form)
   }
   return details ? lines.map((l, i) => [...l, ...runoutSegs(ws[i]!, nowMs)]) : lines
+}
+
+/** Label of each window in the merged usage row, and the `reset` glyph: `↻` (U+21BB) is one column wide everywhere, where `⏰` (U+23F0) is two. */
+const ROW_LABEL: Record<string, string> = { '5h': 'DAY ', '7d': 'WEEK ' }
+const RESET_GLYPH = '↻'
+const SEP_WINDOWS: Seg = { text: ' || ', dim: true }
+
+/**
+ * One window of the merged row, without its zone: the zone is named once at the end of the row (`usageRow`), so it comes back apart.
+ * Same forms as `usageLine`, but nothing is padded or aligned (the windows share a row): 0 `strip bar pct% ↻when`, 1 `bar pct% ↻when`,
+ * 2 `fill pct% ↻when`, 3 `pct%`. A window with no reset time is `58% left` in every form.
+ */
+function usagePiece(w: RateWindow, snap: Snapshot, nowMs: number, form: UsageForm): { segs: Seg[]; zone: string } {
+  const tone = toneOf(w, nowMs)
+  const left = leftOf(w)
+  const label: Seg = { text: ROW_LABEL[w.label]! }
+  if (w.resetsAt === null) return { segs: [label, { text: `${left}% left`, color: tone }], zone: '' }
+  const week = w.sec === RATE_WINDOW_7D_SEC
+  const reset = formatResetShort(w.resetsAt, nowMs, undefined, week)
+  const pct: Seg = { text: `${left}%`, color: tone }
+  if (form === 3) return { segs: [label, pct], zone: '' }
+  const at: Seg[] = reset !== null ? [{ text: ` ${RESET_GLYPH}${reset.when}` }] : []
+  const zone = reset?.zone ?? ''
+  const plainFill = PLAIN_FILL[tone]
+  if (form === 2) return { segs: [label, { text: '█', plain: plainFill, color: tone }, { text: ' ' }, pct, ...at], zone }
+  const timeLeftPct = Math.max(0, Math.min(100, ((w.resetsAt - nowMs / 1000) / w.sec) * 100))
+  const bar: Seg = { text: usageBar(left, timeLeftPct), plain: usageBar(left, timeLeftPct, plainFill), color: tone }
+  const tail: Seg[] = [bar, { text: ' ' }, pct, ...at]
+  if (form === 1) return { segs: [label, ...tail], zone }
+  const strip = usageStrip(week ? snap.rate7History : snap.rateHistory, w.used, w.resetsAt, nowMs, w.sec)
+  return { segs: [label, { text: strip, dim: true }, { text: ' ' }, ...tail], zone }
+}
+
+/**
+ * The band's usage row (T20261216-324587): `DAY` and `WEEK` on one row joined by ` || `, `reset` drawn as `↻`, the timezone once
+ * after the last clock. One window reported means just that one, no `||`. The widest of the four forms that fits `width`; the row is
+ * never dropped (only an absurdly narrow terminal cuts it, in `fitRow`). [] when no window is reported. `/hud details` keeps its two
+ * aligned rows (`usageLines`).
+ */
+export function usageRow(snap: Snapshot, width: number, nowMs: number): Seg[] {
+  const ws = rateWindows(snap, nowMs)
+  if (ws.length === 0) return []
+  const build = (form: UsageForm): Seg[] => {
+    const pieces = ws.map(w => usagePiece(w, snap, nowMs, form))
+    const last = pieces.findLastIndex(p => p.zone !== '') // the zone follows the last clock of the row
+    return pieces.flatMap((p, i) => [...(i > 0 ? [SEP_WINDOWS] : []), ...p.segs, ...(i === last ? [{ text: ` ${p.zone}` }] : [])])
+  }
+  let row = build(0)
+  for (const form of [1, 2, 3] as UsageForm[]) {
+    if (widthOf(row) <= width) break
+    row = build(form)
+  }
+  return row
 }
 
 /** Jobs cell: green READY when nothing runs, yellow WORKING (N) otherwise; `withCount: false` is the narrow form. */
@@ -1493,8 +1566,11 @@ export function bandRows(snap: Snapshot, cfg: HudConfig, columns: number, nowMs:
   if (top && top.length > 0) rows.push(top)
   const row = items.length === 0 ? [] : fitRow(items, STEPS[mode], width)
   if (row.length > 0) rows.push(row)
-  // The subscription usage, one line per window under the main row; `fields` switches it (`rate`).
-  if (cfg.fields.includes('rate')) rows.push(...usageLines(snap, width, nowMs).map(l => fitRow([{ field: 'rate', variants: [l], at: 0 }], [], width)))
+  // The subscription usage, one row for both windows under the main row; `fields` switches it (`rate`).
+  if (cfg.fields.includes('rate')) {
+    const usage = usageRow(snap, width, nowMs)
+    if (usage.length > 0) rows.push(fitRow([{ field: 'rate', variants: [usage], at: 0 }], [], width))
+  }
   // The trend row (weekly queue / support / AP one-liners) is its own bottom row; the `trend` key switches it.
   const trend = trendRow(snap, cfg, width)
   if (trend.length > 0) rows.push(trend)
