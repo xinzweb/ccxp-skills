@@ -34,8 +34,7 @@ function todo-fm-get() {
 # One shared definition, used by todo-next.sh (--skip-gated) and autopilot-state.sh
 # (eligible). todo-gated <task-file> exits 0 when the task is not auto-pickable:
 #   - it waits on an external condition (todo-external: a non-task-id entry of `depends_on:`
-#     such as human, vpn, person:<alias>, ext:<text>, or an item of a legacy `needs:` list that
-#     has not been migrated yet) ; d101: same gate either way.
+#     such as human, vpn, person:<alias>, ext:<text>; d101).
 #     A task that waits on an open task is not gated: auto-pick works the first open leaf of its
 #     chain (todo-deps.sh leaf).
 # The `Blocked by` status is gone (removed in 8.0.0): a person or outside party is a `person:` or
@@ -47,24 +46,9 @@ function todo-gated() {
   return 1
 }
 
-# Items of a task's `needs:` list (flow `[human, ext:vendor reply]` or block list form), one
-# per line, quotes and blanks dropped. Prints nothing when absent or empty. Read-only.
-function todo-needs() {
-  local file="$1"
-  tr -d '\r' < "$file" | awk '
-    NR==1 && $0=="---" { infm=1; next }
-    infm && $0=="---" { exit }
-    infm && /^needs:/ { inn=1; line=$0; sub(/^needs:[ \t]*/, "", line); sub(/[ \t]+#.*$/, "", line); sub(/[ \t]+$/, "", line)
-      gsub(/^\[|\]$/, "", line); n=split(line, a, ","); for (i=1;i<=n;i++) print a[i]; next }
-    infm && inn && /^[[:space:]]*-/ { line=$0; sub(/^[[:space:]]*-[[:space:]]*/, "", line); sub(/[ \t]+#.*$/, "", line); print line; next }
-    infm && inn && /^[[:space:]]*(#.*)?$/ { next }
-    infm && inn { inn=0 }
-  ' | sed -E "s/^[[:space:]]+//; s/[[:space:]]+\$//; s/^[\"']//; s/[\"']\$//" | grep -v '^$' || true
-}
-
 # External conditions a task waits on (d101, T20261211-215356): the non-task-id entries of
-# its `depends_on:` list (human, vpn, owner-decision, person:<alias>, ext:<text>, ...) followed
-# by the items of a legacy `needs:` list (read for one release), one per line, de-duplicated.
+# its `depends_on:` list (human, vpn, owner-decision, person:<alias>, ext:<text>, ...), one per
+# line, de-duplicated.
 # Task ids are never printed (todo-deps does that). Prints nothing when there are none. Read-only.
 # Two entry forms are machine-readable (drive/scripts/task-ready.sh, T20261215-142642): `pr:<n>` is met when that
 # PR is merged or closed, `run:<id>` when that workflow run is completed; every other entry waits for the owner
@@ -81,7 +65,6 @@ function todo-external() {
       infm && indep && /^[[:space:]]*(#.*)?$/ { next }
       infm && indep { indep=0 }
     ' | sed -E "s/^[[:space:]]+//; s/[[:space:]]+\$//; s/^[\"']//; s/[\"']\$//" | grep -v '^$' | grep -vE '^T[0-9]{8}-[0-9]{6}$' || true
-    todo-needs "$file"
   } | awk '!seen[$0]++' || true
 }
 

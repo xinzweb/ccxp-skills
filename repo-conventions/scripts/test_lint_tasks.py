@@ -289,7 +289,7 @@ class LintTasksTest(unittest.TestCase):
             "status: Open\nestimation: 1\nneeds: [human]"))
         self.assertEqual(lint_tasks.lint_file(f), [])
         self.assertTrue(any("needs: is retired" in m for m in lint_tasks.warnings_for(f)))
-        self.assertTrue(all("removed in the next major release" in m
+        self.assertTrue(all("no longer read since 8.0.0" in m
                             for m in lint_tasks.warnings_for(f) if "needs: is retired" in m))
 
     def test_needs_validation(self):

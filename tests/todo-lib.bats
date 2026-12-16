@@ -148,7 +148,7 @@ mk_dep_task() {
   [ -z "$output" ]
 }
 
-@test "todo-gated: only an external depends_on entry or a needs: list gates; the Blocked by status is gone" {
+@test "todo-gated: only an external depends_on entry gates; the Blocked by status and a needs: list are no longer read" {
   local f="$BATS_TEST_TMPDIR/g.md"
   printf -- '---\nstatus: Blocked by person:person-a\n---\n# T\n' > "$f"
   run todo-gated "$f"; [ "$status" -ne 0 ]
@@ -160,10 +160,10 @@ mk_dep_task() {
   run todo-gated "$f"; [ "$status" -ne 0 ]
 }
 
-@test "todo-external prints non-id depends_on entries then legacy needs, de-duplicated; ids never" {
+@test "todo-external prints non-id depends_on entries, de-duplicated, ignoring a legacy needs: line; ids never" {
   f="$BATS_TEST_TMPDIR/e.md"
   printf -- '---\nstatus: Open\ndepends_on: [T20260101-000001, owner-decision, ext:vendor reply]\nneeds: [human, owner-decision]\n---\n' > "$f"
-  run todo-external "$f"; [ "$output" = $'owner-decision\next:vendor reply\nhuman' ]
+  run todo-external "$f"; [ "$output" = $'owner-decision\next:vendor reply' ]
   run todo-deps "$f"; [ "$output" = "T20260101-000001" ]
   printf -- '---\nstatus: Open\ndepends_on:\n  - T20260101-000001\n  - person:bob  # x\n---\n' > "$f"
   run todo-external "$f"; [ "$output" = "person:bob" ]
@@ -173,17 +173,11 @@ mk_dep_task() {
   run todo-external "$f"; [ "$output" = "vpn" ]
 }
 
-@test "todo-needs reads flow and block lists; a non-empty needs: gates, an empty one does not" {
+@test "todo-gated: a needs: list is no longer read, even a non-empty one" {
   local f="$BATS_TEST_TMPDIR/n.md"
   printf -- '---\nstatus: Open\nneeds: [human, "ext:vendor reply", person:alice]  # why\n---\n# T\n' > "$f"
-  run todo-needs "$f"
-  [ "$output" = $'human\next:vendor reply\nperson:alice' ]
-  run todo-gated "$f"; [ "$status" -eq 0 ]
-  printf -- '---\nstatus: Open\nneeds:\n  - vpn\n  - owner-decision\nestimation: 1\n---\n# T\n' > "$f"
-  run todo-needs "$f"; [ "$output" = $'vpn\nowner-decision' ]
-  printf -- '---\nstatus: Open\nneeds: []\n---\n# T\nneeds: [human]\n' > "$f"
-  run todo-needs "$f"; [ -z "$output" ]
   run todo-gated "$f"; [ "$status" -ne 0 ]
+  run todo-external "$f"; [ -z "$output" ]
   run todo-gated; [ "$status" -ne 0 ]
 }
 

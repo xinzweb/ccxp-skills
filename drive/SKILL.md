@@ -33,7 +33,7 @@ argument-hint: "[task-id]"
 
 **Gated tasks.**
 
-- Auto-pick never takes a gated task: an open external condition in `depends_on` (any entry that is not a task id; a legacy `needs:` list gates the same until migrated; `person:` and `ext:` entries included; the words `SUPERVISED`, `BLOCKED`, `needs manual` and `sign-off` are not gates). A task with open `depends_on` is replaced by the first free open leaf of its chain (`todo-deps.sh leaf`). One shared definition: `todo-gated` in `task/scripts/_lib.sh`, applied by `todo-next.sh --skip-gated`.
+- Auto-pick never takes a gated task: an open external condition in `depends_on` (any entry that is not a task id; `person:` and `ext:` entries included; the words `SUPERVISED`, `BLOCKED`, `needs manual` and `sign-off` are not gates). A task with open `depends_on` is replaced by the first free open leaf of its chain (`todo-deps.sh leaf`). One shared definition: `todo-gated` in `task/scripts/_lib.sh`, applied by `todo-next.sh --skip-gated`.
 - An explicit task id is never filtered: a human asking for that task gets it.
 - Nothing is written to a task file to say why a run could not finish it. Under `/autopilot` the dispatcher records the visit (a `[probe]` stop: `probed`); a stalled visit is never a skip list (`autopilot/SKILL.md` Phase 3 and 4).
 
@@ -485,7 +485,7 @@ If a pipeline or build is triggered for verification (5+ min wait), **wait in th
 When the current task (G, the goal) can't progress because it depends on another task (B, the blocker), do NOT switch laterally to an unrelated task. Chase B:
 
 1. **Identify the blocker.** A blocker is another `T{id}` task referenced from G's file as a `depends_on` entry, or discovered mid-work (e.g., a failing CI is the symptom of an undiagnosed bug — file it as a new task, that's B). A newly-filed blocker is a **dependency** → auto-stage it into the **current** iteration (`bash <skills-root>/_ipm/stamp-scheduled.sh dev/TODO/<id>-<slug>.md current`) and promote it to the front of the queue (`/task top <id>`; see Important Notes).
-1a. **Chase every external `depends_on` entry** (owner decision d101: task or external condition, `/drive` pushes both forward; no category split in the schema). `bash <skills-root>/task/scripts/todo-deps.sh external G` lists them (a legacy `needs:` item reads the same until migrated). For each entry, in this order:
+1a. **Chase every external `depends_on` entry** (owner decision d101: task or external condition, `/drive` pushes both forward; no category split in the schema). `bash <skills-root>/task/scripts/todo-deps.sh external G` lists them. For each entry, in this order:
    - **Check** whether the condition is already met (read-only: `gh`, the repo, the clone); if so, drop the entry from `depends_on` in G's next commit and carry on.
    - **Push** what is in reach: in-repo or in-clone work that moves the condition forward (a script, a fix, a draft file in the repo, a dry run).
    - **Draft** what the owner must send or decide (the message text, the exact command, the choice with a recommendation), in the PR body or the report, never in the task file.

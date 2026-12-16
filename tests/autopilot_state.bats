@@ -192,7 +192,7 @@ _j() { jq -r "$1" "$AUTOPILOT_STATE_FILE"; }
   run _ap cap; [ "$output" = ok ]
 }
 
-@test "eligible: an external depends_on entry or a needs: list is refused; a Blocked by status (removed) and SUPERVISED prose are not a gate" {
+@test "eligible: an external depends_on entry is refused; a needs: list or a Blocked by status (both removed) and SUPERVISED prose are not a gate" {
   local t="$BATS_TEST_TMPDIR/t.md"
   printf -- '---\nstatus: Open\nestimation: 1\n---\n# T\n' > "$t"
   run _ap eligible "$t"; [ "$status" -eq 0 ]
@@ -203,13 +203,13 @@ _j() { jq -r "$1" "$AUTOPILOT_STATE_FILE"; }
   printf -- '---\nstatus: Open\ndepends_on: [person:person-a]\n---\n# T\n' > "$t"
   run _ap eligible "$t"; [ "$status" -ne 0 ]
   printf -- '---\nstatus: Open\nneeds: [human]\n---\n# T\n' > "$t"
-  run _ap eligible "$t"; [ "$status" -ne 0 ]
+  run _ap eligible "$t"; [ "$status" -eq 0 ]   # no longer read (removed in 8.0.0)
   printf -- '---\nstatus: Open\n---\n# T\nSUPERVISED in the body is not a status marker\n' > "$t"
   run _ap eligible "$t"; [ "$status" -eq 0 ]
   run _ap eligible "$BATS_TEST_TMPDIR/missing.md"; [ "$status" -ne 0 ]
 }
 
-@test "eligible: an external depends_on entry is refused like needs:, task ids in depends_on are not (d101)" {
+@test "eligible: an external depends_on entry is refused, task ids in depends_on are not (d101)" {
   local t="$BATS_TEST_TMPDIR/t.md"
   printf -- '---\nstatus: Open\ndepends_on: [T20260101-000001]\n---\n# T\n' > "$t"
   run _ap eligible "$t"; [ "$status" -eq 0 ]
@@ -797,7 +797,7 @@ _nh_task() {
   for c in skip unskip marked attention-list advance parked parked-list; do run _ap "$c" T1; [ "$status" -eq 2 ]; done
 }
 
-@test "eligible: the old human-only words are no gate any more; only external depends_on entries and needs: are refused (d174)" {
+@test "eligible: the old human-only words are no gate any more; only external depends_on entries are refused (d174)" {
   local t="$BATS_TEST_TMPDIR/t.md" s
   for s in 'In Progress — SUPERVISED (needs VPN)' 'Open — BLOCKED upstream' 'Review — needs manual QA' 'Open — sign-off pending'; do
     printf -- '---\nstatus: %s\n---\n# T\n' "$s" > "$t"
@@ -1329,7 +1329,7 @@ _ap_on() { _ap start >/dev/null; }
   echo "# TODO Queue" > "$AUTOPILOT_REPO_ROOT/dev/TODO/queue.md"
   printf -- '---\nstatus: In Progress\ndepends_on: [T20260101-000011, T20260101-000012]\nestimation: 1\n---\n# T\n' > "$AUTOPILOT_REPO_ROOT/dev/TODO/T20260101-000010-goal.md"
   printf -- '---\nstatus: Open\nclaimed_by: cc1-peerhost:deadbeef\nestimation: 1\n---\n# T\n' > "$AUTOPILOT_REPO_ROOT/dev/TODO/T20260101-000011-a.md"
-  printf -- '---\nstatus: Open\nneeds: [human]\nestimation: 1\n---\n# T\n' > "$AUTOPILOT_REPO_ROOT/dev/TODO/T20260101-000012-b.md"
+  printf -- '---\nstatus: Open\ndepends_on: [human]\nestimation: 1\n---\n# T\n' > "$AUTOPILOT_REPO_ROOT/dev/TODO/T20260101-000012-b.md"
   printf -- '- [T20260101-000010](T20260101-000010-goal.md): g\n' >> "$AUTOPILOT_REPO_ROOT/dev/TODO/queue.md"
   run _ap top "$AUTOPILOT_REPO_ROOT"; [ -z "$output" ]
   run _ap pickable "$AUTOPILOT_REPO_ROOT"; [ "$output" != pick ]
@@ -2129,7 +2129,7 @@ _sc_visit() { local i; for i in "$@"; do _ap visit "$i" stalled "r" snap1 >/dev/
   _ap lap-end >/dev/null
   # a leaf held by a live peer: the goal is passed over, nothing else is offered
   sed -i.bak 's/^status: Open$/status: Open\nclaimed_by: cc1-peerhost:deadbeef/' "$AUTOPILOT_REPO_ROOT/dev/TODO/T20260101-000011-a.md"
-  sed -i.bak 's/^status: Open$/status: Open\nneeds: [human]/' "$AUTOPILOT_REPO_ROOT/dev/TODO/T20260101-000012-b.md"; rm "$AUTOPILOT_REPO_ROOT"/dev/TODO/*.bak
+  sed -i.bak 's/^status: Open$/status: Open\ndepends_on: [human]/' "$AUTOPILOT_REPO_ROOT/dev/TODO/T20260101-000012-b.md"; rm "$AUTOPILOT_REPO_ROOT"/dev/TODO/*.bak
   run _sc_nv; [ -z "$output" ]
 }
 

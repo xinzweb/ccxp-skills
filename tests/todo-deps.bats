@@ -400,11 +400,11 @@ mk() { # id status extra-frontmatter-lines
   [ "$status" -eq 0 ]; [ "$output" = T20260301-000005 ]
 }
 
-@test "leaf: excluded, peer-claimed, needs: and Parked leaves are passed over; none free exits 1 with no output" {
+@test "leaf: excluded, peer-claimed, externally gated and Parked leaves are passed over; none free exits 1 with no output" {
   mk T20260302-000001 'In Progress' 'depends_on: [T20260302-000002, T20260302-000003, T20260302-000004, T20260302-000005]'
   mk T20260302-000002 Open ''
   mk T20260302-000003 Open 'claimed_by: cc1-peerhost:deadbeef'
-  mk T20260302-000004 Open 'needs: [human]'
+  mk T20260302-000004 Open 'depends_on: [human]'
   mk T20260302-000005 Open 'depends_on: [person:person-a]'
   run bash "$SCRIPT" leaf T20260302-000001 --exclude T20260302-000002 --dir "$BOARD"
   [ "$status" -eq 1 ]; [ -z "$output" ]
@@ -412,7 +412,7 @@ mk() { # id status extra-frontmatter-lines
   [ "$status" -eq 0 ]; [ "$output" = T20260302-000002 ]
 }
 
-@test "leaf: external depends_on entries gate like needs:, a mixed task still resolves its first open leaf (d101)" {
+@test "leaf: external depends_on entries gate, a mixed task still resolves its first open leaf (d101)" {
   mk T20260305-000001 'In Progress' 'depends_on: [T20260305-000002, owner-decision, T20260305-000003]'
   mk T20260305-000002 Open 'depends_on: [ext:vendor reply]'
   mk T20260305-000003 Open ''
@@ -427,9 +427,9 @@ mk() { # id status extra-frontmatter-lines
   [ "$status" -eq 0 ]; [[ "$output" == *T20260305-000003* ]]
 }
 
-@test "external: lists open tasks' external conditions, optionally for one task, legacy needs: included" {
+@test "external: lists open tasks' external conditions, optionally for one task; a legacy needs: line is not read" {
   mk T20260306-000001 Open 'depends_on: [T20260306-000002, owner-decision]'
-  mk T20260306-000002 Open 'needs: [human]'
+  mk T20260306-000002 Open 'depends_on: [human]'
   mk T20260306-000003 Open ''
   run bash "$SCRIPT" external --dir "$BOARD"
   [ "$status" -eq 0 ]

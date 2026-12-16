@@ -371,7 +371,7 @@ def check_depends_on(ctx):
 
 
 def check_needs(ctx):
-    """needs: (retired by d101, still read for one release): same entry rules."""
+    """needs: (retired by d101, no longer read since 8.0.0; only validated): same entry rules."""
     if "needs" not in ctx.keys:
         return []
     v = ctx.keys["needs"]
@@ -393,8 +393,8 @@ def warn_needs(ctx):
     v = ctx.keys["needs"]
     if v is None or str(v).strip() in ("", "~", "null", "[]"):
         return []
-    return ["needs: is retired (T20261211-168622, d101): move the entries into depends_on "
-            "(todo-deps.sh migrate does it); removed in the next major release"]
+    return ["needs: is retired (T20261211-168622, d101) and no longer read since 8.0.0: move the "
+            "entries into depends_on (todo-deps.sh migrate does it)"]
 
 
 def warn_blocks(ctx):
