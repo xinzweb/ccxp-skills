@@ -122,7 +122,7 @@ function gi_apply() {
   fi
   if [[ -e "$bin" || -L "$bin" ]]; then
     bak="$(gi_unique "$bin.before-install")"
-    cp -p "$bin" "$bak" || { echo "backup of $bin failed; nothing changed" >&2; return 1; }
+    cp -pP "$bin" "$bak" || { echo "backup of $bin failed; nothing changed" >&2; return 1; }
     echo "backed up $bin to $bak"
   fi
   bash "$(gi_installer)" --dest "$bin"; rc=$?
@@ -145,6 +145,7 @@ function gi_rollback() {
     to="$(gi_unique "$bin.rolled-back-$ts")"
     mv "$bin" "$to" || { echo "could not set $bin aside" >&2; return 1; }
     echo "set $bin aside as $to (nothing deleted); gh and git use plain gh/git again"
+    ls "$bin".before-install* >/dev/null 2>&1 && echo "an earlier binary was backed up as $bin.before-install*: move it back by hand to use it"
   else
     echo "nothing installed at $bin"
   fi
