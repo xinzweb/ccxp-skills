@@ -33,6 +33,9 @@
 # open|gone; each pr:/run: state; whether a live peer holds a claim; the remote branches `t<digits>*` (name and
 # head, `-claim` and `-release` ones left out so a claim followed by its release does not move it).
 #
+# The body runs in a subshell, so sourcing this file and calling `task-ready` leaves the caller's cwd, shell options
+# and variables alone.
+#
 # Env (tests): GH_SH, GIT_SH override the _gh wrappers; TASK_READY_NO_NET=1 skips every network read (all unread).
 
 set -uo pipefail
@@ -40,8 +43,6 @@ set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GH_SH="${GH_SH:-$HERE/../../_gh/gh.sh}"
 GIT_SH="${GIT_SH:-$HERE/../../_gh/git.sh}"
-# shellcheck source=../../todo/scripts/_lib.sh
-source "$HERE/../../todo/scripts/_lib.sh"
 
 usage() { echo "usage: task-ready.sh <T-id> [--root <dir>]" >&2; exit 2; }
 
@@ -67,15 +68,19 @@ function task-ready-claim() {
     source "$HERE/../../_session/task_claim.sh"
     line="$(_tc_read "$id" 2>/dev/null)" || { echo unclaimed; exit 0; }
     by="${line#*$'\t'}"; [ "$by" != "$line" ] || by=""
-    [ -n "$by" ] || { echo unclaimed; exit 0; }
     mine="$(_tc_claimant_id 2>/dev/null || true)"
-    if [ "$by" = "$mine" ]; then echo mine
-    elif [ "$(_tc_reclaimable "$id" 2>/dev/null || true)" = reclaimable ]; then echo "reclaimable:$by"
-    else echo "peer:$by"; fi
+    case "$(_tc_decide "$by" "$mine")" in   # none (empty or `none`) | mine (also this clone's pre-6.2.1 id) | other
+      none) echo unclaimed ;;
+      mine) echo mine ;;
+      *) if [ "$(_tc_reclaimable "$id" 2>/dev/null || true)" = reclaimable ]; then echo "reclaimable:$by"; else echo "peer:$by"; fi ;;
+    esac
   )
 }
 
-function task-ready() {
+function task-ready() (
+  # the todo lib turns on errexit; it is sourced inside this subshell so a sourcing caller keeps its options
+  # shellcheck source=../../todo/scripts/_lib.sh
+  source "$HERE/../../todo/scripts/_lib.sh"
   local id="" root=""
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -184,7 +189,7 @@ function task-ready() {
 
   printf '%s\nreason: %s\nsnapshot: %s\n' "$verdict" "$reason" "$snap"
   [ "$verdict" = READY ]
-}
+)
 
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
   task-ready "$@"
