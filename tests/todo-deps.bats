@@ -430,7 +430,7 @@ mk() { # id status extra-frontmatter-lines
 @test "external: lists open tasks' external conditions, optionally for one task; a legacy needs: line is not read" {
   mk T20260306-000001 Open 'depends_on: [T20260306-000002, owner-decision]'
   mk T20260306-000002 Open 'depends_on: [human]'
-  mk T20260306-000003 Open ''
+  mk T20260306-000003 Open 'needs: [human]'
   run bash "$SCRIPT" external --dir "$BOARD"
   [ "$status" -eq 0 ]
   [ "$output" = "$(printf 'T20260306-000001\towner-decision\nT20260306-000002\thuman')" ]
