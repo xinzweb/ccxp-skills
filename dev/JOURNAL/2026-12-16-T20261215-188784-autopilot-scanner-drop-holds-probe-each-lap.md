@@ -1,14 +1,14 @@
 ---
-status: Design
+status: Done
 estimation: 8
 source: owner request 2026-12-15 (this conversation); supersedes the holds half of T20261124-989194
 related: T20261124-989194, T20261124-115593, T20261102-296642, T20261102-261809, T20261215-206625
 type: feature
 depends_on: [T20261215-142642, T20261215-145872, T20261215-118117, T20261215-298278, T20261215-333055, T20261215-267511]
 description: autopilot walks the queue like a scanner (a cursor, no hold list), revisits every task once per lap with a read-only readiness check shared with /drive, and a task is claimed only when it can move
-claimed_by: cc1-9f320372:f4af0b02fba1849b
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-14
 ---
 
@@ -103,15 +103,15 @@ scheduled: 2026-12-14
 
 ## Done criteria
 
-- [ ] No hold list and none of `hold-add`, `holds`, `release`, `holds-check`, `prune` or `hold-report`; the loop picks by tier, cursor and lap. Verified by: `tests/autopilot_state.bats` (S4: the commands are gone, `holds` is dropped on the next write) and `autopilot/scripts/autopilot-state.sh` (no `.holds` reader left).
-- [ ] A blocked task is probed read-only on its next lap and dispatched only when the probe says `READY`. Verified by: `tests/autopilot_state.bats` (S3a, S3b: `next-visit`, `probe-decision`, the lap walk) and `tests/drive_task_ready.bats` (S1: verdict contract).
-- [ ] `/drive` opens with a read-only readiness check and claims only after it passes; a task that cannot move ends `NEEDS-ATTENTION` with no claim and no claim PR; the scanner calls the same script. Verified by: `tests/drive.bats` and `tests/drive_claim_pr.bats` (S2), `drive/SKILL.md` Phase 1.
-- [ ] A cycle that ends blocked after claiming releases its claim; no claim outlives its work. Verified by: `tests/drive_release_claim.bats` (S2, `drive/scripts/release-claim-pr.sh`).
-- [ ] The HUD shows claimed and working separately. Verified by: `hud/pure.test.ts` and `tests/hud_data.bats` (S5).
-- [ ] A no-progress lap idles for `idle_retry_minutes`; probes do not consume `daily_cycle_cap`. Verified by: `tests/autopilot_state.bats` (S3a, S3b: `lap-end`, `record probed`, `cap`).
-- [ ] A foreign-repo task is skipped by rule. Verified by: `tests/autopilot_state.bats` (S3a: `next-visit` skips a foreign `target-repo`).
-- [ ] The words "held by autopilot" no longer appear in skills, HUD, README or replies. Verified by: `grep -rn "held by autopilot" --exclude-dir=dev --exclude-dir=.git .` returns nothing (S4, S5; `dev/` keeps the task and journal history), and `tests/hud_help.bats`.
-- [ ] The tests listed under item 9 pass; `claude plugin validate .` shows zero warnings. Verified by: `bats` per suite and the plugin validator at each sub-task's close.
+- [x] No hold list and none of `hold-add`, `holds`, `release`, `holds-check`, `prune` or `hold-report`; the loop picks by tier, cursor and lap. Verified by: `tests/autopilot_state.bats` (S4: the commands are gone, `holds` is dropped on the next write) and `autopilot/scripts/autopilot-state.sh` (no `.holds` reader left).
+- [x] A blocked task is probed read-only on its next lap and dispatched only when the probe says `READY`. Verified by: `tests/autopilot_state.bats` (S3a, S3b: `next-visit`, `probe-decision`, the lap walk) and `tests/drive_task_ready.bats` (S1: verdict contract).
+- [x] `/drive` opens with a read-only readiness check and claims only after it passes; a task that cannot move ends `NEEDS-ATTENTION` with no claim and no claim PR; the scanner calls the same script. Verified by: `tests/drive.bats` and `tests/drive_claim_pr.bats` (S2), `drive/SKILL.md` Phase 1.
+- [x] A cycle that ends blocked after claiming releases its claim; no claim outlives its work. Verified by: `tests/drive_release_claim.bats` (S2, `drive/scripts/release-claim-pr.sh`).
+- [x] The HUD shows claimed and working separately. Verified by: `hud/pure.test.ts` and `tests/hud_data.bats` (S5).
+- [x] A no-progress lap idles for `idle_retry_minutes`; probes do not consume `daily_cycle_cap`. Verified by: `tests/autopilot_state.bats` (S3a, S3b: `lap-end`, `record probed`, `cap`).
+- [x] A foreign-repo task is skipped by rule. Verified by: `tests/autopilot_state.bats` (S3a: `next-visit` skips a foreign `target-repo`).
+- [x] The words "held by autopilot" no longer appear in skills, HUD, README or replies. Verified by: `grep -rn "held by autopilot" --exclude-dir=dev --exclude-dir=.git .` returns nothing (S4, S5; `dev/` keeps the task and journal history), and `tests/hud_help.bats`.
+- [x] The tests listed under item 9 pass; `claude plugin validate .` shows zero warnings. Verified by: `bats` per suite and the plugin validator at each sub-task's close.
 
 ## Related
 
@@ -196,13 +196,13 @@ scheduled: 2026-12-14
 
 ## Test plan
 
-- [ ] S1 unit: `tests/drive_task_ready.bats`, a fixture repo from `mktemp -d` per case: each check (peer claim, typed wait, external entry, open dependency, free, in-flight branch, unreadable fact), the three-line contract and exit codes, snapshot stable on a re-run and changed by each input.
-- [ ] S2 unit: `tests/drive.bats`, `tests/drive_claim_pr.bats`, `tests/drive_release_claim.bats`: a blocked task makes no claim commit and no branch; a claimed cycle that ends blocked produces the release commit with the prior status and leaves a task with a pushed branch alone.
-- [ ] S3a and S3b unit: `tests/autopilot_state.bats`: cursor wrap and lap detection (a busy slot keeps a lap open), `probe-decision` rules and the 24 h bound for `stalled` visits, `probed` not counted in the cap, a `[probe]` stop with a merge is progress, a no-progress lap goes idle, foreign repo skipped, an old state with `holds`, `cursors` and `visits` still reads and `visit_log` survives every write.
-- [ ] S4 unit: the hold commands are gone, `holds` is dropped on the next write of a running loop, `final-report` lists stalled visits.
-- [ ] S5 unit: `hud/pure.test.ts` and `tests/hud_data.bats`: claimed and working shown separately, no `apholds` anywhere.
-- [ ] Local gates per sub-task: `bats` one suite at a time with `</dev/null`, `claude plugin validate .` with zero warnings, and the independent review of each PR.
-- [ ] Post-merge, by the owner: none needed before `/plugin` update; the loop on this machine keeps the installed version until then.
+- [x] S1 unit: `tests/drive_task_ready.bats`, a fixture repo from `mktemp -d` per case: each check (peer claim, typed wait, external entry, open dependency, free, in-flight branch, unreadable fact), the three-line contract and exit codes, snapshot stable on a re-run and changed by each input.
+- [x] S2 unit: `tests/drive.bats`, `tests/drive_claim_pr.bats`, `tests/drive_release_claim.bats`: a blocked task makes no claim commit and no branch; a claimed cycle that ends blocked produces the release commit with the prior status and leaves a task with a pushed branch alone.
+- [x] S3a and S3b unit: `tests/autopilot_state.bats`: cursor wrap and lap detection (a busy slot keeps a lap open), `probe-decision` rules and the 24 h bound for `stalled` visits, `probed` not counted in the cap, a `[probe]` stop with a merge is progress, a no-progress lap goes idle, foreign repo skipped, an old state with `holds`, `cursors` and `visits` still reads and `visit_log` survives every write.
+- [x] S4 unit: the hold commands are gone, `holds` is dropped on the next write of a running loop, `final-report` lists stalled visits.
+- [x] S5 unit: `hud/pure.test.ts` and `tests/hud_data.bats`: claimed and working shown separately, no `apholds` anywhere.
+- [x] Local gates per sub-task: `bats` one suite at a time with `</dev/null`, `claude plugin validate .` with zero warnings, and the independent review of each PR.
+- [x] Post-merge, by the owner: none needed before `/plugin` update; the loop on this machine keeps the installed version until then.
 
 ## Decisions (this task's own record, per owner decision d85)
 
@@ -242,3 +242,39 @@ scheduled: 2026-12-14
 | `todo/scripts/_lib.sh` | 35-60, 181-215 | `todo-gated`, `todo-claim-state` |
 | `hud/model.ts` | 215, 1737-1743 | `apholds` parser and the AUTOPILOT progress row |
 | `autopilot/scripts/autopilot-state.sh` | 365-373, 476-490 | `_ap_update` drops `visits`; `_ap_start` and `_ap_fresh` carry `holds` and `cursors` |
+
+## Closed (2026-12-16)
+
+- Shipped through six sub-tasks, each with a claim PR, an implementation PR and a close PR (design and split: PR #555 and #556):
+  - S1 `T20261215-142642`: the readiness script `drive/scripts/task-ready.sh`, PR #558 (close #559)
+  - S2 `T20261215-145872`: `/drive` readiness check before the claim, the `[probe]` mark, `release-claim-pr.sh`, PR #561 (claim #560, close #562)
+  - S3a `T20261215-118117`: `visit_log`, `lap`, `next-visit`, `visit`, `lap-end`, PR #564 (claim #563, close #565)
+  - S3b `T20261215-298278`: `probe-decision`, the `probed` outcome, the cap exemption, `probe_recheck_hours`, PR #568 (claim #566, design #567, close #569)
+  - S4 `T20261215-333055`: skill wiring, the hold surface removed, `final-report`, `dispatch-prompt.md`, `parallel.md`, PR #571 (claim #570)
+  - S5 `T20261215-267511`: HUD working and claimed, `apholds` dropped, PR #576 (claim #575, close #577)
+  - Docs follow-up `T20261215-163390`: `drive/SKILL.md` hold wording, PR #573 (claim #572, close #574)
+- Met, each checked on `origin/main` (HEAD `b68fc64b`) by running the check the criterion names, with a clean `CLAUDE_CONFIG_DIR` and `</dev/null`:
+  - `grep -rn "held by autopilot" --exclude-dir=dev --exclude-dir=.git .`: no output (exit 1)
+  - `claude plugin validate .`: passed, no warnings
+  - `bats` one suite at a time: `tests/autopilot_state.bats` 217 ok, `tests/drive_task_ready.bats` 27, `tests/drive.bats` 62, `tests/drive_claim_pr.bats` 19, `tests/drive_release_claim.bats` 18, `tests/hud_data.bats` 69, `tests/hud_help.bats` 4, none failing
+  - `claude plugin test .` (`hud/pure.test.ts` and the other HUD TypeScript tests): 341 pass, 0 fail
+- End-to-end checks at close, fixtures from `mktemp -d`, no code changed:
+  - The walk `next-visit`, `visit`, `lap-end` over a three-task queue visits each task once per lap, a lap with no progress prints `idle` twice in a row (the cursor wraps and the second lap walks the same three tasks), and a lap with one `advanced` visit prints `continue`.
+  - An old state file with `holds`, `cursors` and `visits` still reads (`next-visit` starts after the cursor) and the next write drops `holds` and `visits`, keeps `cursors` and `cycle_count`, and adds `visit_log`.
+  - `hud-data.sh --json` reads both the old and the new state file (status `on`, one busy slot, no `holds` or `apholds` key in the autopilot object).
+- Decision record: d152 (no skipping or holding an eligible task on the dispatcher's own judgment, any hold recorded with a reason and a release condition) is superseded for the autopilot by Decision 1 above; d156 stands. The owner's global decision log was not edited; the owner changes it if wanted.
+- Known gap (documented by the S4 job, left as is): a cycle that recurses into a `depends_on` blocker and reports only the blocker (`NEEDS-ATTENTION: T<blocker>`) can leave the goal recorded as stalled with an unchanged snapshot, so the scanner skips it as "unchanged" for up to `probe_recheck_hours` (24 by default, 1 to 168).
+- Open items for the owner:
+  - Take a release and run `/plugin` to update: the loop on this machine keeps the installed skill text and scripts until then (no tag, release or version bump was made here).
+  - The `drive/SKILL.md` wording follow-up is done (`T20261215-163390`, PR #573).
+  - An old `holds` key in a state file is dropped on the next write; no `/migrate` unit (Decision 6).
+  - Tasks whose `target-repo` is another repo are skipped by the scanner by rule; none exist in this queue today, and moving one out stays the owner's call (Decision 4, d98).
+- Quality regression: none; this close changes no code, and the sub-tasks' own probe notes are in their journal files.
+- External/unverified: none. Follow-up tasks filed: none.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no, docs-class close (the sub-tasks' code was covered in their own journal files)
+- Verification (`ccxp-skills:verification-before-completion`): yes, Phase 7.0 criterion-by-criterion run of the checks above
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): no, the independent review of the claim PR was a clean bill
