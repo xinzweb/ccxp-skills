@@ -43,7 +43,7 @@ scheduled: 2026-12-14
   - Band cell: the unread sender and the clash name are coloured; the cell stays warning-coloured around them.
   - Queued is `⏳N` (the glyph the band already uses), late is `⏰N` in the warning colour; the words `queued` and `late` are gone.
   - `widthOf` uses `displayWidth` from `hud/fill.ts` (wide glyphs count 2) so shrink steps agree with the fill.
-- **Bus output** (`_bus/bus.sh`): a `bus_color_on` check (stdout is a terminal, `NO_COLOR` empty, `TERM` not `dumb`, `BUS_COLOR=always|never` overrides) gates cyan on `read` (the `from=` and `session=` values), `peers` (addresses) and `status` (the sender).
+- **Bus output** (`_bus/bus.sh`): a `bus_color_init` check (stdout is a terminal, `NO_COLOR` empty, `TERM` not `dumb`, `BUS_COLOR=always|never` overrides) gates cyan on `read` (the `from=` and `session=` values), `peers` (addresses) and `status` (the sender).
   - `deliver` and `watch` (the hook, `<ccxp-notes>` block, `systemMessage`) never colour: model-facing, and the user does not see that block coloured.
 - **Alternatives rejected**:
   - Colour inside the hook block: breaks parsing of `from="..."` and the user never sees it coloured.
@@ -59,7 +59,7 @@ scheduled: 2026-12-14
 | `hud/pure.test.ts` (~2536-2580) | segments, colours, glyphs, width |
 | `_bus/bus.sh` (`bus_cmd_read`, `bus_cmd_peers`, `bus_cmd_status`) | gated cyan |
 | `tests/bus.bats` | colour on with `BUS_COLOR=always`, off in a pipe, off under `NO_COLOR`, hook never coloured |
-| `hud/README.md` (~250), `hud/HELP.md` (~107), `_bus/README.md`, `bus/SKILL.md` | explain the glyphs and the colour |
+| `hud/README.md` (~250), `hud/HELP.md` (~107), `_bus/README.md` | explain the glyphs and the colour |
 
 ## Test plan
 
@@ -79,7 +79,7 @@ scheduled: 2026-12-14
 - Shipped in PR #599 (xinzweb/ccxp-skills): HUD and bus colour and glyphs as designed; owner choice "Both" honoured (HUD and the human-facing bus output).
 - Evidence: `claude plugin test .` 346 pass; bats bus, bus_autoreg, bus_hooks, bus_sessions, bus_names, bus_receipts, bus_slots, hud_bus, hud_help pass; design-score 83.
 - Quality probe: shellcheck clean, other scanners not installed (recorded in `dev/quality/metrics.jsonl`).
-- Not covered: how the engine draws the named colour `cyan` in a live HUD session was not checked in a real session (the model emits `color: 'cyan'`; tests pin the segments).
+- Not covered: the named colour `cyan` was not drawn in a live HUD session; `hud/config.ts` already passes a bare named colour (`yellow`) as a Text colour, so the same path is assumed. If a theme ignores it, only the colour is lost.
 - Follow-ups: none filed; T20261216-324587 (DAY and WEEK on one row) stays its own task.
 
 ## Skills invoked

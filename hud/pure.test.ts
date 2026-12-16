@@ -2630,6 +2630,11 @@ test('bus queue glyphs: wide emoji count two columns in the width math, so the c
   for (const w of ['queued', '(late)', ' late)']) expect(btext(busVariants(set, true, ANOW))[0]).not.toContain(w)
 })
 
+test('bus queue glyphs: a details row that wraps or is cut counts the wide glyphs as two columns', async () => {
+  const q = withHelper({ ci: null, bus: { ...BUSSET, name: 'home', sent: 9, received: 14, queued: 11, queued_late: 11 } }) as any
+  for (let w = 40; w >= 22; w--) for (const row of detailRows(q, NOCI, w, ANOW)) expect(displayWidth(row.map((s: Seg) => s.text).join('')), `width ${w}`).toBeLessThanOrEqual(Math.max(20, w - 2))
+})
+
 test('parseHelper: a set-up bus keeps validated names, counts, owner and times; hostile values are replaced', async () => {
   const b = (x: unknown) => parseHelper(JSON.stringify({ ...BASE, bus: x }))!.bus
   const got = b({ name: 'work', label: 'x\u001b[31m', owner: 'root', clash: 'yes', unread: 0, from: 'Bad', sent: -4, received: 99999999, truncated: 1, others: [{ name: 'Bad Name', seen: 'x' }, { name: 'home', seen: '2026-12-07T09:00:00Z' }] })!

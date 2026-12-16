@@ -371,6 +371,7 @@ reg() { hook "$1" "$2" "$3" "$4" deliver --register; }
 @test "peers colours the addresses only when asked for a terminal (BUS_COLOR=always); a pipe stays plain" {
   reg .claude-home "$PA" sess-a "$BATS_TEST_TMPDIR/pointer" >/dev/null
   reg .claude-work "$PW" sess-w "$BATS_TEST_TMPDIR/alpha" >/dev/null
+  unset BUS_COLOR NO_COLOR
   run cli .claude-home "$PA" peers
   [[ "$output" != *$'\033'* ]]
   BUS_COLOR=always run cli .claude-home "$PA" peers

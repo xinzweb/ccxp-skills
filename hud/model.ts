@@ -1,6 +1,6 @@
 // ccxp-hud model: pure snapshot + band layout. No `$`, so it is unit-testable.
 
-import { displayWidth } from './fill'
+import { charWidth, displayWidth } from './fill'
 import type { ApConfig, ApStats, Behind, Bus, Autopilot, Ci, CiState, Field, HelperData, Hub, HudConfig, JobStats, Jobs, Issues, Kpi, Ledger, Nightly, PluginVersion, Queue, Rca, RcaState, SessionInfo, Snapshot, Trend, TrendRow } from '../types'
 
 export type { Autopilot, Ci, HelperData, Jobs, Snapshot }
@@ -742,6 +742,15 @@ const joinText = (segs: Seg[]) => segs.map(s => s.text).join('')
 /** Columns a text takes: its length when it is plain ASCII (the hot path: fitRow asks hundreds of times), the display width (wide emoji such as `⏳` take two) otherwise. */
 const ASCII_ONLY = /^[\x20-\x7e]*$/
 const textWidth = (text: string) => (ASCII_ONLY.test(text) ? text.length : displayWidth(text))
+/** Columns of one character (a wide emoji is 2, a joiner or selector 0). */
+const colsOf = (ch: string) => charWidth(ch.codePointAt(0)!)
+/** The text without its last `cols` columns (a wide character that straddles the cut goes whole). */
+function cutTail(text: string, cols: number): string {
+  const chars = [...text]
+  let left = cols
+  while (left > 0 && chars.length > 0) left -= colsOf(chars.pop()!)
+  return chars.join('')
+}
 const widthOf = (segs: Seg[]) => segs.reduce((n, s) => n + textWidth(s.text), 0)
 const SEP = ' │ '
 const CI_LOOK: Record<CiState, { glyph: string; word: string; color: string }> = {
@@ -1478,8 +1487,8 @@ function fitRow(all: Item[], steps: readonly string[], width: number, ellipsis =
     let over = widthOf(row) - width + (ellipsis ? 1 : 0)
     for (let i = row.length - 1; i >= 0 && over > 0; i--) {
       const cur = row[i]!
-      const cut = Math.min(over, cur.text.length)
-      row[i] = { ...cur, text: cur.text.slice(0, cur.text.length - cut), ...(cur.plain !== undefined ? { plain: cur.plain.slice(0, Math.max(0, cur.plain.length - cut)) } : {}) }
+      const cut = Math.min(over, textWidth(cur.text))
+      row[i] = { ...cur, text: cutTail(cur.text, cut), ...(cur.plain !== undefined ? { plain: cur.plain.slice(0, Math.max(0, cur.plain.length - cut)) } : {}) }
       over -= cut
     }
     if (ellipsis) {
@@ -1563,7 +1572,7 @@ function wrapSegs(segs: Seg[], avail: number): Seg[][] {
       const last = w.pieces[w.pieces.length - 1]
       if (last && last.seg === sg) last.text += ch
       else w.pieces.push({ seg: sg, text: ch })
-      w.len += 1
+      w.len += colsOf(ch)
     }
   }
   const lines: Seg[][] = [[]]
@@ -1582,7 +1591,7 @@ function wrapSegs(segs: Seg[], avail: number): Seg[][] {
       let n = 0
       for (const pc of w.pieces) {
         for (const ch of pc.text) {
-          if (n === left) {
+          if (n + colsOf(ch) > left) {
             push(line)
             lines.push([])
             line = []
@@ -1593,7 +1602,7 @@ function wrapSegs(segs: Seg[], avail: number): Seg[][] {
           const lp = line[line.length - 1]
           if (lp && lp.seg === pc.seg) lp.text += ch
           else line.push({ seg: pc.seg, text: ch })
-          n += 1
+          n += colsOf(ch)
         }
       }
       push(line)

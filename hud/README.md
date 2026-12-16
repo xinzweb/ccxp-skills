@@ -100,7 +100,7 @@ With `ci` set, CI is alone on a row above the main row (AP on, red CI shown; the
 - Anchor chip (T20261212-121402): when this session has a registry record, the jobs cell starts with its anchor, plus the active repo after a `/repo switch` when it differs: `pointer · lsc-pa · WORKING (2)`; the anchor alone otherwise, and `unanchored` for a record whose anchor was refused. The helper emits `anchor_chip` from one read of the record file (`sl-anchor-chip`, no `session.sh` spawn); no record, no chip.
 - Session view (two or more live sessions in the profile registry, `_session/session.sh`): the jobs cell shows only this session's rows and gets the session label chip and `+N other sessions`: `ccxp-skills · WORKING (2) · +1 other session`; it shrinks to `ccxp-skills · WORKING (2) · +1`, `ccxp-skills · WORKING`, then today's plain cell. `/hud details` adds a `session <label> · +N other sessions (labels)` line and `profile total: M running` beside the WORKING count. Rows kept: this session's, legacy rows with no session, and rows of a dead session on this repo; rows of another live session are hidden. With one live session, no registry, or an unknown caller the output is exactly as before. The helper (`hud-data.sh`) adds `session` and `ledger.running_total` only in the two-session case; the registry read is one `session.sh list` call limited to 2 s.
 
-- Theme tokens only (`success`, `warning`, `error`), no escape codes: themes and `NO_COLOR` keep working.
+- Theme tokens (`success`, `warning`, `error`) and, for bus names only, the named colour `cyan` (the same kind of named colour the prompt rows use, `yellow` in `hud/config.ts`); no escape codes: themes and `NO_COLOR` keep working.
 
 ### Finished tasks cell (jobs line)
 
