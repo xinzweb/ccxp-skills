@@ -58,7 +58,7 @@
 #                               the grace (default 600), else 0: status on, no cycle running, a known wake
 #                               time past by more than the grace. Same rule as the HUD stalled cell (hud/model.ts stalledFor)
 #   eligible <task-file>        exit 0 when the status line allows auto-driving (not
-#                               gated: see todo-gated in todo/scripts/_lib.sh)
+#                               gated: see todo-gated in task/scripts/_lib.sh)
 #   pickable [repo-root]        pick | drift | none: pick = /drive could take a task
 #                               (todo-next.sh --skip-gated --check), drift =
 #                               nothing pickable but `todo-sweep.sh plan` has mechanical
@@ -849,8 +849,8 @@ ap-record() {
 ap-eligible() {
   local file="${1:?task file}" line
   [ -f "$file" ] || return 1
-  # shellcheck source=../../todo/scripts/_lib.sh
-  source "$(_ap_dir)/../../todo/scripts/_lib.sh"
+  # shellcheck source=../../task/scripts/_lib.sh
+  source "$(_ap_dir)/../../task/scripts/_lib.sh"
   line=$(awk 'NR==1&&$0!="---"{exit} /^---$/{n++; if(n==2)exit} n==1&&/^status:/{print; exit}' "$file")
   if todo-gated "$line" "$file"; then return 1; fi
   return 0
@@ -879,8 +879,8 @@ _ap_tier_of() {
   local f
   f=$(compgen -G "$1/dev/TODO/$2-*.md" | head -1) || true
   [ -n "$f" ] || return 0
-  # shellcheck source=../../todo/scripts/_lib.sh
-  ( source "$(_ap_dir)/../../todo/scripts/_lib.sh" && todo-tier "$f" )
+  # shellcheck source=../../task/scripts/_lib.sh
+  ( source "$(_ap_dir)/../../task/scripts/_lib.sh" && todo-tier "$f" )
 }
 
 # _ap_cursor_set <task-id>: remember it as its tier's cursor (a task without a file is ignored).
@@ -908,7 +908,7 @@ _ap_rotate() {
 # --- hub pins (T20261210-270381) -----------------------------------------------
 # A member repo's autopilot works the hub's pins for its own repo before its tier order. The hub clone is
 # named by AUTOPILOT_HUB_DIR or the config file's string key `hub` (a path, ~ allowed); neither set = no
-# hub, today's order. Pins are read from the hub clone's origin/<default> by todo/scripts/hub-pins.sh
+# hub, today's order. Pins are read from the hub clone's origin/<default> by task/scripts/hub-pins.sh
 # (local git only). Any failure or a slow read (5 s, when timeout or gtimeout exists) yields no pins: the pick falls back to the local order.
 
 # _ap_hub_dir: the configured hub clone path, nothing when none is configured or it is not a folder.
@@ -927,7 +927,7 @@ _ap_hub_dir() {
 _ap_hub_pins() {
   local hub t=""; hub=$(_ap_hub_dir); [ -n "$hub" ] || return 0
   if command -v timeout >/dev/null 2>&1; then t=timeout; elif command -v gtimeout >/dev/null 2>&1; then t=gtimeout; fi
-  ${t:+$t 5} bash "$(_ap_dir)/../../todo/scripts/hub-pins.sh" "$hub" "$1" 2>/dev/null || true
+  ${t:+$t 5} bash "$(_ap_dir)/../../task/scripts/hub-pins.sh" "$hub" "$1" 2>/dev/null || true
 }
 
 # top [repo-root] [--nth N] [--urgent]: the id of the first (Nth) task of the tiered order: tiers 1..4
@@ -949,7 +949,7 @@ ap-top() {
   # one scan of the queue (it is the slow part): "<id><TAB><tier>" in queue order, gated tasks left out
   local -a args=(--skip-gated --ids)
   [ "$urgent" = 0 ] || args+=(--tier 1,2)
-  all=$(cd "$root" && TODO_QUEUE_DIR="$root" bash "$(_ap_dir)/../../todo/scripts/todo-next.sh" "${args[@]}" 2>/dev/null) || all=""
+  all=$(cd "$root" && TODO_QUEUE_DIR="$root" bash "$(_ap_dir)/../../task/scripts/todo-next.sh" "${args[@]}" 2>/dev/null) || all=""
   # hub pins for this repo come first, in pin order, when still pickable (in `all`: open, ungated, in the
   # tier set); the loop below applies the same in-flight, leaf and peer-claim checks to them
   local pin
@@ -972,10 +972,10 @@ ap-top() {
   while IFS= read -r id; do
     [[ "$id" =~ $AP_TASK_ID_RE ]] || continue
     goal="$id"
-    id=$(bash "$(_ap_dir)/../../todo/scripts/todo-deps.sh" leaf "$goal" --exclude "$excl" --dir "$root/dev/TODO" 2>/dev/null) || continue
+    id=$(bash "$(_ap_dir)/../../task/scripts/todo-deps.sh" leaf "$goal" --exclude "$excl" --dir "$root/dev/TODO" 2>/dev/null) || continue
     [[ "$id" =~ $AP_TASK_ID_RE ]] || continue
     case "$seen" in *" $id "*) continue ;; esac
-    case "$(cd "$root" && . "$(_ap_dir)/../../todo/scripts/_lib.sh" && todo-claim-state "$id" "$TODO_LIB_REPO_ROOT")" in peer:*) continue ;; esac
+    case "$(cd "$root" && . "$(_ap_dir)/../../task/scripts/_lib.sh" && todo-claim-state "$id" "$TODO_LIB_REPO_ROOT")" in peer:*) continue ;; esac
     seen="$seen$id "
     n=$((n + 1))
     if [ "$n" -ge "$nth" ]; then picked="$id"; break; fi
@@ -1014,7 +1014,7 @@ _ap_foreign() {
   local f trepo own
   f=$(compgen -G "$1/dev/TODO/$2-*.md" | head -1) || true
   [ -n "$f" ] || return 1
-  trepo=$( ( source "$(_ap_dir)/../../todo/scripts/_lib.sh" && todo-fm-get "$f" target-repo ) 2>/dev/null || true )
+  trepo=$( ( source "$(_ap_dir)/../../task/scripts/_lib.sh" && todo-fm-get "$f" target-repo ) 2>/dev/null || true )
   trepo=$(_ap_repo_norm "$trepo"); [ -n "$trepo" ] || return 1
   own=$(ap-slug "$1"); case "$own" in local-*) return 1 ;; esac
   own=$(printf '%s' "$own" | tr '[:upper:]' '[:lower:]')
@@ -1057,7 +1057,7 @@ ap-next-visit() {
   if [ -n "$fl" ] && [ -n "$vis" ]; then excl="$fl,$vis"; else excl="$fl$vis"; fi
   local -a args=(--ids)
   [ "$urgent" = 0 ] || args+=(--tier "1,2")
-  all=$(cd "$root" && TODO_QUEUE_DIR="$root" bash "$(_ap_dir)/../../todo/scripts/todo-next.sh" "${args[@]}" 2>/dev/null) || all=""
+  all=$(cd "$root" && TODO_QUEUE_DIR="$root" bash "$(_ap_dir)/../../task/scripts/todo-next.sh" "${args[@]}" 2>/dev/null) || all=""
   while IFS= read -r pin; do
     [[ "$pin" =~ $AP_TASK_ID_RE ]] || continue
     printf '%s\n' "$all" | awk -F'\t' -v p="$pin" '$1 == p {f = 1} END {exit !f}' || continue
@@ -1071,7 +1071,7 @@ ap-next-visit() {
     [[ "$id" =~ $AP_TASK_ID_RE ]] || continue
     case ",$excl," in *",$id,"*) continue ;; esac
     # open dependencies: the first free leaf of the chain stands in (each leaf once per lap: visited ones are excluded)
-    leaf=$(bash "$(_ap_dir)/../../todo/scripts/todo-deps.sh" leaf "$id" --exclude "$excl" --dir "$root/dev/TODO" 2>/dev/null) || continue
+    leaf=$(bash "$(_ap_dir)/../../task/scripts/todo-deps.sh" leaf "$id" --exclude "$excl" --dir "$root/dev/TODO" 2>/dev/null) || continue
     [[ "$leaf" =~ $AP_TASK_ID_RE ]] || continue
     id="$leaf"
     case ",$excl," in *",$id,"*) continue ;; esac
@@ -1165,7 +1165,7 @@ ap-probe-decision() {
 # pickable [repo-root]: pick | drift | none (see the usage header). Tasks in flight in a busy slot are not pickable; drift (a /drive sweep would fix mechanical findings) only counts when no slot is busy.
 ap-pickable() {
   local root="${1:-$(ap-work-root)}" scripts plan excl; local -a args=(--skip-gated --check)
-  scripts="$(_ap_dir)/../../todo/scripts"
+  scripts="$(_ap_dir)/../../task/scripts"
   excl=$(_ap_exclude); [ -z "$excl" ] || args+=(--exclude "$excl")
   if (cd "$root" && TODO_QUEUE_DIR="$root" bash "$scripts/todo-next.sh" "${args[@]}") 2>/dev/null; then echo pick; return 0; fi
   if _ap_is_busy; then echo none; return 0; fi

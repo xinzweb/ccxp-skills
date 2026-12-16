@@ -131,7 +131,7 @@ def cmd_queue_health(argv):
         with open(src) as f:
             raw = f.read()
     else:
-        script = os.path.join(HERE, "..", "..", "todo", "scripts", "todo-hub.sh")
+        script = os.path.join(HERE, "..", "..", "task", "scripts", "todo-hub.sh")
         cmd = ["bash", script, "--json"] + (["--hub", opt(argv, "--hub")] if opt(argv, "--hub") else [])
         r = subprocess.run(cmd, capture_output=True, text=True)
         if r.returncode != 0:

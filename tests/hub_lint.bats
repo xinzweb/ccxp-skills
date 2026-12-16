@@ -1,9 +1,9 @@
 #!/usr/bin/env bats
-# Tests for todo/scripts/hub-lint.sh (T20261212-183657): warn-only dev/HUB.md lint.
+# Tests for task/scripts/hub-lint.sh (T20261212-183657): warn-only dev/HUB.md lint.
 
 load test_helper
 
-SCRIPT="$REPO_ROOT/todo/scripts/hub-lint.sh"
+SCRIPT="$REPO_ROOT/task/scripts/hub-lint.sh"
 
 setup() { unset GITHUB_ACTIONS; }
 

@@ -14,7 +14,7 @@ Queue format and metadata: [`../backlog.md`](../backlog.md).
 
 ## Workflow
 
-Run `bash <skills-root>/todo/scripts/todo-list.sh` and print its output verbatim — this
+Run `bash <skills-root>/task/scripts/todo-list.sh` and print its output verbatim — this
 is a fully deterministic read of `queue.md` + task frontmatter (no
 judgment involved), so it costs no model call. The
 algorithm below is what the script implements; it stays documented here
@@ -47,4 +47,4 @@ checks) and for a human reading this skill — don't re-derive it by hand.
 
 ### `list` dimension flags
 
-`--when today|tomorrow|week|overdue|<date>`, `--place`, `--here`, `--person`, `--waiting-on <alias|any>` (matches `Blocked by person:<alias>`), `--type`, `--group-by when|place|person|type`, `--json`, `--all` run `todo/scripts/task-query.sh` (read-only, queue order, flags in its header). With none, the table is unchanged.
+`--when today|tomorrow|week|overdue|<date>`, `--place`, `--here`, `--person`, `--waiting-on <alias|any>` (matches `Blocked by person:<alias>`), `--type`, `--group-by when|place|person|type`, `--json`, `--all` run `task/scripts/task-query.sh` (read-only, queue order, flags in its header). With none, the table is unchanged.

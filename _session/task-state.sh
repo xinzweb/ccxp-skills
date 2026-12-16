@@ -41,7 +41,7 @@ source "$_TS_DIR/../_taskid/url.sh"          # taskid-path, taskid-gh (DI: TASKI
 # shellcheck source=/dev/null
 source "$_TS_DIR/../_taskid/in-this-repo.sh" # taskid-in-this-repo (cross-repo/closed banner)
 # shellcheck source=/dev/null
-source "$_TS_DIR/../todo/scripts/_lib.sh"    # todo-deps, todo-dependants, todo-legacy-blocks (derived relations)
+source "$_TS_DIR/../task/scripts/_lib.sh"    # todo-deps, todo-dependants, todo-legacy-blocks (derived relations)
 set +e   # _lib.sh sets -e; this script is `set -uo pipefail` by design
 
 # --- frontmatter read (pure; own copy, first fence only) ---------------------

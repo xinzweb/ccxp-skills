@@ -91,7 +91,7 @@ One process for everything a release changes that an owner must notice: a name t
 
 ## 10. The ccxp-skills instance
 
-- Registry: `dev/DEPRECATIONS.md`; registry lint: `repo-conventions/scripts/lint_deprecations.py` (CI job `deprecations-registry`, tests `test_lint_deprecations.py`); name notices: `_task/deprecated.sh`; alias lint: `repo-conventions/scripts/lint_task_aliases.py` with data file `task_aliases_exempt.json`.
+- Registry: `dev/DEPRECATIONS.md`; registry lint: `repo-conventions/scripts/lint_deprecations.py` (CI job `deprecations-registry`, tests `test_lint_deprecations.py`); alias lint: `repo-conventions/scripts/lint_task_aliases.py` with data file `task_aliases_exempt.json`.
 - Migrations and install steps: the `/migrate` skill, units in `migrate/migrations/`, nudge `migrate.sh nudge` (registered in `hooks/hooks.json`).
 - Release steps: `dev/guidelines.md`, "On-Demand Publish Process"; the notes are a GitHub Release for tag `ccxp-skills--v<version>`.
 - Release checklist: `migrate/scripts/release-checklist.sh <version>` (tests `tests/release_checklist.bats`), read-only (it runs each added unit's `title` command, as `/migrate` does). It reads `dev/DEPRECATIONS.md`, `git tag` and `git diff <last tag> -- migrate/migrations` and prints Due, Too early, Leftover `next`, Units added (each number checked) and the notes skeleton; exit 1 while any of those, or a malformed registry, is open. A unit whose name holds `install` is also listed under the owner steps. `--report [--root <dir>]` is its weekly mode: no version, exit 0, it prints `Overdue` (a `remove in` release already cut, the row still there) and `Waiting for a MAJOR` against the latest tag, for `/retro` Phase 4h and `/ipm` step 2; it only reports.

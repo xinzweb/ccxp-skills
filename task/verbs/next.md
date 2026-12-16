@@ -26,7 +26,7 @@ a signal to run `/task sweep` (which does the deeper analysis: fixing stale
 blockers, enforcing blocker order, pruning), not something this workflow
 tries to work around itself.
 
-Run `bash <skills-root>/todo/scripts/todo-next.sh` and print its output verbatim — the
+Run `bash <skills-root>/task/scripts/todo-next.sh` and print its output verbatim — the
 skip logic and claim-state check are fully deterministic (no judgment
 involved), so this costs no model call. One line is
 explicitly **not** ported to the script and stays a judgment call for

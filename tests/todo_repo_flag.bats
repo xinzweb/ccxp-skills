@@ -6,9 +6,9 @@
 load test_helper
 
 REPOS="$REPO_ROOT/_repos/repos.sh"
-TL="$REPO_ROOT/todo/scripts/todo-list.sh"
-TN="$REPO_ROOT/todo/scripts/todo-next.sh"
-TQ="$REPO_ROOT/todo/scripts/task-query.sh"
+TL="$REPO_ROOT/task/scripts/todo-list.sh"
+TN="$REPO_ROOT/task/scripts/todo-next.sh"
+TQ="$REPO_ROOT/task/scripts/task-query.sh"
 QOP="$REPO_ROOT/_queue/queue-op.sh"
 A=T20000101-000001
 B=T20000101-000002
@@ -79,7 +79,7 @@ setup() {
 }
 
 @test "migrate-task: target may be a registry name" {
-  source "$REPO_ROOT/migrate-task/scripts/migrate.sh"
+  source "$REPO_ROOT/task/scripts/migrate.sh"
   run migrate-task "$A" other-repo --dry-run
   [ "$status" -eq 0 ]
   [[ "$output" == *"$ROOT/other-repo/dev/TODO/$A-t.md"* ]]

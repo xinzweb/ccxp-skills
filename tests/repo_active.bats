@@ -118,12 +118,12 @@ with_origin() {
 @test "todo-list and todo-next read the pointed-at backlog" {
   anchored_session
   cd "$ROOT/here"
-  run bash "$REPO_ROOT/todo/scripts/todo-list.sh"
+  run bash "$REPO_ROOT/task/scripts/todo-list.sh"
   [[ "$output" == *"T20260101-000001"* ]] && [[ "$output" != *"T20260101-000002"* ]]
   bash "$REPOS" switch there >/dev/null
-  run bash "$REPO_ROOT/todo/scripts/todo-list.sh"
+  run bash "$REPO_ROOT/task/scripts/todo-list.sh"
   [[ "$output" == *"T20260101-000002"* ]] && [[ "$output" != *"T20260101-000001"* ]]
-  run bash "$REPO_ROOT/todo/scripts/todo-next.sh"
+  run bash "$REPO_ROOT/task/scripts/todo-next.sh"
   [[ "$output" == *"T20260101-000002"* ]]
 }
 
@@ -131,7 +131,7 @@ with_origin() {
   anchored_session
   cd "$ROOT/here"
   bash "$REPOS" switch there >/dev/null
-  TODO_QUEUE_DIR="$ROOT/here" run bash "$REPO_ROOT/todo/scripts/todo-list.sh"
+  TODO_QUEUE_DIR="$ROOT/here" run bash "$REPO_ROOT/task/scripts/todo-list.sh"
   [[ "$output" == *"T20260101-000001"* ]]
 }
 
@@ -139,18 +139,18 @@ with_origin() {
   anchored_session
   cd "$ROOT/here"
   bash "$REPOS" switch there >/dev/null
-  run bash "$REPO_ROOT/todo/scripts/todo-next.sh" --skip-gated
+  run bash "$REPO_ROOT/task/scripts/todo-next.sh" --skip-gated
   [[ "$output" == *"T20260101-000002"* ]] && [[ "$output" != *"T20260101-000001"* ]]
-  ids="$(bash "$REPO_ROOT/todo/scripts/todo-next.sh" --ids 2>/dev/null)"
+  ids="$(bash "$REPO_ROOT/task/scripts/todo-next.sh" --ids 2>/dev/null)"
   [[ "$ids" == T20260101-000002* ]]
 }
 
 @test "another session's pointer file does not move this session: no record, no switch" {
   cd "$ROOT/here"
   printf '%s\n' "$ROOT/there" > "$PTR"; mkdir -p "$(dirname "$PTR")"; printf '%s\n' "$ROOT/there" > "$PTR"
-  run bash "$REPO_ROOT/todo/scripts/todo-list.sh"
+  run bash "$REPO_ROOT/task/scripts/todo-list.sh"
   [[ "$output" == *"T20260101-000001"* ]] && [[ "$output" != *"T20260101-000002"* ]]
-  run bash "$REPO_ROOT/todo/scripts/todo-next.sh" --skip-gated
+  run bash "$REPO_ROOT/task/scripts/todo-next.sh" --skip-gated
   [[ "$output" == *"T20260101-000001"* ]] && [[ "$output" != *"T20260101-000002"* ]]
   out="$(printf '{"cwd":"%s","session_id":"s1","queue_source":"working-tree"}' "$ROOT/here" | bash "$REPO_ROOT/hud/scripts/hud-data.sh")"
   [ "$(printf '%s' "$out" | jq -r '.active_repo')" = "null" ]
@@ -165,17 +165,17 @@ with_origin() {
   # uncommitted edits in the pointed clone: a new task file, a queue line, a changed title
   printf -- '---\nstatus: Open\nestimation: 1\n---\n\n# T20260101-000077: Dirty only\n' >"$ROOT/there/dev/TODO/T20260101-000077-dirty.md"
   printf -- '- [T20260101-000077](T20260101-000077-dirty.md): Dirty only\n' >>"$ROOT/there/dev/TODO/queue.md"
-  run bash "$REPO_ROOT/todo/scripts/todo-list.sh"
+  run bash "$REPO_ROOT/task/scripts/todo-list.sh"
   [[ "$output" == *"T20260101-000002"* ]] && [[ "$output" != *"T20260101-000077"* ]]
   [[ "$output" == *"origin/main"* ]]
-  run bash "$REPO_ROOT/todo/scripts/todo-next.sh"
+  run bash "$REPO_ROOT/task/scripts/todo-next.sh"
   [[ "$output" == *"T20260101-000002"* ]] && [[ "$output" != *"T20260101-000077"* ]]
   # read-only: HEAD and the dirty files stay as they were
   [ "$(git -C "$ROOT/there" rev-parse HEAD)" = "$head_there" ]
   [ -f "$ROOT/there/dev/TODO/T20260101-000077-dirty.md" ]
   # a new commit on origin/main shows up (the snapshot is keyed by commit)
   git -C "$ROOT/there" add -A && git -C "$ROOT/there" commit -q -m more && git -C "$ROOT/there" push -q origin main
-  run bash "$REPO_ROOT/todo/scripts/todo-list.sh"
+  run bash "$REPO_ROOT/task/scripts/todo-list.sh"
   [[ "$output" == *"T20260101-000077"* ]]
 }
 
@@ -184,12 +184,12 @@ with_origin() {
   with_origin "$ROOT/there"
   cd "$ROOT/here"
   bash "$REPOS" switch there >/dev/null
-  run bash "$REPO_ROOT/stage/scripts/stage.sh" --dry-run T20260101-000002
+  run bash "$REPO_ROOT/task/scripts/stage.sh" --dry-run T20260101-000002
   [ "$status" -eq 3 ]
   # a task that exists on the pointed-at repo's origin/main but is not queued there
   printf -- '---\nstatus: Open\nestimation: 1\n---\n\n# T20260101-000006: Unqueued\n' >"$ROOT/there/dev/TODO/T20260101-000006-unq.md"
   git -C "$ROOT/there" add -A && git -C "$ROOT/there" commit -q -m unq && git -C "$ROOT/there" push -q origin main
-  run bash "$REPO_ROOT/stage/scripts/stage.sh" T20260101-000006
+  run bash "$REPO_ROOT/task/scripts/stage.sh" T20260101-000006
   [ "$status" -eq 0 ]
   [[ "$output" == *"real run in the worktree"* ]]
   wt="$(printf '%s\n' "$ROOT"/there/.claude/worktrees/t20260101-000006-queue-stage-* | head -1)"
@@ -199,7 +199,7 @@ with_origin() {
   git -C "$ROOT/there" checkout -q -b scratch-x && git -C "$ROOT/there" checkout -q main
   printf -- '---\nstatus: Open\nestimation: 1\n---\n\n# T20260101-000008: Later\n' >"$ROOT/there/dev/TODO/T20260101-000008-later.md"
   git -C "$ROOT/there" add -A && git -C "$ROOT/there" commit -q -m later && git -C "$ROOT/there" push -q origin main
-  run bash "$REPO_ROOT/stage/scripts/stage.sh" T20260101-000006
+  run bash "$REPO_ROOT/task/scripts/stage.sh" T20260101-000006
   [ "$status" -eq 0 ]
   [ "$(ls -d "$ROOT"/there/.claude/worktrees/t20260101-000006-queue-stage-* | wc -l | tr -d ' ')" = 2 ]
   grep -q T20260101-000006 "$wt/dev/TODO/queue.md"
@@ -213,7 +213,7 @@ with_origin() {
   cd "$ROOT/here"
   mkdir -p "$(dirname "$PTR")"; printf '%s\n' "$ROOT/there" > "$PTR"
   printf -- '---\nstatus: Open\nestimation: 1\n---\n\n# T20260101-000005: Fresh\n' >dev/TODO/T20260101-000005-fresh.md
-  run bash "$REPO_ROOT/stage/scripts/stage.sh" T20260101-000005
+  run bash "$REPO_ROOT/task/scripts/stage.sh" T20260101-000005
   [ "$status" -eq 0 ]
   grep -q T20260101-000005 "$ROOT/here/dev/TODO/queue.md"
   ! grep -q T20260101-000005 "$ROOT/there/dev/TODO/queue.md"
@@ -223,11 +223,11 @@ with_origin() {
   anchored_session
   cd "$ROOT/here"
   printf -- '---\nstatus: Open\nestimation: 1\n---\n\n# T20260101-000003: New\n' >dev/TODO/T20260101-000003-new.md
-  run bash "$REPO_ROOT/stage/scripts/stage.sh" T20260101-000003
+  run bash "$REPO_ROOT/task/scripts/stage.sh" T20260101-000003
   [ "$status" -eq 0 ]
   bash "$REPOS" switch there >/dev/null
   printf -- '---\nstatus: Open\nestimation: 1\n---\n\n# T20260101-000004: Newer\n' >dev/TODO/T20260101-000004-newer.md
-  run bash "$REPO_ROOT/stage/scripts/stage.sh" --repo "$ROOT/here" T20260101-000004
+  run bash "$REPO_ROOT/task/scripts/stage.sh" --repo "$ROOT/here" T20260101-000004
   [ "$status" -eq 0 ]
 }
 
@@ -361,15 +361,15 @@ with_origin() {
   printf -- '---\nstatus: Open\nestimation: 1\n---\n\n# T20260101-000011: Wt only\n' >dev/TODO/T20260101-000011-wt.md
   printf -- '- [T20260101-000011](T20260101-000011-wt.md): Wt only\n' >>dev/TODO/queue.md
   [ "$(bash -c 'source "$1/_repos/active.sh"; active-queue-dir' _ "$REPO_ROOT")" = "." ]
-  run bash "$REPO_ROOT/todo/scripts/todo-list.sh"
+  run bash "$REPO_ROOT/task/scripts/todo-list.sh"
   [[ "$output" == *"T20260101-000011"* ]]
   [[ "$output" != *"backlog of the active repo"* ]]
-  run bash "$REPO_ROOT/stage/scripts/stage.sh" --dry-run T20260101-000011
+  run bash "$REPO_ROOT/task/scripts/stage.sh" --dry-run T20260101-000011
   [[ "$output" != *"worktree"* ]]
 }
 
 @test "the autopilot's picks stay in its own dispatch clone, whatever the session's record names" {
-  grep -q 'TODO_QUEUE_DIR="$root" bash "$(_ap_dir)/../../todo/scripts/todo-next.sh"' "$REPO_ROOT/autopilot/scripts/autopilot-state.sh"
+  grep -q 'TODO_QUEUE_DIR="$root" bash "$(_ap_dir)/../../task/scripts/todo-next.sh"' "$REPO_ROOT/autopilot/scripts/autopilot-state.sh"
   grep -q 'TODO_QUEUE_DIR="$root" bash "$scripts/todo-next.sh"' "$REPO_ROOT/autopilot/scripts/autopilot-state.sh"
 }
 

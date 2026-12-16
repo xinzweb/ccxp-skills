@@ -1,11 +1,11 @@
 #!/usr/bin/env bats
-# Tests for todo/scripts/_lib.sh — shared parsing helpers for todo-list.sh
+# Tests for task/scripts/_lib.sh — shared parsing helpers for todo-list.sh
 # and todo-next.sh (T20260914-359646).
 
 load test_helper
 bats_require_minimum_version 1.5.0
 setup() {
-  source "$REPO_ROOT/todo/scripts/_lib.sh"
+  source "$REPO_ROOT/task/scripts/_lib.sh"
 }
 
 # --- todo-parse-queue-line ---------------------------------------------------

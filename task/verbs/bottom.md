@@ -29,7 +29,7 @@ apply — resolve every ID before touching `queue.md`.
 ### 2. Reorder `queue.md`
 
 ```bash
-bash <skills-root>/bottom/scripts/bottom.sh [--dry-run] T<id> [T<id> ...]
+bash <skills-root>/task/scripts/bottom.sh [--dry-run] T<id> [T<id> ...]
 ```
 
 `bottom.sh` is `<skills-root>/_queue/queue-op.sh bottom` (unit-tested in `tests/queue_op.bats`).

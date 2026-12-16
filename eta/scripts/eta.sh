@@ -43,7 +43,7 @@ while [ $# -gt 0 ]; do
       # BEFORE it's allowed anywhere near eta_find_file's glob — an
       # unvalidated id (e.g. containing `../`) could otherwise resolve
       # outside dev/TODO/ via pathname expansion (same bug class as
-      # migrate-task/scripts/migrate.sh, fixed there in PR #31).
+      # task/scripts/migrate.sh, fixed there in PR #31).
       if ! [[ "$1" =~ ^T[0-9]{8}-[0-9]{6}$ ]]; then
         echo "eta: '$1' is not a valid task id (expected T<8 digits>-<6 digits>)" >&2
         exit 2

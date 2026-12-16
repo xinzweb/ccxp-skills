@@ -150,7 +150,7 @@ s_epics() {
 
 s_dimensions() {
   # T20261114-380745: three optional standup sections, read-only via task-query.sh.
-  local q="$ROOT/todo/scripts/task-query.sh" t w e
+  local q="$ROOT/task/scripts/task-query.sh" t w e
   t="$(SESSION_TODAY="$today" TODO_QUEUE_DIR=. bash "$q" --when today,overdue --json)" || return 1
   w="$(SESSION_TODAY="$today" TODO_QUEUE_DIR=. bash "$q" --waiting-on any --json)" || return 1
   e="$(SESSION_TODAY="$today" TODO_QUEUE_DIR=. bash "$q" --type event --when week --json)" || return 1

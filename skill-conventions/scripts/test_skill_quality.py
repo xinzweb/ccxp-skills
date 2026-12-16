@@ -220,7 +220,7 @@ TRANSCRIPT = [
          "input": {"skill": "ccxp-skills:task"}}]}}),
     json.dumps({"type": "assistant", "message": {"content": [
         {"type": "tool_use", "name": "Bash",
-         "input": {"command": "bash todo/scripts/todo-next.sh"}}]}}),
+         "input": {"command": "bash task/scripts/todo-next.sh"}}]}}),
     json.dumps({"type": "assistant", "message": {"content": [
         {"type": "tool_use", "id": "t9", "name": "Bash",
          "input": {"command": "bash eta/scripts/eta.sh"}}]}}),

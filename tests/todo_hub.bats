@@ -1,11 +1,11 @@
 #!/usr/bin/env bats
-# Tests for todo/scripts/todo-hub.sh (T20261210-756563): the read-only cross-repo
+# Tests for task/scripts/todo-hub.sh (T20261210-756563): the read-only cross-repo
 # aggregate behind `/task hub`. Hermetic: real git repos with a faked origin ref,
 # a temp profile dir for the registry, no network.
 
 load test_helper
 
-SCRIPT="$REPO_ROOT/todo/scripts/todo-hub.sh"
+SCRIPT="$REPO_ROOT/task/scripts/todo-hub.sh"
 REPOS="$REPO_ROOT/_repos/repos.sh"
 
 # mkrepo <name> — repo acme/<name> with an origin URL and an origin/main ref at HEAD.

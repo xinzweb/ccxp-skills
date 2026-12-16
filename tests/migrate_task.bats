@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# Tests for migrate-task/scripts/migrate.sh — moves a task file from one
+# Tests for task/scripts/migrate.sh — moves a task file from one
 # repo's dev/TODO/ to another's (T20260827-201400).
 #
 # Pure logic (frontmatter field get/delete, collision-check, bidirectional-
@@ -12,7 +12,7 @@
 
 load test_helper
 setup() {
-  source "$REPO_ROOT/migrate-task/scripts/migrate.sh"
+  source "$REPO_ROOT/task/scripts/migrate.sh"
 }
 
 _mk_task_file() {

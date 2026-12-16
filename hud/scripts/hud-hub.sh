@@ -58,10 +58,10 @@ _hh-refresh-run() {
   lc_me=$(sl-repo-slug "$root" | tr '[:upper:]' '[:lower:]')
   if [ "$own" = 1 ] || [ "$lc_me" = "$(printf '%s' "$slug" | tr '[:upper:]' '[:lower:]')" ]; then path="$root"
   else
-    path=$( ( set +e; . "$_HH_DIR/../../todo/scripts/todo-hub.sh" >/dev/null 2>&1; hub-resolve-member "$slug" "" 2>/dev/null ) ) || path=""
+    path=$( ( set +e; . "$_HH_DIR/../../task/scripts/todo-hub.sh" >/dev/null 2>&1; hub-resolve-member "$slug" "" 2>/dev/null ) ) || path=""
   fi
   [ -n "$path" ] && [ -d "$path" ] || return 0
-  out=$(sl-run-timeout "$HUD_HUB_TIMEOUT" bash "$_HH_DIR/../../todo/scripts/todo-hub.sh" --hub "$path" --json 2>/dev/null) || return 0
+  out=$(sl-run-timeout "$HUD_HUB_TIMEOUT" bash "$_HH_DIR/../../task/scripts/todo-hub.sh" --hub "$path" --json 2>/dev/null) || return 0
   tmp="$cache.tmp.$$"
   printf '%s' "$out" | jq -c --arg slug "$slug" '
     ([.tasks[] | select(.pinned)]) as $p

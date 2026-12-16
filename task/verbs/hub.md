@@ -8,4 +8,4 @@
 
 ## Workflow
 
-Run `bash <skills-root>/todo/scripts/todo-hub.sh [--hub <path>] [--worktree] [--json] [--limit N]` and print it verbatim: a read-only cross-repo view, pins first, then ascending id. Format and rules: [`../../todo/hub.md`](../../todo/hub.md).
+Run `bash <skills-root>/task/scripts/todo-hub.sh [--hub <path>] [--worktree] [--json] [--limit N]` and print it verbatim: a read-only cross-repo view, pins first, then ascending id. Format and rules: [`../../task/hub.md`](../../task/hub.md).

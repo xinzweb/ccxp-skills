@@ -286,11 +286,11 @@ _qop() { run bash "$QOP" "$@" --repo "$R"; }
 @test "wrappers top.sh, bottom.sh and stage.sh bind the verb" {
   for i in $A $B $C; do _task $i; done
   _queue $A $B
-  run bash "$REPO_ROOT/stage/scripts/stage.sh" $C --repo "$R"; [ "$status" -eq 0 ]
+  run bash "$REPO_ROOT/task/scripts/stage.sh" $C --repo "$R"; [ "$status" -eq 0 ]
   [ "$(_ids)" = "$A $B $C" ]
-  run bash "$REPO_ROOT/top/scripts/top.sh" $C --repo "$R"; [ "$status" -eq 0 ]
+  run bash "$REPO_ROOT/task/scripts/top.sh" $C --repo "$R"; [ "$status" -eq 0 ]
   [ "$(_ids)" = "$C $A $B" ]
-  run bash "$REPO_ROOT/bottom/scripts/bottom.sh" $C --repo "$R"; [ "$status" -eq 0 ]
+  run bash "$REPO_ROOT/task/scripts/bottom.sh" $C --repo "$R"; [ "$status" -eq 0 ]
   [ "$(_ids)" = "$A $B $C" ]
 }
 

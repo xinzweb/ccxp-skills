@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # _queue/queue.sh — the one implementation of dev/TODO/queue.md editing.
-# Used by /task stage, /task top, /task bottom, /task sweep and migrate-task/scripts/migrate.sh.
+# Used by /task stage, /task top, /task bottom, /task sweep and task/scripts/migrate.sh.
 # Queue entries are single lines: "- [T<id>](<file>.md): <title>". Everything
 # else in the file (header, prose) is left untouched.
 #
