@@ -5,7 +5,7 @@ Validates `dev/TODO/` + `dev/PARKING/` task-file frontmatter against the canonic
 Two kinds of check:
 
 1. **Per-file schema** — required fields, status format, `estimation` format (a Fibonacci-style point, one of `1`/`2`/`3`/`5`/`8` — T20260924-232855 retired the old duration-bucket enum with no compatibility window), the field allowlist, filename, H1↔filename id. Scoped to the PR's changed task files in `changed` mode (so legacy drift never blocks an unrelated PR).
-2. **Board-wide blocked-by cross-reference** — every `status: Blocked by T<id>` must name a *live* blocker (a file in `dev/TODO`/`dev/PARKING`). A blocker already Done (moved to `dev/JOURNAL/`) or resolving to no file at all fails the lint. This is the **stale-block / missed-cascade-unblock gate**: it runs over the whole board on every task PR — **regardless of the changed-file set** — because a block goes stale in the PR that *closes the blocker*, which never touches the blocked file. Keyed on `status:` only, not the free-text `blocked-by:` field (that field carries prose / strikethrough historical notes).
+2. **Board-wide `depends_on` cross-reference** — every task id in `depends_on:` must name a task file in `dev/TODO`, `dev/PARKING` or `dev/JOURNAL/` (an id that exists nowhere, or a cycle, fails the lint; an id already Done only warns). It runs over the whole board on every task PR — **regardless of the changed-file set** — because a dependency goes stale in the PR that *closes the dependency*, which never touches the dependant file. Not keyed on the free-text `blocked-by:` field (that field carries prose / strikethrough historical notes). The `Blocked by` status was removed in 8.0.0 and is a per-file schema error.
 
 ## Usage (consumer caller workflow)
 

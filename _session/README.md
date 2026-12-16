@@ -215,7 +215,7 @@ Explicitly out of scope for the **Project-board mirror** — note these limits a
 
 - **No `/task next` ranking impact** — the board mirror itself doesn't gate task picking; the on-main `task_claim.sh` lock does
 - **No hard locking (board mirror)** — the Status / PR-ref writes never block. Both task-level claiming **and** PR ownership (derived from it) live in `task_claim.sh`.
-- **No dependency surfacing via the board** — `Blocked by T<id>` stays frontmatter-only
+- **No dependency surfacing via the board** — `depends_on` stays frontmatter-only
 - **No same-clone race protection** — covered by the existing one-session-per-clone convention, not this lib (and now load-bearing for PR ownership too — see the PR-ownership caveat)
 
 ## Cross-references

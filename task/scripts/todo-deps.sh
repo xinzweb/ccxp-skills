@@ -2,8 +2,7 @@
 # todo-deps.sh — dependency helpers over dev/TODO (epic E3, T20261125-264487).
 #
 #   todo-deps.sh dependants T<id> [--dir DIR]     tasks that depend on T<id>
-#                                                 (derived from depends_on; a legacy
-#                                                 blocks: line is read with a warning)
+#                                                 (derived from depends_on)
 #   todo-deps.sh migrate [--dry-run] [--prune-missing] [--dir DIR]...
 #                                                 rewrite each `blocks: [X]` on task A
 #                                                 into A's id in X's depends_on, then
@@ -28,12 +27,11 @@
 #                                                 capped at 10 (`(depth cap 10)`), and the last line names
 #                                                 the first open leaf (first leaf in dependency order).
 #                                                 Only open tasks (a file in DIR) are walked; ids with no
-#                                                 file are done and omitted. Legacy `Blocked by` is read
-#                                                 through the same compat reader. Read-only.
+#                                                 file are done and omitted. Read-only.
 #   todo-deps.sh leaf T<id> [--exclude T<a>,T<b>] [--dir DIR]
 #                                                 the dependency auto-pick and /autopilot work for T<id>: the
 #                                                 first open leaf of its chain that is free (not excluded, not
-#                                                 Done/Parked, not gated by `needs:` or a typed wait, not held
+#                                                 Done/Parked, not gated by an external `depends_on:` entry or `needs:`, not held
 #                                                 by a live peer). A task with no open dependencies prints itself.
 #                                                 Exit 1 and prints nothing when every leaf is unavailable (or
 #                                                 the chain is a cycle or past the depth cap): the caller moves
@@ -210,7 +208,7 @@ function _todo-deps-leaf-run() {
     st="${node%%$'\t'*}"; cl="${node#*$'\t'}"
     case "$st" in Done*|Revisit*|Parked*) continue ;; esac
     f="$(_todo-chain-file "$last" "$dir")"
-    todo-gated "$st" "$f" && continue
+    todo-gated "$f" && continue
     [ "$(todo-task-type "$f")" = "event" ] && continue
     case "$cl" in peer:*) continue ;; esac
     printf '%s\n' "$last"; return 0

@@ -33,7 +33,7 @@ ALLOWED = REQUIRED | {
     "scheduled", "claimed_by", "claimed_role", "claimed_session", "claimed_takeover_from", "iteration",
 }
 STATUS_TOKENS = {"open", "design", "in progress", "review",
-                 "blocked", "parked", "done", "closed"}
+                 "parked", "done", "closed"}
 FILENAME_RE = re.compile(r"^T\d{8}-\d{6}-.+\.md$")
 # Known non-task index files that legitimately live under dev/TODO/ — not
 # subject to the task filename/frontmatter schema at all.
@@ -121,6 +121,9 @@ def check_status(ctx):
     if "status" not in ctx.keys:
         return []
     head = status_head(ctx.keys["status"])
+    if head == "blocked":
+        return [f"status '{ctx.keys['status']}': `Blocked by` was removed in 8.0.0: keep the "
+                f"real status and record the wait in depends_on: (T<id>, person:<alias> or ext:<text>)"]
     if head not in STATUS_TOKENS:
         return [f"status '{ctx.keys['status']}': leading token "
                 f"'{head}' is not a known status"]
@@ -311,31 +314,6 @@ def check_dimensions(ctx):
     return out
 
 
-def check_typed_blockers(ctx):
-    """`Blocked by person:<alias>` / `ext:<text>` are typed non-task blockers
-    (T20261114-352324). A person alias must be a slug (no email, no
-    whitespace); ext text must not contain a T<id>-shaped string, which the
-    task-id blocker check would misread as a task blocker."""
-    status = ctx.keys.get("status")
-    if status is None or status_head(status) != "blocked":
-        return []
-    out = []
-    for m in re.finditer(r"\b(person|ext):(\S*)", str(status)):
-        if m.group(1) == "person":
-            alias = m.group(2).rstrip(",;")
-            if not alias:
-                out.append("Blocked by person: needs an alias")
-            elif "@" in alias:
-                out.append(f"Blocked by person:{alias} looks like an email — use an alias")
-            elif not SLUG_RE.match(alias):
-                out.append(f"Blocked by person:{alias} must be a slug without whitespace")
-    em = re.search(r"\bext:(.*)$", str(status))
-    if em and TASK_ID_RE.search(em.group(1)):
-        out.append("Blocked by ext: text must not contain a T<id>-shaped string "
-                   "(it would be read as a task blocker)")
-    return out
-
-
 def id_list(value):
     """Task ids named by a frontmatter value: a yaml list, or a string
     (flow list text, comma or space separated). Order kept, duplicates dropped."""
@@ -346,21 +324,6 @@ def id_list(value):
     else:
         text = re.sub(r"#.*$", "", str(value), flags=re.M)  # drop yaml comments
     return list(dict.fromkeys(TASK_ID_RE.findall(text)))
-
-
-def legacy_blocker_ids(ctx):
-    """Ids named by a legacy `status: Blocked by T<id>` (compat reader)."""
-    status = ctx.keys.get("status")
-    if status is None or status_head(status) != "blocked":
-        return []
-    return id_list(status)
-
-
-def dependency_ids(ctx):
-    """A task's dependencies: `depends_on:` plus any legacy `Blocked by` ids,
-    so mixed old and new files read the same during the rollout."""
-    return list(dict.fromkeys(id_list(ctx.keys.get("depends_on"))
-                              + legacy_blocker_ids(ctx)))
 
 
 def check_condition_entry(field, i):
@@ -434,16 +397,6 @@ def warn_needs(ctx):
             "(todo-deps.sh migrate does it); removed in the next major release"]
 
 
-def warn_blocked_by(ctx):
-    """Soft nudge: `Blocked by T<id>` is deprecated for depends_on (epic E3)."""
-    ids = legacy_blocker_ids(ctx)
-    if ids:
-        return [f"status 'Blocked by {', '.join(ids)}' is deprecated: keep the real "
-                f"status and record depends_on: [{', '.join(ids)}] (epic E3); "
-                f"removed in the next major release"]
-    return []
-
-
 def warn_blocks(ctx):
     """Soft nudge: `blocks:` is retired; depends_on is the only authored relation."""
     if "blocks" not in ctx.keys or not id_list(ctx.keys.get("blocks")):
@@ -486,13 +439,13 @@ def warnings_for(path, today=None):
     ctx = Ctx(path)
     if ctx.error:
         return []
-    return warn_dimensions(ctx, today) + warn_blocked_by(ctx) + warn_blocks(ctx)\
+    return warn_dimensions(ctx, today) + warn_blocks(ctx)\
         + warn_needs(ctx) + warn_long_values(ctx)
 
 
 CHECKS = (check_required, check_status, check_estimation,
           check_allowlist, check_tier, check_h1_id, check_scheduled_when_advanced,
-          check_not_done_in_todo, check_dimensions, check_typed_blockers,
+          check_not_done_in_todo, check_dimensions,
           check_depends_on, check_needs)
 
 
@@ -530,7 +483,7 @@ def iter_task_files(repo_path):
 def build_task_index(repo_path):
     """Return (live_ids, done_ids): the set of task ids whose file lives in
     dev/TODO+dev/PARKING (live / pickable) and dev/JOURNAL (Done), respectively.
-    Used to validate that a 'Blocked by T<id>' status points at a live blocker.
+    Used to validate that a depends_on id points at a live task.
     JOURNAL filenames carry a yyyy-mm-dd- prefix, so search (not match) the id;
     legacy journal files with no T<id> simply contribute nothing."""
     root = Path(repo_path)
@@ -546,65 +499,8 @@ def build_task_index(repo_path):
     return live, done
 
 
-def check_blocked_by(ctx, live_ids, done_ids):
-    """If a task's status is 'Blocked by T<id>', each named blocker must be a
-    *live* task file (dev/TODO or dev/PARKING). Flag a blocker that is already
-    Done (moved to dev/JOURNAL) — the stale-block / missed-cascade-unblock gap —
-    or that resolves to no task file at all (stale or mistyped reference).
-
-    Keyed on `status:` only, never the free-text `blocked-by:` field: in the
-    wild that field carries prose and strikethrough historical notes
-    (e.g. '~~T123456~~ closed 2026-05-18') that intentionally name Done tasks.
-
-    Scope is within-board: a `status: Blocked by T<id>` is expected to name a
-    task in *this* repo's dev/ tree (the only blocker model the lifecycle and
-    `/task next` understand). A cross-repo / external dependency should NOT be
-    written as `status: Blocked by T<id>` — it would resolve to "not found" —
-    use `related:` or prose to record it instead."""
-    status = ctx.keys.get("status")
-    if status is None or status_head(status) != "blocked":
-        return []
-    out = []
-    for bid in dict.fromkeys(TASK_ID_RE.findall(str(status))):  # ordered de-dup
-        if bid == ctx.file_id:
-            continue  # self-reference is a separate problem; ignore here
-        if bid in live_ids:
-            continue  # a live blocker wins even if a stale JOURNAL entry exists
-        if bid in done_ids:
-            out.append(
-                f"blocker {bid} is already Done (in dev/JOURNAL/) — the block is "
-                f"stale; clear it and cascade-unblock this task")
-        else:
-            out.append(
-                f"blocker {bid} not found in dev/TODO, dev/PARKING, or "
-                f"dev/JOURNAL — stale or mistyped blocker reference")
-    return out
-
-
-def lint_blocked_by(repo_path):
-    """Board-wide cross-reference pass: returns {path: [violations]} for every
-    TODO/PARKING task whose 'Blocked by' status names a non-live blocker.
-
-    Runs over the whole board regardless of the changed-file set, because a
-    block goes stale in the PR that *closes the blocker* (moves it to JOURNAL) —
-    that PR never touches the blocked file, so a changed-files-only check would
-    miss it. This is the gate that turns the bidirectional-link convention into
-    enforcement."""
-    live_ids, done_ids = build_task_index(repo_path)
-    out = {}
-    for f in iter_task_files(repo_path):
-        ctx = Ctx(f)
-        if ctx.error:
-            continue  # the schema pass already reports unparseable files
-        violations = check_blocked_by(ctx, live_ids, done_ids)
-        if violations:
-            out[f] = violations
-    return out
-
-
 def lint_depends_on(repo_path):
-    """Board-wide pass over `depends_on:` (legacy `Blocked by` is covered by
-    lint_blocked_by). Returns ({path: [violations]}, {path: [warnings]}).
+    """Board-wide pass over `depends_on:`. Returns ({path: [violations]}, {path: [warnings]}).
 
     - violation: an id that exists nowhere (dev/TODO, PARKING, JOURNAL), or a
       cycle among live tasks (named once, on each member).
@@ -631,13 +527,13 @@ def lint_depends_on(repo_path):
                     f"depends_on {i} not found in dev/TODO, dev/PARKING, or "
                     f"dev/JOURNAL: stale or mistyped reference")
     # Cycle detection: iterative DFS with colors (linear, no path explosion on
-    # DAGs). Legacy `Blocked by` edges count, so mixed boards are checked too.
+    # DAGs).
     edges = {}
     for f in iter_task_files(repo_path):
         ctx = Ctx(f)
         if ctx.error or not ctx.file_id:
             continue
-        edges[ctx.file_id] = [i for i in dependency_ids(ctx) if i != ctx.file_id]
+        edges[ctx.file_id] = [i for i in id_list(ctx.keys.get("depends_on")) if i != ctx.file_id]
     color = {}  # absent = white, 1 = on the stack, 2 = done
     cyc = set()
     for root in edges:
@@ -675,7 +571,7 @@ def main(argv=None):
                    help="lint every dev/TODO + dev/PARKING file under repo_path")
     g.add_argument("--changed", nargs="*", metavar="FILE",
                    help="schema-lint only these files (non-task files ignored); "
-                        "an empty set still runs the board-wide blocked-by pass")
+                        "an empty set still runs the board-wide depends_on pass")
     ap.add_argument("repo_path", nargs="?", default=".")
     args = ap.parse_args(argv)
 
@@ -691,11 +587,6 @@ def main(argv=None):
     results = {}  # str(path) -> list[violations]; preserves first-seen order
     for f in files:
         results.setdefault(str(f), []).extend(lint_file(f))
-
-    # Board-wide blocked-by cross-reference pass — independent of the changed
-    # set (see lint_blocked_by). Merges into any schema violations per file.
-    for path, violations in lint_blocked_by(args.repo_path).items():
-        results.setdefault(str(path), []).extend(violations)
 
     # Board-wide depends_on pass (unknown ids and cycles fail; Done ids warn).
     dep_bad, dep_warn = lint_depends_on(args.repo_path)

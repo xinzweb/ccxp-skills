@@ -32,22 +32,17 @@ function todo-fm-get() {
 
 # --- gated tasks (not auto-pickable) ------------------------------------------
 # One shared definition, used by todo-next.sh (--skip-gated) and autopilot-state.sh
-# (eligible). todo-gated <status> [<task-file>] exits 0 when the task is not auto-pickable:
+# (eligible). todo-gated <task-file> exits 0 when the task is not auto-pickable:
 #   - it waits on an external condition (todo-external: a non-task-id entry of `depends_on:`
 #     such as human, vpn, person:<alias>, ext:<text>, or an item of a legacy `needs:` list that
-#     has not been migrated yet) (only when <task-file> is given); d101: same gate either way;
-#   - or its status is a typed or prose `Blocked by` wait (`Blocked by person:..`, `ext:..`,
-#     or no task id at all): a person or outside party, never a dependency.
-# `Blocked by T<id>` (a legacy dependency status) is NOT a gate any more (epic E3,
-# T20261124-112157): the compat reader turns it into a dependency, and auto-pick works the
-# first open leaf of the chain (todo-deps.sh leaf). BLOCKED, SUPERVISED, "needs manual" and
-# "sign-off" are plain prose, never a gate (d174, T20261124-381200).
+#     has not been migrated yet) ; d101: same gate either way.
+#     A task that waits on an open task is not gated: auto-pick works the first open leaf of its
+#     chain (todo-deps.sh leaf).
+# The `Blocked by` status is gone (removed in 8.0.0): a person or outside party is a `person:` or
+# `ext:` entry of `depends_on:`. BLOCKED, SUPERVISED, "needs manual" and "sign-off" are plain
+# prose, never a gate (d174, T20261124-381200).
 function todo-gated() {
-  local status="${1:-}" file="${2:-}"
-  if printf '%s' "$status" | grep -qiE '(^|[^[:alpha:]])blocked by([^[:alpha:]]|$)'; then
-    printf '%s' "$status" | grep -qiE 'blocked by[[:space:]]+(person|ext):' && return 0
-    printf '%s' "$status" | grep -qE 'T[0-9]{8}-[0-9]{6}' || return 0
-  fi
+  local file="${1:-}"
   if [ -n "$file" ] && [ -f "$file" ] && [ -n "$(todo-external "$file")" ]; then return 0; fi
   return 1
 }
@@ -90,63 +85,27 @@ function todo-external() {
   } | awk '!seen[$0]++' || true
 }
 
-# --- dependencies (compat reader, epic E3, T20261124-320024) -------------------
+# --- dependencies ---------------------------------------------------------------
 # Prints the task ids a task depends on, one per line, de-duplicated: the ids in
-# its `depends_on:` (flow `[T1, T2]` or block list form) followed by the ids in a
-# legacy `status: Blocked by T..` (so old and new files read the same while
-# several repos run different plugin versions). Prints nothing when it has none.
-# A task with only `depends_on:` keeps its real status, so todo-gated never
-# skips it; only the legacy status word does. Read-only.
+# its `depends_on:` (flow `[T1, T2]` or block list form). Prints nothing when it
+# has none. A task with only `depends_on:` keeps its real status. Read-only.
 function todo-deps() {
-  local file="$1"
-  {
-    tr -d '\r' < "$file" | awk '
-      NR==1 && $0=="---" { infm=1; next }
-      infm && $0=="---" { exit }
-      infm && /^depends_on:/ { indep=1; sub(/#.*$/, ""); print; next }
-      infm && indep && /^[[:space:]]*-/ { sub(/#.*$/, ""); print; next }
-      infm && indep && /^[[:space:]]*(#.*)?$/ { next }
-      infm && indep { indep=0 }
-    '
-    local status
-    status="$(todo-fm-get "$file" status)"
-    case "$status" in
-      [Bb]locked\ by*) printf '%s\n' "$status" ;;
-    esac
-  } | grep -oE 'T[0-9]{8}-[0-9]{6}' | awk '!seen[$0]++' || true
-}
-
-# --- legacy `blocks:` and derived dependants (T20261125-264487) ---------------
-# `depends_on:` is the only authored relation. Dependants (what a task holds up)
-# are derived from its inverse over the board. An old `blocks: [X]` line on task A
-# still reads as "X depends on A" during the migration window (compat reader):
-# it warns on stderr, never fails. `todo-deps.sh migrate` rewrites those lines.
-
-# Ids named by a task's legacy `blocks:` line (flow or block list), one per line,
-# de-duplicated. Silent; use todo-dependants for the warned, board-aware view.
-function todo-legacy-blocks() {
   local file="$1"
   tr -d '\r' < "$file" | awk '
     NR==1 && $0=="---" { infm=1; next }
     infm && $0=="---" { exit }
-    infm && /^blocks:/ { inb=1; sub(/#.*$/, ""); print; next }
-    infm && inb && /^[[:space:]]*-/ { sub(/#.*$/, ""); print; next }
-    infm && inb && /^[[:space:]]*(#.*)?$/ { next }
-    infm && inb { inb=0 }
+    infm && /^depends_on:/ { indep=1; sub(/#.*$/, ""); print; next }
+    infm && indep && /^[[:space:]]*-/ { sub(/#.*$/, ""); print; next }
+    infm && indep && /^[[:space:]]*(#.*)?$/ { next }
+    infm && indep { indep=0 }
   ' | grep -oE 'T[0-9]{8}-[0-9]{6}' | awk '!seen[$0]++' || true
 }
 
-# Task ids that depend on <id>, one per line, de-duplicated, in board order:
-# every task in <todo-dir> whose todo-deps names <id>, then the open ids in <id>'s
-# own legacy `blocks:` line (one stderr warning per file carrying it). Read-only.
+# Task ids that depend on <id>, one per line, de-duplicated, in board order: every
+# task in <todo-dir> whose todo-deps names <id>. Read-only.
 function todo-dependants() {
   local id="$1" dir="$2"
-  _todo-dependants-raw "$id" "$dir" | awk '!seen[$0]++'
-}
-function _todo-dependants-raw() {
-  local id="$1" dir="$2" own legacy x
-  # One awk pass over the board (no per-file forks): every task whose depends_on
-  # or legacy `Blocked by` status names <id>.
+  # One awk pass over the board (no per-file forks).
   local files=("$dir"/T*.md)
   if [ -f "${files[0]}" ]; then
     awk -v id="$id" '
@@ -160,19 +119,8 @@ function _todo-dependants-raw() {
       indep && /^[[:space:]]*-/ { line=$0; sub(/#.*$/, "", line); if (index(line, id)) hit=1; next }
       indep && /^[[:space:]]*(#.*)?$/ { next }
       { indep=0 }
-      /^status:[ \t]*[Bb]locked by/ { if (index($0, id)) hit=1 }
       END { flush() }
-    ' "${files[@]}"
-  fi
-  own="$(compgen -G "$dir/${id}-*.md" | head -1 || true)"
-  if [ -n "$own" ]; then
-    legacy="$(todo-legacy-blocks "$own")"
-    if [ -n "$legacy" ]; then
-      printf 'warning: %s carries a legacy blocks: line; depends_on is the only authored field (migration: todo-deps.sh migrate, T20261125-366351)\n' "${own##*/}" >&2
-      for x in $legacy; do
-        if compgen -G "$dir/${x}-*.md" > /dev/null 2>&1; then printf '%s\n' "$x"; fi
-      done
-    fi
+    ' "${files[@]}" | awk '!seen[$0]++'
   fi
   return 0
 }

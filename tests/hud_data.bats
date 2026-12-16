@@ -577,7 +577,7 @@ _commit() { git_identity "$1"; git -C "$1" commit -q --allow-empty -m init; }
   run _hud "$repo" --json
   [ "$(jq -r .queue <<<"$output")" = "null" ]
   printf -- '# Q\n\n- [T20260101-000001](T20260101-000001-a.md): a\n- [T20260101-000002](T20260101-000002-b.md): b\n' > "$repo/dev/TODO/queue.md"
-  printf -- '---\nstatus: Blocked by T20260101-000001\n---\n# T20260101-000001: a\n' > "$repo/dev/TODO/T20260101-000001-a.md"
+  printf -- '---\nstatus: Open\ndepends_on: [T20260101-000001]\n---\n# T20260101-000001: a\n' > "$repo/dev/TODO/T20260101-000001-a.md"
   # the default is the default branch; this repo has no origin, so it falls back to the working tree and says so
   run _hud "$repo" --json
   [ "$(jq -c .queue <<<"$output")" = '{"total":2,"ready":1,"blocked":1,"epic":0,"claimed":0,"apclaimed":0,"needs":0,"source":"working-tree","fallback":true}' ] || { echo "$output"; false; }

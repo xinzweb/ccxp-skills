@@ -44,7 +44,7 @@ file:line, a failing command, a quoted requirement). Say what "done" looks like.
 <!--
 SCAFFOLD NOTES (delete this block once the task is filed):
 
-- Required frontmatter: `status` (Open|Design|In Progress|Review|Blocked by T{id}|Parked|Done)
+- Required frontmatter: `status` (Open|Design|In Progress|Review|Parked|Done)
   and `estimation` — a Fibonacci-style point value (1|2|3|5|8). Always file at `1`;
   `/iterate` is the only place a point value is revised upward, once grilling
   surfaces real scope. Everything else is optional.
@@ -52,7 +52,7 @@ SCAFFOLD NOTES (delete this block once the task is filed):
   instead of running past that or folding detail back into prose. See
   `templates/guidelines.md`'s Documentation section for the canonical wording.
 - Words in `status:` such as `BLOCKED`, `SUPERVISED`, `needs manual` or `sign-off`
-  gate nothing; only `Blocked by T{id}` (or `depends_on:`) keeps a task out of auto-pick.
+  gate nothing; only an external `depends_on:` entry keeps a task out of auto-pick.
 - Generate {ID} with `bash _taskid/new.sh --check ./dev`, resolved relative
   to wherever the ccxp-skills plugin is installed (a loaded skill's own
   directory, printed as "Base directory for this skill" — not a hardcoded
@@ -66,7 +66,7 @@ SCAFFOLD NOTES (delete this block once the task is filed):
   the line.
 - To mark a dependency, add the dependency's ID to this task's `depends_on:` only (no
   `blocks:` anywhere; it is retired); keep the real `status:`
-  (`Blocked by T{id}` is deprecated).
+  (`Blocked by T{id}` was removed in 8.0.0).
 - As the task enters `/drive`, grow this body into the full design using
   repo-conventions/templates/design-doc.md (TLDR · Problem · Context ·
   Solution · Test plan · Done criteria · Closed · Skills invoked; +Root cause

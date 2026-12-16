@@ -17,8 +17,8 @@
 #      A cross-repo task (work in a target repo) is not visible here: /drive checks it first with
 #      cross-repo-guard.sh and releases only on `none`.
 #   4. task_claim.sh release <id> <status>: claimed_by, claimed_role, claimed_session and the takeover record
-#      are cleared; status `In Progress` goes back to `Open`, every other status is kept (Design, Review, a
-#      `Blocked by` wait, terminal ones), the same mapping `release-others` uses, so a design PR that merged is
+#      are cleared; status `In Progress` goes back to `Open`, every other status is kept (Design, Review,
+#      terminal ones), the same mapping `release-others` uses, so a design PR that merged is
 #      never undone
 #   5. commit ONLY that task file (path-scoped); --no-commit stops before this
 # Never pushes, never opens a PR, never takes or forces a claim of another session.

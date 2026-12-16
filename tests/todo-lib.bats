@@ -135,10 +135,10 @@ mk_dep_task() {
   [ "$output" = "$(printf 'T20260611-000010\nT20260611-000020')" ]
 }
 
-@test "todo-deps reads a legacy Blocked by status and merges without duplicates" {
-  mk_dep_task "$BATS_TEST_TMPDIR/t.md" "status: Blocked by T20260611-000020 and T20260611-000030 - waiting" "depends_on: [T20260611-000010, T20260611-000020]"
+@test "todo-deps no longer reads a Blocked by status or a blocks: line" {
+  mk_dep_task "$BATS_TEST_TMPDIR/t.md" "status: Blocked by T20260611-000020 and T20260611-000030 - waiting" "depends_on: [T20260611-000010, T20260611-000020]" "blocks: [T20260611-000099]"
   run todo-deps "$BATS_TEST_TMPDIR/t.md"
-  [ "$output" = "$(printf 'T20260611-000010\nT20260611-000020\nT20260611-000030')" ]
+  [ "$output" = "$(printf 'T20260611-000010\nT20260611-000020')" ]
 }
 
 @test "todo-deps prints nothing for a task with no dependencies" {
@@ -148,21 +148,16 @@ mk_dep_task() {
   [ -z "$output" ]
 }
 
-@test "todo-gated: a Blocked by T<id> status is a dependency, not a gate; typed and prose waits still are (E3)" {
-  run todo-gated "In Progress"
-  [ "$status" -ne 0 ]
-  run todo-gated "Blocked by T20260611-000010"
-  [ "$status" -ne 0 ]
-  run todo-gated "Blocked by T20260611-000010 — waiting on review"
-  [ "$status" -ne 0 ]
-  run todo-gated "Blocked by person:person-a"
-  [ "$status" -eq 0 ]
-  run todo-gated "Blocked by ext:vendor reply"
-  [ "$status" -eq 0 ]
-  run todo-gated "Blocked by the owner"
-  [ "$status" -eq 0 ]
-  run todo-gated "Blocked by person:person-a — after T20260611-000010"
-  [ "$status" -eq 0 ]
+@test "todo-gated: only an external depends_on entry or a needs: list gates; the Blocked by status is gone" {
+  local f="$BATS_TEST_TMPDIR/g.md"
+  printf -- '---\nstatus: Blocked by person:person-a\n---\n# T\n' > "$f"
+  run todo-gated "$f"; [ "$status" -ne 0 ]
+  printf -- '---\nstatus: Open\ndepends_on: [person:person-a]\n---\n# T\n' > "$f"
+  run todo-gated "$f"; [ "$status" -eq 0 ]
+  printf -- '---\nstatus: Open\ndepends_on: [ext:vendor reply]\n---\n# T\n' > "$f"
+  run todo-gated "$f"; [ "$status" -eq 0 ]
+  printf -- '---\nstatus: Open\ndepends_on: [T20260611-000010]\n---\n# T\n' > "$f"
+  run todo-gated "$f"; [ "$status" -ne 0 ]
 }
 
 @test "todo-external prints non-id depends_on entries then legacy needs, de-duplicated; ids never" {
@@ -183,19 +178,20 @@ mk_dep_task() {
   printf -- '---\nstatus: Open\nneeds: [human, "ext:vendor reply", person:alice]  # why\n---\n# T\n' > "$f"
   run todo-needs "$f"
   [ "$output" = $'human\next:vendor reply\nperson:alice' ]
-  run todo-gated "Open" "$f"; [ "$status" -eq 0 ]
+  run todo-gated "$f"; [ "$status" -eq 0 ]
   printf -- '---\nstatus: Open\nneeds:\n  - vpn\n  - owner-decision\nestimation: 1\n---\n# T\n' > "$f"
   run todo-needs "$f"; [ "$output" = $'vpn\nowner-decision' ]
   printf -- '---\nstatus: Open\nneeds: []\n---\n# T\nneeds: [human]\n' > "$f"
   run todo-needs "$f"; [ -z "$output" ]
-  run todo-gated "Open" "$f"; [ "$status" -ne 0 ]
-  run todo-gated "Open"; [ "$status" -ne 0 ]
+  run todo-gated "$f"; [ "$status" -ne 0 ]
+  run todo-gated; [ "$status" -ne 0 ]
 }
 
 @test "todo-gated: BLOCKED, SUPERVISED, needs manual and sign-off words are no gate (d174)" {
-  local s
+  local s f="$BATS_TEST_TMPDIR/w.md"
   for s in "In Progress — SUPERVISED (needs VPN)" "Open — BLOCKED upstream" "Review — needs manual QA" "Open — sign-off pending" "Open — UNBLOCKED now"; do
-    run todo-gated "$s"
+    printf -- '---\nstatus: %s\n---\n# T\n' "$s" > "$f"
+    run todo-gated "$f"
     [ "$status" -ne 0 ]
   done
 }
@@ -206,7 +202,7 @@ mk_dep_task() {
   [ "$output" = "$(printf 'T20260611-000010\nT20260611-000020')" ]
 }
 
-# --- derived dependants + legacy blocks compat (T20261125-264487) -------------
+# --- derived dependants (T20261125-264487) -------------
 
 mk_task() { # dir id slug frontmatter-extra
   local d="$1" id="$2" extra="${3:-}"
@@ -226,15 +222,16 @@ mk_task() { # dir id slug frontmatter-extra
   [ -z "$stderr" ]
 }
 
-@test "todo-dependants reads a legacy blocks: line with a warning, deduplicated with depends_on" {
+@test "todo-dependants no longer reads a legacy blocks: line or a Blocked by status" {
   local d="$BATS_TEST_TMPDIR/todo"
   mk_task "$d" T20260101-000001 'blocks: [T20260101-000002, T20260101-000009]'
   mk_task "$d" T20260101-000002 'depends_on: [T20260101-000001]'
   mk_task "$d" T20260101-000003 'blocks: [T20260101-000002]'
+  printf -- '---\nstatus: Blocked by T20260101-000001\nestimation: 1\n---\n\n# T20260101-000004: t\n' > "$d/T20260101-000004-x.md"
   run --separate-stderr todo-dependants T20260101-000001 "$d"
   [ "$status" -eq 0 ]
   [ "$output" = "T20260101-000002" ]
-  [[ "$stderr" == *"legacy blocks:"* ]]
+  [ -z "$stderr" ]
 }
 
 @test "todo-dependants: a task with no dependants prints nothing and succeeds" {
@@ -243,13 +240,6 @@ mk_task() { # dir id slug frontmatter-extra
   run todo-dependants T20260101-000001 "$d"
   [ "$status" -eq 0 ]
   [ -z "$output" ]
-}
-
-@test "todo-legacy-blocks reads flow and block list forms" {
-  local d="$BATS_TEST_TMPDIR/todo"
-  mk_task "$d" T20260101-000001 'blocks:\n  - T20260101-000002  # note\n  - T20260101-000003'
-  run todo-legacy-blocks "$d/T20260101-000001-x.md"
-  [ "$output" = "$(printf 'T20260101-000002\nT20260101-000003')" ]
 }
 
 @test "todo-dependants ignores a --- rule in a file without frontmatter" {

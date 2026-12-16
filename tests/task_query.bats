@@ -69,9 +69,10 @@ ids() { grep -oE '^T[0-9]+-[0-9]+' <<<"$output" | sed 's/^T20261116-00000//' | p
 
 @test "person is separate from waiting-on; any matches every person blocker" {
   task 1 Open "person: [alice]"
-  task 2 "Blocked by person:alice — need the keys"
-  task 3 "Blocked by person:bob"
-  task 4 "Blocked by T20261116-000001"
+  task 2 Open "depends_on: [person:alice]"
+  task 3 Open $'depends_on:\n  - person:bob\n  - T20261116-000001'
+  task 4 Open "depends_on: [T20261116-000001]"
+  task 5 "Blocked by person:bob"
   run bash "$Q" --person alice;     [ "$(ids)" = "1" ]
   run bash "$Q" --waiting-on alice; [ "$(ids)" = "2" ]
   run bash "$Q" --waiting-on any;   [ "$(ids)" = "2,3" ]
@@ -104,7 +105,7 @@ ids() { grep -oE '^T[0-9]+-[0-9]+' <<<"$output" | sed 's/^T20261116-00000//' | p
 
 @test "--json: schema, groups and age_days" {
   git init -q -b main . && git config user.email t@t && git config user.name t
-  task 1 "Blocked by person:bob" "place: [office]"
+  task 1 Open "depends_on: [person:bob]" "place: [office]"
   GIT_COMMITTER_DATE="2026-11-11T12:00:00Z" git add -A && GIT_COMMITTER_DATE="2026-11-11T12:00:00Z" git commit -qm x
   run bash "$Q" --waiting-on any --group-by place --json
   [ "$status" -eq 0 ]
@@ -184,7 +185,7 @@ Parking lot: 0 parked'
   cd "$R"
   task_in() { printf -- '---\nstatus: %s\nestimation: 1\n%s\n---\n\n# %s: %s\n' "$2" "$3" "$1" "$4" > "dev/TODO/$1-s.md"; }
   task_in T20261116-000001 Open "when: 2026-11-16" "due task"
-  task_in T20261116-000002 "Blocked by person:bob" "" "waiting task"
+  task_in T20261116-000002 Open "depends_on: [person:bob]" "waiting task"
   task_in T20261116-000003 Open $'type: event\nwhen: 2026-11-19' "the event"
   git add -A; GIT_COMMITTER_DATE="2026-11-11T12:00:00Z" git commit -qm fixtures
   export STANDUP_GH=false

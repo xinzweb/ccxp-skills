@@ -43,11 +43,9 @@ soup beyond the one optional preview flag.
    `dev/{TODO,PARKING,JOURNAL}/` (`mt-collision-check` in `<skills-root>/task/scripts/migrate.sh`
    — mirrors `_taskid/new.sh --check`'s loop). Should never collide (IDs are
    timestamp-random) — hard-fail loudly if it does.
-4. **Bidirectional-blocking check** (`mt-blocking-check`): hard-fail if the
-   migrated task's own `blocks:` is non-empty, or if another source-repo
-   task's `status:` reads `Blocked by T<id>` for this task — per
-   `lifecycle.md`'s "Blocking: Bidirectional Links" cascade-unblock
-   invariant. A human resolves the relationship first; this skill doesn't
+4. **Dependency check** (`mt-blocking-check`): hard-fail if another
+   source-repo task's `depends_on:` names this task — per
+   `lifecycle.md`'s "Blocking: Bidirectional Links" cascade invariant. A human resolves the relationship first; this skill doesn't
    guess.
 5. **Claimed-task guard**: hard-fail if `claimed_by:` is non-empty — release
    the claim before migrating, don't silently carry or drop it.
@@ -59,12 +57,10 @@ soup beyond the one optional preview flag.
    <file> --fix` (T20260919-231319 — genericize a known internal identifier
    in the staged copy, or refuse outright when a hit has no safe
    replacement), insert into target's `queue.md` via `mt-queue-insert` —
-   append, unless a task **already in the target queue** reads `status:
-   Blocked by T<id>` (`mt-target-blocked-by`), in which case insert
-   immediately before it. (The migrated task's own `blocks:` can't trigger
-   this branch — step 4 already hard-failed if it were non-empty; this is
-   the *other* direction, where the task becomes someone else's blocker
-   only once it lands in the target queue.) Branch `t<id>-migrate-in`,
+   append, unless a task **already in the target queue** has this task in
+   its `depends_on:` (`mt-target-blocked-by`), in which case insert
+   immediately before it. (The task becomes someone else's blocker only once
+   it lands in the target queue.) Branch `t<id>-migrate-in`,
    commit, push, open PR, drive to merge via `/address-pr`.
 
    **Implementation note**: `<skills-root>/task/scripts/migrate.sh` does the live landing

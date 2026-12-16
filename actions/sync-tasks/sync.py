@@ -742,18 +742,14 @@ def get_start_date(file_path):
 
 
 def extract_blockers(meta):
-    """Collect blocker task IDs for the `Blocked by` Project field. Sources:
-    the `blocked-by` / `blocked_by` frontmatter field (value may be a markdown
-    link, so regex over it) and a `Blocked by T...` status string (the
-    lifecycle.md convention). Returns comma-joined unique IDs in first-seen
-    order, or '' if none."""
+    """Collect blocker task IDs for the `Blocked by` Project field from the
+    `blocked-by` / `blocked_by` frontmatter field (value may be a markdown
+    link, so regex over it). The `Blocked by T...` status was removed in 8.0.0.
+    Returns comma-joined unique IDs in first-seen order, or '' if none."""
     ids = []
     bb = meta.get("blocked-by") or meta.get("blocked_by")
     if bb:
         ids += TASK_ID_RE.findall(str(bb))
-    status = meta.get("status")
-    if status and str(status).strip().lower().startswith("blocked"):
-        ids += TASK_ID_RE.findall(str(status))
     seen = set()
     out = []
     for i in ids:
@@ -779,8 +775,7 @@ def sync_fields(item_id, file_path, fields):
         if opt and update_single_select(item_id, sf["id"], opt):
             updates += 1
 
-    # Blocked by — blocker task IDs from frontmatter (`blocked-by` field or a
-    # `Blocked by T...` status). Always written (cleared to "" when none) so an
+    # Blocked by — blocker task IDs from the frontmatter `blocked-by` field. Always written (cleared to "" when none) so an
     # unblocked task never keeps a stale blocker on the board.
     bbf = fields.get("Blocked by")
     if bbf:

@@ -141,7 +141,7 @@ export type SessionInfo = { label: string; others: number; other_labels: string[
 
 /**
  * Breakdown of dev/TODO/queue.md; every task is in exactly one of ready|blocked|epic|claimed, so those sum to `total`.
- * `blocked` = `Blocked by T<id>` while that task is still open.
+ * `blocked` = waiting on a `depends_on` task that is still open.
  */
 export type Queue = {
   total: number

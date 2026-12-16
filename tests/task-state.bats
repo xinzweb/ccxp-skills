@@ -170,9 +170,9 @@ STUB
   [[ "$output" == *"PRs:        (none)"* ]]
 }
 
-@test "ts_main renders the 1-level blocking chain for a Blocked-by status" {
+@test "ts_main renders the 1-level chain for a depends_on" {
   mkdir -p dev/TODO
-  _mk_task_file dev/TODO/T20260629-281129-demo.md "Blocked by T20260718-300856" "" "" "" ""
+  printf -- '---\nstatus: Open\ndepends_on: [T20260718-300856]\n---\n\n# demo\n' > dev/TODO/T20260629-281129-demo.md
   _mk_task_file dev/TODO/T20260718-300856-blocker.md "In Progress" "me:here"
   git commit -q --allow-empty -m init
   run ts_main T20260629-281129
@@ -217,13 +217,13 @@ assert d["prs"] == []
   [[ "$output" == *"T20260801-000001: Open"* ]]
 }
 
-@test "ts_main still reads a legacy blocks: line, with a warning" {
+@test "ts_main no longer reads a legacy blocks: line" {
   mkdir -p dev/TODO
   _mk_task_file dev/TODO/T20260629-281129-demo.md "Open" "" "[T20260801-000001]" "" ""
   printf -- '---\nstatus: Open\n---\n\n# later\n' > dev/TODO/T20260801-000001-later.md
   git commit -q --allow-empty -m init
   run ts_main T20260629-281129
   [ "$status" -eq 0 ]
-  [[ "$output" == *"T20260801-000001: Open"* ]]
-  [[ "$output" == *"legacy blocks:"* ]]
+  [[ "$output" != *"T20260801-000001"* ]]
+  [[ "$output" != *"legacy blocks:"* ]]
 }

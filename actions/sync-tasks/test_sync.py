@@ -33,15 +33,13 @@ class ExtractBlockersTests(unittest.TestCase):
                                    "blocked-by": "[T20260418-124634](T20260418-124634-drata.md)"}),
             "T20260418-124634")
 
-    def test_status_blocked_by_id(self):
+    def test_status_blocked_by_is_no_longer_read(self):
         self.assertEqual(
-            sync.extract_blockers({"status": "Blocked by T20260101-000001"}),
-            "T20260101-000001")
+            sync.extract_blockers({"status": "Blocked by T20260101-000001"}), "")
 
-    def test_both_sources_deduped_ordered(self):
+    def test_deduped_ordered(self):
         self.assertEqual(
-            sync.extract_blockers({"status": "Blocked by T20260101-000001",
-                                   "blocked_by": "T20260202-000002, T20260101-000001"}),
+            sync.extract_blockers({"blocked_by": "T20260202-000002, T20260101-000001, T20260202-000002"}),
             "T20260202-000002, T20260101-000001")
 
     def test_not_blocked_empty(self):
@@ -1804,10 +1802,6 @@ class DimensionKeysTests(unittest.TestCase):
         for k in ("when", "when-end", "place", "person", "type"):
             self.assertIn(k, meta)
         self.assertEqual(str(meta["type"]), "event")
-
-    def test_typed_blockers_yield_no_task_ids(self):
-        self.assertEqual(sync.extract_blockers({"status": "Blocked by person:person-a"}), "")
-        self.assertEqual(sync.extract_blockers({"status": "Blocked by ext:vendor reply"}), "")
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

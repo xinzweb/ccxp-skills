@@ -111,7 +111,7 @@ On confirmation, edit `dev/TODO/T<id>-*.md`:
 - If `status:` is currently `Open`, advance it to `Design` — a completed
   grilling session settling the design is exactly that lifecycle
   transition, per `lifecycle.md`. Leave any other status (`In Progress`,
-  `Review`, `Blocked by T{id}`, etc.) untouched — grilling doesn't reopen
+  `Review`, etc.) untouched — grilling doesn't reopen
   or rewind a task already past `Design`.
 - **Alias before writing:** never paste raw email/chat text verbatim; replace customer, prospect and partner names, emails and domains with aliases (customer A / partner B) before writing the Design section, the commit message or the PR.
 - Do **not** change `claimed_by:` or `scheduled:` — the caller owns claim

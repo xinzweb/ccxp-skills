@@ -2,7 +2,7 @@
 # Token-free port of task/verbs/list.md (T20260914-359646).
 #
 # Renders the queue-order table, drift detection (untracked files, stale
-# queue lines, stale Blocked-by references), status/claim counts, and the
+# queue lines, stale dependency references), status/claim counts, and the
 # parking-lot count. `--repo <name|path>` reads another repo's backlog (repo-resolve).
 # Report-only — never mutates dev/TODO/ or queue.md.
 set -euo pipefail
@@ -109,13 +109,6 @@ function todo-list-main() {
 
     printf '| %d | %s | %s | %s | %s | %s | %s | %s |\n' \
       "$pos" "$id" "$title" "$status" "$est" "$deadline_col" "$scheduled_col" "$claimed_col"
-
-    if [[ "$status" =~ ^Blocked\ by\ (T[0-9-]+) ]]; then
-      local blocker_id="${BASH_REMATCH[1]}"
-      if ! compgen -G "$TODO_DIR/${blocker_id}-*.md" > /dev/null 2>&1; then
-        printf 'stale blocker: %s is Blocked by %s, which is no longer in dev/TODO/ — run /task sweep\n' "$id" "$blocker_id"
-      fi
-    fi
 
     # SKILL.md step 4 also scans body "## Dependencies"-style sections for
     # stale T{id} references, not just the frontmatter status line — scoped

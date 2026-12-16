@@ -6,7 +6,7 @@
 #   2. task_claim.sh release-others <id>      free every other claim this clone holds
 #   3. PRE=$(task_claim.sh read <id> | cut -f1); task_claim.sh acquire <id>
 #   4. status-preserve: acquire hard-sets In Progress, so a PRE that is neither Open nor
-#      In Progress (Design, Review, Blocked by ..) is written back. --status <S> overrides
+#      In Progress (Design, Review, ..) is written back. --status <S> overrides
 #      this with an explicit target (the /drive "Open -> Design" case).
 #   5. --keep <id> (opt-in, repeatable): revert release-others' edit to that task's file so
 #      a claim that must stay (e.g. one held for the owner) is not dropped by this commit.

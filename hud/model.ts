@@ -1181,7 +1181,7 @@ function sessionDetailSegs(se: SessionInfo): Seg[] {
  * Details (`full`): `queue 44 = 30 ready | 6 waiting on deps | 3 epics`, the labels always in full
  * (one form only: details never abbreviates, a too-wide line is cut with an ellipsis); `epics` reads
  * singular at a count of 1. The one-row band (`!full`) starts at `queue 44 = 30r 6w 3x` and shrinks to
- * `queue 30/44`. `claimed` (by another session) shows only above 0: `2c` in the band. `waiting on deps` (JSON key `blocked`) = waiting on an open task (`depends_on`, or the legacy `Blocked by` status / `blocks:`). The autopilot's own claims are not here: the AUTOPILOT section shows them as `claimed`.
+ * `queue 30/44`. `claimed` (by another session) shows only above 0: `2c` in the band. `waiting on deps` (JSON key `blocked`) = waiting on an open task (`depends_on`). The autopilot's own claims are not here: the AUTOPILOT section shows them as `claimed`.
  */
 export function queueVariants(q: Queue, full: boolean): Variants {
   const parts: Array<[string, string, string, number]> = [

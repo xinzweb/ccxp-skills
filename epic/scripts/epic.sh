@@ -114,11 +114,12 @@ function epic-verdict() {
       if [[ "$status" == Done* ]]; then v="skip"; d="done"
       elif [[ "$status" == Parked* ]]; then v="skip"; d="parked"
       elif [[ "$claim" == peer:* ]]; then v="skip"; d="$claim"
-      elif [[ "$status" =~ ^Blocked\ by\ (T[0-9]{8}-[0-9]{6}) ]]; then
-        blocker="${BASH_REMATCH[1]}"
-        if [ -n "$(find dev/TODO -maxdepth 1 -name "${blocker}-*.md" 2>/dev/null | head -n1)" ]; then
-          v="skip"; d="blocked:$blocker"
-        fi
+      else
+        for blocker in $(todo-deps "$file"); do
+          if [ -n "$(find dev/TODO -maxdepth 1 -name "${blocker}-*.md" 2>/dev/null | head -n1)" ]; then
+            v="skip"; d="blocked:$blocker"; break
+          fi
+        done
       fi ;;
   esac
   printf '%s\t%s\t%s\t%s\t%s\n' "$v" "$d" "${status:--}" "${cb:--}" "${deadline:--}"
@@ -233,7 +234,7 @@ function epic-status() {
 
 # epic-candidates <epic-file> — open TODO tasks that are not members but look related:
 # linked via related:/blocked-by:, depends_on (either direction, derived by todo-deps /
-# todo-dependants; a legacy blocks: line still reads) to/from a member, or sharing a title keyword.
+# todo-dependants) to/from a member, or sharing a title keyword.
 function epic-candidates() {
   local f="$1" eid words w t id tf title why members rel linked
   eid="$(basename "$f" .md)"; eid="${eid%%-*}"
@@ -243,7 +244,7 @@ function epic-candidates() {
   for id in $members; do
     if tf="$(taskid-path "$id" 2>/dev/null)"; then
       rel="$rel $(grep -E '^(related|blocked-by):' "$tf" | grep -oE "$_EPIC_ID" | tr '\n' ' ' || true)"
-      rel="$rel $( { todo-deps "$tf"; todo-legacy-blocks "$tf"; todo-dependants "$id" dev/TODO; } | tr '\n' ' ')"
+      rel="$rel $( { todo-deps "$tf"; todo-dependants "$id" dev/TODO; } | tr '\n' ' ')"
     fi
   done
   for t in dev/TODO/T*.md; do
@@ -254,7 +255,7 @@ function epic-candidates() {
     why=""
     if [[ " $rel " == *" $id "* ]]; then why="linked from a member (related/depends_on)"; fi
     if [ -z "$why" ]; then
-      linked="$( { grep -E '^(related|blocked-by):' "$t" | grep -oE "$_EPIC_ID" || true; todo-deps "$t"; todo-legacy-blocks "$t"; } )"
+      linked="$( { grep -E '^(related|blocked-by):' "$t" | grep -oE "$_EPIC_ID" || true; todo-deps "$t"; } )"
       for w in $linked; do
         if grep -qx "$w" <<<"$members"; then why="links member $w"; break; fi
       done

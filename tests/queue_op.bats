@@ -65,7 +65,7 @@ _qop() { run bash "$QOP" "$@" --repo "$R"; }
 }
 
 @test "top: pulls the blocker chain up, blocker first, with annotations" {
-  _task $A; _task $B Open; _task $C "Blocked by $B"; _task $D "Blocked by $C - waiting"
+  _task $A; _task $B Open; _task $C Open "depends_on: [$B]"; _task $D Open "depends_on: [$C]"
   _queue $A $B $C $D
   _qop top $D
   [ "$status" -eq 0 ]
@@ -75,8 +75,8 @@ _qop() { run bash "$QOP" "$@" --repo "$R"; }
   [[ "$output" == *"3. $D: Title of $D"* ]]
 }
 
-@test "top: blocker status is case-insensitive; a blocker outside dev/TODO is ignored" {
-  _task $A; _task $B "blocked by $A"; _task $C "Blocked by T20000101-999999"
+@test "top: a dependency outside dev/TODO is ignored; a Blocked by status is no longer read" {
+  _task $A; _task $B Open "depends_on: [$A]"; _task $C Open "depends_on: [T20000101-999999]"
   _queue $B $A $C
   _qop top $B; [ "$(_ids)" = "$A $B $C" ]
   _qop top $C; [ "$(_ids)" = "$C $A $B" ]
@@ -88,7 +88,7 @@ _qop() { run bash "$QOP" "$@" --repo "$R"; }
     id="$(printf 'T20000101-0001%02d' "$i")"; ids+=("$id")
   done
   for i in 0 1 2 3 4 5 6 7 8 9 10 11; do
-    if [ "$i" -lt 11 ]; then _task "${ids[$i]}" "Blocked by ${ids[$((i+1))]}"; else _task "${ids[$i]}"; fi
+    if [ "$i" -lt 11 ]; then _task "${ids[$i]}" Open "depends_on: [${ids[$((i+1))]}]"; else _task "${ids[$i]}"; fi
   done
   _queue "${ids[@]}"
   _qop top "${ids[1]}"          # 10 hops (ids[2]..ids[11])
@@ -100,7 +100,7 @@ _qop() { run bash "$QOP" "$@" --repo "$R"; }
 }
 
 @test "top: a blocker cycle exits 4 and changes nothing" {
-  _task $A "Blocked by $B"; _task $B "Blocked by $A"; _task $C
+  _task $A Open "depends_on: [$B]"; _task $B Open "depends_on: [$A]"; _task $C
   _queue $C $A $B
   _qop top $A
   [ "$status" -eq 4 ]
@@ -140,7 +140,7 @@ _qop() { run bash "$QOP" "$@" --repo "$R"; }
 }
 
 @test "top --before: blocker chain is expanded ahead of the task, above the target" {
-  _task $A; _task $B; _task $C "Blocked by $D"; _task $D; _task $E
+  _task $A; _task $B; _task $C Open "depends_on: [$D]"; _task $D; _task $E
   _queue $A $B $C $E
   _qop top $C --before $E
   [ "$status" -eq 0 ]
@@ -149,7 +149,7 @@ _qop() { run bash "$QOP" "$@" --repo "$R"; }
 }
 
 @test "top --before: target must resolve and be queued (exit 1), and may not be in the chain (exit 4)" {
-  _task $A; _task $B; _task $C "Blocked by $B"
+  _task $A; _task $B; _task $C Open "depends_on: [$B]"
   _queue $A $C
   _qop top $A --before $B; [ "$status" -eq 1 ]
   _qop top $A --before T20000101-999999; [ "$status" -eq 1 ]
@@ -192,7 +192,7 @@ _qop() { run bash "$QOP" "$@" --repo "$R"; }
 
 @test "stage: never moves an already-queued task" {
   for i in $A $B $C; do _task $i; done
-  _task $A Open "blocks: $C"
+  _task $C Open "depends_on: [$A]"
   _queue $C $B
   _qop stage $B $A
   [ "$status" -eq 0 ]
@@ -200,9 +200,9 @@ _qop() { run bash "$QOP" "$@" --repo "$R"; }
   [[ "$output" == *"$B: already at position 2"* ]]
 }
 
-@test "stage: inserts before the frontmost queued task it blocks (blocks: field)" {
+@test "stage: inserts before the frontmost queued task that depends on it" {
   for i in $A $B $C $D; do _task $i; done
-  _task $D Open "blocks: $C, $B"
+  _task $C Open "depends_on: [$D]"; _task $B Open "depends_on: [$D]"
   _queue $A $B $C
   _qop stage $D
   [ "$status" -eq 0 ]
@@ -210,15 +210,15 @@ _qop() { run bash "$QOP" "$@" --repo "$R"; }
   [[ "$output" == *"$D: inserted at position 2 of 4, immediately before $B (it blocks $B)"* ]]
 }
 
-@test "stage: inserts before a queued task whose status says Blocked by it" {
-  _task $A; _task $B "Blocked by $D - notes"; _task $C "Blocked by $A and $D"; _task $D
+@test "stage: inserts before a queued task whose depends_on names it among several" {
+  _task $A; _task $B Open "depends_on: [$D]"; _task $C Open "depends_on: [$A, $D]"; _task $D
   _queue $A $C $B
   _qop stage $D
   [ "$status" -eq 0 ]
   [ "$(_ids)" = "$A $D $C $B" ]
 }
 
-@test "stage: blocks-detection ignores prose mentions and unqueued targets" {
+@test "stage: dependant detection ignores prose mentions, a legacy blocks: line and unqueued targets" {
   _task $A; _task $B Open "related: $A"; _task $C "Open"; _task $D Open "blocks: $C"
   printf 'Blocked by %s in prose\n' $D >> "$R/dev/TODO/$B-t.md"
   _queue $B
@@ -227,7 +227,7 @@ _qop() { run bash "$QOP" "$@" --repo "$R"; }
 }
 
 @test "stage: a batch is processed in order against the updated queue" {
-  _task $A; _task $B Open "blocks: $A"; _task $C Open "blocks: $B"
+  _task $C; _task $A Open "depends_on: [$B]"; _task $B Open "depends_on: [$C]"
   _queue $A
   _qop stage $B $C
   [ "$status" -eq 0 ]
@@ -330,14 +330,14 @@ _qop() { run bash "$QOP" "$@" --repo "$R"; }
   [[ "$output" == *"$D: inserted at position 2 of 4, immediately before $B"* ]]
 }
 
-@test "stage: a legacy blocks: line still reads as a fallback and warns on stderr" {
+@test "stage: a legacy blocks: line is no longer read: the task is appended" {
   for i in $A $B $C; do _task $i; done
   _task $C Open "blocks: $B"
   _queue $A $B
   run --separate-stderr bash "$QOP" stage $C --repo "$R"
   [ "$status" -eq 0 ]
-  [ "$(_ids)" = "$A $C $B" ]
-  [[ "$stderr" == *"legacy blocks:"* ]]
+  [ "$(_ids)" = "$A $B $C" ]
+  [[ "$stderr" != *"legacy blocks:"* ]]
 }
 
 @test "top: a cycle behind an earlier sibling is still named as a cycle" {

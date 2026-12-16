@@ -16,10 +16,10 @@ setup() {
   }
   mk T20260101-000001 Open "" "Alpha open"
   mk T20260101-000002 "Open" "claimed_by: someone-else" "Peer claimed"
-  mk T20260101-000003 "Blocked by T20260101-000001" "" "Blocked one"
+  mk T20260101-000003 Open "depends_on: [T20260101-000001]" "Blocked one"
   mk T20260101-000004 "In Progress — SUPERVISED (needs VPN)" "" "Supervised one"
   mk T20260101-000005 Open "deadline: 2026-11-01" "Late deadline"
-  mk T20260101-000006 "Blocked by T20260101-000099" "" "Stale blocker"
+  mk T20260101-000006 Open "depends_on: [T20260101-000099]" "Stale blocker"
   mk T20260101-000007 Open "" "Unrelated gizmo"
   mk T20260101-000008 Open "related: [T20260101-000001]" "Linked by related"
   printf -- '---\nstatus: Done\n---\n\n# T20260101-000010: done one\n' > dev/JOURNAL/2026-02-02-T20260101-000010-done.md
@@ -182,9 +182,9 @@ EOF
   [[ "$output" != *"T20260101-000007"* ]]
 }
 
-@test "candidates: a legacy blocks: line on a candidate still links it to a member" {
+@test "candidates: a legacy blocks: line on a candidate no longer links it to a member" {
   mk T20260101-000014 Open "blocks: [T20260101-000001]" "Rrr legacy blocker"
   run bash "$SCRIPT" refresh E1
   [ "$status" -eq 0 ]
-  [[ "$output" == *"T20260101-000014"* ]]
+  [[ "$output" != *"T20260101-000014"* ]]
 }

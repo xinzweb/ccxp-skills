@@ -843,16 +843,14 @@ ap-record() {
   echo "$notice"
 }
 
-# A task with a `needs:` list, or a typed/prose `Blocked by` wait, is not auto-driven (a
-# `Blocked by T<id>` is a dependency now, worked through its chain; words like SUPERVISED are
-# not gates). The definition is shared with todo-next.sh --skip-gated (todo-gated, _lib.sh).
+# A task with a `needs:` list or an external `depends_on:` entry is not auto-driven (a task
+# dependency is worked through its chain; words like SUPERVISED are not gates). The definition is shared with todo-next.sh --skip-gated (todo-gated, _lib.sh).
 ap-eligible() {
-  local file="${1:?task file}" line
+  local file="${1:?task file}"
   [ -f "$file" ] || return 1
   # shellcheck source=../../task/scripts/_lib.sh
   source "$(_ap_dir)/../../task/scripts/_lib.sh"
-  line=$(awk 'NR==1&&$0!="---"{exit} /^---$/{n++; if(n==2)exit} n==1&&/^status:/{print; exit}' "$file")
-  if todo-gated "$line" "$file"; then return 1; fi
+  if todo-gated "$file"; then return 1; fi
   return 0
 }
 

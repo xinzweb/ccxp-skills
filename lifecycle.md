@@ -35,7 +35,7 @@ Task metadata uses **YAML frontmatter** (`---` … `---` at the top of the file)
 ```markdown
 ---
 estimation: {1|2|3|5|8}
-status: {Open|Design|In Progress|Review|Blocked by T{id}}
+status: {Open|Design|In Progress|Review}
 source: {GitHub issue, upstream link, or process note}
 description: {One-line summary of what's wrong and what "done" looks like}
 ---
@@ -45,9 +45,9 @@ description: {One-line summary of what's wrong and what "done" looks like}
 
 Optional metadata fields:
 
-- `depends_on: [T{id1}, owner-decision]` — YAML list, the ONLY authored dependency field: task ids and external conditions alike (`human`, `vpn`, `owner-decision`, `person:<alias>`, `ext:<text>`), with no category split; `/drive` chases every entry (owner decision d101: "keep depends_on, no need to distinguish task or external conditions"). What a task holds up (its dependants) is derived from the inverse of `depends_on` (`todo-dependants` in `task/scripts/_lib.sh`), never stored. `blocks:` is retired (T20261125-264487): an old line is still read, with a warning, until `todo-deps.sh migrate [--dry-run]` rewrites it (the same command also converts `status: Blocked by ...` to a real status plus `depends_on`, T20261124-177980; a legacy plain `blocked-by:` frontmatter key moves into `depends_on` too, T20261213-342026). The task keeps its real status (`In Progress`, `Design`, `Open`); nothing is ever shown as blocked. `needs:` is retired (T20261211-168622): `todo-deps.sh migrate` moves an old line into `depends_on`, and the reader is kept for one release only (drop plan: T20261211-503774). Replace `Blocked by` (epic E3, `dev/EPICS/E3-dependency-chain.md`)
+- `depends_on: [T{id1}, owner-decision]` — YAML list, the ONLY authored dependency field: task ids and external conditions alike (`human`, `vpn`, `owner-decision`, `person:<alias>`, `ext:<text>`), with no category split; `/drive` chases every entry (owner decision d101: "keep depends_on, no need to distinguish task or external conditions"). What a task holds up (its dependants) is derived from the inverse of `depends_on` (`todo-dependants` in `task/scripts/_lib.sh`), never stored. `blocks:` is retired (T20261125-264487) and no longer read; the `Blocked by` status was removed in 8.0.0 (epic E3, `dev/EPICS/E3-dependency-chain.md`). `todo-deps.sh migrate [--dry-run]` still rewrites an old `blocks:` line, a `status: Blocked by ...` (to a real status plus `depends_on`, T20261124-177980) and a legacy plain `blocked-by:` frontmatter key (T20261213-342026). The task keeps its real status (`In Progress`, `Design`, `Open`); nothing is ever shown as blocked. `needs:` is retired (T20261211-168622): `todo-deps.sh migrate` moves an old line into `depends_on`, and the reader is kept for one release only (drop plan: T20261211-503774).
 - `deadline: YYYY-MM-DD` — release or hard deadline
-- `when:` / `when-end:` / `place:` / `person:` / `type:` — optional task dimensions (time, place, person, type; T20261114-352324). `when` is `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM`; `place` and `person` are slug lists (aliases, never emails or names); `type: event` requires `when` and is never auto-picked. Time fields never reorder the queue; position in `queue.md` stays the priority. Waiting on someone: `status: Blocked by person:<alias>` / `ext:<text>`. Full semantics in `task/backlog.md`.
+- `when:` / `when-end:` / `place:` / `person:` / `type:` — optional task dimensions (time, place, person, type; T20261114-352324). `when` is `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM`; `place` and `person` are slug lists (aliases, never emails or names); `type: event` requires `when` and is never auto-picked. Time fields never reorder the queue; position in `queue.md` stays the priority. Waiting on someone: a `person:<alias>` / `ext:<text>` entry of `depends_on:`. Full semantics in `task/backlog.md`.
 - `scheduled: YYYY-MM-DD` — a Monday; set by `/ipm` step 5 at IPM commit, for whichever tasks land in that iteration. Update-forward-only — never removed (see the Iteration assignment section below)
 - `source-url: <canonical URL>` — generic intake correlation key, written by `/task track` for any tracked URL (`support-issue: <canonical issue URL>` is a recognized legacy alias — pre-dates the `/support` -> `/to-task` rename, still checked by dedup/read paths). `support-report: on|off` — customer-support outward status reports; opt-in, absent means off. See `_support/README.md` and `/customer-support`.
 - `target-repo: <owner/name>` + `target-path: <abs-path>` — cross-repo dispatch (task lives in hub repo, implementation lands elsewhere; see `/drive` Phase 1.5). **Exact key spelling matters**: `lint_tasks.py`'s allowlist requires lowercase-hyphenated `target-repo`/`target-path` — not `Target repo`/`Target path`, even though some skill prose (e.g. `/drive`'s own illustrative bullet) formats the concept in that human-readable capitalized form. Verify against existing closed examples (`grep -rl "target-repo:" dev/JOURNAL/`) rather than a skill's prose example.
@@ -70,8 +70,8 @@ See `task/backlog.md` for the full field semantics.
 
 ```
 Open → Design → In Progress → Review → Done
-         ↕                               ↕
-    Blocked by T{id}                  Parked
+                                         ↕
+                                      Parked
 ```
 
 `In Progress` is a domain-generic name (T20260809-355059, superseding the earlier `Coding`) since many tasks this system tracks aren't code at all (legal filings, marketing audits, research write-ups).
@@ -85,7 +85,6 @@ Open → Design → In Progress → Review → Done
 | **Design** | Research, planning, writing the design journal entry |
 | **In Progress** | Implementation is underway — code, a design doc, a filing, whatever "doing the work" means for this task |
 | **Review** | PR open or awaiting verification/sign-off |
-| Blocked by T{id} | **Deprecated** (epic E3): keep the real status and record `depends_on: [T{id}]`. Still read, lint warns |
 | Parked | Moved to `dev/PARKING/` — valid but not actionable now. Use `/task sweep` to park tasks. |
 | Done | Move to `dev/JOURNAL/` — the journal entry is the permanent record |
 
@@ -97,17 +96,17 @@ The active states `Design`, `In Progress`, `Review`, `Blocked` live in the task 
 
 ## Blocking: Bidirectional Links
 
-**New dependencies use `depends_on:` on the dependant only** (no `blocks:` on the dependency; dependants are derived); the status stays real. A legacy `blocks: [X]` on task A reads as "X depends on A" with a warning (compat reader, `todo-dependants`); lint warns that `blocks:` is retired. `task/scripts/_lib.sh` `todo-deps <file>` is the compat reader: it returns `depends_on` plus any legacy `Blocked by` ids, so old and new files mix during the rollout. Lint (`lint_tasks.py`): `depends_on` ids must exist and not cycle (an id already Done only warns), and `Blocked by` warns as deprecated. The rest of this section describes the legacy `Blocked by` form.
+**Dependencies use `depends_on:` on the dependant only** (no `blocks:` on the dependency; dependants are derived); the status stays real. `task/scripts/_lib.sh` `todo-deps <file>` returns the task ids of `depends_on`. Lint (`lint_tasks.py`): `depends_on` ids must exist and not cycle (an id already Done only warns), and a `Blocked by` status is rejected (removed in 8.0.0).
 
-Blocking relationships are recorded in **both** directions:
+Blocking relationships are recorded on one side only:
 
-- **Blocked task**: frontmatter `status: Blocked by T{id}` — cannot proceed until blocker is resolved
-- **Working a dependant**: `/drive` Phase 6 adds the blocker to the goal's `depends_on` and keeps its real status; auto-pick and `/autopilot` work the first free open leaf of the chain (`todo-deps.sh leaf`), and an external `depends_on` entry (or a legacy `needs:` list) or typed `Blocked by person:`/`ext:` wait is what auto-pick skips; an explicit `/drive` chases it.
-- **Blocking task**: nothing is written on it; `/task next` derives what it unblocks from the dependants' `depends_on` (and, in the window, a legacy `blocks:` line).
+- **Dependant**: frontmatter `depends_on: [T{id}]` — cannot proceed until the dependency is resolved; the status stays real.
+- **Working a dependant**: `/drive` Phase 6 adds the blocker to the goal's `depends_on` and keeps its real status; auto-pick and `/autopilot` work the first free open leaf of the chain (`todo-deps.sh leaf`), and an external `depends_on` entry (or a legacy `needs:` list) is what auto-pick skips; an explicit `/drive` chases it.
+- **Dependency**: nothing is written on it; `/task next` derives what it unblocks from the dependants' `depends_on`.
 
-**`/task top` follows the blocker chain.** `/task top T{id}` on a blocked task expands to `[blocker-chain..., T{id}]` before reordering, walking the structured `status: Blocked by T{id}` field (never `related:` — that's soft context, not a hard dependency) recursively, capped at 10 hops with a hard-stop on a cycle. This puts the task that's actually actionable next at the very front of `dev/TODO/queue.md`, instead of surfacing a task whose own prerequisite is still buried mid-queue. A blocker not found in `dev/TODO/` (already closed, or lives in another repo) is skipped.
+**`/task top` follows the dependency chain.** `/task top T{id}` on a task with open dependencies expands to `[dependency-chain..., T{id}]` before reordering, walking `depends_on` (never `related:` — that's soft context, not a hard dependency) recursively, capped at 10 hops with a hard-stop on a cycle. This puts the task that's actually actionable next at the very front of `dev/TODO/queue.md`, instead of surfacing a task whose own prerequisite is still buried mid-queue. A dependency not found in `dev/TODO/` (already closed, or lives in another repo) is skipped.
 
-**Cascade-unblock on completion.** When you complete a task (move it to `dev/JOURNAL/`), clear or retarget the `status: Blocked by T{id}` of every task it was blocking — otherwise dependents silently keep a stale block and drop off `/task next`. The `lint-tasks` action enforces this: a `Blocked by T{id}` that points at a task already in `dev/JOURNAL/` (Done), or at no task file at all, fails CI. The check is board-wide and keyed on `status:` (not the free-text `blocked-by:` field).
+**Cascade on completion.** When you complete a task (move it to `dev/JOURNAL/`), `/task sweep` drops it from the `depends_on` of every task that named it. The `lint-tasks` action warns on a `depends_on` id already in `dev/JOURNAL/` (Done) and fails on one that points at no task file at all. The check is board-wide.
 
 ## Iteration assignment
 
@@ -150,17 +149,17 @@ A one-time, lossy migration script (`repo-conventions/scripts/migrate-estimation
 ## Creating a Task
 
 1. Generate a task ID (the output includes the `T` prefix, e.g. `T20260320-042851`)
-2. Create `dev/TODO/{id}-slug.md` (e.g. `dev/TODO/T20260320-042851-my-task.md`) with metadata as markdown bullets in this order: Estimation, Status, optional Blocks, Source, Description
+2. Create `dev/TODO/{id}-slug.md` (e.g. `dev/TODO/T20260320-042851-my-task.md`) with metadata as markdown bullets in this order: Estimation, Status, Source, Description
 3. Set estimation per the table above
 4. Include: what's wrong, where it is, and what "done" looks like
-5. If blocked: add `Blocked by T{id}` to Status, and add `Blocks` to the blocker task
+5. If it waits on another task: add `depends_on: [T{id}]` and keep the real status
 
 ## Working a Task
 
 - **Open → Design**: Start researching and planning; add journal notes to the task file. **Always include a Test Plan section** when entering Design — define how the change will be verified (unit tests, integration dry-runs, regression checks) before writing any code.
 - **Design → In Progress**: Design is settled; begin implementation
 - **In Progress → Review**: Work is done and tested; PR is open or ready for verification
-- If blocked at any stage, note what's blocking it (e.g., "Blocked by T20260320-000063")
+- If it waits on another task at any stage, record it in `depends_on:` (e.g., `depends_on: [T20260320-000063]`)
 - Keep the task file current — update it as understanding evolves
 - **Refresh context on every switch.** When resuming a task after working on something else (park/resume, multi-task sessions), always re-verify `git branch --show-current` matches the task's branch and re-read the task file before making any change — jumping between branches for different tasks is a real source of stale-context mistakes.
 

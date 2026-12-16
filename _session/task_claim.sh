@@ -862,9 +862,6 @@ _tc_release_others() {
   # is PRESERVED, just shorn of its claim:
   #   - `Design`: a completed design pass is durable progress and the IPM
   #     eligibility marker (T20260730-256265).
-  #   - `Blocked by T<id>` (the compound blocked status): resetting it to Open
-  #     would re-inject a still-blocked task and destroy the blocker linkage
-  #     /task + the lint board-pass rely on.
   #   - `Review` (a live PR drives it), and the terminal Done/Closed/Parked.
   # Prints "released:<id>" per freed task (nothing if none).
   local except="${1:-}" mine dir f status b id except_file=""

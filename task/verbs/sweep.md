@@ -21,17 +21,16 @@ bash <skills-root>/task/scripts/todo-sweep.sh plan [--root DIR]
 bash <skills-root>/task/scripts/todo-sweep.sh apply --phase 1|2|3a [--root DIR] [--dry-run] [--supersede ID:COVERING]...
 ```
 
-`plan` orders dependencies from `depends_on:` (a legacy `Blocked by` status and an old `blocks:` line still read, the latter with a warning) and prints TSV findings (`ADD`, `REMOVE`, `UNBLOCK`, `DEPDROP`, `ORDER_VIOLATION`, `CLOSE_DONE`, `SUPERSEDE_CANDIDATE`), exit 3 when there are none. Each `apply` re-plans from the current files; exit 0 = changed, 3 = nothing to do (fine, continue), 4 = unexpected input (missing queue, duplicate id, a cycle, an existing journal target — nothing moved; report it, do not work around it), 2 = usage. Report each printed line. Re-run `plan` at the end: it must exit 3 apart from judgment items.
+`plan` orders dependencies from `depends_on:` and prints TSV findings (`ADD`, `REMOVE`, `DEPDROP`, `ORDER_VIOLATION`, `CLOSE_DONE`, `SUPERSEDE_CANDIDATE`), exit 3 when there are none. Each `apply` re-plans from the current files; exit 0 = changed, 3 = nothing to do (fine, continue), 4 = unexpected input (missing queue, duplicate id, a cycle, an existing journal target — nothing moved; report it, do not work around it), 2 = usage. Report each printed line. Re-run `plan` at the end: it must exit 3 apart from judgment items.
 
 ### Phase 1: Sync `queue.md` with `dev/TODO/`
 
 `apply --phase 1`: append every `dev/TODO/*.md` task missing from `queue.md` (title from the H1) and remove every queue line with no matching file (closed/parked by any means). Pure membership sync — it never reorders an existing line.
 
-### Phase 2: Fix stale blockers + enforce blocker ordering
+### Phase 2: Drop satisfied dependencies + enforce dependency ordering
 
 `apply --phase 2`, fully automatic:
 
-- Stale `Blocked by` (all blockers gone from `dev/TODO/`): status becomes `Design` if the task has a `## Design` section, else `Open`, notes kept; matching `## Dependencies` lines are struck with a journal link when one exists.
 - Satisfied `depends_on` (`DEPDROP`): an entry whose task left `dev/TODO/` is dropped (the key goes when none is left, the `## Dependencies` line is struck); one in `dev/PARKING/` stays. Status is never rewritten.
 - Broken order: a blocker queued behind its dependant moves immediately ahead of it (`/task top --before`, never to the absolute front); blockers of one task keep their relative order, giving a topological order.
 

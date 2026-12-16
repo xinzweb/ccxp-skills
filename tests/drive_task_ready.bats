@@ -85,11 +85,10 @@ snap() { printf '%s\n' "$output" | sed -n '3p'; }
   [[ "$(line 2)" == "reason: claimed by a live session"* ]]
 }
 
-@test "a typed Blocked by wait is NOT-READY, a plain word like BLOCKED is not" {
+@test "a Blocked by status is no longer read (lint rejects it), a plain word like BLOCKED is no gate" {
   mk "$ID" "Blocked by person:alice"
   run bash "$TR" "$ID" --root "$FIX"
-  [ "$status" -eq 1 ]
-  [[ "$(line 2)" == "reason: waits on a person or outside party"* ]]
+  [ "$status" -eq 0 ]
   mk "$ID" "Open, BLOCKED on a decision (prose only)"
   run bash "$TR" "$ID" --root "$FIX"
   [ "$status" -eq 0 ]
@@ -156,8 +155,8 @@ snap() { printf '%s\n' "$output" | sed -n '3p'; }
   [ "$status" -eq 1 ]
 }
 
-@test "a legacy Blocked by T<id> status is a dependency, not a gate" {
-  mk "$ID" "Blocked by $DEP"
+@test "an open task-id dependency is NOT-READY and names its first free leaf" {
+  mk "$ID" Open "depends_on: [$DEP]"
   mk "$DEP" Open
   run bash "$TR" "$ID" --root "$FIX"
   [ "$status" -eq 1 ]
@@ -200,13 +199,13 @@ snap() { printf '%s\n' "$output" | sed -n '3p'; }
   [[ "$(line 2)" == "reason: depends on $DEP, no free leaf" ]]
 }
 
-@test "check order: a peer claim wins over a typed wait, which wins over an external entry" {
-  mk "$ID" "Blocked by person:alice" 'claimed_by: cc1-deadbeef:0123456789abcdef\ndepends_on: [owner-decision]'
+@test "check order: a peer claim wins over an external entry" {
+  mk "$ID" Open 'claimed_by: cc1-deadbeef:0123456789abcdef\ndepends_on: [owner-decision]'
   run bash "$TR" "$ID" --root "$FIX"
   [[ "$(line 2)" == "reason: claimed by a live session"* ]]
-  mk "$ID" "Blocked by person:alice" 'depends_on: [owner-decision]'
+  mk "$ID" Open 'depends_on: [owner-decision]'
   run bash "$TR" "$ID" --root "$FIX"
-  [[ "$(line 2)" == "reason: waits on a person"* ]]
+  [[ "$(line 2)" == "reason: waits on owner-decision"* ]]
 }
 
 @test "READY names work already in flight on a branch, claim and release branches do not count" {

@@ -88,29 +88,29 @@ EOF
 
 # --- bidirectional-blocking check (pure) ------------------------------------
 
-@test "mt-blocking-check passes when the task has no blocks: and nothing is Blocked by it" {
+@test "mt-blocking-check passes when nothing depends on the task" {
   src="$BATS_TEST_TMPDIR/src"; mkdir -p "$src/dev/TODO"
   f="$src/dev/TODO/T20260101-000001-demo.md"; _mk_task_file "$f"
   run mt-blocking-check "$src/dev/TODO" T20260101-000001 "$f"
   [ "$status" -eq 0 ]
 }
 
-@test "mt-blocking-check fails when the migrated task itself has a non-empty blocks:" {
+@test "mt-blocking-check no longer reads a legacy blocks: line of the migrated task" {
   src="$BATS_TEST_TMPDIR/src"; mkdir -p "$src/dev/TODO"
   f="$src/dev/TODO/T20260101-000001-demo.md"
   _mk_task_file "$f" "blocks: [T20260101-000002]"
   run mt-blocking-check "$src/dev/TODO" T20260101-000001 "$f"
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"blocks:"* ]]
+  [ "$status" -eq 0 ]
 }
 
-@test "mt-blocking-check fails when another source task is Blocked by it" {
+@test "mt-blocking-check fails when another source task depends on it" {
   src="$BATS_TEST_TMPDIR/src"; mkdir -p "$src/dev/TODO"
   f="$src/dev/TODO/T20260101-000001-demo.md"; _mk_task_file "$f"
   cat > "$src/dev/TODO/T20260101-000002-other.md" <<'EOF'
 ---
 estimation: 1h
-status: Blocked by T20260101-000001 — waiting on the demo task
+status: Open
+depends_on: [T20260101-000001]
 ---
 
 # T20260101-000002: Other task
@@ -120,17 +120,16 @@ EOF
   [[ "$output" == *"T20260101-000002"* ]]
 }
 
-@test "mt-blocking-check fails when the migrated task is the SECOND id in a multi-blocker status" {
-  # lifecycle.md documents "Blocked by T{id} (list all blockers)", and
-  # lint_tasks.py's check_blocked_by uses findall — a status line can legally
-  # name more than one blocker (e.g. "Blocked by T1, T2"). The migrated task
-  # must be caught regardless of its position in that list.
+@test "mt-blocking-check fails when the migrated task is the SECOND id of a depends_on list" {
+  # depends_on can name several tasks; the migrated task must be caught
+  # regardless of its position in that list.
   src="$BATS_TEST_TMPDIR/src"; mkdir -p "$src/dev/TODO"
   f="$src/dev/TODO/T20260101-000001-demo.md"; _mk_task_file "$f"
   cat > "$src/dev/TODO/T20260101-000002-other.md" <<'EOF'
 ---
 estimation: 1h
-status: Blocked by T20260101-000003, T20260101-000001
+status: Open
+depends_on: [T20260101-000003, T20260101-000001]
 ---
 
 # T20260101-000002: Other task
@@ -142,7 +141,7 @@ EOF
 @test "mt-blocking-check's self-skip works even when task_file is spelled relative and todo_dir absolute" {
   # Regression: migrate-task() calls this with an absolute todo_dir but a
   # relative source_file (both point at the same file, spelled differently).
-  # Give the file itself a (corrupt/contrived) self-referential status so the
+  # Give the file itself a (corrupt/contrived) self-referential depends_on so the
   # scan loop would find a false positive on its OWN line unless the
   # self-skip comparison correctly recognizes "this is the file being
   # migrated" regardless of how the path was spelled.
@@ -151,7 +150,8 @@ EOF
   cat > "$f" <<'EOF'
 ---
 estimation: 1h
-status: Blocked by T20260101-000001
+status: Open
+depends_on: [T20260101-000001]
 ---
 
 # T20260101-000001: Self-referential fixture
@@ -176,30 +176,31 @@ EOF
   [ -z "$(mt-target-blocked-by "$dst/dev/TODO" T20260101-000001)" ]
 }
 
-@test "mt-target-blocked-by returns the id of the target task blocked by it" {
+@test "mt-target-blocked-by returns the id of the target task that depends on it" {
   dst="$BATS_TEST_TMPDIR/dst"; mkdir -p "$dst/dev/TODO"
-  cat > "$dst/dev/TODO/T2-other.md" <<'EOF'
+  cat > "$dst/dev/TODO/T20260101-000002-other.md" <<'EOF'
 ---
 estimation: 1h
-status: Blocked by T20260101-000001 — waiting on the migrated task
+status: Open
+depends_on: [T20260101-000001]
 ---
 
-# T2: Other
+# T20260101-000002: Other
 EOF
-  [ "$(mt-target-blocked-by "$dst/dev/TODO" T20260101-000001)" = "T2" ]
+  [ "$(mt-target-blocked-by "$dst/dev/TODO" T20260101-000001)" = "T20260101-000002" ]
 }
 
-@test "mt-target-blocked-by finds it as the second id in a multi-blocker status" {
+@test "mt-target-blocked-by ignores a legacy Blocked by status" {
   dst="$BATS_TEST_TMPDIR/dst"; mkdir -p "$dst/dev/TODO"
-  cat > "$dst/dev/TODO/T2-other.md" <<'EOF'
+  cat > "$dst/dev/TODO/T20260101-000002-other.md" <<'EOF'
 ---
 estimation: 1h
 status: Blocked by T20260101-000099, T20260101-000001
 ---
 
-# T2: Other
+# T20260101-000002: Other
 EOF
-  [ "$(mt-target-blocked-by "$dst/dev/TODO" T20260101-000001)" = "T2" ]
+  [ -z "$(mt-target-blocked-by "$dst/dev/TODO" T20260101-000001)" ]
 }
 
 # --- queue.md append-or-insert-before (pure) --------------------------------
@@ -300,21 +301,22 @@ _git_init_repo() {
   git -C "$src" add -A && git -C "$src" commit -qm base
 
   mkdir -p "$dst/dev/TODO"
-  cat > "$dst/dev/TODO/T2-other.md" <<'EOF'
+  cat > "$dst/dev/TODO/T20260101-000002-other.md" <<'EOF'
 ---
 estimation: 1h
-status: Blocked by T20260101-000001 — waiting on the migrated task
+status: Open
+depends_on: [T20260101-000001]
 ---
 
-# T2: Other
+# T20260101-000002: Other
 EOF
-  printf '# TODO Queue\n\n- [T2](T2-other.md): Other\n' > "$dst/dev/TODO/queue.md"
+  printf '# TODO Queue\n\n- [T20260101-000002](T20260101-000002-other.md): Other\n' > "$dst/dev/TODO/queue.md"
   git -C "$dst" add -A && git -C "$dst" commit -qm base
 
   cd "$src"
   run migrate-task T20260101-000001 "$dst" --dry-run
   [ "$status" -eq 0 ]
-  [[ "$output" == *"immediately before T2"* ]]
+  [[ "$output" == *"immediately before T20260101-000002"* ]]
 }
 
 @test "--dry-run hard-fails when the task's claimed_by is non-empty" {
