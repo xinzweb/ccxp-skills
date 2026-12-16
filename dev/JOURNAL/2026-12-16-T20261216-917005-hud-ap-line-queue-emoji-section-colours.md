@@ -1,11 +1,11 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: owner conversation 2026-12-16 (job 1254; "507 go")
 description: HUD AUTOPILOT trend on the stats row, emoji QUEUE row, section colours instead of the two divider rows
-claimed_by: cc1-9f320372:2da5c53f573113c8
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-14
 ---
 
@@ -37,3 +37,21 @@ scheduled: 2026-12-14
   - Update `hud/README.md` and `hud/HELP.md` (examples, glyph legend, layout table); update the superset test if it pins the dividers.
   - Release notes line goes in the PR; no release under this task.
 - Done: the three changes merged via `/address-pr`, tests green in `hud/pure.test.ts`.
+
+## Closed (2026-12-16)
+
+- Shipped in the PR that carries this file (hud/model.ts, hud/fill.ts, hud/render.tsx, hud/README.md, hud/HELP.md, hud/pure.test.ts, hud/hooks.test.tsx).
+- Met:
+  - AUTOPILOT progress `✅ 8/24h ▲ 🔁26 AVG = 5.2/day | AP 32 ▂▃▅▆▇▅* /wk` (49 columns): the trend stays on the stats row from 61 terminal columns (test "AP progress (details)").
+  - QUEUE `📋 44 @main = 🟢30 🔗6 📚3 🔒2 🙋1 | 172 ▇▇▆▆▅▅* -9`, band `📋44 🟢30 🔗6 📚3`, then `📋30/44` (tests "QUEUE: ...").
+  - Section colours replace the two dividers; NO_COLOR draws them again (tests "details colours" and the two hooks tests).
+- Found on the way: `🟢` (U+1F7E2) was counted one column wide by `hud/fill.ts`; the range U+1F7E0 to U+1F7EB is now wide (test "glyphs").
+- Not done here: no release (a separate release job follows); release-notes line is in the PR.
+- Quality probe: shellcheck clean; the other scanners were not installed (skipped).
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): yes, code-class; new tests in hud/pure.test.ts and hud/hooks.test.tsx
+- Verification (`ccxp-skills:verification-before-completion`): yes, Phase 3.6 and /address-pr
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, one test-helper detour (a local `detailRows` wrapper dropped the new argument)
+- Receiving code review (`superpowers:receiving-code-review`): see /address-pr
