@@ -68,9 +68,9 @@ One process for everything a release changes that an owner must notice: a name t
 
 ## 7. Release gate
 
-- Run before the bump PR and again before tagging:
+- Run before the bump PR and again before tagging (a repo can script it; the ccxp-skills instance is `release-checklist.sh <version>`, section 10, which prints the findings and the notes skeleton and exits 1 while any is open):
   - every row due at the version being cut is removed in this release or re-dated with the reason written in the row;
-  - every deprecation the batch adds has a row, and no row still says `since: next` at the version being cut;
+  - no row still says `since: next` at the version being cut, and every deprecation the batch adds has a row (the one check read by hand);
   - every unit added since the last tag is in the notes and its number fits (section 4).
 - The notes are the GitHub Release for the tag, with four blocks: Deprecated, Removed, Migrations due, Owner steps after updating (install units among them).
 
@@ -79,7 +79,7 @@ One process for everything a release changes that an owner must notice: a name t
 | Check | Where | Catches |
 |---|---|---|
 | Registry lint | CI | row without a removal task in `dev/TODO/` or `dev/PARKING/`; alias skill missing from the registry (and a row naming a skill that no longer exists); `since` neither `next` nor at or below the plugin version; malformed `remove in`; a row already due by the plugin version that is too early |
-| Release checklist | release step | rows due at the version being cut; `next` left in `since`; units added since the last tag |
+| Release checklist (`release-checklist.sh`) | release step | rows due at the version being cut; `next` left in `since`; units added since the last tag with a wrong number |
 | Weekly review | `/retro`, `/ipm` | a row whose release is already cut but the name still exists; rows waiting for the next MAJOR |
 | Alias lint | CI | new uses of a deprecated name |
 
@@ -94,7 +94,8 @@ One process for everything a release changes that an owner must notice: a name t
 - Registry: `dev/DEPRECATIONS.md`; registry lint: `repo-conventions/scripts/lint_deprecations.py` (CI job `deprecations-registry`, tests `test_lint_deprecations.py`); name notices: `_task/deprecated.sh`; alias lint: `repo-conventions/scripts/lint_task_aliases.py` with data file `task_aliases_exempt.json`.
 - Migrations and install steps: the `/migrate` skill, units in `migrate/migrations/`, nudge `migrate.sh nudge` (registered in `hooks/hooks.json`).
 - Release steps: `dev/guidelines.md`, "On-Demand Publish Process"; the notes are a GitHub Release for tag `ccxp-skills--v<version>`.
+- Release checklist: `migrate/scripts/release-checklist.sh <version>` (tests `tests/release_checklist.bats`), read-only. It reads `dev/DEPRECATIONS.md`, `git tag` and `git diff <last tag> -- migrate/migrations` and prints Due, Too early, Leftover `next`, Units added (each number checked) and the notes skeleton; exit 1 while any of those, or a malformed registry, is open. A unit whose name holds `install` is also listed under the owner steps.
 - Awareness: the HUD version cell (`hud/README.md`, "Version cell") shows a newer release and `N unreleased`.
 - Not the same thing: `/migrate` runs data and install steps after an update; `/task migrate` moves a task file to another repo.
-- Tooling still to come is tracked as sub-tasks of T20261215-206625 (release checklist, weekly review line, declinable install unit); until they land, the gate in section 7 is read by hand.
+- Tooling still to come is tracked as sub-tasks of T20261215-206625 (weekly review line, declinable install unit); until they land, those checks are read by hand.
 - Open owner decisions (T20261215-206625): rename of `/task migrate`, window length, removal timing. Until answered, the rules above are the recommendation.
