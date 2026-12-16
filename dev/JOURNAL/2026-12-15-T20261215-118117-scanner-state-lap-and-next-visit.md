@@ -1,14 +1,14 @@
 ---
-status: In Progress
+status: Done
 estimation: 2
 depends_on: [T20261215-142642]
 source: split of T20261215-188784 at its design (2026-12-15)
 related: T20261215-188784
 type: feature
-description: autopilot-state.sh gains the scanner: visit_log and lap state, next-visit (tiers, cursor, foreign skip, no --skip-gated), visit, lap-end; old state files still read
-claimed_by: cc1-9f320372:f4af0b02fba1849b
-claimed_role: interactive
-claimed_session: 6dc8b215
+description: autopilot-state.sh gained the scanner: visit_log and lap state, next-visit (tiers, cursor, foreign skip, no --skip-gated), visit, lap-end; old state files still read
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-14
 ---
 
@@ -46,8 +46,8 @@ scheduled: 2026-12-14
 
 ## Test plan
 
-- [ ] `tests/autopilot_state.bats:2012` (fixture state and repo via `mktemp -d`, `AUTOPILOT_STATE_FILE` set): cursor wrap and lap detection, a busy slot keeps the lap open, `lap-end` idle/continue with `lap.progress` seeded directly in the fixture (the `record progress` path is S3b), foreign repo skipped, gated task still visited, old-state compat, `visit_log` survives writes and an `off`/`start`.
-- [ ] Run bats one suite at a time with `</dev/null`, a timeout and `env -u CCXP_LEDGER_FILE -u CCXP_SESSION -u CCXP_HUD_CACHE_DIR CLAUDE_CONFIG_DIR=$(mktemp -d)`; fixtures from `mktemp -d`, `cd` into it and check `pwd`; never touch the owner profile state.
+- [x] `tests/autopilot_state.bats:2012` (fixture state and repo via `mktemp -d`, `AUTOPILOT_STATE_FILE` set): cursor wrap and lap detection, a busy slot keeps the lap open, `lap-end` idle/continue with `lap.progress` seeded directly in the fixture (the `record progress` path is S3b), foreign repo skipped, gated task still visited, old-state compat, `visit_log` survives writes and an `off`/`start`.
+- [x] Run bats one suite at a time with `</dev/null`, a timeout and `env -u CCXP_LEDGER_FILE -u CCXP_SESSION -u CCXP_HUD_CACHE_DIR CLAUDE_CONFIG_DIR=$(mktemp -d)`; fixtures from `mktemp -d`, `cd` into it and check `pwd`; never touch the owner profile state.
 
 ## Alternatives considered and rejected
 
@@ -76,7 +76,22 @@ scheduled: 2026-12-14
 
 ## Done criteria
 
-- [ ] The scanner walk works: `tests/autopilot_state.bats:2020-2128` (`next-visit`, `visit`, `lap-end` tests, "next-visit: tiers" to "visit: a bad id").
-- [ ] Foreign repo skipped by rule: `tests/autopilot_state.bats:2137` ("a task whose target-repo names another repo is skipped by rule").
-- [ ] Old state files still read: `tests/autopilot_state.bats:2216` ("an old file with holds, cursors and the retired visits still reads") and `:2297` (existing commands untouched).
-- [ ] `claude plugin validate .` shows zero warnings: command output at close (`Validation passed`, no warning lines).
+- [x] The scanner walk works: `tests/autopilot_state.bats:2020-2128` (`next-visit`, `visit`, `lap-end` tests, "next-visit: tiers" to "visit: a bad id").
+- [x] Foreign repo skipped by rule: `tests/autopilot_state.bats:2137` ("a task whose target-repo names another repo is skipped by rule").
+- [x] Old state files still read: `tests/autopilot_state.bats:2216` ("an old file with holds, cursors and the retired visits still reads") and `:2297` (existing commands untouched).
+- [x] `claude plugin validate .` shows zero warnings: command output at close (`Validation passed`, no warning lines).
+
+## Closed (2026-12-15)
+
+- Shipped in **PR #564** (claim PR #563): `visit_log` and `lap` state, `next-visit`, `visit` and `lap-end` in `autopilot/scripts/autopilot-state.sh`, 21 new tests in `tests/autopilot_state.bats` (202 in the suite, all green in CI), header usage text.
+- Met: every done criterion above; `claude plugin validate .` printed `Validation passed` with no warning lines; design-score 76; two independent reviews, the first one's findings fixed before merge (lap-end lock, unreadable queue, prune guards).
+- Quality regression (shellcheck_warning,shellcheck_info,file_loc): the two shellcheck warnings (SC2088, SC2054) already exist in the unchanged `_ap_hub_dir` and `ap-top` code, the probe just has no earlier baseline for this file; the info notes are the same `SC2016` jq-in-single-quotes style the file already uses; `file_loc` grows because 21 tests and three commands live in two existing files.
+- Not in this task (by design): `probe-decision`, `record probed`, the cap and `probe_recheck_hours` (S3b `T20261215-298278`), the skill wiring and hold removal (S4 `T20261215-333055`), the HUD (S5). The new commands are additive and unused until S4.
+- Follow-up: none filed; `task-ready.sh` friction note (claim and release branches left out of the digest) is documented in the `visit` usage text.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): yes, Phase 3.0, code-class (tests written first, red confirmed)
+- Verification (`ccxp-skills:verification-before-completion`): yes, via the pre-merge gate and fresh test runs (Phase 3.6 + 7.0 + /address-pr gate)
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): no, findings of the first review were fixed directly; the second review's low notes were answered in its PR comment
