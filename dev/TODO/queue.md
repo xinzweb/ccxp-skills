@@ -6,6 +6,7 @@ Reordered by `/stage` (append to the end if missing) and `/top` (move to the
 front). It's a plain list — hand-editing the order is a fully valid way to
 reprioritize.
 
+- [T20261215-163390](T20261215-163390-drive-skill-drop-hold-wording.md): drive/SKILL.md: replace the two stale hold sentences with the scanner wording
 - [T20261215-215382](T20261215-215382-release-checklist-script.md): release-checklist.sh: due deprecations, units since the last tag, release notes block
 - [T20261215-201828](T20261215-201828-ccxp-gh-install-unit.md): Retrofit a declinable install unit for ccxp-gh (7.17.0)
 - [T20261215-425450](T20261215-425450-retro-ipm-deprecation-line.md): /retro and /ipm: overdue and waiting deprecation rows
@@ -42,6 +43,5 @@ reprioritize.
 - [T20261215-410663](T20261215-410663-bus-request-lifecycle-design.md): Bus request lifecycle (design only)
 - [T20261215-384299](T20261215-384299-hud-stats-finished-tasks-24h-and-28day-average.md): HUD stats - finished tasks in the last 24 h and a rolling 28-day average, from the journal
 - [T20261215-142642](T20261215-142642-task-ready-script.md): Shared read-only readiness script task-ready.sh and its verdict contract
-- [T20261215-333055](T20261215-333055-autopilot-scanner-skill-wiring-drop-holds.md): Autopilot skill wiring: switch the loop to the scanner and remove the hold surface
 - [T20261215-267511](T20261215-267511-hud-claimed-and-working-drop-apholds.md): HUD: show claimed and working separately, drop apholds and "held by autopilot"
 - [T20261215-188784](T20261215-188784-autopilot-scanner-drop-holds-probe-each-lap.md): Autopilot as a scanner: drop holds, revisit every task once per lap with a read-only probe
