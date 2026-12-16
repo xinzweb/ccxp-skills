@@ -314,6 +314,7 @@ strip_ansi() { sed $'s/\033\\[[0-9;]*m//g'; }
 @test "read and status colour the names only when asked for a terminal: BUS_COLOR=always colours, a pipe and NO_COLOR do not" {
   as home send --to work "question" >/dev/null
   as work send --to home "answer" >/dev/null
+  unset BUS_COLOR NO_COLOR
   # a pipe (what an agent sees): plain text, no escape byte
   run as work read; [[ "$output" != *"$ESC"* ]]
   plain="$output"
