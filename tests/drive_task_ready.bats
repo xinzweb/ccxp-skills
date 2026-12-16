@@ -283,6 +283,20 @@ snap() { printf '%s\n' "$output" | sed -n '3p'; }
   [ ! -e "$cache" ]
 }
 
+@test "claimed_by: none reads as unclaimed" {
+  mk "$ID" Open 'claimed_by: none'
+  run bash "$TR" "$ID" --root "$FIX"
+  [ "$status" -eq 0 ]
+  [ "$(line 2)" = "reason: free" ]
+}
+
+@test "sourced, a NOT-READY call returns 1 and leaves the caller's cwd and shell options alone" {
+  mk "$ID" Open 'depends_on: [owner-decision]'
+  run bash -c 'cd "$1" && source "$2" && before="$(pwd)$-" && task-ready "$3" --root "$4" >/dev/null; rc=$?; echo "rc=$rc"; [ "$before" = "$(pwd)$-" ] && echo same' _ "$BATS_TEST_TMPDIR" "$TR" "$ID" "$FIX"
+  [[ "$output" == *"rc=1"* ]]
+  [[ "$output" == *same* ]]
+}
+
 @test "--root defaults to the current repo" {
   mk "$ID" Open
   run bash "$TR" "$ID"
