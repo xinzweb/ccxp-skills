@@ -33,7 +33,7 @@ ALLOWED = REQUIRED | {
     "scheduled", "claimed_by", "claimed_role", "claimed_session", "claimed_takeover_from", "iteration",
 }
 STATUS_TOKENS = {"open", "design", "in progress", "review",
-                 "parked", "done", "closed"}
+                 "blocked", "parked", "done", "closed"}
 FILENAME_RE = re.compile(r"^T\d{8}-\d{6}-.+\.md$")
 # Known non-task index files that legitimately live under dev/TODO/ — not
 # subject to the task filename/frontmatter schema at all.
@@ -121,8 +121,9 @@ def check_status(ctx):
     if "status" not in ctx.keys:
         return []
     head = status_head(ctx.keys["status"])
-    if head == "blocked":
-        return [f"status '{ctx.keys['status']}': the `Blocked` / `Blocked by` status was removed in 8.0.0: keep the "
+    if re.match(r"^\s*blocked\s+by\b", str(ctx.keys["status"]), re.I):
+        # only the `Blocked by ...` form is gone; a plain `Blocked — <prose>` stays a known status
+        return [f"status '{ctx.keys['status']}': the `Blocked by` status was removed in 8.0.0: keep the "
                 f"real status and record the wait in depends_on: (T<id>, person:<alias> or ext:<text>)"]
     if head not in STATUS_TOKENS:
         return [f"status '{ctx.keys['status']}': leading token "

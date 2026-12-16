@@ -40,7 +40,7 @@ setup() {
     cp "$FIXTURES/task-in-progress.md"  dev/TODO/T20260101-000003-in-progress.md
     cp "$FIXTURES/task-review.md"       dev/TODO/T20260101-000004-review.md
     cp "$FIXTURES/task-done.md"         dev/JOURNAL/T20260101-000005-done.md
-    cp "$FIXTURES/task-parked-second.md" dev/TODO/T20260101-000006-parked2.md
+    cp "$FIXTURES/task-blocked.md"      dev/TODO/T20260101-000006-blocked.md
     cp "$FIXTURES/task-parked.md"       dev/PARKING/T20260101-000007-parked.md
     cp "$FIXTURES/EPICS.md"             dev/EPICS.md
     git add dev
@@ -190,13 +190,13 @@ _split_resolve() {
 # bucket + rank
 # ============================================================================
 
-@test "_epic_status_bucket: the 6 lifecycle statuses map to distinct buckets; a removed Blocked by status is unknown" {
+@test "_epic_status_bucket: all 7 lifecycle statuses map to distinct buckets" {
   run env bash -c "source '$SCRIPT'
-    for s in Open Design 'In Progress' Review Parked Done 'Blocked by T20260101-000099'; do
+    for s in Open Design 'In Progress' Review 'Blocked — waiting on the vendor' Parked Done; do
       _epic_status_bucket \"\$s\"; echo
     done"
   [ "$status" -eq 0 ]
-  expected=$'Open\nDesign\nIn Progress\nReview\nParked\nDone\nunknown'
+  expected=$'Open\nDesign\nIn Progress\nReview\nBlocked\nParked\nDone'
   [ "$output" = "$expected" ]
 }
 
@@ -216,11 +216,11 @@ _split_resolve() {
 # epic_render — text
 # ============================================================================
 
-@test "epic_render text: full 7-way bucket line (2 Parked) + unresolved line for E1" {
+@test "epic_render text: full 7-way bucket line + unresolved line for E1" {
   run bash -c "source '$SCRIPT'; epic_render"
   [ "$status" -eq 0 ]
   [[ "$output" == "### E1 — Ship the pgrx bump"* ]]
-  [[ "$output" == *"8 tasks: 1 Done"*"1 Review"*"1 In Progress"*"1 Design"*"2 Parked"*"1 Open"* ]]
+  [[ "$output" == *"8 tasks: 1 Done"*"1 Review"*"1 In Progress"*"1 Design"*"2 Blocked/Parked"*"1 Open"* ]]
   [[ "$output" == *"⚠ T20260101-999999 unresolved"* ]]
 }
 
@@ -273,7 +273,7 @@ _split_resolve() {
   line2="$(printf '%s\n' "$output" | sed -n 2p)"
   line3="$(printf '%s\n' "$output" | sed -n 3p)"
   [[ "$line1" == *"E1 — Ship the pgrx bump"* ]]
-  [[ "$line1" == *"1D/1R/1I/1Dsg/2P/1O"* ]]
+  [[ "$line1" == *"1D/1R/1I/1Dsg/2B·P/1O"* ]]
   [[ "$line2" == *"E2 — Cross-repo compliance audit"* ]]
   [[ "$line2" == *"⚠ stale"* ]]
   [[ "$line3" == *"E3 — Keep vendor egress under budget"* ]]
@@ -291,7 +291,7 @@ _split_resolve() {
   run bash -c "source '$SCRIPT'; epic_render --slack"
   [ "$status" -eq 0 ]
   [[ "$output" == *'Ship \cool feature'* ]]
-  [[ "$output" == *"0D/0R/0I/0Dsg/0P/1O"* ]]
+  [[ "$output" == *"0D/0R/0I/0Dsg/0B·P/1O"* ]]
 }
 
 @test "epic_render --slack: zero epics -> emits nothing, exit 0" {
