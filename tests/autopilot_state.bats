@@ -2049,6 +2049,7 @@ _sc_visit() { local i; for i in "$@"; do _ap visit "$i" stalled "r" snap1 >/dev/
   local pl="$REPO_ROOT/autopilot/parallel.md"
   run grep -n -F -- '"$SNAP"' "$pl"; [ "$status" -eq 0 ]
   run grep -n -F -- 'never call `lap-end`' "$pl"; [ "$status" -eq 0 ]
+  run grep -n -F -- 'queue unreadable' "$pl"; [ "$status" -eq 0 ]        # an unreadable queue re-arms its own wake
   # the documented behaviour behind it: an empty snapshot argument is accepted only when it is passed (an unquoted one is dropped)
   _sc_repo; _tier_task T20260101-000001 3 a; _ap_on
   run _ap visit T20260101-000001 not-ready "no task file" ""; [ "$status" -eq 0 ]
