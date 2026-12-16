@@ -766,7 +766,7 @@ function units(text: string): Array<[string, number]> {
   return out
 }
 /** The text without its last `cols` columns (a wide character that straddles the cut goes whole; an emoji selector counts with its symbol, so `🅿️` is 2). */
-function cutTail(text: string, cols: number): string {
+export function cutTail(text: string, cols: number): string {
   const cs = units(text)
   let left = cols
   while (left > 0 && cs.length > 0) left -= cs.pop()![1]

@@ -193,7 +193,7 @@ Every write also renders `ccxp-ledger.md` next to the JSON (same name, `.md`): r
   - `inputs`/`actions` merge into `next` with their legacy refs (`i3`, `a2`) kept; `next done i3` closes one.
   - Running items and `next` items get `context: ""`.
 - Schema 4 adds `threads`, `aliases` and the running rows' `thread`; a v3 file gets empty tables, so nothing changes until a thread exists. A script that only knows schema 3 refuses to write a v4 file (it would drop the thread tables), so restore the `.bak` to roll back after a thread was created.
-- Reads (`show`, the HUD) understand every older shape without writing. The HUD shows `parked N` (array length) only, no contexts.
+- Reads (`show`, the HUD) understand every older shape without writing. The HUD shows `🅿️ N` (array length) only, no contexts.
 
 ## Misc
 
