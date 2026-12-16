@@ -1,11 +1,14 @@
 ---
-status: Open
+status: In Progress
 scheduled: 2026-12-14
 estimation: 1
 source: found while merging PR 534 (T20261215-206625): hud-ts was red on main itself
 related: T20261215-384299
 type: bug
 description: the HUD usage-cell test fails whenever the 5-hour reset falls after midnight, because the reset clock gains a date prefix and the strip no longer fits
+claimed_by: cc1-9f320372:f4af0b02fba1849b
+claimed_role: interactive
+claimed_session: 6dc8b215
 ---
 
 # T20261215-376146: HUD usage-cell test fails every day from 22:48 to 24:00 in the runner's time zone
