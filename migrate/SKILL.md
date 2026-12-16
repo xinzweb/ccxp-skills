@@ -1,6 +1,6 @@
 ---
 name: migrate
-description: "Use when the user explicitly asks to run the one-time data migrations a ccxp-skills plugin update needs (after updating the plugin), or SessionStart said legacy data was found: run /migrate. Not for moving a task file between repos (that is /task migrate)"
+description: "Use when the user explicitly asks to run the one-time data migrations a ccxp-skills plugin update needs (after updating the plugin), or SessionStart said upgrade steps are due: run /migrate. Not for moving a task file between repos (that is /task migrate)"
 argument-hint: "[status | --rollback <id>]"
 ---
 
@@ -11,14 +11,14 @@ Run the one-time data steps a plugin release needs, after the owner updated the 
 ## Argument
 
 - *(none)*: do the Workflow below.
-- `status`: `bash <skills-root>/migrate/scripts/migrate.sh status` and show it (every migration, due or ok, last run).
+- `status`: `bash <skills-root>/migrate/scripts/migrate.sh status` and show it (every migration, due or ok, last run, then the four-line owner checklist for after a plugin update).
 - `--rollback <id>`: ask the owner to confirm, then `bash <skills-root>/migrate/scripts/migrate.sh rollback <id>` followed by `verify <id>` (expected to fail now) and report. Rolling back never deletes; the unit keeps what it set aside.
 
 ## Workflow
 
 ### 1. List what is due
 
-`bash <skills-root>/migrate/scripts/migrate.sh detect` prints `<id><TAB><title>` per due migration (empty = nothing to do: say so and stop). Due means legacy data is present, read from the data itself, so a skipped release, a manual edit or a rollback all work.
+`bash <skills-root>/migrate/scripts/migrate.sh detect` prints `<id><TAB><title>` per due migration (empty = nothing to do: say so and stop). Due means the unit's data or install step is pending, read from the data itself, so a skipped release, a manual edit or a rollback all work.
 
 ### 2. Dry run each
 
@@ -57,7 +57,7 @@ A unit is an executable `<version>-<slug>.sh` run as `bash <unit> <cmd>`; `<id>`
 
 ## Important Notes
 
-- The SessionStart nudge (`migrate.sh nudge`, registered in `hooks/hooks.json`) is read-only and prints one line such as `legacy data found (session isolation): run /migrate`. Nothing ever applies without this skill and an owner confirmation.
+- The SessionStart nudge (`migrate.sh nudge`, registered in `hooks/hooks.json`) is read-only and prints one line such as `1 upgrade step due (session isolation): run /migrate` (`N upgrade steps due (...)` for several; data and install steps alike). Nothing ever applies without this skill and an owner confirmation.
 - The run log holds the unit id, command and exit code only: no row data, no secrets.
 - A release that needs a one-time data step must ship a unit here and list it in the release notes (`dev/guidelines.md` Release & Versioning).
 - Tests: `tests/migrate.bats`.
