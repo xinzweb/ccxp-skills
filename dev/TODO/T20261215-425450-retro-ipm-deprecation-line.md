@@ -1,5 +1,5 @@
 ---
-status: Open
+status: In Progress
 scheduled: 2026-12-14
 estimation: 1
 depends_on: [T20261215-215382]
@@ -7,6 +7,9 @@ source: design T20261215-206625 (PR 533), sub-task of the generic upgrade, migra
 related: T20261215-206625
 type: chore
 description: the weekly review lists rows whose release is cut but the name still exists, and rows waiting for the next MAJOR
+claimed_by: cc1-9f320372:f4af0b02fba1849b
+claimed_role: interactive
+claimed_session: 6dc8b215
 ---
 
 # T20261215-425450: /retro and /ipm: overdue and waiting deprecation rows
