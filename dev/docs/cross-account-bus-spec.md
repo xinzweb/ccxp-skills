@@ -50,7 +50,7 @@ The bus ships inside the ccxp-skills plugin as one script plus one skill, the wa
 
 **Locks.** Use `_session/lock.sh` (noclobber lock file holding the pid, stale locks broken) rather than `flock`: macOS has no `flock` command, and the repo already standardized on lock.sh.
 
-**Terminal.** The hook's `systemMessage` prints a one-line notice per delivery, and a new HUD `bus` cell shows unread notes (`bus 2 · home`), polled like the other cells, so a note is visible even before the session wakes.
+**Terminal.** The hook's `systemMessage` prints a one-line notice per delivery, and a new HUD `bus` cell shows unread notes (`bus ✉2 home`), polled like the other cells, so a note is visible even before the session wakes.
 
 **Built-in option to rule out first.** Claude Code already has messaging between local sessions (SendMessage, ListAgents, the `crossSessionInbound` setting), and ccxp-agent uses it for `--bg` jobs. Checked Nov 22 by reading Claude Code 2.1.330 (not a live run with two signed-in accounts): the sockets sit in one folder per Unix user, but each session lists live sessions, and finds their auth keys, only in its own profile's sessions folder under CLAUDE_CONFIG_DIR. So ListAgents in the home profile won't show the work session, and SendMessage has nothing to address. A script could still reach the other session's socket by reading that profile's sessions folder, but that leans on an undocumented format that can change in any release, so the bus doesn't depend on it.
 

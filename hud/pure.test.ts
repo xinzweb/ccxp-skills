@@ -2529,6 +2529,8 @@ test('bus cell (set up): idle shows only the counts, unread shows the count and 
   expect(btext(clash)).toEqual(['bus work ⚠ name shared', 'bus work ⚠'])
   expect(clash[0][0].color).toBe('warning')
   expect(btext(busVariants({ ...BUSSET, clash: true, owner: 'none', unread: 2 }))[0]).toBe('bus work ⚠ name shared ✉2')
+  // several live sessions: the band still names the profile, never the session address
+  expect(btext(busVariants({ ...BUSSET, clash: true, owner: 'other', address: 'work/pointer', sessions: 2 }))).toEqual(['bus work ⚠ name shared', 'bus work ⚠'])
 })
 
 test('bus cell (set up): queued notes add ⏳N, yellow once late; the narrow form is the queue (or unread) alone', async () => {
