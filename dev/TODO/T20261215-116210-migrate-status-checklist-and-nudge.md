@@ -1,11 +1,14 @@
 ---
-status: Open
+status: In Progress
 scheduled: 2026-12-14
 estimation: 1
 source: design T20261215-206625 (PR 533), sub-task of the generic upgrade, migration and deprecation process
 related: T20261215-206625
 type: feature
 description: status ends with the after-update checklist; the SessionStart nudge wording covers install steps
+claimed_by: cc1-9f320372:f4af0b02fba1849b
+claimed_role: interactive
+claimed_session: 6dc8b215
 ---
 
 # T20261215-116210: /migrate status prints the owner checklist; nudge says upgrade steps due
