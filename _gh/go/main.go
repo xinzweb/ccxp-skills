@@ -24,6 +24,7 @@ import (
 	"path/filepath"
 )
 
+// version must equal _gh/go/VERSION, the stamp /migrate compares the installed binary with (tests/migrate_ccxp_gh.bats).
 const version = "2"
 
 func main() {
