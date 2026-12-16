@@ -2252,8 +2252,46 @@ _sc_visit() { local i; for i in "$@"; do _ap visit "$i" stalled "r" snap1 >/dev/
   # a root with no dev/TODO directory never wipes the log
   AUTOPILOT_REPO_ROOT="$BATS_TEST_TMPDIR/nowhere" _ap visit T20260101-000002 stalled "r3" s
   [ "$(_j '.visit_log | keys | join(",")')" = T20260101-000002 ]
-  _ap lap-end >/dev/null || true
-  [ "$(_j '.visit_log | length')" = 1 ]
+  # lap-end prunes too: seed an entry of a task that left, then close the lap
+  jq '.visit_log["T20260101-000099"] = {at: "2026-10-28T09:00:00Z", verdict: "stalled", reason: "gone", snapshot: "x"}' "$AUTOPILOT_STATE_FILE" > "$BATS_TEST_TMPDIR/o.json" && mv "$BATS_TEST_TMPDIR/o.json" "$AUTOPILOT_STATE_FILE"
+  [ "$(_j '.visit_log | length')" = 2 ]
+  run _ap lap-end; [ "$output" = idle ]
+  [ "$(_j '.visit_log | keys | join(",")')" = T20260101-000002 ]
+}
+
+@test "scanner state: an empty dev/TODO never wipes the visit_log, and a short id does not match a longer one's file" {
+  _sc_repo
+  _tier_task T20260101-000001 3 a
+  _ap_on
+  _ap visit T20260101-000001 stalled "r" s
+  mv "$AUTOPILOT_REPO_ROOT/dev/TODO/T20260101-000001-a.md" "$BATS_TEST_TMPDIR/a.md"     # the dir exists, no task file in it
+  _ap visit T20260101-000001 not-ready "r2" s2
+  [ "$(_j '.visit_log["T20260101-000001"].reason')" = r2 ]
+  mv "$BATS_TEST_TMPDIR/a.md" "$AUTOPILOT_REPO_ROOT/dev/TODO/T20260101-000001-a.md"
+  _ap visit T20260101 stalled "short id" s3            # names no file: pruned at once, the real one stays
+  [ "$(_j '.visit_log | keys | join(",")')" = T20260101-000001 ]
+}
+
+@test "next-visit: a missing queue is an error (3), an unknown flag a usage error (2); lap-end then leaves the lap open and writes nothing" {
+  _sc_repo
+  _tier_task T20260101-000001 3 a
+  _ap_on
+  _ap visit T20260101-000001 stalled "r" s
+  cp "$AUTOPILOT_STATE_FILE" "$BATS_TEST_TMPDIR/before.json"
+  mv "$AUTOPILOT_REPO_ROOT/dev/TODO/queue.md" "$BATS_TEST_TMPDIR/queue.md"
+  run _sc_nv; [ "$status" -eq 3 ]; [ -z "${output%%next-visit:*}" ]
+  run _ap lap-end; [ "$status" -eq 1 ]
+  cmp "$BATS_TEST_TMPDIR/before.json" "$AUTOPILOT_STATE_FILE"
+  mv "$BATS_TEST_TMPDIR/queue.md" "$AUTOPILOT_REPO_ROOT/dev/TODO/queue.md"
+  run _ap next-visit "$AUTOPILOT_REPO_ROOT" --nth 2; [ "$status" -eq 2 ]
+  run _ap lap-end; [ "$status" -eq 0 ]; [ "$output" = idle ]
+}
+
+@test "visit: an empty snapshot is stored as an empty string" {
+  _sc_repo; _tier_task T20260101-000001 3 a
+  _ap_on
+  _ap visit T20260101-000001 stalled "r" ""
+  [ "$(_j '.visit_log["T20260101-000001"].snapshot')" = "" ]
 }
 
 @test "scanner state: the existing commands are untouched by it (record, cap, top, pickable keep their output)" {
