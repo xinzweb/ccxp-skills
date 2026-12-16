@@ -755,9 +755,19 @@ const textWidth = (text: string) => {
   }
   return n
 }
+/** Characters of the text with their columns, an emoji selector kept with its symbol (so a cut or a break never separates `🅿` from its U+FE0F). */
+function units(text: string): Array<[string, number]> {
+  const out: Array<[string, number]> = []
+  for (const [ch, w] of cellWidths(text)) {
+    const last = out[out.length - 1]
+    if (ch === '\uFE0F' && last) out[out.length - 1] = [last[0] + ch, last[1] + w]
+    else out.push([ch, w])
+  }
+  return out
+}
 /** The text without its last `cols` columns (a wide character that straddles the cut goes whole; an emoji selector counts with its symbol, so `🅿️` is 2). */
 function cutTail(text: string, cols: number): string {
-  const cs = cellWidths(text)
+  const cs = units(text)
   let left = cols
   while (left > 0 && cs.length > 0) left -= cs.pop()![1]
   return cs.map(([ch]) => ch).join('')
@@ -1614,7 +1624,7 @@ function wrapSegs(segs: Seg[], avail: number): Seg[][] {
       let line: Piece[] = []
       let n = 0
       for (const pc of w.pieces) {
-        for (const [ch, cw] of cellWidths(pc.text)) {
+        for (const [ch, cw] of units(pc.text)) {
           if (n + cw > left) {
             push(line)
             lines.push([])
