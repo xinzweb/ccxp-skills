@@ -27,7 +27,6 @@ reprioritize.
 - [T20261210-423026](T20261210-423026-meeting-agendas-short-topic-level.md): Meeting agenda rule (d107), decide where it lives
 - [T20261211-147747](T20261211-147747-support-p2-owner-decisions-q1-q2-q4-q5-q6-q11.md): owner decisions for support P2 reporter (Q1, Q2, Q4, Q5, Q6, Q11)
 - [T20261211-419771](T20261211-419771-cross-machine-memory-sharing-owner-decision.md): Cross-machine memory sharing: owner decision
-- [T20261211-503774](T20261211-503774-drop-legacy-needs-reader.md): drop the legacy needs: reader one release after the merge
 - [T20261211-203779](T20261211-203779-session-brief-hook-for-persona.md): Wire the session-brief SessionStart hook and shrink two persona sections
 - [T20261212-112084](T20261212-112084-subagent-model-by-complexity.md): Subagents choose their model by job complexity
 - [T20261215-410663](T20261215-410663-bus-request-lifecycle-design.md): Bus request lifecycle (design only)

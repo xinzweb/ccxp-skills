@@ -339,7 +339,7 @@ append_queue_line() {
   [[ "$output" != *"T20260401-000001 —"* && "$output" != *"T20260401-000002 —"* && "$output" == *"T20260401-000003"* ]]
 }
 
-@test "--skip-gated skips a task whose depends_on holds an external condition, same as needs: (d101)" {
+@test "--skip-gated skips a task whose depends_on holds an external condition, (d101)" {
   echo "# TODO Queue" > dev/TODO/queue.md
   write_task T20260402-000011 "ext" "Open" "depends_on: [owner-decision, ext:vendor reply]"
   write_task T20260402-000012 "free" "Open"
@@ -350,7 +350,7 @@ append_queue_line() {
   [[ "$output" == *"T20260402-000011"* ]]
 }
 
-@test "--skip-gated: a goal with task deps plus an external entry yields its first open leaf; legacy needs: stays a hard gate (d101)" {
+@test "--skip-gated: a goal with task deps plus an external entry yields its first open leaf; a needs: line is not read (d101)" {
   echo "# TODO Queue" > dev/TODO/queue.md
   write_task T20260402-000021 "mixed" "In Progress" "depends_on: [T20260402-000022, owner-decision]"
   write_task T20260402-000022 "leaf" "Open"
@@ -363,13 +363,13 @@ needs: [human]"
   [[ "$output" != *"T20260402-000023 —"* ]]
 }
 
-@test "--skip-gated skips a task with a needs: list; the default listing still shows it" {
+@test "--skip-gated no longer skips a task with a needs: list (removed in 8.0.0)" {
   echo "# TODO Queue" > dev/TODO/queue.md
   write_task T20260402-000001 "human" "Open" "needs: [human]"
   write_task T20260402-000002 "free" "Open"
   append_queue_line T20260402-000001 x; append_queue_line T20260402-000002 x
   run bash "$SCRIPT" --skip-gated --nth 1
-  [[ "$output" == *"T20260402-000002"* && "$output" != *"T20260402-000001 —"* ]]
+  [[ "$output" == *"T20260402-000001"* ]]
   run bash "$SCRIPT"
   [[ "$output" == *"T20260402-000001"* ]]
 }

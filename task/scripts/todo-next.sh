@@ -10,8 +10,8 @@
 #
 #   todo-next.sh [--skip-gated] [--check] [--exclude T<id>[,T<id>...]] [--nth N] [--here] [--when W]
 #                [--tier N[,N...]] [--ids]
-#     --skip-gated  also skip gated tasks (an external `depends_on:` entry or a non-empty
-#                   `needs:` list; see todo-gated in _lib.sh) and, for a task with open
+#     --skip-gated  also skip gated tasks (an external `depends_on:` entry; see todo-gated
+#                   in _lib.sh) and, for a task with open
 #                   dependencies, list its first free open leaf instead (todo-deps.sh leaf;
 #                   a task whose leaves are all unavailable is passed over). Used by
 #                   /drive's auto-pick; the default listing still shows them.
@@ -121,9 +121,8 @@ function todo-next-main() {
       case $'\n'"$dim_ids"$'\n' in *$'\n'"$id"$'\n'*) : ;; *) continue ;; esac
     fi
     if [ "$skip_gated" = 1 ] && todo-gated "$task_file"; then
-      # a legacy needs: line is a hard gate; a goal gated only by an external
-      # depends_on entry still yields the first free open leaf of its task chain (d101)
-      [ -z "$(todo-needs "$task_file")" ] || continue
+      # a goal gated only by an external depends_on entry still yields the first free open
+      # leaf of its task chain (d101)
       gleaf="$(bash "$TODO_SCRIPTS_DIR/todo-deps.sh" leaf "$id" --dir "$TODO_QUEUE_DIR/dev/TODO" 2>/dev/null)" || continue
       [ -n "$gleaf" ] && [ "$gleaf" != "$id" ] || continue
     fi

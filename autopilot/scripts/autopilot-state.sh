@@ -843,7 +843,7 @@ ap-record() {
   echo "$notice"
 }
 
-# A task with a `needs:` list or an external `depends_on:` entry is not auto-driven (a task
+# A task with an external `depends_on:` entry is not auto-driven (a task
 # dependency is worked through its chain; words like SUPERVISED are not gates). The definition is shared with todo-next.sh --skip-gated (todo-gated, _lib.sh).
 ap-eligible() {
   local file="${1:?task file}"

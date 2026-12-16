@@ -292,11 +292,11 @@ _dep_world() {
   [ "$(jq -c '[.blocked,.epic,.ready]' <<<"$output")" = '[0,1,3]' ] || { echo "$output"; false; }
 }
 
-@test "needs: a non-empty needs: (flow or list form) is counted apart, never as waiting on deps" {
+@test "needs: a legacy needs: line (flow or list form) is no longer read: not counted, not waiting on deps" {
   _dep_world
   _dep_task 1 'needs: [owner-decision]\n'; _dep_task 2 'needs:\n  - vpn   # laptop only\n'; _dep_task 3 'needs: []\n'; _dep_task 4 'depends_on: [T20260101-000001]\n'
   run _q "$WT"
-  [ "$(jq -c '[.total,.needs,.blocked,.ready]' <<<"$output")" = '[4,2,1,3]' ] || { echo "$output"; false; }
+  [ "$(jq -c '[.total,.needs,.blocked,.ready]' <<<"$output")" = '[4,0,1,3]' ] || { echo "$output"; false; }
 }
 
 @test "needs: an external depends_on entry (flow, list, mixed with a task id) counts as needs a human, a plain task id does not (d101)" {

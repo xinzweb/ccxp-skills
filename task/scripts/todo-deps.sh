@@ -31,13 +31,13 @@
 #   todo-deps.sh leaf T<id> [--exclude T<a>,T<b>] [--dir DIR]
 #                                                 the dependency auto-pick and /autopilot work for T<id>: the
 #                                                 first open leaf of its chain that is free (not excluded, not
-#                                                 Done/Parked, not gated by an external `depends_on:` entry or `needs:`, not held
+#                                                 Done/Parked, not gated by an external `depends_on:` entry, not held
 #                                                 by a live peer). A task with no open dependencies prints itself.
 #                                                 Exit 1 and prints nothing when every leaf is unavailable (or
 #                                                 the chain is a cycle or past the depth cap): the caller moves
 #                                                 on, nothing is written. Read-only.
 #   todo-deps.sh external [T<id>] [--dir DIR]     the external conditions open tasks wait on (non-task-id
-#                                                 `depends_on` entries, legacy `needs:` items), one
+#                                                 `depends_on` entries), one
 #                                                 `T<id><TAB><entry>` per line; with T<id>, only that task.
 #                                                 Names the tasks the auto-pick gate skips so /drive can chase
 #                                                 them (T20261211-203504). Read-only.
