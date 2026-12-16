@@ -1,11 +1,15 @@
 ---
-status: Open
+status: In Progress
 estimation: 2
 depends_on: [T20261215-142642]
 source: split of T20261215-188784 at its design (2026-12-15)
 related: T20261215-188784
 type: feature
 description: /drive runs the readiness check and reads the design before it claims; a task that cannot move ends NEEDS-ATTENTION with a [probe] mark and no claim; a cycle that ends blocked after claiming releases its claim
+claimed_by: cc1-9f320372:f4af0b02fba1849b
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-14
 ---
 
 # T20261215-145872: /drive readiness phase before the claim, [probe] mark, release of a claim on a blocked end
