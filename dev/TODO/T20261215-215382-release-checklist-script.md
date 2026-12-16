@@ -1,5 +1,5 @@
 ---
-status: Open
+status: In Progress
 scheduled: 2026-12-14
 estimation: 2
 depends_on: [T20261215-208108]
@@ -7,6 +7,9 @@ source: design T20261215-206625 (PR 533), sub-task of the generic upgrade, migra
 related: T20261215-206625
 type: feature
 description: one script prints what the release gate in upgrades.md section 7 needs
+claimed_by: cc1-9f320372:f4af0b02fba1849b
+claimed_role: interactive
+claimed_session: 6dc8b215
 ---
 
 # T20261215-215382: release-checklist.sh: due deprecations, units since the last tag, release notes block
