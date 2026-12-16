@@ -3,7 +3,6 @@
 # `skill_score.py --coverage --coverage-check` fails on new findings and on
 # stale entries. Regenerate after fixing: --coverage --coverage-write FILE.
 ccxp	skills-root-note
-claim	no-scripts
 email-triage	no-scripts
 ipm	skills-root-note
 iterate	no-scripts
@@ -11,12 +10,10 @@ journal-compact	no-scripts
 md-to-pdf	desc-use-when
 md-to-pdf	no-scripts
 memory-to-skill	repo-relative-script:../_taskid/new.sh
-new-task	no-scripts
 proof-read	no-scripts
 quality-probe	desc-use-when
 rca	unreferenced-script:midweek-add.sh
 repo-conventions	unreferenced-script:migrate-estimation-to-points.sh
-to-task	no-scripts
 turnstile-spin	desc-use-when
 turnstile-spin	untested-script:auth-probe.sh
 turnstile-spin	untested-script:fetch-secret.sh
