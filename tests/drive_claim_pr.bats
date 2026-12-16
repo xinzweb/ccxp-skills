@@ -113,3 +113,62 @@ setup() {
   [[ "$output" != *other.txt* ]]
   git diff --cached --name-only | grep -q other.txt
 }
+
+# --- --ready-check: no claim for a task that cannot move (T20261215-145872) ---------------------
+
+blocked() { # a task that waits on an open dependency
+  mk "$OTHER" Open
+  printf -- '---\nstatus: Open\ndepends_on: [%s]\nclaimed_by:\n---\n\n# %s\n\nBody.\n' "$OTHER" "$ID" > "dev/TODO/$ID-thing.md"
+  git add -A; git commit -qm blocked
+}
+
+@test "claim-pr --ready-check: a blocked task under --auto-selected makes no claim, no branch, no commit" {
+  blocked
+  head="$(git rev-parse HEAD)"
+  TASK_READY_NO_NET=1 run --separate-stderr bash "$CP" "$ID" --ready-check --auto-selected
+  [ "$status" -eq 5 ]
+  [[ "$output" == "not-ready: depends on $OTHER"* ]]
+  [ "$(git rev-parse HEAD)" = "$head" ]
+  [ "$(git rev-parse --abbrev-ref HEAD)" = "main" ]
+  [ -z "$(git branch --list 't2000*')" ]
+  git diff --quiet
+  ! grep -q '^claimed_by: .' "dev/TODO/$ID-thing.md"
+}
+
+@test "claim-pr --ready-check: a typed run on a blocked task claims only with real work to push" {
+  blocked
+  head="$(git rev-parse HEAD)"
+  TASK_READY_NO_NET=1 run --separate-stderr bash "$CP" "$ID" --ready-check
+  [ "$status" -eq 5 ]
+  [ "$(git rev-parse HEAD)" = "$head" ]
+  TASK_READY_NO_NET=1 run --separate-stderr bash "$CP" "$ID" --ready-check --work-to-push
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"claimed:$ID status=In Progress"* ]]
+  [ "$(git rev-parse --abbrev-ref HEAD)" = "t20000101-000001-claim" ]
+}
+
+@test "claim-pr --ready-check: --auto-selected wins over --work-to-push" {
+  blocked
+  TASK_READY_NO_NET=1 run --separate-stderr bash "$CP" "$ID" --ready-check --auto-selected --work-to-push
+  [ "$status" -eq 5 ]
+  [ "$(git rev-parse --abbrev-ref HEAD)" = "main" ]
+}
+
+@test "claim-pr --ready-check: a ready task claims as before" {
+  TASK_READY_NO_NET=1 run --separate-stderr bash "$CP" "$ID" --ready-check --auto-selected
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"claimed:$ID status=In Progress"* ]]
+}
+
+@test "claim-pr --ready-check: an unknown task is exit 3, no branch" {
+  TASK_READY_NO_NET=1 run bash "$CP" T20000101-999999 --ready-check
+  [ "$status" -eq 3 ]
+  [ "$(git rev-parse --abbrev-ref HEAD)" = "main" ]
+}
+
+@test "claim-pr: without --ready-check a blocked task is still claimed (other callers unchanged)" {
+  blocked
+  run --separate-stderr bash "$CP" "$ID"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"claimed:$ID status=In Progress"* ]]
+}

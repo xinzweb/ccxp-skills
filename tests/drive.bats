@@ -485,3 +485,79 @@ _quality_close() { # <note-line or ""> <delta-json> [extra metrics line] — a D
   grep -q 'Synx-Data-Labs' "$f"
   grep -q 'Phase 6 step 1a' "$BATS_TEST_DIRNAME/../autopilot/SKILL.md"
 }
+
+# --- ready-gate.sh: the read-only readiness step before any claim (T20261215-145872) ---------------
+
+RGATE="$REPO_ROOT/drive/scripts/ready-gate.sh"
+OTHER="T20000101-000002"
+
+_gate_task() { # <id> <extra frontmatter line, may be empty>
+  mkdir -p dev/TODO
+  { printf -- '---\nstatus: Open\n'; [ -n "${2:-}" ] && printf '%s\n' "$2"; printf -- '---\n\n# %s\n\nBody.\n' "$1"; } > "dev/TODO/$1-thing.md"
+}
+
+@test "ready-gate: usage errors exit 2, a missing task file exits 3 with nothing on stdout" {
+  run bash "$RGATE"; [ "$status" -eq 2 ]
+  run bash "$RGATE" notanid; [ "$status" -eq 2 ]
+  run bash "$RGATE" "$ID" --bogus; [ "$status" -eq 2 ]
+  run bash "$RGATE" "$ID" --stop; [ "$status" -eq 2 ]
+  TASK_READY_NO_NET=1 run --separate-stderr bash "$RGATE" "$ID" --auto-selected
+  [ "$status" -eq 3 ]
+  [ -z "$output" ]
+}
+
+@test "ready-gate: a free task is ready (exit 0), for either kind of run" {
+  _gate_task "$ID"
+  TASK_READY_NO_NET=1 run bash "$RGATE" "$ID" --auto-selected
+  [ "$status" -eq 0 ]
+  [ "$output" = "ready: free" ]
+  TASK_READY_NO_NET=1 run bash "$RGATE" "$ID"
+  [ "$status" -eq 0 ]
+}
+
+@test "ready-gate: --auto-selected on a blocked task ends with the [probe] line (exit 20)" {
+  _gate_task "$OTHER"; _gate_task "$ID" "depends_on: [$OTHER]"
+  TASK_READY_NO_NET=1 run bash "$RGATE" "$ID" --auto-selected
+  [ "$status" -eq 20 ]
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d ' ')" -eq 1 ]
+  [[ "$output" == "NEEDS-ATTENTION: $ID — [probe] depends on $OTHER"* ]]
+}
+
+@test "ready-gate: a typed run on a blocked task gets not-ready (21), no probe mark" {
+  _gate_task "$OTHER"; _gate_task "$ID" "depends_on: [$OTHER]"
+  TASK_READY_NO_NET=1 run bash "$RGATE" "$ID"
+  [ "$status" -eq 21 ]
+  [[ "$output" == "not-ready: depends on $OTHER"* ]]
+  [[ "$output" != *"[probe]"* ]]
+}
+
+@test "ready-gate: an external depends_on entry blocks the same way" {
+  _gate_task "$ID" "depends_on: [owner-decision]"
+  TASK_READY_NO_NET=1 run bash "$RGATE" "$ID" --auto-selected
+  [ "$status" -eq 20 ]
+  [[ "$output" == "NEEDS-ATTENTION: $ID — [probe] waits on owner-decision" ]]
+}
+
+@test "ready-gate: --stop prints the line without asking task-ready.sh (a guardrail case)" {
+  # no task file at all: the readiness script would exit 3, --stop must not even run it
+  run bash "$RGATE" "$ID" --auto-selected --stop "design needs a customer-visible post (guardrail a)"
+  [ "$status" -eq 20 ]
+  [ "$output" = "NEEDS-ATTENTION: $ID — [probe] design needs a customer-visible post (guardrail a)" ]
+  run bash "$RGATE" "$ID" --stop "multi
+line   reason"
+  [ "$status" -eq 20 ]
+  [ "$output" = "NEEDS-ATTENTION: $ID — multi line reason" ]
+  run bash "$RGATE" "$ID" --stop ""; [ "$status" -eq 2 ]
+}
+
+@test "ready-gate: a blocked run writes nothing: no branch, no commit, no file change" {
+  _gate_task "$OTHER"; _gate_task "$ID" "depends_on: [$OTHER]"
+  git add -A; git commit -qm tasks
+  head="$(git rev-parse HEAD)"
+  TASK_READY_NO_NET=1 run bash "$RGATE" "$ID" --auto-selected
+  [ "$status" -eq 20 ]
+  [ "$(git rev-parse HEAD)" = "$head" ]
+  [ "$(git rev-parse --abbrev-ref HEAD)" = "main" ]
+  [ -z "$(git branch --list 't2000*')" ]
+  git diff --quiet; git diff --cached --quiet
+}
