@@ -61,6 +61,26 @@
 #                               the id of the first (Nth) task of the tiered order: tiers 1..4 (--urgent: 1 and 2,
 #                               what a reserved slot takes), each in queue order rotated by its cursor (the last task
 #                               dispatched from the tier comes last), skipping gated, in-flight and held tasks; or nothing
+#   next-visit [repo-root] [--urgent]
+#                               the scanner's next task to visit this lap (T20261215-118117, part of T20261215-188784): tiers 1..4
+#                               (--urgent: 1 and 2), each tier in queue order starting after its cursor and wrapping, after this
+#                               repo's hub pins; leaves out ids already in `lap.visited`, ids in flight in a busy slot and tasks whose
+#                               `target-repo:` names a repo other than this clone's origin repo (a rule, not a hold). It lists the
+#                               queue without --skip-gated (task-ready.sh is the one gate) and ignores holds. A task with open
+#                               dependencies yields its first free open leaf. Prints one id, or nothing when the lap is complete.
+#                               Writes nothing. Additive: `top` and `pickable` are unchanged.
+#   visit <task-id> <advanced|stalled|not-ready> "<reason>" <snapshot>
+#                               record one visit after a cycle (or a skip): `visit_log[<id>] = {at, verdict, reason, snapshot}`
+#                               (the last-visit log; a record, never a skip list), add the id to `lap.visited`, move the tier cursor to
+#                               it; `advanced` also sets `lap.progress`. The snapshot is the third line of drive/scripts/task-ready.sh
+#                               (`snapshot: <digest>`), taken once more after the cycle and its claim release; that script leaves remote
+#                               branches ending in `-claim` or `-release` out of the digest, so a cycle's own claim and release do not move
+#                               it (a pushed work branch does). The reason is stored on one line. The log is pruned of ids
+#                               that have no file in <repo>/dev/TODO (skipped when that directory is missing). Exit 2 on bad
+#                               arguments (nothing written), 1 without a state file.
+#   lap-end                     close the lap: only when next-visit is empty and no slot is busy; prints `idle` (no `lap.progress`)
+#                               or `continue`, clears `lap.visited` and `lap.progress`, bumps `lap.n`, prunes `visit_log`. Prints
+#                               `busy` or `open <id>` (exit 1, nothing written) when the lap is not complete; exit 1 without a state file.
 #   plan <file|-> [--fallback T<id>]
 #                               one "<task-id><TAB>advanced|stalled<TAB><reason><TAB><source>"
 #                               line per task a /drive report names (MERGED:/ADVANCED: =
@@ -382,7 +402,8 @@ _ap_fresh() {
       lifetime_cycles: ((.lifetime_cycles // .cycle_count) | numbers // 0),
       lifetime_merged: ((.lifetime_merged // .merged_count) | numbers // 0),
       holds: ((.holds | objects // {}) | with_entries(select(.value | type == "object"))),
-      cursors: ((.cursors | objects // {}) | with_entries(select(.value | type == "string")))}' "$f" 2>/dev/null) || carry=""
+      cursors: ((.cursors | objects // {}) | with_entries(select(.value | type == "string"))),
+      visit_log: ((.visit_log | objects // {}) | with_entries(select(.value | type == "object")))}' "$f" 2>/dev/null) || carry=""
   [ -n "$carry" ] || carry=null
   jq -n --arg now "$(ap-now)" --arg day "$(ap-today)" --argjson carry "$carry" '{
     schema: 2, status: "on", started_at: $now, run_started_at: $now, paused_at: null,
@@ -390,7 +411,7 @@ _ap_fresh() {
     lifetime_cycles: ($carry.lifetime_cycles // 0), lifetime_merged: ($carry.lifetime_merged // 0),
     cycle_count: 0, merged_count: 0, stuck_count: 0, waiting_count: 0,
     last_cycle_at: null, last_outcome: null, last_task: null, last_stuck_reason: null,
-    holds: ($carry.holds // {}), cursors: ($carry.cursors // {}),
+    holds: ($carry.holds // {}), cursors: ($carry.cursors // {}), visit_log: ($carry.visit_log // {}),
     dispatch_clone_path: null, dispatch_clone_paths: {}, slots: {}, idle_notified: false, stuck_notified: false,
     waiting_notified: false, capped_notified: false,
     day: $day, cycles_today: 0, merges_today: 0, notices: [],
@@ -1134,6 +1155,139 @@ ap-top() {
   return 0
 }
 
+# --- the scanner: visit_log, lap, next-visit, visit, lap-end (T20261215-118117) ------------------------------------
+# State (additive; an old file with holds, cursors and the retired visits still reads):
+#   .visit_log  {"<T-id>": {at, verdict advanced|stalled|not-ready, reason, snapshot}}: the last visit of each task. A record to
+#               compare with (the snapshot is task-ready.sh's digest), never a skip list. `visit_log` is a new name on purpose:
+#               `_ap_update` deletes the retired `visits` key (another shape) from every write.
+#   .lap        {n, started_at, visited: [ids], progress}: the lap in progress; absent means lap 1, nothing visited.
+#   .cursors    kept: the last task visited per tier.
+# The scanner has no skip list: holds are ignored here, and a task is passed over only by rule (foreign target-repo, in flight,
+# already visited this lap, no free leaf). task-ready.sh (drive/scripts) is the one readiness gate, run by the caller.
+
+AP_VISIT_VERDICT_RE='^(advanced|stalled|not-ready)$'
+
+# _ap_repo_norm <value>: a repo name as owner/name, lower case: quotes, a trailing comment, .git, a url or scp form removed.
+_ap_repo_norm() {
+  local v="$1"
+  v="${v%%#*}"; v="${v//\"/}"; v="${v//\'/}"; v="${v//[[:space:]]/}"; v="${v%/}"; v="${v%.git}"
+  case "$v" in
+    *://*) v="${v#*://}"; v="${v#*/}" ;;
+    *:*) v="${v#*:}" ;;
+  esac
+  v="${v#/}"
+  printf '%s' "$v" | tr '[:upper:]' '[:lower:]'
+}
+
+# _ap_foreign <root> <task-id>: 0 when the task's `target-repo:` names a repo other than <root>'s origin repo. No such key,
+# no origin remote (the own repo is unknown) or no task file all read as not foreign.
+_ap_foreign() {
+  local f trepo own
+  f=$(compgen -G "$1/dev/TODO/$2-*.md" | head -1) || true
+  [ -n "$f" ] || return 1
+  trepo=$( ( source "$(_ap_dir)/../../todo/scripts/_lib.sh" && todo-fm-get "$f" target-repo ) 2>/dev/null || true )
+  trepo=$(_ap_repo_norm "$trepo"); [ -n "$trepo" ] || return 1
+  own=$(ap-slug "$1"); case "$own" in local-*) return 1 ;; esac
+  own=$(printf '%s' "$own" | tr '[:upper:]' '[:lower:]')
+  [ "$trepo" != "$own" ]
+}
+
+# _ap_lap_visited: the ids visited in the current lap, one per line.
+_ap_lap_visited() {
+  jq -r '((.lap | objects) // {}) | ((.visited | arrays) // [])[] | strings' "$(ap-state-file)" 2>/dev/null || true
+}
+
+# _ap_live_files <root>: the file names under <root>/dev/TODO as a JSON array, or null when there is no such directory.
+_ap_live_files() {
+  [ -d "$1/dev/TODO" ] || { printf null; return 0; }
+  find "$1/dev/TODO" -maxdepth 1 -type f -exec basename {} \; | jq -R . | jq -sc .
+}
+
+# jq prelude (needs $live): drop the visit_log entries of ids with no file in dev/TODO (not when $live is null).
+AP_JQ_VISIT_PRUNE='(if $live == null then . else
+    (.visit_log |= (((. | objects) // {}) | with_entries(select(.key as $k | any($live[]; startswith($k + "-")))))) end)'
+
+# next-visit [repo-root] [--urgent]: see the usage header.
+ap-next-visit() {
+  local root="" urgent=0 tiers="1 2 3 4" t all ids order="" pin id leaf excl vis fl seen=" "
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --urgent) urgent=1; tiers="1 2"; shift ;;
+      *) root="$1"; shift ;;
+    esac
+  done
+  [ -n "$root" ] || root=$(ap-work-root)
+  fl=$(_ap_inflight); vis=$(_ap_lap_visited | paste -sd, -)
+  if [ -n "$fl" ] && [ -n "$vis" ]; then excl="$fl,$vis"; else excl="$fl$vis"; fi
+  local -a args=(--ids)
+  [ "$urgent" = 0 ] || args+=(--tier "1,2")
+  all=$(cd "$root" && TODO_QUEUE_DIR="$root" bash "$(_ap_dir)/../../todo/scripts/todo-next.sh" "${args[@]}" 2>/dev/null) || all=""
+  while IFS= read -r pin; do
+    [[ "$pin" =~ $AP_TASK_ID_RE ]] || continue
+    printf '%s\n' "$all" | awk -F'\t' -v p="$pin" '$1 == p {f = 1} END {exit !f}' || continue
+    order="$order$pin"$'\n'
+  done < <(_ap_hub_pins "$root")
+  for t in $tiers; do
+    ids=$(printf '%s\n' "$all" | awk -F'\t' -v t="$t" '$2 == t {print $1}')
+    order="$order$(printf '%s\n' "$ids" | _ap_rotate "$t")"$'\n'
+  done
+  while IFS= read -r id; do
+    [[ "$id" =~ $AP_TASK_ID_RE ]] || continue
+    case ",$excl," in *",$id,"*) continue ;; esac
+    # open dependencies: the first free leaf of the chain stands in (each leaf once per lap: visited ones are excluded)
+    leaf=$(bash "$(_ap_dir)/../../todo/scripts/todo-deps.sh" leaf "$id" --exclude "$excl" --dir "$root/dev/TODO" 2>/dev/null) || continue
+    [[ "$leaf" =~ $AP_TASK_ID_RE ]] || continue
+    id="$leaf"
+    case ",$excl," in *",$id,"*) continue ;; esac
+    case "$seen" in *" $id "*) continue ;; esac
+    seen="$seen$id "
+    _ap_foreign "$root" "$id" && continue
+    printf '%s\n' "$id"
+    return 0
+  done <<< "$order"
+  return 0
+}
+
+# visit <task-id> <verdict> "<reason>" <snapshot>: see the usage header.
+ap-visit() {
+  local usage='visit <task-id> <advanced|stalled|not-ready> "<reason>" <snapshot>'
+  [ $# -eq 4 ] || { echo "$usage" >&2; return 2; }
+  local id="$1" verdict="$2" reason="$3" snap="$4" f root tier live
+  [[ "$id" =~ $AP_TASK_ID_RE ]] || { echo "visit: not a task id: $id" >&2; return 2; }
+  [[ "$verdict" =~ $AP_VISIT_VERDICT_RE ]] || { echo "visit: verdict must be advanced|stalled|not-ready, got '$verdict'" >&2; return 2; }
+  f=$(ap-state-file)
+  if ! { [ -f "$f" ] && jq -e 'type == "object"' "$f" >/dev/null 2>&1; }; then echo "visit: no state file" >&2; return 1; fi
+  reason=$(printf '%s' "$reason" | tr '\n\t\r' '   ' | cut -c1-300)
+  snap=$(printf '%s' "$snap" | tr -d '[:space:]')
+  root=$(ap-work-root); live=$(_ap_live_files "$root")
+  tier=$(_ap_tier_of "$root" "$id") || true; [[ "$tier" =~ ^[1-4]$ ]] || tier=""
+  _ap_update --arg id "$id" --arg v "$verdict" --arg r "$reason" --arg s "$snap" --arg now "$(ap-now)" --arg t "$tier" --argjson live "$live" '
+    (.visit_log |= (((. | objects) // {}) | .[$id] = {at: $now, verdict: $v, reason: $r, snapshot: $s}))
+    | .lap = (((.lap | objects) // {}) | {
+        n: ((.n | numbers) // 1), started_at: ((.started_at | strings) // $now),
+        visited: (((.visited | arrays) // []) | if index($id) == null then . + [$id] else . end),
+        progress: (((.progress | booleans) // false) or $v == "advanced")})
+    | (if $t == "" then . else .cursors = (((.cursors | objects) // {}) | .[$t] = $id) end)
+    | '"$AP_JQ_VISIT_PRUNE"
+}
+
+# lap-end: see the usage header.
+ap-lap-end() {
+  [ $# -eq 0 ] || { echo "lap-end" >&2; return 2; }
+  local f next out live
+  f=$(ap-state-file)
+  if ! { [ -f "$f" ] && jq -e 'type == "object"' "$f" >/dev/null 2>&1; }; then echo "lap-end: no state file" >&2; return 1; fi
+  if _ap_is_busy; then echo busy; return 1; fi
+  next=$(ap-next-visit) || next=""
+  if [ -n "$next" ]; then echo "open $next"; return 1; fi
+  out=$(jq -r 'if (((.lap | objects) // {}).progress // false) == true then "continue" else "idle" end' "$f")
+  live=$(_ap_live_files "$(ap-work-root)")
+  _ap_update --arg now "$(ap-now)" --argjson live "$live" '
+    .lap = {n: ((((.lap | objects) // {}).n | numbers // 1) + 1), started_at: $now, visited: [], progress: false}
+    | '"$AP_JQ_VISIT_PRUNE" || return 1
+  echo "$out"
+}
+
 # pickable [repo-root]: pick | drift | none (see the usage header). Tasks in flight in a busy slot and held
 # tasks are not pickable; drift (a /drive sweep would fix mechanical findings) only counts when no slot is busy.
 ap-pickable() {
@@ -1542,7 +1696,7 @@ autopilot-state() {
     local bnd bpath; bnd=$(ap-bind-get); bpath=$(printf '%s' "$bnd" | cut -f2)
     if [ -n "$bpath" ] && [ ! -d "$bpath" ]; then AP_DATA=$(ap-data-dir-slug "$(printf '%s' "$bnd" | cut -f1)" 2>/dev/null || true); fi
   fi
-  case "$cmd" in start|resume|pause|record|busy|hold-add|set-clone|config-set|config-reset|cap|delay|wake|release|notify|prune|hold|holds-check|top|pickable)
+  case "$cmd" in start|resume|pause|record|busy|hold-add|set-clone|config-set|config-reset|cap|delay|wake|release|notify|prune|hold|holds-check|top|pickable|next-visit|visit|lap-end)
     if [ -z "$AP_DATA" ] && [ -z "${AUTOPILOT_STATE_FILE:-}" ]; then echo "autopilot: no data directory (no profile dir or no repo)" >&2; return 1; fi ;;
   esac
   case "$cmd" in
@@ -1550,7 +1704,7 @@ autopilot-state() {
     off) ap-off ;; busy) ap-busy "$@" ;; cap) ap-cap ;; record) ap-record "$@" ;; stats) ap-stats "$@" ;; delay) ap-delay "$@" ;;
     remaining) ap-remaining ;; overdue) ap-overdue "$@" ;; eligible) ap-eligible "$@" ;; pickable) ap-pickable "$@" ;;
     slots) ap-slots "$@" ;; routine-free) ap-routine-free ;; guard) ap-guard ;; hold) ap-hold "$@" ;; wake) ap-wake "$@" ;; set-clone) ap-set-clone "$@" ;;
-    top) ap-top "$@" ;; plan) ap-plan "$@" ;; prune) ap-prune "$@" ;; 
+    top) ap-top "$@" ;; next-visit) ap-next-visit "$@" ;; visit) ap-visit "$@" ;; lap-end) ap-lap-end "$@" ;; plan) ap-plan "$@" ;; prune) ap-prune "$@" ;; 
     hold-add) ap-hold-add "$@" ;; hold-report) ap-hold-report "$@" ;; holds) ap-holds "$@" ;; release) ap-release "$@" ;; holds-check) ap-holds-check "$@" ;;
     notify) ap-notify "$@" ;;
     classify) ap-classify "$@" ;; attention) ap-attention "$@" ;; clone-path) ap-clone-path "$@" ;; dispatch-prompt) ap-dispatch-prompt "$@" ;;

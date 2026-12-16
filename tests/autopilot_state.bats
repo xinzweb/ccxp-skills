@@ -791,10 +791,10 @@ _nh_task() {
   [ "$(_j .busy_since)" = "$AUTOPILOT_NOW" ]; [ "$(_j .next_wake_at)" = null ]
 }
 
-@test "retired commands: skip, unskip, marked, attention-list, visit, advance, parked and parked-list are usage errors" {
+@test "retired commands: skip, unskip, marked, attention-list, advance, parked and parked-list are usage errors" {
   _ap start >/dev/null
   local c
-  for c in skip unskip marked attention-list visit advance parked parked-list; do run _ap "$c" T1; [ "$status" -eq 2 ]; done
+  for c in skip unskip marked attention-list advance parked parked-list; do run _ap "$c" T1; [ "$status" -eq 2 ]; done
 }
 
 @test "eligible: the old human-only words are no gate any more; only typed Blocked by waits and needs: are refused (d174)" {
@@ -2007,4 +2007,263 @@ _hub_three() {
   run _ap top "$AUTOPILOT_REPO_ROOT"; [ "$output" = T20260101-000003 ]
   run _ap top "$AUTOPILOT_REPO_ROOT" --nth 2; [ "$output" = T20260101-000002 ]
   run _ap top "$AUTOPILOT_REPO_ROOT" --nth 3; [ "$output" = T20260101-000001 ]
+}
+
+# --- the scanner state: visit_log, lap, next-visit, visit, lap-end (T20261215-118117) ----------------------------------
+
+# a repo with an origin (own repo acme/member) and an empty queue
+_sc_repo() { _tier_repo; git -C "$AUTOPILOT_REPO_ROOT" init -q -b main . 2>/dev/null; git -C "$AUTOPILOT_REPO_ROOT" remote add origin git@github.com:acme/member.git 2>/dev/null || true; }
+_sc_nv() { _ap next-visit "$AUTOPILOT_REPO_ROOT" "$@"; }
+# visit every id given as a stalled visit, in order
+_sc_visit() { local i; for i in "$@"; do _ap visit "$i" stalled "r" snap1 >/dev/null; done; }
+
+@test "next-visit: tiers 1..4 in order, queue order inside a tier, no state needed; --urgent is tiers 1 and 2" {
+  _sc_repo
+  _tier_task T20260101-000001 4 a; _tier_task T20260101-000002 3 b; _tier_task T20260101-000003 1 c; _tier_task T20260101-000004 3 d
+  run _sc_nv; [ "$status" -eq 0 ]; [ "$output" = T20260101-000003 ]
+  _ap_on
+  run _sc_nv; [ "$output" = T20260101-000003 ]
+  _ap visit T20260101-000003 stalled "r" s
+  run _sc_nv; [ "$output" = T20260101-000002 ]
+  _ap visit T20260101-000002 stalled "r" s
+  run _sc_nv; [ "$output" = T20260101-000004 ]
+  _ap visit T20260101-000004 stalled "r" s
+  run _sc_nv; [ "$output" = T20260101-000001 ]
+  run _sc_nv --urgent; [ -z "$output" ]      # nothing of tier 1 or 2 left unvisited
+}
+
+@test "next-visit --urgent lists only tiers 1 and 2" {
+  _sc_repo
+  _tier_task T20260101-000001 3 a; _tier_task T20260101-000002 2 b
+  _ap_on
+  run _sc_nv --urgent; [ "$output" = T20260101-000002 ]
+  _ap visit T20260101-000002 stalled "r" s
+  run _sc_nv --urgent; [ -z "$output" ]
+  run _sc_nv; [ "$output" = T20260101-000001 ]
+}
+
+@test "next-visit: starts after the tier's cursor, wraps, and a visited id is not offered again in the lap" {
+  _sc_repo
+  _tier_task T20260101-000001 3 a; _tier_task T20260101-000002 3 b; _tier_task T20260101-000003 3 c
+  _ap_on
+  jq '.cursors = {"3": "T20260101-000002"}' "$AUTOPILOT_STATE_FILE" > "$BATS_TEST_TMPDIR/o.json" && mv "$BATS_TEST_TMPDIR/o.json" "$AUTOPILOT_STATE_FILE"
+  run _sc_nv; [ "$output" = T20260101-000003 ]
+  _ap visit T20260101-000003 stalled "r" s
+  run _sc_nv; [ "$output" = T20260101-000001 ]        # wrapped
+  _ap visit T20260101-000001 not-ready "r" s
+  run _sc_nv; [ "$output" = T20260101-000002 ]
+  _ap visit T20260101-000002 stalled "r" s
+  run _sc_nv; [ "$status" -eq 0 ]; [ -z "$output" ]   # the lap is complete
+  [ "$(_j '.cursors["3"]')" = T20260101-000002 ]
+}
+
+@test "next-visit: an id in flight in a busy slot is not offered, and lap-end refuses while a slot is busy" {
+  _sc_repo
+  _tier_task T20260101-000001 3 a; _tier_task T20260101-000002 3 b
+  _ap_on
+  _ap busy on T20260101-000001 --slot 1
+  run _sc_nv; [ "$output" = T20260101-000002 ]
+  _ap visit T20260101-000002 stalled "r" s
+  run _sc_nv; [ -z "$output" ]                          # nothing left to start ...
+  run _ap lap-end; [ "$status" -eq 1 ]; [ "$output" = busy ]   # ... but the lap stays open while the cycle runs
+  [ "$(_j '.lap.visited | length')" = 1 ]
+  _ap busy off
+  run _sc_nv; [ "$output" = T20260101-000001 ]          # the running task was never visited
+}
+
+@test "lap-end: refuses while next-visit still has an id; idle without progress, continue with it; clears visited and bumps n" {
+  _sc_repo
+  _tier_task T20260101-000001 3 a; _tier_task T20260101-000002 3 b
+  _ap_on
+  _ap visit T20260101-000001 not-ready "waits" s1
+  run _ap lap-end; [ "$status" -eq 1 ]; [ "$output" = "open T20260101-000002" ]
+  [ "$(_j '.lap.n')" = 1 ]
+  _ap visit T20260101-000002 stalled "blocked" s2
+  [ "$(_j '.lap.progress')" = false ]
+  run _ap lap-end; [ "$status" -eq 0 ]; [ "$output" = idle ]
+  [ "$(_j '.lap.n')" = 2 ]; [ "$(_j '.lap.visited | length')" = 0 ]; [ "$(_j '.lap.progress')" = false ]
+  [ "$(_j '.lap.started_at')" = "$AUTOPILOT_NOW" ]
+  # a lap with progress (seeded: `record progress` sets it in a later task) continues, then resets the flag
+  _sc_visit T20260101-000001 T20260101-000002
+  jq '.lap.progress = true' "$AUTOPILOT_STATE_FILE" > "$BATS_TEST_TMPDIR/o.json" && mv "$BATS_TEST_TMPDIR/o.json" "$AUTOPILOT_STATE_FILE"
+  run _ap lap-end; [ "$output" = continue ]
+  [ "$(_j '.lap.n')" = 3 ]; [ "$(_j '.lap.progress')" = false ]
+  # the visit log is a record: it outlives the lap
+  [ "$(_j '.visit_log["T20260101-000002"].verdict')" = stalled ]
+  run _sc_nv; [ "$output" = T20260101-000001 ]            # the next lap walks again (cursor: after 000002, wraps)
+}
+
+@test "visit: writes the log entry, adds to the lap, moves the tier cursor; an advanced visit is progress" {
+  _sc_repo
+  _tier_task T20260101-000001 2 a; _tier_task T20260101-000002 3 b
+  _ap_on
+  [ "$(_j '.lap // "none"')" = none ]
+  AUTOPILOT_NOW="2026-10-28T10:05:00Z" run _ap visit T20260101-000001 stalled "[probe] waits on an owner decision" abc123def4567890
+  [ "$status" -eq 0 ]
+  [ "$(_j '.visit_log["T20260101-000001"] | [.at, .verdict, .reason, .snapshot] | join("|")')" = "2026-10-28T10:05:00Z|stalled|[probe] waits on an owner decision|abc123def4567890" ]
+  [ "$(_j '.lap | [.n, .started_at, (.visited | join(",")), .progress] | join("|")')" = "1|2026-10-28T10:05:00Z|T20260101-000001|false" ]
+  [ "$(_j '.cursors["2"]')" = T20260101-000001 ]
+  _ap visit T20260101-000002 advanced "merged" s
+  [ "$(_j '.lap.progress')" = true ]
+  [ "$(_j '.cursors["3"]')" = T20260101-000002 ]
+  # a second visit of the same id replaces the entry and is listed once
+  AUTOPILOT_NOW="2026-10-28T11:00:00Z" _ap visit T20260101-000001 not-ready "again" s9
+  [ "$(_j '.visit_log["T20260101-000001"].reason')" = again ]
+  [ "$(_j '.lap.visited | length')" = 2 ]
+}
+
+@test "visit: a bad id, verdict or argument count is a usage error and writes nothing; a one-line reason" {
+  _sc_repo; _tier_task T20260101-000001 3 a
+  _ap_on
+  cp "$AUTOPILOT_STATE_FILE" "$BATS_TEST_TMPDIR/before.json"
+  run _ap visit; [ "$status" -eq 2 ]
+  run _ap visit T20260101-000001; [ "$status" -eq 2 ]
+  run _ap visit T20260101-000001 stalled "r"; [ "$status" -eq 2 ]
+  run _ap visit nope stalled "r" s; [ "$status" -eq 2 ]
+  run _ap visit T20260101-000001 blocked "r" s; [ "$status" -eq 2 ]
+  run _ap visit T20260101-000001 stalled "r" s extra; [ "$status" -eq 2 ]
+  cmp "$BATS_TEST_TMPDIR/before.json" "$AUTOPILOT_STATE_FILE"
+  _ap visit T20260101-000001 stalled $'two\nlines\tand a tab' s
+  [ "$(_j '.visit_log["T20260101-000001"].reason')" = "two lines and a tab" ]
+}
+
+@test "visit and lap-end without a state file are an error and create nothing" {
+  _sc_repo; _tier_task T20260101-000001 3 a
+  run _ap visit T20260101-000001 stalled "r" s; [ "$status" -eq 1 ]
+  run _ap lap-end; [ "$status" -eq 1 ]
+  [ ! -e "$AUTOPILOT_STATE_FILE" ]
+}
+
+@test "next-visit: a task whose target-repo names another repo is skipped by rule; the own repo (any case) and no origin are not foreign" {
+  _sc_repo
+  _tier_task T20260101-000001 3 a; _tier_task T20260101-000002 3 b; _tier_task T20260101-000003 3 c
+  sed -i.bak 's/^tier: 3$/tier: 3\ntarget-repo: other-org\/elsewhere/' "$AUTOPILOT_REPO_ROOT/dev/TODO/T20260101-000001-a.md"
+  sed -i.bak 's/^tier: 3$/tier: 3\ntarget-repo: "Acme\/Member"/' "$AUTOPILOT_REPO_ROOT/dev/TODO/T20260101-000002-b.md"
+  rm "$AUTOPILOT_REPO_ROOT"/dev/TODO/*.bak
+  _ap_on
+  run _sc_nv; [ "$output" = T20260101-000002 ]
+  _ap visit T20260101-000002 stalled "r" s; _ap visit T20260101-000003 stalled "r" s
+  run _sc_nv; [ -z "$output" ]                     # the foreign one is never offered; the lap completes without it
+  run _ap lap-end; [ "$output" = idle ]
+  # an https url of the own repo is not foreign either
+  sed -i.bak 's#^target-repo: other-org/elsewhere#target-repo: https://github.com/acme/member.git#' "$AUTOPILOT_REPO_ROOT/dev/TODO/T20260101-000001-a.md"; rm "$AUTOPILOT_REPO_ROOT"/dev/TODO/*.bak
+  _sc_visit T20260101-000002 T20260101-000003          # the new lap: the other two first
+  run _sc_nv; [ "$output" = T20260101-000001 ]
+  # no origin remote: nothing can be called foreign, the task is visited
+  sed -i.bak 's#^target-repo: .*#target-repo: other-org/elsewhere#' "$AUTOPILOT_REPO_ROOT/dev/TODO/T20260101-000001-a.md"; rm "$AUTOPILOT_REPO_ROOT"/dev/TODO/*.bak
+  run _sc_nv; [ -z "$output" ]
+  git -C "$AUTOPILOT_REPO_ROOT" remote remove origin
+  run _sc_nv; [ "$output" = T20260101-000001 ]
+}
+
+@test "next-visit: no --skip-gated, so a task with an external depends_on entry or a typed wait is visited; a Done or event task is not" {
+  _sc_repo
+  _tier_task T20260101-000001 3 a; _tier_task T20260101-000002 3 b; _tier_task T20260101-000003 3 c; _tier_task T20260101-000004 3 d
+  sed -i.bak 's/^status: Open$/status: Open\ndepends_on: [human]/' "$AUTOPILOT_REPO_ROOT/dev/TODO/T20260101-000001-a.md"
+  sed -i.bak 's/^status: Open$/status: Blocked by person:alice/' "$AUTOPILOT_REPO_ROOT/dev/TODO/T20260101-000002-b.md"
+  sed -i.bak 's/^status: Open$/status: Done/' "$AUTOPILOT_REPO_ROOT/dev/TODO/T20260101-000003-c.md"
+  sed -i.bak 's/^status: Open$/status: Open\ntype: event/' "$AUTOPILOT_REPO_ROOT/dev/TODO/T20260101-000004-d.md"
+  rm "$AUTOPILOT_REPO_ROOT"/dev/TODO/*.bak
+  _ap_on
+  run _ap top "$AUTOPILOT_REPO_ROOT"; [ -z "$output" ]       # today's picker passes over both waits
+  run _sc_nv; [ "$output" = T20260101-000001 ]
+  _ap visit T20260101-000001 not-ready "waits on human" s
+  run _sc_nv; [ "$output" = T20260101-000002 ]
+  _ap visit T20260101-000002 not-ready "waits on a person" s
+  run _sc_nv; [ -z "$output" ]
+}
+
+@test "next-visit: a live peer claim is still visited (the readiness script says not-ready), holds are ignored" {
+  _sc_repo
+  _tier_task T20260101-000001 3 a; _tier_task T20260101-000002 3 b
+  sed -i.bak 's/^status: Open$/status: Open\nclaimed_by: cc1-peerhost:deadbeef/' "$AUTOPILOT_REPO_ROOT/dev/TODO/T20260101-000001-a.md"; rm "$AUTOPILOT_REPO_ROOT"/dev/TODO/*.bak
+  _ap_on
+  _ap hold-add T20260101-000001 stalled "pr:9" "r"
+  run _sc_nv; [ "$output" = T20260101-000001 ]
+  run _ap top "$AUTOPILOT_REPO_ROOT"; [ "$output" = T20260101-000002 ]    # `top` is unchanged
+}
+
+@test "next-visit: a task with open dependencies yields its first free leaf, each leaf once; none free passes the goal over" {
+  _sc_repo
+  _tier_repo
+  printf -- '---\nstatus: In Progress\ndepends_on: [T20260101-000011, T20260101-000012]\nestimation: 1\n---\n# T\n' > "$AUTOPILOT_REPO_ROOT/dev/TODO/T20260101-000010-goal.md"
+  printf -- '---\nstatus: Open\nestimation: 1\n---\n# T\n' > "$AUTOPILOT_REPO_ROOT/dev/TODO/T20260101-000011-a.md"
+  printf -- '---\nstatus: Open\nestimation: 1\n---\n# T\n' > "$AUTOPILOT_REPO_ROOT/dev/TODO/T20260101-000012-b.md"
+  printf -- '- [T20260101-000010](T20260101-000010-goal.md): g\n' >> "$AUTOPILOT_REPO_ROOT/dev/TODO/queue.md"
+  _ap_on
+  run _sc_nv; [ "$output" = T20260101-000011 ]
+  _ap visit T20260101-000011 stalled "r" s
+  run _sc_nv; [ "$output" = T20260101-000012 ]
+  _ap visit T20260101-000012 stalled "r" s
+  run _sc_nv; [ -z "$output" ]
+  _ap lap-end >/dev/null
+  # a leaf held by a live peer: the goal is passed over, nothing else is offered
+  sed -i.bak 's/^status: Open$/status: Open\nclaimed_by: cc1-peerhost:deadbeef/' "$AUTOPILOT_REPO_ROOT/dev/TODO/T20260101-000011-a.md"
+  sed -i.bak 's/^status: Open$/status: Open\nneeds: [human]/' "$AUTOPILOT_REPO_ROOT/dev/TODO/T20260101-000012-b.md"; rm "$AUTOPILOT_REPO_ROOT"/dev/TODO/*.bak
+  run _sc_nv; [ -z "$output" ]
+}
+
+@test "next-visit: hub pins for this repo come first, then the tier order; a visited pin is not offered again" {
+  _hub_three; _hub_fixture '- acme/member\n' member:T20260101-000003 member:T20260101-000002
+  _ap_on
+  run _sc_nv; [ "$output" = T20260101-000003 ]
+  _ap visit T20260101-000003 stalled "r" s
+  run _sc_nv; [ "$output" = T20260101-000002 ]
+  _ap visit T20260101-000002 stalled "r" s
+  run _sc_nv; [ "$output" = T20260101-000001 ]
+}
+
+@test "scanner state: an old file with holds, cursors and the retired visits still reads, and every write keeps visit_log" {
+  _sc_repo
+  _tier_task T20260101-000001 3 a; _tier_task T20260101-000002 3 b
+  jq -n '{schema: 2, status: "on", started_at: "2026-10-28T09:00:00Z", cycle_count: 0, merged_count: 0, stuck_count: 0, waiting_count: 0,
+          cycles_today: 0, merges_today: 0, day: "2026-10-28", slots: {}, notices: [], next_wake_at: null,
+          holds: {"T20260101-000001": {kind: "stalled", reason: "r", cond: "until 2026-10-29T00:00:00Z", since: "2026-10-28T09:00:00Z"}},
+          cursors: {"3": "T20260101-000001"}, visits: {"T20260101-000002": 3}}' > "$AUTOPILOT_STATE_FILE"
+  run _ap status; [ "$output" = on ]
+  run _sc_nv; [ "$output" = T20260101-000002 ]            # reads cursors; `visits` and `holds` do not matter
+  run _ap top "$AUTOPILOT_REPO_ROOT"; [ "$output" = T20260101-000002 ]
+  run _ap holds; [[ "$output" == T20260101-000001* ]]
+  _ap visit T20260101-000002 stalled "r" s
+  [ "$(_j 'has("visits")')" = false ]                      # the old write rule still applies
+  [ "$(_j '.holds | keys | join(",")')" = T20260101-000001 ]
+  [ "$(_j '.visit_log | keys | join(",")')" = T20260101-000002 ]
+  # other writes keep it
+  _ap record progress 0 T20260101-000002 >/dev/null
+  _ap busy on T20260101-000001 --slot 1; _ap busy off
+  _ap hold-add T20260101-000002 waiting "pr:3" "r"
+  [ "$(_j '.visit_log["T20260101-000002"].verdict')" = stalled ]
+  # an off then start carries it, the lap starts again
+  _ap off >/dev/null; _ap start >/dev/null
+  [ "$(_j '.visit_log["T20260101-000002"].verdict')" = stalled ]
+  [ "$(_j '.lap // "none"')" = none ]
+  run _sc_nv; [ "$output" = T20260101-000002 ]            # cursor kept (000001, set by busy on): the walk restarts after it
+}
+
+@test "scanner state: visit_log entries of tasks that left dev/TODO are dropped on the next write" {
+  _sc_repo
+  _tier_task T20260101-000001 3 a; _tier_task T20260101-000002 3 b
+  _ap_on
+  _ap visit T20260101-000001 stalled "r" s; _ap visit T20260101-000002 stalled "r" s
+  [ "$(_j '.visit_log | length')" = 2 ]
+  rm "$AUTOPILOT_REPO_ROOT/dev/TODO/T20260101-000001-a.md"
+  _ap visit T20260101-000002 not-ready "r2" s
+  [ "$(_j '.visit_log | keys | join(",")')" = T20260101-000002 ]
+  # a root with no dev/TODO directory never wipes the log
+  AUTOPILOT_REPO_ROOT="$BATS_TEST_TMPDIR/nowhere" _ap visit T20260101-000002 stalled "r3" s
+  [ "$(_j '.visit_log | keys | join(",")')" = T20260101-000002 ]
+  _ap lap-end >/dev/null || true
+  [ "$(_j '.visit_log | length')" = 1 ]
+}
+
+@test "scanner state: the existing commands are untouched by it (record, cap, top, pickable keep their output)" {
+  _sc_repo
+  _tier_task T20260101-000001 3 a
+  _ap_on
+  _ap visit T20260101-000001 stalled "r" s
+  run _ap top "$AUTOPILOT_REPO_ROOT"; [ "$output" = T20260101-000001 ]
+  run _ap pickable "$AUTOPILOT_REPO_ROOT"; [ "$output" = pick ]
+  run _ap cap; [ "$output" = ok ]
+  run _ap record progress 1 T20260101-000001; [ "$status" -eq 0 ]
+  [ "$(_j .cycles_today)" = 1 ]
 }
