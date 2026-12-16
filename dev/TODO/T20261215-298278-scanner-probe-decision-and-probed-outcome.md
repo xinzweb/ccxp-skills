@@ -19,13 +19,13 @@ scheduled: 2026-12-14
 - **Type**: feature (a part of the T20261215-188784 design: see its sections "The scanner" and "Decisions" 3 and 5)
 - **Problem**: the scanner has no rule for "the readiness script says READY but nothing readable moved since a stalled visit", no outcome for a `/drive` that stopped at its read-only first phase, and `record` would count such a stop as a cycle against `daily_cycle_cap`
 - **Solution**: `probe-decision` (`dispatch` or `skip <reason>`, bounded by the new config key `probe_recheck_hours`), the `probed` outcome (`classify` reads the `[probe]` mark, `record` and `delay` and `stats` know it), `record progress` sets `lap.progress`
-- **Compat**: additive; an old state file, an old report without the mark and every existing command behave as today
+- **Compat**: additive; an old state file and an old report without the mark behave as today; the only visible changes to an existing command are `classify` reading a `[probe]` report as `probed` instead of `bottomed` (harmless for a loop that pipes it into `record`: the stop stops counting as a cycle, wake 60 s; no such report exists before S2) and `record progress` adding a `lap` object
 
 ## Problem
 
 - Part of T20261215-188784 (autopilot as a scanner). The parent design names this part and its place in the order: this task is its row in the "Sub-tasks" table (S3b).
 - Backward compatible by rule: an old state file with `holds` and `cursors` must still read, and nothing is renamed or removed that a caller types.
-- Reproduction (verified on `main` at `eb4ad537`): a report `NEEDS-ATTENTION: T20260101-000001 — [probe] waits on an owner decision` goes through `autopilot-state.sh classify` as `bottomed 0 - only needs-attention tasks reported` (`autopilot/scripts/autopilot-state.sh:1425`), so a probe stop looks like a cycle that ended in a hold. `record bottomed` adds 1 to `cycles_today` (`:982-985`, `cycle=1` unless `capped`), so every probe would consume `daily_cycle_cap`. `record progress` does not touch `lap.progress` (`:996-1000`; only `visit advanced` does, `:1281`).
+- Reproduction (verified on `main` at `eb4ad537`): a report `NEEDS-ATTENTION: T20260101-000001 — [probe] waits on an owner decision` goes through `autopilot-state.sh classify` as `bottomed 0 - only needs-attention tasks reported` (`autopilot/scripts/autopilot-state.sh:1427`), so a probe stop looks like a cycle that ended in a hold. `record bottomed` adds 1 to `cycles_today` (`:982-985`, `cycle=1` unless `capped`), so every probe would consume `daily_cycle_cap`. `record progress` does not touch `lap.progress` (`:997-1000`; only `visit advanced` does, `:1282`).
 
 ## Context
 
@@ -38,13 +38,16 @@ scheduled: 2026-12-14
 - `probe-decision <id> <verdict> <snapshot>` (read-only, prints one line):
   - `NOT-READY` prints `skip not-ready`; `READY` prints `dispatch`, unless the id's `visit_log` entry has verdict `stalled`, the same non-empty snapshot, and an `at` younger than `probe_recheck_hours`: then `skip unchanged since <at>: <last reason>`.
   - An older stall, a changed snapshot, an `advanced` or `not-ready` last visit, no entry, no state file and an empty snapshot all print `dispatch` (fail open: an unreadable change must never hide a task for long; the bound is the owner's decision 3).
-  - Any other verdict or a wrong argument count is usage error 2; nothing is written.
+  - `<snapshot>` is whitespace-stripped like `visit` stores it, so the two compare equal; an empty snapshot, on either side, is never "unchanged".
+  - Age is `now - at`; a skip needs `0 <= age < probe_recheck_hours * 3600`. An age equal to the bound, a future `at` (clock skew) and an unparseable `at` dispatch (fail open).
+  - A bad task id, any verdict other than `READY` or `NOT-READY` (exact case) or a wrong argument count is usage error 2; nothing is written.
 - Config key `probe_recheck_hours`: default 24, range 1-168, added to `_ap_config_spec`, so `config-show`, `config-set` and `config-reset` handle it like the other keys.
-- `classify` returns `probed 0 <id> <reason>` (the mark stripped) when the report has at least one `NEEDS-ATTENTION: T<id> — [probe] ...` line, every NEEDS-ATTENTION line carries the mark, and there is no MERGED or ADVANCED line. A report with a merge or an advance stays `progress` (Phase 0 of `/drive` may merge PRs before the stop), a STUCK or WAITING line keeps its present precedence, a NEEDS-ATTENTION line without the mark is `bottomed` as today.
-- `record probed [merged] [task] [reason]`: logged to the history like any outcome; `cycle_count`, `cycles_today`, lifetime counters and `last_cycle_at` unchanged (the same `cycle=0` path as `capped`), the stuck and waiting counters and every notice flag left alone (like `bottomed`), not progress, wake 60 s (`delay probed`).
-- `record progress` also sets `lap.progress` true, creating the `lap` object the way `visit` does when it is absent.
-- `stats`: a `probed` line is not a cycle (the `cyc` filter excludes it like `capped`), and the JSON gains `probed_24h`.
-- The cap needs no code: `cap` reads `cycles_today` (`:621`), which `record probed` never moves.
+- `classify` returns `probed 0 <id> <reason>` (the mark stripped) when the report has at least one `NEEDS-ATTENTION: T<id> — [probe] ...` line, every NEEDS-ATTENTION line that names a task id (the lines `classify` already counts) carries the mark right after the id and separator, and there is no counted MERGED or ADVANCED line (an empty or template `MERGED:` line and an `ADVANCED:` line without an id are ignored as today). With several marked lines the id and reason of the last one are reported (as `merged_id` keeps the last). A report with a merge or an advance stays `progress` (Phase 0 of `/drive` may merge PRs before the stop), a STUCK or WAITING line keeps its present precedence, a NEEDS-ATTENTION line without the mark is `bottomed` as today.
+- `record probed [merged] [task] [reason]`: the merged argument is forced to 0 (a probe merged nothing, so `lifetime_merged` and `merges_today` cannot move); logged to the history like any outcome; `cycle_count`, `cycles_today`, lifetime counters and `last_cycle_at` unchanged (the same `cycle=0` path as `capped`), the stuck and waiting counters and every notice flag left alone (like `bottomed`), not progress, wake 60 s (`delay probed`).
+- `record progress` also sets `lap.progress` true; when `lap` is absent it creates `{n: 1, started_at: <now>, visited: [], progress: true}` (the defaults `visit` uses), otherwise only the flag changes. No other outcome touches `lap`.
+- `stats`: a `probed` line is not a cycle (the `cyc` filter excludes it like `capped`), and the JSON gains `probed_24h`; the text form is unchanged.
+- Docs: the header usage text of `autopilot-state.sh` lists `probe-decision`, the `probed` outcome of `record` and `delay`, the `[probe]` rule of `classify`, the config key and the `stats` field. No `SKILL.md` wiring (S4).
+- The cap needs no code: `cap` reads `cycles_today` (`:620`), which `record probed` never moves.
 
 ## Test plan
 
@@ -64,13 +67,14 @@ scheduled: 2026-12-14
 
 | File | Lines | Purpose |
 |---|---|---|
+| `autopilot/scripts/autopilot-state.sh` | 20-160 | header usage text (`record`, `delay`, `classify`, `stats`, config keys, the new command) |
 | `autopilot/scripts/autopilot-state.sh` | 614-624 | `ap-cap`: counts `cycles_today`, no change |
-| `autopilot/scripts/autopilot-state.sh` | 626-643 | `ap-delay`: gains `probed` (60) |
+| `autopilot/scripts/autopilot-state.sh` | 626-642 | `ap-delay`: gains `probed` (60) |
 | `autopilot/scripts/autopilot-state.sh` | 926-970 | `ap-stats`: `cyc` filter and counts |
-| `autopilot/scripts/autopilot-state.sh` | 973-1017 | `ap-record`: outcome list, `cycle`, `lap.progress` |
+| `autopilot/scripts/autopilot-state.sh` | 973-1014 | `ap-record`: outcome list, `cycle`, `lap.progress` |
 | `autopilot/scripts/autopilot-state.sh` | 1264-1285 | `ap-visit`: the `lap` object shape `record progress` mirrors |
 | `autopilot/scripts/autopilot-state.sh` | 1380-1432 | `ap-classify`: the `[probe]` mark |
-| `autopilot/scripts/autopilot-state.sh` | 1614-1618 | `_ap_config_spec`: the new key |
+| `autopilot/scripts/autopilot-state.sh` | 1614-1617 | `_ap_config_spec`: the new key |
 | `tests/autopilot_state.bats` | 2020-2307 | the scanner tests; new tests follow them |
 
 ## Done criteria
