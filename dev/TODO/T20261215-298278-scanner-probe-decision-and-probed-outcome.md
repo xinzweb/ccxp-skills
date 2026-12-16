@@ -16,29 +16,68 @@ scheduled: 2026-12-14
 
 ## TLDR
 
-- **Type**: feature (a part of the T20261215-188784 design: see its sections "Solution" and "Decisions")
-- **Problem**: see the parent task, `T20261215-188784`
-- **Solution**: autopilot-state.sh gains probe-decision with the probe_recheck_hours bound, the probed outcome from the [probe] mark, and the cap exemption
+- **Type**: feature (a part of the T20261215-188784 design: see its sections "The scanner" and "Decisions" 3 and 5)
+- **Problem**: the scanner has no rule for "the readiness script says READY but nothing readable moved since a stalled visit", no outcome for a `/drive` that stopped at its read-only first phase, and `record` would count such a stop as a cycle against `daily_cycle_cap`
+- **Solution**: `probe-decision` (`dispatch` or `skip <reason>`, bounded by the new config key `probe_recheck_hours`), the `probed` outcome (`classify` reads the `[probe]` mark, `record` and `delay` and `stats` know it), `record progress` sets `lap.progress`
+- **Compat**: additive; an old state file, an old report without the mark and every existing command behave as today
 
 ## Problem
 
-- Part of T20261215-188784 (autopilot as a scanner). The parent design names this part and its place in the order: this task is its row in the "Sub-tasks" table.
+- Part of T20261215-188784 (autopilot as a scanner). The parent design names this part and its place in the order: this task is its row in the "Sub-tasks" table (S3b).
 - Backward compatible by rule: an old state file with `holds` and `cursors` must still read, and nothing is renamed or removed that a caller types.
+- Reproduction (verified on `main` at `eb4ad537`): a report `NEEDS-ATTENTION: T20260101-000001 — [probe] waits on an owner decision` goes through `autopilot-state.sh classify` as `bottomed 0 - only needs-attention tasks reported` (`autopilot/scripts/autopilot-state.sh:1425`), so a probe stop looks like a cycle that ended in a hold. `record bottomed` adds 1 to `cycles_today` (`:982-985`, `cycle=1` unless `capped`), so every probe would consume `daily_cycle_cap`. `record progress` does not touch `lap.progress` (`:996-1000`; only `visit advanced` does, `:1281`).
+
+## Context
+
+- Parent design: `T20261215-188784`, section "The scanner" (`probe-decision`, `record` learns `probed`, the cap) and Decisions 3 (revisit bound) and 5 (report mark); verified by reading it on `main` (PR #555).
+- Built on S1 `drive/scripts/task-ready.sh` (its third output line is the `snapshot:` digest), S2 (`/drive` ends a read-only stop `NEEDS-ATTENTION: T<id> — [probe] <reason>`) and S3a (`visit_log`, `lap`, `visit`, `lap-end`, merged as PRs #563 to #565).
+- Not in this task: the loop wiring and hold removal (S4 `T20261215-333055`), the HUD (S5), `task-ready.sh`, the `/drive` skill. The new command and outcome are unused until S4; an installed loop keeps using today's commands.
 
 ## Solution
 
-- `probe-decision <id> <verdict> <snapshot>`: `NOT-READY` skips; `READY` dispatches unless the last visit `stalled` with the same snapshot and is younger than `probe_recheck_hours` (config key, default 24, validated like the other keys).
-- `classify` returns `probed` for a report with a `[probe]` NEEDS-ATTENTION line and no MERGED or ADVANCED line; `record probed` changes no cycle counter, is not progress, wakes in 60 s; `record progress` sets `lap.progress`; a `[probe]` stop that merged is `progress`.
-- The cap: `cap` counts `cycles_today`, so probed stops never consume `daily_cycle_cap`.
+- `probe-decision <id> <verdict> <snapshot>` (read-only, prints one line):
+  - `NOT-READY` prints `skip not-ready`; `READY` prints `dispatch`, unless the id's `visit_log` entry has verdict `stalled`, the same non-empty snapshot, and an `at` younger than `probe_recheck_hours`: then `skip unchanged since <at>: <last reason>`.
+  - An older stall, a changed snapshot, an `advanced` or `not-ready` last visit, no entry, no state file and an empty snapshot all print `dispatch` (fail open: an unreadable change must never hide a task for long; the bound is the owner's decision 3).
+  - Any other verdict or a wrong argument count is usage error 2; nothing is written.
+- Config key `probe_recheck_hours`: default 24, range 1-168, added to `_ap_config_spec`, so `config-show`, `config-set` and `config-reset` handle it like the other keys.
+- `classify` returns `probed 0 <id> <reason>` (the mark stripped) when the report has at least one `NEEDS-ATTENTION: T<id> — [probe] ...` line, every NEEDS-ATTENTION line carries the mark, and there is no MERGED or ADVANCED line. A report with a merge or an advance stays `progress` (Phase 0 of `/drive` may merge PRs before the stop), a STUCK or WAITING line keeps its present precedence, a NEEDS-ATTENTION line without the mark is `bottomed` as today.
+- `record probed [merged] [task] [reason]`: logged to the history like any outcome; `cycle_count`, `cycles_today`, lifetime counters and `last_cycle_at` unchanged (the same `cycle=0` path as `capped`), the stuck and waiting counters and every notice flag left alone (like `bottomed`), not progress, wake 60 s (`delay probed`).
+- `record progress` also sets `lap.progress` true, creating the `lap` object the way `visit` does when it is absent.
+- `stats`: a `probed` line is not a cycle (the `cyc` filter excludes it like `capped`), and the JSON gains `probed_24h`.
+- The cap needs no code: `cap` reads `cycles_today` (`:621`), which `record probed` never moves.
 
 ## Test plan
 
-- [ ] `tests/autopilot_state.bats`: the decision table (NOT-READY, READY first time, READY unchanged under and over 24 h, READY changed), `classify` of the `[probe]` shapes, `record probed` and the cap, a no-progress lap goes idle through `lap-end`.
+- [ ] `tests/autopilot_state.bats`, new tests after the scanner block: the `probe-decision` table (NOT-READY, READY first time, READY unchanged under 24 h, unchanged over 24 h, changed snapshot, last visit `advanced`, empty snapshot, config bound, usage errors write nothing).
+- [ ] `classify` of the `[probe]` shapes (lone mark, mark with MERGED, with ADVANCED, mixed with an unmarked line, no mark), `record probed` (no counters, no notices, wake 60 s, history line), `record progress` sets `lap.progress`, `cap` unchanged after probed stops, `stats` ignores probed in `cycles_24h`, a no-progress lap goes idle through `lap-end` and `delay idle` is `idle_retry_minutes`, `config-show` lists the key, an old state file still reads.
 - [ ] Run bats one suite at a time with `</dev/null`, a timeout and `env -u CCXP_LEDGER_FILE -u CCXP_SESSION -u CCXP_HUD_CACHE_DIR CLAUDE_CONFIG_DIR=$(mktemp -d)`; fixtures from `mktemp -d`, `cd` into it and check `pwd`; never touch the owner profile state.
+
+## Alternatives considered and rejected
+
+- Dispatch every READY task each lap, no time bound: rejected by the parent (Decision 3), a task blocked on a chat decision leaves no readable change and would cost one agent run per lap; the 24 h bound caps it at one per day.
+- Skip an unchanged `READY` forever until the snapshot moves: rejected by the parent, it fails when the cause is unreadable; hence `probe_recheck_hours`.
+- A new `record` argument instead of a new outcome: rejected, `record <outcome>` is the one place that writes counters, history and the wake delay, and the history and `stats` already switch on the outcome word.
+- Classify `probed` when any NEEDS-ATTENTION line carries the mark, mixed or not: rejected, an unmarked line means a claim happened (S2 rule: a stop after the claim has no mark and counts as a cycle), so a mixed report stays a cycle and cannot undercount the cap.
+- Add `probed` to `visit`'s verdicts: rejected, `visit` records the scanner's view (`advanced`, `stalled`, `not-ready`); a `[probe]` stop is a `stalled` visit, as the parent says.
+
+## Repo file references
+
+| File | Lines | Purpose |
+|---|---|---|
+| `autopilot/scripts/autopilot-state.sh` | 614-624 | `ap-cap`: counts `cycles_today`, no change |
+| `autopilot/scripts/autopilot-state.sh` | 626-643 | `ap-delay`: gains `probed` (60) |
+| `autopilot/scripts/autopilot-state.sh` | 926-970 | `ap-stats`: `cyc` filter and counts |
+| `autopilot/scripts/autopilot-state.sh` | 973-1017 | `ap-record`: outcome list, `cycle`, `lap.progress` |
+| `autopilot/scripts/autopilot-state.sh` | 1264-1285 | `ap-visit`: the `lap` object shape `record progress` mirrors |
+| `autopilot/scripts/autopilot-state.sh` | 1380-1432 | `ap-classify`: the `[probe]` mark |
+| `autopilot/scripts/autopilot-state.sh` | 1614-1618 | `_ap_config_spec`: the new key |
+| `tests/autopilot_state.bats` | 2020-2307 | the scanner tests; new tests follow them |
 
 ## Done criteria
 
-- [ ] `probe-decision` and the 24 h bound: `tests/autopilot_state.bats`.
-- [ ] Probes do not consume `daily_cycle_cap`: `tests/autopilot_state.bats` (`record probed`, `cap`).
-- [ ] A no-progress lap idles for `idle_retry_minutes`: `tests/autopilot_state.bats` (`lap-end`, `delay idle`).
-- [ ] `claude plugin validate .` shows zero warnings.
+- [ ] `probe-decision` and the 24 h bound: `tests/autopilot_state.bats` (tests "probe-decision: ...").
+- [ ] `classify` reads the `[probe]` mark and `record probed` changes no counter: `tests/autopilot_state.bats` (tests "classify: [probe] ..." and "record probed: ...").
+- [ ] Probes do not consume `daily_cycle_cap`: `tests/autopilot_state.bats` ("cap: probed stops ...").
+- [ ] A no-progress lap idles for `idle_retry_minutes`: `tests/autopilot_state.bats` ("lap-end: ... probed ..." with `delay idle`).
+- [ ] Old state files, old reports and existing commands behave as today: the whole existing `tests/autopilot_state.bats` stays green.
+- [ ] `claude plugin validate .` shows zero warnings: command output at close.
