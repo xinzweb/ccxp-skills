@@ -96,5 +96,5 @@ One process for everything a release changes that an owner must notice: a name t
 - Release steps: `dev/guidelines.md`, "On-Demand Publish Process"; the notes are a GitHub Release for tag `ccxp-skills--v<version>`.
 - Awareness: the HUD version cell (`hud/README.md`, "Version cell") shows a newer release and `N unreleased`.
 - Not the same thing: `/migrate` runs data and install steps after an update; `/task migrate` moves a task file to another repo.
-- Tooling still to come is tracked as sub-tasks of T20261215-206625 (release checklist, weekly review line, declinable install unit, `/migrate status` checklist); until they land, the gate in section 7 is read by hand.
+- Tooling still to come is tracked as sub-tasks of T20261215-206625 (release checklist, weekly review line, declinable install unit); until they land, the gate in section 7 is read by hand.
 - Open owner decisions (T20261215-206625): rename of `/task migrate`, window length, removal timing. Until answered, the rules above are the recommendation.

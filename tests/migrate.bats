@@ -84,10 +84,44 @@ U
   run bash "$M" nudge; [ "$status" -eq 0 ]; [ -z "$output" ]
   touch "$CCXP_PROFILE_DIR/legacy"
   run bash "$M" nudge; [ "$status" -eq 0 ]
-  [ "$(jq -r .systemMessage <<<"$output")" = "legacy data found (fake data): run /migrate" ]
+  [ "$(jq -r .systemMessage <<<"$output")" = "1 upgrade step due (fake data): run /migrate" ]
   [ "$(jq -r .hookSpecificOutput.hookEventName <<<"$output")" = SessionStart ]
   [ -f "$CCXP_PROFILE_DIR/legacy" ]
   [ ! -f "$CCXP_PROFILE_DIR/ccxp-migrate.log" ]
+}
+
+@test "nudge: plural counts the due steps and lists every title; a unit that is ok is not counted" {
+  fake_unit; touch "$CCXP_PROFILE_DIR/legacy"
+  cat > "$CCXP_MIGRATIONS_DIR/1.2.0-second.sh" <<'U'
+#!/usr/bin/env bash
+case "${1:-}" in title) echo "second step" ;; detect) exit 0 ;; *) exit 0 ;; esac
+U
+  run bash "$M" nudge; [ "$status" -eq 0 ]
+  [ "$(jq -r .systemMessage <<<"$output")" = "2 upgrade steps due (fake data, second step): run /migrate" ]
+  [ "$(jq -r .hookSpecificOutput.additionalContext <<<"$output")" = "2 upgrade steps due (fake data, second step): run /migrate" ]
+  [ -f "$CCXP_PROFILE_DIR/legacy" ]
+  [ ! -f "$CCXP_PROFILE_DIR/ccxp-migrate.log" ]
+}
+
+@test "status: rows first, then the four-line owner checklist after an update" {
+  fake_unit
+  run bash "$M" status; [ "$status" -eq 0 ]
+  [[ "$output" == *$'1.0.0-fake\tok\tfake data\tlast: never run'* ]]
+  [[ "$output" == *"After a plugin update:"* ]]
+  [[ "$output" == *"1. Update the plugin (/plugin)."* ]]
+  [[ "$output" == *"2. Reload or restart the session."* ]]
+  [[ "$output" == *"3. Run /migrate until every unit above shows ok (data and install steps alike)."* ]]
+  [[ "$output" == *"4. Read the release notes: Deprecated, Removed, Migrations due, Owner steps after updating."* ]]
+  [ "$(grep -c '^[1-4]\. ' <<<"$output")" -eq 4 ]
+  # rows come before the checklist
+  [ "$(grep -n 'fake data' <<<"$output" | head -1 | cut -d: -f1)" -lt "$(grep -n 'After a plugin update' <<<"$output" | cut -d: -f1)" ]
+}
+
+@test "status: the checklist is also printed when no unit exists, and list stays rows only" {
+  export CCXP_MIGRATIONS_DIR="$BATS_TEST_TMPDIR/none"
+  run bash "$M" status; [ "$status" -eq 0 ]; [[ "$output" == *"4. Read the release notes"* ]]
+  fake_unit
+  run bash "$M" list; [ "$status" -eq 0 ]; [[ "$output" != *"After a plugin update"* ]]
 }
 
 @test "nudge is silent with a missing units dir" {
@@ -101,7 +135,7 @@ U
 
 @test "isolation: detect is due only with legacy rows and no flag; nudge names session isolation" {
   run bash "$M" detect; [ "$output" = $'7.8.0-session-isolation\tsession isolation' ]
-  run bash "$M" nudge; [ "$(jq -r .systemMessage <<<"$output")" = "legacy data found (session isolation): run /migrate" ]
+  run bash "$M" nudge; [ "$(jq -r .systemMessage <<<"$output")" = "1 upgrade step due (session isolation): run /migrate" ]
   mkdir -p "$SD"; touch "$SD/.isolation"
   run bash "$M" detect; [ -z "$output" ]
   rm "$SD/.isolation"; echo '{"running":[],"next":[],"parked":[]}' > "$CCXP_LEDGER_FILE"
