@@ -45,6 +45,9 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ -n "$id" ] || usage
+if [ "$rcheck" -eq 0 ] && { [ "$auto" -eq 1 ] || [ "$work" -eq 1 ]; }; then
+  echo "claim-pr.sh: --auto-selected and --work-to-push only apply with --ready-check" >&2; exit 2
+fi
 idre='^T[0-9]+(-[0-9]+)?$'
 [[ "$id" =~ $idre ]] || { echo "claim-pr.sh: not a task id: $id" >&2; exit 2; }
 for k in ${keep[@]+"${keep[@]}"}; do [[ "$k" =~ $idre ]] || { echo "claim-pr.sh: not a task id: $k" >&2; exit 2; }; done

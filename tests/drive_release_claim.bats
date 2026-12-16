@@ -70,9 +70,9 @@ claim_it() { bash "$TC" acquire "$ID" >/dev/null 2>&1; git add -A; git commit -q
   [[ "$output" == *"dev/TODO/$ID-thing.md"* ]]
   git diff --quiet
   grep -q '^status: Open$' "dev/TODO/$ID-thing.md"
-  ! grep -q '^claimed_by: .' "dev/TODO/$ID-thing.md"
-  ! grep -q '^claimed_role: .' "dev/TODO/$ID-thing.md"
-  ! grep -q '^claimed_session: .' "dev/TODO/$ID-thing.md"
+  run ! grep -q '^claimed_by: .' "dev/TODO/$ID-thing.md"
+  run ! grep -q '^claimed_role: .' "dev/TODO/$ID-thing.md"
+  run ! grep -q '^claimed_session: .' "dev/TODO/$ID-thing.md"
 }
 
 @test "release: Design and Review keep their status, only the claim goes" {
@@ -87,7 +87,7 @@ claim_it() { bash "$TC" acquire "$ID" >/dev/null 2>&1; git add -A; git commit -q
     [ "$status" -eq 0 ]
     [ "$output" = "released:$ID status=$st" ]
     grep -q "^status: $st\$" "dev/TODO/$ID-thing.md"
-    ! grep -q '^claimed_by: .' "dev/TODO/$ID-thing.md"
+    run ! grep -q '^claimed_by: .' "dev/TODO/$ID-thing.md"
   done
 }
 
@@ -208,6 +208,15 @@ claim_it() { bash "$TC" acquire "$ID" >/dev/null 2>&1; git add -A; git commit -q
   run --separate-stderr bash "$RC" "$ID"
   [ "$status" -eq 0 ]
   grep -q '^status: Open$' "dev/TODO/$ID-thing.md"
-  ! grep -q '^claimed_by: .' "dev/TODO/$ID-thing.md"
+  run ! grep -q '^claimed_by: .' "dev/TODO/$ID-thing.md"
   [ "$(bash "$TC" read "$ID" | cut -f2)" = "" ]
+}
+
+@test "release: a leftover local t<id>-release branch from an earlier cycle does not block the release" {
+  claim_it
+  git branch "$BR-release" main~1
+  run --separate-stderr bash "$RC" "$ID"
+  [ "$status" -eq 0 ]
+  [ "$output" = "released:$ID status=Open" ]
+  [ "$(git rev-parse --abbrev-ref HEAD)" = "$BR-release" ]
 }
