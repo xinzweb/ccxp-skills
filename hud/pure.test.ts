@@ -1238,7 +1238,7 @@ test('usage row: DAY and WEEK on one row, ` || ` between, `↻` for reset: exact
 test('usage row: the typical full row (today DAY reset, 2-digit percent, 3-letter zone) is at most 80 columns', () => {
   const [row] = rateBand({ ...usageSnap(7260, 30, lv([0, 1])), ...weekSnap(HALF_WEEK, 30, lv([0, 1, 2])) })
   const t = text([row!])
-  const dayDate = /^DAY .* ↻\d\d-\d\d /.test(t) ? 6 : 0 // a zone whose local day differs at the fixed clock
+  const dayDate = /^DAY [^|]* ↻\d\d-\d\d /.test(t) ? 6 : 0 // only DAY's own clock (WEEK's always has the date) // a zone whose local day differs at the fixed clock
   const zone = formatResetShort(RATE_NOW / 1000 + WEEK_SEC - HALF_WEEK, RATE_NOW)!.zone
   expect(t.length - dayDate - (zone.length - 3)).toBeLessThanOrEqual(80)
   expect(t).toMatch(/^DAY \S{5} \S{10} \d+% ↻(\d\d-\d\d )?\d\d:\d\d \|\| WEEK \S{7} \S{10} \d+% ↻\d\d-\d\d \d\d:\d\d( \S+)?$/)
