@@ -61,7 +61,7 @@ function _todo-chain-file() {
   compgen -G "$2/${1}-*.md" | head -1 || true
 }
 
-# Open dependencies of an id: its deps (compat reader) that still have a file in dir.
+# Open dependencies of an id: its `depends_on` ids that still have a file in dir.
 function _todo-chain-open-deps() {
   local f d
   f="$(_todo-chain-file "$1" "$2")"

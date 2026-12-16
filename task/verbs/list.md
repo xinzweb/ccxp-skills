@@ -27,7 +27,6 @@ checks) and for a human reading this skill — don't re-derive it by hand.
    - Any `dev/TODO/*.md` file whose ID isn't in `queue.md` — report as "N untracked task(s) not in queue.md: … — run `/task sweep`."
    - Any `queue.md` line whose ID has no matching `dev/TODO/*.md` file — report as "N stale queue entr(y/ies): … — run `/task sweep`."
 4. **Detect stale blockers:**
-   - For any task with a `depends_on:` task id, check whether that task ID exists in `dev/TODO/`. If **not** (i.e. it has been moved to `dev/JOURNAL/` or never existed), the dependency is resolved.
    - Also scan dependency sections (e.g. `## Dependencies`) for references to T{id} tasks no longer in `dev/TODO/`.
    - **Report** stale blockers in a summary after the table (e.g. "T154460 depends on T336273 which is now in JOURNAL — run `/task sweep` to update").
 5. Present a table **in queue order** (top of `queue.md` first — this is the priority order, not a computed sort) with these columns:

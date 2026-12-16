@@ -67,7 +67,7 @@ Every `dev/TODO/` and `dev/PARKING/` file is linted against a strict allowlist (
 - **Authored-optional:** `priority`, `deadline`, `depends_on`, `blocks` (retired: warns, use `depends_on`), `blocked-by`, `source`, `target-repo`, `target-path`, `related`, `owner`, `description`, `support-issue`, `support-report`.
 - **Runtime (tooling-written):** `scheduled`, `claimed_by`, `iteration`.
 
-Any other top-level key is a violation. `status` must lead with a known value (Open/Design/In Progress/Review/Blocked/Parked/Done; prose suffix allowed) and `estimation` one of `{1, 2, 3, 5, 8}` (points). `dev/JOURNAL/` is exempt (archival).
+Any other top-level key is a violation. `status` must lead with a known value (Open/Design/In Progress/Review/Parked/Done/Closed; prose suffix allowed; `Blocked by` was removed in 8.0.0, use `depends_on`) and `estimation` one of `{1, 2, 3, 5, 8}` (points). `dev/JOURNAL/` is exempt (archival).
 
 ### Reference linking (`lint_refs.py`)
 

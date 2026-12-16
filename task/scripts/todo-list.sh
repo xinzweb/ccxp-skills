@@ -111,8 +111,7 @@ function todo-list-main() {
       "$pos" "$id" "$title" "$status" "$est" "$deadline_col" "$scheduled_col" "$claimed_col"
 
     # SKILL.md step 4 also scans body "## Dependencies"-style sections for
-    # stale T{id} references, not just the frontmatter status line — scoped
-    # to just that section (not the whole file) to avoid flagging every
+    # stale T{id} references — scoped to just that section (not the whole file) to avoid flagging every
     # casual T-id mention (a `related:` field, prose referencing history).
     local dep_id
     while IFS= read -r dep_id; do
