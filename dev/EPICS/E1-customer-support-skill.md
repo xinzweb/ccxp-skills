@@ -14,5 +14,5 @@ Migrated from the task-form epic T20261012-333879 (maintainer decision 2026-10-2
 - [T20261020-131330](../TODO/T20261020-131330-customer-support-skill-automate-full-support-issue-lifecycle.md) — orchestrator (absorbed T20261019-311265)
 - [T20261021-266225](../JOURNAL/2026-10-21-T20261021-266225-customer-support-lifecycle-rename-labels-and-delivered-autoclose.md) — label rename and 14-day delivered auto-close
 - [T20261021-332125](../JOURNAL/2026-10-21-T20261021-332125-customer-support-deliver-clickable-links.md) — clickable download links
-- [T20261021-291375](../JOURNAL/2026-12-16-T20261021-291375-schedule-delivered-autoclose-sweep-synxdb-support.md) — schedule the delivered auto-close sweep
+- [T20261021-291375](../JOURNAL/2026-12-15-T20261021-291375-schedule-delivered-autoclose-sweep-synxdb-support.md) — schedule the delivered auto-close sweep
 - [T20261021-289402](../JOURNAL/2026-10-21-T20261021-289402-customer-support-triage-tracking-comment-full-url.md) — triage tracking comment carries a full clickable URL (in flight, PR #403 claim)

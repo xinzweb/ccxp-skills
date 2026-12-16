@@ -17,7 +17,7 @@ description: Migrate synxdb-build-pipeline task files from blocks to depends_on 
 - Do (in a fresh clone of the target repo): `todo-deps.sh migrate --dry-run` and review the report (unknown ids, files that cannot convert); run `migrate`; its lint passes; one PR through its own gates.
 - Read-only dry run first, written to this task's Closed section.
 
-## Closed (2026-12-16)
+## Closed (2026-12-15)
 
 - Closed as moved, not implemented here: the work lives in the work session's queue (Synx build-pipeline repo), now task T20261215-100915, which merges this task with T20261124-177980.
 - That repo had already migrated to `depends_on`, so the new task covers the read-only report plus one leftover `blocks:` line.
