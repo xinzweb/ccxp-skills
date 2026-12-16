@@ -285,3 +285,106 @@ shipped() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"- 7.10.0-caf"*" [ok]"* ]]
 }
+
+# --report (T20261215-425450): the weekly view for /retro and /ipm
+
+@test "--report: a row whose release is already cut is Overdue; one still ahead is Waiting" {
+  shipped
+  commit_all "eight" 8.0.0
+  registry 'old-name|the old name|name|new name|7.8.0|8.0.0|T20261201-000001|' \
+           'later-name|a later name|name|newer name|7.9.0|9.0.0|T20261201-000002|'
+  commit_all "rows"
+  run bash "$RC" --report --root "$FX"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"# Deprecation rows (latest release: 8.0.0)"* ]]
+  over="${output#*## Overdue}"; over="${over%%## Waiting*}"
+  wait_part="${output#*## Waiting for a MAJOR}"
+  [[ "$over" == *"- old-name:"*"remove in 8.0.0 is cut"* ]]
+  [[ "$over" != *"later-name"* ]]
+  [[ "$wait_part" == *"- later-name:"*"remove in 9.0.0, deprecated since 7.9.0"* ]]
+  [[ "$wait_part" != *"old-name"* ]]
+}
+
+@test "--report: next MAJOR waits until an X.0.0 tag newer than since exists" {
+  shipped
+  registry 'alias|an alias|name|new|7.9.0|next MAJOR|T20261201-000001|'
+  commit_all "row"
+  run bash "$RC" --report --root "$FX"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"## Overdue"$'\n'"- none"* ]]
+  [[ "$output" == *"- alias:"*"remove in next MAJOR"* ]]
+  commit_all "eight" 8.0.0
+  run bash "$RC" --report --root "$FX"
+  over="${output#*## Overdue}"; over="${over%%## Waiting*}"
+  [[ "$over" == *"- alias:"* ]]
+  [[ "$output" == *"## Waiting for a MAJOR"$'\n'"- none"* ]]
+}
+
+@test "--report: a next MAJOR row deprecated at or after the MAJOR is not overdue" {
+  shipped
+  commit_all "eight" 8.0.0
+  registry 'alias|an alias|name|new|8.0.0|next MAJOR|T20261201-000001|'
+  commit_all "row"
+  run bash "$RC" --report --root "$FX"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"## Overdue"$'\n'"- none"* ]]
+  [[ "$output" == *"- alias:"* ]]
+}
+
+@test "--report: no tag means nothing is overdue; no registry is a note; both exit 0" {
+  registry 'old-name|the old name|name|new name|7.8.0|8.0.0|T20261201-000001|'
+  commit_all "row"
+  run bash "$RC" --report --root "$FX"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"(latest release: none found)"* ]]
+  [[ "$output" == *"## Overdue"$'\n'"- none"* ]]
+  rm "$FX/dev/DEPRECATIONS.md"
+  run bash "$RC" --report --root "$FX"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"note: no dev/DEPRECATIONS.md"* ]]
+}
+
+@test "--report: root defaults to the checkout of the current directory" {
+  shipped
+  registry 'later-name|a later name|name|newer name|7.9.0|8.0.0|T20261201-000002|'
+  commit_all "row"
+  run bash -c 'cd "$1/dev" && bash "$2" --report' _ "$FX" "$RC"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"- later-name:"* ]]
+}
+
+@test "--report: a bad cell count or remove in is a registry problem, still exit 0" {
+  shipped
+  registry 'x|y|name|z|7.9.0|soon|T20261201-000001|'
+  printf '| broken | row |\n' >> "$FX/dev/DEPRECATIONS.md"
+  commit_all "rows"
+  run bash "$RC" --report --root "$FX"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"## Registry problems"* ]]
+  [[ "$output" == *"row x: remove in 'soon'"* ]]
+  [[ "$output" == *"does not have 8 cells"* ]]
+}
+
+@test "--report: usage errors exit 2, and it changes nothing" {
+  shipped
+  commit_all "x"
+  run bash "$RC" --report --bogus
+  [ "$status" -eq 2 ]
+  run bash "$RC" --report 8.0.0
+  [ "$status" -eq 2 ]
+  run bash "$RC" --report --root "$BATS_TEST_TMPDIR/nope"
+  [ "$status" -eq 2 ]
+  run bash -c 'cd "$1" && bash "$2" --report' _ "$BATS_TEST_TMPDIR" "$RC"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"not inside a git checkout"* ]]
+  before="$(git -C "$FX" tag --list; git -C "$FX" rev-parse HEAD; git -C "$FX" status --porcelain)"
+  run bash "$RC" --report --root "$FX"
+  [ "$before" = "$(git -C "$FX" tag --list; git -C "$FX" rev-parse HEAD; git -C "$FX" status --porcelain)" ]
+}
+
+@test "--report: the real repo's rows are Waiting, none Overdue, no problems" {
+  run bash "$RC" --report --root "$REPO_ROOT"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"Registry problems"* ]]
+  [[ "$output" == *"## Waiting for a MAJOR"* ]]
+}
