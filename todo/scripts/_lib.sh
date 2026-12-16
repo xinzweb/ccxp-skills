@@ -71,6 +71,9 @@ function todo-needs() {
 # its `depends_on:` list (human, vpn, owner-decision, person:<alias>, ext:<text>, ...) followed
 # by the items of a legacy `needs:` list (read for one release), one per line, de-duplicated.
 # Task ids are never printed (todo-deps does that). Prints nothing when there are none. Read-only.
+# Two entry forms are machine-readable (drive/scripts/task-ready.sh, T20261215-142642): `pr:<n>` is met when that
+# PR is merged or closed, `run:<id>` when that workflow run is completed; every other entry waits for the owner
+# to drop it from the task file.
 function todo-external() {
   local file="$1"
   {
