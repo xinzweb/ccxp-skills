@@ -26,6 +26,7 @@ function rc_vnum() {
   [[ "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || return 0
   local a b c
   IFS=. read -r a b c <<<"$1"
+  [[ ${#b} -le 3 && ${#c} -le 3 ]] || return 0
   printf '%s' $(( 10#$a * 1000000 + 10#$b * 1000 + 10#$c ))
 }
 
@@ -88,7 +89,8 @@ function rc_check() {
   if [[ -n "$last_tag_arg" ]]; then
     last_tag="$last_tag_arg"
     git -C "$root" rev-parse --verify --quiet "$last_tag^{commit}" >/dev/null || { printf 'release-checklist: --last-tag is not a commit or tag here: %s\n' "$last_tag" >&2; return 2; }
-    if [[ "$last_tag" =~ v?([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then last_ver="${BASH_REMATCH[1]}"; last_num="$(rc_vnum "$last_ver")"; fi
+    [[ "$last_tag" =~ v?([0-9]+\.[0-9]+\.[0-9]+)$ ]] || { printf 'release-checklist: --last-tag must end in a version (X.Y.Z): %s\n' "$last_tag" >&2; return 2; }
+    last_ver="${BASH_REMATCH[1]}"; last_num="$(rc_vnum "$last_ver")"
   elif [[ -n "$tags" ]]; then
     while IFS=$'\t' read -r n v t; do
       [[ "$n" -lt "$vnum" ]] && { last_num="$n"; last_ver="$v"; last_tag="$t"; }
@@ -152,13 +154,13 @@ function rc_check() {
   fi
   local installs="" migrations=""
   while IFS= read -r f; do
-    [[ "$f" == *.sh ]] || continue
+    [[ "$f" == migrate/migrations/*.sh && "${f#migrate/migrations/}" != */* ]] || continue   # top-level units only, as migrate.sh reads them
     base="$(basename "$f" .sh)"; rel="${base%%-*}"
     n="$(rc_vnum "$rel")"; mark="ok"
     if [[ -z "$n" ]]; then mark="WRONG NUMBER: name does not start with <release>-"
     elif [[ "$n" -gt "$vnum" ]]; then mark="WRONG NUMBER: $rel is above $version"
     elif [[ -n "$last_num" && "$n" -le "$last_num" ]]; then mark="WRONG NUMBER: $rel is not above the last release $last_ver"; fi
-    title="$(bash "$root/$f" title 2>/dev/null | head -n 1 || true)"; [[ -n "$title" ]] || title="$base"
+    title="$(bash "$root/$f" title </dev/null 2>/dev/null | head -n 1 || true)"; [[ -n "$title" ]] || title="$base"
     units="$units- $base: $title [$mark]"$'\n'
     [[ "$mark" = ok ]] || unit_findings="$unit_findings$base"$'\n'
     migrations="$migrations- $base: $title"$'\n'
