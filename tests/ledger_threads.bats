@@ -340,6 +340,6 @@ threaded_ledger() {
   grep -q 'thread migrate --dry-run' "$REPO_ROOT/agent-pairing/threads.md"
   grep -q '^- \*\*thread (owner handle)\*\*' "$REPO_ROOT/glossary.md"
   grep -q 'schema 3 script refuses to write a v4 file' "$REPO_ROOT/agent-pairing/persona-refresh.md"
-  grep -q 'threads 2 waiting' "$REPO_ROOT/hud/README.md"
-  grep -q 'threads 2 waiting' "$REPO_ROOT/hud/HELP.md"
+  grep -q 'threads 🙋2 📂5 🅿️1' "$REPO_ROOT/hud/README.md"
+  grep -q 'threads 🙋2 📂5 🅿️1' "$REPO_ROOT/hud/HELP.md"
 }
