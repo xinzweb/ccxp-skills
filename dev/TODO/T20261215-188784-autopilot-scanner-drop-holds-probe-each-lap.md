@@ -102,7 +102,7 @@ scheduled: 2026-12-14
 
 ## Done criteria
 
-- [ ] No hold list and none of `hold-add`, `holds`, `release`, `holds-check`, `prune` or `hold-report`; the loop picks by tier, cursor and lap. Verified by: `tests/autopilot_state.bats` (S4: the commands are gone, `start` drops `holds`) and `autopilot/scripts/autopilot-state.sh` (no `.holds` reader left).
+- [ ] No hold list and none of `hold-add`, `holds`, `release`, `holds-check`, `prune` or `hold-report`; the loop picks by tier, cursor and lap. Verified by: `tests/autopilot_state.bats` (S4: the commands are gone, `holds` is dropped on the next write) and `autopilot/scripts/autopilot-state.sh` (no `.holds` reader left).
 - [ ] A blocked task is probed read-only on its next lap and dispatched only when the probe says `READY`. Verified by: `tests/autopilot_state.bats` (S3a, S3b: `next-visit`, `probe-decision`, the lap walk) and `tests/drive_task_ready.bats` (S1: verdict contract).
 - [ ] `/drive` opens with a read-only readiness check and claims only after it passes; a task that cannot move ends `NEEDS-ATTENTION` with no claim and no claim PR; the scanner calls the same script. Verified by: `tests/drive.bats` and `tests/drive_claim_pr.bats` (S2), `drive/SKILL.md` Phase 1.
 - [ ] A cycle that ends blocked after claiming releases its claim; no claim outlives its work. Verified by: `tests/drive_release_claim.bats` (S2, `drive/scripts/release-claim-pr.sh`).
@@ -162,7 +162,7 @@ scheduled: 2026-12-14
 
 ### The scanner (S3a and S3b script, S4 skill wiring)
 
-- State, additive (an old file with `holds` and `cursors` still reads):
+- State, additive (an old file with `holds` and `cursors` still reads; `_ap_fresh` carries `visit_log` across `off` and `start`, so a restart forgets no stall):
   - `visit_log`: `{ "<T-id>": {at, verdict, reason, snapshot} }`, verdict `advanced` or `stalled` (a dispatched cycle that made no progress, `[probe]` stops included) or `not-ready` (the script skipped it); the last-visit log, a record and never a skip list; pruned of ids that left `dev/TODO`. The name is new on purpose: `_ap_update` (`autopilot-state.sh:369-370`) deletes the retired `visits` key from every write, and an old file's `visits` has another shape
   - `lap`: `{n, started_at, visited: [ids], progress: bool}`
   - `cursors`: kept, now the last task visited per tier
@@ -177,12 +177,12 @@ scheduled: 2026-12-14
 - `next-visit` lists tasks with `todo-next.sh --ids` but without `--skip-gated`: the readiness script is the one gate, so a task with an external `depends_on` entry is visited (and its `pr:`/`run:` entries read) every lap.
 - Foreign means the `target-repo:` value names a repo other than this clone's own origin repo (owner item 6, applied as written). It also stops the scanner from driving hub-tracked tasks whose code lands elsewhere (`drive/SKILL.md` Phase 1.5); none exist in this repo, and an explicit `/drive` of one still works.
 - The cap: `cap` counts `cycles_today`, so probes and `probed` stops never consume `daily_cycle_cap`.
-- Removal (S4): `hold-add`, `holds`, `release`, `holds-check`, `prune`, `hold-report`, the held-tasks list of `final-report` (it lists blocked visits and their last probe time instead), and every "hold" word of `SKILL.md`, `parallel.md` and `dispatch-prompt.md`.
+- Removal (S4): `hold-add`, `holds`, `release`, `holds-check`, `prune`, `hold-report`, the held-tasks list of `final-report` (it lists stalled visits and their last probe time instead), and every "hold" word of `SKILL.md`, `parallel.md` and `dispatch-prompt.md`.
 
 ### HUD and wording (S5)
 
 - `working` = busy slots in the state file (`slots`, fresh under 3 h): the autopilot's own running cycles. `claimed` (new key `apclaimed`) = tasks claimed by the autopilot's dispatch clones; the gap between the two is the stale-claim signal the owner saw (7 claimed, 1 working). Interactive sessions' claims are not the autopilot's and stay in the existing queue-cell `claimed` bucket (other sessions, `hud/scripts/hud-lib.sh:658`, `:776`), whose name and meaning do not change. S5 settles how the clones' claimant ids are read.
-- `apholds` goes: `hud/model.ts` (the AUTOPILOT row, lines 1737-1743, and the parser at 215), `types/index.d.ts` (the type), `hud/scripts/hud-data.sh`, `hud/scripts/hud-lib.sh`, `hud/README.md`, `hud/HELP.md`, `hud/pure.test.ts`, `tests/hud_*.bats`. The AUTOPILOT progress row shows `working N, claimed M`, and may show `N blocked, last probed <age>` read from `visits`; never "held".
+- `apholds` goes: `hud/model.ts` (the AUTOPILOT row, lines 1737-1743, and the parser at 215), `types/index.d.ts` (the type), `hud/scripts/hud-data.sh`, `hud/scripts/hud-lib.sh`, `hud/README.md`, `hud/HELP.md`, `hud/pure.test.ts`, `tests/hud_*.bats`. The AUTOPILOT progress row shows `working N, claimed M`, and may show `N stalled, last probed <age>` read from `visit_log`; never "held".
 
 ## Alternatives considered and rejected
 
@@ -207,11 +207,11 @@ scheduled: 2026-12-14
 
 1. **d152 is superseded for the autopilot.** New wording: the dispatcher skips a task only by rule (a foreign `target-repo`, an open `depends_on` it resolves to a leaf, a gate, a live peer claim) or when the readiness script says `NOT-READY`; the script's one-line reason, kept in the last-visit record, is the record. No hold, no task-file marker. The owner's global log is theirs to change; nothing was written to it.
 2. **d156 stands**: the cursor stays; it loses its hold-skipping half.
-3. **Revisit bound**: an unchanged `NOT-READY`/blocked task is dispatched again after `probe_recheck_hours` (24) so an unreadable change cannot hide it for long; the owner may set it in the config file.
+3. **Revisit bound**: an unchanged task whose last dispatched visit stalled is dispatched again after `probe_recheck_hours` (24) so an unreadable change cannot hide it for long; the owner may set it in the config file.
 4. **Foreign repo**: skipped in `next-visit` only, never in the readiness script, so an explicit `/drive` keeps the cross-repo route. No task in this queue carries `target-repo` today, so no list to move; who moves one later (d98) stays the owner's call and is not filed here.
 5. **Report mark**: a `/drive` that stops at its first phase ends `NEEDS-ATTENTION: T<id> — [probe] <reason>`; a stop after the claim (guardrail case found mid-run) has no `[probe]` mark and counts as a cycle.
 6. **Old holds**: dropped silently by `start`, no `/migrate` unit. `holds` is a local cache of derived facts, not owner data: nothing is lost that the owner would act on, and the new reader ignores it either way. The removed subcommands are internal helper commands called only by `autopilot/SKILL.md`, not skill, alias or verb names, so no deprecation row (`upgrades.md` sections 1 and 3 cover names the owner types); the plugin ships helper and skill text together.
-7. **Claim release**: a small release PR at the end of a blocked cycle, only when no branch or PR for the task is in flight.
+7. **Claim release**: a small release PR at the end of a blocked cycle, only when no open PR and no pushed branch under 24 h old is in flight for the task.
 8. **Compatibility order**: S1 to S3b add commands and state without removing any; the loop keeps working on the old text until S4 switches the skill over and removes the hold commands; S5 is independent of the scanner commands.
 9. **Holds are stripped on every write once S4 ships** (`_ap_update` gains `holds` in its `del`, next to `visits` and `parked`), not only at `start`, because `_ap_start` does nothing to a loop that is already on.
 10. **Sizing**: the umbrella is 8 as filed work; the real size is the sub-tasks below, each 1-2.
