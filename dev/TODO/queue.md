@@ -33,3 +33,4 @@ reprioritize.
 - [T20261215-410663](T20261215-410663-bus-request-lifecycle-design.md): Bus request lifecycle (design only)
 - [T20261216-360417](T20261216-360417-explicit-repo-decides-worktree-and-branch-target.md): An explicit `--repo` decides where /task new, stage, claim and release put the worktree and branch
 - [T20261216-324587](T20261216-324587-hud-merge-day-week-usage-rows.md): HUD: merge the DAY and WEEK usage rows into one row
+- [T20261216-857937](T20261216-857937-claimed-session-breaks-pinned-task-lint.md): `claimed_session` in the claim breaks a consumer's pinned task lint
