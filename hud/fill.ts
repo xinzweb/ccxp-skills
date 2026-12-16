@@ -73,7 +73,7 @@ export function charWidth(cp: number): number {
 }
 
 /** [char, columns] pairs of the text with ANSI stripped; a narrow symbol's emoji selector (U+FE0F) adds the second column. */
-function cells(text: string): Array<[string, number]> {
+export function cells(text: string): Array<[string, number]> {
   const out: Array<[string, number]> = []
   let prevNarrow = false
   for (const ch of stripAnsi(text)) {

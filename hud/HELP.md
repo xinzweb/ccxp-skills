@@ -58,7 +58,7 @@ Context LEFT in this session, as a percent and a bar: `ctx 64% ▓▓▓▓▓�
 
 ## jobs | ready, working
 
-Background jobs from the job ledger: green `READY` = no job is running, yellow `WORKING (N)` = N jobs running now. Source: the ledger file `hud/scripts/ledger.sh` writes (`ccxp-ledger.json` in the profile dir), not the engine's agent list. No ledger, no cell. `/hud details` adds `parked N`, thread counts (`threads 2 waiting · 5 open · 1 parked`, only when the ledger has threads) and the finished-tasks cell: `last 24h: 12 tasks finished ▲ / 28d average 9.3/day` (tasks finished in the last 24 hours and the average per day over the last 28 days, `9d average` for a younger journal, counted from the repo's `dev/JOURNAL` on `origin/<default>`; green `▲` above the average, red `▼` below). Switch: `jobs`.
+Background jobs from the job ledger: green `READY` = no job is running, yellow `WORKING (N)` = N jobs running now. Source: the ledger file `hud/scripts/ledger.sh` writes (`ccxp-ledger.json` in the profile dir), not the engine's agent list. No ledger, no cell. `/hud details` shows the WORK row as `WORKING 🔨 3 🅿️ 2 | threads 🙋2 📂5 🅿️1 | ✅ 12/24h ▲ AVG(28d) = 9.3/day`: 🔨 = jobs running (`READY` instead while none run), 🅿️ = parked (jobs, then threads), 🙋 = threads waiting on you (yellow), 📂 = open threads (the threads group shows only when the ledger has threads), ✅ = tasks finished in the last 24 hours, then `AVG` = the average per day over the last 28 days (`AVG(9d)` for a younger journal, counted from the repo's `dev/JOURNAL` on `origin/<default>`; green `▲` above the average, red `▼` below). A narrow terminal shortens only the finished group (`✅12▲ AVG 9.3/d`, then `✅12▲`). Switch: `jobs`.
 
 ## queue
 
@@ -164,7 +164,7 @@ First, with no divider:
 `──── session ────`, this session:
 
 - `SESSION` context left, the bus (name, sent and received counts, unread), your last prompt time, then the subscription limits (the `DAY` and `WEEK` lines)
-- `WORK` everything the autopilot does not run: READY / WORKING counts only jobs without the `autopilot` flag, then parked, thread counts by state (waiting on you, open, parked; hidden without threads) and the finished-tasks cell (tasks finished in the last 24 hours, with the 28-day average per day, from the journal). The one-row band's READY / WORKING still counts every running job
+- `WORK` everything the autopilot does not run: READY / WORKING counts only jobs without the `autopilot` flag, then `🅿️ N` parked jobs, `threads 🙋 📂 🅿️` thread counts (waiting on you, open, parked; hidden without threads) and the finished cell `✅ n/24h AVG(28d) = m/day` (tasks finished in the last 24 hours, with the 28-day average per day, from the journal), groups joined by `|`. The one-row band's READY / WORKING still counts every running job
 - `RELEASE` the plugin's GitHub address, the version, and the count of unreleased commits
 - `LEDGER` this session's ledger.md as a full absolute path (clickable); each session has its own, so replies no longer end with a `Ledger:` line
 

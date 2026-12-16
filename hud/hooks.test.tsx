@@ -509,7 +509,7 @@ test('/hud details is a toggle: the first run expands the band to detail lines, 
   // Only the expanded view has the jobs-per-day cell.
   const expanded = async () => {
     const band = await $.ui.mount(BAND(140))
-    const isExpanded = (await band.find({ type: 'Text', text: /^last 24h: 8 tasks finished/ })) !== undefined
+    const isExpanded = (await band.find({ type: 'Text', text: /^✅ 8\/24h/ })) !== undefined
     await band.unmount()
     return isExpanded
   }
@@ -536,9 +536,9 @@ test('/hud details: the detail lines carry repo, ctx, jobs, autopilot with CI, a
   const band = await $.ui.mount(BAND(140))
   expect(await band.find({ type: 'Text', text: /acme\/proj/ })).toBeDefined()
   expect(await band.find({ type: 'Text', text: /context 64% left/ })).toBeDefined()
-  expect(await band.find({ type: 'Text', text: /^WORKING \(1\)$/ })).toBeDefined()
+  expect(await band.find({ type: 'Text', text: /^WORKING 🔨 1$/ })).toBeDefined()
   expect(await band.find({ type: 'Text', text: /Redo HUD repo field/ })).toBeUndefined() // running jobs are not listed in details
-  expect(await band.find({ type: 'Text', text: /^parked 1$/ })).toBeDefined()
+  expect(await band.find({ type: 'Text', text: /^🅿️ 1$/ })).toBeDefined()
   expect(await band.find({ type: 'Text', text: /running/ })).toBeDefined()
   expect(await band.find({ type: 'Text', text: /failing/ })).toBeDefined()
   expect(await band.find({ type: 'Text', text: /\(3m ago\)/ })).toBeDefined()

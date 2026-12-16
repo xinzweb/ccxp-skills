@@ -32,8 +32,8 @@ undefined_helpers() {
 # (they need the claude-code runner), so this pins the structure statically.
 @test "details builds a WORK section before AUTOPILOT, and WORK filters out the autopilot-flagged ledger rows" {
   grep -qE "sectionRows\('AUTOPILOT', statusCells" "$MODEL"
-  grep -qE "section\('WORK', jobCells\)" "$MODEL"
-  [ "$(grep -n "sectionRows('AUTOPILOT'" "$MODEL" | head -1 | cut -d: -f1)" -gt "$(grep -n "section('WORK'" "$MODEL" | cut -d: -f1)" ]
+  grep -qE "sectionRows\('WORK', cells, width, WORK_SEP\)" "$MODEL"
+  [ "$(grep -n "sectionRows('AUTOPILOT'" "$MODEL" | head -1 | cut -d: -f1)" -gt "$(grep -n "sectionRows('WORK'" "$MODEL" | cut -d: -f1)" ]
   grep -qE "led\.running\.filter\(j => !isApJob\(j\)\)" "$MODEL"
 }
 

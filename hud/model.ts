@@ -1,6 +1,6 @@
 // ccxp-hud model: pure snapshot + band layout. No `$`, so it is unit-testable.
 
-import { charWidth, displayWidth } from './fill'
+import { cells as cellWidths, displayWidth } from './fill'
 import type { ApConfig, ApStats, Behind, Bus, Autopilot, Ci, CiState, Field, HelperData, Hub, HudConfig, JobStats, Jobs, Issues, Kpi, Ledger, Nightly, PluginVersion, Queue, Rca, RcaState, SessionInfo, Snapshot, Trend, TrendRow } from '../types'
 
 export type { Autopilot, Ci, HelperData, Jobs, Snapshot }
@@ -57,6 +57,9 @@ function parseStats(x: unknown): ApStats | null {
   return { has_history: o.has_history === true, approx: o.approx === true, merged_24h: num(o.merged_24h), cycles_24h: num(o.cycles_24h), avg_merged_24h: num(o.avg_merged_24h), trend }
 }
 
+/** The parked glyph: U+1F17F plus the emoji selector U+FE0F, drawn two columns wide (`textWidth` and the wrap count the selector). */
+const PARK = '\u{1F17F}\uFE0F'
+
 /** Thread counts by state from the helper's `ledger.threads` ({waiting, open, parked}); anything else (v3 ledger, old helper) is absent. */
 function parseThreadCounts(x: unknown): { waiting: number; open: number; parked: number } | undefined {
   if (typeof x !== 'object' || x === null || Array.isArray(x)) return undefined
@@ -65,18 +68,18 @@ function parseThreadCounts(x: unknown): { waiting: number; open: number; parked:
   return { waiting: whole(t.waiting), open: whole(t.open), parked: whole(t.parked) }
 }
 
-/** `threads 2 waiting · 5 open · 1 parked`: zero parts left out, nothing when there is no thread; waiting on the owner is yellow. */
+/** `threads 🙋2 📂5 🅿️1`: zero parts left out, nothing when there is no thread; 🙋 (waiting on the owner) is yellow, 📂 open, 🅿️ parked. */
 function threadSegs(t: { waiting: number; open: number; parked: number } | undefined): Seg[] | null {
   if (!t || t.waiting + t.open + t.parked === 0) return null
   const parts: Seg[] = []
-  const add = (n: number, label: string, color?: Seg['color']) => {
+  const add = (n: number, glyph: string, color?: Seg['color']) => {
     if (n === 0) return
-    if (parts.length > 0) parts.push({ text: ' · ', dim: true })
-    parts.push({ text: `${n} ${label}`, ...(color ? { color } : {}) })
+    if (parts.length > 0) parts.push({ text: ' ' })
+    parts.push({ text: `${glyph}${n}`, ...(color ? { color } : {}) })
   }
-  add(t.waiting, 'waiting', 'warning')
-  add(t.open, 'open')
-  add(t.parked, 'parked')
+  add(t.waiting, '🙋', 'warning')
+  add(t.open, '📂')
+  add(t.parked, PARK)
   return [{ text: 'threads ' }, ...parts]
 }
 
@@ -752,14 +755,12 @@ const textWidth = (text: string) => {
   }
   return n
 }
-/** Columns of one character (a wide emoji is 2, a joiner or selector 0). */
-const colsOf = (ch: string) => charWidth(ch.codePointAt(0)!)
-/** The text without its last `cols` columns (a wide character that straddles the cut goes whole). */
+/** The text without its last `cols` columns (a wide character that straddles the cut goes whole; an emoji selector counts with its symbol, so `🅿️` is 2). */
 function cutTail(text: string, cols: number): string {
-  const chars = [...text]
+  const cs = cellWidths(text)
   let left = cols
-  while (left > 0 && chars.length > 0) left -= colsOf(chars.pop()!)
-  return chars.join('')
+  while (left > 0 && cs.length > 0) left -= cs.pop()![1]
+  return cs.map(([ch]) => ch).join('')
 }
 const widthOf = (segs: Seg[]) => segs.reduce((n, s) => n + textWidth(s.text), 0)
 const SEP = ' │ '
@@ -1013,20 +1014,33 @@ function apStatsVariants(ap: Autopilot): Variants | null {
 }
 
 /**
- * The jobs line's 24h cell (details only): `last 24h: 8 tasks finished ▲ / 28d average 9.3/day`. The count is the tasks finished
- * in the rolling last 24 h, the average is tasks per day over the last `window_days` days (28, or the journal's own span in
- * days when it is younger: `9d average`), both from dev/JOURNAL, at one decimal; a green `▲` above, a red `▼` below, NO arrow
- * when equal at that decimal. No stats, no cell. Nothing else is shown: no lifetime figure, total or first-entry date.
+ * The WORK row's finished-tasks group (details only), widest first: `✅ 8/24h ▲ AVG(28d) = 9.3/day`, `✅8▲ AVG 9.3/d`, `✅8▲`.
+ * The count is the tasks finished in the rolling last 24 h, the average is tasks per day over the last `window_days` days
+ * (28, or the journal's own span in days when it is younger: `AVG(9d)`), both from dev/JOURNAL, at one decimal; a green `▲`
+ * above, a red `▼` below, NO arrow when equal at that decimal. No stats, no group. Nothing else is shown: no lifetime figure,
+ * total or first-entry date.
  */
-function jobStatsSegs(st: JobStats | null | undefined): Seg[] | null {
+function jobStatsVariants(st: JobStats | null | undefined): Seg[][] | null {
   if (!st) return null
   const glyph = st.trend === 'up' ? '▲' : st.trend === 'down' ? '▼' : ''
+  const color = st.trend === 'up' ? ('success' as const) : ('error' as const)
+  const avg = st.avg_finished_day.toFixed(1)
+  const arrow = (lead: string): Seg[] => (glyph ? [{ text: `${lead}${glyph}`, color }] : [])
   return [
-    { text: `last 24h: ${st.finished_24h} ${st.finished_24h === 1 ? 'task' : 'tasks'} finished` },
-    ...(glyph ? [{ text: ` ${glyph}`, color: st.trend === 'up' ? ('success' as const) : ('error' as const) }] : []),
-    { text: ` / ${st.window_days}d average ${st.avg_finished_day.toFixed(1)}/day`, dim: true },
+    [{ text: `✅ ${st.finished_24h}/24h` }, ...arrow(' '), { text: ` AVG(${st.window_days}d) = ${avg}/day`, dim: true }],
+    [{ text: `✅${st.finished_24h}` }, ...arrow(''), { text: ` AVG ${avg}/d`, dim: true }],
+    [{ text: `✅${st.finished_24h}` }, ...arrow('')],
   ]
 }
+
+/** The WORK row's jobs group: `WORKING 🔨 3 🅿️ 2` (yellow), or `READY 🅿️ 0` (green, no hammer count) when nothing runs; the parked count is dim at 0. */
+function jobsGroupSegs(running: number, parked: number): Seg[] {
+  const state: Seg = running > 0 ? { text: `WORKING 🔨 ${running}`, color: 'warning' } : { text: 'READY', color: 'success' }
+  return [state, { text: ' ' }, { text: `${PARK} ${parked}`, dim: parked === 0 }]
+}
+
+/** The separator between the WORK row's groups. */
+const WORK_SEP = ' | '
 
 /** Commits behind this many or more turn the behind count to the warning colour (a stale clone); fewer stay neutral. */
 export const BEHIND_WARN = 20
@@ -1574,7 +1588,7 @@ function wrapSegs(segs: Seg[], avail: number): Seg[][] {
   const words: Array<{ space: boolean; pieces: Piece[]; len: number }> = []
   let prevSpace: boolean | null = null
   for (const sg of segs) {
-    for (const ch of sg.text) {
+    for (const [ch, cw] of cellWidths(sg.text)) {
       const space = /\s/.test(ch)
       if (prevSpace !== space) words.push({ space, pieces: [], len: 0 })
       prevSpace = space
@@ -1582,7 +1596,7 @@ function wrapSegs(segs: Seg[], avail: number): Seg[][] {
       const last = w.pieces[w.pieces.length - 1]
       if (last && last.seg === sg) last.text += ch
       else w.pieces.push({ seg: sg, text: ch })
-      w.len += colsOf(ch)
+      w.len += cw
     }
   }
   const lines: Seg[][] = [[]]
@@ -1600,8 +1614,8 @@ function wrapSegs(segs: Seg[], avail: number): Seg[][] {
       let line: Piece[] = []
       let n = 0
       for (const pc of w.pieces) {
-        for (const ch of pc.text) {
-          if (n + colsOf(ch) > left) {
+        for (const [ch, cw] of cellWidths(pc.text)) {
+          if (n + cw > left) {
             push(line)
             lines.push([])
             line = []
@@ -1612,7 +1626,7 @@ function wrapSegs(segs: Seg[], avail: number): Seg[][] {
           const lp = line[line.length - 1]
           if (lp && lp.seg === pc.seg) lp.text += ch
           else line.push({ seg: pc.seg, text: ch })
-          n += colsOf(ch)
+          n += cw
         }
       }
       push(line)
@@ -1634,7 +1648,7 @@ function wrapSegs(segs: Seg[], avail: number): Seg[][] {
  * terminal wraps onto further lines indented under the cells (cells stay whole when they fit; a cell wider than a line
  * wraps at its own spaces). Nothing is truncated. [] when the section has no cell.
  */
-function sectionRows(label: string, cells: Array<Seg[] | null>, width: number): Seg[][] {
+function sectionRows(label: string, cells: Array<Seg[] | null>, width: number, sep: string = SEP): Seg[][] {
   const live = cells.filter((c): c is Seg[] => c !== null && c.length > 0)
   if (live.length === 0) return []
   const avail = Math.max(10, width - DETAIL_LABEL_WIDTH)
@@ -1645,8 +1659,8 @@ function sectionRows(label: string, cells: Array<Seg[] | null>, width: number): 
     cur = []
   }
   for (const cell of live) {
-    if (cur.length > 0 && widthOf(cur) + SEP.length + widthOf(cell) <= avail) {
-      cur.push({ text: SEP, dim: true }, ...cell)
+    if (cur.length > 0 && widthOf(cur) + sep.length + widthOf(cell) <= avail) {
+      cur.push({ text: sep, dim: true }, ...cell)
     } else if (cur.length === 0 && widthOf(cell) <= avail) {
       cur = [...cell]
     } else if (widthOf(cell) <= avail) {
@@ -1678,7 +1692,7 @@ function isApJob(j: { flags?: string }): boolean {
  *   SUPPORT  the customer-issue stats (opt-in), then the support trend
  *   ──── session ────
  *   SESSION  context left, the bus (name, counts, unread), last prompt (stamp and age); then the DAY and WEEK usage lines on own rows
- *   WORK     the ledger rows WITHOUT the autopilot flag: jobs state (READY / WORKING (N)), parked, last 24h jobs
+ *   WORK     the ledger rows WITHOUT the autopilot flag, as `WORKING 🔨 3 🅿️ 2 | threads 🙋2 📂5 🅿️1 | ✅ 23/24h ▲ AVG(28d) = 10.3/day` (READY while idle; the finished group has two narrower forms)
  *   RELEASE  the plugin's GitHub URL, the ccxp version label, the number of unreleased commits
  *   LEDGER   the absolute path of this session's ledger.md
  *   ──── repo ────
@@ -1760,16 +1774,16 @@ export function detailRows(snap: Snapshot, cfg: HudConfig, columns: number, nowM
   }
   const apStats = ap ? apStatsVariants(ap) : null
   const led = h?.ledger
-  const jobCells: Array<Item | null> = []
+  // The WORK row's groups: jobs, profile total, threads, finished. Variants differ only in the finished group, widest first.
+  let workVariants: Array<Array<Seg[] | null>> = []
   if (led) {
     // WORK counts only the rows without the `autopilot` flag: the autopilot's cycles are summarised in AUTOPILOT.
-    const state = jobState(led.running.filter(j => !isApJob(j)).length)
-    const parked = led.parked.length
-    const js = jobStatsSegs(led.stats)
-    const thr = threadSegs(led.threads)
+    const jobs = jobsGroupSegs(led.running.filter(j => !isApJob(j)).length, led.parked.length)
     // Profile total next to this session's own count, only while the running list is filtered to this session.
-    const tot = h?.session && led.running_total !== undefined ? one('jobstotal', [{ text: `profile total: ${led.running_total} running`, dim: true }]) : null
-    jobCells.push(one('state', [{ text: state.text, color: state.color }]), tot, one('parked', [{ text: `parked ${parked}`, dim: parked === 0 }]), thr ? one('threads', thr) : null, js ? one('jobs24', js) : null)
+    const tot: Seg[] | null = h?.session && led.running_total !== undefined ? [{ text: `profile total: ${led.running_total} running`, dim: true }] : null
+    const thr = threadSegs(led.threads)
+    const fin = jobStatsVariants(led.stats) ?? [null]
+    workVariants = fin.map(f => [jobs, tot, thr, f])
   }
   const dopSegs = dopDetailSegs(h)
   // `working N, claimed M`: working = the busy slots (the autopilot's own running cycles), claimed = queued tasks claimed by its dispatch
@@ -1807,7 +1821,13 @@ export function detailRows(snap: Snapshot, cfg: HudConfig, columns: number, nowM
     ])
     // Each usage line is a row of its own, in the form that fits beside the section label; the first carries the label when alone.
     for (const line of usageLines(snap, width - DETAIL_LABEL_WIDTH, nowMs, true)) rows.push(...sectionRows(rows.length > sessionStart ? '' : 'SESSION', [line], width))
-    section('WORK', jobCells)
+    // The fullest form that takes the fewest lines: one line when the groups fit, the narrower finished group otherwise, wrapped when even that is too wide.
+    let work: Seg[][] = []
+    for (const cells of workVariants) {
+      const lines = sectionRows('WORK', cells, width, WORK_SEP)
+      if (work.length === 0 || lines.length < work.length) work = lines
+    }
+    rows.push(...work)
     section('RELEASE', [urlItem, verItem, unreleasedItem])
     // LEDGER: this session's ledger.md as a bare absolute path (no `~`, so the terminal makes it clickable); there can be several ledgers per profile.
     section('LEDGER', [led?.md ? [{ text: led.md, dim: true }] : null])
