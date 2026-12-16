@@ -30,7 +30,7 @@ description: autopilot-state.sh gains the scanner: visit_log and lap state, next
 
 ## Test plan
 
-- [ ] `tests/autopilot_state.bats` (fixture state and repo via `mktemp -d`, `AUTOPILOT_STATE_FILE` set): cursor wrap and lap detection, a busy slot keeps the lap open, foreign repo skipped, gated task still visited, old-state compat, `visit_log` survives writes and an `off`/`start`.
+- [ ] `tests/autopilot_state.bats` (fixture state and repo via `mktemp -d`, `AUTOPILOT_STATE_FILE` set): cursor wrap and lap detection, a busy slot keeps the lap open, `lap-end` idle/continue with `lap.progress` seeded directly in the fixture (the `record progress` path is S3b), foreign repo skipped, gated task still visited, old-state compat, `visit_log` survives writes and an `off`/`start`.
 - [ ] Run bats one suite at a time with `</dev/null`, a timeout and `env -u CCXP_LEDGER_FILE -u CCXP_SESSION -u CCXP_HUD_CACHE_DIR CLAUDE_CONFIG_DIR=$(mktemp -d)`; fixtures from `mktemp -d`, `cd` into it and check `pwd`; never touch the owner profile state.
 
 ## Done criteria
@@ -38,3 +38,4 @@ description: autopilot-state.sh gains the scanner: visit_log and lap state, next
 - [ ] The scanner walk works: `tests/autopilot_state.bats` (`next-visit`, `visit`, `lap-end`).
 - [ ] Foreign repo skipped by rule: `tests/autopilot_state.bats`.
 - [ ] Old state files still read: `tests/autopilot_state.bats` (holds, cursors, visits fixtures).
+- [ ] `claude plugin validate .` shows zero warnings.

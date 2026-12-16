@@ -37,3 +37,4 @@ description: autopilot-state.sh gains probe-decision with the probe_recheck_hour
 - [ ] `probe-decision` and the 24 h bound: `tests/autopilot_state.bats`.
 - [ ] Probes do not consume `daily_cycle_cap`: `tests/autopilot_state.bats` (`record probed`, `cap`).
 - [ ] A no-progress lap idles for `idle_retry_minutes`: `tests/autopilot_state.bats` (`lap-end`, `delay idle`).
+- [ ] `claude plugin validate .` shows zero warnings.

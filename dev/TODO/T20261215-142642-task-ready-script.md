@@ -18,7 +18,7 @@ description: drive/scripts/task-ready.sh prints READY or NOT-READY, a one-line r
 ## Problem
 
 - Part of T20261215-188784 (autopilot as a scanner). The parent design names this part and its place in the order: this task is its row in the "Sub-tasks" table.
-- Backward compatible by rule: an old state file with `holds` and `cursors` must still read, and nothing is renamed or removed that a caller types.
+- Backward compatible by rule: it only adds a script and a documented entry grammar; no caller changes.
 
 ## Solution
 
@@ -38,3 +38,4 @@ description: drive/scripts/task-ready.sh prints READY or NOT-READY, a one-line r
 - [ ] The script exists and honors the contract: `tests/drive_task_ready.bats`, `drive/scripts/task-ready.sh`.
 - [ ] The `pr:`/`run:` grammar is documented: `todo/scripts/_lib.sh`, `repo-conventions/templates/task.md`.
 - [ ] Read-only: `tests/drive_task_ready.bats` asserts the fixture tree and `git status` are unchanged after every run.
+- [ ] `claude plugin validate .` shows zero warnings.
