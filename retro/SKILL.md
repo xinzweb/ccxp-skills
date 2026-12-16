@@ -449,6 +449,12 @@ Idempotent — skip if an open chore for that same `<metric> on <repo>` regressi
 
 **Report**: add a `## Single-home rules` section after `## Persona review` (candidate count, gaps filed, dismissed).
 
+### Phase 4h: Overdue deprecation rows
+
+- Run `bash <skills-root>/migrate/scripts/release-checklist.sh --report` in the repo under review (read-only, exit 0; `upgrades.md` section 7): its `Overdue` part lists rows whose `remove in` release is already cut but still stand. Remove nothing here; file one task per row (remove it or re-date it), or say "none".
+
+**Report**: add a `## Overdue deprecations` section after `## Single-home rules` (the rows, tasks filed).
+
 ### Phase 5: Write the retro report
 
 Create `dev/JOURNAL/YYYY-MM-DD-retro-weekly.md` with:

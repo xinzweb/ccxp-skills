@@ -98,6 +98,8 @@ Do not re-derive a ranking the queue already encodes: a wrong order is a `/task 
 - A thin pool goes under `## Notes` (e.g. "3 candidates skipped, still `Open`"); never fill the gap from other `Open` tasks.
 - Interactive runs (`CCXP_CRON_MODE` unset/`0`) skip this filter and proceed straight to step 3.
 
+**Waiting deprecations.** Run `bash <skills-root>/migrate/scripts/release-checklist.sh --report` (read-only; `upgrades.md` section 7) and copy its `Waiting for a MAJOR` rows under `## Notes` in step 5: what waits for the owner's next MAJOR. Never act on them here.
+
 ### 3 Pre-IPM design pass — interactive only (skipped when `CCXP_CRON_MODE=1`)
 
 **This step never runs unattended** — it's where business priorities get weighed and a candidate becomes ready to implement, a judgment call reserved for a human (see "Cron mode vs. interactive mode" above).

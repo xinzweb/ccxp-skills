@@ -2,6 +2,7 @@
 # migrate/scripts/release-checklist.sh — what the release gate needs, printed (T20261215-215382; rules: upgrades.md section 7).
 #
 #   release-checklist.sh <version> [--root <dir>] [--last-tag <tag>]
+#   release-checklist.sh --report [--root <dir>]
 #
 # <version> is the release being cut (X.Y.Z, a leading v is allowed). Reads dev/DEPRECATIONS.md, `git tag` and
 # `git diff <last tag> -- migrate/migrations` (working tree, untracked units included) of --root, which must be the top level
@@ -12,14 +13,18 @@
 #   Units added   migration units new since the last tag, each with its number checked (above the last tag, at most <version>)
 #   Release notes skeleton: Deprecated, Removed, Migrations due, Owner steps after updating
 # Exit 0 when nothing needs action, 1 when any Due, Too early, Leftover next or wrong unit number is listed (or the registry
-# is malformed), 2 on a usage or git error. Read-only: it never tags, bumps a version, edits a file or pushes (it runs
+# is malformed), 2 on a usage or git error.
+# --report (T20261215-425450; for /retro and /ipm) needs no <version>: it reads the same registry against the latest release tag and
+# prints "Overdue" (a row whose `remove in` release is already cut: a version at or below the latest tag, or `next MAJOR` with an
+# X.0.0 tag newer than `since`) and "Waiting for a MAJOR" (every other row). --root defaults to the git checkout of the current
+# directory in this mode. Exit 0 whatever it lists (it reports, the release step gates), 2 on a usage or git error. Read-only: it never tags, bumps a version, edits a file or pushes (it runs
 # `bash <unit> title` for each added unit, as migrate.sh does, so --root is a checkout you trust). Bash 3.2 safe, sourceable.
 set -euo pipefail
 
 _RC_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 _RC_US=$'\037'   # a field separator that is not whitespace, so empty registry cells survive `read`
 
-function rc_usage() { printf 'usage: release-checklist.sh <version> [--root <dir>] [--last-tag <tag>]\n' >&2; }
+function rc_usage() { printf 'usage: release-checklist.sh <version> [--root <dir>] [--last-tag <tag>] | --report [--root <dir>]\n' >&2; }
 
 # rc_vnum X.Y.Z -> one integer that sorts like the version (each part below 1000); empty when not a version
 function rc_vnum() {
@@ -59,6 +64,69 @@ function rc_rows() {
 
 # rc_sec <title> <body>: a section, "- none" when the body is empty
 function rc_sec() { printf '\n## %s\n' "$1"; if [[ -n "$2" ]]; then printf '%s' "$2"; else printf -- '- none\n'; fi; }
+
+# rc_report [--root <dir>]: the weekly view of the registry (see the header), read-only
+function rc_report() {
+  local root="" arg
+  while [[ $# -gt 0 ]]; do
+    arg="$1"; shift
+    case "$arg" in
+      --root) [[ $# -gt 0 ]] || { rc_usage; return 2; }; root="$1"; shift ;;
+      -h|--help) rc_usage; return 0 ;;
+      *) rc_usage; return 2 ;;
+    esac
+  done
+  [[ -n "$root" ]] || root="$PWD"
+  [[ -d "$root" ]] || { printf 'release-checklist: no such directory: %s\n' "$root" >&2; return 2; }
+  root="$(cd "$root" && pwd -P)"
+  local top; top="$(git -C "$root" rev-parse --show-toplevel 2>/dev/null)" || top=""
+  [[ -n "$top" ]] || { printf 'release-checklist: not inside a git checkout: %s\n' "$root" >&2; return 2; }
+  root="$(cd "$top" && pwd -P)"
+
+  local tags latest_num="" latest_ver="" n v t
+  tags="$(rc_tags "$root")"
+  while IFS=$'\t' read -r n v t; do
+    [[ -n "$n" ]] && { latest_num="$n"; latest_ver="$v"; }
+  done <<<"$tags"
+
+  local reg="$root/dev/DEPRECATIONS.md" rec kind id what use since remove_in task lineno rnum snum is_overdue
+  local overdue="" waiting="" bad_registry=""
+  if [[ -f "$reg" ]]; then
+    while IFS= read -r rec; do
+      kind="${rec%%"$_RC_US"*}"
+      case "$kind" in
+        B) lineno="${rec#B"$_RC_US"}"; bad_registry="$bad_registry- registry line $lineno does not have 8 cells (run the registry lint)"$'\n' ;;
+        R)
+          IFS="$_RC_US" read -r _ id what _ use since remove_in task _ <<<"$rec"
+          is_overdue=0
+          if [[ "$remove_in" = "next MAJOR" ]]; then
+            snum="$(rc_vnum "$since")"
+            if [[ -n "$snum" ]]; then
+              while IFS=$'\t' read -r n v t; do
+                [[ -n "$n" && "$v" =~ ^[0-9]+\.0\.0$ && "$n" -gt "$snum" ]] && is_overdue=1
+              done <<<"$tags"
+            fi
+          else
+            rnum="$(rc_vnum "$remove_in")"
+            if [[ -z "$rnum" ]]; then bad_registry="$bad_registry- row $id: remove in '$remove_in' is neither \`next MAJOR\` nor a version"$'\n'; continue; fi
+            [[ -n "$latest_num" && "$rnum" -le "$latest_num" ]] && is_overdue=1
+          fi
+          if [[ "$is_overdue" = 1 ]]; then
+            overdue="$overdue- $id: $what; remove in $remove_in is cut (latest release $latest_ver) but the row still stands (task $task): remove it or re-date it with the reason written in the row"$'\n'
+          else
+            waiting="$waiting- $id: $what; remove in $remove_in, deprecated since $since; use instead: $use (task $task)"$'\n'
+          fi ;;
+      esac
+    done < <(rc_rows "$reg")
+  fi
+
+  printf '# Deprecation rows (latest release: %s)\n' "${latest_ver:-none found}"
+  [[ -f "$reg" ]] || printf 'note: no dev/DEPRECATIONS.md under %s, no deprecation rows\n' "$root"
+  rc_sec "Overdue" "$overdue"
+  rc_sec "Waiting for a MAJOR" "$waiting"
+  [[ -z "$bad_registry" ]] || rc_sec "Registry problems" "$bad_registry"
+  return 0
+}
 
 function rc_check() {
   local version="" root="$_RC_HERE/../.." last_tag_arg="" arg
@@ -195,5 +263,5 @@ function rc_check() {
 
 # Run only if executed directly (not sourced)
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
-  rc_check "$@"
+  if [[ "${1:-}" = "--report" ]]; then shift; rc_report "$@"; else rc_check "$@"; fi
 fi
