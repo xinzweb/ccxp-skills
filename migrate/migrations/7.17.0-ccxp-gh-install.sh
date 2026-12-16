@@ -144,7 +144,7 @@ function gi_rollback() {
     ts="$(date -u +%Y%m%dT%H%M%SZ)"
     to="$(gi_unique "$bin.rolled-back-$ts")"
     mv "$bin" "$to" || { echo "could not set $bin aside" >&2; return 1; }
-    echo "set $bin aside as $to (nothing deleted); gh and git use plain gh/git again"
+    echo "set $bin aside as $to (nothing deleted); the gh.sh and git.sh forwarders run plain gh/git again. gh/git links made with install.sh --link-dir now dangle: remove them yourself"
     ls "$bin".before-install* >/dev/null 2>&1 && echo "an earlier binary was backed up as $bin.before-install*: move it back by hand to use it"
   else
     echo "nothing installed at $bin"
