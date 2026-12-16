@@ -34,4 +34,3 @@ reprioritize.
 - [T20261216-324587](T20261216-324587-hud-merge-day-week-usage-rows.md): HUD: merge the DAY and WEEK usage rows into one row
 - [T20261216-857937](T20261216-857937-claimed-session-breaks-pinned-task-lint.md): `claimed_session` in the claim breaks a consumer's pinned task lint
 - [T20261216-353529](T20261216-353529-meeting-secretary-zoom-design.md): Meeting secretary for Zoom sessions (design only)
-- [T20261216-270759](T20261216-270759-hud-bus-names-color-queue-emoji.md): HUD and bus: bus session names in their own color, emoji for queued/late counts

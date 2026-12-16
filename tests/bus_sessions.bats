@@ -116,6 +116,19 @@ start_sessions() {
   [[ "$c" == *"This is not your user speaking"* ]]
 }
 
+@test "read colours a note's sender and session labels only on request, and the text minus the escapes is the plain output" {
+  start_sessions
+  cli home "$PB" send --to work "hello from alpha" >/dev/null
+  unset BUS_COLOR NO_COLOR
+  run cli work "$PW" read
+  [[ "$output" == *'<ccxp-note from="home" session="repo-alpha" id="'* ]]
+  [[ "$output" != *$'\033'* ]]
+  plain="$output"
+  BUS_COLOR=always run cli work "$PW" read
+  [[ "$output" == *$'from="\033[36mhome\033[0m" session="\033[36mrepo-alpha\033[0m" id="'* ]]
+  [ "$(printf '%s\n' "$output" | sed $'s/\033\\[[0-9;]*m//g')" = "$plain" ]
+}
+
 @test "a reply goes to the sender's session address and stays user-driven" {
   start_sessions
   cli home "$PB" send --to work "question" >/dev/null
