@@ -1,9 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 type: feature
 source: owner conversation 2026-12-16 ("The HUD /bus stats is too long, anyway to reduce the length? give me some variations"; chose "L30, Band D, Details 2"; "L90 file it")
 description: Shorten the HUD bus cell (Band D) and its details row (Details 2); update README, HELP and tests
+claimed_by: cc1-9f320372:f4af0b02fba1849b
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-14
 ---
 
 # T20261216-423454: Shorten the HUD bus cell and details row (Band D + Details 2)
