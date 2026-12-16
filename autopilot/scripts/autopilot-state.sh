@@ -37,15 +37,21 @@
 #   set-clone <slot> <path>     remember the slot's dispatch clone (slot 1 = dispatch_clone_path)
 #   cap                         print ok | capped:<cycles|merges>  (rolls the day)
 #   record <outcome> [merged] [task-id] [reason] [--slot N]
-#                               outcome: progress|idle|stuck|waiting|bottomed|capped;
+#                               outcome: progress|idle|stuck|waiting|bottomed|capped|probed;
 #                               bottomed = a cycle that only stalled on tasks (leaves the
 #                               stuck/waiting counters and the notice flags alone, wakes in 60 s);
+#                               probed = a /drive that stopped at its read-only first phase (`NEEDS-ATTENTION: T<id> — [probe]
+#                               <reason>`, no claim): like bottomed it wakes in 60 s and leaves the stuck/waiting counters and
+#                               the notices alone, and it is not a cycle: cycle_count, cycles_today (so daily_cycle_cap),
+#                               last_cycle_at and the lifetime counters do not move, and the merged argument is ignored (0);
+#                               `record progress` also sets lap.progress (creating the lap object when absent);
 #                               updates counters + next_wake_at, prints the
 #                               notice kind to send (idle|resumed|stuck|waiting|
 #                               capped) or "none"
 #                               every record also appends one line to the history log
 #   stats [--json]              rolling-24h and lifetime progress from the history
-#                               log + state counters (see ap-stats)
+#                               log + state counters (see ap-stats); `capped` and `probed` ticks are not
+#                               cycles (--json adds probed_24h, the text form is unchanged)
 #   delay <outcome>             seconds until the next wake
 #   remaining                   seconds until next_wake_at (0 when due)
 #   overdue [grace-seconds]     seconds the next loop is late (total lateness), reported only when it exceeds
@@ -72,6 +78,16 @@
 #                               id, or nothing when the lap is complete; exit 3 (nothing printed) when <repo>/dev/TODO/queue.md is
 #                               missing, 2 on an unknown flag.
 #                               Writes nothing. Additive: `top` and `pickable` are unchanged.
+#   probe-decision <task-id> <READY|NOT-READY> <snapshot>
+#                               the scanner's dispatch rule after task-ready.sh (T20261215-298278, part of T20261215-188784): prints
+#                               one line, `dispatch` or `skip <reason>`. NOT-READY is `skip not-ready`. READY is `dispatch`, unless the
+#                               task's last visit_log entry is `stalled` with the same non-empty snapshot (whitespace stripped, as
+#                               `visit` stores it) and is younger than config `probe_recheck_hours` (default 24): then `skip unchanged
+#                               since <time>: <last reason>`. An age at or over the bound, a future or unparseable time, a changed or
+#                               empty snapshot, no entry, no state file and an `advanced` or `not-ready` last visit all `dispatch`
+#                               (fail open: a change nothing readable shows must not hide a task for more than the bound). Writes
+#                               nothing; exit 2 on a bad task id, a verdict other than READY or NOT-READY, or a wrong argument count.
+#                               Unused until the loop calls it (S4).
 #   visit <task-id> <advanced|stalled|not-ready> "<reason>" <snapshot>
 #                               record one visit after a cycle (or a skip): `visit_log[<id>] = {at, verdict, reason, snapshot}`
 #                               (the last-visit log; a record, never a skip list), add the id to `lap.visited`, move the tier cursor to
@@ -120,9 +136,12 @@
 #   classify <file|->           parse a /drive sub-agent's final report (the
 #                               MERGED:/STUCK:/NEEDS-ATTENTION:/WAITING: lines)
 #                               -> "<outcome> <merged> <task-id|-> <reason>",
-#                               outcome progress|waiting|stuck|idle, ready for
+#                               outcome progress|waiting|stuck|bottomed|probed, ready for
 #                               `record`; exit 2 (and a stuck line) when no
-#                               report line is recognized
+#                               report line is recognized. `probed 0 <id> <reason>` (the mark stripped, the last
+#                               marked line wins) when every NEEDS-ATTENTION line that names a task id starts its
+#                               reason with `[probe]` and nothing merged, advanced, stuck or waiting is reported;
+#                               an unmarked line, a merge or an advance keeps the old outcome (bottomed, progress)
 #   attention <file|->          one "<task-id><TAB><reason>" line per
 #                               NEEDS-ATTENTION entry of a report
 #   clone-path [repo-root] [--slot N]
@@ -149,6 +168,7 @@
 #   AUTOPILOT_DATA_DIR (the whole data directory), AUTOPILOT_NOW, AUTOPILOT_TODAY, AUTOPILOT_SLACK_SEND, AUTOPILOT_REPO_ROOT, AUTOPILOT_TARGET_ROOT (the repo every call acts on; CCXP_SESSIONS_DIR
 #   enables the session record when AUTOPILOT_STATE_FILE is set).
 # Config (config.json in the data directory, see ap-data.sh): daily_cycle_cap, daily_merge_cap, idle_retry_minutes,
+#   probe_recheck_hours (1-168, default 24: how long an unchanged, stalled READY task is skipped by probe-decision),
 #   max_dop (cycles at the
 #   same time, 3-16, default 3: 2 slots are always reserved for urgent work, so below 3 is refused and a
 #   smaller file value reads as 3), reserved_slots (0-8, default 2, at most max_dop minus 1: slots kept for
@@ -626,7 +646,7 @@ ap-cap() {
 ap-delay() {
   local outcome="${1:?outcome}" f n d key; f=$(ap-state-file)
   case "$outcome" in
-    progress|bottomed) echo 60 ;;
+    progress|bottomed|probed) echo 60 ;;
     idle) echo $(( $(ap-config idle_retry_minutes 32) * 60 )) ;;
     capped) echo 3600 ;;
     held) echo 300 ;;
@@ -941,7 +961,7 @@ ap-stats() {
        | select((.ts | strings | ep) != null) | {t: (.ts | ep), o: (.outcome | strings // ""), m: (.merged | n)}] as $h
     | ($now - 86400) as $cut
     | ($h | map(select(.t > $cut and .t <= $now))) as $w
-    | def cyc: map(select(.o != "capped")) | length;
+    | def cyc: map(select(.o != "capped" and .o != "probed")) | length;
       def cnt($k): map(select(.o == $k)) | length;
       ([(($s.lifetime_cycles // $s.cycle_count) | n), ($h | cyc)] | max) as $lc
     | ([(($s.lifetime_merged // $s.merged_count) | n), ($h | map(.m) | add // 0)] | max) as $lm
@@ -955,7 +975,7 @@ ap-stats() {
     | ([($w | map(.m) | add // 0), $est_m] | max) as $m24
     | {has_history: (($h | length) > 0), window_hours: 24, approx: $approx,
        cycles_24h: ([($w | cyc), $est_c] | max), merged_24h: $m24,
-       stuck_24h: ($w | cnt("stuck")), waiting_24h: ($w | cnt("waiting")), idle_24h: ($w | cnt("idle")),
+       probed_24h: ($w | cnt("probed")), stuck_24h: ($w | cnt("stuck")), waiting_24h: ($w | cnt("waiting")), idle_24h: ($w | cnt("idle")),
        lifetime_cycles: $lc, lifetime_merged: $lm, lifetime_days: ($days | r2),
        avg_cycles_24h: $ac, avg_merged_24h: $am,
        trend: (($am * 10 | round) / 10 | if $m24 > . then "up" elif $m24 < . then "down" else "flat" end)}' "$hf" 2>/dev/null) || out=""
@@ -974,8 +994,9 @@ ap-record() {
   _ap_parse_slot "$@" || return 2
   set -- ${AP_REST[@]+"${AP_REST[@]}"}
   local outcome="${1:?outcome}" merged="${2:-0}" task="${3:-}" reason="${4:-}" f notice=none
-  case "$outcome" in progress|idle|stuck|waiting|bottomed|capped) ;; *) echo "bad outcome: $outcome" >&2; return 1 ;; esac
+  case "$outcome" in progress|idle|stuck|waiting|bottomed|capped|probed) ;; *) echo "bad outcome: $outcome" >&2; return 1 ;; esac
   [[ "$merged" =~ ^[0-9]+$ ]] || merged=0
+  [ "$outcome" = probed ] && merged=0   # a probe merged nothing
   [ "$(ap-status)" = on ] || { echo none; return 0; }
   f=$(ap-state-file)
   _ap_roll_day
@@ -983,6 +1004,7 @@ ap-record() {
   was_idle=$(jq -r '.idle_notified' "$f"); was_stuck=$(jq -r '.stuck_notified' "$f")
   was_wait=$(jq -r '.waiting_notified' "$f"); was_capped=$(jq -r '.capped_notified' "$f")
   [ "$outcome" = capped ] && cycle=0   # a capped tick dispatched nothing
+  [ "$outcome" = probed ] && cycle=0   # a probe stopped before its claim: not a cycle, never counts against the cap (T20261215-298278)
   _ap_update --arg o "$outcome" --arg now "$(ap-now)" --arg t "$task" --arg r "$reason" --argjson m "$merged" --argjson c "$cycle" --arg slot "$AP_SLOT" '
     (.lifetime_started_at //= .started_at) | (.lifetime_cycles //= .cycle_count) | (.lifetime_merged //= .merged_count)
     | .lifetime_cycles += $c | .lifetime_merged += $m
@@ -990,14 +1012,15 @@ ap-record() {
     | .last_cycle_at = (if $c == 1 then $now else .last_cycle_at end) | .last_outcome = $o
     | .last_task = (if $t == "" then null else $t end)
     | .last_stuck_reason = (if $o == "stuck" and $r != "" then $r else null end)
-    | .stuck_count = (if $o == "stuck" then .stuck_count + 1 elif $o == "waiting" or $o == "bottomed" then .stuck_count else 0 end)
-    | .waiting_count = (if $o == "waiting" then .waiting_count + 1 elif $o == "bottomed" then .waiting_count else 0 end)
+    | .stuck_count = (if $o == "stuck" then .stuck_count + 1 elif $o == "waiting" or $o == "bottomed" or $o == "probed" then .stuck_count else 0 end)
+    | .waiting_count = (if $o == "waiting" then .waiting_count + 1 elif $o == "bottomed" or $o == "probed" then .waiting_count else 0 end)
     | '"$AP_JQ_MIGRATE"' | .slots |= del(.[$slot]) | '"$AP_JQ_MIRROR"
   ap-history-append "$outcome" "$merged" "$task"
   case "$outcome" in
     progress)
       [ "$was_idle" = true ] && notice=resumed
-      _ap_update '.idle_notified = false | .stuck_notified = false | .waiting_notified = false | .capped_notified = false' ;;
+      _ap_update --arg now "$(ap-now)" '.idle_notified = false | .stuck_notified = false | .waiting_notified = false | .capped_notified = false
+        | .lap = (((.lap | objects) // {}) | {n: ((.n | numbers) // 1), started_at: ((.started_at | strings) // $now), visited: ((.visited | arrays) // []), progress: true})' ;;
     idle)
       if [ "$was_idle" != true ]; then notice=idle; _ap_update '.idle_notified = true'; fi ;;
     stuck)
@@ -1006,7 +1029,7 @@ ap-record() {
       if [ "$(jq -r .waiting_count "$f")" -ge 2 ] && [ "$was_wait" != true ]; then notice=waiting; _ap_update '.waiting_notified = true'; fi ;;
     capped)
       if [ "$was_capped" != true ]; then notice=capped; _ap_update '.capped_notified = true'; fi ;;
-    bottomed) : ;;
+    bottomed|probed) : ;;
   esac
   d=$(ap-delay "$outcome"); nw=$(( $(_ap_epoch "$(ap-now)") + d ))
   _ap_update --arg w "$(_ap_iso "$nw")" '.next_wake_at = $w'
@@ -1307,6 +1330,36 @@ ap-lap-end() {
   echo "$out"
 }
 
+# probe-decision <id> <READY|NOT-READY> <snapshot>: see the usage header. Read-only: never writes the state file.
+ap-probe-decision() {
+  local usage='probe-decision <task-id> <READY|NOT-READY> <snapshot>'
+  [ $# -eq 3 ] || { echo "$usage" >&2; return 2; }
+  local id="$1" verdict="$2" snap="$3" f rec at_s at_e now_e hours age
+  [[ "$id" =~ $AP_TASK_ID_RE ]] || { echo "probe-decision: not a task id: $id" >&2; return 2; }
+  case "$verdict" in READY|NOT-READY) ;; *) echo "probe-decision: verdict must be READY or NOT-READY, got '$verdict'" >&2; return 2 ;; esac
+  if [ "$verdict" = NOT-READY ]; then echo "skip not-ready"; return 0; fi
+  snap=$(printf '%s' "$snap" | tr -d '[:space:]')   # the same normalisation `visit` stores
+  f=$(ap-state-file)
+  rec=$(jq -r --arg id "$id" '((.visit_log | objects) // {})[$id] | objects | select(.verdict == "stalled") | [(.at | strings), (.snapshot | strings), (.reason | strings)] | map(gsub("\u001f"; " ")) | join("\u001f")' "$f" 2>/dev/null || true)
+  if [ -n "$rec" ] && [ -n "$snap" ]; then
+    local rsnap rreason
+    IFS=$'\037' read -r at_s rsnap rreason <<<"$rec"   # a non-whitespace separator: an empty stored snapshot must stay a field
+    # unchanged: the stored snapshot is the same non-empty digest, and the stall is younger than the bound
+    if [ -n "$rsnap" ] && [ "$rsnap" = "$snap" ] && [[ "$at_s" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]]; then
+      at_e=$(_ap_epoch "$at_s"); now_e=$(_ap_epoch "$(ap-now)"); hours=$(ap-config probe_recheck_hours 24)
+      # a hand-edited file value is clamped to the documented 1-168 (and read as decimal: "08" is 8)
+      hours=$(( 10#$hours )); [ "$hours" -le 168 ] || hours=168
+      if [[ "$at_e" =~ ^[0-9]+$ && "$now_e" =~ ^[0-9]+$ ]]; then
+        age=$(( now_e - at_e ))
+        if [ "$age" -ge 0 ] && [ "$age" -lt $(( hours * 3600 )) ]; then
+          echo "skip unchanged since $at_s: $rreason"; return 0
+        fi
+      fi
+    fi
+  fi
+  echo dispatch
+}
+
 # pickable [repo-root]: pick | drift | none (see the usage header). Tasks in flight in a busy slot and held
 # tasks are not pickable; drift (a /drive sweep would fix mechanical findings) only counts when no slot is busy.
 ap-pickable() {
@@ -1382,6 +1435,7 @@ ap-classify() {
   [ -n "$src" ] || { echo "classify <file|->" >&2; return 2; }
   lines=$(_ap_report_lines "$src") || { echo "classify: no such file: $src" >&2; return 2; }
   local merged=0 merged_id="" stuck=0 stuck_id="" stuck_reason="" waiting=0 wait_reason="" attn=0 adv=0 adv_id=""
+  local probe=0 probe_id="" probe_reason="" ir
   local re_id='^(T[0-9]+(-[0-9]+)?)'
   while IFS= read -r line; do
     case "$line" in
@@ -1406,7 +1460,16 @@ ap-classify() {
         if [[ "$rest" =~ $re_id ]]; then adv=$(( adv + 1 )); adv_id="${BASH_REMATCH[1]}"; fi ;;
       NEEDS-ATTENTION:*)
         rest=$(printf '%s' "${line#NEEDS-ATTENTION:}" | sed -E 's/^[[:space:]]+//')
-        if [[ "$rest" =~ $re_id ]]; then attn=$(( attn + 1 )); fi ;;
+        if [[ "$rest" =~ $re_id ]]; then
+          attn=$(( attn + 1 ))
+          # the report mark of /drive's read-only first phase: `<id> — [probe] <reason>` (T20261215-298278)
+          ir=$(_ap_id_reason "$rest" | _ap_strip_runs) || ir=""
+          reason="${ir#*$'\t'}"
+          if [[ "$reason" == "[probe]"* ]]; then
+            probe=$(( probe + 1 )); probe_id="${ir%%$'\t'*}"
+            probe_reason=$(printf '%s' "${reason#"[probe]"}" | sed -E 's/^[[:space:]]+//')
+          fi
+        fi ;;
     esac
   done <<EOF_LINES
 $lines
@@ -1423,6 +1486,9 @@ EOF_LINES
   elif [ "$stuck" = 1 ]; then
     [ -n "$stuck_id" ] || stuck_id="${merged_id:--}"
     printf 'stuck %s %s %s\n' "$merged" "$stuck_id" "${stuck_reason:-stuck}"
+  elif [ "$attn" -gt 0 ] && [ "$probe" -eq "$attn" ]; then
+    # every named NEEDS-ATTENTION line is a [probe] stop (nothing merged or advanced, nothing stuck or waiting): no claim, not a cycle
+    printf 'probed 0 %s %s\n' "$probe_id" "${probe_reason:-probe stopped}"
   elif [ "$attn" -gt 0 ]; then
     printf 'bottomed 0 - only needs-attention tasks reported\n'
   else
@@ -1613,7 +1679,7 @@ ap-final-report() {
 # Config settings: key<TAB>default<TAB>min<TAB>max. The only source of the valid keys and ranges.
 _ap_config_spec() {
   printf '%s\t%s\t%s\t%s\n' daily_cycle_cap 64 1 1000 daily_merge_cap 64 1 1000 \
-    idle_retry_minutes 32 30 60 max_dop 3 3 16 reserved_slots 2 0 8 quota_steer 0 0 1 quota_low_pct 20 1 90 quota_max_age_minutes 10 1 120
+    idle_retry_minutes 32 30 60 max_dop 3 3 16 reserved_slots 2 0 8 quota_steer 0 0 1 quota_low_pct 20 1 90 quota_max_age_minutes 10 1 120 probe_recheck_hours 24 1 168
 }
 
 # The raw override for a key ("" when absent or not a positive integer).
@@ -1715,7 +1781,7 @@ autopilot-state() {
     local bnd bpath; bnd=$(ap-bind-get); bpath=$(printf '%s' "$bnd" | cut -f2)
     if [ -n "$bpath" ] && [ ! -d "$bpath" ]; then AP_DATA=$(ap-data-dir-slug "$(printf '%s' "$bnd" | cut -f1)" 2>/dev/null || true); fi
   fi
-  case "$cmd" in start|resume|pause|record|busy|hold-add|set-clone|config-set|config-reset|cap|delay|wake|release|notify|prune|hold|holds-check|top|pickable|next-visit|visit|lap-end)
+  case "$cmd" in start|resume|pause|record|busy|hold-add|set-clone|config-set|config-reset|cap|delay|wake|release|notify|prune|hold|holds-check|top|pickable|next-visit|probe-decision|visit|lap-end)
     if [ -z "$AP_DATA" ] && [ -z "${AUTOPILOT_STATE_FILE:-}" ]; then echo "autopilot: no data directory (no profile dir or no repo)" >&2; return 1; fi ;;
   esac
   case "$cmd" in
@@ -1723,7 +1789,7 @@ autopilot-state() {
     off) ap-off ;; busy) ap-busy "$@" ;; cap) ap-cap ;; record) ap-record "$@" ;; stats) ap-stats "$@" ;; delay) ap-delay "$@" ;;
     remaining) ap-remaining ;; overdue) ap-overdue "$@" ;; eligible) ap-eligible "$@" ;; pickable) ap-pickable "$@" ;;
     slots) ap-slots "$@" ;; routine-free) ap-routine-free ;; guard) ap-guard ;; hold) ap-hold "$@" ;; wake) ap-wake "$@" ;; set-clone) ap-set-clone "$@" ;;
-    top) ap-top "$@" ;; next-visit) ap-next-visit "$@" ;; visit) ap-visit "$@" ;; lap-end) ap-lap-end "$@" ;; plan) ap-plan "$@" ;; prune) ap-prune "$@" ;; 
+    top) ap-top "$@" ;; next-visit) ap-next-visit "$@" ;; probe-decision) ap-probe-decision "$@" ;; visit) ap-visit "$@" ;; lap-end) ap-lap-end "$@" ;; plan) ap-plan "$@" ;; prune) ap-prune "$@" ;; 
     hold-add) ap-hold-add "$@" ;; hold-report) ap-hold-report "$@" ;; holds) ap-holds "$@" ;; release) ap-release "$@" ;; holds-check) ap-holds-check "$@" ;;
     notify) ap-notify "$@" ;;
     classify) ap-classify "$@" ;; attention) ap-attention "$@" ;; clone-path) ap-clone-path "$@" ;; dispatch-prompt) ap-dispatch-prompt "$@" ;;
