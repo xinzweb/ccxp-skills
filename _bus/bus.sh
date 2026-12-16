@@ -20,7 +20,7 @@
 # Env: CCXP_BUS_ROOT (default ~/.ccxp/bus), CCXP_BUS_NAME (overrides the profile's name), CCXP_VIA_CCX=1 (set by the ccx launcher: the
 #      SessionStart hook then creates the profile's config itself and registers the session), CCXP_BUS_AUTO=0 (opt out of that), CCXP_BUS_SESSION,
 #      CCXP_BUS_SESSION_PID, NOW=<YYYY-MM-DDTHH:MM:SSZ> (pins the clock), BUS_WATCH_SECS, BUS_WATCH_POLL,
-#      BUS_ROTATE_BYTES, BUS_LOCK_MAX_AGE, BUS_MAX_NOTES, BUS_MAX_CHARS, BUS_FULL_NOTES, BUS_FULL_BYTES, BUS_QUEUED_WARN_HOURS (default 4), CCXP_BUS_PROFILE_DIRS (extra profile dirs for the init clash scan, colon-separated), BUS_TEST_CRASH (test hook: send-mid | deliver-after-inject).
+#      BUS_COLOR (auto | always | never: names in cyan on human output, see bus_color_init), BUS_ROTATE_BYTES, BUS_LOCK_MAX_AGE, BUS_MAX_NOTES, BUS_MAX_CHARS, BUS_FULL_NOTES, BUS_FULL_BYTES, BUS_QUEUED_WARN_HOURS (default 4), CCXP_BUS_PROFILE_DIRS (extra profile dirs for the init clash scan, colon-separated), BUS_TEST_CRASH (test hook: send-mid | deliver-after-inject).
 # Needs bash, jq and POSIX tools (stat, tail, head, od, ps, kill) available on macOS and Linux. No flock.
 #
 # Trust: a note is another agent's text. It is sanitized (control chars stripped, "<" escaped, each line quoted)
@@ -65,6 +65,26 @@ function bus_configured() {
 }
 
 function bus_valid_name() { [[ "${1:-}" =~ ^[a-z0-9-]{1,32}$ ]]; }
+
+# Colour for a HUMAN terminal only (T20261216-270759). bus_color_init sets BUS_CS/BUS_CE (cyan on, reset), or both empty:
+#   BUS_COLOR=always -> on; BUS_COLOR=never -> off; otherwise (auto) on only when stdout is a terminal, NO_COLOR is empty and TERM is not dumb.
+# It must run in the command's own shell (a $(...) would see a pipe). Used by read, peers and status. Never by deliver or watch:
+# that output is the hook's model-facing block (a name inside from="..." is parsed as data) and a pipe is never a terminal.
+# Only a value already validated as a bus name or address is ever wrapped, so no sender text reaches the escape sequence.
+BUS_CS=""; BUS_CE=""
+function bus_color_init() {
+  BUS_CS=""; BUS_CE=""
+  case "${BUS_COLOR:-auto}" in
+    always) ;;
+    never) return 0 ;;
+    *) [[ -z "${NO_COLOR:-}" && "${TERM:-}" != dumb && -t 1 ]] || return 0 ;;
+  esac
+  BUS_CS=$'\033[36m'; BUS_CE=$'\033[0m'
+}
+# bus_cname <name or address>: the name in colour (when bus_color_init turned it on and the value is a valid name or address), else as is
+function bus_cname() {
+  if [[ -n "$BUS_CS" && "${1:-}" =~ ^[a-z0-9-]{1,32}(/[a-z0-9-]{1,32})?$ ]]; then printf '%s%s%s' "$BUS_CS" "$1" "$BUS_CE"; else printf '%s' "${1:-}"; fi
+}
 # A mailbox key is a profile name, or "<name>.<session slug>" for one session of a multi-session profile (T20261211-135660).
 function bus_valid_key() { [[ "${1:-}" =~ ^[a-z0-9-]{1,32}(\.[a-z0-9-]{1,32})?$ ]]; }
 # A registry session label as a bus-safe slug: lowercase a-z 0-9 -, 32 characters at most.
@@ -1110,7 +1130,8 @@ function bus_cmd_status() {
     printf '{"unread":%s,"from":"%s"}\n' "$total" "$from"
     return 0
   fi
-  echo "bus $total · $from"
+  bus_color_init
+  echo "bus $total · $(bus_cname "$from")"
 }
 
 # info [--json]: what the HUD bus cell shows. Read-only and lock-free (after bus_unsafe's one-time fs.ok stamp). Silent exit 0
@@ -1252,7 +1273,8 @@ function bus_cmd_peers() {
   [[ -n "$out" ]] || out='[]'
   if [[ "$json" == 1 ]]; then printf '%s\n' "$out"; return 0; fi
   [[ "$out" != '[]' ]] || { echo "(no live sessions)"; return 0; }
-  jq -r '.[] | .address + (if .you then "  (you)" else "" end)' <<<"$out"
+  bus_color_init
+  jq -r --arg cs "$BUS_CS" --arg ce "$BUS_CE" '.[] | $cs + .address + $ce + (if .you then "  (you)" else "" end)' <<<"$out"
 }
 
 function bus_cmd_read() {
@@ -1266,7 +1288,8 @@ function bus_cmd_read() {
   bus_resolve_session ""; slug="$BUS_SLUG"
   [[ -z "$slug" ]] || bus_unsafe "$root" "$me.$slug" >/dev/null || { echo "bus: refusing to read an unsafe bus" >&2; return 5; }
   since="$(bus_receipts_since_iso "$root")"
-  { cat "$root"/inbox/*.jsonl "$root"/archive/*.jsonl "$root"/receipts/*.jsonl 2>/dev/null; true; } | jq -R -s -r --argjson now "$(bus_now)" --arg me "$me" --arg th "$thread" --arg slug "$slug" \
+  bus_color_init
+  { cat "$root"/inbox/*.jsonl "$root"/archive/*.jsonl "$root"/receipts/*.jsonl 2>/dev/null; true; } | jq -R -s -r --argjson now "$(bus_now)" --arg me "$me" --arg th "$thread" --arg slug "$slug" --arg cs "$BUS_CS" --arg ce "$BUS_CE" \
     --argjson maxbody "$BUS_MAX_BODY" --arg since "$since" --argjson cut "$(( $(bus_now) - $(bus_retention) * 86400 ))" --argjson warn "$(bus_warn_hours)" "$BUS_JQ_DEFS"'
     def mine: (.to // "" | tostring) as $t | $t == $me or ($slug != "" and $t == ($me + "/" + $slug)) or ($slug == "" and ($t | startswith($me + "/")));
     def isrcpt: type == "object" and .kind == "receipt" and (.note | okid) and ((.delivered_at // "") | type == "string" and test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$"))
@@ -1280,11 +1303,13 @@ function bus_cmd_read() {
           elif ($now - $t) >= $warn * 3600 then "queued \(($now - $t) / 3600 | floor)h, not picked up"
           else "queued" end end;
     def withstatus($s): if $s == "" then . else sub("\">\n"; "\" status=\"\($s)\">\n") end;
+    # human terminal only ($cs empty otherwise): the sender and session names (already checked by isnote and okname) in colour
+    def paint: if $cs == "" then . else sub("^<ccxp-note from=\"(?<f>[a-z0-9-]+)\""; "<ccxp-note from=\"\($cs)\(.f)\($ce)\"") | sub("^(?<h><ccxp-note [^\n]*? session=\")(?<s>[a-z0-9-]+)\""; "\(.h)\($cs)\(.s)\($ce)\"") end;
     split("\n") | map(try fromjson catch null) as $all
     | ($all | map(select(isrcpt)) | sort_by(.delivered_at) | reverse | map({key: .note, value: .}) | from_entries) as $rc
     | $all | map(select(isnote and (.from == $me or mine)))
     | map(select($th == "" or .id == $th or .thread == $th)) | to_entries | map(.value + {_i: .key}) | unique_by(.id) | sort_by(.time, ._i)
-    | if length == 0 then "(no notes)" else hdr + (map(. as $n | note | withstatus($n | status($rc))) | join("\n")) + "\n</ccxp-notes>" end'
+    | if length == 0 then "(no notes)" else hdr + (map(. as $n | note | paint | withstatus($n | status($rc))) | join("\n")) + "\n</ccxp-notes>" end'
 }
 
 function bus_retention() {

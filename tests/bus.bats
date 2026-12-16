@@ -306,6 +306,44 @@ mode() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
   [ "$output" = "(no notes)" ]
 }
 
+# ---- colour for a human terminal only (T20261216-270759) ---------------------------------------------
+
+ESC=$'\033'
+strip_ansi() { sed $'s/\033\\[[0-9;]*m//g'; }
+
+@test "read and status colour the names only when asked for a terminal: BUS_COLOR=always colours, a pipe and NO_COLOR do not" {
+  as home send --to work "question" >/dev/null
+  as work send --to home "answer" >/dev/null
+  # a pipe (what an agent sees): plain text, no escape byte
+  run as work read; [[ "$output" != *"$ESC"* ]]
+  plain="$output"
+  # forced colour: from="<cyan>home<reset>", and the text minus the escapes is exactly the plain output
+  run env BUS_COLOR=always CLAUDE_CONFIG_DIR="$P/prof-work" bash "$BUS" read
+  [[ "$output" == *"from=\"${ESC}[36mhome${ESC}[0m\""* ]]
+  [[ "$output" == *"from=\"${ESC}[36mwork${ESC}[0m\""* ]]
+  [ "$(printf '%s\n' "$output" | strip_ansi)" = "$plain" ]
+  # only validated names are wrapped: the note body never carries an escape byte
+  [[ "$(printf '%s\n' "$output" | grep -c '^> ')" == "$(printf '%s\n' "$plain" | grep -c '^> ')" ]]
+  # NO_COLOR and BUS_COLOR=never keep it plain; NO_COLOR without BUS_COLOR is plain too
+  run env NO_COLOR=1 CLAUDE_CONFIG_DIR="$P/prof-work" bash "$BUS" read; [[ "$output" != *"$ESC"* ]]
+  run env BUS_COLOR=never CLAUDE_CONFIG_DIR="$P/prof-work" bash "$BUS" read; [[ "$output" != *"$ESC"* ]]
+  # status names the newest sender
+  as home send --to work "again" >/dev/null
+  run env BUS_COLOR=always CLAUDE_CONFIG_DIR="$P/prof-work" bash "$BUS" status
+  [ "$output" = "bus 2 · ${ESC}[36mhome${ESC}[0m" ]
+  run as work status; [ "$output" = "bus 2 · home" ]
+}
+
+@test "the hook output is never coloured: deliver prints no escape byte even with BUS_COLOR=always" {
+  as home send --to work "hello" >/dev/null
+  run env BUS_COLOR=always CLAUDE_CONFIG_DIR="$P/prof-work" bash "$BUS" deliver </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"ccxp-note"* ]]
+  [[ "$output" != *"$ESC"* ]]
+  [[ "$output" != *"\\u001b"* ]]
+  [ -n "$(jq -r '.hookSpecificOutput.additionalContext' <<<"$output")" ]
+}
+
 # ---- concurrency and crashes -------------------------------------------------------------------------
 
 @test "4 writers x many notes while the reader drains: every note delivered, no torn lines, no duplicates" {
