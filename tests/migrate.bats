@@ -12,6 +12,8 @@ setup() {
   export CCXP_LEDGER_FILE="$CLAUDE_CONFIG_DIR/ccxp-ledger.json" CCXP_REPOS_FILE="$CLAUDE_CONFIG_DIR/ccxp-repos.json"
   unset CCXP_SESSION CCXP_DECISIONS_FILE CCXP_MIGRATIONS_DIR
   mkdir -p "$HOME" "$CLAUDE_CONFIG_DIR/ccxp-context"
+  # the ccxp-gh install unit (7.17.0) is due on a fixture machine; this file is about the isolation unit, so the owner "declined" it
+  echo skip > "$CLAUDE_CONFIG_DIR/ccxp-gh-install.answer"
   M="$REPO_ROOT/migrate/scripts/migrate.sh"; SD="$CCXP_SESSIONS_DIR"; WS="$BATS_TEST_TMPDIR/ws"
   ID=7.8.0-session-isolation
   mkdir -p "$WS/alpha/dev/TODO" "$WS/beta/dev/TODO"

@@ -120,7 +120,7 @@ Per-repo CI secret (set in each repo's GitHub settings, not locally):
 | `epic` | `status`/`refresh`/`drive` a standing epic in `dev/EPICS/` — `drive` runs its member tasks one at a time via `/drive` (user-invoked; merges PRs) |
 | `stage` | Deprecated alias for `/task stage`: ensure a task is present in `dev/TODO/queue.md` |
 | `migrate-task` | Deprecated alias for `/task migrate`: move a task file (and its `queue.md` entry) to another repo's `dev/TODO/` (not data migrations: see `migrate`) |
-| `migrate` | After a manual plugin update, run the one-time data migrations the release needs (`/migrate`, `status`, `--rollback <id>`); detect-based, dry run, backup, verify, rollback; units: session isolation, autopilot data by repo; SessionStart prints `N upgrade steps due (titles): run /migrate` and never applies; `/migrate status` ends with the owner checklist for after an update |
+| `migrate` | After a manual plugin update, run the one-time data migrations the release needs (`/migrate`, `status`, `--rollback <id>`); detect-based, dry run, backup, verify, rollback; units: session isolation, autopilot data by repo, optional `ccxp-gh` install; SessionStart prints `N upgrade steps due (titles): run /migrate` and never applies; `/migrate status` ends with the owner checklist for after an update |
 | `top` / `bottom` | Deprecated aliases for `/task top` / `/task bottom`: move a task (or several) to the front/back of the priority queue |
 | `session` | Show or rename this session's anchor (`/session anchor [<name>]`): the chosen name that keys the session folder, ledger and bus address |
 | `pin` | Pin, unpin or re-rank a task in a hub repo's `dev/HUB.md` by PR (also `/task top --hub`) |
@@ -379,7 +379,9 @@ stay invisible as skills). Current set:
   - **Compiled picker (T20261020-231370, stage 2):** `gh.sh` / `git.sh`
     are now minimal forwarders to the Go binary `ccxp-gh`. Build and
     install it with `bash _gh/go/install.sh [--link-dir DIR]` (default
-    `~/.local/bin/ccxp-gh`; override the path with `CCXP_GH_BIN`). Accounts
+    `~/.local/bin/ccxp-gh`; override the path with `CCXP_GH_BIN`); or let
+    `/migrate` offer it (unit `7.17.0-ccxp-gh-install`: install or skip, a
+    skip is remembered and keeps plain `gh`/`git`). Accounts
     come from `gh auth status --json hosts`, no text parsing. **Without the
     binary the forwarders run plain `gh`/`git`** (no per-repo account
     switching; fine on a GitHub Actions runner). With `--link-dir`, `gh`/`git`
