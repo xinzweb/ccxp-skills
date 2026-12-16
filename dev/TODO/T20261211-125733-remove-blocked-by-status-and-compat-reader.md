@@ -1,12 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 3
 depends_on: [T20261124-177980]
 source: epic E3 sub-task (e) follow-up, filed by T20261124-158321
 description: remove the Blocked by status value and the compat reader after the one-minor-release deprecation window
-claimed_by:
-claimed_role:
+claimed_by: cc1-9f320372:2e280762894758fe
+claimed_role: interactive
 scheduled: 2026-12-07
+claimed_session: 6dc8b215
 ---
 
 # T20261211-125733: Remove `Blocked by` status and the compat reader
