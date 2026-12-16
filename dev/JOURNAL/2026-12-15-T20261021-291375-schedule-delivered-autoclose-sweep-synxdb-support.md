@@ -46,7 +46,7 @@ claimed_role:
 - [ ] One observed scheduled dry-run; its candidate list reviewed with the support team.
 - [ ] After the support team's go-ahead, the maintainer enables `--apply`.
 
-## Closed (2026-12-16)
+## Closed (2026-12-15)
 
 - Closed as moved, not implemented here: the work lives in the work session's queue (Synx support repo), now task T20261215-262646, filed through the build-pipeline hub.
 - The claim on this task was released first (`task_claim.sh reclaimable` said `reclaimable`; no `--force`).
