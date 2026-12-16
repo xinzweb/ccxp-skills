@@ -6,6 +6,7 @@ Reordered by `/stage` (append to the end if missing) and `/top` (move to the
 front). It's a plain list — hand-editing the order is a fully valid way to
 reprioritize.
 
+- [T20261215-376146](T20261215-376146-hud-usage-cell-test-fails-near-utc-midnight.md): HUD usage-cell test fails every day from 22:48 to 24:00 in the runner's time zone
 - [T20261215-208108](T20261215-208108-registry-lint-deprecations.md): Registry lint for dev/DEPRECATIONS.md, plus removal wording in reader warnings
 - [T20261215-116210](T20261215-116210-migrate-status-checklist-and-nudge.md): /migrate status prints the owner checklist; nudge says upgrade steps due
 - [T20261215-215382](T20261215-215382-release-checklist-script.md): release-checklist.sh: due deprecations, units since the last tag, release notes block
@@ -46,5 +47,4 @@ reprioritize.
 - [T20261215-202390](T20261215-202390-hud-day-and-week-cell-density.md): HUD DAY and WEEK cell density
 - [T20261215-410663](T20261215-410663-bus-request-lifecycle-design.md): Bus request lifecycle (design only)
 - [T20261215-384299](T20261215-384299-hud-stats-finished-tasks-24h-and-28day-average.md): HUD stats - finished tasks in the last 24 h and a rolling 28-day average, from the journal
-- [T20261215-206625](T20261215-206625-generic-upgrade-migration-deprecation-process.md): A generic upgrade, migration and deprecation process for ccxp-skills
 - [T20261215-188784](T20261215-188784-autopilot-scanner-drop-holds-probe-each-lap.md): Autopilot as a scanner: drop holds, revisit every task once per lap with a read-only probe
