@@ -14,10 +14,11 @@
 #   Release notes skeleton: Deprecated, Removed, Migrations due, Owner steps after updating
 # Exit 0 when nothing needs action, 1 when any Due, Too early, Leftover next or wrong unit number is listed (or the registry
 # is malformed), 2 on a usage or git error.
-# --report (T20261215-425450; for /retro and /ipm) needs no <version>: it reads the same registry against the latest release tag and
-# prints "Overdue" (a row whose `remove in` release is already cut: a version at or below the latest tag, or `next MAJOR` with an
-# X.0.0 tag newer than `since`) and "Waiting for a MAJOR" (every other row). --root defaults to the git checkout of the current
-# directory in this mode. Exit 0 whatever it lists (it reports, the release step gates), 2 on a usage or git error. Read-only: it never tags, bumps a version, edits a file or pushes (it runs
+# --report (first argument; T20261215-425450; for /retro and /ipm) needs no <version>: it reads the same registry against the
+# latest release tag and prints "Overdue" (a row whose `remove in` release is already cut: a version at or below the latest tag,
+# or `next MAJOR` with an X.0.0 tag newer than `since`) and "Waiting for a MAJOR" (every other row), plus "Registry problems"
+# when the header is wrong, a row is malformed or a `remove in` is unreadable. --root defaults to the git checkout of the
+# current directory in this mode. Exit 0 whatever it lists (it reports, the release step gates), 2 on a usage or git error. Read-only: it never tags, bumps a version, edits a file or pushes (it runs
 # `bash <unit> title` for each added unit, as migrate.sh does, so --root is a checkout you trust). Bash 3.2 safe, sourceable.
 set -euo pipefail
 
@@ -90,11 +91,12 @@ function rc_report() {
   done <<<"$tags"
 
   local reg="$root/dev/DEPRECATIONS.md" rec kind id what use since remove_in task lineno rnum snum is_overdue
-  local overdue="" waiting="" bad_registry=""
+  local overdue="" waiting="" bad_registry="" header_ok=0
   if [[ -f "$reg" ]]; then
     while IFS= read -r rec; do
       kind="${rec%%"$_RC_US"*}"
       case "$kind" in
+        H) [[ "$rec" == "H${_RC_US}id${_RC_US}what${_RC_US}kind${_RC_US}use instead${_RC_US}since${_RC_US}remove in${_RC_US}removal task${_RC_US}gate" ]] && header_ok=1 ;;
         B) lineno="${rec#B"$_RC_US"}"; bad_registry="$bad_registry- registry line $lineno does not have 8 cells (run the registry lint)"$'\n' ;;
         R)
           IFS="$_RC_US" read -r _ id what _ use since remove_in task _ <<<"$rec"
@@ -118,6 +120,7 @@ function rc_report() {
           fi ;;
       esac
     done < <(rc_rows "$reg")
+    [[ "$header_ok" = 1 ]] || bad_registry="${bad_registry}- registry header is not: id | what | kind | use instead | since | remove in | removal task | gate"$'\n'
   fi
 
   printf '# Deprecation rows (latest release: %s)\n' "${latest_ver:-none found}"
