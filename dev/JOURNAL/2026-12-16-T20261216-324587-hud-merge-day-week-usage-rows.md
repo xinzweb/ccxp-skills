@@ -1,13 +1,13 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 type: feature
 source: this conversation, 2026-12-16 (owner request, job 1231)
 related: T20261214-821921, T20261214-795038
 description: HUD band: draw the DAY and WEEK usage windows on one row, separated by `||`, with a one-column glyph for `reset`
-claimed_by: cc1-9f320372:ea9a3ed88dc65177
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-14
 ---
 
@@ -69,3 +69,22 @@ DAY ▁▂▃··  ████┃█░░░░ 62% ↻22:59 || WEEK ▁▂▃
 - Tests cover: both windows, one window, a window with no reset time, WEEK with the date and DAY with and without it, red, amber and green tone per window, `NO_COLOR` glyphs, and `/hud details` still drawing its rows.
 - `hud/README.md` and `hud/HELP.md` updated (mock rows, the glyph decision and why, the narrowing table); the HUD tests pass (`bun test hud/` or the repo's HUD test command) and the repo lint gates are green.
 - Release-notes line to note in the PR (release nothing under this task): "HUD: the DAY and WEEK usage rows are now one row (`DAY ... || WEEK ...`), with `↻` in place of `reset`; `/hud details` is unchanged."
+
+## Closed (2026-12-16)
+
+- Shipped in PR #606 (feat(hud): DAY and WEEK usage windows on one row with ↻). No release, tag or version bump under this task.
+- Decisions: reset glyph `↻` (U+21BB, one column; `⏰` is two in `fill.ts`); single spaces, unpadded percent; reset time `MM-DD HH:MM` through a new `formatResetShort` (`formatResetClock` keeps its output for details); zone once, after the last clock; `/hud details` keeps its two aligned rows (its README row says so).
+- The task text said `widthOf` counts `.length`: stale. `widthOf` uses `displayWidth` for non-ASCII since #599 and #603, so `↻` is counted as one column by the real helper.
+- Done criteria, each mapped:
+  - Full row at most 80 columns: `pure.test.ts` "usage row: the typical full row ... at most 80 columns" (79 measured); each form held at its boundary: "narrowing takes the row through the four forms" and "usage cell at local HH:MM" (4 clocks).
+  - Both windows, one window, no reset time, date rules, tone, `NO_COLOR`, details: the other `usage row:` tests in `pure.test.ts`, the `usage cell` tests in `hooks.test.tsx`, and the unchanged `details: DAY and WEEK are their own rows` test.
+  - README and HELP updated; `claude plugin test .` 359 pass, `bats tests/hud_help.bats` ok, markdownlint 0 errors.
+- Quality probe: 7 files, no regression.
+- Follow-ups filed: none.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no - tests rewritten alongside the code (the behaviour change was designed by the owner; tests pin the exact strings)
+- Verification (`ccxp-skills:verification-before-completion`): yes - fresh test run before the PR; /address-pr gates for the PR
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no - did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): see the PR review comments
