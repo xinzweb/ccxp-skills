@@ -32,4 +32,3 @@ reprioritize.
 - [T20261211-203779](T20261211-203779-session-brief-hook-for-persona.md): Wire the session-brief SessionStart hook and shrink two persona sections
 - [T20261212-112084](T20261212-112084-subagent-model-by-complexity.md): Subagents choose their model by job complexity
 - [T20261215-410663](T20261215-410663-bus-request-lifecycle-design.md): Bus request lifecycle (design only)
-- [T20261216-423454](T20261216-423454-shorten-hud-bus-cell-and-details-row.md): Shorten the HUD bus cell and details row (Band D + Details 2)
