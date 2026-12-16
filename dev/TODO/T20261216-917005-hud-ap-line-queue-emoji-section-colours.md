@@ -1,8 +1,12 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: owner conversation 2026-12-16 (job 1254; "507 go")
 description: HUD AUTOPILOT trend on the stats row, emoji QUEUE row, section colours instead of the two divider rows
+claimed_by: cc1-9f320372:2da5c53f573113c8
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-14
 ---
 
 # T20261216-917005: HUD AUTOPILOT line, QUEUE emoji, section colours
