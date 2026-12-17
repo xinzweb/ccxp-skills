@@ -1,14 +1,14 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: this conversation, 2026-10-19 (machine restart left a task claimed by a dead session)
 related: T20261012-342180
 description: Evaluate PID-based claim ids; recommend keeping the clone-stable id and adding a local liveness record so orphaned claims reclaim immediately
-claimed_by: cc1-9f320372:9415766ed40864e4
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-12-14
-claimed_takeover_from: cc1-50ac6891:79b7bb9124eb6646
-claimed_session: 89c13ab7
+claimed_takeover_from:
+claimed_session:
 ---
 
 # T20261019-187676: Change claim-id from host-hash:path-hash to host-hash:PID so orphaned claims can be reclaimed
@@ -48,17 +48,17 @@ Alternatives rejected (full table in section 3): A (`host:PID` id) breaks same-c
 
 ## Test plan
 
-- [ ] Unit: `tests/clone_lock.bats` covers acquire, mine, held, dead takeover, PID reuse, reboot, race, crash-before-write, force unlock, gc, key derivation (4.8).
-- [ ] Unit: `tests/task_claim.bats` covers the 4.5 verdict table, `acquire` rc 4, `unlock`.
-- [ ] Integration: `tests/reclaim_sweep.bats` frees a rebooted same-host claim at once and leaves a foreign-host claim alone.
-- [ ] CI: all repo checks green on the implementation PR.
+- [x] Unit: `tests/clone_lock.bats` covers acquire, mine, held, dead takeover, PID reuse, reboot, race, crash-before-write, force unlock, gc, key derivation (4.8).
+- [x] Unit: `tests/task_claim.bats` covers the 4.5 verdict table, `acquire` rc 4, `unlock`.
+- [x] Integration: `tests/reclaim_sweep.bats` frees a rebooted same-host claim at once and leaves a foreign-host claim alone.
+- [x] CI: all repo checks green on the implementation PR.
 
 ## Done criteria
 
-- [ ] A dead or rebooted same-host holder makes the claim reclaimable at once: `tests/task_claim.bats` and `tests/reclaim_sweep.bats`.
-- [ ] A second session in the same clone is refused with rc 4: `tests/task_claim.bats`.
-- [ ] Foreign-host claims and the id format are unchanged: `tests/task_claim.bats`, `tests/claimant_id.bats`.
-- [ ] `CCXP_PEER_MODE=0` skips every lock call: `tests/task_claim.bats`.
+- [x] A dead or rebooted same-host holder makes the claim reclaimable at once: `tests/task_claim.bats` and `tests/reclaim_sweep.bats`.
+- [x] A second session in the same clone is refused with rc 4: `tests/task_claim.bats`.
+- [x] Foreign-host claims and the id format are unchanged: `tests/task_claim.bats`, `tests/claimant_id.bats`.
+- [x] `CCXP_PEER_MODE=0` skips every lock call: `tests/task_claim.bats`.
 
 ## Problem
 
@@ -353,3 +353,20 @@ The independent design review found that T20261215-363036 landed after this desi
 - Docs: `lifecycle.md:93`, `glossary.md:23,29`, `_session/README.md:95-103`, `drive/SKILL.md:123-133`, `claim/SKILL.md:42-122,165-189`, `address-pr/SKILL.md:99-167`, `todo/SKILL.md:105,141`, `ccxp/SKILL.md:92-107,317,403`, `autopilot/SKILL.md:107`, `statusline-setup/SKILL.md:13`, `eta/SKILL.md:43-74`, `ipm/SKILL.md:66`.
 - Tests: `tests/task_claim.bats` (~100 matches), `tests/claimant_id.bats` (~48), `tests/statusline_setup.bats`, `tests/attribution.bats`, `tests/todo-next.bats`, `tests/reclaim_sweep.bats`, `tests/claim_gap.bats`, `tests/task-state.bats`, `actions/sync-tasks/test_sync.py`.
 - Prior decision to respect: the `T20260911-698434` journal ("Format alternatives considered") chose the two-field `cc1-<mid>:<hash>` shape because the value is parsed by YAML, grepped as a regex by the statusline, and split on the first `:`.
+
+## Closed (2026-12-17)
+
+- Shipped in **PR #633** (implementation), design in **PR #630**, claim takeover in **PR #629**. CI green on all four bats shards.
+- Met: a dead or rebooted same-host holder makes the claim reclaimable at once (`tests/task_claim.bats`, `tests/reclaim_sweep.bats`); a second live session in a clone gets rc 4 (`tests/task_claim.bats`); foreign-host claims and the id format are unchanged; `CCXP_PEER_MODE=0` skips the lock.
+- Design changed in flight (section 4.11): the registry-based `_tc_host_state` from T20261215-363036 landed after this design, so the lock became its first input and a new `orphan` value, not a 7th argument; a live holder with a matching start time survives a boot-id change (macOS clock step).
+- Scope dropped: solo-repo mode removal belongs to T20260827-238870.
+- Quality regression (max_fn_lines, file_loc): the new `_session/clone-lock.sh` library (209 lines, `clone_lock_acquire` is the longest function) and the added `task_claim.sh` wiring; no existing function was lengthened.
+- Not verified here: `CLAUDE_PID` presence under `claude -p` / SDK launch modes (acquire fails closed without an agent pid); first live use on a real restart.
+- Tooling gap seen: a release plus acquire takeover of a reclaimable claim is rejected by `address-pr` `entry-gate.sh` (it expects `claimed_takeover_from`); the claim PR needed `acquire --force`'s field set.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): yes in practice, code-class (tests first for the library; the skill itself was not loaded)
+- Verification (`ccxp-skills:verification-before-completion`): partial, per-PR independent reviews and CI instead of the skill
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, test failures were found by direct debugging (stat flavour, IFS tab collapse, function-name clash with lock.sh)
+- Receiving code review (`superpowers:receiving-code-review`): no, four independent review rounds were answered with fixes or noted acceptance
