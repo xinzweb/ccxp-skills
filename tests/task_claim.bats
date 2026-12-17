@@ -2041,9 +2041,9 @@ _cl_teardown() { kill "$CL_HOLDER" 2>/dev/null || true; }
   LOCK_SELF_PID="$CL_HOLDER" clone_lock_acquire "$CL_KEY" >/dev/null
   LOCK_SELF_PID="$$" run _tc_host_state "$CL_ID" ""
   [ "$output" = alive ]
+  kill "$CL_HOLDER"; wait "$CL_HOLDER" 2>/dev/null || true
   LOCK_BOOT_ID=bootB LOCK_SELF_PID="$$" run _tc_host_state "$CL_ID" ""
   [ "$output" = orphan ]
-  kill "$CL_HOLDER"; wait "$CL_HOLDER" 2>/dev/null || true
   LOCK_SELF_PID="$$" run _tc_host_state "$CL_ID" ""
   [ "$output" = orphan ]
   # peer mode off: the lock is not consulted
