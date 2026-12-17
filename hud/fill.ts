@@ -111,7 +111,7 @@ export function fitSegs(segs: Seg[], max: number): Seg[] {
   return out
 }
 
-/** True when the width is known and at least `min` columns: the fill bar is drawn. */
+/** True when the width is known and at least `min` columns: the retro look (and the NO_COLOR fill bar) is drawn. */
 export function canFill(columns: number | undefined | null, min: number = FILL_MIN_COLUMNS): boolean {
   return typeof columns === 'number' && Number.isFinite(columns) && columns >= min
 }

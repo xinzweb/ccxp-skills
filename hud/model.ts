@@ -913,7 +913,7 @@ export const isCiRed = (ci: Ci): boolean => ci.state === 'failing'
 
 /**
  * The CI row, alone on the top line: `CI (workflow) ✗ failing 10-28 (2h ago)`, shrinking to `CI ✗ failing 10-28 (2h ago)`,
- * `CI ✗ 10-28 (2h ago)`, `CI ✗ 10-28`, `CI ✗`. A red row ends with the failed run's address (no scheme, so terminals link it): `... (2h ago) github.com/o/r/actions/runs/1`; the workflow name and the state word go before it, and it drops together with the ETA when nothing else can shrink. Red rows flag every segment `alert` (the renderer draws the row in reverse
+ * `CI ✗ 10-28 (2h ago)`, `CI ✗ 10-28`, `CI ✗`. A red row ends with the failed run's address (no scheme, so terminals link it): `... (2h ago) github.com/o/r/actions/runs/1`; the workflow name and the state word go before it, and it drops together with the ETA when nothing else can shrink. Red rows flag every segment `alert` (the retro look draws the row bold and underlined; the NO_COLOR and narrow fallbacks draw it in reverse
  * video, bold) and the state word `marker`.
  */
 function ciRowVariants(ci: Ci, workflow: string, nowMs: number): Variants {
@@ -1777,8 +1777,8 @@ function isApJob(j: { flags?: string }): boolean {
 /**
  * `/hud details`: the band expanded into labeled SECTIONS, one row each (a long row wraps onto an indented line, nothing is
  * truncated or abbreviated; the one-row band keeps the short forms). A section with nothing to say is left out. Three groups (owner's
- * order, T20261214-821921), told apart by the background of their rows (`detailBlocks` tags each row with its group; the renderer
- * draws the fixed black and white look, `DETAIL_LOOK` in `hud/fill.ts`, T20261216-906176):
+ * order, T20261214-821921), told apart by the colour of their text (`detailBlocks` tags each row with its group; the renderer
+ * draws it in the retro amber or green, `DETAIL_COLOR` in `hud/fill.ts`, T20261216-906176):
  *   CI       repository, state, workflow and age (a failing CI cell is bold and underlined), nightly: 7-day strip and the last 30 days' counts
  *   RCA      one row per Slack failure alert of the last 7 days: run id, workflow, state, age (red when unhandled past the grace)
  *   SUPPORT  the customer-issue stats (opt-in), then the support trend
@@ -1803,7 +1803,7 @@ export function detailRows(snap: Snapshot, cfg: HudConfig, columns: number, nowM
 /** A details row and its group; a divider row has none. */
 export type DetailBlock = { row: Seg[]; group?: DetailGroup }
 
-/** `detailRows` with each row's group (CI, RCA and SUPPORT rows are `top`), so the renderer can draw the group's background. */
+/** `detailRows` with each row's group (CI, RCA and SUPPORT rows are `top`), so the renderer can draw the group's colour. */
 export function detailBlocks(snap: Snapshot, cfg: HudConfig, columns: number, nowMs: number = Date.now(), dividers = false): DetailBlock[] {
   const h = snap.helper
   const width = Math.max(20, columns - 2)
