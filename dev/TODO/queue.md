@@ -33,4 +33,3 @@ reprioritize.
 - [T20261216-360417](T20261216-360417-explicit-repo-decides-worktree-and-branch-target.md): An explicit `--repo` decides where /task new, stage, claim and release put the worktree and branch
 - [T20261216-857937](T20261216-857937-claimed-session-breaks-pinned-task-lint.md): `claimed_session` in the claim breaks a consumer's pinned task lint
 - [T20261216-353529](T20261216-353529-meeting-secretary-zoom-design.md): Meeting secretary for Zoom sessions (design only)
-- [T20261216-906176](T20261216-906176-hud-details-group-row-backgrounds.md): /hud details: a background colour per group, not a label tint
