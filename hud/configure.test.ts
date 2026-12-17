@@ -1,29 +1,17 @@
 import { expect, test } from 'claude-code/testing'
 
-import { MAX_OPTIONS, CANCEL, COLOR_DEFAULT, SECTION_DEFAULT, SECTION_OFF, SECTION_QUESTION, CI_QUESTION, NONE, SCOPE_PROJECT, SCOPE_USER, VERSION_HIDE, VERSION_SHOW, WRITE, QUEUE_DEFAULT_BRANCH, QUEUE_WORKING_TREE, configureHud } from './configure'
+import { MAX_OPTIONS, CANCEL, COLOR_DEFAULT, CI_QUESTION, NONE, SCOPE_PROJECT, SCOPE_USER, VERSION_HIDE, VERSION_SHOW, WRITE, QUEUE_DEFAULT_BRANCH, QUEUE_WORKING_TREE, configureHud } from './configure'
 
-type Run = { out: string; writes: { path: string; text: string }[]; asked: string[]; headers: string[]; counts: number[]; sectionAsked: string[] }
+type Run = { out: string; writes: { path: string; text: string }[]; asked: string[]; headers: string[]; counts: number[] }
 
-async function run(answers: unknown[], files: Record<string, string> = {}, preset?: { ci?: string }, hooks: { read?: () => Promise<string | undefined>; write?: () => Promise<void> } = {}, sectionAnswers: unknown[] = []): Promise<Run> {
+async function run(answers: unknown[], files: Record<string, string> = {}, preset?: { ci?: string }, hooks: { read?: () => Promise<string | undefined>; write?: () => Promise<void> } = {}): Promise<Run> {
   const writes: { path: string; text: string }[] = []
   const asked: string[] = []
   const headers: string[] = []
   const counts: number[] = []
-  const sectionAsked: string[] = []
   const queue = [...answers]
   const out = await configureHud({
     ask: async (q, o) => {
-      // The per-group fill question is answered by `sectionAnswers` (default: the default option) and kept out of
-      // `asked`, `headers` and `counts` (see `sectionAsked`), so the older tests need not list it.
-      if (o.header === 'Group fill') {
-        sectionAsked.push(q)
-        const sa = sectionAnswers.shift()
-        if (sa === undefined || sa instanceof Error) {
-          if (sa instanceof Error) throw sa
-          return SECTION_DEFAULT
-        }
-        return sa as string
-      }
       asked.push(q)
       headers.push(o.header)
       counts.push(o.options.length)
@@ -37,14 +25,11 @@ async function run(answers: unknown[], files: Record<string, string> = {}, prese
       writes.push({ path, text })
     }),
   }, preset)
-  return { out, writes, asked, headers, counts, sectionAsked }
+  return { out, writes, asked, headers, counts }
 }
 
 /** An answer the queue question does not recognise: leaves the queue key unchanged, so the older tests keep their expectations. */
 const Q = 'keep'
-
-/** What the default answer of the group fill question writes. */
-const DEF = { top: 'blue', session: 'purple', repo: 'gray' }
 
 const URL1 = 'https://github.com/acme/widgets/actions/workflows/nightly.yml'
 
@@ -55,7 +40,7 @@ test('config: one workflow URL gives repo + workflow; asks CI, colour, scope, co
   expect(r.asked[0]).toContain('Paste a GitHub Actions workflow URL (repo and workflow are derived from it), or none to hide CI.')
   expect(r.writes.length).toBe(1)
   expect(r.writes[0].path).toBe('/h/.claude/ccxp-hud.json')
-  expect(JSON.parse(r.writes[0].text)).toEqual({ sectionFill: DEF, ci: { workflow: 'nightly.yml', repo: 'acme/widgets' }, fillColor: 'gray' , version: true })
+  expect(JSON.parse(r.writes[0].text)).toEqual({ ci: { workflow: 'nightly.yml', repo: 'acme/widgets' }, fillColor: 'gray' , version: true })
   expect(r.asked[5]).toContain('"fillColor": "gray"')
   expect(r.asked[5]).toContain('"version": true')
 })
@@ -64,7 +49,7 @@ test('config: a branch in the URL is kept; project scope; other keys in the file
   const files = { '/p/.claude/ccxp-hud.json': '{"band": true, "fields": "ci"}' }
   const r = await run([`${URL1}?query=branch%3Arelease%2F4.8`, COLOR_DEFAULT, VERSION_SHOW, Q, SCOPE_PROJECT, WRITE], files)
   expect(r.writes[0].path).toBe('/p/.claude/ccxp-hud.json')
-  expect(JSON.parse(r.writes[0].text)).toEqual({ sectionFill: DEF, band: true, fields: 'ci', fillColor: 'gray', ci: { workflow: 'nightly.yml', repo: 'acme/widgets', branch: 'release/4.8' } , version: true })
+  expect(JSON.parse(r.writes[0].text)).toEqual({ band: true, fields: 'ci', fillColor: 'gray', ci: { workflow: 'nightly.yml', repo: 'acme/widgets', branch: 'release/4.8' } , version: true })
 })
 
 test('config: a bare workflow file name keeps the current repo', async () => {
@@ -75,7 +60,7 @@ test('config: a bare workflow file name keeps the current repo', async () => {
 test('config: none, no, - and blank hide CI (ci: null)', async () => {
   for (const a of [NONE, 'none', 'No', '-', '']) {
     const r = await run([a, COLOR_DEFAULT, VERSION_SHOW, Q, SCOPE_USER, WRITE], { '/h/.claude/ccxp-hud.json': '{"enabled": true}' })
-    expect(JSON.parse(r.writes[0].text)).toEqual({ sectionFill: DEF, enabled: true, ci: null, fillColor: 'gray' , version: true })
+    expect(JSON.parse(r.writes[0].text)).toEqual({ enabled: true, ci: null, fillColor: 'gray' , version: true })
   }
 })
 
@@ -83,7 +68,7 @@ test('config: an invalid CI answer is re-asked, naming the value and an example 
   const r = await run(['not a workflow', URL1, 'blue', VERSION_SHOW, Q, SCOPE_USER, WRITE])
   expect(r.asked[1]).toContain('not a workflow')
   expect(r.asked[1]).toContain('https://github.com/acme/widgets/actions/workflows/nightly.yml')
-  expect(JSON.parse(r.writes[0].text)).toEqual({ sectionFill: DEF, ci: { workflow: 'nightly.yml', repo: 'acme/widgets' }, fillColor: 'blue' , version: true })
+  expect(JSON.parse(r.writes[0].text)).toEqual({ ci: { workflow: 'nightly.yml', repo: 'acme/widgets' }, fillColor: 'blue' , version: true })
 })
 
 test('config: two invalid CI answers skip CI (left unchanged) and the fill colour and scope are still asked and written', async () => {
@@ -91,7 +76,7 @@ test('config: two invalid CI answers skip CI (left unchanged) and the fill colou
   const r = await run(['x;y', 'https://github.com/acme/widgets/actions/runs/9', 'purple', VERSION_SHOW, Q, SCOPE_USER, WRITE], files)
   expect(r.asked.some(q => q.includes('Which colour'))).toBe(true)
   expect(r.writes.length).toBe(1)
-  expect(JSON.parse(r.writes[0].text)).toEqual({ sectionFill: DEF, ci: { workflow: 'old.yml' }, enabled: true, fillColor: 'purple' , version: true })
+  expect(JSON.parse(r.writes[0].text)).toEqual({ ci: { workflow: 'old.yml' }, enabled: true, fillColor: 'purple' , version: true })
   expect(r.asked[r.asked.length - 1]).toContain('"ci" unchanged')
   expect(r.out).toContain('Skipped')
   expect(r.out).not.toMatch(/Nothing written/)
@@ -99,23 +84,22 @@ test('config: two invalid CI answers skip CI (left unchanged) and the fill colou
 
 test('config: a bad CI answer never aborts: colour is reachable (the reported bug)', async () => {
   const r = await run(['nightly orchestrator', 'still bad', '#A1B2C3', VERSION_SHOW, Q, SCOPE_USER, WRITE])
-  expect(JSON.parse(r.writes[0].text)).toEqual({ sectionFill: DEF, fillColor: '#a1b2c3' , version: true })
+  expect(JSON.parse(r.writes[0].text)).toEqual({ fillColor: '#a1b2c3' , version: true })
 })
 
 test('config: an invalid colour is re-asked once, then skipped (unchanged) while the flow continues', async () => {
   const r = await run([URL1, 'chartreuse', '#12345', VERSION_SHOW, Q, SCOPE_USER, WRITE], { '/h/.claude/ccxp-hud.json': '{"fillColor": "green"}' })
   expect(r.asked[2]).toContain('chartreuse')
-  expect(JSON.parse(r.writes[0].text)).toEqual({ sectionFill: DEF, fillColor: 'green', ci: { workflow: 'nightly.yml', repo: 'acme/widgets' } , version: true })
+  expect(JSON.parse(r.writes[0].text)).toEqual({ fillColor: 'green', ci: { workflow: 'nightly.yml', repo: 'acme/widgets' } , version: true })
   const ok = await run([URL1, 'red; ls', 'blue', VERSION_SHOW, Q, SCOPE_USER, WRITE])
   expect(JSON.parse(ok.writes[0].text).fillColor).toBe('blue')
 })
 
 test('config: CI, colour and version all skipped writes nothing and says so', async () => {
-  const r = await run(['x;y', 'x;y', 'bad', 'bad', 'maybe', Q], {}, undefined, {}, ['one,two', 'nope'])
+  const r = await run(['x;y', 'x;y', 'bad', 'bad', 'maybe', Q])
   expect(r.writes).toEqual([])
   expect(r.out).toMatch(/Nothing written/)
   expect(r.asked.length).toBe(6)
-  expect(r.sectionAsked.length).toBe(2)
 })
 
 test('config: the fill colour is asked with gray as the default option, and a custom hex is lowercased', async () => {
@@ -159,9 +143,9 @@ test('config: an unparsable existing config file is left alone and nothing is wr
 
 test('config: the plugin version question is reachable after a bad CI answer; hide is written; an odd answer leaves it unchanged', async () => {
   const hidden = await run(['bad one', 'bad two', COLOR_DEFAULT, VERSION_HIDE, Q, SCOPE_USER, WRITE])
-  expect(JSON.parse(hidden.writes[0].text)).toEqual({ sectionFill: DEF, fillColor: 'gray', version: false })
+  expect(JSON.parse(hidden.writes[0].text)).toEqual({ fillColor: 'gray', version: false })
   const odd = await run([URL1, COLOR_DEFAULT, 'maybe', Q, SCOPE_USER, WRITE], { '/h/.claude/ccxp-hud.json': '{"version": false}' })
-  expect(JSON.parse(odd.writes[0].text)).toEqual({ sectionFill: DEF, version: false, fillColor: 'gray', ci: { workflow: 'nightly.yml', repo: 'acme/widgets' } })
+  expect(JSON.parse(odd.writes[0].text)).toEqual({ version: false, fillColor: 'gray', ci: { workflow: 'nightly.yml', repo: 'acme/widgets' } })
 })
 
 const BLOB = 'https://github.com/acme/widgets/blob/main/.github/workflows/nightly.yml'
@@ -178,7 +162,7 @@ test('config: a long blob URL, quoted or not, with whitespace or newlines, is ac
 test('config: non-string dialog answers are coerced instead of throwing', async () => {
   const r = await run([{ answer: BLOB }, [COLOR_DEFAULT], { text: VERSION_SHOW }, Q, SCOPE_USER, WRITE])
   expect(r.writes.length).toBe(1)
-  expect(JSON.parse(r.writes[0].text)).toEqual({ sectionFill: DEF, ci: CI_BLOB, fillColor: 'gray', version: true })
+  expect(JSON.parse(r.writes[0].text)).toEqual({ ci: CI_BLOB, fillColor: 'gray', version: true })
 })
 
 test('config: every dialog header fits the engine limit of 12 characters (a longer one makes the dialog reject)', async () => {
@@ -257,48 +241,10 @@ test('config: working tree is written explicitly, an unrecognised answer leaves 
 })
 
 test('config: queue alone is enough to write (CI, colour and version skipped), and /hud config <url> still skips only the CI question', async () => {
-  const r = await run(['x;y', 'x;y', 'bad', 'bad', 'maybe', QUEUE_DEFAULT_BRANCH, SCOPE_PROJECT, WRITE], {}, undefined, {}, ['one,two', 'nope'])
+  const r = await run(['x;y', 'x;y', 'bad', 'bad', 'maybe', QUEUE_DEFAULT_BRANCH, SCOPE_PROJECT, WRITE])
   expect(r.writes[0].path).toBe('/p/.claude/ccxp-hud.json')
   expect(JSON.parse(r.writes[0].text)).toEqual({ queue: { source: 'default-branch' } })
   const pre = await run([COLOR_DEFAULT, VERSION_SHOW, QUEUE_DEFAULT_BRANCH, SCOPE_USER, WRITE], {}, { ci: BLOB })
   expect(pre.asked.length).toBe(5)
   expect(pre.headers).toEqual(['Fill colour', 'Version', 'Queue source', 'Scope', 'Confirm'])
-})
-
-test('config: the group fill question is asked right after the fill colour, with default and off as options and cancel last', async () => {
-  const r = await run([URL1, COLOR_DEFAULT, VERSION_SHOW, Q, SCOPE_USER, WRITE])
-  expect(r.sectionAsked).toEqual([SECTION_QUESTION])
-  expect(SECTION_QUESTION).toContain('top: CI RCA SUPPORT')
-  expect(SECTION_DEFAULT).toBe('blue / purple / gray (default)')
-  expect(r.asked[5]).toContain('"sectionFill": {"top":"blue","session":"purple","repo":"gray"}')
-  expect(r.out).toContain('group fill {"top":"blue","session":"purple","repo":"gray"}')
-  const c = await run([URL1, COLOR_DEFAULT, CANCEL], {}, undefined, {}, [CANCEL])
-  expect(c.writes).toEqual([])
-  expect(c.out).toMatch(/cancelled/)
-})
-
-test('config: off writes sectionFill false, three colours under Other are written, an odd answer is re-asked once then left unchanged', async () => {
-  const off = await run([URL1, COLOR_DEFAULT, VERSION_SHOW, Q, SCOPE_USER, WRITE], {}, undefined, {}, [SECTION_OFF])
-  expect(JSON.parse(off.writes[0].text).sectionFill).toBe(false)
-  expect(off.asked[5]).toContain('"sectionFill": false')
-  expect(off.out).toContain('group fill off')
-  const own = await run([URL1, COLOR_DEFAULT, VERSION_SHOW, Q, SCOPE_USER, WRITE], {}, undefined, {}, ['green, Yellow, #ABCDEF'])
-  expect(JSON.parse(own.writes[0].text).sectionFill).toEqual({ top: 'green', session: 'yellow', repo: '#abcdef' })
-  const retry = await run([URL1, COLOR_DEFAULT, VERSION_SHOW, Q, SCOPE_USER, WRITE], {}, undefined, {}, ['chartreuse,x,y', 'blue,green,yellow'])
-  expect(retry.sectionAsked.length).toBe(2)
-  expect(retry.sectionAsked[1]).toContain('chartreuse')
-  expect(JSON.parse(retry.writes[0].text).sectionFill).toEqual({ top: 'blue', session: 'green', repo: 'yellow' })
-  const keep = await run([URL1, COLOR_DEFAULT, VERSION_SHOW, Q, SCOPE_USER, WRITE], { '/h/.claude/ccxp-hud.json': '{"sectionFill": false}' }, undefined, {}, ['bad', 'worse'])
-  expect(JSON.parse(keep.writes[0].text).sectionFill).toBe(false) // left as it was
-  expect(keep.asked[5]).toContain('"sectionFill" unchanged')
-  expect(keep.out).toContain('group fill left unchanged')
-})
-
-test('config: the group fill dialog offers default, off and cancel, under the 12-character header and 4-option limits', async () => {
-  const seen: { header: string; options: string[] }[] = []
-  await configureHud({ ask: async (_q, o) => { seen.push(o); return o.header === 'Group fill' ? CANCEL : o.header === 'CI workflow' ? URL1 : COLOR_DEFAULT }, paths: {}, read: async () => undefined, write: async () => {} })
-  const g = seen.find(o => o.header === 'Group fill')!
-  expect(g.options).toEqual([SECTION_DEFAULT, SECTION_OFF, CANCEL])
-  expect(g.header.length).toBeLessThanOrEqual(12)
-  expect(g.options.length).toBeLessThanOrEqual(MAX_OPTIONS)
 })

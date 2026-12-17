@@ -23,7 +23,7 @@ export type ShowInput = {
 type Raw = Record<string, unknown>
 // Keys that are retired on purpose and silently ignored; not worth a warning.
 const RETIRED = new Set(['fill', 'last'])
-const KNOWN = new Set(['enabled', 'userMessage', 'band', 'userBorder', 'userColor', 'fields', 'pollSeconds', 'ctxWarn', 'ctxCrit', 'fillColor', 'sectionFill', 'version', 'trend', 'ci', 'queue', 'issues', 'rcaGraceMinutes'])
+const KNOWN = new Set(['enabled', 'userMessage', 'band', 'userBorder', 'userColor', 'fields', 'pollSeconds', 'ctxWarn', 'ctxCrit', 'fillColor', 'version', 'trend', 'ci', 'queue', 'issues', 'rcaGraceMinutes'])
 
 function fileState(path: string | undefined, text: string | undefined): { line: string; keys: string[] } {
   if (!path) return { line: '(path unknown)', keys: [] }
@@ -69,7 +69,6 @@ export function configReport(input: ShowInput): string {
   row('userBorder', cfg.userBorder, DEFAULTS.userBorder)
   row('userColor', cfg.userColor, DEFAULTS.userColor)
   row('fillColor', cfg.fillColor, DEFAULTS.fillColor)
-  row('sectionFill', cfg.sectionFill, DEFAULTS.sectionFill, ' (details row groups: top, session, repo; false = one fill plus dividers)')
   row('pollSeconds', cfg.pollSeconds, DEFAULTS.pollSeconds, ' (refresh every this many seconds, minimum 5)')
   row('ctxWarn', cfg.ctxWarn, DEFAULTS.ctxWarn, ' (ctx turns yellow at or below this percent left)')
   row('ctxCrit', cfg.ctxCrit, DEFAULTS.ctxCrit, ' (ctx turns red at or below this percent left)')

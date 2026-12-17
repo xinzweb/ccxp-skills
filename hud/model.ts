@@ -1778,7 +1778,7 @@ function isApJob(j: { flags?: string }): boolean {
  * `/hud details`: the band expanded into labeled SECTIONS, one row each (a long row wraps onto an indented line, nothing is
  * truncated or abbreviated; the one-row band keeps the short forms). A section with nothing to say is left out. Three groups (owner's
  * order, T20261214-821921), told apart by the background of their rows (`detailBlocks` tags each row with its group; the renderer
- * draws the background, `sectionFill`, T20261216-906176):
+ * draws the fixed black and white look, `DETAIL_LOOK` in `hud/fill.ts`, T20261216-906176):
  *   CI       repository, state, workflow and age (a red CI is drawn highlighted), nightly: 7-day strip and the last 30 days' counts
  *   RCA      one row per Slack failure alert of the last 7 days: run id, workflow, state, age (red when unhandled past the grace)
  *   SUPPORT  the customer-issue stats (opt-in), then the support trend
@@ -1790,7 +1790,7 @@ function isApJob(j: { flags?: string }): boolean {
  *   HUB      the hub overview: name, open tasks across the members, pins, the top pin with its title (only with a hub configured)
  *   QUEUE    the queue breakdown (dev/TODO/queue.md) as `📋 44 @main = 🟢30 🔗6 📚3`, then the queue trend (`| 172 ▇▇▆▆▅▅* -9`)
  *   AUTOPILOT two lines: status (on/paused/off, max_dop and how it is used, running cycles or stalled), then progress (`✅ 8/24h ▲ 🔁26 AVG = 5.2/day`, working and claimed, `| AP 32 ▂▃▅▆▇▅* /wk`)
- * With `dividers` (no per-group background: NO_COLOR, an unknown or narrow width, `sectionFill: false`) the grouping is drawn
+ * With `dividers` (no per-group background: NO_COLOR, an unknown or narrow width) the grouping is drawn
  * instead: a dim labelled divider (`──── session ────`, `──── repo ────`) above each of the session and repo groups, only when the group drew a row.
  * A weekly trend (sparkline and delta) is the last cell of its section; a section with a trend and no other data shows the trend alone.
  * Details is a SUPERSET of the band: every cell the band can show has its full-form counterpart here (pinned by the

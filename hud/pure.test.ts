@@ -1,8 +1,8 @@
 import { expect, test } from 'claude-code/testing'
 
 import { formatKpiDuration, kpiVariants } from './model'
-import { ALL_FIELDS, DEFAULTS, borderOf, ciFromAnswer, cleanAnswer, configPaths, heartbeatPath, mergeConfig, parseCi, parseConfigText, parseIssues, sectionFillFromAnswer, withConfig, withEnabled } from './config'
-import { FILL_BG, FILL_COLORS, SECTION_FILL_DEFAULT, canFill, charWidth, displayWidth, fillRow, fillStyleFor, fitSegs, parseSectionFill, sectionFillStyles, stripAnsi, truncateDisplay } from './fill'
+import { ALL_FIELDS, DEFAULTS, borderOf, ciFromAnswer, cleanAnswer, configPaths, heartbeatPath, mergeConfig, parseCi, parseConfigText, parseIssues, withConfig, withEnabled } from './config'
+import { FILL_BG, FILL_COLORS, DETAIL_LOOK, canFill, charWidth, displayWidth, fillRow, fillStyleFor, fitSegs, groupTextColor, stripAnsi, truncateDisplay } from './fill'
 import { findTopic, helpText, parseHelp } from './help'
 import { configReport } from './show'
 import { alertSegs, isAlertRow, plainSegs } from './render'
@@ -2599,10 +2599,6 @@ test('configReport: missing files mean defaults; values, sources, invalid and un
   expect(some).toContain('invalid value (ignored, default used): ctxWarn')
   expect(some).toContain('/cfg/state/hud-ci')
   expect(configReport({ paths: { user: '/u/c.json' }, userText: '{nope', env: {} })).toContain('not valid JSON')
-  expect(none).toMatch(/sectionFill\s+\{"top":"blue","session":"purple","repo":"gray"\}; default \{"top":"blue","session":"purple","repo":"gray"\}; default/)
-  const off = configReport({ paths: { user: '/u/c.json' }, userText: '{"sectionFill": false}', env: {} })
-  expect(off).toMatch(/sectionFill\s+false; default \{[^}]*\}; user file/)
-  expect(configReport({ paths: { user: '/u/c.json' }, userText: '{"sectionFill": "blue"}', env: {} })).toContain('invalid value (ignored, default used): sectionFill')
 })
 
 // ---- cross-account bus cell ----
@@ -3344,41 +3340,26 @@ test('details groups: every row is tagged with its group, the label column is no
   expect(withDividers.filter(b => b.group).map(b => b.row)).toEqual(blocks.map(b => b.row))
 })
 
-test('sectionFill: parse accepts false, true, and per-group colours; anything else is unset', async () => {
-  expect(parseSectionFill(false)).toBe(false)
-  expect(parseSectionFill(true)).toEqual(SECTION_FILL_DEFAULT)
-  expect(SECTION_FILL_DEFAULT).toEqual({ top: 'blue', session: 'purple', repo: 'gray' })
-  expect(parseSectionFill({ top: 'Green', session: '#ABCDEF', repo: 'gray' })).toEqual({ top: 'green', session: '#abcdef', repo: 'gray' })
-  expect(parseSectionFill({ top: 'green', session: 'nope', extra: 'blue' })).toEqual({ top: 'green' }) // an invalid group is left out (falls back to fillColor)
-  for (const bad of [undefined, null, 'blue', 5, [], {}, { top: 'nope' }]) expect(parseSectionFill(bad)).toBeUndefined()
-  expect(parseConfigText('{"sectionFill": false}').sectionFill).toBe(false)
-  expect(parseConfigText('{"sectionFill": {"repo": "green"}}').sectionFill).toEqual({ repo: 'green' })
-  expect('sectionFill' in parseConfigText('{"sectionFill": "blue"}')).toBe(false)
-  expect(DEFAULTS.sectionFill).toEqual(SECTION_FILL_DEFAULT)
-  expect(mergeConfig({}, {}).sectionFill).toEqual(SECTION_FILL_DEFAULT)
-  expect(mergeConfig({ sectionFill: false }, {}).sectionFill).toBe(false)
-  expect(mergeConfig({ sectionFill: { top: 'green' } }, { sectionFill: { repo: 'yellow' } }).sectionFill).toEqual({ repo: 'yellow' }) // the project file's value replaces the user file's
-})
-
-test('sectionFill: styles per theme, an unset group uses fillColor, false or an unknown theme gives none', async () => {
-  const d = sectionFillStyles('dark', SECTION_FILL_DEFAULT, 'gray')!
-  expect(d).toEqual({ top: { bg: FILL_COLORS.blue.dark }, session: { bg: FILL_COLORS.purple.dark }, repo: { bg: FILL_COLORS.gray.dark } })
-  expect(sectionFillStyles('light-daltonized', undefined, 'gray')).toEqual({ top: { bg: FILL_COLORS.blue.light }, session: { bg: FILL_COLORS.purple.light }, repo: { bg: FILL_COLORS.gray.light } })
-  expect(new Set(Object.values(d).map(x => x.bg)).size).toBe(3)
-  expect(sectionFillStyles('dark', { top: 'green' }, 'yellow')).toEqual({ top: { bg: FILL_COLORS.green.dark }, session: { bg: FILL_COLORS.yellow.dark }, repo: { bg: FILL_COLORS.yellow.dark } })
-  expect(sectionFillStyles('auto', { top: '#112233', session: '#223344', repo: '#334455' }, 'gray')).toEqual({ top: { bg: '#112233' }, session: { bg: '#223344' }, repo: { bg: '#334455' } })
-  expect(sectionFillStyles('dark', false, 'gray')).toBeNull()
-  for (const t of ['auto', '', undefined]) expect(sectionFillStyles(t, SECTION_FILL_DEFAULT, 'gray')).toBeNull() // reverse video would be the same for every group
+test('details look: top and repo are black on white, session is white on black, status colours stay text colours readable on each', async () => {
+  expect(DETAIL_LOOK.top).toEqual(DETAIL_LOOK.repo)
+  expect([DETAIL_LOOK.top.fg, DETAIL_LOOK.top.bg]).toEqual(['#000000', '#ffffff'])
+  expect([DETAIL_LOOK.session.fg, DETAIL_LOOK.session.bg]).toEqual(['#ffffff', '#000000'])
+  // a token maps to the group's own set: darker on white, brighter on black; an unknown token or none is the group's text colour
+  for (const [token, key] of [['success', 'green'], ['warning', 'yellow'], ['error', 'red'], ['cyan', 'cyan'], ['suggestion', 'blue'], ['inactive', 'gray']] as const) {
+    expect(groupTextColor(DETAIL_LOOK.top, token)).toBe(DETAIL_LOOK.top.status[key])
+    expect(groupTextColor(DETAIL_LOOK.session, token)).toBe(DETAIL_LOOK.session.status[key])
+  }
+  expect(groupTextColor(DETAIL_LOOK.top, 'bogus')).toBe('#000000')
+  expect(groupTextColor(DETAIL_LOOK.session, undefined)).toBe('#ffffff')
+  expect(DETAIL_LOOK.top.status.green).not.toBe(DETAIL_LOOK.session.status.green)
+  // contrast: no status colour equals its own row's background
+  for (const l of [DETAIL_LOOK.top, DETAIL_LOOK.session]) for (const c of Object.values(l.status)) expect(c).not.toBe(l.bg)
   expect(canFill(40)).toBe(true)
   for (const bad of [39, undefined, null, NaN]) expect(canFill(bad as any)).toBe(false)
 })
 
-test('sectionFill: the /hud config answer is off, default, or three colours', async () => {
-  expect(sectionFillFromAnswer('off')).toEqual({ ok: true, value: false })
-  expect(sectionFillFromAnswer('Default')).toEqual({ ok: true, value: SECTION_FILL_DEFAULT })
-  expect(sectionFillFromAnswer('green, yellow #ABCDEF')).toEqual({ ok: true, value: { top: 'green', session: 'yellow', repo: '#abcdef' } })
-  for (const bad of ['green', 'green,yellow', 'a,b,c', 'green,yellow,purple,blue', '']) expect(sectionFillFromAnswer(bad).ok).toBe(false)
-  expect(JSON.parse(withConfig('{"x":1}', { sectionFill: false }))).toEqual({ x: 1, sectionFill: false })
-  expect(JSON.parse(withConfig('{"sectionFill": false}', { fillColor: 'blue' }))).toEqual({ sectionFill: false, fillColor: 'blue' }) // untouched when not in the patch
+test('sectionFill is gone: no default, an old key in a file is ignored, withConfig never writes it', async () => {
+  expect('sectionFill' in DEFAULTS).toBe(false)
+  expect('sectionFill' in parseConfigText('{"sectionFill": false}')).toBe(false)
+  expect(JSON.parse(withConfig('{"x":1}', { fillColor: 'blue' }))).toEqual({ x: 1, fillColor: 'blue' })
 })
-
