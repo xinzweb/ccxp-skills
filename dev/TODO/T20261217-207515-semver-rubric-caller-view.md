@@ -8,8 +8,6 @@ description: Rewrite the SemVer rubric in dev/guidelines.md to the caller-view d
 
 # T20261217-207515: Rewrite the SemVer rubric to the caller-view definition
 
-> `<skills-root>` = this skill's "Base directory" minus its last component; substitute the literal path (`skill-conventions` §9).
-
 ## Problem
 
 - **Type**: chore
@@ -20,4 +18,4 @@ description: Rewrite the SemVer rubric in dev/guidelines.md to the caller-view d
   - **MINOR**: new skills, commands, flags or optional config keys; changed behaviour of an existing skill; new or changed information shown.
   - **PATCH**: fixes with no visible change.
 - Keep most-severe-wins, the plugin-wide single version, and the persona-rename example under MAJOR.
-- Done: the rubric is rewritten and every file that restates it (`migrate/scripts/release-checklist.sh`, `upgrades.md`, release text in skills) agrees; the owner reviews the wording before merge.
+- Done: the rubric is rewritten and every file that restates it (`upgrades.md`; `migrate/scripts/release-checklist.sh` and the skills were checked and restate nothing) agrees; the owner reviews the wording before merge.
