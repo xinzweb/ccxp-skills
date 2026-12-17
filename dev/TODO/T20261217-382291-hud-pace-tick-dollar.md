@@ -1,9 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: owner chat 2026-12-17
 type: chore
 description: HUD DAY/WEEK bar pace tick becomes `$` instead of the heavy vertical
+claimed_by: cc1-9f320372:3e90538ec06555de
+claimed_role: interactive
+claimed_session: 89c13ab7
+scheduled: 2026-12-14
 ---
 
 # T20261217-382291: HUD pace tick is `$`
