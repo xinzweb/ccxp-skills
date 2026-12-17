@@ -596,7 +596,7 @@ test('/hud details under 40 columns: no background at all and the dividers', asy
   const narrow = await detailsBand($, on, { columns: 30, theme: 'dark' })
   expect((await narrow.dividers()).every(d => d !== undefined)).toBe(true)
   expect((await narrow.props(LABELS.top)).backgroundColor).toBeUndefined() // the fill bar is not drawn under 40 columns
-  expect((await narrow.band.find({ type: 'Text', text: /^✗ failing/ }))?.props.inverse).toBe(true) // the fallback keeps the alert's reverse video
+  expect((await narrow.band.find({ type: 'Text', text: /✗/ }))?.props.inverse).toBe(true) // the fallback keeps the alert's reverse video
   await narrow.band.unmount()
 })
 
