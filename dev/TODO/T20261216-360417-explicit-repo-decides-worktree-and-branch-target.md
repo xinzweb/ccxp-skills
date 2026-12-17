@@ -37,7 +37,7 @@ depends_on: [T20261217-350760]
 
 ## Design
 
-- **Scope after T20261217-350760** (2026-12-17): that task ships `active.sh work-root ... --repo`, `DRIVE_NO_ACTIVE` / `CCXP_NO_ACTIVE` in `active-resolve`, the `queue-op.sh --repo` worktree route and a refusal for a write from another repo's clone without `--repo`. What stays here: `ws_release` removing the empty branch, `/task new` forwarding `--repo` to its `/task stage` call, and the verb docs showing `--repo` in their `WORK=` lines. Where the text below says "No `--repo`: behaviour unchanged", the refusal of T20261217-350760 applies instead.
+- **Scope after T20261217-350760** (2026-12-17): that task ships `active.sh work-root ... --repo`, `DRIVE_NO_ACTIVE` / `CCXP_NO_ACTIVE` in `active-resolve`, the `queue-op.sh --repo` worktree route and a refusal for a write from another repo's clone without `--repo`. What stays here: `ws_release` removing the empty branch (and its three `tests/self_isolate.bats` cases); the `--repo` plumbing, the `DRIVE_NO_ACTIVE` criterion, the `queue-op.sh --repo` route and the verb docs, including `/task new` forwarding `--repo` to `/task stage`, are done there, so the matching Design, Test plan and Done lines below are satisfied by that task. Where the text below says "No `--repo`: behaviour unchanged", the refusal of T20261217-350760 applies instead.
 
 - **Owner decisions (quoted, 2026-12-16)**:
   - "not using the current cwd repo, but to based on my instruction of where to file it properly" - the repo the owner names decides, not the cwd and not the active repo.
