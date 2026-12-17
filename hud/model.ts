@@ -1,7 +1,7 @@
 // ccxp-hud model: pure snapshot + band layout. No `$`, so it is unit-testable.
 
 import { cells as cellWidths, displayWidth } from './fill'
-import type { ApConfig, ApStats, Behind, Bus, Autopilot, Ci, CiState, Field, HelperData, Hub, HudConfig, JobStats, Jobs, Issues, Kpi, Ledger, Nightly, PluginVersion, Queue, Rca, RcaState, SessionInfo, Snapshot, Trend, TrendRow } from '../types'
+import type { DetailGroup, ApConfig, ApStats, Behind, Bus, Autopilot, Ci, CiState, Field, HelperData, Hub, HudConfig, JobStats, Jobs, Issues, Kpi, Ledger, Nightly, PluginVersion, Queue, Rca, RcaState, SessionInfo, Snapshot, Trend, TrendRow } from '../types'
 
 export type { Autopilot, Ci, HelperData, Jobs, Snapshot }
 
@@ -1774,25 +1774,11 @@ function isApJob(j: { flags?: string }): boolean {
   return (j.flags ?? '').split(',').includes('autopilot')
 }
 
-/** The three groups of the details view, in order: top (CI, RCA, SUPPORT), session, repo. */
-type DetailGroup = 'top' | 'session' | 'repo'
-/** Each section label's group. */
-export const LABEL_GROUP: Readonly<Record<string, DetailGroup>> = {
-  CI: 'top', RCA: 'top', SUPPORT: 'top',
-  SESSION: 'session', WORK: 'session', RELEASE: 'session', LEDGER: 'session',
-  CLONE: 'repo', HUB: 'repo', QUEUE: 'repo', AUTOPILOT: 'repo',
-}
-/**
- * The colour of each group's label column (details): blue, magenta and gray, the plain colour names (not theme tokens: in the ANSI
- * themes the `claude` token is the same red as `error`). None is a status colour (`success`, `warning`, `error` keep their
- * meaning) and none is the bus names' cyan (`BUS_NAME_COLOR`).
- */
-export const GROUP_COLOR: Readonly<Record<DetailGroup, string>> = { top: 'blue', session: 'magenta', repo: 'gray' }
-
 /**
  * `/hud details`: the band expanded into labeled SECTIONS, one row each (a long row wraps onto an indented line, nothing is
- * truncated or abbreviated; the one-row band keeps the short forms). A section with nothing to say is left out. Three groups, told
- * apart by the colour of their label column (GROUP_COLOR; owner's order, T20261214-821921, colours T20261216-917005):
+ * truncated or abbreviated; the one-row band keeps the short forms). A section with nothing to say is left out. Three groups (owner's
+ * order, T20261214-821921), told apart by the background of their rows (`detailBlocks` tags each row with its group; the renderer
+ * draws the background, `sectionFill`, T20261216-906176):
  *   CI       repository, state, workflow and age (a red CI is drawn highlighted), nightly: 7-day strip and the last 30 days' counts
  *   RCA      one row per Slack failure alert of the last 7 days: run id, workflow, state, age (red when unhandled past the grace)
  *   SUPPORT  the customer-issue stats (opt-in), then the support trend
@@ -1804,13 +1790,21 @@ export const GROUP_COLOR: Readonly<Record<DetailGroup, string>> = { top: 'blue',
  *   HUB      the hub overview: name, open tasks across the members, pins, the top pin with its title (only with a hub configured)
  *   QUEUE    the queue breakdown (dev/TODO/queue.md) as `📋 44 @main = 🟢30 🔗6 📚3`, then the queue trend (`| 172 ▇▇▆▆▅▅* -9`)
  *   AUTOPILOT two lines: status (on/paused/off, max_dop and how it is used, running cycles or stalled), then progress (`✅ 8/24h ▲ 🔁26 AVG = 5.2/day`, working and claimed, `| AP 32 ▂▃▅▆▇▅* /wk`)
- * With colour off (`noColor`: NO_COLOR) the colours are gone, so the grouping is drawn instead: a dim labelled divider
- * (`──── session ────`, `──── repo ────`) above each of the session and repo groups, only when the group drew a row.
+ * With `dividers` (no per-group background: NO_COLOR, an unknown or narrow width, `sectionFill: false`) the grouping is drawn
+ * instead: a dim labelled divider (`──── session ────`, `──── repo ────`) above each of the session and repo groups, only when the group drew a row.
  * A weekly trend (sparkline and delta) is the last cell of its section; a section with a trend and no other data shows the trend alone.
  * Details is a SUPERSET of the band: every cell the band can show has its full-form counterpart here (pinned by the
  * superset test in pure.test.ts). It ignores `fields`: the rows are the view. [] when there is no data at all.
  */
-export function detailRows(snap: Snapshot, cfg: HudConfig, columns: number, nowMs: number = Date.now(), noColor = false): Seg[][] {
+export function detailRows(snap: Snapshot, cfg: HudConfig, columns: number, nowMs: number = Date.now(), dividers = false): Seg[][] {
+  return detailBlocks(snap, cfg, columns, nowMs, dividers).map(b => b.row)
+}
+
+/** A details row and its group; a divider row has none. */
+export type DetailBlock = { row: Seg[]; group?: DetailGroup }
+
+/** `detailRows` with each row's group (CI, RCA and SUPPORT rows are `top`), so the renderer can draw the group's background. */
+export function detailBlocks(snap: Snapshot, cfg: HudConfig, columns: number, nowMs: number = Date.now(), dividers = false): DetailBlock[] {
   const h = snap.helper
   const width = Math.max(20, columns - 2)
   const one = (field: string, ...v: Seg[][]): Item => ({ field, variants: v, at: 0 })
@@ -1821,12 +1815,19 @@ export function detailRows(snap: Snapshot, cfg: HudConfig, columns: number, nowM
     rows.push(...sectionRows(label, cells.map(c => (c === null || Array.isArray(c) ? c : full(c))), width))
   }
 
-  // A group of sections. Colour on: the label colours tell the groups apart (tinted at the end). Colour off: a labelled divider
-  // above the group, drawn only when the group drew a row.
-  const group = (word: string, draw: () => void) => {
+  // A group of sections: its rows are tagged with the group (the rows outside session and repo are `top`). With `dividers` a
+  // labelled divider goes above the group, drawn only when the group drew a row.
+  const spans: Array<{ from: number; to: number; group: DetailGroup }> = []
+  const dividerAt = new Set<number>() // groups are drawn in order, so an index recorded here is never shifted by a later insert
+  const group = (word: 'session' | 'repo', draw: () => void) => {
     const mark = rows.length
     draw()
-    if (noColor && rows.length > mark) rows.splice(mark, 0, [divider(word, width)])
+    if (rows.length === mark) return
+    if (dividers) {
+      rows.splice(mark, 0, [divider(word, width)])
+      dividerAt.add(mark)
+    }
+    spans.push({ from: mark + (dividers ? 1 : 0), to: rows.length, group: word })
   }
   // A section's weekly trend, the last cell of its line
   const trend = (key: TrendRow['key']): Seg[] | null => {
@@ -1950,11 +1951,10 @@ export function detailRows(snap: Snapshot, cfg: HudConfig, columns: number, nowM
     const progressRows = sectionRows(statusRows.length > 0 ? '' : 'AUTOPILOT', progressCells, width, WORK_SEP)
     rows.push(...statusRows, ...progressRows)
   })
-  // Colour on: the label column takes its group's colour (a continuation line has a blank label and keeps its dim).
-  if (noColor) return rows
-  return rows.map(r => {
-    const g = LABEL_GROUP[r[0]?.text.trimEnd() ?? '']
-    return g ? [{ ...r[0]!, color: GROUP_COLOR[g] }, ...r.slice(1)] : r
+  return rows.map((row, i): DetailBlock => {
+    if (dividerAt.has(i)) return { row }
+    const sp = spans.find(x => i >= x.from && i < x.to)
+    return { row, group: sp ? sp.group : 'top' }
   })
 }
 

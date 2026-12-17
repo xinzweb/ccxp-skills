@@ -1,8 +1,8 @@
 // ccxp-hud config: pure functions only (no `$`), so the unit tests can pin them.
 // Missing, empty or malformed input always means the defaults, which are ON.
 
-import type { CiConfig, Field, HudConfig, IssuesConfig, QueueConfig, QueueSource } from '../types'
-import { FILL_DEFAULT, parseFillColor } from './fill'
+import type { CiConfig, Field, HudConfig, IssuesConfig, QueueConfig, QueueSource, SectionFillConfig } from '../types'
+import { DETAIL_GROUPS, FILL_DEFAULT, SECTION_FILL_DEFAULT, parseFillColor, parseSectionFill } from './fill'
 
 export type { CiConfig, Field, HudConfig, IssuesConfig, QueueConfig, QueueSource }
 
@@ -22,6 +22,7 @@ export const DEFAULTS: HudConfig = {
   ctxWarn: 75,
   ctxCrit: 50,
   fillColor: FILL_DEFAULT,
+  sectionFill: { ...SECTION_FILL_DEFAULT },
   version: true,
   rcaGraceMinutes: 30,
 }
@@ -104,6 +105,8 @@ export function parseConfigText(text: string | undefined | null): Partial<HudCon
   // An old `fill` key (the retired fill toggle) is ignored: the fill is always on.
   const fillColor = parseFillColor(raw.fillColor)
   if (fillColor) out.fillColor = fillColor
+  const sectionFill = parseSectionFill(raw.sectionFill)
+  if (sectionFill !== undefined) out.sectionFill = sectionFill
   const fields = parseFields(raw.fields)
   if (fields) out.fields = fields
   for (const key of ['pollSeconds', 'ctxWarn', 'ctxCrit'] as const) {
@@ -267,8 +270,24 @@ export function isRewritable(text: string | undefined | null): boolean {
   }
 }
 
-/** Text of a config file after `/hud config`: `ci` (null hides CI), `fillColor`, `version` and `queue` are set unless undefined (then left as they are); other keys are kept. */
-export function withConfig(text: string | undefined | null, patch: { ci?: CiConfig | null; fillColor?: string; version?: boolean; queue?: QueueConfig }): string {
+/** The `/hud config` answer for the per-group backgrounds: `off`/`false`/`none`, `default`/`on`, or three colours `top,session,repo` (names or #rrggbb, comma or space separated). Never throws. */
+export function sectionFillFromAnswer(answer: unknown): { ok: true; value: SectionFillConfig | false } | { ok: false; error: string } {
+  const t = cleanAnswer(answer).toLowerCase()
+  if (['off', 'false', 'no', 'none', '-'].includes(t)) return { ok: true, value: false }
+  if (['default', 'on', 'true', 'yes'].includes(t)) return { ok: true, value: { ...SECTION_FILL_DEFAULT } }
+  const parts = t.split(/[\s,]+/).filter(Boolean)
+  if (parts.length !== DETAIL_GROUPS.length) return { ok: false, error: `"${t.slice(0, 60)}" is not off, default or three colours (top, session, repo)` }
+  const value: SectionFillConfig = {}
+  for (const [i, g] of DETAIL_GROUPS.entries()) {
+    const c = parseFillColor(parts[i])
+    if (!c) return { ok: false, error: `"${parts[i]!.slice(0, 40)}" is not a fill colour (gray, blue, green, yellow, purple or #rrggbb)` }
+    value[g] = c
+  }
+  return { ok: true, value }
+}
+
+/** Text of a config file after `/hud config`: `ci` (null hides CI), `fillColor`, `sectionFill`, `version` and `queue` are set unless undefined (then left as they are); other keys are kept. */
+export function withConfig(text: string | undefined | null, patch: { ci?: CiConfig | null; fillColor?: string; sectionFill?: SectionFillConfig | false; version?: boolean; queue?: QueueConfig }): string {
   let raw: Raw = {}
   try {
     const parsed: unknown = text ? JSON.parse(text) : {}
@@ -284,6 +303,7 @@ export function withConfig(text: string | undefined | null, patch: { ci?: CiConf
     next.ci = keepOff ? { ...patch.ci, eta: false } : patch.ci
   }
   if (patch.fillColor !== undefined) next.fillColor = patch.fillColor
+  if (patch.sectionFill !== undefined) next.sectionFill = patch.sectionFill
   if (patch.version !== undefined) next.version = patch.version
   if (patch.queue !== undefined) next.queue = patch.queue
   return JSON.stringify(next, null, 2) + '\n'

@@ -1,5 +1,6 @@
 // ccxp-hud fill: display-width helpers and the full-width row layout. Pure (no `$`).
 
+import type { DetailGroup, SectionFillConfig } from '../types'
 import type { Seg } from './model'
 
 /** Below this many columns the band stays the plain, unfilled row. */
@@ -34,6 +35,28 @@ export function parseFillColor(x: unknown): string | undefined {
   if (HEX_RE.test(v)) return v.toLowerCase()
   const name = v.toLowerCase()
   return Object.hasOwn(FILL_COLORS, name) ? name : undefined
+}
+
+/** The default background of each details group (muted tints that keep the cell colours readable on both themes). */
+export const SECTION_FILL_DEFAULT: Readonly<Record<DetailGroup, string>> = { top: 'blue', session: 'purple', repo: 'gray' }
+
+export const DETAIL_GROUPS: readonly DetailGroup[] = ['top', 'session', 'repo']
+
+/**
+ * A valid `sectionFill` setting: `false` (per-group fill off), `true` (the defaults), or an object whose
+ * values are fill colours (an invalid or missing group is left out and falls back to `fillColor`).
+ * undefined for anything else (the caller uses the defaults).
+ */
+export function parseSectionFill(x: unknown): SectionFillConfig | false | undefined {
+  if (x === false) return false
+  if (x === true) return { ...SECTION_FILL_DEFAULT }
+  if (typeof x !== 'object' || x === null || Array.isArray(x)) return undefined
+  const out: SectionFillConfig = {}
+  for (const g of DETAIL_GROUPS) {
+    const c = parseFillColor((x as Record<string, unknown>)[g])
+    if (c) out[g] = c
+  }
+  return Object.keys(out).length > 0 ? out : undefined
 }
 
 export type FillStyle = { bg: string; inverse?: false } | { bg?: undefined; inverse: true }
@@ -135,13 +158,19 @@ export function fitSegs(segs: Seg[], max: number): Seg[] {
   return out
 }
 
+/** True when the width is known and at least `min` columns: the fill bar is drawn. */
+export function canFill(columns: number | undefined | null, min: number = FILL_MIN_COLUMNS): boolean {
+  return typeof columns === 'number' && Number.isFinite(columns) && columns >= min
+}
+
 /**
  * The row as a full-width bar: one space of padding each side, the content cut to fit, trailing
  * spaces to exactly `columns`. null when the width is unknown or under FILL_MIN_COLUMNS (the caller
  * draws the plain row). The result's display width is always `columns`.
  */
 export function fillRow(segs: Seg[], columns: number | undefined | null, min: number = FILL_MIN_COLUMNS): Seg[] | null {
-  if (typeof columns !== 'number' || !Number.isFinite(columns) || columns < min) return null
+  if (!canFill(columns, min)) return null
+  columns = columns as number
   const width = Math.floor(columns)
   const body = fitSegs(segs, width - 2)
   const used = body.reduce((n, s) => n + displayWidth(s.text), 0)
@@ -161,4 +190,20 @@ export function fillStyleFor(theme: unknown, color: unknown = FILL_DEFAULT): Fil
   if (t.startsWith('dark')) return { bg: palette.dark }
   if (t.startsWith('light')) return { bg: palette.light }
   return { inverse: true }
+}
+
+/**
+ * The background of each details group for the person's theme: the configured `sectionFill` colours (the defaults when unset),
+ * a group left out of the setting using `fillColor`. null when the per-group fill cannot be told apart or is off: `sectionFill: false`,
+ * or a theme that cannot be told (a named colour then falls back to reverse video, the same for every group), so the caller draws the dividers instead.
+ */
+export function sectionFillStyles(theme: unknown, sectionFill: unknown, fillColor: unknown = FILL_DEFAULT): Record<DetailGroup, FillStyle> | null {
+  if (sectionFill === false) return null
+  const conf = typeof sectionFill === 'object' && sectionFill !== null ? (sectionFill as Record<string, unknown>) : SECTION_FILL_DEFAULT
+  const styles = {} as Record<DetailGroup, FillStyle>
+  for (const g of DETAIL_GROUPS) {
+    styles[g] = fillStyleFor(theme, parseFillColor(conf[g]) ?? fillColor)
+    if (!styles[g].bg) return null
+  }
+  return styles
 }
