@@ -148,7 +148,7 @@ DAY ▁▄▇█· ░░░┃░░░░░░ 0% ↻22:59 || WEEK ▁▄▇�
 - Solid red row (bold, reverse video) = failed CI (`ci`), the one thing meant to catch your eye.
 - `▲` green / `▼` red = above / below your own average; `~` before a number = an estimate; `*` yellow after a branch = uncommitted changes; `✓` / `✗` = ok / failed; `⏸` = paused; `⚠N` = N stuck loops.
 - `/hud details` tints the left label column by group: blue = CI, RCA, SUPPORT; magenta = SESSION, WORK, RELEASE, LEDGER; gray = CLONE, HUB, QUEUE, AUTOPILOT. Never green, yellow, red or cyan (cyan is for bus names).
-- Theme colours only, so your theme and `NO_COLOR` keep working.
+- Status colours are theme colours (the section label tints are the plain names blue, magenta and gray), so your theme and `NO_COLOR` keep working.
 
 ## details
 
@@ -171,7 +171,7 @@ The repo group (gray):
 - `CLONE` the clone you work in: repo, branch, claimed task
 - `HUB` the hub overview (when configured)
 - `QUEUE` the task queue breakdown (`📋 44 @main = 🟢30 🔗6 📚3`), then its weekly trend
-- `AUTOPILOT` two lines: status (on / paused / off, `max_dop` use with running cycles, red `stalled 2d` when the loop is overdue), then progress on one row (`✅ 8/24h ▲ 🔁26 AVG = 5.2/day`, then `working N, claimed M` = the autopilot's running cycles and the tasks its clones have claimed, shown while something is claimed, in amber when more are claimed than worked on, then `AP 32 ▂▃▅▆▇▅* /wk` = merges per week; about 49 columns, so the trend stays on the row from 61 terminal columns up)
+- `AUTOPILOT` two lines: status (on / paused / off, `max_dop` use with running cycles, red `stalled 2d` when the loop is overdue), then progress on one row (`✅ 8/24h ▲ 🔁26 AVG = 5.2/day`, then `working N, claimed M` = the autopilot's running cycles and the tasks its clones have claimed, shown while something is claimed, in amber when more are claimed than worked on, then `AP 32 ▂▃▅▆▇▅* /wk` = merges per week; without the `working N, claimed M` cell the row is 49 columns, so the trend stays on it from 61 terminal columns up, and with it (when shown) from 84)
 
 There is no separate trend section: each weekly sparkline with its change ends its section's line, and a section with only a trend shows just that.
 
