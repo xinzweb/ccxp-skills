@@ -147,7 +147,7 @@ DAY ▁▄▇█· ░░░┃░░░░░░ 0% ↻22:59 || WEEK ▁▄▇�
 - Green = fine (`success`), yellow = look at it (`warning`), red = broken or waiting for you (`error`), grey or dim = background information.
 - Solid red row (bold, reverse video) = failed CI (`ci`), the one thing meant to catch your eye.
 - `▲` green / `▼` red = above / below your own average; `~` before a number = an estimate; `*` yellow after a branch = uncommitted changes; `✓` / `✗` = ok / failed; `⏸` = paused; `⚠N` = N stuck loops.
-- `/hud details` tints the left label column by group: blue = CI, RCA, SUPPORT; magenta = SESSION, WORK, RELEASE, LEDGER; orange (the `claude` theme colour) = CLONE, HUB, QUEUE, AUTOPILOT. Never green, yellow, red or cyan (cyan is for bus names).
+- `/hud details` tints the left label column by group: blue = CI, RCA, SUPPORT; magenta = SESSION, WORK, RELEASE, LEDGER; gray = CLONE, HUB, QUEUE, AUTOPILOT. Never green, yellow, red or cyan (cyan is for bus names).
 - Theme colours only, so your theme and `NO_COLOR` keep working.
 
 ## details
@@ -166,7 +166,7 @@ The session group (magenta):
 - `RELEASE` the plugin's GitHub address, the version, and the count of unreleased commits
 - `LEDGER` this session's ledger.md as a full absolute path (clickable); each session has its own, so replies no longer end with a `Ledger:` line
 
-The repo group (orange):
+The repo group (gray):
 
 - `CLONE` the clone you work in: repo, branch, claimed task
 - `HUB` the hub overview (when configured)
