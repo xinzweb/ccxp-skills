@@ -1,12 +1,12 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: owner decision d100000184 [repo:ccxp-skills], this conversation 2026-12-17
 type: chore
 description: Rewrite the SemVer rubric in dev/guidelines.md to the caller-view definition
-claimed_by: cc1-9f320372:0b2855d8ea27630a
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-14
 ---
 
@@ -23,3 +23,14 @@ scheduled: 2026-12-14
   - **PATCH**: fixes with no visible change.
 - Keep most-severe-wins, the plugin-wide single version, and the persona-rename example under MAJOR.
 - Done: the rubric is rewritten and every file that restates it (`upgrades.md`; `migrate/scripts/release-checklist.sh` and the skills were checked and restate nothing) agrees; the owner reviews the wording before merge.
+
+## Closed (2026-12-17)
+
+- PR #636 merged: the SemVer rubric in `dev/guidelines.md` is the caller-view definition (decision d100000184); the MAJOR row names a renamed or removed published skill or command, a removed flag, subcommand or optional config key, an on-disk config or state schema change, and information removed from the UI.
+- `upgrades.md` section 1 now defers to the rubric ("a removal that breaks what a caller relies on is a MAJOR") instead of restating it; the independent review had found the first wording stricter than the rubric.
+- `dev/guidelines.md` is 112 lines / 8162 bytes (cap 8192).
+- Owner approval of the wording and the merge: "110 go" (2026-12-17).
+
+## Skills invoked
+
+- `/address-pr`, `/task new` (filing rules), `/drive` close mechanics (`close-move.sh`, `verify-close.sh`)

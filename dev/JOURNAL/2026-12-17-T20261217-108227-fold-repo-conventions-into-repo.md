@@ -1,13 +1,13 @@
 ---
-status: In Progress
+status: Done
 estimation: 3
 source: owner request 2026-12-17 (decision d100000184 follow-up; "110 go")
 related: T20261217-263461
 type: feature
 description: Fold /repo-conventions into /repo as `/repo conventions`, keep the old name as a deprecated alias
-claimed_by: cc1-9f320372:c5c4a248f214bbf4
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-14
 ---
 
@@ -42,3 +42,15 @@ Design approved in-conversation 2026-12-17 (owner: "110 go"); no separate design
 - `repo-conventions/scripts/test_lint_task_aliases.py`: the new name is flagged as a command, never as a path.
 - Ratchets: `skill_score.py --check`, `--coverage --coverage-check`, `lint_deprecations.py --all`, `lint_task_aliases.py --all`.
 - `claude plugin validate .` with zero warnings.
+
+## Closed (2026-12-17)
+
+- PR #641 merged: `/repo conventions [check|sync|show|setup ...]` routes to `repo/verbs/conventions.md`; `/repo-conventions` is a deprecated alias that prints `/repo-conventions moved to /repo conventions; this alias is deprecated and will be removed in the next major release.` and then follows the same verb file.
+- Scripts and templates stayed under `repo-conventions/`, so no path broke; `dev/DEPRECATIONS.md` row `repo-conventions-alias` (since `next`, remove in `next MAJOR`) and the parked removal task T20261217-263461.
+- Three independent review rounds found stale pointers to the old SKILL.md, bare template paths in the moved body and undocumented wording tightening in `repo/SKILL.md`; all fixed in the PR, with a guard test.
+- Verified: 12 bats tests for routing and the alias, the alias lint and its 21 tests, the registry lint, the skill score and coverage ratchets, `claude plugin validate .` with zero warnings.
+- MINOR under the new rubric (new command plus a deprecation); no release, bump or tag was made.
+
+## Skills invoked
+
+- `/address-pr`, `/task new` (filing rules), `/drive` close mechanics (`close-move.sh`, `verify-close.sh`)
