@@ -1,5 +1,5 @@
 ---
-status: In Progress
+status: Design
 estimation: 1
 type: feature
 source: owner chat, 2026-12-17
@@ -13,29 +13,61 @@ scheduled: 2026-12-14
 
 # T20261217-330525: Auto model picking for ccxp-agent jobs and autopilot cycles
 
-## Problem
+## TLDR
 
 - **Type**: feature
-- Owner, 2026-12-17: asked "quick q, in the ccxp-agent, do we have auto model picking for subagents?"; the dispatcher answered no; owner: "27 file a task, let's build it".
-- Today the model is a fixed default:
-  - `agent-pairing/job-prompt.md`: "Default job model is `sonnet` unless the user says otherwise."
-  - `agent-pairing/assets/ccxp-agent.md` ("Writing a job prompt"): `general-purpose` on `sonnet`.
-  - Autopilot cycle dispatches (`autopilot/dispatch-prompt.md`) name no model, so they run `sonnet` too.
-- Suggested rule (dispatcher): haiku for lookups and status probes, sonnet for normal repo work, opus for design, research synthesis and hard debugging; autopilot picks per task from its `estimation` / `type`.
-- Overlaps T20261212-112084 (same wish, filed earlier as open design options); this task is the build. Close that one as superseded when this lands.
+- **Problem**: every ccxp-agent job and autopilot cycle runs on a fixed `sonnet` default, so a status lookup costs as much as a design job and a hard debugging job gets no stronger model.
+- **Solution**: one deterministic helper, `agent-pairing/scripts/pick-model.sh`, maps a job kind (and, for autopilot, the task's `estimation` and `type`) to `haiku|sonnet|opus`; the persona, job-prompt doc and autopilot dispatch call it, with owner choice, decisions log and a per-profile JSON able to override.
 
-## Design notes (refine in the design phase)
+## Problem
 
-- A small deterministic helper, e.g. `agent-pairing/scripts/pick-model.sh`:
-  - Input: job kind (lookup, status-probe, docs, record-answers, code, research, design, debug, rca, autopilot) and, for autopilot, the task's `estimation` and `type` frontmatter.
-  - Output: one of `haiku|sonnet|opus`, plus a one-line reason.
-  - Explicit owner choice always wins; an active decision in the decisions log can override the table.
-  - Per-profile config override (small JSON, like other ccxp configs); defaults documented.
-- Persona text and `agent-pairing/job-prompt.md`: replace "default sonnet" with "pick via the helper; say the chosen model in the ack"; `fork` keeps inheriting the parent model.
-- Autopilot: dispatch-prompt / Phase 3 dispatch passes the picked model on the cycle's Agent call and records it in the ledger row (`--agent general-purpose/<model>`).
-- Bats tests for the mapping, the overrides and the autopilot estimation mapping; docs updated.
+- Owner, 2026-12-17: "do we have auto model picking for subagents?" (answer no), then "27 file a task, let's build it".
+- Today the model is a constant:
+  - `agent-pairing/job-prompt.md` line 19: "Default job model is `sonnet` unless the user says otherwise." (verified)
+  - `agent-pairing/assets/ccxp-agent.md` line 91: `general-purpose` on `sonnet` unless the user says otherwise (verified).
+  - `autopilot/SKILL.md` line 96 dispatches the cycle with `subagent_type: general-purpose` and no model, so it inherits the same default (verified).
+- Evidence the default is pinned by a test: `tests/agent_pairing.bats` lines 999 and 1001 grep for both sentences (verified).
+- Related earlier wish T20261212-112084 lists only open design options; this task is the build and supersedes it.
 
-## Constraints
+## Context
 
-- No release, version bump, tag or publish; stop after merge.
-- T20261212-112084 asks that the persona change go in a separate PR left open for owner approval; keep the persona edit in its own PR.
+- Existing pattern to copy: `agent-pairing/scripts/ci-job-cap.sh` reads one key from `<profile>/ccxp-hud.json` through `_session/profile-dir.sh`, with a documented default; its tests are `tests/ci_job_cap.bats`.
+- The decisions log (`agent-pairing/decisions.md`) is `ccxp-decisions.json` in the profile dir; entries carry `status` and a one-line `text`, so a decision can carry a machine-readable line.
+- The ledger row already records `--agent <type>/<model>` (persona line 152), so recording the picked model needs no ledger change.
+- The persona text refreshes into a running session only after a plugin update (`agent-pairing/persona-refresh.md`); this task cuts no release.
+
+## Solution
+
+- Helper `agent-pairing/scripts/pick-model.sh <kind> [--owner <model>] [--task-file <path>] [--estimation N] [--type T] [--explain]`:
+  - Prints one of `haiku|sonnet|opus` on stdout (with `--explain`: `<model> <source>: <detail>`). Exit 2 on a bad kind or bad model name, never a guess.
+  - Built-in table:
+    - `lookup`, `status-probe` -> `haiku`
+    - `docs`, `record-answers`, `code`, `review` -> `sonnet`
+    - `research`, `design`, `debug`, `rca` -> `opus`
+    - `autopilot` -> `opus` when `estimation >= 5`, or `type` is `research`, `rca` or `spike`, or `type` is `bug` with `estimation >= 3`; else `sonnet` (a cycle runs a full `/drive`, never `haiku`; missing frontmatter reads as `sonnet`).
+  - Precedence, first hit wins: `--owner` (the owner named a model in this request), then an active decision whose text starts `model-pick: <kind|all>=<model>` (newest first, a kind match beats `all`), then `modelPick` in `<profile>/ccxp-hud.json` (`{"<kind|all>": "<model>"}`), then the table.
+- Persona and `job-prompt.md`: replace the "default `sonnet`" sentence with "pick via `pick-model.sh <kind>` and say the model in the ack; `fork` keeps inheriting the parent model". Persona edit lands in its own PR and is left open for owner approval (constraint carried from T20261212-112084).
+- Autopilot: `autopilot/SKILL.md` Phase 3 dispatch runs `pick-model.sh autopilot --task-file <task file>` and passes the result as the Agent call's `model`; the ledger start line records `--agent general-purpose/<model>`.
+- Alternatives rejected:
+  - Let the job pick its own model: a model cannot be switched after dispatch, so the choice must come before the Agent call.
+  - A single-key `defaultModel` setting: cannot express "cheap lookups, strong design", which is the point.
+  - Free-text decision matching ("always use opus"): not deterministic; the `model-pick:` line keeps the helper testable.
+  - Quota-aware picking (autopilot quota steering): out of scope; a profile can pin `autopilot` to `sonnet` through config.
+
+## Test plan
+
+- [ ] `tests/pick_model.bats`: table for every kind, bad kind and bad model exit 2, `--explain` source names.
+- [ ] Same file: precedence (owner beats decision beats config beats table), newest decision wins, retired and superseded decisions ignored, kind beats `all`, invalid config values fall through.
+- [ ] Same file: autopilot mapping from `--estimation`/`--type`/`--task-file` (estimation 1, 3, 5, 8; types chore, bug, research, rca, spike; missing file; config pin).
+- [ ] `tests/agent_pairing.bats` lines 999 and 1001 updated with the persona PR; persona size cap (48500 bytes) still passes.
+- [ ] CI: Markdown Lint, skill-quality, context-budget, identifier-scan green; `claude plugin validate .` shows zero warnings locally.
+
+## Done criteria
+
+- [ ] Helper prints the table above for all kinds: `tests/pick_model.bats` table tests.
+- [ ] Owner choice, decisions log and profile JSON override in that order: `tests/pick_model.bats` precedence tests.
+- [ ] Autopilot estimation and type mapping, never `haiku`: `tests/pick_model.bats` autopilot tests.
+- [ ] Autopilot dispatch passes the model and records `--agent general-purpose/<model>`: `autopilot/SKILL.md` Phase 3 text, `tests/autopilot_state.bats` or `tests/pick_model.bats` text check.
+- [ ] Docs describe defaults and overrides: `agent-pairing/model-picking.md`, linked from `agent-pairing/SKILL.md`.
+- [ ] Persona and `agent-pairing/job-prompt.md` use the helper: second PR, open for owner approval.
+- [ ] No release, version bump or tag: `git diff origin/main -- .claude-plugin` empty.
