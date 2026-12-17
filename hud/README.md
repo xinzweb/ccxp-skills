@@ -290,20 +290,20 @@ AP       32 ▂▃▅▆▇▅*  merged/wk
 Both windows at 0%, 30% and 100% used (the `%` on screen is what is LEFT; a session with a sample in every past cell):
 
 ```
-DAY ▁▁▁▁· ███┃██████ 100% ↻22:59 || WEEK ▁▁▁▁··· ████┃█████ 100% ↻12-18 13:55 CST
+DAY ▁▁▁▁· ███$██████ 100% ↻22:59 || WEEK ▁▁▁▁··· ████$█████ 100% ↻12-18 13:55 CST
 ```
 
 ```
-DAY ▁▂▃·· █████┃█░░░ 70% ↻22:59 || WEEK ▁▂▃▃··· ████┃██░░░ 70% ↻12-18 13:55 CST
+DAY ▁▂▃·· █████$█░░░ 70% ↻22:59 || WEEK ▁▂▃▃··· ████$██░░░ 70% ↻12-18 13:55 CST
 ```
 
 ```
-DAY ▁▄▇█· ░░░┃░░░░░░ 0% ↻22:59 || WEEK ▁▄▇█··· ░░░░┃░░░░░ 0% ↻12-18 13:55 CST
+DAY ▁▄▇█· ░░░$░░░░░░ 0% ↻22:59 || WEEK ▁▄▇█··· ░░░░$░░░░░ 0% ↻12-18 13:55 CST
 ```
 
 - Layout: `DAY <strip> <bar> <pct>% ↻<when> || WEEK <strip> <bar> <pct>% ↻<when> <tz>`. Single spaces everywhere; nothing is padded or aligned (the windows share a row, so they no longer line up under each other) and the percent is not padded. The old `│` separators are gone. The typical full row (today's `DAY` reset, a 2-digit percent, a 3-letter zone) is 79 columns; the band keeps 2 columns, so it needs a terminal of 81.
   - Strip: the %USED level over the window, left edge = last refill, right edge = next refill. 5-hour: 5 cells of 1 hour; 7-day: 7 cells of 1 day (a cell shows the last logged sample inside it, so it can lag the end of that hour or day by up to one log slot; the logs below are finer than the strips). `▁▂▃▄▅▆▇█` on a fixed 0-100 scale (`min(7, floor(used / 12.5))`), dim. A future cell or a cell with no sample is `·` (a gap, never zero); the current cell is drawn from the live reading.
-  - Bar: 10 cells, `round(left / 10)` filled, with the pace tick `┃` over cell `clamp(round(timeLeftPct / 10), 1, 10)`, where `timeLeftPct` is the share of the window's TIME still left. Fill shorter than the tick means you are using it faster than the clock. The percent is the share LEFT.
+  - Bar: 10 cells, `round(left / 10)` filled, with the pace tick `$` over cell `clamp(round(timeLeftPct / 10), 1, 10)`, where `timeLeftPct` is the share of the window's TIME still left. Fill shorter than the tick means you are using it faster than the clock. The percent is the share LEFT.
   - Reset glyph: `↻` (U+21BB, owner: "using a emoji or something" in place of the word `reset`), directly before the time with no space (`↻22:59`). It is one column wide in every terminal (East Asian Width Neutral). An alarm clock (`⏰` U+23F0) is Wide, two columns, and would overflow the row by one column per use; `fill.ts` counts it as 2 and `↻` as 1 (pinned in `pure.test.ts`).
   - Reset time: `HH:MM` when the reset is today and `MM-DD HH:MM` when not (a 7-day window never needs the year; the details form keeps the ISO date). `DAY` adds the date only when its reset is not today; `WEEK` always has it. Built by `formatResetShort` in `hud/model.ts`; `formatResetClock` (details) is unchanged.
   - Timezone: the abbreviation is named once, after the last clock of the row (after `WEEK`'s; after `DAY`'s when `WEEK` is not reported or has no reset time).
@@ -312,7 +312,7 @@ DAY ▁▄▇█· ░░░┃░░░░░░ 0% ↻22:59 || WEEK ▁▄▇�
 | Form | Example | Needs about |
 |---|---|---|
 | strips, bars, percents, resets | the examples above | 79 columns |
-| bars, percents, resets | `DAY █████┃█░░░ 70% ↻22:59 \|\| WEEK ████┃██░░░ 70% ↻12-18 13:55 CST` | 65 columns |
+| bars, percents, resets | `DAY █████$█░░░ 70% ↻22:59 \|\| WEEK ████$██░░░ 70% ↻12-18 13:55 CST` | 65 columns |
 | one fill glyph, percents, resets | `DAY █ 70% ↻22:59 \|\| WEEK █ 70% ↻12-18 13:55 CST` | 47 columns |
 | percents | `DAY 70% \|\| WEEK 70%` | 19 columns |
 
@@ -324,7 +324,7 @@ DAY ▁▄▇█· ░░░┃░░░░░░ 0% ↻22:59 || WEEK ▁▄▇�
   - Red (`error`): nothing left, or the burn rate so far would reach 100% before the reset (`rateRunoutSec`: percent used / time elapsed, needs 1% used and 2 minutes elapsed). On the bar: the fill is usually shorter than the tick (both round to whole cells).
   - Amber (`warning`, the existing yellow): not red, and the projected use at the reset (`used / share of the window elapsed`) is above `RATE_AMBER_PROJECTED_PCT` = 80 percent of the limit. A relative margin (red has no such damping beyond the 1% and 2-minute guards above, so a very early burst can read red): no amber noise early in the window (1% used 5 minutes into the 5-hour window projects 60%, green) and it grows with the window (0 points at the start, 10 half way). Exactly 100 projected is amber, exactly 80 is green. To tune the amber zone, change that one constant.
   - Green (`success`): everything else, including no reset time and too little data to project.
-- Colour off (`NO_COLOR`): the same bar, `█` fill, `░` empty cells, `┃` tick; the zone (red, amber, green) is simply not shown, as the tones are not colours to see in the retro look. The older `▓ ▒ █` fill swap (the model's `plain` text and `plainSegs`) is gone. The VS Code status line (`compactLine`) draws the same `█`.
+- Colour off (`NO_COLOR`): the same bar, `█` fill, `░` empty cells, `$` tick; the zone (red, amber, green) is simply not shown, as the tones are not colours to see in the retro look. The older `▓ ▒ █` fill swap (the model's `plain` text and `plainSegs`) is gone. The VS Code status line (`compactLine`) draws the same `█`.
 - `runs out in 28m` (`1.5h` from an hour) shows exactly when the tone is red and something is left, in `/hud details` only, after the reset time of that line. In the band (a merged row has no clean place for two of them) the amber bar and percent carry the warning.
 - A window with no reset time is the short text `DAY 58% left` (or `WEEK 66% left`) in every form: nothing to place a strip, tick or `↻` on; the other window still takes its form.
 - Timezone: the abbreviation comes from the system timezone (`Intl`), e.g. `CST`, `PST`, `CET`; Asia/Shanghai, Tokyo, Hong Kong, Seoul, Singapore and Kolkata map to `CST`, `JST`, `HKT`, `KST`, `SGT`, `IST`; any other zone with no abbreviation shows its offset (`GMT+5:30`).
@@ -377,8 +377,8 @@ Toggles the band between the compact view and the **sectioned view** (this sessi
 CI        widgets · ✓ passing (nightly, 2h ago) │ nightly +-++.-+ (last 7 days)
 SUPPORT   issues 12 open | 7 not delivered │ ▃▅▆▄▃▂* -1
 SESSION   context 64% left ▓▓▓▓▓▓░░░░ │ you 12:41 (5m ago)
-          DAY  ▁▂▃··   │ █████┃█░░░  70% │ reset 22:59 CST
-          WEEK ▁▂▃▃··· │ ████┃██░░░  70% │ reset 2026-12-18 13:55 CST
+          DAY  ▁▂▃··   │ █████$█░░░  70% │ reset 22:59 CST
+          WEEK ▁▂▃▃··· │ ████$██░░░  70% │ reset 2026-12-18 13:55 CST
 WORK      WORKING 🔨 2 🅿️ 2 | ✅ 12/24h ▲ AVG(28d) = 9.3/day
 RELEASE   https://github.com/xinzweb/ccxp-skills │ ccxp 5.2.0 (latest) │ 5 unreleased
 LEDGER    /var/profile/ccxp-sessions/ccxp-skills/ledger.md

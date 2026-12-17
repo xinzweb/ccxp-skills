@@ -62,9 +62,9 @@ export const LEGEND: readonly LegendGroup[] = [
     entries: [
       e('▁▂▃▄▅▆▇█', 'strip: how much you had used, one cell per hour (DAY) or day (WEEK), low to full', 'DAY ▁▂▃··'),
       e('·', 'a cell in the future or without a sample yet (also separates parts inside a cell)', 'WEEK ▁▂▃▃···'),
-      e('█', 'bar: what is LEFT of the window', '████┃█████ 100%'),
-      e('░', 'bar: what is used up', '█████┃█░░░ 70%'),
-      e('┃', 'where you would be if you used the window evenly; a fill shorter than the tick is faster than even', '███┃██████'),
+      e('█', 'bar: what is LEFT of the window', '████$█████ 100%'),
+      e('░', 'bar: what is used up', '█████$█░░░ 70%'),
+      e('$', 'where you would be if you used the window evenly; a fill shorter than the tick is faster than even', '███$██████'),
       e('↻', 'resets at', '↻22:59'),
     ],
   },
