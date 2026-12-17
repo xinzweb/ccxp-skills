@@ -1,14 +1,15 @@
 ---
-status: Design
+status: In Progress
 estimation: 1
 type: feature
 source: owner chat, 2026-12-17
 related: T20261212-112084
 description: Pick haiku/sonnet/opus per job and per autopilot cycle by a deterministic helper instead of a fixed sonnet default
-claimed_by: cc1-9f320372:5575a47a1b736fee
+claimed_by: cc1-9f320372:8dcb5053f50e4161
 claimed_role: interactive
 claimed_session: 6dc8b215
 scheduled: 2026-12-14
+claimed_takeover_from: cc1-9f320372:5575a47a1b736fee
 ---
 
 # T20261217-330525: Auto model picking for ccxp-agent jobs and autopilot cycles
