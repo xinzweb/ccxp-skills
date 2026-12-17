@@ -29,6 +29,12 @@ export type IssuesConfig = {
   ghConfigDir?: string
 }
 
+/** Details-view row groups: top (CI, RCA, SUPPORT), session (SESSION, WORK, RELEASE, LEDGER), repo (CLONE, HUB, QUEUE, AUTOPILOT). */
+export type DetailGroup = 'top' | 'session' | 'repo'
+
+/** Background of each details group: a fill colour like `fillColor` (a name or `#rrggbb`); a group left out uses `fillColor`. */
+export type SectionFillConfig = Partial<Record<DetailGroup, string>>
+
 export type HudConfig = {
   enabled: boolean
   userMessage: boolean
@@ -41,6 +47,8 @@ export type HudConfig = {
   ctxCrit: number
   /** Fill band colour: a name (gray, blue, green, yellow, purple) or `#rrggbb`; default gray. The fill itself is always on. */
   fillColor: string
+  /** `/hud details` background per row group (see SectionFillConfig); default blue / purple / gray; `false` = one fill plus the two dividers. */
+  sectionFill?: SectionFillConfig | false
   /** Show the ccxp-skills version segment (`ccxp 5.0.0`, plus `→ 5.1.0` when newer is released); default true. */
   version: boolean
   /** CI segment source; undefined (the default) hides the segment. */

@@ -1,12 +1,12 @@
 import { expect, test } from 'claude-code/testing'
 
 import { formatKpiDuration, kpiVariants } from './model'
-import { ALL_FIELDS, DEFAULTS, borderOf, ciFromAnswer, cleanAnswer, configPaths, heartbeatPath, mergeConfig, parseCi, parseConfigText, parseIssues, withConfig, withEnabled } from './config'
-import { FILL_BG, FILL_COLORS, charWidth, displayWidth, fillRow, fillStyleFor, fitSegs, stripAnsi, truncateDisplay } from './fill'
+import { ALL_FIELDS, DEFAULTS, borderOf, ciFromAnswer, cleanAnswer, configPaths, heartbeatPath, mergeConfig, parseCi, parseConfigText, parseIssues, sectionFillFromAnswer, withConfig, withEnabled } from './config'
+import { FILL_BG, FILL_COLORS, SECTION_FILL_DEFAULT, canFill, charWidth, displayWidth, fillRow, fillStyleFor, fitSegs, parseSectionFill, sectionFillStyles, stripAnsi, truncateDisplay } from './fill'
 import { findTopic, helpText, parseHelp } from './help'
 import { configReport } from './show'
 import { alertSegs, isAlertRow, plainSegs } from './render'
-import { type Seg, EMPTY, GROUP_COLOR, LABEL_GROUP, QUEUE_GLYPHS, apStatsVariants, queueVariants, BUS_NAME_COLOR, rcaVariants, hubVariants, ciEta, formatResetClock, formatResetShort, formatRunout, usageTone, usageStrip, usageBar, RATE_AMBER_PROJECTED_PCT, rateRunoutHours, rateRunoutSec, rateWindows, resetEpochSec, STALL_GRACE_SEC, bandRows as bandRowsAt, baseName, compactLine, countJobs, ctxTone, busVariants, detailRows as detailRowsAt, issuesVariants, formatAge, formatIn, formatSpan, formatStamp, isApOn, isNewer, isWithin, jobState, cutTail, DETAIL_LABEL_WIDTH, meter, parseHelper, stalledFor, tierOf, truncateWords, versionState } from './model'
+import { type Seg, EMPTY, QUEUE_GLYPHS, apStatsVariants, queueVariants, BUS_NAME_COLOR, rcaVariants, hubVariants, ciEta, formatResetClock, formatResetShort, formatRunout, usageTone, usageStrip, usageBar, RATE_AMBER_PROJECTED_PCT, rateRunoutHours, rateRunoutSec, rateWindows, resetEpochSec, STALL_GRACE_SEC, bandRows as bandRowsAt, baseName, compactLine, countJobs, ctxTone, busVariants, detailBlocks as detailBlocksAt, detailRows as detailRowsAt, issuesVariants, formatAge, formatIn, formatSpan, formatStamp, isApOn, isNewer, isWithin, jobState, cutTail, DETAIL_LABEL_WIDTH, meter, parseHelper, stalledFor, tierOf, truncateWords, versionState } from './model'
 
 // The clock is pinned to a local noon, so no result depends on the time of day: a few minutes before `NOW` is still today.
 const NOW = new Date(2026, 9, 27, 12, 0).getTime() / 1000
@@ -2599,6 +2599,10 @@ test('configReport: missing files mean defaults; values, sources, invalid and un
   expect(some).toContain('invalid value (ignored, default used): ctxWarn')
   expect(some).toContain('/cfg/state/hud-ci')
   expect(configReport({ paths: { user: '/u/c.json' }, userText: '{nope', env: {} })).toContain('not valid JSON')
+  expect(none).toMatch(/sectionFill\s+\{"top":"blue","session":"purple","repo":"gray"\}; default \{"top":"blue","session":"purple","repo":"gray"\}; default/)
+  const off = configReport({ paths: { user: '/u/c.json' }, userText: '{"sectionFill": false}', env: {} })
+  expect(off).toMatch(/sectionFill\s+false; default \{[^}]*\}; user file/)
+  expect(configReport({ paths: { user: '/u/c.json' }, userText: '{"sectionFill": "blue"}', env: {} })).toContain('invalid value (ignored, default used): sectionFill')
 })
 
 // ---- cross-account bus cell ----
@@ -3312,27 +3316,69 @@ test('QUEUE: the band shrinks from the full to the ready/total form at its bound
   for (let cols = 200; cols >= 22; cols--) for (const l of detail(withHelper({ queue: { ...q, branch: 'main' } }) as any, cols)) expect(displayWidth(l), `at ${cols}`).toBeLessThanOrEqual(Math.max(20, cols - 2))
 })
 
-test('details colours: each group tints its label column; the three colours differ, none is a status colour or the bus cyan', async () => {
-  const ALL_LABELS = ['CI', 'RCA', 'SUPPORT', 'SESSION', 'WORK', 'RELEASE', 'LEDGER', 'CLONE', 'HUB', 'QUEUE', 'AUTOPILOT']
-  expect(Object.keys(LABEL_GROUP)).toEqual(ALL_LABELS)
-  expect(LABEL_GROUP).toEqual({ CI: 'top', RCA: 'top', SUPPORT: 'top', SESSION: 'session', WORK: 'session', RELEASE: 'session', LEDGER: 'session', CLONE: 'repo', HUB: 'repo', QUEUE: 'repo', AUTOPILOT: 'repo' })
-  const colours = Object.values(GROUP_COLOR)
-  expect(new Set(colours).size).toBe(3)
-  for (const c of colours) expect(['success', 'warning', 'error', BUS_NAME_COLOR]).not.toContain(c)
+test('details groups: every row is tagged with its group, the label column is not tinted, the dividers carry no group', async () => {
   const items = [{ ts: '1731500000.123456', run: '123456', workflow: 'build.yml', state: 'reported', age: 45 }]
   const s = fullSnap({ rateUsed: 42 }) as any
   s.helper = { ...s.helper, rca: { total: 5, done: 3, unhandled: 1, items }, issues: { open: 12, undelivered: 7 }, hub: { hub: 'acme-hub', open: 12, pins: 3, top: null }, queue: AP_Q, plugin: PLUGIN_NEW, ci: { state: 'passing', at: Math.floor(DETAIL_NOW / 1000) - 7200 } }
-  const rows = detailRows(s, CI, 400, DETAIL_NOW)
-  expect(text(rows)).not.toMatch(/─ (session|repo) ─/) // no divider rows with colour
-  const labelled = rows.filter(r => LABEL_GROUP[r[0]!.text.trimEnd()])
-  expect(labelled.map(r => r[0]!.text.trimEnd())).toEqual(ALL_LABELS)
-  for (const r of labelled) expect(r[0]!.color, r[0]!.text).toBe(GROUP_COLOR[LABEL_GROUP[r[0]!.text.trimEnd()]!])
-  // a continuation row (blank label) keeps its dim blank, untinted; nothing else on a row takes a group colour
-  for (const r of rows) for (const seg of r.slice(1)) expect(colours, seg.text).not.toContain(seg.color)
-  for (const r of rows.filter(r => r[0]!.text.trim() === '')) expect(r[0]!.color).toBeUndefined()
-  // colour off: the same rows with no tint and the two dividers back, in front of their groups
-  const plain = detailRows(s, CI, 400, DETAIL_NOW, true)
-  expect(plain.flat().some(x => colours.includes(x.color as any))).toBe(false)
-  expect(plain.filter(r => DIVIDER.test(text([r]))).length).toBe(2)
-  expect(plain.length).toBe(rows.length + 2)
+  const GROUP: Record<string, string> = { CI: 'top', RCA: 'top', SUPPORT: 'top', SESSION: 'session', WORK: 'session', RELEASE: 'session', LEDGER: 'session', CLONE: 'repo', HUB: 'repo', QUEUE: 'repo', AUTOPILOT: 'repo' }
+  const blocks = detailBlocksAt(s, CI, 400, DETAIL_NOW)
+  expect(blocks.some(b => b.group === undefined)).toBe(false) // no dividers, so every row has a group
+  expect(text(blocks.map(b => b.row))).not.toMatch(/─ (session|repo) ─/)
+  const labelled = blocks.filter(b => GROUP[b.row[0]!.text.trimEnd()])
+  expect(labelled.map(b => b.row[0]!.text.trimEnd())).toEqual(Object.keys(GROUP))
+  for (const b of labelled) expect(b.group, b.row[0]!.text).toBe(GROUP[b.row[0]!.text.trimEnd()])
+  // a continuation row (blank label) belongs to the group of the row above it; groups come in order top, session, repo
+  let g = 'top'
+  for (const b of blocks) {
+    const label = GROUP[b.row[0]!.text.trimEnd()]
+    if (label) g = label
+    expect(b.group, text([b.row])).toBe(g)
+  }
+  expect(blocks.map(b => b.group).filter((x, i, a) => a.indexOf(x) === i)).toEqual(['top', 'session', 'repo'])
+  // the label column is the plain look: bold on the first line, dim blank on a continuation, never a colour
+  for (const b of blocks) expect(b.row[0]!.color, b.row[0]!.text).toBeUndefined()
+  // with dividers: the two dividers come back (no group), in front of their groups, and the rows are the same otherwise
+  const withDividers = detailBlocksAt(s, CI, 400, DETAIL_NOW, true)
+  expect(withDividers.filter(b => DIVIDER.test(text([b.row]))).map(b => b.group)).toEqual([undefined, undefined])
+  expect(withDividers.length).toBe(blocks.length + 2)
+  expect(withDividers.filter(b => b.group).map(b => b.row)).toEqual(blocks.map(b => b.row))
 })
+
+test('sectionFill: parse accepts false, true, and per-group colours; anything else is unset', async () => {
+  expect(parseSectionFill(false)).toBe(false)
+  expect(parseSectionFill(true)).toEqual(SECTION_FILL_DEFAULT)
+  expect(SECTION_FILL_DEFAULT).toEqual({ top: 'blue', session: 'purple', repo: 'gray' })
+  expect(parseSectionFill({ top: 'Green', session: '#ABCDEF', repo: 'gray' })).toEqual({ top: 'green', session: '#abcdef', repo: 'gray' })
+  expect(parseSectionFill({ top: 'green', session: 'nope', extra: 'blue' })).toEqual({ top: 'green' }) // an invalid group is left out (falls back to fillColor)
+  for (const bad of [undefined, null, 'blue', 5, [], {}, { top: 'nope' }]) expect(parseSectionFill(bad)).toBeUndefined()
+  expect(parseConfigText('{"sectionFill": false}').sectionFill).toBe(false)
+  expect(parseConfigText('{"sectionFill": {"repo": "green"}}').sectionFill).toEqual({ repo: 'green' })
+  expect('sectionFill' in parseConfigText('{"sectionFill": "blue"}')).toBe(false)
+  expect(DEFAULTS.sectionFill).toEqual(SECTION_FILL_DEFAULT)
+  expect(mergeConfig({}, {}).sectionFill).toEqual(SECTION_FILL_DEFAULT)
+  expect(mergeConfig({ sectionFill: false }, {}).sectionFill).toBe(false)
+  expect(mergeConfig({ sectionFill: { top: 'green' } }, { sectionFill: { repo: 'yellow' } }).sectionFill).toEqual({ repo: 'yellow' }) // the project file's value replaces the user file's
+})
+
+test('sectionFill: styles per theme, an unset group uses fillColor, false or an unknown theme gives none', async () => {
+  const d = sectionFillStyles('dark', SECTION_FILL_DEFAULT, 'gray')!
+  expect(d).toEqual({ top: { bg: FILL_COLORS.blue.dark }, session: { bg: FILL_COLORS.purple.dark }, repo: { bg: FILL_COLORS.gray.dark } })
+  expect(sectionFillStyles('light-daltonized', undefined, 'gray')).toEqual({ top: { bg: FILL_COLORS.blue.light }, session: { bg: FILL_COLORS.purple.light }, repo: { bg: FILL_COLORS.gray.light } })
+  expect(new Set(Object.values(d).map(x => x.bg)).size).toBe(3)
+  expect(sectionFillStyles('dark', { top: 'green' }, 'yellow')).toEqual({ top: { bg: FILL_COLORS.green.dark }, session: { bg: FILL_COLORS.yellow.dark }, repo: { bg: FILL_COLORS.yellow.dark } })
+  expect(sectionFillStyles('auto', { top: '#112233', session: '#223344', repo: '#334455' }, 'gray')).toEqual({ top: { bg: '#112233' }, session: { bg: '#223344' }, repo: { bg: '#334455' } })
+  expect(sectionFillStyles('dark', false, 'gray')).toBeNull()
+  for (const t of ['auto', '', undefined]) expect(sectionFillStyles(t, SECTION_FILL_DEFAULT, 'gray')).toBeNull() // reverse video would be the same for every group
+  expect(canFill(40)).toBe(true)
+  for (const bad of [39, undefined, null, NaN]) expect(canFill(bad as any)).toBe(false)
+})
+
+test('sectionFill: the /hud config answer is off, default, or three colours', async () => {
+  expect(sectionFillFromAnswer('off')).toEqual({ ok: true, value: false })
+  expect(sectionFillFromAnswer('Default')).toEqual({ ok: true, value: SECTION_FILL_DEFAULT })
+  expect(sectionFillFromAnswer('green, yellow #ABCDEF')).toEqual({ ok: true, value: { top: 'green', session: 'yellow', repo: '#abcdef' } })
+  for (const bad of ['green', 'green,yellow', 'a,b,c', 'green,yellow,purple,blue', '']) expect(sectionFillFromAnswer(bad).ok).toBe(false)
+  expect(JSON.parse(withConfig('{"x":1}', { sectionFill: false }))).toEqual({ x: 1, sectionFill: false })
+  expect(JSON.parse(withConfig('{"sectionFill": false}', { fillColor: 'blue' }))).toEqual({ sectionFill: false, fillColor: 'blue' }) // untouched when not in the patch
+})
+

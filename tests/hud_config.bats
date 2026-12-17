@@ -29,7 +29,8 @@ setup() {
 
 @test "register wires the config subcommand and always draws the fill with cfg.fillColor" {
   grep -q "arg === 'config'" "$ROOT/hud/register.tsx"
-  grep -qF 'fillStyleFor(await themeOf($), cfg.fillColor)' "$ROOT/hud/register.tsx"
+  grep -qF 'fillStyleFor(theme, cfg.fillColor)' "$ROOT/hud/register.tsx"
+  grep -qF 'sectionFillStyles(theme, cfg.sectionFill, cfg.fillColor)' "$ROOT/hud/register.tsx"
 }
 
 @test "fill colour defaults to gray and offers blue, green, yellow, purple" {
@@ -40,7 +41,13 @@ setup() {
 
 @test "config wizard asks for the colour and persists fillColor with ci" {
   grep -q "header: 'Fill colour'" "$ROOT/hud/configure.ts"
-  grep -qF 'withConfig(existing, { ci, fillColor, version, queue })' "$ROOT/hud/configure.ts"
+  grep -qF 'withConfig(existing, { ci, fillColor, sectionFill, version, queue })' "$ROOT/hud/configure.ts"
+}
+
+@test "config wizard asks for the per-group fill and the key defaults to blue, purple, gray" {
+  grep -q "header: 'Group fill'" "$ROOT/hud/configure.ts"
+  grep -qF "SECTION_FILL_DEFAULT: Readonly<Record<DetailGroup, string>> = { top: 'blue', session: 'purple', repo: 'gray' }" "$ROOT/hud/fill.ts"
+  grep -qF 'sectionFill: { ...SECTION_FILL_DEFAULT }' "$ROOT/hud/config.ts"
 }
 
 @test "config wizard asks whether to show the plugin version and persists version" {
