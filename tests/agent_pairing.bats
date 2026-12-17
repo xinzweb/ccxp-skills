@@ -996,9 +996,11 @@ install_outdated_agent() {
   grep -q '\*\*Task per job\*\*' "$f"
   grep -q 'never touch the user.s own clones, and trash the /tmp clone when done (never `rm`)' "$f"
   grep -q 'Explore. and .Plan. skip CLAUDE.md' "$f"
-  grep -q 'on .sonnet. unless the user says otherwise' "$f"
+  grep -q 'pick-model.sh <kind> \[--owner m\]' "$f"
   # moved detail exists in the doc
-  grep -q 'Default job model is `sonnet`' "$d"
+  grep -q 'agent-pairing/scripts/pick-model.sh <kind>' "$d"
+  grep -q '`fork` inherits the parent model' "$d"
+  grep -q 'a failing helper means `sonnet`' "$d"
   grep -q '`fork` when the request builds on earlier conversation' "$d"
   grep -q 'stays `#<n> <title>`' "$d"
   grep -q 'isolation: "worktree"' "$d"

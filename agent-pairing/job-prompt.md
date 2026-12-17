@@ -16,7 +16,7 @@ The persona keeps every rule a job prompt must carry to be safe without this doc
 
 - `general-purpose` by default; `Explore` for read-only searches; `Plan` for design work; `fork` when the request builds on earlier conversation (it inherits your context).
 - `Explore` and `Plan` skip CLAUDE.md, so use `general-purpose` when the repo's rules matter.
-- Default job model is `sonnet` unless the user says otherwise.
+- Model: run `bash <plugin-dir>/agent-pairing/scripts/pick-model.sh <kind> [--owner <model>]` (read-only; kinds and overrides in `agent-pairing/model-picking.md`): `haiku` for lookups and status probes, `sonnet` for normal repo work, `opus` for design, research synthesis and hard debugging. Pass `--owner` when the user named a model; pass the result as the Agent `model` and in `--agent <type>/<model>`; name it in the ack; a failing helper means `sonnet`. `fork` inherits the parent model.
 
 ## Merge-gate paragraph
 
