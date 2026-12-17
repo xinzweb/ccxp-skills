@@ -2,7 +2,6 @@
 // Missing, empty or malformed input always means the defaults, which are ON.
 
 import type { CiConfig, Field, HudConfig, IssuesConfig, QueueConfig, QueueSource } from '../types'
-import { FILL_DEFAULT, parseFillColor } from './fill'
 
 export type { CiConfig, Field, HudConfig, IssuesConfig, QueueConfig, QueueSource }
 
@@ -21,7 +20,6 @@ export const DEFAULTS: HudConfig = {
   pollSeconds: 15,
   ctxWarn: 75,
   ctxCrit: 50,
-  fillColor: FILL_DEFAULT,
   version: true,
   rcaGraceMinutes: 30,
 }
@@ -101,9 +99,7 @@ export function parseConfigText(text: string | undefined | null): Partial<HudCon
   }
   if (typeof raw.userBorder === 'string') out.userBorder = raw.userBorder
   if (typeof raw.userColor === 'string' && raw.userColor.trim() !== '') out.userColor = raw.userColor.trim()
-  // An old `fill` key (the retired fill toggle) is ignored: the fill is always on.
-  const fillColor = parseFillColor(raw.fillColor)
-  if (fillColor) out.fillColor = fillColor
+  // Old `fill` and `fillColor` keys (the retired fill toggle and fill colour) are ignored: the colour look is fixed.
   const fields = parseFields(raw.fields)
   if (fields) out.fields = fields
   for (const key of ['pollSeconds', 'ctxWarn', 'ctxCrit'] as const) {
@@ -267,8 +263,8 @@ export function isRewritable(text: string | undefined | null): boolean {
   }
 }
 
-/** Text of a config file after `/hud config`: `ci` (null hides CI), `fillColor`, `version` and `queue` are set unless undefined (then left as they are); other keys are kept. */
-export function withConfig(text: string | undefined | null, patch: { ci?: CiConfig | null; fillColor?: string; version?: boolean; queue?: QueueConfig }): string {
+/** Text of a config file after `/hud config`: `ci` (null hides CI), `version` and `queue` are set unless undefined (then left as they are); other keys are kept. */
+export function withConfig(text: string | undefined | null, patch: { ci?: CiConfig | null; version?: boolean; queue?: QueueConfig }): string {
   let raw: Raw = {}
   try {
     const parsed: unknown = text ? JSON.parse(text) : {}
@@ -283,7 +279,6 @@ export function withConfig(text: string | undefined | null, patch: { ci?: CiConf
     const keepOff = patch.ci !== null && isRecord(old) && old.eta === false
     next.ci = keepOff ? { ...patch.ci, eta: false } : patch.ci
   }
-  if (patch.fillColor !== undefined) next.fillColor = patch.fillColor
   if (patch.version !== undefined) next.version = patch.version
   if (patch.queue !== undefined) next.queue = patch.queue
   return JSON.stringify(next, null, 2) + '\n'

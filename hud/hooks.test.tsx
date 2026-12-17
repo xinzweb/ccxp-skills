@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { USER_TEXT_COLOR } from './config'
-import { FILL_BG, FILL_COLORS } from './fill'
+import { FILL_BG } from './fill'
 import { formatResetShort } from './model'
 
 const HELPER = JSON.stringify({
@@ -419,7 +419,7 @@ test('usage cell: wide band shows strip, bar and percent; narrower widths walk t
   const wide = await $.ui.mount(BAND(200))
   expect(await wide.find({ type: 'Text', text: /^[▁▂▃▄▅▆▇█·]{5}$/ })).toBeDefined()
   expect(await wide.find({ type: 'Text', text: /┃/ })).toBeDefined()
-  expect((await wide.find({ type: 'Text', text: /^20%$/ })).props.color).toBe('error')
+  expect((await wide.find({ type: 'Text', text: /^20%$/ })).props.color).toBe(AMBER)
   await wide.unmount()
   const mid = await $.ui.mount(BAND(form1Width(reset5) + 2)) // no room for the strip (the band keeps 2 columns): bar, percent, reset
   expect(await mid.find({ type: 'Text', text: /^[▁▂▃▄▅▆▇█·]{5}$/ })).toBeUndefined()
@@ -427,7 +427,7 @@ test('usage cell: wide band shows strip, bar and percent; narrower widths walk t
   await mid.unmount()
   const narrow = await $.ui.mount(BAND(22)) // the narrowest band (20 columns): no bar, the percent stays
   expect(await narrow.find({ type: 'Text', text: /┃/ })).toBeUndefined()
-  expect((await narrow.find({ type: 'Text', text: /^20%$/ })).props.color).toBe('error')
+  expect((await narrow.find({ type: 'Text', text: /^20%$/ })).props.color).toBe('error') // under 40 columns the plain row keeps the theme colours
   await narrow.unmount()
 })
 
@@ -528,9 +528,12 @@ test('/hud details is a toggle: the first run expands the band to detail lines, 
   expect(await expanded()).toBe(true)
 })
 
-// /hud details: each row group is drawn in a fixed black and white look (T20261216-906176): top and repo black on white, session
-// white on black, status colours kept as text colours, no reverse video. Where that cannot be drawn (NO_COLOR, a narrow or unknown
-// width) the one fill and the two dividers are used instead.
+// The retro look (T20261216-906176): no background, bold phosphor text. /hud details: amber for the top and repo groups, green for
+// the session group; the one-row band: green, with warning and failing cells in amber. A failing cell is bold and underlined, never
+// red and never reverse video. Where it cannot be drawn (NO_COLOR, a narrow or unknown width) the older look and the two dividers stay.
+const AMBER = '#c08030'
+const GREEN = '#33ff33'
+
 async function detailsBand($: any, on: any, opts: { cfg?: string; theme?: string; noColor?: boolean; columns?: number }) {
   const w = fresh()
   w.cfg = opts.cfg ?? '{"ci": {"workflow": "nightly.yml"}}'
@@ -547,44 +550,51 @@ async function detailsBand($: any, on: any, opts: { cfg?: string; theme?: string
 }
 
 const LABELS = { top: /^CI/, session: /^SESSION/, repo: /^CLONE/ } as const
-const WHITE_ROW = { backgroundColor: '#ffffff', color: '#000000' }
-const BLACK_ROW = { backgroundColor: '#000000', color: '#ffffff' }
 
 for (const theme of ['dark', 'light', 'auto']) {
-  test(`/hud details, ${theme} theme: top and repo rows are black on white, session rows white on black, no divider, whatever the theme or fillColor`, async ($: any, on: any) => {
+  test(`/hud details, ${theme} theme: top and repo rows are amber, session rows green, bold, no background, no divider, whatever the theme or an old fillColor`, async ($: any, on: any) => {
     const { band, props, dividers } = await detailsBand($, on, { theme, cfg: '{"ci": {"workflow": "nightly.yml"}, "fillColor": "green"}' })
     expect(await dividers()).toEqual([undefined, undefined])
-    for (const [g, want] of [['top', WHITE_ROW], ['session', BLACK_ROW], ['repo', WHITE_ROW]] as const) {
+    for (const [g, want] of [['top', AMBER], ['session', GREEN], ['repo', AMBER]] as const) {
       const p = await props(LABELS[g])
-      expect(p.backgroundColor, g).toBe(want.backgroundColor)
-      expect(p.color, g).toBe(want.color) // the label has no tint: the group's own text colour
+      expect(p.color, g).toBe(want)
+      expect(p.bold, g).toBe(true) // the phosphor glow
+      expect(p.backgroundColor, g).toBeUndefined()
       expect(p.inverse, g).toBeUndefined()
     }
-    // a later row and the cell beside the label share the group's background; status colours are text colours from the group's set
-    expect((await props(/^WORKING 🔨 1$/)).backgroundColor).toBe('#000000')
-    expect((await props(/acme\/proj/)).backgroundColor).toBe('#ffffff')
-    expect((await props(/context 64% left/)).color).toBe('#ffff00') // warning, the bright yellow on the black row
+    // the tones collapse into the group colour: a warning cell in the session group is green, not yellow
+    expect((await props(/context 64% left/)).color).toBe(GREEN)
+    expect((await props(/acme\/proj/)).color).toBe(AMBER)
+    // no text anywhere has a background, a red colour or reverse video
+    const all = (await band.findAll({ type: 'Text' })).filter((t: any) => t.text !== 'engine').map((t: any) => t.props)
+    expect(all.some((x: any) => x.backgroundColor !== undefined || x.inverse === true)).toBe(false)
+    expect(all.every((x: any) => x.color === AMBER || x.color === GREEN)).toBe(true)
     await band.unmount()
   })
 }
 
-test('/hud details with a red CI: bold red text on the group background, never reverse video', async ($: any, on: any) => {
+test('/hud details with a red CI: bold underlined text in the group colour with its ✗, no red, no reverse video', async ($: any, on: any) => {
   const { band } = await detailsBand($, on, {})
-  const texts = (await band.findAll({ type: 'Text' })).map((t: any) => t.props)
-  expect(texts.some((p: any) => p.inverse === true)).toBe(false) // nothing in the details is reverse video
-  const red = texts.filter((p: any) => p.color === '#d70000' && p.bold === true) // the red set on the white (top) row
-  expect(red.length).toBeGreaterThan(0)
-  for (const p of red) expect(p.backgroundColor).toBe('#ffffff')
+  const p = (await band.find({ type: 'Text', text: /^✗ failing/ })).props
+  expect(p.color).toBe(AMBER)
+  expect(p.bold).toBe(true)
+  expect(p.underline).toBe(true)
+  expect(p.inverse).toBeUndefined()
+  // only the failing cell is underlined: the label and the other rows are not
+  const under = (await band.findAll({ type: 'Text' })).filter((t: any) => t.props.underline === true)
+  expect(under.length).toBeGreaterThan(0)
+  expect((await band.find({ type: 'Text', text: /^CI/ })).props.underline).toBeUndefined()
+  expect((await band.find({ type: 'Text', text: /^SESSION/ })).props.underline).toBeUndefined()
   await band.unmount()
 })
 
-test('/hud details with NO_COLOR: the session and repo dividers are drawn, one fill for every row, the labels are plain', async ($: any, on: any) => {
+test('/hud details with NO_COLOR: the session and repo dividers are drawn, one gray fill for every row, the labels are plain', async ($: any, on: any) => {
   const { band, props, dividers } = await detailsBand($, on, { noColor: true, theme: 'dark' })
   expect((await dividers()).every(d => d !== undefined)).toBe(true)
   for (const g of ['top', 'session', 'repo'] as const) {
     const p = await props(LABELS[g])
     expect(p.color, g).toBeUndefined()
-    expect(p.backgroundColor, g).toBe(FILL_BG.dark) // the band's one fill, as before
+    expect(p.backgroundColor, g).toBe(FILL_BG.dark) // the gray fallback fill, as before
   }
   // the alert keeps its reverse-video look here, with the marker shouted
   const failing = await band.find({ type: 'Text', text: /^✗ FAILING/ })
@@ -592,15 +602,17 @@ test('/hud details with NO_COLOR: the session and repo dividers are drawn, one f
   await band.unmount()
 })
 
-test('/hud details under 40 columns: no background at all and the dividers', async ($: any, on: any) => {
+test('/hud details under 40 columns: the plain unfilled rows (theme colours) and the dividers, no retro look', async ($: any, on: any) => {
   const narrow = await detailsBand($, on, { columns: 30, theme: 'dark' })
   expect((await narrow.dividers()).every(d => d !== undefined)).toBe(true)
-  expect((await narrow.props(LABELS.top)).backgroundColor).toBeUndefined() // the fill bar is not drawn under 40 columns
+  const all = (await narrow.band.findAll({ type: 'Text' })).map((t: any) => t.props)
+  expect(all.some((x: any) => x.backgroundColor !== undefined)).toBe(false)
+  expect(all.some((x: any) => x.color === AMBER || x.color === GREEN)).toBe(false)
   expect((await narrow.band.find({ type: 'Text', text: /✗/ }))?.props.inverse).toBe(true) // the fallback keeps the alert's reverse video
   await narrow.band.unmount()
 })
 
-test('/hud details cut by maxRows: the "more rows hidden" line takes the group look of the row above it', async ($: any, on: any) => {
+test('/hud details cut by maxRows: the "more rows hidden" line takes the group colour of the row above it', async ($: any, on: any) => {
   const w = fresh()
   w.cfg = '{"ci": {"workflow": "nightly.yml"}}'
   w.helper = { exitCode: 0, stdout: HELPER_FULL }
@@ -608,37 +620,31 @@ test('/hud details cut by maxRows: the "more rows hidden" line takes the group l
   await $.session.start(START)
   await $.command.run({ command: 'hud', args: 'details' })
   const band = await $.ui.mount({ ...BAND(140), props: { ...BAND(140).props, maxRows: 3 } })
-  const texts = (await band.findAll({ type: 'Text' })).map((t: any) => t.props)
-  const i = (await band.findAll({ type: 'Text' })).findIndex((t: any) => /more rows hidden/.test(t.text ?? t.children?.join?.('') ?? ''))
-  expect(i).toBeGreaterThan(0)
-  expect(['#ffffff', '#000000']).toContain(texts[i].backgroundColor)
-  expect(texts[i].backgroundColor).toBe(texts[i - 1].backgroundColor)
-  await band.unmount()
-})
-
-test('/hud details with only one row of height: the hidden-rows line alone still takes a group look', async ($: any, on: any) => {
-  const w = fresh()
-  w.cfg = '{"ci": {"workflow": "nightly.yml"}}'
-  w.helper = { exitCode: 0, stdout: HELPER_FULL }
-  world($, on, w)
-  await $.session.start(START)
-  await $.command.run({ command: 'hud', args: 'details' })
-  const band = await $.ui.mount({ ...BAND(140), props: { ...BAND(140).props, maxRows: 1 } })
   const hidden = await band.find({ type: 'Text', text: /more rows hidden/ })
-  expect(['#ffffff', '#000000']).toContain(hidden?.props.backgroundColor)
+  const session = await band.find({ type: 'Text', text: /^SESSION/ })
+  expect(hidden?.props.color).toBe(session?.props.color) // CI, SESSION, then the note: the group of SESSION
+  expect(hidden?.props.color).toBe(GREEN)
+  expect(hidden?.props.bold).toBe(false) // a dim cell stays normal weight
   await band.unmount()
+  const one = await $.ui.mount({ ...BAND(140), props: { ...BAND(140).props, maxRows: 1 } })
+  expect([AMBER, GREEN]).toContain((await one.find({ type: 'Text', text: /more rows hidden/ }))?.props.color)
+  await one.unmount()
 })
 
-test('the one-row band does not use the details look: it keeps fillColor and its red CI row stays reverse video', async ($: any, on: any) => {
+test('the one-row band is retro too: green phosphor text, a warning cell in amber, no background, no fillColor', async ($: any, on: any) => {
   const w = fresh()
   w.theme = 'dark'
   w.cfg = '{"fillColor": "blue", "ci": {"workflow": "nightly.yml"}}'
+  w.helper = { exitCode: 0, stdout: WITH_LEDGER(1) }
   world($, on, w)
   await $.session.start(START)
-  const band = await $.ui.mount(BAND(100))
-  expect(await hasProps(band, { backgroundColor: FILL_COLORS.blue.dark })).toBe(true)
-  expect(await hasProps(band, { backgroundColor: '#ffffff' })).toBe(false)
-  expect(await hasProps(band, { inverse: true })).toBe(true) // the red CI row (HELPER has a failing CI)
+  const band = await $.ui.mount(BAND(160))
+  const all = (await band.findAll({ type: 'Text' })).filter((t: any) => t.text !== 'engine').map((t: any) => t.props)
+  expect(all.some((x: any) => x.backgroundColor !== undefined || x.inverse === true)).toBe(false)
+  expect(all.every((x: any) => x.color === AMBER || x.color === GREEN)).toBe(true)
+  expect((await band.find({ type: 'Text', text: /ctx 64%/ })).props.color).toBe(AMBER) // warning
+  expect((await band.find({ type: 'Text', text: 'WORKING (1)' })).props.color).toBe(AMBER)
+  expect(all.some((x: any) => x.color === GREEN)).toBe(true)
   await band.unmount()
 })
 
@@ -734,14 +740,14 @@ test('/hud fill is retired: it is not a subcommand, writes nothing, and the usag
   expect((await $.command.run({ command: 'hud', args: 'setup' })).text).toMatch(/Usage:/)
 })
 
-test('fill is always on by default (gray): the band carries the gray background', async ($: any, on: any) => {
+test('colour band: no background at all, even on a dark theme; the retro green text', async ($: any, on: any) => {
   const w = fresh()
   w.theme = 'dark'
   world($, on, w)
   await $.session.start(START)
   const band = await $.ui.mount(BAND(100))
-  expect(await band.find({ type: 'Text', text: /proj/ })).toBeDefined()
-  expect(await hasProps(band, { backgroundColor: FILL_BG.dark })).toBe(true)
+  expect((await band.find({ type: 'Text', text: /proj/ })).props.color).toBe(GREEN)
+  expect(await hasProps(band, { backgroundColor: FILL_BG.dark })).toBe(false)
   await band.unmount()
 })
 
@@ -751,51 +757,38 @@ async function hasProps(band: any, want: Record<string, unknown>) {
   return texts.some((t: any) => Object.entries(want).every(([k, v]) => t.props[k] === v))
 }
 
-async function fillBand($: any, on: any, theme: string, props: object, cfg = '{}') {
+async function fillBand($: any, on: any, theme: string, props: object, cfg = '{}', noColor = true, columns = 100) {
   const w = fresh()
   w.cfg = cfg
   w.theme = theme
+  w.noColor = noColor
   world($, on, w)
   await $.session.start(START)
-  const band = await $.ui.mount(BAND(100))
+  const band = await $.ui.mount(BAND(columns))
   const found = await hasProps(band, props)
   await band.unmount()
   return found
 }
 
-test('fill, dark theme: the dark background', async ($: any, on: any) => {
+// The gray fill only remains as the NO_COLOR fallback (one world per test: the engine refuses on() hooks registered after a test first called $).
+test('NO_COLOR fallback, dark theme: the dark gray background', async ($: any, on: any) => {
   expect(await fillBand($, on, 'dark', { backgroundColor: FILL_BG.dark })).toBe(true)
 })
 
-test('fill, light theme: the light background', async ($: any, on: any) => {
+test('NO_COLOR fallback, light theme: the light gray background', async ($: any, on: any) => {
   expect(await fillBand($, on, 'light', { backgroundColor: FILL_BG.light })).toBe(true)
 })
 
-// One world per test: the engine refuses on() hooks registered after a test first called $.
-test('fillColor in the config file is used: a named colour (blue, dark)', async ($: any, on: any) => {
-  expect(await fillBand($, on, 'dark', { backgroundColor: FILL_COLORS.blue.dark }, '{"fillColor": "blue"}')).toBe(true)
+test('old fill and fillColor keys in the config file are ignored: the NO_COLOR fallback stays gray', async ($: any, on: any) => {
+  expect(await fillBand($, on, 'dark', { backgroundColor: FILL_BG.dark }, '{"fill": false, "fillColor": "#112233"}')).toBe(true)
 })
 
-test('fillColor in the config file is used: hex on any theme', async ($: any, on: any) => {
-  expect(await fillBand($, on, 'auto', { backgroundColor: '#112233' }, '{"fillColor": "#112233"}')).toBe(true)
-})
-
-test('an old fill:false in the config file is ignored', async ($: any, on: any) => {
-  expect(await fillBand($, on, 'dark', { backgroundColor: FILL_BG.dark }, '{"fill": false}')).toBe(true)
-})
-
-test('fill, unknown theme: reverse video', async ($: any, on: any) => {
+test('NO_COLOR fallback, unknown theme: reverse video', async ($: any, on: any) => {
   expect(await fillBand($, on, 'auto', { inverse: true })).toBe(true)
 })
 
-test('fill but a too-narrow terminal: the plain row, no background', async ($: any, on: any) => {
-  const w = fresh()
-  w.theme = 'dark'
-  world($, on, w)
-  await $.session.start(START)
-  const band = await $.ui.mount(BAND(30))
-  expect(await hasProps(band, { backgroundColor: FILL_BG.dark })).toBe(false)
-  await band.unmount()
+test('a too-narrow terminal: the plain row, no background (colour on)', async ($: any, on: any) => {
+  expect(await fillBand($, on, 'dark', { backgroundColor: FILL_BG.dark }, '{}', false, 30)).toBe(false)
 })
 
 // --- repo cell follows the session cwd ---
@@ -918,20 +911,20 @@ test('/cd to a folder that is not a repo shows only the folder name', async ($: 
 const WITH_LEDGER = (n: number) =>
   JSON.stringify({ ...JSON.parse(HELPER_AP), ledger: { running: Array.from({ length: n }, (_, i) => ({ job: i + 1, title: 't' })), lifetime_jobs: n, parked: [], next_job: n + 1, updated_at: '' } })
 
-test('band colours: ctx 64% left is yellow, one running job shows yellow WORKING (1), none shows green READY', async ($: any, on: any) => {
+test('band tones: ctx 64% left and one running job are amber (warning), no job is green phosphor READY', async ($: any, on: any) => {
   const w = fresh()
   w.helper = { exitCode: 0, stdout: WITH_LEDGER(1) }
   world($, on, w)
   await $.session.start(START)
   let band = await $.ui.mount(BAND(160))
-  expect(await band.find({ type: 'Text', text: /ctx 64%/, color: 'warning' })).toBeDefined()
-  expect(await band.find({ type: 'Text', text: 'WORKING (1)', color: 'warning' })).toBeDefined()
+  expect(await band.find({ type: 'Text', text: /ctx 64%/, color: AMBER })).toBeDefined()
+  expect(await band.find({ type: 'Text', text: 'WORKING (1)', color: AMBER })).toBeDefined()
   await band.unmount()
   w.helper = { exitCode: 0, stdout: WITH_LEDGER(0) }
   w.now = 2_000_000
   await $.session.start(START)
   band = await $.ui.mount(BAND(160))
-  expect(await band.find({ type: 'Text', text: 'READY', color: 'success' })).toBeDefined()
+  expect(await band.find({ type: 'Text', text: 'READY', color: GREEN })).toBeDefined()
   expect(await band.find({ type: 'Text', text: /WORKING/ })).toBeUndefined()
   await band.unmount()
 })
@@ -947,7 +940,7 @@ test('no ledger: the band has neither READY nor WORKING', async ($: any, on: any
 
 // --- CI top row: red highlight ---
 
-test('CI red: the whole CI row is bold reverse video in red; the other rows keep the fill', async ($: any, on: any) => {
+test('CI red: the whole CI row is bold underlined amber text with its ✗, no red, no reverse video, no background', async ($: any, on: any) => {
   const w = fresh()
   w.cfg = '{"ci": {"workflow": "nightly.yml"}}'
   w.theme = 'dark'
@@ -956,11 +949,12 @@ test('CI red: the whole CI row is bold reverse video in red; the other rows keep
   const band = await $.ui.mount(BAND(100))
   for (const re of [/^CI $/, /failing/]) {
     const t = await band.find({ type: 'Text', text: re })
-    expect(t.props.inverse).toBe(true)
+    expect(t.props.underline).toBe(true)
     expect(t.props.bold).toBe(true)
+    expect(t.props.color).toBe(AMBER)
+    expect(t.props.inverse).toBeUndefined()
   }
-  expect((await band.find({ type: 'Text', text: /failing/ })).props.color).toBe('error')
-  expect(await hasProps(band, { backgroundColor: FILL_BG.dark })).toBe(true) // the main row
+  expect(await hasProps(band, { backgroundColor: FILL_BG.dark })).toBe(false)
   await band.unmount()
 })
 

@@ -3,7 +3,7 @@
 
 import type { HudConfig, Snapshot } from '../types'
 import { USER_TEXT_COLOR, borderOf } from './config'
-import { DETAIL_LOOK, type FillStyle, canFill, fillRow, groupTextColor } from './fill'
+import { DETAIL_COLOR, type FillStyle, bandTextColor, canFill, fillRow, retroProps } from './fill'
 import { type Seg, bandRows, detailBlocks } from './model'
 
 /** True when NO_COLOR (https://no-color.org) is set and non-empty. */
@@ -16,7 +16,7 @@ export const isAlertRow = (row: Seg[]): boolean => row.length > 0 && row.some(s 
 const isWholeAlertRow = (row: Seg[]): boolean => row.length > 0 && row.every(s => s.alert)
 
 /**
- * The red row's look in the one-row band and in the fallbacks (colour off, no fill bar): bold, red text in reverse video, so the whole row is a red bar (the terminal's
+ * The alert row's look in the fallbacks (colour off, or no retro look under 40 columns): bold, red text in reverse video, so the whole row is a red bar (the terminal's
  * own colours, so it reads on any theme and ignores the fill colour). With colour off the reverse
  * video stays (it is not a colour) and the state word is shouted: `✗ FAILING`.
  */
@@ -48,12 +48,14 @@ export function userMessageTree(
 /**
  * The status band, or null when there is nothing to draw. `expanded` (`/hud details`) draws the labeled sections
  * (CI, SUPPORT, then the session and repo groups, one row each, wrapped rows included) instead of the compact band, capped at `maxRows` (a cut says so); with no detail data it falls back
- * to the compact band. With a `fill` style (always passed by the register; null only in tests) and a known width of at least FILL_MIN_COLUMNS) every row is padded
- * to `columns` and drawn on a background (or reverse video); otherwise the plain row. The rows of `/hud details` are drawn on a
- * fixed black and white look per group (`DETAIL_LOOK`: top and repo black on white, session white on black, status colours kept
- * as text colours; a red cell is bold red text, never reverse video) when colour is on and the fill bar is drawn (width known
- * and at least FILL_MIN_COLUMNS). Otherwise the two dividers say where the groups start: with NO_COLOR on the one fill (a red
- * alert keeps its reverse-video look there), with an unknown or narrow width on the plain unfilled rows.
+ * to the compact band. With colour on and a known width of at least FILL_MIN_COLUMNS every row is drawn in the retro look
+ * (T20261216-906176): no background, bold phosphor text. In `/hud details` the top and repo groups are amber and the session group
+ * green (`DETAIL_COLOR`); in the one-row band the text is green and a warning or failing cell is amber. A failing cell is bold and
+ * underlined (with its `✗`), never red and never reverse video, and the tones collapse into the colour, so meaning rests on the
+ * marks. Otherwise (NO_COLOR, unknown or narrow width) the older look stays for now: with NO_COLOR and a `fill` style (the gray
+ * fallback, `fillStyleFor`) every row is padded to `columns` on that background (or reverse video), a red alert row is a
+ * reverse-video bar with the state word shouted, and the two dividers say where the details groups start; a narrow or
+ * unknown width is the plain row with the dividers.
  */
 export function bandTree(
   ui: { Box: any; Text: any },
@@ -66,9 +68,9 @@ export function bandTree(
   noColor = false,
 ) {
   const { Box, Text } = ui
-  // The group look only where the fill bar is drawn and colour is on; otherwise one fill and the dividers.
-  const grouped = expanded && !!fill && !noColor && canFill(columns)
-  const detailAll = expanded ? detailBlocks(snap, cfg, columns, Date.now(), !grouped) : []
+  // The retro look only where colour is on and the width is known and wide enough; otherwise the dividers and the older look.
+  const retro = !noColor && canFill(columns)
+  const detailAll = expanded ? detailBlocks(snap, cfg, columns, Date.now(), !retro) : []
   const cap = Math.max(1, maxRows)
   // Rows past the engine's height cap are not dropped silently: the last visible row says how many are hidden.
   const kept = Math.max(0, cap - 1)
@@ -79,6 +81,22 @@ export function bandTree(
   const mixed = rawRows.map((row, i) => isAlertRow(row) && !whole[i])
   const rows = rawRows.map((row, i) => (whole[i] || mixed[i] ? alertSegs(row, noColor) : row))
   const alert = whole
+  if (retro) {
+    return (
+      <Box flexDirection="column" paddingX={1}>
+        {rows.map((row, i) => {
+          const group = detail.length > 0 ? detail[i]?.group : undefined
+          return (
+            <Box flexDirection="row">
+              {row.map(seg => (
+                <Text {...retroProps(seg, group ? DETAIL_COLOR[group] : bandTextColor(seg.color))}>{seg.text}</Text>
+              ))}
+            </Box>
+          )
+        })}
+      </Box>
+    )
+  }
   const filled = fill ? rows.map(row => fillRow(row, columns)) : []
   if (fill && filled.every(r => r !== null)) {
     const style = fill.bg ? { backgroundColor: fill.bg } : { inverse: true }
@@ -86,20 +104,8 @@ export function bandTree(
     const boxStyle = fill.bg ? style : {}
     return (
       <Box flexDirection="column" {...boxStyle}>
-        {filled.map((row, i) => {
-          const look = grouped && detail[i]?.group ? DETAIL_LOOK[detail[i]!.group!] : null
-          if (look)
-            // A details row: its group's black or white background across the whole row; status colours stay text colours, a red cell is bold red text.
-            return (
-              <Box flexDirection="row" backgroundColor={look.bg}>
-                {row!.map(seg => (
-                  <Text color={groupTextColor(look, seg.color)} backgroundColor={look.bg} dimColor={seg.dim} bold={seg.bold}>
-                    {seg.text}
-                  </Text>
-                ))}
-              </Box>
-            )
-          return alert[i] ? (
+        {filled.map((row, i) =>
+          alert[i] ? (
             // The red row: reverse video over the whole bar (padding included), whatever the fill colour.
             <Box flexDirection="row">
               {row!.map(seg => (
@@ -116,8 +122,8 @@ export function bandTree(
                 </Text>
               ))}
             </Box>
-          )
-        })}
+          ),
+        )}
       </Box>
     )
   }
