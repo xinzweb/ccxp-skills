@@ -1735,7 +1735,7 @@ function wrapSegs(segs: Seg[], avail: number): Seg[][] {
 }
 
 /**
- * One section of the details view: the bold label, then the cells joined by ` │ `. A row that would be wider than the
+ * One section of the details view: the bold label, then the cells joined by ` │ ` (or `sep`: QUEUE and the AUTOPILOT progress line use ` | `). A row that would be wider than the
  * terminal wraps onto further lines indented under the cells (cells stay whole when they fit; a cell wider than a line
  * wraps at its own spaces). Nothing is truncated. [] when the section has no cell.
  */
