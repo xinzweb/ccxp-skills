@@ -8,6 +8,7 @@ setup() {
   unset CLAIMANT_STATE_DIR CLAIMANT_CACHE_FILE
   export CCXP_ACTIVE_REPO_FILE="$BATS_TEST_TMPDIR/no-active-repo"
   mkdir -p "$CLAUDE_CONFIG_DIR"
+  export LOCK_STATE_DIR="$BATS_TEST_TMPDIR/clone-locks" LOCK_SELF_PID="$$"   # acquire takes the clone lock (T20261019-187676)
   TC="$REPO_ROOT/_session/task_claim.sh"
   CACHE="$CLAUDE_CONFIG_DIR/ccxp/claimants.tsv"
   CLONE="$BATS_TEST_TMPDIR/clone"
