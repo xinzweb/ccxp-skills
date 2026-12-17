@@ -2004,3 +2004,115 @@ _cs_setup() {
   _tc_release T1 Open >/dev/null
   ! grep -q '^claimed_session' "$F"
 }
+
+# --- clone lock (T20261019-187676) -------------------------------------------
+
+_cl_setup() {
+  # A same-host claimant whose clone key is KEY, a live seat holder HOLDER, and a task file.
+  CL_ID="cc1-a1b2c3d4:0123456789abcdef"
+  CL_KEY=0123456789abcdef
+  export LOCK_BOOT_ID=bootA
+  sleep 300 3>&- >/dev/null 2>&1 & CL_HOLDER=$!
+  TASK_CLAIM_DIR="$BATS_TEST_TMPDIR/dev/TODO"; mkdir -p "$TASK_CLAIM_DIR"
+  _mk_task_file "$TASK_CLAIM_DIR/T1-demo.md"
+}
+_cl_teardown() { kill "$CL_HOLDER" 2>/dev/null || true; }
+
+@test "_tc_reclaim_decide: orphan is reclaimable at once for In Progress with no recent PR" {
+  [ "$(_tc_reclaim_decide "In Progress" cc1-a1b2c3d4:9f8e7d6c5b4a3210 0 99 12 '' orphan 1 48)" = "reclaimable" ]
+  [ "$(_tc_reclaim_decide "In Progress - narrated" cc1-a1b2c3d4:9f8e7d6c5b4a3210 0 99 12 '' orphan 1 48)" = "reclaimable" ]
+}
+
+@test "_tc_reclaim_decide: orphan keeps the base window for Review or a recent PR (grace rule)" {
+  [ "$(_tc_reclaim_decide Review cc1-a1b2c3d4:9f8e7d6c5b4a3210 0 99 12 '' orphan 1 48)" = "live" ]
+  [ "$(_tc_reclaim_decide "In Progress" cc1-a1b2c3d4:9f8e7d6c5b4a3210 0 2 12 '' orphan 1 48)" = "live" ]
+  [ "$(_tc_reclaim_decide Review cc1-a1b2c3d4:9f8e7d6c5b4a3210 99 99 12 '' orphan 1 48)" = "reclaimable" ]
+}
+
+@test "_tc_reclaim_decide: orphan still yields to a live CI run and to a human claimant" {
+  [ "$(_tc_reclaim_decide "In Progress" cc1-a1b2c3d4:9f8e7d6c5b4a3210 0 99 12 1 orphan 1 48)" = "live" ]
+  [ "$(_tc_reclaim_decide "In Progress" Alex 0 99 12 '' orphan 1 48)" = "live" ]
+}
+
+@test "_tc_host_state: a dead lock holder reads orphan, a live one alive, no lock falls through" {
+  _cl_setup
+  claimant_machine_id() { printf 'a1b2c3d4'; }
+  [ "$(_tc_host_state "$CL_ID" "")" = unknown ]
+  LOCK_SELF_PID="$CL_HOLDER" clone_lock_acquire "$CL_KEY" >/dev/null
+  LOCK_SELF_PID="$$" run _tc_host_state "$CL_ID" ""
+  [ "$output" = alive ]
+  LOCK_BOOT_ID=bootB LOCK_SELF_PID="$$" run _tc_host_state "$CL_ID" ""
+  [ "$output" = orphan ]
+  kill "$CL_HOLDER"; wait "$CL_HOLDER" 2>/dev/null || true
+  LOCK_SELF_PID="$$" run _tc_host_state "$CL_ID" ""
+  [ "$output" = orphan ]
+  # peer mode off: the lock is not consulted
+  CCXP_PEER_MODE=0 LOCK_SELF_PID="$$" run _tc_host_state "$CL_ID" ""
+  [ "$output" = unknown ]
+  _cl_teardown
+}
+
+@test "_tc_host_state: a claim of another machine never consults the lock" {
+  _cl_setup
+  claimant_machine_id() { printf 'ffffffff'; }
+  LOCK_SELF_PID="$CL_HOLDER" clone_lock_acquire "$CL_KEY" >/dev/null
+  kill "$CL_HOLDER"; wait "$CL_HOLDER" 2>/dev/null || true
+  run _tc_host_state "$CL_ID" ""
+  [ "$output" = unknown ]
+}
+
+@test "acquire: a second live session in the same clone is refused with rc 4" {
+  _cl_setup
+  _tc_claimant_id() { printf '%s' "$CL_ID"; }
+  LOCK_SELF_PID="$CL_HOLDER" clone_lock_acquire "$CL_KEY" >/dev/null
+  LOCK_SELF_PID="$$" run _tc_acquire T1
+  [ "$status" -eq 4 ]
+  [[ "$output" == *"seat-held:$CL_HOLDER:"* ]]
+  [ -z "$(_tc_fm_get "$TASK_CLAIM_DIR/T1-demo.md" claimed_by)" ]
+  # the holder itself, and a takeover of a dead holder, still acquire
+  LOCK_SELF_PID="$CL_HOLDER" run _tc_acquire T1
+  [ "$status" -eq 0 ]; [ "$output" = acquired ]
+  _cl_teardown
+}
+
+@test "acquire: a dead previous holder of the clone seat is taken over silently" {
+  _cl_setup
+  _tc_claimant_id() { printf '%s' "$CL_ID"; }
+  LOCK_SELF_PID="$CL_HOLDER" clone_lock_acquire "$CL_KEY" >/dev/null
+  kill "$CL_HOLDER"; wait "$CL_HOLDER" 2>/dev/null || true
+  LOCK_SELF_PID="$$" run _tc_acquire T1
+  [ "$status" -eq 0 ]; [ "$output" = acquired ]
+}
+
+@test "acquire: CCXP_PEER_MODE=0 skips the clone lock" {
+  _cl_setup
+  _tc_claimant_id() { printf '%s' "$CL_ID"; }
+  LOCK_SELF_PID="$CL_HOLDER" clone_lock_acquire "$CL_KEY" >/dev/null
+  CCXP_PEER_MODE=0 LOCK_SELF_PID="$$" run _tc_acquire T1
+  [ "$status" -eq 0 ]; [ "$output" = acquired ]
+  _cl_teardown
+}
+
+@test "acquire: no identifiable agent fails closed" {
+  _cl_setup
+  _tc_claimant_id() { printf '%s' "$CL_ID"; }
+  unset LOCK_SELF_PID CLAUDE_PID
+  LOCK_NO_ANCESTOR=1 run _tc_acquire T1
+  [ "$status" -eq 1 ]
+  [ -z "$(_tc_fm_get "$TASK_CLAIM_DIR/T1-demo.md" claimed_by)" ]
+}
+
+@test "unlock: shows the holder, and --force removes the lock; a task id resolves its clone" {
+  _cl_setup
+  LOCK_SELF_PID="$CL_HOLDER" clone_lock_acquire "$CL_KEY" >/dev/null
+  _tc_fm_set "$TASK_CLAIM_DIR/T1-demo.md" claimed_by "$CL_ID"
+  run _tc_unlock T1
+  [ "$status" -eq 0 ]; [[ "$output" == *"pid=$CL_HOLDER"* ]]
+  [ "$(clone_lock_state "$CL_KEY")" != none ]
+  run _tc_unlock T1 --force
+  [ "$status" -eq 0 ]; [[ "$output" == *unlocked ]]
+  [ "$(clone_lock_state "$CL_KEY")" = none ]
+  run _tc_unlock nonsense
+  [ "$status" -ne 0 ]
+  _cl_teardown
+}

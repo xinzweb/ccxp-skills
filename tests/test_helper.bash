@@ -108,6 +108,10 @@ use_fake_bin() {
 # state dir in the same file.
 isolate_claimant_state() {
   export CLAIMANT_STATE_DIR="$BATS_TEST_TMPDIR/${1:-claimant-state}"
+  # Clone lock (T20261019-187676): a per-test lock directory and a stable, live agent pid
+  # so task_claim.sh acquire has an identity under CI, where no claude process exists.
+  export LOCK_STATE_DIR="$BATS_TEST_TMPDIR/clone-locks"
+  export LOCK_SELF_PID="${LOCK_SELF_PID:-$$}"
   # Also no `/repo switch` pointer from the developer's real profile (hud-data.sh follows it).
   export CCXP_ACTIVE_REPO_FILE="$BATS_TEST_TMPDIR/no-active-repo"
 }

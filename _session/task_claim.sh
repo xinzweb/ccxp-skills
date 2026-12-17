@@ -120,6 +120,7 @@ source "$_TC_DIR/lock.sh"         # lock_acquire, for the claimant cache
 # shellcheck source=/dev/null
 source "$_TC_DIR/claimant-cache.sh"  # reverse lookup, T20261012-342180
 # shellcheck source=/dev/null
+source "$_TC_DIR/clone-lock.sh"  # per-clone agent lock (T20261019-187676)
 source "$_TC_DIR/claimant-id.sh"  # claimant_id + claimant_is_current_shape — the
                                   # ONE definition of the claimant identity,
                                   # shared with hud-lib.sh
@@ -387,6 +388,13 @@ _tc_reclaim_decide() {
   if [ "$live_signal" = "1" ]; then printf 'live'; return 0; fi
   case "$host_state" in
     gone) printf 'reclaimable'; return 0 ;;
+    orphan)
+      # The clone lock says the holder's agent is gone (crash, kill, reboot). Reclaimable
+      # at once, but only when nothing is in flight: an "In Progress" status and no recent
+      # PR activity. Review or a live PR keeps the base window (never the shorter dead one).
+      case "$status" in
+        "In Progress"|"In Progress "*) [ "${pr_days:-0}" -ge "$stale" ] 2>/dev/null && { printf 'reclaimable'; return 0; } ;;
+      esac ;;
     dead)  [ -z "$dead_stale" ] || stale="$dead_stale" ;;
     alive) [ -z "$alive_stale" ] || stale="$alive_stale" ;;
   esac
@@ -526,7 +534,8 @@ _tc_pick_pr_head_ref() {
 
 _tc_host_state() {
   # $1 claimed_by  $2 claimed_session (last 8 characters of the holder's session
-  # id, may be empty) → gone | dead | alive | unknown (T20261215-363036).
+  # id, may be empty) → gone | orphan | dead | alive | unknown (T20261215-363036;
+  # orphan and the clone-lock lookup: T20261019-187676).
   # What THIS machine knows about the holder; every doubt says unknown, which the
   # decision treats as no information (the base window). Read-only.
   #   gone    the claimant clone no longer exists. The id is a hash of the clone
@@ -542,18 +551,18 @@ _tc_host_state() {
   #           is dead but still heartbeats was registered under the wrong pid).
   # The registry is trusted only when it knows the CALLING session, so a broken
   # or empty registry can never read as "everyone is dead".
-  local by="${1:-}" sfx="${2:-}" mid row cpath parent file list me hit deadsec="${TASK_CLAIM_DEAD_HOURS:-1}"
+  local by="${1:-}" sfx="${2:-}" mid cpath parent file list me hit key deadsec="${TASK_CLAIM_DEAD_HOURS:-1}"
   [[ "$deadsec" =~ ^[0-9]+$ ]] || deadsec=1
   deadsec=$(( 10#$deadsec * 3600 ))
   claimant_is_current_shape "$by" || { printf 'unknown'; return 0; }
   mid="$(claimant_machine_id 2>/dev/null)" || { printf 'unknown'; return 0; }
   [ "${by%%:*}" = "cc1-$mid" ] || { printf 'unknown'; return 0; }
-  file="$(claimant_cache_file 2>/dev/null)" || { printf 'unknown'; return 0; }
-  [ -f "$file" ] || { printf 'unknown'; return 0; }
-  row="$(awk -F'\t' -v id="$by" '$1 == id {print $2; exit}' "$file" 2>/dev/null)"
-  cpath="$row"
-  [ -n "$cpath" ] || { printf 'unknown'; return 0; }
-  if [ ! -d "$cpath" ]; then
+  file="$(claimant_cache_file 2>/dev/null)" || file=""
+  cpath=""
+  if [ -n "$file" ] && [ -f "$file" ]; then
+    cpath="$(awk -F'\t' -v id="$by" '$1 == id {print $2; exit}' "$file" 2>/dev/null)"
+  fi
+  if [ -n "$cpath" ] && [ ! -d "$cpath" ]; then
     parent="${cpath%/*}"
     if [ -n "$parent" ] && [ -d "$parent" ] && [ -n "$(ls -A "$parent" 2>/dev/null | head -n 1)" ]; then
       printf 'gone'
@@ -562,6 +571,15 @@ _tc_host_state() {
     fi
     return 0
   fi
+  # The clone lock (T20261019-187676): the exact answer to "is that clone's agent alive?".
+  # Needs no cache row (the key is the path-hash half of the id). Skipped without peer mode.
+  if [ "${CCXP_PEER_MODE:-1}" != 0 ] && key="$(clone_lock_key_of "$by")"; then
+    case "$(clone_lock_state "$key" 2>/dev/null)" in
+      held|mine) printf 'alive'; return 0 ;;
+      stale:*)   printf 'orphan'; return 0 ;;
+    esac
+  fi
+  [ -n "$cpath" ] || { printf 'unknown'; return 0; }
   command -v jq >/dev/null 2>&1 || { printf 'unknown'; return 0; }
   me="${CLAUDE_CODE_SESSION_ID:-}"
   [ -n "$me" ] || { printf 'unknown'; return 0; }
@@ -758,6 +776,40 @@ _tc_acquire() {
   return "$_rc"
 }
 
+_tc_take_seat() {
+  # $1 this clone's claimant id. Takes the clone lock (_session/clone-lock.sh): one live
+  # agent per clone. rc 4 when another live session holds this clone (T20261019-187676);
+  # rc 1 when this agent cannot be identified (fail closed, like the claimant id).
+  # Skipped with CCXP_PEER_MODE=0 and for a claimant id that is not the current shape.
+  local key out rc
+  [ "${CCXP_PEER_MODE:-1}" != 0 ] || return 0
+  key="$(clone_lock_key_of "$1")" || return 0
+  out="$(clone_lock_acquire "$key" 2>/dev/null)"; rc=$?
+  case "$rc" in
+    0) return 0 ;;
+    3) _session_log "task_claim: seat-held:${out#held:} — another live session already works in this clone; use /task claim from a different clone or worktree, or 'task_claim.sh unlock <T<id>|key> --force' if that session is frozen"; printf 'seat-held:%s\n' "${out#held:}"; return 4 ;;
+    2) _session_log "task_claim: cannot identify this agent (no CLAUDE_PID and no claude ancestor) — refusing to claim"; return 1 ;;
+    *) _session_log "task_claim: could not take the clone lock — refusing to claim"; return 1 ;;
+  esac
+}
+
+_tc_unlock() {
+  # unlock <T<id>|key> [--force]: show the holder of a clone lock; with --force remove it
+  # (human override for a frozen live holder). A task id resolves to its claimant's clone.
+  local arg="${1:-}" force=0 key file cur
+  [ $# -eq 0 ] || shift
+  [ "${1:-}" = "--force" ] && force=1
+  [ -n "$arg" ] || { _session_log "usage: task_claim.sh unlock <T<id>|key> [--force]"; return 64; }
+  if [[ "$arg" =~ ^[0-9a-f]{16}$ ]]; then key="$arg"; else
+    file="$(_tc_find_file "$arg")" || { _session_log "task_claim: no task file for $arg"; return 2; }
+    cur="$(_tc_fm_get "$file" claimed_by)"
+    key="$(clone_lock_key_of "$cur")" || { _session_log "task_claim: $arg has no current-shape claim"; return 3; }
+  fi
+  if [ "$force" = 1 ]; then clone_lock_force_unlock "$key"; return $?; fi
+  clone_lock_holder "$key" || { _session_log "task_claim: no lock for $key"; return 1; }
+  _session_log "task_claim: lock state $(clone_lock_state "$key"); add --force to remove it"
+}
+
 _tc_acquire_inner() {
   # acquire <task-id> [--force]. --force (T20261109-745828) is a MANUAL override
   # the owner asked for: take the task even when another claimant holds it, live
@@ -777,6 +829,7 @@ _tc_acquire_inner() {
   file="$(_tc_find_file "$id")" || { _session_log "task_claim: no task file for $id under $(_tc_task_dir)"; return 2; }
   cur="$(_tc_fm_get "$file" claimed_by)"
   mine="$(_tc_claimant_id)" || { _session_log "task_claim: cannot resolve claimant id — refusing to claim $id"; return 1; }
+  _tc_take_seat "$mine" || return $?
   decision="$(_tc_decide "$cur" "$mine")"
   if [ "$decision" = "other" ] && _tc_is_legacy_self_claim "$cur" "$(claimant_clone_path)"; then
     # Our own pre-migration claim: re-stamp in place, keep status untouched.
@@ -1457,10 +1510,11 @@ _tc_main() {
     pr-owner)       _tc_pr_owner "$@" ;;
     verify-landed)  _tc_verify_landed "$@" ;;
     reclaimable)    _tc_reclaimable "$@" ;;
+    unlock)         _tc_unlock "$@" ;;
     claimant-id)    _tc_claimant_id; printf '\n'; claimant_cache_record "$(_tc_claimant_id 2>/dev/null)" >/dev/null 2>&1 || true ;;
     whois)          claimant_cache_whois "$@" ;;
     claimants)      if [ "${1:-}" = "--prune" ]; then claimant_cache_prune; else claimant_cache_list; fi ;;
-    *) _session_log "usage: task_claim.sh <acquire [--force]|read|release|release-others|pr-owner|verify-landed|reclaimable|claimant-id|whois|claimants> [task-id|pr-number] [args]"; return 64 ;;
+    *) _session_log "usage: task_claim.sh <acquire [--force]|read|release|release-others|pr-owner|verify-landed|reclaimable|unlock|claimant-id|whois|claimants> [task-id|pr-number] [args]"; return 64 ;;
   esac
 }
 
