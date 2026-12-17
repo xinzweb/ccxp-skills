@@ -1,12 +1,12 @@
 ---
-status: Design
+status: Done
 estimation: 1
 type: bug
 source: this conversation, 2026-12-17 (owner: "57 how to prevent such small mistake?"; job 1309)
 related: T20261216-360417, T20261214-100864, T20261214-213302, T20261214-565295
-claimed_by: cc1-9f320372:aefe1a77bfd147d9
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-14
 ---
 
@@ -49,16 +49,32 @@ scheduled: 2026-12-14
 
 ## Test plan
 
-- [ ] Bats (hermetic temp profile dir, two real repos with a bare origin each, session record bound to A, cwd = clone of B): `active.sh work-root` without `--repo` exits 7, names both repos, and `git -C A worktree list` and `git -C A branch` show nothing new.
-- [ ] Bats: `stage.sh T<id>` real run in that setup refuses (rc 7) and creates nothing in A or B.
-- [ ] Bats: `work-root --repo B` prints `.`; `--repo A` creates the worktree in A only; a registry name works; cwd outside any git repo still follows the pointer; `stage.sh --repo A` works in a worktree of A.
-- [ ] Bats: `DRIVE_NO_ACTIVE=1` and `CCXP_NO_ACTIVE=1` make `active-resolve`, `active-queue-dir` and `active-work-root` use the cwd repo.
-- [ ] Docs greps (`tests/repos.bats`): each of the eight verb files shows `--repo` on its `work-root` / `stage.sh` line, and `new.md` step 5 forwards `--repo` to `/task stage`.
-- [ ] Existing `tests/repo_active.bats` (one case adjusted as above), `tests/repos.bats`, `tests/queue_op.bats`, `tests/todo_repo_flag.bats`, `tests/drive_active.bats` green.
+- [x] Bats (hermetic temp profile dir, two real repos with a bare origin each, session record bound to A, cwd = clone of B): `active.sh work-root` without `--repo` exits 7, names both repos, and `git -C A worktree list` and `git -C A branch` show nothing new.
+- [x] Bats: `stage.sh T<id>` real run in that setup refuses (rc 7) and creates nothing in A or B.
+- [x] Bats: `work-root --repo B` prints `.`; `--repo A` creates the worktree in A only; a registry name works; cwd outside any git repo still follows the pointer; `stage.sh --repo A` works in a worktree of A.
+- [x] Bats: `DRIVE_NO_ACTIVE=1` and `CCXP_NO_ACTIVE=1` make `active-resolve`, `active-queue-dir` and `active-work-root` use the cwd repo.
+- [x] Docs greps (`tests/repos.bats`): each of the eight verb files shows `--repo` on its `work-root` / `stage.sh` line, and `new.md` step 5 forwards `--repo` to `/task stage`.
+- [x] Existing `tests/repo_active.bats` (one case adjusted as above), `tests/repos.bats`, `tests/queue_op.bats`, `tests/todo_repo_flag.bats`, `tests/drive_active.bats` green.
 
 ## Done criteria
 
-- [ ] The incident (active A, cwd clone of B, `stage` with no `--repo`) creates nothing in A; satisfied by the new bats case.
-- [ ] `DRIVE_NO_ACTIVE=1` / `CCXP_NO_ACTIVE=1` honoured in the shared resolver; satisfied by bats.
-- [ ] Docs name the rule once (`_repos/README.md`) and the verb files, `repo/SKILL.md` and `agent-pairing/job-prompt.md` link or carry the one line; satisfied by the lint and `tests/repos.bats` greps.
-- [ ] Every write verb's doc shows the `--repo` opt-in and `/task new` forwards it to `/task stage`; satisfied by the `tests/repos.bats` greps above (this also carries the matching T20261216-360417 criterion).
+- [x] The incident (active A, cwd clone of B, `stage` with no `--repo`) creates nothing in A; satisfied by the new bats case.
+- [x] `DRIVE_NO_ACTIVE=1` / `CCXP_NO_ACTIVE=1` honoured in the shared resolver; satisfied by bats.
+- [x] Docs name the rule once (`_repos/README.md`) and the verb files, `repo/SKILL.md` and `agent-pairing/job-prompt.md` link or carry the one line; satisfied by the lint and `tests/repos.bats` greps.
+- [x] Every write verb's doc shows the `--repo` opt-in and `/task new` forwards it to `/task stage`; satisfied by the `tests/repos.bats` greps above (this also carries the matching T20261216-360417 criterion).
+
+## Closed (2026-12-17)
+
+- **Shipped in**: the implementation PR of this task (see the PR linked from the journal-move commit); the claim PR was xinzweb/ccxp-skills#631 and the staging PR #627.
+- **Behaviour chosen**: refuse, not "use the cwd repo". From another repo's clone, `active.sh work-root` (so `stage|top|bottom|new|claim|release|sweep|migrate`) exits 7 with a message naming both repos and creates nothing; `--repo <path|name>` is the explicit opt-in; `DRIVE_NO_ACTIVE=1` / `CCXP_NO_ACTIVE=1` switch the session's repo off in `active-resolve`. Reads still follow the pointer.
+- **Evidence**: `tests/repo_active.bats` cases "incident: stage without --repo ...", "incident: top and bottom ...", "work-root without --repo is refused ...", "work-root --repo ...", "outside any git repo ...", "DRIVE_NO_ACTIVE=1 and CCXP_NO_ACTIVE=1 ..."; `tests/repos.bats` docs case; the full bats suite and CI green.
+- **Left to T20261216-360417**: `ws_release` removing the empty branch it created.
+- **Surprise**: the staging PR (#627) was merged by another session of the same account mid-review; later pushes to its branch never landed and were carried into this PR.
+- Quality regression (shellcheck_info, max_fn_lines, file_loc): `queue_op_main` and `active-work-root` grew by the guard, the explicit `--repo` worktree route and the argument parser; splitting `queue_op_main` is a separate refactor, the new helpers (`active-explicit-repo`, `active-refuse`, `active-is-linked-worktree`) are already small.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): yes in spirit, incident tests written alongside the guard (code-class)
+- Verification (`ccxp-skills:verification-before-completion`): yes, pre-PR and per /address-pr iteration
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): yes, three review rounds on the staging PR, findings fixed
