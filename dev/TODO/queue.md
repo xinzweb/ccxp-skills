@@ -34,3 +34,4 @@ reprioritize.
 - [T20261217-207515](T20261217-207515-semver-rubric-caller-view.md): Rewrite the SemVer rubric to the caller-view definition
 - [T20261217-382291](T20261217-382291-hud-pace-tick-dollar.md): HUD pace tick is `$`
 - [T20261217-156499](T20261217-156499-template-release-versioning-section.md): Add a Release & Versioning section to the guidelines template
+- [T20261217-108227](T20261217-108227-fold-repo-conventions-into-repo.md): Fold /repo-conventions into /repo conventions

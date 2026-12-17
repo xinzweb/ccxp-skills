@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Block new uses of the old task skill names (T20261212-136834).
+"""Block new uses of deprecated skill names (T20261212-136834, T20261217-108227).
 
 The eight task skills (`/new-task`, `/migrate-task`, `/to-task`, `/todo`, `/top`,
 `/bottom`, `/stage`, `/claim`) became verbs of one router, `/task <verb>`; the old
-names stay as deprecated aliases until the next major release. This lint fails on
-any new use of an old name, and the message names the replacement.
+names stay as deprecated aliases until the next major release. `/repo-conventions`
+became `/repo conventions` and stays an alias until the next major release too. This
+lint fails on any new use of an old name, and the message names the replacement.
 
 - Matches the slash-name only as a command: not preceded by a word character,
   `/`, `.`, `-` or `~` (so `/tmp/top`, `a/stage/b`, `dev/TODO/`, `../todo/SKILL.md`
@@ -36,6 +37,7 @@ REPLACEMENTS = {
     "bottom": "/task bottom",
     "stage": "/task stage",
     "claim": "/task claim",
+    "repo-conventions": "/repo conventions",
 }
 
 _OLD = re.compile(
@@ -59,7 +61,7 @@ class Finding:
         return REPLACEMENTS[self.name]
 
     def message(self):
-        return f"/{self.name} is an old task skill name, use {self.replacement()}"
+        return f"/{self.name} is an old skill name, use {self.replacement()}"
 
 
 class Exemptions:
@@ -138,9 +140,9 @@ def main(argv=None):
             print(f"❌ {rel}:{finding.line}: {finding.message()}")
             total += 1
     if total:
-        print(f"\n❌ {total} old task skill name(s); allowlist: {EXEMPT_FILE.name}")
+        print(f"\n❌ {total} old skill name(s); allowlist: {EXEMPT_FILE.name}")
         return 1
-    print(f"✅ no old task skill names — {scanned} file(s) scanned, "
+    print(f"✅ no old skill names — {scanned} file(s) scanned, "
           f"{len(exemptions.paths)} path exemption(s)")
     return 0
 

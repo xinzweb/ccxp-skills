@@ -52,11 +52,19 @@ class MatchTest(unittest.TestCase):
     def test_replacement_is_named(self):
         want = {"new-task": "/task new", "migrate-task": "/task migrate", "to-task": "/task track",
                 "todo": "/task list", "top": "/task top", "bottom": "/task bottom",
-                "stage": "/task stage", "claim": "/task claim"}
+                "stage": "/task stage", "claim": "/task claim",
+                "repo-conventions": "/repo conventions"}
         self.assertEqual(lta.REPLACEMENTS, want)
         f = lta.find_old_names("/todo sweep")[0]
         self.assertIn("use /task", f.message())
         self.assertIn("/todo", f.message())
+
+    def test_repo_conventions_alias_is_flagged_as_a_command_only(self):
+        self.assertIn("/repo conventions", lta.find_old_names("run /repo-conventions check")[0].message())
+        for text in ("<skills-root>/repo-conventions/scripts/lint.sh", "repo-conventions/templates/x.md",
+                     "/repo-conventions-x", "see /repo conventions check", "the repo-conventions skill"):
+            with self.subTest(text=text):
+                self.assertEqual(names_in(text), [])
 
     def test_todo_and_claim_verbs_are_refined(self):
         self.assertIn("/task sweep", lta.find_old_names("/todo sweep")[0].message())

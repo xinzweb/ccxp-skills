@@ -13,7 +13,7 @@ skill-authoring cleanup.
 
 **You MUST read and follow [dev/guidelines.md](../dev/guidelines.md) before making any changes.**
 
-**Conventions**: see `/repo-conventions` skill — it defines CLAUDE.md/guidelines.md structure and the dev/ TODO lifecycle. Task/design conventions specifically live in [lifecycle.md](../lifecycle.md) (this repo IS the canonical source every consumer repo points back to).
+**Conventions**: see `/repo conventions` skill — it defines CLAUDE.md/guidelines.md structure and the dev/ TODO lifecycle. Task/design conventions specifically live in [lifecycle.md](../lifecycle.md) (this repo IS the canonical source every consumer repo points back to).
 
 ---
 

@@ -8,7 +8,7 @@
 
 **You MUST read and follow [dev/guidelines.md](dev/guidelines.md) before making any changes.**
 
-**Conventions**: see `/repo-conventions` skill — it defines CLAUDE.md/guidelines.md structure and the dev/ TODO lifecycle.
+**Conventions**: see `/repo conventions` skill — it defines CLAUDE.md/guidelines.md structure and the dev/ TODO lifecycle.
 
 ---
 

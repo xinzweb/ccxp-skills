@@ -52,7 +52,7 @@ if [ -z "$DOC" ]; then
   elif [ -f "CLAUDE.md" ] && grep -q '^## Branch and Merge Policy$' "CLAUDE.md"; then
     DOC="CLAUDE.md"
   else
-    echo "mode.sh: no '## Branch and Merge Policy' section found in dev/guidelines.md or CLAUDE.md — run /repo-conventions sync first" >&2
+    echo "mode.sh: no '## Branch and Merge Policy' section found in dev/guidelines.md or CLAUDE.md — run /repo conventions sync first" >&2
     exit 1
   fi
 elif ! grep -q '^## Branch and Merge Policy$' "$DOC"; then
@@ -80,7 +80,7 @@ fi
 
 if [ "$CURRENT" = "$MODE" ]; then
   # The doc-text heuristic says this is a no-op candidate — but doc text can
-  # lie: a freshly `/repo-conventions sync`-templated doc reads "team" the
+  # lie: a freshly `/repo conventions sync`-templated doc reads "team" the
   # instant it's created, even though GitHub branch protection was never
   # actually applied (the doc-text-as-proxy-for-live-state gap this check
   # closes). Verify against live GitHub state before trusting the text.
