@@ -128,7 +128,7 @@ With `ci` set, CI is alone on a row above the main row (AP on, red CI shown; the
 | passing | `✓ passing` | green phosphor | none |
 | running (queued or in progress) | `◐ running` | amber | none |
 | failing (also timed out) | `✗ failing` | amber | whole row: bold and underlined amber text with its `✗` (no red, no reverse video, no background); ends with the failed run's address |
-| unknown (cancelled, skipped, other) | `? unknown` | green phosphor, normal weight | none |
+| unknown (cancelled, skipped, other) | `? unknown` | green phosphor | none |
 
 - Red means the configured workflow's newest run failed, whichever stage or job inside it broke (a failing sync or tests stage of the orchestrator is red). No other workflow is shown (d143).
 - Failed run address: a red row ends with the run page, scheme dropped so terminals link it: `CI (nightly-orchestrator.yml) ✗ failing 11-20 (2h ago) github.com/<owner>/<repo>/actions/runs/<id>`. When the band is narrow the workflow name and then the state word go first (the address is kept as long as the row still shows the age); the next narrower form drops it. Only an exact `https://github.com/<owner>/<repo>/actions/runs/<digits>` address of a failing run survives; passing, running and unknown rows carry none. `hud-data.sh --json` has it as `ci.url` (failing only).
