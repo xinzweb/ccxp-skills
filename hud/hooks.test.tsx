@@ -549,7 +549,7 @@ for (const noColor of [true, false]) {
     } else {
       expect(dividers).toEqual([undefined, undefined])
       const tint = (n: any) => n.props?.color ?? n.color
-      expect(tint(clone)).toBe('claude')
+      expect(tint(clone)).toBe('gray')
       expect(tint(session)).toBe('magenta')
     }
     await band.unmount()

@@ -1520,7 +1520,7 @@ const ORDER = {
 /** Shrink and drop steps, applied one at a time until the row fits (see README). */
 const STEPS = {
   off: ['drop:stale', 'drop:lastat', 'step:queue', 'step:queue', 'step:queue', 'step:ver0', 'drop:ver0', 'step:nightly', 'step:nightly', 'step:rca', 'step:rca', 'step:issues', 'step:issues', 'step:issues', 'drop:issues', 'step:kpi', 'step:kpi', 'step:kpi', 'drop:kpi', 'step:bus', 'step:hub', 'step:hub', 'step:hub', 'drop:hub', 'drop:queue', 'drop:nightly', 'drop:bus', 'step:ver', 'step:ver', 'step:jobs', 'step:task', 'step:task', 'step:repo', 'step:repo', 'drop:task', 'step:repo', 'step:repo', 'step:repo', 'drop:rca', 'drop:ver'],
-  on: ['drop:stale', 'drop:lastat', 'step:queue', 'step:queue', 'step:queue', 'step:ver0', 'drop:ver0', 'step:nightly', 'step:nightly', 'step:rca', 'step:rca', 'step:issues', 'step:issues', 'step:issues', 'drop:issues', 'step:kpi', 'step:kpi', 'step:kpi', 'drop:kpi', 'step:bus', 'step:hub', 'step:hub', 'step:hub', 'drop:hub', 'drop:queue', 'drop:nightly', 'drop:bus', 'step:ver', 'step:ver', 'step:ctx', 'step:jobs', 'step:apstats', 'step:apstats', 'step:apstats', 'step:apstats', 'step:ap', 'step:ap', 'drop:dop', 'drop:ctx', 'drop:apstats', 'drop:rca', 'drop:ver', 'drop:stall'],
+  on: ['drop:stale', 'drop:lastat', 'step:queue', 'step:queue', 'step:queue', 'step:ver0', 'drop:ver0', 'step:nightly', 'step:nightly', 'step:rca', 'step:rca', 'step:issues', 'step:issues', 'step:issues', 'drop:issues', 'step:kpi', 'step:kpi', 'step:kpi', 'drop:kpi', 'step:bus', 'step:hub', 'step:hub', 'step:hub', 'drop:hub', 'drop:queue', 'drop:nightly', 'drop:bus', 'step:ver', 'step:ver', 'step:ctx', 'step:jobs', 'step:apstats', 'step:apstats', 'step:ap', 'step:ap', 'drop:dop', 'drop:ctx', 'drop:apstats', 'drop:rca', 'drop:ver', 'drop:stall'],
 }
 
 function render(items: Item[]): Seg[] {
@@ -1783,10 +1783,11 @@ export const LABEL_GROUP: Readonly<Record<string, DetailGroup>> = {
   CLONE: 'repo', HUB: 'repo', QUEUE: 'repo', AUTOPILOT: 'repo',
 }
 /**
- * The colour of each group's label column (details). Blue, magenta and the brand colour: none is a status colour
- * (`success`, `warning`, `error` keep their meaning) and none is the bus names' cyan (`BUS_NAME_COLOR`).
+ * The colour of each group's label column (details): blue, magenta and gray, the plain colour names (not theme tokens: in the ANSI
+ * themes the `claude` token is the same red as `error`). None is a status colour (`success`, `warning`, `error` keep their
+ * meaning) and none is the bus names' cyan (`BUS_NAME_COLOR`).
  */
-export const GROUP_COLOR: Readonly<Record<DetailGroup, string>> = { top: 'blue', session: 'magenta', repo: 'claude' }
+export const GROUP_COLOR: Readonly<Record<DetailGroup, string>> = { top: 'blue', session: 'magenta', repo: 'gray' }
 
 /**
  * `/hud details`: the band expanded into labeled SECTIONS, one row each (a long row wraps onto an indented line, nothing is
