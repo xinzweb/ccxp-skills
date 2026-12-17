@@ -27,7 +27,8 @@ scheduled: 2026-12-14
 
 - **Split with T20261216-360417** (open, same files):
   - This task ships the slice the guard needs to be usable: the refusal itself, `DRIVE_NO_ACTIVE` / `CCXP_NO_ACTIVE` in the resolver, and `active.sh work-root ... --repo <path|name>` as the explicit opt-in.
-  - T20261216-360417 keeps `ws_release` removing the empty branch and the verb-doc forwarding it lists; this PR already edits that file (it now `depends_on` this task and carries a scope note; its "No `--repo`: behaviour unchanged" line, which this task reverses on purpose, is superseded by that note).
+  - T20261216-360417 keeps only `ws_release` removing the empty branch it created; it now `depends_on` this task and carries a scope note (its "No `--repo`: behaviour unchanged" line, which this task reverses on purpose, is superseded by that note).
+  - The verb-doc work lands here, not there: all eight verb files change anyway, and `/task new` step 5 forwards its `--repo` to the `/task stage` call, so a new task filed from another repo's clone lands in the repo it was filed in.
 - **Guard in `active-work-root`** (the one place every write verb goes through: `stage|top|bottom` via `_queue/queue-op.sh`, and `new|claim|release|sweep|migrate` via their `WORK=` line):
   - Condition: the cwd is inside a git repo, the resolved active repo is another repo (`active-differs-from-cwd`), and no `--repo` was given.
   - Choice, refuse (exit 7): one message naming both repos (cwd repo, active repo) and the ways out; nothing is created anywhere.
