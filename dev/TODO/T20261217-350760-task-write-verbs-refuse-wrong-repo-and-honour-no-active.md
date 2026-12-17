@@ -23,7 +23,7 @@ related: T20261216-360417, T20261214-100864, T20261214-213302, T20261214-565295
 
 - **Split with T20261216-360417** (open, same files):
   - This task ships the slice the guard needs to be usable: the refusal itself, `DRIVE_NO_ACTIVE` / `CCXP_NO_ACTIVE` in the resolver, and `active.sh work-root ... --repo <path|name>` as the explicit opt-in.
-  - T20261216-360417 keeps `ws_release` removing the empty branch and the verb-doc forwarding it lists; the implementation PR edits that file so it no longer claims what shipped here (including its "No `--repo`: behaviour unchanged" line, which this task reverses on purpose).
+  - T20261216-360417 keeps `ws_release` removing the empty branch and the verb-doc forwarding it lists; this PR already edits that file (it now `depends_on` this task and carries a scope note; its "No `--repo`: behaviour unchanged" line, which this task reverses on purpose, is superseded by that note).
 - **Guard in `active-work-root`** (the one place every write verb goes through: `stage|top|bottom` via `_queue/queue-op.sh`, and `new|claim|release|sweep|migrate` via their `WORK=` line):
   - Condition: the cwd is inside a git repo, the resolved active repo is another repo (`active-differs-from-cwd`), and no `--repo` was given.
   - Choice, refuse (exit 7): one message naming both repos (cwd repo, active repo) and the ways out; nothing is created anywhere.
@@ -31,7 +31,8 @@ related: T20261216-360417, T20261214-100864, T20261214-213302, T20261214-565295
   - Outside any git repo the pointer still applies, as today.
 - **Reads stay on the pointer** (`list|next|query`, `active-queue-dir`): the asymmetry is deliberate; the refusal names the exact `--repo` call that lets the write through.
 - **Explicit opt-in**: `active.sh work-root <id> <slug> --repo <path|registry name>` (`repo-resolve`): the named repo decides, the guard and the pointer are not read; the same repo as the cwd (or a worktree or clone of it) prints `.`, else a worktree of it via `_worktree/self-isolate.sh`.
-  - `queue-op.sh stage|top|bottom --repo X` in a real run: when X is another live repo than the cwd's and has an `origin`, it works in a worktree of X (`work-root --repo X`) instead of writing X's working tree; a repo without origin, or the cwd repo, is written directly as today (`tests/queue_op.bats` fixtures keep working).
+  - `queue-op.sh stage|top|bottom --repo X` in a real run: when X is another live repo than the cwd's, has an `origin` and is not itself a linked worktree, it works in a worktree of X (`work-root --repo X`) instead of writing X's working tree; the cwd repo, a repo without origin (a scratch fixture) and a path that already is a linked worktree (for example the `$WORK` of `/task new`, holding a file that is not on `origin/main` yet) are used as given, as today (`tests/queue_op.bats` fixtures keep working).
+  - Exit code: the refusal is exit 7 from `active-work-root`; `queue-op.sh` passes it through (new row in its exit table; 1 stays "cannot open a worktree"). 7 also means "refused" for `/repo switch`; the meaning is the same, a refusal that wrote nothing.
 - **Opt-out of the pointer**: `DRIVE_NO_ACTIVE=1` or `CCXP_NO_ACTIVE=1` (same meaning; the second is the neutral name) in `active-resolve`, so every reader, `active-queue-dir` and `active-work-root` use the cwd repo and never read the record. `/drive`'s preflight keeps its own reading.
 - **Launcher and prompt**: `agent-pairing/job-prompt.md` gets one line for a job that files or stages tasks in its own clone: export `CCXP_NO_ACTIVE=1` and pass `--repo`. A launcher-level default is left out: the guard makes it unnecessary, and a job that needs the pointer would lose it silently.
 - **Docs and existing assertions to update**:
@@ -47,7 +48,7 @@ related: T20261216-360417, T20261214-100864, T20261214-213302, T20261214-565295
 - [ ] Bats: `stage.sh T<id>` real run in that setup refuses (rc 7) and creates nothing in A or B.
 - [ ] Bats: `work-root --repo B` prints `.`; `--repo A` creates the worktree in A only; a registry name works; cwd outside any git repo still follows the pointer; `stage.sh --repo A` works in a worktree of A.
 - [ ] Bats: `DRIVE_NO_ACTIVE=1` and `CCXP_NO_ACTIVE=1` make `active-resolve`, `active-queue-dir` and `active-work-root` use the cwd repo.
-- [ ] Existing `tests/repo_active.bats` (one case adjusted as above), `tests/repos.bats`, `tests/queue_op.bats`, `tests/drive_active.bats` green.
+- [ ] Existing `tests/repo_active.bats` (one case adjusted as above), `tests/repos.bats`, `tests/queue_op.bats`, `tests/todo_repo_flag.bats`, `tests/drive_active.bats` green.
 
 ## Done criteria
 

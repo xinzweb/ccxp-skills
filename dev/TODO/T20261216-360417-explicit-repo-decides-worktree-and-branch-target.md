@@ -4,6 +4,7 @@ estimation: 1
 type: bug
 source: this conversation, 2026-12-16 (owner request; jobs 1214, 1221, 1223)
 related: T20261214-100864, T20261214-213302, T20261214-565295
+depends_on: [T20261217-350760]
 ---
 
 # T20261216-360417: An explicit `--repo` decides where /task new, stage, claim and release put the worktree and branch
@@ -35,6 +36,8 @@ related: T20261214-100864, T20261214-213302, T20261214-565295
 - **Rule it must keep**: `dev/guidelines.md` Multi-repo: mutating work never happens in another live session's working tree, only in a worktree or ephemeral clone.
 
 ## Design
+
+- **Scope after T20261217-350760** (2026-12-17): that task ships `active.sh work-root ... --repo`, `DRIVE_NO_ACTIVE` / `CCXP_NO_ACTIVE` in `active-resolve`, the `queue-op.sh --repo` worktree route and a refusal for a write from another repo's clone without `--repo`. What stays here: `ws_release` removing the empty branch, `/task new` forwarding `--repo` to its `/task stage` call, and the verb docs showing `--repo` in their `WORK=` lines. Where the text below says "No `--repo`: behaviour unchanged", the refusal of T20261217-350760 applies instead.
 
 - **Owner decisions (quoted, 2026-12-16)**:
   - "not using the current cwd repo, but to based on my instruction of where to file it properly" - the repo the owner names decides, not the cwd and not the active repo.
