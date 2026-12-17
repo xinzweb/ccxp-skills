@@ -70,10 +70,10 @@ Design approved in-conversation 2026-12-16 (the owner's request and the spec in 
 
 ## Closed (2026-12-16)
 
-- Shipped in PR #613 (`feat(hud): fixed black and white row groups in /hud details`); `claude plugin test .` 375 pass, 0 fail
+- Shipped in PR #613 (`feat(hud): fixed black and white row groups in /hud details`); `claude plugin test .` 377 pass, 0 fail
 - Met: every Done criterion above; the dividers fall back under NO_COLOR and under 40 columns (a follow-up job simplifies NO_COLOR)
 - Unverified until the owner runs it: a real terminal look of `/hud details`; his config file was not touched
-- Quality probe: T20261216-906176 (2026-12-16) 15 files, shellcheck clean, design score 83; no regression
+- Quality probe: T20261216-906176 (2026-12-16) recorded on the first draft of this change (it still lists the dropped `sectionFill` files), shellcheck clean, design score 83; no regression
 - Follow-ups filed: none
 
 ## Skills invoked
