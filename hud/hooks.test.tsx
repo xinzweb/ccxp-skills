@@ -586,6 +586,9 @@ test('/hud details with NO_COLOR: the session and repo dividers are drawn, one f
     expect(p.color, g).toBeUndefined()
     expect(p.backgroundColor, g).toBe(FILL_BG.dark) // the band's one fill, as before
   }
+  // the alert keeps its reverse-video look here, with the marker shouted
+  const failing = await band.find({ type: 'Text', text: /^✗ FAILING/ })
+  expect(failing?.props.inverse).toBe(true)
   await band.unmount()
 })
 
@@ -609,6 +612,19 @@ test('/hud details cut by maxRows: the "more rows hidden" line takes the group l
   expect(i).toBeGreaterThan(0)
   expect(['#ffffff', '#000000']).toContain(texts[i].backgroundColor)
   expect(texts[i].backgroundColor).toBe(texts[i - 1].backgroundColor)
+  await band.unmount()
+})
+
+test('/hud details with only one row of height: the hidden-rows line alone still takes a group look', async ($: any, on: any) => {
+  const w = fresh()
+  w.cfg = '{"ci": {"workflow": "nightly.yml"}}'
+  w.helper = { exitCode: 0, stdout: HELPER_FULL }
+  world($, on, w)
+  await $.session.start(START)
+  await $.command.run({ command: 'hud', args: 'details' })
+  const band = await $.ui.mount({ ...BAND(140), props: { ...BAND(140).props, maxRows: 1 } })
+  const hidden = await band.find({ type: 'Text', text: /more rows hidden/ })
+  expect(['#ffffff', '#000000']).toContain(hidden?.props.backgroundColor)
   await band.unmount()
 })
 

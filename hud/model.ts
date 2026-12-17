@@ -1779,7 +1779,7 @@ function isApJob(j: { flags?: string }): boolean {
  * truncated or abbreviated; the one-row band keeps the short forms). A section with nothing to say is left out. Three groups (owner's
  * order, T20261214-821921), told apart by the background of their rows (`detailBlocks` tags each row with its group; the renderer
  * draws the fixed black and white look, `DETAIL_LOOK` in `hud/fill.ts`, T20261216-906176):
- *   CI       repository, state, workflow and age (a red CI is drawn highlighted), nightly: 7-day strip and the last 30 days' counts
+ *   CI       repository, state, workflow and age (a red CI cell is bold red text), nightly: 7-day strip and the last 30 days' counts
  *   RCA      one row per Slack failure alert of the last 7 days: run id, workflow, state, age (red when unhandled past the grace)
  *   SUPPORT  the customer-issue stats (opt-in), then the support trend
  *   SESSION  context left, the bus (name, counts, unread), last prompt (stamp and age); then the DAY and WEEK usage lines (one row per window in details)
@@ -1835,7 +1835,7 @@ export function detailBlocks(snap: Snapshot, cfg: HudConfig, columns: number, no
     return r ? [{ text: trendTail(r) }] : null
   }
 
-  // CI: the workflow cell first (highlighted when red; only when `ci` is set and answered), the nightly right after it
+  // CI: the workflow cell first (bold red when red; only when `ci` is set and answered), the nightly right after it
   const ci = h?.ci
   section('CI', [cfg.ci && ci ? ciDetailSegs(ci, cfg.ci.workflow, nowMs) : null, h?.nightly ? full(one('nightly', ...nightlyVariants(h.nightly, true))) : null, h?.rca ? full(one('rca', ...rcaVariants(h.rca))) : null])
 
