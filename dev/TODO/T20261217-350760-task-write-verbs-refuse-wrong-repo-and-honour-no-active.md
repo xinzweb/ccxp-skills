@@ -8,8 +8,6 @@ related: T20261216-360417, T20261214-100864, T20261214-213302, T20261214-565295
 
 # T20261217-350760: Task write verbs never write into the session's active repo from another repo's clone, and honour DRIVE_NO_ACTIVE / CCXP_NO_ACTIVE
 
-> `<skills-root>` = this skill's "Base directory" minus its last component; substitute the literal path (`skill-conventions` §9).
-
 ## Problem
 
 - **Type**: bug
@@ -19,29 +17,37 @@ related: T20261216-360417, T20261214-100864, T20261214-213302, T20261214-565295
   - `DRIVE_NO_ACTIVE=1` did not stop it: only `drive/scripts/preflight.sh:47` reads it; `active-resolve` and `active-work-root` ignore it.
 - **Root cause**: `_repos/active.sh active-work-root` (`:227`) writes wherever `active-resolve` points. `active-differs-from-cwd` only treats the same origin as "here", so a clone of repo B with repo A active is "another repo": it acquires a worktree in A. Nothing compares the write target with the repo the caller is standing in.
 - **Wanted**: write verbs are safe by default; a job in a clone cannot touch another repo by omission.
-- **Related**: T20261216-360417 covers the explicit `--repo` precedence for the worktree, and `ws_release` removing the empty branch. This task covers the no-flag default and the env opt-out; no duplicated work.
+- **Related**: T20261216-360417 (explicit `--repo` precedence, release removes the empty branch): see the split under Design.
 
 ## Design
 
+- **Split with T20261216-360417** (open, same files):
+  - This task ships the slice the guard needs to be usable: the refusal itself, `DRIVE_NO_ACTIVE` / `CCXP_NO_ACTIVE` in the resolver, and `active.sh work-root ... --repo <path|name>` as the explicit opt-in.
+  - T20261216-360417 keeps `ws_release` removing the empty branch and the verb-doc forwarding it lists; the implementation PR edits that file so it no longer claims what shipped here (including its "No `--repo`: behaviour unchanged" line, which this task reverses on purpose).
 - **Guard in `active-work-root`** (the one place every write verb goes through: `stage|top|bottom` via `_queue/queue-op.sh`, and `new|claim|release|sweep|migrate` via their `WORK=` line):
-  - Condition: the cwd is inside a git repo, the resolved active repo is another repo (`active-differs-from-cwd`), and no explicit repo was named.
-  - Choice, refuse: exit non-zero with one message naming both repos (cwd repo, active repo) and the three ways out; nothing is created anywhere.
-  - Why refuse and not "use the cwd repo": a session that ran `/repo switch` from repo B on purpose, to file work in A, would have its task written into B silently, a second wrong-repo write; a refusal is loud, costs one extra flag, and cannot write anywhere.
-  - Outside any git repo the pointer still applies, as today; read-only `list|next|query` keep following the active repo.
-- **Explicit repo opt-in**: `active.sh work-root <id> <slug> --repo <path|registry name>`: the named repo decides, the guard and the active pointer are not read; the same repo as the cwd (or a worktree or clone of it) prints `.`, else a worktree of it via `_worktree/self-isolate.sh`. The write verbs' docs pass `--repo` through.
-- **Opt-out of the pointer**: `DRIVE_NO_ACTIVE=1` or `CCXP_NO_ACTIVE=1` in `active-resolve` (so every reader, `active-queue-dir` and `active-work-root` too): the cwd repo, never the record. `/drive`'s preflight keeps its own reading.
-- **Docs**: the six verb files that name `work-root`, `repo/SKILL.md`, `_repos/README.md` and `agent-pairing/job-prompt.md` (the line for jobs filing tasks: work from your clone, set `CCXP_NO_ACTIVE=1`).
+  - Condition: the cwd is inside a git repo, the resolved active repo is another repo (`active-differs-from-cwd`), and no `--repo` was given.
+  - Choice, refuse (exit 7): one message naming both repos (cwd repo, active repo) and the ways out; nothing is created anywhere.
+  - Why refuse and not "use the cwd repo": a session that ran `/repo switch` from repo B on purpose, to file work in A, would have its task written into B silently, a second wrong-repo write; a refusal is loud, costs one flag, and cannot write anywhere.
+  - Outside any git repo the pointer still applies, as today.
+- **Reads stay on the pointer** (`list|next|query`, `active-queue-dir`): the asymmetry is deliberate; the refusal names the exact `--repo` call that lets the write through.
+- **Explicit opt-in**: `active.sh work-root <id> <slug> --repo <path|registry name>` (`repo-resolve`): the named repo decides, the guard and the pointer are not read; the same repo as the cwd (or a worktree or clone of it) prints `.`, else a worktree of it via `_worktree/self-isolate.sh`.
+  - `queue-op.sh stage|top|bottom --repo X` in a real run: when X is another live repo than the cwd's and has an `origin`, it works in a worktree of X (`work-root --repo X`) instead of writing X's working tree; a repo without origin, or the cwd repo, is written directly as today (`tests/queue_op.bats` fixtures keep working).
+- **Opt-out of the pointer**: `DRIVE_NO_ACTIVE=1` or `CCXP_NO_ACTIVE=1` (same meaning; the second is the neutral name) in `active-resolve`, so every reader, `active-queue-dir` and `active-work-root` use the cwd repo and never read the record. `/drive`'s preflight keeps its own reading.
+- **Launcher and prompt**: `agent-pairing/job-prompt.md` gets one line for a job that files or stages tasks in its own clone: export `CCXP_NO_ACTIVE=1` and pass `--repo`. A launcher-level default is left out: the guard makes it unnecessary, and a job that needs the pointer would lose it silently.
+- **Docs and existing assertions to update**:
+  - The eight verb files that name `work-root` (`new`, `claim`, `release`, `sweep`, `migrate`, `stage`, `top`, `bottom`), `repo/SKILL.md` (lines 28 and 68-70), `drive/SKILL.md` (the `work-root` hint in the `go repo=<path>` bullet), `_repos/README.md` (the rule, once) and `agent-pairing/job-prompt.md`.
+  - `tests/repo_active.bats` "queue-op dry run reads the pointed-at repo; a real run uses its own worktree of that repo" runs from a cwd that is another repo: it passes `--repo` now, and a new case holds the refusal.
 - **Alternatives rejected**:
   - Silently use the cwd repo: see above; hides the `/repo switch` intent.
-  - Rely on every job prompt to set `DRIVE_NO_ACTIVE=1`: failed twice in one day; the default has to be right (the prompt line is added as a second layer only).
+  - Rely on every job prompt to set the env var: failed twice in one day; the default has to be right (the prompt line is a second layer only).
 
 ## Test plan
 
-- [ ] Bats (hermetic temp profile dir, two real repos with a bare origin each, session record bound to A, cwd = clone of B): `active.sh work-root` without `--repo` exits non-zero, names both repos, and `git -C A worktree list` and `git -C A branch` show nothing new.
-- [ ] Bats: `queue-op.sh stage T<id>` real run in that setup refuses and creates nothing in A or B.
-- [ ] Bats: `--repo B` prints `.`; `--repo A` creates the worktree in A only; a registry name works; cwd outside any git repo still follows the pointer.
+- [ ] Bats (hermetic temp profile dir, two real repos with a bare origin each, session record bound to A, cwd = clone of B): `active.sh work-root` without `--repo` exits 7, names both repos, and `git -C A worktree list` and `git -C A branch` show nothing new.
+- [ ] Bats: `stage.sh T<id>` real run in that setup refuses (rc 7) and creates nothing in A or B.
+- [ ] Bats: `work-root --repo B` prints `.`; `--repo A` creates the worktree in A only; a registry name works; cwd outside any git repo still follows the pointer; `stage.sh --repo A` works in a worktree of A.
 - [ ] Bats: `DRIVE_NO_ACTIVE=1` and `CCXP_NO_ACTIVE=1` make `active-resolve`, `active-queue-dir` and `active-work-root` use the cwd repo.
-- [ ] Existing `tests/repo_active.bats`, `tests/repos.bats`, `tests/queue_op.bats`, `tests/drive_active.bats` stay green.
+- [ ] Existing `tests/repo_active.bats` (one case adjusted as above), `tests/repos.bats`, `tests/queue_op.bats`, `tests/drive_active.bats` green.
 
 ## Done criteria
 
