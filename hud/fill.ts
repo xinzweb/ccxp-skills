@@ -3,39 +3,14 @@
 import type { DetailGroup } from '../types'
 import type { Seg } from './model'
 
-/** Below this many columns the band stays the plain, unfilled row. */
+/** Below this many columns the band stays the plain, unfilled row (and the retro look is not drawn). */
 export const FILL_MIN_COLUMNS = 40
 
-/** Default fill colour name. */
-export const FILL_DEFAULT = 'gray'
-
 /**
- * Named fill colours: a muted dark tint and a pale light tint each, so the band's own cell colours
- * stay readable on either theme. Any other theme (auto, unknown, unreadable) falls back to reverse video.
+ * The gray fill of the plain fallback (NO_COLOR): a muted dark tint and a pale light tint. Any other theme (auto, unknown,
+ * unreadable) falls back to reverse video. The colour look of the HUD has no background (see RETRO below).
  */
-export const FILL_COLORS = {
-  gray: { dark: '#2a2f3a', light: '#dfe3ec' },
-  blue: { dark: '#1f3350', light: '#d6e4f7' },
-  green: { dark: '#1f3a2a', light: '#d8f0df' },
-  yellow: { dark: '#3d3720', light: '#f5ecc8' },
-  purple: { dark: '#33264d', light: '#e6dcf5' },
-} as const
-
-/** Gray backgrounds (the default). */
-export const FILL_BG = FILL_COLORS.gray
-
-export const FILL_COLOR_NAMES = Object.keys(FILL_COLORS) as Array<keyof typeof FILL_COLORS>
-
-const HEX_RE = /^#[0-9a-fA-F]{6}$/
-
-/** A valid fill colour setting: a palette name (any case) or a `#rrggbb` hex; undefined for anything else. */
-export function parseFillColor(x: unknown): string | undefined {
-  if (typeof x !== 'string') return undefined
-  const v = x.trim()
-  if (HEX_RE.test(v)) return v.toLowerCase()
-  const name = v.toLowerCase()
-  return Object.hasOwn(FILL_COLORS, name) ? name : undefined
-}
+export const FILL_BG = { dark: '#2a2f3a', light: '#dfe3ec' } as const
 
 export type FillStyle = { bg: string; inverse?: false } | { bg?: undefined; inverse: true }
 
@@ -156,42 +131,32 @@ export function fillRow(segs: Seg[], columns: number | undefined | null, min: nu
 }
 
 /**
- * Background for the person's theme (`/config` theme value) and fill colour (default gray); an invalid
- * colour means gray. A custom `#rrggbb` is used as is on any theme; a named colour falls back to
- * reverse video when the theme cannot be told.
+ * Background of the plain fallback (NO_COLOR) for the person's theme (`/config` theme value): gray, dark or pale; reverse
+ * video when the theme cannot be told.
  */
-export function fillStyleFor(theme: unknown, color: unknown = FILL_DEFAULT): FillStyle {
-  const c = parseFillColor(color) ?? FILL_DEFAULT
-  if (c.startsWith('#')) return { bg: c }
-  const palette = FILL_COLORS[c as keyof typeof FILL_COLORS]
+export function fillStyleFor(theme: unknown): FillStyle {
   const t = typeof theme === 'string' ? theme.toLowerCase() : ''
-  if (t.startsWith('dark')) return { bg: palette.dark }
-  if (t.startsWith('light')) return { bg: palette.light }
+  if (t.startsWith('dark')) return { bg: FILL_BG.dark }
+  if (t.startsWith('light')) return { bg: FILL_BG.light }
   return { inverse: true }
 }
 
-/** How one details group is drawn: its text colour, its full-row background, and the status colours that stay readable on that background. */
-export type GroupLook = { fg: string; bg: string; status: Record<string, string> }
+/**
+ * The retro look (owner's pick, T20261216-906176): no background, phosphor text. Amber (brown) for the top and repo groups of
+ * `/hud details`, green for the session group; in the one-row band green, with warning and failure cells in amber. The terminal's
+ * own background shows through. The tones are not colours any more: meaning rests on the marks (✓ ✗ ▲ ▼) and on the underline.
+ */
+export const RETRO = { amber: '#c08030', green: '#33ff33' } as const
 
-// True black and white, whatever the theme (the owner's scheme, T20261216-906176): the top and repo groups are black text on
-// white, the session group white text on black. Status colours stay text colours: a darker set on white, a brighter set on black.
-const ON_WHITE: GroupLook = {
-  fg: '#000000',
-  bg: '#ffffff',
-  status: { green: '#008700', yellow: '#af5f00', red: '#d70000', cyan: '#008787', blue: '#005fd7', gray: '#808080' },
+/** The phosphor colour of each details group. */
+export const DETAIL_COLOR: Readonly<Record<DetailGroup, string>> = { top: RETRO.amber, session: RETRO.green, repo: RETRO.amber }
+
+/** The band's text colour for a segment's colour token: amber for a warning or a failure, green for everything else. */
+export function bandTextColor(color: string | undefined): string {
+  return color === 'warning' || color === 'error' ? RETRO.amber : RETRO.green
 }
-const ON_BLACK: GroupLook = {
-  fg: '#ffffff',
-  bg: '#000000',
-  status: { green: '#00ff00', yellow: '#ffff00', red: '#ff5f5f', cyan: '#00ffff', blue: '#5fafff', gray: '#808080' },
-}
-export const DETAIL_LOOK: Readonly<Record<DetailGroup, GroupLook>> = { top: ON_WHITE, session: ON_BLACK, repo: ON_WHITE }
 
-/** The status key of a segment's colour token (`success`, `warning`, `error`, the plain names, the bus cyan, `suggestion`, `inactive`). */
-const STATUS_KEY: Readonly<Record<string, string>> = { success: 'green', green: 'green', warning: 'yellow', yellow: 'yellow', error: 'red', red: 'red', cyan: 'cyan', suggestion: 'blue', blue: 'blue', inactive: 'gray', gray: 'gray' }
-
-/** The text colour of a segment inside a details group: its status colour from the group's set, else the group's own text colour. */
-export function groupTextColor(look: GroupLook, color: string | undefined): string {
-  const key = color === undefined ? undefined : STATUS_KEY[color]
-  return (key && look.status[key]) || look.fg
+/** Text props of a segment in the retro look: bold (the glow) unless dim, underlined when it is an alert (a failing cell), in `color`. */
+export function retroProps(seg: Seg, color: string): { color: string; bold: boolean; underline?: true } {
+  return { color, bold: !seg.dim, ...(seg.alert ? { underline: true as const } : {}) }
 }

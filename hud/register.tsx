@@ -500,7 +500,7 @@ export const register: Register = on => {
     const cfg = await read($, configAtom)
     if (!cfg.enabled || !cfg.band || e.props.hasSurvey) return next(e)
     const expanded = await read($, detailsAtom)
-    const fill = fillStyleFor(await themeOf($), cfg.fillColor)
+    const fill = fillStyleFor(await themeOf($))
     const tree = bandTree($.ui.resolve(e), await read($, snapshotAtom), cfg, e.props.bodyColumns, expanded, e.props.maxRows, fill, await noColorOf($))
     mem.bandSurface = tree ? e.surface : null
     return tree ?? next(e)

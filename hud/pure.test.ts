@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { formatKpiDuration, kpiVariants } from './model'
 import { ALL_FIELDS, DEFAULTS, borderOf, ciFromAnswer, cleanAnswer, configPaths, heartbeatPath, mergeConfig, parseCi, parseConfigText, parseIssues, withConfig, withEnabled } from './config'
-import { FILL_BG, FILL_COLORS, DETAIL_LOOK, canFill, charWidth, displayWidth, fillRow, fillStyleFor, fitSegs, groupTextColor, stripAnsi, truncateDisplay } from './fill'
+import { DETAIL_COLOR, FILL_BG, RETRO, bandTextColor, canFill, charWidth, displayWidth, fillRow, fillStyleFor, fitSegs, retroProps, stripAnsi, truncateDisplay } from './fill'
 import { findTopic, helpText, parseHelp } from './help'
 import { configReport } from './show'
 import { alertSegs, isAlertRow, plainSegs } from './render'
@@ -166,20 +166,18 @@ test('config: invalid CI answers are rejected with a reason naming the value', a
   expect(ciFromAnswer('https://github.com/acme/widgets/actions/workflows/w.yml?query=branch%3A-x').ok).toBe(false)
 })
 
-test('config: withConfig leaves ci / fillColor alone when the patch omits them', async () => {
-  expect(JSON.parse(withConfig('{"ci": {"workflow": "old.yml"}, "fillColor": "blue"}', {}))).toEqual({ ci: { workflow: 'old.yml' }, fillColor: 'blue' })
-  expect(JSON.parse(withConfig('{"ci": {"workflow": "old.yml"}}', { fillColor: 'green' }))).toEqual({ ci: { workflow: 'old.yml' }, fillColor: 'green' })
+test('config: withConfig leaves ci alone when the patch omits it', async () => {
+  expect(JSON.parse(withConfig('{"ci": {"workflow": "old.yml"}, "fillColor": "blue"}', {}))).toEqual({ ci: { workflow: 'old.yml' }, fillColor: 'blue' }) // an old fillColor is kept as it is, never read
   expect(JSON.parse(withConfig('{"ci": {"workflow": "old.yml"}}', { ci: null }))).toEqual({ ci: null })
 })
 
-test('config: withConfig writes only ci, fillColor and version, keeps every other key, stays valid JSON (even from garbage)', async () => {
-  expect(JSON.parse(withConfig('{"band": false, "fields": "ctx", "userColor": "red"}', { ci: { workflow: 'w.yml' }, fillColor: 'gray', version: true }))).toEqual({ band: false, fields: 'ctx', userColor: 'red', ci: { workflow: 'w.yml' }, fillColor: 'gray', version: true })
-  expect(JSON.parse(withConfig('{"ci": {"workflow": "old.yml"}, "enabled": false}', { ci: { workflow: 'new.yml' }, fillColor: 'blue', version: true }))).toEqual({ ci: { workflow: 'new.yml' }, enabled: false, fillColor: 'blue', version: true })
-  expect(JSON.parse(withConfig('{"enabled": true}', { ci: null, fillColor: 'gray', version: true }))).toEqual({ enabled: true, ci: null, fillColor: 'gray', version: true })
-  expect(JSON.parse(withConfig('garbage', { ci: { workflow: 'w.yml' }, fillColor: 'gray', version: true }))).toEqual({ ci: { workflow: 'w.yml' }, fillColor: 'gray', version: true })
-  expect(JSON.parse(withConfig(undefined, { ci: null, fillColor: 'gray', version: true }))).toEqual({ ci: null, fillColor: 'gray', version: true })
+test('config: withConfig writes only ci and version, keeps every other key, stays valid JSON (even from garbage)', async () => {
+  expect(JSON.parse(withConfig('{"band": false, "fields": "ctx", "userColor": "red"}', { ci: { workflow: 'w.yml' }, version: true }))).toEqual({ band: false, fields: 'ctx', userColor: 'red', ci: { workflow: 'w.yml' }, version: true })
+  expect(JSON.parse(withConfig('{"ci": {"workflow": "old.yml"}, "enabled": false}', { ci: { workflow: 'new.yml' }, version: true }))).toEqual({ ci: { workflow: 'new.yml' }, enabled: false, version: true })
+  expect(JSON.parse(withConfig('{"enabled": true}', { ci: null, version: true }))).toEqual({ enabled: true, ci: null, version: true })
+  expect(JSON.parse(withConfig('garbage', { ci: { workflow: 'w.yml' }, version: true }))).toEqual({ ci: { workflow: 'w.yml' }, version: true })
+  expect(JSON.parse(withConfig(undefined, { ci: null, version: true }))).toEqual({ ci: null, version: true })
 })
-
 test('parseHelper: accepts the helper object, rejects garbage and its failure answer', async () => {
   expect(parseHelper(HELPER_AP)?.autopilot?.prefix).toBe('[r]')
   expect(parseHelper('{}')).toBeNull()
@@ -1490,16 +1488,11 @@ test('details: an empty snapshot has no lines; a stale helper keeps its tag', as
 
 const fillWidth = (segs: { text: string }[]) => segs.reduce((n, s) => n + displayWidth(s.text), 0)
 
-test('fill: always on; fillColor defaults to gray, parses names and #rrggbb only, and an old fill key is ignored', async () => {
-  expect(DEFAULTS.fillColor).toBe('gray')
+test('fillColor and fill are retired keys: never read, never in the defaults, and a file that has them gives the same config', async () => {
+  expect('fillColor' in DEFAULTS).toBe(false)
   expect('fill' in DEFAULTS).toBe(false)
-  expect(mergeConfig(parseConfigText('{"fillColor": "Blue"}'), {}).fillColor).toBe('blue')
-  expect(mergeConfig(parseConfigText('{"fillColor": "#ABCDEF"}'), {}).fillColor).toBe('#abcdef')
-  expect(mergeConfig(parseConfigText('{"fillColor": "constructor"}'), {}).fillColor).toBe('gray')
-  for (const bad of ['{"fillColor": "chartreuse"}', '{"fillColor": 5}', '{"fillColor": "#abc"}', '{"fillColor": ""}']) expect(mergeConfig(parseConfigText(bad), {}).fillColor).toBe('gray')
-  expect(mergeConfig(parseConfigText('{"fillColor": "green"}'), parseConfigText('{"fillColor": "purple"}')).fillColor).toBe('purple')
-  expect(mergeConfig(parseConfigText('{"fill": false}'), {})).toEqual(DEFAULTS)
-  expect(parseConfigText('{"fill": false}')).toEqual({})
+  expect(parseConfigText('{"fill": false, "fillColor": "blue"}')).toEqual({})
+  expect(mergeConfig(parseConfigText('{"fillColor": "#ABCDEF"}'), {})).toEqual(DEFAULTS)
 })
 
 test('fill: displayWidth counts ASCII 1, CJK and emoji 2, marks and joiners 0', async () => {
@@ -1578,18 +1571,6 @@ test('fill: style follows the theme; unknown theme means reverse video', async (
   expect(fillStyleFor('dark-ansi')).toEqual({ bg: FILL_BG.dark })
   expect(fillStyleFor('light-daltonized')).toEqual({ bg: FILL_BG.light })
   for (const t of ['auto', '', undefined, 5, null]) expect(fillStyleFor(t)).toEqual({ inverse: true })
-})
-
-test('fill: colour choice picks the palette; unset or invalid means gray; custom hex ignores the theme', async () => {
-  expect(fillStyleFor('dark', undefined)).toEqual({ bg: FILL_COLORS.gray.dark })
-  expect(fillStyleFor('dark', 'bogus')).toEqual({ bg: FILL_COLORS.gray.dark })
-  for (const name of Object.keys(FILL_COLORS) as Array<keyof typeof FILL_COLORS>) {
-    expect(fillStyleFor('dark', name)).toEqual({ bg: FILL_COLORS[name].dark })
-    expect(fillStyleFor('light', name)).toEqual({ bg: FILL_COLORS[name].light })
-    expect(fillStyleFor('auto', name)).toEqual({ inverse: true })
-  }
-  expect(fillStyleFor('auto', '#112233')).toEqual({ bg: '#112233' })
-  expect(fillStyleFor('light', '#112233')).toEqual({ bg: '#112233' })
 })
 
 const PLUGIN_NEW = { installed: '5.0.0', latest: '5.1.0' }
@@ -2219,7 +2200,7 @@ test('queue source: config parses {source} or a bare string; unknown means unset
 
 test('queue source: withConfig writes the queue key and keeps the rest', async () => {
   expect(JSON.parse(withConfig('{"band": true}', { queue: { source: 'default-branch' } }))).toEqual({ band: true, queue: { source: 'default-branch' } })
-  expect(JSON.parse(withConfig('{"queue": {"source": "default-branch"}}', { fillColor: 'blue' }))).toEqual({ queue: { source: 'default-branch' }, fillColor: 'blue' })
+  expect(JSON.parse(withConfig('{"queue": {"source": "default-branch"}}', { version: false }))).toEqual({ queue: { source: 'default-branch' }, version: false })
 })
 
 test('queue source: parseHelper keeps a plain branch name only for source default-branch, and a fallback flag', async () => {
@@ -3340,26 +3321,16 @@ test('details groups: every row is tagged with its group, the label column is no
   expect(withDividers.filter(b => b.group).map(b => b.row)).toEqual(blocks.map(b => b.row))
 })
 
-test('details look: top and repo are black on white, session is white on black, status colours stay text colours readable on each', async () => {
-  expect(DETAIL_LOOK.top).toEqual(DETAIL_LOOK.repo)
-  expect([DETAIL_LOOK.top.fg, DETAIL_LOOK.top.bg]).toEqual(['#000000', '#ffffff'])
-  expect([DETAIL_LOOK.session.fg, DETAIL_LOOK.session.bg]).toEqual(['#ffffff', '#000000'])
-  // a token maps to the group's own set: darker on white, brighter on black; an unknown token or none is the group's text colour
-  for (const [token, key] of [['success', 'green'], ['warning', 'yellow'], ['error', 'red'], ['cyan', 'cyan'], ['suggestion', 'blue'], ['inactive', 'gray']] as const) {
-    expect(groupTextColor(DETAIL_LOOK.top, token)).toBe(DETAIL_LOOK.top.status[key])
-    expect(groupTextColor(DETAIL_LOOK.session, token)).toBe(DETAIL_LOOK.session.status[key])
-  }
-  expect(groupTextColor(DETAIL_LOOK.top, 'bogus')).toBe('#000000')
-  expect(groupTextColor(DETAIL_LOOK.session, undefined)).toBe('#ffffff')
-  expect(DETAIL_LOOK.top.status.green).not.toBe(DETAIL_LOOK.session.status.green)
-  // contrast: no status colour equals its own row's background
-  for (const l of [DETAIL_LOOK.top, DETAIL_LOOK.session]) for (const c of Object.values(l.status)) expect(c).not.toBe(l.bg)
+test('retro look: amber for the top and repo groups, green for the session group; the band is green with amber warnings and failures', async () => {
+  expect(RETRO).toEqual({ amber: '#c08030', green: '#33ff33' })
+  expect(DETAIL_COLOR).toEqual({ top: '#c08030', session: '#33ff33', repo: '#c08030' })
+  expect(bandTextColor('warning')).toBe(RETRO.amber)
+  expect(bandTextColor('error')).toBe(RETRO.amber)
+  for (const c of ['success', 'cyan', 'inactive', 'suggestion', undefined]) expect(bandTextColor(c)).toBe(RETRO.green)
+  // bold is the glow, dim cells stay normal weight, an alert cell is underlined; no other style prop is ever produced
+  expect(retroProps({ text: 'x' }, RETRO.green)).toEqual({ color: '#33ff33', bold: true })
+  expect(retroProps({ text: 'x', dim: true }, RETRO.green)).toEqual({ color: '#33ff33', bold: false })
+  expect(retroProps({ text: 'x', alert: true, bold: true }, RETRO.amber)).toEqual({ color: '#c08030', bold: true, underline: true })
   expect(canFill(40)).toBe(true)
   for (const bad of [39, undefined, null, NaN]) expect(canFill(bad as any)).toBe(false)
-})
-
-test('sectionFill is gone: no default, an old key in a file is ignored, withConfig never writes it', async () => {
-  expect('sectionFill' in DEFAULTS).toBe(false)
-  expect('sectionFill' in parseConfigText('{"sectionFill": false}')).toBe(false)
-  expect(JSON.parse(withConfig('{"x":1}', { fillColor: 'blue' }))).toEqual({ x: 1, fillColor: 'blue' })
 })

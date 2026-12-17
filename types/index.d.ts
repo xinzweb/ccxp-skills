@@ -42,8 +42,6 @@ export type HudConfig = {
   pollSeconds: number
   ctxWarn: number
   ctxCrit: number
-  /** Fill colour of the one-row band: a name (gray, blue, green, yellow, purple) or `#rrggbb`; default gray. The fill itself is always on. `/hud details` does not use it (fixed black and white groups). */
-  fillColor: string
   /** Show the ccxp-skills version segment (`ccxp 5.0.0`, plus `→ 5.1.0` when newer is released); default true. */
   version: boolean
   /** CI segment source; undefined (the default) hides the segment. */

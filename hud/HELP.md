@@ -1,6 +1,6 @@
 ## overview
 
-The band above the prompt is a row of cells, separated by `│`. Each cell answers one question; a cell with nothing to say is left out, so a short band is a quiet band. Colours are theme colours: green = fine, yellow = needs a look, red = broken or waiting for you, dim = background information. A solid red row (reverse video) is the loudest signal: something failed and nobody has taken it on. With `NO_COLOR` the colours go but the marks (`✓ ✗ ▲ ▼`) stay.
+The band above the prompt is a row of cells, separated by `│`. Each cell answers one question; a cell with nothing to say is left out, so a short band is a quiet band. The look is retro, like an old phosphor monitor: no background, bold green text, and amber for the things that need a look; `/hud details` uses amber for the top and repo groups and green for the session group. There is no red any more. The loudest signal is a bold, underlined `✗` cell: something failed and nobody has taken it on. Where the cell texts below say green, yellow or red they name the tone (fine, needs a look, broken): in colour it is the marks (`✓ ✗ ▲ ▼`) and the underline that carry it, amber where a cell is a warning or a failure. With `NO_COLOR` the colours go (and the older gray look with reverse video and dividers stays for now) but the marks stay.
 
 Try `/hud help <topic>` for one cell, `/hud config` for what is switched on and where each setting comes from, `/hud details` to expand the band into labeled sections (run it again to collapse).
 
@@ -96,8 +96,8 @@ Customer issues, opt-in: `issues 12 open / 7 undelivered · max 18 180d / 15 30d
 
 The one CI the HUD shows: the newest run of the configured workflow (normally the Nightly Orchestrator), alone on a top row: `CI (Nightly Orchestrator) ✗ failing 10-28 (2h ago)`. No other workflow is shown (owner decision d143: "we only need one CI"; drill down manually for more).
 
-- Green `✓ passing`, yellow `◐ running` (with `ETA 18:40` when enough history exists, or `over usual (4h)` when it runs long), grey `? unknown` (cancelled, skipped), red `✗ failing` (also timed out): the whole row becomes a solid red bar that ends with the address of the failed run.
-- Red means the configured workflow's newest run failed, whichever stage or job inside it broke.
+- `✓ passing`, `◐ running` (with `ETA 18:40` when enough history exists, or `over usual (4h)` when it runs long), `? unknown` (cancelled, skipped), `✗ failing` (also timed out): a failing row is bold and underlined amber text (in colour; see `colors`) and ends with the address of the failed run. Green is fine, amber needs a look.
+- A failing row means the configured workflow's newest run failed, whichever stage or job inside it broke.
 - Date = the run's day (`MM-DD`), then its age.
 - The old cell `✗ N unhandled CI (names)` is gone. It counted failed runs of any workflow on the default branch or a schedule whose run id was in no open task, no job context file and no ledger entry (so nobody was investigating it). Its list is still available by hand: `bash hud/scripts/hud-redci.sh list [owner/name ...]`.
 - Set it with `/hud config edit` (a workflow URL) or the `ci` key; no `ci`, no row and no `gh` call. Source: one cached `gh run list --workflow` (refreshed about every 2 minutes). The first result can take a couple of minutes. Switch: `ci`.
@@ -144,29 +144,30 @@ DAY ▁▄▇█· ░░░┃░░░░░░ 0% ↻22:59 || WEEK ▁▄▇�
 
 ## colors | colours, markers
 
-- Green = fine (`success`), yellow = look at it (`warning`), red = broken or waiting for you (`error`), grey or dim = background information.
-- Solid red row (bold, reverse video) = failed CI (`ci`) in the one-row band, the one thing meant to catch your eye (`/hud details` shows it as bold red text instead).
-- `▲` green / `▼` red = above / below your own average; `~` before a number = an estimate; `*` yellow after a branch = uncommitted changes; `✓` / `✗` = ok / failed; `⏸` = paused; `⚠N` = N stuck loops.
-- `/hud details` draws each group of rows on a fixed black and white background across the whole row: black text on white for CI, RCA, SUPPORT and for CLONE, HUB, QUEUE, AUTOPILOT; white text on black for SESSION, WORK, RELEASE, LEDGER. The green, yellow, red and cyan text colours stay on top (a darker set on white, a brighter one on black). A failure there is bold red text with its `✗`, not reverse video (only the fallbacks for `NO_COLOR` and a very narrow terminal keep that). There is no setting for it, and `fillColor` only changes the one-row band.
-- Status colours are theme colours (in `/hud details` the fixed black and white rows use fixed text colours instead), and `NO_COLOR` keeps working.
+- The HUD has two colours, like an old phosphor monitor: green (`#33ff33`) and amber/brown (`#c08030`). The text is bold ("glow"); quiet background cells such as the separators are normal weight. No red, no yellow, no reverse video, no background.
+- One-row band: everything is green; a cell that needs a look (a warning, a failure) is amber. `/hud details`: the CI, RCA, SUPPORT group and the CLONE, HUB, QUEUE, AUTOPILOT group are amber, the SESSION, WORK, RELEASE, LEDGER group is green, and cells inside a group take the group colour.
+- A failing CI (`ci`) is a bold, underlined cell with its `✗`, in the row's colour (amber): the one thing meant to catch your eye. It is never red and never blinks (the HUD cannot blink).
+- Marks carry the meaning: `✓` ok, `✗` failed, `▲` above / `▼` below your own average, `~` before a number = an estimate, `*` after a branch = uncommitted changes, `⏸` = paused, `⚠N` = N stuck loops, `!` = a value that misses its target.
+- Where a cell text below says "green", "yellow" or "red" it names the tone (fine, needs a look, broken), not a colour you will see.
+- `NO_COLOR`: no colours; for now the older look stays (a gray background, reverse video for a failure, the shouted `✗ FAILING`, two dividers in `/hud details`). There is no setting for the look, and the old `fillColor` key is ignored.
 
 ## details
 
 `/hud details` toggles an expanded view: one labeled row per section, spelling the cells out in full (never abbreviated). Run it again to collapse. It updates live like the band.
 
-Three groups, told apart by the background of their rows (see `colors`). Where there is no group background (`NO_COLOR`, a terminal under 40 columns) a dim `──── session ────` and `──── repo ────` divider shows above the last two instead. First, the top group (black on white):
+Three groups, told apart by the colour of their text (see `colors`). Where there is no group colour (`NO_COLOR`, a terminal under 40 columns) a dim `──── session ────` and `──── repo ────` divider shows above the last two instead. First, the top group (amber):
 
 - `CI` the repository it reports, the state (red when failing), the workflow and age, then the nightly; one `RCA` row per failure alert below
 - `SUPPORT` customer issues (when configured), then their weekly trend
 
-The session group (white on black):
+The session group (green):
 
 - `SESSION` context left, the bus (name, sent and received counts, unread), your last prompt time, then the subscription limits (the `DAY` and `WEEK` lines)
 - `WORK` everything the autopilot does not run: READY / WORKING counts only jobs without the `autopilot` flag, then `🅿️ N` parked jobs, `threads 🙋 📂 🅿️` thread counts (waiting on you, open, parked; hidden without threads) and the finished cell `✅ n/24h AVG(28d) = m/day` (tasks finished in the last 24 hours, with the 28-day average per day, from the journal), groups joined by `|`. The one-row band's READY / WORKING still counts every running job
 - `RELEASE` the plugin's GitHub address, the version, and the count of unreleased commits
 - `LEDGER` this session's ledger.md as a full absolute path (clickable); each session has its own, so replies no longer end with a `Ledger:` line
 
-The repo group (black on white):
+The repo group (amber):
 
 - `CLONE` the clone you work in: repo, branch, claimed task
 - `HUB` the hub overview (when configured)
@@ -179,4 +180,4 @@ A row too long for the terminal wraps onto an indented line; nothing is cut. A s
 
 ## config
 
-`/hud config` prints the effective configuration (read-only): the files read, each setting with its value, default and source, what is switched on or off, watched repos, refresh intervals and the cache and state folders. `/hud config edit` (or `/hud config <workflow url>`) opens the dialog that writes the `ci`, `fillColor`, `version` and `queue` keys. Settings live in `~/.claude/ccxp-hud.json` (honours `CLAUDE_CONFIG_DIR`) with an optional `<project>/.claude/ccxp-hud.json` on top; a missing or malformed file means defaults.
+`/hud config` prints the effective configuration (read-only): the files read, each setting with its value, default and source, what is switched on or off, watched repos, refresh intervals and the cache and state folders. `/hud config edit` (or `/hud config <workflow url>`) opens the dialog that writes the `ci`, `version` and `queue` keys. Settings live in `~/.claude/ccxp-hud.json` (honours `CLAUDE_CONFIG_DIR`) with an optional `<project>/.claude/ccxp-hud.json` on top; a missing or malformed file means defaults.

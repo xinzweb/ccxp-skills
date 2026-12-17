@@ -27,20 +27,20 @@ setup() {
   [ "$status" -eq 1 ]
 }
 
-@test "register wires the config subcommand and always draws the fill with cfg.fillColor" {
+@test "register wires the config subcommand and draws the gray NO_COLOR fallback with fillStyleFor(theme)" {
   grep -q "arg === 'config'" "$ROOT/hud/register.tsx"
-  grep -qF 'fillStyleFor(await themeOf($), cfg.fillColor)' "$ROOT/hud/register.tsx"
+  grep -qF 'fillStyleFor(await themeOf($))' "$ROOT/hud/register.tsx"
 }
 
-@test "fill colour defaults to gray and offers blue, green, yellow, purple" {
-  grep -q "FILL_DEFAULT = 'gray'" "$ROOT/hud/fill.ts"
-  grep -q "fillColor: FILL_DEFAULT" "$ROOT/hud/config.ts"
-  for c in gray blue green yellow purple; do grep -qE "^  $c: \{ dark: '#[0-9a-f]{6}', light: '#[0-9a-f]{6}' \}" "$ROOT/hud/fill.ts"; done
+@test "fillColor is retired: no config key, no default, no dialog question, only the gray fallback palette" {
+  run grep -rnE 'cfg\.fillColor|DEFAULTS\.fillColor|fillColor:|FILL_DEFAULT|parseFillColor' "$ROOT/hud/register.tsx" "$ROOT/hud/config.ts" "$ROOT/hud/configure.ts" "$ROOT/hud/render.tsx" "$ROOT/hud/fill.ts" "$ROOT/types/index.d.ts"
+  [ "$status" -ne 0 ]
+  grep -qF "'fillColor'" "$ROOT/hud/show.ts"
+  grep -q "FILL_BG = { dark: '#[0-9a-f]\{6\}', light: '#[0-9a-f]\{6\}' }" "$ROOT/hud/fill.ts"
 }
 
-@test "config wizard asks for the colour and persists fillColor with ci" {
-  grep -q "header: 'Fill colour'" "$ROOT/hud/configure.ts"
-  grep -qF 'withConfig(existing, { ci, fillColor, version, queue })' "$ROOT/hud/configure.ts"
+@test "retro look: amber and green phosphor colours are fixed in fill.ts" {
+  grep -qF "RETRO = { amber: '#c08030', green: '#33ff33' }" "$ROOT/hud/fill.ts"
 }
 
 @test "config wizard asks whether to show the plugin version and persists version" {
