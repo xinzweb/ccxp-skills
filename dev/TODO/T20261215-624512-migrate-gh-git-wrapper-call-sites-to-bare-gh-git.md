@@ -1,6 +1,6 @@
 ---
 status: Open
-scheduled: 2026-12-14
+scheduled: 2026-12-21
 estimation: 3
 depends_on: [ext:ccxp-gh installed and linked as gh/git in ~/workspace/.bin on the owner's machine]
 source: T20261020-231370 stage 2 close 2026-12-15; its design says a follow-up task migrates call sites to bare gh/git, then the forwarders are deleted

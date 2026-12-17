@@ -5,7 +5,7 @@ source: this conversation, 2026-10-21 (maintainer triage items k2 + k4, folded i
 related: T20261020-231370, T20261020-242723, T20261012-280694, T20261016-278922
 claimed_by:
 claimed_role:
-scheduled: 2026-12-07
+scheduled: 2026-12-21
 ---
 
 # T20261021-164802: Review and redesign the gh/git wrappers (bash review + separate-repo Go redesign for per-repo account switching)
