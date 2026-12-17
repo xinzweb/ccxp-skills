@@ -39,18 +39,19 @@ scheduled: 2026-12-14
 ## Solution
 
 - Helper `agent-pairing/scripts/pick-model.sh <kind> [--owner <model>] [--task-file <path>] [--estimation N] [--type T] [--explain]`:
-  - Prints one of `haiku|sonnet|opus` on stdout (with `--explain`: `<model> <source>: <detail>`). Exit 2 on a bad kind or bad model name, never a guess.
+  - Prints one of `haiku|sonnet|opus|fable` (the Agent tool's model enum; the table only yields the first three, an owner, decision or config choice may name `fable`) on stdout (with `--explain`: `<model> <source>: <detail>`). Exit 2 on a bad kind or bad model name, never a guess.
   - Built-in table:
     - `lookup`, `status-probe` -> `haiku`
     - `docs`, `record-answers`, `code`, `review` -> `sonnet`
     - `research`, `design`, `debug`, `rca` -> `opus`
     - `autopilot` -> `opus` when `estimation >= 5`, or `type` is `research`, `rca` or `spike`, or `type` is `bug` with `estimation >= 3`; else `sonnet` (a cycle runs a full `/drive`, never `haiku`; missing frontmatter reads as `sonnet`).
   - Overrides apply to every kind, `autopilot` included (`all` too): "never `haiku`" describes the built-in table only, an owner, decision or config choice may pin any model. A failing `ledger.sh` call or a malformed store falls through to the next source.
+  - An owner who names a full model id gets the matching alias from the dispatcher (stated in the ack); `all` is valid only as a decision or config key, not as a command-line kind; the pick runs before the ledger `start` line so that line can carry the model.
   - Dispatcher use (persona and `job-prompt.md`, second PR): pass `--owner <model>` when the user named a model; on a non-zero exit, an unclassifiable job or a helper missing from a stale plugin cache, use `sonnet` (today's default).
   - `model-picking.md` defines how a job maps to a kind (mixed job: the heaviest kind involved; unsure: `code`) and how to record a standing owner preference: only when the owner states a standing rule, as the exact `model-pick: <kind|all>=<model>` decision line.
   - Explicit `--estimation` and `--type` beat `--task-file`; a non-numeric `estimation` reads as 0; `--explain` sources are `owner`, `decision`, `config`, `table`.
   - Decisions are read through `hud/scripts/ledger.sh decision list --json`, so the store location rules (`CCXP_DECISIONS_FILE`, the ledger dir) stay in one place and tests set `CCXP_DECISIONS_FILE`.
-  - Precedence, first hit wins: `--owner` (the owner named a model in this request), then an active global decision whose whole text is `model-pick: <kind|all>=<model>` (an optional tier prefix such as `[T1]` is allowed; newest first; a kind match beats `all`; repo-scoped decisions never apply), then `modelPick` in `<profile>/ccxp-hud.json` (`{"<kind|all>": "<model>"}`; a kind key beats `all`; a value that is not `haiku`, `sonnet` or `opus` is skipped, unlike a bad `--owner`, which is exit 2), then the table.
+  - Precedence, first hit wins: `--owner` (the owner named a model in this request), then an active global decision whose whole text is `model-pick: <kind|all>=<model>` (an optional tier prefix such as `[T1]` is allowed; newest first; a kind match beats `all`; repo-scoped decisions never apply), then `modelPick` in `<profile>/ccxp-hud.json` (`{"<kind|all>": "<model>"}`; a kind key beats `all`; a value that is not a model alias, or a `modelPick` that is not an object, is skipped, unlike a bad `--owner`, which is exit 2), then the table.
 - Persona and `job-prompt.md`: replace the "default `sonnet`" sentence with "pick via `pick-model.sh <kind>` and say the model in the ack; `fork` keeps inheriting the parent model". Persona edit lands in its own PR and is left open for owner approval (constraint carried from T20261212-112084).
 - Autopilot: both Agent-call paths change, `autopilot/SKILL.md` Phase 3 and the per-slot call in `autopilot/parallel.md`:
   - The dispatcher resolves the task file as `dev/TODO/<id>-*.md` of the dispatch clone and runs `pick-model.sh autopilot --task-file <file>`; an empty id (bare auto-selected `/drive`) or no file gives `sonnet`.
