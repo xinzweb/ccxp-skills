@@ -1,10 +1,14 @@
 ---
-status: Open
+status: In Progress
 estimation: 3
 source: owner request 2026-12-17 (decision d100000184 follow-up; "110 go")
 related: T20261217-263461
 type: feature
 description: Fold /repo-conventions into /repo as `/repo conventions`, keep the old name as a deprecated alias
+claimed_by: cc1-9f320372:c5c4a248f214bbf4
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-14
 ---
 
 # T20261217-108227: Fold `/repo-conventions` into `/repo conventions`
