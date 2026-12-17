@@ -83,14 +83,20 @@ clone_lock_self() {
 
 # clone_lock_state <key> → none | mine | held | stale:dead | stale:rebooted | stale:incomplete
 clone_lock_state() {
-  local key="${1:-}" d h mt hp hs hb spid sstart sboot self
+  local key="${1:-}" d
   _cl_valid_key "$key" || { printf 'none'; return 0; }
   d="$(_cl_dir)" || { printf 'none'; return 0; }
-  [ -d "$d/$key" ] || { printf 'none'; return 0; }
-  h="$d/$key/holder"
+  _cl_state_of "$d/$key"
+}
+
+# _cl_state_of <lock dir> → the state words of clone_lock_state, for any directory
+_cl_state_of() {
+  local dir="$1" h mt hp hs hb spid sstart sboot self
+  [ -d "$dir" ] || { printf 'none'; return 0; }
+  h="$dir/holder"
   hp="$(_cl_field "$h" pid)"
   if [ ! -r "$h" ] || ! [[ "$hp" =~ ^[0-9]+$ ]]; then
-    mt="$(_cl_mtime "$d/$key")"
+    mt="$(_cl_mtime "$dir")"
     if [[ "$mt" =~ ^[0-9]+$ ]] && [ $(( $(_cl_now) - mt )) -gt 10 ]; then printf 'stale:incomplete'; else printf 'held'; fi
     return 0
   fi
@@ -126,7 +132,7 @@ _cl_write_holder() { # $1 dir  $2 pid $3 start $4 boot $5 session
 
 # clone_lock_acquire <key> → acquired | mine | took-over:dead | took-over:rebooted | held:<pid>:<session>
 clone_lock_acquire() {
-  local key="${1:-}" d self spid sstart sboot ssess st how hold seen moved tries=0
+  local key="${1:-}" d self spid sstart sboot ssess st how hold moved tries=0
   _cl_valid_key "$key" || return 1
   self="$(clone_lock_self)" || return 2
   IFS='|' read -r spid sstart sboot ssess <<<"$self"
@@ -147,16 +153,15 @@ clone_lock_acquire() {
       stale:*)
         # Atomic rename: only the winner of the mv retries mkdir.
         # The state was read before the rename, so a faster taker may have replaced the lock
-        # in between: re-read the holder we moved aside and give a live one back.
-        seen="$(cat "$d/$key/holder" 2>/dev/null)"
+        # in between: judge the directory we moved aside again and give a live one back.
         moved="$d/.stale-$key-$$-$RANDOM"
         if mv "$d/$key" "$moved" 2>/dev/null; then
-          if [ "$(cat "$moved/holder" 2>/dev/null)" != "$seen" ]; then
-            mv "$moved" "$d/$key" 2>/dev/null || true
-            continue
-          fi
-          how="took-over:${st#stale:}"; [ "$how" = "took-over:incomplete" ] && how="took-over:dead"
-          rm -rf "$moved" 2>/dev/null || true
+          case "$(_cl_state_of "$moved")" in
+            stale:*) how="took-over:${st#stale:}"; [ "$how" = "took-over:incomplete" ] && how="took-over:dead"
+                     rm -rf "$moved" 2>/dev/null || true ;;
+            *)       [ -e "$d/$key" ] || mv "$moved" "$d/$key" 2>/dev/null || true
+                     continue ;;
+          esac
         fi ;;
       none) : ;;   # vanished between mkdir and state: retry
     esac
