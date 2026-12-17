@@ -33,7 +33,7 @@ These skills are BOTH:
 - **Model-invocable** — by default (no `disable-model-invocation` line) plus a good `Use when…` description (§1).
 - **User-invocable** — an `argument-hint` so `/name <arg>` works from the slash menu.
 
-Naming: kebab-case, a single clear verb where possible, no abbreviations or invented terms (`/drive`, `/retro`, `/sweep`). Reference skills may be noun-ish (`/repo-conventions`, `/skill-conventions`).
+Naming: kebab-case, a single clear verb where possible, no abbreviations or invented terms (`/drive`, `/retro`, `/sweep`). Reference skills may be noun-ish (`/skill-conventions`).
 
 ### 3. Argument design
 
@@ -66,7 +66,7 @@ A task's hub repo (where its `dev/TODO/` file lives) and its implementation's ta
 
 - `dev/guidelines.md` — TODO lifecycle, naming, status flow
 - `lifecycle.md` — task status transitions
-- `/repo-conventions` — CLAUDE.md / guidelines.md / dev/ layout
+- `/repo conventions` — CLAUDE.md / guidelines.md / dev/ layout
 - `superpowers:writing-skills` — generic skill-authoring this skill defers to
 - [`router-recipe.md`](router-recipe.md) — folding a skill family into a `/<noun> <verb>` router
 

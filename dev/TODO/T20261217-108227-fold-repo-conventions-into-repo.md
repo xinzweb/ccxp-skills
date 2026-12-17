@@ -1,0 +1,39 @@
+---
+status: Open
+estimation: 3
+source: owner request 2026-12-17 (decision d100000184 follow-up; "110 go")
+related: T20261217-263461
+type: feature
+description: Fold /repo-conventions into /repo as `/repo conventions`, keep the old name as a deprecated alias
+---
+
+# T20261217-108227: Fold `/repo-conventions` into `/repo conventions`
+
+## Problem
+
+- **Type**: feature
+- Owner (2026-12-17): "can we refactor /repo-conventions into /repo skills?"
+- Proposal approved in conversation ("110 go"): `/repo conventions [args]` runs the existing conventions logic; `/repo-conventions` stays as a deprecated alias that prints a one-line notice and still works; the change is MINOR (a new command plus a deprecation; nothing is removed).
+- Done:
+  - `/repo conventions [check|sync|show|setup ...]` works with every current sub-mode;
+  - `/repo-conventions [args]` prints the notice and then does the same;
+  - registry row `repo-conventions-alias` (`since: next`, `remove in: next MAJOR`) and the removal task T20261217-263461 exist;
+  - every doc that names the skill says `/repo conventions`; tests cover routing and the alias; `claude plugin validate .` reports zero warnings; the lints and the ratchets pass.
+
+## Design
+
+Design approved in-conversation 2026-12-17 (owner: "110 go"); no separate design PR.
+
+- **Router shape** (`skill-conventions/router-recipe.md`): `repo/SKILL.md` gets a `conventions` row and a short workflow that reads `repo/verbs/conventions.md`; the old skill body moves there unchanged except the verb names and relative paths.
+- **Nothing else moves.** The scripts (`repo-conventions/scripts/*`) and templates (`repo-conventions/templates/*`) stay where they are: tests, CI, actions and other skills name those paths, so none breaks. The removal task decides their final home.
+- **Alias** (`repo-conventions/SKILL.md`): description `Use when the user types /repo-conventions: deprecated alias ...`; step 1 runs `repo-conventions/scripts/deprecated.sh` (the one source of the sentence), step 2 follows `repo/verbs/conventions.md` with the arguments unchanged.
+- **Notice**: `/repo-conventions moved to /repo conventions; this alias is deprecated and will be removed in the next major release.`
+- **Guard**: `lint_task_aliases.py` also blocks new uses of `/repo-conventions` (message names `/repo conventions`); the three files that must name it carry exemptions with `remove_by` the removal task.
+- **Version**: MINOR (new command, deprecation announced); no release, bump or tag here.
+
+## Test plan
+
+- `tests/repo_conventions_alias.bats`: routing (hint, description, verb file, sub-modes, every named script and template still exists) and the alias (frontmatter, order of the two steps, one-line notice, sourceable helper, registry row and removal task).
+- `repo-conventions/scripts/test_lint_task_aliases.py`: the new name is flagged as a command, never as a path.
+- Ratchets: `skill_score.py --check`, `--coverage --coverage-check`, `lint_deprecations.py --all`, `lint_task_aliases.py --all`.
+- `claude plugin validate .` with zero warnings.
