@@ -3,7 +3,7 @@
 
 import type { HudConfig, Snapshot } from '../types'
 import { USER_TEXT_COLOR, borderOf } from './config'
-import { DETAIL_COLOR, RETRO, bandTextColor, fitSegs, retroProps } from './fill'
+import { DETAIL_COLOR, LAST_ROUND_GRAY, RETRO, bandTextColor, fitSegs, retroProps } from './fill'
 import { type Seg, bandRows, detailBlocks } from './model'
 
 /** True when NO_COLOR (https://no-color.org) is set and non-empty. */
@@ -66,7 +66,7 @@ export function bandTree(
           <Box flexDirection="row">
             {fitSegs(row, room).map(seg => {
               // A failing cell (the model flags every segment of a failing CI row `alert`) is amber, bold and underlined.
-              const color = noColor ? undefined : group ? DETAIL_COLOR[group] : seg.alert ? RETRO.amber : bandTextColor(seg.color)
+              const color = noColor ? undefined : seg.gray ? LAST_ROUND_GRAY : group ? DETAIL_COLOR[group] : seg.alert ? RETRO.amber : bandTextColor(seg.color)
               return <Text {...retroProps(seg.alert ? { ...seg, dim: false } : seg, color)}>{seg.text}</Text>
             })}
           </Box>

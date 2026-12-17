@@ -1,5 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
+import { LAST_ROUND_GRAY } from './fill'
 import { USER_TEXT_COLOR } from './config'
 import { formatResetShort } from './model'
 
@@ -315,7 +316,7 @@ test('a partial session.measure updates context and keeps the other units', asyn
   await $.session.measure({ context: { window: 200000, percent: 50 }, changed: ['context'] })
   const band = await $.ui.mount(BAND(140))
   expect(await band.find({ type: 'Text', text: /ctx 50%/ })).toBeDefined()
-  expect(await band.find({ type: 'Text', text: /58%/ })).toBeDefined() // the 5-hour layout: bar and percent left
+  expect(await band.find({ type: 'Text', text: /42%/ })).toBeDefined() // the 5-hour layout: bar and percent used
   await band.unmount()
 })
 
@@ -329,8 +330,8 @@ test('rate limits (5h and 7d) reach the cache file and the band shows DAY and WE
   w.usage = { startedAt: 0, context: { window: 200000, percent: 36 }, rateLimits: [{ kind: 'five_hour', percentUsed: 80, resetsAt: reset5 }, { kind: 'seven_day', percentUsed: 34, resetsAt: reset7 }] }
   await $.session.start(START)
   const band = await $.ui.mount(BAND(200))
-  // one row for both windows: label, bar and percent left, reset time; no marker
-  for (const t of [/^DAY $/, /^WEEK $/, /20%/, /66%/, /↻(\d\d-\d\d )?\d\d:\d\d/, /^ \|\| $/]) expect(await band.find({ type: 'Text', text: t })).toBeDefined()
+  // one row for both windows: label, bar and percent used, reset time; no marker
+  for (const t of [/^DAY $/, /^WEEK $/, /80%/, /34%/, /↻(\d\d-\d\d )?\d\d:\d\d/, /^ \|\| $/]) expect(await band.find({ type: 'Text', text: t })).toBeDefined()
   expect(await band.find({ type: 'Text', text: /7d|5h|▲/ })).toBeUndefined()
   await band.unmount()
   const i = w.runs.findIndex(r => r.some(a => a.endsWith('hud-rate-cache.sh')))
@@ -348,7 +349,7 @@ test('rate limits (5h and 7d) reach the cache file and the band shows DAY and WE
  */
 const form1Width = (resetsAt: number) => {
   const at = formatResetShort(resetsAt, Date.now())!
-  return 4 + 10 + 1 + 3 + 2 + at.when.length + (at.zone ? 1 + at.zone.length : 0) // `DAY ` bar ` ` `20%` ` ↻when` ` zone`
+  return 4 + 10 + 1 + 3 + 2 + at.when.length + (at.zone ? 1 + at.zone.length : 0) // `DAY ` bar ` ` `80%` ` ↻when` ` zone`
 }
 
 const USAGE_80 = () => {
@@ -367,7 +368,8 @@ test('usage strip: the history the cache script prints draws the strip; the hist
   world($, on, w)
   await $.session.start(START)
   const band = await $.ui.mount(BAND(200))
-  expect(await band.find({ type: 'Text', text: '▂▃▅▇·' })).toBeDefined() // the current cell (hour 3) is the live 80%
+  expect(await band.find({ type: 'Text', text: '▂▃▅▇' })).toBeDefined() // the current cell (hour 3) is the live 80%
+  expect(await band.find({ type: 'Text', text: '·' })).toBeDefined() // no last round in the log: the future is a gap
   await band.unmount()
   const h = w.runs.find(r => r.includes('history'))!
   expect(h.slice(-2)).toEqual(['history', String(reset5)])
@@ -383,13 +385,13 @@ test('weekly strip: the history-week output draws the WEEK strip in the band and
   world($, on, w)
   await $.session.start(START)
   const band = await $.ui.mount(BAND(200))
-  expect(await band.find({ type: 'Text', text: '▁▂▄▇···' })).toBeDefined()
+  expect(await band.find({ type: 'Text', text: '▁▂▄▇' })).toBeDefined()
   await band.unmount()
   const h = w.runs.find(r => r.includes('history-week'))!
   expect(h.slice(-2)).toEqual(['history-week', String(reset7)])
   await $.command.run({ command: 'hud', args: 'details' })
   const details = await $.ui.mount(BAND(200))
-  expect(await details.find({ type: 'Text', text: '▁▂▄▇···' })).toBeDefined()
+  expect(await details.find({ type: 'Text', text: '▁▂▄▇' })).toBeDefined()
   expect(await details.find({ type: 'Text', text: /history/ })).toBeUndefined()
   await details.unmount()
 })
@@ -403,7 +405,8 @@ test('usage strip: garbage from the history script means gaps, never an error', 
   world($, on, w)
   await $.session.start(START)
   const band = await $.ui.mount(BAND(200))
-  expect(await band.find({ type: 'Text', text: /^·{3}▇·$/ })).toBeDefined()
+  expect(await band.find({ type: 'Text', text: /^·{3}$/ })).toBeDefined()
+  expect(await band.find({ type: 'Text', text: /^▇$/ })).toBeDefined()
   await band.unmount()
 })
 
@@ -416,17 +419,17 @@ test('usage cell: wide band shows strip, bar and percent; narrower widths walk t
   world($, on, w)
   await $.session.start(START)
   const wide = await $.ui.mount(BAND(200))
-  expect(await wide.find({ type: 'Text', text: /^[▁▂▃▄▅▆▇█·]{5}$/ })).toBeDefined()
+  expect(await wide.find({ type: 'Text', text: /^▇$/ })).toBeDefined() // the strip's current cell
   expect(await wide.find({ type: 'Text', text: /\$/ })).toBeDefined()
-  expect((await wide.find({ type: 'Text', text: /^20%$/ })).props.color).toBe(AMBER)
+  expect((await wide.find({ type: 'Text', text: /^80%$/ })).props.color).toBe(AMBER)
   await wide.unmount()
   const mid = await $.ui.mount(BAND(form1Width(reset5) + 2)) // no room for the strip (the band keeps 2 columns): bar, percent, reset
-  expect(await mid.find({ type: 'Text', text: /^[▁▂▃▄▅▆▇█·]{5}$/ })).toBeUndefined()
+  expect(await mid.find({ type: 'Text', text: /^▇$/ })).toBeUndefined()
   expect(await mid.find({ type: 'Text', text: /\$/ })).toBeDefined()
   await mid.unmount()
   const narrow = await $.ui.mount(BAND(22)) // the narrowest band (20 columns): no bar, the percent stays
   expect(await narrow.find({ type: 'Text', text: /\$/ })).toBeUndefined()
-  expect((await narrow.find({ type: 'Text', text: /^20%$/ })).props.color).toBe(AMBER) // under 40 columns it is the same retro look: an error tone is amber
+  expect((await narrow.find({ type: 'Text', text: /^80%$/ })).props.color).toBe(AMBER) // under 40 columns it is the same retro look: an error tone is amber
   await narrow.unmount()
 })
 
@@ -458,7 +461,7 @@ test('usage cell: with the rate field off nothing is drawn', async ($: any, on: 
   world($, on, w)
   await $.session.start(START)
   const none = await $.ui.mount(BAND(200))
-  expect(await none.find({ type: 'Text', text: /\$|20%/ })).toBeUndefined()
+  expect(await none.find({ type: 'Text', text: /\$|80%/ })).toBeUndefined()
   await none.unmount()
 })
 
@@ -478,6 +481,26 @@ for (const noColor of [true, false]) {
     if (noColor) expect(bar.props.color).toBeUndefined()
     else expect([AMBER, GREEN]).toContain(bar.props.color)
     expect(bar.props.bold).toBe(true)
+    await band.unmount()
+  })
+}
+
+for (const noColor of [true, false]) {
+  test(`rollover ${noColor ? 'with NO_COLOR: the last-round cells lose the gray and stay normal weight' : 'keeps DAY: the helper rounds draw gray last-round cells, 0% used, reset --:--'}`, async ($: any, on: any) => {
+    const w = fresh()
+    w.cfg = '{"fields": ["rate"]}'
+    const r = Math.floor(Date.now() / 1000) - 60
+    const s = [13, 26, 38, 51, 63].map((u, i) => ({ t: r - 18000 + 3600 * i, u }))
+    w.helper = { exitCode: 0, stdout: JSON.stringify({ ...JSON.parse(HELPER_AP), rate_rounds: { five_hour: [{ r, s }], seven_day: [] } }) }
+    w.noColor = noColor
+    world($, on, w)
+    await $.session.start(START)
+    const band = await $.ui.mount(BAND(200))
+    const cells = await band.find({ type: 'Text', text: '▂▃▄▅▆' })
+    expect(cells.props.color).toBe(noColor ? undefined : LAST_ROUND_GRAY)
+    expect(cells.props.bold).toBe(false)
+    expect(await band.find({ type: 'Text', text: /^0%$/ })).toBeDefined()
+    expect(await band.find({ type: 'Text', text: ' ↻--:--' })).toBeDefined()
     await band.unmount()
   })
 }

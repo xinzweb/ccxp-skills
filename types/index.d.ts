@@ -324,6 +324,11 @@ export type HelperData = {
   ledger: Ledger | null
   /** This session's label and the other live sessions; absent with one live session or no registry. */
   session?: SessionInfo | null
+  /**
+   * The newest windows of the two usage history logs, newest first (`hud-rate-cache.sh rounds`): the "last round" behind a strip,
+   * and the window to keep showing while the engine reports none. Absent without any log.
+   */
+  rate_rounds?: { five_hour: ReadonlyArray<RateRound>; seven_day: ReadonlyArray<RateRound> }
   /** The anchor chip text from the registry record: `anchor`, `anchor · repo` after a /repo switch, `unanchored`; absent without a record. */
   anchor_chip?: string
   /** dev/TODO/queue.md breakdown; null when the repo has no queue. */
@@ -351,6 +356,9 @@ export type HelperData = {
 }
 
 export type Jobs = { running: number; waiting: number; failed: number }
+
+/** One usage window of the history log: its reset time (epoch seconds) and its samples (`t` = slot start epoch s, `u` = percent used). */
+export type RateRound = { r: number; s: ReadonlyArray<{ t: number; u: number }> }
 
 export type Snapshot = {
   helper: HelperData | null

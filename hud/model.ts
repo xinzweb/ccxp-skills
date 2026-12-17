@@ -1,7 +1,7 @@
 // ccxp-hud model: pure snapshot + band layout. No `$`, so it is unit-testable.
 
 import { cells as cellWidths, displayWidth } from './fill'
-import type { DetailGroup, ApConfig, ApStats, Behind, Bus, Autopilot, Ci, CiState, Field, HelperData, Hub, HudConfig, JobStats, Jobs, Issues, Kpi, Ledger, Nightly, PluginVersion, Queue, Rca, RcaState, SessionInfo, Snapshot, Trend, TrendRow } from '../types'
+import type { DetailGroup, ApConfig, ApStats, RateRound, Behind, Bus, Autopilot, Ci, CiState, Field, HelperData, Hub, HudConfig, JobStats, Jobs, Issues, Kpi, Ledger, Nightly, PluginVersion, Queue, Rca, RcaState, SessionInfo, Snapshot, Trend, TrendRow } from '../types'
 
 export type { Autopilot, Ci, HelperData, Jobs, Snapshot }
 
@@ -265,6 +265,12 @@ export function parseHelper(stdout: string): HelperData | null {
     if (ok(o.ttr_h)) k.ttrH = o.ttr_h
     if (k.ciGreen !== undefined || k.backlog !== undefined || k.ttfrH !== undefined || k.ttrH !== undefined) kpi = k
   }
+  // Untrusted: finite numbers only, at most 3 windows of at most 500 samples per log.
+  const finite = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x)
+  const roundsOf = (v: unknown): RateRound[] => (Array.isArray(v) ? v : []).slice(0, 3).flatMap((x: any) =>
+    finite(x?.r) && Array.isArray(x.s) ? [{ r: x.r, s: x.s.slice(-500).flatMap((y: any) => (finite(y?.t) && finite(y?.u) ? [{ t: y.t, u: y.u }] : [])) }] : [])
+  const rr = r.rate_rounds as { five_hour?: unknown; seven_day?: unknown } | null | undefined
+  const rateRounds = { five_hour: roundsOf(rr?.five_hour), seven_day: roundsOf(rr?.seven_day) }
   const rc = r.rca
   let rca: Rca | null = null
   if (typeof rc === 'object' && rc !== null && !Array.isArray(rc)) {
@@ -439,6 +445,7 @@ export function parseHelper(stdout: string): HelperData | null {
     bus,
     plugin,
     last_input_at: num(r.last_input_at),
+    ...(rateRounds.five_hour.length || rateRounds.seven_day.length ? { rate_rounds: rateRounds } : {}),
   }
 }
 
@@ -548,26 +555,41 @@ export function formatResetShort(resetsAt: number, nowMs: number, tz?: string, w
   return p === null ? null : { when: `${p.date ? `${p.date.slice(5)} ` : ''}${p.hm}`, zone: p.zone }
 }
 
-/** One subscription window as the HUD knows it: percent used and the reset epoch (seconds), either may be unknown. */
-export type RateWindow = { label: string; used: number; resetsAt: number | null; sec: number }
+/**
+ * One subscription window as the HUD knows it: percent used and the reset epoch (seconds), either may be unknown; `samples` are
+ * its log samples and `prev` the window before it (the "last round"). `rolled`: the window expired and the new one is not known
+ * yet (0% used, no reset time, only the last round to draw).
+ */
+export type RateWindow = { label: string; used: number; resetsAt: number | null; sec: number; rolled?: true; samples?: ReadonlyArray<RateSample>; prev?: RateRound }
 
 /**
- * The windows worth showing: a window with no percent is absent, and so is one whose reset time has passed
- * (the engine drops it then; a stale value would only mislead). 5-hour first, then 7-day.
+ * The windows worth showing, 5-hour first. A live reading of the engine wins. Without one (the window expired, or the engine does
+ * not report it yet) the window stays visible (T20261217-360919): the log's newest window while its reset is still ahead, else a
+ * rolled window at 0% used whose last round is the expired one. Nothing known at all (API-key login) means no window.
  */
-export function rateWindows(snap: Pick<Snapshot, 'rateUsed' | 'rateResetsAt' | 'rate7Used' | 'rate7ResetsAt'>, nowMs: number): RateWindow[] {
+export function rateWindows(snap: Pick<Snapshot, 'rateUsed' | 'rateResetsAt' | 'rate7Used' | 'rate7ResetsAt' | 'rateHistory' | 'rate7History' | 'helper'>, nowMs: number): RateWindow[] {
   const out: RateWindow[] = []
-  const add = (label: string, used: number | null, resetsAt: number | null, sec: number) => {
-    if (used === null || !Number.isFinite(used)) return
-    if (resetsAt !== null && resetsAt - nowMs / 1000 <= 0) return
-    out.push({ label, used, resetsAt, sec })
+  const now = nowMs / 1000
+  const add = (label: string, used: number | null, resetsAt: number | null, sec: number, samples: ReadonlyArray<RateSample> | undefined, rounds: ReadonlyArray<RateRound>) => {
+    const known = used !== null && Number.isFinite(used)
+    const expired = resetsAt !== null && resetsAt - now <= 0
+    if (known && !expired) {
+      out.push({ label, used: used!, resetsAt, sec, samples, prev: resetsAt === null ? undefined : rounds.find(x => x.r < resetsAt - ROUND_SKEW_SEC) })
+      return
+    }
+    // the expired reading itself is the last round when the log has nothing as new
+    const newest = known && (rounds[0] === undefined || rounds[0].r < resetsAt! - ROUND_SKEW_SEC) ? { r: resetsAt!, s: samples ?? [] } : rounds[0]
+    if (newest === undefined) return
+    if (newest.r - now > 0) out.push({ label, used: Math.max(0, ...newest.s.map(x => x.u)), resetsAt: newest.r, sec, samples: newest.s, prev: rounds[1] })
+    else out.push({ label, used: 0, resetsAt: null, sec, rolled: true, prev: newest })
   }
-  add('5h', snap.rateUsed, snap.rateResetsAt, RATE_WINDOW_SEC)
-  add('7d', snap.rate7Used, snap.rate7ResetsAt, RATE_WINDOW_7D_SEC)
+  add('5h', snap.rateUsed, snap.rateResetsAt, RATE_WINDOW_SEC, snap.rateHistory, snap.helper?.rate_rounds?.five_hour ?? [])
+  add('7d', snap.rate7Used, snap.rate7ResetsAt, RATE_WINDOW_7D_SEC, snap.rate7History, snap.helper?.rate_rounds?.seven_day ?? [])
   return out
 }
 
-const leftOf = (w: RateWindow): number => Math.max(0, 100 - Math.round(w.used))
+/** The percent used as drawn: a whole number, 0-100. */
+const usedOf = (w: RateWindow): number => Math.max(0, Math.min(100, Math.round(w.used)))
 
 /**
  * Projected use at the reset, as a share of the limit, above which the usage tone turns amber (T20261214-795038).
@@ -596,6 +618,9 @@ export function usageTone(used: number, resetsAt: number | null, nowMs: number, 
 /** One usage sample of a live window: the slot start (epoch seconds) and the percent used then. */
 export type RateSample = { t: number; u: number }
 
+/** Two reset times this close (seconds) are one window: the same tolerance as `hud-rate-cache.sh history`. */
+const ROUND_SKEW_SEC = 60
+
 /** Length of one 5-hour log slot, seconds (the log is finer than the strip: several slots fall in one cell). */
 export const RATE_SLOT_SEC = 900
 /** Length of one 5-hour strip cell, seconds: 5 cells of 1 hour. */
@@ -607,42 +632,83 @@ export const RATE_WEEK_SLOT_SEC = 3600
 const STRIP_GLYPHS = '▁▂▃▄▅▆▇█'
 const stripGlyph = (u: number): string => STRIP_GLYPHS[Math.max(0, Math.min(7, Math.floor(u / 12.5)))]!
 
+/** One cell of a strip: reached by this round (`now`), still to come and drawn from the last round (`last`), or without a sample (`gap`). */
+export type StripCell = { glyph: string; kind: 'now' | 'last' | 'gap' }
+
+/**
+ * The %used level of each cell of a window that started at `start`: the last sample inside the cell, null without one. Log slots
+ * are not on the window's grid, so a sample belongs to the cell containing its slot start; only cells below `until` are filled.
+ */
+function cellLevels(samples: ReadonlyArray<RateSample>, start: number, cellSec: number, slotSec: number, count: number, until: number): Array<number | null> {
+  const cells: Array<number | null> = new Array(count).fill(null)
+  const sorted = samples.filter(s => Number.isFinite(s.t) && Number.isFinite(s.u)).sort((a, b) => a.t - b.t)
+  for (const { t, u } of sorted) {
+    // a sample whose slot straddles the window start belongs to cell 0; one that ended before it is an older window
+    const i = t < start ? (t + slotSec > start ? 0 : -1) : Math.floor((t - start) / cellSec)
+    if (i >= 0 && i < until) cells[i] = u
+  }
+  return cells
+}
+
 /**
  * The strip of a window's %used LEVEL, left edge = last refill (`resetsAt` minus the window), right edge = next refill: 5 cells of
  * 1 hour for the 5-hour window, 7 cells of 1 day for the 7-day one. Glyph `▁▂▃▄▅▆▇█` = `min(7, floor(used / 12.5))` on a
- * fixed 0-100 scale; `·` for a future cell or one with no sample (a gap, never zero). The current cell is drawn from the live
- * reading `used`. Log slots are not on the window's grid, so a sample belongs to the cell containing its slot start (the last one in a cell wins).
+ * fixed 0-100 scale. Cells this round has reached come from its own samples (the current one from the live reading `used`);
+ * cells still to come show the same cell of the last round `prev` (T20261217-360919). `·` = no sample (a gap, never zero).
+ * `resetsAt` null is a rolled window: nothing reached yet, every cell is the last round.
  */
-export function usageStrip(samples: ReadonlyArray<RateSample> | undefined, used: number, resetsAt: number, nowMs: number, windowSec: number = RATE_WINDOW_SEC): string {
+export function usageStripCells(samples: ReadonlyArray<RateSample> | undefined, used: number, resetsAt: number | null, nowMs: number, windowSec: number = RATE_WINDOW_SEC, prev?: RateRound): StripCell[] {
   const week = windowSec === RATE_WINDOW_7D_SEC
   const cellSec = week ? RATE_WEEK_CELL_SEC : RATE_CELL_SEC
   const slotSec = week ? RATE_WEEK_SLOT_SEC : RATE_SLOT_SEC
   const count = Math.round(windowSec / cellSec)
-  const start = resetsAt - windowSec
-  const cur = Math.max(0, Math.min(count - 1, Math.floor((nowMs / 1000 - start) / cellSec)))
-  const cells: Array<number | null> = new Array(count).fill(null)
-  const sorted = (samples ?? []).filter(s => Number.isFinite(s.t) && Number.isFinite(s.u)).sort((a, b) => a.t - b.t)
-  for (const { t, u } of sorted) {
-    // a sample whose slot straddles the window start belongs to cell 0; one that ended before it is an older window
-    const i = t < start ? (t + slotSec > start ? 0 : -1) : Math.floor((t - start) / cellSec)
-    if (i < 0 || i >= cur) continue // the current cell is drawn from the live reading, later cells are the future
-    cells[i] = u
-  }
-  cells[cur] = used
-  return cells.map((c, i) => (i > cur || c === null ? '·' : stripGlyph(c))).join('')
+  const start = resetsAt === null ? 0 : resetsAt - windowSec
+  const cur = resetsAt === null ? -1 : Math.max(0, Math.min(count - 1, Math.floor((nowMs / 1000 - start) / cellSec)))
+  // the current cell is drawn from the live reading, later cells are the future
+  const mine = cellLevels(resetsAt === null ? [] : samples ?? [], start, cellSec, slotSec, count, cur)
+  if (cur >= 0) mine[cur] = used
+  const isEarlier = prev !== undefined && (resetsAt === null || prev.r < resetsAt - ROUND_SKEW_SEC)
+  const last = isEarlier ? cellLevels(prev!.s, prev!.r - windowSec, cellSec, slotSec, count, count) : []
+  return Array.from({ length: count }, (_, i): StripCell => {
+    const level = i <= cur ? mine[i] : last[i]
+    return level === null || level === undefined ? { glyph: '·', kind: 'gap' } : { glyph: stripGlyph(level), kind: i <= cur ? 'now' : 'last' }
+  })
+}
+
+/** The strip as plain text (see `usageStripCells`). */
+export function usageStrip(samples: ReadonlyArray<RateSample> | undefined, used: number, resetsAt: number | null, nowMs: number, windowSec: number = RATE_WINDOW_SEC, prev?: RateRound): string {
+  return usageStripCells(samples, used, resetsAt, nowMs, windowSec, prev).map(c => c.glyph).join('')
+}
+
+/** This round is drawn bright (bold), the last round dim gray, a gap dim. */
+const STRIP_STYLE: Record<StripCell['kind'], Omit<Seg, 'text'>> = { now: {}, last: { dim: true, gray: true }, gap: { dim: true } }
+
+/** A window's strip as segments, neighbouring cells of one kind in one segment. */
+function stripSegs(w: RateWindow, nowMs: number): Seg[] {
+  const cells = usageStripCells(w.samples, w.used, w.resetsAt, nowMs, w.sec, w.prev)
+  return cells.reduce<Seg[]>((out, c, i) => {
+    if (i > 0 && cells[i - 1]!.kind === c.kind) out[out.length - 1]!.text += c.glyph
+    else out.push({ text: c.glyph, ...STRIP_STYLE[c.kind] })
+    return out
+  }, [])
 }
 
 /**
- * The 10-cell %left bar: `round(left / 10)` cells filled, with the pace tick `$` over cell `k = clamp(round(timeLeftPct / 10), 1, 10)`
- * where `timeLeftPct` is the share of the window's TIME still left.
+ * The 10-cell %used bar: `round(used / 10)` cells filled from the left, with the pace tick `$` over cell
+ * `k = clamp(round(timeElapsedPct / 10), 1, 10)` where `timeElapsedPct` is the share of the window's TIME already passed.
+ * Fill running past the tick = faster than even.
  */
-export function usageBar(left: number, timeLeftPct: number): string {
-  const filled = Math.max(0, Math.min(10, Math.round(left / 10)))
-  const k = Math.max(1, Math.min(10, Math.round(timeLeftPct / 10)))
+export function usageBar(used: number, timeElapsedPct: number): string {
+  const filled = Math.max(0, Math.min(10, Math.round(used / 10)))
+  const k = Math.max(1, Math.min(10, Math.round(timeElapsedPct / 10)))
   let out = ''
   for (let i = 1; i <= 10; i++) out += i === k ? '$' : i <= filled ? '█' : '░'
   return out
 }
+
+/** The share of the window's time already passed, 0-100; a rolled window has not started. */
+const elapsedPct = (w: RateWindow, nowMs: number): number =>
+  w.resetsAt === null ? 0 : Math.max(0, Math.min(100, 100 - ((w.resetsAt - nowMs / 1000) / w.sec) * 100))
 
 const toneOf = (w: RateWindow, nowMs: number): Tone => usageTone(w.used, w.resetsAt, nowMs, w.sec)
 
@@ -658,33 +724,33 @@ type UsageForm = 0 | 1 | 2 | 3
 
 /**
  * One window's line. Every part has a fixed width before `reset` (label, strip column, `│`, 10-cell bar, percent right-aligned in
- * 4 columns), so the two lines align at every form. Only the strip is dim, the fill and percent carry the tone, the label and the
- * reset time are the default colour. A
- * window with no reset time has nothing to place a strip or tick on: `58% left`.
+ * 4 columns), so the two lines align at every form. The strip is bright for this round and dim gray for the last one, the fill
+ * and percent carry the tone, the label and the reset time are the default colour. A
+ * window the engine gives no reset time for has nothing to place a strip or tick on: `42% used`.
  */
-function usageLine(w: RateWindow, snap: Snapshot, nowMs: number, form: UsageForm): Seg[] {
+function usageLine(w: RateWindow, nowMs: number, form: UsageForm): Seg[] {
   const tone = toneOf(w, nowMs)
-  const left = leftOf(w)
+  const used = usedOf(w)
   const label: Seg = { text: USAGE_LABEL[w.label]! }
-  if (w.resetsAt === null) return [label, { text: `${left}% left`, color: tone }]
+  if (w.resetsAt === null && !w.rolled) return [label, { text: `${used}% used`, color: tone }]
   const week = w.sec === RATE_WINDOW_7D_SEC
-  const clock = formatResetClock(w.resetsAt, nowMs, undefined, week)
-  const reset: Seg[] = clock !== null ? [{ text: `reset ${clock}` }] : []
-  const pct: Seg = { text: `${left}%`.padStart(4), color: tone }
+  const clock = w.resetsAt === null ? null : formatResetClock(w.resetsAt, nowMs, undefined, week)
+  const reset: Seg[] = w.rolled ? [{ text: 'reset not known yet', dim: true }] : clock !== null ? [{ text: `reset ${clock}` }] : []
+  const pct: Seg = { text: `${used}%`.padStart(4), color: tone }
   if (form === 3) return [label, pct]
   if (form === 2) return [label, { text: '█', color: tone }, { text: ' ' }, pct, ...(reset.length ? [{ text: ' · ', dim: true }, ...reset] : [])]
-  const timeLeftPct = Math.max(0, Math.min(100, ((w.resetsAt - nowMs / 1000) / w.sec) * 100))
-  const bar: Seg = { text: usageBar(left, timeLeftPct), color: tone }
+  const bar: Seg = { text: usageBar(used, elapsedPct(w, nowMs)), color: tone }
   const tail: Seg[] = [bar, { text: ' ' }, pct, ...(reset.length ? [SEP_BOX, ...reset] : [])]
   if (form === 1) return [label, ...tail]
-  const strip = usageStrip(week ? snap.rate7History : snap.rateHistory, w.used, w.resetsAt, nowMs, w.sec)
-  return [label, { text: strip, dim: true }, ...(strip.length < STRIP_COLUMNS ? [{ text: ' '.repeat(STRIP_COLUMNS - strip.length) }] : []), SEP_BOX, ...tail]
+  const strip = stripSegs(w, nowMs)
+  const pad = STRIP_COLUMNS - strip.reduce((n, seg) => n + seg.text.length, 0)
+  return [label, ...strip, ...(pad > 0 ? [{ text: ' '.repeat(pad) }] : []), SEP_BOX, ...tail]
 }
 
 /** `runs out in 28m` of a window: shown exactly when the tone is red and something is left (red there means `rateRunoutSec` is non-null). */
 function runoutSegs(w: RateWindow, nowMs: number): Seg[] {
   const tone = toneOf(w, nowMs)
-  if (tone !== 'error' || leftOf(w) <= 0) return []
+  if (tone !== 'error' || usedOf(w) >= 100) return []
   const s = rateRunoutSec(w.used, w.resetsAt, nowMs, w.sec)
   return s === null ? [] : [{ text: ` · runs out in ${formatRunout(s / 3600)}`, color: tone }]
 }
@@ -698,7 +764,7 @@ function runoutSegs(w: RateWindow, nowMs: number): Seg[] {
  */
 export function usageLines(snap: Snapshot, width: number, nowMs: number, details = false): Seg[][] {
   const ws = rateWindows(snap, nowMs)
-  const at = (form: UsageForm) => ws.map(w => usageLine(w, snap, nowMs, form))
+  const at = (form: UsageForm) => ws.map(w => usageLine(w, nowMs, form))
   let lines = at(0)
   for (const form of (details ? [1, 2] : [1, 2, 3]) as UsageForm[]) {
     if (lines.every(l => widthOf(l) <= width)) break
@@ -715,26 +781,24 @@ const SEP_WINDOWS: Seg = { text: ' || ', dim: true }
 /**
  * One window of the merged row, without its zone: the zone is named once at the end of the row (`usageRow`), so it comes back apart.
  * Same forms as `usageLine`, but nothing is padded or aligned (the windows share a row): 0 `strip bar pct% ↻when`, 1 `bar pct% ↻when`,
- * 2 `fill pct% ↻when`, 3 `pct%`. A window with no reset time is `58% left` in every form.
+ * 2 `fill pct% ↻when`, 3 `pct%`. A window with no reset time is `42% used` in every form; a rolled one says `↻--:--`.
  */
-function usagePiece(w: RateWindow, snap: Snapshot, nowMs: number, form: UsageForm): { segs: Seg[]; zone: string } {
+function usagePiece(w: RateWindow, nowMs: number, form: UsageForm): { segs: Seg[]; zone: string } {
   const tone = toneOf(w, nowMs)
-  const left = leftOf(w)
+  const used = usedOf(w)
   const label: Seg = { text: ROW_LABEL[w.label]! }
-  if (w.resetsAt === null) return { segs: [label, { text: `${left}% left`, color: tone }], zone: '' }
+  if (w.resetsAt === null && !w.rolled) return { segs: [label, { text: `${used}% used`, color: tone }], zone: '' }
   const week = w.sec === RATE_WINDOW_7D_SEC
-  const reset = formatResetShort(w.resetsAt, nowMs, undefined, week)
-  const pct: Seg = { text: `${left}%`, color: tone }
+  const reset = w.resetsAt === null ? null : formatResetShort(w.resetsAt, nowMs, undefined, week)
+  const pct: Seg = { text: `${used}%`, color: tone }
   if (form === 3) return { segs: [label, pct], zone: '' }
-  const at: Seg[] = reset !== null ? [{ text: ` ${RESET_GLYPH}${reset.when}` }] : []
+  const at: Seg[] = w.rolled ? [{ text: ` ${RESET_GLYPH}--:--`, dim: true }] : reset !== null ? [{ text: ` ${RESET_GLYPH}${reset.when}` }] : []
   const zone = reset?.zone ?? ''
   if (form === 2) return { segs: [label, { text: '█', color: tone }, { text: ' ' }, pct, ...at], zone }
-  const timeLeftPct = Math.max(0, Math.min(100, ((w.resetsAt - nowMs / 1000) / w.sec) * 100))
-  const bar: Seg = { text: usageBar(left, timeLeftPct), color: tone }
+  const bar: Seg = { text: usageBar(used, elapsedPct(w, nowMs)), color: tone }
   const tail: Seg[] = [bar, { text: ' ' }, pct, ...at]
   if (form === 1) return { segs: [label, ...tail], zone }
-  const strip = usageStrip(week ? snap.rate7History : snap.rateHistory, w.used, w.resetsAt, nowMs, w.sec)
-  return { segs: [label, { text: strip, dim: true }, { text: ' ' }, ...tail], zone }
+  return { segs: [label, ...stripSegs(w, nowMs), { text: ' ' }, ...tail], zone }
 }
 
 /**
@@ -747,7 +811,7 @@ export function usageRow(snap: Snapshot, width: number, nowMs: number): Seg[] {
   const ws = rateWindows(snap, nowMs)
   if (ws.length === 0) return []
   const build = (form: UsageForm): Seg[] => {
-    const pieces = ws.map(w => usagePiece(w, snap, nowMs, form))
+    const pieces = ws.map(w => usagePiece(w, nowMs, form))
     const last = pieces.findLastIndex(p => p.zone !== '') // the zone follows the last clock of the row
     return pieces.flatMap((p, i) => [...(i > 0 ? [SEP_WINDOWS] : []), ...p.segs, ...(i === last ? [{ text: ` ${p.zone}` }] : [])])
   }
@@ -771,7 +835,7 @@ export function meter(left: number, width = 10): string {
 }
 
 /** `alert`: part of a RED CI row (the retro look draws it bold and underlined). */
-export type Seg = { text: string; color?: string; dim?: boolean; bold?: boolean; alert?: boolean }
+export type Seg = { text: string; color?: string; dim?: boolean; bold?: boolean; alert?: boolean; gray?: boolean }
 
 /** Timestamp format of the last-input field, in one place: local HH:MM, plus "Mon D" when not today. */
 export function formatStamp(epochSec: number, nowMs: number = Date.now()): string {

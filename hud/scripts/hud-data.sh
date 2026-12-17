@@ -32,6 +32,7 @@
 #    "ci": null | {"state","at"[,"eta"][,"repo"]},   # last run of the CONFIGURED workflow (hud-ci.sh); eta only while running; repo = the name of the repository it reports (`ci.repo`, else the session's clone)
 #    "nightly": null | {"red","green"?,"strip"},   # SynxDB nightly: red and green days in the last 30 UTC days + last-7-days strip (+ - .), cached 30 min (hud-nightly.sh)
 #    "kpi": null | {"at","ci_green"?,"backlog"?,"ttfr_h"?,"ttr_h"?},   # ops KPIs from the repo's ccxp-kpi file in the profile dir (hud-kpi.sh): null when the file is missing, unreadable or older than 2 days
+#    "rate_rounds"?: {"five_hour":[{"r":<reset>,"s":[{"t","u"}]}],"seven_day":[..]},   # the newest 3 usage windows of each history log (hud-rate-cache.sh rounds), for the HUD's last-round strip; absent without any log; local files only
 #    "rca": null | {"done","total","unhandled","items":[{"ts","run","workflow","state","age"}]},   # RCA progress of the Slack failure alerts of the last 7 days, from the local alert-state file (alerts-due.sh list; hud-rca.sh): total/done counts, unhandled = reported|unhandled older than stdin `rca_grace_minutes` (default 30), items newest first (max 20; age in minutes); null when there is no alert line; local file only, no Slack or network
 #    "hub": null | {"hub","open","pins","top"},   # hub cell (hud-hub.sh): open tasks across the members of the hub repo (git config ccxp.hubRepo / CCXP_HUB_REPO, or this repo when its origin default branch carries dev/HUB.md), the pins that name an open task, and the first one as top = null | {"repo","id","title"}; answered from a cache (default 5 min), detached refresh, no network or todo-hub run on a render; null when no hub is configured or nothing is cached yet
 #    "issues": null | {"open","undelivered","hwm"?: {"d180","d30","d7"}},   # opt-in customer-issue stats (stdin `issues` {repo,gh_config_dir?}); cached 15 min, detached refresh (hud-issues.sh)
@@ -75,6 +76,8 @@ _HD_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$_HD_DIR/hud-rca.sh"
 # shellcheck source=hud-hub.sh
 . "$_HD_DIR/hud-hub.sh"
+# shellcheck source=hud-rate-cache.sh
+. "$_HD_DIR/hud-rate-cache.sh"
 
 hud-data() {
   local input cwd session_id ci_cfg ci_ttl show_version queue_source
@@ -220,6 +223,14 @@ hud-data() {
   plugin=$(hud-version-json "$(cd "$_HD_DIR/../.." && pwd)" "$show_version" 2>/dev/null) || plugin="null"
   [ -n "$plugin" ] || plugin="null"
 
+  # The newest usage windows of the history logs: the "last round" behind the DAY and WEEK strips, and the row kept at a rollover.
+  local rounds_day rounds_week rate_rounds="null"
+  rounds_day=$(hud-rate-rounds-read rate-history 2>/dev/null) || rounds_day=""
+  rounds_week=$(hud-rate-rounds-read rate-history-week 2>/dev/null) || rounds_week=""
+  if [ -n "$rounds_day$rounds_week" ]; then
+    rate_rounds=$(jq -nc --argjson d "${rounds_day:-[]}" --argjson w "${rounds_week:-[]}" '{five_hour: $d, seven_day: $w}' 2>/dev/null) || rate_rounds="null"
+  fi
+
   local last_input_at
   last_input_at=$(sl-last-input-epoch "$LAST_INPUT_STATE_DIR" "$session_id")
   [[ "$last_input_at" =~ ^[0-9]+$ ]] || last_input_at=0
@@ -227,7 +238,7 @@ hud-data() {
   jq -n -c \
     --arg task_id "$task_id" --arg task_title "$task_title" \
     --arg branch "$branch" --arg worktree "$worktree" --arg cwd "$cwd" --arg slug "$slug" --arg top "$top" \
-    --arg head "$head" --arg dirty "$dirty" --arg gh_account "$gh_account" --arg rec "$rec" --argjson apstats "$ap_stats" --argjson apconfig "$ap_config" --argjson ledger "$ledger" --argjson session "$session" --argjson queue "$queue" --argjson chain "$chain" --argjson ci "$ci" --argjson kpi "$kpi" --argjson bus "$bus" --argjson nightly "$nightly" --argjson rca "$rca" --argjson hub "$hub" --argjson issues "$issues" --argjson trend "$trend" --argjson plugin "$plugin" --argjson behind "$behind" --arg repo "$repo_name" --arg active_repo "$active_name" --arg anchor_chip "$anchor_chip" --argjson last_input_at "$last_input_at" '
+    --arg head "$head" --arg dirty "$dirty" --arg gh_account "$gh_account" --arg rec "$rec" --argjson apstats "$ap_stats" --argjson apconfig "$ap_config" --argjson ledger "$ledger" --argjson session "$session" --argjson queue "$queue" --argjson chain "$chain" --argjson ci "$ci" --argjson kpi "$kpi" --argjson bus "$bus" --argjson nightly "$nightly" --argjson rca "$rca" --argjson hub "$hub" --argjson issues "$issues" --argjson trend "$trend" --argjson plugin "$plugin" --argjson behind "$behind" --argjson rate_rounds "$rate_rounds" --arg repo "$repo_name" --arg active_repo "$active_name" --arg anchor_chip "$anchor_chip" --argjson last_input_at "$last_input_at" '
     ($rec | split("\u001f")) as $f
     | {repo: $repo, task_id: $task_id, task_title: $task_title, chain: $chain, branch: $branch, worktree: $worktree,
        cwd: $cwd, repo_slug: (if $slug == "" then null else $slug end),
@@ -246,7 +257,8 @@ hud-data() {
        ap_config: $apconfig, ledger: $ledger, queue: $queue, ci: $ci, nightly: $nightly, kpi: $kpi, rca: $rca, hub: $hub, issues: $issues, trend: $trend, bus: $bus, plugin: $plugin, behind: $behind,
        last_input_at: $last_input_at}
       + (if $session then {session: {label: $session.label, others: $session.others, other_labels: $session.other_labels}} else {} end)
-      + (if $anchor_chip != "" then {anchor_chip: $anchor_chip} else {} end)'
+      + (if $anchor_chip != "" then {anchor_chip: $anchor_chip} else {} end)
+      + (if $rate_rounds then {rate_rounds: $rate_rounds} else {} end)'
 }
 
 if [[ "${BASH_SOURCE[0]:-}" == "${0:-}" ]]; then

@@ -912,3 +912,13 @@ JSON
   [ "$output" = "$slot/ledger.md" ]
   rm -f "$BATS_TEST_TMPDIR/ledger.json"
 }
+
+@test "--json: rate_rounds carries the newest usage windows of the history logs, and is absent without one (T20261217-360919)" {
+  local repo; repo=$(_make_repo r-rounds)
+  run _hud "$repo" --json
+  [ "$(jq -r 'has("rate_rounds")' <<<"$output")" = false ]
+  mkdir -p "$CCXP_HUD_CACHE_DIR"
+  printf '%s\n' '{"t":1800000000,"u":41,"r":1800400000}' '{"t":1799400000,"u":7,"r":1799795200}' > "$CCXP_HUD_CACHE_DIR/rate-history-week.jsonl"
+  run _hud "$repo" --json
+  [ "$(jq -c '.rate_rounds' <<<"$output")" = '{"five_hour":[],"seven_day":[{"r":1800400000,"s":[{"t":1800000000,"u":41}]},{"r":1799795200,"s":[{"t":1799400000,"u":7}]}]}' ]
+}
