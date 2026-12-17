@@ -145,28 +145,28 @@ DAY ▁▄▇█· ░░░┃░░░░░░ 0% ↻22:59 || WEEK ▁▄▇�
 ## colors | colours, markers
 
 - Green = fine (`success`), yellow = look at it (`warning`), red = broken or waiting for you (`error`), grey or dim = background information.
-- Solid red row (bold, reverse video) = failed CI (`ci`), the one thing meant to catch your eye.
+- Solid red row (bold, reverse video) = failed CI (`ci`) in the one-row band, the one thing meant to catch your eye (`/hud details` shows it as bold red text instead).
 - `▲` green / `▼` red = above / below your own average; `~` before a number = an estimate; `*` yellow after a branch = uncommitted changes; `✓` / `✗` = ok / failed; `⏸` = paused; `⚠N` = N stuck loops.
-- `/hud details` gives each group of rows its own background, the whole row width: blue = CI, RCA, SUPPORT; purple = SESSION, WORK, RELEASE, LEDGER; gray = CLONE, HUB, QUEUE, AUTOPILOT (muted, so the green, yellow, red and cyan text stays readable). The text colours are not changed by the group. Change them with `sectionFill` in the config (`/hud config`), or set it to `false` for one background plus dividers.
+- `/hud details` draws each group of rows on a fixed black and white background across the whole row: black text on white for CI, RCA, SUPPORT and for CLONE, HUB, QUEUE, AUTOPILOT; white text on black for SESSION, WORK, RELEASE, LEDGER. The green, yellow, red and cyan text colours stay on top (a darker set on white, a brighter one on black). A failure there is bold red text with its `✗`, never reverse video. There is no setting for it, and `fillColor` only changes the one-row band.
 - Status colours are theme colours, so your theme and `NO_COLOR` keep working.
 
 ## details
 
 `/hud details` toggles an expanded view: one labeled row per section, spelling the cells out in full (never abbreviated). Run it again to collapse. It updates live like the band.
 
-Three groups, told apart by the background of their rows (see `colors`). Where there is no group background (`NO_COLOR`, a terminal under 40 columns, `sectionFill: false`, a theme the HUD cannot tell) a dim `──── session ────` and `──── repo ────` divider shows above the last two instead. First, the top group (blue background):
+Three groups, told apart by the background of their rows (see `colors`). Where there is no group background (`NO_COLOR`, a terminal under 40 columns) a dim `──── session ────` and `──── repo ────` divider shows above the last two instead. First, the top group (black on white):
 
 - `CI` the repository it reports, the state (red when failing), the workflow and age, then the nightly; one `RCA` row per failure alert below
 - `SUPPORT` customer issues (when configured), then their weekly trend
 
-The session group (purple background):
+The session group (white on black):
 
 - `SESSION` context left, the bus (name, sent and received counts, unread), your last prompt time, then the subscription limits (the `DAY` and `WEEK` lines)
 - `WORK` everything the autopilot does not run: READY / WORKING counts only jobs without the `autopilot` flag, then `🅿️ N` parked jobs, `threads 🙋 📂 🅿️` thread counts (waiting on you, open, parked; hidden without threads) and the finished cell `✅ n/24h AVG(28d) = m/day` (tasks finished in the last 24 hours, with the 28-day average per day, from the journal), groups joined by `|`. The one-row band's READY / WORKING still counts every running job
 - `RELEASE` the plugin's GitHub address, the version, and the count of unreleased commits
 - `LEDGER` this session's ledger.md as a full absolute path (clickable); each session has its own, so replies no longer end with a `Ledger:` line
 
-The repo group (gray background):
+The repo group (black on white):
 
 - `CLONE` the clone you work in: repo, branch, claimed task
 - `HUB` the hub overview (when configured)
@@ -179,4 +179,4 @@ A row too long for the terminal wraps onto an indented line; nothing is cut. A s
 
 ## config
 
-`/hud config` prints the effective configuration (read-only): the files read, each setting with its value, default and source, what is switched on or off, watched repos, refresh intervals and the cache and state folders. `/hud config edit` (or `/hud config <workflow url>`) opens the dialog that writes the `ci`, `fillColor`, `sectionFill`, `version` and `queue` keys. Settings live in `~/.claude/ccxp-hud.json` (honours `CLAUDE_CONFIG_DIR`) with an optional `<project>/.claude/ccxp-hud.json` on top; a missing or malformed file means defaults.
+`/hud config` prints the effective configuration (read-only): the files read, each setting with its value, default and source, what is switched on or off, watched repos, refresh intervals and the cache and state folders. `/hud config edit` (or `/hud config <workflow url>`) opens the dialog that writes the `ci`, `fillColor`, `version` and `queue` keys. Settings live in `~/.claude/ccxp-hud.json` (honours `CLAUDE_CONFIG_DIR`) with an optional `<project>/.claude/ccxp-hud.json` on top; a missing or malformed file means defaults.

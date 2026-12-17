@@ -1,6 +1,6 @@
 // ccxp-hud fill: display-width helpers and the full-width row layout. Pure (no `$`).
 
-import type { DetailGroup, SectionFillConfig } from '../types'
+import type { DetailGroup } from '../types'
 import type { Seg } from './model'
 
 /** Below this many columns the band stays the plain, unfilled row. */
@@ -35,28 +35,6 @@ export function parseFillColor(x: unknown): string | undefined {
   if (HEX_RE.test(v)) return v.toLowerCase()
   const name = v.toLowerCase()
   return Object.hasOwn(FILL_COLORS, name) ? name : undefined
-}
-
-/** The default background of each details group (muted tints that keep the cell colours readable on both themes). */
-export const SECTION_FILL_DEFAULT: Readonly<Record<DetailGroup, string>> = { top: 'blue', session: 'purple', repo: 'gray' }
-
-export const DETAIL_GROUPS: readonly DetailGroup[] = ['top', 'session', 'repo']
-
-/**
- * A valid `sectionFill` setting: `false` (per-group fill off), `true` (the defaults), or an object whose
- * values are fill colours (an invalid or missing group is left out and falls back to `fillColor`).
- * undefined for anything else (the caller uses the defaults).
- */
-export function parseSectionFill(x: unknown): SectionFillConfig | false | undefined {
-  if (x === false) return false
-  if (x === true) return { ...SECTION_FILL_DEFAULT }
-  if (typeof x !== 'object' || x === null || Array.isArray(x)) return undefined
-  const out: SectionFillConfig = {}
-  for (const g of DETAIL_GROUPS) {
-    const c = parseFillColor((x as Record<string, unknown>)[g])
-    if (c) out[g] = c
-  }
-  return Object.keys(out).length > 0 ? out : undefined
 }
 
 export type FillStyle = { bg: string; inverse?: false } | { bg?: undefined; inverse: true }
@@ -192,18 +170,28 @@ export function fillStyleFor(theme: unknown, color: unknown = FILL_DEFAULT): Fil
   return { inverse: true }
 }
 
-/**
- * The background of each details group for the person's theme: the configured `sectionFill` colours (the defaults when unset),
- * a group left out of the setting using `fillColor`. null when the per-group fill cannot be told apart or is off: `sectionFill: false`,
- * or a theme that cannot be told (a named colour then falls back to reverse video, the same for every group), so the caller draws the dividers instead.
- */
-export function sectionFillStyles(theme: unknown, sectionFill: unknown, fillColor: unknown = FILL_DEFAULT): Record<DetailGroup, FillStyle> | null {
-  if (sectionFill === false) return null
-  const conf = typeof sectionFill === 'object' && sectionFill !== null ? (sectionFill as Record<string, unknown>) : SECTION_FILL_DEFAULT
-  const styles = {} as Record<DetailGroup, FillStyle>
-  for (const g of DETAIL_GROUPS) {
-    styles[g] = fillStyleFor(theme, parseFillColor(conf[g]) ?? fillColor)
-    if (!styles[g].bg) return null
-  }
-  return styles
+/** How one details group is drawn: its text colour, its full-row background, and the status colours that stay readable on that background. */
+export type GroupLook = { fg: string; bg: string; status: Record<string, string> }
+
+// True black and white, whatever the theme (the owner's scheme, T20261216-906176): the top and repo groups are black text on
+// white, the session group white text on black. Status colours stay text colours: a darker set on white, a brighter set on black.
+const ON_WHITE: GroupLook = {
+  fg: '#000000',
+  bg: '#ffffff',
+  status: { green: '#008700', yellow: '#af5f00', red: '#d70000', cyan: '#008787', blue: '#005fd7', gray: '#808080' },
+}
+const ON_BLACK: GroupLook = {
+  fg: '#ffffff',
+  bg: '#000000',
+  status: { green: '#00ff00', yellow: '#ffff00', red: '#ff5f5f', cyan: '#00ffff', blue: '#5fafff', gray: '#808080' },
+}
+export const DETAIL_LOOK: Readonly<Record<DetailGroup, GroupLook>> = { top: ON_WHITE, session: ON_BLACK, repo: ON_WHITE }
+
+/** The status key of a segment's colour token (`success`, `warning`, `error`, the plain names, the bus cyan, `suggestion`, `inactive`). */
+const STATUS_KEY: Readonly<Record<string, string>> = { success: 'green', green: 'green', warning: 'yellow', yellow: 'yellow', error: 'red', red: 'red', cyan: 'cyan', suggestion: 'blue', blue: 'blue', inactive: 'gray', gray: 'gray' }
+
+/** The text colour of a segment inside a details group: its status colour from the group's set, else the group's own text colour. */
+export function groupTextColor(look: GroupLook, color: string | undefined): string {
+  const key = color === undefined ? undefined : STATUS_KEY[color]
+  return (key && look.status[key]) || look.fg
 }

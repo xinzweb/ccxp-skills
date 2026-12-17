@@ -528,14 +528,15 @@ test('/hud details is a toggle: the first run expands the band to detail lines, 
   expect(await expanded()).toBe(true)
 })
 
-// /hud details: each row group is drawn on its own background (sectionFill, T20261216-906176); where that cannot be drawn
-// (NO_COLOR, a narrow or unknown width, an unknown theme, sectionFill false) the two dividers say where the groups start.
-async function detailsBand($: any, on: any, opts: { cfg?: string; theme?: string | null; noColor?: boolean; columns?: number }) {
+// /hud details: each row group is drawn in a fixed black and white look (T20261216-906176): top and repo black on white, session
+// white on black, status colours kept as text colours, no reverse video. Where that cannot be drawn (NO_COLOR, a narrow or unknown
+// width) the one fill and the two dividers are used instead.
+async function detailsBand($: any, on: any, opts: { cfg?: string; theme?: string; noColor?: boolean; columns?: number }) {
   const w = fresh()
   w.cfg = opts.cfg ?? '{"ci": {"workflow": "nightly.yml"}}'
   w.helper = { exitCode: 0, stdout: HELPER_FULL }
   w.noColor = opts.noColor
-  if (opts.theme !== null) w.theme = opts.theme ?? 'dark'
+  if (opts.theme) w.theme = opts.theme
   world($, on, w)
   await $.session.start(START)
   await $.command.run({ command: 'hud', args: 'details' })
@@ -546,70 +547,65 @@ async function detailsBand($: any, on: any, opts: { cfg?: string; theme?: string
 }
 
 const LABELS = { top: /^CI/, session: /^SESSION/, repo: /^CLONE/ } as const
+const WHITE_ROW = { backgroundColor: '#ffffff', color: '#000000' }
+const BLACK_ROW = { backgroundColor: '#000000', color: '#ffffff' }
 
-test('/hud details, dark theme, defaults: each group row is on its own background (blue, purple, gray), no divider, the label is not tinted', async ($: any, on: any) => {
-  const { band, props, dividers } = await detailsBand($, on, {})
-  expect(await dividers()).toEqual([undefined, undefined])
-  const bg = async (g: keyof typeof LABELS) => (await props(LABELS[g]))
-  expect((await bg('top')).backgroundColor).toBe(FILL_COLORS.blue.dark)
-  expect((await bg('session')).backgroundColor).toBe(FILL_COLORS.purple.dark)
-  expect((await bg('repo')).backgroundColor).toBe(FILL_COLORS.gray.dark)
-  for (const g of ['top', 'session', 'repo'] as const) expect((await bg(g)).color, g).toBeUndefined() // no foreground tint
-  // a later row of each group, and the cell beside the label, carry the same background; the cell colours are kept
-  expect((await props(/^WORKING 🔨 1$/)).backgroundColor).toBe(FILL_COLORS.purple.dark)
-  expect((await props(/context 64% left/)).backgroundColor).toBe(FILL_COLORS.purple.dark)
-  expect((await props(/acme\/proj/)).backgroundColor).toBe(FILL_COLORS.gray.dark)
-  expect((await props(/context 64% left/)).color).toBe('warning')
+for (const theme of ['dark', 'light', 'auto']) {
+  test(`/hud details, ${theme} theme: top and repo rows are black on white, session rows white on black, no divider, whatever the theme or fillColor`, async ($: any, on: any) => {
+    const { band, props, dividers } = await detailsBand($, on, { theme, cfg: '{"ci": {"workflow": "nightly.yml"}, "fillColor": "green"}' })
+    expect(await dividers()).toEqual([undefined, undefined])
+    for (const [g, want] of [['top', WHITE_ROW], ['session', BLACK_ROW], ['repo', WHITE_ROW]] as const) {
+      const p = await props(LABELS[g])
+      expect(p.backgroundColor, g).toBe(want.backgroundColor)
+      expect(p.color, g).toBe(want.color) // the label has no tint: the group's own text colour
+      expect(p.inverse, g).toBeUndefined()
+    }
+    // a later row and the cell beside the label share the group's background; status colours are text colours from the group's set
+    expect((await props(/^WORKING 🔨 1$/)).backgroundColor).toBe('#000000')
+    expect((await props(/acme\/proj/)).backgroundColor).toBe('#ffffff')
+    expect((await props(/context 64% left/)).color).toBe('#ffff00') // warning, the bright yellow on the black row
+    await band.unmount()
+  })
+}
+
+test('/hud details with a red CI: bold red text on the group background, never reverse video', async ($: any, on: any) => {
+  const { band } = await detailsBand($, on, {})
+  const texts = (await band.findAll({ type: 'Text' })).map((t: any) => t.props)
+  expect(texts.some((p: any) => p.inverse === true)).toBe(false) // nothing in the details is reverse video
+  const red = texts.filter((p: any) => p.color === '#d70000' && p.bold === true) // the red set on the white (top) row
+  expect(red.length).toBeGreaterThan(0)
+  for (const p of red) expect(p.backgroundColor).toBe('#ffffff')
   await band.unmount()
 })
 
-test('/hud details, light theme: the light tints; a configured group, a hex and the fillColor fallback', async ($: any, on: any) => {
-  const cfg = '{"ci": {"workflow": "nightly.yml"}, "fillColor": "green", "sectionFill": {"top": "yellow", "session": "#112233"}}'
-  const { band, props } = await detailsBand($, on, { cfg, theme: 'light' })
-  expect((await props(LABELS.top)).backgroundColor).toBe(FILL_COLORS.yellow.light)
-  expect((await props(LABELS.session)).backgroundColor).toBe('#112233')
-  expect((await props(LABELS.repo)).backgroundColor).toBe(FILL_COLORS.green.light) // repo unset: fillColor
-  await band.unmount()
-})
-
-test('/hud details with NO_COLOR: the session and repo dividers are drawn, no group background (one fill), the labels are plain', async ($: any, on: any) => {
-  const { band, props, dividers } = await detailsBand($, on, { noColor: true })
+test('/hud details with NO_COLOR: the session and repo dividers are drawn, one fill for every row, the labels are plain', async ($: any, on: any) => {
+  const { band, props, dividers } = await detailsBand($, on, { noColor: true, theme: 'dark' })
   expect((await dividers()).every(d => d !== undefined)).toBe(true)
   for (const g of ['top', 'session', 'repo'] as const) {
     const p = await props(LABELS[g])
     expect(p.color, g).toBeUndefined()
-    expect(p.backgroundColor, g).toBe(FILL_BG.dark) // the one fill of the band, the same for every group
+    expect(p.backgroundColor, g).toBe(FILL_BG.dark) // the band's one fill, as before
   }
   await band.unmount()
 })
 
-test('/hud details with sectionFill false: one fill for every row (fillColor) plus the two dividers', async ($: any, on: any) => {
-  const { band, props, dividers } = await detailsBand($, on, { cfg: '{"ci": {"workflow": "nightly.yml"}, "sectionFill": false, "fillColor": "blue"}' })
-  expect((await dividers()).every(d => d !== undefined)).toBe(true)
-  for (const g of ['top', 'session', 'repo'] as const) expect((await props(LABELS[g])).backgroundColor, g).toBe(FILL_COLORS.blue.dark)
-  await band.unmount()
-})
-
 test('/hud details under 40 columns: no background at all and the dividers', async ($: any, on: any) => {
-  const narrow = await detailsBand($, on, { columns: 30 })
+  const narrow = await detailsBand($, on, { columns: 30, theme: 'dark' })
   expect((await narrow.dividers()).every(d => d !== undefined)).toBe(true)
   expect((await narrow.props(LABELS.top)).backgroundColor).toBeUndefined() // the fill bar is not drawn under 40 columns
   await narrow.band.unmount()
 })
 
-test('/hud details on an unknown theme: reverse video as before, never three identical bars, so the dividers are drawn', async ($: any, on: any) => {
-  const { band, props, dividers } = await detailsBand($, on, { theme: null })
-  expect((await dividers()).every(d => d !== undefined)).toBe(true)
-  expect((await props(LABELS.repo)).inverse).toBe(true)
-  await band.unmount()
-})
-
-test('/hud details with a red CI: the red cell stays reverse video on top of its group background', async ($: any, on: any) => {
-  const { band, props } = await detailsBand($, on, {})
-  const label = await props(LABELS.top)
-  expect(label.backgroundColor).toBe(FILL_COLORS.blue.dark)
-  const cells = (await band.findAll({ type: 'Text' })).filter((t: any) => t.props.inverse === true && t.props.color === 'error')
-  expect(cells.length).toBeGreaterThan(0)
+test('the one-row band does not use the details look: it keeps fillColor and its red CI row stays reverse video', async ($: any, on: any) => {
+  const w = fresh()
+  w.theme = 'dark'
+  w.cfg = '{"fillColor": "blue", "ci": {"workflow": "nightly.yml"}}'
+  world($, on, w)
+  await $.session.start(START)
+  const band = await $.ui.mount(BAND(100))
+  expect(await hasProps(band, { backgroundColor: FILL_COLORS.blue.dark })).toBe(true)
+  expect(await hasProps(band, { backgroundColor: '#ffffff' })).toBe(false)
+  expect(await hasProps(band, { inverse: true })).toBe(true) // the red CI row (HELPER has a failing CI)
   await band.unmount()
 })
 

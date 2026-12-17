@@ -1,9 +1,9 @@
 // ccxp-hud trees. The element constructors come from `$.ui.resolve(e)` and are
 // passed in, so these stay free of `$` and the tests can drive them.
 
-import type { DetailGroup, HudConfig, Snapshot } from '../types'
+import type { HudConfig, Snapshot } from '../types'
 import { USER_TEXT_COLOR, borderOf } from './config'
-import { type FillStyle, canFill, fillRow } from './fill'
+import { DETAIL_LOOK, type FillStyle, canFill, fillRow, groupTextColor } from './fill'
 import { type Seg, bandRows, detailBlocks } from './model'
 
 /** True when NO_COLOR (https://no-color.org) is set and non-empty. */
@@ -49,10 +49,11 @@ export function userMessageTree(
  * The status band, or null when there is nothing to draw. `expanded` (`/hud details`) draws the labeled sections
  * (CI, SUPPORT, then the session and repo groups, one row each, wrapped rows included) instead of the compact band, capped at `maxRows` (a cut says so); with no detail data it falls back
  * to the compact band. With a `fill` style (always passed by the register; null only in tests) and a known width of at least FILL_MIN_COLUMNS) every row is padded
- * to `columns` and drawn on a background (or reverse video); otherwise the plain row. With `sections` (a background per details
- * group, `sectionFillStyles`) the rows of `/hud details` are drawn on their group's background instead of `fill`; without it, or
- * with NO_COLOR, or when the fill bar is not drawn (unknown width, under FILL_MIN_COLUMNS), no group has a background and the
- * two dividers say where the groups start. A red alert row keeps its reverse-video red bar either way.
+ * to `columns` and drawn on a background (or reverse video); otherwise the plain row. The rows of `/hud details` are drawn on a
+ * fixed black and white look per group (`DETAIL_LOOK`: top and repo black on white, session white on black, status colours kept
+ * as text colours; a red cell is bold red text, never reverse video) when colour is on and the fill bar is drawn (width known
+ * and at least FILL_MIN_COLUMNS). Otherwise (NO_COLOR, unknown or narrow width) the one fill is used and the two dividers say
+ * where the groups start; there a red alert keeps its reverse-video look.
  */
 export function bandTree(
   ui: { Box: any; Text: any },
@@ -63,18 +64,16 @@ export function bandTree(
   maxRows = 8,
   fill: FillStyle | null = null,
   noColor = false,
-  sections: Record<DetailGroup, FillStyle> | null = null,
 ) {
   const { Box, Text } = ui
-  // A background per group only where the fill bar is drawn and colour is on; otherwise the dividers.
-  const grouped = expanded && !!fill && !!sections && !noColor && canFill(columns)
+  // The group look only where the fill bar is drawn and colour is on; otherwise one fill and the dividers.
+  const grouped = expanded && !!fill && !noColor && canFill(columns)
   const detailAll = expanded ? detailBlocks(snap, cfg, columns, Date.now(), !grouped) : []
   const cap = Math.max(1, maxRows)
   // Rows past the engine's height cap are not dropped silently: the last visible row says how many are hidden.
-  const detail = detailAll.length <= cap ? detailAll : [...detailAll.slice(0, Math.max(0, cap - 1)), { row: [{ text: `… ${detailAll.length - Math.max(0, cap - 1)} more rows hidden (not enough height)`, dim: true }] as Seg[] }]
+  const kept = Math.max(0, cap - 1)
+  const detail = detailAll.length <= cap ? detailAll : [...detailAll.slice(0, kept), { row: [{ text: `… ${detailAll.length - kept} more rows hidden (not enough height)`, dim: true }] as Seg[], group: detailAll[kept - 1]?.group }]
   const rawRows = (detail.length > 0 ? detail.map(b => b.row) : bandRows(snap, cfg, columns)).map(row => plainSegs(row, noColor))
-  // Each row's own fill: its group's background when grouped, else the one fill.
-  const fillOf = (i: number): FillStyle | null => (grouped && detail[i]?.group ? sections![detail[i]!.group!] : fill)
   if (rawRows.length === 0) return null
   const whole = rawRows.map(isWholeAlertRow)
   const mixed = rawRows.map((row, i) => isAlertRow(row) && !whole[i])
@@ -82,16 +81,24 @@ export function bandTree(
   const alert = whole
   const filled = fill ? rows.map(row => fillRow(row, columns)) : []
   if (fill && filled.every(r => r !== null)) {
-    const styleOf = (f: FillStyle) => (f.bg ? { backgroundColor: f.bg } : { inverse: true })
+    const style = fill.bg ? { backgroundColor: fill.bg } : { inverse: true }
     // Reverse video is a Text style; a Box has no such prop.
-    const boxStyleOf = (f: FillStyle) => (f.bg ? styleOf(f) : {})
-    const main = fill
+    const boxStyle = fill.bg ? style : {}
     return (
-      <Box flexDirection="column" {...boxStyleOf(main)}>
+      <Box flexDirection="column" {...boxStyle}>
         {filled.map((row, i) => {
-          const f = fillOf(i) ?? main
-          const style = styleOf(f)
-          const boxStyle = boxStyleOf(f)
+          const look = grouped && detail[i]?.group ? DETAIL_LOOK[detail[i]!.group!] : null
+          if (look)
+            // A details row: its group's black or white background across the whole row; status colours stay text colours, a red cell is bold red text.
+            return (
+              <Box flexDirection="row" backgroundColor={look.bg}>
+                {row!.map(seg => (
+                  <Text color={groupTextColor(look, seg.color)} backgroundColor={look.bg} dimColor={seg.dim} bold={seg.bold}>
+                    {seg.text}
+                  </Text>
+                ))}
+              </Box>
+            )
           return alert[i] ? (
             // The red row: reverse video over the whole bar (padding included), whatever the fill colour.
             <Box flexDirection="row">

@@ -16,7 +16,7 @@ import type { Register } from 'claude-code'
 
 import type { CiConfig, HudConfig, Snapshot } from '../types'
 import { DEFAULTS, configPaths, heartbeatPath, mergeConfig, parseConfigText, withEnabled } from './config'
-import { fillStyleFor, sectionFillStyles } from './fill'
+import { fillStyleFor } from './fill'
 import { EMPTY, compactLine, countJobs, parseHelper, resetEpochSec } from './model'
 import { bandTree, noColorValue, userMessageTree } from './render'
 import { configureHud } from './configure'
@@ -500,10 +500,8 @@ export const register: Register = on => {
     const cfg = await read($, configAtom)
     if (!cfg.enabled || !cfg.band || e.props.hasSurvey) return next(e)
     const expanded = await read($, detailsAtom)
-    const theme = await themeOf($)
-    const fill = fillStyleFor(theme, cfg.fillColor)
-    const sections = sectionFillStyles(theme, cfg.sectionFill, cfg.fillColor)
-    const tree = bandTree($.ui.resolve(e), await read($, snapshotAtom), cfg, e.props.bodyColumns, expanded, e.props.maxRows, fill, await noColorOf($), sections)
+    const fill = fillStyleFor(await themeOf($), cfg.fillColor)
+    const tree = bandTree($.ui.resolve(e), await read($, snapshotAtom), cfg, e.props.bodyColumns, expanded, e.props.maxRows, fill, await noColorOf($))
     mem.bandSurface = tree ? e.surface : null
     return tree ?? next(e)
   }).catch(($, e, next) => next(e))

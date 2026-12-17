@@ -1,9 +1,9 @@
 // ccxp-hud `/hud config` logic. No `$`: the register module passes the
 // few primitives in as `io`, so the unit tests can drive every branch with fakes.
 
-import type { CiConfig, QueueConfig, SectionFillConfig } from '../types'
-import { CI_URL_EXAMPLE, cleanAnswer, ciFromAnswer, isRewritable, sectionFillFromAnswer, withConfig } from './config'
-import { FILL_COLOR_NAMES, FILL_DEFAULT, SECTION_FILL_DEFAULT, parseFillColor } from './fill'
+import type { CiConfig, QueueConfig } from '../types'
+import { CI_URL_EXAMPLE, cleanAnswer, ciFromAnswer, isRewritable, withConfig } from './config'
+import { FILL_COLOR_NAMES, FILL_DEFAULT, parseFillColor } from './fill'
 
 export const CANCEL = 'cancel'
 export const NONE = 'none (hide CI)'
@@ -17,10 +17,6 @@ export const QUEUE_WORKING_TREE = 'working tree'
 export const QUEUE_QUESTION = 'Queue source: default branch (the default and recommended; read from origin without a checkout, so a clone that is behind still shows what origin has) or working tree (opt-in: this clone as it is on disk)?'
 /** Option label of the default colour; the other palette names are offered as they are. */
 export const COLOR_DEFAULT = `${FILL_DEFAULT} (default)`
-/** Option labels of the per-group background question (free text under Other: three colours `top,session,repo`). */
-export const SECTION_DEFAULT = `${SECTION_FILL_DEFAULT.top} / ${SECTION_FILL_DEFAULT.session} / ${SECTION_FILL_DEFAULT.repo} (default)`
-export const SECTION_OFF = 'off (one fill, dividers)'
-export const SECTION_QUESTION = 'Background of the /hud details row groups (top: CI RCA SUPPORT; session: SESSION WORK RELEASE LEDGER; repo: CLONE HUB QUEUE AUTOPILOT)? Pick one, or type three colours under Other as top,session,repo (names or #rrggbb), for example green,yellow,#334455.'
 /** The engine's `$.ui.ask` rejects more than this many options per question (the free-text "Other" is extra). */
 export const MAX_OPTIONS = 4
 export const CI_QUESTION = 'Paste a GitHub Actions workflow URL (repo and workflow are derived from it), or none to hide CI.'
@@ -50,8 +46,8 @@ function reason(e: unknown): string {
 const TRIES = 2
 
 /**
- * `/hud config`: CI workflow URL, fill colour, per-group fill, plugin version on/off, queue source, scope, then a confirmation that shows what is written.
- * Writes only the `ci`, `fillColor`, `sectionFill`, `version` and `queue` keys, only after "write". An explicit cancel or a dismissed dialog writes nothing.
+ * `/hud config`: CI workflow URL, fill colour, plugin version on/off, queue source, scope, then a confirmation that shows what is written.
+ * Writes only the `ci`, `fillColor`, `version` and `queue` keys, only after "write". An explicit cancel or a dismissed dialog writes nothing.
  * An invalid answer is re-asked once; after a second invalid answer that setting is left unchanged and the dialog continues.
  */
 export async function configureHud(rawIo: ConfigIo, preset: { ci?: string } = {}): Promise<string> {
@@ -100,17 +96,6 @@ export async function configureHud(rawIo: ConfigIo, preset: { ci?: string } = {}
       else notes.push('fill colour left unchanged')
     }
 
-    let sectionFill: SectionFillConfig | false | undefined
-    let sectionQuestion = SECTION_QUESTION
-    for (let i = 0; i < TRIES && sectionFill === undefined; i++) {
-      const answer = await io.ask(sectionQuestion, { header: 'Group fill', options: [SECTION_DEFAULT, SECTION_OFF, CANCEL] })
-      if (answer === CANCEL) return NOTHING
-      const parsed = answer === SECTION_DEFAULT ? sectionFillFromAnswer('default') : answer === SECTION_OFF ? sectionFillFromAnswer('off') : sectionFillFromAnswer(answer)
-      if (parsed.ok) sectionFill = parsed.value
-      else if (i + 1 < TRIES) sectionQuestion = `Could not use that: ${parsed.error}.\n${SECTION_QUESTION}`
-      else notes.push('group fill left unchanged')
-    }
-
     let version: boolean | undefined
     const versionAnswer = await io.ask('Show the ccxp-skills version in the band (`ccxp 5.0.0`, plus `→ 5.1.0` when a newer release exists)?', {
       header: 'Version',
@@ -131,7 +116,7 @@ export async function configureHud(rawIo: ConfigIo, preset: { ci?: string } = {}
     else if (queueAnswer === QUEUE_WORKING_TREE) queue = { source: 'working-tree' }
     else notes.push('queue source left unchanged (answer must be default branch or working tree)')
 
-    if (ci === undefined && fillColor === undefined && sectionFill === undefined && version === undefined && queue === undefined) return `ccxp-hud config: nothing to change (${notes.join('; ')}). Nothing written.`
+    if (ci === undefined && fillColor === undefined && version === undefined && queue === undefined) return `ccxp-hud config: nothing to change (${notes.join('; ')}). Nothing written.`
 
     const scope = await io.ask('Where should it be saved?', { header: 'Scope', options: [SCOPE_USER, SCOPE_PROJECT, CANCEL] })
     if (scope === CANCEL) return NOTHING
@@ -142,14 +127,13 @@ export async function configureHud(rawIo: ConfigIo, preset: { ci?: string } = {}
     const parts = [
       ci === undefined ? '"ci" unchanged' : `"ci": ${JSON.stringify(ci)}`,
       fillColor === undefined ? '"fillColor" unchanged' : `"fillColor": "${fillColor}"`,
-      sectionFill === undefined ? '"sectionFill" unchanged' : `"sectionFill": ${JSON.stringify(sectionFill)}`,
       version === undefined ? '"version" unchanged' : `"version": ${version}`,
       queue === undefined ? '"queue" unchanged' : `"queue": ${JSON.stringify(queue)}`,
     ]
     const ok = await io.ask(`Write ${parts.join(' and ')} to ${file}?`, { header: 'Confirm', options: [WRITE, CANCEL] })
     if (ok !== WRITE) return NOTHING
-    await io.write(file, withConfig(existing, { ci, fillColor, sectionFill, version, queue }))
-    const what = [ci === undefined ? undefined : `ci ${ci ? 'set' : 'hidden'}`, fillColor === undefined ? undefined : `fill colour ${fillColor}`, sectionFill === undefined ? undefined : `group fill ${sectionFill === false ? 'off' : JSON.stringify(sectionFill)}`, version === undefined ? undefined : `version segment ${version ? 'shown' : 'hidden'}`, queue === undefined ? undefined : `queue source ${queue.source}`].filter(Boolean).join(', ') || 'nothing changed'
+    await io.write(file, withConfig(existing, { ci, fillColor, version, queue }))
+    const what = [ci === undefined ? undefined : `ci ${ci ? 'set' : 'hidden'}`, fillColor === undefined ? undefined : `fill colour ${fillColor}`, version === undefined ? undefined : `version segment ${version ? 'shown' : 'hidden'}`, queue === undefined ? undefined : `queue source ${queue.source}`].filter(Boolean).join(', ') || 'nothing changed'
     return `ccxp-hud: ${what}, in ${file}.${notes.length ? ` Skipped: ${notes.join('; ')}.` : ''} The first CI result can take a couple of minutes (results are cached).`
   } catch (e) {
     // A dismissed or refused dialog rejects; nothing has been written at that point. Any other exception is a failure: say why.
