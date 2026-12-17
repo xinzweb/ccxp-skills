@@ -29,7 +29,7 @@ argument-hint: "[task-id]"
 
 - `--no-active` (combinable) — do not look at the session's active repo; stay in this clone (`DRIVE_NO_ACTIVE=1` for a session). See "Active repo" under Phase 1's gates.
 
-- `--no-isolate` (combinable) — skip same-repo self-isolation (Phase 1) and work in the current clone; `DRIVE_NO_ISOLATE=1` does it for a whole session. Default is isolate-on. Implied by Solo-repo mode and by an already-isolated caller (`/autopilot` passes it). `/drive`'s own calls to `/task stage`, `/task claim` and `/land` pass `--no-isolate` (it already holds `$WORK` or opted out).
+- `--no-isolate` (combinable) — skip same-repo self-isolation (Phase 1) and work in the current clone; `DRIVE_NO_ISOLATE=1` does it for a whole session. Default is isolate-on. Implied by an already-isolated caller (`/autopilot` passes it). `/drive`'s own calls to `/task stage`, `/task claim` and `/land` pass `--no-isolate` (it already holds `$WORK` or opted out).
 
 **Gated tasks.**
 
@@ -161,10 +161,6 @@ Close that gap by landing a tiny **claim PR as the very first thing**, before an
 4. **Release on close.** In Phase 7 (task done/parked), `bash <skills-root>/_session/task_claim.sh release <id> <final-status>` clears `claimed_by` as part of the journal-move/close PR.
 
 With **`CCXP_PEER_MODE=0`** (the opt-out), the claim PR flips only `status:` exactly as described above — no lock, no `task_claim.sh` — for repos/sessions that don't want cross-session claiming.
-
-- **Solo-repo mode (no CI, direct-to-`main`):** a repo whose own `dev/guidelines.md`/`CLAUDE.md` Branch and Merge Policy declares itself solo/no-CI (direct-to-`main`, no feature-branch PRs) has no CI to gate the claim PR and no peer session to race — but still wants the two signals a branch + durable claim give: the statusline (`statusline-setup/scripts/statusline-command.sh`) shows the live `branch:` (so staying on `main` the whole task shows nothing useful) and `TASK:` (from whichever `dev/TODO/*.md` has `claimed_by:` set to this clone, which requires the claim to actually land as its own commit rather than being collapsed straight into a later close).
-- Replace steps 1–3 above with: branch `t<id>-<slug>`, `claim-pr.sh <id> --no-branch` (`release-others`, `acquire`, commit on it), `git checkout main && git merge --ff-only t<id>-<slug> && bash <skills-root>/_gh/git.sh push` to land the claim immediately, then `git checkout t<id>-<slug>` back and stay there for all of Phase 2/3's work (never commit to `main` directly mid-task).
-- At Phase 7 close: `task_claim.sh release`, commit, merge `--ff-only` back to `main`, push, delete the branch. Full recipe: the `/task claim` verb's own "Solo-repo mode" section (kept in sync with this one).
 
 Interaction with the Phase 2 design PR:
 

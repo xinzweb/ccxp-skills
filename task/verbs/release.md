@@ -2,7 +2,7 @@
 
 > `<skills-root>` = the `task` skill's "Base directory" minus its last component; substitute the literal path (`skill-conventions` §9).
 
-Drop the durable `claimed_by` lock on one task (abandoning it, or handing it back) as its own claim-style PR, without acquiring another. Same machinery as `claim.md` in this directory; read that file's §1 steps 1-6 and its "Solo-repo mode" section for the guards and the PR/branch/merge plumbing, and follow them with the one change below.
+Drop the durable `claimed_by` lock on one task (abandoning it, or handing it back) as its own claim-style PR, without acquiring another. Same machinery as `claim.md` in this directory; read that file's §1 steps 1-6 for the guards and the PR/branch/merge plumbing, and follow them with the one change below.
 
 ## Argument
 
