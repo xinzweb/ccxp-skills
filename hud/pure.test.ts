@@ -773,7 +773,7 @@ test('details: with colour off the session group then the repo group each sit un
   expect(lines[1]).toMatch(/^SESSION {3}context 64% left ▓▓▓▓▓▓░░░░ │ you \d\d:\d\d \(5m ago\)$/)
   expect(lines[2]).toBe('          DAY  58% left')
   expect(lines[3]).toBe('WORK      WORKING 🔨 2 🅿️ 2 | ✅ 8/24h ▲ AVG(28d) = 5.2/day')
-  // colour on: the same rows with no divider (the label colours tell the groups apart)
+  // colour on: the same rows with no divider (the row backgrounds tell the groups apart; the renderer draws them)
   expect(detail(fullSnap({ rateUsed: 42 })).map(l => l.slice(0, 9).trim())).toEqual(['SESSION', '', 'WORK', 'LEDGER', 'CLONE', 'AUTOPILOT'])
   expect(lines[6]).toBe('CLONE     acme/widgets @ t20261021-354035-decouple* │ T20261021-354035 Decouple the nightly orchestrator')
   expect(lines[7]).toMatch(/^AUTOPILOT AP on 2\/6h 3 loops ✓2 merged$/)

@@ -52,8 +52,8 @@ export function userMessageTree(
  * to `columns` and drawn on a background (or reverse video); otherwise the plain row. The rows of `/hud details` are drawn on a
  * fixed black and white look per group (`DETAIL_LOOK`: top and repo black on white, session white on black, status colours kept
  * as text colours; a red cell is bold red text, never reverse video) when colour is on and the fill bar is drawn (width known
- * and at least FILL_MIN_COLUMNS). Otherwise (NO_COLOR, unknown or narrow width) the one fill is used and the two dividers say
- * where the groups start; there a red alert keeps its reverse-video look.
+ * and at least FILL_MIN_COLUMNS). Otherwise the two dividers say where the groups start: with NO_COLOR on the one fill (a red
+ * alert keeps its reverse-video look there), with an unknown or narrow width on the plain unfilled rows.
  */
 export function bandTree(
   ui: { Box: any; Text: any },
@@ -72,7 +72,7 @@ export function bandTree(
   const cap = Math.max(1, maxRows)
   // Rows past the engine's height cap are not dropped silently: the last visible row says how many are hidden.
   const kept = Math.max(0, cap - 1)
-  const detail = detailAll.length <= cap ? detailAll : [...detailAll.slice(0, kept), { row: [{ text: `… ${detailAll.length - kept} more rows hidden (not enough height)`, dim: true }] as Seg[], group: detailAll[kept - 1]?.group }]
+  const detail = detailAll.length <= cap ? detailAll : [...detailAll.slice(0, kept), { row: [{ text: `… ${detailAll.length - kept} more rows hidden (not enough height)`, dim: true }] as Seg[], group: detailAll[Math.max(0, kept - 1)]?.group }]
   const rawRows = (detail.length > 0 ? detail.map(b => b.row) : bandRows(snap, cfg, columns)).map(row => plainSegs(row, noColor))
   if (rawRows.length === 0) return null
   const whole = rawRows.map(isWholeAlertRow)

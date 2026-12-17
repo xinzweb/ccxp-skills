@@ -27,7 +27,7 @@ Design approved in-conversation 2026-12-16 (the owner's request and the spec in 
 - **Type**: feature
 - Owner, after updating to 8.2.0: "hud, nice try on the color, but I don't want the color to change the front color to disinguish 3 session, but to change the background color of those rows, can you do it? (that will also change the hud's config on background color)"
 - 8.2.0 (T20261216-917005, PR #609) tints the label column per group (foreground): blue for CI/RCA/SUPPORT, magenta for SESSION/WORK/RELEASE/LEDGER, gray for CLONE/HUB/QUEUE/AUTOPILOT; under NO_COLOR the two dividers come back
-- Wanted:
+- Wanted (the first draft; the final scheme is under Solution):
   - no foreground tint; labels go back to their previous look
   - every row of a group (top: CI, RCA, SUPPORT; session: SESSION, WORK, RELEASE, LEDGER; repo: CLONE, HUB, QUEUE, AUTOPILOT), across the full width as the fill bar is drawn today, gets that group's background (`fillStyleFor` per row group, `hud/render.tsx`, `hud/fill.ts`)
   - config key `sectionFill: { top, session, repo }`, each value like `fillColor` (named colour with theme tints, or `#rrggbb`); defaults blue / purple / gray; `fillColor` stays the one-row band fill and the fallback for an unset group; `sectionFill: false` turns it off
