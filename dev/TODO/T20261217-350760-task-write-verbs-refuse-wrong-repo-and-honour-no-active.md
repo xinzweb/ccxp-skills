@@ -53,6 +53,7 @@ scheduled: 2026-12-14
 - [ ] Bats: `stage.sh T<id>` real run in that setup refuses (rc 7) and creates nothing in A or B.
 - [ ] Bats: `work-root --repo B` prints `.`; `--repo A` creates the worktree in A only; a registry name works; cwd outside any git repo still follows the pointer; `stage.sh --repo A` works in a worktree of A.
 - [ ] Bats: `DRIVE_NO_ACTIVE=1` and `CCXP_NO_ACTIVE=1` make `active-resolve`, `active-queue-dir` and `active-work-root` use the cwd repo.
+- [ ] Docs greps (`tests/repos.bats`): each of the eight verb files shows `--repo` on its `work-root` / `stage.sh` line, and `new.md` step 5 forwards `--repo` to `/task stage`.
 - [ ] Existing `tests/repo_active.bats` (one case adjusted as above), `tests/repos.bats`, `tests/queue_op.bats`, `tests/todo_repo_flag.bats`, `tests/drive_active.bats` green.
 
 ## Done criteria
@@ -60,3 +61,4 @@ scheduled: 2026-12-14
 - [ ] The incident (active A, cwd clone of B, `stage` with no `--repo`) creates nothing in A; satisfied by the new bats case.
 - [ ] `DRIVE_NO_ACTIVE=1` / `CCXP_NO_ACTIVE=1` honoured in the shared resolver; satisfied by bats.
 - [ ] Docs name the rule once (`_repos/README.md`) and the verb files, `repo/SKILL.md` and `agent-pairing/job-prompt.md` link or carry the one line; satisfied by the lint and `tests/repos.bats` greps.
+- [ ] Every write verb's doc shows the `--repo` opt-in and `/task new` forwards it to `/task stage`; satisfied by the `tests/repos.bats` greps above (this also carries the matching T20261216-360417 criterion).
