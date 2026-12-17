@@ -34,3 +34,4 @@ reprioritize.
 - [T20261216-857937](T20261216-857937-claimed-session-breaks-pinned-task-lint.md): `claimed_session` in the claim breaks a consumer's pinned task lint
 - [T20261216-353529](T20261216-353529-meeting-secretary-zoom-design.md): Meeting secretary for Zoom sessions (design only)
 - [T20261217-330525](T20261217-330525-auto-model-picking-for-jobs-and-autopilot.md): Auto model picking for ccxp-agent jobs and autopilot cycles
+- [T20261217-350760](T20261217-350760-task-write-verbs-refuse-wrong-repo-and-honour-no-active.md): Task write verbs never write into the session's active repo from another repo's clone, and honour DRIVE_NO_ACTIVE / CCXP_NO_ACTIVE
