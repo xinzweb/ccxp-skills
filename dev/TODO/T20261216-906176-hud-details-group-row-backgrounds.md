@@ -1,10 +1,14 @@
 ---
-status: Open
+status: Design
 estimation: 1
 source: this conversation, 2026-12-16 (owner feedback after updating to 8.2.0)
 related: T20261216-917005
 type: feature
 description: /hud details tints the rows of each group with a background (config sectionFill), not the label foreground
+claimed_by: cc1-9f320372:c1e6ffdc261bae16
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-14
 ---
 
 # T20261216-906176: /hud details: a background colour per group, not a label tint
