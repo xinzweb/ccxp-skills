@@ -14,7 +14,7 @@ description: Rewrite the SemVer rubric in dev/guidelines.md to the caller-view d
 - Owner decision d100000184 [repo:ccxp-skills], quoted: "i want to define major version bump when we introduce breaking changes, e.g. renamed a published skills, changed on disk configuration file schema, etc. adding new commands, changing behavior of an existing skills doesn't count as breaking changes. ... Removing information from UI also account as breaking changes, but adding or changing existing set of info doesn't count."
 - The current rubric in `dev/guidelines.md` ("SemVer Classification Rubric") counts any behaviour change to an existing skill as MAJOR, which contradicts the decision.
 - Approved wording (owner: "94 update the rubric"):
-  - **MAJOR**: anything that breaks what a user or script already relies on: a published skill or command renamed or removed; an on-disk config or state file schema changed so old files or readers break (ships a /migrate unit); information removed from the UI (HUD, reports).
+  - **MAJOR**: anything that breaks what a user or script already relies on: a published skill or command renamed or removed; a flag, subcommand or optional config key removed; an on-disk config or state file schema changed so old files or readers break (ships a /migrate unit); information removed from the UI (HUD, reports).
   - **MINOR**: new skills, commands, flags or optional config keys; changed behaviour of an existing skill; new or changed information shown.
   - **PATCH**: fixes with no visible change.
 - Keep most-severe-wins, the plugin-wide single version, and the persona-rename example under MAJOR.

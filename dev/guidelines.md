@@ -78,7 +78,7 @@ Classify each change since the last tag by what a **caller** (a user or a script
 |-------|---------|----------------|
 | **PATCH** (x.y.Z) | Fixes with no visible change | None beyond correctness |
 | **MINOR** (x.Y.z) | New skills, commands, flags or optional config keys; changed behaviour of an existing skill; new or changed information shown | Old invocations and files keep working; callers may see something new or different |
-| **MAJOR** (X.y.z) | Anything that breaks what a user or script already relies on: a published skill or command renamed or removed; an on-disk config or state file schema changed so old files or readers break (ships a `/migrate` unit); information removed from the UI (HUD, reports) | What a caller relied on stops working or disappears — e.g. renaming an agent persona changes its `claude --agent <name>` invocation, breaking anyone with the old name baked into a script/alias |
+| **MAJOR** (X.y.z) | Anything that breaks what a user or script already relies on: a published skill or command renamed or removed; a flag, subcommand or optional config key removed; an on-disk config or state file schema changed so old files or readers break (ships a `/migrate` unit); information removed from the UI (HUD, reports) | What a caller relied on stops working or disappears — e.g. renaming an agent persona changes its `claude --agent <name>` invocation, breaking anyone with the old name baked into a script/alias |
 
 ### On-Demand Publish Process
 
