@@ -82,12 +82,19 @@ teardown() {
   [ "$output" = stale:dead ]
 }
 
-@test "a changed boot id reads stale:rebooted even with a live pid" {
+@test "a changed boot id reads stale:rebooted when the holder is not provably the same process" {
   clone_lock_acquire "$KEY" >/dev/null
+  sed -i.bak 's/^pid_start=.*/pid_start=Mon Jan  1 00:00:00 1990/' "$LOCK_STATE_DIR/$KEY/holder"
   LOCK_BOOT_ID=boot2 LOCK_SELF_PID="$HOLDER_B" run clone_lock_state "$KEY"
   [ "$output" = stale:rebooted ]
   LOCK_BOOT_ID=boot2 LOCK_SELF_PID="$HOLDER_B" run clone_lock_acquire "$KEY"
   [ "$output" = took-over:rebooted ]
+}
+
+@test "a changed boot id does not break a live holder with the same start time (clock step)" {
+  clone_lock_acquire "$KEY" >/dev/null
+  LOCK_BOOT_ID=boot2 LOCK_SELF_PID="$HOLDER_B" run clone_lock_state "$KEY"
+  [ "$output" = held ]
 }
 
 @test "an unknown boot id never counts as changed" {
@@ -136,6 +143,7 @@ teardown() {
   run clone_lock_is_stale "$KEY"; [ "$status" -ne 0 ]
   clone_lock_acquire "$KEY" >/dev/null
   run clone_lock_is_stale "$KEY"; [ "$status" -ne 0 ]
+  kill "$HOLDER_A"; wait "$HOLDER_A" 2>/dev/null || true
   LOCK_BOOT_ID=boot2 LOCK_SELF_PID="$HOLDER_B" run clone_lock_is_stale "$KEY"; [ "$status" -eq 0 ]
 }
 

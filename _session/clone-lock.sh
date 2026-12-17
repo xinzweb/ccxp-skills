@@ -104,10 +104,15 @@ _cl_state_of() {
   if self="$(clone_lock_self 2>/dev/null)"; then
     IFS='|' read -r spid sstart sboot _ <<<"$self"
     if [ "$spid" = "$hp" ] && [ "$sstart" = "$hs" ]; then printf 'mine'; return 0; fi
-    if [ -n "$hb" ] && [ -n "$sboot" ] && [ "$hb" != "$sboot" ]; then printf 'stale:rebooted'; return 0; fi
   else
     sboot="$(_cl_boot_id)"
-    if [ -n "$hb" ] && [ -n "$sboot" ] && [ "$hb" != "$sboot" ]; then printf 'stale:rebooted'; return 0; fi
+  fi
+  # A boot id that differs means a reboot, unless the very process that took the lock is still
+  # alive with the same start time: macOS adjusts kern.boottime when the clock is stepped, and no
+  # process survives a reboot, so a live pid with a matching start time always wins.
+  if [ -n "$hb" ] && [ -n "$sboot" ] && [ "$hb" != "$sboot" ]; then
+    if kill -0 "$hp" 2>/dev/null && [ "$(_cl_pid_start "$hp")" = "$hs" ]; then printf 'held'; else printf 'stale:rebooted'; fi
+    return 0
   fi
   if ! kill -0 "$hp" 2>/dev/null; then printf 'stale:dead'; return 0; fi
   if [ "$(_cl_pid_start "$hp")" != "$hs" ]; then printf 'stale:dead'; return 0; fi
