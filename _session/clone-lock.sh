@@ -126,7 +126,7 @@ _cl_write_holder() { # $1 dir  $2 pid $3 start $4 boot $5 session
 
 # clone_lock_acquire <key> → acquired | mine | took-over:dead | took-over:rebooted | held:<pid>:<session>
 clone_lock_acquire() {
-  local key="${1:-}" d self spid sstart sboot ssess st how hold tries=0
+  local key="${1:-}" d self spid sstart sboot ssess st how hold seen moved tries=0
   _cl_valid_key "$key" || return 1
   self="$(clone_lock_self)" || return 2
   IFS='|' read -r spid sstart sboot ssess <<<"$self"
@@ -146,9 +146,17 @@ clone_lock_acquire() {
         printf 'held:%s:%s' "$(_cl_field "$hold" pid)" "$(_cl_field "$hold" session_id)"; return 3 ;;
       stale:*)
         # Atomic rename: only the winner of the mv retries mkdir.
-        if mv "$d/$key" "$d/.stale-$key-$$-$RANDOM" 2>/dev/null; then
+        # The state was read before the rename, so a faster taker may have replaced the lock
+        # in between: re-read the holder we moved aside and give a live one back.
+        seen="$(cat "$d/$key/holder" 2>/dev/null)"
+        moved="$d/.stale-$key-$$-$RANDOM"
+        if mv "$d/$key" "$moved" 2>/dev/null; then
+          if [ "$(cat "$moved/holder" 2>/dev/null)" != "$seen" ]; then
+            mv "$moved" "$d/$key" 2>/dev/null || true
+            continue
+          fi
           how="took-over:${st#stale:}"; [ "$how" = "took-over:incomplete" ] && how="took-over:dead"
-          rm -rf "$d"/.stale-"$key"-* 2>/dev/null || true
+          rm -rf "$moved" 2>/dev/null || true
         fi ;;
       none) : ;;   # vanished between mkdir and state: retry
     esac
