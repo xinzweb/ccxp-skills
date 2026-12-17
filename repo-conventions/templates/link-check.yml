@@ -1,6 +1,6 @@
 # Copy to .github/workflows/link-check.yml in a consumer repo.
 # Fails the PR when a relative markdown link under dev/ points at a missing file.
-# Make it a required check: see "Relative-link check" in repo-conventions/SKILL.md.
+# Make it a required check: see "Relative-link check" in the ccxp-skills file repo/verbs/conventions.md.
 name: link-check
 on:
   pull_request:

@@ -62,6 +62,10 @@ fm_line() { # fm_line <file> <key>: the frontmatter value
   [ "$n1" -lt "$n2" ]
 }
 
+@test "docs: no file points at the old SKILL.md for a rule that moved to the verb file" {
+  ! git -C "$REPO_ROOT" grep -nE 'repo-conventions/SKILL\.md' -- . ':!dev/JOURNAL' ':!dev/TODO' ':!dev/PARKING' ':!dev/quality' ':!tests/repo_conventions_alias.bats' ':!repo-conventions/scripts/task_aliases_exempt.json'
+}
+
 @test "alias: the notice is one line that says it moved and when it goes" {
   run bash "$(NOTICE_SH)"
   [ "$status" -eq 0 ]
