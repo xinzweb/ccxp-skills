@@ -86,7 +86,7 @@ DAY ▁⣦⣶⣷⣷ $░░░░░░░░░ 4% ↻18:20 || WEEK ···▃�
 ## Closed (2026-12-17)
 
 - Shipped in the implementation PR of this file's close commit: `hud/model.ts` (`rateWindows`, `usageStripCells`, `usageBar`), `hud/render.tsx`, `hud/fill.ts`, `hud/legend.ts`, `hud/HELP.md`, `hud/README.md`, `hud/scripts/hud-rate-cache.sh` (`rounds`, 15 days), `hud/scripts/hud-data.sh` (`rate_rounds`).
-- Verified before the PR: `claude plugin test .` 375 pass, 0 fail; `bats tests/` 4875 cases, the only failures came from this session's `CCXP_NO_ACTIVE`, `DRIVE_NO_ACTIVE` and `GH_CONFIG_DIR` variables and pass without them; `claude plugin validate .` passed; a render from a real usage log matched the preview's case (c).
+- Verified before the PR: `claude plugin test .` 377 pass, 0 fail; `bats tests/` 4875 cases, the only failures came from this session's `CCXP_NO_ACTIVE`, `DRIVE_NO_ACTIVE` and `GH_CONFIG_DIR` variables and pass without them; `claude plugin validate .` passed; a render from a real usage log matched the preview's case (c). The independent review's three minor findings were fixed (stand-in percent from `rate-limits.json`, plain-text and `NO_COLOR` last-round cells, stale wording).
 - Not verified: the look in a live session (needs the next release and `/reload-plugins`). The gray is `#767676`.
 - Known limits: the gray last week appears only once the weekly log holds two weeks; a session on an older plugin still cuts that log back to 8 days; an account that switched from a subscription to an API key keeps its last rows until the HUD cache is removed.
 - No release, version bump or tag (the owner asks for the release after this wave).
