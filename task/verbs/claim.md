@@ -21,7 +21,7 @@ full `/drive` implement→PR→merge loop.
 - Releasing a single claim is its own verb: `/task release T<id>` (`release.md`).
 - `/task claim status` — read-only: report the claim(s) this clone currently holds.
   No PR.
-- Why the claim lands as its own commit on a `t<id>-…` branch: the ccxp-hud
+- Why the claim lands as its own commit on its own `t<id>-claim` branch: the ccxp-hud
   band (`../../hud/scripts/hud-lib.sh`) reads the live working tree, so
   `branch: <name>` is `git symbolic-ref --short HEAD` and `TASK: <id>: <title>`
   is whichever `dev/TODO/*.md` has `claimed_by:` matching this clone's id.

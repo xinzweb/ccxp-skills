@@ -11,10 +11,10 @@
 # protection is the harder side to recover from, so a failed API call must
 # never leave the doc claiming a mode reality doesn't match (T20260915-315552).
 #
-# `claim/SKILL.md` and `drive/SKILL.md`'s existing solo-repo detection reads
-# the rewritten doc with a `grep -qi "no ci"` + `grep -qi "direct.to.main"`
-# heuristic — the canonical solo wording below is written to satisfy both,
-# verified against the literal patterns (not just eyeballed).
+# The canonical solo wording below satisfies the `grep -qi "no ci"` +
+# `grep -qi "direct.to.main"` heuristic `repo-conventions` `setup` uses to
+# read a doc's declared mode, verified against the literal patterns (not just
+# eyeballed). The claim/drive skills no longer branch on it (T20260827-238870).
 set -uo pipefail
 
 GH_SH="${GH_SH:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../_gh" && pwd)/gh.sh}"
