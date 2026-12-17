@@ -559,3 +559,15 @@ guard_setup() {
   [ ! -e "$ROOT/here/.claude/worktrees" ]
   untouched_there
 }
+
+@test "stage --repo of another repo with a task that exists only locally releases the worktree it opened" {
+  guard_setup
+  printf -- '---\nstatus: Open\nestimation: 1\n---\n\n# T20260101-000030: Local only\n' >"$ROOT/there/dev/TODO/T20260101-000030-local.md"
+  git -C "$ROOT/there" add -A && git -C "$ROOT/there" commit -q -m "local only, not pushed"
+  run --separate-stderr bash "$REPO_ROOT/task/scripts/stage.sh" --repo "$ROOT/there" T20260101-000030
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"not on origin's default branch"* ]]
+  [ ! -e "$ROOT/there/.claude/worktrees"/* ] 2>/dev/null || [ -z "$(ls -A "$ROOT/there/.claude/worktrees" 2>/dev/null)" ]
+  [ "$(git -C "$ROOT/there" worktree list | wc -l | tr -d ' ')" = 1 ]
+  [ -z "$(git -C "$ROOT/there" status --porcelain)" ]
+}

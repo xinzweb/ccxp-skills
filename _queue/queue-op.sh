@@ -212,6 +212,17 @@ function qo_bottom() {
   qo_show_range "$(( total - ${#IDS[@]} > 1 ? total - ${#IDS[@]} : 1 ))" "$total"
 }
 
+# qo_ids_in_worktree <worktree>: every id must resolve in the fresh worktree (cut from origin/<default>); an id that exists only
+# in the repo's own working tree or unpushed commits would fail later and leave the worktree and its branch behind, so release it now.
+function qo_ids_in_worktree() {
+  local wt="$1" id
+  for id in "${IDS[@]}"; do
+    compgen -G "$wt/dev/TODO/$id-*.md" >/dev/null && continue
+    bash "$QO_DIR/../_worktree/self-isolate.sh" release "$wt" >&2 || true
+    qo_die 1 "$id is not on origin's default branch of that repo (commit and push it first); the worktree $wt was released"
+  done
+}
+
 # ---- main -------------------------------------------------------------------
 function queue_op_main() {
   local verb="${1:-}" arg id DRY=0
@@ -253,6 +264,7 @@ function queue_op_main() {
       local wrc=0
       REPO="$(active-work-root "${IDS[0]}" "queue-$verb-$(date +%Y%m%d%H%M%S)-$$")" || wrc=$?
       [ "$wrc" = 0 ] || { [ "$wrc" != 7 ] || exit 7; qo_die 1 "cannot open a worktree of the active repo"; }
+      [ "$REPO" = "." ] || qo_ids_in_worktree "$REPO"
       [ "$REPO" = "." ] || printf 'queue-op.sh: real run in the worktree %s of the active repo; commit and land it from there, then release it (_worktree/self-isolate.sh release)\n' "$REPO" >&2
     fi
   fi
@@ -271,6 +283,7 @@ function queue_op_main() {
     # unknown ids stop here, before a worktree and a branch exist (a typo must not leave one behind)
     for id in "${IDS[@]}"; do qo_resolve "$id" >/dev/null; done
     REPO="$(active-work-root "${IDS[0]}" "queue-$verb-$(date +%Y%m%d%H%M%S)-$$" --repo "$REPO")" || qo_die 1 "cannot open a worktree of $REPO"
+    qo_ids_in_worktree "$REPO"
     printf 'queue-op.sh: real run in the worktree %s of the --repo repo; commit and land it from there, then release it (_worktree/self-isolate.sh release)\n' "$REPO" >&2
   fi
 
