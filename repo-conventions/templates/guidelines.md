@@ -105,6 +105,20 @@ Rules: wrap logic in functions, make scripts sourceable, keep operations idempot
   - A rule that binds more than one skill lives in this conventions layer (guidelines / `lifecycle.md`) with skills linking to it; a rule found in only one SKILL.md is a gap.
 - **One GitHub account**: sibling repos are assumed to share the current repo's org and account; no per-repo account probing.
 
+## Release & Versioning
+
+Optional: a repo with no versioned releases deletes this section.
+
+- Classify each change by what a **caller** (a user or a script) already relies on; one breaking change in a release makes the whole release MAJOR (most-severe-wins).
+
+| Level | Trigger |
+|-------|---------|
+| **MAJOR** | Breaks what a caller relies on: a published skill, command or API renamed or removed; a flag, subcommand or optional config key removed; an on-disk config or state schema changed so old files break; information removed from the UI or output |
+| **MINOR** | New commands, flags or optional config keys; changed behaviour of an existing command; new or changed information shown |
+| **PATCH** | Fixes with no visible change |
+
+- Keep the version in one file (for example a plugin's `.claude-plugin/plugin.json`) and bump it in its own small PR through the Branch and Merge Policy above.
+
 ## Deprecations
 
 - Anything deprecated gets one row in `dev/DEPRECATIONS.md` (template: `repo-conventions/templates/DEPRECATIONS.md`) and a removal task; removal happens only in a MAJOR, after at least one release carrying both old and new.
