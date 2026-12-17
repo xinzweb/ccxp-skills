@@ -1,9 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: owner decision d100000184 [repo:ccxp-skills], this conversation 2026-12-17
 type: chore
 description: Rewrite the SemVer rubric in dev/guidelines.md to the caller-view definition
+claimed_by: cc1-9f320372:0b2855d8ea27630a
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-14
 ---
 
 # T20261217-207515: Rewrite the SemVer rubric to the caller-view definition
