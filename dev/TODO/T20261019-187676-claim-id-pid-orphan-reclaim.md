@@ -13,6 +13,53 @@ claimed_session: 89c13ab7
 
 # T20261019-187676: Change claim-id from host-hash:path-hash to host-hash:PID so orphaned claims can be reclaimed
 
+## TLDR
+
+- **Type**: feature
+- **Problem**: a claim on `main` cannot tell its owner is dead; after a restart the task waits out `TASK_CLAIM_STALE_DAYS` (`_session/task_claim.sh:250-337`).
+- **Solution**: keep the clone-stable id and add a host-local clone lock (`_session/clone-lock.sh`) that `reclaimable` consults for same-host claims (section 4).
+- **Not doing**: PID-based claim ids (option A, rejected in section 3).
+
+## Solution
+
+Implement section 4 (option H) in this order, each step test-first:
+
+- Add `_session/clone-lock.sh` (4.3) with `tests/clone_lock.bats`.
+- Wire `task_claim.sh` (4.4 to 4.6): `acquire` takes the lock (rc 4 on a second session), `_tc_reclaim_decide` gets the 7th argument, new `unlock` verb, `reclaim_sweep.sh` prints the reason.
+- Delete solo-repo mode from `claim/SKILL.md` and `drive/SKILL.md:137-139`; document rc 4 and `unlock` in `_session/README.md`.
+
+Alternatives rejected (full table in section 3): A (`host:PID` id) breaks same-clone identity and writes a new value to `main` per session; C and G (frontmatter hints) rot and need allowlist changes; D (heartbeat) floods `main`; B, E and F are superseded by H.
+
+## Root cause
+
+- `_tc_reclaim_decide` (`_session/task_claim.sh:250-337`) judges liveness only by commit, PR and CI activity inside a staleness window, because `claimed_by` carries no liveness signal.
+- The id `cc1-<machine-id>:<path-hash>` (`_session/claimant-id.sh:90-96`) was made clone-stable on purpose (T20260911-698434), so it cannot encode a pid; the missing piece is a host-local liveness record, not a different id.
+
+## Repo file references
+
+| File | Change |
+|---|---|
+| `_session/clone-lock.sh` | new library (4.3) |
+| `_session/task_claim.sh` | `acquire` lock, `_tc_reclaim_decide` 7th argument, `unlock` verb |
+| `_session/reclaim_sweep.sh` | reason text |
+| `claim/SKILL.md`, `drive/SKILL.md` | delete solo-repo mode, document rc 4 and `unlock` |
+| `_session/README.md` | document the lock |
+| `tests/clone_lock.bats`, `tests/task_claim.bats`, `tests/reclaim_sweep.bats`, `tests/todo-next.bats`, `tests/test_helper.bash` | section 4.8 |
+
+## Test plan
+
+- [ ] Unit: `tests/clone_lock.bats` covers acquire, mine, held, dead takeover, PID reuse, reboot, race, crash-before-write, force unlock, gc, key derivation (4.8).
+- [ ] Unit: `tests/task_claim.bats` covers the 4.5 verdict table, `acquire` rc 4, `unlock`.
+- [ ] Integration: `tests/reclaim_sweep.bats` frees a rebooted same-host claim at once and leaves a foreign-host claim alone.
+- [ ] CI: all repo checks green on the implementation PR.
+
+## Done criteria
+
+- [ ] A dead or rebooted same-host holder makes the claim reclaimable at once: `tests/task_claim.bats` and `tests/reclaim_sweep.bats`.
+- [ ] A second session in the same clone is refused with rc 4: `tests/task_claim.bats`.
+- [ ] Foreign-host claims and the id format are unchanged: `tests/task_claim.bats`, `tests/claimant_id.bats`.
+- [ ] Solo-repo mode removed from `claim/SKILL.md` and `drive/SKILL.md`: grep check in `tests/task_claim.bats`.
+
 ## Problem
 
 - **Type**: feature (design to be confirmed at `/iterate`)
