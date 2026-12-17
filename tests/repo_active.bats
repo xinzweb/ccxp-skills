@@ -519,3 +519,29 @@ guard_setup() {
   [ "$(env CCXP_NO_ACTIVE=0 bash "$ACTIVE" resolve)" = "$ROOT/there" ]
   untouched_there
 }
+
+@test "work-root --repo also runs under the system bash (3.2): the re-source of repos.sh must not re-enter the run-directly guard" {
+  guard_setup
+  [ -x /bin/bash ] || skip "no /bin/bash"
+  run --separate-stderr /bin/bash "$ACTIVE" work-root T20260101-000020 sys --repo "$ROOT/here"
+  [ "$status" -eq 0 ]; [ "$output" = "." ]
+  run --separate-stderr /bin/bash "$ACTIVE" work-root T20260101-000020 sys --repo there
+  [ "$status" -eq 0 ]
+  [ "$output" = "$ROOT/there/.claude/worktrees/t20260101-000020-sys" ]
+}
+
+@test "work-root: an empty --repo value is an error, never the session's repo" {
+  guard_setup
+  run bash "$ACTIVE" work-root T20260101-000020 x --repo ""
+  [ "$status" -eq 2 ]
+  run bash "$ACTIVE" work-root T20260101-000020 x --repo=
+  [ "$status" -eq 2 ]
+  untouched_there
+}
+
+@test "stage --repo of another repo with an unknown id leaves no worktree or branch behind" {
+  guard_setup
+  run bash "$REPO_ROOT/task/scripts/stage.sh" --repo "$ROOT/there" T20269999-000001
+  [ "$status" -eq 1 ]
+  untouched_there
+}

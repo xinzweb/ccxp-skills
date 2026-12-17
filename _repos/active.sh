@@ -227,7 +227,8 @@ function active-snapshot-label() {
 # work tree: an ephemeral clone is not in the registry). Resolver failures keep their exit code; ambiguity lists the candidates.
 function active-explicit-repo() {
   local out rc=0 lib; lib="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/repos.sh"
-  out="$( { source "$lib" >/dev/null 2>&1 || exit 1; repo-resolve --repo "$1" --any; } )" || rc=$?
+  # a fresh bash with its own $0: sourcing repos.sh (which sources this file) must not trip this file's run-directly guard
+  out="$(bash -c 'source "$1" >/dev/null 2>&1 || exit 1; repo-resolve --repo "$2" --any' _ "$lib" "$1")" || rc=$?
   if [ "$rc" = 3 ]; then printf 'repo: "%s" is ambiguous; pass a path. Candidates (path, name, slug):\n%s\n' "$1" "$out" >&2; return 3; fi
   [ "$rc" = 0 ] && [ -n "$out" ] || { printf 'repo: cannot resolve --repo %s\n' "$1" >&2; return "$(( rc == 0 ? 1 : rc ))"; }
   printf '%s\n' "$out"
@@ -268,8 +269,9 @@ function active-work-root() {
   local id="" slug="" want="" p here top rc=0
   while [ $# -gt 0 ]; do
     case "$1" in
-      --repo) [ $# -ge 2 ] || { printf 'active-work-root: --repo needs a value\n' >&2; return 2; }; want="$2"; shift 2 ;;
-      --repo=*) want="${1#--repo=}"; shift ;;
+      --repo) [ $# -ge 2 ] && [ -n "$2" ] || { printf 'active-work-root: --repo needs a value\n' >&2; return 2; }; want="$2"; shift 2 ;;
+      --repo=?*) want="${1#--repo=}"; shift ;;
+      --repo=) printf 'active-work-root: --repo needs a value\n' >&2; return 2 ;;
       *) if [ -z "$id" ]; then id="$1"; elif [ -z "$slug" ]; then slug="$1"; else id=""; break; fi; shift ;;
     esac
   done
