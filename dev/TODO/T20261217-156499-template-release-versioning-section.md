@@ -1,9 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: owner request 2026-12-17 (decision d100000184 [repo:ccxp-skills]; "110 go")
 type: chore
 description: Add an optional generic Release & Versioning section to the guidelines template
+claimed_by: cc1-9f320372:01fb266b79bb6366
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-14
 ---
 
 # T20261217-156499: Add a Release & Versioning section to the guidelines template
