@@ -417,15 +417,15 @@ test('usage cell: wide band shows strip, bar and percent; narrower widths walk t
   await $.session.start(START)
   const wide = await $.ui.mount(BAND(200))
   expect(await wide.find({ type: 'Text', text: /^[▁▂▃▄▅▆▇█·]{5}$/ })).toBeDefined()
-  expect(await wide.find({ type: 'Text', text: /┃/ })).toBeDefined()
+  expect(await wide.find({ type: 'Text', text: /\$/ })).toBeDefined()
   expect((await wide.find({ type: 'Text', text: /^20%$/ })).props.color).toBe(AMBER)
   await wide.unmount()
   const mid = await $.ui.mount(BAND(form1Width(reset5) + 2)) // no room for the strip (the band keeps 2 columns): bar, percent, reset
   expect(await mid.find({ type: 'Text', text: /^[▁▂▃▄▅▆▇█·]{5}$/ })).toBeUndefined()
-  expect(await mid.find({ type: 'Text', text: /┃/ })).toBeDefined()
+  expect(await mid.find({ type: 'Text', text: /\$/ })).toBeDefined()
   await mid.unmount()
   const narrow = await $.ui.mount(BAND(22)) // the narrowest band (20 columns): no bar, the percent stays
-  expect(await narrow.find({ type: 'Text', text: /┃/ })).toBeUndefined()
+  expect(await narrow.find({ type: 'Text', text: /\$/ })).toBeUndefined()
   expect((await narrow.find({ type: 'Text', text: /^20%$/ })).props.color).toBe(AMBER) // under 40 columns it is the same retro look: an error tone is amber
   await narrow.unmount()
 })
@@ -442,11 +442,11 @@ test('usage cell: a reset on another day carries its date, so the same width tha
   expect(formatResetShort(reset5, Date.now())!.when).toMatch(/^\d\d-\d\d \d\d:\d\d$/) // `12-16 `
   const fits = await $.ui.mount(BAND(form1Width(reset5) + 2))
   expect(await fits.find({ type: 'Text', text: /↻\d\d-\d\d \d\d:\d\d/ })).toBeDefined()
-  expect(await fits.find({ type: 'Text', text: /┃/ })).toBeDefined()
+  expect(await fits.find({ type: 'Text', text: /\$/ })).toBeDefined()
   expect(await fits.find({ type: 'Text', text: /^[▁▂▃▄▅▆▇█·]{5}$/ })).toBeUndefined()
   await fits.unmount()
   const tight = await $.ui.mount(BAND(form1Width(reset5) + 1)) // one column short: the bar goes
-  expect(await tight.find({ type: 'Text', text: /┃/ })).toBeUndefined()
+  expect(await tight.find({ type: 'Text', text: /\$/ })).toBeUndefined()
   await tight.unmount()
 })
 
@@ -458,7 +458,7 @@ test('usage cell: with the rate field off nothing is drawn', async ($: any, on: 
   world($, on, w)
   await $.session.start(START)
   const none = await $.ui.mount(BAND(200))
-  expect(await none.find({ type: 'Text', text: /┃|20%/ })).toBeUndefined()
+  expect(await none.find({ type: 'Text', text: /\$|20%/ })).toBeUndefined()
   await none.unmount()
 })
 
@@ -472,7 +472,7 @@ for (const noColor of [true, false]) {
     world($, on, w)
     await $.session.start(START)
     const band = await $.ui.mount(BAND(200))
-    const bar = await band.find({ type: 'Text', text: /┃/ })
+    const bar = await band.find({ type: 'Text', text: /\$/ })
     expect(bar.text).toContain('█')
     expect(bar.text).not.toMatch(/[▓▒]/)
     if (noColor) expect(bar.props.color).toBeUndefined()

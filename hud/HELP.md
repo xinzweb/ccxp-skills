@@ -123,19 +123,19 @@ Opt-in: how your Claude subscription's two usage windows are going, on one row u
 Both at 0%, 30% and 100% used (the `%` shown is what is LEFT):
 
 ```
-DAY ▁▁▁▁· ███┃██████ 100% ↻22:59 || WEEK ▁▁▁▁··· ████┃█████ 100% ↻12-18 13:55 CST
+DAY ▁▁▁▁· ███$██████ 100% ↻22:59 || WEEK ▁▁▁▁··· ████$█████ 100% ↻12-18 13:55 CST
 ```
 
 ```
-DAY ▁▂▃·· █████┃█░░░ 70% ↻22:59 || WEEK ▁▂▃▃··· ████┃██░░░ 70% ↻12-18 13:55 CST
+DAY ▁▂▃·· █████$█░░░ 70% ↻22:59 || WEEK ▁▂▃▃··· ████$██░░░ 70% ↻12-18 13:55 CST
 ```
 
 ```
-DAY ▁▄▇█· ░░░┃░░░░░░ 0% ↻22:59 || WEEK ▁▄▇█··· ░░░░┃░░░░░ 0% ↻12-18 13:55 CST
+DAY ▁▄▇█· ░░░$░░░░░░ 0% ↻22:59 || WEEK ▁▄▇█··· ░░░░$░░░░░ 0% ↻12-18 13:55 CST
 ```
 
 - Strip (left): how much you had USED over the window (`▁` low to `█` full), left edge = last refill, right edge = next refill. `DAY` is 5 cells of 1 hour, `WEEK` 7 cells of 1 day; `·` = the future, or no sample yet. History starts when logging starts, so right after an upgrade it is mostly `·`; the week fills over the following days.
-- Bar (middle): how much is LEFT (full = 100%), with a `┃` tick where you would be if you used it evenly over the window. Fill shorter than the tick = faster than even.
+- Bar (middle): how much is LEFT (full = 100%), with a `$` tick where you would be if you used it evenly over the window. Fill shorter than the tick = faster than even.
 - Right: `↻` is "resets at" (`WEEK` always with the date as `MM-DD`, `DAY` only when not today); the timezone is named once, at the end of the row.
 - Colour, one rule for the bar, the percent and `runs out in` (these are tones: in the retro look red and amber both draw amber and green draws green, see `colors`): red = you would hit 100% before the reset (or nothing is left), amber = you would end above 80% of the limit, green = fine. With `NO_COLOR` the fill is the same `█` and the zone is not shown.
 - `/hud details` is unchanged: one row per window, with the word `reset` and `runs out in 28m` after a red one.

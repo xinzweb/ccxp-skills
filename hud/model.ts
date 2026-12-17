@@ -633,14 +633,14 @@ export function usageStrip(samples: ReadonlyArray<RateSample> | undefined, used:
 }
 
 /**
- * The 10-cell %left bar: `round(left / 10)` cells filled, with the pace tick `┃` over cell `k = clamp(round(timeLeftPct / 10), 1, 10)`
+ * The 10-cell %left bar: `round(left / 10)` cells filled, with the pace tick `$` over cell `k = clamp(round(timeLeftPct / 10), 1, 10)`
  * where `timeLeftPct` is the share of the window's TIME still left.
  */
 export function usageBar(left: number, timeLeftPct: number): string {
   const filled = Math.max(0, Math.min(10, Math.round(left / 10)))
   const k = Math.max(1, Math.min(10, Math.round(timeLeftPct / 10)))
   let out = ''
-  for (let i = 1; i <= 10; i++) out += i === k ? '┃' : i <= filled ? '█' : '░'
+  for (let i = 1; i <= 10; i++) out += i === k ? '$' : i <= filled ? '█' : '░'
   return out
 }
 
