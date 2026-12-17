@@ -172,7 +172,7 @@ The repo group (amber):
 - `CLONE` the clone you work in: repo, branch, claimed task
 - `HUB` the hub overview (when configured)
 - `QUEUE` the task queue breakdown (`📋 44 @main = 🟢30 🔗6 📚3`), then its weekly trend
-- `AUTOPILOT` two lines: status (on / paused / off, `max_dop` use with running cycles, red `stalled 2d` when the loop is overdue), then progress on one row (`✅ 8/24h ▲ 🔁26 AVG = 5.2/day`, then `working N, claimed M` = the autopilot's running cycles and the tasks its clones have claimed, shown while something is claimed, in amber when more are claimed than worked on, then `AP 32 ▂▃▅▆▇▅* /wk` = merges per week; without the `working N, claimed M` cell the row is 49 columns, so the trend stays on it from 61 terminal columns up, and with it (when shown) from 84)
+- `AUTOPILOT` two lines: status (on / paused / off, `max_dop` use with running cycles, red `stalled 2d` when the loop is overdue), then progress on one row (`✅ 8/24h ▲ 🔁26 AVG = 5.2/day`, then `working N, claimed M` = the autopilot's running cycles and the tasks its clones have claimed, shown while something is claimed, as a warning (amber in the band, the group colour in details) when more are claimed than worked on, then `AP 32 ▂▃▅▆▇▅* /wk` = merges per week; without the `working N, claimed M` cell the row is 49 columns, so the trend stays on it from 61 terminal columns up, and with it (when shown) from 84)
 
 There is no separate trend section: each weekly sparkline with its change ends its section's line, and a section with only a trend shows just that.
 
