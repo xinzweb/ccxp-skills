@@ -1,10 +1,14 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: owner request in conversation, 2026-12-16 (after running /hud help); follows PR #613 (T20261216-906176, the retro look)
 related: T20261216-906176
 type: feature
 description: HUD NO_COLOR drops colour only (no fallback machinery) and a new /hud help legend topic
+claimed_by: cc1-9f320372:66321e3b78e4ac14
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-14
 ---
 
 # T20261216-143335: HUD: NO_COLOR drops colour only, and add /hud help legend
