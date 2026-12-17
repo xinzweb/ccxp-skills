@@ -176,3 +176,37 @@ EOF
   run reclaim_sweep --apply
   [[ "$output" == *"freed T20260101-999999"* ]]   # _session_log line on stderr; run merges 2>&1
 }
+
+# --- clone lock (T20261019-187676) -------------------------------------------
+
+_stub_fresh_commit_stale_pr() {
+  _tc_pr_activity_hours() { printf '99999'; }
+  _tc_hours_since_last_commit() { printf '0'; }
+  _tc_has_live_run() { printf ''; }
+  export -f _tc_pr_activity_hours _tc_hours_since_last_commit _tc_has_live_run
+}
+
+@test "sweep: a same-host claim whose clone lock is dead is freed at once, with the reason" {
+  export LOCK_STATE_DIR="$BATS_TEST_TMPDIR/locks" LOCK_BOOT_ID=bootA
+  claimant_machine_id() { printf 'a1b2c3d4'; }
+  sleep 300 3>&- >/dev/null 2>&1 & local holder=$!
+  LOCK_SELF_PID="$holder" clone_lock_acquire 0123456789abcdef >/dev/null
+  kill "$holder"; wait "$holder" 2>/dev/null || true
+  _stub_fresh_commit_stale_pr
+  _tc_claimant_id() { printf 'cc1-ffffffff:aaaaaaaaaaaaaaaa'; }
+  _mk_claimed_task T20261201-111111 "In Progress" cc1-a1b2c3d4:0123456789abcdef
+  LOCK_SELF_PID="$$" run reclaim_sweep --apply
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"reclaimed T20261201-111111"* ]]
+  [[ "$output" == *"[clone lock: dead]"* ]]
+}
+
+@test "sweep: a foreign-host claim with fresh activity is left alone (window rules unchanged)" {
+  export LOCK_STATE_DIR="$BATS_TEST_TMPDIR/locks" LOCK_BOOT_ID=bootA
+  claimant_machine_id() { printf 'a1b2c3d4'; }
+  _stub_fresh_commit_stale_pr
+  _tc_claimant_id() { printf 'cc1-ffffffff:aaaaaaaaaaaaaaaa'; }
+  _mk_claimed_task T20261201-222222 "In Progress" cc1-99999999:0123456789abcdef
+  LOCK_SELF_PID="$$" run reclaim_sweep --apply
+  [[ "$output" != *"reclaimed T20261201-222222"* ]]
+}

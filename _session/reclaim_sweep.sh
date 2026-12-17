@@ -70,7 +70,7 @@ reclaim_sweep() {
     return 0
   fi
 
-  local dir mine f id status claimed_by verdict shown
+  local dir mine f id status claimed_by verdict shown why key
   dir="$(_tc_task_dir)"
   mine="$(_tc_claimant_id)"
 
@@ -100,7 +100,11 @@ reclaim_sweep() {
     # opaque hash, and the short form plus role is what a person reading this
     # line can actually use. Legacy values pass through unchanged.
     shown="$(claimant_display "$claimed_by" "$(_tc_fm_get "$f" claimed_role)")"
-    printf 'reclaimed %s — dead claimant %s (was %s)\n' "$id" "$shown" "$status"
+    why=""
+    if key="$(clone_lock_key_of "$claimed_by")"; then
+      case "$(clone_lock_state "$key")" in stale:dead|stale:incomplete) why=" [clone lock: dead]" ;; stale:rebooted) why=" [clone lock: rebooted]" ;; esac
+    fi
+    printf 'reclaimed %s — dead claimant %s (was %s)%s\n' "$id" "$shown" "$status" "$why"
     _session_log "  ⚠ reclaim_sweep: freed $id (dead claimant: $shown, was $status)"
   done
 

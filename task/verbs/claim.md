@@ -105,7 +105,8 @@ mode note there is kept in sync with this one.
      (`task_claim.sh claimant-id`), the task is held by another agent. Check
      `task_claim.sh reclaimable T<id>` — `live` means stop and report who
      holds it; `reclaimable` means a stale claim you may take over (a
-     removed clone at once, an ended session after an hour, otherwise 12
+     removed clone or a dead or rebooted same-host agent (clone lock) at once
+     unless the task is in Review or a PR is active, an ended session after an hour, otherwise 12
      hours without activity; your own claim and takeover PRs do not count).
    - `bash <skills-root>/_session/lint_frozen.sh is-frozen dev/TODO/T<id>-*.md`
      — exit 0 (frozen) means the claim PR cannot merge (a pre-existing
