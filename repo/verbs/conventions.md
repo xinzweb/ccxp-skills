@@ -32,7 +32,7 @@ The single source of truth for how Your Company repos structure their `CLAUDE.md
 1. **Stay focused.** Hard cap: 200 lines / 8 KB. If it grows past that, split into topic files (`dev/guidelines/branching.md`, `dev/guidelines/scripts.md`, etc.).
 2. **Required sections:** Core Principles (KISS/DRY), Branch and Merge Policy, TODO Lifecycle, Script Standards, Documentation. **Optional** (a repo deletes what it does not use): Multi-repo, Release & Versioning (SemVer rubric by what a caller relies on; delete it when the repo has no versioned releases), Deprecations.
 3. **TODO Lifecycle** must define: task ID format (`TYYYYMMDD-NNNNNN`), status flow (Open → Design → In Progress → Review → Done), the move-to-JOURNAL completion step, and the "no CLAUDE.md journaling" rule.
-4. **Documentation must instruct bullet-first writing.** Markdown docs (README, guidelines, task files, JOURNAL entries) should chunk information into bullet points, short lists, and tables rather than long prose paragraphs — write for scanning, not top-to-bottom reading. This is the "Information Mapping" / scannable-content principle: a reader should be able to find the one fact they need without parsing a paragraph to extract it. Reserve prose paragraphs for narrative that genuinely doesn't decompose (e.g. a root-cause story, a rationale). See `templates/guidelines.md`'s Documentation section for the canonical wording.
+4. **Documentation must instruct bullet-first writing.** Markdown docs (README, guidelines, task files, JOURNAL entries) should chunk information into bullet points, short lists, and tables rather than long prose paragraphs — write for scanning, not top-to-bottom reading. This is the "Information Mapping" / scannable-content principle: a reader should be able to find the one fact they need without parsing a paragraph to extract it. Reserve prose paragraphs for narrative that genuinely doesn't decompose (e.g. a root-cause story, a rationale). See `repo-conventions/templates/guidelines.md`'s Documentation section for the canonical wording.
 
 ### dev/ folder layout
 
@@ -59,7 +59,7 @@ A hub repo coordinates several repos that each keep their own `dev/TODO/queue.md
 
 ### Task-file frontmatter
 
-Every `dev/TODO/` and `dev/PARKING/` file is linted against a strict allowlist (see `templates/task.md`):
+Every `dev/TODO/` and `dev/PARKING/` file is linted against a strict allowlist (see `repo-conventions/templates/task.md`):
 
 - **Required:** `status`, `estimation`.
 - **Authored-optional:** `priority`, `deadline`, `depends_on`, `blocks` (retired: warns, use `depends_on`), `blocked-by`, `source`, `target-repo`, `target-path`, `related`, `owner`, `description`, `support-issue`, `support-report`.
@@ -99,7 +99,7 @@ Any other top-level key is a violation. `status` must lead with a known value (O
 - Allow-list: `dev/.link-allowlist` (fnmatch globs, `#` comments) or `--allow GLOB`.
 - `lint.sh` runs it warn-only; `LINT_LINKS_HARD=1` makes it a violation.
 - Rollout: `--fix`, hand-fix the rest, baseline with `--print-allowlist > dev/.link-allowlist`, then go hard.
-- Required check: copy `templates/link-check.yml` to `.github/workflows/`, then add `link-check` to the `main` ruleset's `required_status_checks`.
+- Required check: copy `repo-conventions/templates/link-check.yml` to `.github/workflows/`, then add `link-check` to the `main` ruleset's `required_status_checks`.
 
 ### Internal-identifier check (`lint_identifiers.py`)
 
@@ -161,7 +161,7 @@ For each missing or empty file, offer to copy from the template:
 
 **Always show a diff and ask before overwriting** an existing non-empty file. Never clobber silently.
 
-The `templates/` dir also holds the **per-task scaffolds** — `task.md` (new TODO files, used by `/task new`) and `design-doc.md` (design sections, used by `/drive`). These are copied per *task*, not stamped into a repo, so `sync` leaves them alone.
+The `repo-conventions/templates/` dir also holds the **per-task scaffolds** — `task.md` (new TODO files, used by `/task new`) and `design-doc.md` (design sections, used by `/drive`). These are copied per *task*, not stamped into a repo, so `sync` leaves them alone.
 
 ### `show` (default)
 
