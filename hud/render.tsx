@@ -9,6 +9,9 @@ import { type Seg, bandRows, detailBlocks } from './model'
 /** True when NO_COLOR (https://no-color.org) is set and non-empty. */
 export const noColorValue = (v: unknown): boolean => typeof v === 'string' && v !== ''
 
+/** The width the band is laid out for when the engine does not report one. */
+const UNKNOWN_WIDTH = 80
+
 /** The prompt row wrapped in the configured frame; `inner` is the engine's own drawing. */
 export function userMessageTree(
   ui: { Box: any; Text: any },
@@ -31,8 +34,8 @@ export function userMessageTree(
  * the top and repo groups are amber and the session group green (`DETAIL_COLOR`); in the one-row band the text is green and a warning or
  * failing cell is amber. A failing cell is bold and underlined (with its `✗`), never red and never reverse video, and the tones
  * collapse into the colour, so meaning rests on the marks. With `noColor` (NO_COLOR) it is the same rows and text without any colour
- * (bold and underline stay); a narrow terminal (under 40 columns) or an unknown width is the same look too, the rows only cut to the
- * width when it is known. There are no dividers and no other fallback.
+ * (bold and underline stay); a narrow terminal (under 40 columns) or an unknown width is the same look too, an unknown width is laid out as
+ * 80 columns. There are no dividers and no other fallback.
  */
 export function bandTree(
   ui: { Box: any; Text: any },
@@ -44,15 +47,17 @@ export function bandTree(
   noColor = false,
 ) {
   const { Box, Text } = ui
-  const detailAll = expanded ? detailBlocks(snap, cfg, columns, Date.now()) : []
+  // An unknown width (not a finite number) is drawn as 80 columns, so every cell still gets its usual forms.
+  const known = typeof columns === 'number' && Number.isFinite(columns) && columns > 0
+  const width = known ? Math.floor(columns) : UNKNOWN_WIDTH
+  const detailAll = expanded ? detailBlocks(snap, cfg, width, Date.now()) : []
   const cap = Math.max(1, maxRows)
   // Rows past the engine's height cap are not dropped silently: the last visible row says how many are hidden.
   const kept = Math.max(0, cap - 1)
-  const detail = detailAll.length <= cap ? detailAll : [...detailAll.slice(0, kept), { row: [{ text: `… ${detailAll.length - kept} more rows hidden (not enough height)`, dim: true }] as Seg[], group: detailAll[Math.max(0, kept - 1)]!.group }]
-  const rows = detail.length > 0 ? detail.map(b => b.row) : bandRows(snap, cfg, columns)
+  const detail = detailAll.length <= cap ? detailAll : [...detailAll.slice(0, kept), { row: [{ text: `… ${detailAll.length - kept} more rows hidden (not enough height)`, dim: true }] as Seg[], group: detailAll[Math.max(0, kept - 1)]?.group ?? 'top' }]
+  const rows = detail.length > 0 ? detail.map(b => b.row) : bandRows(snap, cfg, width)
   if (rows.length === 0) return null
-  // Cut to the width only when it is known.
-  const room = typeof columns === 'number' && Number.isFinite(columns) ? Math.floor(columns) - 2 : Infinity
+  const room = width - 2
   return (
     <Box flexDirection="column" paddingX={1}>
       {rows.map((row, i) => {

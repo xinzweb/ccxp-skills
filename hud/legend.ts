@@ -87,7 +87,7 @@ export const LEGEND: readonly LegendGroup[] = [
       e('+', 'nightly day: every run succeeded', 'nightly +-++.-+'),
       e('-', 'nightly day: at least one run failed or timed out', 'nightly +-++.-+'),
       e('.', 'nightly day: no finished run', 'nightly +-++.-+'),
-      e('!', 'a KPI value that misses its target', 'TTFR 30h !'),
+      e('!', 'a KPI value that misses its target', 'TTFR 30h!'),
     ],
   },
   {

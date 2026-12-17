@@ -595,7 +595,7 @@ test('/hud details with a red CI: bold underlined text in the group colour with 
 const textsOf = async (band: any) => (await band.findAll({ type: 'Text' })).filter((t: any) => t.text !== 'engine').map((t: any) => t.text)
 
 test('/hud details with NO_COLOR: the same rows and text as in colour, minus every colour; bold and underline stay; no dividers', async ($: any, on: any) => {
-  const { band, w, dividers } = await detailsBand($, on, { theme: 'dark' })
+  const { band, w } = await detailsBand($, on, { theme: 'dark' })
   const inColour = await textsOf(band)
   await band.unmount()
   w.noColor = true
@@ -609,7 +609,6 @@ test('/hud details with NO_COLOR: the same rows and text as in colour, minus eve
   expect([failing.props.bold, failing.props.underline]).toEqual([true, true])
   expect(await plain.find({ type: 'Text', text: /FAILING/ })).toBeUndefined()
   expect(await plain.find({ type: 'Text', text: /^─+ (session|repo) ─+$/ })).toBeUndefined()
-  expect(dividers).toBeDefined()
   await plain.unmount()
 })
 
@@ -626,6 +625,24 @@ for (const [name, columns] of [['under 40 columns', 30], ['an unknown width', un
     await narrow.band.unmount()
   })
 }
+
+test('an unknown width is laid out as 80 columns: the same rows as at 80, in details and in the band', async ($: any, on: any) => {
+  const unknown = await detailsBand($, on, { columns: undefined })
+  const atUnknown = await textsOf(unknown.band)
+  await unknown.band.unmount()
+  const at80 = await $.ui.mount(BAND(80))
+  expect(await textsOf(at80)).toEqual(atUnknown)
+  expect(atUnknown.some((t: string) => /^SESSION/.test(t))).toBe(true)
+  await at80.unmount()
+  await $.command.run({ command: 'hud', args: 'details' }) // collapse: the one-row band
+  const bandUnknown = await $.ui.mount(BAND(undefined as any))
+  const bandTexts = await textsOf(bandUnknown)
+  await bandUnknown.unmount()
+  const band80 = await $.ui.mount(BAND(80))
+  expect(await textsOf(band80)).toEqual(bandTexts)
+  expect(bandTexts.join('')).toContain('ctx 64%') // the cell the old NaN layout dropped
+  await band80.unmount()
+})
 
 test('/hud details cut by maxRows: the "more rows hidden" line takes the group colour of the row above it', async ($: any, on: any) => {
   const w = fresh()
