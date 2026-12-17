@@ -15,7 +15,7 @@ One process for everything a release changes that an owner must notice: a name t
 
 - **Announce** (release N, a minor): the replacement ships first; the old thing still works and says so; a registry row and a removal task exist before the PR merges.
 - **Window**: at least one release is cut after N and before the removal release, so one full minor release carries both the old thing and its replacement. Count releases, not days: releases are cut on demand.
-- **Remove**: only in a MAJOR (the SemVer rubric in `dev/guidelines.md` makes a renamed or removed published skill or command, and information removed from the UI, a MAJOR; so is any other removal listed in the registry), through the removal task named in the registry row; the release notes list it under "Removed".
+- **Remove**: only in a MAJOR (the SemVer rubric in `dev/guidelines.md` decides what is breaking: a removal that breaks what a caller relies on is a MAJOR), through the removal task named in the registry row; the release notes list it under "Removed".
 - **Re-date**: a row may move only to the next MAJOR after the one it names, never skip one, and the same release ships notices that match.
 
 ## 2. The registry
