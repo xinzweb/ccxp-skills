@@ -33,3 +33,4 @@ reprioritize.
 - [T20261216-353529](T20261216-353529-meeting-secretary-zoom-design.md): Meeting secretary for Zoom sessions (design only)
 - [T20261217-207515](T20261217-207515-semver-rubric-caller-view.md): Rewrite the SemVer rubric to the caller-view definition
 - [T20261217-382291](T20261217-382291-hud-pace-tick-dollar.md): HUD pace tick is `$`
+- [T20261217-156499](T20261217-156499-template-release-versioning-section.md): Add a Release & Versioning section to the guidelines template
