@@ -1,9 +1,13 @@
 ---
-status: Open
+status: Design
 estimation: 1
 type: bug
 source: this conversation, 2026-12-17 (owner: "57 how to prevent such small mistake?"; job 1309)
 related: T20261216-360417, T20261214-100864, T20261214-213302, T20261214-565295
+claimed_by: cc1-9f320372:aefe1a77bfd147d9
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-14
 ---
 
 # T20261217-350760: Task write verbs never write into the session's active repo from another repo's clone, and honour DRIVE_NO_ACTIVE / CCXP_NO_ACTIVE
