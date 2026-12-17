@@ -1,13 +1,13 @@
 ---
-status: Design
+status: Done
 estimation: 1
 source: this conversation, 2026-12-16 (owner feedback after updating to 8.2.0)
 related: T20261216-917005
 type: feature
 description: /hud details tints the rows of each group with a background (config sectionFill), not the label foreground
-claimed_by: cc1-9f320372:c1e6ffdc261bae16
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-14
 ---
 
@@ -69,6 +69,17 @@ Design approved in-conversation 2026-12-16 (the owner's request and the spec in 
 - [x] Fallbacks with dividers (NO_COLOR, under 40 columns, unknown theme) and the alert row wins: `hud/hooks.test.tsx` "NO_COLOR", "under 40 columns", "unknown theme", "red CI"
 - [x] Docs: `hud/README.md` (config table, Fill, details layout) and `hud/HELP.md` (colors, details)
 
+## Closed (2026-12-16)
+
+- Shipped in PR #613 (`feat(hud): per-group row backgrounds in /hud details, sectionFill config`); `claude plugin test .` 379 pass, 0 fail
+- Met: every Done criterion above; the dividers fall back under NO_COLOR, under 40 columns, `sectionFill: false` and an unknown theme
+- Unverified until the owner runs it: a real terminal look (`/hud config`, then `/hud details`); his config file was not touched
+- Quality probe: T20261216-906176 (2026-12-16) 15 files, shellcheck clean, design score 83; no regression
+- Follow-ups filed: none
+
 ## Skills invoked
 
-(filled at close)
+- TDD (`ccxp-skills:tdd`): no separate cycle; tests were written with the code, then the old tint tests rewritten, all green
+- Verification (`ccxp-skills:verification-before-completion`): yes, Phase 3.6 and /address-pr gates
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): see PR #613 review comment
