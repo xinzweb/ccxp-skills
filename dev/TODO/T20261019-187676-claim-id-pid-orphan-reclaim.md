@@ -324,14 +324,15 @@ acquired_at=2026-10-19T13:00:00Z
 
 ### 4.11 Revision 2026-12-17 (reconcile with the code now on `main`)
 
-The independent design review found that T20261215-363036 landed after this design was written; where 4.3 to 4.9 conflict with it, this section wins.
+The independent design review found that T20261215-363036 landed after this design was written; where 4.1 to 4.9 conflict with this section it wins. In particular superseded: the 7th `lock_state` argument and table in 4.4/4.5, the `.v1` rollout marker and its open question in 4.9, `TASK_CLAIM_STALE_DAYS` (the code uses hours, `TASK_CLAIM_STALE_HOURS`), and every line citation in sections 1 to 4.5 (use the corrected ones below).
 
 - `_tc_reclaim_decide` already takes `$7 host_state` (`gone|dead|alive|unknown`), `$8` dead window, `$9` alive window (`_session/task_claim.sh:294-398`); `_tc_host_state` (`:527`) derives it from the claimant cache and the session registry. There is no new 7th argument.
 - The clone lock becomes the first input of `_tc_host_state`, for a same-host current-shape claim:
   - lock `held` or `mine`: `alive` (as today, the lock is the stronger evidence).
-  - lock `stale:dead`, `stale:rebooted`, `stale:incomplete`: new value `orphan`, unless the task is in `Review` or has an open PR (grace rule, 4.6), then `dead`.
+  - lock `stale:dead`, `stale:rebooted`, `stale:incomplete`: new value `orphan`.
   - lock `none` (pre-lock claim): fall through to the existing registry logic, so the migration window of 4.9 is the existing behaviour and needs no marker file.
-- `_tc_reclaim_decide` treats `orphan` like `gone` (reclaimable with no wait); `live_signal` still wins.
+  - Order inside `_tc_host_state`: the existing `gone` check (clone directory missing) stays first and wins; the lock is consulted next (its key is `${claimed_by#*:}`, no cache needed); the registry logic runs last. `held`/`mine` therefore select the `alive` window instead of 4.5's plain `live`: a deliberate change, the live holder is still never stolen within that window.
+- The grace rule (4.6) lives in `_tc_reclaim_decide`, which already has the facts (`status`, `pr_days`): `orphan` is reclaimable at once only when the status is `In Progress` and `pr_days` shows no recent PR activity (>= the base window); a `Review` status or a recently active PR keeps the base window (never the shorter dead window). `live_signal` still wins first. Both callers pass the value through: `_tc_reclaimable` (`:990`) and `_tc_reclaimable_remote` (`:919`, the `--exclude-pr` path, which has no local lock for a foreign clone and so never yields `orphan`).
 - Citations corrected: `acquire` is `_tc_acquire` (`:753`), `reclaimable` is `_tc_reclaimable` (`:990`), the id derivation is `claimant_id()` (`_session/claimant-id.sh:103-108`), the claim verb doc is `task/verbs/claim.md` (there is no `claim/SKILL.md`).
 - Solo-repo mode (`drive/SKILL.md:32,165,167`, `task/verbs/claim.md:26`) is not touched here: T20260827-238870 is claimed and owns it. Everything in 4.1 to 4.9 that says "delete solo-repo mode" is dropped.
 
