@@ -8,6 +8,8 @@
 #   hud-rate-cache.sh path
 #   hud-rate-cache.sh history RESETS_AT        the usage samples of the live 5-hour window, as JSON (below)
 #   hud-rate-cache.sh history-week RESETS_AT   the same for the live 7-day window
+#   hud-rate-cache.sh rounds                   the newest 5-hour windows the log holds, with their samples (below)
+#   hud-rate-cache.sh rounds-week              the same for the 7-day log
 #
 # File: <cache dir>/rate-limits.json, the cache dir being $CCXP_HUD_CACHE_DIR or <profile>/state/hud-cache. Mode 600,
 # replaced atomically (temp file, then rename), so a reader never sees half a file.
@@ -24,8 +26,15 @@
 # there are none. History starts when logging starts: the strip has gaps until samples accrue.
 #
 # Weekly log (T20261214-821921): the seven-day window goes to the sibling <cache dir>/rate-history-week.jsonl, same line
-# shape, one sample per 1-hour slot, retention 8 days (more than the window), same cap and rules; `history-week` reads it.
+# shape, one sample per 1-hour slot, retention 15 days (the live window plus the whole one before it, so there is a last-week
+# strip; 8 days before T20261217-360919), same cap and rules; `history-week` reads it.
 # A sibling file, not extra lines: a session still running an older plugin rewrites rate-history.jsonl with its 3-day cutoff.
+# (A session still running a plugin older than T20261217-360919 also cuts the weekly file back to 8 days.)
+#
+# Rounds (T20261217-360919): one log holds several windows, told apart by their reset time `r` (successive windows differ by
+# at least the window length). `rounds` / `rounds-week` print the newest 3 as [{"r":<reset>,"s":[{"t":..,"u":..},..]},..],
+# newest first, samples oldest first; lines whose `r` is within 60 s of each other are one window. Nothing (exit 0) when
+# there are none. The HUD draws the previous window behind the current one, and keeps a window the engine no longer reports.
 #
 # write: nothing valid on stdin (no window with a numeric percentage) means no write and exit 0; an older file is kept
 # and goes stale by its own written_at. read: exit 0 and the JSON on stdout, with windows whose resets_at has passed
@@ -38,7 +47,7 @@ _HRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 _HRC_HIST_KEEP_SEC=$(( 3 * 86400 ))
 _HRC_HIST_MAX_BYTES=65536
 _HRC_SLOT_SEC=900
-_HRC_WEEK_KEEP_SEC=$(( 8 * 86400 ))
+_HRC_WEEK_KEEP_SEC=$(( 15 * 86400 ))
 _HRC_WEEK_SLOT_SEC=3600
 
 _hrc-now() { printf '%s' "${HUD_RATE_NOW:-$(date +%s)}"; }
@@ -173,6 +182,21 @@ hud-rate-history-read() {
   printf '%s\n' "$out"
 }
 
+# $1: the log's file stem. The newest windows of the log with their samples (see the header); nothing when there are none.
+hud-rate-rounds-read() {
+  local stem="$1" dir file out
+  command -v jq >/dev/null 2>&1 || return 0
+  dir=$(_hrc-dir) || return 0
+  file="$dir/$stem.jsonl"
+  [ -r "$file" ] || return 0
+  out=$(jq -csR '[split("\n")[] | fromjson? | select(type == "object" and (.t | type) == "number" and (.u | type) == "number" and (.r | type) == "number")]
+    | sort_by(.r)
+    | reduce .[] as $x ([]; if length > 0 and ($x.r - .[-1].r) <= 60 then .[-1].r = $x.r | .[-1].s += [{t: $x.t, u: $x.u}] else . + [{r: $x.r, s: [{t: $x.t, u: $x.u}]}] end)
+    | reverse | .[:3] | map(.s |= sort_by(.t))' "$file" 2>/dev/null) || return 0
+  [ -n "$out" ] && [ "$out" != "[]" ] || return 0
+  printf '%s\n' "$out"
+}
+
 hud-rate-cache-read() {
   local max="" file now out at
   while [ $# -gt 0 ]; do
@@ -208,7 +232,9 @@ hud-rate-cache() {
     path) hud-rate-cache-path ;;
     history) hud-rate-history-read rate-history "$@" ;;
     history-week) hud-rate-history-read rate-history-week "$@" ;;
-    *) echo "usage: hud-rate-cache.sh write | read [--max-age SECONDS] | path | history RESETS_AT | history-week RESETS_AT" >&2; return 64 ;;
+    rounds) hud-rate-rounds-read rate-history ;;
+    rounds-week) hud-rate-rounds-read rate-history-week ;;
+    *) echo "usage: hud-rate-cache.sh write | read [--max-age SECONDS] | path | history RESETS_AT | history-week RESETS_AT | rounds | rounds-week" >&2; return 64 ;;
   esac
 }
 

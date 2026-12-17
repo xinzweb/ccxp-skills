@@ -177,7 +177,7 @@ EOF
   [ "$output" = "$CCXP_HUD_CACHE_DIR/rate-limits.json" ]
 }
 
-# ---- weekly window (T20261214-821921): a sibling log, one sample per hour, kept 8 days ----
+# ---- weekly window (T20261214-821921): a sibling log, one sample per hour, kept 15 days (T20261217-360919) ----
 
 # week USED RESETS -> the stdin of `write` for the seven-day window
 week() { printf '{"seven_day":{"used_percentage":%s,"resets_at":%s}}' "$1" "$2"; }
@@ -206,20 +206,20 @@ W() { printf '%s' "$CCXP_HUD_CACHE_DIR/rate-history-week.jsonl"; }
   [ "$(wc -l < "$(W)" | tr -d ' ')" = 1 ]
 }
 
-@test "weekly: retention keeps more than 7 days (8) and prunes older lines on write" {
+@test "weekly: retention keeps more than 14 days (15) and prunes older lines on write" {
   mkdir -p "$CCXP_HUD_CACHE_DIR"
-  old=$(( 1800000000 - 8 * 86400 - 3600 ))
-  keep=$(( 1800000000 - 7 * 86400 - 3600 ))
+  old=$(( 1800000000 - 15 * 86400 - 3600 ))
+  keep=$(( 1800000000 - 14 * 86400 - 3600 ))
   printf '{"t":%s,"u":5,"r":1800400000}\n{"t":%s,"u":6,"r":1800400000}\n' "$old" "$keep" > "$(W)"
   week 20 1800400000 | bash "$RC" write
   [ "$(jq -r '.t' "$(W)" | tr '\n' ' ')" = "$keep 1800000000 " ]
 }
 
-@test "weekly: a full 8 days of hourly samples fits under the size cap with nothing dropped" {
+@test "weekly: a full 15 days of hourly samples fits under the size cap with nothing dropped" {
   mkdir -p "$CCXP_HUD_CACHE_DIR"
-  awk -v s=1799312400 'BEGIN { for (i = 0; i < 190; i++) printf "{\"t\":%d,\"u\":99.9,\"r\":1800400000}\n", s + i * 3600 }' > "$(W)"
+  awk -v s=1798707600 'BEGIN { for (i = 0; i < 359; i++) printf "{\"t\":%d,\"u\":99.9,\"r\":1800400000}\n", s + i * 3600 }' > "$(W)"
   week 20 1800400000 | bash "$RC" write
-  [ "$(wc -l < "$(W)" | tr -d ' ')" = 191 ]
+  [ "$(wc -l < "$(W)" | tr -d ' ')" = 360 ]
   [ "$(wc -c < "$(W)" | tr -d ' ')" -le 65536 ]
 }
 
@@ -273,4 +273,43 @@ W() { printf '%s' "$CCXP_HUD_CACHE_DIR/rate-history-week.jsonl"; }
   week 12 1800400000 | bash "$RC" write
   run bash "$RC" history-week 1800400000
   [ "$output" = '[{"t":1800000000,"u":40},{"t":1800003600,"u":40}]' ]
+}
+
+# ---- rounds (T20261217-360919): the newest windows of a log, so the HUD can draw the one before and keep an expired one ----
+
+@test "rounds: newest window first, samples oldest first, lines whose reset is within 60 s are one window" {
+  mkdir -p "$CCXP_HUD_CACHE_DIR"
+  printf '%s\n' '{"t":1799990000,"u":60,"r":1800000000}' '{"t":1799980000,"u":20,"r":1799999970}' \
+    '{"t":1800001000,"u":5,"r":1800018000}' 'not json' '{"t":"x","u":1,"r":1800018000}' > "$H"
+  run bash "$RC" rounds
+  [ "$status" -eq 0 ]
+  [ "$output" = '[{"r":1800018000,"s":[{"t":1800001000,"u":5}]},{"r":1800000000,"s":[{"t":1799980000,"u":20},{"t":1799990000,"u":60}]}]' ]
+}
+
+@test "rounds: at most three windows, the newest ones" {
+  mkdir -p "$CCXP_HUD_CACHE_DIR"
+  for i in 1 2 3 4 5; do printf '{"t":%s,"u":%s,"r":%s}\n' "$((1800000000 + i))" "$i" "$((1800000000 + i * 18000))"; done > "$H"
+  run bash "$RC" rounds
+  [ "$(jq -c '[.[].s[0].u]' <<<"$output")" = '[5,4,3]' ]
+}
+
+@test "rounds-week: reads the weekly log only; no log or an empty one prints nothing" {
+  run bash "$RC" rounds
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  week 41 1800400000 | bash "$RC" write
+  run bash "$RC" rounds-week
+  [ "$output" = '[{"r":1800400000,"s":[{"t":1800000000,"u":41}]}]' ]
+  run bash "$RC" rounds
+  [ -z "$output" ]
+  : > "$(W)"
+  run bash "$RC" rounds-week
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "rounds: the last window survives its own reset (an expired window is still there to draw)" {
+  win 80 1800004000 | bash "$RC" write
+  HUD_RATE_NOW=1800010000 run bash "$RC" rounds
+  [ "$output" = '[{"r":1800004000,"s":[{"t":1800000000,"u":80}]}]' ]
 }

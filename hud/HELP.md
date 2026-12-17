@@ -120,26 +120,25 @@ In `/hud details` the RELEASE row shows the plugin's GitHub address first (click
 
 Opt-in: how your Claude subscription's two usage windows are going, on one row under the band: `DAY` = the 5-hour window, `WEEK` = the 7-day one, joined by `||`. Switch: `rate` in `fields` (not on by default).
 
-Both at 0%, 30% and 100% used (the `%` shown is what is LEFT):
+Both rows stay on screen. Bar and percent count what is USED, the same way as the strip:
 
 ```
-DAY ▁▁▁▁· ███$██████ 100% ↻22:59 || WEEK ▁▁▁▁··· ████$█████ 100% ↻12-18 13:55 CST
+DAY ▁▂▃▄▅ ████░$░░░░ 42% ↻18:20 || WEEK ▁▂▃▄▅▆▇ █████$░░░░ 58% ↻12-18 16:00 CST
 ```
 
-```
-DAY ▁▂▃·· █████$█░░░ 70% ↻22:59 || WEEK ▁▂▃▃··· ████$██░░░ 70% ↻12-18 13:55 CST
-```
+Just after the 5-hour window rolled over (nothing known about the new one yet, so every strip cell is the last round):
 
 ```
-DAY ▁▄▇█· ░░░$░░░░░░ 0% ↻22:59 || WEEK ▁▄▇█··· ░░░░$░░░░░ 0% ↻12-18 13:55 CST
+DAY ▂▅▆▇▇ $░░░░░░░░░ 0% ↻--:-- || WEEK ▁▂▃▄▅▆▇ █████$░░░░ 58% ↻12-18 16:00 CST
 ```
 
-- Strip (left): how much you had USED over the window (`▁` low to `█` full), left edge = last refill, right edge = next refill. `DAY` is 5 cells of 1 hour, `WEEK` 7 cells of 1 day; `·` = the future, or no sample yet. History starts when logging starts, so right after an upgrade it is mostly `·`; the week fills over the following days.
-- Bar (middle): how much is LEFT (full = 100%), with a `$` tick where you would be if you used it evenly over the window. Fill shorter than the tick = faster than even.
-- Right: `↻` is "resets at" (`WEEK` always with the date as `MM-DD`, `DAY` only when not today); the timezone is named once, at the end of the row.
-- Colour, one rule for the bar, the percent and `runs out in` (these are tones: in the retro look red and amber both draw amber and green draws green, see `colors`): red = you would hit 100% before the reset (or nothing is left), amber = you would end above 80% of the limit, green = fine. With `NO_COLOR` the fill is the same `█` and the zone is not shown.
-- `/hud details` is unchanged: one row per window, with the word `reset` and `runs out in 28m` after a red one.
-- A window with no reset time is the short text `58% left`. A limit Claude does not report (API-key use, older versions) is left out of the row; with only one window there is no `||`.
+- Strip (left): how much you had USED over the window (`▁` low to `█` full), left edge = last refill, right edge = next refill. `DAY` is 5 cells of 1 hour, `WEEK` 7 cells of 1 day.
+- Cells this round has reached are bright. Cells still to come show the LAST round's value at the same hour or day in dim gray, so you can see whether you are doing better or worse. `·` = no sample (this round's past) or no last round yet. History starts when logging starts, and a last week needs two weeks of log.
+- Bar (middle): how much is USED (full = 100%), with a `$` tick at the share of the window's TIME that has passed. Fill running past the tick = faster than even.
+- Right: `↻` is "resets at" (`WEEK` always with the date as `MM-DD`, `DAY` only when not today); the timezone is named once, at the end of the row. `↻--:--` = the new window is not known until your next request.
+- Colour, one rule for the bar, the percent and `runs out in` (these are tones: in the retro look red and amber both draw amber and green draws green, see `colors`): red = you would hit 100% before the reset (or nothing is left), amber = you would end above 80% of the limit, green = fine. With `NO_COLOR` the fill is the same `█` and the zone is not shown; last-round cells are then told apart only by being normal weight instead of bold.
+- `/hud details` shows one row per window, with the word `reset` (`reset not known yet` after a rollover) and `runs out in 28m` after a red one.
+- A window with no reset time is the short text `42% used`. A limit Claude does not report and the HUD never saw (API-key use, older versions) is left out of the row; with only one window there is no `||`.
 - When the terminal is narrow the row shrinks (strips, then bars, then one glyph, then just the percents) and stays one row, keeping the labels. It needs about 81 columns in full. The HUD also saves the latest numbers and the usage history to small files in the HUD cache folder (`rate-limits.json`, `rate-history.jsonl`, `rate-history-week.jsonl`).
 
 ## colors | colours, markers

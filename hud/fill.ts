@@ -107,6 +107,9 @@ export function fitSegs(segs: Seg[], max: number): Seg[] {
  */
 export const RETRO = { amber: '#c08030', green: '#33ff33' } as const
 
+/** The dim gray of a usage strip's last-round cells (T20261217-360919), the same in the band and in `/hud details`. */
+export const LAST_ROUND_GRAY = '#767676'
+
 /** The phosphor colour of each details group. */
 export const DETAIL_COLOR: Readonly<Record<DetailGroup, string>> = { top: RETRO.amber, session: RETRO.green, repo: RETRO.amber }
 
