@@ -268,6 +268,8 @@ function queue_op_main() {
   # A real run with --repo naming ANOTHER repo that has an origin works in a worktree of it, never its working tree (T20261217-350760);
   # the cwd repo and a repo without origin (a scratch fixture) are written directly, as before.
   if [ "$DRY" = 0 ] && [ -n "$EXPLICIT_REPO" ] && active-differs-from-cwd "$REPO" && ! active-is-linked-worktree "$REPO" && git -C "$REPO" remote get-url origin >/dev/null 2>&1; then
+    # unknown ids stop here, before a worktree and a branch exist (a typo must not leave one behind)
+    for id in "${IDS[@]}"; do qo_resolve "$id" >/dev/null; done
     REPO="$(active-work-root "${IDS[0]}" "queue-$verb-$(date +%Y%m%d%H%M%S)-$$" --repo "$REPO")" || qo_die 1 "cannot open a worktree of $REPO"
     printf 'queue-op.sh: real run in the worktree %s of the --repo repo; commit and land it from there, then release it (_worktree/self-isolate.sh release)\n' "$REPO" >&2
   fi
