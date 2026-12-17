@@ -45,9 +45,13 @@ scheduled: 2026-12-14
     - `docs`, `record-answers`, `code`, `review` -> `sonnet`
     - `research`, `design`, `debug`, `rca` -> `opus`
     - `autopilot` -> `opus` when `estimation >= 5`, or `type` is `research`, `rca` or `spike`, or `type` is `bug` with `estimation >= 3`; else `sonnet` (a cycle runs a full `/drive`, never `haiku`; missing frontmatter reads as `sonnet`).
-  - Precedence, first hit wins: `--owner` (the owner named a model in this request), then an active decision whose text starts `model-pick: <kind|all>=<model>` (newest first, a kind match beats `all`), then `modelPick` in `<profile>/ccxp-hud.json` (`{"<kind|all>": "<model>"}`), then the table.
+  - Decisions are read through `hud/scripts/ledger.sh decision list --json`, so the store location rules (`CCXP_DECISIONS_FILE`, the ledger dir) stay in one place and tests set `CCXP_DECISIONS_FILE`.
+  - Precedence, first hit wins: `--owner` (the owner named a model in this request), then an active global decision whose whole text is `model-pick: <kind|all>=<model>` (an optional tier prefix such as `[T1]` is allowed; newest first; a kind match beats `all`; repo-scoped decisions never apply), then `modelPick` in `<profile>/ccxp-hud.json` (`{"<kind|all>": "<model>"}`), then the table.
 - Persona and `job-prompt.md`: replace the "default `sonnet`" sentence with "pick via `pick-model.sh <kind>` and say the model in the ack; `fork` keeps inheriting the parent model". Persona edit lands in its own PR and is left open for owner approval (constraint carried from T20261212-112084).
-- Autopilot: `autopilot/SKILL.md` Phase 3 dispatch runs `pick-model.sh autopilot --task-file <task file>` and passes the result as the Agent call's `model`; the ledger start line records `--agent general-purpose/<model>`.
+- Autopilot: both Agent-call paths change, `autopilot/SKILL.md` Phase 3 and the per-slot call in `autopilot/parallel.md`:
+  - The dispatcher resolves the task file as `dev/TODO/<id>-*.md` of the dispatch clone and runs `pick-model.sh autopilot --task-file <file>`; an empty id (bare auto-selected `/drive`) or no file gives `sonnet`.
+  - The result is the Agent call's `model`; the ledger start line records `--agent general-purpose/<model>`.
+- Authorization for a model costlier than the dispatcher's own: the table in `agent-pairing/model-picking.md` is the written instruction that permits `opus` for `design`, `research`, `debug`, `rca` and large autopilot tasks.
 - Alternatives rejected:
   - Let the job pick its own model: a model cannot be switched after dispatch, so the choice must come before the Agent call.
   - A single-key `defaultModel` setting: cannot express "cheap lookups, strong design", which is the point.
@@ -57,6 +61,7 @@ scheduled: 2026-12-14
 ## Test plan
 
 - [ ] `tests/pick_model.bats`: table for every kind, bad kind and bad model exit 2, `--explain` source names.
+- [ ] Same file: decision store follows `CCXP_DECISIONS_FILE`, a `[T1]` tier prefix is accepted, repo-scoped decisions are ignored.
 - [ ] Same file: precedence (owner beats decision beats config beats table), newest decision wins, retired and superseded decisions ignored, kind beats `all`, invalid config values fall through.
 - [ ] Same file: autopilot mapping from `--estimation`/`--type`/`--task-file` (estimation 1, 3, 5, 8; types chore, bug, research, rca, spike; missing file; config pin).
 - [ ] `tests/agent_pairing.bats` lines 999 and 1001 updated with the persona PR; persona size cap (48500 bytes) still passes.
@@ -67,7 +72,8 @@ scheduled: 2026-12-14
 - [ ] Helper prints the table above for all kinds: `tests/pick_model.bats` table tests.
 - [ ] Owner choice, decisions log and profile JSON override in that order: `tests/pick_model.bats` precedence tests.
 - [ ] Autopilot estimation and type mapping, never `haiku`: `tests/pick_model.bats` autopilot tests.
-- [ ] Autopilot dispatch passes the model and records `--agent general-purpose/<model>`: `autopilot/SKILL.md` Phase 3 text, `tests/autopilot_state.bats` or `tests/pick_model.bats` text check.
+- [ ] Autopilot dispatch (Phase 3 and `parallel.md`) passes the model and records `--agent general-purpose/<model>`: grep tests in `tests/pick_model.bats` over `autopilot/SKILL.md` and `autopilot/parallel.md`.
+- [ ] T20261212-112084 closed as superseded in the close PR: its file moves to `dev/JOURNAL/` with a `## Closed` note naming this task.
 - [ ] Docs describe defaults and overrides: `agent-pairing/model-picking.md`, linked from `agent-pairing/SKILL.md`.
 - [ ] Persona and `agent-pairing/job-prompt.md` use the helper: second PR, open for owner approval.
 - [ ] No release, version bump or tag: `git diff origin/main -- .claude-plugin` empty.
