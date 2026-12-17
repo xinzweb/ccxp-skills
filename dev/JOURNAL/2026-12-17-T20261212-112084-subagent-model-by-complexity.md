@@ -1,9 +1,11 @@
 ---
-status: Open
+status: Done
 estimation: 1
 type: feature
 source: owner chat, 2026-12-12
 description: Let each subagent pick its own model (haiku/sonnet/opus) by job complexity, via a written rubric
+claimed_by:
+claimed_role:
 ---
 
 # T20261212-112084: Subagents choose their model by job complexity
@@ -35,3 +37,8 @@ description: Let each subagent pick its own model (haiku/sonnet/opus) by job com
 
 - The Agent tool docs say a dispatcher should name a model costlier than its own only when the owner or written instructions ask for it, so the rubric itself must be the written instruction that authorizes it.
 - Any persona change this implies (`agent-pairing/assets/ccxp-agent.md`) goes in a separate PR, left open for owner approval; do not merge it unattended.
+
+## Closed (2026-12-17)
+
+- Superseded by T20261217-330525 (auto model picking for ccxp-agent jobs and autopilot cycles): the helper `agent-pairing/scripts/pick-model.sh` answers the rubric, who decides (the dispatcher, before dispatch), the record (ledger `--agent <type>/<model>`) and the owner override.
+- The "escalate from inside the job" and quota-steering options were not built; a profile can pin `autopilot` to a model instead.

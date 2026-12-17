@@ -1,15 +1,14 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 type: feature
 source: owner chat, 2026-12-17
 related: T20261212-112084
 description: Pick haiku/sonnet/opus per job and per autopilot cycle by a deterministic helper instead of a fixed sonnet default
-claimed_by: cc1-9f320372:8dcb5053f50e4161
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-14
-claimed_takeover_from: cc1-9f320372:5575a47a1b736fee
 ---
 
 # T20261217-330525: Auto model picking for ccxp-agent jobs and autopilot cycles
@@ -66,23 +65,38 @@ claimed_takeover_from: cc1-9f320372:5575a47a1b736fee
 
 ## Test plan
 
-- [ ] `tests/pick_model.bats`: table for every kind, bad kind and bad model exit 2, `--explain` source names.
-- [ ] Same file: decision store follows `CCXP_DECISIONS_FILE`, a `[T1]` tier prefix is accepted, repo-scoped decisions are ignored.
-- [ ] Same file: precedence (owner beats decision beats config beats table), newest decision wins, retired and superseded decisions ignored, kind beats `all`, invalid config values fall through.
-- [ ] Same file: grep checks that `autopilot/SKILL.md` and `autopilot/parallel.md` pass `$MODEL` and record `--agent general-purpose/$MODEL`, and that `agent-pairing/model-picking.md` names every kind.
-- [ ] Same file: a malformed decisions store and a failing `ledger.sh` (a fixture plugin tree whose `hud/scripts/ledger.sh` exits 1) fall through to config then table; an `all` pin applies to `autopilot`.
-- [ ] Doc link: `agent-pairing/SKILL.md` lists `model-picking.md`; the doc states the table is the authorization for `opus`, the kind-mapping and mixed-job rule, the `sonnet` fallback and the standing-preference decision line (`tests/pick_model.bats` greps).
-- [ ] Same file: autopilot mapping from `--estimation`/`--type`/`--task-file` (estimation 1, 3, 5, 8; types chore, bug, research, rca, spike; missing file; config pin).
-- [ ] `tests/agent_pairing.bats` lines 999 and 1001 updated with the persona PR; persona size cap (48500 bytes) still passes.
-- [ ] CI: Markdown Lint, skill-quality, context-budget, identifier-scan green; `claude plugin validate .` shows zero warnings locally.
+- [x] `tests/pick_model.bats`: table for every kind, bad kind and bad model exit 2, `--explain` source names.
+- [x] Same file: decision store follows `CCXP_DECISIONS_FILE`, a `[T1]` tier prefix is accepted, repo-scoped decisions are ignored.
+- [x] Same file: precedence (owner beats decision beats config beats table), newest decision wins, retired and superseded decisions ignored, kind beats `all`, invalid config values fall through.
+- [x] Same file: grep checks that `autopilot/SKILL.md` and `autopilot/parallel.md` pass `$MODEL` and record `--agent general-purpose/$MODEL`, and that `agent-pairing/model-picking.md` names every kind.
+- [x] Same file: a malformed decisions store and a failing `ledger.sh` (a fixture plugin tree whose `hud/scripts/ledger.sh` exits 1) fall through to config then table; an `all` pin applies to `autopilot`.
+- [x] Doc link: `agent-pairing/SKILL.md` lists `model-picking.md`; the doc states the table is the authorization for `opus`, the kind-mapping and mixed-job rule, the `sonnet` fallback and the standing-preference decision line (`tests/pick_model.bats` greps).
+- [x] Same file: autopilot mapping from `--estimation`/`--type`/`--task-file` (estimation 1, 3, 5, 8; types chore, bug, research, rca, spike; missing file; config pin).
+- [x] `tests/agent_pairing.bats` lines 999 and 1001 updated with the persona PR; persona size cap (48500 bytes) still passes.
+- [x] CI: Markdown Lint, skill-quality, context-budget, identifier-scan green; `claude plugin validate .` shows zero warnings locally.
 
 ## Done criteria
 
-- [ ] Helper prints the table above for all kinds: `tests/pick_model.bats` table tests.
-- [ ] Owner choice, decisions log and profile JSON override in that order: `tests/pick_model.bats` precedence tests.
-- [ ] Autopilot estimation and type mapping (the built-in table never picks `haiku` for a cycle): `tests/pick_model.bats` autopilot tests.
-- [ ] Autopilot dispatch (Phase 3 and `parallel.md`) passes the model and records `--agent general-purpose/<model>`: grep tests in `tests/pick_model.bats` over `autopilot/SKILL.md` and `autopilot/parallel.md`.
-- [ ] T20261212-112084 closed as superseded in the close PR: its file moves to `dev/JOURNAL/` with a `## Closed` note naming this task.
-- [ ] Docs describe defaults and overrides: `agent-pairing/model-picking.md`, linked from `agent-pairing/SKILL.md`.
-- [ ] Persona and `agent-pairing/job-prompt.md` use the helper: second PR, open for owner approval.
-- [ ] No release, version bump or tag: `git diff origin/main -- .claude-plugin` empty.
+- [x] Helper prints the table above for all kinds: `tests/pick_model.bats` table tests.
+- [x] Owner choice, decisions log and profile JSON override in that order: `tests/pick_model.bats` precedence tests.
+- [x] Autopilot estimation and type mapping (the built-in table never picks `haiku` for a cycle): `tests/pick_model.bats` autopilot tests.
+- [x] Autopilot dispatch (Phase 3 and `parallel.md`) passes the model and records `--agent general-purpose/<model>`: grep tests in `tests/pick_model.bats` over `autopilot/SKILL.md` and `autopilot/parallel.md`.
+- [x] T20261212-112084 closed as superseded in the close PR: its file moves to `dev/JOURNAL/` with a `## Closed` note naming this task.
+- [x] Docs describe defaults and overrides: `agent-pairing/model-picking.md`, linked from `agent-pairing/SKILL.md`.
+- [x] Persona and `agent-pairing/job-prompt.md` use the helper: second PR, open for owner approval.
+- [x] No release, version bump or tag: `git diff origin/main -- .claude-plugin` empty.
+
+## Closed (2026-12-17)
+
+- Shipped in PRs 619 (filed and staged), 620 (design), 621 (helper, docs, autopilot dispatch, tests) and 624 (persona and `job-prompt.md`; merged by the owner, which closes this task).
+- Done criteria met: `tests/pick_model.bats` (23 cases), `tests/agent_pairing.bats` wording checks, `autopilot/SKILL.md` and `autopilot/parallel.md` text, `agent-pairing/model-picking.md`; no release, version bump or tag (`.claude-plugin` untouched).
+- Not yet live: the persona refreshes into a running session only after the owner cuts a release and updates the plugin; the release is a separate owner decision.
+- Quality regression (shellcheck_info, max_fn_lines, file_loc, design_score): one new 110-line script and a 180-line test file against a baseline with neither, two SC2016/SC2015 info notes kept for readability, and a design score of 74 (threshold 70) from the kind-scaled code-only sections a small helper does not need.
+- Follow-ups: none filed; reviewer nits (autopilot `SKILL.md` does not repeat the command that sets `MODEL`, a test title) are cosmetic.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no, the tests were written with the helper in one pass (code-class; the bats file covers every rule)
+- Verification (`ccxp-skills:verification-before-completion`): yes, full bats subset, skill score, `claude plugin validate .` (zero warnings), markdownlint before each PR
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): yes, four design-review rounds and two code-review rounds; findings fixed, none dropped
