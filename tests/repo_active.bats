@@ -545,3 +545,17 @@ guard_setup() {
   [ "$status" -eq 1 ]
   untouched_there
 }
+
+@test "--repo naming another clone of the SAME origin means that clone: a worktree there, never '.' (the cwd clone)" {
+  guard_setup
+  git clone -q "$ROOT/here" "$ROOT/here2"
+  git_identity "$ROOT/here2"
+  # both clones carry one github-style origin slug: the implicit rule counts them as one repo, --repo must not
+  run --separate-stderr bash -c 'source "$1"; active-origin-slug() { printf "github.com|o/r"; }
+    cd "$2"; [ "$(active-differs-from-cwd "$3"; echo $?)" = 1 ] || exit 90
+    active-work-root T20260101-000020 same --repo "$3"' _ "$ACTIVE" "$ROOT/here" "$ROOT/here2"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$ROOT/here2/.claude/worktrees/t20260101-000020-same" ]
+  [ ! -e "$ROOT/here/.claude/worktrees" ]
+  untouched_there
+}
