@@ -147,7 +147,7 @@ DAY ▁▄▇█· ░░░┃░░░░░░ 0% ↻22:59 || WEEK ▁▄▇�
 - Green = fine (`success`), yellow = look at it (`warning`), red = broken or waiting for you (`error`), grey or dim = background information.
 - Solid red row (bold, reverse video) = failed CI (`ci`) in the one-row band, the one thing meant to catch your eye (`/hud details` shows it as bold red text instead).
 - `▲` green / `▼` red = above / below your own average; `~` before a number = an estimate; `*` yellow after a branch = uncommitted changes; `✓` / `✗` = ok / failed; `⏸` = paused; `⚠N` = N stuck loops.
-- `/hud details` draws each group of rows on a fixed black and white background across the whole row: black text on white for CI, RCA, SUPPORT and for CLONE, HUB, QUEUE, AUTOPILOT; white text on black for SESSION, WORK, RELEASE, LEDGER. The green, yellow, red and cyan text colours stay on top (a darker set on white, a brighter one on black). A failure there is bold red text with its `✗`, never reverse video. There is no setting for it, and `fillColor` only changes the one-row band.
+- `/hud details` draws each group of rows on a fixed black and white background across the whole row: black text on white for CI, RCA, SUPPORT and for CLONE, HUB, QUEUE, AUTOPILOT; white text on black for SESSION, WORK, RELEASE, LEDGER. The green, yellow, red and cyan text colours stay on top (a darker set on white, a brighter one on black). A failure there is bold red text with its `✗`, not reverse video (only the fallbacks for `NO_COLOR` and a very narrow terminal keep that). There is no setting for it, and `fillColor` only changes the one-row band.
 - Status colours are theme colours (in `/hud details` the fixed black and white rows use fixed text colours instead), and `NO_COLOR` keeps working.
 
 ## details
