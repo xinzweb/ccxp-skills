@@ -81,7 +81,7 @@ export async function configureHud(rawIo: ConfigIo, preset: { ci?: string } = {}
     }
 
     let fillColor: string | undefined
-    const COLOR_QUESTION = 'Which colour for the always-on fill band of the one-row band (/hud details has its own fixed black and white look)? Pick one, or type a #rrggbb hex colour under Other (a custom hex is used on any theme; the named colours adapt to dark and light themes). yellow, purple or a hex go under Other.'
+    const COLOR_QUESTION = 'Which colour for the always-on fill of the one-row band (/hud details has its own fixed black and white look)? Pick one, or type a #rrggbb hex colour under Other (a custom hex is used on any theme; the named colours adapt to dark and light themes). yellow, purple or a hex go under Other.'
     let colorQuestion = COLOR_QUESTION
     for (let i = 0; i < TRIES && fillColor === undefined; i++) {
       const answer = await io.ask(colorQuestion, {

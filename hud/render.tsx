@@ -16,7 +16,7 @@ export const isAlertRow = (row: Seg[]): boolean => row.length > 0 && row.some(s 
 const isWholeAlertRow = (row: Seg[]): boolean => row.length > 0 && row.every(s => s.alert)
 
 /**
- * The red row's look: bold, red text in reverse video, so the whole row is a red bar (the terminal's
+ * The red row's look in the one-row band and in the fallbacks (colour off, no fill bar): bold, red text in reverse video, so the whole row is a red bar (the terminal's
  * own colours, so it reads on any theme and ignores the fill colour). With colour off the reverse
  * video stays (it is not a colour) and the state word is shouted: `✗ FAILING`.
  */

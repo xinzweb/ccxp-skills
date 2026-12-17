@@ -46,7 +46,7 @@ Design approved in-conversation 2026-12-16 (the owner's request and the spec in 
 - `hud/model.ts`: `detailBlocks` returns `{row, group}` per row (`detailRows` maps it back to rows); `GROUP_COLOR`, `LABEL_GROUP` and the label tint are removed; dividers are drawn only when asked (`dividers` argument, was `noColor`)
 - `hud/fill.ts`: `DETAIL_LOOK` (top and repo `#000000` on `#ffffff`, session `#ffffff` on `#000000`, with a darker status colour set on white and a brighter one on black) and `groupTextColor`; `canFill`
 - `hud/render.tsx`: `bandTree` draws a details row in its group's look when colour is on and the fill bar is drawn (width of 40 or more); a red cell is bold red text, not reverse video; otherwise one fill plus the dividers, the old look; the one-row band is unchanged
-- `fillColor` stays the one-row band's fill only; no new config key, `/hud config` is unchanged
+- `fillColor` stays the one-row band's fill only; no new config key; `/hud config` is unchanged except the wording of its fill-colour question (it now says it is for the one-row band)
 - Alternatives rejected:
   - a `sectionFill` key with per-group colours: the owner chose one fixed scheme
   - reverse video for the CI failure in details: the owner does not like it, bold red text instead
