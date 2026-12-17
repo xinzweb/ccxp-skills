@@ -1231,6 +1231,18 @@ test('before the first engine reading the log stands in: a live window keeps its
   expect(usageText(withRounds({}, []))).toBe('') // nothing ever seen: API-key login, no row
 })
 
+test('the stand-in percent is the newest one known, not the first sample of its log slot', () => {
+  const resets = RATE_NOW / 1000 + 18000 - 3660
+  expect(usageText(withRounds({}, [{ ...EARLIER(resets, [0, 1]), u: 55 }]))).toMatch(/ 55% ↻CLOCK$/)
+  expect(parseHelper(JSON.stringify({ branch: 'main', rate_rounds: { five_hour: [{ r: 1, u: 55, s: [] }, { r: 2, u: 'x', s: [] }] } }))!.rate_rounds!.five_hour).toEqual([{ r: 1, u: 55, s: [] }, { r: 2, s: [] }])
+})
+
+test('compactLine draws last-round cells as gaps: plain text cannot show that they are not this round', () => {
+  const expired = Math.floor(Date.now() / 1000) - 5
+  const s = withRounds({}, [EARLIER(expired, [1, 4, 5, 6, 6])])
+  expect(compactLine(s, { ...CI, fields: ['rate'] } as any)).toBe('DAY ····· $░░░░░░░░░ 0% ↻--:--')
+})
+
 test('a live window draws the round before it, never its own lines or one inside its window', () => {
   const resets = RATE_NOW / 1000 + 18000 - 3660
   const own = EARLIER(resets, [2, 3])

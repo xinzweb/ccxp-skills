@@ -299,7 +299,7 @@ W() { printf '%s' "$CCXP_HUD_CACHE_DIR/rate-history-week.jsonl"; }
   [ -z "$output" ]
   week 41 1800400000 | bash "$RC" write
   run bash "$RC" rounds-week
-  [ "$output" = '[{"r":1800400000,"s":[{"t":1800000000,"u":41}]}]' ]
+  [ "$output" = '[{"r":1800400000,"s":[{"t":1800000000,"u":41}],"u":41}]' ]
   run bash "$RC" rounds
   [ -z "$output" ]
   : > "$(W)"
@@ -311,5 +311,15 @@ W() { printf '%s' "$CCXP_HUD_CACHE_DIR/rate-history-week.jsonl"; }
 @test "rounds: the last window survives its own reset (an expired window is still there to draw)" {
   win 80 1800004000 | bash "$RC" write
   HUD_RATE_NOW=1800010000 run bash "$RC" rounds
-  [ "$output" = '[{"r":1800004000,"s":[{"t":1800000000,"u":80}]}]' ]
+  [ "$output" = '[{"r":1800004000,"s":[{"t":1800000000,"u":80}],"u":80}]' ]
+}
+
+@test "rounds: the window rate-limits.json holds carries its newer percent (the log keeps a slot's first sample)" {
+  win 10 1800004000 | bash "$RC" write
+  HUD_RATE_NOW=1800000600 bash -c "$(declare -f win); win 55 1800004000 | bash '$RC' write"
+  run bash "$RC" rounds
+  [ "$output" = '[{"r":1800004000,"s":[{"t":1800000000,"u":10}],"u":55}]' ]
+  echo 'garbage' > "$CCXP_HUD_CACHE_DIR/rate-limits.json"
+  run bash "$RC" rounds
+  [ "$output" = '[{"r":1800004000,"s":[{"t":1800000000,"u":10}]}]' ]
 }

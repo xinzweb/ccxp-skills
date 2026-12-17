@@ -225,8 +225,8 @@ hud-data() {
 
   # The newest usage windows of the history logs: the "last round" behind the DAY and WEEK strips, and the row kept at a rollover.
   local rounds_day rounds_week rate_rounds="null"
-  rounds_day=$(hud-rate-rounds-read rate-history 2>/dev/null) || rounds_day=""
-  rounds_week=$(hud-rate-rounds-read rate-history-week 2>/dev/null) || rounds_week=""
+  rounds_day=$(hud-rate-rounds-read rate-history five_hour 2>/dev/null) || rounds_day=""
+  rounds_week=$(hud-rate-rounds-read rate-history-week seven_day 2>/dev/null) || rounds_week=""
   if [ -n "$rounds_day$rounds_week" ]; then
     rate_rounds=$(jq -nc --argjson d "${rounds_day:-[]}" --argjson w "${rounds_week:-[]}" '{five_hour: $d, seven_day: $w}' 2>/dev/null) || rate_rounds="null"
   fi

@@ -33,7 +33,8 @@
 #
 # Rounds (T20261217-360919): one log holds several windows, told apart by their reset time `r` (successive windows differ by
 # at least the window length). `rounds` / `rounds-week` print the newest 3 as [{"r":<reset>,"s":[{"t":..,"u":..},..]},..],
-# newest first, samples oldest first; lines whose `r` is within 60 s of each other are one window. Nothing (exit 0) when
+# newest first, samples oldest first; lines whose `r` is within 60 s of each other are one window. The log keeps a slot's
+# FIRST sample, so the window that rate-limits.json holds also carries its newer percent as `u`. Nothing (exit 0) when
 # there are none. The HUD draws the previous window behind the current one, and keeps a window the engine no longer reports.
 #
 # write: nothing valid on stdin (no window with a numeric percentage) means no write and exit 0; an older file is kept
@@ -182,9 +183,10 @@ hud-rate-history-read() {
   printf '%s\n' "$out"
 }
 
-# $1: the log's file stem. The newest windows of the log with their samples (see the header); nothing when there are none.
+# $1: the log's file stem; $2: its window key in rate-limits.json. The newest windows of the log with their samples (see the
+# header); nothing when there are none.
 hud-rate-rounds-read() {
-  local stem="$1" dir file out
+  local stem="$1" win="$2" dir file out last
   command -v jq >/dev/null 2>&1 || return 0
   dir=$(_hrc-dir) || return 0
   file="$dir/$stem.jsonl"
@@ -194,6 +196,11 @@ hud-rate-rounds-read() {
     | reduce .[] as $x ([]; if length > 0 and ($x.r - .[-1].r) <= 60 then .[-1].r = $x.r | .[-1].s += [{t: $x.t, u: $x.u}] else . + [{r: $x.r, s: [{t: $x.t, u: $x.u}]}] end)
     | reverse | .[:3] | map(.s |= sort_by(.t))' "$file" 2>/dev/null) || return 0
   [ -n "$out" ] && [ "$out" != "[]" ] || return 0
+  # best effort: an unreadable or odd snapshot leaves the log's answer as it is
+  last=$(jq -c --arg w "$win" '.[$w] | select((.used_percentage | type) == "number" and (.resets_at | type) == "number")' "$dir/rate-limits.json" 2>/dev/null) || last=""
+  if [ -n "$last" ]; then
+    out=$(jq -c --argjson l "$last" 'map(if ((.r - $l.resets_at) | if . < 0 then -. else . end) <= 60 then . + {u: $l.used_percentage} else . end)' <<<"$out" 2>/dev/null) || return 0
+  fi
   printf '%s\n' "$out"
 }
 
@@ -232,8 +239,8 @@ hud-rate-cache() {
     path) hud-rate-cache-path ;;
     history) hud-rate-history-read rate-history "$@" ;;
     history-week) hud-rate-history-read rate-history-week "$@" ;;
-    rounds) hud-rate-rounds-read rate-history ;;
-    rounds-week) hud-rate-rounds-read rate-history-week ;;
+    rounds) hud-rate-rounds-read rate-history five_hour ;;
+    rounds-week) hud-rate-rounds-read rate-history-week seven_day ;;
     *) echo "usage: hud-rate-cache.sh write | read [--max-age SECONDS] | path | history RESETS_AT | history-week RESETS_AT | rounds | rounds-week" >&2; return 64 ;;
   esac
 }

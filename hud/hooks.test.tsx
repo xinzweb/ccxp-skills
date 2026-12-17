@@ -499,6 +499,7 @@ for (const noColor of [true, false]) {
     const cells = await band.find({ type: 'Text', text: '▂▃▄▅▆' })
     expect(cells.props.color).toBe(noColor ? undefined : LAST_ROUND_GRAY)
     expect(cells.props.bold).toBe(false)
+    expect(cells.props.dimColor).toBe(noColor ? true : undefined)
     expect(await band.find({ type: 'Text', text: /^0%$/ })).toBeDefined()
     expect(await band.find({ type: 'Text', text: ' ↻--:--' })).toBeDefined()
     await band.unmount()
