@@ -10,8 +10,7 @@ full `/drive` implement→PR→merge loop.
 ## Argument
 
 - `/task claim T<id>` (default) — release every task this clone currently holds,
-  then claim `T<id>`. One PR (or, in solo-repo mode, one branch + local
-  merge — see below) carries both effects.
+  then claim `T<id>`. One claim PR carries both effects.
 - `/task claim T<id> --force` — **manual-only takeover** of a task held by another
   claimant, live or not:
   - Only when the owner's words ask for it; never from `/drive`, `/autopilot`,
@@ -22,70 +21,12 @@ full `/drive` implement→PR→merge loop.
 - Releasing a single claim is its own verb: `/task release T<id>` (`release.md`).
 - `/task claim status` — read-only: report the claim(s) this clone currently holds.
   No PR.
-
-## Solo-repo mode (no CI, direct-to-`main`)
-
-Some repos are declared solo/no-CI in their own `dev/guidelines.md` (or
-`CLAUDE.md`) Branch and Merge Policy — e.g. *"This is a solo repo with no
-CI — direct-to-`main`, not feature-branch PRs."* **Detect it** by checking
-whether that doc states direct-to-`main` with no feature-branch PR
-requirement (a `grep -qi "no ci"` + `grep -qi "direct.to.main"` on
-`dev/guidelines.md`/`CLAUDE.md` is a reasonable heuristic; when it's
-ambiguous, ask).
-
-There's no CI to gate a PR and no peer session to race against, so §1's
-PR step is pure ceremony there — but the **branch** and the **claim commit
-landing on `main` before other work** both still earn their keep for a
-different reason: the ccxp-hud band
-(`../../hud/scripts/hud-lib.sh`) reads
-the **live working tree**, not a remote — `branch: <name>` is literally
-`git symbolic-ref --short HEAD` in the repo root, and `TASK: <id>: <title>`
-is whichever `dev/TODO/*.md` has `claimed_by:` matching this clone's
-`cc1-<machine-id>:<path-hash>` id. Staying on `main` the whole time, or
-collapsing acquire-then-immediately-release into one uncommitted moment,
-means both signals never show anything useful — which is exactly the gap
-this mode closes.
-
-**Solo-repo replacement for §1 steps 3–6** (steps 1–2's guards are
-unchanged):
-
-```bash
-git checkout main && git pull   # no-op locally if there's no remote work to pull
-git checkout -b t<id>-<slug>    # <slug> from the task title — this IS the "I'm on it" signal
-bash <skills-root>/_session/task_claim.sh release-others T<id>
-bash <skills-root>/_session/task_claim.sh acquire T<id>
-git add dev/TODO/*.md dev/PARKING/*.md 2>/dev/null
-git commit -m "docs(claim): claim T<id>, release <other-ids-if-any>"
-
-# Land the claim on main immediately — durable, before any real work,
-# same intent as the PR auto-merging fast in peer mode. If this fails
-# because main moved, rebase the branch onto main first, then retry.
-git checkout main && git merge --ff-only t<id>-<slug> && bash <skills-root>/_gh/git.sh push
-
-# ...then go BACK to the branch and stay there for the actual work, so
-# the HUD `branch` reads t<id>-<slug> for the task's duration,
-# not main.
-git checkout t<id>-<slug>
-```
-
-Do the task's real work as further commits on `t<id>-<slug>` — never commit
-directly to `main` while a task is checked out this way (that's what makes
-the later `--ff-only` merge back safe). At close (`/drive` Phase 7 or a
-plain `/task release`, see `release.md`):
-
-```bash
-bash <skills-root>/_session/task_claim.sh release T<id> <final-status>
-git add -A   # + any Closed-section / journal-move edits
-git commit -m "docs(tasks): close T<id>"   # or fold into the last work commit
-git checkout main && git merge --ff-only t<id>-<slug> && bash <skills-root>/_gh/git.sh push
-git branch -d t<id>-<slug>   # clears the HUD's branch signal back to main
-```
-
-Everything else in §1–§2 (the free/claimable checks, `release-others`
-scoping, the reporting) is identical — only the branch/PR/CI plumbing
-around the same `task_claim.sh` calls changes. `/drive` Phase 1's "Claim
-PR" carries the peer-mode version of this same recipe; its own Solo-repo
-mode note there is kept in sync with this one.
+- Why the claim lands as its own commit on a `t<id>-…` branch: the ccxp-hud
+  band (`../../hud/scripts/hud-lib.sh`) reads the live working tree, so
+  `branch: <name>` is `git symbolic-ref --short HEAD` and `TASK: <id>: <title>`
+  is whichever `dev/TODO/*.md` has `claimed_by:` matching this clone's id.
+  Staying on `main`, or collapsing acquire-then-release into one uncommitted
+  moment, would show neither signal.
 
 ## Workflow
 
@@ -112,9 +53,9 @@ mode note there is kept in sync with this one.
      — exit 0 (frozen) means the claim PR cannot merge (a pre-existing
      frontmatter lint failure the changed-mode check will re-trip). Report
      the freeze reason and stop rather than opening an un-mergeable PR.
-3. **Branch, release-others, acquire** (peer/CI mode — repos with CI and
-   possible concurrent sessions; for a repo declared solo/no-CI, use
-   "Solo-repo mode" above instead of steps 3–6 here):
+3. **Branch, release-others, acquire** (the only path: every repo, however many
+   contributors, can have several agent sessions or clones at once, so the
+   claim is always a PR):
 
    ```bash
    git checkout main && git pull
