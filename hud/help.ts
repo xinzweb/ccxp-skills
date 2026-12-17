@@ -1,6 +1,8 @@
 // ccxp-hud `/hud help [topic]`: pure functions over the text of hud/HELP.md (the one source of the help text).
 // Sections are `## <topic> | <alias>, <alias>`; the first paragraph of a section is its summary line in the index.
 
+import { legendText } from './legend'
+
 export type HelpTopic = { name: string; aliases: string[]; body: string }
 
 /** Splits HELP.md into topics; text before the first `## ` heading is ignored. Never throws. */
@@ -39,7 +41,7 @@ export function findTopic(topics: HelpTopic[], query: string): HelpTopic | undef
 
 /**
  * `/hud help` (no topic): the overview and the topic index. `/hud help <topic>`: that section. An unknown topic names the
- * known ones. Missing help text says so plainly.
+ * known ones. `/hud help legend` is the glyph legend of `hud/legend.ts`. Missing help text says so plainly.
  */
 export function helpText(source: string | undefined | null, topic: string): string {
   const topics = parseHelp(source)
@@ -53,5 +55,6 @@ export function helpText(source: string | undefined | null, topic: string): stri
   const t = findTopic(topics, topic)
   if (!t) return `ccxp-hud help: no topic "${topic.trim().slice(0, 40)}". Topics: ${names.join(', ')}.`
   const alias = t.aliases.length ? ` (also: ${t.aliases.join(', ')})` : ''
-  return `ccxp-hud help: ${t.name}${alias}\n\n${t.body}`
+  // The legend is built from the one table in hud/legend.ts, never from the text of HELP.md (its section is the index line only).
+  return `ccxp-hud help: ${t.name}${alias}\n\n${t.name === 'legend' ? legendText() : t.body}`
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# Static checks for the /hud config rename and the always-on fill (the TS suites in hud/ need the
+# Static checks for the /hud config rename and the retro look (no fill, no NO_COLOR fallback) (the TS suites in hud/ need the
 # claude-code test runner; these run anywhere with bats).
 
 load test_helper
@@ -27,16 +27,16 @@ setup() {
   [ "$status" -eq 1 ]
 }
 
-@test "register wires the config subcommand and draws the gray NO_COLOR fallback with fillStyleFor(theme)" {
+@test "register wires the config subcommand; the gray NO_COLOR fallback is gone (NO_COLOR only drops the colour)" {
   grep -q "arg === 'config'" "$ROOT/hud/register.tsx"
-  grep -qF 'fillStyleFor(await themeOf($))' "$ROOT/hud/register.tsx"
+  run grep -rnE 'fillStyleFor|themeOf|FILL_BG|fillRow|canFill|plainSegs|alertSegs|FillStyle' "$ROOT/hud" --include=*.ts --include=*.tsx
+  [ "$status" -eq 1 ]
 }
 
-@test "fillColor is retired: no config key, no default, no dialog question, only the gray fallback palette" {
+@test "fillColor is retired: no config key, no default, no dialog question, no gray fallback palette" {
   run grep -rnE 'cfg\.fillColor|DEFAULTS\.fillColor|fillColor:|FILL_DEFAULT|parseFillColor' "$ROOT/hud/register.tsx" "$ROOT/hud/config.ts" "$ROOT/hud/configure.ts" "$ROOT/hud/render.tsx" "$ROOT/hud/fill.ts" "$ROOT/types/index.d.ts"
   [ "$status" -ne 0 ]
   grep -qF "'fillColor'" "$ROOT/hud/show.ts"
-  grep -q "FILL_BG = { dark: '#[0-9a-f]\{6\}', light: '#[0-9a-f]\{6\}' }" "$ROOT/hud/fill.ts"
 }
 
 @test "retro look: amber and green phosphor colours are fixed in fill.ts" {

@@ -1,18 +1,7 @@
-// ccxp-hud fill: display-width helpers and the full-width row layout. Pure (no `$`).
+// ccxp-hud fill: display-width helpers, row fitting and the retro look's colours. Pure (no `$`).
 
 import type { DetailGroup } from '../types'
 import type { Seg } from './model'
-
-/** Below this many columns the band stays the plain, unfilled row (and the retro look is not drawn). */
-export const FILL_MIN_COLUMNS = 40
-
-/**
- * The gray fill of the plain fallback (NO_COLOR): a muted dark tint and a pale light tint. Any other theme (auto, unknown,
- * unreadable) falls back to reverse video. The colour look of the HUD has no background (see RETRO below).
- */
-export const FILL_BG = { dark: '#2a2f3a', light: '#dfe3ec' } as const
-
-export type FillStyle = { bg: string; inverse?: false } | { bg?: undefined; inverse: true }
 
 const ANSI_RE = /\u001b\[[0-9;:?]*[ -/]*[@-~]|\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)/g
 
@@ -111,40 +100,10 @@ export function fitSegs(segs: Seg[], max: number): Seg[] {
   return out
 }
 
-/** True when the width is known and at least `min` columns: the retro look (and the NO_COLOR fill bar) is drawn. */
-export function canFill(columns: number | undefined | null, min: number = FILL_MIN_COLUMNS): boolean {
-  return typeof columns === 'number' && Number.isFinite(columns) && columns >= min
-}
-
-/**
- * The row as a full-width bar: one space of padding each side, the content cut to fit, trailing
- * spaces to exactly `columns`. null when the width is unknown or under FILL_MIN_COLUMNS (the caller
- * draws the plain row). The result's display width is always `columns`.
- */
-export function fillRow(segs: Seg[], columns: number | undefined | null, min: number = FILL_MIN_COLUMNS): Seg[] | null {
-  if (!canFill(columns, min)) return null
-  columns = columns as number
-  const width = Math.floor(columns)
-  const body = fitSegs(segs, width - 2)
-  const used = body.reduce((n, s) => n + displayWidth(s.text), 0)
-  return [{ text: ' ' }, ...body, { text: ' '.repeat(width - 1 - used) }]
-}
-
-/**
- * Background of the plain fallback (NO_COLOR) for the person's theme (`/config` theme value): gray, dark or pale; reverse
- * video when the theme cannot be told.
- */
-export function fillStyleFor(theme: unknown): FillStyle {
-  const t = typeof theme === 'string' ? theme.toLowerCase() : ''
-  if (t.startsWith('dark')) return { bg: FILL_BG.dark }
-  if (t.startsWith('light')) return { bg: FILL_BG.light }
-  return { inverse: true }
-}
-
 /**
  * The retro look (owner's pick, T20261216-906176): no background, phosphor text. Amber (brown) for the top and repo groups of
  * `/hud details`, green for the session group; in the one-row band green, with warning and failure cells in amber. The terminal's
- * own background shows through. The tones are not colours any more: meaning rests on the marks (✓ ✗ ▲ ▼) and on the underline.
+ * own background shows through. NO_COLOR, a narrow terminal and an unknown width draw the same look (NO_COLOR without the colours). The tones are not colours any more: meaning rests on the marks (✓ ✗ ▲ ▼) and on the underline.
  */
 export const RETRO = { amber: '#c08030', green: '#33ff33' } as const
 
@@ -156,7 +115,10 @@ export function bandTextColor(color: string | undefined): string {
   return color === 'warning' || color === 'error' ? RETRO.amber : RETRO.green
 }
 
-/** Text props of a segment in the retro look: bold (the glow) unless dim, underlined when it is an alert (a failing cell), in `color`. */
-export function retroProps(seg: Seg, color: string): { color: string; bold: boolean; underline?: true } {
-  return { color, bold: !seg.dim, ...(seg.alert ? { underline: true as const } : {}) }
+/**
+ * Text props of a segment in the retro look: bold (the glow) unless dim, underlined when it is an alert (a failing cell), in `color`.
+ * Without a `color` (NO_COLOR) the same look minus the colour: the bold and the underline stay.
+ */
+export function retroProps(seg: Seg, color?: string): { color?: string; bold: boolean; underline?: true } {
+  return { ...(color ? { color } : {}), bold: !seg.dim, ...(seg.alert ? { underline: true as const } : {}) }
 }

@@ -16,7 +16,6 @@ import type { Register } from 'claude-code'
 
 import type { CiConfig, HudConfig, Snapshot } from '../types'
 import { DEFAULTS, configPaths, heartbeatPath, mergeConfig, parseConfigText, withEnabled } from './config'
-import { fillStyleFor } from './fill'
 import { EMPTY, compactLine, countJobs, parseHelper, resetEpochSec } from './model'
 import { bandTree, noColorValue, userMessageTree } from './render'
 import { configureHud } from './configure'
@@ -93,15 +92,6 @@ async function envPaths($: any) {
     /* no env: defaults below stay undefined, config then means defaults */
   }
   return { configDir, home }
-}
-
-/** The person's `/config` theme value, or undefined when it cannot be read (the fill then uses reverse video). */
-async function themeOf($: any): Promise<unknown> {
-  try {
-    return (await $.config.list()).find((r: any) => r.key === 'theme')?.value
-  } catch {
-    return undefined
-  }
 }
 
 async function readText($: any, path: string | undefined): Promise<string | undefined> {
@@ -500,8 +490,7 @@ export const register: Register = on => {
     const cfg = await read($, configAtom)
     if (!cfg.enabled || !cfg.band || e.props.hasSurvey) return next(e)
     const expanded = await read($, detailsAtom)
-    const fill = fillStyleFor(await themeOf($))
-    const tree = bandTree($.ui.resolve(e), await read($, snapshotAtom), cfg, e.props.bodyColumns, expanded, e.props.maxRows, fill, await noColorOf($))
+    const tree = bandTree($.ui.resolve(e), await read($, snapshotAtom), cfg, e.props.bodyColumns, expanded, e.props.maxRows, await noColorOf($))
     mem.bandSurface = tree ? e.surface : null
     return tree ?? next(e)
   }).catch(($, e, next) => next(e))

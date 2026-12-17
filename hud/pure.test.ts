@@ -2,17 +2,17 @@ import { expect, test } from 'claude-code/testing'
 
 import { formatKpiDuration, kpiVariants } from './model'
 import { ALL_FIELDS, DEFAULTS, borderOf, ciFromAnswer, cleanAnswer, configPaths, heartbeatPath, mergeConfig, parseCi, parseConfigText, parseIssues, withConfig, withEnabled } from './config'
-import { DETAIL_COLOR, FILL_BG, RETRO, bandTextColor, canFill, charWidth, displayWidth, fillRow, fillStyleFor, fitSegs, retroProps, stripAnsi, truncateDisplay } from './fill'
+import { DETAIL_COLOR, RETRO, bandTextColor, charWidth, displayWidth, fitSegs, retroProps, stripAnsi, truncateDisplay } from './fill'
 import { findTopic, helpText, parseHelp } from './help'
 import { configReport } from './show'
-import { alertSegs, isAlertRow, plainSegs } from './render'
+import { LEGEND, legendText } from './legend'
 import { type Seg, EMPTY, QUEUE_GLYPHS, apStatsVariants, queueVariants, BUS_NAME_COLOR, rcaVariants, hubVariants, ciEta, formatResetClock, formatResetShort, formatRunout, usageTone, usageStrip, usageBar, RATE_AMBER_PROJECTED_PCT, rateRunoutHours, rateRunoutSec, rateWindows, resetEpochSec, STALL_GRACE_SEC, bandRows as bandRowsAt, baseName, compactLine, countJobs, ctxTone, busVariants, detailBlocks as detailBlocksAt, detailRows as detailRowsAt, issuesVariants, formatAge, formatIn, formatSpan, formatStamp, isApOn, isNewer, isWithin, jobState, cutTail, DETAIL_LABEL_WIDTH, meter, parseHelper, stalledFor, tierOf, truncateWords, versionState } from './model'
 
 // The clock is pinned to a local noon, so no result depends on the time of day: a few minutes before `NOW` is still today.
 const NOW = new Date(2026, 9, 27, 12, 0).getTime() / 1000
 const RUN_AT = new Date(2026, 9, 26, 3, 0).getTime() / 1000
 const bandRows = (s: any, cfg: any, cols: number, nowMs = NOW * 1000) => bandRowsAt(s, cfg, cols, nowMs)
-const detailRows = (s: any, cfg: any, cols: number, nowMs = NOW * 1000, noColor = false) => detailRowsAt(s, cfg, cols, nowMs, noColor)
+const detailRows = (s: any, cfg: any, cols: number, nowMs = NOW * 1000) => detailRowsAt(s, cfg, cols, nowMs)
 const AP = { status: 'on', prefix: '[r]', elapsed_hr: 2, requested_hr: 6, stuck: 0, cycle: 3, last_outcome: '', last_task: '', stuck_reason: '', stop_reason: '', merged: 2, next_wake_at: 0, busy: false, current_task: '' }
 const BASE = {
   repo: 'synxdb-build-pipeline',
@@ -343,7 +343,7 @@ test('CI colours: green passing, yellow running, grey unknown get no highlight; 
   const row = (st: string) => bandRows(withHelper({ ci: { state: st, at: RUN_AT } }), { ...CI, fields: ['ci'] }, 140)[0]
   for (const st of ['passing', 'running', 'unknown']) expect(row(st).some(x => x.alert)).toBe(false)
   expect(row('failing').every(x => x.alert === true && x.bold === true)).toBe(true)
-  expect(row('failing').some(x => x.marker && x.text === '✗ failing')).toBe(true)
+  expect(row('failing').some(x => x.text === '✗ failing')).toBe(true)
   // the main row is never highlighted
   expect(bandRows(snapAp(), CI, 140)[1].some(x => x.alert)).toBe(false)
 })
@@ -452,12 +452,12 @@ test('truncateWords: whole words only, with an ellipsis; a single long word is h
   expect(truncateWords('anything', 0)).toBe('')
 })
 
-test('compactLine (the VS Code status line has no colour) shows the plain fill of the usage tone', () => {
+test('compactLine (the VS Code status line has no colour) draws the usage bar like the band: █ fill, no tone glyph swap', () => {
   const resets = Math.floor(Date.now() / 1000) + 18000 - 3660   // 30% used one hour in: red
   const red = { rateUsed: 30, rateResetsAt: resets, rateHistory: [] }
   const line = compactLine({ ...EMPTY, ...red } as any, { ...CI, fields: ['rate'] } as any)
-  expect(line).toContain('▓▓▓▓▓▓▓┃░░')
-  expect(line).not.toContain('█')
+  expect(line).toContain('███████┃░░')
+  expect(line).not.toMatch(/[▓▒]/)
 })
 
 // The 5-hour fixture of hooks.test.tsx resets 72 minutes from now, so from 22:48 local the reset clock gains a `MM-DD` date prefix.
@@ -713,16 +713,13 @@ test('anchor chip: with two live sessions the anchor replaces the label in the c
 // --- /hud details: the band expanded to live lines (seven at most, eight with a CI row) ---
 
 const DETAIL_NOW = NOW * 1000
-const detail = (s: object, cols = 140, cfg: typeof CI | typeof NOCI = NOCI, noColor = false) => detailRows(s as any, cfg, cols, DETAIL_NOW, noColor).map(r => r.map(x => x.text).join(''))
+const detail = (s: object, cols = 140, cfg: typeof CI | typeof NOCI = NOCI) => detailRows(s as any, cfg, cols, DETAIL_NOW).map(r => r.map(x => x.text).join(''))
 /** The sections of a details render: label -> its lines (label column stripped, continuation lines included). */
 const DETAIL_LABELS = ['CI', 'SUPPORT', 'SESSION', 'WORK', 'RELEASE', 'LEDGER', 'CLONE', 'QUEUE', 'AUTOPILOT']
-/** The labelled dividers above the session and repo groups. */
-const DIVIDER = /^─+ (session|repo) ─+$/
 const sections = (lines: string[]): Record<string, string[]> => {
   const out: Record<string, string[]> = {}
   let cur = ''
   for (const l of lines) {
-    if (DIVIDER.test(l)) continue
     const lab = DETAIL_LABELS.find(x => l.startsWith(x + ' '))
     if (lab) { cur = lab; out[cur] = [l.slice(10)] } else if (cur && l.startsWith(' '.repeat(10))) out[cur]!.push(l.slice(10))
     else throw new Error(`line outside any section: ${JSON.stringify(l)}`)
@@ -765,26 +762,22 @@ test('AP ON (no duration): elapsed shows without a requested window; idle names 
   expect(paused).toContain('AP ⏸ paused 2h')
 })
 
-test('details: with colour off the session group then the repo group each sit under a divider (no queue data, no `ci`: no CI or QUEUE row, no first group)', async () => {
-  const lines = detail(fullSnap({ rateUsed: 42 }), 140, NOCI, true)
-  expect(lines.map(l => (DIVIDER.test(l) ? l.replace(/─+/g, '─') : l.slice(0, 9).trim()))).toEqual(['─ session ─', 'SESSION', '', 'WORK', 'LEDGER', '─ repo ─', 'CLONE', 'AUTOPILOT'])
-  expect(lines[1]).toMatch(/^SESSION {3}context 64% left ▓▓▓▓▓▓░░░░ │ you \d\d:\d\d \(5m ago\)$/)
-  expect(lines[2]).toBe('          DAY  58% left')
-  expect(lines[3]).toBe('WORK      WORKING 🔨 2 🅿️ 2 | ✅ 8/24h ▲ AVG(28d) = 5.2/day')
-  // colour on: the same rows with no divider (the row backgrounds tell the groups apart; the renderer draws them)
-  expect(detail(fullSnap({ rateUsed: 42 })).map(l => l.slice(0, 9).trim())).toEqual(['SESSION', '', 'WORK', 'LEDGER', 'CLONE', 'AUTOPILOT'])
-  expect(lines[6]).toBe('CLONE     acme/widgets @ t20261021-354035-decouple* │ T20261021-354035 Decouple the nightly orchestrator')
-  expect(lines[7]).toMatch(/^AUTOPILOT AP on 2\/6h 3 loops ✓2 merged$/)
+test('details: the session group then the repo group, no dividers, whatever the width (no queue data, no `ci`: no CI or QUEUE row, no first group)', async () => {
+  const lines = detail(fullSnap({ rateUsed: 42 }), 140)
+  expect(lines.map(l => l.slice(0, 9).trim())).toEqual(['SESSION', '', 'WORK', 'LEDGER', 'CLONE', 'AUTOPILOT'])
+  expect(lines[0]).toMatch(/^SESSION {3}context 64% left ▓▓▓▓▓▓░░░░ │ you \d\d:\d\d \(5m ago\)$/)
+  expect(lines[1]).toBe('          DAY  58% left')
+  expect(lines[2]).toBe('WORK      WORKING 🔨 2 🅿️ 2 | ✅ 8/24h ▲ AVG(28d) = 5.2/day')
+  expect(lines[4]).toBe('CLONE     acme/widgets @ t20261021-354035-decouple* │ T20261021-354035 Decouple the nightly orchestrator')
+  expect(lines[5]).toMatch(/^AUTOPILOT AP on 2\/6h 3 loops ✓2 merged$/)
 })
 
 test('details: the section order is CI, SUPPORT, then session (SESSION, WORK, RELEASE, LEDGER), then repo (CLONE, QUEUE, AUTOPILOT)', async () => {
   const snap = fullSnap({ rateUsed: 42 }) as any
   snap.helper = { ...snap.helper, queue: { total: 44, ready: 30, blocked: 6, epic: 3, claimed: 0 }, nightly: { red: 14, green: 16, strip: '+-++.-+' }, issues: { open: 12, undelivered: 7 }, plugin: { installed: '5.2.0', latest: '5.2.0' } }
-  const lines = detail(snap, 400, CI, true)
-  expect(lines.filter(l => !DIVIDER.test(l)).map(l => l.slice(0, 9).trim()).filter(l => l !== '')).toEqual(DETAIL_LABELS) // the unlabelled one is the DAY line
-  expect(lines.findIndex(l => /─ session ─/.test(l))).toBe(lines.findIndex(l => l.startsWith('SESSION ')) - 1)
-  expect(lines.findIndex(l => /─ repo ─/.test(l))).toBe(lines.findIndex(l => l.startsWith('CLONE ')) - 1)
-  expect(lines[0]!.startsWith('CI ')).toBe(true) // the first group has no divider
+  const lines = detail(snap, 400, CI)
+  expect(lines.map(l => l.slice(0, 9).trim()).filter(l => l !== '')).toEqual(DETAIL_LABELS) // the unlabelled one is the DAY line
+  expect(lines[0]!.startsWith('CI ')).toBe(true)
   expect(sect(lines, 'CI')).toMatch(/^✓ passing \(nightly, 2h ago\) │ nightly \+-\+\+\.-\+ \(last 7 days\)/)
   expect(sect(lines, 'SUPPORT')).toBe('issues 12 open | 7 not delivered')
   expect(sect(lines, 'QUEUE')).toBe('📋 44 = 🟢30 🔗6 📚3')
@@ -814,7 +807,6 @@ test('details: sections with nothing to say are left out (no ledger, no CI confi
   const lines = detail(snapBare, 140, DEFAULTS)
   expect(lines.length).toBe(2) // CLONE, AUTOPILOT (no ledger: no WORK section, so no session group)
   expect(lines[1]).toBe('AUTOPILOT AP off')
-  expect(detail(snapBare, 140, DEFAULTS, true).length).toBe(3) // colour off: the repo divider too
   expect(lines.join('\n')).not.toMatch(/READY|WORKING|you |CI/)
 })
 
@@ -1173,8 +1165,6 @@ test('usageBar: fill rounding and the pace tick cell k = clamp(round(time left /
   expect(usageBar(64, 60)).toBe('█████┃░░░░')
   expect(usageBar(70, 80)).toBe('███████┃░░')
   expect(usageBar(0, 40)).toBe('░░░┃░░░░░░')
-  expect(usageBar(70, 80, '▓')).toBe('▓▓▓▓▓▓▓┃░░')
-  expect(usageBar(64, 60, '▒')).toBe('▒▒▒▒▒┃░░░░')
   // clamps: no time left puts the tick in cell 1, a fresh window in cell 10
   expect(usageBar(50, 0)).toBe('┃████░░░░░')
   expect(usageBar(50, 100)).toBe('█████░░░░┃')
@@ -1195,13 +1185,6 @@ const usageSnap = (E: number, used: number, us: number[] = []) => {
 // a cell sample for each strip glyph index
 const lv = (idx: number[]) => idx.map(i => i * 12.5 + 1)
 
-test('plainSegs: the plain text replaces the fill when colour is off and is ignored otherwise', () => {
-  const row: Seg[] = [{ text: '███┃░', plain: '▓▓▓┃░', color: 'error' }, { text: ' 70%', color: 'error' }]
-  expect(plainSegs(row, true).map(g => g.text).join('')).toBe('▓▓▓┃░ 70%')
-  expect(plainSegs(row, false).map(g => g.text).join('')).toBe('███┃░ 70%')
-  expect(plainSegs(row, true)[0]!.plain).toBeUndefined()
-})
-
 // --- the two usage lines, DAY (5-hour) and WEEK (7-day), with aligned columns (T20261214-821921) ---
 
 const WEEK_SEC = 7 * 86400
@@ -1213,27 +1196,24 @@ const weekSnap = (E: number, used: number, us: number[] = []) => {
 }
 const zeros = (n: number) => new Array(n).fill(0)
 
-test('usage row: DAY and WEEK on one row, ` || ` between, `↻` for reset: exact strings at 0%, 30% and 100% used, colour on and off', () => {
-  const cases: Array<[string, object, string, string]> = [
+test('usage row: DAY and WEEK on one row, ` || ` between, `↻` for reset: exact strings at 0%, 30% and 100% used and with red and amber tones (the fill is █ in every tone)', () => {
+  const cases: Array<[string, object, string]> = [
     // DAY is 5 hourly cells, WEEK 7 daily ones; nothing is padded or aligned in a merged row; the percent is not padded
     ['0% used', { ...usageSnap(10860, 0, zeros(3)), ...weekSnap(HALF_WEEK, 0, zeros(3)) },
-      'DAY ▁▁▁▁· ███┃██████ 100% ↻CLOCK || WEEK ▁▁▁▁··· ████┃█████ 100% ↻CLOCK', ''],
+      'DAY ▁▁▁▁· ███┃██████ 100% ↻CLOCK || WEEK ▁▁▁▁··· ████┃█████ 100% ↻CLOCK'],
     ['30% used', { ...usageSnap(7260, 30, lv([0, 1])), ...weekSnap(HALF_WEEK, 30, lv([0, 1, 2])) },
-      'DAY ▁▂▃·· █████┃█░░░ 70% ↻CLOCK || WEEK ▁▂▃▃··· ████┃██░░░ 70% ↻CLOCK', ''],
+      'DAY ▁▂▃·· █████┃█░░░ 70% ↻CLOCK || WEEK ▁▂▃▃··· ████┃██░░░ 70% ↻CLOCK'],
     ['100% used', { ...usageSnap(10860, 100, lv([0, 3, 6])), ...weekSnap(HALF_WEEK, 100, lv([0, 3, 6])) },
-      'DAY ▁▄▇█· ░░░┃░░░░░░ 0% ↻CLOCK || WEEK ▁▄▇█··· ░░░░┃░░░░░ 0% ↻CLOCK', ''],
+      'DAY ▁▄▇█· ░░░┃░░░░░░ 0% ↻CLOCK || WEEK ▁▄▇█··· ░░░░┃░░░░░ 0% ↻CLOCK'],
     ['red fills', { ...usageSnap(3660, 30, lv([0])), ...weekSnap(HALF_WEEK, 60) },
-      'DAY ▁▃··· ███████┃░░ 70% ↻CLOCK || WEEK ···▅··· ████┃░░░░░ 40% ↻CLOCK',
-      'DAY ▁▃··· ▓▓▓▓▓▓▓┃░░ 70% ↻CLOCK || WEEK ···▅··· ▓▓▓▓┃░░░░░ 40% ↻CLOCK'],
+      'DAY ▁▃··· ███████┃░░ 70% ↻CLOCK || WEEK ···▅··· ████┃░░░░░ 40% ↻CLOCK'],
     ['amber fills', { ...usageSnap(7260, 36, lv([0, 1])), ...weekSnap(HALF_WEEK, 45) },
-      'DAY ▁▂▃·· █████┃░░░░ 64% ↻CLOCK || WEEK ···▄··· ████┃█░░░░ 55% ↻CLOCK',
-      'DAY ▁▂▃·· ▒▒▒▒▒┃░░░░ 64% ↻CLOCK || WEEK ···▄··· ▒▒▒▒┃▒░░░░ 55% ↻CLOCK'],
+      'DAY ▁▂▃·· █████┃░░░░ 64% ↻CLOCK || WEEK ···▄··· ████┃█░░░░ 55% ↻CLOCK'],
   ]
-  for (const [name, snap, colour, plain] of cases) {
+  for (const [name, snap, colour] of cases) {
     const rows = rateBand(snap)
     expect([name, rows.length]).toEqual([name, 1]) // one row for both windows
     expect([name, clockless(rows)]).toEqual([name, colour])
-    expect([name, clockless(rows.map(r => plainSegs(r, true)))]).toEqual([name, plain || colour])
   }
 })
 
@@ -1261,7 +1241,7 @@ test('usage row: each window carries its own tone; strips and `||` dim, labels a
   const at = row!.findIndex(g => g.text === ' || ')
   expect(row![at]!.dim).toBe(true)
   for (const [part, tone] of [[row!.slice(0, at), 'success'], [row!.slice(at + 1), 'error']] as const) {
-    expect(part.find(g => g.plain !== undefined)?.color).toBe(tone)
+    expect(part.find(g => /^[█░┃]+$/.test(g.text))?.color).toBe(tone)
     expect(part.find(g => /%$/.test(g.text))?.color).toBe(tone)
     expect(part.find(g => /^[▁▂▃▄▅▆▇█·]{5,7}$/.test(g.text))?.dim).toBe(true)
     expect(part.find(g => g.text.includes('↻'))?.color).toBeUndefined()
@@ -1354,7 +1334,7 @@ test('rate rows: runs out in is present exactly when the tone is red and left > 
         const runs = row.find(g => /runs out in/.test(g.text))
         expect(runs !== undefined).toBe(tone === 'error' && Math.round(used) < 100)
         if (runs) expect(runs.color).toBe(tone)
-        expect(row.find(g => g.plain !== undefined)!.color).toBe(tone)
+        expect(row.find(g => /^[█░┃]+$/.test(g.text))!.color).toBe(tone)
         expect(row.find(g => g.text.trim() === `${100 - Math.round(used)}%`)?.color).toBe(tone)
         expect(text(rateBand(snap))).not.toMatch(/runs out/)
       }
@@ -1377,7 +1357,7 @@ test('details: DAY and WEEK are their own rows of SESSION, aligned, narrowing fr
   expect(all).not.toMatch(/history since|no history/)
   expect(sect(detailR(snap), 'SESSION')).toMatch(/context 64% left/)
   // alone in SESSION, the first usage line carries the section label
-  expect(detailR({ ...usageSnap(3660, 30), ctxLeft: null, helper: null }).filter(l => !DIVIDER.test(l)).map(l => l.slice(0, 15))).toEqual(['SESSION   DAY  '])
+  expect(detailR({ ...usageSnap(3660, 30), ctxLeft: null, helper: null }).map(l => l.slice(0, 15))).toEqual(['SESSION   DAY  '])
 })
 
 test('usageStrip over 7 days: 7 cells of 1 day, unaligned window start, gaps, the current cell from the live reading', () => {
@@ -1483,7 +1463,7 @@ test('parseHelper: autopilot next_wake_at is a number, 0 when missing or not a n
 
 test('details: an empty snapshot has no lines; a stale helper keeps its tag', async () => {
   expect(detailRows(EMPTY, DEFAULTS, 140, DETAIL_NOW)).toEqual([])
-  expect(detail({ ...EMPTY, stale: true }, 140, DEFAULTS).filter(l => !DIVIDER.test(l))).toEqual(['CLONE     stale'])
+  expect(detail({ ...EMPTY, stale: true }, 140, DEFAULTS)).toEqual(['CLONE     stale'])
 })
 
 const fillWidth = (segs: { text: string }[]) => segs.reduce((n, s) => n + displayWidth(s.text), 0)
@@ -1523,19 +1503,11 @@ test('fill: truncateDisplay cuts to the width with an ellipsis and never splits 
   expect(truncateDisplay('abc', 0)).toBe('')
 })
 
-test('fill: fillRow pads every row to exactly the width, ASCII, emoji and CJK alike', async () => {
-  for (const text of ['hi', 'repo @ main 🚀', '任务 标题', '']) {
-    const row = fillRow([{ text, color: 'success' }], 60)!
-    expect(fillWidth(row)).toBe(60)
-    expect(row[0].text).toBe(' ')
-  }
-})
-
-test('fill: overflow is cut with an ellipsis before padding and never exceeds the width', async () => {
+test('fill: overflow is cut with an ellipsis and never exceeds the width', async () => {
   const long = [{ text: 'owner/some-very-long-repo-name @ ', bold: true }, { text: 'a-very-long-branch-name-here-' }, { text: '任务标题'.repeat(10), color: 'error' }]
   for (const w of [40, 45, 61]) {
-    const row = fillRow(long, w)!
-    expect(fillWidth(row)).toBe(w)
+    const row = fitSegs(long, w)
+    expect(fillWidth(row)).toBeLessThanOrEqual(w)
     expect(row.map(s => s.text).join('')).toContain('…')
   }
   expect(fitSegs([{ text: 'abcdef' }], 4)).toEqual([{ text: 'abc…' }])
@@ -1551,26 +1523,6 @@ test('fill: overflow is cut with an ellipsis before padding and never exceeds th
     expect(fillWidth(fitSegs([{ text: '⚠\ufe0f'.repeat(4) }], max))).toBeLessThanOrEqual(max)
     expect(displayWidth(truncateDisplay('⚠\ufe0fab⚠\ufe0f'.repeat(3), max))).toBeLessThanOrEqual(max)
   }
-})
-
-test('fill: unknown width or below the minimum falls back (null), never wraps', async () => {
-  for (const bad of [undefined, null, NaN, Infinity, 0, -5, 39]) expect(fillRow([{ text: 'x' }], bad as any)).toBeNull()
-  expect(fillRow([{ text: 'x' }], 40)).not.toBeNull()
-  expect(fillRow([{ text: 'x' }], 20, 10)).not.toBeNull()
-})
-
-test('fill: a real band row fills to the width and keeps its colours', async () => {
-  const [row] = bandRows(snap(), CI, 100)
-  const filled = fillRow(row, 100)!
-  expect(fillWidth(filled)).toBe(100)
-  expect(filled.some(s => s.color === 'error')).toBe(true)
-})
-
-test('fill: style follows the theme; unknown theme means reverse video', async () => {
-  expect(fillStyleFor('dark')).toEqual({ bg: FILL_BG.dark })
-  expect(fillStyleFor('dark-ansi')).toEqual({ bg: FILL_BG.dark })
-  expect(fillStyleFor('light-daltonized')).toEqual({ bg: FILL_BG.light })
-  for (const t of ['auto', '', undefined, 5, null]) expect(fillStyleFor(t)).toEqual({ inverse: true })
 })
 
 const PLUGIN_NEW = { installed: '5.0.0', latest: '5.1.0' }
@@ -2024,7 +1976,7 @@ test('AP stats: the details WORK row keeps the 24h cell in full and, when narrow
 test('details: CI first, then the session group, then the repo group with the queue on its own row', async () => {
   const q = { total: 44, ready: 30, blocked: 6, epic: 3, claimed: 0 }
   const lines = detail(withHelper({ ...fullSnap().helper, queue: q }), 400, CI)
-  expect(lines.filter(l => !DIVIDER.test(l)).map(l => l.slice(0, 9).trim())).toEqual(['CI', 'SESSION', 'WORK', 'LEDGER', 'CLONE', 'QUEUE', 'AUTOPILOT'])
+  expect(lines.map(l => l.slice(0, 9).trim())).toEqual(['CI', 'SESSION', 'WORK', 'LEDGER', 'CLONE', 'QUEUE', 'AUTOPILOT'])
   expect(sect(lines, 'CI')).toBe('✓ passing (nightly, 2h ago)')
   expect(sect(lines, 'CLONE')).toContain('acme/widgets')
   expect(sect(lines, 'AUTOPILOT') + sect(lines, 'WORK')).not.toContain('📋')
@@ -2166,22 +2118,9 @@ test('details: a red CI cell is flagged for highlight (only the cell, not its la
   expect(ciSegs.filter(x => x.text.trim() !== '' && x.text !== ' │ ').every(x => x.alert)).toBe(true)
   expect(build.filter(x => x.text.startsWith('nightly') || x.text.includes('green')).some(x => x.alert)).toBe(false)
   expect(red.filter(r => r !== build).some(r => r.some(x => x.alert))).toBe(false)
-  expect(isAlertRow(build)).toBe(true)
+  expect(build.some(x => x.alert)).toBe(true)
   expect(detailRows(withHelper({ ...helper, ci: { state: 'passing', at: RUN_AT } }) as any, CI, 140, DETAIL_NOW).some(r => r.some(x => x.alert))).toBe(false)
   expect(detail(fullSnap(), 140, NOCI).join('\n')).not.toContain('CI')
-})
-
-test('alertSegs: red row is bold, red, undimmed; NO_COLOR drops the colour and shouts ✗ FAILING', async () => {
-  const row = bandRows(withHelper({ ci: { state: 'failing', at: RUN_AT } }), { ...CI, fields: ['ci'] }, 140)[0]
-  expect(isAlertRow(row)).toBe(true)
-  const color = alertSegs(row, false)
-  expect(color.every(x => x.bold === true && x.color === 'error' && !x.dim)).toBe(true)
-  expect(text([color])).toMatch(/^CI \(nightly\.yml\) ✗ failing 10-26/)
-  const plain = alertSegs(row, true)
-  expect(plain.every(x => x.bold === true && x.color === undefined)).toBe(true)
-  expect(text([plain])).toMatch(/^CI \(nightly\.yml\) ✗ FAILING 10-26 \(\d+[dh] ago\)$/)
-  const green = bandRows(withHelper({ ci: { state: 'passing', at: RUN_AT } }), { ...CI, fields: ['ci'] }, 140)[0]
-  expect(isAlertRow(green)).toBe(false)
 })
 
 // --- queue source (T20261104-420419, default flipped by T20261109-338243): the default branch (default) or the working tree (opt-in) ---
@@ -2564,6 +2503,56 @@ test('parseHelp / helpText: sections, aliases, index, unknown topic, missing sou
   expect(parseHelp(null)).toEqual([])
 })
 
+// --- /hud help legend: one table in hud/legend.ts, never hand-written text (T20261216-143335) ---
+
+test('legend: the groups cover every row, each glyph has a meaning and an example, and the text has one line per glyph', () => {
+  expect(LEGEND.map(g => g.name)).toEqual(['WORK', 'QUEUE', 'AUTOPILOT', 'BUS', 'USAGE', 'CONTEXT', 'CI AND NIGHTLY', 'FAILURE', 'REPO', 'LAYOUT AND TREND'])
+  const text = legendText()
+  const lines = text.split('\n')
+  for (const g of LEGEND) {
+    expect(lines.filter(l => l.startsWith(`${g.name}: `)).length, g.name).toBe(1)
+    for (const x of g.entries) {
+      expect(x.glyph.trim(), g.name).not.toBe('')
+      expect(x.meaning.trim(), `${g.name} ${x.glyph}`).not.toBe('')
+      expect(x.example.trim(), `${g.name} ${x.glyph}`).not.toBe('')
+      expect(lines.filter(l => l === `  ${x.glyph}  ${x.meaning}, e.g. ${x.example}`).length, `${g.name} ${x.glyph}`).toBe(1)
+    }
+  }
+  // the glyphs the rows are known for, in the group they are drawn in
+  const has = (group: string, glyph: string) => LEGEND.find(g => g.name === group)!.entries.some(x => x.glyph === glyph)
+  for (const g of ['🔨', '🅿️', '🙋', '📂', '✅']) expect(has('WORK', g), g).toBe(true)
+  for (const g of ['📋', '🟢', '🔗', '📚', '🔒', '🙋']) expect(has('QUEUE', g), g).toBe(true)
+  for (const g of ['✅', '🔁', '▲', '▼', '~']) expect(has('AUTOPILOT', g), g).toBe(true)
+  for (const g of ['⏳', '⏰']) expect(has('BUS', g), g).toBe(true)
+  for (const g of ['↻', '┃', '█', '░', '▁▂▃▄▅▆▇█']) expect(has('USAGE', g), g).toBe(true)
+  for (const g of ['✓', '✗', '+', '-', '.']) expect(has('CI AND NIGHTLY', g), g).toBe(true)
+  expect(text).toMatch(/bold and underlined/)
+})
+
+test('legend: /hud help legend prints the table, and the topic is listed in the index', () => {
+  const src = 'intro\n## overview\nRead it.\n\n## legend | glyphs, emoji\nEvery glyph the HUD draws.\n'
+  expect(helpText(src, 'legend')).toContain(legendText())
+  expect(helpText(src, 'glyphs')).toContain(legendText())
+  expect(helpText(src, '/hud help emoji')).toContain('WORK: ')
+  expect(helpText(src, '')).toMatch(/legend +Every glyph the HUD draws/)
+  expect(helpText(src, 'legend')).not.toContain('Every glyph the HUD draws.\n')
+})
+
+test('legend: every glyph a rendered band or details screen draws is in the legend (the table cannot drift)', () => {
+  const legend = legendText()
+  const s = fullSnap({ rateUsed: 42, rate7Used: 61 }) as any
+  s.helper = { ...s.helper, queue: { ...AP_Q, claimed: 2, needs: 1 }, ci: { state: 'failing', at: RUN_AT }, nightly: { red: 14, green: 16, strip: '+-++.-+' }, plugin: PLUGIN_NEW, autopilot: { ...AP, stuck: 3, stats: STATS }, trend: { rows: TREND_ROWS }, bus: { ...BUSSET, name: 'home', unread: 2, from: 'home', sent: 3, received: 5, queued: 2, queued_late: 1 } }
+  const drawn = new Set<string>()
+  const collect = (rows: Seg[][]) => { for (const r of rows) for (const ch of r.map(x => x.text).join('')) if (ch.codePointAt(0)! > 127) drawn.add(ch) }
+  for (const cols of [200, 100, 60, 40]) {
+    collect(bandRows(s, { ...CI, fields: [...ALL_FIELDS] } as any, cols))
+    collect(detailRows(s, CI, cols))
+  }
+  expect(drawn.size).toBeGreaterThan(15)
+  const missing = [...drawn].filter(ch => ch !== '\ufe0f' && !legend.includes(ch))
+  expect(missing).toEqual([])
+})
+
 test('configReport: missing files mean defaults; values, sources, invalid and unknown keys are named', () => {
   const none = configReport({ paths: { user: '/u/ccxp-hud.json', project: '/p/ccxp-hud.json' }, env: { HOME: '/h' } })
   expect(none).toContain('/u/ccxp-hud.json  missing, so defaults apply')
@@ -2924,7 +2913,7 @@ test('trend: parseHelper keeps only known keys and plain text, at most three row
   expect(parseHelper(HELPER)!.trend).toBeNull()
 })
 
-const detailLines = (snapshot: object, cols: number, noColor = false) => detailRows(snapshot as any, NOCI, cols, DETAIL_NOW, noColor).map(r => r.map(x => x.text).join(''))
+const detailLines = (snapshot: object, cols: number) => detailRows(snapshot as any, NOCI, cols, DETAIL_NOW).map(r => r.map(x => x.text).join(''))
 const trendFull = (rows: object[] = TREND_ROWS) => withHelper({ autopilot: { ...AP, stats: STATS }, ci: null, queue: AP_Q, issues: { open: 12, undelivered: 7 }, trend: { rows } }) as any
 
 test('trend: details has no TREND section; each sparkline with its delta ends its section line, after a separator', async () => {
@@ -2959,26 +2948,22 @@ test('trend: on a narrow terminal the trend stays whole at the end of its sectio
   expect(bad).toEqual([])
 })
 
-test('details: with colour off the session and repo dividers span the width, are dim, and are left out with their group; with colour there are none', async () => {
-  for (const cols of [200, 100, 61, 30]) {
-    expect(detailRows(trendFull(), NOCI, cols, DETAIL_NOW).filter(r => DIVIDER.test(r.map(x => x.text).join(''))).length).toBe(0)
-    const rows = detailRows(trendFull(), NOCI, cols, DETAIL_NOW, true)
-    const found = rows.filter(r => DIVIDER.test(r.map(x => x.text).join('')))
-    expect(found.length).toBe(2)
-    for (const r of found) expect([cols, r.map(x => x.text).join('').length, r.every(x => x.dim)]).toEqual([cols, cols - 2, true])
+test('details: no dividers at any width: the groups are told apart by colour, and every row is tagged with its group', async () => {
+  const DIVIDER = /─ (session|repo) ─/
+  for (const cols of [200, 100, 61, 30, 22]) {
+    const rows = detailRows(trendFull(), NOCI, cols, DETAIL_NOW)
+    expect(rows.some(r => DIVIDER.test(r.map(x => x.text).join('')))).toBe(false)
   }
-  const session = detailLines(withHelper({ ci: null, queue: null, hub: null, plugin: null, trend: null, autopilot: null, ledger: null, repo: '', repo_slug: null, task_id: '', branch: '' }) as any, 120, true)
-  expect(session.join('\n')).toMatch(/─ session ─/)
-  const bare = detailLines({ ...EMPTY, stale: true }, 120, true)
-  expect(bare.map(l => l.replace(/─+/g, '─'))).toEqual(['─ repo ─', 'CLONE     stale'])
+  const bare = detailLines({ ...EMPTY, stale: true }, 120)
+  expect(bare).toEqual(['CLONE     stale'])
 })
 
 test('details: the full order with every section', async () => {
   const items = [{ ts: '1731500000.123456', run: '123456', workflow: 'build.yml', state: 'reported', age: 45 }]
   const s = fullSnap({ rateUsed: 42 }) as any
   s.helper = { ...s.helper, rca: { total: 5, done: 3, unhandled: 1, items }, issues: { open: 12, undelivered: 7 }, hub: { hub: 'acme-hub', open: 12, pins: 3, top: null }, queue: AP_Q, plugin: PLUGIN_NEW }
-  const labels = detailRows(s, CI, 400, DETAIL_NOW, true).map(r => r.map(x => x.text).join('')).map(l => (DIVIDER.test(l) ? l.replace(/─+ ?/g, '') : l.slice(0, 9).trim())).filter(l => l !== '')
-  expect(labels).toEqual(['CI', 'RCA', 'SUPPORT', 'session ', 'SESSION', 'WORK', 'RELEASE', 'LEDGER', 'repo ', 'CLONE', 'HUB', 'QUEUE', 'AUTOPILOT'])
+  const labels = detailRows(s, CI, 400, DETAIL_NOW).map(r => r.map(x => x.text).join('')).map(l => l.slice(0, 9).trim()).filter(l => l !== '')
+  expect(labels).toEqual(['CI', 'RCA', 'SUPPORT', 'SESSION', 'WORK', 'RELEASE', 'LEDGER', 'CLONE', 'HUB', 'QUEUE', 'AUTOPILOT'])
 })
 
 test('details: the CI row names the repository it reports, then state, workflow and age; a red one is highlighted whole with its address', async () => {
@@ -3293,13 +3278,13 @@ test('QUEUE: the band shrinks from the full to the ready/total form at its bound
   for (let cols = 200; cols >= 22; cols--) for (const l of detail(withHelper({ queue: { ...q, branch: 'main' } }) as any, cols)) expect(displayWidth(l), `at ${cols}`).toBeLessThanOrEqual(Math.max(20, cols - 2))
 })
 
-test('details groups: every row is tagged with its group, the label column is not tinted, the dividers carry no group', async () => {
+test('details groups: every row is tagged with its group, the label column is not tinted', async () => {
   const items = [{ ts: '1731500000.123456', run: '123456', workflow: 'build.yml', state: 'reported', age: 45 }]
   const s = fullSnap({ rateUsed: 42 }) as any
   s.helper = { ...s.helper, rca: { total: 5, done: 3, unhandled: 1, items }, issues: { open: 12, undelivered: 7 }, hub: { hub: 'acme-hub', open: 12, pins: 3, top: null }, queue: AP_Q, plugin: PLUGIN_NEW, ci: { state: 'passing', at: Math.floor(DETAIL_NOW / 1000) - 7200 } }
   const GROUP: Record<string, string> = { CI: 'top', RCA: 'top', SUPPORT: 'top', SESSION: 'session', WORK: 'session', RELEASE: 'session', LEDGER: 'session', CLONE: 'repo', HUB: 'repo', QUEUE: 'repo', AUTOPILOT: 'repo' }
   const blocks = detailBlocksAt(s, CI, 400, DETAIL_NOW)
-  expect(blocks.some(b => b.group === undefined)).toBe(false) // no dividers, so every row has a group
+  expect(blocks.some(b => b.group === undefined)).toBe(false) // every row has a group
   expect(text(blocks.map(b => b.row))).not.toMatch(/─ (session|repo) ─/)
   const labelled = blocks.filter(b => GROUP[b.row[0]!.text.trimEnd()])
   expect(labelled.map(b => b.row[0]!.text.trimEnd())).toEqual(Object.keys(GROUP))
@@ -3314,11 +3299,6 @@ test('details groups: every row is tagged with its group, the label column is no
   expect(blocks.map(b => b.group).filter((x, i, a) => a.indexOf(x) === i)).toEqual(['top', 'session', 'repo'])
   // the label column is the plain look: bold on the first line, dim blank on a continuation, never a colour
   for (const b of blocks) expect(b.row[0]!.color, b.row[0]!.text).toBeUndefined()
-  // with dividers: the two dividers come back (no group), in front of their groups, and the rows are the same otherwise
-  const withDividers = detailBlocksAt(s, CI, 400, DETAIL_NOW, true)
-  expect(withDividers.filter(b => DIVIDER.test(text([b.row]))).map(b => b.group)).toEqual([undefined, undefined])
-  expect(withDividers.length).toBe(blocks.length + 2)
-  expect(withDividers.filter(b => b.group).map(b => b.row)).toEqual(blocks.map(b => b.row))
 })
 
 test('retro look: amber for the top and repo groups, green for the session group; the band is green with amber warnings and failures', async () => {
@@ -3331,6 +3311,7 @@ test('retro look: amber for the top and repo groups, green for the session group
   expect(retroProps({ text: 'x' }, RETRO.green)).toEqual({ color: '#33ff33', bold: true })
   expect(retroProps({ text: 'x', dim: true }, RETRO.green)).toEqual({ color: '#33ff33', bold: false })
   expect(retroProps({ text: 'x', alert: true, bold: true }, RETRO.amber)).toEqual({ color: '#c08030', bold: true, underline: true })
-  expect(canFill(40)).toBe(true)
-  for (const bad of [39, undefined, null, NaN]) expect(canFill(bad as any)).toBe(false)
+  // NO_COLOR: the same look minus the colour; bold (the glow) and the underline stay
+  expect(retroProps({ text: 'x' }, undefined)).toEqual({ bold: true })
+  expect(retroProps({ text: 'x', alert: true, bold: true }, undefined)).toEqual({ bold: true, underline: true })
 })
