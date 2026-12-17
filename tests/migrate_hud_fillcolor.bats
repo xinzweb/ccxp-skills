@@ -164,6 +164,24 @@ setup() {
   run bash "$U" detect; [ "$status" -eq 0 ]
 }
 
+@test "a stream of several JSON documents is not a config file: never due, never touched" {
+  printf '{"fill": 1}{"x": 2}\n' > "$UF"; cp "$UF" "$BATS_TEST_TMPDIR/multi"
+  printf '{}\n' > "$PA"
+  run bash "$U" detect; [ "$status" -eq 1 ]
+  bash "$U" apply >/dev/null; cmp "$UF" "$BATS_TEST_TMPDIR/multi"
+}
+
+@test "a read-only file that cannot be rewritten gets no backup, no manifest line, and stays due" {
+  chmod 444 "$UF"; printf '{}\n' > "$PA"
+  run bash "$U" apply
+  chmod 644 "$UF"
+  if [ "$(id -u)" != 0 ]; then
+    [ "$status" -ne 0 ]
+    [ -z "$(ls "$CLAUDE_CONFIG_DIR" | grep -E 'before|tsv')" ]
+    run bash "$U" detect; [ "$status" -eq 0 ]
+  fi
+}
+
 @test "an empty profile and no registry: not due, dry-run and apply do nothing" {
   rm -f "$UF" "$CCXP_REPOS_FILE"
   run bash "$U" detect; [ "$status" -eq 1 ]

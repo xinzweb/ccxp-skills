@@ -10,6 +10,7 @@
 #   - <profile>/ccxp-hud.json (the user file, the same place hud/config.ts reads);
 #   - <repo>/.claude/ccxp-hud.json for each repo in the registry ($CCXP_REPOS_FILE or <profile>/ccxp-repos.json, optional).
 # Rules:
+#   - a file that holds more than one JSON document counts as not valid and is left alone;
 #   - the HUD already ignores both keys, so this only tidies old files: nothing about the look changes, no judgment item;
 #   - apply backs each file up first as <file>.before-fillcolor-retire-<utc>, then removes only `fillColor` and `fill` (other
 #     keys keep their values and order; jq writes two-space indent, the same shape `/hud config` writes);
@@ -53,7 +54,7 @@ function hf_files() {
 
 # hf_keys <file>: the retired keys the file still has, space separated (empty: none, or not a JSON object)
 function hf_keys() {
-  jq -r --argjson k "$HF_KEYS" 'if type == "object" then [$k[] as $x | select(has($x)) | $x] | join(" ") else "" end' "$1" 2>/dev/null
+  jq -rs --argjson k "$HF_KEYS" 'if length == 1 and (.[0] | type) == "object" then .[0] as $o | [$k[] as $x | select($o | has($x)) | $x] | join(" ") else "" end' "$1" 2>/dev/null
 }
 
 # hf_each_due <callback>: calls <callback> <file> <keys> for every file that still has a retired key
@@ -99,15 +100,17 @@ function hf_dry_run() {
 
 function hf_apply_file() {
   local f="$1" k="$2" b tmp
-  b="$(hf_unique "$f.before-fillcolor-retire-$HF_TS")"
   tmp="$f.tmp.$$"
-  cp -p "$f" "$b" || { echo "backup failed, file untouched: $f" >&2; return 1; }
-  # record the backup before the file is touched, so rollback always finds it
-  if ! { ( umask 077; printf '%s\t%s\n' "$f" "$b" >> "$HF_MANIFEST" ) && chmod 600 "$HF_MANIFEST" 2>/dev/null; }; then
-    echo "could not record the backup in $HF_MANIFEST, file untouched: $f" >&2; return 1
-  fi
+  # nothing is created next to a file that cannot be rewritten: check and build the new content first
+  [[ -w "$f" ]] || { echo "not writable, file untouched: $f" >&2; return 1; }
   if ! jq --argjson k "$HF_KEYS" 'del(.[$k[]])' "$f" > "$tmp" 2>/dev/null || ! jq -e 'type == "object"' "$tmp" >/dev/null 2>&1; then
     rm -f "$tmp"; echo "could not rewrite, file untouched: $f" >&2; return 1
+  fi
+  b="$(hf_unique "$f.before-fillcolor-retire-$HF_TS")"
+  if ! cp -p "$f" "$b"; then rm -f "$tmp"; echo "backup failed, file untouched: $f" >&2; return 1; fi
+  # record the backup before the file is touched, so rollback always finds it
+  if ! { ( umask 077; printf '%s\t%s\n' "$f" "$b" >> "$HF_MANIFEST" ) && chmod 600 "$HF_MANIFEST" 2>/dev/null; }; then
+    rm -f "$tmp"; echo "could not record the backup in $HF_MANIFEST, file untouched (backup: $b): $f" >&2; return 1
   fi
   # write through the path so a symlinked file, its mode and its owner stay as they are
   if ! cat "$tmp" > "$f"; then rm -f "$tmp"; echo "write failed, restore from $b: $f" >&2; return 1; fi
