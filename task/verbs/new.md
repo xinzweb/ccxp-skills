@@ -11,13 +11,14 @@ their own, with no creation step).
 
 ## Argument
 
-`[one-line description]` — optional. If given, use it as the starting
-point for the title/Problem instead of asking for one. If omitted, ask for
-it first.
+`[--repo <path|name>] [one-line description]`, both optional.
+
+- The description, if given, is the starting point for the title/Problem instead of asking for one; if omitted, ask for it first.
+- `--repo` names the repo the task is filed in; see the wrong-repo guard under Workflow.
 
 ## Workflow
 
-**Active repo (`/repo switch`).** `/task new` acts on the repo this session acts on (`active-resolve`: the session record, never another session's pointer file). When that is not the cwd repo, work from `WORK=$(bash <skills-root>/_repos/active.sh work-root T<id> new)`: its own worktree of that repo (`_worktree/self-isolate.sh`), never its working tree; `.` means the cwd repo and nothing changes. Release the worktree after landing.
+**Active repo (`/repo switch`).** `/task new` acts on the repo this session acts on (`active-resolve`: the session record, never another session's pointer file). When that is not the cwd repo, work from `WORK=$(bash <skills-root>/_repos/active.sh work-root T<id> new [--repo <path|name>])`: its own worktree of that repo (`_worktree/self-isolate.sh`), never its working tree; `.` means the cwd repo and nothing changes. **Wrong-repo guard (T20261217-350760):** with the cwd inside another git repo, `work-root` without `--repo` refuses (exit 7, nothing created, both repos named): pass the repo you mean (`--repo <path|name>`; a job in its own clone passes its clone), or set `CCXP_NO_ACTIVE=1` (`DRIVE_NO_ACTIVE=1` works too) to ignore the session's repo. The rule, once: [`_repos/README.md`](../../_repos/README.md). Release the worktree after landing.
 
 ### 1. Determine the type
 
@@ -135,7 +136,7 @@ usage; a residual `lint-docs.sh` violation surfaces loudly and the PR's own
 
 ### 5. Stage it
 
-Invoke `/task stage T<id>`. It resolves the file, inserts it into `queue.md`
+Invoke `/task stage T<id> --repo <path|name>` (the same `--repo` this run was given; without one, plain `/task stage T<id>`: it follows the same guard). It resolves the file, inserts it into `queue.md`
 (appended, or before a task it blocks), and lands **both** the queue line
 and this newly-untracked task file in one commit/PR — see `/task stage`'s own
 step 3 for the untracked-file handling this relies on.

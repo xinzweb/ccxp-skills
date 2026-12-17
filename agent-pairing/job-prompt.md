@@ -12,6 +12,11 @@ The persona keeps every rule a job prompt must carry to be safe without this doc
 - Use it when the user wants the job kept off their clones; the repo-context worktree (item 4 of "Repo context per job") stays the default for other repos, and same-repo jobs keep `isolation: "worktree"`.
 - The quoted line in the persona is the whole instruction: `/tmp/job<n>-<repo>`, literal absolute paths, `cd <clone> &&` on every bash command, never the user's own clones, trash the /tmp clone when done, never `rm`.
 
+## Jobs that file or stage tasks
+
+- A job working in its own clone that runs `/task new|stage|top|bottom|claim|release|sweep|migrate` carries one line: "export `CCXP_NO_ACTIVE=1` and pass `--repo <your clone>`; never rely on the session's active repo" (T20261217-350760).
+- The tools refuse a write from another repo's clone without `--repo` (exit 7, nothing created); the line spares the job the refusal and covers the reads (`list`, `next`) too. Rule: [`_repos/README.md`](../_repos/README.md).
+
 ## Agent type and model
 
 - `general-purpose` by default; `Explore` for read-only searches; `Plan` for design work; `fork` when the request builds on earlier conversation (it inherits your context).

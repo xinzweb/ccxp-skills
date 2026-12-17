@@ -2,7 +2,7 @@
 # active.sh — the active-repo pointer behind `/repo switch` (T20261209-117117) and the one resolver of the repo a session
 # acts on (`active-resolve`, T20261214-213302; readers, snapshots and worktrees on top of it, T20261214-100864).
 #
-#   active.sh get | set <path> | clear | file | resolve | work-root <id> <slug> | snapshot <repo>
+#   active.sh get | set <path> | clear | file | resolve | work-root <id> <slug> [--repo <path|name>] | snapshot <repo>
 #
 # `/repo switch` never changes the working directory. It writes one absolute path to a per-profile state file (the legacy
 # pointer, still shown by `/repo active`) and the session's own record (`active_repo`, `active_repo_path`); the readers
@@ -49,10 +49,14 @@ function active-sanitize() { printf '%s' "$1" | LC_ALL=C tr -c 'A-Za-z0-9._\n-' 
 #   3. else the cwd repo (no record, no registry, no jq all land here)
 # Prints the absolute path; a reason for a stored name that could not be used goes to stderr. Exit 1 only when there is no
 # cwd repo either. Sourced callers set CCXP_ACTIVE_SESSION_OFF=1 to skip the record (tests of unrelated code).
+# DRIVE_NO_ACTIVE=1 or CCXP_NO_ACTIVE=1 (T20261217-350760) switch the record off the same way, for every caller: a job in its own
+# clone sets it and the cwd repo is the answer, whatever `/repo switch` left in the session.
+function active-pointer-off() { [ "${DRIVE_NO_ACTIVE:-}" = 1 ] || [ "${CCXP_NO_ACTIVE:-}" = 1 ]; }
+
 function active-resolve() {
   local s name p reg hits n top
   s="$(dirname "${BASH_SOURCE[0]}")/../_session/session.sh"
-  if [ -z "${CCXP_ACTIVE_SESSION_OFF:-}" ] && [ -r "$s" ] && command -v jq >/dev/null 2>&1; then
+  if [ -z "${CCXP_ACTIVE_SESSION_OFF:-}" ] && ! active-pointer-off && [ -r "$s" ] && command -v jq >/dev/null 2>&1; then
     p="$(bash "$s" active-repo --path 2>/dev/null || true)"
     if [ -n "$p" ] && [ -d "$p/dev/TODO" ] && [ -e "$p/.git" ]; then printf '%s\n' "$p"; return 0; fi
     name="$(bash "$s" active-repo 2>/dev/null || true)"
@@ -219,19 +223,72 @@ function active-snapshot-label() {
   if [ -r "$1/.ccxp-snapshot-of" ]; then head -1 "$1/.ccxp-snapshot-of"; else printf '%s\n' "$1"; fi
 }
 
-# active-work-root <id> <slug> — where a MUTATING verb works (T20261214-100864): "." when the session's repo is the cwd repo (or
-# a worktree of it), else (never in another live session's working tree) its own worktree of the session's repo, acquired through
-# _worktree/self-isolate.sh (branch t<id>-<slug> off a freshly fetched origin/<default>; a branch that already exists is
-# resumed, so callers put what makes a run new in the slug). Prints the path; the creation note goes to stderr. A failed
+# active-explicit-repo <path|registry name> — the repo a caller named with --repo, as its git toplevel (repo-resolve, any git
+# work tree: an ephemeral clone is not in the registry). Resolver failures keep their exit code; ambiguity lists the candidates.
+function active-explicit-repo() {
+  local out rc=0 lib; lib="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/repos.sh"
+  out="$( { source "$lib" >/dev/null 2>&1 || exit 1; repo-resolve --repo "$1" --any; } )" || rc=$?
+  if [ "$rc" = 3 ]; then printf 'repo: "%s" is ambiguous; pass a path. Candidates (path, name, slug):\n%s\n' "$1" "$out" >&2; return 3; fi
+  [ "$rc" = 0 ] && [ -n "$out" ] || { printf 'repo: cannot resolve --repo %s\n' "$1" >&2; return "$(( rc == 0 ? 1 : rc ))"; }
+  printf '%s\n' "$out"
+}
+
+# active-is-linked-worktree <dir> — 0 when <dir> is a linked worktree (own git dir under <common>/worktrees), not a main checkout.
+function active-is-linked-worktree() {
+  local gd cd
+  gd="$(git -C "$1" rev-parse --path-format=absolute --git-dir 2>/dev/null)" || return 1
+  cd="$(git -C "$1" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || return 1
+  [ "$gd" != "$cd" ]
+}
+
+# active-repo-label <repo> — "<path> (<owner/name>)" for a message.
+function active-repo-label() {
+  local slug; slug="$(active-origin-slug "$1")"; slug="${slug#*|}"
+  printf '%s%s' "$1" "${slug:+ ($slug)}"
+}
+
+# active-refuse <active repo> <cwd repo> — the refusal of a write that would land in another repo than the one the caller stands in.
+function active-refuse() {
+  printf 'active-work-root: refusing to write: this session'"'"'s active repo (/repo switch) is %s, but the working directory is in %s.\n' \
+    "$(active-repo-label "$1")" "$(active-repo-label "$2")" >&2
+  printf '  to act on the working directory'"'"'s repo: pass --repo %s (or set CCXP_NO_ACTIVE=1, or /repo switch -)\n' "$2" >&2
+  printf '  to act on the active repo (in a worktree of it): pass --repo %s\n' "$1" >&2
+}
+
+# active-work-root <id> <slug> [--repo <path|name>] — where a MUTATING verb works (T20261214-100864): "." when the repo acted on
+# is the cwd repo (or a worktree of it), else (never in another live session's working tree) its own worktree of that repo,
+# acquired through _worktree/self-isolate.sh (branch t<id>-<slug> off a freshly fetched origin/<default>; a branch that already
+# exists is resumed, so callers put what makes a run new in the slug). Prints the path; the creation note goes to stderr. A failed
 # acquire is an error, never a fallback to the cwd repo. There is no opt-out: another repo's working tree is never written.
+# Which repo (T20261217-350760): an explicit --repo wins and nothing else is read; else the session's repo (active-resolve; the env
+# opt-out of active-pointer-off makes it the cwd repo). When the cwd is inside a git repo and the session's repo is ANOTHER one, the
+# write is refused (exit 7, nothing created): a job in its own clone must never write into whatever `/repo switch` left active.
+# Outside any git repo the session's repo applies as before.
 function active-work-root() {
-  local id="${1:-}" slug="${2:-}" p here
-  [ -n "$id" ] && [ -n "$slug" ] || { printf 'active-work-root: usage: <id> <slug>\n' >&2; return 2; }
-  p="$(active-resolve)" || { printf '.\n'; return 0; }
+  local id="" slug="" want="" p here top rc=0
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --repo) [ $# -ge 2 ] || { printf 'active-work-root: --repo needs a value\n' >&2; return 2; }; want="$2"; shift 2 ;;
+      --repo=*) want="${1#--repo=}"; shift ;;
+      *) if [ -z "$id" ]; then id="$1"; elif [ -z "$slug" ]; then slug="$1"; else id=""; break; fi; shift ;;
+    esac
+  done
+  [ -n "$id" ] && [ -n "$slug" ] || { printf 'active-work-root: usage: <id> <slug> [--repo <path|name>]\n' >&2; return 2; }
+  if [ -n "$want" ]; then
+    p="$(active-explicit-repo "$want")" || return $?
+    # a worktree the caller already holds (e.g. an earlier work-root, with files not on origin yet) is used as it is
+    if active-is-linked-worktree "$p"; then printf '%s\n' "$p"; return 0; fi
+  else
+    p="$(active-resolve)" || { printf '.\n'; return 0; }
+    active-differs-from-cwd "$p" || { printf '.\n'; return 0; }
+    top="$(git -C "$PWD" rev-parse --show-toplevel 2>/dev/null || true)"
+    if [ -n "$top" ]; then active-refuse "$p" "$top"; return 7; fi
+  fi
   active-differs-from-cwd "$p" || { printf '.\n'; return 0; }
   here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/_worktree/self-isolate.sh"
   [ -r "$here" ] || { printf 'active-work-root: _worktree/self-isolate.sh not found\n' >&2; return 1; }
-  ( cd "$p" && bash "$here" acquire "$id" "$slug" )
+  ( cd "$p" && bash "$here" acquire "$id" "$slug" ) || rc=$?
+  return "$rc"
 }
 
 function active-main() {
@@ -243,7 +300,7 @@ function active-main() {
     resolve) active-resolve ;;
     work-root) shift; active-work-root "$@" ;;
     snapshot) shift; active-snapshot "$@" ;;
-    *) printf 'usage: active.sh get | set <path> | clear | file | resolve | work-root <id> <slug> | snapshot <repo>\n' >&2; return 2 ;;
+    *) printf 'usage: active.sh get | set <path> | clear | file | resolve | work-root <id> <slug> [--repo <path|name>] | snapshot <repo>\n' >&2; return 2 ;;
   esac
 }
 

@@ -34,7 +34,7 @@ Commands are shown relative to the plugin root; skills call them as `<skills-roo
   - Autopilot binding (T20261214-213302): while this session's record carries an `autopilot_bind` the switch, in every form, exits 8 with `autopilot binding exists (autopilot on|paused for <repo>); run /autopilot off first` and writes nothing. It reads only this session's record.
 - `bash _repos/repos.sh active`: prints the pointer, or `none`.
 - `_repos/gh-config.sh` (sourceable): which `GH_CONFIG_DIR` a shell started in a folder would have (`gh-config-envrc-lookup`, `gh-config-dir-from-envrc`, `gh-config-dir`: direnv, else the `.envrc` and `source_up` chain). The one home of that rule: the HUD (`hud-lib.sh`) and `repo-account.sh` both source it.
-- `_repos/active.sh` (`get | set <path> | clear | file | resolve | work-root <id> <slug> | snapshot <repo>`, sourceable): the one reader/writer of the pointer and the one resolver of the repo a session acts on.
+- `_repos/active.sh` (`get | set <path> | clear | file | resolve | work-root <id> <slug> [--repo <path|name>] | snapshot <repo>`, sourceable): the one reader/writer of the pointer and the one resolver of the repo a session acts on.
   - File: `${CCXP_ACTIVE_REPO_FILE:-<profile dir>/state/ccxp-active-repo}`, one absolute path, mode 600, written with temp + mv.
   - `set` and `clear` also write `active_repo` (the repo folder name, empty on clear) into this session's registry record via `_session/session.sh active-repo`; that is the only field changed (anchor, label, slot, folder and bus address stay as they are). Best effort: no registry or no resolvable session changes nothing. The HUD chip reads it.
   - `active-get` exits 0 (valid), 1 (none), 3 (stale: folder gone or no longer a repo with `dev/TODO/`; ignored with a note).
@@ -44,6 +44,11 @@ Commands are shown relative to the plugin root; skills call them as `<skills-roo
   - Followers (T20261214-100864; all through `active-resolve`): `todo-list.sh`, `todo-next.sh` (every flag; they read the `origin/<default>` snapshot), `task-query.sh`, `queue-op.sh` (previews read the snapshot; a real run uses `active-work-root`, a worktree of the session's repo), `hud-data.sh` (identity, queue, autopilot cells), `todo-hub.sh` (finds the hub repo; its members come from `dev/HUB.md` and the registry, read at `origin/<default>`: its `HUB.md` with `git show`, members with `git archive`).
   - Explicit `--repo <name|path>` (repo-resolve; beats the pointer): `todo-list.sh`, `todo-next.sh`, `task-query.sh`; `queue-op.sh --repo` and `/task migrate`'s target also accept a registry name.
   - Writers follow it only through a worktree or ephemeral clone, never the repo's working tree (`/task stage|top|bottom`: `active-work-root`; `/autopilot` since T20261214-213302; `/drive` since T20261214-565295: `preflight.sh` answers `go repo=<path>` and the work runs in a fresh clone of it).
+  - **Which repo a write acts on** (T20261217-350760; the one home of this rule, the verb docs link here):
+    - `--repo <path|name>` wins and nothing else is read: the cwd repo is written as is; another repo (with an origin) gets its own worktree; a path that already is a linked worktree is used as given.
+    - Else the session's repo (`active-resolve`). When the cwd is inside a git repo and that repo is ANOTHER one, `active-work-root` refuses: exit 7, nothing created, one message naming both repos and the two ways out (`--repo`, `CCXP_NO_ACTIVE=1`). Why refuse and not use the cwd repo: a session that switched on purpose would otherwise write silently into the wrong repo. Outside any git repo the session's repo applies.
+    - `DRIVE_NO_ACTIVE=1` or `CCXP_NO_ACTIVE=1` (only the value `1`) switch the session's repo off for `active-resolve`, `active-queue-dir` and `active-work-root`: the cwd repo, whatever `/repo switch` left. `/drive`'s preflight reads `DRIVE_NO_ACTIVE` itself as well.
+    - Reads (`list`, `next`, `query`, the HUD) keep following the session's repo; only writes refuse.
 
 - `bash _repos/worktrees.sh list|sweep [--repo DIR] [--apply] [--min-age HOURS]`: worktree lifecycle, see "Worktrees" below.
 

@@ -692,3 +692,16 @@ no_bus_clause() {
   grep -q 'repo=<path>' "$REPO_ROOT/drive/SKILL.md"
   grep -q 'never in the active clone' "$REPO_ROOT/drive/SKILL.md" || grep -q "Never \`cd\` into the active clone" "$REPO_ROOT/drive/SKILL.md"
 }
+
+@test "docs (T20261217-350760): every write verb shows the --repo opt-in and the wrong-repo guard; the rule lives in _repos/README.md" {
+  for v in stage top bottom new claim release sweep migrate; do
+    grep -q -- '--repo <path|name>' "$REPO_ROOT/task/verbs/$v.md"
+    grep -q 'Wrong-repo guard (T20261217-350760)' "$REPO_ROOT/task/verbs/$v.md"
+    grep -q '_repos/README.md' "$REPO_ROOT/task/verbs/$v.md"
+  done
+  grep -q -- '/task stage T<id> --repo <path|name>' "$REPO_ROOT/task/verbs/new.md"
+  grep -q 'Which repo a write acts on' "$REPO_ROOT/_repos/README.md"
+  grep -q 'CCXP_NO_ACTIVE=1' "$REPO_ROOT/repo/SKILL.md"
+  grep -q 'CCXP_NO_ACTIVE=1' "$REPO_ROOT/agent-pairing/job-prompt.md"
+  grep -q -- 'work-root <id> <slug> --repo <path>' "$REPO_ROOT/drive/SKILL.md"
+}
