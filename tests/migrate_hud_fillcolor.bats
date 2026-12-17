@@ -121,6 +121,29 @@ setup() {
   bash "$U" apply >/dev/null; run bash "$U" verify; [ "$status" -eq 0 ]  # and it can be applied again
 }
 
+@test "applying twice (a key came back) then rolling back loses nothing: every set-aside and backup has its own name" {
+  printf '{"a": 1, "fill": true}\n' > "$UF"
+  bash "$U" apply >/dev/null
+  printf '{"a": 2, "fill": false}\n' > "$UF"      # the key came back, in the same second
+  bash "$U" apply >/dev/null
+  [ "$(ls "$UF".before-fillcolor-retire-* | wc -l | tr -d ' ')" = 2 ]
+  printf '{"a": 3, "note": "latest edit"}\n' > "$UF"
+  run bash "$U" rollback; [ "$status" -eq 0 ]
+  [ "$(jq -c . "$UF")" = '{"a":2,"fill":false}' ]       # the last backup was restored last
+  grep -l '"latest edit"' "$UF".rolled-back-* >/dev/null  # the latest edit is kept, not overwritten
+  [ "$(ls "$UF".rolled-back-* | wc -l | tr -d ' ')" = 2 ]
+  [ "$(ls "$UF".before-fillcolor-retire-*.restored-* | wc -l | tr -d ' ')" = 2 ]
+}
+
+@test "a symlinked config file stays a link through apply and rollback" {
+  mkdir -p "$BATS_TEST_TMPDIR/real"; mv "$UF" "$BATS_TEST_TMPDIR/real/h.json"; ln -s "$BATS_TEST_TMPDIR/real/h.json" "$UF"
+  cp "$BATS_TEST_TMPDIR/real/h.json" "$BATS_TEST_TMPDIR/h.orig"
+  bash "$U" apply >/dev/null
+  [ -L "$UF" ]; [ "$(jq -r 'has("fillColor")' "$BATS_TEST_TMPDIR/real/h.json")" = false ]
+  bash "$U" rollback >/dev/null
+  [ -L "$UF" ]; cmp "$BATS_TEST_TMPDIR/real/h.json" "$BATS_TEST_TMPDIR/h.orig"
+}
+
 @test "rollback finds a file whose repo left the registry" {
   cp "$PA" "$BATS_TEST_TMPDIR/pa.orig"
   bash "$U" apply >/dev/null

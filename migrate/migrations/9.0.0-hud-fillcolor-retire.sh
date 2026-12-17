@@ -77,6 +77,13 @@ function hf_detect() {
   return 1
 }
 
+# hf_unique <path>: <path>, or <path>-1, <path>-2 ... the first that does not exist (nothing is ever overwritten)
+function hf_unique() {
+  local base="$1" cand="$1" k=0
+  while [[ -e "$cand" || -L "$cand" ]]; do k=$((k + 1)); cand="$base-$k"; done
+  printf '%s' "$cand"
+}
+
 function hf_dry_file() { echo "  $1: would remove $2"; }
 
 function hf_dry_run() {
@@ -87,21 +94,24 @@ function hf_dry_run() {
     k="$(hf_keys "$f")"; [[ -n "$k" ]] || continue
     hf_dry_file "$f" "$k"; n=$((n + 1))
   done < <(hf_files)
-  echo "$n file(s) to change; each is backed up first as <file>.before-fillcolor-retire-<utc>; nothing else in them changes"
+  echo "$n file(s) to change; each is backed up first, next to it, as <file>.before-fillcolor-retire-<utc> (do not commit the backups); nothing else in them changes"
 }
 
 function hf_apply_file() {
   local f="$1" k="$2" b tmp
-  b="$f.before-fillcolor-retire-$HF_TS"
+  b="$(hf_unique "$f.before-fillcolor-retire-$HF_TS")"
   tmp="$f.tmp.$$"
   cp -p "$f" "$b" || { echo "backup failed, file untouched: $f" >&2; return 1; }
+  # record the backup before the file is touched, so rollback always finds it
+  if ! { ( umask 077; printf '%s\t%s\n' "$f" "$b" >> "$HF_MANIFEST" ) && chmod 600 "$HF_MANIFEST" 2>/dev/null; }; then
+    echo "could not record the backup in $HF_MANIFEST, file untouched: $f" >&2; return 1
+  fi
   if ! jq --argjson k "$HF_KEYS" 'del(.[$k[]])' "$f" > "$tmp" 2>/dev/null || ! jq -e 'type == "object"' "$tmp" >/dev/null 2>&1; then
     rm -f "$tmp"; echo "could not rewrite, file untouched: $f" >&2; return 1
   fi
   # write through the path so a symlinked file, its mode and its owner stay as they are
   if ! cat "$tmp" > "$f"; then rm -f "$tmp"; echo "write failed, restore from $b: $f" >&2; return 1; fi
   rm -f "$tmp"
-  ( umask 077; printf '%s\t%s\n' "$f" "$b" >> "$HF_MANIFEST" ) && chmod 600 "$HF_MANIFEST" 2>/dev/null
   echo "removed $k from $f (backup: $b)"
 }
 
@@ -126,24 +136,25 @@ function hf_verify() {
 function hf_rollback() {
   hf_paths || return 2
   [[ -f "$HF_MANIFEST" ]] || { echo "nothing to roll back (no backups recorded)"; return 0; }
-  local ts f b n=0 rc=0 left
+  local ts f b aside n=0 rc=0 left
   ts="$(date -u +%Y%m%dT%H%M%SZ)"
   left="$(mktemp "${HF_MANIFEST}.XXXXXX")" || return 1
   while IFS=$'\t' read -r f b; do
     [[ -n "$f" && -n "$b" ]] || continue
     if [[ ! -f "$b" ]]; then echo "backup is gone, skipped: $b" >&2; continue; fi
+    aside="$(hf_unique "$f.rolled-back-$ts")"
     if [[ -e "$f" ]]; then
-      mv "$f" "$f.rolled-back-$ts" || { echo "could not set aside $f" >&2; printf '%s\t%s\n' "$f" "$b" >> "$left"; rc=1; continue; }
+      cp -p "$f" "$aside" || { echo "could not set aside $f" >&2; printf '%s\t%s\n' "$f" "$b" >> "$left"; rc=1; continue; }
     fi
-    if cp -p "$b" "$f"; then
-      mv "$b" "$b.restored-$ts"
-      echo "restored $f (the file it replaced is $f.rolled-back-$ts)"; n=$((n + 1))
+    # write through the path (a symlinked file stays a link); a missing file is recreated
+    if { [[ -e "$f" ]] && cat "$b" > "$f"; } || { [[ ! -e "$f" ]] && cp -p "$b" "$f"; }; then
+      mv "$b" "$(hf_unique "$b.restored-$ts")"
+      echo "restored $f (the file it replaced is $aside)"; n=$((n + 1))
     else
-      mv "$f.rolled-back-$ts" "$f" 2>/dev/null
-      printf '%s\t%s\n' "$f" "$b" >> "$left"; echo "restore failed: $f" >&2; rc=1
+      printf '%s\t%s\n' "$f" "$b" >> "$left"; echo "restore failed: $f (current content kept in $aside)" >&2; rc=1
     fi
   done < "$HF_MANIFEST"
-  if [[ -s "$left" ]]; then mv "$left" "$HF_MANIFEST"; else rm -f "$left"; mv "$HF_MANIFEST" "$HF_MANIFEST.rolled-back-$ts"; fi
+  if [[ -s "$left" ]]; then mv "$left" "$HF_MANIFEST"; else rm -f "$left"; mv "$HF_MANIFEST" "$(hf_unique "$HF_MANIFEST.rolled-back-$ts")"; fi
   echo "rolled back $n file(s); backups kept as <backup>.restored-$ts, nothing deleted"
   return "$rc"
 }
