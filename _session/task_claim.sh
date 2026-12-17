@@ -121,6 +121,7 @@ source "$_TC_DIR/lock.sh"         # lock_acquire, for the claimant cache
 source "$_TC_DIR/claimant-cache.sh"  # reverse lookup, T20261012-342180
 # shellcheck source=/dev/null
 source "$_TC_DIR/clone-lock.sh"  # per-clone agent lock (T20261019-187676)
+# shellcheck source=/dev/null
 source "$_TC_DIR/claimant-id.sh"  # claimant_id + claimant_is_current_shape — the
                                   # ONE definition of the claimant identity,
                                   # shared with hud-lib.sh
