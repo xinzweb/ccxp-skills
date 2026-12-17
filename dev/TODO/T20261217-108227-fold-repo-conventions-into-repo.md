@@ -29,6 +29,7 @@ scheduled: 2026-12-14
 Design approved in-conversation 2026-12-17 (owner: "110 go"); no separate design PR.
 
 - **Router shape** (`skill-conventions/router-recipe.md`): `repo/SKILL.md` gets a `conventions` row and a short workflow that reads `repo/verbs/conventions.md`; the old skill body moves there unchanged except the verb names, the relative paths and one added sentence in the guidelines rules that marks Multi-repo, Release & Versioning and Deprecations as optional sections.
+- **`repo/SKILL.md` stays within its 8 KB body budget** (`skill_score` size ratchet, baseline 100): the new verb adds about 700 bytes, paid for by tightening wording elsewhere in the file (`switch` steps, `scan`, Important Notes); no rule, exit code or test-pinned phrase is dropped, and the merged "Read-only toward every repo" bullet is covered by the `switch` bullet ("in any repo").
 - **Nothing else moves.** The scripts (`repo-conventions/scripts/*`) and templates (`repo-conventions/templates/*`) stay where they are: tests, CI, actions and other skills name those paths, so none breaks. The removal task decides their final home.
 - **Alias** (`repo-conventions/SKILL.md`): description `Use when the user types /repo-conventions: deprecated alias ...`; step 1 runs `repo-conventions/scripts/deprecated.sh` (the one source of the sentence), step 2 follows `repo/verbs/conventions.md` with the arguments unchanged.
 - **Notice**: `/repo-conventions moved to /repo conventions; this alias is deprecated and will be removed in the next major release.`
