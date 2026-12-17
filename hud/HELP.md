@@ -1,6 +1,6 @@
 ## overview
 
-The band above the prompt is a row of cells, separated by `│`. Each cell answers one question; a cell with nothing to say is left out, so a short band is a quiet band. The look is retro, like an old phosphor monitor: no background, bold green text, and amber for the things that need a look; `/hud details` uses amber for the top and repo groups and green for the session group. There is no red any more. The loudest signal is a bold, underlined `✗` cell: something failed and nobody has taken it on. Where the cell texts below say green, yellow or red they name the tone (fine, needs a look, broken): in colour it is the marks (`✓ ✗ ▲ ▼`) and the underline that carry it, amber where a cell is a warning or a failure. With `NO_COLOR` the colours go (and the older gray look with reverse video and dividers stays for now) but the marks stay.
+The band above the prompt is a row of cells, separated by `│`. Each cell answers one question; a cell with nothing to say is left out, so a short band is a quiet band. The look is retro, like an old phosphor monitor: no background, bold green text, and amber for the things that need a look; `/hud details` uses amber for the top and repo groups and green for the session group. There is no red any more (except in the older fallbacks for `NO_COLOR` and a terminal under 40 columns, see `colors`). The loudest signal is a bold, underlined `✗` cell: something failed and nobody has taken it on. Where the cell texts below say green, yellow or red they name the tone (fine, needs a look, broken): in colour it is the marks (`✓ ✗ ▲ ▼`) and the underline that carry it, amber where a cell is a warning or a failure. With `NO_COLOR` the colours go (and the older gray look with reverse video and dividers stays for now) but the marks stay.
 
 Try `/hud help <topic>` for one cell, `/hud config` for what is switched on and where each setting comes from, `/hud details` to expand the band into labeled sections (run it again to collapse).
 
@@ -137,19 +137,19 @@ DAY ▁▄▇█· ░░░┃░░░░░░ 0% ↻22:59 || WEEK ▁▄▇�
 - Strip (left): how much you had USED over the window (`▁` low to `█` full), left edge = last refill, right edge = next refill. `DAY` is 5 cells of 1 hour, `WEEK` 7 cells of 1 day; `·` = the future, or no sample yet. History starts when logging starts, so right after an upgrade it is mostly `·`; the week fills over the following days.
 - Bar (middle): how much is LEFT (full = 100%), with a `┃` tick where you would be if you used it evenly over the window. Fill shorter than the tick = faster than even.
 - Right: `↻` is "resets at" (`WEEK` always with the date as `MM-DD`, `DAY` only when not today); the timezone is named once, at the end of the row.
-- Colour, one rule for the bar, the percent and `runs out in`: red = you would hit 100% before the reset (or nothing is left), amber = you would end above 80% of the limit, green = fine. With `NO_COLOR` the fill reads `▓` red, `▒` amber, `█` green.
+- Colour, one rule for the bar, the percent and `runs out in` (these are tones: in the retro look red and amber both draw amber and green draws green, see `colors`): red = you would hit 100% before the reset (or nothing is left), amber = you would end above 80% of the limit, green = fine. With `NO_COLOR` the fill reads `▓` red, `▒` amber, `█` green.
 - `/hud details` is unchanged: one row per window, with the word `reset` and `runs out in 28m` after a red one.
 - A window with no reset time is the short text `58% left`. A limit Claude does not report (API-key use, older versions) is left out of the row; with only one window there is no `||`.
 - When the terminal is narrow the row shrinks (strips, then bars, then one glyph, then just the percents) and stays one row, keeping the labels. It needs about 81 columns in full. The HUD also saves the latest numbers and the usage history to small files in the HUD cache folder (`rate-limits.json`, `rate-history.jsonl`, `rate-history-week.jsonl`).
 
 ## colors | colours, markers
 
-- The HUD has two colours, like an old phosphor monitor: green (`#33ff33`) and amber/brown (`#c08030`). The text is bold ("glow"); quiet background cells such as the separators are normal weight. No red, no yellow, no reverse video, no background.
+- The HUD has two colours, like an old phosphor monitor: green (`#33ff33`) and amber/brown (`#c08030`). The text is bold ("glow"); quiet background cells such as the separators are normal weight. No red, no yellow, no reverse video, no background (the fallbacks below are the exception).
 - One-row band: everything is green; a cell that needs a look (a warning, a failure) is amber. `/hud details`: the CI, RCA, SUPPORT group and the CLONE, HUB, QUEUE, AUTOPILOT group are amber, the SESSION, WORK, RELEASE, LEDGER group is green, and cells inside a group take the group colour.
 - A failing CI (`ci`) is a bold, underlined cell with its `✗`, in the row's colour (amber): the one thing meant to catch your eye. It is never red and never blinks (the HUD cannot blink).
 - Marks carry the meaning: `✓` ok, `✗` failed, `▲` above / `▼` below your own average, `~` before a number = an estimate, `*` after a branch = uncommitted changes, `⏸` = paused, `⚠N` = N stuck loops, `!` = a value that misses its target.
 - Where a cell text below says "green", "yellow" or "red" it names the tone (fine, needs a look, broken), not a colour you will see.
-- `NO_COLOR`: no colours; for now the older look stays (a gray background, reverse video for a failure, the shouted `✗ FAILING`, two dividers in `/hud details`). There is no setting for the look, and the old `fillColor` key is ignored.
+- `NO_COLOR`, or a terminal under 40 columns (or an unknown width): for now the older look stays (with `NO_COLOR` a gray background, reverse video for a failure, the shouted `✗ FAILING`, two dividers in `/hud details`; under 40 columns the plain row in the theme's colours, a red reverse-video bar for a failure and the two dividers). There is no setting for the look, and the old `fillColor` key is ignored.
 
 ## details
 

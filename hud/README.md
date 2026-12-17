@@ -50,10 +50,10 @@ The mode is picked automatically: **AP on** while autopilot is on (working, back
 | AP off | `acme/widgets @ main* \| T<id> <task slug> \| WORKING (2) \| 📋44 🟢30 🔗6 📚3 \| you 09:05` (no AP cell, no ctx) |
 | AP on | `AP 2/6h 3 loops ✓2 merged \| ✅ 8/24h ▲ 🔁26 AVG = 5.2/day \| 📋44 🟢30 🔗6 📚3 \| ctx 64% ▓▓▓▓▓▓░░░░ \| WORKING (2) \| you 09:05` (no repo or task); paused reads `AP ⏸ paused 2/6h ...` |
 
-With `ci` set, CI is alone on a row above the main row (AP on, red CI shown; the mock is drawn with `[ ]` where the row is bold and underlined):
+With `ci` set, CI is alone on a row above the main row (AP on, failing CI shown; the mock is drawn with `[ ]` around the text that is bold and underlined, the row itself has no padding or fill):
 
 ```text
-[ CI (nightly.yml) ✗ failing 10-28 (2h ago)                                                    ]
+[ CI (nightly.yml) ✗ failing 10-28 (2h ago) ]
  AP 2/6h 3 loops ✓2 merged │ ✅ 8/24h ▲ 🔁26 AVG = 5.2/day │ 📋30/44 │ ctx 64% │ WORKING (2)
 ```
 
@@ -136,7 +136,7 @@ With `ci` set, CI is alone on a row above the main row (AP on, red CI shown; the
 - Text: `CI (workflow) ✗ failing 10-28 (2h ago)`, shrinking by width to `CI ✗ failing 10-28 (2h ago)`, `CI ✗ 10-28 (2h ago)`, `CI ✗ 10-28`, `CI ✗` (workflow name first, then the state word, the age, the date).
 
 - Source: the LAST run of the configured workflow (`ci` above), via ONE `gh run list --workflow <w> --branch <b> --limit 20 --json status,conclusion,createdAt,startedAt,updatedAt,event,url` in `hud/scripts/hud-ci.sh` (the newest run is the state; the older ones feed the ETA). Nothing is hard coded; no `ci` means no cell and no `gh` call.
-- States: `✓ passing` (green), `✗ failing` (red; also timed out), `◐ running` (yellow; queued or in progress), `? unknown` (grey; cancelled, skipped, other). The date is the run's creation day (`MM-DD`).
+- States (tones; the retro look draws green for passing and unknown and amber for running and failing, see "Look"): `✓ passing` (green), `✗ failing` (red; also timed out), `◐ running` (yellow; queued or in progress), `? unknown` (grey; cancelled, skipped, other). The date is the run's creation day (`MM-DD`).
 - CI ETA (`ci.eta`, default on): while the newest run is `in_progress`, the running state gets an estimate. No extra call and no extra cache: it is computed in the same detached refresh.
   - History: the older runs of the same workflow and branch that completed with `success`, newest first, at most 7, duration = `updatedAt - startedAt`. Runs of the same `event` (`schedule` vs `workflow_dispatch`) are used when there are at least 3 of them, otherwise every event. Fewer than 3 usable runs: no ETA at all (the cell is as before).
   - Typical = the median duration; the spread is `max - min` of the same runs. Queued runs get no ETA (they have not started).
