@@ -234,6 +234,15 @@ function active-explicit-repo() {
   printf '%s\n' "$out"
 }
 
+# active-same-checkout <dir> — 0 when <dir> is the cwd's own checkout or a linked worktree of it (same git common dir). Unlike
+# active-differs-from-cwd it never counts another CLONE of the same origin as here: a caller that names a repo with --repo means that clone.
+function active-same-checkout() {
+  local ca cb
+  ca="$(git -C "$PWD" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || return 1
+  cb="$(git -C "$1" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || return 1
+  [ -n "$ca" ] && [ "$ca" = "$cb" ]
+}
+
 # active-is-linked-worktree <dir> — 0 when <dir> is a linked worktree (own git dir under <common>/worktrees), not a main checkout.
 function active-is-linked-worktree() {
   local gd cd
@@ -279,6 +288,7 @@ function active-work-root() {
   if [ -n "$want" ]; then
     p="$(active-explicit-repo "$want")" || return $?
     # a worktree the caller already holds (e.g. an earlier work-root, with files not on origin yet) is used as it is
+    if active-same-checkout "$p"; then printf '.\n'; return 0; fi
     if active-is-linked-worktree "$p"; then printf '%s\n' "$p"; return 0; fi
   else
     p="$(active-resolve)" || { printf '.\n'; return 0; }
@@ -286,7 +296,6 @@ function active-work-root() {
     top="$(git -C "$PWD" rev-parse --show-toplevel 2>/dev/null || true)"
     if [ -n "$top" ]; then active-refuse "$p" "$top"; return 7; fi
   fi
-  active-differs-from-cwd "$p" || { printf '.\n'; return 0; }
   here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/_worktree/self-isolate.sh"
   [ -r "$here" ] || { printf 'active-work-root: _worktree/self-isolate.sh not found\n' >&2; return 1; }
   ( cd "$p" && bash "$here" acquire "$id" "$slug" ) || rc=$?
