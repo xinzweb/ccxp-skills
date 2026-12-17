@@ -2539,7 +2539,6 @@ test('legend: /hud help legend prints the table, and the topic is listed in the 
 })
 
 test('legend: every glyph a rendered band or details screen draws is in the legend (the table cannot drift)', () => {
-  const legend = legendText()
   const s = fullSnap({ rateUsed: 42, rate7Used: 61 }) as any
   s.helper = { ...s.helper, queue: { ...AP_Q, claimed: 2, needs: 1 }, ci: { state: 'failing', at: RUN_AT }, nightly: { red: 14, green: 16, strip: '+-++.-+' }, plugin: PLUGIN_NEW, autopilot: { ...AP, stuck: 3, stats: STATS }, trend: { rows: TREND_ROWS }, bus: { ...BUSSET, name: 'home', unread: 2, from: 'home', sent: 3, received: 5, queued: 2, queued_late: 1 } }
   const drawn = new Set<string>()
@@ -2549,7 +2548,9 @@ test('legend: every glyph a rendered band or details screen draws is in the lege
     collect(detailRows(s, CI, cols))
   }
   expect(drawn.size).toBeGreaterThan(15)
-  const missing = [...drawn].filter(ch => ch !== '\ufe0f' && !legend.includes(ch))
+  // each drawn glyph must be the glyph of an entry itself, not merely appear in an example or a meaning
+  const listed = new Set(LEGEND.flatMap(g => g.entries.flatMap(x => [...x.glyph])))
+  const missing = [...drawn].filter(ch => ch !== '\ufe0f' && !listed.has(ch))
   expect(missing).toEqual([])
 })
 

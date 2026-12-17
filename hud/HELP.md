@@ -150,7 +150,7 @@ DAY ▁▄▇█· ░░░┃░░░░░░ 0% ↻22:59 || WEEK ▁▄▇�
 - Marks carry the meaning: `✓` ok, `✗` failed, `▲` above / `▼` below your own average, `~` before a number = an estimate, `*` after a branch = uncommitted changes, `⏸` = paused, `⚠N` = N stuck loops, `!` = a value that misses its target.
 - Where a cell text below says "green", "yellow" or "red" it names the tone (fine, needs a look, broken), not a colour you will see.
 - `NO_COLOR` (set and not empty): the same rows and text, minus every colour (no foreground colour, no background, no reverse video). Bold and underline stay, so a failure still reads as a bold, underlined `✗`, and the state word is not shouted. It is the one switch for colour; there is no setting for the look, and the old `fillColor` key is ignored.
-- A terminal under 40 columns, or one whose width is unknown, draws the same look: only the cut to the width differs (a known width cuts a row with `…`). There are no dividers and no other fallback.
+- A terminal under 40 columns, or one whose width is unknown, draws the same look: only the layout differs (cells shrink and a row is cut with `…` to the width; an unknown width is laid out as 80 columns). There are no dividers and no other fallback.
 - `/hud help legend` lists every glyph by row.
 
 ## legend | glyphs, emoji, symbols

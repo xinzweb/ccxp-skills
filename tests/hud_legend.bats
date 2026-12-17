@@ -25,11 +25,27 @@ for ch in sorted(out):
 PY
 }
 
-@test "every glyph literal used in hud/model.ts appears in hud/legend.ts" {
+# The glyph column of the table: the first argument of every e('glyph', 'meaning', 'example') row, one character per line.
+legend_glyphs() {
+  python3 - "$ROOT/hud/legend.ts" <<'PY'
+import re, sys
+s = open(sys.argv[1], encoding='utf8').read()
+out = set()
+for m in re.finditer(r"(?m)^\s*e\('((?:[^'\\]|\\.)*)',", s):
+    out.update(m.group(1))
+out.discard('\ufe0f')
+for ch in sorted(out):
+    print(ch)
+PY
+}
+
+@test "every glyph literal used in hud/model.ts is the glyph of a row in hud/legend.ts" {
   glyphs=$(model_glyphs)
   [ -n "$glyphs" ]
+  listed=$(legend_glyphs)
+  [ -n "$listed" ]
   while IFS= read -r g; do
-    grep -qF -- "$g" "$ROOT/hud/legend.ts" || { echo "glyph missing from the legend: $g ($(printf '%s' "$g" | od -An -tx1 | tr -d ' \n'))"; false; }
+    printf '%s\n' "$listed" | grep -qxF -- "$g" || { echo "glyph missing from the legend table: $g ($(printf '%s' "$g" | od -An -tx1 | tr -d ' \n'))"; false; }
   done <<< "$glyphs"
 }
 

@@ -90,7 +90,7 @@ scheduled: 2026-12-14
 
 ## Closed (2026-12-16)
 
-- Shipped in **PR #616** (staging PR #614, claim PR #615). All done criteria above are met by tests that ran green locally (`claude plugin test .`: 365 pass) and in CI.
+- Shipped in **PR #616** (staging PR #614, claim PR #615). All done criteria above are met by tests that ran green locally (`claude plugin test .`: 366 pass) and in CI.
 - Quality probe: shellcheck clean on the touched files; no scanners installed locally (`jscpd`, `gitleaks`, `kcov` skipped), so no regression to explain.
 - Design note: the VS Code status line (`compactLine`) lost its `▓ ▒` tone glyphs with `Seg.plain`; it draws the band's `█` fill now.
 - External or unverified: none. No follow-up tasks filed. Release: none cut (owner's call).
