@@ -74,7 +74,7 @@ Design approved in-conversation 2026-12-16 (the owner's request and the spec in 
 
 ## Closed (2026-12-16)
 
-- Shipped in PR #613 (`feat(hud): retro amber/green look, /hud details groups by colour`); `claude plugin test .` 369 pass, 0 fail
+- Shipped in PR #613 (`feat(hud): retro amber/green look, /hud details groups by colour`); `claude plugin test .` 370 pass, 0 fail
 - Met: every Done criterion above; the older look stays under NO_COLOR and under 40 columns (job 1259 simplifies NO_COLOR)
 - Unverified until the owner runs it: a real terminal look of `/hud details`; his config file was not touched
 - Quality probe: T20261216-906176 (2026-12-16) recorded on the first draft of this change (it still lists the dropped `sectionFill` files), shellcheck clean, design score 83; no regression

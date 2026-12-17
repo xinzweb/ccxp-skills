@@ -3,7 +3,7 @@
 
 import type { HudConfig, Snapshot } from '../types'
 import { USER_TEXT_COLOR, borderOf } from './config'
-import { DETAIL_COLOR, type FillStyle, bandTextColor, canFill, fillRow, retroProps } from './fill'
+import { DETAIL_COLOR, type FillStyle, bandTextColor, canFill, fillRow, fitSegs, retroProps } from './fill'
 import { type Seg, bandRows, detailBlocks } from './model'
 
 /** True when NO_COLOR (https://no-color.org) is set and non-empty. */
@@ -17,7 +17,7 @@ const isWholeAlertRow = (row: Seg[]): boolean => row.length > 0 && row.every(s =
 
 /**
  * The alert row's look in the fallbacks (colour off, or no retro look under 40 columns): bold, red text in reverse video, so the whole row is a red bar (the terminal's
- * own colours, so it reads on any theme and ignores the fill colour). With colour off the reverse
+ * own colours, so it reads on any theme). With colour off the reverse
  * video stays (it is not a colour) and the state word is shouted: `✗ FAILING`.
  */
 export function alertSegs(row: Seg[], noColor: boolean): Seg[] {
@@ -88,7 +88,7 @@ export function bandTree(
           const group = detail.length > 0 ? detail[i]?.group : undefined
           return (
             <Box flexDirection="row">
-              {row.map(seg => (
+              {fitSegs(row, Math.floor(columns) - 2).map(seg => (
                 <Text {...retroProps(seg, group ? DETAIL_COLOR[group] : bandTextColor(seg.color))}>{seg.text}</Text>
               ))}
             </Box>

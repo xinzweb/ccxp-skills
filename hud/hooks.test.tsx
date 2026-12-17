@@ -631,6 +631,20 @@ test('/hud details cut by maxRows: the "more rows hidden" line takes the group c
   await one.unmount()
 })
 
+test('/hud details at 40 columns with a cut: the hidden-rows line is cut to the width, so no row wraps', async ($: any, on: any) => {
+  const w = fresh()
+  w.cfg = '{"ci": {"workflow": "nightly.yml"}}'
+  w.helper = { exitCode: 0, stdout: HELPER_FULL }
+  w.theme = 'dark'
+  world($, on, w)
+  await $.session.start(START)
+  await $.command.run({ command: 'hud', args: 'details' })
+  const band = await $.ui.mount({ ...BAND(40), props: { ...BAND(40).props, maxRows: 1 } })
+  const hidden = await band.find({ type: 'Text', text: /rows hidden|more rows|…/ })
+  expect(Array.from(hidden.text as string).length).toBeLessThanOrEqual(38) // the band keeps one column of padding each side
+  await band.unmount()
+})
+
 test('the one-row band is retro too: green phosphor text, a warning cell in amber, no background, no fillColor', async ($: any, on: any) => {
   const w = fresh()
   w.theme = 'dark'
