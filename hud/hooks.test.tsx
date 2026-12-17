@@ -596,6 +596,22 @@ test('/hud details under 40 columns: no background at all and the dividers', asy
   await narrow.band.unmount()
 })
 
+test('/hud details cut by maxRows: the "more rows hidden" line takes the group look of the row above it', async ($: any, on: any) => {
+  const w = fresh()
+  w.cfg = '{"ci": {"workflow": "nightly.yml"}}'
+  w.helper = { exitCode: 0, stdout: HELPER_FULL }
+  world($, on, w)
+  await $.session.start(START)
+  await $.command.run({ command: 'hud', args: 'details' })
+  const band = await $.ui.mount({ ...BAND(140), props: { ...BAND(140).props, maxRows: 3 } })
+  const texts = (await band.findAll({ type: 'Text' })).map((t: any) => t.props)
+  const i = (await band.findAll({ type: 'Text' })).findIndex((t: any) => /more rows hidden/.test(t.text ?? t.children?.join?.('') ?? ''))
+  expect(i).toBeGreaterThan(0)
+  expect(['#ffffff', '#000000']).toContain(texts[i].backgroundColor)
+  expect(texts[i].backgroundColor).toBe(texts[i - 1].backgroundColor)
+  await band.unmount()
+})
+
 test('the one-row band does not use the details look: it keeps fillColor and its red CI row stays reverse video', async ($: any, on: any) => {
   const w = fresh()
   w.theme = 'dark'
