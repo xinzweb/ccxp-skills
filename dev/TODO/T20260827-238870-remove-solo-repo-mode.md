@@ -1,7 +1,11 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: User request 2026-08-27 — reverses recent work (see below)
+claimed_by: cc1-9f320372:f4af0b02fba1849b
+claimed_role: interactive
+claimed_session: 89c13ab7
+scheduled: 2026-12-14
 ---
 
 # T20260827-238870: Remove solo-repo (no-CI) mode; always follow the team-repo (peer/CI) process
