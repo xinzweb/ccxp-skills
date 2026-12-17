@@ -1001,6 +1001,8 @@ install_outdated_agent() {
   grep -q 'agent-pairing/scripts/pick-model.sh <kind>' "$d"
   grep -q '`fork` inherits the parent model' "$d"
   grep -q 'a failing helper means `sonnet`' "$d"
+  grep -q 'Pass `--owner <alias>`' "$d"
+  grep -q 'map a full model id to its alias' "$d"
   grep -q '`fork` when the request builds on earlier conversation' "$d"
   grep -q 'stays `#<n> <title>`' "$d"
   grep -q 'isolation: "worktree"' "$d"
