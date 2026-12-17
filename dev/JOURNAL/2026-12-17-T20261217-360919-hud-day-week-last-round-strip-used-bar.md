@@ -1,11 +1,11 @@
 ---
-status: In Progress
+status: Done
 estimation: 3
 source: owner conversation 2026-12-17 (preview r1314, "let's do it")
 related: T20261217-382291
-claimed_by: cc1-9f320372:0aa1d4f5e897b7cf
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-14
 ---
 
@@ -68,17 +68,33 @@ DAY ▁⣦⣶⣷⣷ $░░░░░░░░░ 4% ↻18:20 || WEEK ···▃�
 
 ## Test plan
 
-- [ ] `hud/pure.test.ts`: `usageStrip` (this round bright, last round gray, past gap `·`, rolled all gray, week 7 cells), `usageBar` (used fill, `$` at start, middle, end), `rateWindows` (rolled DAY kept, newest round live, expired beyond reach), usage row and details strings, `NO_COLOR`, legend drift.
-- [ ] `hud/hooks.test.tsx`: rounds output fills the gray cells through the mod, rollover keeps DAY with `↻--:--`, no limits and no history draws nothing and writes nothing.
-- [ ] `tests/hud_rate_history.bats`: weekly retention 15 days, `rounds` / `rounds-week` (newest first, at most 3, grouping by `r`, empty is quiet, bad input exits 64).
-- [ ] CI: `claude plugin test .`, bats, markdown lint, repo checks.
+- [x] `hud/pure.test.ts`: `usageStrip` (this round bright, last round gray, past gap `·`, rolled all gray, week 7 cells), `usageBar` (used fill, `$` at start, middle, end), `rateWindows` (rolled DAY kept, newest round live, expired beyond reach), usage row and details strings, `NO_COLOR`, legend drift.
+- [x] `hud/hooks.test.tsx`: rounds output fills the gray cells through the mod, rollover keeps DAY with `↻--:--`, no limits and no history draws nothing and writes nothing.
+- [x] `tests/hud_rate_history.bats`: weekly retention 15 days, `rounds` / `rounds-week` (newest first, at most 3, grouping by `r`, empty is quiet, bad input exits 64).
+- [x] CI: `claude plugin test .`, bats, markdown lint, repo checks.
 
 ## Done criteria
 
-- [ ] DAY and WEEK stay visible at a rollover: `hud/pure.test.ts` rateWindows and usage row rollover cases.
-- [ ] Strip: reached cells bright, unreached last-round cells gray, past gaps `·`: `hud/pure.test.ts` usageStrip cases, `hud/hooks.test.tsx` gray cell case.
-- [ ] Bar and percent count USED, `$` marks time elapsed (start, middle, end): `hud/pure.test.ts` usageBar and usage row cases.
-- [ ] Band and `/hud details` agree: `hud/pure.test.ts` details usage cases.
-- [ ] `NO_COLOR` removes colour only: `hud/hooks.test.tsx` NO_COLOR case.
-- [ ] Weekly retention is 15 days and `rounds` verbs read previous rounds: `tests/hud_rate_history.bats`.
-- [ ] Legend, HELP.md and README updated, drift tests green: `tests/hud_legend.bats`, `tests/hud_help.bats`.
+- [x] DAY and WEEK stay visible at a rollover: `hud/pure.test.ts` rateWindows and usage row rollover cases.
+- [x] Strip: reached cells bright, unreached last-round cells gray, past gaps `·`: `hud/pure.test.ts` usageStrip cases, `hud/hooks.test.tsx` gray cell case.
+- [x] Bar and percent count USED, `$` marks time elapsed (start, middle, end): `hud/pure.test.ts` usageBar and usage row cases.
+- [x] Band and `/hud details` agree: `hud/pure.test.ts` details usage cases.
+- [x] `NO_COLOR` removes colour only: `hud/hooks.test.tsx` NO_COLOR case.
+- [x] Weekly retention is 15 days and `rounds` verbs read previous rounds: `tests/hud_rate_history.bats`.
+- [x] Legend, HELP.md and README updated, drift tests green: `tests/hud_legend.bats`, `tests/hud_help.bats`.
+
+## Closed (2026-12-17)
+
+- Shipped in the implementation PR of this file's close commit: `hud/model.ts` (`rateWindows`, `usageStripCells`, `usageBar`), `hud/render.tsx`, `hud/fill.ts`, `hud/legend.ts`, `hud/HELP.md`, `hud/README.md`, `hud/scripts/hud-rate-cache.sh` (`rounds`, 15 days), `hud/scripts/hud-data.sh` (`rate_rounds`).
+- Verified before the PR: `claude plugin test .` 375 pass, 0 fail; `bats tests/` 4875 cases, the only failures came from this session's `CCXP_NO_ACTIVE`, `DRIVE_NO_ACTIVE` and `GH_CONFIG_DIR` variables and pass without them; `claude plugin validate .` passed; a render from a real usage log matched the preview's case (c).
+- Not verified: the look in a live session (needs the next release and `/reload-plugins`). The gray is `#767676`.
+- Known limits: the gray last week appears only once the weekly log holds two weeks; a session on an older plugin still cuts that log back to 8 days; an account that switched from a subscription to an API key keeps its last rows until the HUD cache is removed.
+- No release, version bump or tag (the owner asks for the release after this wave).
+- Quality regression (shellcheck_warning,shellcheck_info,max_fn_lines,file_loc): the probe compares against the previous task's different files; this one touches the large `hud-data.sh`, `model.ts` and test files, and the shellcheck notes are the pre-existing unfollowed `source` lines.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no, the skill was not loaded; tests were updated and added with the change, not red first
+- Verification (`ccxp-skills:verification-before-completion`): yes, Phase 3.6 (pre-pr)
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): no, review findings were checked and fixed directly
