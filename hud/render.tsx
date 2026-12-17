@@ -67,7 +67,8 @@ export function bandTree(
             {fitSegs(row, room).map(seg => {
               // A failing cell (the model flags every segment of a failing CI row `alert`) is amber, bold and underlined.
               const color = noColor ? undefined : seg.gray ? LAST_ROUND_GRAY : group ? DETAIL_COLOR[group] : seg.alert ? RETRO.amber : bandTextColor(seg.color)
-              return <Text {...retroProps(seg.alert ? { ...seg, dim: false } : seg, color)}>{seg.text}</Text>
+              // Without colour a last-round strip cell keeps the terminal's dim attribute, so it still differs from this round.
+              return <Text {...retroProps(seg.alert ? { ...seg, dim: false } : seg, color)} {...(noColor && seg.gray ? { dimColor: true } : {})}>{seg.text}</Text>
             })}
           </Box>
         )

@@ -268,7 +268,7 @@ export function parseHelper(stdout: string): HelperData | null {
   // Untrusted: finite numbers only, at most 3 windows of at most 500 samples per log.
   const finite = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x)
   const roundsOf = (v: unknown): RateRound[] => (Array.isArray(v) ? v : []).slice(0, 3).flatMap((x: any) =>
-    finite(x?.r) && Array.isArray(x.s) ? [{ r: x.r, s: x.s.slice(-500).flatMap((y: any) => (finite(y?.t) && finite(y?.u) ? [{ t: y.t, u: y.u }] : [])) }] : [])
+    finite(x?.r) && Array.isArray(x.s) ? [{ r: x.r, ...(finite(x.u) ? { u: x.u } : {}), s: x.s.slice(-500).flatMap((y: any) => (finite(y?.t) && finite(y?.u) ? [{ t: y.t, u: y.u }] : [])) }] : [])
   const rr = r.rate_rounds as { five_hour?: unknown; seven_day?: unknown } | null | undefined
   const rateRounds = { five_hour: roundsOf(rr?.five_hour), seven_day: roundsOf(rr?.seven_day) }
   const rc = r.rca
@@ -580,7 +580,7 @@ export function rateWindows(snap: Pick<Snapshot, 'rateUsed' | 'rateResetsAt' | '
     // the expired reading itself is the last round when the log has nothing as new
     const newest = known && (rounds[0] === undefined || rounds[0].r < resetsAt! - ROUND_SKEW_SEC) ? { r: resetsAt!, s: samples ?? [] } : rounds[0]
     if (newest === undefined) return
-    if (newest.r - now > 0) out.push({ label, used: Math.max(0, ...newest.s.map(x => x.u)), resetsAt: newest.r, sec, samples: newest.s, prev: rounds[1] })
+    if (newest.r - now > 0) out.push({ label, used: Math.max(0, newest.u ?? 0, ...newest.s.map(x => x.u)), resetsAt: newest.r, sec, samples: newest.s, prev: rounds[1] })
     else out.push({ label, used: 0, resetsAt: null, sec, rolled: true, prev: newest })
   }
   add('5h', snap.rateUsed, snap.rateResetsAt, RATE_WINDOW_SEC, snap.rateHistory, snap.helper?.rate_rounds?.five_hour ?? [])
@@ -1962,7 +1962,7 @@ export function detailBlocks(snap: Snapshot, cfg: HudConfig, columns: number, no
   const unreleasedItem = urlItem && h?.plugin?.unreleased ? one('unreleased', ...unreleasedVariants(h.plugin.unreleased)) : null
 
   group('session', () => {
-    // SESSION: context is what is LEFT (the band's ctx); the usage lines follow on rows of their own (the share LEFT of each
+    // SESSION: context is what is LEFT (the band's ctx); the usage lines follow on rows of their own (the share USED of each
     // subscription window, its reset time, and `runs out in` when red). The API-equivalent cost cell was retired (d166, d167).
     const usage: Array<Item | null> = []
     if (snap.ctxLeft !== null) {
@@ -2021,9 +2021,12 @@ function trendTail(r: TrendRow): string {
   return `${m[3]} ${m[4]}`
 }
 
-/** One plain line for surfaces with no band (VS Code `$.ui.status`), 2,000 chars at most. */
+/**
+ * One plain line for surfaces with no band (VS Code `$.ui.status`), 2,000 chars at most. Plain text cannot show gray, so a
+ * last-round strip cell is drawn as `·` there: it would read as this round's usage.
+ */
 export function compactLine(snap: Snapshot, cfg: HudConfig): string {
-  return bandRows(snap, cfg, 200).map(row => row.map(s => s.text).join('')).join(SEP).slice(0, 2000)
+  return bandRows(snap, cfg, 200).map(row => row.map(s => (s.gray ? '·'.repeat(s.text.length) : s.text)).join('')).join(SEP).slice(0, 2000)
 }
 
 /** Details cell: the claimed task's dependency chain, `chain T1 -> T2 -> T3 (depth 2)`; a cycle or the depth cap is named. */

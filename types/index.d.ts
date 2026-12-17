@@ -357,8 +357,8 @@ export type HelperData = {
 
 export type Jobs = { running: number; waiting: number; failed: number }
 
-/** One usage window of the history log: its reset time (epoch seconds) and its samples (`t` = slot start epoch s, `u` = percent used). */
-export type RateRound = { r: number; s: ReadonlyArray<{ t: number; u: number }> }
+/** One usage window of the history log: its reset time (epoch seconds), its samples (`t` = slot start epoch s, `u` = percent used) and, for the window `rate-limits.json` holds, the newest percent `u`. */
+export type RateRound = { r: number; s: ReadonlyArray<{ t: number; u: number }>; u?: number }
 
 export type Snapshot = {
   helper: HelperData | null
