@@ -132,13 +132,13 @@ _cl_write_holder() { # $1 dir  $2 pid $3 start $4 boot $5 session
 
 # clone_lock_acquire <key> → acquired | mine | took-over:dead | took-over:rebooted | held:<pid>:<session>
 clone_lock_acquire() {
-  local key="${1:-}" d self spid sstart sboot ssess st how hold moved tries=0
+  local key="${1:-}" d self spid sstart sboot ssess st how hold moved g mt tries=0
   _cl_valid_key "$key" || return 1
   self="$(clone_lock_self)" || return 2
   IFS='|' read -r spid sstart sboot ssess <<<"$self"
   d="$(_cl_dir)" || return 1
   mkdir -p "$d" 2>/dev/null || return 1
-  while [ "$tries" -lt 3 ]; do
+  while [ "$tries" -lt 8 ]; do
     tries=$((tries + 1))
     if mkdir "$d/$key" 2>/dev/null; then
       _cl_write_holder "$d/$key" "$spid" "$sstart" "$sboot" "$ssess" || return 1
@@ -151,18 +151,25 @@ clone_lock_acquire() {
         hold="$d/$key/holder"
         printf 'held:%s:%s' "$(_cl_field "$hold" pid)" "$(_cl_field "$hold" session_id)"; return 3 ;;
       stale:*)
-        # Atomic rename: only the winner of the mv retries mkdir.
-        # The state was read before the rename, so a faster taker may have replaced the lock
-        # in between: judge the directory we moved aside again and give a live one back.
-        moved="$d/.stale-$key-$$-$RANDOM"
-        if mv "$d/$key" "$moved" 2>/dev/null; then
-          case "$(_cl_state_of "$moved")" in
-            stale:*) how="took-over:${st#stale:}"; [ "$how" = "took-over:incomplete" ] && how="took-over:dead"
-                     rm -rf "$moved" 2>/dev/null || true ;;
-            *)       [ -e "$d/$key" ] || mv "$moved" "$d/$key" 2>/dev/null || true
-                     continue ;;
-          esac
-        fi ;;
+        # Takers are serialised by a short guard directory, and the state is judged again
+        # under it, so no live lock is ever moved aside: while the guard is held nobody
+        # else replaces a stale lock (mkdir of an existing one fails, release needs mine).
+        g="$d/.takeover-$key"
+        if ! mkdir "$g" 2>/dev/null; then
+          mt="$(_cl_mtime "$g")"
+          if [[ "$mt" =~ ^[0-9]+$ ]] && [ $(( $(_cl_now) - mt )) -gt 30 ]; then rm -rf "$g"; fi   # a crashed taker's guard
+          sleep 0.1; continue
+        fi
+        st="$(clone_lock_state "$key")"
+        case "$st" in
+          stale:*)
+            moved="$d/.stale-$key-$$-$RANDOM"
+            if mv "$d/$key" "$moved" 2>/dev/null; then
+              how="took-over:${st#stale:}"; [ "$how" = "took-over:incomplete" ] && how="took-over:dead"
+              rm -rf "$moved" 2>/dev/null || true
+            fi ;;
+        esac
+        rmdir "$g" 2>/dev/null || true ;;
       none) : ;;   # vanished between mkdir and state: retry
     esac
   done
