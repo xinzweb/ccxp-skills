@@ -5,6 +5,7 @@
 # profile dir, real git repos, no network.
 
 load test_helper
+bats_require_minimum_version 1.5.0
 
 REPOS="$REPO_ROOT/_repos/repos.sh"
 ACTIVE="$REPO_ROOT/_repos/active.sh"
@@ -179,7 +180,7 @@ with_origin() {
   [[ "$output" == *"T20260101-000077"* ]]
 }
 
-@test "queue-op dry run reads the pointed-at repo; a real run uses its own worktree of that repo" {
+@test "queue-op dry run reads the pointed-at repo; a real run with --repo uses its own worktree of that repo" {
   anchored_session
   with_origin "$ROOT/there"
   cd "$ROOT/here"
@@ -189,7 +190,7 @@ with_origin() {
   # a task that exists on the pointed-at repo's origin/main but is not queued there
   printf -- '---\nstatus: Open\nestimation: 1\n---\n\n# T20260101-000006: Unqueued\n' >"$ROOT/there/dev/TODO/T20260101-000006-unq.md"
   git -C "$ROOT/there" add -A && git -C "$ROOT/there" commit -q -m unq && git -C "$ROOT/there" push -q origin main
-  run bash "$REPO_ROOT/task/scripts/stage.sh" T20260101-000006
+  run bash "$REPO_ROOT/task/scripts/stage.sh" --repo "$ROOT/there" T20260101-000006
   [ "$status" -eq 0 ]
   [[ "$output" == *"real run in the worktree"* ]]
   wt="$(printf '%s\n' "$ROOT"/there/.claude/worktrees/t20260101-000006-queue-stage-* | head -1)"
@@ -199,7 +200,7 @@ with_origin() {
   git -C "$ROOT/there" checkout -q -b scratch-x && git -C "$ROOT/there" checkout -q main
   printf -- '---\nstatus: Open\nestimation: 1\n---\n\n# T20260101-000008: Later\n' >"$ROOT/there/dev/TODO/T20260101-000008-later.md"
   git -C "$ROOT/there" add -A && git -C "$ROOT/there" commit -q -m later && git -C "$ROOT/there" push -q origin main
-  run bash "$REPO_ROOT/task/scripts/stage.sh" T20260101-000006
+  run bash "$REPO_ROOT/task/scripts/stage.sh" --repo "$ROOT/there" T20260101-000006
   [ "$status" -eq 0 ]
   [ "$(ls -d "$ROOT"/there/.claude/worktrees/t20260101-000006-queue-stage-* | wc -l | tr -d ' ')" = 2 ]
   grep -q T20260101-000006 "$wt/dev/TODO/queue.md"
@@ -418,4 +419,103 @@ with_origin() {
     | PATH="$BATS_TEST_TMPDIR/bin:$PATH" bash "$REPO_ROOT/hud/scripts/hud-data.sh")"
   [ "$(printf '%s' "$out" | jq -r '.repo')" = "there" ]
   [ "$(printf '%s' "$out" | jq -r '.ci.repo')" = "here" ]
+}
+
+# --- write verbs never write into the active repo from another repo's clone (T20261217-350760) ---------------------------------
+# The incident: a job in an ephemeral clone of repo B (cwd) ran `/task stage` without --repo while repo A was the session's active
+# repo; the stage step opened a worktree and a branch in A. `here` is the job's clone (B), `there` the active repo (A).
+
+untouched_there() {
+  [ ! -e "$ROOT/there/.claude/worktrees" ]
+  [ "$(git -C "$ROOT/there" worktree list | wc -l | tr -d ' ')" = 1 ]
+  [ "$(git -C "$ROOT/there" branch --list | wc -l | tr -d ' ')" = 1 ]
+  [ -z "$(git -C "$ROOT/there" status --porcelain)" ]
+}
+
+guard_setup() {
+  anchored_session
+  with_origin "$ROOT/here"; with_origin "$ROOT/there"
+  cd "$ROOT/here"
+  bash "$REPOS" switch there >/dev/null
+  printf -- '---\nstatus: Open\nestimation: 1\n---\n\n# T20260101-000020: Fresh\n' >"$ROOT/here/dev/TODO/T20260101-000020-fresh.md"
+}
+
+@test "incident: stage without --repo in a clone of B, A active: refused, nothing created in A or B" {
+  guard_setup
+  run --separate-stderr bash "$REPO_ROOT/task/scripts/stage.sh" T20260101-000020
+  [ "$status" -eq 7 ]
+  [[ "$stderr" == *"refusing to write"* ]]
+  [[ "$stderr" == *"$ROOT/there"* ]] && [[ "$stderr" == *"$ROOT/here"* ]]
+  [[ "$stderr" == *"--repo"* ]]
+  untouched_there
+  ! grep -q T20260101-000020 "$ROOT/here/dev/TODO/queue.md"
+  [ ! -e "$ROOT/here/.claude/worktrees" ]
+}
+
+@test "incident: top and bottom without --repo are refused the same way" {
+  guard_setup
+  for v in top bottom; do
+    run bash "$REPO_ROOT/task/scripts/$v.sh" T20260101-000001
+    [ "$status" -eq 7 ]
+  done
+  untouched_there
+}
+
+@test "work-root without --repo is refused (rc 7) from another repo's clone, with both repos named" {
+  guard_setup
+  run --separate-stderr bash "$ACTIVE" work-root T20260101-000020 new
+  [ "$status" -eq 7 ]
+  [ -z "$output" ]
+  [[ "$stderr" == *"$ROOT/there"* ]] && [[ "$stderr" == *"$ROOT/here"* ]]
+  untouched_there
+}
+
+@test "work-root --repo: the named repo decides; the cwd repo prints '.', another repo gets a worktree there only" {
+  guard_setup
+  run bash "$ACTIVE" work-root T20260101-000020 new --repo "$ROOT/here"
+  [ "$status" -eq 0 ]; [ "$output" = "." ]
+  untouched_there
+  run --separate-stderr bash "$ACTIVE" work-root T20260101-000020 new --repo there
+  [ "$status" -eq 0 ]
+  [ "$output" = "$ROOT/there/.claude/worktrees/t20260101-000020-new" ]
+  [ -d "$output" ]
+  [ ! -e "$ROOT/here/.claude/worktrees" ]
+  # a worktree the caller already holds is used as it is, never a second one
+  run --separate-stderr bash "$ACTIVE" work-root T20260101-000020 again --repo "$ROOT/there/.claude/worktrees/t20260101-000020-new"
+  [ "$output" = "$ROOT/there/.claude/worktrees/t20260101-000020-new" ]
+  [ "$(git -C "$ROOT/there" worktree list | wc -l | tr -d ' ')" = 2 ]
+  run bash "$ACTIVE" work-root T20260101-000020 new --repo nosuchrepo-zz
+  [ "$status" -ne 0 ]
+}
+
+@test "outside any git repo the active repo still applies (a worktree of it)" {
+  guard_setup
+  mkdir -p "$BATS_TEST_TMPDIR/nogit" && cd "$BATS_TEST_TMPDIR/nogit"
+  run --separate-stderr bash "$ACTIVE" work-root T20260101-000020 new
+  [ "$status" -eq 0 ]
+  [ "$output" = "$ROOT/there/.claude/worktrees/t20260101-000020-new" ]
+}
+
+@test "stage --repo of the cwd repo writes it directly; --repo of the active repo goes through a worktree" {
+  guard_setup
+  run bash "$REPO_ROOT/task/scripts/stage.sh" --repo "$ROOT/here" T20260101-000020
+  [ "$status" -eq 0 ]
+  grep -q T20260101-000020 "$ROOT/here/dev/TODO/queue.md"
+  untouched_there
+}
+
+@test "DRIVE_NO_ACTIVE=1 and CCXP_NO_ACTIVE=1 make every resolver answer the cwd repo, whatever the record says" {
+  guard_setup
+  [ "$(bash "$ACTIVE" resolve)" = "$ROOT/there" ]
+  for v in DRIVE_NO_ACTIVE CCXP_NO_ACTIVE; do
+    [ "$(env "$v=1" bash "$ACTIVE" resolve)" = "$ROOT/here" ]
+    [ "$(env "$v=1" bash "$ACTIVE" work-root T20260101-000020 new)" = "." ]
+    [ "$(env "$v=1" bash -c 'source "$1"; active-queue-dir' _ "$ACTIVE")" = "." ]
+    run env "$v=1" bash "$REPO_ROOT/task/scripts/stage.sh" T20260101-000020
+    [ "$status" -eq 0 ]
+    git -C "$ROOT/here" checkout -q -- dev/TODO/queue.md
+  done
+  # anything but 1 leaves the pointer on
+  [ "$(env CCXP_NO_ACTIVE=0 bash "$ACTIVE" resolve)" = "$ROOT/there" ]
+  untouched_there
 }

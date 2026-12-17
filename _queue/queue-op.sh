@@ -29,7 +29,8 @@
 # to land.sh). Prose diagnostics go to stderr.
 # Exit: 0 ok, 1 unresolvable id / --before target not queued, 2 usage,
 # 3 stage had nothing to add, 4 blocker cycle, chain over 10 hops, or the
-# --before target inside the expanded list.
+# --before target inside the expanded list, 7 a real run refused: the cwd is in another repo than the session's active repo and
+# no --repo was given (T20261217-350760; nothing was created, stderr names both repos and the way out).
 set -euo pipefail
 
 QO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -235,6 +236,7 @@ function queue_op_main() {
     esac
   done
   [ ${#IDS[@]} -gt 0 ] || qo_usage
+  EXPLICIT_REPO="$REPO"
   if [ -z "$REPO" ]; then
     REPO="."
     if [ "$DRY" = 1 ]; then
@@ -247,7 +249,10 @@ function queue_op_main() {
     else
       # a real run acts on the session's repo (T20261214-100864): the cwd repo, or, when the session acts on another repo,
       # its own worktree of that repo (never another live session's working tree); the caller commits and lands it there
-      REPO="$(active-work-root "${IDS[0]}" "queue-$verb-$(date +%Y%m%d%H%M%S)-$$")" || qo_die 1 "cannot open a worktree of the active repo"
+      # a refusal (rc 7: the cwd repo is not the session's repo and no --repo was given) has said why on stderr; nothing was created
+      local wrc=0
+      REPO="$(active-work-root "${IDS[0]}" "queue-$verb-$(date +%Y%m%d%H%M%S)-$$")" || wrc=$?
+      [ "$wrc" = 0 ] || { [ "$wrc" != 7 ] || exit 7; qo_die 1 "cannot open a worktree of the active repo"; }
       [ "$REPO" = "." ] || printf 'queue-op.sh: real run in the worktree %s of the active repo; commit and land it from there, then release it (_worktree/self-isolate.sh release)\n' "$REPO" >&2
     fi
   fi
@@ -260,6 +265,12 @@ function queue_op_main() {
     printf 'queue-op.sh: --repo resolved to %s\n' "$REPO" >&2
   fi
   REPO="$(cd "$REPO" && pwd)"
+  # A real run with --repo naming ANOTHER repo that has an origin works in a worktree of it, never its working tree (T20261217-350760);
+  # the cwd repo and a repo without origin (a scratch fixture) are written directly, as before.
+  if [ "$DRY" = 0 ] && [ -n "$EXPLICIT_REPO" ] && active-differs-from-cwd "$REPO" && ! active-is-linked-worktree "$REPO" && git -C "$REPO" remote get-url origin >/dev/null 2>&1; then
+    REPO="$(active-work-root "${IDS[0]}" "queue-$verb-$(date +%Y%m%d%H%M%S)-$$" --repo "$REPO")" || qo_die 1 "cannot open a worktree of $REPO"
+    printf 'queue-op.sh: real run in the worktree %s of the --repo repo; commit and land it from there, then release it (_worktree/self-isolate.sh release)\n' "$REPO" >&2
+  fi
 
   # Resolve everything before touching queue.md (all-or-nothing).
   local real="$REPO/dev/TODO/queue.md"
