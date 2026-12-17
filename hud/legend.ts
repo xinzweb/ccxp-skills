@@ -1,0 +1,135 @@
+// ccxp-hud legend: the one table of every glyph the HUD draws, grouped by row. `/hud help legend` prints it (help.ts), so the text
+// cannot drift from this table; `pure.test.ts` and `tests/hud_legend.bats` fail when a glyph used in model.ts is missing here.
+// Pure (no `$`). Add a glyph to model.ts and the tests send you here.
+
+export type LegendEntry = { glyph: string; meaning: string; example: string }
+export type LegendGroup = { name: string; row: string; entries: LegendEntry[] }
+
+const e = (glyph: string, meaning: string, example: string): LegendEntry => ({ glyph, meaning, example })
+
+export const LEGEND: readonly LegendGroup[] = [
+  {
+    name: 'WORK',
+    row: 'the jobs, threads and finished tasks of this session (details WORK row)',
+    entries: [
+      e('🔨', 'jobs running now', 'WORKING 🔨 3'),
+      e('🅿️', 'parked: jobs first, then threads', 'READY 🅿️ 2'),
+      e('🙋', 'threads waiting on you', 'threads 🙋2'),
+      e('📂', 'open threads', 'threads 📂5'),
+      e('✅', 'tasks finished in the last 24 hours (AVG = per day over 28 days)', '✅ 23/24h ▲ AVG(28d) = 10.3/day'),
+    ],
+  },
+  {
+    name: 'QUEUE',
+    row: 'where dev/TODO/queue.md stands',
+    entries: [
+      e('📋', 'tasks in the queue', '📋44'),
+      e('🟢', 'ready to take', '🟢30'),
+      e('🔗', 'waiting on dependencies', '🔗6'),
+      e('📚', 'epics', '📚3'),
+      e('🔒', 'claimed by another session (only above 0)', '🔒2'),
+      e('🙋', 'needs a human: an external dependency (only above 0)', '🙋1'),
+    ],
+  },
+  {
+    name: 'AUTOPILOT',
+    row: 'the unattended /drive loop',
+    entries: [
+      e('✅', 'tasks merged in the last 24 hours', '✅ 8/24h'),
+      e('🔁', 'loops run in them', '🔁26'),
+      e('▲', 'more than your own average per day', '✅ 8/24h ▲'),
+      e('▼', 'fewer than your own average per day', '✅ 3/24h ▼'),
+      e('~', 'an estimate: the history is younger than 24 hours (no arrow)', '✅ ~8/24h'),
+      e('⏸', 'paused', 'AP ⏸ paused'),
+      e('⚠', 'loops in a row that got stuck', 'AP on 2/6h ⚠3'),
+    ],
+  },
+  {
+    name: 'BUS',
+    row: 'notes between sessions on other accounts or profiles',
+    entries: [
+      e('⏳', 'notes you sent that the receiver has not been handed yet', 'bus ⏳2'),
+      e('⏰', 'of those, notes waiting more than 4 hours', '⏳2 ⏰1'),
+      e('✉', 'unread notes for you', 'bus ✉2 home'),
+      e('↑', 'notes sent in the last 14 days (a leading ~ means the count may be low)', 'bus ↑3 ↓5'),
+      e('↓', 'notes received in the last 14 days', 'bus ↑3 ↓5'),
+      e('⚠', 'another profile uses the same name, so a send is ambiguous', 'bus work ⚠ name shared'),
+    ],
+  },
+  {
+    name: 'USAGE',
+    row: 'the DAY (5-hour) and WEEK (7-day) subscription limits (rate, details SESSION)',
+    entries: [
+      e('▁▂▃▄▅▆▇█', 'strip: how much you had used, one cell per hour (DAY) or day (WEEK), low to full', 'DAY ▁▂▃··'),
+      e('·', 'a cell in the future or without a sample yet (also separates parts inside a cell)', 'WEEK ▁▂▃▃···'),
+      e('█', 'bar: what is LEFT of the window', '████┃█████ 100%'),
+      e('░', 'bar: what is used up', '█████┃█░░░ 70%'),
+      e('┃', 'where you would be if you used the window evenly; a fill shorter than the tick is faster than even', '███┃██████'),
+      e('↻', 'resets at', '↻22:59'),
+    ],
+  },
+  {
+    name: 'CONTEXT',
+    row: 'the room left in this conversation (ctx)',
+    entries: [
+      e('▓', 'context left', 'ctx 64% ▓▓▓▓▓▓░░░░'),
+      e('░', 'context used', 'ctx 64% ▓▓▓▓▓▓░░░░'),
+    ],
+  },
+  {
+    name: 'CI AND NIGHTLY',
+    row: 'the one configured CI workflow and the nightly build',
+    entries: [
+      e('✓', 'passing', 'CI (Nightly) ✓ passing'),
+      e('✗', 'failed (see FAILURE below)', 'CI (Nightly) ✗ failing 10-28'),
+      e('◐', 'running', 'CI (Nightly) ◐ running'),
+      e('?', 'unknown: cancelled or skipped', 'CI (Nightly) ? unknown'),
+      e('+', 'nightly day: every run succeeded', 'nightly +-++.-+'),
+      e('-', 'nightly day: at least one run failed or timed out', 'nightly +-++.-+'),
+      e('.', 'nightly day: no finished run', 'nightly +-++.-+'),
+      e('!', 'a KPI value that misses its target', 'TTFR 30h !'),
+    ],
+  },
+  {
+    name: 'FAILURE',
+    row: 'how a failure looks (retro style, with and without NO_COLOR)',
+    entries: [
+      e('✗', 'bold and underlined, with the cross; amber in colour, plain with NO_COLOR; never red, never reverse video', 'CI (Nightly) ✗ failing 10-28'),
+    ],
+  },
+  {
+    name: 'REPO',
+    row: 'the repo and branch you work in',
+    entries: [
+      e('↑', 'commits your branch is ahead of its remote', 'acme/proj @ main ↑2'),
+      e('↓', 'commits your branch is behind its remote', 'acme/proj @ main ↓134'),
+      e('*', 'tracked files changed in the working tree', 'acme/proj @ main*'),
+      e('→', 'the repo changed a moment ago', '→ acme/proj @ main'),
+      e('⇄', '/repo switch points at this clone', '⇄ acme/proj @ main'),
+    ],
+  },
+  {
+    name: 'LAYOUT AND TREND',
+    row: 'separators and the weekly trend',
+    entries: [
+      e('│', 'separates cells in the band', 'CI ✓ passing │ ctx 64%'),
+      e('|', 'separates groups in a details row', 'WORKING 🔨 3 | ✅ 23/24h'),
+      e('…', 'text cut to fit the terminal width', 'acme/very-long-na…'),
+      e('▇', 'trend: one block per week, the last 5 full weeks, then this week so far marked *', 'Queue 172 ▇▇▆▆▅▅* -9'),
+      e('±', 'trend: no change since the end of last week', '172 ▇▇▆▆▅▅* ±0'),
+    ],
+  },
+]
+
+/** The legend as help text: a short intro, then each group with one line per glyph: the glyph, its meaning, an example. */
+export function legendText(): string {
+  const out: string[] = [
+    'Every glyph the HUD draws, by row. Each line: glyph, meaning, an example of how it reads.',
+    'A failing cell is bold and underlined with its cross: amber in colour, plain with NO_COLOR (see /hud help colors).',
+  ]
+  for (const g of LEGEND) {
+    out.push('', `${g.name}: ${g.row}`)
+    for (const x of g.entries) out.push(`  ${x.glyph}  ${x.meaning}, e.g. ${x.example}`)
+  }
+  return out.join('\n')
+}

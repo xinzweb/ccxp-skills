@@ -634,18 +634,15 @@ export function usageStrip(samples: ReadonlyArray<RateSample> | undefined, used:
 
 /**
  * The 10-cell %left bar: `round(left / 10)` cells filled, with the pace tick `┃` over cell `k = clamp(round(timeLeftPct / 10), 1, 10)`
- * where `timeLeftPct` is the share of the window's TIME still left. The fill is `fill` (`█`; `▓` / `▒` for colour off).
+ * where `timeLeftPct` is the share of the window's TIME still left.
  */
-export function usageBar(left: number, timeLeftPct: number, fill: string = '█'): string {
+export function usageBar(left: number, timeLeftPct: number): string {
   const filled = Math.max(0, Math.min(10, Math.round(left / 10)))
   const k = Math.max(1, Math.min(10, Math.round(timeLeftPct / 10)))
   let out = ''
-  for (let i = 1; i <= 10; i++) out += i === k ? '┃' : i <= filled ? fill : '░'
+  for (let i = 1; i <= 10; i++) out += i === k ? '┃' : i <= filled ? '█' : '░'
   return out
 }
-
-/** Fill glyph per tone when colour is off, so the zone still reads: red `▓`, amber `▒`, green `█`. */
-const PLAIN_FILL: Record<Tone, string> = { error: '▓', warning: '▒', success: '█' }
 
 const toneOf = (w: RateWindow, nowMs: number): Tone => usageTone(w.used, w.resetsAt, nowMs, w.sec)
 
@@ -662,7 +659,7 @@ type UsageForm = 0 | 1 | 2 | 3
 /**
  * One window's line. Every part has a fixed width before `reset` (label, strip column, `│`, 10-cell bar, percent right-aligned in
  * 4 columns), so the two lines align at every form. Only the strip is dim, the fill and percent carry the tone, the label and the
- * reset time are the default colour. The fill segment has `text` with `█` and `plain` with the colour-off glyph of its tone. A
+ * reset time are the default colour. A
  * window with no reset time has nothing to place a strip or tick on: `58% left`.
  */
 function usageLine(w: RateWindow, snap: Snapshot, nowMs: number, form: UsageForm): Seg[] {
@@ -675,10 +672,9 @@ function usageLine(w: RateWindow, snap: Snapshot, nowMs: number, form: UsageForm
   const reset: Seg[] = clock !== null ? [{ text: `reset ${clock}` }] : []
   const pct: Seg = { text: `${left}%`.padStart(4), color: tone }
   if (form === 3) return [label, pct]
-  const plainFill = PLAIN_FILL[tone]
-  if (form === 2) return [label, { text: '█', plain: plainFill, color: tone }, { text: ' ' }, pct, ...(reset.length ? [{ text: ' · ', dim: true }, ...reset] : [])]
+  if (form === 2) return [label, { text: '█', color: tone }, { text: ' ' }, pct, ...(reset.length ? [{ text: ' · ', dim: true }, ...reset] : [])]
   const timeLeftPct = Math.max(0, Math.min(100, ((w.resetsAt - nowMs / 1000) / w.sec) * 100))
-  const bar: Seg = { text: usageBar(left, timeLeftPct), plain: usageBar(left, timeLeftPct, plainFill), color: tone }
+  const bar: Seg = { text: usageBar(left, timeLeftPct), color: tone }
   const tail: Seg[] = [bar, { text: ' ' }, pct, ...(reset.length ? [SEP_BOX, ...reset] : [])]
   if (form === 1) return [label, ...tail]
   const strip = usageStrip(week ? snap.rate7History : snap.rateHistory, w.used, w.resetsAt, nowMs, w.sec)
@@ -732,10 +728,9 @@ function usagePiece(w: RateWindow, snap: Snapshot, nowMs: number, form: UsageFor
   if (form === 3) return { segs: [label, pct], zone: '' }
   const at: Seg[] = reset !== null ? [{ text: ` ${RESET_GLYPH}${reset.when}` }] : []
   const zone = reset?.zone ?? ''
-  const plainFill = PLAIN_FILL[tone]
-  if (form === 2) return { segs: [label, { text: '█', plain: plainFill, color: tone }, { text: ' ' }, pct, ...at], zone }
+  if (form === 2) return { segs: [label, { text: '█', color: tone }, { text: ' ' }, pct, ...at], zone }
   const timeLeftPct = Math.max(0, Math.min(100, ((w.resetsAt - nowMs / 1000) / w.sec) * 100))
-  const bar: Seg = { text: usageBar(left, timeLeftPct), plain: usageBar(left, timeLeftPct, plainFill), color: tone }
+  const bar: Seg = { text: usageBar(left, timeLeftPct), color: tone }
   const tail: Seg[] = [bar, { text: ' ' }, pct, ...at]
   if (form === 1) return { segs: [label, ...tail], zone }
   const strip = usageStrip(week ? snap.rate7History : snap.rateHistory, w.used, w.resetsAt, nowMs, w.sec)
@@ -775,8 +770,8 @@ export function meter(left: number, width = 10): string {
   return '▓'.repeat(filled) + '░'.repeat(width - filled)
 }
 
-/** `alert`: part of a RED CI row (the renderer highlights the whole row); `marker`: the state word, shouted (`FAILING`) when colour is off; `plain`: the text drawn instead when colour is off (the usage bar's fill glyph). */
-export type Seg = { text: string; color?: string; dim?: boolean; bold?: boolean; alert?: boolean; marker?: boolean; plain?: string }
+/** `alert`: part of a RED CI row (the retro look draws it bold and underlined). */
+export type Seg = { text: string; color?: string; dim?: boolean; bold?: boolean; alert?: boolean }
 
 /** Timestamp format of the last-input field, in one place: local HH:MM, plus "Mon D" when not today. */
 export function formatStamp(epochSec: number, nowMs: number = Date.now()): string {
@@ -913,8 +908,7 @@ export const isCiRed = (ci: Ci): boolean => ci.state === 'failing'
 
 /**
  * The CI row, alone on the top line: `CI (workflow) ✗ failing 10-28 (2h ago)`, shrinking to `CI ✗ failing 10-28 (2h ago)`,
- * `CI ✗ 10-28 (2h ago)`, `CI ✗ 10-28`, `CI ✗`. A red row ends with the failed run's address (no scheme, so terminals link it): `... (2h ago) github.com/o/r/actions/runs/1`; the workflow name and the state word go before it, and it drops together with the ETA when nothing else can shrink. Red rows flag every segment `alert` (the retro look draws the row bold and underlined; the NO_COLOR and narrow fallbacks draw it in reverse
- * video, bold) and the state word `marker`.
+ * `CI ✗ 10-28 (2h ago)`, `CI ✗ 10-28`, `CI ✗`. A red row ends with the failed run's address (no scheme, so terminals link it): `... (2h ago) github.com/o/r/actions/runs/1`; the workflow name and the state word go before it, and it drops together with the ETA when nothing else can shrink. Red rows flag every segment `alert` (the retro look draws the row bold and underlined; NO_COLOR keeps the bold and the underline).
  */
 function ciRowVariants(ci: Ci, workflow: string, nowMs: number): Variants {
   const look = CI_LOOK[ci.state]
@@ -925,7 +919,7 @@ function ciRowVariants(ci: Ci, workflow: string, nowMs: number): Variants {
     const segs: Seg[] = [
       { text: 'CI ', bold: true },
       ...(wf ? [{ text: `(${truncate(workflow, 30)}) `, dim: true }] : []),
-      { text: look.glyph + (word ? ` ${look.word}` : ''), color: look.color, marker: word },
+      { text: look.glyph + (word ? ` ${look.word}` : ''), color: look.color },
       ...(etaOn && eta ? [{ text: ` ${eta}`, color: look.color }] : []),
       ...(dateOn && date ? [{ text: date, color: look.color }] : []),
       ...(age ? ageSegs(ci.at, nowMs) : []),
@@ -948,7 +942,7 @@ function ciDetailSegs(ci: Ci, workflow: string, nowMs: number): Seg[] {
   const about = [truncate(workflow.replace(/\.ya?ml$/, ''), 30), ...(ci.at > 0 ? [formatAge(ci.at, nowMs)] : [])].join(', ')
   const segs: Seg[] = [
     ...(ci.repo ? [{ text: ci.repo }, { text: ' · ', dim: true }] : []),
-    { text: `${look.glyph} ${look.word}`, color: look.color, marker: true },
+    { text: `${look.glyph} ${look.word}`, color: look.color },
     ...(eta ? [{ text: ` ${eta}`, color: look.color }] : []),
     { text: ` (${about})`, dim: true },
     ...(red && ci.url ? [{ text: ` ${ci.url.replace(/^https:\/\//, '')}` }] : []),
@@ -1336,7 +1330,7 @@ export function queueVariants(q: Queue, full: boolean): Variants {
  * (the strip and counts survive as long as possible; the cell is dropped last). Details (`full`) spells it out and never
  * abbreviates: `nightly ++-++-+ (last 7 days) · last 30 days: 16 green ✓ / 14 red ✗`. A cache written before the green count
  * existed has no `green`: the count reads `14✗` (band) / `14 red ✗` (details), the green part is simply absent. The glyphs
- * stay with NO_COLOR (only the colour drops).
+ * stay with NO_COLOR too (only the colour drops).
  */
 export function nightlyVariants(n: Nightly, full = false): Variants {
   const strip: Seg[] = [...n.strip].map((c): Seg => ({ text: c, color: c === '+' ? 'success' : c === '-' ? 'error' : undefined, dim: c === '.' }))
@@ -1603,7 +1597,7 @@ function fitRow(all: Item[], steps: readonly string[], width: number, ellipsis =
     for (let i = row.length - 1; i >= 0 && over > 0; i--) {
       const cur = row[i]!
       const cut = Math.min(over, textWidth(cur.text))
-      row[i] = { ...cur, text: cutTail(cur.text, cut), ...(cur.plain !== undefined ? { plain: cur.plain.slice(0, Math.max(0, cur.plain.length - cut)) } : {}) }
+      row[i] = { ...cur, text: cutTail(cur.text, cut) }
       over -= cut
     }
     if (ellipsis) {
@@ -1790,21 +1784,19 @@ function isApJob(j: { flags?: string }): boolean {
  *   HUB      the hub overview: name, open tasks across the members, pins, the top pin with its title (only with a hub configured)
  *   QUEUE    the queue breakdown (dev/TODO/queue.md) as `📋 44 @main = 🟢30 🔗6 📚3`, then the queue trend (`| 172 ▇▇▆▆▅▅* -9`)
  *   AUTOPILOT two lines: status (on/paused/off, max_dop and how it is used, running cycles or stalled), then progress (`✅ 8/24h ▲ 🔁26 AVG = 5.2/day`, working and claimed, `| AP 32 ▂▃▅▆▇▅* /wk`)
- * With `dividers` (no per-group background: NO_COLOR, an unknown or narrow width) the grouping is drawn
- * instead: a dim labelled divider (`──── session ────`, `──── repo ────`) above each of the session and repo groups, only when the group drew a row.
  * A weekly trend (sparkline and delta) is the last cell of its section; a section with a trend and no other data shows the trend alone.
  * Details is a SUPERSET of the band: every cell the band can show has its full-form counterpart here (pinned by the
  * superset test in pure.test.ts). It ignores `fields`: the rows are the view. [] when there is no data at all.
  */
-export function detailRows(snap: Snapshot, cfg: HudConfig, columns: number, nowMs: number = Date.now(), dividers = false): Seg[][] {
-  return detailBlocks(snap, cfg, columns, nowMs, dividers).map(b => b.row)
+export function detailRows(snap: Snapshot, cfg: HudConfig, columns: number, nowMs: number = Date.now()): Seg[][] {
+  return detailBlocks(snap, cfg, columns, nowMs).map(b => b.row)
 }
 
-/** A details row and its group; a divider row has none. */
-export type DetailBlock = { row: Seg[]; group?: DetailGroup }
+/** A details row and its group. */
+export type DetailBlock = { row: Seg[]; group: DetailGroup }
 
 /** `detailRows` with each row's group (CI, RCA and SUPPORT rows are `top`), so the renderer can draw the group's colour. */
-export function detailBlocks(snap: Snapshot, cfg: HudConfig, columns: number, nowMs: number = Date.now(), dividers = false): DetailBlock[] {
+export function detailBlocks(snap: Snapshot, cfg: HudConfig, columns: number, nowMs: number = Date.now()): DetailBlock[] {
   const h = snap.helper
   const width = Math.max(20, columns - 2)
   const one = (field: string, ...v: Seg[][]): Item => ({ field, variants: v, at: 0 })
@@ -1815,19 +1807,13 @@ export function detailBlocks(snap: Snapshot, cfg: HudConfig, columns: number, no
     rows.push(...sectionRows(label, cells.map(c => (c === null || Array.isArray(c) ? c : full(c))), width))
   }
 
-  // A group of sections: its rows are tagged with the group (the rows outside session and repo are `top`). With `dividers` a
-  // labelled divider goes above the group, drawn only when the group drew a row.
+  // A group of sections: its rows are tagged with the group (the rows outside session and repo are `top`).
   const spans: Array<{ from: number; to: number; group: DetailGroup }> = []
-  const dividerAt = new Set<number>() // groups are drawn in order, so an index recorded here is never shifted by a later insert
   const group = (word: 'session' | 'repo', draw: () => void) => {
     const mark = rows.length
     draw()
     if (rows.length === mark) return
-    if (dividers) {
-      rows.splice(mark, 0, [divider(word, width)])
-      dividerAt.add(mark)
-    }
-    spans.push({ from: mark + (dividers ? 1 : 0), to: rows.length, group: word })
+    spans.push({ from: mark, to: rows.length, group: word })
   }
   // A section's weekly trend, the last cell of its line
   const trend = (key: TrendRow['key']): Seg[] | null => {
@@ -1952,17 +1938,9 @@ export function detailBlocks(snap: Snapshot, cfg: HudConfig, columns: number, no
     rows.push(...statusRows, ...progressRows)
   })
   return rows.map((row, i): DetailBlock => {
-    if (dividerAt.has(i)) return { row }
     const sp = spans.find(x => i >= x.from && i < x.to)
     return { row, group: sp ? sp.group : 'top' }
   })
-}
-
-/** `──── session ────` across `width` columns: the labelled line above a group of details sections. */
-function divider(name: string, width: number): Seg {
-  const word = ` ${name} `
-  const side = Math.floor((width - word.length) / 2)
-  return { text: '─'.repeat(side) + word + '─'.repeat(width - word.length - side), dim: true }
 }
 
 /**
@@ -1981,8 +1959,7 @@ function trendTail(r: TrendRow): string {
 
 /** One plain line for surfaces with no band (VS Code `$.ui.status`), 2,000 chars at most. */
 export function compactLine(snap: Snapshot, cfg: HudConfig): string {
-  // No colour on this surface, so the plain fill glyphs (the usage tone) are the only tone signal.
-  return bandRows(snap, cfg, 200).map(row => row.map(s => s.plain ?? s.text).join('')).join(SEP).slice(0, 2000)
+  return bandRows(snap, cfg, 200).map(row => row.map(s => s.text).join('')).join(SEP).slice(0, 2000)
 }
 
 /** Details cell: the claimed task's dependency chain, `chain T1 -> T2 -> T3 (depth 2)`; a cycle or the depth cap is named. */
