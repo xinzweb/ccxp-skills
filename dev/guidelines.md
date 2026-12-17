@@ -72,13 +72,15 @@ This repo ships as a single Claude Code plugin (`.claude-plugin/plugin.json`) bu
 
 ### SemVer Classification Rubric
 
-Classify each change since the last tag, per skill, then bump the plugin to the **most severe level found in the batch** (most-severe-wins) — one breaking change anywhere means the whole plugin goes MAJOR, even if the rest of the diff is patch/minor-level.
+Classify each change since the last tag by what a **caller** (a user or a script) already relies on, per skill, then bump the plugin to the **most severe level found in the batch** (most-severe-wins) — one breaking change anywhere means the whole plugin goes MAJOR, even if the rest of the diff is patch/minor-level.
 
 | Level | Trigger | Caller impact |
 |-------|---------|----------------|
-| **PATCH** (x.y.Z) | Bug fix to an existing skill | None beyond correctness — no behavior/interface change a caller would notice |
-| **MINOR** (x.Y.z) | New skill added, or new backward-compatible capability on an existing skill (new optional flag/subcommand) | Old invocations still work unchanged |
-| **MAJOR** (X.y.z) | Skillset redesign, or any breaking change to how an existing skill is invoked/behaves | Old invocation breaks — e.g. renaming an agent persona changes its `claude --agent <name>` invocation, breaking anyone with the old name baked into a script/alias |
+| **PATCH** (x.y.Z) | Fixes with no visible change | None beyond correctness |
+| **MINOR** (x.Y.z) | New skills, commands, flags or optional config keys; changed behaviour of an existing skill; new or changed information shown | Old invocations and files keep working; callers may see something new or different |
+| **MAJOR** (X.y.z) | Anything that breaks what a user or script already relies on: a published skill or command renamed or removed; an on-disk config or state file schema changed so old files or readers break (ships a `/migrate` unit); information removed from the UI (HUD, reports) | What a caller relied on stops working or disappears — e.g. renaming an agent persona changes its `claude --agent <name>` invocation, breaking anyone with the old name baked into a script/alias |
+
+A behaviour change alone is MINOR, never breaking.
 
 ### On-Demand Publish Process
 
