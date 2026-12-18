@@ -1,10 +1,13 @@
 ---
-status: Open
+status: Design
 scheduled: 2026-11-23
 estimation: 1
 source: T20261107-228304 close (external verification)
 related: T20261107-228304, T20261107-406028
 description: Verify the persona-driven rituals live once per ritual after the plugin release
+claimed_by: cc1-9f320372:f4af0b02fba1849b
+claimed_role: interactive
+claimed_session: 89c13ab7
 ---
 
 # T20261109-584639: Verify the persona-driven daily rituals live after the release
