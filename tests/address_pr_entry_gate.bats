@@ -37,8 +37,9 @@ STUB
   export STUB_TASK=T20000101-000001
   # the claim takeover check: STUB_TAKEOVER=1 says it applies (a call is logged)
   # (STUB_FORCED=1 says the forced form, `--forced` as the fifth argument, applies)
-  # (STUB_FREE=1 / STUB_CLOSE=1 say the --free / --close forms apply)
-  printf '#!/usr/bin/env bash\necho "takeover $*" >> "$STUB_LOG"\ncase " $* " in *" --forced "*) [ "${STUB_FORCED:-0}" = 1 ] ;; *" --free "*) [ "${STUB_FREE:-0}" = 1 ] ;; *" --close "*) [ "${STUB_CLOSE:-0}" = 1 ] ;; *) [ "${STUB_TAKEOVER:-0}" = 1 ] ;; esac\n' > "$BATS_TEST_TMPDIR/takeover.sh"
+  # (STUB_FREE=1 / STUB_CLOSE=1 / STUB_DOCS=1 say the --free / --close / --docs forms apply; --free prints
+  # STUB_FREE_KIND, this-clone or dead-clone)
+  printf '#!/usr/bin/env bash\necho "takeover $*" >> "$STUB_LOG"\ncase " $* " in *" --forced "*) [ "${STUB_FORCED:-0}" = 1 ] ;; *" --free "*) [ "${STUB_FREE:-0}" = 1 ] && echo "${STUB_FREE_KIND:-this-clone}" ;; *" --close "*) [ "${STUB_CLOSE:-0}" = 1 ] ;; *" --docs "*) [ "${STUB_DOCS:-0}" = 1 ] ;; *) [ "${STUB_TAKEOVER:-0}" = 1 ] ;; esac\n' > "$BATS_TEST_TMPDIR/takeover.sh"
   export CLAIM_TAKEOVER_SH="$BATS_TEST_TMPDIR/takeover.sh"
 }
 
@@ -419,7 +420,49 @@ repo_gh() {
 
 @test "address-pr SKILL.md names every admitted value the gate can emit" {
   local v
-  for v in claim-only claim-in-pr parked-docs-only close-dead-clone claim-takeover; do
+  for v in claim-only claim-in-pr claim-only:dead-clone claim-in-pr:dead-clone docs-dead-holder parked-docs-only close-dead-clone claim-takeover; do
     grep -q -- "$v" "$REPO_ROOT/address-pr/SKILL.md" || { echo "SKILL.md lacks $v"; return 1; }
   done
+}
+
+# --- the real shapes of the stuck PRs (T20261217-895005) ----------------------
+
+@test "free + a claim-only PR whose claim is a removed clone's: admitted claim-only:dead-clone, exit 12" {
+  echo '{"author":{"login":"me"},"headRefName":"t20000101-000001-claim","headRefOid":"abc123"}' > "$FX/pr_view_12_json_author_headRefName.json"
+  STUB_FREE=1 STUB_FREE_KIND=dead-clone STUB_OWNER=free gate 12
+  [ "$status" -eq 12 ]; [ "$(field verdict)" = reclaim ]; [ "$(field admitted)" = claim-only:dead-clone ]
+}
+
+@test "free: a --free answer that is not exactly this-clone or dead-clone does not admit" {
+  local k
+  for k in other "this-clone-x" "DEAD-CLONE" "unknown"; do
+    STUB_FREE=1 STUB_FREE_KIND="$k" STUB_OWNER=free gate 12
+    [ "$status" -eq 10 ] || { echo "kind '$k' -> $status"; return 1; }
+  done
+}
+
+@test "free + a PR carrying the claim of a removed clone: admitted claim-in-pr:dead-clone, exit 0, verdict mine" {
+  STUB_HEAD_CLAIM=dead-clone STUB_OWNER=free gate 12
+  [ "$status" -eq 0 ]; [ "$(field verdict)" = mine ]; [ "$(field admitted)" = claim-in-pr:dead-clone ]
+}
+
+@test "owned + our docs PR on a dead holder's task: verdict untracked, exit 0, admitted docs-dead-holder" {
+  echo '{"author":{"login":"me"},"headRefName":"docs/thing-t20000101-000001","headRefOid":"abc123"}' > "$FX/pr_view_12_json_author_headRefName.json"
+  STUB_DOCS=1 STUB_OWNER="owned:cc1-host:abcd" gate 12
+  [ "$status" -eq 0 ]; [ "$(field verdict)" = untracked ]; [ "$(field admitted)" = docs-dead-holder ]
+  assert_calls "$STUB_LOG" '^takeover 12 T20000101-000001 cc1-host:abcd abc123 --docs$'
+}
+
+@test "owned: the docs admit comes after takeover and close, is never offered to others, and says no -> 21" {
+  STUB_TAKEOVER=1 STUB_DOCS=1 STUB_OWNER="owned:cc1-host:abcd" gate 12
+  [ "$(field admitted)" = claim-takeover ]
+  STUB_CLOSE=1 STUB_DOCS=1 STUB_OWNER="owned:cc1-host:abcd" gate 12
+  [ "$(field admitted)" = close-dead-clone ]
+  STUB_OWNER="owned:cc1-host:abcd" gate 12; [ "$status" -eq 21 ]
+  STUB_DOCS=1 STUB_TASK= STUB_OWNER="owned:cc1-host:abcd" gate 12; [ "$status" -eq 21 ]
+  : > "$STUB_LOG"
+  repo_gh "$BOT"; trusted_list "$BOT"
+  STUB_DOCS=1 STUB_OWNER="owned:cc1-host:abcd" gate 12; [ "$status" -eq 21 ]
+  refute_calls "$STUB_LOG" '--docs$'
+  STUB_DOCS=1 STUB_OWNER=mine gate 12; refute_calls "$STUB_LOG" '--docs$'
 }

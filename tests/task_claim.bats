@@ -2168,11 +2168,67 @@ modified	dev/PARKING/T20260101-000002-parked.md"
   hc_stubs
   hc_task "In Progress" 'cdw:/home/ci/clone' > "$HC_MAIN"; [ "$(_tc_pr_head_claim 5)" = unknown ]
   hc_task "In Progress" 'otherbox:/x' > "$HC_MAIN"; [ "$(_tc_pr_head_claim 5)" = unknown ]
-  printf -- '---\nstatus: Open\n---\n\n# T1\n' > "$HC_MAIN"; [ "$(_tc_pr_head_claim 5)" = unknown ]
   hc_task Open > "$HC_MAIN"
   printf -- '---\nstatus: In Progress\n---\n\n# T1\n' > "$HC_HEAD"; [ "$(_tc_pr_head_claim 5)" = unknown ]
   # a decoy claimed_by in the body is not a frontmatter line
   printf -- '---\nstatus: Open\n---\n\nclaimed_by: cdw:/home/ci/clone\n' > "$HC_MAIN"; [ "$(_tc_pr_head_claim 5)" = unknown ]
+}
+
+@test "pr-head-claim: main without any claimed_by line is free (T20261217-895005); a decoy in the body is not a claim" {
+  hc_stubs
+  printf -- '---\nstatus: Open\n---\n\n# T1\n' > "$HC_MAIN"; [ "$(_tc_pr_head_claim 5)" = mine ]
+  printf -- '---\nstatus: Open\n---\n\nclaimed_by: cdw:/home/ci/clone\n' > "$HC_MAIN"; [ "$(_tc_pr_head_claim 5)" = mine ]
+}
+
+DEAD=cc1-00000000:aaaaaaaaaaaaaaaa
+
+@test "pr-head-claim: the claim of a clone of this machine whose session is over reads dead-clone" {
+  hc_stubs
+  hc_task "In Progress" "$DEAD" > "$HC_HEAD"
+  local hstate
+  for hstate in gone orphan dead; do
+    _tc_host_state() { printf '%s' "$hstate"; }
+    [ "$(_tc_pr_head_claim 5)" = dead-clone ] || { echo "$hstate"; return 1; }
+  done
+  # the other files are held to the same rule as for our own claim
+  _tc_host_state() { printf gone; }
+  HC_CHANGED="modified	$HC_PATH
+modified	dev/TODO/T20260101-000002-other.md"
+  [ "$(_tc_pr_head_claim 5)" = unknown ]
+  HC_CHANGED="modified	$HC_PATH
+modified	.gitignore"
+  [ "$(_tc_pr_head_claim 5)" = dead-clone ]
+}
+
+@test "pr-head-claim: a live or unknown holder, another machine or a human name is never dead-clone" {
+  hc_stubs
+  local hstate
+  hc_task "In Progress" "$DEAD" > "$HC_HEAD"
+  for hstate in alive unknown ""; do
+    _tc_host_state() { printf '%s' "$hstate"; }
+    [ "$(_tc_pr_head_claim 5)" = other ] || { echo "$hstate"; return 1; }
+  done
+  _tc_host_state() { printf gone; }
+  hc_task "In Progress" Alex > "$HC_HEAD"; [ "$(_tc_pr_head_claim 5)" = other ]
+  hc_task "In Progress" "cc1-00000000:aaaa" > "$HC_HEAD"; [ "$(_tc_pr_head_claim 5)" = other ]
+  hc_task "In Progress" "otherbox:/home/other/clone" > "$HC_HEAD"; [ "$(_tc_pr_head_claim 5)" = other ]
+  # a claimed main stays unknown whatever the head holder
+  hc_task "In Progress" "$DEAD" > "$HC_HEAD"; hc_task "In Progress" 'x:/y' > "$HC_MAIN"; [ "$(_tc_pr_head_claim 5)" = unknown ]
+}
+
+@test "_tc_host_state of another machine's id is unknown, so a foreign clone is never ended" {
+  run _tc_holder_ended "cc1-ffffffff:aaaaaaaaaaaaaaaa" ""
+  [ "$status" -eq 1 ]
+  run _tc_holder_ended "" ""
+  [ "$status" -eq 1 ]
+}
+
+@test "host-state and is-doc-path are dispatched" {
+  run bash "$REPO_ROOT/_session/task_claim.sh" host-state "cc1-ffffffff:aaaaaaaaaaaaaaaa"
+  [ "$status" -eq 0 ]; [ "$output" = unknown ]
+  run bash "$REPO_ROOT/_session/task_claim.sh" is-doc-path dev/docs/x.md; [ "$status" -eq 0 ]
+  run bash "$REPO_ROOT/_session/task_claim.sh" is-doc-path dev/TODO/x.md; [ "$status" -ne 0 ]
+  run bash "$REPO_ROOT/_session/task_claim.sh" is-doc-path address-pr/SKILL.md; [ "$status" -ne 0 ]
 }
 
 @test "pr-head-claim: no task, a cross-repo link, no head file, a failed read -> unknown" {
@@ -2193,7 +2249,7 @@ modified	dev/PARKING/T20260101-000002-parked.md"
 @test "pr-head-claim and pr-parked-docs are dispatched, and a bad verb still exits 64" {
   run bash "$REPO_ROOT/_session/task_claim.sh" nonsense
   [ "$status" -eq 64 ]
-  [[ "$output" == *pr-head-claim*pr-parked-docs* ]]
+  [[ "$output" == *pr-head-claim*pr-parked-docs*host-state*is-doc-path* ]]
 }
 
 pd_stubs() {

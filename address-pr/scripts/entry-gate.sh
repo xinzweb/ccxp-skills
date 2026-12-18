@@ -21,10 +21,12 @@
 #   task_id: "" when the PR maps to no task. author/head_ref/head_sha: "" when unreadable.
 #   admitted: the rule that let the PR in: gh-user |
 #     trusted-author:dev/address-pr-trusted-authors.txt | claim-takeover | claim-takeover:forced |
-#     claim-only | claim-in-pr | parked-docs-only | close-dead-clone ("" when foreign). The last four
-#     (T20261217-307599) are narrow admits of our own PR past a `free` or `owned:` verdict; each
-#     depends on the diff, so merge.sh requires --match-head for them (see claim-takeover.sh,
-#     task_claim.sh pr-head-claim and pr-parked-docs).
+#     claim-only | claim-only:dead-clone | claim-in-pr | claim-in-pr:dead-clone | parked-docs-only |
+#     close-dead-clone | docs-dead-holder ("" when foreign). All but the first four (T20261217-307599,
+#     T20261217-895005) are narrow admits of our own PR past a `free` or `owned:` verdict; each depends
+#     on the diff, so merge.sh requires --match-head for them (see claim-takeover.sh, task_claim.sh
+#     pr-head-claim and pr-parked-docs). `:dead-clone` = the claim on the head is another clone of this
+#     machine whose session is over; `docs-dead-holder` = a docs PR that leaves a dead holder's claim alone.
 # Exit codes (the caller MUST stop on anything but 0, 10, 11 and 12):
 #    0  proceed (verdict mine | untracked; also admitted claim-in-pr and parked-docs-only: merge
 #       those with --match-head too)
@@ -143,12 +145,17 @@ case "$own" in
   free)
     # T20261217-307599: three shapes of our own PR that the claim PR procedure cannot serve.
     if [ "$admitted" = gh-user ] && [ -n "$task_id" ]; then
-      if bash "$CLAIM_TAKEOVER_SH" "$num" "$task_id" "" "$head_sha" --free >/dev/null; then
-        admitted=claim-only; emit "$task_id" "$author" reclaim "$head_ref"; exit 12
-      fi
-      if [ "$(bash "$TASK_CLAIM_SH" pr-head-claim "$num" 2>/dev/null | head -n1 | tr -d '[:space:]')" = mine ]; then
-        admitted=claim-in-pr; emit "$task_id" "$author" mine "$head_ref"; exit 0
-      fi
+      # T20261217-895005: the claim on the head is this clone's, or that of another clone of this machine whose
+      # session is over (dead-clone): the claim PRs the owner's removed worktrees left behind.
+      kind="$(bash "$CLAIM_TAKEOVER_SH" "$num" "$task_id" "" "$head_sha" --free 2>/dev/null | head -n1 | tr -d '[:space:]')" || kind=""
+      case "$kind" in
+        this-clone) admitted=claim-only; emit "$task_id" "$author" reclaim "$head_ref"; exit 12 ;;
+        dead-clone) admitted=claim-only:dead-clone; emit "$task_id" "$author" reclaim "$head_ref"; exit 12 ;;
+      esac
+      case "$(bash "$TASK_CLAIM_SH" pr-head-claim "$num" 2>/dev/null | head -n1 | tr -d '[:space:]')" in
+        mine)       admitted=claim-in-pr; emit "$task_id" "$author" mine "$head_ref"; exit 0 ;;
+        dead-clone) admitted=claim-in-pr:dead-clone; emit "$task_id" "$author" mine "$head_ref"; exit 0 ;;
+      esac
       if [ "$(bash "$TASK_CLAIM_SH" pr-parked-docs "$num" 2>/dev/null | head -n1 | tr -d '[:space:]')" = parked-docs ]; then
         admitted=parked-docs-only; emit "$task_id" "$author" untracked "$head_ref"; exit 0
       fi
@@ -169,6 +176,14 @@ case "$own" in
       admitted=close-dead-clone
       emit "$task_id" "$author" reclaim "$head_ref"
       exit 12
+    fi
+    # Our docs PR on a task whose holder is a removed or dead clone of this machine: the claim is left alone
+    # (T20261217-895005). Verdict untracked, like a parked docs-only PR; merge it pinned (--match-head).
+    if [ "$admitted" = gh-user ] && [ -n "$task_id" ] \
+      && bash "$CLAIM_TAKEOVER_SH" "$num" "$task_id" "${own#owned:}" "$head_sha" --docs >/dev/null; then
+      admitted=docs-dead-holder
+      emit "$task_id" "$author" untracked "$head_ref"
+      exit 0
     fi
     # --force-claim (T20261215-137322): the owner names the holder, then the claim is taken
     # over through a claim PR of ours. Nothing is written here.
