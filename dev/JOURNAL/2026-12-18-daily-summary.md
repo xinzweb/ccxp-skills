@@ -1,6 +1,7 @@
 # Daily Summary: 2026-12-18
 
 ## Resolved
+
 - feat(hud): AP trend on the stats row, emoji QUEUE row, section colours instead of dividers (T20261216-917005) (PR #609)
 - chore(release): bump ccxp-skills to 8.2.0 (PR #610)
 - docs(queue): stage T20261216-906176 (PR #611)
@@ -38,6 +39,7 @@
 - chore(release): bump ccxp-skills to 9.2.0 (PR #645)
 
 ## Nightly health
+
 - Runs checked: 100
 - Failures: 0 (None)
 - Tasks created: 0 (None)
@@ -58,21 +60,25 @@ None — every open PR is actionable or already in flight
 ## Epic progress
 
 ### E1 — Customer support skill
+
 Goal: customer-reported GitHub issues get intake into a `support` task type, status updates with an ETA (daily, 4h, hourly near the due date), and a simplified repro plus an e2e regression test committed with the fix
 11 tasks: 7 Done · 0 Review · 0 In Progress · 0 Design · 0 Blocked/Parked · 4 Open
 Leading: T20261012-109735 Done (no PR)
 
 ### E2 — Persona to skills, skills to scripts
+
 Goal: shrink the ccxp-agent persona by moving procedures into skills with scripts, let `/retro` keep the persona current from the decisions log, and turn deterministic skill prose into tested `scripts/*.sh`
 16 tasks: 16 Done · 0 Review · 0 In Progress · 0 Design · 0 Blocked/Parked · 0 Open
 Leading: T20261124-147908 Done (no PR)
 
 ### E3 — Dependency chain replaces `Blocked by`
+
 Goal: a task that discovers a dependency keeps its real status and records the dependency; the system shows the dependency chain (and the first open leaf to work next), and no task is ever shown as blocked
 8 tasks: 8 Done · 0 Review · 0 In Progress · 0 Design · 0 Blocked/Parked · 0 Open
 Leading: T20261124-320024 Done (no PR)
 
 ### E4 — Decisions to code
+
 Goal: turn standing decisions that are enforced only by prose or memory into scripts, config, skills and checks, so the rule holds without anyone remembering it and the persona stays small
 7 tasks: 7 Done · 0 Review · 0 In Progress · 0 Design · 0 Blocked/Parked · 0 Open
 Leading: T20261124-392722 Done (no PR)
@@ -96,9 +102,11 @@ Leading: T20261124-392722 Done (no PR)
 | cc1-9f320372:f4af0b02fba1849b | interactive | 0 | 1 | 1 |
 
 ## Open escalations
+
 - None
 
 ## Housekeeping
+
 - No claim housekeeping needed (one session per clone)
 
 - Posted: Slack not configured (no standup channel, no token, no MCP); standup not posted. Read-back and reply check (5b) skipped: no Slack access.
