@@ -113,15 +113,32 @@ week() { sim seven_day 604800 "$@"; }
   run day 40 4500 --explain; [ "${lines[0]}" = RED ]; [ "${lines[1]}" = "DOP 1" ]
 }
 
-@test "hysteresis: a window that was RED stays RED within 0.2 cell below the threshold (state file)" {
+@test "hysteresis: a window that was RED stays RED inside the 0.2 cell margin, and without that history it is AMBER" {
+  # 54.8% at 1:30 after 40% at 1:00: fill 5.48 sits 0.57 cell below the marker (5.48 > p - 0.7 but < p - 0.5)
   export CCXP_HUD_CACHE_DIR="$BATS_TEST_TMPDIR/hyst"
   play five_hour 18000 "0:0" "1800:20" "3600:40" "4500:50"
-  [ "$(HUD_RATE_NOW=$((S + 4500)) bash "$UM")" = RED ]
-  # the same window, no new burst: the rate falls, but the fill stays within 0.2 cell of the edge for a while
-  play five_hour 18000 "4800:50.5"
-  run bash -c "HUD_RATE_NOW=$((S + 4800)) bash '$UM' --no-write"
-  [ "$output" = RED ]
-  # a calm hour later the fill is far below the edge: GREEN
-  play five_hour 18000 "8400:50.5"
-  [ "$(HUD_RATE_NOW=$((S + 8400)) bash "$UM" --no-write)" = GREEN ]
+  [ "$(HUD_RATE_NOW=$((S + 4500)) bash "$UM")" = RED ]       # writes the state
+  play five_hour 18000 "5400:54.8"
+  [ "$(HUD_RATE_NOW=$((S + 5400)) bash "$UM" --no-write)" = RED ]
+  export CCXP_HUD_CACHE_DIR="$BATS_TEST_TMPDIR/fresh"        # same readings, never seen RED
+  play five_hour 18000 "0:0" "1800:20" "3600:40" "5400:54.8"
+  [ "$(HUD_RATE_NOW=$((S + 5400)) bash "$UM" --no-write)" = AMBER ]
+}
+
+@test "hysteresis: a window that was AMBER stays AMBER inside the margin, then steps down to GREEN past it" {
+  export CCXP_HUD_CACHE_DIR="$BATS_TEST_TMPDIR/hyst2"
+  play five_hour 18000 "0:0" "1800:20" "3600:40"
+  [ "$(HUD_RATE_NOW=$((S + 3600)) bash "$UM")" = AMBER ]
+  play five_hour 18000 "3900:42"
+  run bash -c "HUD_RATE_NOW=$((S + 3900)) bash '$UM' --explain --no-write"
+  [ "${lines[0]}" = AMBER ]
+  play five_hour 18000 "9000:41"
+  [ "$(HUD_RATE_NOW=$((S + 9000)) bash "$UM" --no-write)" = GREEN ]
+}
+
+@test "a corrupt state file does not disable the mode (fail open on the state, not on the data)" {
+  export CCXP_HUD_CACHE_DIR="$BATS_TEST_TMPDIR/corrupt"
+  play five_hour 18000 "0:0" "1800:20" "3600:40"
+  printf '{"DAY":"x"}' >"$CCXP_HUD_CACHE_DIR/usage-mode.json"
+  [ "$(HUD_RATE_NOW=$((S + 3600)) bash "$UM")" = AMBER ]
 }
