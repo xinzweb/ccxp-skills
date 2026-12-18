@@ -33,3 +33,11 @@ reprioritize.
 - [T20261216-353529](T20261216-353529-meeting-secretary-zoom-design.md): Meeting secretary for Zoom sessions (design only)
 - [T20261218-284476](T20261218-284476-fix-missed-check-gap-red-nightlies-found-late.md): Fix the missed-check gap (red nightlies found about 11 hours late)
 - [T20261218-272044](T20261218-272044-autopilot-started-from-hub-follows-the-hub.md): Design how autopilot started from the hub repo follows the HUB
+- [T20261218-198333](T20261218-198333-hub-pins-all-mode.md): `hub-pins.sh --all`: every member's pins in pin order
+- [T20261218-423806](T20261218-423806-autopilot-qualified-task-ids.md): Autopilot state commands accept qualified ids `owner/repo:T<id>`
+- [T20261218-419896](T20261218-419896-autopilot-member-sync-and-clones.md): Autopilot members: discovery, `member-sync`, namespaced clones, failure isolation
+- [T20261218-280305](T20261218-280305-autopilot-next-visit-walks-member-pins.md): `next-visit` walks pins across members (`hub_walk=pins`)
+- [T20261218-364467](T20261218-364467-autopilot-member-caps-and-slots.md): Per-member caps and slots, global caps shared
+- [T20261218-218958](T20261218-218958-autopilot-member-tier-walk.md): Tier walk of unpinned member tasks (`hub_walk=all`) and per-repo prune
+- [T20261218-386037](T20261218-386037-autopilot-member-report-off-hud.md): `off`, final report, `report` and HUD across member clones
+- [T20261218-275649](T20261218-275649-autopilot-hub-walk-docs-and-prompt.md): Docs, dispatcher prose and dispatch prompt for the hub walk
