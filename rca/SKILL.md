@@ -117,7 +117,7 @@ Output a structured report:
 
 ### 5.5 Post to Slack
 
-**Skip this whole step when `--no-post` was passed** (the caller posts the report itself, in a thread). Otherwise, immediately post the report to Slack via `slack_send_message` — don't ask "want me to post this?" first; that just adds friction and stalls the loop. The RCA is meant to feed back to the team, so posting is the default, not an opt-in. Post to `#claude-notification` (or whatever the repo's configured standup/alert channel is — see `SLACK_STANDUP_CHANNEL`) if a more specific build-alerts channel isn't reachable.
+**Skip this whole step when `--no-post` was passed** (the caller posts the report itself, in a thread). Otherwise, immediately post the report to Slack via `slack_send_message` (no Slack MCP, as in a cron tick: `bash <skills-root>/_slack/webapi.sh post <channel_id> <text>`, which needs `SLACK_BOT_TOKEN`; when that is unset or the reply has `ok:false`, print the report and go on) — don't ask "want me to post this?" first; that just adds friction and stalls the loop. The RCA is meant to feed back to the team, so posting is the default, not an opt-in. Post to `#claude-notification` (or whatever the repo's configured standup/alert channel is — see `SLACK_STANDUP_CHANNEL`) if a more specific build-alerts channel isn't reachable.
 
 **Plain text, not a markdown table** — even though the report template in step 5 above reads naturally as a set of labeled fields, render it as bold key-value lines / bullets, not a table, when posting to Slack. Slack does not render markdown tables; a table posted there shows up as a garbled pipe-delimited mess instead of the structured report it's meant to be.
 
