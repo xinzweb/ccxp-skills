@@ -1,13 +1,13 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: User request 2026-08-29; scope grown 2026-09-01 (maintainer
   direction, see "## Design update" below — was 2h for a markdown
   checklist, now includes a real skill implementation)
 related: T20260827-238870
-claimed_by: cc1-9f320372:f4af0b02fba1849b
-claimed_role: interactive
-claimed_session: 89c13ab7
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-14
 ---
 
@@ -204,25 +204,67 @@ block this work, but is worth noting:
    the standard peer/CI claim-PR path already does this identically (see
    `T20260827-238870`'s Notes) — no separate fix needed here.
 
+## TLDR
+
+- Re-scoped to team-only; `setup` and `mode.sh` already existed (`repo/verbs/conventions.md:170`, `repo-conventions/scripts/mode.sh`).
+- Remaining gap: `mode.sh` read only classic branch protection, which 404s on ruleset-protected repos (verified in this task's Problem section).
+- Fix: also read effective rules (`repos/<r>/rules/branches/main`); a `pull_request` rule counts as protected.
+
+## Solution
+
+`mode.sh` gains `ruleset_requires_pr()`; the live-state no-op check and the team apply path consult it (`mode.sh:77-90`, `mode.sh:120-130`).
+
+- Alternative rejected: create a ruleset via `gh api` POST. Rejected because the org ruleset already covers this owner's repos and a new ruleset is a larger, harder-to-reverse live mutation than the classic PUT already gated by confirmation.
+- Alternative rejected: keep a `setup solo` template. Rejected because solo mode was retired by T20260827-238870.
+
+## Test plan
+
+- [x] `bats tests/mode.bats` covers ruleset-protected no-op and ruleset-protected migration without PUT (`tests/mode.bats`, two new tests).
+
+## Root cause
+
+Classic `branches/main/protection` is not the only enforcement mechanism; introduced when `mode.sh` was written against classic protection only (T20260915-315552, deliberate: rulesets were not yet considered).
+
 ## Done criteria
 
-- [ ] `/repo-conventions setup [solo|team]` (default `team`) exists as a new
-  argument in `repo-conventions/SKILL.md`, alongside `check|sync|show`.
-- [ ] `setup team` against a repo with no existing `dev/guidelines.md`/
-  `CLAUDE.md` bootstraps the canonical team-mode docs (reusing `sync`'s
-  template-copy mechanism where it overlaps).
-- [ ] `setup team` against a repo already declared solo/no-CI (via the
-  `claim/SKILL.md`-shared detection heuristic) performs the actual
-  migration: verifies/creates GitHub branch protection, confirms CI
-  workflows exist, rewrites the Branch and Merge Policy section, and
-  reports the "notify whoever's pushing direct-to-main" operational step.
-- [ ] `setup solo` bootstraps a new repo with a new solo-flavored
-  `guidelines.md` template (`templates/guidelines-solo.md` or equivalent)
-  that `claim`/`drive`'s existing detection heuristic actually recognizes.
-- [ ] Step 2's sketch `gh api` ruleset-creation command is either verified
-  against a real test repo (confirm the nested `-f` flattening actually
-  produces the intended ruleset shape) or replaced with a `--input -`
-  JSON-body version — mark whichever was done.
-- [ ] A confirmation step gates the actual GitHub ruleset creation/mutation
-  (moderately consequential, live-repo, reversible-but-not-trivially
-  action) — not silently auto-applied.
+Re-scoped 2026-12-18 to team-only (solo mode retired by T20260827-238870, as
+the "Relationship" section above anticipated). Most of the original criteria
+were already delivered by T20260915-315552 (`mode.sh`), T20261009-154870
+(`setup` verb) and T20261010-129025 (live-state check); the one real gap left
+was the org-ruleset finding, delivered here.
+
+- [x] `/repo conventions setup [team]` exists (`repo/verbs/conventions.md:170`,
+  alias `repo-conventions/SKILL.md:13`); delivered by T20261009-154870.
+- [x] `setup team` on a repo with no docs bootstraps the canonical team docs
+  via `sync` (`repo/verbs/conventions.md` setup step 4).
+- [x] `setup team` on a repo declared solo migrates it: live-state check,
+  CI-presence check, policy rewrite (`repo-conventions/scripts/mode.sh`,
+  tests `tests/mode.bats` 1-8).
+- [x] `setup solo` template: dropped by the re-scope; `mode.sh solo` still
+  exists for existing repos and is untouched.
+- [x] Ruleset-creation sketch: replaced by `--input -` JSON body in
+  `mode.sh` (the classic PUT) and, new here, `mode.sh` now reads the
+  effective rules (`repos/<r>/rules/branches/main`) and treats a
+  `pull_request` rule from a repo or org ruleset as already protected:
+  verified no-op, no redundant PUT (`mode.sh` `ruleset_requires_pr`; tests
+  `tests/mode.bats` "ruleset-protected" x2). Creating a new ruleset is not
+  implemented: the org ruleset covers this owner's repos; a repo without
+  one gets the classic protection PUT as before.
+- [x] Confirmation gate before any GitHub mutation: `mode.sh` prompts or
+  requires `--yes` (`tests/mode.bats` "refuses to mutate"). Non-interactive
+  use stays opt-in through `--yes`.
+
+## Closed (2026-12-18)
+
+- Shipped in the ruleset-awareness PR (see the journal-move commit).
+- Met: all criteria above. Not done by design: solo template, ruleset
+  creation (see criteria).
+- Skipped the design PR: the design above carries explicit maintainer
+  direction (2026-09-01); the re-scope follows its own "Relationship" note.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no, bats tests written alongside the change
+- Verification (`ccxp-skills:verification-before-completion`): yes, tests rerun
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no
+- Receiving code review (`superpowers:receiving-code-review`): see PR

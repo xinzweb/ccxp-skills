@@ -295,6 +295,10 @@ Idempotent — re-running on an already-onboarded repo is a no-op at every
 step (`check`/`sync` clean, `queue.md` present, no `.env.tpl`, `mode.sh`
 already in the snapshotted policy per its live-state verification).
 
+`mode.sh` also reads the effective rules (`rules/branches/main`), so a repo
+or org ruleset that already requires a pull request counts as protected: a
+team no-op, no redundant classic-protection PUT.
+
 `mode.sh` itself is unchanged by `setup` — same CI-presence hard-refuse,
 confirm-unless-`--yes` gate, and live-state-verified no-op as always.
 `setup` only resolves which policy arg and `--doc` to pass it (step 7
