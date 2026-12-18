@@ -1,12 +1,12 @@
 ---
-status: Design
+status: Done
 estimation: 1
 source: issue #647 and its follow-up comment, owner request 2026-12-17 ("709 gate bug, fix it")
 description: /address-pr entry gate admits claim-only PRs, own-claim PRs, parked docs-only PRs and close PRs of a dead local clone
 related: T20261215-137322
-claimed_by: cc1-50ac6891:2219b25f3dc1af01
-claimed_role: interactive
-claimed_session: 2bcc17df
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-14
 ---
 
@@ -81,3 +81,18 @@ scheduled: 2026-12-14
 - Close admitted for a gone holder; refused for: foreign author, live holder, other machine, extra files, status not Done, claim not cleared (close tests)
 - A head that moved after the gate, `--force-claim` on a new-shape PR, another task's claim fields, a same id in TODO and PARKING, an open PR on the task: each refused (gate and merge tests)
 - All existing tests green; SKILL.md 1.4 and 1.6 updated; `claude plugin validate .` clean
+
+## Closed (2026-12-17)
+
+- Shipped in PR #656 (design in PR #655); fixes issue #647 cases 1 to 4.
+- New `admitted:` values: `claim-only`, `claim-in-pr`, `parked-docs-only`, `close-dead-clone`; `merge.sh` needs `--match-head` (never `--auto`) for them and for `claim-takeover`.
+- Tests: `address_pr_claim_takeover`, `address_pr_entry_gate`, `address_pr_merge`, `task_claim` (805 related tests green, CI green).
+- SemVer for the next release: MINOR (changed behaviour of an existing skill).
+- Follow-ups (not done): close PR with files besides the move; holder on another machine; holder in status Design; docs outside the allowlist; implementation PRs that add other task files. A task for them is not filed yet.
+- Quality regression: none recorded (quality probe not run).
+
+## Skills invoked
+
+- TDD: yes, tests written with each admit and refusal
+- Verification: yes, local bats and CI before merge
+- Receiving code review: yes, two independent reviews, all findings fixed
