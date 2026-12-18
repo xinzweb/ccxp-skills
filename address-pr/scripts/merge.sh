@@ -16,6 +16,10 @@
 #                       without it that PR reads owned (21) and is not merged. Needs
 #                       --match-head. Relaxes no other gate.
 #
+# The admits that depend on the diff (admitted claim-takeover | claim-only | claim-in-pr | parked-docs-only |
+# close-dead-clone, T20261217-307599) are merged only with --match-head, so a push after the gate
+# cannot slip in: without it the entry gate is run here, and one of these values stops the merge.
+#
 # A PR whose author is not the gh user (a trusted author) also needs: --match-head,
 # no --auto (auto-merge does not re-pin later pushes), an entry gate that says
 # `admitted: trusted-author:…`, our clean review of exactly that head
@@ -87,6 +91,15 @@ if [ "$own" = 0 ]; then
     || refuse "PR #$pr needs a successful check and none failed or unfinished: NEEDS INPUT"
   verdict="$(bash "$REVIEW_STATE_SH" "$pr" --verdict)" && [ "$verdict" = "clean $match" ] \
     || refuse "PR #$pr has no clean review of $match by us (open findings are NEEDS INPUT)"
+fi
+
+# An admit that depends on the diff is never merged unpinned.
+if [ -z "$match" ] && [ "$own" = 1 ]; then
+  gate="$(bash "$ENTRY_GATE_SH" "$pr" 2>/dev/null)" || true
+  case "$(printf '%s' "$gate" | jq -r '.admitted // empty' 2>/dev/null)" in
+    claim-takeover*|claim-only|claim-in-pr|parked-docs-only|close-dead-clone)
+      refuse "PR #$pr is admitted by a rule that depends on its diff: --match-head <reviewed sha> is required" ;;
+  esac
 fi
 
 # The verdict that admitted the PR must still hold at the reviewed commit.

@@ -45,7 +45,8 @@ not_merged() { [ "$status" -eq 30 ] && refute_calls "$RGH_LOG" '^pr merge'; }
   protected t20000101-000001-thing false
   merge 7
   [ "$status" -eq 0 ]; merged_with '7 --rebase --delete-branch'
-  refute_calls "$GATE_LOG" '^entry'
+  assert_calls "$GATE_LOG" '^entry 7$'   # asked only whether a diff-bound admit needs the pin
+  refute_calls "$GATE_LOG" '^review'
 }
 
 @test "gate passes with --auto: arms auto-merge" {
@@ -166,6 +167,44 @@ not_merged() { [ "$status" -eq 30 ] && refute_calls "$RGH_LOG" '^pr merge'; }
   for rc in 1 2 10 11 20 21 22; do EG_RC=$rc merge 7 --match-head "$SHA"; not_merged; done
   admit claim-takeover "$OTHER"; EG_RC=12 merge 7 --match-head "$SHA"; not_merged
   EG_JSON= merge 7 --match-head "$SHA"; not_merged
+}
+
+# --- the admits that depend on the diff need the pin (T20261217-307599) ---------
+
+@test "claim-only, claim-in-pr, parked-docs-only, close-dead-clone and claim-takeover: no merge without --match-head" {
+  protected t20000101-000001-thing false
+  local a
+  for a in claim-only claim-in-pr parked-docs-only close-dead-clone claim-takeover claim-takeover:forced; do
+    admit "$a"; merge 7 --auto; not_merged
+    [[ "$stderr" == *"--match-head"* ]] || { echo "no hint for $a"; return 1; }
+    merge 7; not_merged
+  done
+}
+
+@test "the same admits merge when pinned to the reviewed head, whatever exit (0 or 12) the gate gives" {
+  protected t20000101-000001-thing false
+  local a rc
+  for a in claim-only claim-in-pr parked-docs-only close-dead-clone; do
+    for rc in 0 12; do
+      : > "$RGH_LOG"
+      admit "$a"; EG_RC=$rc merge 7 --match-head "$SHA"
+      [ "$status" -eq 0 ] || { echo "$a rc $rc: $status"; return 1; }
+      merged_with "7 --rebase --delete-branch --match-head-commit $SHA"
+    done
+  done
+}
+
+@test "a pinned admit stops when the head moved after the gate" {
+  local a
+  for a in claim-only claim-in-pr parked-docs-only close-dead-clone; do
+    admit "$a" "$OTHER"; EG_RC=0 merge 7 --match-head "$SHA"; not_merged
+  done
+}
+
+@test "an ordinary admit (gh-user) and an unreadable gate answer merge unpinned, as before" {
+  protected t20000101-000001-thing false
+  admit gh-user; merge 7; [ "$status" -eq 0 ]
+  EG_JSON= EG_RC=22 merge 7; [ "$status" -eq 0 ]
 }
 
 # --- --force-claim (T20261215-137322): the same typed value reaches the gate re-run ---
