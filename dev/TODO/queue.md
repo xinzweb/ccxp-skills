@@ -32,3 +32,4 @@ reprioritize.
 - [T20261216-857937](T20261216-857937-claimed-session-breaks-pinned-task-lint.md): `claimed_session` in the claim breaks a consumer's pinned task lint
 - [T20261216-353529](T20261216-353529-meeting-secretary-zoom-design.md): Meeting secretary for Zoom sessions (design only)
 - [T20261218-284476](T20261218-284476-fix-missed-check-gap-red-nightlies-found-late.md): Fix the missed-check gap (red nightlies found about 11 hours late)
+- [T20261218-272044](T20261218-272044-autopilot-started-from-hub-follows-the-hub.md): Design how autopilot started from the hub repo follows the HUB
