@@ -2116,3 +2116,183 @@ _cl_teardown() { kill "$CL_HOLDER" 2>/dev/null || true; }
   [ "$status" -ne 0 ]
   _cl_teardown
 }
+
+# --- entry-gate reads of one PR (T20261217-307599): pr-head-claim, pr-parked-docs ----
+# Seams stubbed: session_pr_task_id, _tc_pr_has_cross_repo_task_link, _tc_resolve_task_location[_head],
+# _tc_fetch_file (per ref, from HC_FILES), _tc_pr_changed, _tc_fetch_fm_field, _tc_claimant_id.
+
+hc_task() { printf -- '---\nstatus: %s\nclaimed_by:%s\n---\n\n# T1: x\n' "$1" "${2:+ $2}"; }
+hc_stubs() {
+  HC_ID=T20260622-404636; HC_PATH="dev/TODO/$HC_ID-x.md"
+  HC_MAIN="$BATS_TEST_TMPDIR/main.md"; HC_HEAD="$BATS_TEST_TMPDIR/head.md"
+  hc_task Open > "$HC_MAIN"; hc_task "In Progress" 'cdw:/home/ci/clone' > "$HC_HEAD"
+  HC_CHANGED="modified	$HC_PATH"
+  session_pr_task_id()                { printf '%s' "$HC_ID"; }
+  _tc_pr_has_cross_repo_task_link()   { return 1; }
+  _tc_resolve_task_location_head()    { printf 'O/R\t%s\tHEADSHA' "$HC_PATH"; }
+  _tc_fetch_file()                    { # repo path ref out
+    case "$3" in main) cp "$HC_MAIN" "$4" ;; HEADSHA) cp "$HC_HEAD" "$4" ;; *) return 1 ;; esac; }
+  _tc_pr_changed()                    { printf '%s\n' "$HC_CHANGED"; }
+  _tc_claimant_id()                   { printf 'cdw:/home/ci/clone'; }
+}
+
+@test "pr-head-claim: free on main and our claim on the head -> mine" {
+  hc_stubs
+  [ "$(_tc_pr_head_claim 5)" = mine ]
+}
+
+@test "pr-head-claim: queue.md and the task file may change; any other task or parked file may not" {
+  hc_stubs
+  HC_CHANGED="modified	$HC_PATH
+modified	dev/TODO/queue.md
+modified	address-pr/scripts/x.sh"
+  [ "$(_tc_pr_head_claim 5)" = mine ]
+  HC_CHANGED="modified	$HC_PATH
+modified	dev/TODO/T20260101-000002-other.md"
+  [ "$(_tc_pr_head_claim 5)" = unknown ]
+  HC_CHANGED="modified	$HC_PATH
+added	dev/TODO/T20260101-000002-new.md"
+  [ "$(_tc_pr_head_claim 5)" = unknown ]
+  HC_CHANGED="modified	$HC_PATH
+modified	dev/PARKING/T20260101-000002-parked.md"
+  [ "$(_tc_pr_head_claim 5)" = unknown ]
+}
+
+@test "pr-head-claim: another claimant, an empty claim or a legacy other-clone claim on the head is never mine" {
+  hc_stubs
+  hc_task "In Progress" 'otherbox:/home/other/clone' > "$HC_HEAD"; [ "$(_tc_pr_head_claim 5)" = other ]
+  hc_task "In Progress" > "$HC_HEAD"; [ "$(_tc_pr_head_claim 5)" = none ]
+}
+
+@test "pr-head-claim: main is claimed, or lacks the claimed_by line, or the head lacks it -> unknown" {
+  hc_stubs
+  hc_task "In Progress" 'cdw:/home/ci/clone' > "$HC_MAIN"; [ "$(_tc_pr_head_claim 5)" = unknown ]
+  hc_task "In Progress" 'otherbox:/x' > "$HC_MAIN"; [ "$(_tc_pr_head_claim 5)" = unknown ]
+  printf -- '---\nstatus: Open\n---\n\n# T1\n' > "$HC_MAIN"; [ "$(_tc_pr_head_claim 5)" = unknown ]
+  hc_task Open > "$HC_MAIN"
+  printf -- '---\nstatus: In Progress\n---\n\n# T1\n' > "$HC_HEAD"; [ "$(_tc_pr_head_claim 5)" = unknown ]
+  # a decoy claimed_by in the body is not a frontmatter line
+  printf -- '---\nstatus: Open\n---\n\nclaimed_by: cdw:/home/ci/clone\n' > "$HC_MAIN"; [ "$(_tc_pr_head_claim 5)" = unknown ]
+}
+
+@test "pr-head-claim: no task, a cross-repo link, no head file, a failed read -> unknown" {
+  hc_stubs
+  session_pr_task_id() { printf ''; }; [ "$(_tc_pr_head_claim 5)" = unknown ]
+  hc_stubs
+  _tc_pr_has_cross_repo_task_link() { return 0; }; [ "$(_tc_pr_head_claim 5)" = unknown ]
+  hc_stubs
+  _tc_resolve_task_location_head() { return 1; }; [ "$(_tc_pr_head_claim 5)" = unknown ]
+  hc_stubs
+  _tc_resolve_task_location_head() { printf 'O/R\tdev/PARKING/%s-x.md\tHEADSHA' "$HC_ID"; }; [ "$(_tc_pr_head_claim 5)" = unknown ]
+  hc_stubs
+  _tc_pr_changed() { return 1; }; [ "$(_tc_pr_head_claim 5)" = unknown ]
+  hc_stubs
+  _tc_fetch_file() { return 1; }; [ "$(_tc_pr_head_claim 5)" = unknown ]
+}
+
+@test "pr-head-claim and pr-parked-docs are dispatched, and a bad verb still exits 64" {
+  run bash "$REPO_ROOT/_session/task_claim.sh" nonsense
+  [ "$status" -eq 64 ]
+  [[ "$output" == *pr-head-claim*pr-parked-docs* ]]
+}
+
+pd_stubs() {
+  PD_ID=T20260622-404636; PD_PATH="dev/PARKING/$PD_ID-x.md"
+  PD_CLAIM=""; PD_HEAD_CLAIM=""
+  PD_CHANGED="modified	$PD_PATH
+added	dev/PARKING/note.md
+modified	docs/guide.md"
+  PD_HEAD="$BATS_TEST_TMPDIR/pd-head.md"
+  session_pr_task_id()              { printf '%s' "$PD_ID"; }
+  _tc_pr_has_cross_repo_task_link() { return 1; }
+  _tc_resolve_task_location()       { printf 'O/R\t%s' "$PD_PATH"; }
+  _session_gh() {
+    case "$*" in
+      "repo view"*) printf 'O/R' ;;
+      "pr view"*headRefOid*) printf 'HEADSHA' ;;
+      *) return 1 ;;
+    esac
+  }
+  _tc_fetch_fm_field() { printf '%s' "$PD_CLAIM"; }
+  _tc_fetch_file()     { hc_task Open "$PD_HEAD_CLAIM" > "$4"; }
+  _tc_pr_changed()     { printf '%s\n' "$PD_CHANGED"; }
+}
+
+@test "pr-parked-docs: docs of a parked, unclaimed task -> parked-docs" {
+  pd_stubs
+  [ "$(_tc_pr_parked_docs 5)" = parked-docs ]
+}
+
+@test "pr-parked-docs: any non-doc path refuses (code, configs, SKILL.md, the task dir, odd paths)" {
+  pd_stubs
+  local bad
+  for bad in a.sh dev/x.yml dev/address-pr-trusted-authors.txt address-pr/SKILL.md dev/PARKING/SKILL.md dev/TODO/queue.md \
+             dev/TODO/T20260101-000002-x.md README.md dev/PARKING/../../x.md docs/run.sh dev/PARKING/x.md.sh .github/workflows/x.md; do
+    PD_CHANGED="modified	$PD_PATH
+modified	$bad"
+    [ "$(_tc_pr_parked_docs 5)" = no ] || { echo "admitted with $bad"; return 1; }
+  done
+  PD_CHANGED="modified	dev/TODO/$PD_ID-x.md
+removed	$PD_PATH"
+  [ "$(_tc_pr_parked_docs 5)" = no ]   # un-parking
+  PD_CHANGED=""
+  [ "$(_tc_pr_parked_docs 5)" = no ]
+}
+
+@test "pr-parked-docs: the allowlist covers the records of dev/ and docs/ and nothing else" {
+  pd_stubs
+  local ok
+  for ok in dev/PARKING/a.md dev/JOURNAL/2026-12-17-T1-x.md dev/EPICS/E1.md dev/docs/x.md docs/a/b.md; do
+    PD_CHANGED="modified	$PD_PATH
+modified	$ok"
+    [ "$(_tc_pr_parked_docs 5)" = parked-docs ] || { echo "refused $ok"; return 1; }
+  done
+}
+
+@test "pr-parked-docs: a claim on main or on the head, a task not parked, another repo -> no" {
+  pd_stubs
+  PD_CLAIM=cdw:/home/ci/clone; [ "$(_tc_pr_parked_docs 5)" = no ]
+  PD_CLAIM=Alex; [ "$(_tc_pr_parked_docs 5)" = no ]
+  PD_CLAIM=none; [ "$(_tc_pr_parked_docs 5)" = parked-docs ]
+  PD_CLAIM=""; PD_HEAD_CLAIM=cdw:/home/ci/clone; [ "$(_tc_pr_parked_docs 5)" = no ]
+  PD_HEAD_CLAIM=""
+  PD_PATH="dev/TODO/$PD_ID-x.md"; PD_CHANGED="modified	$PD_PATH"; [ "$(_tc_pr_parked_docs 5)" = no ]
+  pd_stubs
+  _tc_resolve_task_location() { printf 'Hub/Repo\t%s' "$PD_PATH"; }; [ "$(_tc_pr_parked_docs 5)" = no ]
+}
+
+@test "pr-parked-docs: no task, a cross-repo link, an unresolvable task, an unreadable list or head -> no" {
+  pd_stubs; session_pr_task_id() { printf ''; }; [ "$(_tc_pr_parked_docs 5)" = no ]
+  pd_stubs; _tc_pr_has_cross_repo_task_link() { return 0; }; [ "$(_tc_pr_parked_docs 5)" = no ]
+  pd_stubs; _tc_resolve_task_location() { return 1; }; [ "$(_tc_pr_parked_docs 5)" = no ]
+  pd_stubs; _tc_pr_changed() { return 1; }; [ "$(_tc_pr_parked_docs 5)" = no ]
+  pd_stubs; _tc_fetch_fm_field() { return 1; }; [ "$(_tc_pr_parked_docs 5)" = no ]
+  pd_stubs; _tc_fetch_file() { return 1; }; [ "$(_tc_pr_parked_docs 5)" = no ]
+  pd_stubs; _session_gh() { case "$*" in "repo view"*) printf 'O/R' ;; *) return 1 ;; esac; }; [ "$(_tc_pr_parked_docs 5)" = no ]
+}
+
+@test "pr-parked-docs: a task file removed by the PR needs no head read" {
+  pd_stubs
+  _tc_fetch_file() { return 1; }
+  PD_CHANGED="removed	$PD_PATH
+added	dev/JOURNAL/2026-12-17-$PD_ID-x.md"
+  [ "$(_tc_pr_parked_docs 5)" = parked-docs ]
+}
+
+@test "_tc_pr_changed lists renames with both paths and refuses a short or garbled list" {
+  _session_gh() {
+    case "$*" in
+      "api --paginate"*) printf '%s' "$CH_JSON" ;;
+      "pr view"*) printf '%s' "$CH_TOTAL" ;;
+    esac
+  }
+  CH_TOTAL=2
+  CH_JSON='[{"filename":"b.md","previous_filename":"a.md","status":"renamed"},{"filename":"c.md","status":"added"}]'
+  run _tc_pr_changed 5 O/R
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(printf 'renamed\tb.md\nrenamed\ta.md\nadded\tc.md')" ]
+  CH_TOTAL=3; run _tc_pr_changed 5 O/R; [ "$status" -ne 0 ]
+  CH_JSON='garbage'; CH_TOTAL=2; run _tc_pr_changed 5 O/R; [ "$status" -ne 0 ]
+  CH_JSON=''; run _tc_pr_changed 5 O/R; [ "$status" -ne 0 ]
+  CH_JSON='{"message":"Not Found"}'; run _tc_pr_changed 5 O/R; [ "$status" -ne 0 ]
+}

@@ -90,6 +90,10 @@
 #                                    maps to no task, or only amends the journal record
 #                                    of an already-closed task: T20261207-165038) | "unknown" (task file
 #                                    unresolvable — caller defers).
+#   pr-head-claim <pr-number>    → "mine" | "none" | "other" | "unknown": the claim the PR HEAD carries on
+#                                    its task file while `main` holds none (entry-gate.sh, T20261217-307599).
+#   pr-parked-docs <pr-number>   → "parked-docs" | "no": a docs-only PR on a parked, unclaimed task that
+#                                    un-parks nothing (entry-gate.sh, T20261217-307599).
 #   reclaimable <task-id> [days] [--hours <n>] [--exclude-pr <n>] → "reclaimable" | "live".
 #                                    Stale iff the relevant activity signal exceeds
 #                                    the window: commit date on `main` for a no-PR
@@ -1441,6 +1445,124 @@ _tc_pr_owner() {
   esac
 }
 
+# --- Entry-gate helpers (T20261217-307599): read-only facts about one PR -----
+
+_tc_fetch_file() {
+  # $1 owner/repo  $2 path  $3 ref  $4 out-file → the raw file at that ref, or nonzero.
+  _session_gh api -H 'Accept: application/vnd.github.raw+json' "repos/$1/contents/$2?ref=$3" > "$4" 2>/dev/null && [ -s "$4" ]
+}
+
+_tc_fm_has() {
+  # $1 file  $2 field → 0 when the first frontmatter fence has a line "field:" (empty value included).
+  [ -r "$1" ] || return 1
+  awk -v f="$2" '
+    NR==1 && $0=="---" { infm=1; next }
+    infm && $0=="---"  { exit }
+    infm && index($0, f":") == 1 { found=1; exit }
+    END { exit found ? 0 : 1 }
+  ' "$1"
+}
+
+_tc_pr_changed() {
+  # $1 pr  $2 owner/repo → one "<status>\t<path>" line per changed file (a rename lists both paths).
+  # Nonzero when the list is unreadable or shorter than changedFiles (fail closed).
+  local pr="$1" repo="$2" json total n
+  json="$(_session_gh api --paginate "repos/$repo/pulls/$pr/files?per_page=100" 2>/dev/null)" || return 1
+  [ -n "$json" ] || return 1
+  total="$(_session_gh pr view "$pr" --json changedFiles --jq '.changedFiles' 2>/dev/null)" || return 1
+  n="$(printf '%s' "$json" | jq -rs 'add | if type == "array" then length else "bad" end' 2>/dev/null)" || return 1
+  [ -n "$total" ] && [ "$n" = "$total" ] || return 1
+  printf '%s' "$json" | jq -rs 'add | .[] | "\(.status)\t\(.filename)", (if .previous_filename then "\(.status)\t\(.previous_filename)" else empty end)' 2>/dev/null
+}
+
+_tc_is_doc_path() {
+  # $1 path → 0 for a markdown file under the PARKING, JOURNAL, EPICS or docs dirs of dev/, or under
+  # docs/: records, never something an agent or a script executes or the gate reads. SKILL.md is not one.
+  local p="$1" dev d
+  case "$p" in *..*|*SKILL.md) return 1 ;; *.md) : ;; *) return 1 ;; esac
+  dev="$(dirname "$(_tc_task_dir)")"
+  for d in "$(_tc_parking_dir)" "$(_tc_journal_dir)" "$dev/EPICS" "$dev/docs" docs; do
+    case "$p" in "$d"/*) return 0 ;; esac
+  done
+  return 1
+}
+
+_tc_pr_head_claim() {
+  # $1 pr → "mine" | "none" | "other" | "unknown": the claim the PR's HEAD carries on its task file,
+  # for entry-gate.sh's `free` verdict only (the caller has established that main holds no claim).
+  # "mine" needs all of: a same-repo task (no cross-repo Task: link), the task file at the same path on
+  # `main` and on the head, a claimed_by line on both (two racing PRs then edit the same line and the
+  # second conflicts), nothing claimed on `main`, this clone's claim on the head, and no other file under
+  # the task or parking dirs changed (queue.md aside). Any doubt reads "unknown".
+  local pr="$1" id loc head repo path td pd claimed_by mine decision tmp changed st p out="unknown"
+  id="$(session_pr_task_id "$pr")"
+  [ -n "$id" ] || { printf 'unknown\n'; return 0; }
+  if _tc_pr_has_cross_repo_task_link "$pr"; then printf 'unknown\n'; return 0; fi
+  loc="$(_tc_resolve_task_location_head "$pr" "$id")" || { printf 'unknown\n'; return 0; }
+  head="${loc##*$'\t'}"; loc="${loc%$'\t'*}"; repo="${loc%%$'\t'*}"; path="${loc#*$'\t'}"
+  td="$(_tc_task_dir)"; pd="$(_tc_parking_dir)"
+  case "$path" in "$td"/*) : ;; *) printf 'unknown\n'; return 0 ;; esac
+  tmp="$(mktemp -d "${TMPDIR:-/tmp}/tc-head.XXXXXX")" || { printf 'unknown\n'; return 0; }
+  if _tc_fetch_file "$repo" "$path" main "$tmp/base" && _tc_fm_has "$tmp/base" claimed_by \
+     && claimed_by="$(_tc_fm_get "$tmp/base" claimed_by)" && { [ -z "$claimed_by" ] || [ "$claimed_by" = none ]; } \
+     && _tc_fetch_file "$repo" "$path" "$head" "$tmp/head" && _tc_fm_has "$tmp/head" claimed_by \
+     && changed="$(_tc_pr_changed "$pr" "$repo")"; then
+    claimed_by="$(_tc_fm_get "$tmp/head" claimed_by)"
+    mine="$(_tc_claimant_id)"
+    decision="$(_tc_decide "$claimed_by" "$mine")"
+    if [ "$decision" = "other" ] && _tc_is_legacy_self_claim "$claimed_by" "$(claimant_clone_path)"; then decision="mine"; fi
+    out="$decision"
+    if [ "$decision" = mine ]; then
+      while IFS=$'\t' read -r st p; do
+        [ -n "$p" ] || continue
+        case "$p" in
+          "$td/queue.md") ;;
+          "$td"/*|"$pd"/*) [ "$p" = "$path" ] || out="unknown" ;;
+        esac
+      done <<<"$changed"
+    fi
+  fi
+  rm -rf "$tmp"
+  printf '%s\n' "$out"
+}
+
+_tc_pr_parked_docs() {
+  # $1 pr → "parked-docs" | "no": the PR is a docs-only change to a PARKED task that nobody holds, and
+  # un-parks nothing (T20261217-307599). It needs all of: a same-repo task found in the parking dir on
+  # `main` (the task dir is searched first, so a same id there refuses), no claim there or on the head,
+  # a complete changed-file list, and every changed path a doc (_tc_is_doc_path). Any doubt reads "no".
+  local pr="$1" id loc repo own_repo path claimed_by head changed st p ok=1 tmp
+  id="$(session_pr_task_id "$pr")"
+  [ -n "$id" ] || { printf 'no\n'; return 0; }
+  if _tc_pr_has_cross_repo_task_link "$pr"; then printf 'no\n'; return 0; fi
+  loc="$(_tc_resolve_task_location "$pr" "$id")" || { printf 'no\n'; return 0; }
+  repo="${loc%%$'\t'*}"; path="${loc#*$'\t'}"
+  own_repo="$(_session_gh repo view --json nameWithOwner --jq '.nameWithOwner' 2>/dev/null || true)"
+  [ -n "$own_repo" ] && [ "$repo" = "$own_repo" ] || { printf 'no\n'; return 0; }
+  case "$path" in "$(_tc_parking_dir)"/*) : ;; *) printf 'no\n'; return 0 ;; esac
+  claimed_by="$(_tc_fetch_fm_field "$repo" "$path" claimed_by main)" || { printf 'no\n'; return 0; }
+  { [ -z "$claimed_by" ] || [ "$claimed_by" = none ]; } || { printf 'no\n'; return 0; }
+  changed="$(_tc_pr_changed "$pr" "$repo")" || { printf 'no\n'; return 0; }
+  [ -n "$changed" ] || { printf 'no\n'; return 0; }
+  while IFS=$'\t' read -r st p; do
+    [ -n "$p" ] || continue
+    _tc_is_doc_path "$p" || ok=0
+    # the task file itself, still there on the head: it must not have gained a claim
+    if [ "$p" = "$path" ] && [ "$st" != removed ]; then
+      head="$(_session_gh pr view "$pr" --json headRefOid --jq '.headRefOid' 2>/dev/null)" || ok=0
+      tmp="$(mktemp "${TMPDIR:-/tmp}/tc-parked.XXXXXX")" || ok=0
+      if [ "$ok" = 1 ]; then
+        if _tc_fetch_file "$repo" "$path" "$head" "$tmp"; then
+          claimed_by="$(_tc_fm_get "$tmp" claimed_by)"
+          { [ -z "$claimed_by" ] || [ "$claimed_by" = none ]; } || ok=0
+        else ok=0; fi
+        rm -f "$tmp"
+      fi
+    fi
+  done <<<"$changed"
+  if [ "$ok" = 1 ]; then printf 'parked-docs\n'; else printf 'no\n'; fi
+}
+
 _tc_resolve_task_location_by_id() {
   # $1 owner/repo  $2 task-id → echo "<path>" of the task file on `main` (TODO,
   # then PARKING), or empty (+ nonzero). Id-only counterpart of the same-repo
@@ -1509,13 +1631,15 @@ _tc_main() {
     release-others) _tc_release_others "$@" ;;
     release-mine)   _tc_release_others "$@" ;;  # deprecated alias, T20260720-113930
     pr-owner)       _tc_pr_owner "$@" ;;
+    pr-head-claim)  _tc_pr_head_claim "$@" ;;
+    pr-parked-docs) _tc_pr_parked_docs "$@" ;;
     verify-landed)  _tc_verify_landed "$@" ;;
     reclaimable)    _tc_reclaimable "$@" ;;
     unlock)         _tc_unlock "$@" ;;
     claimant-id)    _tc_claimant_id; printf '\n'; claimant_cache_record "$(_tc_claimant_id 2>/dev/null)" >/dev/null 2>&1 || true ;;
     whois)          claimant_cache_whois "$@" ;;
     claimants)      if [ "${1:-}" = "--prune" ]; then claimant_cache_prune; else claimant_cache_list; fi ;;
-    *) _session_log "usage: task_claim.sh <acquire [--force]|read|release|release-others|pr-owner|verify-landed|reclaimable|unlock|claimant-id|whois|claimants> [task-id|pr-number] [args]"; return 64 ;;
+    *) _session_log "usage: task_claim.sh <acquire [--force]|read|release|release-others|pr-owner|pr-head-claim|pr-parked-docs|verify-landed|reclaimable|unlock|claimant-id|whois|claimants> [task-id|pr-number] [args]"; return 64 ;;
   esac
 }
 

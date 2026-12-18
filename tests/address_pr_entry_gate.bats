@@ -18,7 +18,11 @@ setup() {
   # stubs: STUB_OWNER is the pr-owner answer (a call is logged), STUB_TASK the pr_task_id answer
   cat > "$BATS_TEST_TMPDIR/claim.sh" <<'STUB'
 #!/usr/bin/env bash
-echo "pr-owner $2" >> "$STUB_LOG"
+echo "$1 $2" >> "$STUB_LOG"
+case "$1" in
+  pr-head-claim) printf '%s' "${STUB_HEAD_CLAIM-}"; exit 0 ;;
+  pr-parked-docs) printf '%s' "${STUB_PARKED-}"; exit 0 ;;
+esac
 echo "nocommits=${SESSION_PR_TASK_ID_NO_COMMITS:-0}" >> "$STUB_LOG.env"
 printf '%s' "${STUB_OWNER-}"
 exit "${STUB_OWNER_RC:-0}"
@@ -33,7 +37,8 @@ STUB
   export STUB_TASK=T20000101-000001
   # the claim takeover check: STUB_TAKEOVER=1 says it applies (a call is logged)
   # (STUB_FORCED=1 says the forced form, `--forced` as the fifth argument, applies)
-  printf '#!/usr/bin/env bash\necho "takeover $*" >> "$STUB_LOG"\ncase " $* " in *" --forced "*) [ "${STUB_FORCED:-0}" = 1 ] ;; *) [ "${STUB_TAKEOVER:-0}" = 1 ] ;; esac\n' > "$BATS_TEST_TMPDIR/takeover.sh"
+  # (STUB_FREE=1 / STUB_CLOSE=1 say the --free / --close forms apply)
+  printf '#!/usr/bin/env bash\necho "takeover $*" >> "$STUB_LOG"\ncase " $* " in *" --forced "*) [ "${STUB_FORCED:-0}" = 1 ] ;; *" --free "*) [ "${STUB_FREE:-0}" = 1 ] ;; *" --close "*) [ "${STUB_CLOSE:-0}" = 1 ] ;; *) [ "${STUB_TAKEOVER:-0}" = 1 ] ;; esac\n' > "$BATS_TEST_TMPDIR/takeover.sh"
   export CLAIM_TAKEOVER_SH="$BATS_TEST_TMPDIR/takeover.sh"
 }
 
@@ -304,7 +309,7 @@ repo_gh() {
 
 @test "the takeover check runs only on an owned: verdict" {
   local o
-  for o in mine untracked free new unknown; do STUB_TAKEOVER=1 STUB_OWNER="$o" gate 12; done
+  for o in mine untracked new unknown; do STUB_TAKEOVER=1 STUB_OWNER="$o" gate 12; done
   refute_calls "$STUB_LOG" '^takeover'
 }
 
@@ -317,4 +322,104 @@ repo_gh() {
   grep -q 'merge.sh <number> --match-head' "$skill"
   grep -q 'review-state.sh <NUMBER> --verdict' "$skill"
   grep -q 'skip this step for `admitted: claim-takeover`' "$skill"
+}
+
+# --- the narrow admits of T20261217-307599 -----------------------------------
+
+@test "free + a claim-only PR of ours: verdict reclaim, exit 12, admitted claim-only" {
+  echo '{"author":{"login":"me"},"headRefName":"t20000101-000001-claim","headRefOid":"abc123"}' > "$FX/pr_view_12_json_author_headRefName.json"
+  STUB_FREE=1 STUB_OWNER=free gate 12
+  [ "$status" -eq 12 ]; [ "$(field verdict)" = reclaim ]; [ "$(field admitted)" = claim-only ]
+  assert_calls "$STUB_LOG" '^takeover 12 T20000101-000001  abc123 --free$'
+}
+
+@test "free + our own claim in the PR's head: verdict mine, exit 0, admitted claim-in-pr" {
+  STUB_HEAD_CLAIM=mine STUB_OWNER=free gate 12
+  [ "$status" -eq 0 ]; [ "$(field verdict)" = mine ]; [ "$(field admitted)" = claim-in-pr ]
+  assert_calls "$STUB_LOG" '^pr-head-claim 12$'
+}
+
+@test "free + a parked docs-only PR: verdict untracked, exit 0, admitted parked-docs-only" {
+  STUB_PARKED=parked-docs STUB_OWNER=free gate 12
+  [ "$status" -eq 0 ]; [ "$(field verdict)" = untracked ]; [ "$(field admitted)" = parked-docs-only ]
+  assert_calls "$STUB_LOG" '^pr-parked-docs 12$'
+}
+
+@test "free: the strictest rule wins, and each later rule is asked only when the earlier one says no" {
+  STUB_FREE=1 STUB_HEAD_CLAIM=mine STUB_PARKED=parked-docs STUB_OWNER=free gate 12
+  [ "$(field admitted)" = claim-only ]
+  refute_calls "$STUB_LOG" '^(pr-head-claim|pr-parked-docs)'
+  STUB_HEAD_CLAIM=mine STUB_PARKED=parked-docs STUB_OWNER=free gate 12
+  [ "$(field admitted)" = claim-in-pr ]
+  refute_calls "$STUB_LOG" '^pr-parked-docs'
+}
+
+@test "free stays 10 for everything else: no rule applies, an answer that is not exactly the verdict, no task id" {
+  STUB_OWNER=free gate 12; [ "$status" -eq 10 ]; [ "$(field admitted)" = gh-user ]
+  local a
+  for a in other unknown none "" "mine-ish" "MINE" "mine extra"; do
+    STUB_HEAD_CLAIM="$a" STUB_OWNER=free gate 12
+    [ "$status" -eq 10 ] || { echo "head claim '$a' -> $status"; return 1; }
+  done
+  for a in no "" parked "parked-docs-x" "PARKED-DOCS"; do
+    STUB_PARKED="$a" STUB_OWNER=free gate 12
+    [ "$status" -eq 10 ] || { echo "parked '$a' -> $status"; return 1; }
+  done
+  STUB_FREE=1 STUB_HEAD_CLAIM=mine STUB_PARKED=parked-docs STUB_TASK= STUB_OWNER=free gate 12
+  [ "$status" -eq 10 ]; [ "$(field task_id)" = "" ]
+}
+
+@test "free: a trusted author or a foreign PR never gets the narrow admits" {
+  repo_gh "$BOT"; trusted_list "$BOT"
+  STUB_FREE=1 STUB_HEAD_CLAIM=mine STUB_PARKED=parked-docs STUB_OWNER=free gate 12
+  [ "$status" -eq 10 ]; [ "$(field admitted)" = "trusted-author:$LIST" ]
+  refute_calls "$STUB_LOG" '^(takeover|pr-head-claim|pr-parked-docs)'
+  repo_gh alice
+  STUB_FREE=1 STUB_HEAD_CLAIM=mine STUB_PARKED=parked-docs STUB_OWNER=free gate 12
+  [ "$status" -eq 20 ]
+}
+
+@test "the narrow free admits are not reached by mine, untracked, new, owned: or unknown" {
+  local o
+  for o in mine untracked new unknown 'owned:cc1-host:abcd'; do
+    STUB_FREE=1 STUB_HEAD_CLAIM=mine STUB_PARKED=parked-docs STUB_OWNER="$o" gate 12
+  done
+  refute_calls "$STUB_LOG" '^(pr-head-claim|pr-parked-docs)'
+  refute_calls "$STUB_LOG" '^takeover .* --free'
+}
+
+@test "--force-claim does not widen the free admits, and a claim-only PR is still 12 with it" {
+  STUB_HEAD_CLAIM=other STUB_OWNER=free gate 12 --force-claim="$HOLDER"; [ "$status" -eq 10 ]
+  STUB_FREE=1 STUB_OWNER=free gate 12 --force-claim="$HOLDER"; [ "$status" -eq 12 ]; [ "$(field admitted)" = claim-only ]
+}
+
+@test "owned + our close PR of a removed clone's task: verdict reclaim, exit 12, admitted close-dead-clone" {
+  echo '{"author":{"login":"me"},"headRefName":"t20000101-000001-close","headRefOid":"abc123"}' > "$FX/pr_view_12_json_author_headRefName.json"
+  STUB_CLOSE=1 STUB_OWNER="owned:cc1-host:abcd" gate 12
+  [ "$status" -eq 12 ]; [ "$(field verdict)" = reclaim ]; [ "$(field admitted)" = close-dead-clone ]
+  assert_calls "$STUB_LOG" '^takeover 12 T20000101-000001 cc1-host:abcd abc123 --close$'
+}
+
+@test "owned: the plain takeover is asked first; a close check that says no leaves the verdict at 21" {
+  STUB_TAKEOVER=1 STUB_CLOSE=1 STUB_OWNER="owned:cc1-host:abcd" gate 12
+  [ "$(field admitted)" = claim-takeover ]
+  refute_calls "$STUB_LOG" '--close'
+  STUB_OWNER="owned:cc1-host:abcd" gate 12
+  [ "$status" -eq 21 ]; [ "$(field admitted)" = gh-user ]
+  STUB_CLOSE=1 STUB_TASK= STUB_OWNER="owned:cc1-host:abcd" gate 12; [ "$status" -eq 21 ]
+}
+
+@test "owned: a trusted author or foreign author is never offered the close admit; force-claim still works as before" {
+  repo_gh "$BOT"; trusted_list "$BOT"
+  STUB_CLOSE=1 STUB_OWNER="owned:cc1-host:abcd" gate 12
+  [ "$status" -eq 21 ]; refute_calls "$STUB_LOG" '^takeover'
+  repo_gh me
+  STUB_OWNER="owned:$HOLDER" gate 12 --force-claim; [ "$status" -eq 23 ]
+}
+
+@test "address-pr SKILL.md names every admitted value the gate can emit" {
+  local v
+  for v in claim-only claim-in-pr parked-docs-only close-dead-clone claim-takeover; do
+    grep -q -- "$v" "$REPO_ROOT/address-pr/SKILL.md" || { echo "SKILL.md lacks $v"; return 1; }
+  done
 }

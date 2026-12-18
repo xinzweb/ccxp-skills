@@ -252,3 +252,210 @@ live_claim() { echo "[{\"commit\":{\"message\":\"wip ($ID)\"}}]" > "$RFX/commits
   run bash "$ROOT/_session/task_claim.sh" reclaimable "$ID" --bogus
   [ "$status" -eq 64 ]
 }
+
+# --- --free (T20261217-307599): a claim-only PR on a task nobody holds ---------
+
+# the sed ranges stop at the frontmatter: the body has decoy claim lines
+free_base() { base_file | sed -e '1,8s/^claimed_by: .*/claimed_by:/' -e '1,8{/^claimed_role:/d;}' -e '1,8s/^status: In Progress$/status: Open/'; }
+free_head() { free_base | sed -e "1,8s/^claimed_by:\$/claimed_by: $MINE/" -e '1,8s/^status: Open$/status: In Progress/'; }
+free_setup() { free_base > "$RFX/contents/main/$TASK"; free_head > "$RFX/contents/$SHA/$TASK"; }
+free_edit() { free_head | sed "$1" > "$RFX/contents/$SHA/$TASK"; }
+check_free() { run --separate-stderr bash "$ROOT/address-pr/scripts/claim-takeover.sh" 12 "$ID" "" "${GATED:-$SHA}" --free; }
+free_ok() { check_free; [ "$status" -eq 0 ] || { echo "refused: $stderr"; return 1; }; }
+free_no() { check_free; [ "$status" -eq 1 ] || { echo "admitted ($status) $stderr"; return 1; }; }
+
+@test "--free admits a claim-only PR on a free task, and reads no reclaimable facts" {
+  free_setup
+  : > "$RGH_LOG"
+  free_ok
+  refute_calls "$RGH_LOG" '/commits\?'
+  refute_calls "$RGH_LOG" '^run list'
+  refute_calls "$RGH_LOG" '^(pr (merge|comment|edit|review)|workflow run|api .*(-X|--method|-f))'
+}
+
+@test "--free admits the claim of a task on status Design and a free 'none' holder" {
+  free_setup
+  free_base | sed 's/^status: Open$/status: Design/' > "$RFX/contents/main/$TASK"
+  free_edit 's/^status: In Progress$/status: Design/'; free_ok
+  free_base | sed 's/^claimed_by:$/claimed_by: none/' > "$RFX/contents/main/$TASK"; free_ok
+}
+
+@test "--free refuses a task another session holds, whatever the PR says" {
+  free_setup
+  base_file > "$RFX/contents/main/$TASK"
+  free_no
+  free_base | sed "s/^claimed_by:\$/claimed_by: Alex/" > "$RFX/contents/main/$TASK"; free_no
+}
+
+@test "--free refuses: not ours, another base, a second file, a non-modified task file, a moved head" {
+  free_setup
+  jq '.author.login = "alice"' "$RFX/pr.json" > "$RFX/p" && mv "$RFX/p" "$RFX/pr.json"; free_no
+  jq '.author.login = "me" | .baseRefName = "release/1.0"' "$RFX/pr.json" > "$RFX/p" && mv "$RFX/p" "$RFX/pr.json"; free_no
+  jq '.baseRefName = "main" | .changedFiles = 2' "$RFX/pr.json" > "$RFX/p" && mv "$RFX/p" "$RFX/pr.json"
+  echo "[{\"filename\":\"$TASK\",\"status\":\"modified\"},{\"filename\":\"a.sh\",\"status\":\"modified\"}]" > "$RFX/files.json"; free_no
+  jq '.changedFiles = 1' "$RFX/pr.json" > "$RFX/p" && mv "$RFX/p" "$RFX/pr.json"
+  local f
+  for f in added removed renamed; do echo "[{\"filename\":\"$TASK\",\"status\":\"$f\"}]" > "$RFX/files.json"; free_no; done
+  echo "[{\"filename\":\"$TASK\",\"status\":\"modified\"}]" > "$RFX/files.json"; free_ok
+  GATED=2222222222222222222222222222222222222222 free_no
+}
+
+@test "--free refuses claim fields that are not this clone's plain claim" {
+  free_setup
+  free_edit "s/^claimed_by: $MINE\$/claimed_by: cc1-11111111:bbbbbbbbbbbbbbbb/"; free_no
+  free_edit "s/^claimed_by: $MINE\$/claimed_by:/"; free_no
+  free_edit "s/^claimed_by: $MINE\$/claimed_by: Alex/"; free_no
+  free_edit "s/^claimed_by: $MINE\$/claimed_by: $MINE\\nclaimed_takeover_from: $OLD/"; free_no
+  free_edit 's/^status: In Progress$/status: Done/'; free_no
+  free_edit 's/^status: In Progress$/status: Review/'; free_no
+  free_base | sed 's/^status: Open$/status: Review/' > "$RFX/contents/main/$TASK"; free_head | sed 's/^status: In Progress$/status: Review/' > "$RFX/contents/$SHA/$TASK"; free_no
+  free_setup; free_ok
+}
+
+@test "--free refuses any change beyond the claim fields" {
+  free_setup
+  free_edit 's/^# T.*/# renamed/'; free_no
+  free_edit 's/^description: a thing$/description: another/'; free_no
+  free_edit 's/^status: this body line.*/status: In Progress/'; free_no
+  free_edit 's/^estimation: 1$/estimation: 1\ndepends_on: [x]/'; free_no
+  free_edit "s/^claimed_by: $MINE\$/claimed_by: $MINE\\nclaimed_by: Mallory/"; free_no
+  free_ok_plain() { :; }
+  free_edit 's/^status: In Progress$/status: In Progress\nclaimed_role: ccxp/'; free_ok
+  free_edit 's/^status: In Progress$/status: In Progress\nclaimed_session: 1a2b3c4d/'; free_ok
+  free_edit 's/^status: In Progress$/status: In Progress\nclaimed_session: nothex/'; free_no
+}
+
+@test "--free: every failed read refuses" {
+  free_setup
+  free_ok
+  local f
+  for f in '^repo view' '^api user' '^pr view' 'pulls/12/files' "contents/$TASK\\?ref=main" "contents/$TASK\\?ref=$SHA"; do
+    RGH_FAIL="$f" check_free
+    [ "$status" -eq 1 ] || { echo "a failing '$f' admitted the PR"; return 1; }
+  done
+}
+
+@test "--free needs an empty claimant; the other modes need a value" {
+  free_setup
+  run --separate-stderr bash "$ROOT/address-pr/scripts/claim-takeover.sh" 12 "$ID" "$OLD" "$SHA" --free
+  [ "$status" -eq 1 ]
+  run --separate-stderr bash "$ROOT/address-pr/scripts/claim-takeover.sh" 12 "$ID" "" "$SHA"
+  [ "$status" -eq 1 ]
+  run --separate-stderr bash "$ROOT/address-pr/scripts/claim-takeover.sh" 12 "$ID" "" "$SHA" --forced
+  [ "$status" -eq 1 ]
+}
+
+# --- --close (T20261217-307599): our close of a task held by a removed clone ----
+
+JOURNAL="dev/JOURNAL/2026-12-17-$ID-thing.md"
+close_holder() { printf '%s:aaaaaaaaaaaaaaaa' "${MINE%%:*}"; }
+close_base() { base_file | sed "s/^claimed_by: $OLD\$/claimed_by: $(close_holder)/"; }
+close_head() {
+  close_base | sed -e '1,8s/^claimed_by: .*/claimed_by:/' -e '1,8s/^claimed_role: .*/claimed_role:/' -e '1,8s/^status: In Progress$/status: Done/' -e 's/^# T.*/# closed notes/'
+}
+close_setup() {
+  mkdir -p "$RFX/contents/$SHA/dev/JOURNAL"
+  close_base > "$RFX/contents/main/$TASK"; close_head > "$RFX/contents/$SHA/$JOURNAL"
+  rm -f "$RFX/contents/$SHA/$TASK"
+  jq '.changedFiles = 1' "$RFX/pr.json" > "$RFX/p" && mv "$RFX/p" "$RFX/pr.json"
+  echo "[{\"filename\":\"$JOURNAL\",\"previous_filename\":\"$TASK\",\"status\":\"renamed\"}]" > "$RFX/files.json"
+  echo '[]' > "$RFX/prs.json"
+}
+close_edit() { close_head | sed "$1" > "$RFX/contents/$SHA/$JOURNAL"; }
+# the holder's clone is gone: a cache row for a path that no longer exists
+close_gone() { mkdir -p "$CLAIMANT_STATE_DIR"; printf '%s\t%s\n' "$(close_holder)" "$BATS_TEST_TMPDIR/removed-clone" >> "$CLAIMANT_STATE_DIR/claimants.tsv"; }
+check_close() { run --separate-stderr bash "$ROOT/address-pr/scripts/claim-takeover.sh" 12 "$ID" "${HOLDER:-$(close_holder)}" "${GATED:-$SHA}" --close; }
+close_ok() { check_close; [ "$status" -eq 0 ] || { echo "refused: $stderr"; return 1; }; }
+close_no() { check_close; [ "$status" -eq 1 ] || { echo "admitted ($status) $stderr"; return 1; }; }
+
+@test "--close admits the journal move of a task whose holder is a stale clone of this machine" {
+  close_setup
+  close_ok
+  refute_calls "$RGH_LOG" '^(pr (merge|comment|edit|review)|workflow run|api .*(-X|--method|-f))'
+}
+
+@test "--close admits a removed clone at once, a recent commit notwithstanding; a live one waits" {
+  close_setup
+  echo "[{\"commit\":{\"message\":\"wip ($ID)\"}}]" > "$RFX/commits.json"
+  close_no
+  close_gone
+  close_ok
+}
+
+@test "--close admits a rename-less move: one removed TODO file plus one added journal file" {
+  close_setup
+  jq '.changedFiles = 2' "$RFX/pr.json" > "$RFX/p" && mv "$RFX/p" "$RFX/pr.json"
+  echo "[{\"filename\":\"$TASK\",\"status\":\"removed\"},{\"filename\":\"$JOURNAL\",\"status\":\"added\"}]" > "$RFX/files.json"
+  close_ok
+}
+
+@test "--close refuses: not ours, another base, a foreign holder or another machine" {
+  close_setup
+  jq '.author.login = "alice"' "$RFX/pr.json" > "$RFX/p" && mv "$RFX/p" "$RFX/pr.json"; close_no
+  jq '.author.login = "me" | .baseRefName = "release/1.0"' "$RFX/pr.json" > "$RFX/p" && mv "$RFX/p" "$RFX/pr.json"; close_no
+  jq '.baseRefName = "main"' "$RFX/pr.json" > "$RFX/p" && mv "$RFX/p" "$RFX/pr.json"
+  close_ok
+  HOLDER=$OLD close_no                      # cc1-00000000: another machine's id
+  HOLDER=Alex close_no
+  HOLDER="$MINE" close_no                   # our own claim is no takeover
+  HOLDER="$(close_holder | sed 's/a*$/bbbbbbbbbbbbbbbb/')" close_no   # not the holder on the default branch
+  close_base | sed "s/^claimed_by: .*/claimed_by: Alex/" > "$RFX/contents/main/$TASK"
+  HOLDER="Alex" close_no
+}
+
+@test "--close refuses a PR with more than the move, or another shape of it" {
+  close_setup
+  jq '.changedFiles = 2' "$RFX/pr.json" > "$RFX/p" && mv "$RFX/p" "$RFX/pr.json"
+  echo "[{\"filename\":\"$JOURNAL\",\"previous_filename\":\"$TASK\",\"status\":\"renamed\"},{\"filename\":\"a.sh\",\"status\":\"modified\"}]" > "$RFX/files.json"; close_no
+  echo "[{\"filename\":\"$TASK\",\"status\":\"removed\"},{\"filename\":\"a.sh\",\"status\":\"added\"}]" > "$RFX/files.json"; close_no
+  echo "[{\"filename\":\"$TASK\",\"status\":\"removed\"},{\"filename\":\"dev/JOURNAL/$ID-nodate.md\",\"status\":\"added\"}]" > "$RFX/files.json"; close_no
+  echo "[{\"filename\":\"$TASK\",\"status\":\"removed\"},{\"filename\":\"dev/JOURNAL/2026-12-17-T20000101-000002-x.md\",\"status\":\"added\"}]" > "$RFX/files.json"; close_no
+  jq '.changedFiles = 3' "$RFX/pr.json" > "$RFX/p" && mv "$RFX/p" "$RFX/pr.json"; close_no
+  jq '.changedFiles = 1' "$RFX/pr.json" > "$RFX/p" && mv "$RFX/p" "$RFX/pr.json"
+  echo "[{\"filename\":\"$JOURNAL\",\"previous_filename\":\"dev/TODO/T20000101-000002-x.md\",\"status\":\"renamed\"}]" > "$RFX/files.json"; close_no
+  echo "[{\"filename\":\"$JOURNAL\",\"previous_filename\":\"dev/PARKING/$ID-thing.md\",\"status\":\"renamed\"}]" > "$RFX/files.json"; close_no
+  echo "[{\"filename\":\"$JOURNAL\",\"previous_filename\":\"$TASK\",\"status\":\"renamed\"}]" > "$RFX/files.json"; close_ok
+}
+
+@test "--close refuses a journal copy that is not Done or still carries a claim field" {
+  close_setup
+  close_edit 's/^status: Done$/status: In Progress/'; close_no
+  close_edit 's/^status: Done$/status: Review/'; close_no
+  close_edit "s/^claimed_by:\$/claimed_by: $(close_holder)/"; close_no
+  close_edit "s/^claimed_by:\$/claimed_by: $MINE/"; close_no
+  close_edit 's/^claimed_role:$/claimed_role: ccxp/'; close_no
+  close_edit 's/^status: Done$/status: Done\nclaimed_session: 1a2b3c4d/'; close_no
+  close_edit "s/^status: Done\$/status: Done\\nclaimed_takeover_from: $OLD/"; close_no
+  close_edit '/^claimed_by:$/d'; close_ok       # an absent claim field is a cleared one
+  close_head > "$RFX/contents/$SHA/$JOURNAL"; close_ok
+}
+
+@test "--close refuses while another open PR names the task, or the list cannot be read" {
+  close_setup
+  close_gone
+  close_ok
+  jq -n --arg now "$NOW" '[{number:9,updatedAt:$now,headRefName:"t20000101-000001-impl",title:"impl",body:""}]' > "$RFX/prs.json"; close_no
+  jq -n '[{number:9,updatedAt:"2000-01-01T00:00:00Z",headRefName:"x",title:"other",body:"see T20000101-000001"}]' > "$RFX/prs.json"; close_no
+  jq -n '[{number:9,updatedAt:"2000-01-01T00:00:00Z",headRefName:"x",title:"other",body:"unrelated"}]' > "$RFX/prs.json"; close_ok
+  echo 'garbage' > "$RFX/prs.json"; close_no
+  echo '[]' > "$RFX/prs.json"
+  RGH_FAIL='^pr list' check_close; [ "$status" -eq 1 ]
+}
+
+@test "--close refuses a task whose status is not In Progress or Review, even for a removed clone" {
+  close_setup
+  close_gone
+  close_ok
+  close_base | sed 's/^status: In Progress$/status: Design/' > "$RFX/contents/main/$TASK"; close_no
+}
+
+@test "--close: every failed read refuses" {
+  close_setup
+  close_gone
+  close_ok
+  local f
+  for f in '^repo view' '^api user' '^pr view' 'pulls/12/files' "contents/$TASK\\?ref=main" "contents/dev/JOURNAL/2026-12-17-$ID-thing.md\\?ref=$SHA" '/commits\?' '^pr list'; do
+    RGH_FAIL="$f" check_close
+    [ "$status" -eq 1 ] || { echo "a failing '$f' admitted the PR"; return 1; }
+  done
+}
