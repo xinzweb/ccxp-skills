@@ -96,6 +96,16 @@ running() {
   usage GREEN; running 3; run bash "$HOOK" <<<'{"tool_input":{"description":"#4 d"}}'; [ -z "$output" ]
 }
 
+@test "hook: only a numbered job dispatch is gated; a job's helper subagents and numberless calls pass; reserved rows and a bare --job" {
+  usage RED
+  running 1
+  run bash "$HOOK" <<<'{"tool_input":{"description":"[#1] helper of a job"}}'; [ -z "$output" ]
+  run bash "$HOOK" <<<'{"tool_input":{"description":"look something up"}}'; [ -z "$output" ]
+  printf '{"running":[{"job":1,"title":"(reserved)","flags":""}]}\n' >"$CCXP_LEDGER_FILE"
+  run bash "$GATE" check --job 2; [ "$status" -eq 0 ]       # an abandoned reservation is not a running job
+  run timeout 5 bash "$GATE" check --job; [ "$status" -eq 64 ]
+}
+
 @test "hooks.json wires the Agent matcher to dop-hook.sh" {
   run jq -r '.hooks.PreToolUse[] | select(.matcher == "Agent") | .hooks[0].command' "$REPO_ROOT/hooks/hooks.json"
   [[ "$output" == *"hooks/dop-hook.sh"* ]]

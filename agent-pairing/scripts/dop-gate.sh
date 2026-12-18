@@ -3,7 +3,8 @@
 #   dop-gate.sh check [--job N]   exit 0 = the launch may go ahead; exit 10 = refused, the message is on stdout
 #   dop-gate.sh limit             the limit of the current mode: unlimited | 2 | 1
 # Limits: GREEN none, AMBER 2 jobs at a time, RED 1. Running jobs = the running rows of this session's ledger (ledger.sh file), without the
-# autopilot-flagged ones (the autopilot has its own max_dop) and without row N (the job being launched has its row already: `job next`).
+# autopilot-flagged ones (the autopilot has its own max_dop), without `(reserved)` rows (a number taken by `job next` and not started, possibly abandoned)
+# and without row N (the job being launched has its row already: `job next`).
 # Fails OPEN (exit 0, silent): mode not computable, no ledger, no jq. Messages: "AMBER: 2 jobs at a time, queued", "RED: one job at a time, queued".
 set -euo pipefail
 
@@ -11,13 +12,13 @@ _DG_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 function dg-limit-of() { case "$1" in RED) echo 1 ;; AMBER) echo 2 ;; *) echo unlimited ;; esac; }
 
-function dg-mode() { bash "$_DG_DIR/usage-mode.sh" 2>/dev/null | head -1; }
+function dg-mode() { bash "$_DG_DIR/usage-mode.sh" --no-write 2>/dev/null | head -1; }
 
 function dg-running() {
   local skip="${1:-}" f
   f=$(bash "$_DG_DIR/../../hud/scripts/ledger.sh" file 2>/dev/null) || return 1
   [ -r "$f" ] || { echo 0; return 0; }
-  jq -r --arg skip "$skip" '[(.running // [])[] | select((.flags // "" | split(",") | index("autopilot")) == null) | select(($skip == "") or ((.job | tostring) != $skip))] | length' "$f" 2>/dev/null
+  jq -r --arg skip "$skip" '[(.running // [])[] | select((.flags // "" | split(",") | index("autopilot")) == null) | select((.title // "") != "(reserved)") | select(($skip == "") or ((.job | tostring) != $skip))] | length' "$f" 2>/dev/null
 }
 
 function dop-gate() {
@@ -25,7 +26,7 @@ function dop-gate() {
   [ $# -eq 0 ] || shift
   while [ $# -gt 0 ]; do
     case "$1" in
-      --job) job="${2:-}"; job="${job#[jr]}"; shift 2 || true ;;
+      --job) [ $# -ge 2 ] || { echo "usage: dop-gate.sh check [--job N] | limit" >&2; return 64; }; job="${2#[jr]}"; shift 2 ;;
       *) echo "usage: dop-gate.sh check [--job N] | limit" >&2; return 64 ;;
     esac
   done
