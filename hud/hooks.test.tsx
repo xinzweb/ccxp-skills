@@ -554,8 +554,8 @@ test('/hud details is a toggle: the first run expands the band to detail lines, 
   expect(await expanded()).toBe(true)
 })
 
-// The retro look (T20261216-906176): no background, bold phosphor text. /hud details: amber for the top and repo groups, green for
-// the session group; the one-row band: green, with warning and failing cells in amber. A failing cell is bold and underlined, never
+// The retro look (T20261216-906176): no background, bold phosphor text. /hud details: amber for the top and session (lower) groups, green for
+// the repo (middle) group; the one-row band: green, with warning and failing cells in amber. A failing cell is bold and underlined, never
 // red and never reverse video. NO_COLOR draws the same rows and text with the colours removed (bold and underline stay); a narrow or
 // unknown width draws the same look too. There are no dividers and no other fallback.
 const AMBER = '#c08030'
@@ -579,19 +579,19 @@ async function detailsBand($: any, on: any, opts: { cfg?: string; theme?: string
 const LABELS = { top: /^CI/, session: /^SESSION/, repo: /^CLONE/ } as const
 
 for (const theme of ['dark', 'light', 'auto']) {
-  test(`/hud details, ${theme} theme: top and repo rows are amber, session rows green, bold, no background, no divider, whatever the theme or an old fillColor`, async ($: any, on: any) => {
+  test(`/hud details, ${theme} theme: top and session (lower) rows are amber, repo (middle) rows green, bold, no background, no divider, whatever the theme or an old fillColor`, async ($: any, on: any) => {
     const { band, props, dividers } = await detailsBand($, on, { theme, cfg: '{"ci": {"workflow": "nightly.yml"}, "fillColor": "green"}' })
     expect(await dividers()).toEqual([undefined, undefined])
-    for (const [g, want] of [['top', AMBER], ['session', GREEN], ['repo', AMBER]] as const) {
+    for (const [g, want] of [['top', AMBER], ['repo', GREEN], ['session', AMBER]] as const) {
       const p = await props(LABELS[g])
       expect(p.color, g).toBe(want)
       expect(p.bold, g).toBe(true) // the phosphor glow
       expect(p.backgroundColor, g).toBeUndefined()
       expect(p.inverse, g).toBeUndefined()
     }
-    // the tones collapse into the group colour: a warning cell in the session group is green, not yellow
-    expect((await props(/context 64% left/)).color).toBe(GREEN)
-    expect((await props(/acme\/proj/)).color).toBe(AMBER)
+    // the tones collapse into the group colour: a warning cell in the session group is amber, not yellow
+    expect((await props(/context 64% left/)).color).toBe(AMBER)
+    expect((await props(/acme\/proj/)).color).toBe(GREEN)
     // no text anywhere has a background, a red colour or reverse video
     const all = (await band.findAll({ type: 'Text' })).filter((t: any) => t.text !== 'engine').map((t: any) => t.props)
     expect(all.some((x: any) => x.backgroundColor !== undefined || x.inverse === true)).toBe(false)
@@ -677,8 +677,8 @@ test('/hud details cut by maxRows: the "more rows hidden" line takes the group c
   await $.command.run({ command: 'hud', args: 'details' })
   const band = await $.ui.mount({ ...BAND(140), props: { ...BAND(140).props, maxRows: 3 } })
   const hidden = await band.find({ type: 'Text', text: /more rows hidden/ })
-  const session = await band.find({ type: 'Text', text: /^SESSION/ })
-  expect(hidden?.props.color).toBe(session?.props.color) // CI, SESSION, then the note: the group of SESSION
+  const repo = await band.find({ type: 'Text', text: /^CLONE/ })
+  expect(hidden?.props.color).toBe(repo?.props.color) // CI, CLONE, then the note: the group of CLONE
   expect(hidden?.props.color).toBe(GREEN)
   expect(hidden?.props.bold).toBe(false) // a dim cell stays normal weight
   await band.unmount()

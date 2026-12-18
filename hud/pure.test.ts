@@ -715,7 +715,7 @@ test('anchor chip: with two live sessions the anchor replaces the label in the c
 const DETAIL_NOW = NOW * 1000
 const detail = (s: object, cols = 140, cfg: typeof CI | typeof NOCI = NOCI) => detailRows(s as any, cfg, cols, DETAIL_NOW).map(r => r.map(x => x.text).join(''))
 /** The sections of a details render: label -> its lines (label column stripped, continuation lines included). */
-const DETAIL_LABELS = ['CI', 'SUPPORT', 'SESSION', 'WORK', 'RELEASE', 'LEDGER', 'CLONE', 'QUEUE', 'AUTOPILOT']
+const DETAIL_LABELS = ['CI', 'SUPPORT', 'CLONE', 'QUEUE', 'AUTOPILOT', 'SESSION', 'WORK', 'RELEASE', 'LEDGER']
 const sections = (lines: string[]): Record<string, string[]> => {
   const out: Record<string, string[]> = {}
   let cur = ''
@@ -762,17 +762,17 @@ test('AP ON (no duration): elapsed shows without a requested window; idle names 
   expect(paused).toContain('AP ⏸ paused 2h')
 })
 
-test('details: the session group then the repo group, no dividers, whatever the width (no queue data, no `ci`: no CI or QUEUE row, no first group)', async () => {
+test('details: the repo group then the session group, no dividers, whatever the width (no queue data, no `ci`: no CI or QUEUE row, no first group)', async () => {
   const lines = detail(fullSnap({ rateUsed: 42 }), 140)
-  expect(lines.map(l => l.slice(0, 9).trim())).toEqual(['SESSION', '', 'WORK', 'LEDGER', 'CLONE', 'AUTOPILOT'])
-  expect(lines[0]).toMatch(/^SESSION {3}context 64% left ▓▓▓▓▓▓░░░░ │ you \d\d:\d\d \(5m ago\)$/)
-  expect(lines[1]).toBe('          DAY  42% used')
-  expect(lines[2]).toBe('WORK      WORKING 🔨 2 🅿️ 2 | ✅ 8/24h ▲ AVG(28d) = 5.2/day')
-  expect(lines[4]).toBe('CLONE     acme/widgets @ t20261021-354035-decouple* │ T20261021-354035 Decouple the nightly orchestrator')
-  expect(lines[5]).toMatch(/^AUTOPILOT AP on 2\/6h 3 loops ✓2 merged$/)
+  expect(lines.map(l => l.slice(0, 9).trim())).toEqual(['CLONE', 'AUTOPILOT', 'SESSION', '', 'WORK', 'LEDGER'])
+  expect(lines[2]).toMatch(/^SESSION {3}context 64% left ▓▓▓▓▓▓░░░░ │ you \d\d:\d\d \(5m ago\)$/)
+  expect(lines[3]).toBe('          DAY  42% used')
+  expect(lines[4]).toBe('WORK      WORKING 🔨 2 🅿️ 2 | ✅ 8/24h ▲ AVG(28d) = 5.2/day')
+  expect(lines[0]).toBe('CLONE     acme/widgets @ t20261021-354035-decouple* │ T20261021-354035 Decouple the nightly orchestrator')
+  expect(lines[1]).toMatch(/^AUTOPILOT AP on 2\/6h 3 loops ✓2 merged$/)
 })
 
-test('details: the section order is CI, SUPPORT, then session (SESSION, WORK, RELEASE, LEDGER), then repo (CLONE, QUEUE, AUTOPILOT)', async () => {
+test('details: the section order is CI, SUPPORT, then repo (CLONE, QUEUE, AUTOPILOT), then session (SESSION, WORK, RELEASE, LEDGER)', async () => {
   const snap = fullSnap({ rateUsed: 42 }) as any
   snap.helper = { ...snap.helper, queue: { total: 44, ready: 30, blocked: 6, epic: 3, claimed: 0 }, nightly: { red: 14, green: 16, strip: '+-++.-+' }, issues: { open: 12, undelivered: 7 }, plugin: { installed: '5.2.0', latest: '5.2.0' } }
   const lines = detail(snap, 400, CI)
@@ -1756,7 +1756,7 @@ test('version: /hud details shows it in the RELEASE section (and `you` in SESSIO
   expect(sect(lines, 'RELEASE')).toContain('ccxp 5.0.0 (5.1.0 available)')
   expect(sect(lines, 'SESSION')).toContain('you ')
   expect(lines.findIndex(l => l.startsWith('RELEASE '))).toBeGreaterThan(lines.findIndex(l => l.startsWith('SESSION ')))
-  expect(lines.findIndex(l => l.startsWith('RELEASE '))).toBeLessThan(lines.findIndex(l => l.startsWith('CLONE ')))
+  expect(lines.findIndex(l => l.startsWith('RELEASE '))).toBeGreaterThan(lines.findIndex(l => l.startsWith('CLONE ')))
   const off = detailRows(verSnap(PLUGIN_NEW), { ...DEFAULTS, version: false }, 120).map(r => r.map(s => s.text).join(''))
   expect(off.join('\n')).not.toContain('ccxp')
 })
@@ -2093,10 +2093,10 @@ test('AP stats: the details WORK row keeps the 24h cell in full and, when narrow
 
 // --- CI top row: detail view, highlight, NO_COLOR ---
 
-test('details: CI first, then the session group, then the repo group with the queue on its own row', async () => {
+test('details: CI first, then the repo group with the queue on its own row, then the session group', async () => {
   const q = { total: 44, ready: 30, blocked: 6, epic: 3, claimed: 0 }
   const lines = detail(withHelper({ ...fullSnap().helper, queue: q }), 400, CI)
-  expect(lines.map(l => l.slice(0, 9).trim())).toEqual(['CI', 'SESSION', 'WORK', 'LEDGER', 'CLONE', 'QUEUE', 'AUTOPILOT'])
+  expect(lines.map(l => l.slice(0, 9).trim())).toEqual(['CI', 'CLONE', 'QUEUE', 'AUTOPILOT', 'SESSION', 'WORK', 'LEDGER'])
   expect(sect(lines, 'CI')).toBe('✓ passing (nightly, 2h ago)')
   expect(sect(lines, 'CLONE')).toContain('acme/widgets')
   expect(sect(lines, 'AUTOPILOT') + sect(lines, 'WORK')).not.toContain('📋')
@@ -3084,7 +3084,7 @@ test('details: the full order with every section', async () => {
   const s = fullSnap({ rateUsed: 42 }) as any
   s.helper = { ...s.helper, rca: { total: 5, done: 3, unhandled: 1, items }, issues: { open: 12, undelivered: 7 }, hub: { hub: 'acme-hub', open: 12, pins: 3, top: null }, queue: AP_Q, plugin: PLUGIN_NEW }
   const labels = detailRows(s, CI, 400, DETAIL_NOW).map(r => r.map(x => x.text).join('')).map(l => l.slice(0, 9).trim()).filter(l => l !== '')
-  expect(labels).toEqual(['CI', 'RCA', 'SUPPORT', 'SESSION', 'WORK', 'RELEASE', 'LEDGER', 'CLONE', 'HUB', 'QUEUE', 'AUTOPILOT'])
+  expect(labels).toEqual(['CI', 'RCA', 'SUPPORT', 'CLONE', 'HUB', 'QUEUE', 'AUTOPILOT', 'SESSION', 'WORK', 'RELEASE', 'LEDGER'])
 })
 
 test('details: the CI row names the repository it reports, then state, workflow and age; a red one is highlighted whole with its address', async () => {
@@ -3403,28 +3403,28 @@ test('details groups: every row is tagged with its group, the label column is no
   const items = [{ ts: '1731500000.123456', run: '123456', workflow: 'build.yml', state: 'reported', age: 45 }]
   const s = fullSnap({ rateUsed: 42 }) as any
   s.helper = { ...s.helper, rca: { total: 5, done: 3, unhandled: 1, items }, issues: { open: 12, undelivered: 7 }, hub: { hub: 'acme-hub', open: 12, pins: 3, top: null }, queue: AP_Q, plugin: PLUGIN_NEW, ci: { state: 'passing', at: Math.floor(DETAIL_NOW / 1000) - 7200 } }
-  const GROUP: Record<string, string> = { CI: 'top', RCA: 'top', SUPPORT: 'top', SESSION: 'session', WORK: 'session', RELEASE: 'session', LEDGER: 'session', CLONE: 'repo', HUB: 'repo', QUEUE: 'repo', AUTOPILOT: 'repo' }
+  const GROUP: Record<string, string> = { CI: 'top', RCA: 'top', SUPPORT: 'top', CLONE: 'repo', HUB: 'repo', QUEUE: 'repo', AUTOPILOT: 'repo', SESSION: 'session', WORK: 'session', RELEASE: 'session', LEDGER: 'session' }
   const blocks = detailBlocksAt(s, CI, 400, DETAIL_NOW)
   expect(blocks.some(b => b.group === undefined)).toBe(false) // every row has a group
   expect(text(blocks.map(b => b.row))).not.toMatch(/─ (session|repo) ─/)
   const labelled = blocks.filter(b => GROUP[b.row[0]!.text.trimEnd()])
   expect(labelled.map(b => b.row[0]!.text.trimEnd())).toEqual(Object.keys(GROUP))
   for (const b of labelled) expect(b.group, b.row[0]!.text).toBe(GROUP[b.row[0]!.text.trimEnd()])
-  // a continuation row (blank label) belongs to the group of the row above it; groups come in order top, session, repo
+  // a continuation row (blank label) belongs to the group of the row above it; groups come in order top, repo, session
   let g = 'top'
   for (const b of blocks) {
     const label = GROUP[b.row[0]!.text.trimEnd()]
     if (label) g = label
     expect(b.group, text([b.row])).toBe(g)
   }
-  expect(blocks.map(b => b.group).filter((x, i, a) => a.indexOf(x) === i)).toEqual(['top', 'session', 'repo'])
+  expect(blocks.map(b => b.group).filter((x, i, a) => a.indexOf(x) === i)).toEqual(['top', 'repo', 'session'])
   // the label column is the plain look: bold on the first line, dim blank on a continuation, never a colour
   for (const b of blocks) expect(b.row[0]!.color, b.row[0]!.text).toBeUndefined()
 })
 
-test('retro look: amber for the top and repo groups, green for the session group; the band is green with amber warnings and failures', async () => {
+test('retro look: amber for the top and session (lower) groups, green for the repo (middle) group; the band is green with amber warnings and failures', async () => {
   expect(RETRO).toEqual({ amber: '#c08030', green: '#33ff33' })
-  expect(DETAIL_COLOR).toEqual({ top: '#c08030', session: '#33ff33', repo: '#c08030' })
+  expect(DETAIL_COLOR).toEqual({ top: '#c08030', repo: '#33ff33', session: '#c08030' })
   expect(bandTextColor('warning')).toBe(RETRO.amber)
   expect(bandTextColor('error')).toBe(RETRO.amber)
   for (const c of ['success', 'cyan', 'inactive', 'suggestion', undefined]) expect(bandTextColor(c)).toBe(RETRO.green)

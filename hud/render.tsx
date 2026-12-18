@@ -29,9 +29,9 @@ export function userMessageTree(
 
 /**
  * The status band, or null when there is nothing to draw. `expanded` (`/hud details`) draws the labeled sections
- * (CI, SUPPORT, then the session and repo groups, one row each, wrapped rows included) instead of the compact band, capped at `maxRows` (a cut says so); with no detail data it falls back
+ * (CI, SUPPORT, then the repo and session groups, one row each, wrapped rows included) instead of the compact band, capped at `maxRows` (a cut says so); with no detail data it falls back
  * to the compact band. Every row is drawn in the retro look (T20261216-906176): no background, bold phosphor text. In `/hud details`
- * the top and repo groups are amber and the session group green (`DETAIL_COLOR`); in the one-row band the text is green and a warning or
+ * the top and session groups are amber and the repo group green (`DETAIL_COLOR`); in the one-row band the text is green and a warning or
  * failing cell is amber. A failing cell is bold and underlined (with its `✗`), never red and never reverse video, and the tones
  * collapse into the colour, so meaning rests on the marks. With `noColor` (NO_COLOR) it is the same rows and text without any colour
  * (bold and underline stay); a narrow terminal (under 40 columns) or an unknown width is the same look too, an unknown width is laid out as
