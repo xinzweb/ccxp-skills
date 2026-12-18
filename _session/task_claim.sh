@@ -1534,7 +1534,7 @@ _tc_pr_parked_docs() {
   # `main` (the task dir is searched first, so a same id there refuses), no claim there or on the head,
   # a complete changed-file list, and every changed path a doc (_tc_is_doc_path) that is not another file of
   # the parking dir. Any doubt reads "no".
-  local pr="$1" id loc repo own_repo path claimed_by head changed st p ok=1 tmp
+  local pr="$1" id loc repo own_repo path claimed_by head changed st p ok=1 tmp=""
   id="$(session_pr_task_id "$pr")"
   [ -n "$id" ] || { printf 'no\n'; return 0; }
   if _tc_pr_has_cross_repo_task_link "$pr"; then printf 'no\n'; return 0; fi
@@ -1562,8 +1562,8 @@ _tc_pr_parked_docs() {
           claimed_by="$(_tc_fm_get "$tmp" claimed_by)"
           { [ -z "$claimed_by" ] || [ "$claimed_by" = none ]; } || ok=0
         else ok=0; fi
-        rm -f "$tmp"
       fi
+      [ -z "$tmp" ] || rm -f "$tmp"
     fi
   done <<<"$changed"
   if [ "$ok" = 1 ]; then printf 'parked-docs\n'; else printf 'no\n'; fi
