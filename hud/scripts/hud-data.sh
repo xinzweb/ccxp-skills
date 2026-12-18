@@ -234,8 +234,9 @@ hud-data() {
 
   # The throttling mode and the per-window runout marker: the one implementation, agent-pairing/scripts/usage-mode.sh (T20261217-416803).
   local usage_mode
-  usage_mode=$(bash "$_HD_DIR/../../agent-pairing/scripts/usage-mode.sh" --json 2>/dev/null) || usage_mode="null"
-  [ -n "$usage_mode" ] || usage_mode="null"
+  usage_mode=$(bash "$_HD_DIR/../../agent-pairing/scripts/usage-mode.sh" --json --no-write 2>/dev/null) || usage_mode="null"
+  # a bare GREEN (its fail-open output) or anything else that is not a JSON object is no data
+  jq -e 'type == "object"' <<<"${usage_mode:-null}" >/dev/null 2>&1 || usage_mode="null"
 
   local last_input_at
   last_input_at=$(sl-last-input-epoch "$LAST_INPUT_STATE_DIR" "$session_id")

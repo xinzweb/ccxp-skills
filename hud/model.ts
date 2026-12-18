@@ -569,7 +569,7 @@ export function formatResetShort(resetsAt: number, nowMs: number, tz?: string, w
  * its log samples and `prev` the window before it (the "last round"). `rolled`: the window expired and the new one is not known
  * yet (0% used, no reset time, only the last round to draw).
  */
-export type RateWindow = { label: string; used: number; resetsAt: number | null; sec: number; rolled?: true; samples?: ReadonlyArray<RateSample>; prev?: RateRound; mode?: UsageModeWindow }
+export type RateWindow = { label: string; used: number; resetsAt: number | null; sec: number; rolled?: true; samples?: ReadonlyArray<RateSample>; prev?: RateRound; mode?: UsageModeWindow; modeData?: true }
 
 /**
  * The windows worth showing, 5-hour first. A live reading of the engine wins. Without one (the window expired, or the engine does
@@ -596,7 +596,10 @@ export function rateWindows(snap: Pick<Snapshot, 'rateUsed' | 'rateResetsAt' | '
   add('5h', snap.rateUsed, snap.rateResetsAt, RATE_WINDOW_SEC, snap.rateHistory, snap.helper?.rate_rounds?.five_hour ?? [])
   add('7d', snap.rate7Used, snap.rate7ResetsAt, RATE_WINDOW_7D_SEC, snap.rate7History, snap.helper?.rate_rounds?.seven_day ?? [])
   // the runout marker and colour of a window come from usage-mode.sh (one formula); a rolled window has none: GREEN, marker on cell 10
-  for (const w of out) w.mode = w.rolled ? undefined : modeOf(w.label === '5h' ? 'DAY' : 'WEEK')
+  for (const w of out) {
+    w.mode = w.rolled ? undefined : modeOf(w.label === '5h' ? 'DAY' : 'WEEK')
+    if (snap.helper?.usage_mode) w.modeData = true // the helper answered: a window it does not list is GREEN, not a case for the old rule
+  }
   return out
 }
 
@@ -724,7 +727,7 @@ const markerOf = (w: RateWindow): number => w.mode?.p ?? 10
 
 const MODE_TONE: Record<UsageColour, Tone> = { GREEN: 'success', AMBER: 'warning', RED: 'error' }
 /** A window's tone: the colour usage-mode.sh gives it (GREEN, AMBER, RED); without that data the older projection rule. */
-const toneOf = (w: RateWindow, nowMs: number): Tone => (w.mode ? MODE_TONE[w.mode.colour] : w.rolled ? 'success' : usageTone(w.used, w.resetsAt, nowMs, w.sec))
+const toneOf = (w: RateWindow, nowMs: number): Tone => (w.mode ? MODE_TONE[w.mode.colour] : w.rolled || w.modeData ? 'success' : usageTone(w.used, w.resetsAt, nowMs, w.sec))
 
 const SEP_BOX: Seg = { text: ' │ ', dim: true }
 

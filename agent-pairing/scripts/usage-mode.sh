@@ -76,7 +76,7 @@ function um-compute() {
              elif $f >= $p - 1.0 - $ha then "AMBER"
              else "GREEN" end) as $colour
           | {label, known: true, used: .used, rate_pct_h: (($rate * 3600 * 100) * 10 | round / 10),
-             runout_h: (if $rate <= 1e-12 and $u < 1 then null else (($T - $e) / 3600 * 10 | round / 10) end),
+             runout_h: (if ($rate <= 1e-12 and $u < 1) or ($u < 1 and $T >= .W) then null else (($T - $e) / 3600 * 10 | round / 10) end),
              p: ($p * 100 | round / 100), cell: ([1, ($p | round)] | max), fill: ($f * 100 | round / 100),
              colour: $colour, resets: .resets}
         end;
@@ -123,7 +123,7 @@ function usage-mode() {
   case "$fmt" in
     json) printf '%s\n' "$out" ;;
     explain)
-      jq -r '.mode, "DOP \(if .mode == "RED" then "1" elif .mode == "AMBER" then "2" else "unlimited" end)", (.windows[] | if .known then "\(.label): used \(.used)% rate \(.rate_pct_h)%/h runs out in \(.runout_h // "never")h marker cell \(.cell) (p \(.p)) fill \(.fill) \(.colour)" else "\(.label): no live window, GREEN" end)' <<<"$out" ;;
+      jq -r '.mode, "DOP \(if .mode == "RED" then "1" elif .mode == "AMBER" then "2" else "unlimited" end)", (.windows[] | if .known then "\(.label): used \(.used)% rate \(.rate_pct_h)%/h \(if .runout_h == null then "no runout before the reset" else "runs out in \(.runout_h)h" end) marker cell \(.cell) (p \(.p)) fill \(.fill) \(.colour)" else "\(.label): no live window, GREEN" end)' <<<"$out" ;;
     *) jq -r '.mode' <<<"$out" ;;
   esac
   return 0
