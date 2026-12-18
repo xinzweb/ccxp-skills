@@ -269,8 +269,8 @@ STUB
   touch "$WORK/.github/workflows/ci.yml"
   run env GH_SH="$GH_STUB" bash "$MODE_SH" team --repo test-org/test-repo < /dev/null
   [ "$status" -eq 0 ]
-  ! grep -q "PUT" "$CALLS"
-  ! grep -qi "no ci" "$WORK/dev/guidelines.md"
+  if grep -q "PUT" "$CALLS"; then false; fi
+  if grep -qi "no ci" "$WORK/dev/guidelines.md"; then false; fi
   [[ "$output" == *"ruleset already requires pull requests"* ]]
 }
 
@@ -399,7 +399,7 @@ STUB
   run env GH_SH="$GH_STUB" bash "$MODE_SH" team --repo test-org/test-repo < /dev/null
   [ "$status" -ne 0 ]
   # only the read-only ruleset GET may have happened; no mutation
-  ! grep -qE "PUT|DELETE|POST" "$CALLS" 2>/dev/null
+  if grep -qE "PUT|DELETE|POST" "$CALLS" 2>/dev/null; then false; fi
   grep -qi "no ci" "$WORK/dev/guidelines.md"
 }
 
