@@ -143,9 +143,17 @@ function decisions() { # decisions '<json array body>' (entries listed oldest fi
   run bash "$PICK" autopilot --estimation 1; [ "$output" = opus ]   # an owner-set pin is an explicit choice
 }
 
-@test "model-picking.md is linked from the agent-pairing skill and states the opus authorization" {
+@test "model-picking.md is linked from the agent-pairing skill and is the throttling spec: DOP only, no model switch, no fable, worked examples" {
   grep -q 'model-picking.md' "$REPO_ROOT/agent-pairing/SKILL.md"
-  grep -qi 'written instruction' "$REPO_ROOT/agent-pairing/model-picking.md"
+  doc="$REPO_ROOT/agent-pairing/model-picking.md"
+  grep -qi 'written instruction' "$doc"
+  grep -q 'AMBER: 2 jobs at a time' "$doc"
+  grep -q 'RED: 1 job at a time' "$doc"
+  grep -q 'There is no model switching' "$doc"
+  grep -q 'fable. is refused' "$doc"
+  grep -q 'steady 40%/h' "$doc"
+  grep -q 'USAGE_MODE_SPAN' "$doc"
+  ! grep -q '/model sonnet' "$doc"
 }
 
 @test "a failing ledger.sh falls through to config, then the table" {
