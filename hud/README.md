@@ -354,7 +354,7 @@ DAY ▂▅▆▇▇ $░░░░░░░░░ 0% ↻--:-- || WEEK ▁▂▃�
 
 The retro amber and green look (owner's pick, T20261216-906176; it replaced the 8.2.0 label tints and two interim drafts). One fixed look, no config key: the terminal's own background shows through, the text is bold "phosphor", and the two colours are fixed in `hud/fill.ts` (`RETRO`).
 
-- **`/hud details`**: the top group (CI, RCA, SUPPORT) and the repo group (CLONE, HUB, QUEUE, AUTOPILOT) are amber (brown, `#c08030`), the session group (SESSION, WORK, RELEASE, LEDGER) is green (`#33ff33`) (`DETAIL_COLOR`). The label column is not tinted separately; there are no dividers.
+- **`/hud details`**: the top group (CI, RCA, SUPPORT) and the lower session group (SESSION, WORK, RELEASE, LEDGER) are amber (brown, `#c08030`), the middle repo group (CLONE, HUB, QUEUE, AUTOPILOT) is green (`#33ff33`) (`DETAIL_COLOR`; the order is top, repo, session and the colours go by position). The label column is not tinted separately; there are no dividers.
 - **One-row band**: green text; a warning or failing cell is amber (`bandTextColor`). There is no fill bar and no background.
 - **Text weight**: bold is the glow; a dim cell (`│`, `|`, ages) stays normal weight. A cell with no colour of its own takes the row's colour.
 - **Failure**: a failing CI (or any alert cell) is bold and underlined, with its `✗`, in the row's own colour: amber in the band and in the top group. No red and no reverse video anywhere in this look; the retired solid red reverse-video bar is gone.

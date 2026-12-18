@@ -101,8 +101,8 @@ export function fitSegs(segs: Seg[], max: number): Seg[] {
 }
 
 /**
- * The retro look (owner's pick, T20261216-906176): no background, phosphor text. Amber (brown) for the top and repo groups of
- * `/hud details`, green for the session group; in the one-row band green, with warning and failure cells in amber. The terminal's
+ * The retro look (owner's pick, T20261216-906176): no background, phosphor text. Amber (brown) for the top and lower (session) groups of
+ * `/hud details`, green for the middle (repo) group; in the one-row band green, with warning and failure cells in amber. The terminal's
  * own background shows through. NO_COLOR, a narrow terminal and an unknown width draw the same look (NO_COLOR without the colours). The tones are not colours any more: meaning rests on the marks (✓ ✗ ▲ ▼) and on the underline.
  */
 export const RETRO = { amber: '#c08030', green: '#33ff33' } as const
@@ -111,7 +111,7 @@ export const RETRO = { amber: '#c08030', green: '#33ff33' } as const
 export const LAST_ROUND_GRAY = '#767676'
 
 /** The phosphor colour of each details group. */
-export const DETAIL_COLOR: Readonly<Record<DetailGroup, string>> = { top: RETRO.amber, session: RETRO.green, repo: RETRO.amber }
+export const DETAIL_COLOR: Readonly<Record<DetailGroup, string>> = { top: RETRO.amber, repo: RETRO.green, session: RETRO.amber }
 
 /** The band's text colour for a segment's colour token: amber for a warning or a failure, green for everything else. */
 export function bandTextColor(color: string | undefined): string {

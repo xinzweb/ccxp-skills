@@ -1991,6 +1991,17 @@ export function detailBlocks(snap: Snapshot, cfg: HudConfig, columns: number, no
   const urlItem = verItem && h?.plugin ? one('url', [{ text: h.plugin.url ?? PLUGIN_URL_DEFAULT, dim: true }]) : null
   const unreleasedItem = urlItem && h?.plugin?.unreleased ? one('unreleased', ...unreleasedVariants(h.plugin.unreleased)) : null
 
+  group('repo', () => {
+    // CLONE: where you are
+    section('CLONE', [pick('repo'), pick('task'), h?.chain ? chainCell(h.chain) : null, snap.stale ? one('stale', [{ text: 'stale', dim: true }]) : null])
+    // HUB: the hub overview in full (name, open tasks across the members, pins, the top pin with its title)
+    section('HUB', [h?.hub ? full(one('hub', ...hubVariants(h.hub, true))) : null])
+    // QUEUE: the breakdown (labels in full)
+    rows.push(...sectionRows('QUEUE', [h?.queue ? full(one('queue', ...queueVariants(h.queue, true))) : null, trend('queue')], width, WORK_SEP))
+    const statusRows = sectionRows('AUTOPILOT', statusCells.map(c => (c ? full(c) : null)), width)
+    const progressRows = sectionRows(statusRows.length > 0 ? '' : 'AUTOPILOT', progressCells, width, WORK_SEP)
+    rows.push(...statusRows, ...progressRows)
+  })
   group('session', () => {
     // SESSION: context is what is LEFT (the band's ctx); the usage lines follow on rows of their own (the share USED of each
     // subscription window, its reset time, and `runs out in` when red). The API-equivalent cost cell was retired (d166, d167).
@@ -2019,17 +2030,6 @@ export function detailBlocks(snap: Snapshot, cfg: HudConfig, columns: number, no
     section('RELEASE', [urlItem, verItem, unreleasedItem])
     // LEDGER: this session's ledger.md as a bare absolute path (no `~`, so the terminal makes it clickable); there can be several ledgers per profile.
     section('LEDGER', [led?.md ? [{ text: led.md, dim: true }] : null])
-  })
-  group('repo', () => {
-    // CLONE: where you are
-    section('CLONE', [pick('repo'), pick('task'), h?.chain ? chainCell(h.chain) : null, snap.stale ? one('stale', [{ text: 'stale', dim: true }]) : null])
-    // HUB: the hub overview in full (name, open tasks across the members, pins, the top pin with its title)
-    section('HUB', [h?.hub ? full(one('hub', ...hubVariants(h.hub, true))) : null])
-    // QUEUE: the breakdown (labels in full)
-    rows.push(...sectionRows('QUEUE', [h?.queue ? full(one('queue', ...queueVariants(h.queue, true))) : null, trend('queue')], width, WORK_SEP))
-    const statusRows = sectionRows('AUTOPILOT', statusCells.map(c => (c ? full(c) : null)), width)
-    const progressRows = sectionRows(statusRows.length > 0 ? '' : 'AUTOPILOT', progressCells, width, WORK_SEP)
-    rows.push(...statusRows, ...progressRows)
   })
   return rows.map((row, i): DetailBlock => {
     const sp = spans.find(x => i >= x.from && i < x.to)

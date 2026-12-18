@@ -1,6 +1,6 @@
 ## overview
 
-The band above the prompt is a row of cells, separated by `│`. Each cell answers one question; a cell with nothing to say is left out, so a short band is a quiet band. The look is retro, like an old phosphor monitor: no background, bold green text, and amber for the things that need a look; `/hud details` uses amber for the top and repo groups and green for the session group. There is no red. The loudest signal is a bold, underlined `✗` cell: something failed and nobody has taken it on. Where the cell texts below say green, yellow or red they name the tone (fine, needs a look, broken): in colour it is the marks (`✓ ✗ ▲ ▼`) and the underline that carry it, amber where a cell is a warning or a failure. With `NO_COLOR` set the screen is the same rows and text with the colours removed (bold and underline stay), so the marks carry everything.
+The band above the prompt is a row of cells, separated by `│`. Each cell answers one question; a cell with nothing to say is left out, so a short band is a quiet band. The look is retro, like an old phosphor monitor: no background, bold green text, and amber for the things that need a look; `/hud details` uses amber for the top group and the lower (session) group and green for the middle (repo) group. There is no red. The loudest signal is a bold, underlined `✗` cell: something failed and nobody has taken it on. Where the cell texts below say green, yellow or red they name the tone (fine, needs a look, broken): in colour it is the marks (`✓ ✗ ▲ ▼`) and the underline that carry it, amber where a cell is a warning or a failure. With `NO_COLOR` set the screen is the same rows and text with the colours removed (bold and underline stay), so the marks carry everything.
 
 Try `/hud help <topic>` for one cell, `/hud help legend` for what every glyph and emoji means, `/hud config` for what is switched on and where each setting comes from, `/hud details` to expand the band into labeled sections (run it again to collapse).
 
@@ -145,7 +145,7 @@ DAY ▂▅▆▇▇ ░░░░░░░░░$ 0% ↻--:-- || WEEK ▁▂▃�
 ## colors | colours, markers
 
 - The HUD has two colours, like an old phosphor monitor: green (`#33ff33`) and amber/brown (`#c08030`). The text is bold ("glow"); quiet background cells such as the separators are normal weight. No red, no yellow, no reverse video, no background, anywhere.
-- One-row band: everything is green; a cell that needs a look (a warning, a failure) is amber. `/hud details`: the CI, RCA, SUPPORT group and the CLONE, HUB, QUEUE, AUTOPILOT group are amber, the SESSION, WORK, RELEASE, LEDGER group is green, and cells inside a group take the group colour.
+- One-row band: everything is green; a cell that needs a look (a warning, a failure) is amber. `/hud details`: the CI, RCA, SUPPORT group (top) and the SESSION, WORK, RELEASE, LEDGER group (lower) are amber, the CLONE, HUB, QUEUE, AUTOPILOT group (middle) is green; the colour belongs to the position, and cells inside a group take the group colour.
 - A failing CI (`ci`) is a bold, underlined cell with its `✗`, in the row's colour (amber): the one thing meant to catch your eye. It is never red and never blinks (the HUD cannot blink).
 - Marks carry the meaning: `✓` ok, `✗` failed, `▲` above / `▼` below your own average, `~` before a number = an estimate, `*` after a branch = uncommitted changes, `⏸` = paused, `⚠N` = N stuck loops, `!` = a value that misses its target.
 - Where a cell text below says "green", "yellow" or "red" it names the tone (fine, needs a look, broken), not a colour you will see.
@@ -166,19 +166,19 @@ Three groups, told apart by the colour of their text (see `colors`). There are n
 - `CI` the repository it reports, the state (red when failing), the workflow and age, then the nightly; one `RCA` row per failure alert below
 - `SUPPORT` customer issues (when configured), then their weekly trend
 
-The session group (green):
-
-- `SESSION` context left, the bus (name, sent and received counts, unread), your last prompt time, then the subscription limits (the `DAY` and `WEEK` lines)
-- `WORK` everything the autopilot does not run: READY / WORKING counts only jobs without the `autopilot` flag, then `🅿️ N` parked jobs, `threads 🙋 📂 🅿️` thread counts (waiting on you, open, parked; hidden without threads) and the finished cell `✅ n/24h AVG(28d) = m/day` (tasks finished in the last 24 hours, with the 28-day average per day, from the journal), groups joined by `|`. The one-row band's READY / WORKING still counts every running job
-- `RELEASE` the plugin's GitHub address, the version, and the count of unreleased commits
-- `LEDGER` this session's ledger.md as a full absolute path (clickable); each session has its own, so replies no longer end with a `Ledger:` line
-
-The repo group (amber):
+The middle group (repo, green):
 
 - `CLONE` the clone you work in: repo, branch, claimed task
 - `HUB` the hub overview (when configured)
 - `QUEUE` the task queue breakdown (`📋 44 @main = 🟢30 🔗6 📚3`), then its weekly trend
 - `AUTOPILOT` two lines: status (on / paused / off, `max_dop` use with running cycles, red `stalled 2d` when the loop is overdue), then progress on one row (`✅ 8/24h ▲ 🔁26 AVG = 5.2/day`, then `working N, claimed M` = the autopilot's running cycles and the tasks its clones have claimed, shown while something is claimed, as a warning (amber in the band, the group colour in details) when more are claimed than worked on, then `AP 32 ▂▃▅▆▇▅* /wk` = merges per week; without the `working N, claimed M` cell the row is 49 columns, so the trend stays on it from 61 terminal columns up, and with it (when shown) from 84)
+
+The lower group (session, amber), last:
+
+- `SESSION` context left, the bus (name, sent and received counts, unread), your last prompt time, then the subscription limits (the `DAY` and `WEEK` lines)
+- `WORK` everything the autopilot does not run: READY / WORKING counts only jobs without the `autopilot` flag, then `🅿️ N` parked jobs, `threads 🙋 📂 🅿️` thread counts (waiting on you, open, parked; hidden without threads) and the finished cell `✅ n/24h AVG(28d) = m/day` (tasks finished in the last 24 hours, with the 28-day average per day, from the journal), groups joined by `|`. The one-row band's READY / WORKING still counts every running job
+- `RELEASE` the plugin's GitHub address, the version, and the count of unreleased commits
+- `LEDGER` this session's ledger.md as a full absolute path (clickable); each session has its own, so replies no longer end with a `Ledger:` line
 
 There is no separate trend section: each weekly sparkline with its change ends its section's line, and a section with only a trend shows just that.
 

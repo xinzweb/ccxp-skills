@@ -1,5 +1,5 @@
 ---
-status: Open
+status: Done
 estimation: 2
 type: feature
 source: owner chat 2026-12-17 (swap the middle and lower sections, colours stay by position)
@@ -23,3 +23,8 @@ related: T20261217-416803
 ## Done criteria
 
 - `claude plugin test .` and `bats tests/hud_*.bats` pass.
+
+## Closed (2026-12-17)
+
+- Shipped: order top, repo (CLONE, HUB, QUEUE, AUTOPILOT), session (SESSION, WORK, RELEASE, LEDGER); `DETAIL_COLOR` = top amber, repo green, session amber (colour by position). HELP, README, `hud/render.tsx` comment and the HUD tests follow; NO_COLOR unchanged. `claude plugin test .` 378 pass.
+- Reading used: the order is swapped (repo group now in the middle) and the colours stay by position (middle green, lower amber). Before this change the order was already top, session (green), repo (amber), so the alternative reading (each group keeping its own colour) would have changed nothing.
