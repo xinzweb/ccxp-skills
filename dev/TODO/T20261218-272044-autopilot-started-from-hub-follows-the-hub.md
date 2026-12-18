@@ -1,9 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: owner conversation, 2026-12-18 ("how to let the autopilot be able to follow the HUB when we start the autopilot from the hub repo")
 description: Design how an autopilot started from the hub repo itself follows dev/HUB.md (member repos' pinned tasks), not only a member repo's autopilot
 type: research
+claimed_by: cc1-50ac6891:383f27c4f3acbd36
+claimed_role: interactive
+claimed_session: 2bcc17df
+scheduled: 2026-12-14
 ---
 
 # T20261218-272044: Design how autopilot started from the hub repo follows the HUB
