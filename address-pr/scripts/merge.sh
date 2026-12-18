@@ -18,7 +18,8 @@
 #
 # The admits that depend on the diff (admitted claim-takeover | claim-only | claim-in-pr | parked-docs-only |
 # close-dead-clone, T20261217-307599) are merged only with --match-head, so a push after the gate
-# cannot slip in: without it the entry gate is run here, and one of these values stops the merge.
+# cannot slip in: without it the entry gate is run here, and one of these values stops the merge (so does
+# a gate that cannot answer, exit 20 or 22). Never with --auto either: an armed auto-merge does not re-pin.
 #
 # A PR whose author is not the gh user (a trusted author) also needs: --match-head,
 # no --auto (auto-merge does not re-pin later pushes), an entry gate that says
@@ -95,7 +96,9 @@ fi
 
 # An admit that depends on the diff is never merged unpinned.
 if [ -z "$match" ] && [ "$own" = 1 ]; then
-  gate="$(bash "$ENTRY_GATE_SH" "$pr" 2>/dev/null)" || true
+  gate="$(bash "$ENTRY_GATE_SH" "$pr" 2>/dev/null)"; rc=$?
+  # 20 and 22 for our own PR are an unreadable gate (a blip must not read as "no admit")
+  [ "$rc" -ne 20 ] && [ "$rc" -ne 22 ] || refuse "entry-gate.sh could not tell what admits PR #$pr (exit $rc): retry"
   case "$(printf '%s' "$gate" | jq -r '.admitted // empty' 2>/dev/null)" in
     claim-takeover*|claim-only|claim-in-pr|parked-docs-only|close-dead-clone)
       refuse "PR #$pr is admitted by a rule that depends on its diff: --match-head <reviewed sha> is required" ;;
@@ -108,6 +111,13 @@ if [ -n "$match" ]; then
   [ "$rc" -eq 0 ] || [ "$rc" -eq 12 ] || refuse "entry-gate.sh no longer proceeds for PR #$pr (exit $rc)"
   [ "$(printf '%s' "$gate" | jq -r '.head_sha // empty' 2>/dev/null)" = "$match" ] \
     || refuse "the head of PR #$pr is not the reviewed $match (review the new head)"
+  # an armed auto-merge does not re-pin later pushes: not for an admit that depends on the diff
+  if [ "$auto" = 1 ]; then
+    case "$(printf '%s' "$gate" | jq -r '.admitted // empty' 2>/dev/null)" in
+      claim-takeover*|claim-only|claim-in-pr|parked-docs-only|close-dead-clone)
+        refuse "PR #$pr is admitted by a rule that depends on its diff: --auto is not allowed (merge now, pinned)" ;;
+    esac
+  fi
   if [ "$own" = 0 ]; then
     [[ "$(printf '%s' "$gate" | jq -r '.admitted // empty' 2>/dev/null)" == trusted-author:* ]] \
       || refuse "PR #$pr is not admitted as a trusted author"

@@ -2200,7 +2200,6 @@ pd_stubs() {
   PD_ID=T20260622-404636; PD_PATH="dev/PARKING/$PD_ID-x.md"
   PD_CLAIM=""; PD_HEAD_CLAIM=""
   PD_CHANGED="modified	$PD_PATH
-added	dev/PARKING/note.md
 modified	docs/guide.md"
   PD_HEAD="$BATS_TEST_TMPDIR/pd-head.md"
   session_pr_task_id()              { printf '%s' "$PD_ID"; }
@@ -2227,7 +2226,7 @@ modified	docs/guide.md"
   pd_stubs
   local bad
   for bad in a.sh dev/x.yml dev/address-pr-trusted-authors.txt address-pr/SKILL.md dev/PARKING/SKILL.md dev/TODO/queue.md \
-             dev/TODO/T20260101-000002-x.md README.md dev/PARKING/../../x.md docs/run.sh dev/PARKING/x.md.sh .github/workflows/x.md; do
+             dev/TODO/T20260101-000002-x.md dev/PARKING/T20260101-000002-other.md dev/PARKING/note.md docs/CLAUDE.md dev/docs/AGENTS.md README.md dev/PARKING/../../x.md docs/run.sh dev/PARKING/x.md.sh .github/workflows/x.md; do
     PD_CHANGED="modified	$PD_PATH
 modified	$bad"
     [ "$(_tc_pr_parked_docs 5)" = no ] || { echo "admitted with $bad"; return 1; }
@@ -2242,11 +2241,21 @@ removed	$PD_PATH"
 @test "pr-parked-docs: the allowlist covers the records of dev/ and docs/ and nothing else" {
   pd_stubs
   local ok
-  for ok in dev/PARKING/a.md dev/JOURNAL/2026-12-17-T1-x.md dev/EPICS/E1.md dev/docs/x.md docs/a/b.md; do
+  for ok in dev/JOURNAL/2026-12-17-T1-x.md dev/EPICS/E1.md dev/docs/x.md docs/a/b.md; do
     PD_CHANGED="modified	$PD_PATH
 modified	$ok"
     [ "$(_tc_pr_parked_docs 5)" = parked-docs ] || { echo "refused $ok"; return 1; }
   done
+}
+
+@test "pr-parked-docs: an empty head sha, a newline in a path or a tab in a name never admits" {
+  pd_stubs
+  _session_gh() { case "$*" in "repo view"*) printf 'O/R' ;; "pr view"*headRefOid*) printf '' ;; *) return 1 ;; esac; }
+  [ "$(_tc_pr_parked_docs 5)" = no ]
+  pd_stubs
+  PD_CHANGED="modified	$PD_PATH
+modified	docs/a\\nsrc/y"
+  [ "$(_tc_pr_parked_docs 5)" = no ]
 }
 
 @test "pr-parked-docs: a claim on main or on the head, a task not parked, another repo -> no" {
@@ -2292,6 +2301,9 @@ added	dev/JOURNAL/2026-12-17-$PD_ID-x.md"
   [ "$status" -eq 0 ]
   [ "$output" = "$(printf 'renamed\tb.md\nrenamed\ta.md\nadded\tc.md')" ]
   CH_TOTAL=3; run _tc_pr_changed 5 O/R; [ "$status" -ne 0 ]
+  CH_JSON='[{"filename":"a\tb\nc.md","status":"added"}]'; CH_TOTAL=1
+  run _tc_pr_changed 5 O/R
+  [ "$status" -eq 0 ]; [ "$(printf '%s\n' "$output" | wc -l | tr -d ' ')" = 1 ]   # a newline or tab in a name stays on one line
   CH_JSON='garbage'; CH_TOTAL=2; run _tc_pr_changed 5 O/R; [ "$status" -ne 0 ]
   CH_JSON=''; run _tc_pr_changed 5 O/R; [ "$status" -ne 0 ]
   CH_JSON='{"message":"Not Found"}'; run _tc_pr_changed 5 O/R; [ "$status" -ne 0 ]
