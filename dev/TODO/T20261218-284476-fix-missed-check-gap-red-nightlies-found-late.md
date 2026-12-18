@@ -2,7 +2,7 @@
 status: Open
 estimation: 1
 source: owner conversation, 2026-12-18 ("a new task to fix the missed-check gap")
-description: Red nightly runs on the consumer repo A were found about 11 hours late because the dispatcher's checks run only inside an open session; add a durable check and fix routine placement
+description: Red nightly runs on repo A were found about 11 hours late because the dispatcher's checks run only inside an open session; add a durable check and fix routine placement
 type: bug
 tier: 1
 ---
@@ -12,7 +12,7 @@ tier: 1
 ## Problem
 
 - **Type**: bug
-- **Incident (2026-12-18)**: two red runs on consumer repo A main were found about 11 hours late.
+- **Incident (2026-12-18)**: two red runs on repo A main were found about 11 hours late.
   - Nightly Orchestrator run 50237106298, scheduled 06:05Z.
   - Build workflow run 50247171172, dispatched 07:19Z.
   - The dispatcher's per-turn checks (CI failures, the alerts channel, routines) run only while a session is open; there is no background watcher.
@@ -21,8 +21,8 @@ tier: 1
   - `last-check` is current (epoch 1797616300, 2026-12-18 17:51Z), so the check runs but the seen-marker has not advanced since Dec 1.
   - Cause UNKNOWN: either no new alerts were read, or the reader cannot advance the marker.
 - **Routine placement (partly verified)**: state is per repo under `~/.claude-work/ccxp-routines/<repo>-<hash>/`.
-  - `nightly-health` state exists under the repo-A directory (last 2026-12-01) and under the session-repo directory (last 2026-12-15, which investigated a nightly), so "only under repo A" is not right today.
-  - Still UNKNOWN: whether a claim made from the the owner's session repo B session covers repo-A nightlies. `nightly-health` has `scope: any` in `ccxp-routines.yml`, so the routine may be once-per-day per repo, not per machine.
+  - `nightly-health` state exists under repo A's directory (last 2026-12-01) and under repo B's directory (the owner's session repo) (last 2026-12-15, which investigated a nightly), so "only under repo A" is not right today.
+  - Still UNKNOWN: whether a claim made from a session in repo B covers repo A nightlies. `nightly-health` has `scope: any` in `ccxp-routines.yml`, so the routine may be once-per-day per repo, not per machine.
 - **Config defect**: `~/.claude-work/ccxp-routines.yml` line 10, routine `support-queue` has `enabled: true` and no steps, so `routine-due.sh` warns and drops it.
 - **Tooling gap**: the Slack tools available to the dispatcher cannot search channels, so it cannot find the alerts channel id by name (UNKNOWN: whether the id is configured anywhere).
 - **Done looks like**: a red nightly on any watched repo reaches the owner within a bounded time (target to decide in Design) with no session open, and the per-turn check also runs after compaction or resume.
