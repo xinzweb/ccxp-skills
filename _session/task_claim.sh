@@ -1472,14 +1472,16 @@ _tc_pr_changed() {
   total="$(_session_gh pr view "$pr" --json changedFiles --jq '.changedFiles' 2>/dev/null)" || return 1
   n="$(printf '%s' "$json" | jq -rs 'add | if type == "array" then length else "bad" end' 2>/dev/null)" || return 1
   [ -n "$total" ] && [ "$n" = "$total" ] || return 1
-  printf '%s' "$json" | jq -rs 'add | .[] | "\(.status)\t\(.filename)", (if .previous_filename then "\(.status)\t\(.previous_filename)" else empty end)' 2>/dev/null
+  # @tsv escapes a tab or newline inside a name, so one file is always one line
+  printf '%s' "$json" | jq -rs 'add | .[] | ([.status, .filename] | @tsv), (if .previous_filename then ([.status, .previous_filename] | @tsv) else empty end)' 2>/dev/null
 }
 
 _tc_is_doc_path() {
   # $1 path → 0 for a markdown file under the PARKING, JOURNAL, EPICS or docs dirs of dev/, or under
-  # docs/: records, never something an agent or a script executes or the gate reads. SKILL.md is not one.
+  # docs/: records, never something an agent or a script executes or the gate reads. SKILL.md, CLAUDE.md
+  # and AGENTS.md are not (they steer an agent). The caller refuses other files of the parking dir itself.
   local p="$1" dev d
-  case "$p" in *..*|*SKILL.md) return 1 ;; *.md) : ;; *) return 1 ;; esac
+  case "$p" in *..*|*SKILL.md|*CLAUDE.md|*AGENTS.md) return 1 ;; *.md) : ;; *) return 1 ;; esac
   dev="$(dirname "$(_tc_task_dir)")"
   for d in "$(_tc_parking_dir)" "$(_tc_journal_dir)" "$dev/EPICS" "$dev/docs" docs; do
     case "$p" in "$d"/*) return 0 ;; esac
@@ -1530,7 +1532,8 @@ _tc_pr_parked_docs() {
   # $1 pr → "parked-docs" | "no": the PR is a docs-only change to a PARKED task that nobody holds, and
   # un-parks nothing (T20261217-307599). It needs all of: a same-repo task found in the parking dir on
   # `main` (the task dir is searched first, so a same id there refuses), no claim there or on the head,
-  # a complete changed-file list, and every changed path a doc (_tc_is_doc_path). Any doubt reads "no".
+  # a complete changed-file list, and every changed path a doc (_tc_is_doc_path) that is not another file of
+  # the parking dir. Any doubt reads "no".
   local pr="$1" id loc repo own_repo path claimed_by head changed st p ok=1 tmp
   id="$(session_pr_task_id "$pr")"
   [ -n "$id" ] || { printf 'no\n'; return 0; }
@@ -1547,9 +1550,12 @@ _tc_pr_parked_docs() {
   while IFS=$'\t' read -r st p; do
     [ -n "$p" ] || continue
     _tc_is_doc_path "$p" || ok=0
+    # another parked task's file may carry a claim change: only the task's own file of the parking dir
+    case "$p" in "$(_tc_parking_dir)"/*) [ "$p" = "$path" ] || ok=0 ;; esac
     # the task file itself, still there on the head: it must not have gained a claim
     if [ "$p" = "$path" ] && [ "$st" != removed ]; then
       head="$(_session_gh pr view "$pr" --json headRefOid --jq '.headRefOid' 2>/dev/null)" || ok=0
+      [ -n "$head" ] || ok=0
       tmp="$(mktemp "${TMPDIR:-/tmp}/tc-parked.XXXXXX")" || ok=0
       if [ "$ok" = 1 ]; then
         if _tc_fetch_file "$repo" "$path" "$head" "$tmp"; then

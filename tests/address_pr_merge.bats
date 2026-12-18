@@ -201,10 +201,22 @@ not_merged() { [ "$status" -eq 30 ] && refute_calls "$RGH_LOG" '^pr merge'; }
   done
 }
 
-@test "an ordinary admit (gh-user) and an unreadable gate answer merge unpinned, as before" {
+@test "an ordinary admit (gh-user) merges unpinned, as before; a gate that cannot answer (20, 22) does not" {
   protected t20000101-000001-thing false
   admit gh-user; merge 7; [ "$status" -eq 0 ]
-  EG_JSON= EG_RC=22 merge 7; [ "$status" -eq 0 ]
+  admit gh-user; EG_RC=21 merge 7; [ "$status" -eq 0 ]
+  local rc
+  for rc in 20 22; do : > "$RGH_LOG"; EG_JSON= EG_RC=$rc merge 7; not_merged; done
+}
+
+@test "a diff-bound admit is never armed with --auto, even pinned" {
+  protected t20000101-000001-thing false
+  local a
+  for a in claim-only claim-in-pr parked-docs-only close-dead-clone claim-takeover; do
+    : > "$RGH_LOG"; admit "$a"; EG_RC=12 merge 7 --auto --match-head "$SHA"; not_merged
+    [[ "$stderr" == *"--auto"* ]] || { echo "no hint for $a"; return 1; }
+  done
+  admit gh-user; EG_RC=0 merge 7 --auto --match-head "$SHA"; [ "$status" -eq 0 ]
 }
 
 # --- --force-claim (T20261215-137322): the same typed value reaches the gate re-run ---
