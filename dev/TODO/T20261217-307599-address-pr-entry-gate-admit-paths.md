@@ -38,33 +38,40 @@ scheduled: 2026-12-14
 
 - **Where**: gate-side only. `pr-owner` output is unchanged, so `/drive`, `/ccxp` and every other reader see the same verdicts.
 - **Always required**: PR author is the gh user (`admitted=gh-user`); a trusted author never gets these paths.
+- **Head pin**: every new `admitted` value needs `merge.sh --match-head <sha>`, the exit-0 ones included (they depend on the diff). `merge.sh` refuses without it.
 - **Case 1** reuses `claim-takeover.sh` (same checks: head pinned, base is default branch, one modified file, non-claim lines and body byte-identical) with a `--free` mode:
-  - base `claimed_by` empty or `none`; head `claimed_by` = this clone; `claimed_takeover_from` absent or empty
-  - status `In Progress`, `Design` or unchanged; no `reclaimable` test (nothing to reclaim)
-  - another holder on `main` never reaches it (verdict `owned:`); a race is arbitrated by the merge conflict on the `claimed_by` line, as before
-- **Case 2** only changes the verdict when `main` is free AND the head file (same task path, resolved by id on the head) holds this clone's claim; any other value, a missing file or a cross-repo `Task:` link keeps `free`.
-- **Case 3**:
-  - task found in the parking dir on `main`, `claimed_by` empty there and on the head
-  - changed-file list complete (count equals `changedFiles`), each path is `*.md`, or under `dev/` or `docs/` and not a code extension (`sh bash zsh py js mjs ts rb pl bats`)
-  - no changed path under the task dir (`dev/TODO`): that would be un-parking
-- **Case 4**:
+  - base `claimed_by` empty or `none`, base status Open, Design or In Progress
+  - head `claimed_by` = this clone, `claimed_takeover_from` absent or empty, status In Progress or Design
+  - no `reclaimable` test (nothing to reclaim); another holder on `main` never reaches it (verdict `owned:`)
+- **Case 2** (`task_claim.sh pr-head-claim`) only changes the verdict when:
+  - `main` is free, and both the `main` file and the head file carry a `claimed_by:` line (so two racing PRs edit the same line and the second conflicts)
+  - the head file holds this clone's claim
+  - no other file under `dev/TODO` or `dev/PARKING` (queue.md aside) changes; same-repo task only (no cross-repo `Task:` link)
+  - anything else keeps `free`
+- **Case 3** (`task_claim.sh pr-parked-docs`):
+  - task found only in the parking dir on `main` (a same id in the task dir resolves there first and refuses), `claimed_by` empty there and on the head
+  - changed-file list complete (count equals `changedFiles`); every path is a `.md` file under `dev/PARKING`, `dev/JOURNAL`, `dev/EPICS`, `dev/docs` or `docs/`, and never `SKILL.md`
+  - nothing under `dev/TODO`: that would be un-parking
+- **Case 4** (`claim-takeover.sh --close`):
   - PR is exactly the task's move: one `renamed` entry, or one `removed` TODO file plus one `added` JOURNAL file for the same id
-  - base file holds `<holder>`; journal copy has status `Done` and no claim fields set
-  - holder shape `cc1-<id of this machine>:<hash>`; `reclaimable <id> --exclude-pr <n>` says `reclaimable` (a gone clone: at once; otherwise the usual stale window)
+  - base file holds `<holder>`; journal copy has status `Done` and `claimed_by`, `claimed_role`, `claimed_session`, `claimed_takeover_from` all empty or absent; its body is not constrained
+  - holder shape `cc1-<id of this machine>:<hash>`; `reclaimable <id> --exclude-pr <n>` says `reclaimable` (a gone clone: at once, when the base status is In Progress or Review; otherwise the stale window, or `live`)
+  - no other open PR names the task id (head branch, title or body): the work behind the close may still be in flight
   - any other holder, a live holder, or a PR with more files stays `owned:` (exit 21)
 - **Alternatives rejected**:
   - change the claimant identity to a clone family: touches every claim on `main`, needs `/migrate`, too risky for a gate fix
   - relax `merge.sh` to accept exit 10: skips the gate's purpose, `free` means a claim is still missing
   - admit on the author alone for close PRs: no proof the holder is dead
   - un-park on docs-only PRs: parking is a triage decision, not a side effect
-- **Follow-ups, not done here**: close PR carrying files besides the move; a holder on another machine; parked task with other-extension docs.
+  - denylist of code extensions for case 3: misses configs the gate or CI read; allowlist instead
+- **Follow-ups, not done here**: close PR carrying files besides the move; a holder on another machine; a Design-status holder; docs outside the allowlist; implementation PRs that add other task files.
 
 ## Test plan
 
 - `tests/address_pr_claim_takeover.bats`: `--free` and `--close` admit and every refusal below
 - `tests/address_pr_entry_gate.bats`: stubbed new admits, exit codes, `admitted` values, order (foreign first)
 - `tests/task_claim*.bats`: `pr-head-claim`, `pr-parked-docs` against the offline repo stub
-- `tests/address_pr_merge.bats`: `merge.sh --match-head` proceeds on the new `admitted` values
+- `tests/address_pr_merge.bats`: `merge.sh` refuses the new `admitted` values without `--match-head` and with a moved head, proceeds with it
 
 ## Done criteria
 
@@ -72,4 +79,5 @@ scheduled: 2026-12-14
 - Own claim read as `mine`; stays `free` for: head claim by another, empty head claim, main claimed, cross-repo link (head claim tests)
 - Parked docs-only admitted; refused for: code file, TODO file touched, task claimed, task not parked, foreign author, head claims (parked tests)
 - Close admitted for a gone holder; refused for: foreign author, live holder, other machine, extra files, status not Done, claim not cleared (close tests)
+- A head that moved after the gate, `--force-claim` on a new-shape PR, another task's claim fields, a same id in TODO and PARKING, an open PR on the task: each refused (gate and merge tests)
 - All existing tests green; SKILL.md 1.4 and 1.6 updated; `claude plugin validate .` clean
