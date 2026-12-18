@@ -67,7 +67,7 @@ function um-compute() {
              else ($e + (1 - $u) / $rate) end) as $T
           | ([10, (10 * $T / .W)] | min) as $p
           | ($u * 10) as $f
-          | (($prev[.label] // null) as $pv
+          | ((($prev[.label] // null) | if type == "object" then . else null end) as $pv
              | if $pv != null and $pv.resets == $w.resets then $pv.colour else "GREEN" end) as $was
           | (if $was == "RED" then $hyst else 0 end) as $hr
           | (if $was == "RED" or $was == "AMBER" then $hyst else 0 end) as $ha
@@ -108,8 +108,8 @@ function usage-mode() {
   [ -n "$rate" ] || rate='{}'
   state=$(um-state-file 2>/dev/null) || state=""
   if [ -n "$state" ] && [ -r "$state" ]; then prev=$(jq -c 'if type == "object" then . else {} end' "$state" 2>/dev/null) || prev='{}'; fi
-  day=$(um-input five_hour history 18000 "$USAGE_MODE_SPAN_DAY" DAY "$rate" "$now")
-  week=$(um-input seven_day history-week 604800 "$USAGE_MODE_SPAN_WEEK" WEEK "$rate" "$now")
+  day=$(um-input five_hour history 18000 "$USAGE_MODE_SPAN_DAY" DAY "$rate" "$now") || { echo GREEN; return 0; }
+  week=$(um-input seven_day history-week 604800 "$USAGE_MODE_SPAN_WEEK" WEEK "$rate" "$now") || { echo GREEN; return 0; }
   out=$(jq -nc --argjson now "$now" --argjson hyst "$USAGE_MODE_HYST" --argjson prev "$prev" --argjson d "$day" --argjson w "$week" \
     '{now: $now, hyst: $hyst, prev: $prev, windows: [$d, $w]}' | um-compute) || { echo GREEN; return 0; }
   if [ "$write" = 1 ] && [ -n "$state" ]; then
