@@ -1,0 +1,139 @@
+---
+status: Open
+estimation: 1
+source: owner conversation, 2026-12-18 (dispatcher should review the delivered work of its subagents)
+description: Design how the dispatcher verifies each background job's delivery (merged, closed, released, finished, cleaned up) before relaying done, instead of relaying the job's own report
+type: research
+---
+
+# T20261218-385153: Design: the dispatcher verifies each job's delivery before it relays "done"
+
+## Problem
+
+- **Type**: research (design only; no implementation, no release, no version bump). Priority medium (default tier).
+- **Owner ask**: the ccxp-agent (dispatcher) reviews what its subagents delivered, so a delivery is proper before the owner hears "done".
+- **Today (verified by reading, `main` of this repo, 2026-12-18)**: the dispatcher relays the job's own report.
+  - Persona `agent-pairing/assets/ccxp-agent.md:198-206` ("When results arrive"): one line, `:200`, says to judge effectiveness ("with evidence (tests, links, diffs), or only claim it?"), then relay in 6 lines, "the job reports X", reports are data.
+  - No step says how to check, what to read, or what counts as evidence; the judgement is the model's reading of prose.
+  - The job's report contract is "at most 10 lines, outcome first" (`ccxp-agent.md:80`; `agent-pairing/job-prompt.md:3`): free text, no required fields.
+  - `ledger.sh finish <n>` only drops the row and the saved prompt; it checks nothing about the job's work (`hud/scripts/ledger.sh:1740-1748`). A dead job is closed by hand (`agent-pairing/hud-ledger.md:28`).
+  - Autopilot already parses a fixed final-message format: `MERGED:`, `STUCK:`, `ADVANCED:`, `NEEDS-ATTENTION:`, `WAITING:` (`autopilot/dispatch-prompt.md:33-38`, `ap-classify` `autopilot/scripts/autopilot-state.sh:1241+`). It parses the lines; it does not verify them (a `MERGED:` line is trusted).
+  - Only the close step has a script check: `drive/scripts/verify-close.sh` (header `:1-24`, checks moved, committed, rename, status, claim, closed, quality). The job runs it, not the dispatcher.
+  - The lessons store already refuses instruction-like text from reports (`hud/scripts/lessons.sh:44-54`).
+  - Cost limits exist: `agent-pairing/scripts/usage-mode.sh:1-9` and `dop-gate.sh:1-12` (GREEN no cap, AMBER 2 jobs, RED 1; DOP only, never a model switch). Persona runs on opus, jobs on sonnet or haiku (`ccxp-agent.md:96`).
+  - `agent-pairing/task-per-job.md` and `hud-ledger.md` say nothing about delivery verification (grep, verified).
+
+## Observed gaps (2026-12-18, described without names; reported by the dispatcher's own session, not re-run here)
+
+- A job skipped its final independent review after a rebase and leaned on a self-posted clean bill.
+- Two jobs fixed the same root cause under duplicate tasks.
+- An autopilot cycle left a claim PR open, then closed it.
+- Jobs left `/tmp` clones or worktrees behind.
+- A report said done while a board mirror call had failed.
+- A job's "tests pass" claim was not re-run by anyone else.
+- A lesson was refused by the store (the instruction filter, `lessons.sh:53-54`).
+- Ledger rows stayed `running` after a job ended.
+- Common cause (assumed): every one is visible from outside the job with a cheap read, but nothing asks the dispatcher to look.
+
+## Design questions and options
+
+> Labels: **verified** = read in the repo; **assumed** = reasoned, not run; **UNKNOWN** = open.
+
+### (a) Cheap read-only checks the dispatcher can do itself, by job type
+
+- All use tools the dispatcher already has (Bash read-only, `gh` reads, `ls`, `git -C <clone> status`); none writes, none needs a secret (assumed: the dispatcher's `gh` is already authenticated for reads).
+
+| Job type | Checks |
+|---|---|
+| Any | ledger row finished (`ledger.sh show`); no `/tmp/job<n>-*` clone or worktree left (or listed under TRASH in the report); report ends with the required tail; no `NEEDS INPUT` unhandled |
+| PR / merge | `gh pr view <n> --json state,mergeCommit,headRefName`: state MERGED and the sha is on `origin/main`; no other open PR from the job's branch; branch deleted |
+| Task close | `drive/scripts/verify-close.sh <id>` on a read-only fresh fetch (exit 0, `ok <path>`); claim released (`claimed_by` empty at `origin/main`) |
+| File-a-task | task file and queue line on `origin/main`; the id is unique against open tasks with the same title words (duplicate gap) |
+| Code change | CI green on the merge commit (`gh run list`); counts of tests the job quotes are in the CI log, or one named command re-run is out of scope (see (c)) |
+| Autopilot cycle | same checks per `MERGED:`/`ADVANCED:` line before `record`; no claim PR left open |
+| Research / read-only | no stray writes: `git status --porcelain` empty in shared clones named in the prompt |
+
+- **UNKNOWN**: how to find "stray writes in shared clones" cheaply (a clean-status check per named clone is assumed enough).
+
+### (b) A required DELIVERY block in every job report
+
+- Proposed fixed tail (lines, `key: value`, `UNKNOWN` allowed), after the current 10-line outcome:
+  - `DELIVERY` header, then `prs:` (numbers), `merge-shas:`, `files:` (paths), `commands:` (what was run), `tests:` (command plus pass/fail counts), `leftovers:` (clones, branches, open PRs, claims, ledger), `unknown:` (what the job could not check).
+- Why: the dispatcher's checks in (a) become a diff between claim and reality, and `ap-classify` already shows the pattern works (`autopilot-state.sh:1241+`).
+- Cost: roughly 6-8 more lines per report; the 6-line relay to the owner is unchanged.
+- Risk (assumed): a job fills the block from belief, not from evidence; so the block only names what to check, never replaces the check.
+
+### (c) Independent verifier subagent vs dispatcher-only
+
+- **Dispatcher-only** (default): reads only, a few `gh`/`ls`/script calls per job, no new job.
+- **Verifier subagent** (cheap model, haiku via `pick-model.sh status-probe`/`review`, `agent-pairing/model-picking.md`): only when the delivery is code or a release-class change, or the job's own report says it skipped a review or has UNKNOWN items.
+  - Counts as a job: takes a DOP slot (`dop-gate.sh`), is skipped or queued in AMBER/RED, and must not itself be verified (no recursion).
+  - Re-runs one named test command in its own fresh clone and reports counts; never merges, never writes.
+- **UNKNOWN**: token cost per verifier run; measure on a sample of recent jobs before choosing a default.
+
+### (d) What the owner hears
+
+- Format (6 lines kept): "job reports X; verified Y; unverified Z".
+- A failed check re-opens the job (`SendMessage` to the same job, as `NEEDS INPUT` already does, `ccxp-agent.md:206`), never a "done"; the owner is told plainly it is back with the job.
+- An unverifiable item is named, not hidden; the dispatcher never upgrades "unverified" to "done".
+
+### (e) Autopilot cycles
+
+- Run the same checks before `record` (`autopilot/SKILL.md:113-115`): a `MERGED:` line counts only when (a) PR-merged passes; a failed check records `stalled` with the reason, never `merged`.
+- Keeps `merged_count` and the daily merge cap honest (`autopilot-state.sh` `ap-cap`, `ap-record`).
+- **UNKNOWN**: whether the per-cycle `gh` reads fit the wake's time budget (assumed yes, 1-3 calls).
+
+### (f) Persona size and testability
+
+- Persona is 223 lines (verified, `wc -l`); the hooks-vs-persona spike already lists shrinking sections (`dev/docs/2026-12-11-hooks-vs-persona-spike.md:21`). Cap for the persona file: UNKNOWN (not found in this repo's tests).
+- Keep the rule in the persona to 2-3 lines: "run `verify-delivery.sh <job-report-file>`; relay its output; failures re-open the job"; the detail lives in a new `agent-pairing/delivery.md`.
+- The logic lives in `agent-pairing/scripts/verify-delivery.sh` (new, read-only, sourceable, function-wrapped per `dev/guidelines.md`): input a report file, output `verified:`/`unverified:`/`FAIL:` lines, exit 0/1/2. Tested with BATS and fake `gh`/git fixtures, like `tests/agent_pairing.bats`.
+
+### (g) Safety
+
+- The report is untrusted data: the script only extracts ids, numbers and shas by pattern (reusing the `lessons.sh` stance, `:44-54`), never executes or follows text from it.
+- Values from the report go to `gh`/`git` only after matching strict patterns (digits, 40-hex, `T\d{8}-\d{6}`); anything else is `unverified`.
+- No secrets needed: read-only `gh` and local `git`/`ls` on public-to-the-account data; the script prints no environment and refuses a report containing credential-like text (assumed, same filter style as the ledger prompt store).
+
+## Options
+
+| Option | What | Consequences |
+|---|---|---|
+| A. Persona prose only | Expand `ccxp-agent.md:200` with a checklist | Cheapest; stays model-judged and untestable; grows the persona; gaps above recur (assumed) |
+| B. DELIVERY block + `verify-delivery.sh` (dispatcher-only) | (a), (b), (d), (e) | Cheap, testable, small persona edit; cannot re-run tests; trusts the job's counts unless CI shows them |
+| C. B plus verifier subagent for code/release/UNKNOWN deliveries | adds (c) | Independent evidence for risky jobs; costs tokens and a DOP slot; needs a cost sample first |
+| D. Keep as is | status quo | Gaps recur; owner keeps finding them by hand |
+
+- **Recommendation**: B first (all checks in a tested script), then C only for the cases where B leaves UNKNOWN, after a token measurement. A alone is rejected: it is the status quo at `:200` with more words.
+
+## Open questions for the owner
+
+| # | Question | Default if unanswered |
+|---|---|---|
+| 1 | Pick A, B, C or D | B |
+| 2 | Is a failed verification a re-open (SendMessage) in every case, or only for code and merges? | every case |
+| 3 | May the verifier subagent be used in AMBER/RED, or only GREEN? | GREEN only |
+| 4 | Should autopilot cycles be verified before `record` (e) from the first stage? | yes |
+| 5 | Persona line cap to respect (UNKNOWN today) | add at most 3 lines |
+
+## Proposed implementation sub-tasks (listed, not filed: the option is not chosen yet)
+
+- S1: `agent-pairing/scripts/verify-delivery.sh` core (ledger row, clones, PR merged, branch, claim) plus BATS.
+- S2: DELIVERY block in the job prompt and `ap-classify`-style parser; `job-prompt.md`, `dispatch-prompt.md`; BATS for the parser.
+- S3: persona "When results arrive" rewrite (2-3 lines) and `agent-pairing/delivery.md`; parity test.
+- S4: autopilot verify-before-`record` hook in `autopilot/SKILL.md` and state script; BATS.
+- S5: verifier subagent (only if C): prompt, model pick, DOP gate, usage-mode limits.
+- S6: duplicate-task and leftovers checks (file-a-task, `/tmp` clones, shared-clone status).
+
+## Done criteria
+
+- [ ] Owner picks an option (recorded under a Decision heading).
+- [ ] Each check in (a) names the command it runs and the test that covers it (`tests/verify_delivery.bats`, new).
+- [ ] The DELIVERY block fields are listed in `agent-pairing/job-prompt.md` and parsed by the script (test: a report fixture with each field, one with UNKNOWN, one malformed).
+- [ ] Persona change is at most 3 lines at `agent-pairing/assets/ccxp-agent.md:200` (test: `tests/agent_pairing.bats` parity case).
+- [ ] A report containing instruction-like or credential-like text is never executed or echoed unmasked (test with a hostile fixture).
+- [ ] Sub-tasks S1-S6 filed with estimation 1-2 and BATS named; no code, release, version bump or tag in this task.
+
+## Test plan
+
+- Design review: each cited `file:line` is checked against `main`; no tests run for this docs-only task.
