@@ -23,13 +23,13 @@ Decisions d256, d257, d258 (owner): fable is never used; a fork does not inherit
 |---|---|---|---|
 | steady 40%/h | 2:30 | cell 5 | 0:30 20% GREEN, 0:45 30% GREEN, 1:00 40% AMBER, 1:15 50% RED, 1:30 60% RED |
 | steady 25%/h | 4:00 | cell 8 | AMBER from 70% (about 2:48), RED from 75% (3:00) |
-| steady 22%/h | 4:33 | cell 9 | AMBER from about 3:41, RED from about 4:05 |
+| steady 22%/h | 4:33 | cell 9 | AMBER from about 3:41, RED from about 3:54 |
 | steady 10%/h | after the window | cell 10 | always GREEN |
 | 5% in 2 minutes | after the window | cell 10 | GREEN (counts as 10%/h) |
 | burst, then calm | back past the window end | marker moves right | the mode steps down |
 
-- WEEK has the same shapes with 16.8 h cells: 1.19%/h runs out at half the window (cell 5), AMBER at fill 4, RED at fill 5.
-- The marker moves left as the burn rate rises and right as it falls.
+- WEEK has the same shapes with 16.8 h cells: 1.19%/h runs out at half the window (cell 5), AMBER from fill 4, RED from fill 4.5.
+- The marker moves left as the burn rate rises and right as it falls. A window with nothing left (u >= 1) puts the marker at the elapsed time (p = 10 e / W). Exit codes: `usage-mode.sh` 0 (64 bad option), `dop-gate.sh check` 0 allow or 10 refused, `job-launch.sh` 4 refused.
 
 ## Model picking (`scripts/pick-model.sh`)
 
