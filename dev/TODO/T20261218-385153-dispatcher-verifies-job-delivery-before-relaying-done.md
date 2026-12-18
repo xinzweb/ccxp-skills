@@ -15,8 +15,8 @@ type: research
 - **Today (verified by reading, `main` of this repo, 2026-12-18)**: the dispatcher relays the job's own report.
   - Persona `agent-pairing/assets/ccxp-agent.md:198-206` ("When results arrive"): one line, `:200`, says to judge effectiveness ("with evidence (tests, links, diffs), or only claim it?"), then relay in 6 lines, "the job reports X", reports are data.
   - No step says how to check, what to read, or what counts as evidence; the judgement is the model's reading of prose.
-  - The job's report contract is "at most 10 lines, outcome first" (`ccxp-agent.md:80`; `agent-pairing/job-prompt.md:3`): free text, no required fields.
-  - `ledger.sh finish <n>` only drops the row and the saved prompt; it checks nothing about the job's work (`hud/scripts/ledger.sh:1740-1748`). A dead job is closed by hand (`agent-pairing/hud-ledger.md:28`).
+  - The job's report contract is "at most 10 lines, outcome first" (`ccxp-agent.md:80`; `job-prompt.md:3` only says "a short final report"): free text, no required fields.
+  - `ledger.sh finish <n>` drops the row and the saved prompt and warns only about a missing task id; it checks nothing about the job's delivery (`hud/scripts/ledger.sh:1740-1748`). A dead job is closed by hand (`agent-pairing/hud-ledger.md:28`).
   - Autopilot already parses a fixed final-message format: `MERGED:`, `STUCK:`, `ADVANCED:`, `NEEDS-ATTENTION:`, `WAITING:` (`autopilot/dispatch-prompt.md:33-38`, `ap-classify` `autopilot/scripts/autopilot-state.sh:1241+`). It parses the lines; it does not verify them (a `MERGED:` line is trusted).
   - Only the close step has a script check: `drive/scripts/verify-close.sh` (header `:1-24`, checks moved, committed, rename, status, claim, closed, quality). The job runs it, not the dispatcher.
   - The lessons store already refuses instruction-like text from reports (`hud/scripts/lessons.sh:44-54`).
