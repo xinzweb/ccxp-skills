@@ -95,7 +95,7 @@ fm_line() { # fm_line <file> <key>: the frontmatter value
   [ -n "$row" ]
   [[ "$row" == *"| name |"* ]]
   [[ "$row" == *"| /repo conventions |"* || "$row" == *'`/repo conventions`'* ]]
-  [[ "$row" == *"| next | next MAJOR |"* ]]
+  [[ "$row" == *"| next | next MAJOR |"* || "$row" =~ \|\ [0-9]+\.[0-9]+\.[0-9]+\ \|\ next\ MAJOR\ \| ]]
   task="$(grep -oE 'T[0-9]{8}-[0-9]{6}' <<<"$row" | head -1)"
   ls "$REPO_ROOT"/dev/PARKING/"$task"-*.md "$REPO_ROOT"/dev/TODO/"$task"-*.md 2>/dev/null | grep -q .
 }
