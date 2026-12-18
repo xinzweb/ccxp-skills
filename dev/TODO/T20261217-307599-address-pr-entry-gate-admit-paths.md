@@ -1,9 +1,13 @@
 ---
-status: Open
+status: Design
 estimation: 1
 source: issue #647 and its follow-up comment, owner request 2026-12-17 ("709 gate bug, fix it")
 description: /address-pr entry gate admits claim-only PRs, own-claim PRs, parked docs-only PRs and close PRs of a dead local clone
 related: T20261215-137322
+claimed_by: cc1-50ac6891:2219b25f3dc1af01
+claimed_role: interactive
+claimed_session: 2bcc17df
+scheduled: 2026-12-14
 ---
 
 # T20261217-307599: /address-pr entry gate admits four legitimate PR shapes it now stalls on
