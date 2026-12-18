@@ -22,10 +22,10 @@ scheduled: 2026-12-14
 
 ## Rules added (threat analysis)
 
-- **Dead-clone claim** (`claim-only:dead-clone`, `claim-in-pr:dead-clone`): the head claim may be another clone of this machine (`cc1-<this machine>:<hash>`) whose `task_claim.sh host-state` is `gone`, `orphan` or `dead`. Main holds no claim, so nobody is displaced; a live clone, another machine, a human name, a doubt (`unknown`) stay refused. Author is never the identity: the claimant id is.
+- **Dead-clone claim** (`claim-only:dead-clone`, `claim-in-pr:dead-clone`): the head claim may be another clone of this machine (`cc1-<this machine>:<hash>`) whose `task_claim.sh host-state` is `gone` or `dead` (not `orphan`: a stale lock outranks the registry there). Main holds no claim, so nobody is displaced; a live clone, another machine, a human name, a doubt (`unknown`) stay refused. Author is never the identity: the claimant id is.
 - **Base without a `claimed_by` line**: two racing claim PRs of one base insert different claim lines at the same place, so the second conflicts; the line is no longer required.
 - **Close bookkeeping**: `--close` also admits `dev/TODO/queue.md` (removed lines only, each naming the task) and `dev/EPICS/*.md` (every changed line names the task): exactly what the strike and `epic-links.sh sync` write. Any other file refuses.
-- **Docs on a dead holder's task** (`docs-dead-holder`, `--docs`): holder on main is a clone of this machine that reads reclaimable; the task file keeps its whole frontmatter byte for byte; every other file is a doc by `is-doc-path`, never under `dev/TODO` or `dev/PARKING`. The claim is never changed, so nothing is stolen; a holder on another machine or a live one still exits 21.
+- **Docs on a dead holder's task** (`docs-dead-holder`, `--docs`): holder on main is a clone of this machine that reads reclaimable and no other open PR names the task; the task file keeps its whole frontmatter byte for byte; every other file is a doc by `is-doc-path`, never under `dev/TODO` or `dev/PARKING`. The claim is never changed, so nothing is stolen; a holder on another machine or a live one still exits 21.
 
 ## Not done
 

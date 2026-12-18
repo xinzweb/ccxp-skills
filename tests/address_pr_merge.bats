@@ -174,7 +174,7 @@ not_merged() { [ "$status" -eq 30 ] && refute_calls "$RGH_LOG" '^pr merge'; }
 @test "claim-only, claim-in-pr, parked-docs-only, close-dead-clone and claim-takeover: no merge without --match-head" {
   protected t20000101-000001-thing false
   local a
-  for a in claim-only claim-in-pr parked-docs-only close-dead-clone claim-takeover claim-takeover:forced; do
+  for a in claim-only claim-only:dead-clone claim-in-pr claim-in-pr:dead-clone docs-dead-holder parked-docs-only close-dead-clone claim-takeover claim-takeover:forced; do
     admit "$a"; merge 7 --auto; not_merged
     [[ "$stderr" == *"--match-head"* ]] || { echo "no hint for $a"; return 1; }
     merge 7; not_merged
@@ -184,7 +184,7 @@ not_merged() { [ "$status" -eq 30 ] && refute_calls "$RGH_LOG" '^pr merge'; }
 @test "the same admits merge when pinned to the reviewed head, whatever exit (0 or 12) the gate gives" {
   protected t20000101-000001-thing false
   local a rc
-  for a in claim-only claim-in-pr parked-docs-only close-dead-clone; do
+  for a in claim-only claim-only:dead-clone claim-in-pr claim-in-pr:dead-clone docs-dead-holder parked-docs-only close-dead-clone; do
     for rc in 0 12; do
       : > "$RGH_LOG"
       admit "$a"; EG_RC=$rc merge 7 --match-head "$SHA"
@@ -196,7 +196,7 @@ not_merged() { [ "$status" -eq 30 ] && refute_calls "$RGH_LOG" '^pr merge'; }
 
 @test "a pinned admit stops when the head moved after the gate" {
   local a
-  for a in claim-only claim-in-pr parked-docs-only close-dead-clone; do
+  for a in claim-only claim-only:dead-clone claim-in-pr claim-in-pr:dead-clone docs-dead-holder parked-docs-only close-dead-clone; do
     admit "$a" "$OTHER"; EG_RC=0 merge 7 --match-head "$SHA"; not_merged
   done
 }
@@ -212,7 +212,7 @@ not_merged() { [ "$status" -eq 30 ] && refute_calls "$RGH_LOG" '^pr merge'; }
 @test "a diff-bound admit is never armed with --auto, even pinned" {
   protected t20000101-000001-thing false
   local a
-  for a in claim-only claim-in-pr parked-docs-only close-dead-clone claim-takeover; do
+  for a in claim-only claim-only:dead-clone claim-in-pr claim-in-pr:dead-clone docs-dead-holder parked-docs-only close-dead-clone claim-takeover; do
     : > "$RGH_LOG"; admit "$a"; EG_RC=12 merge 7 --auto --match-head "$SHA"; not_merged
     [[ "$stderr" == *"--auto"* ]] || { echo "no hint for $a"; return 1; }
   done

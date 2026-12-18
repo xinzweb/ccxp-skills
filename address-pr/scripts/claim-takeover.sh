@@ -39,13 +39,13 @@
 #
 # T20261217-895005 (the real shapes of the stuck PRs, written by clones that were later removed):
 #   --free     the head claim may also be that of another clone of THIS machine whose session is over
-#              (task_claim.sh host-state: gone, orphan or dead). Prints `this-clone` or `dead-clone` on
+#              (task_claim.sh host-state: gone or dead). Prints `this-clone` or `dead-clone` on
 #              stdout so the gate can name the rule. A live clone, another machine, a human name: refused.
 #   --close    the diff may also carry dev/TODO/queue.md (modified; only removed lines, each naming the
 #              task) and dev/EPICS/*.md (modified; every changed line names the task): what
 #              close-move.sh and the queue strike write besides the move. Nothing else.
 #   --docs     <claimant> is the holder on the default branch (a clone of this machine that reads
-#              reclaimable, as for --close). The PR leaves the claim alone: the task file, if changed, keeps
+#              reclaimable, as for --close, and no other open PR names the task). The PR leaves the claim alone: the task file, if changed, keeps
 #              its whole frontmatter byte for byte (the body may change), and every other changed file is a
 #              doc (task_claim.sh is-doc-path), never under dev/TODO, dev/PARKING or a SKILL.md.
 #
@@ -102,9 +102,13 @@ if [ "$mode" = close ] || [ "$mode" = docs ]; then
 import json, re, sys
 mode, tid = sys.argv[1], sys.argv[2]
 files = json.load(sys.stdin)
+for f in files:
+    for k in ("filename", "previous_filename"):
+        if any(ord(c) < 32 or ord(c) == 127 for c in (f.get(k) or "")):
+            sys.exit(1)
 todo = re.compile(r"^dev/TODO/" + re.escape(tid) + r"(-[^/]*)?\.md$")
 journal = re.compile(r"^dev/JOURNAL/[0-9]{4}-[0-9]{2}-[0-9]{2}-" + re.escape(tid) + r"(-[^/]*)?\.md$")
-epic = re.compile(r"^dev/EPICS/[^/]+\.md$")
+epic = re.compile(r"^dev/EPICS/(?!(SKILL|CLAUDE|AGENTS)\.md$)[^/]+\.md$")
 rest, task = [], []
 for f in files:
     name, st, patch = f.get("filename", ""), f.get("status"), f.get("patch")
@@ -114,7 +118,7 @@ for f in files:
         for l in (patch.split("\n") if ok else []):
             if l.startswith(("@@", " ", "\\")) or l == "":
                 continue
-            if not (l.startswith("-") and tid in l):
+            if not re.match(r"^-- \[" + re.escape(tid) + r"\]\(", l):
                 ok = False
         if not ok:
             sys.exit(1)
@@ -124,7 +128,7 @@ for f in files:
         for l in (patch.split("\n") if ok else []):
             if l.startswith(("@@", " ", "\\")) or l == "":
                 continue
-            if not (l[0] in "+-" and tid in l):
+            if not re.match(r"^[+-]- (\[)?" + re.escape(tid) + r"\b", l):
                 ok = False
         if not ok:
             sys.exit(1)
@@ -164,7 +168,7 @@ else:
     while IFS=$'\t' read -r kind d; do
       [ "$kind" = DOC ] || continue
       case "$d" in dev/TODO/*|dev/PARKING/*) no "PR #$pr changes $d: not a doc" ;; esac
-      bash "$TASK_CLAIM_SH" is-doc-path "$d" || no "PR #$pr changes $d: not a doc"
+      bash "$TASK_CLAIM_SH" is-doc-path "$d" </dev/null || no "PR #$pr changes $d: not a doc"
     done <<<"$moved"
   fi
 else
@@ -189,7 +193,7 @@ if [ "$mode" = close ]; then
 else
   mb="$(bash "$GH_SH" api "repos/$repo/compare/$(jq -rn --arg r "$branch" '$r | @uri')...$sha" --jq '.merge_base_commit.sha' 2>/dev/null)" || mb=""
   mb="$(printf '%s' "$mb" | head -n1 | tr -d '[:space:]')"
-  [ -n "$mb" ] || no "cannot find the commit PR #$pr was cut from"
+  [[ "$mb" =~ ^[0-9a-f]{40}$ ]] || no "cannot find the commit PR #$pr was cut from"
   fetch "$mb" "$path" "$tmp/mbase" || no "cannot read $path where PR #$pr was cut from"
 fi
 
@@ -210,7 +214,7 @@ if [ "$mode" = free ]; then
   hs="$(awk 'NR==1 && $0=="---" {fm=1; next} fm && $0=="---" {exit} fm && index($0, "claimed_session:") == 1 {sub(/^claimed_session:/, ""); gsub(/[ \t\r]/, ""); print; exit}' "$tmp/head")"
   if [ -n "$hc" ] && [ "$hc" != "$mine" ] && [[ "$hc" =~ ^cc1-[0-9a-f]{8}:[0-9a-f]{16}$ && "${hc%%:*}" = "${mine%%:*}" ]]; then
     case "$(bash "$TASK_CLAIM_SH" host-state "$hc" "$hs" 2>/dev/null)" in
-      gone|orphan|dead) mine="$hc"; kind=dead-clone ;;
+      gone|dead) mine="$hc"; kind=dead-clone ;;
     esac
   fi
 fi
@@ -284,8 +288,8 @@ need(head.get("claimed_session", b"") == b"" or re.fullmatch(rb"[0-9a-f]{8}", he
 PY
 
 case "$mode" in forced) exit 0 ;; free) echo "$kind"; exit 0 ;; esac
-if [ "$mode" = close ]; then
-  # the work behind the close may still be in flight: no other open PR may name the task
+if [ "$mode" = close ] || [ "$mode" = docs ]; then
+  # the work behind the close (or the docs) may still be in flight: no other open PR may name the task
   prs="$(bash "$GH_SH" pr list --state open --limit 200 --json number,headRefName,title,body 2>/dev/null)" || no "cannot list the open PRs"
   busy="$(printf '%s' "$prs" | jq -r --argjson n "$pr" --arg id "$id" 'if type == "array" and length < 200
     then [.[] | select(.number != $n) | select(([.headRefName, .title, .body] | map(. // "" | ascii_downcase) | join("\n")) | contains($id | ascii_downcase))] | length
