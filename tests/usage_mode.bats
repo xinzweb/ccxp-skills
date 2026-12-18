@@ -157,3 +157,13 @@ week() { sim seven_day 604800 "$@"; }
   play five_hour 18000 "3900:42"
   [ "$(HUD_RATE_NOW=$((S + 3900)) bash "$UM" --no-write)" = GREEN ]
 }
+
+@test "runout_h is absent when the projection is at or past the window end" {
+  export CCXP_HUD_CACHE_DIR="$BATS_TEST_TMPDIR/runout"
+  play five_hour 18000 "0:0" "3600:10"   # 10%/h: runs out at 10 h, past the 5 h window
+  run bash -c "HUD_RATE_NOW=$((S + 3600)) bash '$UM' --json --no-write"
+  [ "$(jq -r '.windows[0] | has("runout_h") and (.runout_h != null)' <<<"$output")" = false ]
+  play five_hour 18000 "7200:60"         # 30%/h-ish burst: runs out well before the end
+  run bash -c "HUD_RATE_NOW=$((S + 7200)) bash '$UM' --json --no-write"
+  [ "$(jq -r '.windows[0].runout_h != null' <<<"$output")" = true ]
+}
