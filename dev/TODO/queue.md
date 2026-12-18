@@ -41,3 +41,4 @@ reprioritize.
 - [T20261218-218958](T20261218-218958-autopilot-member-tier-walk.md): Tier walk of unpinned member tasks (`hub_walk=all`)
 - [T20261218-386037](T20261218-386037-autopilot-member-report-off-hud.md): `off`, final report, `report` and HUD across member clones
 - [T20261218-275649](T20261218-275649-autopilot-hub-walk-docs-and-prompt.md): Docs, dispatcher prose and dispatch prompt for the hub walk
+- [T20261218-385153](T20261218-385153-dispatcher-verifies-job-delivery-before-relaying-done.md): Design: the dispatcher verifies each job's delivery before it relays "done"
