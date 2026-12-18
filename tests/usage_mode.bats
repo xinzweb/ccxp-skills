@@ -142,3 +142,18 @@ week() { sim seven_day 604800 "$@"; }
   printf '{"DAY":"x"}' >"$CCXP_HUD_CACHE_DIR/usage-mode.json"
   [ "$(HUD_RATE_NOW=$((S + 3600)) bash "$UM")" = AMBER ]
 }
+
+@test "mode is the worst of DAY and WEEK; --no-write leaves no state; state of another reset time is ignored" {
+  export CCXP_HUD_CACHE_DIR="$BATS_TEST_TMPDIR/both"
+  play five_hour 18000 "0:0" "1800:20" "3600:40"
+  play seven_day 604800 "0:0" "3600:1"
+  HUD_RATE_NOW=$((S + 3600)) bash "$UM" --no-write >/dev/null
+  [ ! -e "$CCXP_HUD_CACHE_DIR/usage-mode.json" ]
+  run bash -c "HUD_RATE_NOW=$((S + 3600)) bash '$UM' --json"
+  [ "$(jq -r '.mode' <<<"$output")" = AMBER ]
+  [ "$(jq -r '[.windows[] | select(.label == "WEEK") | .colour][0]' <<<"$output")" = GREEN ]
+  # the saved AMBER belongs to this reset time: a window reset a day later starts fresh
+  jq '.DAY.resets += 86400' "$CCXP_HUD_CACHE_DIR/usage-mode.json" >"$BATS_TEST_TMPDIR/st" && cp "$BATS_TEST_TMPDIR/st" "$CCXP_HUD_CACHE_DIR/usage-mode.json"
+  play five_hour 18000 "3900:42"
+  [ "$(HUD_RATE_NOW=$((S + 3900)) bash "$UM" --no-write)" = GREEN ]
+}

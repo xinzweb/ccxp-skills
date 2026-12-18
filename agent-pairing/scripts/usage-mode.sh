@@ -10,7 +10,7 @@
 #
 # Inputs: `hud-rate-cache.sh read` (used %, reset time) and `history` / `history-week` (usage samples). HUD_RATE_NOW is the
 # test clock. A window that is absent, rolled (reset time unknown or passed) or empty is GREEN; no data at all prints GREEN
-# (fail open). Exit 0 always, except a bad option (64).
+# (fail open; so is a cache that stops being written: `used` freezes and the rate decays toward GREEN). Exit 0 always, except a bad option (64).
 #
 # Formula, per window (W = window length: DAY 5 h, WEEK 168 h; c = W / 10 = one cell of time):
 #   elapsed e = now - (resets_at - W);  used u in 0..1;  fill f = 10 * u (cells)
@@ -34,7 +34,7 @@ USAGE_MODE_HYST=0.2            # cells of extra margin before leaving a worse co
 
 function um-now() { printf '%s' "${HUD_RATE_NOW:-$(date +%s)}"; }
 
-# um-window KEY HISTORY_SUBCOMMAND WINDOW_SEC SPAN_SEC LABEL RATE_JSON NOW -> one {label,...} line on stdout (JSON): the inputs.
+# um-input KEY HISTORY_SUBCOMMAND WINDOW_SEC SPAN_SEC LABEL RATE_JSON NOW -> one JSON line: the inputs of one window.
 function um-input() {
   local key="$1" sub="$2" wsec="$3" span="$4" label="$5" rate="$6" now="$7" resets hist=""
   resets=$(jq -r --arg k "$key" '.[$k].resets_at // empty' <<<"$rate" 2>/dev/null) || resets=""
@@ -68,7 +68,7 @@ function um-compute() {
           | ([10, (10 * $T / .W)] | min) as $p
           | ($u * 10) as $f
           | ((($prev[.label] // null) | if type == "object" then . else null end) as $pv
-             | if $pv != null and $pv.resets == $w.resets then $pv.colour else "GREEN" end) as $was
+             | if $pv != null and (($pv.resets - $w.resets) | fabs) < 60 then $pv.colour else "GREEN" end) as $was
           | (if $was == "RED" then $hyst else 0 end) as $hr
           | (if $was == "RED" or $was == "AMBER" then $hyst else 0 end) as $ha
           | (if $u <= 0 then "GREEN"
