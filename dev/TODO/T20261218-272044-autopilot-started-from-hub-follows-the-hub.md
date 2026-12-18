@@ -32,34 +32,111 @@ scheduled: 2026-12-14
   - Dispatch guardrails (NEEDS-ATTENTION list) live in `autopilot/dispatch-prompt.md:5-12`.
   - Profile or account boundary: assumed one GitHub account for sibling repos (`dev/guidelines.md` "One GitHub account"); ASSUMED sufficient here, to confirm.
 
-## Design options (decide in `/drive` Phase 2; recommendation last)
+## Decision (owner, 2026-12-18)
 
-| Option | What it does | Consequences |
+- Owner, in chat: "979 option A". Option A: a hub-started autopilot also walks the member repos' queues in pin order.
+- This overrides the earlier recommendation of C; the design below is for A only.
+
+| Option | Verdict | Why |
 |---|---|---|
-| A. Hub run walks member queues in pin order | The hub-bound run takes each pin of every member, then continues with the hub repo's own tiers | Needs a per-member dispatch clone, per-member claims and `visit_log`, per-repo caps; biggest change; one run touches many repos (isolation and blast radius) |
-| B. Hub run dispatches pinned member tasks only | Hub run takes only pinned tasks (member repos), via `/drive` cross-repo routes; its own queue is walked as today | Smaller than A: no member queue walking; still needs `visit_log` and cap keyed by repo; pin order is the whole order |
-| C. One autopilot per member repo, each following the hub | Document and tool it: start autopilot in each member with `hub` set (works today); the hub run only manages the hub repo | No new code path, strongest isolation; owner must start N runs; "start from the hub" stays a no-op for members; maybe a launcher that starts them |
-| D. Keep as is | Hub-started run follows only its own queue; document the limit | Zero cost; the owner's question stays unanswered |
+| A. Hub run walks member queues in pin order | **Chosen** | Owner's decision; design below |
+| B. Hub run dispatches pinned member tasks only | Rejected | Needs the same per-repo `visit_log` and caps as A for less value; kept only as A's first implementation stage (config `hub_walk` = `pins`) |
+| C. One autopilot per member repo | Rejected | Owner wants one hub-started run; N runs and N launches is the status quo the question was about |
+| D. Keep as is | Rejected | Leaves the owner's question unanswered |
 
-- Recommendation (to confirm in Phase 2): C first (document, plus a launcher or `/autopilot on --members` that starts one run per member), keep B as the follow-up if one run across repos is still wanted.
-  - C keeps binding.md's one run per repo, per-repo caps and per-repo state untouched.
-  - A and B change the state schema (per-repo `visit_log`, slots, claims), which likely needs a `/migrate` unit and a MAJOR or MINOR bump decision.
+## Design for A
 
-## Open questions for the owner
+> Labels: **verified** = read in this repo on `main` (2026-12-18); **assumed** = reasoned, not run; **UNKNOWN** = open, with a proposed default.
 
-- Should one hub-started session drive other repos at all, or only launch/supervise one run per member (C)?
-- Does the hub repo list itself under `## Members` (do its own tasks count as pins)?
-- Pin order versus per-repo caps: may a pin be skipped when its repo's caps or slots are full, and does the next pin wait?
-- Is one GitHub account across all members acceptable, or must the profile boundary be checked per member?
-- Dispatch clone lifetime: one per member kept across wakes (as slot clones today) or fresh per cycle?
+### Model
+
+- **Hub run**: a run bound to the hub repo H (binding unchanged: `autopilot/binding.md:11-13`).
+  - State, config and history stay in H's data directory only (`autopilot/scripts/ap-data.sh:2-8`); nothing is written under a member's `ccxp-autopilot/` directory and no clone is written (verified header).
+- **Hub detection**: H is a hub when its dispatch clone's `origin/<default>` carries `dev/HUB.md`.
+  - The HUD uses the same test (`hud/scripts/hud-hub.sh:39-52`, verified).
+  - The hub clone handed to `hub-pins.sh` is H's own freshly pulled dispatch clone, never the owner's clone. The env/config `hub` key (`autopilot-state.sh:913-922`) stays for member-started runs (assumed).
+- **Opt-in**: new config key `hub_walk`: `0` off, `pins` pins only, `all` pins then every member's tiers.
+  - Missing key = today's behaviour (verified: `_ap_config_spec` is the only key list, `autopilot-state.sh:1488-1491`).
+  - Default UNKNOWN; proposed `pins` for a hub repo (bounded first step), `0` elsewhere.
+- **Lap order** (`all`): hub pins in pin order across all members; then tier by tier (1 to 4); inside a tier H first, then the members in `## Members` order, each repo's tier list rotated by its own cursor.
+  - Tier-major keeps `--urgent` meaning "tier 1 and 2 everywhere" (`autopilot/parallel.md:7`).
+- **Member discovery**: `## Members` of H's HUB.md from `origin/<default>` (`task/scripts/todo-hub.sh` `hub-parse`, verified); H itself is skipped as a member (its work is the unqualified path).
+  - The `_repos` registry is not needed: clone URLs come from H's origin URL with the `owner/repo` path swapped (assumed: one host and transport for all members).
+- **Hub self-membership (open question 2): resolved, verified.**
+  - The team hub's `dev/HUB.md` lists `Synx-Data-Labs/synxdb-team` (itself) under `## Members` (read through the GitHub contents API, 2026-12-18), so `hub-pins.sh <H> <H>` already prints H's own pins (`task/scripts/hub-pins.sh:43-59`).
+  - A hub that does not list itself gets no own pins (d236 unchanged).
+
+### Per-repo pieces
+
+| Piece | Design | Cite / label |
+|---|---|---|
+| Qualified id | `<owner/repo lower-case>:T<id>` for a member task; H's own tasks stay bare (no migration, old files read unchanged) | `ap-visit` `autopilot-state.sh:1086-1095`, `ap-probe-decision` `:1134-1141` reject non-ids; `ap-busy` `:567-580` silently drops one: all must accept the qualified form. Verified |
+| Dispatch clone | One per (member, slot): `/tmp/autopilot-hub-<hub-key>-<member-key>-<hash8>[-s<N>]`, created lazily, kept across wakes (open question 5), removed at `off`. Not the member's own `ap-clone-path` (`:1381-1392`): that is the member's own run's clone and shares its `claimant_id` (machine + clone path hash, `_session/claimant-id.sh:103`, `_session/task_claim.sh:139-156`), so two runs would collide | path and id verified; namespace is the design |
+| Claims | In the member repo, by `/drive ... --no-isolate` run from the member clone (`autopilot/dispatch-prompt.md:3`); `task-ready.sh <id> --root <member clone>` (`drive/scripts/task-ready.sh`, takes any root) | verified |
+| Slots, ledger | `max_dop` and `reserved_slots` stay global; a slot entry gains `repo` (`slots` = `{"<n>": {task, since, repo?}}`, `parallel.md:49`); ledger label `autopilot cycle s<N> <repo-short>` (`parallel.md:35`) | additive, assumed |
+| Per-repo cap | New keys `member_max_dop` (default 1: one cycle per member, so one clone per member in practice) and `member_cycle_cap` (proposed 16 per day); counters in state `members.<slug>.{cycles_today,busy}` | UNKNOWN defaults |
+| Global caps | `daily_cycle_cap` and `daily_merge_cap` keep counting every cycle of every repo in H's state (`ap-cap` `:616`, `ap-record` `:800`) | verified unchanged |
+| `visit_log` | Key = qualified id. Prune (`AP_JQ_VISIT_PRUNE` `:1038`) takes `$live` per repo and never prunes a repo whose clone could not be read (existing null-keeps rule, `_ap_live_ids` `:1029-1036`) | rule verified, extension assumed |
+| `cursors` | Key `"<tier>"` for H (unchanged), `"<slug>#<tier>"` for a member; `_ap_cursor_set` `:885` and `_ap_rotate` `:896` take the key; `_ap_fresh` `:407-433` must carry `members` over `off`/`start` | carry list verified |
+| `lap` | `visited` holds qualified ids; `progress` stays one global flag; `lap-end` still needs every slot free (`:1111-1133`) | verified |
+| `next-visit` | Prints `T<id>` (H) or `<slug>:T<id>`; reads each member's `queue.md` from its clone; in-flight, visited and `target-repo:` rules apply per repo (`_ap_foreign` `:1011-1021` takes any root); a member at its cap or without a free per-repo slot is passed over for this call, so a full repo never makes the scan spin | `:1042-1084` verified; pass-over is design |
+| Pin whose repo is full | Skipped this wake (not visited, nothing recorded), the next pin proceeds, the lap may end with it unvisited, it is tried again next wake (open question 3) | default |
+| `probe-decision` | Unchanged apart from the qualified key (`:1134-1162`) | verified |
+
+### Cross-cutting
+
+- **binding.md one-run-per-repo**: unchanged for what is bound.
+  - The hub run binds H only; member clones are never bound; `repos.sh switch` is unaffected (the gate reads only this session's record, `autopilot/binding.md:17`).
+  - A member whose own autopilot state is `on` (read-only look at `<profile>/ccxp-autopilot/<member>/state.json`) is passed over (member state `owned`), so two runs never work one repo. Proposed default; UNKNOWN whether the owner wants both (claims would arbitrate, `autopilot/SKILL.md:143` "best-effort").
+- **`hub-pins.sh` when H is the run's own repo**: one new mode, `hub-pins.sh --all <hub>`, prints `<member-slug><TAB><id>` per pin in pin order for every pin naming a `## Members` entry (full slug or unique short name; ambiguous or non-member skipped).
+  - The per-member mode stays (`:43-59`); pins naming H use `--all` too, since H is a member of itself.
+- **Profile and account boundary (open question 4)**: two rules exist today (verified).
+  - `dev/guidelines.md:105` assumes one account for siblings.
+  - The soft switch refuses another profile or account (`_repos/repos.sh:657-677`, `agent-pairing/scripts/repo-account.sh:1-14`), reading the repo's `.envrc`; a fresh `/tmp` clone has none, so that gate cannot read it.
+  - Default: one account; a member the account cannot reach fails the clone or pull and is `failed` (below). No registry or owner-clone read.
+  - UNKNOWN: also run `repo-account.sh` on a member's registry path when present (read-only); proposed: not until a mixed-account member exists.
+- **Other-repo isolation**: members are touched only in fresh `/tmp` clones from the origin URL, never in the owner's clones, never by `cd` into one (`dev/guidelines.md` Multi-repo "Cross-repo work"; `drive/SKILL.md:118-119`), verified rule.
+- **Failure isolation**: a new `member-sync <slug>` clones when missing, then `git pull --ff-only` under a timeout, and records `members.<slug>.{status ok|failed|owned, at, reason}`; it exits 0 on a member failure.
+  - `next-visit` passes a non-`ok` member over and retries after `member_retry_minutes` (UNKNOWN, proposed 30).
+  - A missing or unreadable member `queue.md` skips that member, never exit 3: exit 3 (`:1054`) stays for H's own queue, because only that makes `lap-end` unsafe (`parallel.md:21`).
+- **Authorization text**: `ap-dispatch-prompt` hard-codes "for this repo only" (`:1399`); a member cycle names the member slug (`job-gates.sh --authz`).
+  - The eligibility guardrail (`dispatch-prompt.md:5-22`) applies unchanged; the member's own CLAUDE.md and guidelines rule the cycle (`drive/SKILL.md:174-186`).
+- **Report and HUD**: `report` adds one line per member (status, cycles today, reason) and `slot N: <slug>:T<id>`.
+  - The AP cell gets a qualified `current_task` (`hud/scripts/hud-lib.sh:277-333` reads it as a string; assumed fine, needs a test); the hub cell is unchanged.
+- **`off` and final report**: `_ap_off` (`:556-565`) prints a `clone <path>` line per member clone; `ap-done` (`:1434-1450`) scans each member clone's `dev/JOURNAL` additions since `started_at` and labels `Merged <slug>:T<id>`, all before the clones are removed (`SKILL.md:62`).
+  - Clone cost (largest member, first-lap time): UNKNOWN, measure in the pins-only stage.
+- **Versioning**: additive state keys and optional config keys, old files read as today: MINOR (`dev/guidelines.md` rubric), no `/migrate` unit (assumed; the first state test loads an old fixture to confirm). No version bump in this task.
+
+## Open questions
+
+| # | Question | Status |
+|---|---|---|
+| 1 | Drive other repos at all? | Resolved: yes, owner chose A |
+| 2 | Hub lists itself under `## Members`? | Resolved, verified |
+| 3 | Pin skipped when its repo is capped? | Resolved by default: skipped this wake, retried next |
+| 4 | One account for all members? | Default yes (`guidelines.md:105`); mixed-account check UNKNOWN |
+| 5 | Clone lifetime | Resolved by default: one per (member, slot), kept across wakes, removed at `off` |
+| 6 | `hub_walk` default, `member_cycle_cap`, `member_retry_minutes`, skip a member whose own run is on, member clone size | UNKNOWN; proposed defaults above |
+
+## Implementation sub-tasks (staged in `queue.md`, in this order)
+
+- T20261218-198333: `hub-pins.sh --all`
+- T20261218-423806: qualified task ids in the state commands
+- T20261218-419896: member discovery, sync, clones, failure isolation
+- T20261218-280305: `next-visit` walks pins across members (`hub_walk=pins`)
+- T20261218-364467: per-member caps and slots
+- T20261218-218958: tier walk for unpinned member tasks (`hub_walk=all`) and per-repo prune
+- T20261218-386037: `off`, final report, report and HUD across clones
+- T20261218-275649: docs, dispatcher prose, dispatch prompt
 
 ## Done criteria
 
-- [ ] The owner picks A, B, C or D; the choice and the answers to the open questions are recorded in this file.
-- [ ] The UNKNOWN items above are resolved (hub self-membership; account boundary).
-- [ ] A design section names, per chosen option: dispatch clone per member, claim location (member repo), pin order, per-repo slots and caps, `visit_log` per repo, binding rule, guardrails, state migration; each tied to a `file:line` it changes (`autopilot-state.sh` pick functions, `binding.md`, `parallel.md`, `task/hub.md:13`, `autopilot/SKILL.md:30`).
-- [ ] Follow-up implementation task(s) filed with tests named (`tests/autopilot_state.bats`, `tests/autopilot_binding.bats`, `tests/hud_hub.bats`, `tests/todo_hub.bats`); no code or version bump in this task.
+- [x] The owner picks A (recorded above).
+- [x] Hub self-membership resolved (verified); account boundary decided by default.
+- [x] The design names, per piece, the dispatch clone, claim location, order, slots and caps, `visit_log`, binding rule, guardrails and migration, each tied to a `file:line`.
+- [x] Implementation tasks filed with BATS tests named; no code or version bump here.
+- [ ] Owner confirms the UNKNOWN defaults (open question 6); then close this design task.
 
 ## Test plan
 
-- Design review only: each done criterion above is checked against the cited lines; no test run is needed for this task.
+- Design review only: each claim above is checked against the cited lines; no test run is needed for this task.
