@@ -70,7 +70,7 @@ scheduled: 2026-12-14
 
 | Piece | Design | Cite / label |
 |---|---|---|
-| Qualified id | `<owner/repo lower-case>:T<id>` for a member task; H's own tasks stay bare (no migration, old files read unchanged) | `ap-visit` `autopilot-state.sh:1086-1095`, `ap-probe-decision` `:1134-1141` reject non-ids; `ap-busy` `:567-580` silently drops one: all must accept the qualified form. Verified |
+| Qualified id | `<owner/repo lower-case>:T<id>` for a member task; H's own tasks stay bare (no migration, old files read unchanged), also when a hub pin names H itself (`next-visit` maps H's slug back to a bare id). `plan --fallback` and `classify` accept the qualified form too. `clone-of <id> [--slot N]` prints the root to pass to `task-ready.sh --root` | `ap-visit` `autopilot-state.sh:1086-1095`, `ap-probe-decision` `:1134-1141` reject non-ids; `ap-busy` `:567-580` silently drops one: all must accept the qualified form. Verified |
 | Dispatch clone | One per (member, slot): `/tmp/autopilot-hub-<hub-key>-<member-key>-<hash8>[-s<N>]`, created lazily, kept across wakes (open question 5), removed at `off`. Not the member's own `ap-clone-path` (`:1381-1392`): that is the member's own run's clone and shares its `claimant_id` (machine + clone path hash, `_session/claimant-id.sh:103`, `_session/task_claim.sh:139-156`), so two runs would collide | path and id verified; namespace is the design |
 | Claims | In the member repo, by `/drive ... --no-isolate` run from the member clone (`autopilot/dispatch-prompt.md:3`); `task-ready.sh <id> --root <member clone>` (`drive/scripts/task-ready.sh`, takes any root) | verified |
 | Slots, ledger | `max_dop` and `reserved_slots` stay global; a slot entry gains `repo` (`slots` = `{"<n>": {task, since, repo?}}`, `parallel.md:49`); ledger label `autopilot cycle s<N> <repo-short>` (`parallel.md:35`) | additive, assumed |
@@ -123,9 +123,9 @@ scheduled: 2026-12-14
 - T20261218-198333: `hub-pins.sh --all`
 - T20261218-423806: qualified task ids in the state commands
 - T20261218-419896: member discovery, sync, clones, failure isolation
-- T20261218-280305: `next-visit` walks pins across members (`hub_walk=pins`)
+- T20261218-280305: `next-visit` walks pins across members (`hub_walk=pins`), with the per-repo `visit_log` prune
 - T20261218-364467: per-member caps and slots
-- T20261218-218958: tier walk for unpinned member tasks (`hub_walk=all`) and per-repo prune
+- T20261218-218958: tier walk for unpinned member tasks (`hub_walk=all`)
 - T20261218-386037: `off`, final report, report and HUD across clones
 - T20261218-275649: docs, dispatcher prose, dispatch prompt
 

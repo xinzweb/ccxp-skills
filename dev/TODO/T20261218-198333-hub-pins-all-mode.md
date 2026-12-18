@@ -15,6 +15,7 @@ description: hub-pins.sh --all: every member's pins in pin order
 - **Type**: feature
 - Design: `dev/TODO/T20261218-272044-autopilot-started-from-hub-follows-the-hub.md` (section "Design for A").
 - Add `hub-pins.sh --all <hub-clone>` printing `<member-slug><TAB><task-id>` per pin in pin order, for every pin that names a `## Members` entry (full slug or a short name matching exactly one member); ambiguous short names and non-members are skipped (`task/scripts/hub-pins.sh:43-59` is the per-member filter to extend).
+- It prints the plain slug for H too; mapping H's own slug to a bare id is the caller's job (T20261218-280305).
 - The per-member mode and its fail-open rule (no output, exit 0) stay unchanged.
 - Needed by the hub-started run, which resolves pins for all members at once.
 - No version bump, no release; docs and tests in the same PR as the code.
