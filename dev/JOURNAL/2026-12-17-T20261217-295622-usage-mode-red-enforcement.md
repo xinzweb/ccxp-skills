@@ -1,5 +1,5 @@
 ---
-status: Open
+status: Done
 estimation: 3
 type: feature
 source: owner chat 2026-12-17 (token throttling), d256, d257
@@ -34,3 +34,8 @@ related: T20261217-333788, T20261217-416803, T20261217-876577, T20261217-152484
 ## Done criteria
 
 - Tests pass in CI (`bats tests/`); nothing released, no version bump.
+
+## Closed (2026-12-17)
+
+- Shipped: `agent-pairing/scripts/dop-gate.sh` (`check [--job N]`, `limit`), `hooks/dop-hook.sh` (PreToolUse on `Agent`, job number from the `#<n>` description), a check in `job-launch.sh` (exit 4); `tests/dop_gate.bats` (9 tests: 0..3 running jobs in each mode, own row and autopilot rows not counted, fail open, hook and hooks.json wiring, launch refusal).
+- Running jobs = running rows of this session's ledger, without autopilot-flagged rows and without the job being launched. SendMessage is another tool and is never gated.

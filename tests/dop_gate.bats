@@ -1,0 +1,111 @@
+#!/usr/bin/env bats
+# Tests for the degree-of-parallelism limit of the throttling mode (T20261217-295622): dop-gate.sh, hooks/dop-hook.sh, job-launch.sh.
+# GREEN no cap, AMBER 2 jobs at a time, RED 1; SendMessage never reaches the hook; every failure fails open.
+
+load test_helper
+GATE="$REPO_ROOT/agent-pairing/scripts/dop-gate.sh"
+HOOK="$REPO_ROOT/hooks/dop-hook.sh"
+LAUNCH="$REPO_ROOT/agent-pairing/scripts/job-launch.sh"
+S=1800000000
+
+setup() {
+  export CCXP_HUD_CACHE_DIR="$BATS_TEST_TMPDIR/cache"
+  export CCXP_LEDGER_FILE="$BATS_TEST_TMPDIR/ledger.json"
+  export HUD_RATE_NOW=$((S + 4500))
+}
+
+# usage MODE: a rate cache whose DAY window is in that mode at S+4500 (40%/h burn: AMBER at 1:00, RED at 1:15)
+usage() {
+  mkdir -p "$CCXP_HUD_CACHE_DIR"
+  local used resets=$((S + 18000))
+  case "$1" in
+    GREEN) used=10 ;;
+    AMBER) used=47 ;;   # 1:15 in, 47%: rate 37.6%/h, fill 4.7 vs marker 5.3
+    RED) used=50 ;;
+  esac
+  printf '{"version":1,"written_at":%s,"five_hour":{"used_percentage":%s,"resets_at":%s}}\n' "$HUD_RATE_NOW" "$used" "$resets" >"$CCXP_HUD_CACHE_DIR/rate-limits.json"
+  [ "$(bash "$REPO_ROOT/agent-pairing/scripts/usage-mode.sh" --no-write)" = "$1" ]
+}
+
+# running N [extra-row-json]: a ledger with N running jobs numbered 1..N
+running() {
+  local n="$1" i rows=()
+  for ((i = 1; i <= n; i++)); do rows+=("{\"job\":$i,\"title\":\"t$i\",\"flags\":\"\"}"); done
+  printf '{"running":[%s]}\n' "$(IFS=,; echo "${rows[*]:-}")" >"$CCXP_LEDGER_FILE"
+}
+
+@test "GREEN: no cap at 0, 1, 2 or 3 running jobs" {
+  usage GREEN
+  for n in 0 1 2 3; do running $n; run bash "$GATE" check; [ "$status" -eq 0 ]; [ -z "$output" ]; done
+  run bash "$GATE" limit; [ "$output" = unlimited ]
+}
+
+@test "AMBER: 0 and 1 running allow, 2 and 3 are refused with the message" {
+  usage AMBER
+  for n in 0 1; do running $n; run bash "$GATE" check; [ "$status" -eq 0 ]; done
+  for n in 2 3; do running $n; run bash "$GATE" check; [ "$status" -eq 10 ]; [ "$output" = "AMBER: 2 jobs at a time, queued" ]; done
+  run bash "$GATE" limit; [ "$output" = 2 ]
+}
+
+@test "RED: 0 running allows, 1, 2 and 3 are refused with the message" {
+  usage RED
+  running 0; run bash "$GATE" check; [ "$status" -eq 0 ]
+  for n in 1 2 3; do running $n; run bash "$GATE" check; [ "$status" -eq 10 ]; [ "$output" = "RED: one job at a time, queued" ]; done
+  run bash "$GATE" limit; [ "$output" = 1 ]
+}
+
+@test "the job being launched (its own row) and autopilot-flagged rows are not counted" {
+  usage RED
+  printf '{"running":[{"job":7,"flags":""},{"job":8,"flags":"autopilot"}]}\n' >"$CCXP_LEDGER_FILE"
+  run bash "$GATE" check --job 7; [ "$status" -eq 0 ]
+  run bash "$GATE" check --job 9; [ "$status" -eq 10 ]
+  printf '{"running":[{"job":8,"flags":"autopilot,detached"}]}\n' >"$CCXP_LEDGER_FILE"
+  run bash "$GATE" check; [ "$status" -eq 0 ]
+}
+
+@test "fails open: no rate data, a missing or corrupt ledger" {
+  rm_cache() { mv "$CCXP_HUD_CACHE_DIR" "$CCXP_HUD_CACHE_DIR.gone" 2>/dev/null || true; }
+  running 3
+  run bash "$GATE" check; [ "$status" -eq 0 ]            # no rate data: GREEN
+  usage RED
+  printf 'not json' >"$CCXP_LEDGER_FILE"
+  run bash "$GATE" check; [ "$status" -eq 0 ]
+  CCXP_LEDGER_FILE="$BATS_TEST_TMPDIR/none.json" run bash "$GATE" check; [ "$status" -eq 0 ]
+  run bash "$GATE" bogus; [ "$status" -eq 0 ] || [ "$status" -eq 64 ]
+}
+
+@test "hook: denies an Agent call beyond the limit, reads the job number from the description, allows within it" {
+  usage RED
+  running 1
+  run bash "$HOOK" <<<'{"tool_name":"Agent","tool_input":{"description":"#2 Fix the thing","prompt":"x"}}'
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.hookSpecificOutput.permissionDecision' <<<"$output")" = deny ]
+  [[ "$(jq -r '.hookSpecificOutput.permissionDecisionReason' <<<"$output")" == "RED: one job at a time, queued"* ]]
+  run bash "$HOOK" <<<'{"tool_name":"Agent","tool_input":{"description":"#1 own row","prompt":"x"}}'
+  [ -z "$output" ]
+  running 0
+  run bash "$HOOK" <<<'{"tool_name":"Agent","tool_input":{"description":"#1 first","prompt":"x"}}'
+  [ -z "$output" ]
+}
+
+@test "hook: AMBER allows the second job, refuses the third; garbage input and GREEN print nothing" {
+  usage AMBER
+  running 1; run bash "$HOOK" <<<'{"tool_input":{"description":"#2 b"}}'; [ -z "$output" ]
+  running 2; run bash "$HOOK" <<<'{"tool_input":{"description":"#3 c"}}'; [[ "$output" == *"AMBER: 2 jobs at a time, queued"* ]]
+  run bash "$HOOK" <<<'garbage'; [ "$status" -eq 0 ]; [ -z "$output" ]
+  usage GREEN; running 3; run bash "$HOOK" <<<'{"tool_input":{"description":"#4 d"}}'; [ -z "$output" ]
+}
+
+@test "hooks.json wires the Agent matcher to dop-hook.sh" {
+  run jq -r '.hooks.PreToolUse[] | select(.matcher == "Agent") | .hooks[0].command' "$REPO_ROOT/hooks/hooks.json"
+  [[ "$output" == *"hooks/dop-hook.sh"* ]]
+}
+
+@test "job-launch.sh: refused with exit 4 and the message beyond the limit, before any launch" {
+  usage RED
+  running 1
+  printf 'prompt\n' >"$BATS_TEST_TMPDIR/p.md"
+  run bash "$LAUNCH" 5 "title" "$BATS_TEST_TMPDIR/p.md" --cwd "$BATS_TEST_TMPDIR"
+  [ "$status" -eq 4 ]
+  [[ "$output" == *"RED: one job at a time, queued"* ]]
+}

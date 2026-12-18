@@ -13,6 +13,7 @@
 # Per-session isolation (flag on, T20261212-144625): the job is named <label>.j<n>-<slug> and ALWAYS gets CCXP_SESSION and
 #   CCXP_LEDGER_FILE (this session's label and ledger path) in its settings env, so its start/finish lines and ledger.sh
 #   land in this session's slot. Flag off: names stay j<n>-<slug>; the two variables are forwarded only when already set.
+# Refused with exit 4 (message `RED: one job at a time, queued` / `AMBER: 2 jobs at a time, queued`) beyond the throttling mode's DOP (dop-gate.sh).
 # Prints: JOB <n> name=<[label.]jN-slug> id=<id> dir=<job dir>
 set -euo pipefail
 
@@ -133,6 +134,10 @@ function launch() {
     esac
   done
   [[ -d "$cwd" ]] || die "--cwd not a directory: $cwd"
+  # Degree-of-parallelism gate (throttling mode, d258): refuse beyond the mode's limit; fails open.
+  local gate_msg gate_rc=0
+  gate_msg="$(bash "$HERE/dop-gate.sh" check --job "$num" 2>/dev/null)" || gate_rc=$?
+  if (( gate_rc == 10 )); then echo "job-launch: $gate_msg" >&2; return 4; fi
   local name slot="" v sess=""
   slot="$(bash "$LEDGER_SH" job-slot 2>/dev/null)" || slot=""
   if [[ -n "$slot" ]]; then
