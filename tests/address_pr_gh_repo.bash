@@ -9,6 +9,7 @@
 #   $RFX/user                 `api user` login
 #   $RFX/pr.json              `pr view`
 #   $RFX/files.json           `api repos/acme/repo/pulls/<n>/files`
+#   $RFX/compare.json         `api repos/acme/repo/compare/<base>...<head>` (default: merge base `main`)
 #   $RFX/commits.json         `api repos/acme/repo/commits`
 #   $RFX/prs.json             `pr list`
 #   $RFX/runs.json            `run list`
@@ -52,6 +53,7 @@ case "${args[0]} ${args[1]:-}" in
     path="${args[1]#/}"
     case "$path" in
       repos/acme/repo/pulls/*/files*) out "$RFX/files.json" ;;
+      repos/acme/repo/compare/*) [ -f "$RFX/compare.json" ] && out "$RFX/compare.json" || { [ -n "$jqf" ] && echo main || echo '{"merge_base_commit":{"sha":"main"}}'; } ;;
       repos/acme/repo/commits\?*) out "$RFX/commits.json" ;;
       repos/acme/repo/branches/*) out "$RFX/branches/${path##*/branches/}.json" ;;
       repos/acme/repo/contents/*)

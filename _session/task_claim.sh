@@ -1489,13 +1489,24 @@ _tc_is_doc_path() {
   return 1
 }
 
+_tc_holder_ended() {
+  # $1 claimed_by  $2 claimed_session (may be empty) → 0 when that holder is a clone of THIS machine whose
+  # session is over: _tc_host_state says gone, orphan or dead. Alive, unknown (another machine, a human
+  # name, a doubt) and a malformed id are all 1 (T20261217-895005).
+  local by="${1:-}"
+  [[ "$by" =~ ^cc1-[0-9a-f]{8}:[0-9a-f]{16}$ ]] || return 1
+  case "$(_tc_host_state "$by" "${2:-}")" in gone|orphan|dead) return 0 ;; *) return 1 ;; esac
+}
+
 _tc_pr_head_claim() {
   # $1 pr → "mine" | "none" | "other" | "unknown": the claim the PR's HEAD carries on its task file,
   # for entry-gate.sh's `free` verdict only (the caller has established that main holds no claim).
   # "mine" needs all of: a same-repo task (no cross-repo Task: link), the task file at the same path on
-  # `main` and on the head, a claimed_by line on both (two racing PRs then edit the same line and the
-  # second conflicts), nothing claimed on `main`, this clone's claim on the head, and no other file under
-  # the task or parking dirs changed (queue.md aside). Any doubt reads "unknown".
+  # `main` and on the head, a claimed_by line on the head, nothing claimed on `main` (the line may be
+  # absent there: two racing claim PRs of one base insert different claim lines at the same place, so the
+  # second still conflicts), this clone's claim on the head, and no other file under the task or parking
+  # dirs changed (queue.md aside). "dead-clone" (T20261217-895005) is the same with the claim of another
+  # clone of this machine whose session is over (_tc_holder_ended). Any doubt reads "unknown".
   local pr="$1" id loc head repo path td pd claimed_by mine decision tmp changed st p out="unknown"
   id="$(session_pr_task_id "$pr")"
   [ -n "$id" ] || { printf 'unknown\n'; return 0; }
@@ -1505,7 +1516,7 @@ _tc_pr_head_claim() {
   td="$(_tc_task_dir)"; pd="$(_tc_parking_dir)"
   case "$path" in "$td"/*) : ;; *) printf 'unknown\n'; return 0 ;; esac
   tmp="$(mktemp -d "${TMPDIR:-/tmp}/tc-head.XXXXXX")" || { printf 'unknown\n'; return 0; }
-  if _tc_fetch_file "$repo" "$path" main "$tmp/base" && _tc_fm_has "$tmp/base" claimed_by \
+  if _tc_fetch_file "$repo" "$path" main "$tmp/base" \
      && claimed_by="$(_tc_fm_get "$tmp/base" claimed_by)" && { [ -z "$claimed_by" ] || [ "$claimed_by" = none ]; } \
      && _tc_fetch_file "$repo" "$path" "$head" "$tmp/head" && _tc_fm_has "$tmp/head" claimed_by \
      && changed="$(_tc_pr_changed "$pr" "$repo")"; then
@@ -1513,8 +1524,11 @@ _tc_pr_head_claim() {
     mine="$(_tc_claimant_id)"
     decision="$(_tc_decide "$claimed_by" "$mine")"
     if [ "$decision" = "other" ] && _tc_is_legacy_self_claim "$claimed_by" "$(claimant_clone_path)"; then decision="mine"; fi
+    # T20261217-895005: the claim of another clone of this machine whose session is over (its clone is
+    # removed, or its lock or heartbeat is dead) is the claim of a PR the owner's own clones left behind.
+    if [ "$decision" = "other" ] && _tc_holder_ended "$claimed_by" "$(_tc_fm_get "$tmp/head" claimed_session)"; then decision="dead-clone"; fi
     out="$decision"
-    if [ "$decision" = mine ]; then
+    if [ "$decision" = mine ] || [ "$decision" = dead-clone ]; then
       while IFS=$'\t' read -r st p; do
         [ -n "$p" ] || continue
         case "$p" in
@@ -1639,13 +1653,15 @@ _tc_main() {
     pr-owner)       _tc_pr_owner "$@" ;;
     pr-head-claim)  _tc_pr_head_claim "$@" ;;
     pr-parked-docs) _tc_pr_parked_docs "$@" ;;
+    host-state)     _tc_host_state "$@"; printf '\n' ;;
+    is-doc-path)    _tc_is_doc_path "$@" ;;
     verify-landed)  _tc_verify_landed "$@" ;;
     reclaimable)    _tc_reclaimable "$@" ;;
     unlock)         _tc_unlock "$@" ;;
     claimant-id)    _tc_claimant_id; printf '\n'; claimant_cache_record "$(_tc_claimant_id 2>/dev/null)" >/dev/null 2>&1 || true ;;
     whois)          claimant_cache_whois "$@" ;;
     claimants)      if [ "${1:-}" = "--prune" ]; then claimant_cache_prune; else claimant_cache_list; fi ;;
-    *) _session_log "usage: task_claim.sh <acquire [--force]|read|release|release-others|pr-owner|pr-head-claim|pr-parked-docs|verify-landed|reclaimable|unlock|claimant-id|whois|claimants> [task-id|pr-number] [args]"; return 64 ;;
+    *) _session_log "usage: task_claim.sh <acquire [--force]|read|release|release-others|pr-owner|pr-head-claim|pr-parked-docs|host-state|is-doc-path|verify-landed|reclaimable|unlock|claimant-id|whois|claimants> [task-id|pr-number] [args]"; return 64 ;;
   esac
 }
 

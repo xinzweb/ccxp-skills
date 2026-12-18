@@ -17,7 +17,7 @@
 #                       --match-head. Relaxes no other gate.
 #
 # The admits that depend on the diff (admitted claim-takeover | claim-only | claim-in-pr | parked-docs-only |
-# close-dead-clone, T20261217-307599) are merged only with --match-head, so a push after the gate
+# close-dead-clone, docs-dead-holder, T20261217-307599, T20261217-895005) are merged only with --match-head, so a push after the gate
 # cannot slip in: without it the entry gate is run here, and one of these values stops the merge (so does
 # a gate that cannot answer, exit 20 or 22). Never with --auto either: an armed auto-merge does not re-pin.
 #
@@ -100,7 +100,7 @@ if [ -z "$match" ] && [ "$own" = 1 ]; then
   # 20 and 22 for our own PR are an unreadable gate (a blip must not read as "no admit")
   [ "$rc" -ne 20 ] && [ "$rc" -ne 22 ] || refuse "entry-gate.sh could not tell what admits PR #$pr (exit $rc): retry"
   case "$(printf '%s' "$gate" | jq -r '.admitted // empty' 2>/dev/null)" in
-    claim-takeover*|claim-only|claim-in-pr|parked-docs-only|close-dead-clone)
+    claim-takeover*|claim-only*|claim-in-pr*|parked-docs-only|close-dead-clone|docs-dead-holder)
       refuse "PR #$pr is admitted by a rule that depends on its diff: --match-head <reviewed sha> is required" ;;
   esac
 fi
@@ -114,7 +114,7 @@ if [ -n "$match" ]; then
   # an armed auto-merge does not re-pin later pushes: not for an admit that depends on the diff
   if [ "$auto" = 1 ]; then
     case "$(printf '%s' "$gate" | jq -r '.admitted // empty' 2>/dev/null)" in
-      claim-takeover*|claim-only|claim-in-pr|parked-docs-only|close-dead-clone)
+      claim-takeover*|claim-only*|claim-in-pr*|parked-docs-only|close-dead-clone|docs-dead-holder)
         refuse "PR #$pr is admitted by a rule that depends on its diff: --auto is not allowed (merge now, pinned)" ;;
     esac
   fi
