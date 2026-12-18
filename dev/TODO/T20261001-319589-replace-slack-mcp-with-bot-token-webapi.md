@@ -209,8 +209,9 @@ doesn't block landing the implementation.
       summaries, 1.4 scope note and the inherited escalation line name the
       `_slack/webapi.sh` form; `secrets-management.md` gains the `SLACK_BOT_TOKEN`
       entry; README prerequisites brought current (`tests/slack_token_transport.bats`).
-      Still MCP-only: `rca/SKILL.md` step 5 and `email-triage/SKILL.md`
-      (out of this slice); `/ipm` step 5b keeps its existing no-MCP handling.
+      Still MCP-only: `email-triage/SKILL.md` (interactive Gmail MCP skill, out of scope);
+      `/ipm` step 5b keeps its existing no-MCP handling. Fourth pass (2026-12-18): `rca/SKILL.md`
+      step 5.5 names the token form (`tests/slack_token_transport.bats`).
 - [x] `labrun-rca/SKILL.md` steps 2–5 rewritten the same way. (read + ack + reply have the token form).
 - [x] `slack-check-reply/SKILL.md`'s maintainer-reply search + standup-thread
       discovery (step 1a) rewritten the same way — note its `from:me` search

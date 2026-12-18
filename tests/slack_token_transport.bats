@@ -40,3 +40,10 @@ load test_helper
 @test "README no longer says labrun-rca and slack-check-reply still call MCP only" {
   ! grep -q 'rewrite pending as a follow-up' "$REPO_ROOT/README.md"
 }
+
+@test "rca step 5.5 post names the token form when no Slack MCP is present" {
+  sed -n '/^### 5.5 Post to Slack/,/^### 6\./p' "$REPO_ROOT/rca/SKILL.md" > "$BATS_TEST_TMPDIR/rca55.txt"
+  grep -q 'slack_send_message' "$BATS_TEST_TMPDIR/rca55.txt"
+  grep -q "webapi.sh post" "$BATS_TEST_TMPDIR/rca55.txt"
+  grep -q "SLACK_BOT_TOKEN" "$BATS_TEST_TMPDIR/rca55.txt"
+}
