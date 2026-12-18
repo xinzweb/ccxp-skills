@@ -1,10 +1,14 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: User request 2026-08-29; scope grown 2026-09-01 (maintainer
   direction, see "## Design update" below — was 2h for a markdown
   checklist, now includes a real skill implementation)
 related: T20260827-238870
+claimed_by: cc1-9f320372:f4af0b02fba1849b
+claimed_role: interactive
+claimed_session: 89c13ab7
+scheduled: 2026-12-14
 ---
 
 # T20260829-362863: `/repo-conventions setup [solo|team]` — bootstrap or migrate a repo's convention mode
