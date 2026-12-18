@@ -30,10 +30,10 @@ undefined_helpers() {
 
 # T20261124-273213: the details view splits AUTOPILOT from WORK; the behavioural cases live in hud/pure.test.ts
 # (they need the claude-code runner), so this pins the structure statically.
-@test "details builds a WORK section before AUTOPILOT, and WORK filters out the autopilot-flagged ledger rows" {
+@test "details builds AUTOPILOT (repo group) before the WORK section (session group), and WORK filters out the autopilot-flagged ledger rows" {
   grep -qE "sectionRows\('AUTOPILOT', statusCells" "$MODEL"
   grep -qE "sectionRows\('WORK', cells, width, WORK_SEP\)" "$MODEL"
-  [ "$(grep -n "sectionRows('AUTOPILOT'" "$MODEL" | head -1 | cut -d: -f1)" -gt "$(grep -n "sectionRows('WORK'" "$MODEL" | cut -d: -f1)" ]
+  [ "$(grep -n "sectionRows('AUTOPILOT'" "$MODEL" | head -1 | cut -d: -f1)" -lt "$(grep -n "sectionRows('WORK'" "$MODEL" | cut -d: -f1)" ]
   grep -qE "led\.running\.filter\(j => !isApJob\(j\)\)" "$MODEL"
 }
 
