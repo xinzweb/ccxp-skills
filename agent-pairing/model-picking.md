@@ -46,3 +46,7 @@ bash <plugin-dir>/agent-pairing/scripts/pick-model.sh <kind> [--owner <model>] [
 
 - Autopilot: `autopilot/SKILL.md` Phase 3 and `autopilot/parallel.md` pass the result as the cycle `Agent` call's `model` and record `--agent general-purpose/<model>` in the ledger start line.
 - Dispatcher jobs: the persona's "Writing a job prompt" and `job-prompt.md` pick the kind and say the chosen model in the ack (the persona refreshes into a session after a plugin update).
+
+## Usage mode
+
+`scripts/usage-mode.sh` prints the throttling mode (GREEN, AMBER, RED; DOP only); contract in its header; tests: `bats tests/usage_mode.bats`.
