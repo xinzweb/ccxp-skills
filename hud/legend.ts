@@ -62,9 +62,10 @@ export const LEGEND: readonly LegendGroup[] = [
     entries: [
       e('▁▂▃▄▅▆▇█', 'strip: how much you had used, one cell per hour (DAY) or day (WEEK), low to full; bright = this round, dim gray = the last round at a cell not reached yet', 'DAY ▁▂▃▄▅'),
       e('·', 'a cell without a sample, this round or the last (also separates parts inside a cell)', 'WEEK ▁▂▃▃···'),
-      e('█', 'bar: what is USED of the window, filling from the left', '███$░░░░░░ 30%'),
-      e('░', 'bar: what is left', '█$█░░░░░░░ 30%'),
-      e('$', 'how much of the window TIME has passed; fill running past the tick is faster than even', '████░$░░░░'),
+      e('█', 'bar: what is USED of the window, filling from the left', '███░░░░░░$ 30%'),
+      e('░', 'bar: what is left', '███░░░░░░$ 30%'),
+      e('$', 'projected runout time at your current rate (cell 10 = no runout before the reset); fill reaching it means running out', '████░░░$░░'),
+      e('mode G|A|R', 'throttling mode, the worse of DAY and WEEK: G no cap, A 2 jobs at a time, R 1 job at a time', '|| mode A'),
       e('↻', 'resets at', '↻22:59'),
     ],
   },

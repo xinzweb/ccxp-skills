@@ -32,6 +32,7 @@
 #    "ci": null | {"state","at"[,"eta"][,"repo"]},   # last run of the CONFIGURED workflow (hud-ci.sh); eta only while running; repo = the name of the repository it reports (`ci.repo`, else the session's clone)
 #    "nightly": null | {"red","green"?,"strip"},   # SynxDB nightly: red and green days in the last 30 UTC days + last-7-days strip (+ - .), cached 30 min (hud-nightly.sh)
 #    "kpi": null | {"at","ci_green"?,"backlog"?,"ttfr_h"?,"ttr_h"?},   # ops KPIs from the repo's ccxp-kpi file in the profile dir (hud-kpi.sh): null when the file is missing, unreadable or older than 2 days
+#    "usage_mode"?: {"mode":"GREEN|AMBER|RED","windows":[{"label":"DAY|WEEK","known":bool,"used","rate_pct_h","runout_h"?,"p","cell","fill","colour"}]},   # usage-mode.sh --json (marker cell, colour and mode of each window); absent when it cannot run
 #    "rate_rounds"?: {"five_hour":[{"r":<reset>,"s":[{"t","u"}]}],"seven_day":[..]},   # the newest 3 usage windows of each history log (hud-rate-cache.sh rounds), for the HUD's last-round strip; absent without any log; local files only
 #    "rca": null | {"done","total","unhandled","items":[{"ts","run","workflow","state","age"}]},   # RCA progress of the Slack failure alerts of the last 7 days, from the local alert-state file (alerts-due.sh list; hud-rca.sh): total/done counts, unhandled = reported|unhandled older than stdin `rca_grace_minutes` (default 30), items newest first (max 20; age in minutes); null when there is no alert line; local file only, no Slack or network
 #    "hub": null | {"hub","open","pins","top"},   # hub cell (hud-hub.sh): open tasks across the members of the hub repo (git config ccxp.hubRepo / CCXP_HUB_REPO, or this repo when its origin default branch carries dev/HUB.md), the pins that name an open task, and the first one as top = null | {"repo","id","title"}; answered from a cache (default 5 min), detached refresh, no network or todo-hub run on a render; null when no hub is configured or nothing is cached yet
@@ -231,6 +232,11 @@ hud-data() {
     rate_rounds=$(jq -nc --argjson d "${rounds_day:-[]}" --argjson w "${rounds_week:-[]}" '{five_hour: $d, seven_day: $w}' 2>/dev/null) || rate_rounds="null"
   fi
 
+  # The throttling mode and the per-window runout marker: the one implementation, agent-pairing/scripts/usage-mode.sh (T20261217-416803).
+  local usage_mode
+  usage_mode=$(bash "$_HD_DIR/../../agent-pairing/scripts/usage-mode.sh" --json 2>/dev/null) || usage_mode="null"
+  [ -n "$usage_mode" ] || usage_mode="null"
+
   local last_input_at
   last_input_at=$(sl-last-input-epoch "$LAST_INPUT_STATE_DIR" "$session_id")
   [[ "$last_input_at" =~ ^[0-9]+$ ]] || last_input_at=0
@@ -238,7 +244,7 @@ hud-data() {
   jq -n -c \
     --arg task_id "$task_id" --arg task_title "$task_title" \
     --arg branch "$branch" --arg worktree "$worktree" --arg cwd "$cwd" --arg slug "$slug" --arg top "$top" \
-    --arg head "$head" --arg dirty "$dirty" --arg gh_account "$gh_account" --arg rec "$rec" --argjson apstats "$ap_stats" --argjson apconfig "$ap_config" --argjson ledger "$ledger" --argjson session "$session" --argjson queue "$queue" --argjson chain "$chain" --argjson ci "$ci" --argjson kpi "$kpi" --argjson bus "$bus" --argjson nightly "$nightly" --argjson rca "$rca" --argjson hub "$hub" --argjson issues "$issues" --argjson trend "$trend" --argjson plugin "$plugin" --argjson behind "$behind" --argjson rate_rounds "$rate_rounds" --arg repo "$repo_name" --arg active_repo "$active_name" --arg anchor_chip "$anchor_chip" --argjson last_input_at "$last_input_at" '
+    --arg head "$head" --arg dirty "$dirty" --arg gh_account "$gh_account" --arg rec "$rec" --argjson apstats "$ap_stats" --argjson apconfig "$ap_config" --argjson ledger "$ledger" --argjson session "$session" --argjson queue "$queue" --argjson chain "$chain" --argjson ci "$ci" --argjson kpi "$kpi" --argjson bus "$bus" --argjson nightly "$nightly" --argjson rca "$rca" --argjson hub "$hub" --argjson issues "$issues" --argjson trend "$trend" --argjson plugin "$plugin" --argjson behind "$behind" --argjson rate_rounds "$rate_rounds" --argjson usage_mode "$usage_mode" --arg repo "$repo_name" --arg active_repo "$active_name" --arg anchor_chip "$anchor_chip" --argjson last_input_at "$last_input_at" '
     ($rec | split("\u001f")) as $f
     | {repo: $repo, task_id: $task_id, task_title: $task_title, chain: $chain, branch: $branch, worktree: $worktree,
        cwd: $cwd, repo_slug: (if $slug == "" then null else $slug end),
@@ -258,7 +264,8 @@ hud-data() {
        last_input_at: $last_input_at}
       + (if $session then {session: {label: $session.label, others: $session.others, other_labels: $session.other_labels}} else {} end)
       + (if $anchor_chip != "" then {anchor_chip: $anchor_chip} else {} end)
-      + (if $rate_rounds then {rate_rounds: $rate_rounds} else {} end)'
+      + (if $rate_rounds then {rate_rounds: $rate_rounds} else {} end)
+      + (if $usage_mode then {usage_mode: $usage_mode} else {} end)'
 }
 
 if [[ "${BASH_SOURCE[0]:-}" == "${0:-}" ]]; then
