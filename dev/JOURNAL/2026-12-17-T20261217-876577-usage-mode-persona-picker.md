@@ -1,5 +1,5 @@
 ---
-status: Open
+status: Done
 estimation: 3
 type: feature
 source: owner chat 2026-12-17 (token throttling), d256, d257
@@ -35,3 +35,9 @@ related: T20261217-333788, T20261217-416803, T20261217-295622, T20261217-152484
 ## Done criteria
 
 - Tests pass in CI (`bats tests/`); nothing released, no version bump.
+
+## Closed (2026-12-17)
+
+- `pick-model.sh`: fable is a bad value everywhere (`--owner fable` exits 2; decisions and config naming it are skipped); the table gives haiku for lookup and status-probe, sonnet for every other kind including autopilot cycles (`--task-file`, `--estimation`, `--type` accepted and ignored); owner-named opus (flag, decision or config pin) is still honoured as an explicit choice.
+- Persona (`agent-pairing/assets/ccxp-agent.md`): `model: opus` in the frontmatter; a "Usage mode (throttling)" section (reads `usage-mode.sh --explain` each user turn and on every job result, announces a mode change once, queues beyond the DOP, resumes always allowed); a `fork` is picked by its work; each result is judged for effectiveness before relaying. `agent-pairing/job-prompt.md` follows.
+- Tests: `tests/pick_model.bats` (21), `tests/agent_pairing.bats` (78).

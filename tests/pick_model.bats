@@ -17,7 +17,7 @@ function decisions() { # decisions '<json array body>' (entries listed oldest fi
 
 @test "table: every kind maps to its model" {
   for pair in lookup=haiku status-probe=haiku docs=sonnet record-answers=sonnet code=sonnet review=sonnet \
-    research=opus design=opus debug=opus rca=opus autopilot=sonnet; do
+    research=sonnet design=sonnet debug=sonnet rca=sonnet autopilot=sonnet; do
     run bash "$PICK" "${pair%%=*}"
     [ "$status" -eq 0 ]; [ "$output" = "${pair##*=}" ]
   done
@@ -42,15 +42,20 @@ function decisions() { # decisions '<json array body>' (entries listed oldest fi
   run bash "$PICK" lookup --owner opus; [ "$output" = opus ]
 }
 
-@test "fable is accepted from the owner, a decision and the config, never from the table" {
-  run bash "$PICK" code --owner fable; [ "$output" = fable ]
+@test "fable is refused everywhere: --owner exits 2, a decision or config naming it is skipped" {
+  run bash "$PICK" code --owner fable; [ "$status" -eq 2 ]
   decisions '{"ref":"d1","text":"model-pick: design=fable","status":"active"}'
-  run bash "$PICK" design; [ "$output" = fable ]
+  run bash "$PICK" design; [ "$output" = sonnet ]
   rm "$CCXP_DECISIONS_FILE"
-  echo '{"modelPick":{"code":"fable"}}' >"$CLAUDE_CONFIG_DIR/ccxp-hud.json"
-  run bash "$PICK" code; [ "$output" = fable ]
+  echo '{"modelPick":{"code":"fable","all":"fable"}}' >"$CLAUDE_CONFIG_DIR/ccxp-hud.json"
+  run bash "$PICK" code; [ "$output" = sonnet ]
   rm "$CLAUDE_CONFIG_DIR/ccxp-hud.json"
-  for k in lookup docs design autopilot; do run bash "$PICK" "$k"; [ "$output" != fable ]; done
+  for k in lookup docs design autopilot research; do run bash "$PICK" "$k"; [ "$output" != fable ]; [ "$output" != opus ]; done
+}
+
+@test "jobs are never opus from the table; an owner-named opus is an explicit choice and is honoured" {
+  for k in lookup status-probe docs record-answers code review research design debug rca autopilot; do run bash "$PICK" "$k"; [ "$output" != opus ]; done
+  run bash "$PICK" research --owner opus --explain; [ "$output" = "opus owner" ]
 }
 
 @test "bad --owner value is exit 2, never a fallback" {
@@ -95,40 +100,20 @@ function decisions() { # decisions '<json array body>' (entries listed oldest fi
 
 @test "malformed or missing decisions file falls through to config then table" {
   echo 'garbage' >"$CCXP_DECISIONS_FILE"
-  run bash "$PICK" design; [ "$output" = opus ]
+  run bash "$PICK" design; [ "$output" = sonnet ]
   rm "$CCXP_DECISIONS_FILE"
-  run bash "$PICK" design; [ "$output" = opus ]
+  run bash "$PICK" design; [ "$output" = sonnet ]
 }
 
-@test "autopilot: estimation maps to sonnet below 5 and opus from 5" {
-  for e in 1 2 3 4; do run bash "$PICK" autopilot --estimation "$e" --type feature; [ "$output" = sonnet ]; done
-  for e in 5 8; do run bash "$PICK" autopilot --estimation "$e" --type feature; [ "$output" = opus ]; done
-}
-
-@test "autopilot: research, rca and spike types are opus; bug from estimation 3" {
-  for t in research rca spike; do run bash "$PICK" autopilot --estimation 1 --type "$t"; [ "$output" = opus ]; done
-  run bash "$PICK" autopilot --estimation 2 --type bug; [ "$output" = sonnet ]
-  run bash "$PICK" autopilot --estimation 3 --type bug; [ "$output" = opus ]
-  run bash "$PICK" autopilot --estimation 1 --type chore; [ "$output" = sonnet ]
-}
-
-@test "autopilot reads estimation and type from a task file, never haiku" {
+@test "autopilot cycles are sonnet whatever the estimation, type or task file (the options are accepted and ignored)" {
+  for e in 1 3 5 8; do run bash "$PICK" autopilot --estimation "$e" --type feature; [ "$output" = sonnet ]; done
+  for ty in research rca spike bug; do run bash "$PICK" autopilot --estimation 8 --type "$ty"; [ "$output" = sonnet ]; done
   t="$BATS_TEST_TMPDIR/T1-x.md"
-  printf -- '---\nstatus: Open\nestimation: 5\ntype: feature\n---\n\n# T1\n' >"$t"
-  run bash "$PICK" autopilot --task-file "$t" --explain; [ "$output" = "opus table: estimation>=5" ]
-  printf -- '---\nstatus: Open\nestimation: 1 # small\ntype: chore\n---\n' >"$t"
-  run bash "$PICK" autopilot --task-file "$t"; [ "$output" = sonnet ]
+  printf -- '---\nstatus: Open\nestimation: 8\ntype: research\n---\n' >"$t"
+  run bash "$PICK" autopilot --task-file "$t" --explain; [ "$output" = "sonnet table: autopilot" ]
   run bash "$PICK" autopilot --task-file "$BATS_TEST_TMPDIR/missing.md"; [ "$output" = sonnet ]
-  printf 'no frontmatter\nestimation: 8\n' >"$t"
-  run bash "$PICK" autopilot --task-file "$t"; [ "$output" = sonnet ]
-}
-
-@test "autopilot: explicit flags beat the task file; config pins the cycle model" {
-  t="$BATS_TEST_TMPDIR/T1-x.md"
-  printf -- '---\nestimation: 8\ntype: research\n---\n' >"$t"
-  run bash "$PICK" autopilot --task-file "$t" --estimation 1 --type chore; [ "$output" = sonnet ]
-  echo '{"modelPick":{"autopilot":"sonnet"}}' >"$CLAUDE_CONFIG_DIR/ccxp-hud.json"
-  run bash "$PICK" autopilot --estimation 8; [ "$output" = sonnet ]
+  echo '{"modelPick":{"autopilot":"haiku"}}' >"$CLAUDE_CONFIG_DIR/ccxp-hud.json"
+  run bash "$PICK" autopilot --estimation 8; [ "$output" = haiku ]   # an owner pin still wins
 }
 
 @test "sourceable: sourcing defines pick-model without running it" {
@@ -155,7 +140,7 @@ function decisions() { # decisions '<json array body>' (entries listed oldest fi
   run bash "$PICK" autopilot --estimation 8; [ "$output" = haiku ]
   rm "$CCXP_DECISIONS_FILE"
   echo '{"modelPick":{"all":"opus"}}' >"$CLAUDE_CONFIG_DIR/ccxp-hud.json"
-  run bash "$PICK" autopilot --estimation 1; [ "$output" = opus ]
+  run bash "$PICK" autopilot --estimation 1; [ "$output" = opus ]   # an owner-set pin is an explicit choice
 }
 
 @test "model-picking.md is linked from the agent-pairing skill and states the opus authorization" {
@@ -168,9 +153,9 @@ function decisions() { # decisions '<json array body>' (entries listed oldest fi
   mkdir -p "$d/agent-pairing/scripts" "$d/hud/scripts" "$d/_session"
   cp "$PICK" "$d/agent-pairing/scripts/"; cp "$REPO_ROOT/_session/profile-dir.sh" "$d/_session/"
   printf '#!/usr/bin/env bash\necho boom >&2\nexit 1\n' >"$d/hud/scripts/ledger.sh"
-  run bash "$d/agent-pairing/scripts/pick-model.sh" research; [ "$status" -eq 0 ]; [ "$output" = opus ]
-  echo '{"modelPick":{"research":"sonnet"}}' >"$CLAUDE_CONFIG_DIR/ccxp-hud.json"
-  run bash "$d/agent-pairing/scripts/pick-model.sh" research; [ "$output" = sonnet ]
+  run bash "$d/agent-pairing/scripts/pick-model.sh" research; [ "$status" -eq 0 ]; [ "$output" = sonnet ]
+  echo '{"modelPick":{"research":"haiku"}}' >"$CLAUDE_CONFIG_DIR/ccxp-hud.json"
+  run bash "$d/agent-pairing/scripts/pick-model.sh" research; [ "$output" = haiku ]
 }
 
 @test "model-picking.md carries the kind mapping, the sonnet fallback and the standing-preference line" {

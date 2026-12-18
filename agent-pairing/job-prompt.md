@@ -19,9 +19,9 @@ The persona keeps every rule a job prompt must carry to be safe without this doc
 
 ## Agent type and model
 
-- `general-purpose` by default; `Explore` for read-only searches; `Plan` for design work; `fork` when the request builds on earlier conversation (it inherits your context).
+- `general-purpose` by default; `Explore` for read-only searches; `Plan` for design work; `fork` when the request builds on earlier conversation (it sees your context but does not inherit your model: pick it by its work, as for any job).
 - `Explore` and `Plan` skip CLAUDE.md, so use `general-purpose` when the repo's rules matter.
-- Model: run `bash <plugin-dir>/agent-pairing/scripts/pick-model.sh <kind> [--owner <model>]` (read-only; kinds and overrides in `agent-pairing/model-picking.md`): the `<kind>` is one of `lookup`, `status-probe` (gives `haiku`), `docs`, `record-answers`, `code`, `review` (`sonnet`), `research`, `design`, `debug`, `rca` (`opus`), never a model name. Pass `--owner <alias>` (`haiku|sonnet|opus|fable`; map a full model id to its alias, never drop the choice) when the user named a model; pass the result as the Agent `model` and in `--agent <type>/<model>`; name it in the ack; a failing helper means `sonnet`. `fork` inherits the parent model.
+- Model: run `bash <plugin-dir>/agent-pairing/scripts/pick-model.sh <kind> [--owner <model>]` (read-only; kinds and overrides in `agent-pairing/model-picking.md`): the `<kind>` is one of `lookup`, `status-probe` (gives `haiku`), `docs`, `record-answers`, `code`, `review` (`sonnet`), `research`, `design`, `debug`, `rca` (`sonnet` too: jobs are never opus unless the owner names it, never fable), never a model name. Pass `--owner <alias>` (`haiku|sonnet|opus`; map a full model id to its alias, never drop the choice) when the user named a model; pass the result as the Agent `model` and in `--agent <type>/<model>`; name it in the ack; a failing helper means `sonnet`. The dispatcher stays on opus whatever the usage mode; the mode only limits parallelism (`agent-pairing/model-picking.md`).
 
 ## Merge-gate paragraph
 

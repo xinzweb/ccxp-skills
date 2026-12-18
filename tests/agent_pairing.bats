@@ -997,9 +997,16 @@ install_outdated_agent() {
   grep -q 'never touch the user.s own clones, and trash the /tmp clone when done (never `rm`)' "$f"
   grep -q 'Explore. and .Plan. skip CLAUDE.md' "$f"
   grep -q 'pick-model.sh <kind> \[--owner m\]' "$f"
+  # throttling (d256-d258): the dispatcher stays on opus, jobs sonnet or haiku, no fable, fork not inherit, mode changes announced once
+  grep -q '^model: opus' "$f"
+  grep -q 'usage-mode.sh --explain' "$f"
+  grep -q 'mode now AMBER: 2 jobs at a time' "$f"
+  grep -q 'it does not inherit your model' "$f"
+  grep -q 'Judge each result for effectiveness' "$f"
   # moved detail exists in the doc
   grep -q 'agent-pairing/scripts/pick-model.sh <kind>' "$d"
-  grep -q '`fork` inherits the parent model' "$d"
+  grep -q 'does not inherit your model' "$d"
+  grep -q 'never fable' "$d"
   grep -q 'a failing helper means `sonnet`' "$d"
   grep -q 'Pass `--owner <alias>`' "$d"
   grep -q 'map a full model id to its alias' "$d"
