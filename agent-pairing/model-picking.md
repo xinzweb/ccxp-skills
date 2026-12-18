@@ -49,4 +49,4 @@ bash <plugin-dir>/agent-pairing/scripts/pick-model.sh <kind> [--owner <model>] [
 
 ## Usage mode
 
-`scripts/usage-mode.sh` prints the throttling mode (GREEN, AMBER, RED; DOP only); contract in its header; tests: `bats tests/usage_mode.bats`.
+`scripts/usage-mode.sh` prints the throttling mode (GREEN, AMBER, RED; DOP only); contract in its header; tests: `bats tests/usage_mode.bats`. `scripts/dop-gate.sh check` turns the mode into a limit on running jobs (AMBER 2, RED 1; `hooks/dop-hook.sh` on the Agent tool, `job-launch.sh` for `claude --bg`); tests: `bats tests/dop_gate.bats`.
