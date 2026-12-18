@@ -1,12 +1,12 @@
 ---
-status: In Progress
+status: Done
 estimation: 2
 source: 'owner "gate bug, fix it." (issue #647), job #112, read-only check of 9.4.0 against five real stuck PRs'
 related: T20261217-307599
 description: Entry gate admits the real shapes of five stuck PRs, written by removed clones, without opening a steal path
-claimed_by: cc1-50ac6891:dc9a0eccb938f1ba
-claimed_role: interactive
-claimed_session: 2bcc17df
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-14
 ---
 
@@ -31,3 +31,10 @@ scheduled: 2026-12-14
 
 - A docs PR that does not touch the task file; a close PR with an epic edit beyond the task's own line; a claim by a clone of another machine; an implementation PR on an owned task.
 - SemVer: MINOR (changed behaviour of an existing skill, new `admitted` values).
+
+## Closed (2026-12-18)
+
+- Shipped in PR #659 (merged): `claim-only:dead-clone`, `claim-in-pr:dead-clone`, `--close` with the queue strike and epic link lines, `docs-dead-holder`, merge-base comparison, `merge.sh` pins for every new value.
+- Independent review of #659 found 3 majors (orphan outranks the registry, docs lacked the open-PR check, a second `claimed_by` line could slip in) and several minors; all fixed before merge.
+- Real PRs: build-pipeline #5848 and #5851 admitted; #5849 and #5853 defer while their holders' clones still exist and read `alive`.
+- SemVer: MINOR. Not released.
