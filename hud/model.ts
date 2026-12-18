@@ -1,7 +1,7 @@
 // ccxp-hud model: pure snapshot + band layout. No `$`, so it is unit-testable.
 
 import { cells as cellWidths, displayWidth } from './fill'
-import type { DetailGroup, ApConfig, ApStats, RateRound, Behind, Bus, Autopilot, Ci, CiState, Field, HelperData, Hub, HudConfig, JobStats, Jobs, Issues, Kpi, Ledger, Nightly, PluginVersion, Queue, Rca, RcaState, SessionInfo, Snapshot, Trend, TrendRow } from '../types'
+import type { UsageMode, UsageColour, UsageModeWindow, DetailGroup, ApConfig, ApStats, RateRound, Behind, Bus, Autopilot, Ci, CiState, Field, HelperData, Hub, HudConfig, JobStats, Jobs, Issues, Kpi, Ledger, Nightly, PluginVersion, Queue, Rca, RcaState, SessionInfo, Snapshot, Trend, TrendRow } from '../types'
 
 export type { Autopilot, Ci, HelperData, Jobs, Snapshot }
 
@@ -271,6 +271,14 @@ export function parseHelper(stdout: string): HelperData | null {
     finite(x?.r) && Array.isArray(x.s) ? [{ r: x.r, ...(finite(x.u) ? { u: x.u } : {}), s: x.s.slice(-500).flatMap((y: any) => (finite(y?.t) && finite(y?.u) ? [{ t: y.t, u: y.u }] : [])) }] : [])
   const rr = r.rate_rounds as { five_hour?: unknown; seven_day?: unknown } | null | undefined
   const rateRounds = { five_hour: roundsOf(rr?.five_hour), seven_day: roundsOf(rr?.seven_day) }
+  const COLOURS = ['GREEN', 'AMBER', 'RED']
+  const um = r.usage_mode as { mode?: unknown; windows?: unknown } | null | undefined
+  const usageMode: UsageMode | null = um && typeof um.mode === 'string' && COLOURS.includes(um.mode) && Array.isArray(um.windows)
+    ? { mode: um.mode as UsageColour, windows: um.windows.slice(0, 2).flatMap((x: any): UsageModeWindow[] =>
+        (x?.label === 'DAY' || x?.label === 'WEEK') && x.known === true && finite(x.used) && finite(x.p) && finite(x.fill) && COLOURS.includes(x.colour)
+          ? [{ label: x.label, known: true, used: x.used, p: Math.max(0, Math.min(10, x.p)), cell: Math.max(1, Math.min(10, Math.round(x.p))), fill: x.fill, colour: x.colour, ...(finite(x.runout_h) && x.runout_h >= 0 ? { runout_h: x.runout_h } : {}) }]
+          : []) }
+    : null
   const rc = r.rca
   let rca: Rca | null = null
   if (typeof rc === 'object' && rc !== null && !Array.isArray(rc)) {
@@ -446,6 +454,7 @@ export function parseHelper(stdout: string): HelperData | null {
     plugin,
     last_input_at: num(r.last_input_at),
     ...(rateRounds.five_hour.length || rateRounds.seven_day.length ? { rate_rounds: rateRounds } : {}),
+    ...(usageMode ? { usage_mode: usageMode } : {}),
   }
 }
 
@@ -560,7 +569,7 @@ export function formatResetShort(resetsAt: number, nowMs: number, tz?: string, w
  * its log samples and `prev` the window before it (the "last round"). `rolled`: the window expired and the new one is not known
  * yet (0% used, no reset time, only the last round to draw).
  */
-export type RateWindow = { label: string; used: number; resetsAt: number | null; sec: number; rolled?: true; samples?: ReadonlyArray<RateSample>; prev?: RateRound }
+export type RateWindow = { label: string; used: number; resetsAt: number | null; sec: number; rolled?: true; samples?: ReadonlyArray<RateSample>; prev?: RateRound; mode?: UsageModeWindow }
 
 /**
  * The windows worth showing, 5-hour first. A live reading of the engine wins. Without one (the window expired, or the engine does
@@ -583,8 +592,11 @@ export function rateWindows(snap: Pick<Snapshot, 'rateUsed' | 'rateResetsAt' | '
     if (newest.r - now > 0) out.push({ label, used: Math.max(0, newest.u ?? 0, ...newest.s.map(x => x.u)), resetsAt: newest.r, sec, samples: newest.s, prev: rounds[1] })
     else out.push({ label, used: 0, resetsAt: null, sec, rolled: true, prev: newest })
   }
+  const modeOf = (label: 'DAY' | 'WEEK') => snap.helper?.usage_mode?.windows.find(m => m.label === label)
   add('5h', snap.rateUsed, snap.rateResetsAt, RATE_WINDOW_SEC, snap.rateHistory, snap.helper?.rate_rounds?.five_hour ?? [])
   add('7d', snap.rate7Used, snap.rate7ResetsAt, RATE_WINDOW_7D_SEC, snap.rate7History, snap.helper?.rate_rounds?.seven_day ?? [])
+  // the runout marker and colour of a window come from usage-mode.sh (one formula); a rolled window has none: GREEN, marker on cell 10
+  for (const w of out) w.mode = w.rolled ? undefined : modeOf(w.label === '5h' ? 'DAY' : 'WEEK')
   return out
 }
 
@@ -694,23 +706,25 @@ function stripSegs(w: RateWindow, nowMs: number): Seg[] {
 }
 
 /**
- * The 10-cell %used bar: `round(used / 10)` cells filled from the left, with the pace tick `$` over cell
- * `k = clamp(round(timeElapsedPct / 10), 1, 10)` where `timeElapsedPct` is the share of the window's TIME already passed.
- * Fill running past the tick = faster than even.
+ * The 10-cell %used bar: `round(used / 10)` cells filled from the left, with the `$` over cell `k = clamp(round(marker), 1, 10)`,
+ * where `marker` is the PROJECTED RUNOUT TIME at the current usage rate in cells (cell k = k tenths of the window; 10 = the window
+ * end or later, also when nothing is used; formula in `agent-pairing/scripts/usage-mode.sh`). The `$` moves left as the burn rate
+ * rises; fill reaching it means running out.
  */
-export function usageBar(used: number, timeElapsedPct: number): string {
+export function usageBar(used: number, marker: number): string {
   const filled = Math.max(0, Math.min(10, Math.round(used / 10)))
-  const k = Math.max(1, Math.min(10, Math.round(timeElapsedPct / 10)))
+  const k = Math.max(1, Math.min(10, Math.round(marker)))
   let out = ''
   for (let i = 1; i <= 10; i++) out += i === k ? '$' : i <= filled ? '█' : '░'
   return out
 }
 
-/** The share of the window's time already passed, 0-100; a rolled window has not started. */
-const elapsedPct = (w: RateWindow, nowMs: number): number =>
-  w.resetsAt === null ? 0 : Math.max(0, Math.min(100, 100 - ((w.resetsAt - nowMs / 1000) / w.sec) * 100))
+/** The runout marker of a window in cells: from usage-mode.sh, else cell 10 (nothing known means no projected runout). */
+const markerOf = (w: RateWindow): number => w.mode?.p ?? 10
 
-const toneOf = (w: RateWindow, nowMs: number): Tone => usageTone(w.used, w.resetsAt, nowMs, w.sec)
+const MODE_TONE: Record<UsageColour, Tone> = { GREEN: 'success', AMBER: 'warning', RED: 'error' }
+/** A window's tone: the colour usage-mode.sh gives it (GREEN, AMBER, RED); without that data the older projection rule. */
+const toneOf = (w: RateWindow, nowMs: number): Tone => (w.mode ? MODE_TONE[w.mode.colour] : w.rolled ? 'success' : usageTone(w.used, w.resetsAt, nowMs, w.sec))
 
 const SEP_BOX: Seg = { text: ' │ ', dim: true }
 
@@ -739,7 +753,7 @@ function usageLine(w: RateWindow, nowMs: number, form: UsageForm): Seg[] {
   const pct: Seg = { text: `${used}%`.padStart(4), color: tone }
   if (form === 3) return [label, pct]
   if (form === 2) return [label, { text: '█', color: tone }, { text: ' ' }, pct, ...(reset.length ? [{ text: ' · ', dim: true }, ...reset] : [])]
-  const bar: Seg = { text: usageBar(used, elapsedPct(w, nowMs)), color: tone }
+  const bar: Seg = { text: usageBar(used, markerOf(w)), color: tone }
   const tail: Seg[] = [bar, { text: ' ' }, pct, ...(reset.length ? [SEP_BOX, ...reset] : [])]
   if (form === 1) return [label, ...tail]
   const strip = stripSegs(w, nowMs)
@@ -747,12 +761,21 @@ function usageLine(w: RateWindow, nowMs: number, form: UsageForm): Seg[] {
   return [label, ...strip, ...(pad > 0 ? [{ text: ' '.repeat(pad) }] : []), SEP_BOX, ...tail]
 }
 
-/** `runs out in 28m` of a window: shown exactly when the tone is red and something is left (red there means `rateRunoutSec` is non-null). */
+/** ` · runs out in 2.5h` of a window (details): the projected runout at the current rate, shown whenever there is one. */
 function runoutSegs(w: RateWindow, nowMs: number): Seg[] {
-  const tone = toneOf(w, nowMs)
-  if (tone !== 'error' || usedOf(w) >= 100) return []
-  const s = rateRunoutSec(w.used, w.resetsAt, nowMs, w.sec)
-  return s === null ? [] : [{ text: ` · runs out in ${formatRunout(s / 3600)}`, color: tone }]
+  const h = w.mode?.runout_h
+  if (h === undefined || usedOf(w) >= 100) return []
+  return [{ text: ` · runs out in ${formatRunout(h)}`, color: toneOf(w, nowMs) }]
+}
+
+/** Words of the effect of each mode (degree of parallelism; the dispatcher always stays on opus). */
+const MODE_DOP: Record<UsageColour, string> = { GREEN: 'no new cap', AMBER: '2 jobs at a time', RED: '1 job at a time' }
+const MODE_LETTER: Record<UsageColour, string> = { GREEN: 'G', AMBER: 'A', RED: 'R' }
+
+/** The throttling mode cell of the band (`mode A`), amber and underlined when it is not GREEN; [] without usage-mode data. */
+function modeSegs(snap: Pick<Snapshot, 'helper'>): Seg[] {
+  const m = snap.helper?.usage_mode?.mode
+  return m === undefined ? [] : [{ text: `mode ${MODE_LETTER[m]}`, color: MODE_TONE[m], ...(m === 'RED' ? { alert: true } : {}) }]
 }
 
 /**
@@ -770,7 +793,10 @@ export function usageLines(snap: Snapshot, width: number, nowMs: number, details
     if (lines.every(l => widthOf(l) <= width)) break
     lines = at(form)
   }
-  return details ? lines.map((l, i) => [...l, ...runoutSegs(ws[i]!, nowMs)]) : lines
+  if (!details) return lines
+  const rows = lines.map((l, i) => [...l, ...runoutSegs(ws[i]!, nowMs)])
+  const m = snap.helper?.usage_mode?.mode
+  return m === undefined ? rows : [...rows, [{ text: 'MODE ' }, { text: `${m} (${MODE_DOP[m]})`, color: MODE_TONE[m] }]]
 }
 
 /** Label of each window in the merged usage row, and the `reset` glyph: `↻` (U+21BB) is one column wide everywhere, where `⏰` (U+23F0) is two. */
@@ -795,7 +821,7 @@ function usagePiece(w: RateWindow, nowMs: number, form: UsageForm): { segs: Seg[
   const at: Seg[] = w.rolled ? [{ text: ` ${RESET_GLYPH}--:--`, dim: true }] : reset !== null ? [{ text: ` ${RESET_GLYPH}${reset.when}` }] : []
   const zone = reset?.zone ?? ''
   if (form === 2) return { segs: [label, { text: '█', color: tone }, { text: ' ' }, pct, ...at], zone }
-  const bar: Seg = { text: usageBar(used, elapsedPct(w, nowMs)), color: tone }
+  const bar: Seg = { text: usageBar(used, markerOf(w)), color: tone }
   const tail: Seg[] = [bar, { text: ' ' }, pct, ...at]
   if (form === 1) return { segs: [label, ...tail], zone }
   return { segs: [label, ...stripSegs(w, nowMs), { text: ' ' }, ...tail], zone }
@@ -813,7 +839,8 @@ export function usageRow(snap: Snapshot, width: number, nowMs: number): Seg[] {
   const build = (form: UsageForm): Seg[] => {
     const pieces = ws.map(w => usagePiece(w, nowMs, form))
     const last = pieces.findLastIndex(p => p.zone !== '') // the zone follows the last clock of the row
-    return pieces.flatMap((p, i) => [...(i > 0 ? [SEP_WINDOWS] : []), ...p.segs, ...(i === last ? [{ text: ` ${p.zone}` }] : [])])
+    const flat = pieces.flatMap((p, i) => [...(i > 0 ? [SEP_WINDOWS] : []), ...p.segs, ...(i === last ? [{ text: ` ${p.zone}` }] : [])])
+    return form <= 2 && modeSegs(snap).length ? [...flat, SEP_WINDOWS, ...modeSegs(snap)] : flat
   }
   let row = build(0)
   for (const form of [1, 2, 3] as UsageForm[]) {

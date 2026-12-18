@@ -922,3 +922,12 @@ JSON
   run _hud "$repo" --json
   [ "$(jq -c '.rate_rounds' <<<"$output")" = '{"five_hour":[],"seven_day":[{"r":1800400000,"s":[{"t":1800000000,"u":41}]},{"r":1799795200,"s":[{"t":1799400000,"u":7}]}]}' ]
 }
+
+@test "--json: usage_mode carries usage-mode.sh's mode and each window's marker (T20261217-416803)" {
+  local repo now; repo=$(_make_repo r-usage-mode); now=$(date +%s)
+  mkdir -p "$CCXP_HUD_CACHE_DIR"
+  printf '{"version":1,"written_at":%s,"five_hour":{"used_percentage":50,"resets_at":%s}}\n' "$now" "$((now + 13500))" > "$CCXP_HUD_CACHE_DIR/rate-limits.json"
+  run _hud "$repo" --json
+  [ "$(jq -r '.usage_mode.mode' <<<"$output")" = RED ]   # 50% used 1.25 h in: runs out at 2.5 h (cell 5), fill reaches the marker
+  [ "$(jq -r '.usage_mode.windows[0] | "\(.label) \(.known) \(.cell)"' <<<"$output")" = "DAY true 5" ]
+}

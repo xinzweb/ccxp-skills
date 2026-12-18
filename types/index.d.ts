@@ -329,6 +329,8 @@ export type HelperData = {
    * and the window to keep showing while the engine reports none. Absent without any log.
    */
   rate_rounds?: { five_hour: ReadonlyArray<RateRound>; seven_day: ReadonlyArray<RateRound> }
+  /** Throttling mode and per-window runout marker from `agent-pairing/scripts/usage-mode.sh --json` (T20261217-416803); absent when it cannot run. */
+  usage_mode?: UsageMode
   /** The anchor chip text from the registry record: `anchor`, `anchor · repo` after a /repo switch, `unanchored`; absent without a record. */
   anchor_chip?: string
   /** dev/TODO/queue.md breakdown; null when the repo has no queue. */
@@ -358,6 +360,10 @@ export type HelperData = {
 export type Jobs = { running: number; waiting: number; failed: number }
 
 /** One usage window of the history log: its reset time (epoch seconds), its samples (`t` = slot start epoch s, `u` = percent used) and, for the window `rate-limits.json` holds, the newest percent `u`. */
+export type UsageColour = 'GREEN' | 'AMBER' | 'RED'
+/** One window of `usage-mode.sh --json`: `p` is the runout marker in cells (10 = at or past the window end), `runout_h` hours from now (absent: never). */
+export type UsageModeWindow = { label: 'DAY' | 'WEEK'; known: boolean; used: number; p: number; cell: number; fill: number; colour: UsageColour; runout_h?: number }
+export type UsageMode = { mode: UsageColour; windows: ReadonlyArray<UsageModeWindow> }
 export type RateRound = { r: number; s: ReadonlyArray<{ t: number; u: number }>; u?: number }
 
 export type Snapshot = {

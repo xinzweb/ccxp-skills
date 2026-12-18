@@ -129,15 +129,16 @@ DAY ▁▂▃▄▅ ████░$░░░░ 42% ↻18:20 || WEEK ▁▂▃�
 Just after the 5-hour window rolled over (nothing known about the new one yet, so every strip cell is the last round):
 
 ```
-DAY ▂▅▆▇▇ $░░░░░░░░░ 0% ↻--:-- || WEEK ▁▂▃▄▅▆▇ █████$░░░░ 58% ↻12-18 16:00 CST
+DAY ▂▅▆▇▇ ░░░░░░░░░$ 0% ↻--:-- || WEEK ▁▂▃▄▅▆▇ █████░░░░$ 58% ↻12-18 16:00 CST || mode G
 ```
 
 - Strip (left): how much you had USED over the window (`▁` low to `█` full), left edge = last refill, right edge = next refill. `DAY` is 5 cells of 1 hour, `WEEK` 7 cells of 1 day.
 - Cells this round has reached are bright. Cells still to come show the LAST round's value at the same hour or day in dim gray, so you can see whether you are doing better or worse. `·` = no sample (this round's past) or no last round yet. History starts when logging starts, and a last week needs two weeks of log.
-- Bar (middle): how much is USED (full = 100%), with a `$` tick at the share of the window's TIME that has passed. Fill running past the tick = faster than even.
+- Bar (middle): how much is USED (full = 100%), with a `$` marker at the PROJECTED RUNOUT TIME at your current rate, on the same 10-cell axis (cell k = k tenths of the window: `DAY` 30 minutes a cell, `WEEK` about 16.8 hours). The rate is the use over the last cell of time or more (never a shorter span, so a short burst does not move the marker far). `$` on the last cell = no runout before the reset, or nothing used; it moves left as you burn faster and back right as you calm down. Fill reaching the marker means running out.
 - Right: `↻` is "resets at" (`WEEK` always with the date as `MM-DD`, `DAY` only when not today); the timezone is named once, at the end of the row. `↻--:--` = the new window is not known until your next request.
-- Colour, one rule for the bar, the percent and `runs out in` (these are tones: in the retro look red and amber both draw amber and green draws green, see `colors`): red = you would hit 100% before the reset (or nothing is left), amber = you would end above 80% of the limit, green = fine. With `NO_COLOR` the fill is the same `█` and the zone is not shown; last-round cells are then drawn dim, not bold. The VS Code status line draws them as `·`.
-- `/hud details` shows one row per window, with the word `reset` (`reset not known yet` after a rollover) and `runs out in 28m` after a red one.
+- Colour, one rule for the bar, the percent and `runs out in` (tones: in the retro look green draws green, amber and red draw amber, see `colors`): with the fill `f` and the marker `p` in cells, red = `f >= p - 0.5` (fill reaches the marker or is within 5%), amber = `f >= p - 1` (within 10%), green = the rest, and an empty window or one with no reset known yet. With `NO_COLOR` the fill is the same `█` and the zone is not shown; last-round cells are then drawn dim, not bold. The VS Code status line draws them as `·`.
+- `mode G|A|R` at the end of the row (and `MODE` in `/hud details`) = the worse of the two window colours, with a little hysteresis so it does not flicker. It throttles background jobs, never the model: GREEN no new cap, AMBER 2 jobs at a time, RED 1 job at a time. Source: `agent-pairing/scripts/usage-mode.sh`, the one implementation of the formula.
+- `/hud details` shows one row per window, with the word `reset` (`reset not known yet` after a rollover) and `runs out in 1.5h` (the projected runout) for each window that has one; a `MODE` line follows with the mode and its job limit.
 - A window with no reset time is the short text `42% used`. A limit Claude does not report and the HUD never saw (API-key use, older versions) is left out of the row; with only one window there is no `||`.
 - When the terminal is narrow the row shrinks (strips, then bars, then one glyph, then just the percents) and stays one row, keeping the labels. It needs about 81 columns in full. The HUD also saves the latest numbers and the usage history to small files in the HUD cache folder (`rate-limits.json`, `rate-history.jsonl`, `rate-history-week.jsonl`).
 
