@@ -2186,7 +2186,7 @@ DEAD=cc1-00000000:aaaaaaaaaaaaaaaa
   hc_stubs
   hc_task "In Progress" "$DEAD" > "$HC_HEAD"
   local hstate
-  for hstate in gone orphan dead; do
+  for hstate in gone dead; do
     _tc_host_state() { printf '%s' "$hstate"; }
     [ "$(_tc_pr_head_claim 5)" = dead-clone ] || { echo "$hstate"; return 1; }
   done
@@ -2200,11 +2200,17 @@ modified	.gitignore"
   [ "$(_tc_pr_head_claim 5)" = dead-clone ]
 }
 
+@test "pr-head-claim: two claimed_by lines on the head, or one only in the body, never admit" {
+  hc_stubs
+  printf -- '---\nstatus: In Progress\nclaimed_by: cdw:/home/ci/clone\nclaimed_by: cdw:/home/ci/clone\n---\n\n# T1\n' > "$HC_HEAD"
+  [ "$(_tc_pr_head_claim 5)" = unknown ]
+}
+
 @test "pr-head-claim: a live or unknown holder, another machine or a human name is never dead-clone" {
   hc_stubs
   local hstate
   hc_task "In Progress" "$DEAD" > "$HC_HEAD"
-  for hstate in alive unknown ""; do
+  for hstate in alive unknown orphan ""; do
     _tc_host_state() { printf '%s' "$hstate"; }
     [ "$(_tc_pr_head_claim 5)" = other ] || { echo "$hstate"; return 1; }
   done

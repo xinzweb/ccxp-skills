@@ -1491,11 +1491,13 @@ _tc_is_doc_path() {
 
 _tc_holder_ended() {
   # $1 claimed_by  $2 claimed_session (may be empty) → 0 when that holder is a clone of THIS machine whose
-  # session is over: _tc_host_state says gone, orphan or dead. Alive, unknown (another machine, a human
-  # name, a doubt) and a malformed id are all 1 (T20261217-895005).
+  # session is over: _tc_host_state says gone (the clone is removed) or dead (positive registry evidence).
+  # Not orphan: a stale clone lock outranks the registry there, so a live session that never took the lock
+  # would read ended. Alive, unknown (another machine, a human name, a doubt) and a malformed id are all 1
+  # (T20261217-895005).
   local by="${1:-}"
   [[ "$by" =~ ^cc1-[0-9a-f]{8}:[0-9a-f]{16}$ ]] || return 1
-  case "$(_tc_host_state "$by" "${2:-}")" in gone|orphan|dead) return 0 ;; *) return 1 ;; esac
+  case "$(_tc_host_state "$by" "${2:-}")" in gone|dead) return 0 ;; *) return 1 ;; esac
 }
 
 _tc_pr_head_claim() {
@@ -1520,6 +1522,9 @@ _tc_pr_head_claim() {
      && claimed_by="$(_tc_fm_get "$tmp/base" claimed_by)" && { [ -z "$claimed_by" ] || [ "$claimed_by" = none ]; } \
      && _tc_fetch_file "$repo" "$path" "$head" "$tmp/head" && _tc_fm_has "$tmp/head" claimed_by \
      && changed="$(_tc_pr_changed "$pr" "$repo")"; then
+    # exactly one claimed_by line on the head: readers take the first, and a second one could be added
+    # elsewhere by a racing claim PR that merges cleanly beside this one
+    [ "$(awk 'NR==1 && $0=="---" {fm=1; next} fm && $0=="---" {exit} fm && index($0, "claimed_by:") == 1 {n++} END {print n+0}' "$tmp/head")" = 1 ] || { rm -rf "$tmp"; printf 'unknown\n'; return 0; }
     claimed_by="$(_tc_fm_get "$tmp/head" claimed_by)"
     mine="$(_tc_claimant_id)"
     decision="$(_tc_decide "$claimed_by" "$mine")"
