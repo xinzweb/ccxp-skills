@@ -386,13 +386,13 @@ AUTOPILOT AP on 2/6h 3 loops ✓2 merged │ max_dop 6 · 4 running
           ✅ 8/24h ▲ 🔁26 AVG = 5.2/day | working 1, claimed 7 | AP 32 ▂▃▅▆▇▅* /wk
 ```
 
-Order (owner, T20261214-821921): CI and support first, then this session, then the repository. The groups are told apart by the colour of their text (T20261216-906176, see "Look"); 8.2.0 tinted only the label column and the owner asked for something else.
+Order (owner, T20261214-821921, middle and lower swapped 2026-12-17, T20261217-366162): CI and support first, then the repository, then this session. The groups are told apart by the colour of their text (T20261216-906176, see "Look"); 8.2.0 tinted only the label column and the owner asked for something else.
 
 | Group | Labels | Colour |
 |---|---|---|
 | top | CI, RCA, SUPPORT | amber |
-| session | SESSION, WORK, RELEASE, LEDGER | green |
-| repo | CLONE, HUB, QUEUE, AUTOPILOT | amber |
+| repo (middle) | CLONE, HUB, QUEUE, AUTOPILOT | green |
+| session (lower) | SESSION, WORK, RELEASE, LEDGER | amber |
 
 - Every row of a group, wrapped lines included, is drawn in the group's colour, bold (`detailBlocks` in `hud/model.ts` tags each row with its group, `bandTree` in `hud/render.tsx` draws it). Cell tones collapse into that colour. The `… more rows hidden` line takes the group of the row above it (the first row's when only that line fits).
 - There are no dividers at any width, with or without `NO_COLOR`: the colour is the grouping (with `NO_COLOR` the labels and the order are).
