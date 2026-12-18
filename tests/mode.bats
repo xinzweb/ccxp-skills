@@ -220,6 +220,60 @@ STUB
   grep -q "branches/main/protection" "$CALLS"
 }
 
+# T20260829-362863: an org/repo ruleset makes the classic protection endpoint
+# 404 even though direct pushes are blocked. Stub: classic GET -> 404, the
+# effective-rules GET -> a pull_request rule.
+mk_ruleset_stub() {
+  cat > "$GH_STUB" <<STUB
+#!/usr/bin/env bash
+{
+  echo "ARGS: \$*"
+  if [ ! -t 0 ]; then
+    echo "STDIN:"
+    cat
+  fi
+  echo "---"
+} >> "$CALLS"
+if [[ "\$*" == *"repo view"* ]]; then
+  echo "test-org/test-repo"
+  exit 0
+fi
+if [[ "\$*" == *"rules/branches/main"* ]]; then
+  echo '[{"type":"deletion"},{"type":"pull_request","parameters":{}}]'
+  exit 0
+fi
+if [[ "\$*" == *"branches/main/protection"* ]] && [[ "\$*" != *"-X"* ]]; then
+  echo "gh: Branch not protected (HTTP 404: Not Found)" >&2
+  exit 1
+fi
+exit 0
+STUB
+  chmod +x "$GH_STUB"
+}
+
+@test "team on a team doc, ruleset-protected (classic 404): verified no-op, no PUT" {
+  mk_ruleset_stub
+  mk_team_doc
+  mkdir -p "$WORK/.github/workflows"
+  touch "$WORK/.github/workflows/ci.yml"
+  run env GH_SH="$GH_STUB" bash "$MODE_SH" team --repo test-org/test-repo --yes
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"already in team mode"* ]]
+  ! grep -q "PUT" "$CALLS"
+}
+
+@test "team on a solo doc, ruleset already requires a PR: doc rewritten, no PUT, no prompt needed" {
+  mk_ruleset_stub
+  mk_solo_doc
+  mkdir -p "$WORK/.github/workflows"
+  touch "$WORK/.github/workflows/ci.yml"
+  run env GH_SH="$GH_STUB" bash "$MODE_SH" team --repo test-org/test-repo < /dev/null
+  [ "$status" -eq 0 ]
+  ! grep -q "PUT" "$CALLS"
+  ! grep -qi "no ci" "$WORK/dev/guidelines.md"
+  [[ "$output" == *"ruleset already requires pull requests"* ]]
+}
+
 @test "live-state check fails with a non-404 error inside the fast path: hard error, no mutation" {
   # T20261010-129025 round-2 review finding: an ambiguous GET failure
   # (auth, rate limit, network) must never be silently treated as
@@ -344,7 +398,9 @@ STUB
   touch "$WORK/.github/workflows/ci.yml"
   run env GH_SH="$GH_STUB" bash "$MODE_SH" team --repo test-org/test-repo < /dev/null
   [ "$status" -ne 0 ]
-  [ ! -s "$CALLS" ]
+  # only the read-only ruleset GET may have happened; no mutation
+  ! grep -qE "PUT|DELETE|POST" "$CALLS" 2>/dev/null
+  grep -qi "no ci" "$WORK/dev/guidelines.md"
 }
 
 @test "--doc overrides the target file explicitly" {

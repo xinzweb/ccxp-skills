@@ -78,6 +78,18 @@ if [ -z "$REPO" ]; then
   exit 1
 fi
 
+# True (0) when an active repository or organization ruleset already requires
+# a pull request on main. `rules/branches/main` returns the EFFECTIVE rules
+# (org rulesets included); the classic `branches/main/protection` endpoint 404s
+# for ruleset-protected repos, so it alone cannot tell the two apart
+# (T20260829-362863). A failed read counts as "no ruleset seen", the classic
+# check stays the authority.
+function ruleset_requires_pr() {
+  local out
+  out=$(bash "$GH_SH" api "repos/$REPO/rules/branches/main" 2>/dev/null) || return 1
+  printf '%s' "$out" | grep -Eq '"type" *: *"pull_request"'
+}
+
 if [ "$CURRENT" = "$MODE" ]; then
   # The doc-text heuristic says this is a no-op candidate — but doc text can
   # lie: a freshly `/repo conventions sync`-templated doc reads "team" the
@@ -87,7 +99,7 @@ if [ "$CURRENT" = "$MODE" ]; then
   if LIVE_OUT=$(bash "$GH_SH" api "repos/$REPO/branches/main/protection" 2>&1); then
     LIVE=team
   elif echo "$LIVE_OUT" | grep -qiE "404|not found|not protected"; then
-    LIVE=solo
+    if ruleset_requires_pr; then LIVE=team; else LIVE=solo; fi
   else
     echo "mode.sh: could not verify live branch-protection state on $REPO: $LIVE_OUT" >&2
     exit 1
@@ -109,8 +121,15 @@ if [ "$MODE" = team ] && [ "$SKIP_CI_CHECK" -ne 1 ]; then
   fi
 fi
 
+# --- team: a ruleset that already requires a PR makes the classic PUT redundant
+SKIP_API=0
+if [ "$MODE" = team ] && ruleset_requires_pr; then
+  SKIP_API=1
+  echo "mode.sh: a ruleset already requires pull requests on $REPO's main — leaving GitHub settings unchanged, updating $DOC only" >&2
+fi
+
 # --- confirmation before mutating live repo security settings ---------------
-if [ "$YES" -ne 1 ]; then
+if [ "$SKIP_API" -ne 1 ] && [ "$YES" -ne 1 ]; then
   if [ -t 0 ]; then
     read -r -p "This will call GitHub's branch-protection API ($([ "$MODE" = team ] && echo enable || echo disable) protection on $REPO's main). Continue? [y/N] " ans
     case "$ans" in
@@ -124,7 +143,9 @@ if [ "$YES" -ne 1 ]; then
 fi
 
 # --- API call FIRST; doc rewrite only after it succeeds ----------------------
-if [ "$MODE" = team ]; then
+if [ "$SKIP_API" -eq 1 ]; then
+  :  # ruleset already enforces the team policy; nothing to mutate on GitHub
+elif [ "$MODE" = team ]; then
   # contexts: [] deliberately names no specific required check (see the
   # task's design Alternatives rejected) — job names drift across a repo's
   # CI evolution and a stale contexts list would silently block merges once
