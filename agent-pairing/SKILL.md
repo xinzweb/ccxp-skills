@@ -129,6 +129,7 @@ right now."
 - `alerts.md` — the persona's "Slack alerts check": reads #slack-automation-alerts and starts one `labrun-rca` job per unanswered failure alert (`scripts/alerts-due.sh`), plus the autopilot-health offer (`autopilot-state.sh overdue`); tests: `bats tests/alerts_due.bats`
 - `threads.md` — thread handling for the owner: reply layout (`ledger.sh reply` thread blocks), `handle: answer` routing, old n/r/k refs; tests: `bats tests/ledger_threads.bats`
 - `scripts/repo-profile.sh` — the persona's pre-dispatch profile check: `same|other|unknown <profile dir>` for a repo from its `.envrc` (`CLAUDE_CONFIG_DIR`); tests: `bats tests/repo_profile.bats`
+- `scripts/usage-mode.sh` — the token-throttling mode `GREEN|AMBER|RED` from the HUD rate cache (`--explain`, `--json`); modes set the degree of parallelism only; tests: `bats tests/usage_mode.bats`
 - `line-numbers.md` — owner-facing reply line numbers (`scripts/line-counter.sh`; tests: `bats tests/line_counter.bats`)
 - `ci-failure.md` — the persona's "CI failure response" procedure (detection, dedupe, action, limits) and its `scripts/ci-failures.sh` (plan, prompt, record)
 - `repo-freshness.md` — the persona's "Repo freshness" procedure (the one fetch, active repo, origin lookups)
