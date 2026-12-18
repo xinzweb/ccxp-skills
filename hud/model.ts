@@ -1865,19 +1865,19 @@ function isApJob(j: { flags?: string }): boolean {
 /**
  * `/hud details`: the band expanded into labeled SECTIONS, one row each (a long row wraps onto an indented line, nothing is
  * truncated or abbreviated; the one-row band keeps the short forms). A section with nothing to say is left out. Three groups (owner's
- * order, T20261214-821921), told apart by the colour of their text (`detailBlocks` tags each row with its group; the renderer
+ * order, T20261214-821921, middle and lower swapped T20261217-366162), told apart by the colour of their text (`detailBlocks` tags each row with its group; the renderer
  * draws it in the retro amber or green, `DETAIL_COLOR` in `hud/fill.ts`, T20261216-906176):
  *   CI       repository, state, workflow and age (a failing CI cell is bold and underlined), nightly: 7-day strip and the last 30 days' counts
  *   RCA      one row per Slack failure alert of the last 7 days: run id, workflow, state, age (red when unhandled past the grace)
  *   SUPPORT  the customer-issue stats (opt-in), then the support trend
- *   SESSION  context left, the bus (name, counts, unread), last prompt (stamp and age); then the DAY and WEEK usage lines (one row per window in details)
- *   WORK     the ledger rows WITHOUT the autopilot flag, as `WORKING 🔨 3 🅿️ 2 | threads 🙋2 📂5 🅿️1 | ✅ 23/24h ▲ AVG(28d) = 10.3/day` (READY while idle; the finished group has two narrower forms)
- *   RELEASE  the plugin's GitHub URL, the ccxp version label, the number of unreleased commits
- *   LEDGER   the absolute path of this session's ledger.md
  *   CLONE    repo, branch, dirty mark, claimed task (and `stale`)
  *   HUB      the hub overview: name, open tasks across the members, pins, the top pin with its title (only with a hub configured)
  *   QUEUE    the queue breakdown (dev/TODO/queue.md) as `📋 44 @main = 🟢30 🔗6 📚3`, then the queue trend (`| 172 ▇▇▆▆▅▅* -9`)
  *   AUTOPILOT two lines: status (on/paused/off, max_dop and how it is used, running cycles or stalled), then progress (`✅ 8/24h ▲ 🔁26 AVG = 5.2/day`, working and claimed, `| AP 32 ▂▃▅▆▇▅* /wk`)
+ *   SESSION  context left, the bus (name, counts, unread), last prompt (stamp and age); then the DAY and WEEK usage lines (one row per window in details)
+ *   WORK     the ledger rows WITHOUT the autopilot flag, as `WORKING 🔨 3 🅿️ 2 | threads 🙋2 📂5 🅿️1 | ✅ 23/24h ▲ AVG(28d) = 10.3/day` (READY while idle; the finished group has two narrower forms)
+ *   RELEASE  the plugin's GitHub URL, the ccxp version label, the number of unreleased commits
+ *   LEDGER   the absolute path of this session's ledger.md
  * A weekly trend (sparkline and delta) is the last cell of its section; a section with a trend and no other data shows the trend alone.
  * Details is a SUPERSET of the band: every cell the band can show has its full-form counterpart here (pinned by the
  * superset test in pure.test.ts). It ignores `fields`: the rows are the view. [] when there is no data at all.
