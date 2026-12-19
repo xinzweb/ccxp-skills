@@ -1,6 +1,7 @@
 #!/usr/bin/env bats
-# Tests for the HUD web dashboard (T20261219-717122): hud/web/server.py (routes, field allowlist, Host guard,
-# 127.0.0.1-only bind, session-liveness shutdown) and hud/scripts/hud-web.sh (on, off, status, open).
+# Tests for the HUD web dashboard (T20261219-717122, one server per profile since T20261219-320805): hud/web/server.py
+# (routes, field allowlist, Host guard, 127.0.0.1-only bind, one column per live session, profile-wide liveness shutdown) and
+# hud/scripts/hud-web.sh (on, off, status, open).
 # Every test uses a free test port, a temp state dir and a fake helper; nothing touches the real profile.
 
 load test_helper
@@ -45,18 +46,24 @@ teardown() {
     pid="$(cat "$HUD_WEB_STATE_DIR/pid" 2>/dev/null)"
     [[ "$pid" =~ ^[0-9]+$ ]] && kill "$pid" 2>/dev/null
   fi
+  local f
+  for f in "$BATS_TEST_TMPDIR"/profile*/state/ccxp-hud-web/pid; do
+    [[ -f "$f" ]] && { pid="$(cat "$f" 2>/dev/null)"; [[ "$pid" =~ ^[0-9]+$ ]] && kill "$pid" 2>/dev/null; }
+  done
   [[ -n "${SPAWNED_PID:-}" ]] && kill "$SPAWNED_PID" 2>/dev/null
+  [[ -n "${SLEEPER2:-}" ]] && kill "$SLEEPER2" 2>/dev/null
   [[ -n "${LISTENER_PID:-}" ]] && kill "$LISTENER_PID" 2>/dev/null
   true
 }
 
 free_port() { python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()'; }
 
-# write_ctx [session-id]: the context file the mod hands over at `on`
+# write_ctx [session-id]: the context file the mod hands over at `on` (contexts/<id>.json), and first_session
 write_ctx() {
-  mkdir -p "$HUD_WEB_STATE_DIR"
-  printf '{"cwd":"%s","session_id":"%s"}\n' "$BATS_TEST_TMPDIR" "${1:-}" > "$HUD_WEB_STATE_DIR/context.json"
-  chmod 600 "$HUD_WEB_STATE_DIR/context.json"
+  mkdir -p "$HUD_WEB_STATE_DIR/contexts"
+  printf '{"cwd":"%s","session_id":"%s"}\n' "$BATS_TEST_TMPDIR" "${1:-}" > "$HUD_WEB_STATE_DIR/contexts/${1:-none}.json"
+  chmod 600 "$HUD_WEB_STATE_DIR/contexts/${1:-none}.json"
+  [[ -n "${2:-}" ]] || printf '%s\n' "${1:-}" > "$HUD_WEB_STATE_DIR/first_session"
 }
 
 # start_server [extra args]: run server.py directly in the background and wait for /healthz
@@ -93,8 +100,8 @@ session_record() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"200 OK"* ]]
   body="${output#*$'\r\n\r\n'}"
-  echo "$body" | jq -e '.repo == "widgets" and .queue.total == 10 and .ledger.next_job == "Next one" and .ledger.md == "/profile/ccxp-sessions/x/ledger.md"'
-  echo "$body" | jq -e '.autopilot.stats.merged_24h == 8 and .ap_config.max_dop == 3 and .usage_mode.windows[0].label == "DAY"'
+  echo "$body" | jq -e '.sessions[0].data | .repo == "widgets" and .queue.total == 10 and .ledger.next_job == "Next one" and .ledger.md == "/profile/ccxp-sessions/x/ledger.md"'
+  echo "$body" | jq -e '.sessions[0].data | .autopilot.stats.merged_24h == 8 and .ap_config.max_dop == 3 and .usage_mode.windows[0].label == "DAY"'
   for bad in claimed_by secret_token env file_body repo_root rate_rounds "SHOULD NOT APPEAR" API_KEY secrethash '"token"'; do
     [[ "$body" != *"$bad"* ]] || { echo "leaked: $bad"; false; }
   done
@@ -185,12 +192,76 @@ session_record() {
   start_server
   run get /api/hud
   [[ "$output" == *"200 OK"* ]]
-  echo "${output#*$'\r\n\r\n'}" | jq -e '.stale == true'
+  echo "${output#*$'\r\n\r\n'}" | jq -e '.stale == true and .sessions[0].stale == true'
 }
 
-# ---- session liveness -----------------------------------------------------------------------------------------------
+# ---- sessions on the page and profile-wide liveness -------------------------------------------------------------------
 
-@test "a live owning session keeps the server running" {
+# two_sessions: registry with two live sessions (sleepers); s-one is the first (ran `on` first), s-two joined later
+two_sessions() {
+  spawn_sleeper 300
+  session_record s-one "$SPAWNED_PID"
+  ( exec sleep 300 3>&- >/dev/null 2>&1 ) & SLEEPER2=$!
+  session_record s-two "$SLEEPER2"
+  write_ctx s-one
+  write_ctx s-two keep-first
+}
+
+@test "two live sessions of the profile are shown, the first one first, each from its own helper run" {
+  two_sessions
+  start_server --cache-ttl 30
+  run get /api/hud
+  body="${output#*$'\r\n\r\n'}"
+  echo "$body" | jq -e '(.sessions | length) == 2 and .sessions[0].id == "s-one" and .sessions[0].first == true and .sessions[1].id == "s-two" and .sessions[1].first == false and .registry == "ok"'
+  echo "$body" | jq -e '[.sessions[].data.repo] == ["widgets","widgets"]'
+  [ "$(wc -l < "$COUNT" | tr -d ' ')" -eq 2 ]
+  get /api/hud >/dev/null
+  [ "$(wc -l < "$COUNT" | tr -d ' ')" -eq 2 ]   # cached: more requests, no more runs
+}
+
+@test "the session that ran on first comes first even when it started later" {
+  two_sessions
+  printf 's-two\n' > "$HUD_WEB_STATE_DIR/first_session"
+  start_server
+  run get /api/hud
+  echo "${output#*$'\r\n\r\n'}" | jq -e '.sessions[0].id == "s-two" and .sessions[0].first == true'
+}
+
+@test "a session with no context file of its own is shown from its registry cwd" {
+  spawn_sleeper 300
+  session_record s-solo "$SPAWNED_PID"
+  write_ctx s-solo
+  ( exec sleep 300 3>&- >/dev/null 2>&1 ) & SLEEPER2=$!
+  session_record s-late "$SLEEPER2"   # never ran `on`: no contexts/s-late.json
+  cat > "$FAKE" <<'EOS'
+#!/usr/bin/env bash
+cwd="$(jq -r .cwd)"
+printf '{"repo":"at-%s"}' "$(basename "$cwd")"
+EOS
+  start_server
+  run get /api/hud
+  echo "${output#*$'\r\n\r\n'}" | jq -e '(.sessions | length) == 2 and .sessions[1].id == "s-late" and .sessions[1].data.repo == "at-tmp"'
+}
+
+@test "new sessions appear and dead ones disappear without a reload or restart" {
+  spawn_sleeper 300
+  session_record s-one "$SPAWNED_PID"
+  write_ctx s-one
+  start_server --cache-ttl 0.3
+  run get /api/hud
+  echo "${output#*$'\r\n\r\n'}" | jq -e '(.sessions | length) == 1'
+  ( exec sleep 300 3>&- >/dev/null 2>&1 ) & SLEEPER2=$!
+  session_record s-two "$SLEEPER2"
+  sleep 0.6
+  run get /api/hud
+  echo "${output#*$'\r\n\r\n'}" | jq -e '(.sessions | length) == 2'
+  kill "$SLEEPER2"; wait_gone "$SLEEPER2" 3
+  sleep 0.6
+  run get /api/hud
+  echo "${output#*$'\r\n\r\n'}" | jq -e '(.sessions | length) == 1 and .sessions[0].id == "s-one"'
+}
+
+@test "a live session keeps the server running" {
   spawn_sleeper 300
   session_record sess-live "$SPAWNED_PID"
   write_ctx sess-live
@@ -201,24 +272,33 @@ session_record() {
   [ -f "$HUD_WEB_STATE_DIR/pid" ]
 }
 
-@test "a gone owning session makes the server exit and clean its state files" {
-  spawn_sleeper 300
-  session_record sess-gone "$SPAWNED_PID"
-  write_ctx sess-gone
+@test "the first session ending does not stop the server while another session of the profile is live" {
+  two_sessions
+  start_server --check-interval 1
+  spid="$(cat "$HUD_WEB_STATE_DIR/pid")"
+  kill "$SPAWNED_PID"; wait_gone "$SPAWNED_PID" 3
+  sleep 5
+  kill -0 "$spid"
+  run get /healthz
+  [[ "$output" == *"200 OK"* ]]
+  [ -f "$HUD_WEB_STATE_DIR/pid" ]
+  run get /api/hud
+  echo "${output#*$'\r\n\r\n'}" | jq -e '(.sessions | length) == 1 and .sessions[0].id == "s-two"'
+}
+
+@test "the last session ending makes the server exit and clean all its state files" {
+  two_sessions
   start_server --check-interval 1
   spid="$(cat "$HUD_WEB_STATE_DIR/pid")"
   [ -f "$HUD_WEB_STATE_DIR/port" ]
-  kill "$SPAWNED_PID"; wait_gone "$SPAWNED_PID" 3
+  kill "$SPAWNED_PID"; kill "$SLEEPER2"; wait_gone "$SPAWNED_PID" 3; wait_gone "$SLEEPER2" 3
   wait_gone "$spid" 12
-  [ ! -e "$HUD_WEB_STATE_DIR/pid" ]
-  [ ! -e "$HUD_WEB_STATE_DIR/port" ]
-  [ ! -e "$HUD_WEB_STATE_DIR/context.json" ]
+  for f in pid port started first_session contexts; do [ ! -e "$HUD_WEB_STATE_DIR/$f" ]; done
 }
 
-@test "a session id missing from the registry counts as gone (once the registry is readable)" {
-  spawn_sleeper 300
-  session_record sess-other "$SPAWNED_PID"
-  write_ctx sess-missing
+@test "a registry with only dead sessions counts as nobody live once the server is armed by a first session" {
+  session_record sess-dead 999999
+  write_ctx sess-dead
   start_server --check-interval 1
   spid="$(cat "$HUD_WEB_STATE_DIR/pid")"
   wait_gone "$spid" 12
@@ -231,12 +311,15 @@ session_record() {
   sleep 4
   run get /healthz
   [[ "$output" == *"200 OK"* ]]
+  run get /api/hud
+  echo "${output#*$'\r\n\r\n'}" | jq -e '.registry == "unknown" and (.sessions | length) == 1'
 }
 
-@test "no session id in the context means no liveness checking" {
+@test "a server that never knew a session and has seen none live is not stopped by dead records" {
+  session_record sess-dead 999999
   write_ctx ""
   start_server --check-interval 1
-  sleep 3
+  sleep 4
   run get /healthz
   [[ "$output" == *"200 OK"* ]]
 }
@@ -257,9 +340,11 @@ on() { # on [args]: pipes a context with the given session id in $CTX_SESSION
   pid="$(cat "$HUD_WEB_STATE_DIR/pid")"
   kill -0 "$pid"
   [ "$(cat "$HUD_WEB_STATE_DIR/port")" = "$PORT" ]
-  for f in pid port context.json; do
+  for f in pid port first_session contexts/s1.json; do
     [ "$(stat -c %a "$HUD_WEB_STATE_DIR/$f" 2>/dev/null || stat -f %Lp "$HUD_WEB_STATE_DIR/$f")" = 600 ]
   done
+  [ "$(cat "$HUD_WEB_STATE_DIR/first_session")" = s1 ]
+  jq -e '.session_id == "s1"' "$HUD_WEB_STATE_DIR/contexts/s1.json"
   run curl -s "http://127.0.0.1:$PORT/healthz"
   [ "$status" -eq 0 ]
 }
@@ -276,19 +361,64 @@ on() { # on [args]: pipes a context with the given session id in $CTX_SESSION
   [ "$(cat "$HUD_WEB_STATE_DIR/pid")" = "$pid1" ]
 }
 
-@test "on again from another session hands the server that session" {
+@test "on from another session of the profile is idempotent: same server, URL printed, that session added, first stays first" {
   CTX_SESSION=first on
-  [[ "$output" == *"already running"* ]] || true
+  pid1="$(cat "$HUD_WEB_STATE_DIR/pid")"
   CTX_SESSION=second on
-  jq -e '.session_id == "second"' "$HUD_WEB_STATE_DIR/context.json"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"already running"* && "$output" == *"http://127.0.0.1:$PORT/"* ]]
+  [ "$(cat "$HUD_WEB_STATE_DIR/pid")" = "$pid1" ]
+  jq -e '.session_id == "second"' "$HUD_WEB_STATE_DIR/contexts/second.json"
+  [ "$(cat "$HUD_WEB_STATE_DIR/first_session")" = first ]
 }
 
-@test "on without a session id says so and runs without liveness checking" {
+@test "on without a session id still works and writes a context of its own" {
   CTX_SESSION="" on
   [ "$status" -eq 0 ]
-  [[ "$output" == *"no session id"* ]]
-  [[ "$output" == *"/hud web off"* ]]
+  [[ "$output" == *"stops by itself when none is left"* && "$output" == *"/hud web off"* ]]
   kill -0 "$(cat "$HUD_WEB_STATE_DIR/pid")"
+  [ -f "$HUD_WEB_STATE_DIR/contexts/none.json" ]
+}
+
+@test "a session id that is not a safe file name is not used as a path" {
+  CTX_SESSION='../evil' on
+  [ "$status" -eq 0 ]
+  [ ! -e "$HUD_WEB_STATE_DIR/evil.json" ]
+  [ -f "$HUD_WEB_STATE_DIR/contexts/none.json" ]
+}
+
+@test "without --port a taken default port moves on to the next one; with --port it fails" {
+  PORT2=$((PORT + 1))
+  python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",'"$PORT2"')); s.close()' || skip "next port busy"
+  python3 -c 'import socket,time; s=socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind(("127.0.0.1",'"$PORT"')); s.listen(1); time.sleep(300)' &
+  LISTENER_PID=$!
+  sleep 0.5
+  run bash -c 'printf "{\"session_id\":\"s\"}" | HUD_WEB_PORT_BASE="$1" bash "$2" on' _ "$PORT" "$WEB"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"http://127.0.0.1:$PORT2/"* ]]
+  [ "$(cat "$HUD_WEB_STATE_DIR/port")" = "$PORT2" ]
+}
+
+@test "two profiles keep separate servers, ports and pages" {
+  unset HUD_WEB_STATE_DIR
+  PORT2=$((PORT + 1))
+  python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",'"$PORT2"')); s.close()' || skip "next port busy"
+  local n
+  for n in a b; do
+    mkdir -p "$BATS_TEST_TMPDIR/profile-$n" "$BATS_TEST_TMPDIR/sessions-$n"
+    spawn_sleeper 300
+    CCXP_SESSIONS_DIR="$BATS_TEST_TMPDIR/sessions-$n" session_record "s-$n" "$SPAWNED_PID"
+    run env CLAUDE_CONFIG_DIR="$BATS_TEST_TMPDIR/profile-$n" CCXP_SESSIONS_DIR="$BATS_TEST_TMPDIR/sessions-$n" HUD_WEB_PORT_BASE="$PORT" \
+      bash -c 'printf "{\"session_id\":\"%s\"}" "$1" | bash "$2" on' _ "s-$n" "$WEB"
+    [ "$status" -eq 0 ]
+  done
+  [ "$(cat "$BATS_TEST_TMPDIR/profile-a/state/ccxp-hud-web/port")" = "$PORT" ]
+  [ "$(cat "$BATS_TEST_TMPDIR/profile-b/state/ccxp-hud-web/port")" = "$PORT2" ]
+  [ "$(cat "$BATS_TEST_TMPDIR/profile-a/state/ccxp-hud-web/pid")" != "$(cat "$BATS_TEST_TMPDIR/profile-b/state/ccxp-hud-web/pid")" ]
+  run curl -s "http://127.0.0.1:$PORT/api/hud"
+  echo "$output" | jq -e '[.sessions[].id] == ["s-a"]'
+  run curl -s "http://127.0.0.1:$PORT2/api/hud"
+  echo "$output" | jq -e '[.sessions[].id] == ["s-b"]'
 }
 
 @test "status reports running with URL, pid and uptime, then stopped after off" {
@@ -334,7 +464,7 @@ on() { # on [args]: pipes a context with the given session id in $CTX_SESSION
   [ ! -e "$HUD_WEB_STATE_DIR/pid" ]
 }
 
-@test "on reports a port that is taken and points at --port" {
+@test "on --port reports a port that is taken and points at --port" {
   python3 -c 'import socket,time; s=socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind(("127.0.0.1",'"$PORT"')); s.listen(1); time.sleep(300)' &
   LISTENER_PID=$!
   sleep 0.5
@@ -342,6 +472,7 @@ on() { # on [args]: pipes a context with the given session id in $CTX_SESSION
   [ "$status" -ne 0 ]
   [[ "$output" == *"$PORT"* && "$output" == *"--port"* ]]
   [ ! -e "$HUD_WEB_STATE_DIR/pid" ]
+  [ ! -e "$HUD_WEB_STATE_DIR/contexts" ]
 }
 
 @test "on rejects a bad --port" {

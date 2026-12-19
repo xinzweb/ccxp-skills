@@ -1,6 +1,7 @@
 // ccxp-hud web page (T20261219-717122). Every value from the server goes into the page through createElement and
 // textContent, never as markup, so hostile text in a task title or a ledger row is shown literally.
-// `render(data, doc, root)` is pure over a document-like object (tested with a fake DOM in tests/hud_web_render.bats).
+// `render(data, doc, root)` draws one session; `renderAll(payload, doc, root)` draws one column per live session of the profile
+// (T20261219-320805). Both are pure over a document-like object (tested with a fake DOM in tests/hud_web_render.bats).
 (function (global) {
   'use strict'
 
@@ -99,6 +100,27 @@
     }
   }
 
+  function renderAll(payload, doc, root) {
+    if (root.replaceChildren) root.replaceChildren()
+    else root.textContent = ''
+    var sessions = has(payload) && Array.isArray(payload.sessions) ? payload.sessions : []
+    if (!sessions.length) {
+      root.appendChild(el(doc, 'p', 'dim', 'No live session of this profile' + (has(payload) && payload.registry === 'unknown' ? ' (session registry unreadable)' : '') + '.'))
+      return
+    }
+    var cols = el(doc, 'div', 'cols')
+    root.appendChild(cols)
+    sessions.forEach(function (s) {
+      if (!has(s)) return
+      var col = el(doc, 'div', 'col')
+      cols.appendChild(col)
+      col.appendChild(el(doc, 'h3', s.stale ? 'warn' : '', (s.label || s.id || 'session') + (s.first ? ' (first)' : '') + (s.stale ? ' (stale)' : '')))
+      var body = el(doc, 'div', 'body')
+      col.appendChild(body)
+      render(s.data, doc, body)
+    })
+  }
+
   function status(doc, text, cls) {
     var s = doc.getElementById('status')
     if (!s) return
@@ -113,17 +135,18 @@
       win.fetch('/api/hud', { cache: 'no-store' })
         .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json() })
         .then(function (data) {
-          render(data, doc, root)
+          renderAll(data, doc, root)
           var t = new Date().toLocaleTimeString()
-          status(doc, 'updated ' + t + (data.stale ? ' (helper stale)' : '') + (data.liveness ? '' : ' | no session id: stops only with /hud web off'), data.stale ? 'warn' : 'dim')
+          var n = Array.isArray(data.sessions) ? data.sessions.length : 0
+          status(doc, 'updated ' + t + ' | ' + n + ' live session' + (n === 1 ? '' : 's') + (data.stale ? ' (helper stale)' : ''), data.stale ? 'warn' : 'dim')
         })
-        .catch(function (e) { status(doc, 'server not reachable: ' + e.message + ' (closed with the session or /hud web off?)', 'bad') })
+        .catch(function (e) { status(doc, 'server not reachable: ' + e.message + ' (closed with the last session or /hud web off?)', 'bad') })
     }
     tick()
     win.setInterval(tick, 2000)
   }
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { render: render }
-  else global.ccxpHud = { render: render, start: start }
+  if (typeof module !== 'undefined' && module.exports) module.exports = { render: render, renderAll: renderAll }
+  else global.ccxpHud = { render: render, renderAll: renderAll, start: start }
   if (typeof document !== 'undefined' && global.document === document) start(global)
 })(typeof window !== 'undefined' ? window : this)

@@ -186,11 +186,11 @@ A row too long for the terminal wraps onto an indented line; nothing is cut. A s
 
 ## web | dashboard, browser
 
-A live web page with what `/hud details` shows, for a browser on this machine only.
+A live web page with what `/hud details` shows, one column per live session of this profile, for a browser on this machine only.
 
-- `/hud web on [--port N]` starts it and prints `http://127.0.0.1:47615/` (the default port; `--port` if it is taken), `/hud web off` stops it, `/hud web status` says whether it runs, `/hud web open` opens it in your browser.
-- The page refreshes every 2 seconds: clone and task, CI, queue, autopilot, usage, this session's ledger (WORKING, Next, Parked) and the version. It is read-only and shows only an allowlist of fields; tokens and file contents never appear.
-- It listens on 127.0.0.1 only. It stops by itself when the session that started it is no longer alive (checked every 30 seconds). With no session id known, `on` says so and it runs until `/hud web off`.
+- `/hud web on [--port N]` starts it and prints `http://127.0.0.1:47615/` (the default port; another profile's server moves it to the next free one, `--port` picks one). From any session of the profile it is idempotent: already running, it says so and prints the URL. `/hud web off` stops it, `/hud web status` says whether it runs, `/hud web open` opens it in your browser.
+- The page refreshes every 2 seconds: clone and task, CI, queue, autopilot, usage, that session's ledger (WORKING, Next, Parked) and the version. New sessions appear and ended ones disappear on their own. It is read-only and shows only an allowlist of fields; tokens and file contents never appear.
+- It listens on 127.0.0.1 only. It belongs to the profile: it stops by itself only when no live session of the profile is left (checked every 30 seconds, two misses in a row), not when the session that started it ends. Work and home profiles keep separate servers and ports.
 - Source: `hud-data.sh --json`, cached for 2 seconds. State folder: `<profile>/state/ccxp-hud-web/`.
 
 ## config

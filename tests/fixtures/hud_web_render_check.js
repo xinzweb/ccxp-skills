@@ -48,11 +48,27 @@ const walk = n => {
       if (/^on/i.test(k)) throw new Error('event handler attribute ' + k)
       if ((k === 'href' || k === 'src') && /javascript:/i.test(v)) throw new Error('javascript: url')
     }
-    if (!['main', 'section', 'h2', 'div', 'span', 'ul', 'li', 'p', 'code', 'b', 'table', 'tr', 'td', 'th', 'small'].includes(n.tag)) throw new Error('unexpected element ' + n.tag)
+    if (!['main', 'section', 'h2', 'div', 'span', 'ul', 'li', 'p', 'h3', 'code', 'b', 'table', 'tr', 'td', 'th', 'small'].includes(n.tag)) throw new Error('unexpected element ' + n.tag)
     n.children.forEach(walk)
   }
 }
 walk(root)
 const all = texts.join('\n')
 for (const e of evil) if (!all.includes(e)) throw new Error('hostile text not shown literally: ' + e)
+
+// renderAll: one column per session; hostile labels and data stay text
+const all2root = new Node('main')
+mod.renderAll({ registry: 'ok', sessions: [
+  { id: 'a', label: evil[0], first: true, stale: false, data: { repo: evil[1], branch: evil[2] } },
+  { id: 'b', label: evil[3], first: false, stale: true, data: { repo: evil[4] } },
+] }, doc, all2root)
+texts.length = 0
+walk(all2root)
+const all2 = texts.join('\n')
+for (const e of evil) if (!all2.includes(e)) throw new Error('hostile text not shown literally in renderAll: ' + e)
+const cols = all2root.children[0]
+if (cols.className !== 'cols' || cols.children.length !== 2) throw new Error('expected two columns')
+const empty = new Node('main')
+mod.renderAll({ registry: 'unknown', sessions: [] }, doc, empty)
+if (!/No live session/.test(empty.children[0].textContent)) throw new Error('empty state not shown')
 console.log('ok', texts.length, 'text nodes')

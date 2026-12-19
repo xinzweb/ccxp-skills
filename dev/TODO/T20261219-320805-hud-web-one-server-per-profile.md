@@ -31,3 +31,51 @@ scheduled: 2026-12-14
 - Tests, including: two sessions shown, first session ends and the server stays, last session ends and the server exits and cleans its files.
 - Update `hud/README.md`, `hud/HELP.md` and this task's design section.
 - SemVer: MINOR at most (owner decision d100000184); no release, no version bump beyond what the repo rules require for a feature PR, no tag.
+
+## TLDR
+
+- **Type**: feature
+- **Problem**: `/hud web` serves one session's data and dies with that session, so a profile with several sessions needs several servers.
+- **Solution**: one server per profile; the page has one column per live session (registry-driven); the server exits only when no live session of the profile is left.
+- Design approved in-conversation 2026-12-19 (owner "yes" to the request above); no separate design PR.
+
+## Context
+
+- The state folder is already per profile: `<profile dir>/state/ccxp-hud-web/` (`hud/scripts/hud-web.sh`, `hw-state-dir`), so work and home never share a pid file.
+- The one-per-session assumption lives in three places: `context.json` holds a single session id, `watch_session` follows that id, `/api/hud` runs the helper once (`hud/web/server.py`).
+- The session registry rows carry `session`, `label`, `cwd`, `live`, `started_at` (`_session/session.sh` `session_list`, verified by running `list --all --json`).
+
+## Solution
+
+- **State**: `contexts/<session id>.json` per session (written by that session's own `on`, mode 600, only safe names `[A-Za-z0-9._-]`), `first_session` (written when the server is started, never by a later `on`), plus `pid`, `port`, `started`. `context.json` is gone.
+- **Page and API**: `/api/hud` answers `{sessions: [{id, label, first, stale, data}], registry, generated_at, stale}`.
+  - Sessions are the live registry rows (at most 12), `first_session` first, then registry order (start time).
+  - `data` is `hud-data.sh --json` run with that session's context file, else `{cwd: registry cwd, session_id}`; runs in parallel, the whole answer cached about 2 s, the last good answer kept per session (`stale`).
+  - The same field allowlist, masking and Host/GET/CORS rules apply per session; `page.js` `renderAll` draws one column per session with text nodes only. Columns, not tabs: no client state, a poll is the whole update.
+- **No registry**: an unreadable or empty registry shows the sessions that ran `on` (their context files), so the page is never empty on a healthy server.
+- **Ownership**: `on` while running writes this session's context and prints "already running" and the URL; it never changes `first_session`, the pid or the port.
+- **Liveness**: every 30 s read the registry; readable, non-empty and nobody live is a miss, two in a row exit and clean all state files; unreadable or empty resets the count. Armed once a live session was seen or `first_session` is non-empty (so a server started with no known session and none live yet is stopped only by `off`, as before).
+- **Profiles**: separate state dirs already separate servers. The port is the new part: without `--port`, `on` tries 47615 and the next 9 ports, moving on only when the server reports the port is taken; with `--port` a taken port is an error.
+- **Alternatives rejected**:
+  - One global server for all profiles: mixes profiles in one page, breaks the no-cross-profile rule.
+  - Tabs with client-side selection: needs page state and click handlers for no gain over columns.
+  - Per-request helper runs for every session: many tabs times many sessions; the 2 s whole-answer cache keeps it to one run per session per interval.
+  - Server-side registry-row `cwd` in the payload: not needed and leaks a path, so only label and short id are shown.
+- **SemVer**: MINOR (changed behaviour of an existing skill, no removed command or flag); no `plugin.json` bump here (a bump is its own maintainer PR, guidelines "Release and Versioning"), no release or tag.
+
+## Test plan
+
+- [x] Two live sessions shown, first first, one helper run each, cached (`tests/hud_web.bats`, "two live sessions of the profile are shown").
+- [x] First session ends, server stays (`tests/hud_web.bats`, "the first session ending does not stop the server").
+- [x] Last session ends, server exits and cleans all its files (`tests/hud_web.bats`, "the last session ending makes the server exit").
+- [x] Join and leave without a reload (`tests/hud_web.bats`, "new sessions appear and dead ones disappear").
+- [x] Idempotent `on` from another session; unsafe ids not used as paths; port scan; two profiles (`tests/hud_web.bats`, lifecycle block).
+- [x] Existing rules: allowlist, masking, Host, GET only, 127.0.0.1 bind, no CORS, escaping (`tests/hud_web.bats` first block, `tests/hud_web_render.bats`).
+
+## Done criteria
+
+- [x] One page, one column per live session, first session first: `tests/hud_web.bats` "two live sessions", `hud/web/page.js` `renderAll`.
+- [x] `on` from any session is idempotent and prints the URL: `tests/hud_web.bats` "on from another session of the profile is idempotent".
+- [x] Server exits only when no live session of the profile remains; empty or unreadable registry never stops it: `tests/hud_web.bats` liveness block, `hud/web/server.py` `watch_sessions`.
+- [x] Profiles separate, no cross-profile data: `tests/hud_web.bats` "two profiles keep separate servers, ports and pages".
+- [x] README and HELP updated: `hud/README.md` "Web dashboard", `hud/HELP.md` "web".
