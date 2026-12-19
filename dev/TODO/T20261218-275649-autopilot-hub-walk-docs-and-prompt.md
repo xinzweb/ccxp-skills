@@ -2,7 +2,7 @@
 status: Open
 estimation: 1
 depends_on: [T20261218-272044, T20261218-280305, T20261218-364467, T20261218-218958, T20261218-386037]
-source: design T20261218-272044 (owner: "979 option A", 2026-12-18)
+source: design T20261218-272044 (owner: "979 option A", 2026-12-18; "n31, option B", 2026-12-19)
 description: Docs, dispatcher prose and dispatch prompt for the hub walk
 ---
 
@@ -13,9 +13,10 @@ description: Docs, dispatcher prose and dispatch prompt for the hub walk
 ## Problem
 
 - **Type**: chore
-- Design: `dev/TODO/T20261218-272044-autopilot-started-from-hub-follows-the-hub.md` (section "Design for A").
-- `autopilot/SKILL.md:27-30, 62, 92, 143`, `autopilot/parallel.md:7, 12-21, 49`, `autopilot/binding.md:11-17`, `task/hub.md:13`: the hub-started walk, member sync before `next-visit`, `clone-of` before `task-ready.sh`, member clones at `off`.
-- `ap-dispatch-prompt` (`autopilot-state.sh:1394-1410`) names the member slug in the authorization line; `autopilot/dispatch-prompt.md` unchanged otherwise.
+- Design: `dev/TODO/T20261218-272044-autopilot-started-from-hub-follows-the-hub.md` (sections "Plan", "The cursor").
+- `autopilot/SKILL.md:27-30, 62, 92, 143`, `autopilot/parallel.md:6, 13-22, 41`, `autopilot/binding.md:11-17`, `task/hub.md:13`: the `hub_walk` key (default off), the walk list (pins, then each member's `queue.md` in `## Members` order), the one cursor set (`hub#<slug>:<tier>` in `cursors`), member sync before `next-visit`, `clone-of` before `task-ready.sh`, a not-ready member skipped for the lap, member clones at `off`. Document the key only now that the pins and the member segments have both landed.
+- Say that no new member config exists and that the existing caps, `max_dop`, `reserved_slots`, `idle_retry_minutes` and `probe_recheck_hours` apply unchanged.
+- `ap-dispatch-prompt` (`autopilot-state.sh:1459-1475`) names the member slug in the authorization line; `autopilot/dispatch-prompt.md` unchanged otherwise.
 - Note the MINOR classification and that no `/migrate` unit is needed; the version bump itself is a separate maintainer step.
 - No version bump, no release; docs and tests in the same PR as the code.
 
@@ -23,7 +24,7 @@ description: Docs, dispatcher prose and dispatch prompt for the hub walk
 
 - `tests/autopilot_state.bats`: `dispatch-prompt` for a member cycle names the member slug and not "this repo only".
 - `tests/skill_script_contract.bats` and `tests/single_skill_rules.bats` pass after the SKILL.md edit.
-- `tests/autopilot_state.bats`: a doc grep test that `parallel.md` mentions `clone-of` and `member-sync`.
+- `tests/autopilot_state.bats`: a doc grep test that `parallel.md` mentions `clone-of`, `member-sync` and `hub_walk`, and no doc mentions `member_cycle_cap`.
 
 ## Done criteria
 
