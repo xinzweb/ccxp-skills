@@ -3,7 +3,7 @@
 //  - styles the user's own prompt rows (UserMessage render site)
 //  - draws a status band above the prompt (AbovePrompt) fed by the bash helper
 //    hud/scripts/hud-data.sh --json (claimant secret stays in bash)
-//  - /hud on|off|status|details|config
+//  - /hud on|off|status|details|config|help|web
 //
 // ON by default; `enabled: false` in ~/.claude/ccxp-hud.json (or a project
 // override) makes every hook a pass-through. The file is re-read on every poll
@@ -145,6 +145,11 @@ async function syncHeartbeat($: any, cfg: HudConfig) {
   mem.heartbeatIsOn = wantOn
 }
 
+/** The JSON the data helper reads on stdin (also handed to `hud-web.sh on`, so the web page asks the helper the same question). */
+function helperStdin(cfg: HudConfig, cwd: string, sessionId: string): string {
+  return JSON.stringify({ cwd, session_id: sessionId, ci: cfg.ci ?? null, ci_ttl: cfg.pollSeconds, show_version: cfg.version, show_bus: cfg.fields.includes('bus'), show_trend: cfg.trend !== false, queue_source: cfg.queue?.source ?? 'default-branch', rca_grace_minutes: cfg.rcaGraceMinutes, issues: cfg.issues ? { repo: cfg.issues.repo, gh_config_dir: cfg.issues.ghConfigDir } : null })
+}
+
 async function refresh($: any, cfg: HudConfig) {
   if (!cfg.enabled) return
   mem.lastHelperAt = await $.clock.now()
@@ -159,7 +164,7 @@ async function refresh($: any, cfg: HudConfig) {
     const argv = ['bash', `${$.plugin.root}/hud/scripts/hud-data.sh`, '--json']
     const res = await $.process.run(argv, {
       cwd,
-      stdin: JSON.stringify({ cwd, session_id: sessionId, ci: cfg.ci ?? null, ci_ttl: cfg.pollSeconds, show_version: cfg.version, show_bus: cfg.fields.includes('bus'), show_trend: cfg.trend !== false, queue_source: cfg.queue?.source ?? 'default-branch', rca_grace_minutes: cfg.rcaGraceMinutes, issues: cfg.issues ? { repo: cfg.issues.repo, gh_config_dir: cfg.issues.ghConfigDir } : null }),
+      stdin: helperStdin(cfg, cwd, sessionId),
       timeoutMs: 5000,
     })
     helper = res.exitCode === 0 ? parseHelper(res.stdout) : null
@@ -310,7 +315,7 @@ export const register: Register = on => {
       if (!mem.started) {
         mem.started = true
         try {
-          await $.command.register({ name: 'hud', description: 'ccxp-hud: on | off | status | details | config | help' })
+          await $.command.register({ name: 'hud', description: 'ccxp-hud: on | off | status | details | config | help | web on|off|status|open' })
         } catch {
           /* the command is optional */
         }
@@ -370,7 +375,9 @@ export const register: Register = on => {
     const editMatch = /^edit(?:\s+([\s\S]*))?$/i.exec(cfgArg)
     const isShow = cfgArg === '' || cfgArg.toLowerCase() === 'show'
     const dialogCi = (editMatch ? (editMatch[1] ?? '') : cfgArg).trim() || undefined
-    const arg = helpRest ? 'help' : configRest ? (isShow ? 'configshow' : 'config') : rawArgs.toLowerCase()
+    // `/hud web on [--port N] | off | status | open`: the local web dashboard (hud/scripts/hud-web.sh).
+    const webRest = /^web(?:\s+([\s\S]*))?$/i.exec(rawArgs)
+    const arg = webRest ? 'web' : helpRest ? 'help' : configRest ? (isShow ? 'configshow' : 'config') : rawArgs.toLowerCase()
     try {
       const env = await envPaths($)
       const file = configPaths(env).user
@@ -399,6 +406,27 @@ export const register: Register = on => {
             ? 'ccxp-hud details on: the band is expanded and updates live. Run /hud details again to collapse it.'
             : 'ccxp-hud details off: back to the one-line band.',
         }
+      }
+      if (arg === 'web') {
+        const words = (webRest?.[1] ?? '').trim().split(/\s+/).filter(Boolean)
+        const verb = (words[0] ?? '').toLowerCase()
+        if (!['on', 'off', 'status', 'open'].includes(verb)) return { text: 'ccxp-hud web: usage /hud web on [--port N] | off | status | open. See /hud help web.' }
+        let cwd = ''
+        let sessionId = ''
+        try {
+          cwd = (await readWhere($)).cwd
+          sessionId = (await $.session.id()) || ''
+        } catch {
+          /* no session id: the script says so and runs without liveness checking */
+        }
+        const cfg = await read($, configAtom)
+        const res = await $.process.run(['bash', `${$.plugin.root}/hud/scripts/hud-web.sh`, verb, ...words.slice(1)], {
+          cwd: cwd || undefined,
+          stdin: verb === 'on' ? helperStdin(cfg, cwd, sessionId) : undefined,
+          timeoutMs: 20000,
+        })
+        const out = `${String(res.stdout ?? '')}${String(res.stderr ?? '')}`.trim()
+        return { text: out || `ccxp-hud web ${verb}: no output (exit ${res.exitCode}).` }
       }
       if (arg === 'help') {
         let source: string | undefined
@@ -469,7 +497,7 @@ export const register: Register = on => {
         return { text }
       }
       const cfg = await read($, configAtom)
-      return { text: `ccxp-hud is ${cfg.enabled ? 'on' : 'off'}. Config: ${file ?? '(unknown)'}. Usage: /hud on | off | status | details | config [edit] | help [topic]` }
+      return { text: `ccxp-hud is ${cfg.enabled ? 'on' : 'off'}. Config: ${file ?? '(unknown)'}. Usage: /hud on | off | status | details | config [edit] | help [topic] | web on [--port N] | off | status | open` }
     } catch {
       return { text: 'ccxp-hud: something went wrong; the session is unaffected.' }
     }

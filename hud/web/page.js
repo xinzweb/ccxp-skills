@@ -1,0 +1,129 @@
+// ccxp-hud web page (T20261219-717122). Every value from the server goes into the page through createElement and
+// textContent, never as markup, so hostile text in a task title or a ledger row is shown literally.
+// `render(data, doc, root)` is pure over a document-like object (tested with a fake DOM in tests/hud_web_render.bats).
+(function (global) {
+  'use strict'
+
+  function el(doc, tag, cls, text) {
+    var e = doc.createElement(tag)
+    if (cls) e.className = cls
+    if (text !== undefined && text !== null) e.textContent = String(text)
+    return e
+  }
+
+  function row(doc, parent, text, cls) {
+    var li = el(doc, 'li', cls || '', text)
+    parent.appendChild(li)
+    return li
+  }
+
+  function section(doc, root, title) {
+    var s = el(doc, 'section', '')
+    s.appendChild(el(doc, 'h2', '', title))
+    root.appendChild(s)
+    var ul = el(doc, 'ul', '')
+    s.appendChild(ul)
+    return ul
+  }
+
+  function has(o) { return o && typeof o === 'object' }
+  function num(v) { return typeof v === 'number' && isFinite(v) ? v : 0 }
+
+  function render(data, doc, root) {
+    if (root.replaceChildren) root.replaceChildren()
+    else root.textContent = ''
+    var d = has(data) ? data : {}
+
+    var clone = section(doc, root, 'Clone')
+    var where = [d.repo_slug || d.repo || '(no repo)']
+    if (d.branch) where.push('@ ' + d.branch)
+    if (typeof d.dirty === 'number' && d.dirty > 0) where.push('* ' + d.dirty + ' changed')
+    if (has(d.behind)) where.push('behind ' + num(d.behind.behind) + ' ahead ' + num(d.behind.ahead))
+    row(doc, clone, where.join(' '))
+    if (d.task_id) row(doc, clone, d.task_id + (d.task_title ? ' ' + d.task_title : ''))
+    if (d.gh_account) row(doc, clone, 'gh account ' + d.gh_account, 'dim')
+    if (d.active_repo) row(doc, clone, 'switched to ' + d.active_repo, 'dim')
+
+    if (has(d.ci) || has(d.nightly)) {
+      var ci = section(doc, root, 'CI')
+      if (has(d.ci)) {
+        var failing = /fail|red/i.test(String(d.ci.state))
+        row(doc, ci, (d.ci.repo ? d.ci.repo + ' ' : '') + d.ci.state + (d.ci.at ? ' (' + d.ci.at + ')' : '') + (d.ci.eta ? ' eta ' + d.ci.eta : ''), failing ? 'bad' : '')
+      }
+      if (has(d.nightly)) row(doc, ci, 'nightly ' + (d.nightly.strip || '') + ' red ' + num(d.nightly.red) + ' green ' + num(d.nightly.green))
+    }
+
+    if (has(d.queue)) {
+      var q = section(doc, root, 'Queue')
+      row(doc, q, d.queue.total + ' tasks: ' + num(d.queue.ready) + ' ready, ' + num(d.queue.blocked) + ' blocked, ' + num(d.queue.claimed) + ' claimed, ' + num(d.queue.needs) + ' need a human' + (d.queue.branch ? ' (@' + d.queue.branch + ')' : ''))
+    }
+
+    if (has(d.autopilot) || has(d.ap_config)) {
+      var ap = section(doc, root, 'Autopilot')
+      if (has(d.autopilot)) {
+        var a = d.autopilot
+        var line = 'AP ' + a.status
+        if (a.requested_hr) line += ' ' + num(a.elapsed_hr) + '/' + num(a.requested_hr) + 'h'
+        line += ' merged ' + num(a.merged)
+        row(doc, ap, line)
+        if (has(a.stats)) row(doc, ap, 'last 24h: ' + num(a.stats.merged_24h) + ' merged, ' + num(a.stats.cycles_24h) + ' loops, average ' + num(a.stats.avg_merged_24h) + '/day' + (a.stats.trend ? ' ' + a.stats.trend : ''))
+        if (num(a.stuck) > 0) row(doc, ap, 'stalled: ' + num(a.stuck) + ' loops stuck' + (a.stuck_reason ? ' (' + a.stuck_reason + ')' : ''), 'bad')
+        if (a.busy) row(doc, ap, 'working ' + num(a.busy_slots) + (a.current_task ? ' on ' + a.current_task : ''))
+        if (a.last_task) row(doc, ap, 'last task ' + a.last_task + (a.last_outcome ? ': ' + a.last_outcome : ''), 'dim')
+      }
+      if (has(d.ap_config)) row(doc, ap, 'max_dop ' + num(d.ap_config.max_dop) + ' (reserved ' + num(d.ap_config.reserved_slots) + ', ' + (d.ap_config.source || 'default') + ')')
+    }
+
+    if (has(d.usage_mode) && Array.isArray(d.usage_mode.windows)) {
+      var u = section(doc, root, 'Usage ' + d.usage_mode.mode)
+      d.usage_mode.windows.forEach(function (w) {
+        if (!has(w)) return
+        row(doc, u, w.label + ' ' + (w.known ? num(w.used) + '% used' : 'unknown') + (typeof w.rate_pct_h === 'number' ? ', ' + w.rate_pct_h + '%/h' : '') + (typeof w.runout_h === 'number' ? ', runs out in ' + w.runout_h + 'h' : ''))
+      })
+    }
+
+    if (has(d.ledger)) {
+      var l = section(doc, root, 'Ledger')
+      var run = Array.isArray(d.ledger.running) ? d.ledger.running : []
+      row(doc, l, run.length ? 'WORKING ' + run.length : 'READY', run.length ? 'warn' : '')
+      run.forEach(function (j) { if (has(j)) row(doc, l, 'job ' + j.job + ': ' + j.title) })
+      if (d.ledger.next_job) row(doc, l, 'Next: ' + d.ledger.next_job)
+      var parked = Array.isArray(d.ledger.parked) ? d.ledger.parked : []
+      if (parked.length) row(doc, l, 'Parked: ' + parked.map(function (p) { return has(p) ? p.id : '' }).join(', '), 'dim')
+      if (d.ledger.md) row(doc, l, 'file: ' + d.ledger.md, 'dim')
+    }
+
+    if (has(d.plugin)) {
+      var p = section(doc, root, 'Release')
+      row(doc, p, 'ccxp ' + (d.plugin.installed || '?') + (d.plugin.latest ? ' (latest ' + d.plugin.latest + ')' : ''))
+    }
+  }
+
+  function status(doc, text, cls) {
+    var s = doc.getElementById('status')
+    if (!s) return
+    s.className = cls || 'dim'
+    s.textContent = text
+  }
+
+  function start(win) {
+    var doc = win.document
+    var root = doc.getElementById('hud')
+    function tick() {
+      win.fetch('/api/hud', { cache: 'no-store' })
+        .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json() })
+        .then(function (data) {
+          render(data, doc, root)
+          var t = new Date().toLocaleTimeString()
+          status(doc, 'updated ' + t + (data.stale ? ' (helper stale)' : '') + (data.liveness ? '' : ' | no session id: stops only with /hud web off'), data.stale ? 'warn' : 'dim')
+        })
+        .catch(function (e) { status(doc, 'server not reachable: ' + e.message + ' (closed with the session or /hud web off?)', 'bad') })
+    }
+    tick()
+    win.setInterval(tick, 2000)
+  }
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = { render: render }
+  else global.ccxpHud = { render: render, start: start }
+  if (typeof document !== 'undefined' && global.document === document) start(global)
+})(typeof window !== 'undefined' ? window : this)

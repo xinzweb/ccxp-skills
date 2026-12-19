@@ -293,6 +293,35 @@ test('bare /hud only prints the status line and usage; it never opens the config
   expect(w.writes.length).toBe(before)
 })
 
+test('/hud web on|off|status|open runs hud-web.sh with the helper context on stdin for `on` only; anything else prints the usage', async ($: any, on: any) => {
+  const w = fresh()
+  world($, on, w)
+  w.helper = { exitCode: 0, stdout: 'ccxp-hud web: running http://127.0.0.1:47615/ (pid 7)\n', stderr: '' }
+  await $.session.start(START)
+  w.runs.length = 0
+  w.stdins.length = 0
+  const out = await $.command.run({ command: 'hud', args: 'web on --port 51000' })
+  expect(out.text).toContain('running http://127.0.0.1:47615/')
+  const argv = w.runs.find(r => r.some(x => x.endsWith('hud-web.sh')))!
+  expect(argv.slice(-3)).toEqual(['on', '--port', '51000'])
+  const ctx = JSON.parse(w.stdins[w.runs.indexOf(argv)]!)
+  expect(ctx.session_id).toBe('sess1')
+  expect(ctx.cwd).toBe('/proj')
+  for (const verb of ['off', 'status', 'open']) {
+    w.runs.length = 0
+    w.stdins.length = 0
+    await $.command.run({ command: 'hud', args: `web ${verb}` })
+    expect(w.runs.some(r => r.some(x => x.endsWith('hud-web.sh')) && r[r.length - 1] === verb)).toBe(true)
+    expect(w.stdins.every(x => x === '')).toBe(true)
+  }
+  w.runs.length = 0
+  const bad = await $.command.run({ command: 'hud', args: 'web bogus' })
+  expect(bad.text).toMatch(/usage \/hud web/)
+  expect(w.runs.some(r => r.some(x => x.endsWith('hud-web.sh')))).toBe(false)
+  const usage = (await $.command.run({ command: 'hud', args: 'nope' })).text
+  expect(usage).toContain('web on')
+})
+
 test('an empty band (fields: []) never writes an "on" heartbeat', async ($: any, on: any) => {
   const w = fresh()
   w.cfg = '{"fields": []}'
