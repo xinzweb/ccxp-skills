@@ -1,12 +1,12 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: owner conversation, 2026-12-18 ("do we have a task to always fix the ci after we rca, and immediately launch a manual run to ensure the CI is green?")
 description: CI-failure job ends only when a manual run of the affected workflow, dispatched after the fix merges, is green
 type: feature
-claimed_by: cc1-9f320372:f4af0b02fba1849b
-claimed_role: interactive
-claimed_session: 89c13ab7
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-14
 related: T20261207-514966
 ---
@@ -66,9 +66,9 @@ related: T20261207-514966
 
 ## Test plan
 
-- [ ] Extend `tests/ci_failures.bats` (prompt tests at lines 74-120): prompt text contains the dispatch step, the bounded poll, the green-or-`NEEDS INPUT` close, the fix-cap link, and the never-release limit.
-- [ ] Cap override still reflected: `CCXP_CI_RUN_FIX_CAP=3` names 3 in the verify step too.
-- [ ] `bats tests/ci_failures.bats` green; doc lint clean on `agent-pairing/ci-failure.md`.
+- [x] Extend `tests/ci_failures.bats` (prompt tests at lines 74-120): prompt text contains the dispatch step, the bounded poll, the green-or-`NEEDS INPUT` close, the fix-cap link, and the never-release limit.
+- [x] Cap override still reflected: `CCXP_CI_RUN_FIX_CAP=3` names 3 in the verify step too.
+- [x] `bats tests/ci_failures.bats` green; doc lint clean on `agent-pairing/ci-failure.md`.
 
 ## Done criteria
 
@@ -79,10 +79,12 @@ related: T20261207-514966
 
 ## Closed (2026-12-18)
 
-- Shipped in the PR that closes this task; tests in `tests/ci_failures.bats`.
+- Shipped in PR #701 (claim PR #700); tests in `tests/ci_failures.bats`.
+- Persona summary left unchanged (byte cap), so the persona does not mention the step; `ci-failure.md` does.
 - External: the first real CI-failure job run confirms the dispatch step works live (unverified until a failure occurs).
 
 ## Skills invoked
 
 - TDD (`ccxp-skills:tdd`): no, prompt text change checked by a bats prompt test
-- Verification (`ccxp-skills:verification-before-completion`): yes, pre-PR
+- Verification (`ccxp-skills:verification-before-completion`): yes, pre-PR and /address-pr
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, one CI failure (persona byte cap) fixed directly
