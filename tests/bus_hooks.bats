@@ -25,7 +25,7 @@ run_hook() { local p="$1" in="$2" cmd="$3"; run bash -c "printf '%s' '$in' | CLA
 }
 
 @test "SessionStart registers and delivers with a 5 s timeout, then starts an async watcher" {
-  [ "$(jq -r '.hooks.SessionStart[1].matcher' "$HOOKS")" = 'startup|resume' ]
+  [ "$(jq -r '.hooks.SessionStart[1].matcher' "$HOOKS")" = 'startup|resume|fork' ]
   [ "$(jq -r '.hooks.SessionStart[1].hooks[0].command' "$HOOKS")" = '"${CLAUDE_PLUGIN_ROOT}/_bus/bus.sh" deliver --register' ]
   [ "$(jq -r '.hooks.SessionStart[1].hooks[0].timeout' "$HOOKS")" = 5 ]
   [ "$(jq -r '.hooks.SessionStart[1].hooks[1] | [.command, .async, .asyncRewake, .timeout] | join("|")' "$HOOKS")" \
@@ -88,7 +88,7 @@ run_hook() { local p="$1" in="$2" cmd="$3"; run bash -c "printf '%s' '$in' | CLA
 }
 
 @test "self-registration adds no hook entry: SessionStart keeps its order, matchers and timeouts (T20261213-381954)" {
-  [ "$(jq -r '[.hooks.SessionStart[].matcher] | join(" ")' "$HOOKS")" = 'startup startup|resume startup|resume startup|resume startup|resume|clear' ]
+  [ "$(jq -r '[.hooks.SessionStart[].matcher] | join(" ")' "$HOOKS")" = 'startup startup|resume|fork startup|resume startup|resume startup|resume|clear' ]
   [ "$(jq -r '[.hooks.SessionStart[].hooks[] | select(.command | contains("_bus/bus.sh"))] | length' "$HOOKS")" = 2 ]
   [ "$(jq -r '.hooks.SessionStart[1].hooks[0].timeout' "$HOOKS")" = 5 ]
   [ "$(jq -r '.hooks.SessionStart[1].hooks[1].timeout' "$HOOKS")" = 28800 ]

@@ -86,6 +86,9 @@ bash <skills-root>/_bus/bus.sh init --name <agent> [--label "<free text>"]
 - A session started by `ccx` (the launcher exports `CCXP_VIA_CCX=1`) needs no `init`: the SessionStart hook writes the profile's config itself (name from the profile folder: `.claude-home` gives `home`; marked `"auto": true`) and registers the session as `<profile>/<anchor>`. A plain `claude` session stays off unless `init` was run for the profile.
 - Opt out: `bus.sh init --off` (this profile, only on an automatic config) or `CCXP_BUS_AUTO=0`. `init --name <name>` (or `name <new>`) later makes the config the owner's, for every session.
 - If the folder name gives no valid name, another profile uses it, the bus folder is unsafe or `jq` is missing, the session starts with one warning line and is not on the bus; tell the user, who can run `init --name <name>`.
+- Session title (T20261219-217570): the register hook also names the session after its bus address (`home/ccxp-skills`), like `/rename`, so the title and the address match.
+  - Only on `source` startup, resume or fork, and never over a custom title (the hook input then carries `session_title`). Opt out with `CCXP_BUS_TITLE=0`.
+  - Claude Code ignores a plugin hook's title when the plugin finished installing after the SessionStart hooks ran (a first run after install); the next start sets it. `claude -n <name>` at launch is the other way to name a session.
 - `bus.sh peers` (`--json` for scripts) lists the live sessions of every profile, so `--to home/<anchor>` can name another session of this profile.
 
 ### 6. Delivery receipts
