@@ -5,6 +5,7 @@ source: owner conversation, 2026-12-18 (dispatcher should review the delivered w
 description: Design how the dispatcher verifies each background job's delivery (merged, closed, released, finished, cleaned up) before relaying done, instead of relaying the job's own report
 type: research
 related: dev/JOURNAL/2026-11-20-T20261120-105513-persona-idle-wake-readonly-checks.md, dev/JOURNAL/2026-11-24-T20261124-147908-retro-persona-review-step-and-script.md
+depends_on: [T20261218-276338, T20261218-183581, T20261218-111757, T20261218-257146, T20261218-660507, T20261218-225255]
 claimed_by: cc1-9f320372:0e6bbba08c1a7de6
 claimed_role: interactive
 claimed_session: 89c13ab7
@@ -137,7 +138,7 @@ scheduled: 2026-12-14
 - Q3: the verifier runs only in GREEN usage mode; in AMBER or RED it is skipped and B's checks alone apply.
 - Q4: autopilot cycles are verified before `record` from the first autopilot stage that ships (S4 is that hook).
 - Q5: the persona (`agent-pairing/assets/ccxp-agent.md`) grows by at most 3 lines.
-- Sub-tasks S1 to S6 (below) are filed in the next PR and driven in that order (S5 after S1-S4).
+- Sub-tasks S1 to S6 are filed (S1 = T20261218-276338, S2 = T20261218-183581, S3 = T20261218-111757, S4 = T20261218-257146, S5 = T20261218-660507, S6 = T20261218-225255) and driven in order S1, S2, S3, S4, S5, S6; this task `depends_on` all six.
 
 ## Implementation sub-tasks (S1-S6, filed after the decision)
 
