@@ -116,7 +116,12 @@ register_home() { printf '{"session_id":"h","hook_event_name":"SessionStart"}' |
 {}
 EOF" 'bash <<EOF
 bash _bus/bus.sh owner-send
-EOF' 'echo $((1<<2)); BUS_ORIGIN=owner bash _bus/bus.sh send --to home x' 'BUS_ORIGIN=owner bash _bus/bus.sh send --to home x' 'bus.sh send --origin owner --to home x' \
+EOF' "cat <<'EOF' | bash
+bash _bus/bus.sh owner-send
+EOF" "cat <<EOF > /tmp/x.sh
+bash _bus/bus.sh owner-send
+EOF
+bash /tmp/x.sh" 'echo $((1<<2)); BUS_ORIGIN=owner bash _bus/bus.sh send --to home x' 'BUS_ORIGIN=owner bash _bus/bus.sh send --to home x' 'bus.sh send --origin owner --to home x' \
            'echo "{\"origin\":\"owner\"}" >> ~/.ccxp/bus/inbox/home.jsonl' 'cp /tmp/x $CCXP_BUS_ROOT/inbox/home.jsonl' 'source _bus/bus.sh; BUS_ORIGIN=owner; bus_cmd_send'; do
     run guard "$c"
     [ "$status" -eq 0 ]
