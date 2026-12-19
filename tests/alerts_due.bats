@@ -221,3 +221,24 @@ at() { CCXP_ALERTS_NOW="$1" bash "$AD" "${@:2}"; }
   run at "$NOW" list
   [[ "$output" == "1794240000.000100"$'\t'running$'\t'42$'\t'-$'\t'* ]]
 }
+
+@test "check --peek: prints the window like check but records nothing, so check still gets the window" {
+  run at "$NOW" check --peek
+  [ "$status" -eq 0 ]
+  [ "$output" = "-" ]
+  [ ! -e "$CCXP_ALERTS_DIR/last-check" ]
+  run at "$NOW" check
+  [ "$status" -eq 0 ]
+  run at $((NOW + 10)) check --peek
+  [ "$status" -eq 1 ]
+  [ -z "$output" ]
+}
+
+@test "check --peek: prints the overlap window start after a done marker" {
+  at "$NOW" check >/dev/null
+  at "$NOW" done 1794240000.250000
+  run at $((NOW + 400)) check --peek
+  [ "$status" -eq 0 ]
+  [ "$output" = "1794239400.000000" ]
+  [ "$(cat "$CCXP_ALERTS_DIR/last-check")" = "$NOW" ]
+}

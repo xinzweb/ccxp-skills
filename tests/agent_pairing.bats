@@ -240,10 +240,11 @@ EOF
 @test "asset: Repo freshness rule: one read-only fetch, never pull/checkout/merge/reset, lookups read origin/<default>, fetch named in the Bash carve-out" {
   local f="$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
   grep -q '^## Repo freshness$' "$f"
-  grep -q 'fetch --quiet --no-tags --no-prune --no-recurse-submodules origin' "$f"
+  # T20261211-203779: the start fetch moved to hooks/session-brief-hook.sh; the command lives in the doc, the never-prune rule stays inline
   grep -q 'never `--prune`, never another remote' "$f"
+  grep -q 'fetch --quiet --no-tags --no-prune --no-recurse-submodules origin' "$REPO_ROOT/agent-pairing/repo-freshness.md"
+  grep -q 'git show origin/<default>:<path>' "$REPO_ROOT/agent-pairing/repo-freshness.md"
   grep -q '\*\*Never\*\* pull, check out, merge, rebase, reset, stash or clean the owner.s clone' "$f"
-  grep -q 'git show origin/<default>:<path>' "$f"
   grep -q 'the one `git fetch origin` of "Repo freshness"' "$f"
   grep -q 'agent-pairing/repo-freshness.md' "$f"
   # the section sits between "On session start" and the autopilot exception, and the carve-out phrase is intact
@@ -656,7 +657,7 @@ install_outdated_agent() {
   grep -q 'No question first' "$f"
   grep -q 'must not publish, promote, tag or release' "$f"
   grep -q '\*\*Never\*\* pull, check out, merge, rebase, reset, stash or clean the owner.s clone' "$f"
-  grep -q 'fetch --quiet --no-tags --no-prune --no-recurse-submodules origin' "$f"
+  grep -q 'never `--prune`, never another remote' "$f"
   grep -q 'agent-pairing/repo-freshness.md' "$f"
   grep -q 'agent-pairing/ci-failure.md' "$f"
   # moved rules live in the docs
@@ -671,7 +672,7 @@ install_outdated_agent() {
   grep -q 'not another remote\|never another remote' "$r"
   grep -q 'prefix `timeout 15`' "$r"
   grep -q 'Never pull, check out, merge, rebase, reset, stash or clean' "$r"
-  grep -q 'repos.sh active' "$r"
+  grep -q '_repos/active.sh resolve' "$r"
   grep -q 'git symbolic-ref --short refs/remotes/origin/HEAD' "$r"
   grep -q 'git show origin/<default>:<path>' "$r"
   grep -q 'fetches origin itself' "$r"

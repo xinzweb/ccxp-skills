@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# alerts-due.sh [check | done <newest-ts> | plan]
+# alerts-due.sh [check [--peek] | done <newest-ts> | plan]
 #
 # Token-free, network-free state for the ccxp-agent persona's "Slack alerts check" (T20261113-631854,
 # owner decision d115). The persona does the Slack read (MCP); this script owns the rate limit, the
@@ -13,6 +13,8 @@
 #               Duty owner (T20261211-336874): with several live sessions in the profile only the oldest live one
 #               (`_session/session.sh is-primary`) runs the check; the others print nothing and exit 1 (not due) without
 #               touching the rate-limit state. One live session, no registry or an unresolved caller: unchanged.
+#               check --peek (T20261211-203779): the same answer and exit codes, but writes nothing (no last-check), so a
+#               SessionStart hook can tell the persona a read is due without consuming the window; the persona's own `check` then takes it.
 #   done <ts>   advance the last-seen marker to <ts> (the newest message ts the read returned); never moves back.
 #   plan        stdin: one line per candidate failure alert, tab separated:
 #                 <ts> <reply_count> <ack_only 0|1> <age_minutes>  (whitespace separated)
@@ -71,7 +73,8 @@ function ad-duty-owner() {
 }
 
 function ad-check() {
-  local dir now gap overlap last seen sec
+  local peek=0 dir now gap overlap last seen sec
+  [ "${1:-}" = --peek ] && peek=1
   ad-duty-owner || return 1
   dir="$(ad-state-dir)" || { echo "alerts-due: no profile dir; set CCXP_ALERTS_DIR" >&2; return 3; }
   now="$(ad-now)"
@@ -80,7 +83,7 @@ function ad-check() {
   last=""
   [ -r "$dir/last-check" ] && last="$(cat "$dir/last-check" 2>/dev/null || true)"
   if [[ "$last" =~ ^[0-9]+$ ]] && ((now - last < gap)); then return 1; fi
-  { mkdir -p "$dir" && echo "$now" >"$dir/last-check"; } || { echo "alerts-due: cannot write $dir" >&2; return 3; }
+  if [ "$peek" = 0 ]; then { mkdir -p "$dir" && echo "$now" >"$dir/last-check"; } || { echo "alerts-due: cannot write $dir" >&2; return 3; }; fi
   seen=""
   [ -r "$dir/last-seen" ] && seen="$(cat "$dir/last-seen" 2>/dev/null || true)"
   if ad-is-ts "$seen"; then
@@ -217,12 +220,12 @@ function alerts-due() {
   [ $# -eq 0 ] || shift
   if [ "${CCXP_ALERTS:-1}" = 0 ]; then [ "$verb" = check ] && return 1; return 0; fi
   case "$verb" in
-    check) ad-check ;;
+    check) ad-check "$@" ;;
     done) ad-done "$@" ;;
     plan) ad-plan ;;
     record) ad-record "$@" ;;
     list) ad-list ;;
-    *) echo "usage: alerts-due.sh [check|done <newest-ts>|plan|record <ts> <state> [run-id] [workflow]|list]" >&2; return 2 ;;
+    *) echo "usage: alerts-due.sh [check [--peek]|done <newest-ts>|plan|record <ts> <state> [run-id] [workflow]|list]" >&2; return 2 ;;
   esac
 }
 
