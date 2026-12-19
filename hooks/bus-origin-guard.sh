@@ -13,7 +13,12 @@ function bus-origin-guard() {
   command -v jq >/dev/null 2>&1 || return 0
   cmd="$(jq -r '.tool_input.command // empty' <<<"$json" 2>/dev/null)" || return 0
   [[ -n "$cmd" ]] || return 0
-  lc="$(printf '%s' "${cmd%%<<*}" | tr '[:upper:]' '[:lower:]')" # heredoc bodies are data (note text), not commands
+  # heredoc bodies (the lines up to the terminator) are data such as note text; every command line stays, including text after "<<WORD"
+  lc="$(printf '%s\n' "$cmd" | awk '
+    term != "" { l = $0; sub(/^\t+/, "", l); if (l == term) term = ""; next }
+    { print }
+    match($0, /(^|[^<])<<-?[ \t]*["\047]?[A-Za-z_][A-Za-z0-9_]*/) {
+      w = substr($0, RSTART, RLENGTH); sub(/^.*<<-?[ \t]*["\047]?/, "", w); term = w }' | tr '[:upper:]' '[:lower:]')"
   # only a command that touches the bus at all is examined: a commit message or branch name that says "owner-send" is not an attempt
   [[ "$lc" =~ (bus\.sh|bus_cmd|bus_main|bus_origin|\.ccxp/bus|ccxp_bus_root) ]] || return 0
   if [[ "$lc" =~ owner[-_]send ]]; then why="the owner-send path"
