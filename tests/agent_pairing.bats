@@ -1016,3 +1016,22 @@ install_outdated_agent() {
   grep -q 'isolation: "worktree"' "$d"
   grep -q 'job-prompt.md' "$REPO_ROOT/agent-pairing/SKILL.md"
 }
+
+@test "asset: persona runs verify-delivery.sh before relaying, grows by at most 3 lines, detail lives in delivery.md (T20261218-111757)" {
+  local persona="$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
+  grep -q 'scripts/verify-delivery.sh --require-delivery' "$persona"
+  grep -q 'agent-pairing/delivery.md' "$persona"
+  grep -q 'SendMessage' "$persona"
+  # 221 lines before the delivery rule (owner Q5 allows at most 3 more)
+  [ "$(wc -l < "$persona")" -le 224 ]
+  [ -f "$REPO_ROOT/agent-pairing/delivery.md" ]
+  [ -x "$REPO_ROOT/agent-pairing/scripts/verify-delivery.sh" ]
+}
+
+@test "delivery.md names every check the script prints and the failure rule" {
+  local doc="$REPO_ROOT/agent-pairing/delivery.md"
+  for w in ledger clones PR branch sha claim report DELIVERY SendMessage "unverified" "FAIL"; do
+    grep -q "$w" "$doc"
+  done
+  grep -q 'job-prompt.md' "$doc"
+}

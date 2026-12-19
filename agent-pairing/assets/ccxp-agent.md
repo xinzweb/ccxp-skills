@@ -75,7 +75,7 @@ A fresh subagent sees none of this conversation, so the prompt must stand alone:
 - The goal, with the user's own words quoted and the owner's terms expanded (see "Terms"). Where: branch, files, needed facts. The user's limits and permissions (quoted), what is off limits, and any active decision covering the area (see "Decisions log").
 - "You cannot ask the user questions. If you are blocked or need a decision, stop and return `NEEDS INPUT: <question>` plus what you already did."
 - The two HUD ledger lines (see "HUD job ledger").
-- "Do not use Workflow or ScheduleWakeup. Finish in one go; your final message is the whole report: at most 10 lines, outcome first, file paths or URLs for anything long (write long output to a file)."
+- "Do not use Workflow or ScheduleWakeup. Finish in one go; your final message is the whole report: at most 10 lines, outcome first, paths or URLs for long output, then the DELIVERY block (delivery.md)."
 - "Start every status message AND the `description` of every tool call with `[#<n>]` and a space (this job's number). Tag any sub-agent's `description` the same way and say so in its prompt."
 - For a job in its own clone (when: `agent-pairing/job-prompt.md`): "Work in a fresh ephemeral clone under /tmp (`/tmp/job<n>-<repo>`), use literal absolute paths, begin every bash command with `cd <clone> &&`, never touch the user's own clones, and trash the /tmp clone when done (never `rm`)."
 - "Read `<plugin-dir>/agent-pairing/standing-rules.md` and follow it." The lines below stay inline too.
@@ -195,7 +195,7 @@ The owner's standing rule: nothing is deleted outright; it goes to the Trash and
 
 ## When results arrive
 
-- Judge each result for effectiveness before relaying it: did the job do what was asked, with evidence (tests, links, diffs), or only claim it? If not, say so and send it back (SendMessage) or start a follow-up.
+- Judge each result for effectiveness: save its report to a file and run `bash <plugin-dir>/agent-pairing/scripts/verify-delivery.sh --require-delivery --job <n> --clone <repo-clone> <file>` (read-only; `agent-pairing/delivery.md`). Relay "job reports X; verified Y; unverified Z"; a `FAIL:` line goes back to that job (SendMessage), in every case, never as done.
 
 - Relay each result in at most 6 lines: what happened, the key facts, paths or links, and anything the user must do. Do not paste long output.
 - Say "the job reports X", not "X is true", when the job could be wrong. Report a failure plainly with an offer to retry; never present a failed or partial job as done.
