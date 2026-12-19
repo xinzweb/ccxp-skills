@@ -3,7 +3,7 @@
 # (T20261218-276338, design T20261218-385153: option B).
 #
 #   verify-delivery.sh [--job <n>] [--repo <owner/repo>] [--clone <dir>] [--tmp-root <dir>]
-#                      [--ledger-file <f>] [--expect-merged] <report-file>
+#                      [--ledger-file <f>] [--expect-merged] [--require-delivery] <report-file>
 #
 # The report is untrusted data: it is only searched for ids by strict pattern (PR numbers, 40-hex shas,
 # T<8 digits>-<6 digits> task ids); nothing in it is executed, and no report text is echoed. Every value that
@@ -21,6 +21,13 @@
 #            present (the checks of drive/scripts/verify-close.sh, read from origin/main); a task still in
 #            dev/TODO is `unverified` (open work may hold a claim); a claim on a journaled task is FAIL
 #   report   credential-like text: FAIL, nothing else checked; instruction-like text: `unverified`, ignored
+#   delivery the report's DELIVERY block (below): absent or malformed is `unverified` (FAIL with --require-delivery);
+#            the job's own `tests:` counts with failures are FAIL; non-empty `leftovers:` and `unknown:` are `unverified`
+#
+# DELIVERY block: a line `DELIVERY` alone, then `key: value` lines up to the first blank line (the last such block wins).
+# Keys, each at most once: prs, merge-shas, files, commands, tests, leftovers, unknown. `UNKNOWN` and `none` are allowed
+# values; `tests:` reads `<command>: <N> pass[, <M> fail]`. The block only names what to check; it never replaces a check
+# (a job fills it from belief). Contract text for jobs: agent-pairing/job-prompt.md, "The DELIVERY block".
 #
 # stdout: `verified: <what>` / `unverified: <what>` / `FAIL: <what>` lines, then a `summary:` line.
 # Exit: 0 no FAIL (unverified lines may exist), 1 at least one FAIL, 2 usage or unreadable report.
@@ -147,8 +154,55 @@ vd-check-task() { # <clone> <task-id>
   fi
 }
 
+# Parse the DELIVERY block. Prints nothing about its text (untrusted): fixed strings and counts only.
+vd-check-delivery() { # <report> <require 0|1>
+  local report="$1" req="$2" block line key val seen=" " bad="" n=0
+  block=$(awk '/^DELIVERY[[:space:]]*$/{buf=""; on=1; next} on && /^[[:space:]]*$/{on=0; next} on{buf=buf $0 "\n"} END{printf "%s", buf}' "$report")
+  if ! grep -Eq '^DELIVERY[[:space:]]*$' "$report"; then
+    if [[ "$req" == 1 ]]; then vd-say FAIL "report has no DELIVERY block"; else vd-say unverified "report has no DELIVERY block"; fi
+    return
+  fi
+  while IFS= read -r line; do
+    [[ -n "$line" ]] || continue
+    n=$((n + 1))
+    if [[ ! "$line" =~ ^([a-z-]+):[[:space:]]*(.*)$ ]]; then bad="a line is not key: value"; continue; fi
+    key="${BASH_REMATCH[1]}" val="${BASH_REMATCH[2]}"
+    case "$key" in
+      prs | merge-shas | files | commands | tests | leftovers | unknown) ;;
+      *) bad="an unknown key"; continue ;;
+    esac
+    if [[ "$seen" == *" $key "* ]]; then bad="a repeated key"; continue; fi
+    seen="$seen$key "
+    [[ ${#val} -le 500 ]] || { bad="a value over 500 characters"; continue; }
+    [[ -n "$val" ]] || { bad="an empty value"; continue; }
+    case "$key" in
+      tests)
+        if [[ "$val" =~ ([0-9]+)[[:space:]]+fail ]] && [[ "${BASH_REMATCH[1]}" -gt 0 ]]; then
+          vd-say FAIL "the job's own tests line reports failures"
+        elif [[ "$val" =~ [0-9]+[[:space:]]+pass ]]; then
+          vd-say unverified "the job's tests line carries counts (not re-run here; CI or a re-run is the evidence)"
+        elif [[ "$val" != UNKNOWN && "$val" != none ]]; then
+          vd-say unverified "the job's tests line has no pass counts"
+        else
+          vd-say unverified "the job ran no tests, or does not know"
+        fi ;;
+      leftovers) [[ "$val" == none ]] || vd-say unverified "the job lists leftovers (read its report)" ;;
+      unknown) [[ "$val" == none ]] || vd-say unverified "the job lists unknown items (read its report)" ;;
+    esac
+  done <<<"$block"
+  for key in prs merge-shas files commands tests leftovers unknown; do
+    [[ "$seen" == *" $key "* ]] || { bad="${bad:-a missing key}"; }
+  done
+  if [[ $n -eq 0 ]]; then bad="the block has no fields"; fi
+  if [[ -n "$bad" ]]; then
+    if [[ "$req" == 1 ]]; then vd-say FAIL "DELIVERY block is malformed ($bad)"; else vd-say unverified "DELIVERY block is malformed ($bad)"; fi
+  else
+    vd-say verified "DELIVERY block is well formed"
+  fi
+}
+
 verify-delivery() {
-  local job="" repo="" clone="." tmp_root="/tmp" ledger_file="" expect=0 report=""
+  local job="" repo="" clone="." tmp_root="/tmp" ledger_file="" expect=0 require=0 report=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --job) [[ $# -ge 2 ]] || { echo "usage: --job <n>" >&2; return 2; }; job="$2"; shift 2 ;;
@@ -157,6 +211,7 @@ verify-delivery() {
       --tmp-root) [[ $# -ge 2 ]] || return 2; tmp_root="$2"; shift 2 ;;
       --ledger-file) [[ $# -ge 2 ]] || return 2; ledger_file="$2"; shift 2 ;;
       --expect-merged) expect=1; shift ;;
+      --require-delivery) require=1; shift ;;
       -*) echo "verify-delivery.sh: unknown option $1" >&2; return 2 ;;
       *) [[ -z "$report" ]] || { echo "verify-delivery.sh: one report file only" >&2; return 2; }; report="$1"; shift ;;
     esac
@@ -174,6 +229,8 @@ verify-delivery() {
   if lessons-instruction "$(cat "$report")"; then
     vd-say unverified "report contains instruction-like text (ignored, not echoed)"
   fi
+
+  vd-check-delivery "$report" "$require"
 
   local -a prs=() shas=() tasks=()
   local n

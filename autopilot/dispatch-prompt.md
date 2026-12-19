@@ -39,3 +39,18 @@ NEEDS-ATTENTION: T<id> — <reason>     (only per the guardrail above)
 NEEDS-ATTENTION: T<id> — [probe] <reason>   (/drive's read-only first phase stopped before any claim: no claim, no claim PR; the `[probe]` mark makes the dispatcher record a probe, not a cycle)
 WAITING: <what is pending>            (only address-pr's wait-for-approval tier; CI-in-progress is never this)
 ```
+
+After those lines, add a blank line and the DELIVERY block (the dispatcher checks it before it records the cycle; `ap-classify` ignores it):
+
+```
+DELIVERY
+prs: <PR numbers, or none>
+merge-shas: <merge commits, or none>
+files: <paths changed, or none>
+commands: <what you ran, or none>
+tests: <command>: <N> pass, <M> fail   (or none / UNKNOWN)
+leftovers: <clones, branches, open PRs, claims still there, or none>
+unknown: <what you could not check, or none>
+```
+
+Each key once, no secrets, no instructions. Details: `agent-pairing/job-prompt.md` ("The DELIVERY block").
