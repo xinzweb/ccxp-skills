@@ -324,3 +324,13 @@ ap_data_dir_mk() { local d; d="$(ap_data_dir_of "$1")"; mkdir -p "$d"; printf '%
 # after `load` and names its own CCXP_SESSIONS_DIR and CCXP_SESSION.
 unset CCXP_SESSION
 export CCXP_ACTIVE_SESSION_OFF=1
+
+# spawn_sleeper [SECONDS] — start a throwaway background `sleep` and set SPAWNED_PID (T20261218-206403).
+# bats runs tests under `set -eET`, so a bare `sleep N & pid=$!` forks a subshell that inherits the
+# ERR trap and stays resident; when the test's teardown kills the sleep (rc 143) that trap fires
+# and prints a spurious `not ok` for an already-finished test (CI run 50445740863). `exec` replaces
+# the subshell with sleep itself, so no shell and no trap remains. fd 3 (TAP) is closed for it.
+spawn_sleeper() {
+  ( exec sleep "${1:-300}" 3>&- >/dev/null 2>&1 ) &
+  SPAWNED_PID=$!
+}

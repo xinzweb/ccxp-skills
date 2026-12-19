@@ -10,8 +10,8 @@ setup() {
   export LOCK_SELF_SESSION="sess-aaaa"
   source "$REPO_ROOT/_session/clone-lock.sh"
   KEY=0123456789abcdef
-  sleep 300 3>&- >/dev/null 2>&1 & HOLDER_A=$!
-  sleep 300 3>&- >/dev/null 2>&1 & HOLDER_B=$!
+  spawn_sleeper; HOLDER_A=$SPAWNED_PID
+  spawn_sleeper; HOLDER_B=$SPAWNED_PID
   export LOCK_SELF_PID="$HOLDER_A"
 }
 
@@ -118,7 +118,7 @@ teardown() {
 @test "two racing takers of a stale lock: exactly one wins" {
   clone_lock_acquire "$KEY" >/dev/null
   kill "$HOLDER_A"; wait "$HOLDER_A" 2>/dev/null || true
-  sleep 300 3>&- >/dev/null 2>&1 & EXTRA_PID=$!
+  spawn_sleeper; EXTRA_PID=$SPAWNED_PID
   local out1="$BATS_TEST_TMPDIR/t1" out2="$BATS_TEST_TMPDIR/t2"
   ( LOCK_SELF_PID="$HOLDER_B" clone_lock_acquire "$KEY" >"$out1" 2>&1; echo "rc=$?" >>"$out1" ) 3>&- &
   local w1=$!
