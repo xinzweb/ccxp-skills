@@ -131,14 +131,15 @@ scheduled: 2026-12-14
 ## Decision (owner, 2026-12-18)
 
 - Owner reply: "470, i like your suggestions" (line 470 of the dispatcher's reply gave the defaults for Q2-Q5; its recommendation for Q1 was option B).
-- Q1: option B: a required DELIVERY block in every job report plus a read-only `agent-pairing/scripts/verify-delivery.sh` the dispatcher runs before relaying. Option C (verifier subagent) is not built now; it may follow after a token sample.
+- Owner correction to Q1 and Q3: "I like option B and the independent verifier from option C, and I want it only run during GREEN mode."
+- Q1: option B plus the option C independent verifier subagent, for code, release and UNKNOWN deliveries. B is: a required DELIVERY block in every job report plus a read-only `agent-pairing/scripts/verify-delivery.sh` the dispatcher runs before relaying.
 - Q2: a failed verification is always sent back to the job (`SendMessage`), in every case.
-- Q3: a verifier subagent, if ever added, runs only in GREEN usage mode.
+- Q3: the verifier runs only in GREEN usage mode; in AMBER or RED it is skipped and B's checks alone apply.
 - Q4: autopilot cycles are verified before `record` from the first stage.
 - Q5: the persona (`agent-pairing/assets/ccxp-agent.md`) grows by at most 3 lines.
-- Filed: S1, S2, S3, S4, S6 (below); S5 is not filed (option C not built now).
+- Filed: S1 to S6 (below), driven in that order (S5 after S1-S4).
 
-## Proposed implementation sub-tasks (S1-S4 and S6 filed after the decision; S5 not filed)
+## Proposed implementation sub-tasks (S1-S6 filed after the decision)
 
 - S1: `agent-pairing/scripts/verify-delivery.sh` core (ledger row, clones, PR merged, branch, claim) plus BATS.
 - S2: DELIVERY block in the job prompt and `ap-classify`-style parser; `job-prompt.md`, `dispatch-prompt.md`; BATS for the parser.
