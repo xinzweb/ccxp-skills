@@ -24,7 +24,7 @@ related: T20261207-514966
 - **Type**: feature
 - **Gap**: the CI-failure job goes `/rca` -> `/task new` -> `/task top` -> `/drive`, then stops; nothing proves the fix worked.
   - Procedure: `agent-pairing/ci-failure.md:24` (Action section); prompt steps: `agent-pairing/scripts/ci-failures.sh:96-99`.
-  - Only the infra-flaky case re-runs (`ci-failures.sh:96`, `ci-failure.md:40`); a real fix waits for the next nightly (up to a day).
+  - Only the infra-flaky case re-runs (`ci-failures.sh:96`, `ci-failure.md:41`); a real fix waits for the next nightly (up to a day).
 - **Done looks like**: after the fix PR merges, the job dispatches the failing workflow itself and reports a green run, or hands back `NEEDS INPUT`.
 
 ## Owner decision
@@ -40,7 +40,7 @@ related: T20261207-514966
   - Red: one more RCA round, bounded by the existing `CCXP_CI_RUN_FIX_CAP` (default 2 fix PRs, `ci-failures.sh:88`).
   - The task closes only on a green manual run, or on `NEEDS INPUT`.
 - Keep step 1's flaky shortcut (re-run green is the investigation); it already is a manual run.
-- Reuse the existing stops line (`ci-failures.sh:102`) rather than adding a second copy of it.
+- Reuse the existing stops line (`ci-failures.sh:103`) rather than adding a second copy of it.
 
 - Alternatives rejected:
   - A dispatcher-side poll: rejected, `ci-failure.md` forbids the dispatcher looping or polling; the bound lives inside the job.
@@ -48,9 +48,9 @@ related: T20261207-514966
 
 ## Limits
 
-- Nightly-style test workflows only; never release, publish, promote or tag, and no `--admin` (same line as `ci-failure.md:41`).
+- Nightly-style test workflows only; never release, publish, promote or tag, and no `--admin` (same line as `ci-failure.md:42`).
 - A run that needs secrets or expired credentials, or inputs not readable from the failed run: `NEEDS INPUT`, never a guess.
-- Poll is bounded (fixed max wait); a timeout is `NEEDS INPUT` naming the run URL, never an open-ended wait (`ci-failure.md:39` already forbids loops and polling for the dispatcher; this bound applies inside the job only).
+- Poll is bounded (fixed max wait); a timeout is `NEEDS INPUT` naming the run URL, never an open-ended wait (`ci-failure.md:40` already forbids loops and polling for the dispatcher; this bound applies inside the job only).
 
 ## Root cause
 
@@ -63,7 +63,7 @@ related: T20261207-514966
 | `agent-pairing/scripts/ci-failures.sh` | `90-104` | `cf-prompt` text gains the verify step |
 | `agent-pairing/ci-failure.md` | `24-30`, `40` | Action and Limits describe it |
 | `agent-pairing/assets/ccxp-agent.md` | `49-58` | persona summary mentions it |
-| `tests/ci_failures.bats` | `74-120` | prompt tests |
+| `tests/ci_failures.bats` | `74-149` | prompt tests |
 
 ## Test plan
 
