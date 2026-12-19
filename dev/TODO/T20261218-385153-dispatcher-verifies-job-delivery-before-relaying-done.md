@@ -17,8 +17,8 @@ scheduled: 2026-12-14
 
 - **Type**: research (design only; no code, release, version bump or tag).
 - **Problem**: the dispatcher relays a job's own report as "done" without checking delivery (`agent-pairing/assets/ccxp-agent.md:198-206`).
-- **Solution**: recommend option B, a required DELIVERY block in job reports plus a read-only `agent-pairing/scripts/verify-delivery.sh` the dispatcher runs before relaying; a verifier subagent (option C) only where B leaves UNKNOWN.
-- **Owner decision needed**: the five questions under "Open questions for the owner"; defaults are stated, none is assumed answered.
+- **Solution**: recommend option B, a required DELIVERY block in job reports plus a read-only `agent-pairing/scripts/verify-delivery.sh` the dispatcher runs before relaying; a verifier subagent (option C) for code, release and UNKNOWN deliveries, GREEN usage mode only. Decided by the owner, see `## Decision`.
+- **Owner decision**: answered 2026-12-18, see `## Decision` (the questions below are kept as asked).
 
 ## Problem
 
@@ -78,7 +78,7 @@ scheduled: 2026-12-14
 ### (c) Independent verifier subagent vs dispatcher-only
 
 - **Dispatcher-only** (default): reads only, a few `gh`/`ls`/script calls per job, no new job.
-- **Verifier subagent** (cheap model, haiku via `pick-model.sh status-probe`/`review`, `agent-pairing/model-picking.md`): only when the delivery is code or a release-class change, or the job's own report says it skipped a review or has UNKNOWN items.
+- **Verifier subagent** (cheap model, haiku via `pick-model.sh status-probe`/`review`, `agent-pairing/model-picking.md`): only when the delivery is code or a release-class change, or the job's own report has UNKNOWN items. Runs only in GREEN usage mode; in AMBER or RED it is skipped and B's checks alone apply (owner decision, Q3).
   - Counts as a job: takes a DOP slot (`dop-gate.sh`), is skipped or queued in AMBER/RED, and must not itself be verified (no recursion).
   - Re-runs one named test command in its own fresh clone and reports counts; never merges, never writes.
 - **UNKNOWN**: token cost per verifier run; measure on a sample of recent jobs before choosing a default.
@@ -116,7 +116,7 @@ scheduled: 2026-12-14
 | C. B plus verifier subagent for code/release/UNKNOWN deliveries | adds (c) | Independent evidence for risky jobs; costs tokens and a DOP slot; needs a cost sample first |
 | D. Keep as is | status quo | Gaps recur; owner keeps finding them by hand |
 
-- **Recommendation**: B first (all checks in a tested script), then C only for the cases where B leaves UNKNOWN, after a token measurement. A alone is rejected: it is the status quo at `ccxp-agent.md:200` with more words. D is rejected: the gaps above recur. C as a first step is rejected: its token cost is UNKNOWN until sampled.
+- **Recommendation**: B first (all checks in a tested script), plus C for code, release and UNKNOWN deliveries in GREEN mode only (owner decision; the token cost stays UNKNOWN until sampled). A alone is rejected: it is the status quo at `ccxp-agent.md:200` with more words. D is rejected: the gaps above recur.
 
 ## Open questions for the owner
 
@@ -137,15 +137,15 @@ scheduled: 2026-12-14
 - Q3: the verifier runs only in GREEN usage mode; in AMBER or RED it is skipped and B's checks alone apply.
 - Q4: autopilot cycles are verified before `record` from the first stage.
 - Q5: the persona (`agent-pairing/assets/ccxp-agent.md`) grows by at most 3 lines.
-- Filed: S1 to S6 (below), driven in that order (S5 after S1-S4).
+- Sub-tasks S1 to S6 (below) are filed in the next PR and driven in that order (S5 after S1-S4).
 
-## Proposed implementation sub-tasks (S1-S6 filed after the decision)
+## Implementation sub-tasks (S1-S6, filed after the decision)
 
 - S1: `agent-pairing/scripts/verify-delivery.sh` core (ledger row, clones, PR merged, branch, claim) plus BATS.
 - S2: DELIVERY block in the job prompt and `ap-classify`-style parser; `job-prompt.md`, `dispatch-prompt.md`; BATS for the parser.
 - S3: persona "When results arrive" rewrite (2-3 lines) and `agent-pairing/delivery.md`; parity test.
 - S4: autopilot verify-before-`record` hook in `autopilot/SKILL.md` and state script; BATS.
-- S5: verifier subagent (only if C): prompt, model pick, DOP gate, usage-mode limits.
+- S5: verifier subagent (option C, GREEN only): prompt, model pick, DOP gate, usage-mode limits.
 - S6: duplicate-task and leftovers checks (file-a-task, `/tmp` clones, shared-clone status).
 
 ## Done criteria
