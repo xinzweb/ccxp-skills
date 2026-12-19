@@ -1,11 +1,11 @@
 ---
-status: In Progress
+status: Done
 estimation: 2
 source: design T20261218-385153 (owner decision 2026-12-18, option B plus GREEN-only verifier)
 description: DELIVERY block in the job prompt and its parser
-claimed_by: cc1-9f320372:0e6bbba08c1a7de6
-claimed_role: interactive
-claimed_session: 89c13ab7
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-14
 ---
 
@@ -27,5 +27,17 @@ scheduled: 2026-12-14
 
 ## Done criteria
 
-- [ ] The code and tests above are merged through the normal gates.
-- [ ] The design task's matching done criteria are ticked or noted.
+- [x] The code and tests above are merged through the normal gates.
+- [x] The design task's matching done criteria are ticked or noted.
+
+## Closed (2026-12-18)
+
+- Shipped in the PR that carries this move: the DELIVERY block contract (`agent-pairing/job-prompt.md`, `autopilot/dispatch-prompt.md`), its parser in `agent-pairing/scripts/verify-delivery.sh` (`--require-delivery`) and 8 new cases in `tests/verify_delivery.bats` (33 in all): full block, `UNKNOWN`, malformed variants, missing block, last block wins, hostile value not echoed, classifier ignores the tail, prompt-file parity.
+- Quality regression (max_fn_lines,file_loc): the DELIVERY parser lives in the one script that already holds the other checks (60 lines added); it is one linear key-by-key check, and splitting it into another file would scatter a single contract.
+- The persona rule that makes the dispatcher run it is T20261218-111757.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): yes, code-class (parity test red before the docs, then green)
+- Verification (`ccxp-skills:verification-before-completion`): yes, pre-PR and /address-pr
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, did not get stuck
