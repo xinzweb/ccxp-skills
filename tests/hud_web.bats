@@ -243,6 +243,14 @@ EOS
   echo "${output#*$'\r\n\r\n'}" | jq -e '(.sessions | length) == 2 and .sessions[1].id == "s-late" and .sessions[1].data.repo == "at-tmp"'
 }
 
+@test "a nested claude (child_of set) is not a column of its own" {
+  two_sessions
+  jq '. + {child_of:"s-one"}' "$CCXP_SESSIONS_DIR/s-two.json" > "$BATS_TEST_TMPDIR/c.json" && mv "$BATS_TEST_TMPDIR/c.json" "$CCXP_SESSIONS_DIR/s-two.json"
+  start_server
+  run get /api/hud
+  echo "${output#*$'\r\n\r\n'}" | jq -e '[.sessions[].id] == ["s-one"]'
+}
+
 @test "new sessions appear and dead ones disappear without a reload or restart" {
   spawn_sleeper 300
   session_record s-one "$SPAWNED_PID"
