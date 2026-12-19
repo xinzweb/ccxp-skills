@@ -1,12 +1,12 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: owner conversation 2026-12-19 (job 59)
 type: feature
 description: SessionEnd hook drops this session's bus registration at once on a clean exit
-claimed_by: cc1-9f320372:2fe60fed31ec5720
-claimed_role: interactive
-claimed_session: 89c13ab7
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-14
 ---
 
@@ -49,3 +49,33 @@ scheduled: 2026-12-14
 - Unread survives, send queues with warning, restart gets notes: test 3; read mailbox gives unknown label: test 4.
 - Primary passes on: test 2. Watcher stops: test 8.
 - clear/resume no-op: tests 5, 6. No config no-op: test 9. Idempotent: test 10. Hook wiring: test 11 and `tests/bus_hooks.bats`.
+
+## Solution
+
+- `bus.sh leave` (SessionEnd hook, timeout 5) in `_bus/bus.sh`:
+  - Entry found by session id, or by this process (pid + pid_start); never another session's entry.
+  - Unread mailbox: entry kept, `pid_start` set to `left` (never matches a process), so the label is known but dead and a send queues with the not-live warning.
+  - No unread: entry dropped. Own watcher killed. Reasons `clear` and `resume` do nothing.
+  - Silent, always exit 0, no-op without bus config or registry.
+- Alternative rejected: always drop the entry. A note queued to the label would then hit "unknown recipient" and the unread note would be stranded.
+
+## Done criteria
+
+- Clean exit removes only this entry: `tests/bus_leave.bats` tests 1, 7.
+- Unread survives, send queues with warning, restart gets notes: test 3; read mailbox gives unknown label: test 4.
+- Primary passes on: test 2. Watcher stops: test 8.
+- clear/resume no-op: tests 5, 6. No config no-op: test 9. Idempotent: test 10. Hook wiring: test 11 and `tests/bus_hooks.bats`.
+
+## Closed (2026-12-19)
+
+- Shipped in PR #730; owner approval "644 go".
+- Met: all criteria above; bus suites green locally; docs updated (`_bus/README.md`, `bus/SKILL.md`, `hooks/hooks.json`).
+- Not covered: a crash or kill runs no hook; lazy cleanup stays.
+- Quality probe: skipped, no scanner run for this shell change.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no, tests written alongside the code
+- Verification (`ccxp-skills:verification-before-completion`): yes, bus suites, shellcheck, doc lint
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no
+- Receiving code review (`superpowers:receiving-code-review`): no, both independent reviews were clean bills (the CI skill-size ratchet was fixed by trimming `bus/SKILL.md`)
