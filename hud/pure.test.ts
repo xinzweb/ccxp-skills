@@ -1445,12 +1445,23 @@ test('usage mode (T20261217-416803): the window tone is the helper colour, `runs
   expect(dayRow.find(g => g.text.includes('$'))!.text).toBe('████$░░░░░'.replace('████$', '████$'))
   expect(dayRow.find(g => g.text.includes('$'))!.color).toBe('error')
   expect(weekRow.find(g => g.text.includes('$'))!.color).toBe('success')
-  expect(rows.map(r => r.map(g => g.text).join('')).some(l => /^ *MODE +RED \(1 job at a time\)/.test(l))).toBe(true)
-  expect(text(rateBand(snap))).toMatch(/\|\| mode R$/)
+  expect(rows.map(r => r.map(g => g.text).join('')).some(l => /^ *MODE +🔴 RED \(1 job at a time\)/.test(l))).toBe(true)
+  expect(text(rateBand(snap))).toMatch(/\|\| mode 🔴 R$/)
   expect(text(rateBand(snap))).not.toMatch(/runs out/)
   const amber: any = { ...snap, helper: { usage_mode: MODE({ ...day, colour: 'AMBER' }, week) } }
-  expect(text(rateBand(amber))).toMatch(/\|\| mode A$/)
-  expect(text(rateBand({ ...snap, helper: { usage_mode: MODE({ ...day, colour: 'GREEN' }, week) } } as any))).toMatch(/\|\| mode G$/)
+  expect(text(rateBand(amber))).toMatch(/\|\| mode 🟡 A$/)
+  expect(text(rateBand({ ...snap, helper: { usage_mode: MODE({ ...day, colour: 'GREEN' }, week) } } as any))).toMatch(/\|\| mode 🟢 G$/)
+})
+
+test('usage mode: the traffic-light dot counts as 2 columns, so the MODE row and the band cell keep their width', () => {
+  const day = { used: 50, p: 5, cell: 5, fill: 5, colour: 'AMBER', runout_h: 1.5 }
+  const snap: any = { ...usageSnap(9000, 50), helper: { usage_mode: MODE(day) } }
+  const cell = text(rateBand(snap)).match(/mode (\S+) A$/)![1]!
+  expect(cell).toBe('🟡')
+  expect(displayWidth('mode 🟡 A')).toBe(displayWidth('mode xx A'))
+  expect(charWidth(0x1f7e2)).toBe(2)
+  expect(charWidth(0x1f7e1)).toBe(2)
+  expect(charWidth(0x1f534)).toBe(2)
 })
 
 test('usage mode: parseHelper keeps a well-formed usage_mode, clamps the marker and drops hostile values', () => {

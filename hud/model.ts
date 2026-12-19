@@ -774,11 +774,13 @@ function runoutSegs(w: RateWindow, nowMs: number): Seg[] {
 /** Words of the effect of each mode (degree of parallelism; the dispatcher always stays on opus). */
 const MODE_DOP: Record<UsageColour, string> = { GREEN: 'no new cap', AMBER: '2 jobs at a time', RED: '1 job at a time' }
 const MODE_LETTER: Record<UsageColour, string> = { GREEN: 'G', AMBER: 'A', RED: 'R' }
+/** Traffic-light dot of each mode, shown next to the mode word (2 columns wide: `widthOf` counts it as 2). */
+const MODE_DOT: Record<UsageColour, string> = { GREEN: '🟢', AMBER: '🟡', RED: '🔴' }
 
-/** The throttling mode cell of the band (`mode A`), amber and underlined when it is not GREEN; [] without usage-mode data. */
+/** The throttling mode cell of the band (`mode 🟡 A`), amber and underlined when it is not GREEN; [] without usage-mode data. */
 function modeSegs(snap: Pick<Snapshot, 'helper'>): Seg[] {
   const m = snap.helper?.usage_mode?.mode
-  return m === undefined ? [] : [{ text: `mode ${MODE_LETTER[m]}`, color: MODE_TONE[m], ...(m === 'RED' ? { alert: true } : {}) }]
+  return m === undefined ? [] : [{ text: `mode ${MODE_DOT[m]} ${MODE_LETTER[m]}`, color: MODE_TONE[m], ...(m === 'RED' ? { alert: true } : {}) }]
 }
 
 /**
@@ -799,7 +801,7 @@ export function usageLines(snap: Snapshot, width: number, nowMs: number, details
   if (!details) return lines
   const rows = lines.map((l, i) => [...l, ...runoutSegs(ws[i]!, nowMs)])
   const m = snap.helper?.usage_mode?.mode
-  return m === undefined ? rows : [...rows, [{ text: 'MODE ' }, { text: `${m} (${MODE_DOP[m]})`, color: MODE_TONE[m] }]]
+  return m === undefined ? rows : [...rows, [{ text: 'MODE ' }, { text: `${MODE_DOT[m]} ${m} (${MODE_DOP[m]})`, color: MODE_TONE[m] }]]
 }
 
 /** Label of each window in the merged usage row, and the `reset` glyph: `↻` (U+21BB) is one column wide everywhere, where `⏰` (U+23F0) is two. */

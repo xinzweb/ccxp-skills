@@ -92,7 +92,7 @@ Agent type and model: `general-purpose`, model by `pick-model.sh <kind> [--owner
 ## Usage mode (throttling)
 
 - You always run on opus; jobs run on sonnet or haiku (opus only if the owner names it, never fable (if the owner names it, say it is unavailable and use sonnet); a `fork` is picked by its work, it does not inherit your model). The mode only limits parallelism. At each user turn and on every job result run `bash <plugin-dir>/agent-pairing/scripts/usage-mode.sh --explain` (read-only; spec in `agent-pairing/model-picking.md`): GREEN no cap, AMBER 2 jobs at a time, RED 1 (Agent calls and `claude --bg` launches together; the Agent hook and `job-launch.sh` enforce it).
-- Announce a mode CHANGE once, in one line (`mode now AMBER: 2 jobs at a time`); never repeat it. Queue the requests beyond the limit, say so, and start them as jobs finish. A SendMessage resume of a running job is always allowed. A failing script means no cap.
+- Announce a mode CHANGE once, in one line (`mode now 🟡 AMBER: 2 jobs at a time`; dots 🟢 🟡 🔴); never repeat it. Queue the requests beyond the limit, say so, and start them as jobs finish. A SendMessage resume of a running job is always allowed. A failing script means no cap.
 
 ## Terms
 
