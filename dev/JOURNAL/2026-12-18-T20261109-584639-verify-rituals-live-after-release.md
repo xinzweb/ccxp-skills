@@ -1,13 +1,13 @@
 ---
-status: Design
+status: Done
 scheduled: 2026-11-23
 estimation: 1
 source: T20261107-228304 close (external verification)
 related: T20261107-228304, T20261107-406028
 description: Verify the persona-driven rituals live once per ritual after the plugin release
-claimed_by: cc1-9f320372:f4af0b02fba1849b
-claimed_role: interactive
-claimed_session: 89c13ab7
+claimed_by:
+claimed_role:
+claimed_session:
 ---
 
 # T20261109-584639: Verify the persona-driven daily rituals live after the release
@@ -49,9 +49,23 @@ claimed_session: 89c13ab7
 
 ## Skills invoked
 
-- To be filled at close.
+- TDD (`ccxp-skills:tdd`): no, docs-class
+- Verification (`ccxp-skills:verification-before-completion`): yes, evidence re-read at close
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, did not get stuck
+- Receiving code review: no, three clean independent reviews (#674, #675, close PR)
 
 ## Done criteria
 
-- [ ] Standup, IPM and retro each dispatched once by the persona; repeat check empty. (marker files and `ritual-due.sh list` output, see Solution)
-- [ ] Result recorded; T20261107-406028 told it may proceed. (`## Closed` in the journal file; the hub is not written to)
+- [x] Standup, IPM and retro each dispatched once by the persona; repeat check empty. (marker files and `ritual-due.sh list` output, see Solution)
+- [x] Result recorded; T20261107-406028 told it may proceed. (`## Closed` in the journal file; the hub is not written to)
+
+## Closed (2026-12-18)
+
+- Shipped via claim PR #674 and design PR #675; this close PR carries the result. No code changed.
+- Verified live on plugin 9.5.0:
+  - standup 2026-12-18: claim 16:52, done 17:06, PR #667 merged.
+  - retro 2026-12-18: claim 16:52, done 17:06, PR #668 merged.
+  - ipm 2026-12-14: claim 2026-12-17 07:27, done 07:31, PR #623 merged.
+- Repeat check at 2026-12-18 17:5x CST: `ritual-due.sh list` and `routine-due.sh list` printed nothing, exit 0.
+- Hub task T20261107-406028 (Synx-Data-Labs repo): may proceed; the ritual evidence above is complete. Not written from here (d98), the owner relays it.
+- No follow-up tasks filed.
