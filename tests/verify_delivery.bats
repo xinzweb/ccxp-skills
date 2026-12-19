@@ -395,3 +395,11 @@ full_block() {
     [ "$status" -eq 0 ]
   done
 }
+
+@test "the script runs under the system bash too (macOS 3.2): no bash 4 only syntax" {
+  [ -x /bin/bash ] || skip "no /bin/bash"
+  full_block
+  run /bin/bash "$SCRIPT" --clone "$W/clone" --tmp-root "$W/tmp" --ledger-file "$W/ledger.json" "$W/report.txt"
+  [[ "$output" == *"DELIVERY block is well formed"* ]]
+  [[ "$output" == *"summary:"* ]]
+}
