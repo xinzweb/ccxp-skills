@@ -32,7 +32,7 @@ scheduled: 2026-12-14
 
 ## Closed (2026-12-18)
 
-- Shipped in the PR that carries this move: the DELIVERY block contract (`agent-pairing/job-prompt.md`, `autopilot/dispatch-prompt.md`), its parser in `agent-pairing/scripts/verify-delivery.sh` (`--require-delivery`) and 11 new cases in `tests/verify_delivery.bats` (36 in all): full block, `UNKNOWN`, malformed variants, missing block, last block wins, hostile value not echoed, classifier ignores the tail, prompt-file parity.
+- Shipped in the PR that carries this move: the DELIVERY block contract (`agent-pairing/job-prompt.md`, `autopilot/dispatch-prompt.md`), its parser in `agent-pairing/scripts/verify-delivery.sh` (`--require-delivery`) and 12 new cases in `tests/verify_delivery.bats` (37 in all): full block, `UNKNOWN`, malformed variants, missing block, last block wins, hostile value not echoed, classifier ignores the tail, prompt-file parity.
 - Quality regression (max_fn_lines,file_loc): the DELIVERY parser lives in the one script that already holds the other checks (60 lines added); it is one linear key-by-key check, and splitting it into another file would scatter a single contract.
 - The persona rule that makes the dispatcher run it is T20261218-111757.
 
