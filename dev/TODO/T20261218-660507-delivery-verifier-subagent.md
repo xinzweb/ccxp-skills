@@ -1,7 +1,7 @@
 ---
 status: Open
 estimation: 2
-depends_on: [T20261218-183581, T20261218-111757]
+depends_on: [T20261218-111757]
 source: design T20261218-385153 (owner decision 2026-12-18, option B plus GREEN-only verifier)
 description: Independent verifier subagent, GREEN usage mode only
 ---

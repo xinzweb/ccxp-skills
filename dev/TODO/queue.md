@@ -6,7 +6,6 @@ Reordered by `/stage` (append to the end if missing) and `/top` (move to the
 front). It's a plain list — hand-editing the order is a fully valid way to
 reprioritize.
 
-- [T20261218-183581](T20261218-183581-delivery-block-in-job-prompt.md): DELIVERY block in the job prompt and its parser
 - [T20261218-111757](T20261218-111757-persona-delivery-rule-and-doc.md): Persona delivery rule (at most 3 lines) and agent-pairing/delivery.md
 - [T20261218-257146](T20261218-257146-autopilot-verify-before-record.md): Autopilot verifies each cycle before `record`
 - [T20261218-660507](T20261218-660507-delivery-verifier-subagent.md): Independent verifier subagent, GREEN usage mode only
