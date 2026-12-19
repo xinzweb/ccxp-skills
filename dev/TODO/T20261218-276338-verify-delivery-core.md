@@ -1,3 +1,10 @@
+---
+status: Open
+estimation: 2
+source: design T20261218-385153 (owner: "470, i like your suggestions", and "I like option B and the independent verifier from option C, and I want it only run during GREEN mode.", 2026-12-18)
+description: verify-delivery.sh core: ledger row, clones, PR merged, branch, claim
+---
+
 # T20261218-276338: `verify-delivery.sh` core: ledger row, clones, PR merged, branch, claim
 
 ## Problem

@@ -1,3 +1,11 @@
+---
+status: Open
+estimation: 2
+depends_on: [T20261218-276338, T20261218-183581]
+source: design T20261218-385153 (owner: "470, i like your suggestions", and "I like option B and the independent verifier from option C, and I want it only run during GREEN mode.", 2026-12-18)
+description: Autopilot verifies each cycle before record
+---
+
 # T20261218-257146: Autopilot verifies each cycle before `record`
 
 ## Problem
