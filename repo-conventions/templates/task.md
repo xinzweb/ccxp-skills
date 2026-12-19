@@ -27,7 +27,12 @@ estimation: 1
 # support-report: on                   # opt in to outward status reports (default off; later phase)
 #
 # Runtime fields written by tooling — do NOT hand-author:
-#   scheduled (IPM only), claimed_by (/drive)
+#   scheduled (IPM only): the Monday of the iteration the task belongs to
+#   iteration: the iteration id, written when a task is staged into one
+#   claimed_by (/drive): the claimant (machine + clone); empty when nobody holds the task
+#   claimed_role: ccxp | interactive, the kind of session that holds the claim
+#   claimed_session: last 8 hex characters of the holder's session id (skipped when this repo's lint rejects it)
+#   claimed_takeover_from: the previous claimed_by, only after a forced takeover
 #
 # There is no `priority:` field. Priority is your position in dev/TODO/queue.md
 # (see /task) — `/task stage` appends this task to the end once filed; `/task top` moves

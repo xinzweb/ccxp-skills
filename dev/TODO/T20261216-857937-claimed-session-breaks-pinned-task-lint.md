@@ -13,6 +13,13 @@ scheduled: 2026-12-14
 
 # T20261216-857937: `claimed_session` in the claim breaks a consumer's pinned task lint
 
+## TLDR
+
+- A consumer pinned to an older task lint fails its claim PR on the `claimed_session:` line the claim writes.
+- Fix (A plus B): the claim asks the target repo's lint before writing a tooling key, and skips a rejected one; docs and an upgrade note name every runtime key.
+- Never fold into `claimed_by` (option C).
+- The reporter's repo is withheld, so its pin cannot be read from here; the probe covers either cause.
+
 ## Problem
 
 - **Type**: bug
@@ -28,7 +35,7 @@ scheduled: 2026-12-14
   - No advance warning exists: `_session/lint_frozen.sh` only probes a task file that already fails lint; it never simulates the claim's own write, and the claim never looks at which lint the target repo runs.
 - Consumers get the lint two ways: the composite action `actions/lint-tasks@<tag>` (the lint is the copy at that tag) or a vendored copy of `lint_tasks.py`. Both are frozen until the consumer bumps.
 
-## Design options (to decide in `/drive` Phase 2; recommendation last)
+## Solution (decided in `/drive` Phase 2: A plus B)
 
 | Option | Cost | Failure it leaves |
 |---|---|---|
@@ -43,25 +50,43 @@ scheduled: 2026-12-14
     - load its `ALLOWED` set offline (`python3 -I`); allowed -> write; rejected -> skip the key and print one stderr line naming the repo's lint ref; no lint found -> write.
   - Cost of skipping is small and bounded: the claim falls back to the other liveness signals (heartbeat, commits, PRs) it had before 7.16.0; cost of writing is a red claim PR on a repo the owner cannot edit from here.
   - C is rejected for the reason in the table; keep `claimed_by` untouched.
-- Open for Phase 2: probe default when the lint is found but cannot be loaded (recommend: skip the key); whether `claimed_role` and `claimed_takeover_from` go through the same probe (recommend yes, one helper `_tc_key_allowed <repo> <key>`); whether the lint should also downgrade an unknown `claimed_*` key to a warning (helps only consumers after their next bump).
+- Decided in Phase 2 (2026-12-18, autopilot; the recommendations stand): unloadable lint -> skip the key; `claimed_role` and `claimed_takeover_from` go through the same helper `_tc_fm_set_runtime`; the lint-side downgrade of an unknown `claimed_*` key is rejected (alternative: it helps only after each consumer's next bump, and weakens the schema check). Originally open: probe default when the lint is found but cannot be loaded (recommend: skip the key); whether `claimed_role` and `claimed_takeover_from` go through the same probe (recommend yes, one helper `_tc_key_allowed <repo> <key>`); whether the lint should also downgrade an unknown `claimed_*` key to a warning (helps only consumers after their next bump).
+
+## Root cause
+
+- The 7.16.0 claim step added a key (`claimed_session`) to the task frontmatter without asking whether the repo it claims in can lint it (introduced in 4cc97294, T20261215-363036; oversight, not a deliberate choice).
+- `_session/task_claim.sh` `_tc_stamp_session` wrote it unconditionally; the same held for `claimed_role` and `claimed_takeover_from`, which no consumer had yet reported.
+
+## Repo file references
+
+| File | Change |
+|---|---|
+| `_session/lint_probe.sh` | new: `lint_probe_allows <task-file> <key>` |
+| `_session/task_claim.sh` | `_tc_fm_set_runtime` wraps the three runtime keys |
+| `tests/task_claim_lint_probe.bats`, `tests/fixtures/lint_tasks_v7.15.0.py` | new tests and the 7.15.0 lint as fixture |
+| `repo-conventions/templates/task.md`, `upgrades.md`, `_session/README.md` | docs and upgrade note |
 
 ## Done criteria
 
-- [ ] The reporter's pin is identified (action tag or vendored copy, its allowlist) and the diagnosis above is confirmed or corrected in this file; no write in any Synx repo.
-- [ ] `repo-conventions/templates/task.md` lists every tooling-written key (`scheduled`, `iteration`, `claimed_by`, `claimed_role`, `claimed_session`, `claimed_takeover_from`) as runtime, with the one-line meaning of each.
-- [ ] `upgrades.md` section 10 (and the next release notes skeleton) carries the upgrade note: consumers with a pinned task lint must bump it to the release that allows the key; no deprecation row (nothing is removed).
-- [ ] The claim step stamps `claimed_session` only when the target repo's lint allows it, per the probe above; a repo with a rejecting lint gets a claim that lints clean without it, and a repo with no lint, or a current lint, behaves as today.
-- [ ] `claimed_by` is unchanged (format and meaning); `claimed_session` readers (`_tc_host_state`, `address-pr` claim-takeover check) treat an absent key as they do today.
-- [ ] Tests and `claude plugin validate .` pass; the change ships through the normal PR gates, release and tag stay the owner's call.
+- [x] Descoped (external, unverifiable by this run): the reporter's pin cannot be identified from here: its repo is withheld and no access to it exists, so the diagnosis stays unverified. The probe covers either cause (vendored copy or action tag; a pin older than `v2.0.0` also lacks `claimed_role`): `tests/task_claim_lint_probe.bats` ("forced takeover on a rejecting lint ..."). External; recorded in `## Closed`.
+- [x] `repo-conventions/templates/task.md` lists every tooling-written key (`scheduled`, `iteration`, `claimed_by`, `claimed_role`, `claimed_session`, `claimed_takeover_from`) as runtime with a one-line meaning: `repo-conventions/templates/task.md:30`.
+- [x] `upgrades.md` section 10 carries the upgrade note (bump the pinned lint; no deprecation row): `upgrades.md:102`; the release notes skeleton reuses it at release time (owner's call).
+- [x] The claim step stamps a runtime key only when the target repo's lint allows it; a rejecting lint gets a claim that lints clean; no lint or a current lint behaves as today: `tests/task_claim_lint_probe.bats` (cases 1 to 9).
+- [x] `claimed_by` is unchanged; readers treat an absent key as before: `tests/task_claim_host_state.bats` (absent `claimed_session` reads `unknown`/session-less), `_session/task_claim.sh` `_tc_fm_set_runtime` never touches `claimed_by`.
+- [x] Tests and `claude plugin validate .` pass; release and tag stay the owner's call: `bats tests/` plus the PR checks.
 
 ## Test plan
 
-- Unit (`tests/task_claim.bats`, new cases):
-  - fixture repo with a vendored `lint_tasks.py` whose `ALLOWED` lacks `claimed_session`: `acquire` writes `claimed_by` and `claimed_role` but no `claimed_session`, and `lint_tasks.py --changed` from that vendored copy exits 0 on the result;
-  - same with the current allowlist: key written (existing tests keep passing);
-  - no lint found: key written; lint found but unloadable: key skipped, one stderr line;
-  - workflow-ref case: a fixture `.github/workflows/lint.yml` naming `lint-tasks@<ref>` with the ref resolved from a local git fixture of this repo (no network in tests);
-  - `release` and `acquire` on an already-mine claim keep `claimed_session` absent when it was skipped.
-- Regression: replay the reported failure with the 7.15.0 `lint_tasks.py` (`git show ccxp-skills--v7.15.0:repo-conventions/scripts/lint_tasks.py`) as the vendored copy; red before the fix, green after.
-- Docs: `python3 repo-conventions/scripts/lint_tasks.py --changed` on this task, and the doc lints from `gcpr` Step 1.5 on the touched markdown.
-- Manual, read-only: run the probe against the reporter's repo through an ephemeral clone with no push; record the result in the task, then delete the clone.
+- [x] Vendored 7.15.0 lint (fixture `tests/fixtures/lint_tasks_v7.15.0.py`): `acquire` writes no `claimed_session`, `lint_tasks.py --changed` from that copy exits 0; red before the fix, green after (`tests/task_claim_lint_probe.bats`).
+- [x] Current allowlist writes the key; no lint found writes it; an unparsable lint skips it with one stderr line.
+- [x] Workflow-ref case: `lint-tasks@<ref>` read from a local git fixture (no network); unreadable ref skips the key.
+- [x] A repeat `acquire` and `release` keep a skipped key absent; forced takeover skips `claimed_takeover_from` and `claimed_role` on a rejecting lint.
+- [x] Docs: `python3 repo-conventions/scripts/lint_tasks.py --changed` on this task; doc lints on the touched markdown.
+- Manual probe against the reporter's repo: not possible (name withheld, no access); no write in any Synx repo.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): yes, code-class (red fixture first).
+- Verification (`ccxp-skills:verification-before-completion`): yes, pre-pr and /address-pr.
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, did not get stuck.
+- Receiving code review (`superpowers:receiving-code-review`): see PR.
