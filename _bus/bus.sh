@@ -9,6 +9,7 @@
 #   send --to A [--reply-to ID] TEXT  append one note to A's inbox ("-" reads TEXT from stdin)
 #   deliver [--register] [--event E]  hook: print unread notes as hook JSON (silent when none / unconfigured)
 #   watch                             async hook: wait for a note, print it on stderr, exit 2 (wakes the session)
+#   leave                             hook (SessionEnd): drop this session's registration at once on a clean exit, keep an unread mailbox, stop its watcher; silent, always exit 0
 #   status [--json]                   one line "bus N · sender" when notes are unread, else nothing (lock-free)
 #   info [--json]                     read-only profile summary (always JSON): setup, name, owner, name clash, sent/received/delivered/queued counts, other agents (counts only, never note text)
 #   read [--thread ID]                history (inbox + archives) for this agent, wrapped like a delivery; a note this profile sent says status="queued" or "delivered HH:MM" (delivery receipts)
@@ -1100,6 +1101,53 @@ function bus_cmd_watch() {
   done
 }
 
+# bus_cmd_leave: SessionEnd hook (T20261219-254902). Drops THIS session's registry entry when the session ends, so the address
+# disappears at once instead of at a later registration or prune. Identity is what registration used: the session id, or this
+# process (pid + pid_start); never another session's entry. /clear and /resume end a session id inside a process that keeps
+# running, so those reasons do nothing. An entry whose mailbox holds an unread note is kept but marked dead (pid_start "left"
+# never matches a process), so a note sent to the label still queues (not-live warning) and is delivered when it registers
+# again; the primary passes on as for any dead session. The session's watcher is stopped. No config, no registry: no-op.
+function bus_cmd_leave() {
+  local json="" sid="" reason="" root me pid pstart sess lock tmp s keys=() k wp
+  command -v jq >/dev/null 2>&1 || return 0
+  bus_configured || return 0
+  me="$(bus_name)" || return 0
+  if [[ ! -t 0 ]]; then IFS= read -r -d '' -t 2 json || true; fi
+  if [[ -n "$json" ]]; then
+    sid="$(jq -r '.session_id // empty' <<<"$json" 2>/dev/null)"
+    reason="$(jq -r '.reason // empty' <<<"$json" 2>/dev/null)"
+  fi
+  case "$reason" in clear | resume) return 0 ;; esac
+  root="$(bus_root)"; [[ -f "$root/agents.json" ]] || return 0
+  pid="$(bus_session_pid)"; pstart="$(bus_pid_start "$pid")"
+  sess="${CCXP_BUS_SESSION:-${sid:-pid:$pid}}"
+  lock="$root/lock/agents.lock"
+  lock_acquire "$lock" "${BUS_LOCK_MAX_AGE:-10}" 100 0.01 || return 0
+  while IFS= read -r s; do [[ -n "$s" ]] && keys+=("$s"); done < <(jq -r --arg n "$me" --arg sess "$sess" --argjson p "${pid:-0}" --arg ps "$pstart" \
+    '(.[$n].sessions // {}) | to_entries[] | select(.value.session == $sess or (.value.pid == $p and ((.value.pid_start // "") == $ps or (.value.pid_start // "") == ""))) | .key' "$root/agents.json" 2>/dev/null)
+  tmp="$(umask 077; mktemp "$root/lock/agents.XXXXXX")" || { lock_release "$lock"; return 0; }
+  local drop=() keep=() wkeys=()
+  [[ "$(jq -r --arg n "$me" '.[$n].pid // empty' "$root/agents.json" 2>/dev/null)" == "$pid" && "${#keys[@]}" -eq 0 ]] && wkeys+=("$me")
+  for s in ${keys[@]+"${keys[@]}"}; do
+    if bus_mailbox_unread "$root" "$me.$s"; then keep+=("$s"); else drop+=("$s"); fi
+  done
+  if jq --arg n "$me" --argjson p "${pid:-0}" --argjson d "$(printf '%s\n' ${drop[@]+"${drop[@]}"} | jq -R . | jq -sc 'map(select(. != ""))')" --argjson k "$(printf '%s\n' ${keep[@]+"${keep[@]}"} | jq -R . | jq -sc 'map(select(. != ""))')" \
+      'if has($n) then
+         (reduce $d[] as $s (.; del(.[$n].sessions[$s]))) | (reduce $k[] as $s (.; .[$n].sessions[$s].pid_start = "left"))
+         | if .[$n].pid == $p and ((.[$n].sessions // {}) | length) == 0 then .[$n].pid_start = "left" else . end
+       else . end' "$root/agents.json" > "$tmp" 2>/dev/null
+  then chmod 600 "$tmp"; mv -f "$tmp" "$root/agents.json"; else rm -f "$tmp"; fi
+  lock_release "$lock"
+  # stop this session's own watcher (only a process that is a bus watch; its own EXIT trap removes the pid file)
+  for s in ${keys[@]+"${keys[@]}"}; do wkeys+=("$me.$s"); done
+  for k in ${wkeys[@]+"${wkeys[@]}"}; do
+    wp="$(cat "$root/watch/$k.pid" 2>/dev/null)"
+    [[ "$wp" =~ ^[0-9]+$ ]] && bus_pid_alive "$wp" && [[ "$(ps -o command= -p "$wp" 2>/dev/null)" == *bus.sh* ]] && kill "$wp" 2>/dev/null
+    [[ "$(cat "$root/watch/$k.pid" 2>/dev/null)" == "$wp" ]] && rm -f "$root/watch/$k.pid"
+  done
+  return 0
+}
+
 function bus_cmd_status() {
   local root me inbox size off ino n from json=0 k total=0 lastfrom=""
   [[ "${1:-}" == --json ]] && json=1
@@ -1424,6 +1472,7 @@ function bus_main() {
     # hook commands: nothing to say or any failure is a silent exit 0; only a wake from watch exits 2
     deliver) bus_cmd_deliver "$@" 2>/dev/null; return 0 ;;
     watch) bus_cmd_watch "$@"; [[ $? -eq 2 ]] && return 2; return 0 ;;
+    leave) bus_cmd_leave "$@" 2>/dev/null; return 0 ;;
     status) bus_cmd_status "$@" 2>/dev/null; return 0 ;;
     info) bus_cmd_info "$@" 2>/dev/null; return 0 ;;
     read) bus_cmd_read "$@" ;;
