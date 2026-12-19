@@ -10,7 +10,7 @@
 #   verifier-gate.sh model    the model to run it on (pick-model.sh status-probe: haiku, cheap, never opus unless the owner names it)
 #   verifier-gate.sh prompt --repo <owner/repo> --job <n> --command "<test command>" [--pr <n>]
 #       the self-contained read-only prompt; the command must match a small allow-list of test runners (it comes from an
-#       untrusted job report), else exit 65
+#       untrusted job report: plain runner invocation, no option flags, no absolute path, no `..`), else exit 65
 # The verifier counts as a job (it takes a DOP slot, dop-gate.sh) and is never itself verified (no recursion).
 # Test seams: VERIFIER_USAGE_MODE_CMD, VERIFIER_DOP_GATE_CMD, VERIFIER_PICK_MODEL_CMD (commands run with `bash`).
 set -euo pipefail
@@ -21,7 +21,13 @@ function vg-usage() { echo "usage: verifier-gate.sh gate --kind code|release|unk
 
 # vg-command-ok <cmd>: a plain test-runner invocation, no shell metacharacters.
 function vg-command-ok() {
-  [[ "$1" =~ ^(bats\ [A-Za-z0-9_./\ -]+|make\ [a-z][a-z-]*|npm\ (run\ )?test|pytest(\ [A-Za-z0-9_./=-]+)*|go\ test\ [A-Za-z0-9_./-]+|cargo\ test)$ ]]
+  local arg
+  [[ "$1" =~ ^(bats\ [A-Za-z0-9_./\ -]+|make\ [a-z][a-z-]*|npm\ (run\ )?test|pytest(\ [A-Za-z0-9_./=-]+)*|go\ test\ [A-Za-z0-9_./-]+|cargo\ test)$ ]] || return 1
+  # Nothing that loads code from outside the clone: no option flags after the runner, no absolute path, no `..`.
+  for arg in ${1#* }; do
+    case "$arg" in -* | /* | *..*) return 1 ;; esac
+  done
+  # `make <target>` and the repo's own tests run the repo's own code in the fresh clone: that is the point.
 }
 
 function vg-gate() {
@@ -34,6 +40,7 @@ function vg-gate() {
     esac
   done
   case "$kind" in code | release | unknown | other) ;; *) vg-usage; return 64 ;; esac
+  [ -z "$job" ] || [[ "$job" =~ ^[0-9]+$ ]] || { vg-usage; return 64; }
   if [ "$kind" = other ]; then echo "skip: delivery is not code, release or UNKNOWN; verify-delivery.sh checks alone apply"; return 10; fi
   mode=$(bash "${VERIFIER_USAGE_MODE_CMD:-$_VG_DIR/usage-mode.sh}" --no-write 2>/dev/null | head -1) || mode=""
   [ -n "$mode" ] || mode=GREEN
