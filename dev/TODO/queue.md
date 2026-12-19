@@ -45,3 +45,4 @@ reprioritize.
 - [T20261218-383160](T20261218-383160-tests-spawn-sleeper-remaining-bg-sleep-sites.md): tests: move the remaining background sleep sites to spawn_sleeper
 - [T20261219-379897](T20261219-379897-reclaimable-treats-gone-clone-as-reclaimable-in-any-status.md): `task_claim.sh reclaimable` should treat a gone clone as reclaimable in any status
 - [T20261219-160174](T20261219-160174-ccxp-agent-full-file-references.md): ccxp-agent shows full file references (URL if pushed, absolute path if local)
+- [T20261219-320805](T20261219-320805-hud-web-one-server-per-profile.md): HUD web: one server per profile, a tab per live session
