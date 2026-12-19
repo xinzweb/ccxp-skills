@@ -1,10 +1,13 @@
 ---
-status: Open
+status: Design
 scheduled: 2026-12-14
 estimation: 2
 type: feature
 source: spike T20261207-299714 (dev/docs/2026-12-11-hooks-vs-persona-spike.md)
 related: T20261207-299714, E2
+claimed_by: cc1-9f320372:f4af0b02fba1849b
+claimed_role: interactive
+claimed_session: 89c13ab7
 ---
 
 # T20261211-203779: Wire the session-brief SessionStart hook and shrink two persona sections
