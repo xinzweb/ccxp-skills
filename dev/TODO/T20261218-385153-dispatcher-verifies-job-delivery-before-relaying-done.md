@@ -1,9 +1,13 @@
 ---
-status: Open
+status: Design
 estimation: 1
 source: owner conversation, 2026-12-18 (dispatcher should review the delivered work of its subagents)
 description: Design how the dispatcher verifies each background job's delivery (merged, closed, released, finished, cleaned up) before relaying done, instead of relaying the job's own report
 type: research
+claimed_by: cc1-9f320372:71f5276641037eb8
+claimed_role: interactive
+claimed_session: 89c13ab7
+scheduled: 2026-12-14
 ---
 
 # T20261218-385153: Design: the dispatcher verifies each job's delivery before it relays "done"
