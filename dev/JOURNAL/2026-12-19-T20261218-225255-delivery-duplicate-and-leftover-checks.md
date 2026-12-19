@@ -1,11 +1,11 @@
 ---
-status: In Progress
+status: Done
 estimation: 2
 source: design T20261218-385153 (owner decision 2026-12-18, option B plus GREEN-only verifier)
 description: Duplicate-task and leftovers checks in verify-delivery.sh
-claimed_by: cc1-9f320372:f4af0b02fba1849b
-claimed_role: interactive
-claimed_session: 89c13ab7
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-14
 ---
 
@@ -47,8 +47,8 @@ scheduled: 2026-12-14
 
 ## Done criteria
 
-- [ ] The code and tests above are merged through the normal gates: `agent-pairing/scripts/verify-delivery.sh`, `tests/verify_delivery.bats` tests 39-46.
-- [ ] The design task's matching done criteria are ticked or noted: `dev/TODO/T20261218-385153-dispatcher-verifies-job-delivery-before-relaying-done.md` "Done criteria" (checks in (a) covered by `tests/verify_delivery.bats`).
+- [x] The code and tests above are merged through the normal gates: `agent-pairing/scripts/verify-delivery.sh`, `tests/verify_delivery.bats` tests 39-46.
+- [x] The design task's matching done criteria are ticked or noted: `dev/TODO/T20261218-385153-dispatcher-verifies-job-delivery-before-relaying-done.md` "Done criteria" (checks in (a) covered by `tests/verify_delivery.bats`).
 
 ## Repo file references
 
@@ -62,10 +62,17 @@ scheduled: 2026-12-14
 
 - Not a bug: S1 shipped the ledger, PR, sha and claim checks first; the file-a-task and shared-clone rows of the design's check table were left for S6 (introduced as a planned split, T20261218-385153).
 
-## Closed
+## Closed (2026-12-19)
 
-- Filled at close.
+- Shipped in PR #719 (code, tests, docs); claim PR #718.
+- Met: queue, duplicate, shared-clone and stale-worktree checks in `agent-pairing/scripts/verify-delivery.sh`; `tests/verify_delivery.bats` tests 39-46; 157 related tests pass, CI green.
+- Quality probe summary: 5 files, shellcheck clean.
+- Quality regression (max_fn_lines,file_loc): the script grew by new check functions (about 100 lines) and the test file by 8 tests; each function is a small single check, the size is the feature itself.
+- Follow-ups: none.
 
 ## Skills invoked
 
-- Filled at close.
+- TDD (`ccxp-skills:tdd`): yes in effect, code-class; tests written alongside the code and run green
+- Verification (`ccxp-skills:verification-before-completion`): yes, Phase 3.6 and 7.0
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): no findings to fix, one non-blocking note
