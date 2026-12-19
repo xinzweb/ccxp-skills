@@ -1,9 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 type: feature
 source: this conversation, 2026-12-19 (owner request, job 1353)
 description: Local read-only live web page of the HUD, started and stopped by /hud web
+claimed_by: cc1-9f320372:afb5d3fd2a4d94ef
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-14
 ---
 
 # T20261219-717122: HUD web dashboard: local read-only live page, started and stopped by /hud web
