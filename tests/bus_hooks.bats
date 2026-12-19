@@ -45,7 +45,7 @@ run_hook() { local p="$1" in="$2" cmd="$3"; run bash -c "printf '%s' '$in' | CLA
 
 @test "every bus hook command points at an executable script" {
   [ -x "$REPO_ROOT/_bus/bus.sh" ]
-  [ "$(jq -r '[.. | objects | select(.command? | strings | contains("_bus/bus.sh"))] | length' "$HOOKS")" = 5 ]
+  [ "$(jq -r '[.. | objects | select(.command? | strings | contains("_bus/bus.sh"))] | length' "$HOOKS")" = 6 ]
 }
 
 @test "inert: with no bus config every bus hook is silent and exits 0" {
