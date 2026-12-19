@@ -1,10 +1,14 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: work-session report from a consumer repo A (2026-12-16), filed on the owner's "L385 yes"
 related: T20261215-363036
 description: The 7.16.0 claim step writes claimed_session, which a consumer's pinned older task lint rejects; decide keep-and-document, skip-when-rejected, or fold into claimed_by
 type: bug
+claimed_by: cc1-9f320372:f4af0b02fba1849b
+claimed_role: interactive
+claimed_session: 89c13ab7
+scheduled: 2026-12-14
 ---
 
 # T20261216-857937: `claimed_session` in the claim breaks a consumer's pinned task lint
