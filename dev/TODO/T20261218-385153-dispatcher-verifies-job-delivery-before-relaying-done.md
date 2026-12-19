@@ -135,7 +135,7 @@ scheduled: 2026-12-14
 - Q1: option B plus the option C independent verifier subagent, for code, release and UNKNOWN deliveries. B is: a required DELIVERY block in every job report plus a read-only `agent-pairing/scripts/verify-delivery.sh` the dispatcher runs before relaying.
 - Q2: a failed verification is always sent back to the job (`SendMessage`), in every case.
 - Q3: the verifier runs only in GREEN usage mode; in AMBER or RED it is skipped and B's checks alone apply.
-- Q4: autopilot cycles are verified before `record` from the first stage.
+- Q4: autopilot cycles are verified before `record` from the first autopilot stage that ships (S4 is that hook).
 - Q5: the persona (`agent-pairing/assets/ccxp-agent.md`) grows by at most 3 lines.
 - Sub-tasks S1 to S6 (below) are filed in the next PR and driven in that order (S5 after S1-S4).
 
@@ -145,7 +145,7 @@ scheduled: 2026-12-14
 - S2: DELIVERY block in the job prompt and `ap-classify`-style parser; `job-prompt.md`, `dispatch-prompt.md`; BATS for the parser.
 - S3: persona "When results arrive" rewrite (2-3 lines) and `agent-pairing/delivery.md`; parity test.
 - S4: autopilot verify-before-`record` hook in `autopilot/SKILL.md` and state script; BATS.
-- S5: verifier subagent (option C, GREEN only): prompt, model pick, DOP gate, usage-mode limits.
+- S5: verifier subagent (option C, GREEN only): prompt, model pick, DOP gate, usage-mode GREEN-only gate, and a first token sample.
 - S6: duplicate-task and leftovers checks (file-a-task, `/tmp` clones, shared-clone status).
 
 ## Done criteria
