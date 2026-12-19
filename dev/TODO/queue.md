@@ -39,3 +39,4 @@ reprioritize.
 - [T20261218-386037](T20261218-386037-autopilot-member-report-off-hud.md): `off`, final report, `report` and HUD across member clones
 - [T20261218-275649](T20261218-275649-autopilot-hub-walk-docs-and-prompt.md): Docs, dispatcher prose and dispatch prompt for the hub walk
 - [T20261218-385153](T20261218-385153-dispatcher-verifies-job-delivery-before-relaying-done.md): Design: the dispatcher verifies each job's delivery before it relays "done"
+- [T20261218-839823](T20261218-839823-ci-failure-job-post-merge-manual-run-confirms-green.md): CI-failure job: after the fix merges, dispatch the affected workflow manually and confirm green
