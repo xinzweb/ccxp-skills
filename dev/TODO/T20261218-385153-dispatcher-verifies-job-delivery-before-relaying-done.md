@@ -4,6 +4,7 @@ estimation: 1
 source: owner conversation, 2026-12-18 (dispatcher should review the delivered work of its subagents)
 description: Design how the dispatcher verifies each background job's delivery (merged, closed, released, finished, cleaned up) before relaying done, instead of relaying the job's own report
 type: research
+related: dev/JOURNAL/2026-11-20-T20261120-105513-persona-idle-wake-readonly-checks.md, dev/JOURNAL/2026-11-24-T20261124-147908-retro-persona-review-step-and-script.md
 claimed_by: cc1-9f320372:71f5276641037eb8
 claimed_role: interactive
 claimed_session: 89c13ab7
@@ -11,6 +12,13 @@ scheduled: 2026-12-14
 ---
 
 # T20261218-385153: Design: the dispatcher verifies each job's delivery before it relays "done"
+
+## TLDR
+
+- **Type**: research (design only; no code, release, version bump or tag).
+- **Problem**: the dispatcher relays a job's own report as "done" without checking delivery (`agent-pairing/assets/ccxp-agent.md:198-206`).
+- **Solution**: recommend option B, a required DELIVERY block in job reports plus a read-only `agent-pairing/scripts/verify-delivery.sh` the dispatcher runs before relaying; a verifier subagent (option C) only where B leaves UNKNOWN.
+- **Owner decision needed**: the five questions under "Open questions for the owner"; defaults are stated, none is assumed answered.
 
 ## Problem
 
@@ -99,7 +107,7 @@ scheduled: 2026-12-14
 - Values from the report go to `gh`/`git` only after matching strict patterns (digits, 40-hex, `T\d{8}-\d{6}`); anything else is `unverified`.
 - No secrets needed: read-only `gh` and local `git`/`ls` on public-to-the-account data; the script prints no environment and refuses a report containing credential-like text (assumed, same filter style as the ledger prompt store).
 
-## Options
+## Solution: options, recommendation and alternatives rejected
 
 | Option | What | Consequences |
 |---|---|---|
@@ -108,7 +116,7 @@ scheduled: 2026-12-14
 | C. B plus verifier subagent for code/release/UNKNOWN deliveries | adds (c) | Independent evidence for risky jobs; costs tokens and a DOP slot; needs a cost sample first |
 | D. Keep as is | status quo | Gaps recur; owner keeps finding them by hand |
 
-- **Recommendation**: B first (all checks in a tested script), then C only for the cases where B leaves UNKNOWN, after a token measurement. A alone is rejected: it is the status quo at `:200` with more words.
+- **Recommendation**: B first (all checks in a tested script), then C only for the cases where B leaves UNKNOWN, after a token measurement. A alone is rejected: it is the status quo at `ccxp-agent.md:200` with more words. D is rejected: the gaps above recur. C as a first step is rejected: its token cost is UNKNOWN until sampled.
 
 ## Open questions for the owner
 
@@ -131,13 +139,21 @@ scheduled: 2026-12-14
 
 ## Done criteria
 
-- [ ] Owner picks an option (recorded under a Decision heading).
+- [ ] Owner picks an option (recorded under a Decision heading); external, waits for the owner's reply on the design PR (`## Open questions for the owner`).
 - [ ] Each check in (a) names the command it runs and the test that covers it (`tests/verify_delivery.bats`, new).
 - [ ] The DELIVERY block fields are listed in `agent-pairing/job-prompt.md` and parsed by the script (test: a report fixture with each field, one with UNKNOWN, one malformed).
 - [ ] Persona change is at most 3 lines at `agent-pairing/assets/ccxp-agent.md:200` (test: `tests/agent_pairing.bats` parity case).
 - [ ] A report containing instruction-like or credential-like text is never executed or echoed unmasked (test with a hostile fixture).
-- [ ] Sub-tasks S1-S6 filed with estimation 1-2 and BATS named; no code, release, version bump or tag in this task.
+- [ ] Sub-tasks S1-S6 filed with estimation 1-2 and BATS named (`dev/TODO/`, filed after the decision); no code, release, version bump or tag in this task (PR diff touches `dev/` only).
 
 ## Test plan
 
-- Design review: each cited `file:line` is checked against `main`; no tests run for this docs-only task.
+- [x] Each cited `file:line` was read against `main` on 2026-12-18 (design review; no code in this task).
+- [x] `bash design-score/scripts/score.sh --kind docs` clears the threshold of 70 (Phase 2 gate).
+- [ ] Post-decision (sub-tasks S1-S6, not this task): `tests/verify_delivery.bats` covers every check in (a).
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no, docs-class research task.
+- Verification (`ccxp-skills:verification-before-completion`): yes, claim PR and design PR gates via `/address-pr`.
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, did not get stuck.
