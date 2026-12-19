@@ -1,0 +1,212 @@
+#!/usr/bin/env bash
+# verify-delivery.sh: read-only delivery check the dispatcher runs on a job report before it relays "done"
+# (T20261218-276338, design T20261218-385153: option B).
+#
+#   verify-delivery.sh [--job <n>] [--repo <owner/repo>] [--clone <dir>] [--tmp-root <dir>]
+#                      [--ledger-file <f>] [--expect-merged] <report-file>
+#
+# The report is untrusted data: it is only searched for ids by strict pattern (PR numbers, 40-hex shas,
+# T<8 digits>-<6 digits> task ids); nothing in it is executed, and no report text is echoed. Every value that
+# reaches gh or git matched a pattern first.
+#
+# Checks (each prints one line; a check that cannot be run prints `unverified:`):
+#   ledger   --job <n>: the ledger row is no longer `running` (ledger.sh show, read-only)
+#   clones   --job <n>: no <tmp-root>/job<n>-* clone or worktree is left behind (default tmp root /tmp)
+#   PR       each PR number: state MERGED and its merge commit is on origin/main of --clone (default .);
+#            CLOSED unmerged is FAIL; OPEN is `unverified` (FAIL with --expect-merged)
+#   branch   the PR head branch is gone from origin, and no other open PR comes from it
+#   sha      each 40-hex sha is a commit on origin/main
+#   claim    each task id found in dev/JOURNAL at origin/main: status Done, claimed_by empty, `## Closed (`
+#            present (the checks of drive/scripts/verify-close.sh, read from origin/main); a task still in
+#            dev/TODO is `unverified` (open work may hold a claim); a claim on a journaled task is FAIL
+#   report   credential-like text: FAIL, nothing else checked; instruction-like text: `unverified`, ignored
+#
+# stdout: `verified: <what>` / `unverified: <what>` / `FAIL: <what>` lines, then a `summary:` line.
+# Exit: 0 no FAIL (unverified lines may exist), 1 at least one FAIL, 2 usage or unreadable report.
+# Writes nothing, needs no secret (gh and git reads only).
+
+# Reuse the lessons store's instruction filter (job output is untrusted data).
+# shellcheck source=/dev/null
+. "$(dirname "${BASH_SOURCE[0]}")/../../hud/scripts/lessons.sh"
+
+_vd_ok=0 _vd_unv=0 _vd_fail=0
+
+vd-say() { # <verified|unverified|FAIL> <text>
+  case "$1" in
+    verified) _vd_ok=$((_vd_ok + 1)) ;;
+    unverified) _vd_unv=$((_vd_unv + 1)) ;;
+    FAIL) _vd_fail=$((_vd_fail + 1)) ;;
+  esac
+  printf '%s: %s\n' "$1" "$2"
+}
+
+# Credential-like text in the report: token prefixes, bearer headers, key=value secrets.
+vd-credential-like() {
+  grep -Eiq '(gh[pousr]_|github_pat_|glpat-|xox[abprs]-|AKIA|AIza|npm_)[A-Za-z0-9_-]{8,}|\bsk-[A-Za-z0-9_-]{16,}|(bearer|basic)[ ]+[A-Za-z0-9+/_=.-]{10,}|(token|passw(or)?d|secret|api[_-]?key)[A-Za-z_]*["'"'"']?[ ]*[:=][ ]*["'"'"']?[^[:space:]"'"'"',;]{6,}|-----BEGIN [A-Z ]*PRIVATE KEY' "$1"
+}
+
+vd-on-main() { # <clone> <sha> -> 0 when the commit is an ancestor of origin/main
+  git -C "$1" cat-file -e "$2^{commit}" 2>/dev/null &&
+    git -C "$1" merge-base --is-ancestor "$2" origin/main 2>/dev/null
+}
+
+vd-gh() { # gh with the optional --repo
+  if [[ -n "${_vd_repo:-}" ]]; then gh "$@" --repo "$_vd_repo"; else gh "$@"; fi
+}
+
+vd-check-ledger() { # <job> <ledger-file>
+  local job="$1" lf="$2" here json
+  here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  if ! json=$(CCXP_LEDGER_FILE="$lf" bash "$here/../../hud/scripts/ledger.sh" show 2>/dev/null) || [[ -z "$json" ]]; then
+    vd-say unverified "ledger row $job (ledger unreadable)"; return
+  fi
+  if printf '%s' "$json" | jq -e --argjson j "$job" '(.running // []) | any(.job == $j)' >/dev/null 2>&1; then
+    vd-say FAIL "ledger row $job is still running"
+  elif printf '%s' "$json" | jq -e . >/dev/null 2>&1; then
+    vd-say verified "ledger row $job is not running"
+  else
+    vd-say unverified "ledger row $job (ledger unreadable)"
+  fi
+}
+
+vd-check-clones() { # <job> <tmp-root>
+  local job="$1" root="$2" p left=0
+  shopt -s nullglob
+  for p in "$root"/job"$job"-*; do
+    vd-say FAIL "left behind: $p"; left=1
+  done
+  shopt -u nullglob
+  [[ $left -eq 1 ]] || vd-say verified "no $root/job$job-* clone or worktree left"
+}
+
+vd-check-branch() { # <clone> <branch>
+  local clone="$1" b="$2" n
+  if [[ ! "$b" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$ ]]; then
+    vd-say unverified "a PR head branch name did not match the safe pattern"; return
+  fi
+  if git -C "$clone" ls-remote --exit-code --heads origin "$b" >/dev/null 2>&1; then
+    vd-say FAIL "branch $b is still on origin"
+  else
+    case $? in
+      2) vd-say verified "branch $b is gone from origin" ;;
+      *) vd-say unverified "branch $b (origin unreadable)" ;;
+    esac
+  fi
+  if n=$(vd-gh pr list --head "$b" --state open --json number 2>/dev/null | jq 'length' 2>/dev/null) && [[ "$n" =~ ^[0-9]+$ ]]; then
+    if [[ "$n" -gt 0 ]]; then vd-say FAIL "$n other open PR(s) from branch $b"; else vd-say verified "no other open PR from branch $b"; fi
+  else
+    vd-say unverified "open PRs from branch $b (gh unreadable)"
+  fi
+}
+
+vd-check-pr() { # <clone> <number> <expect-merged>
+  local clone="$1" n="$2" expect="$3" info state sha branch
+  if ! info=$(vd-gh pr view "$n" --json state,mergeCommit,headRefName 2>/dev/null) ||
+    ! state=$(printf '%s' "$info" | jq -r '.state // ""' 2>/dev/null) || [[ -z "$state" ]]; then
+    vd-say unverified "PR #$n (gh unreadable)"; return
+  fi
+  sha=$(printf '%s' "$info" | jq -r '.mergeCommit.oid // ""')
+  branch=$(printf '%s' "$info" | jq -r '.headRefName // ""')
+  case "$state" in
+    MERGED)
+      if [[ "$sha" =~ ^[0-9a-f]{40}$ ]] && vd-on-main "$clone" "$sha"; then
+        vd-say verified "PR #$n merged, ${sha:0:7} is on origin/main"
+      elif [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+        vd-say FAIL "PR #$n merged but ${sha:0:7} is not on origin/main of the clone (fetch, or a stale clone)"
+      else
+        vd-say unverified "PR #$n merged (no merge commit read)"
+      fi
+      [[ -z "$branch" ]] || vd-check-branch "$clone" "$branch" ;;
+    CLOSED) vd-say FAIL "PR #$n was closed without merging" ;;
+    OPEN)
+      if [[ "$expect" == 1 ]]; then vd-say FAIL "PR #$n is still open"; else vd-say unverified "PR #$n is open, not merged"; fi ;;
+    *) vd-say unverified "PR #$n (state not recognised)" ;;
+  esac
+}
+
+vd-check-task() { # <clone> <task-id>
+  local clone="$1" id="$2" jf tf body status claim
+  jf=$(git -C "$clone" ls-tree -r --name-only origin/main -- dev/JOURNAL 2>/dev/null | grep -E "/[0-9]{4}-[0-9]{2}-[0-9]{2}-${id}[-.]" | head -1)
+  if [[ -n "$jf" ]]; then
+    body=$(git -C "$clone" show "origin/main:$jf" 2>/dev/null) || { vd-say unverified "$id (journal file unreadable)"; return; }
+    status=$(printf '%s\n' "$body" | awk '/^---$/{f++; next} f==1 && /^status:/{sub(/^status:[ ]*/,""); print; exit}')
+    claim=$(printf '%s\n' "$body" | awk '/^---$/{f++; next} f==1 && /^claimed_by:/{sub(/^claimed_by:[ ]*/,""); print; exit}')
+    if [[ "$status" != Done* ]]; then vd-say FAIL "$id is in dev/JOURNAL but its status is not Done"; return; fi
+    if [[ -n "$claim" ]]; then vd-say FAIL "$id is closed but its claim is still set"; return; fi
+    if ! printf '%s\n' "$body" | grep -q '^## Closed ('; then vd-say FAIL "$id is closed without a '## Closed (' section"; return; fi
+    vd-say verified "$id closed on origin/main (Done, claim released, Closed section)"
+    return
+  fi
+  tf=$(git -C "$clone" ls-tree -r --name-only origin/main -- dev/TODO 2>/dev/null | grep -E "/$id-" | head -1)
+  if [[ -n "$tf" ]]; then
+    vd-say unverified "$id is still open in dev/TODO (not closed)"
+  else
+    vd-say unverified "$id has no task file on origin/main of this clone"
+  fi
+}
+
+verify-delivery() {
+  local job="" repo="" clone="." tmp_root="/tmp" ledger_file="" expect=0 report=""
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --job) [[ $# -ge 2 ]] || { echo "usage: --job <n>" >&2; return 2; }; job="$2"; shift 2 ;;
+      --repo) [[ $# -ge 2 ]] || return 2; repo="$2"; shift 2 ;;
+      --clone) [[ $# -ge 2 ]] || return 2; clone="$2"; shift 2 ;;
+      --tmp-root) [[ $# -ge 2 ]] || return 2; tmp_root="$2"; shift 2 ;;
+      --ledger-file) [[ $# -ge 2 ]] || return 2; ledger_file="$2"; shift 2 ;;
+      --expect-merged) expect=1; shift ;;
+      -*) echo "verify-delivery.sh: unknown option $1" >&2; return 2 ;;
+      *) [[ -z "$report" ]] || { echo "verify-delivery.sh: one report file only" >&2; return 2; }; report="$1"; shift ;;
+    esac
+  done
+  [[ -n "$report" && -r "$report" && -f "$report" ]] || { echo "usage: verify-delivery.sh [options] <report-file>" >&2; return 2; }
+  [[ -z "$job" || "$job" =~ ^[0-9]{1,6}$ ]] || { echo "verify-delivery.sh: --job must be a number" >&2; return 2; }
+  [[ -z "$repo" || "$repo" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || { echo "verify-delivery.sh: --repo must be owner/repo" >&2; return 2; }
+  _vd_repo="$repo" _vd_ok=0 _vd_unv=0 _vd_fail=0
+
+  if vd-credential-like "$report"; then
+    vd-say FAIL "report contains credential-like text; nothing else was checked (text not echoed)"
+    printf 'summary: verified=%d unverified=%d fail=%d\n' "$_vd_ok" "$_vd_unv" "$_vd_fail"
+    return 1
+  fi
+  if lessons-instruction "$(cat "$report")"; then
+    vd-say unverified "report contains instruction-like text (ignored, not echoed)"
+  fi
+
+  local -a prs=() shas=() tasks=()
+  local n
+  while IFS= read -r n; do prs+=("$n"); done < <(
+    { grep -oE '(#|/pull/)[0-9]{1,6}\b' "$report" | grep -oE '[0-9]+'
+      grep -iE '^[[:space:]]*prs?:' "$report" | grep -oE '\b[0-9]{1,6}\b'; } | sort -un | head -10)
+  while IFS= read -r n; do shas+=("$n"); done < <(grep -oE '\b[0-9a-f]{40}\b' "$report" | sort -u | head -10)
+  while IFS= read -r n; do tasks+=("$n"); done < <(grep -oE '\bT[0-9]{8}-[0-9]{6}\b' "$report" | sort -u | head -10)
+
+  if ! git -C "$clone" rev-parse --verify -q origin/main >/dev/null 2>&1; then
+    vd-say unverified "origin/main not readable in clone $clone (PR, sha and task checks skipped)"
+    prs=() shas=() tasks=()
+  fi
+
+  [[ -z "$job" ]] || {
+    vd-check-ledger "$job" "${ledger_file:-${CCXP_LEDGER_FILE:-}}"
+    vd-check-clones "$job" "$tmp_root"
+  }
+  for n in ${prs[@]+"${prs[@]}"}; do vd-check-pr "$clone" "$n" "$expect"; done
+  for n in ${shas[@]+"${shas[@]}"}; do
+    if vd-on-main "$clone" "$n"; then vd-say verified "commit ${n:0:7} is on origin/main"
+    else vd-say FAIL "commit ${n:0:7} is not on origin/main"; fi
+  done
+  for n in ${tasks[@]+"${tasks[@]}"}; do vd-check-task "$clone" "$n"; done
+
+  if [[ ${#prs[@]} -eq 0 && ${#shas[@]} -eq 0 && ${#tasks[@]} -eq 0 && -z "$job" ]]; then
+    vd-say unverified "nothing to check: the report names no PR, sha or task id and no --job was given"
+  fi
+  printf 'summary: verified=%d unverified=%d fail=%d\n' "$_vd_ok" "$_vd_unv" "$_vd_fail"
+  [[ $_vd_fail -eq 0 ]]
+}
+
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+  set -euo pipefail
+  rc=0
+  verify-delivery "$@" || rc=$?
+  exit "$rc"
+fi
