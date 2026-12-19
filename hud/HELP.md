@@ -184,6 +184,15 @@ There is no separate trend section: each weekly sparkline with its change ends i
 
 A row too long for the terminal wraps onto an indented line; nothing is cut. A section with nothing to say is left out.
 
+## web | dashboard, browser
+
+A live web page with what `/hud details` shows, for a browser on this machine only.
+
+- `/hud web on [--port N]` starts it and prints `http://127.0.0.1:47615/` (the default port; `--port` if it is taken), `/hud web off` stops it, `/hud web status` says whether it runs, `/hud web open` opens it in your browser.
+- The page refreshes every 2 seconds: clone and task, CI, queue, autopilot, usage, this session's ledger (WORKING, Next, Parked) and the version. It is read-only and shows only an allowlist of fields; tokens and file contents never appear.
+- It listens on 127.0.0.1 only. It stops by itself when the session that started it is no longer alive (checked every 30 seconds). With no session id known, `on` says so and it runs until `/hud web off`.
+- Source: `hud-data.sh --json`, cached for 2 seconds. State folder: `<profile>/state/ccxp-hud-web/`.
+
 ## config
 
 `/hud config` prints the effective configuration (read-only): the files read, each setting with its value, default and source, what is switched on or off, watched repos, refresh intervals and the cache and state folders. `/hud config edit` (or `/hud config <workflow url>`) opens the dialog that writes the `ci`, `version` and `queue` keys. Settings live in `~/.claude/ccxp-hud.json` (honours `CLAUDE_CONFIG_DIR`) with an optional `<project>/.claude/ccxp-hud.json` on top; a missing or malformed file means defaults.
