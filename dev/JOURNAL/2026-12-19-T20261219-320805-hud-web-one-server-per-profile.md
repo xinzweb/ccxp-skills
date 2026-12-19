@@ -1,13 +1,13 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: this conversation, 2026-12-19 (owner request, job 170)
 related: T20261219-717122
 type: feature
 description: One HUD web server per profile showing all live sessions of that profile, not one server per session
-claimed_by: cc1-50ac6891:ae7d9d5d15a989fa
-claimed_role: interactive
-claimed_session: 2bcc17df
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-14
 ---
 
@@ -79,3 +79,17 @@ scheduled: 2026-12-14
 - [x] Server exits only when no live session of the profile remains; empty or unreadable registry never stops it: `tests/hud_web.bats` liveness block, `hud/web/server.py` `watch_sessions`.
 - [x] Profiles separate, no cross-profile data: `tests/hud_web.bats` "two profiles keep separate servers, ports and pages".
 - [x] README and HELP updated: `hud/README.md` "Web dashboard", `hud/HELP.md` "web".
+
+## Closed (2026-12-19)
+
+- Shipped in the PR that closes this task (see the PR list for `t20261219-320805-hud-web-per-profile`): `hud/web/server.py`, `hud/web/page.js`, `hud/web/index.html`, `hud/scripts/hud-web.sh`, tests in `tests/hud_web.bats` and `tests/hud_web_render.bats`, docs in `hud/README.md` and `hud/HELP.md`.
+- Met: all done criteria above (37 bats tests green locally, a smoke run on a test port).
+- External: the owner updates the plugin and runs `/hud web off` then `/hud web on` once (an old per-session server keeps its old behaviour until restarted).
+- Quality regression (shellcheck_info,max_fn_lines,file_loc): the feature adds about 220 lines to the server and the lifecycle script (per-session contexts, registry-driven sessions, port scan); the info-level shellcheck note is the pre-existing `source` that shellcheck cannot follow, and no function was split because each new one is a single-purpose helper.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): partly, tests were written alongside the change and all ran green before the PR
+- Verification (`ccxp-skills:verification-before-completion`): yes, full bats run for the touched files, shellcheck, a smoke run, doc-impact
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): see the PR
