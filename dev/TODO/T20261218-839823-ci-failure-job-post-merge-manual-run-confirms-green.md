@@ -1,9 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: owner conversation, 2026-12-18 ("do we have a task to always fix the ci after we rca, and immediately launch a manual run to ensure the CI is green?")
 description: CI-failure job ends only when a manual run of the affected workflow, dispatched after the fix merges, is green
 type: feature
+claimed_by: cc1-9f320372:f4af0b02fba1849b
+claimed_role: interactive
+claimed_session: 89c13ab7
+scheduled: 2026-12-14
 ---
 
 # T20261218-839823: CI-failure job: after the fix merges, dispatch the affected workflow manually and confirm green
