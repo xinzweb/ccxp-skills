@@ -79,7 +79,7 @@ scheduled: 2026-12-14
 
 - **Dispatcher-only** (B's checks; what applies in AMBER/RED): reads only, a few `gh`/`ls`/script calls per job, no new job.
 - **Verifier subagent** (cheap model, haiku via `pick-model.sh status-probe`/`review`, `agent-pairing/model-picking.md`): only when the delivery is code or a release-class change, or the job's own report has UNKNOWN items. Runs only in GREEN usage mode; in AMBER or RED it is skipped and B's checks alone apply (owner decision, Q3).
-  - Counts as a job: takes a DOP slot (`dop-gate.sh`), is skipped or queued in AMBER/RED, and must not itself be verified (no recursion).
+  - Counts as a job: takes a DOP slot (`dop-gate.sh`), is skipped in AMBER/RED, and must not itself be verified (no recursion).
   - Re-runs one named test command in its own fresh clone and reports counts; never merges, never writes.
 - **UNKNOWN**: token cost per verifier run; the owner chose C anyway (GREEN only), so S5 records a first sample of recent jobs as part of its work.
 
