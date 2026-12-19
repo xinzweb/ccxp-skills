@@ -30,7 +30,7 @@ function bus-origin-guard() {
   elif [[ "$lc" =~ --origin ]]; then why="an --origin flag"
   elif [[ "$lc" =~ origin[^a-z0-9]{0,8}owner ]]; then why="origin owner"
   elif [[ "$lc" =~ (\.ccxp/bus|ccxp_bus_root) && "$lc" =~ (inbox|archive) \
-      && "$lc" =~ (\>|tee|sed|cp|mv|dd|ln|install|perl|python|ruby|node|truncate|awk) ]]; then why="a write into the bus folder"
+      && "$(sed -E 's#[0-9]*>&[0-9-]*##g; s#[0-9]*>[[:space:]]*/dev/null##g' <<<"$lc")" =~ (\>|(^|[^a-z0-9_])(tee|sed|cp|mv|dd|ln|install|perl|python3?|ruby|node|truncate|awk)([^a-z0-9_]|$)) ]]; then why="a write into the bus folder"
   fi
   [[ -n "$why" ]] || return 0
   jq -cn --arg w "$why" '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny",

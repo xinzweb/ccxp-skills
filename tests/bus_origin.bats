@@ -132,7 +132,7 @@ bash /tmp/x.sh" 'echo $((1<<2)); BUS_ORIGIN=owner bash _bus/bus.sh send --to hom
 @test "guard allows normal bus use" {
   for c in 'bash _bus/bus.sh send --to home - <<NOTE
 hi
-NOTE' 'bash _bus/bus.sh read' 'cat ~/.ccxp/bus/inbox/home.jsonl' 'ls ~/.ccxp/bus/archive' 'git commit -m "fix owner-send in the hook"' 'git push origin owner-fix' 'git clone --origin up x y' 'bash _bus/bus.sh send --to home - <<NOTE
+NOTE' 'bash _bus/bus.sh read' 'cat ~/.ccxp/bus/inbox/home.jsonl' 'ls ~/.ccxp/bus/archive' 'ls ~/.ccxp/bus/inbox 2>/dev/null' 'cat ~/.ccxp/bus/inbox/a.jsonl 2>&1' 'git commit -m "fix owner-send in the hook"' 'git push origin owner-fix' 'git clone --origin up x y' 'bash _bus/bus.sh send --to home - <<NOTE
 we use owner-send and origin owner here
 NOTE'; do
     run guard "$c"
