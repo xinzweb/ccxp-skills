@@ -134,3 +134,16 @@ J
   run bash "$CF" plan <"$RUNS"
   [ "$(cut -f2 <<<"$output" | tr '\n' ' ')" = "103 104 " ]
 }
+
+@test "prompt ends with a post-merge manual run: dispatch, bounded poll, green or NEEDS INPUT, never release (T20261218-839823)" {
+  run bash "$CF" prompt 101 CI u101
+  [[ "$output" == *"gh workflow run"* ]]
+  [[ "$output" == *"default branch"* ]]
+  [[ "$output" == *"bounded wait"* ]]
+  [[ "$output" == *"A green manual run closes the task"* ]]
+  [[ "$output" == *"stop with NEEDS INPUT naming the run URL"* ]]
+  [[ "$output" == *"same cap of 2 fix PRs for run 101"* ]]
+  [[ "$output" == *"never a release or publish one"* ]]
+  CCXP_CI_RUN_FIX_CAP=3 run bash "$CF" prompt 101 CI u101
+  [[ "$output" == *"same cap of 3 fix PRs for run 101"* ]]
+}
