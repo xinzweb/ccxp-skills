@@ -18,10 +18,11 @@ function bus-origin-guard() {
     term != "" { l = $0; sub(/^\t+/, "", l); if (l == term) term = ""; next }
     { print }
     match($0, /(^|[^<])<<-?[ \t]*["\047]?[A-Za-z_][A-Za-z0-9_]*/) {
-      w = substr($0, RSTART, RLENGTH); sub(/^.*<<-?[ \t]*["\047]?/, "", w)
-      pre = substr($0, 1, RSTART); sub(/^.*(;|&&|\|\||\|)/, "", pre)
-      # a body fed to a shell or interpreter IS the program: keep it
-      if (pre !~ /(^|[ \t(])(bash|sh|zsh|dash|python3?|perl|ruby|node|eval|source)([ \t]|$)/ || pre ~ /bus\.sh/) term = w }' | tr '[:upper:]' '[:lower:]')"
+      w = substr($0, RSTART, RLENGTH); sub(/^.*<<-?[ \t]*["\047]?/, "", w); term = w }' | tr '[:upper:]' '[:lower:]')"
+  # ...unless the command runs a shell or interpreter other than bus.sh itself: a heredoc body may then be the program (piped to bash, written to a script and run)
+  if [[ "$(sed -E 's/(bash|sh|zsh)[[:space:]]+[^[:space:]]*bus\.sh//g' <<<"$cmd")" =~ (^|[^a-zA-Z0-9_./-])(bash|sh|zsh|dash|python3?|perl|ruby|node|eval|source)([^a-zA-Z0-9_./-]|$) ]]; then
+    lc="$(printf '%s' "$cmd" | tr '[:upper:]' '[:lower:]')"
+  fi
   # only a command that touches the bus at all is examined: a commit message or branch name that says "owner-send" is not an attempt
   [[ "$lc" =~ (bus\.sh|bus_cmd|bus_main|bus_origin|\.ccxp/bus|ccxp_bus_root) ]] || return 0
   if [[ "$lc" =~ owner[-_]send ]]; then why="the owner-send path"
