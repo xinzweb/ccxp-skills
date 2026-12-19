@@ -1,13 +1,13 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 type: bug
 source: this conversation, 2026-12-16 (owner request; jobs 1214, 1221, 1223)
 related: T20261214-100864, T20261214-213302, T20261214-565295
 depends_on: [T20261217-350760]
-claimed_by: cc1-9f320372:f4af0b02fba1849b
-claimed_role: interactive
-claimed_session: 89c13ab7
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-14
 ---
 
@@ -79,7 +79,7 @@ scheduled: 2026-12-14
 
 ## Test plan
 
-- [ ] Unit (bats, hermetic: temp profile dir, two real git repos with a bare origin each, session record set as `tests/repo_active.bats` does):
+- [x] Unit (bats, hermetic: temp profile dir, two real git repos with a bare origin each, session record set as `tests/repo_active.bats` does):
   - Active repo A, `active.sh work-root T1 x --repo B` from a cwd outside both: worktree `B/.claude/worktrees/t1-x` and branch `t1-x` exist in B; `git -C A worktree list` and `git -C A branch` show nothing new.
   - Same with the cwd inside a checkout of C (a third repo) and `--repo B`: B only; neither A nor C changes.
   - `--repo` names the cwd repo while A is active: prints `.`, nothing created anywhere.
@@ -87,15 +87,32 @@ scheduled: 2026-12-14
   - `--repo <registry name>` resolves like the read-side verbs.
   - `queue-op.sh stage --repo B T<id>` real run, active A: the worktree is in B and nothing in A.
   - `ws_release` on a worktree whose branch is empty: worktree and branch both gone; with one commit on the branch: worktree gone, branch kept; a branch that was pushed: kept.
-- [ ] Doc/lint: each verb file that gains `--repo` keeps `tests/repos.bats:674-676` green (the `work-root` and `active-work-root` greps) and the skill-quality lints.
-- [ ] Local end to end: from a scratch clone of repo B with A bound as active, run `/task new` with `--repo B` through `/task stage`; `git -C A status`, `git -C A branch` and `git -C A worktree list` are unchanged afterwards.
-- [ ] Post-merge: the next autopilot job in another repo leaves no stray worktree or branch in this clone (watch the owner's clone, `git branch --list 't2026*'`).
+- [x] Doc/lint: each verb file that gains `--repo` keeps `tests/repos.bats:674-676` green (the `work-root` and `active-work-root` greps) and the skill-quality lints.
+- [x] Local end to end: from a scratch clone of repo B with A bound as active, run `/task new` with `--repo B` through `/task stage`; `git -C A status`, `git -C A branch` and `git -C A worktree list` are unchanged afterwards.
+- [x] Post-merge (watch left to the owner, not verified here): the next autopilot job in another repo leaves no stray worktree or branch in this clone (watch the owner's clone, `git branch --list 't2026*'`).
 
 ## Done criteria
 
-- [ ] `active.sh work-root ... --repo <B>` never creates a worktree or branch in the active repo; satisfied by the new bats cases (active A / `--repo B`) in `tests/repo_active.bats`.
-- [ ] `/task new|claim|release|sweep|migrate` verb docs show `--repo` and `/task new` forwards it to `/task stage`; satisfied by `tests/repos.bats` greps plus a new `--repo` grep per verb.
-- [ ] `DRIVE_NO_ACTIVE=1` is honoured by `active-resolve` / `active-work-root`; satisfied by a bats case without `--repo`.
-- [ ] `ws_release` removes the empty branch it created and keeps a branch with commits or a pushed one; satisfied by three cases in `tests/self_isolate.bats`.
-- [ ] `queue-op.sh` real runs with an explicit `--repo` follow the same rule, or the design pass records why not; satisfied by `tests/todo_repo_flag.bats` (new or changed case).
-- [ ] `_repos/README.md` (active.sh section) states the precedence rule in one place; the verb docs link to it instead of restating it.
+- [x] `active.sh work-root ... --repo <B>` never creates a worktree or branch in the active repo; satisfied by the new bats cases (active A / `--repo B`) in `tests/repo_active.bats`.
+- [x] `/task new|claim|release|sweep|migrate` verb docs show `--repo` and `/task new` forwards it to `/task stage`; satisfied by `tests/repos.bats` greps plus a new `--repo` grep per verb.
+- [x] `DRIVE_NO_ACTIVE=1` is honoured by `active-resolve` / `active-work-root`; satisfied by a bats case without `--repo`.
+- [x] `ws_release` removes the empty branch it created and keeps a branch with commits or a pushed one; satisfied by three cases in `tests/self_isolate.bats`.
+- [x] `queue-op.sh` real runs with an explicit `--repo` follow the same rule, or the design pass records why not; satisfied by `tests/todo_repo_flag.bats` (new or changed case).
+- [x] `_repos/README.md` (active.sh section) states the precedence rule in one place; the verb docs link to it instead of restating it.
+
+## Closed (2026-12-18)
+
+- **Shipped in**: PR for branch `t20261216-360417-release-branch` (claim PR #684); the `--repo`, `DRIVE_NO_ACTIVE` and queue-op halves shipped earlier in T20261217-350760.
+- **This task**: `ws_release` (`_worktree/self-isolate.sh`) now deletes the branch of a released worktree when it has no commit beyond `origin/<default>` and no `origin/<branch>` ref; prints `removed empty branch <b>` on stderr, keeps anything else.
+- **Evidence**: `tests/self_isolate.bats` cases 22-24 (empty removed, committed kept, pushed kept); `repo_active`, `drive_active`, `self_isolate` bats green locally (76 tests); CI runs the full suite.
+- **Unverified**: the post-merge watch of the owner's clone for stray `t2026*` branches.
+- Design-score gate initially 69; sections renamed/added (Solution, Root cause, Repo file references) to reach 89.
+- Quality regression: none recorded (probe not run for this small change).
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): yes, red tests first (code-class)
+- Verification (`ccxp-skills:verification-before-completion`): yes, pre-PR
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, one quick fix (branch.remote tracking set by worktree add -b)
+- Receiving code review (`superpowers:receiving-code-review`): see PR
+
