@@ -1,10 +1,14 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: CI run 50448121105 (tests workflow, bats shard 2/4), job 50
 type: bug
 description: clone_lock.bats stale-lock race failed once in CI with no captured evidence; make the test print what the two takers saw
 related: T20261218-206403, T20261218-383160
+claimed_by: cc1-9f320372:f851f7f978a4926b
+claimed_role: interactive
+claimed_session: 89c13ab7
+scheduled: 2026-12-14
 ---
 
 # T20261218-316573: tests workflow: clone_lock.bats stale-lock race failed once, cause unproven, add failure instrumentation
