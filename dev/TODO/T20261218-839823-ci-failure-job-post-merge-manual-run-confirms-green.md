@@ -73,10 +73,10 @@ related: T20261207-514966
 
 ## Done criteria
 
-- [x] `cf-prompt` has the post-merge dispatch, poll and green-or-`NEEDS INPUT` step: `agent-pairing/scripts/ci-failures.sh:99`, test `prompt ends with a post-merge manual run`.
-- [x] Action and Limits describe it, naming the cap and excluded kinds: `agent-pairing/ci-failure.md:24-30`.
+- [x] `cf-prompt` has the post-merge dispatch, poll and green-or-`NEEDS INPUT` step: `agent-pairing/scripts/ci-failures.sh:100`, test `prompt ends with a post-merge manual run`.
+- [x] Action and Limits describe it, naming the cap and excluded kinds: `agent-pairing/ci-failure.md:25`.
 - [x] New prompt text covered: `tests/ci_failures.bats` test `prompt ends with a post-merge manual run`.
-- [x] Persona summary updated: `agent-pairing/assets/ccxp-agent.md:55`.
+- [x] Persona summary updated: `agent-pairing/assets/ccxp-agent.md:54`.
 
 ## Closed (2026-12-18)
 
