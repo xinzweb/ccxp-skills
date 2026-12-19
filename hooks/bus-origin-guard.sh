@@ -44,6 +44,8 @@ function bus-file-tool-guard() {
   root="${CCXP_BUS_ROOT:-${HOME:-}/.ccxp/bus}"
   rp="$(bus-phys-path "$path" "$cwd")"; rr="$(bus-phys-path "$root" "$PWD")"
   rr="${rr%/}"
+  # case-folded: macOS volumes are usually case-insensitive, so ~/.CCXP/BUS is the same folder (a false deny on a case-only collision is harmless)
+  rp="$(printf '%s' "$rp" | tr '[:upper:]' '[:lower:]')"; rr="$(printf '%s' "$rr" | tr '[:upper:]' '[:lower:]')"
   if [[ -n "$rr" && ( "$rp" == "$rr" || "$rp" == "$rr/"* ) ]]; then
     jq -cn --arg t "$tool" '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny",
       permissionDecisionReason: ("bus-origin-guard: refused (" + $t + " into the bus folder). Bus notes are written only by bus.sh send (always origin agent) or by the owner-typed /bus hook; never edit the bus folder directly.")}}'

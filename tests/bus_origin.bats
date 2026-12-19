@@ -174,6 +174,12 @@ ftool() { jq -cn --arg t "$1" --arg p "$2" --arg c "${3:-$BATS_TEST_TMPDIR}" '{t
   [ "$(jq -r '.hookSpecificOutput.permissionDecision' <<<"$output")" = deny ]
 }
 
+@test "guard compares paths case-folded (case-insensitive volumes)" {
+  mkdir -p "$CCXP_BUS_ROOT/inbox"
+  run ftool Write "${CCXP_BUS_ROOT%/bus}/BUS/Inbox/home.jsonl"
+  [ "$(jq -r '.hookSpecificOutput.permissionDecision' <<<"$output")" = deny ]
+}
+
 @test "guard allows file-edit tools outside the bus folder" {
   mkdir -p "$CCXP_BUS_ROOT/inbox" "$BATS_TEST_TMPDIR/other"
   ln -s "$BATS_TEST_TMPDIR/other" "$BATS_TEST_TMPDIR/okl"
