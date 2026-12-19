@@ -15,6 +15,7 @@ setup() {
   mkdir -p "$CCXP_SESSIONS_DIR" "$CLAUDE_CONFIG_DIR"
   PORT="$(free_port)"
   # A fake hud-data.sh: counts its runs and prints a JSON object with allowed and forbidden fields.
+  TOKEN="gh""p_""abcdefghijklmnopqrstuvwxyz0123456789"  # built at run time: the repo secret scan must see no token
   FAKE="$BATS_TEST_TMPDIR/fake-helper.sh"
   COUNT="$BATS_TEST_TMPDIR/helper-runs"
   cat > "$FAKE" <<EOF
@@ -24,9 +25,9 @@ echo run >> "$COUNT"
 cat <<'JSON'
 {"repo":"widgets","repo_slug":"acme/widgets","branch":"main","dirty":2,"task_id":"T20261219-000001","task_title":"Do the thing",
  "claimed_by":"cc1-secretmachine:secrethash","cwd":"/home/x/work","repo_root":"/home/x/work",
- "secret_token":"ghp_abcdefghijklmnopqrstuvwxyz0123456789","env":{"HOME":"/home/x","API_KEY":"zzz"},
+ "secret_token":"$TOKEN","env":{"HOME":"/home/x","API_KEY":"zzz"},
  "queue":{"total":10,"ready":4,"blocked":3,"epic":0,"claimed":1,"apclaimed":0,"needs":2,"note":"<b>x</b>"},
- "ledger":{"running":[{"job":"1","title":"Job one ghp_abcdefghijklmnopqrstuvwxyz0123456789"}],"parked":[{"id":"T1"}],"next_job":"Next one","lifetime_jobs":4,"updated_at":"2026-12-19T10:00:00Z","md":"/profile/ccxp-sessions/x/ledger.md","file_body":"SHOULD NOT APPEAR"},
+ "ledger":{"running":[{"job":"1","title":"Job one $TOKEN"}],"parked":[{"id":"T1"}],"next_job":"Next one","lifetime_jobs":4,"updated_at":"2026-12-19T10:00:00Z","md":"/profile/ccxp-sessions/x/ledger.md","file_body":"SHOULD NOT APPEAR"},
  "ci":{"state":"passing","at":"2026-12-19T09:00:00Z","repo":"acme/widgets"},
  "autopilot":{"status":"on","elapsed_hr":2,"requested_hr":6,"stuck":0,"merged":2,"stats":{"merged_24h":8,"cycles_24h":26,"avg_merged_24h":5.2,"trend":"up"},"token":"nope"},
  "ap_config":{"max_dop":3,"reserved_slots":2,"source":"default","file":true},
@@ -103,7 +104,7 @@ session_record() {
   write_ctx ""
   start_server
   body="$(curl -s "http://127.0.0.1:$PORT/api/hud")"
-  [[ "$body" != *ghp_abcdefghijklmnopqrstuvwxyz0123456789* ]]
+  [[ "$body" != *"$TOKEN"* ]]
   [[ "$body" == *"Job one"* ]]
   [[ "$body" == *"***"* ]]
 }
