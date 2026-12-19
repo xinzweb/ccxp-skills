@@ -5,7 +5,7 @@ source: owner conversation, 2026-12-18 (dispatcher should review the delivered w
 description: Design how the dispatcher verifies each background job's delivery (merged, closed, released, finished, cleaned up) before relaying done, instead of relaying the job's own report
 type: research
 related: dev/JOURNAL/2026-11-20-T20261120-105513-persona-idle-wake-readonly-checks.md, dev/JOURNAL/2026-11-24-T20261124-147908-retro-persona-review-step-and-script.md
-depends_on: [T20261218-111757, T20261218-257146, T20261218-660507, T20261218-225255]
+depends_on: [T20261218-257146, T20261218-660507, T20261218-225255]
 claimed_by: cc1-9f320372:0e6bbba08c1a7de6
 claimed_role: interactive
 claimed_session: 89c13ab7
