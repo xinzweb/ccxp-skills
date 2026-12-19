@@ -15,6 +15,18 @@ setup() {
   export LOCK_SELF_PID="$HOLDER_A"
 }
 
+# _dump_stale_race <wins> <out1> <out2> <pid>... — diagnostic block for a failed stale-lock race test.
+_dump_stale_race() {
+  local wins="$1" f p; shift
+  echo "# stale-race diagnostics: wins=$wins (want 1); ps lstart is read now, the lock code reads it per call"
+  for f in "$1" "$2"; do echo "# --- $(basename "$f"):"; sed 's/^/# /' "$f" 2>&1; done
+  shift 2
+  echo "# --- lock dir:"; ls -la "$LOCK_STATE_DIR" 2>&1 | sed 's/^/# /'
+  echo "# --- holder:"; sed 's/^/# /' "$LOCK_STATE_DIR/$KEY/holder" 2>&1
+  echo "# --- state now: $(clone_lock_state "$KEY")"
+  for p in "$@"; do echo "# --- pid $p: $(LC_ALL=C ps -o stat=,lstart= -p "$p" 2>&1 || echo gone)"; done
+}
+
 teardown() {
   kill "$HOLDER_A" "$HOLDER_B" 2>/dev/null || true
   [ -z "${EXTRA_PID:-}" ] || kill "$EXTRA_PID" 2>/dev/null || true
@@ -127,7 +139,12 @@ teardown() {
   wait "$w1" || true
   wait "$w2" || true
   local wins; wins=$(grep -l 'rc=0' "$out1" "$out2" | wc -l | tr -d ' ')
-  [ "$wins" -eq 1 ]
+  # Run 50448121105 failed here once with no evidence kept (T20261218-316573): on a miss, dump
+  # what both takers printed, the lock on disk and the three pids, to fd 3 so bats always shows it.
+  if [ "$wins" -ne 1 ]; then
+    _dump_stale_race "$wins" "$out1" "$out2" "$HOLDER_A" "$HOLDER_B" "$EXTRA_PID" >&3
+    false
+  fi
 }
 
 @test "a lock dir with no holder file: held within 10 s, stale:incomplete after" {
