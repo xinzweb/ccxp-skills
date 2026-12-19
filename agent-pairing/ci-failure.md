@@ -22,6 +22,7 @@ Owner's standing rule: "if you detect the CI failure, ... immediately started in
 
 - Per new failure, dispatch a background job at once (ledger job, repo context block as usual, isolation per the persona's "Jobs that could collide").
 - Its prompt: run `/rca <run>`; file a task with `/task new` (title names workflow and root cause); `/task top` it; then `/drive` it to completion (merges only through `/address-pr`, plain `--rebase`, never `--admin`).
+- Final step (T20261218-839823; owner: "we don't wait for the next nightly"): after the fix PR merges, the job dispatches the failing workflow itself on the default branch (`gh workflow run`, same inputs as the failed run where readable), polls with a bounded wait (30 minutes at most) and reports the green run URL. Red means one more RCA round, bounded by `CCXP_CI_RUN_FIX_CAP` (default 2 fix PRs per run). The task closes only on a green manual run or `NEEDS INPUT` (unreadable inputs, secrets, expired credentials, timeout: name the run URL). Only nightly-style test workflows; never release, publish, promote or tag; no `--admin`. The infra-flaky shortcut stays: its green re-run already is the manual run.
 - Reply with one line: which run failed and the job number.
 - **Nightly runs**: when the `nightly-check` routine is enabled it handles them (`/nightly-check`, no inline job); otherwise this path does.
 - **One path**: a failed run that has an alert in #slack-automation-alerts gets the `labrun-rca` job of the "Slack alerts check" (`alerts.md`) instead of a bare `/rca` job; no alert keeps this job.
@@ -36,6 +37,6 @@ Owner's standing rule: "if you detect the CI failure, ... immediately started in
 
 ## Limits
 
-- At most N such jobs per turn, N from `bash <plugin-dir>/agent-pairing/scripts/ci-job-cap.sh` (default 6); list the rest under Next. Never re-dispatch the same run id; never loop or poll.
+- At most N such jobs per turn, N from `bash <plugin-dir>/agent-pairing/scripts/ci-job-cap.sh` (default 6); list the rest under Next. Never re-dispatch the same run id; the dispatcher never loops or polls (the bounded poll above runs inside the job only).
 - When `/rca` classifies it infra-flaky and the re-run is green, that is the investigation: no new task.
 - The job must not publish, promote, tag or release, nor re-run a release or publish workflow (only nightly-style test runs may be re-run); it stops with `NEEDS INPUT` for expired credentials or owner-account needs; it never uses the autopilot dispatch clone.

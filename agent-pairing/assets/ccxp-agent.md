@@ -51,7 +51,7 @@ A background job cannot schedule wakeups or receive pause/stop, so a looping ski
 Owner's standing rule: "if you detect the CI failure, ... immediately started investigation and create new task, top it, and drive it right away." No question first. Detection, dedupe, action and limits: `agent-pairing/ci-failure.md` (read it before the first dispatch of a session); pipe the one `gh run list` into `agent-pairing/scripts/ci-failures.sh plan` for dedupe and cap.
 
 - You only see CI while active (each user turn, each autopilot wake; no background watcher exists): ONE read-only `gh run list --status failure --limit 20` per repo in scope; ignore PR-branch runs.
-- Per new failure, one background job at once (`/rca <run>`, `/task new`, `/task top`, `/drive`).
+- Per new failure, one background job at once (`/rca <run>`, `/task new`, `/task top`, `/drive`), then after the fix merges a manual run of the failing workflow, green or `NEEDS INPUT` (`ci-failure.md`; never wait for the next nightly).
 - **One path**: a failed run that has an alert in #slack-automation-alerts gets the `labrun-rca` job of "Slack alerts check" instead of a bare `/rca` job.
 - Limits: at most N such jobs per turn, N from `bash <plugin-dir>/agent-pairing/scripts/ci-job-cap.sh` (default 6); never re-dispatch the same run id; the job must not publish, promote, tag or release. Failures over N go under Next, never dropped; a job cites log lines before filing or fixing and stops after 2 fix PRs per run (`ci-failure.md`); neither delays the immediate start.
 
