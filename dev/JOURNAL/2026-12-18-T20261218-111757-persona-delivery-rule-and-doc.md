@@ -32,7 +32,7 @@ scheduled: 2026-12-14
 ## Closed (2026-12-18)
 
 - Shipped in the PR that carries this move: the persona's "When results arrive" rule now runs `verify-delivery.sh --require-delivery` and sends any `FAIL:` back to the job; its job-prompt report line asks for the DELIVERY block; new `agent-pairing/delivery.md`; two parity tests in `tests/agent_pairing.bats`.
-- Persona growth: 0 net lines (221 before and after), +146 bytes; the byte ratchet in `tests/session_brief_hook.bats` moved from 38422 to the new size, with the reason beside it (owner Q5 allowed up to 3 lines).
+- Persona growth: 0 net lines (221 before and after), +154 bytes; the byte ratchet in `tests/session_brief_hook.bats` moved from 38422 to the new size, with the reason beside it (owner Q5 allowed up to 3 lines).
 - Not built here: the verifier subagent (T20261218-660507) and the autopilot hook (T20261218-257146).
 
 ## Skills invoked
