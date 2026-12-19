@@ -50,22 +50,6 @@ scheduled: 2026-12-14
 - Primary passes on: test 2. Watcher stops: test 8.
 - clear/resume no-op: tests 5, 6. No config no-op: test 9. Idempotent: test 10. Hook wiring: test 11 and `tests/bus_hooks.bats`.
 
-## Solution
-
-- `bus.sh leave` (SessionEnd hook, timeout 5) in `_bus/bus.sh`:
-  - Entry found by session id, or by this process (pid + pid_start); never another session's entry.
-  - Unread mailbox: entry kept, `pid_start` set to `left` (never matches a process), so the label is known but dead and a send queues with the not-live warning.
-  - No unread: entry dropped. Own watcher killed. Reasons `clear` and `resume` do nothing.
-  - Silent, always exit 0, no-op without bus config or registry.
-- Alternative rejected: always drop the entry. A note queued to the label would then hit "unknown recipient" and the unread note would be stranded.
-
-## Done criteria
-
-- Clean exit removes only this entry: `tests/bus_leave.bats` tests 1, 7.
-- Unread survives, send queues with warning, restart gets notes: test 3; read mailbox gives unknown label: test 4.
-- Primary passes on: test 2. Watcher stops: test 8.
-- clear/resume no-op: tests 5, 6. No config no-op: test 9. Idempotent: test 10. Hook wiring: test 11 and `tests/bus_hooks.bats`.
-
 ## Closed (2026-12-19)
 
 - Shipped in PR #730; owner approval "644 go".
