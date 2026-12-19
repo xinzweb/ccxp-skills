@@ -3,7 +3,7 @@
 # (T20261218-276338, design T20261218-385153: option B).
 #
 #   verify-delivery.sh [--job <n>] [--repo <owner/repo>] [--clone <dir>] [--tmp-root <dir>]
-#                      [--ledger-file <f>] [--expect-merged] [--require-delivery] <report-file>
+#                      [--ledger-file <f>] [--shared-clone <dir>]... [--expect-merged] [--require-delivery] <report-file>
 #
 # The report is untrusted data: it is only searched for ids by strict pattern (PR numbers, 40-hex shas,
 # T<8 digits>-<6 digits> task ids); nothing in it is executed, and no report text is echoed. Every value that
@@ -12,7 +12,10 @@
 # Checks (each prints one line; a check that cannot be run prints `unverified:`):
 #   ledger   --job <n>: the ledger row is no longer `running` (ledger.sh show --all, read-only; `ledger.sh finish` drops the row;
 #            a missing or unreadable ledger is `unverified`)
-#   clones   --job <n>: no <tmp-root>/job<n>-* clone or worktree is left behind (default tmp root /tmp)
+#   clones   --job <n>: no <tmp-root>/job<n>-* clone or worktree is left behind (default tmp root /tmp), and no
+#            worktree of --clone registered under <tmp-root>/job<n>-* (a registration whose directory is gone is FAIL too)
+#   shared   each --shared-clone <dir> (the clones the job prompt names): `git status --porcelain` empty is verified,
+#            any output is FAIL (stray writes; only the count of lines is printed, never file names from the report)
 #   PR       each PR number: state MERGED and its merge commit is on origin/main of --clone (default .);
 #            CLOSED unmerged is FAIL; OPEN is `unverified` (FAIL with --expect-merged)
 #   branch   the PR head branch is gone from origin, and no other open PR comes from it
@@ -20,6 +23,11 @@
 #   claim    each task id found in dev/JOURNAL at origin/main: status Done, claimed_by empty, `## Closed (`
 #            present (the checks of drive/scripts/verify-close.sh, read from origin/main); a task still in
 #            dev/TODO is `unverified` (open work may hold a claim); a claim on a journaled task is FAIL
+#   queue    each task id still in dev/TODO at origin/main: a line naming it in dev/TODO/queue.md is verified, none is
+#            `unverified` (a filed task that was never queued); an unreadable queue is `unverified`
+#   duplicate each task id still in dev/TODO: another open task whose file-name words share at least 3 words and
+#            at least 75% of the shorter title is `unverified` (a possible duplicate; the words are heuristic, so a
+#            person decides); none found is verified
 #   report   credential-like text: FAIL, nothing else checked; instruction-like text: `unverified`, ignored
 #   delivery the report's DELIVERY block (below): absent or malformed is `unverified` (FAIL with --require-delivery);
 #            the job's own `tests:` counts with failures are FAIL; non-empty `leftovers:` and `unknown:` are `unverified`
@@ -84,7 +92,25 @@ vd-check-clones() { # <job> <tmp-root>
     vd-say FAIL "left behind: $p"; left=1
   done
   shopt -u nullglob
+  local wt realroot
+  realroot=$(cd "$root" 2>/dev/null && pwd -P) || realroot="$root"
+  while IFS= read -r wt; do
+    [[ "$wt" == "$root"/job"$job"-* || "$wt" == "$realroot"/job"$job"-* ]] || continue
+    [[ -e "$wt" ]] || { vd-say FAIL "stale worktree registration under $root/job$job-* (directory gone, run git worktree prune)"; left=1; }
+  done < <(git -C "$_vd_clone" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p')
   [[ $left -eq 1 ]] || vd-say verified "no $root/job$job-* clone or worktree left"
+}
+
+vd-check-shared() { # <dir>: a clone the job prompt names must have a clean working tree
+  local d="$1" out
+  if [[ ! -d "$d" ]] || ! out=$(git -C "$d" status --porcelain 2>/dev/null); then
+    vd-say unverified "shared clone $d (not a readable git clone)"; return
+  fi
+  if [[ -n "$out" ]]; then
+    vd-say FAIL "shared clone $d is not clean ($(printf '%s\n' "$out" | wc -l | tr -d ' ') changed path(s))"
+  else
+    vd-say verified "shared clone $d is clean"
+  fi
 }
 
 vd-check-branch() { # <clone> <branch>
@@ -149,8 +175,51 @@ vd-check-task() { # <clone> <task-id>
   tf=$(git -C "$clone" ls-tree -r --name-only origin/main -- dev/TODO 2>/dev/null | grep -E "/$id-" | head -1)
   if [[ -n "$tf" ]]; then
     vd-say unverified "$id is still open in dev/TODO (not closed)"
+    vd-check-queue "$clone" "$id"
+    vd-check-duplicate "$clone" "$id" "$tf"
   else
     vd-say unverified "$id has no task file on origin/main of this clone"
+  fi
+}
+
+vd-check-queue() { # <clone> <task-id>: the filed task has a line in dev/TODO/queue.md at origin/main
+  local q
+  if ! q=$(git -C "$1" show origin/main:dev/TODO/queue.md 2>/dev/null); then
+    vd-say unverified "$2 queue line (dev/TODO/queue.md unreadable on origin/main)"; return
+  fi
+  if printf '%s\n' "$q" | grep -qF -- "[$2]"; then
+    vd-say verified "$2 has a line in dev/TODO/queue.md"
+  else
+    vd-say unverified "$2 is filed but has no line in dev/TODO/queue.md"
+  fi
+}
+
+# Title words of a task file name: lowercase words of 3+ letters, the id and a few filler words dropped.
+vd-title-words() { # <file-path>
+  basename "$1" .md | sed -E 's/^T[0-9]{8}-[0-9]{6}-?//' | tr 'A-Z-' 'a-z\n' |
+    grep -E '^[a-z]{3,}$' | grep -vxE 'the|and|for|with|from|into|that|this|are|not|its|via' | sort -u
+}
+
+vd-check-duplicate() { # <clone> <task-id> <task-file-path>
+  local clone="$1" id="$2" tf="$3" mine other ow n shared small hits=""
+  mine=$(vd-title-words "$tf")
+  [[ -n "$mine" ]] || { vd-say unverified "$id duplicate check (no title words)"; return; }
+  while IFS= read -r other; do
+    [[ "$other" == */"$id"-* || -z "$other" ]] && continue
+    ow=$(vd-title-words "$other")
+    [[ -n "$ow" ]] || continue
+    shared=$(comm -12 <(printf '%s\n' "$mine") <(printf '%s\n' "$ow") | wc -l | tr -d ' ')
+    n=$(printf '%s\n' "$mine" | wc -l | tr -d ' ')
+    small=$(printf '%s\n' "$ow" | wc -l | tr -d ' ')
+    [[ "$small" -lt "$n" ]] || small=$n
+    if [[ "$shared" -ge 3 && $((shared * 4)) -ge $((small * 3)) ]]; then
+      hits="$hits $(basename "$other" .md | grep -oE '^T[0-9]{8}-[0-9]{6}')"
+    fi
+  done < <(git -C "$clone" ls-tree -r --name-only origin/main -- dev/TODO 2>/dev/null | grep -E '/T[0-9]{8}-[0-9]{6}-.*\.md$')
+  if [[ -n "${hits// /}" ]]; then
+    vd-say unverified "$id may duplicate open task(s):$hits (title words overlap; a person decides)"
+  else
+    vd-say verified "$id has no open task with the same title words"
   fi
 }
 
@@ -216,6 +285,7 @@ vd-check-delivery() { # <report> <require 0|1>
 
 verify-delivery() {
   local job="" repo="" clone="." tmp_root="/tmp" ledger_file="" expect=0 require=0 report=""
+  local -a shared_clones=()
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --job) [[ $# -ge 2 ]] || { echo "usage: --job <n>" >&2; return 2; }; job="$2"; shift 2 ;;
@@ -223,6 +293,7 @@ verify-delivery() {
       --clone) [[ $# -ge 2 ]] || return 2; clone="$2"; shift 2 ;;
       --tmp-root) [[ $# -ge 2 ]] || return 2; tmp_root="$2"; shift 2 ;;
       --ledger-file) [[ $# -ge 2 ]] || return 2; ledger_file="$2"; shift 2 ;;
+      --shared-clone) [[ $# -ge 2 ]] || return 2; shared_clones+=("$2"); shift 2 ;;
       --expect-merged) expect=1; shift ;;
       --require-delivery) require=1; shift ;;
       -*) echo "verify-delivery.sh: unknown option $1" >&2; return 2 ;;
@@ -262,6 +333,7 @@ verify-delivery() {
     vd-check-ledger "$job" "${ledger_file:-${CCXP_LEDGER_FILE:-}}"
     vd-check-clones "$job" "$tmp_root"
   }
+  for n in ${shared_clones[@]+"${shared_clones[@]}"}; do vd-check-shared "$n"; done
   for n in ${prs[@]+"${prs[@]}"}; do vd-check-pr "$clone" "$n" "$expect"; done
   for n in ${shas[@]+"${shas[@]}"}; do
     if ! git -C "$clone" cat-file -e "$n^{commit}" 2>/dev/null; then vd-say unverified "${n:0:7} is not a commit in this clone (stale clone or not a commit id)"

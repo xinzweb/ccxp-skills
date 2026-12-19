@@ -11,19 +11,61 @@ scheduled: 2026-12-14
 
 # T20261218-225255: Duplicate-task and leftovers checks in verify-delivery.sh
 
+## TLDR
+
+- **Type**: feature
+- **Problem**: `verify-delivery.sh` (S1) checks PRs, shas, claims and the job's own clones, but not the file-a-task gap (task filed, never queued, or a duplicate of an open task) nor stray writes in shared clones.
+- **Solution**: add a `queue` check, a `duplicate` check, a `shared` check (`--shared-clone <dir>`, repeatable) and a stale-worktree-registration check; read-only, `unverified` for heuristics, `FAIL` for facts.
+- Design source: `dev/TODO/T20261218-385153-dispatcher-verifies-job-delivery-before-relaying-done.md` (check table row "File-a-task" and "Research / read-only"); this is S6, the last sub-task.
+
 ## Problem
 
 - **Type**: feature
-- Design: `dev/TODO/T20261218-385153-dispatcher-verifies-job-delivery-before-relaying-done.md` (sections "Decision", "Design questions and options"); this is S6.
-- Add the file-a-task and leftovers checks from design (a): the filed task file and queue line exist on `origin/main`, the id is unique against open tasks with the same title words (duplicate gap); `/tmp` clones and worktrees left behind; `git status --porcelain` clean in the shared clones the prompt names.
-- Read-only; same untrusted-input rules as S1.
-- No version bump, no release, no tag; docs and tests in the same PR as the code.
+- Evidence (verified 2026-12-19): `agent-pairing/scripts/verify-delivery.sh` on `main` has `vd-check-task` that only says "still open in dev/TODO" for a filed task (`vd-check-task`, the `tf` branch) and no check of `git status --porcelain`.
+- Impact: two jobs once fixed the same root cause under duplicate tasks (design Problem section); a research job can leave stray writes in a shared clone and be relayed as done.
+
+## Context
+
+- Same untrusted-input rules as S1: ids only by strict pattern, nothing in the report executed or echoed; the dispatcher passes `--shared-clone` from the job prompt, never from the report.
+- GREEN-only applies to the verifier subagent (S5), not to these script checks.
+- No version bump, no release, no tag.
+
+## Solution
+
+- `vd-check-queue`: `git show origin/main:dev/TODO/queue.md` holds `[<id>]`: verified, else `unverified`.
+- `vd-check-duplicate`: file-name words (3+ letters, filler dropped) of the task against every other open task; 3 or more shared and 75% of the shorter title: `unverified` naming the ids (heuristic, a person decides).
+- `vd-check-shared`: `git status --porcelain` per `--shared-clone`; any output `FAIL` (count only), unreadable `unverified`.
+- `vd-check-clones` also reads `git worktree list --porcelain` of `--clone` for registrations under `<tmp-root>/job<n>-*` whose directory is gone.
+- Alternatives rejected:
+  - Duplicate as `FAIL`: the word match is a heuristic, a wrong `FAIL` sends a good job back.
+  - Parsing shared-clone paths from the report: the report is untrusted, so the dispatcher passes them.
 
 ## Test plan (BATS)
 
-- `tests/verify_delivery.bats`: duplicate title words flagged, a leftover `/tmp/job<n>-*` clone flagged, a dirty named shared clone flagged, a clean one verified.
+- [x] `tests/verify_delivery.bats`: duplicate title words flagged, a leftover `/tmp/job<n>-*` clone flagged, a dirty named shared clone flagged, a clean one verified.
+- [x] Queue line present or absent, unreadable queue, two shared words not a duplicate, stale worktree registration, non-git shared clone.
 
 ## Done criteria
 
-- [ ] The code and tests above are merged through the normal gates.
-- [ ] The design task's matching done criteria are ticked or noted.
+- [ ] The code and tests above are merged through the normal gates: `agent-pairing/scripts/verify-delivery.sh`, `tests/verify_delivery.bats` tests 39-46.
+- [ ] The design task's matching done criteria are ticked or noted: `dev/TODO/T20261218-385153-dispatcher-verifies-job-delivery-before-relaying-done.md` "Done criteria" (checks in (a) covered by `tests/verify_delivery.bats`).
+
+## Repo file references
+
+| File | Change |
+|---|---|
+| `agent-pairing/scripts/verify-delivery.sh` | `vd-check-queue`, `vd-check-duplicate`, `vd-check-shared`, worktree registrations in `vd-check-clones`, `--shared-clone` |
+| `tests/verify_delivery.bats` | tests 39-46 |
+| `agent-pairing/delivery.md`, `agent-pairing/task-per-job.md` | check table and call line |
+
+## Root cause
+
+- Not a bug: S1 shipped the ledger, PR, sha and claim checks first; the file-a-task and shared-clone rows of the design's check table were left for S6 (introduced as a planned split, T20261218-385153).
+
+## Closed
+
+- Filled at close.
+
+## Skills invoked
+
+- Filled at close.

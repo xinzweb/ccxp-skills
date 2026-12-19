@@ -5,7 +5,7 @@ The persona's "When results arrive" rule in short: run `verify-delivery.sh` on t
 ## The call
 
 ```
-bash <plugin-dir>/agent-pairing/scripts/verify-delivery.sh --require-delivery --job <n> --clone <repo-clone> [--repo <owner/repo>] <report-file>
+bash <plugin-dir>/agent-pairing/scripts/verify-delivery.sh --require-delivery --job <n> --clone <repo-clone> [--repo <owner/repo>] [--shared-clone <dir>]... <report-file>
 ```
 
 - Read-only; it writes nothing and needs no secret (`gh` and `git` reads only). `<repo-clone>` is a clone whose `origin/main` the dispatcher may read (fetch it first; never the owner's own clone for writes).
@@ -16,10 +16,13 @@ bash <plugin-dir>/agent-pairing/scripts/verify-delivery.sh --require-delivery --
 | Line | Check |
 |---|---|
 | ledger | the job's ledger row is no longer running (`ledger.sh show --all`) |
-| clones | no `/tmp/job<n>-*` clone or worktree is left |
+| clones | no `/tmp/job<n>-*` clone or worktree is left, and no worktree of `--clone` is registered under that prefix (a registration whose directory is gone is `FAIL`) |
+| shared | each `--shared-clone <dir>` (a clone the job prompt names) has an empty `git status --porcelain`; any change is `FAIL` (count only, no file names) |
 | PR | each PR is merged with its commit on `origin/main`; closed unmerged is `FAIL`; open is `unverified` |
 | branch | the PR's head branch is gone from origin and no other open PR comes from it |
 | sha | each 40-hex sha is a commit on `origin/main` |
+| queue | a task still in `dev/TODO` has a line in `dev/TODO/queue.md` on `origin/main`; none is `unverified` |
+| duplicate | a task still in `dev/TODO` that shares 3 or more file-name words (75% of the shorter title) with another open task is `unverified`: a possible duplicate, a person decides |
 | claim | each closed task is in `dev/JOURNAL` with status Done, the claim released and a Closed section |
 | report | credential-like text is `FAIL` (nothing else is checked); instruction-like text is ignored and flagged |
 | DELIVERY | the block is present and well formed (`--require-delivery` makes a missing or malformed block `FAIL`); the job's own `tests:` failures are `FAIL`; leftovers and unknown items are `unverified` |
