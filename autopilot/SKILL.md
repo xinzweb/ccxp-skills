@@ -4,7 +4,7 @@ description: Use when the user explicitly asks to turn the unattended background
 argument-hint: "on | off | pause | resume | status | config [show | set <key> <value> | reset [<key>]]"
 ---
 
-While `on`, keep running `/drive` one task after another, using `ScheduleWakeup` to survive without one long turn, until `/autopilot off`. Nothing drivable → notify once, wait, try again. No standup/IPM/retro (that is `/ccxp`'s job). This skill owns the on/off/loop/pause bookkeeping, not selection, implementation or merging. Each cycle's `/drive` runs in a dispatched sub-agent, so context grows by one report per cycle.
+While `on`, keep running `/drive` one task after another, using `ScheduleWakeup` to survive without one long turn, until off. Nothing drivable → notify once, wait, try again. No standup/IPM/retro (that is `/ccxp`'s job). This skill owns the on/off/loop/pause bookkeeping, not selection or merging. Each cycle's `/drive` runs in a dispatched sub-agent, so context grows by one report per cycle.
 
 > `<skills-root>` = this skill's "Base directory" minus its last component; substitute the literal path (`skill-conventions` §9).
 
@@ -101,7 +101,9 @@ Wait for the completion notification; don't poll. A failed dispatch or an unpars
 
 Once per finished cycle (`autopilot/parallel.md`). First re-read `autopilot-state.sh status`: not `on` means off/pause won while the cycle ran; run `busy off`, record nothing further and schedule nothing.
 
-Write the sub-agent's final message to a temp file and **verify it first**: `autopilot-state.sh verify <file> > <verified-file>` (read-only; `--clone <dir>` overrides the dispatch clone). A `MERGED:` line stays only when `verify-delivery.sh` finds its PR merged with the commit on `origin/main` and no claim PR of the task left open; a failed check becomes `NEEDS-ATTENTION: T<id> — delivery check failed: <why>`, an unverifiable one `… delivery not verified: <why>` (never upgraded, never `merged`; `ap-cap`/`ap-record` count only what survives). An `ADVANCED:` line is dropped the same way only for an open claim PR. Then run `autopilot-state.sh classify <verified-file>` (and `plan`, `attention` on it): it prints `<outcome> <merged-count> <task-id|-> <reason>` (exit 2 = unparseable, printed as a stuck line). `autopilot-state.sh delay <outcome>` gives the wake seconds. Outcomes:
+**Verify (first).** `autopilot-state.sh verify <file> > <verified-file>` (rules: `parallel.md`) rewrites an unconfirmed `MERGED:` line to `NEEDS-ATTENTION`, never `merged`.
+
+Then run `autopilot-state.sh classify <verified-file>` (and `plan`, `attention` on it): it prints `<outcome> <merged-count> <task-id|-> <reason>` (exit 2 = unparseable, printed as a stuck line). `autopilot-state.sh delay <outcome>` gives the wake seconds. Outcomes:
 
 - **progress**: merged or advanced, nothing stuck. Wake 60 s. It also marks the lap as having progressed.
 - **waiting**: only `WAITING:` reported. Back-off 5, 10, 20, 30 min on `waiting_count`.

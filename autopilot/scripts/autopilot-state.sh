@@ -124,6 +124,9 @@
 #                               marked line wins) when every NEEDS-ATTENTION line that names a task id starts its
 #                               reason with `[probe]` and nothing merged, advanced, stuck or waiting is reported;
 #                               an unmarked line, a merge or an advance keeps the old outcome (bottomed, progress)
+#   verify <file|-> [--clone <dir>]
+#                               the report with each MERGED: line that verify-delivery.sh cannot confirm (and any
+#                               task with a claim PR left open) turned into NEEDS-ATTENTION; run before classify
 #   attention <file|->          one "<task-id><TAB><reason>" line per
 #                               NEEDS-ATTENTION entry of a report
 #   clone-path [repo-root] [--slot N]
