@@ -1,7 +1,6 @@
 ---
 status: Open
 estimation: 2
-depends_on: [T20261218-276338]
 source: design T20261218-385153 (owner decision 2026-12-18, option B plus GREEN-only verifier)
 description: Duplicate-task and leftovers checks in verify-delivery.sh
 ---
