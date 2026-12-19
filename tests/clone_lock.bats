@@ -19,10 +19,10 @@ setup() {
 _dump_stale_race() {
   local wins="$1" f p; shift
   echo "# stale-race diagnostics: wins=$wins (want 1); ps lstart is read now, the lock code reads it per call"
-  for f in "$1" "$2"; do echo "# --- $(basename "$f"):"; sed 's/^/# /' "$f" 2>&1; done
+  for f in "$1" "$2"; do echo "# --- $(basename "$f"):"; { sed 's/^/# /' "$f" 2>&1 || true; }; done
   shift 2
-  echo "# --- lock dir:"; ls -la "$LOCK_STATE_DIR" 2>&1 | sed 's/^/# /'
-  echo "# --- holder:"; sed 's/^/# /' "$LOCK_STATE_DIR/$KEY/holder" 2>&1
+  echo "# --- lock dir:"; { ls -la "$LOCK_STATE_DIR" 2>&1 || true; } | sed 's/^/# /'
+  echo "# --- holder:"; { sed 's/^/# /' "$LOCK_STATE_DIR/$KEY/holder" 2>&1 || true; }
   echo "# --- state now: $(clone_lock_state "$KEY")"
   for p in "$@"; do echo "# --- pid $p: $(LC_ALL=C ps -o stat=,lstart= -p "$p" 2>&1 || echo gone)"; done
 }
