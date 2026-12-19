@@ -50,7 +50,7 @@ scheduled: 2026-12-14
 | `agent-pairing/scripts/verifier-gate.sh` | new: gate, model, prompt |
 | `agent-pairing/scripts/token-sample.sh` | new: token sample |
 | `agent-pairing/delivery.md` | verifier section and first sample |
-| `tests/verifier_gate.bats` | new: 14 tests |
+| `tests/verifier_gate.bats` | new: 15 tests |
 
 ## Test plan (BATS)
 

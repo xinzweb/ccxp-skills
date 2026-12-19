@@ -22,7 +22,7 @@ function vg-usage() { echo "usage: verifier-gate.sh gate --kind code|release|unk
 # vg-command-ok <cmd>: a plain test-runner invocation, no shell metacharacters.
 function vg-command-ok() {
   local arg
-  [[ "$1" =~ ^(bats\ [A-Za-z0-9_./\ -]+|make\ [a-z][a-z-]*|npm\ (run\ )?test|pytest(\ [A-Za-z0-9_./=-]+)*|go\ test\ [A-Za-z0-9_./-]+|cargo\ test)$ ]] || return 1
+  [[ "$1" =~ ^(bats\ [A-Za-z0-9_./\ -]+|make\ [a-z][a-z-]*|npm\ (run\ )?test|pytest(\ [A-Za-z0-9_./=-]+)*|go\ test\ \./[A-Za-z0-9_/-]*|cargo\ test)$ ]] || return 1
   # Nothing that loads code from outside the clone: no option flags after the runner, no absolute path, no `..`.
   for arg in ${1#* }; do
     case "$arg" in -* | /* | *..*) return 1 ;; esac
@@ -43,7 +43,7 @@ function vg-gate() {
   [ -z "$job" ] || [[ "$job" =~ ^[0-9]+$ ]] || { vg-usage; return 64; }
   if [ "$kind" = other ]; then echo "skip: delivery is not code, release or UNKNOWN; verify-delivery.sh checks alone apply"; return 10; fi
   mode=$(bash "${VERIFIER_USAGE_MODE_CMD:-$_VG_DIR/usage-mode.sh}" --no-write 2>/dev/null | head -1) || mode=""
-  [ -n "$mode" ] || mode=GREEN
+  [ -n "$mode" ] || mode=unreadable   # fail closed: an unreadable mode never starts a (costly) verifier
   if [ "$mode" != GREEN ]; then echo "skip: usage mode $mode, the verifier runs only in GREEN; verify-delivery.sh checks alone apply"; return 10; fi
   dop=("${VERIFIER_DOP_GATE_CMD:-$_VG_DIR/dop-gate.sh}" check)
   [ -z "$job" ] || dop+=(--job "$job")
@@ -67,7 +67,7 @@ function vg-prompt() {
       *) vg-usage; return 64 ;;
     esac
   done
-  [[ "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] && [[ "$job" =~ ^[0-9]+$ ]] || { vg-usage; return 64; }
+  [[ "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] && [[ "$repo" != */. && "$repo" != *..* && "$repo" != ./* ]] && [[ "$job" =~ ^[0-9]+$ ]] || { vg-usage; return 64; }
   [ -z "$pr" ] || [[ "$pr" =~ ^[0-9]+$ ]] || { vg-usage; return 64; }
   vg-command-ok "$cmd" || { echo "verifier-gate: refused command (not a plain test runner invocation)" >&2; return 65; }
   cat <<PROMPT
