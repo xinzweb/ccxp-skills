@@ -1,11 +1,15 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: CI run 50458295505 (workflow tests), 2026-12-19; follows T20261218-206403
 type: bug
 tier: 1
 related: T20261218-206403
 description: tests workflow bats clone_lock.bats setup flake - spawn_sleeper subshell killed before exec runs bats EXIT trap
+claimed_by: cc1-9f320372:c92a68c0924b88de
+claimed_role: interactive
+claimed_session: 89c13ab7
+scheduled: 2026-12-14
 ---
 
 # T20261219-114269: tests workflow: clone_lock.bats setup spurious "not ok" (spawn_sleeper killed before exec)
