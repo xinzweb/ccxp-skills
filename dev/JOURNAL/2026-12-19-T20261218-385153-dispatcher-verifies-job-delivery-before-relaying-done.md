@@ -1,16 +1,15 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: owner conversation, 2026-12-18 (dispatcher should review the delivered work of its subagents)
 description: Design how the dispatcher verifies each background job's delivery (merged, closed, released, finished, cleaned up) before relaying done, instead of relaying the job's own report
 type: research
 related: dev/JOURNAL/2026-11-20-T20261120-105513-persona-idle-wake-readonly-checks.md, dev/JOURNAL/2026-11-24-T20261124-147908-retro-persona-review-step-and-script.md
-depends_on: [T20261218-257146, T20261218-660507, T20261218-225255]
-claimed_by: cc1-9f320372:55eabbd9840be3d8
-claimed_role: interactive
-claimed_session: 89c13ab7
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-14
-claimed_takeover_from: cc1-9f320372:0e6bbba08c1a7de6
+claimed_takeover_from:
 ---
 
 # T20261218-385153: Design: the dispatcher verifies each job's delivery before it relays "done"
@@ -153,17 +152,30 @@ claimed_takeover_from: cc1-9f320372:0e6bbba08c1a7de6
 ## Done criteria
 
 - [x] Owner picks an option (recorded under `## Decision`): B plus the C verifier, GREEN only.
-- [ ] Each check in (a) names the command it runs and the test that covers it (`tests/verify_delivery.bats`, new).
-- [ ] The DELIVERY block fields are listed in `agent-pairing/job-prompt.md` and parsed by the script (test: a report fixture with each field, one with UNKNOWN, one malformed).
-- [ ] Persona change is at most 3 lines at `agent-pairing/assets/ccxp-agent.md:200` (test: `tests/agent_pairing.bats` parity case).
-- [ ] A report containing instruction-like or credential-like text is never executed or echoed unmasked (test with a hostile fixture).
-- [ ] Sub-tasks S1-S6 filed with estimation 1-2 and BATS named (`dev/TODO/`, filed after the decision); no code, release, version bump or tag in this task (PR diff touches `dev/` only).
+- [x] Each check in (a) names the command it runs and the test that covers it (`tests/verify_delivery.bats`, new).
+- [x] The DELIVERY block fields are listed in `agent-pairing/job-prompt.md` and parsed by the script (test: a report fixture with each field, one with UNKNOWN, one malformed).
+- [x] Persona change is at most 3 lines at `agent-pairing/assets/ccxp-agent.md:200` (test: `tests/agent_pairing.bats` parity case).
+- [x] A report containing instruction-like or credential-like text is never executed or echoed unmasked (test with a hostile fixture).
+- [x] Sub-tasks S1-S6 filed with estimation 1-2 and BATS named (`dev/TODO/`, filed after the decision); no code, release, version bump or tag in this task (PR diff touches `dev/` only).
 
 ## Test plan
 
 - [x] Each cited `file:line` was read against `main` on 2026-12-18 (design review; no code in this task).
 - [x] `bash design-score/scripts/score.sh --kind docs` clears the threshold of 70 (Phase 2 gate).
-- [ ] Post-decision (sub-tasks S1-S6, not this task): `tests/verify_delivery.bats` covers every check in (a).
+- [x] Post-decision (sub-tasks S1-S6, not this task): `tests/verify_delivery.bats` covers every check in (a).
+
+## Closed (2026-12-19)
+
+- Closed by a forced claim takeover (owner: "n30 ok"): the holder `cc1-9f320372:0e6bbba08c1a7de6` was a deleted autopilot clone; claim PR #739. `task_claim.sh reclaimable` read it as live because it only reclaims In Progress/Review claims (`_session/task_claim.sh:308-310`); filed T20261219-379897 for that.
+- Shipped in S1 #694 (`verify-delivery.sh` core), S2 #699 (DELIVERY block and parser), S3 #703 (persona rule and `agent-pairing/delivery.md`), S4 #711 (autopilot verify-before-record), S5 #716 (GREEN-only verifier), S6 #719 (duplicate, queue and leftover checks; closed in #720).
+- Met, checked against main on 2026-12-19:
+  - check commands and tests: `agent-pairing/delivery.md` "What it checks" table names each command; `tests/verify_delivery.bats` has 46 tests, all pass.
+  - DELIVERY fields: `agent-pairing/job-prompt.md:26-44`; `tests/verify_delivery.bats:287-340` (all fields, UNKNOWN, malformed) and `:353` (prompts name every key).
+  - persona: one line at `agent-pairing/assets/ccxp-agent.md:198`, file is 220 lines (221 before; cap 3 more); `tests/agent_pairing.bats:1020` parity case passes.
+  - hostile report: `tests/verify_delivery.bats:172`, `:182`, `:339` (credential-like text FAIL and never echoed, instruction-like text ignored).
+  - sub-tasks S1-S6 filed at estimation 2 with BATS named, all in `dev/JOURNAL/`; this task's own PRs touched `dev/` only.
+- `depends_on` cleared: the three listed sub-tasks are done.
+- Follow-ups: T20261219-379897 (`reclaimable` and a gone clone).
 
 ## Skills invoked
 

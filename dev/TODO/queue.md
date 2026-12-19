@@ -9,7 +9,6 @@ reprioritize.
 - [T20261218-316573](T20261218-316573-tests-clone-lock-stale-race-instrument.md): tests workflow: clone_lock.bats stale-lock race failed once, cause unproven, add failure instrumentation
 - [T20261218-257146](T20261218-257146-autopilot-verify-before-record.md): Autopilot verifies each cycle before `record`
 - [T20261218-660507](T20261218-660507-delivery-verifier-subagent.md): Independent verifier subagent, GREEN usage mode only
-- [T20261218-385153](T20261218-385153-dispatcher-verifies-job-delivery-before-relaying-done.md): Design: the dispatcher verifies each job's delivery before it relays "done"
 - [T20261215-241086](T20261215-241086-verify-ask-rules-under-bypass-and-p-mode.md): Verify native ask rules under bypassPermissions and in an unattended -p run
 - [T20261215-624512](T20261215-624512-migrate-gh-git-wrapper-call-sites-to-bare-gh-git.md): Migrate gh.sh / git.sh call sites to bare `gh` / `git`, delete the forwarders and bash shims
 - [T20261022-287778](T20261022-287778-ccxp-hud-live-ui-smoke.md): ccxp-hud live-UI smoke test (manual)
@@ -45,3 +44,4 @@ reprioritize.
 - [T20261218-839823](T20261218-839823-ci-failure-job-post-merge-manual-run-confirms-green.md): CI-failure job: after the fix merges, dispatch the affected workflow manually and confirm green
 - [T20261218-383160](T20261218-383160-tests-spawn-sleeper-remaining-bg-sleep-sites.md): tests: move the remaining background sleep sites to spawn_sleeper
 - [T20261219-717122](T20261219-717122-hud-web-dashboard.md): HUD web dashboard: local read-only live page, started and stopped by /hud web
+- [T20261219-379897](T20261219-379897-reclaimable-treats-gone-clone-as-reclaimable-in-any-status.md): `task_claim.sh reclaimable` should treat a gone clone as reclaimable in any status
