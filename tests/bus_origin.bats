@@ -145,3 +145,64 @@ NOTE'; do
   jq -e '.hooks.UserPromptSubmit | map(.hooks[].command) | map(select(test("owner-send"))) | length == 1' "$REPO_ROOT/hooks/hooks.json"
   jq -e '.hooks.PreToolUse | map(select(.matcher == "Bash") | .hooks[].command) | flatten | map(select(test("bus-origin-guard"))) | length == 1' "$REPO_ROOT/hooks/hooks.json"
 }
+
+# --- file-edit tools (T20261219-208510) ---
+ftool() { jq -cn --arg t "$1" --arg p "$2" --arg c "${3:-$BATS_TEST_TMPDIR}" '{tool_name: $t, cwd: $c, tool_input: (if $t == "NotebookEdit" then {notebook_path: $p} else {file_path: $p} end)}' | bash "$GUARD"; }
+
+@test "guard denies Write, Edit, MultiEdit and NotebookEdit into the bus folder" {
+  mkdir -p "$CCXP_BUS_ROOT/inbox" "$CCXP_BUS_ROOT/archive"
+  for t in Write Edit MultiEdit NotebookEdit; do
+    for f in "$CCXP_BUS_ROOT/inbox/home.jsonl" "$CCXP_BUS_ROOT/archive/2026-12-19.jsonl" "$CCXP_BUS_ROOT/inbox/work.s1.jsonl" "$CCXP_BUS_ROOT/new.json"; do
+      run ftool "$t" "$f"
+      [ "$status" -eq 0 ]
+      [ "$(jq -r '.hookSpecificOutput.permissionDecision' <<<"$output")" = deny ] || { echo "not denied: $t $f"; return 1; }
+    done
+  done
+  [[ "$(jq -r '.hookSpecificOutput.permissionDecisionReason' <<<"$output")" == *"bus folder"* ]]
+}
+
+@test "guard resolves .., ~, relative paths and symlinks before deciding" {
+  mkdir -p "$CCXP_BUS_ROOT/inbox" "$BATS_TEST_TMPDIR/other"
+  ln -s "$CCXP_BUS_ROOT/inbox" "$BATS_TEST_TMPDIR/link"
+  ln -s "$CCXP_BUS_ROOT" "$BATS_TEST_TMPDIR/other/rootlink"
+  for f in "$BATS_TEST_TMPDIR/other/../bus/inbox/home.jsonl" "$BATS_TEST_TMPDIR/link/home.jsonl" "$BATS_TEST_TMPDIR/link/../archive/x.jsonl" \
+           "$BATS_TEST_TMPDIR/other/rootlink/inbox/new.jsonl" "bus/inbox/home.jsonl" "other/../link/new.jsonl"; do
+    run ftool Write "$f"
+    [ "$(jq -r '.hookSpecificOutput.permissionDecision' <<<"$output")" = deny ] || { echo "not denied: $f"; return 1; }
+  done
+  CCXP_BUS_ROOT="$HOME/.ccxp/bus" run ftool Write "~/.ccxp/bus/inbox/home.jsonl"
+  [ "$(jq -r '.hookSpecificOutput.permissionDecision' <<<"$output")" = deny ]
+}
+
+@test "guard allows file-edit tools outside the bus folder" {
+  mkdir -p "$CCXP_BUS_ROOT/inbox" "$BATS_TEST_TMPDIR/other"
+  ln -s "$BATS_TEST_TMPDIR/other" "$BATS_TEST_TMPDIR/okl"
+  for f in "$BATS_TEST_TMPDIR/other/a.txt" "$BATS_TEST_TMPDIR/bus-notes.md" "$BATS_TEST_TMPDIR/busx/inbox/a" "$BATS_TEST_TMPDIR/okl/a.txt" "notes.md" "$HOME/.ccxp/other/a" "$BATS_TEST_TMPDIR/other/../x.txt"; do
+    run ftool Write "$f"
+    [ "$status" -eq 0 ]
+    [ -z "$output" ] || { echo "denied: $f"; return 1; }
+  done
+  run ftool Edit ""; [ -z "$output" ]
+  run ftool Read "$CCXP_BUS_ROOT/inbox/home.jsonl"; [ -z "$output" ]
+}
+
+@test "hooks.json wires the guard on the file-edit tools once, beside Bash" {
+  jq -e '.hooks.PreToolUse | map(select(.matcher == "Write|Edit|MultiEdit|NotebookEdit") | .hooks[].command) | flatten | map(select(test("bus-origin-guard"))) | length == 1' "$REPO_ROOT/hooks/hooks.json"
+  jq -e '[.hooks.PreToolUse[] | .hooks[].command | select(test("bus-origin-guard"))] | length == 2' "$REPO_ROOT/hooks/hooks.json"
+}
+
+@test "owner /bus reply refuses an id not addressed to this profile" {
+  register_work
+  register_home
+  as home send --to work "for work only" >/dev/null
+  id="$(jq -r '.id' "$CCXP_BUS_ROOT"/inbox/work.*jsonl "$CCXP_BUS_ROOT"/inbox/work.jsonl 2>/dev/null | tail -n 1)"
+  [ -n "$id" ]
+  # home typed /bus reply to a note that was sent by home (addressed to work): refused
+  run typed home "/bus reply $id sneaky"
+  [ "$status" -eq 0 ]
+  [[ "$(jq -r '.hookSpecificOutput.additionalContext' <<<"$output")" == *"addressed to this profile or session; nothing was sent"* ]] || { echo "$output"; return 1; }
+  [ "$(cat "$CCXP_BUS_ROOT"/inbox/*.jsonl | grep -c sneaky || true)" -eq 0 ]
+  # work typed it: accepted, goes back to home as owner
+  run typed work "/bus reply $id thanks"
+  [[ "$(jq -r '.hookSpecificOutput.additionalContext' <<<"$output")" == *"already sent it as an owner note"* ]] || [[ "$output" == *"owner note"* ]]
+}

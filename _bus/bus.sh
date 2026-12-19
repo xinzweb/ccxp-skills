@@ -1470,7 +1470,7 @@ function bus_cmd_prune() {
 # "/bus reply <note-id> <text>", write that note with origin "owner" and tell the model it is already sent. Silent for every other
 # prompt, always exit 0. The model never reaches this path: hooks/bus-origin-guard.sh refuses tool calls that name it (T20261219-132548).
 function bus_cmd_owner_send() {
-  local json="" prompt rest verb arg text out rc root orig to ctx
+  local json="" prompt rest verb arg text out rc root orig to ctx me slug
   [[ ! -t 0 ]] || return 0
   IFS= read -r -d '' -t 2 json || true
   command -v jq >/dev/null 2>&1 || return 0
@@ -1492,10 +1492,17 @@ function bus_cmd_owner_send() {
   if [[ "$verb" == reply ]]; then
     [[ "$arg" =~ ^[A-Za-z0-9_-]{1,64}$ ]] || return 0
     root="$(bus_root)"
-    orig="$({ cat "$root"/inbox/*.jsonl "$root"/archive/*.jsonl 2>/dev/null; true; } | jq -R -c --arg id "$arg" 'try fromjson catch empty | select(type == "object" and .id == $id)' 2>/dev/null | head -n 1)"
+    # only a note addressed to this profile (or this session's own address) can be replied to: same test as `read`'s mine
+    me="$(bus_name 2>/dev/null)" || me=""; slug=""
+    if [[ -n "$me" ]]; then bus_resolve_session "" 2>/dev/null; slug="${BUS_SLUG:-}"; fi
+    orig=""
+    if [[ -n "$me" ]]; then
+      orig="$({ cat "$root"/inbox/*.jsonl "$root"/archive/*.jsonl 2>/dev/null; true; } | jq -R -c --arg id "$arg" --arg me "$me" --arg slug "$slug" 'try fromjson catch empty | select(type == "object" and .id == $id)
+        | select((.to // "" | tostring) as $t | $t == $me or ($slug != "" and $t == ($me + "/" + $slug)) or ($slug == "" and ($t | startswith($me + "/"))))' 2>/dev/null | head -n 1)"
+    fi
     to="$(jq -r 'if (.from // "") != "" then .from + (if (.from_session // "") != "" then "/" + .from_session else "" end) else empty end' <<<"$orig" 2>/dev/null)"
     if [[ -z "$to" ]]; then
-      ctx="ccxp bus: the owner typed /bus reply $arg but no note with that id is in this bus; nothing was sent. Tell the owner."
+      ctx="ccxp bus: the owner typed /bus reply $arg but no note with that id is addressed to this profile or session; nothing was sent. Tell the owner."
       jq -cn --arg c "$ctx" '{hookSpecificOutput: {hookEventName: "UserPromptSubmit", additionalContext: $c}}'
       return 0
     fi
