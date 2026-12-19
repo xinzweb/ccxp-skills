@@ -55,7 +55,7 @@ setup() {
 @test "the real usage-mode and dop-gate fail open to run when no data exists" {
   unset VERIFIER_USAGE_MODE_CMD VERIFIER_DOP_GATE_CMD
   CLAUDE_CONFIG_DIR="$W/none" run bash "$GATE" gate --kind code
-  [ "$status" -eq 0 ] || [ "$status" -eq 10 ]
+  [ "$status" -eq 0 ]
 }
 
 @test "the model is the cheap pick (status-probe: haiku) and not opus" {
@@ -83,6 +83,21 @@ setup() {
   run bash "$GATE" prompt --repo owner/repo --job 7 --command 'rm -rf /'
   [ "$status" -eq 65 ]
   run bash "$GATE" prompt --repo 'o/r;x' --job 7 --command "make test"
+  [ "$status" -eq 64 ]
+}
+
+@test "the prompt refuses flags and paths that load code from outside the clone" {
+  local c
+  for c in "bats --formatter /tmp/x" "bats /etc/x" "bats ../../x" "pytest -p evil" "pytest --rootdir=/" "go test ../x" "bats tests/a.bats /abs"; do
+    run bash "$GATE" prompt --repo owner/repo --job 7 --command "$c"
+    [ "$status" -eq 65 ]
+  done
+  run bash "$GATE" prompt --repo owner/repo --job 7 --command "pytest tests/test_a.py"
+  [ "$status" -eq 0 ]
+}
+
+@test "a non-numeric --job is refused by the gate" {
+  run bash "$GATE" gate --kind code --job 'x;y'
   [ "$status" -eq 64 ]
 }
 
