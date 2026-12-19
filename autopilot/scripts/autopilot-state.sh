@@ -1305,6 +1305,68 @@ EOF_LINES
   fi
 }
 
+# verify <report-file|-> [--clone <dir>]: the report with every unverified delivery taken out of the
+# counted lines (T20261218-257146, design T20261218-385153 option B, Q4). Run it before `classify`
+# and `record`; stdout is the report to classify, stderr stays quiet.
+#   MERGED:   counts only when agent-pairing/scripts/verify-delivery.sh --expect-merged finds no FAIL and
+#             at least one `verified: PR #<n> merged` (the PR is merged and its commit is on origin/main),
+#             and no claim PR of the task is left open. A FAIL becomes `NEEDS-ATTENTION: <id> — delivery
+#             check failed: <why>`; anything unverifiable (no PR named, gh or origin unreadable) becomes
+#             `NEEDS-ATTENTION: <id> — delivery not verified: <why>`. Never upgraded: the stalled visit and
+#             the merged count follow from the classify and plan of that line.
+#   ADVANCED: kept unless a claim PR of the task is still open (then the same check-failed line).
+#   other lines pass through unchanged. Report text is never executed or echoed in a reason.
+_ap_claim_pr_open() { # <clone> <task-id> -> 0 when an open PR comes from the task's claim branch
+  local b n; b="$(printf '%s' "$2" | tr '[:upper:]' '[:lower:]')-claim"
+  n=$(cd "$1" && gh pr list --head "$b" --state open --json number 2>/dev/null | jq 'length' 2>/dev/null) || return 1
+  [[ "$n" =~ ^[0-9]+$ ]] && [ "$n" -gt 0 ]
+}
+
+ap-verify() {
+  local src="" clone="" line rest id vd tmp out rc why lines
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --clone) [ $# -ge 2 ] || { echo "verify: --clone <dir>" >&2; return 2; }; clone="$2"; shift 2 ;;
+      -*) echo "verify: unknown option $1" >&2; return 2 ;;
+      *) [ -z "$src" ] || { echo "verify: one report only" >&2; return 2; }; src="$1"; shift ;;
+    esac
+  done
+  [ -n "$src" ] || { echo "verify <file|-> [--clone <dir>]" >&2; return 2; }
+  lines=$(_ap_report_lines "$src") || { echo "verify: no such file: $src" >&2; return 2; }
+  [ -n "$clone" ] || clone=$(ap-work-root)
+  vd="$(_ap_dir)/../../agent-pairing/scripts/verify-delivery.sh"
+  git -C "$clone" fetch -q origin 2>/dev/null || true
+  tmp=$(mktemp)
+  while IFS= read -r line; do
+    case "$line" in
+      MERGED:*|ADVANCED:*)
+        rest=$(printf '%s' "${line#*:}" | sed -E 's/^[[:space:]]+//')
+        case "$rest" in ''|'<'*|'T<'*) printf '%s\n' "$line"; continue ;; esac
+        id=""; [[ "$rest" =~ ^(T[0-9]{8}-[0-9]{6}) ]] && id="${BASH_REMATCH[1]}"
+        if [ -n "$id" ] && _ap_claim_pr_open "$clone" "$id"; then
+          printf 'NEEDS-ATTENTION: %s — delivery check failed: a claim PR of the task is still open\n' "$id"; continue
+        fi
+        case "$line" in ADVANCED:*) printf '%s\n' "$line"; continue ;; esac
+        if [ -z "$id" ]; then printf 'NEEDS-ATTENTION: delivery not verified: the MERGED line names no task id\n'; continue; fi
+        printf '%s\n' "$line" > "$tmp"
+        rc=0; out=$(bash "$vd" --clone "$clone" --expect-merged "$tmp" 2>/dev/null) || rc=$?
+        if [ "$rc" -eq 1 ]; then
+          why=$(printf '%s\n' "$out" | sed -n 's/^FAIL: //p' | head -1 | cut -c1-200)
+          printf 'NEEDS-ATTENTION: %s — delivery check failed: %s\n' "$id" "${why:-verify-delivery failed}"
+        elif [ "$rc" -eq 0 ] && printf '%s\n' "$out" | grep -Eq '^verified: PR #[0-9]+ merged'; then
+          printf '%s\n' "$line"
+        else
+          why=$(printf '%s\n' "$out" | sed -n 's/^unverified: //p' | head -1 | cut -c1-200)
+          printf 'NEEDS-ATTENTION: %s — delivery not verified: %s\n' "$id" "${why:-no merged PR confirmed}"
+        fi ;;
+      *) printf '%s\n' "$line" ;;
+    esac
+  done <<EOF_LINES
+$lines
+EOF_LINES
+  rm -f "$tmp"
+}
+
 ap-attention() {
   local src="${1:-}" line rest ir reason
   [ -n "$src" ] || { echo "attention <file|->" >&2; return 2; }
@@ -1599,7 +1661,7 @@ autopilot-state() {
     slots) ap-slots "$@" ;; routine-free) ap-routine-free ;; guard) ap-guard ;; hold) ap-hold "$@" ;; wake) ap-wake "$@" ;; set-clone) ap-set-clone "$@" ;;
     top) ap-top "$@" ;; next-visit) ap-next-visit "$@" ;; probe-decision) ap-probe-decision "$@" ;; visit) ap-visit "$@" ;; lap-end) ap-lap-end "$@" ;; plan) ap-plan "$@" ;;
     notify) ap-notify "$@" ;;
-    classify) ap-classify "$@" ;; attention) ap-attention "$@" ;; clone-path) ap-clone-path "$@" ;; dispatch-prompt) ap-dispatch-prompt "$@" ;;
+    classify) ap-classify "$@" ;; verify) ap-verify "$@" ;; attention) ap-attention "$@" ;; clone-path) ap-clone-path "$@" ;; dispatch-prompt) ap-dispatch-prompt "$@" ;;
     config-show) ap-config-show "$@" ;; config-set) ap-config-set "$@" ;; config-reset) ap-config-reset "$@" ;;
     done) ap-done ;; final-report) ap-final-report "$@" ;;
     *) sed -n '2,/^$/p' "${BASH_SOURCE[0]}" >&2; return 2 ;;
