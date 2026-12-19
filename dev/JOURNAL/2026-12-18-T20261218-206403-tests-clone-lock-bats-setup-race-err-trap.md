@@ -21,13 +21,13 @@ scheduled: 2026-12-14
   - The commit only touched `agent-pairing/scripts/verify-delivery.sh`, which this test never loads.
 - **Root cause (reproduced)**: bats runs tests under `set -eET`, so the ERR trap is inherited by the subshell forked for `sleep ... &`. That subshell stays resident; when teardown kills the sleep (rc 143) the child's ERR trap fires and writes a second, failing TAP result for the already-finished test. Reproduced 1 in 60 runs of `bats --jobs 4 tests/clone_lock.bats` with 6 busy loops on the host; 0 in 40 idle runs.
 - **Fix**: spawn holders as `( exec sleep N ... ) &` via a shared `tests/test_helper.bash` helper, so no shell (and no trap) remains. The fix lands in a separate PR for `tests/clone_lock.bats`.
-- **Follow-up**: about 50 more `sleep N ... &` sites in 26 other `tests/*.bats` files share the pattern (filed separately).
+- **Follow-up**: about 50 more `sleep N ... &` sites in 26 other `tests/*.bats` files share the pattern (T20261218-383160).
 
 ## Closed (2026-12-18)
 
 - Fixed in PR 706: `spawn_sleeper` helper (`( exec sleep )`) in `tests/test_helper.bash`, used by `tests/clone_lock.bats`.
 - Verification: 1 in 60 reproduced under CPU load before; 0 in 40 after; all 4 bats shards green on the PR.
-- Follow-up: the same `sleep N ... &` pattern in other test files (separate task).
+- Follow-up: T20261218-383160 (the same `sleep N ... &` pattern in other test files).
 
 ## Skills invoked
 
