@@ -3,13 +3,16 @@
 # the delivery verifier (T20261218-660507; the design left the cost UNKNOWN). Read-only; prints numbers only, no transcript text.
 #
 #   token-sample.sh [--dir <projects-dir>] [--limit N]
-# Default dir: ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects. One line per transcript, newest first:
+# Default dir: <profile dir>/projects (_session/profile-dir.sh). One line per transcript, newest first:
 #   <msgs> msgs  in <input>  out <output>  cache-read <n>  cache-create <n>  <file basename>
 # Messages are counted once per message id. Needs jq.
 set -euo pipefail
 
+# shellcheck source=/dev/null
+[ -r "$(dirname "${BASH_SOURCE[0]}")/../../_session/profile-dir.sh" ] && . "$(dirname "${BASH_SOURCE[0]}")/../../_session/profile-dir.sh"
+
 function token-sample() {
-  local dir="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects" limit=10 f
+  local dir="${CCXP_PROFILE_DIR:-}/projects" limit=10 f
   while [ $# -gt 0 ]; do
     case "$1" in
       --dir) [ $# -ge 2 ] || { echo "usage: token-sample.sh [--dir D] [--limit N]" >&2; return 64; }; dir="$2"; shift 2 ;;
@@ -18,6 +21,7 @@ function token-sample() {
     esac
   done
   command -v jq >/dev/null 2>&1 || { echo "token-sample: needs jq" >&2; return 1; }
+  [ -n "${CCXP_PROFILE_DIR:-}" ] || [ "$dir" != "/projects" ] || { echo "token-sample: no profile dir, pass --dir" >&2; return 1; }
   [ -d "$dir" ] || { echo "token-sample: no such dir" >&2; return 1; }
   while IFS= read -r f; do
     jq -rs --arg n "$(basename "$f")" '
