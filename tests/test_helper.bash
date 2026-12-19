@@ -330,7 +330,20 @@ export CCXP_ACTIVE_SESSION_OFF=1
 # ERR trap and stays resident; when the test's teardown kills the sleep (rc 143) that trap fires
 # and prints a spurious `not ok` for an already-finished test (CI run 50445740863). `exec` replaces
 # the subshell with sleep itself, so no shell and no trap remains. fd 3 (TAP) is closed for it.
+# That is not enough on its own (T20261219-114269, CI run 50458295505): until the child has run `exec` it is
+# still a bash with bats' EXIT trap, and a SIGTERM from a fast test's teardown in that window runs the trap
+# (`bats_teardown_trap as-exit-trap`) inside the child, which prints a second `not ok` for the finished
+# test. So spawn_sleeper returns only once the child IS `sleep` (poll `ps`, bounded), never before.
 spawn_sleeper() {
   ( exec sleep "${1:-300}" 3>&- >/dev/null 2>&1 ) &
   SPAWNED_PID=$!
+  local tries=0 comm
+  while (( tries < 1000 )); do
+    comm="$(ps -o comm= -p "$SPAWNED_PID" 2>/dev/null || true)"
+    [[ "${comm##*/}" == sleep ]] && return 0
+    sleep 0.01
+    tries=$((tries + 1))
+  done
+  echo "spawn_sleeper: pid $SPAWNED_PID never became sleep" >&2
+  return 1
 }

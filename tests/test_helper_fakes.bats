@@ -131,3 +131,13 @@ _render_shims() { bash "$REPO_ROOT/_gh/shims/install.sh" "$1"; }
   [ "$status" -eq 0 ]
   [ "$output" != "$BATS_TEST_TMPDIR/shims/git" ]
 }
+
+@test "spawn_sleeper returns only after the child has exec'd into sleep (T20261219-114269)" {
+  local i comm
+  for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+    spawn_sleeper
+    comm="$(ps -o comm= -p "$SPAWNED_PID")"
+    kill "$SPAWNED_PID" 2>/dev/null || true
+    [ "${comm##*/}" = sleep ]
+  done
+}
