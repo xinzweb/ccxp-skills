@@ -2,7 +2,7 @@
 status: Open
 estimation: 2
 source: design T20261218-385153 (owner decision 2026-12-18, option B plus GREEN-only verifier)
-description: verify-delivery.sh core: ledger row, clones, PR merged, branch, claim
+description: verify-delivery.sh core (ledger row, clones, PR merged, branch, claim)
 ---
 
 # T20261218-276338: `verify-delivery.sh` core: ledger row, clones, PR merged, branch, claim
