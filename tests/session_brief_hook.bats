@@ -84,8 +84,9 @@ setup() {
   [ "$output" = "alerts 5,freshness 20" ]
 }
 
-@test "persona shrank: ccxp-agent.md is at most 38422 bytes and keeps the consent anchors" {
-  [ "$(wc -c < "$REPO_ROOT/agent-pairing/assets/ccxp-agent.md")" -le 38422 ]
+# The cap grew from 38422 for the delivery rule (T20261218-385153, owner Q5: at most 3 lines).
+@test "persona shrank: ccxp-agent.md is at most 38568 bytes and keeps the consent anchors" {
+  [ "$(wc -c < "$REPO_ROOT/agent-pairing/assets/ccxp-agent.md")" -le 38568 ]
   grep -q 'Owner decision d115' "$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
   grep -q '\*\*Never\*\* pull, check out' "$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
 }
