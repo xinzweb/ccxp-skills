@@ -10,7 +10,7 @@ Same-machine mailbox so Claude Code sessions on different profiles (`CLAUDE_CONF
 | `whoami [--json]` | Claude or the owner | this session's address `<profile>/<session>` and its ledger slot; session = anchor = slot folder = address slug |
 | `send --to A [--reply-to ID] TEXT` | Claude (the `bus` skill) | appends one note to A's inbox (`A` is a profile name, or `profile/session` for one session of a multi-session profile); prints `queued <id>; A last seen ...` |
 | `deliver [--register]` | `SessionStart`, `UserPromptSubmit` hooks | prints unread notes as hook JSON (`systemMessage` + wrapped `additionalContext`) |
-| `owner-send` | `UserPromptSubmit` hook (before `deliver`) | when the owner's raw prompt starts with `/bus send <agent> <text>` or `/bus reply <id> <text>`, writes that note with `origin: "owner"` and tells the model it is already sent; silent for any other prompt, always exit 0 |
+| `owner-send` | `UserPromptSubmit` hook (beside `deliver`, no ordering) | when the owner's raw prompt starts with `/bus send <agent> <text>` or `/bus reply <id> <text>`, writes that note with `origin: "owner"` and tells the model it is already sent; silent for any other prompt, always exit 0 |
 | `leave` | `SessionEnd` hook | drops this session's registration on a clean exit (see Leaving); silent, always exit 0, a no-op without a bus config |
 | `watch` | async hook | waits for a note, prints it on stderr, exits 2 (wakes the idle session) |
 | `status` | HUD | `bus 2 · home` when notes are unread, else nothing; read-only, no lock |

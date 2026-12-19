@@ -2,7 +2,7 @@
 # PreToolUse hook (matcher: Bash). Refuses a tool call that tries to make a bus note look owner-typed
 # (T20261219-132548): the owner-send subcommand, an origin flag or env var, or a direct write into the bus folder.
 # Only the UserPromptSubmit hook (`bus.sh owner-send`) may write origin "owner"; the model's own `bus.sh send` is always "agent".
-# Limit: a text match on the command line stops accidents and injected instructions inside one OS user, not a determined
+# Covers Bash tool calls that name the bus (the Write and Edit tools are not covered). Limit: a text match on the command line stops accidents and injected instructions inside one OS user, not a determined
 # local attacker (no signing key; spec: dev/docs/cross-account-bus-spec.md).
 # - Deny is a JSON permissionDecision "deny" on stdout (exit 0), like rm-guard.sh. Fails OPEN without jq.
 set -uo pipefail
@@ -13,7 +13,9 @@ function bus-origin-guard() {
   command -v jq >/dev/null 2>&1 || return 0
   cmd="$(jq -r '.tool_input.command // empty' <<<"$json" 2>/dev/null)" || return 0
   [[ -n "$cmd" ]] || return 0
-  lc="$(printf '%s' "$cmd" | tr '[:upper:]' '[:lower:]')"
+  lc="$(printf '%s' "${cmd%%<<*}" | tr '[:upper:]' '[:lower:]')" # heredoc bodies are data (note text), not commands
+  # only a command that touches the bus at all is examined: a commit message or branch name that says "owner-send" is not an attempt
+  [[ "$lc" =~ (bus\.sh|bus_cmd|bus_main|bus_origin|\.ccxp/bus|ccxp_bus_root) ]] || return 0
   if [[ "$lc" =~ owner[-_]send ]]; then why="the owner-send path"
   elif [[ "$lc" =~ bus_origin ]]; then why="BUS_ORIGIN"
   elif [[ "$lc" =~ --origin ]]; then why="an --origin flag"
