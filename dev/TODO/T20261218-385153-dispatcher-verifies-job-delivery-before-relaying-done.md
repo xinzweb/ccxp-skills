@@ -128,7 +128,17 @@ scheduled: 2026-12-14
 | 4 | Should autopilot cycles be verified before `record` (e) from the first stage? | yes |
 | 5 | Persona line cap to respect (UNKNOWN today) | add at most 3 lines |
 
-## Proposed implementation sub-tasks (listed, not filed: the option is not chosen yet)
+## Decision (owner, 2026-12-18)
+
+- Owner reply: "470, i like your suggestions" (line 470 of the dispatcher's reply gave the defaults for Q2-Q5; its recommendation for Q1 was option B).
+- Q1: option B: a required DELIVERY block in every job report plus a read-only `agent-pairing/scripts/verify-delivery.sh` the dispatcher runs before relaying. Option C (verifier subagent) is not built now; it may follow after a token sample.
+- Q2: a failed verification is always sent back to the job (`SendMessage`), in every case.
+- Q3: a verifier subagent, if ever added, runs only in GREEN usage mode.
+- Q4: autopilot cycles are verified before `record` from the first stage.
+- Q5: the persona (`agent-pairing/assets/ccxp-agent.md`) grows by at most 3 lines.
+- Filed: S1, S2, S3, S4, S6 (below); S5 is not filed (option C not built now).
+
+## Proposed implementation sub-tasks (S1-S4 and S6 filed after the decision; S5 not filed)
 
 - S1: `agent-pairing/scripts/verify-delivery.sh` core (ledger row, clones, PR merged, branch, claim) plus BATS.
 - S2: DELIVERY block in the job prompt and `ap-classify`-style parser; `job-prompt.md`, `dispatch-prompt.md`; BATS for the parser.
@@ -139,7 +149,7 @@ scheduled: 2026-12-14
 
 ## Done criteria
 
-- [ ] Owner picks an option (recorded under a Decision heading); external, waits for the owner's reply on the design PR (`## Open questions for the owner`).
+- [x] Owner picks an option (recorded under `## Decision`): B.
 - [ ] Each check in (a) names the command it runs and the test that covers it (`tests/verify_delivery.bats`, new).
 - [ ] The DELIVERY block fields are listed in `agent-pairing/job-prompt.md` and parsed by the script (test: a report fixture with each field, one with UNKNOWN, one malformed).
 - [ ] Persona change is at most 3 lines at `agent-pairing/assets/ccxp-agent.md:200` (test: `tests/agent_pairing.bats` parity case).
