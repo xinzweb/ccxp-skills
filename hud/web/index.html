@@ -9,6 +9,9 @@
   h1 { font-size: 15px; margin: 0 0 12px; color: #6fdc6f; }
   h2 { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; margin: 0 0 6px; color: #e0b050; }
   section { border: 1px solid #1f3a1f; padding: 8px 12px; margin: 0 0 10px; max-width: 900px; }
+  .cols { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+  .col { flex: 1 1 420px; min-width: 360px; max-width: 900px; }
+  h3 { font-size: 14px; margin: 0 0 8px; color: #6fdc6f; border-bottom: 1px solid #1f3a1f; padding-bottom: 4px; }
   ul { margin: 0; padding-left: 18px; }
   .warn { color: #e0b050; font-weight: bold; }
   .dim { color: #4f8a4f; }
@@ -18,7 +21,7 @@
 </style>
 </head>
 <body>
-<h1>ccxp-hud (local, read-only)</h1>
+<h1>ccxp-hud (local, read-only, this profile)</h1>
 <main id="hud"></main>
 <div id="status" class="dim"></div>
 <script src="/page.js"></script>
