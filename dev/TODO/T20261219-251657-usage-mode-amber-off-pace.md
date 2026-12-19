@@ -4,6 +4,10 @@ estimation: 1
 source: owner decision d100000190, this conversation, 2026-12-19
 type: feature
 description: usage mode AMBER whenever the HUD pace marker is not at the end of the bar; early-window guard; traffic-light dots
+claimed_by: cc1-9f320372:4449731357c17a3b
+claimed_role: interactive
+claimed_session: 89c13ab7
+scheduled: 2026-12-14
 ---
 
 # T20261219-251657: Usage mode: AMBER whenever the pace marker is off the end
