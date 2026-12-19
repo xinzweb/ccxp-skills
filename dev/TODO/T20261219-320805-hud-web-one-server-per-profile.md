@@ -1,10 +1,14 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: this conversation, 2026-12-19 (owner request, job 170)
 related: T20261219-717122
 type: feature
 description: One HUD web server per profile showing all live sessions of that profile, not one server per session
+claimed_by: cc1-50ac6891:ae7d9d5d15a989fa
+claimed_role: interactive
+claimed_session: 2bcc17df
+scheduled: 2026-12-14
 ---
 
 # T20261219-320805: HUD web: one server per profile, a tab per live session
