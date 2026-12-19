@@ -1,11 +1,9 @@
 ---
-status: Done
+status: In Progress
 estimation: 1
 source: owner decision d100000190, this conversation, 2026-12-19
 type: feature
 description: usage mode AMBER whenever the HUD pace marker is not at the end of the bar; early-window guard; traffic-light dots
-claimed_by:
-claimed_role:
 ---
 
 # T20261219-251657: Usage mode: AMBER whenever the pace marker is off the end
@@ -40,17 +38,3 @@ claimed_role:
 - [x] Early-window guard and hold-back: `tests/usage_mode.bats` "early-window guard", "hysteresis on the way back".
 - [x] Docs and persona updated: `agent-pairing/model-picking.md`, `hud/HELP.md`, `agent-pairing/assets/ccxp-agent.md`.
 - [x] HUD dot with width counted as 2: `hud/pure.test.ts` "traffic-light dot".
-
-## Closed (2026-12-19)
-
-- Shipped in the PR that carries this file; tests in `tests/usage_mode.bats` (all green locally).
-- `hud/pure.test.ts` dot-width test could not run locally (needs the `claude-code/testing` harness); CI decides.
-- Marker "at the end" is the drawn cell 10 (`p >= 9.5`).
-- No follow-up tasks filed.
-
-## Skills invoked
-
-- TDD (`ccxp-skills:tdd`): no, tests rewritten with the change
-- Verification (`ccxp-skills:verification-before-completion`): yes, bats run before push
-- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no
-- Receiving code review: pending
