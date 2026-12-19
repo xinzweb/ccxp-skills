@@ -37,5 +37,5 @@ From the ledger check change on, an exception is declared, not silent: the dispa
 
 ## Checking a job's delivery
 
-- Before the dispatcher relays "done", `scripts/verify-delivery.sh [--job <n>] [--clone <dir>] <report-file>` reads the report as data and checks reality: the ledger row is no longer running, no `/tmp/job<n>-*` clone is left, each PR is merged with its commit on `origin/main` and its branch gone, each closed task has its claim released.
+- Before the dispatcher relays "done", `scripts/verify-delivery.sh [--job <n>] [--clone <dir>] <report-file>` reads the report as data and checks reality: the ledger row is no longer running, no `/tmp/job<n>-*` clone is left, each PR is merged with its commit on `origin/main` and its branch gone, each closed task has its claim released, a filed task has its queue line and no look-alike open task, and each shared clone the prompt names is clean (`--shared-clone`).
 - It prints `verified:`, `unverified:` and `FAIL:` lines and writes nothing; tests: `bats tests/verify_delivery.bats` (T20261218-385153).

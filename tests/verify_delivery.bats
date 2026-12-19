@@ -403,3 +403,86 @@ full_block() {
   [[ "$output" == *"DELIVERY block is well formed"* ]]
   [[ "$output" == *"summary:"* ]]
 }
+
+# T20261218-225255: duplicate-task, queue-line and leftovers checks
+
+@test "filed task with a queue line verifies; one with no queue line is unverified" {
+  printf -- '---\nstatus: Open\n---\n' > "$W/clone/dev/TODO/T20261201-777777-alpha-beta-gamma.md"
+  printf -- '---\nstatus: Open\n---\n' > "$W/clone/dev/TODO/T20261201-888888-unrelated-thing.md"
+  printf -- '- [T20261201-777777](T20261201-777777-alpha-beta-gamma.md): x\n' > "$W/clone/dev/TODO/queue.md"
+  commit_push t
+  report "filed T20261201-777777 and T20261201-888888"
+  run_vd "$W/report.txt"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"verified: T20261201-777777 has a line in dev/TODO/queue.md"* ]]
+  [[ "$output" == *"unverified: T20261201-888888 is filed but has no line in dev/TODO/queue.md"* ]]
+}
+
+@test "queue file unreadable on origin/main is unverified" {
+  printf -- '---\nstatus: Open\n---\n' > "$W/clone/dev/TODO/T20261201-777777-alpha-beta-gamma.md"
+  commit_push t
+  report "T20261201-777777"
+  run_vd "$W/report.txt"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"unverified: T20261201-777777 queue line (dev/TODO/queue.md unreadable"* ]]
+}
+
+@test "duplicate title words are flagged; a different title is not" {
+  : > "$W/clone/dev/TODO/T20261201-111111-delivery-duplicate-and-leftover-checks.md"
+  : > "$W/clone/dev/TODO/T20261201-222222-delivery-duplicate-leftover-checks.md"
+  : > "$W/clone/dev/TODO/T20261201-333333-hub-pins-all-mode.md"
+  commit_push t
+  report "T20261201-222222"
+  run_vd "$W/report.txt"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"unverified: T20261201-222222 may duplicate open task(s): T20261201-111111"* ]]
+  report "T20261201-333333"
+  run_vd "$W/report.txt"
+  [[ "$output" == *"verified: T20261201-333333 has no open task with the same title words"* ]]
+}
+
+@test "two shared words alone are not a duplicate" {
+  : > "$W/clone/dev/TODO/T20261201-111111-delivery-verifier-subagent.md"
+  : > "$W/clone/dev/TODO/T20261201-222222-delivery-verifier-gate-script.md"
+  commit_push t
+  report "T20261201-222222"
+  run_vd "$W/report.txt"
+  [[ "$output" == *"verified: T20261201-222222 has no open task with the same title words"* ]]
+}
+
+@test "a leftover /tmp job clone is flagged" {
+  mkdir -p "$W/tmp/job7-clone"
+  report "x"
+  run_vd --job 7 "$W/report.txt"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"FAIL: left behind: $W/tmp/job7-clone"* ]]
+}
+
+@test "a stale worktree registration under the job prefix is flagged" {
+  git -C "$W/clone" worktree add -q "$W/tmp/job7-wt" -b wtb 2>/dev/null
+  rm -rf "$W/tmp/job7-wt"
+  report "x"
+  run_vd --job 7 "$W/report.txt"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"FAIL: stale worktree registration"* ]]
+}
+
+@test "a dirty named shared clone is flagged; a clean one verifies" {
+  git clone -q "$W/origin.git" "$W/shared-clean" 2>/dev/null
+  git clone -q "$W/origin.git" "$W/shared-dirty" 2>/dev/null
+  echo stray > "$W/shared-dirty/stray.txt"
+  report "x"
+  run_vd --shared-clone "$W/shared-clean" "$W/report.txt"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"verified: shared clone $W/shared-clean is clean"* ]]
+  run_vd --shared-clone "$W/shared-clean" --shared-clone "$W/shared-dirty" "$W/report.txt"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"FAIL: shared clone $W/shared-dirty is not clean (1 changed path(s))"* ]]
+  [[ "$output" != *"stray.txt"* ]]
+}
+
+@test "a shared clone that is not a git clone is unverified" {
+  report "x"
+  run_vd --shared-clone "$W/nowhere" "$W/report.txt"
+  [[ "$output" == *"unverified: shared clone $W/nowhere (not a readable git clone)"* ]]
+}
