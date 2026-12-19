@@ -21,7 +21,7 @@
 #
 # Env: CCXP_BUS_ROOT (default ~/.ccxp/bus), CCXP_BUS_NAME (overrides the profile's name), CCXP_VIA_CCX=1 (set by the ccx launcher: the
 #      SessionStart hook then creates the profile's config itself and registers the session), CCXP_BUS_AUTO=0 (opt out of that), CCXP_BUS_SESSION,
-#      CCXP_BUS_SESSION_PID, NOW=<YYYY-MM-DDTHH:MM:SSZ> (pins the clock), BUS_WATCH_SECS, BUS_WATCH_POLL,
+#      CCXP_BUS_TITLE=0 (opt out of the SessionStart hook setting the session title to the bus address), CCXP_BUS_SESSION_PID, NOW=<YYYY-MM-DDTHH:MM:SSZ> (pins the clock), BUS_WATCH_SECS, BUS_WATCH_POLL,
 #      BUS_COLOR (auto | always | never: names in cyan on human output, see bus_color_init), BUS_ROTATE_BYTES, BUS_LOCK_MAX_AGE, BUS_MAX_NOTES, BUS_MAX_CHARS, BUS_FULL_NOTES, BUS_FULL_BYTES, BUS_QUEUED_WARN_HOURS (default 4), CCXP_BUS_PROFILE_DIRS (extra profile dirs for the init clash scan, colon-separated), BUS_TEST_CRASH (test hook: send-mid | deliver-after-inject).
 # Needs bash, jq and POSIX tools (stat, tail, head, od, ps, kill) available on macOS and Linux. No flock.
 #
@@ -964,7 +964,7 @@ function bus_auto_init() {
 # Common start of the hook commands: sets BUS_ROOT BUS_ME BUS_SESS BUS_EVENT; returns 1 to stay silent.
 function bus_hook_start() { # <register 0|1> <explicit-event>
   local json="" sid="" ev="${2:-}" msg cwd=""
-  BUS_OUT_WARN=""; BUS_SLUG=""; BUS_KEY=""
+  BUS_OUT_WARN=""; BUS_SLUG=""; BUS_KEY=""; BUS_SRC=""; BUS_TITLE_IN=""
   # every hook may create the config (idempotent, mv -n): the async watcher can run before the register hook has finished
   bus_configured || bus_auto_init "$1" || return 1
   command -v jq >/dev/null 2>&1 || return 1
@@ -973,6 +973,8 @@ function bus_hook_start() { # <register 0|1> <explicit-event>
   if [[ -n "$json" ]]; then
     sid="$(jq -r '.session_id // empty' <<<"$json" 2>/dev/null)"
     cwd="$(jq -r '.cwd // empty' <<<"$json" 2>/dev/null)"
+    BUS_SRC="$(jq -r '.source // empty' <<<"$json" 2>/dev/null)"
+    BUS_TITLE_IN="$(jq -r '.session_title // empty' <<<"$json" 2>/dev/null)"
     [[ -n "$ev" ]] || ev="$(jq -r '.hook_event_name // empty' <<<"$json" 2>/dev/null)"
   fi
   BUS_EVENT="${ev:-UserPromptSubmit}"
@@ -1022,6 +1024,16 @@ function bus_emit_warn() {
   return 0
 }
 
+# The session title for the SessionStart hook (T20261219-217570): the bus address "<profile>/<anchor>", the same name /rename would set.
+# Prints it, or nothing when the title must stay as it is: opt-out CCXP_BUS_TITLE=0, not the register hook, a source other than
+# startup|resume|fork, or a custom title already set (the hook input carries session_title then). Needs a successful registration, which
+# the caller has (bus_hook_start returned 0).
+function bus_session_title() {
+  [[ "${CCXP_BUS_TITLE:-}" != 0 && "$BUS_EVENT" == SessionStart && -z "$BUS_TITLE_IN" ]] || return 0
+  case "$BUS_SRC" in startup | resume | fork) ;; *) return 0 ;; esac
+  if [[ -n "$BUS_SLUG" ]]; then printf '%s/%s' "$BUS_ME" "$BUS_SLUG"; else printf '%s' "$BUS_ME"; fi
+}
+
 function bus_prune_if_due() { # <root> <name>
   local stamp="$1/prune.stamp" today; today="$(d_fmt "$(bus_now)" %Y-%m-%d)"
   [[ "$(cat "$stamp" 2>/dev/null)" == "$today" ]] && return 0
@@ -1031,12 +1043,13 @@ function bus_prune_if_due() { # <root> <name>
 }
 
 function bus_cmd_deliver() {
-  local reg=0 ev="" root me keys=() k i msgs="" ctxs="" held=() offs=() inos=() jsons=()
+  local reg=0 ev="" root me keys=() k i msgs="" ctxs="" title="" held=() offs=() inos=() jsons=()
   while [[ $# -gt 0 ]]; do
     case "$1" in --register) reg=1; shift ;; --event) [[ $# -ge 2 ]] || break; ev="$2"; shift 2 ;; *) shift ;; esac
   done
   bus_hook_start "$reg" "$ev" || { bus_emit_warn; return 0; }
   root="$BUS_ROOT"; me="$BUS_ME"
+  [[ "$reg" == 1 ]] && title="$(bus_session_title)"
   while IFS= read -r k; do [[ -n "$k" ]] && keys+=("$k"); done < <(bus_my_keys)
   # every mailbox of this session is locked and read first, one note block is printed, then the cursors move (print before commit)
   for k in "${keys[@]}"; do
@@ -1051,9 +1064,12 @@ function bus_cmd_deliver() {
     fi
   done
   if [[ -n "$ctxs" ]]; then
-    jq -cn --arg m "$msgs" --arg c "$ctxs" --arg e "$BUS_EVENT" '{systemMessage: $m, hookSpecificOutput: {hookEventName: $e, additionalContext: $c}}'
+    jq -cn --arg m "$msgs" --arg c "$ctxs" --arg e "$BUS_EVENT" --arg t "$title" \
+      '{systemMessage: $m, hookSpecificOutput: ({hookEventName: $e, additionalContext: $c} + (if $t != "" then {sessionTitle: $t} else {} end))}'
     [[ "${BUS_TEST_CRASH:-}" == deliver-after-inject ]] && kill -9 $$
     bus_receipts_write "$root" "${jsons[@]}" # after the print: a receipt is never written for a note that was not handed over
+  elif [[ -n "$title" ]]; then
+    jq -cn --arg e "$BUS_EVENT" --arg t "$title" '{hookSpecificOutput: {hookEventName: $e, sessionTitle: $t}}'
   fi
   for ((i = 0; i < ${#held[@]}; i++)); do
     if [[ -n "${jsons[$i]}" ]]; then BUS_T_JSON="${jsons[$i]}"; BUS_T_OFF="${offs[$i]}"; BUS_T_INO="${inos[$i]}"; bus_take_commit "$root" "${held[$i]}"; fi
