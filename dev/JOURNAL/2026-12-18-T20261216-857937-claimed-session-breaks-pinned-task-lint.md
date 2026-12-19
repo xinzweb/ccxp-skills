@@ -1,13 +1,13 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: work-session report from a consumer repo A (2026-12-16), filed on the owner's "L385 yes"
 related: T20261215-363036
 description: The 7.16.0 claim step writes claimed_session, which a consumer's pinned older task lint rejects; decide keep-and-document, skip-when-rejected, or fold into claimed_by
 type: bug
-claimed_by: cc1-9f320372:f4af0b02fba1849b
-claimed_role: interactive
-claimed_session: 89c13ab7
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-14
 ---
 
@@ -83,6 +83,15 @@ scheduled: 2026-12-14
 - [x] A repeat `acquire` and `release` keep a skipped key absent; forced takeover skips `claimed_takeover_from` and `claimed_role` on a rejecting lint.
 - [x] Docs: `python3 repo-conventions/scripts/lint_tasks.py --changed` on this task; doc lints on the touched markdown.
 - Manual probe against the reporter's repo: not possible (name withheld, no access); no write in any Synx repo.
+
+## Closed (2026-12-18)
+
+- Shipped in PR #696 (claim PR #691): `_session/lint_probe.sh` plus `_tc_fm_set_runtime` in `_session/task_claim.sh`; docs in `repo-conventions/templates/task.md`, `upgrades.md` section 10, `_session/README.md`; tests `tests/task_claim_lint_probe.bats`.
+- Met: every done criterion except the first, which is external and unverified: the reporter's repo is withheld and out of reach, so its pin (action tag or vendored copy, or a pre-`v2.0.0` allowlist lacking `claimed_role`) was never read. The probe covers either cause.
+- Not verified: full `bats tests/` here had one failure, `hud_issues.bats` "ghConfigDir", identical on clean main (environment); CI on the PR was green.
+- Quality probe: skipped (no `dev/quality` scoreboard run in this cycle); no regression recorded.
+- Release and tag stay the owner's call; the upgrade note is in `upgrades.md` for the release notes.
+- No follow-up tasks filed.
 
 ## Skills invoked
 
