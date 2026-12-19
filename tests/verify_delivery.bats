@@ -199,3 +199,59 @@ commit_push() { git -C "$W/clone" add -A; git -C "$W/clone" commit -qm "$1"; git
   run_vd "$W/report.txt"
   [ -z "$(git -C "$W/clone" status --porcelain)" ]
 }
+
+@test "a released claim written as quoted, null or tilde counts as released" {
+  for v in '""' "''" null '~'; do
+    id="T2026120$((RANDOM % 9 + 1))-$(printf '%06d' $((RANDOM % 900000 + 1)))"
+    printf -- '---\nstatus: Done\nclaimed_by: %s\n---\n## Closed (2026-12-01)\n' "$v" > "$W/clone/dev/JOURNAL/2026-12-01-$id-x.md"
+    commit_push "j-$id"
+    report "closed $id"
+    run_vd "$W/report.txt"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"verified: $id closed on origin/main"* ]]
+  done
+}
+
+@test "ordinary prose is not credential-like: basic functionality, token handling" {
+  report "Fixed the basic functionality and the token handling. PR #12"
+  pr_json 12 MERGED "$MERGED_SHA" t1-x
+  run_vd "$W/report.txt"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"credential-like"* ]]
+  [[ "$output" == *"verified: PR #12 merged"* ]]
+}
+
+@test "gh runs from inside the clone, so it resolves that repo" {
+  cat > "$W/bin/gh" <<'GH'
+#!/usr/bin/env bash
+pwd >> "$(dirname "$0")/../gh-cwd"
+echo '{"state":"OPEN","mergeCommit":null,"headRefName":"x"}'
+GH
+  report "PR #20"
+  run_vd "$W/report.txt"
+  [ "$(head -1 "$W/gh-cwd")" = "$(cd "$W/clone" && pwd)" ]
+}
+
+@test "a branch is matched by its exact ref: feat does not match x/feat" {
+  pr_json 18 MERGED "$MERGED_SHA" feat
+  git -C "$W/clone" push -q origin main:refs/heads/x/feat 2>/dev/null
+  report "PR #18"
+  run_vd "$W/report.txt"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"verified: branch feat is gone from origin"* ]]
+}
+
+@test "with --job and a report naming nothing checkable, the gap is still flagged" {
+  report "I merged it, trust me"
+  run_vd --job 7 "$W/report.txt"
+  [[ "$output" == *"unverified: nothing to check in the report"* ]]
+}
+
+@test "a numbers-only prs: field is read; prose after prs: is not" {
+  pr_json 21 OPEN "" t1-a; pr_json 22 OPEN "" t1-b
+  report "prs: 21, 22" "PR: 3 of 5 steps done"
+  run_vd "$W/report.txt"
+  [[ "$output" == *"PR #21 is open"* ]]
+  [[ "$output" == *"PR #22 is open"* ]]
+  [[ "$output" != *"PR #3 "* ]]
+}

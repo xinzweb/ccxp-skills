@@ -121,7 +121,6 @@ right now."
 
 - `assets/ccxp-agent.md` — the bundled agent definition this installs
 - `bg-jobs.md` — runbook for detached `claude --bg` jobs (`scripts/job-launch.sh`, `job-status.sh`, `job-resume.sh`)
-- `scripts/verify-delivery.sh` — read-only delivery check the dispatcher runs on a job report before relaying done (ledger row, left-behind clones, PR merged on `origin/main`, branch gone, task claim released); prints `verified:`/`unverified:`/`FAIL:` lines; tests: `bats tests/verify_delivery.bats` (T20261218-385153)
 - `scripts/trash.sh` — the delete-by-trash helper behind the ccxp-agent "Deleting things" rule (`/usr/bin/trash`, else `mv` into `~/.Trash/<stamp>-<label>/` with a `MANIFEST.tsv`); tests: `bats tests/trash.bats`
 - `persona-refresh.md` — the persona refreshes itself after a `/plugin` update
 - `terms.md` — the agent's acronym memory (`scripts/terms.sh`, `wtf.json` ("where to find"), the UserPromptSubmit `hooks/terms-hook.sh`)
