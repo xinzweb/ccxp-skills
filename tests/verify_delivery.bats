@@ -104,6 +104,10 @@ commit_push() { git -C "$W/clone" add -A; git -C "$W/clone" commit -qm "$1"; git
   [ "$status" -eq 1 ]
   [[ "$output" == *"verified: commit ${MERGED_SHA:0:7} is on origin/main"* ]]
   [[ "$output" == *"FAIL: commit ${SIDE_SHA:0:7} is not on origin/main"* ]]
+  report "merge-shas: 0123456789abcdef0123456789abcdef01234567"
+  run_vd "$W/report.txt"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"unverified: 0123456 is not a commit in this clone"* ]]
 }
 
 @test "ledger row: done verifies, still running fails" {
@@ -254,4 +258,23 @@ GH
   [[ "$output" == *"PR #21 is open"* ]]
   [[ "$output" == *"PR #22 is open"* ]]
   [[ "$output" != *"PR #3 "* ]]
+}
+
+@test "a missing or unreadable ledger file is unverified, never verified" {
+  report "done"
+  run_vd --job 7 --ledger-file "$W/nope.json" "$W/report.txt"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"unverified: ledger row 7 (ledger missing or unreadable)"* ]]
+  [[ "$output" != "verified: ledger"* && "$output" != *$'\nverified: ledger'* ]]
+  echo '{bad' > "$W/bad.json"
+  run_vd --job 7 --ledger-file "$W/bad.json" "$W/report.txt"
+  [[ "$output" == *"unverified: ledger row 7 (ledger missing or unreadable)"* ]]
+}
+
+@test "a quoted status Done still verifies a closed task" {
+  printf -- '---\nstatus: "Done"\nclaimed_by:\n---\n## Closed (2026-12-01)\n' > "$W/clone/dev/JOURNAL/2026-12-01-T20261201-777777-x.md"
+  commit_push q
+  report "T20261201-777777"
+  run_vd "$W/report.txt"
+  [[ "$output" == *"verified: T20261201-777777 closed on origin/main"* ]]
 }
