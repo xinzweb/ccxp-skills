@@ -126,6 +126,8 @@ source "$_TC_DIR/claimant-cache.sh"  # reverse lookup, T20261012-342180
 # shellcheck source=/dev/null
 source "$_TC_DIR/clone-lock.sh"  # per-clone agent lock (T20261019-187676)
 # shellcheck source=/dev/null
+source "$_TC_DIR/lint_probe.sh"  # lint_probe_allows (T20261216-857937)
+# shellcheck source=/dev/null
 source "$_TC_DIR/claimant-id.sh"  # claimant_id + claimant_is_current_shape — the
                                   # ONE definition of the claimant identity,
                                   # shared with hud-lib.sh
@@ -755,11 +757,19 @@ _tc_session_suffix() {
   printf '%s' "$s"
 }
 
+_tc_fm_set_runtime() {
+  # $1 file  $2 key  $3 value → _tc_fm_set, but only when the target repo's task lint allows the
+  # key (T20261216-857937): a consumer pinned to an older lint would reject it and turn the claim
+  # PR red. A skipped key is simply absent, which every reader already tolerates.
+  lint_probe_allows "$1" "$2" || return 0
+  _tc_fm_set "$1" "$2" "$3"
+}
+
 _tc_stamp_session() {
   # $1 file → set claimed_session from this session; with no session id, clear a stale value
   # but never insert an empty key.
   local sfx; sfx="$(_tc_session_suffix)"
-  if [ -n "$sfx" ]; then _tc_fm_set "$1" claimed_session "$sfx"
+  if [ -n "$sfx" ]; then _tc_fm_set_runtime "$1" claimed_session "$sfx"
   else _tc_clear_session "$1"; fi
 }
 
@@ -840,7 +850,7 @@ _tc_acquire_inner() {
     # Our own pre-migration claim: re-stamp in place, keep status untouched.
     _session_log "task_claim: migrating legacy claim on $id to the current format"
     _tc_fm_set "$file" claimed_by "$mine" || return 1
-    _tc_fm_set "$file" claimed_role "$(_tc_claimed_role)" || return 1
+    _tc_fm_set_runtime "$file" claimed_role "$(_tc_claimed_role)" || return 1
     _tc_stamp_session "$file" || return 1
     _tc_warn_local_only "$id"
     printf 'mine\n'; return 0
@@ -861,8 +871,8 @@ _tc_acquire_inner() {
       # claim collides at merge and the race rule applies unchanged.
       _session_log "task_claim: WARNING: FORCED TAKEOVER of $id — it was held by '$cur' (live or not); that claimant is displaced. Manual override only. Suggested claim commit message: docs(claim): claim $id (FORCED takeover from $cur)"
       _tc_fm_set "$file" claimed_by "$mine" || return 1
-      _tc_fm_set "$file" claimed_role "$(_tc_claimed_role)" || return 1
-      _tc_fm_set "$file" claimed_takeover_from "$cur" || return 1
+      _tc_fm_set_runtime "$file" claimed_role "$(_tc_claimed_role)" || return 1
+      _tc_fm_set_runtime "$file" claimed_takeover_from "$cur" || return 1
       _tc_stamp_session "$file" || return 1
       _tc_fm_set "$file" status "In Progress" || return 1
       _tc_stamp_scheduled_if_needed "$file" || return 1
@@ -870,7 +880,7 @@ _tc_acquire_inner() {
       printf 'taken-over:%s\n' "$cur"; return 0 ;;
     none)
       _tc_fm_set "$file" claimed_by "$mine" || return 1
-      _tc_fm_set "$file" claimed_role "$(_tc_claimed_role)" || return 1
+      _tc_fm_set_runtime "$file" claimed_role "$(_tc_claimed_role)" || return 1
       _tc_stamp_session "$file" || return 1
       _tc_fm_set "$file" status "In Progress" || return 1
       _tc_stamp_scheduled_if_needed "$file" || return 1

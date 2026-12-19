@@ -99,3 +99,6 @@ One process for everything a release changes that an owner must notice: a name t
 - Not the same thing: `/migrate` runs data and install steps after an update; `/task migrate` moves a task file to another repo.
 - The weekly review line is `release-checklist.sh --report`, called by `/retro` Phase 4h and `/ipm` step 2. The declinable install unit is `7.17.0-ccxp-gh-install` (version stamp `_gh/go/VERSION`).
 - Open owner decisions (T20261215-206625): rename of `/task migrate`, window length, removal timing. Until answered, the rules above are the recommendation.
+- Pinned task lint (T20261216-857937): the claim step writes tooling keys (`claimed_role`, `claimed_session`, `claimed_takeover_from`) into the task frontmatter. A consumer that pins an older `lint_tasks.py` (a vendored copy, or `actions/lint-tasks@<tag>`) rejects a key it does not know, which turns the claim PR red.
+  - Since the probe (`_session/lint_probe.sh`): the claim reads that repo's lint and skips a key it rejects, with one stderr line naming the lint. A repo with no lint, or a current one, behaves as before.
+  - Owner step: bump the pinned lint to the release that lists the key (`repo-conventions/scripts/lint_tasks.py`, `ALLOWED`) to get the key back; nothing breaks while it stays pinned. No deprecation row: nothing is removed.
