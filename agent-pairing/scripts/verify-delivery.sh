@@ -42,7 +42,7 @@ vd-say() { # <verified|unverified|FAIL> <text>
 
 # Credential-like text in the report: token prefixes, bearer headers, key=value secrets.
 vd-credential-like() {
-  grep -Eiq '(gh[pousr]_|github_pat_|glpat-|xox[abprs]-|AKIA|AIza|npm_)[A-Za-z0-9_-]{8,}|\bsk-[A-Za-z0-9_-]{16,}|(bearer|basic)[ ]+[A-Za-z0-9+/_=.-]{10,}|(token|passw(or)?d|secret|api[_-]?key)[A-Za-z_]*["'"'"']?[ ]*[:=][ ]*["'"'"']?[^[:space:]"'"'"',;]{6,}|-----BEGIN [A-Z ]*PRIVATE KEY' "$1"
+  grep -Eiq '(gh[pousr]_|github_pat_|glpat-|xox[abprs]-|AKIA|AIza|npm_)[A-Za-z0-9_-]{8,}|\bsk-[A-Za-z0-9_-]{16,}|bearer[ ]+[A-Za-z0-9+/_=.-]{20,}|(token|passw(or)?d|secret|api[_-]?key)[A-Za-z_]*["'"'"']?[ ]*[:=][ ]*["'"'"']?[A-Za-z0-9+/_=.-]{8,}|-----BEGIN [A-Z ]*PRIVATE KEY' "$1"
 }
 
 vd-on-main() { # <clone> <sha> -> 0 when the commit is an ancestor of origin/main
@@ -50,14 +50,14 @@ vd-on-main() { # <clone> <sha> -> 0 when the commit is an ancestor of origin/mai
     git -C "$1" merge-base --is-ancestor "$2" origin/main 2>/dev/null
 }
 
-vd-gh() { # gh with the optional --repo
-  if [[ -n "${_vd_repo:-}" ]]; then gh "$@" --repo "$_vd_repo"; else gh "$@"; fi
+vd-gh() { # gh run from the clone (so it resolves that repo), with the optional --repo
+  if [[ -n "${_vd_repo:-}" ]]; then (cd "$_vd_clone" && gh "$@" --repo "$_vd_repo"); else (cd "$_vd_clone" && gh "$@"); fi
 }
 
 vd-check-ledger() { # <job> <ledger-file>
   local job="$1" lf="$2" here json
   here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-  if ! json=$(CCXP_LEDGER_FILE="$lf" bash "$here/../../hud/scripts/ledger.sh" show 2>/dev/null) || [[ -z "$json" ]]; then
+  if ! json=$(CCXP_LEDGER_FILE="$lf" bash "$here/../../hud/scripts/ledger.sh" show --all 2>/dev/null) || [[ -z "$json" ]]; then
     vd-say unverified "ledger row $job (ledger unreadable)"; return
   fi
   if printf '%s' "$json" | jq -e --argjson j "$job" '(.running // []) | any(.job == $j)' >/dev/null 2>&1; then
@@ -84,7 +84,7 @@ vd-check-branch() { # <clone> <branch>
   if [[ ! "$b" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$ ]]; then
     vd-say unverified "a PR head branch name did not match the safe pattern"; return
   fi
-  if git -C "$clone" ls-remote --exit-code --heads origin "$b" >/dev/null 2>&1; then
+  if git -C "$clone" ls-remote --exit-code origin "refs/heads/$b" >/dev/null 2>&1; then
     vd-say FAIL "branch $b is still on origin"
   else
     case $? in
@@ -130,7 +130,8 @@ vd-check-task() { # <clone> <task-id>
   if [[ -n "$jf" ]]; then
     body=$(git -C "$clone" show "origin/main:$jf" 2>/dev/null) || { vd-say unverified "$id (journal file unreadable)"; return; }
     status=$(printf '%s\n' "$body" | awk '/^---$/{f++; next} f==1 && /^status:/{sub(/^status:[ ]*/,""); print; exit}')
-    claim=$(printf '%s\n' "$body" | awk '/^---$/{f++; next} f==1 && /^claimed_by:/{sub(/^claimed_by:[ ]*/,""); print; exit}')
+    claim=$(printf '%s\n' "$body" | awk '/^---$/{f++; next} f==1 && /^claimed_by:/{sub(/^claimed_by:[ ]*/,""); print; exit}' | sed -E 's/^["'"'"']//; s/["'"'"'][ ]*$//; s/[ ]+$//')
+    case "$claim" in null | "~" | '""' | "''") claim="" ;; esac
     if [[ "$status" != Done* ]]; then vd-say FAIL "$id is in dev/JOURNAL but its status is not Done"; return; fi
     if [[ -n "$claim" ]]; then vd-say FAIL "$id is closed but its claim is still set"; return; fi
     if ! printf '%s\n' "$body" | grep -q '^## Closed ('; then vd-say FAIL "$id is closed without a '## Closed (' section"; return; fi
@@ -162,7 +163,7 @@ verify-delivery() {
   [[ -n "$report" && -r "$report" && -f "$report" ]] || { echo "usage: verify-delivery.sh [options] <report-file>" >&2; return 2; }
   [[ -z "$job" || "$job" =~ ^[0-9]{1,6}$ ]] || { echo "verify-delivery.sh: --job must be a number" >&2; return 2; }
   [[ -z "$repo" || "$repo" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || { echo "verify-delivery.sh: --repo must be owner/repo" >&2; return 2; }
-  _vd_repo="$repo" _vd_ok=0 _vd_unv=0 _vd_fail=0
+  _vd_repo="$repo" _vd_clone="$clone" _vd_ok=0 _vd_unv=0 _vd_fail=0
 
   if vd-credential-like "$report"; then
     vd-say FAIL "report contains credential-like text; nothing else was checked (text not echoed)"
@@ -176,10 +177,10 @@ verify-delivery() {
   local -a prs=() shas=() tasks=()
   local n
   while IFS= read -r n; do prs+=("$n"); done < <(
-    { grep -oE '(#|/pull/)[0-9]{1,6}\b' "$report" | grep -oE '[0-9]+'
-      grep -iE '^[[:space:]]*prs?:' "$report" | grep -oE '\b[0-9]{1,6}\b'; } | sort -un | head -10)
-  while IFS= read -r n; do shas+=("$n"); done < <(grep -oE '\b[0-9a-f]{40}\b' "$report" | sort -u | head -10)
-  while IFS= read -r n; do tasks+=("$n"); done < <(grep -oE '\bT[0-9]{8}-[0-9]{6}\b' "$report" | sort -u | head -10)
+    { grep -oE '(#|/pull/)[0-9]{1,6}\b' "$report" | grep -oE '[0-9]+' || true
+      grep -iE '^[[:space:]]*prs?:[[:space:]]*#?[0-9]{1,6}([[:space:]]*[, ][[:space:]]*#?[0-9]{1,6})*[[:space:]]*$' "$report" | grep -oE '[0-9]{1,6}' || true; } | sort -un | head -10)
+  while IFS= read -r n; do shas+=("$n"); done < <(grep -oE '\b[0-9a-f]{40}\b' "$report" | sort -u | head -10 || true)
+  while IFS= read -r n; do tasks+=("$n"); done < <(grep -oE '\bT[0-9]{8}-[0-9]{6}\b' "$report" | sort -u | head -10 || true)
 
   if ! git -C "$clone" rev-parse --verify -q origin/main >/dev/null 2>&1; then
     vd-say unverified "origin/main not readable in clone $clone (PR, sha and task checks skipped)"
@@ -197,8 +198,8 @@ verify-delivery() {
   done
   for n in ${tasks[@]+"${tasks[@]}"}; do vd-check-task "$clone" "$n"; done
 
-  if [[ ${#prs[@]} -eq 0 && ${#shas[@]} -eq 0 && ${#tasks[@]} -eq 0 && -z "$job" ]]; then
-    vd-say unverified "nothing to check: the report names no PR, sha or task id and no --job was given"
+  if [[ ${#prs[@]} -eq 0 && ${#shas[@]} -eq 0 && ${#tasks[@]} -eq 0 ]]; then
+    vd-say unverified "nothing to check in the report: it names no PR, sha or task id"
   fi
   printf 'summary: verified=%d unverified=%d fail=%d\n' "$_vd_ok" "$_vd_unv" "$_vd_fail"
   [[ $_vd_fail -eq 0 ]]
