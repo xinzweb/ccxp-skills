@@ -6,7 +6,6 @@ Reordered by `/stage` (append to the end if missing) and `/top` (move to the
 front). It's a plain list — hand-editing the order is a fully valid way to
 reprioritize.
 
-- [T20261219-114269](T20261219-114269-tests-clone-lock-setup-spurious-not-ok-preexec-sigterm.md): tests workflow: clone_lock.bats setup spurious "not ok" (spawn_sleeper killed before exec)
 - [T20261218-316573](T20261218-316573-tests-clone-lock-stale-race-instrument.md): tests workflow: clone_lock.bats stale-lock race failed once, cause unproven, add failure instrumentation
 - [T20261218-257146](T20261218-257146-autopilot-verify-before-record.md): Autopilot verifies each cycle before `record`
 - [T20261218-660507](T20261218-660507-delivery-verifier-subagent.md): Independent verifier subagent, GREEN usage mode only
