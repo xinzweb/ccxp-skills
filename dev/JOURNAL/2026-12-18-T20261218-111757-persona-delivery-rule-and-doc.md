@@ -1,11 +1,11 @@
 ---
-status: In Progress
+status: Done
 estimation: 2
 source: design T20261218-385153 (owner decision 2026-12-18, option B plus GREEN-only verifier)
 description: Persona delivery rule (at most 3 lines) and agent-pairing/delivery.md
-claimed_by: cc1-9f320372:0e6bbba08c1a7de6
-claimed_role: interactive
-claimed_session: 89c13ab7
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-14
 ---
 
@@ -26,5 +26,17 @@ scheduled: 2026-12-14
 
 ## Done criteria
 
-- [ ] The code and tests above are merged through the normal gates.
-- [ ] The design task's matching done criteria are ticked or noted.
+- [x] The code and tests above are merged through the normal gates.
+- [x] The design task's matching done criteria are ticked or noted.
+
+## Closed (2026-12-18)
+
+- Shipped in the PR that carries this move: the persona's "When results arrive" rule now runs `verify-delivery.sh --require-delivery` and sends any `FAIL:` back to the job; its job-prompt report line asks for the DELIVERY block; new `agent-pairing/delivery.md`; two parity tests in `tests/agent_pairing.bats`.
+- Persona growth: 0 net lines (221 before and after), +146 bytes; the byte ratchet in `tests/session_brief_hook.bats` moved from 38422 to the new size, with the reason beside it (owner Q5 allowed up to 3 lines).
+- Not built here: the verifier subagent (T20261218-660507) and the autopilot hook (T20261218-257146).
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): yes, code-class (parity tests with the persona edit)
+- Verification (`ccxp-skills:verification-before-completion`): yes, pre-PR and /address-pr
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, did not get stuck
