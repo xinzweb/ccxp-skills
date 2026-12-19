@@ -24,8 +24,8 @@ teardown() {
 
 # reg <session-id> <repo dir name>: register a live session (a sleeping process stands in for claude)
 reg() {
-  sleep 300 >/dev/null 2>&1 3>&- &
-  local pid=$!
+  spawn_sleeper 300
+  local pid=$SPAWNED_PID
   PIDS+=("$pid")
   bash "$SESSION" register --session "$1" --pid "$pid" --cwd "$BATS_TEST_TMPDIR/$2"
 }

@@ -21,9 +21,9 @@ setup() {
   unset CCXP_BUS_NAME CCXP_BUS_SESSION CLAUDE_CONFIG_DIR BUS_TEST_CRASH CCXP_BUS_SESSION_PID CCXP_SESSION CCXP_SESSIONS_DIR CCXP_ANCHOR CCXP_SESSION_PID
   as home init --name ccxp >/dev/null
   as work init --name work >/dev/null
-  sleep 300 >/dev/null 2>&1 3>&- &  PA=$!
-  sleep 300 >/dev/null 2>&1 3>&- &  PB=$!
-  sleep 300 >/dev/null 2>&1 3>&- &  PW=$!
+  spawn_sleeper 300; PA=$SPAWNED_PID
+  spawn_sleeper 300; PB=$SPAWNED_PID
+  spawn_sleeper 300; PW=$SPAWNED_PID
 }
 
 teardown() { local p; for p in "${PA:-}" "${PB:-}" "${PW:-}"; do [ -n "$p" ] && kill "$p" 2>/dev/null; done; return 0; }

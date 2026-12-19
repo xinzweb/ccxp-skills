@@ -14,7 +14,7 @@ setup() {
   source "$REPO_ROOT/_session/task_claim.sh"
   WS="$BATS_TEST_TMPDIR/ws"; mkdir -p "$WS/clone" "$WS/other" "$WS/clone/sub"
   git init -q "$WS/clone"; git init -q "$WS/other"
-  sleep 300 & P1=$!; sleep 300 & P2=$!
+  spawn_sleeper 300; P1=$SPAWNED_PID; spawn_sleeper 300; P2=$SPAWNED_PID
   ME=cafe0000-1111-2222-3333-444455556666
   export CLAUDE_CODE_SESSION_ID="$ME"
   # the calling session is registered, live (this shell)

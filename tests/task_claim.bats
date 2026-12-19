@@ -2012,7 +2012,7 @@ _cl_setup() {
   CL_ID="cc1-a1b2c3d4:0123456789abcdef"
   CL_KEY=0123456789abcdef
   export LOCK_BOOT_ID=bootA
-  sleep 300 3>&- >/dev/null 2>&1 & CL_HOLDER=$!
+  spawn_sleeper 300; CL_HOLDER=$SPAWNED_PID
   TASK_CLAIM_DIR="$BATS_TEST_TMPDIR/dev/TODO"; mkdir -p "$TASK_CLAIM_DIR"
   _mk_task_file "$TASK_CLAIM_DIR/T1-demo.md"
 }

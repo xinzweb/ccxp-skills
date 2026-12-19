@@ -37,7 +37,7 @@ setup() {
   mkrepo "$ROOT/third" acme/third
   mkrepo "$ROOT/plain" -
   bash "$REPOS" scan "$ROOT" >/dev/null
-  sleep 300 & P1=$!; sleep 300 & P2=$!
+  spawn_sleeper 300; P1=$SPAWNED_PID; spawn_sleeper 300; P2=$SPAWNED_PID
   bash "$SESS" register --session s1 --pid "$P1" --cwd "$ROOT/here" </dev/null
   bash "$SESS" register --session s2 --pid "$P2" --cwd "$ROOT/third" </dev/null
   export CCXP_SESSION=s1

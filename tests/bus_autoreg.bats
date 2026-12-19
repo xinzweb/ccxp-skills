@@ -20,10 +20,10 @@ setup() {
   export NOW=2026-12-14T12:00:00Z
   unset CCXP_BUS_NAME CCXP_BUS_SESSION CLAUDE_CONFIG_DIR BUS_TEST_CRASH CCXP_BUS_SESSION_PID CCXP_SESSION CCXP_SESSIONS_DIR CCXP_LEDGER_FILE CCXP_VIA_CCX CCXP_BUS_AUTO
   VIA=1
-  sleep 300 >/dev/null 2>&1 3>&- &  PA=$!
-  sleep 300 >/dev/null 2>&1 3>&- &  PB=$!
-  sleep 300 >/dev/null 2>&1 3>&- &  PC=$!
-  sleep 300 >/dev/null 2>&1 3>&- &  PW=$!
+  spawn_sleeper 300; PA=$SPAWNED_PID
+  spawn_sleeper 300; PB=$SPAWNED_PID
+  spawn_sleeper 300; PC=$SPAWNED_PID
+  spawn_sleeper 300; PW=$SPAWNED_PID
 }
 
 teardown() { local p; for p in "${PA:-}" "${PB:-}" "${PC:-}" "${PW:-}"; do [ -n "$p" ] && kill "$p" 2>/dev/null; done; return 0; }
@@ -279,17 +279,17 @@ reg() { hook "$1" "$2" "$3" "$4" deliver --register; }
   run cli .claude-home "$PA" send --to home/ccxp-skills "anyone there"
   [ "$status" -eq 3 ]; [[ "$output" == *"unknown recipient"* ]]
   # a dead session whose mailbox holds an unread note stays addressable, with the note
-  sleep 300 >/dev/null 2>&1 3>&- &  PB=$!
+  spawn_sleeper 300; PB=$SPAWNED_PID
   reg .claude-home "$PB" sess-b2 "$BATS_TEST_TMPDIR/ccxp-skills" >/dev/null
   cli .claude-home "$PA" send --to home/ccxp-skills "wait for me" >/dev/null
   kill "$PB"; wait "$PB" 2>/dev/null || true
-  mkdir -p "$BATS_TEST_TMPDIR/zeta"; sleep 300 >/dev/null 2>&1 3>&- &  PW=$!
+  mkdir -p "$BATS_TEST_TMPDIR/zeta"; spawn_sleeper 300; PW=$SPAWNED_PID
   reg .claude-home "$PW" sess-w "$BATS_TEST_TMPDIR/zeta" >/dev/null
   [ "$(agents '.home.sessions | keys | join(",")')" = alpha,ccxp-skills,pointer,zeta ]
   run cli .claude-home "$PA" send --to home/ccxp-skills "second"
   [ "$status" -eq 0 ]
   # it registers again (a restart) and gets both notes
-  sleep 300 >/dev/null 2>&1 3>&- &  PB=$!
+  spawn_sleeper 300; PB=$SPAWNED_PID
   run hook .claude-home "$PB" sess-b3 "$BATS_TEST_TMPDIR/ccxp-skills" deliver --register
   [[ "$(ctx <<<"$output")" == *"> wait for me"* ]]; [[ "$(ctx <<<"$output")" == *"> second"* ]]
 }

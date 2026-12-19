@@ -156,10 +156,10 @@ FAKE
 }
 
 @test "cell: address and live session count when several sessions of the profile are registered" {
-  sleep 300 >/dev/null 2>&1 3>&- &
-  pa=$!
-  sleep 300 >/dev/null 2>&1 3>&- &
-  pb=$!
+  spawn_sleeper 300
+  pa=$SPAWNED_PID
+  spawn_sleeper 300
+  pb=$SPAWNED_PID
   mkdir -p "$BATS_TEST_TMPDIR/repo-a" "$BATS_TEST_TMPDIR/repo-b"
   for x in "a $pa" "b $pb"; do
     set -- $x

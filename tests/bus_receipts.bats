@@ -261,8 +261,8 @@ rcpt_regular() { find "$CCXP_BUS_ROOT/receipts" -type f -name "receipts-*.jsonl"
 }
 
 @test "a delivery from two mailboxes of one session writes one receipt per note" {
-  sleep 300 >/dev/null 2>&1 3>&- &  PA=$!
-  sleep 300 >/dev/null 2>&1 3>&- &  PW=$!
+  spawn_sleeper 300; PA=$SPAWNED_PID
+  spawn_sleeper 300; PW=$SPAWNED_PID
   hk() { local a="$1" pid="$2" sid="$3" cwd="$4"; shift 4
     printf '{"session_id":"%s","cwd":"%s","hook_event_name":"UserPromptSubmit"}' "$sid" "$cwd" | CCXP_BUS_SESSION_PID="$pid" CLAUDE_CONFIG_DIR="$P/prof-$a" bash "$BUS" "$@"; }
   hk home "$PA" sess-a "$BATS_TEST_TMPDIR/repo-zeta" deliver --register >/dev/null

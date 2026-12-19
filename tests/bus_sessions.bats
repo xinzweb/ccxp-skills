@@ -21,9 +21,9 @@ setup() {
   as home init --name home >/dev/null
   as work init --name work >/dev/null
   # three fake live "claude" processes: A and B on profile home, W on profile work
-  sleep 300 >/dev/null 2>&1 3>&- &  PA=$!
-  sleep 300 >/dev/null 2>&1 3>&- &  PB=$!
-  sleep 300 >/dev/null 2>&1 3>&- &  PW=$!
+  spawn_sleeper 300; PA=$SPAWNED_PID
+  spawn_sleeper 300; PB=$SPAWNED_PID
+  spawn_sleeper 300; PW=$SPAWNED_PID
 }
 
 teardown() { local p; for p in "${PA:-}" "${PB:-}" "${PW:-}" "${PC:-}"; do [ -n "$p" ] && kill "$p" 2>/dev/null; done; return 0; }
@@ -100,7 +100,7 @@ start_sessions() {
   kill "$PA" "$PB"; wait "$PA" "$PB" 2>/dev/null || true
   run cli work "$PW" send --to home "nobody home"
   [ "$status" -eq 0 ]
-  sleep 300 >/dev/null 2>&1 3>&- &  PC=$!
+  spawn_sleeper 300; PC=$SPAWNED_PID
   run hook home "$PC" sess-c "$BATS_TEST_TMPDIR/repo-alpha" deliver --register
   [[ "$(ctx <<<"$output")" == *"> nobody home"* ]]
 }

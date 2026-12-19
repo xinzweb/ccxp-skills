@@ -309,7 +309,7 @@ MD
   # the session's own record names the hub (another session's pointer file would not)
   unset CCXP_ACTIVE_SESSION_OFF
   export CCXP_SESSIONS_DIR="$BATS_TEST_TMPDIR/reg-hub" CCXP_SESSION=hubsess
-  sleep 300 & SPID=$!
+  spawn_sleeper 300; SPID=$SPAWNED_PID
   bash "$REPO_ROOT/_session/session.sh" register --session hs --pid "$SPID" --cwd "$ROOT/alpha" --anchor hubsess </dev/null
   bash "$REPOS" switch hub >/dev/null
   run bash "$SCRIPT"

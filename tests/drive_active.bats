@@ -44,7 +44,7 @@ anchored_session() {
   unset CCXP_ACTIVE_SESSION_OFF
   export CCXP_SESSIONS_DIR="$BATS_TEST_TMPDIR/reg"
   unset CCXP_SESSION
-  sleep 300 & SPID=$!
+  spawn_sleeper 300; SPID=$SPAWNED_PID
   bash "$REPO_ROOT/_session/session.sh" register --session s1 --pid "$SPID" --cwd "$ROOT/here" --anchor pointer </dev/null
   export CCXP_SESSION=pointer
 }

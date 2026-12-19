@@ -189,7 +189,7 @@ _stub_fresh_commit_stale_pr() {
 @test "sweep: a same-host claim whose clone lock is dead is freed at once, with the reason" {
   export LOCK_STATE_DIR="$BATS_TEST_TMPDIR/locks" LOCK_BOOT_ID=bootA
   claimant_machine_id() { printf 'a1b2c3d4'; }
-  sleep 300 3>&- >/dev/null 2>&1 & local holder=$!
+  spawn_sleeper 300; local holder=$SPAWNED_PID
   LOCK_SELF_PID="$holder" clone_lock_acquire 0123456789abcdef >/dev/null
   kill "$holder"; wait "$holder" 2>/dev/null || true
   _stub_fresh_commit_stale_pr
