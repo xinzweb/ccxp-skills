@@ -16,5 +16,5 @@ type: bug
   - `# (from function 'setup' in test file tests/clone_lock.bats, line 14)` / `` `sleep 300 3>&- >/dev/null 2>&1 & HOLDER_B=$!' failed ``
   - The commit only touched `agent-pairing/scripts/verify-delivery.sh`, which this test never loads.
 - **Root cause (reproduced)**: bats runs tests under `set -eET`, so the ERR trap is inherited by the subshell forked for `sleep ... &`. That subshell stays resident; when teardown kills the sleep (rc 143) the child's ERR trap fires and writes a second, failing TAP result for the already-finished test. Reproduced 1 in 60 runs of `bats --jobs 4 tests/clone_lock.bats` with 6 busy loops on the host; 0 in 40 idle runs.
-- **Fix**: spawn holders as `( exec sleep N ... ) &` via a shared `tests/test_helper.bash` helper, so no shell (and no trap) remains. Applied to `tests/clone_lock.bats` here.
-- **Follow-up**: about 50 more `sleep N ... &` sites in 27 other `tests/*.bats` files share the pattern (filed separately).
+- **Fix**: spawn holders as `( exec sleep N ... ) &` via a shared `tests/test_helper.bash` helper, so no shell (and no trap) remains. The fix lands in a separate PR for `tests/clone_lock.bats`.
+- **Follow-up**: about 50 more `sleep N ... &` sites in 26 other `tests/*.bats` files share the pattern (filed separately).
