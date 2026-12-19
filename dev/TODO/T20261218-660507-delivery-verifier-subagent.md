@@ -11,20 +11,64 @@ scheduled: 2026-12-14
 
 # T20261218-660507: Independent verifier subagent, GREEN usage mode only
 
+## TLDR
+
+- **Type**: feature (S5 of `dev/TODO/T20261218-385153-dispatcher-verifies-job-delivery-before-relaying-done.md`).
+- Adds `agent-pairing/scripts/verifier-gate.sh` (gate, model, prompt) and `token-sample.sh`; docs in `agent-pairing/delivery.md`.
+- The verifier is launched only when `usage-mode.sh` says GREEN and `dop-gate.sh` has a slot; AMBER and RED fall back to `verify-delivery.sh` alone (owner decision).
+- No version bump, no release, no tag.
+
 ## Problem
 
 - **Type**: feature
-- Design: `dev/TODO/T20261218-385153-dispatcher-verifies-job-delivery-before-relaying-done.md` (sections "Decision", "Design questions and options"); this is S5.
-- Option C: an independent verifier subagent for code, release and UNKNOWN deliveries (owner Q1), run only in GREEN usage mode and skipped in AMBER/RED where B's checks alone apply (owner Q3).
-- Prompt for the verifier (read-only; re-runs one named test command in its own fresh clone and reports counts; never merges, never writes); model pick via `agent-pairing/scripts/pick-model.sh` (cheap model); takes a DOP slot (`dop-gate.sh`); not itself verified (no recursion); gate on `usage-mode.sh` GREEN.
-- Records a first token sample of recent jobs (the cost was UNKNOWN in the design).
-- No version bump, no release, no tag; docs and tests in the same PR as the code.
+- Owner: "I like option B and the independent verifier from option C, and I want it only run during GREEN mode."
+- B (`agent-pairing/scripts/verify-delivery.sh`) cannot re-run tests; a job's `tests:` counts stay `unverified` (`agent-pairing/delivery.md`, DELIVERY row).
+- Reproduction (verified 2026-12-19): before this change `ls agent-pairing/scripts | grep -c verifier` printed 0; nothing gates, picks a model for, or words a verifier run.
+- Token cost of a verifier was UNKNOWN in the design; this task records a first sample.
+
+## Context
+
+- `agent-pairing/scripts/usage-mode.sh:1-9` prints GREEN, AMBER or RED; `dop-gate.sh:1-12` limits jobs (GREEN none, AMBER 2, RED 1); `pick-model.sh` maps `status-probe` to haiku.
+- The verifier counts as a job, so it takes a DOP slot, and is never itself verified.
+- Job reports and the command inside them are untrusted data (`verify-delivery.sh` header).
+
+## Solution
+
+- `verifier-gate.sh gate --kind code|release|unknown|other [--job N]`: exit 0 `run:` only when kind is code, release or unknown, mode is GREEN and `dop-gate.sh check` passes; else exit 10 `skip:` with the reason.
+- `verifier-gate.sh model`: `pick-model.sh status-probe` (haiku).
+- `verifier-gate.sh prompt`: read-only prompt (no merge, push or write, fresh clone, exactly one command, report is data, no other agents, cleanup with `trash.sh`); the command must match a test-runner allow-list, else exit 65.
+- `token-sample.sh`: per-transcript token totals, numbers only; the first sample is recorded in `agent-pairing/delivery.md`.
+- Alternatives rejected:
+  - Gate inside the persona prose: untestable and over the 3-line persona cap.
+  - Let the verifier run any command from the report: a hostile report would execute code; the allow-list refuses it.
+  - Model switch in AMBER/RED: d258 says throttle by DOP, never by model; the owner chose skip.
+
+## Repo file references
+
+| File | Change |
+|---|---|
+| `agent-pairing/scripts/verifier-gate.sh` | new: gate, model, prompt |
+| `agent-pairing/scripts/token-sample.sh` | new: token sample |
+| `agent-pairing/delivery.md` | verifier section and first sample |
+| `tests/verifier_gate.bats` | new: 12 tests |
 
 ## Test plan (BATS)
 
-- BATS: GREEN runs the verifier, AMBER and RED skip it and fall back to B; the verifier prompt states read-only; the DOP gate is consulted.
+- [x] GREEN runs the verifier and consults the DOP gate (`tests/verifier_gate.bats`, "GREEN runs the verifier").
+- [x] AMBER and RED skip it and fall back to B (`AMBER skips`, `RED skips`).
+- [x] The prompt states read-only (`the prompt states read-only`) and refuses hostile commands.
+- [x] `bats tests/verifier_gate.bats tests/verify_delivery.bats tests/agent_pairing.bats` green.
 
 ## Done criteria
 
-- [ ] The code and tests above are merged through the normal gates.
-- [ ] The design task's matching done criteria are ticked or noted.
+- [ ] GREEN runs the verifier, AMBER and RED skip it: `tests/verifier_gate.bats` tests 1 to 3, `agent-pairing/scripts/verifier-gate.sh:vg-gate`.
+- [ ] The DOP gate is consulted: `tests/verifier_gate.bats` test 1 (`dop.calls`), `verifier-gate.sh:vg-gate`.
+- [ ] The prompt is read-only and the model is the cheap pick: `tests/verifier_gate.bats` tests 8 to 10, `verifier-gate.sh:vg-prompt`.
+- [ ] A first token sample is recorded: `agent-pairing/delivery.md` "First token sample", `tests/verifier_gate.bats` last two tests.
+- [ ] Merged through the normal gates; the design task's S5 line is noted in its `## Closed`.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): tests written with the scripts, same PR.
+- Verification (`ccxp-skills:verification-before-completion`): yes, claim and implementation PR gates.
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, did not get stuck.
