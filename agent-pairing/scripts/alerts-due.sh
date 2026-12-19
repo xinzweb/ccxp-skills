@@ -176,7 +176,7 @@ function ad-table() { local d; d="$(ad-state-dir)" || return 1; echo "$d/alerts.
 function ad-keep-cutoff() { echo $(( $(ad-now) - $(ad-int 7 "${CCXP_ALERTS_KEEP_DAYS:-}") * 86400 )); }
 
 function ad-record() {
-  local ts="${1:-}" state="${2:-}" run="${3:-}" wf="${4:-}" tab file cutoff tmp l lts lstate lrun lwf lupd found=0 out=""
+  local ts="${1:-}" state="${2:-}" run="${3:-}" wf="${4:-}" tab file cutoff tmp lts lstate lrun lwf lupd out=""
   ad-is-ts "$ts" || { echo "alerts-due: record needs a message ts like 1731500000.123456 (got '$ts')" >&2; return 2; }
   case "$state" in reported|running|done|unhandled) ;; *) echo "alerts-due: record state must be reported|running|done|unhandled (got '$state')" >&2; return 2 ;; esac
   # fields are tab separated: refuse anything that could break a line
@@ -189,8 +189,7 @@ function ad-record() {
       ad-is-ts "$lts" || continue
       ((${lts%%.*} >= cutoff)) || continue
       if [ "$lts" = "$ts" ]; then
-        found=1
-        [ "$lstate" = done ] && state=done
+        [ "$lstate" = "done" ] && state=done
         [ -n "$run" ] || { [ "$lrun" = - ] || run="$lrun"; }
         [ -n "$wf" ] || { [ "$lwf" = - ] || wf="$lwf"; }
         continue
