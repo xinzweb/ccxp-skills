@@ -1,9 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 2
 source: T20261218-206403 follow-up (CI run 50445740863)
 description: convert the remaining background sleep sites in tests/*.bats to spawn_sleeper so none can print a spurious not-ok
 type: chore
+claimed_by: cc1-9f320372:f4af0b02fba1849b
+claimed_role: interactive
+claimed_session: 89c13ab7
+scheduled: 2026-12-14
 ---
 
 # T20261218-383160: tests: move the remaining background sleep sites to spawn_sleeper
