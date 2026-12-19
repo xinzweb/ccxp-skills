@@ -174,3 +174,32 @@ setup() {
 @test "drive passes --no-isolate to its internal stage, claim and land calls" {
   grep -q 'calls to `/task stage`, `/task claim` and `/land` pass `--no-isolate`' "$REPO_ROOT/drive/SKILL.md"
 }
+
+@test "release removes the empty branch acquire created (T20261216-360417)" {
+  cd "$CLONE"
+  p="$(bash "$SI" acquire T1 demo 2>/dev/null)"
+  run bash "$SI" release "$p"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"removed empty branch t1-demo"* ]]
+  [ ! -d "$p" ]
+  ! git -C "$CLONE" show-ref -q --verify refs/heads/t1-demo
+}
+
+@test "release keeps a branch that has a commit beyond the default branch" {
+  cd "$CLONE"
+  p="$(bash "$SI" acquire T1 demo 2>/dev/null)"
+  echo work > "$p/w.txt"; git -C "$p" add -A; git -C "$p" commit -qm w
+  run bash "$SI" release "$p"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"removed empty branch"* ]]
+  git -C "$CLONE" show-ref -q --verify refs/heads/t1-demo
+}
+
+@test "release keeps an empty branch that was pushed" {
+  cd "$CLONE"
+  p="$(bash "$SI" acquire T1 demo 2>/dev/null)"
+  git -C "$p" push -q origin t1-demo
+  run bash "$SI" release "$p"
+  [ "$status" -eq 0 ]
+  git -C "$CLONE" show-ref -q --verify refs/heads/t1-demo
+}

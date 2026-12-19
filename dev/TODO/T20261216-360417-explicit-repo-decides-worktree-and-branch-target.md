@@ -39,7 +39,7 @@ scheduled: 2026-12-14
 - **The branch is left behind by design**: `_worktree/self-isolate.sh:70-78` creates `t<id>-<slug>` with `worktree add -b`, and `ws_release` (`:85-100`) removes the worktree and runs `worktree prune` but never the branch; a later `acquire` of the same name resumes it ("never reset it").
 - **Rule it must keep**: `dev/guidelines.md` Multi-repo: mutating work never happens in another live session's working tree, only in a worktree or ephemeral clone.
 
-## Design
+## Solution
 
 - **Scope after T20261217-350760** (2026-12-17): that task ships `active.sh work-root ... --repo`, `DRIVE_NO_ACTIVE` / `CCXP_NO_ACTIVE` in `active-resolve`, the `queue-op.sh --repo` worktree route and a refusal for a write from another repo's clone without `--repo`. What stays here: `ws_release` removing the empty branch (and its three `tests/self_isolate.bats` cases); the `--repo` plumbing, the `DRIVE_NO_ACTIVE` criterion, the `queue-op.sh --repo` route and the verb docs, including `/task new` forwarding `--repo` to `/task stage`, are done there, so the matching Design, Test plan and Done lines below are satisfied by that task. Where the text below says "No `--repo`: behaviour unchanged", the refusal of T20261217-350760 applies instead.
 
@@ -62,6 +62,20 @@ scheduled: 2026-12-14
   - Tell every caller to set `DRIVE_NO_ACTIVE=1`: a per-caller convention that failed three times in one day; the resolver must be right by default.
   - Make `--repo` only a read-side filter: the write side (worktree and branch) is where the damage happened.
   - Delete the branch in `acquire`'s caller instead: `/task claim` and `/drive` keep the worktree and branch across several turns; only release knows the work is over.
+
+## Root cause
+
+- `_worktree/self-isolate.sh:85-100` `ws_release` removes the worktree and prunes, but never the `t<id>-<slug>` branch that `ws_acquire` created with `worktree add -b` (`:70-78`); verified by reading the code.
+- Introduced with the helper itself (T20261020-260751); deliberate for resume ("never reset it"), an oversight for a branch that never got a commit.
+- The `--repo` half of the original report was fixed by T20261217-350760.
+
+## Repo file references
+
+| File | Change |
+|------|--------|
+| `_worktree/self-isolate.sh` | `ws_release` deletes the empty, unpushed branch (`git branch -d`) |
+| `tests/self_isolate.bats` | three release cases: empty branch removed, branch with a commit kept, pushed branch kept |
+| `_repos/README.md` | already states the precedence rule (T20261217-350760); no change |
 
 ## Test plan
 
