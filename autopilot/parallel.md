@@ -49,3 +49,10 @@ The cycles are independent: each has its own clone, claim, ledger row and report
 - Input: the HUD's `rate-limits.json` (`hud/scripts/hud-rate-cache.sh read`), only when younger than `quota_max_age_minutes` (10); absent or stale changes nothing.
 - Decision per window (5h and 7d, the tighter wins): the burn rate so far projected over the time left. A window that would not run out before its reset changes nothing, however little is left. One that would: at or below `quota_low_pct` (20) left it is the floor (`reserved_slots` + 1, new routine dispatch paused, `routine-free` 0, running cycles finish); up to twice that it is reduced to half of `max_dop` (never under the floor).
 - Caveats: running cycles cannot be shrunk; the quota is shared by every session of the account, so the cache can lag another session's burn; urgent work in the reserved slots is not paused.
+
+## Verify before record (T20261218-257146)
+
+- `autopilot-state.sh verify <report> [--clone <dir>]` (default clone: the dispatch clone) runs `agent-pairing/scripts/verify-delivery.sh --expect-merged` on each `MERGED:` line: the PR must be merged with its commit on `origin/main`, and no claim PR of the task may be left open.
+- A failed check becomes `NEEDS-ATTENTION: T<id> — delivery check failed: <why>`; an unverifiable one (no PR named, `gh` or origin unreadable) becomes `… delivery not verified: <why>`. Neither is ever `merged`, so `ap-record`, `ap-cap` and `merged_count` count only verified merges, and the visit is stalled.
+- An `ADVANCED:` line is kept unless a claim PR of its task is still open (an unreadable `gh` keeps it). Other lines pass through unchanged. Report text is never executed or echoed in a reason.
+- Feed the output of `verify` to `classify`, `plan` and `attention`.
