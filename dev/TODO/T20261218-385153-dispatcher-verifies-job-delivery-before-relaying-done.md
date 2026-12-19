@@ -1,15 +1,16 @@
 ---
-status: Design
+status: In Progress
 estimation: 1
 source: owner conversation, 2026-12-18 (dispatcher should review the delivered work of its subagents)
 description: Design how the dispatcher verifies each background job's delivery (merged, closed, released, finished, cleaned up) before relaying done, instead of relaying the job's own report
 type: research
 related: dev/JOURNAL/2026-11-20-T20261120-105513-persona-idle-wake-readonly-checks.md, dev/JOURNAL/2026-11-24-T20261124-147908-retro-persona-review-step-and-script.md
 depends_on: [T20261218-257146, T20261218-660507, T20261218-225255]
-claimed_by: cc1-9f320372:0e6bbba08c1a7de6
+claimed_by: cc1-9f320372:55eabbd9840be3d8
 claimed_role: interactive
 claimed_session: 89c13ab7
 scheduled: 2026-12-14
+claimed_takeover_from: cc1-9f320372:0e6bbba08c1a7de6
 ---
 
 # T20261218-385153: Design: the dispatcher verifies each job's delivery before it relays "done"
