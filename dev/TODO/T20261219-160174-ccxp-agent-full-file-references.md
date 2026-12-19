@@ -31,17 +31,17 @@ type: feature
   - Includes context-file links and job reports.
 - **The rule**:
   - Never a bare filename, a relative path or a `~` path.
-  - On `origin/<default>`: `https://github.com/<owner>/<repo>/blob/<default>/<path>`, plus `#L<n>` when a line is cited.
+  - On `origin/<default>` (path exists there and the local content matches): `https://github.com/<owner>/<repo>/blob/<default>/<path>`, plus `#L<n>` when a line is cited.
   - Not on `origin/<default>`: absolute path from `/`.
 - **Open design points**:
   - How to decide "merged": the path exists in `origin/<default>` after a fresh `git fetch`; test with `git cat-file -e origin/<default>:<path>` (or `git ls-tree`), not `git branch -r --contains`.
-  - Resolve `<default>` from `origin/HEAD` (`git symbolic-ref refs/remotes/origin/HEAD`), never a hard-coded `main`.
+  - Resolve `<default>` from `origin/HEAD` (`git symbolic-ref refs/remotes/origin/HEAD`), never a hard-coded `main` (strip `refs/remotes/origin/`; if `origin/HEAD` is unset, `git remote set-head origin -a`).
   - Compare content too: a file edited locally after the merge is local WIP, so show its absolute path (or mark it modified).
   - Commit-sha pinning (permalink) is optional: the owner reads the default branch, so a branch URL is the baseline; decide at design time whether to pin.
   - Files on unmerged PR or feature branches, and in `/tmp` clones, count as local.
   - Private-repo URLs are fine.
-  - Helper script: given a path, print the URL or the absolute path, and exit non-zero when the path cannot be resolved.
-  - Bats test plan: path on `origin/<default>` gives a URL; untracked file, file only on a feature branch and file in a `/tmp` clone give an absolute path; `#L<n>` anchor; relative, `~` and bare-name inputs resolve to absolute; non-`main` default branch; locally modified file.
+  - Helper script: given a path, print the URL or the absolute path, and exit non-zero when the input cannot be resolved (a bare name that matches no file).
+  - Bats test plan: path on `origin/<default>` gives a URL; untracked file, file only on a feature branch and file in a `/tmp` clone give an absolute path; `#L<n>` anchor; relative and `~` inputs resolve to absolute; a bare name resolves when exactly one file matches, else non-zero; non-`main` default branch; locally modified file.
   - Persona size: `tests/agent_pairing.bats` caps `assets/ccxp-agent.md` at 48500 bytes (now about 38.4 KB); keep the rule to a few lines and put detail in a doc under `agent-pairing/`.
   - Job prompts (`agent-pairing/job-prompt.md`) carry the same rule so job reports comply.
   - A test or lint check on the persona and job-prompt text, if feasible.
