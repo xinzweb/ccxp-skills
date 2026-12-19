@@ -115,4 +115,3 @@ scheduled: 2026-12-14
 - Verification (`ccxp-skills:verification-before-completion`): yes, pre-PR
 - Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, one quick fix (branch.remote tracking set by worktree add -b)
 - Receiving code review (`superpowers:receiving-code-review`): see PR
-
