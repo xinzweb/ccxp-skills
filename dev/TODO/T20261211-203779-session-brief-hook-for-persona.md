@@ -36,11 +36,13 @@ claimed_session: 89c13ab7
 - **Hook**:
   - fetch the cwd repo, and the active repo (`_repos/active.sh resolve`) when it is another path; timeout 15 when a `timeout`/`gtimeout` exists; silent on failure except the one stale-refs fact line.
   - alerts line only when the persona is in use (profile `settings.json` `.agent == ccxp-agent`, the pattern of `hooks/persona-check.sh:45` and `hooks/terms-hook.sh:29`), using `--peek`. the line says an alerts read is due and the window start (a fact).
-  - two modes so a slow fetch cannot lose the alerts line (one JSON object is printed at the end, a timeout kill loses it all): `session-brief-hook.sh alerts` and `session-brief-hook.sh freshness`, wired as two `startup|resume` entries in `hooks.json` (alerts timeout 5, freshness timeout 20); one shared 15 s budget across the cwd and active-repo fetches.
-  - harden for bash 3.2 (stock macOS): the empty `tmo=()` array expands as `${tmo[@]+"${tmo[@]}"}` under `set -u` (verified failing as written at `hooks/session-brief-hook.sh:16`, which would inject a false "fetch failed" fact).
+  - two modes so a slow fetch cannot lose the alerts line (one JSON object is printed at the end, a timeout kill loses it all): `session-brief-hook.sh alerts` and `session-brief-hook.sh freshness`, wired as two `startup|resume` entries in `hooks.json` (alerts timeout 5, freshness timeout 20); one elapsed-time deadline (12 s) shared by the cwd and active-repo fetches: each fetch gets `timeout <remaining>` when a timeout tool exists, and the active-repo fetch is skipped once the deadline has passed; without a timeout tool the hook's own 20 s limit bounds it, and the facts are printed only after the fetches finish (a kill loses only the freshness line, never the alerts line, which is its own hook).
+  - the alerts fact names no relative path: it says a read is due and the window start; `agent-pairing/alerts.md` is named in the persona, not the hook.
+  - accepted: the hook ships in the same plugin as the persona and the persona refreshes from the same plugin version, so the hook loads whenever the shrunk persona is installed.
+  - harden for bash 3.2 (stock macOS): the empty `tmo=()` array expands as `${tmo[@]+"${tmo[@]}"}` under `set -u` (verified failing as written at `hooks/session-brief-hook.sh:19`, which would inject a false "fetch failed" fact).
   - the freshness fetch is not persona-gated on purpose: it is read-only (writes only inside `.git`) and safe for every plugin user; only the alerts line is gated.
 - **Persona**:
-  - Measured: the two sections are 1609 bytes (lines 36-44 and 60-63); a draft of 1001 bytes saves 625 (persona 39022 to about 38397).
+  - Measured: the two sections are 1609 bytes (lines 36-44 and 60-63); the draft saves about 600 to 625 bytes, so it is re-measured with `wc -c` after the edit and trimmed until the persona is at most 38422.
   - "Repo freshness": drop the session-start fetch command, the never-prune rule and the quick-lookups bullet (all kept in `agent-pairing/repo-freshness.md`, which the persona points at); keep never-touch-the-clone, the before-a-lookup refetch (5 minutes) and the active-repo rule (via `_repos/active.sh resolve`).
   - "Slack alerts check": drop the window/`plan`/`done`/`record` parenthetical (kept in `alerts.md`); when the session brief says a read is due the persona runs `check` once (it records the window, so the first turn's `check` is not a second read), and on each turn and wake `check` runs; keep d115 read-only and one `labrun-rca` job per alert.
   - The carve-out list in the inline paragraph (line 20) keeps `git fetch origin` and `alerts-due.sh`.
@@ -55,7 +57,7 @@ claimed_session: 89c13ab7
 - [ ] `bats tests/alerts_due.bats`: `check --peek` prints the window, writes no `last-check`, exits 1 when too soon or not duty owner.
 - [ ] `bats tests/session_brief_hook.bats`: freshness line, alerts line only with persona gate, peek leaves the window unconsumed, failed fetch, silent paths, active-repo fetch.
 - [ ] Persona size/lint tests and `bats tests/persona_check.bats tests/hooks_json*.bats` (whichever exist) stay green.
-- [ ] `wc -c agent-pairing/assets/ccxp-agent.md` is at most 38422 (draft gives about 38397); `git diff` shows no change to consent, Authorization, d115 or CI-failure wording.
+- [ ] `wc -c agent-pairing/assets/ccxp-agent.md` is at most 38422 (re-measured after the edit); `git diff` shows no change to consent, Authorization, d115 or CI-failure wording.
 - [ ] Post-merge, unverified here: an autopilot wake fires `UserPromptSubmit` (kept as persona text until confirmed).
 
 ## Done criteria
