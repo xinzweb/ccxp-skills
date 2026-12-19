@@ -31,7 +31,7 @@ function hw-state-dir() {
 function hw-is-ours() {
   local cmd
   cmd="$(ps -o command= -p "$1" 2>/dev/null)" || return 1
-  [[ "$cmd" == *"hud/web/server.py"* && "$cmd" == *"--state-dir $2"* ]]
+  [[ "$cmd" == *"hud/web/server.py"* && ( "$cmd" == *"--state-dir $2" || "$cmd" == *"--state-dir $2 "* ) ]]
 }
 
 function hw-pid() { local p; p="$(cat "$1/pid" 2>/dev/null)" || return 1; [[ "$p" =~ ^[0-9]+$ ]] && printf '%s' "$p"; }
@@ -97,7 +97,8 @@ function hw-on() {
     esac
   done
   if [[ -n "$port" ]]; then
-    [[ "$port" =~ ^[0-9]+$ ]] && (( port >= 1024 && port <= 65535 )) || { hw-say "--port must be a number from 1024 to 65535"; return 2; }
+    if ! [[ "$port" =~ ^[0-9]{4,5}$ ]] || (( 10#$port < 1024 || 10#$port > 65535 )); then hw-say "--port must be a number from 1024 to 65535"; return 2; fi
+    port=$(( 10#$port ))
   fi
   command -v python3 >/dev/null 2>&1 || { hw-say "python3 is required and was not found"; return 1; }
   command -v jq >/dev/null 2>&1 || { hw-say "jq is required and was not found"; return 1; }
@@ -119,7 +120,8 @@ function hw-on() {
   ( cd "$dir" && exec nohup python3 "$_HW_SERVER" --port "$port" --state-dir "$dir" 3>&- >"$dir/server.log" 2>&1 </dev/null ) &
   disown 2>/dev/null || true
   for i in $(seq 1 50); do
-    if pid="$(hw-live "$dir")" && curl -s -o /dev/null --max-time 2 "http://127.0.0.1:$port/healthz"; then
+    # No cleaning in this loop: a pid file that is not there yet is just "not started yet", never a stale one.
+    if pid="$(hw-pid "$dir")" && kill -0 "$pid" 2>/dev/null && hw-is-ours "$pid" "$dir" && curl -s -o /dev/null --max-time 2 "http://127.0.0.1:$port/healthz"; then
       hw-say "running http://127.0.0.1:$port/ (pid $pid). $(hw-session-note "$dir")"
       return 0
     fi
