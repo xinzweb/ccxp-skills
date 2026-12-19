@@ -1,8 +1,12 @@
 ---
-status: Open
+status: In Progress
 estimation: 2
 source: design T20261218-385153 (owner decision 2026-12-18, option B plus GREEN-only verifier)
 description: DELIVERY block in the job prompt and its parser
+claimed_by: cc1-9f320372:0e6bbba08c1a7de6
+claimed_role: interactive
+claimed_session: 89c13ab7
+scheduled: 2026-12-14
 ---
 
 # T20261218-183581: DELIVERY block in the job prompt and its parser
