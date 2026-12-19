@@ -166,7 +166,7 @@ claimed_takeover_from:
 
 ## Closed (2026-12-19)
 
-- Closed by a forced claim takeover (owner: "n30 ok"): the holder `cc1-9f320372:0e6bbba08c1a7de6` was a deleted autopilot clone; claim PR #739. `task_claim.sh reclaimable` read it as live because it only reclaims In Progress/Review claims (`_session/task_claim.sh:308-310`); filed T20261219-379897 for that.
+- Closed by a forced claim takeover (owner: "n30 ok"): the holder `cc1-9f320372:0e6bbba08c1a7de6` was a deleted autopilot clone; claim PR #739. `task_claim.sh reclaimable` read it as live because it only reclaims In Progress/Review claims (`_session/task_claim.sh:357-360`); filed T20261219-379897 for that.
 - Shipped in S1 #694 (`verify-delivery.sh` core), S2 #699 (DELIVERY block and parser), S3 #703 (persona rule and `agent-pairing/delivery.md`), S4 #711 (autopilot verify-before-record), S5 #716 (GREEN-only verifier), S6 #719 (duplicate, queue and leftover checks; closed in #720).
 - Met, checked against main on 2026-12-19:
   - check commands and tests: `agent-pairing/delivery.md` "What it checks" table names each command; `tests/verify_delivery.bats` has 46 tests, all pass.
