@@ -35,11 +35,12 @@ claimed_session: 89c13ab7
 - **Peek**: `alerts-due.sh check --peek` prints what `check` would print (window start, or exit 1 when not due or not duty owner) and writes nothing; `check` is unchanged.
 - **Hook**:
   - fetch the cwd repo, and the active repo (`_repos/active.sh resolve`) when it is another path; timeout 15 when a `timeout`/`gtimeout` exists; silent on failure except the one stale-refs fact line.
-  - alerts line only when the persona is in use (SessionStart input `agent_type` is `ccxp-agent`, or the profile `settings.json` `agent` is `ccxp-agent`), using `--peek`; the line says an alerts read is due and the window start (a fact).
+  - alerts line only when the persona is in use (profile `settings.json` `.agent == ccxp-agent`, the pattern of `hooks/persona-check.sh:45` and `hooks/terms-hook.sh:29`), using `--peek`, and run BEFORE the fetch so a slow fetch cannot lose it; the line says an alerts read is due and the window start (a fact).
   - wire in `hooks.json` as its own `startup|resume` group, timeout 20.
 - **Persona**:
-  - "Repo freshness": drop the session-start fetch and the command line; keep never-touch-the-clone, the before-a-lookup refetch (5 minutes), active repo and lookups rules, and say the session brief reports the start fetch.
-  - "Slack alerts check": say the session brief reports when a read is due at session start (then run `check` once to take the window); keep each-turn and each-wake `check`, d115 read-only, one `labrun-rca` job per alert.
+  - Measured: the two sections are 1609 bytes (lines 36-44 and 60-63); a draft of 1001 bytes saves 625 (persona 39022 to about 38397).
+  - "Repo freshness": drop the session-start fetch command, the never-prune rule and the quick-lookups bullet (all kept in `agent-pairing/repo-freshness.md`, which the persona points at); keep never-touch-the-clone, the before-a-lookup refetch (5 minutes) and the active-repo rule (via `_repos/active.sh resolve`).
+  - "Slack alerts check": drop the window/`plan`/`done`/`record` parenthetical (kept in `alerts.md`); say a read is due when the session brief says so, and on each turn and wake `check` runs; keep d115 read-only and one `labrun-rca` job per alert.
   - The carve-out list in the inline paragraph (line 20) keeps `git fetch origin` and `alerts-due.sh`.
   - Update `agent-pairing/repo-freshness.md` and `alerts.md` to match.
 - **Alternatives rejected**:
@@ -52,7 +53,7 @@ claimed_session: 89c13ab7
 - [ ] `bats tests/alerts_due.bats`: `check --peek` prints the window, writes no `last-check`, exits 1 when too soon or not duty owner.
 - [ ] `bats tests/session_brief_hook.bats`: freshness line, alerts line only with persona gate, peek leaves the window unconsumed, failed fetch, silent paths, active-repo fetch.
 - [ ] Persona size/lint tests and `bats tests/persona_check.bats tests/hooks_json*.bats` (whichever exist) stay green.
-- [ ] `wc -c agent-pairing/assets/ccxp-agent.md` is at most 38422; `git diff` shows no change to consent, Authorization, d115 or CI-failure wording.
+- [ ] `wc -c agent-pairing/assets/ccxp-agent.md` is at most 38422 (draft gives about 38397); `git diff` shows no change to consent, Authorization, d115 or CI-failure wording.
 - [ ] Post-merge, unverified here: an autopilot wake fires `UserPromptSubmit` (kept as persona text until confirmed).
 
 ## Done criteria
@@ -67,10 +68,11 @@ claimed_session: 89c13ab7
 | File | Lines | Purpose |
 |---|---|---|
 | `hooks/session-brief-hook.sh` | 1-37 | prototype to harden and wire |
-| `agent-pairing/scripts/alerts-due.sh` | 77-97 | `ad-check`, gains `--peek` |
-| `hooks/hooks.json` | 28-38 | SessionStart groups, new entry |
+| `agent-pairing/scripts/alerts-due.sh` | 73-93 | `ad-check` (window written at 83), gains `--peek` |
+| `hooks/hooks.json` | 3-46 | SessionStart groups, new entry |
 | `agent-pairing/assets/ccxp-agent.md` | 36-62 | the two sections to shrink |
-| `agent-pairing/repo-freshness.md`, `agent-pairing/alerts.md` | all | procedure pages to keep in step |
+| `agent-pairing/repo-freshness.md`, `agent-pairing/alerts.md` | all | procedure pages to keep in step (`repo-freshness.md:18` says `repos.sh active`, must become `_repos/active.sh resolve`) |
+| `hooks/persona-check.sh` | 45 | refreshes the live persona from the bundled file (owner-awareness path) |
 
 ## Root cause
 
