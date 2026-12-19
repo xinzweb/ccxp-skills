@@ -10,7 +10,8 @@
 # reaches gh or git matched a pattern first.
 #
 # Checks (each prints one line; a check that cannot be run prints `unverified:`):
-#   ledger   --job <n>: the ledger row is no longer `running` (ledger.sh show, read-only)
+#   ledger   --job <n>: the ledger row is no longer `running` (ledger.sh show --all, read-only; `ledger.sh finish` drops the row;
+#            a missing or unreadable ledger is `unverified`)
 #   clones   --job <n>: no <tmp-root>/job<n>-* clone or worktree is left behind (default tmp root /tmp)
 #   PR       each PR number: state MERGED and its merge commit is on origin/main of --clone (default .);
 #            CLOSED unmerged is FAIL; OPEN is `unverified` (FAIL with --expect-merged)
@@ -60,12 +61,12 @@ vd-check-ledger() { # <job> <ledger-file>
   if ! json=$(CCXP_LEDGER_FILE="$lf" bash "$here/../../hud/scripts/ledger.sh" show --all 2>/dev/null) || [[ -z "$json" ]]; then
     vd-say unverified "ledger row $job (ledger unreadable)"; return
   fi
-  if printf '%s' "$json" | jq -e --argjson j "$job" '(.running // []) | any(.job == $j)' >/dev/null 2>&1; then
+  if ! printf '%s' "$json" | jq -e '.schema' >/dev/null 2>&1; then
+    vd-say unverified "ledger row $job (ledger missing or unreadable)"
+  elif printf '%s' "$json" | jq -e --argjson j "$job" '(.running // []) | any(.job == $j)' >/dev/null 2>&1; then
     vd-say FAIL "ledger row $job is still running"
-  elif printf '%s' "$json" | jq -e . >/dev/null 2>&1; then
-    vd-say verified "ledger row $job is not running"
   else
-    vd-say unverified "ledger row $job (ledger unreadable)"
+    vd-say verified "ledger row $job is not running"
   fi
 }
 
@@ -129,7 +130,7 @@ vd-check-task() { # <clone> <task-id>
   jf=$(git -C "$clone" ls-tree -r --name-only origin/main -- dev/JOURNAL 2>/dev/null | grep -E "/[0-9]{4}-[0-9]{2}-[0-9]{2}-${id}[-.]" | head -1)
   if [[ -n "$jf" ]]; then
     body=$(git -C "$clone" show "origin/main:$jf" 2>/dev/null) || { vd-say unverified "$id (journal file unreadable)"; return; }
-    status=$(printf '%s\n' "$body" | awk '/^---$/{f++; next} f==1 && /^status:/{sub(/^status:[ ]*/,""); print; exit}')
+    status=$(printf '%s\n' "$body" | awk '/^---$/{f++; next} f==1 && /^status:/{sub(/^status:[ ]*/,""); print; exit}' | sed -E 's/^["'"'"']//')
     claim=$(printf '%s\n' "$body" | awk '/^---$/{f++; next} f==1 && /^claimed_by:/{sub(/^claimed_by:[ ]*/,""); print; exit}' | sed -E 's/^["'"'"']//; s/["'"'"'][ ]*$//; s/[ ]+$//')
     case "$claim" in null | "~" | '""' | "''") claim="" ;; esac
     if [[ "$status" != Done* ]]; then vd-say FAIL "$id is in dev/JOURNAL but its status is not Done"; return; fi
@@ -193,7 +194,8 @@ verify-delivery() {
   }
   for n in ${prs[@]+"${prs[@]}"}; do vd-check-pr "$clone" "$n" "$expect"; done
   for n in ${shas[@]+"${shas[@]}"}; do
-    if vd-on-main "$clone" "$n"; then vd-say verified "commit ${n:0:7} is on origin/main"
+    if ! git -C "$clone" cat-file -e "$n^{commit}" 2>/dev/null; then vd-say unverified "${n:0:7} is not a commit in this clone (stale clone or not a commit id)"
+    elif vd-on-main "$clone" "$n"; then vd-say verified "commit ${n:0:7} is on origin/main"
     else vd-say FAIL "commit ${n:0:7} is not on origin/main"; fi
   done
   for n in ${tasks[@]+"${tasks[@]}"}; do vd-check-task "$clone" "$n"; done
