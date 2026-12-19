@@ -82,7 +82,7 @@ scheduled: 2026-12-14
 
 ## Closed (2026-12-19)
 
-- Shipped in the PR that closes this task (see the PR list for `t20261219-320805-hud-web-per-profile`): `hud/web/server.py`, `hud/web/page.js`, `hud/web/index.html`, `hud/scripts/hud-web.sh`, tests in `tests/hud_web.bats` and `tests/hud_web_render.bats`, docs in `hud/README.md` and `hud/HELP.md`.
+- Shipped in PR #750: `hud/web/server.py`, `hud/web/page.js`, `hud/web/index.html`, `hud/scripts/hud-web.sh`, tests in `tests/hud_web.bats` and `tests/hud_web_render.bats`, docs in `hud/README.md` and `hud/HELP.md`.
 - Met: all done criteria above (37 bats tests green locally, a smoke run on a test port).
 - External: the owner updates the plugin and runs `/hud web off` then `/hud web on` once (an old per-session server keeps its old behaviour until restarted).
 - Quality regression (shellcheck_info,max_fn_lines,file_loc): the feature adds about 220 lines to the server and the lifecycle script (per-session contexts, registry-driven sessions, port scan); the info-level shellcheck note is the pre-existing `source` that shellcheck cannot follow, and no function was split because each new one is a single-purpose helper.
