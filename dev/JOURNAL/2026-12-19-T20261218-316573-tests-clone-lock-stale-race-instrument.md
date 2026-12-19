@@ -1,13 +1,13 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: CI run 50448121105 (tests workflow, bats shard 2/4), job 50
 type: bug
 description: clone_lock.bats stale-lock race failed once in CI with no captured evidence; make the test print what the two takers saw
 related: T20261218-206403, T20261218-383160
-claimed_by: cc1-9f320372:f851f7f978a4926b
-claimed_role: interactive
-claimed_session: 89c13ab7
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-14
 ---
 
@@ -27,3 +27,17 @@ scheduled: 2026-12-14
   - 1600 direct races of two takers (macOS) and 500 under `set -eE` on Linux with load.
 - **Code reading** (`_session/clone-lock.sh`): the guard-directory protocol serialises takers; no interleaving found that yields 0 or 2 winners. `_cl_mtime` returns non-zero when the dir vanishes mid-call, which aborts a `set -e` caller (loser only, so it cannot change the count).
 - **Plan (instrumentation, no retry, no loosened assertion, d220)**: when `wins` is not 1, the test prints both takers' output, the lock state and holder file, and `ps lstart` of the three pids, so the next occurrence proves the cause. Then fix at that cause.
+
+## Closed (2026-12-19)
+
+- Shipped: `tests/clone_lock.bats` `_dump_stale_race` prints both takers' output, the lock directory, the holder file, the state and each pid's `ps` start time to fd 3 whenever the stale-race test's `wins` is not 1.
+- Verified by forcing a double win locally (both takers given one pid): the block appears in the bats output; the 20 tests of the file pass.
+- Cause stays Unconfirmed. The next failure of this test carries the evidence; fix it at that cause then (d220: no retry, no loosened assertion).
+- Quality probe: not run (a test-only diagnostic, no production code touched).
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no, diagnostic-only change; the dump was checked by forcing a failure
+- Verification (`ccxp-skills:verification-before-completion`): yes, forced-failure run and full file run
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no
+- Receiving code review (`superpowers:receiving-code-review`): no findings
