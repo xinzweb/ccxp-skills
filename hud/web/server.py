@@ -178,8 +178,8 @@ class App:
         out = []
         if state == "ok":
             for row in rows:
-                if row.get("live") is not True:
-                    continue
+                if row.get("live") is not True or row.get("child_of"):
+                    continue  # a nested claude joins its parent's anchor: one column per anchor, not per child
                 sid = row["session"]
                 ctx = dict(self.read_context(sid))
                 ctx["session_id"] = sid
