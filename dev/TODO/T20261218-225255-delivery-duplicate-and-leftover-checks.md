@@ -1,3 +1,11 @@
+---
+status: Open
+estimation: 2
+depends_on: [T20261218-276338]
+source: design T20261218-385153 (owner: "470, i like your suggestions", and "I like option B and the independent verifier from option C, and I want it only run during GREEN mode.", 2026-12-18)
+description: Duplicate-task and leftovers checks in verify-delivery.sh
+---
+
 # T20261218-225255: Duplicate-task and leftovers checks in verify-delivery.sh
 
 ## Problem
