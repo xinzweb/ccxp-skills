@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# PreToolUse hook (matcher: Bash). Refuses a tool call that tries to make a bus note look owner-typed
+# (T20261219-132548): the owner-send subcommand, an origin flag or env var, or a direct write into the bus folder.
+# Only the UserPromptSubmit hook (`bus.sh owner-send`) may write origin "owner"; the model's own `bus.sh send` is always "agent".
+# Limit: a text match on the command line stops accidents and injected instructions inside one OS user, not a determined
+# local attacker (no signing key; spec: dev/docs/cross-account-bus-spec.md).
+# - Deny is a JSON permissionDecision "deny" on stdout (exit 0), like rm-guard.sh. Fails OPEN without jq.
+set -uo pipefail
+
+function bus-origin-guard() {
+  local json cmd why="" lc
+  json="$(cat)"
+  command -v jq >/dev/null 2>&1 || return 0
+  cmd="$(jq -r '.tool_input.command // empty' <<<"$json" 2>/dev/null)" || return 0
+  [[ -n "$cmd" ]] || return 0
+  lc="$(printf '%s' "$cmd" | tr '[:upper:]' '[:lower:]')"
+  if [[ "$lc" =~ owner[-_]send ]]; then why="the owner-send path"
+  elif [[ "$lc" =~ bus_origin ]]; then why="BUS_ORIGIN"
+  elif [[ "$lc" =~ --origin ]]; then why="an --origin flag"
+  elif [[ "$lc" =~ origin[^a-z0-9]{0,8}owner ]]; then why="origin owner"
+  elif [[ "$lc" =~ (\.ccxp/bus|ccxp_bus_root) && "$lc" =~ (inbox|archive) \
+      && "$lc" =~ (\>|tee|sed|cp|mv|dd|ln|install|perl|python|ruby|node|truncate|awk) ]]; then why="a write into the bus folder"
+  fi
+  [[ -n "$why" ]] || return 0
+  jq -cn --arg w "$why" '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny",
+    permissionDecisionReason: ("bus-origin-guard: refused (" + $w + "). A bus note is marked owner only when the owner typed /bus send or /bus reply themselves (the prompt hook writes it). Notes you send are always marked agent: use plain `bus.sh send`; never set or fake an origin.")}}'
+}
+
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+  bus-origin-guard "$@"
+fi
