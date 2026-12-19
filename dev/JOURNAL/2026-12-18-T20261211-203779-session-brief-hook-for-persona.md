@@ -1,13 +1,13 @@
 ---
-status: Design
+status: Done
 scheduled: 2026-12-14
 estimation: 2
 type: feature
 source: spike T20261207-299714 (dev/docs/2026-12-11-hooks-vs-persona-spike.md)
 related: T20261207-299714, E2
-claimed_by: cc1-9f320372:f4af0b02fba1849b
-claimed_role: interactive
-claimed_session: 89c13ab7
+claimed_by:
+claimed_role:
+claimed_session:
 ---
 
 # T20261211-203779: Wire the session-brief SessionStart hook and shrink two persona sections
@@ -54,18 +54,18 @@ claimed_session: 89c13ab7
 
 ## Test plan
 
-- [ ] `bats tests/alerts_due.bats`: `check --peek` prints the window, writes no `last-check`, exits 1 when too soon or not duty owner.
-- [ ] `bats tests/session_brief_hook.bats`: freshness line, alerts line only with persona gate, peek leaves the window unconsumed, failed fetch, silent paths, active-repo fetch.
-- [ ] Persona size/lint tests and `bats tests/persona_check.bats tests/hooks_json*.bats` (whichever exist) stay green.
-- [ ] `wc -c agent-pairing/assets/ccxp-agent.md` is at most 38422 (re-measured after the edit); `git diff` shows no change to consent, Authorization, d115 or CI-failure wording.
+- [x] `bats tests/alerts_due.bats`: `check --peek` prints the window, writes no `last-check`, exits 1 when too soon or not duty owner.
+- [x] `bats tests/session_brief_hook.bats`: freshness line, alerts line only with persona gate, peek leaves the window unconsumed, failed fetch, silent paths, active-repo fetch.
+- [x] Persona size/lint tests and `bats tests/persona_check.bats tests/hooks_json*.bats` (whichever exist) stay green.
+- [x] `wc -c agent-pairing/assets/ccxp-agent.md` is at most 38422 (re-measured after the edit); `git diff` shows no change to consent, Authorization, d115 or CI-failure wording.
 - [ ] Post-merge, unverified here: an autopilot wake fires `UserPromptSubmit` (kept as persona text until confirmed).
 
 ## Done criteria
 
-- [ ] Hook wired and tested: `hooks/hooks.json` entry plus `tests/session_brief_hook.bats`.
-- [ ] Persona shrinks by at least 600 bytes, consent text unchanged: size check above and the diff of `agent-pairing/assets/ccxp-agent.md`.
-- [ ] `--peek` is read-only: `tests/alerts_due.bats` peek cases.
-- [ ] Owner awareness: the PR body states the persona and hook change and that the live persona refreshes via `persona-check.sh`.
+- [x] Hook wired and tested: `hooks/hooks.json` entry plus `tests/session_brief_hook.bats`.
+- [x] Persona shrinks by at least 600 bytes, consent text unchanged: size check above and the diff of `agent-pairing/assets/ccxp-agent.md`.
+- [x] `--peek` is read-only: `tests/alerts_due.bats` peek cases.
+- [x] Owner awareness: the PR body states the persona and hook change and that the live persona refreshes via `persona-check.sh`.
 
 ## Repo file references
 
@@ -81,3 +81,18 @@ claimed_session: 89c13ab7
 ## Root cause
 
 - Not a bug: a planned follow-up of the spike (`dev/docs/2026-12-11-hooks-vs-persona-spike.md`, "Follow-up"); the prototype was left unwired on purpose until a peek mode existed.
+
+## Closed (2026-12-18)
+
+- Shipped in **PR #681** (design in #680, claim in #679): `alerts-due.sh check --peek`, `hooks/session-brief-hook.sh` (modes `alerts` and `freshness`) wired as two `startup|resume` entries in `hooks/hooks.json`, persona 39022 to 38414 bytes (608 saved), `repo-freshness.md` and `alerts.md` updated, pinned tests in `agent_pairing.bats` and `bus_hooks.bats` adjusted.
+- Met: tests `tests/session_brief_hook.bats`, `tests/alerts_due.bats` (peek cases), persona size test; all CI checks green on #681.
+- External/unverified: whether an autopilot wake fires `UserPromptSubmit` (the per-wake `check` stays in the persona); the live persona refreshes through `hooks/persona-check.sh` after the plugin update.
+- Quality probe: no regression (shellcheck warnings 2 to 1 after fixing three pre-existing warnings in `alerts-due.sh`).
+- Follow-ups filed: none.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): yes, Phase 3.0 code-class; tests written red first
+- Verification (`ccxp-skills:verification-before-completion`): yes, via the pre-merge gate and independent reviews on #679, #680, #681
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): no, findings answered inline (design revised 3 times; implementation review pushbacks recorded on #681)
