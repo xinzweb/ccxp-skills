@@ -1,11 +1,11 @@
 ---
-status: In Progress
+status: Done
 estimation: 2
 source: design T20261218-385153 (owner decision 2026-12-18, option B plus GREEN-only verifier)
 description: Independent verifier subagent, GREEN usage mode only
-claimed_by: cc1-9f320372:f4af0b02fba1849b
-claimed_role: interactive
-claimed_session: 89c13ab7
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-14
 ---
 
@@ -61,14 +61,22 @@ scheduled: 2026-12-14
 
 ## Done criteria
 
-- [ ] GREEN runs the verifier, AMBER and RED skip it: `tests/verifier_gate.bats` tests 1 to 3, `agent-pairing/scripts/verifier-gate.sh:vg-gate`.
-- [ ] The DOP gate is consulted: `tests/verifier_gate.bats` test 1 (`dop.calls`), `verifier-gate.sh:vg-gate`.
-- [ ] The prompt is read-only and the model is the cheap pick: `tests/verifier_gate.bats` tests 8 to 10, `verifier-gate.sh:vg-prompt`.
-- [ ] A first token sample is recorded: `agent-pairing/delivery.md` "First token sample", `tests/verifier_gate.bats` last two tests.
-- [ ] Merged through the normal gates; the design task's S5 line is noted in its `## Closed`.
+- [x] GREEN runs the verifier, AMBER and RED skip it: `tests/verifier_gate.bats` tests 1 to 3, `agent-pairing/scripts/verifier-gate.sh:vg-gate`.
+- [x] The DOP gate is consulted: `tests/verifier_gate.bats` test 1 (`dop.calls`), `verifier-gate.sh:vg-gate`.
+- [x] The prompt is read-only and the model is the cheap pick: `tests/verifier_gate.bats` tests 8 to 10, `verifier-gate.sh:vg-prompt`.
+- [x] A first token sample is recorded: `agent-pairing/delivery.md` "First token sample", `tests/verifier_gate.bats` last two tests.
+- [x] Merged through the normal gates; the design task's S5 line is noted in its `## Closed`.
 
 ## Skills invoked
 
 - TDD (`ccxp-skills:tdd`): tests written with the scripts, same PR.
 - Verification (`ccxp-skills:verification-before-completion`): yes, claim and implementation PR gates.
 - Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, did not get stuck.
+
+## Closed (2026-12-19)
+
+- Shipped in PR #716 (claim PR #715). S5 of T20261218-385153: `agent-pairing/scripts/verifier-gate.sh` (gate: GREEN only plus a free DOP slot plus code, release or UNKNOWN; model: haiku; prompt: read-only, one allow-listed test command) and `token-sample.sh`.
+- Met: GREEN runs it, AMBER and RED skip it and fall back to `verify-delivery.sh` (`tests/verifier_gate.bats`, 15 tests); the DOP gate is consulted; the prompt states read-only; a first token sample is in `agent-pairing/delivery.md`.
+- Review hardening before merge: the command allow-list refuses flags, absolute paths, `..` and non-relative `go test` packages; an unreadable usage mode skips (fails closed).
+- Not built: nothing launches the verifier automatically; the dispatcher launches it by hand per `agent-pairing/delivery.md`. The design task's S5 line is done; its own close is S6's and the owner's.
+- Quality probe: shellcheck clean, no regression.
