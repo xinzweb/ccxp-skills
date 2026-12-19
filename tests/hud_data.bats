@@ -836,9 +836,9 @@ STUB
 
 # _reg <id> : register a live session (a sleeping process stands in for claude); PIDS are killed in teardown
 _reg() {
-  sleep 300 >/dev/null 2>&1 3>&- &
-  _SPIDS="${_SPIDS:-} $!"
-  bash "$REPO_ROOT/_session/session.sh" register --session "$1" --pid "$!" --cwd "$BATS_TEST_TMPDIR/$2"
+  spawn_sleeper 300
+  _SPIDS="${_SPIDS:-} $SPAWNED_PID"
+  bash "$REPO_ROOT/_session/session.sh" register --session "$1" --pid "$SPAWNED_PID" --cwd "$BATS_TEST_TMPDIR/$2"
 }
 teardown() { for p in ${_SPIDS:-}; do kill "$p" 2>/dev/null || true; done; }
 

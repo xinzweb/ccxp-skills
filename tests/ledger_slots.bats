@@ -24,8 +24,8 @@ teardown() { local p; for p in "${PIDS[@]:-}"; do [[ -n "$p" ]] && kill "$p" 2>/
 
 # reg <session-id> <repo>: register a live session (a sleeping process stands in for claude)
 reg() {
-  sleep 300 >/dev/null 2>&1 3>&- &
-  local pid=$!; PIDS+=("$pid")
+  spawn_sleeper 300
+  local pid=$SPAWNED_PID; PIDS+=("$pid")
   bash "$SESSION" register --session "$1" --pid "$pid" --cwd "$BATS_TEST_TMPDIR/ws/$2" </dev/null
 }
 flag_on() { mkdir -p "$REG"; : > "$REG/.isolation"; }

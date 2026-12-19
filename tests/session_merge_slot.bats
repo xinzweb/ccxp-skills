@@ -108,7 +108,7 @@ merge() { bash "$S" merge-slot "$@"; }
 }
 
 @test "refuses a source that is a live session's anchor, and this session's own CCXP_SESSION" {
-  sleep 30 & local pid=$!
+  spawn_sleeper 30; local pid=$SPAWNED_PID
   jq -n --argjson p "$pid" '{session:"sid-1", pid:$p, pid_start:"", repo:"", label:"lawyer", cwd:"/x", last_seen_ts:0}' > "$SD/sid-1.json"
   run merge lawyer pointer
   kill "$pid" 2>/dev/null

@@ -30,7 +30,7 @@ SHIM
     git init -q "$BATS_TEST_TMPDIR/ws/$r"
     git -C "$BATS_TEST_TMPDIR/ws/$r" remote add origin "git@github.com:acme/$r.git"
   done
-  sleep 300 & P1=$!; sleep 300 & P2=$!
+  spawn_sleeper 300; P1=$SPAWNED_PID; spawn_sleeper 300; P2=$SPAWNED_PID
   cat > "$FAKE_AGENTS_JSON" <<'JSON'
 [
   {"id":"a1","kind":"background","name":"alpha.j41-one","state":"working","startedAt":1},

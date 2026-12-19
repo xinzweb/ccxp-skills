@@ -427,7 +427,7 @@ strip_ansi() { sed $'s/\033\\[[0-9;]*m//g'; }
 
 @test "a second live session on one profile has its bus switched off with a warning" {
   mkdir -p "$P/prof-third"; as third init --name third >/dev/null
-  sleep 60 & live=$!
+  spawn_sleeper 60; live=$SPAWNED_PID
   CCXP_BUS_SESSION=a CCXP_BUS_SESSION_PID=$live as third deliver --register </dev/null
   as home send --to third "for session a" >/dev/null
   CCXP_BUS_SESSION=b run as third deliver --register </dev/null
@@ -703,9 +703,9 @@ info() { local a="$1"; shift; CLAUDE_CONFIG_DIR="$P/prof-$a" bash "$BUS" info "$
 
 @test "address: <profile>/<anchor> from the registry; unknown anchor rejected with nothing written; same-slug anchors refused" {
   mkdir -p "$BATS_TEST_TMPDIR/cwd-a"
-  sleep 300 >/dev/null 2>&1 3>&- & PA=$!
-  sleep 300 >/dev/null 2>&1 3>&- & PB=$!
-  sleep 300 >/dev/null 2>&1 3>&- & PC=$!
+  spawn_sleeper 300; PA=$SPAWNED_PID
+  spawn_sleeper 300; PB=$SPAWNED_PID
+  spawn_sleeper 300; PC=$SPAWNED_PID
   reg() { # <pid> <session id> <anchor>
     printf '{"session_id":"%s","cwd":"%s","hook_event_name":"UserPromptSubmit"}' "$2" "$BATS_TEST_TMPDIR/cwd-a" \
       | CCXP_ANCHOR="$3" CCXP_BUS_SESSION_PID="$1" CLAUDE_CONFIG_DIR="$P/prof-home" bash "$BUS" deliver --register

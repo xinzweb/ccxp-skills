@@ -16,7 +16,7 @@ setup() {
   git init -q "$BATS_TEST_TMPDIR/ws/hubrepo"
   git -C "$BATS_TEST_TMPDIR/ws/hubrepo" remote add origin "git@github.com:acme/hubrepo.git"
   printf '# Hub\n\n## Members\n- acme/alpha\n' > "$BATS_TEST_TMPDIR/ws/hubrepo/dev/HUB.md"
-  sleep 300 & P1=$!; sleep 300 & P2=$!; sleep 300 & P3=$!
+  spawn_sleeper 300; P1=$SPAWNED_PID; spawn_sleeper 300; P2=$SPAWNED_PID; spawn_sleeper 300; P3=$SPAWNED_PID
 }
 
 teardown() { kill "$P1" "$P2" "$P3" 2>/dev/null || true; }
