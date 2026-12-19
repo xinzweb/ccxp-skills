@@ -156,7 +156,7 @@ vd-check-task() { # <clone> <task-id>
 
 # 0 when a tests line reports a non-zero fail count in any common form (`2 fail`, `2 FAILED`, `failed: 2`, `fail=2`); a safe-side match.
 vd-tests-failed() {
-  local v="${1,,}"
+  local v; v=$(printf "%s" "$1" | tr "[:upper:]" "[:lower:]")
   local nums
   nums=$({ printf '%s' "$v" | grep -oE '[0-9]+[[:space:]]*fail[a-z]*' || true; printf '%s' "$v" | grep -oE 'fail[a-z]*[[:space:]]*[:=]?[[:space:]]*[0-9]+' || true; } | grep -oE '[0-9]+' || true)
   [[ -n "$nums" ]] && printf '%s\n' "$nums" | grep -qvE '^0+$'
