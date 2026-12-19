@@ -45,11 +45,11 @@ run_hook() { local p="$1" in="$2" cmd="$3"; run bash -c "printf '%s' '$in' | CLA
 
 @test "every bus hook command points at an executable script" {
   [ -x "$REPO_ROOT/_bus/bus.sh" ]
-  [ "$(jq -r '[.. | objects | select(.command? | strings | contains("_bus/bus.sh"))] | length' "$HOOKS")" = 4 ]
+  [ "$(jq -r '[.. | objects | select(.command? | strings | contains("_bus/bus.sh"))] | length' "$HOOKS")" = 5 ]
 }
 
 @test "inert: with no bus config every bus hook is silent and exits 0" {
-  for ev in 'SessionStart deliver --register' 'SessionStart watch' 'UserPromptSubmit deliver' 'Stop watch'; do
+  for ev in 'SessionStart deliver --register' 'SessionStart watch' 'UserPromptSubmit deliver' 'Stop watch' 'SessionEnd leave'; do
     set -- $ev
     cmd="$(jq -r --arg e "$1" --arg v "$2" '[.hooks[$e][].hooks[] | select(.command | contains("_bus/bus.sh"))][] | select(.command | contains($v)) | .command' "$HOOKS" | head -n 1)"
     run_hook plain '{"hook_event_name":"'"$1"'","session_id":"s"}' "$cmd"
