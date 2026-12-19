@@ -1,10 +1,14 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 type: bug
 source: this conversation, 2026-12-16 (owner request; jobs 1214, 1221, 1223)
 related: T20261214-100864, T20261214-213302, T20261214-565295
 depends_on: [T20261217-350760]
+claimed_by: cc1-9f320372:f4af0b02fba1849b
+claimed_role: interactive
+claimed_session: 89c13ab7
+scheduled: 2026-12-14
 ---
 
 # T20261216-360417: An explicit `--repo` decides where /task new, stage, claim and release put the worktree and branch
