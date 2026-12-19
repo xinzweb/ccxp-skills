@@ -157,7 +157,12 @@ vd-check-task() { # <clone> <task-id>
 # Parse the DELIVERY block. Prints nothing about its text (untrusted): fixed strings and counts only.
 vd-check-delivery() { # <report> <require 0|1>
   local report="$1" req="$2" block line key val seen=" " bad="" n=0
-  block=$(awk '/^DELIVERY[[:space:]]*$/{buf=""; on=1; next} on && /^[[:space:]]*$/{on=0; next} on{buf=buf $0 "\n"} END{printf "%s", buf}' "$report")
+  # The last block with at least one field wins; it ends at a blank line or an uppercase tag line (LESSON:, NEEDS INPUT:).
+  block=$(awk '
+    /^DELIVERY[[:space:]]*$/ { if (on && buf != "") last = buf; buf = ""; on = 1; next }
+    on && (/^[[:space:]]*$/ || /^[A-Z][A-Za-z -]*:/) { if (buf != "") last = buf; buf = ""; on = 0; next }
+    on { buf = buf $0 "\n" }
+    END { if (on && buf != "") last = buf; printf "%s", last }' "$report")
   if ! grep -Eq '^DELIVERY[[:space:]]*$' "$report"; then
     if [[ "$req" == 1 ]]; then vd-say FAIL "report has no DELIVERY block"; else vd-say unverified "report has no DELIVERY block"; fi
     return
@@ -177,7 +182,7 @@ vd-check-delivery() { # <report> <require 0|1>
     [[ -n "$val" ]] || { bad="an empty value"; continue; }
     case "$key" in
       tests)
-        if [[ "$val" =~ ([0-9]+)[[:space:]]+fail ]] && [[ "${BASH_REMATCH[1]}" -gt 0 ]]; then
+        if printf '%s' "$val" | grep -oE '[0-9]+[[:space:]]+fail' | grep -vqE '^0+[[:space:]]'; then
           vd-say FAIL "the job's own tests line reports failures"
         elif [[ "$val" =~ [0-9]+[[:space:]]+pass ]]; then
           vd-say unverified "the job's tests line carries counts (not re-run here; CI or a re-run is the evidence)"

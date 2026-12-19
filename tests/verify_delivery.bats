@@ -357,3 +357,28 @@ full_block() {
   done
   grep -q "DELIVERY" "$REPO_ROOT/autopilot/dispatch-prompt.md"
 }
+
+@test "DELIVERY: a stray bare DELIVERY line after a valid block does not erase it" {
+  full_block; printf '\n%s\n%s\n' "I wrote DELIVERY above" "DELIVERY" >> "$W/report.txt"
+  run_vd --require-delivery "$W/report.txt"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"verified: DELIVERY block is well formed"* ]]
+}
+
+@test "DELIVERY: a LESSON line right after the block ends it, and the block stays well formed" {
+  full_block; printf '%s\n' "LESSON: a surprise worth keeping" >> "$W/report.txt"
+  run_vd --require-delivery "$W/report.txt"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"verified: DELIVERY block is well formed"* ]]
+  [[ "$output" != *"surprise"* ]]
+}
+
+@test "DELIVERY: any non-zero fail count in the tests line is FAIL, 0 fail alone is not" {
+  printf '%s\n' "DELIVERY" "prs: none" "merge-shas: none" "files: none" "commands: x" "tests: x: 5 pass, 0 fail, 4 failures" "leftovers: none" "unknown: none" > "$W/report.txt"
+  run_vd "$W/report.txt"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"FAIL: the job's own tests line reports failures"* ]]
+  printf '%s\n' "DELIVERY" "prs: none" "merge-shas: none" "files: none" "commands: x" "tests: x: 25 pass, 0 fail" "leftovers: none" "unknown: none" > "$W/report.txt"
+  run_vd "$W/report.txt"
+  [ "$status" -eq 0 ]
+}

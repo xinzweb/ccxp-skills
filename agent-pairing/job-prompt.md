@@ -26,7 +26,7 @@ The persona keeps every rule a job prompt must carry to be safe without this doc
 ## The DELIVERY block
 
 - Every job report ends with this block, after the short outcome (T20261218-385153, option B). It names what the dispatcher checks before it relays "done"; it never replaces the check: `scripts/verify-delivery.sh <report-file>` reads it, and a job that fills it from belief is caught by the checks.
-- Shape: a line `DELIVERY` alone, then `key: value` lines, then a blank line or the end. Each key once; `none` and `UNKNOWN` are allowed values; an empty value is not.
+- Shape: a line `DELIVERY` alone, then `key: value` lines, then a blank line, a tag line such as `LESSON:` or the end. Each key once; `none` and `UNKNOWN` are allowed values; an empty value is not.
 
 ```
 DELIVERY
