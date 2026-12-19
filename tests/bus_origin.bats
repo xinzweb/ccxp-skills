@@ -123,7 +123,9 @@ register_home() { printf '{"session_id":"h","hook_event_name":"SessionStart"}' |
 @test "guard allows normal bus use" {
   for c in 'bash _bus/bus.sh send --to home - <<NOTE
 hi
-NOTE' 'bash _bus/bus.sh read' 'cat ~/.ccxp/bus/inbox/home.jsonl' 'ls ~/.ccxp/bus/archive'; do
+NOTE' 'bash _bus/bus.sh read' 'cat ~/.ccxp/bus/inbox/home.jsonl' 'ls ~/.ccxp/bus/archive' 'git commit -m "fix owner-send in the hook"' 'git push origin owner-fix' 'git clone --origin up x y' 'bash _bus/bus.sh send --to home - <<NOTE
+we use owner-send and origin owner here
+NOTE'; do
     run guard "$c"
     [ "$status" -eq 0 ]
     [ -z "$output" ] || { echo "denied: $c"; return 1; }

@@ -7,7 +7,7 @@
 #   name [NEW]                        print this profile's name, or rename it to NEW (config, registry entry and mailboxes carried over; exit 7 when another profile uses NEW)
 #   whoami [--json]                   this session's address "<profile>/<session>" and its ledger slot (session = anchor = slot folder = address slug)
 #   send --to A [--reply-to ID] TEXT  append one note to A's inbox ("-" reads TEXT from stdin)
-#   owner-send                        hook (UserPromptSubmit, before deliver): a prompt the owner typed as "/bus send <agent> <text>" or "/bus reply <id> <text>" is written with origin "owner"; every other note gets origin "agent"; the tool-call guard refuses this subcommand
+#   owner-send                        hook (UserPromptSubmit, beside deliver): a prompt the owner typed as "/bus send <agent> <text>" or "/bus reply <id> <text>" is written with origin "owner"; every other note gets origin "agent"; the tool-call guard refuses this subcommand
 #   deliver [--register] [--event E]  hook: print unread notes as hook JSON (silent when none / unconfigured)
 #   watch                             async hook: wait for a note, print it on stderr, exit 2 (wakes the session)
 #   leave                             hook (SessionEnd): drop this session's registration at once on a clean exit, keep an unread mailbox, stop its watcher; silent, always exit 0
