@@ -1,9 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: CI run 50445740863 (tests workflow, bats shard 2/4), job 48
 description: clone_lock.bats setup backgrounds sleep under bats' inherited ERR trap, which reports a spurious not-ok after teardown kills it
 type: bug
+claimed_by: cc1-9f320372:c287fb960dee64de
+claimed_role: interactive
+claimed_session: 89c13ab7
+scheduled: 2026-12-14
 ---
 
 # T20261218-206403: tests workflow: clone_lock.bats setup race (ERR trap inherited by backgrounded sleep)
