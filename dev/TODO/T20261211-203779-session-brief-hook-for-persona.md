@@ -21,7 +21,7 @@ claimed_session: 89c13ab7
 ## Problem
 
 - Verified: `agent-pairing/assets/ccxp-agent.md` is 39022 bytes; "Repo freshness" (line 36) and "Slack alerts check" (line 60) restate the fetch command and the session-start check that a script can run.
-- Verified: the prototype `hooks/session-brief-hook.sh:26` calls `alerts-due.sh check`, which writes `last-check` (`alerts-due.sh` `ad-check`, line 77) and so consumes the 5-minute window even when no model reads the line.
+- Verified: the prototype `hooks/session-brief-hook.sh:25` calls `alerts-due.sh check`, which writes `last-check` (`alerts-due.sh` `ad-check`, line 83) and so consumes the 5-minute window even when no model reads the line.
 - Impact: every persona session pays the bytes on each turn; the hook is not wired, so the spike saving (`dev/docs/2026-12-11-hooks-vs-persona-spike.md`) is unrealised.
 
 ## Context
@@ -35,12 +35,14 @@ claimed_session: 89c13ab7
 - **Peek**: `alerts-due.sh check --peek` prints what `check` would print (window start, or exit 1 when not due or not duty owner) and writes nothing; `check` is unchanged.
 - **Hook**:
   - fetch the cwd repo, and the active repo (`_repos/active.sh resolve`) when it is another path; timeout 15 when a `timeout`/`gtimeout` exists; silent on failure except the one stale-refs fact line.
-  - alerts line only when the persona is in use (profile `settings.json` `.agent == ccxp-agent`, the pattern of `hooks/persona-check.sh:45` and `hooks/terms-hook.sh:29`), using `--peek`, and run BEFORE the fetch so a slow fetch cannot lose it; the line says an alerts read is due and the window start (a fact).
-  - wire in `hooks.json` as its own `startup|resume` group, timeout 20.
+  - alerts line only when the persona is in use (profile `settings.json` `.agent == ccxp-agent`, the pattern of `hooks/persona-check.sh:45` and `hooks/terms-hook.sh:29`), using `--peek`. the line says an alerts read is due and the window start (a fact).
+  - two modes so a slow fetch cannot lose the alerts line (one JSON object is printed at the end, a timeout kill loses it all): `session-brief-hook.sh alerts` and `session-brief-hook.sh freshness`, wired as two `startup|resume` entries in `hooks.json` (alerts timeout 5, freshness timeout 20); one shared 15 s budget across the cwd and active-repo fetches.
+  - harden for bash 3.2 (stock macOS): the empty `tmo=()` array expands as `${tmo[@]+"${tmo[@]}"}` under `set -u` (verified failing as written at `hooks/session-brief-hook.sh:16`, which would inject a false "fetch failed" fact).
+  - the freshness fetch is not persona-gated on purpose: it is read-only (writes only inside `.git`) and safe for every plugin user; only the alerts line is gated.
 - **Persona**:
   - Measured: the two sections are 1609 bytes (lines 36-44 and 60-63); a draft of 1001 bytes saves 625 (persona 39022 to about 38397).
   - "Repo freshness": drop the session-start fetch command, the never-prune rule and the quick-lookups bullet (all kept in `agent-pairing/repo-freshness.md`, which the persona points at); keep never-touch-the-clone, the before-a-lookup refetch (5 minutes) and the active-repo rule (via `_repos/active.sh resolve`).
-  - "Slack alerts check": drop the window/`plan`/`done`/`record` parenthetical (kept in `alerts.md`); say a read is due when the session brief says so, and on each turn and wake `check` runs; keep d115 read-only and one `labrun-rca` job per alert.
+  - "Slack alerts check": drop the window/`plan`/`done`/`record` parenthetical (kept in `alerts.md`); when the session brief says a read is due the persona runs `check` once (it records the window, so the first turn's `check` is not a second read), and on each turn and wake `check` runs; keep d115 read-only and one `labrun-rca` job per alert.
   - The carve-out list in the inline paragraph (line 20) keeps `git fetch origin` and `alerts-due.sh`.
   - Update `agent-pairing/repo-freshness.md` and `alerts.md` to match.
 - **Alternatives rejected**:
@@ -67,9 +69,9 @@ claimed_session: 89c13ab7
 
 | File | Lines | Purpose |
 |---|---|---|
-| `hooks/session-brief-hook.sh` | 1-37 | prototype to harden and wire |
+| `hooks/session-brief-hook.sh` | 1-35 | prototype to harden and wire |
 | `agent-pairing/scripts/alerts-due.sh` | 73-93 | `ad-check` (window written at 83), gains `--peek` |
-| `hooks/hooks.json` | 3-46 | SessionStart groups, new entry |
+| `hooks/hooks.json` | 3-56 | SessionStart groups, new entry |
 | `agent-pairing/assets/ccxp-agent.md` | 36-62 | the two sections to shrink |
 | `agent-pairing/repo-freshness.md`, `agent-pairing/alerts.md` | all | procedure pages to keep in step (`repo-freshness.md:18` says `repos.sh active`, must become `_repos/active.sh resolve`) |
 | `hooks/persona-check.sh` | 45 | refreshes the live persona from the bundled file (owner-awareness path) |
