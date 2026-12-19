@@ -6,7 +6,6 @@ Reordered by `/stage` (append to the end if missing) and `/top` (move to the
 front). It's a plain list — hand-editing the order is a fully valid way to
 reprioritize.
 
-- [T20261218-111757](T20261218-111757-persona-delivery-rule-and-doc.md): Persona delivery rule (at most 3 lines) and agent-pairing/delivery.md
 - [T20261218-257146](T20261218-257146-autopilot-verify-before-record.md): Autopilot verifies each cycle before `record`
 - [T20261218-660507](T20261218-660507-delivery-verifier-subagent.md): Independent verifier subagent, GREEN usage mode only
 - [T20261218-225255](T20261218-225255-delivery-duplicate-and-leftover-checks.md): Duplicate-task and leftovers checks in verify-delivery.sh
