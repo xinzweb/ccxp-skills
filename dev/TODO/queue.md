@@ -44,3 +44,4 @@ reprioritize.
 - [T20261218-275649](T20261218-275649-autopilot-hub-walk-docs-and-prompt.md): Docs, dispatcher prose and dispatch prompt for the hub walk
 - [T20261218-839823](T20261218-839823-ci-failure-job-post-merge-manual-run-confirms-green.md): CI-failure job: after the fix merges, dispatch the affected workflow manually and confirm green
 - [T20261218-383160](T20261218-383160-tests-spawn-sleeper-remaining-bg-sleep-sites.md): tests: move the remaining background sleep sites to spawn_sleeper
+- [T20261219-208510](T20261219-208510-bus-guard-covers-file-edit-tools.md): Bus guard covers Write/Edit/NotebookEdit; owner reply only for ids addressed to this profile
