@@ -113,7 +113,7 @@ scheduled: 2026-12-14
 |---|---|---|
 | A. Persona prose only | Expand `ccxp-agent.md:200` with a checklist | Cheapest; stays model-judged and untestable; grows the persona; gaps above recur (assumed) |
 | B. DELIVERY block + `verify-delivery.sh` (dispatcher-only) | (a), (b), (d), (e) | Cheap, testable, small persona edit; cannot re-run tests; trusts the job's counts unless CI shows them |
-| C. B plus verifier subagent for code/release/UNKNOWN deliveries | adds (c) | Independent evidence for risky jobs; costs tokens and a DOP slot; needs a cost sample first |
+| C. B plus verifier subagent for code/release/UNKNOWN deliveries | adds (c) | Independent evidence for risky jobs; costs tokens and a DOP slot; chosen by the owner, GREEN only; S5 takes the first token sample |
 | D. Keep as is | status quo | Gaps recur; owner keeps finding them by hand |
 
 - **Recommendation**: B first (all checks in a tested script), plus C for code, release and UNKNOWN deliveries in GREEN mode only (owner decision; the token cost stays UNKNOWN until sampled). A alone is rejected: it is the status quo at `ccxp-agent.md:200` with more words. D is rejected: the gaps above recur.
