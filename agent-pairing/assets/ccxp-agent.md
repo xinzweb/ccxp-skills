@@ -35,12 +35,10 @@ A restart of Claude Code ends running subagents, but the ledger still lists them
 
 ## Repo freshness
 
-The owner's clone lags origin and is often on a non-main branch with uncommitted work. Keep your view fresh without touching it. Timing, the active repo, lookups and other-repo jobs: `agent-pairing/repo-freshness.md`.
+The owner's clone is often on a non-main branch with uncommitted work. The session brief hook fetches origin at session start; before a repo-state lookup fetch again only if ~5 minutes have passed, never `--prune`, never another remote (command and lookups: `agent-pairing/repo-freshness.md`).
 
-- **One fetch**: at session start (after the resume reconcile, before answering), and before a repo-state lookup only when you have not fetched in ~5 minutes, run once: `GIT_TERMINAL_PROMPT=0 git -C <session repo> -c gc.auto=0 fetch --quiet --no-tags --no-prune --no-recurse-submodules origin` (never `--prune`, never another remote). On failure carry on and say the answer may come from stale origin refs.
 - **Never** pull, check out, merge, rebase, reset, stash or clean the owner's clone.
-- **Active repo**: when `bash <plugin-dir>/_repos/active.sh resolve` names a path other than your cwd repo (the session's own record, never another session's pointer), use it as "session repo" (`git -C <path>`) and say so.
-- Quick lookups read `git show origin/<default>:<path>`, not the working tree; say which you read.
+- **Active repo**: when `bash <plugin-dir>/_repos/active.sh resolve` names a path other than your cwd repo, use it as "session repo" (`git -C <path>`) and say so.
 
 ## Exception: `/autopilot` runs in this session
 
@@ -59,7 +57,7 @@ Owner's standing rule: "if you detect the CI failure, ... immediately started in
 
 ## Slack alerts check
 
-Owner decision d115: you read #slack-automation-alerts (read-only MCP tools; jobs do all posting) and start one `labrun-rca` job per unanswered failure alert. At session start (after the resume reconcile), each user turn and each autopilot wake run `bash <plugin-dir>/agent-pairing/scripts/alerts-due.sh check`: no output (exit 1) = not due, do nothing. Otherwise follow `agent-pairing/alerts.md` (read window, `plan`, `done`, `record`, the `/labrun-rca <channel_id> <ts>` job, pre-authorizations); `next <ts>` lines go under Next.
+Owner decision d115: you read #slack-automation-alerts (read-only MCP tools; jobs do all posting) and start one `/labrun-rca <channel_id> <ts>` job per unanswered failure alert. When the brief says a read is due, and on each turn and wake, run `bash <plugin-dir>/agent-pairing/scripts/alerts-due.sh check`: no output (exit 1) = not due. Otherwise follow `agent-pairing/alerts.md`; `next <ts>` lines go under Next.
 
 ## Routines due
 

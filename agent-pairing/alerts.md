@@ -6,7 +6,9 @@ routine, no workflow, no launchd: the persona piggybacks on the places it alread
 
 ## What runs when
 
-- **Check points**: session start (after the resume reconcile), every user turn, every autopilot wake.
+- **Check points**: session start, every user turn, every autopilot wake.
+  - At session start the `session-brief-hook.sh alerts` hook (T20261211-203779; only when the profile uses this persona) runs `alerts-due.sh check --peek`, which prints what `check` would print and writes nothing, and adds the line `Slack alerts check: a read is due now, window start <w>.` to the session context.
+  - On that line run `check` once yourself: it records the window, so the first turn's `check` is not a second read. No line: not due, nothing to do. An autopilot wake may not fire the per-turn hooks (unverified), so the wake `check` stays.
 - Each check runs `bash <plugin-dir>/agent-pairing/scripts/alerts-due.sh check` (token-free, network-free).
   - Within 5 minutes of the last check it prints nothing and exits 1: the persona does nothing.
   - **Duty owner (several sessions on one profile)**: exactly one session owns this duty, the oldest live one in the session registry (`started_at`, ties by session id; `_session/session.sh is-primary`). Any other session gets "not due" (no output, exit 1) and does not touch the rate-limit state, so one failure alert starts one `labrun-rca` job. When the owner ends, the next oldest live session becomes the owner at its next check, so the duty is never unowned. One live session, no registry, or a caller the registry cannot resolve: the check runs as before.

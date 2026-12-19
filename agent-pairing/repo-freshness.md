@@ -4,7 +4,8 @@ The owner's clone lags origin and is often on a non-main branch with uncommitted
 
 ## The one fetch
 
-- When: at session start (after the resume reconcile, before answering); at a user turn or autopilot wake only when you are about to answer a repo-state lookup and have not fetched in the last ~5 minutes (note `date +%s` when you fetch).
+- At session start the `session-brief-hook.sh freshness` SessionStart hook (`hooks/hooks.json`, T20261211-203779) runs this fetch for the cwd repo and the active repo (one 12 s deadline) and tells you in a `Repo freshness:` line; do not repeat it.
+- When you fetch yourself: at a user turn or autopilot wake, only when you are about to answer a repo-state lookup and have not fetched (nor been told by the hook) in the last ~5 minutes (note `date +%s` when you fetch).
 - Run once: `GIT_TERMINAL_PROMPT=0 git -C <session repo> -c gc.auto=0 fetch --quiet --no-tags --no-prune --no-recurse-submodules origin` (prefix `timeout 15` if it exists; never `--prune`, never another remote).
 - It writes only inside `.git` (remote-tracking refs, objects, `FETCH_HEAD`).
 - On failure carry on and say the answer may come from stale origin refs.
@@ -15,7 +16,7 @@ The owner's clone lags origin and is often on a non-main branch with uncommitted
 
 ## Active repo
 
-- When `repos.sh active` names a path, use it as "session repo" for the fetch and these lookups (`git -C <path>`) and say so.
+- When `_repos/active.sh resolve` names a path, use it as "session repo" for the fetch and these lookups (`git -C <path>`) and say so.
 - Your cwd and every job's repo block are unchanged.
 
 ## Lookups
