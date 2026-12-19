@@ -31,7 +31,7 @@ scheduled: 2026-12-14
 
 ## Closed (2026-12-18)
 
-- Shipped in the implementation PR of this task (see the journal commit); design PR skipped: the design was approved by the owner in T20261218-385153 (`## Decision`, Q4).
+- Shipped in PR #711; design PR skipped: the design was approved by the owner in T20261218-385153 (`## Decision`, Q4).
 - `autopilot-state.sh verify <report> [--clone <dir>]` runs `agent-pairing/scripts/verify-delivery.sh --expect-merged` on each `MERGED:` line and rewrites a failed one to `NEEDS-ATTENTION: T<id> — delivery check failed: <why>`, an unverifiable one to `… delivery not verified: <why>`; a claim PR left open fails a `MERGED:` or `ADVANCED:` line. `autopilot/SKILL.md` Phase 4 runs it before `classify`, `plan` and `record`, so `merged_count` and the daily cap count only verified merges.
 - Design task criteria noted: S4 (autopilot verify-before-`record`, Q4) is met; Test plan (BATS) in `tests/autopilot_verify.bats`: verified MERGED records merged, failing check is stalled, unverifiable line is not upgraded.
 - Not done here (other sub-tasks): the persona rule (S3, merged), verifier subagent (S5), leftovers checks (S6).
