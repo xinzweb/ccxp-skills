@@ -154,6 +154,14 @@ vd-check-task() { # <clone> <task-id>
   fi
 }
 
+# 0 when a tests line reports a non-zero fail count in any common form (`2 fail`, `2 FAILED`, `failed: 2`, `fail=2`); a safe-side match.
+vd-tests-failed() {
+  local v="${1,,}"
+  local nums
+  nums=$({ printf '%s' "$v" | grep -oE '[0-9]+[[:space:]]*fail[a-z]*' || true; printf '%s' "$v" | grep -oE 'fail[a-z]*[[:space:]]*[:=]?[[:space:]]*[0-9]+' || true; } | grep -oE '[0-9]+' || true)
+  [[ -n "$nums" ]] && printf '%s\n' "$nums" | grep -qvE '^0+$'
+}
+
 # Parse the DELIVERY block. Prints nothing about its text (untrusted): fixed strings and counts only.
 vd-check-delivery() { # <report> <require 0|1>
   local report="$1" req="$2" block line key val seen=" " bad="" n=0
@@ -182,7 +190,7 @@ vd-check-delivery() { # <report> <require 0|1>
     [[ -n "$val" ]] || { bad="an empty value"; continue; }
     case "$key" in
       tests)
-        if printf '%s' "$val" | grep -oE '[0-9]+[[:space:]]+fail' | grep -vqE '^0+[[:space:]]'; then
+        if vd-tests-failed "$val"; then
           vd-say FAIL "the job's own tests line reports failures"
         elif [[ "$val" =~ [0-9]+[[:space:]]+pass ]]; then
           vd-say unverified "the job's tests line carries counts (not re-run here; CI or a re-run is the evidence)"

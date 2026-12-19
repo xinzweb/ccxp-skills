@@ -382,3 +382,16 @@ full_block() {
   run_vd "$W/report.txt"
   [ "$status" -eq 0 ]
 }
+
+@test "DELIVERY: non-zero failures are caught in the common spellings" {
+  for v in "x: 12 pass, 2 FAILED" "x: 5 passed; failed: 2" "x: ok fail=3" "x: 1 failing" "x: 9 pass, 1 fail"; do
+    printf '%s\n' "DELIVERY" "prs: none" "merge-shas: none" "files: none" "commands: x" "tests: $v" "leftovers: none" "unknown: none" > "$W/report.txt"
+    run_vd "$W/report.txt"
+    [ "$status" -eq 1 ]
+  done
+  for v in "x: 12 pass, 0 failed" "x: 12 passed, failed: 0" "x: 7 pass, 0 fail"; do
+    printf '%s\n' "DELIVERY" "prs: none" "merge-shas: none" "files: none" "commands: x" "tests: $v" "leftovers: none" "unknown: none" > "$W/report.txt"
+    run_vd "$W/report.txt"
+    [ "$status" -eq 0 ]
+  done
+}
