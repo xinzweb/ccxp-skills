@@ -88,12 +88,22 @@ setup() {
 
 @test "the prompt refuses flags and paths that load code from outside the clone" {
   local c
-  for c in "bats --formatter /tmp/x" "bats /etc/x" "bats ../../x" "pytest -p evil" "pytest --rootdir=/" "go test ../x" "bats tests/a.bats /abs"; do
+  for c in "bats --formatter /tmp/x" "bats /etc/x" "bats ../../x" "pytest -p evil" "pytest --rootdir=/" "go test github.com/evil/x" "go test ../x" "bats tests/a.bats /abs"; do
     run bash "$GATE" prompt --repo owner/repo --job 7 --command "$c"
     [ "$status" -eq 65 ]
   done
   run bash "$GATE" prompt --repo owner/repo --job 7 --command "pytest tests/test_a.py"
   [ "$status" -eq 0 ]
+}
+
+@test "an unreadable usage mode skips (fails closed) and a dotted repo is refused" {
+  printf '#!/usr/bin/env bash\nexit 1\n' > "$W/b/bad.sh"
+  VERIFIER_USAGE_MODE_CMD="$W/b/bad.sh" run bash "$GATE" gate --kind code
+  [ "$status" -eq 10 ]
+  run bash "$GATE" prompt --repo '../x' --job 7 --command "make test"
+  [ "$status" -eq 64 ]
+  run bash "$GATE" prompt --repo 'o/..' --job 7 --command "go test ./pkg"
+  [ "$status" -eq 64 ]
 }
 
 @test "a non-numeric --job is refused by the gate" {
