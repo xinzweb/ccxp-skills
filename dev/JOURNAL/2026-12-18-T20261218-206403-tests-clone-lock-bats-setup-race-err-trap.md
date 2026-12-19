@@ -1,12 +1,12 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: CI run 50445740863 (tests workflow, bats shard 2/4), job 48
 description: clone_lock.bats setup backgrounds sleep under bats' inherited ERR trap, which reports a spurious not-ok after teardown kills it
 type: bug
-claimed_by: cc1-9f320372:c287fb960dee64de
-claimed_role: interactive
-claimed_session: 89c13ab7
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-14
 ---
 
@@ -22,3 +22,13 @@ scheduled: 2026-12-14
 - **Root cause (reproduced)**: bats runs tests under `set -eET`, so the ERR trap is inherited by the subshell forked for `sleep ... &`. That subshell stays resident; when teardown kills the sleep (rc 143) the child's ERR trap fires and writes a second, failing TAP result for the already-finished test. Reproduced 1 in 60 runs of `bats --jobs 4 tests/clone_lock.bats` with 6 busy loops on the host; 0 in 40 idle runs.
 - **Fix**: spawn holders as `( exec sleep N ... ) &` via a shared `tests/test_helper.bash` helper, so no shell (and no trap) remains. The fix lands in a separate PR for `tests/clone_lock.bats`.
 - **Follow-up**: about 50 more `sleep N ... &` sites in 26 other `tests/*.bats` files share the pattern (filed separately).
+
+## Closed (2026-12-18)
+
+- Fixed in PR 706: `spawn_sleeper` helper (`( exec sleep )`) in `tests/test_helper.bash`, used by `tests/clone_lock.bats`.
+- Verification: 1 in 60 reproduced under CPU load before; 0 in 40 after; all 4 bats shards green on the PR.
+- Follow-up: the same `sleep N ... &` pattern in other test files (separate task).
+
+## Skills invoked
+
+- `/task new`, `/task top`, `/address-pr`
