@@ -75,7 +75,7 @@ bash <skills-root>/_bus/bus.sh init --name <agent> [--label "<free text>"]
 
 ## Important Notes
 
-- The hooks (`hooks/hooks.json`) deliver on session start and on each prompt, wake an idle session when a note arrives, and drop the session's address when it exits cleanly (`SessionEnd`; an unread mailbox is kept, so a note queued to that label still arrives on restart; a crash is cleaned up lazily); this skill is only for sending, reading and handling.
+- The hooks (`hooks/hooks.json`) deliver on session start and on each prompt, wake an idle session when a note arrives, and drop the address on a clean exit (`SessionEnd`); this skill is only for sending, reading and handling.
 - Notes live in `~/.ccxp/bus/` for 14 days; lasting context belongs in the repo's journals, not in notes.
 
 ### 5. Self-registration (ccx sessions) and peers
