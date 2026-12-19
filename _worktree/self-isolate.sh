@@ -6,7 +6,7 @@
 # Usage (also sourceable):
 #   self-isolate.sh isolated [--no-isolate]  exit 0 = already isolated or opted out (skip acquire), 1 = acquire
 #   self-isolate.sh acquire <id> <slug>      print the worktree path (idempotent); non-zero on any git failure
-#   self-isolate.sh release <path>           remove the worktree; no-op when already gone
+#   self-isolate.sh release <path>           remove the worktree (and its branch when empty and unpushed); no-op when already gone
 #
 # Path: <repo-root>/.claude/worktrees/t<id>-<slug> (same name T20261211-255564 adopts).
 # Env: WS_NO_ISOLATE=1 or DRIVE_NO_ISOLATE=1 opts out (interactive, or a caller that
@@ -92,12 +92,31 @@ function ws_release() {
   else
     root="$(_ws_main_root 2>/dev/null)" || return 0
   fi
+  local branch=""
   if _ws_registered "$root" "$path"; then
     [[ -z "$(git -C "$path" status --porcelain 2>/dev/null)" ]] \
       || echo "ws_release: discarding uncommitted changes in $path" >&2
+    branch="$(git -C "$path" symbolic-ref -q --short HEAD 2>/dev/null || true)"
     git -C "$root" worktree remove --force "$path" >&2 || return 1
   fi
   git -C "$root" worktree prune
+  [[ -z "$branch" ]] || _ws_drop_empty_branch "$root" "$branch"
+}
+
+# _ws_drop_empty_branch <root> <branch>: delete a branch that carries no work: no commit beyond
+# origin's default branch and never pushed (T20261216-360417). Anything else is kept for a resume.
+function _ws_drop_empty_branch() {
+  local root="$1" branch="$2" base
+  git -C "$root" show-ref -q --verify "refs/heads/$branch" || return 0
+  base="$(git -C "$root" symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null || echo origin/main)"
+  git -C "$root" rev-parse -q --verify "$base" >/dev/null 2>&1 || return 0
+  [[ "$branch" != "${base#origin/}" ]] || return 0
+  git -C "$root" show-ref -q --verify "refs/remotes/origin/$branch" && return 0
+  [[ "$(git -C "$root" rev-list --count "$base..$branch" 2>/dev/null)" == "0" ]] || return 0
+  # Checked above that nothing is lost, so force past -d's "merged into HEAD" test (HEAD may lag origin).
+  git -C "$root" branch -q -D "$branch" >/dev/null 2>&1 \
+    && echo "ws_release: removed empty branch $branch" >&2
+  return 0
 }
 
 function ws_main() {
