@@ -14,8 +14,10 @@ type: feature
 
 - **Type**: feature
 - Owner ask: when the ccxp-agent shows a file reference, it must be a FULL reference.
-  - File already pushed to the GitHub remote: show the URL.
-  - File still local: show the full path from `/`.
+  - File merged into the repo's default branch: show the GitHub URL on the default branch.
+  - Anything else (local only, on an unmerged PR or feature branch, in a `/tmp` clone): show the full path from `/`.
+- Owner correction (2026-12-19): "pushed" means MERGED into the default branch, not merely pushed.
+  - Reason, in the owner's words: "I don't review PR anymore, and I only check the files on the 'default' branch."
 - Today a reply can carry a bare filename, a relative path or a `~` path, which the owner cannot click or paste.
 - Done looks like:
   - Persona and job prompts state the rule.
@@ -29,14 +31,17 @@ type: feature
   - Includes context-file links and job reports.
 - **The rule**:
   - Never a bare filename, a relative path or a `~` path.
-  - Pushed file: GitHub blob URL, preferably pinned to a commit sha (permalink), else a branch.
-  - Local file: absolute path from `/`.
+  - On `origin/<default>`: `https://github.com/<owner>/<repo>/blob/<default>/<path>`, plus `#L<n>` when a line is cited.
+  - Not on `origin/<default>`: absolute path from `/`.
 - **Open design points**:
-  - How to decide "pushed": the file is tracked and its commit is contained in a remote ref (`git branch -r --contains`, or `git ls-remote`).
-  - Files on unpushed branches or in `/tmp` clones count as local.
+  - How to decide "merged": the path exists in `origin/<default>` after a fresh `git fetch`; test with `git cat-file -e origin/<default>:<path>` (or `git ls-tree`), not `git branch -r --contains`.
+  - Resolve `<default>` from `origin/HEAD` (`git symbolic-ref refs/remotes/origin/HEAD`), never a hard-coded `main`.
+  - Compare content too: a file edited locally after the merge is local WIP, so show its absolute path (or mark it modified).
+  - Commit-sha pinning (permalink) is optional: the owner reads the default branch, so a branch URL is the baseline; decide at design time whether to pin.
+  - Files on unmerged PR or feature branches, and in `/tmp` clones, count as local.
   - Private-repo URLs are fine.
-  - Add a line anchor (`#L12`) when a line is cited.
-  - A small helper script plus a bats test for the pushed-or-local resolution.
+  - Helper script: given a path, print the URL or the absolute path, and exit non-zero when the path cannot be resolved.
+  - Bats test plan: path on `origin/<default>` gives a URL; untracked file, file only on a feature branch and file in a `/tmp` clone give an absolute path; `#L<n>` anchor; relative, `~` and bare-name inputs resolve to absolute; non-`main` default branch; locally modified file.
   - Persona size: `tests/agent_pairing.bats` caps `assets/ccxp-agent.md` at 48500 bytes (now about 38.4 KB); keep the rule to a few lines and put detail in a doc under `agent-pairing/`.
   - Job prompts (`agent-pairing/job-prompt.md`) carry the same rule so job reports comply.
   - A test or lint check on the persona and job-prompt text, if feasible.
