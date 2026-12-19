@@ -1001,7 +1001,7 @@ install_outdated_agent() {
   # throttling (d256-d258): the dispatcher stays on opus, jobs sonnet or haiku, no fable, fork not inherit, mode changes announced once
   grep -q '^model: opus' "$f"
   grep -q 'usage-mode.sh --explain' "$f"
-  grep -q 'mode now AMBER: 2 jobs at a time' "$f"
+  grep -q 'mode now 🟡 AMBER: 2 jobs at a time' "$f"
   grep -q 'it does not inherit your model' "$f"
   grep -q 'Judge each result for effectiveness' "$f"
   # moved detail exists in the doc
