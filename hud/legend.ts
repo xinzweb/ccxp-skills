@@ -65,7 +65,7 @@ export const LEGEND: readonly LegendGroup[] = [
       e('█', 'bar: what is USED of the window, filling from the left', '███░░░░░░$ 30%'),
       e('░', 'bar: what is left', '███░░░░░░$ 30%'),
       e('$', 'projected runout time at your current rate (cell 10 = no runout before the reset); fill reaching it means running out', '████░░░$░░'),
-      e('mode G|A|R', 'throttling mode, the worse of DAY and WEEK: G no cap, A 2 jobs at a time, R 1 job at a time', '|| mode A'),
+      e('mode 🟢 G|🟡 A|🔴 R', 'throttling mode, the worse of DAY and WEEK: G no cap, A 2 jobs at a time, R 1 job at a time', '|| mode 🟡 A'),
       e('↻', 'resets at', '↻22:59'),
     ],
   },

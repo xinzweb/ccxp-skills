@@ -3,7 +3,7 @@
 # of the formula: the HUD (helper snapshot), the RED hook and the persona all read this script, none re-implement it.
 # Read-only toward the repo, the ledger and the rate cache; its only write is its own small state file (hysteresis).
 #
-#   usage-mode.sh [--explain | --json] [--no-write]
+#   usage-mode.sh [--explain | --json | --display] [--no-write]    (--display: `🟡 AMBER`, for people; the default stays the bare word)
 #
 # Mode effect (d258): DOP only, never a model switch. GREEN no new cap, AMBER 2 jobs at a time, RED 1; --explain prints the DOP
 # on its second line, then one line per window.
@@ -19,9 +19,13 @@
 #            burst of 5% in the first 2 minutes counts as 5% per 30 minutes (DAY) and the marker stays on cell 10.
 #   projected runout from window start T = e + (1 - u) / r  (r <= 0 or no usage: the window end or later)
 #   marker p = min(10, 10 * T / W) in cells (cell k = k tenths of W); drawn at round(p), at least 1; u >= 1: p = 10 * e / W
-#   colour: RED when f >= p - 0.5; AMBER when f >= p - 1.0; else GREEN. Hysteresis USAGE_MODE_HYST = 0.2 cell: a window that was
-#           RED (AMBER) last time stays RED (AMBER) until f < threshold - 0.2; kept per window in <cache dir>/usage-mode.json
-#           (ignored once the window's reset time differs). Nothing used: GREEN.
+#   colour (d100000190): RED when f >= p - 0.5 (hysteresis USAGE_MODE_HYST = 0.2 cell: a window that was RED stays RED until
+#           f < p - 0.7). Else AMBER whenever the marker is NOT at the end (drawn cell round(p) < 10, i.e. p < 9.5: the usage is faster
+#           than the pace and would run out before the reset); GREEN only when the marker is at the end. Nothing used: GREEN.
+#           Early-window guard: the burn rate is noisy early on, so (a) no AMBER while the window is younger than USAGE_MODE_WARMUP
+#           = 900 s (RED still applies), and (b) a window that was AMBER or RED goes back to GREEN only after the marker has stayed
+#           at the end for USAGE_MODE_HOLD = 600 s. State kept per window in <cache dir>/usage-mode.json (colour, reset time, and
+#           `clear`: since when the marker is at the end; ignored once the window's reset time differs). Both are env-overridable.
 #   mode = the worst window colour (RED > AMBER > GREEN).
 set -euo pipefail
 
@@ -30,7 +34,9 @@ _UM_RATE="$_UM_DIR/../../hud/scripts/hud-rate-cache.sh"
 
 USAGE_MODE_SPAN_DAY=1800       # trailing-rate span of the DAY window: one cell of time, seconds (5 h / 10)
 USAGE_MODE_SPAN_WEEK=60480     # ... of the WEEK window: 16.8 h
-USAGE_MODE_HYST=0.2            # cells of extra margin before leaving a worse colour
+USAGE_MODE_HYST="${USAGE_MODE_HYST:-0.2}"        # cells of extra margin before leaving RED
+USAGE_MODE_WARMUP="${USAGE_MODE_WARMUP:-900}"    # seconds: no AMBER (only RED) while the window is younger than this
+USAGE_MODE_HOLD="${USAGE_MODE_HOLD:-600}"        # seconds the marker must stay at the end before AMBER/RED returns to GREEN
 
 function um-now() { printf '%s' "${HUD_RATE_NOW:-$(date +%s)}"; }
 
@@ -49,7 +55,7 @@ function um-input() {
 function um-compute() {
   jq -c '
     def rank: if . == "RED" then 2 elif . == "AMBER" then 1 else 0 end;
-    def one($now; $hyst; $prev):
+    def one($now; $hyst; $prev; $warm; $hold):
       . as $w
       | if .used == null or .resets == null then
           {label, known: false, used: 0, rate_pct_h: 0, runout_h: null, p: 10, cell: 10, fill: 0, colour: "GREEN", resets: null}
@@ -67,21 +73,25 @@ function um-compute() {
              else ($e + (1 - $u) / $rate) end) as $T
           | ([10, (10 * $T / .W)] | min) as $p
           | ($u * 10) as $f
-          | ((($prev[.label] // null) | if type == "object" then . else null end) as $pv
-             | if $pv != null and (($pv.resets - $w.resets) | fabs) < 60 then $pv.colour else "GREEN" end) as $was
+          | (($prev[.label] // null) | if type == "object" and (((.resets // 0) - $w.resets) | fabs) < 60 then . else null end) as $pv
+          | (if $pv != null then $pv.colour else "GREEN" end) as $was
           | (if $was == "RED" then $hyst else 0 end) as $hr
-          | (if $was == "RED" or $was == "AMBER" then $hyst else 0 end) as $ha
+          | ($p >= 9.5) as $atend
+          | (if $atend then (($pv.clear // null) // $now) else null end) as $clear
+          | (($was == "RED" or $was == "AMBER") and $atend and ($now - $clear) < $hold) as $holding
           | (if $u <= 0 then "GREEN"
              elif $f >= $p - 0.5 - $hr then "RED"
-             elif $f >= $p - 1.0 - $ha then "AMBER"
-             else "GREEN" end) as $colour
+             elif $holding then "AMBER"
+             elif $atend then "GREEN"
+             elif $e < $warm and $was != "AMBER" and $was != "RED" then "GREEN"
+             else "AMBER" end) as $colour
           | {label, known: true, used: .used, rate_pct_h: (($rate * 3600 * 100) * 10 | round / 10),
              runout_h: (if ($rate <= 1e-12 and $u < 1) or ($u < 1 and $T >= .W) then null else (($T - $e) / 3600 * 10 | round / 10) end),
              p: ($p * 100 | round / 100), cell: ([1, ($p | round)] | max), fill: ($f * 100 | round / 100),
-             colour: $colour, resets: .resets}
+             colour: $colour, clear: (if $u <= 0 then null else $clear end), resets: .resets}
         end;
-    .now as $now | .hyst as $hyst | .prev as $prev
-    | [.windows[] | one($now; $hyst; $prev)] as $ws
+    .now as $now | .hyst as $hyst | .prev as $prev | .warm as $warm | .hold as $hold
+    | [.windows[] | one($now; $hyst; $prev; $warm; $hold)] as $ws
     | {mode: ([$ws[].colour] | max_by(rank) // "GREEN"), windows: $ws}'
 }
 
@@ -97,8 +107,9 @@ function usage-mode() {
     case "$1" in
       --explain) fmt=explain ;;
       --json) fmt=json ;;
+      --display) fmt=display ;;
       --no-write) write=0 ;;
-      *) echo "usage: usage-mode.sh [--explain | --json] [--no-write]" >&2; return 64 ;;
+      *) echo "usage: usage-mode.sh [--explain | --json | --display] [--no-write]" >&2; return 64 ;;
     esac
     shift
   done
@@ -110,13 +121,13 @@ function usage-mode() {
   if [ -n "$state" ] && [ -r "$state" ]; then prev=$(jq -c 'if type == "object" then . else {} end' "$state" 2>/dev/null) || prev='{}'; fi
   day=$(um-input five_hour history 18000 "$USAGE_MODE_SPAN_DAY" DAY "$rate" "$now") || { echo GREEN; return 0; }
   week=$(um-input seven_day history-week 604800 "$USAGE_MODE_SPAN_WEEK" WEEK "$rate" "$now") || { echo GREEN; return 0; }
-  out=$(jq -nc --argjson now "$now" --argjson hyst "$USAGE_MODE_HYST" --argjson prev "$prev" --argjson d "$day" --argjson w "$week" \
-    '{now: $now, hyst: $hyst, prev: $prev, windows: [$d, $w]}' | um-compute) || { echo GREEN; return 0; }
+  out=$(jq -nc --argjson now "$now" --argjson hyst "$USAGE_MODE_HYST" --argjson warm "$USAGE_MODE_WARMUP" --argjson hold "$USAGE_MODE_HOLD" --argjson prev "$prev" --argjson d "$day" --argjson w "$week" \
+    '{now: $now, hyst: $hyst, warm: $warm, hold: $hold, prev: $prev, windows: [$d, $w]}' | um-compute) || { echo GREEN; return 0; }
   if [ "$write" = 1 ] && [ -n "$state" ]; then
     (
       umask 077
       mkdir -p "$(dirname "$state")" 2>/dev/null || exit 0
-      jq -c '[.windows[] | select(.known) | {key: .label, value: {colour, resets}}] | from_entries' <<<"$out" >"$state.tmp.$$" 2>/dev/null \
+      jq -c '[.windows[] | select(.known) | {key: .label, value: {colour, resets, clear}}] | from_entries' <<<"$out" >"$state.tmp.$$" 2>/dev/null \
         && mv -f "$state.tmp.$$" "$state" 2>/dev/null || command rm -f "$state.tmp.$$" 2>/dev/null
     ) || true
   fi
@@ -124,6 +135,7 @@ function usage-mode() {
     json) printf '%s\n' "$out" ;;
     explain)
       jq -r '.mode, "DOP \(if .mode == "RED" then "1" elif .mode == "AMBER" then "2" else "unlimited" end)", (.windows[] | if .known then "\(.label): used \(.used)% rate \(.rate_pct_h)%/h \(if .runout_h == null then "no runout before the reset" else "runs out in \(.runout_h)h" end) marker cell \(.cell) (p \(.p)) fill \(.fill) \(.colour)" else "\(.label): no live window, GREEN" end)' <<<"$out" ;;
+    display) jq -r '.mode | (if . == "RED" then "🔴 " elif . == "AMBER" then "🟡 " else "🟢 " end) + .' <<<"$out" ;;
     *) jq -r '.mode' <<<"$out" ;;
   esac
   return 0

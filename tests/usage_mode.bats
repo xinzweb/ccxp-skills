@@ -44,28 +44,27 @@ week() { sim seven_day 604800 "$@"; }
   [ "$status" -eq 64 ]
 }
 
-@test "DAY 40%/h: 0:30 GREEN with the marker on cell 5, 0:45 GREEN, 1:00 AMBER, 1:15 RED, 1:30 RED" {
-  run day 40 1800 --explain; [ "${lines[0]}" = GREEN ]; [[ "${lines[2]}" == *"marker cell 5"* ]]; [[ "${lines[2]}" == *"fill 2 "* ]]
+@test "DAY 40%/h: AMBER as soon as the marker leaves the end (after the 15 min guard), RED from 1:15" {
+  run day 40 1800 --explain; [ "${lines[0]}" = AMBER ]; [[ "${lines[2]}" == *"marker cell 5"* ]]; [[ "${lines[2]}" == *"fill 2 "* ]]
   [ "$(day 40 0)" = GREEN ]
-  [ "$(day 40 2700)" = GREEN ]
+  [ "$(day 40 2700)" = AMBER ]
   [ "$(day 40 3600)" = AMBER ]
   [ "$(day 40 4500)" = RED ]
   [ "$(day 40 5400)" = RED ]
   run day 40 5400 --explain; [[ "${lines[2]}" == *"runs out in 1h"* ]]   # runout 2:30, now 1:30
 }
 
-@test "DAY 25%/h: runs out at 4:00 (cell 8); AMBER from 70% (2:48), RED from 75% (3:00)" {
+@test "DAY 25%/h: runs out at 4:00 (cell 8): AMBER from the start of the burn, RED from 75% (3:00)" {
   run day 25 7200 --explain; [[ "${lines[2]}" == *"marker cell 8"* ]]
-  [ "$(day 25 9600)" = GREEN ]     # 2:40, 66.7%
-  [ "$(day 25 10200)" = AMBER ]    # 2:50, 70.8%
+  [ "$(day 25 1800)" = AMBER ]     # 0:30, fill 1.25: low fill, marker off the end
+  [ "$(day 25 9600)" = AMBER ]     # 2:40, 66.7%
   [ "$(day 25 10500)" = AMBER ]    # 2:55, 72.9%
   [ "$(day 25 10800)" = RED ]      # 3:00, 75%
 }
 
-@test "DAY 22%/h: runs out at 4:33 (cell 9); AMBER from about 3:38, RED from about 4:00" {
+@test "DAY 22%/h: runs out at 4:33 (cell 9): AMBER, RED from about 4:00" {
   run day 22 7200 --explain; [[ "${lines[2]}" == *"marker cell 9"* ]]
-  [ "$(day 22 12600)" = GREEN ]    # 3:30, 77%
-  [ "$(day 22 13500)" = AMBER ]    # 3:45, 82.5% (edge at 80.9%, 3:41)
+  [ "$(day 22 12600)" = AMBER ]    # 3:30, 77%
   [ "$(day 22 14700)" = RED ]      # 4:05, 89.9%
 }
 
@@ -92,9 +91,9 @@ week() { sim seven_day 604800 "$@"; }
   [ "${lines[0]}" = GREEN ]; [[ "${lines[2]}" == *"rate 0%/h"* ]]; [[ "${lines[2]}" == *"marker cell 10"* ]]
 }
 
-@test "WEEK: a steady burn that runs out at half the window: cell 5, AMBER at fill 4, RED at fill 5 (16.8 h cells)" {
+@test "WEEK: a steady burn that runs out at half the window: cell 5, AMBER from the start, RED at fill 5 (16.8 h cells)" {
   run week 1.190476 100800 --explain; [[ "${lines[3]}" == *"marker cell 5"* ]]   # 100% in 84 h
-  [ "$(week 1.190476 100800)" = GREEN ]   # 28 h, 33%
+  [ "$(week 1.190476 100800)" = AMBER ]   # 28 h, 33%
   [ "$(week 1.190476 121000)" = AMBER ]   # 33.6 h, 40%
   [ "$(week 1.190476 151200)" = RED ]     # 42 h, 50%
 }
@@ -108,9 +107,62 @@ week() { sim seven_day 604800 "$@"; }
 }
 
 @test "--explain prints the DOP of the mode: GREEN unlimited, AMBER 2, RED 1" {
-  run day 40 2700 --explain; [ "${lines[1]}" = "DOP unlimited" ]
+  run day 10 2700 --explain; [ "${lines[1]}" = "DOP unlimited" ]
   run day 40 3600 --explain; [ "${lines[0]}" = AMBER ]; [ "${lines[1]}" = "DOP 2" ]
   run day 40 4500 --explain; [ "${lines[0]}" = RED ]; [ "${lines[1]}" = "DOP 1" ]
+}
+
+@test "new rule: marker at the end is GREEN, marker off the end with low fill is AMBER" {
+  run day 10 7200 --explain; [ "${lines[0]}" = GREEN ]; [[ "${lines[2]}" == *"marker cell 10"* ]]
+  run day 30 3600 --explain; [ "${lines[0]}" = AMBER ]; [[ "${lines[2]}" == *"marker cell 7"* ]]; [[ "${lines[2]}" == *"fill 3 "* ]]   # f 3 is far below p 6.7 - 0.5
+}
+
+@test "early-window guard: no AMBER in the first 15 minutes, AMBER from 15 minutes; RED applies at once" {
+  export CCXP_HUD_CACHE_DIR="$BATS_TEST_TMPDIR/warm0"
+  play five_hour 18000 "0:0" "600:10"
+  [ "$(HUD_RATE_NOW=$((S + 600)) bash "$UM" --no-write)" = GREEN ]   # marker off the end, but the window is 10 min old
+  run bash -c "HUD_RATE_NOW=$((S + 600)) bash '$UM' --explain --no-write"; [[ "${lines[2]}" != *"marker cell 10"* ]]
+  export CCXP_HUD_CACHE_DIR="$BATS_TEST_TMPDIR/warm"
+  play five_hour 18000 "0:0" "600:10" "900:15"
+  [ "$(HUD_RATE_NOW=$((S + 900)) bash "$UM" --no-write)" = AMBER ]
+  [ "$(USAGE_MODE_WARMUP=1200 HUD_RATE_NOW=$((S + 900)) bash "$UM" --no-write)" = GREEN ]   # env override
+  export CCXP_HUD_CACHE_DIR="$BATS_TEST_TMPDIR/warm-red"
+  play five_hour 18000 "0:0" "600:60"
+  [ "$(HUD_RATE_NOW=$((S + 600)) bash "$UM" --no-write)" = RED ]
+}
+
+@test "hysteresis on the way back: AMBER holds until the marker has stayed at the end for the hold time" {
+  export CCXP_HUD_CACHE_DIR="$BATS_TEST_TMPDIR/hold"
+  play five_hour 18000 "0:0" "1800:20" "3600:40"
+  [ "$(HUD_RATE_NOW=$((S + 3600)) bash "$UM")" = AMBER ]
+  play five_hour 18000 "9000:41"          # calm: the marker is back at the end
+  [ "$(HUD_RATE_NOW=$((S + 9000)) bash "$UM")" = AMBER ]    # first sight at the end: the hold starts
+  [ "$(HUD_RATE_NOW=$((S + 9300)) bash "$UM")" = AMBER ]    # 300 s of 600
+  [ "$(HUD_RATE_NOW=$((S + 9700)) bash "$UM")" = GREEN ]    # 700 s
+  # the hold is env-overridable
+  export CCXP_HUD_CACHE_DIR="$BATS_TEST_TMPDIR/hold2"
+  play five_hour 18000 "0:0" "1800:20" "3600:40"
+  HUD_RATE_NOW=$((S + 3600)) bash "$UM" >/dev/null
+  play five_hour 18000 "9000:41"
+  [ "$(USAGE_MODE_HOLD=0 HUD_RATE_NOW=$((S + 9000)) bash "$UM")" = GREEN ]
+}
+
+@test "hysteresis on the way back: the hold restarts when the marker leaves the end again" {
+  export CCXP_HUD_CACHE_DIR="$BATS_TEST_TMPDIR/hold3"
+  play five_hour 18000 "0:0" "1800:20" "3600:40"
+  HUD_RATE_NOW=$((S + 3600)) bash "$UM" >/dev/null
+  play five_hour 18000 "9000:41"
+  [ "$(HUD_RATE_NOW=$((S + 9000)) bash "$UM")" = AMBER ]
+  play five_hour 18000 "9300:85"          # a new burst: marker off the end, the clock is cleared
+  [ "$(HUD_RATE_NOW=$((S + 9300)) bash "$UM")" = RED ]
+  [ "$(jq -r '.DAY.clear' "$CCXP_HUD_CACHE_DIR/usage-mode.json")" = null ]
+}
+
+@test "--display adds the traffic-light dot; the default output stays the bare word" {
+  run day 10 7200 --display; [ "$output" = "🟢 GREEN" ]
+  run day 30 3600 --display; [ "$output" = "🟡 AMBER" ]
+  run day 40 4500 --display; [ "$output" = "🔴 RED" ]
+  run day 30 3600; [ "$output" = AMBER ]
 }
 
 @test "hysteresis: a window that was RED stays RED inside the 0.2 cell margin, and without that history it is AMBER" {
@@ -123,17 +175,6 @@ week() { sim seven_day 604800 "$@"; }
   export CCXP_HUD_CACHE_DIR="$BATS_TEST_TMPDIR/fresh"        # same readings, never seen RED
   play five_hour 18000 "0:0" "1800:20" "3600:40" "5400:54.8"
   [ "$(HUD_RATE_NOW=$((S + 5400)) bash "$UM" --no-write)" = AMBER ]
-}
-
-@test "hysteresis: a window that was AMBER stays AMBER inside the margin, then steps down to GREEN past it" {
-  export CCXP_HUD_CACHE_DIR="$BATS_TEST_TMPDIR/hyst2"
-  play five_hour 18000 "0:0" "1800:20" "3600:40"
-  [ "$(HUD_RATE_NOW=$((S + 3600)) bash "$UM")" = AMBER ]
-  play five_hour 18000 "3900:42"
-  run bash -c "HUD_RATE_NOW=$((S + 3900)) bash '$UM' --explain --no-write"
-  [ "${lines[0]}" = AMBER ]
-  play five_hour 18000 "9000:41"
-  [ "$(HUD_RATE_NOW=$((S + 9000)) bash "$UM" --no-write)" = GREEN ]
 }
 
 @test "a corrupt state file does not disable the mode (fail open on the state, not on the data)" {
@@ -154,8 +195,8 @@ week() { sim seven_day 604800 "$@"; }
   [ "$(jq -r '[.windows[] | select(.label == "WEEK") | .colour][0]' <<<"$output")" = GREEN ]
   # the saved AMBER belongs to this reset time: a window reset a day later starts fresh
   jq '.DAY.resets += 86400' "$CCXP_HUD_CACHE_DIR/usage-mode.json" >"$BATS_TEST_TMPDIR/st" && cp "$BATS_TEST_TMPDIR/st" "$CCXP_HUD_CACHE_DIR/usage-mode.json"
-  play five_hour 18000 "3900:42"
-  [ "$(HUD_RATE_NOW=$((S + 3900)) bash "$UM" --no-write)" = GREEN ]
+  play five_hour 18000 "9000:41"   # calm again: the marker is at the end; the stale state would hold AMBER, the fresh one does not
+  [ "$(HUD_RATE_NOW=$((S + 9000)) bash "$UM" --no-write)" = GREEN ]
 }
 
 @test "runout_h is absent when the projection is at or past the window end" {
