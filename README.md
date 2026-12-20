@@ -106,6 +106,13 @@ Per-repo CI secret (set in each repo's GitHub settings, not locally):
   `sync-tasks` action's `project-pat` input (name it whatever your org's
   secret-naming convention prefers — see `actions/sync-tasks/README.md`).
 
+## Renamed
+
+Skills are named in two tiers: a plain verb (`/drive`, `/task`) or a domain with an action (`/pr address`). The old names keep working as deprecated aliases that print a one-line notice and forward to the new one; they are removed in the next major release (T20261220-170310; [`dev/DEPRECATIONS.md`](dev/DEPRECATIONS.md)). Recipe: [`skill-conventions/router-recipe.md`](skill-conventions/router-recipe.md).
+
+| Old | New |
+|-----|-----|
+
 ## Skills included
 
 ### Task lifecycle & PR automation (ccxp-family core)
