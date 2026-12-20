@@ -93,11 +93,40 @@ mk_repo() {
 
 @test "fetch failure still resolves from the cached origin ref, with a warning" {
   cd "$REPO"; git config --global --unset "url.$BARE.insteadOf"
-  git remote set-url origin https://127.0.0.1:1/acme/widgets.git
-  git config remote.origin.url https://github.com/acme/widgets.git
   git config --global "url.$T/gone.git.insteadOf" "https://github.com/acme/widgets.git"
   run bash "$FR" docs/a.md
   [ "$status" -eq 0 ]; [[ "$output" == *"https://github.com/acme/widgets/blob/main/docs/a.md"* ]]
+}
+
+@test "usage errors exit 2; a path that never existed exits 1" {
+  cd "$REPO"
+  run bash "$FR"; [ "$status" -eq 2 ]
+  run bash "$FR" docs/a.md --line; [ "$status" -eq 2 ]
+  run bash "$FR" docs/a.md --line x; [ "$status" -eq 2 ]
+  run bash "$FR" docs/a.md docs/b.md; [ "$status" -eq 2 ]
+  run bash "$FR" docs/zzz.md; [ "$status" -eq 1 ]
+}
+
+@test "bare name from a subdirectory searches the whole repo" {
+  cd "$REPO/docs"; run bash "$FR" a.md
+  [ "$output" = "https://github.com/acme/widgets/blob/main/docs/a.md" ]
+}
+
+@test "ssh, user@ and trailing-slash GitHub origins give a URL; special characters are encoded" {
+  cd "$REPO"
+  for u in git@github.com:acme/widgets.git ssh://git@github.com:22/acme/widgets.git https://me@github.com/acme/widgets/; do
+    git remote set-url origin "$u"; run bash -c "bash '$FR' docs/a.md 2>/dev/null"
+    [ "$output" = "https://github.com/acme/widgets/blob/main/docs/a.md" ]
+  done
+  git remote set-url origin https://github.com/acme/widgets.git
+  echo s > "docs/a b#1.md"; git add docs; git commit -qm sp; git push -q origin main
+  run bash "$FR" "docs/a b#1.md"; [ "$output" = "https://github.com/acme/widgets/blob/main/docs/a%20b%231.md" ]
+}
+
+@test "fetch failure warns on stderr" {
+  cd "$REPO"; git config --global "url.$T/gone.git.insteadOf" "https://github.com/acme/widgets.git"
+  git config --global --unset "url.$BARE.insteadOf"
+  run bash -c "bash '$FR' docs/a.md 2>&1 >/dev/null"; [[ "$output" == *"fetch failed"* ]]
 }
 
 @test "persona and job prompt carry the rule and the persona stays under the cap" {
