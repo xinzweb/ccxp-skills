@@ -1786,7 +1786,8 @@ lp_setup() {
   [ "$(cat "$out"/n* | sort | uniq | wc -l | tr -d ' ')" = "8" ]
   [ "$(cat "$out"/s* | sort | uniq | wc -l | tr -d ' ')" = "8" ]
   run bash "$LEDGER" show
-  [ "$(jq '.running | length' <<<"$output")" = "8" ]
+  [ "$(jq '.reserved | length' <<<"$output")" = "8" ]   # eight reservations, none started: nothing running (T20261219-245633)
+  [ "$(jq '.running | length' <<<"$output")" = "0" ]
   [ "$(jq '.next | length' <<<"$output")" = "8" ]
   [ "$(jq .lifetime_jobs <<<"$output")" = "8" ]
   [ ! -e "$CCXP_LEDGER_FILE.lock" ]
