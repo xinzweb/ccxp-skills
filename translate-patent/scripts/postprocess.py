@@ -26,7 +26,7 @@ instead — nothing to do with text transforms, out of scope for this script.
 
 Idempotency: every transform is designed so a second run on already-processed
 text is a no-op (see per-function comments). This matters because
-translate-patent/SKILL.md's step 8 may be re-run against a doc that was
+translate/verbs/patent.md's step 8 may be re-run against a doc that was
 already post-processed (e.g. a partial re-run after --no-pdf).
 
 CLI:

@@ -66,7 +66,7 @@ header + h1 {
 }
 
 /* Figure captions are emitted as "#### Figure N: ..." / "#### 图 N：..."
- * headings (translate-patent/SKILL.md steps 5 and 7) specifically so this
+ * headings (translate/verbs/patent.md steps 5 and 7) specifically so this
  * rule has something to bind to: a caption can never be orphaned at the
  * bottom of a page while its figure jumps to the next one. */
 h4 {
