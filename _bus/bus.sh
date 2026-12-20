@@ -1080,7 +1080,7 @@ function bus_cmd_deliver() {
 }
 
 function bus_watch_cleanup() {
-  [[ -n "${BUS_WSLEEP:-}" ]] && kill "$BUS_WSLEEP" 2>/dev/null # the poll sleep outlives a killed watcher by up to BUS_WATCH_POLL seconds
+  [[ -n "${BUS_WSLEEP:-}" ]] && { pkill -P "$BUS_WSLEEP" 2>/dev/null; kill "$BUS_WSLEEP" 2>/dev/null; } # the poll wait (and an inotifywait inside it) outlives a killed watcher by up to BUS_WATCH_POLL seconds
   [[ -n "${BUS_PIDF:-}" && "$(cat "$BUS_PIDF" 2>/dev/null)" == "${BUS_WPID:-}" ]] && rm -f "$BUS_PIDF"
   return 0
 }
@@ -1119,6 +1119,8 @@ function bus_cmd_watch() {
         if lock_acquire "$root/lock/$k.lock" "${BUS_LOCK_MAX_AGE:-10}" 100 0.01; then
           BUS_WBUSY=1
           if bus_take_prepare "$root" "$k" && [[ "$(jq '.count' <<<"$BUS_T_JSON")" -gt 0 ]]; then
+            # a signal that came while the note was being prepared: leave the note unread (the next prompt's deliver shows it), never advance the cursor past a note nobody saw
+            if [[ "$BUS_WSTOP" == 1 ]]; then lock_release "$root/lock/$k.lock"; return 0; fi
             jq -r '.context' <<<"$BUS_T_JSON" >&2
             bus_receipts_write "$root" "$BUS_T_JSON"
             bus_take_commit "$root" "$k"
