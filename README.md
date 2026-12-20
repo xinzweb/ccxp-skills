@@ -54,11 +54,11 @@ shares:
     `/ccxp`, `/retro` and `/ipm` post through when the Slack MCP tool is
     unavailable (headless cron); a failed post is logged, never silent.
   - `CCXP_SLACK_CHANNEL` — the one channel every daily-ccxp Slack use
-    targets (e.g. `#claude-notification`): `slack-check-reply` standup
+    targets (e.g. `#claude-notification`): `/slack replies` standup
     polling, the `ccxp` standup, and `retro` Phase 6. Unset degrades to a
     one-line skip note (or an interactive prompt for `retro`). Optional
     per-use overrides, which win when set: `SLACK_STANDUP_CHANNEL`
-    (standup / `slack-check-reply`) and `RETRO_SLACK_CHANNEL` (`retro`).
+    (standup / `/slack replies`) and `RETRO_SLACK_CHANNEL` (`retro`).
     `SLACK_STANDUP_CHANNEL_ID` is the standup channel's raw ID for the cron
     read-back (`webapi.sh thread-replies`); unset makes that read-back
     `UNVERIFIED`. `ccxp` posts to no channel it is not configured for
@@ -69,7 +69,7 @@ shares:
   - `SLACK_BOT_TOKEN` / `SLACK_AUTOMATION_ALERTS_CHANNEL_ID` — bot-token
     Slack Web API access (`_slack/webapi.sh`, no MCP), used in cron and
     headless sessions by `ccxp` (1.1, 1.2.2a, 1.4 read-back, Phase 0.5
-    summaries), `labrun-rca`, `slack-check-reply` and `/drive`'s escalation
+    summaries), `/ci alert`, `/slack replies` and `/drive`'s escalation
     send (MCP stays the path when its tools are present; T20261001-319589); `_CHANNEL_ID` is
     the raw channel ID (e.g. `C0ALGAPRCA3`), not a
     name — a bot token can't resolve names the way the retired MCP search

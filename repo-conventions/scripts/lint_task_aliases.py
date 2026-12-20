@@ -120,7 +120,7 @@ def find_old_names(text):
     for n, line in enumerate(text.split("\n"), 1):
         for m in _OLD.finditer(line):
             rest = line[m.end():]
-            nm = re.match(r"\s+([a-z][a-z-]*)", rest)
+            nm = re.match(r"\s+([a-z][a-z-]*)(?![\w.])", rest)
             if nm and nm.group(1) in ALLOWED_NEXT.get(m.group(1), ()):
                 continue
             found.append(Finding(m.group(1), n, rest))

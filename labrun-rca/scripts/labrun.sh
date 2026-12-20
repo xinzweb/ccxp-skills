@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # labrun.sh — the mechanical parts of /ci alert. It only parses and renders
-# text; it never posts to Slack and never calls gh (the /slack send MCP call and the
+# text; it never posts to Slack and never calls gh (the Slack MCP send call and the
 # root-cause diagnosis stay with the skill).
 #
 #   labrun.sh parse <permalink-or-text>

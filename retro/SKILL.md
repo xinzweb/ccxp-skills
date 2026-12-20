@@ -577,7 +577,7 @@ Send a Slack summary to `RETRO_SLACK_CHANNEL` if set, else `CCXP_SLACK_CHANNEL` 
    bash <skills-root>/slack/scripts/slack-fallback.sh --journal <the retro report file written in Phase 5> "$RETRO_MESSAGE"
    ```
 
-   Requires `SLACK_WEBHOOK_URL_DEV` resolvable via the same three-tier lookup `slack/SKILL.md`'s Prerequisites documents (already-exported env var → `~/.claude/.env` → repo `.env`).
+   Requires `SLACK_WEBHOOK_URL_DEV` resolvable via the same three-tier lookup `slack/verbs/send.md`'s Prerequisites documents (already-exported env var → `~/.claude/.env` → repo `.env`).
 3. Record which path succeeded in the report's `## Housekeeping` section (see Phase 5 template) — the wrapper already appended the webhook line; add `Posted via MCP` yourself when MCP worked.
 4. If the webhook fallback fails too, never stay silent: the wrapper wrote `- Slack post FAILED: <reason>` into the report; also state it in the session output.
 
