@@ -16,7 +16,6 @@
     {"glob": "dev/quality/skill-review-2026-09-28/**", "why": "dated review snapshot, immutable"},
     {"glob": "dev/docs/customer-support-run-design.md", "why": "dated design doc written against the old names"},
     {"glob": "dev/ROADMAP.md", "why": "dated roadmap entries quote old task titles"},
-    {"glob": "agent-pairing/assets/ccxp-agent.md", "why": "persona file: owner-gated separate PR (design T20261212-346021 Q4); never edited here"},
     {"glob": "labrun-rca/SKILL.md", "why": "the deprecated alias skill names its own old name", "remove_by": "T20261220-170310"},
     {"glob": "nightly-rca/SKILL.md", "why": "the deprecated alias skill names its own old name", "remove_by": "T20261220-170310"},
     {"glob": "nightly-check/SKILL.md", "why": "the deprecated alias skill names its own old name", "remove_by": "T20261220-170310"},

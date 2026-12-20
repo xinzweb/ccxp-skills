@@ -33,7 +33,7 @@ These skills are BOTH:
 - **Model-invocable** — by default (no `disable-model-invocation` line) plus a good `Use when…` description (§1).
 - **User-invocable** — an `argument-hint` so `/name <arg>` works from the slash menu.
 
-Naming: kebab-case, a single clear verb where possible, no abbreviations or invented terms (`/drive`, `/retro`, `/sweep`). Reference skills may be noun-ish (`/skill-conventions`).
+Naming has two tiers: a plain verb (`/drive`, `/diagnose`), or a domain router plus an action (`/pr address`, [`router-recipe.md`](router-recipe.md)). Kebab-case, no abbreviations or invented terms.
 
 ### 3. Argument design
 

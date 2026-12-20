@@ -319,7 +319,7 @@ Owner: an address is `<profile>/<session>` (`home/pointer`, `home/ccxp-skills`, 
 Owner: starting `ccx` is the only step; the session is then reachable as `<profile>/<anchor>` (`home/pointer`) with no `/bus init`. Only ccx sessions, "only for ccx sessions" (owner, 2026-12-13).
 
 - **Where:** the plugin's SessionStart hook (`bus_hook_start` in `_bus/bus.sh`), not the `ccx` wrapper: the hook has the session id, the real pid, the cwd and the session registry; `ccx` execs `claude` and sees none of them. No new hook entry.
-- **Marker:** `ccx` exports `CCXP_VIA_CCX=1` before its exec (companion change in the launcher, installed from the pointer repo's `setup-ccx` skill; not made here). Only the value `1` counts. A plain `claude` session stays off unless the owner ran `/bus init` for that profile; a profile that was init-ed behaves as before for every session.
+- **Marker:** `ccx` exports `CCXP_VIA_CCX=1` before its exec (companion change in the launcher, installed from the pointer repo's `/accounts claude` skill; not made here). Only the value `1` counts. A plain `claude` session stays off unless the owner ran `/bus init` for that profile; a profile that was init-ed behaves as before for every session.
 - **Config matrix** (`bus_configured`, read with `grep`, no `jq` on the hot path):
 
 | `config.json` | marker session | plain session |
