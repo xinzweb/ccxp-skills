@@ -43,8 +43,9 @@ assert g.analyze("cat > s.sh <<EOF\necho hi\nEOF\nbash s.sh") == []
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
 }
 
-@test "the no-workaround line is in the standing rules, job prompt doc and persona" {
-  for f in agent-pairing/standing-rules.md agent-pairing/job-prompt.md agent-pairing/assets/ccxp-agent.md; do
+@test "the no-workaround line is in the standing rules and job prompt doc; the persona points at the rules file" {
+  grep -qF "standing-rules.md" "$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
+  for f in agent-pairing/standing-rules.md agent-pairing/job-prompt.md; do
     grep -qF "If a safety check blocks a command, stop that approach and report it" "$REPO_ROOT/$f" || { echo "missing in $f"; return 1; }
   done
 }
