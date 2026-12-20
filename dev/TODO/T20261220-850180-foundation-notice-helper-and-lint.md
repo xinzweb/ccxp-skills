@@ -1,9 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: owner request, job 1388, 2026-12-20
 type: chore
 description: Foundation: shared alias notice helper, lint scaffolding, README Renamed table
+claimed_by: cc1-9f320372:2b786aece3a672c1
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-14
 ---
 
 # T20261220-850180: Foundation: shared alias notice helper, lint scaffolding, README Renamed table
