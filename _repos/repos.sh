@@ -623,7 +623,7 @@ function repos-binding-gate() {
 }
 
 # repos-anchor-name <folder> — the `ccx --anchor` name of a repo folder: lowercase, characters outside [a-z0-9-] turned
-# into "-", leading "-" dropped, at most 32 (the rule of session_bus_slug in _session/session.sh and the setup-ccx skill).
+# into "-", leading "-" dropped, at most 32 (the rule of session_bus_slug in _session/session.sh and the `/accounts claude` skill).
 function repos-anchor-name() {
   local s
   s="$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | sed -e 's/[^a-z0-9-]/-/g' -e 's/^-*//' | cut -c1-32)"

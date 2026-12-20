@@ -1,6 +1,6 @@
 # Owner rules for /mail clean
 
-Detail for `inbox-clean/SKILL.md` "Owner rules" (T20261211-188420).
+Detail for `mail/verbs/clean.md` "Owner rules" (T20261211-188420).
 
 - The owner's rules are a YAML list in the private profile: `--file F`, else `$CCXP_INBOX_RULES_FILE`, else `<profile>/ccxp-inbox-rules.yml` (mode 600, written atomically with a `.bak`). The file holds addresses: it never goes into a repo, a test, the journal, Slack or a report; reports name a rule by its `name`. Example (example.com only): `inbox-clean/rules.example.yml`.
 - Rule: `name`, `match` (`to`, `from`, `from_domain`, `subject_contains`, `list_id`; every key must match, case-insensitive, first rule in file order wins), `action` (`label`, `archive`, `label+archive`), `label` (any owner-named label such as `Resumes` or `Vendors/Acme`), `origin` (`owner|proposed`), `added`.

@@ -107,7 +107,7 @@ _commit() { git add -A && git commit -q -m "$1"; }
   [ "$status" -eq 2 ]
 }
 
-@test "gcpr/SKILL.md runs sensitivity-check beside secrets-check" {
+@test "pr/verbs/land.md runs sensitivity-check beside secrets-check" {
   grep -q 'gcpr-prep.sh sensitivity-check' "$REPO_ROOT/pr/verbs/land.md"
   grep -q 'SENSITIVE_NAMES_DENYLIST_FILE' "$REPO_ROOT/pr/verbs/land.md"
 }
