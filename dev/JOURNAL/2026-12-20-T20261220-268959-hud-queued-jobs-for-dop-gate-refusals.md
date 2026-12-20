@@ -1,12 +1,12 @@
 ---
-status: Design
+status: Done
 estimation: 1
 source: 'owner conversation 2026-12-20 (job 1406), asked "in our hud, do we have a queue for the WORKING due to the AMBER limit?"'
 description: a queued state in the HUD ledger for jobs the usage-mode (dop) gate refused
 type: feature
-claimed_by: cc1-9f320372:14a6637e8cbf9ecf
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-14
 ---
 
@@ -51,3 +51,20 @@ scheduled: 2026-12-14
 - [x] The HUD shows `QUEUED ⏳ n` in the band and in details and the hud-data JSON has `ledger.queued`: `hud/pure.test.ts` (queued jobs tests), `tests/ledger_queue.bats` (hud-data and emoji tests); emoji `⏳`, `hud/model.ts` `QUEUED`, `hud/legend.ts` WORK group.
 - [x] Persona (within its 38738-byte cap, `tests/session_brief_hook.bats`) and `agent-pairing/hud-ledger.md` say queue on refusal, pop on a free slot, `queue list` at session start: `tests/ledger_queue.bats` (dispatcher text test).
 - [x] `dop-hook.sh` names `ledger.sh queue add`: `tests/dop_gate.bats` (hook refusal test).
+
+## Closed (2026-12-20)
+
+- Shipped in the PR that carries this file (branch `t20261220-268959-queue`); the claim PR was #795 and the staging PR #794.
+- Met: `ledger.sh queue add|list|pop|drop`, restart persistence, never counted as running (`tests/ledger_queue.bats`, `tests/dop_gate.bats`); `QUEUED ⏳ n` in the band and details with a `ledger.queued` count (`hud/pure.test.ts` run through a local runner shim, `tests/ledger_queue.bats`); persona (38735 of 38738 bytes), `hud-ledger.md` and the hook refusal text.
+- Emoji chosen: `⏳`, the glyph the bus cell already uses for queued notes.
+- Not verified here: `hud/hooks.test.tsx` (needs the claude-code runner; the band cell it renders is the one `pure.test.ts` covers).
+- Whole bats suite: the only failures also fail on `origin/main` (`hud_issues.bats` leaks `GH_CONFIG_DIR`) or were a busy-port flake (`hud_web.bats`, passes alone).
+- Quality regression (shellcheck_error,shellcheck_warning,shellcheck_info,max_fn_lines,file_loc): the shellcheck error and warnings are the two pre-existing ones in `hud/scripts/hud-lib.sh` (lines 36 and 737, untouched by this change, `ledger.sh` and `dop-hook.sh` are clean at warning level); `max_fn_lines` and `file_loc` grow because `ledger.sh`'s `ledger()` dispatcher and header gain the queue commands.
+- Follow-ups: none filed.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no — the bats cases were written alongside the code in one pass and run red-to-green by hand, the skill was not invoked.
+- Verification (`ccxp-skills:verification-before-completion`): yes — the full bats suite, the TS tests through a shim, the design score (78/100) and doc lint before the PR.
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no — did not get stuck.
+- Receiving code review (`superpowers:receiving-code-review`): see the PR for findings and answers.
