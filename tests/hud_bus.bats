@@ -125,6 +125,19 @@ FAKE
   [ "$output" = null ]
 }
 
+@test "cell: others carry a boolean alive through, anything else is dropped (T20261220-343956)" {
+  fake="$BATS_TEST_TMPDIR/plug3"; mkdir -p "$fake/_bus"
+  cat > "$fake/_bus/bus.sh" <<'FAKE'
+#!/bin/sh
+case "$1" in
+  status) printf '%s' '{"unread":0,"from":""}' ;;
+  info) printf '%s' '{"setup":true,"name":"work","others":[{"name":"home","seen":"2026-12-07T09:00:00Z","alive":true},{"name":"ops","seen":"","alive":"yes"}]}' ;;
+esac
+FAKE
+  run cell "$fake"
+  [ "$(jq -c .others <<<"$output")" = '[{"name":"home","seen":"2026-12-07T09:00:00Z","alive":true},{"name":"ops","seen":""}]' ]
+}
+
 @test "hostile info output: a name, label or time with a trailing newline is rejected" {
   fake="$BATS_TEST_TMPDIR/plug2"; mkdir -p "$fake/_bus"
   cat > "$fake/_bus/bus.sh" <<'FAKE'

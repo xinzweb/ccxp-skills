@@ -619,7 +619,7 @@ for (const theme of ['dark', 'light', 'auto']) {
       expect(p.inverse, g).toBeUndefined()
     }
     // the tones collapse into the group colour: a warning cell in the session group is amber, not yellow
-    expect((await props(/context 64% left/)).color).toBe(AMBER)
+    expect((await props(/CONTEXT ▓▓▓▓▓▓░░░░ +64%/)).color).toBe(AMBER)
     expect((await props(/acme\/proj/)).color).toBe(GREEN)
     // no text anywhere has a background, a red colour or reverse video
     const all = (await band.findAll({ type: 'Text' })).filter((t: any) => t.text !== 'engine').map((t: any) => t.props)
@@ -757,7 +757,7 @@ test('/hud details: the detail lines carry repo, ctx, jobs, autopilot with CI, a
   await $.command.run({ command: 'hud', args: 'details' })
   const band = await $.ui.mount(BAND(140))
   expect(await band.find({ type: 'Text', text: /acme\/proj/ })).toBeDefined()
-  expect(await band.find({ type: 'Text', text: /context 64% left/ })).toBeDefined()
+  expect(await band.find({ type: 'Text', text: /CONTEXT ▓▓▓▓▓▓░░░░ +64%/ })).toBeDefined()
   expect(await band.find({ type: 'Text', text: /^WORKING 🔨 1$/ })).toBeDefined()
   expect(await band.find({ type: 'Text', text: /Redo HUD repo field/ })).toBeUndefined() // running jobs are not listed in details
   expect(await band.find({ type: 'Text', text: /^🅿️ 1$/ })).toBeDefined()
@@ -768,7 +768,7 @@ test('/hud details: the detail lines carry repo, ctx, jobs, autopilot with CI, a
   // A new measurement shows up in the expanded view without toggling again.
   await $.session.measure({ context: { window: 200000, percent: 90 }, changed: ['context'] })
   const again = await $.ui.mount(BAND(140))
-  expect(await again.find({ type: 'Text', text: /context 10% left/ })).toBeDefined()
+  expect(await again.find({ type: 'Text', text: /CONTEXT ▓░░░░░░░░░ +10%/ })).toBeDefined()
   await again.unmount()
 })
 

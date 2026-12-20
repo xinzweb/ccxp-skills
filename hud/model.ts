@@ -363,7 +363,7 @@ export function parseHelper(stdout: string): HelperData | null {
             const e = x as Record<string, unknown> | null
             if (typeof e !== 'object' || e === null || typeof e.name !== 'string' || !NAME.test(e.name)) return []
             const seen = typeof e.seen === 'string' && /^\d{4}-\d{2}-\d{2}T[\d:]{8}Z$/.test(e.seen) ? Date.parse(e.seen) / 1000 : 0
-            return [{ name: e.name, seen: Number.isFinite(seen) ? seen : 0 }]
+            return [{ name: e.name, seen: Number.isFinite(seen) ? seen : 0, ...(typeof e.alive === 'boolean' ? { alive: e.alive } : {}) }]
           }).slice(0, 8)
         : []
       bus = {
@@ -1516,13 +1516,34 @@ export function issuesVariants(i: Issues, full = false): Variants {
 
 /** The one colour of a bus name (a profile, a `profile/session` address, a sender): it differs from every other text of the cell, and only the name is drawn in it. */
 export const BUS_NAME_COLOR = 'cyan'
-const nameSeg = (name: string): Seg => ({ text: name, color: BUS_NAME_COLOR })
+const nameSeg = (name: string): Seg => ({ text: `"${name}"`, color: BUS_NAME_COLOR })
 /** `before` + each name (cyan) + `after`, the text around the names drawn in `color`; the names are joined by nothing, so pass one name. */
 const busSegs = (color: string | undefined, before: string, names: string[], after = ''): Seg[] => [
   { text: before, ...(color ? { color } : {}) },
   ...names.map(nameSeg),
   ...(after ? [{ text: after, ...(color ? { color } : {}) }] : []),
 ]
+
+/** Age of a bus peer's last activity: fresh under 15 minutes, quiet under 6 hours, stale after (T20261220-343956). */
+const BUS_FRESH_SEC = 15 * 60
+const BUS_QUIET_SEC = 6 * 3600
+
+/**
+ * What follows a peer's name in details: `♥` (a live session, `bus_pid_live` in the helper's cached info, no ping of its own) or `✗`
+ * (no live session), then the age of its last activity (`3m`, `now`) in the fresh (green), quiet (default) or stale (amber) colour.
+ * An older helper sends no `alive`: the age alone, as before.
+ */
+function busLiveSegs(o: { seen: number; alive?: boolean }, nowMs: number, plain: (t: string) => Seg): Seg[] {
+  const out: Seg[] = []
+  if (o.alive !== undefined) out.push(plain(' '), { text: o.alive ? '♥' : '✗', color: o.alive ? 'success' : 'error' })
+  if (o.seen > 0) {
+    const age = Math.max(0, nowMs / 1000 - o.seen)
+    const color = age < BUS_FRESH_SEC ? 'success' : age < BUS_QUIET_SEC ? undefined : 'warning'
+    const text = formatAge(o.seen, nowMs).replace(/ ago$/, '').replace('just now', 'now')
+    out.push(plain(' '), color ? { text, color } : plain(text))
+  }
+  return out
+}
 
 /**
  * The cross-account bus cell, short on purpose (T20261216-423454). Set up (the helper sends a `name`): `bus ↑3 ↓5` = 3 notes sent and
@@ -1536,8 +1557,8 @@ const busSegs = (color: string | undefined, before: string, names: string[], aft
 export function busVariants(b: Bus, full = false, nowMs: number = Date.now()): Variants {
   const unreadWord = `${b.unread} unread note${b.unread === 1 ? '' : 's'}`
   if (b.name === undefined) {
-    if (full) return [[...busSegs('warning', `bus ${unreadWord}${b.from ? ' · newest from ' : ''}`, b.from ? [b.from] : [])]]
-    return [busSegs('warning', b.from ? `bus ✉${b.unread} ` : `bus ✉${b.unread}`, b.from ? [b.from] : []), [{ text: `bus ✉${b.unread}`, color: 'warning' }]]
+    if (full) return [[...busSegs('warning', `BUS ${unreadWord}${b.from ? ' · newest from ' : ''}`, b.from ? [b.from] : [])]]
+    return [busSegs('warning', b.from ? `BUS ✉${b.unread} ` : `BUS ✉${b.unread}`, b.from ? [b.from] : []), [{ text: `BUS ✉${b.unread}`, color: 'warning' }]]
   }
   // With several live sessions on this profile the details row names this session's address (`home/ccxp-skills`), not just the profile
   const many = (b.sessions ?? 0) > 1 && b.address !== undefined
@@ -1553,7 +1574,7 @@ export function busVariants(b: Bus, full = false, nowMs: number = Date.now()): V
     // Every part is a list of segments; the row's own colour (warning on a clash or unread notes) goes on its text, names keep BUS_NAME_COLOR
     const rowColor = clash || b.unread ? 'warning' : undefined
     const plain = (text: string): Seg => ({ text, ...(rowColor ? { color: rowColor } : {}) })
-    const parts: Seg[][] = [[plain('bus '), nameSeg(name), ...(b.label && b.label !== name && b.label !== b.name ? [plain(` (${b.label})`)] : [])]]
+    const parts: Seg[][] = [[plain('BUS '), nameSeg(name), ...(b.label && b.label !== name && b.label !== b.name ? [plain(` (${b.label})`)] : [])]]
     if (clash) parts.push([plain('name shared with another profile: send --to '), nameSeg(b.name), plain(' is ambiguous')])
     if (b.unread) parts.push(b.from ? [plain(`${unreadTag} from `), nameSeg(b.from)] : [plain(unreadTag)])
     if (!clash) {
@@ -1561,21 +1582,21 @@ export function busVariants(b: Bus, full = false, nowMs: number = Date.now()): V
       // queued is the band's `⏳`, late is `⏰` with the number of late notes (warning colour)
       if (queued > 0) parts.push([plain(`⏳${queued}`), ...(late ? [plain(' '), { text: `⏰${lateN}`, color: 'warning' } as Seg] : [])])
     }
-    const others = (b.others ?? []).map((o): Seg[] => [nameSeg(o.name), ...(o.seen > 0 ? [plain(` ${formatAge(o.seen, nowMs).replace(/ ago$/, '').replace('just now', 'now')}`)] : [])])
+    const others = (b.others ?? []).map((o): Seg[] => [nameSeg(o.name), ...busLiveSegs(o, nowMs, plain)])
     if (others.length) parts.push(others.flatMap((o, i) => (i === 0 ? o : [plain(', '), ...o])))
     return [parts.flatMap((p, i) => (i === 0 ? p : [plain(' · '), ...p]))]
   }
   if (clash) {
     const tail = unreadTag ? ` ${unreadTag}` : ''
-    return [busSegs('warning', 'bus ', [b.name], ` ⚠ name shared${tail}`), busSegs('warning', 'bus ', [b.name], ' ⚠')]
+    return [busSegs('warning', 'BUS ', [b.name], ` ⚠ name shared${tail}`), busSegs('warning', 'BUS ', [b.name], ' ⚠')]
   }
   const queuedTag = queued > 0 ? `⏳${queued}` : ''
   if (b.unread) {
     const tail = ` ${counts}${queuedTag ? ` ${queuedTag}` : ''}`
-    return [b.from ? busSegs('warning', `bus ${unreadTag} `, [b.from], tail) : busSegs('warning', `bus ${unreadTag}${tail}`, []), [{ text: `bus ${unreadTag}`, color: 'warning' }]]
+    return [b.from ? busSegs('warning', `BUS ${unreadTag} `, [b.from], tail) : busSegs('warning', `BUS ${unreadTag}${tail}`, []), [{ text: `BUS ${unreadTag}`, color: 'warning' }]]
   }
-  const wide: Seg[] = [{ text: `bus ${counts}` }, ...(queuedTag ? [{ text: ` ${queuedTag}`, color: late ? 'warning' : undefined } as Seg] : [])]
-  return queuedTag ? [wide, [{ text: `bus ${queuedTag}`, color: late ? 'warning' : undefined }]] : [wide]
+  const wide: Seg[] = [{ text: `BUS ${counts}` }, ...(queuedTag ? [{ text: ` ${queuedTag}`, color: late ? 'warning' : undefined } as Seg] : [])]
+  return queuedTag ? [wide, [{ text: `BUS ${queuedTag}`, color: late ? 'warning' : undefined }]] : [wide]
 }
 
 /**
@@ -2019,10 +2040,15 @@ export function detailBlocks(snap: Snapshot, cfg: HudConfig, columns: number, no
   group('session', () => {
     // SESSION: context is what is LEFT (the band's ctx); the usage lines follow on rows of their own (the share USED of each
     // subscription window, its reset time, and `runs out in` when red). The API-equivalent cost cell was retired (d166, d167).
+    // CONTEXT row (T20261220-343956): `CONTEXT <bar> NN% │`, the number and the bar are context LEFT (the band's ctx); its `│` sits
+    // under the `│` that follows the percent in the DAY and WEEK rows, so the two blocks read as one grid.
+    const usageRows = usageLines(snap, width - DETAIL_LABEL_WIDTH, nowMs, true)
+    const boxAt = usageRows.map(l => l.map(sg => sg.text).join('').lastIndexOf('│')).find(i => i >= 0) ?? -1
     const usage: Array<Item | null> = []
     if (snap.ctxLeft !== null) {
       const left = Math.round(snap.ctxLeft)
-      usage.push(one('ctx', [{ text: `context ${left}% left ${meter(left)}`, color: ctxTone(left, cfg) }]))
+      const text = `CONTEXT ${meter(left)} ${`${left}%`.padStart(4)}`
+      usage.push(one('ctx', [{ text: boxAt - 1 > text.length ? text.padEnd(boxAt - 1) : text, color: ctxTone(left, cfg) }]))
     }
     const at = h?.last_input_at
     const sessionStart = rows.length
@@ -2033,7 +2059,7 @@ export function detailBlocks(snap: Snapshot, cfg: HudConfig, columns: number, no
       at ? [{ text: `you ${formatStamp(at, nowMs)}`, dim: true }, ...ageSegs(at, nowMs)] : null,
     ])
     // Each usage line is a row of its own, in the form that fits beside the section label; the first carries the label when alone.
-    for (const line of usageLines(snap, width - DETAIL_LABEL_WIDTH, nowMs, true)) rows.push(...sectionRows(rows.length > sessionStart ? '' : 'SESSION', [line], width))
+    for (const line of usageRows) rows.push(...sectionRows(rows.length > sessionStart ? '' : 'SESSION', [line], width))
     // The fullest form that takes the fewest lines: one line when the groups fit, the narrower finished group otherwise, wrapped when even that is too wide.
     let work: Seg[][] = []
     for (const cells of workVariants) {

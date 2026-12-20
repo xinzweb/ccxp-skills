@@ -572,6 +572,16 @@ info() { local a="$1"; shift; CLAUDE_CONFIG_DIR="$P/prof-$a" bash "$BUS" info "$
   [ "$(jq -r .profile <<<"$output")" = prof-work ]
 }
 
+@test "info: each other agent carries alive (a live pid or session pid) for the HUD heart and cross (T20261220-343956)" {
+  jq --argjson p "$$" '.home |= (del(.sessions) + {pid: $p}) | del(.home.pid_start)' "$CCXP_BUS_ROOT/agents.json" > "$BATS_TEST_TMPDIR/a.json" && cat "$BATS_TEST_TMPDIR/a.json" > "$CCXP_BUS_ROOT/agents.json"
+  run info work --json
+  [ "$(jq -c '.others | map([.name, .alive])' <<<"$output")" = '[["home",true]]' ]
+  jq '.home |= (del(.sessions) + {pid: 2147483646})' "$CCXP_BUS_ROOT/agents.json" > "$BATS_TEST_TMPDIR/a.json" && cat "$BATS_TEST_TMPDIR/a.json" > "$CCXP_BUS_ROOT/agents.json"
+  rm -f "$CCXP_BUS_ROOT/watch/home.pid"
+  run info work --json
+  [ "$(jq -c '.others | map([.name, .alive])' <<<"$output")" = '[["home",false]]' ]
+}
+
 @test "info: sent and received count both directions; a delivery clears unread, not received" {
   as home send --to work a >/dev/null; as home send --to work b >/dev/null; as work send --to home c >/dev/null
   run info work --json

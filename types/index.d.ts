@@ -285,7 +285,7 @@ export type Bus = {
   /** The counts may be low: a mailbox file hit the read cap. */
   truncated?: boolean
   /** Other registered agents and when each was last seen (epoch seconds, 0 = unknown). */
-  others?: Array<{ name: string; seen: number }>
+  others?: Array<{ name: string; seen: number; alive?: boolean }>
   /** This session's bus address `name/label` and how many sessions of this profile are live (several live sessions on one profile). */
   address?: string
   sessions?: number

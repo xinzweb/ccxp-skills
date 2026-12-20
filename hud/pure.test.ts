@@ -810,7 +810,7 @@ test('AP ON (no duration): elapsed shows without a requested window; idle names 
 test('details: the repo group then the session group, no dividers, whatever the width (no queue data, no `ci`: no CI or QUEUE row, no first group)', async () => {
   const lines = detail(fullSnap({ rateUsed: 42 }), 140)
   expect(lines.map(l => l.slice(0, 9).trim())).toEqual(['CLONE', 'AUTOPILOT', 'SESSION', '', 'WORK', 'LEDGER'])
-  expect(lines[2]).toMatch(/^SESSION {3}context 64% left ▓▓▓▓▓▓░░░░ │ you \d\d:\d\d \(5m ago\)$/)
+  expect(lines[2]).toMatch(/^SESSION {3}CONTEXT ▓▓▓▓▓▓░░░░ {2}64% │ you \d\d:\d\d \(5m ago\)$/)
   expect(lines[3]).toBe('          DAY  42% used')
   expect(lines[4]).toBe('WORK      WORKING 🔨 2 🅿️ 2 | ✅ 8/24h ▲ AVG(28d) = 5.2/day')
   expect(lines[0]).toBe('CLONE     acme/widgets @ t20261021-354035-decouple* │ T20261021-354035 Decouple the nightly orchestrator')
@@ -831,7 +831,7 @@ test('details: the section order is CI, SUPPORT, then repo (CLONE, QUEUE, AUTOPI
 test('details: colours match the band (ctx tone, READY/WORKING) and the dirty mark is yellow', async () => {
   const rows = detailRows(fullSnap({ ctxLeft: 40 }) as any, NOCI, 140, DETAIL_NOW)
   const row = (label: string) => rows.find(r => r[0]!.text.startsWith(label))!
-  expect(row('SESSION').find(s => s.text.startsWith('context '))?.color).toBe('error')
+  expect(row('SESSION').find(s => s.text.startsWith('CONTEXT '))?.color).toBe('error')
   expect(rows.flat().find(s => s.text.startsWith('WORKING'))).toEqual({ text: 'WORKING 🔨 2', color: 'warning' })
   expect(row('CLONE').find(s => s.text === '*')?.color).toBe('warning')
   const idle = detailRows(withHelper({ ledger: { running: [], lifetime_jobs: 82, parked: [], next_job: 83, updated_at: '' } }) as any, NOCI, 140, DETAIL_NOW)
@@ -1085,7 +1085,7 @@ const squash = (t: string) => t.replace(/[\s│|]+/g, '')
 test('details: a narrow terminal wraps a section onto an indented line, never cuts or abbreviates anything', async () => {
   const snap = () => fullSnap({ rateUsed: 42 })
   const wide = sections(detail(snap(), 400))
-  expect(wide.SESSION).toEqual([expect.stringMatching(/^context 64% left ▓▓▓▓▓▓░░░░ │ you /), 'DAY  42% used'])
+  expect(wide.SESSION).toEqual([expect.stringMatching(/^CONTEXT ▓▓▓▓▓▓░░░░ {2}64% │ you /), 'DAY  42% used'])
   // 56 columns: the SESSION row no longer fits on one line, so it wraps under the cells (indented by the label width)
   const lines = detail(snap(), 56)
   const sess = lines.filter((l, i) => i < 3 && (l.startsWith('SESSION') || l.startsWith(' '.repeat(10))))
@@ -1531,7 +1531,7 @@ test('details: DAY and WEEK are their own rows of SESSION, aligned, narrowing fr
   expect(usage(fit - 1).map(l => l.slice(10, 16))).toEqual(['DAY  █', 'WEEK █'])
   const all = detailR(snap).join('\n')
   expect(all).not.toMatch(/history since|no history/)
-  expect(sect(detailR(snap), 'SESSION')).toMatch(/context 64% left/)
+  expect(sect(detailR(snap), 'SESSION')).toMatch(/CONTEXT ▓▓▓▓▓▓░░░░ +64%/)
   // alone in SESSION, the first usage line carries the section label
   expect(detailR({ ...usageSnap(3660, 30), ctxLeft: null, helper: null }).map(l => l.slice(0, 15))).toEqual(['SESSION   DAY  '])
 })
@@ -1576,9 +1576,18 @@ test('rateWindows: a missing percent drops that window only; a reset time alread
   expect(w({ rateUsed: 20, rate7Used: 30 })).toEqual(['5h', '7d']) // percent without a reset time still shows
 })
 
+test('details: the CONTEXT row `│` sits under the `│` after the percent of the DAY and WEEK rows (T20261220-343956)', async () => {
+  const lines = detail(fullSnap({ rateUsed: 30, ctxLeft: 64, rateResetsAt: Math.floor(DETAIL_NOW / 1000) + 3 * 3600 }), 140)
+  const ctx = lines.find((l) => l.includes('CONTEXT'))!
+  const day = lines.find((l) => /^ +DAY /.test(l))!
+  expect(ctx).toMatch(/^SESSION {3}CONTEXT [▓░]{10} {2}64% +│ you /)
+  const col = (l: string, nth: number) => { let i = -1; for (let k = 0; k < nth; k++) i = l.indexOf('│', i + 1); return displayWidth(l.slice(0, i)) }
+  expect(col(ctx, 1)).toBe(col(day, 2))
+})
+
 test('details: the jobs cells never list the running jobs (the band already shows them); labels are spelled out', async () => {
   const lines = detail(fullSnap({ rateUsed: 4, ctxLeft: 88 }), 400)
-  expect(sect(lines, 'SESSION')).toMatch(/^context 88% left ▓▓▓▓▓▓▓▓▓░ │ you .* DAY {2}4% used$/)
+  expect(sect(lines, 'SESSION')).toMatch(/^CONTEXT ▓▓▓▓▓▓▓▓▓░ {2}88% │ you .* DAY {2}4% used$/)
   const all = lines.join('\n')
   expect(all).not.toMatch(/r70|r73|Redo HUD|Autopilot cycle|\btot\b|\bctx\b/)
   expect(jobsPart(lines)).toBe('WORKING 🔨 2 🅿️ 2 | ✅ 8/24h ▲ AVG(28d) = 5.2/day')
@@ -2420,13 +2429,13 @@ const SUPERSET_MARK: Record<string, RegExp> = {
   ap: /AP on /,
   apstats: /✅ \d+\/24h/,
   stall: /stalled/,
-  ctx: /context \d+% left/,
+  ctx: /CONTEXT [▓░]{10} +\d+%/,
   jobs: /READY|WORKING/,
   queue: /📋 \d+ = /,
   nightly: /nightly [-+.]{7}.*last 30 days: \d+ green ✓ \/ \d+ red ✗/,
   issues: /issues \d+ open \| \d+ not delivered \| max open \d+ in 180 days/,
   kpi: /CI 6\/7 · SUP 4 open · TTFR 1\.2d! · TTR 5d/,
-  bus: /bus 2 unread notes · newest from home/,
+  bus: /BUS 2 unread notes · newest from "home"/,
   ci: /^CI +(\S+ · )?\S \w+ .*\(/,
   rate: /\d+% │ reset (\d{4}-\d\d-\d\d )?\d\d:\d\d/, // the details form; the band draws `60% ↻HH:MM` (checked below)
   rca: /RCA \d+\/\d+/,
@@ -2468,7 +2477,7 @@ test('details is a superset of the band: every band cell has a details counterpa
   }
   // And the band really does draw these cells with this fixture (so the check above is not vacuous).
   const bandText = text(band(s)) + '\n' + text(band(apOff))
-  for (const w of ['AP ', '✅', '📋', 'nightly +-++.-+', 'issues 12 open / 7 undelivered', 'bus ✉2 home', 'ctx', 'stalled', 'stale', 'CI (', '40% ↻', 'acme/widgets', 'T20261021-354035']) expect(bandText, `band does not show ${w}`).toContain(w)
+  for (const w of ['AP ', '✅', '📋', 'nightly +-++.-+', 'issues 12 open / 7 undelivered', 'BUS ✉2 "home"', 'ctx', 'stalled', 'stale', 'CI (', '40% ↻', 'acme/widgets', 'T20261021-354035']) expect(bandText, `band does not show ${w}`).toContain(w)
 })
 
 // --- the old details-on output, cell by cell (#1508): every one must still be in the sectioned layout ---
@@ -2490,11 +2499,11 @@ const OLD_CELLS: Array<[string, string, RegExp]> = [
   ['CI', 'CI', /✓ passing .*\(nightly, /],
   ['nightly', 'CI', /nightly \+-\+\+\.-\+ \(last 7 days\) · last 30 days: 16 green ✓ \/ 14 red ✗/],
   ['issues', 'SUPPORT', /issues 12 open \| 7 not delivered \| max open 18 in 180 days \/ 15 in 30 days \/ 12 in 7 days/],
-  ['bus', 'SESSION', /bus 2 unread notes · newest from home/],
+  ['bus', 'SESSION', /BUS 2 unread notes · newest from "home"/],
   ['repo', 'CLONE', /acme\/widgets @ t20261021-354035-decouple\*/],
   ['task', 'CLONE', /T20261021-354035 Decouple the nightly orchestrator/],
   ['stale', 'CLONE', /stale$/],
-  ['context', 'SESSION', /context 64% left ▓▓▓▓▓▓░░░░/],
+  ['context', 'SESSION', /CONTEXT ▓▓▓▓▓▓░░░░ +64%/],
   ['limit', 'SESSION', /90% │ ·?reset (\d{4}-\d\d-\d\d )?\d\d:\d\d \S+/],
   ['you', 'SESSION', /you \d\d:\d\d \(5m ago\)/],
   ['jobs state', 'WORK', /WORKING 🔨 2/],
@@ -2768,44 +2777,44 @@ test('parseHelper: bus keeps a positive whole count and a plain agent name; anyt
 const btext = (v: Seg[][]) => v.map((r) => r.map((s) => s.text).join(''))
 
 test('bus cell: warning colour, narrows to the count, details spells it out (older helper, no name)', async () => {
-  expect(busVariants({ unread: 2, from: 'home' })).toEqual([[{ text: 'bus ✉2 ', color: 'warning' }, { text: 'home', color: 'cyan' }], [{ text: 'bus ✉2', color: 'warning' }]])
-  expect(btext(busVariants({ unread: 1, from: '' }))[0]).toBe('bus ✉1')
-  expect(btext(busVariants({ unread: 1, from: 'home' }, true))[0]).toBe('bus 1 unread note · newest from home')
-  expect(btext(busVariants({ unread: 3, from: 'home' }, true))[0]).toBe('bus 3 unread notes · newest from home')
+  expect(busVariants({ unread: 2, from: 'home' })).toEqual([[{ text: 'BUS ✉2 ', color: 'warning' }, { text: '"home"', color: 'cyan' }], [{ text: 'BUS ✉2', color: 'warning' }]])
+  expect(btext(busVariants({ unread: 1, from: '' }))[0]).toBe('BUS ✉1')
+  expect(btext(busVariants({ unread: 1, from: 'home' }, true))[0]).toBe('BUS 1 unread note · newest from "home"')
+  expect(btext(busVariants({ unread: 3, from: 'home' }, true))[0]).toBe('BUS 3 unread notes · newest from "home"')
   // several live sessions on one profile: the details row names this session's address; one session keeps the plain name; the band never names it
-  expect(btext(busVariants({ unread: 0, from: '', name: 'home', address: 'home/ccxp-skills', sessions: 2, sent: 1, received: 2 }, true))[0]).toBe('bus home/ccxp-skills · ↑1 ↓2')
-  expect(btext(busVariants({ unread: 0, from: '', name: 'home', address: 'home/ccxp-skills', sessions: 1, sent: 1, received: 2 }, true))[0]).toBe('bus home · ↑1 ↓2')
-  expect(btext(busVariants({ unread: 0, from: '', name: 'home', address: 'home/ccxp-skills', sessions: 2, sent: 1, received: 2 }))).toEqual(['bus ↑1 ↓2'])
+  expect(btext(busVariants({ unread: 0, from: '', name: 'home', address: 'home/ccxp-skills', sessions: 2, sent: 1, received: 2 }, true))[0]).toBe('BUS "home/ccxp-skills" · ↑1 ↓2')
+  expect(btext(busVariants({ unread: 0, from: '', name: 'home', address: 'home/ccxp-skills', sessions: 1, sent: 1, received: 2 }, true))[0]).toBe('BUS "home" · ↑1 ↓2')
+  expect(btext(busVariants({ unread: 0, from: '', name: 'home', address: 'home/ccxp-skills', sessions: 2, sent: 1, received: 2 }))).toEqual(['BUS ↑1 ↓2'])
 })
 
 const BUSSET = { unread: 0, from: '', name: 'work', label: 'work', profile: 'p', owner: 'me', clash: false, sent: 3, received: 5, window_days: 14, truncated: false, others: [] } as any
 
 test('bus cell (set up): idle shows only the counts, unread shows the count and sender, a clash hides the counts (T20261216-423454)', async () => {
-  expect(btext(busVariants(BUSSET))).toEqual(['bus ↑3 ↓5'])
+  expect(btext(busVariants(BUSSET))).toEqual(['BUS ↑3 ↓5'])
   expect(busVariants(BUSSET)[0].every((s) => s.color === undefined)).toBe(true)
-  expect(btext(busVariants({ ...BUSSET, unread: 2, from: 'home' }))).toEqual(['bus ✉2 home ↑3 ↓5', 'bus ✉2'])
-  expect(busVariants({ ...BUSSET, unread: 2, from: 'home' })[1]).toEqual([{ text: 'bus ✉2', color: 'warning' }])
-  expect(btext(busVariants({ ...BUSSET, unread: 1 }))[0]).toBe('bus ✉1 ↑3 ↓5')
-  expect(btext(busVariants({ ...BUSSET, truncated: true }))[0]).toBe('bus ↑~3 ↓~5')
+  expect(btext(busVariants({ ...BUSSET, unread: 2, from: 'home' }))).toEqual(['BUS ✉2 "home" ↑3 ↓5', 'BUS ✉2'])
+  expect(busVariants({ ...BUSSET, unread: 2, from: 'home' })[1]).toEqual([{ text: 'BUS ✉2', color: 'warning' }])
+  expect(btext(busVariants({ ...BUSSET, unread: 1 }))[0]).toBe('BUS ✉1 ↑3 ↓5')
+  expect(btext(busVariants({ ...BUSSET, truncated: true }))[0]).toBe('BUS ↑~3 ↓~5')
   const clash = busVariants({ ...BUSSET, clash: true, owner: 'other' })
-  expect(btext(clash)).toEqual(['bus work ⚠ name shared', 'bus work ⚠'])
+  expect(btext(clash)).toEqual(['BUS "work" ⚠ name shared', 'BUS "work" ⚠'])
   expect(clash[0][0].color).toBe('warning')
-  expect(btext(busVariants({ ...BUSSET, clash: true, owner: 'none', unread: 2 }))[0]).toBe('bus work ⚠ name shared ✉2')
+  expect(btext(busVariants({ ...BUSSET, clash: true, owner: 'none', unread: 2 }))[0]).toBe('BUS "work" ⚠ name shared ✉2')
   // several live sessions: the band still names the profile, never the session address
-  expect(btext(busVariants({ ...BUSSET, clash: true, owner: 'other', address: 'work/pointer', sessions: 2 }))).toEqual(['bus work ⚠ name shared', 'bus work ⚠'])
+  expect(btext(busVariants({ ...BUSSET, clash: true, owner: 'other', address: 'work/pointer', sessions: 2 }))).toEqual(['BUS "work" ⚠ name shared', 'BUS "work" ⚠'])
 })
 
 test('bus cell (set up): queued notes add ⏳N, yellow once late; the narrow form is the queue (or unread) alone', async () => {
-  expect(btext(busVariants({ ...BUSSET, delivered: 1, queued: 2, queued_late: 0 }))).toEqual(['bus ↑3 ↓5 ⏳2', 'bus ⏳2'])
+  expect(btext(busVariants({ ...BUSSET, delivered: 1, queued: 2, queued_late: 0 }))).toEqual(['BUS ↑3 ↓5 ⏳2', 'BUS ⏳2'])
   expect(busVariants({ ...BUSSET, delivered: 1, queued: 2, queued_late: 0 })[0].every((s) => s.color === undefined)).toBe(true)
   const late = busVariants({ ...BUSSET, delivered: 1, queued: 2, queued_late: 1 })
-  expect(late[0]).toEqual([{ text: 'bus ↑3 ↓5' }, { text: ' ⏳2', color: 'warning' }])
-  expect(late[1]).toEqual([{ text: 'bus ⏳2', color: 'warning' }])
-  expect(btext(busVariants({ ...BUSSET, unread: 2, from: 'home', queued: 1 }))).toEqual(['bus ✉2 home ↑3 ↓5 ⏳1', 'bus ✉2'])
-  expect(btext(busVariants({ ...BUSSET, clash: true, owner: 'other', queued: 3 }))).toEqual(['bus work ⚠ name shared', 'bus work ⚠'])
-  expect(btext(busVariants({ ...BUSSET, queued: 0, delivered: 0 }))).toEqual(['bus ↑3 ↓5'])
-  expect(btext(busVariants({ ...BUSSET, delivered: 1, queued: 2, queued_late: 1 }, true, ANOW))[0]).toBe('bus work · ↑3 ↓5 · ⏳2 ⏰1')
-  expect(btext(busVariants({ ...BUSSET, delivered: 0, queued: 1, queued_late: 1 }, true, ANOW))[0]).toBe('bus work · ↑3 ↓5 · ⏳1 ⏰1')
+  expect(late[0]).toEqual([{ text: 'BUS ↑3 ↓5' }, { text: ' ⏳2', color: 'warning' }])
+  expect(late[1]).toEqual([{ text: 'BUS ⏳2', color: 'warning' }])
+  expect(btext(busVariants({ ...BUSSET, unread: 2, from: 'home', queued: 1 }))).toEqual(['BUS ✉2 "home" ↑3 ↓5 ⏳1', 'BUS ✉2'])
+  expect(btext(busVariants({ ...BUSSET, clash: true, owner: 'other', queued: 3 }))).toEqual(['BUS "work" ⚠ name shared', 'BUS "work" ⚠'])
+  expect(btext(busVariants({ ...BUSSET, queued: 0, delivered: 0 }))).toEqual(['BUS ↑3 ↓5'])
+  expect(btext(busVariants({ ...BUSSET, delivered: 1, queued: 2, queued_late: 1 }, true, ANOW))[0]).toBe('BUS "work" · ↑3 ↓5 · ⏳2 ⏰1')
+  expect(btext(busVariants({ ...BUSSET, delivered: 0, queued: 1, queued_late: 1 }, true, ANOW))[0]).toBe('BUS "work" · ↑3 ↓5 · ⏳1 ⏰1')
   const b = (x: unknown) => parseHelper(JSON.stringify({ ...BASE, bus: x }))!.bus
   const got = b({ name: 'work', unread: 0, from: '', delivered: 4.8, queued: -2, queued_late: 'x' })!
   expect([got.delivered, got.queued, got.queued_late]).toEqual([4, 0, 0])
@@ -2813,13 +2822,13 @@ test('bus cell (set up): queued notes add ⏳N, yellow once late; the narrow for
 
 test('bus cell (set up): details is one short row with address, counts, queue and the other agents; a clash says send --to is ambiguous', async () => {
   const set = { ...BUSSET, label: 'home-box', others: [{ name: 'home', seen: ANOW / 1000 - 3 * 3600 }] }
-  expect(btext(busVariants(set, true, ANOW))[0]).toBe('bus work (home-box) · ↑3 ↓5 · home 3h')
-  expect(btext(busVariants({ ...set, label: 'work' }, true, ANOW))[0]).toBe('bus work · ↑3 ↓5 · home 3h')
-  expect(btext(busVariants({ ...set, unread: 1, from: 'home', owner: 'live' }, true, ANOW))[0]).toBe('bus work (home-box) · ✉1 from home · ↑3 ↓5 · home 3h')
-  expect(btext(busVariants({ ...set, others: [{ name: 'home', seen: 0 }, { name: 'ops', seen: ANOW / 1000 - 20 }] }, true, ANOW))[0]).toContain('· home, ops now')
+  expect(btext(busVariants(set, true, ANOW))[0]).toBe('BUS "work" (home-box) · ↑3 ↓5 · "home" 3h')
+  expect(btext(busVariants({ ...set, label: 'work' }, true, ANOW))[0]).toBe('BUS "work" · ↑3 ↓5 · "home" 3h')
+  expect(btext(busVariants({ ...set, unread: 1, from: 'home', owner: 'live' }, true, ANOW))[0]).toBe('BUS "work" (home-box) · ✉1 from "home" · ↑3 ↓5 · "home" 3h')
+  expect(btext(busVariants({ ...set, others: [{ name: 'home', seen: 0 }, { name: 'ops', seen: ANOW / 1000 - 20 }] }, true, ANOW))[0]).toContain('· "home", "ops" now')
   expect(btext(busVariants({ ...set, truncated: true }, true, ANOW))[0]).toContain('↑~3 ↓~5')
   const c = btext(busVariants({ ...set, clash: true, owner: 'other' }, true, ANOW))[0]
-  expect(c).toContain('name shared with another profile: send --to work is ambiguous')
+  expect(c).toContain('name shared with another profile: send --to "work" is ambiguous')
   expect(c).not.toContain('↑3')
   expect(busVariants({ ...set, clash: true }, true, ANOW)[0][0].color).toBe('warning')
   // none of the owner words or the retention window is drawn any more (HELP and README explain them)
@@ -2830,22 +2839,22 @@ test('bus cell: the 2-session example is short (band at most 15 chars, details r
   const two = { ...BUSSET, name: 'home', label: 'home', address: 'home/pointer', sessions: 2, sent: 9, received: 14, delivered: 0, queued: 1, queued_late: 1, others: [{ name: 'work', seen: ANOW / 1000 - 3 * 3600 }] }
   const band = btext(busVariants(two))[0]
   const row = btext(busVariants(two, true, ANOW))[0]
-  expect(band).toBe('bus ↑9 ↓14 ⏳1')
-  expect(row).toBe('bus home/pointer · ↑9 ↓14 · ⏳1 ⏰1 · work 3h')
+  expect(band).toBe('BUS ↑9 ↓14 ⏳1')
+  expect(row).toBe('BUS "home/pointer" · ↑9 ↓14 · ⏳1 ⏰1 · "work" 3h')
   expect(displayWidth(band)).toBeLessThanOrEqual(15)
   expect(displayWidth(row)).toBeLessThanOrEqual(60)
-  expect(btext(busVariants({ ...two, queued: 0, queued_late: 0 }, true, ANOW))[0]).toBe('bus home/pointer · ↑9 ↓14 · work 3h')
-  expect(btext(busVariants({ ...two, unread: 2, from: 'work', queued: 0, queued_late: 0 }))[0]).toBe('bus ✉2 work ↑9 ↓14')
-  expect(btext(busVariants({ ...two, unread: 2, from: 'work', queued: 0, queued_late: 0 }, true, ANOW))[0]).toBe('bus home/pointer · ✉2 from work · ↑9 ↓14 · work 3h')
+  expect(btext(busVariants({ ...two, queued: 0, queued_late: 0 }, true, ANOW))[0]).toBe('BUS "home/pointer" · ↑9 ↓14 · "work" 3h')
+  expect(btext(busVariants({ ...two, unread: 2, from: 'work', queued: 0, queued_late: 0 }))[0]).toBe('BUS ✉2 "work" ↑9 ↓14')
+  expect(btext(busVariants({ ...two, unread: 2, from: 'work', queued: 0, queued_late: 0 }, true, ANOW))[0]).toBe('BUS "home/pointer" · ✉2 from "work" · ↑9 ↓14 · "work" 3h')
 })
 
 // Bus names (a profile, a `profile/session` address, a sender) are drawn in one colour that differs from the cell's other text (T20261216-270759).
-const cyans = (v: Seg[][]) => v.map((row) => row.filter((s) => s.color === 'cyan').map((s) => s.text))
+const cyans = (v: Seg[][]) => v.map((row) => row.filter((s) => s.color === 'cyan').map((s) => s.text.replace(/"/g, '')))
 
 test('bus names: the details row draws the address and every other agent in cyan, the rest keeps its own colour', async () => {
   const two = { ...BUSSET, name: 'home', label: 'home', address: 'home/pointer', sessions: 2, sent: 9, received: 14, delivered: 0, queued: 1, queued_late: 1, others: [{ name: 'work', seen: ANOW / 1000 - 3 * 3600 }, { name: 'ops', seen: 0 }] }
   const row = busVariants(two, true, ANOW)[0]
-  expect(btext([row])[0]).toBe('bus home/pointer · ↑9 ↓14 · ⏳1 ⏰1 · work 3h, ops')
+  expect(btext([row])[0]).toBe('BUS "home/pointer" · ↑9 ↓14 · ⏳1 ⏰1 · "work" 3h, "ops"')
   expect(cyans([row])).toEqual([['home/pointer', 'work', 'ops']])
   expect(row.filter((s) => s.color !== 'cyan' && s.color !== undefined && s.color !== 'warning')).toEqual([])
   // the late glyph is the warning colour, the queued glyph and the counts are plain
@@ -2853,7 +2862,7 @@ test('bus names: the details row draws the address and every other agent in cyan
   expect(row.find((s) => s.text.includes('↑9'))?.color).toBeUndefined()
   // an unread row stays warning-coloured around the cyan names (the sender too)
   const unread = busVariants({ ...two, unread: 2, from: 'work', queued: 0, queued_late: 0 }, true, ANOW)[0]
-  expect(btext([unread])[0]).toBe('bus home/pointer · ✉2 from work · ↑9 ↓14 · work 3h, ops')
+  expect(btext([unread])[0]).toBe('BUS "home/pointer" · ✉2 from "work" · ↑9 ↓14 · "work" 3h, "ops"')
   expect(cyans([unread])).toEqual([['home/pointer', 'work', 'work', 'ops']])
   expect(unread.find((s) => s.text.includes('✉2'))?.color).toBe('warning')
   // a clash names the shared profile in cyan and keeps the warning colour for the sentence
@@ -2862,22 +2871,40 @@ test('bus names: the details row draws the address and every other agent in cyan
   expect(clash.find((s) => s.text.includes('ambiguous'))?.color).toBe('warning')
   // the old helper (no `name`) names the newest sender in cyan
   const old = busVariants({ unread: 2, from: 'home' } as any, true, ANOW)[0]
-  expect(btext([old])[0]).toBe('bus 2 unread notes · newest from home')
+  expect(btext([old])[0]).toBe('BUS 2 unread notes · newest from "home"')
   expect(cyans([old])).toEqual([['home']])
+})
+
+test('bus details: each other agent is `"name" ♥|✗ age`, the age fresh (green), quiet (default) or stale (amber); no alive flag keeps the age alone (T20261220-343956)', async () => {
+  const at = (sec: number) => ANOW / 1000 - sec
+  const set = { ...BUSSET, others: [{ name: 'work', seen: at(3 * 60), alive: true }, { name: 'home', seen: at(20), alive: true }, { name: 'ops', seen: at(2 * 3600), alive: false }, { name: 'old', seen: at(2 * 86400), alive: true }, { name: 'bare', seen: at(3 * 60) }] }
+  const row = busVariants(set, true, ANOW)[0]
+  expect(btext([row])[0]).toBe('BUS "work" · ↑3 ↓5 · "work" ♥ 3m, "home" ♥ now, "ops" ✗ 2h, "old" ♥ 2d, "bare" 3m')
+  const colorOf = (t: string) => row.find((x) => x.text === t)?.color
+  expect(colorOf('♥')).toBe('success')
+  expect(row.filter((x) => x.text === '✗')[0]!.color).toBe('error')
+  expect(row.filter((x) => x.text === '3m')[0]!.color).toBe('success') // fresh
+  expect(row.filter((x) => x.text === '2h')[0]!.color).toBeUndefined() // quiet
+  expect(row.filter((x) => x.text === '2d')[0]!.color).toBe('warning') // stale
+  // a peer never seen: the glyph alone
+  expect(btext(busVariants({ ...BUSSET, others: [{ name: 'home', seen: 0, alive: false }] }, true, ANOW))[0]).toBe('BUS "work" · ↑3 ↓5 · "home" ✗')
+  // parseHelper keeps a boolean alive and drops anything else
+  const got = parseHelper(JSON.stringify({ ...BASE, bus: { name: 'work', unread: 0, from: '', others: [{ name: 'home', seen: '', alive: true }, { name: 'ops', seen: '', alive: 'yes' }] } }))!.bus!
+  expect(got.others).toEqual([{ name: 'home', seen: 0, alive: true }, { name: 'ops', seen: 0 }])
 })
 
 test('bus names: the band cell draws the sender and a clashing name in cyan inside the warning cell', async () => {
   const un = busVariants({ ...BUSSET, unread: 2, from: 'home' })
-  expect(btext(un)).toEqual(['bus ✉2 home ↑3 ↓5', 'bus ✉2'])
+  expect(btext(un)).toEqual(['BUS ✉2 "home" ↑3 ↓5', 'BUS ✉2'])
   expect(cyans(un)).toEqual([['home'], []])
   expect(un[0].filter((s) => s.color !== 'cyan').every((s) => s.color === 'warning')).toBe(true)
   const clash = busVariants({ ...BUSSET, clash: true, owner: 'other' })
-  expect(btext(clash)).toEqual(['bus work ⚠ name shared', 'bus work ⚠'])
+  expect(btext(clash)).toEqual(['BUS "work" ⚠ name shared', 'BUS "work" ⚠'])
   expect(cyans(clash)).toEqual([['work'], ['work']])
   // a quiet cell has no name at all, so nothing is cyan
   expect(cyans(busVariants({ ...BUSSET }))).toEqual([[]])
   const old = busVariants({ unread: 1, from: 'home' } as any)
-  expect(btext(old)).toEqual(['bus ✉1 home', 'bus ✉1'])
+  expect(btext(old)).toEqual(['BUS ✉1 "home"', 'BUS ✉1'])
   expect(cyans(old)).toEqual([['home'], []])
 })
 
@@ -2885,7 +2912,7 @@ test('bus queue glyphs: wide emoji count two columns in the width math, so the c
   expect(displayWidth('⏳2 ⏰1')).toBe(7)
   const set = { ...BUSSET, delivered: 1, queued: 2, queued_late: 1 }
   const wide = btext(busVariants(set))[0]
-  expect(wide).toBe('bus ↑3 ↓5 ⏳2')
+  expect(wide).toBe('BUS ↑3 ↓5 ⏳2')
   // the model's row width is the display width: a band row that carries the glyph never exceeds the columns, whatever the width
   const q = withHelper({ ci: null, bus: { ...BUSSET, name: 'home', sent: 9, received: 14, queued: 1, queued_late: 1 } }) as any
   for (let w = 200; w >= 22; w -= 2) for (const row of bandRows(q, NOCI, w, ANOW)) expect(displayWidth(row.map((s: Seg) => s.text).join('')), `width ${w}`).toBeLessThanOrEqual(Math.max(20, w - 2))
@@ -2915,42 +2942,42 @@ test('parseHelper: a set-up bus keeps validated names, counts, owner and times; 
 
 test('bus cell: drawn in the band when the helper has it, off with `bus` out of fields, absent without data', async () => {
   const s = withHelper({ ci: null, bus: { unread: 2, from: 'home' } }) as any
-  expect(text(bandRows(s, NOCI, 200, ANOW))).toContain('bus ✉2 home')
-  expect(text(bandRows(s, { ...NOCI, fields: ['repo'] }, 200, ANOW))).not.toContain('bus ✉2')
-  expect(text(bandRows(withHelper({ ci: null, bus: null }) as any, NOCI, 200, ANOW))).not.toContain('bus ')
+  expect(text(bandRows(s, NOCI, 200, ANOW))).toContain('BUS ✉2 "home"')
+  expect(text(bandRows(s, { ...NOCI, fields: ['repo'] }, 200, ANOW))).not.toContain('BUS ✉2')
+  expect(text(bandRows(withHelper({ ci: null, bus: null }) as any, NOCI, 200, ANOW))).not.toContain('BUS ')
 })
 
 test('bus cell: shrinks to the count in a narrow band, and is dropped before the band is cut', async () => {
   const s = withHelper({ ci: null, bus: { unread: 2, from: 'home' } }) as any
   const wide = text(bandRows(s, NOCI, 200, ANOW))
-  expect(wide).toContain('bus ✉2 home')
+  expect(wide).toContain('BUS ✉2 "home"')
   let shrunk = false
   let dropped = false
   for (let w = 200; w >= 22; w--) {
     const t = text(bandRows(s, NOCI, w, ANOW))
-    if (t.includes('bus ✉2') && !t.includes('bus ✉2 home')) shrunk = true
+    if (t.includes('BUS ✉2') && !t.includes('BUS ✉2 "home"')) shrunk = true
     if (shrunk && !t.includes('bus')) dropped = true
   }
-  expect(shrunk, 'bus never narrows to `bus ✉2`').toBe(true)
-  expect(dropped, 'bus is never dropped as the band narrows').toBe(true)
+  expect(shrunk, 'BUS never narrows to `bus ✉2`').toBe(true)
+  expect(dropped, 'BUS is never dropped as the band narrows').toBe(true)
 })
 
 test('bus cell (set up): narrows to the queue alone, then is dropped; a quiet cell has no narrow form and is dropped', async () => {
   const q = withHelper({ ci: null, bus: { ...BUSSET, name: 'home', sent: 9, received: 14, queued: 1, queued_late: 0 } }) as any
-  expect(text(bandRows(q, NOCI, 200, ANOW))).toContain('bus ↑9 ↓14 ⏳1')
+  expect(text(bandRows(q, NOCI, 200, ANOW))).toContain('BUS ↑9 ↓14 ⏳1')
   let narrow = false
   let dropped = false
   for (let w = 200; w >= 22; w--) {
     const t = text(bandRows(q, NOCI, w, ANOW))
-    if (t.includes('bus ⏳1') && !t.includes('bus ↑9')) narrow = true
+    if (t.includes('BUS ⏳1') && !t.includes('BUS ↑9')) narrow = true
     if (narrow && !t.includes('bus')) dropped = true
   }
-  expect(narrow, 'bus never narrows to `bus ⏳1`').toBe(true)
-  expect(dropped, 'bus is never dropped as the band narrows').toBe(true)
+  expect(narrow, 'BUS never narrows to `bus ⏳1`').toBe(true)
+  expect(dropped, 'BUS is never dropped as the band narrows').toBe(true)
   const quiet = withHelper({ ci: null, bus: { ...BUSSET, name: 'home', sent: 9, received: 14 } }) as any
   const seen = new Set<string>()
   for (let w = 200; w >= 22; w--) for (const m of text(bandRows(quiet, NOCI, w, ANOW)).matchAll(/bus[^│]*/g)) seen.add(m[0].trim())
-  expect([...seen].every((x) => x === 'bus ↑9 ↓14'), `quiet bus forms: ${[...seen].join(' | ')}`).toBe(true)
+  expect([...seen].every((x) => x === 'BUS ↑9 ↓14'), `quiet bus forms: ${[...seen].join(' | ')}`).toBe(true)
 })
 
 // ---- AP max_dop cell (T20261124-239428) ----

@@ -1309,6 +1309,11 @@ function bus_cmd_info() {
     | sort_by(.value.last_seen // "") | reverse | .[:8] | map({name: .key, seen: ((.value.last_seen // "") | if test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$") then . else "" end)})' "$root/agents.json" 2>/dev/null)"
   stale="$(jq -r --arg n "$me" --argjson known "$known" '[to_entries[] | select(.key as $k | $k != $n and ($known | index($k) == null))] | length' "$root/agents.json" 2>/dev/null)"; [[ "$stale" =~ ^[0-9]+$ ]] || stale=0
   [[ -n "$others" ]] || others='[]'
+  # alive = the name has a live session (bus_entry_alive: pid, session pids or watcher); the HUD draws a heart or a cross from it
+  local on alive_names=""
+  while IFS= read -r on; do [[ -n "$on" ]] && bus_entry_alive "$root" "$on" && alive_names+="$on"$'\n'; done < <(jq -r '.[].name' <<<"$others" 2>/dev/null)
+  others="$(jq -c --arg al "$alive_names" '($al | split("\n")) as $a | map(. + {alive: (.name as $n | $a | index($n) != null)})' <<<"$others" 2>/dev/null)" || others='[]'
+  [[ -n "$others" ]] || others='[]'
   jq -cn --arg name "$me" --arg label "$label" --arg prof "$prof" --arg owner "$owner" --argjson clash "$clash" \
     --argjson unread "$unread" --arg from "$from" --argjson counts "$counts" --argjson days "$days" --argjson trunc "$trunc" --argjson others "$others" --arg slug "$slug" --argjson sess "$sess" --argjson stale "$stale" --argjson hidden "$hidden" '
     {setup: true, name: $name, label: (if ($label | test("^[A-Za-z0-9 ._-]{1,40}$")) then $label else $name end),
