@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# run_plan.sh — read-only planner for `/customer-support run <issue-ref>`
+# run_plan.sh — read-only planner for `/support run <issue-ref>`
 # (T20261211-242009; design: dev/docs/customer-support-run-design.md).
 # Pure: durable facts in as flags, `NEXT=<step> REASON=<text>` out. No gh,
 # no network, no writes — the caller (run.md) gathers the facts, executes the

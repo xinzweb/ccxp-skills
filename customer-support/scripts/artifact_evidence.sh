@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# artifact_evidence.sh — artifact-evidence helper for `/customer-support run`
+# artifact_evidence.sh — artifact-evidence helper for `/support run`
 # (T20261211-136729; design: dev/docs/customer-support-run-design.md "Home and
 # files"). Read-only by default: it verifies and resolves, it never uploads,
 # posts, or labels. The one registry-mutating command (`cp`) prints the

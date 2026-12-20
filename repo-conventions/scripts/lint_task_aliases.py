@@ -62,6 +62,7 @@ REPLACEMENTS = {
     "secrets-check": "/check secrets",
     "proof-read": "/check docs",
     "verification-before-completion": "/check done",
+    "customer-support": "/support <verb>",
 }
 
 # Old names that are also a router now: allowed when the next word is one of the verbs.

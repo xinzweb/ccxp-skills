@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# links.sh — cross-repo worker for /customer-support links/deliver
+# links.sh — cross-repo worker for /support links/deliver
 # (T20261012-373882). Resolves and HTTP-verifies every partner download link
 # for a released SBOM, by calling synxdb-build-pipeline's own
 # render-partner-download-block.sh (never hand-builds a Cloudsmith URL — the

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # task_url.sh — resolve a backing task id to a full, clickable GitHub URL
-# for /customer-support's triage tracking comment (T20261021-289402).
+# for /support's triage tracking comment (T20261021-289402).
 # `<repo>#T<id>` is not a GitHub autolink, so the comment must carry a real URL.
 #
 # Usage (sourced or run):

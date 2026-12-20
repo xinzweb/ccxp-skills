@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# label_names.sh — the ONE place /customer-support's label names live
+# label_names.sh — the ONE place /support's label names live
 # (T20261021-266225, scheme v2 T20261021-421263). state_machine.sh, labels.sh,
 # transition.sh, audit.sh and sweep.sh source this file; none of them (nor the
 # tests, where practical) spell a label name as a literal. To rename a label

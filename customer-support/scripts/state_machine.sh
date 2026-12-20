@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# state_machine.sh — pure label-state transition rules for /customer-support
+# state_machine.sh — pure label-state transition rules for /support
 # (T20261012-373882). No gh/network calls — a deterministic lookup table so
 # the transition rules can be unit-tested without mocking GitHub.
 #

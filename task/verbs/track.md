@@ -10,7 +10,7 @@ status reporting is a later phase and is opt-in.
 skill only filed GitHub issues under the `support-issue:` key; this one
 accepts any URL under a source-agnostic `source-url:` key and branches by
 URL shape (see Workflow § 1). A support-shaped lifecycle (labels, delivery,
-evidence-gated close) lives in its own sibling skill, `/customer-support` —
+evidence-gated close) lives in its own sibling skill, `/support` —
 this skill stays intake-only, same as `/support` always was. Fix-side rules
 for a support-type task (repro, e2e regression test, same-commit) are
 unchanged, in [`_support/README.md`](../../_support/README.md).
@@ -39,7 +39,7 @@ Branch by what the reference actually is:
   (env var, `owner/repo` — unset by default, so this branch never fires
   without explicit opt-in) matches the parsed `owner/repo`: the original
   `/support` behavior — due-date-from-`due:`-label convention (§ 4), and a
-  task body shaped for `/customer-support`'s lifecycle (`- **Type**:
+  task body shaped for `/support`'s lifecycle (`- **Type**:
   support`, `## Customer summary`, `## Repro`, `## Regression test`).
 - **Any other `github.com/<owner>/<repo>/issues/N`** — generic GitHub-issue
   intake only: fetch title/body/labels/state (§ 3), no due-date parsing, no
@@ -91,7 +91,7 @@ Mint the ID and write the file as `/task new` steps 3-4 do (`status: Open`, `est
   opt-in and defaults to off, and only applies to the designated-support-repo
   branch.
 - Body, designated-support-repo branch: `## Problem` starting with `- **Type**: support` and the reporter's words in a fenced block; then empty `## Customer summary`, `## Repro`, `## Regression test` headings for the design phase to fill.
-- Body, other branches: `## Problem` with the fetched (or user-supplied) title/summary in a fenced block; no `Type: support`, no regression-test headings (those are `/customer-support`/support-fix-path-specific).
+- Body, other branches: `## Problem` with the fetched (or user-supplied) title/summary in a fenced block; no `Type: support`, no regression-test headings (those are `/support`/support-fix-path-specific).
 
 **Alias before writing:** never paste raw email/chat text verbatim; replace customer, prospect and partner names, emails and domains with aliases (customer A / partner B) before writing the task file, the `source:` field, the commit message or the PR. This covers the reporter's words quoted in the fenced block.
 
@@ -103,7 +103,7 @@ Invoke `/task stage T<id>`, then end with: "Run `/drive T<id>`." Do not claim or
 
 - Posting to the source is out of scope, even if asked — for the
   designated-support-repo branch, lifecycle actions (triage, accept,
-  deliver, etc.) are `/customer-support`'s job, not this skill's.
+  deliver, etc.) are `/support`'s job, not this skill's.
 - `$TO_TASK_SUPPORT_REPO` is the only configurable branch; it is unset by
   default (no hardcoded org/repo anywhere in this skill or its scripts —
   owner and repo always come from the reference, same principle `/support`

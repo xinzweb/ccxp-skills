@@ -15,7 +15,7 @@ or config-driven via environment variables with no baked-in default.
 ## Install
 
 This repo is a Claude Code plugin *and* its own single-plugin marketplace,
-so `/plugin` can install all 62 skills in one step:
+so `/plugin` can install all 63 skills in one step:
 
 ```
 /plugin marketplace add xinzweb/ccxp-skills
@@ -128,6 +128,7 @@ Skills are named in two tiers: a plain verb (`/drive`, `/task`) or a domain with
 | `/secrets-check` | `/check secrets` |
 | `/proof-read` | `/check docs` |
 | `/verification-before-completion` | `/check done` |
+| `/customer-support` | `/support <verb>` |
 
 ## Skills included
 
@@ -136,6 +137,7 @@ Skills are named in two tiers: a plain verb (`/drive`, `/task`) or a domain with
 | Skill | Purpose |
 |-------|---------|
 | `ccxp` | Day-or-week orchestrator — daily standup, Monday IPM, focused work, Friday retro |
+| `support` | `/support triage\|start\|deliver\|...`: move a synxdb-support GitHub issue through its label-driven lifecycle (triage, start, deliver, request-confirm, accept, reject, block, unblock, needs-upstream, links, sweep, autoclose, audit, run) |
 | `autopilot` | `/autopilot on\|off\|pause\|resume\|status\|config` — keep running `/drive` in the background until switched off; Slack once when nothing is drivable, retry later; `config` shows or sets the daily caps, idle retry and `max_dop` (how many `/drive` cycles run at once, 3-16, default 3, each in its own clone on a different task, behind a free-memory and load guard) and `reserved_slots` (0-8, default 2: slots kept for urgent work, so routine picks fill `max_dop` minus `reserved_slots`) |
 | `drive` | Pick ONE task, drive it to done — recurse into blockers, never switch laterally |
 | `epic` | `status`/`refresh`/`drive` a standing epic in `dev/EPICS/` — `drive` runs its member tasks one at a time via `/drive` (user-invoked; merges PRs) |

@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# Gate-bypass regression tests for `/customer-support run` (T20261211-272094).
+# Gate-bypass regression tests for `/support run` (T20261211-272094).
 # Static checks over run.md and the run-path scripts, plus mocked behaviour for the
 # premature-delivery timeline and the forged-marker case. Fixtures and stubs only:
 # no real issue, registry or network is touched.
@@ -25,10 +25,11 @@ _absent() {
 _runmd_actions() { [ "$(_runmd_actions_raw | wc -l)" -ge 5 ] || { echo "run.md action filter matched too little" >&2; return 1; }; _runmd_actions_raw; }
 _runmd_actions_raw() { grep -E '^\|.*`|^    |^bash |^/' "$RUN_MD" | grep -v '^| Flag\|^| `NEXT=`\|^|---'; }
 
-@test "run.md exists and SKILL.md carries the run row and argument-hint" {
+@test "run.md exists and the /support router carries the run verb and argument-hint" {
   [ -f "$RUN_MD" ]
-  grep -q '^| `run` |' "$CS/SKILL.md"
-  grep -q '^argument-hint: "<run|' "$CS/SKILL.md"
+  grep -q '^| `run ' "$REPO_ROOT/support/SKILL.md"
+  grep -q '^argument-hint: "run | ' "$REPO_ROOT/support/SKILL.md"
+  grep -q '^| `run` |' "$REPO_ROOT/support/lifecycle.md"
 }
 
 @test "no run path writes a label outside transition.sh" {

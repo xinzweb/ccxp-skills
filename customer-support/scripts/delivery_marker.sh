@@ -3,7 +3,7 @@
 # (T20261211-272094; design: dev/docs/customer-support-run-design.md).
 # run_plan.sh trusts --marker, so the *caller* must prove the
 # `<!-- cs-delivered -->` comment was written by the account running
-# `/customer-support run` (the one that posted it through transition.sh deliver),
+# `/support run` (the one that posted it through transition.sh deliver),
 # never by a customer who pasted the marker into their own comment. Read-only.
 #
 # Usage:
