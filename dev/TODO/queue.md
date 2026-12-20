@@ -47,3 +47,4 @@ reprioritize.
 - [T20261220-263280](T20261220-263280-repo-sync-auto-sync-default-on.md): Auto-sync on by default
 - [T20261220-303744](T20261220-303744-secret-guard-pat-false-positive-and-heredoc-gap.md): Secret guard: stop flagging `pat`, check heredoc scripts, brief the no-workaround rule
 - [T20261220-268959](T20261220-268959-hud-queued-jobs-for-dop-gate-refusals.md): HUD queued jobs: a ledger queue for jobs the dop gate refused
+- [T20261220-263079](T20261220-263079-pr-address-central-approver.md): /pr address central approver (`.github/pr-approver`)
