@@ -79,6 +79,8 @@ Only when a cycle is about to be dispatched, never for a skipped visit (probes d
 
 `autopilot-state.sh cap` prints `ok` or `capped:cycles|merges`. On `capped:*`: `autopilot-state.sh record capped`, send its notice kind if not `none` (Phase 4 Notify), then `ScheduleWakeup(<delay capped>, "/autopilot on")` and end the turn. The loop stays on, re-checks hourly and resumes after the daily rollover.
 
+**Usage gate (RED, d100000201).** Before dispatching any cycle, urgent ones included, run `bash <skills-root>/agent-pairing/scripts/dop-gate.sh check`. Exit 10 with a message starting `RED:` (DOP 0, no override) means no dispatch (any other refusal, AMBER or the owner cap, counts the dispatcher's own jobs and does not stop an autopilot cycle): re-arm like `slots busy` (`wake <seconds> "usage RED"` plus the `ScheduleWakeup`) and end the turn; the loop stays on and tries again at the next wake. A running cycle is not stopped by this check.
+
 ### Phase 3: Walk the queue, run one cycle
 
 **Dispatch clone** (once per run, one per slot; the same path keeps the same `claimant_id`). Read `dispatch_clone_path`; if `null` or missing, create it (full clone, never a worktree or shallow; a dirty or mid-rebase leftover: remove it and re-run) and record the path:

@@ -9,7 +9,7 @@ setup() {
   mkdir -p "$W/b"
   # fake usage-mode.sh: prints $FAKE_MODE; fake dop-gate.sh: records its call, exits $FAKE_DOP
   printf '#!/usr/bin/env bash\necho "${FAKE_MODE:-GREEN}"\n' > "$W/b/mode.sh"
-  printf '#!/usr/bin/env bash\necho "$*" >> "%s/dop.calls"\n[ "${FAKE_DOP:-0}" = 0 ] || { echo "AMBER: 2 jobs at a time, queued"; exit 10; }\n' "$W" > "$W/b/dop.sh"
+  printf '#!/usr/bin/env bash\necho "$*" >> "%s/dop.calls"\n[ "${FAKE_DOP:-0}" = 0 ] || { echo "AMBER: 1 job at a time, queued"; exit 10; }\n' "$W" > "$W/b/dop.sh"
   export CCXP_DECISIONS_FILE="$W/none.json" CCXP_PROFILE_DIR="$W/none"
   export VERIFIER_USAGE_MODE_CMD="$W/b/mode.sh" VERIFIER_DOP_GATE_CMD="$W/b/dop.sh"
 }

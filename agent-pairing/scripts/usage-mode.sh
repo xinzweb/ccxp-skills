@@ -5,8 +5,9 @@
 #
 #   usage-mode.sh [--explain | --json | --display] [--no-write]    (--display: `🟡 AMBER`, for people; the default stays the bare word)
 #
-# Mode effect (d258): DOP only, never a model switch. GREEN no new cap, AMBER 2 jobs at a time, RED 1; --explain prints the DOP
-# on its second line, then one line per window.
+# Mode effect (d258, amended by d100000201/d100000202, T20261220-399715): DOP only, never a model switch. GREEN no new cap, AMBER 1 job at
+# a time, RED 0 (no new job at all, no override); an owner cap (dop-gate.sh cap) lowers GREEN and AMBER further. `um-dop-of MODE` is the ONE
+# mode to DOP table (dop-gate.sh sources it). --explain prints the DOP on its second line, then one line per window.
 #
 # Inputs: `hud-rate-cache.sh read` (used %, reset time) and `history` / `history-week` (usage samples). HUD_RATE_NOW is the
 # test clock. A window that is absent, rolled (reset time unknown or passed) or empty is GREEN; no data at all prints GREEN
@@ -40,6 +41,9 @@ USAGE_MODE_SPAN_WEEK=60480     # ... of the WEEK window: 16.8 h
 USAGE_MODE_HYST="${USAGE_MODE_HYST:-0.2}"        # cells of extra margin before leaving RED
 USAGE_MODE_WARMUP="${USAGE_MODE_WARMUP:-900}"    # seconds: no AMBER (only RED) while the window is younger than this
 USAGE_MODE_HOLD="${USAGE_MODE_HOLD:-600}"        # seconds with no run-out before the reset before AMBER/RED returns to GREEN
+
+# um-dop-of MODE -> the mode's own DOP: unlimited | 1 | 0 (the owner cap is applied by dop-gate.sh, not here).
+function um-dop-of() { case "$1" in RED) echo 0 ;; AMBER) echo 1 ;; *) echo unlimited ;; esac; }
 
 function um-now() { printf '%s' "${HUD_RATE_NOW:-$(date +%s)}"; }
 
@@ -137,7 +141,7 @@ function usage-mode() {
   case "$fmt" in
     json) printf '%s\n' "$out" ;;
     explain)
-      jq -r '.mode, "DOP \(if .mode == "RED" then "1" elif .mode == "AMBER" then "2" else "unlimited" end)", (.windows[] | if .known then "\(.label): used \(.used)% rate \(.rate_pct_h)%/h \(if .runout_h == null then "no runout before the reset" else "runs out in \(.runout_h)h" end) marker cell \(.cell) (p \(.p)) fill \(.fill) \(.colour)" else "\(.label): no live window, GREEN" end)' <<<"$out" ;;
+      jq -r --arg dop "$(um-dop-of "$(jq -r .mode <<<"$out")")" '.mode, "DOP \($dop)", (.windows[] | if .known then "\(.label): used \(.used)% rate \(.rate_pct_h)%/h \(if .runout_h == null then "no runout before the reset" else "runs out in \(.runout_h)h" end) marker cell \(.cell) (p \(.p)) fill \(.fill) \(.colour)" else "\(.label): no live window, GREEN" end)' <<<"$out" ;;
     display) jq -r '.mode | (if . == "RED" then "🔴 " elif . == "AMBER" then "🟡 " else "🟢 " end) + .' <<<"$out" ;;
     *) jq -r '.mode' <<<"$out" ;;
   esac

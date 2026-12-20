@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # Tests for the degree-of-parallelism limit of the throttling mode (T20261217-295622): dop-gate.sh, hooks/dop-hook.sh, job-launch.sh.
-# GREEN no cap, AMBER 2 jobs at a time, RED 1; SendMessage never reaches the hook; every failure fails open.
+# GREEN no cap, AMBER 1 job at a time, RED 0 (no override), owner cap (T20261220-399715); SendMessage never reaches the hook; every failure fails open.
 
 load test_helper
 GATE="$REPO_ROOT/agent-pairing/scripts/dop-gate.sh"
@@ -40,22 +40,48 @@ running() {
   run bash "$GATE" limit; [ "$output" = unlimited ]
 }
 
-@test "AMBER: 0 and 1 running allow, 2 and 3 are refused with the message" {
+@test "AMBER: 0 running allows, 1, 2 and 3 are refused with the message" {
   usage AMBER
-  for n in 0 1; do running $n; run bash "$GATE" check; [ "$status" -eq 0 ]; done
-  for n in 2 3; do running $n; run bash "$GATE" check; [ "$status" -eq 10 ]; [ "$output" = "AMBER: 2 jobs at a time, queued" ]; done
-  run bash "$GATE" limit; [ "$output" = 2 ]
-}
-
-@test "RED: 0 running allows, 1, 2 and 3 are refused with the message" {
-  usage RED
   running 0; run bash "$GATE" check; [ "$status" -eq 0 ]
-  for n in 1 2 3; do running $n; run bash "$GATE" check; [ "$status" -eq 10 ]; [ "$output" = "RED: one job at a time, queued" ]; done
+  for n in 1 2 3; do running $n; run bash "$GATE" check; [ "$status" -eq 10 ]; [ "$output" = "AMBER: 1 job at a time, queued" ]; done
   run bash "$GATE" limit; [ "$output" = 1 ]
 }
 
-@test "the job being launched (its own row) and autopilot-flagged rows are not counted" {
+@test "RED: DOP 0, every check is refused at any running count, the message says no new jobs" {
   usage RED
+  for n in 0 1 2 3; do running $n; run bash "$GATE" check; [ "$status" -eq 10 ]; [ "$output" = "RED: no new jobs, queued" ]; done
+  run bash "$GATE" limit; [ "$output" = 0 ]
+}
+
+@test "RED has no override: autopilot rows, the job's own row, no ledger and a cap change nothing" {
+  usage RED
+  printf '{"running":[{"job":7,"flags":"autopilot"}]}\n' >"$CCXP_LEDGER_FILE"
+  run bash "$GATE" check --job 7; [ "$status" -eq 10 ]
+  run bash "$GATE" check --job 8; [ "$status" -eq 10 ]
+  CCXP_LEDGER_FILE="$BATS_TEST_TMPDIR/none.json" run bash "$GATE" check; [ "$status" -eq 10 ]
+  bash "$GATE" cap set 5 >/dev/null
+  run bash "$GATE" check; [ "$status" -eq 10 ]; run bash "$GATE" limit; [ "$output" = 0 ]
+}
+
+@test "owner cap: lowers GREEN, never raises AMBER or RED, set/show/clear, bad values refused" {
+  run bash "$GATE" cap show; [ "$output" = none ]
+  run bash "$GATE" cap set 0; [ "$status" -eq 64 ]
+  run bash "$GATE" cap set x; [ "$status" -eq 64 ]
+  run bash "$GATE" cap set 2; [ "$status" -eq 0 ]; [ "$output" = 2 ]
+  run bash "$GATE" cap show; [ "$output" = 2 ]
+  usage GREEN
+  run bash "$GATE" limit; [ "$output" = 2 ]
+  running 1; run bash "$GATE" check; [ "$status" -eq 0 ]
+  running 2; run bash "$GATE" check; [ "$status" -eq 10 ]; [ "$output" = "DOP cap 2: queued" ]
+  usage AMBER; run bash "$GATE" limit; [ "$output" = 1 ]
+  running 1; run bash "$GATE" check; [ "$output" = "AMBER: 1 job at a time, queued" ]
+  run bash "$GATE" cap clear; [ "$output" = none ]
+  usage GREEN; run bash "$GATE" limit; [ "$output" = unlimited ]
+  printf 'junk\n' >"$CCXP_HUD_CACHE_DIR/dop-cap"; run bash "$GATE" limit; [ "$output" = unlimited ]   # a corrupt cap file is no cap
+}
+
+@test "the job being launched (its own row) and autopilot-flagged rows are not counted" {
+  usage AMBER
   printf '{"running":[{"job":7,"flags":""},{"job":8,"flags":"autopilot"}]}\n' >"$CCXP_LEDGER_FILE"
   run bash "$GATE" check --job 7; [ "$status" -eq 0 ]
   run bash "$GATE" check --job 9; [ "$status" -eq 10 ]
@@ -67,7 +93,7 @@ running() {
   rm_cache() { mv "$CCXP_HUD_CACHE_DIR" "$CCXP_HUD_CACHE_DIR.gone" 2>/dev/null || true; }
   running 3
   run bash "$GATE" check; [ "$status" -eq 0 ]            # no rate data: GREEN
-  usage RED
+  usage AMBER
   printf 'not json' >"$CCXP_LEDGER_FILE"
   run bash "$GATE" check; [ "$status" -eq 0 ]
   CCXP_LEDGER_FILE="$BATS_TEST_TMPDIR/none.json" run bash "$GATE" check; [ "$status" -eq 0 ]
@@ -80,11 +106,13 @@ running() {
   run bash "$HOOK" <<<'{"tool_name":"Agent","tool_input":{"description":"#2 Fix the thing","prompt":"x"}}'
   [ "$status" -eq 0 ]
   [ "$(jq -r '.hookSpecificOutput.permissionDecision' <<<"$output")" = deny ]
-  [[ "$(jq -r '.hookSpecificOutput.permissionDecisionReason' <<<"$output")" == "RED: one job at a time, queued"* ]]
-  run bash "$HOOK" <<<'{"tool_name":"Agent","tool_input":{"description":"#1 own row","prompt":"x"}}'
-  [ -z "$output" ]
+  [[ "$(jq -r '.hookSpecificOutput.permissionDecisionReason' <<<"$output")" == "RED: no new jobs, queued"* ]]
   running 0
-  run bash "$HOOK" <<<'{"tool_name":"Agent","tool_input":{"description":"#1 first","prompt":"x"}}'
+  run bash "$HOOK" <<<'{"tool_name":"Agent","tool_input":{"description":"#1 first","prompt":"x"}}'   # RED: even the first job
+  [ "$(jq -r '.hookSpecificOutput.permissionDecision' <<<"$output")" = deny ]
+  usage AMBER
+  running 1
+  run bash "$HOOK" <<<'{"tool_name":"Agent","tool_input":{"description":"#1 own row","prompt":"x"}}'
   [ -z "$output" ]
 }
 
@@ -95,11 +123,10 @@ running() {
   bash "$L" start 1 "one" --context "$ctx"
   for i in 2 3 4 5; do printf 'p\n' | bash "$L" queue add $i "q$i" --context "$ctx" --agent general-purpose/sonnet --prompt-stdin >/dev/null; done
   [ "$(bash "$L" queue list | wc -l | tr -d ' ')" = 4 ]
-  run bash "$GATE" check; [ "$status" -eq 0 ]
-  bash "$L" start 6 "two" --context "$ctx"
-  run bash "$GATE" check; [ "$status" -eq 10 ]; [ "$output" = "AMBER: 2 jobs at a time, queued" ]
+  run bash "$GATE" check; [ "$status" -eq 10 ]; [ "$output" = "AMBER: 1 job at a time, queued" ]
   # a popped job is a started row and counts from then on (its own row is skipped when it is the one being launched)
-  bash "$L" finish 6
+  bash "$L" finish 1
+  run bash "$GATE" check; [ "$status" -eq 0 ]
   run bash "$L" queue pop; [ "$status" -eq 0 ]
   run bash "$GATE" check --job 2; [ "$status" -eq 0 ]
   run bash "$GATE" check; [ "$status" -eq 10 ]
@@ -110,21 +137,21 @@ running() {
   running 1
   run bash "$HOOK" <<<'{"tool_name":"Agent","tool_input":{"description":"#2 Fix the thing","prompt":"x"}}'
   local why; why="$(jq -r '.hookSpecificOutput.permissionDecisionReason' <<<"$output")"
-  [[ "$why" == "RED: one job at a time, queued"* ]]
+  [[ "$why" == "RED: no new jobs, queued"* ]]
   [[ "$why" == *"ledger.sh queue add"* ]]
   [[ "$why" == *"ledger.sh queue pop"* ]]
 }
 
-@test "hook: AMBER allows the second job, refuses the third; garbage input and GREEN print nothing" {
+@test "hook: AMBER allows the first job, refuses the second; garbage input and GREEN print nothing" {
   usage AMBER
-  running 1; run bash "$HOOK" <<<'{"tool_input":{"description":"#2 b"}}'; [ -z "$output" ]
-  running 2; run bash "$HOOK" <<<'{"tool_input":{"description":"#3 c"}}'; [[ "$output" == *"AMBER: 2 jobs at a time, queued"* ]]
+  running 0; run bash "$HOOK" <<<'{"tool_input":{"description":"#2 b"}}'; [ -z "$output" ]
+  running 1; run bash "$HOOK" <<<'{"tool_input":{"description":"#3 c"}}'; [[ "$output" == *"AMBER: 1 job at a time, queued"* ]]
   run bash "$HOOK" <<<'garbage'; [ "$status" -eq 0 ]; [ -z "$output" ]
   usage GREEN; running 3; run bash "$HOOK" <<<'{"tool_input":{"description":"#4 d"}}'; [ -z "$output" ]
 }
 
 @test "hook: only a numbered job dispatch is gated; a job's helper subagents and numberless calls pass; reserved rows and a bare --job" {
-  usage RED
+  usage AMBER
   running 1
   run bash "$HOOK" <<<'{"tool_input":{"description":"[#1] helper of a job"}}'; [ -z "$output" ]
   run bash "$HOOK" <<<'{"tool_input":{"description":"look something up"}}'; [ -z "$output" ]
@@ -144,5 +171,5 @@ running() {
   printf 'prompt\n' >"$BATS_TEST_TMPDIR/p.md"
   run bash "$LAUNCH" 5 "title" "$BATS_TEST_TMPDIR/p.md" --cwd "$BATS_TEST_TMPDIR"
   [ "$status" -eq 4 ]
-  [[ "$output" == *"RED: one job at a time, queued"* ]]
+  [[ "$output" == *"RED: no new jobs, queued"* ]]
 }
