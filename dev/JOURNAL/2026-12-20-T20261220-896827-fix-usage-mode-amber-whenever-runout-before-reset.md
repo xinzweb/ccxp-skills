@@ -39,7 +39,7 @@ scheduled: 2026-12-14
 - Guards kept (decision): warmup 900 s (RED still immediate) and the 600 s hold before returning to GREEN, now counted from the moment no run-out before the reset is projected; the hold also stops flapping while the run-out hovers at the reset.
 - Test change: the old "0.6%/h never leaves GREEN" fixture sat exactly on the reset (168 h), so it moved to 0.55%/h.
 - Behaviour change = MINOR (d100000184); no version bump, tag or release.
-- Quality probe: shellcheck clean; other scanners not installed (skipped); no regression.
+- Quality probe: ran only on the claim commit (the probe saw no code change), so no scoreboard line was kept; shellcheck was clean on usage-mode.sh.
 
 ## Skills invoked
 

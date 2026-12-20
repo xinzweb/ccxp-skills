@@ -39,7 +39,7 @@ USAGE_MODE_SPAN_DAY=1800       # trailing-rate span of the DAY window: one cell 
 USAGE_MODE_SPAN_WEEK=60480     # ... of the WEEK window: 16.8 h
 USAGE_MODE_HYST="${USAGE_MODE_HYST:-0.2}"        # cells of extra margin before leaving RED
 USAGE_MODE_WARMUP="${USAGE_MODE_WARMUP:-900}"    # seconds: no AMBER (only RED) while the window is younger than this
-USAGE_MODE_HOLD="${USAGE_MODE_HOLD:-600}"        # seconds the marker must stay at the end before AMBER/RED returns to GREEN
+USAGE_MODE_HOLD="${USAGE_MODE_HOLD:-600}"        # seconds with no run-out before the reset before AMBER/RED returns to GREEN
 
 function um-now() { printf '%s' "${HUD_RATE_NOW:-$(date +%s)}"; }
 
