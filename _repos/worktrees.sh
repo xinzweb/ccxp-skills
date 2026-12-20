@@ -28,7 +28,7 @@
 # succeeded `git worktree prune` drops the now-missing registration (`git worktree
 # remove` needs the directory, which is already gone; the prune also drops any other
 # registration whose directory is missing, which `list` reports as such). A failed trash keeps the
-# worktree. The local branch is left for /cleanup-branch.
+# worktree. The local branch is left for /pr cleanup.
 # Exit: 0 ok | 1 a removal failed | 2 usage / not a git repo.
 
 function _wt_die() { echo "worktrees: $*" >&2; return 2; }

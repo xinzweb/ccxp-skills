@@ -2,7 +2,7 @@
 # _queue/queue-op.sh — the mechanical half of /task stage, /task top and /task bottom:
 # resolve task ids to dev/TODO files, expand blocker chains, edit queue.md
 # through queue.sh (never by hand) and print the confirmation block. Landing
-# the change (branch, PR, merge) stays with the skill (_gh/land.sh, /address-pr).
+# the change (branch, PR, merge) stays with the skill (_gh/land.sh, /pr address).
 #
 #   queue-op.sh stage   [--repo DIR] [--dry-run] T<id>...
 #   queue-op.sh top     [--repo DIR] [--dry-run] [--before T<id>] T<id>...

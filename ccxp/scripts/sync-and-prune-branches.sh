@@ -83,7 +83,7 @@ git fetch --prune --tags
 
 # 1a. Guard (T20260813-406012): never leave a branch with unmerged work behind
 # silently. Warn loudly (stdout, so it shows in the tick output) and carry on;
-# the caller drains it with /address-pr. `git cherry` is patch-id aware, so a
+# the caller drains it with /pr address. `git cherry` is patch-id aware, so a
 # rebase-merged branch whose commits already landed on main does not count.
 leaving="$(git branch --show-current)"
 if [ -n "$leaving" ] && [ "$leaving" != "main" ] \
@@ -101,7 +101,7 @@ if [ -n "$leaving" ] && [ "$leaving" != "main" ] \
       unpushed="$(git rev-list --count "origin/$leaving..HEAD" 2>/dev/null || echo 0)"
     fi
     if [ -n "$open_pr" ]; then
-      echo "Phase 0: WARNING: leaving branch '$leaving' with $unmerged commit(s) not on main; its open PR ${open_pr} is NOT merged. Drain it with /address-pr ${open_pr%% *}."
+      echo "Phase 0: WARNING: leaving branch '$leaving' with $unmerged commit(s) not on main; its open PR ${open_pr} is NOT merged. Drain it with /pr address ${open_pr%% *}."
     elif [ -n "$merged_pr" ]; then
       :  # squash/rebase-merged PR: the work is on main
     elif [ "$unpushed" -gt 0 ]; then

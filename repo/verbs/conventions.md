@@ -86,7 +86,7 @@ Any other top-level key is a violation. `status` must lead with a known value (O
     fall in GitHub's actual issue/PR range) if it proves worth the risk.
 - A reference that can't be resolved (cross-repo T-id, `gh` failure) is left bare rather than
   guessed at.
-- **Auto-fix only** — `lint_refs.py --fix` (wired into `/gcpr`'s doc-lint guard) rewrites files in
+- **Auto-fix only** — `lint_refs.py --fix` (wired into `/pr land`'s doc-lint guard) rewrites files in
   place and never fails the commit; `lint_refs.py --all` (wired into `lint.sh`, read-only) reports
   and fails on any unlinked-but-linkable ref.
 
@@ -234,7 +234,7 @@ explicit choice for a repo that wants it.
      explicitly asks" — here, the explicit ask is `setup` itself; a user
      asking to bring a repo fully online subsumes its setup sub-steps,
      the same precedent `/drive` already sets dispatching
-     `/address-pr`/`/gcpr` without a separate per-call ask.
+     `/pr address`/`/pr land` without a separate per-call ask.
 7. **Apply branch policy**, using step 3's snapshot:
    - An explicit `setup team` or `setup solo` arg always wins — use it,
      ignoring the snapshot.

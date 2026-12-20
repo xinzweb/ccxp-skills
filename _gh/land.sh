@@ -2,7 +2,7 @@
 # _gh/land.sh — the shared "land these paths as a PR" step: (branch) -> add ->
 # commit -> push -> gh pr create. Used by /task stage, /task top, /task bottom and anything
 # else that lands a small bookkeeping change. Prints the new PR's URL on stdout;
-# driving it to merge stays with /address-pr.
+# driving it to merge stays with /pr address.
 #
 # Usage:
 #   bash land.sh --branch <name> --message <commit-msg> --title <pr-title> \

@@ -14,7 +14,7 @@ One or more `T<id>`s, space-separated. `/task bottom T<id1> T<id2> T<id3>` moves
 **first-listed wins the very bottom.** (Same "first argument wins the
 extreme slot" contract as `/task top`, just the opposite slot.)
 
-**Active repo (`/repo switch`).** The queue changed is the one of the repo this session acts on (`active-resolve`: the session record, never another session's pointer file). Bare `bottom.sh --dry-run` previews its `origin/<default>`. A real run in the cwd repo is unchanged. When the session acts on another repo (the cwd is outside any git repo, or `--repo <path|name>` names it), `bottom.sh` opens its own worktree of that repo (`active-work-root`: `_worktree/self-isolate.sh`, branch `t<id>-queue-bottom-<timestamp>` off a freshly fetched `origin/<default>`, one worktree per run), edits `queue.md` there and prints the path: commit and land it from there (`/land`), then release the worktree. It never edits the other clone's working tree and never needs a `cd` or a checkout. `--repo` takes a path or a registry name; the cwd repo, a repo without origin and a path that already is a linked worktree are used as given. **Wrong-repo guard (T20261217-350760).** With the cwd inside another git repo and no `--repo`, a real run is refused (exit 7, nothing created; the message names both repos): pass `--repo <path|name>` or set `CCXP_NO_ACTIVE=1` (`DRIVE_NO_ACTIVE=1` works too) to ignore the session's repo. The rule, once: [`_repos/README.md`](../../_repos/README.md).
+**Active repo (`/repo switch`).** The queue changed is the one of the repo this session acts on (`active-resolve`: the session record, never another session's pointer file). Bare `bottom.sh --dry-run` previews its `origin/<default>`. A real run in the cwd repo is unchanged. When the session acts on another repo (the cwd is outside any git repo, or `--repo <path|name>` names it), `bottom.sh` opens its own worktree of that repo (`active-work-root`: `_worktree/self-isolate.sh`, branch `t<id>-queue-bottom-<timestamp>` off a freshly fetched `origin/<default>`, one worktree per run), edits `queue.md` there and prints the path: commit and land it from there (`/pr land`), then release the worktree. It never edits the other clone's working tree and never needs a `cd` or a checkout. `--repo` takes a path or a registry name; the cwd repo, a repo without origin and a path that already is a linked worktree are used as given. **Wrong-repo guard (T20261217-350760).** With the cwd inside another git repo and no `--repo`, a real run is refused (exit 7, nothing created; the message names both repos): pass `--repo <path|name>` or set `CCXP_NO_ACTIVE=1` (`DRIVE_NO_ACTIVE=1` works too) to ignore the session's repo. The rule, once: [`_repos/README.md`](../../_repos/README.md).
 
 ## Behavior
 
@@ -48,7 +48,7 @@ bash <skills-root>/_gh/land.sh --branch "$BRANCH" --message "docs(queue): move T
 
 `land.sh` (exit 3 = nothing to land; run it before creating a branch if you want no leftover) branches, stages only the listed paths, commits, pushes and prints the PR URL.
 
-Then drive the PR to merge with `/address-pr <number>`. Pure `queue.md`
+Then drive the PR to merge with `/pr address <number>`. Pure `queue.md`
 reorder — lifecycle bookkeeping, not a code change — auto-merges under the
 pure status-change carve-out in `dev/branch-merge-policy.md` once standard
 gates pass. After merge: `git checkout main && git pull`, delete the local

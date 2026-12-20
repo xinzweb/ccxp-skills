@@ -26,5 +26,5 @@ bash <skills-root>/pin/scripts/pin.sh unpin <ref>
 - Clones the hub fresh into a temp dir (removed on exit), edits only `dev/HUB.md`, pushes a `pin/<verb>-...` branch and opens the PR with `_gh/land.sh`. The current repo and every member are never written (`dev/guidelines.md`, Multi-repo).
 - Exit: 0 PR opened | 2 usage, no hub, no `HUB.md` | 3 nothing to change (already pinned there, or not pinned) | 4 repo is not under `## Members` | 5 `--before` target not pinned.
 - A pinned task that the local repo registry shows as not open prints a warning (the member clone may just be stale); it is not an error.
-- Drive the PR with `/address-pr <number>` from the hub's own workflow; this skill only opens it. Check a hub file with `bash <skills-root>/task/scripts/hub-lint.sh --hub <path> [--tasks]` (warn-only).
+- Drive the PR with `/pr address <number>` from the hub's own workflow; this skill only opens it. Check a hub file with `bash <skills-root>/task/scripts/hub-lint.sh --hub <path> [--tasks]` (warn-only).
 - `/pin list` is `bash <skills-root>/task/scripts/todo-hub.sh --limit 20` (pins are the first rows).

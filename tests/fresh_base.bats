@@ -127,5 +127,5 @@ _branch_commit() { # <file> <content>: a local feature commit
 @test "wiring: drive and gcpr docs call fresh-base.sh before push and dispatch" {
   grep -q 'fresh-base.sh check --rebase' "$REPO_ROOT/drive/SKILL.md"
   grep -q 'fresh-base.sh remote' "$REPO_ROOT/drive/SKILL.md"
-  grep -q 'fresh-base.sh check --rebase' "$REPO_ROOT/gcpr/SKILL.md"
+  grep -q 'fresh-base.sh check --rebase' "$REPO_ROOT/pr/verbs/land.md"
 }

@@ -16,7 +16,7 @@ One or more `T<id>`s, space-separated. Each must match an existing file
 `dev/TODO/T<id>-*.md` in the current working repo (the same repo whose
 `dev/TODO/queue.md` will be updated).
 
-**Active repo (`/repo switch`).** The queue changed is the one of the repo this session acts on (`active-resolve`: the session record, never another session's pointer file). Bare `stage.sh --dry-run` previews its `origin/<default>`. A real run in the cwd repo is unchanged. When the session acts on another repo (the cwd is outside any git repo, or `--repo <path|name>` names it), `stage.sh` opens its own worktree of that repo (`active-work-root`: `_worktree/self-isolate.sh`, branch `t<id>-queue-stage-<timestamp>` off a freshly fetched `origin/<default>`, one worktree per run), edits `queue.md` there and prints the path: commit and land it from there (`/land`), then release the worktree. It never edits the other clone's working tree and never needs a `cd` or a checkout. `--repo` takes a path or a registry name; the cwd repo, a repo without origin and a path that already is a linked worktree are used as given. **Wrong-repo guard (T20261217-350760).** With the cwd inside another git repo and no `--repo`, a real run is refused (exit 7, nothing created; the message names both repos): pass `--repo <path|name>` or set `CCXP_NO_ACTIVE=1` (`DRIVE_NO_ACTIVE=1` works too) to ignore the session's repo. The rule, once: [`_repos/README.md`](../../_repos/README.md).
+**Active repo (`/repo switch`).** The queue changed is the one of the repo this session acts on (`active-resolve`: the session record, never another session's pointer file). Bare `stage.sh --dry-run` previews its `origin/<default>`. A real run in the cwd repo is unchanged. When the session acts on another repo (the cwd is outside any git repo, or `--repo <path|name>` names it), `stage.sh` opens its own worktree of that repo (`active-work-root`: `_worktree/self-isolate.sh`, branch `t<id>-queue-stage-<timestamp>` off a freshly fetched `origin/<default>`, one worktree per run), edits `queue.md` there and prints the path: commit and land it from there (`/pr land`), then release the worktree. It never edits the other clone's working tree and never needs a `cd` or a checkout. `--repo` takes a path or a registry name; the cwd repo, a repo without origin and a path that already is a linked worktree are used as given. **Wrong-repo guard (T20261217-350760).** With the cwd inside another git repo and no `--repo`, a real run is refused (exit 7, nothing created; the message names both repos): pass `--repo <path|name>` or set `CCXP_NO_ACTIVE=1` (`DRIVE_NO_ACTIVE=1` works too) to ignore the session's repo. The rule, once: [`_repos/README.md`](../../_repos/README.md).
 
 ## Behavior
 
@@ -49,7 +49,7 @@ bash <skills-root>/_gh/land.sh --branch "$BRANCH" --message "docs(queue): stage 
   --title "docs(queue): stage T<id>" --body "Queue staging." -- dev/TODO/queue.md [dev/TODO/T<id>-*.md ...]
 ```
 
-Then drive the PR to merge with `/address-pr <number>`. This is a pure
+Then drive the PR to merge with `/pr address <number>`. This is a pure
 `queue.md` append (plus, in the untracked case above, the one new task file
 that's the subject of this staging call) — lifecycle bookkeeping, not a
 code change — so it auto-merges under the pure status-change carve-out in

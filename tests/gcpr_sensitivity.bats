@@ -108,8 +108,8 @@ _commit() { git add -A && git commit -q -m "$1"; }
 }
 
 @test "gcpr/SKILL.md runs sensitivity-check beside secrets-check" {
-  grep -q 'gcpr-prep.sh sensitivity-check' "$REPO_ROOT/gcpr/SKILL.md"
-  grep -q 'SENSITIVE_NAMES_DENYLIST_FILE' "$REPO_ROOT/gcpr/SKILL.md"
+  grep -q 'gcpr-prep.sh sensitivity-check' "$REPO_ROOT/pr/verbs/land.md"
+  grep -q 'SENSITIVE_NAMES_DENYLIST_FILE' "$REPO_ROOT/pr/verbs/land.md"
 }
 
 @test "intake skills tell the agent to alias names before writing" {

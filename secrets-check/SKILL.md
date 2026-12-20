@@ -37,4 +37,4 @@ Check the current branch's changes for secret-handling problems (token literals,
 ## Notes
 
 - The `secret-guard` PreToolUse hook (`hooks/secret-guard.sh`) is the live, per-command counterpart; this skill is the pre-PR gate on the whole diff. Both name the same rule ids.
-- `/gcpr` and `/address-pr` recommend running it before the PR is opened or merged.
+- `/pr land` and `/pr address` recommend running it before the PR is opened or merged.

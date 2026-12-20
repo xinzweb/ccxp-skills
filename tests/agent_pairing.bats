@@ -806,7 +806,7 @@ install_outdated_agent() {
   grep -q 'dev/TODO' "$f"; grep -q 'design section' "$f"
   grep -q '`repo-changing`' "$f"; grep -q -- '--no-task' "$f"; grep -q -- '--task T<id>' "$f"
   [ -f "$d" ]
-  for w in 'Read-only' 'Machine-state' 'ledger' '/task top' '/address-pr' '/land' 'dev/TODO/' 'd-ref'; do grep -q -- "$w" "$d"; done
+  for w in 'Read-only' 'Machine-state' 'ledger' '/task top' '/pr address' '/pr land' 'dev/TODO/' 'd-ref'; do grep -q -- "$w" "$d"; done
   [ "$(wc -c < "$f")" -lt 48500 ]
 }
 
@@ -897,7 +897,7 @@ install_outdated_agent() {
 }
 
 @test "asset: persona carve-out lists every self-isolating skill" {
-  grep -qE '`/land`, `/(stage|task stage)`, `/(claim|task claim)` and `/ipm` isolate themselves' "$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
+  grep -qE '`/pr land`, `/(stage|task stage)`, `/(claim|task claim)` and `/ipm` isolate themselves' "$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
   ! grep -q 'does not yet' "$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
 }
 

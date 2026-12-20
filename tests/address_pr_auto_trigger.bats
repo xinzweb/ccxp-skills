@@ -114,7 +114,7 @@ setup() {
 }
 
 @test "SKILL.md calls pr-sync.sh and approve-dispatch.sh --auto, no inline trigger block" {
-  S="$REPO_ROOT/address-pr/SKILL.md"
+  S="$REPO_ROOT/pr/verbs/address.md"
   grep -q 'address-pr/scripts/pr-sync.sh' "$S"
   grep -q 'approve-dispatch.sh <NUMBER> "$HEAD_SHA" --auto' "$S"
   ! grep -q 'TRIGGER=(' "$S"
@@ -128,6 +128,6 @@ setup() {
 }
 
 @test "SKILL.md trigger snippet counts CLEAN_BILL only when exactly 1" {
-  grep -q 'CLEAN_BILL:-0}" = 1' "$REPO_ROOT/address-pr/SKILL.md"
-  ! grep -q 'CLEAN_BILL:+' "$REPO_ROOT/address-pr/SKILL.md"
+  grep -q 'CLEAN_BILL:-0}" = 1' "$REPO_ROOT/pr/verbs/address.md"
+  ! grep -q 'CLEAN_BILL:+' "$REPO_ROOT/pr/verbs/address.md"
 }

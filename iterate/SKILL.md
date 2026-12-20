@@ -124,7 +124,7 @@ On confirmation, edit `dev/TODO/T<id>-*.md`:
   ```
 
 Leave the change uncommitted — the caller decides how it lands (`/ipm`
-step 3 batches all candidates into one PR; an ad-hoc user runs `/gcpr`).
+step 3 batches all candidates into one PR; an ad-hoc user runs `/pr land`).
 
 ## Important Notes
 
@@ -139,5 +139,5 @@ step 3 batches all candidates into one PR; an ad-hoc user runs `/gcpr`).
 - **One round per message.** Do not batch dependent questions, and do not
   answer your own questions.
 - **Interview in the user's language.**
-- Not for existing code (`/address-pr`, `superpowers:requesting-code-review`)
+- Not for existing code (`/pr address`, `superpowers:requesting-code-review`)
   or trivial one-off tasks — grilling a 1-point chore wastes more than it saves.

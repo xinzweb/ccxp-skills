@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # claim-pr.sh <task-id> [--status <S>] [--keep <task-id>]... [--no-branch] [--no-commit]
 #                       [--message <msg>] [--ready-check [--auto-selected] [--work-to-push]]
-# /drive Phase 1 Claim PR mechanics (and /address-pr §1.6 free|new, /ipm step 3.4):
+# /drive Phase 1 Claim PR mechanics (and /pr address §1.6 free|new, /ipm step 3.4):
 #   1. branch t<id>-claim off HEAD (skipped when already on it or with --no-branch)
 #   2. task_claim.sh release-others <id>      free every other claim this clone holds
 #   3. PRE=$(task_claim.sh read <id> | cut -f1); task_claim.sh acquire <id>
@@ -20,7 +20,7 @@
 #   push for this task (T20261215-145872). --auto-selected never claims a task that cannot move, and no flag
 #   overrides a live claim of another session (that is exit 5 as well).
 # Never pushes, never opens a PR, never forces or takes over a claim; judgment (push,
-# gh pr create, /address-pr, verify-landed) stays with the caller.
+# gh pr create, /pr address, verify-landed) stays with the caller.
 # stdout: one line per freed task (released:<id>), kept:<id> per reverted edit, then
 # claimed:<id> status=<final>. Exit 0 ok, 2 usage, 3 not a git repository / no task file,
 # 4 a step failed (acquire refused included: the live claim of another session stands),

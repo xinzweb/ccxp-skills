@@ -4,10 +4,10 @@
 #
 # Tries three signals in order, accepts the first match:
 #   1. Branch name (`t<id>-<slug>` per dev/guidelines.md)
-#   2. PR body `Task:` link (cross-repo /gcpr convention)
+#   2. PR body `Task:` link (cross-repo /pr land convention)
 #   3. PR commit messageHeadline scan
 #
-# Used by /address-pr to correlate an arbitrary PR number back to its task
+# Used by /pr address to correlate an arbitrary PR number back to its task
 # file (and thus its Project item). Quiet on miss — callers skip the
 # Project update when correlation fails.
 set -uo pipefail

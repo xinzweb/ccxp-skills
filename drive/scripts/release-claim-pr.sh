@@ -2,7 +2,7 @@
 # release-claim-pr.sh <task-id> [--no-branch] [--no-commit] [--message <msg>]
 # /drive end-of-cycle claim release (T20261215-145872, design in T20261215-188784): the inverse of claim-pr.sh.
 # A cycle that ends NEEDS-ATTENTION, STUCK or WAITING after it claimed must not leave the claim behind, so no
-# claim outlives its work. Run it from a fresh main, then push and drive the one-file PR through /address-pr
+# claim outlives its work. Run it from a fresh main, then push and drive the one-file PR through /pr address
 # (a pure status change merges on the status-change tier).
 #
 #   1. read the claim: the task must be held by THIS clone; another session's claim (live or stale) is never

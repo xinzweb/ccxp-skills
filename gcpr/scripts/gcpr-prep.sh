@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# gcpr-prep.sh — the mechanical prep for /gcpr (and its alias /land): assess the
+# gcpr-prep.sh — the mechanical prep for /pr land (and its alias /pr land): assess the
 # tree, lint the changed docs, name the branch, flip a task to Review, check for
 # secrets, build the PR body. It never commits, pushes or opens a PR: those stay
 # with the skill (via git and gh). Judgment (commit grouping,
@@ -12,7 +12,7 @@
 #         clean-main         on the base branch, nothing to do
 #         clean-no-commits   feature branch, no commits ahead of base
 #         ahead-no-pr        commits ahead, no PR: jump to push + create PR
-#         ahead-pr:<n>       commits ahead and PR <n> exists: hand off to /address-pr
+#         ahead-pr:<n>       commits ahead and PR <n> exists: hand off to /pr address
 #         unknown            could not decide (gh failure): treat as a stop
 #       Exit 0 = there is something to do, 3 = nothing to do, 2 = usage/git
 #       problem, 4 = the PR lookup failed.

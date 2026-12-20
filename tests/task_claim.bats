@@ -878,7 +878,7 @@ print('ok')
 }
 
 # --- pr-owner cross-repo blind spot (T20260626-195977) ----------------------
-# A cross-repo task's claim is written from the HUB clone but /address-pr runs
+# A cross-repo task's claim is written from the HUB clone but /pr address runs
 # from the ephemeral TARGET clone (Phase 1.5 naming: <task-id>-<slug>-target).
 # _tc_is_own_cross_repo_clone recognizes exactly that case; everything else
 # must still fall through to _tc_decide's exact-match "owned:"/"mine".
@@ -1148,7 +1148,7 @@ CC_B_HUB='cc1-bbbbbbbb:1111111111111111'      # machine B, hub clone
 # --- pr-owner head-ref fallback for a task file new in THIS PR (T20260918-404944) --
 # /task stage commits queue.md + the new task file in the SAME PR the first time a
 # task is staged, so the file legitimately doesn't exist on `main` yet at the
-# moment `/address-pr` drives that very PR. _tc_resolve_task_location (main-only)
+# moment `/pr address` drives that very PR. _tc_resolve_task_location (main-only)
 # must still fail closed for this case; the head-ref fallback is a SEPARATE
 # function so the main-resolved path stays byte-for-byte unchanged. The
 # fallback is gated by _tc_pr_has_cross_repo_task_link so a cross-repo PR
@@ -1345,7 +1345,7 @@ CC_B_HUB='cc1-bbbbbbbb:1111111111111111'      # machine B, hub clone
 # carrying its id ONLY in the branch name must still be found (else 99999 ->
 # false reclaim of a live PR). This is also the load-bearing half of the
 # T20260625-733429 agreement invariant: signal #1 (the `t<id>-…` branch that
-# /focus + /gcpr always set, keyed by BOTH this picker and session_pr_task_id)
+# /focus + /pr land always set, keyed by BOTH this picker and session_pr_task_id)
 # matches every task-tracked PR even when its id is absent from body+title — so
 # the pr-owner resolver and the reclaim picker agree on every PR a claim can have.
 # If a refactor ever drops branch matching, this test fails and the gap re-opens.
@@ -1729,7 +1729,7 @@ _force_setup() {
   # Only the script itself, its tests, and the docs that describe the flag may
   # mention it. Every other file that invokes task_claim.sh must not.
   # The one added caller is address-pr/scripts/force-claim.sh (T20261215-137322): the owner-typed
-  # /address-pr --force-claim=<holder> flag, behind its own gate (tests/address_pr_force_claim.bats).
+  # /pr address --force-claim=<holder> flag, behind its own gate (tests/address_pr_force_claim.bats).
   # The flag name --force-claim is not a forced takeover and is left out of the pattern.
   run bash -c "cd '$REPO_ROOT' && grep -rIl -E 'task_claim\\.sh[^|;&]*(acquire|--force([^-]|\$))|acquire[^|;&]*--force([^-]|\$)' \
     --include='*.sh' --include='*.md' --include='*.py' --include='*.yml' . \
@@ -1739,14 +1739,14 @@ _force_setup() {
 }
 
 @test "the drive, autopilot, address-pr and preflight scripts never mention --force on a claim" {
-  for f in drive/scripts/preflight.sh address-pr/scripts/entry-gate.sh drive/SKILL.md autopilot/SKILL.md address-pr/SKILL.md; do
+  for f in drive/scripts/preflight.sh address-pr/scripts/entry-gate.sh drive/SKILL.md autopilot/SKILL.md pr/verbs/address.md; do
     [ -f "$REPO_ROOT/$f" ] || continue
     run bash -c "grep -n -E 'acquire.*--force([^-]|\$)|--force([^-]|\$).*acquire|task_claim.*--force([^-]|\$)' '$REPO_ROOT/$f'"
     [ "$status" -eq 1 ]
   done
 }
 
-@test "only /address-pr knows --force-claim: drive, autopilot, preflight and auto-pick never pass it (T20261215-137322)" {
+@test "only /pr address knows --force-claim: drive, autopilot, preflight and auto-pick never pass it (T20261215-137322)" {
   run bash -c "cd '$REPO_ROOT' && grep -rn -e '--force-claim' drive autopilot ccxp task land gcpr \
     address-pr/scripts/auto-pick.sh address-pr/scripts/pr-sync.sh 2>/dev/null"
   [ "$status" -eq 1 ]

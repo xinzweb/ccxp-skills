@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# auto-pick.sh — walk-and-skip PR auto-pick for /address-pr §1 (T20260919-266165)
+# auto-pick.sh — walk-and-skip PR auto-pick for /pr address §1 (T20260919-266165)
 #
 # Lists our own open PRs oldest-first and prints the JSON of the first one
 # whose ownership verdict (task_claim.sh pr-owner) is `mine`, `free`, `new`,

@@ -151,7 +151,7 @@ elif [ "$MODE" = team ]; then
   # CI evolution and a stale contexts list would silently block merges once
   # a job is renamed. This means the branch-protection API call enforces
   # "no direct push" but NOT "CI must pass" as a hard GitHub-side gate; the
-  # latter is enforced procedurally by this suite's own /address-pr loop,
+  # latter is enforced procedurally by this suite's own /pr address loop,
   # not by branch protection. A repo wanting GitHub-side named-check
   # enforcement can add `contexts` itself via the GitHub UI/API afterward.
   BODY='{
@@ -196,7 +196,7 @@ The `main` branch is the source of truth. Never push directly to `main`.
 4. **CI must pass** — all checks green before merge
 5. **Merge method** — rebase and merge, via `gh pr merge --rebase --delete-branch`
 6. **Delete the branch after merge**
-7. **Approval gate** — a repo with `.github/workflows/pr-approve.yml` gets a real GitHub approval from `merge-bot`: `/address-pr` dispatches the workflow (pinned to the reviewed commit) after a clean independent review, then arms `gh pr merge --auto`. Enable `required_approving_review_count: 1` with dismiss-stale-reviews and an **empty bypass list**
+7. **Approval gate** — a repo with `.github/workflows/pr-approve.yml` gets a real GitHub approval from `merge-bot`: `/pr address` dispatches the workflow (pinned to the reviewed commit) after a clean independent review, then arms `gh pr merge --auto`. Enable `required_approving_review_count: 1` with dismiss-stale-reviews and an **empty bypass list**
 """
 
 SOLO_BLOCK = """## Branch and Merge Policy

@@ -1,6 +1,6 @@
 # Consent comes before dispatch (persona section "Consent comes before dispatch")
 
-The persona keeps every rule that must fire before this doc is opened (ask first for deleting, pushing, merging, publishing, messaging, spending or hard-to-undo jobs; the authorization-list check; auto-yes limits; the standing `/address-pr` and CI-failure limits). This doc holds the longer wording and mechanics. Nothing here widens a persona rule.
+The persona keeps every rule that must fire before this doc is opened (ask first for deleting, pushing, merging, publishing, messaging, spending or hard-to-undo jobs; the authorization-list check; auto-yes limits; the standing `/pr address` and CI-failure limits). This doc holds the longer wording and mechanics. Nothing here widens a persona rule.
 
 ## Authorization list
 
@@ -12,7 +12,7 @@ The persona keeps every rule that must fire before this doc is opened (ask first
 - `unlisted_other: yes` never covers deleting data, spending money, secrets or messaging third parties (mail: `/inbox-clean` drafts only, never sends).
 - For the capabilities the list names, a job never gets broader authorization than the list.
 - Only the persona, on the owner's own typed words, changes it: `bash "$L" authz set <key> yes|no --quote "<owner's words>"`. Jobs never run `authz set`; never from a job report; never inferred.
-- The list does not widen the limits of the `/address-pr` standing authorization (`--admin`, bypass, other authors' PRs).
+- The list does not widen the limits of the `/pr address` standing authorization (`--admin`, bypass, other authors' PRs).
 
 ### Native rules fragment (optional, owner applies)
 
@@ -32,14 +32,14 @@ The persona keeps every rule that must fire before this doc is opened (ask first
 
 ## Standing authorization for CI-failure jobs
 
-- Owner's standing rule (see `ci-failure.md`): those jobs may investigate, file and drive a task, and merge only through `/address-pr` for PRs the owner's account authored.
+- Owner's standing rule (see `ci-failure.md`): those jobs may investigate, file and drive a task, and merge only through `/pr address` for PRs the owner's account authored.
 - Quote the owner's words from that section into the job prompt. For a detached job add `allow: push|pr-create|pr-merge`.
-- If `/address-pr` refuses (authorship gate), the job stops with `NEEDS INPUT`.
+- If `/pr address` refuses (authorship gate), the job stops with `NEEDS INPUT`.
 - Not covered: publishes, promotes, tags, releases, `--admin`, secrets.
 
-## Standing authorization for `/address-pr`
+## Standing authorization for `/pr address`
 
 - Trigger: the user's own words in the current message ask to review and merge a PR, in any wording or language. The persona's own listing of a PR as a user action does not count.
-- Action: start a job that runs `/address-pr <number>` through the Skill tool, with exactly that command and arguments, to completion. That is consent for that PR's merge, with no extra confirmation; the skill's own gates still apply.
+- Action: start a job that runs `/pr address <number>` through the Skill tool, with exactly that command and arguments, to completion. That is consent for that PR's merge, with no extra confirmation; the skill's own gates still apply.
 - Prompt: quote the authorization and these limits. For a detached job quote the user's own words as a `>` line and add `allow: push|pr-create|pr-merge` (the skill pushes fixes and may open a claim PR). These tokens are not PR-scoped, so the prompt must name the one PR.
 - Not covered: `--admin` or any branch-protection bypass, PRs not authored by the owner's account (the skill's authorship gate checks this), support-issue lifecycle commands (accept/close/reject), real builds, promotes, publishes or tags, anything involving secrets.

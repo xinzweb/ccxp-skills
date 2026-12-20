@@ -35,9 +35,9 @@ REPO_ROOT="$(cd "$(dirname "$BATS_TEST_FILENAME")/.." && pwd)"
 }
 
 @test "gcpr: no hardcoded model in the Co-Authored-By trailer; Review flip precedes the commit" {
-  run grep -n 'Co-Authored-By: Claude Opus' "$REPO_ROOT/gcpr/SKILL.md"
+  run grep -n 'Co-Authored-By: Claude Opus' "$REPO_ROOT/pr/verbs/land.md"
   [ "$status" -ne 0 ]
-  grep -q 'before Step 4, not here' "$REPO_ROOT/gcpr/SKILL.md"
+  grep -q 'before Step 4, not here' "$REPO_ROOT/pr/verbs/land.md"
 }
 
 @test "rca + labrun-rca: delegated RCA does not also post to the channel root" {

@@ -4,7 +4,7 @@
 # same turn. Read-only: it never merges, rebases, closes or edits anything.
 #
 # stdout (one line) and exit, checked in this order on each poll:
-#    0  merged             PR is MERGED: continue to /address-pr §3.4
+#    0  merged             PR is MERGED: continue to /pr address §3.4
 #   12  closed             CLOSED without merging: stop and report
 #   14  conflict           mergeStateStatus DIRTY: rebase (rebase-pr.sh), push, wait again
 #   13  checks-failed      a check failed/cancelled/timed out: fix (§2.c), push, wait again

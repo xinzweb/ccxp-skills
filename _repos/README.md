@@ -76,8 +76,8 @@ One name and place per kind, so a sweep can tell a finished worktree from a live
   - every commit is already on `origin/<default>` (ancestor, or its patch is there, which covers rebase merges); `[gone]` upstream is reported but never enough alone;
   - no live process has its cwd inside it (`lsof`; no `lsof` means keep everything);
   - its newest `HEAD`/index activity is at least `--min-age` hours old (default 24), so a just-acquired worktree is never swept.
-- Removal never deletes outright: the directory goes to the Trash through `agent-pairing/scripts/trash.sh` (`CCXP_TRASH_SH` overrides the path), and only after that succeeded `git worktree prune` drops the registration. A failed trash keeps the worktree (exit 1). The branch is left to `/cleanup-branch`.
-- Callers: `/cleanup-branch worktrees [--apply]`, and `ccxp/scripts/sync-and-prune-branches.sh --worktrees` (dry-run report only).
+- Removal never deletes outright: the directory goes to the Trash through `agent-pairing/scripts/trash.sh` (`CCXP_TRASH_SH` overrides the path), and only after that succeeded `git worktree prune` drops the registration. A failed trash keeps the worktree (exit 1). The branch is left to `/pr cleanup`.
+- Callers: `/pr cleanup worktrees [--apply]`, and `ccxp/scripts/sync-and-prune-branches.sh --worktrees` (dry-run report only).
 
 ## Files
 

@@ -243,7 +243,7 @@ wait_merged() { run --separate-stderr bash "$WAIT" "$@"; }
 # --- SKILL.md switchover ---
 
 @test "SKILL.md calls the three scripts and no longer inlines the poll loops" {
-  S="$REPO_ROOT/address-pr/SKILL.md"
+  S="$REPO_ROOT/pr/verbs/address.md"
   grep -q 'address-pr/scripts/approve-dispatch.sh' "$S"
   grep -q 'address-pr/scripts/wait-merged.sh' "$S"
   grep -q 'address-pr/scripts/slack-text.sh' "$S"

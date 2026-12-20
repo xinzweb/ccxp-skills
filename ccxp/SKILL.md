@@ -83,8 +83,8 @@ bash <skills-root>/ccxp/scripts/ritual-job.sh skip-sync \
 - Fast-forwards the working repo and the shared skills repo, then deletes local branches whose remote tracking ref is gone (PRs already merged + remote branch auto-deleted by `gh pr merge --delete-branch`) — inlining the `/cleanup-branches` skill workflow so the cron-driven ccxp run stays self-contained, no nested skill dispatch needed.
 - The `--prune` in its fetch step is the prerequisite for the branch cleanup — without it, `[gone]` markers don't appear, and the cleanup is a no-op. See `ccxp/scripts/sync-and-prune-branches.sh` for the full recipe.
 
-- `sync-and-prune-branches.sh --worktrees` (opt-in) appends a dry-run report of stale worktrees (`_repos/worktrees.sh sweep`); it removes nothing, `/cleanup-branch worktrees --apply` does.
-- Leaving a branch that has commits not on `main` prints a `Phase 0: WARNING` naming its open PR and `/address-pr <n>` (committed-and-pushed-but-unmerged work); drain it before new standup ticks.
+- `sync-and-prune-branches.sh --worktrees` (opt-in) appends a dry-run report of stale worktrees (`_repos/worktrees.sh sweep`); it removes nothing, `/pr cleanup worktrees --apply` does.
+- Leaving a branch that has commits not on `main` prints a `Phase 0: WARNING` naming its open PR and `/pr address <n>` (committed-and-pushed-but-unmerged work); drain it before new standup ticks.
 - If the project worktree has uncommitted changes (leftover from a previous session), stash or report them before pulling. If `git pull --ff-only` fails (diverged history), report and continue — don't force-reset.
 - **Do NOT pull sibling repos here** — that's `/drive`'s Phase 1.5 responsibility (just-in-time refresh of the target repo, gated on safety checks). ccxp Phase 0 is scoped to the working repo + the shared skills repo only.
 
@@ -110,7 +110,7 @@ bash <skills-root>/ccxp/scripts/reclaim-sweep-pr.sh
 
 - No-op (prints nothing, exits 0) when `CCXP_PEER_MODE=0` or when the read-only detect pass finds nothing to reclaim — nothing branched, nothing committed.
 - Otherwise it branches off main, applies the sweep, runs the doc-lint guard, commits, pushes, opens a PR, and returns to main (never leaves the cron working tree on a branch), printing the reclaimed-lines summary and the PR URL on stdout.
-- Then `/address-pr` the new PR (pure status-change → auto-merge tier) and post each reclaimed line to the standup channel (MCP `slack_send_message`; in a cron tick `bash <skills-root>/_slack/webapi.sh post <standup-id> <text>`, `standup-id` from `ritual-job.sh channel standup-id`; unset id or token, or a reply with `.ok` false: log `reclaim post skipped: no Slack access` and go on) — a reclaimed task may have had real WIP, so a reclaim is never silent.
+- Then `/pr address` the new PR (pure status-change → auto-merge tier) and post each reclaimed line to the standup channel (MCP `slack_send_message`; in a cron tick `bash <skills-root>/_slack/webapi.sh post <standup-id> <text>`, `standup-id` from `ritual-job.sh channel standup-id`; unset id or token, or a reply with `.ok` false: log `reclaim post skipped: no Slack access` and go on) — a reclaimed task may have had real WIP, so a reclaim is never silent.
 
 - Detect-on-`main` → branch-only-if-work keeps the cron working tree clean.
 - The reclaim decision reuses the unit-tested `task_claim.sh reclaimable` primitive: a claim is freed only when status is `In Progress`/`Review`, `claimed_by` is session-shaped (either the current `cc1-` form or the legacy `<sid>@<machine>` form — a non-session value like a bare human name is never auto-reclaimable), there is no caller-observed in-progress GH Actions run on the claim's open PR branch, AND **both** activity signals exceed the window — the last commit mentioning it on `main` (the relevant signal for a no-PR task) **and** the open PR's last activity (`updatedAt`: push/comment/review — the relevant signal for an open-PR task; the taker's own PRs are left out). The window is in hours: `TASK_CLAIM_STALE_HOURS` (default 12), 1 once the holder's session has ended, 48 while it is alive, none once its clone is gone (`_session/README.md`, "Reclaiming dead claims").
@@ -172,7 +172,7 @@ Still yours: item 5b, reading the files it names (`journal_yesterday`, `previous
 
 - **No new maintainer reply** — `/slack-check-reply all` (step 1.1#5b, already run — *mandatory, never skipped*) returned nothing actionable.
 - **Nightly all-green** — a cheap peek (`gh run list --branch main --created ">=<last-tick>"`, conclusions only — *not* a full Phase-1.5 RCA) shows no new `failure`.
-- **No drainable PR** — Phase 0 (`/address-pr`) already exited non-actionable (every open PR `owned:`/draft/blocked, nothing `mine`/`free`/`untracked` + mergeable).
+- **No drainable PR** — Phase 0 (`/pr address`) already exited non-actionable (every open PR `owned:`/draft/blocked, nothing `mine`/`free`/`untracked` + mergeable).
 - **No clean autonomous leg** — `/task next` yields nothing workable: its top candidates are all peer-owned / external-blocked. This is the **genuine-gate** determination from Phase 3 ("VPN and the Workflow tool are tools, not walls"), **not** the reflexive "all gated" bail — each candidate maps to a concrete gate.
 - **Not a Friday tick** — retro (2b) always runs the full ritual regardless of gating. Monday carries no special exemption anymore — the IPM (2a) is opt-in and no longer auto-invoked (see Phase 2a), so a cheap hold can fire on a Monday tick the same as any other weekday.
 
@@ -286,7 +286,7 @@ For each failed run that 1.2.1a did not answer with `reuse`, invoke `/rca <run-i
 
 If any new tasks were created in `dev/TODO/`:
 
-1. Run `/gcpr nightly RCA — new tasks from failed runs`
+1. Run `/pr land nightly RCA — new tasks from failed runs`
 2. This creates a PR with the new task files so they enter the backlog through the normal review flow
 
 If no tasks were created (all failures were transient or infrastructure), skip this step.
@@ -463,7 +463,7 @@ miss streak on the daily standup, 2026-07-30 through 2026-08-05. Don't let a fai
    - Missing: retry the send once, then use the 1.4 webhook fallback, then re-check.
    - After a webhook fallback there is no `ts` and the post lands in the channel, not the thread: verify it with `bash <skills-root>/_slack/webapi.sh find-by-text <channel_id> "<HH:MMZ marker>"`, or accept the fallback script's exit status as the verification.
    - Still missing: write `Slack post UNVERIFIED (HH:MMZ)` in the session output and the day's journal doc.
-2. **Doc verify (full and addendum ticks only; hold ticks open no doc PR).** The doc PR is merged (`/address-pr <n>` run to completion), not merely opened.
+2. **Doc verify (full and addendum ticks only; hold ticks open no doc PR).** The doc PR is merged (`/pr address <n>` run to completion), not merely opened.
 3. **No claims before proof.** The addendum text must not say a post happened until step 1 has passed.
 
 **Render every task reference as a clickable link.** Resolve each task ID through
@@ -492,7 +492,7 @@ STANDUP_MESSAGE="$(bash <skills-root>/ccxp/scripts/render-standup.sh "$STANDUP_D
 No step waits on a human in a ritual job:
 
 - **The 1.1 item 5b reply check** reads replies once and moves on; no reply means no directive, never a wait.
-- **1.2.3 `/gcpr` + `/address-pr`** run to completion; a PR that is not mergeable (CI red, review pending, approval needed) stays open and is named in the standup's attention section.
+- **1.2.3 `/pr land` + `/pr address`** run to completion; a PR that is not mergeable (CI red, review pending, approval needed) stays open and is named in the standup's attention section.
 - **1.4 send** tries MCP once with one retry; with no MCP it goes straight to the webhook fallback; both failing is written to the journal and the final report, never a prompt.
 - **Slack posts** to an unconfigured channel stop with `not configured` (see Channels above).
 

@@ -264,7 +264,7 @@ session_pr_task_id() {
   #
   # Returns the task ID for a PR by trying three signals in order:
   #   1. PR body `Task: .../T<id>-<slug>.md` link (cross-repo PRs) — checked
-  #      first because it's written deliberately (by /gcpr's cross-repo
+  #      first because it's written deliberately (by /pr land's cross-repo
   #      convention, or a manual rescope note) and is strictly more likely to
   #      be current than a branch name fixed at PR-creation time and never
   #      renamed (T20260718-160579: a rescoped PR's body Task: link named the
@@ -277,7 +277,7 @@ session_pr_task_id() {
   #      own `docs(queue): move T<id> to the top` reorder commit), which is
   #      not the same as "this commit implements/closes that task"
   #      (T20260925-332662). SESSION_PR_TASK_ID_NO_COMMITS=1 skips this signal:
-  #      /address-pr sets it for a trusted app author, whose merge-back PR
+  #      /pr address sets it for a trusted app author, whose merge-back PR
   #      carries old headlines of other tasks (T20261214-375954).
   # Echoes the task ID (e.g. T20260515-171645) or empty string. Quiet on
   # miss — callers decide what to do when correlation fails.

@@ -112,6 +112,10 @@ Skills are named in two tiers: a plain verb (`/drive`, `/task`) or a domain with
 
 | Old | New |
 |-----|-----|
+| `/address-pr` | `/pr address` |
+| `/gcpr` | `/pr land` |
+| `/land` | `/pr land` |
+| `/cleanup-branch` | `/pr cleanup` |
 
 ## Skills included
 
@@ -132,11 +136,9 @@ Skills are named in two tiers: a plain verb (`/drive`, `/task`) or a domain with
 | `support` | Track a customer-reported GitHub issue as a staged `support` task (intake only, posts nothing) |
 | `tdd` | Test-first loop reference (seams, anti-patterns, red before green) ported from `mattpocock/skills`; the `/drive` Phase 3.0 code-class gate |
 | `diagnosing-bugs` | Feedback-loop-first debugging discipline (redaction, minimise, ranked hypotheses) ported from `mattpocock/skills`; the `/drive` Phase 3.5 stuck gate |
-| `verification-before-completion` | Evidence-before-claims gate with `pre-pr`, `pr-loop` and `post-merge` checklists; the `/drive` Phase 3.6 and 7.0 and `/address-pr` §2.a gate |
+| `verification-before-completion` | Evidence-before-claims gate with `pre-pr`, `pr-loop` and `post-merge` checklists; the `/drive` Phase 3.6 and 7.0 and `/pr address` §2.a gate |
 | `iterate` | Adversarial frontier-round interview of a task/plan before implementation; the `/ipm` step 3 pre-IPM design pass |
-| `gcpr` (alias `land`) | Commit & push uncommitted changes, open a PR, hand off to `address-pr` |
-| `address-pr` | Address PR review comments, verify CI + hard gate, merge or notify; a repo's `dev/address-pr-trusted-authors.txt` lists extra PR authors (app bots) it may merge |
-| `cleanup-branch` | Post-merge branch cleanup — a specific branch, a PR-merge sweep, or a bulk prune |
+| `pr` | `/pr address\|land\|cleanup`: address a PR (CI, review, test plan, tiered merge; a repo's `dev/address-pr-trusted-authors.txt` lists extra PR authors it may merge), commit and push changes and open a PR, or clean up branches after merged PRs |
 | `retro` | Weekly retrospective — metrics, analysis, action items |
 | `distill` | Review the agent's decisions against persona, skills and scripts: `review` (dry-run), `d<n>`, `apply` (file conversion tasks, retire enforced decisions); `/retro` Phase 4f calls it |
 | `memory-to-skill` | Review the current clone's auto-memory, prune stale entries, codify recurring ones into a skill/doc/hook |

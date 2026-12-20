@@ -6,6 +6,6 @@ Run `bash <skills-root>/repo/scripts/repo.sh sync [<name>|--all]` and show the o
 
 - Scope: the registered repos of this session's profile and GitHub account (the soft switch gate); others are not touched and are only counted in a last line. A named repo of another profile or account exits 7 with nothing touched; no match exits 4.
 - A clone is fast-forwarded (`git fetch origin`, `git merge --ff-only origin/<default>`) only when it is on its default branch with no modified or staged tracked file. Wrong branch, dirty tracked files or diverged history are `skipped` with the reason.
-- Never stash, reset, rebase, clean, check out another branch, force, prune, or delete a branch, tag or worktree; untracked files stay. Not `sync-and-prune-branches.sh` (that one prunes); use `/cleanup-branch` for pruning.
+- Never stash, reset, rebase, clean, check out another branch, force, prune, or delete a branch, tag or worktree; untracked files stay. Not `sync-and-prune-branches.sh` (that one prunes); use `/pr cleanup` for pruning.
 - Exit 1 when any repo `failed`. Do not retry a skip: tell the owner the reason.
 - Opt-in SessionStart hook: with `CCXP_AUTO_SYNC=1` in the environment the same script fast-forwards this session's own repo at start, bounded to 7 s, run at the end of the freshness hook, and prints a `Repo sync:` line only on skip or failure. Default off; `CCXP_AUTO_SYNC=0` or unset is off. It runs at the end of `hooks/session-brief-hook.sh freshness`, never in parallel with its fetch; a clone of another profile or account is never touched.

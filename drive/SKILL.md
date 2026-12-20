@@ -29,7 +29,7 @@ argument-hint: "[task-id]"
 
 - `--no-active` (combinable) — do not look at the session's active repo; stay in this clone (`DRIVE_NO_ACTIVE=1` for a session). See "Active repo" under Phase 1's gates.
 
-- `--no-isolate` (combinable) — skip same-repo self-isolation (Phase 1) and work in the current clone; `DRIVE_NO_ISOLATE=1` does it for a whole session. Default is isolate-on. Implied by an already-isolated caller (`/autopilot` passes it). `/drive`'s own calls to `/task stage`, `/task claim` and `/land` pass `--no-isolate` (it already holds `$WORK` or opted out).
+- `--no-isolate` (combinable) — skip same-repo self-isolation (Phase 1) and work in the current clone; `DRIVE_NO_ISOLATE=1` does it for a whole session. Default is isolate-on. Implied by an already-isolated caller (`/autopilot` passes it). `/drive`'s own calls to `/task stage`, `/task claim` and `/pr land` pass `--no-isolate` (it already holds `$WORK` or opted out).
 
 **Gated tasks.**
 
@@ -41,16 +41,16 @@ argument-hint: "[task-id]"
 
 ### Phase 0: Drain open PRs first
 
-Before picking new work, make one forward move on the PR backlog by handing off to `/address-pr`:
+Before picking new work, make one forward move on the PR backlog by handing off to `/pr address`:
 
-- Call `/address-pr` with no args once.
+- Call `/pr address` with no args once.
 - It auto-picks the first open PR authored by us that isn't deferred by ownership (§1's `auto-pick.sh`, oldest-first, walking past any `owned:<other>`/`unknown` candidate instead of stopping at the single oldest), reads that PR's ownership (§1.6 — *derived* from the implementing task's `claimed_by` on `main`), runs the hard merge gate, and then either merges, addresses-and-loops, or exits with a non-actionable status (nothing pickable at all).
 - After it returns, proceed to Phase 1.
 
-- **0 open PRs** → `/address-pr` reports "No open PRs to address" and exits; proceed to Phase 1 normally.
+- **0 open PRs** → `/pr address` reports "No open PRs to address" and exits; proceed to Phase 1 normally.
 - **Multiple actionable PRs** → only the oldest is driven this session; the rest wait for the next session's Phase 0. `/drive` Phase 0's job is to make ONE forward move on the PR backlog before picking new work, not to drain all of it — this matches the single-goal-task principle the rest of the skill follows.
-- **PRs owned by another session, or blocked on CI / external review / approval / pipeline** → `/address-pr` defers, fixes, or exits without an unsafe merge as appropriate. The §1.6 ownership guard (the anti-steal protection against a concurrent-session-drives-the-same-PR failure mode — a PR lives on GitHub, reachable from every clone, so nothing local stops two sessions from driving it at once without an explicit lock) and the hard merge gate live inside `/address-pr`, so no separate per-PR pre-classification is needed here.
-- **PR's task is unclaimed (`free`)** → `/address-pr` §1.6 now claims the task itself (same mechanism as this skill's Phase 1 Claim PR) before driving the PR further — don't just proceed against an unclaimed task (an unclaimed task's PR can sit open, unnoticed, for weeks before this gets caught).
+- **PRs owned by another session, or blocked on CI / external review / approval / pipeline** → `/pr address` defers, fixes, or exits without an unsafe merge as appropriate. The §1.6 ownership guard (the anti-steal protection against a concurrent-session-drives-the-same-PR failure mode — a PR lives on GitHub, reachable from every clone, so nothing local stops two sessions from driving it at once without an explicit lock) and the hard merge gate live inside `/pr address`, so no separate per-PR pre-classification is needed here.
+- **PR's task is unclaimed (`free`)** → `/pr address` §1.6 now claims the task itself (same mechanism as this skill's Phase 1 Claim PR) before driving the PR further — don't just proceed against an unclaimed task (an unclaimed task's PR can sit open, unnoticed, for weeks before this gets caught).
 
 - **Skip Phase 0 when:** a human gave an explicit task ID (`/drive T254701`) **without** `--auto-selected` — they want that specific task worked on, not a PR sweep. **Do NOT skip** with `--auto-selected` (e.g. `/autopilot`'s per-cycle dispatch) or bare `/drive`. `preflight.sh <id|-> [--auto-selected]` (verdict table under Phase 1) prints this as `phase0=run|skip`: run it before this phase and obey `phase0=`; a non-`go` verdict is acted on after Phase 0 (an `--auto-selected` run still drains first), except that `closed`/`refused` may stop at once.
 
@@ -115,7 +115,7 @@ bash <skills-root>/drive/scripts/preflight.sh <task-id|-> [--auto-selected]
 
 **Readiness check (read-only).** `bash <skills-root>/drive/scripts/task-ready.sh <task-id>` prints three lines and never writes (no claim, no branch, no PR): `READY` or `NOT-READY`, `reason: <one line>`, `snapshot: <digest>`; exit 0, 1, 2 (usage) or 3 (no task file in `dev/TODO`). It reads the peer claim, external `depends_on` entries (`pr:<n>` and `run:<id>` are read through `gh`, other entries wait for the owner), open dependencies and work branches already pushed; a fact it cannot read counts as met. The autopilot scanner calls it before every dispatch; `/drive` runs it through `ready-gate.sh` (Readiness step above).
 
-- **`go` with `repo=<path>`** — the task lives in the session's active repo, not here. Take the Phase 1.5 route for it: read that repo's own `CLAUDE.md` and `dev/guidelines.md` first (its rules win), then `git clone` it fresh from its origin URL (`git -C <repo> remote get-url origin`, never the local path, so the clone is recognised as the same repo) into `/tmp/T<id>-<slug>-hub` (literal path, explicit `rm -rf` at close, same as Phase 1.5's target clone; `bash <skills-root>/_repos/active.sh work-root <id> <slug> --repo <path>` gives an own worktree of it instead; without `--repo` it refuses when this clone is another repo's), and run claim, design, implementation, PR, `/address-pr` and the journal-move from that clone as absolute paths (preflight run there reports no `repo=`, it is the same repo). The `Open` → `Design` status flip, `/task sweep`, `/task top` and the claim PR then happen in that clone too (an auto-pick's earlier read-only `/task next` and `/task sweep` already went through the snapshot and the session repo's own worktree). Never `cd` into the active clone itself.
+- **`go` with `repo=<path>`** — the task lives in the session's active repo, not here. Take the Phase 1.5 route for it: read that repo's own `CLAUDE.md` and `dev/guidelines.md` first (its rules win), then `git clone` it fresh from its origin URL (`git -C <repo> remote get-url origin`, never the local path, so the clone is recognised as the same repo) into `/tmp/T<id>-<slug>-hub` (literal path, explicit `rm -rf` at close, same as Phase 1.5's target clone; `bash <skills-root>/_repos/active.sh work-root <id> <slug> --repo <path>` gives an own worktree of it instead; without `--repo` it refuses when this clone is another repo's), and run claim, design, implementation, PR, `/pr address` and the journal-move from that clone as absolute paths (preflight run there reports no `repo=`, it is the same repo). The `Open` → `Design` status flip, `/task sweep`, `/task top` and the claim PR then happen in that clone too (an auto-pick's earlier read-only `/task next` and `/task sweep` already went through the snapshot and the session repo's own worktree). Never `cd` into the active clone itself.
 - **`cross-repo`** — the task's real hub is a *different* repo (its `owner/repo` slug is in `detail`). This is the same situation Phase 1.5 handles for a declared `Target repo:` — treat it identically: **clone that repo fresh** into an ephemeral path (`/tmp/T<id>-<slug>-hub`, same literal-path, explicit-`rm -rf`-at-close pattern as Phase 1.5's target clone) and do all remaining work — claim, design, implementation (when it lands in the same repo — the common case), journal-move — from that clone. **Never `cd` into an existing local clone the guard's diagnostic line points at**, yours or anyone else's. A clone already checked out locally may be another live session's (interactive or the `/ccxp` cron's) working tree, mid-operation — that's exactly the collision the maintainer's "we work on our own clones, and if we need to across repo, we create a new clone" decision rules out. If the task *also* declares a separate `Target repo:` different from its own hub, that repo gets its own further Phase 1.5 clone as usual — the guard's ephemeral clone only replaces where the *hub* work happens, not Phase 1.5's target-repo logic.
 - **`DRIVE_STRICT_CLONE=1`** — cross-repo becomes `refused` (14): abort (for unattended ccxp loops that must never pick a task they can't fully own from their own clone).
 
@@ -141,7 +141,7 @@ Close that gap by landing a tiny **claim PR as the very first thing**, before an
 
 1. Branch `t<id>-claim` off `main`.
 2. Edit **only** the task file's `status:` frontmatter line: `Open` → `In Progress` (or `Open` → `Design` when a design PR will follow in Phase 2). A short prose note is fine (`claimed YYYY-MM-DD`). Change nothing else — keep it a **pure status-change** so it auto-merges under the carve-out in `dev/branch-merge-policy.md`.
-3. Commit, push, `gh pr create` (its stdout is the new PR's URL — `<claim-pr-number>` is the trailing path segment, e.g. `${PR_URL##*/}`), then run `/address-pr <claim-pr-number>` — **never a bare `/address-pr` call**: bare re-triggers Phase 0's oldest-first backlog auto-pick, not this PR. It auto-merges on the pure-status-change tier once CI is green (no manual approval needed). (No doc-lint guard here — the claim PR is a pure frontmatter `status:`/`claimed_by:` change and cannot trip MD032, a body-list rule; the guard runs on the body-doc paths — Phase 4 via `/gcpr` Step 1.5 and the Phase 7 journal-move.)
+3. Commit, push, `gh pr create` (its stdout is the new PR's URL — `<claim-pr-number>` is the trailing path segment, e.g. `${PR_URL##*/}`), then run `/pr address <claim-pr-number>` — **never a bare `/pr address` call**: bare re-triggers Phase 0's oldest-first backlog auto-pick, not this PR. It auto-merges on the pure-status-change tier once CI is green (no manual approval needed). (No doc-lint guard here — the claim PR is a pure frontmatter `status:`/`claimed_by:` change and cannot trip MD032, a body-list rule; the guard runs on the body-doc paths — Phase 4 via `/pr land` Step 1.5 and the Phase 7 journal-move.)
 4. After it merges, `git checkout main && git pull && git remote prune origin` (see **Important Notes → Post-merge branch hygiene**), then continue to Phase 2/3 on a fresh implementation branch.
 
 - This makes "somebody is working on T<id>" true **on `main`** at claim time — durable, and visible to every other session and the Project board — instead of only after the implementation PR lands, for the price of one fast docs-only PR.
@@ -188,7 +188,7 @@ bash <skills-root>/drive/scripts/cross-repo-guard.sh <task-id> "$TARGET_REPO"
 # open <pr> <headRefName> | merged <pr> | none     (exit 3 = gh failed: retry or escalate, never treat as none)
 ```
 
-- **`open <pr> <branch>`** (an OPEN PR matches; with several, the lowest number is printed) → do **not** re-implement. Check out its `headRefName` (clone the target repo at that branch), verify it against the design + test plan, and drive it through Phase 5 (`/address-pr`) instead. This is exactly the move that dodged a 4th duplicate.
+- **`open <pr> <branch>`** (an OPEN PR matches; with several, the lowest number is printed) → do **not** re-implement. Check out its `headRefName` (clone the target repo at that branch), verify it against the design + test plan, and drive it through Phase 5 (`/pr address`) instead. This is exactly the move that dodged a 4th duplicate.
 - **`merged <pr>`** (a MERGED PR matches) *and the hub task is still in `dev/TODO/`* → the implementation already shipped; the task just never got closed in the hub. Skip Phase 3/4 and go straight to Phase 7 (the hub journal-move / close PR).
 - **`none`** → proceed to clone + implement below, and **record the pointer** (Phase 4 cross-repo step 5) so the *next* tick takes the cheap path instead of re-searching.
 
@@ -216,7 +216,7 @@ Track both paths for the remaining phases:
 Phase split:
 
 - Phase 2 (design updates to the task file) and Phase 7 (journal move + close-up) run in `$HUB`.
-- Phase 3 (implement), Phase 4 (create PR), Phase 5 (`/address-pr`) run in `$TARGET` — `cd $TARGET` before any git or gh operation.
+- Phase 3 (implement), Phase 4 (create PR), Phase 5 (`/pr address`) run in `$TARGET` — `cd $TARGET` before any git or gh operation.
 
 Branch naming in the target repo uses the same `t<task-id>-<slug>` pattern as single-repo mode — the hub task ID is the canonical reference.
 
@@ -240,7 +240,7 @@ The design lives in the task file (`dev/TODO/T<id>-<slug>.md`). The first thing 
 1. Read the task file fully — understand problem, existing design, test plan.
 2. If the task has no design section (or only a stub): research the codebase and write the design by filling out [`repo-conventions/templates/design-doc.md`](../repo-conventions/templates/design-doc.md). It is **kind-scaled** (reuse the Phase 3.0 docs/code classifier): every task gets the §Common sections — TLDR *(mandatory, scored — 3-5 skimmable bullets)*, Problem *with reproduction evidence*, Context, Solution *(or `Plan`/`Scope` — same section) with alternatives-rejected*, Test plan, Done criteria *each mapped to a test or `file:line`*, Closed, Skills invoked; code/bug tasks additionally get §Code-only — Root cause *with git archaeology* (introduced-in `<SHA>`, deliberate-vs-oversight) and a Repo file references table. Anchor every claim to a `file:line` / SHA / command output and label *verified* vs *assumed*. **Scale to the task** — a docs chore omits the code-only sections; the target is the right sections completed, not a line count. **One-pager discipline**: most tasks read top-to-bottom on one scrolled screen — a `1`/`2`/`3`-point task earns a few bullets per section, only a `5`/`8`-point or Critical/RCA task earns real length.
 3. Update task status: `Open` → `Design`.
-4. **Create the design PR** — branch `t<id>-design`, commit ONLY the task-file changes, push, `gh pr create` (its stdout is the new PR's URL — `<design-pr-number>` is the trailing path segment, e.g. `${PR_URL##*/}`). PR body: 1-paragraph summary of the design + "Design-only PR — implementation lands in a follow-up after this merges." Run `/address-pr <design-pr-number>` — **never a bare `/address-pr` call**: bare re-triggers Phase 0's oldest-first backlog auto-pick, not this PR (CI will be green for docs-only; the independent review covers the design itself; the maintainer reviews and approves).
+4. **Create the design PR** — branch `t<id>-design`, commit ONLY the task-file changes, push, `gh pr create` (its stdout is the new PR's URL — `<design-pr-number>` is the trailing path segment, e.g. `${PR_URL##*/}`). PR body: 1-paragraph summary of the design + "Design-only PR — implementation lands in a follow-up after this merges." Run `/pr address <design-pr-number>` — **never a bare `/pr address` call**: bare re-triggers Phase 0's oldest-first backlog auto-pick, not this PR (CI will be green for docs-only; the independent review covers the design itself; the maintainer reviews and approves).
 5. **Wait for the design PR to merge.** This is a checkpoint — do NOT proceed to Phase 3 until the design PR is on `main`.
 6. After merge: `git checkout main && git pull && git remote prune origin` (see **Important Notes → Post-merge branch hygiene**), flip the task file's status `Design` → `In Progress` (in a follow-up commit on the implementation branch — see Phase 3).
 6a. **Support tasks** (`bash <skills-root>/_support/is-support-task.sh <id>`): the design needs non-empty `## Repro` and `## Regression test`; the gate below enforces it. Details: [`_support/README.md`](../_support/README.md).
@@ -440,7 +440,7 @@ bash <skills-root>/quality-probe/scripts/probe.sh \
 
 **Support tasks**: write the e2e test first and record its red output in the PR body; fix and test land in one commit. Before opening the PR run `bash <skills-root>/_support/check-regression-commit.sh origin/main..HEAD` ([`_support/README.md`](../_support/README.md)).
 
-Use the `/gcpr` skill workflow:
+Use the `/pr land` skill workflow:
 
 **Same-repo mode:**
 
@@ -468,11 +468,11 @@ Use the `/gcpr` skill workflow:
 
 ### Phase 5: Address PR
 
-Use `/address-pr <PR number>` — it handles CI, Copilot review, comment resolution, test plan verification, pipeline verification, and merge/notify per the tiered merge policy. Do not duplicate its logic here.
+Use `/pr address <PR number>` — it handles CI, Copilot review, comment resolution, test plan verification, pipeline verification, and merge/notify per the tiered merge policy. Do not duplicate its logic here.
 
 If a pipeline or build is triggered for verification (5+ min wait), **wait in the background** (Bash with `run_in_background` or Monitor). Do NOT pick up an unrelated task — `/drive` drives one goal.
 
-- **A background signal is never the only wake-up.** A watcher can time out, exit or lose its notification, and nothing then wakes an idle agent. Never end a turn "waiting for a notification": before any turn ends, run `bash <skills-root>/address-pr/scripts/wait-pr.sh <pr>` (or `/address-pr`, which does) and act on its exit in the same turn (merge, fix, rebase, `NEEDS INPUT`).
+- **A background signal is never the only wake-up.** A watcher can time out, exit or lose its notification, and nothing then wakes an idle agent. Never end a turn "waiting for a notification": before any turn ends, run `bash <skills-root>/address-pr/scripts/wait-pr.sh <pr>` (or `/pr address`, which does) and act on its exit in the same turn (merge, fix, rebase, `NEEDS INPUT`).
 - Bound the total: set `WAIT_PR_DEADLINE` once (epoch seconds). When it passes with the PR still pending (`wait-pr.sh` exit `17`), stop with `NEEDS INPUT` / `STUCK` and the last outcome, never idle.
 - A DIRTY PR (exit `14`) is yours to rebase (`rebase-pr.sh`); only a conflict outside `dev/TODO/queue.md` is `NEEDS INPUT`.
 
@@ -549,9 +549,9 @@ Then **append a "Skills invoked" block to the task body** before the close (Phas
 ## Skills invoked
 
 - TDD (`ccxp-skills:tdd`): {yes — Phase 3.0, code-class | no — docs-class}
-- Verification (`ccxp-skills:verification-before-completion`): yes — Phase 3.6 + 7.0 + /address-pr §2.a ×{N}
+- Verification (`ccxp-skills:verification-before-completion`): yes — Phase 3.6 + 7.0 + /pr address §2.a ×{N}
 - Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): {yes — Phase 3.5 when X | no — didn't get stuck}
-- Receiving code review (`superpowers:receiving-code-review`): {yes — /address-pr §2.d, {N} pushbacks | no — no Copilot comments}
+- Receiving code review (`superpowers:receiving-code-review`): {yes — /pr address §2.d, {N} pushbacks | no — no Copilot comments}
 ```
 
 Fill the bracketed alternatives from what actually happened; the block lands directly in the `dev/JOURNAL/` file at close time — every close journal-moves immediately, no deferred-to-Friday path anymore.
@@ -566,7 +566,7 @@ Fill the bracketed alternatives from what actually happened; the block lands dir
 bash <skills-root>/_session/status.sh <task-id> Done
 ```
 
-This call is best-effort, idempotent, and never blocks subsequent steps. If `/address-pr` already wrote `Status=Done` at merge time, the explicit call here is a no-op (same value).
+This call is best-effort, idempotent, and never blocks subsequent steps. If `/pr address` already wrote `Status=Done` at merge time, the explicit call here is a no-op (same value).
 
 **Same-repo mode:**
 
@@ -595,7 +595,7 @@ This call is best-effort, idempotent, and never blocks subsequent steps. If `/ad
    JF=$(bash <skills-root>/drive/scripts/close-move.sh <id>)   # release Done + git mv + stage + epic-links sync; prints the JOURNAL path
    # Add a short "## Closed (YYYY-MM-DD)" section pointing at the target PR URL to "$JF"
    bash <skills-root>/_docs/lint-docs.sh "$JF" \
-     || echo "::warning::lint-docs: markdown issues remain — CI Markdown Lint will gate"   # doc-lint guard, scoped to just this file, check-only — shared script, see /gcpr Step 1.5
+     || echo "::warning::lint-docs: markdown issues remain — CI Markdown Lint will gate"   # doc-lint guard, scoped to just this file, check-only — shared script, see /pr land Step 1.5
    git add "$JF"   # the edit came after the move
    git commit -m "docs(tasks): close T<id> (shipped in <target-repo>#<pr-number>)"
    git show --stat HEAD   # must show insertions, NOT "100% rename / 0 insertions"
@@ -604,7 +604,7 @@ This call is best-effort, idempotent, and never blocks subsequent steps. If `/ad
    JOURNAL_PR_NUMBER=${JOURNAL_PR_URL##*/}
    ```
 
-   This PR is docs-only, typically auto-mergeable (pure status-move — see the auto-merge carve-out in `dev/guidelines.md`), and closes the task lifecycle. Run `/address-pr $JOURNAL_PR_NUMBER` — **never a bare `/address-pr` call**: bare re-triggers Phase 0's oldest-first backlog auto-pick, not this PR.
+   This PR is docs-only, typically auto-mergeable (pure status-move — see the auto-merge carve-out in `dev/guidelines.md`), and closes the task lifecycle. Run `/pr address $JOURNAL_PR_NUMBER` — **never a bare `/pr address` call**: bare re-triggers Phase 0's oldest-first backlog auto-pick, not this PR.
 4. Close the source GitHub issue (same as same-repo).
 5. Pop back to parent goal if recursed; otherwise exit (same as same-repo).
 6. **Remove the ephemeral target clone**: `rm -rf` of the literal clone path. This is the only cleanup besides the orphan sweep (Phase 1.5 deliberately sets no `trap`). Skip this step if Phase 1.5 used the `Target path` override (the path is user-owned).
@@ -669,7 +669,7 @@ Use `/slack-check-reply <task-id>` or `/slack-check-reply all`. Phase 0.5 runs t
 
 A claim exists only while a PR, a branch or a session is progressing the task. When the cycle ends `NEEDS-ATTENTION`, `STUCK` or `WAITING` (a mixed `ADVANCED` report included) and this run claimed, release the claim as the last step, from a fresh `main`:
 
-- `bash <skills-root>/drive/scripts/release-claim-pr.sh <id>` branches `t<id>-release`, clears this clone's claim (status `In Progress` back to `Open`, every other status kept) and commits; push it and run `/address-pr <number>` (pure status tier). Exit `10` (`kept:`) means an open PR or a pushed `t<digits>` branch under 24 h old is in flight, or that this could not be read: the claim stays. The claim PR is always merged before work starts (Phase 1 step 3a), so a cycle never ends on an open claim PR; finish it first. Exit `4` is a failed step or another session's claim (its stderr says which; never touched), and exit `3` no task file: neither is a release, check `git status` before going on.
+- `bash <skills-root>/drive/scripts/release-claim-pr.sh <id>` branches `t<id>-release`, clears this clone's claim (status `In Progress` back to `Open`, every other status kept) and commits; push it and run `/pr address <number>` (pure status tier). Exit `10` (`kept:`) means an open PR or a pushed `t<digits>` branch under 24 h old is in flight, or that this could not be read: the claim stays. The claim PR is always merged before work starts (Phase 1 step 3a), so a cycle never ends on an open claim PR; finish it first. Exit `4` is a failed step or another session's claim (its stderr says which; never touched), and exit `3` no task file: neither is a release, check `git status` before going on.
 - A cross-repo task (work in a target repo, Phase 1.5.0) is not visible to the script: run `cross-repo-guard.sh <id> <target-repo>` first and release only on `none`.
 - A `[probe]` stop claimed nothing in this run; the script prints `none:<id>` (exit 0) when no claim is held, so running it is always safe.
 

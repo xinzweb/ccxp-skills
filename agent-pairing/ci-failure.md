@@ -21,7 +21,7 @@ Owner's standing rule: "if you detect the CI failure, ... immediately started in
 ## Action
 
 - Per new failure, dispatch a background job at once (ledger job, repo context block as usual, isolation per the persona's "Jobs that could collide").
-- Its prompt: run `/rca <run>`; file a task with `/task new` (title names workflow and root cause); `/task top` it; then `/drive` it to completion (merges only through `/address-pr`, plain `--rebase`, never `--admin`).
+- Its prompt: run `/rca <run>`; file a task with `/task new` (title names workflow and root cause); `/task top` it; then `/drive` it to completion (merges only through `/pr address`, plain `--rebase`, never `--admin`).
 - Final step (T20261218-839823; owner: "we don't wait for the next nightly"): after the fix PR merges, the job dispatches the failing workflow itself on the default branch (`gh workflow run`, same inputs as the failed run where readable), polls with a bounded wait (30 minutes at most) and reports the green run URL. Red means one more RCA round, bounded by `CCXP_CI_RUN_FIX_CAP` (default 2 fix PRs per run). The task closes only on a green manual run or `NEEDS INPUT` (unreadable inputs, secrets, expired credentials, timeout: name the run URL). Only nightly-style test workflows; never release, publish, promote or tag; no `--admin`. The infra-flaky shortcut stays: its green re-run already is the manual run.
 - Reply with one line: which run failed and the job number.
 - **Nightly runs**: when the `nightly-check` routine is enabled it handles them (`/nightly-check`, no inline job); otherwise this path does.

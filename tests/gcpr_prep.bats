@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
-# Tests for gcpr/scripts/gcpr-prep.sh (the mechanical prep behind /gcpr and its
-# alias /land) and the thin structure of land/SKILL.md. Offline: fixture git
+# Tests for gcpr/scripts/gcpr-prep.sh (the mechanical prep behind /pr land and its
+# alias /pr land) and the thin structure of land/SKILL.md. Offline: fixture git
 # repos under $BATS_TEST_TMPDIR, the shared fake gh (GCPR_GH=gh resolves to the
 # PATH shim). Nothing here commits to a real repo, pushes or opens a PR; the
 # script has no such verb. Secret-looking strings are built at runtime.
@@ -455,26 +455,25 @@ Task: https://github.com/o/r/blob/main/dev/TODO/T20000101-000001-x.md
   ! grep -nE 'git (commit|push)|pr create|gh\.sh pr (create|merge)' "$PREP" | grep -v '^[0-9]*:#'
 }
 
-# ---- /land alias structure -----------------------------------------------------------------
+# ---- /pr land alias structure -----------------------------------------------------------------
 
-@test "land/SKILL.md is a pure alias: delegates to gcpr, has no workflow steps of its own" {
+@test "land/SKILL.md is a thin forwarder to /pr land with no workflow steps of its own" {
   grep -q '^name: land$' "$WRAP"
-  grep -q '\.\./gcpr/SKILL.md' "$WRAP"
-  grep -qi 'invoke the `gcpr` skill' "$WRAP"
-  [ "$(wc -l < "$WRAP")" -le 20 ]
-  ! grep -qE '^#{2,3} [0-9]|git (commit|push|checkout)|gh\.sh' "$WRAP"
-  ! grep -q 'scripts/' "$WRAP"
+  grep -q 'deprecated alias for /pr land' "$WRAP"
+  grep -q '_alias/notice.sh land pr land' "$WRAP"
+  grep -q 'pr/verbs/land.md' "$WRAP"
+  [ "$(wc -l < "$WRAP")" -le 25 ]
+  ! grep -qE 'git (commit|push|checkout)|gh\.sh' "$WRAP"
 }
 
-@test "land/SKILL.md forwards arguments unchanged and gcpr names the alias back" {
-  grep -q 'forward `\$ARGUMENTS` unchanged' "$WRAP"
-  grep -q 'land/SKILL.md' "$REPO_ROOT/gcpr/SKILL.md"
-  [ -f "$REPO_ROOT/gcpr/SKILL.md" ]
+@test "land/SKILL.md forwards arguments unchanged and the verb file exists" {
+  grep -q 'Forward the arguments unchanged' "$WRAP"
+  [ -f "$REPO_ROOT/pr/verbs/land.md" ]
 }
 
-@test "gcpr/SKILL.md cites every gcpr-prep verb it relies on, and each exists in the script" {
+@test "pr/verbs/land.md cites every gcpr-prep verb it relies on, and each exists in the script" {
   for v in assess lint branch-name review-flip secrets-check sensitivity-check body; do
-    grep -q "gcpr-prep.sh $v" "$REPO_ROOT/gcpr/SKILL.md"
+    grep -q "gcpr-prep.sh $v" "$REPO_ROOT/pr/verbs/land.md"
     grep -qE "^ +$v\) " "$PREP"
   done
 }

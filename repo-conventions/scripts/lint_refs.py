@@ -43,7 +43,7 @@ Two modes:
 - Read-only (default) — reports unresolved-but-linkable refs and exits
   non-zero if any exist. Wired into ``lint.sh`` next to ``lint_tasks.py``.
 - ``--fix`` — rewrites files in place; never fails (a ref left bare because
-  it's unresolvable isn't a violation). Wired into ``/gcpr``'s doc-lint guard
+  it's unresolvable isn't a violation). Wired into ``/pr land``'s doc-lint guard
   next to ``lint_paragraphs.py --changed``.
 """
 import argparse

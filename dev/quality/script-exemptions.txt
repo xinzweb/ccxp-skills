@@ -21,3 +21,4 @@ tdd	reference	Prose-only reference skill (test-first rules); no script to test.
 diagnosing-bugs	reference	Prose-only reference skill (debugging discipline); no script to test.
 verification-before-completion	reference	Prose-only reference skill (evidence-before-claims checklists); no script to test.
 task	reference	Router: verb files run existing scripts, tested in tests/task_router.bats.
+pr	reference	Router: verb files run the scripts that stay in address-pr/, gcpr/ and cleanup-branch/, tested in tests/pr_router.bats and the old skills' own suites.

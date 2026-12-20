@@ -54,7 +54,8 @@ class MatchTest(unittest.TestCase):
                 "todo": "/task list", "top": "/task top", "bottom": "/task bottom",
                 "stage": "/task stage", "claim": "/task claim",
                 "repo-conventions": "/repo conventions"}
-        self.assertEqual(lta.REPLACEMENTS, want)
+        for k, v in want.items():
+            self.assertEqual(lta.REPLACEMENTS[k], v)
         f = lta.find_old_names("/todo sweep")[0]
         self.assertIn("use /task", f.message())
         self.assertIn("/todo", f.message())

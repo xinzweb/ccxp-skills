@@ -1,11 +1,11 @@
 #!/usr/bin/env bats
-# Guards for T20261010-482917: /address-pr approves via a repo's merge-bot
+# Guards for T20261010-482917: /pr address approves via a repo's merge-bot
 # pr-approve.yml workflow (ccxp-skills itself ships none), arms auto-merge, local minting is fallback only.
 
 load test_helper
 
 REPO_ROOT="$(cd "$(dirname "$BATS_TEST_FILENAME")/.." && pwd)"
-SKILL="$REPO_ROOT/address-pr/SKILL.md"
+SKILL="$REPO_ROOT/pr/verbs/address.md"
 
 @test "address-pr step d dispatches with commit_sha (via approve-dispatch.sh) then arms --auto merge" {
   grep -q 'workflow run pr-approve.yml -f pr_number=' "$REPO_ROOT/address-pr/scripts/approve-dispatch.sh"

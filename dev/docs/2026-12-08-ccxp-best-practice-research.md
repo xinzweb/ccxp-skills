@@ -5,7 +5,7 @@ Task: T20261207-306853. All sources accessed 2026-12-08. Evidence level per clai
 ## Bottom line
 
 - Claude Code now ships built-ins for the dispatcher, job and HUD parts of ccxp: `claude --agent`, `claude --bg`, `claude agents --json`, hooks, scheduled tasks and channels. ccxp should stop keeping its own copy of any state or mechanism a built-in covers, once a spike confirms the built-in (several are previews or were read as search summaries only).
-- What stays ccxp-specific: the task queue with claims and merge gates (`/drive`, `/address-pr`), the decisions log, and CI auto-RCA. No off-the-shelf tool covers the whole loop; the field matches pieces only.
+- What stays ccxp-specific: the task queue with claims and merge gates (`/drive`, `/pr address`), the decisions log, and CI auto-RCA. No off-the-shelf tool covers the whole loop; the field matches pieces only.
 - Direction for the owner's KISS goal: fewer concepts, by replacing four (job ledger state, HUD state, routines wake, bus transport) after a spike each, and by moving persona prose into hooks.
 
 ## Sources by area
@@ -71,7 +71,7 @@ Task: T20261207-306853. All sources accessed 2026-12-08. Evidence level per clai
 | Memory | Auto-memory, 200-line cap | **Keep** built-in only | No ccxp copy; never a rule source |
 | `/drive` + `/autopilot` task loop | Copilot agent (issue to PR), Kiro specs, Taskmaster, Beads; no full-loop match | **Keep** | The queue, design-score gate and anti-steal claims have no off-the-shelf equal |
 | Claims | Beads leases; worktree per agent; no standard | **Keep**, add lease expiry check | Claim reclaim sweep exists; verify it covers a dead session. Minor, rolled into the consent task below |
-| Merge gates and `/address-pr` | Copilot: requester cannot approve; extra approval; human click for workflows | **Keep** | Already stricter than the field; same principle |
+| Merge gates and `/pr address` | Copilot: requester cannot approve; extra approval; human click for workflows | **Keep** | Already stricter than the field; same principle |
 | Consent and authorization list | Permission modes; deny-always rules; auto-mode classifier | **Simplify** | Express standing allow/deny as Claude Code permission rules where possible. T20261207-304946 |
 | Routines (standup, IPM, retro, nightly, support) | Cloud routines, desktop scheduled tasks, Cursor Automations, Actions cron | **Replace if the spike confirms** the wake-driven scheduler; **keep** the routine content | T20261207-321460 |
 | Retro | Scrum.org: human-rejected PR review, deviation rate | **Keep**, add two measures | T20261207-156817 |

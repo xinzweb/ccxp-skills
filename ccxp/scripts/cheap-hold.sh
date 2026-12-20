@@ -5,7 +5,7 @@
 # repo reads). A tick is a "cheap hold" only when ALL of these are clear:
 #   replies           new maintainer replies found by /slack-check-reply   == 0
 #   nightly-failures  new failed runs on main since the last tick          == 0
-#   drainable         PRs Phase 0 /address-pr could still drain            == 0
+#   drainable         PRs Phase 0 /pr address could still drain            == 0
 #   clean-leg         autonomous /task next candidates that are workable   == 0
 #   not a Friday      retro always runs the full ritual
 #
