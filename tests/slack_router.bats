@@ -21,7 +21,6 @@ fm_line() { # fm_line <file> <key>: the frontmatter value
     [ -f "$REPO_ROOT/slack/verbs/$verb.md" ]
     grep -q "verbs/$verb.md" "$R"
   done
-  grep -q 'Never default to a verb' "$R"
   [ "$(wc -c < "$R")" -lt 4000 ]
 }
 
@@ -63,4 +62,41 @@ fm_line() { # fm_line <file> <key>: the frontmatter value
     [ -n "$row" ]
     [[ "$row" == *"T20261220-170310"* ]]
   done
+}
+
+@test "routing: a first word that is not a verb is send, no arguments print the table" {
+  R="$REPO_ROOT/slack/SKILL.md"
+  grep -q 'No arguments: print the table above and stop' "$R"
+  grep -q 'First word is `send` or `replies`' "$R"
+  grep -q 'Any other first word (a message, or `--channel`): the verb is `send`' "$R"
+  # the 10.0.0 form is advertised and the old "unknown verb prints the table" rule is gone
+  [[ "$(fm_line "$R" argument-hint)" == *"[--channel <name>] <message>"* ]]
+  ! grep -qi 'unknown verb' "$R"
+}
+
+@test "routing: send.md keeps the default webhook and the whitelist rules, and documents the bare form" {
+  S="$REPO_ROOT/slack/verbs/send.md"
+  grep -q 'No `--channel` at all (the default) uses the plain `SLACK_WEBHOOK_URL`' "$S"
+  grep -q 'No `--channel` (the default webhook) is never gated' "$S"
+  grep -q '/slack --channel cloud hello' "$S"
+}
+
+@test "routing: the bare 10.0.0 form posts through slack-send.sh (mocked webhook), default and whitelisted channel" {
+  curl() { local p=""; while [[ $# -gt 0 ]]; do case "$1" in -d) p="$2"; shift 2 ;; *) shift ;; esac; done; printf '%s' "$p" > "$BATS_TEST_TMPDIR/payload.json"; printf '200'; }
+  export -f curl
+  export SLACK_WEBHOOK_URL="https://hooks.slack.com/services/TEST"
+  export SLACK_WEBHOOK_URL_FOO="https://hooks.slack.com/services/FOO"
+  export SLACK_CHANNELS_FILE="$BATS_TEST_TMPDIR/allow"
+  printf 'foo\n' > "$SLACK_CHANNELS_FILE"
+  run bash "$REPO_ROOT/slack/scripts/slack-send.sh" hello world
+  [ "$status" -eq 0 ]
+  grep -q 'hello world' "$BATS_TEST_TMPDIR/payload.json"
+  rm -f "$BATS_TEST_TMPDIR/payload.json"
+  run bash "$REPO_ROOT/slack/scripts/slack-send.sh" --channel foo hi foo
+  [ "$status" -eq 0 ]
+  grep -q 'hi foo' "$BATS_TEST_TMPDIR/payload.json"
+  rm -f "$BATS_TEST_TMPDIR/payload.json"
+  run bash "$REPO_ROOT/slack/scripts/slack-send.sh" --channel nope x
+  [ "$status" -eq 1 ]
+  [ ! -e "$BATS_TEST_TMPDIR/payload.json" ]
 }
