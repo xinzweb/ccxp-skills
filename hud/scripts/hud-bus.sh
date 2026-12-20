@@ -58,6 +58,6 @@ hud-bus-json() {
        window_days: (($i.window_days | cnt) // 14), truncated: ($i.truncated == true),
        address: (($i.address | ok("^[a-z0-9-]{1,32}(/[a-z0-9-]{1,32})?$")) // $name),
        sessions: ([($i.sessions // [])[]? | select(type == "object" and .live == true)] | length),
-       others: ([($i.others // [])[]? | select(type == "object") | {name: (.name | nm), seen: ((.seen | iso) // "")} | select(.name != null)] | .[:8])}
+       others: ([($i.others // [])[]? | select(type == "object") | {name: (.name | nm), seen: ((.seen | iso) // "")} + (if .alive == true or .alive == false then {alive: .alive} else {} end) | select(.name != null)] | .[:8])}
       end' 2>/dev/null || printf 'null'
 }
