@@ -1,9 +1,13 @@
 ---
-status: Open
+status: Design
 estimation: 1
 source: 'owner conversation 2026-12-20 (job 1406), asked "in our hud, do we have a queue for the WORKING due to the AMBER limit?"'
 description: a queued state in the HUD ledger for jobs the usage-mode (dop) gate refused
 type: feature
+claimed_by: cc1-9f320372:14a6637e8cbf9ecf
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-14
 ---
 
 # T20261220-268959: HUD queued jobs: a ledger queue for jobs the dop gate refused
