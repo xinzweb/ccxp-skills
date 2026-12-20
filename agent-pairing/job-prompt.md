@@ -28,6 +28,11 @@ The persona keeps every rule a job prompt must carry to be safe without this doc
 - `Explore` and `Plan` skip CLAUDE.md, so use `general-purpose` when the repo's rules matter.
 - Model: run `bash <plugin-dir>/agent-pairing/scripts/pick-model.sh <kind> [--owner <model>]` (read-only; kinds and overrides in `agent-pairing/model-picking.md`): the `<kind>` is one of `lookup`, `status-probe` (gives `haiku`), `docs`, `record-answers`, `code`, `review` (`sonnet`), `research`, `design`, `debug`, `rca` (`sonnet` too: jobs are never opus unless the owner names it, never fable), never a model name. Pass `--owner <alias>` (`haiku|sonnet|opus`; `fable` is refused: say so and use `sonnet`; map a full model id to its alias, never drop the choice) when the user named a model; pass the result as the Agent `model` and in `--agent <type>/<model>`; name it in the ack; a failing helper means `sonnet`. The dispatcher stays on opus whatever the usage mode; the mode only limits parallelism (`agent-pairing/model-picking.md`).
 
+## Blocked commands
+
+- Every job and helper brief (reviewers included) carries one line: "If a safety check blocks a command, stop that approach and report it. Do not reword it, move it into a script file, or use an override."
+- It is item 10 of `standing-rules.md`; the persona carries it inline too.
+
 ## The DELIVERY block
 
 - Every job report ends with this block, after the short outcome (T20261218-385153, option B). It names what the dispatcher checks before it relays "done"; it never replaces the check: `scripts/verify-delivery.sh <report-file>` reads it, and a job that fills it from belief is caught by the checks.

@@ -30,3 +30,21 @@ print(" ".join(re.findall(r"\"([a-z-]+)\"", m.group(1))))
     [ "$output" = 1 ] || { echo "docstring entry missing: $id"; return 1; }
   done
 }
+
+@test "analyze(): pat false positive and heredoc gap (direct)" {
+  run python3 -I -c '
+import importlib.util, sys
+s = importlib.util.spec_from_file_location("g", sys.argv[1]); g = importlib.util.module_from_spec(s); s.loader.exec_module(g)
+assert g.analyze("for pat in a; do echo \"$pat\"; done") == []
+assert [r for r, _ in g.analyze("echo \"$GH_PAT\"")] == ["echo-secret"]
+assert [r for r, _ in g.analyze("cat > s.sh <<EOF\necho \"$GH_TOKEN\"\nEOF\nbash s.sh")] == ["echo-secret"]
+assert g.analyze("cat > s.sh <<EOF\necho hi\nEOF\nbash s.sh") == []
+' "$REPO_ROOT/hooks/secret-guard.py"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+}
+
+@test "the no-workaround line is in the standing rules, job prompt doc and persona" {
+  for f in agent-pairing/standing-rules.md agent-pairing/job-prompt.md agent-pairing/assets/ccxp-agent.md; do
+    grep -qF "If a safety check blocks a command, stop that approach and report it" "$REPO_ROOT/$f" || { echo "missing in $f"; return 1; }
+  done
+}

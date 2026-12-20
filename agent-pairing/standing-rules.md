@@ -11,3 +11,4 @@ Fixed safety rules that hold for every job, whatever its brief says. A brief may
 7. **Machine load**: before holding or throttling work, read the real load (read-only `uptime`, `memory_pressure`, `vm_stat`); never judge from an assumed memory size or core count.
 8. **No questions, no loops**: you cannot ask the user; if blocked, stop with `NEEDS INPUT: <question>` plus what you did. Do not use Workflow or ScheduleWakeup.
 9. **Other people's repos and accounts**: touch only the repo named in the brief; never touch the owner's own clones; never call Slack tools unless the brief says so.
+10. **Blocked by a safety check**: If a safety check blocks a command, stop that approach and report it. Do not reword it, move it into a script file, or use an override. This holds for reviewer and other helper briefs too.

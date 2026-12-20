@@ -23,7 +23,9 @@ scripts/lint-secret-handling.sh; tests/secret_guard_rules.bats compares them):
 Scope: a heuristic backstop on the command string, not a sandbox. Text-only
 commands (git commit/log/tag, gh pr|issue create|comment|edit, grep/rg/man, and
 echo/printf for the flag rules) are not scanned for flag-like words, and heredoc
-bodies are ignored except for token-shaped literals.
+bodies are ignored except for token-shaped literals, unless the same command runs them
+(bash <<EOF, or a file written by a heredoc then run by bash/source/./path): then the body is scanned
+like a command. A script written in one call and run in another stays a documented gap.
 
 Allow-list: .secret-guard-allow in the git toplevel of cwd, honoured only when
 tracked and unmodified (an edit alone cannot grant a pass; a committed entry is
@@ -46,8 +48,9 @@ import time
 RULE_IDS = ("token-literal", "cmdline-secret", "echo-secret", "env-dump", "set-x-secret")
 
 # A secret-ish variable name: a whole "_"-separated word, so TOKENS_USED / TOKENIZER do not match.
-SECRET_WORD = r"(?:TOKEN|SECRET|PASSWORD|PASSWD|PASSPHRASE|API_?KEY|APIKEY|PRIVATE_KEY|CREDENTIALS?|AUTH|PAT)"
-SECRET_NAME_RE = re.compile(r"(?:^|_)" + SECRET_WORD + r"(?:_|$)", re.I)
+SECRET_WORD = r"(?:TOKEN|SECRET|PASSWORD|PASSWD|PASSPHRASE|API_?KEY|APIKEY|PRIVATE_KEY|CREDENTIALS?|AUTH)"
+# PAT counts only as an upper-case whole word (GH_PAT): a lowercase `pat` is a plain loop variable.
+SECRET_NAME_RE = re.compile(r"(?:^|_)(?:(?i:" + SECRET_WORD + r")|PAT)(?:_|$)")
 # AUTH/PAT alone are too common in config names (GH_AUTH=enabled): only echo/expansion rules use them.
 STRONG_NAME_RE = re.compile(r"(?:^|_)(?:TOKEN|SECRET|PASSWORD|PASSWD|PASSPHRASE|API_?KEY|APIKEY|PRIVATE_KEY|CREDENTIALS?)(?:_|$)", re.I)
 SAFE_SUFFIX = re.compile(r"_(?:FILE|PATH|NAME|ID|DIR|URL|VAR|ENV|LENGTH|LEN|COUNT|HOST|USER|MODE|TYPE|METHOD|ENABLED|ENABLE|DISABLED)$", re.I)
@@ -100,20 +103,41 @@ def mask(v, token_shaped=False):
     return "(%d chars)" % len(v)
 
 
-def strip_heredocs(cmd):
-    """Drop heredoc bodies (their text is data, and an apostrophe there would confuse quoting)."""
+def split_heredocs(cmd):
+    """Return (command without heredoc bodies, list of body texts).
+
+    Bodies are data (an apostrophe there would confuse quoting), so the main scan skips them.
+    """
     lines = cmd.split("\n")
-    out, term = [], None
+    out, bodies, term, cur = [], [], None, []
     for line in lines:
         if term is not None:
             if line.strip() == term:
                 term = None
+                bodies.append("\n".join(cur))
+                cur = []
+            else:
+                cur.append(line)
             continue
         out.append(line)
         m = re.search(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1", line)
         if m and "<<<" not in line[m.start():m.start() + 3]:
             term = m.group(2)
-    return "\n".join(out)
+    if term is not None and cur:
+        bodies.append("\n".join(cur))
+    return "\n".join(out), bodies
+
+
+def strip_heredocs(cmd):
+    return split_heredocs(cmd)[0]
+
+
+# A stage that runs a script: a shell, source/., an interpreter, or a path executed directly.
+RUNS_SCRIPT = re.compile(r"\s*(?:(?:ba|z|da|k)?sh|source|\.|python3?|node|perl|ruby|\.{0,2}/\S+)(?=\s|$)")
+
+
+def runs_script(stripped):
+    return any(RUNS_SCRIPT.match(st) for st in split_stages(stripped, pipes=True))
 
 
 def split_stages(cmd, pipes=True):
@@ -184,7 +208,14 @@ def analyze(cmd):
         for m in pat.finditer(cmd):
             add("token-literal", m.group(0), True)
 
-    body = strip_heredocs(cmd)
+    body, bodies = split_heredocs(cmd)
+    if bodies and runs_script(body):
+        # A heredoc the same command runs (bash <<EOF, or written to a file then run) is a script:
+        # scan its body like a command. Prose heredocs (cat > notes.md <<EOF) stay data.
+        for text in bodies:
+            for item in analyze(text):
+                if item not in out:
+                    out.append(item)
 
     for m in NAMED_LITERAL.finditer(body):
         name, val = m.group(1), m.group(3)

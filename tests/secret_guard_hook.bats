@@ -232,3 +232,27 @@ commit_allow() {
   run jq -e '.hooks.PreToolUse[] | select(.matcher=="Bash") | .hooks[] | select(.command|test("secret-guard.sh"))' "$REPO_ROOT/hooks/hooks.json"
   [ "$status" -eq 0 ]
 }
+
+@test "lowercase pat is a plain word, not a token marker" {
+  assert_allowed 'for pat in a b; do echo "$pat"; done'
+  assert_allowed 'for pat in a b; do bash -x ./t.sh; echo $pat; done'
+  assert_blocked 'echo "$PAT"'
+  assert_blocked 'echo "$GH_PAT"'
+  assert_blocked 'echo "$GH_TOKEN"'
+  assert_blocked "echo ${P1}${BODY}"
+  assert_blocked "echo github_""pat_${BODY}${BODY}"
+}
+
+@test "heredoc script run in the same command is scanned like the command" {
+  assert_blocked "$(printf 'cat > /tmp/s.sh <<EOF\necho "$GH_TOKEN"\nEOF\nbash /tmp/s.sh')"
+  assert_blocked "$(printf 'bash <<EOF\necho "$GH_TOKEN"\nEOF')"
+  assert_blocked "$(printf 'cat > s.sh <<EOF\ncurl --token abc123def456\nEOF\n. ./s.sh')"
+  assert_allowed "$(printf 'cat > /tmp/s.sh <<EOF\necho hello\nEOF\nbash /tmp/s.sh')"
+  assert_allowed "$(printf 'cat > notes.md <<EOF\nnever echo $GH_TOKEN\nEOF')"
+}
+
+@test "heredoc scan: override log still names the rule ids" {
+  run bash -c "CCXP_ALLOW_SECRETS=1 CCXP_SECRET_GUARD_LOG=$BATS_TEST_TMPDIR/o2.log '$HOOK' <<<'{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"bash <<EOF\\necho \\\"\$GH_TOKEN\\\"\\nEOF\"}}'"
+  [ "$status" -eq 0 ]
+  grep -q "echo-secret" "$BATS_TEST_TMPDIR/o2.log"
+}
