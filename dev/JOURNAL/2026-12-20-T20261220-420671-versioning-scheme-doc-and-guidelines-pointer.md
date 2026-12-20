@@ -1,13 +1,13 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 type: chore
 source: owner request via the ccxp-agent, 2026-12-20
 related: T20261008-636871
 description: write the ccxp-skills versioning scheme as its own doc; guidelines.md points to it; later both point to the published bacver page
-claimed_by: cc1-50ac6891:b047e340e95b6733
-claimed_role: interactive
-claimed_session: 2bcc17df
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-14
 ---
 
@@ -49,3 +49,18 @@ scheduled: 2026-12-14
   - Start this task after the 10.0.0 tag is cut, to avoid conflicting edits.
 - **Release**: no version bump or tag in this task; the doc and pointer ship with the next release.
 - **Privacy**: the owner's private blog draft stays out of this repo; write the rules from the list above.
+
+## Closed (2026-12-20)
+
+- Shipped: [`dev/docs/versioning.md`](../docs/versioning.md) holds the scheme (MAJOR = breaking only; added the "taking away a feature is MAJOR" rule; one version per repo; caller's view; bacver follow-up note without a link).
+- `dev/guidelines.md` "SemVer Classification" now points to it with a four-bullet summary; file went 8147 to 7372 bytes, 112 to 111 lines.
+- Checks: `lint-docs.sh` 0 errors on both files; `lint_links.py` reports no broken links in either (the 39 existing ones are in `dev/TODO/queue.md`); `lint_paragraphs.py` clean. No doc-link test covers `dev/docs/`, so no test added.
+- Not covered: no release, version bump or tag. Follow-up when the bacver page is live: swap the doc and guidelines pointers to it (not filed; the page does not exist yet).
+- Quality probe: skipped, docs-class.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no, docs-class
+- Verification (`ccxp-skills:verification-before-completion`): lint and diff checks run directly; skill not formally invoked
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): no, no findings
