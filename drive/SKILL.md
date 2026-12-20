@@ -490,7 +490,7 @@ When the current task (G, the goal) can't progress because it depends on another
 
    **Checkpoint discipline (applies to ANY mid-task park, blocker or session-budget checkpoint):**
    - The task-file update recording the park (status + **the exact branch name** + what's done/what remains) must land **on main** (small docs PR — auto-merges as status-change tier). A progress note committed only to the work branch is invisible to every future session: main's task file still reads as un-started "In Progress", and the resuming session re-does the work on a fresh branch (observed incident: a feature was implemented twice on two branches because a park/resume didn't record which branch had the in-progress work).
-   - **On resuming any `In Progress` task, FIRST look for existing work**: `git fetch -q && git branch -r | grep -i "t{id-digits}"` and read the task file's recorded branch pointer. Continue the newest matching branch — do not create a fresh one unless none exists or the existing one is explicitly recorded as abandoned. **If the task is cross-repo** (Target repo set, a `## Cross-repo work` pointer recorded, or the implementation lands in another repo — see Phase 1.5.0), this hub `git branch` grep is **blind** to the target-repo work: also run the Phase-1.5.0 guard (`bash <skills-root>/_gh/gh.sh pr list --repo "$TARGET_REPO" --search "t{id-digits}" --state all`) and drive/verify any existing target PR instead of re-implementing.
+   - **On resuming any `In Progress` task, FIRST look for existing work**: `git fetch -q && git branch -r | grep -i "t{id-digits}"` and read the task file's recorded branch pointer. Continue the newest matching branch — do not create a fresh one unless none exists or the existing one is explicitly recorded as abandoned. **If the task is cross-repo** (Target repo set, a `## Cross-repo work` pointer recorded, or the implementation lands in another repo — see Phase 1.5.0), this hub `git branch` grep is **blind** to the target-repo work: also run the Phase-1.5.0 guard (`gh pr list --repo "$TARGET_REPO" --search "t{id-digits}" --state all`) and drive/verify any existing target PR instead of re-implementing.
    - Before exiting the session, return the clone to `main`.
 3. **Recurse into B.** Default (no flag) — invoke the `/drive` workflow on B **inline, in this
    same conversation**:
@@ -576,8 +576,8 @@ This call is best-effort, idempotent, and never blocks subsequent steps. If `/ad
 4. If the task has `Source: GitHub issue #N`, update and close the issue:
 
    ```bash
-   bash <skills-root>/_gh/gh.sh issue reopen <N>
-   bash <skills-root>/_gh/gh.sh issue close <N> --comment "Fixed in PR #<pr-number>. See {task-id} for details." --reason completed
+   gh issue reopen <N>
+   gh issue close <N> --comment "Fixed in PR #<pr-number>. See {task-id} for details." --reason completed
    ```
 
 5. **If we recursed into this task as a blocker for a parent goal-task G**: pop back to G. Restore G's branch (`git checkout <g-branch>`), pull latest main, rebase if needed, update G's task file to drop `T{this}` from its `depends_on`, and resume G from wherever it left off.
@@ -600,7 +600,7 @@ This call is best-effort, idempotent, and never blocks subsequent steps. If `/ad
    git commit -m "docs(tasks): close T<id> (shipped in <target-repo>#<pr-number>)"
    git show --stat HEAD   # must show insertions, NOT "100% rename / 0 insertions"
    bash <skills-root>/drive/scripts/verify-close.sh <id>
-   JOURNAL_PR_URL=$(bash <skills-root>/_gh/gh.sh pr create ...)   # gh pr create prints the new PR's URL
+   JOURNAL_PR_URL=$(gh pr create ...)   # gh pr create prints the new PR's URL
    JOURNAL_PR_NUMBER=${JOURNAL_PR_URL##*/}
    ```
 

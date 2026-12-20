@@ -135,10 +135,10 @@ For each logical group:
 
 **Fresh base (d129):** `bash <skills-root>/_gh/fresh-base.sh check --rebase`; any non-zero exit means stop, never push stale.
 
-A bare `git push` can authenticate as the wrong `gh` account; route through `_gh/git.sh` (auto-detects the account with write access, process-scoped `GH_TOKEN`):
+Plain `git push`: the `ccxp-gh` link as `git` in `~/workspace/.bin` picks the account that has write access (outside `~/workspace` and in CI it is the real git):
 
 ```bash
-bash <skills-root>/_gh/git.sh push -u origin <branch>
+git push -u origin <branch>
 ```
 
 ### 6. Create PR
@@ -184,7 +184,7 @@ Task: https://github.com/<hub-owner>/<hub-repo>/blob/main/dev/TODO/T<id>-<slug>.
 
 Do not move the task file to JOURNAL in this PR — the task file lives in the hub repo, not this one. The `/drive` skill's Phase 7 opens a separate hub-repo PR for the journal move after this target PR merges.
 
-- Use: `bash <skills-root>/_gh/gh.sh pr create --title "..." --body-file body.md`
+- Use: `gh pr create --title "..." --body-file body.md`
 
 ### 6.5 Task-file Status `Review` — do this before Step 4, not here
 

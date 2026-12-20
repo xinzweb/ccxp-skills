@@ -70,7 +70,7 @@ and stop.
 ### 3. Fetch (read-only, GitHub-issue-shaped URLs only)
 
 ```bash
-bash <skills-root>/_gh/gh.sh issue view <number> -R <owner>/<repo> --json title,body,labels,state,url
+gh issue view <number> -R <owner>/<repo> --json title,body,labels,state,url
 ```
 
 - A 404 or auth error: report "no access to <owner>/<repo>" and stop; never retry with other credentials.

@@ -249,8 +249,8 @@ Things that are working adequately — not broken, not exceptional. Acknowledgin
 
    ```bash
    git commit -m "docs(tasks): batch journal-move for $(date +%F) (Friday sweep)"
-   bash <skills-root>/_gh/git.sh push -u origin "retro/$(date +%F)-journal-sweep"
-   bash <skills-root>/_gh/gh.sh pr create --title "docs(tasks): batch journal-move $(date +%F)" \
+   git push -u origin "retro/$(date +%F)-journal-sweep"
+   gh pr create --title "docs(tasks): batch journal-move $(date +%F)" \
      --body "Friday retro journal sweep — moves N Done task(s): LIST"
    ```
 
@@ -384,7 +384,7 @@ The **trailing** half of the code-quality bar. `/drive` Phase 3.8 appends one re
 - If neither is reachable, report "no scoreboard reachable for `<repo>`" and skip it — never block the retro (same posture as the cron-log step).
 
 ```bash
-bash <skills-root>/_gh/gh.sh api \
+gh api \
   "repos/${METRICS_OWNER}/<repo>/contents/dev/quality/metrics.jsonl" \
   --jq '.content' | base64 -d
 ```

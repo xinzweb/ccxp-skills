@@ -218,7 +218,7 @@ bash <skills-root>/address-pr/scripts/pre-merge-check.sh <number>
 
 For a `support` task also run `bash <skills-root>/_support/gate-pr.sh <number>` (same-commit regression test; no-op for other PRs; see [`_support/README.md`](../_support/README.md)); a non-zero exit blocks the merge like `❌ BLOCKED`. For a trusted `app/` author prefix it with `SESSION_PR_TASK_ID_NO_COMMITS=1`.
 
-- If it outputs `✅ ALL CHECKS PASSED`: also check mergeability (`bash <skills-root>/_gh/gh.sh pr view <number> --json mergeable`). If MERGEABLE → **exit the loop**. If CONFLICTING → rebase in step b.
+- If it outputs `✅ ALL CHECKS PASSED`: also check mergeability (`gh pr view <number> --json mergeable`). If MERGEABLE → **exit the loop**. If CONFLICTING → rebase in step b.
 - If it outputs `❌ BLOCKED`: **read the failures and fix them in steps b-e below, then loop back to step a.**
 - **NEVER skip the hard gate. NEVER declare ready without it passing.**
 - **A non-zero exit from `pre-merge-check.sh` (or `_support/gate-pr.sh`) means STOP: no merge in the same command, no retry-by-merging.** `merge.sh` enforces this at the merge step.
@@ -230,7 +230,7 @@ A trusted-author PR (§1.4) is never rebased or fixed from here: where steps a t
 Check mergeability (the default branch may have advanced since last iteration):
 
 ```bash
-bash <skills-root>/_gh/gh.sh pr view <number> --json mergeable --jq '.mergeable'
+gh pr view <number> --json mergeable --jq '.mergeable'
 ```
 
 - If `UNKNOWN`: retry after 10 seconds
@@ -240,7 +240,7 @@ bash <skills-root>/_gh/gh.sh pr view <number> --json mergeable --jq '.mergeable'
 #### c. Fix CI failures
 
 ```bash
-bash <skills-root>/_gh/gh.sh pr checks <number>
+gh pr checks <number>
 ```
 
 - If any check is `fail`: read the failure logs, fix the code, commit, push.
@@ -287,7 +287,7 @@ It reads our own latest `**Claude Code review:**` comment, takes the `(sha: …)
 1. **Diff the PR**, scoped to the actual changed files:
 
    ```bash
-   bash <skills-root>/_gh/gh.sh pr diff <NUMBER>
+   gh pr diff <NUMBER>
    ```
 
 2. **Dispatch an independent review agent** via the `Agent` tool (`subagent_type: code-improvement-scanner`, or `general-purpose` if the diff is a workflow/config change outside that agent's usual scope). Give it the diff (or point it at the branch/files — its own choice how to read them) and an explicit review brief: find real bugs, correctness issues, security issues, and quality problems; if the diff is correct and complete, say so plainly (a clean bill) rather than manufacturing nitpicks. **Do not tell it what the implementation was trying to achieve beyond the PR's own title/description** — that context gap is what makes the review independent.
@@ -352,7 +352,7 @@ The fallback (local-mint `_gh/gh-app-token.sh` + the same pinned `APPROVE`) runs
 - **Auto-record every out-of-band gate as a pre-merge item FIRST (Layer B — the single source of truth).** The moment you kick off any verification that is NOT a required GitHub check on the PR — a labrun, a `--ref <branch>` pipeline dispatch, an external/manual check — immediately write it into the PR body's `### Pre-merge` section as an unchecked item carrying the run URL, BEFORE you start waiting on it:
 
 ```bash
-bash <skills-root>/_gh/gh.sh pr edit <number> --body "$(...append '- [ ] labrun green — <run-url>'...)"
+gh pr edit <number> --body "$(...append '- [ ] labrun green — <run-url>'...)"
 ```
 
 - Tick the box only once that run is green.
