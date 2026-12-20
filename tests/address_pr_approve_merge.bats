@@ -24,6 +24,10 @@ setup() {
 #!/usr/bin/env bash
 echo "$*${GH_TOKEN:+ [GH_TOKEN set: $GH_TOKEN]}" >> "$STUB_LOG"
 case "$1 $2" in
+  "api repos/{owner}/{repo}/contents/.github/pr-approver")
+    if [ -n "${STUB_CFG_RC:-}" ]; then echo "${STUB_CFG_ERR:-gh: Not Found (HTTP 404)}"; exit "$STUB_CFG_RC"; fi
+    if [ -n "${STUB_CFG+x}" ]; then printf '%s\n' "$STUB_CFG"; exit 0; fi
+    echo "gh: Not Found (HTTP 404)"; exit 1 ;;
   "workflow view") exit "${STUB_WF_RC:-0}" ;;
   "workflow run") exit "${STUB_RUN_RC:-0}" ;;
   "repo view") echo '{"nameWithOwner":"acme/repo"}' ;;
@@ -63,11 +67,55 @@ creds() { export GH_APP_ID=123 GH_APP_PRIVATE_KEY_FILE=/nonexistent/key.pem; }
 
 # --- approve-dispatch ---
 
+@test "approve-dispatch: .github/pr-approver names a central approver: checked and dispatched with -R, polled on this PR" {
+  STUB_CFG=$'# central approver\nacme-org/central\n' STUB_APPROVE_ON=1 approve 12 "$SHA" --clean-bill
+  [ "$status" -eq 0 ]; [ "$output" = "approved via workflow $SHA" ]
+  assert_calls "$STUB_LOG" "^workflow view pr-approve.yml -R acme-org/central\$"
+  assert_calls "$STUB_LOG" "^workflow run pr-approve.yml -R acme-org/central -f repo=repo -f pr_number=12 -f commit_sha=$SHA\$"
+  assert_calls "$STUB_LOG" "^pr view 12 --json reviews"
+}
+
+@test "approve-dispatch: no .github/pr-approver (404) keeps the local dispatch unchanged" {
+  STUB_APPROVE_ON=1 approve 12 "$SHA" --clean-bill
+  [ "$status" -eq 0 ]
+  assert_calls "$STUB_LOG" "^workflow view pr-approve.yml\$"
+  assert_calls "$STUB_LOG" "^workflow run pr-approve.yml -f pr_number=12 -f commit_sha=$SHA\$"
+  refute_calls "$STUB_LOG" ' -R '
+}
+
+@test "approve-dispatch: malformed .github/pr-approver fails closed (exit 15), nothing dispatched" {
+  for bad in "" "# only a comment" "one" "a/b/c" "-x/y" "a/b c" $'a/b\nc/d' "a/b;rm"; do
+    : > "$STUB_LOG"
+    STUB_CFG="$bad" approve 12 "$SHA" --clean-bill
+    [ "$status" -eq 15 ]; [ "$output" = "bad-approver" ]
+    refute_calls "$STUB_LOG" '^workflow '
+  done
+}
+
+@test "approve-dispatch: an unreadable .github/pr-approver (non-404 error) fails closed (exit 15)" {
+  STUB_CFG_RC=1 STUB_CFG_ERR="gh: HTTP 500" approve 12 "$SHA" --clean-bill
+  [ "$status" -eq 15 ]; [ "$output" = "bad-approver" ]
+  refute_calls "$STUB_LOG" '^workflow '
+}
+
+@test "approve-dispatch: central approver without pr-approve.yml is no-workflow (exit 10), nothing dispatched" {
+  STUB_CFG="acme-org/central" STUB_WF_RC=1 approve 12 "$SHA" --clean-bill
+  [ "$status" -eq 10 ]; [ "$output" = "no-workflow" ]
+  assert_calls "$STUB_LOG" "^workflow view pr-approve.yml -R acme-org/central\$"
+  refute_calls "$STUB_LOG" '^workflow run'
+}
+
+@test "approve-dispatch: dry-run names the central approver" {
+  STUB_CFG="acme-org/central" approve 12 "$SHA" --clean-bill --dry-run
+  [ "$status" -eq 13 ]; [[ "$output" == *"pr-approve.yml on acme-org/central"* ]]
+  refute_calls "$STUB_LOG" '^workflow run'
+}
+
 @test "approve-dispatch: clean bill dispatches pinned to the sha and approves when the review lands on the first poll" {
   STUB_APPROVE_ON=1 approve 12 "$SHA" --clean-bill
   [ "$status" -eq 0 ]; [ "$output" = "approved via workflow $SHA" ]
   assert_calls "$STUB_LOG" "^workflow run pr-approve.yml -f pr_number=12 -f commit_sha=$SHA\$"
-  refute_calls "$STUB_LOG" '^(plain-gh|api) '
+  refute_calls "$STUB_LOG" '^(plain-gh|api --method) '
 }
 
 @test "approve-dispatch: success on the third poll" {
@@ -91,7 +139,7 @@ creds() { export GH_APP_ID=123 GH_APP_PRIVATE_KEY_FILE=/nonexistent/key.pem; }
   approve 12 "$SHA" --clean-bill; [ "$status" -eq 11 ]
   GH_APP_ID=1 approve 12 "$SHA" --clean-bill; [ "$status" -eq 11 ]
   GH_APP_PRIVATE_KEY_FILE=/k approve 12 "$SHA" --clean-bill; [ "$status" -eq 11 ]
-  refute_calls "$STUB_LOG" '^(plain-gh|api) '
+  refute_calls "$STUB_LOG" '^(plain-gh|api --method) '
   refute_calls "$STUB_LOG" '^token-script'
 }
 
@@ -121,7 +169,7 @@ creds() { export GH_APP_ID=123 GH_APP_PRIVATE_KEY_FILE=/nonexistent/key.pem; }
   refute_calls "$STUB_LOG" '^workflow run'
   creds; STUB_WF_RC=1 approve 12 "$SHA" --clean-bill   # credentials never bypass a missing workflow
   [ "$status" -eq 10 ]
-  refute_calls "$STUB_LOG" '^(workflow run|plain-gh|api)'
+  refute_calls "$STUB_LOG" '^(workflow run|plain-gh|api --method)'
 }
 
 @test "approve-dispatch: LGTM triggers the same dispatch and says who" {
@@ -142,7 +190,7 @@ creds() { export GH_APP_ID=123 GH_APP_PRIVATE_KEY_FILE=/nonexistent/key.pem; }
   approve 12 "$SHA" --clean-bill --dry-run
   [ "$status" -eq 13 ]; [[ "$output" == "dry-run: would dispatch pr-approve.yml -f pr_number=12 -f commit_sha=$SHA"* ]]
   [[ "$output" == *"locally minted"* ]]
-  refute_calls "$STUB_LOG" '^(workflow run|plain-gh|api|pr )'
+  refute_calls "$STUB_LOG" '^(workflow run|plain-gh|api --method|pr )'
   refute_calls "$STUB_LOG" '^token-script'
   unset GH_APP_ID GH_APP_PRIVATE_KEY_FILE
   approve 12 "$SHA" --clean-bill --dry-run
