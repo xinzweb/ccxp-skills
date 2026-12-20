@@ -1,11 +1,14 @@
 ---
-status: Open
+status: In Progress
 scheduled: 2026-10-26
 estimation: 3
 source: split from T20261012-280694 (2026-10-16) — that task narrowed to a
   single bug fix (broken-awk account parsing) so it could ship on its own;
   this carries the rest of its original scope forward
 related: T20261012-280694, T20260925-219021
+claimed_by: cc1-9f320372:0d0e8446f4284a23
+claimed_role: interactive
+claimed_session: 6dc8b215
 ---
 
 # T20261016-278922: lint forbid bare network gh/git in skills + remaining `_gh` wrapper hardening
