@@ -561,6 +561,20 @@ function session_autopilot_bind() {
   return "$rc"
 }
 
+# session_touch_hook: the Stop / UserPromptSubmit heartbeat as a hook. Always exit 0 (T20261220-279524): a signal (Claude Code ends a hook that
+# overruns its timeout with TERM, then KILL) or our own deadline (SESSION_TOUCH_MAX, default 4 s, under the hook's 5 s) ends it quietly,
+# never as a "hook failed". The work runs in the background (stdin kept for the hook JSON) so the shell can act on a signal at once.
+function session_touch_hook() {
+  local worker="" dog=""
+  trap '[[ -n "$worker" ]] && kill "$worker" 2>/dev/null; [[ -n "$dog" ]] && kill "$dog" 2>/dev/null; exit 0' HUP INT QUIT TERM URG PIPE USR1 USR2
+  ( session_touch ) 2>/dev/null <&0 & worker=$!
+  ( sleep "${SESSION_TOUCH_MAX:-4}"; kill "$worker" 2>/dev/null ) >/dev/null 2>&1 </dev/null & dog=$!
+  wait "$worker" 2>/dev/null
+  kill "$dog" 2>/dev/null
+  wait "$dog" 2>/dev/null
+  return 0
+}
+
 function session_main() {
   local cmd="${1:-}"; shift || true
   SESS_ID=""; SESS_PID=""; SESS_CWD=""; SESS_ANCHOR=""
@@ -582,7 +596,7 @@ function session_main() {
   done
   case "$cmd" in
     register) ( session_register ) 2>/dev/null; return 0 ;;
-    touch) ( session_touch ) 2>/dev/null; return 0 ;;
+    touch) session_touch_hook; return 0 ;;
     whoami)
       local f
       f="$(session_whoami)" || return 1
