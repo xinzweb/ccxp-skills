@@ -43,3 +43,12 @@ reprioritize.
 - [T20261218-383160](T20261218-383160-tests-spawn-sleeper-remaining-bg-sleep-sites.md): tests: move the remaining background sleep sites to spawn_sleeper
 - [T20261219-379897](T20261219-379897-reclaimable-treats-gone-clone-as-reclaimable-in-any-status.md): `task_claim.sh reclaimable` should treat a gone clone as reclaimable in any status
 - [T20261219-160174](T20261219-160174-ccxp-agent-full-file-references.md): ccxp-agent shows full file references (URL if pushed, absolute path if local)
+- [T20261220-850180](T20261220-850180-foundation-notice-helper-and-lint.md): Foundation: shared alias notice helper, lint scaffolding, README Renamed table
+- [T20261220-238879](T20261220-238879-pr-router.md): Rename: /pr address|land|cleanup (address-pr, gcpr, land, cleanup-branch)
+- [T20261220-315010](T20261220-315010-ci-router.md): Rename: /ci alert|nightly|check (labrun-rca, nightly-rca, nightly-check)
+- [T20261220-291255](T20261220-291255-mail-router.md): Rename: /mail triage|clean (email-triage, inbox-clean)
+- [T20261220-162828](T20261220-162828-slack-router.md): Rename: /slack send|replies (slack, slack-check-reply)
+- [T20261220-665895](T20261220-665895-check-router.md): Rename: /check design|probe|secrets|docs|done (design-score, quality-probe, secrets-check, proof-read, verification-before-completion)
+- [T20261220-660896](T20261220-660896-support-router.md): Rename: /support (customer-support, same verbs)
+- [T20261220-279121](T20261220-279121-singles-routers.md): Rename the single-verb domains: /site verify, /memory distill, /translate patent, /env setup, /net help, /biz review, /diagnose
+- [T20261220-277266](T20261220-277266-ccxp-skills-two-tier-rename.md): Rename ccxp skills into two tiers (tier 1 verb, tier 2 domain + action)
