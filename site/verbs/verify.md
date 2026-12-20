@@ -77,7 +77,7 @@ Each script accepts a space-separated list of routes via `ROUTES` env var and th
 
 ### 6. Match results to test-plan items
 
-Run `scripts/match-testplan.sh /tmp/pr-body.md /tmp/verify-site-results.ndjson /tmp/pr-body-updated.md`. It applies a heuristic keyword match:
+Run `<skills-root>/verify-site/scripts/match-testplan.sh /tmp/pr-body.md /tmp/verify-site-results.ndjson /tmp/pr-body-updated.md`. It applies a heuristic keyword match:
 
 | Test plan phrase contains… | Match against |
 |---|---|
