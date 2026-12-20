@@ -96,7 +96,9 @@ fm_line() { # fm_line <file> <key>: the frontmatter value
   [ "$status" -eq 0 ]
   grep -q 'hi foo' "$BATS_TEST_TMPDIR/payload.json"
   rm -f "$BATS_TEST_TMPDIR/payload.json"
+  export SLACK_WEBHOOK_URL_NOPE="https://hooks.slack.com/services/NOPE"
   run bash "$REPO_ROOT/slack/scripts/slack-send.sh" --channel nope x
   [ "$status" -eq 1 ]
+  [[ "$output" == *"whitelist"* ]]
   [ ! -e "$BATS_TEST_TMPDIR/payload.json" ]
 }
