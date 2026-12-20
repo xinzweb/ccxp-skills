@@ -429,7 +429,7 @@ bash <skills-root>/quality-probe/scripts/probe.sh \
   --repo-root "${TARGET:-.}" --design-score "<Phase 2 gate score, if known>"
 ```
 
-- **Record + warn, never block.** The probe exits 0 even on a regression; a loud `WARNING: <metric> regressed` line is the signal, *not* a gate. This is the deliberate asymmetry with the Phase 2 design-score **hard** gate — the cheap deterministic check gates; the noisier trailing metrics observe-first until trusted (see [`check/verbs/probe.md`](../quality-probe/SKILL.md)).
+- **Record + warn, never block.** The probe exits 0 even on a regression; a loud `WARNING: <metric> regressed` line is the signal, *not* a gate. This is the deliberate asymmetry with the Phase 2 design-score **hard** gate — the cheap deterministic check gates; the noisier trailing metrics observe-first until trusted (see [`check/verbs/probe.md`](../check/verbs/probe.md)).
 - **The append ships in this PR.** The new `dev/quality/metrics.jsonl` line is staged in Phase 4 so the scoreboard is durable on `main` and `/retro` Phase 4d can read the trend. (First run in a repo creates the dir/file idempotently.)
 - **`--design-score N`** — pass the Phase 2 design-score so the leading + trailing indicators share one record; omit when unknown (recorded `null`). A missing scanner records that field `null` + logs a skip — never an error.
 - **Carry the summary forward.** Copy the probe's one-line summary into the task's close note / JOURNAL entry so the trend is human-readable, not only in the JSONL.

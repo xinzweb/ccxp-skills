@@ -391,7 +391,7 @@ gh api \
 
 **Step 2 — filter to the 3-week window.** Keep records whose `date` is within 21 days of today. If the window is empty across all repos, report "no quality records this window" and end the phase.
 
-**Step 3 — per-task feedback (no silent drops).** Each record carries the probe-computed `delta`. A metric **regressed** when `coverage_pct` or `design_score` *fell*, or any other metric (`shellcheck_*`, `dup_pct`, `secrets`, `code_scanning_*`, `file_loc`, `max_fn_lines`) *rose* — the direction rule in [`check/verbs/probe.md`](../quality-probe/SKILL.md). For every task in the window:
+**Step 3 — per-task feedback (no silent drops).** Each record carries the probe-computed `delta`. A metric **regressed** when `coverage_pct` or `design_score` *fell*, or any other metric (`shellcheck_*`, `dup_pct`, `secrets`, `code_scanning_*`, `file_loc`, `max_fn_lines`) *rose* — the direction rule in [`check/verbs/probe.md`](../check/verbs/probe.md). For every task in the window:
 
 - **Held the bar** (no regressed metric) → ✓, no action.
 - **Regressed** → list the task, the metric(s), and the delta. The strong default is to hold; a regression whose cause is **not** recorded (in the task's JOURNAL close note / PR) is flagged **"unexplained"**.
