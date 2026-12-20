@@ -136,7 +136,7 @@ class ExemptionTest(unittest.TestCase):
         ex = lta.load_exemptions()
         self.assertEqual([e["glob"] for e in ex.paths if e.get("remove_by") == "T20261212-197892"], [])
         persona = [e for e in ex.paths if e["glob"] == "agent-pairing/assets/ccxp-agent.md"]
-        self.assertEqual(len(persona), 1)
+        self.assertEqual(persona, [], "the persona is scanned now: its call sites use the new names")
 
 
 class CliTest(unittest.TestCase):
