@@ -15,7 +15,7 @@ or config-driven via environment variables with no baked-in default.
 ## Install
 
 This repo is a Claude Code plugin *and* its own single-plugin marketplace,
-so `/plugin` can install all 63 skills in one step:
+so `/plugin` can install all 70 skills in one step:
 
 ```
 /plugin marketplace add xinzweb/ccxp-skills
@@ -129,6 +129,13 @@ Skills are named in two tiers: a plain verb (`/drive`, `/task`) or a domain with
 | `/proof-read` | `/check docs` |
 | `/verification-before-completion` | `/check done` |
 | `/customer-support` | `/support <verb>` |
+| `/verify-site` | `/site verify` |
+| `/memory-to-skill` | `/memory distill` |
+| `/translate-patent` | `/translate patent` |
+| `/1password-env-setup` | `/env setup` |
+| `/help-net` | `/net help` |
+| `/biz-review` | `/biz review` |
+| `/diagnosing-bugs` | `/diagnose` |
 
 ## Skills included
 
@@ -148,13 +155,13 @@ Skills are named in two tiers: a plain verb (`/drive`, `/task`) or a domain with
 | `bus` | Send, read and handle notes between Claude Code sessions on different accounts (profiles) on one machine, through `_bus/bus.sh` |
 | `task` | Router for the task family: `/task new`, `migrate`, `track`, `list`, `next`, `sweep`, `hub`, `top`, `bottom`, `stage`, `claim`, `release` (the old aliases `new-task`, `migrate-task`, `to-task`, `todo`, `top`, `bottom`, `stage` and `claim` were removed in 8.0.0) |
 | `tdd` | Test-first loop reference (seams, anti-patterns, red before green) ported from `mattpocock/skills`; the `/drive` Phase 3.0 code-class gate |
-| `diagnosing-bugs` | Feedback-loop-first debugging discipline (redaction, minimise, ranked hypotheses) ported from `mattpocock/skills`; the `/drive` Phase 3.5 stuck gate |
+| `diagnose` | Feedback-loop-first debugging discipline (redaction, minimise, ranked hypotheses) ported from `mattpocock/skills`; the `/drive` Phase 3.5 stuck gate |
 | `check` | `/check design\|probe\|secrets\|docs\|done`: score a design doc (`design`), probe code quality of the touched files (`probe`), check a diff for secret-handling problems (`secrets`), proof-read a markdown doc (`docs`), or verify with fresh evidence before saying done (`done`) |
 | `iterate` | Adversarial frontier-round interview of a task/plan before implementation; the `/ipm` step 3 pre-IPM design pass |
 | `pr` | `/pr address\|land\|cleanup`: address a PR (CI, review, test plan, tiered merge; a repo's `dev/address-pr-trusted-authors.txt` lists extra PR authors it may merge), commit and push changes and open a PR, or clean up branches after merged PRs |
 | `retro` | Weekly retrospective — metrics, analysis, action items |
 | `distill` | Review the agent's decisions against persona, skills and scripts: `review` (dry-run), `d<n>`, `apply` (file conversion tasks, retire enforced decisions); `/retro` Phase 4f calls it |
-| `memory-to-skill` | Review the current clone's auto-memory, prune stale entries, codify recurring ones into a skill/doc/hook |
+| `memory` | `/memory distill`: review the current clone's auto-memory, prune stale entries, turn recurring memories into a durable skill, doc or hook change |
 | `rca` | Diagnose/classify/track root cause for a failed GitHub Actions run |
 | `ci` | `/ci alert\|nightly\|check`: RCA a Slack failure notification (`alert`), investigate a red nightly whose cause may be an upstream input (`nightly`), or check the last day of nightly runs (`check`) |
 | `refresh` | Report what changed since a task/PR/issue was last touched, which citations in it went stale, and which skills now fit it (report-only) |
@@ -169,17 +176,17 @@ Skills are named in two tiers: a plain verb (`/drive`, `/task`) or a domain with
 | `slack` | `/slack send\|replies`: send a Slack notification to a configured channel (`send`), or check for replies on the escalation threads `/drive` opened and the daily standup thread (`replies`) |
 | `routine` | List, run, enable and report configured routines |
 | `mail` | `/mail triage\|clean`: triage the Gmail inbox (summary, top action item, Slack the result) or clean it (archive, label, draft replies for review, never send; `rules` manages the clean rules) |
-| `biz-review` | Read-only business review: runs the sections named in a profile config (any plugin's skills, plus built-in `queue-health` and a needs-reply `email-digest`) and prints one green/amber/red report with the top 3 actions |
-| `1password-env-setup` | Bootstrap a repo's `.env` via `op inject`, plus a content-hash `.envrc` and a standalone `refresh-env` helper |
+| `biz` | `/biz review`: the read-only business review report from the sections named in the profile config |
+| `env` | `/env setup`: bootstrap or refresh a repo's 1Password-backed `.env` (refresh-env helper, hash-checking `.envrc`, `op inject`) |
 
 ### General-purpose utility
 
 | Skill | Purpose |
 |-------|---------|
-| `verify-site` | Local preview + automated test-plan checks for a site PR |
-| `help-net` | Triage traveler network issues on macOS (GFW, throttle, MTU, DNS, VPN) |
+| `site` | `/site verify`: verify a site PR: local preview, run the test plan's automated checks, tick boxes |
+| `net` | `/net help`: diagnose a degraded network on the road (GFW, throttle, MTU, DNS, VPN), live or as a pre or post-trip checklist |
 | `md-to-pdf` | Convert markdown to PDF with scaled images, CJK support |
-| `translate-patent` | Translate a patent DOCX from Chinese to English |
+| `translate` | `/translate patent`: translate a patent DOCX from Chinese to English (extract, translate, ASCII-diagram the images) |
 
 ### Cloudflare developer platform
 
@@ -199,7 +206,7 @@ Skills are named in two tiers: a plain verb (`/drive`, `/task`) or a domain with
 
 ### Ask-first skills (model-invoked, user-approved)
 
-`autopilot`, `memory-to-skill`, `agent-pairing`, `cleanup-branch`, `epic`, `/pr cleanup` (only that verb of the `pr` router) and `/task track` (only that verb of the `task` router; `/task list`, `next`, `sweep` and the rest stay unprompted) are model-visible, but the plugin's `hooks/skill-ask.sh` PreToolUse hook (matcher `Skill`) makes Claude Code prompt you before the model may run them. Typed `/skill` is unaffected. Edit `hooks/ask-skills.txt` to change the list (a `name:verb` line asks only when the first word of the call's args is `verb`). Headless `-p`, `dontAsk` and dispatched sub-agents cannot answer the prompt, so the call is denied there. Every other skill is model-invocable with no prompt.
+`autopilot`, `memory-to-skill`, `agent-pairing`, `cleanup-branch`, `epic`, `/pr cleanup` (only that verb of the `pr` router), `/memory distill` and `/task track` (only that verb of the `task` router; `/task list`, `next`, `sweep` and the rest stay unprompted) are model-visible, but the plugin's `hooks/skill-ask.sh` PreToolUse hook (matcher `Skill`) makes Claude Code prompt you before the model may run them. Typed `/skill` is unaffected. Edit `hooks/ask-skills.txt` to change the list (a `name:verb` line asks only when the first word of the call's args is `verb`). Headless `-p`, `dontAsk` and dispatched sub-agents cannot answer the prompt, so the call is denied there. Every other skill is model-invocable with no prompt.
 
 ### Delete guard (`rm-guard` hook)
 

@@ -581,8 +581,8 @@ e2e_setup() {
 
 @test "SKILL.md names only scripts that exist, and does not name check-links.sh" {
   local s
-  for s in $(grep -oE '[a-z0-9-]+\.sh' "$REPO_ROOT/verify-site/SKILL.md" | sort -u); do
+  for s in $(grep -oE '[a-z0-9-]+\.sh' "$REPO_ROOT/site/verbs/verify.md" | sort -u); do
     [ -f "$SCR/$s" ] || [ -f "$REPO_ROOT/_gh/$s" ] || { echo "SKILL.md names missing script: $s" >&2; return 1; }
   done
-  if grep -q 'check-links' "$REPO_ROOT/verify-site/SKILL.md"; then return 1; fi
+  if grep -q 'check-links' "$REPO_ROOT/site/verbs/verify.md"; then return 1; fi
 }

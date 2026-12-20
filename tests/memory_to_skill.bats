@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # Tests for memory-to-skill/scripts/find-memory-dir.sh — deterministic
 # resolution of the current clone's Claude Code auto-memory directory from
-# its working-directory path (see memory-to-skill/SKILL.md).
+# its working-directory path (see memory/verbs/distill.md).
 
 load test_helper
 setup() {

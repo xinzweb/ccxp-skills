@@ -33,7 +33,21 @@
     {"glob": "verification-before-completion/SKILL.md", "why": "the deprecated alias skill names its own old name", "remove_by": "T20261220-170310"},
     {"glob": "tests/check_router.bats", "why": "the check alias tests name the old skills", "remove_by": "T20261220-170310"},
     {"glob": "customer-support/SKILL.md", "why": "the deprecated alias skill names its own old name", "remove_by": "T20261220-170310"},
-    {"glob": "tests/support_router.bats", "why": "the support alias tests name the old skills", "remove_by": "T20261220-170310"}
+    {"glob": "tests/support_router.bats", "why": "the support alias tests name the old skills", "remove_by": "T20261220-170310"},
+    {"glob": "verify-site/SKILL.md", "why": "the deprecated alias skill names its own old name", "remove_by": "T20261220-170310"},
+    {"glob": "tests/site_router.bats", "why": "the site alias tests name the old skills", "remove_by": "T20261220-170310"},
+    {"glob": "memory-to-skill/SKILL.md", "why": "the deprecated alias skill names its own old name", "remove_by": "T20261220-170310"},
+    {"glob": "tests/memory_router.bats", "why": "the memory alias tests name the old skills", "remove_by": "T20261220-170310"},
+    {"glob": "translate-patent/SKILL.md", "why": "the deprecated alias skill names its own old name", "remove_by": "T20261220-170310"},
+    {"glob": "tests/translate_router.bats", "why": "the translate alias tests name the old skills", "remove_by": "T20261220-170310"},
+    {"glob": "1password-env-setup/SKILL.md", "why": "the deprecated alias skill names its own old name", "remove_by": "T20261220-170310"},
+    {"glob": "tests/env_router.bats", "why": "the env alias tests name the old skills", "remove_by": "T20261220-170310"},
+    {"glob": "help-net/SKILL.md", "why": "the deprecated alias skill names its own old name", "remove_by": "T20261220-170310"},
+    {"glob": "tests/net_router.bats", "why": "the net alias tests name the old skills", "remove_by": "T20261220-170310"},
+    {"glob": "biz-review/SKILL.md", "why": "the deprecated alias skill names its own old name", "remove_by": "T20261220-170310"},
+    {"glob": "tests/biz_router.bats", "why": "the biz alias tests name the old skills", "remove_by": "T20261220-170310"},
+    {"glob": "diagnosing-bugs/SKILL.md", "why": "the deprecated alias skill names its own old name", "remove_by": "T20261220-170310"},
+    {"glob": "tests/diagnose_alias.bats", "why": "the diagnose alias test names the old skill", "remove_by": "T20261220-170310"}
   ],
   "line_markers": [
     {"text": "/support -> /to-task", "why": "rename note: the legacy support-issue alias pre-dates the /support to /to-task rename (history, not a use)"},
@@ -55,6 +69,13 @@
     {"text": "| `/secrets-check` | `/check secrets` |", "why": "README Renamed table: the old name is the point of the row", "remove_by": "T20261220-170310"},
     {"text": "| `/proof-read` | `/check docs` |", "why": "README Renamed table: the old name is the point of the row", "remove_by": "T20261220-170310"},
     {"text": "| `/verification-before-completion` | `/check done` |", "why": "README Renamed table: the old name is the point of the row", "remove_by": "T20261220-170310"},
-    {"text": "| `/customer-support` | `/support <verb>` |", "why": "README Renamed table: the old name is the point of the row", "remove_by": "T20261220-170310"}
+    {"text": "| `/customer-support` | `/support <verb>` |", "why": "README Renamed table: the old name is the point of the row", "remove_by": "T20261220-170310"},
+    {"text": "| `/verify-site` | `/site verify` |", "why": "README Renamed table: the old name is the point of the row", "remove_by": "T20261220-170310"},
+    {"text": "| `/memory-to-skill` | `/memory distill` |", "why": "README Renamed table: the old name is the point of the row", "remove_by": "T20261220-170310"},
+    {"text": "| `/translate-patent` | `/translate patent` |", "why": "README Renamed table: the old name is the point of the row", "remove_by": "T20261220-170310"},
+    {"text": "| `/1password-env-setup` | `/env setup` |", "why": "README Renamed table: the old name is the point of the row", "remove_by": "T20261220-170310"},
+    {"text": "| `/help-net` | `/net help` |", "why": "README Renamed table: the old name is the point of the row", "remove_by": "T20261220-170310"},
+    {"text": "| `/biz-review` | `/biz review` |", "why": "README Renamed table: the old name is the point of the row", "remove_by": "T20261220-170310"},
+    {"text": "| `/diagnosing-bugs` | `/diagnose` |", "why": "README Renamed table: the old name is the point of the row", "remove_by": "T20261220-170310"}
   ]
 }

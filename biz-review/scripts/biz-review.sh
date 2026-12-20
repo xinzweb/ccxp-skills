@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# biz-review.sh: read-only helpers for /biz-review (config, queue-health, email-query, email-flag, assemble).
+# biz-review.sh: read-only helpers for /biz review (config, queue-health, email-query, email-flag, assemble).
 # Usage: biz-review.sh <config|queue-health|email-query|email-flag|assemble> [args]; see biz_review.py.
 set -euo pipefail
 

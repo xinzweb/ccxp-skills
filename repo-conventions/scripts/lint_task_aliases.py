@@ -63,6 +63,13 @@ REPLACEMENTS = {
     "proof-read": "/check docs",
     "verification-before-completion": "/check done",
     "customer-support": "/support <verb>",
+    "verify-site": "/site verify",
+    "memory-to-skill": "/memory distill",
+    "translate-patent": "/translate patent",
+    "1password-env-setup": "/env setup",
+    "help-net": "/net help",
+    "biz-review": "/biz review",
+    "diagnosing-bugs": "/diagnose",
 }
 
 # Old names that are also a router now: allowed when the next word is one of the verbs.

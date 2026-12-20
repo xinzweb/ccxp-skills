@@ -394,7 +394,7 @@ implement stage ran as a subagent, so confirm the working-tree changes match the
 
 Triggers (any of): a test won't go green after 2 fix attempts; a behavior contradicts the design's stated invariant; a pipeline fails in a way the pre-merge check can't explain; you catch yourself "trying things" rather than forming hypotheses.
 
-When triggered, invoke `ccxp-skills:diagnosing-bugs` before continuing — it enforces a feedback-loop-first, hypothesis-driven discipline over trial-and-error. Soft trigger: invoke when the smell appears, not on every test failure.
+When triggered, invoke `/diagnose` before continuing — it enforces a feedback-loop-first, hypothesis-driven discipline over trial-and-error. Soft trigger: invoke when the smell appears, not on every test failure.
 
 #### Phase 3.6: Before declaring impl complete — invoke `/check done` (`pre-pr`)
 
@@ -550,7 +550,7 @@ Then **append a "Skills invoked" block to the task body** before the close (Phas
 
 - TDD (`ccxp-skills:tdd`): {yes — Phase 3.0, code-class | no — docs-class}
 - Verification (`/check done`): yes — Phase 3.6 + 7.0 + /pr address §2.a ×{N}
-- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): {yes — Phase 3.5 when X | no — didn't get stuck}
+- Diagnosing bugs (`/diagnose`): {yes — Phase 3.5 when X | no — didn't get stuck}
 - Receiving code review (`superpowers:receiving-code-review`): {yes — /pr address §2.d, {N} pushbacks | no — no Copilot comments}
 ```
 

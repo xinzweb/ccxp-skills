@@ -223,7 +223,7 @@ explicit choice for a repo that wants it.
    next step.
 6. **Secrets bootstrap**: independent of step 4's outcome — run this
    regardless of whether step 4 found or fixed anything.
-   - If `.env.tpl` exists, dispatch `/1password-env-setup`. Otherwise
+   - If `.env.tpl` exists, dispatch `/env setup`. Otherwise
      skip — most repos don't use the 1Password-backed secrets flow, and
      "skip" here means don't interrupt mid-flow to announce it, not omit
      it from step 8's summary.

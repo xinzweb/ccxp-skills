@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""biz_review.py: the deterministic parts of /biz-review (read-only; writes only to stdout).
+"""biz_review.py: the deterministic parts of /biz review (read-only; writes only to stdout).
 
   biz_review.py config [--config F]
       validate the profile config, print one TSV row per section: idx name kind skill args note

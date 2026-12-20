@@ -8,7 +8,7 @@
 # epic drives many tasks. Typed /skill is unaffected.
 # task is the router: only `/task track` (the verb that files a task from a URL)
 # asks; list, next, sweep, top and the rest stay unprompted.
-# pr is a router too: only `/pr cleanup` (it deletes branches) asks.
+# pr is a router too: only `/pr cleanup` (it deletes branches) asks; likewise `/memory distill`.
 autopilot
 memory-to-skill
 agent-pairing
@@ -16,3 +16,4 @@ cleanup-branch
 epic
 task:track
 pr:cleanup
+memory:distill
