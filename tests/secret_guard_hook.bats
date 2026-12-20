@@ -238,6 +238,8 @@ commit_allow() {
   assert_allowed 'for pat in a b; do bash -x ./t.sh; echo $pat; done'
   assert_blocked 'echo "$PAT"'
   assert_blocked 'echo "$GH_PAT"'
+  assert_blocked 'echo "$gh_pat"'
+  assert_blocked 'echo "$github_pat"'
   assert_blocked 'echo "$GH_TOKEN"'
   assert_blocked "echo ${P1}${BODY}"
   assert_blocked "echo github_""pat_${BODY}${BODY}"
@@ -247,6 +249,8 @@ commit_allow() {
   assert_blocked "$(printf 'cat > /tmp/s.sh <<EOF\necho "$GH_TOKEN"\nEOF\nbash /tmp/s.sh')"
   assert_blocked "$(printf 'bash <<EOF\necho "$GH_TOKEN"\nEOF')"
   assert_blocked "$(printf 'cat > s.sh <<EOF\ncurl --token abc123def456\nEOF\n. ./s.sh')"
+  assert_blocked "$(printf 'sudo bash <<EOF\necho "$GH_TOKEN"\nEOF')"
+  assert_blocked "$(printf 'ssh h python3.11 - <<EOF\nprint(1)\nEOF\nX=1 bash <<EOF\necho "$GH_TOKEN"\nEOF')"
   assert_allowed "$(printf 'cat > /tmp/s.sh <<EOF\necho hello\nEOF\nbash /tmp/s.sh')"
   assert_allowed "$(printf 'cat > notes.md <<EOF\nnever echo $GH_TOKEN\nEOF')"
 }
