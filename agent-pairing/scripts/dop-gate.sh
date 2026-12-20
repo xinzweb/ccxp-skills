@@ -4,10 +4,10 @@
 #   dop-gate.sh limit             the effective limit: unlimited | <n> (0 = no new job)  (read-only)
 #   dop-gate.sh cap [show | set <n> | clear]   the owner DOP cap (n >= 1), kept in the usage-mode state directory; show prints the number or "none"
 # Limits (usage-mode.sh um-dop-of): GREEN none, AMBER 1 job at a time, RED 0: no dispatch of any kind, no override, whatever the running count or
-# the owner cap (autopilot-flagged jobs included). The owner cap lowers GREEN and AMBER further (effective = the smaller). Running jobs = the running rows of this session's ledger (ledger.sh file), without the
+# the owner cap (autopilot-flagged jobs included). The owner cap (n >= 1) lowers GREEN only, never AMBER or RED (effective = the smaller). Running jobs = the running rows of this session's ledger (ledger.sh file), without the
 # autopilot-flagged ones (the autopilot has its own max_dop), without `(reserved)` rows (a number taken by `job next` and not started, possibly abandoned)
 # and without row N (the job being launched has its row already: `job next`).
-# Fails OPEN (exit 0, silent): mode not computable, no ledger, no jq (RED needs no ledger: it refuses first). Messages: "RED: no new jobs, queued",
+# Fails OPEN (exit 0, silent): mode not computable, no ledger, no jq (RED needs no ledger: it refuses before the ledger is read). Messages: "RED: no new jobs, queued",
 # "AMBER: 1 job at a time, queued", "DOP cap <n>: queued".
 set -euo pipefail
 

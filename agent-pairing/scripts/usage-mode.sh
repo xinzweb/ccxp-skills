@@ -6,7 +6,7 @@
 #   usage-mode.sh [--explain | --json | --display] [--no-write]    (--display: `🟡 AMBER`, for people; the default stays the bare word)
 #
 # Mode effect (d258, amended by d100000201/d100000202, T20261220-399715): DOP only, never a model switch. GREEN no new cap, AMBER 1 job at
-# a time, RED 0 (no new job at all, no override); an owner cap (dop-gate.sh cap) lowers GREEN and AMBER further. `um-dop-of MODE` is the ONE
+# a time, RED 0 (no new job at all, no override); an owner cap (dop-gate.sh cap) lowers GREEN only. `um-dop-of MODE` is the ONE
 # mode to DOP table (dop-gate.sh sources it). --explain prints the DOP on its second line, then one line per window.
 #
 # Inputs: `hud-rate-cache.sh read` (used %, reset time) and `history` / `history-week` (usage samples). HUD_RATE_NOW is the
