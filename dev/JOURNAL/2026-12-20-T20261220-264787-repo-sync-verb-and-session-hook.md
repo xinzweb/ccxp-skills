@@ -1,12 +1,12 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: owner conversation 2026-12-20 ("i kept running the sync ... prompt, anyway to automate it as part of the ccxp workflow?" then "file it")
 type: feature
 description: /repo sync fast-forwards the owner's registered clones; opt-in SessionStart hook does it for the session repo
-claimed_by: cc1-9f320372:aa73969d2af07183
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-14
 ---
 
@@ -39,3 +39,17 @@ scheduled: 2026-12-14
 
 - MINOR change under the owner's rule: no version bump, no tag, no release.
 - Merged through `/address-pr` with green CI; tests above pass; persona size test passes.
+
+## Closed (2026-12-20)
+
+- Shipped in the PR that adds `repo/scripts/repo-sync.sh`, the `/repo sync` verb, the opt-in `autosync` SessionStart mode (default OFF, `CCXP_AUTO_SYNC=1` turns it on, matching the owner's cautious stance), the persona wording change (still 38422 bytes or less) and `tests/repo_sync.bats` (15 tests).
+- Done criteria mapped: dirty, non-default, diverged, current, success, off switch and other-account tests in `tests/repo_sync.bats`; persona size and wording in `tests/session_brief_hook.bats` and `tests/agent_pairing.bats`.
+- Design approved in the task body filed from the owner's proposal; no design PR.
+- No version bump, tag or release (MINOR under the owner's rule).
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no, tests written alongside the code in one pass
+- Verification (`ccxp-skills:verification-before-completion`): yes, bats run before the PR
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no
+- Receiving code review (`superpowers:receiving-code-review`): see PR
