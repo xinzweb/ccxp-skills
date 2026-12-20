@@ -28,6 +28,8 @@ bash <plugin>/hud/scripts/ledger.sh lint-profile                       # warn: d
 bash <plugin>/hud/scripts/ledger.sh ctxname <file name>   # parse a context file name into n= r= t= slug= (see "Context file naming")
 ```
 
+**Running means running now** (T20261219-245633): a started job. `job next` only reserves a number, as a `(reserved)` row in `.running` (kept so the number is never reused; `start` fills it, `finish` and `reconcile` still see it). Reserved rows are never counted or listed as running: not in `show` (`running` omits them, `reserved` lists their numbers), `reply`, `render`, `ccxp-ledger.md`, `check`, the HUD `WORKING` count or `running_total`, or `dop-gate.sh`. One definition, `hud/scripts/ledger-running.sh`, sourced by all of them; autopilot rows are the one difference (running now, shown in the HUD band, left out of the gate, the details WORK row and the profile total).
+
 The JSON is the source of truth: the dispatcher composes the Running / Next / Parked sections of each reply from `render` (or `show`) and changes them only through these calls, so reply and file cannot drift.
 
 The reply's single `Next:` section (open questions and user-only actions together) and ref numbers (the dispatcher persists what it prints in its reply, so a restart can rebuild it):
