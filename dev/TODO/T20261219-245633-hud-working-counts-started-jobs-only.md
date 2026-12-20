@@ -1,8 +1,12 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: owner request in conversation, 2026-12-19
 type: bug
+claimed_by: cc1-9f320372:280f7686e806b71e
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-14
 ---
 
 # T20261219-245633: HUD WORKING counts only started jobs, not "(reserved)" number reservations
