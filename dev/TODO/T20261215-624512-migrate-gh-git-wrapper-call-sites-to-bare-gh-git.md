@@ -20,7 +20,7 @@ description: migrate the ~375 `bash _gh/gh.sh` / `_gh/git.sh` call references to
 
 - Gate: the owner has installed `ccxp-gh` (`bash _gh/go/install.sh`) and linked `gh`/`git` into `~/workspace/.bin` (outside any PR).
 - Replace `bash <skills-root>/_gh/gh.sh ...` with bare `gh ...` and `_gh/git.sh` with `git ...` in skills, scripts and tests; keep behavior for non-workspace callers in mind (implicit mode acts only under `~/workspace`).
-- Reconcile with T20261016-278922: it lints bare network `gh`/`git` out of skills; this migration reverses that rule, so settle which lint survives first.
+- T20261016-278922 (lint forbidding bare `gh`/`git`) was retired as superseded by this task (owner, 2026-12-20).
 - Delete `_gh/gh.sh`, `_gh/git.sh`, `_gh/shims/`, the tests that only cover them (`tests/gh-wrapper-*.bats`, `tests/gh_shims.bats`), and fix `_session/_lib.sh`'s `_session_gh`.
 - GitHub Actions: no `ccxp-gh` there, bare `gh`/`git` use the runner's `GH_TOKEN`.
 

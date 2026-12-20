@@ -1,14 +1,13 @@
 ---
-status: In Progress
+status: Done
 scheduled: 2026-10-26
 estimation: 3
 source: split from T20261012-280694 (2026-10-16) — that task narrowed to a
   single bug fix (broken-awk account parsing) so it could ship on its own;
   this carries the rest of its original scope forward
 related: T20261012-280694, T20260925-219021
-claimed_by: cc1-9f320372:0d0e8446f4284a23
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
 ---
 
 # T20261016-278922: lint forbid bare network gh/git in skills + remaining `_gh` wrapper hardening
@@ -108,3 +107,17 @@ claimed_session: 6dc8b215
 - [ ] Open question resolved: rename to `xpgh`/`xpgit` vs shims only
       (recommendation carried from the original design: shims, keep paths
       stable).
+
+## Closed (2026-12-20)
+
+- Retired unshipped: superseded by T20261215-624512, at the owner's word: "i see T20261215-624512 supersedes the T20261016-278922, and we need to retire the lint one."
+- Nothing of this task's scope shipped: no bare-call lint, no `_gh` hardening, no `xpgh`/`xpgit` shims; the Done criteria above stay unticked on purpose.
+- T20261215-624512 migrates every call site to bare `gh`/`git` and deletes the `_gh` forwarders and shims, which reverses the lint's rule and removes the code it would harden.
+- Leftovers, moot once the wrappers are deleted:
+  - Neutralizing ambient `GITHUB_TOKEN` in the `gh auth status`/`gh auth token` probes.
+  - `clone`/`fetch`/`ls-remote` from outside a repo (account from the URL owner).
+  - The `xpgh`/`xpgit` rename-vs-shims open question.
+
+## Skills invoked
+
+- drive close mechanics (`close-move.sh`, `verify-close.sh`)
