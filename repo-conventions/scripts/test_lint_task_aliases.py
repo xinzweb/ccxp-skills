@@ -63,6 +63,7 @@ class MatchTest(unittest.TestCase):
         renamed.update({"email-triage": "/mail triage", "inbox-clean": "/mail clean"})
         renamed.update({"slack": "/slack send", "slack-check-reply": "/slack replies"})
         renamed.update({"design-score": "/check design", "quality-probe": "/check probe", "secrets-check": "/check secrets", "proof-read": "/check docs", "verification-before-completion": "/check done"})
+        renamed.update({"customer-support": "/support <verb>"})
         for k, v in renamed.items():
             self.assertEqual(lta.REPLACEMENTS[k], v)
         self.assertEqual(set(lta.REPLACEMENTS), set(want) | set(renamed))

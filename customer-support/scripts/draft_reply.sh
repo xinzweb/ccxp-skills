@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # draft_reply.sh — private customer-reply draft, deny-list lint, sha256
-# approval check for `/customer-support run` (T20261211-367967; design:
+# approval check for `/support run` (T20261211-367967; design:
 # dev/docs/customer-support-run-design.md "Consent checkpoints").
 # This script NEVER posts anything: it writes a private file and decides,
 # from a hash, whether the file is the text a human approved.

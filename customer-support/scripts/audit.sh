@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# audit.sh — read-only invariant check for /customer-support audit
+# audit.sh — read-only invariant check for /support audit
 # (T20261012-373882). Checks "exactly one status:* label, consistent
 # with open/closed state" across issues in a synxdb-support-shaped
 # repo. Never writes anything — this is the mechanism that would have

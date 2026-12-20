@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# labels.sh — gh I/O for /customer-support's label-driven lifecycle
+# labels.sh — gh I/O for /support's label-driven lifecycle
 # (T20261012-373882). Reads/writes issue labels and close state. The
 # transition *rules* live in state_machine.sh (pure, no I/O); this file is
 # the thin GitHub-talking layer that applies a decided transition.

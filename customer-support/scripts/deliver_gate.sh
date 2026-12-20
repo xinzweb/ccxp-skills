@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# deliver_gate.sh — evidence gate for /customer-support deliver
+# deliver_gate.sh — evidence gate for /support deliver
 # (T20261012-373882). "in-progress -> delivered" must never be a
 # self-report: this is the regression test for the real failure this design
 # documents (synxdb-support#21 — an engineer marked a package delivered when

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# sweep.sh — delivered-timeout sweep for /customer-support (T20261021-266225).
+# sweep.sh — delivered-timeout sweep for /support (T20261021-266225).
 # An open issue that has sat in `status:delivered` for >= --days (default 14) with no
 # rejection is closed (completed) with a marked "NOT an acceptance" comment,
 # so support/customer can reopen it (a reopen routes through `start`,

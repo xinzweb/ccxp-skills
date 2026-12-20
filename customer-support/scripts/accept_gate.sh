@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# accept_gate.sh — identity gate for /customer-support accept (T20261012-373882).
+# accept_gate.sh — identity gate for /support accept (T20261012-373882).
 #
 # "delivered -> closed (completed)" must never be self-applied by the
 # delivering engineer — it is support-team-only (design doc "Transition

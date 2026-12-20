@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# transition.sh — single enforced entrypoint for a /customer-support
+# transition.sh — single enforced entrypoint for a /support
 # subcommand (T20261012-373882, hardened per independent review of
 # ccxp-skills#346). Resolves the current primary label, asks
 # state_machine.sh for the next one, runs the relevant gate
@@ -77,7 +77,7 @@ cs-transition() {
       # together. The URL is resolved first (task_url.sh): when the task cannot
       # be resolved nothing is posted and the label does not move. Plain
       # `triage <repo> <issue>` with no --task is unchanged.
-      # T20261211-734931 (d99): /customer-support serves the internal support team
+      # T20261211-734931 (d99): /support serves the internal support team
       # only (synxdb-support issues are internal), so `--task` posts the tracking
       # comment BY DEFAULT again, so the team sees developer updates. `--task-comment`
       # is kept as an accepted explicit opt-in (no-op) for 7.0.0-era scripts.

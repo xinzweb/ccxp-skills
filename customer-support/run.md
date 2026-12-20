@@ -1,4 +1,4 @@
-# `/customer-support run <issue-ref> [--plan] [--until <step>]`
+# `/support run <issue-ref> [--plan] [--until <step>]`
 
 Orchestration prose for the `run` subcommand. Design:
 [customer-support-run-design.md](../dev/docs/customer-support-run-design.md).

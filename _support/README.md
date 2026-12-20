@@ -3,7 +3,7 @@
 Shared by `/task track` (intake, for its designated-support-repo branch) and
 the `type == support` branch of `/drive`, `/check design` and `/pr address`.
 Nothing here posts to an issue — lifecycle posting (triage/deliver/accept/
-etc.) is `/customer-support`'s job.
+etc.) is `/support`'s job.
 
 ## Scripts
 
