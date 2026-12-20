@@ -12,12 +12,12 @@ set -euo pipefail
 
 function alias-notice() {
   local old="${1:-}" domain="${2:-}" verb="${3:-}"
-  local word='^[a-z0-9][a-z0-9-]*$'
+  local word='^[a-z0-9][a-z0-9-]*$' placeholder='^([a-z0-9][a-z0-9-]*|[<]verb[>])$'
   if [[ ! "$old" =~ $word || ! "$domain" =~ $word ]]; then
     echo "usage: notice.sh <old> <domain> [<verb>]" >&2
     return 2
   fi
-  if [[ -n "$verb" && ! "$verb" =~ ^([a-z0-9][a-z0-9-]*|\<verb\>)$ ]]; then
+  if [[ -n "$verb" && ! "$verb" =~ $placeholder ]]; then
     echo "usage: notice.sh <old> <domain> [<verb>]" >&2
     return 2
   fi
