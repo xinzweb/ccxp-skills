@@ -24,14 +24,14 @@ routines:
   #     description: Investigate every failed nightly run of the last day
   #     schedule: {days: daily, at: "08:00", once_per: day}
   #     steps:
-  #       - {skill: "/ci check"}
+  #       - {skill: "/ci", args: "check"}
   # Alerts: registered only so `/routine list|show` shows it. The persona's inline "Slack alerts check" does the
   # work, unconditionally, and an `every:` routine is never claimed as a job; do not run it by hand.
   alerts:
     description: Slack alerts check (run inline by the persona, never as a job)
     schedule: {every: 5m}
     steps:
-      - {skill: "/ci alert"}
+      - {skill: "/ci", args: "alert"}
   # Standup is built in (see routines.default.yml); override only what you want to change.
   standup:
     schedule: {at: "08:30"}
