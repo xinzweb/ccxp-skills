@@ -1,13 +1,13 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: job 1409, found in released 10.0.0 by the previous job (2026-12-20)
 description: _gh/fresh-base.sh still defaults to the deleted _gh/git.sh forwarder; default to bare git and guard against such defaults
 type: bug
 related: T20261215-624512
-claimed_by: cc1-9f320372:41e47c5638342457
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-14
 ---
 
@@ -26,3 +26,18 @@ scheduled: 2026-12-14
 - The whole repo (scripts, hooks, SKILL.md, verbs, docs, tests) holds no other default, fallback or variable pointing at `_gh/gh.sh`, `_gh/git.sh` or `_gh/shims`.
 - `tests/gh_bare_calls.bats` catches sibling-style references.
 - PATCH or MINOR; no version bump, tag or release.
+
+## Closed (2026-12-20)
+
+- Shipped in PR #789: `_gh/fresh-base.sh` defaults to bare `git`; stale `_gh/ci-triage.sh` comment fixed.
+- Tests: `tests/fresh_base.bats` (two tests with `FRESH_BASE_GIT` unset), `tests/gh_bare_calls.bats` (two guards: no bare `gh.sh` / `git.sh` name, no non-bare gh/git variable default). Red before the fix, green after; a mutation with a script-path default fails the guard.
+- Repo-wide grep found no other default, fallback or variable pointing at `_gh/gh.sh`, `_gh/git.sh` or `_gh/shims`.
+- Quality regression (max_fn_lines,file_loc): the probe counts the whole touched test files and the added bats tests and guard helpers; production code shrank (`fresh-base-git` is one line).
+- Follow-ups: none.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): yes, tests written red first (docs say Phase 3.0 code-class)
+- Verification (`ccxp-skills:verification-before-completion`): yes, Phase 3.6 and /address-pr gates
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): no findings to answer
