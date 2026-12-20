@@ -1546,13 +1546,13 @@ function busLiveSegs(o: { seen: number; alive?: boolean }, nowMs: number, plain:
 }
 
 /**
- * The cross-account bus cell, short on purpose (T20261216-423454). Set up (the helper sends a `name`): `bus ↑3 ↓5` = 3 notes sent and
+ * The cross-account bus cell, short on purpose (T20261216-423454). Set up (the helper sends a `name`): `BUS ↑3 ↓5` = 3 notes sent and
  * 5 received in the retention window (`~` after the arrow when the count may be low); the session's name stays out of the band (details
- * has it). Notes still queued (delivery receipts) add `⏳2`, in the warning colour once one has waited too long (`queued_late`): `bus ↑3 ↓5 ⏳2`.
- * With unread notes (the whole cell in the warning colour) `bus ✉2 home ↑3 ↓5` (`✉2` alone when the sender is unknown). Another profile
- * registered under the same name (warning colour; the counts mix two profiles, so they are left out): `bus work ⚠ name shared`, then `bus work ⚠`.
- * Narrow steps: the cell without the counts (`bus ⏳2`, or `bus ✉2` when unread), then dropped. An older helper (no `name`): only the
- * unread forms, `bus ✉2 home`, then `bus ✉2`. `full` (details) is one short row: `bus home/ccxp · ↑3 ↓5 · home 3h`.
+ * has it). Notes still queued (delivery receipts) add `⏳2`, in the warning colour once one has waited too long (`queued_late`): `BUS ↑3 ↓5 ⏳2`.
+ * With unread notes (the whole cell in the warning colour) `BUS ✉2 "home" ↑3 ↓5` (`✉2` alone when the sender is unknown). Another profile
+ * registered under the same name (warning colour; the counts mix two profiles, so they are left out): `BUS "work" ⚠ name shared`, then `BUS "work" ⚠`.
+ * Narrow steps: the cell without the counts (`BUS ⏳2`, or `BUS ✉2` when unread), then dropped. An older helper (no `name`): only the
+ * unread forms, `BUS ✉2 "home"`, then `BUS ✉2`. `full` (details) is one short row: `BUS "home/ccxp" · ↑3 ↓5 · "home" ♥ 3h`.
  */
 export function busVariants(b: Bus, full = false, nowMs: number = Date.now()): Variants {
   const unreadWord = `${b.unread} unread note${b.unread === 1 ? '' : 's'}`
