@@ -1,11 +1,14 @@
 ---
-status: Open
-scheduled: 2026-12-21
+status: In Progress
+scheduled: 2026-12-14
 estimation: 3
 depends_on: [ext:ccxp-gh installed and linked as gh/git in ~/workspace/.bin on the owner's machine]
 source: T20261020-231370 stage 2 close 2026-12-15; its design says a follow-up task migrates call sites to bare gh/git, then the forwarders are deleted
 related: T20261020-231370, T20261016-278922, T20261211-329948
 description: migrate the ~375 `bash _gh/gh.sh` / `_gh/git.sh` call references to bare gh/git, then delete the forwarders and _gh/shims
+claimed_by: cc1-9f320372:6d4a17124e35b6b1
+claimed_role: interactive
+claimed_session: 6dc8b215
 ---
 
 # T20261215-624512: Migrate gh.sh / git.sh call sites to bare `gh` / `git`, delete the forwarders and bash shims
