@@ -70,7 +70,7 @@ bash <skills-root>/slack/scripts/slack-send.sh [--channel <name>] <remaining arg
 
 ## Fallback wrapper for rituals
 
-- `/ccxp` standup, `/retro` and `/ipm` post via `scripts/slack-fallback.sh [--journal FILE] <message>` when the MCP tool is unavailable (headless cron) or errors.
+- `/ccxp` standup, `/retro` and `/ipm` post via `<skills-root>/slack/scripts/slack-fallback.sh [--journal FILE] <message>` when the MCP tool is unavailable (headless cron) or errors.
 - It sends via `--channel dev`, then prints and appends (to FILE) one line: `Slack post: Posted via webhook fallback — MCP unavailable` or `Slack post FAILED: <reason>` (exit 1, reason URL-scrubbed).
 - Success is judged by `slack-send.sh`'s "sent successfully" line, since that script exits 0 on a webhook 404.
 

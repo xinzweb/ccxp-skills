@@ -209,5 +209,21 @@ class RouterNameTest(unittest.TestCase):
         self.assertEqual(names_in("use /slack."), ["slack"])
 
 
+class SlackRouterTest(unittest.TestCase):
+    """The shipped ALLOWED_NEXT for the slack router (T20261220-162828)."""
+
+    def test_verbs_are_allowed_also_in_table_cells(self):
+        for text in ("/slack send hi", "/slack replies all", "`/slack send\\|replies`: x",
+                     "the `/slack replies`'s live", "/slack send --channel dev x"):
+            with self.subTest(text=text):
+                self.assertEqual(names_in(text), [])
+
+    def test_other_words_and_lookalikes_are_flagged(self):
+        for text in ("/slack hello", "use /slack.", "/slack send_x", "/slack send.md", "/slack send2",
+                     "/slack-check-reply all"):
+            with self.subTest(text=text):
+                self.assertEqual(len(names_in(text)), 1, text)
+
+
 if __name__ == "__main__":
     unittest.main()
