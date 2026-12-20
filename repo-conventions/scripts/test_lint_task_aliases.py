@@ -59,6 +59,7 @@ class MatchTest(unittest.TestCase):
         # two-tier rename (T20261220-277266): one line per family PR
         renamed = {"address-pr": "/pr address", "gcpr": "/pr land", "land": "/pr land",
                    "cleanup-branch": "/pr cleanup"}
+        renamed.update({"labrun-rca": "/ci alert", "nightly-rca": "/ci nightly", "nightly-check": "/ci check"})
         for k, v in renamed.items():
             self.assertEqual(lta.REPLACEMENTS[k], v)
         self.assertEqual(set(lta.REPLACEMENTS), set(want) | set(renamed))

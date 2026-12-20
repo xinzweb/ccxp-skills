@@ -15,7 +15,7 @@ or config-driven via environment variables with no baked-in default.
 ## Install
 
 This repo is a Claude Code plugin *and* its own single-plugin marketplace,
-so `/plugin` can install all 59 skills in one step:
+so `/plugin` can install all 60 skills in one step:
 
 ```
 /plugin marketplace add xinzweb/ccxp-skills
@@ -116,6 +116,9 @@ Skills are named in two tiers: a plain verb (`/drive`, `/task`) or a domain with
 | `/gcpr` | `/pr land` |
 | `/land` | `/pr land` |
 | `/cleanup-branch` | `/pr cleanup` |
+| `/labrun-rca` | `/ci alert` |
+| `/nightly-rca` | `/ci nightly` |
+| `/nightly-check` | `/ci check` |
 
 ## Skills included
 
@@ -143,7 +146,7 @@ Skills are named in two tiers: a plain verb (`/drive`, `/task`) or a domain with
 | `distill` | Review the agent's decisions against persona, skills and scripts: `review` (dry-run), `d<n>`, `apply` (file conversion tasks, retire enforced decisions); `/retro` Phase 4f calls it |
 | `memory-to-skill` | Review the current clone's auto-memory, prune stale entries, codify recurring ones into a skill/doc/hook |
 | `rca` | Diagnose/classify/track root cause for a failed GitHub Actions run |
-| `labrun-rca` | RCA a failed run announced in Slack (permalink, channel id + ts, or run id), reply in the thread |
+| `ci` | `/ci alert\|nightly\|check`: RCA a Slack failure notification (`alert`), investigate a red nightly whose cause may be an upstream input (`nightly`), or check the last day of nightly runs (`check`) |
 | `refresh` | Report what changed since a task/PR/issue was last touched, which citations in it went stale, and which skills now fit it (report-only) |
 | `design-score` | Deterministic 0–100 structural score gating a design doc's Phase 2 → Phase 3 |
 | `quality-probe` | Measure code quality on a task's touched files, record to `dev/quality/metrics.jsonl` |
@@ -157,8 +160,6 @@ Skills are named in two tiers: a plain verb (`/drive`, `/task`) or a domain with
 |-------|---------|
 | `slack` | Send a Slack notification to a configured channel |
 | `routine` | List, run, enable and report configured routines |
-| `nightly-check` | Find failed nightly runs of the last day and run `/rca` or `/labrun-rca` per run |
-| `nightly-rca` | Read-only investigation of a red nightly whose cause may be a moved upstream input; writes a fixed-structure briefing |
 | `slack-check-reply` | Check replies on escalation/standup Slack threads |
 | `email-triage` | Triage the Gmail inbox — summarize, surface the top action item |
 | `biz-review` | Read-only business review: runs the sections named in a profile config (any plugin's skills, plus built-in `queue-health` and a needs-reply `email-digest`) and prints one green/amber/red report with the top 3 actions |

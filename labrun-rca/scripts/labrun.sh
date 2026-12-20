@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# labrun.sh — the mechanical parts of /labrun-rca. It only parses and renders
+# labrun.sh — the mechanical parts of /ci alert. It only parses and renders
 # text; it never posts to Slack and never calls gh (the /slack MCP call and the
 # root-cause diagnosis stay with the skill).
 #

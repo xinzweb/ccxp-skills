@@ -720,7 +720,7 @@ install_outdated_agent() {
   grep -q '^## Slack alerts check$' "$f"
   grep -q 'agent-pairing/scripts/alerts-due.sh check' "$f"
   grep -q '`alerts-due.sh` of "Slack alerts check"' "$f"
-  grep -q '/labrun-rca <channel_id> <ts>' "$f"
+  grep -q '/ci alert <channel_id> <ts>' "$f"
   grep -q 'agent-pairing/alerts.md' "$f"
   grep -E '^tools:.*mcp__claude_ai_Slack__slack_read_channel.*mcp__claude_ai_Slack__slack_read_thread' "$f"
   run grep -E '^tools:.*slack_send_message' "$f"; [ "$status" -ne 0 ]
@@ -744,7 +744,7 @@ install_outdated_agent() {
   grep -q 'Running RCA' "$a"
   grep -q 'Jobs that could collide' "$a"
   grep -q 'never re-dispatch a `ts` that `plan` did not print as `dispatch`' "$a"
-  grep -q 'labrun-rca <channel_id> <ts>' "$a"
+  grep -q '/ci alert <channel_id> <ts>' "$a"
   grep -q 'run id or workflow means empty' "$a"
   grep -q 'alerts-due.sh record' "$a"
   grep -q 'every:` routines' "$r"
