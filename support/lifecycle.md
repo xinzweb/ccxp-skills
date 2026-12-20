@@ -9,7 +9,7 @@ lifecycle: `status:new -> triaged -> in-progress -> delivered -> (closed)`.
 - Other families: `type:bug|enhancement|question`, `severity:1..4`,
   `kb:candidate|published` (`area:*`, `family:*`, `substrate:*`, `track:poc` unchanged).
 - Scheme v2 (2026-10-21) renamed the bare names; old names stay read-side aliases.
-- **All label names live in `scripts/label_names.sh`**; never write a literal
+- **All label names live in `<skills-root>/customer-support/scripts/label_names.sh`**; never write a literal
   elsewhere. Sibling of `/task track` (intake only); design: `T20261012-373882`.
 
 **Never self-reported.** `deliver` is evidence-gated (a real reachability
@@ -40,9 +40,9 @@ support team — the delivering engineer can never close their own delivery.
 
 ### Tracking comment (`triage --task`)
 
-- `scripts/task_url.sh` resolves the task file via the GitHub API; the comment carries an https permalink pinned to a commit SHA (survives the TODO -> JOURNAL move); a task only on an open filing PR links the PR and says so.
+- `<skills-root>/customer-support/scripts/task_url.sh` resolves the task file via the GitHub API; the comment carries an https permalink pinned to a commit SHA (survives the TODO -> JOURNAL move); a task only on an open filing PR links the PR and says so.
 - A bad task ref fails loudly: nothing posted, no label moved. `--task-comment` is a no-op.
-- `--no-task-comment`: label only. `deliver` posts a hidden `<!-- cs-delivered -->` marker, trusted only via `scripts/delivery_marker.sh`; `scripts/run_plan.sh` plans, `scripts/draft_reply.sh` keeps drafts private.
+- `--no-task-comment`: label only. `deliver` posts a hidden `<!-- cs-delivered -->` marker, trusted only via `<skills-root>/customer-support/scripts/delivery_marker.sh`; `<skills-root>/customer-support/scripts/run_plan.sh` plans, `<skills-root>/customer-support/scripts/draft_reply.sh` keeps drafts private.
 
 ## Workflow
 
