@@ -2,5 +2,5 @@
 
 `/support sweep <repo> [--days 14] [--apply]`: auto-close timed-out deliveries.
 
-Read step 1 of [`../lifecycle.md`](../lifecycle.md) and its section 7 (delivered timeout, dry run unless `--apply`) and follow it exactly, with the arguments unchanged.
-The scripts stay in `<skills-root>/customer-support/scripts/`; `transition.sh sweep` is the only writer of labels.
+Read section 7 of [`../lifecycle.md`](../lifecycle.md) (delivered timeout, dry run unless `--apply`; it takes `<owner>/<repo>`, not an issue) and follow it exactly, with the arguments unchanged.
+The scripts stay in `<skills-root>/customer-support/scripts/`; `sweep.sh` lists, and with `--apply` closes through `transition.sh autoclose`.

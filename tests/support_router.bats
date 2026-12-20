@@ -17,7 +17,7 @@ fm_line() { # fm_line <file> <key>: the frontmatter value
   for v in $VERBS; do
     [ -f "$REPO_ROOT/support/verbs/$v.md" ]
     grep -q "verbs/$v.md" "$R"
-    grep -q "transition.sh $v\|/support $v\|run.md\|lifecycle.md" "$REPO_ROOT/support/verbs/$v.md"
+    grep -q "^Read .*\(lifecycle.md\|run.md\)" "$REPO_ROOT/support/verbs/$v.md"
   done
   grep -q 'Never default to a verb' "$R"
   [ "$(wc -c < "$R")" -lt 5000 ]
@@ -27,6 +27,36 @@ fm_line() { # fm_line <file> <key>: the frontmatter value
   for v in run triage start deliver request-confirm accept reject block unblock needs-upstream audit links sweep autoclose; do
     grep -q "^| \`$v" "$REPO_ROOT/support/SKILL.md"
   done
+}
+
+@test "router: a verb names transition.sh only when transition.sh has that subcommand, else the script that really does the work" {
+  for v in triage start deliver request-confirm accept autoclose reject block unblock needs-upstream; do
+    grep -q "transition.sh $v" "$REPO_ROOT/support/verbs/$v.md"
+    grep -qE "(^|[ |])$v(\||\))" "$REPO_ROOT/customer-support/scripts/transition.sh"
+  done
+  for v in links sweep audit run; do
+    ! grep -q "transition.sh $v" "$REPO_ROOT/support/verbs/$v.md"
+  done
+  grep -q 'links.sh' "$REPO_ROOT/support/verbs/links.md"
+  grep -q 'sweep.sh' "$REPO_ROOT/support/verbs/sweep.md"
+  grep -q 'audit.sh' "$REPO_ROOT/support/verbs/audit.md"
+  grep -q 'run_plan.sh' "$REPO_ROOT/support/verbs/run.md"
+}
+
+@test "router: every section a verb names exists in the lifecycle body, and every link in a verb file resolves" {
+  L="$REPO_ROOT/support/lifecycle.md"
+  for f in "$REPO_ROOT"/support/verbs/*.md; do
+    for n in $(grep -oE 'section [0-9]' "$f" | awk '{print $2}' | sort -u); do
+      grep -qE "^### $n\. " "$L" || { echo "$f: no section $n"; false; }
+    done
+    for p in $(grep -oE '\]\((\.\./)[^)#]*' "$f" | sed 's/^](//' | sort -u); do
+      [ -e "$REPO_ROOT/support/verbs/$p" ] || { echo "$f: broken link $p"; false; }
+    done
+  done
+}
+
+@test "router: no bare scripts/ path is left in the lifecycle body" {
+  ! grep -nE '(^|[^/a-zA-Z_-])scripts/[a-z_]+\.sh' "$REPO_ROOT/support/lifecycle.md" | grep -v 'scripts/release/' | grep -v '<skills-root>/'
 }
 
 @test "router: the lifecycle body keeps the gates and its relative links resolve" {

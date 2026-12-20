@@ -147,7 +147,6 @@ Skills are named in two tiers: a plain verb (`/drive`, `/task`) or a domain with
 | `eta` | Projected finish time for the current (or an explicit) task — elapsed vs. remaining estimation |
 | `bus` | Send, read and handle notes between Claude Code sessions on different accounts (profiles) on one machine, through `_bus/bus.sh` |
 | `task` | Router for the task family: `/task new`, `migrate`, `track`, `list`, `next`, `sweep`, `hub`, `top`, `bottom`, `stage`, `claim`, `release` (the old aliases `new-task`, `migrate-task`, `to-task`, `todo`, `top`, `bottom`, `stage` and `claim` were removed in 8.0.0) |
-| `support` | Track a customer-reported GitHub issue as a staged `support` task (intake only, posts nothing) |
 | `tdd` | Test-first loop reference (seams, anti-patterns, red before green) ported from `mattpocock/skills`; the `/drive` Phase 3.0 code-class gate |
 | `diagnosing-bugs` | Feedback-loop-first debugging discipline (redaction, minimise, ranked hypotheses) ported from `mattpocock/skills`; the `/drive` Phase 3.5 stuck gate |
 | `check` | `/check design\|probe\|secrets\|docs\|done`: score a design doc (`design`), probe code quality of the touched files (`probe`), check a diff for secret-handling problems (`secrets`), proof-read a markdown doc (`docs`), or verify with fresh evidence before saying done (`done`) |

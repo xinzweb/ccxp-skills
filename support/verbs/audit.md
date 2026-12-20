@@ -2,5 +2,5 @@
 
 `/support audit <repo>`: read-only label invariant check.
 
-Read step 1 of [`../lifecycle.md`](../lifecycle.md) and its section 6 (read-only) and follow it exactly, with the arguments unchanged.
-The scripts stay in `<skills-root>/customer-support/scripts/`; `transition.sh audit` is the only writer of labels.
+Read section 6 of [`../lifecycle.md`](../lifecycle.md) (read-only; it takes `<owner>/<repo>`, not an issue) and follow it exactly, with the arguments unchanged.
+The scripts stay in `<skills-root>/customer-support/scripts/`; `audit.sh` is read-only and never writes.

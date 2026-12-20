@@ -6,16 +6,16 @@ Turn any URL into a staged task in `dev/TODO/`. Intake only: this skill
 **never posts, comments, labels or edits anything** at the source — outward
 status reporting is a later phase and is opt-in.
 
-**Renamed and generalized from `/support`** (`T20261012-373882`): the old
+**Renamed and generalized from the old intake skill (once named `/support`)** (`T20261012-373882`): the old
 skill only filed GitHub issues under the `support-issue:` key; this one
 accepts any URL under a source-agnostic `source-url:` key and branches by
 URL shape (see Workflow § 1). A support-shaped lifecycle (labels, delivery,
 evidence-gated close) lives in its own sibling skill, `/support` —
-this skill stays intake-only, same as `/support` always was. Fix-side rules
+this skill stays intake-only, same as the old intake skill always was. Fix-side rules
 for a support-type task (repro, e2e regression test, same-commit) are
 unchanged, in [`_support/README.md`](../../_support/README.md).
 
-**No company-specific defaults** (same principle `/support` always had):
+**No company-specific defaults** (same principle the old intake skill always had):
 owner and repo always come from the reference. The one configurable branch
 below (§ 1's "designated support repo") opts in via an env var, never a
 hardcoded org/repo literal in this file or its scripts.
@@ -38,7 +38,7 @@ Branch by what the reference actually is:
 - **A GitHub issue in the designated support repo** — if `$TO_TASK_SUPPORT_REPO`
   (env var, `owner/repo` — unset by default, so this branch never fires
   without explicit opt-in) matches the parsed `owner/repo`: the original
-  `/support` behavior — due-date-from-`due:`-label convention (§ 4), and a
+  intake behavior — due-date-from-`due:`-label convention (§ 4), and a
   task body shaped for `/support`'s lifecycle (`- **Type**:
   support`, `## Customer summary`, `## Repro`, `## Regression test`).
 - **Any other `github.com/<owner>/<repo>/issues/N`** — generic GitHub-issue
@@ -106,7 +106,7 @@ Invoke `/task stage T<id>`, then end with: "Run `/drive T<id>`." Do not claim or
   deliver, etc.) are `/support`'s job, not this skill's.
 - `$TO_TASK_SUPPORT_REPO` is the only configurable branch; it is unset by
   default (no hardcoded org/repo anywhere in this skill or its scripts —
-  owner and repo always come from the reference, same principle `/support`
+  owner and repo always come from the reference, same principle the old intake skill
   always had, enforced by `tests/to-task_neutrality.bats`). A consumer repo
   opts in by exporting it in its own environment, never by editing this
   file.

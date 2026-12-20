@@ -2,7 +2,7 @@
 
 Orchestration prose for the `run` subcommand. Design:
 [customer-support-run-design.md](../dev/docs/customer-support-run-design.md).
-`<skills-root>` and `<owner>/<repo> <number>` are resolved as in `SKILL.md`.
+`<skills-root>` and `<owner>/<repo> <number>` are resolved as in [`../support/lifecycle.md`](../support/lifecycle.md).
 
 `run` is a **stateless loop**: observe durable facts, ask the planner for the next
 step, execute that one step, re-observe. v1 stops at `delivered`.
