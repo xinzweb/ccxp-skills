@@ -15,7 +15,7 @@
 
 set -euo pipefail
 
-GH_SCRIPT="$(dirname "${BASH_SOURCE[0]}")/../../_gh/gh.sh"
+GH_SCRIPT="${GH_SCRIPT:-gh}"
 
 die() { printf 'ERROR: %s\n' "$1" >&2; exit 1; }
 
@@ -80,7 +80,7 @@ run_pr_verified() {
   printf 'BRANCH\tSTATUS\tPR\n'
   while IFS= read -r b; do
     [ -n "$b" ] || continue
-    res="$(bash "$GH_SCRIPT" pr list --head "$b" --state merged --json number,url,mergedAt --jq '.[0]' 2>/dev/null || true)"
+    res="$("$GH_SCRIPT" pr list --head "$b" --state merged --json number,url,mergedAt --jq '.[0]' 2>/dev/null || true)"
     if [ -z "$res" ] || [ "$res" = "null" ]; then
       printf '%s\tskipped: no merged PR\t\n' "$b"
       continue

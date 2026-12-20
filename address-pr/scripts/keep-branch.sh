@@ -10,12 +10,12 @@
 # (release, releases or rel, alone or followed by - / _ .), and anything whose
 # state cannot be read (a kept branch costs nothing; a deleted release does).
 #
-# Env (tests): GH_SH overrides the gh wrapper (default _gh/gh.sh).
+# Env (tests): GH_SH overrides the gh command (default gh).
 
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-GH_SH="${GH_SH:-$HERE/../../_gh/gh.sh}"
+GH_SH="${GH_SH:-gh}"
 
 [ "$#" -eq 1 ] || { echo "usage: keep-branch.sh <head-ref>" >&2; exit 2; }
 ref="$1"
@@ -23,14 +23,14 @@ ref="$1"
 keep() { echo "$1"; exit 0; }
 
 [ -n "$ref" ] || keep unreadable
-json="$(bash "$GH_SH" repo view --json nameWithOwner,defaultBranchRef 2>/dev/null)" || keep unreadable
+json="$("$GH_SH" repo view --json nameWithOwner,defaultBranchRef 2>/dev/null)" || keep unreadable
 repo="$(printf '%s' "$json" | jq -r '.nameWithOwner // empty' 2>/dev/null)" || repo=""
 default="$(printf '%s' "$json" | jq -r '.defaultBranchRef.name // empty' 2>/dev/null)" || default=""
 [ -n "$repo" ] && [ -n "$default" ] || keep unreadable
 [ "$ref" != "$default" ] || keep default
 
 enc="$(jq -rn --arg b "$ref" '$b | @uri')"
-protected="$(bash "$GH_SH" api "repos/$repo/branches/$enc" 2>/dev/null \
+protected="$("$GH_SH" api "repos/$repo/branches/$enc" 2>/dev/null \
   | jq -r 'if .protected == true then "true" elif .protected == false then "false" else empty end' 2>/dev/null)" || protected=""
 [ "$protected" != true ] || keep protected
 [[ "$(printf '%s' "$ref" | tr '[:upper:]' '[:lower:]')" =~ ^(release|releases|rel)([-/_.]|$) ]] && keep release-name

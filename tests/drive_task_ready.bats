@@ -35,6 +35,8 @@ EOF
 printf '%b' "${GIT_STUB_HEADS:-}"
 EOF
   export GH_SH="$BATS_TEST_TMPDIR/gh.sh" GIT_SH="$BATS_TEST_TMPDIR/git.sh"
+  touch "$BATS_TEST_TMPDIR/gh.sh"; chmod +x "$BATS_TEST_TMPDIR/gh.sh"
+  touch "$BATS_TEST_TMPDIR/git.sh"; chmod +x "$BATS_TEST_TMPDIR/git.sh"
   unset GH_STUB_FAIL GIT_STUB_FAIL GH_STUB_PR GH_STUB_RUN GIT_STUB_HEADS TASK_READY_NO_NET
 }
 

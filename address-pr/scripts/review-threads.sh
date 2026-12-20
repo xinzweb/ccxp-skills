@@ -26,19 +26,19 @@
 #   | 11 only human-opened threads remain (escalate to the owner, do not loop)
 #   | 3 gh/API/git failure (fail closed) | 2 usage.
 #
-# Env (tests): GH_SH overrides the gh wrapper (default _gh/gh.sh).
+# Env (tests): GH_SH overrides the gh command (default gh).
 
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-GH_SH="${GH_SH:-$HERE/../../_gh/gh.sh}"
+GH_SH="${GH_SH:-gh}"
 
 function usage() {
   echo "usage: review-threads.sh list <pr> | reply <pr> <thread-id> (--fixed <sha> | --pushback <file>) | resolve <pr> [--max-pushback N]" >&2
   exit 2
 }
 function fail() { echo "review-threads.sh: $*" >&2; exit 3; }
-function gh_() { bash "$GH_SH" "$@"; }
+function gh_() { "$GH_SH" "$@"; }
 
 # fetch_threads <pr> -> JSON array of ALL review threads on stdout
 function fetch_threads() {

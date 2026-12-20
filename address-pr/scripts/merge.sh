@@ -44,7 +44,7 @@ SUPPORT_GATE_SH="${SUPPORT_GATE_SH:-$HERE/../../_support/gate-pr.sh}"
 ENTRY_GATE_SH="${ENTRY_GATE_SH:-$HERE/entry-gate.sh}"
 KEEP_BRANCH_SH="${KEEP_BRANCH_SH:-$HERE/keep-branch.sh}"
 REVIEW_STATE_SH="${REVIEW_STATE_SH:-$HERE/review-state.sh}"
-GH_SH="${GH_SH:-$HERE/../../_gh/gh.sh}"
+GH_SH="${GH_SH:-gh}"
 
 usage() { echo "usage: merge.sh <pr-number> [--auto] [--match-head <sha>] [--force-claim=<holder>]" >&2; exit 2; }
 refuse() { echo "merge.sh: $1: NOT merging." >&2; exit 30; }
@@ -67,12 +67,12 @@ if ! bash "$PRE_MERGE_CHECK_SH" "$pr"; then
   refuse "pre-merge-check.sh failed for PR #$pr (fix the failures and re-run the gate)"
 fi
 
-view="$(bash "$GH_SH" pr view "$pr" --json author,headRefName,headRefOid,isCrossRepository,statusCheckRollup 2>/dev/null)" \
+view="$("$GH_SH" pr view "$pr" --json author,headRefName,headRefOid,isCrossRepository,statusCheckRollup 2>/dev/null)" \
   || refuse "cannot read PR #$pr"
 author="$(printf '%s' "$view" | jq -r '.author.login // empty' 2>/dev/null)" || author=""
 head_ref="$(printf '%s' "$view" | jq -r '.headRefName // empty' 2>/dev/null)" || head_ref=""
 cross="$(printf '%s' "$view" | jq -r '.isCrossRepository == true' 2>/dev/null)" || cross=""
-me="$(bash "$GH_SH" api user --jq .login 2>/dev/null)" || me=""
+me="$("$GH_SH" api user --jq .login 2>/dev/null)" || me=""
 own=0
 [ -n "$me" ] && [ "$author" = "$me" ] && own=1
 
@@ -135,7 +135,7 @@ case "$why" in
 esac
 if [ "$check_auto_delete" = 1 ] && [ "$cross" != true ]; then
   # `// empty` would turn false into empty, so compare the value itself.
-  setting="$(bash "$GH_SH" repo view --json deleteBranchOnMerge 2>/dev/null | jq -r '.deleteBranchOnMerge == false' 2>/dev/null)" || setting=""
+  setting="$("$GH_SH" repo view --json deleteBranchOnMerge 2>/dev/null | jq -r '.deleteBranchOnMerge == false' 2>/dev/null)" || setting=""
   [ "$setting" = true ] \
     || refuse "head '$head_ref' must be kept (${why:-a branch of a trusted author}) but the repo auto-deletes merged branches (protect it or turn the setting off): NEEDS INPUT"
 fi
@@ -145,4 +145,4 @@ args=(pr merge "$pr")
 args+=(--rebase)
 [ "$delete" = 1 ] && args+=(--delete-branch)
 [ -n "$match" ] && args+=(--match-head-commit "$match")
-bash "$GH_SH" "${args[@]}"
+"$GH_SH" "${args[@]}"

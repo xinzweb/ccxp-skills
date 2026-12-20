@@ -6,7 +6,7 @@
 #
 #   --since ISO   window start, YYYY-MM-DDTHH:MM:SSZ (window.sh's SINCE_ISO)
 #   --repo-root   repo to read (default: cwd); gh runs inside it
-# Env: METRICS_GH   gh command (default `bash <skills-root>/_gh/gh.sh`)
+# Env: METRICS_GH   gh command (default `gh`)
 #      METRICS_RUN_LIMIT  run fetch cap (default 1000, gh's API cap)
 #      METRICS_MIN_SPAN_SECS  smallest window still bisected (default 3600)
 #      METRICS_MAX_FETCHES    gh run list call budget (default 64)
@@ -57,7 +57,7 @@ cd "$repo" || exit 3
 
 # METRICS_GH is split on whitespace (a command plus arguments); the default is
 # built as an array so a skills root containing a space survives.
-if [ -n "${METRICS_GH:-}" ]; then read -r -a gh_cmd <<<"$METRICS_GH"; else gh_cmd=(bash "$ROOT/_gh/gh.sh"); fi
+if [ -n "${METRICS_GH:-}" ]; then read -r -a gh_cmd <<<"$METRICS_GH"; else gh_cmd=(gh); fi
 since_date="${since%%T*}"
 fail() { echo "metrics.sh: $1 failed; no metrics printed" >&2; exit 3; }
 

@@ -27,15 +27,15 @@
 # GH_SH is overridable for hermetic tests.
 set -euo pipefail
 
-GH_SH="${GH_SH:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../_gh" && pwd)/gh.sh}"
+GH_SH="${GH_SH:-gh}"
 
 # Normalize live PR data into the input shape on stdout.
 function has-lgtm-fetch() {
   local pr="$1" view rc timeline
-  view="$(bash "$GH_SH" pr view "$pr" --json author,commits,comments,reviews)" || return 2
-  rc="$(bash "$GH_SH" api --paginate "repos/{owner}/{repo}/pulls/${pr}/comments?per_page=100" \
+  view="$("$GH_SH" pr view "$pr" --json author,commits,comments,reviews)" || return 2
+  rc="$("$GH_SH" api --paginate "repos/{owner}/{repo}/pulls/${pr}/comments?per_page=100" \
     | jq -s 'add // []')" || return 2
-  timeline="$(bash "$GH_SH" api --paginate "repos/{owner}/{repo}/issues/${pr}/timeline?per_page=100" \
+  timeline="$("$GH_SH" api --paginate "repos/{owner}/{repo}/issues/${pr}/timeline?per_page=100" \
     | jq -s 'add // []')" || return 2
   jq -n --argjson v "$view" --argjson rc "$rc" --argjson tl "$timeline" '
     {
@@ -105,7 +105,7 @@ function has-lgtm-main() {
     # Only the gh user's own LGTM: a trusted author (T20261214-375954) must not
     # be able to trigger the bot approval of their own PR.
     local me
-    me="$(bash "$GH_SH" api user --jq .login)" && [ -n "$me" ] || { echo "has-lgtm: cannot read the gh user" >&2; return 2; }
+    me="$("$GH_SH" api user --jq .login)" && [ -n "$me" ] || { echo "has-lgtm: cannot read the gh user" >&2; return 2; }
     [ "$(jq -r '.author // empty' <<<"$data")" = "$me" ] || { echo "has-lgtm: the PR author is not the gh user" >&2; return 1; }
   else
     echo "usage: has-lgtm.sh <pr-number> | --from-json <file> [--after <iso>]" >&2

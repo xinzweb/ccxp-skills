@@ -53,7 +53,7 @@ SKILLS_ROOT="$SKILLS_ROOT" bash "$(dirname "${BASH_SOURCE[0]}")/lint-changed-md.
 git add dev/TODO/*.md
 git commit -m "chore(reclaim): free dead task-claims (ccxp Phase-0 sweep)" -m "$reclaimed"
 git push -u origin HEAD
-pr_url=$(bash "$SKILLS_ROOT/_gh/gh.sh" pr create --fill)
+pr_url=$(gh pr create --fill)
 trap - EXIT
 git checkout main   # never leave the cron working tree on a branch
 

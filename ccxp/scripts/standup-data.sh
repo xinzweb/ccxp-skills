@@ -10,7 +10,7 @@
 #           (portable GNU/BSD). The window is [yesterday 00:00, today 00:00).
 #   --dir   target repo (default: cwd). Everything is read from it.
 # Env:
-#   STANDUP_GH            gh command (default: `bash <skills-root>/_gh/gh.sh`)
+#   STANDUP_GH            gh command (default: `gh`)
 #   STANDUP_PR_TASK_ID    PR number -> task id command (default
 #                         `bash <skills-root>/_session/pr_task_id.sh`)
 #   THREADS_FILE          drive-threads.json (default .claude/state/... in --dir)
@@ -59,7 +59,7 @@ bash "$ROOT/_date/date.sh" dow "$today" >/dev/null || exit 2   # validates --dat
 
 # STANDUP_GH / STANDUP_PR_TASK_ID are split on whitespace (a command plus
 # arguments); the defaults are arrays so a skills root containing a space survives.
-if [ -n "${STANDUP_GH:-}" ]; then read -r -a gh_cmd <<<"$STANDUP_GH"; else gh_cmd=(bash "$ROOT/_gh/gh.sh"); fi
+if [ -n "${STANDUP_GH:-}" ]; then read -r -a gh_cmd <<<"$STANDUP_GH"; else gh_cmd=(gh); fi
 if [ -n "${STANDUP_PR_TASK_ID:-}" ]; then read -r -a prid_cmd <<<"$STANDUP_PR_TASK_ID"; else prid_cmd=(bash "$ROOT/_session/pr_task_id.sh"); fi
 
 ERRS='{}'

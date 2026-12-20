@@ -160,7 +160,7 @@ STUB
 
 # --- cross-repo-guard --------------------------------------------------------
 
-_gh_pass() { printf '#!/usr/bin/env bash\nexec gh "$@"\n' > "$BATS_TEST_TMPDIR/ghpass.sh"; export GH_SH="$BATS_TEST_TMPDIR/ghpass.sh"; }
+_gh_pass() { printf '#!/usr/bin/env bash\nexec gh "$@"\n' > "$BATS_TEST_TMPDIR/ghpass.sh"; chmod +x "$BATS_TEST_TMPDIR/ghpass.sh"; export GH_SH="$BATS_TEST_TMPDIR/ghpass.sh"; }
 _fx() { # <json>
   mkdir -p "$BATS_TEST_TMPDIR/fx"
   printf '%s\n' "$1" > "$BATS_TEST_TMPDIR/fx/pr_list_repo_acme_target_search_${ID//-/_}_state_all.json"

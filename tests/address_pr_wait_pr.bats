@@ -22,6 +22,7 @@ f="$STUB_DIR/poll_$n.json"; [ -f "$f" ] || f="$(ls "$STUB_DIR"/poll_*.json | sor
 cat "$f"
 STUB
   export GH_SH="$STUB_DIR/gh.sh" WAIT_PR_INTERVAL=0 WAIT_PR_TRIES=3
+  touch "$GH_SH"; chmod +x "$GH_SH"
 }
 
 # pr <poll-number> <state> <mergeStateStatus> <reviewDecision> <rollup-json>

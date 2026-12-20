@@ -15,6 +15,7 @@ setup() {
   fake_gh "$FX"
   printf '#!/usr/bin/env bash\nexec gh "$@"\n' > "$BATS_TEST_TMPDIR/gh-sh.sh"
   export GH_SH="$BATS_TEST_TMPDIR/gh-sh.sh"
+  touch "$BATS_TEST_TMPDIR/gh-sh.sh"; chmod +x "$BATS_TEST_TMPDIR/gh-sh.sh"
   # stubs: STUB_OWNER is the pr-owner answer (a call is logged), STUB_TASK the pr_task_id answer
   cat > "$BATS_TEST_TMPDIR/claim.sh" <<'STUB'
 #!/usr/bin/env bash

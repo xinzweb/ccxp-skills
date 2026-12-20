@@ -45,6 +45,7 @@ case "$1 $2" in
 esac
 GH
   export GH_SH="$BATS_TEST_TMPDIR/gh-sh.sh"
+  touch "$BATS_TEST_TMPDIR/gh-sh.sh"; chmod +x "$BATS_TEST_TMPDIR/gh-sh.sh"
 }
 
 prep() { ( cd "$REPO" && run --separate-stderr bash "$FC" prepare 7 "${1:-$HOLDER}" ); }

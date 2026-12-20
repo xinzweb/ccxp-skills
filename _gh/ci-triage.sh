@@ -43,8 +43,6 @@ ci_triage_gh() {
   [ -z "${CI_TRIAGE_REPO:-}" ] || repo_args=(--repo "$CI_TRIAGE_REPO")
   if [ -n "$CI_TRIAGE_GH" ]; then
     "$CI_TRIAGE_GH" "$@" ${repo_args[@]+"${repo_args[@]}"}
-  elif [ -x "$_CI_TRIAGE_DIR/gh.sh" ]; then
-    bash "$_CI_TRIAGE_DIR/gh.sh" "$@" ${repo_args[@]+"${repo_args[@]}"}
   else
     gh "$@" ${repo_args[@]+"${repo_args[@]}"}
   fi

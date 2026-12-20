@@ -54,7 +54,7 @@
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-GH_SH="${GH_SH:-$HERE/../../_gh/gh.sh}"
+GH_SH="${GH_SH:-gh}"
 TASK_CLAIM_SH="${TASK_CLAIM_SH:-$HERE/../../_session/task_claim.sh}"
 
 no() { echo "claim-takeover.sh: $1" >&2; exit 1; }
@@ -70,13 +70,13 @@ pr="$1" id="$2" claimant="$3" gated="$4"
 [[ "$pr" =~ ^[0-9]+$ && "$id" =~ ^T[0-9]+(-[0-9]+)?$ ]] || no "bad arguments"
 if [ "$mode" = free ]; then [ -z "$claimant" ] || no "bad arguments"; else [ -n "$claimant" ] || no "bad arguments"; fi
 
-repo_json="$(bash "$GH_SH" repo view --json nameWithOwner,defaultBranchRef 2>/dev/null)" || no "cannot read the repo"
+repo_json="$("$GH_SH" repo view --json nameWithOwner,defaultBranchRef 2>/dev/null)" || no "cannot read the repo"
 repo="$(printf '%s' "$repo_json" | jq -r '.nameWithOwner // empty' 2>/dev/null)" || repo=""
 branch="$(printf '%s' "$repo_json" | jq -r '.defaultBranchRef.name // empty' 2>/dev/null)" || branch=""
 [ -n "$repo" ] && [ -n "$branch" ] || no "cannot read the repo's name and default branch"
 
-me="$(bash "$GH_SH" api user --jq .login 2>/dev/null)" || me=""
-view="$(bash "$GH_SH" pr view "$pr" --json author,headRefOid,baseRefName,changedFiles 2>/dev/null)" || no "cannot read PR #$pr"
+me="$("$GH_SH" api user --jq .login 2>/dev/null)" || me=""
+view="$("$GH_SH" pr view "$pr" --json author,headRefOid,baseRefName,changedFiles 2>/dev/null)" || no "cannot read PR #$pr"
 field() { printf '%s' "$view" | jq -r "$1 // empty" 2>/dev/null; }
 [ -n "$me" ] && [ "$(field .author.login)" = "$me" ] || no "PR #$pr is not by the gh user"
 [ "$(field .baseRefName)" = "$branch" ] || no "PR #$pr does not target $branch"
@@ -91,7 +91,7 @@ sha="$(field .headRefOid)"
 [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || no "cannot read the head of PR #$pr"
 [ "$sha" = "$gated" ] || no "the head of PR #$pr moved while it was gated"
 
-files="$(bash "$GH_SH" api --paginate "repos/$repo/pulls/$pr/files?per_page=100" 2>/dev/null)" || no "cannot list the files of PR #$pr"
+files="$("$GH_SH" api --paginate "repos/$repo/pulls/$pr/files?per_page=100" 2>/dev/null)" || no "cannot list the files of PR #$pr"
 # one array; its length must be what the PR says it changes (a short list is unreadable, not smaller)
 files="$(printf '%s' "$files" | jq -cs 'add | if type == "array" then . else empty end' 2>/dev/null)" || files=""
 [ -n "$files" ] || no "cannot list the files of PR #$pr"
@@ -180,7 +180,7 @@ fi
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/claim-takeover.XXXXXX")" || no "no temp dir"
 trap 'rm -f "$tmp/base" "$tmp/head" "$tmp/mbase"; rmdir "$tmp" 2>/dev/null' EXIT
 fetch() { # <ref> <path> <out>
-  bash "$GH_SH" api -H 'Accept: application/vnd.github.raw+json' \
+  "$GH_SH" api -H 'Accept: application/vnd.github.raw+json' \
     "repos/$repo/contents/$(jq -rn --arg p "$2" '$p | split("/") | map(@uri) | join("/")')?ref=$(jq -rn --arg r "$1" '$r | @uri')" > "$3" 2>/dev/null
 }
 fetch "$branch" "$path" "$tmp/base" || no "cannot read $path on $branch"
@@ -191,7 +191,7 @@ fetch "$sha" "$newpath" "$tmp/head" || no "cannot read $newpath on the PR head"
 if [ "$mode" = close ]; then
   cp "$tmp/base" "$tmp/mbase"
 else
-  mb="$(bash "$GH_SH" api "repos/$repo/compare/$(jq -rn --arg r "$branch" '$r | @uri')...$sha" --jq '.merge_base_commit.sha' 2>/dev/null)" || mb=""
+  mb="$("$GH_SH" api "repos/$repo/compare/$(jq -rn --arg r "$branch" '$r | @uri')...$sha" --jq '.merge_base_commit.sha' 2>/dev/null)" || mb=""
   mb="$(printf '%s' "$mb" | head -n1 | tr -d '[:space:]')"
   [[ "$mb" =~ ^[0-9a-f]{40}$ ]] || no "cannot find the commit PR #$pr was cut from"
   fetch "$mb" "$path" "$tmp/mbase" || no "cannot read $path where PR #$pr was cut from"
@@ -290,7 +290,7 @@ PY
 case "$mode" in forced) exit 0 ;; free) echo "$kind"; exit 0 ;; esac
 if [ "$mode" = close ] || [ "$mode" = docs ]; then
   # the work behind the close (or the docs) may still be in flight: no other open PR may name the task
-  prs="$(bash "$GH_SH" pr list --state open --limit 200 --json number,headRefName,title,body 2>/dev/null)" || no "cannot list the open PRs"
+  prs="$("$GH_SH" pr list --state open --limit 200 --json number,headRefName,title,body 2>/dev/null)" || no "cannot list the open PRs"
   busy="$(printf '%s' "$prs" | jq -r --argjson n "$pr" --arg id "$id" 'if type == "array" and length < 200
     then [.[] | select(.number != $n) | select(([.headRefName, .title, .body] | map(. // "" | ascii_downcase) | join("\n")) | contains($id | ascii_downcase))] | length
     else "bad" end' 2>/dev/null)" || busy="bad"

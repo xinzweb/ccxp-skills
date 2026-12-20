@@ -23,7 +23,7 @@
 # A malformed pr:/run: entry (`pr:#42`, `run:abc`) is not readable, so it waits for the owner like any other entry.
 # Writes: nothing in the repo or the task files. Two side effects of the shared helpers are kept and accepted: the
 # claimant identity files in the profile (created once on first use, as every claim read does), and whatever
-# `_gh/git.sh` (ccxp-gh) sets in the repo-local git config for the one `ls-remote`.
+# `ccxp-gh` sets in the repo-local git config for the one `ls-remote`.
 # Deliberately NOT here: a foreign `target-repo` (an explicit /drive takes the cross-repo route, drive/SKILL.md
 # Phase 1.5; only the scanner skips it) and anything that needs the design text read.
 #
@@ -35,13 +35,13 @@
 # The body runs in a subshell, so sourcing this file and calling `task-ready` leaves the caller's cwd, shell options
 # and variables alone.
 #
-# Env (tests): GH_SH, GIT_SH override the _gh wrappers; TASK_READY_NO_NET=1 skips every network read (all unread).
+# Env (tests): GH_SH, GIT_SH override gh and git; TASK_READY_NO_NET=1 skips every network read (all unread).
 
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-GH_SH="${GH_SH:-$HERE/../../_gh/gh.sh}"
-GIT_SH="${GIT_SH:-$HERE/../../_gh/git.sh}"
+GH_SH="${GH_SH:-gh}"
+GIT_SH="${GIT_SH:-git}"
 
 usage() { echo "usage: task-ready.sh <T-id> [--root <dir>]" >&2; exit 2; }
 
@@ -134,7 +134,7 @@ function task-ready() (
       pr:[0-9]*)
         n="${ext#pr:}"
         if [[ ! "$n" =~ ^[0-9]+$ ]]; then parts+=("ext:$ext:waits"); blocking_ext+=("$ext"); continue; fi
-        state="$(_net bash "$GH_SH" pr view "$n" --json state --jq .state | head -1)" || state=unread
+        state="$(_net "$GH_SH" pr view "$n" --json state --jq .state | head -1)" || state=unread
         [ -n "$state" ] || state=unread
         parts+=("ext:$ext:$state")
         [ "$state" = OPEN ] && blocking_ext+=("$ext (open)")
@@ -142,7 +142,7 @@ function task-ready() (
       run:[0-9]*)
         n="${ext#run:}"
         if [[ ! "$n" =~ ^[0-9]+$ ]]; then parts+=("ext:$ext:waits"); blocking_ext+=("$ext"); continue; fi
-        state="$(_net bash "$GH_SH" api "repos/{owner}/{repo}/actions/runs/$n" --jq .status | head -1)" || state=unread
+        state="$(_net "$GH_SH" api "repos/{owner}/{repo}/actions/runs/$n" --jq .status | head -1)" || state=unread
         [ -n "$state" ] || state=unread
         parts+=("ext:$ext:$state")
         [ "$state" != unread ] && [ "$state" != completed ] && blocking_ext+=("$ext ($state)")
@@ -155,7 +155,7 @@ function task-ready() (
   local digits="${id#T}" branches="" b
   branches="unread"
   if git remote get-url origin >/dev/null 2>&1; then
-    branches="$(GIT_TERMINAL_PROMPT=0 _net bash "$GIT_SH" ls-remote --heads origin "t${digits}-*" "t${digits}" | awk '{n=$2; sub("^refs/heads/","",n); if (n !~ /-(claim|release)$/) print n" "substr($1,1,12)}' | sort)" || branches="unread"
+    branches="$(GIT_TERMINAL_PROMPT=0 _net "$GIT_SH" ls-remote --heads origin "t${digits}-*" "t${digits}" | awk '{n=$2; sub("^refs/heads/","",n); if (n !~ /-(claim|release)$/) print n" "substr($1,1,12)}' | sort)" || branches="unread"
   fi
   [ "${TASK_READY_NO_NET:-0}" = 1 ] && branches="unread"
   parts+=("branches:$(printf '%s' "$branches" | task-ready-sha)")

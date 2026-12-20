@@ -11,7 +11,7 @@
 # the cwd repo itself when its origin default branch carries dev/HUB.md. The hub is cloned fresh into a
 # temp dir (never the cwd repo or a member), edited there, pushed on a pin/* branch and opened as a PR
 # with _gh/land.sh; the temp clone is removed on exit.
-# Env: PIN_GIT (git command for the clone, default _gh/git.sh), LAND_GIT / LAND_GH (see land.sh).
+# Env: PIN_GIT (git command for the clone, default git), LAND_GIT / LAND_GH (see land.sh).
 # Exit: 0 PR opened (URL on stdout) | 2 usage / no hub / no HUB.md | 3 nothing to change |
 #       4 repo is not a hub member | 5 --before target not pinned | other: land.sh's.
 # bash 3.2 safe. Sourceable; the CLI runs only under the guard at the bottom.
@@ -168,7 +168,7 @@ function pin-main() {
   # shellcheck disable=SC2064  # expand now: $scratch is local and gone when the EXIT trap fires
   trap "rm -rf '$scratch'" EXIT
   clone="$scratch/hub"
-  git_cmd="${PIN_GIT:-bash $PIN_ROOT/_gh/git.sh}"
+  git_cmd="${PIN_GIT:-git}"
   # shellcheck disable=SC2086  # PIN_GIT is a command line, split on purpose
   $git_cmd clone -q --depth 1 -- "$url" "$clone" >&2 || { pin-err "cannot clone the hub ($slug)"; return 2; }
   [ -f "$clone/dev/HUB.md" ] || { pin-err "no dev/HUB.md in $slug"; return 2; }

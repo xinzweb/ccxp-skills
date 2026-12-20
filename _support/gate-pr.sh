@@ -18,8 +18,8 @@ function support-gate-pr() {
   task="$(bash "$_SUPPORT_DIR/../_session/pr_task_id.sh" "$pr" 2>/dev/null || true)"
   [[ -n "$task" ]] || return 0
   bash "$_SUPPORT_DIR/is-support-task.sh" "$task" || return 0
-  base="$(bash "$_SUPPORT_DIR/../_gh/gh.sh" pr view "$pr" --json baseRefName --jq .baseRefName 2>/dev/null)"
-  fork="$(bash "$_SUPPORT_DIR/../_gh/gh.sh" pr view "$pr" --json isCrossRepository --jq .isCrossRepository 2>/dev/null)"
+  base="$(gh pr view "$pr" --json baseRefName --jq .baseRefName 2>/dev/null)"
+  fork="$(gh pr view "$pr" --json isCrossRepository --jq .isCrossRepository 2>/dev/null)"
   if [[ -z "$base" || "$fork" == "true" ]]; then
     echo "BLOCKED: support gate cannot verify PR #$pr (fork PR or unreadable metadata)" >&2
     return 1

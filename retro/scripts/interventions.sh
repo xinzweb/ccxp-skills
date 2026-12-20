@@ -16,7 +16,7 @@
 # restarts (`resumed`) of running jobs.
 #
 # Note: --limit 40 (GraphQL node cap with commits+reviews); a full list means a floor.
-# Env: INTERVENTIONS_GH gh command (default `bash <skills-root>/_gh/gh.sh`)
+# Env: INTERVENTIONS_GH gh command (default `gh`)
 #      CCXP_LEDGER_FILE ledger (else <profile dir>/ccxp-ledger.json)
 # Prints JSON. Read-only. Exit 2 usage, 3 gh failure (nothing printed).
 set -euo pipefail
@@ -39,7 +39,7 @@ function interventions-main() {
     ledger="${CCXP_LEDGER_FILE:-${CCXP_PROFILE_DIR:-}/ccxp-ledger.json}"
   fi
   local -a gh_cmd
-  if [ -n "${INTERVENTIONS_GH:-}" ]; then read -r -a gh_cmd <<<"$INTERVENTIONS_GH"; else gh_cmd=(bash "$root/_gh/gh.sh"); fi
+  if [ -n "${INTERVENTIONS_GH:-}" ]; then read -r -a gh_cmd <<<"$INTERVENTIONS_GH"; else gh_cmd=(gh); fi
 
   local prs
   prs="$("${gh_cmd[@]}" pr list --state all --search "created:>=${since%%T*}" \

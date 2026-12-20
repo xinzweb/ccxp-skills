@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # Tests for ccxp/scripts/reclaim-sweep-pr.sh's SKILLS_ROOT resolution — pins
 # T20260914-384424's fix (resolve _session/reclaim_sweep.sh, _docs/lint-docs.sh,
-# and _gh/gh.sh via dirname "${BASH_SOURCE[0]}"/SKILLS_ROOT), not a hardcoded
+# via dirname "${BASH_SOURCE[0]}"/SKILLS_ROOT), not a hardcoded
 # ~/.claude/skills/... path that only exists under the retired symlink-install
 # layout (T20260914-871616).
 
@@ -65,17 +65,14 @@ STUB
   chmod +x "$fake/_docs/lint-docs.sh"
 
   callog="$BATS_TEST_TMPDIR/gh-calls.log"
-  cat > "$fake/_gh_gh.sh" <<EOF
+  fakebin="$BATS_TEST_TMPDIR/fakebin"
+  mkdir -p "$fakebin"
+  cat > "$fakebin/gh" <<EOF
 #!/usr/bin/env bash
 echo "\$*" >> "$callog"
 echo "https://github.com/acme-org/acme-repo/pull/99"
 EOF
-  chmod +x "$fake/_gh_gh.sh"
-  mkdir -p "$fake/_gh"
-  mv "$fake/_gh_gh.sh" "$fake/_gh/gh.sh"
-
-  fakebin="$BATS_TEST_TMPDIR/fakebin"
-  mkdir -p "$fakebin"
+  chmod +x "$fakebin/gh"
   cat > "$fakebin/git" <<EOF
 #!/usr/bin/env bash
 case "\$1" in

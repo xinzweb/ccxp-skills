@@ -33,10 +33,9 @@
 #
 set -euo pipefail
 
-# Resolve sibling scripts relative to this script's own directory — same
-# seam as address-pr/scripts/pre-merge-check.sh's GH_SH resolution.
+# Bare `gh`; sibling scripts resolve relative to this script's own directory.
 # Overridable via env var for hermetic BATS tests (stub scripts).
-GH_SH="${GH_SH:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../_gh" && pwd)/gh.sh}"
+GH_SH="${GH_SH:-gh}"
 TASK_CLAIM_SH="${TASK_CLAIM_SH:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../_session" && pwd)/task_claim.sh}"
 
 AUTO_PICK_DEFAULT_DO_NOT_TOUCH="Synx-Data-Labs/synxdb-build-pipeline#2590"
@@ -53,8 +52,8 @@ function auto-pick-parked() {
 
 function auto-pick-main() {
   local prs_json slug
-  slug="$(bash "$GH_SH" repo view --json nameWithOwner --jq .nameWithOwner 2>/dev/null || true)"
-  prs_json="$(bash "$GH_SH" pr list --author @me --state open \
+  slug="$("$GH_SH" repo view --json nameWithOwner --jq .nameWithOwner 2>/dev/null || true)"
+  prs_json="$("$GH_SH" pr list --author @me --state open \
     --json number,title,createdAt --jq 'sort_by(.createdAt)' 2>/dev/null || true)"
 
   if [ -z "$prs_json" ] || [ "$prs_json" = "null" ] || [ "$prs_json" = "[]" ]; then

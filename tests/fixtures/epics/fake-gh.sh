@@ -2,7 +2,7 @@
 # tests/fixtures/epics/fake-gh.sh — a fake `gh` for tests/epic-status.bats.
 #
 # Put earlier on $PATH than the real gh (a fakebin dir). Understands exactly
-# the subset of `gh` invocations epic-status.sh + `_gh/gh.sh` issue now that
+# the subset of `gh` invocations epic-status.sh issues now that
 # every lookup is local (T20261005-639913 dropped the cross-repo hub path and
 # its contents/commits-API reads): account discovery/token, the
 # `_gh_account_tier` write-access probe, and `gh pr list --search`. Anything
@@ -61,7 +61,7 @@ case "${1:-}" in
     case "$url" in
       repos/*)
         # Bare "repos/<owner>/<repo>" — _gh_account_tier()'s permission probe
-        # (_gh/gh.sh, T20260911-140914): `gh api repos/<slug> --jq
+        # (old gh.sh picker, T20260911-140914): `gh api repos/<slug> --jq
         # .permissions.push`. A token/slug pair listed in
         # EPIC_FAKE_GH_ACCESS means "has WRITE access" (prints "true").
         slug="${url#repos/}"

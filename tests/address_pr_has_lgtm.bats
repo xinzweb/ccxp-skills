@@ -205,6 +205,7 @@ JSON
   *) echo "unhandled: $*" >&2; exit 1 ;;
 esac
 STUB
+  chmod +x "$BATS_TEST_TMPDIR/gh-stub.sh"
   run env GH_SH="$BATS_TEST_TMPDIR/gh-stub.sh" bash "$SCRIPT" 7
   [ "$status" -eq 0 ]
   [ "$output" = "alice" ]

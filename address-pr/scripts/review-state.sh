@@ -18,12 +18,12 @@
 # Exit: 0 | 2 usage | 3 gh failed or output unusable (never read as `reviewed`).
 # Judgment stays with the caller: the review itself, fix vs pushback.
 #
-# Env (tests): GH_SH overrides the gh wrapper (default _gh/gh.sh).
+# Env (tests): GH_SH overrides the gh command (default gh).
 
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-GH_SH="${GH_SH:-$HERE/../../_gh/gh.sh}"
+GH_SH="${GH_SH:-gh}"
 
 usage() { echo "usage: review-state.sh <pr-number> [--verdict]" >&2; exit 2; }
 [ "$#" -eq 1 ] || { [ "$#" -eq 2 ] && [ "$2" = --verdict ]; } || usage
@@ -32,11 +32,11 @@ pr="$1" verdict="${2:-}"
 
 fail() { echo "review-state.sh: $*" >&2; exit 3; }
 
-me="$(bash "$GH_SH" api user 2>/dev/null | jq -r '.login // empty' 2>/dev/null)" || me=""
+me="$("$GH_SH" api user 2>/dev/null | jq -r '.login // empty' 2>/dev/null)" || me=""
 [ -n "$me" ] || fail "could not read the current gh user"
-head="$(bash "$GH_SH" pr view "$pr" --json headRefOid 2>/dev/null | jq -r '.headRefOid // empty' 2>/dev/null)" || head=""
+head="$("$GH_SH" pr view "$pr" --json headRefOid 2>/dev/null | jq -r '.headRefOid // empty' 2>/dev/null)" || head=""
 [[ "$head" =~ ^[0-9a-f]{7,40}$ ]] || fail "could not read the head commit of PR #$pr"
-raw="$(bash "$GH_SH" api --paginate "repos/{owner}/{repo}/issues/${pr}/comments?per_page=100" 2>/dev/null)" \
+raw="$("$GH_SH" api --paginate "repos/{owner}/{repo}/issues/${pr}/comments?per_page=100" 2>/dev/null)" \
   || fail "could not read the comments of PR #$pr"
 comments="$(printf '%s' "$raw" | jq -s 'add // []' 2>/dev/null)" || fail "unexpected comment data for PR #$pr"
 printf '%s' "$comments" | jq -e 'type == "array"' >/dev/null 2>&1 || fail "unexpected comment data for PR #$pr"

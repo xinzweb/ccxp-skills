@@ -13,7 +13,7 @@
 # hub config — every repo now owns its own `dev/ROADMAP.md` / `dev/EPICS.md`).
 # This file used to read `dev/EPICS.md` out of a separate hub repo over the
 # GitHub Contents API, which needed its own cross-repo gh-account-picking
-# (`_gh_pick_account`/`_epic_gh_token`) because `_gh/gh.sh`'s plain CLI form
+# (`_gh_pick_account`/`_epic_gh_token`) because the plain `gh` CLI form
 # always derives its target repo from `$PWD`'s own `git remote get-url
 # origin` and has no `--repo` override. With `dev/EPICS.md` local, every read
 # in this file is now a plain local-repo operation — no hub, no cross-repo
@@ -229,7 +229,7 @@ epic_pr_state() {
   # $1 id  $2 repo → "PR #N STATE" or "no PR". Only called for a bounded
   # number of ids per render (the leading task of each epic), not every
   # task. Always local now (T20261005-639913) — $repo is this clone's own
-  # repo, so the plain `_gh/gh.sh` CLI form (account picked from $PWD's own
+  # repo, so the plain `gh` CLI form (account picked from $PWD's own
   # origin) is correct; no cross-repo token-picking needed anywhere in this
   # file any more.
   local id="${1:-}" repo="${2:-}" line=""
@@ -238,10 +238,10 @@ epic_pr_state() {
     return 0
   fi
   if [ -n "$repo" ]; then
-    line="$(bash "$SKILLS_ROOT/_gh/gh.sh" pr list --repo "$repo" --search "$id" --state all --limit 1 \
+    line="$(gh pr list --repo "$repo" --search "$id" --state all --limit 1 \
             --json number,state --jq '.[0] | "PR #\(.number) \(.state)"' 2>/dev/null)" || line=""
   else
-    line="$(bash "$SKILLS_ROOT/_gh/gh.sh" pr list --search "$id" --state all --limit 1 \
+    line="$(gh pr list --search "$id" --state all --limit 1 \
             --json number,state --jq '.[0] | "PR #\(.number) \(.state)"' 2>/dev/null)" || line=""
   fi
   if [ -n "$line" ]; then printf '%s\n' "$line"; else printf 'no PR\n'; fi

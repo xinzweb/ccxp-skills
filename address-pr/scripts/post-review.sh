@@ -19,12 +19,12 @@
 # stdout on success: `posted <head-sha>` (or the dry-run comment). Exit 2 also for usage.
 # Judgment stays with the caller: the report's content, and what to do about its findings.
 #
-# Env (tests): GH_SH overrides the gh wrapper (default _gh/gh.sh).
+# Env (tests): GH_SH overrides the gh command (default gh).
 
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-GH_SH="${GH_SH:-$HERE/../../_gh/gh.sh}"
+GH_SH="${GH_SH:-gh}"
 
 usage() { echo "usage: post-review.sh <pr-number> <head-sha> <report-file> [--clean] [--dry-run]" >&2; exit 2; }
 dry=0 mark="" args=()
@@ -39,7 +39,7 @@ pr="${args[0]}" sha="${args[1]}" file="${args[2]}"
 [ -f "$file" ] && [ -r "$file" ] || { echo "post-review.sh: cannot read report file: $file" >&2; exit 2; }
 grep -q '[^[:space:]]' "$file" || { echo "post-review.sh: report file is empty; nothing posted" >&2; exit 2; }
 
-head="$(bash "$GH_SH" pr view "$pr" --json headRefOid 2>/dev/null | jq -r '.headRefOid // empty' 2>/dev/null)" || head=""
+head="$("$GH_SH" pr view "$pr" --json headRefOid 2>/dev/null | jq -r '.headRefOid // empty' 2>/dev/null)" || head=""
 [[ "$head" =~ ^[0-9a-f]{40}$ ]] || { echo "post-review.sh: could not read the head commit of PR #$pr; nothing posted" >&2; exit 4; }
 if [ "$head" != "$sha" ]; then
   echo "post-review.sh: stale review: PR #$pr head is now ${head:0:12}, the review covered ${sha:0:12}; nothing posted (re-run the review)" >&2
@@ -49,6 +49,6 @@ fi
 body() { printf '**Claude Code review:** (sha: %s)%s\n\n' "$sha" "$mark"; cat "$file"; }
 
 if [ "$dry" = 1 ]; then body; exit 0; fi
-body | bash "$GH_SH" pr comment "$pr" --body-file - >/dev/null 2>&1 \
+body | "$GH_SH" pr comment "$pr" --body-file - >/dev/null 2>&1 \
   || { echo "post-review.sh: gh pr comment failed for PR #$pr" >&2; exit 4; }
 echo "posted $sha"

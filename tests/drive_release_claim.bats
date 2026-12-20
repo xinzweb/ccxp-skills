@@ -46,6 +46,8 @@ STUB
 exec git "$@"
 STUB
   export GH_SH="$BATS_TEST_TMPDIR/gh.sh" GIT_SH="$BATS_TEST_TMPDIR/git.sh"
+  touch "$BATS_TEST_TMPDIR/gh.sh"; chmod +x "$BATS_TEST_TMPDIR/gh.sh"
+  touch "$BATS_TEST_TMPDIR/git.sh"; chmod +x "$BATS_TEST_TMPDIR/git.sh"
 }
 
 claim_it() { bash "$TC" acquire "$ID" >/dev/null 2>&1; git add -A; git commit -qm claimed; }
@@ -224,6 +226,7 @@ claim_it() { bash "$TC" acquire "$ID" >/dev/null 2>&1; git add -A; git commit -q
 @test "release: a failing ls-remote or fetch keeps the claim, never a release on a guess" {
   claim_it
   printf '#!/usr/bin/env bash\nexit 1\n' > "$BATS_TEST_TMPDIR/gitfail.sh"
+  chmod +x "$BATS_TEST_TMPDIR/gitfail.sh"
   GIT_SH="$BATS_TEST_TMPDIR/gitfail.sh" run --separate-stderr bash "$RC" "$ID"
   [ "$status" -eq 10 ]
   [[ "$output" == "kept:$ID work in flight could not be read" ]]
@@ -234,6 +237,7 @@ claim_it() { bash "$TC" acquire "$ID" >/dev/null 2>&1; git add -A; git commit -q
 [ "$1" = fetch ] && exit 1
 exec git "$@"
 STUB
+  chmod +x "$BATS_TEST_TMPDIR/gitfetchfail.sh"
   GIT_SH="$BATS_TEST_TMPDIR/gitfetchfail.sh" run --separate-stderr bash "$RC" "$ID"
   [ "$status" -eq 10 ]
   [[ "$output" == "kept:$ID work in flight could not be read" ]]

@@ -61,7 +61,7 @@
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-GH_SH="${GH_SH:-$HERE/../../_gh/gh.sh}"
+GH_SH="${GH_SH:-gh}"
 TASK_CLAIM_SH="${TASK_CLAIM_SH:-$HERE/../../_session/task_claim.sh}"
 PR_TASK_ID_SH="${PR_TASK_ID_SH:-$HERE/../../_session/pr_task_id.sh}"
 AUTO_PICK_SH="${AUTO_PICK_SH:-$HERE/auto-pick.sh}"
@@ -96,7 +96,7 @@ elif [[ "$arg" =~ ^https?://[^/]+/([^/]+/[^/]+)/pull/([0-9]+)([/?#].*)?$ ]]; the
   # The gate reads the PR of the CURRENT clone's repo, so a URL for another repo
   # must not be reduced to its number: refuse unless it is this repo.
   num="${BASH_REMATCH[2]}"; url_repo="${BASH_REMATCH[1]}"
-  here="$(bash "$GH_SH" repo view --json nameWithOwner --jq .nameWithOwner 2>/dev/null)" || here=""
+  here="$("$GH_SH" repo view --json nameWithOwner --jq .nameWithOwner 2>/dev/null)" || here=""
   if [ -z "$here" ] || [ "$(printf '%s' "$here" | tr '[:upper:]' '[:lower:]')" != "$(printf '%s' "$url_repo" | tr '[:upper:]' '[:lower:]')" ]; then
     echo "entry-gate.sh: PR URL is for $url_repo but this clone's repo is '${here:-unreadable}'; cd into the right clone (or pass the number)" >&2
     exit 2
@@ -111,8 +111,8 @@ emit() { # <task_id> <author> <verdict> <head_ref>
     '{number: $n, task_id: $t, author: $a, verdict: $v, head_ref: $h, head_sha: $s, admitted: $r}'
 }
 
-me="$(bash "$GH_SH" api user --jq .login 2>/dev/null)" || me=""
-view="$(bash "$GH_SH" pr view "$num" --json author,headRefName,headRefOid,changedFiles 2>/dev/null)" || view=""
+me="$("$GH_SH" api user --jq .login 2>/dev/null)" || me=""
+view="$("$GH_SH" pr view "$num" --json author,headRefName,headRefOid,changedFiles 2>/dev/null)" || view=""
 author="$(printf '%s' "$view" | jq -r '.author.login // empty' 2>/dev/null)" || author=""
 head_ref="$(printf '%s' "$view" | jq -r '.headRefName // empty' 2>/dev/null)" || head_ref=""
 

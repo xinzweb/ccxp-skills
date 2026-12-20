@@ -52,6 +52,7 @@ STUB
   chmod +x "$STUB_DIR/plain-gh"
   export GH_BIN="$STUB_DIR/plain-gh"
   export GH_SH="$STUB_DIR/gh.sh" GH_APP_TOKEN_SH="$STUB_DIR/token.sh"
+  touch "$STUB_DIR/gh.sh"; chmod +x "$STUB_DIR/gh.sh"
   export STUB_APPROVED_SHA="$SHA"
   export APPROVE_POLL_TRIES=5 APPROVE_POLL_INTERVAL=0 WAIT_MERGED_TRIES=4 WAIT_MERGED_INTERVAL=0
   unset GH_APP_ID GH_APP_PRIVATE_KEY_FILE GH_APP_PRIVATE_KEY

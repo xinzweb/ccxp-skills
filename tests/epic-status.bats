@@ -9,11 +9,9 @@
 #     dev/TODO|PARKING|JOURNAL|EPICS.md resolve against;
 #   - a fake `gh` (tests/fixtures/epics/fake-gh.sh) serves the one remaining
 #     external call this script makes: `gh pr list --search` for the
-#     "Leading" task's PR state, plus the account-pick plumbing `_gh/gh.sh`
-#     always runs first;
-#   - $TMPDIR is pointed at $BATS_TEST_TMPDIR so _gh/gh.sh's account-pick
-#     cache (normally a real /tmp file, shared across processes) can't leak
-#     between tests.
+#     "Leading" task's PR state;
+#   - $TMPDIR is pointed at $BATS_TEST_TMPDIR so no temp file leaks between
+#     tests.
 
 load test_helper
 setup() {
@@ -310,9 +308,8 @@ _split_resolve() {
     bash -c "source '$SCRIPT'; epic_pr_state T20260101-000001 local-org/local-repo"
   [ "$status" -eq 0 ]
   [ "$output" = "PR #7 MERGED" ]
-  # The _gh/gh.sh forwarder (T20261020-231370 stage 2) reached gh for the
-  # target repo: no ccxp-gh binary here, so it runs plain gh (the account
-  # probe lives in the Go binary, covered by tests/gh-go.bats).
+  # Bare gh is called with the target repo (the account probe lives in the Go
+  # binary, covered by tests/gh-go.bats).
   grep -q "pr list --repo local-org/local-repo --search T20260101-000001" "$EPIC_FAKE_GH_CALLLOG"
 
   run bash -c "source '$SCRIPT'; epic_pr_state T20260101-000001 local-org/local-repo"
