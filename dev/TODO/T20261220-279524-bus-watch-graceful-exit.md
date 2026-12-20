@@ -1,9 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: owner, this conversation, 2026-12-20
 description: Stop hook bus.sh watch must exit 0 on every non-delivery ending (no exit 144)
 type: bug
+claimed_by: cc1-9f320372:600f85e72495207f
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-14
 ---
 
 # T20261220-279524: Bus Stop hook exits gracefully (no "exit code 144")
