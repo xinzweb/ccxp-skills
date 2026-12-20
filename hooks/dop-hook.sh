@@ -16,7 +16,7 @@ function dop-hook() {
   job="${BASH_REMATCH[1]}"
   msg="$(bash "$dir/../agent-pairing/scripts/dop-gate.sh" check --job "$job" 2>/dev/null)"; rc=$?
   [[ $rc -eq 10 && -n "$msg" ]] || return 0
-  jq -nc --arg m "$msg" '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: ($m + ". Queue this request, announce it, and start it when a running job finishes (SendMessage to resume an existing job stays allowed).")}}'
+  jq -nc --arg m "$msg" '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: ($m + ". Queue this job: `ledger.sh queue add <n> \"<title>\" --context <file> --agent <type/model> --prompt-stdin` (the HUD then shows QUEUED), and when a running job finishes and the gate has a slot, `ledger.sh queue pop` and dispatch it (SendMessage to resume an existing job stays allowed).")}}'
 }
 
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then

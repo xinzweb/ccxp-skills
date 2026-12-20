@@ -56,7 +56,7 @@ SPEC = {
     "behind": {"behind": None, "ahead": None, "base": None},
     "queue": {"total": None, "ready": None, "blocked": None, "epic": None, "claimed": None, "apclaimed": None,
               "needs": None, "source": None, "branch": None},
-    "ledger": {"running": [{"job": None, "title": None}], "parked": [{"id": None}], "next_job": None,
+    "ledger": {"running": [{"job": None, "title": None}], "queued": None, "parked": [{"id": None}], "next_job": None,
                "lifetime_jobs": None, "updated_at": None, "md": None},
     "ci": {"state": None, "at": None, "eta": None, "repo": None},
     "nightly": {"red": None, "green": None, "strip": None},

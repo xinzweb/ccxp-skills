@@ -88,6 +88,33 @@ running() {
   [ -z "$output" ]
 }
 
+@test "queued rows are not running: the gate counts started rows only, however many jobs are queued" {
+  local L="$REPO_ROOT/hud/scripts/ledger.sh" ctx="$BATS_TEST_TMPDIR/c.md" i
+  printf 'x\n' >"$ctx"
+  usage AMBER
+  bash "$L" start 1 "one" --context "$ctx"
+  for i in 2 3 4 5; do printf 'p\n' | bash "$L" queue add $i "q$i" --context "$ctx" --agent general-purpose/sonnet --prompt-stdin >/dev/null; done
+  [ "$(bash "$L" queue list | wc -l | tr -d ' ')" = 4 ]
+  run bash "$GATE" check; [ "$status" -eq 0 ]
+  bash "$L" start 6 "two" --context "$ctx"
+  run bash "$GATE" check; [ "$status" -eq 10 ]; [ "$output" = "AMBER: 2 jobs at a time, queued" ]
+  # a popped job is a started row and counts from then on (its own row is skipped when it is the one being launched)
+  bash "$L" finish 6
+  run bash "$L" queue pop; [ "$status" -eq 0 ]
+  run bash "$GATE" check --job 2; [ "$status" -eq 0 ]
+  run bash "$GATE" check; [ "$status" -eq 10 ]
+}
+
+@test "hook: the refusal names ledger.sh queue add and queue pop" {
+  usage RED
+  running 1
+  run bash "$HOOK" <<<'{"tool_name":"Agent","tool_input":{"description":"#2 Fix the thing","prompt":"x"}}'
+  local why; why="$(jq -r '.hookSpecificOutput.permissionDecisionReason' <<<"$output")"
+  [[ "$why" == "RED: one job at a time, queued"* ]]
+  [[ "$why" == *"ledger.sh queue add"* ]]
+  [[ "$why" == *"ledger.sh queue pop"* ]]
+}
+
 @test "hook: AMBER allows the second job, refuses the third; garbage input and GREEN print nothing" {
   usage AMBER
   running 1; run bash "$HOOK" <<<'{"tool_input":{"description":"#2 b"}}'; [ -z "$output" ]

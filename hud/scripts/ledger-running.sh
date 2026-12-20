@@ -9,6 +9,8 @@
 # details WORK / profile total leave them out because the autopilot has its own max_dop.
 #   jq: reserved, autopilot, started    (row predicates; a row must be an object)
 #   bash: lr-gate-count <ledger.json> [skip-job]   rows the throttle gate counts: started, not autopilot, not row <skip-job>
+# A QUEUED job (T20261220-268959: one the gate refused, held with its prompt by `ledger.sh queue add`) is a row of the separate `.queued` array,
+# never of `.running`: it is not running now, so none of the above ever sees it. The HUD counts it apart (`queued` in hud-data, `QUEUED n`).
 LEDGER_JQ_RUNNING='def reserved: ((.title | strings // "") == "(reserved)");
   def autopilot: (((.flags | strings // "") | split(",") | index("autopilot")) != null);
   def started: (reserved | not);
