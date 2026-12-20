@@ -17,4 +17,4 @@ scheduled: 2026-12-14
 - **Type**: chore
 - `README.md` opens with a "Development has moved" banner pointing at `xinzweb/ccxp-skills`, which is this repo itself.
 - It dates from when the repo lived at the Synx location; it no longer applies.
-- Done: banner gone, no other copy of the text in the repo.
+- Done when: banner gone, no other copy of the text in the repo.
