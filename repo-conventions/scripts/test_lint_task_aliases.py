@@ -173,5 +173,31 @@ class CliTest(unittest.TestCase):
         self.assertEqual(rc, 0, out)
 
 
+class RouterNameTest(unittest.TestCase):
+    """The ALLOWED_NEXT and `<verb>` mechanisms the two-tier rename uses (T20261220-850180)."""
+
+    def setUp(self):
+        self._r, self._a = dict(lta.REPLACEMENTS), dict(lta.ALLOWED_NEXT)
+        lta.REPLACEMENTS.update({"customer-support": "/support <verb>", "slack": "/slack send"})
+        lta.ALLOWED_NEXT["slack"] = {"send", "replies"}
+        lta._OLD = lta.re.compile(
+            r"(?<![\w/.\-~])/(" + "|".join(lta.REPLACEMENTS) + r")(?![\w/\-])(?!\.\w)")
+
+    def tearDown(self):
+        lta.REPLACEMENTS.clear(); lta.REPLACEMENTS.update(self._r)
+        lta.ALLOWED_NEXT.clear(); lta.ALLOWED_NEXT.update(self._a)
+        lta._OLD = lta.re.compile(
+            r"(?<![\w/.\-~])/(" + "|".join(lta.REPLACEMENTS) + r")(?![\w/\-])(?!\.\w)")
+
+    def test_verb_is_carried_into_the_replacement(self):
+        f = lta.find_old_names("run /customer-support triage now")[0]
+        self.assertEqual(f.replacement(), "/support triage")
+
+    def test_router_name_with_a_verb_is_allowed_and_without_is_flagged(self):
+        self.assertEqual(names_in("/slack send hello and /slack replies all"), [])
+        self.assertEqual(names_in("/slack hello"), ["slack"])
+        self.assertEqual(names_in("use /slack."), ["slack"])
+
+
 if __name__ == "__main__":
     unittest.main()

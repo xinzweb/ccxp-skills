@@ -4,8 +4,15 @@
 The eight task skills (`/new-task`, `/migrate-task`, `/to-task`, `/todo`, `/top`,
 `/bottom`, `/stage`, `/claim`) became verbs of one router, `/task <verb>`; the old
 names stay as deprecated aliases until the next major release. `/repo-conventions`
-became `/repo conventions` and stays an alias until the next major release too. This
-lint fails on any new use of an old name, and the message names the replacement.
+became `/repo conventions` and stays an alias until the next major release too, and so
+do the skills renamed into two tiers (T20261220-277266: `/address-pr` became
+`/pr address`, and so on). This lint fails on any new use of an old name, and the
+message names the replacement.
+
+- A replacement that ends in `<verb>` keeps the word that followed the old name
+  (`/customer-support triage` gives `/support triage`).
+- A name that is also a new router (`/slack`) is `ALLOWED_NEXT`: it is fine when the next
+  word is one of its verbs, and flagged otherwise.
 
 - Matches the slash-name only as a command: not preceded by a word character,
   `/`, `.`, `-` or `~` (so `/tmp/top`, `a/stage/b`, `dev/TODO/`, `../todo/SKILL.md`
@@ -40,6 +47,9 @@ REPLACEMENTS = {
     "repo-conventions": "/repo conventions",
 }
 
+# Old names that are also a router now: allowed when the next word is one of the verbs.
+ALLOWED_NEXT = {}
+
 _OLD = re.compile(
     r"(?<![\w/.\-~])/(" + "|".join(REPLACEMENTS) + r")(?![\w/\-])(?!\.\w)"
 )
@@ -54,6 +64,8 @@ class Finding:
 
     def replacement(self):
         word = self.rest.split()[0].strip("`.,;:)\"'") if self.rest.split() else ""
+        if REPLACEMENTS[self.name].endswith("<verb>") and word:
+            return REPLACEMENTS[self.name][:-len("<verb>")] + word
         if self.name == "todo" and word in _TODO_VERBS:
             return f"/task {word}"
         if self.name == "claim" and word == "release":
@@ -95,7 +107,12 @@ def find_old_names(text):
     found = []
     for n, line in enumerate(text.split("\n"), 1):
         for m in _OLD.finditer(line):
-            found.append(Finding(m.group(1), n, line[m.end():]))
+            rest = line[m.end():]
+            words = rest.split()
+            nxt = words[0].strip("`.,;:)\"'") if words else ""
+            if nxt in ALLOWED_NEXT.get(m.group(1), ()):
+                continue
+            found.append(Finding(m.group(1), n, rest))
     return found
 
 
