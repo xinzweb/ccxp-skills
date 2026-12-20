@@ -24,14 +24,12 @@
 #                                     no-base is a defensive verdict if a fetched ref still does not resolve
 #   2  usage
 #
-# Env: FRESH_BASE_GIT overrides the git command (default: the sibling git.sh,
-# which picks the gh account for HTTPS auth).
+# Env: FRESH_BASE_GIT overrides the git command (default: bare `git`; the owner's ccxp-gh link
+# picks the account, a runner uses GH_TOKEN).
 # Sourceable; the work is in functions (set -uo pipefail applies only when run directly).
-_FB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 function fresh-base-git() {
-  local g="${FRESH_BASE_GIT:-}"
-  if [[ -n "$g" ]]; then "$g" "$@"; else bash "$_FB_DIR/git.sh" "$@"; fi
+  "${FRESH_BASE_GIT:-git}" "$@"
 }
 
 function fresh-base-fetch() {
