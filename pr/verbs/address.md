@@ -306,6 +306,10 @@ It reads our own latest `**Claude Code review:**` comment, takes the `(sha: …)
   - **Mechanical only:** the workflow never decides *whether* to approve; that judgment is entirely this step.
   - **Setup:** create a GitHub App with pull-request write access and install it on the repo; store its App ID and private key as repo secrets (or in 1Password for the local fallback); add a `workflow_dispatch` `pr-approve.yml` (inputs `pr_number`, `commit_sha`) that mints the App token and posts `APPROVE` at that commit.
 - Repos without the workflow skip this block entirely; nothing else in `/pr address` depends on it.
+- **Central approver (optional).** A repo whose merge-bot secrets live in another repo names it in `.github/pr-approver`:
+  - Content: exactly one `owner/repo` slug (blank and `#` lines ignored), read from the default branch only.
+  - Then `approve-dispatch.sh` checks `pr-approve.yml` on the approver and dispatches it there (`-R <approver> -f repo=<this repo's bare name> -f pr_number=… -f commit_sha=…`); the approver's workflow must accept the `repo` input. The poll still reads this PR's own reviews.
+  - No file (404): nothing changes. Malformed or unreadable: exit `15`, nothing dispatched.
 
 **LGTM supplement.** The PR author's `LGTM` comment is a second trigger for this same dispatch — it is *not* an approval itself (the bot's real `APPROVE` review is what satisfies `required_approving_review_count`, and branch protection still decides merge). It supplements the independent review, never replaces it:
 
@@ -330,6 +334,7 @@ The poll is bounded (`APPROVE_POLL_TRIES` x `APPROVE_POLL_INTERVAL`, default 12 
 - `0` `approved via workflow|fallback <sha>`: a real approval landed
 - `10` `no-workflow`: no `pr-approve.yml` (the check cannot tell "absent" from a transient/auth failure: deliberately fail-safe, worst case a repo that should auto-approve is skipped and the merge stalls, never an approval that should not exist); nothing dispatched. Note "LGTM seen, no approval workflow" in the §3 report when it was an LGTM
 - `11` `timeout`: dispatched but no approval landed and the fallback was unavailable or failed: warn and continue; the §2.a mergeability check is the backstop
+- `15` `bad-approver`: `.github/pr-approver` exists but is not exactly one valid `owner/repo` slug, cannot be read (any error but 404), or this repo's name cannot be read: fail closed, nothing dispatched; fix the file. A central approver without `pr-approve.yml` is `10` `no-workflow`
 - `14` `no-trigger`: only with `--auto`: no clean bill and no author LGTM; nothing dispatched, skip the gate
 - `13` `dry-run`: only with `--dry-run`; nothing was changed, never an approval
 - `12` `not-eligible`: `--lgtm-by` with `--findings-open` (an LGTM never silences an open finding); nothing dispatched

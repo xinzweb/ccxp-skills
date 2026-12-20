@@ -12,7 +12,7 @@ SHA=1111111111111111111111111111111111111111
 setup() {
   export STUB_DIR="$BATS_TEST_TMPDIR/stub"; mkdir -p "$STUB_DIR"
   export STUB_LOG="$STUB_DIR/calls.log"; : > "$STUB_LOG"
-  printf '#!/usr/bin/env bash\necho "gh $*" >> "$STUB_LOG"\ncase "$1 $2" in\n"workflow view") exit 0;;\n"workflow run") exit 0;;\n"pr view") case "$*" in *url*) echo "https://x/pull/7";; *) echo "{\\"reviews\\":[{\\"state\\":\\"APPROVED\\",\\"commit\\":{\\"oid\\":\\"%s\\"}}]}";; esac;;\nesac\n' "$SHA" > "$STUB_DIR/gh.sh"
+  printf '#!/usr/bin/env bash\necho "gh $*" >> "$STUB_LOG"\ncase "$1 $2" in\n"api repos/{owner}/{repo}/contents/.github/pr-approver") echo "gh: Not Found (HTTP 404)" >&2; exit 1;;\n"workflow view") exit 0;;\n"workflow run") exit 0;;\n"pr view") case "$*" in *url*) echo "https://x/pull/7";; *) echo "{\\"reviews\\":[{\\"state\\":\\"APPROVED\\",\\"commit\\":{\\"oid\\":\\"%s\\"}}]}";; esac;;\nesac\n' "$SHA" > "$STUB_DIR/gh.sh"
   # has-lgtm stub: prints $STUB_LGTM (exit 0) or exits 1; logs its args.
   printf '#!/usr/bin/env bash\necho "has-lgtm $*" >> "$STUB_LOG"\n[ -n "${STUB_LGTM:-}" ] || exit 1\necho "$STUB_LGTM"\n' > "$STUB_DIR/lgtm.sh"
   printf '#!/usr/bin/env bash\necho "status $*" >> "$STUB_LOG"\nexit "${STUB_RC:-0}"\n' > "$STUB_DIR/status.sh"
@@ -67,7 +67,7 @@ setup() {
 }
 
 @test "--auto with a clean bill and no workflow stays fail-safe (10)" {
-  printf '#!/usr/bin/env bash\nexit 1\n' > "$STUB_DIR/gh.sh"
+  printf '#!/usr/bin/env bash\n[ "$1" = api ] && echo "gh: Not Found (HTTP 404)"\nexit 1\n' > "$STUB_DIR/gh.sh"
   run --separate-stderr bash "$APPROVE" 7 "$SHA" --auto --clean-bill
   [ "$status" -eq 10 ]
 }

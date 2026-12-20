@@ -31,7 +31,13 @@
 #   12  not-eligible  --lgtm-by with --findings-open; nothing was dispatched
 #   14  no-trigger    --auto found neither a clean bill nor an author LGTM: skip the gate
 #   13  dry-run       (stdout `dry-run: ...`) nothing was changed
+#   15  bad-approver  `.github/pr-approver` exists on the default branch but is malformed or
+#                     unreadable (or this repo's name could not be read): fail closed, nothing dispatched
 #    2  usage / <head-sha> is not a full 40-hex commit id
+# Central approver (optional): a repo whose merge-bot secrets live elsewhere names that repo in
+# `.github/pr-approver` (default branch only; one `owner/repo` slug, blank and `#` lines ignored).
+# Then the workflow is checked and dispatched on the approver (`-R <approver> -f repo=<this repo's
+# bare name>`) while the poll still reads this PR's own reviews. No such file (404): nothing changes.
 # The token is never printed. The fallback POST calls plain `gh` (not the wrapper, which
 # replaces GH_TOKEN with a local account's token and would drop the minted bot token).
 #
@@ -92,8 +98,26 @@ elif [ "$findings" = 1 ]; then
   echo "not-eligible"; echo "approve-dispatch.sh: LGTM does not count while a finding is open" >&2; exit 12
 fi
 
+# Central approver: read `.github/pr-approver` from the default branch. 404 = absent (unchanged
+# behaviour); anything else that is not one valid slug fails closed (exit 15).
+bad_approver() { echo "bad-approver"; echo "approve-dispatch.sh: $1" >&2; exit 15; }
+approver="" wfR=() runR=()
+cfg="$("$GH_SH" api 'repos/{owner}/{repo}/contents/.github/pr-approver' -H 'Accept: application/vnd.github.raw' 2>&1)" && cfg_ok=1 || cfg_ok=0
+if [ "$cfg_ok" = 1 ]; then
+  lines="$(printf '%s\n' "$cfg" | tr -d '\r' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' | grep -v -e '^$' -e '^#' || true)"
+  [ -n "$lines" ] && [ "$(printf '%s\n' "$lines" | wc -l | tr -d ' ')" = 1 ] \
+    && [[ "$lines" =~ ^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_][A-Za-z0-9._-]*$ ]] \
+    || bad_approver ".github/pr-approver must hold exactly one owner/repo slug"
+  approver="$lines"
+  slug="$("$GH_SH" repo view --json nameWithOwner 2>/dev/null | jq -r '.nameWithOwner // empty' 2>/dev/null)" || slug=""
+  [[ "$slug" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || bad_approver "cannot read this repo's name"
+  wfR=(-R "$approver") runR=(-R "$approver" -f repo="${slug#*/}")
+elif ! printf '%s' "$cfg" | grep -qE '404|Not Found'; then
+  bad_approver "cannot read .github/pr-approver"
+fi
+
 # Fail-safe: cannot tell "no pr-approve.yml" from a transient/auth failure; either way no approval.
-"$GH_SH" workflow view pr-approve.yml >/dev/null 2>&1 || { echo "no-workflow"; exit 10; }
+"$GH_SH" workflow view pr-approve.yml ${wfR[@]+"${wfR[@]}"} >/dev/null 2>&1 || { echo "no-workflow"; exit 10; }
 [ -n "$lgtm" ] && echo "approval triggered via LGTM by $lgtm" >&2
 
 # The local-mint fallback is taken only when the App credentials are already in the environment.
@@ -101,11 +125,11 @@ fallback=0
 if [ -n "${GH_APP_ID:-}" ] && { [ -n "${GH_APP_PRIVATE_KEY_FILE:-}" ] || [ -n "${GH_APP_PRIVATE_KEY:-}" ]; }; then fallback=1; fi
 
 if [ "$dry" = 1 ]; then
-  echo "dry-run: would dispatch pr-approve.yml -f pr_number=$pr -f commit_sha=$sha, poll up to $TRIES x ${INTERVAL}s for an APPROVED review at $sha, then $([ "$fallback" = 1 ] && echo 'fall back to a locally minted bot approval' || echo 'give up (no App credentials: no fallback)')"
+  echo "dry-run: would dispatch pr-approve.yml${approver:+ on $approver} -f pr_number=$pr -f commit_sha=$sha, poll up to $TRIES x ${INTERVAL}s for an APPROVED review at $sha, then $([ "$fallback" = 1 ] && echo 'fall back to a locally minted bot approval' || echo 'give up (no App credentials: no fallback)')"
   exit 13
 fi
 
-"$GH_SH" workflow run pr-approve.yml -f pr_number="$pr" -f commit_sha="$sha" >/dev/null 2>&1 \
+"$GH_SH" workflow run pr-approve.yml ${runR[@]+"${runR[@]}"} -f pr_number="$pr" -f commit_sha="$sha" >/dev/null 2>&1 \
   || echo "approve-dispatch.sh: workflow dispatch failed; still checking for a landed approval" >&2
 
 # Poll the PR's own reviews, not the workflow run: what matters is a genuine APPROVED
