@@ -59,7 +59,7 @@ skill/argument surface.
 - (The one deliberate exception is `/ipm` step 5b's ephemeral roadmap clone, which `cd`s into its own throwaway directory for that phase only — not a case this preamble governs.) Before Phase 0's first command below, verify the substituted path is real and fail loudly if not:
 
 ```bash
-[ -x "<skills-root>/_gh/fresh-base.sh" ] || { echo "ccxp: <skills-root> (<the literal path you substituted>) doesn't look like a ccxp-skills checkout — check the Base directory reported above" >&2; exit 1; }
+[ -f "<skills-root>/_gh/fresh-base.sh" ] || { echo "ccxp: <skills-root> (<the literal path you substituted>) doesn't look like a ccxp-skills checkout — check the Base directory reported above" >&2; exit 1; }
 ```
 
 ### Channels and ritual-job helper
