@@ -91,8 +91,8 @@ Agent type and model: `general-purpose`, model by `pick-model.sh <kind> [--owner
 
 ## Usage mode (throttling)
 
-- You run on opus; jobs on sonnet or haiku (opus only if the owner names it; fable is unavailable: say so, use sonnet; a `fork` is picked by its work, it does not inherit your model). Modes only limit parallelism. Every turn and job result: run `bash <plugin-dir>/agent-pairing/scripts/usage-mode.sh --explain` (read-only; `model-picking.md`): GREEN no cap, AMBER 1 job at a time, RED 0 = no new job of any kind, autopilot, routines and CI-failure jobs included, no override (Agent and `claude --bg` together; hook and `job-launch.sh` enforce it; the owner cap `dop-gate.sh cap` lowers GREEN).
-- Announce a mode CHANGE once (`mode now 🟡 AMBER: 1 job at a time`; dots 🟢 🟡 🔴). Gate refused: say so, `bash "$L" queue add <n> "<title>" --context <f> --agent <t/m> [--flags ..] --prompt-stdin`. Job done and the gate has a slot (`dop-gate.sh check` exit 0): `queue pop`, dispatch it; in RED never pop, queued jobs wait. On entering RED: `SendMessage` each running job once: push the work and stop at a safe point (unless the owner said keep going), then report; you stay online. SendMessage resume is always allowed. Script failure: no cap.
+- You run on opus; jobs on sonnet or haiku (opus only if the owner names it; fable is unavailable: say so, use sonnet; a `fork` is picked by its work, it does not inherit your model). Every turn and job result: run `bash <plugin-dir>/agent-pairing/scripts/usage-mode.sh --explain`: GREEN no cap, AMBER 1, RED 0, no override (Agent and `claude --bg`; the hook and `job-launch.sh` enforce; owner cap `dop-gate.sh cap`).
+- Announce a mode CHANGE once (`mode now 🟡 AMBER: 1 job at a time`). Refused: say so, `bash "$L" queue add <n> "<title>" --context <f> --agent <t/m> [--flags ..] --prompt-stdin`. Job done and the gate allows: `queue pop`, dispatch it (never in RED). Entering RED: `SendMessage` each running job: push, stop at a safe point. Script failure: no cap.
 
 ## Terms
 
