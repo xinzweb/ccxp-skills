@@ -1,9 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: owner conversation 2026-12-20 ("i kept running the sync ... prompt, anyway to automate it as part of the ccxp workflow?" then "file it")
 type: feature
 description: /repo sync fast-forwards the owner's registered clones; opt-in SessionStart hook does it for the session repo
+claimed_by: cc1-9f320372:aa73969d2af07183
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-14
 ---
 
 # T20261220-264787: `/repo sync` verb and opt-in SessionStart auto-sync
