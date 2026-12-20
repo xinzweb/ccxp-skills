@@ -1,13 +1,13 @@
 ---
-status: Design
+status: Done
 estimation: 1
 source: owner request via the ccxp-agent, 2026-12-19
 related: agent-pairing/line-numbers.md, tests/agent_pairing.bats
 description: ccxp-agent shows only FULL file references - a default-branch GitHub URL if merged, else an absolute path from /
 type: feature
-claimed_by: cc1-50ac6891:7575622de9b0a86f
-claimed_role: interactive
-claimed_session: 2bcc17df
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-14
 ---
 
@@ -98,3 +98,20 @@ scheduled: 2026-12-14
 - [ ] Unresolvable bare name exits non-zero (bats: bare name matches no file).
 - [ ] Persona and job prompt state the rule (lint in `tests/agent_pairing.bats`).
 - [ ] `ccxp-agent.md` stays under the 48500-byte cap (`tests/agent_pairing.bats`).
+
+## Closed (2026-12-20)
+
+- Shipped in the PR of branch `t20261219-160174-full-refs` (design: #746, claim: #752).
+- Done criteria met:
+  - Helper `agent-pairing/scripts/file-ref.sh`, tests `tests/file_ref.bats` (12 cases, all pass).
+  - Rule in `agent-pairing/file-references.md`, persona Style section and `agent-pairing/job-prompt.md`; persona stays under 48500 bytes and its "Writing a job prompt" section under its cap.
+- Quality probe: 5 files, shellcheck clean, no regression.
+- Note: `tests/gh-go.bats` fails 8 cases when run from a git worktree, with or without this change; it passes in the primary clone.
+- Follow-ups: none.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): yes, tests written first (13 red, then green), code-class
+- Verification (`ccxp-skills:verification-before-completion`): yes, targeted bats, shellcheck, doc lint before the PR
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): yes, design review findings answered in a PR comment
