@@ -1,7 +1,7 @@
 ---
 name: repo
 description: Use when the user explicitly asks to list, scan for, find or point ccxp at another repo (the backlog and queue it looks at), to show or clear that pointer, or to check, sync, show or set up a repo against the CLAUDE.md/guidelines.md/dev conventions
-argument-hint: "switch [<name>|--reset|--clear|-] | scan [path] | list | active | conventions [check|sync|show|setup {team|solo}]"
+argument-hint: "switch [<name>|--reset|--clear|-] | scan [path] | list | active | conventions [check|sync|show|setup {team|solo}] | sync [<name>|--all]"
 ---
 
 Know which repos exist next to this one. Registry and cache live in the user's config dir; the work is done by bundled scripts.
@@ -18,6 +18,7 @@ All deterministic parts are in `<skills-root>/repo/scripts/repo.sh` (over the `_
 - `scan [path]`: find repos and write the registry. No path: the siblings of the current repo plus every remembered root. Flags: `--depth N`, `--all` (display only), `--roots a:b` (one call).
 - `list`: registered repos with branch, dirty state, open-task count and top queue line; the current repo is marked `*`, and the last line names the active pointer when one is set. Bare `/repo` does this.
 - `conventions [check|sync|show|setup]`: check or set up this repo against the CLAUDE.md, guidelines.md and `dev/` conventions (was the skill `repo-conventions`, now a deprecated alias); no sub-mode means `show`.
+- `sync [<name>|--all]`: fast-forward the owner's clones (default `--all`); see "Workflow: `sync`".
 - Anything else: print this list and stop.
 
 ## Workflow: `switch`
@@ -61,6 +62,16 @@ Run `bash <skills-root>/repo/scripts/repo.sh active` and show the output (`Activ
 1. Run `bash <skills-root>/repo/scripts/repo.sh list [--json] [--fresh]` and show the output as is.
 2. Counts come from a cache up to 10 minutes old; offer `--fresh` when the user doubts a number.
 3. If it says the registry is empty or scanned folders changed, suggest `/repo scan`.
+
+## Workflow: `sync`
+
+Run `bash <skills-root>/repo/scripts/repo.sh sync [<name>|--all]` and show the output as is: one line per repo, `synced <old>..<new> (N commits)`, `current`, `skipped: <reason>` or `failed: <reason>`.
+
+- Scope: the registered repos of this session's profile and GitHub account (the soft switch gate); others are not touched and are only counted in a last line. A named repo of another profile or account exits 7 with nothing touched; no match exits 4.
+- A clone is fast-forwarded (`git fetch origin`, `git merge --ff-only origin/<default>`) only when it is on its default branch with no modified or staged tracked file. Wrong branch, dirty tracked files or diverged history are `skipped` with the reason.
+- Never stash, reset, rebase, clean, check out another branch, force, prune, or delete a branch, tag or worktree; untracked files stay. Not `sync-and-prune-branches.sh` (that one prunes); use `/cleanup-branch` for pruning.
+- Exit 1 when any repo `failed`. Do not retry a skip: tell the owner the reason.
+- Opt-in SessionStart hook: with `CCXP_AUTO_SYNC=1` in the environment the same script fast-forwards this session's own repo at start, bounded to 15 s, and prints a `Repo sync:` line only on skip or failure. Default off; `CCXP_AUTO_SYNC=0` or unset is off. It lives in `hooks/session-brief-hook.sh autosync` (`hooks/hooks.json`).
 
 ## Workflow: `conventions`
 
