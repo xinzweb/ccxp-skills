@@ -67,4 +67,4 @@ scheduled: 2026-12-14
 - TDD (`ccxp-skills:tdd`): no — the bats cases were written alongside the code in one pass and run red-to-green by hand, the skill was not invoked.
 - Verification (`ccxp-skills:verification-before-completion`): yes — the full bats suite, the TS tests through a shim, the design score (78/100) and doc lint before the PR.
 - Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no — did not get stuck.
-- Receiving code review (`superpowers:receiving-code-review`): see the PR for findings and answers.
+- Receiving code review (`superpowers:receiving-code-review`): yes — /address-pr §2.d, first review found 5 real issues (drop/pop race, start and finish leaving a queued row, pop with a missing prompt, add check outside the lock, `--agent` not enforced), all fixed with tests; 0 pushbacks.
