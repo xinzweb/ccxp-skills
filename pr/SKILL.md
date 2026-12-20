@@ -18,7 +18,7 @@ One router for the pr family. Read the verb file and follow it exactly; load not
 |---|---|---|
 | `address [PR number or URL]` | CI, Claude Code review, test plan, tiered merge of a PR | `verbs/address.md` |
 | `land [commit-message-or-description] [--no-isolate]` | commit and push the changes, open a PR, hand off to `address` | `verbs/land.md` |
-| `cleanup [branch-name | prune [--dry-run]]` | delete local branches after merged PRs | `verbs/cleanup.md` |
+| `cleanup [branch-name \| prune [--dry-run] \| worktrees [--apply]]` | delete local branches after merged PRs | `verbs/cleanup.md` |
 
 ## Workflow
 

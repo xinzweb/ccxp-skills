@@ -16,8 +16,8 @@ One router for the ci family. Read the verb file and follow it exactly; load not
 
 | Verb | Meaning | File to load |
 |---|---|---|
-| `alert <slack-message-url> | <channel_id> <message_ts> | <run_id>` | RCA the run a Slack failure notification announced, reply in the thread | `verbs/alert.md` |
-| `nightly <run-id|run-url> [--repo owner/repo]` | read-only investigation of a red nightly, fixed-structure briefing | `verbs/nightly.md` |
+| `alert <slack-message-url> \| <channel_id> <message_ts> \| <run_id>` | RCA the run a Slack failure notification announced, reply in the thread | `verbs/alert.md` |
+| `nightly <run-id\|run-url> [--repo owner/repo]` | read-only investigation of a red nightly, fixed-structure briefing | `verbs/nightly.md` |
 | `check [--repo owner/repo] [--window-hours 26] [--max 3]` | list failed nightly runs of the last day and RCA each | `verbs/check.md` |
 
 ## Workflow
