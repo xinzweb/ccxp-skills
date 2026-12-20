@@ -6,7 +6,7 @@
 #               and read-only rules stay in the persona and agent-pairing/alerts.md.
 #   freshness   one `git fetch origin` of the cwd repo and of the session's active repo (`_repos/active.sh resolve`), one shared
 #               12 s deadline; writes only inside .git, never touches a working tree. Safe for every plugin user.
-#   autosync    (also run at the end of `freshness`, so it never races that fetch) opt-in (CCXP_AUTO_SYNC=1; any other value or unset is off): `repo/scripts/repo-sync.sh --path <cwd repo> --quiet`,
+#   autosync    (also run at the end of `freshness`, so it never races that fetch) on by default (CCXP_AUTO_SYNC=0 turns it off; any other value or unset is on): `repo/scripts/repo-sync.sh --path <cwd repo> --quiet`,
 #               a fast-forward of a clean clone on its default branch, bounded by a 7 s deadline; a line only on skip or failure.
 #   all         alerts and freshness (default; tests; autosync is never part of it). hooks.json runs the two modes as separate entries so a slow fetch cannot lose the alerts line.
 # Silent (no output, exit 0) when nothing applies or anything fails. Bash 3.2 safe (stock macOS).
@@ -59,9 +59,9 @@ function sb-freshness() {
   fi
 }
 
-# sb-autosync <cwd>: opt-in fast-forward of the session's own repo; prints only a skip or failure line
+# sb-autosync <cwd>: fast-forward of the session's own repo, on unless CCXP_AUTO_SYNC is exactly 0; prints only a skip or failure line
 function sb-autosync() {
-  [[ "${CCXP_AUTO_SYNC:-0}" == 1 ]] || return 0
+  [[ "${CCXP_AUTO_SYNC:-}" == 0 ]] && return 0
   local here tool="" out
   here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
   if command -v timeout >/dev/null 2>&1; then tool=timeout; elif command -v gtimeout >/dev/null 2>&1; then tool=gtimeout; fi

@@ -7,6 +7,7 @@ setup() {
   export CCXP_ALERTS_DIR="$BATS_TEST_TMPDIR/alerts" CCXP_ALERTS_NOW=2000000000 HOME="$BATS_TEST_TMPDIR/h"
   export CLAUDE_CONFIG_DIR="$BATS_TEST_TMPDIR/profile" CCXP_SESSIONS_DIR="$BATS_TEST_TMPDIR/no-sessions"
   unset CCXP_ALERTS CCXP_NO_ACTIVE DRIVE_NO_ACTIVE
+  export CCXP_AUTO_SYNC=0   # autosync is on by default; its tests live in repo_sync.bats
   mkdir -p "$HOME" "$CLAUDE_CONFIG_DIR"
   echo '{"agent":"ccxp-agent"}' > "$CLAUDE_CONFIG_DIR/settings.json"
   git init -q --bare "$BATS_TEST_TMPDIR/origin.git"
@@ -79,7 +80,7 @@ setup() {
   jq -r '.hookSpecificOutput.additionalContext' <<<"$output" | grep -q "origin of $BATS_TEST_TMPDIR/act was fetched"
 }
 
-@test "hooks.json wires its modes on startup|resume with the alerts hook short, and freshness long (the opt-in autosync runs inside it)" {
+@test "hooks.json wires its modes on startup|resume with the alerts hook short, and freshness long (the autosync step runs inside it)" {
   run jq -r '[.hooks.SessionStart[] | select(.matcher=="startup|resume") | .hooks[] | select(.command|test("session-brief-hook.sh"))] | map("\(.command|capture("hook.sh\"? ?(?<m>[a-z]+)").m) \(.timeout)") | join(",")' "$REPO_ROOT/hooks/hooks.json"
   [ "$output" = "alerts 5,freshness 20" ]
 }

@@ -13,7 +13,7 @@ The owner's clone lags origin and is often on a non-main branch with uncommitted
 ## Never
 
 - Never pull, check out, merge, rebase, reset, stash or clean the owner's clone yourself.
-- The fast-forward is not yours: the opt-in autosync step of the `session-brief-hook.sh freshness` SessionStart hook (`CCXP_AUTO_SYNC=1`, default off) or the owner's `/repo sync` runs `repo/scripts/repo-sync.sh`.
+- The fast-forward is not yours: the autosync step of the `session-brief-hook.sh freshness` SessionStart hook (on by default, `CCXP_AUTO_SYNC=0` turns it off) or the owner's `/repo sync` runs `repo/scripts/repo-sync.sh`.
   - It only merges `--ff-only` a clean clone on its default branch; a `Repo sync:` line in the session start means it skipped or failed, with the reason.
   - Repos of another profile or GitHub account are never touched.
 

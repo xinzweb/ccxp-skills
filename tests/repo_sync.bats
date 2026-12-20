@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# T20261220-264787: `/repo sync` (repo/scripts/repo-sync.sh) and the opt-in SessionStart autosync mode.
+# T20261220-264787: `/repo sync` (repo/scripts/repo-sync.sh) and the SessionStart autosync mode (on by default since T20261220-263280).
 # Hermetic: temp bare origins and clones, a temp registry, stubbed profile/account checks. No network.
 
 load test_helper
@@ -140,12 +140,27 @@ register() {
   [ "$output" = "alpha: failed: fetch of origin failed" ]
 }
 
-@test "hook: off by default, even with a stale clone" {
+@test "hook: on by default (CCXP_AUTO_SYNC unset), a stale clone is fast-forwarded quietly" {
   mk alpha; advance alpha
-  head=$(git -C "$BATS_TEST_TMPDIR/ws/alpha" rev-parse HEAD)
   run bash -c "echo '{\"cwd\":\"$BATS_TEST_TMPDIR/ws/alpha\"}' | bash '$REPO_ROOT/hooks/session-brief-hook.sh' autosync"
   [ "$status" -eq 0 ]; [ -z "$output" ]
-  [ "$(git -C "$BATS_TEST_TMPDIR/ws/alpha" rev-parse HEAD)" = "$head" ]
+  [ "$(git -C "$BATS_TEST_TMPDIR/ws/alpha" rev-parse HEAD)" = "$(git -C "$BATS_TEST_TMPDIR/adv-alpha" rev-parse HEAD)" ]
+}
+
+@test "hook: only the exact value 0 turns it off; empty, false, off and 1 leave it on" {
+  for v in "" false off 1; do
+    mk "a$v"; advance "a$v"
+    CCXP_AUTO_SYNC="$v" run bash -c "echo '{\"cwd\":\"$BATS_TEST_TMPDIR/ws/a$v\"}' | bash '$REPO_ROOT/hooks/session-brief-hook.sh' autosync"
+    [ "$status" -eq 0 ]
+    [ "$(git -C "$BATS_TEST_TMPDIR/ws/a$v" rev-parse HEAD)" = "$(git -C "$BATS_TEST_TMPDIR/adv-a$v" rev-parse HEAD)" ]
+  done
+}
+
+@test "hook: a default-on skip still prints the one line naming the off switch" {
+  mk alpha; advance alpha; echo x >> "$BATS_TEST_TMPDIR/ws/alpha/f.txt"
+  run bash -c "echo '{\"cwd\":\"$BATS_TEST_TMPDIR/ws/alpha\"}' | bash '$REPO_ROOT/hooks/session-brief-hook.sh' freshness"
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.hookSpecificOutput.additionalContext' <<<"$output" | grep 'Repo sync')" = "Repo sync (CCXP_AUTO_SYNC=0 turns it off): alpha: skipped: modified or staged tracked files" ]
 }
 
 @test "hook: CCXP_AUTO_SYNC=0 is the off switch" {
