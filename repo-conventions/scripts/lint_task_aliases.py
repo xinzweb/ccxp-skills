@@ -53,6 +53,8 @@ REPLACEMENTS = {
     "labrun-rca": "/ci alert",
     "nightly-rca": "/ci nightly",
     "nightly-check": "/ci check",
+    "email-triage": "/mail triage",
+    "inbox-clean": "/mail clean",
 }
 
 # Old names that are also a router now: allowed when the next word is one of the verbs.

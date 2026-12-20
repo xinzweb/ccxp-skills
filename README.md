@@ -15,7 +15,7 @@ or config-driven via environment variables with no baked-in default.
 ## Install
 
 This repo is a Claude Code plugin *and* its own single-plugin marketplace,
-so `/plugin` can install all 60 skills in one step:
+so `/plugin` can install all 61 skills in one step:
 
 ```
 /plugin marketplace add xinzweb/ccxp-skills
@@ -119,6 +119,8 @@ Skills are named in two tiers: a plain verb (`/drive`, `/task`) or a domain with
 | `/labrun-rca` | `/ci alert` |
 | `/nightly-rca` | `/ci nightly` |
 | `/nightly-check` | `/ci check` |
+| `/email-triage` | `/mail triage` |
+| `/inbox-clean` | `/mail clean` |
 
 ## Skills included
 
@@ -161,9 +163,8 @@ Skills are named in two tiers: a plain verb (`/drive`, `/task`) or a domain with
 | `slack` | Send a Slack notification to a configured channel |
 | `routine` | List, run, enable and report configured routines |
 | `slack-check-reply` | Check replies on escalation/standup Slack threads |
-| `email-triage` | Triage the Gmail inbox — summarize, surface the top action item |
+| `mail` | `/mail triage\|clean`: triage the Gmail inbox (summary, top action item, Slack the result) or clean it (archive, label, draft replies for review, never send; `rules` manages the clean rules) |
 | `biz-review` | Read-only business review: runs the sections named in a profile config (any plugin's skills, plus built-in `queue-health` and a needs-reply `email-digest`) and prints one green/amber/red report with the top 3 actions |
-| `inbox-clean` | Archive, label and draft replies for review in the Gmail inbox (whole inbox by default, `--window 7d` to narrow); never sends |
 | `1password-env-setup` | Bootstrap a repo's `.env` via `op inject`, plus a content-hash `.envrc` and a standalone `refresh-env` helper |
 | `secrets-check` | Pre-PR secret-handling check: runs the repo's `scripts/lint-secret-handling.sh --diff` and reports masked findings |
 

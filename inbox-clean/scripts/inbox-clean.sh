@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # inbox-clean.sh <verb> ...   (T20261116-391393, routines part 3)
 #
-# Fact keeper for /inbox-clean. It never talks to Gmail: it validates the plan the model drew up, names the connector
+# Fact keeper for /mail clean. It never talks to Gmail: it validates the plan the model drew up, names the connector
 # calls that plan may make, and keeps the undo note. A send-type operation is not reachable from any verb.
 #
 #   tools                              the connector tools the skill may call, with the capability each needs

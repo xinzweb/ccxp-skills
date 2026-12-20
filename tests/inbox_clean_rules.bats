@@ -14,7 +14,7 @@ setup() {
   export CCXP_RITUAL_DIR="$BATS_TEST_TMPDIR/markers"
   REPO="$BATS_TEST_TMPDIR/repo"; mkdir -p "$REPO/dev/TODO"; git -C "$REPO" init -q
   git -C "$REPO" remote add origin git@example.com:acme/widgets.git
-  printf 'routines:\n  inbox:\n    steps: [{skill: "/inbox-clean"}]\n' >"$REPO/dev/.routines.yml"
+  printf 'routines:\n  inbox:\n    steps: [{skill: "/mail", args: "clean"}]\n' >"$REPO/dev/.routines.yml"
 }
 
 mode() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }

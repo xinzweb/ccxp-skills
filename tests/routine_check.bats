@@ -24,7 +24,7 @@ check() { printf '%s\n' "$1" >"$REPO/dev/.routines.yml"; run --separate-stderr b
 }
 
 @test "a valid file passes" {
-  check $'routines:\n  inbox:\n    schedule: {days: weekdays, at: "07:30"}\n    steps: [{skill: "/email-triage"}]\nhere: [office]'
+  check $'routines:\n  inbox:\n    schedule: {days: weekdays, at: "07:30"}\n    steps: [{skill: "/mail", args: "triage"}]\nhere: [office]'
   [ "$status" -eq 0 ]
 }
 

@@ -14,8 +14,8 @@ routines:
     schedule: {days: weekdays, at: "07:30", once_per: day}
     scope: any
     steps:
-      - {skill: "/email-triage", args: "--window 24h --no-slack"}
-      - {skill: "/inbox-clean", args: "--routine inbox --no-slack"}
+      - {skill: "/mail", args: "triage --window 24h --no-slack"}
+      - {skill: "/mail", args: "clean --routine inbox --no-slack"}
     report: slack
   # Nightly check: ONE step whose skill does the detection itself and runs /rca (or /ci alert when the run has an
   # alert thread) per failed nightly run (T20261116-179192). Copy this block to enable it.

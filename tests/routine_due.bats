@@ -105,7 +105,7 @@ routines:
   inbox:
     schedule: {days: weekdays, at: "07:30"}
     scope: any
-    steps: [{skill: "/email-triage"}]
+    steps: [{skill: "/mail", args: "triage"}]
 Y
   run env CCXP_RITUAL_NOW=$MON_NOON bash "$RT" --repo "$BATS_TEST_TMPDIR" list
   [ "$output" = "inbox 2026-11-09" ]
@@ -122,7 +122,7 @@ routines:
   inbox:
     description: clean the inbox
     schedule: {days: weekdays, at: "07:30"}
-    steps: [{skill: "/email-triage", args: "--window 24h"}]
+    steps: [{skill: "/mail", args: "triage --window 24h"}]
   retro: {enabled: false}
   standup:
     schedule: {at: "08:30"}
