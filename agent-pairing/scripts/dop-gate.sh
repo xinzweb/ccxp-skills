@@ -9,6 +9,9 @@
 set -euo pipefail
 
 _DG_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# The one definition of "running now" (also used by the HUD and ledger.sh): started rows only, `(reserved)` rows never count.
+# shellcheck source=/dev/null
+. "$_DG_DIR/../../hud/scripts/ledger-running.sh"
 
 function dg-limit-of() { case "$1" in RED) echo 1 ;; AMBER) echo 2 ;; *) echo unlimited ;; esac; }
 
@@ -17,8 +20,7 @@ function dg-mode() { bash "$_DG_DIR/usage-mode.sh" --no-write 2>/dev/null | head
 function dg-running() {
   local skip="${1:-}" f
   f=$(bash "$_DG_DIR/../../hud/scripts/ledger.sh" file 2>/dev/null) || return 1
-  [ -r "$f" ] || { echo 0; return 0; }
-  jq -r --arg skip "$skip" '[(.running // [])[] | select((.flags // "" | split(",") | index("autopilot")) == null) | select((.title // "") != "(reserved)") | select(($skip == "") or ((.job | tostring) != $skip))] | length' "$f" 2>/dev/null
+  lr-gate-count "$f" "$skip"
 }
 
 function dop-gate() {

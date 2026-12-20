@@ -4,6 +4,7 @@ The persona keeps the rules that must fire before this page is opened: the ledge
 
 ## Reply tail and changes
 
+- Running means started jobs only: a number taken by `job next` and not yet `start`ed is a `(reserved)` row that `reply`, `show` (`reserved` list), the HUD and the throttle gate never count or list as running; never add it to a reply by hand.
 - Build the tail (Running, Next, Parked) with `bash "$L" reply --no-footer [--tldr "<text>"]`; paste verbatim. Without `--no-footer` (or with `CCXP_LEDGER_FOOTER` unset) `reply` and `render` still end with `Ledger: <abs path of this session's ledger.md>`; the persona leaves it off because the HUD details LEDGER row shows the path. `render` is the older Next-first variant.
 - Every change goes through `ledger.sh` in the same tool batch as the reply that shows it: `start`/`finish`, `park`/`unpark`, `next add`/`next done`/`next set`, `context set` (repoint a stored context). Run the change first, then `reply`.
 - Every Next item is added with `ledger.sh next add` BEFORE it is shown, so its `n<k>` ref comes from the file.

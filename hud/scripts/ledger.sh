@@ -132,6 +132,8 @@
 # shellcheck source=/dev/null
 . "$(dirname "${BASH_SOURCE[0]}")/../../_session/lock.sh"
 # shellcheck source=/dev/null
+. "$(dirname "${BASH_SOURCE[0]}")/ledger-running.sh"   # LEDGER_JQ_RUNNING: the one definition of "running now"
+# shellcheck source=/dev/null
 . "$(dirname "${BASH_SOURCE[0]}")/ledger-threads.sh"
 # Per-session isolation (T20261212-150481; design T20261212-144625 sections 2 and 4). The flag file <sessions>/.isolation turns it on;
 # flag absent = the legacy single ledger, byte-identical. Flag on: _session/session.sh ledger-file resolves this caller's slot ledger
@@ -297,7 +299,7 @@ ledger-read() {
 ledger-render() {
   local md tmp; md=$(ledger-md-file)
   tmp=$(mktemp "$md.XXXXXX") || return 0
-  if printf '%s' "$1" | jq -r --arg md "$md" --argjson az "$(authz-effective-if-file)" "$LEDGER_JQ_TASK"'
+  if printf '%s' "$1" | jq -r --arg md "$md" --argjson az "$(authz-effective-if-file)" "$LEDGER_JQ_RUNNING$LEDGER_JQ_TASK"'
       def enc: split("/") | map(@uri) | join("/");
       def item($head): "- " + $head + "\n  "
         + (if .context != "" then "file://" + (.context | enc) else "(none)" end);
@@ -307,7 +309,7 @@ ledger-render() {
       + (if (.threads | length) == 0 then "" else sect("Threads"; [.threads[] | select(.state != "closed")
           | "- \(.slug) [\(.state)] \(.title)" + (if .question != "" then " | " + .question else "" end) + "\n  "
             + (if .briefing != "" then "file://" + (.briefing | enc) else "(none)" end)]) + "\n" end)
-      + sect("Running"; [.running[] | item("r\(.job) [\(if .started_at != "" then .started_at else "--:--" end)] \(.title)\(tasknote)")]) + "\n"
+      + sect("Running"; [.running[] | select(started) | item("r\(.job) [\(if .started_at != "" then .started_at else "--:--" end)] \(.title)\(tasknote)")]) + "\n"
       + sect("Next"; [.next[] | item("\(.ref) \(.text)")]) + "\n"
       + sect("Parked"; [.parked[] | item(.id + (if .title then " " + .title else "" end))])
       + (if ($az | length) == 0 then "" else "\n" + sect("Authorization"; [$az[] | "- " + .key + ": " + .value]) end)' > "$tmp" 2>/dev/null; then
@@ -457,6 +459,8 @@ LEDGER_JQ_MINE='def mine: (.repo // "") == "" or .repo == $r or ($loose and ((.r
 # The ledger as this session should see it (filter: see ledger-scope-repo). No filter: the full ledger, byte for byte as ledger-read.
 ledger-view() {
   local cur repo; cur=$(ledger-read)
+  # What is running NOW: started rows only. A "(reserved)" row only holds its number; it is listed as `reserved` (job numbers), never as running.
+  cur=$(jq -c "$LEDGER_JQ_RUNNING"'. + {reserved: [.running[] | select(reserved) | .job]} | .running |= map(select(started))' <<<"$cur" 2>/dev/null) || cur=$(ledger-read)
   repo=$(ledger-scope-repo) || { printf '%s' "$cur"; return 0; }
   jq -c --arg r "$repo" --argjson loose "$([[ -n "$LEDGER_REPO" ]] && echo true || echo false)" "$LEDGER_JQ_MINE"'
     .running |= map(select(mine)) | .next |= map(select(mine)) | .done |= map(select(mine))
@@ -468,8 +472,8 @@ ledger-view() {
 # Counts running, Next and parked rows and open threads. Empty (prints nothing) when no filter applies or nothing is hidden.
 ledger-footer() {
   local repo; repo=$(ledger-scope-repo) || return 0
-  ledger-read | jq -r --arg r "$repo" --argjson loose "$([[ -n "$LEDGER_REPO" ]] && echo true || echo false)" "$LEDGER_JQ_MINE"'
-    [(.running[] | {repo, k: "running"}), (.next[] | {repo, k: "next"}), (.parked[] | {repo, k: "parked"}),
+  ledger-read | jq -r --arg r "$repo" --argjson loose "$([[ -n "$LEDGER_REPO" ]] && echo true || echo false)" "$LEDGER_JQ_RUNNING$LEDGER_JQ_MINE"'
+    [(.running[] | select(started) | {repo, k: "running"}), (.next[] | {repo, k: "next"}), (.parked[] | {repo, k: "parked"}),
      (.threads[] | select(.state != "closed") | {repo, k: "thread"})]
     | map(select(mine | not)) as $h
     | if ($h | length) == 0 then empty else
