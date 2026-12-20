@@ -96,7 +96,7 @@ idempotently. Record shape:
 - **Explained at close** — a regression also prints an `EXPLAIN-AT-CLOSE:` hint
   with the exact line to write in the task's `## Closed` note
   (`- Quality regression (<metrics>): <explanation>`). The direction rule lives in
-  `scripts/regress.jq`, shared with `drive/scripts/verify-close.sh`, which fails a
+  `<skills-root>/quality-probe/scripts/regress.jq`, shared with `drive/scripts/verify-close.sh`, which fails a
   close whose committed scoreboard has a regressed record for the task but no such
   line. The probe itself still never blocks.
 
