@@ -55,9 +55,15 @@ scheduled: 2026-12-14
   - Modified test: the working-tree file differs from `origin/<default>:<path>` (`git diff --quiet origin/<default> -- <path>`); an untracked file is local.
   - `<default>` from `git symbolic-ref refs/remotes/origin/HEAD` (strip `refs/remotes/origin/`); if unset, `git remote set-head origin -a`; never a hard-coded `main`.
   - A bare name resolves when exactly one file matches, else non-zero.
+- **Edge cases (verified by review, decided here)**:
+  - Host: the URL host comes from `origin`; only a `github.com` origin (ssh or https) yields a URL, any other host falls back to the absolute path.
+  - Fetch failure: a failed `git fetch` is a warning on stderr; the helper then uses the cached `origin/<default>`, so a stale ref can only demote a URL to an absolute path or show an older merged file, never invent one.
+  - A file deleted locally but present on `origin/<default>`: counts as modified, prints the absolute path (it names where the file would be).
+  - A path outside any git repo (for example under `~/.claude`): absolute path, no URL.
+  - A cited line: `#L<n>` on a URL; on an absolute path the caller appends `:<n>`, after any `line-numbers.md` prefix.
 - **Persona and prompts**: a few lines in `ccxp-agent.md` (capped at 48500 bytes in `tests/agent_pairing.bats`, now about 38.4 KB) and in `job-prompt.md`; detail in a doc under `agent-pairing/`.
 - **Rejected alternatives**:
-  - Commit-sha permalinks: the owner reads only the default branch, and a sha URL would go stale-looking against it.
+  - Commit-sha permalinks: the owner reads only the default branch, and a sha URL points at a fixed commit while the owner reads the moving default branch.
   - A URL for a modified file: it would show the merged content, not the local WIP the owner is asking about.
   - Hard-coded `main`: breaks repos whose default branch differs.
 
@@ -82,6 +88,7 @@ scheduled: 2026-12-14
 - [ ] bats: `#L<n>` anchor on a URL; relative and `~` inputs resolve to absolute.
 - [ ] bats: bare name resolves when exactly one file matches, else non-zero.
 - [ ] bats: non-`main` default branch yields that branch name in the URL.
+- [ ] bats: non-GitHub origin, file outside any repo, file deleted locally: absolute path; fetch failure still resolves from the cached ref.
 - [ ] lint: persona and `job-prompt.md` carry the rule; persona stays under the size cap.
 
 ## Done criteria
