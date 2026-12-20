@@ -94,7 +94,7 @@ Customer issues, opt-in: `issues 12 open / 7 undelivered · max 18 180d / 15 30d
 
 ## ci | red-ci, unhandled, unhandled-ci
 
-The one CI the HUD shows: the newest run of the configured workflow (normally the Nightly Orchestrator), alone on a top row: `CI (Nightly Orchestrator) ✗ failing 10-28 (2h ago)`. No other workflow is shown (owner decision d143: "we only need one CI"; drill down manually for more).
+The one CI the HUD shows: the newest run of the configured workflow (normally the Nightly Orchestrator), on a top row, with the nightly cell right after it when both fit: `CI (Nightly Orchestrator) ✗ failing 10-28 (2h ago) │ nightly ++-++-+ · 30d: 16✓ 14✗`. No other workflow is shown (owner decision d143: "we only need one CI"; drill down manually for more).
 
 - `✓ passing`, `◐ running` (with `ETA 18:40` when enough history exists, or `over usual (4h)` when it runs long), `? unknown` (cancelled, skipped), `✗ failing` (also timed out): a failing row is bold and underlined amber text (in colour; see `colors`) and ends with the address of the failed run. Green is fine, amber needs a look.
 - A failing row means the configured workflow's newest run failed, whichever stage or job inside it broke.
