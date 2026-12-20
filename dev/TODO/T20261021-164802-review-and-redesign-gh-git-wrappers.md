@@ -70,8 +70,8 @@ Nothing below is created or installed. No GitHub repo, no binary, no shim change
 - **O1 stage 2 of T20261020-231370: supersede or revive?**
   - Supersede: close the stage-2 section as rejected, point it here, keep stage 1 (`_gh/go/`, opt-in `CCXP_GH_GO=1`) as is until the new repo lands. Consequence: no work on the rejected install/forwarder path; stage 1 stays in this repo as dead-weight until O7 is decided.
   - Revive (edit and ship stage 2): faster per-call speed and no bash hop in this repo, but contradicts the rejection and duplicates the new repo's scope.
-- **O2 callers of `_gh/gh.sh` / `_gh/git.sh` (262 refs outside JOURNAL; blocks T20261016-278922)**:
-  - Keep `_gh` forwarders: zero caller churn; T20261016-278922's lint then targets bare `gh`/`git` only. Cost: bash stays in the path.
+- **O2 callers of `_gh/gh.sh` / `_gh/git.sh` (262 refs outside JOURNAL; T20261016-278922 was retired as superseded by T20261215-624512, owner, 2026-12-20)**:
+  - Keep `_gh` forwarders: zero caller churn. Cost: bash stays in the path.
   - Migrate callers to bare `gh`/`git` once the new tool is installed: removes the wrappers, but breaks any machine (and CI) without the shims; large mechanical diff.
   - Leave to the new repo: this repo's skills keep calling `_gh/*.sh` unchanged, and the new repo ships its own compatible entry points. Cost: two implementations until retired.
 - **O3 trigger set to ship first**: config file only; config + owner map; or all four incl. directory globs.
