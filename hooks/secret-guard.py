@@ -50,7 +50,7 @@ RULE_IDS = ("token-literal", "cmdline-secret", "echo-secret", "env-dump", "set-x
 # A secret-ish variable name: a whole "_"-separated word, so TOKENS_USED / TOKENIZER do not match.
 SECRET_WORD = r"(?:TOKEN|SECRET|PASSWORD|PASSWD|PASSPHRASE|API_?KEY|APIKEY|PRIVATE_KEY|CREDENTIALS?|AUTH)"
 # PAT counts only as an upper-case whole word (GH_PAT): a lowercase `pat` is a plain loop variable.
-SECRET_NAME_RE = re.compile(r"(?:^|_)(?:(?i:" + SECRET_WORD + r")|PAT)(?:_|$)")
+SECRET_NAME_RE = re.compile(r"(?:^|_)(?:(?i:" + SECRET_WORD + r")|PAT)(?:_|$)|(?i:(?:^|_)(?:gh|github)_pat(?:_|$))")
 # AUTH/PAT alone are too common in config names (GH_AUTH=enabled): only echo/expansion rules use them.
 STRONG_NAME_RE = re.compile(r"(?:^|_)(?:TOKEN|SECRET|PASSWORD|PASSWD|PASSPHRASE|API_?KEY|APIKEY|PRIVATE_KEY|CREDENTIALS?)(?:_|$)", re.I)
 SAFE_SUFFIX = re.compile(r"_(?:FILE|PATH|NAME|ID|DIR|URL|VAR|ENV|LENGTH|LEN|COUNT|HOST|USER|MODE|TYPE|METHOD|ENABLED|ENABLE|DISABLED)$", re.I)
@@ -132,12 +132,12 @@ def strip_heredocs(cmd):
     return split_heredocs(cmd)[0]
 
 
-# A stage that runs a script: a shell, source/., an interpreter, or a path executed directly.
-RUNS_SCRIPT = re.compile(r"\s*(?:(?:ba|z|da|k)?sh|source|\.|python3?|node|perl|ruby|\.{0,2}/\S+)(?=\s|$)")
+# A stage that runs a script: a shell, source/., an interpreter anywhere in it (sudo bash, ssh h bash), or a path executed directly.
+RUNS_SCRIPT = re.compile(r"\s*\.{0,2}/\S+(?=\s|$)|(?:^|[\s/=])(?:(?:ba|z|da|k)?sh|python[\d.]*|node|perl|ruby|source|eval|\.)(?=\s|$)")
 
 
 def runs_script(stripped):
-    return any(RUNS_SCRIPT.match(st) for st in split_stages(stripped, pipes=True))
+    return any(RUNS_SCRIPT.search(st) for st in split_stages(stripped, pipes=True))
 
 
 def split_stages(cmd, pipes=True):
