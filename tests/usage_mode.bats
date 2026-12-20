@@ -128,6 +128,16 @@ week() { sim seven_day 604800 "$@"; }
   [ "$(day 20.1 3600)" = AMBER ]          # 4:58, still before the reset
 }
 
+@test "the hold clock only runs while no run-out before the reset is projected (a run-out in the last half cell still clears it)" {
+  export CCXP_HUD_CACHE_DIR="$BATS_TEST_TMPDIR/holdband"
+  play five_hour 18000 "0:0" "1800:10.25" "3600:20.5"   # 20.5%/h: runs out at 4:53, p 9.76 (drawn on cell 10)
+  [ "$(HUD_RATE_NOW=$((S + 3600)) bash "$UM")" = AMBER ]
+  [ "$(jq -r '.DAY.clear' "$CCXP_HUD_CACHE_DIR/usage-mode.json")" = null ]
+  play five_hour 18000 "9000:21"                          # calm: no run-out any more, the hold starts
+  [ "$(HUD_RATE_NOW=$((S + 9000)) bash "$UM")" = AMBER ]
+  [ "$(jq -r '.DAY.clear' "$CCXP_HUD_CACHE_DIR/usage-mode.json")" = $((S + 9000)) ]
+}
+
 @test "a run-out exactly at the reset, or after it, is GREEN (runout_h absent)" {
   [ "$(day 20 3600)" = GREEN ]            # 100% at exactly 5:00 = the reset
   run day 20 3600 --json; [ "$(jq -r '.windows[0].runout_h' <<<"$output")" = null ]
@@ -139,7 +149,7 @@ week() { sim seven_day 604800 "$@"; }
 @test "early-window guard: no AMBER in the first 15 minutes, AMBER from 15 minutes; RED applies at once" {
   export CCXP_HUD_CACHE_DIR="$BATS_TEST_TMPDIR/warm0"
   play five_hour 18000 "0:0" "600:10"
-  [ "$(HUD_RATE_NOW=$((S + 600)) bash "$UM" --no-write)" = GREEN ]   # marker off the end, but the window is 10 min old
+  [ "$(HUD_RATE_NOW=$((S + 600)) bash "$UM" --no-write)" = GREEN ]   # run-out before the reset, but the window is 10 min old
   run bash -c "HUD_RATE_NOW=$((S + 600)) bash '$UM' --explain --no-write"; [[ "${lines[2]}" != *"marker cell 10"* ]]
   export CCXP_HUD_CACHE_DIR="$BATS_TEST_TMPDIR/warm"
   play five_hour 18000 "0:0" "600:10" "900:15"
@@ -154,7 +164,7 @@ week() { sim seven_day 604800 "$@"; }
   export CCXP_HUD_CACHE_DIR="$BATS_TEST_TMPDIR/hold"
   play five_hour 18000 "0:0" "1800:20" "3600:40"
   [ "$(HUD_RATE_NOW=$((S + 3600)) bash "$UM")" = AMBER ]
-  play five_hour 18000 "9000:41"          # calm: the marker is back at the end
+  play five_hour 18000 "9000:41"          # calm: no run-out before the reset any more
   [ "$(HUD_RATE_NOW=$((S + 9000)) bash "$UM")" = AMBER ]    # first sight at the end: the hold starts
   [ "$(HUD_RATE_NOW=$((S + 9300)) bash "$UM")" = AMBER ]    # 300 s of 600
   [ "$(HUD_RATE_NOW=$((S + 9700)) bash "$UM")" = GREEN ]    # 700 s
@@ -214,7 +224,7 @@ week() { sim seven_day 604800 "$@"; }
   [ "$(jq -r '[.windows[] | select(.label == "WEEK") | .colour][0]' <<<"$output")" = GREEN ]
   # the saved AMBER belongs to this reset time: a window reset a day later starts fresh
   jq '.DAY.resets += 86400' "$CCXP_HUD_CACHE_DIR/usage-mode.json" >"$BATS_TEST_TMPDIR/st" && cp "$BATS_TEST_TMPDIR/st" "$CCXP_HUD_CACHE_DIR/usage-mode.json"
-  play five_hour 18000 "9000:41"   # calm again: the marker is at the end; the stale state would hold AMBER, the fresh one does not
+  play five_hour 18000 "9000:41"   # calm again: no run-out; the stale state would hold AMBER, the fresh one does not
   [ "$(HUD_RATE_NOW=$((S + 9000)) bash "$UM" --no-write)" = GREEN ]
 }
 
