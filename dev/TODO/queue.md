@@ -52,3 +52,4 @@ reprioritize.
 - [T20261220-660896](T20261220-660896-support-router.md): Rename: /support (customer-support, same verbs)
 - [T20261220-279121](T20261220-279121-singles-routers.md): Rename the single-verb domains: /site verify, /memory distill, /translate patent, /env setup, /net help, /biz review, /diagnose
 - [T20261220-277266](T20261220-277266-ccxp-skills-two-tier-rename.md): Rename ccxp skills into two tiers (tier 1 verb, tier 2 domain + action)
+- [T20261220-420671](T20261220-420671-versioning-scheme-doc-and-guidelines-pointer.md): Versioning scheme as its own doc, guidelines.md refers to it
