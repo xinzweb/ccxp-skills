@@ -62,12 +62,6 @@ _session_load_env
 PROJECT_OWNER="${PROJECT_OWNER:-}"
 PROJECT_NUMBER="${PROJECT_NUMBER:-}"
 
-# _gh/gh.sh's own directory, resolved relative to this file rather than
-# hardcoded to a profile skills dir — that path only exists on a machine with the
-# Claude Code skill installed, not on a bare GHA runner that just cloned this
-# repo (T20260810-922807).
-_SESSION_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-
 # --- Internal helpers ---------------------------------------------------
 
 _session_log() {
@@ -81,23 +75,11 @@ _session_token() {
 }
 
 _session_gh() {
-  # gh wrapper. Prefer the _gh/gh.sh sibling (present in any full clone of
-  # this repo) — it has its own keyring-based account auto-detection that
-  # works fine for interactive sessions and re-derives its own token
-  # internally (via _gh_pick_account/_gh_token_for), ignoring any inherited
-  # GH_TOKEN — so there is nothing for this caller to set (T20260925-219021).
-  # Fall back to plain `gh` when the sibling isn't there (a GHA runner, or a
-  # caller that sparse-cloned just _session/): every GHA runner has exactly
-  # one token (GH_TOKEN/GITHUB_TOKEN) and no account ambiguity, so plain
-  # `gh` under that token is correct there, not just a degraded fallback.
-  local tok wrapper
-  wrapper="$_SESSION_LIB_DIR/../_gh/gh.sh"
+  # Bare `gh`: on the owner's machine the ccxp-gh link picks the account under
+  # ~/workspace; elsewhere (a GHA runner) it is the real gh with one token.
+  local tok
   tok="$(_session_token)"
-  if [ -f "$wrapper" ]; then
-    bash "$wrapper" "$@"
-  else
-    if [ -n "$tok" ]; then GH_TOKEN="$tok" gh "$@"; else gh "$@"; fi
-  fi
+  if [ -n "$tok" ]; then GH_TOKEN="$tok" gh "$@"; else gh "$@"; fi
 }
 
 # --- Identity -----------------------------------------------------------

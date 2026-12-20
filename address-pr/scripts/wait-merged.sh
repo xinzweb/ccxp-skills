@@ -13,12 +13,12 @@
 # An unreadable or unknown state is never read as MERGED (fail closed).
 #
 # Env: WAIT_MERGED_TRIES (default 30, >=1), WAIT_MERGED_INTERVAL seconds (default 10, >=0).
-# Env (tests): GH_SH overrides the gh wrapper (default _gh/gh.sh).
+# Env (tests): GH_SH overrides the gh command (default gh).
 
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-GH_SH="${GH_SH:-$HERE/../../_gh/gh.sh}"
+GH_SH="${GH_SH:-gh}"
 TRIES="${WAIT_MERGED_TRIES:-30}"
 INTERVAL="${WAIT_MERGED_INTERVAL:-10}"
 
@@ -31,7 +31,7 @@ pr="$1"
 
 read_ok=0 i=1
 while [ "$i" -le "$TRIES" ]; do
-  state="$(bash "$GH_SH" pr view "$pr" --json state 2>/dev/null | jq -r '.state // empty' 2>/dev/null)" || state=""
+  state="$("$GH_SH" pr view "$pr" --json state 2>/dev/null | jq -r '.state // empty' 2>/dev/null)" || state=""
   case "$state" in
     MERGED) echo "merged"; exit 0 ;;
     CLOSED) echo "closed"; exit 12 ;;

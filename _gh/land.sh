@@ -13,14 +13,14 @@
 #   Only the listed paths are staged (scope discipline: nothing else in the
 #   working tree is touched). Exits 3 without side effects when none of them
 #   has changes (nothing to land).
-# Env: LAND_GIT / LAND_GH override the git / gh wrappers (default: sibling
-# git.sh / gh.sh, which pick the right gh account for the repo).
+# Env: LAND_GIT / LAND_GH override the git / gh commands (default: bare git / gh;
+# the ccxp-gh links pick the right account for the repo).
 set -euo pipefail
 
 function land() {
   local dir branch="" message="" title="" body="" body_file="" base="main"
   dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-  local git_cmd="${LAND_GIT:-bash $dir/git.sh}" gh_cmd="${LAND_GH:-bash $dir/gh.sh}"
+  local git_cmd="${LAND_GIT:-git}" gh_cmd="${LAND_GH:-gh}"
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --branch) branch="$2"; shift 2 ;;

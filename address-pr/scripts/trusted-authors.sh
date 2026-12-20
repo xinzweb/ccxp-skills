@@ -16,13 +16,13 @@
 # author; `untouched` additionally refuses a PR that changes the list, so a
 # trusted author cannot widen trust for the next one.
 #
-# Env (tests): GH_SH overrides the gh wrapper (default _gh/gh.sh).
+# Env (tests): GH_SH overrides the gh command (default gh).
 
 set -uo pipefail
 export LC_ALL=C
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-GH_SH="${GH_SH:-$HERE/../../_gh/gh.sh}"
+GH_SH="${GH_SH:-gh}"
 LIST=dev/address-pr-trusted-authors.txt
 LOGIN_RE='^([Aa][Pp][Pp]/)?[A-Za-z0-9][A-Za-z0-9_-]*$'
 
@@ -33,7 +33,7 @@ lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
 # sets REPO (owner/name) and BRANCH (the default branch)
 repo_facts() {
   local json
-  json="$(bash "$GH_SH" repo view --json nameWithOwner,defaultBranchRef 2>/dev/null)" || no "cannot read the repo"
+  json="$("$GH_SH" repo view --json nameWithOwner,defaultBranchRef 2>/dev/null)" || no "cannot read the repo"
   REPO="$(printf '%s' "$json" | jq -r '.nameWithOwner // empty' 2>/dev/null)" || REPO=""
   BRANCH="$(printf '%s' "$json" | jq -r '.defaultBranchRef.name // empty' 2>/dev/null)" || BRANCH=""
   [ -n "$REPO" ] && [ -n "$BRANCH" ] || no "cannot read the repo's name and default branch"
@@ -44,7 +44,7 @@ check() {
   [[ "$login" != *$'\n'* && "$login" =~ $LOGIN_RE ]] || no "not a login: $login"
   repo_facts
   ref="$(jq -rn --arg b "$BRANCH" '$b | @uri')"
-  content="$(bash "$GH_SH" api -H 'Accept: application/vnd.github.raw+json' \
+  content="$("$GH_SH" api -H 'Accept: application/vnd.github.raw+json' \
     "repos/$REPO/contents/$LIST?ref=$ref" 2>/dev/null)" || no "no readable $LIST on $BRANCH"
   want="$(lower "$login")"
   while IFS= read -r line || [ -n "$line" ]; do
@@ -61,7 +61,7 @@ untouched() {
   local pr="$1" count="$2" json
   [[ "$pr" =~ ^[0-9]+$ && "$count" =~ ^[0-9]+$ ]] || no "usage: untouched <pr> <file-count>"
   repo_facts
-  json="$(bash "$GH_SH" api --paginate "repos/$REPO/pulls/$pr/files?per_page=100" 2>/dev/null)" \
+  json="$("$GH_SH" api --paginate "repos/$REPO/pulls/$pr/files?per_page=100" 2>/dev/null)" \
     || no "cannot list the files of PR #$pr"
   # --paginate may emit one array per page; a short list (GitHub caps it) is refused.
   printf '%s' "$json" | jq -es --argjson n "$count" \

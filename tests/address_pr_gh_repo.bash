@@ -73,6 +73,7 @@ SHIM
   chmod +x "$FAKEBIN/gh"
   printf '#!/usr/bin/env bash\nexec gh "$@"\n' > "$BATS_TEST_TMPDIR/gh-sh.sh"
   export GH_SH="$BATS_TEST_TMPDIR/gh-sh.sh"
+  touch "$BATS_TEST_TMPDIR/gh-sh.sh"; chmod +x "$BATS_TEST_TMPDIR/gh-sh.sh"
   echo '{"nameWithOwner":"acme/repo","defaultBranchRef":{"name":"main"},"deleteBranchOnMerge":false}' > "$RFX/repo.json"
   echo 'me' > "$RFX/user"
 }

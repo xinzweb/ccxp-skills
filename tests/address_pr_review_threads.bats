@@ -43,6 +43,7 @@ esac
 STUB
   chmod +x "$BATS_TEST_TMPDIR/gh-sh.sh"
   export GH_SH="$BATS_TEST_TMPDIR/gh-sh.sh"
+  touch "$BATS_TEST_TMPDIR/gh-sh.sh"; chmod +x "$BATS_TEST_TMPDIR/gh-sh.sh"
   cd "$R"
 }
 

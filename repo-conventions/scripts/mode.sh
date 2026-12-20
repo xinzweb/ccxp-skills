@@ -17,7 +17,7 @@
 # eyeballed). The claim/drive skills no longer branch on it (T20260827-238870).
 set -uo pipefail
 
-GH_SH="${GH_SH:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../_gh" && pwd)/gh.sh}"
+GH_SH="${GH_SH:-gh}"
 
 usage() {
   echo "usage: mode.sh <solo|team> [--repo OWNER/NAME] [--doc PATH] [--skip-ci-check] [--yes]" >&2
@@ -71,7 +71,7 @@ fi
 # live-state check just below, and the normal apply path further down, both
 # need it) --------------------------------------------------------------------
 if [ -z "$REPO" ]; then
-  REPO="$(bash "$GH_SH" repo view --json nameWithOwner --jq .nameWithOwner 2>/dev/null)"
+  REPO="$("$GH_SH" repo view --json nameWithOwner --jq .nameWithOwner 2>/dev/null)"
 fi
 if [ -z "$REPO" ]; then
   echo "mode.sh: could not determine repo. Pass --repo OWNER/NAME or run from inside a gh-recognized repo." >&2
@@ -86,7 +86,7 @@ fi
 # check stays the authority.
 function ruleset_requires_pr() {
   local out
-  out=$(bash "$GH_SH" api "repos/$REPO/rules/branches/main" 2>/dev/null) || return 1
+  out=$("$GH_SH" api "repos/$REPO/rules/branches/main" 2>/dev/null) || return 1
   printf '%s' "$out" | grep -Eq '"type" *: *"pull_request"'
 }
 
@@ -96,7 +96,7 @@ if [ "$CURRENT" = "$MODE" ]; then
   # instant it's created, even though GitHub branch protection was never
   # actually applied (the doc-text-as-proxy-for-live-state gap this check
   # closes). Verify against live GitHub state before trusting the text.
-  if LIVE_OUT=$(bash "$GH_SH" api "repos/$REPO/branches/main/protection" 2>&1); then
+  if LIVE_OUT=$("$GH_SH" api "repos/$REPO/branches/main/protection" 2>&1); then
     LIVE=team
   elif echo "$LIVE_OUT" | grep -qiE "404|not found|not protected"; then
     if ruleset_requires_pr; then LIVE=team; else LIVE=solo; fi
@@ -160,12 +160,12 @@ elif [ "$MODE" = team ]; then
   "required_pull_request_reviews": {"required_approving_review_count": 0},
   "restrictions": null
 }'
-  if ! OUT=$(printf '%s' "$BODY" | bash "$GH_SH" api -X PUT "repos/$REPO/branches/main/protection" --input - 2>&1); then
+  if ! OUT=$(printf '%s' "$BODY" | "$GH_SH" api -X PUT "repos/$REPO/branches/main/protection" --input - 2>&1); then
     echo "mode.sh: failed to enable branch protection on $REPO: $OUT" >&2
     exit 1
   fi
 else
-  if ! OUT=$(bash "$GH_SH" api -X DELETE "repos/$REPO/branches/main/protection" 2>&1); then
+  if ! OUT=$("$GH_SH" api -X DELETE "repos/$REPO/branches/main/protection" 2>&1); then
     if ! echo "$OUT" | grep -qiE "404|not found|not protected"; then
       echo "mode.sh: failed to disable branch protection on $REPO: $OUT" >&2
       exit 1
@@ -194,7 +194,7 @@ The `main` branch is the source of truth. Never push directly to `main`.
 2. **Branch naming**: `t{task-id}-short-description` for tracked tasks; `fix/`, `feat/`, `docs/` prefixes for untracked work
 3. **Open a PR** — clear summary and test plan
 4. **CI must pass** — all checks green before merge
-5. **Merge method** — rebase and merge, via the ccxp-skills `_gh/gh.sh` wrapper (`pr merge --rebase --delete-branch`) — resolve its path relative to wherever the ccxp-skills plugin is installed, not a hardcoded location
+5. **Merge method** — rebase and merge, via `gh pr merge --rebase --delete-branch`
 6. **Delete the branch after merge**
 7. **Approval gate** — a repo with `.github/workflows/pr-approve.yml` gets a real GitHub approval from `merge-bot`: `/address-pr` dispatches the workflow (pinned to the reviewed commit) after a clean independent review, then arms `gh pr merge --auto`. Enable `required_approving_review_count: 1` with dismiss-stale-reviews and an **empty bypass list**
 """

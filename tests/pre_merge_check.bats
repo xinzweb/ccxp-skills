@@ -42,13 +42,13 @@ STUB
   chmod +x "$fakebin/gh-stub.sh"
 }
 
-@test "resolves gh.sh via GH_SH override, not a hardcoded ~/.claude/skills path" {
+@test "resolves gh via GH_SH override, not a hardcoded ~/.claude/skills path" {
   run env GH_SH="$fakebin/gh-stub.sh" bash "$SCRIPT" 42
   [ "$status" -eq 0 ]
   [[ "$output" == *"ALL CHECKS PASSED"* ]]
 }
 
-@test "default GH_SH resolves to the real sibling _gh/gh.sh next to this script" {
+@test "default GH_SH is bare gh, no hardcoded ~/.claude/skills path" {
   ! grep -q '\~/\.claude/skills' "$SCRIPT"
-  [ -x "$REPO_ROOT/_gh/gh.sh" ]
+  grep -q '^GH_SH="${GH_SH:-gh}"' "$SCRIPT"
 }

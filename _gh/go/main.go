@@ -1,5 +1,5 @@
 // Command ccxp-gh is the compiled counterpart of the retired gh/git bash
-// shims and _gh/gh.sh / _gh/git.sh (T20261020-231370).
+// shims and the retired _gh/gh.sh / _gh/git.sh forwarders (T20261020-231370).
 //
 // Mode is chosen by argv[0]'s basename:
 //   - `gh` / `git` (a symlink to this binary): implicit mode. Acts only under

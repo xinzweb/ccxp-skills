@@ -113,13 +113,6 @@ implicit_setup() {
   [ "$status" -ne 0 ]
 }
 
-@test "_session_gh reaches the binary through the forwarder" {
-  fake_bin
-  CCXP_GH_BIN="$BATS_TEST_TMPDIR/fake-bin" \
-    run bash -c "source '$REPO_ROOT/_session/_lib.sh'; _session_gh api user"
-  [ "$output" = "GO-BINARY gh api user" ]
-}
-
 # --- install.sh ----------------------------------------------------------------
 
 @test "install.sh: builds, self-tests, installs, links gh/git, idempotent" {

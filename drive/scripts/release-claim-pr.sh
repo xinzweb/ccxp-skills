@@ -27,14 +27,14 @@
 # Exit: 0 released or nothing to release | 2 usage | 3 not a git repository / no task file in dev/TODO |
 #       4 a step failed or the claim is another session's | 10 claim kept, work in flight.
 #
-# Env (tests): GH_SH, GIT_SH override the _gh wrappers; TASK_CLAIM_SH the claim script;
+# Env (tests): GH_SH, GIT_SH override gh and git; TASK_CLAIM_SH the claim script;
 #              RELEASE_INFLIGHT_HOURS the age bound; RELEASE_NOW the clock (epoch seconds).
 
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-GH_SH="${GH_SH:-$HERE/../../_gh/gh.sh}"
-GIT_SH="${GIT_SH:-$HERE/../../_gh/git.sh}"
+GH_SH="${GH_SH:-gh}"
+GIT_SH="${GIT_SH:-git}"
 
 usage() { echo "usage: release-claim-pr.sh <task-id> [--no-branch] [--no-commit] [--message <msg>]" >&2; exit 2; }
 
@@ -61,7 +61,7 @@ function _in_flight() {
   local digits="$1" hours="${RELEASE_INFLIGHT_HOURS:-24}" now="${RELEASE_NOW:-$(date +%s)}"
   local prs b ts names
   [[ "$hours" =~ ^[0-9]+$ ]] || hours=24
-  prs="$(bash "$GH_SH" pr list --state open --limit 200 --json number,headRefName 2>/dev/null)" || return 2
+  prs="$("$GH_SH" pr list --state open --limit 200 --json number,headRefName 2>/dev/null)" || return 2
   printf '%s' "$prs" | jq -e 'type == "array"' >/dev/null 2>&1 || return 2
   b="$(printf '%s' "$prs" | jq -r --arg d "t$digits" \
     '[.[] | select(.headRefName == $d or (.headRefName | startswith($d + "-")))
@@ -70,11 +70,11 @@ function _in_flight() {
   if [ -n "$b" ]; then echo "open PR $b"; return 0; fi
 
   git remote get-url origin >/dev/null 2>&1 || return 1   # no remote: no pushed branch to find
-  names="$(GIT_TERMINAL_PROMPT=0 bash "$GIT_SH" ls-remote --heads origin "t${digits}-*" "t${digits}" 2>/dev/null \
+  names="$(GIT_TERMINAL_PROMPT=0 "$GIT_SH" ls-remote --heads origin "t${digits}-*" "t${digits}" 2>/dev/null \
     | awk -v c="t${digits}-claim" -v r="t${digits}-release" '{n=$2; sub("^refs/heads/","",n); if (n != c && n != r) print n}' | sort)" || return 2
   while IFS= read -r b; do
     [ -n "$b" ] || continue
-    GIT_TERMINAL_PROMPT=0 bash "$GIT_SH" fetch -q origin "$b" >/dev/null 2>&1 || return 2
+    GIT_TERMINAL_PROMPT=0 "$GIT_SH" fetch -q origin "$b" >/dev/null 2>&1 || return 2
     ts="$(git log -1 --format=%ct FETCH_HEAD 2>/dev/null)" || return 2
     [[ "$ts" =~ ^[0-9]+$ ]] || return 2
     if [ $(( now - ts )) -lt $(( hours * 3600 )) ]; then echo "pushed branch $b under ${hours}h old"; return 0; fi

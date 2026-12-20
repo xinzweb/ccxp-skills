@@ -19,6 +19,7 @@ setup() {
   printf '#!/usr/bin/env bash\necho "setref $*" >> "$STUB_LOG"\nexit "${STUB_RC:-0}"\n' > "$STUB_DIR/setref.sh"
   printf '#!/usr/bin/env bash\necho "inrepo $*" >> "$STUB_LOG"\nexit 1\n' > "$STUB_DIR/inrepo.sh"
   export GH_SH="$STUB_DIR/gh.sh" HAS_LGTM_SH="$STUB_DIR/lgtm.sh"
+  touch "$STUB_DIR/gh.sh"; chmod +x "$STUB_DIR/gh.sh"
   export STATUS_SH="$STUB_DIR/status.sh" SET_PR_REF_SH="$STUB_DIR/setref.sh" IN_THIS_REPO_SH="$STUB_DIR/inrepo.sh"
   export APPROVE_POLL_TRIES=2 APPROVE_POLL_INTERVAL=0
   unset GH_APP_ID GH_APP_PRIVATE_KEY_FILE GH_APP_PRIVATE_KEY

@@ -36,22 +36,14 @@ fi
 # Default branch for blob links. All repos here use main.
 TASKID_URL_BRANCH="${TASKID_URL_BRANCH:-main}"
 
-# gh command override — tests inject a stub here; defaults to the account-aware
-# _gh wrapper when installed (handles multi-account auth), else raw gh.
+# gh command override — tests inject a stub here; defaults to bare gh.
 TASKID_GH="${TASKID_GH:-}"
 
-# Sibling _gh/gh.sh, resolved relative to this file — _taskid/ and _gh/ are
-# both direct children of the repo root, so this works under both a same-repo
-# checkout and a plugin-cache install layout (T20260925-427007; the dead
-# pre-plugin wrapper path this replaces, under the retired manual
-# symlink-under-home-dir install layout, can never exist again).
 _TASKID_URL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 function taskid-gh() {
   if [ -n "$TASKID_GH" ]; then
     "$TASKID_GH" "$@"
-  elif [ -x "$_TASKID_URL_DIR/../_gh/gh.sh" ]; then
-    bash "$_TASKID_URL_DIR/../_gh/gh.sh" "$@"
   else
     gh "$@"
   fi

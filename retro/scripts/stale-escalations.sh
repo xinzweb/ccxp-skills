@@ -17,7 +17,7 @@
 # Exit: 0 ok (counts line always printed), 2 usage, 4 threads file malformed (nothing changed).
 #
 # Usage: stale-escalations.sh [--threads-file F] [--journal-dir dev/JOURNAL]
-# Env: STALE_ESCALATIONS_GH  gh command (default `bash <skills-root>/_gh/gh.sh`; tests fake it)
+# Env: STALE_ESCALATIONS_GH  gh command (default `gh`; tests fake it)
 #      NOW=<YYYY-MM-DDTHH:MM:SSZ> pins the clock (see _date/date.sh); THREADS_FILE as for threads.sh
 set -euo pipefail
 
@@ -40,7 +40,7 @@ function stale-escalations() {
   local -a th=(bash "$_SE_ROOT/_threads/threads.sh")
   [ -z "$threads_file" ] || th+=(--file "$threads_file")
   local -a gh_cmd
-  if [ -n "${STALE_ESCALATIONS_GH:-}" ]; then read -r -a gh_cmd <<<"$STALE_ESCALATIONS_GH"; else gh_cmd=(bash "$_SE_ROOT/_gh/gh.sh"); fi
+  if [ -n "${STALE_ESCALATIONS_GH:-}" ]; then read -r -a gh_cmd <<<"$STALE_ESCALATIONS_GH"; else gh_cmd=(gh); fi
 
   local rows rc=0
   rows="$("${th[@]}" list --unresolved)" || rc=$?

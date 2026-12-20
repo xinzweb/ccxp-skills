@@ -25,7 +25,7 @@ set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENTRY_GATE_SH="${ENTRY_GATE_SH:-$HERE/entry-gate.sh}"
 TASK_CLAIM_SH="${TASK_CLAIM_SH:-$HERE/../../_session/task_claim.sh}"
-GH_SH="${GH_SH:-$HERE/../../_gh/gh.sh}"
+GH_SH="${GH_SH:-gh}"
 
 usage() { echo "usage: force-claim.sh prepare <pr> <holder> | record <pr> <claim-pr-url> <holder>" >&2; exit 2; }
 refuse() { echo "force-claim.sh: $1" >&2; exit 3; }
@@ -94,11 +94,11 @@ record() {
   local pr="${1:-}" url="${2:-}" holder="${3:-}" cur marker tmp
   [[ "$pr" =~ ^[0-9]+$ ]] && [[ "$url" =~ ^https?://[^[:space:]]+/pull/[0-9]+$ ]] && [ -n "$holder" ] || usage
   marker="<!-- force-claim: $url -->"
-  cur="$(bash "$GH_SH" pr view "$pr" --json body --jq '.body // ""' 2>/dev/null)" || fail "cannot read PR #$pr"
+  cur="$("$GH_SH" pr view "$pr" --json body --jq '.body // ""' 2>/dev/null)" || fail "cannot read PR #$pr"
   case "$cur" in *"$marker"*) exit 0 ;; esac
   tmp="$(mktemp "${TMPDIR:-/tmp}/force-claim-pr.XXXXXX")" || fail "no temp file"
   { printf '%s\n\n' "$cur"; printf '%s\n%s\n' "$marker" "$(line "$pr" "$holder" "$url")"; } > "$tmp"
-  bash "$GH_SH" pr edit "$pr" --body-file "$tmp" >/dev/null 2>&1 || fail "cannot edit the body of PR #$pr"
+  "$GH_SH" pr edit "$pr" --body-file "$tmp" >/dev/null 2>&1 || fail "cannot edit the body of PR #$pr"
 }
 
 main() {

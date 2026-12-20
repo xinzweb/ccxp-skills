@@ -23,7 +23,7 @@ fi
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-REPO="$(bash "$HERE/../../_gh/gh.sh" repo view --json nameWithOwner --jq .nameWithOwner 2>/dev/null || true)"
+REPO="$(gh repo view --json nameWithOwner --jq .nameWithOwner 2>/dev/null || true)"
 if [ -z "$REPO" ]; then
   echo "Error: could not determine repo from cwd." >&2
   exit 2
@@ -32,7 +32,7 @@ echo "Repo: $REPO"
 echo "PR:   #$PR"
 
 BODY_FILE=$(mktemp "${VS_TMP}/verify-body.XXXXXX")
-bash "$HERE/../../_gh/gh.sh" pr view "$PR" --repo "$REPO" --json body --jq '.body' > "$BODY_FILE"
+gh pr view "$PR" --repo "$REPO" --json body --jq '.body' > "$BODY_FILE"
 
 cleanup() {
   bash "$HERE/preview-down.sh" || true
@@ -122,7 +122,7 @@ TICKED=$(bash "$HERE/match-testplan.sh" "$BODY_FILE" "$RESULTS" "$UPDATED_BODY")
 echo "Ticked $TICKED item(s)."
 
 if [ "$TICKED" -gt 0 ]; then
-  bash "$HERE/../../_gh/gh.sh" pr edit "$PR" --repo "$REPO" --body-file "$UPDATED_BODY" >/dev/null
+  gh pr edit "$PR" --repo "$REPO" --body-file "$UPDATED_BODY" >/dev/null
   echo "PR body updated."
 fi
 

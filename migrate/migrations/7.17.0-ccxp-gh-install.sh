@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # migrate/migrations/7.17.0-ccxp-gh-install.sh — migration unit: install the ccxp-gh binary (T20261215-201828; design
-# T20261215-206625 D5). Since 7.15.0 `_gh/gh.sh` and `_gh/git.sh` forward to that binary and run plain gh/git without it, so a
+# T20261215-206625 D5). Bare gh/git (linked to that binary) run the real tools without it, so a
 # missing install is a supported state and the unit is declinable. Run as `bash <this file> <cmd>`; contract: migrate/SKILL.md.
 #
 #   title | detect | dry-run | questions | answer install <install|skip> | apply | verify | rollback
@@ -9,14 +9,14 @@
 #   - due = no recorded decline, and the binary is missing, does not run, or reports a version other than the repo stamp
 #     (_gh/go/VERSION, kept equal to `const version` in _gh/go/main.go by tests/migrate_ccxp_gh.bats); read from the machine,
 #     never from an applied record;
-#   - `answer install skip` records the decline: detect goes quiet and the forwarders keep using plain gh/git; `answer install
+#   - `answer install skip` records the decline: detect goes quiet and gh and git keep running the real tools; `answer install
 #     install` records the go-ahead; both live in <profile>/ccxp-gh-install.answer (one word);
 #   - apply: no answer -> exit 3; skip -> nothing; install -> back a stale binary up (<bin>.before-install), then run
 #     _gh/go/install.sh --dest <bin>. Without a Go toolchain it fails with a clear message, installs nothing and clears the
 #     go-ahead so the question is open again (the owner can answer skip). A failing build keeps the old binary and the answer;
 #   - rollback sets the installed binary (or link) aside as <bin>.rolled-back-<utc> (nothing deleted), drops a recorded
 #     go-ahead so the owner is asked again, and keeps a recorded decline.
-# Paths: CCXP_GH_BIN (default ~/.local/bin/ccxp-gh, the one the forwarders read), the profile from $CLAUDE_CONFIG_DIR.
+# Paths: CCXP_GH_BIN (default ~/.local/bin/ccxp-gh, the one the gh/git links point at), the profile from $CLAUDE_CONFIG_DIR.
 # Test hooks: CCXP_GH_INSTALLER (the installer script), CCXP_GH_GO (the Go command checked before apply),
 # CCXP_GH_STAMP_FILE (the stamp). The real installer is never run by detect, dry-run, questions, answer, verify or rollback.
 set -uo pipefail
@@ -95,7 +95,7 @@ function gi_dry_run() {
   local bin s i a; bin="$(gi_bin)"; s="$(gi_stamp)" || { echo "no version stamp; nothing to do"; return 0; }
   i="$(gi_installed)" || i="not installed"; a="$(gi_answer)"
   echo "ccxp-gh at $bin: $i (repo stamp: $s); answer: ${a:-none}"
-  if [[ "$a" == skip ]]; then echo "declined: apply would do nothing and the forwarders keep using plain gh/git"
+  if [[ "$a" == skip ]]; then echo "declined: apply would do nothing and gh and git keep running the real tools"
   elif gi_current; then echo "up to date: apply would do nothing"
   else
     [[ -e "$bin" || -L "$bin" ]] && echo "apply would first copy $bin to $bin.before-install"
@@ -144,7 +144,7 @@ function gi_rollback() {
     ts="$(date -u +%Y%m%dT%H%M%SZ)"
     to="$(gi_unique "$bin.rolled-back-$ts")"
     mv "$bin" "$to" || { echo "could not set $bin aside" >&2; return 1; }
-    echo "set $bin aside as $to (nothing deleted); the gh.sh and git.sh forwarders run plain gh/git again. gh/git links made with install.sh --link-dir now dangle: remove them yourself"
+    echo "set $bin aside as $to (nothing deleted); gh and git run the real tools again. gh/git links made with install.sh --link-dir now dangle: remove them yourself"
     ls "$bin".before-install* >/dev/null 2>&1 && echo "an earlier binary was backed up as $bin.before-install*: move it back by hand to use it"
   else
     echo "nothing installed at $bin"

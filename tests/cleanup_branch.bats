@@ -17,9 +17,8 @@
 #
 # Hermetic: a real local git repo with a local bare "remote", seeded under
 # $BATS_TEST_TMPDIR, same style as tests/sync_and_prune_branches.bats. The
-# script's own `$GH_SCRIPT` resolution (`<scripts-dir>/../../_gh/gh.sh`) is
-# satisfied by copying the real script into a fixture layout next to a fake
-# `_gh/gh.sh` that reports a merged PR for whichever branch names the test
+# script's `$GH_SCRIPT` (default bare `gh`) points at a fake `gh` in the
+# fixture that reports a merged PR for whichever branch names the test
 # lists in $FAKE_GH_MERGED_BRANCHES — no real `gh`/GitHub involved.
 
 load test_helper
@@ -56,6 +55,7 @@ done
 exit 0
 FAKE_GH
   chmod +x "$FIXTURE/_gh/gh.sh"
+  export GH_SCRIPT="$FIXTURE/_gh/gh.sh"
 }
 
 # mk_bare NAME -> bare repo at $BATS_TEST_TMPDIR/remotes/NAME.git, HEAD pinned

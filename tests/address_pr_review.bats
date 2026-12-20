@@ -19,6 +19,7 @@ setup() {
   fake_gh "$FX"
   printf '#!/usr/bin/env bash\nexec gh "$@"\n' > "$BATS_TEST_TMPDIR/gh-sh.sh"
   export GH_SH="$BATS_TEST_TMPDIR/gh-sh.sh"
+  touch "$BATS_TEST_TMPDIR/gh-sh.sh"; chmod +x "$BATS_TEST_TMPDIR/gh-sh.sh"
   REPORT="$BATS_TEST_TMPDIR/report.md"
   printf 'Finding: `rm -rf $HOME` is unsafe.\nUse "quotes" and $(subshell).\n' > "$REPORT"
 }

@@ -154,9 +154,9 @@ run_auto_pick_stdout_only() {
   [[ "$output" == *'"reason":"untracked"'* ]]
 }
 
-@test "default GH_SH/TASK_CLAIM_SH resolve to the real sibling scripts, not a hardcoded path" {
+@test "default GH_SH is bare gh and TASK_CLAIM_SH the real sibling script, not a hardcoded path" {
   ! grep -q '~/\.claude/skills' "$SCRIPT"
-  grep -q '/\.\./\.\./_gh" && pwd)/gh\.sh' "$SCRIPT"
+  grep -q '^GH_SH="${GH_SH:-gh}"' "$SCRIPT"
   grep -q '/\.\./\.\./_session" && pwd)/task_claim\.sh' "$SCRIPT"
 }
 

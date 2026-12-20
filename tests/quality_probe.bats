@@ -193,14 +193,10 @@ _last_record() { tail -n 1 "$TARGET/dev/quality/metrics.jsonl"; }
   [[ "$output" == *"jscpd"* ]]
 }
 
-@test "QP_GH defaults to the gh wrapper resolved relative to probe.sh (T20260925-427007)" {
-  # The dead pre-plugin wrapper path this replaces (the retired manual
-  # symlink-under-home-dir install layout) depended on $HOME; the sibling-
-  # relative default below does not -- probe.sh and _gh/gh.sh are both
-  # two levels under the repo root (quality-probe/scripts/../../_gh/gh.sh).
+@test "QP_GH defaults to bare gh (T20261215-624512)" {
   run env -u QP_GH bash -c "source '$PROBE'; printf '%s' \"\$QP_GH\""
   [ "$status" -eq 0 ]
-  [ "$output" = "$REPO_ROOT/_gh/gh.sh" ]
+  [ "$output" = "gh" ]
 }
 
 @test "qp-run-code-scanning logs 'unavailable' (not 'not installed') when the gh wrapper is absent" {

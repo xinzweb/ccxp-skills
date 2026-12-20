@@ -20,12 +20,12 @@
 #
 # Env: WAIT_PR_TRIES (default 15, >=1), WAIT_PR_INTERVAL seconds (default 10, >=0),
 #      WAIT_PR_DEADLINE epoch seconds (optional total budget across repeated calls).
-# Env (tests): GH_SH overrides the gh wrapper (default _gh/gh.sh); WAIT_PR_NOW overrides `date +%s`.
+# Env (tests): GH_SH overrides the gh command (default gh); WAIT_PR_NOW overrides `date +%s`.
 
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-GH_SH="${GH_SH:-$HERE/../../_gh/gh.sh}"
+GH_SH="${GH_SH:-gh}"
 TRIES="${WAIT_PR_TRIES:-15}"
 INTERVAL="${WAIT_PR_INTERVAL:-10}"
 DEADLINE="${WAIT_PR_DEADLINE:-}"
@@ -63,7 +63,7 @@ now() { if [ -n "${WAIT_PR_NOW:-}" ]; then echo "$WAIT_PR_NOW"; else date +%s; f
 
 read_ok=0 i=1
 while [ "$i" -le "$TRIES" ]; do
-  out="$(bash "$GH_SH" pr view "$pr" --json state,mergeStateStatus,reviewDecision,statusCheckRollup 2>/dev/null | jq -r "$CLASSIFY" 2>/dev/null)" || out=""
+  out="$("$GH_SH" pr view "$pr" --json state,mergeStateStatus,reviewDecision,statusCheckRollup 2>/dev/null | jq -r "$CLASSIFY" 2>/dev/null)" || out=""
   case "$out" in
     merged)   echo "merged"; exit 0 ;;
     closed)   echo "closed"; exit 12 ;;

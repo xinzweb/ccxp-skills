@@ -27,7 +27,7 @@
 #          --ref dN (only that decision: list/overlap/bucket/commands/tasks/retire-enforced)
 #          --apply (retire-enforced only)  --scope S (list/bucket filter)  --today YYYY-MM-DD  --min-shared N (default 3)
 # Env:     LEDGER (default <plugin>/hud/scripts/ledger.sh); CCXP_DECISIONS_FILE picks the log;
-#          PR_GH (default `bash <plugin>/_gh/gh.sh`) runs gh for the merged-PR check.
+#          PR_GH (default `gh`) runs gh for the merged-PR check.
 # Buckets: persona | skill-task | script-or-hook | profile-config | keep-in-log | already-covered | retire | contradiction
 # Exit:    0 ok, 2 usage, 3 missing input or ledger/jq failure.
 # Perf:    overlap runs in one `python3 -I` process (distill/scripts/overlap.py); bucket/tasks do one jq pass, no per-decision forks (T20261210-309253).
@@ -194,7 +194,7 @@ function pr-resolved() { # $1 repo, $2 enforced-by; prints a verdict word on std
   local repo="$1" t="$2" gh state
   if [[ "$t" =~ ^T[0-9]{8}-[0-9]{6}$ ]]; then echo task
   elif [[ "$t" =~ ^#?[0-9]+$ ]]; then
-    gh="${PR_GH:-bash $PR_ROOT/_gh/gh.sh}"
+    gh="${PR_GH:-gh}"
     state=$(cd "$repo" && $gh pr view "${t#\#}" --json state,baseRefName -q '.state + " " + .baseRefName' 2>/dev/null) || { echo missing; return 0; }
     [[ "$state" == "MERGED main" ]] && echo ok || echo unmerged
   elif [[ "$t" == /* || "$t" == *..* ]]; then echo missing

@@ -12,12 +12,12 @@
 # Exit codes: 0 ok | 2 usage | 3 gh failed or returned non-JSON (never read as "none").
 # Judgment stays with the caller: whether the matching PR really implements the task.
 #
-# Env (tests): GH_SH overrides the gh wrapper (default _gh/gh.sh).
+# Env (tests): GH_SH overrides the gh command (default gh).
 
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-GH_SH="${GH_SH:-$HERE/../../_gh/gh.sh}"
+GH_SH="${GH_SH:-gh}"
 
 usage() { echo "usage: cross-repo-guard.sh <task-id> <owner/repo>" >&2; exit 2; }
 [ "$#" -eq 2 ] || usage
@@ -25,7 +25,7 @@ id="$1" repo="$2"
 [[ "$id" =~ ^T[0-9]+(-[0-9]+)?$ ]] || { echo "cross-repo-guard.sh: not a task id: $id" >&2; exit 2; }
 [[ "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo "cross-repo-guard.sh: not owner/repo: $repo" >&2; exit 2; }
 
-json="$(bash "$GH_SH" pr list --repo "$repo" --search "$id" --state all \
+json="$("$GH_SH" pr list --repo "$repo" --search "$id" --state all \
   --json number,state,title,headRefName,url 2>/dev/null)" || {
   echo "cross-repo-guard.sh: gh pr list failed for $repo" >&2; exit 3; }
 printf '%s' "$json" | jq -e 'type == "array"' >/dev/null 2>&1 || {

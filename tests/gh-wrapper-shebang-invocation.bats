@@ -153,17 +153,6 @@ _scan_git_sh_internal_source() {
   [ -z "$output" ] || { printf 'bare/implicit wrapper invocation site(s):\n%s\n' "$output" >&2; false; }
 }
 
-@test "the known real caller sites are actually present (the scan isn't vacuously passing)" {
-  run _scan_bare_wrapper_invocations "$REPO_ROOT"
-  [ "$status" -eq 0 ]
-  # These assert the scanner is actually looking at real files — a vacuous
-  # empty $REPO_ROOT glob would also print nothing, which is NOT the same
-  # as "scanned and found everything safe".
-  grep -qE '_gh/gh\.sh' "$REPO_ROOT/_session/_lib.sh"
-  grep -qE '_gh/gh\.sh' "$REPO_ROOT/_taskid/url.sh"
-  grep -qE '_gh/gh\.sh' "$REPO_ROOT/verify-site/scripts/verify.sh"
-}
-
 @test "_gh/git.sh no longer pulls in gh.sh at all (stage 2 forwarder, T20261020-231370)" {
   run _scan_git_sh_internal_source "$REPO_ROOT/_gh/git.sh"
   [ "$status" -eq 0 ]

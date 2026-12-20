@@ -27,7 +27,7 @@ setup() {
   touch dev/JOURNAL/2026-05-29-T20260320-000026-widgetdb-docker-image.md
 
   # gh stub injected via TASKID_GH (the helper's DI seam — a PATH stub would
-  # be bypassed by the default _gh/gh.sh wrapper). Individual tests overwrite
+  # be bypassed once a gh override is set). Individual tests overwrite
   # the stub to simulate no-match / failure.
   mkdir -p bin
   cat > bin/gh <<'STUB'
@@ -209,30 +209,10 @@ STUB
   [ "$status" -eq 2 ]
 }
 
-# --- gh wrapper resolution (T20260925-427007) --------------------------------
-# taskid-gh used to check the dead pre-plugin symlink path
-# ~/.claude/skills/_gh/gh.sh, which never exists under a plugin install, so it
-# silently fell back to bare gh. It now resolves _gh/gh.sh relative to its own
-# file (_taskid/ and _gh/ are both direct children of the repo root), falling
-# back to bare gh only when that sibling is genuinely missing. These two
-# fixtures copy url.sh to an isolated layout (with / without a _gh sibling) so
-# both branches are exercised without touching the real repo tree.
+# --- bare gh default (T20261215-624512) --------------------------------------
+# taskid-gh calls bare gh unless TASKID_GH overrides it.
 
-@test "taskid-gh invokes the sibling _gh/gh.sh resolved relative to its own file" {
-  local fixture="$BATS_TEST_TMPDIR/fixture-sibling"
-  mkdir -p "$fixture/_taskid" "$fixture/_gh"
-  cp "$REPO_ROOT/_taskid/url.sh" "$fixture/_taskid/url.sh"
-  cat > "$fixture/_gh/gh.sh" <<'STUB'
-#!/usr/bin/env bash
-echo "sibling-gh-sh-called: $*"
-STUB
-  chmod +x "$fixture/_gh/gh.sh"
-  run env -u TASKID_GH bash -c "source '$fixture/_taskid/url.sh'; taskid-gh foo bar"
-  [ "$status" -eq 0 ]
-  [ "$output" = "sibling-gh-sh-called: foo bar" ]
-}
-
-@test "taskid-gh falls back to bare gh when no sibling _gh/gh.sh exists" {
+@test "taskid-gh calls bare gh by default" {
   local fixture="$BATS_TEST_TMPDIR/fixture-nosibling"
   mkdir -p "$fixture/_taskid"
   cp "$REPO_ROOT/_taskid/url.sh" "$fixture/_taskid/url.sh"

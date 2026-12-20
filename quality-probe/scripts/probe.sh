@@ -41,15 +41,9 @@
 
 set -euo pipefail
 
-# Path to the gh wrapper used for the code-scanning probe (overridable for
-# tests), resolved relative to this file — quality-probe/scripts/ and _gh/
-# are both two levels under the repo root, so this works under both a
-# same-repo checkout and a plugin-cache install layout (T20260925-427007;
-# the dead pre-plugin wrapper path this replaces, under the retired manual
-# symlink-under-home-dir install layout, can never exist again). Resolution
-# is a plain default value, not a function — qp-run-code-scanning's existing
-# "skip the check cleanly" behavior on a still-missing wrapper is unchanged.
-QP_GH="${QP_GH:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/_gh/gh.sh}"
+# The gh command used for the code-scanning probe (overridable for tests):
+# bare `gh`. qp-run-code-scanning skips the check cleanly when it is missing.
+QP_GH="${QP_GH:-gh}"
 
 # --- usage ------------------------------------------------------------------
 
@@ -263,10 +257,10 @@ qp-run-coverage() {
 }
 
 # qp-run-code-scanning: emit a JSON object {error,warning} or `null`. Args:
-# repo-root, touched-csv. Reads GitHub code-scanning alerts via the gh wrapper.
+# repo-root, touched-csv. Reads GitHub code-scanning alerts via gh.
 qp-run-code-scanning() {
   local repo_root="$1" touched="$2" alerts e w
-  if [[ ! -x "$QP_GH" && ! -f "$QP_GH" ]]; then
+  if ! command -v "$QP_GH" >/dev/null 2>&1; then
     qp-log-skip code-scanning unavailable; printf 'null'; return 0
   fi
   # Resolve owner/repo from the target repo's origin.
@@ -275,7 +269,7 @@ qp-run-code-scanning() {
   if [[ -z "$slug" || "$slug" != */* ]]; then
     qp-log-skip code-scanning unavailable; printf 'null'; return 0
   fi
-  alerts="$( (cd "$repo_root" && bash "$QP_GH" api "/repos/$slug/code-scanning/alerts" --paginate) 2>/dev/null || true)"
+  alerts="$( (cd "$repo_root" && "$QP_GH" api "/repos/$slug/code-scanning/alerts" --paginate) 2>/dev/null || true)"
   if [[ -z "$alerts" ]]; then
     # disabled / unauthorized / none — skip, don't error.
     qp-log-skip code-scanning unavailable; printf 'null'; return 0

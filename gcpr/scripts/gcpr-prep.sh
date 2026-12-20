@@ -2,7 +2,7 @@
 # gcpr-prep.sh — the mechanical prep for /gcpr (and its alias /land): assess the
 # tree, lint the changed docs, name the branch, flip a task to Review, check for
 # secrets, build the PR body. It never commits, pushes or opens a PR: those stay
-# with the skill (via _gh/git.sh and _gh/gh.sh). Judgment (commit grouping,
+# with the skill (via git and gh). Judgment (commit grouping,
 # message wording, checklist content) stays with the agent and arrives as input.
 #
 # Usage:
@@ -54,7 +54,7 @@
 #       ### Pre-merge and ### Post-merge (an empty or absent file becomes N/A).
 #       Exit 2 on an empty summary or a non-http(s) task URL.
 #
-# Env: GCPR_GH overrides the gh wrapper (default: the sibling _gh/gh.sh).
+# Env: GCPR_GH overrides the gh command (default: gh).
 set -uo pipefail
 
 GP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -112,7 +112,7 @@ gp_assess() {
   fi
   if [ "$branch" = "$base" ] && [ "$ahead" -eq 0 ]; then echo "STATE=clean-main"; return 3; fi
   if [ "$ahead" -eq 0 ]; then echo "STATE=clean-no-commits"; return 3; fi
-  gh_cmd="${GCPR_GH:-bash $GP_ROOT/_gh/gh.sh}"
+  gh_cmd="${GCPR_GH:-gh}"
   # shellcheck disable=SC2086  # the wrapper may be a multi-word command
   if ! pr="$($gh_cmd pr list --head "$branch" --state all --json number --jq '.[].number' 2>/dev/null)"; then
     echo "STATE=unknown"; echo "gcpr-prep: PR lookup failed; do not guess, stop and report" >&2; return 4

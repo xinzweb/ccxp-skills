@@ -42,7 +42,7 @@
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-GH_SH="${GH_SH:-$HERE/../../_gh/gh.sh}"
+GH_SH="${GH_SH:-gh}"
 GH_APP_TOKEN_SH="${GH_APP_TOKEN_SH:-$HERE/../../_gh/gh-app-token.sh}"
 GH_BIN="${GH_BIN:-gh}"
 HAS_LGTM_SH="${HAS_LGTM_SH:-$HERE/has-lgtm.sh}"
@@ -93,7 +93,7 @@ elif [ "$findings" = 1 ]; then
 fi
 
 # Fail-safe: cannot tell "no pr-approve.yml" from a transient/auth failure; either way no approval.
-bash "$GH_SH" workflow view pr-approve.yml >/dev/null 2>&1 || { echo "no-workflow"; exit 10; }
+"$GH_SH" workflow view pr-approve.yml >/dev/null 2>&1 || { echo "no-workflow"; exit 10; }
 [ -n "$lgtm" ] && echo "approval triggered via LGTM by $lgtm" >&2
 
 # The local-mint fallback is taken only when the App credentials are already in the environment.
@@ -105,13 +105,13 @@ if [ "$dry" = 1 ]; then
   exit 13
 fi
 
-bash "$GH_SH" workflow run pr-approve.yml -f pr_number="$pr" -f commit_sha="$sha" >/dev/null 2>&1 \
+"$GH_SH" workflow run pr-approve.yml -f pr_number="$pr" -f commit_sha="$sha" >/dev/null 2>&1 \
   || echo "approve-dispatch.sh: workflow dispatch failed; still checking for a landed approval" >&2
 
 # Poll the PR's own reviews, not the workflow run: what matters is a genuine APPROVED
 # review pinned to this commit. Bounded: a slow/failed dispatch must never hang the loop.
 landed() {
-  bash "$GH_SH" pr view "$pr" --json reviews 2>/dev/null \
+  "$GH_SH" pr view "$pr" --json reviews 2>/dev/null \
     | jq -e --arg sha "$sha" '[.reviews[]? | select(.state == "APPROVED" and .commit.oid == $sha)] | length > 0' >/dev/null 2>&1
 }
 i=1
@@ -122,7 +122,7 @@ while [ "$i" -le "$TRIES" ]; do
 done
 
 if [ "$fallback" = 1 ]; then
-  slug="$(bash "$GH_SH" repo view --json nameWithOwner 2>/dev/null | jq -r '.nameWithOwner // empty' 2>/dev/null)" || slug=""
+  slug="$("$GH_SH" repo view --json nameWithOwner 2>/dev/null | jq -r '.nameWithOwner // empty' 2>/dev/null)" || slug=""
   token=""
   [[ "$slug" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] && token="$(bash "$GH_APP_TOKEN_SH" --repo "$slug" 2>/dev/null || true)"
   if [ -n "$token" ] \
