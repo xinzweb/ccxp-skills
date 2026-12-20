@@ -1,10 +1,14 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: owner conversation 2026-12-20 ("706 on by default, file it")
 type: feature
 related: T20261220-264787
 description: the SessionStart auto-sync of the session's own clone is on by default; CCXP_AUTO_SYNC=0 turns it off
+claimed_by: cc1-9f320372:cc28b2df6ca79f5b
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-14
 ---
 
 # T20261220-263280: Auto-sync on by default
