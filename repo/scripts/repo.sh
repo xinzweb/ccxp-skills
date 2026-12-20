@@ -5,6 +5,7 @@
 #   repo.sh list [--json] [--fresh]
 #   repo.sh switch [<name>|--reset|--clear|-]
 #   repo.sh active
+#   repo.sh sync [<name>|--all]     fast-forward clones (repo-sync.sh; never prunes or touches other accounts)
 #
 # Thin dispatcher over the registry lib `_repos/repos.sh`; the skill calls this
 # so its prose never has to know the lib layout. Read-only toward every repo it
@@ -21,7 +22,8 @@ function repo-skill-main() {
   [ $# -gt 0 ] && shift
   case "$verb" in
     scan|list|switch|active) repos-main "$verb" "$@" ;;
-    *) printf 'repo: unknown verb %s (switch [<name>|--reset|--clear|-] | scan [path] | list | active)\n' "$verb" >&2; return 2 ;;
+    sync) bash "$here/repo-sync.sh" "$@" ;;
+    *) printf 'repo: unknown verb %s (switch [<name>|--reset|--clear|-] | scan [path] | list | active | sync [<name>|--all])\n' "$verb" >&2; return 2 ;;
   esac
 }
 

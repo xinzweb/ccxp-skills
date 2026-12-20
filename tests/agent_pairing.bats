@@ -244,7 +244,7 @@ EOF
   grep -q 'never `--prune`, never another remote' "$f"
   grep -q 'fetch --quiet --no-tags --no-prune --no-recurse-submodules origin' "$REPO_ROOT/agent-pairing/repo-freshness.md"
   grep -q 'git show origin/<default>:<path>' "$REPO_ROOT/agent-pairing/repo-freshness.md"
-  grep -q '\*\*Never\*\* pull, check out, merge, rebase, reset, stash or clean the owner.s clone' "$f"
+  grep -q 'you never run pull. Never check out, merge, rebase, reset, stash or clean it' "$f"
   grep -q 'the one `git fetch origin` of "Repo freshness"' "$f"
   grep -q 'agent-pairing/repo-freshness.md' "$f"
   # the section sits between "On session start" and the autopilot exception, and the carve-out phrase is intact
@@ -656,7 +656,7 @@ install_outdated_agent() {
   # rules that must fire before a doc is opened stay in the persona
   grep -q 'No question first' "$f"
   grep -q 'must not publish, promote, tag or release' "$f"
-  grep -q '\*\*Never\*\* pull, check out, merge, rebase, reset, stash or clean the owner.s clone' "$f"
+  grep -q 'you never run pull. Never check out, merge, rebase, reset, stash or clean it' "$f"
   grep -q 'never `--prune`, never another remote' "$f"
   grep -q 'agent-pairing/repo-freshness.md' "$f"
   grep -q 'agent-pairing/ci-failure.md' "$f"

@@ -35,10 +35,10 @@ A restart of Claude Code ends running subagents, but the ledger still lists them
 
 ## Repo freshness
 
-The owner's clone is often on a non-main branch with uncommitted work. The session brief hook fetches origin at session start; before a repo-state lookup fetch again only if ~5 minutes have passed, never `--prune`, never another remote (command and lookups: `agent-pairing/repo-freshness.md`).
+The owner's clone often has another branch or uncommitted work. The session hook fetches origin at start; before a repo-state lookup fetch again only after ~5 min, never `--prune`, never another remote (details: `agent-pairing/repo-freshness.md`).
 
-- **Never** pull, check out, merge, rebase, reset, stash or clean the owner's clone.
-- **Active repo**: when `bash <plugin-dir>/_repos/active.sh resolve` names a path other than your cwd repo, use it as "session repo" (`git -C <path>`) and say so.
+- **Fast-forward**: the opt-in hook (`CCXP_AUTO_SYNC=1`) or `/repo sync` does it; you never run pull. Never check out, merge, rebase, reset, stash or clean it.
+- **Active repo**: when `bash <plugin-dir>/_repos/active.sh resolve` names another path than the cwd repo, use it as "session repo" (`git -C <path>`) and say so.
 
 ## Exception: `/autopilot` runs in this session
 

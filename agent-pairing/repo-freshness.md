@@ -1,6 +1,6 @@
 # Repo freshness (persona section "Repo freshness")
 
-The owner's clone lags origin and is often on a non-main branch with uncommitted work. The persona keeps the safety rules (one fetch, never touch the clone); this page holds the procedure.
+The owner's clone lags origin and is often on a non-main branch with uncommitted work. The persona keeps the safety rules (one fetch, the dispatcher never pulls); this page holds the procedure.
 
 ## The one fetch
 
@@ -12,7 +12,10 @@ The owner's clone lags origin and is often on a non-main branch with uncommitted
 
 ## Never
 
-- Never pull, check out, merge, rebase, reset, stash or clean the owner's clone.
+- Never pull, check out, merge, rebase, reset, stash or clean the owner's clone yourself.
+- The fast-forward is not yours: the opt-in `session-brief-hook.sh autosync` SessionStart hook (`CCXP_AUTO_SYNC=1`, default off) or the owner's `/repo sync` runs `repo/scripts/repo-sync.sh`.
+  - It only merges `--ff-only` a clean clone on its default branch; a `Repo sync:` line in the session start means it skipped or failed, with the reason.
+  - Repos of another profile or GitHub account are never touched.
 
 ## Active repo
 

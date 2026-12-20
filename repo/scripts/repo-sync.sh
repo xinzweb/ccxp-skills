@@ -1,0 +1,140 @@
+#!/usr/bin/env bash
+# repo-sync.sh — `/repo sync` (T20261220-264787): fast-forward the owner's clones to origin's default branch.
+#
+#   repo-sync.sh [--all]                 every registered repo of this profile and GitHub account
+#   repo-sync.sh <name>                  one registered repo (name, owner/name or alias, like `/repo switch`)
+#   repo-sync.sh --path <dir> [--quiet]  one clone, no registry (the SessionStart hook); --quiet prints only skip/failure
+#
+# One output line per repo: `<name>: synced <old>..<new> (N commits)` | `current` | `skipped: <reason>` | `failed: <reason>`.
+# A clone is fast-forwarded only when it is on its default branch with no modified or staged TRACKED file; untracked
+# files are ignored. It never stashes, resets, rebases, cleans, checks out another branch, forces, prunes, or deletes
+# a branch, tag or worktree: the only writes are `git fetch --no-tags --no-prune origin` and `git merge --ff-only`.
+# Repos of another CLAUDE_CONFIG_DIR or GitHub account are not touched (same gate as `/repo switch`).
+# CCXP_SYNC_FETCH_TIMEOUT (seconds, default 20) bounds each fetch when `timeout`/`gtimeout` exists.
+# Exit: 0 all lines synced/current/skipped, 1 at least one failed, 2 usage, 4 no match, 7 named repo of another profile/account.
+# Sourceable (functions only); bash 3.2 safe.
+
+# rs-default <repo>: default branch from the local origin/HEAD, else main, else master (no network)
+function rs-default() {
+  local b
+  b="$(git -C "$1" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || true)"
+  b="${b#origin/}"
+  if [ -z "$b" ]; then
+    if git -C "$1" rev-parse -q --verify refs/remotes/origin/main >/dev/null 2>&1; then b=main; else b=master; fi
+  fi
+  printf '%s\n' "$b"
+}
+
+# rs-one <repo>: print one result line (without the name); return 0 synced/current/skipped (skip = 3), 1 failed
+# Return codes: 0 synced or current, 3 skipped, 1 failed.
+function rs-one() {
+  local repo="$1" def cur old new tool="" n ahead behind
+  git -C "$repo" rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "failed: not a git work tree"; return 1; }
+  git -C "$repo" remote get-url origin >/dev/null 2>&1 || { echo "skipped: no origin remote"; return 3; }
+  def="$(rs-default "$repo")"
+  cur="$(git -C "$repo" branch --show-current 2>/dev/null || true)"
+  [ -n "$cur" ] || { echo "skipped: detached HEAD, not on $def"; return 3; }
+  [ "$cur" = "$def" ] || { echo "skipped: on branch $cur, not $def"; return 3; }
+  if [ -n "$(git -C "$repo" status --porcelain --untracked-files=no 2>/dev/null)" ]; then
+    echo "skipped: modified or staged tracked files"; return 3
+  fi
+  if command -v timeout >/dev/null 2>&1; then tool=timeout; elif command -v gtimeout >/dev/null 2>&1; then tool=gtimeout; fi
+  if ! GIT_TERMINAL_PROMPT=0 ${tool:+"$tool" "${CCXP_SYNC_FETCH_TIMEOUT:-20}"} \
+      git -C "$repo" -c gc.auto=0 fetch --quiet --no-tags --no-prune --no-recurse-submodules origin >/dev/null 2>&1; then
+    echo "failed: fetch of origin failed"; return 1
+  fi
+  git -C "$repo" rev-parse -q --verify "refs/remotes/origin/$def" >/dev/null 2>&1 \
+    || { echo "failed: origin/$def not found"; return 1; }
+  old="$(git -C "$repo" rev-parse HEAD)"
+  new="$(git -C "$repo" rev-parse "refs/remotes/origin/$def")"
+  if [ "$old" = "$new" ] || git -C "$repo" merge-base --is-ancestor "$new" "$old" 2>/dev/null; then
+    echo "current"; return 0
+  fi
+  if ! git -C "$repo" merge-base --is-ancestor "$old" "$new" 2>/dev/null; then
+    ahead="$(git -C "$repo" rev-list --count "$new..$old" 2>/dev/null || echo ?)"
+    behind="$(git -C "$repo" rev-list --count "$old..$new" 2>/dev/null || echo ?)"
+    echo "skipped: diverged from origin/$def ($ahead ahead, $behind behind)"; return 3
+  fi
+  n="$(git -C "$repo" rev-list --count "$old..$new" 2>/dev/null || echo ?)"
+  if ! git -C "$repo" merge --ff-only --quiet "refs/remotes/origin/$def" >/dev/null 2>&1; then
+    echo "failed: fast-forward refused"; return 1
+  fi
+  echo "synced ${old:0:7}..${new:0:7} ($n commits)"
+  return 0
+}
+
+# rs-gate <repo>: 0 when the repo has this session's profile and GitHub account, else 1 (unknown counts as other)
+function rs-gate() {
+  local path="$1" here prof acct pv av
+  here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  prof="${CCXP_REPO_PROFILE_SH:-$here/../../agent-pairing/scripts/repo-profile.sh}"
+  acct="${CCXP_REPO_ACCOUNT_SH:-$here/../../agent-pairing/scripts/repo-account.sh}"
+  pv="$(bash "$prof" "$path" 2>/dev/null | awk 'NR==1{print $1}' || true)"
+  av="$(bash "$acct" "$path" 2>/dev/null | awk 'NR==1{print $1}' || true)"
+  [ "$pv" = same ] && [ "$av" = same ]
+}
+
+# rs-report <name> <line> <quiet>: print the result line; quiet prints only skipped/failed
+function rs-report() {
+  case "$2" in
+    skipped:*|failed:*) printf '%s: %s\n' "$1" "$2" ;;
+    *) [ "${3:-0}" = 1 ] || printf '%s: %s\n' "$1" "$2" ;;
+  esac
+}
+
+function repo-sync-main() {
+  local here mode=all name="" path="" quiet=0 rc=0 line r p other=0
+  here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --all) mode=all; shift ;;
+      --quiet) quiet=1; shift ;;
+      --path) [ $# -ge 2 ] || { echo "repo sync: --path needs a value" >&2; return 2; }; mode=path; path="$2"; shift 2 ;;
+      -*) echo "repo sync: unknown flag $1 (usage: sync [<name>|--all])" >&2; return 2 ;;
+      *) [ -z "$name" ] || { echo "repo sync: one name only" >&2; return 2; }; mode=name; name="$1"; shift ;;
+    esac
+  done
+  command -v jq >/dev/null 2>&1 || { echo "repo sync: jq is required" >&2; return 2; }
+
+  if [ "$mode" = path ]; then
+    path="$(git -C "$path" rev-parse --show-toplevel 2>/dev/null)" || { echo "repo sync: $path is not a git repo" >&2; return 2; }
+    line="$(rs-one "$path")" && r=0 || r=$?
+    rs-report "$(basename "$path")" "$line" "$quiet"
+    [ "$r" -ne 1 ] || rc=1
+    return "$rc"
+  fi
+
+  if [ "$mode" = name ]; then
+    p="$(bash "$here/../../_repos/repos.sh" resolve "$name" 2>/dev/null | head -n 1)" || true
+    [ -n "$p" ] && [ -d "$p" ] || { echo "repo sync: no registered repo matches '$name' (try /repo list or /repo scan)" >&2; return 4; }
+    if ! rs-gate "$p"; then
+      echo "repo sync: refused: $(basename "$p") uses a different CLAUDE_CONFIG_DIR or GitHub account (or the check is unknown); nothing touched" >&2
+      return 7
+    fi
+    line="$(rs-one "$p")" && r=0 || r=$?
+    rs-report "$(basename "$p")" "$line" 0
+    [ "$r" -ne 1 ] || rc=1
+    return "$rc"
+  fi
+
+  # all: registered repos (profile registry), same profile and account only
+  # shellcheck source=/dev/null
+  source "$here/../../_repos/repos.sh"
+  local reg
+  reg="$(repos-registry-read)" || return $?
+  while IFS= read -r p; do
+    [ -n "$p" ] && [ -d "$p" ] || continue
+    if ! rs-gate "$p"; then other=$((other + 1)); continue; fi
+    line="$(rs-one "$p")" && r=0 || r=$?
+    rs-report "$(basename "$p")" "$line" 0
+    [ "$r" -ne 1 ] || rc=1
+  done <<<"$(printf '%s' "$reg" | jq -r '.repos // [] | .[].path' 2>/dev/null)"
+  [ "$other" -eq 0 ] || printf '(%s registered repo(s) of another profile or GitHub account not touched)\n' "$other"
+  return "$rc"
+}
+
+if [ "${BASH_SOURCE[0]}" = "${0}" ]; then
+  set -uo pipefail
+  repo-sync-main "$@"
+  exit $?
+fi

@@ -55,6 +55,11 @@
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/session-brief-hook.sh\" freshness",
             "timeout": 20
+          },
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/session-brief-hook.sh\" autosync",
+            "timeout": 20
           }
         ]
       },
