@@ -15,7 +15,7 @@ or config-driven via environment variables with no baked-in default.
 ## Install
 
 This repo is a Claude Code plugin *and* its own single-plugin marketplace,
-so `/plugin` can install all 61 skills in one step:
+so `/plugin` can install all 62 skills in one step:
 
 ```
 /plugin marketplace add xinzweb/ccxp-skills
@@ -123,6 +123,11 @@ Skills are named in two tiers: a plain verb (`/drive`, `/task`) or a domain with
 | `/inbox-clean` | `/mail clean` |
 | `/slack` | `/slack send` |
 | `/slack-check-reply` | `/slack replies` |
+| `/design-score` | `/check design` |
+| `/quality-probe` | `/check probe` |
+| `/secrets-check` | `/check secrets` |
+| `/proof-read` | `/check docs` |
+| `/verification-before-completion` | `/check done` |
 
 ## Skills included
 
@@ -143,7 +148,7 @@ Skills are named in two tiers: a plain verb (`/drive`, `/task`) or a domain with
 | `support` | Track a customer-reported GitHub issue as a staged `support` task (intake only, posts nothing) |
 | `tdd` | Test-first loop reference (seams, anti-patterns, red before green) ported from `mattpocock/skills`; the `/drive` Phase 3.0 code-class gate |
 | `diagnosing-bugs` | Feedback-loop-first debugging discipline (redaction, minimise, ranked hypotheses) ported from `mattpocock/skills`; the `/drive` Phase 3.5 stuck gate |
-| `verification-before-completion` | Evidence-before-claims gate with `pre-pr`, `pr-loop` and `post-merge` checklists; the `/drive` Phase 3.6 and 7.0 and `/pr address` §2.a gate |
+| `check` | `/check design\|probe\|secrets\|docs\|done`: score a design doc (`design`), probe code quality of the touched files (`probe`), check a diff for secret-handling problems (`secrets`), proof-read a markdown doc (`docs`), or verify with fresh evidence before saying done (`done`) |
 | `iterate` | Adversarial frontier-round interview of a task/plan before implementation; the `/ipm` step 3 pre-IPM design pass |
 | `pr` | `/pr address\|land\|cleanup`: address a PR (CI, review, test plan, tiered merge; a repo's `dev/address-pr-trusted-authors.txt` lists extra PR authors it may merge), commit and push changes and open a PR, or clean up branches after merged PRs |
 | `retro` | Weekly retrospective — metrics, analysis, action items |
@@ -152,8 +157,6 @@ Skills are named in two tiers: a plain verb (`/drive`, `/task`) or a domain with
 | `rca` | Diagnose/classify/track root cause for a failed GitHub Actions run |
 | `ci` | `/ci alert\|nightly\|check`: RCA a Slack failure notification (`alert`), investigate a red nightly whose cause may be an upstream input (`nightly`), or check the last day of nightly runs (`check`) |
 | `refresh` | Report what changed since a task/PR/issue was last touched, which citations in it went stale, and which skills now fit it (report-only) |
-| `design-score` | Deterministic 0–100 structural score gating a design doc's Phase 2 → Phase 3 |
-| `quality-probe` | Measure code quality on a task's touched files, record to `dev/quality/metrics.jsonl` |
 | `journal-compact` | Compact a month of `dev/JOURNAL/` into a digest |
 | `repo` | List or scan for the repos on this machine (git repos with a `dev/TODO/`), or `switch <name>` to point ccxp's backlog and queue lookups at another clone (no `cd`; `switch -` or `--reset` resets; an unregistered name triggers one scan first); `sync [<name> \| --all]` fast-forwards your clones of the registered repos of this profile and GitHub account (default branch, no modified tracked files, `--ff-only`, never prunes or touches anything else; a SessionStart auto-sync of the session's own clone is on by default, `CCXP_AUTO_SYNC=0` turns it off); `conventions` (`check`, `sync`, `show`, `setup`) checks or sets up a repo against the CLAUDE.md/guidelines.md structure, `dev/` TODO lifecycle and conventions lint, and switches the branch policy (was the skill `repo-conventions`) |
 | `skill-conventions` | Conventions for authoring a SKILL.md in this suite |
@@ -167,7 +170,6 @@ Skills are named in two tiers: a plain verb (`/drive`, `/task`) or a domain with
 | `mail` | `/mail triage\|clean`: triage the Gmail inbox (summary, top action item, Slack the result) or clean it (archive, label, draft replies for review, never send; `rules` manages the clean rules) |
 | `biz-review` | Read-only business review: runs the sections named in a profile config (any plugin's skills, plus built-in `queue-health` and a needs-reply `email-digest`) and prints one green/amber/red report with the top 3 actions |
 | `1password-env-setup` | Bootstrap a repo's `.env` via `op inject`, plus a content-hash `.envrc` and a standalone `refresh-env` helper |
-| `secrets-check` | Pre-PR secret-handling check: runs the repo's `scripts/lint-secret-handling.sh --diff` and reports masked findings |
 
 ### General-purpose utility
 
@@ -176,7 +178,6 @@ Skills are named in two tiers: a plain verb (`/drive`, `/task`) or a domain with
 | `verify-site` | Local preview + automated test-plan checks for a site PR |
 | `help-net` | Triage traveler network issues on macOS (GFW, throttle, MTU, DNS, VPN) |
 | `md-to-pdf` | Convert markdown to PDF with scaled images, CJK support |
-| `proof-read` | Sentence-level consistency check for markdown (term drift, undefined jargon, CN↔EN) |
 | `translate-patent` | Translate a patent DOCX from Chinese to English |
 
 ### Cloudflare developer platform
@@ -220,7 +221,7 @@ The plugin's `hooks/secret-guard.sh` PreToolUse hook (matcher `Bash`, next to `r
 - **Allow-list:** `.secret-guard-allow` at the git toplevel, honoured only when tracked and unmodified (the agent cannot write itself a pass), one `rule-id:command-glob:reason` per line (rule id up to the first colon, reason after the last, so the glob may contain colons; reason mandatory; glob matched against the whole command, `*` crosses spaces). Each hit is logged like an override.
 - **Fails open:** missing `python3`, an analyzer error or unparsable input allows the call with one `secret-guard:` line on stderr.
 - **Override:** set `CCXP_ALLOW_SECRETS=1` in the environment of the Claude Code process. The call is allowed and one line (UTC time and rule ids, never the command) is appended to `${CCXP_SECRET_GUARD_LOG:-$HOME/.claude/secret-guard-overrides.log}`.
-- **Scope:** a backstop for the common paths on the command string, not a sandbox: a script file, a value read from a file you wrote, or an encoded value is not seen. Hooks load at session start. The `/secrets-check` skill is the whole-diff counterpart before a PR.
+- **Scope:** a backstop for the common paths on the command string, not a sandbox: a script file, a value read from a file you wrote, or an encoded value is not seen. Hooks load at session start. The `/check secrets` skill is the whole-diff counterpart before a PR.
 
 ### Terms hook (ccxp-agent acronym memory)
 
@@ -243,7 +244,7 @@ copying them per-repo:
   gate and the owner checklist after `/plugin`.
 - [`gotchas.md`](gotchas.md) — hard-won operational gotchas.
 - [`glossary.md`](glossary.md) — canonical definitions of coined terms &
-  acronyms (looked up by `/proof-read`'s undefined-jargon check).
+  acronyms (looked up by `/check docs`'s undefined-jargon check).
 - [`engineering-standards.md`](engineering-standards.md) — the code/design
   quality bar (TDD, test-driven refactoring, shared-lib design, quality
   metrics); gated by `design-score`, measured by `quality-probe`.

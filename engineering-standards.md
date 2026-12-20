@@ -4,8 +4,8 @@ The quality bar for code and design across the fleet — *what good looks like*.
 The day-to-day mechanics (lifecycle, branch/merge, script patterns) live in each
 repo's `dev/guidelines.md`; the task/design conventions in
 [`lifecycle.md`](lifecycle.md). This file adds the practices that keep quality
-from decaying task-by-task — gated by [`design-score`](design-score/SKILL.md)
-and measured by the `quality-probe` skill.
+from decaying task-by-task — gated by [`/check design`](check/verbs/design.md)
+and measured by `/check probe`.
 
 This file lives in `ccxp-skills` (peer to `lifecycle.md` / `gotchas.md` /
 `glossary.md`); each repo's `dev/guidelines.md` references it rather than
@@ -53,7 +53,7 @@ and keep a trend, so decay is visible instead of silent:
   `design-score`, which gates `/drive` Phase 2 → 3): a regression emits a loud
   warning and is recorded, but the merge proceeds. The aspiration is to **hold or
   improve** every metric, task by task; chronic regression is surfaced at `/retro`.
-- **How** — the `quality-probe` skill appends one record per task to
+- **How** — `/check probe` appends one record per task to
   `dev/quality/metrics.jsonl` in the target repo; `/retro` reviews the rolling
   3-week trend and files remediation chores via `/task stage`.
 

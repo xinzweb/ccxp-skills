@@ -396,9 +396,9 @@ Triggers (any of): a test won't go green after 2 fix attempts; a behavior contra
 
 When triggered, invoke `ccxp-skills:diagnosing-bugs` before continuing — it enforces a feedback-loop-first, hypothesis-driven discipline over trial-and-error. Soft trigger: invoke when the smell appears, not on every test failure.
 
-#### Phase 3.6: Before declaring impl complete — invoke verification-before-completion (`pre-pr`)
+#### Phase 3.6: Before declaring impl complete — invoke `/check done` (`pre-pr`)
 
-Before opening the PR (Phase 4), invoke `ccxp-skills:verification-before-completion` in `pre-pr` mode: fresh evidence per done criterion, no "it compiles, ships". Exit only when the skill says ready. For **docs**-class changes, verification is lighter (markdown parse + link check + frontmatter validity) but still gated — invoke the skill and let it scope to the change kind.
+Before opening the PR (Phase 4), invoke `/check done` in `pre-pr` mode: fresh evidence per done criterion, no "it compiles, ships". Exit only when the skill says ready. For **docs**-class changes, verification is lighter (markdown parse + link check + frontmatter validity) but still gated — invoke the skill and let it scope to the change kind.
 
 **Design-doc completeness gate** (cheap structural counterpart to the above): confirm the task file carries the [`repo-conventions/templates/design-doc.md`](../repo-conventions/templates/design-doc.md) §Common sections (plus §Code-only for code/bug tasks), and that **every `## Done criteria` item names the test or `file:line` that satisfies it**. A criterion you can't map to a verification is untested or vague — fix it before the PR, not at close.
 
@@ -412,7 +412,7 @@ bash <skills-root>/_docs/doc-impact.sh "${BASE_REF:-origin/main}"
 
 - It flags repo docs (`README*`, `CLAUDE.md`, `dev/guidelines.md`, `*/SKILL.md`, `docs/**`) that reference what you changed, or that a newly-added workflow / action / script implies.
 - For each flag: **update the doc on this branch** so it lands in the *same* PR, or — if it's genuinely unaffected — note "reviewed, no change needed".
-- Kind-scaled via the Phase 3.0 classifier; for a large doc surface, escalate to `/proof-read` on the touched docs.
+- Kind-scaled via the Phase 3.0 classifier; for a large doc surface, escalate to `/check docs` on the touched docs.
 
 - **Interactive (a human is driving):** soft gate — resolve every flag (update or acknowledge) before Phase 4.
 - **Unattended (ccxp loop):** never block the loop — update what's clearly in scope, then for any remaining flags **file a follow-up doc-conformance task** (`bash <skills-root>/_taskid/new.sh --check ./dev`) — a **follow-up**, so stage it into the **next** iteration by stamping `scheduled:` after the file is written: `bash <skills-root>/_ipm/stamp-scheduled.sh dev/TODO/<id>-<slug>.md next`, then promote it to the front of the queue (`/task top <id>`; see Important Notes) — and proceed. Drift becomes tracked backlog, not a silent miss.
@@ -538,7 +538,7 @@ After merge (auto or approved):
 
 #### Phase 7.0: Final verification + "Skills invoked" audit block
 
-**Final verification.** Before declaring the goal-task done, invoke `ccxp-skills:verification-before-completion` in `post-merge` mode, from the merged-on-main perspective. Common catches: a follow-up cross-repo PR still needed (the hub journal-move PR); a source GitHub issue not yet closed; a memory rule worth saving from this task's surprises; unchecked "Done when" items.
+**Final verification.** Before declaring the goal-task done, invoke `/check done` in `post-merge` mode, from the merged-on-main perspective. Common catches: a follow-up cross-repo PR still needed (the hub journal-move PR); a source GitHub issue not yet closed; a memory rule worth saving from this task's surprises; unchecked "Done when" items.
 
 - **Quality regression note** (Phase 3.8): if the probe flagged a regression, the `## Closed` section must carry `- Quality regression (<metrics>): <explanation>`; `verify-close.sh` enforces it.
 - **Write the `## Closed (YYYY-MM-DD)` section** (standardized name — **not** "Resolution"/"Outcome"/"Done", so `/retro` and greps find it predictably) per [`repo-conventions/templates/design-doc.md`](../repo-conventions/templates/design-doc.md): shipped-in **PR #N** + run/evidence links, what's met, what's external/unverified and when it'll be confirmed, and any **follow-up tasks filed** (T-ids) — file each as a **follow-up** staged into the **next** iteration (`bash <skills-root>/_ipm/stamp-scheduled.sh dev/TODO/<id>-<slug>.md next`) and promoted to the front of the queue (`/task top <id>`; see Important Notes).
@@ -549,7 +549,7 @@ Then **append a "Skills invoked" block to the task body** before the close (Phas
 ## Skills invoked
 
 - TDD (`ccxp-skills:tdd`): {yes — Phase 3.0, code-class | no — docs-class}
-- Verification (`ccxp-skills:verification-before-completion`): yes — Phase 3.6 + 7.0 + /pr address §2.a ×{N}
+- Verification (`/check done`): yes — Phase 3.6 + 7.0 + /pr address §2.a ×{N}
 - Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): {yes — Phase 3.5 when X | no — didn't get stuck}
 - Receiving code review (`superpowers:receiving-code-review`): {yes — /pr address §2.d, {N} pushbacks | no — no Copilot comments}
 ```

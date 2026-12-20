@@ -16,7 +16,7 @@ Translate a Chinese patent DOCX into attorney-ready CN+EN markdown (and PDF) wit
 - Optional `--target-lang` (default: `en`): `/translate-patent draft.docx --target-lang en`
 - Optional `--cn-only` — produce only the Chinese-side deliverables (CN MD, CN PDF, CN self-consistency proof-read); skip English translation and everything that depends on it (EN MD/PDF, Mode B proof-read). Mutually exclusive with `--en-only`.
 - Optional `--en-only` — skip only the CN-side *final deliverables* (standalone CN PDF, standalone CN proof-read report). CN extraction and CN-side ASCII-figure generation (steps 1-6) still run internally regardless — the English translation's ASCII figures are derived from the CN figures (step 7), so CN generation is a hard prerequisite, not an optional stage. Mutually exclusive with `--cn-only`.
-- Optional `--no-proofread` — skip step 9 (`/proof-read`) entirely.
+- Optional `--no-proofread` — skip step 9 (`/check docs`) entirely.
 - Optional `--no-pdf` — skip step 10 (`/md-to-pdf`) entirely.
 - If no path given, prompt the user for one.
 
@@ -174,9 +174,9 @@ This applies, per language, in one deterministic pass:
 
 Skip this step entirely if `--no-proofread` was passed.
 
-- Invoke `/proof-read` Mode A on the post-processed CN MD alone (self-consistency), unless `--en-only` was passed — `--en-only` skips the standalone CN proof-read report per its definition under `## Argument`.
-- Unless `--cn-only` was passed, invoke `/proof-read` Mode B on the CN + EN MDs together (cross-language consistency, including the figure-parity and figure-reference-number-diff checks).
-- Findings are surfaced only — do not auto-edit based on the report, per `/proof-read`'s own contract (`proof-read/SKILL.md` § Out of scope).
+- Invoke `/check docs` Mode A on the post-processed CN MD alone (self-consistency), unless `--en-only` was passed — `--en-only` skips the standalone CN proof-read report per its definition under `## Argument`.
+- Unless `--cn-only` was passed, invoke `/check docs` Mode B on the CN + EN MDs together (cross-language consistency, including the figure-parity and figure-reference-number-diff checks).
+- Findings are surfaced only — do not auto-edit based on the report, per `/check docs`'s own contract (`check/verbs/docs.md` § Out of scope).
 
 ### 10. Generate PDFs
 
