@@ -14,8 +14,8 @@ Decisions d256, d257, d258 (owner): fable is never used; a fork does not inherit
 - Per window, with W = window length (DAY 5 h, WEEK 168 h) and one cell of time c = W / 10 (DAY 30 min, WEEK 16.8 h): elapsed e, used u (0..1), fill f = 10 u cells.
 - Rate r: the use over the trailing span from the latest sample at least `USAGE_MODE_SPAN` old (DAY 1800 s, WEEK 60480 s, one cell; never shorter; the window start counts as a sample at 0%); with no such sample, `r = u / c`. So a burst of 5% in the first 2 minutes counts as 5% per 30 minutes.
 - Projected runout from the window start `T = e + (1 - u) / r`; marker `p = min(10, 10 T / W)` cells (cell k = k tenths of the window; 10 = at or past the window end, or nothing used). The HUD draws `$` at `round(p)`, at least cell 1.
-- Colour (owner decision d100000190): RED when `f >= p - 0.5` (fill reaches the marker or is within 5%). Otherwise AMBER whenever the marker is not at the end (drawn cell `round(p) < 10`, i.e. `p < 9.5`: we burn faster than the pace and would run out before the reset), whatever the fill. GREEN only when the marker is at the end (the `$` on the last cell). An empty, absent or rolled window (reset not known yet) is GREEN.
-- Early-window guard (the burn rate is noisy early on): no AMBER while the window is younger than `USAGE_MODE_WARMUP` = 900 s (RED still applies at once); and a window that was AMBER or RED goes back to GREEN only after the marker has stayed at the end for `USAGE_MODE_HOLD` = 600 s (a new departure from the end restarts the clock). Both are env-overridable like `USAGE_MODE_HYST`.
+- Colour (owner decisions d100000190, amended by T20261220-896827): RED when `f >= p - 0.5` (fill reaches the marker or is within 5%). Otherwise AMBER whenever the window's projected run-out comes before its reset (`runout_h` is not null, i.e. `p < 10`, whatever the fill). The test is exact, with no rounding: a run-out at 119.9 h with 126 h left to the reset (`p` 9.64, drawn on cell 10) is AMBER. GREEN only when no window runs out before its reset (`p = 10`: the run-out falls exactly at or after the reset; a tolerance of 1e-6 cell absorbs float noise). An empty, absent or rolled window (reset not known yet) is GREEN. The HUD still draws the `$` at `round(p)`, so a cell 10 marker can sit on an AMBER window.
+- Early-window guard (the burn rate is noisy early on): no AMBER while the window is younger than `USAGE_MODE_WARMUP` = 900 s (RED still applies at once); and a window that was AMBER or RED goes back to GREEN only after no run-out before the reset has been projected for `USAGE_MODE_HOLD` = 600 s (a new run-out restarts the clock; with the exact threshold this also stops flapping while the run-out hovers at the reset). Both are env-overridable like `USAGE_MODE_HYST`.
 - Mode = the worst of DAY and WEEK. Hysteresis `USAGE_MODE_HYST` = 0.2 cell: a window that was RED stays RED until the fill is 0.2 cell below the threshold; the way back from AMBER is the hold time above. State kept per window and reset time in `usage-mode.json` next to the rate cache.
 
 ## Worked examples (the test fixtures, `tests/usage_mode.bats`)
@@ -27,9 +27,11 @@ Decisions d256, d257, d258 (owner): fable is never used; a fork does not inherit
 | steady 22%/h | 4:33 | cell 9 | AMBER from 0:15, RED from about 3:54 |
 | steady 10%/h | after the window | cell 10 | always GREEN |
 | 5% in 2 minutes | after the window | cell 10 | GREEN (counts as 10%/h) |
-| burst, then calm | back past the window end | marker moves right | AMBER holds 10 min after the marker is back at the end, then GREEN |
+| steady 20.5%/h | 4:53 (reset 5:00) | cell 10 drawn (p 9.76) | AMBER (run-out before the reset, whatever the rounding) |
+| steady 20%/h | exactly the reset | cell 10 | GREEN |
+| burst, then calm | back past the window end | marker moves right | AMBER holds 10 min after no run-out is projected any more, then GREEN |
 
-- WEEK has the same shapes with 16.8 h cells: 1.19%/h runs out at half the window (cell 5): AMBER from the start (after the 15 min guard), RED from fill 4.5.
+- WEEK has the same shapes with 16.8 h cells: 1.19%/h runs out at half the window (cell 5): AMBER from the start (after the 15 min guard), RED from fill 4.5. The live case that prompted the exact rule: WEEK at 0.62%/h, 42 h in, runs out in 119.9 h with 126 h left: AMBER although the marker is drawn on cell 10.
 - The marker moves left as the burn rate rises and right as it falls. A window with nothing left (u >= 1) puts the marker at the elapsed time (p = 10 e / W). Exit codes: `usage-mode.sh` 0 (64 bad option), `dop-gate.sh check` 0 allow or 10 refused, `job-launch.sh` 4 refused.
 
 ## Model picking (`scripts/pick-model.sh`)

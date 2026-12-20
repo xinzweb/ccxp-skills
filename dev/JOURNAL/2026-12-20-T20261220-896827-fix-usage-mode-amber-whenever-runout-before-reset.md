@@ -1,13 +1,13 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 type: bug
 source: owner, 2026-12-20 ("for hud, i saw WEEK runs out in 119.xh, then the MODE should be AMBER, but it's still GREEN"; "767 amber before reset")
 related: T20261219-251657
 description: usage MODE is AMBER whenever a window's projected run-out comes before its reset, with no marker rounding
-claimed_by: cc1-9f320372:7e42391006972ee7
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-14
 ---
 
@@ -31,3 +31,19 @@ scheduled: 2026-12-14
 - Warmup (no AMBER while the window is younger than `USAGE_MODE_WARMUP` = 900 s) stays: early-window burn rate is noisy and does not contradict the new rule (RED still applies).
 - Hold (AMBER/RED returns to GREEN only after "no run-out before the reset" has held for `USAGE_MODE_HOLD` = 600 s) stays; it matters more now that the threshold is exact, so a run-out hovering at the reset does not flap.
 - A tiny float tolerance (1e-6 cell) so a run-out exactly at the reset reads as "at the end" (GREEN).
+
+## Closed (2026-12-20)
+
+- Shipped in the PR titled "fix(usage-mode): AMBER whenever a window runs out before its reset (T20261220-896827)": `usage-mode.sh` now colours a window AMBER when `p < 10` (exact; GREEN needs `p >= 10 - 1e-6`), `runout_h` is null exactly when the window is GREEN-eligible.
+- Met: the 119.9 h of 126 h case is AMBER, a run-out exactly at or after the reset is GREEN, RED unchanged (`tests/usage_mode.bats` tests 13 and 14; the old script fails test 13). Docs aligned: spec comment, `agent-pairing/model-picking.md`, `README.md`, `hud/HELP.md`, `hud/README.md`, `hud/legend.ts`.
+- Guards kept (decision): warmup 900 s (RED still immediate) and the 600 s hold before returning to GREEN, now counted from the moment no run-out before the reset is projected; the hold also stops flapping while the run-out hovers at the reset.
+- Test change: the old "0.6%/h never leaves GREEN" fixture sat exactly on the reset (168 h), so it moved to 0.55%/h.
+- Behaviour change = MINOR (d100000184); no version bump, tag or release.
+- Quality probe: shellcheck clean; other scanners not installed (skipped); no regression.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): yes, tests first (new case failed on the old script, then green)
+- Verification (`ccxp-skills:verification-before-completion`): yes, bats run fresh before the PR
+- Diagnosing bugs (`ccxp-skills:diagnosing-bugs`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): see /address-pr on the PR

@@ -98,8 +98,8 @@ week() { sim seven_day 604800 "$@"; }
   [ "$(week 1.190476 151200)" = RED ]     # 42 h, 50%
 }
 
-@test "WEEK: a 0.6%/h burn never leaves GREEN; a 5% blip uses the 16.8 h floor and stays on cell 10" {
-  [ "$(week 0.595238 349000)" = GREEN ]
+@test "WEEK: a 0.55%/h burn (runs out after the reset) never leaves GREEN; a 5% blip uses the 16.8 h floor and stays on cell 10" {
+  [ "$(week 0.55 349000)" = GREEN ]
   export CCXP_HUD_CACHE_DIR="$BATS_TEST_TMPDIR/wblip"
   play seven_day 604800 "0:0" "3600:5"
   run bash -c "HUD_RATE_NOW=$((S + 3600)) bash '$UM' --explain --no-write"
@@ -115,6 +115,25 @@ week() { sim seven_day 604800 "$@"; }
 @test "new rule: marker at the end is GREEN, marker off the end with low fill is AMBER" {
   run day 10 7200 --explain; [ "${lines[0]}" = GREEN ]; [[ "${lines[2]}" == *"marker cell 10"* ]]
   run day 30 3600 --explain; [ "${lines[0]}" = AMBER ]; [[ "${lines[2]}" == *"marker cell 7"* ]]; [[ "${lines[2]}" == *"fill 3 "* ]]   # f 3 is far below p 6.7 - 0.5
+}
+
+@test "AMBER whenever the run-out comes before the reset, even when the marker is drawn on the last cell (T20261220-896827)" {
+  # live case: WEEK, reset in 126 h, runs out in 119.9 h: p 9.64 draws on cell 10, but the mode must be AMBER
+  run week 0.6176 151200 --explain
+  [ "${lines[0]}" = AMBER ]
+  [[ "${lines[3]}" == *"marker cell 10"* ]]; [[ "${lines[3]}" == *"runs out in 119.9h"* ]]; [[ "${lines[3]}" == *"AMBER"* ]]
+  run week 0.6176 151200 --json
+  [ "$(jq -r '.windows[1].p < 9.65 and .windows[1].p > 9.6 and .windows[1].cell == 10' <<<"$output")" = true ]
+  [ "$(day 20.5 3600)" = AMBER ]          # runs out at 4:53 of 5:00 (p 9.76)
+  [ "$(day 20.1 3600)" = AMBER ]          # 4:58, still before the reset
+}
+
+@test "a run-out exactly at the reset, or after it, is GREEN (runout_h absent)" {
+  [ "$(day 20 3600)" = GREEN ]            # 100% at exactly 5:00 = the reset
+  run day 20 3600 --json; [ "$(jq -r '.windows[0].runout_h' <<<"$output")" = null ]
+  [ "$(jq -r '.windows[0].p' <<<"$output")" = 10 ]
+  [ "$(day 19.9 3600)" = GREEN ]          # 5:01, after the reset
+  [ "$(day 19 3600)" = GREEN ]
 }
 
 @test "early-window guard: no AMBER in the first 15 minutes, AMBER from 15 minutes; RED applies at once" {

@@ -19,13 +19,16 @@
 #            burst of 5% in the first 2 minutes counts as 5% per 30 minutes (DAY) and the marker stays on cell 10.
 #   projected runout from window start T = e + (1 - u) / r  (r <= 0 or no usage: the window end or later)
 #   marker p = min(10, 10 * T / W) in cells (cell k = k tenths of W); drawn at round(p), at least 1; u >= 1: p = 10 * e / W
-#   colour (d100000190): RED when f >= p - 0.5 (hysteresis USAGE_MODE_HYST = 0.2 cell: a window that was RED stays RED until
-#           f < p - 0.7). Else AMBER whenever the marker is NOT at the end (drawn cell round(p) < 10, i.e. p < 9.5: the usage is faster
-#           than the pace and would run out before the reset); GREEN only when the marker is at the end. Nothing used: GREEN.
+#   colour (d100000190, amended by T20261220-896827): RED when f >= p - 0.5 (hysteresis USAGE_MODE_HYST = 0.2 cell: a window that was
+#           RED stays RED until f < p - 0.7). Else AMBER whenever the window's projected run-out comes before its reset (runout_h not
+#           null, i.e. p < 10 with NO rounding: a run-out at 119.9 h of 126 h left is AMBER even though the HUD draws the marker on cell
+#           10); GREEN only when no window runs out before its reset (p = 10; a tolerance of 1e-6 cell keeps a run-out exactly at the
+#           reset GREEN). Nothing used: GREEN.
 #           Early-window guard: the burn rate is noisy early on, so (a) no AMBER while the window is younger than USAGE_MODE_WARMUP
-#           = 900 s (RED still applies), and (b) a window that was AMBER or RED goes back to GREEN only after the marker has stayed
-#           at the end for USAGE_MODE_HOLD = 600 s. State kept per window in <cache dir>/usage-mode.json (colour, reset time, and
-#           `clear`: since when the marker is at the end; ignored once the window's reset time differs). Both are env-overridable.
+#           = 900 s (RED still applies), and (b) a window that was AMBER or RED goes back to GREEN only after it has stayed free of a
+#           run-out before the reset for USAGE_MODE_HOLD = 600 s (with the exact threshold this also stops flapping while the run-out
+#           hovers at the reset). State kept per window in <cache dir>/usage-mode.json (colour, reset time, and `clear`: since when
+#           no run-out is projected; ignored once the window's reset time differs). Both are env-overridable.
 #   mode = the worst window colour (RED > AMBER > GREEN).
 set -euo pipefail
 
@@ -76,17 +79,17 @@ function um-compute() {
           | (($prev[.label] // null) | if type == "object" and (((.resets // 0) - $w.resets) | fabs) < 60 then . else null end) as $pv
           | (if $pv != null then $pv.colour else "GREEN" end) as $was
           | (if $was == "RED" then $hyst else 0 end) as $hr
-          | ($p >= 9.5) as $atend
-          | (if $atend then (($pv.clear // null) // $now) else null end) as $clear
-          | (($was == "RED" or $was == "AMBER") and $atend and ($now - $clear) < $hold) as $holding
+          | ($p >= 10 - 1e-6) as $norun
+          | (if $norun then (($pv.clear // null) // $now) else null end) as $clear
+          | (($was == "RED" or $was == "AMBER") and $norun and ($now - $clear) < $hold) as $holding
           | (if $u <= 0 then "GREEN"
              elif $f >= $p - 0.5 - $hr then "RED"
              elif $holding then "AMBER"
-             elif $atend then "GREEN"
+             elif $norun then "GREEN"
              elif $e < $warm and $was != "AMBER" and $was != "RED" then "GREEN"
              else "AMBER" end) as $colour
           | {label, known: true, used: .used, rate_pct_h: (($rate * 3600 * 100) * 10 | round / 10),
-             runout_h: (if ($rate <= 1e-12 and $u < 1) or ($u < 1 and $T >= .W) then null else (($T - $e) / 3600 * 10 | round / 10) end),
+             runout_h: (if $u < 1 and $norun then null else (($T - $e) / 3600 * 10 | round / 10) end),
              p: ($p * 100 | round / 100), cell: ([1, ($p | round)] | max), fill: ($f * 100 | round / 100),
              colour: $colour, clear: (if $u <= 0 then null else $clear end), resets: .resets}
         end;
