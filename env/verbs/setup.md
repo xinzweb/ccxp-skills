@@ -30,7 +30,7 @@ directory.
    reference list itself must already be written (design your own vault
    layout and reference format — see "Cross-references" below).
 3. Install the standalone helper as `<path>/refresh-env` (executable copy of
-   `scripts/refresh-env.sh`; idempotent), then write `<path>/.envrc` calling it
+   `<skills-root>/1password-env-setup/scripts/refresh-env.sh`; idempotent), then write `<path>/.envrc` calling it
    (below). Idempotent — a no-op if the content is already identical.
 4. Materialize `<path>/.env` through `refresh-env` (content-hash check, then
    `op inject` only if stale). If the `op` CLI isn't installed, skip with
