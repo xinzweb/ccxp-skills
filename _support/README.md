@@ -1,7 +1,7 @@
 # _support — customer-support task lib
 
 Shared by `/task track` (intake, for its designated-support-repo branch) and
-the `type == support` branch of `/drive`, `design-score` and `/pr address`.
+the `type == support` branch of `/drive`, `/check design` and `/pr address`.
 Nothing here posts to an issue — lifecycle posting (triage/deliver/accept/
 etc.) is `/customer-support`'s job.
 
@@ -21,7 +21,7 @@ etc.) is `/customer-support`'s job.
 
 ## Fix-side gates (via `/drive`)
 
-- **Phase 2**: `## Repro` (minimal, sanitized of customer data, copy-pasteable) and `## Regression test` (path of the new e2e test) are mandatory; `design-score` hard-fails a support doc missing either or holding placeholders.
+- **Phase 2**: `## Repro` (minimal, sanitized of customer data, copy-pasteable) and `## Regression test` (path of the new e2e test) are mandatory; `/check design` hard-fails a support doc missing either or holding placeholders.
 - **Phase 3**: write the e2e test first and record its failing (red) output in the PR body, then fix to green.
 - **Phase 4**: fix and test land in the same commit. Run `check-regression-commit.sh origin/main..HEAD` before opening the PR; `/pr address` runs `gate-pr.sh` at its hard gate.
 

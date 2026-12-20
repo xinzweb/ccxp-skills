@@ -11,7 +11,6 @@ md-to-pdf	desc-use-when
 md-to-pdf	no-scripts
 memory-to-skill	repo-relative-script:../_taskid/new.sh
 proof-read	no-scripts
-quality-probe	desc-use-when
 rca	unreferenced-script:midweek-add.sh
 turnstile-spin	desc-use-when
 turnstile-spin	untested-script:auth-probe.sh

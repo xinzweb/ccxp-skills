@@ -57,6 +57,11 @@ REPLACEMENTS = {
     "inbox-clean": "/mail clean",
     "slack": "/slack send",
     "slack-check-reply": "/slack replies",
+    "design-score": "/check design",
+    "quality-probe": "/check probe",
+    "secrets-check": "/check secrets",
+    "proof-read": "/check docs",
+    "verification-before-completion": "/check done",
 }
 
 # Old names that are also a router now: allowed when the next word is one of the verbs.

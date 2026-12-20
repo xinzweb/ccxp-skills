@@ -52,7 +52,7 @@ Policy is **check-then-continue**: `lint` always exits 0 and a violation surface
 
 ### 1.6 Secret-handling check (recommended)
 
-Run `/secrets-check` before pushing; advisory, report masked findings, never auto-fix.
+Run `/check secrets` before pushing; advisory, report masked findings, never auto-fix.
 
 ### 1.7 Sensitivity check
 
