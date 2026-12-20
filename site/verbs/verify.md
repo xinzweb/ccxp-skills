@@ -43,7 +43,7 @@ The skill expects a `## Test plan` section with `- [ ]` / `- [x]` items. Only un
 ### 3. Build + start preview
 
 ```bash
-bash "$(dirname "${BASH_SOURCE[0]}")/scripts/preview-up.sh"
+bash <skills-root>/verify-site/scripts/preview-up.sh
 ```
 
 This resolves the preview command + URL, runs the build, starts the server in the background, writes the PID + URL to `/tmp/verify-site.env`, and waits for the server to answer 200 on `/` (up to 60s).
@@ -63,7 +63,7 @@ If no sitemap, fall back to the list in `.verify-site.json` routes field, or cra
 
 ### 5. Run checks
 
-Each script is independent and prints one `{check, route, status, detail}` JSON object per line (NDJSON); the orchestrator (`verify.sh`) appends them to `/tmp/verify-site-results.ndjson`. Set `VERIFY_SITE_TMP` to use another scratch directory than `/tmp`.
+The scripts live in `<skills-root>/verify-site/scripts/`. Each script is independent and prints one `{check, route, status, detail}` JSON object per line (NDJSON); the orchestrator (`verify.sh`) appends them to `/tmp/verify-site-results.ndjson`. Set `VERIFY_SITE_TMP` to use another scratch directory than `/tmp`.
 
 | Check | Script | What it verifies |
 |------|--------|------------------|
@@ -102,7 +102,7 @@ Do NOT change items the automation couldn't match or that failed — those stay 
 ### 8. Tear down + report
 
 ```bash
-bash "$(dirname "${BASH_SOURCE[0]}")/scripts/preview-down.sh"
+bash <skills-root>/verify-site/scripts/preview-down.sh
 ```
 
 Report to the user:
