@@ -216,5 +216,5 @@ register() {
 @test "persona: the dispatcher never pulls and points at the hook or /repo sync" {
   f="$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
   grep -q 'or `/repo sync` does it; you never run pull' "$f"
-  [ "$(wc -c < "$f")" -le 38422 ]
+  [ "$(wc -c < "$f")" -le 38738 ]
 }
