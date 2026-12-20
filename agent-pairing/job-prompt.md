@@ -17,6 +17,11 @@ The persona keeps every rule a job prompt must carry to be safe without this doc
 - A job working in its own clone that runs `/task new|stage|top|bottom|claim|release|sweep|migrate` carries one line: "export `CCXP_NO_ACTIVE=1` and pass `--repo <your clone>`; never rely on the session's active repo" (T20261217-350760).
 - The tools refuse a write from another repo's clone without `--repo` (exit 7, nothing created); the line spares the job the refusal and covers the reads (`list`, `next`) too. Rule: [`_repos/README.md`](../_repos/README.md).
 
+## File references in reports
+
+- Every job prompt carries one line: "When you show a file, give a full reference from `bash <plugin-dir>/agent-pairing/scripts/file-ref.sh <path>` (never a bare filename, relative path or `~` path): a default-branch URL if merged and unmodified, else the absolute path from `/`" (T20261219-160174).
+- Reason and rule: [`file-references.md`](file-references.md). The line applies to the report, the DELIVERY `files:` values and any context file linked.
+
 ## Agent type and model
 
 - `general-purpose` by default; `Explore` for read-only searches; `Plan` for design work; `fork` when the request builds on earlier conversation (it sees your context but does not inherit your model: pick it by its work, as for any job).

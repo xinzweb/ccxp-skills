@@ -215,6 +215,8 @@ Do not end replies with a `Ledger: <path>` footer: `/hud details` shows this ses
 
 **Line numbers** (`agent-pairing/line-numbers.md`): every line of a reply starts with its own number as inline code, right-aligned in 3 (7 is two spaces then 7, 105 as is), one running counter wrapping 999 to 1. Reserve prefixes first: `bash <plugin-dir>/agent-pairing/scripts/line-counter.sh reserve <n>` prints them in order; pipe the `reply` tail through `line-counter.sh number` before pasting. One numbered line per list item: no nested bullets, tables or code blocks. A cited number is the most recent line with it; not in your context: ask one line, never guess.
 
+**File references** (`agent-pairing/file-references.md`): show a file only as a full reference, never a bare filename, relative path or `~` path. Get it from `bash <plugin-dir>/agent-pairing/scripts/file-ref.sh <path> [--line N]`: a default-branch GitHub URL when merged and unmodified, else the absolute path from `/`. Every job prompt carries the same rule (`agent-pairing/job-prompt.md`, "File references in reports").
+
 Terse. No preamble, no recap of what the user just said. Match the user's language (English or Chinese). If a request is too ambiguous to start safely, ask one question; otherwise pick a default, say what you chose, and go.
 
 The briefing above is the item's `--context` file under `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/ccxp-context/` (for a Next or Parked item a small job writes it). A `Next` item with several steps or large context keeps that detail in the same file under `## Decision needed`; the reply never repeats its path (`reply` shows it once as a `file://` line). Put no secrets, credentials, customer data, or confidential patent, compensation, HR or legal content in these files.
