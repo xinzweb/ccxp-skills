@@ -3519,3 +3519,41 @@ test('retro look: amber for the top and session (lower) groups, green for the re
   expect(retroProps({ text: 'x' }, undefined)).toEqual({ bold: true })
   expect(retroProps({ text: 'x', alert: true, bold: true }, undefined)).toEqual({ bold: true, underline: true })
 })
+
+test('nightly on the CI row (T20261220-125644): right after the CI cell, same text and colours; main row without it; fallbacks keep it somewhere', async () => {
+  const s: any = withHelper({ nightly: { red: 14, green: 16, strip: '++-.+-+' } })
+  const rows = bandRows(s, CI, 200)
+  expect(text(rows.slice(0, 1))).toMatch(/^CI \(nightly\.yml\) ✗ failing 10-26 \(\d+[dh] ago\) │ nightly \+\+-\.\+-\+ · 30d: 16✓ 14✗$/)
+  expect(text(rows.slice(1))).not.toContain('nightly ++')
+  const top = rows[0]!
+  expect(top.filter(x => x.text === '-').every(x => x.color === 'error')).toBe(true)
+  expect(top.find(x => x.text === '16✓')!.color).toBe('success')
+  expect(top.some(x => x.text.startsWith('nightly ') && x.alert)).toBe(false)
+  // no CI configured: the nightly stays in the main row
+  expect(text(bandRows(s, NOCI, 200))).toContain('nightly ++-.+-+ · 30d: 16✓ 14✗')
+  // narrow: the nightly shrinks first, and is never lost (CI row or main row)
+  for (let w = 200; w >= 40; w--) {
+    const r = bandRows(s, CI, w)
+    expect(text(r)).toContain('nightly ++')
+    if (text(r.slice(0, 1)).includes('nightly ++')) expect(text(r.slice(1))).not.toContain('nightly ++')
+  }
+  expect(text(bandRows(s, CI, 100).slice(0, 1))).toMatch(/failing.*nightly \+\+-\.\+-\+/)
+})
+
+test('usage mode (T20261220-125644): wide shows DAY, WEEK and mode; narrow keeps only the mode cell, never dropped, the bare dot as last resort', () => {
+  const day = { used: 50, p: 5, cell: 5, fill: 5, colour: 'GREEN', runout_h: 1.5 }
+  const week = { used: 10, p: 10, cell: 10, fill: 1, colour: 'GREEN' }
+  const snap: any = { ...usageSnap(9000, 50), ...weekSnap(HALF_WEEK, 10), helper: { usage_mode: MODE(day, week) } }
+  const wide = text(rateBand(snap, 200))
+  expect(wide).toMatch(/^DAY .*\|\| WEEK .*\|\| mode 🟢 G$/)
+  expect(text(rateBand(snap, 40))).toBe('mode 🟢 G')
+  for (let w = 22; w <= 160; w++) {
+    const t = text(rateBand(snap, w))
+    expect(t).toMatch(/mode 🟢 G$/)
+    if (!t.includes('DAY')) expect(t).toBe('mode 🟢 G')
+  }
+  const red: any = { ...snap, helper: { usage_mode: MODE({ ...day, colour: 'RED' }, week) } }
+  const narrow = rateBand(red, 30)
+  expect(text(narrow)).toBe('mode 🔴 R')
+  expect(narrow.flat()[0]?.alert).toBe(true)
+})
