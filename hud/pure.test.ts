@@ -3552,7 +3552,7 @@ test('usage mode (T20261220-125644): wide shows DAY, WEEK and mode; narrow keeps
     expect(t).toMatch(/mode 🟢 G$/)
     if (!t.includes('DAY')) expect(t).toBe('mode 🟢 G')
   }
-  expect(text(usageRow(fullSnap(snap) as any, 5, RATE_NOW))).toBe('🟢') // the bare dot when even `mode 🟢 G` does not fit
+  expect(text([usageRow(fullSnap(snap) as any, 5, RATE_NOW)])).toBe('🟢') // the bare dot when even `mode 🟢 G` does not fit
   const red: any = { ...snap, helper: { usage_mode: MODE({ ...day, colour: 'RED' }, week) } }
   const narrow = rateBand(red, 30)
   expect(text(narrow)).toBe('mode 🔴 R')
