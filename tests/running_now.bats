@@ -41,6 +41,11 @@ reserve() { local i; for i in "$@"; do bash "$LEDGER" job next >/dev/null; done;
   grep -q '^## Running (0)' "${CCXP_LEDGER_FILE%.json}.md"
 }
 
+@test "show has no reserved key when nothing is reserved (output shape unchanged)" {
+  bash "$LEDGER" start 1 "x"
+  [ "$(bash "$LEDGER" show | jq 'has("reserved")')" = "false" ]
+}
+
 @test "reserved numbers stay reserved: never reused, and show names them" {
   reserve 1 2
   [ "$(bash "$LEDGER" show | jq -c '.reserved')" = "[1,2]" ]

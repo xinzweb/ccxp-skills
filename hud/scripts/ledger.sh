@@ -460,7 +460,7 @@ LEDGER_JQ_MINE='def mine: (.repo // "") == "" or .repo == $r or ($loose and ((.r
 ledger-view() {
   local cur repo; cur=$(ledger-read)
   # What is running NOW: started rows only. A "(reserved)" row only holds its number; it is listed as `reserved` (job numbers), never as running.
-  cur=$(jq -c "$LEDGER_JQ_RUNNING"'. + {reserved: [.running[] | select(reserved) | .job]} | .running |= map(select(started))' <<<"$cur" 2>/dev/null) || cur=$(ledger-read)
+  cur=$(jq -c "$LEDGER_JQ_RUNNING"'([.running[] | select(reserved) | .job]) as $rv | (if ($rv | length) > 0 then . + {reserved: $rv} else . end) | .running |= map(select(started))' <<<"$cur" 2>/dev/null) || cur=$(ledger-read)
   repo=$(ledger-scope-repo) || { printf '%s' "$cur"; return 0; }
   jq -c --arg r "$repo" --argjson loose "$([[ -n "$LEDGER_REPO" ]] && echo true || echo false)" "$LEDGER_JQ_MINE"'
     .running |= map(select(mine)) | .next |= map(select(mine)) | .done |= map(select(mine))
