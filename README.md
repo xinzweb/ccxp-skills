@@ -351,7 +351,7 @@ stay invisible as skills). Current set:
 - `_taskid/` — mint/resolve task IDs, blob-link URLs, orphaned-ref checks.
 - `_gh/` — GitHub helpers (`fresh-base.sh`, `land.sh`, `ci-triage.sh`,
   `gh-app-token.sh`) and the Go source of `ccxp-gh` (`_gh/go/`). Skills and
-  scripts call **bare `gh` and `git`**; the bash forwarders `gh.sh` / `git.sh` are being removed (T20261215-624512).
+  scripts call **bare `gh` and `git`**; the old bash forwarders and PATH shims are gone (T20261215-624512).
   - **Account selection (T20261020-231370):** the `ccxp-gh` binary, built and
     installed with `bash _gh/go/install.sh [--link-dir DIR]` (default
     `~/.local/bin/ccxp-gh`; override with `CCXP_GH_BIN`), picks the account

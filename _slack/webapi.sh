@@ -27,7 +27,7 @@
 #   2. <profile>/.env  (machine-global, recommended; the legacy ~/.claude/.env is read too)
 #   3. $(pwd)/.env     (consumer repo's env, for back-compat)
 
-# -e deliberately omitted — sourceable (same reasoning as _gh/gh.sh): a
+# -e deliberately omitted — sourceable (same reasoning as the other sourceable scripts): a
 # caller that sources this file to use one function directly must not have
 # its own shell's error-exit behavior silently changed.
 set -uo pipefail

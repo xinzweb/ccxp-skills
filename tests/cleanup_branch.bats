@@ -33,9 +33,9 @@ setup() {
   cp "$SCRIPT_SRC" "$FIXTURE/cleanup-branch/scripts/cleanup-branch.sh"
   SCRIPT="$FIXTURE/cleanup-branch/scripts/cleanup-branch.sh"
 
-  cat > "$FIXTURE/_gh/gh.sh" <<'FAKE_GH'
+  cat > "$FIXTURE/_gh/fake-gh" <<'FAKE_GH'
 #!/usr/bin/env bash
-# Fake gh.sh: reports a merged PR for every branch name listed in
+# Fake gh: reports a merged PR for every branch name listed in
 # $FAKE_GH_MERGED_BRANCHES (space-separated), nothing for anything else.
 # FAKE_GH_FAIL=1 simulates a gh outage (non-zero exit, no output).
 [[ "${FAKE_GH_FAIL:-}" == "1" ]] && exit 1
@@ -54,8 +54,8 @@ for b in ${FAKE_GH_MERGED_BRANCHES:-}; do
 done
 exit 0
 FAKE_GH
-  chmod +x "$FIXTURE/_gh/gh.sh"
-  export GH_SCRIPT="$FIXTURE/_gh/gh.sh"
+  chmod +x "$FIXTURE/_gh/fake-gh"
+  export GH_SCRIPT="$FIXTURE/_gh/fake-gh"
 }
 
 # mk_bare NAME -> bare repo at $BATS_TEST_TMPDIR/remotes/NAME.git, HEAD pinned

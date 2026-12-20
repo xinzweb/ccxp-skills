@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # Tests for _session/_lib.sh's _session_gh(): calls bare `gh`, passing
 # GH_TOKEN only when a session token (SESSION_TOKEN / PROJECT_PAT) is set
-# (T20261215-624512 removed the _gh/gh.sh wrapper lookup).
+# (T20261215-624512 removed the sibling wrapper lookup).
 
 load test_helper
 setup() {
@@ -28,7 +28,3 @@ STUB
   [ "$(_session_gh pr view 1)" = "plain-gh-invoked: pr view 1 token=secret-tok" ]
 }
 
-@test "_session_gh no longer looks for a _gh/gh.sh sibling" {
-  run grep -c '_gh/gh.sh' "$REPO_ROOT/_session/_lib.sh"
-  [ "$output" = "0" ]
-}

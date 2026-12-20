@@ -109,8 +109,19 @@ load test_helper
   assert_calls "$FAKE_GH_LOG" '^pr comment 1 --body-file -$'
 }
 
-# A directory holding the gh and git PATH shims, as the owner installs them (T20261214-184374).
-_render_shims() { bash "$REPO_ROOT/_gh/shims/install.sh" "$1"; }
+# A directory holding the gh and git PATH shims: the old bash shims (a script with a CCXP_GH= / CCXP_GIT= line) and the
+# ccxp-gh links the owner keeps now (symlinks to ccxp-gh).
+_render_shims() {
+  mkdir -p "$1"
+  printf '#!/usr/bin/env bash\nCCXP_GH="/x/gh.sh"\nexec true\n' > "$1/gh"
+  printf '#!/usr/bin/env bash\nCCXP_GIT="/x/git.sh"\nexec true\n' > "$1/git"
+  chmod +x "$1/gh" "$1/git"
+}
+_render_links() {
+  mkdir -p "$1"
+  printf '#!/bin/sh\nexit 0\n' > "$1/ccxp-gh"; chmod +x "$1/ccxp-gh"
+  ln -s ccxp-gh "$1/gh"; ln -s "$1/ccxp-gh" "$1/git"
+}
 
 @test "drop_path_shims: removes shim directories and keeps every other entry in order" {
   _render_shims "$BATS_TEST_TMPDIR/shims"
@@ -120,6 +131,15 @@ _render_shims() { bash "$REPO_ROOT/_gh/shims/install.sh" "$1"; }
   chmod +x "$BATS_TEST_TMPDIR/plain/git"
   before="$PATH"
   PATH="$BATS_TEST_TMPDIR/shims:$BATS_TEST_TMPDIR/plain:$BATS_TEST_TMPDIR/gh-only:$before"
+  drop_path_shims
+  [ "$PATH" = "$BATS_TEST_TMPDIR/plain:$before" ]
+}
+
+@test "drop_path_shims: removes a directory whose gh and git link to ccxp-gh" {
+  _render_links "$BATS_TEST_TMPDIR/links"
+  mkdir -p "$BATS_TEST_TMPDIR/plain"
+  before="$PATH"
+  PATH="$BATS_TEST_TMPDIR/links:$BATS_TEST_TMPDIR/plain:$before"
   drop_path_shims
   [ "$PATH" = "$BATS_TEST_TMPDIR/plain:$before" ]
 }
