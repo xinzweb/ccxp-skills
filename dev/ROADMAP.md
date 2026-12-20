@@ -20,7 +20,7 @@ file lives locally in this repo; there is no separate hub repo.
 |---|---|---|
 | [T20261216-353529](https://github.com/xinzweb/ccxp-skills/blob/main/dev/TODO/T20261216-353529-meeting-secretary-zoom-design.md) — Meeting secretary for Zoom sessions (design only) | Design-only, owner decision pending; re-surfaced 2026-12-21 | 2026-12-14 |
 | [T20261215-241086](https://github.com/xinzweb/ccxp-skills/blob/main/dev/TODO/T20261215-241086-verify-ask-rules-under-bypass-and-p-mode.md) — Verify native ask rules under bypassPermissions and in an unattended -p run | Owner decision pending, not cron-eligible | 2026-12-14 |
-| [T20261215-624512](https://github.com/xinzweb/ccxp-skills/blob/main/dev/TODO/T20261215-624512-migrate-gh-git-wrapper-call-sites-to-bare-gh-git.md) — Migrate gh.sh / git.sh call sites to bare `gh` / `git`, delete the forwarders and bash shims | Blocked on owner machine setup | 2026-12-14 |
+| [T20261215-624512](https://github.com/xinzweb/ccxp-skills/blob/main/dev/JOURNAL/2026-12-20-T20261215-624512-migrate-gh-git-wrapper-call-sites-to-bare-gh-git.md) — Migrate gh.sh / git.sh call sites to bare `gh` / `git`, delete the forwarders and bash shims | Done 2026-12-20 | 2026-12-14 |
 | [T20261021-164802](https://github.com/xinzweb/ccxp-skills/blob/main/dev/TODO/T20261021-164802-review-and-redesign-gh-git-wrappers.md) — Review and redesign the gh/git wrappers (bash review + separate-repo Go redesign for per-repo account switching) | Open, not cron-eligible; drained from 2026-12-07 | 2026-12-14 |
 
 ## Recently shipped
