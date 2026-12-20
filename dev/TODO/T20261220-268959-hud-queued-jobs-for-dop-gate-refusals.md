@@ -1,7 +1,7 @@
 ---
 status: Open
 estimation: 1
-source: owner conversation 2026-12-20 (job 1406): "in our hud, do we have a queue for the WORKING due to the AMBER limit?"
+source: 'owner conversation 2026-12-20 (job 1406), asked "in our hud, do we have a queue for the WORKING due to the AMBER limit?"'
 description: a queued state in the HUD ledger for jobs the usage-mode (dop) gate refused
 type: feature
 ---
@@ -16,4 +16,4 @@ type: feature
 - Wanted: the HUD shows `QUEUED n` next to WORKING with an emoji in the style of its other state emojis, in the band and in `/hud` details; the hud-data JSON gets a queued count.
 - Wanted: dispatcher persona (`agent-pairing/assets/ccxp-agent.md`) and `agent-pairing/hud-ledger.md` say: gate refuses, `queue add`; a job finishes and the gate has a slot, `queue pop` and dispatch; session-start reconcile includes the queue.
 - Wanted: `dop-hook.sh` refusal message names `ledger.sh queue add`.
-- Done: bats tests for add/list/pop/drop, restart persistence, HUD count and emoji, the gate not counting queued rows. MINOR change (d100000184), no version bump or release.
+- Done when: bats tests for add/list/pop/drop, restart persistence, HUD count and emoji, the gate not counting queued rows. MINOR change (d100000184), no version bump or release.
