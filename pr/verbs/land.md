@@ -2,7 +2,7 @@
 
 Group-Commit-PR — automates the branch workflow up to PR creation. Once the PR is open, hand off to the `/pr address` skill, which owns CI watching, Copilot review handling, pre-merge gating, and merge. Keeping the split clean means each skill has one job.
 
-Also invocable as `/pr land` (see `land/SKILL.md`) — same skill, more natural name.
+**Self-isolation (always).** Run `bash <skills-root>/_worktree/self-isolate.sh isolated [--no-isolate]`; on exit 1, `WORK=$(bash <skills-root>/_worktree/self-isolate.sh acquire $(date +%Y%m%d%H%M%S) land)` and run everything from `$WORK` (absolute paths; never fall back to this clone); first carry the changes over (`git diff origin/main --binary | git -C "$WORK" apply --index` covers committed and uncommitted work, plus `git ls-files -o --exclude-standard`; step 3 then renames the worktree branch), and tell the user the originals stay in the primary clone to discard; strip `--no-isolate` from the arguments first; after the merge `bash <skills-root>/_worktree/self-isolate.sh release "$WORK"`. `/drive` and `/task new` pass `--no-isolate`.
 
 ## Argument
 

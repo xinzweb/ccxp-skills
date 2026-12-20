@@ -1406,7 +1406,7 @@ _tc_pr_owner() {
   # "new" (T20260918-404944): a same-repo PR (e.g. `/task stage`) that introduces
   # the task file itself, unclaimed — the file legitimately doesn't exist on
   # `main` yet. Distinct from "free" because its claim procedure differs (see
-  # address-pr/SKILL.md §1.6) — "free"'s claim-on-a-branch-off-main procedure
+  # pr/verbs/address.md §1.6) — "free"'s claim-on-a-branch-off-main procedure
   # can't see a file that only exists on this PR's own branch.
   local pr="$1" id loc repo path claimed_by mine decision ref="main" via_head=0
   id="$(session_pr_task_id "$pr")"

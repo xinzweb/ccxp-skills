@@ -6,7 +6,7 @@ argument-hint: "[PR number or URL]"
 
 > `<skills-root>` = this skill's "Base directory" minus its last component; substitute the literal path (`skill-conventions` §9).
 
-`/address-pr` is a deprecated alias for `/pr address`. The skill's scripts still live in this directory, so every path to them keeps working.
+`/address-pr` is a deprecated alias for `/pr address`. Any scripts it runs stay in their existing directories, so every path to them keeps working.
 
 ## Argument
 

@@ -6,7 +6,7 @@ argument-hint: [commit-message-or-description]
 
 > `<skills-root>` = this skill's "Base directory" minus its last component; substitute the literal path (`skill-conventions` §9).
 
-`/gcpr` is a deprecated alias for `/pr land`. The skill's scripts still live in this directory, so every path to them keeps working.
+`/gcpr` is a deprecated alias for `/pr land`. Any scripts it runs stay in their existing directories, so every path to them keeps working.
 
 ## Argument
 

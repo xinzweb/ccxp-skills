@@ -116,7 +116,7 @@ epic file in step 5's commit alongside the task file.
 
 ### 4. Lint before proceeding
 
-Mirror the canonical pre-commit doc-lint bundle (`gcpr/SKILL.md`'s Step
+Mirror the canonical pre-commit doc-lint bundle (`pr/verbs/land.md`'s Step
 1.5, T20260627-192311) — scoped to just the file you created, never
 repo-wide, so this never touches an unrelated pre-existing doc as a side
 effect of filing one task:

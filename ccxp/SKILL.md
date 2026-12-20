@@ -390,7 +390,7 @@ bash <skills-root>/_session/attribution.sh table "$(pwd)/dev"
 bash <skills-root>/ccxp/scripts/lint-changed-md.sh
 ```
 
-Check-only: a violation surfaces as a `::warning::` on stderr and the script exits 0 (the PR's `Markdown Lint` check is the authoritative gate), the same policy `gcpr/SKILL.md` Step 1.5 uses. `reclaim-sweep-pr.sh` calls the same script with a `-- 'dev/TODO/*.md'` pathspec.
+Check-only: a violation surfaces as a `::warning::` on stderr and the script exits 0 (the PR's `Markdown Lint` check is the authoritative gate), the same policy `pr/verbs/land.md` Step 1.5 uses. `reclaim-sweep-pr.sh` calls the same script with a `-- 'dev/TODO/*.md'` pathspec.
 
 #### 1.3c Generate the epic-progress section
 

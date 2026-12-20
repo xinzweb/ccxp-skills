@@ -56,6 +56,12 @@ class MatchTest(unittest.TestCase):
                 "repo-conventions": "/repo conventions"}
         for k, v in want.items():
             self.assertEqual(lta.REPLACEMENTS[k], v)
+        # two-tier rename (T20261220-277266): one line per family PR
+        renamed = {"address-pr": "/pr address", "gcpr": "/pr land", "land": "/pr land",
+                   "cleanup-branch": "/pr cleanup"}
+        for k, v in renamed.items():
+            self.assertEqual(lta.REPLACEMENTS[k], v)
+        self.assertEqual(set(lta.REPLACEMENTS), set(want) | set(renamed))
         f = lta.find_old_names("/todo sweep")[0]
         self.assertIn("use /task", f.message())
         self.assertIn("/todo", f.message())
