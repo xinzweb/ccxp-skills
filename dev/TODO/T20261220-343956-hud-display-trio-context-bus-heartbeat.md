@@ -1,8 +1,12 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: owner request, this conversation, 2026-12-20 ("go all")
 description: HUD display trio: CONTEXT row aligned, BUS label with quoted names, heartbeat glyph with coloured age
+claimed_by: cc1-50ac6891:6dae3e232fdc0329
+claimed_role: interactive
+claimed_session: 2bcc17df
+scheduled: 2026-12-14
 ---
 
 # T20261220-343956: HUD display trio: CONTEXT row, BUS label, heartbeat
