@@ -35,7 +35,7 @@ func isSelf(path string) bool {
 }
 
 // isOldShim reports whether path is one of the retired bash PATH shims
-// (_gh/shims/*.tmpl). While such a shim is still on PATH it would re-enter the
+// (the retired bash shim templates). While such a shim is still on PATH it would re-enter the
 // picker for our own probes and override their GH_TOKEN, so it is skipped.
 func isOldShim(path string) bool {
 	f, err := os.Open(path)

@@ -1,7 +1,6 @@
 #!/usr/bin/env bats
 # Tests for address-pr/scripts/pre-merge-check.sh's GH_SH resolution — pins
-# T20260914-384424's fix (resolve _gh/gh.sh via dirname "${BASH_SOURCE[0]}"),
-# not a hardcoded ~/.claude/skills/_gh/gh.sh path that broke under a
+# T20260914-384424's fix (no hardcoded ~/.claude/skills wrapper path that broke under a
 # plugin-only install (confirmed failing with "could not determine repo"
 # before this fix).
 

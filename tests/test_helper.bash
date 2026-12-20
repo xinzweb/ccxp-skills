@@ -42,10 +42,11 @@ export HOME="$BATS_RUN_TMPDIR/profiles/${BATS_SUITE_TEST_NUMBER:-file-${BATS_TES
 export CLAUDE_CONFIG_DIR="$HOME/.claude"
 mkdir -p "$CLAUDE_CONFIG_DIR"
 
-# drop_path_shims — take the gh and git PATH shims (_gh/shims/, as installed on the owner's machines) off PATH, so tests
-# run against the real binaries (T20261214-184374). Left there, a fake or stub `git` that execs "the real git" reaches the
-# shim, which finds the fake again: tests/git.bats and tests/gh-go.bats never finished. A shim is a `#!` script named git
-# or gh with a CCXP_GIT= or CCXP_GH= line. The `#!` check comes first so that real binaries are never scanned.
+# drop_path_shims — take the gh and git PATH shims off PATH (old bash shims on a machine that still has them, and the
+# ccxp-gh links the owner keeps in ~/workspace/.bin), so tests run against the real binaries (T20261214-184374). Left
+# there, a fake or stub `git` that execs "the real git" reaches the shim, which finds the fake again: tests/git.bats and
+# tests/gh-go.bats never finished. A shim is a `#!` script named git or gh with a CCXP_GIT= or CCXP_GH= line, or a
+# symlink named git or gh that points at ccxp-gh. The `#!` check comes first so that real binaries are never scanned.
 drop_path_shims() {
   local -a dirs kept=()
   local dir file magic shim
@@ -54,6 +55,7 @@ drop_path_shims() {
     shim=0
     for file in "$dir/git" "$dir/gh"; do
       [ -f "$file" ] && [ -r "$file" ] || continue
+      if [ -L "$file" ] && [[ "$(readlink "$file")" == ccxp-gh || "$(readlink "$file")" == */ccxp-gh ]]; then shim=1; continue; fi
       magic=""
       LC_ALL=C IFS= read -r -n 2 magic < "$file" || true
       if [ "$magic" = '#!' ] && grep -Eq '^CCXP_(GIT|GH)=' "$file"; then shim=1; fi

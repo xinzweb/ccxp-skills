@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # Tests for the compiled gh/git wrapper (T20261020-231370, stage 2): the bash
-# forwarders _gh/gh.sh / _gh/git.sh, `_gh/go/install.sh`, and the `ccxp-gh`
+# `_gh/go/install.sh` and the `ccxp-gh`
 # binary black-box (explicit mode and argv[0]-implicit mode) against the
 # shared fake gh/git fixtures. Logic-level coverage lives in _gh/go/*_test.go.
 #
@@ -71,48 +71,6 @@ implicit_setup() {
   export PATH="$LINKS:$PATH"
 }
 
-# --- forwarders -----------------------------------------------------------------
-
-@test "gh.sh forwarder: execs the binary with mode and args" {
-  fake_bin
-  CCXP_GH_BIN="$BATS_TEST_TMPDIR/fake-bin" run bash "$REPO_ROOT/_gh/gh.sh" pr list --state open
-  [ "$output" = "GO-BINARY gh pr list --state open" ]
-}
-
-@test "git.sh forwarder: execs the binary with mode and args" {
-  fake_bin
-  CCXP_GH_BIN="$BATS_TEST_TMPDIR/fake-bin" run bash "$REPO_ROOT/_gh/git.sh" push origin x
-  [ "$output" = "GO-BINARY git push origin x" ]
-}
-
-@test "forwarders: default binary path is ~/.local/bin/ccxp-gh (absolute, not PATH)" {
-  fake_bin
-  mkdir -p "$BATS_TEST_TMPDIR/fakehome/.local/bin"
-  cp "$BATS_TEST_TMPDIR/fake-bin" "$BATS_TEST_TMPDIR/fakehome/.local/bin/ccxp-gh"
-  HOME="$BATS_TEST_TMPDIR/fakehome" run bash "$REPO_ROOT/_gh/gh.sh" api user
-  [ "$output" = "GO-BINARY gh api user" ]
-}
-
-@test "gh.sh forwarder: binary missing -> plain gh from PATH, args intact" {
-  FAKE_GH_ACCOUNTS="alice" FAKE_GH_WRITE_OK="alice-token" FAKE_GH_CALLLOG="$CALLLOG"     CCXP_GH_BIN="$BATS_TEST_TMPDIR/nope" run bash "$REPO_ROOT/_gh/gh.sh" pr list
-  [ "$status" -eq 1 ]
-  grep -q '^pr list | GH_TOKEN=$' "$CALLLOG"
-}
-
-@test "git.sh forwarder: binary missing -> plain git from PATH" {
-  use_fake_git
-  REAL_GIT="$REAL_GIT" FAKE_GIT_CALLLOG="$CALLLOG" CCXP_GH_BIN="$BATS_TEST_TMPDIR/nope"     run bash "$REPO_ROOT/_gh/git.sh" push origin x
-  [ "$output" = "ok" ]
-  grep -q '^ARGV: push origin x$' "$CALLLOG"
-}
-
-@test "forwarders: sourcing them has no side effects and they never source anything" {
-  run bash -c "source '$REPO_ROOT/_gh/gh.sh'; source '$REPO_ROOT/_gh/git.sh'; echo sourced"
-  [ "$output" = "sourced" ]
-  run grep -E '^[[:space:]]*(source|\.)[[:space:]]' "$REPO_ROOT/_gh/gh.sh" "$REPO_ROOT/_gh/git.sh"
-  [ "$status" -ne 0 ]
-}
-
 # --- install.sh ----------------------------------------------------------------
 
 @test "install.sh: builds, self-tests, installs, links gh/git, idempotent" {
@@ -178,11 +136,6 @@ implicit_setup() {
   PATH="$BATS_TEST_TMPDIR/failbin:$PATH" run bash "$REPO_ROOT/_gh/go/install.sh" --dest "$BATS_TEST_TMPDIR/out6/ccxp-gh"
   [ "$status" -ne 0 ]
   [ -z "$(ls -A "$BATS_TEST_TMPDIR/out6")" ]
-}
-
-@test "forwarders: CCXP_GH_DEBUG=1 says so when the binary is missing" {
-  CCXP_GH_DEBUG=1 CCXP_GH_BIN="$BATS_TEST_TMPDIR/nope" run bash "$REPO_ROOT/_gh/gh.sh" version
-  [[ "$output" == *"ccxp-gh forwarder: no binary"* ]]
 }
 
 @test "install.sh: unknown argument is a usage error" {
