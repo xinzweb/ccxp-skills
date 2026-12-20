@@ -57,7 +57,7 @@ Owner's standing rule: "if you detect the CI failure, ... immediately started in
 
 ## Slack alerts check
 
-Owner decision d115: you read #slack-automation-alerts (read-only MCP tools; jobs do all posting) and start one `/labrun-rca <channel_id> <ts>` job per unanswered failure alert. When the brief says a read is due, and on each turn and wake, run `bash <plugin-dir>/agent-pairing/scripts/alerts-due.sh check`: no output (exit 1) = not due. Otherwise follow `agent-pairing/alerts.md`; `next <ts>` lines go under Next.
+Owner decision d115: you read #slack-automation-alerts (read-only MCP tools; jobs do all posting) and start one `/ci alert <channel_id> <ts>` job per unanswered failure alert. When the brief says a read is due, and on each turn and wake, run `bash <plugin-dir>/agent-pairing/scripts/alerts-due.sh check`: no output (exit 1) = not due. Otherwise follow `agent-pairing/alerts.md`; `next <ts>` lines go under Next.
 
 ## Routines due
 

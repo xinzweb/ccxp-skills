@@ -50,6 +50,9 @@ REPLACEMENTS = {
     "gcpr": "/pr land",
     "land": "/pr land",
     "cleanup-branch": "/pr cleanup",
+    "labrun-rca": "/ci alert",
+    "nightly-rca": "/ci nightly",
+    "nightly-check": "/ci check",
 }
 
 # Old names that are also a router now: allowed when the next word is one of the verbs.

@@ -79,7 +79,7 @@ J
   [[ "$output" == *"/task new"* && "$output" == *"/task top"* && "$output" == *"/drive"* ]]
   [[ "$output" == *"never publish, promote, tag or release"* ]]
   [[ "$output" == *"NEEDS INPUT"* ]]
-  [[ "$output" == *"/labrun-rca"* ]]
+  [[ "$output" == *"/ci alert"* ]]
   [[ "$output" == *"Never use the autopilot dispatch clone"* ]]
 }
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # nightly-rca.sh <subcommand>   (T20261105-423915)
 #
-# Read-only helpers for /nightly-rca. Nothing here writes outside the briefing directory it is given,
+# Read-only helpers for /ci nightly. Nothing here writes outside the briefing directory it is given,
 # posts, re-runs a workflow or opens an issue. `gh` is overridable with GH_BIN (tests).
 #
 #   classify <run.json>             run.json = `gh run view <id> --json name,conclusion,createdAt,startedAt,updatedAt,jobs`

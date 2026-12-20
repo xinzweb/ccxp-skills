@@ -227,7 +227,7 @@ render() {
 
 @test "SKILL.md calls the script for input, extract-run, render-reply and the guards" {
   for s in input extract-run render-reply repo-of repo-allowed channel-guard alert-kind thread-state; do
-    grep -q "<skills-root>/labrun-rca/scripts/labrun.sh $s" "$REPO_ROOT/labrun-rca/SKILL.md"
+    grep -q "<skills-root>/labrun-rca/scripts/labrun.sh $s" "$REPO_ROOT/ci/verbs/alert.md"
   done
 }
 
@@ -343,9 +343,9 @@ thread() { # thread <now> <live-job> <<< replies "ts<TAB>text"
 }
 
 @test "SKILL.md states the headless-cron path and the channel guard" {
-  grep -q '_slack/webapi.sh' "$REPO_ROOT/labrun-rca/SKILL.md"
-  grep -qi 'channel-guard' "$REPO_ROOT/labrun-rca/SKILL.md"
-  grep -q 'not a failure alert' "$REPO_ROOT/labrun-rca/SKILL.md"
+  grep -q '_slack/webapi.sh' "$REPO_ROOT/ci/verbs/alert.md"
+  grep -qi 'channel-guard' "$REPO_ROOT/ci/verbs/alert.md"
+  grep -q 'not a failure alert' "$REPO_ROOT/ci/verbs/alert.md"
 }
 
 @test "alert-kind: failure words inside job names or excerpts do not mute a real failure" {
@@ -404,15 +404,15 @@ thread() { # thread <now> <live-job> <<< replies "ts<TAB>text"
 @test "SKILL.md: /rca --repo is documented and labrun-rca passes it" {
   grep -q -- '--repo owner/repo' "$REPO_ROOT/rca/SKILL.md"
   grep -q 'argument-hint:.*--repo owner/repo' "$REPO_ROOT/rca/SKILL.md"
-  grep -q -- '/rca <run-id> --repo <owner/repo> --no-post' "$REPO_ROOT/labrun-rca/SKILL.md"
+  grep -q -- '/rca <run-id> --repo <owner/repo> --no-post' "$REPO_ROOT/ci/verbs/alert.md"
 }
 
 @test "SKILL.md: actionable RCA routes through new-task, top and drive and names the reuse rule" {
-  grep -q '/task new' "$REPO_ROOT/labrun-rca/SKILL.md"; grep -q 'never file a second one' "$REPO_ROOT/labrun-rca/SKILL.md"
-  grep -q '/task top <id>' "$REPO_ROOT/labrun-rca/SKILL.md"
-  grep -q '/drive <id>' "$REPO_ROOT/labrun-rca/SKILL.md"
-  grep -q 'Reuse first' "$REPO_ROOT/labrun-rca/SKILL.md"
-  grep -q 'group-alerts' "$REPO_ROOT/labrun-rca/SKILL.md"
+  grep -q '/task new' "$REPO_ROOT/ci/verbs/alert.md"; grep -q 'never file a second one' "$REPO_ROOT/ci/verbs/alert.md"
+  grep -q '/task top <id>' "$REPO_ROOT/ci/verbs/alert.md"
+  grep -q '/drive <id>' "$REPO_ROOT/ci/verbs/alert.md"
+  grep -q 'Reuse first' "$REPO_ROOT/ci/verbs/alert.md"
+  grep -q 'group-alerts' "$REPO_ROOT/ci/verbs/alert.md"
 }
 
 @test "group-alerts: CRLF ids group with their LF twins; unknown-subcommand usage lists it" {

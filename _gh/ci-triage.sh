@@ -5,7 +5,7 @@
 # Replaces the hand-rolled `grep -iE "error:|Error [0-9]|##\[error\]"` pattern
 # repeated verbatim across this session (T20260718-206307's gpbackup failure,
 # T20260629-281129's Phase 330 failures x2, the validate-manifest invariant
-# failure) with ONE shared, tested tool. Reusable by /rca, /labrun-rca, and ad
+# failure) with ONE shared, tested tool. Reusable by /rca, /ci alert, and ad
 # hoc manual debugging — /rca's own log-extraction step now delegates here.
 #
 # Pulls the run's failed jobs/steps via `gh run view --json jobs`, then pulls

@@ -239,7 +239,7 @@ If `.nightly.failures` is empty, record "Nightly runs: all green ({N} runs check
 
 ##### 1.2.1a Find the alert thread and reuse an existing RCA (before 1.2.2)
 
-- Per failed run, find its alert and read the thread first, so a run the persona's alert check (or `/labrun-rca`) already answered is not analysed twice.
+- Per failed run, find its alert and read the thread first, so a run the persona's alert check (or `/ci alert`) already answered is not analysed twice.
 - Find the alert in the alerts channel: with the Slack MCP use `slack_read_channel` on a window covering the run's time and match the run id in the message text **and** its blocks/attachments (a Block Kit alert carries the run link only in a button); without MCP use `_slack/webapi.sh find-by-text "$SLACK_AUTOMATION_ALERTS_CHANNEL_ID" "actions/runs/<run-id>"` (needs `SLACK_BOT_TOKEN`). Read its replies the same way (`slack_read_thread`, or `webapi.sh thread-replies`), one line per reply: `ts`, a TAB, then the text with newlines replaced by a space (or a literal `\n`).
 - Decide with the script:
 
@@ -274,7 +274,7 @@ For each failed run that 1.2.1a did not answer with `reuse`, invoke `/rca <run-i
 - The token path requires `SLACK_BOT_TOKEN` and `SLACK_AUTOMATION_ALERTS_CHANNEL_ID` (`ritual-job.sh channel alerts`). With neither MCP nor the token, skip 1.2.2a with a one-line note (`1.2.2a skipped: no Slack access`) recorded next to the per-failure line; it doesn't fail the tick.
 - Finding the alert and the already-replied check happen in 1.2.1a, before 1.2.2; only runs that came back `run-rca` (or had no alert) get a reply here.
 
-1. **Post the reply.** Reuse `labrun-rca`'s Step 5 format exactly (error / root cause / classification / impact / action / log link). Don't invent a second format here — this automated path and a manually-pasted permalink through `/labrun-rca` are two entry points to the same behavior, and should read identically to whoever's watching the thread:
+1. **Post the reply.** Reuse `labrun-rca`'s Step 5 format exactly (error / root cause / classification / impact / action / log link). Don't invent a second format here — this automated path and a manually-pasted permalink through `/ci alert` are two entry points to the same behavior, and should read identically to whoever's watching the thread:
 
    ```bash
    bash <skills-root>/_slack/webapi.sh post "$SLACK_AUTOMATION_ALERTS_CHANNEL_ID" "<RCA text>" "<matched .ts>"   # MCP: slack_send_message with thread_ts

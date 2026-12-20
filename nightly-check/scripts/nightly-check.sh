@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # nightly-check.sh plan [opts]   (T20261116-179192, routines part 3b)
 #
-# The mechanical filter of /nightly-check: reads `gh run list --json databaseId,workflowName,event,headBranch,
+# The mechanical filter of /ci check: reads `gh run list --json databaseId,workflowName,event,headBranch,
 # conclusion,createdAt,url` (a JSON array) on stdin and prints what to investigate. It never calls gh, Slack or
 # /rca; the skill does that.
 #
