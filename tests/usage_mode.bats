@@ -106,10 +106,10 @@ week() { sim seven_day 604800 "$@"; }
   [ "${lines[1]}" = "DOP unlimited" ]; [[ "${lines[3]}" == *"marker cell 10"* ]]
 }
 
-@test "--explain prints the DOP of the mode: GREEN unlimited, AMBER 2, RED 1" {
+@test "--explain prints the DOP of the mode: GREEN unlimited, AMBER 1, RED 0" {
   run day 10 2700 --explain; [ "${lines[1]}" = "DOP unlimited" ]
-  run day 40 3600 --explain; [ "${lines[0]}" = AMBER ]; [ "${lines[1]}" = "DOP 2" ]
-  run day 40 4500 --explain; [ "${lines[0]}" = RED ]; [ "${lines[1]}" = "DOP 1" ]
+  run day 40 3600 --explain; [ "${lines[0]}" = AMBER ]; [ "${lines[1]}" = "DOP 1" ]
+  run day 40 4500 --explain; [ "${lines[0]}" = RED ]; [ "${lines[1]}" = "DOP 0" ]
 }
 
 @test "new rule: marker at the end is GREEN, marker off the end with low fill is AMBER" {

@@ -13,7 +13,7 @@
 # Per-session isolation (flag on, T20261212-144625): the job is named <label>.j<n>-<slug> and ALWAYS gets CCXP_SESSION and
 #   CCXP_LEDGER_FILE (this session's label and ledger path) in its settings env, so its start/finish lines and ledger.sh
 #   land in this session's slot. Flag off: names stay j<n>-<slug>; the two variables are forwarded only when already set.
-# Refused with exit 4 (message `RED: one job at a time, queued` / `AMBER: 2 jobs at a time, queued`) beyond the throttling mode's DOP (dop-gate.sh).
+# Refused with exit 4 (message `RED: no new jobs, queued` / `AMBER: 1 job at a time, queued` / `DOP cap <n>: queued`) beyond the throttling mode's DOP (dop-gate.sh).
 # Prints: JOB <n> name=<[label.]jN-slug> id=<id> dir=<job dir>
 set -euo pipefail
 

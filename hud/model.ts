@@ -776,7 +776,7 @@ function runoutSegs(w: RateWindow, nowMs: number): Seg[] {
 }
 
 /** Words of the effect of each mode (degree of parallelism; the dispatcher always stays on opus). */
-const MODE_DOP: Record<UsageColour, string> = { GREEN: 'no new cap', AMBER: '2 jobs at a time', RED: '1 job at a time' }
+const MODE_DOP: Record<UsageColour, string> = { GREEN: 'no new cap', AMBER: '1 job at a time', RED: 'no new jobs' }
 const MODE_LETTER: Record<UsageColour, string> = { GREEN: 'G', AMBER: 'A', RED: 'R' }
 /** Traffic-light dot of each mode, shown next to the mode word (2 columns wide: `widthOf` counts it as 2). */
 const MODE_DOT: Record<UsageColour, string> = { GREEN: '🟢', AMBER: '🟡', RED: '🔴' }

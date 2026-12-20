@@ -1490,7 +1490,7 @@ test('usage mode (T20261217-416803): the window tone is the helper colour, `runs
   expect(dayRow.find(g => g.text.includes('$'))!.text).toBe('████$░░░░░'.replace('████$', '████$'))
   expect(dayRow.find(g => g.text.includes('$'))!.color).toBe('error')
   expect(weekRow.find(g => g.text.includes('$'))!.color).toBe('success')
-  expect(rows.map(r => r.map(g => g.text).join('')).some(l => /^ *MODE +🔴 RED \(1 job at a time\)/.test(l))).toBe(true)
+  expect(rows.map(r => r.map(g => g.text).join('')).some(l => /^ *MODE +🔴 RED \(no new jobs\)/.test(l))).toBe(true)
   expect(text(rateBand(snap))).toMatch(/\|\| mode 🔴 R$/)
   expect(text(rateBand(snap))).not.toMatch(/runs out/)
   const amber: any = { ...snap, helper: { usage_mode: MODE({ ...day, colour: 'AMBER' }, week) } }

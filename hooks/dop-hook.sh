@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# PreToolUse hook (matcher: Agent): refuses a new job beyond the throttling mode's degree of parallelism (AMBER 2, RED 1; T20261217-295622).
+# PreToolUse hook (matcher: Agent): refuses a new job beyond the throttling mode's degree of parallelism (GREEN none, AMBER 1, RED 0, owner cap; T20261217-295622, T20261220-399715).
 # Only a call whose description starts with a job number (`#<n> title`, the persona's rule for a dispatched job) is gated, and that job's own ledger
 # row is not counted: a job's helper subagents (`[#<n>] ...`), Explore calls without a number and other sessions are never blocked.
 # SendMessage (resuming a job) is another tool and never reaches this hook. Deny is a JSON permissionDecision on stdout (exit 0);
