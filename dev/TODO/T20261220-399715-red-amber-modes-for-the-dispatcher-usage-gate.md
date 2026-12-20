@@ -1,11 +1,14 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: owner decisions d100000201 (RED) and d100000202 (AMBER), relayed 2026-12-20; "go all"
 related: T20261220-268959
 description: RED = DOP 0 with no override; AMBER = 1 job at a time plus an owner-set DOP cap the gate honours
 type: feature
 scheduled: 2026-12-14
+claimed_by: cc1-50ac6891:9f540d675da161f7
+claimed_role: interactive
+claimed_session: 2bcc17df
 ---
 
 # T20261220-399715: RED and AMBER modes for the dispatcher's usage gate
