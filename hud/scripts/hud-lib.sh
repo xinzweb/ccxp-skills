@@ -22,6 +22,9 @@ _SL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # Active profile dir (CCXP_PROFILE_DIR); side-effect-free, see _session/profile-dir.sh.
 # shellcheck source=/dev/null
 [ -r "$_SL_DIR/../../_session/profile-dir.sh" ] && . "$_SL_DIR/../../_session/profile-dir.sh"
+# The one definition of "running now" (a started job, not a "(reserved)" number reservation), shared with ledger.sh and dop-gate.sh.
+# shellcheck source=/dev/null
+. "$_SL_DIR/ledger-running.sh"
 
 # Last-user-input timestamp dir: last-input-hook.sh's UserPromptSubmit hook
 # touches <dir>/<session_id> on every prompt, and only that file's mtime is
@@ -455,7 +458,7 @@ sl-ledger-json() {
   [ -f "$script" ] && [ -n "$repo" ] && stats=$(bash "$script" --json --repo "$repo" 2>/dev/null | jq -c '{finished_24h, avg_finished_day, window_days, trend}' 2>/dev/null) || stats=""
   # `md`: the absolute path of this session's ledger.md (the same file ledger.sh renders next to the json), never relative or `~`.
   local abs="$f"; case "$abs" in /*) ;; *) abs="$PWD/$abs" ;; esac
-  jq -c --arg md "${abs%.json}.md" --argjson st "${stats:-null}" --argjson me "$sess" "$SL_JQ_MINE"'select(type == "object") | {
+  jq -c --arg md "${abs%.json}.md" --argjson st "${stats:-null}" --argjson me "$sess" "$LEDGER_JQ_RUNNING$SL_JQ_MINE"'select(type == "object") | {
       md: $md,
       updated_at: (.updated_at | strings // ""),
       next_job: (.next_job | numbers // 0),
@@ -463,14 +466,14 @@ sl-ledger-json() {
       parked: [(if (.parked | type) == "array" then .parked else [(.parked_ids // [])[]] end)[]
                | (if type == "string" then {id: .} elif type == "object" then . else {} end)
                | select(.id | strings) | {id}],
-      running: [(.running // [])[] | select(type == "object") | select(sl_mine($me))
+      running: [(.running // [])[] | select(type == "object") | select(started) | select(sl_mine($me))
                 | {job: (.job | numbers // 0), title: (.title | strings // ""), flags: (.flags | strings // "")}],
       threads: ((.threads | if type == "array" then . else [] end) as $t
                 | {waiting: ([$t[] | select(type == "object" and .state == "waiting-on-you")] | length),
                    open: ([$t[] | select(type == "object" and .state == "open")] | length),
                    parked: ([$t[] | select(type == "object" and .state == "parked")] | length)})}
     + (if $st then {stats: $st} else {} end)
-    + (if $me then {running_total: ([(.running // [])[] | select(type == "object") | select(((.flags | strings // "") | split(",") | index("autopilot")) == null)] | length)} else {} end)' "$f" 2>/dev/null || true
+    + (if $me then {running_total: ([(.running // [])[] | select(type == "object") | select(started and (autopilot | not))] | length)} else {} end)' "$f" 2>/dev/null || true
 }
 
 # A running row belongs in this session's view (T20261211-369114): no resolved session ($me null) keeps every row, as before;

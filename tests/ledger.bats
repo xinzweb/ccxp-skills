@@ -1762,11 +1762,14 @@ lp_setup() {
   [ "$(bash "$LEDGER" job next)" = "1" ]
   [ "$(bash "$LEDGER" job next)" = "2" ]
   run bash "$LEDGER" show
-  [ "$(jq -c '.running | map({job, title})' <<<"$output")" = '[{"job":1,"title":"(reserved)"},{"job":2,"title":"(reserved)"}]' ]
+  # a reservation holds its number but is not a running job (T20261219-245633): listed as reserved, never under running
+  [ "$(jq -c '.running | map({job, title})' <<<"$output")" = '[]' ]
+  [ "$(jq -c .reserved <<<"$output")" = '[1,2]' ]
   [ "$(jq .next_job <<<"$output")" = "3" ]
   bash "$LEDGER" start 2 "real title"
   run bash "$LEDGER" show
-  [ "$(jq -c '.running | map({job, title})' <<<"$output")" = '[{"job":1,"title":"(reserved)"},{"job":2,"title":"real title"}]' ]
+  [ "$(jq -c '.running | map({job, title})' <<<"$output")" = '[{"job":2,"title":"real title"}]' ]
+  [ "$(jq -c .reserved <<<"$output")" = '[1]' ]
   [ "$(grep -v "^#" "${CCXP_LEDGER_FILE%.json}-starts.log" | cut -f2 | tr '\n' ' ')" = "2 " ]
   [ ! -e "$CCXP_LEDGER_FILE.lock" ]
   run bash "$LEDGER" job
