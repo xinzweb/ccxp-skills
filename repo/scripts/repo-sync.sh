@@ -87,17 +87,19 @@ function repo-sync-main() {
   here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
   while [ $# -gt 0 ]; do
     case "$1" in
-      --all) mode=all; shift ;;
+      --all) [ -z "$name" ] || { echo "repo sync: a name and --all together" >&2; return 2; }; mode=all; shift ;;
       --quiet) quiet=1; shift ;;
       --path) [ $# -ge 2 ] || { echo "repo sync: --path needs a value" >&2; return 2; }; mode=path; path="$2"; shift 2 ;;
       -*) echo "repo sync: unknown flag $1 (usage: sync [<name>|--all])" >&2; return 2 ;;
-      *) [ -z "$name" ] || { echo "repo sync: one name only" >&2; return 2; }; mode=name; name="$1"; shift ;;
+      *) [ -z "$name" ] || { echo "repo sync: one name only" >&2; return 2; }; [ "$mode" = path ] || mode=name; name="$1"; shift ;;
     esac
   done
   command -v jq >/dev/null 2>&1 || { echo "repo sync: jq is required" >&2; return 2; }
 
   if [ "$mode" = path ]; then
     path="$(git -C "$path" rev-parse --show-toplevel 2>/dev/null)" || { echo "repo sync: $path is not a git repo" >&2; return 2; }
+    # same gate as the registry modes: another profile or GitHub account (or unknown) is never touched
+    rs-gate "$path" || { [ "$quiet" = 1 ] || echo "repo sync: $(basename "$path") is of another profile or GitHub account; nothing touched" >&2; return 0; }
     line="$(rs-one "$path")" && r=0 || r=$?
     rs-report "$(basename "$path")" "$line" "$quiet"
     [ "$r" -ne 1 ] || rc=1
@@ -112,7 +114,7 @@ function repo-sync-main() {
       return 7
     fi
     line="$(rs-one "$p")" && r=0 || r=$?
-    rs-report "$(basename "$p")" "$line" 0
+    rs-report "$(basename "$p")" "$line" "$quiet"
     [ "$r" -ne 1 ] || rc=1
     return "$rc"
   fi
@@ -126,7 +128,7 @@ function repo-sync-main() {
     [ -n "$p" ] && [ -d "$p" ] || continue
     if ! rs-gate "$p"; then other=$((other + 1)); continue; fi
     line="$(rs-one "$p")" && r=0 || r=$?
-    rs-report "$(basename "$p")" "$line" 0
+    rs-report "$(basename "$p")" "$line" "$quiet"
     [ "$r" -ne 1 ] || rc=1
   done <<<"$(printf '%s' "$reg" | jq -r '.repos // [] | .[].path' 2>/dev/null)"
   [ "$other" -eq 0 ] || printf '(%s registered repo(s) of another profile or GitHub account not touched)\n' "$other"

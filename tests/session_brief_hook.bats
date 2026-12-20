@@ -79,9 +79,9 @@ setup() {
   jq -r '.hookSpecificOutput.additionalContext' <<<"$output" | grep -q "origin of $BATS_TEST_TMPDIR/act was fetched"
 }
 
-@test "hooks.json wires its modes on startup|resume with the alerts hook short, freshness and the opt-in autosync long" {
+@test "hooks.json wires its modes on startup|resume with the alerts hook short, and freshness long (the opt-in autosync runs inside it)" {
   run jq -r '[.hooks.SessionStart[] | select(.matcher=="startup|resume") | .hooks[] | select(.command|test("session-brief-hook.sh"))] | map("\(.command|capture("hook.sh\"? ?(?<m>[a-z]+)").m) \(.timeout)") | join(",")' "$REPO_ROOT/hooks/hooks.json"
-  [ "$output" = "alerts 5,freshness 20,autosync 20" ]
+  [ "$output" = "alerts 5,freshness 20" ]
 }
 
 @test "persona shrank: ccxp-agent.md is at most 38422 bytes and keeps the consent anchors" {

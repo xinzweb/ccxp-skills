@@ -167,12 +167,35 @@ register() {
   [ "$(jq -r '.hookSpecificOutput.additionalContext' <<<"$output")" = "Repo sync (CCXP_AUTO_SYNC=0 turns it off): alpha: skipped: modified or staged tracked files" ]
 }
 
-@test "hook: not part of the all mode and registered in hooks.json" {
+@test "hook: autosync runs inside the freshness mode (after its fetch), not in all or alerts" {
   mk alpha; advance alpha
   head=$(git -C "$BATS_TEST_TMPDIR/ws/alpha" rev-parse HEAD)
-  CCXP_AUTO_SYNC=1 run bash -c "echo '{\"cwd\":\"$BATS_TEST_TMPDIR/ws/alpha\"}' | bash '$REPO_ROOT/hooks/session-brief-hook.sh' all"
-  [ "$(git -C "$BATS_TEST_TMPDIR/ws/alpha" rev-parse HEAD)" = "$head" ]
-  jq -e '[.. | .command? // empty | select(endswith("session-brief-hook.sh\" autosync"))] | length == 1' "$REPO_ROOT/hooks/hooks.json"
+  for m in all alerts; do
+    CCXP_AUTO_SYNC=1 run bash -c "echo '{\"cwd\":\"$BATS_TEST_TMPDIR/ws/alpha\"}' | bash '$REPO_ROOT/hooks/session-brief-hook.sh' $m"
+    [ "$(git -C "$BATS_TEST_TMPDIR/ws/alpha" rev-parse HEAD)" = "$head" ]
+  done
+  CCXP_AUTO_SYNC=1 run bash -c "echo '{\"cwd\":\"$BATS_TEST_TMPDIR/ws/alpha\"}' | bash '$REPO_ROOT/hooks/session-brief-hook.sh' freshness"
+  [ "$(git -C "$BATS_TEST_TMPDIR/ws/alpha" rev-parse HEAD)" = "$(git -C "$BATS_TEST_TMPDIR/adv-alpha" rev-parse HEAD)" ]
+  [ "$(jq -r '.hookSpecificOutput.additionalContext' <<<"$output" | grep -c 'Repo sync')" -eq 0 ]
+}
+
+@test "path mode (the hook) never touches a repo of another account" {
+  mk foreign; advance foreign
+  head=$(git -C "$BATS_TEST_TMPDIR/ws/foreign" rev-parse HEAD)
+  run bash "$SYNC" --path "$BATS_TEST_TMPDIR/ws/foreign" --quiet
+  [ "$status" -eq 0 ]; [ -z "$output" ]
+  CCXP_AUTO_SYNC=1 run bash -c "echo '{\"cwd\":\"$BATS_TEST_TMPDIR/ws/foreign\"}' | bash '$REPO_ROOT/hooks/session-brief-hook.sh' freshness"
+  [ "$(git -C "$BATS_TEST_TMPDIR/ws/foreign" rev-parse HEAD)" = "$head" ]
+}
+
+@test "detached HEAD and a repo without origin are skipped" {
+  mk alpha; register alpha
+  git -C "$BATS_TEST_TMPDIR/ws/alpha" checkout -q --detach
+  run bash "$SYNC" --all
+  [[ "$output" == "alpha: skipped: detached HEAD"* ]]
+  git -C "$BATS_TEST_TMPDIR/ws/alpha" checkout -q main; git -C "$BATS_TEST_TMPDIR/ws/alpha" remote remove origin
+  run bash "$SYNC" --all
+  [ "$output" = "alpha: skipped: no origin remote" ]
 }
 
 @test "persona: the dispatcher never pulls and points at the hook or /repo sync" {

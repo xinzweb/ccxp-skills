@@ -6,8 +6,8 @@
 #               and read-only rules stay in the persona and agent-pairing/alerts.md.
 #   freshness   one `git fetch origin` of the cwd repo and of the session's active repo (`_repos/active.sh resolve`), one shared
 #               12 s deadline; writes only inside .git, never touches a working tree. Safe for every plugin user.
-#   autosync    opt-in (CCXP_AUTO_SYNC=1; any other value or unset is off): `repo/scripts/repo-sync.sh --path <cwd repo> --quiet`,
-#               a fast-forward of a clean clone on its default branch, bounded by a 15 s deadline; a line only on skip or failure.
+#   autosync    (also run at the end of `freshness`, so it never races that fetch) opt-in (CCXP_AUTO_SYNC=1; any other value or unset is off): `repo/scripts/repo-sync.sh --path <cwd repo> --quiet`,
+#               a fast-forward of a clean clone on its default branch, bounded by a 7 s deadline; a line only on skip or failure.
 #   all         alerts and freshness (default; tests; autosync is never part of it). hooks.json runs the two modes as separate entries so a slow fetch cannot lose the alerts line.
 # Silent (no output, exit 0) when nothing applies or anything fails. Bash 3.2 safe (stock macOS).
 set -uo pipefail
@@ -65,14 +65,14 @@ function sb-autosync() {
   local here tool="" out
   here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
   if command -v timeout >/dev/null 2>&1; then tool=timeout; elif command -v gtimeout >/dev/null 2>&1; then tool=gtimeout; fi
-  out=$(CCXP_SYNC_FETCH_TIMEOUT=10 ${tool:+"$tool" 15} bash "$here/../repo/scripts/repo-sync.sh" --path "$1" --quiet 2>/dev/null) || true
+  out=$(CCXP_SYNC_FETCH_TIMEOUT=6 ${tool:+"$tool" 7} bash "$here/../repo/scripts/repo-sync.sh" --path "$1" --quiet 2>/dev/null) || true
   [[ -n "$out" ]] && echo "Repo sync (CCXP_AUTO_SYNC=0 turns it off): $out"
   return 0
 }
 
 function session-brief-hook() {
   command -v jq >/dev/null 2>&1 || return 0
-  local mode="${1:-all}" json cwd lines=""
+  local mode="${1:-all}" json cwd lines="" a
   json=$(cat 2>/dev/null) || json=''
   cwd=$(jq -r '.cwd // empty' <<<"$json" 2>/dev/null) || cwd=''
   cwd="${cwd:-$PWD}"
@@ -81,6 +81,10 @@ function session-brief-hook() {
   esac
   case "$mode" in
     freshness|all) lines="${lines:+$lines$'\n'}$(sb-freshness "$cwd")" ;;
+  esac
+  # autosync runs after the freshness fetch in the same process: two parallel hook entries could collide on the ref locks
+  case "$mode" in
+    freshness) a="$(sb-autosync "$cwd")"; lines="${lines:+$lines${a:+$'\n'}}$a" ;;
   esac
   case "$mode" in
     autosync) lines="$(sb-autosync "$cwd")" ;;
