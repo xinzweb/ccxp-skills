@@ -70,15 +70,14 @@ Rules: wrap logic in functions, make scripts sourceable, keep operations idempot
 
 This repo ships as a single Claude Code plugin (`.claude-plugin/plugin.json`) bundling many skills under one version number. There is no per-skill versioning — a change anywhere in the plugin affects the whole release.
 
-### SemVer Classification Rubric
+### SemVer Classification
 
-Classify each change since the last tag by what a **caller** (a user or a script) already relies on, per skill, then bump the plugin to the **most severe level found in the batch** (most-severe-wins) — one breaking change anywhere means the whole plugin goes MAJOR, even if the rest of the diff is patch/minor-level.
+The scheme lives in [`dev/docs/versioning.md`](docs/versioning.md); classify by what a **caller** already relies on, never by a table kept here.
 
-| Level | Trigger | Caller impact |
-|-------|---------|----------------|
-| **PATCH** (x.y.Z) | Fixes with no visible change | None beyond correctness |
-| **MINOR** (x.Y.z) | New skills, commands, flags or optional config keys; changed behaviour of an existing skill; new or changed information shown | Old invocations and files keep working; callers may see something new or different |
-| **MAJOR** (X.y.z) | Anything that breaks what a user or script already relies on: a published skill or command renamed or removed; a flag, subcommand or optional config key removed; an on-disk config or state file schema changed so old files or readers break (ships a `/migrate` unit); information removed from the UI (HUD, reports) | What a caller relied on stops working or disappears — e.g. renaming an agent persona changes its `claude --agent <name>` invocation, breaking anyone with the old name baked into a script/alias |
+- **MAJOR** = breaking only: something a caller relies on stops working or disappears (taking away a feature included)
+- **MINOR** = new or changed behaviour, commands or information; old invocations keep working
+- **PATCH** = fixes with no visible change
+- **One version per repo**: bump to the most severe level in the batch
 
 ### On-Demand Publish Process
 
@@ -87,7 +86,7 @@ Publishing a tag is **maintainer-triggered, not automatic on merge**. `claude pl
 Workflow:
 
 1. **Review** what's merged into `main` since the last tag (`git log <last-tag>..main`)
-2. **Classify** each change per the rubric above; take the most-severe level across the whole batch
+2. **Classify** each change per the scheme above; take the most-severe level across the whole batch
 3. **Gate**: `claude plugin validate .` must report ZERO warnings before the bump PR and again before tagging — "passed with warnings" is not a pass. CI has no `claude` CLI, so nothing else enforces this; run it locally and fix every warning (the repo's own `CLAUDE.md` lives at `.claude/CLAUDE.md` because a plugin-root `CLAUDE.md` is flagged)
 4. **Bump** `plugin.json`'s `version` field accordingly, in its own small PR (through the normal Branch and Merge Policy above)
 5. **Migrations**: a change that needs a one-time data or install step must ship a unit in `migrate/migrations/<version>-<slug>.sh` (contract: `migrate/SKILL.md`); the GitHub Release notes list the migrations due and the owner steps after updating, and the owner runs `/migrate` after updating the plugin
