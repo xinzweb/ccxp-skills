@@ -1,12 +1,12 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: owner conversation 2026-12-20 ("do D")
 description: let a repo name a central approver repo whose pr-approve.yml /pr address dispatches
 type: feature
-claimed_by: cc1-50ac6891:631e2993beaee92c
-claimed_role: interactive
-claimed_session: 2bcc17df
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-14
 ---
 
@@ -22,3 +22,16 @@ scheduled: 2026-12-14
   - Present and valid: check `pr-approve.yml` on the approver (`-R`), dispatch `-R <approver> -f repo=<bare repo name> -f pr_number -f commit_sha`, poll this PR's own reviews as today.
   - Absent (404): behaviour unchanged. Malformed or unreadable: fail closed, new exit `15` `bad-approver`, nothing dispatched. Approver workflow missing: exit `10`.
 - Done when: bats cover present, absent, malformed, workflow missing; `pr/verbs/address.md` documents the file and exit 15; MINOR, no release or bump.
+
+## Closed (2026-12-20)
+
+- Shipped in PR #801: `address-pr/scripts/approve-dispatch.sh` reads `.github/pr-approver` (default branch) and dispatches the approver's `pr-approve.yml` with `-R`; new exit `15` (`bad-approver`).
+- Met: present, absent, malformed, unreadable and approver-workflow-missing cases covered in `tests/address_pr_approve_merge.bats`; docs in `pr/verbs/address.md`.
+- No release, bump or tag (MINOR, rides the next release).
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no, stubs and tests written together with the script change
+- Verification (`/check done`): yes, bats runs before push
+- Diagnosing bugs: no, did not get stuck
+- Receiving code review: no, none at write time
