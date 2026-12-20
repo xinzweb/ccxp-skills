@@ -6,7 +6,7 @@ argument-hint: "[branch-name | prune [--dry-run]]"
 
 > `<skills-root>` = this skill's "Base directory" minus its last component; substitute the literal path (`skill-conventions` §9).
 
-`/cleanup-branch` is a deprecated alias for `/pr cleanup`. The skill's scripts still live in this directory, so every path to them keeps working.
+`/cleanup-branch` is a deprecated alias for `/pr cleanup`. Any scripts it runs stay in their existing directories, so every path to them keeps working.
 
 ## Argument
 

@@ -1,7 +1,7 @@
 > `<skills-root>` = this skill's "Base directory" minus its last component; substitute the literal path (`skill-conventions` §9).
 
 Post-merge branch hygiene, in two safety tiers. All logic is deterministic and
-lives in `scripts/cleanup-branch.sh` — this skill runs it and relays the
+lives in `<skills-root>/cleanup-branch/scripts/cleanup-branch.sh` — this skill runs it and relays the
 report; it does not re-derive the per-branch decisions.
 
 ## Argument

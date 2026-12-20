@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# gcpr-prep.sh — the mechanical prep for /pr land (and its alias /pr land): assess the
+# gcpr-prep.sh — the mechanical prep for /pr land (and its alias, the deprecated land skill): assess the
 # tree, lint the changed docs, name the branch, flip a task to Review, check for
 # secrets, build the PR body. It never commits, pushes or opens a PR: those stay
 # with the skill (via git and gh). Judgment (commit grouping,

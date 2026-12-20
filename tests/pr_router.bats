@@ -17,7 +17,7 @@ fm_line() { # fm_line <file> <key>: the frontmatter value
 @test "router: /pr holds only the verb table and each verb file exists" {
   R="$REPO_ROOT/pr/SKILL.md"
   [ "$(fm_line "$R" name)" = "pr" ]
-  [[ "$(fm_line "$R" description)" == *"Use when the user explicitly"* || "$(fm_line "$R" description)" == *"Use when"* ]]
+  [[ "$(fm_line "$R" description)" == *"Use when the user explicitly asks"* || "$(fm_line "$R" description)" == *"Use when on macOS"* ]]
   echo "$PAIRS" | while read -r verb old; do
     [ -n "$verb" ] || continue
     [ -f "$REPO_ROOT/pr/verbs/$verb.md" ]
@@ -35,7 +35,7 @@ fm_line() { # fm_line <file> <key>: the frontmatter value
   echo "$PAIRS" | while read -r verb old; do
     [ -n "$verb" ] || continue
     A="$REPO_ROOT/$old/SKILL.md"
-    [ "$(fm_line "$A" name)" = "$old" ] || continue
+    [ "$(fm_line "$A" name)" = "$old" ]
     [[ "$(fm_line "$A" description)" == *"Use when the user types /$old: deprecated alias for /pr $verb, use /pr $verb instead"* ]]
     grep -q "_alias/notice.sh $old pr $verb" "$A"
     grep -q "pr/verbs/$verb.md" "$A"
