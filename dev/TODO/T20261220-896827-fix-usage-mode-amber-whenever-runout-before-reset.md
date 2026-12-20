@@ -1,10 +1,14 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 type: bug
 source: owner, 2026-12-20 ("for hud, i saw WEEK runs out in 119.xh, then the MODE should be AMBER, but it's still GREEN"; "767 amber before reset")
 related: T20261219-251657
 description: usage MODE is AMBER whenever a window's projected run-out comes before its reset, with no marker rounding
+claimed_by: cc1-9f320372:7e42391006972ee7
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-14
 ---
 
 # T20261220-896827: usage MODE is AMBER whenever a window runs out before its reset
