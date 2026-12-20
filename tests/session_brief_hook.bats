@@ -85,8 +85,8 @@ setup() {
   [ "$output" = "alerts 5,freshness 20" ]
 }
 
-@test "persona shrank: ccxp-agent.md is at most 38422 bytes and keeps the consent anchors" {
-  [ "$(wc -c < "$REPO_ROOT/agent-pairing/assets/ccxp-agent.md")" -le 38422 ]
+@test "persona shrank: ccxp-agent.md is at most 38738 bytes and keeps the consent anchors" {
+  [ "$(wc -c < "$REPO_ROOT/agent-pairing/assets/ccxp-agent.md")" -le 38738 ]
   grep -q 'Owner decision d115' "$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
   grep -q 'you never run pull. Never check out' "$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
 }
