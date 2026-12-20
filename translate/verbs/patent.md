@@ -179,13 +179,13 @@ Skip this step entirely if `--no-pdf` was passed.
 Invoke `/md-to-pdf` on the post-processed CN MD (unless `--en-only` was passed):
 
 ```bash
-/md-to-pdf "<cn.md>" --extra-css translate-patent/patent-pdf-extra.css
+/md-to-pdf "<cn.md>" --extra-css <skills-root>/translate-patent/patent-pdf-extra.css
 ```
 
 And on the post-processed EN MD (unless `--cn-only` was passed):
 
 ```bash
-/md-to-pdf "<en.md>" --extra-css translate-patent/patent-pdf-extra.css
+/md-to-pdf "<en.md>" --extra-css <skills-root>/translate-patent/patent-pdf-extra.css
 ```
 
 Each PDF is produced next to its MD: `<lang>/<basename>.pdf`. `/md-to-pdf` runs its own font/weasyprint preflight (`md-to-pdf/SKILL.md` step 7) — do not reimplement that check here.

@@ -80,7 +80,7 @@ For each entry, decide:
   bug may be fixed, a convention may have changed, a project may have
   shipped). If stale: in `dry-run`, record it as "would remove" and move
   on; otherwise delete the memory file (send it to the Trash with
-  `agent-pairing/scripts/trash.sh`; the plugin's rm-guard hook blocks plain `rm`)
+  `<skills-root>/agent-pairing/scripts/trash.sh`; the plugin's rm-guard hook blocks plain `rm`)
   and remove its `MEMORY.md` entry now — don't defer to step 4.
 - **Worth codifying?** A `feedback` or `project` memory that's proven
   useful across sessions should be promoted to a permanent home instead
@@ -127,8 +127,8 @@ In `dry-run`, record each codify-able item as a "would consolidate"
 candidate (with its target file) and stop — do not file a task or edit
 any file. Otherwise: for each codify-able item from step 3 that isn't a
 trivial one-line edit you're making directly, file a task (`bash
-../_taskid/new.sh --check ./dev` + the task template), tagged `Category:
-process` and `Source: memory-to-skill YYYY-MM-DD`. For a small, obvious
+<skills-root>/_taskid/new.sh --check ./dev` + the task template), tagged `Category:
+process` and `Source: /memory distill YYYY-MM-DD`. For a small, obvious
 edit (e.g. one bullet added to `dev/guidelines.md`), just make the edit
 directly instead of filing a task to describe making it — use judgment
 the way `/retro` Phase 1b does.
