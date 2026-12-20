@@ -1079,10 +1079,25 @@ function bus_cmd_deliver() {
   return 0
 }
 
-function bus_watch_cleanup() { [[ "$(cat "$BUS_PIDF" 2>/dev/null)" == "$BUS_WPID" ]] && rm -f "$BUS_PIDF"; return 0; }
+function bus_watch_cleanup() {
+  [[ -n "${BUS_WSLEEP:-}" ]] && kill "$BUS_WSLEEP" 2>/dev/null # the poll sleep outlives a killed watcher by up to BUS_WATCH_POLL seconds
+  [[ -n "${BUS_PIDF:-}" && "$(cat "$BUS_PIDF" 2>/dev/null)" == "${BUS_WPID:-}" ]] && rm -f "$BUS_PIDF"
+  return 0
+}
+
+# A signal is how Claude Code ends a hook (at session end it sends TERM, then KILL; a harness that reports a signal death shows
+# "exited with code 128+N", e.g. 144 for signal 16). Every such ending is a quiet exit 0 with the pid file removed (T20261220-279524);
+# only a delivered note exits 2. While a note is being taken (lock held, cursor not yet committed) the signal waits for the commit.
+function bus_watch_on_signal() {
+  BUS_WSTOP=1
+  [[ "${BUS_WBUSY:-0}" == 1 ]] || exit 0
+}
 
 function bus_cmd_watch() {
   local root me deadline poll pidf start inbox ino size k
+  BUS_PIDF=""; BUS_WPID="$$"; BUS_WSTOP=0; BUS_WBUSY=0; BUS_WSLEEP=""
+  trap bus_watch_cleanup EXIT
+  trap bus_watch_on_signal HUP INT QUIT TERM URG PIPE USR1 USR2 # URG and PIPE too: a stray one must not end the watcher with a status the harness reports as a failure
   bus_hook_start 0 "" || { bus_emit_warn >&2; return 0; }
   root="$BUS_ROOT"; me="$BUS_ME"
   bus_unsafe "$root" "$BUS_KEY" >/dev/null || return 0
@@ -1092,7 +1107,7 @@ function bus_cmd_watch() {
     bus_pid_alive "$(cat "$pidf" 2>/dev/null)" && return 0
     rm -f "$pidf"
   done
-  BUS_PIDF="$pidf"; BUS_WPID="$$"; trap bus_watch_cleanup EXIT
+  BUS_PIDF="$pidf"; BUS_WPID="$$"
   poll="${BUS_WATCH_POLL:-2}"; start="$(bus_now)"; deadline=$((start + ${BUS_WATCH_SECS:-28740}))
   while true; do
     while IFS= read -r k; do # the keys are re-read each round: the primary session can change while this one waits
@@ -1102,6 +1117,7 @@ function bus_cmd_watch() {
       bus_cursor_read "$root/cursor/$k.json"
       if [[ "$BUS_C_INO" != "$ino" || "${size:-0}" -gt "$BUS_C_OFF" ]]; then
         if lock_acquire "$root/lock/$k.lock" "${BUS_LOCK_MAX_AGE:-10}" 100 0.01; then
+          BUS_WBUSY=1
           if bus_take_prepare "$root" "$k" && [[ "$(jq '.count' <<<"$BUS_T_JSON")" -gt 0 ]]; then
             jq -r '.context' <<<"$BUS_T_JSON" >&2
             bus_receipts_write "$root" "$BUS_T_JSON"
@@ -1111,13 +1127,19 @@ function bus_cmd_watch() {
           fi
           [[ -n "$BUS_T_JSON" ]] && bus_take_commit "$root" "$k"
           lock_release "$root/lock/$k.lock"
+          BUS_WBUSY=0
+          [[ "$BUS_WSTOP" == 1 ]] && return 0
         fi
       fi
     done < <(bus_my_keys)
     [[ "$(bus_now)" -lt "$deadline" ]] || return 0
     [[ "$(ps -o ppid= -p "$$" 2>/dev/null | tr -d ' ')" != 1 ]] || return 0 # orphaned: the session that started us is gone
-    if command -v inotifywait >/dev/null 2>&1 && [[ -d "$root/inbox" ]]; then inotifywait -qq -t "$poll" -e modify,create,moved_to "$root/inbox" >/dev/null 2>&1 || sleep 0.2
-    else sleep "$poll"; fi
+    # the wait runs in the background and the shell waits for it, so a signal is handled at once instead of after the foreground sleep ends
+    if command -v inotifywait >/dev/null 2>&1 && [[ -d "$root/inbox" ]]; then
+      { inotifywait -qq -t "$poll" -e modify,create,moved_to "$root/inbox" >/dev/null 2>&1 || sleep 0.2; } & BUS_WSLEEP=$!
+    else sleep "$poll" & BUS_WSLEEP=$!; fi
+    wait "$BUS_WSLEEP" 2>/dev/null
+    BUS_WSLEEP=""
   done
 }
 

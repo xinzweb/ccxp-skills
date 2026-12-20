@@ -29,7 +29,9 @@
             "command": "\"${CLAUDE_PLUGIN_ROOT}/_bus/bus.sh\" watch",
             "async": true,
             "asyncRewake": true,
-            "timeout": 28800
+            "timeout": 28800,
+            "rewakeSummary": "Bus note from another session",
+            "rewakeMessage": "A note arrived on the bus:"
           }
         ]
       },
@@ -183,7 +185,9 @@
             "command": "\"${CLAUDE_PLUGIN_ROOT}/_bus/bus.sh\" watch",
             "async": true,
             "asyncRewake": true,
-            "timeout": 28800
+            "timeout": 28800,
+            "rewakeSummary": "Bus note from another session",
+            "rewakeMessage": "A note arrived on the bus:"
           }
         ]
       },

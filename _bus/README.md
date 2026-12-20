@@ -12,7 +12,7 @@ Same-machine mailbox so Claude Code sessions on different profiles (`CLAUDE_CONF
 | `deliver [--register]` | `SessionStart`, `UserPromptSubmit` hooks | prints unread notes as hook JSON (`systemMessage` + wrapped `additionalContext`) |
 | `owner-send` | `UserPromptSubmit` hook (beside `deliver`, no ordering) | when the owner's raw prompt starts with `/bus send <agent> <text>` or `/bus reply <id> <text>`, writes that note with `origin: "owner"` and tells the model it is already sent; silent for any other prompt, always exit 0 |
 | `leave` | `SessionEnd` hook | drops this session's registration on a clean exit (see Leaving); silent, always exit 0, a no-op without a bus config |
-| `watch` | async hook | waits for a note, prints it on stderr, exits 2 (wakes the idle session) |
+| `watch` | async hook | waits for a note, prints it on stderr, exits 2 (wakes the idle session); every other ending (signal, deadline, orphaned, second watcher) is a quiet exit 0 that removes its pid file (T20261220-279524) |
 | `status` | HUD | `bus 2 · home` when notes are unread, else nothing; read-only, no lock |
 | `info [--json]` | HUD | setup, agent name, owner (`me`/`other`/`live`/`none`/`unknown`), name clash, sent and received counts over the retention window, `delivered`, `queued` and `queued_late` of the sent notes (delivery receipts), unread, other agents, this session's `address` and the profile's `sessions` (label, live, you, primary); silent when the profile is not set up; read-only, no lock, counts only (never note text) |
 | `peers [--json]` | Claude or the owner | the live sessions of every profile as `<profile>/<session>`, this session marked; a dead entry, or one whose pid another process reused, is not listed |
