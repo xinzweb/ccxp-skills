@@ -781,10 +781,10 @@ const MODE_LETTER: Record<UsageColour, string> = { GREEN: 'G', AMBER: 'A', RED: 
 /** Traffic-light dot of each mode, shown next to the mode word (2 columns wide: `widthOf` counts it as 2). */
 const MODE_DOT: Record<UsageColour, string> = { GREEN: '🟢', AMBER: '🟡', RED: '🔴' }
 
-/** The throttling mode cell of the band (`mode 🟡 A`), amber and underlined when it is not GREEN; [] without usage-mode data. */
-function modeSegs(snap: Pick<Snapshot, 'helper'>): Seg[] {
+/** The throttling mode cell of the band (`mode 🟡 A`, `dotOnly`: `🟡`), amber and underlined when it is not GREEN; [] without usage-mode data. */
+function modeSegs(snap: Pick<Snapshot, 'helper'>, dotOnly = false): Seg[] {
   const m = snap.helper?.usage_mode?.mode
-  return m === undefined ? [] : [{ text: `mode ${MODE_DOT[m]} ${MODE_LETTER[m]}`, color: MODE_TONE[m], ...(m === 'RED' ? { alert: true } : {}) }]
+  return m === undefined ? [] : [{ text: dotOnly ? MODE_DOT[m] : `mode ${MODE_DOT[m]} ${MODE_LETTER[m]}`, color: MODE_TONE[m], ...(m === 'RED' ? { alert: true } : {}) }]
 }
 
 /**
@@ -839,17 +839,26 @@ function usagePiece(w: RateWindow, nowMs: number, form: UsageForm): { segs: Seg[
 /**
  * The band's usage row (T20261216-324587): `DAY` and `WEEK` on one row joined by ` || `, `reset` drawn as `↻`, the timezone once
  * after the last clock. One window reported means just that one, no `||`. The widest of the four forms that fits `width`; the row is
- * never dropped (only an absurdly narrow terminal cuts it, in `fitRow`). [] when no window is reported. `/hud details` keeps its two
+ * never dropped (only an absurdly narrow terminal cuts it, in `fitRow`). With usage-mode data the row ends in the `mode 🟢 G` cell and, when
+ * it does not fit, shrinks to that cell alone. [] when no window and no mode is reported. `/hud details` keeps its two
  * aligned rows (`usageLines`).
  */
 export function usageRow(snap: Snapshot, width: number, nowMs: number): Seg[] {
   const ws = rateWindows(snap, nowMs)
-  if (ws.length === 0) return []
+  const mode = modeSegs(snap)
+  if (ws.length === 0) return mode
   const build = (form: UsageForm): Seg[] => {
     const pieces = ws.map(w => usagePiece(w, nowMs, form))
     const last = pieces.findLastIndex(p => p.zone !== '') // the zone follows the last clock of the row
     const flat = pieces.flatMap((p, i) => [...(i > 0 ? [SEP_WINDOWS] : []), ...p.segs, ...(i === last ? [{ text: ` ${p.zone}` }] : [])])
-    return form <= 2 && modeSegs(snap).length ? [...flat, SEP_WINDOWS, ...modeSegs(snap)] : flat
+    return mode.length ? [...flat, SEP_WINDOWS, ...mode] : flat
+  }
+  // With mode data (T20261220-125644; owner: "if at narrow, we only keep "mode", no need for DAY and WEEK"): the full row, else the
+  // mode cell alone (`mode 🟢 G`, the bare dot when even that does not fit). DAY and WEEK never shrink at the expense of the mode.
+  if (mode.length) {
+    const full = build(0)
+    if (widthOf(full) <= width) return full
+    return widthOf(mode) <= width ? mode : modeSegs(snap, true)
   }
   let row = build(0)
   for (const form of [1, 2, 3] as UsageForm[]) {
@@ -1054,10 +1063,18 @@ function ciDetailSegs(ci: Ci, workflow: string, nowMs: number): Seg[] {
  * The top CI row, or null (nothing configured or answered, or switched off in `fields`). Starts full at every width.
  * It is the one configured CI workflow only (red or green); other workflows are not shown (owner decision d143).
  */
-function ciRow(snap: Snapshot, cfg: HudConfig, width: number, nowMs: number): Seg[] | null {
+function ciRow(snap: Snapshot, cfg: HudConfig, width: number, nowMs: number): { row: Seg[]; nightly: boolean } | null {
   const ci = snap.helper?.ci
   if (!cfg.ci || !ci) return null
-  return fitRow([{ field: 'ci', variants: ciRowVariants(ci, cfg.ci.workflow, nowMs), at: 0 }], ['step:ci', 'step:ci', 'step:ci', 'step:ci', 'step:ci'], width)
+  // The nightly cell rides right after the CI cell (T20261220-125644). It shrinks first, then CI shrinks, and the nightly is dropped
+  // from this row last (`nightly: false`): the main row then carries it, as before.
+  const n = snap.helper?.nightly
+  const withNightly = !!n && cfg.fields.includes('nightly')
+  const items: Item[] = [{ field: 'ci', variants: ciRowVariants(ci, cfg.ci.workflow, nowMs), at: 0 }]
+  if (withNightly) items.push({ field: 'nightly', variants: nightlyVariants(n!, false), at: 0 })
+  const steps = [...(withNightly ? ['step:nightly', 'step:nightly'] : []), 'step:ci', 'step:ci', 'step:ci', 'step:ci', 'step:ci', ...(withNightly ? ['drop:nightly'] : [])]
+  const row = fitRow(items, steps, width)
+  return { row, nightly: withNightly && row.some(x => x.text.startsWith('nightly ')) }
 }
 
 /**
@@ -1689,9 +1706,12 @@ export function bandRows(snap: Snapshot, cfg: HudConfig, columns: number, nowMs:
   if (items.some(it => it.field === 'repo')) items = items.filter(it => it.field !== 'branch')
   if (snap.stale) items.push({ field: 'stale', variants: [[{ text: 'stale', dim: true }]], at: 0 })
   const rows: Seg[][] = []
-  // CI is its own top row; `fields` switches it like any other cell.
+  // CI is its own top row, with the nightly cell after it; `fields` switches it like any other cell.
   const top = cfg.fields.includes('ci') ? ciRow(snap, cfg, width, nowMs) : null
-  if (top && top.length > 0) rows.push(top)
+  if (top && top.row.length > 0) {
+    rows.push(top.row)
+    if (top.nightly) items = items.filter(it => it.field !== 'nightly') // already drawn on the CI row
+  }
   const row = items.length === 0 ? [] : fitRow(items, STEPS[mode], width)
   if (row.length > 0) rows.push(row)
   // The subscription usage, one row for both windows under the main row; `fields` switches it (`rate`).
