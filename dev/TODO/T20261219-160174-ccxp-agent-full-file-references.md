@@ -1,9 +1,13 @@
 ---
-status: Open
+status: Design
 estimation: 1
 source: owner request via the ccxp-agent, 2026-12-19
 description: ccxp-agent shows only FULL file references - a GitHub URL if pushed, else an absolute path from /
 type: feature
+claimed_by: cc1-50ac6891:7575622de9b0a86f
+claimed_role: interactive
+claimed_session: 2bcc17df
+scheduled: 2026-12-14
 ---
 
 # T20261219-160174: ccxp-agent shows full file references (URL if pushed, absolute path if local)
