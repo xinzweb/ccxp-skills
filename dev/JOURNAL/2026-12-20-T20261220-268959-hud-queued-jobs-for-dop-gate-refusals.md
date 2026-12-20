@@ -60,6 +60,7 @@ scheduled: 2026-12-14
 - Not verified here: `hud/hooks.test.tsx` (needs the claude-code runner; the band cell it renders is the one `pure.test.ts` covers).
 - Whole bats suite: the only failures also fail on `origin/main` (`hud_issues.bats` leaks `GH_CONFIG_DIR`) or were a busy-port flake (`hud_web.bats`, passes alone).
 - Quality regression (shellcheck_error,shellcheck_warning,shellcheck_info,max_fn_lines,file_loc): the shellcheck error and warnings are the two pre-existing ones in `hud/scripts/hud-lib.sh` (lines 36 and 737, untouched by this change, `ledger.sh` and `dop-hook.sh` are clean at warning level); `max_fn_lines` and `file_loc` grow because `ledger.sh`'s `ledger()` dispatcher and header gain the queue commands.
+- Known limits, accepted (second review, low severity): an old `ledger.sh` copy rewrites the ledger from a fixed key list and would drop `queued` rows (the persona that calls `queue` ships with this script); `queue add --prompt-stdin` saves the prompt just before the locked update, so a `start` of the same number in that instant leaves a refused add and a rewritten prompt file; a `--prompt-file` edited while queued is hashed at pop, not rescanned.
 - Follow-ups: none filed.
 
 ## Skills invoked
