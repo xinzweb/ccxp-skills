@@ -41,7 +41,7 @@ function fr-github-slug() {
 
 # Percent-encode a repo path for a URL (keeps / and the unreserved set).
 function fr-encode() {
-  local s="$1" out="" c i
+  local LC_ALL=C s="$1" out="" c i   # byte-wise: UTF-8 names encode per byte
   for ((i = 0; i < ${#s}; i++)); do
     c="${s:i:1}"
     case "$c" in [A-Za-z0-9/._~-]) out+="$c" ;; *) out+="$(printf '%%%02X' "'$c")" ;; esac
@@ -59,18 +59,18 @@ function fr-default-branch() {
 }
 
 function file-ref() {
-  local in="" line="" abs dir top rel url slug def
+  local in="" line="" has_line=0 abs dir top rel url slug def
   while (($#)); do
     case "$1" in
       --line) [[ $# -ge 2 ]] || { echo "usage: file-ref.sh <path|bare-name> [--line N]" >&2; return 2; }
-        line="$2"; shift 2 ;;
+        line="$2"; has_line=1; shift 2 ;;
       -*) echo "usage: file-ref.sh <path|bare-name> [--line N]" >&2; return 2 ;;
       *) [[ -z "$in" ]] || { echo "file-ref: one path at a time" >&2; return 2; }
         in="$1"; shift ;;
     esac
   done
   [[ -n "$in" ]] || { echo "usage: file-ref.sh <path|bare-name> [--line N]" >&2; return 2; }
-  [[ "${line:-0}" =~ ^[0-9]+$ ]] || { echo "file-ref: --line needs a number" >&2; return 2; }
+  [[ "$has_line" == 0 || "$line" =~ ^[0-9]+$ ]] || { echo "file-ref: --line needs a number" >&2; return 2; }
 
   if [[ "$in" != */* && "$in" != "~" && ! -e "$in" ]]; then abs="$(fr-bare "$in")" || return 1
   else abs="$(fr-abs "$in")" || { echo "file-ref: cannot resolve '$in'" >&2; return 1; }

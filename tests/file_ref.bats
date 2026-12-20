@@ -121,6 +121,9 @@ mk_repo() {
   git remote set-url origin https://github.com/acme/widgets.git
   echo s > "docs/a b#1.md"; git add docs; git commit -qm sp; git push -q origin main
   run bash "$FR" "docs/a b#1.md"; [ "$output" = "https://github.com/acme/widgets/blob/main/docs/a%20b%231.md" ]
+  echo c > "docs/中.md"; git add docs; git commit -qm cn; git push -q origin main
+  LC_ALL=en_US.UTF-8 run bash "$FR" "docs/中.md"; [ "$output" = "https://github.com/acme/widgets/blob/main/docs/%E4%B8%AD.md" ]
+  run bash "$FR" docs/a.md --line ""; [ "$status" -eq 2 ]
 }
 
 @test "fetch failure warns on stderr" {
