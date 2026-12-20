@@ -1060,7 +1060,7 @@ function ciDetailSegs(ci: Ci, workflow: string, nowMs: number): Seg[] {
 }
 
 /**
- * The top CI row, or null (nothing configured or answered, or switched off in `fields`). Starts full at every width.
+ * The top CI row (CI, then the nightly cell when it has data and `fields` has it), or null (nothing configured or answered, or switched off in `fields`). Starts full at every width.
  * It is the one configured CI workflow only (red or green); other workflows are not shown (owner decision d143).
  */
 function ciRow(snap: Snapshot, cfg: HudConfig, width: number, nowMs: number): { row: Seg[]; nightly: boolean } | null {
@@ -1673,7 +1673,7 @@ function render(items: Item[]): Seg[] {
 }
 
 /**
- * The band. With `ci` configured (and an answer) the CI cell is alone on the TOP row; then the main row; then the
+ * The band. With `ci` configured (and an answer) the CI cell is on the TOP row, with the nightly cell after it; then the main row; then the
  * `DAY` and `WEEK` usage row (`rate`, both windows on it) and the trend row. Two modes: autopilot ON (AP, 24h, queue, ctx, jobs, last input) and OFF (repo,
  * branch, task, jobs, queue, last input). The tier only picks how abbreviated each field starts; when the
  * row is still too wide the steps in STEPS shrink or drop fields.

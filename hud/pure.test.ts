@@ -6,7 +6,7 @@ import { DETAIL_COLOR, RETRO, bandTextColor, charWidth, displayWidth, fitSegs, r
 import { findTopic, helpText, parseHelp } from './help'
 import { configReport } from './show'
 import { LEGEND, legendText } from './legend'
-import { usageStripCells, type Seg, EMPTY, QUEUE_GLYPHS, apStatsVariants, queueVariants, BUS_NAME_COLOR, rcaVariants, hubVariants, ciEta, formatResetClock, formatResetShort, formatRunout, usageTone, usageStrip, usageBar, RATE_AMBER_PROJECTED_PCT, rateRunoutHours, rateRunoutSec, rateWindows, resetEpochSec, STALL_GRACE_SEC, bandRows as bandRowsAt, baseName, compactLine, countJobs, ctxTone, busVariants, detailBlocks as detailBlocksAt, detailRows as detailRowsAt, issuesVariants, formatAge, formatIn, formatSpan, formatStamp, isApOn, isNewer, isWithin, jobState, cutTail, DETAIL_LABEL_WIDTH, meter, parseHelper, stalledFor, tierOf, truncateWords, versionState } from './model'
+import { usageRow, usageStripCells, type Seg, EMPTY, QUEUE_GLYPHS, apStatsVariants, queueVariants, BUS_NAME_COLOR, rcaVariants, hubVariants, ciEta, formatResetClock, formatResetShort, formatRunout, usageTone, usageStrip, usageBar, RATE_AMBER_PROJECTED_PCT, rateRunoutHours, rateRunoutSec, rateWindows, resetEpochSec, STALL_GRACE_SEC, bandRows as bandRowsAt, baseName, compactLine, countJobs, ctxTone, busVariants, detailBlocks as detailBlocksAt, detailRows as detailRowsAt, issuesVariants, formatAge, formatIn, formatSpan, formatStamp, isApOn, isNewer, isWithin, jobState, cutTail, DETAIL_LABEL_WIDTH, meter, parseHelper, stalledFor, tierOf, truncateWords, versionState } from './model'
 
 // The clock is pinned to a local noon, so no result depends on the time of day: a few minutes before `NOW` is still today.
 const NOW = new Date(2026, 9, 27, 12, 0).getTime() / 1000
@@ -3531,7 +3531,7 @@ test('nightly on the CI row (T20261220-125644): right after the CI cell, same te
   expect(top.some(x => x.text.startsWith('nightly ') && x.alert)).toBe(false)
   // no CI configured: the nightly stays in the main row
   expect(text(bandRows(s, NOCI, 200))).toContain('nightly ++-.+-+ · 30d: 16✓ 14✗')
-  // narrow: the nightly shrinks first, and is never lost (CI row or main row)
+  // narrow: the nightly shrinks first and stays visible (CI row, or the main row below ~40 columns)
   for (let w = 200; w >= 40; w--) {
     const r = bandRows(s, CI, w)
     expect(text(r)).toContain('nightly ++')
@@ -3552,6 +3552,7 @@ test('usage mode (T20261220-125644): wide shows DAY, WEEK and mode; narrow keeps
     expect(t).toMatch(/mode 🟢 G$/)
     if (!t.includes('DAY')) expect(t).toBe('mode 🟢 G')
   }
+  expect(text(usageRow(fullSnap(snap) as any, 5, RATE_NOW))).toBe('🟢') // the bare dot when even `mode 🟢 G` does not fit
   const red: any = { ...snap, helper: { usage_mode: MODE({ ...day, colour: 'RED' }, week) } }
   const narrow = rateBand(red, 30)
   expect(text(narrow)).toBe('mode 🔴 R')

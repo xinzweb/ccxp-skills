@@ -50,14 +50,14 @@ The mode is picked automatically: **AP on** while autopilot is on (working, back
 | AP off | `acme/widgets @ main* \| T<id> <task slug> \| WORKING (2) \| 📋44 🟢30 🔗6 📚3 \| you 09:05` (no AP cell, no ctx) |
 | AP on | `AP 2/6h 3 loops ✓2 merged \| ✅ 8/24h ▲ 🔁26 AVG = 5.2/day \| 📋44 🟢30 🔗6 📚3 \| ctx 64% ▓▓▓▓▓▓░░░░ \| WORKING (2) \| you 09:05` (no repo or task); paused reads `AP ⏸ paused 2/6h ...` |
 
-With `ci` set, CI is alone on a row above the main row (AP on, failing CI shown; the mock is drawn with `[ ]` around the text that is bold and underlined, the row itself has no padding or fill):
+With `ci` set, CI is on a row above the main row, the nightly cell right after it (when the nightly has data and both fit; else the nightly stays in the main row) (AP on, failing CI shown; the mock is drawn with `[ ]` around the text that is bold and underlined, the row itself has no padding or fill):
 
 ```text
-[ CI (nightly.yml) ✗ failing 10-28 (2h ago) ]
+[ CI (nightly.yml) ✗ failing 10-28 (2h ago) │ nightly +-++.-+ · 30d: 16✓ 14✗ ]
  AP 2/6h 3 loops ✓2 merged │ ✅ 8/24h ▲ 🔁26 AVG = 5.2/day │ 📋30/44 │ ctx 64% │ WORKING (2)
 ```
 
-- Main row order: AP, the max_dop cell (when the config is known), the 24h cell, then queue (so AP and queue always share a row), then nightly, then issues (when configured), then ctx, jobs, last input, version. Queue is never on the CI row.
+- Main row order: AP, the max_dop cell (when the config is known), the 24h cell, then queue (so AP and queue always share a row), then nightly (only when it is not on the CI row, see below), then issues (when configured), then ctx, jobs, last input, version. Queue is never on the CI row; the nightly cell is, right after CI: it shrinks first (the same forms), then CI shrinks, and when both cannot fit (under about 40 columns) the nightly returns to the main row.
 - No `ci` (or no answer yet): the main row and the rows under it, no CI row.
 
 | Width | Tier | AP | ctx |
@@ -121,7 +121,7 @@ With `ci` set, CI is alone on a row above the main row (AP on, failing CI shown;
 
 ## CI cell
 
-- Layout: the CI cell is not part of the main row; it has its own TOP row, only when `ci` is configured and the helper has an answer (`fields` still switches it off with `ci`). No `ci`: no CI row.
+- Layout: the CI cell is not part of the main row; it has its own TOP row (with the nightly cell after it, see Main row order), only when `ci` is configured and the helper has an answer (`fields` still switches it off with `ci`). No `ci`: no CI row.
 - Colours (state, text, row look):
 
 | State | Text | Colour | Row highlight |
