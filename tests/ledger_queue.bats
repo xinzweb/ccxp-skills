@@ -58,6 +58,45 @@ qadd() {
   [ "$(jq -r '.lifetime_jobs' <<<"$output")" = 40 ]
 }
 
+@test "queue add: needs --agent, and a --prompt-file must be a readable file without a credential" {
+  run bash -c "printf 'x\n' | bash '$L' queue add 7 'no agent' --context '$CTX' --prompt-stdin"
+  [ "$status" -eq 2 ]; [[ "$output" == *"needs --agent"* ]]
+  run bash "$L" queue add 7 "gone" --context "$CTX" --agent general-purpose/sonnet --prompt-file "$BATS_TEST_TMPDIR/missing.md"
+  [ "$status" -eq 2 ]; [[ "$output" == *"not a readable file"* ]]
+  printf 'token ghp_%s\n' aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa >"$BATS_TEST_TMPDIR/leaky.md"
+  run bash "$L" queue add 7 "leaky" --context "$CTX" --agent general-purpose/sonnet --prompt-file "$BATS_TEST_TMPDIR/leaky.md"
+  [ "$status" -eq 2 ]
+  printf 'fine\n' >"$BATS_TEST_TMPDIR/ok.md"
+  run bash "$L" queue add 7 "from a file" --context "$CTX" --agent general-purpose/sonnet --prompt-file "$BATS_TEST_TMPDIR/ok.md"
+  [ "$status" -eq 0 ]
+  # drop never deletes a prompt file it did not save
+  bash "$L" queue drop 7; [ -f "$BATS_TEST_TMPDIR/ok.md" ]
+}
+
+@test "start and finish of a queued number clear its queued row; pop never starts a number that is already running" {
+  qadd 61 "dispatched by hand"; qadd 62 "next"
+  bash "$L" start 61 "dispatched by hand" --context "$CTX"
+  run bash "$L" show
+  [ "$(jq -r '.queued | map(.job) | join(",")' <<<"$output")" = 62 ]
+  [ "$(jq -r '.running | map(.job) | join(",")' <<<"$output")" = 61 ]
+  qadd 63 "to cancel"
+  bash "$L" finish 63
+  [ "$(bash "$L" queue list --json | jq -r 'map(.job) | join(",")')" = 62 ]
+  # a stale duplicate (row written by an older script) is skipped, not popped over the running job
+  jq '.queued += [{"job":61,"title":"stale","context":"","prompt":"","agent":"a","flags":"","task":"","no_task":"","queued_at":"","queued_on":""}] | .queued |= reverse' "$CCXP_LEDGER_FILE" >"$CCXP_LEDGER_FILE.n" && mv "$CCXP_LEDGER_FILE.n" "$CCXP_LEDGER_FILE"
+  run bash "$L" queue pop; [ "$status" -eq 0 ]; [ "$(jq -r .job <<<"$output")" = 62 ]
+}
+
+@test "queue pop: a missing saved prompt stops the pop (exit 4) and changes nothing" {
+  qadd 71 "lost prompt"
+  rm -f "$(bash "$L" queue list --json | jq -r '.[0].prompt')"
+  run bash "$L" queue pop; [ "$status" -eq 4 ]; [[ "$output" == *"saved prompt of queued r71 is missing"* ]]
+  [ "$(bash "$L" queue list --json | jq -r 'map(.job) | join(",")')" = 71 ]
+  [ "$(bash "$L" show | jq -r '.running | length')" = 0 ]
+  bash "$L" queue drop 71
+  [ "$(bash "$L" queue list | wc -l | tr -d ' ')" = 0 ]
+}
+
 @test "queue list: oldest first as TSV, --json, nothing when empty" {
   run bash "$L" queue list; [ "$status" -eq 0 ]; [ -z "$output" ]
   qadd 11 "older"; qadd 12 "newer"

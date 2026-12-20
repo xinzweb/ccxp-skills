@@ -28,7 +28,8 @@
 #                                 adding a queued number again replaces the row and keeps its place. Prints q<n>. The rows survive a restart.
 #   ledger.sh queue list [--json]   the queued rows, oldest first; TSV: job title queued_at agent flags context prompt ("-" = empty)
 #   ledger.sh queue pop           take the OLDEST queued row and start it (a started `running` row, so a dispatcher dying before the Agent call leaves a row reconcile
-#                                 finds); prints it as one JSON line (job title context prompt agent flags task no_task); exit 3 and no output when the queue is empty.
+#                                 finds); prints it as one JSON line (job title context prompt agent flags task no_task); exit 3 and no output when the queue is empty,
+#                                 exit 4 (nothing changed) when the oldest row's saved prompt file is gone: re-add or drop it.
 #                                 Dispatch it with its saved prompt and the description `#<job> <title>`
 #   ledger.sh queue drop <n>      remove a queued row and the prompt copy `queue add --prompt-stdin` saved; exit 1 when it is not queued
 #   ledger.sh set-started <n> HH:MM   set a running row's start time (24h, validated)
@@ -1726,17 +1727,23 @@ ledger-queue-add() {
   [[ -n "$title" ]] || { echo "ledger: queue add needs a title" >&2; return 2; }
   [[ "$PSTDIN" == true || "$HAVE_PF" == true ]] \
     || { echo "ledger: queue add needs the job prompt (--prompt-stdin or --prompt-file <abs path>): a queued job is dispatched from it" >&2; return 2; }
+  [[ "$HAVE_AGT" == true && -n "$AGT" ]] || { echo "ledger: queue add needs --agent <type>/<model> (a queued job is dispatched from the row)" >&2; return 2; }
+  if [[ "$HAVE_PF" == true && "$PSTDIN" != true ]]; then
+    [[ -f "$PF" && -r "$PF" ]] || { echo "ledger: --prompt-file is not a readable file: $PF" >&2; return 2; }
+    ledger-secret-like "$(head -c 200000 "$PF")" && { echo "ledger: prompt looks like it holds a credential; not queued" >&2; return 2; }
+  fi
   [[ -n "$CTX" ]] || echo "ledger: warning: queue add without --context (every item needs a context file)" >&2
   if ledger-read | jq -e --argjson n "$n" "$LEDGER_JQ_RUNNING"'.running | any(.job == $n and started)' >/dev/null 2>&1; then
     echo "ledger: r$n is running, not queued" >&2; return 1
   fi
   if [[ "$PSTDIN" == true ]]; then PF=$(ledger-save-prompt "$n") || return 2; HAVE_PF=true; fi
-  ledger-update "$LEDGER_JQ_RUNNING"'((.queued // []) | map(select(.job == $n)) | .[0]) as $old
-    | ({job: $n, title: $t, context: $c, prompt: $p, agent: $a, flags: $f, task: $tk, no_task: $nt,
-        queued_at: ($old.queued_at // $hm), queued_on: ($old.queued_on // $day)} + $sc) as $row
-    | .queued = (if $old then (.queued | map(if .job == $n then $row else . end)) else ((.queued // []) + [$row]) end)
-    | .running |= map(select(((.job == $n) and reserved) | not))
-    | .lifetime_jobs = ([.lifetime_jobs, $n] | max)' \
+  ledger-update "$LEDGER_JQ_RUNNING"'if (.running | any(.job == $n and started)) then error("running") else
+      ((.queued // []) | map(select(.job == $n)) | .[0]) as $old
+      | ({job: $n, title: $t, context: $c, prompt: $p, agent: $a, flags: $f, task: $tk, no_task: $nt,
+          queued_at: ($old.queued_at // $hm), queued_on: ($old.queued_on // $day)} + $sc) as $row
+      | .queued = (if $old then (.queued | map(if .job == $n then $row else . end)) else ((.queued // []) + [$row]) end)
+      | .running |= map(select(((.job == $n) and reserved) | not))
+      | .lifetime_jobs = ([.lifetime_jobs, $n] | max) end' \
     --argjson n "$n" --arg t "$title" --arg c "$CTX" --arg p "$PF" --arg a "$AGT" --arg f "$FLG" --arg tk "$TASK" --arg nt "$NOTASK" \
     --arg hm "$(date +%H:%M)" --arg day "$(date +%F)" --argjson sc "$(ledger-scope-stamp)" || return 1
   printf 'q%s\n' "$n"
@@ -1755,10 +1762,12 @@ ledger-queue-list() {
 # Exit 3 and nothing on stdout when the queue is empty. The caller dispatches it with the saved prompt and the description `#<job> <title>`.
 ledger-queue-pop-locked() {
   local row n pf sha=""
-  row=$(ledger-view | jq -c '.queued[0] // empty') || return 1
+  # the oldest row whose number is not already a started row (a stale duplicate is never popped over a running job)
+  row=$(ledger-view | jq -c "$LEDGER_JQ_RUNNING"'(.running | map(select(started) | .job)) as $run | ((.queued // []) | map(select(.job as $j | ($run | index($j)) == null)) | .[0]) // empty') || return 1
   [[ -n "$row" ]] || { echo "ledger: the queue is empty" >&2; return 3; }
   n=$(jq -r '.job' <<<"$row"); pf=$(jq -r '.prompt' <<<"$row")
-  [[ -n "$pf" && -f "$pf" ]] && sha=$(ledger-sha "$pf")
+  [[ -n "$pf" && -f "$pf" && -r "$pf" ]] || { echo "ledger: the saved prompt of queued r$n is missing ($pf); nothing popped. Re-add it (queue add $n ...) or queue drop $n" >&2; return 4; }
+  sha=$(ledger-sha "$pf")
   ledger-log-start "$n"
   ledger-update-locked '.queued = ((.queued // []) | map(select(.job != $r.job)))
     | .running = ([.running[] | select(.job != $r.job)]
@@ -1772,14 +1781,20 @@ ledger-queue-pop-locked() {
 ledger-queue-pop() { ledger-with-lock "$(ledger-file).lock" ledger-queue-pop-locked; }
 
 # ledger.sh queue drop <n>: remove a queued row and its saved prompt (only the copy `queue add --prompt-stdin` made). Exit 1 when not queued.
+ledger-queue-drop-locked() {
+  local n="$1" pf own
+  pf=$(ledger-read | jq -r --argjson n "$n" '[(.queued // [])[] | select(.job == $n) | .prompt][0] // empty')
+  ledger-read | jq -e --argjson n "$n" '(.queued // []) | any(.job == $n)' >/dev/null 2>&1 || { echo "ledger: r$n is not queued" >&2; return 1; }
+  ledger-update-locked '.queued = ((.queued // []) | map(select(.job != $n)))' --argjson n "$n" || return 1
+  own="$(ledger-prompt-dir)/$n.md"
+  # the prompt copy goes only when no started row of the same number uses it (a pop that won an earlier race keeps it)
+  if [[ -n "$pf" && "$pf" == "$own" && -f "$pf" ]] \
+     && ! ledger-read | jq -e --argjson n "$n" "$LEDGER_JQ_RUNNING"'.running | any(.job == $n and started)' >/dev/null 2>&1; then unlink "$pf" 2>/dev/null; fi
+  return 0
+}
 ledger-queue-drop() {
   ledger-int "${1:-}" || return 2
-  local n pf own; n=$((10#$1)); pf=$(ledger-read | jq -r --argjson n "$n" '[(.queued // [])[] | select(.job == $n) | .prompt][0] // empty')
-  ledger-read | jq -e --argjson n "$n" '(.queued // []) | any(.job == $n)' >/dev/null 2>&1 || { echo "ledger: r$n is not queued" >&2; return 1; }
-  ledger-update '.queued = ((.queued // []) | map(select(.job != $n)))' --argjson n "$n" || return 1
-  own="$(ledger-prompt-dir)/$n.md"
-  [[ -n "$pf" && "$pf" == "$own" && -f "$pf" ]] && unlink "$pf" 2>/dev/null
-  return 0
+  ledger-with-lock "$(ledger-file).lock" ledger-queue-drop-locked "$((10#$1))"
 }
 
 ledger-queue() {
@@ -1834,6 +1849,7 @@ ledger() {
                           started_at: (if $hs then $s elif ($old.started_at // "") != "" then $old.started_at else $hm end)}
                          + ($sc + ($old | {repo, session, session_label, aliases} | with_entries(select(.value != null and .value != ""))))] | sort_by(.job))
         | .lifetime_jobs = ([.lifetime_jobs, $n] | max)
+        | (if has("queued") then .queued |= map(select(.job != $n)) else . end)
         | (.running[] | select(.job == $n) | .thread) as $jt
         | if $jt != "" and (.threads | map(.slug) | index($jt)) then
             .threads |= map(if .slug == $jt then .links.jobs = ((.links.jobs + [$n]) | unique) else .links.jobs -= [$n] end)
@@ -1846,7 +1862,7 @@ ledger() {
       ledger-int "${1:-}" || return 2
       local pf warn; pf="$(ledger-prompt-dir)/$((10#$1)).md"
       warn=$(ledger-read | jq -r --argjson n "$((10#$1))" "$LEDGER_JQ_TASK"'.running[] | select(.job == $n and untasked) | "r\(.job)"' 2>/dev/null) || warn=""
-      ledger-update '.running |= map(select(.job != $n))' --argjson n "$((10#$1))" || return 1
+      ledger-update '.running |= map(select(.job != $n)) | (if has("queued") then .queued |= map(select(.job != $n)) else . end)' --argjson n "$((10#$1))" || return 1
       [[ -f "$pf" ]] && unlink "$pf" 2>/dev/null
       [[ -z "$warn" ]] || echo "ledger: warning: $warn is a repo-changing job that ended without a task id; file one with /task new and drive it, or pass --no-task \"<reason>\" (see agent-pairing/task-per-job.md)" >&2
       return 0 ;;
