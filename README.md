@@ -15,7 +15,7 @@ or config-driven via environment variables with no baked-in default.
 ## Install
 
 This repo is a Claude Code plugin *and* its own single-plugin marketplace,
-so `/plugin` can install all 59 skills in one step:
+so `/plugin` can install all 58 skills in one step:
 
 ```
 /plugin marketplace add xinzweb/ccxp-skills
@@ -139,7 +139,6 @@ Per-repo CI secret (set in each repo's GitHub settings, not locally):
 | `design-score` | Deterministic 0–100 structural score gating a design doc's Phase 2 → Phase 3 |
 | `quality-probe` | Measure code quality on a task's touched files, record to `dev/quality/metrics.jsonl` |
 | `journal-compact` | Compact a month of `dev/JOURNAL/` into a digest |
-| `repo-conventions` | Deprecated alias for `/repo conventions` (prints a one-line notice, then does the same); removed in the next MAJOR release |
 | `repo` | List or scan for the repos on this machine (git repos with a `dev/TODO/`), or `switch <name>` to point ccxp's backlog and queue lookups at another clone (no `cd`; `switch -` or `--reset` resets; an unregistered name triggers one scan first); `sync [<name> \| --all]` fast-forwards your clones of the registered repos of this profile and GitHub account (default branch, no modified tracked files, `--ff-only`, never prunes or touches anything else; opt-in SessionStart auto-sync with `CCXP_AUTO_SYNC=1`); `conventions` (`check`, `sync`, `show`, `setup`) checks or sets up a repo against the CLAUDE.md/guidelines.md structure, `dev/` TODO lifecycle and conventions lint, and switches the branch policy (was the skill `repo-conventions`) |
 | `skill-conventions` | Conventions for authoring a SKILL.md in this suite |
 
