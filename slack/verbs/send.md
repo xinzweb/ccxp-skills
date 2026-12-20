@@ -35,6 +35,7 @@ Example usage (illustrative, not the only options):
 - Optional channel: `--channel <name>` — a whitelisted name, maps to `SLACK_WEBHOOK_URL_<NAME_UPPERCASED>` (default: absent, uses plain `SLACK_WEBHOOK_URL`)
 - Then either a plain text message or structured flags:
   - `/slack send hello world`
+  - `/slack hello world` and `/slack --channel cloud hello` (the bare 10.0.0 form: the router treats a first word that is not a verb as `send`)
   - `/slack send --channel cloud --product "AcmeDB Cloud" --version "0.5.0" --status success`
 
 ## Prerequisites
