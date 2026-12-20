@@ -14,9 +14,9 @@ REPO_ROOT="$(cd "$(dirname "$BATS_TEST_FILENAME")/.." && pwd)"
 }
 
 @test "slack: no SKILL.md prefixes SLACK_WEBHOOK_URL=\"\$SLACK_WEBHOOK_URL_<X>\" (expands before .env load)" {
-  run grep -rEn 'SLACK_WEBHOOK_URL="\$SLACK_WEBHOOK_URL_' "$REPO_ROOT" --include=SKILL.md
-  # the one allowed mention is slack/SKILL.md explaining why NOT to do it
-  [ "$(printf '%s\n' "$output" | grep -vc '^'"$REPO_ROOT"'/slack/SKILL.md')" -eq 0 ]
+  run grep -rEn 'SLACK_WEBHOOK_URL="\$SLACK_WEBHOOK_URL_' "$REPO_ROOT" --include=SKILL.md --include=send.md
+  # the one allowed mention is slack/verbs/send.md explaining why NOT to do it
+  [ "$(printf '%s\n' "$output" | grep -vc '^'"$REPO_ROOT"'/slack/verbs/send.md')" -eq 0 ]
 }
 
 @test "autopilot: WAITING is its own backed-off bucket, not Progress" {

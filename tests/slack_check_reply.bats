@@ -112,8 +112,8 @@ JSON
 }
 
 @test "slack-check-reply SKILL.md calls the scripts and no longer hand-edits the state file" {
-  grep -q 'slack-check-reply/scripts/pending.sh' "$REPO_ROOT/slack-check-reply/SKILL.md"
-  grep -q 'slack-check-reply/scripts/fix-ref.sh' "$REPO_ROOT/slack-check-reply/SKILL.md"
-  run grep -nE 'mkdir -p \.claude/state|Update the state file' "$REPO_ROOT/slack-check-reply/SKILL.md"
+  grep -q 'slack-check-reply/scripts/pending.sh' "$REPO_ROOT/slack/verbs/replies.md"
+  grep -q 'slack-check-reply/scripts/fix-ref.sh' "$REPO_ROOT/slack/verbs/replies.md"
+  run grep -nE 'mkdir -p \.claude/state|Update the state file' "$REPO_ROOT/slack/verbs/replies.md"
   [ "$status" -eq 1 ]
 }

@@ -92,7 +92,7 @@ bash <skills-root>/ccxp/scripts/ritual-job.sh skip-sync \
 
 One cheap, idempotent prune keeps session-coordination state lean.
 
-**1. Resolved drive-thread escalations.** `/drive` records Slack escalations in `.claude/state/drive-threads.json` (gitignored — local session state, never committed) and `/slack-check-reply` flips them to `resolved: true` once a reply lands. Resolved entries are dead weight: nothing reads them, but every `/drive` Phase 0.5 re-reads the whole file. Prune resolved entries older than 7 days (the grace window keeps recently-resolved threads scrollable):
+**1. Resolved drive-thread escalations.** `/drive` records Slack escalations in `.claude/state/drive-threads.json` (gitignored — local session state, never committed) and `/slack replies` flips them to `resolved: true` once a reply lands. Resolved entries are dead weight: nothing reads them, but every `/drive` Phase 0.5 re-reads the whole file. Prune resolved entries older than 7 days (the grace window keeps recently-resolved threads scrollable):
 
 ```bash
 bash <skills-root>/ccxp/scripts/prune-drive-threads.sh
@@ -153,10 +153,10 @@ Still yours: item 5b, reading the files it names (`journal_yesterday`, `previous
 3. **PRs opened/updated**: `gh pr list --state open --json number,title,updatedAt`
 4. **Journal entries**: Check `dev/JOURNAL/` for files dated yesterday
 5. **Current drive-threads**: `bash <skills-root>/_threads/threads.sh list --unresolved` for unresolved escalations. This is this clone's local view only (the file is per-clone by design); escalations posted from other clones or as plain channel messages are absent, so a standup that shows "0 open escalations" must say "in this clone's state" and cross-check live Slack before claiming none.
-   5b. **Check for maintainer replies — MANDATORY every tick**: run `/slack-check-reply all`.
+   5b. **Check for maintainer replies — MANDATORY every tick**: run `/slack replies all`.
 
-   - This is not optional and not skippable on the basis of any prior-tick note: a reply can land between any two ticks, and the maintainer often answers **in the daily standup thread** (one reply resolving several blockers at once), which the patched `/slack-check-reply` discovers and reads.
-   - **The MCP slack user CAN read the standup channel even though it is a private channel** — use `slack_search_public_and_private` (NOT `slack_search_public`, which only sees public channels and returns nothing here) and `slack_read_thread` with the channel_id+ts. In a headless tick `/slack-check-reply` uses the bot-token helper (`_slack/webapi.sh`) instead; without MCP or `SLACK_BOT_TOKEN` it reports "no Slack access", which is not a reason to skip the step.
+   - This is not optional and not skippable on the basis of any prior-tick note: a reply can land between any two ticks, and the maintainer often answers **in the daily standup thread** (one reply resolving several blockers at once), which the patched `/slack replies` discovers and reads.
+   - **The MCP slack user CAN read the standup channel even though it is a private channel** — use `slack_search_public_and_private` (NOT `slack_search_public`, which only sees public channels and returns nothing here) and `slack_read_thread` with the channel_id+ts. In a headless tick `/slack replies` uses the bot-token helper (`_slack/webapi.sh`) instead; without MCP or `SLACK_BOT_TOKEN` it reports "no Slack access", which is not a reason to skip the step.
    - **Disregard any prior daily-summary note claiming "MCP can't see the channel" / "can't re-read replies from a fresh session" — that was a wrong conclusion from using the public-only search; overwrite it.** A reply preempts: split a batched standup reply into per-task directives, treat each as resolving that blocker, and file any new scope it raises as follow-up tasks.
 
 6. **Previous ccxp summary**: Read the most recent `dev/JOURNAL/*-daily-summary.md` for continuity (for continuity only — never let a prior note about Slack-unreadability suppress step 5b)
@@ -170,7 +170,7 @@ Still yours: item 5b, reading the files it names (`journal_yesterday`, `previous
 
 **It is a gate, evaluated here using checks 1.1 already gathered (plus two cheap peeks) — it never skips a mandatory check.** A "cheap hold" requires **all** of:
 
-- **No new maintainer reply** — `/slack-check-reply all` (step 1.1#5b, already run — *mandatory, never skipped*) returned nothing actionable.
+- **No new maintainer reply** — `/slack replies all` (step 1.1#5b, already run — *mandatory, never skipped*) returned nothing actionable.
 - **Nightly all-green** — a cheap peek (`gh run list --branch main --created ">=<last-tick>"`, conclusions only — *not* a full Phase-1.5 RCA) shows no new `failure`.
 - **No drainable PR** — Phase 0 (`/pr address`) already exited non-actionable (every open PR `owned:`/draft/blocked, nothing `mine`/`free`/`untracked` + mergeable).
 - **No clean autonomous leg** — `/task next` yields nothing workable: its top candidates are all peer-owned / external-blocked. This is the **genuine-gate** determination from Phase 3 ("VPN and the Workflow tool are tools, not walls"), **not** the reflexive "all gated" bail — each candidate maps to a concrete gate.
@@ -187,7 +187,7 @@ Anything other than an explicit `DECISION=hold` (`full`, exit 2, no output) mean
 **When the gate holds — cheap-hold action:**
 
 1. Post the **compact, bulleted** hold note (the script's `--note` text) to the standup channel, **threaded under the day's
-   standup parent** (discover it live, exactly as `/slack-check-reply` does —
+   standup parent** (discover it live, exactly as `/slack replies` does —
    `slack_search_public_and_private` for the latest `"Daily Standup"`, reply with `thread_ts`; in cron, `_slack/webapi.sh find-by-text` for it and `_slack/webapi.sh post <standup-id> <text> <ts>`).
    Same scannability principle as the full standup's Weekly focus/Attribution/Blockers sections
    (maintainer feedback, 2026-07-19) — a dense single line is still hard to read even when it's
@@ -416,7 +416,7 @@ miss streak on the daily standup, 2026-07-30 through 2026-08-05. Don't let a fai
    one retry on error — per the design decision ("don't loop retries in a single session — 2 attempts
    is enough evidence per occurrence"). Looping past that second attempt is not warranted.
 2. If the tool is unavailable or both attempts error, fall back immediately to the wrapper around the
-   script the `/slack` skill's `dev` channel uses (routes to whichever channel `SLACK_WEBHOOK_URL_DEV` is bound to).
+   script the `/slack send` skill's `dev` channel uses (routes to whichever channel `SLACK_WEBHOOK_URL_DEV` is bound to).
    It prints a one-line status, appends it to the journal file, and exits 1 on failure (it can't
    rely on `slack-send.sh`'s exit code — that exits 0 on a webhook 404):
 
@@ -428,7 +428,7 @@ miss streak on the daily standup, 2026-07-30 through 2026-08-05. Don't let a fai
    bash <skills-root>/slack/scripts/slack-fallback.sh --journal dev/JOURNAL/YYYY-MM-DD-daily-summary.md "$STANDUP_MESSAGE"
    ```
 
-   Requires `SLACK_WEBHOOK_URL_DEV` resolvable via the same three-tier lookup `slack/SKILL.md`'s
+   Requires `SLACK_WEBHOOK_URL_DEV` resolvable via the same three-tier lookup `slack/verbs/send.md`'s
    Prerequisites documents for every webhook var: an already-exported env var, then
    `~/.claude/.env` (machine-global, recommended), then the working repo's own `.env`
    (see your own repo's secrets-rotation docs for how that's provisioned, e.g. 1Password-routed).
@@ -440,7 +440,7 @@ miss streak on the daily standup, 2026-07-30 through 2026-08-05. Don't let a fai
    - Posts under the generic webhook-configured identity, not a distinct bot name (the same
      identity gap `SLACK_WEBHOOK_URL_DEV`'s other consumers already have).
    - The webhook response carries no message `ts`, so this session can't thread a same-tick reply
-     directly onto the post it just sent. `/slack-check-reply`'s live
+     directly onto the post it just sent. `/slack replies`'s live
      `slack_search_public_and_private` discovery is unaffected — a webhook-posted message is
      searchable and repliable-to like any other once found — so next-tick reply-checking still
      works; only *this* tick's immediate self-threading is unavailable.
@@ -562,7 +562,7 @@ Invoke `/drive` and monitor it. `/drive` runs in continuous mode (complete task 
 |-------------|-------------|
 | Task completed + no unblocked tasks remain | Report "All tasks clear." Wait. |
 | Task parked + no other unblocked tasks | Report parking lot status. Wait. |
-| Escalation sent (design decision, blocker) | Report escalation. Wait for reply (via `/slack-check-reply`). Re-invoke `/drive` once resolved. |
+| Escalation sent (design decision, blocker) | Report escalation. Wait for reply (via `/slack replies`). Re-invoke `/drive` once resolved. |
 | Error or unexpected exit | Diagnose: read the last tool output, check git status. If recoverable (e.g., transient API error, merge conflict), fix and re-invoke. If not, slack the user and stop. |
 | Context budget exhaustion | Report progress so far. The next cron invocation picks up where this left off. |
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# fix-ref.sh <key> <channel_id> <message_ts> — /slack-check-reply step 4: after
+# fix-ref.sh <key> <channel_id> <message_ts> — /slack replies step 4: after
 # the search fallback recovers a stale thread reference, write the corrected
 # channel_id/message_ts back. Only those two fields change (type, summary,
 # sent_at and resolved state are kept); the write is atomic and goes through

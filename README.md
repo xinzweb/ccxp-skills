@@ -50,7 +50,7 @@ shares:
   graceful-degrade — nothing here is required just to use the suite:
   - `SLACK_WEBHOOK_URL` / `SLACK_WEBHOOK_URL_<NAME>` — incoming webhooks for
     the `slack` skill's channels; `<NAME>` maps to `--channel <name>`
-    (uppercased). See `slack/SKILL.md`. `SLACK_WEBHOOK_URL_DEV` is also what
+    (uppercased). See `slack/verbs/send.md`. `SLACK_WEBHOOK_URL_DEV` is also what
     `/ccxp`, `/retro` and `/ipm` post through when the Slack MCP tool is
     unavailable (headless cron); a failed post is logged, never silent.
   - `CCXP_SLACK_CHANNEL` — the one channel every daily-ccxp Slack use
@@ -121,6 +121,8 @@ Skills are named in two tiers: a plain verb (`/drive`, `/task`) or a domain with
 | `/nightly-check` | `/ci check` |
 | `/email-triage` | `/mail triage` |
 | `/inbox-clean` | `/mail clean` |
+| `/slack` | `/slack send` |
+| `/slack-check-reply` | `/slack replies` |
 
 ## Skills included
 
@@ -160,9 +162,8 @@ Skills are named in two tiers: a plain verb (`/drive`, `/task`) or a domain with
 
 | Skill | Purpose |
 |-------|---------|
-| `slack` | Send a Slack notification to a configured channel |
+| `slack` | `/slack send\|replies`: send a Slack notification to a configured channel (`send`), or check for replies on the escalation threads `/drive` opened and the daily standup thread (`replies`) |
 | `routine` | List, run, enable and report configured routines |
-| `slack-check-reply` | Check replies on escalation/standup Slack threads |
 | `mail` | `/mail triage\|clean`: triage the Gmail inbox (summary, top action item, Slack the result) or clean it (archive, label, draft replies for review, never send; `rules` manages the clean rules) |
 | `biz-review` | Read-only business review: runs the sections named in a profile config (any plugin's skills, plus built-in `queue-health` and a needs-reply `email-digest`) and prints one green/amber/red report with the top 3 actions |
 | `1password-env-setup` | Bootstrap a repo's `.env` via `op inject`, plus a content-hash `.envrc` and a standalone `refresh-env` helper |

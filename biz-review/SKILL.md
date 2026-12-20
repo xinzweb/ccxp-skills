@@ -8,7 +8,7 @@ argument-hint: "[--section <name>] [--config <file>] [--no-slack]"
 
 > `<skills-root>` = this skill's "Base directory" minus its last component; substitute the literal path (`skill-conventions` §9).
 
-Runs each section named in a profile config and assembles one report: a headline, a status per section (green, amber, red) with one line of evidence, and the top 3 actions. **Read-only**: writes nothing to repos, Gmail or any vendor. The only output besides the terminal is one Slack message through `/slack` (skipped with `--no-slack`).
+Runs each section named in a profile config and assembles one report: a headline, a status per section (green, amber, red) with one line of evidence, and the top 3 actions. **Read-only**: writes nothing to repos, Gmail or any vendor. The only output besides the terminal is one Slack message through `/slack send` (skipped with `--no-slack`).
 
 - `BR=<skills-root>/biz-review/scripts/biz-review.sh` (keep cwd on the working repo).
 - A section is a skill to invoke. The sections themselves live in whatever plugin owns them (`<plugin>:<skill>`); this skill has no company knowledge.
@@ -29,7 +29,7 @@ Runs each section named in a profile config and assembles one report: a headline
    - `email-digest` (built-in): see "email-digest" below.
    - A skill that is missing, errors or prints no block gets `STATUS: unknown` and `EVIDENCE: <why, one line>`; never stop the review for one section.
 3. **Assemble**: `bash $BR assemble --dir "$D"` prints the report. Show it verbatim.
-4. **Slack**: unless `--no-slack`, send the report through `/slack` (the notification channel, never a section's raw output). The record of a routine run is the routine's own.
+4. **Slack**: unless `--no-slack`, send the report through `/slack send` (the notification channel, never a section's raw output). The record of a routine run is the routine's own.
 
 ## Section format
 

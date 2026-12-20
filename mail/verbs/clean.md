@@ -43,7 +43,7 @@ Cleans the inbox after `/mail triage` has read it: archives noise, labels what s
    - When unsure, leave the thread alone.
 3. **Plan**: pipe the TSV to `bash $IC plan [--dry-run] [--routine <name>]`. Exit 4 means a refused action, 5 a missing capability: fix the plan, never work around it. Without `--dry-run` it prints `undo=<file>`; no Gmail call before that line.
 4. **Apply**: make the printed calls in order, exactly as printed. The draft gets the `ccxp/draft-for-review` label right after `create_draft`.
-5. **Report** (Slack through `/slack` unless `--no-slack`): counts per action, the draft threads as Gmail links, the undo file path, and **whether coverage was complete** (`coverage=complete|incomplete reason=...` from `plan --windows`, or "paged to the end" when `nextPageToken` was used). Never report a partial read as the whole inbox. No subjects of sensitive mail, no body text.
+5. **Report** (Slack through `/slack send` unless `--no-slack`): counts per action, the draft threads as Gmail links, the undo file path, and **whether coverage was complete** (`coverage=complete|incomplete reason=...` from `plan --windows`, or "paged to the end" when `nextPageToken` was used). Never report a partial read as the whole inbox. No subjects of sensitive mail, no body text.
 6. **Undo**: `bash $IC undo <file>` prints the reverse calls; drafts are listed for removal by hand.
 
 ## Owner rules

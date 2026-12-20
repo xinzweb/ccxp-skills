@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# pending.sh [<task-id> | all | standup] — /slack-check-reply step 1: which
+# pending.sh [<task-id> | all | standup] — /slack replies step 1: which
 # escalation threads from drive-threads.json to read. Read-only; the state file
 # is owned by _threads/threads.sh (this script never touches it directly).
 #

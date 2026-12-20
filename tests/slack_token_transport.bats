@@ -12,7 +12,7 @@ load test_helper
 }
 
 @test "drive escalation text no longer says MCP is the only way" {
-  run grep -n 'use the MCP `slack_send_message` tool (not the `/slack` webhook) so that' "$REPO_ROOT/drive/SKILL.md"
+  run grep -n 'use the MCP `slack_send_message` tool (not the `/slack send` webhook) so that' "$REPO_ROOT/drive/SKILL.md"
   [ "$status" -ne 0 ]
 }
 

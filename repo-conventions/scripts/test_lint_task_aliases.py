@@ -61,6 +61,7 @@ class MatchTest(unittest.TestCase):
                    "cleanup-branch": "/pr cleanup"}
         renamed.update({"labrun-rca": "/ci alert", "nightly-rca": "/ci nightly", "nightly-check": "/ci check"})
         renamed.update({"email-triage": "/mail triage", "inbox-clean": "/mail clean"})
+        renamed.update({"slack": "/slack send", "slack-check-reply": "/slack replies"})
         for k, v in renamed.items():
             self.assertEqual(lta.REPLACEMENTS[k], v)
         self.assertEqual(set(lta.REPLACEMENTS), set(want) | set(renamed))
