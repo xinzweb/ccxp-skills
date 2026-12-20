@@ -1,4 +1,4 @@
-# Owner rules for /inbox-clean
+# Owner rules for /mail clean
 
 Detail for `inbox-clean/SKILL.md` "Owner rules" (T20261211-188420).
 

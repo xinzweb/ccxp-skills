@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Owner inbox rules for /inbox-clean (T20261211-188420).
+"""Owner inbox rules for /mail clean (T20261211-188420).
 
 The rules file is a YAML list in the owner's PRIVATE profile (default <profile>/ccxp-inbox-rules.yml, mode 600).
 It holds addresses, so nothing here prints a match value to stdout except `export-gmail`, `list --full` and `match`

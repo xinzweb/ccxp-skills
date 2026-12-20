@@ -15,7 +15,7 @@ setup() {
   mkdir -p "$REPO/dev/TODO"
   git -C "$REPO" init -q
   git -C "$REPO" remote add origin git@example.com:acme/widgets.git
-  printf 'routines:\n  inbox:\n    steps: [{skill: "/inbox-clean"}]\n' >"$REPO/dev/.routines.yml"
+  printf 'routines:\n  inbox:\n    steps: [{skill: "/mail", args: "clean"}]\n' >"$REPO/dev/.routines.yml"
 }
 
 @test "tools lists only read, label, archive and draft tools" {
@@ -42,9 +42,9 @@ setup() {
 }
 
 @test "SKILL.md documents all as the default window, paging and the run size" {
-  run grep -c -E -- '--window all' "$REPO_ROOT/inbox-clean/SKILL.md"; [ "$output" -ge 1 ]
-  run grep -E -- 'default.*all|all.*default' "$REPO_ROOT/inbox-clean/SKILL.md"; [ "$status" -eq 0 ]
-  run grep -E -- 'nextPageToken|pageToken' "$REPO_ROOT/inbox-clean/SKILL.md"; [ "$status" -eq 0 ]
+  run grep -c -E -- '--window all' "$REPO_ROOT/mail/verbs/clean.md"; [ "$output" -ge 1 ]
+  run grep -E -- 'default.*all|all.*default' "$REPO_ROOT/mail/verbs/clean.md"; [ "$status" -eq 0 ]
+  run grep -E -- 'nextPageToken|pageToken' "$REPO_ROOT/mail/verbs/clean.md"; [ "$status" -eq 0 ]
 }
 
 @test "check-tool: send-type tools exit 4, unknown exits 1, allowed exits 0" {
@@ -318,23 +318,23 @@ function days_of() { bash -c 'source "$1"; ic-date-days "$2"' x "$IC" "$1"; }
 
 @test "SKILL.md documents window slicing, the coverage report and the default undo dir" {
   for w in 'window' 'coverage' 'ccxp-inbox-clean' 'nextPageToken'; do
-    run grep -c -- "$w" "$REPO_ROOT/inbox-clean/SKILL.md"; [ "$output" -ge 1 ]
+    run grep -c -- "$w" "$REPO_ROOT/mail/verbs/clean.md"; [ "$output" -ge 1 ]
   done
-  run grep -n 'CCXP_INBOX_CLEAN_DIR' "$REPO_ROOT/inbox-clean/SKILL.md"; [ "$status" -ne 0 ]
-  run grep -c -E 'ignores epoch' "$REPO_ROOT/inbox-clean/SKILL.md"; [ "$output" -ge 1 ]
-  run grep -c -E 'after:YYYY/MM/DD before:YYYY/MM/DD' "$REPO_ROOT/inbox-clean/SKILL.md"; [ "$output" -ge 1 ]
-  run grep -n -E 'epoch seconds, newest|one hour still' "$REPO_ROOT/inbox-clean/SKILL.md"; [ "$status" -ne 0 ]
+  run grep -n 'CCXP_INBOX_CLEAN_DIR' "$REPO_ROOT/mail/verbs/clean.md"; [ "$status" -ne 0 ]
+  run grep -c -E 'ignores epoch' "$REPO_ROOT/mail/verbs/clean.md"; [ "$output" -ge 1 ]
+  run grep -c -E 'after:YYYY/MM/DD before:YYYY/MM/DD' "$REPO_ROOT/mail/verbs/clean.md"; [ "$output" -ge 1 ]
+  run grep -n -E 'epoch seconds, newest|one hour still' "$REPO_ROOT/mail/verbs/clean.md"; [ "$status" -ne 0 ]
 }
 
-@test "the inbox routine example runs /inbox-clean --routine inbox --no-slack, with a profile-only allow note" {
+@test "the inbox routine example runs /mail clean --routine inbox --no-slack, with a profile-only allow note" {
   Y="$REPO_ROOT/agent-pairing/routines.examples.yml"
-  run grep -E '^\s+- \{skill: "/inbox-clean", args: "--routine inbox --no-slack"\}' "$Y"; [ "$status" -eq 0 ]
+  run grep -E '^\s+- \{skill: "/mail", args: "clean --routine inbox --no-slack"\}' "$Y"; [ "$status" -eq 0 ]
   run grep -E 'allow: \[gmail.label, gmail.archive, gmail.draft\]' "$Y"; [ "$status" -eq 0 ]
   run grep -iE 'not implemented|lands with T20261116-391393' "$Y" "$REPO_ROOT/agent-pairing/rituals.md"; [ "$status" -ne 0 ]
 }
 
 @test "--routine: capability comes only from the profile file; the repo file cannot grant it" {
-  printf 'routines:\n  inbox:\n    steps: [{skill: "/inbox-clean"}]\n    allow: [gmail.archive, gmail.label]\n' >"$REPO/dev/.routines.yml"
+  printf 'routines:\n  inbox:\n    steps: [{skill: "/mail", args: "clean"}]\n    allow: [gmail.archive, gmail.label]\n' >"$REPO/dev/.routines.yml"
   run bash "$IC" plan --dry-run --routine inbox --repo "$REPO" <<<$'abc123\tarchive'
   [ "$status" -eq 5 ]
   printf 'routines:\n  inbox:\n    allow: [gmail.archive, gmail.label]\n' >"$CCXP_ROUTINES_PROFILE_FILE"
@@ -374,11 +374,11 @@ function days_of() { bash -c 'source "$1"; ic-date-days "$2"' x "$IC" "$1"; }
   run grep -E '^(send_message|reply|forward|trash|mark|delete)' <<<"$output"
   [ "$status" -ne 0 ]
   # the SKILL.md allowed-calls table rows name none of them
-  run bash -c "sed -n '/^## Allowed calls/,/^## Workflow/p' '$REPO_ROOT/inbox-clean/SKILL.md' | grep '^|' | grep -E 'send_message|reply|forward|trash|spam|delete'"
+  run bash -c "sed -n '/^## Allowed calls/,/^## Workflow/p' '$REPO_ROOT/mail/verbs/clean.md' | grep '^|' | grep -E 'send_message|reply|forward|trash|spam|delete'"
   [ "$status" -ne 0 ]
 }
 
 @test "email-triage names the inbox-clean carve-out and stays read-only" {
-  run grep -c 'inbox-clean' "$REPO_ROOT/email-triage/SKILL.md"
+  run grep -c 'mail clean' "$REPO_ROOT/mail/verbs/triage.md"
   [ "$output" -ge 2 ]
 }

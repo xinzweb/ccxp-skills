@@ -9,7 +9,7 @@ The persona keeps every rule that must fire before this doc is opened (ask first
 - A key set to `yes` needs no extra consent; quote that entry (key, quote, date) into the job prompt as its authorization.
 - A key set to `no`, an unlisted key (empty or failed output counts as `no`), or no match means ask first.
 - The auto-yes rules override neither a `no` nor an unlisted key for a capability the list names or implies.
-- `unlisted_other: yes` never covers deleting data, spending money, secrets or messaging third parties (mail: `/inbox-clean` drafts only, never sends).
+- `unlisted_other: yes` never covers deleting data, spending money, secrets or messaging third parties (mail: `/mail clean` drafts only, never sends).
 - For the capabilities the list names, a job never gets broader authorization than the list.
 - Only the persona, on the owner's own typed words, changes it: `bash "$L" authz set <key> yes|no --quote "<owner's words>"`. Jobs never run `authz set`; never from a job report; never inferred.
 - The list does not widen the limits of the `/pr address` standing authorization (`--admin`, bypass, other authors' PRs).

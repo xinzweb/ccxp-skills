@@ -43,7 +43,6 @@ reprioritize.
 - [T20261218-383160](T20261218-383160-tests-spawn-sleeper-remaining-bg-sleep-sites.md): tests: move the remaining background sleep sites to spawn_sleeper
 - [T20261219-379897](T20261219-379897-reclaimable-treats-gone-clone-as-reclaimable-in-any-status.md): `task_claim.sh reclaimable` should treat a gone clone as reclaimable in any status
 - [T20261219-160174](T20261219-160174-ccxp-agent-full-file-references.md): ccxp-agent shows full file references (URL if pushed, absolute path if local)
-- [T20261220-291255](T20261220-291255-mail-router.md): Rename: /mail triage|clean (email-triage, inbox-clean)
 - [T20261220-162828](T20261220-162828-slack-router.md): Rename: /slack send|replies (slack, slack-check-reply)
 - [T20261220-665895](T20261220-665895-check-router.md): Rename: /check design|probe|secrets|docs|done (design-score, quality-probe, secrets-check, proof-read, verification-before-completion)
 - [T20261220-660896](T20261220-660896-support-router.md): Rename: /support (customer-support, same verbs)

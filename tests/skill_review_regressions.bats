@@ -46,7 +46,7 @@ REPO_ROOT="$(cd "$(dirname "$BATS_TEST_FILENAME")/.." && pwd)"
 }
 
 @test "email-triage: read-only is a policy, not a claim about the connector" {
-  run grep -n 'connector is read-only' "$REPO_ROOT/email-triage/SKILL.md"
+  run grep -n 'connector is read-only' "$REPO_ROOT/mail/verbs/triage.md"
   [ "$status" -ne 0 ]
-  grep -q 'by policy' "$REPO_ROOT/email-triage/SKILL.md"
+  grep -q 'by policy' "$REPO_ROOT/mail/verbs/triage.md"
 }

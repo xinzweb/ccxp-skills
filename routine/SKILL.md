@@ -36,14 +36,14 @@ Runs and manages routines: named step lists defined by part 1 (`agent-pairing/ri
    - a failed step under `continue`: `done` after the last step ran, so a flaky step does not re-fire the whole routine;
    - a manual run (`manual-` key): no claim call at all. A crashed job leaves no `done`; the 6 h TTL of part 1 supersedes the claim.
 5. **Report** per the routine's `report:` (the record file is always written, so `last` and `/ccxp` standup can cite it):
-   - `slack`: one message through `/slack` to the configured notification channel only (d1-8 whitelist), carrying the summary and the status, never a step's raw output. A step whose skill already posts (`/email-triage` DMs unless `--no-slack`) must be declared with its no-post flag in the routine's `args` when `report: slack`, so there is one message. If no channel is configured, skip the post and say so.
+   - `slack`: one message through `/slack` to the configured notification channel only (d1-8 whitelist), carrying the summary and the status, never a step's raw output. A step whose skill already posts (`/mail triage` DMs unless `--no-slack`) must be declared with its no-post flag in the routine's `args` when `report: slack`, so there is one message. If no channel is configured, skip the post and say so.
    - `journal`: a `dev/JOURNAL/` entry through the repo's usual docs PR path, only for a repo routine (`scope: repo`); otherwise treat as `none`.
    - `none`: the record only.
 
 ## Safety
 
 - A step inherits the authorization of the job, nothing more. A routine never publishes, promotes, tags, releases or deletes (`trash.sh` only).
-- `allow:` (capabilities beyond what a skill declares) counts only from the profile file; part 1's loader drops it from the tracked and default layers with a warning. Check with `bash $RR allowed <name> <capability>` (exit 0 = granted). `send`, `reply`, `forward`, `trash` and `spam` (also as `gmail.<name>`) are never grantable; `gmail.archive|label|draft` are the mail capabilities `/inbox-clean` checks. A routine step `/inbox-clean` with no `--window` sweeps the whole inbox (the default is `all`); routines use that default.
+- `allow:` (capabilities beyond what a skill declares) counts only from the profile file; part 1's loader drops it from the tracked and default layers with a warning. Check with `bash $RR allowed <name> <capability>` (exit 0 = granted). `send`, `reply`, `forward`, `trash` and `spam` (also as `gmail.<name>`) are never grantable; `gmail.archive|label|draft` are the mail capabilities `/mail clean` checks. A routine step `/mail clean` with no `--window` sweeps the whole inbox (the default is `all`); routines use that default.
 - Never ask a question mid-run when unattended; a step that cannot go on is `needs-human`.
 
 ## Important Notes

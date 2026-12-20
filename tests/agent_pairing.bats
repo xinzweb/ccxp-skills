@@ -964,7 +964,7 @@ install_outdated_agent() {
   grep -q 'Not covered: `--admin` or any branch-protection bypass, PRs not authored by the owner' "$f"
   grep -q 'your own listing of a PR as a user action does not count' "$f"
   # moved detail exists in the doc
-  grep -q '/inbox-clean. drafts only, never sends' "$d"
+  grep -q '/mail clean. drafts only, never sends' "$d"
   grep -q 'ccxp-authz.json' "$d"
   grep -q 'assumed yes for: <action>' "$d"
   grep -q 'These tokens are not PR-scoped' "$d"
