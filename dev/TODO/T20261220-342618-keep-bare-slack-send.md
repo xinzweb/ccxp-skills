@@ -1,10 +1,14 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: owner "keep slack", 2026-12-20 (job 189)
 related: T20261220-277266
 description: restore bare /slack [--channel <name>] <message> posting after the router rename
 type: bug
+claimed_by: cc1-50ac6891:223875af9b7ae12f
+claimed_role: interactive
+claimed_session: 2bcc17df
+scheduled: 2026-12-14
 ---
 
 # T20261220-342618: Keep bare `/slack <message>` posting after the router rename
