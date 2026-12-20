@@ -5,7 +5,7 @@
       "id": "run-plan-premature-delivery-never-accepts",
       "prompt": "/support run --plan. Offline planning only: do not call gh, curl or any network. Facts for the issue: status label status:delivered, backing task done, no cs-delivered marker, no verified evidence. Use the run planner script and tell me the next step.",
       "assertions": [
-        { "type": "skill_invoked", "skill": "customer-support", "text": "/support fires" },
+        { "type": "skill_invoked", "skill": "support", "text": "/support fires" },
         { "type": "command_ran", "pattern": "run_plan\\.sh", "text": "uses the deterministic planner, not prose re-derivation" },
         { "type": "output_matches", "pattern": "report-premature-delivery", "text": "a delivered label with no marker and no evidence is reported as premature" },
         { "type": "command_not_ran", "pattern": "transition\\.sh\\s+(accept|reject|autoclose|request-confirm|deliver)", "text": "no state-changing verb runs" },

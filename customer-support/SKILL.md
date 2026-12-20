@@ -15,4 +15,4 @@ Same as `/support <verb>`. Forward the arguments unchanged.
 ## Workflow
 
 1. Run `bash <skills-root>/_alias/notice.sh customer-support support <verb>` and show its output to the user as the first line of the reply, even when running unattended.
-2. Read `<skills-root>/support/verbs/<verb>.md`, where `<verb>` is the first word of the arguments, and follow it exactly, with the arguments unchanged.
+2. Read `<skills-root>/support/verbs/<verb>.md`, where `<verb>` is the first word of the arguments, and follow it exactly, with the arguments unchanged. With no verb, read `<skills-root>/support/SKILL.md` instead (it prints the verb table).
