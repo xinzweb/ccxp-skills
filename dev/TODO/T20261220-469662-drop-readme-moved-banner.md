@@ -1,9 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 type: chore
 source: owner, 2026-12-20 ("drop it. it used to be on the synx location, now it's no longer relevant.")
 description: remove the stale "Development has moved" banner from README.md
+claimed_by: cc1-50ac6891:87edc969b1428a4c
+claimed_role: interactive
+claimed_session: 2bcc17df
+scheduled: 2026-12-14
 ---
 
 # T20261220-469662: drop the stale "Development has moved" README banner
