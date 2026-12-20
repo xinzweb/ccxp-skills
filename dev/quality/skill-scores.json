@@ -49,7 +49,7 @@
   "secrets-check": 100,
   "session": 99,
   "skill-conventions": 97,
-  "slack": 99,
+  "slack": 100,
   "slack-check-reply": 100,
   "task": 100,
   "tdd": 99,

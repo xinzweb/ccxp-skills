@@ -200,7 +200,7 @@ Y
 routines:
   poll:
     schedule: {every: 5m}
-    steps: [{skill: "/slack"}]
+    steps: [{skill: "/slack", args: "send"}]
 Y
   run at "$MON_NOON" list
   [[ "$output" == *"poll every"* ]]

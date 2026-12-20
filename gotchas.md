@@ -78,7 +78,7 @@ The `actions/sync-tasks@v4` action in `reconcile` mode does a full-repo sweep (r
 
 ### Use mrkdwn `<url|text>` links, not markdown `[text](url)`
 
-For clickable links in Slack messages, use Slack mrkdwn `<url|text>` — not markdown `[text](url)`. Verified by sending both formats through both delivery paths: the `/slack` webhook renders `[text](url)` **literally as text** (only mrkdwn is clickable there), while MCP `slack_send_message` accepts both. `<url|text>` is the one format portable across both paths — use it for any skill posting links to Slack.
+For clickable links in Slack messages, use Slack mrkdwn `<url|text>` — not markdown `[text](url)`. Verified by sending both formats through both delivery paths: the `/slack send` webhook renders `[text](url)` **literally as text** (only mrkdwn is clickable there), while MCP `slack_send_message` accepts both. `<url|text>` is the one format portable across both paths — use it for any skill posting links to Slack.
 
 ## Claiming / installing
 

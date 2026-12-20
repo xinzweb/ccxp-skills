@@ -4,7 +4,7 @@
 # ccxp Phase 0.5 (Prune stale state): drops resolved entries older than the
 # grace window from .claude/state/drive-threads.json. /drive records Slack
 # escalations there (gitignored — local session state, never committed) and
-# /slack-check-reply flips them to resolved: true once a reply lands.
+# /slack replies flips them to resolved: true once a reply lands.
 # Resolved entries are dead weight: nothing reads them, but every /drive
 # Phase 0.5 re-reads the whole file. The grace window keeps recently-resolved
 # threads scrollable for a few days before they're dropped.

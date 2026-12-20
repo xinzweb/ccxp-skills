@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # slack-text.sh <pr-number> <pr-url> [--unverified <N>] — /pr address §3.1: print the
-# "ready to merge" Slack message text, one line, for the caller to hand to `/slack`.
+# "ready to merge" Slack message text, one line, for the caller to hand to `/slack send`.
 # Sends nothing; it only renders the two fixed templates:
 #   PR #<n> is ready to merge — CI green, Claude Code review addressed, test plan verified. <url>
 #   PR #<n> is ready to merge — CI green, Claude Code review addressed. N test plan items need manual verification. <url>

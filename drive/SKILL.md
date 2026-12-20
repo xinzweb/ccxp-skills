@@ -58,7 +58,7 @@ Before picking new work, make one forward move on the PR backlog by handing off 
 
 Before picking new work, check if prior escalations have received replies:
 
-1. Run `/slack-check-reply all`
+1. Run `/slack replies all`
 2. For each thread with replies:
    - Parse the most recent reply for a directive (e.g., "go with A", "skip", "merge it")
    - Mark it resolved: `bash <skills-root>/_threads/threads.sh resolve <key> --resolution "<directive>"` (exit 3 = absent or already resolved; never hand-edit `.claude/state/drive-threads.json`)
@@ -617,11 +617,11 @@ This call is best-effort, idempotent, and never blocks subsequent steps. If `/pr
 - Escalate-and-WAIT is reserved for: (a) genuinely can't determine *what* to do or *how* to do it correctly, (b) design forks with real trade-offs the maintainer owns, (c) irreversible / outward-facing actions, (d) missing credentials/access. Everything else is decide-and-report.
 - An escalation may still be *sent* for visibility on a decision made — but then continue working; don't park the task. (Context: 2026-06-06 — sessions were draining to `no_actionable_items` while decidable questions sat in Slack threads.)
 
-When escalating to the user via Slack, post with a call that returns the message `ts` (not the `/slack` webhook, which returns none) so that replies can be tracked: the MCP `slack_send_message` tool when present, else (a cron or headless session, which has no MCP) the bot-token helper `_slack/webapi.sh`.
+When escalating to the user via Slack, post with a call that returns the message `ts` (not the `/slack send` webhook, which returns none) so that replies can be tracked: the MCP `slack_send_message` tool when present, else (a cron or headless session, which has no MCP) the bot-token helper `_slack/webapi.sh`.
 
 ### Sending
 
-`DRIVE_ESCALATION_CHANNEL_ID` — the Slack channel_id escalations post to. Required, no baked-in default — resolved the same way as every other `~/.claude/.env`-backed var in this suite: already-exported wins, else `~/.claude/.env` (see `SLACK_STANDUP_CHANNEL` in `/slack-check-reply`).
+`DRIVE_ESCALATION_CHANNEL_ID` — the Slack channel_id escalations post to. Required, no baked-in default — resolved the same way as every other `~/.claude/.env`-backed var in this suite: already-exported wins, else `~/.claude/.env` (see `SLACK_STANDUP_CHANNEL` in `/slack replies`).
 
 - If unset, do not let the `slack_send_message` call crash the `/drive` run and do not silently drop the escalation either: skip steps 1-2 below, log a clear `ERROR: DRIVE_ESCALATION_CHANNEL_ID not configured — cannot send escalation for T<id>` line, and record the escalation's message + type directly in the task file's status note in place of the `drive-threads.json` entry from step 3 — the escalation is surfaced in the task file, not lost.
 - The triggering condition still governs whether `/drive` stops or continues (see Escalation Rules below); only the Slack transport degrades, an escalation mechanism is not something that gets skipped with a one-line note the way a read-only search does.
@@ -640,7 +640,7 @@ When escalating to the user via Slack, post with a call that returns the message
 
 ### Checking replies
 
-Use `/slack-check-reply <task-id>` or `/slack-check-reply all`. Phase 0.5 runs this automatically.
+Use `/slack replies <task-id>` or `/slack replies all`. Phase 0.5 runs this automatically.
 
 ## Escalation Rules
 

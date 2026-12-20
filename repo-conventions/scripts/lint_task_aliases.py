@@ -55,10 +55,12 @@ REPLACEMENTS = {
     "nightly-check": "/ci check",
     "email-triage": "/mail triage",
     "inbox-clean": "/mail clean",
+    "slack": "/slack send",
+    "slack-check-reply": "/slack replies",
 }
 
 # Old names that are also a router now: allowed when the next word is one of the verbs.
-ALLOWED_NEXT = {}
+ALLOWED_NEXT = {"slack": {"send", "replies"}}
 
 _OLD = re.compile(
     r"(?<![\w/.\-~])/(" + "|".join(REPLACEMENTS) + r")(?![\w/\-])(?!\.\w)"
@@ -118,9 +120,8 @@ def find_old_names(text):
     for n, line in enumerate(text.split("\n"), 1):
         for m in _OLD.finditer(line):
             rest = line[m.end():]
-            words = rest.split()
-            nxt = words[0].strip("`.,;:)\"'") if words else ""
-            if nxt in ALLOWED_NEXT.get(m.group(1), ()):
+            nm = re.match(r"\s+([a-z][a-z-]*)", rest)
+            if nm and nm.group(1) in ALLOWED_NEXT.get(m.group(1), ()):
                 continue
             found.append(Finding(m.group(1), n, rest))
     return found

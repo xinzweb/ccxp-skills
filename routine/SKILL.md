@@ -36,7 +36,7 @@ Runs and manages routines: named step lists defined by part 1 (`agent-pairing/ri
    - a failed step under `continue`: `done` after the last step ran, so a flaky step does not re-fire the whole routine;
    - a manual run (`manual-` key): no claim call at all. A crashed job leaves no `done`; the 6 h TTL of part 1 supersedes the claim.
 5. **Report** per the routine's `report:` (the record file is always written, so `last` and `/ccxp` standup can cite it):
-   - `slack`: one message through `/slack` to the configured notification channel only (d1-8 whitelist), carrying the summary and the status, never a step's raw output. A step whose skill already posts (`/mail triage` DMs unless `--no-slack`) must be declared with its no-post flag in the routine's `args` when `report: slack`, so there is one message. If no channel is configured, skip the post and say so.
+   - `slack`: one message through `/slack send` to the configured notification channel only (d1-8 whitelist), carrying the summary and the status, never a step's raw output. A step whose skill already posts (`/mail triage` DMs unless `--no-slack`) must be declared with its no-post flag in the routine's `args` when `report: slack`, so there is one message. If no channel is configured, skip the post and say so.
    - `journal`: a `dev/JOURNAL/` entry through the repo's usual docs PR path, only for a repo routine (`scope: repo`); otherwise treat as `none`.
    - `none`: the record only.
 

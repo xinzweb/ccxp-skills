@@ -377,7 +377,7 @@ Then check the PR body for unchecked pre-merge items (`- [ ]`):
 
 When the hard gate passes (pre-merge-check.sh outputs ALL CHECKS PASSED):
 
-1. Send Slack notification. `slack-text.sh` renders the text (it sends nothing); pass the number of test-plan items needing manual verification, if any, then hand the line to `/slack`:
+1. Send Slack notification. `slack-text.sh` renders the text (it sends nothing); pass the number of test-plan items needing manual verification, if any, then hand the line to `/slack send`:
 
    ```bash
    bash <skills-root>/address-pr/scripts/slack-text.sh <number> <url> [--unverified <N>]

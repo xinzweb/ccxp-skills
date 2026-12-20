@@ -113,7 +113,7 @@ Steps 1-3 run per alert; `labrun.sh group-alerts` ([reference.md](../../labrun-r
 
 ## Edge cases and reuse
 
-The edge-case table and the list of skills this one reuses (`/rca`, `/slack`, `/slack-check-reply`, `/drive`, `/ccxp` 1.2.2a) are in [reference.md](../../labrun-rca/reference.md).
+The edge-case table and the list of skills this one reuses (`/rca`, `/slack send`, `/slack replies`, `/drive`, `/ccxp` 1.2.2a) are in [reference.md](../../labrun-rca/reference.md).
 
 ## Headless sessions
 

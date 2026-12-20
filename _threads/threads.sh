@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # _threads/threads.sh — the single owner of .claude/state/drive-threads.json,
 # the local (gitignored) record of Slack escalation threads that /drive opens,
-# /slack-check-reply resolves and /ccxp and /retro prune and read. Before this
+# /slack replies resolves and /ccxp and /retro prune and read. Before this
 # lib, four skills edited the file with hand-written jq.
 #
 # File shape (object keyed by task id or "<task>-pr<N>"):
