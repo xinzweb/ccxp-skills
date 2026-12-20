@@ -3531,7 +3531,7 @@ test('nightly on the CI row (T20261220-125644): right after the CI cell, same te
   expect(top.some(x => x.text.startsWith('nightly ') && x.alert)).toBe(false)
   // no CI configured: the nightly stays in the main row
   expect(text(bandRows(s, NOCI, 200))).toContain('nightly ++-.+-+ · 30d: 16✓ 14✗')
-  // narrow: the nightly shrinks first and stays visible (CI row, or the main row below ~40 columns)
+  // narrow: the nightly shrinks first and stays visible (on the CI row down to ~24 columns, below that the main row, which may drop it as before)
   for (let w = 200; w >= 40; w--) {
     const r = bandRows(s, CI, w)
     expect(text(r)).toContain('nightly ++')
