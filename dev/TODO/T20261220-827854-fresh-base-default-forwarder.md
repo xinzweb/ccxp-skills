@@ -1,10 +1,14 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: job 1409, found in released 10.0.0 by the previous job (2026-12-20)
 description: _gh/fresh-base.sh still defaults to the deleted _gh/git.sh forwarder; default to bare git and guard against such defaults
 type: bug
 related: T20261215-624512
+claimed_by: cc1-9f320372:41e47c5638342457
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-14
 ---
 
 # T20261220-827854: `_gh/fresh-base.sh` defaults to the deleted `_gh/git.sh` forwarder
