@@ -27,12 +27,8 @@
 set -uo pipefail
 
 # gh wrapper — DI seam via CI_TRIAGE_GH (tests inject a stub here), mirroring
-# _taskid/url.sh's taskid-gh; defaults to the account-aware wrapper, resolved
-# relative to this file's own directory (gh.sh is a same-dir sibling under
-# _gh/) so it's found under both a same-repo checkout and a plugin-cache
-# install layout (T20260925-427007; the dead pre-plugin wrapper path this
-# replaces, under the retired manual symlink-under-home-dir install layout,
-# can never exist again).
+# _taskid/url.sh's taskid-gh; defaults to bare `gh` (the owner's ccxp-gh link
+# picks the account, a runner uses GH_TOKEN; T20261215-624512).
 CI_TRIAGE_GH="${CI_TRIAGE_GH:-}"
 _CI_TRIAGE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 

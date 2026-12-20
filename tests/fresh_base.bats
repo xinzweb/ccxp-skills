@@ -129,3 +129,23 @@ _branch_commit() { # <file> <content>: a local feature commit
   grep -q 'fresh-base.sh remote' "$REPO_ROOT/drive/SKILL.md"
   grep -q 'fresh-base.sh check --rebase' "$REPO_ROOT/pr/verbs/land.md"
 }
+
+# T20261220-827854: the default must be bare git (the sibling git.sh forwarder is gone), so these run with
+# FRESH_BASE_GIT unset; setup() exports it for the other tests.
+@test "default git: check works with FRESH_BASE_GIT unset" {
+  unset FRESH_BASE_GIT
+  run bash "$FB" check --dir "$WORK"
+  [ "$status" -eq 0 ]; [[ "$output" == "fresh "* ]]
+}
+
+@test "default git: check --rebase and remote work with FRESH_BASE_GIT unset" {
+  unset FRESH_BASE_GIT
+  _branch_commit f.txt 1; _advance up.txt 2
+  run bash "$FB" check --dir "$WORK"
+  [ "$status" -eq 10 ]; [ "$output" = "stale behind=1" ]
+  run bash "$FB" check --rebase --dir "$WORK"
+  [ "$status" -eq 0 ]; [[ "$output" == "rebased "* ]]
+  git -C "$WORK" push -q origin feat
+  run bash "$FB" remote --dir "$WORK" feat
+  [ "$status" -eq 0 ]; [[ "$output" == "fresh "* ]]
+}
