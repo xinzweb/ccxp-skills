@@ -1,8 +1,12 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: owner request, this conversation, 2026-12-20
 type: feature
+claimed_by: cc1-50ac6891:280dfd6e16553da6
+claimed_role: interactive
+claimed_session: 2bcc17df
+scheduled: 2026-12-14
 ---
 
 # T20261220-125644: HUD band: draw the nightly cell on the CI row
