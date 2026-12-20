@@ -21,6 +21,16 @@
 #       stay alive only through --alive). CCXP_AGENTS_JSON_FILE reads that JSON from a file instead; CCXP_AGENTS_TIMEOUT (default 5 s)
 #       bounds the CLI. When the read is missing, slow, fails or is not a JSON array it behaves as if the flag were absent: with --alive
 #       a warning goes to stderr and the output is today's; alone, exit 3 and nothing is printed (an unknown list never marks all rows dead)
+#   ledger.sh queue add <n> <title> --context <abs-path> --agent <type[/model]> [--flags a,b] [--task T<id> | --no-task <why>] (--prompt-stdin | --prompt-file <abs-path>)
+#                                 hold job r<n> that the throttle gate refused (T20261220-268959): a row of the separate `queued` array (never `running`, so never
+#                                 counted as running by the HUD, the gate or reconcile), with its prompt saved like `start --prompt-stdin` (<ledger dir>/ccxp-prompts/<n>.md,
+#                                 mode 600). A "(reserved)" row of the same number (from `job next`) is replaced by it; a running number is refused (exit 1);
+#                                 adding a queued number again replaces the row and keeps its place. Prints q<n>. The rows survive a restart.
+#   ledger.sh queue list [--json]   the queued rows, oldest first; TSV: job title queued_at agent flags context prompt ("-" = empty)
+#   ledger.sh queue pop           take the OLDEST queued row and start it (a started `running` row, so a dispatcher dying before the Agent call leaves a row reconcile
+#                                 finds); prints it as one JSON line (job title context prompt agent flags task no_task); exit 3 and no output when the queue is empty.
+#                                 Dispatch it with its saved prompt and the description `#<job> <title>`
+#   ledger.sh queue drop <n>      remove a queued row and the prompt copy `queue add --prompt-stdin` saved; exit 1 when it is not queued
 #   ledger.sh set-started <n> HH:MM   set a running row's start time (24h, validated)
 #   ledger.sh resumed <n>         count a restart of running row r<n> (keeps its number)
 #   ledger.sh park <k> [--context <abs-path>] [--title <t>]   park id k<k> (k5, K5 or 5 all mean k5); re-park updates
@@ -98,6 +108,7 @@
 # {"schema":4|5,"updated_at","next_job","lifetime_jobs",
 #  "running":[{"job","title","context","prompt","agent","flags","task","no_task","thread","resumed","started_at","repo"?,"session"?,"session_label"?}],  (started_at = HH:MM local;
 #                prompt = abs path of the saved job prompt, "" = not resumable; resumed = restart count)
+#  "queued":[{"job","title","context","prompt","agent","flags","task","no_task","queued_at","queued_on","repo"?,"session"?,"session_label"?}],  (refused by the gate, held with their prompt; oldest first)
 #  "next":[{"ref","text","context","added_at"}],
 #  "done":[{"ref","text","context","closed_at"}],           (closed Next items, newest last, max 20 per repo; next, done, parked and threads may carry "repo")
 #  "parked":[{"id","context","title"?}],
@@ -240,7 +251,7 @@ LEDGER_JQ_TASK='def rc: ((.flags | split(",") | index("repo-changing")) != null)
 # field at all); scoped = some row carries one, which is what makes the file schema 5.
 LEDGER_JQ_SCOPE='def al: (if (.aliases | type) == "array" then {aliases: [.aliases[] | strings]} else {} end);
   def sc($ks): . as $o | reduce $ks[] as $k ({}; ($o[$k] | strings // "") as $v | if $v != "" then .[$k] = $v else . end);
-  def scoped: [(.running // [])[], (.next // [])[], (.done // [])[], (.parked // [])[], (.threads // [])[]] | any(has("repo") or has("session"));
+  def scoped: [(.running // [])[], (.queued // [])[], (.next // [])[], (.done // [])[], (.parked // [])[], (.threads // [])[]] | any(has("repo") or has("session"));
 '
 
 # Stored form of a path under the profile dir: "${CLAUDE_CONFIG_DIR}/<rest>" (literal text, d82), so a renamed profile dir
@@ -250,6 +261,7 @@ LEDGER_JQ_PATHS='def pb: ($P | rtrimstr("/"));
   def xp: if pb != "" and type == "string" and startswith("${CLAUDE_CONFIG_DIR}/") then pb + "/" + ltrimstr("${CLAUDE_CONFIG_DIR}/") else . end;
   def cp: if pb != "" and type == "string" and startswith(pb + "/") then "${CLAUDE_CONFIG_DIR}/" + ltrimstr(pb + "/") else . end;
   def mp(f): (if has("running") then .running |= map(.context |= f | .prompt |= f) else . end)
+    | (if has("queued") then .queued |= map(.context |= f | .prompt |= f) else . end)
     | (if has("next") then .next |= map(.context |= f) else . end)
     | (if has("done") then .done |= map(.context |= f) else . end)
     | (if has("parked") then .parked |= map(.context |= f) else . end)
@@ -269,6 +281,10 @@ ledger-read() {
                   prompt: (.prompt | strings // ""), sha: (.sha | strings // ""), started_on: (.started_on | strings // ""), agent: (.agent | strings // ""), flags: (.flags | strings // ""),
                   task: (.task | strings // ""), no_task: (.no_task | strings // ""), thread: (.thread | strings // ""),
                   resumed: (.resumed | numbers // 0), started_at: (.started_at | strings // "")} + sc(["repo", "session", "session_label"]) + al],
+       queued: [(.queued // [])[] | select(type == "object" and (.job | numbers))
+                | {job, title: (.title | strings // ""), context: (.context | strings // ""), prompt: (.prompt | strings // ""), agent: (.agent | strings // ""),
+                   flags: (.flags | strings // ""), task: (.task | strings // ""), no_task: (.no_task | strings // ""),
+                   queued_at: (.queued_at | strings // ""), queued_on: (.queued_on | strings // "")} + sc(["repo", "session", "session_label"])],
        next: [((.next // []) + (.inputs // []) + (.actions // []))[]
               | select(type == "object" and (.ref | strings))
               | {ref, text: (.text | strings // ""), context: (.context | strings // ""), added_at: (.added_at | strings // "")} + sc(["repo"]) + al],
@@ -289,6 +305,7 @@ ledger-read() {
        aliases: (.aliases | if type == "object" then with_entries(select(.value | type == "string")) else {} end),
        ref_counters: ((.ref_counters | if type == "object" then . else {} end) as $c
                       | {n: ($c.n | numbers // 0), s: ($c.s | numbers // 0), k: ($c.k | numbers // 0)})}
+    | (if (.queued | length) == 0 then del(.queued) else . end)
     | .schema = (if scoped then 5 else 4 end)
     | mp(xp)' \
     "$f" 2>/dev/null) || out=""
@@ -310,6 +327,7 @@ ledger-render() {
           | "- \(.slug) [\(.state)] \(.title)" + (if .question != "" then " | " + .question else "" end) + "\n  "
             + (if .briefing != "" then "file://" + (.briefing | enc) else "(none)" end)]) + "\n" end)
       + sect("Running"; [.running[] | select(started) | item("r\(.job) [\(if .started_at != "" then .started_at else "--:--" end)] \(.title)\(tasknote)")]) + "\n"
+      + (if ((.queued // []) | length) == 0 then "" else sect("Queued"; [.queued[] | item("q\(.job) \(.title)\(tasknote)")]) + "\n" end)
       + sect("Next"; [.next[] | item("\(.ref) \(.text)")]) + "\n"
       + sect("Parked"; [.parked[] | item(.id + (if .title then " " + .title else "" end))])
       + (if ($az | length) == 0 then "" else "\n" + sect("Authorization"; [$az[] | "- " + .key + ": " + .value]) end)' > "$tmp" 2>/dev/null; then
@@ -463,7 +481,7 @@ ledger-view() {
   cur=$(jq -c "$LEDGER_JQ_RUNNING"'([.running[] | select(reserved) | .job]) as $rv | (if ($rv | length) > 0 then . + {reserved: $rv} else . end) | .running |= map(select(started))' <<<"$cur" 2>/dev/null) || cur=$(ledger-read)
   repo=$(ledger-scope-repo) || { printf '%s' "$cur"; return 0; }
   jq -c --arg r "$repo" --argjson loose "$([[ -n "$LEDGER_REPO" ]] && echo true || echo false)" "$LEDGER_JQ_MINE"'
-    .running |= map(select(mine)) | .next |= map(select(mine)) | .done |= map(select(mine))
+    .running |= map(select(mine)) | (if has("queued") then .queued |= map(select(mine)) else . end) | .next |= map(select(mine)) | .done |= map(select(mine))
     | .parked |= map(select(mine)) | .threads |= map(select(mine))' <<<"$cur" 2>/dev/null || printf '%s' "$cur"
 }
 
@@ -632,6 +650,7 @@ ledger-render-text() {
     def sect($name; $rows): if ($rows | length) == 0 then empty else $name + "\n" + ($rows | join("\n")) + "\n" end;
     sect("Next:"; [.next[] | "**\(.ref)** \(.text)" + ctx]),
     sect("Running:"; [.running[] | "r\(.job) [\(if .started_at != "" then .started_at else "--:--" end)] \(.title)\(tasknote)" + ctx]),
+    sect("Queued:"; [(.queued // [])[] | "q\(.job) \(.title)\(tasknote) (waiting for a slot)" + ctx]),
     sect("Parked:"; [.parked[] | "**\(.id)**" + (if .title then " " + .title else "" end) + ctx]),
     (if ($az | length) == 0 then empty else sect("Authorization:"; [$az[] | "  " + .key + ": " + .value]) end),
     (if $dec != "" then $dec + "\n" else empty end),
@@ -670,6 +689,7 @@ ledger-reply() {
     sect("Next:"; [.next[] | "\(.ref) \(.text)" + ctx]),
     sect("Parked:"; [.parked[] | .id + (if .title then " " + .title else "" end) + ctx])
     end),
+    sect("Queued:"; [(.queued // [])[] | "q\(.job) \(.title)\(tasknote) (waiting for a slot)" + ctx]),
     (if ($az | length) == 0 then empty else sect("Authorization:"; [$az[] | "  " + .key + ": " + .value]) end),
     (if $dec != "" then $dec + "\n" else empty end),
     (if $foot != "" then $foot + "\n" else empty end),
@@ -1693,12 +1713,93 @@ ledger-stray-warn() {
   return 0
 }
 
+# ---- Queued jobs (T20261220-268959): jobs the throttle gate refused, held with their prompt until a slot frees ----
+# A queued row lives in `.queued`, never in `.running`, so the one running-now definition (ledger-running.sh) never sees it: not
+# counted by the gate, the HUD WORKING count or reconcile. Rows survive a restart (they are in the ledger file; the prompt is a file).
+# ledger.sh queue add <n> <title> --context <abs> --agent <type/model> [--flags a,b] [--task T<id>|--no-task <why>] (--prompt-stdin | --prompt-file <abs>)
+ledger-queue-add() {
+  ledger-args "$@" || return 2
+  ledger-int "${POS[0]:-}" || return 2
+  [[ "$HAVE_TASK" == true && "$HAVE_NOTASK" == true ]] && { echo "ledger: --task and --no-task are exclusive" >&2; return 2; }
+  local n title; n=$((10#${POS[0]}))
+  title=$(printf '%s' "${POS[1]:-}" | tr -d '\000-\037\177' | cut -c1-120)
+  [[ -n "$title" ]] || { echo "ledger: queue add needs a title" >&2; return 2; }
+  [[ "$PSTDIN" == true || "$HAVE_PF" == true ]] \
+    || { echo "ledger: queue add needs the job prompt (--prompt-stdin or --prompt-file <abs path>): a queued job is dispatched from it" >&2; return 2; }
+  [[ -n "$CTX" ]] || echo "ledger: warning: queue add without --context (every item needs a context file)" >&2
+  if ledger-read | jq -e --argjson n "$n" "$LEDGER_JQ_RUNNING"'.running | any(.job == $n and started)' >/dev/null 2>&1; then
+    echo "ledger: r$n is running, not queued" >&2; return 1
+  fi
+  if [[ "$PSTDIN" == true ]]; then PF=$(ledger-save-prompt "$n") || return 2; HAVE_PF=true; fi
+  ledger-update "$LEDGER_JQ_RUNNING"'((.queued // []) | map(select(.job == $n)) | .[0]) as $old
+    | ({job: $n, title: $t, context: $c, prompt: $p, agent: $a, flags: $f, task: $tk, no_task: $nt,
+        queued_at: ($old.queued_at // $hm), queued_on: ($old.queued_on // $day)} + $sc) as $row
+    | .queued = (if $old then (.queued | map(if .job == $n then $row else . end)) else ((.queued // []) + [$row]) end)
+    | .running |= map(select(((.job == $n) and reserved) | not))
+    | .lifetime_jobs = ([.lifetime_jobs, $n] | max)' \
+    --argjson n "$n" --arg t "$title" --arg c "$CTX" --arg p "$PF" --arg a "$AGT" --arg f "$FLG" --arg tk "$TASK" --arg nt "$NOTASK" \
+    --arg hm "$(date +%H:%M)" --arg day "$(date +%F)" --argjson sc "$(ledger-scope-stamp)" || return 1
+  printf 'q%s\n' "$n"
+}
+
+# ledger.sh queue list [--json]: the queued rows, oldest first. TSV: job title queued_at agent flags context prompt ("-" = empty).
+ledger-queue-list() {
+  local json=false a
+  for a in "$@"; do case "$a" in --json) json=true ;; *) echo "usage: ledger.sh queue list [--json]" >&2; return 2 ;; esac; done
+  if [[ "$json" == true ]]; then ledger-view | jq -c '.queued // []'
+  else ledger-view | jq -r 'def d: if . == "" then "-" else . end; (.queued // [])[] | [.job, .title, (.queued_at | d), (.agent | d), (.flags | d), (.context | d), (.prompt | d)] | @tsv'; fi
+}
+
+# ledger.sh queue pop: take the OLDEST queued row and start it (a started `.running` row, so a dispatcher that dies before the Agent
+# call leaves a row reconcile finds, never a lost job); prints it as one JSON line (job title context prompt agent flags task no_task).
+# Exit 3 and nothing on stdout when the queue is empty. The caller dispatches it with the saved prompt and the description `#<job> <title>`.
+ledger-queue-pop-locked() {
+  local row n pf sha=""
+  row=$(ledger-view | jq -c '.queued[0] // empty') || return 1
+  [[ -n "$row" ]] || { echo "ledger: the queue is empty" >&2; return 3; }
+  n=$(jq -r '.job' <<<"$row"); pf=$(jq -r '.prompt' <<<"$row")
+  [[ -n "$pf" && -f "$pf" ]] && sha=$(ledger-sha "$pf")
+  ledger-log-start "$n"
+  ledger-update-locked '.queued = ((.queued // []) | map(select(.job != $r.job)))
+    | .running = ([.running[] | select(.job != $r.job)]
+        + [{job: $r.job, title: $r.title, context: $r.context, prompt: $r.prompt, sha: $sha, started_on: $day, agent: $r.agent, flags: $r.flags,
+            task: $r.task, no_task: $r.no_task, thread: "", resumed: 0, started_at: $hm}
+           + ($r | {repo, session, session_label} | with_entries(select(.value != null and .value != "")))] | sort_by(.job))
+    | .lifetime_jobs = ([.lifetime_jobs, $r.job] | max)' \
+    --argjson r "$row" --arg sha "$sha" --arg hm "$(date +%H:%M)" --arg day "$(date +%F)" || return 1
+  jq -c '{job, title, context, prompt, agent, flags, task, no_task}' <<<"$row"
+}
+ledger-queue-pop() { ledger-with-lock "$(ledger-file).lock" ledger-queue-pop-locked; }
+
+# ledger.sh queue drop <n>: remove a queued row and its saved prompt (only the copy `queue add --prompt-stdin` made). Exit 1 when not queued.
+ledger-queue-drop() {
+  ledger-int "${1:-}" || return 2
+  local n pf own; n=$((10#$1)); pf=$(ledger-read | jq -r --argjson n "$n" '[(.queued // [])[] | select(.job == $n) | .prompt][0] // empty')
+  ledger-read | jq -e --argjson n "$n" '(.queued // []) | any(.job == $n)' >/dev/null 2>&1 || { echo "ledger: r$n is not queued" >&2; return 1; }
+  ledger-update '.queued = ((.queued // []) | map(select(.job != $n)))' --argjson n "$n" || return 1
+  own="$(ledger-prompt-dir)/$n.md"
+  [[ -n "$pf" && "$pf" == "$own" && -f "$pf" ]] && unlink "$pf" 2>/dev/null
+  return 0
+}
+
+ledger-queue() {
+  local sub="${1:-}"; [[ $# -eq 0 ]] || shift
+  case "$sub" in
+    add) ledger-queue-add "$@" ;;
+    list) ledger-queue-list "$@" ;;
+    pop) [[ $# -eq 0 ]] || { echo "usage: ledger.sh queue pop" >&2; return 2; }; ledger-queue-pop ;;
+    drop) [[ $# -eq 1 ]] || { echo "usage: ledger.sh queue drop <n>" >&2; return 2; }; ledger-queue-drop "$1" ;;
+    *) echo "usage: ledger.sh queue add <n> <title> --context <abs> --agent <type/model> [--flags a,b] (--prompt-stdin | --prompt-file <abs>) | queue list [--json] | queue pop | queue drop <n>" >&2; return 2 ;;
+  esac
+}
+
 ledger() {
   local cmd="${1:-show}"; shift || true
   case "$cmd" in show|stats|file|ctxname|decision|authz|lint-profile|sessions) ;; *) ledger-stray-warn ;; esac
   # isolation on: resolve this caller's slot ledger once. Readers fail open (an empty ledger, never someone else's); writers fail.
   case "$cmd" in
     show|render|reply|check|stats|sessions|decision|authz|ctxname|lint-profile) ledger-resolve 1 ;;
+    queue) if [[ "${1:-}" == list ]]; then ledger-resolve 1; else ledger-resolve 0 || return $?; fi ;;
     *) ledger-resolve 0 || return $? ;;
   esac
   case "$cmd" in
@@ -1760,6 +1861,7 @@ ledger() {
           jq -r '.lifetime_jobs' <<<"$LEDGER_LAST" ;;
         *) echo "usage: ledger.sh job next" >&2; return 2 ;;
       esac ;;
+    queue) ledger-queue "$@" ;;
     stats) ledger-stats "$@" ;;
     reconcile)
       local alive="" have=false native=false
@@ -1953,7 +2055,7 @@ ledger() {
       ledger-scope-strip "$@" || return 2
       for sa in ${SCOPE_REST[@]+"${SCOPE_REST[@]}"}; do [[ "$sa" == "--brief" ]] && brief=true; done
       if [[ "$brief" == true ]]; then
-        ledger-view | jq -r '"running=\(.running | length) parked=\(.parked | length) next=\(.next | length)"' \
+        ledger-view | jq -r '"running=\(.running | length) parked=\(.parked | length) next=\(.next | length)" + (if (.queued | length) > 0 then " queued=\(.queued | length)" else "" end)' \
           | { read -r line; [[ -f "$(decisions-file)" ]] && line+=" decisions=$(decisions-read | jq '[.decisions[] | select(.status == "active")] | length')"; printf '%s\n' "$line"; }
       elif jq -e 'type == "object"' "$(ledger-file)" >/dev/null 2>&1; then
         local dsum=null
@@ -1963,7 +2065,7 @@ ledger() {
       else
         printf '{}\n'
       fi ;;
-    *) echo "usage: ledger.sh start <n> <title> [--thread t] | job next | finish <n> | thread add|set|ask|answer|state|link|alias|merge|resolve|default|list|show|migrate | stats [--json] | reconcile --alive <list> | resumed <n> | set-started <n> HH:MM | park <k> | unpark <k> | next add|done|set | set-counter <n|s|k|d> <v> | ref next|bump | decision add|supersede|enforce|retire|list|show | context set <id> <abs path> | move <ref> --to-ledger <path> | lint-profile | scope-migrate [--dry-run|--apply] | scope <ref> <repo> | authz list|show|set|rules | render | reply [--tldr t] | check <file|-> | show [--brief|<label>:<ref>] | file [--md] | sessions [--rows]" >&2; return 2 ;;
+    *) echo "usage: ledger.sh start <n> <title> [--thread t] | job next | finish <n> | thread add|set|ask|answer|state|link|alias|merge|resolve|default|list|show|migrate | stats [--json] | reconcile --alive <list> | resumed <n> | set-started <n> HH:MM | park <k> | unpark <k> | queue add|list|pop|drop | next add|done|set | set-counter <n|s|k|d> <v> | ref next|bump | decision add|supersede|enforce|retire|list|show | context set <id> <abs path> | move <ref> --to-ledger <path> | lint-profile | scope-migrate [--dry-run|--apply] | scope <ref> <repo> | authz list|show|set|rules | render | reply [--tldr t] | check <file|-> | show [--brief|<label>:<ref>] | file [--md] | sessions [--rows]" >&2; return 2 ;;
   esac
 }
 

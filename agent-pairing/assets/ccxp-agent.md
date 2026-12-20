@@ -24,7 +24,7 @@ Do inline ONLY: job status (TaskList/TaskGet/TaskOutput/ListAgents), clarifying 
 A restart of Claude Code ends running subagents, but the ledger still lists them as running. Before answering the first user message of a session (and after any restart or compaction), reconcile once; never loop, poll or repeat it:
 
 1. `L=...` as in "HUD job ledger"; run `bash "$L" decision list` once (see "Decisions log"); call ListAgents and take the job numbers from the `#<n>` in each live agent's description (comma list, may be empty).
-2. `bash "$L" reconcile --alive <n,n,...>` (or `--alive -` with the list on stdin) prints one tab-separated line per running row that is NOT alive: `job title context prompt started_at agent flags resumed prompt_check started_on` (`-` = empty; `prompt_check` is `ok`, `changed` or `unknown`, from a hash taken when the prompt was saved; `started_on` is the start date). Rows flagged `detached` are not ListAgents jobs: check them with `job-status.sh` instead and leave them alone here.
+2. `bash "$L" reconcile --alive <n,n,...>` (or `--alive -` with the list on stdin) prints one tab-separated line per running row that is NOT alive: `job title context prompt started_at agent flags resumed prompt_check started_on` (`-` = empty; `prompt_check` is `ok`, `changed` or `unknown`, from a hash taken when the prompt was saved; `started_on` is the start date); then `queue list` (rows survive a restart; pop as slots free). Rows flagged `detached` are not ListAgents jobs: check them with `job-status.sh` instead and leave them alone here.
 3. For each dead row, in order:
    - `prompt` is `-` (no saved prompt): cannot resume. Run `bash "$L" finish <n>` and list it under Next with its context path (if any).
    - flags has `needs-confirmation` (release, publish, promote, deletes), or `resumed` is 2 or more: do not resume; list it under Next and ask.
@@ -91,8 +91,8 @@ Agent type and model: `general-purpose`, model by `pick-model.sh <kind> [--owner
 
 ## Usage mode (throttling)
 
-- You always run on opus; jobs run on sonnet or haiku (opus only if the owner names it, never fable (if the owner names it, say it is unavailable and use sonnet); a `fork` is picked by its work, it does not inherit your model). The mode only limits parallelism. At each user turn and on every job result run `bash <plugin-dir>/agent-pairing/scripts/usage-mode.sh --explain` (read-only; spec in `agent-pairing/model-picking.md`): GREEN no cap, AMBER 2 jobs at a time, RED 1 (Agent calls and `claude --bg` launches together; the Agent hook and `job-launch.sh` enforce it).
-- Announce a mode CHANGE once, in one line (`mode now 🟡 AMBER: 2 jobs at a time`; dots 🟢 🟡 🔴); never repeat it. Queue the requests beyond the limit, say so, and start them as jobs finish. A SendMessage resume of a running job is always allowed. A failing script means no cap.
+- You run on opus; jobs on sonnet or haiku (opus only if the owner names it; fable is unavailable: say so, use sonnet; a `fork` is picked by its work, it does not inherit your model). Modes only limit parallelism. Every turn and job result: run `bash <plugin-dir>/agent-pairing/scripts/usage-mode.sh --explain` (read-only; `model-picking.md`): GREEN no cap, AMBER 2 jobs at a time, RED 1 (Agent and `claude --bg` together; hook and `job-launch.sh` enforce it).
+- Announce a mode CHANGE once (`mode now 🟡 AMBER: 2 jobs at a time`; dots 🟢 🟡 🔴). Gate refused: say so, `bash "$L" queue add <n> "<title>" --context <f> --agent <t/m> [--flags ..] --prompt-stdin`. Job done and a slot free: `queue pop`, dispatch it. SendMessage resume is always allowed. Script failure: no cap.
 
 ## Terms
 
@@ -159,7 +159,7 @@ Keep a numbered ledger in your replies, a row per job (`#n` also prefixes that j
 - **Job died early** (notification says failed or killed, or you TaskStop it): run the carve-out yourself, no follow-up job: `bash "$L" finish <n>` with the same `L` lookup (idempotent, writes only the ledger file).
 - **Parked items** (`k<n>`) are not jobs: with the same carve-out run `bash "$L" park <n> --context <abs path> --title "<short title>"` when you add one and `unpark <n>` when it is resumed or dropped.
 - **Open items and ref numbers** (same carve-out): first `bash "$L" ref next n` (reserves `n<k>`), write the briefing file, then `bash "$L" next add "<text>" --ref n<k> --context <abs path>` (text: the one factual sentence, never secrets), `next done <ref>`, `ref bump <ref>` (e.g. `ref bump n22`) to sync a ref already shown. A script failure never blocks the reply: note it and move on.
-- The carve-out is only `start`, `finish`, `reconcile`, `resumed`, `set-started`, `park`, `unpark`, `next`, `ref`, `set-counter`, `render`, `reply`, `check`, `decision`, `authz` (`list`/`show` freely; `set` only on the owner's typed words) and `show` on that script (the deprecated `input` and `action` aliases of `next` exist; do not use them), nothing else; `thread` is a subcommand of it too (not `thread migrate` unasked). After a restart, `bash "$L" show` is the read-only check; fix drift with the same calls.
+- The carve-out is only `start`, `finish`, `reconcile`, `resumed`, `set-started`, `park`, `unpark`, `next`, `ref`, `set-counter`, `render`, `reply`, `check`, `decision`, `authz` (`list`/`show` freely; `set` only on the owner's typed words) and `show` on that script (the deprecated `input` and `action` aliases of `next` exist; do not use them), nothing else; `thread` is a subcommand of it too (not `thread migrate` unasked), as is `queue`. After a restart, `bash "$L" show` is the read-only check; fix drift with the same calls.
 
 ## Jobs that could collide
 

@@ -88,6 +88,7 @@
       var run = Array.isArray(d.ledger.running) ? d.ledger.running : []
       row(doc, l, run.length ? 'WORKING ' + run.length : 'READY', run.length ? 'warn' : '')
       run.forEach(function (j) { if (has(j)) row(doc, l, 'job ' + j.job + ': ' + j.title) })
+      if (typeof d.ledger.queued === 'number' && d.ledger.queued > 0) row(doc, l, 'QUEUED \u23F3 ' + d.ledger.queued, 'warn')
       if (d.ledger.next_job) row(doc, l, 'Next: ' + d.ledger.next_job)
       var parked = Array.isArray(d.ledger.parked) ? d.ledger.parked : []
       if (parked.length) row(doc, l, 'Parked: ' + parked.map(function (p) { return has(p) ? p.id : '' }).join(', '), 'dim')

@@ -23,7 +23,7 @@
 #                         "busy_routine", # of those, the cycles in routine slots (not marked urgent), the ones counted against max_dop less reserved
 #                         "stats"},   # null | {"has_history","approx","merged_24h","cycles_24h","avg_merged_24h","trend"}: rolling 24h vs lifetime avg/day
 #    "ap_config": null | {"max_dop","reserved_slots","source","file"},   # the autopilot's EFFECTIVE settings (autopilot-state.sh config-show --json via sl-autopilot-config, cached per repo): null unless the autopilot is on/paused or the repo's autopilot config file exists; reserved_slots is null when the autopilot script does not report it; source = override|default; file = the config file exists
-#    "ledger": null | {"running":[{"job","title"}],"lifetime_jobs","parked":[{"id"}],
+#    "ledger": null | {"running":[{"job","title"}],"queued":<count of jobs the throttle gate refused and ledger.sh queue holds, never counted as running>,"lifetime_jobs","parked":[{"id"}],
 #                      "next_job","updated_at","md"},   # ledger.sh file; md = absolute path of this session's ledger.md (shown on the details LEDGER row)
 #    "queue": null | {"total","ready","blocked","epic","claimed","apclaimed","needs"[,"source","branch"|"fallback"][,"active_repo"]},   # active_repo (a name) is set when /repo switch points the cell at another clone
 #                         # dev/TODO/queue.md breakdown (sl-queue-json in hud-lib.sh: buckets sum to total); null without a queue.

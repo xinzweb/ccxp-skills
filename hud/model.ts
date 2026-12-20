@@ -60,6 +60,9 @@ function parseStats(x: unknown): ApStats | null {
 /** The parked glyph: U+1F17F plus the emoji selector U+FE0F, drawn two columns wide (`textWidth` and the wrap count the selector). */
 const PARK = '\u{1F17F}\uFE0F'
 
+/** The queued glyph (the bus's `⏳` too: waiting its turn): jobs the usage-mode gate refused, held until a slot frees. Wide emoji, no selector. */
+const QUEUED = '\u23F3'
+
 /** Thread counts by state from the helper's `ledger.threads` ({waiting, open, parked}); anything else (v3 ledger, old helper) is absent. */
 function parseThreadCounts(x: unknown): { waiting: number; open: number; parked: number } | undefined {
   if (typeof x !== 'object' || x === null || Array.isArray(x)) return undefined
@@ -187,6 +190,7 @@ export function parseHelper(stdout: string): HelperData | null {
       running: (Array.isArray(l.running) ? l.running : [])
         .filter((x): x is Record<string, unknown> => typeof x === 'object' && x !== null)
         .map(x => ({ job: num(x.job), title: str(x.title), flags: str(x.flags) })),
+      ...(typeof l.queued === 'number' && Number.isFinite(l.queued) && l.queued > 0 ? { queued: Math.floor(l.queued) } : {}),
       lifetime_jobs: num(l.lifetime_jobs),
       stats: parseJobStats(l.stats),
       // v3: array of {id,...}; old files: a count plus parked_ids
@@ -1205,10 +1209,14 @@ function jobStatsVariants(st: JobStats | null | undefined): Seg[][] | null {
   ]
 }
 
-/** The WORK row's jobs group: `WORKING 🔨 3 🅿️ 2` (yellow), or `READY 🅿️ 0` (green, no hammer count) when nothing runs; the parked count is dim at 0. */
-function jobsGroupSegs(running: number, parked: number): Seg[] {
+/**
+ * The WORK row's jobs group: `WORKING 🔨 3 🅿️ 2` (yellow), or `READY 🅿️ 0` (green, no hammer count) when nothing runs; the parked count is dim at 0.
+ * Queued jobs (refused by the usage-mode gate) add `QUEUED ⏳ 1` (yellow) after the state, only above 0: `WORKING 🔨 2 QUEUED ⏳ 1 🅿️ 0`.
+ */
+function jobsGroupSegs(running: number, parked: number, queued = 0): Seg[] {
   const state: Seg = running > 0 ? { text: `WORKING 🔨 ${running}`, color: 'warning' } : { text: 'READY', color: 'success' }
-  return [state, { text: ' ' }, { text: `${PARK} ${parked}`, dim: parked === 0 }]
+  const wait: Seg[] = queued > 0 ? [{ text: ' ' }, { text: `QUEUED ${QUEUED} ${queued}`, color: 'warning' }] : []
+  return [state, ...wait, { text: ' ' }, { text: `${PARK} ${parked}`, dim: parked === 0 }]
 }
 
 /** The separator between the WORK row's groups. */
@@ -1310,6 +1318,10 @@ function itemFor(field: Field, snap: Snapshot, cfg: HudConfig, nowMs: number = D
       const n = led.running.length
       const full = jobState(n)
       const slim = jobState(n, false)
+      // Queued jobs (refused by the usage-mode gate): `QUEUED ⏳ 2` after the state, `⏳2` when narrow; nothing at 0, so the cell is unchanged.
+      const nq = led.queued ?? 0
+      const qFull: Seg[] = nq > 0 ? [{ text: ` QUEUED ${QUEUED} ${nq}`, color: 'warning' }] : []
+      const qSlim: Seg[] = nq > 0 ? [{ text: ` ${QUEUED}${nq}`, color: 'warning' }] : []
       const ses = h?.session
       const anchor = h?.anchor_chip ?? ''
       if (ses) {
@@ -1319,24 +1331,24 @@ function itemFor(field: Field, snap: Snapshot, cfg: HudConfig, nowMs: number = D
         const sep: Seg = { text: ' · ', dim: true }
         const more = `+${ses.others} other ${ses.others === 1 ? 'session' : 'sessions'}`
         return one(
-          [chip, sep, { text: full.text, color: full.color }, sep, { text: more, dim: true }],
-          [chip, sep, { text: full.text, color: full.color }, sep, { text: `+${ses.others}`, dim: true }],
-          [chip, sep, { text: slim.text, color: slim.color }],
-          [{ text: full.text, color: full.color }],
-          [{ text: slim.text, color: slim.color }],
+          [chip, sep, { text: full.text, color: full.color }, ...qFull, sep, { text: more, dim: true }],
+          [chip, sep, { text: full.text, color: full.color }, ...qFull, sep, { text: `+${ses.others}`, dim: true }],
+          [chip, sep, { text: slim.text, color: slim.color }, ...qSlim],
+          [{ text: full.text, color: full.color }, ...qFull],
+          [{ text: slim.text, color: slim.color }, ...qSlim],
         )
       }
       if (anchor) {
         const chip: Seg = { text: anchor, bold: true }
         const sep: Seg = { text: ' · ', dim: true }
         return one(
-          [chip, sep, { text: full.text, color: full.color }],
-          [chip, sep, { text: slim.text, color: slim.color }],
-          [{ text: full.text, color: full.color }],
-          [{ text: slim.text, color: slim.color }],
+          [chip, sep, { text: full.text, color: full.color }, ...qFull],
+          [chip, sep, { text: slim.text, color: slim.color }, ...qSlim],
+          [{ text: full.text, color: full.color }, ...qFull],
+          [{ text: slim.text, color: slim.color }, ...qSlim],
         )
       }
-      return one([{ text: full.text, color: full.color }], [{ text: slim.text, color: slim.color }])
+      return one([{ text: full.text, color: full.color }, ...qFull], ...(nq > 0 ? [[{ text: full.text, color: full.color }, ...qSlim]] : []), [{ text: slim.text, color: slim.color }, ...qSlim])
     }
     case 'queue': {
       const q = h?.queue
@@ -1968,7 +1980,7 @@ export function detailBlocks(snap: Snapshot, cfg: HudConfig, columns: number, no
   let workVariants: Array<Array<Seg[] | null>> = []
   if (led) {
     // WORK counts only the rows without the `autopilot` flag: the autopilot's cycles are summarised in AUTOPILOT.
-    const jobs = jobsGroupSegs(led.running.filter(j => !isApJob(j)).length, led.parked.length)
+    const jobs = jobsGroupSegs(led.running.filter(j => !isApJob(j)).length, led.parked.length, led.queued ?? 0)
     // Profile total next to this session's own count, only while the running list is filtered to this session.
     const tot: Seg[] | null = h?.session && led.running_total !== undefined ? [{ text: `profile total: ${led.running_total} running`, dim: true }] : null
     const thr = threadSegs(led.threads)

@@ -468,6 +468,7 @@ sl-ledger-json() {
                | select(.id | strings) | {id}],
       running: [(.running // [])[] | select(type == "object") | select(started) | select(sl_mine($me))
                 | {job: (.job | numbers // 0), title: (.title | strings // ""), flags: (.flags | strings // "")}],
+      queued: ([(.queued // [])[] | select(type == "object") | select(sl_mine($me))] | length),
       threads: ((.threads | if type == "array" then . else [] end) as $t
                 | {waiting: ([$t[] | select(type == "object" and .state == "waiting-on-you")] | length),
                    open: ([$t[] | select(type == "object" and .state == "open")] | length),

@@ -123,6 +123,8 @@ export type JobStats = {
 
 export type Ledger = {
   running: { job: number; title: string; flags: string }[]
+  /** Jobs the usage-mode gate refused and `ledger.sh queue` holds (never counted in `running`); absent or 0 = none, and on older helpers. */
+  queued?: number
   lifetime_jobs: number
   stats: JobStats | null
   /** Parked items; the HUD shows only the count (length). */
