@@ -1,10 +1,14 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 type: chore
 source: owner request via the ccxp-agent, 2026-12-20
 related: T20261008-636871
 description: write the ccxp-skills versioning scheme as its own doc; guidelines.md points to it; later both point to the published bacver page
+claimed_by: cc1-50ac6891:b047e340e95b6733
+claimed_role: interactive
+claimed_session: 2bcc17df
+scheduled: 2026-12-14
 ---
 
 # T20261220-420671: Versioning scheme as its own doc, guidelines.md refers to it
