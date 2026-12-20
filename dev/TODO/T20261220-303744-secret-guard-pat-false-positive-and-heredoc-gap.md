@@ -1,9 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: owner request 2026-12-20 ("do the 4"), from the 2026-11-29 secret-guard bypass check
 type: bug
 description: secret-guard denies a lowercase `pat` loop variable and ignores heredoc bodies; add the no-workaround line to job briefs
+claimed_by: cc1-50ac6891:61504fc82f0739f0
+claimed_role: interactive
+claimed_session: 2bcc17df
+scheduled: 2026-12-14
 ---
 
 # T20261220-303744: Secret guard: stop flagging `pat`, check heredoc scripts, brief the no-workaround rule
