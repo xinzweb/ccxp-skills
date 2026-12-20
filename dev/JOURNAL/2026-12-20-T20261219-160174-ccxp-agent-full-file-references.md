@@ -82,28 +82,28 @@ scheduled: 2026-12-14
 
 ## Test plan
 
-- [ ] bats: path on `origin/<default>`, unmodified: prints `https://github.com/<owner>/<repo>/blob/<default>/<path>` with no sha.
-- [ ] bats: locally modified file: prints its absolute path from `/`.
-- [ ] bats: untracked file, file only on a feature branch, file in a `/tmp` clone: absolute path.
-- [ ] bats: `#L<n>` anchor on a URL; relative and `~` inputs resolve to absolute.
-- [ ] bats: bare name resolves when exactly one file matches, else non-zero.
-- [ ] bats: non-`main` default branch yields that branch name in the URL.
-- [ ] bats: non-GitHub origin, file outside any repo, file deleted locally: absolute path; fetch failure still resolves from the cached ref.
-- [ ] lint: persona and `job-prompt.md` carry the rule; persona stays under the size cap.
+- [x] bats: path on `origin/<default>`, unmodified: prints `https://github.com/<owner>/<repo>/blob/<default>/<path>` with no sha.
+- [x] bats: locally modified file: prints its absolute path from `/`.
+- [x] bats: untracked file, file only on a feature branch, file in a `/tmp` clone: absolute path.
+- [x] bats: `#L<n>` anchor on a URL; relative and `~` inputs resolve to absolute.
+- [x] bats: bare name resolves when exactly one file matches, else non-zero.
+- [x] bats: non-`main` default branch yields that branch name in the URL.
+- [x] bats: non-GitHub origin, file outside any repo, file deleted locally: absolute path; fetch failure still resolves from the cached ref.
+- [x] lint: persona and `job-prompt.md` carry the rule; persona stays under the size cap.
 
 ## Done criteria
 
-- [ ] Modified file shows its absolute path (bats: modified file -> absolute path).
-- [ ] Unmodified merged file shows a default-branch URL with no sha (bats: unmodified merged file -> default-branch URL, no sha).
-- [ ] Unresolvable bare name exits non-zero (bats: bare name matches no file).
-- [ ] Persona and job prompt state the rule (lint in `tests/agent_pairing.bats`).
-- [ ] `ccxp-agent.md` stays under the 48500-byte cap (`tests/agent_pairing.bats`).
+- [x] Modified file shows its absolute path (bats: modified file -> absolute path).
+- [x] Unmodified merged file shows a default-branch URL with no sha (bats: unmodified merged file -> default-branch URL, no sha).
+- [x] Unresolvable bare name exits non-zero (bats: bare name matches no file).
+- [x] Persona and job prompt state the rule (lint in `tests/file_ref.bats`).
+- [x] `ccxp-agent.md` stays under the 48500-byte cap (`tests/agent_pairing.bats`).
 
 ## Closed (2026-12-20)
 
 - Shipped in the PR of branch `t20261219-160174-full-refs` (design: #746, claim: #752).
 - Done criteria met:
-  - Helper `agent-pairing/scripts/file-ref.sh`, tests `tests/file_ref.bats` (12 cases, all pass).
+  - Helper `agent-pairing/scripts/file-ref.sh`, tests `tests/file_ref.bats` (17 cases, all pass).
   - Rule in `agent-pairing/file-references.md`, persona Style section and `agent-pairing/job-prompt.md`; persona stays under 48500 bytes and its "Writing a job prompt" section under its cap.
 - Quality probe: 5 files, shellcheck clean, no regression.
 - Note: `tests/gh-go.bats` fails 8 cases when run from a git worktree, with or without this change; it passes in the primary clone.
