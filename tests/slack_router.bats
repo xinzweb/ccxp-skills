@@ -78,7 +78,7 @@ fm_line() { # fm_line <file> <key>: the frontmatter value
   S="$REPO_ROOT/slack/verbs/send.md"
   grep -q 'No `--channel` at all (the default) uses the plain `SLACK_WEBHOOK_URL`' "$S"
   grep -q 'No `--channel` (the default webhook) is never gated' "$S"
-  grep -q '/slack --channel cloud hello' "$S"
+  grep -q 'the bare 10.0.0 form, no verb word: `hello world` or `--channel cloud hello`' "$S"
 }
 
 @test "routing: the bare 10.0.0 form posts through slack-send.sh (mocked webhook), default and whitelisted channel" {
