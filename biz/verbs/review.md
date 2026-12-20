@@ -11,7 +11,7 @@ Runs each section named in a profile config and assembles one report: a headline
 
 - `/biz review`: every section in the config, in order.
 - `/biz review --section <name> [section args]`: only that section (its `name:`, default the skill name without the plugin). Used by routines, for example `--section email-digest`. A built-in (`queue-health`, `email-digest`) that the config does not list still runs, with the remaining arguments (`--label`, `--days`, `--stale-days`, `--old-days`, `--hub`) as its args, so a routine can carry them itself; a name that is neither listed nor built in is an error.
-- `--config <file>`: default `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/ccxp-biz-review.yml` (mode 600; a looser mode only warns). Example: `biz-review/biz-review.example.yml`.
+- `--config <file>`: default `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/ccxp-biz-review.yml` (mode 600; a looser mode only warns). Example: `<skills-root>/biz-review/biz-review.example.yml`.
 - `--no-slack`: print only.
 
 ## Workflow
