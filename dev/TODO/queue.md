@@ -46,4 +46,3 @@ reprioritize.
 - [T20261220-420671](T20261220-420671-versioning-scheme-doc-and-guidelines-pointer.md): Versioning scheme as its own doc, guidelines.md refers to it
 - [T20261220-263280](T20261220-263280-repo-sync-auto-sync-default-on.md): Auto-sync on by default
 - [T20261220-303744](T20261220-303744-secret-guard-pat-false-positive-and-heredoc-gap.md): Secret guard: stop flagging `pat`, check heredoc scripts, brief the no-workaround rule
-- [T20261220-469662](T20261220-469662-drop-readme-moved-banner.md): Drop the stale "Development has moved" README banner
