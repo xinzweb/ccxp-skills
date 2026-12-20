@@ -9,7 +9,6 @@ iterate	no-scripts
 journal-compact	no-scripts
 md-to-pdf	desc-use-when
 md-to-pdf	no-scripts
-memory-to-skill	repo-relative-script:../_taskid/new.sh
 proof-read	no-scripts
 rca	unreferenced-script:midweek-add.sh
 turnstile-spin	desc-use-when

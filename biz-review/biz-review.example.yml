@@ -1,4 +1,4 @@
-# Example profile config for /biz-review. Copy to ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/ccxp-biz-review.yml and chmod 600.
+# Example profile config for /biz review. Copy to ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/ccxp-biz-review.yml and chmod 600.
 # Sections run in this order. `skill` is a built-in (queue-health, email-digest), a ccxp-skills skill, or
 # <plugin>:<skill> from another installed plugin. `args` go to the skill; `note` is a threshold the section
 # should apply, passed to it as text (for example "red below 50%").

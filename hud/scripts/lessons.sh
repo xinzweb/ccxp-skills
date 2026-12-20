@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # lessons.sh: a small lessons file next to the HUD ledger (T20261211-135837).
 # A job that hit a surprise ends its report with `LESSON: <one line>`; the dispatcher feeds the report to `from-report`,
-# each lesson is stored once (JSONL), and /memory-to-skill and /retro Phase 1b promote entries into a skill, doc or hook.
+# each lesson is stored once (JSONL), and /memory distill and /retro Phase 1b promote entries into a skill, doc or hook.
 #
 #   lessons.sh add "<text>" [--repo <r>] [--job <n>]   store one lesson (prints "lesson l<k>: <masked text>")
 #   lessons.sh from-report [--repo <r>] [--job <n>]    read a job report on stdin, store every `LESSON:` line

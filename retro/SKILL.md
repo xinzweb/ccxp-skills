@@ -78,7 +78,7 @@ REPO_BASENAME=$(basename "$(git rev-parse --show-toplevel)")
 ls -d ~/.claude/projects/*"${REPO_BASENAME}"*/memory 2>/dev/null
 ```
 
-Also read the captured job lessons (`bash <skills-root>/hud/scripts/lessons.sh list`) as one more input and promote them like a `feedback` memory (`/memory-to-skill` step 2b; mark each with `lessons.sh promote`).
+Also read the captured job lessons (`bash <skills-root>/hud/scripts/lessons.sh list`) as one more input and promote them like a `feedback` memory (`/memory distill` step 2b; mark each with `lessons.sh promote`).
 
 For each matched directory:
 

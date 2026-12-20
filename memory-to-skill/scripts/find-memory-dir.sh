@@ -2,7 +2,7 @@
 # find-memory-dir.sh — resolve the CURRENT clone's Claude Code auto-memory
 # directory from its working-directory path, with no glob sweep across other
 # clones/checkouts of the same repo (that's /retro Phase 1b's job, not this
-# skill's — see memory-to-skill/SKILL.md).
+# skill's — see memory/verbs/distill.md).
 #
 # Claude Code keys a project's memory directory by its absolute working-dir
 # path with every "/" replaced by "-" (e.g. /a/b/c -> -a-b-c), stored under

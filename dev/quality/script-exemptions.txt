@@ -27,3 +27,10 @@ mail	reference	Router: verb files run the scripts that stay in the old skill dir
 slack	reference	Router: verb files run the scripts that stay in the old skill directories, tested in tests/slack_router.bats and the old skills' own suites.
 check	reference	Router: verb files run the scripts that stay in the old skill directories, tested in tests/check_router.bats and the old skills' own suites.
 support	reference	Router: verb files run the scripts that stay in the old skill directories, tested in tests/support_router.bats and the old skills' own suites.
+site	reference	Router: verb files run the scripts that stay in the old skill directories, tested in tests/site_router.bats and the old skills' own suites.
+memory	reference	Router: verb files run the scripts that stay in the old skill directories, tested in tests/memory_router.bats and the old skills' own suites.
+translate	reference	Router: verb files run the scripts that stay in the old skill directories, tested in tests/translate_router.bats and the old skills' own suites.
+env	reference	Router: verb files run the scripts that stay in the old skill directories, tested in tests/env_router.bats and the old skills' own suites.
+net	reference	Router: verb files run the scripts that stay in the old skill directories, tested in tests/net_router.bats and the old skills' own suites.
+biz	reference	Router: verb files run the scripts that stay in the old skill directories, tested in tests/biz_router.bats and the old skills' own suites.
+diagnose	reference	Prose-only reference skill (debugging discipline, the renamed diagnosing-bugs); no script to test.

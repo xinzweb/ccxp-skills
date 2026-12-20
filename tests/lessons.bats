@@ -22,7 +22,7 @@ setup() {
   [ "$(stat -c %a "$f" 2>/dev/null || stat -f %Lp "$f")" = "600" ]
 }
 
-@test "list shows open lessons and promote hides them (the /memory-to-skill input)" {
+@test "list shows open lessons and promote hides them (the /memory distill input)" {
   bash "$LESSONS" add "stale plugin cache hides new skills"
   bash "$LESSONS" add "op sessions are invisible to agent shells"
   run bash "$LESSONS" list
@@ -90,7 +90,7 @@ R
 }
 
 @test "memory-to-skill, retro and the persona name the lessons flow" {
-  grep -q 'lessons.sh list' "$REPO_ROOT/memory-to-skill/SKILL.md"
+  grep -q 'lessons.sh list' "$REPO_ROOT/memory/verbs/distill.md"
   grep -q 'lessons.sh' "$REPO_ROOT/retro/SKILL.md"
   grep -q 'LESSON:' "$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
   grep -q 'LESSON:' "$REPO_ROOT/agent-pairing/job-prompt.md"
