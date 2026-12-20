@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# cleanup-branch.sh — deterministic branch hygiene sweep for the /cleanup-branch skill.
+# cleanup-branch.sh — deterministic branch hygiene sweep for the /pr cleanup skill.
 #
 # Usage:
 #   cleanup-branch.sh                  # PR-verified sweep, all local branches (§1)

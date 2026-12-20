@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # approve-dispatch.sh <pr-number> <head-sha> (--clean-bill | --lgtm-by <login> [--findings-open] | --auto [--clean-bill] [--findings-open] [--after <time>]) [--dry-run]
-# /address-pr §2.d approval gate: dispatch the repo's `pr-approve.yml` (merge-bot) for
+# /pr address §2.d approval gate: dispatch the repo's `pr-approve.yml` (merge-bot) for
 # <head-sha>, poll the PR's own reviews for a genuine APPROVED review pinned to that exact
 # commit, and, only if none landed, take the local-mint fallback (when the App credentials
 # are already in the environment). It encodes the existing mechanics only: whether the

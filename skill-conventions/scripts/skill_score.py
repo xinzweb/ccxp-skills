@@ -323,7 +323,7 @@ def unreferenced_scripts(skill_dir, repo, skill_texts=None):
     skill_dir, repo = Path(skill_dir), Path(repo)
     if skill_texts is None:
         skill_texts = "".join(p.read_text(encoding="utf-8", errors="replace")
-                              for p in repo.glob("*/SKILL.md"))
+                              for p in [*repo.glob("*/SKILL.md"), *repo.glob("*/verbs/*.md")])
     scripts = [p for p in (skill_dir / "scripts").glob("*")
                if p.suffix in (".sh", ".py") and not p.name.startswith("test_")]
     others = [q for q in skill_dir.glob("**/*")
@@ -380,7 +380,7 @@ def coverage_all(repo, exemptions_path=None, names=None):
     exemptions, problems = load_exemptions(
         exemptions_path or repo / "dev" / "quality" / "script-exemptions.txt")
     skill_texts = "".join(p.read_text(encoding="utf-8", errors="replace")
-                          for p in repo.glob("*/SKILL.md"))
+                          for p in [*repo.glob("*/SKILL.md"), *repo.glob("*/verbs/*.md")])
     result = {d.name: coverage_skill(d, repo, exemptions, skill_texts)
               for d in iter_skills(repo, names)}
     for name in exemptions:

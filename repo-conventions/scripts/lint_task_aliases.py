@@ -45,6 +45,11 @@ REPLACEMENTS = {
     "stage": "/task stage",
     "claim": "/task claim",
     "repo-conventions": "/repo conventions",
+    # two-tier rename (T20261220-277266), one block per family
+    "address-pr": "/pr address",
+    "gcpr": "/pr land",
+    "land": "/pr land",
+    "cleanup-branch": "/pr cleanup",
 }
 
 # Old names that are also a router now: allowed when the next word is one of the verbs.

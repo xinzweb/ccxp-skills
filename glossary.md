@@ -16,7 +16,7 @@ source skill / phase / doc.
 
 - **Candidates staging** — appending tasks to the upcoming Monday's `## Candidates` section throughout the week via `/task stage`, accumulating rationale before the IPM decides (`/task stage`, `/ipm` step 2).
 - **ccxp** — Claude Code Extreme Programming: the orchestrator skill that runs the daily standup, focused-work loops, and Friday retro (`/ccxp`). The Monday IPM is a separate, opt-in skill it no longer auto-invokes — see `/ipm`.
-- **claim takeover PR** — a PR of ours whose whole diff is one task file's claim fields, written by a forced takeover of a reclaimable claimant, or of the holder the owner typed back with `--force-claim=<holder>`; `/address-pr` admits it although it reads `owned:` (§1.4, §1.7).
+- **claim takeover PR** — a PR of ours whose whole diff is one task file's claim fields, written by a forced takeover of a reclaimable claimant, or of the holder the owner typed back with `--force-claim=<holder>`; `/pr address` admits it although it reads `owned:` (§1.4, §1.7).
 - **claimant** — who holds a task: the `claimed_by:` value on `main`, `cc1-<machine-id>:<path-hash>` for a session, any other text for a human.
 - **reclaimable** — a session claimant whose task has had no commit on `main`, no open-PR activity (the taker's own PRs do not count) and no running workflow for the stale window, which is 12 hours, 1 hour once the holder's session has ended, 48 hours while it is alive, and none once its clone is gone (`task_claim.sh reclaimable`; a failed read counts as live in `--exclude-pr` mode).
 - **claim PR** — a pure-status-change PR that flips a task `Open → In Progress`/`Design` and lands the ownership marker on `main` *before* design or implementation, so "someone is working on this" is durable and board-visible (`/drive` Phase 1).
@@ -28,13 +28,13 @@ source skill / phase / doc.
 
 ## Quality & process
 
-- **cc-owned** — *(retired)* the old per-session PR label + marker comment for anti-steal; replaced by **PR ownership derived from the task claim** — a stranded marker under a dead session was the recurring pain, and a PR is now owned by whoever holds its task (`task_claim.sh pr-owner`, `/address-pr` §1.6).
+- **cc-owned** — *(retired)* the old per-session PR label + marker comment for anti-steal; replaced by **PR ownership derived from the task claim** — a stranded marker under a dead session was the recurring pain, and a PR is now owned by whoever holds its task (`task_claim.sh pr-owner`, `/pr address` §1.6).
 - **PR ownership (derived)** — a PR is owned by whoever owns the **task it implements** (that task's `claimed_by: cc1-<machine-id>:<path-hash>` on `main`); there is no separate PR-resident ownership state. Resolved by `task_claim.sh pr-owner <pr>` → `mine`/`free`/`untracked`/`owned:<by>`/`unknown`; a dead owner's claim self-clears via release-on-pickup or the reclaim sweep.
 - **code-class / docs-class** — the change classification that routes `/drive`: code-class invokes TDD before implementing; docs-class skips TDD and uses lighter verification (`/drive` Phase 3.0).
 - **decide-don't-wait** — the maintainer policy to make and record a defensible call rather than escalate-and-wait, reserving blocking escalation for genuinely un-decidable forks, irreversible actions, or missing access (`/drive`).
 - **design-score** — a deterministic 0–100 scorer for a design doc's structural quality, gating `/drive` Phase 2 → 3 before any code is written.
-- **trusted author** — a PR author besides the gh user that a repo lists in `dev/address-pr-trusted-authors.txt` on its default branch; `/address-pr` may review and merge their PRs, without writing to the PR head (§1.4).
-- **hard gate** — the pre-merge check that must pass before merge: CI green, review comments resolved, test-plan boxes ticked, pipeline verified (`/address-pr` §2.a).
+- **trusted author** — a PR author besides the gh user that a repo lists in `dev/address-pr-trusted-authors.txt` on its default branch; `/pr address` may review and merge their PRs, without writing to the PR head (§1.4).
+- **hard gate** — the pre-merge check that must pass before merge: CI green, review comments resolved, test-plan boxes ticked, pipeline verified (`/pr address` §2.a).
 - **P0 escape hatch** — the Slack escalation that preempts the normal queue for production-down / customer-blocked / security incidents, bypassing normal queue/IPM discipline (`/task`).
 - **quality-probe** — a record-and-warn skill that measures per-task code metrics (shellcheck, coverage, complexity, duplication, code-scanning alerts) on touched files into an append-only scoreboard.
 - **ratchet** — a discipline where a metric may only hold or improve, never regress; considered as the quality-probe's name but rejected because its posture is record+warn, not a hard gate.

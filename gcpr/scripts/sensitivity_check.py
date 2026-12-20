@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sensitivity check for /gcpr: customer/partner names in added lines and commit messages.
+"""Sensitivity check for /pr land: customer/partner names in added lines and commit messages.
 
 The deny-list is private and NEVER committed. Same posture as
 repo-conventions/scripts/lint_identifiers.py (env var or file, unset = no-op),

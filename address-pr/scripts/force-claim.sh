@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# force-claim.sh — the one script that writes a forced claim takeover for /address-pr
+# force-claim.sh — the one script that writes a forced claim takeover for /pr address
 # <n> --force-claim=<holder> (T20261215-137322). The owner typed the holder back; the
 # gate said exit 13; this prepares the claim PR and records it. It never pushes, never
-# opens a PR and never merges: the caller does, through the normal /address-pr loop.
+# opens a PR and never merges: the caller does, through the normal /pr address loop.
 #
 #   force-claim.sh prepare <pr> <holder>
 #       Needs entry-gate.sh <pr> --force-claim=<holder> to exit 13 (anything else stops).
@@ -32,7 +32,7 @@ refuse() { echo "force-claim.sh: $1" >&2; exit 3; }
 fail() { echo "force-claim.sh: $1" >&2; exit 4; }
 
 line() { # <pr> <holder> [<claim-pr-url>] -> the sentence recorded on the PRs
-  printf 'Claim forced by owner (`/address-pr %s --force-claim`), previous holder %s' "$1" "$2"
+  printf 'Claim forced by owner (`/pr address %s --force-claim`), previous holder %s' "$1" "$2"
   [ -z "${3:-}" ] || printf ', claim PR %s' "$3"
   printf '.'
 }

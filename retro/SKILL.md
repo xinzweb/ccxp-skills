@@ -240,7 +240,7 @@ Things that are working adequately — not broken, not exceptional. Acknowledgin
    bash <skills-root>/retro/scripts/journal-sweep.sh   # [--date YYYY-MM-DD]
    ```
 
-   - Creates and switches to `retro/<date>-journal-sweep` only when something moves, `git mv`s each file to `dev/JOURNAL/<closed-date>-<file>` (closed date = the `## Closed (YYYY-MM-DD)` heading, else today), syncs epic member links (`git add dev/EPICS`), and runs the check-only doc-lint guard on exactly the moved files (shared script, see `/gcpr` Step 1.5).
+   - Creates and switches to `retro/<date>-journal-sweep` only when something moves, `git mv`s each file to `dev/JOURNAL/<closed-date>-<file>` (closed date = the `## Closed (YYYY-MM-DD)` heading, else today), syncs epic member links (`git add dev/EPICS`), and runs the check-only doc-lint guard on exactly the moved files (shared script, see `/pr land` Step 1.5).
    - stdout: one `swept<TAB><id-slug><TAB><dest>` line per moved task. It does not commit.
 
 2. **Zero candidates → skip cleanly.** No output means nothing moved: do not open a PR or
@@ -254,7 +254,7 @@ Things that are working adequately — not broken, not exceptional. Acknowledgin
      --body "Friday retro journal sweep — moves N Done task(s): LIST"
    ```
 
-4. Run `/address-pr` on it — auto-merge tier per `dev/guidelines.md` (pure
+4. Run `/pr address` on it — auto-merge tier per `dev/guidelines.md` (pure
    status-move content, no design decisions inside).
 5. Record the swept task IDs in the Phase 5 report's `## Journal sweep` section
    (below) so the maintainer sees what moved.
@@ -361,7 +361,7 @@ Grade the skills exercised this week and improve the single worst offender. This
 
 **Step 3 — triage bounded vs needs-design:**
 
-- **Bounded prose edit** — a clarification, a missing trigger, a DRY fix, or a stale-path/stale-reference correction; mechanical, unambiguous intent. Draft it: in the local ccxp-skills dev checkout create a branch, make the edit, and open a ccxp-skills PR handed to `/address-pr` — **never a direct merge** (see the `feedback_invoke_address_pr_not_bypass_merge` memory).
+- **Bounded prose edit** — a clarification, a missing trigger, a DRY fix, or a stale-path/stale-reference correction; mechanical, unambiguous intent. Draft it: in the local ccxp-skills dev checkout create a branch, make the edit, and open a ccxp-skills PR handed to `/pr address` — **never a direct merge** (see the `feedback_invoke_address_pr_not_bypass_merge` memory).
 - **Needs real design** — a structural change, touches multiple skills, changes a skill's contract, or the right fix is ambiguous. **Downgrade**: do not draft. File a `Category: quality` action item via Phase 4's task-creation steps (Source `Retro YYYY-MM-DD`) so it gets a proper `superpowers:brainstorming` → design pass when picked up.
 - **When unsure, downgrade.** If it is not obviously bounded, file the task.
 

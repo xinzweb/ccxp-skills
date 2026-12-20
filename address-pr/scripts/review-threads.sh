@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# review-threads.sh — /address-pr: list, answer and safely resolve the review
+# review-threads.sh — /pr address: list, answer and safely resolve the review
 # threads that a `required_review_thread_resolution` ruleset treats as
 # merge-blocking (T20260724-373565).
 #

@@ -1,7 +1,7 @@
 # _support — customer-support task lib
 
 Shared by `/task track` (intake, for its designated-support-repo branch) and
-the `type == support` branch of `/drive`, `design-score` and `/address-pr`.
+the `type == support` branch of `/drive`, `design-score` and `/pr address`.
 Nothing here posts to an issue — lifecycle posting (triage/deliver/accept/
 etc.) is `/customer-support`'s job.
 
@@ -12,7 +12,7 @@ etc.) is `/customer-support`'s job.
 | `parse-issue-url.sh [--canonical] <ref>` | URL or `owner/repo#N` to `owner repo number`; `GH_HOST` for the shorthand; exit 2 on a PR URL |
 | `is-support-task.sh <file\|T<id>>` | exit 0 when the body has `- **Type**: support` or the frontmatter has `support-issue:` |
 | `check-regression-commit.sh <base>..<head>` | same-commit rule, below |
-| `gate-pr.sh <pr>` | `/address-pr` hook: resolve the task, skip non-support, fetch `pull/N/head`, run the check; fork PRs are blocked |
+| `gate-pr.sh <pr>` | `/pr address` hook: resolve the task, skip non-support, fetch `pull/N/head`, run the check; fork PRs are blocked |
 
 ## Task shape
 
@@ -23,7 +23,7 @@ etc.) is `/customer-support`'s job.
 
 - **Phase 2**: `## Repro` (minimal, sanitized of customer data, copy-pasteable) and `## Regression test` (path of the new e2e test) are mandatory; `design-score` hard-fails a support doc missing either or holding placeholders.
 - **Phase 3**: write the e2e test first and record its failing (red) output in the PR body, then fix to green.
-- **Phase 4**: fix and test land in the same commit. Run `check-regression-commit.sh origin/main..HEAD` before opening the PR; `/address-pr` runs `gate-pr.sh` at its hard gate.
+- **Phase 4**: fix and test land in the same commit. Run `check-regression-commit.sh origin/main..HEAD` before opening the PR; `/pr address` runs `gate-pr.sh` at its hard gate.
 
 ## Same-commit rule
 

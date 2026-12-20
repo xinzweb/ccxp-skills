@@ -133,7 +133,7 @@ right now."
 - `ci-failure.md` — the persona's "CI failure response" procedure (detection, dedupe, action, limits) and its `scripts/ci-failures.sh` (plan, prompt, record)
 - `repo-freshness.md` — the persona's "Repo freshness" procedure (the one fetch, active repo, origin lookups)
 - `hud-ledger.md` — the persona's "HUD job ledger" procedure (reply tail, context files, job start/finish, parked items, refs)
-- `consent.md` — the persona's "Consent comes before dispatch" detail (authorization list, auto-yes, standing `/address-pr` and CI-failure authorizations)
+- `consent.md` — the persona's "Consent comes before dispatch" detail (authorization list, auto-yes, standing `/pr address` and CI-failure authorizations)
 - `job-prompt.md` — the persona's "Writing a job prompt" detail (why the prompt stands alone, the own-clone job, agent type; the model: `model-picking.md`)
 - `deleting.md` — the persona's "Deleting things" detail (`trash.sh`, the `rm-guard` hook)
 - `concepts.md` — the concept pool and the distill pipeline (decision, persona, skill, script), what to merge or retire; `/distill` runs it

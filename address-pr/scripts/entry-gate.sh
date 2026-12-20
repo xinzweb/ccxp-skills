@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# entry-gate.sh <pr-number | pr-url | -> [--force-claim[=<holder>]] — /address-pr §1 (find the PR) + §1.3
+# entry-gate.sh <pr-number | pr-url | -> [--force-claim[=<holder>]] — /pr address §1 (find the PR) + §1.3
 # (authorship gate) + §1.6 (ownership verdict) as one read-only decision.
 # Writes nothing: no claim, no Project-board update, no comment.
 #

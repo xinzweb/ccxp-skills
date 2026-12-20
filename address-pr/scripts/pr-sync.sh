@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # pr-sync.sh <pr-number> <task-id>
-# /address-pr §1.5: mirror the PR onto its task, best-effort. Status=Review, append the PR
+# /pr address §1.5: mirror the PR onto its task, best-effort. Status=Review, append the PR
 # ref to the Project item title (set-pr-ref.sh, idempotent), and print the informational
 # clone-locality note (a non-zero in-this-repo.sh is expected in a cross-repo target clone).
 # An empty <task-id> (untracked branch) skips every write. Never fails the caller: every

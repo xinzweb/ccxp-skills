@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # trusted-authors.sh — the per-repo list of extra trusted PR authors
-# (T20261214-375954): logins, besides the gh user, whose PRs /address-pr may
+# (T20261214-375954): logins, besides the gh user, whose PRs /pr address may
 # review and merge. Writes nothing.
 #
 #   check <login>                 exit 0 = trusted (stdout: the list's path)

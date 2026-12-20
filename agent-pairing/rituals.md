@@ -31,7 +31,7 @@ Task: T20261107-228304. Owner decision: use the persona's own periodic wake as t
 - A line `<routine> <key>` from `routine-due.sh claim` means the persona holds that claim: dispatch ONE background job (`isolation: "worktree"`) whose prompt runs `/routine run <routine> --key <key>` through the Skill tool with `CCXP_CRON_MODE=1`; the runner does `done`/`release`.
 - Right after the claim run `bash <plugin-dir>/routine/scripts/run-routine.sh attempts <routine> <key>`: exit 1 means capped, so run `routine-due.sh release <routine> <key>`, start no job and list it under Next.
 - Built-ins are `standup`, `ipm`, `retro`; more come from `dev/.routines.yml` and the profile file.
-- Pre-authorized: the Slack post and docs PRs via `/address-pr`, nothing else; more only from the routine's profile `allow:`, quoted in the prompt as `## Authorization`.
+- Pre-authorized: the Slack post and docs PRs via `/pr address`, nothing else; more only from the routine's profile `allow:`, quoted in the prompt as `## Authorization`.
 - `every:` routines (the `alerts` registration) are never claimed: they are the persona's inline checks.
 
 ## Idempotency and races

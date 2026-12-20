@@ -1,4 +1,4 @@
-# Extra PR authors that /address-pr may review and merge, besides the gh user.
+# Extra PR authors that /pr address may review and merge, besides the gh user.
 # One login per line, as `gh pr view` reports it (an app is app/<slug>), matched
 # exactly, ignoring case. No globs. One malformed line rejects the whole list.
 # Read from the default branch only: see address-pr/SKILL.md section 1.4.

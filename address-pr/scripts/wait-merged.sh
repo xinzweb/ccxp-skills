@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# wait-merged.sh <pr-number> — /address-pr §3.3: `gh pr merge --auto` returns before the
+# wait-merged.sh <pr-number> — /pr address §3.3: `gh pr merge --auto` returns before the
 # merge happens, so poll the PR's state until it is MERGED before the Status=Done write and
 # any branch cleanup. Read-only: it never merges, closes or edits anything.
 #

@@ -42,7 +42,7 @@
 # PR OWNERSHIP IS DERIVED, NOT SEPARATELY TRACKED (T20260622-404636). A PR is
 # owned by whoever owns the TASK it implements — i.e. that task's `claimed_by`
 # on `main`, the single source of truth above. There is no per-PR marker; the
-# `pr-owner` verb resolves PR → task → claimed_by so callers (`/address-pr`
+# `pr-owner` verb resolves PR → task → claimed_by so callers (`/pr address`
 # §1.6) defer to another agent's live work or proceed on their own / a free
 # task. This replaced the old `pr_owner.sh` cc-owned-label/marker mechanism,
 # whose stranded markers under dead sessions were the recurring pain — a problem
@@ -471,7 +471,7 @@ _tc_pick_pr_field() {
   # its id only in the branch name, and `gh ... --search "<id>"` does NOT index
   # headRefName — a bare-term search returns nothing, the PR reads as "no open
   # PR" (99999 -> stale -> FALSE reclaim of a live PR). The branch is the
-  # load-bearing signal: `/drive` Phase 4 and `/gcpr` ALWAYS name the branch
+  # load-bearing signal: `/drive` Phase 4 and `/pr land` ALWAYS name the branch
   # `t<id>-…`, so every conventionally-created PR is matched here.
   #
   # BY DESIGN — agreement with session_pr_task_id holds on every task-tracked PR
@@ -482,7 +482,7 @@ _tc_pick_pr_field() {
   # missed here. That asymmetry is UNREACHABLE in the reclaim path, this picker's
   # only consumers: _tc_reclaimable (via reclaim_sweep.sh) and _tc_has_live_run
   # run solely against `claimed_by:` task files, and a claimed task's PR is created
-  # by /drive Phase 4 or /gcpr, which ALWAYS name the branch `t<id>-…` — signal #1,
+  # by /drive Phase 4 or /pr land, which ALWAYS name the branch `t<id>-…` — signal #1,
   # keyed by BOTH session_pr_task_id and this picker. So every task-tracked PR a
   # claim could have is matched here; a commit-only-id PR is non-task-tracked by
   # construction (no convention created it) and so is never a claimed task's live
@@ -1233,7 +1233,7 @@ _tc_resolve_task_location_head() {
   # file that exists on THIS PR's own head ref but is absent from `main` —
   # the /task stage "commit queue.md + the new task file in the same PR" case
   # (T20260918-404944): the file legitimately doesn't exist on `main` yet at
-  # the moment `/address-pr` is asked to drive the very PR that will put it
+  # the moment `/pr address` is asked to drive the very PR that will put it
   # there. Same-repo only — a cross-repo PR's `Task:` body link (when it
   # carries a real blob-link URL) always names a file already ON the hub
   # repo's `main`, so that case can't hit this gap; see
@@ -1306,7 +1306,7 @@ _tc_is_own_cross_repo_clone() {
   # it explicitly to keep this pure string logic (the unit tests do).
   #
   # T20260626-195977: a cross-repo task's claim is written from the HUB clone
-  # (/drive Phase 1), but /address-pr's cross-repo mode runs from an ephemeral
+  # (/drive Phase 1), but /pr address's cross-repo mode runs from an ephemeral
   # TARGET clone (Phase 1.5: `/tmp/<task-id>-<slug>-target`) — a different path
   # on the SAME host. _tc_decide's exact `<host>:<path>` match can never say
   # "mine" for that legitimate case, so pr-owner always deferred (`owned:`) on

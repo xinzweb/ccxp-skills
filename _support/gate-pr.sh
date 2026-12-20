@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# gate-pr.sh — /address-pr hard-merge-gate hook for support tasks
+# gate-pr.sh — /pr address hard-merge-gate hook for support tasks
 # (T20261012-109735).
 #
 # Usage: gate-pr.sh <pr-number>   (run from a clone of the PR's repo)

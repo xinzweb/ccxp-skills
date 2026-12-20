@@ -63,7 +63,7 @@ soup beyond the one optional preview flag.
    its `depends_on:` (`mt-target-blocked-by`), in which case insert
    immediately before it. (The task becomes someone else's blocker only once
    it lands in the target queue.) Branch `t<id>-migrate-in`,
-   commit, push, open PR, drive to merge via `/address-pr`.
+   commit, push, open PR, drive to merge via `/pr address`.
 
    **Implementation note**: `<skills-root>/task/scripts/migrate.sh` does the live landing
    (`mt-land-destination`) as well as `--dry-run`:
@@ -80,7 +80,7 @@ soup beyond the one optional preview flag.
    `scheduled:` to the JOURNAL-date's Monday if empty, add a
    `## Migrated (<date>)` section linking the new location. Remove its
    `queue.md` line. Branch `t<id>-migrate-out`, commit, push, open PR,
-   drive to merge via `/address-pr`.
+   drive to merge via `/pr address`.
 8. If step 6's PR fails to merge, stop before step 7 — source is untouched,
    safe to retry or abort.
 9. Clean up both ephemeral clones (`trap EXIT`).

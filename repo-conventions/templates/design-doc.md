@@ -39,7 +39,7 @@ turned into bullets:
     - protects future code that queries `can_post` directly
 
 `repo-conventions/scripts/lint_paragraphs.py --changed <file>` catches the worst offenders
-automatically (non-blocking — a nudge, not a gate; `/gcpr`'s doc-lint guard already runs it).
+automatically (non-blocking — a nudge, not a gate; `/pr land`'s doc-lint guard already runs it).
 
 ---
 

@@ -34,7 +34,7 @@ those cases: their fallback yields next week's Monday.
 a missing task-file argument is a usage error (exit 64). It never hard-fails a caller.
 
 **Callers:** `/retro` (Phase 4a action items, `current`),
-`/address-pr` (follow-up doc-conformance task, `next`), `/drive` (blockers `current`,
+`/pr address` (follow-up doc-conformance task, `next`), `/drive` (blockers `current`,
 follow-ups `next`). This is the single primitive those creators use so a task placed in
 an iteration always carries a matching `scheduled:` (the desync T20260626-190842 fixed).
 

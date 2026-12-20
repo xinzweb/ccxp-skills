@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# review-state.sh <pr-number> [--verdict] — /address-pr §2.d: has OUR independent Claude Code
+# review-state.sh <pr-number> [--verdict] — /pr address §2.d: has OUR independent Claude Code
 # review already covered this PR's current head commit? Read-only.
 #
 # Looks at our own most recent PR comment whose body starts with

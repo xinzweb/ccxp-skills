@@ -123,7 +123,7 @@ mkwt() {
   run bash "$WT" list --apply --repo "$R"; [ "$status" -eq 2 ]
 }
 
-@test "/cleanup-branch worktrees is a dry run unless --apply" {
+@test "/pr cleanup worktrees is a dry run unless --apply" {
   mkwt t1-merged
   cd "$R"
   run bash "$REPO_ROOT/cleanup-branch/scripts/cleanup-branch.sh" worktrees --min-age 0

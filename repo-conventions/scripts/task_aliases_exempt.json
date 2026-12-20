@@ -4,6 +4,12 @@
     {"glob": "repo-conventions/scripts/lint_task_aliases.py", "why": "this lint: its own docs and replacement table"},
     {"glob": "repo-conventions/scripts/test_lint_task_aliases.py", "why": "this lint's self-tests: fixtures are old names on purpose"},
     {"glob": "repo-conventions/scripts/task_aliases_exempt.json", "why": "this allowlist"},
+    {"glob": "address-pr/SKILL.md", "why": "the deprecated alias skill names its own old name", "remove_by": "T20261220-170310"},
+    {"glob": "gcpr/SKILL.md", "why": "the deprecated alias skill names its own old name", "remove_by": "T20261220-170310"},
+    {"glob": "land/SKILL.md", "why": "the deprecated alias skill names its own old name", "remove_by": "T20261220-170310"},
+    {"glob": "cleanup-branch/SKILL.md", "why": "the deprecated alias skill names its own old name", "remove_by": "T20261220-170310"},
+    {"glob": "tests/alias_notice.bats", "why": "the notice test uses old skill names as fixtures"},
+    {"glob": "tests/pr_router.bats", "why": "the pr alias tests name the old skills", "remove_by": "T20261220-170310"},
     {"glob": "dev/JOURNAL/**", "why": "permanent record, immutable history"},
     {"glob": "dev/TODO/**", "why": "open task files (and queue.md) are history of what was asked; migrate when closed"},
     {"glob": "dev/PARKING/**", "why": "parked task files, same as dev/TODO"},
@@ -14,6 +20,10 @@
   ],
   "line_markers": [
     {"text": "/support -> /to-task", "why": "rename note: the legacy support-issue alias pre-dates the /support to /to-task rename (history, not a use)"},
-    {"text": "`/support` -> `/to-task`", "why": "same rename note, backticked form"}
+    {"text": "`/support` -> `/to-task`", "why": "same rename note, backticked form"},
+    {"text": "| `/address-pr` | `/pr address` |", "why": "README Renamed table: the old name is the point of the row", "remove_by": "T20261220-170310"},
+    {"text": "| `/gcpr` | `/pr land` |", "why": "README Renamed table: the old name is the point of the row", "remove_by": "T20261220-170310"},
+    {"text": "| `/land` | `/pr land` |", "why": "README Renamed table: the old name is the point of the row", "remove_by": "T20261220-170310"},
+    {"text": "| `/cleanup-branch` | `/pr cleanup` |", "why": "README Renamed table: the old name is the point of the row", "remove_by": "T20261220-170310"}
   ]
 }

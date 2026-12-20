@@ -20,7 +20,7 @@ This suite's own conventions for authoring a SKILL.md, layered on top of generic
 
 These skills are model-invocable (see §2), so the `description` is the text the model matches to decide whether to auto-invoke. Follow superpowers' rule: the description states **when** to use the skill, not **what** it does — start with `Use when …` and name concrete triggering conditions.
 
-**Guardrail — scope action/workflow triggers tightly.** Skills that take a deliberate action (`/drive`, `/gcpr`, `/slack`, `/ccxp`, `/address-pr`) must phrase the trigger so the model does not surprise-fire them: `"Use when the user explicitly asks to …"`. Reference/diagnostic skills (`/rca`, `/proof-read`) may use broader symptom triggers (`"Use when a pipeline run has failed and you need to diagnose root cause"`).
+**Guardrail — scope action/workflow triggers tightly.** Skills that take a deliberate action (`/drive`, `/pr land`, `/slack`, `/ccxp`, `/pr address`) must phrase the trigger so the model does not surprise-fire them: `"Use when the user explicitly asks to …"`. Reference/diagnostic skills (`/rca`, `/proof-read`) may use broader symptom triggers (`"Use when a pipeline run has failed and you need to diagnose root cause"`).
 
 Example — `/drive`: not `"Pick ONE task, drive it to done"` (what) but `"Use when the user explicitly asks to start focused work on a single task and drive it to a merged PR"` (tightly-scoped when).
 
@@ -55,8 +55,8 @@ This is this suite's counterpart to superpowers' subagent pressure-testing; we d
 
 - Sections: `## Argument`, then `## Workflow` (or `## Conventions` for reference skills), then `## Important Notes` — omit any that do not apply.
 - Write instructions **to Claude**, not to a human reader.
-- Use **phase numbers as stable anchors** (e.g. `/ipm` step 5, `§2.d`) so other skills and journal entries can cite exact steps — see `/ccxp` phase numbering and `/address-pr` §-anchors.
-- Mark **best-effort** semantics explicitly when a step may fail without blocking the workflow — see the `_session` calls in `/address-pr`.
+- Use **phase numbers as stable anchors** (e.g. `/ipm` step 5, `§2.d`) so other skills and journal entries can cite exact steps — see `/ccxp` phase numbering and `/pr address` §-anchors.
+- Mark **best-effort** semantics explicitly when a step may fail without blocking the workflow — see the `_session` calls in `/pr address`.
 
 ### 7. Cross-repo dispatch
 

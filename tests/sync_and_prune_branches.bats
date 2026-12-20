@@ -309,7 +309,7 @@ stub_gh() {
   export PATH="$BATS_TEST_TMPDIR/bin:$PATH"
 }
 
-@test "leaving a branch with an open unmerged PR warns loudly and names /address-pr" {
+@test "leaving a branch with an open unmerged PR warns loudly and names /pr address" {
   SCRIPT="$(mk_plugin_copy)"
   PROJECT_REPO="$(mk_project_repo)"
   mk_branch_with_commit "$PROJECT_REPO" docs/addendum push
@@ -319,7 +319,7 @@ stub_gh() {
   run bash "$SCRIPT"
   [ "$status" -eq 0 ]
   [[ "$output" == *"WARNING: leaving branch 'docs/addendum'"* ]]
-  [[ "$output" == *"/address-pr #2772"* ]]
+  [[ "$output" == *"/pr address #2772"* ]]
   [ "$(git branch --show-current)" = "main" ]
 }
 

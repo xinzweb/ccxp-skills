@@ -32,7 +32,7 @@
 # a non-YAML/legacy file or an unresolved date never hard-fails the caller; it
 # prints the effective date on success, nothing otherwise.
 #
-# Used by /rca, /retro, /address-pr, /drive (see those SKILL.md files).
+# Used by /rca, /retro, /pr address, /drive (see those SKILL.md files).
 #
 # Date injection for tests: IPM_TODAY=YYYY-MM-DD (today, shared with
 # _ipm/current.sh + the next-Monday tier); STAMP_ITER_HELPER overrides the API

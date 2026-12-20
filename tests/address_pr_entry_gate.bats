@@ -209,9 +209,9 @@ HOLDER=cc1-aaaaaaaa:bbbbbbbbbbbbbbbb
 }
 
 @test "address-pr SKILL.md runs entry-gate and the exit-code list covers every code" {
-  grep -q 'address-pr/scripts/entry-gate.sh' "$REPO_ROOT/address-pr/SKILL.md"
+  grep -q 'address-pr/scripts/entry-gate.sh' "$REPO_ROOT/pr/verbs/address.md"
   local c
-  for c in 10 11 12 13 20 21 22 23; do grep -qE "^- \`$c\` " "$REPO_ROOT/address-pr/SKILL.md" || { echo "no entry for exit $c"; return 1; }; done
+  for c in 10 11 12 13 20 21 22 23; do grep -qE "^- \`$c\` " "$REPO_ROOT/pr/verbs/address.md" || { echo "no entry for exit $c"; return 1; }; done
 }
 
 # --- trusted authors (T20261214-375954) -------------------------------------
@@ -316,7 +316,7 @@ repo_gh() {
 }
 
 @test "address-pr SKILL.md states the reclaim exit, the admitting rule and the no-write rule" {
-  local skill="$REPO_ROOT/address-pr/SKILL.md"
+  local skill="$REPO_ROOT/pr/verbs/address.md"
   grep -qE '^- `12` ' "$skill"
   grep -q 'admitted by:' "$skill"
   grep -q 'never push, force-push or commit to the PR head' "$skill"
@@ -422,7 +422,7 @@ repo_gh() {
 @test "address-pr SKILL.md names every admitted value the gate can emit" {
   local v
   for v in claim-only claim-in-pr claim-only:dead-clone claim-in-pr:dead-clone docs-dead-holder parked-docs-only close-dead-clone claim-takeover; do
-    grep -q -- "$v" "$REPO_ROOT/address-pr/SKILL.md" || { echo "SKILL.md lacks $v"; return 1; }
+    grep -q -- "$v" "$REPO_ROOT/pr/verbs/address.md" || { echo "SKILL.md lacks $v"; return 1; }
   done
 }
 

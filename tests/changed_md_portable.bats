@@ -10,6 +10,6 @@ load test_helper
 REPO_ROOT="$(cd "$(dirname "$BATS_TEST_FILENAME")/.." && pwd)"
 
 @test "no bare unquoted \$CHANGED_MD expansion feeds a command in SKILL.md or scripts" {
-  run grep -nE '[^"{]\$CHANGED_MD( |$)' "$REPO_ROOT/ccxp/SKILL.md" "$REPO_ROOT/ccxp/scripts/reclaim-sweep-pr.sh" "$REPO_ROOT/gcpr/SKILL.md"
+  run grep -nE '[^"{]\$CHANGED_MD( |$)' "$REPO_ROOT/ccxp/SKILL.md" "$REPO_ROOT/ccxp/scripts/reclaim-sweep-pr.sh" "$REPO_ROOT/pr/verbs/land.md"
   [ "$status" -ne 0 ] || { echo "$output"; false; }
 }

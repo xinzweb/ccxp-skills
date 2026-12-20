@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# post-review.sh <pr-number> <head-sha> <report-file> [--clean] [--dry-run] — /address-pr
+# post-review.sh <pr-number> <head-sha> <report-file> [--clean] [--dry-run] — /pr address
 # §2.d step 3: post the independent reviewer's report as a PR comment, pinned to
 # the commit it covered. The comment is
 #

@@ -13,7 +13,7 @@ read the output, then state the result. No "should work", no "looks right",
 no success claim from a command you have not run in this turn.
 
 Native replacement for `superpowers:verification-before-completion`, so
-`/drive` and `/address-pr` carry no runtime dependency on `superpowers` for
+`/drive` and `/pr address` carry no runtime dependency on `superpowers` for
 this gate. It adds the three ccxp-specific checklists below.
 
 ## Argument
@@ -21,7 +21,7 @@ this gate. It adds the three ccxp-specific checklists below.
 One mode, named by the caller (default `pre-pr`):
 
 - `pre-pr`: `/drive` Phase 3.6, before opening the PR
-- `pr-loop`: `/address-pr` §2.a, every iteration, before the merge gate
+- `pr-loop`: `/pr address` §2.a, every iteration, before the merge gate
 - `post-merge`: `/drive` Phase 7.0, from the merged-on-`main` view
 
 ## Workflow

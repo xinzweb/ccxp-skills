@@ -14,7 +14,7 @@ full `/drive` implement→PR→merge loop.
 - `/task claim T<id> --force` — **manual-only takeover** of a task held by another
   claimant, live or not:
   - Only when the owner's words ask for it; never from `/drive`, `/autopilot`,
-    `/address-pr` or a script.
+    `/pr address` or a script.
   - §1.3 runs `acquire T<id> --force`; commit message
     `docs(claim): claim T<id> (FORCED takeover from <previous>)`.
   - It records `claimed_takeover_from:`; the claim PR still merges normally (§1.5).
@@ -83,7 +83,7 @@ full `/drive` implement→PR→merge loop.
    gh pr create --title "docs(claim): claim T<id>" --body "..."
    ```
 
-   Hand off to `/address-pr` — it auto-merges under the pure-status-change
+   Hand off to `/pr address` — it auto-merges under the pure-status-change
    tier once CI is green.
 5. **Conflict = you lost the race.** If the PR can't merge because another
    session's `claimed_by:` edit landed on `main` first (the merge conflicts

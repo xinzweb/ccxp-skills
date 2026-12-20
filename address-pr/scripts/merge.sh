@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# merge.sh <pr-number> [--auto] [--match-head <sha>] [--force-claim=<holder>] — the only way /address-pr
+# merge.sh <pr-number> [--auto] [--match-head <sha>] [--force-claim=<holder>] — the only way /pr address
 # merges: runs the hard gate (pre-merge-check.sh) and merges ONLY when it exits 0.
 # A non-zero gate stops here with exit 30 and no `gh pr merge` is attempted. Never
 # chain a bare `gh pr merge` after the gate with `;` or `||`: a repo without branch
