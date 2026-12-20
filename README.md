@@ -28,11 +28,11 @@ Update later with `/plugin update ccxp-skills` (the persona refreshes automatica
 The skills live at the repo root rather than under `skills/`, which the
 manifest declares via `"skills": "."`. That keeps each skill a sibling of
 the shared libs (`_gh/`, `_session/`, `_taskid/`, `_ipm/`, `_docs/`,
-`_repos/`, `_journal/`), so the `../_gh/gh.sh`-style references inside the skills
+`_repos/`, `_journal/`), so the `../_gh/...`-style references inside the skills
 resolve correctly under a plugin install.
 
-`_gh/git.sh` (see [Shared helpers](#shared-helpers-_name) below) wires its
-own repo-local git credentials on every invocation — nothing to do.
+Account selection for `gh` and `git` is done by the `ccxp-gh` binary, linked as
+`gh` and `git` in `~/workspace/.bin` (see [Shared helpers](#shared-helpers-_name) below).
 The `ccxp-hud` mod (`hud/README.md`) replaces the retired `statusline-setup`
 skill, so there is no `statusLine.command` to wire. The one optional manual
 step is registering the timestamp-only `UserPromptSubmit` hook behind the
@@ -94,9 +94,9 @@ shares:
   - `KNOWN_SIBLING_REPOS` — comma-separated sibling repo names
     `repo-conventions/scripts/lint_refs.py` treats as "foreign" for bare
     reference qualification. Unset/empty is a no-op.
-- **`gh` CLI authenticated** — `gh auth login`. Skills invoke `gh` via
-  `_gh/gh.sh`, which auto-selects the account with access to the current
-  repo (so multi-account machines work).
+- **`gh` CLI authenticated** — `gh auth login`. Skills call bare `gh` and
+  `git`; on a multi-account machine link `ccxp-gh` as `gh`/`git` (see
+  `_gh/go/install.sh`) so the account with access to the current repo is picked.
 - **Python 3 + PyYAML** — `pip install pyyaml`. Used by `repo-conventions`'
   task-frontmatter lint and the `sync-tasks` / `lint-tasks` actions.
 
@@ -257,7 +257,7 @@ Run the bats suite through `.github/scripts/run-bats.sh tests/*.bats ...`
 skill root is the repo root rather than a `skills/` subdirectory. That is
 deliberate: each skill sits beside the shared libs (`_gh/`, `_session/`,
 `_taskid/`, `_ipm/`, `_docs/`, `_journal/`, `_queue/`) and reaches them through
-`../_gh/gh.sh`-style relative references. Moving the skills under
+`../_gh/...`-style relative references. Moving the skills under
 `skills/` would break every one of those and the symlink installer with
 them. `.claude-plugin/marketplace.json` makes the repo its own
 single-plugin marketplace, which is why `/plugin marketplace add` takes
@@ -295,7 +295,7 @@ plugin-cache install's path is version-pinned and moves on every
 repo's cwd, not this repo's. Scripts must:
 
 - Discover the consumer repo from cwd via
-  `bash ../_gh/gh.sh repo view --json nameWithOwner --jq .nameWithOwner`
+  `gh repo view --json nameWithOwner --jq .nameWithOwner`
   — never hardcode `owner/repo`.
 - Resolve sibling shared-lib scripts from *within* a script itself via
   `dirname "${BASH_SOURCE[0]}"`, never a hardcoded path — this is what
@@ -349,42 +349,19 @@ repo root (Claude Code only loads dirs containing `SKILL.md`, so these
 stay invisible as skills). Current set:
 
 - `_taskid/` — mint/resolve task IDs, blob-link URLs, orphaned-ref checks.
-- `_gh/gh.sh` — `gh` wrapper that picks the authenticated account with
-  access to the current repo. **Use this everywhere instead of bare
-  `gh`.** On machines with multiple gh accounts, bare `gh` always uses the
-  *active* account, which may not have access to the repo. The wrapper
-  probes `gh auth status` accounts, prefers one with **write** access over
-  a merely-readable one, and runs `gh` under it, scoped per-process via
-  `GH_TOKEN` (no global mutation, no `gh auth switch`). Self-heals: if a
-  cached pick still fails a write op with a permission-shaped error (e.g.
-  "must be a collaborator"), it drops the cache entry and retries once
-  with a different account (T20260911-140914).
-  - **Compiled picker (T20261020-231370, stage 2):** `gh.sh` / `git.sh`
-    are now minimal forwarders to the Go binary `ccxp-gh`. Build and
-    install it with `bash _gh/go/install.sh [--link-dir DIR]` (default
-    `~/.local/bin/ccxp-gh`; override the path with `CCXP_GH_BIN`); or let
-    `/migrate` offer it (unit `7.17.0-ccxp-gh-install`: install or skip, a
-    skip is remembered and keeps plain `gh`/`git`). Accounts
-    come from `gh auth status --json hosts`, no text parsing. **Without the
-    binary the forwarders run plain `gh`/`git`** (no per-repo account
-    switching; fine on a GitHub Actions runner). With `--link-dir`, `gh`/`git`
-    symlinks select implicit mode by argv[0] (acts only under `~/workspace`,
-    falls back to the real binary on any picker failure).
-- `_gh/git.sh` — same account-picking logic as `gh.sh`, for `git` commands
-  that need GitHub auth over HTTPS (`push`, mainly). **Use this instead of
-  a bare `git push`** on a multi-account machine — same rationale as
-  `gh.sh`: don't hardcode `GH_TOKEN="$(gh auth token --user <name>)"` by
-  hand, let the wrapper auto-detect the write-capable account
-  (T20260911-140914). It also wires the repo's own **local** git config
-  (`.git/config` only — never `~/.gitconfig`) on every invocation:
-  `credential.helper` is pointed at `gh auth git-credential` and
-  `url."https://github.com/".insteadOf` is set for both
-  `git@github.com:` and `ssh://git@github.com/`, so a plain `git
-  push`/`pull`/`fetch` also authenticates over HTTPS as the right account
-  instead of depending on the SSH agent's currently-loaded key. This is
-  self-contained and idempotent — no hook, no prior session required — so
-  it works correctly even on a fresh clone that has never run anything
-  else in this repo (T20260925-219021).
+- `_gh/` — GitHub helpers (`fresh-base.sh`, `land.sh`, `ci-triage.sh`,
+  `gh-app-token.sh`) and the Go source of `ccxp-gh` (`_gh/go/`). Skills and
+  scripts call **bare `gh` and `git`**; there is no bash wrapper.
+  - **Account selection (T20261020-231370):** the `ccxp-gh` binary, built and
+    installed with `bash _gh/go/install.sh [--link-dir DIR]` (default
+    `~/.local/bin/ccxp-gh`; override with `CCXP_GH_BIN`), picks the account
+    with write access per repo. Link it as `gh` and `git` in a directory early
+    on `PATH` (the owner uses `~/workspace/.bin`); argv[0] selects implicit
+    mode, which acts only under `~/workspace` and passes through to the real
+    tool elsewhere or on any picker failure. `/migrate` offers the install
+    (unit `7.17.0-ccxp-gh-install`).
+  - **Without the binary** bare `gh`/`git` run as the real tools (no per-repo
+    account switching; fine on a GitHub Actions runner, which uses `GH_TOKEN`).
 - `_session/` — on-main task claim lock, Project V2 board mirror,
   PR-ownership resolution, reclaim sweep for dead claims. See
   `_session/README.md`.

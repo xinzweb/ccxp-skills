@@ -79,8 +79,8 @@ full `/drive` implement→PR→merge loop.
    ```bash
    git add dev/TODO/*.md dev/PARKING/*.md 2>/dev/null
    git commit -m "docs(claim): claim T<id>, release <other-ids-if-any>"
-   bash <skills-root>/_gh/git.sh push -u origin t<id>-claim
-   bash <skills-root>/_gh/gh.sh pr create --title "docs(claim): claim T<id>" --body "..."
+   git push -u origin t<id>-claim
+   gh pr create --title "docs(claim): claim T<id>" --body "..."
    ```
 
    Hand off to `/address-pr` — it auto-merges under the pure-status-change

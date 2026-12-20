@@ -75,7 +75,7 @@ not blocked).
 | `dup_pct` | `jscpd` | duplication percentage (parsed from `jscpd`'s JSON report). |
 | `secrets` | `gitleaks` | secret-finding count. |
 | `coverage_pct` | `kcov` | line coverage % over the repo's bats suite. **Best-effort — usually skips** (kcov is rarely installed); the skip path is explicitly tested. |
-| `code_scanning` | `gh api .../code-scanning/alerts` (via [`_gh/gh.sh`](../_gh/gh.sh)) | `{error, warning}` counts of **open** GitHub code-scanning alerts (CodeQL + Trivy), filtered to touched files via `most_recent_instance.location.path`. Skips if code-scanning is disabled / unauthorized. This consumes signal the repo already generates but never reads (T20260609-204303 #257). |
+| `code_scanning` | `gh api .../code-scanning/alerts` | `{error, warning}` counts of **open** GitHub code-scanning alerts (CodeQL + Trivy), filtered to touched files via `most_recent_instance.location.path`. Skips if code-scanning is disabled / unauthorized. This consumes signal the repo already generates but never reads (T20260609-204303 #257). |
 | `design_score` | — | from `--design-score N`, else `null`. |
 
 ## The scoreboard — `dev/quality/metrics.jsonl` (target repo)

@@ -25,7 +25,7 @@ the trailing `/ipm`, and substitute that literal absolute path.
 Before step 0's first command below, verify the substituted path is real and fail loudly if not:
 
 ```bash
-[ -x "<skills-root>/_gh/gh.sh" ] || { echo "ipm: <skills-root> (<the literal path you substituted>) doesn't look like a ccxp-skills checkout — check the Base directory reported above" >&2; exit 1; }
+[ -x "<skills-root>/_gh/fresh-base.sh" ] || { echo "ipm: <skills-root> (<the literal path you substituted>) doesn't look like a ccxp-skills checkout — check the Base directory reported above" >&2; exit 1; }
 ```
 
 **Self-isolation (always).** Run `bash <skills-root>/_worktree/self-isolate.sh isolated [--no-isolate]`; on exit 1, `WORK=$(bash <skills-root>/_worktree/self-isolate.sh acquire $(date +%Y%m%d) ipm)` and run everything from `$WORK` (absolute paths; never fall back to this clone); after the merge `bash <skills-root>/_worktree/self-isolate.sh release "$WORK"`. `/drive` and `/task new` pass `--no-isolate`.

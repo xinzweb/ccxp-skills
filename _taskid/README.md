@@ -72,7 +72,7 @@ link=$(taskid-slacklink T20260427-298901)   # for slack_send_message (mrkdwn <ur
   hit) fall back to a repo code-search link, so a reference is always clickable.
 - `TASKID_URL_BRANCH` overrides the blob branch (default `main`).
 - `TASKID_GH` overrides the `gh` command (tests inject a stub; defaults to the
-  account-aware `_gh/gh.sh` wrapper when installed, else raw `gh`).
+  plain `gh` (the `ccxp-gh` link picks the account under `~/workspace`)).
 
 Consumers: `/ccxp` daily-standup Slack message. (In-repo markdown digests use
 *relative* links + a move-rewrite instead — see the build-pipeline task

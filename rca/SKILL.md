@@ -24,7 +24,7 @@ Perform root cause analysis on a failed GitHub Actions pipeline run.
 
 ```bash
 # Get run details
-bash <skills-root>/_gh/gh.sh run view <run-id> [--repo <owner/repo>] --json name,status,conclusion,headBranch,jobs \
+gh run view <run-id> [--repo <owner/repo>] --json name,status,conclusion,headBranch,jobs \
   --jq '{name: .name, branch: .headBranch, conclusion: .conclusion, jobs: [.jobs[] | {name: .name, conclusion: .conclusion}]}'
 ```
 
@@ -81,7 +81,7 @@ Only when step 3 matched a KB entry, Confirmed (else step 6). Determination only
 - Has it happened before? Check recent runs:
 
   ```bash
-  bash <skills-root>/_gh/gh.sh run list --workflow <workflow> --branch main --limit 5 \
+  gh run list --workflow <workflow> --branch main --limit 5 \
     --json databaseId,conclusion --jq '.[] | "\(.databaseId) \(.conclusion)"'
   ```
 
@@ -163,7 +163,7 @@ If classification is **Transient**:
 
 If classification is **Infrastructure**:
 
-- Retry the run: `bash <skills-root>/_gh/gh.sh run rerun <run-id> --failed`
+- Retry the run: `gh run rerun <run-id> --failed`
 - If retry also fails: create task — and apply `/task top` promote + `scheduled:` stamp (steps 3–4 above)
 
 ### 7. Update the local knowledge base
