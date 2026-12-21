@@ -235,7 +235,7 @@ The plugin's `hooks/env-guard.sh` PreToolUse hook (matcher `Bash`, after `secret
 - **Allowed:** `export FOO=bar`, `export FOO`, `env FOO=bar cmd`, `env -u X cmd`, `printenv HOME`, `declare -a arr`, `set -e`/`-euo pipefail`/`-x`/`--`, a dump piped straight into `wc`, `grep -q|-c|-l` or `cut -d= -f1`, and the words as data (quotes, comments, heredoc bodies no shell reads).
 - **Fails open:** missing `python3`, an unparsable command or an analyzer error allows the call with one `env-guard:` line on stderr.
 - **Override:** `CCXP_ALLOW_ENV_DUMP=1` in the environment of the Claude Code process. Tests: `tests/env_guard_hook.bats` (table-driven block and allow lists).
-- **Scope:** a backstop for the common paths, not a sandbox: `python -c 'print(os.environ)'` or a script file that dumps still print.
+- **Scope:** a backstop for the common paths, not a sandbox: `python -c 'print(os.environ)'` or a script file that dumps still print; a dump with its output redirected (`env > file`) and here-strings (`bash <<< env`) are not analysed specially (the first is blocked, the second allowed).
 
 ### Terms hook (ccxp-agent acronym memory)
 
