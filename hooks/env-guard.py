@@ -155,7 +155,7 @@ class EnvAnalyzer(rg.Analyzer):
                     if s is None or not (s.startswith("-") and len(s) > 1) or s == "--"]
         named = [strs[i] for i in operands if strs[i] != "--"]
 
-        if any(s in ("--help", "--version") for s in strs if s):
+        if base in ("env", "printenv") and any(s in ("--help", "--version") for s in strs if s):
             pass  # prints usage, not the environment
         elif base == "env":
             rest = self.strip_wrapper("env", args, st)

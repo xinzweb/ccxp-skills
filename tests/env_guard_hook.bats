@@ -68,6 +68,8 @@ compgen -v
 compgen -e
 compgen -A variable
 cat /proc/self/environ
+cat -- /proc/self/environ --help
+awk 1 /proc/self/environ --version
 cat /proc/self/task/1/environ
 dd if=/proc/self/environ
 env | cut -d= -f1 --complement
