@@ -68,6 +68,9 @@ compgen -v
 compgen -e
 compgen -A variable
 cat /proc/self/environ
+cat /proc/self/task/1/environ
+dd if=/proc/self/environ
+env | cut -d= -f1 --complement
 tr "\0" "\n" < /proc/self/environ
 strings /proc/1234/environ
 xargs -0 -n1 -a /proc/$$/environ
@@ -139,6 +142,8 @@ printenv | wc -l
 export -p | grep -q PATH
 export -p | grep -c PATH
 env | cut -d= -f1
+env --version
+env --help
 cat /proc/self/status
 cat /proc/self/cmdline
 echo "export -p"

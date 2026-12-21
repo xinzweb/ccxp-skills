@@ -35,8 +35,8 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 SAFE_ALT = '[ -n "${VAR:-}" ] && echo set'
 
-PROC_ENVIRON = re.compile(r"^/proc/(?:self|thread-self|\d+|\$\$|\$\{?\w+\}?|\*)/environ$")
-PROC_REDIRECT = re.compile(r"<\s*/proc/(?:self|thread-self|\d+|\$\$|\*)/environ(?![\w.-])")
+PROC_ENVIRON = re.compile(r"^(?:\w+=)?/proc/(?:self|thread-self|\d+|\$\$|\$\{?\w+\}?|\*)(?:/task/[^/]+)?/environ$")
+PROC_REDIRECT = re.compile(r"<\s*/proc/(?:self|thread-self|\d+|\$\$|\*)(?:/task/[^/]+)?/environ(?![\w.-])")
 READERS = {"cat", "tac", "head", "tail", "less", "more", "strings", "tr", "xargs", "od", "xxd",
            "hexdump", "sed", "awk", "cut", "grep", "egrep", "fgrep", "rg", "base64", "sort",
            "paste", "nl", "bat", "tee", "cp", "dd", "python3", "python", "perl", "ruby"}
@@ -132,7 +132,7 @@ class EnvAnalyzer(rg.Analyzer):
             return any(re.fullmatch(r"-[A-Za-z]*[qcl][A-Za-z]*", a) or a in ("--quiet", "--count", "--files-with-matches")
                        for a in args)
         if name == "cut":
-            return "-f1" in args and ("-d=" in args or ("-d" in args and "=" in args))
+            return not any(a.startswith("--complement") for a in args) and "-f1" in args and ("-d=" in args or ("-d" in args and "=" in args))
         return False
 
     def dump(self, what, st):
@@ -155,7 +155,9 @@ class EnvAnalyzer(rg.Analyzer):
                     if s is None or not (s.startswith("-") and len(s) > 1) or s == "--"]
         named = [strs[i] for i in operands if strs[i] != "--"]
 
-        if base == "env":
+        if any(s in ("--help", "--version") for s in strs if s):
+            pass  # prints usage, not the environment
+        elif base == "env":
             rest = self.strip_wrapper("env", args, st)
             if rest is not None and not rest:
                 self.dump("env", st)
