@@ -226,6 +226,17 @@ The plugin's `hooks/secret-guard.sh` PreToolUse hook (matcher `Bash`, next to `r
 - **Override:** set `CCXP_ALLOW_SECRETS=1` in the environment of the Claude Code process. The call is allowed and one line (UTC time and rule ids, never the command) is appended to `${CCXP_SECRET_GUARD_LOG:-$HOME/.claude/secret-guard-overrides.log}`.
 - **Scope:** a backstop for the common paths on the command string, not a sandbox: a script file, a value read from a file you wrote, or an encoded value is not seen. Hooks load at session start. The `/check secrets` skill is the whole-diff counterpart before a PR.
 
+### Environment guard (`env-guard` hook)
+
+The plugin's `hooks/env-guard.sh` PreToolUse hook (matcher `Bash`, after `secret-guard`) denies a Bash call that would print the whole environment, where one token in it lands in a local transcript. It reuses `rm-guard`'s shell lexer and analyzer (`hooks/env-guard.py`), so a dump is found as a real command inside `&&`, `;`, `|`, `$( )`, backticks, `( )`, `bash -c '...'`, `eval`, `sudo`/`time`/`command` and heredocs fed to a shell. `secret-guard`'s `env-dump` rule covers the bare forms; this hook closes the gaps.
+
+- **Blocked:** bare `export` (also `-p`, `-n`, `-f` with no names), `env`/`printenv` with no command or name (`env FOO=1`, `env -i`), `set` with no arguments, `declare`/`typeset`/`readonly` with no names (`declare -x`, `declare -p`), `compgen -v`/`-e`/`-A variable`, and reading `/proc/<pid>/environ` (`cat`, `tr`, `strings`, `< /proc/self/environ`).
+- **Safe alternative (named in the deny message):** `[ -n "${VAR:-}" ] && echo set` to check one variable's presence.
+- **Allowed:** `export FOO=bar`, `export FOO`, `env FOO=bar cmd`, `env -u X cmd`, `printenv HOME`, `declare -a arr`, `set -e`/`-euo pipefail`/`-x`/`--`, a dump piped straight into `wc`, `grep -q|-c|-l` or `cut -d= -f1`, and the words as data (quotes, comments, heredoc bodies no shell reads).
+- **Fails open:** missing `python3`, an unparsable command or an analyzer error allows the call with one `env-guard:` line on stderr.
+- **Override:** `CCXP_ALLOW_ENV_DUMP=1` in the environment of the Claude Code process. Tests: `tests/env_guard_hook.bats` (table-driven block and allow lists).
+- **Scope:** a backstop for the common paths, not a sandbox: `python -c 'print(os.environ)'` or a script file that dumps still print.
+
 ### Terms hook (ccxp-agent acronym memory)
 
 The plugin's `hooks/dop-hook.sh` (PreToolUse, matcher `Agent`) is the token throttle: `agent-pairing/scripts/usage-mode.sh` projects when the 5-hour DAY and 7-day WEEK limits run out and sets a mode (GREEN no cap, AMBER 1 job at a time, RED 0: no new job of any kind, no override; an owner cap `dop-gate.sh cap set <n>` lowers GREEN; AMBER whenever a window would run out before its reset), and the hook (with `job-launch.sh`) refuses a numbered job dispatch beyond it with `AMBER: 1 job at a time, queued`, `RED: no new jobs, queued` or `DOP cap <n>: queued`. A refused job is held, with its prompt, by `hud/scripts/ledger.sh queue add` (it survives a restart, is never counted as running) and the HUD shows `QUEUED ⏳ n` next to WORKING; the dispatcher `queue pop`s and dispatches it when a job finishes and the gate has a slot. The dispatcher always stays on opus (there is no model switching, so nothing to type with `/model`); jobs run on sonnet or haiku, never fable. The HUD shows the runout marker `$` and `mode 🟢 G|🟡 A|🔴 R`. Details and worked examples: `agent-pairing/model-picking.md`.
