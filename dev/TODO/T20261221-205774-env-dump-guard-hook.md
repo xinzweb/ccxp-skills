@@ -1,8 +1,12 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: owner request "add export guard", 2026-12-21
 type: feature
+claimed_by: cc1-50ac6891:6b5b1c6e372f54a1
+claimed_role: interactive
+claimed_session: 2bcc17df
+scheduled: 2026-12-21
 ---
 
 # T20261221-205774: PreToolUse hook that blocks commands printing the whole environment
