@@ -136,7 +136,7 @@ right now."
 - `consent.md` — the persona's "Consent comes before dispatch" detail (authorization list, auto-yes, standing `/pr address` and CI-failure authorizations)
 - `job-prompt.md` — the persona's "Writing a job prompt" detail (why the prompt stands alone, the own-clone job, agent type; the model: `model-picking.md`)
 - `deleting.md` — the persona's "Deleting things" detail (`trash.sh`, the `rm-guard` hook)
-- `concepts.md` — the concept pool and the distill pipeline (decision, persona, skill, script), what to merge or retire; `/distill` runs it
+- `concepts.md` — the concept pool and the distill pipeline (decision, persona, skill, tool), what to merge or retire; `/distill` runs it
 - `decisions.md` — the agent's decisions log (`ledger.sh decision ...`, `ccxp-decisions.json`/`.md`)
 - `rulebook.md` — the optional customer rule book: config key, renderer, export marker and the persona dispatch rule (`scripts/rulebook-path.sh`); tests: `bats tests/rulebook_path.bats`
 - `superpowers:dispatching-parallel-agents` — the general pattern this
