@@ -85,9 +85,9 @@ run_s() { run bash "$SCRIPT" "$@" --persona "$PERSONA" --cap-file "$CAP" --today
   [ "$status" -eq 0 ]
   [[ "$output" == *$'d1\talready-covered'* ]]
   [[ "$output" == *$'d2\tskill-task'* ]]
-  [[ "$output" == *$'d3\tscript-or-hook'* ]]
+  [[ "$output" == *$'d3\ttool-or-hook'* ]]
   [[ "$output" == *$'d13\tprofile-config'* ]]
-  [[ "$output" == *$'d14\tscript-or-hook'*$'\tscript\tdemo'* ]]   # stage and repo columns, repo from the scope
+  [[ "$output" == *$'d14\ttool-or-hook'*$'\ttool\tdemo'* ]]   # stage and repo columns, repo from the scope
   [[ "$output" == *$'d4\tpersona'* ]]
   [[ "$output" == *$'d5\tretire'* ]]
   [[ "$output" == *$'d6\tkeep-in-log'* ]]
@@ -168,7 +168,7 @@ mkrepo() { # a git repo whose origin/main holds scripts/gate.sh, plus an open ta
   mkrepo
   run_s tasks --repo "$R"
   [ "$status" -eq 0 ]
-  [[ "$output" == *$'d3\tscript-or-hook\tscript\tccxp-skills\texists:T20261124-111111\t'* ]]
+  [[ "$output" == *$'d3\ttool-or-hook\ttool\tccxp-skills\texists:T20261124-111111\t'* ]]
   [[ "$output" == *$'d4\tpersona\tpersona\tccxp-skills\tfile\t'* ]]   # the done task does not dedupe
   [[ "$output" != *$'d10\t'* && "$output" != *$'d5\t'* ]]
   [ "$(cksum < "$CCXP_DECISIONS_FILE")" = "$BEFORE_DEC" ]

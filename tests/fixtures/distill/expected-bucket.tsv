@@ -3,7 +3,7 @@ d18	skill-task	mentions skills	skill	demo
 d17	profile-config	mentions agenda	profile-config	local-profile
 d16	already-covered	persona line 4 (CI rules)	-	-
 d15	already-covered	persona line 11 (Release)	-	-
-d14	script-or-hook	mechanically enforceable (mentions rebase)	script	demo
+d14	tool-or-hook	mechanically enforceable (mentions rebase)	tool	demo
 d13	already-covered	persona line 9 (Slack)	-	-
 d12	already-covered	persona line 12 (Release)	-	-
 d11	contradiction	listed in decision review contradictions	owner-review	-

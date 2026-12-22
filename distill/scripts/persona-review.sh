@@ -11,7 +11,7 @@
 #   bucket     one hint per decision (TSV: ref, bucket, reason). A HINT: the retro
 #              agent and the owner decide
 #   commands   the `decision retire` lines for decisions bucketed retire, as text
-#   tasks      one row per proposed conversion (bucket persona|skill-task|script-or-hook|
+#   tasks      one row per proposed conversion (bucket persona|skill-task|tool-or-hook|
 #              profile-config): ref, bucket, stage, repo, file|exists:<task file>, text.
 #              The dedupe check looks for an open task naming the ref; the retro agent files
 #              the `file` rows with /task new (one task per row, refs and target in the body)
@@ -28,7 +28,7 @@
 #          --apply (retire-enforced only)  --scope S (list/bucket filter)  --today YYYY-MM-DD  --min-shared N (default 3)
 # Env:     LEDGER (default <plugin>/hud/scripts/ledger.sh); CCXP_DECISIONS_FILE picks the log;
 #          PR_GH (default `gh`) runs gh for the merged-PR check.
-# Buckets: persona | skill-task | script-or-hook | profile-config | keep-in-log | already-covered | retire | contradiction
+# Buckets: persona | skill-task | tool-or-hook | profile-config | keep-in-log | already-covered | retire | contradiction
 # Exit:    0 ok, 2 usage, 3 missing input or ledger/jq failure.
 # Perf:    overlap runs in one `python3 -I` process (distill/scripts/overlap.py); bucket/tasks do one jq pass, no per-decision forks (T20261210-309253).
 set -euo pipefail
@@ -92,16 +92,16 @@ function pr-list() { # $1 scope ("" = all), $2 today
       done
 }
 
-function pr-stage() { # $1 bucket -> target stage of the distill chain (decision > persona > skill > script)
+function pr-stage() { # $1 bucket -> target stage of the distill chain (decision > persona > skill > tool)
   case "$1" in
-    persona) echo persona ;; skill-task) echo skill ;; script-or-hook) echo script ;;
+    persona) echo persona ;; skill-task) echo skill ;; tool-or-hook) echo tool ;;
     profile-config) echo profile-config ;; retire|contradiction) echo owner-review ;; *) echo - ;;
   esac
 }
 
 function pr-target-repo() { # $1 bucket, $2 scope -> repo the change lands in
   case "$1" in
-    persona|skill-task|script-or-hook) [[ "$2" == repo:* ]] && echo "${2#repo:}" || echo ccxp-skills ;;
+    persona|skill-task|tool-or-hook) [[ "$2" == repo:* ]] && echo "${2#repo:}" || echo ccxp-skills ;;
     profile-config) echo local-profile ;; *) echo - ;;
   esac
 }
@@ -125,7 +125,7 @@ function pr-bucket() { # $1 persona, $2 scope, $3 min shared
       why=${first#*$'\n'"$ref"$'\t'}
       b=already-covered why="persona line ${why%%$'\n'*}"
     elif [[ "$low" =~ (^|[^a-z])(gate|lint|linter|hooks?|whitelist|allowlist|rebase|pre-commit|validator)([^a-z]|$) ]]; then
-      b=script-or-hook why="mechanically enforceable (mentions ${BASH_REMATCH[2]})"
+      b=tool-or-hook why="mechanically enforceable (mentions ${BASH_REMATCH[2]})"
     elif [[ "$low" =~ (^|[^a-z])(autopilot|/drive|/retro|/ccxp|skills?|scripts?|hud|ledger\.sh|workflows?|parallel)([^a-z]|$) ]]; then
       b=skill-task why="mentions ${BASH_REMATCH[2]}"
     elif [[ "$low" =~ (^|[^a-z])(authz|channels?|profiles?|config|taste|agenda)([^a-z]|$) ]]; then
@@ -173,7 +173,7 @@ function pr-tasks() { # $1 persona, $2 scope, $3 min shared, $4 repo
   # one decisions read for every row's text (was a ledger + jq run per row)
   texts=$'\n'$(pr-decisions | jq -r '.[] | [.ref, ((.text // "") | gsub("[\t\n]"; " "))] | join("\u001f")')
   while IFS=$'\t' read -r ref b why stage repo; do
-    case "$b" in persona|skill-task|script-or-hook|profile-config) ;; *) continue ;; esac
+    case "$b" in persona|skill-task|tool-or-hook|profile-config) ;; *) continue ;; esac
     text=${texts#*$'\n'"$ref"$'\x1f'}; text=${text%%$'\n'*}
     f=$(pr-task-files "$4" "$ref" open | head -1)
     printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$ref" "$b" "$stage" "$repo" "$([[ -n "$f" ]] && echo "exists:$(pr-task-id "$f")" || echo file)" "$text"
