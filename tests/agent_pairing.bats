@@ -187,6 +187,17 @@ EOF
   grep -qi 'never a per-job judgment call' "$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
 }
 
+@test "asset: the persona may use the plugin tools and names them; the scripts stay the fallback (T20261222-752168)" {
+  local f="$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
+  grep -qE '^tools:.*\bmcp__ccxp-skills(,|$)' "$f"
+  grep -q 'if `mcp__ccxp-skills__job_next`, `job_start`, `job_finish` or `reserve_lines` are available' "$f"
+  grep -q 'line-counter.sh reserve <n>' "$f"
+  # every tool the persona names exists, and the reverse
+  local n
+  for n in job_next job_start job_finish reserve_lines; do grep -q "name: '$n'" "$REPO_ROOT/tools/ledger-tools.ts"; done
+  [ "$(grep -c "^      name: '" "$REPO_ROOT/tools/ledger-tools.ts")" -eq 4 ]
+}
+
 @test "asset: every job prompt starts with a repo context block that makes the job read the target CLAUDE.md" {
   local f="$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
   grep -q '^## Repo context per job' "$f"
