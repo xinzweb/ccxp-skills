@@ -1,10 +1,14 @@
 ---
 estimation: 1
-status: Open
+status: In Progress
 type: feature
 source: owner request in a hub session, 2026-12-21
 related: T20261220-125644, T20261126-122285, T20261217-416803
 description: HUD band shows the usage mode without `rate`; weekly trends blend into their cells
+claimed_by: cc1-9f320372:b593be0861655092
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-21
 ---
 
 # T20261221-292787: HUD band shows the usage mode and blends the trends into their cells
