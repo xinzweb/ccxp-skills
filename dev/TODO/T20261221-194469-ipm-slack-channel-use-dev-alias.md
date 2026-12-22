@@ -1,9 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: owner request "fix ipm channel", 2026-12-21
 description: /ipm posts the Weekly Focus to a placeholder channel; route it through /slack send --channel dev
 type: bug
+claimed_by: cc1-50ac6891:d78f62698f20dd51
+claimed_role: interactive
+claimed_session: 2bcc17df
+scheduled: 2026-12-21
 ---
 
 # T20261221-194469: /ipm posts to placeholder channel `#acme-dev-notifications`
