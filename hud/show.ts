@@ -72,7 +72,7 @@ export function configReport(input: ShowInput): string {
   row('ctxWarn', cfg.ctxWarn, DEFAULTS.ctxWarn, ' (ctx turns yellow at or below this percent left)')
   row('ctxCrit', cfg.ctxCrit, DEFAULTS.ctxCrit, ' (ctx turns red at or below this percent left)')
   row('version', cfg.version, DEFAULTS.version, ` (version cell ${onOff(cfg.version)})`)
-  row('trend', cfg.trend !== false, true, ` (weekly trend row ${onOff(cfg.trend !== false)})`)
+  row('trend', cfg.trend !== false, true, ` (weekly trend sparklines ${onOff(cfg.trend !== false)})`)
   row('rcaGraceMinutes', cfg.rcaGraceMinutes, DEFAULTS.rcaGraceMinutes, ' (minutes before an unanswered Slack failure alert counts as unhandled, 0 to 1440)')
   row('ci', cfg.ci, 'unset (no CI row)')
   row('queue', cfg.queue ?? { source: 'default-branch' }, { source: 'default-branch' })

@@ -96,31 +96,18 @@ function parseJobStats(x: unknown): JobStats | null {
 /** What the trend helper may print: letters, digits, spaces, signs, `/ * ( ) . ,` and the sparkline blocks, nothing else is ever drawn. */
 const TREND_TEXT_RE = /^[A-Za-z0-9 .,+\-±/*()·▁▂▃▄▅▆▇█]{1,160}$/
 
+/** The helper's short form in parts, `Queue 172 ▇▇▆▆▅▅* -9` -> name, count, sparkline, rest; null when it does not read like that. */
+const trendParts = (r: TrendRow) => /^(\S+) (\d+) (\S+) (.+)$/.exec(r.short)
+
 /**
- * The trend band row (below the status row): `trend Queue 172 ▇▇▆▆▅▅* -9 │ Support 5 ▃▅▆▄▃▂* -1 │ AP 32 ▂▃▅▆▇▅* merged/wk`.
- * Rows that do not fit are dropped from the right (AP first), never cut mid-line, unless even the first alone is wider than
- * the terminal. [] when the helper has no trend or `trend` is off.
+ * What a band cell gets of a weekly trend, after its own numbers: `▇▇▆▆▅▅* -9` (the sparkline and the change since last week),
+ * and for the autopilot `▂▃▅▆▇▅* 32/wk` (the merged count of this week). null without a readable short form or with `trend` off.
  */
-export function trendRow(snap: Snapshot, cfg: HudConfig, width: number): Seg[] {
-  const rows = snap.helper?.trend?.rows ?? []
-  if (cfg.trend === false || rows.length === 0) return []
-  const build = (n: number): Seg[] => {
-    const out: Seg[] = [{ text: 'trend ', dim: true }]
-    rows.slice(0, n).forEach((r, i) => {
-      if (i > 0) out.push({ text: SEP, dim: true })
-      out.push({ text: r.short })
-    })
-    return out
-  }
-  for (let n = rows.length; n >= 1; n--) {
-    const row = build(n)
-    if (widthOf(row) <= width) return row
-  }
-  const first = build(1)
-  const over = widthOf(first) - width
-  const last = first[first.length - 1]!
-  first[first.length - 1] = { ...last, text: truncate(last.text, Math.max(1, last.text.length - over)) }
-  return first
+function trendSpark(snap: Snapshot, cfg: HudConfig, key: TrendRow['key']): string | null {
+  const r = cfg.trend === false ? undefined : snap.helper?.trend?.rows.find(x => x.key === key)
+  const m = r ? trendParts(r) : null
+  if (!m) return null
+  return key === 'ap' ? `${m[3]} ${m[2]}${m[4]!.replace(/^merged/, '')}` : `${m[3]} ${m[4]}`
 }
 
 /** The helper's `chain` object: task ids only (untrusted, so each must look like a task id); null when absent or unusable. */
@@ -781,10 +768,14 @@ const MODE_LETTER: Record<UsageColour, string> = { GREEN: 'G', AMBER: 'A', RED: 
 /** Traffic-light dot of each mode, shown next to the mode word (2 columns wide: `widthOf` counts it as 2). */
 const MODE_DOT: Record<UsageColour, string> = { GREEN: '🟢', AMBER: '🟡', RED: '🔴' }
 
-/** The throttling mode cell of the band (`mode 🟡 A`, `dotOnly`: `🟡`), amber and underlined when it is not GREEN; [] without usage-mode data. */
-function modeSegs(snap: Pick<Snapshot, 'helper'>, dotOnly = false): Seg[] {
-  const m = snap.helper?.usage_mode?.mode
-  return m === undefined ? [] : [{ text: dotOnly ? MODE_DOT[m] : `mode ${MODE_DOT[m]} ${MODE_LETTER[m]}`, color: MODE_TONE[m], ...(m === 'RED' ? { alert: true } : {}) }]
+/**
+ * The throttling mode cell of the main row (`mode 🟡 A`), amber when it is not GREEN and underlined when RED; [] without usage
+ * data: usage-mode.sh answers GREEN with no window when it knows nothing, so a window it or the HUD knows is required.
+ */
+function modeSegs(snap: Snapshot, nowMs: number): Seg[] {
+  const um = snap.helper?.usage_mode
+  if (!um || (um.windows.length === 0 && rateWindows(snap, nowMs).length === 0)) return []
+  return [{ text: `mode ${MODE_DOT[um.mode]} ${MODE_LETTER[um.mode]}`, color: MODE_TONE[um.mode], ...(um.mode === 'RED' ? { alert: true } : {}) }]
 }
 
 /**
@@ -839,28 +830,20 @@ function usagePiece(w: RateWindow, nowMs: number, form: UsageForm): { segs: Seg[
 /**
  * The band's usage row (T20261216-324587): `DAY` and `WEEK` on one row joined by ` || `, `reset` drawn as `↻`, the timezone once
  * after the last clock. One window reported means just that one, no `||`. The widest of the four forms that fits `width`; the row is
- * never dropped (only an absurdly narrow terminal cuts it, in `fitRow`). With usage-mode data the row ends in the `mode 🟢 G` cell and, when
- * it does not fit, shrinks to that cell alone. [] when no window and no mode is reported. `/hud details` keeps its two
- * aligned rows (`usageLines`).
+ * never dropped (only an absurdly narrow terminal cuts it, in `fitRow`). With usage-mode data the mode is a cell of the main row,
+ * and this row is drawn in full or not at all (owner, T20261220-125644: "if at narrow, we only keep \"mode\", no need for DAY
+ * and WEEK"). [] when no window is reported. `/hud details` keeps its two aligned rows (`usageLines`).
  */
 export function usageRow(snap: Snapshot, width: number, nowMs: number): Seg[] {
   const ws = rateWindows(snap, nowMs)
-  const mode = modeSegs(snap)
-  if (ws.length === 0) return mode
+  if (ws.length === 0) return []
   const build = (form: UsageForm): Seg[] => {
     const pieces = ws.map(w => usagePiece(w, nowMs, form))
     const last = pieces.findLastIndex(p => p.zone !== '') // the zone follows the last clock of the row
-    const flat = pieces.flatMap((p, i) => [...(i > 0 ? [SEP_WINDOWS] : []), ...p.segs, ...(i === last ? [{ text: ` ${p.zone}` }] : [])])
-    return mode.length ? [...flat, SEP_WINDOWS, ...mode] : flat
-  }
-  // With mode data (T20261220-125644; owner: "if at narrow, we only keep "mode", no need for DAY and WEEK"): the full row, else the
-  // mode cell alone (`mode 🟢 G`, the bare dot when even that does not fit). DAY and WEEK never shrink at the expense of the mode.
-  if (mode.length) {
-    const full = build(0)
-    if (widthOf(full) <= width) return full
-    return widthOf(mode) <= width ? mode : modeSegs(snap, true)
+    return pieces.flatMap((p, i) => [...(i > 0 ? [SEP_WINDOWS] : []), ...p.segs, ...(i === last ? [{ text: ` ${p.zone}` }] : [])])
   }
   let row = build(0)
+  if (snap.helper?.usage_mode) return widthOf(row) <= width ? row : []
   for (const form of [1, 2, 3] as UsageForm[]) {
     if (widthOf(row) <= width) break
     row = build(form)
@@ -916,7 +899,8 @@ export function truncateWords(text: string, max: number): string {
 }
 
 type Variants = Seg[][]
-type Item = { field: string; variants: Variants; at: number }
+/** `spark`: the weekly trend after the cell's own text, the first thing a narrow row gives up. */
+type Item = { field: string; variants: Variants; at: number; spark?: Seg[] }
 
 const joinText = (segs: Seg[]) => segs.map(s => s.text).join('')
 /** Columns a text takes: its length when it is plain ASCII (the hot path: fitRow asks hundreds of times), the display width (wide emoji such as `⏳` take two) otherwise. */
@@ -1299,7 +1283,7 @@ function repoVariants(snap: Snapshot): Variants | null {
   return out
 }
 
-function itemFor(field: Field, snap: Snapshot, cfg: HudConfig, nowMs: number = Date.now()): Item | null {
+function itemFor(field: Field | 'mode', snap: Snapshot, cfg: HudConfig, nowMs: number = Date.now()): Item | null {
   const h = snap.helper
   const one = (...v: Seg[][]): Item => ({ field, variants: v, at: 0 })
   switch (field) {
@@ -1370,6 +1354,10 @@ function itemFor(field: Field, snap: Snapshot, cfg: HudConfig, nowMs: number = D
     case 'queue': {
       const q = h?.queue
       return q ? one(...queueVariants(q, false)) : null
+    }
+    case 'mode': {
+      const m = modeSegs(snap, nowMs)
+      return m.length > 0 ? one(m) : null
     }
     case 'nightly': {
       const n = h?.nightly
@@ -1653,29 +1641,32 @@ export function hubVariants(h: Hub, full = false): Variants {
 
 /** Band order per mode; `fields` in the config only switches members of the mode on or off. */
 const ORDER = {
-  off: ['repo', 'branch', 'task', 'jobs', 'queue', 'hub', 'nightly', 'rca', 'issues', 'kpi', 'bus', 'lastat', 'ver'],
-  on: ['ap', 'queue', 'hub', 'nightly', 'rca', 'issues', 'kpi', 'bus', 'ctx', 'jobs', 'lastat', 'ver'], // AP, its 24h cell, then queue: AP and queue share a row
+  off: ['repo', 'branch', 'task', 'jobs', 'queue', 'mode', 'hub', 'nightly', 'rca', 'issues', 'kpi', 'bus', 'lastat', 'ver'],
+  on: ['ap', 'queue', 'mode', 'hub', 'nightly', 'rca', 'issues', 'kpi', 'bus', 'ctx', 'jobs', 'lastat', 'ver'], // AP, its 24h cell, then queue: AP and queue share a row
 } as const
 
-/** Shrink and drop steps, applied one at a time until the row fits (see README). */
+/** Shrink and drop steps, applied one at a time until the row fits (see README). The sparklines go first. */
 const STEPS = {
-  off: ['drop:stale', 'drop:lastat', 'step:queue', 'step:queue', 'step:queue', 'step:ver0', 'drop:ver0', 'step:nightly', 'step:nightly', 'step:rca', 'step:rca', 'step:issues', 'step:issues', 'step:issues', 'drop:issues', 'step:kpi', 'step:kpi', 'step:kpi', 'drop:kpi', 'step:bus', 'step:hub', 'step:hub', 'step:hub', 'drop:hub', 'drop:queue', 'drop:nightly', 'drop:bus', 'step:ver', 'step:ver', 'step:jobs', 'step:task', 'step:task', 'step:repo', 'step:repo', 'drop:task', 'step:repo', 'step:repo', 'step:repo', 'drop:rca', 'drop:ver'],
-  on: ['drop:stale', 'drop:lastat', 'step:queue', 'step:queue', 'step:queue', 'step:ver0', 'drop:ver0', 'step:nightly', 'step:nightly', 'step:rca', 'step:rca', 'step:issues', 'step:issues', 'step:issues', 'drop:issues', 'step:kpi', 'step:kpi', 'step:kpi', 'drop:kpi', 'step:bus', 'step:hub', 'step:hub', 'step:hub', 'drop:hub', 'drop:queue', 'drop:nightly', 'drop:bus', 'step:ver', 'step:ver', 'step:ctx', 'step:jobs', 'step:apstats', 'step:apstats', 'step:ap', 'step:ap', 'drop:dop', 'drop:ctx', 'drop:apstats', 'drop:rca', 'drop:ver', 'drop:stall'],
+  off: ['spark:issues', 'spark:queue', 'drop:stale', 'drop:lastat', 'step:queue', 'step:queue', 'step:queue', 'step:ver0', 'drop:ver0', 'step:nightly', 'step:nightly', 'step:rca', 'step:rca', 'step:issues', 'step:issues', 'step:issues', 'drop:issues', 'step:kpi', 'step:kpi', 'step:kpi', 'drop:kpi', 'step:bus', 'step:hub', 'step:hub', 'step:hub', 'drop:hub', 'drop:queue', 'drop:nightly', 'drop:bus', 'step:ver', 'step:ver', 'step:jobs', 'step:task', 'step:task', 'step:repo', 'step:repo', 'drop:task', 'step:repo', 'step:repo', 'step:repo', 'drop:rca', 'drop:ver'],
+  on: ['spark:apstats', 'spark:ap', 'spark:issues', 'spark:queue', 'drop:stale', 'drop:lastat', 'step:queue', 'step:queue', 'step:queue', 'step:ver0', 'drop:ver0', 'step:nightly', 'step:nightly', 'step:rca', 'step:rca', 'step:issues', 'step:issues', 'step:issues', 'drop:issues', 'step:kpi', 'step:kpi', 'step:kpi', 'drop:kpi', 'step:bus', 'step:hub', 'step:hub', 'step:hub', 'drop:hub', 'drop:queue', 'drop:nightly', 'drop:bus', 'step:ver', 'step:ver', 'step:ctx', 'step:jobs', 'step:apstats', 'step:apstats', 'step:ap', 'step:ap', 'drop:dop', 'drop:ctx', 'drop:apstats', 'drop:rca', 'drop:ver', 'drop:stall'],
 }
+
+/** With a mode cell on the row, what it outlives after every other step: the mode stays longest. */
+const MODE_OUTLIVES = { off: ['drop:jobs', 'drop:repo', 'drop:branch'], on: ['drop:jobs', 'drop:ap'] }
 
 function render(items: Item[]): Seg[] {
   const out: Seg[] = []
   items.forEach((it, i) => {
     if (i > 0) out.push({ text: SEP, dim: true })
-    out.push(...it.variants[it.at]!)
+    out.push(...it.variants[it.at]!, ...(it.spark ?? []))
   })
   return out
 }
 
 /**
  * The band. With `ci` configured (and an answer) the CI cell is on the TOP row, with the nightly cell after it; then the main row; then the
- * `DAY` and `WEEK` usage row (`rate`, both windows on it) and the trend row. Two modes: autopilot ON (AP, 24h, queue, ctx, jobs, last input) and OFF (repo,
- * branch, task, jobs, queue, last input). The tier only picks how abbreviated each field starts; when the
+ * `DAY` and `WEEK` usage row (`rate`, both windows on it). Two modes: autopilot ON (AP, 24h, queue, mode, ctx, jobs, last input) and OFF (repo,
+ * branch, task, jobs, queue, mode, last input). The weekly trends sit in the cells they describe. The tier only picks how abbreviated each field starts; when the
  * row is still too wide the steps in STEPS shrink or drop fields.
  * Returns [] when there is nothing to show (the caller then yields to the engine).
  */
@@ -1686,8 +1677,8 @@ export function bandRows(snap: Snapshot, cfg: HudConfig, columns: number, nowMs:
   const start = tier === 'wide' ? 0 : tier === 'compact' ? 1 : 2
   let items: Item[] = []
   for (const f of ORDER[mode]) {
-    // The version segment is switched by its own `version` key, not by `fields`.
-    if (f !== 'ver' && !cfg.fields.includes(f)) continue
+    // The version segment is switched by its own `version` key, not by `fields`; the mode cell is shown whenever there is usage data.
+    if (f !== 'ver' && f !== 'mode' && !cfg.fields.includes(f)) continue
     const it = itemFor(f, snap, cfg, nowMs)
     // The tier sets how detailed the AP and ctx cells start; the rest start full and shrink only to fit.
     if (it) items.push({ ...it, at: f === 'ap' || f === 'ctx' ? Math.min(start, it.variants.length - 1) : 0 })
@@ -1705,6 +1696,15 @@ export function bandRows(snap: Snapshot, cfg: HudConfig, columns: number, nowMs:
   // The repo cell already carries the branch (or `detached <sha>`): do not say it twice.
   if (items.some(it => it.field === 'repo')) items = items.filter(it => it.field !== 'branch')
   if (snap.stale) items.push({ field: 'stale', variants: [[{ text: 'stale', dim: true }]], at: 0 })
+  // Each weekly trend follows the numbers it describes: queue, issues, and the autopilot's in its 24h cell (the AP cell without one).
+  const blend = (key: TrendRow['key'], ...fields: string[]) => {
+    const tail = trendSpark(snap, cfg, key)
+    const it = fields.map(f => items.find(i => i.field === f)).find(i => i !== undefined)
+    if (tail && it) it.spark = [{ text: ` ${tail}` }]
+  }
+  blend('queue', 'queue')
+  blend('support', 'issues')
+  blend('ap', 'apstats', 'ap')
   const rows: Seg[][] = []
   // CI is its own top row, with the nightly cell after it; `fields` switches it like any other cell.
   const top = cfg.fields.includes('ci') ? ciRow(snap, cfg, width, nowMs) : null
@@ -1712,16 +1712,14 @@ export function bandRows(snap: Snapshot, cfg: HudConfig, columns: number, nowMs:
     rows.push(top.row)
     if (top.nightly) items = items.filter(it => it.field !== 'nightly') // already drawn on the CI row
   }
-  const row = items.length === 0 ? [] : fitRow(items, STEPS[mode], width)
+  const steps = items.some(it => it.field === 'mode') ? [...STEPS[mode], ...MODE_OUTLIVES[mode]] : STEPS[mode]
+  const row = items.length === 0 ? [] : fitRow(items, steps, width)
   if (row.length > 0) rows.push(row)
   // The subscription usage, one row for both windows under the main row; `fields` switches it (`rate`).
   if (cfg.fields.includes('rate')) {
     const usage = usageRow(snap, width, nowMs)
     if (usage.length > 0) rows.push(fitRow([{ field: 'rate', variants: [usage], at: 0 }], [], width))
   }
-  // The trend row (weekly queue / support / AP one-liners) is its own bottom row; the `trend` key switches it.
-  const trend = trendRow(snap, cfg, width)
-  if (trend.length > 0) rows.push(trend)
   return rows
 }
 
@@ -1736,6 +1734,7 @@ function fitRow(all: Item[], steps: readonly string[], width: number, ellipsis =
     if (total() <= width) break
     const [op, field] = step.split(':')
     if (op === 'drop') items = items.filter(it => it.field !== field)
+    else if (op === 'spark') items = items.map(it => (it.field === field ? { ...it, spark: undefined } : it))
     else items = items.map(it => (it.field === field && it.at < it.variants.length - 1 ? { ...it, at: it.at + 1 } : it))
   }
   if (items.length === 0) return []
@@ -2104,7 +2103,7 @@ export function detailBlocks(snap: Snapshot, cfg: HudConfig, columns: number, no
  * A short form it cannot read is shown whole.
  */
 function trendTail(r: TrendRow): string {
-  const m = /^(\S+) (\d+) (\S+) (.+)$/.exec(r.short)
+  const m = trendParts(r)
   if (!m) return r.short
   if (r.key === 'ap') return `${m[1]} ${m[2]} ${m[3]} ${m[4]!.replace(/^merged/, '')}`.trimEnd()
   if (r.key === 'queue') return `${m[2]} ${m[3]} ${m[4]}`

@@ -68,7 +68,7 @@ export const LEGEND: readonly LegendGroup[] = [
       e('█', 'bar: what is USED of the window, filling from the left', '███░░░░░░$ 30%'),
       e('░', 'bar: what is left', '███░░░░░░$ 30%'),
       e('$', 'projected runout time at your current rate (cell 10 = no runout before the reset, or one in its last half cell); fill reaching it means running out', '████░░░$░░'),
-      e('mode 🟢 G|🟡 A|🔴 R', 'throttling mode, the worse of DAY and WEEK: G no cap, A 1 job at a time, R no new jobs', '|| mode 🟡 A'),
+      e('mode 🟢 G|🟡 A|🔴 R', 'throttling mode cell of the main row, the worse of DAY and WEEK: G no cap, A 1 job at a time, R no new jobs', '│ mode 🟡 A │'),
       e('↻', 'resets at', '↻22:59'),
     ],
   },
@@ -114,13 +114,13 @@ export const LEGEND: readonly LegendGroup[] = [
   },
   {
     name: 'LAYOUT AND TREND',
-    row: 'separators and the weekly trend',
+    row: 'separators and the weekly trend sparklines',
     entries: [
       e('│', 'separates cells in the band', 'CI ✓ passing │ ctx 64%'),
       e('|', 'separates groups in a details row', 'WORKING 🔨 3 | ✅ 23/24h'),
       e('…', 'text cut to fit the terminal width', 'acme/very-long-na…'),
-      e('▇', 'trend: one block per week, the last 5 full weeks, then this week so far marked *', 'Queue 172 ▇▇▆▆▅▅* -9'),
-      e('±', 'trend: no change since the end of last week', '172 ▇▇▆▆▅▅* ±0'),
+      e('▇', 'trend: one block per week, the last 5 full weeks, then this week so far marked *', '📋44 🟢30 ▇▇▆▆▅▅* -9'),
+      e('±', 'trend: no change since the end of last week', '📋44 ▇▇▆▆▅▅* ±0'),
     ],
   },
 ]
