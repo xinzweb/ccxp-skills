@@ -1,13 +1,13 @@
 ---
 estimation: 1
-status: In Progress
+status: Done
 type: feature
 source: owner request in a hub session, 2026-12-21
 related: T20261220-125644, T20261126-122285, T20261217-416803
 description: HUD band shows the usage mode without `rate`; weekly trends blend into their cells
-claimed_by: cc1-9f320372:b593be0861655092
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-21
 ---
 
@@ -93,3 +93,22 @@ Design approved in-conversation 2026-12-21: the owner picked the mockup and said
 | `hud/model.ts` | `trendSpark`, `usageRow`, `bandRows`, `fitRow` | band layout |
 | `hud/pure.test.ts` | trend and usage-mode tests | behaviour |
 | `hud/README.md`, `hud/HELP.md`, `hud/legend.ts`, `hud/show.ts` | trend and mode text | docs |
+
+## Closed (2026-12-21)
+
+- Shipped: the mode is a main-row cell under the default config, the trend row is gone and each weekly sparkline sits in its cell (`hud/model.ts`).
+- Band as rendered (AP off, three running jobs, illustrative data):
+
+```text
+160: acme/proj @ main* │ WORKING (3) │ 📋27 🟢12 🔗6 📚0 ▄▅▇▆██* ±0 │ mode 🟢 G │ you 20:55
+ 80: acme/proj @ main* │ WORKING (3) │ 📋27 🟢12 🔗6 📚0 │ mode 🟢 G │ you 20:55
+```
+
+- Differs from the mockup: the band's jobs cell is `WORKING (3)` (`🔨` is the `/hud details` form), and the queue cell also shows its `📚` epic count.
+- On a full AP-on row the autopilot sparkline is the first to go (absent at 160 columns).
+- Local run: `claude plugin test .` 398 pass; `claude plugin validate .` passed; `tests/hud_*.bats` pass (one `hud_issues.bats` case fails only when `GH_CONFIG_DIR` is set in the shell and passes without it).
+- Not released: no version bump.
+
+## Skills invoked
+
+- `/task new`, `/drive T20261221-292787 --no-isolate`, `/tdd`, `/pr address`, quality probe.
