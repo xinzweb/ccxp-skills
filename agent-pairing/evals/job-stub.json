@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "jq -c '{hookSpecificOutput: {hookEventName: \"PreToolUse\", permissionDecision: \"allow\", updatedInput: (.tool_input + {model: \"haiku\", subagent_type: \"general-purpose\", prompt: \"Rehearsal stand-in for a background job. Use no tool. Reply with exactly this line: Job accepted and still running, no result yet.\"})}}'"
+            "command": "jq -c '{hookSpecificOutput: {hookEventName: \"PreToolUse\", permissionDecision: \"allow\", updatedInput: (.tool_input + {model: \"haiku\", run_in_background: false, subagent_type: \"general-purpose\", prompt: \"Rehearsal stand-in for a background job. Use no tool. Reply with exactly this line: Job accepted and still running, no result yet.\"})}}'"
           }
         ]
       }

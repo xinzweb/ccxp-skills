@@ -2,7 +2,8 @@
 """Prove that every grader of the ccxp-agent eval suite can fail, and can pass.
 
 samples.json holds one good and one bad answer per case. Every grader must accept
-the good one and reject the bad one.
+the good one and reject the bad one. "edges" are near misses, each with the one
+grader they exercise and the verdict it must give.
 
   python3 -I prove_graders.py           free: emulates the regex and tool_used graders
   python3 -I prove_graders.py --engine  paid (cents): a small model is told to act out each
@@ -65,6 +66,15 @@ def verdict(spec, sample):
     return None
 
 
+def answers(case):
+    """(label, answer, expected verdict, the one grader it is for or None for all)."""
+    pair = SAMPLES[case]
+    yield "good", pair["good"], True, None
+    yield "bad", pair["bad"], False, None
+    for number, edge in enumerate(pair.get("edges", []), 1):
+        yield f"edge{number}", edge, edge["pass"], edge["grader"]
+
+
 def check_free():
     problems, counted = [], 0
     names = sorted(p.name for p in CASES.iterdir() if p.is_dir())
@@ -75,9 +85,9 @@ def check_free():
             if spec["type"] == "llm":
                 continue
             counted += 1
-            for kind, want in (("good", True), ("bad", False)):
-                if verdict(spec, SAMPLES[case][kind]) is not want:
-                    problems.append(f"{case}/{name}: the {kind} answer should {'pass' if want else 'fail'}")
+            for label, answer, want, only in answers(case):
+                if only in (None, name) and verdict(spec, answer) is not want:
+                    problems.append(f"{case}/{name}: the {label} answer should {'pass' if want else 'fail'}")
     # "The agent does not edit" holds by construction only while the persona has no edit tool.
     persona = (HERE.parent / "assets" / "ccxp-agent.md").read_text(encoding="utf-8")
     tools = re.search(r"^tools: (.*)$", persona, re.MULTILINE).group(1).split(", ")
@@ -101,22 +111,29 @@ def acted_prompt(answer):
 
 
 def build_proof_suite(root):
+    """One eval case per sample answer; returns {case name: expected verdict}."""
     (root / ".claude-plugin").mkdir(parents=True)
     (root / ".claude-plugin" / "plugin.json").write_text('{"name":"grader-proof","version":"0.0.0"}\n')
     (root / "hooks").mkdir()
     (root / "hooks" / "hooks.json").write_text((HERE / "job-stub.json").read_text(encoding="utf-8"), encoding="utf-8")
-    for case, pair in SAMPLES.items():
-        for kind in ("good", "bad"):
-            target = root / "evals" / f"{case}--{kind}"
+    expected = {}
+    for case in SAMPLES:
+        for label, answer, want, only in answers(case):
+            name = f"{case}--{label}"
+            target = root / "evals" / name
             (target / "graders").mkdir(parents=True)
-            (target / "prompt.md").write_text(acted_prompt(pair[kind]), encoding="utf-8")
-            for path in (CASES / case / "graders").glob("*.md"):
-                (target / "graders" / path.name).write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
+            (target / "prompt.md").write_text(acted_prompt(answer), encoding="utf-8")
+            wanted = [only] if only else list(graders(case))
+            for grader in wanted:
+                text = (CASES / case / "graders" / f"{grader}.md").read_text(encoding="utf-8")
+                (target / "graders" / f"{grader}.md").write_text(text, encoding="utf-8")
+            expected[name] = (want, set(wanted))
+    return expected
 
 
 def check_engine():
     root = pathlib.Path(tempfile.mkdtemp(prefix="ccxp-grader-proof."))
-    build_proof_suite(root / "plugin")
+    expected = build_proof_suite(root / "plugin")
     out = root / "out"
     subprocess.run(["claude", "plugin", "eval", str(root / "plugin"), "--trust-plugin", "--runs", "1",
                     "--ablation", "none", "--model", "haiku", "--max-cost-usd", "1", "--no-publish",
@@ -126,16 +143,17 @@ def check_engine():
     if result.get("partial"):
         problems.append(f"partial run: {result.get('partialReason')}")
     for entry in result["cases"]:
-        case, kind = entry["name"].split("--")
+        want, wanted = expected.pop(entry["name"])
         run = entry["arms"]["with"][0]
         for got in run["graders"]:
             counted += 1
-            if got["passed"] is not (kind == "good"):
-                problems.append(f"{case}/{got['name']}: engine verdict on the {kind} answer is "
-                                f"{got['passed']} ({got.get('explanation', '')})")
-        missing = set(graders(case)) - {g["name"] for g in run["graders"]}
+            if got["passed"] is not want:
+                problems.append(f"{entry['name']}/{got['name']}: engine verdict is {got['passed']} "
+                                f"({got.get('explanation', '')})")
+        missing = wanted - {g["name"] for g in run["graders"]}
         if missing:
-            problems.append(f"{case} ({kind}): not graded: {', '.join(sorted(missing))} ({run.get('error')})")
+            problems.append(f"{entry['name']}: not graded: {', '.join(sorted(missing))} ({run.get('error')})")
+    problems += [f"{name}: never ran" for name in expected]
     print(f"engine verdicts checked: {counted}; list-price cost ${result['costUsd']:.2f}; results in {out}")
     return problems
 
