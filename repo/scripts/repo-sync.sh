@@ -36,24 +36,24 @@ function rs-kill-tree() {
 
 # rs-bounded <seconds> <command...>: run it, ending it after <seconds>: `timeout`/`gtimeout`, else a shell watchdog (stock macOS has neither)
 function rs-bounded() {
-  local secs="$1" tool="" pid dog rc=0
+  local secs="$1" tool="" pid rc=0
   shift
   if command -v timeout >/dev/null 2>&1; then tool=timeout; elif command -v gtimeout >/dev/null 2>&1; then tool=gtimeout; fi
   if [ -n "$tool" ]; then "$tool" "$secs" "$@"; return; fi
   "$@" &
   pid=$!
-  # the watchdog takes its own sleep with it when the command ends first; it holds none of the caller's pipes (3 is bats')
+  # the watchdog looks once a second and ends by itself soon after the command, so nothing has to signal it; it holds none
+  # of the caller's pipes (3 is bats')
   (
-    nap=""
-    trap '[ -z "$nap" ] || kill "$nap" 2>/dev/null; exit 0' TERM
-    sleep "$secs" &
-    nap=$!
-    wait "$nap" && rs-kill-tree "$pid"
+    left="$secs"
+    while [ "$left" -gt 0 ]; do
+      sleep 1 || exit 0
+      kill -0 "$pid" 2>/dev/null || exit 0
+      left=$((left - 1))
+    done
+    rs-kill-tree "$pid"
   ) </dev/null >/dev/null 2>&1 3>&- &
-  dog=$!
   wait "$pid" || rc=$?
-  kill "$dog" >/dev/null 2>&1 || true
-  wait "$dog" 2>/dev/null || true
   return "$rc"
 }
 
