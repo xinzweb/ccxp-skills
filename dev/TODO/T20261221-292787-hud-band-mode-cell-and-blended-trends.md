@@ -61,7 +61,7 @@ How it is built:
 - "Data exists" = the helper sent `usage_mode` and at least one window is known to it or to the HUD.
 - Cell forms: the autopilot trend reads `▂▃▅▆▇▅* 32/wk` after the 24h cell (the AP cell when there is no 24h cell).
 - Sparklines go first, one at a time (autopilot, support, queue), before any other shrink step.
-- The mode cell shrinks to its dot only after every other removable cell has gone.
+- The mode cell is given up after every other removable cell; it needs no shorter form, since the band is at least 20 columns.
 - With usage-mode data the `rate` row is `DAY || WEEK` in full or nothing, which keeps the narrow rule of T20261220-125644.
 - `/hud details` is unchanged.
 
@@ -70,24 +70,26 @@ Rejected:
 - Keeping the trend row and adding the mode to it: the owner chose the blended layout.
 - A `mode` entry in `fields`: an old explicit list would hide the mode again, which is the bug.
 
+Design approved in-conversation 2026-12-21: the owner picked the mockup and said "do it here".
+
 ## Test plan
 
-- [ ] `hud/pure.test.ts`: default config shows the mode; GREEN, AMBER, RED; no usage data means no cell
-- [ ] `hud/pure.test.ts`: AP off and AP on rows at 80, 100 and 160 columns
-- [ ] `hud/pure.test.ts`: `rate` on shows the mode once; `trend: false`
-- [ ] `claude plugin test .`, the `tests/hud_*.bats` files and `claude plugin validate .` pass
+- [x] `hud/pure.test.ts`: default config shows the mode; GREEN, AMBER, RED; no usage data means no cell
+- [x] `hud/pure.test.ts`: AP off and AP on rows at 80, 100 and 160 columns
+- [x] `hud/pure.test.ts`: `rate` on shows the mode once; `trend: false`
+- [x] `claude plugin test .`, the `tests/hud_*.bats` files and `claude plugin validate .` pass
 - [ ] CI on the PR
 
 ## Done criteria
 
-- [ ] The band shows the mode under the default config (`hud/pure.test.ts`)
-- [ ] No trend row; queue, issues and autopilot cells carry their sparklines (`hud/pure.test.ts`)
-- [ ] `hud/README.md`, `hud/HELP.md`, `hud/legend.ts` and `hud/show.ts` describe the new layout (`tests/hud_help.bats`, `tests/hud_legend.bats`)
+- [x] The band shows the mode under the default config (`hud/pure.test.ts`)
+- [x] No trend row; queue, issues and autopilot cells carry their sparklines (`hud/pure.test.ts`)
+- [x] `hud/README.md`, `hud/HELP.md`, `hud/legend.ts` and `hud/show.ts` describe the new layout (`tests/hud_help.bats`, `tests/hud_legend.bats`)
 
 ## Repo file references
 
 | File | Lines | Purpose |
 |---|---|---|
-| `hud/model.ts` | `trendRow`, `usageRow`, `bandRows`, `fitRow` | band layout |
+| `hud/model.ts` | `trendSpark`, `usageRow`, `bandRows`, `fitRow` | band layout |
 | `hud/pure.test.ts` | trend and usage-mode tests | behaviour |
 | `hud/README.md`, `hud/HELP.md`, `hud/legend.ts`, `hud/show.ts` | trend and mode text | docs |

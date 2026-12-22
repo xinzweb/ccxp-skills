@@ -50,7 +50,7 @@ export type HudConfig = {
   queue?: QueueConfig
   /** Customer-issue stats cell; undefined (the default) hides the cell and runs no lookup. */
   issues?: IssuesConfig
-  /** Weekly trend row (queue, support, autopilot; see "Trend band" in hud/README.md); undefined means on, `false` hides it and stops the lookup. */
+  /** Weekly trend sparklines in the queue, issues and autopilot cells (see "Weekly trends" in hud/README.md); undefined means on, `false` hides them and stops the lookup. */
   trend?: boolean
   /** Minutes an alert may stay `reported` or `unhandled` before the RCA data counts it as unhandled (0 to 1440); default 30. */
   rcaGraceMinutes: number

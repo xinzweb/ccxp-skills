@@ -558,6 +558,28 @@ const HELPER_FULL = JSON.stringify({
   last_input_at: Math.floor(Date.now() / 1000) - 180,
 })
 
+test('default config: the band draws the usage mode with `rate` off, the queue sparkline in its cell and no trend row', async ($: any, on: any) => {
+  const w = fresh()
+  w.helper = {
+    exitCode: 0,
+    stdout: JSON.stringify({
+      ...JSON.parse(HELPER_FULL),
+      autopilot: null,
+      queue: { total: 27, ready: 12, blocked: 6, epic: 0, claimed: 0, branch: 'main' },
+      trend: { rows: [{ key: 'queue', label: 'Queue', short: 'Queue 27 ▄▅▇▆██* ±0', full: 'x' }] },
+      usage_mode: { mode: 'AMBER', windows: [{ label: 'DAY', known: true, used: 50, p: 8, fill: 5, colour: 'AMBER' }] },
+    }),
+  }
+  world($, on, w)
+  await $.session.start(START)
+  const band = await $.ui.mount(BAND(160))
+  const drawn = (await textsOf(band)).join('')
+  expect(drawn).toContain(' ▄▅▇▆██* ±0 │ mode 🟡 A')
+  expect(drawn).not.toContain('trend ')
+  expect(drawn).not.toContain('DAY')
+  await band.unmount()
+})
+
 test('/hud details is a toggle: the first run expands the band to detail lines, the second collapses it, the third expands again', async ($: any, on: any) => {
   const w = fresh()
   w.cfg = '{"ci": {"workflow": "nightly.yml"}}'

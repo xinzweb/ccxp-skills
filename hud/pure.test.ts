@@ -1491,17 +1491,17 @@ test('usage mode (T20261217-416803): the window tone is the helper colour, `runs
   expect(dayRow.find(g => g.text.includes('$'))!.color).toBe('error')
   expect(weekRow.find(g => g.text.includes('$'))!.color).toBe('success')
   expect(rows.map(r => r.map(g => g.text).join('')).some(l => /^ *MODE +🔴 RED \(no new jobs\)/.test(l))).toBe(true)
-  expect(text(rateBand(snap))).toMatch(/\|\| mode 🔴 R$/)
+  expect(text(rateBand(snap))).toMatch(/^mode 🔴 R\n/) // the main row, above DAY and WEEK
   expect(text(rateBand(snap))).not.toMatch(/runs out/)
   const amber: any = { ...snap, helper: { usage_mode: MODE({ ...day, colour: 'AMBER' }, week) } }
-  expect(text(rateBand(amber))).toMatch(/\|\| mode 🟡 A$/)
-  expect(text(rateBand({ ...snap, helper: { usage_mode: MODE({ ...day, colour: 'GREEN' }, week) } } as any))).toMatch(/\|\| mode 🟢 G$/)
+  expect(text(rateBand(amber))).toMatch(/^mode 🟡 A\n/)
+  expect(text(rateBand({ ...snap, helper: { usage_mode: MODE({ ...day, colour: 'GREEN' }, week) } } as any))).toMatch(/^mode 🟢 G\n/)
 })
 
 test('usage mode: the traffic-light dot counts as 2 columns, so the MODE row and the band cell keep their width', () => {
   const day = { used: 50, p: 5, cell: 5, fill: 5, colour: 'AMBER', runout_h: 1.5 }
   const snap: any = { ...usageSnap(9000, 50), helper: { usage_mode: MODE(day) } }
-  const cell = text(rateBand(snap)).match(/mode (\S+) A$/)![1]!
+  const cell = text(rateBand(snap)).match(/mode (\S+) A\n/)![1]!
   expect(cell).toBe('🟡')
   expect(displayWidth('mode 🟡 A')).toBe(displayWidth('mode xx A'))
   expect(charWidth(0x1f7e2)).toBe(2)
@@ -3076,7 +3076,7 @@ test('details: AP off shows the configured max_dop dim only when a config exists
   expect(dopLine(dopSnap(null, null))).not.toContain('max_dop')
 })
 
-// ---- the weekly trend row (hud-trend.sh, T20261126-122285) ----
+// ---- the weekly trends (hud-trend.sh, T20261126-122285; blended into their cells, T20261221-292787) ----
 
 const TREND_ROWS = [
   { key: 'queue', label: 'Queue', short: 'Queue 172 ▇▇▆▆▅▅* -9', full: 'Queue   172 ▇▇▆▆▅▅*  -9 vs last wk   (in 14 / out 23)' },
@@ -3085,25 +3085,124 @@ const TREND_ROWS = [
 ]
 const trendSnap = (rows: object[] = TREND_ROWS) => snap({}, JSON.stringify({ ...BASE, trend: { rows } }))
 
-test('trend: the band gets its own bottom row with the three short forms; wide terminals show all of them', async () => {
-  const rows = bandRows(trendSnap() as any, NOCI, 120)
-  const last = rows[rows.length - 1]!.map(s => s.text).join('')
-  expect(last).toBe('trend Queue 172 ▇▇▆▆▅▅* -9 │ Support 5 ▃▅▆▄▃▂* -1 │ AP 32 ▂▃▅▆▇▅* merged/wk')
-  expect(rows.length).toBe(bandRows(snap() as any, NOCI, 120).length + 1)
+// The band of T20261221-292787: the owner's mockup, `repo │ jobs │ queue + sparkline │ mode │ you`, with three running jobs.
+const BLEND_ROWS = [
+  { key: 'queue', label: 'Queue', short: 'Queue 27 ▄▅▇▆██* ±0', full: 'x' },
+  { key: 'support', label: 'Support', short: 'Support 5 ▃▅▆▄▃▂* -1', full: 'x' },
+  { key: 'ap', label: 'AP', short: 'AP 32 ▂▃▅▆▇▅* merged/wk', full: 'x' },
+]
+const GREEN_DAY = { used: 50, p: 10, cell: 10, fill: 5, colour: 'GREEN' }
+const MAIN_QUEUE = { total: 27, ready: 12, blocked: 6, epic: 0, claimed: 0, apclaimed: 0, needs: 0, branch: 'main' }
+const RUNNING = { running: [{ job: 1, title: 'a' }, { job: 2, title: 'b' }, { job: 3, title: 'c' }], lifetime_jobs: 3, parked: [], next_job: 4, updated_at: '' }
+const LAST_INPUT = RATE_NOW / 1000 - 60
+const blend = (h: object = {}, over: object = {}) => ({
+  ...EMPTY, ctxLeft: 64, ...over,
+  helper: { ...parseHelper(HELPER)!, repo_slug: 'acme/proj', branch: 'main', task_id: '', dirty: 2, ledger: RUNNING, queue: MAIN_QUEUE, ci: null, last_input_at: LAST_INPUT, trend: { rows: BLEND_ROWS }, usage_mode: MODE(GREEN_DAY), ...h },
+}) as any
+const blendAp = (h: object = {}) => blend({ autopilot: { ...AP, stats: STATS }, ...h })
+const band = (s: object, cols: number, cfg: object = NOCI) => text(bandRows(s as any, cfg as any, cols, RATE_NOW))
+const YOU = `you ${formatStamp(LAST_INPUT, RATE_NOW)}`
+const SPARK = /[▁▂▃▄▅▆▇]|±0|\/wk/
+const count = (s: string, part: string) => s.split(part).length - 1
+
+test('blend: AP off with the default config is one row, the queue sparkline after the queue numbers, then the mode', () => {
+  expect(DEFAULTS.fields).not.toContain('rate')
+  const main = 'acme/proj @ main* │ WORKING (3) │ 📋27 🟢12 🔗6 📚0 ▄▅▇▆██* ±0 │ mode 🟢 G │ '
+  expect(band(blend(), 160)).toBe(main + YOU)
+  expect(band(blend(), 100)).toBe(main + YOU)
+  // at 80 the sparkline goes first; the last-input cell still fits
+  expect(band(blend(), 80)).toBe(`acme/proj @ main* │ WORKING (3) │ 📋27 🟢12 🔗6 📚0 │ mode 🟢 G │ ${YOU}`)
 })
 
-test('trend: narrow terminals drop rows from the right (AP first) instead of wrapping; one row is cut with an ellipsis at the very least', async () => {
-  const at = (w: number) => text([bandRows(trendSnap() as any, NOCI, w).at(-1)!])
-  expect(at(70)).toBe('trend Queue 172 ▇▇▆▆▅▅* -9 │ Support 5 ▃▅▆▄▃▂* -1')
-  expect(at(40)).toBe('trend Queue 172 ▇▇▆▆▅▅* -9')
-  expect(displayWidth(at(24))).toBeLessThanOrEqual(22)
+test('blend: AP on rows at 80, 100 and 160 columns; the AP trend sits in the 24h cell', () => {
+  const day = '✅ 8/24h ▲ 🔁26 AVG = 5.2/day'
+  const ap = 'AP 2/6h 3 loops ✓2 merged'
+  const queue = '📋27 🟢12 🔗6 📚0'
+  const ctx = 'ctx 64% ▓▓▓▓▓▓░░░░'
+  expect(band(blendAp(), 200)).toBe(`${ap} │ ${day} ▂▃▅▆▇▅* 32/wk │ ${queue} ▄▅▇▆██* ±0 │ mode 🟢 G │ ${ctx} │ WORKING (3) │ ${YOU}`)
+  // the row is full at 160: the autopilot sparkline is the first to go, the queue one stays
+  expect(band(blendAp(), 160)).toBe(`${ap} │ ${day} │ ${queue} ▄▅▇▆██* ±0 │ mode 🟢 G │ ${ctx} │ WORKING (3) │ ${YOU}`)
+  expect(band(blendAp(), 100)).toBe(`${ap} │ ${day} │ mode 🟢 G │ ctx 64% │ WORKING (3)`)
+  expect(band(blendAp(), 80)).toBe('AP 2/6h 3 loops ✓2 │ ✅8▲/🔁26 AVG 5.2/d │ mode 🟢 G │ ctx 64% │ WORKING (3)')
 })
 
-test('trend: `trend: false` hides the row; absent or empty trend draws nothing', async () => {
-  const off = bandRows(trendSnap() as any, { ...NOCI, trend: false }, 120)
-  expect(text(off)).not.toContain('trend ')
-  expect(text(bandRows(snap() as any, NOCI, 120))).not.toContain('trend ')
-  expect(text(bandRows(trendSnap([]) as any, NOCI, 120))).not.toContain('trend ')
+test('blend: the AP trend needs autopilot on, and goes into the AP cell when there is no 24h cell', () => {
+  expect(band(blend(), 200)).not.toContain('/wk')
+  expect(band(blend({ autopilot: AP }), 200)).toContain('AP 2/6h 3 loops ✓2 merged ▂▃▅▆▇▅* 32/wk │ 📋27')
+  expect(count(band(blendAp(), 200), '/wk')).toBe(1)
+})
+
+test('blend: the support trend ends the issues cell, and is not drawn without that cell', () => {
+  const issues = { issues: { open: 12, undelivered: 7 } }
+  expect(band(blend(issues), 200)).toContain('issues 12 open / 7 undelivered ▃▅▆▄▃▂* -1')
+  expect(band(blend(), 200)).not.toContain('▃▅▆▄▃▂*')
+  expect(band(blend(issues), 200, { ...NOCI, fields: ['repo', 'jobs'] })).not.toContain('▃▅▆▄▃▂*')
+})
+
+test('blend: sparklines go before any cell, the autopilot one first and the queue one last', () => {
+  const s = blendAp({ issues: { open: 12, undelivered: 7 } })
+  const seen: string[] = []
+  for (let cols = 240; cols >= 100; cols--) {
+    const t = band(s, cols)
+    const got = ['▂▃▅▆▇▅*', '▃▅▆▄▃▂*', '▄▅▇▆██*'].map(x => (t.includes(x) ? '1' : '0')).join('')
+    if (seen.at(-1) !== got) seen.push(got)
+    if (got !== '000') expect([cols, count(t, 'you '), t.includes('issues 12 open / 7 undelivered')]).toEqual([cols, 1, true]) // nothing else has gone yet
+  }
+  expect(seen).toEqual(['111', '011', '001', '000'])
+})
+
+test('blend: the mode cell is GREEN, AMBER or RED, with rate off', () => {
+  const cell = (colour: string) => bandRows(blend({ usage_mode: MODE({ ...GREEN_DAY, colour }) }), NOCI, 160, RATE_NOW).flat().find(g => g.text.startsWith('mode '))!
+  expect(cell('GREEN')).toEqual({ text: 'mode 🟢 G', color: 'success' })
+  expect(cell('AMBER')).toEqual({ text: 'mode 🟡 A', color: 'warning' })
+  expect(cell('RED')).toEqual({ text: 'mode 🔴 R', color: 'error', alert: true })
+})
+
+test('blend: no usage data, no mode cell', () => {
+  expect(band(blend({ usage_mode: undefined }), 160)).not.toContain('mode')
+  // usage-mode.sh answers GREEN with no known window when it has no data at all (API-key login)
+  const none = { usage_mode: { mode: 'GREEN', windows: [] } }
+  expect(band(blend(none), 160)).not.toContain('mode')
+  // a window the HUD itself knows is data: the engine's live reading, or a rolled window from the history log
+  expect(band(blend(none, { rateUsed: 10 }), 160)).toContain('mode 🟢 G')
+  expect(band(blend({ ...none, rate_rounds: { five_hour: [{ r: RATE_NOW / 1000 - 60, s: [] }], seven_day: [] } }), 160)).toContain('mode 🟢 G')
+})
+
+test('blend: the mode cell stays longest, at every width', () => {
+  for (const s of [blend(), blendAp({ issues: { open: 12, undelivered: 7 } })]) {
+    const bad: number[] = []
+    for (let cols = 200; cols >= 22; cols--) {
+      const t = band(s, cols)
+      if (!t.includes('mode 🟢 G')) bad.push(cols)
+      if (displayWidth(t) > cols - 2) bad.push(cols)
+    }
+    expect(bad).toEqual([])
+  }
+})
+
+test('blend: an old explicit `fields` list still works, and still gets the mode', () => {
+  const at = (fields: string[]) => band(blend(), 160, { ...NOCI, fields })
+  expect(at(['repo', 'jobs', 'queue'])).toBe('acme/proj @ main* │ WORKING (3) │ 📋27 🟢12 🔗6 📚0 ▄▅▇▆██* ±0 │ mode 🟢 G')
+  expect(at(['repo', 'jobs'])).toBe('acme/proj @ main* │ WORKING (3) │ mode 🟢 G')
+  expect(at([])).toBe('mode 🟢 G')
+})
+
+test('blend: with `rate` on the DAY row stays and the mode is drawn once', () => {
+  const cfg = { ...NOCI, fields: [...DEFAULTS.fields, 'rate'] }
+  const s = blend({}, { rateUsed: 50, rateResetsAt: RATE_NOW / 1000 + 9000 })
+  const wide = bandRows(s, cfg as any, 160, RATE_NOW)
+  expect(wide.length).toBe(2)
+  expect(text(wide.slice(1))).toMatch(/^DAY /)
+  expect(count(text(wide), 'mode ')).toBe(1)
+  expect(text(wide.slice(0, 1))).toContain('│ mode 🟢 G │')
+})
+
+test('blend: `trend: false` draws no sparkline; absent, empty or unreadable trends draw none either', () => {
+  expect(band(blendAp({ issues: { open: 12, undelivered: 7 } }), 240, { ...NOCI, trend: false })).not.toMatch(SPARK)
+  expect(band(blendAp({ trend: null }), 240)).not.toMatch(SPARK)
+  expect(band(blendAp({ trend: { rows: [] } }), 240)).not.toMatch(SPARK)
+  expect(band(blend({ trend: { rows: [{ key: 'queue', label: 'Queue', short: 'Queue n/a', full: 'x' }] } }), 160)).not.toContain('n/a')
+  expect(band(blendAp(), 240)).not.toContain('trend ')
   expect(mergeConfig(parseConfigText('{"trend": false}'), {}).trend).toBe(false)
   expect(mergeConfig(parseConfigText('{"trend": "no"}'), {}).trend).toBeUndefined()
 })
@@ -3540,19 +3639,16 @@ test('nightly on the CI row (T20261220-125644): right after the CI cell, same te
   expect(text(bandRows(s, CI, 100).slice(0, 1))).toMatch(/failing.*nightly \+\+-\.\+-\+/)
 })
 
-test('usage mode (T20261220-125644): wide shows DAY, WEEK and mode; narrow keeps only the mode cell, never dropped, the bare dot as last resort', () => {
+test('usage mode (T20261220-125644, T20261221-292787): DAY and WEEK are drawn in full or not at all, the mode cell is never dropped', () => {
   const day = { used: 50, p: 5, cell: 5, fill: 5, colour: 'GREEN', runout_h: 1.5 }
   const week = { used: 10, p: 10, cell: 10, fill: 1, colour: 'GREEN' }
   const snap: any = { ...usageSnap(9000, 50), ...weekSnap(HALF_WEEK, 10), helper: { usage_mode: MODE(day, week) } }
   const wide = text(rateBand(snap, 200))
-  expect(wide).toMatch(/^DAY .*\|\| WEEK .*\|\| mode 🟢 G$/)
+  expect(wide).toMatch(/^mode 🟢 G\nDAY .*\|\| WEEK [^|]*$/)
   expect(text(rateBand(snap, 40))).toBe('mode 🟢 G')
-  for (let w = 22; w <= 160; w++) {
-    const t = text(rateBand(snap, w))
-    expect(t).toMatch(/mode 🟢 G$/)
-    if (!t.includes('DAY')) expect(t).toBe('mode 🟢 G')
-  }
-  expect(text([usageRow(fullSnap(snap) as any, 5, RATE_NOW)])).toBe('🟢') // the bare dot when even `mode 🟢 G` does not fit
+  const full = wide.split('\n')[1]!
+  for (let w = 22; w <= 160; w++) expect([w, text(rateBand(snap, w))]).toEqual([w, w - 2 >= displayWidth(full) ? wide : 'mode 🟢 G'])
+  expect(usageRow(fullSnap(snap) as any, 5, RATE_NOW)).toEqual([])
   const red: any = { ...snap, helper: { usage_mode: MODE({ ...day, colour: 'RED' }, week) } }
   const narrow = rateBand(red, 30)
   expect(text(narrow)).toBe('mode 🔴 R')
