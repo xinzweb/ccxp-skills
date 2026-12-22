@@ -69,10 +69,10 @@ scheduled: 2026-12-21
 ## Closed (2026-12-22)
 
 - Shipped in PR #843 (merged at 8cbcf497); all 13 checks passed on the reviewed head.
-- Done criteria: the clone follows origin during a session (real proof above, run twice, the second time on the reviewed fixes); `CCXP_AUTO_SYNC=0` and the fast-forward-only rules are covered by `tests/session_sync.bats` (32 tests); no release, tag or version bump.
+- Done criteria: the clone follows origin during a session (real proof above, repeated with the same result after the first review's fixes: a push at 45 s, fast-forward when the job reported back); `CCXP_AUTO_SYNC=0` and the fast-forward-only rules are covered by `tests/session_sync.bats` (32 tests); no release, tag or version bump.
 - Four independent reviews. The first found that a branch switch during the fetch could be fast-forwarded; the clone is now checked again right before the merge. The last was a clean bill.
 - Not verified: an interactive terminal session (the real proof used `claude -p`), and it takes effect only after the next release is installed.
-- Known limit: a detached `claude --bg` job that neither messages the session nor merges through `/pr address` reaches the clone at the next prompt.
+- Known limit: a detached `claude --bg` job that neither messages the session nor merges through `/pr address` reaches the clone at the first prompt after the 3-minute window.
 - Quality regression (shellcheck_info,max_fn_lines,file_loc): one new script of about 200 lines plus the safety checks in `repo-sync.sh`; the added notes are "sourced file not followed" (SC1091).
 
 ## Skills invoked
