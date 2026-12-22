@@ -1,10 +1,14 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 type: chore
 source: owner request in a hub session, 2026-12-22
 related: T20261220-268959
 description: HUD jobs cell shows the queued count as the ⏳ icon and number, without the word QUEUED
+claimed_by: cc1-9f320372:96b899256787639c
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-21
 ---
 
 # T20261222-394779: HUD jobs cell drops the word QUEUED and keeps the icon
