@@ -40,6 +40,10 @@ function rs-bounded() {
   shift
   if command -v timeout >/dev/null 2>&1; then tool=timeout; elif command -v gtimeout >/dev/null 2>&1; then tool=gtimeout; fi
   if [ -n "$tool" ]; then "$tool" "$secs" "$@"; return; fi
+  # `timeout` also takes 1.5 or 20s; this shell counts whole seconds, so anything else gets the default
+  case "$secs" in ''|*[!0-9]*) secs=20 ;; esac
+  secs=$((10#$secs))
+  [ "$secs" -gt 0 ] || secs=20
   "$@" &
   pid=$!
   # the watchdog looks once a second and ends by itself soon after the command, so nothing has to signal it; it holds none

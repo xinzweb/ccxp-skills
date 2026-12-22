@@ -324,18 +324,6 @@ gone() { local i; for i in $(seq 1 50); do "$@" >/dev/null 2>&1 || return 0; sle
   gone kill -0 "$(cat "$BATS_TEST_TMPDIR/child")"
 }
 
-@test "without timeout, a quick command leaves no watchdog sleep behind" {
-  nobin
-  # the watchdog's `sleep` records its pid; the command ends only once it runs
-  local real nap="$BATS_TEST_TMPDIR/nap"; real="$(command -v sleep)"
-  mv "$BATS_TEST_TMPDIR/nobin/sleep" "$BATS_TEST_TMPDIR/sleep.link"
-  printf '#!/usr/bin/env bash\necho $$ > "%s"\nexec "%s" "$@"\n' "$nap" "$real" > "$BATS_TEST_TMPDIR/nobin/sleep"
-  chmod +x "$BATS_TEST_TMPDIR/nobin/sleep"
-  PATH="$BATS_TEST_TMPDIR/nobin" run bash -c ". '$REPO_ROOT/repo/scripts/repo-sync.sh'; rs-bounded 600 bash -c 'while [ ! -s \"$nap\" ]; do \"$real\" 0.05; done'"
-  [ "$status" -eq 0 ]
-  gone kill -0 "$(cat "$nap")"
-}
-
 @test "merge step: a job that switched the active repo off still syncs the session's active repo" {
   mk alpha; mk beta; advance beta; git clone -q "$BATS_TEST_TMPDIR/beta.git" "$WS/job" 2>/dev/null
   bash "$REPO_ROOT/_session/session.sh" register --session s1 --pid $$ --cwd "$WS/alpha"
@@ -370,16 +358,35 @@ gone() { local i; for i in $(seq 1 50); do "$@" >/dev/null 2>&1 || return 0; sle
 @test "index.lock appearing during the fetch: quiet, and the window is free for the next prompt" {
   mk alpha; advance alpha
   git_shim "rev-parse -q --verify HEAD >/dev/null; : > \"$WS/alpha/.git/index.lock\""
+  local before; before=$(head_of "$WS/alpha")
   PATH="$BATS_TEST_TMPDIR/shim:$PATH" run prompt "$WS/alpha"
   [ "$status" -eq 0 ]; [ -z "$output" ]
+  [ "$(head_of "$WS/alpha")" = "$before" ]
   mv "$WS/alpha/.git/index.lock" "$BATS_TEST_TMPDIR/old.lock"
   run prompt "$WS/alpha"
   [ "$(head_of "$WS/alpha")" = "$(tip_of alpha)" ]
 }
 
-@test "without timeout, the watchdog ends by itself and never runs the caller's EXIT trap" {
+@test "without timeout, the watchdog stops soon after a quick command and never runs the caller's EXIT trap" {
   nobin
-  PATH="$BATS_TEST_TMPDIR/nobin" run bash -c ". '$REPO_ROOT/repo/scripts/repo-sync.sh'; trap 'echo trap' EXIT; for i in 1 2 3 4 5 6 7 8 9 10; do rs-bounded 9 bash -c true; done"
+  # every `sleep` the watchdog starts adds a line; the command (real sleep) ends only once the first one runs
+  local real naps="$BATS_TEST_TMPDIR/naps" traps="$BATS_TEST_TMPDIR/traps" n; real="$(command -v sleep)"
+  mv "$BATS_TEST_TMPDIR/nobin/sleep" "$BATS_TEST_TMPDIR/sleep.link"
+  printf '#!/usr/bin/env bash\necho nap >> "%s"\nexec "%s" "$@"\n' "$naps" "$real" > "$BATS_TEST_TMPDIR/nobin/sleep"
+  chmod +x "$BATS_TEST_TMPDIR/nobin/sleep"
+  PATH="$BATS_TEST_TMPDIR/nobin" run bash -c ". '$REPO_ROOT/repo/scripts/repo-sync.sh'; trap 'echo trap >> \"$traps\"' EXIT; rs-bounded 600 bash -c 'while [ ! -s \"$naps\" ]; do \"$real\" 0.05; done'"
   [ "$status" -eq 0 ]
-  [ "$output" = trap ]
+  sleep 1.5; n=$(wc -l < "$naps")
+  sleep 2.5
+  [ "$(wc -l < "$naps")" -eq "$n" ]
+  [ "$(wc -l < "$traps")" -eq 1 ]
+}
+
+@test "without timeout, a bound that is not a whole number of seconds does not end the command at once" {
+  nobin
+  local v real; real="$(command -v sleep)"
+  for v in 1.5 20s 0 08 ""; do
+    PATH="$BATS_TEST_TMPDIR/nobin" run bash -c ". '$REPO_ROOT/repo/scripts/repo-sync.sh'; rs-bounded '$v' bash -c '\"$real\" 1.5'"
+    [ "$status" -eq 0 ]
+  done
 }
