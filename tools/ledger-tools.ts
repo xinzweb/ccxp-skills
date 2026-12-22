@@ -5,15 +5,16 @@
 // actions (authorizations, recording decisions, releases, deletes) get no tool.
 //
 // Tools are served at `tool.run`, which runs after the permission check, so allow and deny rules apply to
-// them as to any tool. Hooks that watch Bash commands do not see them: the input checks below stand in.
+// them as to any tool. Hooks that watch Bash commands do not see them: the input checks below stand in,
+// and a tool that takes free text asks the secret guard about the command Bash would have run.
 
 /** At most this many tools in the plugin: each one costs context in every session. */
 export const TOOL_CAP = 8
 /** At most this many bytes per tool for name, description and input schema together. */
 export const SPEC_BYTES_CAP = 1800
 
-// The same shapes `ledger-secret-like` (hud/scripts/ledger.sh) refuses.
-const SECRET = /gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|(?<![A-Za-z0-9_-])sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|xox[abpr]-[A-Za-z0-9-]{10,}|BEGIN [A-Z ]*PRIVATE KEY/
+// Token shapes no input may carry, even where the guard cannot run (it needs python3).
+const SECRET = /gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|(?<![A-Za-z0-9_-])sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|xox[abprs]-[A-Za-z0-9-]{10,}|BEGIN [A-Z ]*PRIVATE KEY|hooks\.slack\.com\/services\/T[A-Za-z0-9]+\/B[A-Za-z0-9]+\/[A-Za-z0-9]+/
 const FLAGS = ['autopilot', 'needs-confirmation', 'detached', 'repo-changing']
 // Keys a tool event carries beside the tool's own arguments.
 const ENVELOPE = ['tool', 'tool_use_id', 'agentId', 'requestMeta', 'consent']
@@ -24,6 +25,8 @@ type Run = {
   script: string
   args: string[]
   stdin?: string
+  /** True when the input holds free text: the secret guard is asked before the script runs. */
+  guard?: boolean
   /** The answer from the script's output; undefined when the output is not what it should be. */
   answer: (stdout: string, stderr: string) => Record<string, unknown> | undefined
 }
@@ -98,7 +101,8 @@ export const TOOLS: Tool[] = [
       isDeferred: true,
     },
     plan: input => {
-      const n = whole(input, 'job', 999_999_999, '')
+      // Six digits: a slip like 999999999 would push the next number past what the script accepts.
+      const n = whole(input, 'job', 999_999, '')
       if (typeof input.title !== 'string' || input.title.trim() === '') throw new Error('title is required')
       const title = line(input, 'title', 120)!
       // The title is a positional argument: a leading dash would read as an option.
@@ -111,7 +115,8 @@ export const TOOLS: Tool[] = [
       if (input.flags !== undefined) {
         const list = input.flags
         if (!Array.isArray(list) || !list.every(f => FLAGS.includes(f))) throw new Error(`flags takes a list from: ${FLAGS.join(', ')}`)
-        flags = list.join(',')
+        // An empty list says nothing: `--flags ""` would erase the flags a restarted job already has.
+        flags = list.length ? list.join(',') : undefined
       }
       const task = line(input, 'task', 40)
       if (task !== undefined && !/^T(\d{8}-\d{6}|\d{1,6})$/.test(task)) throw new Error('task must look like T20261121-412600')
@@ -126,7 +131,8 @@ export const TOOLS: Tool[] = [
       let stdin: string | undefined
       if (input.prompt !== undefined) {
         if (typeof input.prompt !== 'string' || input.prompt.trim() === '') throw new Error('prompt is empty')
-        if (input.prompt.length > 100_000) throw new Error('prompt is longer than 100000 characters')
+        // The script keeps the first 200000 bytes; refuse rather than cut.
+        if (new TextEncoder().encode(input.prompt).length > 200_000) throw new Error('prompt is longer than 200000 bytes')
         if (SECRET.test(input.prompt)) throw new Error('prompt looks like it holds a credential')
         stdin = input.prompt
         args.push('--prompt-stdin')
@@ -135,6 +141,7 @@ export const TOOLS: Tool[] = [
         script: LEDGER,
         args,
         stdin,
+        guard: true,
         answer: (_, stderr) => ({ ok: true, job: n, title, prompt_saved: stdin !== undefined, ...warned(stderr) }),
       }
     },
@@ -177,6 +184,25 @@ export const TOOLS: Tool[] = [
   },
 ]
 
+const quoted = (arg: string) => `'${arg.replace(/'/g, `'\\''`)}'`
+
+/**
+ * Ask the plugin's Bash secret guard about the command these same fields would have made, so the tool
+ * refuses what Bash refuses (its override and allow-list included). The text is only analyzed, never run.
+ */
+async function askGuard($: any, run: Run, cwd: string): Promise<void> {
+  const command = [`bash ${run.script}`, ...run.args.map(quoted)].join(' ')
+    + (run.stdin === undefined ? '' : ` <<'CCXP_PROMPT_EOF'\n${run.stdin}\nCCXP_PROMPT_EOF`)
+  const out = await $.process.run(['bash', `${$.plugin.root}/hooks/secret-guard.sh`], {
+    cwd,
+    stdin: JSON.stringify({ tool_name: 'Bash', tool_input: { command }, cwd }),
+    timeoutMs: 10_000,
+  })
+  if (!out.stdout.trim()) return
+  const verdict = JSON.parse(out.stdout).hookSpecificOutput
+  if (verdict?.permissionDecision === 'deny') throw new Error(verdict.permissionDecisionReason)
+}
+
 const masked = (text: string) => text.trim().slice(0, 500).replace(new RegExp(SECRET, 'g'), '[masked]')
 
 async function serve($: any, tool: Tool, e: Input): Promise<{ result: string } | { deny: string }> {
@@ -192,6 +218,7 @@ async function serve($: any, tool: Tool, e: Input): Promise<{ result: string } |
     // The session id makes the script pick the ledger this session's Bash commands write.
     const sessionId = await $.session.id()
     const cwd = await $.session.cwd()
+    if (run.guard) await askGuard($, run, cwd)
     const out = await $.process.run(['bash', `${$.plugin.root}/${run.script}`, ...run.args], {
       cwd,
       env: sessionId ? { CCXP_SESSION: sessionId } : {},
