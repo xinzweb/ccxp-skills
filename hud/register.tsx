@@ -10,6 +10,9 @@
 // and by /hud, so toggling is live; no reload needed.
 // Every hook is wrapped so a throw draws the engine's own row. No network, no
 // model and no MCP calls: only fs, process (one fixed argv), clock, state.
+//
+// The plugin has one hooks module, so this one also registers the plugin's
+// tools (tools/ledger-tools.ts); they do not depend on the HUD being on.
 
 import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
@@ -21,6 +24,7 @@ import { bandTree, noColorValue, userMessageTree } from './render'
 import { configureHud } from './configure'
 import { helpText } from './help'
 import { ENV_NAMES, configReport } from './show'
+import { registerTools, serveTools } from '../tools/ledger-tools'
 
 const snapshotAtom = atom({ plugin: 'ccxp-skills', key: 'snapshot' } as const, EMPTY)
 const configAtom = atom({ plugin: 'ccxp-skills', key: 'config' } as const, DEFAULTS)
@@ -309,6 +313,7 @@ async function tickOnce($: any) {
 
 
 export const register: Register = on => {
+  serveTools(on)
   on('session.start', async ($, e, next) => {
     try {
       mem.surface = e.surface ?? null
@@ -319,6 +324,7 @@ export const register: Register = on => {
         } catch {
           /* the command is optional */
         }
+        await registerTools($)
         // The timer ticks at the minimum poll; each tick gates on the configured poll.
         $.clock.every(5000, () => {
           void tick($)
