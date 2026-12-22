@@ -190,8 +190,11 @@ EOF
 @test "asset: the persona may use the plugin tools and names them; the scripts stay the fallback (T20261222-752168)" {
   local f="$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
   grep -qE '^tools:.*\bmcp__ccxp-skills(,|$)' "$f"
-  grep -q 'if `mcp__ccxp-skills__job_next`, `job_start`, `job_finish` or `reserve_lines` are available' "$f"
+  grep -q 'Tools first, subcommand details' "$f"
   grep -q 'line-counter.sh reserve <n>' "$f"
+  grep -q '^## Tools first' "$REPO_ROOT/agent-pairing/hud-ledger.md"
+  grep -q 'Where they are not listed, use the scripts' "$REPO_ROOT/agent-pairing/hud-ledger.md"
+  grep -q 'mcp__ccxp-skills__reserve_lines' "$REPO_ROOT/agent-pairing/line-numbers.md"
   # every tool the persona names exists, and the reverse
   local n
   for n in job_next job_start job_finish reserve_lines; do grep -q "name: '$n'" "$REPO_ROOT/tools/ledger-tools.ts"; done

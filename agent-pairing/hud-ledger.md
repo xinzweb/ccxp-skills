@@ -2,6 +2,11 @@
 
 The persona keeps the rules that must fire before this page is opened: the ledger file is the source of truth, the reply tail comes verbatim from `ledger.sh reply`, the two ledger lines in every job prompt, `start --prompt-stdin` when dispatching, a real briefing file for every item, the closed Bash carve-out list, no secrets. This page holds the procedure. Tests: `bats tests/agent_pairing.bats`.
 
+## Tools first
+
+- When the `mcp__ccxp-skills__` tools `job_next`, `job_start`, `job_finish` and `reserve_lines` are listed (load them once with ToolSearch), call them instead of `ledger.sh job next`, `start`, `finish` and `line-counter.sh reserve`. `job_start` takes the job prompt as `prompt`, so no heredoc is needed.
+- Where they are not listed, use the scripts below. A tool call that is refused is a refusal: say so, as for any other.
+
 ## Reply tail and changes
 
 - Running means started jobs only: a number taken by `job next` and not yet `start`ed is a `(reserved)` row that `reply`, `show` (`reserved` list), the HUD and the throttle gate never count or list as running; never add it to a reply by hand.
