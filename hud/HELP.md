@@ -86,7 +86,7 @@ The RCA progress of the Slack failure alerts of the last 7 days: `RCA 3/5` = 3 o
 
 ## mode | usage mode, throttling
 
-`mode 🟢 G`, `mode 🟡 A` or `mode 🔴 R`: how hard the token throttle holds background jobs, from how fast the DAY (5-hour) and WEEK (7-day) limits are being used. GREEN no new cap, AMBER 1 job at a time, RED no new jobs (an owner cap `dop-gate.sh cap` lowers GREEN); it never changes the model. It is the worse of the two window colours, with a little hysteresis so it does not flicker. It is on the main row after the queue cell whenever there is usage data, with no `fields` entry and whether or not `rate` is on; with no usage data (API-key login) there is no cell. It is the last cell a narrow terminal gives up. Source: `agent-pairing/scripts/usage-mode.sh`, the one implementation of the formula, from local files.
+`mode 🟢 G`, `mode 🟡 A` or `mode 🔴 R`: how hard the token throttle holds background jobs, from how fast the DAY (5-hour) and WEEK (7-day) limits are being used. GREEN no new cap, AMBER 1 job at a time, RED no new jobs (an owner cap `dop-gate.sh cap` lowers GREEN); it never changes the model. It is the worse of the two window colours, with a little hysteresis so it does not flicker. It is on the main row after the queue cell whenever there is usage data, with no `fields` entry and whether or not `rate` is on; with no usage data (an API-key login with no logged window) there is no cell. It is the last cell a narrow terminal gives up. Source: `agent-pairing/scripts/usage-mode.sh`, the one implementation of the formula, from local files.
 
 ## trend | weekly, sparkline
 
@@ -133,7 +133,7 @@ DAY ▁▂▃▄▅ ████░$░░░░ 42% ↻18:20 || WEEK ▁▂▃�
 Just after the 5-hour window rolled over (nothing known about the new one yet, so every strip cell is the last round):
 
 ```
-DAY ▂▅▆▇▇ ░░░░░░░░░$ 0% ↻--:-- || WEEK ▁▂▃▄▅▆▇ █████░░░░$ 58% ↻12-18 16:00 CST || mode 🟢 G
+DAY ▂▅▆▇▇ ░░░░░░░░░$ 0% ↻--:-- || WEEK ▁▂▃▄▅▆▇ █████░░░░$ 58% ↻12-18 16:00 CST
 ```
 
 - Strip (left): how much you had USED over the window (`▁` low to `█` full), left edge = last refill, right edge = next refill. `DAY` is 5 cells of 1 hour, `WEEK` 7 cells of 1 day.
