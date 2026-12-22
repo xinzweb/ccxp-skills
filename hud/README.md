@@ -59,7 +59,7 @@ With `ci` set, CI is on a row above the main row, the nightly cell right after i
 
 - Main row order: AP, the max_dop cell (when the config is known), the 24h cell, then queue (so AP and queue always share a row), the usage mode, then nightly (only when it is not on the CI row, see below), then issues (when configured), then ctx, jobs, last input, version. Queue is never on the CI row; the nightly cell is, right after CI: it shrinks first (the same forms), then CI shrinks, and when both cannot fit (under about 24 columns) the nightly returns to the main row, where, as before, it is dropped on an even narrower terminal.
 - No `ci` (or no answer yet): the main row and the rows under it, no CI row.
-- **Mode cell** (`mode 🟢 G` / `mode 🟡 A` / `mode 🔴 R`, both modes, right after the queue cell): the token throttling mode (see "Subscription limits row"). It is not a `fields` entry: it shows whenever there is usage data, `rate` on or off (T20261221-292787). Usage data means a `DAY` or `WEEK` window that `usage-mode.sh` or the HUD knows; with none (API-key login) there is no cell. It is the last cell a narrow row gives up.
+- **Mode cell** (`mode 🟢 G` / `mode 🟡 A` / `mode 🔴 R`, both modes, right after the queue cell): the token throttling mode (see "Subscription limits row"). It is not a `fields` entry: it shows whenever there is usage data, `rate` on or off (T20261221-292787). Usage data means a `DAY` or `WEEK` window that `usage-mode.sh` or the HUD knows; with none (an API-key login with no logged window) there is no cell. It is the last cell a narrow row gives up.
 
 | Width | Tier | AP | ctx |
 |---|---|---|---|
