@@ -7,10 +7,12 @@
 #
 # One output line per repo: `<name>: synced <old>..<new> (N commits)` | `current` | `skipped: <reason>` | `failed: <reason>`.
 # A clone is fast-forwarded only when it is on its default branch with no modified or staged TRACKED file; untracked
-# files are ignored. It never stashes, resets, rebases, cleans, checks out another branch, forces, prunes, or deletes
+# files do not block it, and one the merge would overwrite (ignored ones too) skips the clone. A clone whose index.lock
+# exists (a git command is running) is skipped. It never stashes, resets, rebases, cleans, checks out another branch, forces, prunes, or deletes
 # a branch, tag or worktree: the only writes are `git fetch --no-tags --no-prune origin` and `git merge --ff-only`.
 # Repos of another CLAUDE_CONFIG_DIR or GitHub account are not touched (same gate as `/repo switch`).
-# CCXP_SYNC_FETCH_TIMEOUT (seconds, default 20) bounds each fetch when `timeout`/`gtimeout` exists.
+# CCXP_SYNC_FETCH_TIMEOUT (seconds, default 20) bounds each fetch.
+# Also called during the session by session-sync.sh (T20261222-179589), which sources it.
 # Exit: 0 all lines synced/current/skipped, 1 at least one failed, 2 usage, 4 no match, 7 named repo of another profile/account.
 # Sourceable (functions only); bash 3.2 safe.
 
@@ -25,22 +27,47 @@ function rs-default() {
   printf '%s\n' "$b"
 }
 
+# rs-bounded <seconds> <command...>: run it, ending it after <seconds>: `timeout`/`gtimeout`, else a shell watchdog (stock macOS has neither)
+function rs-bounded() {
+  local secs="$1" tool="" pid dog rc=0
+  shift
+  if command -v timeout >/dev/null 2>&1; then tool=timeout; elif command -v gtimeout >/dev/null 2>&1; then tool=gtimeout; fi
+  if [ -n "$tool" ]; then "$tool" "$secs" "$@"; return; fi
+  "$@" &
+  pid=$!
+  # the watchdog holds none of the caller's pipes (3 is bats'), so nothing waits for its sleep
+  ( sleep "$secs" && kill "$pid" ) </dev/null >/dev/null 2>&1 3>&- &
+  dog=$!
+  wait "$pid" || rc=$?
+  kill "$dog" >/dev/null 2>&1 || true
+  wait "$dog" 2>/dev/null || true
+  return "$rc"
+}
+
+# rs-busy <repo>: 0 while the clone's index.lock exists (a running git command, or one that crashed)
+function rs-busy() {
+  local lock
+  lock="$(git -C "$1" rev-parse --git-path index.lock 2>/dev/null)" || return 1
+  case "$lock" in /*) ;; *) lock="$1/$lock" ;; esac
+  [ -e "$lock" ]
+}
+
 # rs-one <repo>: print one result line (without the name); return 0 synced/current/skipped (skip = 3), 1 failed
 # Return codes: 0 synced or current, 3 skipped, 1 failed.
 function rs-one() {
-  local repo="$1" def cur old new tool="" n ahead behind
+  local repo="$1" def cur old new err n ahead behind
   git -C "$repo" rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "failed: not a git work tree"; return 1; }
   git -C "$repo" remote get-url origin >/dev/null 2>&1 || { echo "skipped: no origin remote"; return 3; }
   def="$(rs-default "$repo")"
   cur="$(git -C "$repo" branch --show-current 2>/dev/null || true)"
   [ -n "$cur" ] || { echo "skipped: detached HEAD, not on $def"; return 3; }
   [ "$cur" = "$def" ] || { echo "skipped: on branch $cur, not $def"; return 3; }
-  if [ -n "$(git -C "$repo" status --porcelain --untracked-files=no 2>/dev/null)" ]; then
+  ! rs-busy "$repo" || { echo "skipped: git is busy (index.lock)"; return 3; }
+  if [ -n "$(git -C "$repo" --no-optional-locks status --porcelain --untracked-files=no 2>/dev/null)" ]; then
     echo "skipped: modified or staged tracked files"; return 3
   fi
-  if command -v timeout >/dev/null 2>&1; then tool=timeout; elif command -v gtimeout >/dev/null 2>&1; then tool=gtimeout; fi
-  if ! GIT_TERMINAL_PROMPT=0 ${tool:+"$tool" "${CCXP_SYNC_FETCH_TIMEOUT:-20}"} \
-      git -C "$repo" -c gc.auto=0 fetch --quiet --no-tags --no-prune --no-recurse-submodules origin >/dev/null 2>&1; then
+  if ! rs-bounded "${CCXP_SYNC_FETCH_TIMEOUT:-20}" env GIT_TERMINAL_PROMPT=0 \
+      git -C "$repo" -c gc.auto=0 fetch --quiet --no-tags --no-prune --no-recurse-submodules origin </dev/null >/dev/null 2>&1; then
     echo "failed: fetch of origin failed"; return 1
   fi
   git -C "$repo" rev-parse -q --verify "refs/remotes/origin/$def" >/dev/null 2>&1 \
@@ -56,7 +83,12 @@ function rs-one() {
     echo "skipped: diverged from origin/$def ($ahead ahead, $behind behind)"; return 3
   fi
   n="$(git -C "$repo" rev-list --count "$old..$new" 2>/dev/null || echo ?)"
-  if ! git -C "$repo" merge --ff-only --quiet "refs/remotes/origin/$def" >/dev/null 2>&1; then
+  if ! err="$(LC_ALL=C git -C "$repo" -c gc.auto=0 -c merge.autoStash=false merge --ff-only --no-overwrite-ignore --quiet \
+      "refs/remotes/origin/$def" 2>&1 >/dev/null)"; then
+    case "$err" in
+      *"would be overwritten"*) echo "skipped: untracked or ignored files would be overwritten"; return 3 ;;
+      *index.lock*) echo "skipped: git is busy (index.lock)"; return 3 ;;
+    esac
     echo "failed: fast-forward refused"; return 1
   fi
   echo "synced ${old:0:7}..${new:0:7} ($n commits)"
