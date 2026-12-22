@@ -1042,5 +1042,6 @@ install_outdated_agent() {
   grep -q 'A unit price and a count are not a budget' <<<"$sec"
   grep -q 'state the total and ask once before dispatch' <<<"$sec"
   grep -q 'a total or ceiling he gave is the budget' <<<"$sec"
+  grep -q 'do not ask again (the list still applies)' <<<"$sec"
   grep -q '^## Spending money' "$d"
 }
