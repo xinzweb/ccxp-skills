@@ -39,7 +39,7 @@ ledger.sh decision review [--scope <s>] [--json]
 
 ## Distill and retire (`/distill`, `distill/scripts/persona-review.sh`)
 
-- `/distill` (called by `/retro` Phase 4f; forms `review`, `apply`, `d<n>`; `retro/scripts/persona-review.sh` stays as a wrapper) moves decisions down the chain decisions, persona, skill, script. `bucket` adds a target stage and repo to each hint; `script-or-hook` marks what a script, gate, lint or hook can enforce.
+- `/distill` (called by `/retro` Phase 4f; forms `review`, `apply`, `d<n>`; `retro/scripts/persona-review.sh` stays as a wrapper) moves decisions down the chain decisions, persona, skill, tool (`distill/SKILL.md`, "The last stage: tools"). `bucket` adds a target stage and repo to each hint; `script-or-hook` marks what a script, gate, lint or hook can enforce.
 - `tasks` lists one conversion per decision and dedupes against open tasks naming the ref; retro files the rest with `/task new`. The task carries the mapping (decision refs, target path or PR, retire reason), so it lives in git.
 - `retire-enforced` (dry-run; `--apply` in `/distill apply`) retires a decision itself, without owner approval (owner rule, d155 follow-up), only when all hold: `enforced_by` is a merged PR number or a file on origin/main (an open PR, a missing path, a directory or a bare task id stays pending; origin/main is not fetched, so a stale clone fails safe), and one `T<id>` task file names both the ref and the target (token match: `#N`/`pull/N`, or the exact path). `tasks` dedupes on the ref alone: any open task naming it counts as the conversion. The reason is `folded into <target> (task T...)`; retro logs each retirement. Other buckets, contradictions and persona edits stay proposals.
 

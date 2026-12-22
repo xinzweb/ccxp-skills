@@ -99,7 +99,7 @@ For each memory entry, assess:
   - Recurring cross-repo diagnostic patterns (a symptom + root cause + fix that isn't tied to one repo's specific build) → `gotchas.md`
   - **A `feedback` memory that got violated again despite already being recorded** → doc isn't enough; escalate to a technical hard-gate instead of (or in addition to) rewording the memory. Prose only works if it gets recalled and applied correctly every time — a repeat violation is evidence it doesn't. Concretely: a `PreToolUse`/`PostToolUse` hook in `~/.claude/settings.json` (`/update-config` builds and pipe-tests these) when the violation is mechanically detectable from tool input (a command pattern, a file path, a target directory), or a wrapper/validation script the relevant skill shells out to (see `_gh/`, `_taskid/`) when it needs richer logic. Precedent: `feedback_ephemeral_clone_cross_repo` was violated twice (once in another repo, once in `~/.claude/skills`) before `~/.claude/hooks/guard-interactive-clone-mutations.sh` was added to hard-block mutating git/gh commands targeting named interactive clones.
 - **Create consolidation tasks** for memories that should be codified. Each consolidation task must:
-  1. Add the rule/convention to its permanent home (guidelines, skill, hook, or wrapper script)
+  1. Add the rule/convention to its permanent home (guidelines, skill, hook, or wrapper script; an often-run fixed-input script is a tool candidate, `distill/SKILL.md`)
   2. Delete the memory file and remove its MEMORY.md entry (a hook/script fully replacing a memory's job means the memory itself is now redundant, not just documented elsewhere — remove it rather than keeping both)
 
   Tag with `Category: process` and `Source: Retro YYYY-MM-DD (memory consolidation)`.
@@ -434,7 +434,7 @@ Idempotent — skip if an open chore for that same `<metric> on <repo>` regressi
 
 **Report**: add a `## External skillset scan` section to the retro report (Phase 5), directly after `## Skill quality`, and an `External scan:` line to the Slack summary (Phase 6), directly after `Skill quality:`.
 
-### Phase 4f: Persona review (decisions to persona, skill, script)
+### Phase 4f: Persona review (decisions to persona, skill, tool)
 
 - Run `/distill review` (the pipeline lives in `distill/SKILL.md`; the deterministic half is `distill/scripts/persona-review.sh`). No persona or decisions log: report "no persona review" and skip.
 - Then `/distill apply` to file the conversion tasks and run `retire-enforced --apply` (the one retirement allowed without the owner; everything else stays a proposal). Log each `retired` row in the report.

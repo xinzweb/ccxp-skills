@@ -4,7 +4,7 @@ description: Use when the user explicitly asks to distill the agent's decisions,
 argument-hint: "[review | apply | d<n>]"
 ---
 
-Move the agent's decisions down the distill chain: decision, then persona, then skill, then script. Each decision goes to the lowest stage that can hold it. The deterministic half is `distill/scripts/persona-review.sh`; this skill holds the judgment and the owner-approval rules.
+Move the agent's decisions down the distill chain: decision, then persona, then skill, then tool. Each decision goes to the lowest stage that can hold it. The deterministic half is `distill/scripts/persona-review.sh`; this skill holds the judgment and the owner-approval rules.
 
 > `<skills-root>` = this skill's "Base directory" minus its last component; substitute the literal path (`skill-conventions` §9).
 
@@ -17,6 +17,17 @@ Move the agent's decisions down the distill chain: decision, then persona, then 
 - `/distill apply [d<n>]` — files the conversion tasks and runs `retire-enforced --apply`, for all decisions or the one named.
 
 `P=<skills-root>/distill/scripts/persona-review.sh`; add `--repo <dir>` for a repo other than this one. `/retro` Phase 4f calls this skill (`/distill review` for the report, `/distill apply` where the retro run is allowed to file tasks).
+
+## The last stage: tools
+
+A tool is a named function with typed inputs and a structured result, built from a skill. The agent calls it directly instead of reading the skill and composing a shell command. This is the target stage: the rule by itself creates no tool.
+
+- **Engine**: a tested script stays under the tool. Hooks, lints and CI gates that must act without the agent's choice stay what they are.
+- **Build one** when the operation is called often, has fixed inputs, and composing the command goes wrong. Do not build one for rare use, for judgment work, or where a hook does it better.
+- **Cap**: every tool costs context, so the total number of tools has a cap (the number comes with the pilot).
+- **Owner-only actions** (releases, deletes, authorizations, recording decisions) get no tool without the owner's word.
+- **Until a tool exists**, the script is used as before.
+- The `script-or-hook` bucket now feeds this stage; bucket names and scripts are unchanged.
 
 ## Workflow
 

@@ -9,7 +9,7 @@ Why this exists: the ccxp-agent workflow grew many named things. This page lists
 - A procedure with steps moves to a **skill** (`<skill>/SKILL.md`) or to a doc beside the persona (`agent-pairing/*.md`); the persona keeps a 2 to 4 line pointer.
 - Anything deterministic moves to a **script** (`scripts/*.sh`, tested by `tests/*.bats`); the skill or doc keeps only what the script cannot decide.
 - When a script, lint or hook enforces the decision, record it (`decision enforce <ref> <path or PR>`); `/distill` (`distill/scripts/persona-review.sh`; `/retro` Phase 4f calls it) proposes the move and retires the decision once the target is merged.
-- Direction is one way, down: decision, persona, skill, script. Never copy a rule back up; link to it.
+- Direction is one way, down: decision, persona, skill, tool (a tested script is the tool's engine; `distill/SKILL.md`). Never copy a rule back up; link to it.
 
 ## Where a new rule goes
 
