@@ -1,13 +1,13 @@
 ---
-status: In Progress
+status: Done
 estimation: 3
 source: owner conversation 2026-12-22
 type: feature
 related: T20261220-264787, T20261220-263280
 description: the safe fast-forward of the session's own clone also runs during the session, not only at its start
-claimed_by: cc1-9f320372:e526618457c9b63c
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-21
 ---
 
@@ -65,3 +65,19 @@ scheduled: 2026-12-21
 
 - The session's own clone and active repo now follow origin during the session, not only at its start: after a background job reports back, at a prompt, and after `/pr address` merges. `CCXP_AUTO_SYNC=0` turns it off.
 - `/repo sync` now skips a clone that has an `index.lock`, and never overwrites an ignored file.
+
+## Closed (2026-12-22)
+
+- Shipped in PR #843 (merged at 8cbcf497); all 13 checks passed on the reviewed head.
+- Done criteria: the clone follows origin during a session (real proof above, run twice, the second time on the reviewed fixes); `CCXP_AUTO_SYNC=0` and the fast-forward-only rules are covered by `tests/session_sync.bats` (32 tests); no release, tag or version bump.
+- Four independent reviews. The first found that a branch switch during the fetch could be fast-forwarded; the clone is now checked again right before the merge. The last was a clean bill.
+- Not verified: an interactive terminal session (the real proof used `claude -p`), and it takes effect only after the next release is installed.
+- Known limit: a detached `claude --bg` job that neither messages the session nor merges through `/pr address` reaches the clone at the next prompt.
+- Quality regression (shellcheck_info,max_fn_lines,file_loc): one new script of about 200 lines plus the safety checks in `repo-sync.sh`; the added notes are "sourced file not followed" (SC1091).
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): yes, the tests were written first and seen to fail (not invoked through the Skill tool)
+- Verification (`/check done`): done by hand: bats suite, CI, linters and the real proof; the skill was not invoked
+- Diagnosing bugs (`/diagnose`): no
+- Receiving code review (`superpowers:receiving-code-review`): not invoked; every finding was fixed or answered on the PR
