@@ -82,7 +82,7 @@ For each entry, decide:
   on; otherwise delete the memory file (send it to the Trash with
   `<skills-root>/agent-pairing/scripts/trash.sh`; the plugin's rm-guard hook blocks plain `rm`)
   and remove its `MEMORY.md` entry now — don't defer to step 4.
-- **Worth codifying?** (last stage, a tool built from a skill: `distill/SKILL.md`) A `feedback` or `project` memory that's proven
+- **Worth codifying?** (an often-run, fixed-input operation may later become a tool: `distill/SKILL.md`) A `feedback` or `project` memory that's proven
   useful across sessions should be promoted to a permanent home instead
   of living only in auto-memory:
   - Process rules → `dev/guidelines.md`
