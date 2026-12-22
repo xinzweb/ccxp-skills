@@ -1212,11 +1212,11 @@ function jobStatsVariants(st: JobStats | null | undefined): Seg[][] | null {
 
 /**
  * The WORK row's jobs group: `WORKING 🔨 3 🅿️ 2` (yellow), or `READY 🅿️ 0` (green, no hammer count) when nothing runs; the parked count is dim at 0.
- * Queued jobs (refused by the usage-mode gate) add `QUEUED ⏳ 1` (yellow) after the state, only above 0: `WORKING 🔨 2 QUEUED ⏳ 1 🅿️ 0`.
+ * Queued jobs (refused by the usage-mode gate) add `⏳ 1` (yellow) after the state, only above 0: `WORKING 🔨 2 ⏳ 1 🅿️ 0`.
  */
 function jobsGroupSegs(running: number, parked: number, queued = 0): Seg[] {
   const state: Seg = running > 0 ? { text: `WORKING 🔨 ${running}`, color: 'warning' } : { text: 'READY', color: 'success' }
-  const wait: Seg[] = queued > 0 ? [{ text: ' ' }, { text: `QUEUED ${QUEUED} ${queued}`, color: 'warning' }] : []
+  const wait: Seg[] = queued > 0 ? [{ text: ' ' }, { text: `${QUEUED} ${queued}`, color: 'warning' }] : []
   return [state, ...wait, { text: ' ' }, { text: `${PARK} ${parked}`, dim: parked === 0 }]
 }
 
@@ -1319,9 +1319,9 @@ function itemFor(field: Field | 'mode', snap: Snapshot, cfg: HudConfig, nowMs: n
       const n = led.running.length
       const full = jobState(n)
       const slim = jobState(n, false)
-      // Queued jobs (refused by the usage-mode gate): `QUEUED ⏳ 2` after the state, `⏳2` when narrow; nothing at 0, so the cell is unchanged.
+      // Queued jobs (refused by the usage-mode gate): `⏳ 2` after the state, `⏳2` when narrow; nothing at 0, so the cell is unchanged.
       const nq = led.queued ?? 0
-      const qFull: Seg[] = nq > 0 ? [{ text: ` QUEUED ${QUEUED} ${nq}`, color: 'warning' }] : []
+      const qFull: Seg[] = nq > 0 ? [{ text: ` ${QUEUED} ${nq}`, color: 'warning' }] : []
       const qSlim: Seg[] = nq > 0 ? [{ text: ` ${QUEUED}${nq}`, color: 'warning' }] : []
       const ses = h?.session
       const anchor = h?.anchor_chip ?? ''
