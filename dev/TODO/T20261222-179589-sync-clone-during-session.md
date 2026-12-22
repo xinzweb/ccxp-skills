@@ -1,0 +1,55 @@
+---
+status: In Progress
+estimation: 3
+source: owner conversation 2026-12-22
+type: feature
+related: T20261220-264787, T20261220-263280
+description: the safe fast-forward of the session's own clone also runs during the session, not only at its start
+claimed_by: cc1-9f320372:e526618457c9b63c
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-21
+---
+
+# T20261222-179589: Keep the session's clone up to date during the session
+
+## Problem
+
+- **Type**: feature
+- Owner, 2026-12-22: "well, last time, I said to improve the ccxp after each commit, we also refresh the repo clone used for the session. in this case, the '<a private repo>' session is 52 commits behind, why?"
+- Owner, 2026-12-20: "i kept running the \"sync ...\" prompt, anyway to automate it as part of the ccxp workflow?" and "706 on by default, file it".
+- Only the `SessionStart` hook (`hooks/session-brief-hook.sh`, `sb-autosync`) and a typed `/repo sync` call `repo/scripts/repo-sync.sh`.
+  - A session that lives for a day is never synced again, although the clone stays clean and on its default branch.
+  - The HUD already shows the behind count; nothing acts on it.
+
+## Design
+
+- **Triggers** (verified with `claude` 2.1.355 and a probe hook on every candidate event):
+  - `UserPromptSubmit` fires in the main session for a typed prompt and again when a background sub-agent or a background shell command reports back.
+  - `SubagentStop` fires too, but adds nothing the report-back does not, so it is not used.
+  - A merge made inside a long turn has no prompt after it: `/pr address` calls the sync at the end of its merge step.
+- **One script**, `repo/scripts/session-sync.sh` (`hook`, `start`, `merged`), decides when; `repo-sync.sh` still does the only write.
+- **Targets**: the start folder of the session (`CLAUDE_PROJECT_DIR`, or the registered folder for `merged`) and its active repo.
+  - The start folder, not the current one: a `cd` into a job's clone changes nothing.
+  - A linked worktree is never touched.
+- **Limits**: hook entry is `async`, so no prompt waits; per clone, one lock and one check every 3 minutes (state in `<profile>/state/repo-sync/`); `git ls-remote` first, and nothing else happens when the default branch has not moved.
+  - `merged` skips the 3-minute limit (a merge is known to have landed) and keeps everything else.
+- **Messages**: a lasting skip (dirty, other branch, diverged, untracked clash) is said once per session and reason; a busy `index.lock` or a failed fetch is quiet.
+- **Safety** added to `repo-sync.sh`: status without optional locks, no autostash, never overwrite an ignored or untracked file, skip while `index.lock` exists.
+
+### Alternatives rejected
+
+- A timer or a watcher process: more moving parts, and it fires when nothing was merged.
+- `SubagentStop` as well: duplicates the report-back and also fires for Claude Code's internal agents.
+- A sync from `merge.sh` itself: its tests would reach the real session registry.
+
+## Test plan
+
+- [ ] bats: moved origin, not moved, rate limit, off switch, dirty, other branch, lock present, untracked clash, session inside a worktree.
+- [ ] Real proof: a throwaway bare origin and clone, the plugin loaded from the branch, a commit pushed while the session runs, the clone follows.
+
+## Done criteria
+
+- A session's clean clone follows origin during the session; `CCXP_AUTO_SYNC=0` turns it off.
+- Fast-forward only; never stash, reset, rebase, checkout, clean or prune.
+- MINOR change: merged, no release, tag or version bump.
