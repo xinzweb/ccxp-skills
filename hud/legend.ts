@@ -13,7 +13,7 @@ export const LEGEND: readonly LegendGroup[] = [
     row: 'the jobs, threads and finished tasks of this session (details WORK row)',
     entries: [
       e('🔨', 'jobs running now', 'WORKING 🔨 3'),
-      e('⏳', 'jobs queued: the usage-mode limit refused them, they start when a slot frees (only above 0)', 'WORKING 🔨 2 QUEUED ⏳ 1'),
+      e('⏳', 'jobs queued: the usage-mode limit refused them, they start when a slot frees (only above 0)', 'WORKING 🔨 2 ⏳ 1'),
       e('🅿️', 'parked: jobs first, then threads', 'READY 🅿️ 2'),
       e('🙋', 'threads waiting on you', 'threads 🙋2'),
       e('📂', 'open threads', 'threads 📂5'),

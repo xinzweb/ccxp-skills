@@ -177,14 +177,16 @@ qadd() {
   [ "$(jq -r '.ledger.running | length' <<<"$output")" = 2 ]
 }
 
-@test "HUD emoji: the queued state is ⏳ (the bus cell's queued glyph), drawn as QUEUED ⏳ n and listed in the WORK legend" {
+@test "HUD emoji: the queued state is ⏳ (the bus cell's queued glyph), drawn as ⏳ n without a word and listed in the WORK legend" {
   grep -q "const QUEUED = '\\\\u23F3'" "$REPO_ROOT/hud/model.ts"
-  grep -q 'QUEUED ${QUEUED} ' "$REPO_ROOT/hud/model.ts"
+  grep -q '${QUEUED} ${' "$REPO_ROOT/hud/model.ts"
+  run grep -n 'QUEUED ${QUEUED}\|QUEUED ⏳' "$REPO_ROOT/hud/model.ts" "$REPO_ROOT/hud/legend.ts"
+  [ "$status" -eq 1 ]
   python3 - "$REPO_ROOT/hud/legend.ts" <<'PY'
 import re, sys
 s = open(sys.argv[1], encoding='utf8').read()
 work = s.split("name: 'WORK'")[1].split("name: 'QUEUE'")[0]
-assert "e('⏳'," in work and 'QUEUED ⏳ 1' in work
+assert "e('⏳'," in work and 'WORKING 🔨 2 ⏳ 1' in work
 PY
 }
 

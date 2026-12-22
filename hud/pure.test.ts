@@ -659,37 +659,37 @@ test('jobs cell narrow: the count goes before the word, READY keeps its word; th
   expect(text(bandRows(withHelper(ledgerOf(2)), NOCI, 60))).toMatch(/WORKING/)
 })
 
-// --- queued jobs (T20261220-268959): jobs the usage-mode gate refused, held by `ledger.sh queue`; `QUEUED ⏳ n` next to WORKING ---
+// --- queued jobs (T20261220-268959): jobs the usage-mode gate refused, held by `ledger.sh queue`; `⏳ n` next to WORKING ---
 
 const queuedOf = (running: number, queued: unknown) => ({ ledger: { ...ledgerOf(running).ledger, queued } })
 const queuedCell = (running: number, queued: unknown, cols = 200) => bandRows(withHelper(queuedOf(running, queued)), { ...NOCI, fields: ['jobs'] }, cols)[0]
 
-test('queued jobs: the band shows `QUEUED ⏳ n` (yellow) after WORKING or READY, nothing at 0 or without the count', async () => {
-  expect(queuedCell(2, 1).map(s => [s.text, s.color])).toEqual([['WORKING (2)', 'warning'], [' QUEUED ⏳ 1', 'warning']])
-  expect(queuedCell(0, 3).map(s => s.text).join('')).toBe('READY QUEUED ⏳ 3')
+test('queued jobs: the band shows `⏳ n` (yellow) after WORKING or READY, nothing at 0 or without the count', async () => {
+  expect(queuedCell(2, 1).map(s => [s.text, s.color])).toEqual([['WORKING (2)', 'warning'], [' ⏳ 1', 'warning']])
+  expect(queuedCell(0, 3).map(s => s.text).join('')).toBe('READY ⏳ 3')
   expect(queuedCell(2, 0).map(s => s.text)).toEqual(['WORKING (2)'])
   expect(jobsCell(2).map(s => s.text)).toEqual(['WORKING (2)']) // an older helper sends no count
 })
 
 test('queued jobs: narrow forms shrink the count to `⏳n`, the row stays one line, the glyph is never dropped before the cell is', async () => {
   const s = withHelper(queuedOf(3, 2), HELPER_AP)
-  expect(text(bandRows(s, NOCI, 140))).toContain('WORKING (3) QUEUED ⏳ 2')
+  expect(text(bandRows(s, NOCI, 140))).toContain('WORKING (3) ⏳ 2')
   let slim = false
   for (let cols = 140; cols >= 36; cols--) {
     const t = text(bandRows(s, NOCI, cols))
     expect(bandRows(s, NOCI, cols).length).toBe(1)
-    if (t.includes('WORKING') && !t.includes('QUEUED ⏳ 2')) slim = true
+    if (t.includes('WORKING') && !t.includes('⏳ 2')) slim = true
     if (t.includes('WORKING')) expect(t).toMatch(/⏳ ?2/)
   }
   expect(slim).toBe(true)
 })
 
-test('queued jobs: the details WORK row reads `WORKING 🔨 2 QUEUED ⏳ 1 🅿️ 2`, READY keeps the queue, zero adds nothing', async () => {
-  expect(workRow(2, 400, { queued: 1 })[0]).toBe('WORK      WORKING 🔨 2 QUEUED ⏳ 1 🅿️ 2 | threads 🙋2 📂5 🅿️1 | ✅ 23/24h ▲ AVG(28d) = 10.3/day')
-  expect(workRow(0, 400, { queued: 2 })[0]).toMatch(/^WORK      READY QUEUED ⏳ 2 🅿️ 2 \| /)
+test('queued jobs: the details WORK row reads `WORKING 🔨 2 ⏳ 1 🅿️ 2`, READY keeps the queue, zero adds nothing', async () => {
+  expect(workRow(2, 400, { queued: 1 })[0]).toBe('WORK      WORKING 🔨 2 ⏳ 1 🅿️ 2 | threads 🙋2 📂5 🅿️1 | ✅ 23/24h ▲ AVG(28d) = 10.3/day')
+  expect(workRow(0, 400, { queued: 2 })[0]).toMatch(/^WORK      READY ⏳ 2 🅿️ 2 \| /)
   expect(workRow(2, 400, { queued: 0 })[0]).toBe(workRow(2, 400)[0])
   const segs = detailRows(withHelper(workHelper(2, { queued: 1 })) as any, NOCI, 400, DETAIL_NOW).find(r => r[0]!.text.startsWith('WORK'))!
-  expect(segs.find(s => s.text === 'QUEUED ⏳ 1')?.color).toBe('warning')
+  expect(segs.find(s => s.text === '⏳ 1')?.color).toBe('warning')
 })
 
 test('queued jobs: parseHelper keeps a positive whole count and drops junk', async () => {
@@ -701,7 +701,7 @@ test('queued jobs: parseHelper keeps a positive whole count and drops junk', asy
 
 test('queued jobs: the legend lists ⏳ in the WORK group', async () => {
   const work = LEGEND.find(g => g.name === 'WORK')!
-  expect(work.entries.find(e => e.glyph === '⏳')?.example).toBe('WORKING 🔨 2 QUEUED ⏳ 1')
+  expect(work.entries.find(e => e.glyph === '⏳')?.example).toBe('WORKING 🔨 2 ⏳ 1')
 })
 
 // --- session view (T20261211-369114): label chip, this session's count, +N other sessions; unchanged with one live session ---
