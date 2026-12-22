@@ -21,6 +21,13 @@ The persona keeps every rule that must fire before this doc is opened (ask first
 - Keys with no mapped rule (`secret_handling`, `spend_money`, `owner_accounts_credentials`, `unlisted_other`) stay list-only; Bash patterns match command text only, so they prompt but do not bound.
 - Not verified (needs a live session): whether `ask` still prompts under `bypassPermissions`, and what `ask` does in an unattended `-p` run (an autopilot job might stall). Check both before relying on it.
 
+## Spending money
+
+- A unit price and a count say what a job would cost, not what the owner agreed to spend.
+- The owner named a total or a ceiling: that is the budget. Quote it into the job prompt as the hard cap and do not ask again.
+- Only a unit price, a count, or neither: reply with the total (price times count) and one question, and start nothing that bills until the answer. If the total cannot be worked out, say so and ask for a ceiling.
+- This adds a reason to ask; it does not loosen the authorization list or any limit above.
+
 ## Auto-yes when recommended
 
 - Applies to an open question that is a plain yes/no decision (a `Next` item, or a consent check) where the persona's own recommendation is yes: proceed, say "assumed yes: ..." in the ack, add nothing to `Next`.
