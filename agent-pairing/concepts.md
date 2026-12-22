@@ -29,6 +29,7 @@ Why this exists: the ccxp-agent workflow grew many named things. This page lists
 | Persona | the dispatcher's always-loaded instructions | `agent-pairing/assets/ccxp-agent.md` |
 | Skill | on-demand procedure, invoked by name | `<skill>/SKILL.md`, shared helpers in `_*/` |
 | Script | tested bash or Python a skill or the persona calls | `<skill>/scripts/`, `tests/*.bats` |
+| Tool | a typed call in the agent's tool list, with a script as its engine | `tools/`, registered by the hooks module |
 | Rule | a standing instruction loaded by Claude Code | `CLAUDE.md`, `dev/guidelines.md`, `~/.claude/rules/*.md` |
 | Routine | a named job run on a schedule by the persona's wake | `routines.default.yml`, `dev/.routines.yml`, `rituals.md` |
 | Ledger | job rows, Next and Parked items, one file per profile | `hud/scripts/ledger.sh`, `ccxp-ledger.json` |

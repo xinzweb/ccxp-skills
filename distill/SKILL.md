@@ -20,14 +20,15 @@ Move the agent's decisions down the distill chain: decision, then persona, then 
 
 ## The last stage: tools
 
-A tool is a named function with typed inputs and a structured result, built from a skill. The agent calls it directly instead of reading the skill and composing a shell command. This is the target stage: the rule by itself creates no tool.
+A tool is a named function with typed inputs and a structured result, built from a skill. The agent calls it directly instead of reading the skill and composing a shell command. The plugin registers its tools in its hooks module (`tools/ledger-tools.ts`); they need no MCP server.
 
 - **Engine**: a tested script stays under the tool. Hooks, lints and CI gates that must act without the agent's choice stay what they are.
 - **Build one** when the operation is called often, has fixed inputs, and composing the command goes wrong. Do not build one for rare use, for judgment work, or where a hook does it better.
-- **Cap**: every tool costs context, so the total number of tools has a cap (the number comes with the pilot).
+- **Cap**: every tool costs context. At most 8 tools in the plugin, each at most 1800 bytes of name, description and input schema, all behind ToolSearch (`tools/ledger-tools.test.ts` enforces this).
 - **Owner-only actions** (releases, deletes, authorizations, recording decisions) get no tool without the owner's word.
-- **Until a tool exists**, the script is used as before.
-- The `script-or-hook` bucket now feeds this stage: its script rows that pass the Build-one test are tool candidates. Bucket names and scripts are unchanged.
+- **Where no tool is listed** (not built, or mods are off), the script is used as before.
+- The `tool-or-hook` bucket feeds this stage: a row that must act without the agent's choice is a hook, lint or gate; one that passes the Build-one test is a tool candidate.
+- **Tools today** (`mcp__ccxp-skills__<name>`): `job_next`, `job_start`, `job_finish` (engine `hud/scripts/ledger.sh`), `reserve_lines` (engine `agent-pairing/scripts/line-counter.sh`).
 
 ## Workflow
 
@@ -35,14 +36,14 @@ Applies when the ccxp-agent persona (`agent-pairing/assets/ccxp-agent.md`) and a
 
 ### 1. Review (every form)
 
-1. `bash $P size`, `bucket`, `overlap` (add `--ref d<n>` for a single decision) and `ledger.sh decision review`. `bucket` rows are hints (confirm against the text): ref, bucket, reason, target stage, target repo. Buckets: persona, skill-task, script-or-hook (a script, gate, lint or hook can enforce it), profile-config, keep-in-log, already-covered, retire, contradiction.
+1. `bash $P size`, `bucket`, `overlap` (add `--ref d<n>` for a single decision) and `ledger.sh decision review`. `bucket` rows are hints (confirm against the text): ref, bucket, reason, target stage, target repo. Buckets: persona, skill-task, tool-or-hook (a tool, gate, lint or hook can enforce it), profile-config, keep-in-log, already-covered, retire, contradiction.
 2. `bash $P tasks`: one row per proposed conversion, `file` or `exists:<task>` (an open task already names the ref).
 3. `bash $P retire-enforced` (dry-run): `would-retire` and `pending` rows for decisions with `enforced-by` (set with `ledger.sh decision enforce <ref> <path or PR>`).
 4. `bash $P commands`: the non-enforced retire hints; these go to the owner, never run here.
 
 ### 2. Apply (`apply` only)
 
-1. File each `file` row with `/task new` (default tier, staged) in its target repo: one task per decision, goal in the owner's words, body naming the decision refs, the persona/skill/script target path or PR, and the retire reason. Skip `exists:` rows.
+1. File each `file` row with `/task new` (default tier, staged) in its target repo: one task per decision, goal in the owner's words, body naming the decision refs, the persona, skill, tool or hook target path or PR, and the retire reason. Skip `exists:` rows.
 2. `bash $P retire-enforced --apply`: retires a decision whose `enforced-by` is a merged PR number or a file on origin/main and that a task names together with the ref. Pending rows stay.
 
 ### 3. Report

@@ -155,7 +155,7 @@ Skills are named in two tiers: a plain verb (`/drive`, `/task`) or a domain with
 | `iterate` | Adversarial frontier-round interview of a task/plan before implementation; the `/ipm` step 3 pre-IPM design pass |
 | `pr` | `/pr address\|land\|cleanup`: address a PR (CI, review, test plan, tiered merge; a repo's `dev/address-pr-trusted-authors.txt` lists extra PR authors it may merge), commit and push changes and open a PR, or clean up branches after merged PRs |
 | `retro` | Weekly retrospective — metrics, analysis, action items |
-| `distill` | Review the agent's decisions against persona, skills and scripts: `review` (dry-run), `d<n>`, `apply` (file conversion tasks, retire enforced decisions); `/retro` Phase 4f calls it |
+| `distill` | Review the agent's decisions against persona, skills and tools: `review` (dry-run), `d<n>`, `apply` (file conversion tasks, retire enforced decisions); `/retro` Phase 4f calls it |
 | `memory` | `/memory distill`: review the current clone's auto-memory, prune stale entries, turn recurring memories into a durable skill, doc or hook change |
 | `rca` | Diagnose/classify/track root cause for a failed GitHub Actions run |
 | `ci` | `/ci alert\|nightly\|check`: RCA a Slack failure notification (`alert`), investigate a red nightly whose cause may be an upstream input (`nightly`), or check the last day of nightly runs (`check`) |
@@ -202,6 +202,22 @@ Skills are named in two tiers: a plain verb (`/drive`, `/task`) or a domain with
 ### Ask-first skills (model-invoked, user-approved)
 
 `autopilot`, `memory-to-skill`, `agent-pairing`, `cleanup-branch`, `epic`, `/pr cleanup` (only that verb of the `pr` router), `/memory distill` and `/task track` (only that verb of the `task` router; `/task list`, `next`, `sweep` and the rest stay unprompted) are model-visible, but the plugin's `hooks/skill-ask.sh` PreToolUse hook (matcher `Skill`) makes Claude Code prompt you before the model may run them. Typed `/skill` is unaffected. Edit `hooks/ask-skills.txt` to change the list (a `name:verb` line asks only when the first word of the call's args is `verb`). Headless `-p`, `dontAsk` and dispatched sub-agents cannot answer the prompt, so the call is denied there. Every other skill is model-invocable with no prompt.
+
+### Plugin tools
+
+The plugin gives the agent a few tools of its own, registered by its hooks module (no MCP server, nothing to install). They are thin wrappers over tested scripts, so the answer is structured and no shell command has to be composed. `distill/SKILL.md` ("The last stage: tools") says when an operation earns one.
+
+| Tool (`mcp__ccxp-skills__...`) | Same as |
+|---|---|
+| `job_next` | `ledger.sh job next` |
+| `job_start` | `ledger.sh start <job> <title> ...` (`prompt` on stdin) |
+| `job_finish` | `ledger.sh finish <job>` |
+| `reserve_lines` | `line-counter.sh reserve <count>` |
+
+- They load on demand (ToolSearch) and follow your permission rules: you are asked on first use unless a rule allows them (`mcp__ccxp-skills` in `permissions.allow` covers all of them).
+- Hooks that watch Bash commands do not see tool calls; the tools check their own input.
+- Where Claude Code mods are off (older versions, `disableAllHooks`, `--safe-mode`, a managed policy), the tools are absent and the scripts work as before.
+- Add one: the engine is a tested script, the spec and input checks go in `tools/`, tests beside it (`claude plugin test .`). Owner-only actions get no tool.
 
 ### Delete guard (`rm-guard` hook)
 
