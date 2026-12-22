@@ -1,7 +1,11 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: maintainer request, 2026-12-22
+claimed_by: cc1-9f320372:2f536a897eaa46e7
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-21
 ---
 
 # T20261222-288404: a unit price is not a budget, and two clearer eval graders
