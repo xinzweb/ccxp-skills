@@ -188,7 +188,8 @@ const quoted = (arg: string) => `'${arg.replace(/'/g, `'\\''`)}'`
 
 /**
  * Ask the plugin's Bash secret guard about the command these same fields would have made, so the tool
- * refuses what Bash refuses (its override and allow-list included). The text is only analyzed, never run.
+ * refuses what Bash refuses. The text is only analyzed, never run. Where they differ, the tool is the
+ * stricter one: an allow-list glob written for the Bash form may not match, and SECRET has no override.
  */
 async function askGuard($: any, run: Run, cwd: string): Promise<void> {
   const command = [`bash ${run.script}`, ...run.args.map(quoted)].join(' ')
