@@ -366,3 +366,20 @@ gone() { local i; for i in $(seq 1 50); do "$@" >/dev/null 2>&1 || return 0; sle
   [ "$(head_of "$WS/gamma")" = "$(tip_of gamma)" ]
   [ "$(head_of "$WS/beta")" = "$beta_before" ]
 }
+
+@test "index.lock appearing during the fetch: quiet, and the window is free for the next prompt" {
+  mk alpha; advance alpha
+  git_shim "rev-parse -q --verify HEAD >/dev/null; : > \"$WS/alpha/.git/index.lock\""
+  PATH="$BATS_TEST_TMPDIR/shim:$PATH" run prompt "$WS/alpha"
+  [ "$status" -eq 0 ]; [ -z "$output" ]
+  mv "$WS/alpha/.git/index.lock" "$BATS_TEST_TMPDIR/old.lock"
+  run prompt "$WS/alpha"
+  [ "$(head_of "$WS/alpha")" = "$(tip_of alpha)" ]
+}
+
+@test "without timeout, the watchdog ends by itself and never runs the caller's EXIT trap" {
+  nobin
+  PATH="$BATS_TEST_TMPDIR/nobin" run bash -c ". '$REPO_ROOT/repo/scripts/repo-sync.sh'; trap 'echo trap' EXIT; for i in 1 2 3 4 5 6 7 8 9 10; do rs-bounded 9 bash -c true; done"
+  [ "$status" -eq 0 ]
+  [ "$output" = trap ]
+}

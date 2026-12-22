@@ -46,7 +46,7 @@ scheduled: 2026-12-21
 
 ## Test plan
 
-- [x] `tests/session_sync.bats` (30 tests): moved origin, not moved, rate limit, off switch, dirty, other branch, diverged, lock present, two at once, untracked and ignored clash, worktree, `cd` into a job clone, active repo, other account, merge step.
+- [x] `tests/session_sync.bats` (32 tests): moved origin, not moved, rate limit, off switch, dirty, other branch, diverged, lock present, two at once, untracked and ignored clash, worktree, `cd` into a job clone, active repo, other account, merge step.
   - Added after review: a branch switch or detach during the fetch, a git operation in progress, the macOS watchdog, the merge step in a job and behind a running hook.
 - [x] Whole bats suite, `markdownlint-cli2`, the repo-checks linters and `claude plugin validate .`.
   - Three tests outside this change failed on the dev host only: one needs `GH_CONFIG_DIR` unset, two passed when run alone.

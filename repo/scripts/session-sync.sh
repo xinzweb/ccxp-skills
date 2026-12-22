@@ -122,7 +122,7 @@ function ss-one() {
   if ! rs-gate "$repo" || { [ "$mode" != start ] && ! ss-moved "$repo" "$key.remote"; }; then ss-unlock; return 0; fi
   line="$(rs-one "$repo")" || true
   case "$mode:$line" in
-    *:"skipped: git is busy"*) ;;
+    *:"skipped: git is busy"*) [ -z "$key" ] || echo 0 > "$key.last" ;;   # try again at the next prompt
     merged:*) SS_LINE="$line" ;;
     start:skipped:*|start:failed:*)
       SS_LINE="$line"
