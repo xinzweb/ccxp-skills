@@ -26,7 +26,7 @@ Example usage (illustrative, not the only options):
 |------|---------|---------|---------|
 | *(none — default)* | `#acme-automation-alerts` | `SLACK_WEBHOOK_URL` | Automation alerts, build notifications, testing |
 | `cloud` | `#acme-cloud` | `SLACK_WEBHOOK_URL_CLOUD` | Release announcements only — use sparingly |
-| `dev` | `#acme-dev-notifications` | `SLACK_WEBHOOK_URL_DEV` | Owner's internal dev-notifications channel: the ritual posts (`/ipm` Weekly Focus, `/retro`, `/ccxp` standup, via `slack-fallback.sh`), the webhook fallback when MCP `slack_send_message` is unavailable or fails (see `ccxp/SKILL.md` Phase 1.4, T20260717-433409) and `/autopilot`'s notices (idle, stuck, cap, final report; `autopilot/SKILL.md` Phase 4-5), which fall back to the autopilot state file when the var is unset |
+| `dev` | `#acme-dev-notifications` | `SLACK_WEBHOOK_URL_DEV` | Owner's internal dev channel. Routine posts: `/ipm` Weekly Focus (via `slack-fallback.sh`) and `/autopilot`'s notices (idle, stuck, cap, final report; `autopilot/SKILL.md` Phase 4-5), which fall back to the autopilot state file when the var is unset. Otherwise the webhook fallback when MCP `slack_send_message` is unavailable or fails (`/ccxp`, `/retro`; see `ccxp/SKILL.md` Phase 1.4, T20260717-433409) |
 
 ## Argument
 

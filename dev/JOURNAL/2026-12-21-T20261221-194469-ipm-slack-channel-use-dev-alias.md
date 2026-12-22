@@ -30,7 +30,7 @@ scheduled: 2026-12-21
 - Shipped in the PR titled "fix(ipm): post Weekly Focus via the configured dev channel (T20261221-194469)".
   - `ipm/SKILL.md` step 6 posts through `slack-fallback.sh` (`--channel dev`), journaling a failure; the escalation line names the `dev` channel.
   - `task/verbs/next.md` P0 line and the `ccxp/scripts/reclaim-sweep-pr.sh` comment name the `dev` channel, not a literal one.
-  - `slack/verbs/send.md` `dev` row now lists ritual posts, so "not for routine use" no longer contradicts `/ipm`.
+  - `slack/verbs/send.md` `dev` row names `/ipm` Weekly Focus as a routine post, so "not for routine use" no longer contradicts it.
 - Verified: no skill outside `slack/verbs/send.md` (labelled "e.g.") hard-codes an `acme-` channel; `tests/slack_send.bats` and the reclaim bats pass. The full local bats run was stopped as too slow; CI runs it.
 - Not verified here: a real post (the session never posts to Slack); the owner needs `SLACK_WEBHOOK_URL_DEV` set.
 

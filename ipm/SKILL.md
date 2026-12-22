@@ -229,11 +229,12 @@ If anything about the edit is unclear (e.g. a near-term entry with no obvious ta
 
 ### 6 Slack the focus
 
-Post to the configured `dev` channel of `/slack send` (`slack/verbs/send.md`), never to a literal
-channel name. Use the same wrapper as `/ccxp` Phase 1.4 (`slack-fallback.sh`, which sends with
-`--channel dev`), passing `--journal` the `dev/JOURNAL/*-ipm-weekly.md` file written in step 5. A failure
-(for example `SLACK_WEBHOOK_URL_DEV` unset) is recorded there as `- Slack post FAILED: <reason>` and in
-the session output — never silent:
+- Post via `/slack send`'s configured `dev` channel (`slack/verbs/send.md`), never a literal channel name.
+- `slack-fallback.sh` sends with `--channel dev` (its status line says "webhook fallback" even here); a failure is journaled as `- Slack post FAILED: <reason>`, never silent:
+
+```bash
+bash <skills-root>/slack/scripts/slack-fallback.sh --journal <step 5 journal> "$FOCUS_MESSAGE"   # message:
+```
 
 ```
 *Weekly Focus* (YYYY-MM-DD)
