@@ -27,7 +27,7 @@ A tool is a named function with typed inputs and a structured result, built from
 - **Cap**: every tool costs context, so the total number of tools has a cap (the number comes with the pilot).
 - **Owner-only actions** (releases, deletes, authorizations, recording decisions) get no tool without the owner's word.
 - **Until a tool exists**, the script is used as before.
-- The `script-or-hook` bucket now feeds this stage; bucket names and scripts are unchanged.
+- The `script-or-hook` bucket now feeds this stage: its script rows that pass the Build-one test are tool candidates. Bucket names and scripts are unchanged.
 
 ## Workflow
 
