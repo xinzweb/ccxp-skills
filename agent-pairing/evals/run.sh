@@ -25,6 +25,8 @@ function build_suite() {
 
 function main() {
   local here build out
+  # Without jq the job stub cannot run, and the jobs would start for real.
+  command -v jq >/dev/null || { echo "run.sh: jq is required" >&2; return 1; }
   here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
   build="$(mktemp -d "${TMPDIR:-/tmp}/ccxp-agent-evals.XXXXXX")"
   out="${EVAL_OUT:-$here/results/$(date +%Y%m%d-%H%M%S)}"
