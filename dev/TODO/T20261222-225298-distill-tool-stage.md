@@ -1,7 +1,11 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: maintainer request, 2026-12-22
+claimed_by: cc1-9f320372:15ef98591459223e
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-21
 ---
 
 # T20261222-225298: the distill chain ends in tools built from skills
