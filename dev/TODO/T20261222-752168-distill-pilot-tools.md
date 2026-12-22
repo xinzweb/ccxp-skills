@@ -1,5 +1,5 @@
 ---
-status: In Review
+status: Review
 estimation: 5
 scheduled: 2026-12-21
 source: maintainer request, 2026-12-22
