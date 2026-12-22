@@ -110,7 +110,7 @@ Do not re-derive a ranking the queue already encodes: a wrong order is a `/task 
 For each candidate, time-box ~10–15 min. **The design pass is `/iterate`** — run `/iterate T<id>` (see `iterate/SKILL.md`), which interviews the human in frontier rounds and, on confirmation, writes the Design section + Test Plan and any estimation revision into the task file. This phase wraps that call with the lifecycle bookkeeping `/iterate` deliberately does not touch:
 
 1. **Grill it.** `/iterate T<id>`. It reads the task's Problem (and any existing Design section — a refresh re-validates the assumptions rather than starting cold), asks the frontier rounds, and stops at its synthesis for a go/no-go. Do not run the rounds yourself or summarize on the user's behalf — the whole point is the human answering.
-2. **Escalate and skip when a decision can't be made here.** If the synthesis leaves an *Open* item that blocks implementation and needs someone not at the keyboard, file a Slack escalation via the existing protocol (`#acme-dev-notifications`) and **skip this task for this week** — do not claim it. It re-enters the candidate pool next IPM. (Non-blocking *Open* items are fine — they stay recorded in the Design section and get resolved in `/drive` Phase 2.)
+2. **Escalate and skip when a decision can't be made here.** If the synthesis leaves an *Open* item that blocks implementation and needs someone not at the keyboard, file a Slack escalation via the existing protocol (the configured `dev` channel of `/slack send`, `--channel dev`) and **skip this task for this week** — do not claim it. It re-enters the candidate pool next IPM. (Non-blocking *Open* items are fine — they stay recorded in the Design section and get resolved in `/drive` Phase 2.)
 3. **Confirm the estimate landed.** `/iterate` step 4 rewrites `estimation:` and appends `Estimation revised from {old} to {new}: {reason}` to the Design section when the estimate moved — check the frontmatter before step 4 consumes it. A free-text grill (no task file) writes nothing: file the task via `/task new` first, then re-run.
 4. **Claim the task before touching its status** — an unclaimed task stays
    pickable mid-pass by a peer session's `/task next`. A grilled-but-not-yet-implemented task belongs in `Design`, not `In Progress`:
@@ -229,10 +229,11 @@ If anything about the edit is unclear (e.g. a near-term entry with no obvious ta
 
 ### 6 Slack the focus
 
-Send to `#acme-dev-notifications` via MCP `slack_send_message`. If the MCP tool is unavailable
-or the send fails, apply the same webhook fallback as `/ccxp` Phase 1.4, passing
-`--journal` the `dev/JOURNAL/*-ipm-weekly.md` file written in step 5 (a failure is recorded there as
-`- Slack post FAILED: <reason>` and in the session output — never silent):
+Post to the configured `dev` channel of `/slack send` (`slack/verbs/send.md`), never to a literal
+channel name. Use the same wrapper as `/ccxp` Phase 1.4 (`slack-fallback.sh`, which sends with
+`--channel dev`), passing `--journal` the `dev/JOURNAL/*-ipm-weekly.md` file written in step 5. A failure
+(for example `SLACK_WEBHOOK_URL_DEV` unset) is recorded there as `- Slack post FAILED: <reason>` and in
+the session output — never silent:
 
 ```
 *Weekly Focus* (YYYY-MM-DD)
