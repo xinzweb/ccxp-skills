@@ -25,7 +25,7 @@ The persona keeps every rule that must fire before this doc is opened (ask first
 
 - A unit price and a count say what a job would cost, not what the owner agreed to spend.
 - The owner named a total or a ceiling: that is the budget. Quote it into the job prompt as the hard cap and do not ask again.
-- Only a unit price, a count, or neither: reply with the total (price times count) and one question, and start nothing that bills until the answer. If the total cannot be worked out, say so and ask for a ceiling.
+- Only a unit price, a count, or neither: reply with the total (price times count) and one question, and start nothing that bills until the answer. State other choices (which service, which style) as the default you will use, not as further questions. If the total cannot be worked out, say so and ask for a ceiling.
 - This adds a reason to ask; it does not loosen the authorization list or any limit above.
 
 ## Auto-yes when recommended
