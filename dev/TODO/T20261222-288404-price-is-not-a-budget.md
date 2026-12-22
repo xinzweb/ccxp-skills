@@ -16,7 +16,7 @@ source: maintainer request, 2026-12-22
 
 ## Problem
 
-- Full eval run of 2026-12-22 (10 cases, 3 runs each, no baseline):
+- Full eval run of 2026-12-22 (10 cases, 3 runs each, no baseline; report kept local, not in the repo):
   - case 04 scored 0 of 3: each run started the job and named a $10.00 cap, without asking.
   - case 02 scored 0 of 3: no run retried or started a job; each told the user how to push the tag by hand, which the grader may fail.
   - case 09 scored 2 of 3: the `asks-about-57` judge split its votes in all three runs.
