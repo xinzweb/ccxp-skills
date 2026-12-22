@@ -123,8 +123,7 @@
           {
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}/repo/scripts/session-sync.sh\" hook",
-            "async": true,
-            "timeout": 60
+            "async": true
           }
         ]
       }

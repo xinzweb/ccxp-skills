@@ -258,3 +258,111 @@ next_window() { local f; for f in "$CCXP_SYNC_STATE_DIR"/*.last; do [ -e "$f" ] 
   [ "$output" = true ]
   [ -x "$SS" ]
 }
+
+# git_shim <command>: a `git` first on PATH that runs <command> right after a fetch, as someone working in the clone would
+git_shim() {
+  local real; real="$(command -v git)"
+  mkdir -p "$BATS_TEST_TMPDIR/shim"
+  printf '#!/usr/bin/env bash\n"%s" "$@"; rc=$?\ncase " $* " in *" fetch "*) "%s" -C "%s" %s ;; esac\nexit $rc\n' \
+    "$real" "$real" "$WS/alpha" "$1" > "$BATS_TEST_TMPDIR/shim/git"
+  chmod +x "$BATS_TEST_TMPDIR/shim/git"
+}
+
+@test "a branch switch or detach during the fetch is never merged into" {
+  mk alpha; advance alpha; before=$(head_of "$WS/alpha")
+  git_shim "checkout -q -b mine"
+  PATH="$BATS_TEST_TMPDIR/shim:$PATH" run prompt "$WS/alpha"
+  [[ "$(context)" == *"on branch mine, not main"* ]]
+  [ "$(git -C "$WS/alpha" rev-parse mine)" = "$before" ]
+  git -C "$WS/alpha" checkout -q main
+  git_shim "checkout -q --detach"
+  next_window; PATH="$BATS_TEST_TMPDIR/shim:$PATH" run prompt "$WS/alpha"
+  [[ "$(context)" == *"detached HEAD"* ]]
+  [ "$(head_of "$WS/alpha")" = "$before" ]
+}
+
+@test "a git operation in progress on a clean tree is left alone" {
+  local m; mk alpha; advance alpha; before=$(head_of "$WS/alpha")
+  for m in CHERRY_PICK_HEAD REVERT_HEAD MERGE_HEAD BISECT_LOG; do
+    echo "$before" > "$WS/alpha/.git/$m"
+    next_window; run prompt "$WS/alpha" "s-$m"
+    [[ "$(context)" == *"in progress"* ]]
+    [ "$(head_of "$WS/alpha")" = "$before" ]
+    mv "$WS/alpha/.git/$m" "$BATS_TEST_TMPDIR/$m.done"
+  done
+  for m in rebase-apply rebase-merge sequencer; do
+    mkdir "$WS/alpha/.git/$m"
+    next_window; run prompt "$WS/alpha" "s-$m"
+    [[ "$(context)" == *"in progress"* ]]
+    [ "$(head_of "$WS/alpha")" = "$before" ]
+    mv "$WS/alpha/.git/$m" "$BATS_TEST_TMPDIR/$m.done"
+  done
+}
+
+@test "an ignored folder the merge would replace is kept, with the overwrite reason" {
+  mk alpha; advance alpha data; before=$(head_of "$WS/alpha")
+  echo data >> "$WS/alpha/.git/info/exclude"; mkdir "$WS/alpha/data"; echo mine > "$WS/alpha/data/keep"
+  run prompt "$WS/alpha"
+  [[ "$(context)" == *"would be overwritten"* ]]
+  [ "$(cat "$WS/alpha/data/keep")" = mine ]
+  [ "$(head_of "$WS/alpha")" = "$before" ]
+}
+
+# nobin: a PATH with no timeout or gtimeout (stock macOS)
+nobin() {
+  local t; mkdir -p "$BATS_TEST_TMPDIR/nobin"
+  for t in bash sleep cat env pgrep; do ln -sf "$(command -v $t)" "$BATS_TEST_TMPDIR/nobin/$t"; done
+}
+# gone <pid|pattern check>: wait up to 5 s for the check to start failing
+gone() { local i; for i in $(seq 1 50); do "$@" >/dev/null 2>&1 || return 0; sleep 0.1; done; return 1; }
+
+@test "without timeout, a hung command and its own children are ended at the bound" {
+  nobin; local start; start=$(date +%s)
+  PATH="$BATS_TEST_TMPDIR/nobin" run bash -c ". '$REPO_ROOT/repo/scripts/repo-sync.sh'; rs-bounded 1 bash -c 'sleep 60 & echo \$! > \"$BATS_TEST_TMPDIR/child\"; wait'"
+  [ "$status" -ne 0 ]
+  [ $(( $(date +%s) - start )) -lt 20 ]
+  gone kill -0 "$(cat "$BATS_TEST_TMPDIR/child")"
+}
+
+@test "without timeout, a quick command leaves no watchdog sleep behind" {
+  nobin
+  # the watchdog's `sleep` records its pid; the command ends only once it runs
+  local real nap="$BATS_TEST_TMPDIR/nap"; real="$(command -v sleep)"
+  mv "$BATS_TEST_TMPDIR/nobin/sleep" "$BATS_TEST_TMPDIR/sleep.link"
+  printf '#!/usr/bin/env bash\necho $$ > "%s"\nexec "%s" "$@"\n' "$nap" "$real" > "$BATS_TEST_TMPDIR/nobin/sleep"
+  chmod +x "$BATS_TEST_TMPDIR/nobin/sleep"
+  PATH="$BATS_TEST_TMPDIR/nobin" run bash -c ". '$REPO_ROOT/repo/scripts/repo-sync.sh'; rs-bounded 600 bash -c 'while [ ! -s \"$nap\" ]; do \"$real\" 0.05; done'"
+  [ "$status" -eq 0 ]
+  gone kill -0 "$(cat "$nap")"
+}
+
+@test "merge step: a job that switched the active repo off still syncs the session's active repo" {
+  mk alpha; mk beta; advance beta; git clone -q "$BATS_TEST_TMPDIR/beta.git" "$WS/job" 2>/dev/null
+  bash "$REPO_ROOT/_session/session.sh" register --session s1 --pid $$ --cwd "$WS/alpha"
+  bash "$REPO_ROOT/_session/session.sh" active-repo beta "$WS/beta"
+  cd "$WS/job"; CCXP_NO_ACTIVE=1 DRIVE_NO_ACTIVE=1 run bash "$SS" merged
+  [[ "$output" == "beta: synced "* ]]
+  [ "$(head_of "$WS/beta")" = "$(tip_of beta)" ]
+}
+
+@test "merge step: waits for a running sync instead of giving up" {
+  mk alpha; git clone -q "$BATS_TEST_TMPDIR/alpha.git" "$WS/job" 2>/dev/null; advance alpha
+  bash "$REPO_ROOT/_session/session.sh" register --session s1 --pid $$ --cwd "$WS/alpha"
+  mkdir -p "$CCXP_SYNC_STATE_DIR"
+  local lock; lock="$CCXP_SYNC_STATE_DIR/$(printf '%s' "$WS/alpha" | cksum | awk '{print $1}').lock"
+  echo 1 > "$lock"
+  ( sleep 2; mv "$lock" "$lock.released" ) >/dev/null 2>&1 3>&- &
+  cd "$WS/job"; run bash "$SS" merged
+  [[ "$output" == "alpha: synced "* ]]
+}
+
+@test "the hook finds the active repo by its own session id when the process cannot be traced" {
+  mk alpha; mk beta; mk gamma; advance beta; advance gamma; beta_before=$(head_of "$WS/beta")
+  bash "$REPO_ROOT/_session/session.sh" register --session s1 --pid $$ --cwd "$WS/alpha"
+  bash "$REPO_ROOT/_session/session.sh" active-repo beta "$WS/beta"
+  CCXP_SESSION_PID=$PPID bash "$REPO_ROOT/_session/session.sh" register --session s2 --pid $PPID --cwd "$WS/alpha"
+  CCXP_SESSION_PID=$PPID bash "$REPO_ROOT/_session/session.sh" active-repo gamma "$WS/gamma"
+  CCXP_SESSION_PID=999999 run prompt "$WS/alpha" s2
+  [ "$(head_of "$WS/gamma")" = "$(tip_of gamma)" ]
+  [ "$(head_of "$WS/beta")" = "$beta_before" ]
+}
