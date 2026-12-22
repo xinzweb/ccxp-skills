@@ -4,6 +4,9 @@ estimation: 5
 scheduled: 2026-12-21
 source: maintainer request, 2026-12-22
 related: T20261222-225298, T20261124-607534
+claimed_by: cc1-9f320372:3b42285bf5a61d8c
+claimed_role: interactive
+claimed_session: 6dc8b215
 ---
 
 # T20261222-752168: build the first tools of the distill chain and decide how the plugin gives them to the agent
