@@ -46,3 +46,4 @@ reprioritize.
 - [T20261220-420671](T20261220-420671-versioning-scheme-doc-and-guidelines-pointer.md): Versioning scheme as its own doc, guidelines.md refers to it
 - [T20261220-263280](T20261220-263280-repo-sync-auto-sync-default-on.md): Auto-sync on by default
 - [T20261220-303744](T20261220-303744-secret-guard-pat-false-positive-and-heredoc-gap.md): Secret guard: stop flagging `pat`, check heredoc scripts, brief the no-workaround rule
+- [T20261222-212170](T20261222-212170-ccxp-agent-eval-suite.md): eval suite for the ccxp-agent dispatcher persona
