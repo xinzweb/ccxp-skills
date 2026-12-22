@@ -4,3 +4,6 @@ dev/.autopilot-state.json
 _gh/bin/
 dev/.autopilot-config.json
 dev/.autopilot-history.jsonl
+
+# claude plugin eval reports stay local
+agent-pairing/evals/results/
