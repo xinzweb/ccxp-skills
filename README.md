@@ -214,8 +214,9 @@ The plugin gives the agent a few tools of its own, registered by its hooks modul
 | `job_finish` | `ledger.sh finish <job>` |
 | `reserve_lines` | `line-counter.sh reserve <count>` |
 
-- They load on demand (ToolSearch) and follow your permission rules: you are asked on first use unless a rule allows them (`mcp__ccxp-skills` in `permissions.allow` covers all of them).
-- Hooks that watch Bash commands do not see tool calls; the tools check their own input.
+- They load on demand (ToolSearch) and follow your permission rules. A rule that allows the scripts in Bash does not cover them: add `mcp__ccxp-skills` to `permissions.allow` to run them without a prompt (needed where nobody can answer one).
+- To keep the scripts only, add `mcp__ccxp-skills` to `permissions.deny`: the tools are then not listed.
+- Hooks that watch Bash commands do not see tool calls; the tools check their own input, and `job_start` asks `secret-guard` about the command Bash would have run.
 - Where Claude Code mods are off (older versions, `disableAllHooks`, `--safe-mode`, a managed policy), the tools are absent and the scripts work as before.
 - Add one: the engine is a tested script, the spec and input checks go in `tools/`, tests beside it (`claude plugin test .`). Owner-only actions get no tool.
 

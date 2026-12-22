@@ -68,7 +68,8 @@ claimed_session: 6dc8b215
 
 - Full names are `mcp__ccxp-skills__<tool>`. Code: `tools/`, imported by the one hooks module.
 - The script runs by an argument vector, never a shell string. No input names a ledger path.
-- Input is checked in code: types, ranges, known keys, a title that cannot be read as an option, and a refusal of text that looks like a credential (Bash hooks such as `secret-guard.sh` do not see a tool call).
+- Input is checked in code: types, ranges, known keys, a title that cannot be read as an option, and a refusal of text that looks like a credential.
+- Bash hooks do not see a tool call, so `job_start` asks `hooks/secret-guard.sh` about the command the same fields would have made (analyzed, never run); its override and allow-list apply as in Bash.
 - The session is passed as `CCXP_SESSION` (the session id), so the tool writes the ledger that Bash writes.
 - The persona names the tools in its `tools:` list and prefers them when listed; an equal trim keeps it under its size limit.
 
