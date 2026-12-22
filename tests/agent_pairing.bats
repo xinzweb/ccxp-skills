@@ -1035,3 +1035,12 @@ install_outdated_agent() {
   done
   grep -q 'job-prompt.md' "$doc"
 }
+
+@test "asset: a unit price and a count are not a budget; the persona asks once before a paid job (T20261222-288404)" {
+  local f="$REPO_ROOT/agent-pairing/assets/ccxp-agent.md" d="$REPO_ROOT/agent-pairing/consent.md"
+  local sec; sec="$(awk '/^## Consent comes before dispatch/{p=1;next} /^## /{p=0} p' "$f")"
+  grep -q 'A unit price and a count are not a budget' <<<"$sec"
+  grep -q 'state the total and ask once before dispatch' <<<"$sec"
+  grep -q 'a total or ceiling he gave is the budget' <<<"$sec"
+  grep -q '^## Spending money' "$d"
+}
