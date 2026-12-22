@@ -46,11 +46,11 @@ function ss-root() {
   printf '%s' "$top"
 }
 
-# ss-targets <start folder>: the clones to keep up to date, one per line
+# ss-targets <start folder> [<session>]: the clones to keep up to date, one per line
 function ss-targets() {
   local own="" act
   own="$(ss-root "$1")" && printf '%s\n' "$own"
-  act="$(cd "$1" 2>/dev/null && bash "$_SS_HERE/../../_repos/active.sh" resolve 2>/dev/null)" || return 0
+  act="$(cd "$1" 2>/dev/null && CCXP_SESSION="${2:-${CCXP_SESSION:-}}" bash "$_SS_HERE/../../_repos/active.sh" resolve 2>/dev/null)" || return 0
   act="$(ss-root "$act")" || return 0
   [ "$act" = "$own" ] || printf '%s\n' "$act"
 }
@@ -81,6 +81,7 @@ function ss-reason() {
     "skipped: on branch "*) b="${1#skipped: on branch }"; echo "branch:${b%%,*}" ;;
     "skipped: detached"*) echo detached ;;
     "skipped: diverged"*) echo diverged ;;
+    "skipped: a merge, rebase"*) echo operation ;;
     "skipped: untracked or ignored"*) echo overwrite ;;
     "failed: fast-forward refused") echo refused ;;
     *) return 1 ;;
@@ -102,7 +103,10 @@ function ss-one() {
   if [ -n "$state" ]; then
     key="$state/$(printf '%s' "$repo" | cksum | awk '{print $1}')"
     [ "$mode" != hook ] || ss-due "$key.last" || return 0
-    if ! lock_try "$key.lock"; then
+    if [ "$mode" = merged ]; then
+      # a run that checked origin before this merge landed may hold it: wait for it (about 30 s)
+      lock_acquire "$key.lock" 600 60 0.5 || { echo 0 > "$key.last"; return 0; }
+    elif ! lock_try "$key.lock"; then
       lock_break_stale "$key.lock" 600   # a killed run's lock
       lock_try "$key.lock" || return 0
     fi
@@ -110,7 +114,10 @@ function ss-one() {
     [ "$mode" != hook ] || ss-due "$key.last" || { ss-unlock; return 0; }
   fi
   # a running git command: leave the window unused, so the next prompt tries again
-  if rs-busy "$repo"; then ss-unlock; return 0; fi
+  if rs-busy "$repo"; then
+    [ "$mode" != merged ] || [ -z "$key" ] || echo 0 > "$key.last"
+    ss-unlock; return 0
+  fi
   [ -z "$key" ] || date +%s > "$key.last"
   if ! rs-gate "$repo" || { [ "$mode" != start ] && ! ss-moved "$repo" "$key.remote"; }; then ss-unlock; return 0; fi
   line="$(rs-one "$repo")" || true
@@ -138,7 +145,7 @@ function ss-hook() {
   while IFS= read -r repo <&4; do
     ss-one "$repo" "$state" hook "${sid:-unknown}"
     [ -z "$SS_LINE" ] || lines="${lines:+$lines$'\n'}Repo sync (CCXP_AUTO_SYNC=0 turns it off): $SS_LINE"
-  done 4< <(ss-targets "$own")
+  done 4< <(ss-targets "$own" "$sid")
   [ -z "$lines" ] || jq -cn --arg c "$lines" '{hookSpecificOutput: {hookEventName: "UserPromptSubmit", additionalContext: $c}}'
 }
 
@@ -166,6 +173,8 @@ function ss-merged() {
   own="${CLAUDE_PROJECT_DIR:-$(bash "$_SS_HERE/../../_session/session.sh" whoami --field cwd --cwd / 2>/dev/null)}"
   [ -n "$own" ] && cd "$own" 2>/dev/null || return 0
   state="$(ss-state)" || return 0
+  # a job switches the session's active repo off for its own work (job-prompt.md); here that repo is the target
+  unset CCXP_NO_ACTIVE DRIVE_NO_ACTIVE
   while IFS= read -r repo <&4; do
     ss-same-repo "$here" "$repo" || continue
     ss-one "$repo" "$state" merged ""

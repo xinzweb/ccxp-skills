@@ -27,6 +27,13 @@ function rs-default() {
   printf '%s\n' "$b"
 }
 
+# rs-kill-tree <pid>: end a process and everything it started (git starts ssh or git-remote-https)
+function rs-kill-tree() {
+  local c
+  for c in $(pgrep -P "$1" 2>/dev/null); do rs-kill-tree "$c"; done
+  kill "$1" 2>/dev/null || true
+}
+
 # rs-bounded <seconds> <command...>: run it, ending it after <seconds>: `timeout`/`gtimeout`, else a shell watchdog (stock macOS has neither)
 function rs-bounded() {
   local secs="$1" tool="" pid dog rc=0
@@ -35,8 +42,14 @@ function rs-bounded() {
   if [ -n "$tool" ]; then "$tool" "$secs" "$@"; return; fi
   "$@" &
   pid=$!
-  # the watchdog holds none of the caller's pipes (3 is bats'), so nothing waits for its sleep
-  ( sleep "$secs" && kill "$pid" ) </dev/null >/dev/null 2>&1 3>&- &
+  # the watchdog takes its own sleep with it when the command ends first; it holds none of the caller's pipes (3 is bats')
+  (
+    nap=""
+    trap '[ -z "$nap" ] || kill "$nap" 2>/dev/null; exit 0' TERM
+    sleep "$secs" &
+    nap=$!
+    wait "$nap" && rs-kill-tree "$pid"
+  ) </dev/null >/dev/null 2>&1 3>&- &
   dog=$!
   wait "$pid" || rc=$?
   kill "$dog" >/dev/null 2>&1 || true
@@ -52,20 +65,38 @@ function rs-busy() {
   [ -e "$lock" ]
 }
 
+# rs-operation <repo>: 0 while a merge, rebase, am, cherry-pick, revert or bisect is unfinished (the tree can be clean)
+function rs-operation() {
+  local m f
+  for m in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD BISECT_LOG rebase-apply rebase-merge sequencer; do
+    f="$(git -C "$1" rev-parse --git-path "$m" 2>/dev/null)" || continue
+    case "$f" in /*) ;; *) f="$1/$f" ;; esac
+    [ ! -e "$f" ] || return 0
+  done
+  return 1
+}
+
+# rs-ready <repo> <default branch>: why the clone must be left alone (return 3), nothing when it may be fast-forwarded
+function rs-ready() {
+  local cur
+  cur="$(git -C "$1" branch --show-current 2>/dev/null || true)"
+  [ -n "$cur" ] || { echo "skipped: detached HEAD, not on $2"; return 3; }
+  [ "$cur" = "$2" ] || { echo "skipped: on branch $cur, not $2"; return 3; }
+  ! rs-busy "$1" || { echo "skipped: git is busy (index.lock)"; return 3; }
+  ! rs-operation "$1" || { echo "skipped: a merge, rebase, cherry-pick, revert or bisect is in progress"; return 3; }
+  if [ -n "$(git -C "$1" --no-optional-locks status --porcelain --untracked-files=no 2>/dev/null)" ]; then
+    echo "skipped: modified or staged tracked files"; return 3
+  fi
+}
+
 # rs-one <repo>: print one result line (without the name); return 0 synced/current/skipped (skip = 3), 1 failed
 # Return codes: 0 synced or current, 3 skipped, 1 failed.
 function rs-one() {
-  local repo="$1" def cur old new err n ahead behind
+  local repo="$1" def old new err n ahead behind
   git -C "$repo" rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "failed: not a git work tree"; return 1; }
   git -C "$repo" remote get-url origin >/dev/null 2>&1 || { echo "skipped: no origin remote"; return 3; }
   def="$(rs-default "$repo")"
-  cur="$(git -C "$repo" branch --show-current 2>/dev/null || true)"
-  [ -n "$cur" ] || { echo "skipped: detached HEAD, not on $def"; return 3; }
-  [ "$cur" = "$def" ] || { echo "skipped: on branch $cur, not $def"; return 3; }
-  ! rs-busy "$repo" || { echo "skipped: git is busy (index.lock)"; return 3; }
-  if [ -n "$(git -C "$repo" --no-optional-locks status --porcelain --untracked-files=no 2>/dev/null)" ]; then
-    echo "skipped: modified or staged tracked files"; return 3
-  fi
+  rs-ready "$repo" "$def" || return 3
   if ! rs-bounded "${CCXP_SYNC_FETCH_TIMEOUT:-20}" env GIT_TERMINAL_PROMPT=0 \
       git -C "$repo" -c gc.auto=0 fetch --quiet --no-tags --no-prune --no-recurse-submodules origin </dev/null >/dev/null 2>&1; then
     echo "failed: fetch of origin failed"; return 1
@@ -83,10 +114,13 @@ function rs-one() {
     echo "skipped: diverged from origin/$def ($ahead ahead, $behind behind)"; return 3
   fi
   n="$(git -C "$repo" rev-list --count "$old..$new" 2>/dev/null || echo ?)"
+  # the fetch can take seconds and someone may be working here meanwhile: look again right before the merge
+  rs-ready "$repo" "$def" || return 3
   if ! err="$(LC_ALL=C git -C "$repo" -c gc.auto=0 -c merge.autoStash=false merge --ff-only --no-overwrite-ignore --quiet \
       "refs/remotes/origin/$def" 2>&1 >/dev/null)"; then
     case "$err" in
-      *"would be overwritten"*) echo "skipped: untracked or ignored files would be overwritten"; return 3 ;;
+      *"local changes"*"would be overwritten"*) echo "skipped: modified or staged tracked files"; return 3 ;;
+      *"would be overwritten"*|*"would lose untracked"*) echo "skipped: untracked or ignored files would be overwritten"; return 3 ;;
       *index.lock*) echo "skipped: git is busy (index.lock)"; return 3 ;;
     esac
     echo "failed: fast-forward refused"; return 1

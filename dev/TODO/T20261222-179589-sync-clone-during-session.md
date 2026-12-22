@@ -35,7 +35,8 @@ scheduled: 2026-12-21
 - **Limits**: hook entry is `async`, so no prompt waits; per clone, one lock and one check every 3 minutes (state in `<profile>/state/repo-sync/`); `git ls-remote` first, and nothing else happens when the default branch has not moved.
   - `merged` skips the 3-minute limit (a merge is known to have landed) and keeps everything else.
 - **Messages**: a lasting skip (dirty, other branch, diverged, untracked clash) is said once per session and reason; a busy `index.lock` or a failed fetch is quiet.
-- **Safety** added to `repo-sync.sh`: status without optional locks, no autostash, never overwrite an ignored or untracked file, skip while `index.lock` exists.
+- **Safety** added to `repo-sync.sh`: status without optional locks, no autostash, never overwrite an ignored or untracked file, skip while `index.lock` exists or a merge, rebase, cherry-pick, revert or bisect is unfinished.
+  - Branch, tree and these are checked again after the fetch, right before the merge.
 
 ### Alternatives rejected
 
@@ -45,7 +46,8 @@ scheduled: 2026-12-21
 
 ## Test plan
 
-- [x] `tests/session_sync.bats` (22 tests): moved origin, not moved, rate limit, off switch, dirty, other branch, diverged, lock present, two at once, untracked and ignored clash, worktree, `cd` into a job clone, active repo, other account, merge step.
+- [x] `tests/session_sync.bats` (30 tests): moved origin, not moved, rate limit, off switch, dirty, other branch, diverged, lock present, two at once, untracked and ignored clash, worktree, `cd` into a job clone, active repo, other account, merge step.
+  - Added after review: a branch switch or detach during the fetch, a git operation in progress, the macOS watchdog, the merge step in a job and behind a running hook.
 - [x] Whole bats suite, `markdownlint-cli2`, the repo-checks linters and `claude plugin validate .`.
   - Three tests outside this change failed on the dev host only: one needs `GH_CONFIG_DIR` unset, two passed when run alone.
 - [x] Real proof (`claude` 2.1.355, throwaway bare origin and clone, default 3-minute limit).
