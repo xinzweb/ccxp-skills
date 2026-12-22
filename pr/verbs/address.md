@@ -413,6 +413,14 @@ When the hard gate passes (pre-merge-check.sh outputs ALL CHECKS PASSED):
    - **No PR-ownership release step.** Ownership is the task claim, not a per-PR marker — there is nothing to remove from the PR. The task claim is released at task close: `/drive` Phase 7 (the journal-move PR runs `task_claim.sh release <task-id> <final-status>`).
    - On an early exit (safety valve §2.f, deferring in §1.6, or handing back to the user) there is likewise nothing to release — you never wrote PR-side ownership, so you can't strand it.
 
+5. **Sync the session's clone** (after merge succeeds, run from the clone that holds the PR):
+
+   ```bash
+   bash <skills-root>/repo/scripts/session-sync.sh merged
+   ```
+
+   It fast-forwards the session's own clone (or active repo) only when that is the repo just merged, under `/repo sync`'s rules; a job's clone or worktree is never touched. Put its line, if any, in the report. Silent with `CCXP_AUTO_SYNC=0`.
+
 ## Important Notes
 
 - **Concurrency safety.** Follow `dev/guidelines.md` — read-only operations may run in parallel, but side-effecting operations (checkout, stash, edit, commit, push) must run sequentially. Finish all mutations for one branch before switching to another.

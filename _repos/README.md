@@ -21,7 +21,7 @@ Commands are shown relative to the plugin root; skills call them as `<skills-roo
   - Fast-forwards (`git fetch origin`, `git merge --ff-only origin/<default>`) the registered clones of this profile and GitHub account (the soft switch gate, `CCXP_REPO_PROFILE_SH` / `CCXP_REPO_ACCOUNT_SH` in tests); others are only counted.
   - Only a clone on its default branch with no modified or staged tracked file; one line per repo: `synced <old>..<new> (N commits)`, `current`, `skipped: <reason>`, `failed: <reason>`. Never stash, reset, rebase, clean, switch branch, force, prune or delete; untracked files stay.
   - Exit: 0 | 1 a repo failed | 2 usage | 4 no match | 7 named repo of another profile or account.
-  - Hook, on by default: the SessionStart hook (`hooks/session-brief-hook.sh freshness`) runs `repo-sync.sh --path <cwd repo> --quiet` (7 s bound, run after the freshness fetch, a line only on skip or failure). `CCXP_AUTO_SYNC=0` turns it off; any other value leaves it on.
+  - Automatic, on by default: `repo/scripts/session-sync.sh` applies the same rules to the session's own clone and active repo, at session start, at each prompt (a background job's report included, `async`, one check per 3 minutes) and after `/pr address` merges. `CCXP_AUTO_SYNC=0` turns it off; any other value leaves it on. Details: [`repo/verbs/sync.md`](../repo/verbs/sync.md).
 - `bash _repos/repos.sh paths`
   - Registered repo roots plus a live depth-1 sibling scan of the current repo; unique, no writes. Used by `_taskid/in-this-repo.sh`.
 

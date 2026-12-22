@@ -45,11 +45,21 @@ scheduled: 2026-12-21
 
 ## Test plan
 
-- [ ] bats: moved origin, not moved, rate limit, off switch, dirty, other branch, lock present, untracked clash, session inside a worktree.
-- [ ] Real proof: a throwaway bare origin and clone, the plugin loaded from the branch, a commit pushed while the session runs, the clone follows.
+- [x] `tests/session_sync.bats` (22 tests): moved origin, not moved, rate limit, off switch, dirty, other branch, diverged, lock present, two at once, untracked and ignored clash, worktree, `cd` into a job clone, active repo, other account, merge step.
+- [x] Whole bats suite, `markdownlint-cli2`, the repo-checks linters and `claude plugin validate .`.
+  - Three tests outside this change failed on the dev host only: one needs `GH_CONFIG_DIR` unset, two passed when run alone.
+- [x] Real proof (`claude` 2.1.355, throwaway bare origin and clone, default 3-minute limit).
+  - The plugin was loaded from the branch with `hooks.json` cut down to the register, session-start and sync hooks, so nothing else wrote into a profile.
+  - A commit pushed 45 s into the session left the clone as it was; it fast-forwarded when the background job reported back, 3.5 minutes after the start.
+  - With the clone made dirty, the skip line reached the model on the report-back turn; the edit stayed and nothing was stashed.
 
 ## Done criteria
 
 - A session's clean clone follows origin during the session; `CCXP_AUTO_SYNC=0` turns it off.
 - Fast-forward only; never stash, reset, rebase, checkout, clean or prune.
 - MINOR change: merged, no release, tag or version bump.
+
+## Release note (next release)
+
+- The session's own clone and active repo now follow origin during the session, not only at its start: after a background job reports back, at a prompt, and after `/pr address` merges. `CCXP_AUTO_SYNC=0` turns it off.
+- `/repo sync` now skips a clone that has an `index.lock`, and never overwrites an ignored file.
