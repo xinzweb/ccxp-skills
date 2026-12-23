@@ -1,8 +1,12 @@
 ---
-status: Open
+status: In Progress
 estimation: 3
 source: owner 2026-12-23 ("hud 里面，可不可以现实 local agent的信息？")
 description: The HUD shows local-model jobs, a llama icon with a number in the band and a LOCAL row in /hud details
+claimed_by: cc1-9f320372:8bf09c1bed8a7a36
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-21
 ---
 
 # T20261223-305198: HUD shows the local jobs
