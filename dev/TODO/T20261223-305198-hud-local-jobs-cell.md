@@ -2,7 +2,6 @@
 status: Open
 estimation: 3
 source: owner 2026-12-23 ("hud 里面，可不可以现实 local agent的信息？")
-depends_on: [T20261223-166071]
 description: The HUD shows local-model jobs, a llama icon with a number in the band and a LOCAL row in /hud details
 ---
 
