@@ -19,11 +19,9 @@ setup() {
   printf 'one\ntwo\n' >"$T/work/app.py"
   printf 'x\n' >"$T/work/.hidden.yml"
   echo '{"version":"0.0.0"}' >"$T/ollama/version.json"
-  jq -nc '{models: [{name: "stub:1b", size: (10 * 1073741824), details: {format: "safetensors"}},
-    {name: "far:1b", remote_host: "https://ollama.example"}, {name: "claude-local:1b"},
-    {name: "gg:1b", size: 1000, details: {format: "gguf"}}]}' >"$T/ollama/tags.json"
+  tags
   echo '{"models":[]}' >"$T/ollama/ps.json"
-  echo '{"parameters":"temperature 0.6"}' >"$T/ollama/show.json"
+  shown
   python3 "$REPO_ROOT/tests/local_stub_ollama.py" "$T/ollama" >/dev/null 2>&1 3>&- &
   STUB_PID=$!
   local i; for ((i = 0; i < 100; i++)); do [ -s "$T/ollama/port" ] && break; sleep 0.05; done
@@ -76,6 +74,17 @@ teardown() {
 config() {
   jq -n --arg url "http://127.0.0.1:$PORT" '{url: $url, model: "stub:1b", timeout: 30, queue_timeout: 1}' | jq "${1:-.}" >"$CCXP_LOCAL_CONFIG"
 }
+
+# tags [jq-filter]: what the stub lists as installed; .models[0] is the configured model
+tags() {
+  jq -nc '{models: [{name: "stub:1b", size: (10 * 1073741824), details: {format: "safetensors"}},
+    {name: "far:1b", size: 1073741824, details: {format: "safetensors"}, remote_host: "https://ollama.example"},
+    {name: "claude-local:1b", size: 1073741824, details: {format: "safetensors"}},
+    {name: "gg:1b", size: 209715200, details: {format: "gguf"}}]}' | jq -c "${1:-.}" >"$BATS_TEST_TMPDIR/ollama/tags.json"
+}
+
+# shown [jq-filter]: the stub's /api/show answer
+shown() { echo '{"parameters":"temperature 0.6","details":{"format":"safetensors"}}' | jq -c "${1:-.}" >"$BATS_TEST_TMPDIR/ollama/show.json"; }
 
 # memory GB: what the stub vm_stat reports as free (half), inactive and purgeable
 memory() {
@@ -196,8 +205,31 @@ PY
 @test "disguise: a cloud tag, a remote model and a model that is not installed are refused" {
   config '.model = "gpt-oss:120b-cloud"'; refused 2 "cloud model"
   config '.model = "stub:cloud"';         refused 2 "cloud model"
+  config '.model = "stub:120b-Cloud-v2"'; refused 2 "cloud model"
+  config '.model = "cloudy:1b"';          refused 2 "cloud model"
   config '.model = "far:1b"';             refused 2 "cloud model"
   config '.model = "other:7b"';           refused 5 "not installed"
+}
+
+@test "disguise: a signed-in Ollama: remote in either answer, no size on disk, an unknown or missing answer refuse" {
+  tags '.models[0].remote_model = "stub:480b"';          refused 2 "cloud model"
+  tags '.models[0].remote_host = "https://ollama.example"'; refused 2 "cloud model"
+  tags
+  shown '.remote_host = "https://ollama.example"';       refused 2 "cloud model"
+  shown '.remote_model = "stub:480b"';                   refused 2 "cloud model"
+  shown
+  tags 'del(.models[0].size)';                           refused 2 "no real size"
+  tags '.models[0].size = 384';                          refused 2 "no real size"
+  tags '.models[0].size = "10GB"';                       refused 2 "no real size"
+  tags 'del(.models[0].details)';                        refused 2 "format that runs here"
+  tags '.models[0].details.format = ""';                 refused 2 "format that runs here"
+  tags '{}';                                             refused 5 "no model list"
+  tags
+  shown 'del(.details)';                                 refused 2 "does not describe"
+  echo '[]' >"$BATS_TEST_TMPDIR/ollama/show.json";       refused 2 "does not describe"
+  echo 'junk' >"$BATS_TEST_TMPDIR/ollama/show.json";     refused 5 "no JSON"
+  rm "$BATS_TEST_TMPDIR/ollama/show.json";               refused 5 "HTTP 404"
+  [ -z "$(loads)" ]
 }
 
 @test "disguise: a base URL that is not loopback is refused, and no command line option names a model or URL" {
@@ -359,14 +391,14 @@ PY
 @test "context: a model that is not MLX needs its own num_ctx within the bound" {
   config '.model = "gg:1b"'
   refused 2 "PARAMETER num_ctx 65536"
-  echo '{"parameters":"num_ctx                        262144"}' >"$BATS_TEST_TMPDIR/ollama/show.json"
+  shown '.parameters = "num_ctx                        262144"'
   refused 2 "PARAMETER num_ctx"
-  echo '{"parameters":"num_ctx                        32768\ntemperature 0.6"}' >"$BATS_TEST_TMPDIR/ollama/show.json"
+  shown '.parameters = "num_ctx                        32768\ntemperature 0.6"'
   echo 32768 >"$BATS_TEST_TMPDIR/ollama/load_ctx"
   run lookup; [ "$status" -eq 0 ]
   loads | jq -e 'has("options") | not'
   # held by another program with another context: a request would load it anew with its own, so not now
-  jq -nc '{models: [{name: "gg:1b", size: 1000, context_length: 4096, expires_at: "2099-01-01T00:00:00Z"}]}' >"$BATS_TEST_TMPDIR/ollama/ps.json"
+  jq -nc '{models: [{name: "gg:1b", size: 209715200, context_length: 4096, expires_at: "2099-01-01T00:00:00Z"}]}' >"$BATS_TEST_TMPDIR/ollama/ps.json"
   export CCXP_LOCAL_DIR="$BATS_TEST_TMPDIR/state2"
   run lookup; [ "$status" -eq 9 ]; [[ "$output" == *"would load it anew"* ]]
 }
@@ -467,7 +499,7 @@ print([(r["state"], r.get("reason")) for r in m.read_records(sys.argv[2]) if r["
   [ "$status" -eq 0 ]
   [ "$output" = "local: ok url=http://127.0.0.1:$PORT model=stub:1b kinds=lookup,extract" ]
   nothing_started
-  run grep -vE '^GET /api/(tags|ps)$' "$BATS_TEST_TMPDIR/ollama/requests"; [ "$status" -eq 1 ]
+  run grep -vE '^(GET /api/(tags|ps)|POST /api/show)$' "$BATS_TEST_TMPDIR/ollama/requests"; [ "$status" -eq 1 ]
 }
 
 @test "real fence: macOS proves it (and that the probe can fail); where there is no sandbox-exec the lane refuses" {
