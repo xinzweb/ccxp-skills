@@ -1,8 +1,12 @@
 ---
-status: Open
+status: In Progress
 estimation: 3
 source: owner decision 2026-12-23 ("882 本地不算")
 description: A launcher for read-only jobs that run entirely on the local Ollama model, usable in every usage mode, with dispatcher instructions and tests
+claimed_by: cc1-9f320372:8bf09c1bed8a7a36
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-21
 ---
 
 # T20261223-166071: Local lane, read-only jobs on the local model outside the job cap
