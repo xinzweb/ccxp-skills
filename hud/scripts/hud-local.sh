@@ -39,7 +39,7 @@ hud-local-json() {
   [ "$show" = 1 ] || { echo null; return 0; }
   [ -n "$lane" ] || { [ -n "${CCXP_PROFILE_DIR:-}" ] && lane="$CCXP_PROFILE_DIR/state/ccxp-local"; }
   [ -n "$dir" ] || { [ -n "${CCXP_PROFILE_DIR:-}" ] && dir="$CCXP_PROFILE_DIR/state/hud-local"; }
-  [ -n "$lane" ] && [ -n "$dir" ] && command -v python3 >/dev/null 2>&1 || { echo null; return 0; }
+  if [ -z "$lane" ] || [ -z "$dir" ] || ! command -v python3 >/dev/null 2>&1; then echo null; return 0; fi
   mkdir -p "$dir" 2>/dev/null || { echo null; return 0; }
   cache="$dir/ollama.json"
   now=$(date +%s)
