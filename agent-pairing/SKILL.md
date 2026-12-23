@@ -130,12 +130,13 @@ right now."
 - `threads.md` — thread handling for the owner: reply layout (`ledger.sh reply` thread blocks), `handle: answer` routing, old n/r/k refs; tests: `bats tests/ledger_threads.bats`
 - `scripts/repo-profile.sh` — the persona's pre-dispatch profile check: `same|other|unknown <profile dir>` for a repo from its `.envrc` (`CLAUDE_CONFIG_DIR`); tests: `bats tests/repo_profile.bats`
 - `line-numbers.md` — owner-facing reply line numbers (`scripts/line-counter.sh`; tests: `bats tests/line_counter.bats`)
-- `ci-failure.md` — the persona's "CI failure response" procedure (detection, dedupe, action, limits) and its `scripts/ci-failures.sh` (plan, prompt, record)
+- `ci-failure.md` — the persona's "CI failure response" procedure and its `scripts/ci-failures.sh` (plan, prompt, record)
 - `repo-freshness.md` — the persona's "Repo freshness" procedure (the one fetch, active repo, origin lookups)
-- `hud-ledger.md` — the persona's "HUD job ledger" procedure (reply tail, context files, job start/finish, parked items, refs)
-- `consent.md` — the persona's "Consent comes before dispatch" detail (authorization list, auto-yes, standing `/pr address` and CI-failure authorizations)
+- `hud-ledger.md` — the persona's "HUD job ledger" procedure
+- `consent.md` — the persona's "Consent comes before dispatch" detail (authorization list, auto-yes, standing authorizations)
 - `job-prompt.md` — the persona's "Writing a job prompt" detail (why the prompt stands alone, the own-clone job, agent type; the model: `model-picking.md`)
 - `deleting.md` — the persona's "Deleting things" detail (`trash.sh`, the `rm-guard` hook)
+- `local-lane.md` — read-only jobs on a local model (`scripts/local-job.py`); tests: `bats tests/local_job.bats`
 - `concepts.md` — the concept pool and the distill pipeline (decision, persona, skill, tool), what to merge or retire; `/distill` runs it
 - `decisions.md` — the agent's decisions log (`ledger.sh decision ...`, `ccxp-decisions.json`/`.md`)
 - `rulebook.md` — the optional customer rule book: config key, renderer, export marker and the persona dispatch rule (`scripts/rulebook-path.sh`); tests: `bats tests/rulebook_path.bats`

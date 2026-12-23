@@ -42,7 +42,10 @@ scheduled: 2026-12-21
   - the model is in Ollama's `/api/tags`, with no cloud tag and no remote host;
   - a `sandbox-exec` fence that allows one loopback port, checked by a probe before every run (no packet leaves the machine, also when the check fails).
 - **Read-only**: tools are Read, Grep and Glob in code (not configurable), confined to `--dir`; own empty config folder and home.
-- **Limits**: at most 2 local jobs on the machine; a third waits. Time limit per job.
+- **Limits** (tightened during the work, after the machine ran short of memory with the model loaded):
+  - one local job at a time by default (at most two by config); the next waits; time limit per job;
+  - no start under macOS memory pressure, or without the model's size plus a reserve free (20 GB; a loaded model counts as paid for); an unreadable state refuses;
+  - the model is loaded with a bounded context (65536) and a short keep-alive (60 s); a model held with a larger context is left alone and the job waits for later.
 - **Configuration** (`<profile dir>/ccxp-local.json`): URL, model, timeout, and the allowed kinds with their output check; defaults are the two kinds that passed.
 - **Records**: numbers and a title only; the answer goes to a mode-600 result file, never to stdout or a log.
 - **Alternatives rejected**:
@@ -61,9 +64,9 @@ The owner's decision above and the job brief set scope and limits; no separate d
   - refusals: a Claude model name, a cloud tag, a remote model, a model not installed, a non-loopback URL, a failed fence check, no fence tool;
   - a caller's `ANTHROPIC_*` variables do not reach the session;
   - RED and AMBER: the gate, the hook and `job-launch.sh` still refuse Claude jobs, also ones labelled local, while the local job runs;
-  - two slots, a third job waits; time limit; output checks; no answer text in stdout or records.
+  - one slot by default and two by config; memory, context and keep-alive limits; time limit; output checks; no answer text in stdout or records.
 - [ ] macOS: the real fence rules and the probe (`local-job.py fence-check`), also that the probe catches the open rule of the trial.
-- [ ] One real run against a real Ollama before the PR.
+- [ ] One real run against a real Ollama before the PR (done for a lookup and an extraction before the memory and context limits; those are tested with the stub only, the model being kept unloaded since; the load request follows the Ollama 0.40.2 source).
 
 ## Done criteria
 

@@ -1,0 +1,685 @@
+#!/usr/bin/env python3
+"""local-job: a read-only job on a local Ollama model, outside the usage-mode job cap (T20261223-166071).
+
+  local-job.py run --kind <kind> [--dir <folder>] [--title <t>] [--expect <n>] [--timeout <s>]   question on stdin
+  local-job.py check          prove the configured lane is local (URL, model, fence) without starting a session
+  local-job.py fence-check    macOS: the fence holds, and the probe notices an open one (no model, no Ollama)
+
+It never asks the usage-mode gate, and the gate has no "local" exemption: this is the only way onto the local lane,
+and it can only start a local session. Nothing of the caller's environment reaches that session, and the command line
+names no URL, model or tool. Before every start: the base URL is loopback, the model is installed in that Ollama and
+runs on this machine, and a sandbox-exec fence that allows that one port passes a probe. Anything else: refused.
+
+The machine comes first: no job starts under memory pressure or without the model's size plus a reserve free (a loaded
+model counts as paid for), the model is loaded with a bounded context and leaves memory soon after the job, and one job
+runs at a time unless the config says two.
+
+The session is headless Claude Code with Read, Grep and Glob only, confined to --dir, with an empty config folder of
+its own. The answer goes to a mode-600 file and is never printed or logged; records hold numbers and the title.
+
+Config: <profile dir>/ccxp-local.json (or $CCXP_LOCAL_CONFIG), see agent-pairing/local-lane.md.
+State:  <profile dir>/state/ccxp-local (or $CCXP_LOCAL_DIR); the two job slots are per machine,
+        ~/.cache/ccxp-local (or $CCXP_LOCAL_SLOT_DIR).
+
+Exit codes:
+  0 ok                                    5 model not installed, or Ollama gave no model list
+  2 usage, or refused (not provably local) 6 session failed or gave no answer
+  3 Ollama not reachable                  7 the answer failed the check of its kind (result file kept)
+  4 timeout                               8 no free slot in time
+                                          9 not now: memory, or the model is held with a larger context
+"""
+import argparse
+import fcntl
+import http.client
+import json
+import os
+import re
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.parse
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+PLUGIN = os.path.dirname(os.path.dirname(HERE))
+
+SANDBOX = "/usr/bin/sandbox-exec"
+SYSCTL = "/usr/sbin/sysctl"
+VM_STAT = "/usr/bin/vm_stat"
+GIB = 1024 ** 3
+TOOLS = "Read,Grep,Glob"   # in code, never configurable: the local lane is read-only
+DENIED_READS = ("Read(**/.env*)", "Read(**/*.pem)", "Read(**/*.key)")
+LOOPBACK = ("127.0.0.1", "localhost", "::1")
+# names Claude Code would turn into a Claude model, never a local one
+CLAUDE_NAMES = ("sonnet", "opus", "haiku", "fable", "best", "default", "opusplan")
+MAX_JOBS = 2   # the most the config may ask for
+MAX_PROMPT_BYTES = 400_000
+KEEP_SEC = 14 * 86400
+CHECKS = ("file-line", "json", "none")
+
+DEFAULT_CONFIG = {
+    "url": "http://127.0.0.1:11434",
+    "model": "qwen3.5:35b-a3b-coding-nvfp4",
+    "timeout": 600,
+    "queue_timeout": 1800,
+    "max_jobs": 1,
+    "context": 65536,      # tokens the model is loaded with; its own default can be several times that
+    "keep_alive": 60,      # seconds the model stays in memory after the last request
+    "reserve_gb": 20,      # memory left for everything else, on top of the model
+    "kinds": {
+        "lookup": {"check": "file-line",
+                   "hint": "Answer in one or two lines and name the place as relative/path:line, the path relative to "
+                           "the current folder exactly as it is on disk. If it is not there, say so."},
+        "extract": {"check": "json",
+                    "hint": "Answer with JSON only, no code fence and no other text: an array with one object per "
+                            "file, each with a \"file\" key holding that file's path relative to the current folder, "
+                            "exactly as it is on disk."},
+    },
+}
+
+# No attempt sends a packet outside, also when the fence is broken: the outside probe is a UDP connect (it only sets
+# the destination) to a documentation address, RFC 5737.
+PROBE = """
+import socket, sys
+def attempt(name, action):
+    try:
+        action()
+        print(name, "allowed")
+    except PermissionError:
+        print(name, "refused")
+    except OSError as exc:
+        print(name, "error", exc.__class__.__name__)
+def tcp(host, port):
+    socket.create_connection((host, port), timeout=3).close()
+def udp():
+    socket.socket(type=socket.SOCK_DGRAM).connect(("192.0.2.1", 9))
+def listen():
+    s = socket.socket()
+    s.bind(("0.0.0.0", 0))
+    s.listen()
+attempt("ollama-port", lambda: tcp(sys.argv[1], int(sys.argv[2])))
+attempt("other-port", lambda: tcp("127.0.0.1", int(sys.argv[3])))
+attempt("outside", udp)
+attempt("listen-all", listen)
+"""
+FENCED = ["ollama-port allowed", "other-port refused", "outside refused", "listen-all refused"]
+
+
+class Fail(Exception):
+    def __init__(self, code, reason, message):
+        super().__init__(message)
+        self.code, self.reason = code, reason
+
+
+def refuse(reason, message):
+    return Fail(2, reason, "refused: " + message)
+
+
+# ---- where things are ----------------------------------------------------------------------------------------------
+
+def profile_dir():
+    out = subprocess.run(["bash", "-c", '. "$1" && ccxp_profile_dir', "_", os.path.join(PLUGIN, "_session", "profile-dir.sh")],
+                         capture_output=True, text=True, timeout=10)
+    path = out.stdout.strip()
+    if out.returncode or not path:
+        raise refuse("no-profile", "cannot tell which Claude profile this is")
+    return path
+
+
+def config_path():
+    return os.environ.get("CCXP_LOCAL_CONFIG") or os.path.join(profile_dir(), "ccxp-local.json")
+
+
+def state_dir():
+    return os.environ.get("CCXP_LOCAL_DIR") or os.path.join(profile_dir(), "state", "ccxp-local")
+
+
+def slot_dir():
+    return os.environ.get("CCXP_LOCAL_SLOT_DIR") or os.path.join(os.path.expanduser("~"), ".cache", "ccxp-local")
+
+
+# ---- the configuration ---------------------------------------------------------------------------------------------
+
+def load_config():
+    """The defaults, with the keys of the config file on top. A file that cannot be read as meant refuses every job."""
+    config = dict(DEFAULT_CONFIG)
+    try:
+        with open(config_path(), encoding="utf-8") as fh:
+            user = json.load(fh)
+    except FileNotFoundError:
+        return config
+    except (OSError, ValueError):
+        raise refuse("config", "the local-lane config file is not readable JSON")
+    if not isinstance(user, dict) or set(user) - set(DEFAULT_CONFIG):
+        raise refuse("config", "the config file may only hold " + ", ".join(sorted(DEFAULT_CONFIG)))
+    config.update(user)
+    for key in ("timeout", "queue_timeout"):
+        if type(config[key]) not in (int, float) or not 0 < config[key] <= 86400:
+            raise refuse("config", "%s must be seconds, above 0 and at most a day" % key)
+    for key, low, high in (("max_jobs", 1, MAX_JOBS), ("context", 4096, 262144), ("keep_alive", 1, 600),
+                           ("reserve_gb", 0, 4096)):
+        if type(config[key]) is not int or not low <= config[key] <= high:
+            raise refuse("config", "%s must be a whole number from %d to %d" % (key, low, high))
+    kinds = config["kinds"]
+    if not isinstance(kinds, dict) or not all(
+            re.fullmatch(r"[a-z][a-z0-9-]{0,30}", name) and isinstance(kind, dict) and set(kind) <= {"check", "hint"}
+            and kind.get("check") in CHECKS and isinstance(kind.get("hint", ""), str) for name, kind in kinds.items()):
+        raise refuse("config", "kinds is {\"<name>\": {\"check\": %s, \"hint\": \"...\"}}" % "|".join(CHECKS))
+    return config
+
+
+# ---- the proof that a session would be local -----------------------------------------------------------------------
+
+def loopback_target(url):
+    error = refuse("url", "the base URL must be http://127.0.0.1, http://localhost or http://[::1] (loopback only)")
+    try:
+        parts = urllib.parse.urlsplit(url)
+        host, port = parts.hostname, parts.port
+    except (ValueError, TypeError, AttributeError):
+        raise error
+    if (parts.scheme != "http" or host not in LOOPBACK or parts.username is not None or parts.password is not None
+            or parts.path not in ("", "/") or parts.query or parts.fragment):
+        raise error
+    return host, port or 11434
+
+
+def base_url(host, port):
+    return "http://%s:%d" % ("[%s]" % host if ":" in host else host, port)
+
+
+def call(host, port, path, body=None, timeout=10):
+    """One request to the loopback server (http.client: no proxy, no redirect): GET, or POST when there is a body."""
+    conn = http.client.HTTPConnection(host, port, timeout=timeout)
+    try:
+        conn.request("GET" if body is None else "POST", path, body=None if body is None else json.dumps(body))
+        resp = conn.getresponse()
+        raw = resp.read(4_000_000)
+    except (http.client.HTTPException, OSError):
+        raise Fail(3, "unreachable", "Ollama is not reachable on %s" % base_url(host, port))
+    finally:
+        conn.close()
+    try:
+        if resp.status != 200:
+            raise ValueError
+        return json.loads(raw)
+    except ValueError:
+        raise Fail(5, "ollama", "Ollama gave HTTP %d or no JSON for %s" % (resp.status, path))
+
+
+def check_model(host, port, model):
+    """The model is installed in this Ollama and runs on this machine: a cloud model would send the text away."""
+    if not isinstance(model, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,200}", model):
+        raise refuse("model", "the model name is not a model name")
+    low = model.lower()
+    if low.startswith(("claude", "anthropic")) or low in CLAUDE_NAMES:
+        raise refuse("model", "a Claude model is not a local model")
+    cloud = refuse("cloud-model", "cloud model; only models that run on this machine")
+    if low.endswith((":cloud", "-cloud")):
+        raise cloud
+    listing = call(host, port, "/api/tags")
+    try:
+        models = {entry["name"]: entry for entry in listing["models"]}
+    except (KeyError, TypeError):
+        raise Fail(5, "ollama", "no model list from Ollama")
+    entry = models.get(model) or models.get(model + ":latest")
+    if entry is None:
+        raise Fail(5, "model-missing", "the model is not installed in this Ollama")
+    if entry.get("remote_host") or entry.get("remote_model"):
+        raise cloud
+    return entry
+
+
+def fence_profile(port):
+    # one allow rule only, one port: (local ip "localhost:*") also matches an unbound outbound socket and opens the network
+    return '(version 1)(allow default)(deny network*)(allow network* (remote ip "localhost:%d"))' % port
+
+
+def run_probe(sandbox, profile, host, port):
+    other = socket.socket()
+    try:
+        other.bind(("127.0.0.1", 0))
+        other.listen()
+        run = subprocess.run([sandbox, "-p", profile, sys.executable, "-I", "-c", PROBE, host, str(port),
+                              str(other.getsockname()[1])], capture_output=True, text=True, timeout=30)
+        return run.stdout.splitlines()
+    except (OSError, subprocess.SubprocessError):
+        return []
+    finally:
+        other.close()
+
+
+def check_fence(sandbox, host, port):
+    if not os.access(sandbox, os.X_OK):
+        raise refuse("fence", "%s is missing, so the network cannot be limited to Ollama (macOS only)" % sandbox)
+    got = run_probe(sandbox, fence_profile(port), host, port)
+    if got != FENCED:
+        raise refuse("fence", "the network fence check failed: %s" % ("; ".join(got)[:200] or "the probe did not run"))
+
+
+def prove_local(config, sandbox):
+    """Everything that can be known without loading the model: (host, port, its /api/tags entry, its /api/ps entry)."""
+    host, port = loopback_target(config["url"])
+    entry = check_model(host, port, config["model"])
+    check_fence(sandbox, host, port)
+    loaded = running_model(host, port, config["model"])
+    check_memory(config, 0 if loaded else entry.get("size"))
+    if loaded:
+        check_context(config, loaded)
+    elif not is_mlx(entry) and not 0 < own_context(host, port, config["model"]) <= config["context"]:
+        raise refuse("context", "this model is loaded with the context of its own parameters or of the server: give it "
+                                "\"PARAMETER num_ctx %d\" (a Modelfile FROM it) and name that model" % config["context"])
+    return host, port, entry, loaded
+
+
+# ---- the machine comes first ---------------------------------------------------------------------------------------
+
+def later(reason, message):
+    return Fail(9, reason, "not now: " + message)
+
+
+def read_memory():
+    """(memory pressure level, bytes that are free, inactive or purgeable) as macOS reports them."""
+    def output(command):
+        return subprocess.run(command, capture_output=True, text=True, timeout=10, check=True).stdout
+    try:
+        level = int(output([SYSCTL, "-n", "kern.memorystatus_vm_pressure_level"]).strip())
+        text = output([VM_STAT])
+        page = int(re.search(r"page size of (\d+) bytes", text).group(1))
+        pages = sum(int(re.search(r"^Pages %s:\s+(\d+)\." % name, text, re.M).group(1))
+                    for name in ("free", "inactive", "purgeable"))
+    except (OSError, ValueError, AttributeError, subprocess.SubprocessError):
+        raise later("memory", "the memory state of this machine cannot be read")
+    return level, pages * page
+
+
+def check_memory(config, model_bytes):
+    """model_bytes is 0 for a model that is in memory already."""
+    level, free = read_memory()
+    if level > 1:
+        raise later("memory", "macOS reports memory pressure (level %d)" % level)
+    if type(model_bytes) is not int or model_bytes < 0:
+        raise later("memory", "Ollama does not say how large the model is")
+    need = model_bytes + config["reserve_gb"] * GIB
+    if free < need:
+        raise later("memory", "%.0f GB of memory free or reclaimable, the job needs %.0f GB (model and reserve)"
+                    % (free / GIB, need / GIB))
+
+
+def running_model(host, port, model):
+    """The /api/ps entry of the model when it is in memory, else None."""
+    listing = call(host, port, "/api/ps")
+    try:
+        for entry in listing["models"]:
+            if entry["name"] in (model, model + ":latest"):
+                return entry
+    except (KeyError, TypeError):
+        raise Fail(5, "ollama", "no list of loaded models from Ollama")
+    return None
+
+
+def is_mlx(entry):
+    """An MLX (safetensors) model keeps the context it was loaded with; others are loaded anew for each request's own."""
+    return (entry.get("details") or {}).get("format") == "safetensors"
+
+
+def own_context(host, port, model):
+    """The num_ctx parameter the model carries, 0 without one."""
+    shown = call(host, port, "/api/show", {"model": model})
+    found = re.search(r"^num_ctx\s+(\d+)\s*$", str(shown.get("parameters") or "") if isinstance(shown, dict) else "", re.M)
+    return int(found.group(1)) if found else 0
+
+
+def check_context(config, loaded):
+    context = loaded.get("context_length")
+    if type(context) is not int or not 0 < context <= config["context"]:
+        raise later("context", "another program holds the model with a context of %s (the limit here is %d); it can run "
+                               "after the model has left memory" % (context, config["context"]))
+
+
+def load_model(config, host, port, entry, timeout):
+    """Put a model that is not in memory there, with the bounded context and the short keep-alive. A later request that
+    names neither leaves both as they are. The /api/ps entry, after checking that the context is the bounded one."""
+    body = {"model": config["model"], "keep_alive": config["keep_alive"], "stream": False}
+    if is_mlx(entry):
+        body["options"] = {"num_ctx": config["context"]}
+    call(host, port, "/api/generate", body, timeout)
+    loaded = running_model(host, port, config["model"])
+    if not loaded:
+        raise Fail(5, "ollama", "Ollama did not load the model")
+    check_context(config, loaded)
+    return loaded
+
+
+# ---- records and slots ---------------------------------------------------------------------------------------------
+
+def write_private(path, text):
+    """Atomic, mode 600."""
+    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".tmp-")
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    os.replace(tmp, path)
+
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+    except PermissionError:
+        return True
+    except (OSError, TypeError, OverflowError):
+        return False
+    return True
+
+
+def read_records(state):
+    """Every job record; a queued or running one whose process is gone reads as failed."""
+    records = []
+    jobs = os.path.join(state, "jobs")
+    for name in sorted(os.listdir(jobs)) if os.path.isdir(jobs) else []:
+        if not name.endswith(".json"):
+            continue
+        try:
+            with open(os.path.join(jobs, name), encoding="utf-8") as fh:
+                record = json.load(fh)
+            record["state"], record["id"]
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        if record["state"] in ("queued", "running") and not alive(record.get("pid")):
+            record.update(state="failed", reason="died",
+                          finished_at=record.get("started_at") or record.get("queued_at"))
+        records.append(record)
+    return records
+
+
+def prune(state, now):
+    for record in read_records(state):
+        if record["state"] in ("done", "failed") and (record.get("finished_at") or 0) < now - KEEP_SEC:
+            for path in (os.path.join(state, "jobs", record["id"] + ".json"),
+                         os.path.join(state, "results", record["id"] + ".txt")):
+                try:
+                    os.unlink(path)
+                except OSError:
+                    pass
+
+
+def reserve_number():
+    """A job number of the session's ledger, so a local job and a Claude job never share one. No ledger row stays: a
+    local job is in no list the cap counts. None when the ledger cannot give one."""
+    ledger = os.path.join(PLUGIN, "hud", "scripts", "ledger.sh")
+    try:
+        out = subprocess.run(["bash", ledger, "job", "next"], capture_output=True, text=True, timeout=30)
+        number = int(out.stdout.strip()) if out.returncode == 0 else None
+        if number is not None:
+            subprocess.run(["bash", ledger, "finish", str(number)], capture_output=True, timeout=30)
+        return number
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def acquire_slot(slots, wait, count):
+    """One of count machine-wide locks; the kernel frees it when the last holder is gone."""
+    os.makedirs(slots, mode=0o700, exist_ok=True)
+    deadline = time.monotonic() + wait
+    while True:
+        for number in range(1, count + 1):
+            fd = os.open(os.path.join(slots, "slot-%d.lock" % number), os.O_RDWR | os.O_CREAT, 0o600)
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return fd
+            except OSError:
+                os.close(fd)
+        if time.monotonic() >= deadline:
+            raise Fail(8, "no-slot", "no free slot: %d local job(s) ran for the whole wait" % count)
+        time.sleep(0.2)
+
+
+# ---- the session ---------------------------------------------------------------------------------------------------
+
+def readable_dir(path):
+    real = os.path.realpath(path)
+    if not os.path.isdir(real):
+        raise refuse("dir", "--dir is not a folder")
+    home = os.path.realpath(os.path.expanduser("~"))
+    # compare files, not names: macOS ignores case, and /System/Volumes/Data is a second path to /Users
+    for above in (home, "/System/Volumes/Data" + home):
+        while True:
+            if os.path.exists(above) and os.path.samefile(real, above):
+                raise refuse("dir", "--dir must not be / , your home folder or a folder above it")
+            if above == os.path.dirname(above):
+                break
+            above = os.path.dirname(above)
+    return real
+
+
+def session_env(scratch, url, model):
+    """Built from nothing: no variable of the caller (key, base URL, proxy, provider switch) reaches the session."""
+    env = {"HOME": scratch, "CLAUDE_CONFIG_DIR": os.path.join(scratch, "config"), "TMPDIR": scratch,
+           "CLAUDE_CODE_TMPDIR": scratch, "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "LANG": "en_US.UTF-8",
+           "ANTHROPIC_BASE_URL": url, "ANTHROPIC_AUTH_TOKEN": "ollama", "ANTHROPIC_API_KEY": "",
+           "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1", "DISABLE_TELEMETRY": "1", "DISABLE_ERROR_REPORTING": "1",
+           "DISABLE_AUTOUPDATER": "1", "CLAUDE_CODE_ATTRIBUTION_HEADER": "0"}
+    for name in ("ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+                 "ANTHROPIC_SMALL_FAST_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL"):
+        env[name] = model
+    return env
+
+
+def session_command(sandbox, port, claude, model):
+    return [sandbox, "-p", fence_profile(port), claude, "--print", "--model", model, "--restricted", "--tools", TOOLS,
+            "--disallowedTools", *DENIED_READS, "--strict-mcp-config", "--disable-slash-commands",
+            "--no-session-persistence", "--permission-prompts", "none", "--output-format", "stream-json", "--verbose"]
+
+
+def run_session(command, cwd, env, prompt, timeout, slot):
+    # stderr is dropped: it can quote the question or a file. The child holds the slot lock too, so a job whose
+    # launcher was killed still counts until the session ends.
+    proc = subprocess.Popen(command, cwd=cwd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                            stderr=subprocess.DEVNULL, start_new_session=True, pass_fds=(slot,))
+    try:
+        out, _ = proc.communicate(prompt, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        raise Fail(4, "timeout", "timed out after %gs" % timeout)
+    finally:
+        if proc.poll() is None:
+            os.killpg(proc.pid, signal.SIGKILL)
+            proc.communicate()
+    return proc.returncode, out.decode("utf-8", "replace")
+
+
+def read_stream(code, text):
+    tool_calls, result = 0, {}
+    for line in text.splitlines():
+        try:
+            event = json.loads(line)
+            if event["type"] == "assistant":
+                tool_calls += sum(b.get("type") == "tool_use" for b in event["message"]["content"])
+            elif event["type"] == "result":
+                result = event
+        except (ValueError, KeyError, TypeError, AttributeError):
+            continue
+    answer = result.get("result")
+    if code or result.get("is_error") or result.get("subtype") != "success" or not str(answer or "").strip():
+        raise Fail(6, "session", "the session failed (claude exit %d, %s)" % (code, result.get("subtype") or "no result"))
+    usage = result.get("usage") or {}
+    return str(answer), {"tool_calls": tool_calls, "input_tokens": usage.get("input_tokens") or 0,
+                         "cache_read_tokens": usage.get("cache_read_input_tokens") or 0,
+                         "output_tokens": usage.get("output_tokens") or 0,
+                         "denied": len(result.get("permission_denials") or [])}
+
+
+# ---- what the answer of a kind must pass ---------------------------------------------------------------------------
+
+def inside(folder, path):
+    """The file a relative path names inside folder, else None."""
+    if not path or os.path.isabs(path) or path.startswith("./"):
+        return None
+    real = os.path.realpath(os.path.join(folder, path))
+    return real if real.startswith(folder.rstrip("/") + "/") and os.path.isfile(real) else None
+
+
+def check_answer(check, answer, folder, expect):
+    """(reason or None, the text to keep). Reasons are codes: they never quote the answer."""
+    if check == "file-line":
+        # no \b: in a Chinese answer the letters around "path:12" count as word characters
+        refs = [(path, int(line)) for path, line in re.findall(r"([\w.@+/-]+):(\d{1,7})(?![0-9A-Za-z_])", answer)
+                if re.search(r"[./]", path) and re.search(r"[A-Za-z_]", path)]
+        if not refs:
+            return "check-no-reference", answer
+        for path, line in refs:
+            # the name as written, else without the words stuck to its front (no space after Chinese text)
+            target = inside(folder, path) or inside(folder, re.search(r"[\x21-\x7e]*$", path).group())
+            if target is None:
+                return "check-bad-reference", answer
+            with open(target, "rb") as fh:
+                if not 1 <= line <= sum(1 for _ in fh):
+                    return "check-bad-reference", answer
+    elif check == "json":
+        fenced = re.fullmatch(r"\s*```[a-z]*\n(.*?)\n?```\s*", answer, re.S)
+        body = fenced.group(1) if fenced else answer.strip()
+        try:
+            items = json.loads(body)
+        except ValueError:
+            return "check-not-json", answer
+        if not isinstance(items, list) or not all(isinstance(item, dict) for item in items):
+            return "check-not-json", body
+        if len(items) != expect:
+            return "check-count", body
+        files = [inside(folder, item["file"]) if isinstance(item.get("file"), str) else None for item in items]
+        if None in files or len(set(files)) != len(files):
+            return "check-file", body
+        return None, body
+    return None, answer
+
+
+# ---- commands ------------------------------------------------------------------------------------------------------
+
+def parse_args(argv):
+    p = argparse.ArgumentParser(prog="local-job", description="Read-only jobs on a local model (loopback only).")
+    sub = p.add_subparsers(dest="command", required=True)
+    run = sub.add_parser("run", help="run one job; the question is read from stdin")
+    run.add_argument("--kind", required=True, help="an allowed kind of the config (default: lookup, extract)")
+    run.add_argument("--dir", default=".", help="folder the session may read (default: the current one)")
+    run.add_argument("--title", help="3-5 words for the record and the HUD; no content of the question")
+    run.add_argument("--expect", type=int, help="how many items a JSON answer must hold")
+    run.add_argument("--timeout", type=float, help="seconds for the session (default: the config, 600)")
+    sub.add_parser("check", help="prove the lane is local; starts nothing")
+    sub.add_parser("fence-check", help="macOS: the fence holds and the probe notices an open one")
+    return p.parse_args(argv)
+
+
+def handle_signals():
+    """End through the normal exit path, so the session is killed, its folder removed and the record closed."""
+    for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+        signal.signal(sig, lambda number, frame: sys.exit(128 + number))
+
+
+def run_job(args, stdin, stdout, stderr, claude, sandbox):
+    config = load_config()
+    kind = config["kinds"].get(args.kind)
+    if kind is None:
+        raise refuse("kind", "kind not allowed on the local lane (allowed: %s)" % (", ".join(config["kinds"]) or "none"))
+    if kind["check"] == "json" and (args.expect is None or args.expect < 1):
+        raise refuse("usage", "this kind needs --expect <number of items>")
+    timeout = args.timeout if args.timeout is not None else config["timeout"]
+    if not 0 < timeout <= 86400:
+        raise refuse("usage", "--timeout must be positive")
+    folder = readable_dir(args.dir)
+    prompt = stdin.read(MAX_PROMPT_BYTES + 1)
+    if len(prompt) > MAX_PROMPT_BYTES or not prompt.strip():
+        raise refuse("usage", "the question on stdin must hold 1 to %d bytes" % MAX_PROMPT_BYTES)
+    claude = claude or shutil.which("claude") or os.path.expanduser("~/.local/bin/claude")
+    if not os.access(claude, os.X_OK):
+        raise refuse("usage", "claude not found")
+    prove_local(config, sandbox)
+
+    state = state_dir()
+    now = time.time()
+    prune(state, now)
+    ident = "%d-%d" % (now, os.getpid())
+    number = reserve_number()
+    title = re.sub(r"[\x00-\x1f\x7f]", "", args.title or "local " + args.kind)[:60]
+    record = {"id": ident, "job": number, "title": title, "kind": args.kind, "model": config["model"],
+              "pid": os.getpid(), "state": "queued", "queued_at": now}
+    record_path = os.path.join(state, "jobs", ident + ".json")
+    label = "r%s" % number if number is not None else ident
+    save = lambda: write_private(record_path, json.dumps(record))
+    save()
+    slot = None
+    try:
+        slot = acquire_slot(slot_dir(), config["queue_timeout"], config["max_jobs"])
+        # again: the wait may have been long, and the model, the server or the memory may have changed
+        host, port, entry, loaded = prove_local(config, sandbox)
+        record.update(state="running", started_at=time.time())
+        save()
+        loaded = loaded or load_model(config, host, port, entry, timeout)
+        record.update(memory_bytes=loaded.get("size"), context=loaded.get("context_length"))
+        with tempfile.TemporaryDirectory(prefix="local-job-") as scratch:
+            os.mkdir(os.path.join(scratch, "config"), 0o700)
+            question = prompt + b"\n\n" + kind.get("hint", "").encode()
+            code, text = run_session(session_command(sandbox, port, claude, config["model"]), folder,
+                                     session_env(scratch, base_url(host, port), config["model"]), question, timeout, slot)
+        answer, stats = read_stream(code, text)
+        reason, answer = check_answer(kind["check"], answer, folder, args.expect)
+        result = os.path.join(state, "results", ident + ".txt")
+        write_private(result, answer if answer.endswith("\n") else answer + "\n")
+        record.update(stats, result=result, state="failed" if reason else "done", reason=reason,
+                      finished_at=time.time())
+        save()
+        print("%s %s result=%s seconds=%.1f tokens=%d tool_calls=%d%s%s" % (
+            label, record["state"], result, record["finished_at"] - record["started_at"],
+            stats["input_tokens"] + stats["cache_read_tokens"] + stats["output_tokens"], stats["tool_calls"],
+            " refused_reads=%d" % stats["denied"] if stats["denied"] else "",
+            " reason=%s" % reason if reason else ""), file=stdout)
+        return 7 if reason else 0
+    except BaseException as exc:
+        record.update(state="failed", reason=getattr(exc, "reason", "stopped"), finished_at=time.time())
+        save()
+        if isinstance(exc, Fail):
+            print("%s failed reason=%s" % (label, exc.reason), file=stdout)
+        raise
+    finally:
+        if slot is not None:
+            os.close(slot)
+
+
+def fence_check(stdout, sandbox):
+    """The real profile passes the probe, and the two open rules of the past do not: a probe that cannot fail proves nothing."""
+    server = socket.socket()
+    server.bind(("127.0.0.1", 0))
+    server.listen()
+    port = server.getsockname()[1]
+    try:
+        check_fence(sandbox, "127.0.0.1", port)
+        for rule in ('(local ip "localhost:*")', '(remote ip "localhost:*")'):
+            if run_probe(sandbox, fence_profile(port) + "(allow network* %s)" % rule, "127.0.0.1", port) == FENCED:
+                raise refuse("fence", "the probe did not notice the open rule %s" % rule)
+    finally:
+        server.close()
+    print("fence ok: one loopback port only, and the probe notices an open rule", file=stdout)
+    return 0
+
+
+def main(argv=None, stdin=None, stdout=None, stderr=None, claude=None, sandbox=SANDBOX):
+    stdout, stderr = stdout or sys.stdout, stderr or sys.stderr
+    try:
+        args = parse_args(argv)
+        if args.command == "fence-check":
+            return fence_check(stdout, sandbox)
+        if args.command == "check":
+            config = load_config()
+            host, port = prove_local(config, sandbox)[:2]
+            print("local: ok url=%s model=%s kinds=%s" % (base_url(host, port), config["model"],
+                                                          ",".join(config["kinds"])), file=stdout)
+            return 0
+        return run_job(args, stdin or sys.stdin.buffer, stdout, stderr, claude, sandbox)
+    except Fail as exc:
+        print("local-job: %s" % exc, file=stderr)
+        return exc.code
+
+
+if __name__ == "__main__":
+    handle_signals()
+    sys.exit(main())
