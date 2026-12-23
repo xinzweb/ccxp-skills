@@ -1,0 +1,50 @@
+"""A stub Ollama on loopback for tests (T20261223-166071). No model, no network.
+
+Usage: python3 local_stub_ollama.py <folder>   serves <folder>/{version,tags,ps,show}.json as /api/{version,tags,ps,show},
+writes its port to <folder>/port, one "METHOD path" line per request to <folder>/requests and each /api/generate body to
+<folder>/loads. A load puts the model in ps.json, with the asked context (or <folder>/load_ctx, to ignore the request).
+"""
+import http.server
+import json
+import os
+import sys
+
+FOLDER = sys.argv[1]
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def load(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        with open(os.path.join(FOLDER, "loads"), "a") as fh:
+            fh.write(json.dumps(body, sort_keys=True) + "\n")
+        context = (body.get("options") or {}).get("num_ctx", 262144)
+        forced = os.path.join(FOLDER, "load_ctx")
+        if os.path.isfile(forced):
+            context = int(open(forced).read())
+        with open(os.path.join(FOLDER, "ps.json"), "w") as fh:
+            json.dump({"models": [{"name": body["model"], "size": 1000, "context_length": context}]}, fh)
+
+    def do_GET(self):
+        if self.path == "/api/generate":
+            self.load()
+        with open(os.path.join(FOLDER, "requests"), "a") as fh:
+            fh.write("%s %s\n" % (self.command, self.path))
+        name = os.path.join(FOLDER, self.path.rsplit("/", 1)[-1] + ".json")
+        found = self.path.startswith("/api/") and os.path.isfile(name)
+        body = open(name, "rb").read() if found else b"{}"
+        self.send_response(200 if found or self.path == "/api/generate" else 404)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    do_POST = do_GET
+
+    def log_message(self, *args):
+        pass
+
+
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+with open(os.path.join(FOLDER, "port.tmp"), "w") as fh:
+    fh.write(str(server.server_address[1]))
+os.replace(os.path.join(FOLDER, "port.tmp"), os.path.join(FOLDER, "port"))
+server.serve_forever()
