@@ -467,7 +467,9 @@ def read_records(state):
             record["state"], record["id"]
         except (OSError, ValueError, KeyError, TypeError):
             continue
-        if record["state"] in ("queued", "running") and not alive(record.get("pid")):
+        due = record.get("deadline")
+        late = type(due) in (int, float) and due < time.time()   # its process id may be another program's by now
+        if record["state"] in ("queued", "running") and (late or not alive(record.get("pid"))):
             record.update(state="failed", reason="died",
                           finished_at=record.get("started_at") or record.get("queued_at"))
         records.append(record)
@@ -653,7 +655,7 @@ def number_of(value):
 
 def hud_probe():
     """Two GETs that load nothing and renew no keep-alive; nothing else is asked, and only of a loopback address."""
-    seen = {"up": False, "model": None, "memory": None, "others": 0, "pressure": None}
+    seen = {"up": None, "model": None, "memory": None, "others": 0, "pressure": None}
     try:
         seen["pressure"] = read_pressure()
     except (OSError, ValueError, subprocess.SubprocessError):
@@ -661,6 +663,10 @@ def hud_probe():
     try:
         config = load_config()
         host, port = loopback_target(config["url"])
+    except Fail:
+        return seen
+    seen["up"] = False
+    try:
         call(host, port, "/api/version", timeout=0.5)
         seen["up"] = True
         models = running_models(host, port, timeout=0.5)
@@ -682,7 +688,7 @@ def hud_jobs(state, now):
     def listed(wanted, since):
         return [{"job": r.get("job") if type(r.get("job")) is int else None, "title": shown_text(r.get("title")),
                  "minutes": int(max(0, now - (number_of(r.get(since)) or now)) // 60)}
-                for r in records if r["state"] == wanted][:10]
+                for r in records if r["state"] == wanted][:100]
 
     ended = [r for r in records if r["state"] in ("done", "failed") and number_of(r.get("finished_at"))]
     of_today = [r for r in ended if datetime.date.fromtimestamp(number_of(r["finished_at"])) == today]
@@ -744,7 +750,8 @@ def run_job(args, stdin, stdout, stderr, claude, sandbox):
     number = reserve_number()
     title = re.sub(r"[\x00-\x1f\x7f]", "", args.title or "local " + args.kind)[:60]
     record = {"id": ident, "job": number, "title": title, "kind": args.kind, "model": config["model"],
-              "pid": os.getpid(), "state": "queued", "queued_at": now}
+              "pid": os.getpid(), "state": "queued", "queued_at": now,
+              "deadline": now + config["queue_timeout"] + 120}
     record_path = os.path.join(state, "jobs", ident + ".json")
     label = "r%s" % number if number is not None else ident
     save = lambda: write_private(record_path, json.dumps(record))
@@ -754,7 +761,9 @@ def run_job(args, stdin, stdout, stderr, claude, sandbox):
         slot = acquire_slot(slot_dir(), config["queue_timeout"], config["max_jobs"])
         # again: the wait may have been long, and the model, the server or the memory may have changed
         host, port, entry, loaded = wait_until_stable(config, sandbox, prove_local(config, sandbox))
-        record.update(state="running", started_at=time.time())
+        started = time.time()
+        # the load and the session may each take the whole time limit
+        record.update(state="running", started_at=started, deadline=started + 2 * timeout + 120)
         save()
         loaded = loaded or load_model(config, host, port, entry, timeout)
         record.update(memory_bytes=loaded.get("size"), context=loaded.get("context_length"))

@@ -3712,3 +3712,10 @@ test('local data from the helper: untrusted values are cleaned, anything unusabl
     { up: true, model: 'ab', memory: null, others: 0, pressure: 4, running: [{ job: null, title: 'x'.repeat(60), minutes: 0 }], queued: [], doneToday: 2, failedToday: 0, tokensToday: 0, failedRecent: false })
   for (const bad of [null, undefined, 'x', 7, []]) expect(parsed(bad)).toBeNull()
 })
+
+test('local row: every job is counted, five are named', async () => {
+  const jobs = Array.from({ length: 15 }, (_, i) => ({ job: i + 1, title: 't', minutes: 0 }))
+  const parsed = parseHelper(JSON.stringify({ ...JSON.parse(HELPER), local: { up: true, queued: jobs } }))!.local!
+  expect(parsed.queued.length).toBe(15)
+  expect(laneRow({ ...LANE, queued: jobs })[0]).toContain('15 queued: r1 t 0m, r2 t 0m, r3 t 0m, r4 t 0m, r5 t 0m, +10')
+})

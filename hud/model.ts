@@ -72,7 +72,7 @@ function parseLocal(x: unknown): LocalLane | null {
   const o = x as Record<string, unknown>
   const whole = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0)
   const text = (v: unknown) => (typeof v === 'string' ? v.replace(/[\x00-\x1f\x7f-\x9f]/g, '').slice(0, 60) : '')
-  const jobs = (v: unknown): LocalJob[] => (Array.isArray(v) ? v : []).slice(0, 10).flatMap((j: unknown) => {
+  const jobs = (v: unknown): LocalJob[] => (Array.isArray(v) ? v : []).slice(0, 100).flatMap((j: unknown) => {
     if (typeof j !== 'object' || j === null || Array.isArray(j)) return []
     const r = j as Record<string, unknown>
     return [{ job: typeof r.job === 'number' && Number.isInteger(r.job) && r.job > 0 ? r.job : null, title: text(r.title), minutes: whole(r.minutes) }]
@@ -105,7 +105,8 @@ function localSegs(l: LocalLane): Seg[] {
 /** The cells of the details LOCAL row. */
 function localDetail(l: LocalLane): Seg[][] {
   const count = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : `${n}`)
-  const list = (jobs: LocalJob[]) => jobs.map(j => `${j.job === null ? '' : `r${j.job} `}${j.title} ${j.minutes}m`).join(', ')
+  // the first five by name, the rest as a count
+  const list = (jobs: LocalJob[]) => jobs.slice(0, 5).map(j => `${j.job === null ? '' : `r${j.job} `}${j.title} ${j.minutes}m`).join(', ') + (jobs.length > 5 ? `, +${jobs.length - 5}` : '')
   const cells: Seg[][] = []
   if (l.up !== null) cells.push([l.up ? { text: 'Ollama up' } : { text: 'Ollama down', dim: true }])
   if (l.up) {
