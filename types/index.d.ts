@@ -2,7 +2,7 @@
 // contract must be self-contained, so the shared shapes are defined here and the
 // module's files import them from '../types'.
 
-export type Field = 'repo' | 'branch' | 'task' | 'ap' | 'ctx' | 'jobs' | 'ci' | 'rate' | 'lastat' | 'ver' | 'queue' | 'nightly' | 'rca' | 'hub' | 'issues' | 'kpi' | 'bus'
+export type Field = 'repo' | 'branch' | 'task' | 'ap' | 'ctx' | 'jobs' | 'ci' | 'rate' | 'lastat' | 'ver' | 'queue' | 'nightly' | 'rca' | 'hub' | 'issues' | 'kpi' | 'bus' | 'local'
 
 /** Which CI run the band shows; unset (undefined) means no CI segment. */
 export type CiConfig = {
@@ -294,6 +294,30 @@ export type Bus = {
 /** How far the branch is from its remote (hud-behind.sh); absent data (0 behind and 0 ahead, detached, no reference) is null on the helper. */
 export type Behind = { behind: number; ahead: number; base: 'upstream' | 'origin' }
 
+/** A job of the local lane: its ledger number, its title and the whole minutes it has waited or run. */
+export type LocalJob = { job: number | null; title: string; minutes: number }
+
+/** The local lane (hud-local.sh): the Ollama server on this machine and the read-only jobs run on it. */
+export type LocalLane = {
+  /** null until the first probe answered. */
+  up: boolean | null
+  /** The model in memory, '' when none. */
+  model: string
+  /** Bytes the model uses, null when unknown; `others` = further models in memory. */
+  memory: number | null
+  others: number
+  /** macOS memory pressure level: 1 normal, above it the machine is short of memory; null when unknown. */
+  pressure: number | null
+  running: LocalJob[]
+  queued: LocalJob[]
+  doneToday: number
+  failedToday: number
+  /** Tokens today's local jobs handled, from the launcher's own numbers; not saved Claude tokens. */
+  tokensToday: number
+  /** A local job failed in the last hour. */
+  failedRecent: boolean
+}
+
 export type HelperData = {
   /** Repository name (origin's last path part, else the folder name); always present. */
   repo: string
@@ -333,6 +357,8 @@ export type HelperData = {
   rate_rounds?: { five_hour: ReadonlyArray<RateRound>; seven_day: ReadonlyArray<RateRound> }
   /** Throttling mode and per-window runout marker from `agent-pairing/scripts/usage-mode.sh --json` (T20261217-416803); absent when it cannot run. */
   usage_mode?: UsageMode
+  /** The local lane; null when the `local` cell is off or there is nothing to say. */
+  local?: LocalLane | null
   /** The anchor chip text from the registry record: `anchor`, `anchor · repo` after a /repo switch, `unanchored`; absent without a record. */
   anchor_chip?: string
   /** dev/TODO/queue.md breakdown; null when the repo has no queue. */

@@ -39,13 +39,14 @@
 #    "issues": null | {"open","undelivered","hwm"?: {"d180","d30","d7"}},   # opt-in customer-issue stats (stdin `issues` {repo,gh_config_dir?}); cached 15 min, detached refresh (hud-issues.sh)
 #    "trend": null | {"rows":[{"key","label","short","full"}]},   # weekly trend one-liners for queue / support / AP (hud-trend.sh): Monday-aligned UTC weeks, stock + flow + sparkline; answered from a cache (default 10 min), detached refresh, no network on a render; null when off (stdin `show_trend` false) or nothing is known
 #    "bus": null | {"setup","name","label","profile","owner","clash","unread","from","sent","received","delivered","queued","queued_late","window_days","truncated","address","sessions","others"},   # cross-account bus: setup, this session's agent name, who holds the name, counts of notes sent and received in the retention window, unread (live), other agents; local files only, counts and names (hud-bus.sh, _bus/bus.sh info --json); null when off or not set up for this profile
+#    "local": null | {"up","model","memory","others","pressure","running","queued","done_today","failed_today","tokens_today","failed_recent"},   # the local lane (hud-local.sh): Ollama state from a cache refreshed detached, jobs from the launcher's records; null when off (stdin `show_local` false) or nothing to say
 #    "behind": null | {"behind","ahead","base"},   # commits the branch is behind / ahead of its upstream ("base":"upstream") or origin's default branch ("origin"); null when 0/0, detached, or no reference (hud-behind.sh)
 #    "plugin": null | {"installed","latest","url"?},   # ccxp-skills version; latest = highest known release, null when unknown (hud-version.sh)
 #    "anchor_chip": "pointer · lsc-pa",   # (only when this session has a registry record) anchor, plus ` · <active repo>` after a /repo switch, `unanchored` when refused; one file read (sl-anchor-chip)
 #    "last_input_at": 0}        # epoch secs of this session's last prompt (0 = unknown)
 #
 # stdin also carries the mod's `ci` config ({workflow,branch?,repo?} or null) and
-# `ci_ttl` (poll seconds), `show_version` (bool, default true), `show_bus` (bool, default true), `show_trend` (bool, default true),
+# `ci_ttl` (poll seconds), `show_version` (bool, default true), `show_bus` (bool, default true), `show_local` (bool, default true), `show_trend` (bool, default true),
 # `rca_grace_minutes` (number, default 30), `issues` ({repo,gh_config_dir?} or null = off), `queue_source` ("default-branch" default, also for absent or unknown | "working-tree" opt-in). Never exits non-zero: any failure prints "{}" so the mod
 # keeps its last good snapshot. The only network use is the detached, cached,
 # time-limited CI lookup in hud-ci.sh; the only writes are its cache files (and the rate-limited detached `git fetch origin <default>` unless queue_source is working-tree, and only when a queue exists).
@@ -79,6 +80,8 @@ _HD_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$_HD_DIR/hud-hub.sh"
 # shellcheck source=hud-rate-cache.sh
 . "$_HD_DIR/hud-rate-cache.sh"
+# shellcheck source=hud-local.sh
+. "$_HD_DIR/hud-local.sh"
 
 hud-data() {
   local input cwd session_id ci_cfg ci_ttl show_version queue_source
@@ -220,6 +223,11 @@ hud-data() {
   bus=$(hud-bus-json "$(cd "$_HD_DIR/../.." && pwd)" "$show_bus" "$session_id" 2>/dev/null) || bus="null"
   [ -n "$bus" ] || bus="null"
 
+  local local_lane show_local
+  show_local=$(printf '%s' "$input" | jq -r 'if .show_local == false then 0 else 1 end' 2>/dev/null) || show_local=1
+  local_lane=$(hud-local-json "$show_local" 2>/dev/null) || local_lane="null"
+  [ -n "$local_lane" ] || local_lane="null"
+
   local plugin
   plugin=$(hud-version-json "$(cd "$_HD_DIR/../.." && pwd)" "$show_version" 2>/dev/null) || plugin="null"
   [ -n "$plugin" ] || plugin="null"
@@ -245,7 +253,7 @@ hud-data() {
   jq -n -c \
     --arg task_id "$task_id" --arg task_title "$task_title" \
     --arg branch "$branch" --arg worktree "$worktree" --arg cwd "$cwd" --arg slug "$slug" --arg top "$top" \
-    --arg head "$head" --arg dirty "$dirty" --arg gh_account "$gh_account" --arg rec "$rec" --argjson apstats "$ap_stats" --argjson apconfig "$ap_config" --argjson ledger "$ledger" --argjson session "$session" --argjson queue "$queue" --argjson chain "$chain" --argjson ci "$ci" --argjson kpi "$kpi" --argjson bus "$bus" --argjson nightly "$nightly" --argjson rca "$rca" --argjson hub "$hub" --argjson issues "$issues" --argjson trend "$trend" --argjson plugin "$plugin" --argjson behind "$behind" --argjson rate_rounds "$rate_rounds" --argjson usage_mode "$usage_mode" --arg repo "$repo_name" --arg active_repo "$active_name" --arg anchor_chip "$anchor_chip" --argjson last_input_at "$last_input_at" '
+    --arg head "$head" --arg dirty "$dirty" --arg gh_account "$gh_account" --arg rec "$rec" --argjson apstats "$ap_stats" --argjson apconfig "$ap_config" --argjson ledger "$ledger" --argjson session "$session" --argjson queue "$queue" --argjson chain "$chain" --argjson ci "$ci" --argjson kpi "$kpi" --argjson bus "$bus" --argjson local_lane "$local_lane" --argjson nightly "$nightly" --argjson rca "$rca" --argjson hub "$hub" --argjson issues "$issues" --argjson trend "$trend" --argjson plugin "$plugin" --argjson behind "$behind" --argjson rate_rounds "$rate_rounds" --argjson usage_mode "$usage_mode" --arg repo "$repo_name" --arg active_repo "$active_name" --arg anchor_chip "$anchor_chip" --argjson last_input_at "$last_input_at" '
     ($rec | split("\u001f")) as $f
     | {repo: $repo, task_id: $task_id, task_title: $task_title, chain: $chain, branch: $branch, worktree: $worktree,
        cwd: $cwd, repo_slug: (if $slug == "" then null else $slug end),
@@ -261,7 +269,7 @@ hud-data() {
          stuck_reason: $f[8], stop_reason: $f[9], merged: (($f[10] // "0") | tonumber? // 0),
          next_wake_at: (($f[11] // "") | tonumber? // 0),
          busy: (($f[12] // "") == "1"), current_task: ($f[13] // ""), busy_slots: (($f[14] // "") | tonumber? // 0), busy_routine: (($f[15] // "") | tonumber? // 0), stats: $apstats} end),
-       ap_config: $apconfig, ledger: $ledger, queue: $queue, ci: $ci, nightly: $nightly, kpi: $kpi, rca: $rca, hub: $hub, issues: $issues, trend: $trend, bus: $bus, plugin: $plugin, behind: $behind,
+       ap_config: $apconfig, ledger: $ledger, queue: $queue, ci: $ci, nightly: $nightly, kpi: $kpi, rca: $rca, hub: $hub, issues: $issues, trend: $trend, bus: $bus, plugin: $plugin, behind: $behind, local: $local_lane,
        last_input_at: $last_input_at}
       + (if $session then {session: {label: $session.label, others: $session.others, other_labels: $session.other_labels}} else {} end)
       + (if $anchor_chip != "" then {anchor_chip: $anchor_chip} else {} end)

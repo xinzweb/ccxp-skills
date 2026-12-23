@@ -4,6 +4,8 @@
   local-job.py run --kind <kind> [--dir <folder>] [--title <t>] [--expect <n>] [--timeout <s>]   question on stdin
   local-job.py check          prove the configured lane is local (URL, model, fence) without starting a session
   local-job.py fence-check    macOS: the fence holds, and the probe notices an open one (no model, no Ollama)
+  local-job.py hud-probe      for the HUD: is Ollama up, what is in memory (GET /api/version and /api/ps only)
+  local-job.py hud-jobs       for the HUD: the local jobs from the records (numbers and titles)
 
 It never asks the usage-mode gate, and the gate has no "local" exemption: this is the only way onto the local lane,
 and it can only start a local session. Nothing of the caller's environment reaches that session, and the command line
@@ -326,12 +328,19 @@ def later(reason, message):
     return Fail(9, reason, "not now: " + message)
 
 
+def output(command):
+    return subprocess.run(command, capture_output=True, text=True, timeout=10, check=True).stdout
+
+
+def read_pressure():
+    """macOS memory pressure level: 1 normal, 2 warning, 4 critical."""
+    return int(output([SYSCTL, "-n", "kern.memorystatus_vm_pressure_level"]).strip())
+
+
 def read_memory():
     """(memory pressure level, bytes that are free, inactive or purgeable) as macOS reports them."""
-    def output(command):
-        return subprocess.run(command, capture_output=True, text=True, timeout=10, check=True).stdout
     try:
-        level = int(output([SYSCTL, "-n", "kern.memorystatus_vm_pressure_level"]).strip())
+        level = read_pressure()
         text = output([VM_STAT])
         page = int(re.search(r"page size of (\d+) bytes", text).group(1))
         pages = sum(int(re.search(r"^Pages %s:\s+(\d+)\." % name, text, re.M).group(1))
@@ -354,9 +363,9 @@ def check_memory(config, model_bytes):
                     % (free / GIB, need / GIB))
 
 
-def running_models(host, port):
+def running_models(host, port, timeout=10):
     """The /api/ps entries: every model that is in memory."""
-    listing = call(host, port, "/api/ps")
+    listing = call(host, port, "/api/ps", timeout=timeout)
     models = listing.get("models") if isinstance(listing, dict) else None
     if not isinstance(models, list) or not all(isinstance(entry, dict) for entry in models):
         raise Fail(5, "ollama", "no list of loaded models from Ollama")
@@ -632,6 +641,59 @@ def check_answer(check, answer, folder, expect):
     return None, answer
 
 
+# ---- what the HUD shows --------------------------------------------------------------------------------------------
+
+def shown_text(value):
+    return re.sub(r"[\x00-\x1f\x7f-\x9f]", "", str(value or ""))[:60]
+
+
+def number_of(value):
+    return value if type(value) in (int, float) and 0 <= value < 1e15 else 0
+
+
+def hud_probe():
+    """Two GETs that load nothing and renew no keep-alive; nothing else is asked, and only of a loopback address."""
+    seen = {"up": False, "model": None, "memory": None, "others": 0, "pressure": None}
+    try:
+        seen["pressure"] = read_pressure()
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+    try:
+        config = load_config()
+        host, port = loopback_target(config["url"])
+        call(host, port, "/api/version", timeout=0.5)
+        seen["up"] = True
+        models = running_models(host, port, timeout=0.5)
+    except Fail:
+        return seen
+    if models:
+        own = (config["model"], "%s:latest" % config["model"])
+        first = next((m for m in models if m.get("name") in own), models[0])
+        seen.update(model=shown_text(first.get("name")), memory=number_of(first.get("size")) or None,
+                    others=len(models) - 1)
+    return seen
+
+
+def hud_jobs(state, now):
+    """Numbers and titles only: the records hold no question and no answer."""
+    records = read_records(state)
+    today = datetime.date.fromtimestamp(now)
+
+    def listed(wanted, since):
+        return [{"job": r.get("job") if type(r.get("job")) is int else None, "title": shown_text(r.get("title")),
+                 "minutes": int(max(0, now - (number_of(r.get(since)) or now)) // 60)}
+                for r in records if r["state"] == wanted][:10]
+
+    ended = [r for r in records if r["state"] in ("done", "failed") and number_of(r.get("finished_at"))]
+    of_today = [r for r in ended if datetime.date.fromtimestamp(number_of(r["finished_at"])) == today]
+    return {"running": listed("running", "started_at"), "queued": listed("queued", "queued_at"),
+            "done_today": sum(r["state"] == "done" for r in of_today),
+            "failed_today": sum(r["state"] == "failed" for r in of_today),
+            "tokens_today": int(sum(number_of(r.get(key)) for r in of_today
+                                    for key in ("input_tokens", "cache_read_tokens", "output_tokens"))),
+            "failed_recent": any(r["state"] == "failed" and r["finished_at"] >= now - 3600 for r in ended)}
+
+
 # ---- commands ------------------------------------------------------------------------------------------------------
 
 def parse_args(argv):
@@ -645,6 +707,8 @@ def parse_args(argv):
     run.add_argument("--timeout", type=float, help="seconds for the session (default: the config, 600)")
     sub.add_parser("check", help="prove the lane is local; starts nothing")
     sub.add_parser("fence-check", help="macOS: the fence holds and the probe notices an open one")
+    sub.add_parser("hud-probe", help="for the HUD: Ollama up and the model in memory, as JSON")
+    sub.add_parser("hud-jobs", help="for the HUD: the local jobs, as JSON")
     return p.parse_args(argv)
 
 
@@ -746,6 +810,10 @@ def main(argv=None, stdin=None, stdout=None, stderr=None, claude=None, sandbox=S
         args = parse_args(argv)
         if args.command == "fence-check":
             return fence_check(stdout, sandbox)
+        if args.command in ("hud-probe", "hud-jobs"):
+            seen = hud_probe() if args.command == "hud-probe" else hud_jobs(state_dir(), time.time())
+            print(json.dumps(seen), file=stdout)
+            return 0
         if args.command == "check":
             config = load_config()
             host, port = prove_local(config, sandbox)[:2]

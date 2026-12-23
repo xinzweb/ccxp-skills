@@ -95,6 +95,21 @@
       if (d.ledger.md) row(doc, l, 'file: ' + d.ledger.md, 'dim')
     }
 
+    if (has(d.local)) {
+      var o = d.local
+      var lo = section(doc, root, 'Local model')
+      var head = o.up === true ? 'Ollama up' : o.up === false ? 'Ollama down' : 'Ollama not asked yet'
+      if (o.model) head += ', ' + o.model + (typeof o.memory === 'number' ? ' (' + (o.memory / 1073741824).toFixed(1) + ' GB in memory)' : '')
+      row(doc, lo, head, o.up === true ? '' : 'dim')
+      if (num(o.pressure) > 1) row(doc, lo, 'memory pressure', 'bad')
+      var jobs = function (list, word) {
+        (Array.isArray(list) ? list : []).forEach(function (j) { if (has(j)) row(doc, lo, word + ': ' + (j.job ? 'r' + j.job + ' ' : '') + j.title + ' (' + num(j.minutes) + 'm)') })
+      }
+      jobs(o.running, 'running')
+      jobs(o.queued, 'queued')
+      row(doc, lo, 'today ' + num(o.done_today) + ' done, ' + num(o.failed_today) + ' failed, ' + num(o.tokens_today) + ' tokens handled locally', o.failed_recent ? 'bad' : 'dim')
+    }
+
     if (has(d.plugin)) {
       var p = section(doc, root, 'Release')
       row(doc, p, 'ccxp ' + (d.plugin.installed || '?') + (d.plugin.latest ? ' (latest ' + d.plugin.latest + ')' : ''))

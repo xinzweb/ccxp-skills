@@ -2423,6 +2423,7 @@ test('details: the nightly cell sits right after the CI cell in the CI row (firs
 // --- /hud details is a SUPERSET of /hud: every cell the band can show has a counterpart in details ---
 // A new Field (or band-only cell) added without a details counterpart fails here, so cells cannot be forgotten.
 const SUPERSET_MARK: Record<string, RegExp> = {
+  local: /^LOCAL +Ollama up/,
   repo: /acme\/widgets @ /,
   branch: /t20261021-354035-decouple/, // the branch rides on the repo line
   task: /T20261021-354035 /,
@@ -2462,6 +2463,7 @@ test('details is a superset of the band: every band cell has a details counterpa
     bus: { unread: 2, from: 'home' },
     plugin: PLUGIN_NEW,
     ci: { state: 'passing', at: Math.floor(DETAIL_NOW / 1000) - 7200 },
+    local: { up: true, model: 'stub:1b', memory: null, others: 0, pressure: null, running: [{ job: 9, title: 'find it', minutes: 1 }], queued: [], doneToday: 0, failedToday: 0, tokensToday: 0, failedRecent: false },
   }
   const cfgAll = { ...CI, fields: [...ALL_FIELDS] }
   const det = detailRows(s, cfgAll, 400, DETAIL_NOW).map(r => r.map(x => x.text).join(''))
@@ -2477,7 +2479,7 @@ test('details is a superset of the band: every band cell has a details counterpa
   }
   // And the band really does draw these cells with this fixture (so the check above is not vacuous).
   const bandText = text(band(s)) + '\n' + text(band(apOff))
-  for (const w of ['AP ', '✅', '📋', 'nightly +-++.-+', 'issues 12 open / 7 undelivered', 'BUS ✉2 "home"', 'ctx', 'stalled', 'stale', 'CI (', '40% ↻', 'acme/widgets', 'T20261021-354035']) expect(bandText, `band does not show ${w}`).toContain(w)
+  for (const w of ['AP ', '✅', '📋', 'nightly +-++.-+', 'issues 12 open / 7 undelivered', 'BUS ✉2 "home"', 'ctx', 'stalled', 'stale', 'CI (', '40% ↻', 'acme/widgets', 'T20261021-354035', '🦙 1']) expect(bandText, `band does not show ${w}`).toContain(w)
 })
 
 // --- the old details-on output, cell by cell (#1508): every one must still be in the sectioned layout ---
@@ -2691,7 +2693,7 @@ test('parseHelp / helpText: sections, aliases, index, unknown topic, missing sou
 // --- /hud help legend: one table in hud/legend.ts, never hand-written text (T20261216-143335) ---
 
 test('legend: the groups cover every row, each glyph has a meaning and an example, and the text has one line per glyph', () => {
-  expect(LEGEND.map(g => g.name)).toEqual(['WORK', 'QUEUE', 'AUTOPILOT', 'BUS', 'USAGE', 'CONTEXT', 'CI AND NIGHTLY', 'FAILURE', 'REPO', 'LAYOUT AND TREND'])
+  expect(LEGEND.map(g => g.name)).toEqual(['WORK', 'QUEUE', 'AUTOPILOT', 'BUS', 'USAGE', 'CONTEXT', 'CI AND NIGHTLY', 'FAILURE', 'REPO', 'LOCAL', 'LAYOUT AND TREND'])
   const text = legendText()
   const lines = text.split('\n')
   for (const g of LEGEND) {
@@ -3653,4 +3655,60 @@ test('usage mode (T20261220-125644, T20261221-292787): DAY and WEEK are drawn in
   const narrow = rateBand(red, 30)
   expect(text(narrow)).toBe('mode 🔴 R')
   expect(narrow.flat()[0]?.alert).toBe(true)
+})
+
+// --- the local lane: band cell and details LOCAL row (T20261223-305198) ---
+
+const LANE = { up: true, model: 'stub:1b', memory: 24 * 1024 ** 3, others: 0, pressure: 1, running: [], queued: [], doneToday: 0, failedToday: 0, tokensToday: 0, failedRecent: false }
+const laneBand = (lane: object | null, cols = 200) => text(bandRows(withHelper({ local: lane }) as any, DEFAULTS, cols, DETAIL_NOW))
+const laneRow = (lane: object | null, cols = 240) => detailRows(withHelper({ local: lane }) as any, DEFAULTS, cols, DETAIL_NOW).map(r => r.map(x => x.text).join('')).filter(l => l.startsWith('LOCAL'))
+const laneSegs = (lane: object) => bandRows(withHelper({ local: lane }) as any, DEFAULTS, 200, DETAIL_NOW).flat().filter(x => x.text.startsWith('🦙') || x.text === '!')
+const JOB = { job: 9, title: 'find handler', minutes: 3 }
+
+test('local cell: running jobs show the llama and their count in green; idle with a loaded model the llama alone, dim', async () => {
+  expect(laneSegs({ ...LANE, running: [JOB, JOB] })).toEqual([{ text: '🦙 2', color: 'success' }])
+  expect(laneSegs(LANE)).toEqual([{ text: '🦙', dim: true }])
+})
+
+test('local cell: no cell without a loaded model, with Ollama down or not yet asked, or with the switch off', async () => {
+  for (const lane of [{ ...LANE, model: '' }, { ...LANE, up: false }, { ...LANE, up: null }, null]) expect(laneBand(lane)).not.toContain('🦙')
+  const off = { ...DEFAULTS, fields: DEFAULTS.fields.filter(f => f !== 'local') }
+  expect(text(bandRows(withHelper({ local: { ...LANE, running: [JOB] } }) as any, off, 200, DETAIL_NOW))).not.toContain('🦙')
+})
+
+test('local cell: a failure in the last hour adds a red mark, also when nothing runs and Ollama is down', async () => {
+  const mark = { text: '!', color: 'error', bold: true }
+  expect(laneSegs({ ...LANE, running: [JOB], failedRecent: true })).toEqual([{ text: '🦙 1', color: 'success' }, mark])
+  expect(laneSegs({ ...LANE, up: false, model: '', failedRecent: true })).toEqual([{ text: '🦙' }, mark])
+})
+
+test('local cell: it follows the mode cell and goes early on a narrow row, before the mode', async () => {
+  const s = withHelper({ local: { ...LANE, running: [JOB] }, usage_mode: MODE({ label: 'DAY', known: true, used: 40, p: 9, cell: 9, fill: 4, colour: 'AMBER' }) }) as any
+  const wide = text(bandRows(s, DEFAULTS, 200, DETAIL_NOW))
+  expect(wide).toMatch(/mode 🟡 A │ 🦙 1/)
+  const narrow = text(bandRows(s, DEFAULTS, 30, DETAIL_NOW))
+  expect(narrow).toContain('mode 🟡 A')
+  expect(narrow).not.toContain('🦙')
+})
+
+test('local row: model and memory, jobs with number, title and minutes, today, tokens handled locally', async () => {
+  const row = laneRow({ ...LANE, running: [JOB], queued: [{ job: 10, title: 'read files', minutes: 1 }], doneToday: 4, failedToday: 1, tokensToday: 152_400 })[0]!
+  for (const part of ['Ollama up', 'stub:1b 24.0 GB in memory', '1 running: r9 find handler 3m', '1 queued: r10 read files 1m', 'today 4 done, 1 failed', '152k tokens handled locally']) expect(row).toContain(part)
+  expect(row).not.toContain('saved')
+  expect(row).not.toContain('memory pressure')
+})
+
+test('local row: down, no model loaded, memory pressure above normal (red), no row without data', async () => {
+  expect(laneRow({ ...LANE, up: false })[0]).toContain('Ollama down')
+  expect(laneRow({ ...LANE, model: '', memory: null })[0]).toContain('no model loaded')
+  const rows = detailRows(withHelper({ local: { ...LANE, pressure: 2 } }) as any, DEFAULTS, 240, DETAIL_NOW).flat()
+  expect(rows.find(x => x.text === '! memory pressure')?.color).toBe('error')
+  expect(laneRow(null)).toEqual([])
+})
+
+test('local data from the helper: untrusted values are cleaned, anything unusable is null', async () => {
+  const parsed = (local: unknown) => parseHelper(JSON.stringify({ ...JSON.parse(HELPER), local }))!.local
+  expect(parsed({ up: true, model: 'a\u0007b', memory: -1, others: 'x', pressure: 4, running: [{ job: 'r', title: 'x'.repeat(100), minutes: -3 }, 5], done_today: 2.7, failed_recent: 'yes' })).toEqual(
+    { up: true, model: 'ab', memory: null, others: 0, pressure: 4, running: [{ job: null, title: 'x'.repeat(60), minutes: 0 }], queued: [], doneToday: 2, failedToday: 0, tokensToday: 0, failedRecent: false })
+  for (const bad of [null, undefined, 'x', 7, []]) expect(parsed(bad)).toBeNull()
 })
