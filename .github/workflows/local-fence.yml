@@ -16,7 +16,8 @@ on:
   workflow_dispatch:
 jobs:
   local-fence:
-    runs-on: macos-latest
+    # an Intel image: hosted arm64 Macs can be out of capacity for longer than a job may wait; sandbox-exec is the same
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - run: /usr/bin/python3 agent-pairing/scripts/local-job.py fence-check
