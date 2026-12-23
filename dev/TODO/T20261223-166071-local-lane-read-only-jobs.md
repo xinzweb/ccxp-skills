@@ -15,7 +15,7 @@ description: A launcher for read-only jobs that run entirely on the local Ollama
 
 ## Problem
 
-- `agent-pairing/scripts/usage-mode.sh:55` gives AMBER 1 job and RED 0; every dispatch counts against it.
+- `agent-pairing/scripts/usage-mode.sh:46` gives AMBER 1 job and RED 0; every dispatch counts against it.
 - There is no way to run a job that costs nothing: `agent-pairing/scripts/job-launch.sh` starts `claude --bg` on the subscription only.
 - Owner, 2026-12-23, answering "local jobs spend no quota, can they be left out of the count? I suggest yes, read-only jobs first" (本地任务不花额度，能不能不算在里面？我建议可以，但先限只读的任务。): **"882 本地不算"**.
 
@@ -78,5 +78,5 @@ The owner's decision above and the job brief set scope and limits; no separate d
 |---|---|---|
 | `agent-pairing/scripts/dop-gate.sh` | `58-86` | the cap; unchanged |
 | `hooks/dop-hook.sh` | `9-22` | refuses numbered Agent dispatches; unchanged |
-| `agent-pairing/scripts/usage-mode.sh` | `55` | mode to number of jobs |
+| `agent-pairing/scripts/usage-mode.sh` | `46` | mode to number of jobs |
 | `agent-pairing/assets/ccxp-agent.md` | `92-95` | dispatcher's usage-mode rules |
