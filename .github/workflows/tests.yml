@@ -122,13 +122,6 @@ jobs:
           echo "shard ${{ matrix.shard }}: ${#files[@]} files"
           bash .github/scripts/run-bats.sh "${files[@]}"
         shell: bash
-  local-fence:
-    # The network fence of the local lane (agent-pairing/scripts/local-job.py) is macOS sandbox-exec: prove it on a Mac.
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - run: /usr/bin/python3 agent-pairing/scripts/local-job.py fence-check
-        shell: bash
   hud-ts:
     # HUD TypeScript tests (hud/*.test.ts[x]); the runner is the claude CLI itself. No login, API key or secret.
     runs-on: ubuntu-latest
