@@ -54,7 +54,7 @@ Private legal or medical text may be read only by the local lane, or as before t
 Checked before every start, and again after waiting for a slot. A failed check refuses the job:
 
 - the base URL is `http://` on `127.0.0.1`, `localhost` or `[::1]`;
-- every process that listens on that port is named `ollama` (`lsof`): a port forwarded by SSH or a container would send the text to another machine;
+- every process of yours that listens on that port is named `ollama` (`lsof`, which does not show another user's processes): a port forwarded by SSH or a container would send the text to another machine;
 - the model is installed in that Ollama, is not a `cloud` tag or a remote model, and is not a Claude name;
 - a `sandbox-exec` profile that allows that one port passes a probe: the port works, another local port, an outside address and listening on all interfaces are refused. The probe sends no packet outside. No `sandbox-exec` (Linux): no local lane.
 
