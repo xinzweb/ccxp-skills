@@ -7,8 +7,9 @@
 
 It never asks the usage-mode gate, and the gate has no "local" exemption: this is the only way onto the local lane,
 and it can only start a local session. Nothing of the caller's environment reaches that session, and the command line
-names no URL, model or tool. Before every start: the base URL is loopback, the model is installed in that Ollama and
-runs on this machine, and a sandbox-exec fence that allows that one port passes a probe. Anything else: refused.
+names no URL, model or tool. Before every start: the base URL is loopback, the process listening there is named ollama
+(a forwarded port would send the text away), the model is installed in it and runs on this machine, and a sandbox-exec
+fence that allows that one port passes a probe. Anything else: refused.
 
 The machine comes first: no job starts under memory pressure or without the model's size plus a reserve free (a loaded
 model counts as paid for), the model is loaded with a bounded context and leaves memory soon after the job, and one job
@@ -26,9 +27,10 @@ Exit codes:
   2 usage, or refused (not provably local) 6 session failed or gave no answer
   3 Ollama not reachable                  7 the answer failed the check of its kind (result file kept)
   4 timeout                               8 no free slot in time
-                                          9 not now: memory, or the model is held with a larger context
+                                          9 not now: memory, or another program's model or context is in the way
 """
 import argparse
+import datetime
 import fcntl
 import http.client
 import json
@@ -49,6 +51,8 @@ PLUGIN = os.path.dirname(os.path.dirname(HERE))
 SANDBOX = "/usr/bin/sandbox-exec"
 SYSCTL = "/usr/sbin/sysctl"
 VM_STAT = "/usr/bin/vm_stat"
+LSOF = "/usr/sbin/lsof"
+EXPIRY_MARGIN = 30   # a loaded model must stay this long, so the session's first request does not load it anew
 GIB = 1024 ** 3
 TOOLS = "Read,Grep,Glob"   # in code, never configurable: the local lane is read-only
 DENIED_READS = ("Read(**/.env*)", "Read(**/*.pem)", "Read(**/*.key)")
@@ -159,7 +163,7 @@ def load_config():
     for key in ("timeout", "queue_timeout"):
         if type(config[key]) not in (int, float) or not 0 < config[key] <= 86400:
             raise refuse("config", "%s must be seconds, above 0 and at most a day" % key)
-    for key, low, high in (("max_jobs", 1, MAX_JOBS), ("context", 4096, 262144), ("keep_alive", 1, 600),
+    for key, low, high in (("max_jobs", 1, MAX_JOBS), ("context", 4096, 262144), ("keep_alive", 30, 600),
                            ("reserve_gb", 0, 4096)):
         if type(config[key]) is not int or not low <= config[key] <= high:
             raise refuse("config", "%s must be a whole number from %d to %d" % (key, low, high))
@@ -207,6 +211,20 @@ def call(host, port, path, body=None, timeout=10):
         return json.loads(raw)
     except ValueError:
         raise Fail(5, "ollama", "Ollama gave HTTP %d or no JSON for %s" % (resp.status, path))
+
+
+def check_listener(port):
+    """A loopback address alone proves nothing: a port forwarded to another machine listens there too."""
+    try:
+        run = subprocess.run([LSOF, "-nP", "-iTCP:%d" % port, "-sTCP:LISTEN", "-Fc"], capture_output=True, text=True,
+                             timeout=15)
+    except (OSError, subprocess.SubprocessError):
+        raise refuse("listener", "cannot tell which process listens on port %d (lsof)" % port)
+    names = [line[1:] for line in run.stdout.splitlines() if line.startswith("c")]
+    if not names:
+        raise Fail(3, "unreachable", "Ollama is not reachable: no process of yours listens on port %d" % port)
+    if any(name != "ollama" for name in names):
+        raise refuse("listener", "port %d is not held by ollama alone, so the text could leave this machine" % port)
 
 
 def check_model(host, port, model):
@@ -262,15 +280,26 @@ def check_fence(sandbox, host, port):
 def prove_local(config, sandbox):
     """Everything that can be known without loading the model: (host, port, its /api/tags entry, its /api/ps entry)."""
     host, port = loopback_target(config["url"])
+    check_listener(port)
     entry = check_model(host, port, config["model"])
     check_fence(sandbox, host, port)
-    loaded = running_model(host, port, config["model"])
+    models = running_models(host, port)
+    loaded = next((m for m in models if m.get("name") in (config["model"], config["model"] + ":latest")), None)
+    if models and not loaded:
+        raise later("other-model", "Ollama holds another model; loading this one could push it out of memory")
     check_memory(config, 0 if loaded else entry.get("size"))
+    own = 0
+    if not is_mlx(entry):
+        own = own_context(host, port, config["model"])
+        if not 0 < own <= config["context"]:
+            raise refuse("context", "this model is loaded with the context of its own parameters or of the server: give "
+                                    "it \"PARAMETER num_ctx %d\" (a Modelfile FROM it) and name that model"
+                         % config["context"])
     if loaded:
         check_context(config, loaded)
-    elif not is_mlx(entry) and not 0 < own_context(host, port, config["model"]) <= config["context"]:
-        raise refuse("context", "this model is loaded with the context of its own parameters or of the server: give it "
-                                "\"PARAMETER num_ctx %d\" (a Modelfile FROM it) and name that model" % config["context"])
+        if own and loaded["context_length"] != own:
+            raise later("context", "another program holds the model with a context of %d, and a request would load it "
+                                   "anew with %d" % (loaded["context_length"], own))
     return host, port, entry, loaded
 
 
@@ -308,16 +337,42 @@ def check_memory(config, model_bytes):
                     % (free / GIB, need / GIB))
 
 
+def running_models(host, port):
+    """The /api/ps entries: every model that is in memory."""
+    listing = call(host, port, "/api/ps")
+    models = listing.get("models") if isinstance(listing, dict) else None
+    if not isinstance(models, list) or not all(isinstance(entry, dict) for entry in models):
+        raise Fail(5, "ollama", "no list of loaded models from Ollama")
+    return models
+
+
 def running_model(host, port, model):
     """The /api/ps entry of the model when it is in memory, else None."""
-    listing = call(host, port, "/api/ps")
+    return next((m for m in running_models(host, port) if m.get("name") in (model, model + ":latest")), None)
+
+
+def seconds_left(loaded):
+    """Seconds until the model leaves memory; 0 when Ollama's time cannot be read."""
+    text = re.sub(r"\.\d+", "", str(loaded.get("expires_at"))).replace("Z", "+00:00")
     try:
-        for entry in listing["models"]:
-            if entry["name"] in (model, model + ":latest"):
-                return entry
-    except (KeyError, TypeError):
-        raise Fail(5, "ollama", "no list of loaded models from Ollama")
-    return None
+        return datetime.datetime.fromisoformat(text).timestamp() - time.time()
+    except (ValueError, OverflowError, OSError):
+        return 0
+
+
+def wait_until_stable(config, sandbox, proof):
+    """A model about to leave memory would be loaded anew by the session, with the server's context and keep-alive and
+    no memory check: wait until it has left (or its time is renewed), and prove everything again."""
+    if not proof[3] or seconds_left(proof[3]) >= EXPIRY_MARGIN:
+        return proof
+    deadline = time.monotonic() + EXPIRY_MARGIN + 5
+    while True:
+        loaded = running_model(proof[0], proof[1], config["model"])
+        if not loaded or seconds_left(loaded) >= EXPIRY_MARGIN:
+            return prove_local(config, sandbox)
+        if time.monotonic() >= deadline:
+            raise later("context", "the model is about to leave memory and has not; try again")
+        time.sleep(0.5)
 
 
 def is_mlx(entry):
@@ -514,9 +569,12 @@ def read_stream(code, text):
 
 def inside(folder, path):
     """The file a relative path names inside folder, else None."""
-    if not path or os.path.isabs(path) or path.startswith("./"):
+    if not path or "\0" in path or os.path.isabs(path) or path.startswith("./"):
         return None
-    real = os.path.realpath(os.path.join(folder, path))
+    try:
+        real = os.path.realpath(os.path.join(folder, path))
+    except (OSError, ValueError):   # a name the system does not take
+        return None
     return real if real.startswith(folder.rstrip("/") + "/") and os.path.isfile(real) else None
 
 
@@ -533,15 +591,19 @@ def check_answer(check, answer, folder, expect):
             target = inside(folder, path) or inside(folder, re.search(r"[\x21-\x7e]*$", path).group())
             if target is None:
                 return "check-bad-reference", answer
-            with open(target, "rb") as fh:
-                if not 1 <= line <= sum(1 for _ in fh):
-                    return "check-bad-reference", answer
+            try:
+                with open(target, "rb") as fh:
+                    lines = sum(1 for _ in fh)
+            except OSError:
+                return "check-bad-reference", answer
+            if not 1 <= line <= lines:
+                return "check-bad-reference", answer
     elif check == "json":
         fenced = re.fullmatch(r"\s*```[a-z]*\n(.*?)\n?```\s*", answer, re.S)
         body = fenced.group(1) if fenced else answer.strip()
         try:
             items = json.loads(body)
-        except ValueError:
+        except (ValueError, RecursionError):
             return "check-not-json", answer
         if not isinstance(items, list) or not all(isinstance(item, dict) for item in items):
             return "check-not-json", body
@@ -611,7 +673,7 @@ def run_job(args, stdin, stdout, stderr, claude, sandbox):
     try:
         slot = acquire_slot(slot_dir(), config["queue_timeout"], config["max_jobs"])
         # again: the wait may have been long, and the model, the server or the memory may have changed
-        host, port, entry, loaded = prove_local(config, sandbox)
+        host, port, entry, loaded = wait_until_stable(config, sandbox, prove_local(config, sandbox))
         record.update(state="running", started_at=time.time())
         save()
         loaded = loaded or load_model(config, host, port, entry, timeout)

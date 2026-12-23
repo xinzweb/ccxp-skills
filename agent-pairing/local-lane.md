@@ -35,8 +35,9 @@ echo "<the question>" | python3 <plugin-dir>/agent-pairing/scripts/local-job.py 
 Checked before a job is queued and again before it starts; a reading that fails refuses the job.
 
 - Memory: no start when macOS reports a pressure level above normal (`kern.memorystatus_vm_pressure_level` above 1), or when free + inactive + purgeable memory is below the model's size plus `reserve_gb`. A model that is in memory already counts as paid for.
-- Context: the launcher loads the model with `context` tokens (default 65536; a model's own default can be several times that) and `keep_alive` seconds (default 60), so it leaves memory soon after the job. It never unloads a model and never changes one that another program loaded; a model held with a larger context means "not now".
-- An MLX (safetensors) model takes both at load time. Any other model is loaded anew by Ollama for each request's own context, so it must carry `PARAMETER num_ctx` within the bound, or it is refused.
+- Context: the launcher loads the model with `context` tokens (default 65536; a model's own default can be several times that) and `keep_alive` seconds (default 60, at least 30), so it leaves memory soon after the job.
+- Other programs' models are left alone: it never unloads one; another model in memory, or this one held with a larger context, means "not now". A model about to leave memory is waited for and loaded anew, so the session does not reload it unbounded.
+- An MLX (safetensors) model takes context and keep-alive at load time. Any other model is loaded anew by Ollama for each request's own context, so it must carry `PARAMETER num_ctx` within the bound, or it is refused.
 
 ## The answer is data
 
@@ -53,6 +54,7 @@ Private legal or medical text may be read only by the local lane, or as before t
 Checked before every start, and again after waiting for a slot. A failed check refuses the job:
 
 - the base URL is `http://` on `127.0.0.1`, `localhost` or `[::1]`;
+- every process that listens on that port is named `ollama` (`lsof`): a port forwarded by SSH or a container would send the text to another machine;
 - the model is installed in that Ollama, is not a `cloud` tag or a remote model, and is not a Claude name;
 - a `sandbox-exec` profile that allows that one port passes a probe: the port works, another local port, an outside address and listening on all interfaces are refused. The probe sends no packet outside. No `sandbox-exec` (Linux): no local lane.
 
