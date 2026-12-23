@@ -55,7 +55,7 @@ Checked before every start, and again after waiting for a slot. A failed check r
 
 - the base URL is `http://` on `127.0.0.1`, `localhost` or `[::1]`;
 - every process of yours that listens on that port is named `ollama` (`lsof`, which does not show another user's processes): a port forwarded by SSH or a container would send the text to another machine;
-- the model is installed in that Ollama, is not a `cloud` tag or a remote model, and is not a Claude name;
+- the model is not a Claude name and has no `cloud` in its name; it is in that Ollama's installed list with a real size on disk and a local format, and neither that entry nor `/api/show` names a remote host or remote model. A signed-in Ollama serves cloud models on the same loopback port, so the address alone proves nothing. A missing or unknown answer refuses;
 - a `sandbox-exec` profile that allows that one port passes a probe: the port works, another local port, an outside address and listening on all interfaces are refused. The probe sends no packet outside. No `sandbox-exec` (Linux): no local lane.
 
 The session is headless Claude Code with `--restricted`, the tools `Read`, `Grep` and `Glob`, its own empty config folder and an environment built from nothing. The command line takes no URL, model or tool.

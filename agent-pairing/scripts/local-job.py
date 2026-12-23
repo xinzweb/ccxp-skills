@@ -8,8 +8,9 @@
 It never asks the usage-mode gate, and the gate has no "local" exemption: this is the only way onto the local lane,
 and it can only start a local session. Nothing of the caller's environment reaches that session, and the command line
 names no URL, model or tool. Before every start: the base URL is loopback, the process listening there is named ollama
-(a forwarded port would send the text away), the model is installed in it and runs on this machine, and a sandbox-exec
-fence that allows that one port passes a probe. Anything else: refused.
+(a forwarded port would send the text away), the model is installed in it with its weights on disk and nothing says it
+is remote or a cloud model (a signed-in Ollama serves those on the same port), and a sandbox-exec fence that allows that
+one port passes a probe. Anything else, a missing or unknown answer included: refused.
 
 The machine comes first: no job starts under memory pressure or without the model's size plus a reserve free (a loaded
 model counts as paid for), the model is loaded with a bounded context and leaves memory soon after the job, and one job
@@ -60,6 +61,7 @@ LOOPBACK = ("127.0.0.1", "localhost", "::1")
 # names Claude Code would turn into a Claude model, never a local one
 CLAUDE_NAMES = ("sonnet", "opus", "haiku", "fable", "best", "default", "opusplan")
 MAX_JOBS = 2   # the most the config may ask for
+MIN_MODEL_BYTES = 50 * 1024 ** 2   # a model that runs here has its weights on disk; a cloud entry is a few hundred bytes
 MAX_PROMPT_BYTES = 400_000
 KEEP_SEC = 14 * 86400
 CHECKS = ("file-line", "json", "none")
@@ -227,15 +229,20 @@ def check_listener(port):
         raise refuse("listener", "port %d is not held by ollama alone, so the text could leave this machine" % port)
 
 
+def is_remote(answer):
+    return bool(answer.get("remote_host") or answer.get("remote_model"))
+
+
 def check_model(host, port, model):
-    """The model is installed in this Ollama and runs on this machine: a cloud model would send the text away."""
+    """The model is installed in this Ollama and runs on this machine: a cloud model would send the text away. Its
+    /api/tags entry. Everything the two answers about it must say is checked; what they do not say refuses."""
     if not isinstance(model, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,200}", model):
         raise refuse("model", "the model name is not a model name")
     low = model.lower()
     if low.startswith(("claude", "anthropic")) or low in CLAUDE_NAMES:
         raise refuse("model", "a Claude model is not a local model")
     cloud = refuse("cloud-model", "cloud model; only models that run on this machine")
-    if low.endswith((":cloud", "-cloud")):
+    if "cloud" in low:
         raise cloud
     listing = call(host, port, "/api/tags")
     try:
@@ -245,9 +252,19 @@ def check_model(host, port, model):
     entry = models.get(model) or models.get(model + ":latest")
     if entry is None:
         raise Fail(5, "model-missing", "the model is not installed in this Ollama")
-    if entry.get("remote_host") or entry.get("remote_model"):
+    if is_remote(entry):
         raise cloud
-    return entry
+    size, details = entry.get("size"), entry.get("details")
+    if type(size) is not int or size < MIN_MODEL_BYTES:
+        raise refuse("model", "Ollama lists no real size on disk for the model, so it may not run here")
+    if not isinstance(details, dict) or details.get("format") not in ("safetensors", "gguf"):
+        raise refuse("model", "Ollama does not say the model is in a format that runs here")
+    shown = call(host, port, "/api/show", {"model": model})
+    if not isinstance(shown, dict) or not isinstance(shown.get("details"), dict):
+        raise refuse("model", "Ollama does not describe the model, so it may not run here")
+    if is_remote(shown):
+        raise cloud
+    return entry, shown
 
 
 def fence_profile(port):
@@ -281,7 +298,7 @@ def prove_local(config, sandbox):
     """Everything that can be known without loading the model: (host, port, its /api/tags entry, its /api/ps entry)."""
     host, port = loopback_target(config["url"])
     check_listener(port)
-    entry = check_model(host, port, config["model"])
+    entry, shown = check_model(host, port, config["model"])
     check_fence(sandbox, host, port)
     models = running_models(host, port)
     loaded = next((m for m in models if m.get("name") in (config["model"], config["model"] + ":latest")), None)
@@ -290,7 +307,7 @@ def prove_local(config, sandbox):
     check_memory(config, 0 if loaded else entry.get("size"))
     own = 0
     if not is_mlx(entry):
-        own = own_context(host, port, config["model"])
+        own = own_context(shown)
         if not 0 < own <= config["context"]:
             raise refuse("context", "this model is loaded with the context of its own parameters or of the server: give "
                                     "it \"PARAMETER num_ctx %d\" (a Modelfile FROM it) and name that model"
@@ -380,10 +397,9 @@ def is_mlx(entry):
     return (entry.get("details") or {}).get("format") == "safetensors"
 
 
-def own_context(host, port, model):
-    """The num_ctx parameter the model carries, 0 without one."""
-    shown = call(host, port, "/api/show", {"model": model})
-    found = re.search(r"^num_ctx\s+(\d+)\s*$", str(shown.get("parameters") or "") if isinstance(shown, dict) else "", re.M)
+def own_context(shown):
+    """The num_ctx parameter the model carries, 0 without one. shown is its /api/show answer."""
+    found = re.search(r"^num_ctx\s+(\d+)\s*$", str(shown.get("parameters") or ""), re.M)
     return int(found.group(1)) if found else 0
 
 
