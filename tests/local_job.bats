@@ -46,22 +46,25 @@ exec "$@"
 STUB
   printf '#!/bin/bash\ncat "${0%%/*}/pressure"\n' >"$T/bin/sysctl"
   printf '#!/bin/bash\ncat "${0%%/*}/pages"\n' >"$T/bin/vm_stat"
-  chmod +x "$T/bin/claude" "$T/bin/sandbox-exec" "$T/bin/sysctl" "$T/bin/vm_stat"
+  printf '#!/bin/bash\ncat "${0%%/*}/listener"\n' >"$T/bin/lsof"
+  chmod +x "$T/bin/claude" "$T/bin/sandbox-exec" "$T/bin/sysctl" "$T/bin/vm_stat" "$T/bin/lsof"
+  printf 'p1\ncollama\nf3\n' >"$T/bin/listener"
   echo 1 >"$T/bin/pressure"
   memory 100
   printf '%s\n' "ollama-port allowed" "other-port refused" "outside refused" "listen-all refused" >"$T/bin/probe"
   answer 'The handler is in app.py:2 ANSWER-TEXT'
   # the launcher with the stub tools: only Python can swap them, no variable and no option can
   cat >"$T/harness.py" <<'PY'
-import importlib.util, sys
+import importlib.util, os, sys
 spec = importlib.util.spec_from_file_location("local_job", sys.argv[1])
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
-tools = sys.argv[2].rsplit("/", 1)[0]
-module.SYSCTL, module.VM_STAT = tools + "/sysctl", tools + "/vm_stat"
+tools = os.environ["TEST_TOOLS"]
+module.SYSCTL, module.VM_STAT, module.LSOF = tools + "/sysctl", tools + "/vm_stat", tools + "/lsof"
+module.EXPIRY_MARGIN = float(os.environ.get("TEST_MARGIN", "30"))
 sys.exit(module.main(sys.argv[3:], sandbox=sys.argv[2]))
 PY
-  export PATH="$T/bin:$PATH"
+  export PATH="$T/bin:$PATH" TEST_TOOLS="$T/bin"
 }
 
 teardown() {
@@ -82,7 +85,10 @@ memory() {
 }
 
 # loaded CTX: the model is in memory already, held with that context
-loaded() { jq -nc --argjson c "$1" '{models: [{name: "stub:1b", size: 7000, context_length: $c}]}' >"$BATS_TEST_TMPDIR/ollama/ps.json"; }
+loaded() {
+  jq -nc --argjson c "$1" --arg e "${2:-2099-01-01T00:00:00.123456789-06:00}" \
+    '{models: [{name: "stub:1b", size: 7000, context_length: $c, expires_at: $e}]}' >"$BATS_TEST_TMPDIR/ollama/ps.json"
+}
 
 loads() { cat "$BATS_TEST_TMPDIR/ollama/loads" 2>/dev/null; }
 
@@ -152,7 +158,7 @@ PY
   [[ "$output" != *-TEXT* ]]
   record | jq -e '.state == "done" and .job == 1 and .title == "find handler" and .kind == "lookup" and .model == "stub:1b"
     and .input_tokens == 100 and .output_tokens == 3 and .started_at >= .queued_at and .finished_at >= .started_at'
-  ! record | grep -q -- '-TEXT'
+  run grep -r -e '-TEXT' "$CCXP_LOCAL_DIR/jobs" "$CCXP_LEDGER_FILE"; [ "$status" -eq 1 ]
   grep -q 'QUESTION-TEXT' "$BATS_TEST_TMPDIR/bin/seen-prompt"
   grep -q 'relative/path:line' "$BATS_TEST_TMPDIR/bin/seen-prompt"   # the hint of the kind
 }
@@ -165,15 +171,14 @@ PY
 
 @test "the session: read-only tools, the configured model, a one-port fence, nothing of the caller's environment" {
   export ANTHROPIC_BASE_URL=https://api.anthropic.com CLAUDE_CODE_USE_BEDROCK=1 HTTPS_PROXY=http://proxy.example:1 \
-    ANTHROPIC_MODEL=claude-opus CALLER_MARKER=1
+    ANTHROPIC_MODEL=claude-opus ANTHROPIC_CUSTOM_HEADERS=x-marker:1 CALLER_MARKER=1
   run lookup; [ "$status" -eq 0 ]
   local env="$BATS_TEST_TMPDIR/bin/seen-env" args="$BATS_TEST_TMPDIR/bin/seen-args"
   grep -qx "ANTHROPIC_BASE_URL=http://127.0.0.1:$PORT" "$env"
   grep -qx 'ANTHROPIC_DEFAULT_SONNET_MODEL=stub:1b' "$env"
-  ! grep -qE '^(CLAUDE_CODE_USE_BEDROCK|HTTPS_PROXY|ANTHROPIC_MODEL|CALLER_MARKER|CCXP_LEDGER_FILE)=' "$env"
-  # every variable the session has is one the launcher builds (the last line: what bash adds to any script)
-  run bash -c "cut -d= -f1 '$env' | grep -vxE 'HOME|CLAUDE_CONFIG_DIR|TMPDIR|CLAUDE_CODE_TMPDIR|PATH|LANG|ANTHROPIC_[A-Z_]+|CLAUDE_CODE_[A-Z_]+|DISABLE_[A-Z_]+' | grep -vxE 'PWD|SHLVL|_|OLDPWD'"
-  [ -z "$output" ]
+  # exactly the variables the launcher builds, nothing else (PWD, SHLVL, _ and OLDPWD are what bash adds to a script)
+  run bash -c "cut -d= -f1 '$env' | grep -vxE 'PWD|SHLVL|_|OLDPWD' | LC_ALL=C sort | tr '\n' ' '"
+  [ "$output" = "ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN ANTHROPIC_BASE_URL ANTHROPIC_DEFAULT_HAIKU_MODEL ANTHROPIC_DEFAULT_OPUS_MODEL ANTHROPIC_DEFAULT_SONNET_MODEL ANTHROPIC_SMALL_FAST_MODEL CLAUDE_CODE_ATTRIBUTION_HEADER CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC CLAUDE_CODE_SUBAGENT_MODEL CLAUDE_CODE_TMPDIR CLAUDE_CONFIG_DIR DISABLE_AUTOUPDATER DISABLE_ERROR_REPORTING DISABLE_TELEMETRY HOME LANG PATH TMPDIR " ]
   grep -qx -- '--restricted' "$args"
   [ "$(grep -A1 -x -- '--tools' "$args" | tail -1)" = "Read,Grep,Glob" ]
   [ "$(grep -A1 -x -- '--model' "$args" | tail -1)" = "stub:1b" ]
@@ -197,7 +202,7 @@ PY
 
 @test "disguise: a base URL that is not loopback is refused, and no command line option names a model or URL" {
   local u
-  for u in https://api.anthropic.com http://192.168.1.5:11434 http://127.0.0.1.example.com:11434 https://127.0.0.1:11434 \
+  for u in https://api.anthropic.com http://192.0.2.7:11434 http://127.0.0.1.example.com:11434 https://127.0.0.1:11434 \
            "http://someone@127.0.0.1:$PORT" "http://127.0.0.1:$PORT/v1"; do
     config ".url = \"$u\""
     refused 2 "loopback only"
@@ -360,6 +365,41 @@ PY
   echo 32768 >"$BATS_TEST_TMPDIR/ollama/load_ctx"
   run lookup; [ "$status" -eq 0 ]
   loads | jq -e 'has("options") | not'
+  # held by another program with another context: a request would load it anew with its own, so not now
+  jq -nc '{models: [{name: "gg:1b", size: 1000, context_length: 4096, expires_at: "2099-01-01T00:00:00Z"}]}' >"$BATS_TEST_TMPDIR/ollama/ps.json"
+  export CCXP_LOCAL_DIR="$BATS_TEST_TMPDIR/state2"
+  run lookup; [ "$status" -eq 9 ]; [[ "$output" == *"would load it anew"* ]]
+}
+
+@test "fail closed: a port that another program listens on is refused, also beside an ollama" {
+  printf 'p1\ncssh\nf3\n' >"$BATS_TEST_TMPDIR/bin/listener"
+  refused 2 "not held by ollama alone"
+  printf 'p1\ncollama\nf3\np2\nccom.docker.backend\nf9\n' >"$BATS_TEST_TMPDIR/bin/listener"
+  refused 2 "not held by ollama alone"
+  [ ! -e "$BATS_TEST_TMPDIR/ollama/requests" ]   # not even asked
+  : >"$BATS_TEST_TMPDIR/bin/listener"
+  refused 3 "not reachable"
+}
+
+@test "another model in memory: not now, and nothing is loaded that could push it out" {
+  echo '{"models":[{"name":"other:70b","context_length":4096}]}' >"$BATS_TEST_TMPDIR/ollama/ps.json"
+  refused 9 "holds another model"
+  [ -z "$(loads)" ]
+}
+
+@test "a model about to leave memory: waited for and loaded anew; one that stays that way is not used" {
+  export TEST_MARGIN=2
+  loaded 65536 "2000-01-01T00:00:00Z"
+  run lookup
+  [ "$status" -eq 9 ]; [[ "$output" == *"about to leave memory"* ]]
+  [ ! -e "$BATS_TEST_TMPDIR/bin/seen-args" ]; [ -z "$(loads)" ]
+  export CCXP_LOCAL_DIR="$BATS_TEST_TMPDIR/state2"
+  (sleep 1; echo '{"models":[]}' >"$BATS_TEST_TMPDIR/ollama/ps.json") 3>&- &
+  run lookup
+  [ "$status" -eq 0 ]
+  loads | jq -e '.options.num_ctx == 65536 and .keep_alive == 60'
+  config '.keep_alive = 5'
+  run lookup; [ "$status" -eq 2 ]; [[ "$output" == *"keep_alive must be"* ]]
 }
 
 @test "time limit: the session is ended, the job reads failed and the slot is free again" {
@@ -400,6 +440,8 @@ PY
   run $x --expect 1; [ "$status" -eq 7 ]; [[ "$output" == *reason=check-file* ]]
   answer '[{"file":"app.py"},{"file":"app.py"}]'
   run $x --expect 2; [ "$status" -eq 7 ]; [[ "$output" == *reason=check-file* ]]
+  answer '[{"file":"a\u0000b"}]'
+  run $x --expect 1; [ "$status" -eq 7 ]; [[ "$output" == *reason=check-file* ]]
   answer 'here you go: []'
   run $x --expect 1; [ "$status" -eq 7 ]; [[ "$output" == *reason=check-not-json* ]]
 }
@@ -425,7 +467,7 @@ print([(r["state"], r.get("reason")) for r in m.read_records(sys.argv[2]) if r["
   [ "$status" -eq 0 ]
   [ "$output" = "local: ok url=http://127.0.0.1:$PORT model=stub:1b kinds=lookup,extract" ]
   nothing_started
-  ! grep -qvE '^GET /api/(tags|ps)$' "$BATS_TEST_TMPDIR/ollama/requests"
+  run grep -vE '^GET /api/(tags|ps)$' "$BATS_TEST_TMPDIR/ollama/requests"; [ "$status" -eq 1 ]
 }
 
 @test "real fence: macOS proves it (and that the probe can fail); where there is no sandbox-exec the lane refuses" {

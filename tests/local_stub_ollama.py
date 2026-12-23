@@ -22,7 +22,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if os.path.isfile(forced):
             context = int(open(forced).read())
         with open(os.path.join(FOLDER, "ps.json"), "w") as fh:
-            json.dump({"models": [{"name": body["model"], "size": 1000, "context_length": context}]}, fh)
+            json.dump({"models": [{"name": body["model"], "size": 1000, "context_length": context,
+                                  "expires_at": "2099-01-01T00:00:00.123456789-06:00"}]}, fh)
 
     def do_GET(self):
         if self.path == "/api/generate":
