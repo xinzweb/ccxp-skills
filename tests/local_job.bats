@@ -494,6 +494,19 @@ print([(r["state"], r.get("reason")) for r in m.read_records(sys.argv[2]) if r["
   [ "$output" = "[('failed', 'died')]" ]
 }
 
+@test "default model: qwen4, with a start that asks its size on disk plus the reserve, and the doc names the same" {
+  local m=qwen4:35b-a3b-nvfp4
+  config 'del(.model)'
+  tags ".models[0].name = \"$m\" | .models[0].size = 35891786705"   # its real size on disk
+  memory 54
+  run job check
+  [ "$status" -eq 0 ]
+  [ "$output" = "local: ok url=http://127.0.0.1:$PORT model=$m kinds=lookup,extract" ]
+  memory 53
+  refused 9 "the job needs 53 GB"
+  grep -q "\"model\": \"$m\"" "$REPO_ROOT/agent-pairing/local-lane.md"
+}
+
 @test "check: says what is configured, starts nothing" {
   run job check
   [ "$status" -eq 0 ]

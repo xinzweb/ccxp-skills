@@ -65,9 +65,16 @@ The session is headless Claude Code with `--restricted`, the tools `Read`, `Grep
 `ccxp-local.json` in the Claude profile folder (or `$CCXP_LOCAL_CONFIG`). Every key is optional; an unknown key or an unreadable file refuses every job.
 
 ```json
-{"url": "http://127.0.0.1:11434", "model": "qwen3.5:35b-a3b-coding-nvfp4", "timeout": 600, "queue_timeout": 1800,
+{"url": "http://127.0.0.1:11434", "model": "qwen4:35b-a3b-nvfp4", "timeout": 600, "queue_timeout": 1800,
  "max_jobs": 1, "context": 65536, "keep_alive": 60, "reserve_gb": 20,
  "kinds": {"lookup": {"check": "file-line", "hint": "..."}, "extract": {"check": "json", "hint": "..."}}}
 ```
+
+The default model:
+
+- `qwen4:35b-a3b-nvfp4` (Ollama library, an MLX model). It is not installed by this plugin: `ollama pull qwen4:35b-a3b-nvfp4`, or name another local model in `model`.
+- About 36 GB on disk; at a 64k context about 24 GB in memory, with about 32 GB the most seen (one Mac, one small trial).
+- A start asks for its size on disk plus `reserve_gb` to be free or reclaimable, about 54 GB with the defaults.
+- Limits during a run: only `timeout` ends a session that loops. Nothing watches memory or the number of tool calls after the start.
 
 `kinds` replaces the default list. `check` is `file-line`, `json` or `none`; `hint` is added to the question. Records (number, title, kind, times, token counts, memory of the model; no question and no answer) and results are kept 14 days under `state/ccxp-local/` in the profile folder.

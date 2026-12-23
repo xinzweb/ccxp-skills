@@ -70,7 +70,7 @@ CHECKS = ("file-line", "json", "none")
 
 DEFAULT_CONFIG = {
     "url": "http://127.0.0.1:11434",
-    "model": "qwen3.5:35b-a3b-coding-nvfp4",
+    "model": "qwen4:35b-a3b-nvfp4",
     "timeout": 600,
     "queue_timeout": 1800,
     "max_jobs": 1,
