@@ -113,6 +113,14 @@ export const LEGEND: readonly LegendGroup[] = [
     ],
   },
   {
+    name: 'LOCAL',
+    row: 'read-only jobs on the local model and the Ollama server of this machine (band cell, details LOCAL row)',
+    entries: [
+      e('🦙', 'local model: with a number (green), local jobs running; alone and dim, a model sits in memory', '🦙 1'),
+      e('!', 'after the llama: a local job failed in the last hour; in the details row: the machine is under memory pressure', '🦙!'),
+    ],
+  },
+  {
     name: 'LAYOUT AND TREND',
     row: 'separators and the weekly trend sparklines',
     entries: [

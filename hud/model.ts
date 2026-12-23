@@ -1,7 +1,7 @@
 // ccxp-hud model: pure snapshot + band layout. No `$`, so it is unit-testable.
 
 import { cells as cellWidths, displayWidth } from './fill'
-import type { UsageMode, UsageColour, UsageModeWindow, DetailGroup, ApConfig, ApStats, RateRound, Behind, Bus, Autopilot, Ci, CiState, Field, HelperData, Hub, HudConfig, JobStats, Jobs, Issues, Kpi, Ledger, Nightly, PluginVersion, Queue, Rca, RcaState, SessionInfo, Snapshot, Trend, TrendRow } from '../types'
+import type { UsageMode, UsageColour, UsageModeWindow, DetailGroup, ApConfig, ApStats, RateRound, Behind, Bus, Autopilot, Ci, CiState, Field, HelperData, Hub, HudConfig, JobStats, Jobs, Issues, Kpi, Ledger, LocalJob, LocalLane, Nightly, PluginVersion, Queue, Rca, RcaState, SessionInfo, Snapshot, Trend, TrendRow } from '../types'
 
 export type { Autopilot, Ci, HelperData, Jobs, Snapshot }
 
@@ -62,6 +62,63 @@ const PARK = '\u{1F17F}\uFE0F'
 
 /** The queued glyph (the bus's `⏳` too: waiting its turn): jobs the usage-mode gate refused, held until a slot frees. Wide emoji, no selector. */
 const QUEUED = '\u23F3'
+
+/** The local-lane glyph: a llama (U+1F999), two columns wide. */
+const LLAMA = '\u{1F999}'
+
+/** The helper's `local` object: whole non-negative numbers, short texts without control characters; null when absent or unusable. */
+function parseLocal(x: unknown): LocalLane | null {
+  if (typeof x !== 'object' || x === null || Array.isArray(x)) return null
+  const o = x as Record<string, unknown>
+  const whole = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0)
+  const text = (v: unknown) => (typeof v === 'string' ? v.replace(/[\x00-\x1f\x7f-\x9f]/g, '').slice(0, 60) : '')
+  const jobs = (v: unknown): LocalJob[] => (Array.isArray(v) ? v : []).slice(0, 10).flatMap((j: unknown) => {
+    if (typeof j !== 'object' || j === null || Array.isArray(j)) return []
+    const r = j as Record<string, unknown>
+    return [{ job: typeof r.job === 'number' && Number.isInteger(r.job) && r.job > 0 ? r.job : null, title: text(r.title), minutes: whole(r.minutes) }]
+  })
+  return {
+    up: typeof o.up === 'boolean' ? o.up : null,
+    model: text(o.model),
+    memory: whole(o.memory) || null,
+    others: whole(o.others),
+    pressure: whole(o.pressure) || null,
+    running: jobs(o.running),
+    queued: jobs(o.queued),
+    doneToday: whole(o.done_today),
+    failedToday: whole(o.failed_today),
+    tokensToday: whole(o.tokens_today),
+    failedRecent: o.failed_recent === true,
+  }
+}
+
+/** The band's local cell: `🦙 2` (green) while jobs run on the local model, `🦙` alone (dim) while a model sits in memory, `!` (red)
+ * after it when a local job failed in the last hour; [] when there is nothing to say (no model in memory, or Ollama down). */
+function localSegs(l: LocalLane): Seg[] {
+  const failed: Seg[] = l.failedRecent ? [{ text: '!', color: 'error', bold: true }] : []
+  const n = l.running.length
+  if (n > 0) return [{ text: `${LLAMA} ${n}`, color: 'success' }, ...failed]
+  if (failed.length > 0) return [{ text: LLAMA }, ...failed]
+  return l.up && l.model ? [{ text: LLAMA, dim: true }] : []
+}
+
+/** The cells of the details LOCAL row. */
+function localDetail(l: LocalLane): Seg[][] {
+  const count = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : `${n}`)
+  const list = (jobs: LocalJob[]) => jobs.map(j => `${j.job === null ? '' : `r${j.job} `}${j.title} ${j.minutes}m`).join(', ')
+  const cells: Seg[][] = []
+  if (l.up !== null) cells.push([l.up ? { text: 'Ollama up' } : { text: 'Ollama down', dim: true }])
+  if (l.up) {
+    const size = l.memory === null ? '' : ` ${(l.memory / 1024 ** 3).toFixed(1)} GB in memory`
+    cells.push([l.model ? { text: `${l.model}${size}${l.others ? ` (+${l.others} more)` : ''}` } : { text: 'no model loaded', dim: true }])
+  }
+  if (l.pressure !== null && l.pressure > 1) cells.push([{ text: '! memory pressure', color: 'error', bold: true }])
+  if (l.running.length) cells.push([{ text: `${l.running.length} running: ${list(l.running)}`, color: 'success' }])
+  if (l.queued.length) cells.push([{ text: `${l.queued.length} queued: ${list(l.queued)}`, color: 'warning' }])
+  cells.push([{ text: `today ${l.doneToday} done, ` }, { text: `${l.failedToday} failed`, ...(l.failedRecent ? { color: 'error', bold: true } : {}) }])
+  if (l.tokensToday) cells.push([{ text: `${count(l.tokensToday)} tokens handled locally`, dim: true }])
+  return cells
+}
 
 /** Thread counts by state from the helper's `ledger.threads` ({waiting, open, parked}); anything else (v3 ledger, old helper) is absent. */
 function parseThreadCounts(x: unknown): { waiting: number; open: number; parked: number } | undefined {
@@ -446,6 +503,7 @@ export function parseHelper(stdout: string): HelperData | null {
     last_input_at: num(r.last_input_at),
     ...(rateRounds.five_hour.length || rateRounds.seven_day.length ? { rate_rounds: rateRounds } : {}),
     ...(usageMode ? { usage_mode: usageMode } : {}),
+    local: parseLocal(r.local),
   }
 }
 
@@ -1359,6 +1417,10 @@ function itemFor(field: Field | 'mode', snap: Snapshot, cfg: HudConfig, nowMs: n
       const m = modeSegs(snap, nowMs)
       return m.length > 0 ? one(m) : null
     }
+    case 'local': {
+      const m = h?.local ? localSegs(h.local) : []
+      return m.length > 0 ? one(m) : null
+    }
     case 'nightly': {
       const n = h?.nightly
       return n ? one(...nightlyVariants(n, false)) : null
@@ -1641,14 +1703,14 @@ export function hubVariants(h: Hub, full = false): Variants {
 
 /** Band order per mode; `fields` in the config only switches members of the mode on or off. */
 const ORDER = {
-  off: ['repo', 'branch', 'task', 'jobs', 'queue', 'mode', 'hub', 'nightly', 'rca', 'issues', 'kpi', 'bus', 'lastat', 'ver'],
-  on: ['ap', 'queue', 'mode', 'hub', 'nightly', 'rca', 'issues', 'kpi', 'bus', 'ctx', 'jobs', 'lastat', 'ver'], // AP, its 24h cell, then queue: AP and queue share a row
+  off: ['repo', 'branch', 'task', 'jobs', 'queue', 'mode', 'local', 'hub', 'nightly', 'rca', 'issues', 'kpi', 'bus', 'lastat', 'ver'],
+  on: ['ap', 'queue', 'mode', 'local', 'hub', 'nightly', 'rca', 'issues', 'kpi', 'bus', 'ctx', 'jobs', 'lastat', 'ver'], // AP, its 24h cell, then queue: AP and queue share a row
 } as const
 
 /** Shrink and drop steps, applied one at a time until the row fits (see README). The sparklines go first. */
 const STEPS = {
-  off: ['spark:issues', 'spark:queue', 'drop:stale', 'drop:lastat', 'step:queue', 'step:queue', 'step:queue', 'step:ver0', 'drop:ver0', 'step:nightly', 'step:nightly', 'step:rca', 'step:rca', 'step:issues', 'step:issues', 'step:issues', 'drop:issues', 'step:kpi', 'step:kpi', 'step:kpi', 'drop:kpi', 'step:bus', 'step:hub', 'step:hub', 'step:hub', 'drop:hub', 'drop:queue', 'drop:nightly', 'drop:bus', 'step:ver', 'step:ver', 'step:jobs', 'step:task', 'step:task', 'step:repo', 'step:repo', 'drop:task', 'step:repo', 'step:repo', 'step:repo', 'drop:rca', 'drop:ver'],
-  on: ['spark:apstats', 'spark:ap', 'spark:issues', 'spark:queue', 'drop:stale', 'drop:lastat', 'step:queue', 'step:queue', 'step:queue', 'step:ver0', 'drop:ver0', 'step:nightly', 'step:nightly', 'step:rca', 'step:rca', 'step:issues', 'step:issues', 'step:issues', 'drop:issues', 'step:kpi', 'step:kpi', 'step:kpi', 'drop:kpi', 'step:bus', 'step:hub', 'step:hub', 'step:hub', 'drop:hub', 'drop:queue', 'drop:nightly', 'drop:bus', 'step:ver', 'step:ver', 'step:ctx', 'step:jobs', 'step:apstats', 'step:apstats', 'step:ap', 'step:ap', 'drop:dop', 'drop:ctx', 'drop:apstats', 'drop:rca', 'drop:ver', 'drop:stall'],
+  off: ['spark:issues', 'spark:queue', 'drop:stale', 'drop:lastat', 'drop:local', 'step:queue', 'step:queue', 'step:queue', 'step:ver0', 'drop:ver0', 'step:nightly', 'step:nightly', 'step:rca', 'step:rca', 'step:issues', 'step:issues', 'step:issues', 'drop:issues', 'step:kpi', 'step:kpi', 'step:kpi', 'drop:kpi', 'step:bus', 'step:hub', 'step:hub', 'step:hub', 'drop:hub', 'drop:queue', 'drop:nightly', 'drop:bus', 'step:ver', 'step:ver', 'step:jobs', 'step:task', 'step:task', 'step:repo', 'step:repo', 'drop:task', 'step:repo', 'step:repo', 'step:repo', 'drop:rca', 'drop:ver'],
+  on: ['spark:apstats', 'spark:ap', 'spark:issues', 'spark:queue', 'drop:stale', 'drop:lastat', 'drop:local', 'step:queue', 'step:queue', 'step:queue', 'step:ver0', 'drop:ver0', 'step:nightly', 'step:nightly', 'step:rca', 'step:rca', 'step:issues', 'step:issues', 'step:issues', 'drop:issues', 'step:kpi', 'step:kpi', 'step:kpi', 'drop:kpi', 'step:bus', 'step:hub', 'step:hub', 'step:hub', 'drop:hub', 'drop:queue', 'drop:nightly', 'drop:bus', 'step:ver', 'step:ver', 'step:ctx', 'step:jobs', 'step:apstats', 'step:apstats', 'step:ap', 'step:ap', 'drop:dop', 'drop:ctx', 'drop:apstats', 'drop:rca', 'drop:ver', 'drop:stall'],
 }
 
 /** With a mode cell on the row, what it outlives after every other step: the mode stays longest. */
@@ -2086,6 +2148,8 @@ export function detailBlocks(snap: Snapshot, cfg: HudConfig, columns: number, no
       if (work.length === 0 || lines.length < work.length) work = lines
     }
     rows.push(...work)
+    // LOCAL: the Ollama server of this machine and the read-only jobs on it (they are not in WORKING: the job cap does not count them)
+    rows.push(...sectionRows('LOCAL', h?.local ? localDetail(h.local) : [], width, WORK_SEP))
     section('RELEASE', [urlItem, verItem, unreleasedItem])
     // LEDGER: this session's ledger.md as a bare absolute path (no `~`, so the terminal makes it clickable); there can be several ledgers per profile.
     section('LEDGER', [led?.md ? [{ text: led.md, dim: true }] : null])

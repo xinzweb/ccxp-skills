@@ -151,7 +151,7 @@ async function syncHeartbeat($: any, cfg: HudConfig) {
 
 /** The JSON the data helper reads on stdin (also handed to `hud-web.sh on`, so the web page asks the helper the same question). */
 function helperStdin(cfg: HudConfig, cwd: string, sessionId: string): string {
-  return JSON.stringify({ cwd, session_id: sessionId, ci: cfg.ci ?? null, ci_ttl: cfg.pollSeconds, show_version: cfg.version, show_bus: cfg.fields.includes('bus'), show_trend: cfg.trend !== false, queue_source: cfg.queue?.source ?? 'default-branch', rca_grace_minutes: cfg.rcaGraceMinutes, issues: cfg.issues ? { repo: cfg.issues.repo, gh_config_dir: cfg.issues.ghConfigDir } : null })
+  return JSON.stringify({ cwd, session_id: sessionId, ci: cfg.ci ?? null, ci_ttl: cfg.pollSeconds, show_version: cfg.version, show_bus: cfg.fields.includes('bus'), show_local: cfg.fields.includes('local'), show_trend: cfg.trend !== false, queue_source: cfg.queue?.source ?? 'default-branch', rca_grace_minutes: cfg.rcaGraceMinutes, issues: cfg.issues ? { repo: cfg.issues.repo, gh_config_dir: cfg.issues.ghConfigDir } : null })
 }
 
 async function refresh($: any, cfg: HudConfig) {

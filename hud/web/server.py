@@ -69,6 +69,10 @@ SPEC = {
     "usage_mode": {"mode": None, "windows": [{"label": None, "known": None, "used": None, "rate_pct_h": None,
                                                 "runout_h": None}]},
     "plugin": {"installed": None, "latest": None},
+    "local": {"up": None, "model": None, "memory": None, "others": None, "pressure": None,
+              "running": [{"job": None, "title": None, "minutes": None}],
+              "queued": [{"job": None, "title": None, "minutes": None}],
+              "done_today": None, "failed_today": None, "tokens_today": None, "failed_recent": None},
 }
 
 _MASKS = [

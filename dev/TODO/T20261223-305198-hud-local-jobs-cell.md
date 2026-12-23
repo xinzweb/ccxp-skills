@@ -36,7 +36,7 @@ scheduled: 2026-12-21
   - a local job failed in the last hour: the icon with a red mark;
   - Ollama up with no model loaded, or down, and none of the above: no cell.
   - It is one of the first cells to go when the row is too wide.
-- **`/hud details`**: one `LOCAL` row: Ollama up or down, model, GPU memory, running and queued jobs (number, title, minutes), today's done and failed jobs and tokens handled locally.
+- **`/hud details`**: one `LOCAL` row: Ollama up or down, model, the memory it really uses, a red mark when macOS reports memory pressure above normal (added after the machine ran short of memory), running and queued jobs (number, title, minutes), today's done and failed jobs and tokens handled locally.
   - The tokens are the launcher's own numbers, not "saved Claude tokens"; the help says so.
 - **Data**: the two loopback GETs with a short timeout, cached, off the render path; no prompt or answer text.
 - **Switch**: `local` in `fields`, on by default.
