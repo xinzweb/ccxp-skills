@@ -33,6 +33,7 @@ const data = {
   usage_mode: { mode: evil[4], windows: [{ label: evil[0], known: true, used: 10, rate_pct_h: 1 }] },
   plugin: { installed: evil[1], latest: evil[2] },
   nightly: { red: 1, green: 2, strip: evil[3] },
+  local: { up: true, model: evil[0], memory: 1073741824, pressure: 2, running: [{ job: 1, title: evil[1], minutes: 1 }], queued: [{ job: 2, title: evil[2], minutes: 2 }], done_today: 1, failed_today: 0, tokens_today: 5, failed_recent: false },
   session_alive: true, generated_at: 1,
 }
 
@@ -55,6 +56,8 @@ const walk = n => {
 walk(root)
 const all = texts.join('\n')
 for (const e of evil) if (!all.includes(e)) throw new Error('hostile text not shown literally: ' + e)
+
+for (const part of ['Ollama up', '1.0 GB in memory', 'memory pressure', 'running: r1 ', 'queued: r2 ', 'today 1 done, 0 failed, 5 tokens handled locally']) if (!all.includes(part)) throw new Error('local model section lacks: ' + part)
 
 // renderAll: one column per session; hostile labels and data stay text
 const all2root = new Node('main')

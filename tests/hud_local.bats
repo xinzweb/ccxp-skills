@@ -75,22 +75,50 @@ show() { run bash "$LOCAL" 1; [ "$status" -eq 0 ]; }
 @test "no prompt or answer text: only the listed keys leave the records" {
   rec a running '{job: 5, title: "t", started_at: $now, question: "QUESTION-TEXT", answer: "ANSWER-TEXT", result: "/x/ANSWER-TEXT"}'
   show
+  echo "$output" | jq -e '.running | length == 1'
   [[ "$output" != *-TEXT* ]]
 }
 
-@test "a config that points away from loopback: nothing is asked of it, the lane reads as down" {
-  printf '{"url":"http://192.0.2.7:11434"}\n' >"$CCXP_LOCAL_CONFIG"
+@test "a config that points away from loopback, or cannot be read: nothing is asked, and Ollama is not called down" {
   rec a done '{finished_at: $now}'
+  local bad
+  for bad in '{"url":"http://192.0.2.7:11434"}' '{"max_jobs":3}' 'junk'; do
+    echo "$bad" >"$CCXP_LOCAL_CONFIG"
+    show
+    echo "$output" | jq -e '.up == null and .done_today == 1'
+  done
+  [ ! -e "$T/ollama/requests" ]
+}
+
+@test "a record past its time limit is not running, whoever has its process id now" {
+  rec a running '{job: 5, title: "t", started_at: ($now - 5000), deadline: ($now - 10)}'
+  rec b running '{job: 6, title: "u", started_at: $now, deadline: ($now + 600)}'
   show
-  echo "$output" | jq -e '.up == false'
+  echo "$output" | jq -e '[.running[].job] == [6]'
+}
+
+@test "a probe that keeps failing leaves no file behind" {
+  mkdir -p "$T/shim"
+  printf '#!/bin/sh\nexit 1\n' >"$T/shim/python3"
+  chmod +x "$T/shim/python3"
+  local i
+  for i in 1 2 3; do PATH="$T/shim:$PATH" bash "$LOCAL" 1 >/dev/null; done
+  [ "$(ls "$T/cache")" = ollama.json.stamp ]
 }
 
 @test "a render never waits: without the sync hook the first answer is from the cache (none yet), the next has it" {
   unset HUD_LOCAL_SYNC
   export HUD_LOCAL_TTL=60
   loaded
-  show; [ "$output" = null ]
-  local i; for ((i = 0; i < 100; i++)); do [ -s "$T/cache/ollama.json" ] && break; sleep 0.05; done
+  # a probe that takes long: the render must not wait for it, neither for its end nor for its output to close
+  mkdir -p "$T/shim"
+  printf '#!/bin/sh\nsleep 4\nexec %s "$@"\n' "$(command -v python3)" >"$T/shim/python3"
+  chmod +x "$T/shim/python3"
+  local before=$SECONDS
+  PATH="$T/shim:$PATH" show
+  [ "$output" = null ]
+  [ $((SECONDS - before)) -lt 3 ]
+  local i; for ((i = 0; i < 200; i++)); do [ -s "$T/cache/ollama.json" ] && break; sleep 0.05; done
   show
   echo "$output" | jq -e '.up == true and .model == "stub:1b"'
 }

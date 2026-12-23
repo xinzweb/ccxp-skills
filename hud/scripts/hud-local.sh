@@ -29,8 +29,9 @@ _hl-mtime() {
 
 # $1 cache file -> ask Ollama again and replace the cache. Never fails.
 _hl-probe() {
-  local tmp="$1.tmp.$$"
-  python3 "$_HL_JOB" hud-probe >"$tmp" 2>/dev/null && [ -s "$tmp" ] && mv -f "$tmp" "$1" 2>/dev/null
+  local out tmp="$1.tmp"   # one name, so a probe that keeps failing leaves nothing behind
+  out=$(python3 "$_HL_JOB" hud-probe 2>/dev/null) && [ -n "$out" ] || return 0
+  printf '%s\n' "$out" >"$tmp" 2>/dev/null && mv -f "$tmp" "$1" 2>/dev/null
   return 0
 }
 

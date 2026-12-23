@@ -33,6 +33,7 @@ cat <<'JSON'
  "autopilot":{"status":"on","elapsed_hr":2,"requested_hr":6,"stuck":0,"merged":2,"stats":{"merged_24h":8,"cycles_24h":26,"avg_merged_24h":5.2,"trend":"up"},"token":"nope"},
  "ap_config":{"max_dop":3,"reserved_slots":2,"source":"default","file":true},
  "usage_mode":{"mode":"GREEN","windows":[{"label":"DAY","known":true,"used":30,"rate_pct_h":1.5,"cell":"x","fill":"y","colour":"z"}]},
+"local":{"up":true,"model":"stub:1b","running":[{"job":9,"title":"find it","minutes":1,"answer":"SHOULD NOT APPEAR"}],"done_today":2,"result":"SHOULD NOT APPEAR"},
  "rate_rounds":{"five_hour":[{"r":1,"s":[]}]},
  "bus":{"name":"home","unread":1}}
 JSON
@@ -102,6 +103,7 @@ session_record() {
   body="${output#*$'\r\n\r\n'}"
   echo "$body" | jq -e '.sessions[0].data | .repo == "widgets" and .queue.total == 10 and .ledger.next_job == "Next one" and .ledger.md == "/profile/ccxp-sessions/x/ledger.md"'
   echo "$body" | jq -e '.sessions[0].data | .autopilot.stats.merged_24h == 8 and .ap_config.max_dop == 3 and .usage_mode.windows[0].label == "DAY"'
+  echo "$body" | jq -e '.sessions[0].data.local | .model == "stub:1b" and .running == [{job: 9, title: "find it", minutes: 1}] and .done_today == 2'
   for bad in claimed_by secret_token env file_body repo_root rate_rounds "SHOULD NOT APPEAR" API_KEY secrethash '"token"'; do
     [[ "$body" != *"$bad"* ]] || { echo "leaked: $bad"; false; }
   done
