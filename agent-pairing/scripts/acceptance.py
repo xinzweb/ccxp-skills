@@ -287,8 +287,7 @@ def refusal(argv, folder):
         values = [arg]
         if option:
             # what may be stuck to an option: --file=x, -fx, -qfx
-            values = [arg.split("=", 1)[1]] if "=" in arg else [] if arg[1:2] == "-" else [
-                arg[i:] for i in range(2, len(arg))]
+            values = [arg.partition("=")[2]] if arg[1:2] == "-" else [arg[i:] for i in range(2, len(arg))]
         for value in values:
             if ".." in value.split("/") or (value.startswith("/") and os.path.exists(value)):
                 return "absolute paths and .. are not allowed"
