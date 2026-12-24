@@ -69,8 +69,8 @@ packet() { cat "$T/state/scout/r7-packet.md"; }
   run scout again 7
   [ "$status" -eq 0 ]
   [[ "$output" == *"known=1/1 suggest=pass"* ]]
-  grep -q "Look only in these files.*app.py" "$T/bin/question-2"
-  ! grep -q "app.py:2" "$T/bin/question-2"
+  grep -q "find the others: notes.md:2" "$T/bin/question-2"
+  ! grep -q "app.py" "$T/bin/question-2"
   run scout again 7
   [ "$status" -eq 10 ]
 }
@@ -109,6 +109,19 @@ STUB
   run_scout --word handle_request --second
   [[ "$output" == *"places=2"*"uncovered=0"* ]]
   packet | grep -A1 "only one of the two" | grep -q "notes.md:2"
+  [[ "$output" == *"suggest=check"* ]]
+}
+
+@test "a private file stays out, failed lines too; an unreadable file costs nothing" {
+  printf 'handle_request PRIVATE-MARKER\n' >"$T/work/credentials.json"
+  printf 'handle_request\n' >"$T/work/locked.txt"
+  chmod 000 "$T/work/locked.txt"
+  answer 'credentials.json:1 | handle_request PRIVATE-MARKER' 'app.py:2 | def handle_request(event):' \
+    'app.py:3 | return route(event)'
+  run_scout --word handle_request
+  chmod 600 "$T/work/locked.txt"
+  [ "$status" -eq 0 ]
+  ! grep -rq "PRIVATE-MARKER" "$T/state/scout/r7-list.md" "$T/state/scout/r7-packet.md"
 }
 
 @test "never blocks: lane says not now, or the switch is off" {

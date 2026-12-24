@@ -40,3 +40,7 @@ Result: **not on by default.** 15 of 19 needed places found (79%, the bar is 9 o
 ## To turn it on
 
 Run the with/without comparison on these ten goals (`scripts/token-sample.sh` reads transcripts), raise the found share to 9 of 10 (try `--second`, a longer `--timeout` for case 8), then set `DEFAULT_ON` in `scout.py`.
+
+## After the pilot
+
+The review changed `again` and the verdict: the second question no longer names the planted file (case 6 ran the older question, which did, and failed even so), and second-opinion differences now make the verdict `check` (no case used `--second`). The numbers above are from the script as it was.

@@ -59,7 +59,7 @@ Supervision, cheapest first:
 1. **Script**: the path exists, the quote stands on its line; `--known` (a place you already know, never sent to the model) is found; `--word` hits the list neither has nor explains are listed. Quotes catch what is invented; only the last two catch what is missing.
 2. **Second local opinion** where a miss hurts (`--second`): the config's `second_model`, else the same model on the left-out files. Differences go up.
 3. **Read the packet** (`r<n>-packet.md`, at most about 1,500 tokens): failed lines, differences, left-out files, 3 random lines. Not the files.
-4. **Verdict**: `suggest=pass` attach it; `again` = `scout.py again <n>` (once, narrower); `claude` = no list (RED: queued, or look up a small thing yourself). Then `scout.py verdict <n> good|redone --reason invented|missing|meaning|form`.
+4. **Verdict**: `suggest=pass` attach it; `again` = `scout.py again <n>` (once, narrower); `claude` = no list (RED: queued, or look up a small thing yourself). Then `scout.py verdict <n> good|redone --reason invented|missing|meaning|form`. A list that was sent back stays redone, also when the second answer is right (good = right the first time).
 5. **Self-watch**: 3 redone among the last 20 judged (under 9 of 10) switches it off and prints one line for the owner; relay it. `scout.py reset` after a fix.
 
 ## The machine comes first
