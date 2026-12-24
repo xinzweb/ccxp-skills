@@ -6,8 +6,14 @@
   acceptance.py show --ledger <f> <n>                        the binding as JSON
   acceptance.py brief <file>                                 the lines a job prompt may carry (hidden checks only counted)
   acceptance.py run --ledger <f> --job <n> [--dir <d>] [--result <f>] [--answer <id>=yes|no|unclear]...
+  acceptance.py lane --ledger <f> <n> <lane>                 who does job <n> (local, sonnet, haiku, ...)
+  acceptance.py card --ledger <f> <n> --lane <l> --kind <k> --verdict unmarked|redone     a result nobody has checked yet
+  acceptance.py score                                        the scorecard: good / redone / unmarked, by lane and kind
 
-Called through `ledger.sh checks bind|show` and `verify-delivery.sh` (the one entry point for checking a job).
+The scorecard (one small file per job) holds lane, kind, verdict and date: no question, file name or title. good = every
+check passed the first time the job was judged; a FAIL makes it redone for good; unchecked shows as unmarked, never good.
+
+Called through `ledger.sh checks ...` and `verify-delivery.sh` (the one entry point for checking a job).
 
 The checks file (JSON): {"kind": "code", "dir": "/abs/folder", "checks": [<check>, ...]}; a check is
 {"id", "must", "hidden"?} plus exactly one of
@@ -177,10 +183,62 @@ def bind(ledger, job, path, why=None):
             return old, data
         if not why:
             raise Bad("r%d is bound to another version of its checks; bind again with --why \"<reason>\"" % job)
-        record.update(tries=old.get("tries", []), rebound=old.get("rebound", []) +
+        record.update(tries=old.get("tries", []), lane=old.get("lane"), rebound=old.get("rebound", []) +
                       [{"at": record["bound_at"], "sha_before": old["sha"], "why": why[:200]}])
     write_private(binding_path(ledger, job), json.dumps(record))
     return record, data
+
+
+# ---- the scorecard --------------------------------------------------------------------------------------------------
+
+def score_dir():
+    if os.environ.get("CCXP_SCORECARD_DIR"):
+        return os.environ["CCXP_SCORECARD_DIR"]
+    local = os.environ.get("CCXP_LOCAL_DIR") or os.path.join(profile_dir(), "state", "ccxp-local")
+    return os.path.join(local, "scorecard")
+
+
+def word(text, fallback):
+    return text if isinstance(text, str) and re.fullmatch(r"[a-z][a-z0-9-]{0,30}", text) else fallback
+
+
+def mark(ledger, job, lane, kind, verdict):
+    """One card per job. redone stays; a good one can still turn redone; unmarked never replaces a verdict. The lane and
+    kind of the first card stay."""
+    path = os.path.join(score_dir(), hashlib.sha256(("%s#%d" % (os.path.realpath(ledger), job)).encode()).hexdigest()[:16]
+                        + ".json")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            card = json.load(fh)
+    except (OSError, ValueError):
+        card = {"lane": word(lane, "claude"), "kind": word(kind, "other"), "verdict": "unmarked",
+                "date": datetime.date.today().isoformat()}
+    if verdict == "redone" or (verdict == "good" and card["verdict"] == "unmarked"):
+        card["verdict"] = verdict
+    write_private(path, json.dumps(card))
+
+
+def score(out=sys.stdout):
+    counts = {}
+    try:
+        names = os.listdir(score_dir())
+    except FileNotFoundError:
+        names = []
+    for name in names:
+        try:
+            with open(os.path.join(score_dir(), name), encoding="utf-8") as fh:
+                card = json.load(fh)
+            row = counts.setdefault((word(card["lane"], "claude"), word(card["kind"], "other")), [0, 0, 0])
+            row[("good", "redone", "unmarked").index(card["verdict"])] += 1
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    if not counts:
+        print("scorecard: nothing yet", file=out)
+        return
+    line = "%-8s %-14s %5s %7s %9s"
+    print(line % ("lane", "kind", "good", "redone", "unmarked"), file=out)
+    for key in sorted(counts):
+        print(line % (key + tuple(counts[key])), file=out)
 
 
 # ---- judging ---------------------------------------------------------------------------------------------------------
@@ -389,6 +447,10 @@ def judge(check, folder, result, answers):
         return "unclear", "could not be checked (%s)" % exc.__class__.__name__
 
 
+def lane_of(text):
+    return word(str(text).rsplit("/", 1)[-1].lower(), "claude")
+
+
 def run(ledger, job, folder, result, answers, out=sys.stdout):
     record = load_binding(ledger, job)
     if record is None:
@@ -403,6 +465,7 @@ def run(ledger, job, folder, result, answers, out=sys.stdout):
         print("check file: FAIL the checks file %s since it was bound (%s); bind it again only if you changed it" %
               ("is gone" if raw is None else "changed", record["file"]), file=out)
         print("acceptance: not accepted", file=out)
+        mark(ledger, job, record.get("lane"), record.get("kind"), "redone")
         return 1
     data = parse(raw)
     folder = data.get("dir") or folder
@@ -424,6 +487,9 @@ def run(ledger, job, folder, result, answers, out=sys.stdout):
                                            "unclear": totals["unclear"]})
     write_private(binding_path(ledger, job), json.dumps(record))
     accepted = totals["pass"] == len(data["checks"])
+    # unclear alone decides nothing yet: the reader may still have a question to answer
+    mark(ledger, job, record.get("lane"), data.get("kind"),
+         "good" if accepted else "redone" if totals["FAIL"] else "unmarked")
     print("acceptance: %d/%d passed, FAIL=%d unclear=%d, run %d: %s" %
           (totals["pass"], len(data["checks"]), totals["FAIL"], totals["unclear"], len(record["tries"]),
            "accepted" if accepted else "not accepted"), file=out)
@@ -458,6 +524,17 @@ def main(argv=None):
     r.add_argument("--dir")
     r.add_argument("--result")
     r.add_argument("--answer", action="append", default=[])
+    lane = sub.add_parser("lane")
+    lane.add_argument("--ledger", required=True)
+    lane.add_argument("job", type=job_number)
+    lane.add_argument("lane")
+    c = sub.add_parser("card")
+    c.add_argument("--ledger", required=True)
+    c.add_argument("job", type=job_number)
+    c.add_argument("--lane", required=True)
+    c.add_argument("--kind", required=True)
+    c.add_argument("--verdict", choices=("unmarked", "redone"), required=True)
+    sub.add_parser("score").add_argument("--ledger", help=argparse.SUPPRESS)
     args = p.parse_args(argv)
     try:
         if args.command == "validate":
@@ -486,6 +563,15 @@ def main(argv=None):
                 print("acceptance: no acceptance checks for r%d" % args.job, file=sys.stderr)
                 return 4
             print(json.dumps(record))
+        elif args.command == "lane":
+            record = load_binding(args.ledger, args.job)
+            if record is not None:
+                record["lane"] = lane_of(args.lane)
+                write_private(binding_path(args.ledger, args.job), json.dumps(record))
+        elif args.command == "card":
+            mark(args.ledger, args.job, args.lane, args.kind, args.verdict)
+        elif args.command == "score":
+            score()
         else:
             answers = {}
             for item in args.answer:

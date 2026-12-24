@@ -274,3 +274,48 @@ J
   accept "$T/out.json"
   [ "$status" -eq 1 ]
 }
+
+score() { run bash "$LEDGER" checks score; }
+row() { grep -Eq "^$1 +$2 +$3 +$4 +$5\$" <<<"$output" || { echo "no row $*: $output"; return 1; }; }
+
+@test "scorecard: good is a first-time pass; a FAIL stays redone; unclear and unchecked stay unmarked" {
+  export CCXP_SCORECARD_DIR="$T/cards"
+  score
+  has "nothing yet"
+  checks '{"id":"q","must":"m","ask":"q?"}'
+  bash "$LEDGER" checks bind 1 "$T/checks.json"
+  echo p | bash "$LEDGER" start 1 'secret title' --agent general-purpose/sonnet --prompt-stdin
+  bash "$VD" --accept-only --job 1 || true
+  score
+  row sonnet extraction 0 0 1
+  bash "$VD" --accept-only --job 1 --answer q=yes
+  score
+  row sonnet extraction 1 0 0
+  bash "$VD" --accept-only --job 1 --answer q=no || true
+  bash "$VD" --accept-only --job 1 --answer q=yes
+  score
+  row sonnet extraction 0 1 0
+  bash "$LEDGER" checks card 2 --lane local --kind lookup --verdict unmarked
+  score
+  row local lookup 0 0 1
+  ! grep -rq 'secret title\|checks.json' "$T/cards"
+}
+
+@test "queueing in AMBER or RED asks about the local lane, only where one is configured; --no-local answers it" {
+  export CCXP_LOCAL_REMIND=1 CCXP_LOCAL_CONFIG="$T/local.json" CCXP_LOCAL_DIR="$T/state" CCXP_HUD_CACHE_DIR="$T/cache"
+  mkdir -p "$T/fake/agent-pairing/scripts" "$T/fake/hud"
+  cp -R "$REPO_ROOT/hud/scripts" "$T/fake/hud/"
+  cp -R "$REPO_ROOT/_session" "$T/fake/"
+  cp "$REPO_ROOT/agent-pairing/scripts/acceptance.py" "$T/fake/agent-pairing/scripts/"
+  mode() { printf '#!/bin/bash\necho %s\n' "$1" >"$T/fake/agent-pairing/scripts/usage-mode.sh"; }
+  add() { echo p | bash "$T/fake/hud/scripts/ledger.sh" queue add "$1" job --agent general-purpose/sonnet --no-checks test --prompt-stdin "${@:2}" 2>&1; }
+  mode AMBER
+  [[ "$(add 1)" != *"local lane"* ]]
+  echo '{}' >"$T/local.json"
+  [[ "$(add 2)" == *"AMBER: can the local lane do r2"* ]]
+  [[ "$(add 3 --no-local 'needs a shell')" != *"local lane"* ]]
+  mode RED
+  [[ "$(add 4)" == *"RED: can the local lane"* ]]
+  mode GREEN
+  [[ "$(add 5)" != *"local lane"* ]]
+}

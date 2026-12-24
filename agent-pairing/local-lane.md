@@ -15,6 +15,17 @@ Only the kinds that a trial on this setup passed. The defaults:
 
 Everything else stays on a Claude model or waits: summaries of long texts (they failed the trial), writing, coding, judgment, anything that needs the web, a shell or a changed file. A new read-only kind needs a passed trial and a `kinds` entry in the config, no code change.
 
+## Local first in AMBER and RED
+
+Owner (2026-12-23): "for subagent, during the amber mode and red mode, i'd like you try local agent first, and evaluate their quality. if the result is not good, then retry with the CC models".
+
+1. Before a job goes to a Claude model in AMBER or RED, ask: can this lane do it, or a part of it (a lookup, an extraction)? If so, that runs here first.
+2. Write its acceptance checks, run it (`--checks`), then check the result against the files (`delivery.md`, "Acceptance checks").
+3. Only a result that is not good goes to a Claude job (in RED: queued). One local try per question.
+
+- `ledger.sh` asks this at `queue add` and at a dispatching `start`, where the lane is configured: answer by doing it, or `--no-local "<why>"` (`CCXP_LOCAL_REMIND=0` turns the note off).
+- **Scorecard**: `ledger.sh checks score` prints good / redone / unmarked by lane and kind. good = every check passed the first time; a result nobody checked stays unmarked. It holds no question, file name or title.
+
 ## Running a job
 
 ```bash

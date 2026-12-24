@@ -41,6 +41,7 @@ Delivery checks say a PR merged; acceptance checks say the work is right (T20261
 - **After the job** the dispatcher runs them, never the job as proof: the call above (`--job <n>`) runs them too; a local job: `verify-delivery.sh --accept-only --job <n> <result-file>`. `--dir <d>` says where when the file names no folder.
 - **Output**: `check <id>: pass | FAIL | unclear`, then a total. `unclear` is never a pass (exit 3; FAIL exit 1). Read only the lines that did not pass.
 - **Not accepted**: a Claude job gets it back once with the failing lines (SendMessage); a local job goes to a Claude model (in RED: queued). Never relayed as done.
+- **Scorecard**: each judged job counts as good or redone by lane and the file's `kind` (`ledger.sh checks score`, `local-lane.md`).
 - **No checks**: the job still works (`--accept-only` then exits 3); say "no acceptance checks" in the relay.
 
 One check: `id`, `must` (one line), and exactly one of:

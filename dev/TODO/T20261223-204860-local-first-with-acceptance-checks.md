@@ -77,4 +77,4 @@ claimed_session: 6dc8b215
 ## Progress
 
 - [x] PR 1: acceptance checks (all of `tests/*.bats` run locally)
-- [ ] PR 2: local first, reminder, scorecard
+- [x] PR 2: local first, reminder, scorecard

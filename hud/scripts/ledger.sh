@@ -525,7 +525,7 @@ ledger-args() {
   POS=(); CTX=""; TTL=""; TXT=""; REF=""; HAVE_CTX=false; HAVE_TTL=false; HAVE_TXT=false
   THR=""; HAVE_THR=false; QUOTE=""; NOTE=""; SCOPE=""; SRC=""; ENF=""; HAVE_SCOPE=false; ALL=false; JSON=false
   PF=""; AGT=""; FLG=""; TASK=""; NOTASK=""; HAVE_TASK=false; HAVE_NOTASK=false; HAVE_PF=false; HAVE_AGT=false; HAVE_FLG=false; PSTDIN=false; SAT=""; HAVE_SAT=false
-  CHECKS=""; NOCHECKS=""
+  CHECKS=""; NOCHECKS=""; NOLOCAL=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --context) [[ $# -ge 2 ]] || { echo "ledger: --context needs a path" >&2; return 2; }
@@ -542,6 +542,8 @@ ledger-args() {
         CHECKS=$(ledger-ctx "$2") || return 2; shift 2 ;;
       --no-checks) [[ $# -ge 2 && -n "$2" ]] || { echo "ledger: --no-checks needs a reason" >&2; return 2; }
         NOCHECKS="$2"; shift 2 ;;
+      --no-local) [[ $# -ge 2 && -n "$2" ]] || { echo "ledger: --no-local needs a reason" >&2; return 2; }
+        NOLOCAL="$2"; shift 2 ;;
       --started-at) [[ $# -ge 2 ]] || { echo "ledger: --started-at needs HH:MM" >&2; return 2; }
         ledger-hm "$2" || return 2; SAT="$2"; HAVE_SAT=true; shift 2 ;;
       --agent) [[ $# -ge 2 ]] || { echo "ledger: --agent needs a value" >&2; return 2; }
@@ -1725,13 +1727,27 @@ ledger-stray-warn() {
 ledger-checks() {
   local sub="${1:-}"
   case "$sub" in
-    bind | show) shift; python3 "$(dirname "${BASH_SOURCE[0]}")/../../agent-pairing/scripts/acceptance.py" "$sub" --ledger "$(ledger-file)" "$@" ;;
-    *) echo "usage: ledger.sh checks bind <n> (<abs-file> | --stdin) [--why <text>] | checks show <n>" >&2; return 2 ;;
+    bind | show | lane | card | score) shift; python3 "$(dirname "${BASH_SOURCE[0]}")/../../agent-pairing/scripts/acceptance.py" "$sub" --ledger "$(ledger-file)" "$@" ;;
+    *) echo "usage: ledger.sh checks bind <n> (<abs-file> | --stdin) [--why <text>] | checks show <n> | checks score" >&2; return 2 ;;
   esac
+}
+
+# In AMBER and RED a job bound for a Claude model is asked whether the local lane can take it or a part of it first
+# (T20261223-204860). Only where the lane is configured (its config file, or a job ran there); CCXP_LOCAL_REMIND=0 is off.
+ledger-local-remind() { # <job>
+  [[ -z "$NOLOCAL" && "${CCXP_LOCAL_REMIND:-1}" != 0 ]] || return 0
+  local here profile mode
+  here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  profile=$(. "$here/../../_session/profile-dir.sh" && ccxp_profile_dir 2>/dev/null) || return 0
+  [[ -f "${CCXP_LOCAL_CONFIG:-$profile/ccxp-local.json}" || -d "${CCXP_LOCAL_DIR:-$profile/state/ccxp-local}/jobs" ]] || return 0
+  mode=$(bash "$here/../../agent-pairing/scripts/usage-mode.sh" --no-write 2>/dev/null) || return 0
+  [[ "$mode" == AMBER || "$mode" == RED ]] || return 0
+  echo "ledger: note: $mode: can the local lane do r$1 or a part of it? Run that there first (agent-pairing/local-lane.md), or say why not with --no-local \"<why>\"" >&2
 }
 
 # A dispatch (start or queue add with the job's prompt) of a job with no bound checks says so, on stderr only.
 ledger-checks-remind() { # <job>
+  if [[ -e "$(ledger-file).checks/$1.json" && -n "$AGT" ]]; then ledger-checks lane "$1" "$AGT" || true; fi   # for the scorecard
   [[ -z "$NOCHECKS" && ! -e "$(ledger-file).checks/$1.json" ]] || return 0
   echo "ledger: note: r$1 has no acceptance checks; bind them (ledger.sh checks bind $1 <file>) or say why with --no-checks \"<why>\"" >&2
 }
@@ -1770,6 +1786,7 @@ ledger-queue-add() {
     --argjson n "$n" --arg t "$title" --arg c "$CTX" --arg p "$PF" --arg a "$AGT" --arg f "$FLG" --arg tk "$TASK" --arg nt "$NOTASK" \
     --arg hm "$(date +%H:%M)" --arg day "$(date +%F)" --argjson sc "$(ledger-scope-stamp)" || return 1
   ledger-checks-remind "$n"
+  ledger-local-remind "$n"
   printf 'q%s\n' "$n"
 }
 
@@ -1848,7 +1865,9 @@ ledger() {
       [[ "$HAVE_TASK" == true && "$HAVE_NOTASK" == true ]] && { echo "ledger: --task and --no-task are exclusive" >&2; return 2; }
       local title; title=$(printf '%s' "${POS[1]:-}" | tr -d '\000-\037\177' | cut -c1-120)
       if [[ -n "$CHECKS" ]]; then ledger-checks bind "$((10#${POS[0]}))" "$CHECKS" >/dev/null || return 2; fi
-      [[ "$PSTDIN" != true && "$HAVE_PF" != true ]] || ledger-checks-remind "$((10#${POS[0]}))"
+      if [[ "$PSTDIN" == true || "$HAVE_PF" == true ]]; then
+        ledger-checks-remind "$((10#${POS[0]}))"; ledger-local-remind "$((10#${POS[0]}))"
+      fi
       if [[ "$PSTDIN" == true ]]; then
         PF=$(ledger-save-prompt "$((10#${POS[0]}))") || return 2; HAVE_PF=true
       fi

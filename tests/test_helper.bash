@@ -349,3 +349,6 @@ spawn_sleeper() {
   echo "spawn_sleeper: pid $SPAWNED_PID never became sleep" >&2
   return 1
 }
+
+# The queueing reminder reads this machine's own local lane and usage mode; its tests turn it on.
+export CCXP_LOCAL_REMIND=0
