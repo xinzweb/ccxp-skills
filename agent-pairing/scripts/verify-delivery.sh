@@ -243,18 +243,25 @@ vd-check-acceptance() { # <job> <ledger-file> <dir> <result-file or ""> [answer 
   shift 4
   here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
   lf=$(CCXP_LEDGER_FILE="$lf" bash "$here/../../hud/scripts/ledger.sh" file 2>/dev/null) || lf=""
-  [[ -n "$lf" ]] || { vd-say unverified "acceptance checks (ledger unreadable)"; return; }
+  [[ -n "$lf" ]] || { vd-say unverified "acceptance checks (ledger unreadable)"; _vd_unclear=1; return; }
   out=$(python3 "$here/acceptance.py" run --ledger "$lf" --job "$job" --dir "$dir" ${result:+--result "$result"} "$@" 2>&1) || rc=$?
   printf '%s\n' "$out"
-  if [[ $rc -eq 4 ]]; then return; fi
-  if [[ $rc -eq 2 ]]; then vd-say FAIL "acceptance checks could not run"; return; fi
+  # acceptance.py's exit is the verdict; the lines only count. Anchored: evidence and questions may hold any words.
+  local pass_re='^check [A-Za-z0-9_.-]+: pass$' fail_re='^check [A-Za-z0-9_.-]+: FAIL' unclear_re='^check [A-Za-z0-9_.-]+: unclear'
+  local failed=0
   while IFS= read -r line; do
-    case "$line" in
-      "check "*": pass"*) _vd_ok=$((_vd_ok + 1)) ;;
-      "check "*": FAIL"*) _vd_fail=$((_vd_fail + 1)) ;;
-      "check "*": unclear"*) _vd_unv=$((_vd_unv + 1)); _vd_unclear=1 ;;
-    esac
+    if [[ "$line" =~ $pass_re ]]; then _vd_ok=$((_vd_ok + 1))
+    elif [[ "$line" =~ $fail_re ]]; then _vd_fail=$((_vd_fail + 1)); failed=1
+    elif [[ "$line" =~ $unclear_re ]]; then _vd_unv=$((_vd_unv + 1))
+    fi
   done <<<"$out"
+  case "$rc" in
+    0) ;;
+    1) [[ $failed -eq 1 ]] || vd-say FAIL "acceptance checks did not pass" ;;
+    3) _vd_unclear=1 ;;
+    4) [[ "${VD_ACCEPT_ONLY:-0}" != 1 ]] || _vd_unclear=1 ;;   # nothing was checked: not a pass for a local job
+    *) vd-say FAIL "acceptance checks could not run" ;;
+  esac
 }
 
 # Parse the DELIVERY block. Prints nothing about its text (untrusted): fixed strings and counts only.
@@ -340,7 +347,7 @@ verify-delivery() {
   _vd_repo="$repo" _vd_clone="$clone" _vd_ok=0 _vd_unv=0 _vd_fail=0 _vd_unclear=0
 
   if [[ "$accept_only" == 1 ]]; then
-    vd-check-acceptance "$((10#$job))" "${ledger_file:-${CCXP_LEDGER_FILE:-}}" "${dir:-$clone}" "$report" ${answers[@]+"${answers[@]}"}
+    VD_ACCEPT_ONLY=1 vd-check-acceptance "$((10#$job))" "${ledger_file:-${CCXP_LEDGER_FILE:-}}" "${dir:-$clone}" "$report" ${answers[@]+"${answers[@]}"}
     [[ $_vd_fail -eq 0 ]] || return 1
     [[ $_vd_unclear -eq 0 ]] || return 3
     return 0

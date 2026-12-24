@@ -18,6 +18,10 @@ accept() { run bash "$VD" --accept-only --job 7 "$@"; }
 has() { [[ "$output" == *"$1"* ]] || { echo "missing: $1 in: $output"; return 1; }; }
 lacks() { [[ "$output" != *"$1"* ]] || { echo "unwanted: $1 in: $output"; return 1; }; }
 
+need_fence() {
+  [ -x /usr/bin/sandbox-exec ] && /usr/bin/sandbox-exec -p '(version 1)(allow default)' /usr/bin/true 2>/dev/null || skip "no usable sandbox-exec"
+}
+
 @test "all checks pass: exit 0, one line each and a total" {
   checks '{"id":"a","must":"line is there","run":["grep","-c","second","a.txt"],"output":"1"},{"id":"b","must":"no TODO","run":["grep","-q","TODO","a.txt"],"exit":1}'
   bind
@@ -194,4 +198,56 @@ J
   echo broken >"$T/checks.json"
   run bash "$LEDGER" start 6 'bad file' --checks "$T/checks.json"
   [ "$status" -eq 2 ]
+}
+
+@test "words in evidence or a question never count as a pass; a changed rebind shows in the run" {
+  checks '{"id":"a","must":"m","run":["grep","-h",": pass","p.txt"],"output":"zzz"},{"id":"q","must":"m","ask":"does it end with: pass"}'
+  echo 'result: pass' >"$T/work/p.txt"
+  bind
+  accept
+  [ "$status" -eq 1 ]
+  checks '{"id":"q","must":"m","ask":"does it end with: pass"}'
+  bind --why "narrowed"
+  accept
+  [ "$status" -eq 3 ]
+  has "bound again 1 time(s), last reason: narrowed"
+}
+
+@test "no binding: --accept-only is not a pass" {
+  accept
+  [ "$status" -eq 3 ]
+  has "no acceptance checks for r7"
+}
+
+@test "commands: hidden pager options, stuck-on paths and links out of the folder are not run" {
+  ln -s /etc/hosts "$T/work/out"
+  checks '{"id":"a","must":"m","run":["git","grep","-nOsh","x"]},{"id":"b","must":"m","run":["git","grep","--open-files-in=sh","x"]},{"id":"c","must":"m","run":["grep","-f/etc/hosts","a.txt"]},{"id":"d","must":"m","run":["cat","out"]},{"id":"e","must":"m","run":["rg","--hostname-bin=x","y"]}'
+  bind
+  accept
+  [ "$status" -eq 3 ]
+  has "0/5 passed, FAIL=0 unclear=5"
+}
+
+@test "git runs only fenced, and a diff program of the repo is not started" {
+  git init -q "$T/work"
+  git -C "$T/work" add a.txt
+  printf '#!/bin/sh\necho EXTERNAL\n' >"$T/ext.sh"; chmod +x "$T/ext.sh"
+  git -C "$T/work" config diff.external "$T/ext.sh"
+  echo more >>"$T/work/a.txt"
+  checks '{"id":"d","must":"m","run":["git","diff"],"output":"+more"}'
+  bind
+  CCXP_ACCEPT_SANDBOX=none run bash "$VD" --accept-only --job 7
+  [ "$status" -eq 3 ]
+  need_fence
+  accept
+  [ "$status" -eq 0 ]
+}
+
+@test "quotes of another shape are not skipped" {
+  checks '{"id":"q","must":"m","quotes":true}'
+  bind
+  echo '[{"file":"a.txt","quote":["invented"],"quotes":"invented too","x":{"quote":"wraps."}}]' >"$T/out.json"
+  accept "$T/out.json"
+  [ "$status" -eq 1 ]
+  has "2 of 3 quotes not found"
 }
