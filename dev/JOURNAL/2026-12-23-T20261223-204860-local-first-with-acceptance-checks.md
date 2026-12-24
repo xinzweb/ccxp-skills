@@ -1,14 +1,14 @@
 ---
-status: In Progress
+status: Done
 scheduled: 2026-12-21
 estimation: 5
 source: owner, 2026-12-23 ("582 add it", then "acceptance test" verified by the ccxp-agent)
 description: Per-job acceptance checks, the local model first in AMBER and RED, a queueing reminder and a scorecard of local results
 type: feature
 related: T20261223-166071, T20261218-385153, T20261223-185705
-claimed_by: cc1-9f320372:1ad2789c7c42bd96
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 ---
 
 # T20261223-204860: Local model first in AMBER and RED, proven by per-job acceptance checks
@@ -64,8 +64,8 @@ claimed_session: 6dc8b215
 
 ## Test plan
 
-- [ ] `bats tests/acceptance.bats`: pass, FAIL, unclear, changed file, allow-list, fence, quotes, hidden.
-- [ ] `bats tests/local_job.bats tests/verify_delivery.bats tests/ledger_queue.bats`.
+- [x] `bats tests/acceptance.bats`: pass, FAIL, unclear, changed file, allow-list, fence, quotes, hidden.
+- [x] `bats tests/local_job.bats tests/verify_delivery.bats tests/ledger_queue.bats`.
 
 ## Done criteria
 
@@ -78,3 +78,17 @@ claimed_session: 6dc8b215
 
 - [x] PR 1: acceptance checks (all of `tests/*.bats` run locally)
 - [x] PR 2: local first, reminder, scorecard
+
+## Closed (2026-12-23)
+
+- Shipped in PR #854 (acceptance checks) and PR #855 (local first, reminder, scorecard); no release.
+- Verified: CI green on both, `tests/acceptance.bats`, the new cases in `tests/local_job.bats`, the persona cap.
+- Not verified: a real local job with checks on this machine after an install; that needs a release.
+- Claim and design landed with PR #854 rather than in PRs of their own, to save budget.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no, tests written beside the code, not loaded as a skill
+- Verification (`/check done`): no, evidence from test runs and CI
+- Diagnosing bugs (`/diagnose`): no, didn't get stuck
+- Receiving code review (`superpowers:receiving-code-review`): no, findings fixed, one pushed back on PR #855
