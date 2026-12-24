@@ -251,3 +251,26 @@ J
   [ "$status" -eq 1 ]
   has "2 of 3 quotes not found"
 }
+
+@test "commands: a -- that is an option's value hides nothing; stuck-on relative paths are checked; -S is no pager" {
+  ln -s /etc/hosts "$T/work/out"
+  checks '{"id":"a","must":"m","run":["rg","-e","--","--pre=sh","a.txt"]},{"id":"b","must":"m","run":["git","grep","-e","--","-e","x","-Osh"]},{"id":"c","must":"m","run":["grep","-f../checks.json","a.txt"]},{"id":"d","must":"m","run":["grep","-qfout","a.txt"]}'
+  bind
+  accept
+  [ "$status" -eq 3 ]
+  has "0/4 passed, FAIL=0 unclear=4"
+  need_fence
+  git init -q "$T/work"
+  checks '{"id":"s","must":"m","run":["git","log","-STODO","--all"]}'
+  bind --why "next case"
+  accept
+  [ "$status" -eq 0 ]
+}
+
+@test "an empty quote is not found" {
+  checks '{"id":"q","must":"m","quotes":true}'
+  bind
+  echo '[{"file":"a.txt","quotes":["","wraps."]}]' >"$T/out.json"
+  accept "$T/out.json"
+  [ "$status" -eq 1 ]
+}
