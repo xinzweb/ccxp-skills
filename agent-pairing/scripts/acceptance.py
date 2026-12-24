@@ -215,7 +215,7 @@ def find_quotes(node, source=None):
         for key in ("quote", "quotes"):
             value = node.get(key)
             for item in value if isinstance(value, list) else [value]:
-                if item in (None, ""):
+                if item is None:
                     continue
                 if isinstance(item, str):
                     yield item, source
@@ -282,25 +282,26 @@ def refusal(argv, folder):
     if name not in READERS + RUNNERS:
         return "program not allowed (%s)" % ", ".join(READERS + RUNNERS)
     root = os.path.realpath(folder).rstrip("/")
-    options = True
-    for arg in args:
-        value = arg
-        if options and arg.startswith("-"):
-            # the value stuck to an option: --file=/x or -f/x
-            value = arg.split("=", 1)[1] if "=" in arg else arg[arg.index("/"):] if "/" in arg else ""
-        if ".." in value.split("/") or (value.startswith("/") and os.path.exists(value)):
-            return "absolute paths and .. are not allowed"
-        if value and "{result}" not in value and os.path.exists(os.path.join(root, value)):
-            if not (os.path.realpath(os.path.join(root, value)) + "/").startswith(root + "/"):
-                return "a path that leads out of the folder"
-        if options and arg.startswith("-") and arg != "--":
+    for arg in args:   # every one, past a `--` too: that word can be the value of an option before it
+        option = arg.startswith("-")
+        values = [arg]
+        if option:
+            # what may be stuck to an option: --file=x, -fx, -qfx
+            values = [arg.split("=", 1)[1]] if "=" in arg else [] if arg[1:2] == "-" else [
+                arg[i:] for i in range(2, len(arg))]
+        for value in values:
+            if ".." in value.split("/") or (value.startswith("/") and os.path.exists(value)):
+                return "absolute paths and .. are not allowed"
+            if value and "{result}" not in value and os.path.exists(os.path.join(root, value)):
+                if not (os.path.realpath(os.path.join(root, value)) + "/").startswith(root + "/"):
+                    return "a path that leads out of the folder"
+        if option and arg != "--":
             flag = arg.split("=", 1)[0]
-            # long options may be shortened; git's -O (open in a program) may sit in a bundle
+            # long options may be shortened; git grep's -O (open in a program) may sit in a bundle
             if any(flag.startswith(bad) or (flag.startswith("--") and len(flag) > 3 and bad.startswith(flag))
-                   for bad in BAD_OPTIONS.get(name, ())) or (name == "git" and arg[1] != "-" and "O" in arg):
+                   for bad in BAD_OPTIONS.get(name, ())) or (
+                       name == "git" and args[0] == "grep" and re.match(r"-[^-efABC]*O", arg)):
                 return "an option that writes or starts a program"
-        if arg == "--":
-            options = False
     if name == "git" and (not args or args[0] not in GIT_READS):
         return "git reads only (%s)" % ", ".join(GIT_READS)
     if name in RUNNERS:
