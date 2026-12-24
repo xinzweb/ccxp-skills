@@ -202,7 +202,7 @@ def word(text, fallback):
     return text if isinstance(text, str) and re.fullmatch(r"[a-z][a-z0-9-]{0,30}", text) else fallback
 
 
-def mark(ledger, job, lane, kind, verdict):
+def mark(ledger, job, lane, kind, verdict, keep_good=False):
     """One card per job. redone stays; a good one can still turn redone; unmarked never replaces a verdict. The lane and
     kind of the first card stay."""
     path = os.path.join(score_dir(), hashlib.sha256(("%s#%d" % (os.path.realpath(ledger), job)).encode()).hexdigest()[:16]
@@ -213,7 +213,8 @@ def mark(ledger, job, lane, kind, verdict):
     except (OSError, ValueError):
         card = {"lane": word(lane, "claude"), "kind": word(kind, "other"), "verdict": "unmarked",
                 "date": datetime.date.today().isoformat()}
-    if verdict == "redone" or (verdict == "good" and card["verdict"] == "unmarked"):
+    if (verdict == "redone" and not (keep_good and card["verdict"] == "good")) or (
+            verdict == "good" and card["verdict"] == "unmarked"):
         card["verdict"] = verdict
     write_private(path, json.dumps(card))
 
@@ -465,7 +466,7 @@ def run(ledger, job, folder, result, answers, out=sys.stdout):
         print("check file: FAIL the checks file %s since it was bound (%s); bind it again only if you changed it" %
               ("is gone" if raw is None else "changed", record["file"]), file=out)
         print("acceptance: not accepted", file=out)
-        mark(ledger, job, record.get("lane"), record.get("kind"), "redone")
+        mark(ledger, job, record.get("lane"), None, "redone", keep_good=True)   # a tidied file is no new failure
         return 1
     data = parse(raw)
     folder = data.get("dir") or folder
@@ -568,6 +569,12 @@ def main(argv=None):
             if record is not None:
                 record["lane"] = lane_of(args.lane)
                 write_private(binding_path(args.ledger, args.job), json.dumps(record))
+                if record["lane"] != "local":   # local-job writes its own card, with its kind
+                    try:
+                        kind = read_checks(record["file"])[1].get("kind")
+                    except Bad:
+                        kind = None
+                    mark(args.ledger, args.job, record["lane"], kind, "unmarked")   # shows until it is judged
         elif args.command == "card":
             mark(args.ledger, args.job, args.lane, args.kind, args.verdict)
         elif args.command == "score":

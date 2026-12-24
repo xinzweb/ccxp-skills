@@ -283,6 +283,16 @@ row() { grep -Eq "^$1 +$2 +$3 +$4 +$5\$" <<<"$output" || { echo "no row $*: $out
   score
   has "nothing yet"
   checks '{"id":"q","must":"m","ask":"q?"}'
+  echo p | bash "$LEDGER" start 9 'never judged' --agent general-purpose/haiku --checks "$T/checks.json" --prompt-stdin
+  score
+  row haiku extraction 0 0 1
+  cp "$T/checks.json" "$T/keep.json"
+  bash "$VD" --accept-only --job 9 --answer q=yes
+  rm "$T/checks.json"
+  bash "$VD" --accept-only --job 9 || true
+  score
+  row haiku extraction 1 0 0
+  checks '{"id":"q","must":"m","ask":"q?"}'
   bash "$LEDGER" checks bind 1 "$T/checks.json"
   echo p | bash "$LEDGER" start 1 'secret title' --agent general-purpose/sonnet --prompt-stdin
   bash "$VD" --accept-only --job 1 || true
