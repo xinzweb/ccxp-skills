@@ -17,7 +17,8 @@ The checks file (JSON): {"kind": "code", "dir": "/abs/folder", "checks": [<check
 
 Commands come from the dispatcher's file only, never from a job or its report: no shell, an allow-list, a time limit, an
 environment built from nothing, and on macOS a sandbox-exec fence with no network and no writes outside a scratch folder.
-Without the fence only the programs that just read run; the ones that run code of the repo are `unclear`.
+Without the fence only the programs that just read run; git, rg and the test runners (they can start programs that the
+repo names) are `unclear`.
 
 `run` prints one line per check (pass / FAIL / unclear) and a total. Unclear is never a pass.
 Exit: 0 all passed, 1 a FAIL (a changed checks file included), 3 unclear only, 4 no checks bound, 2 usage.
@@ -36,11 +37,15 @@ import tempfile
 
 SANDBOX = "/usr/bin/sandbox-exec"
 READERS = ("grep", "rg", "test", "wc", "diff", "cmp", "jq", "ls", "cat", "head", "tail", "git")
-RUNNERS = ("bats", "pytest", "make", "npm", "go", "cargo")   # they run code from the repo: fenced or not at all
+RUNNERS = ("bats", "pytest", "make", "npm", "go", "cargo")   # they run code from the repo
+FENCED_ONLY = RUNNERS + ("git", "rg")   # git config and rg options can start programs: fenced or not at all
 GIT_READS = ("diff", "log", "show", "grep", "ls-files", "ls-tree", "cat-file", "rev-parse", "rev-list", "status",
              "merge-base", "diff-tree")
 # options that write a file or start another program
-BAD_OPTIONS = {"git": ("--output", "--ext-diff", "--textconv", "--open-files-in-pager", "-O"), "rg": ("--pre",)}
+BAD_OPTIONS = {"git": ("--output", "--ext-diff", "--textconv", "--open-files-in-pager"),
+               "rg": ("--pre", "--hostname-bin")}
+# programs that hand work to a process outside the fence
+UNFENCEABLE = ("/bin/launchctl", "/usr/bin/open", "/usr/bin/osascript", "/usr/bin/defaults")
 HOWS = ("run", "quotes", "ask")
 KEYS = {"id", "must", "hidden", "exit", "output", "timeout"} | set(HOWS)
 MAX_FILE_BYTES = 2_000_000
@@ -200,18 +205,22 @@ def plain(text):
 
 
 def find_quotes(node, source=None):
-    """(quote, the file it names) from every "quote" / "quotes" key; "file" or "source" is inherited downwards."""
+    """(quote, the file it names) from every "quote" / "quotes" key; "file" or "source" is inherited downwards.
+    A value of another shape is a quote that cannot be found (None), never one that is skipped."""
     if isinstance(node, list):
         for item in node:
             yield from find_quotes(item, source)
     elif isinstance(node, dict):
         source = node.get("source") or node.get("file") or source
-        if isinstance(node.get("quote"), str):
-            yield node["quote"], source
-        if isinstance(node.get("quotes"), list):
-            for item in node["quotes"]:
+        for key in ("quote", "quotes"):
+            value = node.get(key)
+            for item in value if isinstance(value, list) else [value]:
+                if item in (None, ""):
+                    continue
                 if isinstance(item, str):
                     yield item, source
+                elif not (isinstance(item, dict) and ("quote" in item or "quotes" in item)):
+                    yield None, source   # a dict that holds quotes is walked below
         for value in node.values():
             if isinstance(value, (dict, list)):
                 yield from find_quotes(value, source)
@@ -228,7 +237,7 @@ def check_quotes(items, folder):
                     cache[path] = plain(fh.read(MAX_FILE_BYTES).decode("utf-8", "replace"))
             except OSError:
                 cache[path] = ""
-        if not quote.strip() or not path or plain(quote) not in cache[path]:
+        if quote is None or not quote.strip() or not path or plain(quote) not in cache[path]:
             missing.append(count)
     return count, missing
 
@@ -257,7 +266,8 @@ def fence(scratch):
     if os.environ.get("CCXP_ACCEPT_SANDBOX") == "none" or not os.access(SANDBOX, os.X_OK):
         return None
     profile = ('(version 1)(allow default)(deny network*)(deny file-write*)'
-               '(allow file-write* (subpath %s) (subpath "/dev"))' % json.dumps(os.path.realpath(scratch)))
+               '(allow file-write* (subpath %s) (subpath "/dev"))(deny appleevent-send)(deny process-exec %s)'
+               % (json.dumps(os.path.realpath(scratch)), " ".join("(literal %s)" % json.dumps(p) for p in UNFENCEABLE)))
     command = [SANDBOX, "-p", profile]
     try:
         ok = subprocess.run(command + ["/usr/bin/true"], capture_output=True, timeout=30).returncode == 0
@@ -266,17 +276,31 @@ def fence(scratch):
     return command if ok else None
 
 
-def refusal(argv):
+def refusal(argv, folder):
     """Why a command is not allowed, else None."""
     name, args = argv[0], argv[1:]
     if name not in READERS + RUNNERS:
         return "program not allowed (%s)" % ", ".join(READERS + RUNNERS)
+    root = os.path.realpath(folder).rstrip("/")
+    options = True
     for arg in args:
-        value = arg.split("=", 1)[1] if arg.startswith("-") and "=" in arg else arg
+        value = arg
+        if options and arg.startswith("-"):
+            # the value stuck to an option: --file=/x or -f/x
+            value = arg.split("=", 1)[1] if "=" in arg else arg[arg.index("/"):] if "/" in arg else ""
         if ".." in value.split("/") or (value.startswith("/") and os.path.exists(value)):
             return "absolute paths and .. are not allowed"
-        if any(arg.startswith(bad) for bad in BAD_OPTIONS.get(name, ())):
-            return "an option that writes or starts a program"
+        if value and "{result}" not in value and os.path.exists(os.path.join(root, value)):
+            if not (os.path.realpath(os.path.join(root, value)) + "/").startswith(root + "/"):
+                return "a path that leads out of the folder"
+        if options and arg.startswith("-") and arg != "--":
+            flag = arg.split("=", 1)[0]
+            # long options may be shortened; git's -O (open in a program) may sit in a bundle
+            if any(flag.startswith(bad) or (flag.startswith("--") and len(flag) > 3 and bad.startswith(flag))
+                   for bad in BAD_OPTIONS.get(name, ())) or (name == "git" and arg[1] != "-" and "O" in arg):
+                return "an option that writes or starts a program"
+        if arg == "--":
+            options = False
     if name == "git" and (not args or args[0] not in GIT_READS):
         return "git reads only (%s)" % ", ".join(GIT_READS)
     if name in RUNNERS:
@@ -289,6 +313,14 @@ def refusal(argv):
     return None
 
 
+def hardened(argv):
+    """git with the settings of the repo that start programs switched off."""
+    if argv[0] != "git":
+        return argv
+    off = ["--no-ext-diff", "--no-textconv"] if argv[1] in ("diff", "log", "show", "diff-tree") else []
+    return ["git", "-c", "core.fsmonitor=false", argv[1]] + off + argv[2:]
+
+
 def clean(text):
     lines = [line for line in re.sub(r"[\x00-\x09\x0b-\x1f\x7f-\x9f]", " ", text).split("\n") if line.strip()]
     last = lines[-1].strip() if lines else ""
@@ -297,18 +329,18 @@ def clean(text):
 
 def judge_run(check, folder, result):
     argv = check["run"]
-    why = refusal(argv)
+    why = refusal(argv, folder)
     if why:
         return "unclear", "not run: " + why
     if any("{result}" in arg for arg in argv) and not result:
         return "unclear", "not run: no result file for {result}"
-    argv = [arg.replace("{result}", os.path.abspath(result or "")) for arg in argv]
+    argv = hardened([arg.replace("{result}", os.path.abspath(result or "")) for arg in argv])
     with tempfile.TemporaryDirectory(prefix="acceptance-") as scratch:
         prefix = fence(scratch)
-        if prefix is None and argv[0] in RUNNERS:
-            return "unclear", "not run: %s runs code of the repo and there is no sandbox here" % argv[0]
+        if prefix is None and argv[0] in FENCED_ONLY:
+            return "unclear", "not run: %s can start other programs and there is no sandbox here" % argv[0]
         env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": scratch, "TMPDIR": scratch,
-               "LANG": "en_US.UTF-8", "GIT_OPTIONAL_LOCKS": "0", "PYTHONDONTWRITEBYTECODE": "1"}
+               "LANG": "en_US.UTF-8", "GIT_OPTIONAL_LOCKS": "0", "GIT_NO_LAZY_FETCH": "1", "PYTHONDONTWRITEBYTECODE": "1"}
         program = shutil.which(argv[0], path=env["PATH"])
         if not program:
             return "unclear", "not run: %s is not installed" % argv[0]
@@ -348,10 +380,13 @@ def judge(check, folder, result, answers):
         return "unclear", "answer with --answer %s=yes|no: %s" % (check["id"], check["ask"])
     if folder is None or not os.path.isdir(folder):
         return "unclear", "no folder to check in (dir in the file, or --dir)"
-    if "quotes" in check:
-        target = result if check["quotes"] is True else inside(folder, check["quotes"])
-        return judge_quotes(target, folder)
-    return judge_run(check, folder, result)
+    try:
+        if "quotes" in check:
+            target = result if check["quotes"] is True else inside(folder, check["quotes"])
+            return judge_quotes(target, folder)
+        return judge_run(check, folder, result)
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        return "unclear", "could not be checked (%s)" % exc.__class__.__name__
 
 
 def run(ledger, job, folder, result, answers, out=sys.stdout):
@@ -372,6 +407,9 @@ def run(ledger, job, folder, result, answers, out=sys.stdout):
     data = parse(raw)
     folder = data.get("dir") or folder
     totals = {"pass": 0, "FAIL": 0, "unclear": 0}
+    if record.get("rebound"):
+        print("note: these checks were bound again %d time(s), last reason: %s" %
+              (len(record["rebound"]), clean(record["rebound"][-1]["why"])), file=out)
     unknown = set(answers) - {c["id"] for c in data["checks"] if "ask" in c}
     for check in data["checks"]:
         status, evidence = judge(check, folder, result, answers)

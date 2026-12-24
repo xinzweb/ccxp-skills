@@ -41,11 +41,11 @@ Delivery checks say a PR merged; acceptance checks say the work is right (T20261
 - **After the job** the dispatcher runs them, never the job as proof: the call above (`--job <n>`) runs them too; a local job: `verify-delivery.sh --accept-only --job <n> <result-file>`. `--dir <d>` says where when the file names no folder.
 - **Output**: `check <id>: pass | FAIL | unclear`, then a total. `unclear` is never a pass (exit 3; FAIL exit 1). Read only the lines that did not pass.
 - **Not accepted**: a Claude job gets it back once with the failing lines (SendMessage); a local job goes to a Claude model (in RED: queued). Never relayed as done.
-- **No checks**: the job still works; say "no acceptance checks" in the relay.
+- **No checks**: the job still works (`--accept-only` then exits 3); say "no acceptance checks" in the relay.
 
 One check: `id`, `must` (one line), and exactly one of:
 
-- `run`: a command as a list of words, `exit` (default 0), `output` (text stdout must hold), `timeout`. Programs: readers (`grep rg test wc diff cmp jq ls cat head tail git`, git reads only) and test runners (`bats pytest make npm go cargo`, no option flags). No shell, no absolute path or `..`. On macOS `sandbox-exec` denies network and writes; without it a runner is `unclear`. `{result}` is the job's result file.
+- `run`: a command as a list of words, `exit` (default 0), `output` (text stdout must hold), `timeout`. Programs: readers (`grep rg test wc diff cmp jq ls cat head tail git`, git reads only) and test runners (`bats pytest make npm go cargo`, no option flags). No shell, no absolute path or `..`. Paths stay inside the folder. On macOS `sandbox-exec` denies network and writes; without it `git`, `rg` and the runners are `unclear`. `{result}` is the job's result file.
 - `quotes`: `true` (the result file) or a relative JSON file: every `quote` / `quotes` value stands word for word in its `file` (or `source`); `「」` counts as a double quote.
 - `ask`: a closed question; the dispatcher reads and answers with `--answer <id>=yes|no`.
 
