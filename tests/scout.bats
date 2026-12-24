@@ -75,6 +75,16 @@ packet() { cat "$T/state/scout/r7-packet.md"; }
   [ "$status" -eq 10 ]
 }
 
+@test "a second try after a miss is not narrowed to the left-out files" {
+  answer 'app.py:2 | def handle_request(event):'
+  run_scout --known app.py:40 --word handle_request
+  printf 'app.py:2 | def handle_request(event):\n' >"$T/bin/answer-2"
+  run scout again 7
+  grep -q "find the others: app.py:2" "$T/bin/question-2"
+  grep -q "Look at these files too: notes.md" "$T/bin/question-2"
+  ! grep -q "Look only in" "$T/bin/question-2"
+}
+
 @test "word-search hits the list neither has nor explains go up; a skip line explains; .env is never read" {
   answer 'app.py:2 | def handle_request(event):'
   run_scout --word handle_request
@@ -117,6 +127,9 @@ STUB
   printf 'handle_request\n' >"$T/work/locked.txt"
   chmod 000 "$T/work/locked.txt"
   answer 'credentials.json:1 | handle_request PRIVATE-MARKER' 'app.py:2 | def handle_request(event):' \
+    'app.py:3 | return route(event)'
+  ln -s credentials.json "$T/work/settings"
+  answer 'settings:1 | handle_request PRIVATE-MARKER' 'app.py:2 | def handle_request(event):' \
     'app.py:3 | return route(event)'
   run_scout --word handle_request
   chmod 600 "$T/work/locked.txt"
