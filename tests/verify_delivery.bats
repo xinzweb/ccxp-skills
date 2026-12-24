@@ -486,3 +486,13 @@ full_block() {
   run_vd --shared-clone "$W/nowhere" "$W/report.txt"
   [[ "$output" == *"unverified: shared clone $W/nowhere (not a readable git clone)"* ]]
 }
+
+@test "the job's own number at the start of a report is not a pull request" {
+  report "#7 done, all checks passed"
+  run_vd --job 7 "$W/report.txt"
+  [[ "$output" != *"PR #7"* ]]
+  report "#7 merged #404"
+  run_vd --job 7 "$W/report.txt"
+  [[ "$output" != *"PR #7"* ]]
+  [[ "$output" == *"PR #404"* ]]
+}

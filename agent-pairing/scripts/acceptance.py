@@ -7,7 +7,7 @@
   acceptance.py brief <file>                                 the lines a job prompt may carry (hidden checks only counted)
   acceptance.py run --ledger <f> --job <n> [--dir <d>] [--result <f>] [--answer <id>=yes|no|unclear]...
   acceptance.py lane --ledger <f> <n> <lane>                 who does job <n> (local, sonnet, haiku, ...)
-  acceptance.py card --ledger <f> <n> --lane <l> --kind <k> --verdict unmarked|redone     a result nobody has checked yet
+  acceptance.py card --ledger <f> <n> --lane <l> --kind <k> --verdict unmarked|redone|good [--reason <word>]
   acceptance.py score                                        the scorecard: good / redone / unmarked, by lane and kind
 
 The scorecard (one small file per job) holds lane, kind, verdict and date: no question, file name or title. good = every
@@ -38,6 +38,7 @@ import re
 import shutil
 import signal
 import subprocess
+import time
 import sys
 import tempfile
 
@@ -202,7 +203,7 @@ def word(text, fallback):
     return text if isinstance(text, str) and re.fullmatch(r"[a-z][a-z0-9-]{0,30}", text) else fallback
 
 
-def mark(ledger, job, lane, kind, verdict, keep_good=False):
+def mark(ledger, job, lane, kind, verdict, keep_good=False, reason=None):
     """One card per job. redone stays; a good one can still turn redone; unmarked never replaces a verdict. The lane and
     kind of the first card stay."""
     path = os.path.join(score_dir(), hashlib.sha256(("%s#%d" % (os.path.realpath(ledger), job)).encode()).hexdigest()[:16]
@@ -212,10 +213,12 @@ def mark(ledger, job, lane, kind, verdict, keep_good=False):
             card = json.load(fh)
     except (OSError, ValueError):
         card = {"lane": word(lane, "claude"), "kind": word(kind, "other"), "verdict": "unmarked",
-                "date": datetime.date.today().isoformat()}
+                "date": datetime.date.today().isoformat(), "ts": time.time()}
     if (verdict == "redone" and not (keep_good and card["verdict"] == "good")) or (
             verdict == "good" and card["verdict"] == "unmarked"):
         card["verdict"] = verdict
+        if reason:
+            card["reason"] = word(reason, "other")
     write_private(path, json.dumps(card))
 
 
@@ -534,7 +537,8 @@ def main(argv=None):
     c.add_argument("job", type=job_number)
     c.add_argument("--lane", required=True)
     c.add_argument("--kind", required=True)
-    c.add_argument("--verdict", choices=("unmarked", "redone"), required=True)
+    c.add_argument("--verdict", choices=("unmarked", "redone", "good"), required=True)
+    c.add_argument("--reason", help="one word: invented, missing, meaning, form")
     sub.add_parser("score").add_argument("--ledger", help=argparse.SUPPRESS)
     args = p.parse_args(argv)
     try:
@@ -576,7 +580,7 @@ def main(argv=None):
                         kind = None
                     mark(args.ledger, args.job, record["lane"], kind, "unmarked")   # shows until it is judged
         elif args.command == "card":
-            mark(args.ledger, args.job, args.lane, args.kind, args.verdict)
+            mark(args.ledger, args.job, args.lane, args.kind, args.verdict, reason=args.reason)
         elif args.command == "score":
             score()
         else:

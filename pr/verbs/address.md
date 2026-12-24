@@ -431,4 +431,5 @@ When the hard gate passes (pre-merge-check.sh outputs ALL CHECKS PASSED):
 - When fixing code, run tests locally (`bats tests/`) before pushing to avoid ping-pong failures
 - Use the same commit message conventions as `/pr land` (conventional commits, Co-Authored-By trailer)
 - If a review finding is debatable (style preference, not a bug), reply with justification in a PR comment — don't change code unnecessarily
+- Callers and docs outside the diff that name what changed: when `python3 <skills-root>/agent-pairing/scripts/scout.py on` exits 0, get them as a reading list first (`scout.py run`, [`local-lane.md`](../../agent-pairing/local-lane.md) "Reading list"); the diff and the lines to fix are read by you.
 - Always read the full review report before fixing — some findings are wrong or don't apply; the reviewing agent has no memory of why the change was made, so it can misjudge intent

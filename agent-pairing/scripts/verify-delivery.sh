@@ -366,8 +366,9 @@ verify-delivery() {
 
   local -a prs=() shas=() tasks=()
   local n
+  # the job's own number (#n at the start of a report) is no pull request
   while IFS= read -r n; do prs+=("$n"); done < <(
-    { grep -oE '(#|/pull/)[0-9]{1,6}\b' "$report" | grep -oE '[0-9]+' || true
+    { grep -oE '(#|/pull/)[0-9]{1,6}\b' "$report" | grep -vx "#${job:-none}" | grep -oE '[0-9]+' || true
       grep -iE '^[[:space:]]*prs?:[[:space:]]*#?[0-9]{1,6}([[:space:]]*[, ][[:space:]]*#?[0-9]{1,6})*[[:space:]]*$' "$report" | grep -oE '[0-9]{1,6}' || true; } | sort -un | head -10)
   while IFS= read -r n; do shas+=("$n"); done < <(grep -oE '\b[0-9a-f]{40}\b' "$report" | sort -u | head -10 || true)
   while IFS= read -r n; do tasks+=("$n"); done < <(grep -oE '\bT[0-9]{8}-[0-9]{6}\b' "$report" | sort -u | head -10 || true)

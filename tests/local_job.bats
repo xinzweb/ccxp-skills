@@ -559,3 +559,28 @@ print([(r["state"], r.get("reason")) for r in m.read_records(sys.argv[2]) if r["
   run bash "$REPO_ROOT/hud/scripts/ledger.sh" checks score
   grep -Eq '^local +lookup +0 +1 +1$' <<<"$output"
 }
+
+# ---- the list form, the bounded wait and the second model (T20261224-145829) ----
+
+@test "scout form: its own hint, no reference check, no scorecard card" {
+  answer 'gone.py:9 | not checked here'
+  run lookup --form places
+  [ "$status" -eq 0 ]
+  grep -q "path:line | the text of that line" "$BATS_TEST_TMPDIR/bin/seen-prompt"
+  [ -z "$(ls "$CCXP_LOCAL_DIR/scorecard" 2>/dev/null)" ]
+}
+
+@test "scout form goes with lookup only" {
+  run job run --kind extract --expect 1 --form places --dir "$BATS_TEST_TMPDIR/work" --no-checks "test"
+  [ "$status" -eq 2 ]
+  nothing_started
+}
+
+@test "--second runs the config's second_model, and is refused without one" {
+  refused 2 "names no second_model" --second
+  tags '.models += [{name: "two:1b", size: 209715200, details: {format: "safetensors"}}]'
+  config '.second_model = "two:1b"'
+  run lookup --second
+  [ "$status" -eq 0 ]
+  grep -qx "two:1b" "$BATS_TEST_TMPDIR/bin/seen-args"
+}
