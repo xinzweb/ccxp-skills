@@ -24,7 +24,7 @@ Owner (2026-12-23): "for subagent, during the amber mode and red mode, i'd like 
 3. Only a result that is not good goes to a Claude job (in RED: queued). One local try per question.
 
 - `ledger.sh` asks this at `queue add` and at a dispatching `start`, where the lane is configured: answer by doing it, or `--no-local "<why>"` (`CCXP_LOCAL_REMIND=0` turns the note off).
-- **Scorecard**: `ledger.sh checks score` prints good / redone / unmarked by lane and kind. good = every check passed the first time; a result nobody checked stays unmarked. It holds no question, file name or title.
+- **Scorecard**: `ledger.sh checks score` prints good / redone / unmarked by lane and kind. good = every check passed the first time; a result nobody checked stays unmarked (a Claude job is counted only when it has checks). It holds no question, file name or title.
 
 ## Running a job
 

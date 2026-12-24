@@ -772,7 +772,7 @@ def run_job(args, stdin, stdout, stderr, claude, sandbox):
     bind_checks(number, args, stderr)
     save = lambda: write_private(record_path, json.dumps(record))
     save()
-    slot = None
+    slot, ran = None, False
     try:
         slot = acquire_slot(slot_dir(), config["queue_timeout"], config["max_jobs"])
         # again: the wait may have been long, and the model, the server or the memory may have changed
@@ -786,6 +786,7 @@ def run_job(args, stdin, stdout, stderr, claude, sandbox):
         with tempfile.TemporaryDirectory(prefix="local-job-") as scratch:
             os.mkdir(os.path.join(scratch, "config"), 0o700)
             question = prompt + b"\n\n" + kind.get("hint", "").encode()
+            ran = True
             code, text = run_session(session_command(sandbox, port, claude, config["model"]), folder,
                                      session_env(scratch, base_url(host, port), config["model"]), question, timeout, slot)
         answer, stats = read_stream(code, text)
@@ -803,7 +804,7 @@ def run_job(args, stdin, stdout, stderr, claude, sandbox):
             " reason=%s" % reason if reason else ""), file=stdout)
         return 7 if reason else 0
     except BaseException as exc:
-        if record["state"] == "running":   # a session that ran and gave nothing is a result too
+        if ran and isinstance(exc, Fail):   # a session that ran and gave nothing is a result too; a load or a stop is not
             score_card(number, args.kind, "redone")
         record.update(state="failed", reason=getattr(exc, "reason", "stopped"), finished_at=time.time())
         save()
