@@ -40,10 +40,12 @@ PACKET_BYTES = 4500     # about 1,500 tokens: watching never costs what reading 
 LIST_MAX = 30
 NEAR = 5                # lines around a known place, or between two opinions, that count as the same place
 SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", "dist", "build"}
-PRIVATE_FILE = re.compile(r"^\.env|\.(pem|key)$")
+PRIVATE_FILE = re.compile(r"(?i)^\.env|\.env$|^\.(netrc|npmrc|pgpass)$|^id_(rsa|dsa|ecdsa|ed25519)|"
+                          r"^(credentials|secrets?)(\.(json|ya?ml|toml|ini|txt))?$|\.(pem|key|p12|pfx)$")
 SECRET = re.compile(r"gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|(?<![\w-])sk-[\w-]{20,}|AKIA[0-9A-Z]{16}|"
                     r"xox[abprs]-[\w-]{10,}|BEGIN [A-Z ]*PRIVATE KEY|"
-                    r"(?i:token|passw(or)?d|secret|api[_-]?key)\w*[\"']?\s*[:=]\s*[\"']?[A-Za-z0-9+/_=.-]{12,}")
+                    r"://[^/\s:@]+:[^/\s@]+@|"   # a password inside a URL
+                    r"(?i:token|passw(or)?d|secret|api[_-]?key)\w*[\"']?\s*[:=]\s*([\"'][^\"'\s]{8,}|[\w+/=.@!#%^&*-]{12,})")
 ANSWER = re.compile(r"^\s*(?:[-*]\s+|\d+[.)]\s+)?[`*]*([\w.@+/ -]*?[\w.@+-]):(\d{1,7})[`*]*\s*(?:\||:|—|\s-\s)\s*(.*?)\s*$")
 SKIPPED = re.compile(r"^\s*(?:[-*]\s+)?skip:\s*`?([^|`]+?)`?\s*\|", re.I)
 ASK = ("Find the places in this folder that a person must read or change to reach the goal below. Use Grep with several "
@@ -168,8 +170,10 @@ def check_places(answer, folder):
         if len(quote) > 1 and quote[0] == quote[-1] and quote[0] in "`\"":
             quote = quote[1:-1]
         lines = file_lines(folder, path, cache)
+        # a line that did not pass goes to the packet: never with a credential or a private file's text
+        shown = "" if SECRET.search(quote) or PRIVATE_FILE.search(os.path.basename(path)) else quote
         if lines is None:
-            failed.append((path, line, quote, "no such file"))
+            failed.append((path, line, shown, "no such file"))
             continue
         # grep output copied as it came: "12:text"
         if not (1 <= line <= len(lines) and holds(lines[line - 1], quote)):
@@ -177,7 +181,7 @@ def check_places(answer, folder):
         if not (1 <= line <= len(lines) and holds(lines[line - 1], quote)):
             others = [n for n, text in enumerate(lines, 1) if holds(text, quote)]
             if len(others) != 1 or len(acceptance.plain(quote)) < 12:
-                failed.append((path, line, quote, "not on that line"))
+                failed.append((path, line, shown, "not on that line"))
                 continue
             line, moved = others[0], moved + 1
         if (path, line) in seen:
@@ -199,10 +203,15 @@ def word_hits(folder, words):
         for name in sorted(names):
             full = os.path.join(root, name)
             path = os.path.relpath(full, folder)
-            if PRIVATE_FILE.search(name) or not acceptance.inside(folder, path) or os.path.getsize(full) > 1_000_000:
+            if PRIVATE_FILE.search(name) or not acceptance.inside(folder, path):
                 continue
-            with open(full, "rb") as fh:
-                data = fh.read()
+            try:
+                with open(full, "rb") as fh:
+                    data = fh.read(1_000_001)
+            except OSError:
+                continue   # one unreadable file never costs the list
+            if len(data) > 1_000_000:
+                continue
             if b"\0" in data:
                 continue
             for number, text in enumerate(data.decode("utf-8", "replace").split("\n"), 1):
@@ -253,7 +262,7 @@ def judge(record):
         return "claude", "invented"
     if record["missed"]:
         return ("again" if record["attempts"] < 2 else "claude"), "missing"
-    if record["uncovered"]:
+    if record["uncovered"] or record["differ"]:
         return "check", "missing"
     if failed:
         return "check", "invented"
@@ -452,12 +461,14 @@ def run_again(job, launcher, stdout):
     record = load_record(job)
     if record["attempts"] >= 2:
         raise Stop(NONE, "r%d was sent back once already" % job)
-    files = sorted({p[0] for p in record["uncovered"]} | {p[0] for p in record["failed"] if p[3] != "no such file"}
-                   | {p[0] for p in record["missed"]})
-    if not files:
+    files = sorted({p[0] for p in record["uncovered"]} | {p[0] for p in record["failed"] if p[3] != "no such file"})
+    if not files and not record["missed"]:
         raise Stop(NONE, "r%d has nothing to ask again" % job)
-    # a known place's file is named, its line never
-    question = ASK % record["goal"] + "Look only in these files and copy each line exactly: %s\n" % ", ".join(files[:20])
+    # a missed known place is never named, not its line and not its file: the answer would be led to it
+    narrower = ("Look only in these files and copy each line exactly: %s\n" % ", ".join(files[:20]) if files else
+                "A first answer missed at least one place that matters. It had these; find the others: %s\n"
+                % ", ".join("%s:%d" % (p[0], p[1]) for p in record["passed"][:20]))
+    question = ASK % record["goal"] + narrower
     _, answer, said = ask_lane(launcher, record["dir"], question, record["limits"])
     record["attempts"] = 2
     if answer is None:

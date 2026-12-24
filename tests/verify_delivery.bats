@@ -491,8 +491,11 @@ full_block() {
   report "#7 done, all checks passed"
   run_vd --job 7 "$W/report.txt"
   [[ "$output" != *"PR #7"* ]]
-  report "#7 merged #404"
+  report "[#7] merged #404"
   run_vd --job 7 "$W/report.txt"
   [[ "$output" != *"PR #7"* ]]
   [[ "$output" == *"PR #404"* ]]
+  report "#7 done: merged PR #7"
+  run_vd --job 7 "$W/report.txt"
+  [[ "$output" == *"PR #7"* ]]
 }
