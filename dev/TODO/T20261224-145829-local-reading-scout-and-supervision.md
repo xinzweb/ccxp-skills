@@ -1,9 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 5
 source: owner request, 2026-12-24
 description: Move the reading part of the tools to the local lane, checked by script, the rest stays with Claude
 related: T20261223-204860, T20261223-185705
+claimed_by: cc1-9f320372:7de3ec48269efa63
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-21
 ---
 
 # T20261224-145829: Local reading for the tools: map, reading list before a job, pilot, supervision
