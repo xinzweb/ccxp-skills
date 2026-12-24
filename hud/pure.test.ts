@@ -2423,7 +2423,7 @@ test('details: the nightly cell sits right after the CI cell in the CI row (firs
 // --- /hud details is a SUPERSET of /hud: every cell the band can show has a counterpart in details ---
 // A new Field (or band-only cell) added without a details counterpart fails here, so cells cannot be forgotten.
 const SUPERSET_MARK: Record<string, RegExp> = {
-  local: /^LOCAL +Ollama up/,
+  local: /^LOCAL +stub/,
   repo: /acme\/widgets @ /,
   branch: /t20261021-354035-decouple/, // the branch rides on the repo line
   task: /T20261021-354035 /,
@@ -3691,18 +3691,23 @@ test('local cell: it follows the mode cell and goes early on a narrow row, befor
   expect(narrow).not.toContain('🦙')
 })
 
-test('local row: model and memory, jobs with number, title and minutes, today, tokens handled locally', async () => {
-  const row = laneRow({ ...LANE, running: [JOB], queued: [{ job: 10, title: 'read files', minutes: 1 }], doneToday: 4, failedToday: 1, tokensToday: 152_400 })[0]!
-  for (const part of ['Ollama up', 'stub:1b 24.0 GB in memory', '1 running: r9 find handler 3m', '1 queued: r10 read files 1m', 'today 4 done, 1 failed', '152k tokens handled locally']) expect(row).toContain(part)
-  expect(row).not.toContain('saved')
-  expect(row).not.toContain('memory pressure')
+test('local row: short model and whole G, running and queued with a glyph, done, tokens', async () => {
+  const lane = { ...LANE, model: 'qwen4:35b-a3b-nvfp4', running: [JOB], queued: [{ job: 10, title: 'read files', minutes: 1 }, { job: 11, title: 'more', minutes: 0 }], doneToday: 9, tokensToday: 520_400 }
+  const row = laneRow(lane)[0]!
+  expect(row.replace(/^LOCAL +/, '')).toBe('qwen4 24G | ▶ r9 find handler 3m | ⏳ 2 r10 read files | ✅ 9 | 520k tok')
+  expect(laneRow({ ...LANE, running: [JOB, { job: 12, title: 'other', minutes: 0 }] })[0]).toContain('▶ r9 find handler 3m +1')
+  expect(laneRow({ ...LANE, others: 1 })[0]).toContain('stub 24G (+1)')
 })
 
-test('local row: down, no model loaded, memory pressure above normal (red), no row without data', async () => {
+test('local row: Ollama down only when down, idle without a model, failed only above 0 (red), memory pressure red, no row without data', async () => {
+  expect(laneRow(LANE)[0]).not.toContain('Ollama')
+  expect(laneRow(LANE)[0]).not.toContain('✗')
   expect(laneRow({ ...LANE, up: false })[0]).toContain('Ollama down')
-  expect(laneRow({ ...LANE, model: '', memory: null })[0]).toContain('no model loaded')
-  const rows = detailRows(withHelper({ local: { ...LANE, pressure: 2 } }) as any, DEFAULTS, 240, DETAIL_NOW).flat()
+  expect(laneRow({ ...LANE, model: '', memory: null })[0]).toContain('idle')
+  expect(laneRow({ ...LANE, model: '', memory: null, running: [JOB] })[0]).not.toContain('idle')
+  const rows = detailRows(withHelper({ local: { ...LANE, pressure: 2, doneToday: 3, failedToday: 1 } }) as any, DEFAULTS, 240, DETAIL_NOW).flat()
   expect(rows.find(x => x.text === '! memory pressure')?.color).toBe('error')
+  expect(rows.find(x => x.text.includes('✗ 1'))?.color).toBe('error')
   expect(laneRow(null)).toEqual([])
 })
 
@@ -3713,9 +3718,9 @@ test('local data from the helper: untrusted values are cleaned, anything unusabl
   for (const bad of [null, undefined, 'x', 7, []]) expect(parsed(bad)).toBeNull()
 })
 
-test('local row: every job is counted, five are named', async () => {
+test('local row: every job is counted, the first is named', async () => {
   const jobs = Array.from({ length: 15 }, (_, i) => ({ job: i + 1, title: 't', minutes: 0 }))
   const parsed = parseHelper(JSON.stringify({ ...JSON.parse(HELPER), local: { up: true, queued: jobs } }))!.local!
   expect(parsed.queued.length).toBe(15)
-  expect(laneRow({ ...LANE, queued: jobs })[0]).toContain('15 queued: r1 t 0m, r2 t 0m, r3 t 0m, r4 t 0m, r5 t 0m, +10')
+  expect(laneRow({ ...LANE, queued: jobs })[0]).toContain('⏳ 15 r1 t |')
 })

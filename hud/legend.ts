@@ -118,6 +118,10 @@ export const LEGEND: readonly LegendGroup[] = [
     entries: [
       e('🦙', 'local model: with a number (green), local jobs running; alone and dim, a model sits in memory', '🦙 1'),
       e('!', 'after the llama: a local job failed in the last hour; in the details row: the machine is under memory pressure', '🦙!'),
+      e('▶', 'details row: the first local job running now (+n = more)', '▶ r9 find handler 3m +1'),
+      e('⏳', 'details row: local jobs waiting their turn, and the first of them', '⏳ 2 r10 read files'),
+      e('✅', 'details row: local jobs done today', '✅ 9'),
+      e('✗', 'details row: local jobs failed today (only above 0)', '✗ 1'),
     ],
   },
   {

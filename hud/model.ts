@@ -102,22 +102,25 @@ function localSegs(l: LocalLane): Seg[] {
   return l.up && l.model ? [{ text: LLAMA, dim: true }] : []
 }
 
-/** The cells of the details LOCAL row. */
+/** The cells of the details LOCAL row, kept short: `qwen4 24G | ▶ r9 <title> 3m | ⏳ 2 r10 <title> | ✅ 9 ✗ 1 | 520k tok`. */
 function localDetail(l: LocalLane): Seg[][] {
   const count = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : `${n}`)
-  // the first five by name, the rest as a count
-  const list = (jobs: LocalJob[]) => jobs.slice(0, 5).map(j => `${j.job === null ? '' : `r${j.job} `}${j.title} ${j.minutes}m`).join(', ') + (jobs.length > 5 ? `, +${jobs.length - 5}` : '')
+  const name = (j: LocalJob) => `${j.job === null ? '' : `r${j.job} `}${j.title}`
   const cells: Seg[][] = []
-  if (l.up !== null) cells.push([l.up ? { text: 'Ollama up' } : { text: 'Ollama down', dim: true }])
+  if (l.up === false) cells.push([{ text: 'Ollama down', dim: true }])
   if (l.up) {
-    const size = l.memory === null ? '' : ` ${(l.memory / 1024 ** 3).toFixed(1)} GB in memory`
-    cells.push([l.model ? { text: `${l.model}${size}${l.others ? ` (+${l.others} more)` : ''}` } : { text: 'no model loaded', dim: true }])
+    const size = l.memory === null ? '' : ` ${Math.round(l.memory / 1024 ** 3)}G`
+    if (l.model) cells.push([{ text: `${l.model.split(':')[0]}${size}${l.others ? ` (+${l.others})` : ''}` }])
+    else if (!l.running.length) cells.push([{ text: 'idle', dim: true }])
   }
   if (l.pressure !== null && l.pressure > 1) cells.push([{ text: '! memory pressure', color: 'error', bold: true }])
-  if (l.running.length) cells.push([{ text: `${l.running.length} running: ${list(l.running)}`, color: 'success' }])
-  if (l.queued.length) cells.push([{ text: `${l.queued.length} queued: ${list(l.queued)}`, color: 'warning' }])
-  cells.push([{ text: `today ${l.doneToday} done, ` }, { text: `${l.failedToday} failed`, ...(l.failedRecent ? { color: 'error', bold: true } : {}) }])
-  if (l.tokensToday) cells.push([{ text: `${count(l.tokensToday)} tokens handled locally`, dim: true }])
+  const run = l.running[0]
+  if (run) cells.push([{ text: `▶ ${name(run)} ${run.minutes}m${l.running.length > 1 ? ` +${l.running.length - 1}` : ''}`, color: 'success' }])
+  const next = l.queued[0]
+  if (next) cells.push([{ text: `${QUEUED} ${l.queued.length} ${name(next)}`, color: 'warning' }])
+  const failed: Seg[] = l.failedToday ? [{ text: ' ' }, { text: `✗ ${l.failedToday}`, color: 'error', bold: l.failedRecent }] : []
+  cells.push([{ text: `✅ ${l.doneToday}` }, ...failed])
+  if (l.tokensToday) cells.push([{ text: `${count(l.tokensToday)} tok`, dim: true }])
   return cells
 }
 
