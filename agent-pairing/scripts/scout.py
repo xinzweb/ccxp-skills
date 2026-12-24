@@ -44,7 +44,7 @@ PRIVATE_FILE = re.compile(r"(?i)^\.env|\.env$|^\.(netrc|npmrc|pgpass)$|^id_(rsa|
                           r"^(credentials|secrets?)(\.(json|ya?ml|toml|ini|txt))?$|\.(pem|key|p12|pfx)$")
 SECRET = re.compile(r"gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|(?<![\w-])sk-[\w-]{20,}|AKIA[0-9A-Z]{16}|"
                     r"xox[abprs]-[\w-]{10,}|BEGIN [A-Z ]*PRIVATE KEY|"
-                    r"://[^/\s:@]+:[^/\s@]+@|"   # a password inside a URL
+                    r"://[^/\s:@]*:[^/\s@]+@|"   # a password inside a URL, with or without a user name
                     r"(?i:token|passw(or)?d|secret|api[_-]?key)\w*[\"']?\s*[:=]\s*([\"'][^\"'\s]{8,}|[\w+/=.@!#%^&*-]{12,})")
 ANSWER = re.compile(r"^\s*(?:[-*]\s+|\d+[.)]\s+)?[`*]*([\w.@+/ -]*?[\w.@+-]):(\d{1,7})[`*]*\s*(?:\||:|—|\s-\s)\s*(.*?)\s*$")
 SKIPPED = re.compile(r"^\s*(?:[-*]\s+)?skip:\s*`?([^|`]+?)`?\s*\|", re.I)
@@ -127,11 +127,17 @@ def card(job, verdict, reason=None):
 
 # ---- the script check ------------------------------------------------------------------------------------------------
 
+def private(folder, path):
+    """By the name asked for and by the file it resolves to: a link to a private file is private."""
+    real = acceptance.inside(folder, path)
+    return any(PRIVATE_FILE.search(os.path.basename(name)) for name in (path, real) if name)
+
+
 def file_lines(folder, path, cache):
     if path not in cache:
         real = acceptance.inside(folder, path)
         cache[path] = None
-        if real and not PRIVATE_FILE.search(os.path.basename(real)):
+        if real and not private(folder, path):
             try:
                 with open(real, "rb") as fh:
                     cache[path] = fh.read(2_000_000).decode("utf-8", "replace").split("\n")
@@ -171,7 +177,7 @@ def check_places(answer, folder):
             quote = quote[1:-1]
         lines = file_lines(folder, path, cache)
         # a line that did not pass goes to the packet: never with a credential or a private file's text
-        shown = "" if SECRET.search(quote) or PRIVATE_FILE.search(os.path.basename(path)) else quote
+        shown = "" if SECRET.search(quote) or private(folder, path) else quote
         if lines is None:
             failed.append((path, line, shown, "no such file"))
             continue
@@ -203,7 +209,7 @@ def word_hits(folder, words):
         for name in sorted(names):
             full = os.path.join(root, name)
             path = os.path.relpath(full, folder)
-            if PRIVATE_FILE.search(name) or not acceptance.inside(folder, path):
+            if private(folder, path) or not acceptance.inside(folder, path):
                 continue
             try:
                 with open(full, "rb") as fh:
@@ -465,9 +471,12 @@ def run_again(job, launcher, stdout):
     if not files and not record["missed"]:
         raise Stop(NONE, "r%d has nothing to ask again" % job)
     # a missed known place is never named, not its line and not its file: the answer would be led to it
-    narrower = ("Look only in these files and copy each line exactly: %s\n" % ", ".join(files[:20]) if files else
-                "A first answer missed at least one place that matters. It had these; find the others: %s\n"
-                % ", ".join("%s:%d" % (p[0], p[1]) for p in record["passed"][:20]))
+    if record["missed"]:   # not narrowed to files: the missed place may be in any other one
+        narrower = ("A first answer missed at least one place that matters. It had these; find the others: %s\n"
+                    % ", ".join("%s:%d" % (p[0], p[1]) for p in record["passed"][:20]))
+        narrower += "Look at these files too: %s\n" % ", ".join(files[:20]) if files else ""
+    else:
+        narrower = "Look only in these files and copy each line exactly: %s\n" % ", ".join(files[:20])
     question = ASK % record["goal"] + narrower
     _, answer, said = ask_lane(launcher, record["dir"], question, record["limits"])
     record["attempts"] = 2
