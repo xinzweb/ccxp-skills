@@ -126,11 +126,9 @@ STUB
   printf 'handle_request PRIVATE-MARKER\n' >"$T/work/credentials.json"
   printf 'handle_request\n' >"$T/work/locked.txt"
   chmod 000 "$T/work/locked.txt"
-  answer 'credentials.json:1 | handle_request PRIVATE-MARKER' 'app.py:2 | def handle_request(event):' \
-    'app.py:3 | return route(event)'
   ln -s credentials.json "$T/work/settings"
-  answer 'settings:1 | handle_request PRIVATE-MARKER' 'app.py:2 | def handle_request(event):' \
-    'app.py:3 | return route(event)'
+  answer 'credentials.json:1 | handle_request PRIVATE-MARKER' 'settings:1 | handle_request PRIVATE-MARKER' \
+    'app.py:2 | def handle_request(event):' 'app.py:3 | return route(event)' 'app.py:1 | import os'
   run_scout --word handle_request
   chmod 600 "$T/work/locked.txt"
   [ "$status" -eq 0 ]
