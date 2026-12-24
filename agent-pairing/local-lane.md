@@ -11,7 +11,7 @@ Only the kinds that a trial on this setup passed. The defaults:
 | Kind | Job | What the launcher checks |
 |---|---|---|
 | `lookup` | find one fact in a folder and name the file and line | each `path:line` in the answer exists |
-| `extract` | the same fields from several small files, as JSON | JSON, `--expect` items, each `file` a distinct existing relative path |
+| `extract` | the same fields from several small files, as JSON | JSON, `--expect` items, each `file` a distinct existing relative path, each `quote` / `quotes` value word for word in its file |
 
 Everything else stays on a Claude model or waits: summaries of long texts (they failed the trial), writing, coding, judgment, anything that needs the web, a shell or a changed file. A new read-only kind needs a passed trial and a `kinds` entry in the config, no code change.
 
@@ -19,8 +19,11 @@ Everything else stays on a Claude model or waits: summaries of long texts (they 
 
 ```bash
 echo "<the question>" | python3 <plugin-dir>/agent-pairing/scripts/local-job.py run \
-  --kind lookup --dir <folder it may read> --title "<3-5 words>" [--expect <n>]
+  --kind lookup --dir <folder it may read> --title "<3-5 words>" [--expect <n>] [--checks <file> | --no-checks "<why>"]
 ```
+
+- `--checks`: acceptance checks bound to the job's number; run them after it: `verify-delivery.sh --accept-only --job <n> <result-file>` (`delivery.md`).
+- An `extract` answer with quotes: the model is told to write `「」` for a double quote inside one; a quote not in its file fails the job (`reason=check-quote:..`, the numbers of the bad ones), and the result file keeps every item.
 
 - Run it with `run_in_background: true` like any job: the dispatcher never waits for it in the same turn. No Agent call, no `ledger.sh start`, no `queue add`.
 - `--dir` is all the session can read; name the smallest folder that holds the files. `/`, the home folder and its parents are refused.

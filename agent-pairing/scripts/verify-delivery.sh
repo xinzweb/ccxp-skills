@@ -4,6 +4,11 @@
 #
 #   verify-delivery.sh [--job <n>] [--repo <owner/repo>] [--clone <dir>] [--tmp-root <dir>]
 #                      [--ledger-file <f>] [--shared-clone <dir>]... [--expect-merged] [--require-delivery] <report-file>
+#   verify-delivery.sh --accept-only --job <n> [--dir <d>] [--answer <id>=yes|no]... [<result-file>]
+#
+# Acceptance checks (T20261223-204860): a job with checks bound (`ledger.sh checks bind`) also gets them run here
+# (acceptance.py): one `check <id>: pass|FAIL|unclear` line each and a total; unclear is never a pass. --dir (default
+# --clone) is where they run when the checks file names no folder. --accept-only skips the delivery checks (local jobs).
 #
 # The report is untrusted data: it is only searched for ids by strict pattern (PR numbers, 40-hex shas,
 # T<8 digits>-<6 digits> task ids); nothing in it is executed, and no report text is echoed. Every value that
@@ -38,7 +43,8 @@
 # (a job fills it from belief). Contract text for jobs: agent-pairing/job-prompt.md, "The DELIVERY block".
 #
 # stdout: `verified: <what>` / `unverified: <what>` / `FAIL: <what>` lines, then a `summary:` line.
-# Exit: 0 no FAIL (unverified lines may exist), 1 at least one FAIL, 2 usage or unreadable report.
+# Exit: 0 no FAIL (unverified lines may exist), 1 at least one FAIL, 2 usage or unreadable report,
+#       3 no FAIL but an acceptance check is unclear (only for a job with checks bound).
 # Writes nothing, needs no secret (gh and git reads only).
 
 # Reuse the lessons store's instruction filter (job output is untrusted data).
@@ -231,6 +237,26 @@ vd-tests-failed() {
   [[ -n "$nums" ]] && printf '%s\n' "$nums" | grep -qvE '^0+$'
 }
 
+# Runs the job's bound acceptance checks and counts their lines. Sets _vd_unclear=1 when one is unclear.
+vd-check-acceptance() { # <job> <ledger-file> <dir> <result-file or ""> [answer args...]
+  local job="$1" lf="$2" dir="$3" result="$4" here out rc=0 line
+  shift 4
+  here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  lf=$(CCXP_LEDGER_FILE="$lf" bash "$here/../../hud/scripts/ledger.sh" file 2>/dev/null) || lf=""
+  [[ -n "$lf" ]] || { vd-say unverified "acceptance checks (ledger unreadable)"; return; }
+  out=$(python3 "$here/acceptance.py" run --ledger "$lf" --job "$job" --dir "$dir" ${result:+--result "$result"} "$@" 2>&1) || rc=$?
+  printf '%s\n' "$out"
+  if [[ $rc -eq 4 ]]; then return; fi
+  if [[ $rc -eq 2 ]]; then vd-say FAIL "acceptance checks could not run"; return; fi
+  while IFS= read -r line; do
+    case "$line" in
+      "check "*": pass"*) _vd_ok=$((_vd_ok + 1)) ;;
+      "check "*": FAIL"*) _vd_fail=$((_vd_fail + 1)) ;;
+      "check "*": unclear"*) _vd_unv=$((_vd_unv + 1)); _vd_unclear=1 ;;
+    esac
+  done <<<"$out"
+}
+
 # Parse the DELIVERY block. Prints nothing about its text (untrusted): fixed strings and counts only.
 vd-check-delivery() { # <report> <require 0|1>
   local report="$1" req="$2" block line key val seen=" " bad="" n=0
@@ -284,8 +310,8 @@ vd-check-delivery() { # <report> <require 0|1>
 }
 
 verify-delivery() {
-  local job="" repo="" clone="." tmp_root="/tmp" ledger_file="" expect=0 require=0 report=""
-  local -a shared_clones=()
+  local job="" repo="" clone="." tmp_root="/tmp" ledger_file="" expect=0 require=0 report="" accept_only=0 dir=""
+  local -a shared_clones=() answers=()
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --job) [[ $# -ge 2 ]] || { echo "usage: --job <n>" >&2; return 2; }; job="$2"; shift 2 ;;
@@ -296,14 +322,29 @@ verify-delivery() {
       --shared-clone) [[ $# -ge 2 ]] || return 2; shared_clones+=("$2"); shift 2 ;;
       --expect-merged) expect=1; shift ;;
       --require-delivery) require=1; shift ;;
+      --accept-only) accept_only=1; shift ;;
+      --dir) [[ $# -ge 2 ]] || return 2; dir="$2"; shift 2 ;;
+      --answer) [[ $# -ge 2 ]] || return 2; answers+=(--answer "$2"); shift 2 ;;
       -*) echo "verify-delivery.sh: unknown option $1" >&2; return 2 ;;
       *) [[ -z "$report" ]] || { echo "verify-delivery.sh: one report file only" >&2; return 2; }; report="$1"; shift ;;
     esac
   done
-  [[ -n "$report" && -r "$report" && -f "$report" ]] || { echo "usage: verify-delivery.sh [options] <report-file>" >&2; return 2; }
+  if [[ "$accept_only" == 1 ]]; then
+    [[ -n "$job" ]] || { echo "usage: verify-delivery.sh --accept-only --job <n> [<result-file>]" >&2; return 2; }
+    [[ -z "$report" || -f "$report" ]] || { echo "verify-delivery.sh: no such result file" >&2; return 2; }
+  else
+    [[ -n "$report" && -r "$report" && -f "$report" ]] || { echo "usage: verify-delivery.sh [options] <report-file>" >&2; return 2; }
+  fi
   [[ -z "$job" || "$job" =~ ^[0-9]{1,6}$ ]] || { echo "verify-delivery.sh: --job must be a number" >&2; return 2; }
   [[ -z "$repo" || "$repo" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || { echo "verify-delivery.sh: --repo must be owner/repo" >&2; return 2; }
-  _vd_repo="$repo" _vd_clone="$clone" _vd_ok=0 _vd_unv=0 _vd_fail=0
+  _vd_repo="$repo" _vd_clone="$clone" _vd_ok=0 _vd_unv=0 _vd_fail=0 _vd_unclear=0
+
+  if [[ "$accept_only" == 1 ]]; then
+    vd-check-acceptance "$((10#$job))" "${ledger_file:-${CCXP_LEDGER_FILE:-}}" "${dir:-$clone}" "$report" ${answers[@]+"${answers[@]}"}
+    [[ $_vd_fail -eq 0 ]] || return 1
+    [[ $_vd_unclear -eq 0 ]] || return 3
+    return 0
+  fi
 
   if vd-credential-like "$report"; then
     vd-say FAIL "report contains credential-like text; nothing else was checked (text not echoed)"
@@ -345,8 +386,12 @@ verify-delivery() {
   if [[ ${#prs[@]} -eq 0 && ${#shas[@]} -eq 0 && ${#tasks[@]} -eq 0 ]]; then
     vd-say unverified "nothing to check in the report: it names no PR, sha or task id"
   fi
+  [[ -z "$job" ]] || vd-check-acceptance "$((10#$job))" "${ledger_file:-${CCXP_LEDGER_FILE:-}}" "${dir:-$clone}" "$report" \
+    ${answers[@]+"${answers[@]}"}
   printf 'summary: verified=%d unverified=%d fail=%d\n' "$_vd_ok" "$_vd_unv" "$_vd_fail"
-  [[ $_vd_fail -eq 0 ]]
+  [[ $_vd_fail -eq 0 ]] || return 1
+  [[ $_vd_unclear -eq 0 ]] || return 3
+  return 0
 }
 
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then

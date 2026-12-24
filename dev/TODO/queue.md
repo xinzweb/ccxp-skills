@@ -6,6 +6,9 @@ Reordered by `/stage` (append to the end if missing) and `/top` (move to the
 front). It's a plain list — hand-editing the order is a fully valid way to
 reprioritize.
 
+- [T20261223-204860](T20261223-204860-local-first-with-acceptance-checks.md): Local model first in AMBER and RED, proven by per-job acceptance checks
+- [T20261223-223712](T20261223-223712-shorter-local-row-hud.md): Shorter LOCAL row in the HUD details
+- [T20261223-185705](T20261223-185705-local-lane-code-fix-kind.md): Local lane, a code-fix kind where the local model writes the fix and tests check it
 - [T20261218-316573](T20261218-316573-tests-clone-lock-stale-race-instrument.md): tests workflow: clone_lock.bats stale-lock race failed once, cause unproven, add failure instrumentation
 - [T20261218-257146](T20261218-257146-autopilot-verify-before-record.md): Autopilot verifies each cycle before `record`
 - [T20261218-660507](T20261218-660507-delivery-verifier-subagent.md): Independent verifier subagent, GREEN usage mode only
@@ -46,4 +49,3 @@ reprioritize.
 - [T20261220-420671](T20261220-420671-versioning-scheme-doc-and-guidelines-pointer.md): Versioning scheme as its own doc, guidelines.md refers to it
 - [T20261220-263280](T20261220-263280-repo-sync-auto-sync-default-on.md): Auto-sync on by default
 - [T20261220-303744](T20261220-303744-secret-guard-pat-false-positive-and-heredoc-gap.md): Secret guard: stop flagging `pat`, check heredoc scripts, brief the no-workaround rule
-- [T20261223-185705](T20261223-185705-local-lane-code-fix-kind.md): Local lane, a code-fix kind where the local model writes the fix and tests check it
