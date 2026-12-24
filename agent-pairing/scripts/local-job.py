@@ -795,6 +795,7 @@ def run_job(args, stdin, stdout, stderr, claude, sandbox):
         record.update(stats, result=result, state="failed" if reason else "done", reason=reason,
                       finished_at=time.time())
         save()
+        score_card(number, args.kind, "redone" if reason else "unmarked")
         print("%s %s result=%s seconds=%.1f tokens=%d tool_calls=%d%s%s" % (
             label, record["state"], result, record["finished_at"] - record["started_at"],
             stats["input_tokens"] + stats["cache_read_tokens"] + stats["output_tokens"], stats["tool_calls"],
@@ -802,6 +803,8 @@ def run_job(args, stdin, stdout, stderr, claude, sandbox):
             " reason=%s" % reason if reason else ""), file=stdout)
         return 7 if reason else 0
     except BaseException as exc:
+        if record["state"] == "running":   # a session that ran and gave nothing is a result too
+            score_card(number, args.kind, "redone")
         record.update(state="failed", reason=getattr(exc, "reason", "stopped"), finished_at=time.time())
         save()
         if isinstance(exc, Fail):
@@ -812,12 +815,26 @@ def run_job(args, stdin, stdout, stderr, claude, sandbox):
             os.close(slot)
 
 
+def ledger_checks(*words):
+    try:
+        return subprocess.run(["bash", os.path.join(PLUGIN, "hud", "scripts", "ledger.sh"), "checks"] +
+                              [str(word) for word in words], capture_output=True, timeout=30).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def score_card(number, kind, verdict):
+    """The scorecard: a result is unmarked until its checks run; one that failed here is redone. Never fails the job."""
+    if number is not None:
+        ledger_checks("card", number, "--lane", "local", "--kind", kind, "--verdict", verdict)
+
+
 def bind_checks(number, args, stderr):
     """Binds --checks to the job's number (ledger.sh checks bind), or says that the job has none."""
     if args.checks:
-        ok = number is not None and subprocess.run(
-            ["bash", os.path.join(PLUGIN, "hud", "scripts", "ledger.sh"), "checks", "bind", str(number),
-             os.path.abspath(args.checks)], capture_output=True, timeout=30).returncode == 0
+        ok = number is not None and ledger_checks("bind", number, os.path.abspath(args.checks))
+        if ok:
+            ledger_checks("lane", number, "local")
         if not ok:
             raise refuse("checks", "the acceptance checks could not be bound to this job")
     elif not args.no_checks:

@@ -91,7 +91,7 @@ Agent type and model: `general-purpose`, model by `pick-model.sh <kind> [--owner
 
 ## Usage mode (throttling)
 
-- You run on opus; jobs on sonnet or haiku (opus only if the owner names it; fable is unavailable: say so, use sonnet; a `fork` is picked by its work, it does not inherit your model). Every turn and job result: run `bash <plugin-dir>/agent-pairing/scripts/usage-mode.sh --explain`: GREEN no cap, AMBER 1, RED 0, no override (Agent and `claude --bg`; the hook and `job-launch.sh` enforce; owner cap `dop-gate.sh cap`). Local lane (lookups, JSON extraction; every mode, uncounted): read `agent-pairing/local-lane.md`, run `local-job.py run`.
+- You run on opus; jobs on sonnet or haiku (opus only if the owner names it; fable is unavailable: say so, use sonnet; a `fork` is picked by its work, it does not inherit your model). Every turn and job result: run `bash <plugin-dir>/agent-pairing/scripts/usage-mode.sh --explain`: GREEN no cap, AMBER 1, RED 0, no override (Agent and `claude --bg`; the hook and `job-launch.sh` enforce; owner cap `dop-gate.sh cap`). Local lane (lookups, JSON extraction; uncounted): in AMBER/RED try it first, per `agent-pairing/local-lane.md`.
 - Announce a mode CHANGE once (`mode now 🟡 AMBER: 1 job at a time`). Refused: say so, `bash "$L" queue add <n> "<title>" --context <f> --agent <t/m> [--flags ..] --prompt-stdin`. Job done and the gate allows: `queue pop`, dispatch it (never in RED). Entering RED: `SendMessage` each running job: push, stop at a safe point. Script failure: no cap.
 
 ## Terms

@@ -549,3 +549,13 @@ print([(r["state"], r.get("reason")) for r in m.read_records(sys.argv[2]) if r["
   [ "$status" -eq 2 ]
   [[ "$output" == *"refused: the checks file is not JSON"* ]]
 }
+
+@test "scorecard: a finished local job is unmarked, a failed one redone, by kind" {
+  export CLAUDE_CONFIG_DIR="$BATS_TEST_TMPDIR/profile"
+  answer 'app.py:1'
+  lookup >/dev/null
+  answer 'nothing to name'
+  lookup >/dev/null || true
+  run bash "$REPO_ROOT/hud/scripts/ledger.sh" checks score
+  grep -Eq '^local +lookup +0 +1 +1$' <<<"$output"
+}
