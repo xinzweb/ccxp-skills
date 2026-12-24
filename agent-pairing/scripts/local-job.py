@@ -50,6 +50,9 @@ import urllib.parse
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 PLUGIN = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+sys.dont_write_bytecode = True
+import acceptance  # noqa: E402  the per-job checks and the quote check (T20261223-204860)
 
 SANDBOX = "/usr/bin/sandbox-exec"
 SYSCTL = "/usr/sbin/sysctl"
@@ -84,7 +87,8 @@ DEFAULT_CONFIG = {
         "extract": {"check": "json",
                     "hint": "Answer with JSON only, no code fence and no other text: an array with one object per "
                             "file, each with a \"file\" key holding that file's path relative to the current folder, "
-                            "exactly as it is on disk."},
+                            "exactly as it is on disk. Put text copied from a file under a \"quote\" key, word for "
+                            "word, and write 「」 instead of double quotes inside it."},
     },
 }
 
@@ -639,6 +643,10 @@ def check_answer(check, answer, folder, expect):
         files = [inside(folder, item["file"]) if isinstance(item.get("file"), str) else None for item in items]
         if None in files or len(set(files)) != len(files):
             return "check-file", body
+        count, missing = acceptance.check_quotes(items, folder)
+        if missing:   # the result file keeps every item; this says which quotes to throw away
+            return "check-quote:%d-of-%d-not-found,number-%s" % (
+                len(missing), count, ",".join(map(str, missing[:10]))), body
         return None, body
     return None, answer
 
@@ -711,6 +719,8 @@ def parse_args(argv):
     run.add_argument("--title", help="3-5 words for the record and the HUD; no content of the question")
     run.add_argument("--expect", type=int, help="how many items a JSON answer must hold")
     run.add_argument("--timeout", type=float, help="seconds for the session (default: the config, 600)")
+    run.add_argument("--checks", help="acceptance checks file, bound to the job before it runs")
+    run.add_argument("--no-checks", help="why this job has no acceptance checks")
     sub.add_parser("check", help="prove the lane is local; starts nothing")
     sub.add_parser("fence-check", help="macOS: the fence holds and the probe notices an open one")
     sub.add_parser("hud-probe", help="for the HUD: Ollama up and the model in memory, as JSON")
@@ -735,6 +745,11 @@ def run_job(args, stdin, stdout, stderr, claude, sandbox):
     if not 0 < timeout <= 86400:
         raise refuse("usage", "--timeout must be positive")
     folder = readable_dir(args.dir)
+    if args.checks:
+        try:
+            acceptance.read_checks(args.checks)
+        except acceptance.Bad as exc:
+            raise refuse("checks", str(exc))
     prompt = stdin.read(MAX_PROMPT_BYTES + 1)
     if len(prompt) > MAX_PROMPT_BYTES or not prompt.strip():
         raise refuse("usage", "the question on stdin must hold 1 to %d bytes" % MAX_PROMPT_BYTES)
@@ -754,6 +769,7 @@ def run_job(args, stdin, stdout, stderr, claude, sandbox):
               "deadline": now + config["queue_timeout"] + 120}
     record_path = os.path.join(state, "jobs", ident + ".json")
     label = "r%s" % number if number is not None else ident
+    bind_checks(number, args, stderr)
     save = lambda: write_private(record_path, json.dumps(record))
     save()
     slot = None
@@ -794,6 +810,19 @@ def run_job(args, stdin, stdout, stderr, claude, sandbox):
     finally:
         if slot is not None:
             os.close(slot)
+
+
+def bind_checks(number, args, stderr):
+    """Binds --checks to the job's number (ledger.sh checks bind), or says that the job has none."""
+    if args.checks:
+        ok = number is not None and subprocess.run(
+            ["bash", os.path.join(PLUGIN, "hud", "scripts", "ledger.sh"), "checks", "bind", str(number),
+             os.path.abspath(args.checks)], capture_output=True, timeout=30).returncode == 0
+        if not ok:
+            raise refuse("checks", "the acceptance checks could not be bound to this job")
+    elif not args.no_checks:
+        print("local-job: note: no acceptance checks; give --checks <file> or say why with --no-checks \"<why>\"",
+              file=stderr)
 
 
 def fence_check(stdout, sandbox):

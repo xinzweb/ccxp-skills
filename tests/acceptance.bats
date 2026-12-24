@@ -1,0 +1,197 @@
+#!/usr/bin/env bats
+# Per-job acceptance checks (T20261223-204860): agent-pairing/scripts/acceptance.py, bound through `ledger.sh checks`
+# and run through verify-delivery.sh.
+
+load test_helper
+setup() {
+  T="$BATS_TEST_TMPDIR"
+  export CCXP_LEDGER_FILE="$T/ledger.json" CLAUDE_CONFIG_DIR="$T/profile"
+  LEDGER="$REPO_ROOT/hud/scripts/ledger.sh"
+  VD="$REPO_ROOT/agent-pairing/scripts/verify-delivery.sh"
+  mkdir -p "$T/work"
+  printf 'He said "stop here" and left.\nThe second line\nwraps.\n' >"$T/work/a.txt"
+}
+
+checks() { printf '{"kind":"extraction","dir":"%s","checks":[%s]}\n' "$T/work" "$1" >"$T/checks.json"; }
+bind() { bash "$LEDGER" checks bind 7 "$T/checks.json" "$@"; }
+accept() { run bash "$VD" --accept-only --job 7 "$@"; }
+has() { [[ "$output" == *"$1"* ]] || { echo "missing: $1 in: $output"; return 1; }; }
+lacks() { [[ "$output" != *"$1"* ]] || { echo "unwanted: $1 in: $output"; return 1; }; }
+
+@test "all checks pass: exit 0, one line each and a total" {
+  checks '{"id":"a","must":"line is there","run":["grep","-c","second","a.txt"],"output":"1"},{"id":"b","must":"no TODO","run":["grep","-q","TODO","a.txt"],"exit":1}'
+  bind
+  accept
+  [ "$status" -eq 0 ]
+  has "check a: pass"
+  has "acceptance: 2/2 passed, FAIL=0 unclear=0, run 1: accepted"
+}
+
+@test "a wrong exit or output is FAIL with evidence, and the second run is counted" {
+  checks '{"id":"a","must":"m","run":["grep","-c","nowhere","a.txt"]},{"id":"b","must":"m","run":["cat","a.txt"],"output":"zzz"}'
+  bind
+  accept
+  [ "$status" -eq 1 ]
+  has "check a: FAIL exit 1, wanted 0"
+  has "check b: FAIL exit 0, but the output lacks"
+  accept
+  has "run 2: not accepted"
+}
+
+@test "unclear is never a pass: an unanswered question, a program not allowed, a missing file (exit 3)" {
+  checks '{"id":"q","must":"m","ask":"Is the tone polite?"},{"id":"c","must":"m","run":["curl","http://x"]},{"id":"o","must":"m","quotes":true}'
+  bind
+  accept
+  [ "$status" -eq 3 ]
+  has "check q: unclear answer with --answer q=yes|no: Is the tone polite?"
+  has "check c: unclear not run: program not allowed"
+  has "check o: unclear"
+  has "0/3 passed"
+  lacks accepted:
+}
+
+@test "an ask check is judged by the answer given to the script" {
+  checks '{"id":"q","must":"m","ask":"Is it polite?"}'
+  bind
+  accept --answer q=yes
+  [ "$status" -eq 0 ]
+  accept --answer q=no
+  [ "$status" -eq 1 ]
+  accept --answer q=unclear
+  [ "$status" -eq 3 ]
+}
+
+@test "a checks file changed after binding does not pass; binding again needs a reason, which is kept" {
+  checks '{"id":"a","must":"m","run":["grep","-q","nowhere","a.txt"]}'
+  bind
+  checks '{"id":"a","must":"m","run":["grep","-q","second","a.txt"]}'
+  accept
+  [ "$status" -eq 1 ]
+  has "checks file changed since it was bound"
+  lacks "check a: pass"
+  run bind
+  [ "$status" -eq 2 ]
+  has "--why"
+  run bind --why "wrong word"
+  [ "$status" -eq 0 ]
+  run bash "$LEDGER" checks show 7
+  [ "$(jq -r '.rebound[0].why' <<<"$output")" = "wrong word" ]
+  accept
+  [ "$status" -eq 0 ]
+}
+
+@test "hidden checks: counted but not told to the job, and a failure shows no detail" {
+  checks '{"id":"a","must":"visible thing","run":["true"]},{"id":"h","must":"secret thing","hidden":true,"run":["grep","-q","nowhere","a.txt"]}'
+  run bind
+  has "- a: visible thing"
+  has "plus 1 hidden check(s)"
+  lacks "secret thing"
+  accept
+  has "check h: FAIL (hidden check)"
+  lacks nowhere
+}
+
+@test "bind refuses a broken file, a shell line and two ways in one check" {
+  echo 'not json' >"$T/checks.json"
+  run bind
+  [ "$status" -eq 2 ]
+  checks '{"id":"a","must":"m","run":"grep x a.txt"}'
+  run bind
+  [ "$status" -eq 2 ]
+  checks '{"id":"a","must":"m","ask":"q?","run":["true"]}'
+  run bind
+  [ "$status" -eq 2 ]
+}
+
+@test "bind --stdin writes the file beside the briefs, mode 600, and binds it" {
+  run bash -c "echo '{\"checks\":[{\"id\":\"a\",\"must\":\"m\",\"ask\":\"q?\"}]}' | bash '$LEDGER' checks bind 7 --stdin"
+  [ "$status" -eq 0 ]
+  f=$(echo "$T"/profile/ccxp-context/job7-checks-*.json)
+  [ -f "$f" ]
+  has "file=$f"
+}
+
+@test "commands: writing options, paths outside and runner flags are not run" {
+  checks '{"id":"a","must":"m","run":["git","commit","-m","x"]},{"id":"b","must":"m","run":["cat","/etc/hosts"]},{"id":"c","must":"m","run":["git","diff","--output=x"]},{"id":"d","must":"m","run":["bats","--filter","x","t.bats"]},{"id":"e","must":"m","run":["cat","../ledger.json"]},{"id":"f","must":"m","run":["rg","--pre=sh","x"]}'
+  bind
+  accept
+  [ "$status" -eq 3 ]
+  has "0/6 passed, FAIL=0 unclear=6"
+}
+
+@test "a command over its time limit is unclear" {
+  checks '{"id":"a","must":"m","run":["tail","-f","a.txt"],"timeout":1}'
+  bind
+  accept
+  [ "$status" -eq 3 ]
+  has "timed out after 1s"
+}
+
+@test "without a sandbox a test runner is unclear, a reader still runs" {
+  checks '{"id":"r","must":"m","run":["make","all"]},{"id":"a","must":"m","run":["grep","-q","second","a.txt"]}'
+  bind
+  CCXP_ACCEPT_SANDBOX=none run bash "$VD" --accept-only --job 7
+  [ "$status" -eq 3 ]
+  has "no sandbox here"
+  has "check a: pass"
+}
+
+@test "the sandbox lets a test runner run but not write into the folder" {
+  [ -x /usr/bin/sandbox-exec ] || skip "no sandbox-exec"
+  /usr/bin/sandbox-exec -p '(version 1)(allow default)' /usr/bin/true 2>/dev/null || skip "sandbox-exec cannot nest here"
+  printf 'ok:\n\t@echo fine\nwrite:\n\ttouch made\n' >"$T/work/Makefile"
+  checks '{"id":"ok","must":"m","run":["make","ok"],"output":"fine"},{"id":"w","must":"m","run":["make","write"]}'
+  bind
+  accept
+  has "check ok: pass"
+  has "check w: FAIL"
+  [ ! -e "$T/work/made" ]
+}
+
+@test "quotes: word for word across a line wrap and with 「」 for double quotes; one not there fails" {
+  checks '{"id":"q","must":"quotes stand in their source","quotes":true}'
+  bind
+  cat >"$T/out.json" <<'J'
+[{"file":"a.txt","quote":"He said 「stop here」 and left.","quotes":["The second line wraps."]}]
+J
+  accept "$T/out.json"
+  [ "$status" -eq 0 ]
+  echo '[{"file":"a.txt","quotes":["The second line wraps.","He said stop"]}]' >"$T/out.json"
+  accept "$T/out.json"
+  [ "$status" -eq 1 ]
+  has "1 of 2 quotes not found in their source (number 2)"
+}
+
+@test "verify-delivery with a report: a job with no checks says so and keeps its exit; with a failing one it fails" {
+  git init -q "$T/clone"
+  echo '{"schema":5,"running":[],"next":[],"done":[],"parked":[],"threads":[],"aliases":{},"ref_counters":{},"next_job":9}' >"$T/ledger.json"
+  echo done >"$T/report.txt"
+  run bash "$VD" --job 7 --clone "$T/clone" --tmp-root "$T" "$T/report.txt"
+  [ "$status" -eq 0 ]
+  has "no acceptance checks for r7"
+  checks '{"id":"a","must":"m","run":["grep","-q","nowhere","a.txt"]}'
+  bind
+  run bash "$VD" --job 7 --clone "$T/clone" --tmp-root "$T" "$T/report.txt"
+  [ "$status" -eq 1 ]
+  has "check a: FAIL"
+  has "fail=1"
+}
+
+@test "start and queue add bind with --checks and remind a dispatch without checks; --no-checks silences" {
+  run bash -c "echo p | bash '$LEDGER' start 3 'some job' --prompt-stdin"
+  [ "$status" -eq 0 ]
+  has "r3 has no acceptance checks"
+  run bash "$LEDGER" start 3 'some job'
+  lacks "no acceptance checks"
+  run bash -c "echo p | bash '$LEDGER' queue add 4 'other job' --agent general-purpose/sonnet --prompt-stdin --no-checks 'lookup only'"
+  lacks "no acceptance checks"
+  checks '{"id":"a","must":"m","ask":"q?"}'
+  run bash -c "echo p | bash '$LEDGER' queue add 5 'third job' --agent general-purpose/sonnet --prompt-stdin --checks '$T/checks.json'"
+  [ "$status" -eq 0 ]
+  lacks "no acceptance checks"
+  run bash "$LEDGER" checks show 5
+  [ "$(jq -r .file <<<"$output")" = "$T/checks.json" ]
+  echo broken >"$T/checks.json"
+  run bash "$LEDGER" start 6 'bad file' --checks "$T/checks.json"
+  [ "$status" -eq 2 ]
+}

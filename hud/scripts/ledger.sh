@@ -525,6 +525,7 @@ ledger-args() {
   POS=(); CTX=""; TTL=""; TXT=""; REF=""; HAVE_CTX=false; HAVE_TTL=false; HAVE_TXT=false
   THR=""; HAVE_THR=false; QUOTE=""; NOTE=""; SCOPE=""; SRC=""; ENF=""; HAVE_SCOPE=false; ALL=false; JSON=false
   PF=""; AGT=""; FLG=""; TASK=""; NOTASK=""; HAVE_TASK=false; HAVE_NOTASK=false; HAVE_PF=false; HAVE_AGT=false; HAVE_FLG=false; PSTDIN=false; SAT=""; HAVE_SAT=false
+  CHECKS=""; NOCHECKS=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --context) [[ $# -ge 2 ]] || { echo "ledger: --context needs a path" >&2; return 2; }
@@ -537,6 +538,10 @@ ledger-args() {
       --prompt-file) [[ $# -ge 2 ]] || { echo "ledger: --prompt-file needs a path" >&2; return 2; }
         PF=$(ledger-ctx "$2") || return 2; HAVE_PF=true; shift 2 ;;
       --prompt-stdin) PSTDIN=true; shift ;;
+      --checks) [[ $# -ge 2 ]] || { echo "ledger: --checks needs a path" >&2; return 2; }
+        CHECKS=$(ledger-ctx "$2") || return 2; shift 2 ;;
+      --no-checks) [[ $# -ge 2 && -n "$2" ]] || { echo "ledger: --no-checks needs a reason" >&2; return 2; }
+        NOCHECKS="$2"; shift 2 ;;
       --started-at) [[ $# -ge 2 ]] || { echo "ledger: --started-at needs HH:MM" >&2; return 2; }
         ledger-hm "$2" || return 2; SAT="$2"; HAVE_SAT=true; shift 2 ;;
       --agent) [[ $# -ge 2 ]] || { echo "ledger: --agent needs a value" >&2; return 2; }
@@ -1714,6 +1719,23 @@ ledger-stray-warn() {
   return 0
 }
 
+# ---- Acceptance checks per job (T20261223-204860) ----
+# ledger.sh checks bind <n> (<abs-file>|--stdin) [--why <text>] | checks show <n>: the hash of the dispatcher's checks file, kept
+# beside this ledger (<ledger>.checks/<n>.json), so it outlives `finish`. acceptance.py has the format and runs the checks.
+ledger-checks() {
+  local sub="${1:-}"
+  case "$sub" in
+    bind | show) shift; python3 "$(dirname "${BASH_SOURCE[0]}")/../../agent-pairing/scripts/acceptance.py" "$sub" --ledger "$(ledger-file)" "$@" ;;
+    *) echo "usage: ledger.sh checks bind <n> (<abs-file> | --stdin) [--why <text>] | checks show <n>" >&2; return 2 ;;
+  esac
+}
+
+# A dispatch (start or queue add with the job's prompt) of a job with no bound checks says so, on stderr only.
+ledger-checks-remind() { # <job>
+  [[ -z "$NOCHECKS" && ! -e "$(ledger-file).checks/$1.json" ]] || return 0
+  echo "ledger: note: r$1 has no acceptance checks; bind them (ledger.sh checks bind $1 <file>) or say why with --no-checks \"<why>\"" >&2
+}
+
 # ---- Queued jobs (T20261220-268959): jobs the throttle gate refused, held with their prompt until a slot frees ----
 # A queued row lives in `.queued`, never in `.running`, so the one running-now definition (ledger-running.sh) never sees it: not
 # counted by the gate, the HUD WORKING count or reconcile. Rows survive a restart (they are in the ledger file; the prompt is a file).
@@ -1736,6 +1758,7 @@ ledger-queue-add() {
   if ledger-read | jq -e --argjson n "$n" "$LEDGER_JQ_RUNNING"'.running | any(.job == $n and started)' >/dev/null 2>&1; then
     echo "ledger: r$n is running, not queued" >&2; return 1
   fi
+  if [[ -n "$CHECKS" ]]; then ledger-checks bind "$n" "$CHECKS" >/dev/null || return 2; fi
   if [[ "$PSTDIN" == true ]]; then PF=$(ledger-save-prompt "$n") || return 2; HAVE_PF=true; fi
   ledger-update "$LEDGER_JQ_RUNNING"'if (.running | any(.job == $n and started)) then error("running") else
       ((.queued // []) | map(select(.job == $n)) | .[0]) as $old
@@ -1746,6 +1769,7 @@ ledger-queue-add() {
       | .lifetime_jobs = ([.lifetime_jobs, $n] | max) end' \
     --argjson n "$n" --arg t "$title" --arg c "$CTX" --arg p "$PF" --arg a "$AGT" --arg f "$FLG" --arg tk "$TASK" --arg nt "$NOTASK" \
     --arg hm "$(date +%H:%M)" --arg day "$(date +%F)" --argjson sc "$(ledger-scope-stamp)" || return 1
+  ledger-checks-remind "$n"
   printf 'q%s\n' "$n"
 }
 
@@ -1823,6 +1847,8 @@ ledger() {
       ledger-int "${POS[0]:-}" || return 2
       [[ "$HAVE_TASK" == true && "$HAVE_NOTASK" == true ]] && { echo "ledger: --task and --no-task are exclusive" >&2; return 2; }
       local title; title=$(printf '%s' "${POS[1]:-}" | tr -d '\000-\037\177' | cut -c1-120)
+      if [[ -n "$CHECKS" ]]; then ledger-checks bind "$((10#${POS[0]}))" "$CHECKS" >/dev/null || return 2; fi
+      [[ "$PSTDIN" != true && "$HAVE_PF" != true ]] || ledger-checks-remind "$((10#${POS[0]}))"
       if [[ "$PSTDIN" == true ]]; then
         PF=$(ledger-save-prompt "$((10#${POS[0]}))") || return 2; HAVE_PF=true
       fi
@@ -1878,6 +1904,7 @@ ledger() {
         *) echo "usage: ledger.sh job next" >&2; return 2 ;;
       esac ;;
     queue) ledger-queue "$@" ;;
+    checks) ledger-checks "$@" ;;
     stats) ledger-stats "$@" ;;
     reconcile)
       local alive="" have=false native=false

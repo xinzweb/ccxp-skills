@@ -113,7 +113,7 @@ job() {
   echo "where is the handler? QUESTION-TEXT" | python3 "$BATS_TEST_TMPDIR/harness.py" "$JOB" "$BATS_TEST_TMPDIR/bin/sandbox-exec" "$@"
 }
 
-lookup() { job run --kind lookup --dir "$BATS_TEST_TMPDIR/work" --title "find handler" "$@"; }
+lookup() { job run --kind lookup --dir "$BATS_TEST_TMPDIR/work" --title "find handler" --no-checks "test" "$@"; }
 
 record() { cat "$CCXP_LOCAL_DIR"/jobs/*.json; }
 
@@ -522,4 +522,30 @@ print([(r["state"], r.get("reason")) for r in m.read_records(sys.argv[2]) if r["
   else
     [ "$status" -eq 2 ]; [[ "$output" == *"is missing"* ]]
   fi
+}
+
+@test "extract: a quote that is not in its file fails the job and names it; a true one passes" {
+  printf 'she wrote "go" today\n' >"$BATS_TEST_TMPDIR/work/n.txt"
+  answer '[{"file":"n.txt","quote":"she wrote 「go」 today"}]'
+  run job run --kind extract --dir "$BATS_TEST_TMPDIR/work" --expect 1 --no-checks test <<<"q"
+  [ "$status" -eq 0 ]
+  grep -q '「」' "$BATS_TEST_TMPDIR/bin/seen-prompt"
+  answer '[{"file":"n.txt","quote":"she never wrote this"}]'
+  run job run --kind extract --dir "$BATS_TEST_TMPDIR/work" --expect 1 --no-checks test <<<"q"
+  [ "$status" -eq 7 ]
+  [[ "$output" == *"reason=check-quote:1-of-1-not-found,number-1"* ]]
+}
+
+@test "run --checks binds the file to the job's number; a broken file is refused before anything runs" {
+  export CLAUDE_CONFIG_DIR="$BATS_TEST_TMPDIR/profile"
+  answer 'app.py:1'
+  echo '{"checks":[{"id":"a","must":"m","ask":"q?"}]}' >"$BATS_TEST_TMPDIR/c.json"
+  run job run --kind lookup --dir "$BATS_TEST_TMPDIR/work" --checks "$BATS_TEST_TMPDIR/c.json" <<<"q"
+  [ "$status" -eq 0 ]
+  n=$(sed -n 's/^r\([0-9]*\) done.*/\1/p' <<<"$output")
+  bash "$REPO_ROOT/hud/scripts/ledger.sh" checks show "$n" | grep -q '"file"'
+  echo broken >"$BATS_TEST_TMPDIR/c.json"
+  run job run --kind lookup --dir "$BATS_TEST_TMPDIR/work" --checks "$BATS_TEST_TMPDIR/c.json" <<<"q"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"refused: the checks file is not JSON"* ]]
 }

@@ -8,8 +8,8 @@ The persona's "When results arrive" rule in short: run `verify-delivery.sh` on t
 bash <plugin-dir>/agent-pairing/scripts/verify-delivery.sh --require-delivery --job <n> --clone <repo-clone> [--repo <owner/repo>] [--shared-clone <dir>]... <report-file>
 ```
 
-- Read-only; it writes nothing and needs no secret (`gh` and `git` reads only). `<repo-clone>` is a clone whose `origin/main` the dispatcher may read (fetch it first; never the owner's own clone for writes).
-- Exit 0: no `FAIL:` line (`unverified:` lines may exist). Exit 1: at least one `FAIL:`. Exit 2: bad call or unreadable report.
+- Read-only but for the run count of a bound checks file; needs no secret (`gh` and `git` reads only). `<repo-clone>` is a clone whose `origin/main` the dispatcher may read (fetch it first; never the owner's own clone for writes).
+- Exit 0: no `FAIL:` line (`unverified:` lines may exist). Exit 1: at least one `FAIL:`. Exit 2: bad call or unreadable report. Exit 3: an acceptance check is `unclear`.
 
 ## What it checks
 
@@ -31,6 +31,51 @@ bash <plugin-dir>/agent-pairing/scripts/verify-delivery.sh --require-delivery --
 
 - Fields and shape: `agent-pairing/job-prompt.md`, "The DELIVERY block". Every job report ends with it; the persona adds it to the report line of each job prompt.
 - It names what to check; it never replaces a check. A `tests:` line with counts is `unverified` until CI or a re-run shows them.
+
+## Acceptance checks
+
+Delivery checks say a PR merged; acceptance checks say the work is right (T20261223-204860). Local and Claude jobs alike.
+
+- **Before the job starts** the dispatcher writes them beside the brief and binds them: `ledger.sh checks bind <n> --stdin` (or `<abs-file>`; `start` / `queue add` take `--checks <file>`, or `--no-checks "<why>"`). Bind prints the lines for the job prompt; `hidden` checks are only counted there.
+- **The hash is kept** beside the ledger. A file changed later does not pass; `--why "<reason>"` binds it again and records that.
+- **After the job** the dispatcher runs them, never the job as proof: the call above (`--job <n>`) runs them too; a local job: `verify-delivery.sh --accept-only --job <n> <result-file>`. `--dir <d>` says where when the file names no folder.
+- **Output**: `check <id>: pass | FAIL | unclear`, then a total. `unclear` is never a pass (exit 3; FAIL exit 1). Read only the lines that did not pass.
+- **Not accepted**: a Claude job gets it back once with the failing lines (SendMessage); a local job goes to a Claude model (in RED: queued). Never relayed as done.
+- **No checks**: the job still works; say "no acceptance checks" in the relay.
+
+One check: `id`, `must` (one line), and exactly one of:
+
+- `run`: a command as a list of words, `exit` (default 0), `output` (text stdout must hold), `timeout`. Programs: readers (`grep rg test wc diff cmp jq ls cat head tail git`, git reads only) and test runners (`bats pytest make npm go cargo`, no option flags). No shell, no absolute path or `..`. On macOS `sandbox-exec` denies network and writes; without it a runner is `unclear`. `{result}` is the job's result file.
+- `quotes`: `true` (the result file) or a relative JSON file: every `quote` / `quotes` value stands word for word in its `file` (or `source`); `「」` counts as a double quote.
+- `ask`: a closed question; the dispatcher reads and answers with `--answer <id>=yes|no`.
+
+### Three examples
+
+An extraction:
+
+```json
+{"kind": "extraction", "dir": "/abs/folder", "checks": [
+  {"id": "all", "must": "one item for each of the 12 files", "run": ["jq", "-e", "length == 12", "{result}"]},
+  {"id": "quotes", "must": "every quote stands in its file", "quotes": true}]}
+```
+
+A code change (run in the dispatcher's own clone, `--dir`, after the merge):
+
+```json
+{"kind": "code", "checks": [
+  {"id": "tests", "must": "the new test passes", "run": ["bats", "tests/parse.bats"]},
+  {"id": "gone", "must": "nothing calls the old function", "run": ["git", "grep", "-q", "old_parse"], "exit": 1},
+  {"id": "cli", "must": "the usage line names --since", "hidden": true, "run": ["git", "grep", "--", "--since", "bin/report"]}]}
+```
+
+A document:
+
+```json
+{"kind": "document", "dir": "/abs/folder", "checks": [
+  {"id": "parts", "must": "it has a Risks section", "run": ["grep", "-q", "^## Risks", "plan.md"]},
+  {"id": "links", "must": "no TODO is left", "run": ["grep", "-q", "TODO", "plan.md"], "exit": 1},
+  {"id": "answer", "must": "the first paragraph says what was decided", "ask": "Does the first paragraph of plan.md state the decision?"}]}
+```
 
 ## Relaying
 

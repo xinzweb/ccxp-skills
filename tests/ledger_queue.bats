@@ -17,7 +17,7 @@ setup() {
 # qadd N TITLE [extra args...]: queue job N with the prompt "prompt for N" on stdin
 qadd() {
   local n="$1" t="$2"; shift 2
-  printf 'prompt for %s\n' "$n" | bash "$L" queue add "$n" "$t" --context "$CTX" --agent general-purpose/sonnet "$@" --prompt-stdin
+  printf 'prompt for %s\n' "$n" | bash "$L" queue add "$n" "$t" --context "$CTX" --agent general-purpose/sonnet --no-checks "test" "$@" --prompt-stdin
 }
 
 @test "queue add: stores the row with its prompt (mode 600), prints q<n>, and the job is not running" {
