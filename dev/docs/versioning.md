@@ -27,12 +27,13 @@ How this repo numbers its releases (the "bacver" scheme: a version number tells 
 - **A flag, subcommand or optional config key removed.**
 - **An on-disk config or state file schema changed** so old files or readers break (ships a `/migrate` unit).
 - **Information removed from the UI** (HUD, reports): a caller may read or parse it.
+  - One exception: a HUD row or report shortened at the owner's own request is MINOR. The release notes list what is no longer shown.
 
 ## What is not breaking
 
 - **Adding a command**, skill, flag or optional config key.
 - **Changing the behaviour of an existing skill** while old invocations keep working.
-- **Adding or changing information in the UI**; only removing it is breaking.
+- **Adding or changing information in the UI**; removing it is breaking, except for a row shortened at the owner's own request (above).
 
 These are MINOR when the caller sees something new or different, and PATCH when nothing visible changes.
 
