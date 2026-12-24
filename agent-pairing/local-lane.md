@@ -10,7 +10,7 @@ Only the kinds that a trial on this setup passed. The defaults:
 
 | Kind | Job | What the launcher checks |
 |---|---|---|
-| `lookup` | find one fact in a folder and name the file and line | each `path:line` in the answer exists |
+| `lookup` | find one fact in a folder and name the file and line (`--form places`: a list, checked by scout.py) | each `path:line` in the answer exists |
 | `extract` | the same fields from several small files, as JSON | JSON, `--expect` items, each `file` a distinct existing relative path, each `quote` / `quotes` value word for word in its file |
 
 Everything else stays on a Claude model or waits: summaries of long texts (they failed the trial), writing, coding, judgment, anything that needs the web, a shell or a changed file. A new read-only kind needs a passed trial and a `kinds` entry in the config, no code change.
@@ -43,6 +43,24 @@ echo "<the question>" | python3 <plugin-dir>/agent-pairing/scripts/local-job.py 
 - One local job runs at a time on a machine (`max_jobs` 2 at most); the next waits, up to `queue_timeout`.
 - Exit 9 means "not now" (memory, or the model is held with a larger context): do not retry in a loop; do the job the usual way or later.
 - `local-job.py check` says whether the lane works here and starts nothing.
+
+## Reading list before a job (scout)
+
+`scripts/scout.py`: the local model names the places a goal needs, a script checks each line, and the Claude job opens those first. Which reading steps may go this way: [`reading-map.md`](reading-map.md). Pilot and its numbers: [`scout-pilot.md`](scout-pilot.md).
+
+- **Switch**: `"scout": true` in the lane's config, or `CCXP_SCOUT=1`. Off by default (the pilot did not show the saving). `scout.py on` says which.
+- **Run** (dispatcher before a job, or the job at its start; in the background): `echo "<goal>" | python3 <plugin-dir>/agent-pairing/scripts/scout.py run --dir <folder> --known <path:line> --word=<w> --append <brief>` (`--word=` so a word like `--help` is not read as an option)
+- **Bounded**: one local try, `--timeout` (300 s) and `--wait` (60 s) for a slot. Exit 10 = no list: read as usual. It never blocks a job.
+- **Queued jobs**: `--queued <n>` adds the list to the waiting job's prompt; several runs take the lane's slot one after the other. `queue add` reminds in RED.
+- **Never** on a folder whose text must stay local: the list carries quotes into a Claude brief. Money, law, health, releases and code about to be changed are not settled by the local answer: the Claude model that uses a line opens it.
+
+Supervision, cheapest first:
+
+1. **Script**: the path exists, the quote stands on its line; `--known` (a place you already know, never sent to the model) is found; `--word` hits the list neither has nor explains are listed. Quotes catch what is invented; only the last two catch what is missing.
+2. **Second local opinion** where a miss hurts (`--second`): the config's `second_model`, else the same model on the left-out files. Differences go up.
+3. **Read the packet** (`r<n>-packet.md`, at most about 1,500 tokens): failed lines, differences, left-out files, 3 random lines. Not the files.
+4. **Verdict**: `suggest=pass` attach it; `again` = `scout.py again <n>` (once, narrower); `claude` = no list (RED: queued, or look up a small thing yourself). Then `scout.py verdict <n> good|redone --reason invented|missing|meaning|form`.
+5. **Self-watch**: 3 redone among the last 20 judged (under 9 of 10) switches it off and prints one line for the owner; relay it. `scout.py reset` after a fix.
 
 ## The machine comes first
 
@@ -79,7 +97,7 @@ The session is headless Claude Code with `--restricted`, the tools `Read`, `Grep
 `ccxp-local.json` in the Claude profile folder (or `$CCXP_LOCAL_CONFIG`). Every key is optional; an unknown key or an unreadable file refuses every job.
 
 ```json
-{"url": "http://127.0.0.1:11434", "model": "qwen4:35b-a3b-nvfp4", "timeout": 600, "queue_timeout": 1800,
+{"url": "http://127.0.0.1:11434", "model": "qwen4:35b-a3b-nvfp4", "second_model": "", "scout": false, "timeout": 600, "queue_timeout": 1800,
  "max_jobs": 1, "context": 65536, "keep_alive": 60, "reserve_gb": 20,
  "kinds": {"lookup": {"check": "file-line", "hint": "..."}, "extract": {"check": "json", "hint": "..."}}}
 ```

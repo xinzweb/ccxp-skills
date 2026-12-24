@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """local-job: a read-only job on a local Ollama model, outside the usage-mode job cap (T20261223-166071).
 
-  local-job.py run --kind <kind> [--dir <folder>] [--title <t>] [--expect <n>] [--timeout <s>]   question on stdin
+  local-job.py run --kind <kind> [--dir <folder>] [--title <t>] [--expect <n>] [--timeout <s>] [--wait <s>]
+                   [--form places] [--second]                                   question on stdin
   local-job.py check          prove the configured lane is local (URL, model, fence) without starting a session
   local-job.py fence-check    macOS: the fence holds, and the probe notices an open one (no model, no Ollama)
   local-job.py hud-probe      for the HUD: is Ollama up, what is in memory (GET /api/version and /api/ps only)
@@ -70,6 +71,10 @@ MIN_MODEL_BYTES = 50 * 1024 ** 2   # a model that runs here has its weights on d
 MAX_PROMPT_BYTES = 400_000
 KEEP_SEC = 14 * 86400
 CHECKS = ("file-line", "json", "none")
+# --form places (lookup only): the reading list of scout.py, which checks every line itself and keeps its own card
+PLACES_HINT = ("Answer with one line per place and nothing else: relative/path:line | the text of that line, copied word "
+               "for word. Give at most 20 places, the most important first. The line number must be the one Grep or Read "
+               "showed for that text. For a file your search hit that does not matter, add: skip: relative/path | why.")
 
 DEFAULT_CONFIG = {
     "url": "http://127.0.0.1:11434",
@@ -80,6 +85,8 @@ DEFAULT_CONFIG = {
     "context": 65536,      # tokens the model is loaded with; its own default can be several times that
     "keep_alive": 60,      # seconds the model stays in memory after the last request
     "reserve_gb": 20,      # memory left for everything else, on top of the model
+    "second_model": "",    # another installed model for --second (a second opinion)
+    "scout": False,        # the reading list before a job (scout.py)
     "kinds": {
         "lookup": {"check": "file-line",
                    "hint": "Answer in one or two lines and name the place as relative/path:line, the path relative to "
@@ -175,6 +182,8 @@ def load_config():
                            ("reserve_gb", 0, 4096)):
         if type(config[key]) is not int or not low <= config[key] <= high:
             raise refuse("config", "%s must be a whole number from %d to %d" % (key, low, high))
+    if not isinstance(config["second_model"], str) or type(config["scout"]) is not bool:
+        raise refuse("config", "second_model is a model name and scout is true or false")
     kinds = config["kinds"]
     if not isinstance(kinds, dict) or not all(
             re.fullmatch(r"[a-z][a-z0-9-]{0,30}", name) and isinstance(kind, dict) and set(kind) <= {"check", "hint"}
@@ -719,6 +728,9 @@ def parse_args(argv):
     run.add_argument("--title", help="3-5 words for the record and the HUD; no content of the question")
     run.add_argument("--expect", type=int, help="how many items a JSON answer must hold")
     run.add_argument("--timeout", type=float, help="seconds for the session (default: the config, 600)")
+    run.add_argument("--wait", type=float, help="seconds to wait for a free slot (default: the config, 1800)")
+    run.add_argument("--form", choices=("places",), help="lookup: a list of path:line | quote, left to the caller to check")
+    run.add_argument("--second", action="store_true", help="the config's second_model, not its model")
     run.add_argument("--checks", help="acceptance checks file, bound to the job before it runs")
     run.add_argument("--no-checks", help="why this job has no acceptance checks")
     sub.add_parser("check", help="prove the lane is local; starts nothing")
@@ -739,6 +751,18 @@ def run_job(args, stdin, stdout, stderr, claude, sandbox):
     kind = config["kinds"].get(args.kind)
     if kind is None:
         raise refuse("kind", "kind not allowed on the local lane (allowed: %s)" % (", ".join(config["kinds"]) or "none"))
+    if args.form:
+        if args.kind != "lookup":
+            raise refuse("usage", "--form places goes with --kind lookup")
+        kind = {"check": "none", "hint": PLACES_HINT}
+    if args.second:
+        if not config["second_model"]:
+            raise refuse("second-model", "the config names no second_model")
+        config["model"] = config["second_model"]
+    if args.wait is not None:
+        if not 0 < args.wait <= 86400:
+            raise refuse("usage", "--wait must be positive")
+        config["queue_timeout"] = args.wait
     if kind["check"] == "json" and (args.expect is None or args.expect < 1):
         raise refuse("usage", "this kind needs --expect <number of items>")
     timeout = args.timeout if args.timeout is not None else config["timeout"]
@@ -796,7 +820,8 @@ def run_job(args, stdin, stdout, stderr, claude, sandbox):
         record.update(stats, result=result, state="failed" if reason else "done", reason=reason,
                       finished_at=time.time())
         save()
-        score_card(number, args.kind, "redone" if reason else "unmarked")
+        if not args.form:
+            score_card(number, args.kind, "redone" if reason else "unmarked")
         print("%s %s result=%s seconds=%.1f tokens=%d tool_calls=%d%s%s" % (
             label, record["state"], result, record["finished_at"] - record["started_at"],
             stats["input_tokens"] + stats["cache_read_tokens"] + stats["output_tokens"], stats["tool_calls"],
@@ -804,7 +829,7 @@ def run_job(args, stdin, stdout, stderr, claude, sandbox):
             " reason=%s" % reason if reason else ""), file=stdout)
         return 7 if reason else 0
     except BaseException as exc:
-        if ran and isinstance(exc, Fail):   # a session that ran and gave nothing is a result too; a load or a stop is not
+        if ran and not args.form and isinstance(exc, Fail):   # a session that ran and gave nothing is a result too; a load or a stop is not
             score_card(number, args.kind, "redone")
         record.update(state="failed", reason=getattr(exc, "reason", "stopped"), finished_at=time.time())
         save()

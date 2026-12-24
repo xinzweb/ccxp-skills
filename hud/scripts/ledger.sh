@@ -1745,6 +1745,15 @@ ledger-local-remind() { # <job>
   echo "ledger: note: $mode: can the local lane do r$1 or a part of it? Run that there first (agent-pairing/local-lane.md), or say why not with --no-local \"<why>\"" >&2
 }
 
+# RED with the reading list on: a queued job gets its list from the local lane while it waits (T20261224-145829).
+ledger-scout-remind() { # <job>
+  local script; script="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../agent-pairing/scripts"
+  [[ "$(bash "$script/usage-mode.sh" --no-write 2>/dev/null)" == RED ]] || return 0
+  local said
+  said=$(python3 "$script/scout.py" on 2>/dev/null) || { grep -F 'TELL THE OWNER' <<<"$said" >&2 || true; return 0; }
+  echo "ledger: note: RED: reading list for q$1 while it waits: echo \"<goal>\" | python3 <plugin-dir>/agent-pairing/scripts/scout.py run --queued $1 --dir <folder>, in the background" >&2
+}
+
 # A dispatch (start or queue add with the job's prompt) of a job with no bound checks says so, on stderr only.
 ledger-checks-remind() { # <job>
   if [[ -e "$(ledger-file).checks/$1.json" && -n "$AGT" ]]; then ledger-checks lane "$1" "$AGT" || true; fi   # for the scorecard
@@ -1787,6 +1796,7 @@ ledger-queue-add() {
     --arg hm "$(date +%H:%M)" --arg day "$(date +%F)" --argjson sc "$(ledger-scope-stamp)" || return 1
   ledger-checks-remind "$n"
   ledger-local-remind "$n"
+  ledger-scout-remind "$n"
   printf 'q%s\n' "$n"
 }
 
