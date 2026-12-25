@@ -3,7 +3,7 @@
 The reading steps of the skills that read much (T20261224-145829). Lane classes:
 
 - **find**: which file and line; the reading list (`scripts/scout.py`, `local-lane.md`)
-- **extract**: fields or quotes from named files (`local-job.py --kind extract`)
+- **extract**: fields or quotes from named files (`local-job.py --kind extract`; many files or one long text: `--kind batch`; a closed question about a picture: `--kind picture`)
 - **script**: no model needed
 - **Claude**: rules, code about to be changed, the diff under review, judgment, summaries where facts matter, anything that writes, pushes or decides
 

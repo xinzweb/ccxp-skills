@@ -13,6 +13,7 @@ S=1800000000
 
 setup() {
   T="$BATS_TEST_TMPDIR"
+  unset CCXP_SCOUT CCXP_PICTURE CCXP_BATCH
   export CCXP_HUD_CACHE_DIR="$T/cache" CCXP_LEDGER_FILE="$T/ledger.json" HUD_RATE_NOW=$((S + 4500))
   export CCXP_LOCAL_CONFIG="$T/local.json" CCXP_LOCAL_DIR="$T/state" CCXP_LOCAL_SLOT_DIR="$T/slots"
   mkdir -p "$T/ollama" "$T/bin" "$T/work"
@@ -108,9 +109,11 @@ answer() {
   } >"$BATS_TEST_TMPDIR/bin/stream"
 }
 
-# job ARGS...: the launcher with a fixed question on stdin
+# job ARGS...: the launcher with a fixed question on stdin; picture and batch runs pass the caller's stdin on
 job() {
-  echo "where is the handler? QUESTION-TEXT" | python3 "$BATS_TEST_TMPDIR/harness.py" "$JOB" "$BATS_TEST_TMPDIR/bin/sandbox-exec" "$@"
+  local q="where is the handler? QUESTION-TEXT"
+  case " $* " in *" --kind picture "*|*" --kind batch "*) q=$(cat) ;; esac
+  printf '%s\n' "$q" | python3 "$BATS_TEST_TMPDIR/harness.py" "$JOB" "$BATS_TEST_TMPDIR/bin/sandbox-exec" "$@"
 }
 
 lookup() { job run --kind lookup --dir "$BATS_TEST_TMPDIR/work" --title "find handler" --no-checks "test" "$@"; }
@@ -583,4 +586,209 @@ print([(r["state"], r.get("reason")) for r in m.read_records(sys.argv[2]) if r["
   run lookup --second
   [ "$status" -eq 0 ]
   grep -qx "two:1b" "$BATS_TEST_TMPDIR/bin/seen-args"
+}
+
+# ---- pictures and batches (T20261225-413950) ----
+
+# replies LINE...: what the stub model answers, one JSON value per request
+replies() { printf '%s\n' "$@" >"$BATS_TEST_TMPDIR/ollama/replies"; }
+# say TEXT: the JSON string of a message
+say() { jq -nc --arg t "$1" '$t'; }
+chats() { cat "$BATS_TEST_TMPDIR/ollama/chats"; }
+chat_count() { if [ -e "$BATS_TEST_TMPDIR/ollama/chats" ]; then chats | wc -l | tr -d ' '; else echo 0; fi; }
+png() { printf '\211PNG\r\n\032\n%s' "$2" >"$BATS_TEST_TMPDIR/work/$1"; }
+sees() { shown '.capabilities = ["completion","vision","thinking"]'; }
+result_of() { sed -n 's/.* result=\([^ ]*\) .*/\1/p' <<<"$output"; }
+score() { bash "$LEDGER" checks score; }
+
+# picture QUESTIONS ARGS... / batch ASKED ARGS...: the stdin is always given
+picture() { local q="$1"; shift; job run --kind picture --dir "$BATS_TEST_TMPDIR/work" --no-checks test "$@" <<<"$q"; }
+batch() { local q="$1"; shift; job run --kind batch --dir "$BATS_TEST_TMPDIR/work" --no-checks test "$@" <<<"$q"; }
+
+@test "picture: every question for every picture, the image sent, JSON result, one summary line, nothing of it logged" {
+  sees; png a.png one; png b.png two
+  replies "$(say '{"answer":"yes"}')" "$(say '{"answer":"No"}')" "$(say '```json
+{"answer":"unclear"}
+```')" "$(say '{"answer":"no"}')"
+  run picture $'Is there a circle? QUESTION-TEXT\nIs there a square?' --file a.png --file b.png --title "circle check"
+  [ "$status" -eq 0 ]
+  [[ "$output" =~ ^r1\ done\ result=[^\ ]+\ seconds=[0-9.]+\ tokens=440\ tool_calls=0\ files=2\ answers=4\ unclear=1\ failed_answers=0$ ]]
+  jq -e '[.[] | [.file, .answer]] == [["a.png","yes"],["a.png","no"],["b.png","unclear"],["b.png","no"]]' "$(result_of)"
+  [ "$(chat_count)" = 4 ]
+  chats | head -1 | jq -e '.model == "stub:1b" and .think == true and .stream == false and (has("format") | not)
+    and .options.num_ctx == 65536 and .keep_alive == 60 and (.messages[0].images | length) == 1
+    and (.messages[0].content | contains("QUESTION-TEXT"))'
+  [ "$(chats | head -1 | jq -r '.messages[0].images[0]' | base64 -d | tail -c 3)" = one ]
+  record | jq -e '.state == "done" and .kind == "picture" and .output_tokens == 40'
+  run grep -r -e 'QUESTION-TEXT' "$CCXP_LOCAL_DIR/jobs"; [ "$status" -eq 1 ]
+  [ ! -e "$BATS_TEST_TMPDIR/bin/seen-args" ]   # no session: the model has no tool
+  score | grep -Eq '^local +picture +0 +0 +1$'
+}
+
+@test "picture: a short value; an answer in another form fails the job, is not guessed at, and counts as redone" {
+  sees; png a.png one
+  replies "$(say '{"answer":12}')"
+  run picture "How many dots?" --answer value --file '*.png'
+  [ "$status" -eq 0 ]; jq -e '.[0].answer == "12"' "$(result_of)"
+  chats | jq -e '.messages[0].content | contains("short value")'
+  replies "$(say 'I think yes')"
+  run picture "Is there a circle?" --file a.png
+  [ "$status" -eq 7 ]
+  [[ "$output" == *"failed_answers=1 reason=check-form:1-of-1,number-1"* ]]
+  jq -e '.[0].answer == null' "$(result_of)"
+  score | grep -Eq '^local +picture +0 +1 +1$'
+}
+
+@test "picture: refused without vision, for another file type, a private or outside file, or without --file" {
+  png a.png one
+  run picture "q?" --file a.png
+  [ "$status" -eq 2 ]; [[ "$output" == *'does not list "vision"'* ]]; nothing_started
+  sees; echo text >"$BATS_TEST_TMPDIR/work/n.png"; printf '\211PNG\r\n\032\nk' >"$BATS_TEST_TMPDIR/work/id_rsa"
+  run picture "q?" --file n.png;  [ "$status" -eq 2 ]; [[ "$output" == *"PNG or JPEG"* ]]
+  run picture "q?" --file id_rsa; [ "$status" -eq 2 ]; [[ "$output" == *"keys or credentials"* ]]
+  run picture "q?" --file ../work/a.png --file /etc/hosts; [ "$status" -eq 2 ]
+  run picture "q?" --file 'none*.png'; [ "$status" -eq 2 ]; [[ "$output" == *"no file matches"* ]]
+  run picture "q?";               [ "$status" -eq 2 ]; [[ "$output" == *"needs --file"* ]]
+  refused 2 "--file goes with --kind picture or batch" --file a.png
+  [ "$(chat_count)" = 0 ]; [ ! -e "$CCXP_LOCAL_DIR/jobs" ]
+}
+
+@test "pictures and batches are on where the lane is set up; one switch each turns it off and nothing starts" {
+  sees; png a.png one; replies "$(say '{"answer":"yes"}')"
+  local kind
+  for kind in picture batch; do
+    run job on "$kind"; [ "$status" -eq 0 ]; [ "$output" = "$kind: on" ]
+    mv "$CCXP_LOCAL_CONFIG" "$BATS_TEST_TMPDIR/aside"
+    run job on "$kind"; [ "$status" -eq 10 ]; [[ "$output" == *"not set up"* ]]
+    mv "$BATS_TEST_TMPDIR/aside" "$CCXP_LOCAL_CONFIG"
+  done
+  config '.picture = false'
+  run picture "q?" --file a.png
+  [ "$status" -eq 10 ]; [[ "$output" == *"off: \"picture\": false"* ]]; nothing_started
+  run job on batch; [ "$status" -eq 0 ]
+  CCXP_PICTURE=1 run job on picture; [ "$status" -eq 0 ]
+  config
+  CCXP_PICTURE=0 run picture "q?" --file a.png
+  [ "$status" -eq 10 ]; [[ "$output" == *"off: CCXP_PICTURE=0"* ]]; nothing_started
+  CCXP_BATCH=0 run batch "x" --file app.py
+  [ "$status" -eq 10 ]; [[ "$output" == *"off: CCXP_BATCH=0"* ]]; nothing_started
+  config '.batch = "no"'; run job on picture; [ "$status" -eq 10 ]; [[ "$output" == *"config file is refused"* ]]
+  [ "$(chat_count)" = 0 ]
+}
+
+@test "self-watch: 3 redone of the last 20 judged switches a kind off, says so once, and reset brings it back" {
+  sees; png a.png one; replies "$(say '{"answer":"yes"}')"
+  local n
+  for n in 1 2 3; do
+    run job on picture; [ "$status" -eq 0 ]
+    bash "$LEDGER" checks card "$n" --lane local --kind picture --verdict redone
+  done
+  run picture "q?" --file a.png
+  [ "$status" -eq 10 ]
+  [[ "$output" == *"picture: TELL THE OWNER: picture checks switched off, 0 of the last 3 were good"* ]]
+  [[ "$output" == *"under 9 of 10 good"* ]]
+  run job on picture; [ "$status" -eq 10 ]; [[ "$output" != *"TELL THE OWNER"* ]]
+  run job on batch; [ "$status" -eq 0 ]
+  run job reset picture; [ "$status" -eq 0 ]
+  run picture "q?" --file a.png; [ "$status" -eq 0 ]
+}
+
+@test "split: pieces within the limit that together are the text, cut at a blank line or a line end" {
+  run python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import local_direct as d
+text = "".join("line %d of the log\n%s" % (n, "\n" if n % 7 == 6 else "") for n in range(200)) + "x" * 900 + "\n" + "中" * 300
+for limit in (200, 500, 4000):
+    pieces = d.split(text, limit)
+    assert "".join(pieces) == text and max(len(p.encode()) for p in pieces) <= limit, limit
+assert d.split("a" * 150 + "\n\n" + "b" * 30 + "\n" + "c" * 30 + "\n", 200)[0] == "a" * 150 + "\n\n"
+assert d.piece_limit(65536, None) == 24000 and d.piece_limit(4096, None) == 2048
+print("ok")' "$REPO_ROOT/agent-pairing/scripts"
+  [ "$status" -eq 0 ]; [ "$output" = ok ]
+}
+
+@test "batch: many files and a long text, one request per piece, JSON joined, the file set by the launcher" {
+  local w="$BATS_TEST_TMPDIR/work" i
+  printf 'order K-1 of hinge\n' >"$w/n1.txt"
+  for i in $(seq 1 40); do echo "filler line $i of the long text"; done >"$w/long.log"
+  echo 'the valve is late' >>"$w/long.log"
+  replies "$(say '{"items":[{"order":"K-1","quote":"order K-1","file":"app.py"}]}')" "$(say '{"items":[]}')" \
+    "$(say '{"items":[]}')" "$(say '[]')" "$(say '{"items":[]}')" "$(say '{"items":[{"part":"valve","quote":"the valve is late"}]}')"
+  run batch "orders and delays" --file n1.txt --file long.log --piece-bytes 300
+  [ "$status" -eq 0 ]
+  [[ "$output" =~ ^r1\ done\ .*\ tool_calls=0\ files=2\ pieces=([0-9]+)\ failed_pieces=0\ items=2\ bad_quotes=0$ ]]
+  [ "$(chat_count)" = "${BASH_REMATCH[1]}" ]
+  [ "${BASH_REMATCH[1]}" -ge 5 ]
+  [ "$(wc -l <<<"$output")" -eq 1 ]
+  jq -e '[.[] | .file] == ["n1.txt","long.log"]' "$(result_of)"
+  chats | jq -se '.[0].messages[0].content | contains("orders and delays") and contains("order K-1 of hinge")'
+  chats | jq -se 'all(.[]; .think == false and (.messages[0] | has("images") | not))'
+}
+
+@test "batch: a quote not in its file, an item without one, a broken or cut-off piece and a wrong count fail the job" {
+  printf 'the pump is late\n' >"$BATS_TEST_TMPDIR/work/a.txt"
+  cp "$BATS_TEST_TMPDIR/work/a.txt" "$BATS_TEST_TMPDIR/work/b.txt"
+  replies "$(say '{"items":[{"quote":"the pump is late"},{"quote":"the pump exploded"},{"part":"pump"}]}')" "$(say 'no JSON')"
+  run batch "delays" --file '*.txt' --expect 2
+  [ "$status" -eq 7 ]
+  [[ "$output" == *"failed_pieces=1 items=3 bad_quotes=2 reason=check-piece:1-of-2-failed,number-2;check-quote:1-of-3-items-not-found,number-2;check-no-quote:1-of-3-items,number-3;check-count"* ]]
+  jq -e 'length == 3' "$(result_of)"   # every item is kept for a look
+  score | grep -Eq '^local +batch +0 +1 +0$'
+  replies '{"done_reason":"length"}' '{"prompt_eval_count":65530}'
+  run batch "delays" --file '*.txt'
+  [ "$status" -eq 7 ]; [[ "$output" == *"failed_pieces=2 items=0"*"check-piece:2-of-2-failed"* ]]
+}
+
+@test "batch: no answer three times in a row stops the job; memory pressure during it stops it and is not held against the model" {
+  local i
+  for i in 1 2 3 4 5; do echo "file $i" >"$BATS_TEST_TMPDIR/work/$i.txt"; done
+  replies '{"status":500}'
+  run batch "x" --file '*.txt'
+  [ "$status" -eq 6 ]; [[ "$output" == *"failed_pieces=5"*"reason=no-answer"* ]]
+  [ "$(chat_count)" = 3 ]
+  export CCXP_LOCAL_DIR="$BATS_TEST_TMPDIR/state2"
+  replies "$(say '{"items":[]}')"
+  echo 2 >"$BATS_TEST_TMPDIR/ollama/pressure_after"
+  run batch "x" --file '*.txt'
+  [ "$status" -eq 9 ]; [[ "$output" == *"reason=memory"* ]]
+  [ "$(chat_count)" = 4 ]
+  score | grep -Eq '^local +batch +0 +0 +1$'
+}
+
+@test "batch: refused for binary, too many pieces and a piece size out of range; a loaded model keeps its longer stay" {
+  printf 'a\0b' >"$BATS_TEST_TMPDIR/work/bin.txt"
+  run batch "x" --file bin.txt; [ "$status" -eq 2 ]; [[ "$output" == *"text files only"* ]]
+  run batch "x" --file app.py --piece-bytes 5; [ "$status" -eq 2 ]; [[ "$output" == *"--piece-bytes is from"* ]]
+  python3 -c 'print("x" * 199 + "\n" * 1, end="")' >"$BATS_TEST_TMPDIR/one"
+  for _ in $(seq 1 201); do cat "$BATS_TEST_TMPDIR/one"; done >"$BATS_TEST_TMPDIR/work/big.txt"
+  run batch "x" --file big.txt --piece-bytes 200; [ "$status" -eq 2 ]; [[ "$output" == *"1 to 200 pieces"* ]]
+  [ ! -e "$CCXP_LOCAL_DIR/jobs" ]
+  loaded 8192
+  replies "$(say '{"items":[]}')"
+  run batch "x" --file app.py
+  [ "$status" -eq 0 ]
+  chats | jq -e '.keep_alive == 86400 and .options.num_ctx == 8192 and .options.num_predict == 4096'
+}
+
+@test "batch: acceptance checks run on the joined result and mark the scorecard good" {
+  export CLAUDE_CONFIG_DIR="$BATS_TEST_TMPDIR/profile"
+  printf 'the pump is late\n' >"$BATS_TEST_TMPDIR/work/a.txt"
+  replies "$(say '{"items":[{"quote":"the pump is late"}]}')"
+  echo '{"kind":"batch","checks":[{"id":"q","must":"every quote stands in its file","quotes":true}]}' >"$BATS_TEST_TMPDIR/c.json"
+  run job run --kind batch --dir "$BATS_TEST_TMPDIR/work" --file a.txt --checks "$BATS_TEST_TMPDIR/c.json" <<<"delays"
+  [ "$status" -eq 0 ]
+  local result n
+  result=$(result_of); n=$(sed -n 's/^r\([0-9]*\) done.*/\1/p' <<<"$output")
+  run bash "$REPO_ROOT/agent-pairing/scripts/verify-delivery.sh" --accept-only --job "$n" --dir "$BATS_TEST_TMPDIR/work" "$result"
+  [ "$status" -eq 0 ]
+  score | grep -Eq '^local +batch +1 +0 +0$'
+}
+
+@test "the trial set is drawn by script, the same every time, and scores a right and a wrong answer" {
+  local t="$REPO_ROOT/agent-pairing/evals/local-lane/trial.py" d="$BATS_TEST_TMPDIR/set"
+  python3 "$t" texts "$d"
+  [ "$(ls "$d/files" | wc -l | tr -d ' ')" = 12 ]
+  jq -e '(.files | length) == 12 and (.long | length) == 14' "$d/texts-labels.json"
+  jq -c '.long[0:13] + [{part: "nothing", days: "1"}]' "$d/texts-labels.json" >"$d/result.json"
+  run python3 "$t" score-batch "$d" long "$d/result.json"
+  [[ "$output" == "batch long: 13 of 14 expected items right, 14 items returned"* ]]
+  [[ "$output" == *"wrong: nothing 1"* ]]
 }

@@ -12,14 +12,36 @@ Only the kinds that a trial on this setup passed. The defaults:
 |---|---|---|
 | `lookup` | find one fact in a folder and name the file and line (`--form places`: a list, checked by scout.py) | each `path:line` in the answer exists |
 | `extract` | the same fields from several small files, as JSON | JSON, `--expect` items, each `file` a distinct existing relative path, each `quote` / `quotes` value word for word in its file |
+| `picture` | closed questions about image files: yes / no / unclear, or a short value | every answer is in that form; whether it is true is not checked |
+| `batch` | the same extraction over many files or one long text | every item has a quote that stands word for word in its file, `--expect` items; a value can still be wrong |
 
 Everything else stays on a Claude model or waits: summaries of long texts (they failed the trial), writing, coding, judgment, anything that needs the web, a shell or a changed file. A new read-only kind needs a passed trial and a `kinds` entry in the config, no code change.
+
+## Pictures and batches
+
+Two built-in kinds. Unlike the others they have no session: `local-job.py` sends one request per piece to the same proven address and puts the file into the request, so the model has no tool at all. Both were measured: [`local-lane-trial.md`](local-lane-trial.md).
+
+```bash
+printf '%s\n' "Is there a red circle?" "Is there a square?" | python3 <plugin-dir>/agent-pairing/scripts/local-job.py run \
+  --kind picture --dir <folder> --file a.png --file 'shots/*.png' [--answer value] --title "<3-5 words>" --checks <file>
+echo "every delayed shipment, keys part and days" | python3 <plugin-dir>/agent-pairing/scripts/local-job.py run \
+  --kind batch --dir <folder> --file 'notes/*.txt' --file log.txt [--expect <n>] --title "<3-5 words>" --checks <file>
+```
+
+- **`--file`**: a relative path inside `--dir`, repeatable; a pattern is expanded by the launcher. Files that hold keys or credentials are refused.
+- **picture**: one question per stdin line, each asked of each picture (PNG or JPEG, 10 MB; 200 answers a job). The model must list `vision`. Result: `[{"file", "question", "answer"}]`; an answer in another form is `null` and fails the job. `--answer value` for a number or a word.
+- **batch**: stdin says what to extract. Each file is cut at blank lines or line ends into pieces of at most `--piece-bytes` (24000, less for a small context; 200 pieces, 4 MB a job), asked one after another. Result: one array, each item with `file` (set by the launcher) and `quote`. A thing that stands across a cut can be lost.
+- **One summary line**: `r<n> done|failed result=<file> ... files= pieces= failed_pieces= items= bad_quotes=` (pictures: `answers= unclear= failed_answers=`). A failed job keeps what did pass in the result.
+- **Stops early**: macOS memory pressure (exit 9), or three requests in a row with no answer (exit 6).
+- **Switches**: on by default where the lane is set up. Off with `"picture": false` / `"batch": false` in the lane's config, or `CCXP_PICTURE=0` / `CCXP_BATCH=0`. `local-job.py on picture|batch` says which (exit 10 when off).
+- **Self-watch**: 3 redone among the last 20 judged jobs of a kind (under 9 of 10) switches that kind off and prints one line for the owner; relay it. `local-job.py reset picture|batch` after a fix.
+- **So judge them**: give `--checks` and run them; where you read a result yourself, say what you found with `ledger.sh checks card <n> --lane local --kind picture|batch --verdict good|redone`. An unjudged job never counts.
 
 ## Local first in AMBER and RED
 
 Owner (2026-12-23): "for subagent, during the amber mode and red mode, i'd like you try local agent first, and evaluate their quality. if the result is not good, then retry with the CC models".
 
-1. Before a job goes to a Claude model in AMBER or RED, ask: can this lane do it, or a part of it (a lookup, an extraction)? If so, that runs here first.
+1. Before a job goes to a Claude model in AMBER or RED, ask: can this lane do it, or a part of it (a lookup, an extraction, a closed question about a picture, a batch)? If so, that runs here first.
 2. Write its acceptance checks, run it (`--checks`), then check the result against the files (`delivery.md`, "Acceptance checks").
 3. Only a result that is not good goes to a Claude job (in RED: queued). One local try per question.
 
@@ -97,7 +119,7 @@ The session is headless Claude Code with `--restricted`, the tools `Read`, `Grep
 `ccxp-local.json` in the Claude profile folder (or `$CCXP_LOCAL_CONFIG`). Every key is optional; an unknown key or an unreadable file refuses every job.
 
 ```json
-{"url": "http://127.0.0.1:11434", "model": "qwen4:35b-a3b-nvfp4", "second_model": "", "scout": true, "timeout": 600, "queue_timeout": 1800,
+{"url": "http://127.0.0.1:11434", "model": "qwen4:35b-a3b-nvfp4", "second_model": "", "scout": true, "picture": true, "batch": true, "timeout": 600, "queue_timeout": 1800,
  "max_jobs": 1, "context": 65536, "keep_alive": 60, "reserve_gb": 20,
  "kinds": {"lookup": {"check": "file-line", "hint": "..."}, "extract": {"check": "json", "hint": "..."}}}
 ```
@@ -109,4 +131,4 @@ The default model:
 - A start asks for its size on disk plus `reserve_gb` to be free or reclaimable, about 54 GB with the defaults.
 - Limits during a run: only `timeout` ends a session that loops. Nothing watches memory or the number of tool calls after the start.
 
-`kinds` replaces the default list. `check` is `file-line`, `json` or `none`; `hint` is added to the question. Records (number, title, kind, times, token counts, memory of the model; no question and no answer) and results are kept 14 days under `state/ccxp-local/` in the profile folder.
+`kinds` replaces the default list (`picture` and `batch` are not in it; their switches turn them off). `check` is `file-line`, `json` or `none`; `hint` is added to the question. Records (number, title, kind, times, token counts, memory of the model; no question and no answer) and results are kept 14 days under `state/ccxp-local/` in the profile folder.

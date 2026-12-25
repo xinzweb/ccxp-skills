@@ -3,6 +3,10 @@
 
   local-job.py run --kind <kind> [--dir <folder>] [--title <t>] [--expect <n>] [--timeout <s>] [--wait <s>]
                    [--form places] [--second]                                   question on stdin
+  local-job.py run --kind picture --file <image>... [--answer yes-no|value]      one question per stdin line
+  local-job.py run --kind batch --file <text>... [--piece-bytes <n>] [--expect <n>]   what to extract on stdin
+  local-job.py on picture|batch     exit 0 when that kind is switched on, 10 when not (says why)
+  local-job.py reset picture|batch  start its self-watch over (after the fault was fixed)
   local-job.py check          prove the configured lane is local (URL, model, fence) without starting a session
   local-job.py fence-check    macOS: the fence holds, and the probe notices an open one (no model, no Ollama)
   local-job.py hud-probe      for the HUD: is Ollama up, what is in memory (GET /api/version and /api/ps only)
@@ -20,7 +24,8 @@ model counts as paid for), the model is loaded with a bounded context and leaves
 runs at a time unless the config says two.
 
 The session is headless Claude Code with Read, Grep and Glob only, confined to --dir, with an empty config folder of
-its own. The answer goes to a mode-600 file and is never printed or logged; records hold numbers and the title.
+its own. picture and batch (local_direct.py) have no session: one request per piece to the same proven address, the file
+put into the request by the launcher, so the model has no tool at all. The answer goes to a mode-600 file and is never printed or logged; records hold numbers and the title.
 
 Config: <profile dir>/ccxp-local.json (or $CCXP_LOCAL_CONFIG), see agent-pairing/local-lane.md.
 State:  <profile dir>/state/ccxp-local (or $CCXP_LOCAL_DIR); the two job slots are per machine,
@@ -32,6 +37,7 @@ Exit codes:
   3 Ollama not reachable                  7 the answer failed the check of its kind (result file kept)
   4 timeout                               8 no free slot in time
                                           9 not now: memory, or another program's model or context is in the way
+                                          10 the kind is switched off (picture, batch)
 """
 import argparse
 import datetime
@@ -54,6 +60,7 @@ PLUGIN = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
 import acceptance  # noqa: E402  the per-job checks and the quote check (T20261223-204860)
+import local_direct  # noqa: E402  the picture and batch kinds (T20261225-413950)
 
 SANDBOX = "/usr/bin/sandbox-exec"
 SYSCTL = "/usr/sbin/sysctl"
@@ -71,6 +78,8 @@ MIN_MODEL_BYTES = 50 * 1024 ** 2   # a model that runs here has its weights on d
 MAX_PROMPT_BYTES = 400_000
 KEEP_SEC = 14 * 86400
 CHECKS = ("file-line", "json", "none")
+# built in, on their own switches, not in "kinds" (a config's own kind of that name stays what it was)
+DIRECT = {"picture": "picture checks", "batch": "batches"}
 # --form places (lookup only): the reading list of scout.py, which checks every line itself and keeps its own card
 PLACES_HINT = ("Answer with one line per place and nothing else: relative/path:line | the text of that line, copied word "
                "for word. Give at most 20 places, the most important first. The line number must be the one Grep or Read "
@@ -87,6 +96,8 @@ DEFAULT_CONFIG = {
     "reserve_gb": 20,      # memory left for everything else, on top of the model
     "second_model": "",    # another installed model for --second (a second opinion)
     "scout": True,         # the reading list before a job (scout.py); counts only where the lane is set up
+    "picture": True,       # the off switch of closed questions about pictures
+    "batch": True,         # the off switch of batches
     "kinds": {
         "lookup": {"check": "file-line",
                    "hint": "Answer in one or two lines and name the place as relative/path:line, the path relative to "
@@ -182,14 +193,77 @@ def load_config():
                            ("reserve_gb", 0, 4096)):
         if type(config[key]) is not int or not low <= config[key] <= high:
             raise refuse("config", "%s must be a whole number from %d to %d" % (key, low, high))
-    if not isinstance(config["second_model"], str) or type(config["scout"]) is not bool:
-        raise refuse("config", "second_model is a model name and scout is true or false")
+    if not isinstance(config["second_model"], str) or any(type(config[k]) is not bool for k in ("scout", *DIRECT)):
+        raise refuse("config", "second_model is a model name and scout, picture and batch are true or false")
     kinds = config["kinds"]
     if not isinstance(kinds, dict) or not all(
             re.fullmatch(r"[a-z][a-z0-9-]{0,30}", name) and isinstance(kind, dict) and set(kind) <= {"check", "hint"}
             and kind.get("check") in CHECKS and isinstance(kind.get("hint", ""), str) for name, kind in kinds.items()):
         raise refuse("config", "kinds is {\"<name>\": {\"check\": %s, \"hint\": \"...\"}}" % "|".join(CHECKS))
     return config
+
+
+# ---- the switches and the self-watch --------------------------------------------------------------------------------
+
+def lane_is_set_up():
+    """A config file, or a job it has run: the same test as the lane's reminder in ledger.sh."""
+    return os.path.isfile(config_path()) or os.path.isdir(os.path.join(state_dir(), "jobs"))
+
+
+def judged(kind):
+    """(time, verdict) of the judged cards of a kind since its last reset, oldest first."""
+    try:
+        with open(os.path.join(state_dir(), kind, "reset"), encoding="utf-8") as fh:
+            since = float(fh.read())
+    except (OSError, ValueError):
+        since = 0
+    cards = []
+    folder = acceptance.score_dir()
+    for name in os.listdir(folder) if os.path.isdir(folder) else []:
+        try:
+            with open(os.path.join(folder, name), encoding="utf-8") as fh:
+                card = json.load(fh)
+            if card["kind"] == kind and card["verdict"] in ("good", "redone") and card.get("ts", 0) > since:
+                cards.append((card.get("ts", 0), card["verdict"]))
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return sorted(cards)
+
+
+def switched_off(kind, noun, stdout, need_setup=True):
+    """Why a kind (scout, picture, batch) is off, or None. CCXP_<KIND>=0|1 beats the config key of that name. More than
+    2 redone in the last 20 judged (under 9 of 10) switches it off until a reset; the line for the owner is printed
+    once."""
+    variable = "CCXP_" + kind.upper()
+    value = os.environ.get(variable)
+    if value == "0":
+        return variable + "=0"
+    if value != "1":
+        try:
+            if not load_config()[kind]:
+                return "\"%s\": false in the lane's config" % kind
+            if need_setup and not lane_is_set_up():
+                return "the local lane is not set up (agent-pairing/local-lane.md)"
+        except Fail:
+            return "the lane's config file is refused"
+    last = judged(kind)[-20:]
+    bad = sum(verdict == "redone" for _, verdict in last)
+    if bad <= 2:
+        return None
+    told = os.path.join(state_dir(), kind, "off-told")
+    if not os.path.exists(told):
+        write_private(told, "")
+        print("%s: TELL THE OWNER: %s switched off, %d of the last %d were good (under 9 of 10)"
+              % (kind, noun, len(last) - bad, len(last)), file=stdout)
+    return "under 9 of 10 good"
+
+
+def reset_watch(kind):
+    write_private(os.path.join(state_dir(), kind, "reset"), str(time.time()))
+    try:
+        os.unlink(os.path.join(state_dir(), kind, "off-told"))
+    except OSError:
+        pass
 
 
 # ---- the proof that a session would be local -----------------------------------------------------------------------
@@ -314,6 +388,7 @@ def prove_local(config, sandbox):
     host, port = loopback_target(config["url"])
     check_listener(port)
     entry, shown = check_model(host, port, config["model"])
+    entry = dict(entry, capabilities=shown.get("capabilities") or [])
     check_fence(sandbox, host, port)
     models = running_models(host, port)
     loaded = next((m for m in models if m.get("name") in (config["model"], config["model"] + ":latest")), None)
@@ -733,6 +808,12 @@ def parse_args(argv):
     run.add_argument("--second", action="store_true", help="the config's second_model, not its model")
     run.add_argument("--checks", help="acceptance checks file, bound to the job before it runs")
     run.add_argument("--no-checks", help="why this job has no acceptance checks")
+    run.add_argument("--file", action="append", help="picture, batch: a file inside --dir (repeatable, or a pattern)")
+    run.add_argument("--answer", choices=("yes-no", "value"), help="picture: the form of the answer (yes-no)")
+    run.add_argument("--piece-bytes", type=int, help="batch: the most text in one request (24000, less for a small context)")
+    for name in ("on", "reset"):
+        sub.add_parser(name, help="picture, batch: is it on / start the self-watch over").add_argument("kind",
+                                                                                                   choices=list(DIRECT))
     sub.add_parser("check", help="prove the lane is local; starts nothing")
     sub.add_parser("fence-check", help="macOS: the fence holds and the probe notices an open one")
     sub.add_parser("hud-probe", help="for the HUD: Ollama up and the model in memory, as JSON")
@@ -746,11 +827,48 @@ def handle_signals():
         signal.signal(sig, lambda number, frame: sys.exit(128 + number))
 
 
+def direct_chat(config, host, port, entry, loaded, stay, timeout, think):
+    """One request to the model for local_direct. The context stays the loaded one; stay is the seconds another program's
+    model had left when the job found it, so the keep-alive is never made shorter than it was."""
+    context = loaded["context_length"]
+    options = {"temperature": 0, "num_predict": max(256, min(8192, context // 2))}
+    if is_mlx(entry):
+        options["num_ctx"] = context
+    keep = max(config["keep_alive"], int(min(stay, 86400)))
+
+    def chat(body):
+        body.update(model=config["model"], stream=False, think=think, keep_alive=keep, options=options)
+        reply = call(host, port, "/api/chat", body, timeout)
+        message, used = reply.get("message"), reply.get("prompt_eval_count") or 0
+        if reply.get("done_reason") == "length" or used >= context - 16 or not isinstance(message, dict):
+            raise local_direct.Unusable
+        return str(message.get("content") or ""), used, reply.get("eval_count") or 0
+    return chat
+
+
+def memory_stop():
+    try:
+        return "memory" if read_pressure() > 1 else None
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return "memory"
+
+
 def run_job(args, stdin, stdout, stderr, claude, sandbox):
     config = load_config()
-    kind = config["kinds"].get(args.kind)
-    if kind is None:
-        raise refuse("kind", "kind not allowed on the local lane (allowed: %s)" % (", ".join(config["kinds"]) or "none"))
+    direct = args.kind in DIRECT and args.kind not in config["kinds"]
+    if direct:
+        why = switched_off(args.kind, DIRECT[args.kind], stdout, need_setup=False)   # prove_local says the rest
+        if why:
+            raise Fail(10, "off", "off: " + why)
+        kind = {"check": "none"}
+    else:
+        kind = config["kinds"].get(args.kind)
+        if kind is None:
+            raise refuse("kind", "kind not allowed on the local lane (allowed: %s)"
+                         % (", ".join(config["kinds"]) or "none"))
+    for option, owner in (("file", None), ("answer", "picture"), ("piece_bytes", "batch")):
+        if getattr(args, option) is not None and not (direct and owner in (None, args.kind)):
+            raise refuse("usage", "--%s goes with --kind %s" % (option.replace("_", "-"), owner or "picture or batch"))
     if args.form:
         if args.kind != "lookup":
             raise refuse("usage", "--form places goes with --kind lookup")
@@ -777,10 +895,21 @@ def run_job(args, stdin, stdout, stderr, claude, sandbox):
     prompt = stdin.read(MAX_PROMPT_BYTES + 1)
     if len(prompt) > MAX_PROMPT_BYTES or not prompt.strip():
         raise refuse("usage", "the question on stdin must hold 1 to %d bytes" % MAX_PROMPT_BYTES)
-    claude = claude or shutil.which("claude") or os.path.expanduser("~/.local/bin/claude")
-    if not os.access(claude, os.X_OK):
-        raise refuse("usage", "claude not found")
-    prove_local(config, sandbox)
+    requests, texts, limit, asked = None, None, None, None
+    if not direct:
+        claude = claude or shutil.which("claude") or os.path.expanduser("~/.local/bin/claude")
+        if not os.access(claude, os.X_OK):
+            raise refuse("usage", "claude not found")
+    elif args.kind == "picture":
+        requests = local_direct.picture_requests(folder, args.file, prompt.decode("utf-8", "replace"))
+    else:
+        asked = prompt.decode("utf-8", "replace").strip()
+        texts = local_direct.batch_texts(folder, args.file)
+        limit = local_direct.piece_limit(config["context"], args.piece_bytes)
+        requests = local_direct.batch_requests(texts, limit)
+    entry = prove_local(config, sandbox)[2]
+    if args.kind == "picture" and direct and "vision" not in entry["capabilities"]:
+        raise refuse("no-vision", "Ollama does not list \"vision\" for this model, so it cannot look at a picture")
 
     state = state_dir()
     now = time.time()
@@ -805,29 +934,52 @@ def run_job(args, stdin, stdout, stderr, claude, sandbox):
         # the load and the session may each take the whole time limit
         record.update(state="running", started_at=started, deadline=started + 2 * timeout + 120)
         save()
+        stay = seconds_left(loaded) if loaded else 0
         loaded = loaded or load_model(config, host, port, entry, timeout)
         record.update(memory_bytes=loaded.get("size"), context=loaded.get("context_length"))
-        with tempfile.TemporaryDirectory(prefix="local-job-") as scratch:
-            os.mkdir(os.path.join(scratch, "config"), 0o700)
-            question = prompt + b"\n\n" + kind.get("hint", "").encode()
+        summary = ""
+        if direct:
+            if args.kind == "batch":   # another program may hold the model with a smaller context than the bound
+                requests = local_direct.batch_requests(
+                    texts, min(limit, max(local_direct.PIECE_MIN, loaded["context_length"] // 2)))
+            record["deadline"] = started + (len(requests) + 1) * timeout + 120
+            save()
+            # the trial: thinking helps with pictures (32 of 33, not 28) and hurts batches; only a model that has it
+            think = args.kind == "picture" and "thinking" in entry["capabilities"]
+            chat = direct_chat(config, host, port, entry, loaded, stay, timeout, think)
             ran = True
-            code, text = run_session(session_command(sandbox, port, claude, config["model"]), folder,
-                                     session_env(scratch, base_url(host, port), config["model"]), question, timeout, slot)
-        answer, stats = read_stream(code, text)
-        reason, answer = check_answer(kind["check"], answer, folder, args.expect)
+            if args.kind == "picture":
+                reason, answer, used, summary = local_direct.run_pictures(requests, args.answer == "value", chat,
+                                                                          memory_stop)
+            else:
+                reason, answer, used, summary = local_direct.run_batch(requests, asked, folder, chat, memory_stop,
+                                                                       args.expect)
+            stats = {"tool_calls": 0, "input_tokens": used[0], "cache_read_tokens": 0, "output_tokens": used[1],
+                     "denied": 0}
+        else:
+            with tempfile.TemporaryDirectory(prefix="local-job-") as scratch:
+                os.mkdir(os.path.join(scratch, "config"), 0o700)
+                question = prompt + b"\n\n" + kind.get("hint", "").encode()
+                ran = True
+                code, text = run_session(session_command(sandbox, port, claude, config["model"]), folder,
+                                         session_env(scratch, base_url(host, port), config["model"]), question, timeout,
+                                         slot)
+            answer, stats = read_stream(code, text)
+            reason, answer = check_answer(kind["check"], answer, folder, args.expect)
+        stopped = (reason or "").split(";")[0]   # a job stopped early: not now, or no answer at all
         result = os.path.join(state, "results", ident + ".txt")
         write_private(result, answer if answer.endswith("\n") else answer + "\n")
         record.update(stats, result=result, state="failed" if reason else "done", reason=reason,
                       finished_at=time.time())
         save()
-        if not args.form:
-            score_card(number, args.kind, "redone" if reason else "unmarked")
-        print("%s %s result=%s seconds=%.1f tokens=%d tool_calls=%d%s%s" % (
+        if not args.form:   # a job the machine stopped says nothing about the model
+            score_card(number, args.kind, "redone" if reason and stopped != "memory" else "unmarked")
+        print("%s %s result=%s seconds=%.1f tokens=%d tool_calls=%d%s%s%s" % (
             label, record["state"], result, record["finished_at"] - record["started_at"],
             stats["input_tokens"] + stats["cache_read_tokens"] + stats["output_tokens"], stats["tool_calls"],
-            " refused_reads=%d" % stats["denied"] if stats["denied"] else "",
+            " refused_reads=%d" % stats["denied"] if stats["denied"] else "", " " + summary if summary else "",
             " reason=%s" % reason if reason else ""), file=stdout)
-        return 7 if reason else 0
+        return {"": 0, "memory": 9, "no-answer": 6}.get(stopped, 7)
     except BaseException as exc:
         if ran and not args.form and isinstance(exc, Fail):   # a session that ran and gave nothing is a result too; a load or a stop is not
             score_card(number, args.kind, "redone")
@@ -891,6 +1043,13 @@ def main(argv=None, stdin=None, stdout=None, stderr=None, claude=None, sandbox=S
         args = parse_args(argv)
         if args.command == "fence-check":
             return fence_check(stdout, sandbox)
+        if args.command == "on":
+            why = switched_off(args.kind, DIRECT[args.kind], stdout)
+            print("%s: on" % args.kind if not why else "%s: off: %s" % (args.kind, why), file=stdout)
+            return 10 if why else 0
+        if args.command == "reset":
+            reset_watch(args.kind)
+            return 0
         if args.command in ("hud-probe", "hud-jobs"):
             seen = hud_probe() if args.command == "hud-probe" else hud_jobs(state_dir(), time.time())
             print(json.dumps(seen), file=stdout)
@@ -905,6 +1064,9 @@ def main(argv=None, stdin=None, stdout=None, stderr=None, claude=None, sandbox=S
     except Fail as exc:
         print("local-job: %s" % exc, file=stderr)
         return exc.code
+    except local_direct.Refused as exc:
+        print("local-job: %s" % refuse(exc.reason, str(exc)), file=stderr)
+        return 2
 
 
 if __name__ == "__main__":
