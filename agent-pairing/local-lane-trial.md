@@ -18,19 +18,20 @@
 
 | Set | Right | Quotes found | Time |
 |---|---|---|---|
-| 12 notes, 4 fields each | 9 of 12 in 4 runs, 8 of 12 in 1 | all | about 6 s |
+| 12 notes, 4 fields each | 9 of 12 in 4 runs, 8 in 1, 7 in 1 | all | 6 to 11 s |
 | the long log, 3 pieces | 14 of 14 in every run | all | 3 to 6 s |
 | the long log, 8 pieces | 14 of 14 in every run | all | 3 to 6 s |
 
-- **Wrong on the notes**: all 3 of the layout `<quantity> x <part>, reference <order>`. `note03.txt` and `note07.txt`: the order came back as the quantity and the part as `<part>, reference <order>`; `note11.txt`: the order came back as the quantity. In the run with 8 of 12, `note08.txt` was also split into 4 objects of one field each (`--expect` caught it).
+- **Wrong on the notes**: all 3 of the layout `<quantity> x <part>, reference <order>`. `note03.txt` and `note07.txt`: the order came back as the quantity and the part as `<part>, reference <order>`; `note11.txt`: the order came back as the quantity. In the runs with 8 and 7 of 12, one and two more notes were also split into 4 objects of one field each (`--expect` caught it).
 - **The quotes check does not catch a wrong field**: the three wrong notes had true quotes. It catches invented text, not a mistake in reading it. Check the values that matter against the files.
 - **First wording of the request**: items came back without `quote` (7 of 12, 6 of 14, 14 of 14 items); the launcher failed those jobs. Showing the shape of an item fixed it.
+- **One more sentence** ("all its keys together in one object"), 6 runs: the notes stayed at 9 of 12 with no split, but the 8-piece log lost a delay (`sensor`, 13 of 14) in 5 of them. A silent miss is worse than a split that `--expect` sees, so the sentence is not in.
 - **With thinking**: the notes got worse (7 of 12, items split apart), so batch runs without it.
 
 ## What this means
 
 - Pictures meet 9 of 10 on this set; counting and reading digits are where it failed.
-- Batches meet it on the long log and not on the notes (9 of 12). Both kinds ship on by default (owner's rule for new features); the self-watch switches one off when its judged jobs are not good enough ([`local-lane.md`](local-lane.md), "Pictures and batches").
+- Batches meet it on the long log and not on the notes (7 to 9 of 12). Both kinds ship on by default (owner's rule for new features); the self-watch switches one off when its judged jobs are not good enough ([`local-lane.md`](local-lane.md), "Pictures and batches").
 - One job with acceptance checks of each kind was run and judged: both passed and show as `good` on the scorecard.
 
 Run it again: `trial.py pictures <dir>` then `trial.py run-pictures <dir>`; `trial.py texts <dir>`, a `--kind batch` job on `<dir>/files` or `<dir>/long`, then `trial.py score-batch <dir> files|long <result>`.

@@ -20,7 +20,7 @@ scheduled: 2026-12-21
 - **Type**: feature
 - Two built-in local-lane kinds: `picture` (yes / no / unclear or a short value) and `batch` (many files or one long text).
 - On by default where the lane is set up, one switch and a self-watch each.
-- Measured on a set drawn by script: pictures 32 of 33, long log 14 of 14, short notes 9 of 12.
+- Measured on a set drawn by script: pictures 32 of 33, long log 14 of 14, short notes 7 to 9 of 12.
 
 ## Problem
 
@@ -60,7 +60,7 @@ scheduled: 2026-12-21
 
 ## Test plan
 
-- [x] `bats tests/local_job.bats tests/scout.bats tests/acceptance.bats tests/hud_local.bats` with stdin closed: 96 pass
+- [x] `bats tests/local_job.bats tests/scout.bats tests/acceptance.bats tests/hud_local.bats` with stdin closed: all pass
 - [x] Trial on the real model (`agent-pairing/local-lane-trial.md`)
 - [x] One real job of each kind with acceptance checks: both passed, both `good` on the scorecard
 
@@ -77,7 +77,7 @@ scheduled: 2026-12-21
 ## Closed (2026-12-25)
 
 - Shipped in PR #865: `picture` and `batch` on the local lane, on by default where set up.
-- Measured: pictures 32 of 33, long log 14 of 14, short notes 9 of 12 (`agent-pairing/local-lane-trial.md`). The notes are under 9 of 10; the self-watch is the guard.
+- Measured: pictures 32 of 33, long log 14 of 14, short notes 7 to 9 of 12 (`agent-pairing/local-lane-trial.md`). The notes are under 9 of 10; the self-watch is the guard.
 - Follow-up: T20261225-332829 (remove the two off switches at a MAJOR).
 
 ## Skills invoked
@@ -85,4 +85,4 @@ scheduled: 2026-12-21
 - TDD (`ccxp-skills:tdd`): no. The model's behaviour was measured first; the tests were written after the code, in the same PR.
 - Verification (`/check done`): run by hand in Phase 3.6 (tests, lints, real jobs with acceptance checks) and by the `/pr address` gate.
 - Diagnosing bugs (`/diagnose`): no. The wrong picture answers were traced by comparing request variants.
-- Receiving code review: see the review comments on PR #865.
+- Receiving code review: yes, 7 findings on PR #865, all fixed, no pushback.
