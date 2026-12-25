@@ -77,7 +77,7 @@ clear_() { [ "$status" -eq 0 ]; }
   local b
   for b in 'Do not merge it yet' 'Do not merge without review' 'Do not merge into main' 'Not for merging' \
            'Hold until Ed reviews' 'Hold off merging' '- [ ] Do not merge' '- [x] hold: later' 'do  not  merge' $'\xc2\xa0Do not merge' \
-           'Hold - waiting'; do
+           'Hold - waiting' 'Not for merge (draft)' 'Do not merge… yet' 'Hold (see below)'; do
     pr "feat: thing" $'Summary.\n\n'"$b" false
     gate; held || { echo "not held: $b"; return 1; }
   done
@@ -123,6 +123,22 @@ clear_() { [ "$status" -eq 0 ]; }
 @test "quotes, fenced code, inline code and HTML comments are ignored" {
   pr "feat: thing" $'Summary.\n\n> Not for merge\n\n```\nDo not merge\nHold: x\n```\n\n~~~\nHOLD\n~~~\n\nUse `Do not merge` as the line.\n\n<!-- Not for merge -->\n\n<!--\nHold: later\n-->\n\nDone.' false
   gate; clear_
+}
+
+@test "fences: longer fences, mixed markers and one-line triple backticks" {
+  # a 4-backtick fence holding a 3-backtick example hides the hold line inside it
+  pr "feat: thing" $'````\n```\nDo not merge\n```\n````\nfine' false; gate; clear_
+  # a tilde line does not close a backtick fence
+  pr "feat: thing" $'```\n~~~\nDo not merge\n```\nfine' false; gate; clear_
+  # ```x``` is inline code, not a fence: the hold line after it counts
+  pr "feat: thing" $'use ```x``` here\nDo not merge\n' false; gate; held
+  # an unclosed fence hides the rest (as GitHub renders it)
+  pr "feat: thing" $'```\nDo not merge\n' false; gate; clear_
+}
+
+@test "the title and the body are read as separate texts" {
+  pr "Do not" "merge" false; gate; clear_
+  pr "feat: thing" "Not for merge" false; gate; held
 }
 
 @test "a hold line after a closed code fence still counts" {

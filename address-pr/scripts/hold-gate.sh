@@ -11,9 +11,9 @@
 #     Ignored, so that prose about the feature never trips it: fenced code blocks,
 #     inline code, `>` quoted lines, HTML comments. "on hold" in passing, "Hold on, ..."
 #     and "Do not merge conflicts by hand" are not statements.
-#       not-for-merge / do-not-merge / don't-merge: followed by end of line, punctuation
-#         (: . , ; ! - – — ] )), or until|before|pending|yet|now|this|while|unless|because|for
-#       hold: followed by end of line, : . ! – — ] ), a spaced -, or until|off|pending
+#       not-for-merge(ing) / do-not-merge / don't-merge: followed by end of line, punctuation
+#         (: . , ; ! - – — … ( ] )), or until|before|pending|yet|now|this|it|them|without|into|to|if|after|while|unless|because|for
+#       hold: followed by end of line, : . ! – — … ( ] ), a spaced -, or until|off|pending
 #     ("hold-gate.sh" and "Hold-out set" at a line start are file or word names, not statements)
 #
 # There is no bypass: the owner lifts a hold by removing the label, marking the PR ready,
@@ -26,10 +26,17 @@ GH_SH="${GH_SH:-gh}"
 
 # hold-gate-text: stdin markdown -> the lowercased lines that can carry a statement.
 function hold-gate-text() {
-  awk '
+  # a non-breaking space reads as a space (done here: only gawk takes the octal escape in a regex)
+  LC_ALL=C sed "s/$(printf '\302\240')/ /g" | awk '
     { sub(/\r$/, "") }
     incom { i = index($0, "-->"); if (i == 0) next; $0 = substr($0, i + 3); incom = 0 }
-    /^[[:space:]]*(```|~~~)/ { infence = !infence; next }
+    match($0, /^[[:space:]]*(```+|~~~+)/) {
+      m = substr($0, RSTART, RLENGTH); gsub(/[[:space:]]/, "", m)
+      c = substr(m, 1, 1); n = length(m)
+      if (infence) { if (c == fc && n >= fn) infence = 0; next }
+      # a backtick fence has no backtick in its info string: ```x``` is inline code
+      if (!(c == "`" && index(substr($0, RSTART + RLENGTH), "`") > 0)) { infence = 1; fc = c; fn = n; next }
+    }
     infence { next }
     {
       while ((i = index($0, "<!--")) > 0) {
@@ -39,7 +46,7 @@ function hold-gate-text() {
       }
     }
     /^[[:space:]]*>/ { next }
-    { gsub(/`[^`]*`/, ""); gsub(/\302\240/, " "); gsub(/[ \t]+/, " "); print tolower($0) }
+    { gsub(/`[^`]*`/, ""); gsub(/[ \t]+/, " "); print tolower($0) }
   '
 }
 
@@ -47,9 +54,9 @@ function hold-gate-text() {
 function hold-gate-statement() {
   local line rest
   local tail='([^[:alnum:]_]|$)'
-  local punct='[]):.,;!–—]|-'
+  local punct='[]):.,;!–—(…]|-'
   local nfm="^(not for merg(e|ing)|do not merge|don.{1,3}t merge)(\\*|_)*([[:space:]]*\$|[[:space:]]*(${punct})|[[:space:]]+(until|before|pending|yet|now|this|it|them|without|into|to|if|after|while|unless|because|for)${tail})"
-  local hold="^hold(\\*|_)*([[:space:]]*\$|[[:space:]]*[]):.!–—]|[[:space:]]+-|[[:space:]]+(until|off|pending)${tail})"
+  local hold="^hold(\\*|_)*([[:space:]]*\$|[[:space:]]*[]):.!–—(…]|[[:space:]]+-|[[:space:]]+(until|off|pending)${tail})"
   while IFS= read -r line; do
     rest="$line"
     # strip markdown dressing: list markers, heading #, emphasis, opening [ or (
