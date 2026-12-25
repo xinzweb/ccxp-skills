@@ -21,9 +21,10 @@ related: T20261223-204860, T20261223-185705
 - [x] Supervision: script checks, second local opinion, a bounded packet, verdict, scorecard, self-off
 - [x] Queued jobs get their list while they wait (`scout.py run --queued`, reminder in RED)
 - [x] Two verbs with the largest reading use it behind the same switch (`drive`, `pr address`)
-- [x] Pilot on 10 cases (`agent-pairing/scout-pilot.md`): 15 of 19 places, so it stays off
+- [x] Pilot on 10 cases (`agent-pairing/scout-pilot.md`): 15 of 19 places
 
 ## Remaining
 
 - [ ] Claude tokens with and without the list on the ten cases (20 Claude runs; not measured)
-- [ ] At least 9 of 10 needed places; then `DEFAULT_ON` in `scout.py`
+- [ ] At least 9 of 10 needed places
+- [x] On by default where the lane is set up (owner, 2026-12-25, before the two measurements above; the self-watch stays the guard)

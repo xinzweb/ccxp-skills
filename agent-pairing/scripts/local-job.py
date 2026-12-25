@@ -86,7 +86,7 @@ DEFAULT_CONFIG = {
     "keep_alive": 60,      # seconds the model stays in memory after the last request
     "reserve_gb": 20,      # memory left for everything else, on top of the model
     "second_model": "",    # another installed model for --second (a second opinion)
-    "scout": False,        # the reading list before a job (scout.py)
+    "scout": True,         # the reading list before a job (scout.py); counts only where the lane is set up
     "kinds": {
         "lookup": {"check": "file-line",
                    "hint": "Answer in one or two lines and name the place as relative/path:line, the path relative to "

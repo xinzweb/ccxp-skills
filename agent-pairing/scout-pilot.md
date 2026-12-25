@@ -1,6 +1,6 @@
 # Reading-list pilot, 2026-12-24
 
-Result: **not on by default.** 15 of 19 needed places found (79%, the bar is 9 of 10), and the Claude saving was not measured.
+Result of the pilot: **not on by default.** The owner turned it on by default on 2026-12-25 all the same, with the self-watch as the guard (off at under 9 of 10 good lists). 15 of 19 needed places found (79%, the bar is 9 of 10), and the Claude saving was not measured.
 
 ## Method
 
@@ -37,9 +37,9 @@ Result: **not on by default.** 15 of 19 needed places found (79%, the bar is 9 o
 - **Claude tokens in the first 15 turns and in all, with and without the list.** That needs each case done twice by a Claude job; the pilot's job was not allowed to start any. Until those 20 runs exist, no saving is claimed.
 - Only one model and no second opinion. Commits of one repo, goals written by the person who ran the pilot.
 
-## To turn it on
+## Still open
 
-Run the with/without comparison on these ten goals (`scripts/token-sample.sh` reads transcripts), raise the found share to 9 of 10 (try `--second`, a longer `--timeout` for case 8), then set `DEFAULT_ON` in `scout.py`.
+Run the with/without comparison on these ten goals (`scripts/token-sample.sh` reads transcripts), raise the found share to 9 of 10 (try `--second`, a longer `--timeout` for case 8).
 
 ## After the pilot
 

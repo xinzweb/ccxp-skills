@@ -48,7 +48,7 @@ echo "<the question>" | python3 <plugin-dir>/agent-pairing/scripts/local-job.py 
 
 `scripts/scout.py`: the local model names the places a goal needs, a script checks each line, and the Claude job opens those first. Which reading steps may go this way: [`reading-map.md`](reading-map.md). Pilot and its numbers: [`scout-pilot.md`](scout-pilot.md).
 
-- **Switch**: `"scout": true` in the lane's config, or `CCXP_SCOUT=1`. Off by default (the pilot did not show the saving). `scout.py on` says which.
+- **Switch**: on by default where the lane is set up (its config file is there, or it has run a job). Off with `"scout": false` in the lane's config or `CCXP_SCOUT=0`. `scout.py on` says which. The owner turned it on before the saving was measured ([`scout-pilot.md`](scout-pilot.md)); the self-watch below turns it off when the lists are not good enough.
 - **Run** (dispatcher before a job, or the job at its start; in the background): `echo "<goal>" | python3 <plugin-dir>/agent-pairing/scripts/scout.py run --dir <folder> --known <path:line> --word=<w> --append <brief>` (`--word=` so a word like `--help` is not read as an option)
 - **Bounded**: one local try, `--timeout` (300 s) and `--wait` (60 s) for a slot. Exit 10 = no list: read as usual. It never blocks a job.
 - **Queued jobs**: `--queued <n>` adds the list to the waiting job's prompt; several runs take the lane's slot one after the other. `queue add` reminds in RED.
@@ -97,7 +97,7 @@ The session is headless Claude Code with `--restricted`, the tools `Read`, `Grep
 `ccxp-local.json` in the Claude profile folder (or `$CCXP_LOCAL_CONFIG`). Every key is optional; an unknown key or an unreadable file refuses every job.
 
 ```json
-{"url": "http://127.0.0.1:11434", "model": "qwen4:35b-a3b-nvfp4", "second_model": "", "scout": false, "timeout": 600, "queue_timeout": 1800,
+{"url": "http://127.0.0.1:11434", "model": "qwen4:35b-a3b-nvfp4", "second_model": "", "scout": true, "timeout": 600, "queue_timeout": 1800,
  "max_jobs": 1, "context": 65536, "keep_alive": 60, "reserve_gb": 20,
  "kinds": {"lookup": {"check": "file-line", "hint": "..."}, "extract": {"check": "json", "hint": "..."}}}
 ```
