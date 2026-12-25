@@ -30,15 +30,20 @@
 # auto-delete would remove a head anyway, so where it is on the merge stops for
 # our own head that must be kept and for any trusted author's unprotected one.
 #
+# A PR on hold is never merged (T20261225-386541): hold-gate.sh runs FIRST and refuses a draft,
+# a PR with the `hold` label, or one whose title/body says not for merge. No flag skips it.
+#
 # Exit: 0 merge (or auto-merge arming) succeeded | 30 gate failed, NOT merged |
+#       31 PR on hold, NOT merged | 32 PR unreadable for the hold check, NOT merged |
 #       2 usage | other = gh pr merge's own exit code.
-# Gates run, in order: pre-merge-check.sh, _support/gate-pr.sh (no-op for
+# Gates run, in order: hold-gate.sh, pre-merge-check.sh, _support/gate-pr.sh (no-op for
 # non-support PRs; for an app author it ignores task ids in commit headlines),
 # then the checks above.
-# Env (tests): PRE_MERGE_CHECK_SH, SUPPORT_GATE_SH, ENTRY_GATE_SH, KEEP_BRANCH_SH,
+# Env (tests): HOLD_GATE_SH, PRE_MERGE_CHECK_SH, SUPPORT_GATE_SH, ENTRY_GATE_SH, KEEP_BRANCH_SH,
 # REVIEW_STATE_SH, GH_SH override the sibling scripts.
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+HOLD_GATE_SH="${HOLD_GATE_SH:-$HERE/hold-gate.sh}"
 PRE_MERGE_CHECK_SH="${PRE_MERGE_CHECK_SH:-$HERE/pre-merge-check.sh}"
 SUPPORT_GATE_SH="${SUPPORT_GATE_SH:-$HERE/../../_support/gate-pr.sh}"
 ENTRY_GATE_SH="${ENTRY_GATE_SH:-$HERE/entry-gate.sh}"
@@ -63,6 +68,13 @@ while [ $# -gt 0 ]; do
 done
 
 [ -z "$force" ] || [ -n "$match" ] || usage
+# The hold gate first, for every PR and every flag combination (exit 31 held, 32 unreadable).
+bash "$HOLD_GATE_SH" "$pr"; hold_rc=$?
+if [ "$hold_rc" -ne 0 ]; then
+  [ "$hold_rc" -eq 31 ] || hold_rc=32
+  echo "merge.sh: PR #$pr is on hold or its hold state cannot be read (hold-gate.sh): NOT merging." >&2
+  exit "$hold_rc"
+fi
 if ! bash "$PRE_MERGE_CHECK_SH" "$pr"; then
   refuse "pre-merge-check.sh failed for PR #$pr (fix the failures and re-run the gate)"
 fi

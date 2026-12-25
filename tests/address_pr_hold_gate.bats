@@ -1,0 +1,203 @@
+#!/usr/bin/env bats
+# address-pr/scripts/hold-gate.sh (T20261225-386541): a PR that is a draft, carries the
+# `hold` label, or says in its title/body that it is not for merge is never merged and
+# never auto-picked. Offline: a stub `gh` serves one `pr view` JSON.
+
+load test_helper
+bats_require_minimum_version 1.5.0
+
+HOLD="$REPO_ROOT/address-pr/scripts/hold-gate.sh"
+MERGE="$REPO_ROOT/address-pr/scripts/merge.sh"
+PICK="$REPO_ROOT/address-pr/scripts/auto-pick.sh"
+
+setup() {
+  export STUB="$BATS_TEST_TMPDIR/stub"; mkdir -p "$STUB"
+  cat > "$STUB/gh" <<'SH'
+#!/usr/bin/env bash
+case "$*" in
+  "pr view "*) [ -f "$STUB/pr.json" ] || exit 1; cat "$STUB/pr.json" ;;
+  *) exit 1 ;;
+esac
+SH
+  chmod +x "$STUB/gh"
+  export GH_SH="$STUB/gh"
+}
+
+# pr <title> <body> [draft] [label ...]  (the body may hold newlines)
+pr() {
+  local title="$1" body="$2" draft="${3:-false}"; shift 3 || shift $#
+  local labels; labels="$(printf '%s\n' "$@" | jq -R 'select(length>0) | {name:.}' | jq -s .)"
+  jq -n --arg t "$title" --arg b "$body" --argjson d "$draft" --argjson l "$labels" \
+    '{isDraft:$d,title:$t,body:$b,labels:$l}' > "$STUB/pr.json"
+}
+gate() { run --separate-stderr bash "$HOLD" 7; }
+held()  { [ "$status" -eq 31 ] && [[ "$stderr" == *"hold-gate: PR #7"* ]]; }
+clear_() { [ "$status" -eq 0 ]; }
+
+# --- structural holds -------------------------------------------------------
+
+@test "plain PR passes" {
+  pr "feat: add thing (T1)" $'## Summary\n\n- adds a thing\n\n## Test plan\n\n- [x] bats' false
+  gate; clear_
+}
+
+@test "draft is held" {
+  pr "feat: thing" "body" true
+  gate; held; [[ "$stderr" == *draft* ]]
+}
+
+@test "label hold is held, case-insensitive" {
+  pr "feat: thing" "body" false bug hold; gate; held; [[ "$stderr" == *label* ]]
+  pr "feat: thing" "body" false HOLD; gate; held
+  pr "feat: thing" "body" false Hold; gate; held
+}
+
+@test "other labels do not hold, nor does a similar one" {
+  pr "feat: thing" "body" false bug onhold holdout; gate; clear_
+}
+
+# --- explicit hold statements (the PR #769 regression first) ----------------
+
+@test "regression: the PR #769 body wording is held" {
+  pr "design: Omnistrate deploy MCP" $'Design for the deploy MCP.\n\nNot for merge until Ed has reviewed.\n' false
+  gate; held
+}
+
+@test "hold statements in the body are held" {
+  local b
+  for b in 'Not for merge' 'not for merge yet' 'Do not merge' 'DO NOT MERGE until Friday' "Don't merge this" \
+           'Hold: waiting on legal' 'HOLD' 'Hold.' 'Hold - waiting' '**Hold:** waiting' '- Not for merge until Ed has reviewed' \
+           '## Do not merge' '[HOLD] waiting' ; do
+    pr "feat: thing" $'Summary line.\n\n'"$b"$'\n\nmore text' false
+    gate; held || { echo "not held: $b"; return 1; }
+  done
+}
+
+@test "hold statements in the title are held" {
+  local t
+  for t in '[HOLD] feat: thing' 'Hold: feat: thing' 'DO NOT MERGE: feat: thing' 'Not for merge - design' '(hold) feat: thing'; do
+    pr "$t" "body" false; gate; held || { echo "not held: $t"; return 1; }
+  done
+}
+
+# --- narrow match: ordinary prose must not trip it ---------------------------
+
+@test "prose that merely mentions the words is not a hold" {
+  local b
+  for b in 'The merge gate now refuses a PR whose body says "Not for merge".' \
+           'This PR is on hold in the sense that nobody reviewed it.' \
+           'Hold on, we first need the label.' \
+           'Do not merge conflicts by hand; use rebase-pr.sh.' \
+           'It will hold the lock while it works.' \
+           'Holding pattern: none.' \
+           'A draft is held, and so is a PR that says not for merge in its text.' \
+           'Never do not merge anything.'; do
+    pr "feat: describe hold gate" $'Summary.\n\n'"$b" false
+    gate; clear_ || { echo "held: $b"; return 1; }
+  done
+}
+
+@test "quotes, fenced code, inline code and HTML comments are ignored" {
+  pr "feat: thing" $'Summary.\n\n> Not for merge\n\n```\nDo not merge\nHold: x\n```\n\n~~~\nHOLD\n~~~\n\nUse `Do not merge` as the line.\n\n<!-- Not for merge -->\n\n<!--\nHold: later\n-->\n\nDone.' false
+  gate; clear_
+}
+
+@test "a hold line after a closed code fence still counts" {
+  pr "feat: thing" $'```\ncode\n```\nNot for merge\n' false
+  gate; held
+}
+
+@test "CRLF bodies are read the same" {
+  pr "feat: thing" $'Summary.\r\n\r\nDo not merge\r\n' false; gate; held
+  pr "feat: thing" $'Summary.\r\n\r\nall fine\r\n' false; gate; clear_
+}
+
+@test "empty body and null fields pass" {
+  echo '{"isDraft":false,"title":"x","body":null,"labels":[]}' > "$STUB/pr.json"; gate; clear_
+}
+
+# --- fail closed ------------------------------------------------------------
+
+@test "unreadable PR is refused with exit 32" {
+  rm -f "$STUB/pr.json"
+  run --separate-stderr bash "$HOLD" 7; [ "$status" -eq 32 ]
+  echo 'not json' > "$STUB/pr.json"
+  run --separate-stderr bash "$HOLD" 7; [ "$status" -eq 32 ]
+}
+
+@test "usage: a non-number is exit 2" {
+  run bash "$HOLD" abc; [ "$status" -eq 2 ]
+  run bash "$HOLD"; [ "$status" -eq 2 ]
+}
+
+# --- wiring: merge.sh refuses, auto-pick skips ------------------------------
+
+@test "merge.sh refuses a held PR with exit 31 before the merge gate and never merges" {
+  printf '#!/usr/bin/env bash\necho "$*" >> "%s/calls"\nexit 0\n' "$BATS_TEST_TMPDIR" > "$BATS_TEST_TMPDIR/ok.sh"
+  printf '#!/usr/bin/env bash\necho held >&2\nexit 31\n' > "$BATS_TEST_TMPDIR/hold.sh"
+  : > "$BATS_TEST_TMPDIR/calls"
+  run --separate-stderr env HOLD_GATE_SH="$BATS_TEST_TMPDIR/hold.sh" PRE_MERGE_CHECK_SH="$BATS_TEST_TMPDIR/ok.sh" \
+    SUPPORT_GATE_SH="$BATS_TEST_TMPDIR/ok.sh" ENTRY_GATE_SH="$BATS_TEST_TMPDIR/ok.sh" GH_SH="$BATS_TEST_TMPDIR/ok.sh" bash "$MERGE" 7
+  [ "$status" -eq 31 ]
+  [[ "$stderr" == *"NOT merging"* ]]
+  [ ! -s "$BATS_TEST_TMPDIR/calls" ]
+}
+
+@test "merge.sh refuses an unreadable PR too (exit 32 from the hold gate)" {
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$BATS_TEST_TMPDIR/ok.sh"
+  printf '#!/usr/bin/env bash\nexit 32\n' > "$BATS_TEST_TMPDIR/hold.sh"
+  run --separate-stderr env HOLD_GATE_SH="$BATS_TEST_TMPDIR/hold.sh" PRE_MERGE_CHECK_SH="$BATS_TEST_TMPDIR/ok.sh" \
+    SUPPORT_GATE_SH="$BATS_TEST_TMPDIR/ok.sh" ENTRY_GATE_SH="$BATS_TEST_TMPDIR/ok.sh" GH_SH="$BATS_TEST_TMPDIR/ok.sh" bash "$MERGE" 7
+  [ "$status" -eq 32 ]
+}
+
+@test "merge.sh accepts no flag that skips the hold gate" {
+  run bash "$MERGE" 7 --no-hold-gate; [ "$status" -eq 2 ]
+  run bash "$MERGE" 7 --force-hold; [ "$status" -eq 2 ]
+}
+
+@test "auto-pick skips a held PR and takes the next one" {
+  cat > "$BATS_TEST_TMPDIR/gh-list.sh" <<'SH'
+#!/usr/bin/env bash
+case "$*" in
+  "repo view --json nameWithOwner --jq .nameWithOwner") echo acme/repo ;;
+  "pr list --author @me --state open --json number,title,createdAt --jq sort_by(.createdAt)")
+    echo '[{"number":1,"title":"a","createdAt":"2026-01-01"},{"number":2,"title":"b","createdAt":"2026-01-02"}]' ;;
+  *) exit 1 ;;
+esac
+SH
+  printf '#!/usr/bin/env bash\n[ "$1" = 1 ] && { echo "hold-gate: PR #1 held" >&2; exit 31; }\nexit 0\n' > "$BATS_TEST_TMPDIR/hold.sh"
+  printf '#!/usr/bin/env bash\necho mine\n' > "$BATS_TEST_TMPDIR/claim.sh"
+  chmod +x "$BATS_TEST_TMPDIR"/*.sh
+  run --separate-stderr env GH_SH="$BATS_TEST_TMPDIR/gh-list.sh" TASK_CLAIM_SH="$BATS_TEST_TMPDIR/claim.sh" \
+    HOLD_GATE_SH="$BATS_TEST_TMPDIR/hold.sh" bash "$PICK"
+  [ "$status" -eq 0 ]
+  [ "$(jq -r .number <<<"$output")" = 2 ]
+  [[ "$stderr" == *"skipping PR #1"* ]]
+}
+
+@test "auto-pick returns nothing when every PR is held" {
+  cat > "$BATS_TEST_TMPDIR/gh-list.sh" <<'SH'
+#!/usr/bin/env bash
+case "$*" in
+  "repo view --json nameWithOwner --jq .nameWithOwner") echo acme/repo ;;
+  "pr list --author @me --state open --json number,title,createdAt --jq sort_by(.createdAt)")
+    echo '[{"number":1,"title":"a","createdAt":"2026-01-01"}]' ;;
+  *) exit 1 ;;
+esac
+SH
+  printf '#!/usr/bin/env bash\nexit 31\n' > "$BATS_TEST_TMPDIR/hold.sh"
+  printf '#!/usr/bin/env bash\necho mine\n' > "$BATS_TEST_TMPDIR/claim.sh"
+  chmod +x "$BATS_TEST_TMPDIR"/*.sh
+  run --separate-stderr env GH_SH="$BATS_TEST_TMPDIR/gh-list.sh" TASK_CLAIM_SH="$BATS_TEST_TMPDIR/claim.sh" HOLD_GATE_SH="$BATS_TEST_TMPDIR/hold.sh" bash "$PICK"
+  [ "$status" -eq 0 ]; [ -z "$output" ]
+}
+
+@test "the skill text documents the hold gate, its exit codes and that there is no bypass" {
+  S="$REPO_ROOT/pr/verbs/address.md"
+  grep -q 'hold-gate.sh' "$S"
+  grep -q '`hold`' "$S"
+  grep -q 'draft' "$S"
+  grep -Eq '`31`.*`32`' "$S"
+  grep -q 'offers no bypass' "$S"
+}

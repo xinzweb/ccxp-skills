@@ -81,7 +81,14 @@ not_merged() { [ "$status" -eq 30 ] && refute_calls "$RGH_LOG" '^pr merge'; }
 }
 
 @test "an unreadable PR is not merged" {
-  RGH_FAIL='^pr view' merge 7; not_merged
+  RGH_FAIL='^pr view' merge 7
+  [ "$status" -eq 32 ]; refute_calls "$RGH_LOG" '^pr merge'   # the hold gate cannot read it: fail closed
+}
+
+@test "a draft PR is not merged (hold gate, exit 31)" {
+  jq '.isDraft = true' "$RFX/pr.json" > "$RFX/pr2.json" && mv "$RFX/pr2.json" "$RFX/pr.json"
+  merge 7
+  [ "$status" -eq 31 ]; refute_calls "$RGH_LOG" '^pr merge'; [ ! -s "$GATE_LOG" ]
 }
 
 # --- branch clean-up --------------------------------------------------------
