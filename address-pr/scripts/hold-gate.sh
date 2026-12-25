@@ -13,7 +13,8 @@
 #     and "Do not merge conflicts by hand" are not statements.
 #       not-for-merge / do-not-merge / don't-merge: followed by end of line, punctuation
 #         (: . , ; ! - – — ] )), or until|before|pending|yet|now|this|while|unless|because|for
-#       hold: followed by end of line or : . ! - – — ] )
+#       hold: followed by end of line, : . ! – — ] ), a spaced -, or until|off|pending
+#     ("hold-gate.sh" and "Hold-out set" at a line start are file or word names, not statements)
 #
 # There is no bypass: the owner lifts a hold by removing the label, marking the PR ready,
 # or deleting the line. merge.sh and auto-pick.sh call this script; nothing skips it.
@@ -38,7 +39,7 @@ function hold-gate-text() {
       }
     }
     /^[[:space:]]*>/ { next }
-    { gsub(/`[^`]*`/, ""); print tolower($0) }
+    { gsub(/`[^`]*`/, ""); gsub(/\302\240/, " "); gsub(/[ \t]+/, " "); print tolower($0) }
   '
 }
 
@@ -46,13 +47,13 @@ function hold-gate-text() {
 function hold-gate-statement() {
   local line rest
   local tail='([^[:alnum:]_]|$)'
-  local punct='[]):.,;!–—-]'
-  local nfm="^(not for merge|do not merge|don.{1,3}t merge)(\\*|_)*([[:space:]]*\$|[[:space:]]*${punct}|[[:space:]]+(until|before|pending|yet|now|this|while|unless|because|for)${tail})"
-  local hold="^hold(\\*|_)*([[:space:]]*\$|[[:space:]]*[]):.!–—-])"
+  local punct='[]):.,;!–—]|-'
+  local nfm="^(not for merg(e|ing)|do not merge|don.{1,3}t merge)(\\*|_)*([[:space:]]*\$|[[:space:]]*(${punct})|[[:space:]]+(until|before|pending|yet|now|this|it|them|without|into|to|if|after|while|unless|because|for)${tail})"
+  local hold="^hold(\\*|_)*([[:space:]]*\$|[[:space:]]*[]):.!–—]|[[:space:]]+-|[[:space:]]+(until|off|pending)${tail})"
   while IFS= read -r line; do
     rest="$line"
     # strip markdown dressing: list markers, heading #, emphasis, opening [ or (
-    while [[ "$rest" =~ ^([[:space:]]|[-*+]|[0-9]+[.\)]|#+|_|\[|\() ]]; do
+    while [[ "$rest" =~ ^([[:space:]]|\[[\ xX]\]|[-*+]|[0-9]+[.\)]|#+|_|\[|\() ]]; do
       rest="${rest#"${BASH_REMATCH[0]}"}"
     done
     if [[ "$rest" =~ $nfm ]] || [[ "$rest" =~ $hold ]]; then
@@ -66,7 +67,7 @@ function hold-gate-main() {
   local pr="${1:-}" view draft label text hit
   [[ "$pr" =~ ^[0-9]+$ ]] || { echo "usage: hold-gate.sh <pr-number>" >&2; return 2; }
   view="$("$GH_SH" pr view "$pr" --json isDraft,labels,title,body 2>/dev/null)" \
-    && jq -e 'type == "object"' >/dev/null 2>&1 <<<"$view" \
+    && jq -e 'type == "object" and has("isDraft") and has("labels") and has("title") and has("body")' >/dev/null 2>&1 <<<"$view" \
     || { echo "hold-gate: PR #$pr cannot be read (draft, label, title and body unknown): NOT merging." >&2; return 32; }
   draft="$(jq -r '.isDraft == true' <<<"$view")" || return 32
   label="$(jq -r '[(.labels // [])[] | (.name // "") | ascii_downcase] | index("hold") != null' <<<"$view")" || return 32

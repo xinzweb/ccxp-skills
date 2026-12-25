@@ -73,6 +73,29 @@ clear_() { [ "$status" -eq 0 ]; }
   done
 }
 
+@test "reviewer cases: natural phrasings, checkboxes, spacing and NBSP are held" {
+  local b
+  for b in 'Do not merge it yet' 'Do not merge without review' 'Do not merge into main' 'Not for merging' \
+           'Hold until Ed reviews' 'Hold off merging' '- [ ] Do not merge' '- [x] hold: later' 'do  not  merge' $'\xc2\xa0Do not merge' \
+           'Hold - waiting'; do
+    pr "feat: thing" $'Summary.\n\n'"$b" false
+    gate; held || { echo "not held: $b"; return 1; }
+  done
+}
+
+@test "reviewer cases: hold- word and file names at a line start are not statements" {
+  local b
+  for b in 'hold-gate.sh: new script' '- Hold-out set evaluation added' 'holdout is unrelated' 'Hold the door' 'Do not merge conflicts by hand'; do
+    pr "feat: thing" $'Summary.\n\n'"$b" false
+    gate; clear_ || { echo "held: $b"; return 1; }
+  done
+}
+
+@test "a PR JSON without the four fields is unreadable (exit 32)" {
+  echo '{"isDraft":false}' > "$STUB/pr.json"
+  run --separate-stderr bash "$HOLD" 7; [ "$status" -eq 32 ]
+}
+
 @test "hold statements in the title are held" {
   local t
   for t in '[HOLD] feat: thing' 'Hold: feat: thing' 'DO NOT MERGE: feat: thing' 'Not for merge - design' '(hold) feat: thing'; do
