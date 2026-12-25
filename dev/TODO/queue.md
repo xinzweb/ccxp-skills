@@ -6,7 +6,6 @@ Reordered by `/stage` (append to the end if missing) and `/top` (move to the
 front). It's a plain list — hand-editing the order is a fully valid way to
 reprioritize.
 
-- [T20261225-413950](T20261225-413950-local-lane-pictures-and-batches.md): Local lane: closed questions about pictures, and batches
 - [T20261224-145829](T20261224-145829-local-reading-scout-and-supervision.md): Local reading for the tools: map, reading list before a job, pilot, supervision
 - [T20261223-185705](T20261223-185705-local-lane-code-fix-kind.md): Local lane, a code-fix kind where the local model writes the fix and tests check it
 - [T20261218-316573](T20261218-316573-tests-clone-lock-stale-race-instrument.md): tests workflow: clone_lock.bats stale-lock race failed once, cause unproven, add failure instrumentation

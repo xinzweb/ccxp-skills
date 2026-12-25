@@ -1,13 +1,13 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: owner request, 2026-12-23
 type: feature
 description: Two more uses of the local lane, closed questions about pictures and batches of files or one long text
 related: T20261223-204860, T20261224-145829
-claimed_by: cc1-9f320372:34c8fff8ee3ef36f
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-21
 ---
 
@@ -73,3 +73,16 @@ scheduled: 2026-12-21
 - [x] Self-watch: "self-watch: 3 redone of the last 20 judged switches a kind off"
 - [x] Registry rows and parked removal task: `dev/DEPRECATIONS.md`, T20261225-332829
 - [x] Measured trial with the wrong answers named: `agent-pairing/local-lane-trial.md`
+
+## Closed (2026-12-25)
+
+- Shipped in PR #865: `picture` and `batch` on the local lane, on by default where set up.
+- Measured: pictures 32 of 33, long log 14 of 14, short notes 9 of 12 (`agent-pairing/local-lane-trial.md`). The notes are under 9 of 10; the self-watch is the guard.
+- Follow-up: T20261225-332829 (remove the two off switches at a MAJOR).
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no. The model's behaviour was measured first; the tests were written after the code, in the same PR.
+- Verification (`/check done`): run by hand in Phase 3.6 (tests, lints, real jobs with acceptance checks) and by the `/pr address` gate.
+- Diagnosing bugs (`/diagnose`): no. The wrong picture answers were traced by comparing request variants.
+- Receiving code review: see the review comments on PR #865.
