@@ -29,7 +29,6 @@ import random
 import re
 import subprocess
 import sys
-import time
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 PLUGIN = os.path.dirname(os.path.dirname(HERE))
@@ -40,8 +39,6 @@ PACKET_BYTES = 4500     # about 1,500 tokens: watching never costs what reading 
 LIST_MAX = 30
 NEAR = 5                # lines around a known place, or between two opinions, that count as the same place
 SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", "dist", "build"}
-PRIVATE_FILE = re.compile(r"(?i)^\.env|\.env$|^\.(netrc|npmrc|pgpass)$|^id_(rsa|dsa|ecdsa|ed25519)|"
-                          r"^(credentials|secrets?)(\.(json|ya?ml|toml|ini|txt))?$|\.(pem|key|p12|pfx)$")
 SECRET = re.compile(r"gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|(?<![\w-])sk-[\w-]{20,}|AKIA[0-9A-Z]{16}|"
                     r"xox[abprs]-[\w-]{10,}|BEGIN [A-Z ]*PRIVATE KEY|"
                     r"://[^/\s:@]*:[^/\s@]+@|"   # a password inside a URL, with or without a user name
@@ -63,6 +60,7 @@ def sibling(name):
 sys.path.insert(0, HERE)
 lane = sibling("local-job")
 acceptance = lane.acceptance
+PRIVATE_FILE = lane.local_direct.PRIVATE_FILE
 
 
 class Stop(Exception):
@@ -77,54 +75,9 @@ def state_dir():
 
 # ---- the switch and the self-watch -----------------------------------------------------------------------------------
 
-def judged():
-    """(time, verdict) of the judged scout cards since the last reset, oldest first."""
-    try:
-        with open(os.path.join(state_dir(), "reset"), encoding="utf-8") as fh:
-            since = float(fh.read())
-    except (OSError, ValueError):
-        since = 0
-    cards = []
-    folder = acceptance.score_dir()
-    for name in os.listdir(folder) if os.path.isdir(folder) else []:
-        try:
-            with open(os.path.join(folder, name), encoding="utf-8") as fh:
-                card = json.load(fh)
-            if card["kind"] == "scout" and card["verdict"] in ("good", "redone") and card.get("ts", 0) > since:
-                cards.append((card.get("ts", 0), card["verdict"]))
-        except (OSError, ValueError, KeyError, TypeError):
-            continue
-    return sorted(cards)
-
-
-def lane_is_set_up():
-    """A config file, or a job it has run: the same test as the lane's reminder in ledger.sh."""
-    return os.path.isfile(lane.config_path()) or os.path.isdir(os.path.join(lane.state_dir(), "jobs"))
-
-
 def switched_off(stdout):
-    """Why the list is off, or None. The line for the owner is printed once."""
-    value = os.environ.get("CCXP_SCOUT")
-    if value == "0":
-        return "CCXP_SCOUT=0"
-    if value != "1":
-        try:
-            if not lane.load_config()["scout"]:
-                return "\"scout\": false in the lane's config"
-            if not lane_is_set_up():
-                return "the local lane is not set up (agent-pairing/local-lane.md)"
-        except lane.Fail:
-            return "the lane's config file is refused"
-    last = judged()[-20:]
-    bad = sum(verdict == "redone" for _, verdict in last)
-    if bad <= 2:
-        return None
-    told = os.path.join(state_dir(), "off-told")
-    if not os.path.exists(told):
-        lane.write_private(told, "")
-        print("scout: TELL THE OWNER: reading lists switched off, %d of the last %d were good (under 9 of 10)"
-              % (len(last) - bad, len(last)), file=stdout)
-    return "under 9 of 10 good"
+    """Why the list is off, or None (local-job.py: the switch, the set-up and the self-watch)."""
+    return lane.switched_off("scout", "reading lists", stdout)
 
 
 def card(job, verdict, reason=None):
@@ -510,11 +463,7 @@ def main(argv=None, stdin=None, stdout=None, launcher=None):
             print("scout: on" if not why else "scout: off: " + why, file=stdout)
             return NONE if why else 0
         if args.command == "reset":
-            lane.write_private(os.path.join(state_dir(), "reset"), str(time.time()))
-            try:
-                os.unlink(os.path.join(state_dir(), "off-told"))
-            except OSError:
-                pass
+            lane.reset_watch("scout")
             return 0
         if args.command == "verdict":
             load_record(args.job)
