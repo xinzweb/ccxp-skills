@@ -12,7 +12,7 @@ What holds in code (tests/local_codefix.bats):
   - added lines that look like a credential or an email address fail the job (the repo may be public);
   - security, secret, release, migration and gate code is refused by path, key files by name and content;
   - the tests run on a fresh tree (tracked files, the changed --file files, the hidden tests) in a sandbox that denies
-    by default: no network, no write outside the tree, no read of home or temp folders, no system services;
+    by default: no network, no write outside its own folder, no read of the home or temp folders, no mach service;
   - limits during a session: time, tool calls, identical calls, memory pressure; at most one second try;
   - nothing is ever written to --dir: the result is a diff file that Claude reads before anything is used.
 """
@@ -46,6 +46,7 @@ MAX_TOOL_CALLS = 40
 MAX_IDENTICAL = 3
 MAX_DIFF_LINES = 200
 MAX_OUTPUT = 200_000
+MAX_FILE = 1_000_000     # bytes of a file the model may change: all of it is in the diff and is checked
 FEEDBACK = 4000          # characters of the failing output that the second try gets
 ATTEMPTS = 2             # the first try and at most one second try
 TEST_TIMEOUT = 300
@@ -82,11 +83,14 @@ def check_named(folder, names):
         if REFUSED_PATH.search(name.lower()) or local_direct.PRIVATE_FILE.search(os.path.basename(name)):
             raise refuse("area", "never for security, secret, release, migration or gate code: " + name)
         path = os.path.join(folder, name)
+        real = os.path.relpath(os.path.realpath(path), folder)   # a linked folder hides no refused place
+        if TEST_PATH.search(real) or REFUSED_PATH.search(real.lower()):
+            raise refuse("area", "never for security, secret, release, migration or gate code: " + name)
         if os.path.lexists(path):
-            if os.path.islink(path) or acceptance.inside(folder, name) is None:
-                raise refuse("file", "--file is a regular file, not a link")
+            if os.path.islink(path) or acceptance.inside(folder, name) is None or os.path.getsize(path) > MAX_FILE:
+                raise refuse("file", "--file is a regular file of at most %d bytes, not a link" % MAX_FILE)
             with open(path, "rb") as fh:
-                if acceptance.SECRET.search(fh.read(2_000_000).decode("utf-8", "replace")):
+                if acceptance.SECRET.search(fh.read().decode("utf-8", "replace")):
                     raise refuse("secret", "a named file looks like it holds a credential")
 
 
@@ -161,18 +165,20 @@ def lines_of(folder, name):
     if os.path.islink(path) or not os.path.isfile(path):
         return []
     with open(path, "rb") as fh:
-        return fh.read(2_000_000).decode("utf-8", "replace").splitlines(keepends=True)
+        return fh.read(MAX_FILE + 1).decode("utf-8", "replace").splitlines(keepends=True)
 
 
 def judge_change(pristine, copy, named):
     """(reason or None, changed names, the diff). Read from the files themselves: git never runs on the model's copy."""
     before, after = manifest(pristine), manifest(copy)
     changed = sorted(n for n in set(before) | set(after) if before.get(n) != after.get(n))
-    diff = []
+    diff, added = [], []
     for name in changed:
-        diff += difflib.unified_diff(lines_of(pristine, name), lines_of(copy, name), "a/" + name, "b/" + name)
+        part = list(difflib.unified_diff(lines_of(pristine, name), lines_of(copy, name), "a/" + name, "b/" + name))
+        diff += part
+        added += [line[1:] for line in part[2:] if line.startswith("+")]   # after the two headers, "+++x" is text
     text = "".join(line if line.endswith("\n") else line + "\n" for line in diff)
-    added = "\n".join(line[1:] for line in diff if line.startswith("+") and not line.startswith("+++"))
+    added = "".join(added)
     reason = None
     if not changed:
         reason = "no-change"
@@ -182,6 +188,8 @@ def judge_change(pristine, copy, named):
         reason = "outside-files"
     elif any(n not in after or after[n][0] != "file" or (n in before and before[n][1] != after[n][1]) for n in changed):
         reason = "not-a-plain-edit"
+    elif any(n in after and os.path.getsize(os.path.join(copy, n)) > MAX_FILE for n in changed):
+        reason = "diff-too-large"
     elif acceptance.SECRET.search(added) or EMAIL.search(added):
         reason = "private-text"
     elif len(diff) > MAX_DIFF_LINES:
@@ -220,9 +228,10 @@ def test_profile(root):
     r = quoted(root)
     return ("(version 1)(deny default)(import \"bsd.sb\")"
             "(allow process-exec process-fork)(allow signal (target same-sandbox))(allow sysctl-read)(allow pseudo-tty)"
+            "(deny mach-lookup)"   # bsd.sb allows a few; the tests need none
             "(allow file-read*)"
             "(deny process-exec %s)"   # the programs that hand work to a process outside the sandbox
-            '(deny file-read* (subpath "/Users") (subpath "/Volumes") (subpath "/private/tmp")'
+            '(deny file-read* (subpath "/Users") (subpath "/Volumes") (subpath "/private/tmp") (subpath "/private/var/tmp")'
             ' (subpath "/private/var/folders") (subpath "/System/Volumes/Data/Users") (subpath "/Library/Keychains"))'
             "(allow file-read* (subpath %s))(allow file-read-metadata)"
             '(allow file-write* (subpath %s) (literal "/dev/null") (literal "/dev/tty") (subpath "/dev/fd"))' % (
@@ -246,10 +255,11 @@ def run_tests(sandbox, root, tree, words, timeout):
     path = ([os.path.dirname(tools)] if tools else []) + ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin",
                                                          "/usr/sbin", "/sbin"]
     env = {"HOME": home, "TMPDIR": tmp, "PATH": ":".join(path), "LANG": "en_US.UTF-8"}
-    script = ("git init -q . && git add -A && git -c user.name=t -c user.email=t@example.invalid commit -qm base"
-              " >/dev/null 2>&1; exec \"$@\"")
-    log = os.path.join(root, "output-%d.txt" % len(os.listdir(root)))
-    with open(log, "wb") as out:
+    # a process that leaves the group outlives the kill (still boxed): its processor time at least ends
+    script = ("ulimit -t %d; git init -q . && git add -A && git -c user.name=t -c user.email=t@example.invalid commit -qm base"
+              " >/dev/null 2>&1; exec \"$@\"") % (timeout * 2)
+    # read back through the same handle: the tests can write in root, so the name may be a link by then
+    with open(os.path.join(root, "output.txt"), "w+b") as out:
         proc = subprocess.Popen([sandbox, "-p", test_profile(root), "/bin/bash", "-c", script, "_", *words], cwd=tree,
                                 env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True)
         try:
@@ -257,10 +267,10 @@ def run_tests(sandbox, root, tree, words, timeout):
         except subprocess.TimeoutExpired:
             code = None
         finally:
-            kill_group(proc)   # also what the tests left behind
-    with open(log, "rb") as fh:
-        fh.seek(max(0, os.path.getsize(log) - MAX_OUTPUT))
-        return code, fh.read().decode("utf-8", "replace")
+            kill_group(proc)   # also what the tests left in their group
+        size = out.seek(0, os.SEEK_END)
+        out.seek(max(0, size - MAX_OUTPUT))
+        return code, out.read().decode("utf-8", "replace")
 
 
 # ---- the session ---------------------------------------------------------------------------------------------------
@@ -436,7 +446,7 @@ def fence_check(stdout, sandbox):
         copy, scratch = os.path.join(work, "copy"), os.path.join(work, "scratch")
         for folder in (os.path.join(copy, "tests"), os.path.join(copy, ".git"), scratch):
             os.makedirs(folder)
-        secret = os.path.join(other, "private")
+        secret, shared = os.path.join(other, "private"), tempfile.NamedTemporaryFile(dir="/var/tmp", prefix="codefix-")
         with open(secret, "w") as fh:
             fh.write("x")
         probe = ('t() { if (eval "$2") >/dev/null 2>&1; then echo "$1 allowed"; else echo "$1 refused"; fi; }\n')
@@ -451,10 +461,12 @@ def fence_check(stdout, sandbox):
         got = ask(test_profile(work), [("write-inside", 'echo x > "%s/a"' % scratch),
                                        ("write-outside", 'echo x > "%s/a"' % other),
                                        ("read-other", 'cat "%s"' % secret),
+                                       ("read-var-tmp", 'cat "%s"' % shared.name),
                                        ("read-home", 'ls %s' % quoted(os.path.expanduser("~"))),
                                        ("network", net), ("launchd", "/bin/launchctl submit -l codefix-probe -- /usr/bin/true"),
                                        ("keychain", "/usr/bin/security list-keychains")])
-        want = ["write-inside allowed", "write-outside refused", "read-other refused", "read-home refused",
+        want = ["write-inside allowed", "write-outside refused", "read-other refused", "read-var-tmp refused",
+                "read-home refused",
                 "network refused", "launchd refused", "keychain refused"]
         got += ask(session_profile(9, copy, scratch, ["t.bats"]), [
             ("edit-copy", 'echo x > "%s/a"' % copy), ("edit-test", 'echo x > "%s/tests/a"' % copy),

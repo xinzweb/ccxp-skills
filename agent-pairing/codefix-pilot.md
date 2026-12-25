@@ -63,14 +63,20 @@ The tests are [`tests/local_codefix.bats`](../tests/local_codefix.bats); the two
 | No shell, no network but the loopback model | tools Read, Grep, Glob, Edit, Write; `--restricted`; the lane's locality proof and fence |
 | No commit, no push | no `.git` in the copy, writes under `.git` refused, no git run on the copy |
 | Only the named files; no test file | the trees are compared file by file; test files are also read-only in the sandbox |
-| Model-written code runs before Claude reads it, so it is boxed | tests run on a fresh tree in a deny-by-default sandbox: no network, no write outside, no home or temp reads, no keychain or `launchctl` |
+| Model-written code runs before Claude reads it, so it is boxed | tests run on a fresh tree in a deny-by-default sandbox: no network, no write outside its folder, no reads of the home or temp folders, no mach service (keychain, preferences, `launchd`) |
 | At most one second try, with the failing output | in the launcher; a broken safety rule gets none |
 | Limits during the run | time, 40 tool calls, 3 identical calls, memory pressure |
 | Never security, secrets, releases, migrations | refused by path; key files and credential text refused |
 | Nothing private into a public repo | added lines with a credential or an email address fail the job; this is a pattern check, not a proof |
 | Claude reads the diff before use | the result is a diff file; the harness cannot apply it |
 
-Not covered: the session's reads are confined by `--restricted`, not by the sandbox, as for the other session kinds.
+Not covered:
+
+- The session's reads are confined by `--restricted`, not by the sandbox, as for the other session kinds.
+- A test process that starts its own session outlives the kill. It stays in the sandbox, and its processor time is limited.
+- Outside the home and temp folders, the sandboxed tests can read what any process of the user can.
+
+The pilot ran before the review of its PR tightened the test sandbox and the output handling.
 
 ## Appendix: what the model was told
 
