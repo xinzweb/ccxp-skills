@@ -86,8 +86,13 @@ def read_bytes(real, limit):
     except OSError:
         raise Refused("file", "a file cannot be read")
     if len(data) > limit:
-        raise Refused("file", "a file is larger than %d MB" % (limit // 1024 ** 2))
+        raise Refused("file", "a file is larger than %d bytes" % limit)
     return data
+
+
+def as_json(value):
+    """The result file's text. Half a surrogate pair in a reply cannot be written as UTF-8 and becomes "?"."""
+    return json.dumps(value, ensure_ascii=False, indent=1).encode("utf-8", "replace").decode("utf-8")
 
 
 # ---- pictures --------------------------------------------------------------------------------------------------------
@@ -185,13 +190,13 @@ def piece_limit(context, asked):
 def batch_texts(folder, names):
     texts, total = [], 0
     for name, real in named_files(folder, names):
-        data = read_bytes(real, TEXT_MAX_BYTES)
+        data = read_bytes(real, acceptance.MAX_FILE_BYTES)   # the quote check reads no further into a file
         total += len(data)
+        if total > TEXT_MAX_BYTES:
+            raise Refused("file", "the files of one batch hold at most %d MB together" % (TEXT_MAX_BYTES // 1024 ** 2))
         if b"\0" in data:
             raise Refused("file", "batch reads text files only")
         texts.append((name, data.decode("utf-8", "replace")))
-    if total > TEXT_MAX_BYTES:
-        raise Refused("file", "the files of one batch hold at most %d MB together" % (TEXT_MAX_BYTES // 1024 ** 2))
     return texts
 
 
@@ -226,7 +231,7 @@ def numbers(failed):
 def ask_all(requests, body, chat, stop):
     """[the reply text or None] in the order of the requests, the token counts, and why it stopped early (or None).
     chat(body) returns (text, input tokens, output tokens) and raises on no usable reply; stop() names a reason."""
-    replies, tokens, broken = [], [0, 0], 0
+    replies, tokens, broken, lost = [], [0, 0], 0, 0
     for request in requests:
         why = stop() or ("no-answer" if broken >= FAILED_IN_A_ROW else None)
         if why:
@@ -240,12 +245,13 @@ def ask_all(requests, body, chat, stop):
         except Exception:
             replies.append(None)
             broken += 1
+            lost += 1
             continue
         broken = 0
         tokens[0] += used_in
         tokens[1] += used_out
         replies.append(text)
-    return replies, tokens, None
+    return replies, tokens, "no-answer" if lost == len(requests) else None
 
 
 def run_pictures(requests, value, chat, stop):
@@ -261,22 +267,25 @@ def run_pictures(requests, value, chat, stop):
     summary = "files=%d answers=%d unclear=%d failed_answers=%d" % (
         len({r[0] for r in requests}), len(results) - len(failed), sum(r["answer"] == "unclear" for r in results),
         len(requests) - len(results) + len(failed))
-    return reason, json.dumps(results, ensure_ascii=False, indent=1), tokens, summary
+    return reason, as_json(results), tokens, summary
 
 
 def check_items(items, folder):
     """The positions, from 1, of the items without a quote and of those with a quote that is not in the item's file. The
     quotes check is the one of the acceptance checks (acceptance.check_quotes)."""
-    without, pairs, owners = [], [], []
+    without, false, pairs, owners = [], set(), [], []
     for number, item in enumerate(items, 1):
         quotes = [quote for quote, _ in acceptance.find_quotes(item)]
         if not quotes:
             without.append(number)
         for quote in quotes:
+            if quote is None:   # a number or a list where the words should be
+                false.add(number)
+                continue
             pairs.append({"file": item["file"], "quote": quote})
             owners.append(number)
-    missing = acceptance.check_quotes(pairs, folder)[1]
-    return without, sorted({owners[position - 1] for position in missing})
+    false.update(owners[position - 1] for position in acceptance.check_quotes(pairs, folder)[1])
+    return without, sorted(false)
 
 
 def run_batch(requests, asked, folder, chat, stop, expect=None):
@@ -289,6 +298,9 @@ def run_batch(requests, asked, folder, chat, stop, expect=None):
             failed.append(number)
             continue
         for item in found:
+            for key in ("file", "source"):   # the quote check reads these: a value found in the text moves aside
+                if key in item and item[key] != request[0]:
+                    item[key + "_in_text"] = item.pop(key)
             item["file"] = request[0]   # which file a piece came from is known here, not asked of the model
             items.append(item)
     without, false = check_items(items, folder)
@@ -304,4 +316,4 @@ def run_batch(requests, asked, folder, chat, stop, expect=None):
     summary = "files=%d pieces=%d failed_pieces=%d items=%d bad_quotes=%d" % (
         len({r[0] for r in requests}), len(requests), len(requests) - len(replies) + len(failed), len(items),
         len(false) + len(without))
-    return ";".join(reasons) or None, json.dumps(items, ensure_ascii=False, indent=1), tokens, summary
+    return ";".join(reasons) or None, as_json(items), tokens, summary

@@ -30,9 +30,9 @@ echo "every delayed shipment, keys part and days" | python3 <plugin-dir>/agent-p
 
 - **`--file`**: a relative path inside `--dir`, repeatable; a pattern is expanded by the launcher. Files that hold keys or credentials are refused.
 - **picture**: one question per stdin line, each asked of each picture (PNG or JPEG, 10 MB; 200 answers a job). The model must list `vision`. Result: `[{"file", "question", "answer"}]`; an answer in another form is `null` and fails the job. `--answer value` for a number or a word.
-- **batch**: stdin says what to extract. Each file is cut at blank lines or line ends into pieces of at most `--piece-bytes` (24000, less for a small context; 200 pieces, 4 MB a job), asked one after another. Result: one array, each item with `file` (set by the launcher) and `quote`. A thing that stands across a cut can be lost.
+- **batch**: stdin says what to extract. Each file is cut at blank lines or line ends into pieces of at most `--piece-bytes` (24000, less for a small context; 200 pieces, 2 MB a file, 4 MB a job), asked one after another. Result: one array, each item with `file` (set by the launcher) and `quote`. A thing that stands across a cut can be lost.
 - **One summary line**: `r<n> done|failed result=<file> ... files= pieces= failed_pieces= items= bad_quotes=` (pictures: `answers= unclear= failed_answers=`). A failed job keeps what did pass in the result.
-- **Stops early**: macOS memory pressure (exit 9), or three requests in a row with no answer (exit 6).
+- **Stops early**: macOS memory pressure (exit 9), or no answer from the server, three requests in a row or for all of them (exit 6). Neither counts against the model.
 - **Switches**: on by default where the lane is set up. Off with `"picture": false` / `"batch": false` in the lane's config, or `CCXP_PICTURE=0` / `CCXP_BATCH=0`. `local-job.py on picture|batch` says which (exit 10 when off).
 - **Self-watch**: 3 redone among the last 20 judged jobs of a kind (under 9 of 10) switches that kind off and prints one line for the owner; relay it. `local-job.py reset picture|batch` after a fix.
 - **So judge them**: give `--checks` and run them; where you read a result yourself, say what you found with `ledger.sh checks card <n> --lane local --kind picture|batch --verdict good|redone`. An unjudged job never counts.
