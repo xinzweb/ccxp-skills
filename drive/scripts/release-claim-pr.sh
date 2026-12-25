@@ -136,7 +136,7 @@ function release-claim-pr() {
     [ -n "$file" ] || { echo "release-claim-pr.sh: task file vanished for $id" >&2; return 4; }
     [ -n "$msg" ] || msg="chore(todo): release claim $id"
     git add -- "$file"
-    git commit -q -m "$msg" -- "$file" || { echo "release-claim-pr.sh: commit failed (nothing to commit?)" >&2; return 4; }
+    git commit -q -m "$msg" -m "Ccxp-Tool: release-claim-pr.sh" -- "$file" || { echo "release-claim-pr.sh: commit failed (nothing to commit?)" >&2; return 4; }
   fi
   echo "released:$id status=$final"
 }

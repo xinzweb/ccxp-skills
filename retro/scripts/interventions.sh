@@ -9,7 +9,10 @@
 #   2. review list: each such PR with its reasons, traced to the task id (from
 #      the branch name or title) and, when the ledger still holds that task's
 #      job row, the saved prompt and context path.
-# Merge commits are ignored. The denominator is every PR created in the window
+# Merge commits are ignored. So are claim-tool commits (a `Ccxp-Tool:` trailer, or the
+# legacy "chore(todo): [release ]claim T<id>" headline from before the trailer) when every
+# file in the PR is under dev/TODO or dev/PARKING: the tool commits without a Claude
+# trailer, so they are not a human step. Any other commit, or any other file, still counts. The denominator is every PR created in the window
 # (human-authored ones count as interventions). The trace only sees running
 # ledger rows, so a finished job has an empty prompt/context.
 # Ledger side (counts only): Next items a human closed in the window, and
@@ -43,7 +46,7 @@ function interventions-main() {
 
   local prs
   prs="$("${gh_cmd[@]}" pr list --state all --search "created:>=${since%%T*}" \
-    --json number,title,state,mergedAt,createdAt,headRefName,reviews,commits --limit 40)" || {
+    --json number,title,state,mergedAt,createdAt,headRefName,reviews,commits,files --limit 40)" || {
     echo "interventions.sh: gh pr list failed; nothing printed" >&2; return 3; }
   local led='{}'
   [ -r "$ledger" ] && led="$(jq -c . "$ledger" 2>/dev/null || echo '{}')"
@@ -52,11 +55,14 @@ function interventions-main() {
     def isbot: (. // "") | test("bot|^github-actions$"; "i");
     def task: ((.headRefName + " " + .title) | ascii_upcase
                | capture("(?<t>T[0-9]{8}-[0-9]{6})") | .t) // "";
+    def toolc: ((.messageBody // "") | test("^Ccxp-Tool: "; "m"))
+               or ((.messageHeadline // "") | test("^chore\\(todo\\): (release )?claim T[0-9]{8}-[0-9]{6}"));
     ($led.running // []) as $run
     | [ $prs[] | select(.createdAt >= $since)
         | . as $p
         | ([ (.reviews // [])[] | select(.state == "CHANGES_REQUESTED" and (.author.login | isbot | not)) ] | length) as $cr
-        | ([ (.commits // [])[] | select((((.messageBody // "") | test("Co-Authored-By: Claude"; "i")) or ((.messageHeadline // "") | test("^Merge "))) | not) ] | length) as $hc
+        | (((.files // []) | length) > 0 and all((.files // [])[]; .path | test("^dev/(TODO|PARKING)/"))) as $taskonly
+        | ([ (.commits // [])[] | select((((.messageBody // "") | test("Co-Authored-By: Claude"; "i")) or ((.messageHeadline // "") | test("^Merge ")) or ($taskonly and toolc)) | not) ] | length) as $hc
         | (.state == "CLOSED" and .mergedAt == null) as $rej
         | { pr: .number, title: .title, task: task,
             reasons: ([ (if $cr > 0 then "changes_requested" else empty end),
