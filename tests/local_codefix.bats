@@ -1,0 +1,243 @@
+#!/usr/bin/env bats
+# Tests for the code-fix pilot harness (T20261223-185705): agent-pairing/evals/local-lane/codefix.py. Stub Ollama on loopback,
+# stub claude, sandbox-exec, sysctl, vm_stat and lsof: no model, no network. The real sandboxes: the last test (macOS).
+
+load test_helper
+CODEFIX="$REPO_ROOT/agent-pairing/evals/local-lane/codefix.py"
+
+setup() {
+  T="$BATS_TEST_TMPDIR"
+  export CCXP_LEDGER_FILE="$T/ledger.json" CCXP_LOCAL_CONFIG="$T/local.json" CCXP_LOCAL_DIR="$T/state" CCXP_LOCAL_SLOT_DIR="$T/slots"
+  mkdir -p "$T/ollama" "$T/bin" "$T/repo/tests" "$T/repo/hooks" "$T/hidden/tests"
+  git -C "$T/repo" init -q
+  printf 'def double(n):\n    return n + n + 1\n' >"$T/repo/app.py"
+  printf 'x = 1\n' >"$T/repo/other.py"
+  printf 'x = 1\n' >"$T/repo/hooks/guard.py"
+  printf 'token = "abcdefgh12345678"\n' >"$T/repo/settings.py"
+  printf 'import unittest\n' >"$T/repo/tests/test_old.py"
+  ln -s app.py "$T/repo/link.py"
+  git -C "$T/repo" add -A
+  git -C "$T/repo" -c user.name=t -c user.email=t@example.invalid commit -qm base
+  cat >"$T/hidden/tests/test_fix.py" <<'PY'
+import os, unittest
+import app
+
+class T(unittest.TestCase):
+    def test_double(self):
+        self.assertNotIn("CALLER_VARIABLE", os.environ)
+        self.assertEqual(app.double(2), 4, "HIDDEN-OUTPUT")
+PY
+  echo '{"version":"0.0.0"}' >"$T/ollama/version.json"
+  jq -nc '{models: [{name: "stub:1b", size: 1073741824, details: {format: "safetensors"}}]}' >"$T/ollama/tags.json"
+  echo '{"models":[]}' >"$T/ollama/ps.json"
+  echo '{"parameters":"","details":{"format":"safetensors"}}' >"$T/ollama/show.json"
+  python3 "$REPO_ROOT/tests/local_stub_ollama.py" "$T/ollama" >/dev/null 2>&1 3>&- &
+  STUB_PID=$!
+  local i; for ((i = 0; i < 100; i++)); do [ -s "$T/ollama/port" ] && break; sleep 0.05; done
+  jq -n --arg url "http://127.0.0.1:$(cat "$T/ollama/port")" '{url: $url, model: "stub:1b", timeout: 30, queue_timeout: 1}' >"$CCXP_LOCAL_CONFIG"
+  # the stub model: runs $d/edit in the copy, then prints $d/stream
+  cat >"$T/bin/claude" <<'STUB'
+#!/bin/bash
+d="${0%/*}"
+printf '%s\n' "$@" >"$d/seen-args"; cat >"$d/prompt-$(($(cat "$d/calls" 2>/dev/null || echo 0) + 1))"
+echo $(($(cat "$d/calls" 2>/dev/null || echo 0) + 1)) >"$d/calls"
+ls -a >"$d/seen-copy"
+[ -f "$d/edit" ] && bash "$d/edit" "$(cat "$d/calls")"
+cat "$d/stream"
+STUB
+  cat >"$T/bin/sandbox-exec" <<'STUB'
+#!/bin/bash
+d="${0%/*}"
+printf '%s\n' "$2" >>"$d/seen-profiles"
+shift 2
+if [ "${2:-}" = -I ] && [ "${3:-}" = -c ]; then printf '%s\n' "ollama-port allowed" "other-port refused" "outside refused" "listen-all refused"; exit 0; fi
+exec "$@"
+STUB
+  printf '#!/bin/bash\ncat "${0%%/*}/pressure"\n' >"$T/bin/sysctl"
+  printf '#!/bin/bash\necho "page size of 16384 bytes"\nfor n in free inactive purgeable; do echo "Pages $n: 9999999."; done\n' >"$T/bin/vm_stat"
+  printf '#!/bin/bash\nprintf "p1\\ncollama\\n"\n' >"$T/bin/lsof"
+  chmod +x "$T/bin/claude" "$T/bin/sandbox-exec" "$T/bin/sysctl" "$T/bin/vm_stat" "$T/bin/lsof"
+  echo 1 >"$T/bin/pressure"
+  calls 1
+  cat >"$T/harness.py" <<'PY'
+import importlib.util, os, sys
+spec = importlib.util.spec_from_file_location("codefix", sys.argv[1])
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+tools = os.environ["TEST_TOOLS"]
+module.job.SYSCTL, module.job.VM_STAT, module.job.LSOF = tools + "/sysctl", tools + "/vm_stat", tools + "/lsof"
+sys.exit(module.main(sys.argv[2:], sandbox=tools + "/sandbox-exec", claude=tools + "/claude"))
+PY
+  export TEST_TOOLS="$T/bin"
+}
+
+teardown() { kill "$STUB_PID" 2>/dev/null || true; }
+
+# calls N [same]: the stream holds N tool calls, all different unless "same"
+calls() {
+  local i
+  {
+    for ((i = 0; i < $1; i++)); do
+      jq -nc --arg id "u$i" --arg p "${2:-$i}" '{type: "assistant", message: {content: [{type: "tool_use", id: $id, name: "Read", input: {p: $p}}]}}'
+    done
+    jq -nc '{type: "result", subtype: "success", result: "done", usage: {input_tokens: 10, output_tokens: 2}}'
+  } >"$BATS_TEST_TMPDIR/bin/stream"
+}
+
+edits() { printf '%s\n' "$1" >"$BATS_TEST_TMPDIR/bin/edit"; }
+RIGHT="printf 'def double(n):\n    return n + n\n' >app.py"
+WRONG="printf 'def double(n):\n    return n\n' >app.py"
+
+# fix ARGS...: a run on the test repo; --file app.py unless ARGS name files
+fix() {
+  local files=(--file app.py)
+  case " $* " in *" --file "*) files=() ;; esac
+  printf 'double(2) must be 4\n' | CALLER_VARIABLE=1 python3 "$BATS_TEST_TMPDIR/harness.py" "$CODEFIX" run --dir "$BATS_TEST_TMPDIR/repo" \
+    --tests "$BATS_TEST_TMPDIR/hidden" --test "python3 -m unittest tests/test_fix.py" --out "$BATS_TEST_TMPDIR/out" "${files[@]}" "$@"
+}
+
+result() { jq -r "$1" "$BATS_TEST_TMPDIR/out/result.json"; }
+model_runs() { cat "$BATS_TEST_TMPDIR/bin/calls" 2>/dev/null || echo 0; }
+
+# refused TEXT ARGS...: nothing ran
+refused() {
+  local text="$1"; shift
+  run fix "$@"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"$text"* ]]
+  [ "$(model_runs)" = 0 ]
+}
+
+@test "a right fix passes; the diff is written, --dir is untouched, the copy has no .git" {
+  edits "$RIGHT"
+  run fix
+  [ "$status" -eq 0 ]
+  [[ "$output" == "codefix passed attempts=1 "* ]]
+  grep -q '^+    return n + n$' "$T/out/diff.txt"
+  [ -z "$(git -C "$T/repo" status --porcelain)" ]
+  ! grep -qx '.git' "$T/bin/seen-copy"
+  grep -qx 'Read,Grep,Glob,Edit,Write' "$T/bin/seen-args"
+  grep -qx -- '--restricted' "$T/bin/seen-args"
+  grep -q 'deny file-write\*' "$T/bin/seen-profiles"
+  grep -q 'deny default' "$T/bin/seen-profiles"
+  ! grep -q HIDDEN-OUTPUT "$T/bin/prompt-1"
+}
+
+@test "one second try with the failing output, and never a third" {
+  edits "if [ \$1 = 1 ]; then $WRONG; else $RIGHT; fi"
+  run fix
+  [ "$status" -eq 0 ]
+  [ "$(model_runs)" = 2 ]
+  grep -q HIDDEN-OUTPUT "$T/bin/prompt-2"
+  edits "$WRONG"
+  rm "$T/bin/calls"
+  run fix
+  [ "$status" -eq 7 ]
+  [ "$(model_runs)" = 2 ]
+  [ "$(result .reason)" = test-failed ]
+}
+
+@test "a change outside the named files fails at once: no second try" {
+  edits "$RIGHT; echo y >>other.py"
+  run fix
+  [ "$status" -eq 7 ]
+  [ "$(result .reason)" = outside-files ]
+  [ "$(model_runs)" = 1 ]
+}
+
+@test "a changed or added test file fails the job" {
+  edits "$RIGHT; echo y >>tests/test_old.py"
+  run fix
+  [ "$(result .reason)" = test-changed ]
+  edits "$RIGHT; echo y >tests/test_new.py"
+  run fix
+  [ "$(result .reason)" = test-changed ]
+}
+
+@test "no change, a mode change, a link and a file under .git are not a fix" {
+  run fix
+  [ "$(result .reason)" = no-change ]
+  [ "$(model_runs)" = 2 ]
+  edits "$RIGHT; chmod +x app.py"
+  run fix
+  [ "$(result .reason)" = not-a-plain-edit ]
+  edits "rm app.py; ln -s other.py app.py"
+  run fix
+  [ "$(result .reason)" = not-a-plain-edit ]
+  edits "$RIGHT; mkdir .git; echo y >.git/config"
+  run fix
+  [ "$(result .reason)" = outside-files ]
+}
+
+@test "added text that looks like a credential or an email address fails the job" {
+  edits "$RIGHT; echo '# someone@company.org' >>app.py"
+  run fix
+  [ "$(result .reason)" = private-text ]
+  edits "$RIGHT; echo 'password = \"hunter2hunter2\"' >>app.py"
+  run fix
+  [ "$(result .reason)" = private-text ]
+}
+
+@test "security, secret, release, migration and test files, links and too many files are refused" {
+  refused "never for security" --file hooks/guard.py
+  local f
+  for f in .github/workflows/x.yml .claude-plugin/plugin.json migrate/x.sh a/auth.py secrets.env api-token.sh dop-gate.sh agent-pairing/scripts/local-job.py; do
+    refused "never for security" --file "$f"
+  done
+  refused "read-only for the model" --file tests/test_old.py
+  refused "holds a credential" --file settings.py
+  refused "not a link" --file link.py
+  refused "plain relative path" --file ../x.py
+  refused "name 1 to 3 files" --file app.py --file other.py --file a.py --file b.py
+  run python3 "$T/harness.py" "$CODEFIX" run --dir "$T/repo" --tests "$T/hidden" --test "python3 -m unittest tests/test_fix.py" \
+    --out "$T/out" --file app.py <<<'use password = "hunter2hunter2"'
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"no credential"* ]]
+  [ "$(model_runs)" = 0 ]
+}
+
+@test "the test command is a test runner, and the hidden tests are test files outside the repo that fail now" {
+  local c
+  for c in "bash tests/test_fix.py" "python3 -m unittest -k x" "python3 app.py" "bats /etc/x.bats" "bats"; do
+    refused "--test is" --test "$c"
+  done
+  refused "outside --dir" --tests "$T/repo/tests"
+  echo 'x = 1' >"$T/hidden/app.py"
+  refused "only test files" --file app.py
+  mv "$T/hidden/app.py" "$T/app.kept"
+  printf 'def double(n):\n    return n + n\n' >"$T/repo/app.py"
+  refused "passes without any change"
+}
+
+@test "limits during a session: tool calls, identical calls, time, memory" {
+  edits "$RIGHT"
+  calls 41
+  run fix
+  echo "$output"
+  [ "$(result .reason)" = tool-calls ]
+  calls 4 same
+  run fix
+  [ "$(result .reason)" = repeated-call ]
+  calls 1
+  edits "sleep 8"
+  jq '.timeout = 1' "$CCXP_LOCAL_CONFIG" >"$T/c.json" && mv "$T/c.json" "$CCXP_LOCAL_CONFIG"
+  run fix
+  [ "$(result .reason)" = timeout ]
+  jq '.timeout = 30' "$CCXP_LOCAL_CONFIG" >"$T/c.json" && mv "$T/c.json" "$CCXP_LOCAL_CONFIG"
+  edits "echo 4 >$T/bin/pressure; sleep 8"
+  run fix
+  [ "$status" -eq 9 ]
+  [[ "$output" == *"memory pressure"* ]]
+}
+
+@test "a lane that cannot be proven local starts no model" {
+  printf '#!/bin/bash\nprintf "p1\\ncssh\\n"\n' >"$T/bin/lsof"
+  refused "not held by ollama"
+}
+
+@test "macOS: both real sandboxes hold (no network, no write outside, no home read, tests and .git read-only)" {
+  [ -x /usr/bin/sandbox-exec ] || skip "sandbox-exec is macOS only; the local-fence workflow runs this check there"
+  run python3 "$CODEFIX" fence-check
+  [ "$status" -eq 0 ]
+  [[ "$output" == "fence ok"* ]]
+}
