@@ -12,7 +12,7 @@
 # Merge commits are ignored. So are claim-tool commits (a `Ccxp-Tool:` trailer, or the
 # legacy "chore(todo): [release ]claim T<id>" headline from before the trailer) when every
 # file in the PR is under dev/TODO or dev/PARKING: the tool commits without a Claude
-# trailer, so they are not a human step. Any other commit, or any other file, still counts. The denominator is every PR created in the window
+# trailer, so they are not a human step. (gh lists at most 100 files per PR; a claim PR has 1-2.) Any other commit, or any other file, still counts. The denominator is every PR created in the window
 # (human-authored ones count as interventions). The trace only sees running
 # ledger rows, so a finished job has an empty prompt/context.
 # Ledger side (counts only): Next items a human closed in the window, and
@@ -55,7 +55,7 @@ function interventions-main() {
     def isbot: (. // "") | test("bot|^github-actions$"; "i");
     def task: ((.headRefName + " " + .title) | ascii_upcase
                | capture("(?<t>T[0-9]{8}-[0-9]{6})") | .t) // "";
-    def toolc: ((.messageBody // "") | test("^Ccxp-Tool: "; "m"))
+    def toolc: ((.messageBody // "") | test("(^|\n)Ccxp-Tool: "))
                or ((.messageHeadline // "") | test("^chore\\(todo\\): (release )?claim T[0-9]{8}-[0-9]{6}"));
     ($led.running // []) as $run
     | [ $prs[] | select(.createdAt >= $since)
