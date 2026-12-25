@@ -67,8 +67,11 @@ data() { run bash "$DATA" --dir "$R" "$@"; }
   : > "$R/dev/JOURNAL/2026-11-05-daily-summary.md"
   cat > "$THREADS_FILE" <<'J'
 {"T20000101-000011":{"channel_id":"C1","message_ts":"1","type":"design","summary":"which way","sent_at":"2026-10-29T00:00:00Z","resolved":false},
- "T20000101-000012":{"channel_id":"C1","message_ts":"2","type":"design","summary":"done","sent_at":"2026-10-29T00:00:00Z","resolved":true}}
+ "T20000101-000012":{"channel_id":"C1","message_ts":"2","type":"design","summary":"done","sent_at":"2026-10-29T00:00:00Z","resolved":true},
+ "T20000101-000013":{"channel_id":"C1","message_ts":"3","type":"design","summary":"which way","sent_at":"2026-10-29T00:00:00Z","resolved":false}}
 J
+  mkdir -p "$R/dev/TODO"
+  printf -- '---\nstatus: Design\n---\n\n# T20000101-000013: pick a way\n' > "$R/dev/TODO/T20000101-000013-pick.md"
   data --date 2026-10-30
   [ "$status" -eq 0 ]
   jq -e '.errors == {}' <<<"$output"
@@ -78,8 +81,8 @@ J
   [ "$(jq -r '.open_prs | length' <<<"$output")" -eq 4 ]
   [ "$(jq -r '.journal_yesterday | join(",")' <<<"$output")" = "2026-10-29-T20000101-000011-thing.md,2026-10-29-daily-summary.md" ]
   [ "$(jq -r '.previous_summary' <<<"$output")" = "dev/JOURNAL/2026-10-29-daily-summary.md" ]
-  [ "$(jq -r '.threads | map(.key) | join(",")' <<<"$output")" = "T20000101-000011" ]
-  [ "$(jq -r '.threads[0].summary' <<<"$output")" = "which way" ]
+  [ "$(jq -r '.threads | map(.key) | join(",")' <<<"$output")" = "T20000101-000013" ]
+  [ "$(jq -r '.threads[0].summary' <<<"$output")" = "Design: pick a way" ]
   [ "$(jq -r '.ipm_file' <<<"$output")" = "" ]
   [ "$(jq -r '.nightly.total, (.nightly.failures | length), .nightly.failures[0].name' <<<"$output" | paste -sd, -)" = "3,1,Nightly B" ]
   # the one task journal dated yesterday ships from an unattributed location
@@ -336,4 +339,32 @@ mut() { jq "$2" "$FX_DIR/$1" > "$BATS_TEST_TMPDIR/m-$1"; printf '%s' "$BATS_TEST
   STANDUP_GH="bash $BATS_TEST_TMPDIR/wrapgh.sh --tag x" data --date 2026-10-30
   [ "$status" -eq 0 ]
   jq -e '.errors == {}' <<<"$output"
+}
+
+# thread_task <id> <dir> <status-line|-> : a task file in dev/<dir>
+thread_task() {
+  mkdir -p "$R/dev/$2"
+  if [ "$3" = - ]; then printf '# %s: title of %s\n' "$1" "$1" > "$R/dev/$2/$1-x.md"
+  else printf -- '---\n%s\n---\n\n# %s: title of %s\n' "$3" "$1" "$1" > "$R/dev/$2/$1-x.md"; fi
+}
+
+@test "standup-data: threads drop closed tasks, tasks without a file and Done files; keep the rest with current status" {
+  seed_gh
+  mkdir -p "$R/.claude/state" "$R/dev/JOURNAL"
+  : > "$R/dev/JOURNAL/2026-10-01-T20000101-000021-closed.md"
+  thread_task T20000101-000022 TODO "status: Done"
+  thread_task T20000101-000023 PARKING "status: Open"
+  thread_task T20000101-000024 TODO "status: In Progress"
+  thread_task T20000101-000025 TODO -
+  e() { printf '"%s":{"channel_id":"C","message_ts":"1","type":"x","summary":"old text","sent_at":"2026-10-29T00:00:00Z","resolved":false}' "$1"; }
+  { echo '{'; e T20000101-000021-pr21; echo ,; e T20000101-000022; echo ,; e T20000101-000023; echo ,
+    e T20000101-000024-pr24; echo ,; e T20000101-000025; echo ,; e T20000101-000026; echo ,; e plain-key; echo '}'; } > "$THREADS_FILE"
+  data --date 2026-10-30
+  [ "$status" -eq 0 ]
+  jq -e '.errors == {}' <<<"$output"
+  [ "$(jq -r '.threads | map(.key) | sort | join(",")' <<<"$output")" = "T20000101-000023,T20000101-000024-pr24,T20000101-000025,plain-key" ]
+  [ "$(jq -r '.threads[] | select(.key=="T20000101-000023") | .summary' <<<"$output")" = "Open: title of T20000101-000023" ]
+  [ "$(jq -r '.threads[] | select(.key=="T20000101-000024-pr24") | .summary' <<<"$output")" = "In Progress: title of T20000101-000024" ]
+  [ "$(jq -r '.threads[] | select(.key=="T20000101-000025") | .summary' <<<"$output")" = "unknown: title of T20000101-000025" ]
+  [ "$(jq -r '.threads[] | select(.key=="plain-key") | .summary' <<<"$output")" = "old text" ]
 }
