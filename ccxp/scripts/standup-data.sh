@@ -31,7 +31,8 @@
 #       rule needs run history and stays with the caller.
 #   journal_yesterday[basename]         dev/JOURNAL files dated yesterday
 #   previous_summary                    newest dev/JOURNAL/*-daily-summary.md dated <= today, or ""
-#   threads[{key,type,sent_at,summary}] unresolved escalations
+#   threads[{key,type,sent_at,summary}] unresolved escalations whose task is open in dev/TODO or dev/PARKING
+#       of --dir (closed, Done and file-less tasks dropped); summary = "<status>: <title>" from the task file
 #   ipm_file                            current committed IPM path, or ""
 #   nightly{since,total,failures[{id,name,createdAt}]}
 #   attribution{rows[{location,class,shipped,in_flight,total}]}  [] on a no-data day
@@ -123,9 +124,35 @@ s_prev() {
   done
   jq -n -c --arg p "$best" '$p'
 }
+# task_line <id>: "<status>: <title>" from the task's file in dev/TODO or dev/PARKING;
+# prints nothing (exit 1) when the task has no open file here, is closed in dev/JOURNAL or says status: Done.
+task_line() {
+  local id="$1" f st title
+  compgen -G "dev/JOURNAL/*${id}-*.md" >/dev/null && return 1
+  f="$(compgen -G "dev/TODO/${id}-*.md" | head -n 1)"
+  [ -n "$f" ] || f="$(compgen -G "dev/PARKING/${id}-*.md" | head -n 1)"
+  [ -n "$f" ] || return 1
+  st="$(awk '/^---[[:space:]]*$/ { if (++n == 2) exit; next } n == 1 && /^status:/ { sub(/^status:[[:space:]]*/, ""); print; exit }' "$f")"
+  title="$(grep -m1 '^# ' "$f" | sed -E 's/^# +(T[0-9]+-[0-9]+: *)?//')"
+  [ "$st" = Done ] && return 1
+  printf '%s: %s\n' "${st:-unknown}" "$title"
+}
+# Unresolved escalations, checked against the task files here (the threads file is per clone and
+# can hold entries whose task closed elsewhere): a closed task or one with no file is dropped,
+# a kept entry shows the task's current status and title instead of the text sent at escalation.
 s_threads() {
-  bash "$ROOT/_threads/threads.sh" list --unresolved 2>/dev/null \
-    | jq -R -s -c 'split("\n") | map(select(length>0) | split("\t") | {key:.[0], type:.[2], sent_at:.[3], summary:.[4]})'
+  local raw key id line map='{}'
+  raw="$(bash "$ROOT/_threads/threads.sh" list --unresolved 2>/dev/null)" || return 1
+  raw="$(jq -R -s -c 'split("\n") | map(select(length>0) | split("\t") | {key:.[0], type:.[2], sent_at:.[3], summary:.[4]})' <<<"$raw")" || return 1
+  while IFS= read -r key; do
+    [ -n "$key" ] || continue
+    id="${key%%-pr[0-9]*}"
+    if [[ "$key" == T* ]]; then
+      if line="$(task_line "$id")"; then map="$(jq -c --arg k "$key" --arg v "$line" '. + {($k): $v}' <<<"$map")"
+      else map="$(jq -c --arg k "$key" '. + {($k): null}' <<<"$map")"; fi
+    fi
+  done < <(jq -r '.[].key' <<<"$raw")
+  jq -c --argjson m "$map" 'map(.key as $k | select(($m | has($k) | not) or $m[$k] != null) | if $m[$k] then .summary = $m[$k] else . end)' <<<"$raw"
 }
 s_ipm() { jq -n -c --arg p "$(IPM_TODAY="$today" bash "$ROOT/_ipm/current.sh" dev/JOURNAL 2>/dev/null)" '$p'; }
 s_nightly() {
