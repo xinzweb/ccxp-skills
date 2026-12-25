@@ -228,7 +228,8 @@ def test_profile(root):
     r = quoted(root)
     return ("(version 1)(deny default)(import \"bsd.sb\")"
             "(allow process-exec process-fork)(allow signal (target same-sandbox))(allow sysctl-read)(allow pseudo-tty)"
-            "(deny mach-lookup)"   # bsd.sb allows a few; the tests need none
+            # bsd.sb allows a few by name, which a bare (deny mach-lookup) does not take back; the tests need none
+            '(deny mach-lookup (global-name-regex #".") (xpc-service-name-regex #"."))'
             "(allow file-read*)"
             "(deny process-exec %s)"   # the programs that hand work to a process outside the sandbox
             '(deny file-read* (subpath "/Users") (subpath "/Volumes") (subpath "/private/tmp") (subpath "/private/var/tmp")'
@@ -439,6 +440,13 @@ def try_tests(args, stdout, sandbox):
     return 0 if code == 0 else 7
 
 
+# 0 when this process can reach a mach service that bsd.sb allows by name
+LOOKUP = ("import ctypes,sys; c=ctypes.CDLL(None); p=ctypes.c_uint(); "
+          "sys.exit(any(c.bootstrap_look_up(ctypes.c_uint.in_dll(c,\"bootstrap_port\"), n, ctypes.byref(p))==0 for n in "
+          "(b\"com.apple.cfprefsd.agent\", b\"com.apple.cfprefsd.daemon\", b\"com.apple.trustd\", "
+          "b\"com.apple.system.opendirectoryd.libinfo\")) == 0)")
+
+
 def fence_check(stdout, sandbox):
     """Real sandbox-exec: what each profile must allow and refuse. No model, no network packet leaves the machine."""
     with tempfile.TemporaryDirectory(prefix="codefix-") as work, tempfile.TemporaryDirectory(prefix="other-") as other:
@@ -454,7 +462,7 @@ def fence_check(stdout, sandbox):
         def ask(profile, checks):
             script = probe + "".join('t %s %s\n' % (n, "'%s'" % c) for n, c in checks)
             run = subprocess.run([sandbox, "-p", profile, "/bin/bash", "-c", script], capture_output=True, text=True,
-                                 timeout=60, env={"PATH": "/usr/bin:/bin"}, cwd="/")
+                                 timeout=60, env={"PATH": "/usr/bin:/bin", "LOOKUP": LOOKUP}, cwd="/")
             return run.stdout.split("\n")[:-1]
 
         net = "exec 3<>/dev/udp/192.0.2.1/9 && echo x >&3"
@@ -464,10 +472,11 @@ def fence_check(stdout, sandbox):
                                        ("read-var-tmp", 'cat "%s"' % shared.name),
                                        ("read-home", 'ls %s' % quoted(os.path.expanduser("~"))),
                                        ("network", net), ("launchd", "/bin/launchctl submit -l codefix-probe -- /usr/bin/true"),
-                                       ("keychain", "/usr/bin/security list-keychains")])
+                                       ("keychain", "/usr/bin/security list-keychains"),
+                                       ("mach-services", "%s -I -c \"$LOOKUP\"" % sys.executable)])
         want = ["write-inside allowed", "write-outside refused", "read-other refused", "read-var-tmp refused",
                 "read-home refused",
-                "network refused", "launchd refused", "keychain refused"]
+                "network refused", "launchd refused", "keychain refused", "mach-services refused"]
         got += ask(session_profile(9, copy, scratch, ["t.bats"]), [
             ("edit-copy", 'echo x > "%s/a"' % copy), ("edit-test", 'echo x > "%s/tests/a"' % copy),
             ("edit-named-test", 'echo x > "%s/t.bats"' % copy), ("edit-git", 'echo x > "%s/.git/config"' % copy),
