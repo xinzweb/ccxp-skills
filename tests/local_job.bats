@@ -631,12 +631,15 @@ batch() { local q="$1"; shift; job run --kind batch --dir "$BATS_TEST_TMPDIR/wor
   run picture "How many dots?" --answer value --file '*.png'
   [ "$status" -eq 0 ]; jq -e '.[0].answer == "12"' "$(result_of)"
   chats | jq -e '.messages[0].content | contains("short value")'
+  replies "$(say '{"answer":"\ud83d"}')"
+  run picture "How many dots?" --answer value --file a.png
+  [ "$status" -eq 7 ]
   replies "$(say 'I think yes')"
   run picture "Is there a circle?" --file a.png
   [ "$status" -eq 7 ]
   [[ "$output" == *"failed_answers=1 reason=check-form:1-of-1,number-1"* ]]
   jq -e '.[0].answer == null' "$(result_of)"
-  score | grep -Eq '^local +picture +0 +1 +1$'
+  score | grep -Eq '^local +picture +0 +2 +1$'
 }
 
 @test "picture: refused without vision, for another file type, a private or outside file, or without --file" {
@@ -763,12 +766,19 @@ print("ok")' "$REPO_ROOT/agent-pairing/scripts"
   run batch "x" --file '*.txt'
   [ "$status" -eq 6 ]; [[ "$output" == *"failed_pieces=5"*"reason=no-answer"* ]]
   [ "$(chat_count)" = 3 ]
+  export CCXP_LOCAL_DIR="$BATS_TEST_TMPDIR/state3"
+  rm "$BATS_TEST_TMPDIR/ollama/chats"
+  replies "$(say '{"items":[]}')" "$(say '{"items":[]}')" '{"status":500}'
+  run batch "x" --file '*.txt'   # the last three get nothing: the same exit
+  [ "$status" -eq 6 ]; [[ "$output" == *"failed_pieces=3"*"reason=no-answer"* ]]
+  score | grep -Eq '^local +batch +0 +0 +1$'
+  rm "$BATS_TEST_TMPDIR/ollama/chats"
   export CCXP_LOCAL_DIR="$BATS_TEST_TMPDIR/state2"
   replies "$(say '{"items":[]}')"
   echo 2 >"$BATS_TEST_TMPDIR/ollama/pressure_after"
   run batch "x" --file '*.txt'
   [ "$status" -eq 9 ]; [[ "$output" == *"reason=memory"* ]]
-  [ "$(chat_count)" = 4 ]
+  [ "$(chat_count)" = 1 ]
   score | grep -Eq '^local +batch +0 +0 +1$'
 }
 

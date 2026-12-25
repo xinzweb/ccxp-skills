@@ -137,7 +137,7 @@ def picture_answer(text, value):
     answer = answer.strip()
     if not value:
         return answer.lower() if answer.lower() in ("yes", "no", "unclear") else None
-    if not 0 < len(answer) <= 80 or re.search(r"[\x00-\x1f\x7f]", answer):
+    if not 0 < len(answer) <= 80 or re.search(r"[\x00-\x1f\x7f\ud800-\udfff]", answer):   # half a surrogate pair too
         return None
     return "unclear" if answer.lower() == "unclear" else answer
 
@@ -251,7 +251,7 @@ def ask_all(requests, body, chat, stop):
         tokens[0] += used_in
         tokens[1] += used_out
         replies.append(text)
-    return replies, tokens, "no-answer" if lost == len(requests) else None
+    return replies, tokens, "no-answer" if broken >= FAILED_IN_A_ROW or lost == len(requests) else None
 
 
 def run_pictures(requests, value, chat, stop):

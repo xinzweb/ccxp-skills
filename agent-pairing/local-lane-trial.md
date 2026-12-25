@@ -26,7 +26,7 @@
 - **The quotes check does not catch a wrong field**: the three wrong notes had true quotes. It catches invented text, not a mistake in reading it. Check the values that matter against the files.
 - **First wording of the request**: items came back without `quote` (7 of 12, 6 of 14, 14 of 14 items); the launcher failed those jobs. Showing the shape of an item fixed it.
 - **One more sentence** ("all its keys together in one object"), 6 runs: the notes stayed at 9 of 12 with no split, but the 8-piece log lost a delay (`sensor`, 13 of 14) in 5 of them. A silent miss is worse than a split that `--expect` sees, so the sentence is not in.
-- **With thinking**: the notes got worse (7 of 12, items split apart), so batch runs without it.
+- **With thinking** (1 run): 7 of 12 notes, with 20 objects for 12 notes and twice the time, so batch runs without it.
 
 ## What this means
 
