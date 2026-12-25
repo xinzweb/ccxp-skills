@@ -16,6 +16,9 @@
 # were skipped and why) goes to stderr so stdout stays machine-parseable
 # (one-line JSON object, or nothing).
 #
+# Hold: a PR that hold-gate.sh refuses (draft, `hold` label, or a hold statement in its
+# title/body; T20261225-386541) is skipped the same way, before the ownership check.
+#
 # Do-not-touch list: PRs deliberately parked (never auto-picked, whatever
 # their ownership verdict). Entries are `<owner>/<repo>#<number>`, separated
 # by spaces or commas, matched against the current repo.
@@ -36,6 +39,7 @@ set -euo pipefail
 # Bare `gh`; sibling scripts resolve relative to this script's own directory.
 # Overridable via env var for hermetic BATS tests (stub scripts).
 GH_SH="${GH_SH:-gh}"
+HOLD_GATE_SH="${HOLD_GATE_SH:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/hold-gate.sh}"
 TASK_CLAIM_SH="${TASK_CLAIM_SH:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../_session" && pwd)/task_claim.sh}"
 
 AUTO_PICK_DEFAULT_DO_NOT_TOUCH="Synx-Data-Labs/synxdb-build-pipeline#2590"
@@ -67,6 +71,12 @@ function auto-pick-main() {
 
     if auto-pick-parked "$slug" "$number"; then
       printf 'auto-pick: skipping PR #%s (do-not-touch list)\n' "$number" >&2
+      continue
+    fi
+
+    # A PR on hold (draft, `hold` label, hold statement) or unreadable for that check is never picked.
+    if ! bash "$HOLD_GATE_SH" "$number" 2>/dev/null; then
+      printf 'auto-pick: skipping PR #%s (on hold, or hold state unreadable)\n' "$number" >&2
       continue
     fi
 

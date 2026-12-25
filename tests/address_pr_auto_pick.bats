@@ -15,6 +15,9 @@ SCRIPT="$REPO_ROOT/address-pr/scripts/auto-pick.sh"
 setup() {
   fakebin="$BATS_TEST_TMPDIR/fakebin"
   mkdir -p "$fakebin"
+  # no PR is on hold here; the hold gate has its own tests (address_pr_hold_gate.bats)
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$fakebin/hold-ok.sh"
+  export HOLD_GATE_SH="$fakebin/hold-ok.sh"
 }
 
 # Write a gh-stub that answers `pr list --author @me --state open --json

@@ -153,7 +153,7 @@ Skills are named in two tiers: a plain verb (`/drive`, `/task`) or a domain with
 | `diagnose` | Feedback-loop-first debugging discipline (redaction, minimise, ranked hypotheses) ported from `mattpocock/skills`; the `/drive` Phase 3.5 stuck gate |
 | `check` | `/check design\|probe\|secrets\|docs\|done`: score a design doc (`design`), probe code quality of the touched files (`probe`), check a diff for secret-handling problems (`secrets`), proof-read a markdown doc (`docs`), or verify with fresh evidence before saying done (`done`) |
 | `iterate` | Adversarial frontier-round interview of a task/plan before implementation; the `/ipm` step 3 pre-IPM design pass |
-| `pr` | `/pr address\|land\|cleanup`: address a PR (CI, review, test plan, tiered merge; a repo's `dev/address-pr-trusted-authors.txt` lists extra PR authors it may merge), commit and push changes and open a PR, or clean up branches after merged PRs |
+| `pr` | `/pr address\|land\|cleanup`: address a PR (CI, review, test plan, tiered merge, never of a draft, a `hold`-labelled PR or one whose text says not for merge; a repo's `dev/address-pr-trusted-authors.txt` lists extra PR authors it may merge), commit and push changes and open a PR, or clean up branches after merged PRs |
 | `retro` | Weekly retrospective — metrics, analysis, action items |
 | `distill` | Review the agent's decisions against persona, skills and tools: `review` (dry-run), `d<n>`, `apply` (file conversion tasks, retire enforced decisions); `/retro` Phase 4f calls it |
 | `memory` | `/memory distill`: review the current clone's auto-memory, prune stale entries, turn recurring memories into a durable skill, doc or hook change |
