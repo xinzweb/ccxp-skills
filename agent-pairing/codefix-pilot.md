@@ -73,7 +73,7 @@ The tests are [`tests/local_codefix.bats`](../tests/local_codefix.bats); the two
 Not covered:
 
 - The session's reads are confined by `--restricted`, not by the sandbox, as for the other session kinds.
-- A test process that starts its own session outlives the kill. It stays in the sandbox, and its processor time is limited.
+- A test process that starts its own session outlives the kill. It stays in the sandbox, and only the processor time of each such process is limited: a sleeper stays.
 - Outside the home and temp folders, the sandboxed tests can read what any process of the user can.
 
 The pilot ran before the review of its PR tightened the test sandbox and the output handling.
