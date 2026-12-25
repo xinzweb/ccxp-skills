@@ -144,10 +144,22 @@ STUB
   rm "$T/bin/refuse"
   CCXP_SCOUT=0 run_scout
   [ "$status" -eq 10 ]
+  echo '{"scout": false}' >"$CCXP_LOCAL_CONFIG"
   CCXP_SCOUT="" run_scout
   [ "$status" -eq 10 ]
-  [[ "$output" == *"not switched on"* ]]
-  echo '{"scout": true}' >"$CCXP_LOCAL_CONFIG"
+  [[ "$output" == *'"scout": false'* ]]
+}
+
+@test "on by default where the lane is set up, off where it is not" {
+  echo '{}' >"$CCXP_LOCAL_CONFIG"
+  CCXP_SCOUT="" run scout on
+  [ "$status" -eq 0 ]
+  export CCXP_LOCAL_CONFIG="$T/none.json"      # no config file and no job so far
+  CCXP_SCOUT="" run scout on
+  [ "$status" -eq 10 ]; [[ "$output" == *"not set up"* ]]
+  CCXP_SCOUT=1 run scout on                    # asked for by name
+  [ "$status" -eq 0 ]
+  mkdir -p "$CCXP_LOCAL_DIR/jobs"
   CCXP_SCOUT="" run scout on
   [ "$status" -eq 0 ]
 }

@@ -15,8 +15,9 @@ the model) and --word (a plain word search beside the list) are what catch somet
 
 The list carries quotes into a Claude brief: never point it at a folder whose text must stay local.
 
-Switch: CCXP_SCOUT=1|0, else "scout": true|false in the lane's config file, else off. More than 2 redone in the last
-20 judged lists (under 9 of 10) switches it off until `reset`. State: <lane state dir>/scout/.
+Switch: CCXP_SCOUT=1|0, else "scout": true|false in the lane's config file, else on where the lane is set up (its config
+file is there, or it has run a job). More than 2 redone in the last 20 judged lists (under 9 of 10) switches it off until
+`reset`. State: <lane state dir>/scout/.
 
 Exit: 0 list written (or switched on), 2 usage, 10 no list.
 """
@@ -35,7 +36,6 @@ PLUGIN = os.path.dirname(os.path.dirname(HERE))
 LAUNCHER = os.path.join(HERE, "local-job.py")
 LEDGER = os.path.join(PLUGIN, "hud", "scripts", "ledger.sh")
 NONE = 10
-DEFAULT_ON = False      # on only after a pilot found at least 9 of 10 places and saved Claude tokens
 PACKET_BYTES = 4500     # about 1,500 tokens: watching never costs what reading would have
 LIST_MAX = 30
 NEAR = 5                # lines around a known place, or between two opinions, that count as the same place
@@ -97,6 +97,11 @@ def judged():
     return sorted(cards)
 
 
+def lane_is_set_up():
+    """A config file, or a job it has run: the same test as the lane's reminder in ledger.sh."""
+    return os.path.isfile(lane.config_path()) or os.path.isdir(os.path.join(lane.state_dir(), "jobs"))
+
+
 def switched_off(stdout):
     """Why the list is off, or None. The line for the owner is printed once."""
     value = os.environ.get("CCXP_SCOUT")
@@ -104,8 +109,10 @@ def switched_off(stdout):
         return "CCXP_SCOUT=0"
     if value != "1":
         try:
-            if not lane.load_config().get("scout", DEFAULT_ON):
-                return "not switched on (\"scout\": true in the lane's config, or CCXP_SCOUT=1)"
+            if not lane.load_config()["scout"]:
+                return "\"scout\": false in the lane's config"
+            if not lane_is_set_up():
+                return "the local lane is not set up (agent-pairing/local-lane.md)"
         except lane.Fail:
             return "the lane's config file is refused"
     last = judged()[-20:]

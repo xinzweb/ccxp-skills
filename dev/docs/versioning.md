@@ -37,6 +37,12 @@ How this repo numbers its releases (the "bacver" scheme: a version number tells 
 
 These are MINOR when the caller sees something new or different, and PATCH when nothing visible changes.
 
+## New features and their off switch
+
+- A new feature ships **on by default**, with one switch that turns it off (MINOR). A feature that needs a set-up is on where that set-up exists.
+- The same PR adds a row for the switch to `dev/DEPRECATIONS.md`, with its removal task.
+- When the feature gave no trouble, a later release removes the switch. That is **always MAJOR**: a caller may have it set.
+
 ## Batches
 
 - Classify each change since the last tag, then bump to the **most severe level found** (most-severe-wins).
