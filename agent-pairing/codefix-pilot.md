@@ -28,6 +28,19 @@
 - **Wall time** (tests before and after included): median 55 s, 36 to 363 s, 17 minutes in all. The long ones are slow test files.
 - **Local tokens**: 411,627. No diff left its named files or touched a test.
 
+## New pieces
+
+The owner decided during the pilot that the local model may also write new things. Three small features of past commits, same method, reported apart from the 10 fixes.
+
+| Commit | New piece | Passed | Model s | Total s | Local tokens | Tool calls | Review |
+|---|---|---|---|---|---|---|---|
+| `59bb4032` | `rulebook-path.sh`, a new script | second try | 260 | 268 | 417743 | 32 | repair: 127 lines where 50 do, with two JSON readers nobody asked for |
+| `6e5e0344` | `stamp-scheduled.sh --this-week` | first try | 58 | 64 | 126775 | 11 | as is |
+| `81276b56` | `repos.sh`: bus address in a refusal | first try | 108 | 165 | 417575 | 13 | repair: a profile folder with a space in its name is cut off, and the hidden test does not see it |
+
+- **Passed**: 3 of 3, 2 on the first try. **Review repairs**: 2 of 3, one of them large.
+- A new test helper cannot be asked for: test files are read-only for the model.
+
 ## Cases that could not be judged
 
 22 fixes were tried to get 10.
@@ -45,13 +58,18 @@
 | Local: writing the description | about 340 out | this job's transcript (13 written in 2 messages); thinking included, the fix already known |
 | Local: the description's text alone | about 143 out | 5,700 characters for 10, / 4 |
 | Local: reading the model's diff | about 445 in | 17,814 characters for 10, / 4 |
-| Whole flow, direct against local, on the same fix | **not measured** | no fix was done twice |
+| New pieces, direct: edit message / edit calls alone | about 2,925 / 1,085 out | transcripts, 3 cases |
+| New pieces, local: writing the description / its text | about 535 / 205 out | this job's transcript |
+| New pieces, local: reading the model's diff | about 1,030 in | 12,369 characters for 3, / 4 |
+| Whole flow, direct against local, on the same change | **not measured** | no change was done twice |
 
-- **Why 2,060 against 340 settles nothing**: the first number holds the work of deciding what code to write; the second was taken after that work was done, from reading the real fix.
-- **Text against text** the local way writes about 500 output tokens less per fix, then reads about 445, repairs 3 in 10, and needs one more turn when the run is in the background, as the lane asks. One turn re-reads the job's context: about 230,000 cached tokens in this job.
-- **The descriptions are not much shorter than the fixes**: 5,700 characters against 9,766 characters of changed lines.
+- **The parts lean to a saving**: Claude writes less the local way, by both ways of counting, more so for the new pieces. Reading the diff costs less per token than writing.
+- **They do not show one**:
+  - The descriptions were written after reading the real change. The 2,060 and 2,925 hold the work of deciding what code to write; the 340 and 535 were taken after that work was done.
+  - 5 of the 13 diffs needed a repair, each another turn. A run in the background, as the lane asks, adds one more. One turn re-reads the job's context: about 230,000 cached tokens in this job, far more than the few hundred output tokens saved.
+  - The Claude agent that writes the test, reviews and merges runs either way.
 
-So the saving the task asks for is not shown. To reopen: do the same 10 fixes by two fresh Claude jobs each way and compare their totals.
+So the saving the task asks for is not shown, and by its rule nothing ships. To settle it: do the same 10 fixes by two fresh Claude jobs each way and compare their totals.
 
 ## What held, in code
 
@@ -79,6 +97,8 @@ Not covered:
 The pilot ran before the review of its PR tightened the test sandbox and the output handling.
 
 ## Appendix: what the model was told
+
+The 10 fixes first, then the 3 new pieces.
 
 **`e605aeee`**
 
@@ -153,4 +173,26 @@ address-pr/scripts/force-claim.sh, function prepare, does not roll back complete
 1. When the fetch of origin/main fails, it goes on with a possibly stale clone. Expected: refuse with "cannot fetch origin/main to check that this clone is fresh".
 2. When prepare starts from a detached HEAD, a failure does not put HEAD back and leaves the new claim branch. Expected: remember the branch name, or the commit when detached, and restore that.
 3. The undo step restores only the one task file, so other files the failed takeover wrote stay and block the checkout. The tree was clean at the start, so undo may reset the whole tree (hard reset to HEAD) before going back and deleting the branch.
+```
+
+**`59bb4032`**
+
+```text
+Write a new script agent-pairing/scripts/rulebook-path.sh (bash, `set -uo pipefail`, functions, sourceable, with a short header comment). It prints the effective path of a customer rule book, one line, or nothing. It always exits 0 and is read-only: it creates no file or folder.
+Source of the path, in this order: (1) the variable CCXP_RULEBOOK_FILE when set and not empty; (2) the string key "path" of the JSON file ccxp-rulebook.json in the Claude profile folder. Find the profile folder with the repo's helper _session/profile-dir.sh (read it to see how to source it and what it provides). A missing file, bad JSON, a non-object, a non-string or an empty "path" print nothing.
+Path forms: "~" and a leading "~/" expand to $HOME. A relative path is resolved against CCXP_RULEBOOK_BASE when set, else the git top level of the current folder, else the current folder. An absolute path is printed as is.
+```
+
+**`6e5e0344`**
+
+```text
+In _ipm/stamp-scheduled.sh add a second form: stamp-scheduled.sh --this-week <task-file> [yyyy-mm-dd].
+It stamps the Monday of the calendar week of the given date (default: today, which is IPM_TODAY when set), with none of the existing tier logic (no IPM file, no API lookup). Unlike the current/next modes: a scheduled: value that is later than that Monday, empty or unreadable is replaced by the Monday; a value already before that Monday is left as it is. It prints the effective date, as the other modes do. The current/next behaviour is unchanged. Document the form in the header comment and the usage line.
+```
+
+**`81276b56`**
+
+```text
+In _repos/repos.sh, function repos-soft-switch-gate: the refusal message must also name the bus address the new session will get, as "; the new session is reachable on the bus as <profile name>/<anchor>", placed right before "; open it yourself: ...". <anchor> is the same value that follows --anchor at the end of the message.
+The profile check (repo-profile.sh) prints "<verdict> <profile dir or ->" on its first line; use the dir. <profile name> is what _bus/bus.sh would give a session of that profile folder: its bus config "name", else the folder's name (function bus_name, which reads CCXP_PROFILE_DIR; the caller's own CCXP_BUS_NAME must be ignored). If no dir is known, or bus_name gives nothing usable, write the literal <profile>. If that profile's bus config says "auto": false (function bus_cfg_auto), leave the whole clause out. Put this in a helper function and source bus.sh in a subshell so nothing leaks into the caller.
 ```

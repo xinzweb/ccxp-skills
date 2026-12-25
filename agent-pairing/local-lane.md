@@ -37,9 +37,9 @@ echo "every delayed shipment, keys part and days" | python3 <plugin-dir>/agent-p
 - **Self-watch**: 3 redone among the last 20 judged jobs of a kind (under 9 of 10) switches that kind off and prints one line for the owner; relay it. `local-job.py reset picture|batch` after a fix.
 - **So judge them**: give `--checks` and run them; where you read a result yourself, say what you found with `ledger.sh checks card <n> --lane local --kind picture|batch --verdict good|redone`. An unjudged job never counts.
 
-## Code fixes: piloted, not a kind
+## Writing code: piloted, not a kind
 
-The local model wrote 10 of 10 small past fixes that passed their hidden tests, but no Claude saving was shown, so there is no `codefix` kind: a code change stays on a Claude model. Numbers, safety rules and the harness: [`codefix-pilot.md`](codefix-pilot.md).
+The local model's code passed the hidden tests for 10 of 10 small past fixes and 3 of 3 small new pieces, but no Claude saving was shown, so there is no `codefix` kind: a code change stays on a Claude model. Numbers, safety rules and the harness: [`codefix-pilot.md`](codefix-pilot.md).
 
 ## Local first in AMBER and RED
 
