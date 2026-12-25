@@ -1,10 +1,14 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: owner request, 2026-12-23
 type: feature
 description: Two more uses of the local lane, closed questions about pictures and batches of files or one long text
 related: T20261223-204860, T20261224-145829
+claimed_by: cc1-9f320372:34c8fff8ee3ef36f
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-21
 ---
 
 # T20261225-413950: Local lane: closed questions about pictures, and batches
