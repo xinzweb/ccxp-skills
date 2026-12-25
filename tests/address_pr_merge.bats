@@ -30,7 +30,7 @@ setup() {
 # pr <author> <head-ref> [rollup-json] [cross-repo]
 pr() {
   jq -n --arg a "$1" --arg h "$2" --arg s "$SHA" --argjson r "${3:-[{\"conclusion\":\"SUCCESS\"\}]}" --argjson x "${4:-false}" \
-    '{author:{login:$a},headRefName:$h,headRefOid:$s,isCrossRepository:$x,statusCheckRollup:$r}' > "$RFX/pr.json"
+    '{isDraft:false,labels:[],title:"t",body:"b",author:{login:$a},headRefName:$h,headRefOid:$s,isCrossRepository:$x,statusCheckRollup:$r}' > "$RFX/pr.json"
 }
 protected() { printf '{"protected":%s}\n' "$2" > "$RFX/branches/${1//\//%2F}.json"; }
 autodelete() { echo "{\"nameWithOwner\":\"acme/repo\",\"defaultBranchRef\":{\"name\":\"main\"},\"deleteBranchOnMerge\":$1}" > "$RFX/repo.json"; }
@@ -346,7 +346,7 @@ not_merged() { [ "$status" -eq 30 ] && refute_calls "$RGH_LOG" '^pr merge'; }
   export TASK_CLAIM_SH="$BATS_TEST_TMPDIR/claim.sh" PR_TASK_ID_SH="$BATS_TEST_TMPDIR/taskid.sh"
   trusted_list "$BOT"
   protected bot/topic false
-  jq -n --arg a "$BOT" --arg s "$SHA" '{author:{login:$a},headRefName:"bot/topic",headRefOid:$s,changedFiles:1,isCrossRepository:false,statusCheckRollup:[{conclusion:"SUCCESS"}]}' > "$RFX/pr.json"
+  jq -n --arg a "$BOT" --arg s "$SHA" '{isDraft:false,labels:[],title:"t",body:"b",author:{login:$a},headRefName:"bot/topic",headRefOid:$s,changedFiles:1,isCrossRepository:false,statusCheckRollup:[{conclusion:"SUCCESS"}]}' > "$RFX/pr.json"
   echo '[{"filename":"a.sh","status":"modified"}]' > "$RFX/files.json"
   merge 7 --match-head "$SHA"; [ "$status" -eq 0 ] || { echo "$stderr"; return 1; }
   # the same, with the real review-state.sh: no clean review comment, no merge
