@@ -66,7 +66,7 @@ The owner decided during the pilot that the local model may also write new thing
 - **The parts lean to a saving**: Claude writes less the local way, by both ways of counting, more so for the new pieces. Reading the diff costs less per token than writing.
 - **They do not show one**:
   - The descriptions were written after reading the real change. The 2,060 and 2,925 hold the work of deciding what code to write; the 340 and 535 were taken after that work was done.
-  - 5 of the 13 diffs needed a repair, each another turn. A run in the background, as the lane asks, adds one more. One turn re-reads the job's context: about 230,000 cached tokens in this job, far more than the few hundred output tokens saved.
+  - 5 of the 13 diffs needed a repair, each another turn. A run in the background, as the lane asks, adds one more. One turn re-reads the job's context: about 230,000 cached tokens in this job, worth more than the 500 to 2,400 written tokens saved per change.
   - The Claude agent that writes the test, reviews and merges runs either way.
 
 So the saving the task asks for is not shown, and by its rule nothing ships. To settle it: do the same 10 fixes by two fresh Claude jobs each way and compare their totals.
