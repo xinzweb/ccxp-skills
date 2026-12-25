@@ -178,6 +178,25 @@ refused() {
   [ "$(result .reason)" = private-text ]
 }
 
+@test "an added line that looks like a diff header is checked, and a huge file is not half shown" {
+  edits "$RIGHT; echo '++ someone@company.org' >>app.py"
+  run fix
+  [ "$(result .reason)" = private-text ]
+  edits "$RIGHT; head -c 1100000 /dev/zero | tr '\\0' 'x' >>app.py"
+  run fix
+  [ "$(result .reason)" = diff-too-large ]
+}
+
+@test "the launcher reads the test output it opened, not what the tests put under its name" {
+  echo OUTSIDE-TEXT >"$T/outside"
+  printf 'def double(n):\n    import os\n    os.remove("../output.txt")\n    os.symlink("%s", "../output.txt")\n    return 0\n' "$T/outside" >"$T/bad.py"
+  edits "cp $T/bad.py app.py"
+  run fix
+  [ "$status" -eq 7 ]
+  ! grep -q OUTSIDE-TEXT "$T"/out/test-*.txt "$T"/bin/prompt-2
+  grep -q HIDDEN-OUTPUT "$T/bin/prompt-2"
+}
+
 @test "security, secret, release, migration and test files, links and too many files are refused" {
   refused "never for security" --file hooks/guard.py
   local f
@@ -187,6 +206,8 @@ refused() {
   refused "read-only for the model" --file tests/test_old.py
   refused "holds a credential" --file settings.py
   refused "not a link" --file link.py
+  mkdir -p "$T/repo/lib" && ln -s ../hooks "$T/repo/lib/x"
+  refused "never for security" --file lib/x/guard.py
   refused "plain relative path" --file ../x.py
   refused "name 1 to 3 files" --file app.py --file other.py --file a.py --file b.py
   run python3 "$T/harness.py" "$CODEFIX" run --dir "$T/repo" --tests "$T/hidden" --test "python3 -m unittest tests/test_fix.py" \
