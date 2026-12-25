@@ -1,10 +1,14 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: owner, 2026-12-23 ("337 file it")
 description: A local-lane job kind where the local model writes a small, already-tested code fix in a throwaway copy and Claude reviews the diff; pilot first
 type: feature
 related: T20261223-166071
+claimed_by: cc1-9f320372:630e6acf94df801c
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-21
 ---
 
 # T20261223-185705: Local lane, a code-fix kind where the local model writes the fix and tests check it
