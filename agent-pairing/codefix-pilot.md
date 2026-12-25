@@ -136,12 +136,12 @@ In _session/clone-lock.sh, function _cl_state_of reports a lock as stale:reboote
 Expected: when the boot ids differ, check the holder first: if its pid ($hp) is alive and its start time (_cl_pid_start) equals the stored one ($hs), the answer is held; otherwise stale:rebooted. The "mine" check stays first. Both branches (with and without clone_lock_self) must behave this way.
 ```
 
-**`9da2e863`**
+**`9da2e863`** (the removed scripts' names are replaced by <...> here: a repo test forbids them)
 
 ```text
-_gh/fresh-base.sh falls back to the script _gh/git.sh when the variable FRESH_BASE_GIT is unset, but that script was removed, so every call without the variable fails.
+_gh/fresh-base.sh falls back to the script _gh/<git forwarder> when the variable FRESH_BASE_GIT is unset, but that script was removed, so every call without the variable fails.
 Expected: the default git command is bare `git` from PATH; FRESH_BASE_GIT still overrides it. Remove what only served the old fallback (the _FB_DIR variable) and correct the header comment.
-In _gh/ci-triage.sh only a comment is stale: it says the gh default is the account-aware wrapper resolved next to the file; it is bare `gh`. No comment or default in either file may name gh.sh or git.sh as a bare command name.
+In _gh/ci-triage.sh only a comment is stale: it says the gh default is the account-aware wrapper resolved next to the file; it is bare `gh`. No comment or default in either file may name <gh forwarder> or <git forwarder> as a bare command name.
 ```
 
 **`f748437e`**
