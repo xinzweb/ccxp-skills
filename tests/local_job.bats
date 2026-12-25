@@ -737,6 +737,25 @@ print("ok")' "$REPO_ROOT/agent-pairing/scripts"
   [ "$status" -eq 7 ]; [[ "$output" == *"failed_pieces=2 items=0"*"check-piece:2-of-2-failed"* ]]
 }
 
+@test "batch: a quote that is no text, half a surrogate and the model's own file key do not pass or crash" {
+  printf 'the pump is late\n' >"$BATS_TEST_TMPDIR/work/a.txt"
+  replies "$(say '{"items":[{"quote":5},{"quote":["the pump",true]},{"quote":"gone"},{"quote":"the pump is late","file":"/var/x.cfg","source":"mail","note":"\ud83d"}]}')"
+  run batch "x" --file a.txt
+  [ "$status" -eq 7 ]
+  [[ "$output" == *"bad_quotes=3 reason=check-quote:3-of-4-items-not-found,number-1,2,3"* ]]
+  jq -e '.[3] | .file == "a.txt" and .file_in_text == "/var/x.cfg" and .source_in_text == "mail" and .note == "?"' "$(result_of)"
+}
+
+@test "batch: a server that gives nothing is exit 6 and not held against the model; one file is at most 2 MB" {
+  replies '{"status":500}'
+  run batch "x" --file app.py
+  [ "$status" -eq 6 ]; [[ "$output" == *"reason=no-answer"* ]]
+  score | grep -Eq '^local +batch +0 +0 +1$'
+  head -c 2000001 /dev/zero | tr '\0' a >"$BATS_TEST_TMPDIR/work/big.txt"
+  run batch "x" --file big.txt
+  [ "$status" -eq 2 ]; [[ "$output" == *"larger than 2000000 bytes"* ]]
+}
+
 @test "batch: no answer three times in a row stops the job; memory pressure during it stops it and is not held against the model" {
   local i
   for i in 1 2 3 4 5; do echo "file $i" >"$BATS_TEST_TMPDIR/work/$i.txt"; done
@@ -765,7 +784,7 @@ print("ok")' "$REPO_ROOT/agent-pairing/scripts"
   replies "$(say '{"items":[]}')"
   run batch "x" --file app.py
   [ "$status" -eq 0 ]
-  chats | jq -e '.keep_alive == 86400 and .options.num_ctx == 8192 and .options.num_predict == 4096'
+  chats | jq -e '.keep_alive == -1 and .options.num_ctx == 8192 and .options.num_predict == 4096'
 }
 
 @test "batch: acceptance checks run on the joined result and mark the scorecard good" {

@@ -834,7 +834,7 @@ def direct_chat(config, host, port, entry, loaded, stay, timeout, think):
     options = {"temperature": 0, "num_predict": max(256, min(8192, context // 2))}
     if is_mlx(entry):
         options["num_ctx"] = context
-    keep = max(config["keep_alive"], int(min(stay, 86400)))
+    keep = -1 if stay > 10 * 365 * 86400 else max(config["keep_alive"], int(stay))   # -1: pinned stays pinned
 
     def chat(body):
         body.update(model=config["model"], stream=False, think=think, keep_alive=keep, options=options)
@@ -972,8 +972,8 @@ def run_job(args, stdin, stdout, stderr, claude, sandbox):
         record.update(stats, result=result, state="failed" if reason else "done", reason=reason,
                       finished_at=time.time())
         save()
-        if not args.form:   # a job the machine stopped says nothing about the model
-            score_card(number, args.kind, "redone" if reason and stopped != "memory" else "unmarked")
+        if not args.form:   # a job that memory or a silent server stopped says nothing about the model
+            score_card(number, args.kind, "redone" if reason and stopped not in ("memory", "no-answer") else "unmarked")
         print("%s %s result=%s seconds=%.1f tokens=%d tool_calls=%d%s%s%s" % (
             label, record["state"], result, record["finished_at"] - record["started_at"],
             stats["input_tokens"] + stats["cache_read_tokens"] + stats["output_tokens"], stats["tool_calls"],
