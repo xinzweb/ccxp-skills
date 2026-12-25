@@ -54,18 +54,21 @@ week() { sim seven_day 604800 "$@"; }
   run day 40 5400 --explain; [[ "${lines[2]}" == *"runs out in 1h"* ]]   # runout 2:30, now 1:30
 }
 
-@test "DAY 25%/h: runs out at 4:00 (cell 8): AMBER from the start of the burn, RED from 75% (3:00)" {
+@test "DAY 25%/h: runs out at 4:00 (cell 8): AMBER from the start of the burn, RED from 80% (3:12), not 5% earlier" {
   run day 25 7200 --explain; [[ "${lines[2]}" == *"marker cell 8"* ]]
   [ "$(day 25 1800)" = AMBER ]     # 0:30, fill 1.25: low fill, marker off the end
   [ "$(day 25 9600)" = AMBER ]     # 2:40, 66.7%
   [ "$(day 25 10500)" = AMBER ]    # 2:55, 72.9%
-  [ "$(day 25 10800)" = RED ]      # 3:00, 75%
+  [ "$(day 25 10800)" = AMBER ]    # 3:00, 75%: RED before d100000224
+  [ "$(day 25 11400)" = AMBER ]    # 3:10, 79.2%
+  [ "$(day 25 11520)" = RED ]      # 3:12, 80%: the fill meets the marker
 }
 
-@test "DAY 22%/h: runs out at 4:33 (cell 9): AMBER, RED from about 4:00" {
+@test "DAY 22%/h: runs out at 4:33 (cell 9): AMBER, RED from about 4:08" {
   run day 22 7200 --explain; [[ "${lines[2]}" == *"marker cell 9"* ]]
   [ "$(day 22 12600)" = AMBER ]    # 3:30, 77%
-  [ "$(day 22 14700)" = RED ]      # 4:05, 89.9%
+  [ "$(day 22 14700)" = AMBER ]    # 4:05, 89.8%
+  [ "$(day 22 15000)" = RED ]      # 4:10, 91.7%
 }
 
 @test "DAY 10%/h: the marker stays on cell 10 and the mode is always GREEN" {
@@ -114,7 +117,7 @@ week() { sim seven_day 604800 "$@"; }
 
 @test "new rule: marker at the end is GREEN, marker off the end with low fill is AMBER" {
   run day 10 7200 --explain; [ "${lines[0]}" = GREEN ]; [[ "${lines[2]}" == *"marker cell 10"* ]]
-  run day 30 3600 --explain; [ "${lines[0]}" = AMBER ]; [[ "${lines[2]}" == *"marker cell 7"* ]]; [[ "${lines[2]}" == *"fill 3 "* ]]   # f 3 is far below p 6.7 - 0.5
+  run day 30 3600 --explain; [ "${lines[0]}" = AMBER ]; [[ "${lines[2]}" == *"marker cell 7"* ]]; [[ "${lines[2]}" == *"fill 3 "* ]]   # f 3 is far below p 6.7
 }
 
 @test "AMBER whenever the run-out comes before the reset, even when the marker is drawn on the last cell (T20261220-896827)" {
@@ -195,15 +198,38 @@ week() { sim seven_day 604800 "$@"; }
 }
 
 @test "hysteresis: a window that was RED stays RED inside the 0.2 cell margin, and without that history it is AMBER" {
-  # 54.8% at 1:30 after 40% at 1:00: fill 5.48 sits 0.57 cell below the marker (5.48 > p - 0.7 but < p - 0.5)
+  # 56.2% at 1:30 after 40% at 1:00: fill 5.62 sits 0.08 cell below the marker (p 5.70): inside the 0.2 cell margin
   export CCXP_HUD_CACHE_DIR="$BATS_TEST_TMPDIR/hyst"
   play five_hour 18000 "0:0" "1800:20" "3600:40" "4500:50"
   [ "$(HUD_RATE_NOW=$((S + 4500)) bash "$UM")" = RED ]       # writes the state
-  play five_hour 18000 "5400:54.8"
+  play five_hour 18000 "5400:56.2"
   [ "$(HUD_RATE_NOW=$((S + 5400)) bash "$UM" --no-write)" = RED ]
   export CCXP_HUD_CACHE_DIR="$BATS_TEST_TMPDIR/fresh"        # same readings, never seen RED
-  play five_hour 18000 "0:0" "1800:20" "3600:40" "5400:54.8"
+  play five_hour 18000 "0:0" "1800:20" "3600:40" "5400:56.2"
   [ "$(HUD_RATE_NOW=$((S + 5400)) bash "$UM" --no-write)" = AMBER ]
+}
+
+@test "a slow window is never RED before it is used up: 95, 97 and 99% are GREEN, 100% is RED (d100000224)" {
+  local u
+  for u in 95 97 99; do
+    export CCXP_HUD_CACHE_DIR="$BATS_TEST_TMPDIR/slow-$u"
+    play seven_day 604800 "0:0" "302400:$u" "576000:$u.1"   # 0.1% in 76 h: no run-out before the reset, 8 h left
+    run bash -c "HUD_RATE_NOW=$((S + 576000)) bash '$UM' --explain --no-write"
+    [ "${lines[0]}" = GREEN ]; [ "${lines[1]}" = "DOP unlimited" ]; [[ "${lines[3]}" == *"marker cell 10"* ]]
+  done
+  export CCXP_HUD_CACHE_DIR="$BATS_TEST_TMPDIR/slow-100"
+  play seven_day 604800 "0:0" "302400:99" "576000:100"
+  [ "$(HUD_RATE_NOW=$((S + 576000)) bash "$UM" --no-write)" = RED ]
+}
+
+@test "a window that was RED leaves RED once no run-out is projected, however full it is (d100000224)" {
+  # the case of 2026-12-25: a fast evening made WEEK RED, then 93% (here 99%) at a crawl stayed RED up to the reset
+  export CCXP_HUD_CACHE_DIR="$BATS_TEST_TMPDIR/stuck"
+  play seven_day 604800 "0:0" "302400:50" "363600:98.9"
+  [ "$(HUD_RATE_NOW=$((S + 363600)) bash "$UM")" = RED ]
+  play seven_day 604800 "576000:99"
+  [ "$(HUD_RATE_NOW=$((S + 576000)) bash "$UM")" = AMBER ]   # the 10 min hold
+  [ "$(HUD_RATE_NOW=$((S + 576700)) bash "$UM")" = GREEN ]
 }
 
 @test "a corrupt state file does not disable the mode (fail open on the state, not on the data)" {

@@ -20,8 +20,10 @@
 #            burst of 5% in the first 2 minutes counts as 5% per 30 minutes (DAY) and the marker stays on cell 10.
 #   projected runout from window start T = e + (1 - u) / r  (r <= 0 or no usage: the window end or later)
 #   marker p = min(10, 10 * T / W) in cells (cell k = k tenths of W); drawn at round(p), at least 1; u >= 1: p = 10 * e / W
-#   colour (d100000190, amended by T20261220-896827): RED when f >= p - 0.5 (hysteresis USAGE_MODE_HYST = 0.2 cell: a window that was
-#           RED stays RED until f < p - 0.7). Else AMBER whenever the window's projected run-out comes before its reset (runout_h not
+#   colour (d100000190, amended by T20261220-896827 and d100000224): RED when f >= p, the fill has reached the projected run-out itself, no
+#           margin before it (hysteresis USAGE_MODE_HYST = 0.2 cell: a window that was RED stays RED until f < p - 0.2, but only while a
+#           run-out before the reset is projected: used never falls before the reset, so at p = 10 it would keep a slow window RED from
+#           98% to the reset). A slow window is thus RED at 100% only. Else AMBER whenever the window's projected run-out comes before its reset (runout_h not
 #           null, i.e. p < 10 with NO rounding: a run-out at 119.9 h of 126 h left is AMBER even though the HUD draws the marker on cell
 #           10); GREEN only when no window runs out before its reset (p = 10; a tolerance of 1e-6 cell keeps a run-out exactly at the
 #           reset GREEN). Nothing used: GREEN.
@@ -38,7 +40,7 @@ _UM_RATE="$_UM_DIR/../../hud/scripts/hud-rate-cache.sh"
 
 USAGE_MODE_SPAN_DAY=1800       # trailing-rate span of the DAY window: one cell of time, seconds (5 h / 10)
 USAGE_MODE_SPAN_WEEK=60480     # ... of the WEEK window: 16.8 h
-USAGE_MODE_HYST="${USAGE_MODE_HYST:-0.2}"        # cells of extra margin before leaving RED
+USAGE_MODE_HYST="${USAGE_MODE_HYST:-0.2}"        # cells of extra margin before leaving RED (only while p < 10)
 USAGE_MODE_WARMUP="${USAGE_MODE_WARMUP:-900}"    # seconds: no AMBER (only RED) while the window is younger than this
 USAGE_MODE_HOLD="${USAGE_MODE_HOLD:-600}"        # seconds with no run-out before the reset before AMBER/RED returns to GREEN
 
@@ -82,12 +84,12 @@ function um-compute() {
           | ($u * 10) as $f
           | (($prev[.label] // null) | if type == "object" and (((.resets // 0) - $w.resets) | fabs) < 60 then . else null end) as $pv
           | (if $pv != null then $pv.colour else "GREEN" end) as $was
-          | (if $was == "RED" then $hyst else 0 end) as $hr
           | ($p >= 10 - 1e-6) as $norun
+          | (if $was == "RED" and ($norun | not) then $hyst else 0 end) as $hr
           | (if $norun then (($pv.clear // null) // $now) else null end) as $clear
           | (($was == "RED" or $was == "AMBER") and $norun and ($now - $clear) < $hold) as $holding
           | (if $u <= 0 then "GREEN"
-             elif $f >= $p - 0.5 - $hr then "RED"
+             elif $f >= $p - $hr - 1e-6 then "RED"
              elif $holding then "AMBER"
              elif $norun then "GREEN"
              elif $e < $warm and $was != "AMBER" and $was != "RED" then "GREEN"
