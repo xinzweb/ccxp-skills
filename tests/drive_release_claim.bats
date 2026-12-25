@@ -256,3 +256,11 @@ STUB
   [ "$status" -eq 10 ]
   [[ "$output" == "kept:$ID pushed branch $BR-drive-readiness-before-claim under 24h old" ]]
 }
+
+@test "release: the commit carries the Ccxp-Tool trailer so retro does not read it as a human commit" {
+  claim_it
+  run --separate-stderr bash "$RC" "$ID"
+  [ "$status" -eq 0 ]
+  run git log -1 --format=%B
+  [[ "$output" == *$'\nCcxp-Tool: release-claim-pr.sh'* ]]
+}

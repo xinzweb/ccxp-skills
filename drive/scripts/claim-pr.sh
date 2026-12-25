@@ -122,7 +122,7 @@ if [ "$nocommit" -eq 0 ]; then
   done
   [ "${#files[@]}" -gt 0 ] || { echo "claim-pr.sh: nothing to commit" >&2; exit 4; }
   git add -- "${files[@]}"
-  git commit -q -m "$msg" -- "${files[@]}" || { echo "claim-pr.sh: commit failed (nothing to commit?)" >&2; exit 4; }
+  git commit -q -m "$msg" -m "Ccxp-Tool: claim-pr.sh" -- "${files[@]}" || { echo "claim-pr.sh: commit failed (nothing to commit?)" >&2; exit 4; }
 fi
 
 final="$(bash "$claim" read "$id" 2>/dev/null | cut -f1)"

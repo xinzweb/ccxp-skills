@@ -200,3 +200,10 @@ blocked() { # a task that waits on an open dependency
   [ "$(git rev-parse HEAD)" = "$head" ]
   [ "$(git rev-parse --abbrev-ref HEAD)" = "main" ]
 }
+
+@test "claim-pr: the commit carries the Ccxp-Tool trailer so retro does not read it as a human commit" {
+  run --separate-stderr bash "$CP" "$ID"
+  [ "$status" -eq 0 ]
+  run git log -1 --format=%B
+  [[ "$output" == *$'\nCcxp-Tool: claim-pr.sh'* ]]
+}
