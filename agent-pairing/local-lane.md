@@ -34,7 +34,8 @@ echo "every delayed shipment, keys part and days" | python3 <plugin-dir>/agent-p
 - **One summary line**: `r<n> done|failed result=<file> ... files= pieces= failed_pieces= items= bad_quotes=` (pictures: `answers= unclear= failed_answers=`). A failed job keeps what did pass in the result.
 - **Stops early**: macOS memory pressure (exit 9), or no answer from the server, three requests in a row or for all of them (exit 6). Neither counts against the model.
 - **Switches**: on by default where the lane is set up. Off with `"picture": false` / `"batch": false` in the lane's config, or `CCXP_PICTURE=0` / `CCXP_BATCH=0`. `local-job.py on picture|batch` says which (exit 10 when off).
-- **Self-watch**: 3 redone among the last 20 judged jobs of a kind (under 9 of 10) switches that kind off and prints one line for the owner; relay it. `local-job.py reset picture|batch` after a fix.
+- **Self-watch**: 3 redone among the last 20 judged jobs of a kind (under 9 of 10) switches that kind off and prints one line for the owner; relay it. `local-job.py reset picture|batch|scout|firstpass|code|route` after a fix.
+- **Routing**: the one local try of a Claude job (read kinds) is also the gate's card: passed is good, failed is redone. Off, the gate only reminds. Local coding has its own card (`code`).
 - **So judge them**: give `--checks` and run them; where you read a result yourself, say what you found with `ledger.sh checks card <n> --lane local --kind picture|batch --verdict good|redone`. An unjudged job never counts.
 
 ## Local coding (local-code.py)
@@ -91,6 +92,11 @@ A Claude job saves most by reading less: a script reads long output first, then 
 - **Guards**: a wrapper hides its command from the hooks, so the plugin's Bash guards are asked about it first; commands that publish or merge are refused. Your own permission rules see only `first-pass.py`: run anything else they should judge directly. Output with a credential-shaped string never reaches the model.
 - **Off**: `"firstpass": false` or `CCXP_FIRSTPASS=0` (then the script's lines only, and no part in the brief). Its cards are the kind `firstpass`; under 9 of 10 good switches the model off until `local-job.py reset firstpass`.
 - Seen once: a 415 KB test log (3 failures in 5502 tests) came out as 3.5 KB with the three found, in 8 s with the model loaded.
+
+## Measured: with and without the lane
+
+- A sample of tasks is done both ways, by fresh Claude jobs that stop at the same point, and recorded: `local-job.py measure --use <use> --case <word> --with <tokens> --without <tokens> [--with-verdict good|redone] [--without-verdict good|redone]`.
+- `ledger.sh checks score` (or `local-job.py measured`) prints both per use (`route` `code` `firstpass` `scout` `picture` `batch`), with on or off, and `not measured` where there is no pair.
 
 ## Running a job
 

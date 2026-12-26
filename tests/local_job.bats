@@ -832,6 +832,8 @@ print("ok")' "$REPO_ROOT/agent-pairing/scripts"
   run run_checked 41 --checks "$T/checks.json"
   [ "$(jq -r '.state + " " + .kind' "$T/ledger.json.tries/41.json")" = "failed lookup" ]
   [[ "$output" == *"try for r41: failed"* ]]
+  run python3 "$REPO_ROOT/agent-pairing/scripts/acceptance.py" score
+  grep -q '^local    route              0       1         0$' <<<"$output"   # the gate's own card: a failed try is redone
   answer 'The handler is in app.py:2'
   run run_checked 43 --checks "$T/checks.json"
   [ "$status" -eq 0 ]
@@ -850,7 +852,58 @@ print("ok")' "$REPO_ROOT/agent-pairing/scripts"
   [ "$status" -eq 0 ]
   [ "$(record | jq -r .kind)" = firstpass ]
   run score
-  [[ "$output" == *firstpass* && "$output" != *batch* ]]
+  local card="${output%%Claude tokens*}"                  # the scorecard; the token report below it names every use
+  [[ "$card" == *firstpass* && "$card" != *batch* ]]
   run python3 "$BATS_TEST_TMPDIR/harness.py" "$JOB" "$BATS_TEST_TMPDIR/bin/sandbox-exec" hud-jobs
   [[ "$output" == *'"done_today": 0'* && "$output" == *'"failed_today": 0'* ]]
+}
+
+@test "the routing gate's self-watch: 9 of 10 keeps it on, the tenth verdict that is the third redone switches it off" {
+  cat >"$BATS_TEST_TMPDIR/watch.py" <<'PY'
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("local_job", sys.argv[1])
+job = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(job)
+def cards(verdicts, start=0):
+    for n, verdict in enumerate(verdicts, start):
+        job.acceptance.mark("/x/ledger.json#route", n, "local", "route", verdict)
+def off(kind):
+    return job.switched_off(kind, "it", sys.stdout, need_setup=False)
+for kind in ("route",):
+    cards(["good"] * 8 + ["redone"] + ["good"])
+    assert off(kind) is None, "9 of 10"
+    job.reset_watch(kind)
+    cards(["good"] * 7 + ["redone"] * 2, 100)
+    assert off(kind) is None, "two redone of nine"
+    cards(["redone"], 109)
+    assert off(kind) == "under 9 of 10 good"
+    assert off(kind) == "under 9 of 10 good"
+    job.reset_watch(kind)
+    assert off(kind) is None
+PY
+  run env CCXP_SCORECARD_DIR="$BATS_TEST_TMPDIR/cards" CCXP_LOCAL_DIR="$BATS_TEST_TMPDIR/watch" CCXP_LOCAL_CONFIG="$BATS_TEST_TMPDIR/none.json" \
+    CCXP_ROUTE= python3 "$BATS_TEST_TMPDIR/watch.py" "$REPO_ROOT/agent-pairing/scripts/local-job.py"
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [ "$(grep -c 'TELL THE OWNER' <<<"$output")" -eq 1 ]
+  [[ "$output" == *"on again: local-job.py reset route"* ]]
+}
+
+@test "measured: each use with and without the lane, \"not measured\" where there is no pair; checks score prints it" {
+  unset CCXP_ROUTE CCXP_FIRSTPASS                         # test_helper switches them off
+  export CCXP_LOCAL_DIR="$BATS_TEST_TMPDIR/m" CCXP_LOCAL_CONFIG="$BATS_TEST_TMPDIR/m.json" CCXP_LEDGER_FILE="$BATS_TEST_TMPDIR/l.json"
+  local tool="$REPO_ROOT/agent-pairing/scripts/local-job.py"
+  run python3 "$tool" measured
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  echo '{}' >"$CCXP_LOCAL_CONFIG"
+  python3 "$tool" measure --use code --case one --with 900 --without 2000 --with-verdict good --without-verdict good
+  python3 "$tool" measure --use code --case two --with 50 --without 60
+  python3 "$tool" measure --use code --case two --with 100 --without 70 --with-verdict redone
+  run python3 "$tool" measure --use code --case "a title with words" --with 1 --without 1
+  [ "$status" -eq 2 ]
+  run bash "$REPO_ROOT/hud/scripts/ledger.sh" checks score
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"code       on   2 case(s): with 1000, good 1 of 2 | without 2070, good 1 of 1"* ]]
+  [[ "$output" == *"route      on   not measured"* && "$output" == *"firstpass  on   not measured"* ]]
 }
