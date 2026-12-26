@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# reads-task-notes: scans the whole tree or a task note, so CI runs it on task-note PRs too (tests.yml notes-tests)
 # Regression guards for the 2026-09-28 skill-review §1 prose bugs
 # (T20261010-355951). Prose-only skills have no script to unit-test, so each
 # case asserts the broken wording stays gone and the fixed contract stays in.

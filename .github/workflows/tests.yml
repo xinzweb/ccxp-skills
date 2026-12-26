@@ -2,9 +2,10 @@ name: tests
 permissions:
   contents: read
 # Every pull request and every push to main starts this, with no path filter. The changes job
-# decides whether the test jobs run: they are skipped only when every changed file is a task note
-# or plain doc (.github/scripts/needs-tests.sh). all-tests is the one check that sums them up:
-# a new job must be added to its needs (tests/ci_workflow.bats). (T20261226-408699)
+# decides whether the slow jobs run: they are skipped only when every changed file is a task note
+# or plain doc (.github/scripts/needs-tests.sh). The quick jobs and notes-tests always run: they
+# read task notes too. all-tests is the one check that sums them up: a new job must be added to
+# its needs (tests/ci_workflow.bats). (T20261226-408699)
 on:
   push:
     branches: [main]
@@ -26,8 +27,6 @@ jobs:
           EVENT: ${{ github.event_name }}
           BEFORE: ${{ github.event.before }}
   sync-tasks:
-    needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.run != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -39,8 +38,6 @@ jobs:
       - run: python3 actions/sync-tasks/test_sync.py -v
         shell: bash
   lint-tasks:
-    needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.run != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -64,6 +61,24 @@ jobs:
       - run: python3 repo-conventions/scripts/test_lint_refs.py -v
         shell: bash
       - run: python3 skill-conventions/scripts/test_skill_quality.py -v
+        shell: bash
+  notes-tests:
+    # The bats files marked "# reads-task-notes": a task note alone can turn them red, so they are never skipped.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Install bats
+        run: sudo apt-get update && sudo apt-get install -y bats parallel
+        shell: bash
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - run: pip install pyyaml
+        shell: bash
+      - run: |
+          mapfile -t files < <(grep -l '^# reads-task-notes' tests/*.bats _docs/*.bats _slack/*.bats)
+          [[ ${#files[@]} -gt 0 ]]
+          bash .github/scripts/run-bats.sh "${files[@]}"
         shell: bash
   bats:
     needs: changes
@@ -126,13 +141,13 @@ jobs:
     # A new or changed test passes once by luck easily: run it many times under load before the merge.
     # One failure is red; nothing is retried.
     needs: changes
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.changes.outputs.run != 'false' }}
+    if: ${{ !cancelled() && github.event_name != 'push' && needs.changes.outputs.run != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          fetch-depth: 2
+          fetch-depth: 0
       - name: Install bats
         run: sudo apt-get update && sudo apt-get install -y bats parallel
         shell: bash
@@ -144,12 +159,17 @@ jobs:
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version: '1.22'
-      - run: python3 .github/scripts/repeat-tests.py
+      - name: Repeat new and changed tests
+        # a PR checks out its merge commit, so HEAD^1 is the base; a manual run compares with main
+        run: |
+          base='HEAD^1'
+          [[ "$GITHUB_EVENT_NAME" == pull_request ]] || base="$(git merge-base origin/main HEAD)"
+          python3 .github/scripts/repeat-tests.py --base "$base"
         shell: bash
   all-tests:
     # The one check to require: red when any job it needs failed, was cancelled or is missing.
     name: all-tests
-    needs: [changes, sync-tasks, lint-tasks, bats, hud-ts, local-fence, repeat-changed-tests]
+    needs: [changes, sync-tasks, lint-tasks, notes-tests, bats, hud-ts, local-fence, repeat-changed-tests]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:

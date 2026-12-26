@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# reads-task-notes: scans the whole tree or a task note, so CI runs it on task-note PRs too (tests.yml notes-tests)
 # Tests for ipm/scripts/ipm-carry.sh (/ipm steps 1 and 1.5). Temp fixtures only.
 
 load test_helper

@@ -19,13 +19,37 @@ _yml() { python3 -c 'import sys, yaml; w = yaml.safe_load(open(sys.argv[1])); ex
   _yml 'j = w["jobs"]; a = j["all-tests"]; assert a["if"] == "${{ always() }}"; assert sorted(a["needs"]) == sorted(set(j) - {"all-tests"}), a["needs"]'
 }
 
-@test "a test job is skipped only by the answer of the changes job" {
+@test "only the slow jobs are skipped, and only by the answer of the changes job" {
   _yml '
+always = {"changes", "sync-tasks", "lint-tasks", "notes-tests", "all-tests"}
 for name, job in w["jobs"].items():
-    if name in ("changes", "all-tests"): continue
+    if name in always:
+        if name != "all-tests": assert "if" not in job and "needs" not in job, name
+        continue
     want = "needs.changes.outputs.run != \x27false\x27"
-    if name == "repeat-changed-tests": want = "github.event_name == \x27pull_request\x27 && " + want
+    if name == "repeat-changed-tests": want = "github.event_name != \x27push\x27 && " + want
     assert job["needs"] == "changes" and job["if"] == "${{ !cancelled() && " + want + " }}", (name, job.get("if"))'
+}
+
+# A skipped run must not hide a test that a task note alone can turn red.
+@test "a bats file that scans the tree or reads a task note is marked, so it is never skipped" {
+  run python3 - "$REPO_ROOT" <<'PY'
+import glob, os, re, sys
+os.chdir(sys.argv[1])
+ignored = r"\$\{?REPO_ROOT\}?/(dev/(TODO|JOURNAL|PARKING|EPICS|ROADMAP)|LICENSE)"
+for path in sorted(glob.glob("tests/*.bats") + glob.glob("_docs/*.bats") + glob.glob("_slack/*.bats")):
+    text = open(path, encoding="utf-8", errors="replace").read()
+    at_root = re.search(r"cd [\"\x27]?\$\{?REPO_ROOT", text)
+    scans = [r"git -C \"?\$\{?REPO_ROOT\}?\"? +(grep|ls-files)", r"\bgrep +-\w*r\w* .*\$\{?REPO_ROOT\}?[\"\x27]?( |$)", ignored]
+    if at_root:
+        scans += [r"\bgit +(grep|ls-files)\b", r"\bgrep +-\w*r\w* .* \.( |$)"]
+    lines = [l for l in text.split("\n") if not l.lstrip().startswith("#")]
+    if any(re.search(s, l) for s in scans for l in lines) and "\n# reads-task-notes" not in text:
+        print(path)
+PY
+  echo "add '# reads-task-notes' to: $output"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
 }
 
 # ── which changes need the tests ────────────────────────────────────────────
@@ -117,6 +141,8 @@ _all() {
   [ "$status" -eq 0 ]
   _all pull_request true changes=success repeat-changed-tests=skipped
   [ "$status" -eq 1 ]
+  _all workflow_dispatch true changes=success repeat-changed-tests=skipped
+  [ "$status" -eq 1 ]
   _all pull_request false changes=success bats=failure
   [ "$status" -eq 1 ]
 }
@@ -179,6 +205,15 @@ _repeat() {
   [[ "$output" == *"1 passes"*"under 20: time budget"* ]]
 }
 
+@test "every changed test gets a pass even when the budget is used up" {
+  local a="$BATS_TEST_TMPDIR/a.bats" b="$BATS_TEST_TMPDIR/b.bats"
+  printf '@test "a" {\n  true\n}\n' > "$a"
+  printf '@test "b" {\n  false\n}\n' > "$b"
+  _repeat --budget 0 "$a" "$b"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"FAILED on pass 1 of $b"* ]]
+}
+
 @test "it picks the changed bats files first, then those that name a changed script" {
   local repo="$BATS_TEST_TMPDIR/pick"
   git init -q -b main "$repo" && cd "$repo" && git_identity "$repo"
@@ -186,6 +221,7 @@ _repeat() {
   echo a > _queue/queue.sh
   printf '@test "q" { [ -n _queue/queue.sh ]; }\n' > tests/uses.bats
   printf '@test "n" { true; }\n' > tests/unrelated.bats
+  printf 'S="$R/_queue"\n@test "v" { [ -n "$S/queue.sh" ]; }\n' > tests/variable.bats
   git add . && git commit -qm base && git checkout -qb topic
   echo b > _queue/queue.sh && echo doc > README.md
   printf '@test "new" { true; }\n' > tests/new.bats
@@ -195,7 +231,7 @@ _repeat() {
 spec = importlib.util.spec_from_file_location("r", sys.argv[1]); r = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(r); print(r.pick("HEAD^1"))' "$SCRIPTS/repeat-tests.py"
   [ "$status" -eq 0 ]
-  [ "$output" = "[(1, 'tests/new.bats'), (2, 'tests/uses.bats')]" ]
+  [ "$output" = "[(1, 'tests/new.bats'), (2, 'tests/uses.bats'), (2, 'tests/variable.bats')]" ]
 }
 
 @test "nothing to repeat is green" {
