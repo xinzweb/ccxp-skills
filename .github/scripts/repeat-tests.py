@@ -8,9 +8,9 @@ HEAD^1, the base of a PR's merge commit): first the bats files that are new or c
 bats files that name a changed script.
 
 Each pass runs one file with `bats --jobs N`; a file with fewer than N tests gets busy loops for
-the rest, so a small file runs on a loaded machine too. Passes go round the files (the changed tests
-first) until each has --min-passes, then up to --max-passes, while the time budget lasts. A changed
-test gets at least one pass even when the budget is used up.
+the rest, so a small file runs on a loaded machine too. The changed tests come first; the time budget
+is shared by time, not by pass count, until each file has --min-passes, then up to --max-passes. A
+changed test gets at least one pass even when the budget is used up.
 
 One failing pass ends the run with exit 1. Nothing is retried. (T20261226-408699)
 """
@@ -91,21 +91,33 @@ def run_pass(path, jobs):
     return ok, output, time.monotonic() - start
 
 
+def choose(files, passes, spent, last, left, min_passes, max_passes):
+    """The file for the next pass, or None at the end. A changed test with no pass yet always runs;
+    another pass needs time left for it. Files still under min_passes come first (changed tests
+    before the rest), and among equals the one that has used the least time: so the budget is shared
+    by time, and a quick file gets many passes while a slow one gets few."""
+    ready = [(tier, i, path) for i, (tier, path) in enumerate(files)
+             if passes[path] < max_passes
+             and ((tier == 1 and not passes[path]) or (left > 0 and last[path] <= left))]
+    if not ready:
+        return None
+    return min(ready, key=lambda item: (
+        2 if passes[item[2]] >= min_passes else item[0] - 1, spent[item[2]], item[1]))[2]
+
+
 def repeat(files, args):
     passes = {path: 0 for _, path in files}
-    last = {}
+    spent = dict.fromkeys(passes, 0.0)
+    last = dict.fromkeys(passes, 0.0)
     start = time.monotonic()
     while True:
         left = args.budget - (time.monotonic() - start)
-        ready = [(tier, i, path) for i, (tier, path) in enumerate(files)
-                 if passes[path] < args.max_passes
-                 and ((tier == 1 and not passes[path]) or (left > 0 and last.get(path, 0) <= left))]
-        if not ready:
+        path = choose(files, passes, spent, last, left, args.min_passes, args.max_passes)
+        if path is None:
             break
-        _, _, path = min(ready, key=lambda item: (
-            2 if passes[item[2]] >= args.min_passes else item[0] - 1, passes[item[2]], item[1]))
         ok, output, last[path] = run_pass(path, args.jobs)
         passes[path] += 1
+        spent[path] += last[path]
         if not ok:
             lines = output.splitlines()
             print(f"repeat-tests: FAILED on pass {passes[path]} of {path} (--jobs {args.jobs}). "

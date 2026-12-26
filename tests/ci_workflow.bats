@@ -214,6 +214,23 @@ _repeat() {
   [[ "$output" == *"FAILED on pass 1 of $b"* ]]
 }
 
+# The rule itself, called directly: no clock decides this test.
+@test "the budget is shared by time: a quick file catches up in passes, a changed test comes first" {
+  run env PYTHONDONTWRITEBYTECODE=1 python3 -c 'import importlib.util, sys
+spec = importlib.util.spec_from_file_location("r", sys.argv[1]); r = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(r)
+files = [(1, "slow"), (1, "quick"), (2, "other")]
+passes, spent, last = dict.fromkeys(("slow", "quick", "other"), 0), {}, {}
+spent.update(slow=0.0, quick=0.0, other=0.0); last.update(spent)
+cost = {"slow": 10.0, "quick": 1.0, "other": 1.0}
+left, order = 40.0, []
+while (p := r.choose(files, passes, spent, last, left, 20, 200)) is not None:
+    passes[p] += 1; spent[p] += cost[p]; last[p] = cost[p]; left -= cost[p]; order.append(p)
+print(order[:3], passes["quick"] >= 18, passes["slow"] <= 3, passes["other"])' "$SCRIPTS/repeat-tests.py"
+  [ "$status" -eq 0 ]
+  [ "$output" = "['slow', 'quick', 'quick'] True True 0" ]
+}
+
 @test "it picks the changed bats files first, then those that name a changed script" {
   local repo="$BATS_TEST_TMPDIR/pick"
   git init -q -b main "$repo" && cd "$repo" && git_identity "$repo"
@@ -227,7 +244,7 @@ _repeat() {
   printf '@test "new" { true; }\n' > tests/new.bats
   git add . && git commit -qm change
   git checkout -q main && git merge -q --no-ff topic -m merge
-  run python3 -c 'import importlib.util, sys
+  run env PYTHONDONTWRITEBYTECODE=1 python3 -c 'import importlib.util, sys
 spec = importlib.util.spec_from_file_location("r", sys.argv[1]); r = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(r); print(r.pick("HEAD^1"))' "$SCRIPTS/repeat-tests.py"
   [ "$status" -eq 0 ]
