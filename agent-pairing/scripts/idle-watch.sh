@@ -194,7 +194,7 @@ function iwt-cleanup() {
 # Does what this watcher prints still reach a session: it holds its lock, its Claude Code process lives, and its state
 # folder was not moved away (an anchor rename).
 function iwt-heard() {
-  [ -d "$SDIR" ] || return 1
+  [ -d "$SDIR" ] && [ -d "$(iw-dir)" ] || return 1
   [ "$(iw-lock-field 1 "$IWT_LOCK")" = "$$" ] || return 1
   if [ -n "$1" ]; then iw-pid-live "$1" "$2"; else [ "$(ps -o ppid= -p "$$" 2>/dev/null | tr -d ' ')" != 1 ]; fi
 }
