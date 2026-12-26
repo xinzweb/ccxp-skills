@@ -120,12 +120,15 @@ def inside_of(folder, path):
 
 
 def hook_scripts(repo):
-    """The files of the repo that its plugin hooks run, whatever they are named."""
+    """The files of the repo that its plugin hooks run or load, whatever they are named."""
     try:
         with open(os.path.join(repo, "hooks", "hooks.json"), encoding="utf-8") as fh:
-            return set(re.findall(r"\$\{CLAUDE_PLUGIN_ROOT\}/([^\s\"'\\]+)", fh.read()))
-    except (OSError, ValueError):
+            text = fh.read()
+        modules = json.loads(text).get("modules", [])   # paths relative to hooks/
+    except (OSError, ValueError, AttributeError):
         return set()
+    return set(re.findall(r"\$\{CLAUDE_PLUGIN_ROOT\}/([^\s\"'\\]+)", text)) | {
+        os.path.normpath(os.path.join("hooks", name)) for name in modules if isinstance(name, str)}
 
 
 def check_test_words(words):

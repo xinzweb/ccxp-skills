@@ -209,8 +209,9 @@ refused() {
   done
   refused "read-only for the model" --file tests/test_old.py
   mkdir -p "$T/repo/_bus"
-  echo '{"command":"bash ${CLAUDE_PLUGIN_ROOT}/_bus/bus.sh deliver"}' >"$T/repo/hooks/hooks.json"
+  echo '{"modules":["../hud/register.tsx"],"command":"bash ${CLAUDE_PLUGIN_ROOT}/_bus/bus.sh deliver"}' >"$T/repo/hooks/hooks.json"
   refused "never for security" --file _bus/bus.sh
+  refused "never for security" --file hud/register.tsx
   refused "holds a credential" --file settings.py
   refused "not a link" --file link.py
   mkdir -p "$T/repo/lib" && ln -s ../hooks "$T/repo/lib/x"
