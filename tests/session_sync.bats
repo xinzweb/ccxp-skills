@@ -324,6 +324,11 @@ gone() { local i; for i in $(seq 1 50); do "$@" >/dev/null 2>&1 || return 0; sle
   gone kill -0 "$(cat "$BATS_TEST_TMPDIR/child")"
 }
 
+@test "the tree kill ends a process before its children, so it cannot leave with success first" {
+  run bash -c ". '$REPO_ROOT/repo/scripts/repo-sync.sh'; pgrep() { [ \"\$2\" != 10 ] || echo 11; }; kill() { echo \"\$1\"; }; rs-kill-tree 10"
+  [ "$output" = $'10\n11' ]
+}
+
 @test "merge step: a job that switched the active repo off still syncs the session's active repo" {
   mk alpha; mk beta; advance beta; git clone -q "$BATS_TEST_TMPDIR/beta.git" "$WS/job" 2>/dev/null
   bash "$REPO_ROOT/_session/session.sh" register --session s1 --pid $$ --cwd "$WS/alpha"
