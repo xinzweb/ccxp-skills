@@ -7,3 +7,4 @@ dev/.autopilot-history.jsonl
 
 # claude plugin eval reports stay local
 agent-pairing/evals/results/
+# trial
