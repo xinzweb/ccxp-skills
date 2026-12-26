@@ -130,8 +130,8 @@ start_line() { run bash "$LEDGER" start 1 "a job" --context "$T/context.md" "$@"
 }
 
 @test "what a guard or the publish rule refuses does not run behind the wrapper" {
-  touch "$T/keep"
-  run python3 "$FIRST" run -- rm -rf "$HOME/nothing-here-$$"
+  OUTSIDE="/srv/ccxp-nothing-here-$$"   # outside every temp folder, also where the test's HOME is under /tmp
+  run python3 "$FIRST" run -- rm -rf "$OUTSIDE"
   [ "$status" -eq 125 ]
   [[ "$output" == *"refused, nothing ran"* ]]
   run python3 "$FIRST" run -- bash -c "git push origin main; touch $T/ran"
@@ -143,7 +143,7 @@ start_line() { run bash "$LEDGER" start 1 "a job" --context "$T/context.md" "$@"
   run python3 "$FIRST" file "$T/.env"
   [ "$status" -eq 125 ]
   # typed in front of the wrapper, an override must not reach the guards; a merge through the API is a merge
-  CCXP_ALLOW_RM=1 CCXP_ALLOW_ENV_DUMP=1 run python3 "$FIRST" run -- rm -rf "$HOME/nothing-here-$$"
+  CCXP_ALLOW_RM=1 CCXP_ALLOW_ENV_DUMP=1 run python3 "$FIRST" run -- rm -rf "$OUTSIDE"
   [ "$status" -eq 125 ]
   CCXP_ALLOW_SECRETS=1 CCXP_ALLOW_ENV_DUMP=1 run python3 "$FIRST" run -- printenv
   [ "$status" -eq 125 ]
@@ -152,7 +152,7 @@ start_line() { run bash "$LEDGER" start 1 "a job" --context "$T/context.md" "$@"
   run python3 "$FIRST" run -- gh api graphql -f query="mutation {
     mergePullRequest(input: {}) { clientMutationId } }"
   [ "$status" -eq 125 ]
-  PATH=/bin run "$(command -v python3)" "$FIRST" run -- /bin/rm -rf "$HOME/nothing-here-$$"
+  PATH=/bin run "$(command -v python3)" "$FIRST" run -- /bin/rm -rf "$OUTSIDE"
   [ "$status" -eq 125 ]
   run python3 "$FIRST" run -- git log --oneline -1 --merges
   [ "$status" -ne 125 ]
