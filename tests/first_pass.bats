@@ -149,6 +149,11 @@ start_line() { run bash "$LEDGER" start 1 "a job" --context "$T/context.md" "$@"
   [ "$status" -eq 125 ]
   run python3 "$FIRST" run -- gh api -X PUT repos/o/r/pulls/1/merge
   [ "$status" -eq 125 ]
+  run python3 "$FIRST" run -- gh api graphql -f query="mutation {
+    mergePullRequest(input: {}) { clientMutationId } }"
+  [ "$status" -eq 125 ]
+  PATH=/bin run "$(command -v python3)" "$FIRST" run -- /bin/rm -rf "$HOME/nothing-here-$$"
+  [ "$status" -eq 125 ]
   run python3 "$FIRST" run -- git log --oneline -1 --merges
   [ "$status" -ne 125 ]
 }
