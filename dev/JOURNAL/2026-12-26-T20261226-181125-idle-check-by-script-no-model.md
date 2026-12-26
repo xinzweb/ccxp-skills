@@ -1,12 +1,12 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: owner request, 2026-12-26
 description: The half-hour idle check runs as a script in one background command and wakes the model only on a finding
 type: feature
-claimed_by: cc1-9f320372:f6b97c9445b5b97a
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-21
 ---
 
@@ -72,3 +72,18 @@ scheduled: 2026-12-21
 | `agent-pairing/scripts/idle-wake.sh` | plan, switches, lock helpers |
 | `agent-pairing/assets/ccxp-agent.md` | the persona's "Idle wake" |
 | `agent-pairing/idle-wake.md` | the procedure |
+
+## Closed (2026-12-26)
+
+- Shipped in PR #874; not released, so sessions get it with the next plugin release and a persona refresh.
+- Met: every done criterion above, by the named test or a real pass.
+- Not yet seen: a live persona session driving the new `watch` line through a plugin release.
+- Quality regression (shellcheck_info,max_fn_lines,file_loc): one new script and the plan's second path; the added info notes are unfollowed `source` lines.
+- Points 2 to 5 of the plan stay filed: T20261226-712038, T20261226-422790, T20261226-121247, T20261226-342115.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no; code-class, but the script was written before its tests
+- Verification (`/check done`): yes, once before the PR
+- Diagnosing bugs (`/diagnose`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): no, the skill is not installed here
