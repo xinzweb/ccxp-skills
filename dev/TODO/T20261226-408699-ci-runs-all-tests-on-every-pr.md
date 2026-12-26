@@ -85,3 +85,4 @@ Rejected:
 - [ ] A test file run by no workflow fails a test (`tests/ci_workflow.bats`).
 - [ ] The merge gate refuses a PR with no `all-tests` result (`tests/pre_merge_check.bats`).
 - [ ] Five determinism rules in `dev/guidelines.md`; a follow-up task holds the fixed-sleep count.
+
