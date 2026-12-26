@@ -1468,6 +1468,8 @@ ap-dispatch-prompt() {
       if (l == "__GATES__") { print gates; next }
       if (id == "") { l = rep(l, "/drive __TASK__ --auto-selected", "/drive --auto-selected") }
       l = rep(l, "__TASK__", id); l = rep(l, "__CLONE__", clone); print l }' "$tpl"
+  # the standing first-pass part of a job brief; nothing where the lane or the switch is off
+  python3 "$(dirname "${BASH_SOURCE[0]}")/../../agent-pairing/scripts/first-pass.py" brief 2>/dev/null || true
 }
 
 # --- final report -------------------------------------------------------------

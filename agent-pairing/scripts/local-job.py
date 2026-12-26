@@ -103,6 +103,7 @@ DEFAULT_CONFIG = {
     "picture": True,       # the off switch of closed questions about pictures
     "batch": True,         # the off switch of batches
     "route": True,         # the off switch of the routing gate at a dispatch (job-route.py)
+    "firstpass": True,     # the off switch of the model in a job's first pass over long output (first-pass.py)
     "kinds": {
         "lookup": {"check": "file-line",
                    "hint": "Answer in one or two lines and name the place as relative/path:line, the path relative to "
@@ -198,8 +199,8 @@ def load_config():
                            ("reserve_gb", 0, 4096)):
         if type(config[key]) is not int or not low <= config[key] <= high:
             raise refuse("config", "%s must be a whole number from %d to %d" % (key, low, high))
-    if not isinstance(config["second_model"], str) or any(type(config[k]) is not bool for k in ("scout", "route", *DIRECT)):
-        raise refuse("config", "second_model is a model name and scout, picture, batch and route are true or false")
+    if not isinstance(config["second_model"], str) or any(type(config[k]) is not bool for k in ("scout", "route", "firstpass", *DIRECT)):
+        raise refuse("config", "second_model is a model name and scout, picture, batch, route and firstpass are true or false")
     kinds = config["kinds"]
     if not isinstance(kinds, dict) or not all(
             re.fullmatch(r"[a-z][a-z0-9-]{0,30}", name) and isinstance(kind, dict) and set(kind) <= {"check", "hint"}
@@ -808,12 +809,14 @@ def hud_jobs(state, now):
                 for r in records if r["state"] == wanted][:100]
 
     ended = [r for r in records if r["state"] in ("done", "failed") and number_of(r.get("finished_at"))]
-    of_today = [r for r in ended if datetime.date.fromtimestamp(number_of(r["finished_at"])) == today]
+    used = [r for r in ended if datetime.date.fromtimestamp(number_of(r["finished_at"])) == today]
+    ended = [r for r in ended if r.get("kind") != "firstpass"]   # a question inside a Claude job is not a job that went local
+    of_today = [r for r in used if r.get("kind") != "firstpass"]
     return {"running": listed("running", "started_at"), "queued": listed("queued", "queued_at"),
             "done_today": sum(r["state"] == "done" for r in of_today),
             "failed_today": sum(r["state"] == "failed" for r in of_today),
             "claude_today": claude_today(state, today),
-            "tokens_today": int(sum(number_of(r.get(key)) for r in of_today
+            "tokens_today": int(sum(number_of(r.get(key)) for r in used
                                     for key in ("input_tokens", "cache_read_tokens", "output_tokens"))),
             "failed_recent": any(r["state"] == "failed" and r["finished_at"] >= now - 3600 for r in ended)}
 
@@ -836,12 +839,13 @@ def parse_args(argv):
     run.add_argument("--for", dest="for_job", type=acceptance.job_number,
                      help="the Claude job this is the local try of; needs --checks, which are run on the answer")
     run.add_argument("--no-checks", help="why this job has no acceptance checks")
+    run.add_argument("--card-kind", choices=("firstpass",), help="whose scorecard and record kind (first-pass.py)")
     run.add_argument("--file", action="append", help="picture, batch: a file inside --dir (repeatable, or a pattern)")
     run.add_argument("--answer", choices=("yes-no", "value"), help="picture: the form of the answer (yes-no)")
     run.add_argument("--piece-bytes", type=int, help="batch: the most text in one request (24000, less for a small context)")
     for name in ("on", "reset"):
-        sub.add_parser(name, help="picture, batch: is it on / start the self-watch over").add_argument("kind",
-                                                                                                   choices=list(DIRECT))
+        sub.add_parser(name, help="picture, batch, firstpass: is it on / start the self-watch over").add_argument("kind",
+                                                                                                   choices=[*DIRECT, "firstpass"])
     sub.add_parser("check", help="prove the lane is local; starts nothing")
     sub.add_parser("fence-check", help="macOS: the fence holds and the probe notices an open one")
     sub.add_parser("hud-probe", help="for the HUD: Ollama up and the model in memory, as JSON")
@@ -949,7 +953,8 @@ def run_job(args, stdin, stdout, stderr, claude, sandbox):
     ident = "%d-%d" % (now, os.getpid())
     number = reserve_number()
     title = re.sub(r"[\x00-\x1f\x7f]", "", args.title or "local " + args.kind)[:60]
-    record = {"id": ident, "job": number, "title": title, "kind": args.kind, "model": config["model"],
+    kind_of_card = args.card_kind or args.kind
+    record = {"id": ident, "job": number, "title": title, "kind": kind_of_card, "model": config["model"],
               "pid": os.getpid(), "state": "queued", "queued_at": now,
               "deadline": now + config["queue_timeout"] + 120}
     record_path = os.path.join(state, "jobs", ident + ".json")
@@ -1005,7 +1010,7 @@ def run_job(args, stdin, stdout, stderr, claude, sandbox):
                       finished_at=time.time())
         save()
         if not args.form:   # a job that memory or a silent server stopped says nothing about the model
-            score_card(number, args.kind, "redone" if reason and stopped not in ("memory", "no-answer") else "unmarked")
+            score_card(number, kind_of_card, "redone" if reason and stopped not in ("memory", "no-answer") else "unmarked")
         print("%s %s result=%s seconds=%.1f tokens=%d tool_calls=%d%s%s%s" % (
             label, record["state"], result, record["finished_at"] - record["started_at"],
             stats["input_tokens"] + stats["cache_read_tokens"] + stats["output_tokens"], stats["tool_calls"],
@@ -1016,7 +1021,7 @@ def run_job(args, stdin, stdout, stderr, claude, sandbox):
         return {"": 0, "memory": 9, "no-answer": 6}.get(stopped, 7)
     except BaseException as exc:
         if ran and not args.form and isinstance(exc, Fail):   # a session that ran and gave nothing is a result too; a load or a stop is not
-            score_card(number, args.kind, "redone")
+            score_card(number, kind_of_card, "redone")
         record.update(state="failed", reason=getattr(exc, "reason", "stopped"), finished_at=time.time())
         save()
         if isinstance(exc, Fail):
@@ -1118,7 +1123,7 @@ def main(argv=None, stdin=None, stdout=None, stderr=None, claude=None, sandbox=S
         if args.command == "fence-check":
             return fence_check(stdout, sandbox)
         if args.command == "on":
-            why = switched_off(args.kind, DIRECT[args.kind], stdout)
+            why = switched_off(args.kind, DIRECT.get(args.kind, "the first pass"), stdout)
             print("%s: on" % args.kind if not why else "%s: off: %s" % (args.kind, why), file=stdout)
             return 10 if why else 0
         if args.command == "reset":

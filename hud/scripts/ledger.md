@@ -112,6 +112,8 @@ ledger.sh start <n> "<title>" --task T<id>                            # job: onc
 ledger.sh start <n> "<title>" --flags repo-changing --no-task "<reason>"   # declared exception (read-only, machine state, queue move, typed /drive ...)
 ```
 
+A job's own start line (`--context` and no dispatch field) prints the standing first-pass part of its brief where the local lane is set up (`agent-pairing/local-lane.md`, "First pass inside a job").
+
 - `--task` takes `T<yyyymmdd>-<6 digits>` (or a legacy `T<n>`; case does not matter, stored upper-case). `--no-task` takes a reason of at most 200 characters (credential-looking text is refused). The two are exclusive on one call; each replaces the other, and a repeated `start` without either keeps what is stored.
 - A row is "untasked" when its flags contain `repo-changing` and it has neither `task` nor `no_task`. Rows without the flag, and every older ledger file, are never untasked: existing calls and files behave as before.
 - `check` prints `NO-TASK r<n> (...)` for each untasked row and exits 1 (with MISSING / EXTRA / NO-CONTEXT).

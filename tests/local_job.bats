@@ -842,3 +842,15 @@ print("ok")' "$REPO_ROOT/agent-pairing/scripts"
   [ "$status" -ne 0 ]
   [ "$(jq -r .state "$T/ledger.json.tries/42.json")" = unavailable ]
 }
+
+@test "--card-kind firstpass: its own card and record, and not counted as a job that went local" {
+  printf 'not ok 1 the parser\n' >"$BATS_TEST_TMPDIR/work/out.txt"
+  replies "$(say '{"items":[{"answer":"the parser","quote":"not ok 1 the parser"}]}')"
+  run batch "what failed?" --file out.txt --card-kind firstpass
+  [ "$status" -eq 0 ]
+  [ "$(record | jq -r .kind)" = firstpass ]
+  run score
+  [[ "$output" == *firstpass* && "$output" != *batch* ]]
+  run python3 "$BATS_TEST_TMPDIR/harness.py" "$JOB" "$BATS_TEST_TMPDIR/bin/sandbox-exec" hud-jobs
+  [[ "$output" == *'"done_today": 0'* && "$output" == *'"failed_today": 0'* ]]
+}
