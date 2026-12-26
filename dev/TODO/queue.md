@@ -49,4 +49,3 @@ reprioritize.
 - [T20261220-303744](T20261220-303744-secret-guard-pat-false-positive-and-heredoc-gap.md): Secret guard: stop flagging `pat`, check heredoc scripts, brief the no-workaround rule
 - [T20261226-712038](T20261226-712038-route-job-classes-by-script.md): Routing to the local lane decided by script
 - [T20261226-121247](T20261226-121247-local-first-pass-in-job-briefs.md): First pass local inside every job brief
-- [T20261226-342115](T20261226-342115-measure-local-lane-and-self-off.md): Measure local against Claude; switch off by itself under 9 of 10
