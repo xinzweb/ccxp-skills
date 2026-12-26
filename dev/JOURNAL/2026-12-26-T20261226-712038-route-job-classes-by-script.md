@@ -80,7 +80,7 @@ Alternatives rejected:
 ## Closed (2026-12-26)
 
 - Shipped in the PR that carries this file: the gate, the try (`--for`), the scorecard lines and the HUD share; all four done criteria checked above.
-- Checks: bats suite 3019 pass, 1 fail from the runner's own `GH_CONFIG_DIR` (passes without it); `claude plugin test .` 420 pass.
+- Checks: the whole bats suite (5502 tests) run once: one failure from the runner's own `GH_CONFIG_DIR` (passes without it), two from the persona's byte cap, fixed and rerun; `claude plugin test .` 421 pass.
 - Unverified: the gate in a live AMBER dispatch (first after the next release); the share it gives.
 - Quality regression (shellcheck_warning,shellcheck_info,max_fn_lines,file_loc): the probe sums the touched files, and this change touches large ones (ledger.sh, local-job.py, pure.test.ts); the scripts gain no new shellcheck warning, the one new one was in a test and is fixed
 - Weak: the `Agent` call itself is not blocked, only the ledger row; a dispatcher can still name a Claude class for work that could go local (the scorecard shows the classes).
