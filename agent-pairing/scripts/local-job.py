@@ -2,7 +2,7 @@
 """local-job: a read-only job on a local Ollama model, outside the usage-mode job cap (T20261223-166071).
 
   local-job.py run --kind <kind> [--dir <folder>] [--title <t>] [--expect <n>] [--timeout <s>] [--wait <s>]
-                   [--form places] [--second]                                   question on stdin
+                   [--form places] [--second] [--for <n> --checks <file>]       question on stdin
   local-job.py run --kind picture --file <image>... [--answer yes-no|value]      one question per stdin line
   local-job.py run --kind batch --file <text>... [--piece-bytes <n>] [--expect <n>]   what to extract on stdin
   local-job.py on picture|batch     exit 0 when that kind is switched on, 10 when not (says why)
@@ -11,6 +11,9 @@
   local-job.py fence-check    macOS: the fence holds, and the probe notices an open one (no model, no Ollama)
   local-job.py hud-probe      for the HUD: is Ollama up, what is in memory (GET /api/version and /api/ps only)
   local-job.py hud-jobs       for the HUD: the local jobs from the records (numbers and titles)
+
+--for <n> is the one local try of the Claude job r<n> (job-route.py): the answer is checked against --checks at once,
+what came of it is written beside the ledger, a lane that cannot serve counts too, and a slot is waited for 120 s.
 
 It never asks the usage-mode gate, and the gate has no "local" exemption: this is the only way onto the local lane,
 and it can only start a local session. Nothing of the caller's environment reaches that session, and the command line
@@ -81,6 +84,7 @@ CHECKS = ("file-line", "json", "none")
 # built in, on their own switches, not in "kinds" (a config's own kind of that name stays what it was)
 DIRECT = {"picture": "picture checks", "batch": "batches"}
 # --form places (lookup only): the reading list of scout.py, which checks every line itself and keeps its own card
+FOR_WAIT = 120   # seconds the local try of a Claude job waits for the lane's one slot
 PLACES_HINT = ("Answer with one line per place and nothing else: relative/path:line | the text of that line, copied word "
                "for word. Give at most 20 places, the most important first. The line number must be the one Grep or Read "
                "showed for that text. For a file your search hit that does not matter, add: skip: relative/path | why.")
@@ -98,6 +102,7 @@ DEFAULT_CONFIG = {
     "scout": True,         # the reading list before a job (scout.py); counts only where the lane is set up
     "picture": True,       # the off switch of closed questions about pictures
     "batch": True,         # the off switch of batches
+    "route": True,         # the off switch of the routing gate at a dispatch (job-route.py)
     "kinds": {
         "lookup": {"check": "file-line",
                    "hint": "Answer in one or two lines and name the place as relative/path:line, the path relative to "
@@ -193,8 +198,8 @@ def load_config():
                            ("reserve_gb", 0, 4096)):
         if type(config[key]) is not int or not low <= config[key] <= high:
             raise refuse("config", "%s must be a whole number from %d to %d" % (key, low, high))
-    if not isinstance(config["second_model"], str) or any(type(config[k]) is not bool for k in ("scout", *DIRECT)):
-        raise refuse("config", "second_model is a model name and scout, picture and batch are true or false")
+    if not isinstance(config["second_model"], str) or any(type(config[k]) is not bool for k in ("scout", "route", *DIRECT)):
+        raise refuse("config", "second_model is a model name and scout, picture, batch and route are true or false")
     kinds = config["kinds"]
     if not isinstance(kinds, dict) or not all(
             re.fullmatch(r"[a-z][a-z0-9-]{0,30}", name) and isinstance(kind, dict) and set(kind) <= {"check", "hint"}
@@ -772,6 +777,23 @@ def hud_probe():
     return seen
 
 
+def claude_today(state, today):
+    """The Claude jobs dispatched today, from the route log: the other half of the share of jobs that went local."""
+    jobs = set()
+    try:
+        with open(os.path.join(state, "route.jsonl"), encoding="utf-8") as fh:
+            for line in fh:
+                try:
+                    row = json.loads(line)
+                    if row["day"] == today.isoformat() and row["result"] == "claude":
+                        jobs.add(str(row["job"]))
+                except (ValueError, KeyError, TypeError):
+                    continue
+    except OSError:
+        pass
+    return len(jobs)
+
+
 def hud_jobs(state, now):
     """Numbers and titles only: the records hold no question and no answer."""
     records = read_records(state)
@@ -787,6 +809,7 @@ def hud_jobs(state, now):
     return {"running": listed("running", "started_at"), "queued": listed("queued", "queued_at"),
             "done_today": sum(r["state"] == "done" for r in of_today),
             "failed_today": sum(r["state"] == "failed" for r in of_today),
+            "claude_today": claude_today(state, today),
             "tokens_today": int(sum(number_of(r.get(key)) for r in of_today
                                     for key in ("input_tokens", "cache_read_tokens", "output_tokens"))),
             "failed_recent": any(r["state"] == "failed" and r["finished_at"] >= now - 3600 for r in ended)}
@@ -807,6 +830,8 @@ def parse_args(argv):
     run.add_argument("--form", choices=("places",), help="lookup: a list of path:line | quote, left to the caller to check")
     run.add_argument("--second", action="store_true", help="the config's second_model, not its model")
     run.add_argument("--checks", help="acceptance checks file, bound to the job before it runs")
+    run.add_argument("--for", dest="for_job", type=acceptance.job_number,
+                     help="the Claude job this is the local try of; needs --checks, which are run on the answer")
     run.add_argument("--no-checks", help="why this job has no acceptance checks")
     run.add_argument("--file", action="append", help="picture, batch: a file inside --dir (repeatable, or a pattern)")
     run.add_argument("--answer", choices=("yes-no", "value"), help="picture: the form of the answer (yes-no)")
@@ -854,6 +879,8 @@ def memory_stop():
 
 
 def run_job(args, stdin, stdout, stderr, claude, sandbox):
+    if args.for_job is not None and (not args.checks or args.form):
+        raise refuse("usage", "--for needs --checks, and does not go with --form")
     config = load_config()
     direct = args.kind in DIRECT and args.kind not in config["kinds"]
     if direct:
@@ -881,6 +908,8 @@ def run_job(args, stdin, stdout, stderr, claude, sandbox):
         if not 0 < args.wait <= 86400:
             raise refuse("usage", "--wait must be positive")
         config["queue_timeout"] = args.wait
+    elif args.for_job is not None:   # a Claude job waits for this: never long
+        config["queue_timeout"] = min(config["queue_timeout"], FOR_WAIT)
     if kind["check"] == "json" and (args.expect is None or args.expect < 1):
         raise refuse("usage", "this kind needs --expect <number of items>")
     timeout = args.timeout if args.timeout is not None else config["timeout"]
@@ -979,6 +1008,8 @@ def run_job(args, stdin, stdout, stderr, claude, sandbox):
             stats["input_tokens"] + stats["cache_read_tokens"] + stats["output_tokens"], stats["tool_calls"],
             " refused_reads=%d" % stats["denied"] if stats["denied"] else "", " " + summary if summary else "",
             " reason=%s" % reason if reason else ""), file=stdout)
+        if args.for_job is not None:
+            note_try(args, number, folder, result, reason, stopped, stdout)
         return {"": 0, "memory": 9, "no-answer": 6}.get(stopped, 7)
     except BaseException as exc:
         if ran and not args.form and isinstance(exc, Fail):   # a session that ran and gave nothing is a result too; a load or a stop is not
@@ -991,6 +1022,45 @@ def run_job(args, stdin, stdout, stderr, claude, sandbox):
     finally:
         if slot is not None:
             os.close(slot)
+
+
+def ledger_file():
+    out = subprocess.run(["bash", os.path.join(PLUGIN, "hud", "scripts", "ledger.sh"), "file"], capture_output=True,
+                         text=True, timeout=30)
+    return out.stdout.strip() if out.returncode == 0 else ""
+
+
+def write_try(args, state, number, why, stdout):
+    """<ledger>.tries/<n>.json: what job-route.py asks for before it lets the Claude job r<n> start."""
+    try:
+        ledger = ledger_file()
+        if ledger:
+            write_private(os.path.join(ledger + ".tries", "%d.json" % args.for_job), json.dumps(
+                {"by": number, "kind": args.kind, "state": state, "why": why, "at": int(time.time())}))
+            print("try for r%d: %s" % (args.for_job, state), file=stdout)
+    except (OSError, subprocess.SubprocessError):
+        print("local-job: the try for r%d could not be written" % args.for_job, file=sys.stderr)
+
+
+def note_try(args, number, folder, result, reason, stopped, stdout):
+    """Runs the job's acceptance checks on the answer and records the outcome for --for."""
+    if stopped in ("memory", "no-answer"):
+        return write_try(args, "unavailable", number, stopped, stdout)
+    state = "failed"
+    if not reason and number is not None:
+        try:
+            code = acceptance.run(ledger_file(), number, folder, result, {}, out=stdout)
+            state = {0: "passed", 3: "unclear"}.get(code, "failed")
+        except (acceptance.Bad, OSError, subprocess.SubprocessError):
+            state = "failed"
+    write_try(args, state, number, stopped, stdout)
+
+
+def missed_try(args, fail, stdout):
+    """A try the lane never gave an answer to: the lane's fault counts as a try, the caller's mistake does not."""
+    if getattr(args, "for_job", None) is None or (fail.code == 2 and fail.reason in ("usage", "checks", "dir")):
+        return
+    write_try(args, "failed" if fail.code in (4, 6) else "unavailable", None, fail.reason, stdout)
 
 
 def ledger_checks(*words):
@@ -1039,6 +1109,7 @@ def fence_check(stdout, sandbox):
 
 def main(argv=None, stdin=None, stdout=None, stderr=None, claude=None, sandbox=SANDBOX):
     stdout, stderr = stdout or sys.stdout, stderr or sys.stderr
+    args = None
     try:
         args = parse_args(argv)
         if args.command == "fence-check":
@@ -1063,6 +1134,7 @@ def main(argv=None, stdin=None, stdout=None, stderr=None, claude=None, sandbox=S
         return run_job(args, stdin or sys.stdin.buffer, stdout, stderr, claude, sandbox)
     except Fail as exc:
         print("local-job: %s" % exc, file=stderr)
+        missed_try(args, exc, stdout)
         return exc.code
     except local_direct.Refused as exc:
         print("local-job: %s" % refuse(exc.reason, str(exc)), file=stderr)

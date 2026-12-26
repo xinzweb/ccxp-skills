@@ -821,3 +821,24 @@ print("ok")' "$REPO_ROOT/agent-pairing/scripts"
   [[ "$output" == "batch long: 13 of 14 expected items right, 14 items returned"* ]]
   [[ "$output" == *"wrong: nothing 1"* ]]
 }
+
+@test "--for: the checks run on the answer and the try is written for the Claude job; a lane that is down counts, a usage error does not" {
+  printf '{"kind":"lookup","dir":"%s","checks":[{"id":"a","must":"names the line","run":["grep","-q","app.py:2","{result}"]}]}\n' "$T/work" >"$T/checks.json"
+  run_checked() { echo where | python3 "$T/harness.py" "$JOB" "$T/bin/sandbox-exec" run --for "$1" --kind lookup --dir "$T/work" "${@:2}"; }
+  run run_checked 41
+  [ "$status" -eq 2 ] && [[ "$output" == *"--for needs --checks"* ]]
+  [ ! -e "$T/ledger.json.tries/41.json" ]
+  answer 'It is in nowhere.py:9'
+  run run_checked 41 --checks "$T/checks.json"
+  [ "$(jq -r '.state + " " + .kind' "$T/ledger.json.tries/41.json")" = "failed lookup" ]
+  [[ "$output" == *"try for r41: failed"* ]]
+  answer 'The handler is in app.py:2'
+  run run_checked 43 --checks "$T/checks.json"
+  [ "$status" -eq 0 ]
+  [[ "$(jq -r .state "$T/ledger.json.tries/43.json")" =~ ^(passed|unclear)$ ]]   # unclear: a runner with no fence for the run check
+  [[ "$output" == *"acceptance:"* ]]
+  kill "$STUB_PID"
+  run run_checked 42 --checks "$T/checks.json"
+  [ "$status" -ne 0 ]
+  [ "$(jq -r .state "$T/ledger.json.tries/42.json")" = unavailable ]
+}

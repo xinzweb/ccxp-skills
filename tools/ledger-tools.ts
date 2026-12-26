@@ -94,6 +94,8 @@ export const TOOLS: Tool[] = [
           task: { type: 'string', description: 'Task id T<id>; not together with no_task' },
           no_task: { type: 'string', description: 'Why this job has no task id' },
           thread: { type: 'string', description: 'Thread slug or old ref' },
+          class: { type: 'string', description: 'Job class of a dispatch; the script picks its lane (job-route.py classes)' },
+          no_local: { type: 'string', description: 'Claude classes only: why no part of the job can go local (counted)' },
         },
         required: ['job', 'title'],
         additionalProperties: false,
@@ -124,7 +126,11 @@ export const TOOLS: Tool[] = [
       if (task !== undefined && noTask !== undefined) throw new Error('task and no_task are exclusive')
       const thread = line(input, 'thread', 80)
       if (thread !== undefined && !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(thread)) throw new Error('thread must be a slug or an old ref')
+      const jobClass = line(input, 'class', 31)
+      if (jobClass !== undefined && !/^[a-z][a-z-]*$/.test(jobClass)) throw new Error('class must be a job class, such as code')
+      const noLocal = line(input, 'no_local', 200)
       const options: [string, string | undefined][] = [
+        ['--class', jobClass], ['--no-local', noLocal],
         ['--context', context], ['--agent', agent], ['--flags', flags], ['--task', task], ['--no-task', noTask], ['--thread', thread],
       ]
       for (const [flag, value] of options) if (value !== undefined) args.push(flag, value)

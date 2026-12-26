@@ -5,7 +5,7 @@
 #
 # Prints ONE line: `null` (off, or there is nothing to say) or
 #   {"up","model","memory","others","pressure","running":[{"job","title","minutes"}],"queued":[..],
-#    "done_today","failed_today","tokens_today","failed_recent"}
+#    "done_today","failed_today","claude_today","tokens_today","failed_recent"}
 # up/model/memory/others/pressure: agent-pairing/scripts/local-job.py hud-probe (loopback GET /api/version and /api/ps only:
 # neither loads a model nor renews its keep-alive), answered from a CACHE that a DETACHED refresh rewrites, so a render never
 # waits for Ollama. The rest: local-job.py hud-jobs, from the launcher's records (numbers and titles only); not started at all
@@ -57,12 +57,12 @@ hud-local-json() {
   if [ -s "$cache" ] && [ $((now - $(_hl-mtime "$cache"))) -le "${HUD_LOCAL_MAX_AGE:-120}" ]; then
     probe=$(jq -c 'if type == "object" then . else null end' "$cache" 2>/dev/null) || probe="null"
   fi
-  if [ -d "$lane/jobs" ]; then jobs=$(CCXP_LOCAL_DIR="$lane" python3 "$_HL_JOB" hud-jobs 2>/dev/null) || jobs="null"; fi
+  if [ -d "$lane/jobs" ] || [ -f "$lane/route.jsonl" ]; then jobs=$(CCXP_LOCAL_DIR="$lane" python3 "$_HL_JOB" hud-jobs 2>/dev/null) || jobs="null"; fi
   jq -nc --argjson p "${probe:-null}" --argjson j "${jobs:-null}" '
     if $j == null and ($p.up // false) != true then null
     else {up: (if $p == null then null else $p.up end), model: $p.model, memory: $p.memory, others: ($p.others // 0),
           pressure: $p.pressure}
-         + ($j // {running: [], queued: [], done_today: 0, failed_today: 0, tokens_today: 0, failed_recent: false})
+         + ($j // {running: [], queued: [], done_today: 0, failed_today: 0, claude_today: 0, tokens_today: 0, failed_recent: false})
     end' 2>/dev/null || echo null
 }
 
