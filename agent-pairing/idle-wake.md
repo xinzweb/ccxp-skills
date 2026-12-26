@@ -29,7 +29,7 @@ The persona handles a line by the rules it already has, then runs `plan --wake`.
   - Repos: the one the session acts on, plus `{"repos": ["<path>"]}` of `config.json`; each with the `GH_CONFIG_DIR` of its `.envrc`.
 - **Routines**: `routine-due.sh list` of the working directory (never `claim`; `every:` routines are left out).
 - **Mode, bus, alerts**: `usage-mode.sh`, `bus.sh status` (counts only), and `alerts-due.sh check --peek` with `--alerts`.
-- A reported run or routine is remembered (`<profile dir>/ccxp-idle/watch-known`), so it never wakes twice. A check is broken after two failed passes and is said once until it works again. CI runs over the job cap are held until the reported ones are recorded.
+- A reported run or routine is remembered (`<profile dir>/ccxp-idle/watch-known`), so it never wakes twice. A check is broken after two failed passes and is said once until it works again. At most the job cap of CI runs per pass; the rest come with the next one.
 
 ## Life of a watcher
 

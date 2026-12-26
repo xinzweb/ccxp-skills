@@ -195,17 +195,22 @@ SH
   [ ! -s "$BATS_TEST_TMPDIR/out" ]; [ ! -e "$CCXP_IDLE_DIR/watch-known" ]
 }
 
-@test "runs over the job cap wait until the reported ones are recorded" {
-  export CCXP_CI_MARKER="$BATS_TEST_TMPDIR/marker"
+@test "runs over the job cap come with the next pass, also when the reported ones are never recorded" {
   local i rows=""
-  for i in 101 102 103 104 105 106 107 108; do
-    rows+="${rows:+,}{\"databaseId\":$i,\"workflowName\":\"w\",\"event\":\"push\",\"headBranch\":\"main\",\"createdAt\":\"2026-01-02T00:00:00Z\",\"url\":\"u$i\"}"
+  for i in 101 102 103; do
+    rows+="${rows:+,}{\"databaseId\":$i,\"workflowName\":\"w\",\"event\":\"push\",\"headBranch\":\"main\",\"createdAt\":\"2026-01-0${i: -1}T00:00:00Z\",\"url\":\"u$i\"}"
   done
   echo "[$rows]" >"$GH_FAKE/runs.json"
-  local cap; cap="$(bash "$REPO_ROOT/agent-pairing/scripts/ci-job-cap.sh")"
-  run _once; [ "${#lines[@]}" -eq "$cap" ]
-  for i in $(printf '%s\n' "$output" | awk '{print $2}'); do echo "$i" >>"$CCXP_CI_MARKER"; done
-  run _once; [ "${#lines[@]}" -eq $((8 - cap)) ]
+  CCXP_CI_JOB_CAP=2 run _once; [ "${#lines[@]}" -eq 2 ]
+  CCXP_CI_JOB_CAP=2 run _once; [ "$output" = "ci-failure 103 u103 w" ]
+  CCXP_CI_JOB_CAP=2 run _once; [ -z "$output" ]
+}
+
+@test "a moved state folder ends the watcher and is not made again" {
+  _start; _until _checked
+  mv "$CCXP_IDLE_DIR" "$BATS_TEST_TMPDIR/moved"
+  _until _gone
+  [ ! -s "$BATS_TEST_TMPDIR/out" ]; [ ! -e "$CCXP_IDLE_DIR" ]
 }
 
 @test "switch off and autopilot on: no new watcher, and a running one checks nothing" {
