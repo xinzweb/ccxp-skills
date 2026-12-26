@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# reads-task-notes: scans the whole tree or a task note, so CI runs it on task-note PRs too (tests.yml notes-tests)
 # T20261215-624512: skills, scripts and tests call bare `gh` / `git` (the owner's
 # ccxp-gh links pick the account under ~/workspace; a runner uses GH_TOKEN). The
 # bash forwarders _gh/gh.sh, _gh/git.sh and the _gh/shims/ templates are gone, and

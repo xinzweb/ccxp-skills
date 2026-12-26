@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# reads-task-notes: scans the whole tree or a task note, so CI runs it on task-note PRs too (tests.yml notes-tests)
 # address-pr/scripts/force-claim.sh (T20261215-137322): prepare the forced takeover claim PR, record it on the PR.
 # Offline: a throwaway git repo, the real task_claim.sh, stubbed entry gate and gh.
 

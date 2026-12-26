@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# reads-task-notes: scans the whole tree or a task note, so CI runs it on task-note PRs too (tests.yml notes-tests)
 # Guard (T20261210-211421): the plugin lives at xinzweb/ccxp-skills; the old org repo is archived.
 # No live tracked file may point at the old slug again. Historical records are exempt:
 # dev/JOURNAL, dev/TODO and dev/PARKING keep old PR links and closed-task text on purpose.
