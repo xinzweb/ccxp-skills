@@ -29,13 +29,13 @@ The persona handles a line by the rules it already has, then runs `plan --wake`.
   - Repos: the one the session acts on, plus `{"repos": ["<path>"]}` of `config.json`; each with the `GH_CONFIG_DIR` of its `.envrc`.
 - **Routines**: `routine-due.sh list` of the working directory (never `claim`; `every:` routines are left out).
 - **Mode, bus, alerts**: `usage-mode.sh`, `bus.sh status` (counts only), and `alerts-due.sh check --peek` with `--alerts`.
-- A reported run or routine is remembered (`<profile dir>/ccxp-idle/watch-known`), so it never wakes twice. A check is broken after two failed passes and is said once until it works again.
+- A reported run or routine is remembered (`<profile dir>/ccxp-idle/watch-known`), so it never wakes twice. A check is broken after two failed passes and is said once until it works again. CI runs over the job cap are held until the reported ones are recorded.
 
 ## Life of a watcher
 
-- **One per session**: `watch.lock` beside `next-at` names the watcher and the Claude Code process it reports to.
+- **One per Claude Code process**: `ccxp-idle/watch-<pid>.lock` names the watcher, so two sessions never take each other's.
 - **After `/compact`**: it still runs; `plan` prints nothing.
-- **After a restart**: the old one does not count (`plan` prints `watch`) and leaves by itself once its process is gone. A dead or killed watcher is replaced the same way.
+- **After a restart**: the new process starts its own; the old one leaves by itself, recording nothing. A dead or killed watcher is replaced.
 - **Machine sleep**: the interval is wall-clock, so it checks within the sleep step (30 s) after waking up.
 - **Autopilot on or idle check off**: no new watcher; a running one waits and checks nothing until that changes back.
 

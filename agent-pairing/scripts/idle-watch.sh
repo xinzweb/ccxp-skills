@@ -13,19 +13,19 @@
 #   usage-mode <old> -> <new>              the usage mode changed
 #   bus-notes <n>                          unread cross-account notes (counted, not read)
 #   alerts-check due                       only with --alerts (a session that can read Slack), at its own interval
-#   check-broken <check> (twice in a row)  a check failed two passes running (said once, until it works again)
+#   check-broken <check> (twice in a row)  a check failed two passes running (said once per streak)
 #
 #   run      a first pass at once, then one every interval. --once: one pass, no lock, no loop (for a hand check).
-#            One watcher per session: <state>/watch.lock names its pid and the Claude Code process it reports to.
-#            A dead watcher, or one of an ended process, is taken over; a watcher whose process ended leaves by itself.
+#            One watcher per Claude Code process: <profile>/ccxp-idle/watch-<its pid>.lock names the watcher. A dead
+#            watcher is replaced; a watcher whose process ended leaves by itself, recording nothing.
 #            The interval is wall-clock, so a machine that slept checks right after it wakes. While the idle check is
 #            off or autopilot is on it waits and checks nothing.
 #   status   one line: "running pid <n> last-check <epoch>" or "stopped".
 #
 # Repos checked for CI: the repo this session acts on (else the working directory's), plus {"repos": ["<path>", ...]}
 # of the idle config.json. Each with the GH_CONFIG_DIR of a shell started in it (_repos/gh-config.sh).
-# State: <profile>/ccxp-idle/watch-known (reported runs, routines, broken checks: shared by the sessions) and, per
-# session beside idle-wake's next-at: watch.lock, watch-bus, watch-fail-*.
+# State: <profile>/ccxp-idle/watch-known (reported runs and routines, shared by the sessions) and, per session beside
+# idle-wake's next-at: watch-bus, watch-fail-*.
 # Test hooks: CCXP_IDLE_SECONDS (interval), CCXP_IDLE_TICK (sleep step, 30 s), CCXP_SESSION_PID (the owner process).
 set -euo pipefail
 
@@ -48,25 +48,15 @@ function iwt-remember() { REMEMBER+="$1"$'\n'; }
 
 function iwt-text() { printf '%s' "$1" | tr -d '\000-\037\177' | cut -c1-200; }
 
-function iwt-forget() {
-  local f tmp; f="$(iwt-known-file)"
-  iwt-is-known "$1" || return 0
-  tmp="$f.tmp.$$"
-  grep -vxF -- "$1" "$f" >"$tmp" || true
-  mv -f "$tmp" "$f"
-}
-
-# iwt-result <check> <exit code>: two failures in a row are a finding, said once until the check works again.
+# iwt-result <check> <exit code>: the second failure in a row is a finding; later ones are silent until it works again.
 function iwt-result() {
   local name="$1" rc="$2" f n=0
   f="$SDIR/watch-fail-$(printf '%s' "$name" | cksum | cut -d' ' -f1)"
-  if [ "$rc" = 0 ]; then rm -f "$f"; iwt-forget "broken $name"; return 0; fi
+  if [ "$rc" = 0 ]; then rm -f "$f"; return 0; fi
   [ -r "$f" ] && n="$(cat "$f")"
   [[ "$n" =~ ^[0-9]{1,6}$ ]] || n=0
   n=$((10#$n + 1)); echo "$n" >"$f"
-  if [ "$n" -ge 2 ] && ! iwt-is-known "broken $name"; then
-    iwt-found "check-broken $name (twice in a row)"; iwt-remember "broken $name"
-  fi
+  [ "$n" != 2 ] || iwt-found "check-broken $name (twice in a row)"
   return 0
 }
 
@@ -96,14 +86,15 @@ function iwt-ci-plan() {
 }
 
 function iwt-check-ci() {
-  local dir out rc _kind id wf url
+  local dir out rc kind id wf url
   while IFS= read -r dir; do
     [ -n "$dir" ] || continue
     rc=0; out="$(iwt-ci-plan "$dir" 2>/dev/null)" || rc=$?
     iwt-result "ci $dir" "$rc"
     [ "$rc" = 0 ] || continue
-    while IFS=$'\t' read -r _kind id wf url; do
-      [[ "$id" =~ ^[0-9]+$ ]] || continue
+    while IFS=$'\t' read -r kind id wf url; do
+      # `next` rows are over the job cap: they become `dispatch` once the persona has recorded the reported ids
+      [ "$kind" = dispatch ] && [[ "$id" =~ ^[0-9]+$ ]] || continue
       iwt-is-known "ci $id" && continue
       iwt-found "ci-failure $id $(iwt-text "$url") $(iwt-text "$wf")"; iwt-remember "ci $id"
     done <<<"$out"
@@ -189,6 +180,22 @@ function iwt-cleanup() {
   return 0
 }
 
+# Does what this watcher prints still reach a session: it holds its lock and its Claude Code process lives.
+function iwt-heard() {
+  [ "$(iw-lock-field 1 "$IWT_LOCK")" = "$$" ] || return 1
+  if [ -n "$1" ]; then iw-pid-live "$1" "$2"; else [ "$(ps -o ppid= -p "$$" 2>/dev/null | tr -d ' ')" != 1 ]; fi
+}
+
+# Locks left by killed watchers of ended processes.
+function iwt-prune-locks() {
+  local f o
+  for f in "$1"/watch-*.lock; do
+    [ -f "$f" ] || continue
+    o="$(iw-lock-field 3 "$f")"
+    [ -z "$o" ] || iw-pid-live "$o" "$(iw-lock-field 4 "$f")" || rm -f "$f"
+  done
+}
+
 function iwt-run() {
   local once=0 alerts=0 gap agap next anext now tick="${CCXP_IDLE_TICK:-30}" owner ostart due_alerts
   while [ $# -gt 0 ]; do
@@ -208,7 +215,9 @@ function iwt-run() {
   mkdir -p "$SDIR" || { echo "idle-watch: cannot write $SDIR" >&2; return 3; }
   iw-watcher-live && return 0
   owner="$(iw-owner-pid)"; ostart="$(iw-pid-start "$owner")"
-  IWT_LOCK="$SDIR/watch.lock"; IWT_SLEEP=""
+  IWT_LOCK="$(iw-lock-file "$owner")"; IWT_SLEEP=""
+  mkdir -p "$(dirname "$IWT_LOCK")" || { echo "idle-watch: cannot write $(dirname "$IWT_LOCK")" >&2; return 3; }
+  iwt-prune-locks "$(dirname "$IWT_LOCK")"
   local self; self="$(iw-pid-start "$$")"
   iw-lock-write "$IWT_LOCK" "$$" "$self" "$owner" "$ostart" 0
   trap iwt-cleanup EXIT
@@ -218,14 +227,14 @@ function iwt-run() {
   MODE="$(iwt-mode)" || MODE=""
   now="$(date +%s)"; next="$now"; anext=$((now + agap))
   while :; do
-    [ "$(iw-lock-field 1 "$IWT_LOCK")" = "$$" ] || return 0                  # taken over, or its folder moved
-    if [ -n "$owner" ]; then iw-pid-live "$owner" "$ostart" || return 0      # its Claude Code process ended
-    elif [ "$(ps -o ppid= -p "$$" 2>/dev/null | tr -d ' ')" = 1 ]; then return 0; fi
+    iwt-heard "$owner" "$ostart" || return 0
     now="$(date +%s)"
     if [ "$now" -ge "$next" ] && iwt-active; then
       due_alerts=0
       if [ "$alerts" = 1 ] && [ "$now" -ge "$anext" ]; then due_alerts=1; anext=$((now + agap)); fi
       iwt-pass "$due_alerts"
+      # a pass can be slow: what nobody would hear is not recorded, so another watcher still reports it
+      iwt-heard "$owner" "$ostart" || return 0
       if [ -n "$FOUND" ]; then iwt-report; return 0; fi
       iw-lock-write "$IWT_LOCK" "$$" "$self" "$owner" "$ostart" "$now"
       next=$((now + gap))
@@ -237,7 +246,8 @@ function iwt-run() {
 }
 
 function iwt-status() {
-  if iw-watcher-live; then echo "running pid $(iw-lock-field 1) last-check $(iw-lock-field 5)"; else echo stopped; fi
+  local f
+  if iw-watcher-live; then f="$(iw-lock-file)"; echo "running pid $(iw-lock-field 1 "$f") last-check $(iw-lock-field 5 "$f")"; else echo stopped; fi
 }
 
 function idle-watch() {

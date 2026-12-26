@@ -59,7 +59,7 @@ _until() { local i; for ((i = 0; i < 200; i++)); do "$@" && return 0; sleep 0.1;
 _gone() { ! kill -0 "$WATCHER" 2>/dev/null; }
 _checked() { # this watcher holds the lock and has done a pass
   local p last
-  IFS=$'\t' read -r p _ _ _ last <"$CCXP_IDLE_DIR/watch.lock" 2>/dev/null && [ "$p" = "$WATCHER" ] && [[ "$last" =~ ^[0-9]+$ ]]
+  IFS=$'\t' read -r p _ _ _ last <"$CCXP_IDLE_DIR/watch-$OWNER.lock" 2>/dev/null && [ "$p" = "$WATCHER" ] && [[ "$last" =~ ^[0-9]+$ ]]
 }
 
 @test "nothing new: a pass prints nothing and the running watcher stays" {
@@ -77,7 +77,7 @@ _checked() { # this watcher holds the lock and has done a pass
   _until _gone
   wait "$WATCHER"
   [ "$(cat "$BATS_TEST_TMPDIR/out")" = "ci-failure 8 https://github.com/o/r/actions/runs/8 nightly tests" ]
-  [ ! -e "$CCXP_IDLE_DIR/watch.lock" ]
+  [ ! -e "$CCXP_IDLE_DIR/watch-$OWNER.lock" ]
 }
 
 @test "a known run never wakes twice, and wakes again only when it is removed from the list" {
@@ -159,24 +159,53 @@ _checked() { # this watcher holds the lock and has done a pass
 @test "one watcher a session: a second run leaves at once; a dead or orphaned lock is taken over" {
   _start; _until _checked
   run timeout 10 bash "$WATCH" run; [ "$status" -eq 0 ]; [ -z "$output" ]
-  [ "$(cut -f1 "$CCXP_IDLE_DIR/watch.lock")" = "$WATCHER" ]
+  [ "$(cut -f1 "$CCXP_IDLE_DIR/watch-$OWNER.lock")" = "$WATCHER" ]
   run bash "$PLAN" plan; [ "$status" -eq 1 ]; [ -z "$output" ]
   run bash "$WATCH" status; [[ "$output" == "running pid $WATCHER last-check "* ]]
   kill -9 "$WATCHER"; _until _gone
   run bash "$WATCH" status; [ "$output" = stopped ]
   run bash "$PLAN" plan; [ "$output" = "watch bash $(printf '%q' "$WATCH") run" ]
   _start; _until _checked
-  [ "$(cut -f1 "$CCXP_IDLE_DIR/watch.lock")" = "$WATCHER" ]
+  [ "$(cut -f1 "$CCXP_IDLE_DIR/watch-$OWNER.lock")" = "$WATCHER" ]
 }
 
-@test "after a restart of Claude Code the old watcher does not count and leaves by itself" {
+@test "another Claude Code process has its own watcher: neither takes the other's over" {
   _start; _until _checked
   spawn_sleeper 300; local new=$SPAWNED_PID
-  CCXP_SESSION_PID=$new run bash "$PLAN" plan; [[ "$output" == "watch "* ]]   # it reports to another process
-  kill "$OWNER"
-  _until _gone
-  [ ! -s "$BATS_TEST_TMPDIR/out" ]; [ ! -e "$CCXP_IDLE_DIR/watch.lock" ]
-  kill "$new"
+  CCXP_SESSION_PID=$new run bash "$PLAN" plan; [[ "$output" == "watch "* ]]   # none reports to that one yet
+  CCXP_SESSION_PID=$new bash "$WATCH" run >"$BATS_TEST_TMPDIR/out2" 2>&1 3>&- &
+  local second=$!
+  _until test -f "$CCXP_IDLE_DIR/watch-$new.lock"
+  sleep 2.5
+  kill -0 "$WATCHER"; kill -0 "$second"
+  kill "$new"; _until bash -c "! kill -0 $second 2>/dev/null"
+  [ ! -s "$BATS_TEST_TMPDIR/out2" ]; [ ! -e "$CCXP_IDLE_DIR/watch-$new.lock" ]; kill -0 "$WATCHER"
+}
+
+@test "a finding made after its Claude Code process ended is neither printed nor remembered" {
+  _fail_run 6
+  cat >"$GH_FAKE/bin/gh.kill" <<'SH'
+#!/usr/bin/env bash
+[ "$1 $2" != "run list" ] || { kill "$CCXP_SESSION_PID"; while kill -0 "$CCXP_SESSION_PID" 2>/dev/null; do sleep 0.1; done; }
+exec "$GH_FAKE/bin/gh.real" "$@"
+SH
+  mv "$GH_FAKE/bin/gh" "$GH_FAKE/bin/gh.real"; mv "$GH_FAKE/bin/gh.kill" "$GH_FAKE/bin/gh"
+  chmod +x "$GH_FAKE/bin/gh"
+  _start; _until _gone
+  [ ! -s "$BATS_TEST_TMPDIR/out" ]; [ ! -e "$CCXP_IDLE_DIR/watch-known" ]
+}
+
+@test "runs over the job cap wait until the reported ones are recorded" {
+  export CCXP_CI_MARKER="$BATS_TEST_TMPDIR/marker"
+  local i rows=""
+  for i in 101 102 103 104 105 106 107 108; do
+    rows+="${rows:+,}{\"databaseId\":$i,\"workflowName\":\"w\",\"event\":\"push\",\"headBranch\":\"main\",\"createdAt\":\"2026-01-02T00:00:00Z\",\"url\":\"u$i\"}"
+  done
+  echo "[$rows]" >"$GH_FAKE/runs.json"
+  local cap; cap="$(bash "$REPO_ROOT/agent-pairing/scripts/ci-job-cap.sh")"
+  run _once; [ "${#lines[@]}" -eq "$cap" ]
+  for i in $(printf '%s\n' "$output" | awk '{print $2}'); do echo "$i" >>"$CCXP_CI_MARKER"; done
+  run _once; [ "${#lines[@]}" -eq $((8 - cap)) ]
 }
 
 @test "switch off and autopilot on: no new watcher, and a running one checks nothing" {

@@ -24,8 +24,8 @@
 # 5-minute rate limit). Autopilot state: `autopilot-state.sh status` of the repo this session is bound to
 # (else its active repo, else the working directory's); autopilot wakes
 # already carry the checks, so autopilot on means no idle wake.
-# State: ${CCXP_IDLE_DIR:-<profile dir>/ccxp-idle}/{next-at,watch.lock}, or .../<session label>/ when the session registry
-# knows this session (T20261211-336874: a wake and a watcher belong to one session).
+# State: ${CCXP_IDLE_DIR:-<profile dir>/ccxp-idle}/next-at, or .../<session label>/ when the session registry knows this
+# session (T20261211-336874: a wake belongs to one session); watch-<Claude Code pid>.lock in the folder itself.
 # Test hooks: CCXP_IDLE_NOW (epoch seconds), CCXP_SESSION_PID (the Claude Code process).
 set -euo pipefail
 
@@ -77,23 +77,29 @@ function iw-pid-live() {
   [[ "${1:-}" =~ ^[0-9]+$ ]] && kill -0 "$1" 2>/dev/null && { [ -z "${2:-}" ] || [ "$(iw-pid-start "$1")" = "$2" ]; }
 }
 
-# watch.lock, one line, tab separated: pid, its start, owner pid, owner start, last check epoch ("-" = unknown)
-function iw-lock-file() { local nf; nf="$(iw-next-file)" || return 1; echo "$(dirname "$nf")/watch.lock"; }
-# iw-lock-field <n> [lock file]
-function iw-lock-field() { local f="${2:-}"; [ -n "$f" ] || f="$(iw-lock-file)" || return 0; cut -f"$1" "$f" 2>/dev/null | sed 's/^-$//' || true; }
+# The lock is one line, tab separated: pid, its start, owner pid, owner start, last check epoch ("-" = unknown). It is
+# keyed by the Claude Code process: sessions that share a state folder, and a renamed anchor, never take each other's
+# watcher. With no such process found, one watch.lock beside next-at.
+# iw-lock-file [owner pid]
+function iw-lock-file() {
+  local owner d nf
+  if [ $# -gt 0 ]; then owner="$1"; else owner="$(iw-owner-pid)"; fi
+  if [ -n "$owner" ]; then d="$(iw-dir)" || return 1; echo "$d/watch-$owner.lock"; return 0; fi
+  nf="$(iw-next-file)" || return 1; echo "$(dirname "$nf")/watch.lock"
+}
+# iw-lock-field <n> <lock file>
+function iw-lock-field() { local f="${2:?}"; cut -f"$1" "$f" 2>/dev/null | sed 's/^-$//' || true; }
 # iw-lock-write <lock file> <pid> <start> <owner> <owner start> <last check>
 function iw-lock-write() {
   local f="$1"; shift
   printf '%s\t%s\t%s\t%s\t%s\n' "$1" "${2:--}" "${3:--}" "${4:--}" "${5:--}" >"$f.tmp.$$" && mv -f "$f.tmp.$$" "$f"
 }
 
-# A watcher that lives AND reports to this Claude Code process (one left by an earlier process tells nobody).
+# This Claude Code process has a watcher that lives.
 function iw-watcher-live() {
-  local owner me
-  iw-pid-live "$(iw-lock-field 1)" "$(iw-lock-field 2)" || return 1
-  owner="$(iw-lock-field 3)"; [ -n "$owner" ] || return 0
-  iw-pid-live "$owner" "$(iw-lock-field 4)" || return 1
-  me="$(iw-owner-pid)"; [ -z "$me" ] || [ "$me" = "$owner" ]
+  local f; f="$(iw-lock-file)" || return 1
+  iw-pid-live "$(iw-lock-field 1 "$f")" "$(iw-lock-field 2 "$f")" || return 1
+  [ -z "$(iw-lock-field 3 "$f")" ] || iw-pid-live "$(iw-lock-field 3 "$f")" "$(iw-lock-field 4 "$f")"
 }
 
 function iw-autopilot-on() {
@@ -166,7 +172,7 @@ function iw-status() {
   if [ -n "$why" ]; then echo "disabled $why next=$(iw-next)"; return 0; fi
   if iw-autopilot-on; then echo "disabled autopilot on next=$(iw-next)"; return 0; fi
   if iw-watching; then
-    if iw-watcher-live; then echo "enabled minutes=$(iw-minutes) watcher=$(iw-lock-field 1) last-check=$(iw-lock-field 5)"
+    if iw-watcher-live; then local f; f="$(iw-lock-file)"; echo "enabled minutes=$(iw-minutes) watcher=$(iw-lock-field 1 "$f") last-check=$(iw-lock-field 5 "$f")"
     else echo "enabled minutes=$(iw-minutes) watcher=none"; fi
     return 0
   fi
