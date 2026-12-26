@@ -34,7 +34,7 @@ echo "every delayed shipment, keys part and days" | python3 <plugin-dir>/agent-p
 - **One summary line**: `r<n> done|failed result=<file> ... files= pieces= failed_pieces= items= bad_quotes=` (pictures: `answers= unclear= failed_answers=`). A failed job keeps what did pass in the result.
 - **Stops early**: macOS memory pressure (exit 9), or no answer from the server, three requests in a row or for all of them (exit 6). Neither counts against the model.
 - **Switches**: on by default where the lane is set up. Off with `"picture": false` / `"batch": false` in the lane's config, or `CCXP_PICTURE=0` / `CCXP_BATCH=0`. `local-job.py on picture|batch` says which (exit 10 when off).
-- **Self-watch**: 3 redone among the last 20 judged jobs of a kind (under 9 of 10) switches that kind off and prints one line for the owner; relay it. `local-job.py reset picture|batch|scout|firstpass|code|route` after a fix.
+- **Self-watch**: 3 redone among the last 20 judged local jobs of a kind (a Claude job of the same kind does not count) (under 9 of 10) switches that kind off and prints one line for the owner; relay it. `local-job.py reset picture|batch|scout|firstpass|code|route` after a fix.
 - **Routing**: the one local try of a Claude job (read kinds) is also the gate's card: passed is good, failed is redone. Off, the gate only reminds. Local coding has its own card (`code`).
 - **So judge them**: give `--checks` and run them; where you read a result yourself, say what you found with `ledger.sh checks card <n> --lane local --kind picture|batch --verdict good|redone`. An unjudged job never counts.
 
