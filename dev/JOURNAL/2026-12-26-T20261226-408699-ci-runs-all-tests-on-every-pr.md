@@ -89,7 +89,7 @@ Rejected:
 
 ## Closed (2026-12-26)
 
-- Shipped in PR #884.
+- Shipped in PR #891 (it replaces #884, rebased onto main with no force push).
 - Trials, all closed without merging, branches removed:
   - #885, `_queue/` only: every job ran and passed (run 51998277929). The old filter ran nothing for it.
   - #886, a race between timers 2 ms apart: all four shards passed, the repeat job failed on pass 2, `all-tests` red (run 51999753379).
