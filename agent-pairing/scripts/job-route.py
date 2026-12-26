@@ -52,6 +52,8 @@ CLASSES = (
     ("advice", "claude", "law, money, health"),
 )
 LANES = {name: lane for name, lane, _ in CLASSES}
+# what local-job.py run asks for on top, by kind
+NEEDS = {"extract": " --expect <number of items>", "picture": " --file <image>", "batch": " --file <text-file>"}
 
 
 def local_job():
@@ -132,9 +134,9 @@ def refusal(job, klass, mode, tried, no_local):
     if lane == "local" and not (tried and tried.get("kind") == klass):
         return ("r%d is class %s, which goes to the local lane first in %s. Make one try, then dispatch again:\n"
                 "  echo \"<question>\" | python3 %s run --for %d --kind %s --dir <folder> --title \"<3-5 words>\" "
-                "--checks <checks-file>\n"
+                "--checks <checks-file>%s\n"
                 "  A try that passes or fails opens the start, and so does a lane that is busy or down."
-                % (job, klass, mode, LOCAL_JOB, job, klass))
+                % (job, klass, mode, LOCAL_JOB, job, klass, NEEDS.get(klass, "")))
     return None
 
 

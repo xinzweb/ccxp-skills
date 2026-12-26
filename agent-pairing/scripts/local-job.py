@@ -778,7 +778,10 @@ def hud_probe():
 
 
 def claude_today(state, today):
-    """The Claude jobs dispatched today, from the route log: the other half of the share of jobs that went local."""
+    """The Claude jobs dispatched today, from the route log: the other half of the share of jobs that went local. None
+    where the routing gate is switched off: nothing is logged then, so there is no share to show."""
+    if switched_off("route", "the routing gate", sys.stderr, need_setup=False):
+        return None
     jobs = set()
     try:
         with open(os.path.join(state, "route.jsonl"), encoding="utf-8") as fh:

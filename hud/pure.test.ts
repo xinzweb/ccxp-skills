@@ -3705,6 +3705,7 @@ test('local row: the share of the jobs that went local today, none when nothing 
   expect(laneRow({ ...LANE, claudeToday: 2 })[0]).toContain('local 0%')
   expect(laneRow({ ...LANE, doneToday: 2 })[0]).toContain('local 100%')
   expect(laneRow(LANE)[0]).not.toContain('%')
+  expect(laneRow({ ...LANE, doneToday: 2, claudeToday: null })[0]).not.toContain('%')
   expect(parseHelper(JSON.stringify({ ...JSON.parse(HELPER), local: rawLane(1, 0, 3) }))!.local!.claudeToday).toBe(3)
 })
 
@@ -3723,7 +3724,7 @@ test('local row: Ollama down only when down, idle without a model, failed only a
 test('local data from the helper: untrusted values are cleaned, anything unusable is null', async () => {
   const parsed = (local: unknown) => parseHelper(JSON.stringify({ ...JSON.parse(HELPER), local }))!.local
   expect(parsed({ up: true, model: 'a\u0007b', memory: -1, others: 'x', pressure: 4, running: [{ job: 'r', title: 'x'.repeat(100), minutes: -3 }, 5], done_today: 2.7, failed_recent: 'yes' })).toEqual(
-    { up: true, model: 'ab', memory: null, others: 0, pressure: 4, running: [{ job: null, title: 'x'.repeat(60), minutes: 0 }], queued: [], doneToday: 2, failedToday: 0, claudeToday: 0, tokensToday: 0, failedRecent: false })
+    { up: true, model: 'ab', memory: null, others: 0, pressure: 4, running: [{ job: null, title: 'x'.repeat(60), minutes: 0 }], queued: [], doneToday: 2, failedToday: 0, claudeToday: null, tokensToday: 0, failedRecent: false })
   for (const bad of [null, undefined, 'x', 7, []]) expect(parsed(bad)).toBeNull()
 })
 

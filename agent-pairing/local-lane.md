@@ -57,7 +57,7 @@ The one local try of a job, then dispatch again:
 
 ```bash
 echo "<question>" | python3 <plugin-dir>/agent-pairing/scripts/local-job.py run --for <n> --kind <class> \
-  --dir <folder> --title "<3-5 words>" --checks <file>
+  --dir <folder> --title "<3-5 words>" --checks <file>   # extract: also --expect <n>; picture, batch: --file <path>
 ```
 
 - `--for <n>` runs the checks on the answer and writes what came of it beside the ledger (`<ledger>.tries/<n>.json`). A try that passed, failed or was unclear opens the start; so does a lane that could not serve it (no slot within 120 s, memory, server down), so a job never waits long.
