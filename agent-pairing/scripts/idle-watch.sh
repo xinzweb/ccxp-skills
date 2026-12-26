@@ -1,0 +1,253 @@
+#!/usr/bin/env bash
+# idle-watch.sh run [--alerts] [--once] | status
+#
+# The idle check without a model (T20261226-181125, replaces the ScheduleWakeup of "Idle wake"): the ccxp-agent persona
+# runs `run` as ONE background Bash command of the session (run_in_background). It loops in the shell and ENDS only when
+# there is something to report, one line per finding; the harness then wakes the model, which handles the lines and
+# starts it again. Read-only toward the repo, GitHub, the ledger, the mailbox and the routine claims; it writes only its
+# own small state files. `idle-wake.sh plan` says when to start it and owns the off switches.
+#
+# Findings (stdout):
+#   ci-failure <run-id> <url> <workflow>   an unhandled failed run (the rules of ci-failures.sh plan)
+#   routine-due <routine> <key>            a due routine of the working repo (`routine-due.sh list`; never claimed here)
+#   usage-mode <old> -> <new>              the usage mode changed
+#   bus-notes <n>                          unread cross-account notes (counted, not read)
+#   alerts-check due                       only with --alerts (a session that can read Slack), at its own interval
+#   check-broken <check> (twice in a row)  a check failed two passes running (said once, until it works again)
+#
+#   run      a first pass at once, then one every interval. --once: one pass, no lock, no loop (for a hand check).
+#            One watcher per session: <state>/watch.lock names its pid and the Claude Code process it reports to.
+#            A dead watcher, or one of an ended process, is taken over; a watcher whose process ended leaves by itself.
+#            The interval is wall-clock, so a machine that slept checks right after it wakes. While the idle check is
+#            off or autopilot is on it waits and checks nothing.
+#   status   one line: "running pid <n> last-check <epoch>" or "stopped".
+#
+# Repos checked for CI: the repo this session acts on (else the working directory's), plus {"repos": ["<path>", ...]}
+# of the idle config.json. Each with the GH_CONFIG_DIR of a shell started in it (_repos/gh-config.sh).
+# State: <profile>/ccxp-idle/watch-known (reported runs, routines, broken checks: shared by the sessions) and, per
+# session beside idle-wake's next-at: watch.lock, watch-bus, watch-fail-*.
+# Test hooks: CCXP_IDLE_SECONDS (interval), CCXP_IDLE_TICK (sleep step, 30 s), CCXP_SESSION_PID (the owner process).
+set -euo pipefail
+
+_WT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=idle-wake.sh
+. "$_WT_DIR/idle-wake.sh"
+# shellcheck source=../../_repos/active.sh
+. "$_WT_DIR/../../_repos/active.sh"
+# shellcheck source=../../_repos/gh-config.sh
+. "$_WT_DIR/../../_repos/gh-config.sh"
+
+IWT_CALL_SECS=60     # one network or script call never runs longer: a hang must not silence the watcher
+IWT_KNOWN_LINES=500  # remembered findings kept
+
+function iwt-known-file() { echo "$(iw-dir)/watch-known"; }
+function iwt-is-known() { grep -qxF -- "$1" "$(iwt-known-file)" 2>/dev/null; }
+
+function iwt-found() { FOUND+="$1"$'\n'; }
+function iwt-remember() { REMEMBER+="$1"$'\n'; }
+
+function iwt-text() { printf '%s' "$1" | tr -d '\000-\037\177' | cut -c1-200; }
+
+function iwt-forget() {
+  local f tmp; f="$(iwt-known-file)"
+  iwt-is-known "$1" || return 0
+  tmp="$f.tmp.$$"
+  grep -vxF -- "$1" "$f" >"$tmp" || true
+  mv -f "$tmp" "$f"
+}
+
+# iwt-result <check> <exit code>: two failures in a row are a finding, said once until the check works again.
+function iwt-result() {
+  local name="$1" rc="$2" f n=0
+  f="$SDIR/watch-fail-$(printf '%s' "$name" | cksum | cut -d' ' -f1)"
+  if [ "$rc" = 0 ]; then rm -f "$f"; iwt-forget "broken $name"; return 0; fi
+  [ -r "$f" ] && n="$(cat "$f")"
+  [[ "$n" =~ ^[0-9]{1,6}$ ]] || n=0
+  n=$((10#$n + 1)); echo "$n" >"$f"
+  if [ "$n" -ge 2 ] && ! iwt-is-known "broken $name"; then
+    iwt-found "check-broken $name (twice in a row)"; iwt-remember "broken $name"
+  fi
+  return 0
+}
+
+# The repos whose CI is checked, one path per line, each once.
+function iwt-repos() {
+  local cfg p; cfg="$(iw-dir)/config.json"
+  {
+    active-resolve 2>/dev/null || true
+    [ ! -r "$cfg" ] || jq -r '.repos[]? | strings' "$cfg" 2>/dev/null || true
+  } | while IFS= read -r p; do
+    [ -d "$p" ] && git -C "$p" remote get-url origin >/dev/null 2>&1 && (cd "$p" && pwd -P)
+  done | awk '!seen[$0]++'
+}
+
+# Runs in a subshell: prints ci-failures.sh plan lines of one repo; non-zero when GitHub gave no answer.
+function iwt-ci-plan() {
+  local dir="$1" gd branch runs
+  cd "$dir" || exit 1
+  gd="$(gh-config-dir "$dir")"
+  [ -z "$gd" ] || export GH_CONFIG_DIR="$gd"
+  export GH_PROMPT_DISABLED=1
+  branch="$(gh-config-run-timeout "$IWT_CALL_SECS" gh repo view --json defaultBranchRef --jq .defaultBranchRef.name 3>&-)" || exit 1
+  [ -n "$branch" ] || exit 1
+  runs="$(gh-config-run-timeout "$IWT_CALL_SECS" gh run list --status failure --limit 20 \
+    --json databaseId,workflowName,event,headBranch,createdAt,url 3>&-)" || exit 1
+  printf '%s' "$runs" | bash "$_WT_DIR/ci-failures.sh" plan --default-branch "$branch" --todo-dir "$dir/dev/TODO" 2>/dev/null || exit 1
+}
+
+function iwt-check-ci() {
+  local dir out rc _kind id wf url
+  while IFS= read -r dir; do
+    [ -n "$dir" ] || continue
+    rc=0; out="$(iwt-ci-plan "$dir" 2>/dev/null)" || rc=$?
+    iwt-result "ci $dir" "$rc"
+    [ "$rc" = 0 ] || continue
+    while IFS=$'\t' read -r _kind id wf url; do
+      [[ "$id" =~ ^[0-9]+$ ]] || continue
+      iwt-is-known "ci $id" && continue
+      iwt-found "ci-failure $id $(iwt-text "$url") $(iwt-text "$wf")"; iwt-remember "ci $id"
+    done <<<"$out"
+  done < <(iwt-repos)
+}
+
+# The working directory's routines only: that is where the persona's `routine-due.sh claim` looks.
+function iwt-check-routines() {
+  local out rc=0 name key top
+  top="$(git rev-parse --show-toplevel 2>/dev/null || pwd -P)"
+  out="$(gh-config-run-timeout "$IWT_CALL_SECS" bash "$_WT_DIR/routine-due.sh" list 2>/dev/null 3>&-)" || rc=$?
+  iwt-result routines "$rc"
+  [ "$rc" = 0 ] || return 0
+  while read -r name key; do
+    [ -n "$key" ] && [ "$key" != every ] || continue # every: routines are never claimed as jobs
+    iwt-is-known "routine $top $name $key" && continue
+    iwt-found "routine-due $name $key"; iwt-remember "routine $top $name $key"
+  done <<<"$out"
+}
+
+function iwt-mode() { bash "$_WT_DIR/usage-mode.sh" 2>/dev/null | head -n 1; }
+
+function iwt-check-mode() {
+  local m; m="$(iwt-mode)" || m=""
+  if [ -z "$m" ]; then iwt-result usage-mode 1; return 0; fi
+  iwt-result usage-mode 0
+  if [ -n "$MODE" ] && [ "$m" != "$MODE" ]; then iwt-found "usage-mode $MODE -> $m"; fi
+  MODE="$m"
+}
+
+# Counts only (`bus.sh status`), so the notes stay unread for the session.
+function iwt-check-bus() {
+  local out n=0 last=0 f="$SDIR/watch-bus"
+  out="$(gh-config-run-timeout "$IWT_CALL_SECS" bash "$_WT_DIR/../../_bus/bus.sh" status --json </dev/null 2>/dev/null 3>&-)" || out=""
+  [ -z "$out" ] || n="$(jq -r '.unread // 0' <<<"$out" 2>/dev/null || echo 0)"
+  [[ "$n" =~ ^[0-9]{1,6}$ ]] || n=0
+  [ -r "$f" ] && last="$(cat "$f")"
+  [[ "$last" =~ ^[0-9]{1,6}$ ]] || last=0
+  [ "$n" -le "$last" ] || iwt-found "bus-notes $n"
+  echo "$n" >"$f"
+}
+
+function iwt-check-alerts() {
+  bash "$_WT_DIR/alerts-due.sh" check --peek >/dev/null 2>&1 && iwt-found "alerts-check due"
+  return 0
+}
+
+# One pass. Sets FOUND (finding lines) and REMEMBER (what to record once printed). $1 = 1: also the alerts check.
+function iwt-pass() {
+  FOUND=""; REMEMBER=""
+  mkdir -p "$SDIR" "$(iw-dir)"
+  iwt-check-ci
+  iwt-check-routines
+  iwt-check-mode
+  iwt-check-bus
+  [ "$1" != 1 ] || iwt-check-alerts
+}
+
+function iwt-report() {
+  local f tmp; f="$(iwt-known-file)"
+  printf '%s' "$FOUND"
+  [ -n "$REMEMBER" ] || return 0
+  printf '%s' "$REMEMBER" >>"$f"
+  tmp="$f.tmp.$$"
+  tail -n "$IWT_KNOWN_LINES" "$f" >"$tmp" && mv -f "$tmp" "$f"
+}
+
+# Seconds between alerts checks: config.json alerts_minutes (never below 5), else the interval.
+function iwt-alerts-seconds() {
+  local cfg m=""; cfg="$(iw-dir)/config.json"
+  [ ! -r "$cfg" ] || m="$(jq -r '(.alerts_minutes // empty) | numbers | floor' "$cfg" 2>/dev/null || true)"
+  if [[ "$m" =~ ^[0-9]{1,4}$ ]]; then m=$((10#$m)); [ "$m" -ge 5 ] || m=5; echo $((m * 60)); else echo "$1"; fi
+}
+
+# Is this watcher to check now? Off switches and autopilot make it wait.
+function iwt-active() {
+  [ -z "$(iw-disabled)" ] && iw-watching && ! iw-autopilot-on
+}
+
+function iwt-cleanup() {
+  [ -z "${IWT_SLEEP:-}" ] || kill "$IWT_SLEEP" 2>/dev/null || true
+  [ -n "${IWT_LOCK:-}" ] && [ "$(iw-lock-field 1)" = "$$" ] && rm -f "$IWT_LOCK"
+  return 0
+}
+
+function iwt-run() {
+  local once=0 alerts=0 gap agap next anext now tick="${CCXP_IDLE_TICK:-30}" owner ostart due_alerts
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --once) once=1 ;;
+      --alerts) alerts=1 ;;
+      *) echo "idle-watch: unknown argument $1" >&2; return 2 ;;
+    esac
+    shift
+  done
+  SDIR="$(dirname "$(iw-next-file)")" || { echo "idle-watch: no profile dir; set CCXP_IDLE_DIR" >&2; return 3; }
+  MODE=""
+  if [ "$once" = 1 ]; then
+    iwt-active || return 0
+    iwt-pass "$alerts"; iwt-report; return 0
+  fi
+  mkdir -p "$SDIR" || { echo "idle-watch: cannot write $SDIR" >&2; return 3; }
+  iw-watcher-live && return 0
+  owner="$(iw-owner-pid)"; ostart="$(iw-pid-start "$owner")"
+  IWT_LOCK="$SDIR/watch.lock"; IWT_SLEEP=""
+  iw-lock-write "$$" "$(iw-pid-start "$$")" "$owner" "$ostart" 0
+  trap iwt-cleanup EXIT
+  trap 'exit 0' HUP INT TERM
+  gap="${CCXP_IDLE_SECONDS:-$(( $(iw-minutes) * 60 ))}"
+  agap="$(iwt-alerts-seconds "$gap")"
+  MODE="$(iwt-mode)" || MODE=""
+  now="$(date +%s)"; next="$now"; anext=$((now + agap))
+  while :; do
+    [ "$(iw-lock-field 1)" = "$$" ] || return 0                              # taken over
+    if [ -n "$owner" ]; then iw-pid-live "$owner" "$ostart" || return 0      # its Claude Code process ended
+    elif [ "$(ps -o ppid= -p "$$" 2>/dev/null | tr -d ' ')" = 1 ]; then return 0; fi
+    now="$(date +%s)"
+    if [ "$now" -ge "$next" ] && iwt-active; then
+      due_alerts=0
+      if [ "$alerts" = 1 ] && [ "$now" -ge "$anext" ]; then due_alerts=1; anext=$((now + agap)); fi
+      iwt-pass "$due_alerts"
+      if [ -n "$FOUND" ]; then iwt-report; return 0; fi
+      iw-lock-write "$$" "$(iw-pid-start "$$")" "$owner" "$ostart" "$now"
+      next=$((now + gap))
+    fi
+    sleep "$tick" 3>&- & IWT_SLEEP=$!
+    wait "$IWT_SLEEP" 2>/dev/null || true
+    IWT_SLEEP=""
+  done
+}
+
+function iwt-status() {
+  SDIR="$(dirname "$(iw-next-file)")" || { echo stopped; return 0; }
+  if iw-watcher-live; then echo "running pid $(iw-lock-field 1) last-check $(iw-lock-field 5)"; else echo stopped; fi
+}
+
+function idle-watch() {
+  case "${1:-}" in
+    run) shift; iwt-run "$@" ;;
+    status) iwt-status ;;
+    *) echo "usage: idle-watch.sh run [--alerts] [--once] | status" >&2; return 2 ;;
+  esac
+}
+
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+  idle-watch "$@"
+fi

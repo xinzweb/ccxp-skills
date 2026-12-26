@@ -1,31 +1,32 @@
 #!/usr/bin/env bash
-# idle-wake.sh [plan [--wake] | status]
+# idle-wake.sh [plan [--wake] [--alerts] | status]
 #
-# Token-free, network-free state for the ccxp-agent persona's "Idle wake" (T20261120-105513, n362): with autopilot
-# off and a session open, the persona schedules ONE ScheduleWakeup every 30 minutes that runs only the two read-only
-# checks (alerts-due.sh check and the CI failure check) and starts a job only for something new. This script owns the
-# "is a wake already pending" bookkeeping and the opt-out, so the persona prose only calls it.
+# Token-free, network-free state for the ccxp-agent persona's "Idle wake" (T20261120-105513, n362; T20261226-181125):
+# with autopilot off and a session open, CI, routines, usage mode, bus notes (and Slack alerts) are checked without the
+# owner. This script owns the "what to start now" decision and the opt-outs, so the persona prose only calls it.
 #
-#   plan     prints "schedule <seconds>" (and records the next wake time) when an idle wake should be scheduled now:
-#            enabled, autopilot not on, and no wake still pending. Prints nothing and exits 1 otherwise (disabled,
-#            autopilot on, or a wake is already pending). A state failure exits 3 with a message on stderr.
-#            A recorded wake counts as pending until it is due plus a 2-minute grace; after that (the wake fired,
-#            or the session ended and never fired it) the next `plan` schedules again. `plan --wake` is for the
-#            `[idle-wake]` wake itself: the wake that just fired is the recorded one, so it ignores the pending
-#            record and schedules the next wake at once (without it the chain would stop after the first wake).
-#            `plan --wake` also runs the cross-account bus fallback (T20261123-212153): it asks `_bus/bus.sh deliver` for unread
-#            notes and prints them, wrapped and labeled as another agent's words, on STDERR (stdout stays "schedule <n>"), so a
-#            note whose asyncRewake watcher never fired still arrives within one idle-wake interval (30 minutes by default, only while the idle wake is on).
-#            Silent when the bus is not configured for the profile, nothing is unread, or anything fails.
-#   status   one line: "enabled|disabled <reason>" and the recorded next wake epoch (0 = none).
+#   plan     prints what to do now and exits 0, else prints nothing and exits 1 (disabled, autopilot on, or already
+#            running/pending). A state failure exits 3 with a message on stderr.
+#              watch <command>    (default) run <command> as one background Bash command: idle-watch.sh checks without a
+#                                 model and ends only with a finding. Nothing is printed while this session's watcher
+#                                 lives. --alerts (the session can read Slack) is passed on to it.
+#              schedule <seconds> (the old way) call ScheduleWakeup once; the next wake time is recorded. A recorded wake
+#                                 counts as pending until it is due plus a 2-minute grace.
+#            `plan --wake` is for the turn that handles a wake (the watcher ended, or `[idle-wake]` fired): in the old way
+#            it ignores the pending record. It also runs the cross-account bus fallback (T20261123-212153): it asks
+#            `_bus/bus.sh deliver` for unread notes and prints them, wrapped and labeled as another agent's words, on
+#            STDERR (stdout stays the plan line). Silent when the bus is not configured, nothing is unread, or it fails.
+#   status   one line: "enabled|disabled <reason>", the watcher (or the recorded next wake epoch, 0 = none).
 #
 # Opt-out: CCXP_IDLE_WAKE=0, or {"enabled": false} in ${CCXP_IDLE_DIR:-<profile dir>/ccxp-idle}/config.json.
+# Old way instead of the watcher: CCXP_IDLE_WATCH=0, or {"watch": false} in that file.
 # Interval: {"minutes": N} in that file or CCXP_IDLE_MINUTES (default 30, never below 5: the alerts check's own
 # 5-minute rate limit). Autopilot state: `autopilot-state.sh status` of the repo this session is bound to
 # (else its active repo, else the working directory's); autopilot wakes
 # already carry the checks, so autopilot on means no idle wake.
-# State: ${CCXP_IDLE_DIR:-<profile dir>/ccxp-idle}/next-at, or .../<session label>/next-at when the session registry knows this
-# session (T20261211-336874: ScheduleWakeup belongs to one session, so each session keeps its own pending record). Test hook: CCXP_IDLE_NOW (epoch seconds).
+# State: ${CCXP_IDLE_DIR:-<profile dir>/ccxp-idle}/{next-at,watch.lock}, or .../<session label>/ when the session registry
+# knows this session (T20261211-336874: a wake and a watcher belong to one session).
+# Test hooks: CCXP_IDLE_NOW (epoch seconds), CCXP_SESSION_PID (the Claude Code process).
 set -euo pipefail
 
 _IW_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -59,6 +60,40 @@ function iw-minutes() {
   echo "$m"
 }
 
+# true unless the old way was asked for
+function iw-watching() {
+  local dir; dir="$(iw-dir 2>/dev/null || true)"
+  [ "${CCXP_IDLE_WATCH:-1}" != 0 ] || return 1
+  [ -z "$dir" ] || [ ! -r "$dir/config.json" ] || [ "$(jq -r '.watch == false' "$dir/config.json" 2>/dev/null || echo false)" != true ]
+}
+
+# The Claude Code process this shell runs under (the one a background command reports to), or nothing.
+function iw-owner-pid() { bash -c '. "$1" && session_claude_pid' _ "$_IW_DIR/../../_session/session.sh" 2>/dev/null || true; }
+
+function iw-pid-start() { [ -n "${1:-}" ] && ps -o lstart= -p "$1" 2>/dev/null | sed -e 's/^ *//' -e 's/ *$//' -e 's/  */ /g' || true; }
+
+# alive, and still the process that was recorded (not a reused pid)
+function iw-pid-live() {
+  [[ "${1:-}" =~ ^[0-9]+$ ]] && kill -0 "$1" 2>/dev/null && { [ -z "${2:-}" ] || [ "$(iw-pid-start "$1")" = "$2" ]; }
+}
+
+# watch.lock, one line, tab separated: pid, its start, owner pid, owner start, last check epoch ("-" = unknown)
+function iw-lock-file() { local nf; nf="$(iw-next-file)" || return 1; echo "$(dirname "$nf")/watch.lock"; }
+function iw-lock-field() { local f; f="$(iw-lock-file)" || return 0; cut -f"$1" "$f" 2>/dev/null | sed 's/^-$//' || true; }
+function iw-lock-write() {
+  local f; f="$(iw-lock-file)" || return 1
+  printf '%s\t%s\t%s\t%s\t%s\n' "$1" "${2:--}" "${3:--}" "${4:--}" "${5:--}" >"$f.tmp.$$" && mv -f "$f.tmp.$$" "$f"
+}
+
+# A watcher that lives AND reports to this Claude Code process (one left by an earlier process tells nobody).
+function iw-watcher-live() {
+  local owner me
+  iw-pid-live "$(iw-lock-field 1)" "$(iw-lock-field 2)" || return 1
+  owner="$(iw-lock-field 3)"; [ -n "$owner" ] || return 0
+  iw-pid-live "$owner" "$(iw-lock-field 4)" || return 1
+  me="$(iw-owner-pid)"; [ -z "$me" ] || [ "$me" = "$owner" ]
+}
+
 function iw-autopilot-on() {
   [ "$(bash "$_IW_DIR/../../autopilot/scripts/autopilot-state.sh" status 2>/dev/null || echo off)" = on ]
 }
@@ -87,18 +122,34 @@ function iw-bus-notes() {
   out="$(bash "$bus" deliver --event IdleWake </dev/null 2>/dev/null)" || return 0
   [ -n "$out" ] || return 0
   jq -r '.hookSpecificOutput.additionalContext // empty' <<<"$out" >&2 2>/dev/null || true
+  # delivered: the watcher counts unread notes from zero again
+  local nf; if nf="$(iw-next-file 2>/dev/null)"; then rm -f "$(dirname "$nf")/watch-bus" 2>/dev/null || true; fi
   return 0
 }
 
 function iw-plan() {
-  local dir nf now next gap why wake=0
-  [ "${1:-}" != --wake ] || wake=1
+  local dir nf now next gap why wake=0 alerts=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --wake) wake=1 ;;
+      --alerts) alerts=" --alerts" ;;
+      *) echo "idle-wake: unknown argument $1" >&2; return 2 ;;
+    esac
+    shift
+  done
   why="$(iw-disabled)"
   [ -z "$why" ] || return 1
   iw-autopilot-on && return 1
   # After the gates: a note is marked delivered once printed, so it is only printed when the wake chain is on.
   [ "$wake" = 0 ] || iw-bus-notes
   dir="$(iw-dir)" || { echo "idle-wake: no profile dir; set CCXP_IDLE_DIR" >&2; return 3; }
+  if iw-watching; then
+    nf="$(iw-next-file)"
+    { mkdir -p "$(dirname "$nf")" && [ -w "$(dirname "$nf")" ]; } || { echo "idle-wake: cannot write $dir" >&2; return 3; }
+    iw-watcher-live && return 1
+    echo "watch bash $(printf '%q' "$_IW_DIR/idle-watch.sh") run$alerts"
+    return 0
+  fi
   now="$(iw-now)"; next="$(iw-next)"
   # Pending: a wake is recorded and not yet more than 2 minutes past due.
   if [ "$wake" = 0 ] && [ "$next" -gt 0 ] && [ "$now" -le $((next + 120)) ]; then return 1; fi
@@ -112,6 +163,11 @@ function iw-status() {
   local why; why="$(iw-disabled)"
   if [ -n "$why" ]; then echo "disabled $why next=$(iw-next)"; return 0; fi
   if iw-autopilot-on; then echo "disabled autopilot on next=$(iw-next)"; return 0; fi
+  if iw-watching; then
+    if iw-watcher-live; then echo "enabled minutes=$(iw-minutes) watcher=$(iw-lock-field 1) last-check=$(iw-lock-field 5)"
+    else echo "enabled minutes=$(iw-minutes) watcher=none"; fi
+    return 0
+  fi
   echo "enabled minutes=$(iw-minutes) next=$(iw-next)"
 }
 
@@ -119,7 +175,7 @@ function idle-wake() {
   case "${1:-}" in
     plan) shift; iw-plan "$@" ;;
     status) iw-status ;;
-    *) echo "usage: idle-wake.sh plan [--wake] | status" >&2; return 2 ;;
+    *) echo "usage: idle-wake.sh plan [--wake] [--alerts] | status" >&2; return 2 ;;
   esac
 }
 
