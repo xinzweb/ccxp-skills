@@ -1,9 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: owner request, 2026-12-26
 description: The half-hour idle check runs as a script in one background command and wakes the model only on a finding
 type: feature
+claimed_by: cc1-9f320372:f6b97c9445b5b97a
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-21
 ---
 
 # T20261226-181125: Idle check by script: no model wake without a finding
