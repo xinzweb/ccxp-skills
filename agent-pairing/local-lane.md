@@ -67,6 +67,18 @@ echo "<question>" | python3 <plugin-dir>/agent-pairing/scripts/local-job.py run 
 - **Counted**: each dispatch adds a line (class, lane, outcome; no title or reason) to `route.jsonl` in the lane's state folder. `ledger.sh checks score` prints the classes sent to Claude, the local tries, the `--no-local` overrides and the refusals; the HUD `LOCAL` row shows the share of today's jobs that went local.
 - **Scorecard**: `ledger.sh checks score` prints good / redone / unmarked by lane and kind. good = every check passed the first time; a result nobody checked stays unmarked (a Claude job is counted only when it has checks). It holds no question, file name or title.
 
+## First pass inside a job (first-pass.py)
+
+A Claude job saves most by reading less: a script reads long output first, then the local model, then Claude where both fail.
+
+- **In the brief**: where the lane is set up, a job's own start line (`ledger.sh start <n> "<title>" --context <f>`, no other dispatch field) prints the standing part; `autopilot-state.sh dispatch-prompt` ends with it. `first-pass.py brief` is the text.
+- `first-pass.py run [--ask "<question>"] -- <command>`, or `first-pass.py file <path> [--ask ...]`: the whole output stays in a file (mode 600, under `$TMPDIR`); printed are the exit code, the lines a script picks (`--pick <regex>`; default failures and errors) and the end. Up to 40 lines are printed as they are.
+- `--ask`: the model reads at most 48 KB (start, lines around the picks, end) as a batch; each answer must quote a line that stands in the output, else it is dropped. The line is checked, the answer is not.
+- **Fails open**: lane off, busy (60 s), slow (150 s) or bad: `model: none (...)` and the file is what is left to read.
+- **Guards**: a wrapper hides its command from the hooks, so the plugin's Bash guards are asked about it first; commands that publish or merge are refused. Your own permission rules see only `first-pass.py`: run anything else they should judge directly. Output with a credential-shaped string never reaches the model.
+- **Off**: `"firstpass": false` or `CCXP_FIRSTPASS=0` (then the script's lines only, and no part in the brief). Its cards are the kind `firstpass`; under 9 of 10 good switches the model off until `local-job.py reset firstpass`.
+- Seen once: a 415 KB test log (3 failures in 5502 tests) came out as 3.5 KB with the three found, in 8 s with the model loaded.
+
 ## Running a job
 
 ```bash
@@ -138,7 +150,7 @@ The session is headless Claude Code with `--restricted`, the tools `Read`, `Grep
 `ccxp-local.json` in the Claude profile folder (or `$CCXP_LOCAL_CONFIG`). Every key is optional; an unknown key or an unreadable file refuses every job.
 
 ```json
-{"url": "http://127.0.0.1:11434", "model": "qwen4:35b-a3b-nvfp4", "second_model": "", "scout": true, "picture": true, "batch": true, "route": true, "timeout": 600, "queue_timeout": 1800,
+{"url": "http://127.0.0.1:11434", "model": "qwen4:35b-a3b-nvfp4", "second_model": "", "scout": true, "picture": true, "batch": true, "route": true, "firstpass": true, "timeout": 600, "queue_timeout": 1800,
  "max_jobs": 1, "context": 65536, "keep_alive": 60, "reserve_gb": 20,
  "kinds": {"lookup": {"check": "file-line", "hint": "..."}, "extract": {"check": "json", "hint": "..."}}}
 ```

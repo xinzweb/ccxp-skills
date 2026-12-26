@@ -1771,6 +1771,15 @@ ledger-route() { # <job>
   esac
 }
 
+# A job's own start line (a context, no dispatch fields) prints the standing part of its brief: long output, file search
+# and pictures go to a script or the local model first (first-pass.py, T20261226-121247). Nothing where that is off.
+ledger-first-pass() {
+  local script
+  script="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../agent-pairing/scripts/first-pass.py"
+  [[ -f "$script" ]] || return 0
+  python3 "$script" brief 2>/dev/null || true
+}
+
 # RED with the reading list on: a queued job gets its list from the local lane while it waits (T20261224-145829).
 ledger-scout-remind() { # <job>
   local script; script="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../agent-pairing/scripts"
@@ -1940,7 +1949,11 @@ ledger() {
           else . end' \
         --argjson n "$((10#${POS[0]}))" --arg t "$title" --arg c "$CTX" --argjson hc "$HAVE_CTX" --arg hm "$(date +%H:%M)" --arg s "$SAT" --argjson hs "$HAVE_SAT" --arg day "$(date +%F)" --arg sha "$SHA" \
         --arg p "$PF" --argjson hp "$HAVE_PF" --arg a "$AGT" --argjson ha "$HAVE_AGT" --arg f "$FLG" --argjson hf "$HAVE_FLG" \
-        --arg tk "$TASK" --argjson ht "$HAVE_TASK" --arg nt "$NOTASK" --argjson hn "$HAVE_NOTASK" --arg th "$TH" --argjson sc "$(ledger-scope-stamp)" ;;
+        --arg tk "$TASK" --argjson ht "$HAVE_TASK" --arg nt "$NOTASK" --argjson hn "$HAVE_NOTASK" --arg th "$TH" --argjson sc "$(ledger-scope-stamp)" || return $?
+      # the job's own start line: a context and nothing that a dispatch or the --task repeat carries
+      if [[ "$HAVE_CTX" == true && "$PSTDIN$HAVE_PF$HAVE_AGT$HAVE_TASK" == falsefalsefalsefalse && -z "$CLASS" ]]; then
+        ledger-first-pass
+      fi ;;
     finish)
       ledger-int "${1:-}" || return 2
       local pf warn; pf="$(ledger-prompt-dir)/$((10#$1)).md"
