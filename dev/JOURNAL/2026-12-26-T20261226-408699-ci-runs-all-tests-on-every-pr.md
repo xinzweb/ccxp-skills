@@ -1,12 +1,12 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 type: chore
 source: owner, 2026-12-26, after PR #874 passed its checks and then turned main red
 description: A CI pipeline that runs all the tests during a PR
-claimed_by: cc1-9f320372:f20a84ebf9eb06b6
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-21
 ---
 
@@ -40,12 +40,13 @@ scheduled: 2026-12-21
 ## Solution
 
 - `tests.yml` triggers on every PR and every push to main, with no `paths:`.
-- Job `changes` runs `.github/scripts/needs-tests.sh`: heavy jobs are skipped only when every changed file is in the ignore list.
+- Job `changes` runs `.github/scripts/needs-tests.sh`: the slow jobs are skipped only when every changed file is in the ignore list.
+  - `lint-tasks`, `sync-tasks` and `notes-tests` always run: they read task notes. `notes-tests` is the bats files marked `# reads-task-notes`.
   - Ignore list: `dev/TODO/`, `dev/JOURNAL/`, `dev/PARKING/`, `dev/EPICS/`, `dev/ROADMAP.md`, `LICENSE`.
   - Unknown path, empty list or a failed look: run everything.
 - Job `all-tests` (`if: always()`) runs `.github/scripts/all-tests.sh` over `toJSON(needs)`.
 - `local-fence` becomes a job of `tests.yml`, so it has no path filter and `all-tests` covers it.
-- Job `repeat-changed-tests` runs `.github/scripts/repeat-tests.py`: changed bats files (then the bats files naming a changed script) at `--jobs 8` with CPU load, up to 50 passes in about 5 minutes; the first failure is red.
+- Job `repeat-changed-tests` runs `.github/scripts/repeat-tests.py`: changed bats files (then the bats files naming a changed script) at `--jobs 8` with CPU load, for about 5 minutes shared by time; the first failure is red.
 - `tests/ci_workflow.bats` checks that every test file is run by a job of `tests.yml` and that `all-tests` needs every other job.
 - `pre-merge-check.sh`: where the repo has a workflow with an `all-tests` job, require that check to pass on the head; a `cancel` check fails.
 
@@ -79,9 +80,31 @@ Rejected:
 
 ## Done criteria
 
-- [ ] No `paths:` in `tests.yml`; skip only by the ignore list (`tests/ci_workflow.bats`).
-- [ ] `all-tests` is red for a failed, cancelled, skipped-without-rule or missing job (`tests/ci_workflow.bats`).
-- [ ] A racy new test turns the PR red (trial PR, linked under Closed).
-- [ ] A test file run by no workflow fails a test (`tests/ci_workflow.bats`).
-- [ ] The merge gate refuses a PR with no `all-tests` result (`tests/pre_merge_check.bats`).
-- [ ] Five determinism rules in `dev/guidelines.md`; a follow-up task holds the fixed-sleep count.
+- [x] No `paths:` in `tests.yml`; skip only by the ignore list (`tests/ci_workflow.bats`).
+- [x] `all-tests` is red for a failed, cancelled, skipped-without-rule or missing job (`tests/ci_workflow.bats`).
+- [x] A racy new test turns the PR red (trial PR, linked under Closed).
+- [x] A test file run by no workflow fails a test (`tests/ci_workflow.bats`).
+- [x] The merge gate refuses a PR with no `all-tests` result (`tests/pre_merge_check.bats`).
+- [x] Five determinism rules in `dev/guidelines.md`; a follow-up task holds the fixed-sleep count.
+
+## Closed (2026-12-26)
+
+- Shipped in PR #884.
+- Trials, all closed without merging, branches removed:
+  - #885, `_queue/` only: every job ran and passed (run 51998277929). The old filter ran nothing for it.
+  - #886, a race between timers 2 ms apart: all four shards passed, the repeat job failed on pass 2, `all-tests` red (run 51999753379).
+  - #886, first try with a 30 ms margin: 50 passes without a failure (run 51998285451). A green repeat is not proof.
+  - #887, tree without the ignored folders: shards and `notes-tests` passed; the only failures were in checks that always run (an exemption self-test in `lint-tasks`, the deprecation registry and the skill score in `repo-checks`).
+  - #888, task notes only: slow jobs skipped, `all-tests` green in 1.5 min (run 51999759586).
+- Time per PR run: before 6.7 to 8.5 min, after 7.4 to 9.8 min; the slowest bats shard still sets it.
+- Not changed: repository settings. `main` has no required check, so only the merge script holds a red PR.
+- The repeat job cannot give 20 passes to every file of a PR that changes many test files; it reports which got fewer.
+- Follow-up: T20261226-801731 (fixed sleeps in the tests).
+- Quality regression (shellcheck_info,max_fn_lines,file_loc): four new CI scripts and the gate's `all-tests` lookup add lines; the info note is SC2016 on the gate's existing GraphQL query, single-quoted on purpose.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no, tests were written with the scripts, not first
+- Verification (`/check done`): yes, by the trial PRs and the PR checks
+- Diagnosing bugs (`/diagnose`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): no, the four review findings were right and were fixed

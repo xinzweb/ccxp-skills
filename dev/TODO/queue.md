@@ -6,6 +6,7 @@ Reordered by `/stage` (append to the end if missing) and `/top` (move to the
 front). It's a plain list — hand-editing the order is a fully valid way to
 reprioritize.
 
+- [T20261226-801731](T20261226-801731-fixed-sleeps-in-tests.md): Replace the fixed sleeps in the tests with waits for a condition
 - [T20261224-145829](T20261224-145829-local-reading-scout-and-supervision.md): Local reading for the tools: map, reading list before a job, pilot, supervision
 - [T20261218-316573](T20261218-316573-tests-clone-lock-stale-race-instrument.md): tests workflow: clone_lock.bats stale-lock race failed once, cause unproven, add failure instrumentation
 - [T20261218-257146](T20261218-257146-autopilot-verify-before-record.md): Autopilot verifies each cycle before `record`
@@ -50,4 +51,3 @@ reprioritize.
 - [T20261226-712038](T20261226-712038-route-job-classes-by-script.md): Routing to the local lane decided by script
 - [T20261226-121247](T20261226-121247-local-first-pass-in-job-briefs.md): First pass local inside every job brief
 - [T20261226-342115](T20261226-342115-measure-local-lane-and-self-off.md): Measure local against Claude; switch off by itself under 9 of 10
-- [T20261226-408699](T20261226-408699-ci-runs-all-tests-on-every-pr.md): A CI pipeline runs all the tests on every pull request
