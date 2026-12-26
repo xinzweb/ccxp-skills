@@ -156,8 +156,7 @@ function iwt-check-alerts() {
 
 # One pass. Sets FOUND (finding lines), REMEMBER (reported ids) and STAGE (state writes). $1 = 1: also the alerts check.
 function iwt-pass() {
-  FOUND=""; REMEMBER=""; STAGE=""
-  mkdir -p "$SDIR" "$(iw-dir)"
+  FOUND=""; REMEMBER=""; STAGE="" # no write and no mkdir in a pass: a folder moved meanwhile must stay gone
   iwt-check-ci
   iwt-check-routines
   iwt-check-mode
@@ -224,6 +223,7 @@ function iwt-run() {
   SDIR="$(dirname "$nf")"; MODE=""
   if [ "$once" = 1 ]; then
     iwt-active || return 0
+    mkdir -p "$SDIR" "$(iw-dir)" || { echo "idle-watch: cannot write $SDIR" >&2; return 3; }
     iwt-pass "$alerts"; iwt-commit; iwt-report; return 0
   fi
   mkdir -p "$SDIR" || { echo "idle-watch: cannot write $SDIR" >&2; return 3; }

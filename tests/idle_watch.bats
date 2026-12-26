@@ -65,9 +65,8 @@ _checked() { # this watcher holds the lock and has done a pass
 @test "nothing new: a pass prints nothing and the running watcher stays" {
   run _once; [ "$status" -eq 0 ]; [ -z "$output" ]
   _start; _until _checked
-  sleep 2.5
+  _until bash -c '[ "$(grep -c "^run list" "$GH_FAKE/calls")" -ge 3 ]'   # it goes on checking without a model
   kill -0 "$WATCHER"; [ ! -s "$BATS_TEST_TMPDIR/out" ]
-  [ "$(grep -c '^run list' "$GH_FAKE/calls")" -ge 3 ]   # it went on checking without a model
 }
 
 @test "a failed run on the default branch ends the watcher with one line; a PR-branch run does not" {
@@ -206,11 +205,18 @@ SH
   CCXP_CI_JOB_CAP=2 run _once; [ -z "$output" ]
 }
 
-@test "a moved state folder ends the watcher and is not made again" {
+@test "a moved state folder ends the watcher" {
+  export CCXP_IDLE_SECONDS=300   # one pass, then only the sleep steps: the move cannot fall into a pass
   _start; _until _checked
   mv "$CCXP_IDLE_DIR" "$BATS_TEST_TMPDIR/moved"
   _until _gone
   [ ! -s "$BATS_TEST_TMPDIR/out" ]; [ ! -e "$CCXP_IDLE_DIR" ]
+}
+
+@test "a pass makes no state folder: one moved just before it stays gone" {
+  run bash -c '. "$1"; SDIR="$CCXP_IDLE_DIR/slot"; MODE=""; iwt-pass 0' _ "$WATCH"
+  [ "$status" -eq 0 ]
+  [ ! -e "$CCXP_IDLE_DIR" ]
 }
 
 @test "switch off and autopilot on: no new watcher, and a running one checks nothing" {
