@@ -1,9 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 type: chore
 source: owner, 2026-12-26, after PR #874 passed its checks and then turned main red
 description: A CI pipeline that runs all the tests during a PR
+claimed_by: cc1-9f320372:f20a84ebf9eb06b6
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-21
 ---
 
 # T20261226-408699: A CI pipeline runs all the tests on every pull request
