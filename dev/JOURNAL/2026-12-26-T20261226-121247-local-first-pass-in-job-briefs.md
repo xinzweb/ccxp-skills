@@ -1,13 +1,13 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: owner request, 2026-12-26
 description: Every job brief tells the job to try the local model first for long output, file search and picture checks
 type: feature
 related: T20261224-145829
-claimed_by: cc1-9f320372:7bf07028ca1c13f5
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-21
 ---
 
@@ -75,3 +75,15 @@ scheduled: 2026-12-21
 - A job that ignores the printed text reads as before. Nothing counts that.
 - The user's own permission rules see `first-pass.py`, not the wrapped command.
 - Saving is measured on one log, not over jobs.
+
+## Closed (2026-12-26)
+
+Done as designed. Checks: 1402 bats tests of the affected files and `claude plugin test .` (421) pass.
+
+- Quality regression (shellcheck_info,max_fn_lines,file_loc): the probe sums the touched files (ledger.sh, local-job.py are large); the new script and test file add their own lines.
+- Weak: as under "Weak" above.
+
+## Skills invoked
+
+- `ccxp-skills:drive`, `ccxp-skills:pr`
+- TDD (`ccxp-skills:tdd`): no - tests written together with the code
