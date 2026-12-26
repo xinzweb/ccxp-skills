@@ -802,6 +802,9 @@ install_outdated_agent() {
   grep -q '^## Idle wake$' "$f"
   grep -q 'agent-pairing/scripts/idle-wake.sh plan' "$f"
   grep -q 'prompt `\[idle-wake\]`' "$f"
+  grep -q '`watch <command>`: run it once with Bash `run_in_background: true`' "$f"
+  grep -q '(with the `idle-watch.sh run` it prints)' "$f"
+  [ -x "$REPO_ROOT/agent-pairing/scripts/idle-watch.sh" ]
   grep -q 'ONLY the Slack alerts check and the CI failure detection' "$f"
   grep -q 'CCXP_IDLE_WAKE=0' "$f"
   grep -q '`idle-wake.sh` of "Idle wake"' "$f"

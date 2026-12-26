@@ -10,6 +10,7 @@ setup() {
   export AUTOPILOT_STATE_FILE="$BATS_TEST_TMPDIR/no-autopilot.json"
   export CCXP_IDLE_NOW=1000000
   unset CCXP_IDLE_WAKE CCXP_IDLE_MINUTES
+  export CCXP_IDLE_WATCH=0   # these tests are the old timed wake; the watcher is tests/idle_watch.bats
 }
 
 _iw() { bash "$SCRIPT" "$@"; }
