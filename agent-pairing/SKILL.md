@@ -136,7 +136,7 @@ right now."
 - `consent.md` — the persona's "Consent comes before dispatch" detail (authorization list, auto-yes, standing authorizations)
 - `job-prompt.md` — the persona's "Writing a job prompt" detail (why the prompt stands alone, the own-clone job, agent type; the model: `model-picking.md`)
 - `deleting.md` — the persona's "Deleting things" detail (`trash.sh`, the `rm-guard` hook)
-- `local-lane.md` — local-model jobs (`scripts/local-job.py`, `scout.py`) and which job classes go there first (`scripts/job-route.py`); tests: `bats tests/local_job.bats tests/scout.bats tests/job_route.bats`
+- `local-lane.md` — local jobs (`local-job.py`, `scout.py`, routing `job-route.py`); tests: `tests/{local_job,scout,job_route}.bats`
 - `concepts.md` — the concept pool and the distill pipeline (decision, persona, skill, tool), what to merge or retire; `/distill` runs it
 - `decisions.md` — the agent's decisions log (`ledger.sh decision ...`, `ccxp-decisions.json`/`.md`)
 - `rulebook.md` — the optional customer rule book: config key, renderer, export marker and the persona dispatch rule (`scripts/rulebook-path.sh`); tests: `bats tests/rulebook_path.bats`
