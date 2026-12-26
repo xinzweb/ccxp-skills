@@ -1,10 +1,14 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: owner request, 2026-12-26
 description: Every job brief tells the job to try the local model first for long output, file search and picture checks
 type: feature
 related: T20261224-145829
+claimed_by: cc1-9f320372:7bf07028ca1c13f5
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-21
 ---
 
 # T20261226-121247: First pass local inside every job brief
