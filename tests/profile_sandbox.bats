@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# reads-task-notes: scans the whole tree or a task note, so CI runs it on task-note PRs too (tests.yml notes-tests)
 # A test run must not write into the caller's profile (T20261214-387988): the
 # sandbox in test_helper.bash, loaded by every bats file.
 

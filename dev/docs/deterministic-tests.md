@@ -19,8 +19,10 @@ Never add a retry or skip a test to get green.
 
 ## What CI runs on a pull request
 
-- `tests.yml` starts on every pull request. Its test jobs are skipped only when every changed file is a task note or plain doc (`.github/scripts/needs-tests.sh`).
+- `tests.yml` starts on every pull request. The slow jobs are skipped only when every changed file is a task note or plain doc (`.github/scripts/needs-tests.sh`).
+- A bats file that scans the whole tree or reads a task note carries `# reads-task-notes`; CI runs it on every pull request.
 - `all-tests` is the one result: red when any job it needs failed, was cancelled or is missing. `/pr address` does not merge without it.
 - `repeat-changed-tests` runs each new or changed bats file, and the files that name a changed script, again and again under load for about 5 minutes. One failure is red.
+  - A green repeat is not proof: a race with a wide margin can pass 200 times. The five rules are the real guard.
   - Run it yourself on a committed branch: `python3 .github/scripts/repeat-tests.py --base origin/main`.
 - A test file that no job runs fails `tests/ci_workflow.bats`: add a new Python or Go test to `tests.yml`.

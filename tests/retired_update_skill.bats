@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# reads-task-notes: scans the whole tree or a task note, so CI runs it on task-note PRs too (tests.yml notes-tests)
 # Guard: the /ccxp-skills:update skill, its scripts, its auto-update hook and the
 # `/agent-pairing update` subcommand were retired (the persona refreshes automatically via
 # hooks/persona-check.sh). No doc or script may point users at them again.
