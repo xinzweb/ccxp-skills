@@ -208,6 +208,9 @@ refused() {
     refused "never for security" --file "$f"
   done
   refused "read-only for the model" --file tests/test_old.py
+  mkdir -p "$T/repo/_bus"
+  echo '{"command":"bash ${CLAUDE_PLUGIN_ROOT}/_bus/bus.sh deliver"}' >"$T/repo/hooks/hooks.json"
+  refused "never for security" --file _bus/bus.sh
   refused "holds a credential" --file settings.py
   refused "not a link" --file link.py
   mkdir -p "$T/repo/lib" && ln -s ../hooks "$T/repo/lib/x"
@@ -340,6 +343,9 @@ committed_test() {
   queued --for 9 --file hooks/guard.py
   [ "$status" -eq 2 ]
   queued --for 9 --out "$T/repo/out"
+  [ "$status" -eq 2 ]
+  ln -s "$T/repo" "$T/alias"
+  queued --for 9 --out "$T/alias/out"
   [ "$status" -eq 2 ]
   [ ! -e "$T/repo/out" ]
   [ ! -e "$T/ledger.json.tries/9.json" ]

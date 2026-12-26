@@ -98,7 +98,7 @@ def check_named(folder, names):
             raise refuse("area", "never for security, secret, release, migration or gate code: " + name)
         path = os.path.join(folder, name)
         real = os.path.relpath(os.path.realpath(path), folder)   # a linked folder hides no refused place
-        if TEST_PATH.search(real) or REFUSED_PATH.search(real.lower()):
+        if TEST_PATH.search(real) or REFUSED_PATH.search(real.lower()) or real in hook_scripts(folder):
             raise refuse("area", "never for security, secret, release, migration or gate code: " + name)
         if os.path.lexists(path):
             if os.path.islink(path) or acceptance.inside(folder, name) is None or os.path.getsize(path) > MAX_FILE:
@@ -106,6 +106,26 @@ def check_named(folder, names):
             with open(path, "rb") as fh:
                 if acceptance.SECRET.search(fh.read().decode("utf-8", "replace")):
                     raise refuse("secret", "a named file looks like it holds a credential")
+
+
+def inside_of(folder, path):
+    """path is folder or lies in it, by identity: another case or another mount name of it is the same folder."""
+    path = os.path.realpath(path)
+    while True:
+        if os.path.exists(path) and os.path.samefile(path, folder):
+            return True
+        if path == os.path.dirname(path):
+            return False
+        path = os.path.dirname(path)
+
+
+def hook_scripts(repo):
+    """The files of the repo that its plugin hooks run, whatever they are named."""
+    try:
+        with open(os.path.join(repo, "hooks", "hooks.json"), encoding="utf-8") as fh:
+            return set(re.findall(r"\$\{CLAUDE_PLUGIN_ROOT\}/([^\s\"'\\]+)", fh.read()))
+    except (OSError, ValueError):
+        return set()
 
 
 def check_test_words(words):
@@ -384,7 +404,7 @@ def run_fix(args, description, stdout, claude, sandbox):
     started = time.time()
     config = job.load_config()
     repo = job.readable_dir(args.dir)
-    if args.out and (os.path.realpath(args.out) + "/").startswith(repo + "/"):
+    if args.out and inside_of(repo, args.out):
         raise refuse("usage", "--out is a folder outside --dir: nothing is written there")
     words, named = args.test.split(), args.file or []
     check_named(repo, named)
