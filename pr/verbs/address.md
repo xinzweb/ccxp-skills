@@ -250,7 +250,7 @@ gh pr checks <number>
 
 - If any check is `fail`: read the failure logs, fix the code, commit, push.
 - If checks are `pending`: wait with `wait-pr.sh` (below), never by ending the turn.
-- If all checks `pass` (or no checks for docs-only PRs): continue.
+- If all checks `pass` (or no checks for docs-only PRs): continue. A repo whose pipeline has an `all-tests` job needs that check to have passed: with none, the test workflow never started, and the gate blocks.
 
 **Waiting is bounded and ends in an action, never in silence.** Run `bash <skills-root>/address-pr/scripts/wait-pr.sh <number>` in the foreground (read-only; `WAIT_PR_TRIES` x `WAIT_PR_INTERVAL`, default 15 x 10 s, so one call stays under a tool timeout). It polls, then re-reads the PR and exits with one outcome; act on it in the same turn:
 
