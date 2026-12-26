@@ -236,7 +236,7 @@ def judged(kind):
         try:
             with open(os.path.join(folder, name), encoding="utf-8") as fh:
                 card = json.load(fh)
-            if card.get("lane") == "local" and card["kind"] == kind and card["verdict"] in ("good", "redone") and card.get("ts", 0) > since:
+            if isinstance(card, dict) and card.get("lane") == "local" and card["kind"] == kind and card["verdict"] in ("good", "redone") and card.get("ts", 0) > since:
                 cards.append((card.get("ts", 0), card["verdict"]))
         except (OSError, ValueError, KeyError, TypeError):
             continue
@@ -838,13 +838,13 @@ def measurements():
     """{(use, case): row}; a case measured again replaces its row."""
     rows = {}
     try:
-        with open(measured_path(), encoding="utf-8") as fh:
+        with open(measured_path(), encoding="utf-8", errors="replace") as fh:
             for line in fh:
                 try:
                     row = json.loads(line)
                     if int(row["with"]) >= 0 and int(row["without"]) >= 0:
                         rows[(row["use"], row["case"])] = row
-                except (ValueError, KeyError, TypeError):
+                except (ValueError, KeyError, TypeError, OverflowError):
                     continue
     except OSError:
         pass

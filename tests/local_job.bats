@@ -897,6 +897,10 @@ PY
   [ "$status" -eq 0 ]
   [ -z "$output" ]
   echo '{}' >"$CCXP_LOCAL_CONFIG"
+  mkdir -p "$CCXP_LOCAL_DIR" "$BATS_TEST_TMPDIR/cards"          # rows and cards nobody can read are skipped
+  export CCXP_SCORECARD_DIR="$BATS_TEST_TMPDIR/cards"
+  echo '[]' >"$CCXP_SCORECARD_DIR/bad.json"
+  printf '\377\n{"use":"code","case":"inf","with":Infinity,"without":1}\n[]\n' >"$CCXP_LOCAL_DIR/measured.jsonl"
   python3 "$tool" measure --use code --case one --with 900 --without 2000 --with-verdict good --without-verdict good
   python3 "$tool" measure --use code --case two --with 50 --without 60
   python3 "$tool" measure --use code --case two --with 100 --without 70 --with-verdict redone

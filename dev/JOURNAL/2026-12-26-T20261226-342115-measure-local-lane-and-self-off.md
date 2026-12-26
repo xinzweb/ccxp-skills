@@ -16,7 +16,7 @@ scheduled: 2026-12-21
 ## TLDR
 
 - `local-job.py measure` records one task done both ways; `measured` prints the Claude tokens with and without the lane per use, "not measured" where none.
-- Routing and local coding now use the one self-watch of the other uses: the third redone job among the last 20 judged switches the use off, said once, `reset` turns it on.
+- The routing gate's self-watch now gets verdicts (a card per local try), and the watch counts local cards only.
 - First measurement (two small tasks): no saving. The review used 1,613,684 Claude tokens against 479,693 for the direct way.
 
 ## Problem
@@ -27,12 +27,12 @@ scheduled: 2026-12-21
 
 ## Context
 
-- The read-only kinds and the first pass already watch themselves (`switched_off()` in `agent-pairing/scripts/local-job.py`); routing and coding did not.
+- Every use already had the self-watch (routing and coding since T20261226-422790), but no `route` card was ever written, and a Claude job's card of the same kind counted.
 - The token counts of a Claude job are in its transcript; nothing in the plugin reads them, so the person who measures hands them in.
 
 ## Solution
 
-- `WATCHED` in `local-job.py` gains `route` and `code`: one mechanism, not a second one. A `--for` try of the routing gate writes a `route` card.
+- A `--for` try of the routing gate writes a `route` card, so the one mechanism sees it; `scout` joins `WATCHED` so `reset` and `measured` know it.
 - The watch counts cards of the local lane only: a Claude job's card has the job class as its kind (`code`, `lookup`).
 - `measure` appends one row to `<state>/measured.jsonl`; `measured` sums it per use. `ledger.sh checks score` prints it.
 - The review brief of `local-code.py review` keeps to the files the change names (see the measurement).
