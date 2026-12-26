@@ -334,6 +334,7 @@ committed_test() {
   queued --for 7
   [ "$status" -eq 0 ]
   [ "$(jq -r '.kind + " " + .state' "$T/ledger.json.tries/7.json")" = "code-small passed" ]
+  if grep -l '"route"' "$CCXP_LOCAL_DIR"/scorecard/*.json; then false; fi   # local coding has its own card
   edits "$WRONG"
   queued --for 8
   [ "$(jq -r .state "$T/ledger.json.tries/8.json")" = failed ]

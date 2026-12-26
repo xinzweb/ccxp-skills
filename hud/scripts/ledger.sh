@@ -1734,7 +1734,8 @@ ledger-checks() {
     bind | show | lane | card) shift; python3 "$(dirname "${BASH_SOURCE[0]}")/../../agent-pairing/scripts/acceptance.py" "$sub" --ledger "$(ledger-file)" "$@" ;;
     score) shift; local d; d="$(dirname "${BASH_SOURCE[0]}")/../../agent-pairing/scripts"
       python3 "$d/acceptance.py" score --ledger "$(ledger-file)" "$@" || return $?
-      [[ ! -f "$d/job-route.py" ]] || python3 "$d/job-route.py" summary || true ;;
+      [[ ! -f "$d/job-route.py" ]] || python3 "$d/job-route.py" summary || true
+      [[ ! -f "$d/local-job.py" ]] || python3 "$d/local-job.py" measured || true ;;
     *) echo "usage: ledger.sh checks bind <n> (<abs-file> | --stdin) [--why <text>] | checks show <n> | checks score" >&2; return 2 ;;
   esac
 }

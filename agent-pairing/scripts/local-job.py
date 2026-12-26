@@ -6,7 +6,9 @@
   local-job.py run --kind picture --file <image>... [--answer yes-no|value]      one question per stdin line
   local-job.py run --kind batch --file <text>... [--piece-bytes <n>] [--expect <n>]   what to extract on stdin
   local-job.py on picture|batch     exit 0 when that kind is switched on, 10 when not (says why)
-  local-job.py reset picture|batch  start its self-watch over (after the fault was fixed)
+  local-job.py reset picture|batch|scout|firstpass|code|route    start its self-watch over (after the fault was fixed)
+  local-job.py measure --use <use> --case <word> --with <tokens> --without <tokens>   one task done both ways
+  local-job.py measured       Claude tokens with and without the lane, per use ("not measured" where not)
   local-job.py check          prove the configured lane is local (URL, model, fence) without starting a session
   local-job.py fence-check    macOS: the fence holds, and the probe notices an open one (no model, no Ollama)
   local-job.py hud-probe      for the HUD: is Ollama up, what is in memory (GET /api/version and /api/ps only)
@@ -84,7 +86,8 @@ CHECKS = ("file-line", "json", "none")
 # built in, on their own switches, not in "kinds" (a config's own kind of that name stays what it was)
 DIRECT = {"picture": "picture checks", "batch": "batches"}
 # the other kinds with an off switch and a self-watch that `on` and `reset` take
-WATCHED = {"firstpass": "the first pass", "code": "local coding", "route": "the routing gate"}
+WATCHED = {"route": "the routing gate", "code": "local coding", "firstpass": "the first pass", "scout": "reading lists"}
+USES = (*WATCHED, *DIRECT)   # the order of the report
 # --form places (lookup only): the reading list of scout.py, which checks every line itself and keeps its own card
 FOR_WAIT = 120   # seconds the local try of a Claude job waits for the lane's one slot
 PLACES_HINT = ("Answer with one line per place and nothing else: relative/path:line | the text of that line, copied word "
@@ -262,8 +265,8 @@ def switched_off(kind, noun, stdout, need_setup=True):
     told = os.path.join(state_dir(), kind, "off-told")
     if not os.path.exists(told):
         write_private(told, "")
-        print("%s: TELL THE OWNER: %s switched off, %d of the last %d were good (under 9 of 10)"
-              % (kind, noun, len(last) - bad, len(last)), file=stdout)
+        print("%s: TELL THE OWNER: %s switched off, %d of the last %d were good (under 9 of 10); on again: local-job.py "
+              "reset %s" % (kind, noun, len(last) - bad, len(last), kind), file=stdout)
     return "under 9 of 10 good"
 
 
@@ -824,6 +827,64 @@ def hud_jobs(state, now):
             "failed_recent": any(r["state"] == "failed" and r["finished_at"] >= now - 3600 for r in ended)}
 
 
+# ---- measured: the same task done with and without the lane ---------------------------------------------------------
+
+def measured_path():
+    return os.path.join(state_dir(), "measured.jsonl")
+
+
+def measurements():
+    """{(use, case): row}; a case measured again replaces its row."""
+    rows = {}
+    try:
+        with open(measured_path(), encoding="utf-8") as fh:
+            for line in fh:
+                try:
+                    row = json.loads(line)
+                    if int(row["with"]) >= 0 and int(row["without"]) >= 0:
+                        rows[(row["use"], row["case"])] = row
+                except (ValueError, KeyError, TypeError):
+                    continue
+    except OSError:
+        pass
+    return rows
+
+
+def measure(args, stdout):
+    if not re.fullmatch(r"[a-z][a-z0-9-]{0,30}", args.case) or args.tokens_with < 0 or args.tokens_without < 0:
+        raise refuse("usage", "--case is a short word without content, and the tokens are whole numbers")
+    row = {"use": args.use, "case": args.case, "with": args.tokens_with, "without": args.tokens_without,
+           "with_verdict": args.with_verdict, "without_verdict": args.without_verdict,
+           "date": datetime.date.today().isoformat()}
+    os.makedirs(state_dir(), mode=0o700, exist_ok=True)
+    with os.fdopen(os.open(measured_path(), os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600), "a",
+                   encoding="utf-8") as fh:
+        fh.write(json.dumps(row) + "\n")
+    return 0
+
+
+def measured_report(stdout):
+    """Nothing on a machine without the lane and without a measurement."""
+    rows = measurements()
+    if not rows and not lane_is_set_up():
+        return 0
+    print("Claude tokens with and without the local lane, per use:", file=stdout)
+    for use in USES:
+        state = "off" if switched_off(use, DIRECT.get(use) or WATCHED[use], stdout) else "on"
+        cases = [row for (name, _), row in rows.items() if name == use]
+        if not cases:
+            print("  %-10s %-4s not measured" % (use, state), file=stdout)
+            continue
+
+        def side(key):
+            judged_rows = [r[key + "_verdict"] for r in cases if r.get(key + "_verdict")]
+            good = ", good %d of %d" % (judged_rows.count("good"), len(judged_rows)) if judged_rows else ""
+            return "%s %d%s" % (key, sum(int(r[key]) for r in cases), good)
+
+        print("  %-10s %-4s %d case(s): %s | %s" % (use, state, len(cases), side("with"), side("without")), file=stdout)
+    return 0
+
+
 # ---- commands ------------------------------------------------------------------------------------------------------
 
 def parse_args(argv):
@@ -853,6 +914,13 @@ def parse_args(argv):
     sub.add_parser("fence-check", help="macOS: the fence holds and the probe notices an open one")
     sub.add_parser("hud-probe", help="for the HUD: Ollama up and the model in memory, as JSON")
     sub.add_parser("hud-jobs", help="for the HUD: the local jobs, as JSON")
+    sub.add_parser("measured", help="Claude tokens with and without the lane, per use")
+    one = sub.add_parser("measure", help="record one task done with and without the lane")
+    one.add_argument("--use", required=True, choices=USES)
+    one.add_argument("--case", required=True)
+    for side in ("with", "without"):
+        one.add_argument("--" + side, dest="tokens_" + side, type=int, required=True, help="Claude tokens " + side)
+        one.add_argument("--%s-verdict" % side, choices=("good", "redone"))
     return p.parse_args(argv)
 
 
@@ -1049,6 +1117,10 @@ def write_try(args, state, number, why, stdout):
             write_private(os.path.join(ledger + ".tries", "%d.json" % args.for_job), json.dumps(
                 {"by": number, "kind": args.kind, "state": state, "why": why, "at": int(time.time())}))
             print("try for r%d: %s" % (args.for_job, state), file=stdout)
+            # what the gate sent local is the gate's own card, under its own key; local coding watches itself
+            if state in ("passed", "failed") and args.kind != "code-small":
+                acceptance.mark(ledger + "#route", args.for_job, "local", "route",
+                                "good" if state == "passed" else "redone")
     except (OSError, subprocess.SubprocessError):
         print("local-job: the try for r%d could not be written" % args.for_job, file=sys.stderr)
 
@@ -1136,6 +1208,10 @@ def main(argv=None, stdin=None, stdout=None, stderr=None, claude=None, sandbox=S
             seen = hud_probe() if args.command == "hud-probe" else hud_jobs(state_dir(), time.time())
             print(json.dumps(seen), file=stdout)
             return 0
+        if args.command == "measure":
+            return measure(args, stdout)
+        if args.command == "measured":
+            return measured_report(stdout)
         if args.command == "check":
             config = load_config()
             host, port = prove_local(config, sandbox)[:2]
