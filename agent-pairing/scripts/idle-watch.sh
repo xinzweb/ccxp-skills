@@ -185,7 +185,7 @@ function iwt-active() {
 
 function iwt-cleanup() {
   [ -z "${IWT_SLEEP:-}" ] || kill "$IWT_SLEEP" 2>/dev/null || true
-  [ -n "${IWT_LOCK:-}" ] && [ "$(iw-lock-field 1)" = "$$" ] && rm -f "$IWT_LOCK"
+  [ -n "${IWT_LOCK:-}" ] && [ "$(iw-lock-field 1 "$IWT_LOCK")" = "$$" ] && rm -f "$IWT_LOCK"
   return 0
 }
 
@@ -199,8 +199,8 @@ function iwt-run() {
     esac
     shift
   done
-  SDIR="$(dirname "$(iw-next-file)")" || { echo "idle-watch: no profile dir; set CCXP_IDLE_DIR" >&2; return 3; }
-  MODE=""
+  local nf; nf="$(iw-next-file)" || { echo "idle-watch: no profile dir; set CCXP_IDLE_DIR" >&2; return 3; }
+  SDIR="$(dirname "$nf")"; MODE=""
   if [ "$once" = 1 ]; then
     iwt-active || return 0
     iwt-pass "$alerts"; iwt-report; return 0
@@ -209,7 +209,8 @@ function iwt-run() {
   iw-watcher-live && return 0
   owner="$(iw-owner-pid)"; ostart="$(iw-pid-start "$owner")"
   IWT_LOCK="$SDIR/watch.lock"; IWT_SLEEP=""
-  iw-lock-write "$$" "$(iw-pid-start "$$")" "$owner" "$ostart" 0
+  local self; self="$(iw-pid-start "$$")"
+  iw-lock-write "$IWT_LOCK" "$$" "$self" "$owner" "$ostart" 0
   trap iwt-cleanup EXIT
   trap 'exit 0' HUP INT TERM
   gap="${CCXP_IDLE_SECONDS:-$(( $(iw-minutes) * 60 ))}"
@@ -217,7 +218,7 @@ function iwt-run() {
   MODE="$(iwt-mode)" || MODE=""
   now="$(date +%s)"; next="$now"; anext=$((now + agap))
   while :; do
-    [ "$(iw-lock-field 1)" = "$$" ] || return 0                              # taken over
+    [ "$(iw-lock-field 1 "$IWT_LOCK")" = "$$" ] || return 0                  # taken over, or its folder moved
     if [ -n "$owner" ]; then iw-pid-live "$owner" "$ostart" || return 0      # its Claude Code process ended
     elif [ "$(ps -o ppid= -p "$$" 2>/dev/null | tr -d ' ')" = 1 ]; then return 0; fi
     now="$(date +%s)"
@@ -226,7 +227,7 @@ function iwt-run() {
       if [ "$alerts" = 1 ] && [ "$now" -ge "$anext" ]; then due_alerts=1; anext=$((now + agap)); fi
       iwt-pass "$due_alerts"
       if [ -n "$FOUND" ]; then iwt-report; return 0; fi
-      iw-lock-write "$$" "$(iw-pid-start "$$")" "$owner" "$ostart" "$now"
+      iw-lock-write "$IWT_LOCK" "$$" "$self" "$owner" "$ostart" "$now"
       next=$((now + gap))
     fi
     sleep "$tick" 3>&- & IWT_SLEEP=$!
@@ -236,7 +237,6 @@ function iwt-run() {
 }
 
 function iwt-status() {
-  SDIR="$(dirname "$(iw-next-file)")" || { echo stopped; return 0; }
   if iw-watcher-live; then echo "running pid $(iw-lock-field 1) last-check $(iw-lock-field 5)"; else echo stopped; fi
 }
 

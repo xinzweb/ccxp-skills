@@ -682,7 +682,7 @@ install_outdated_agent() {
   grep -q 'ci-job-cap.sh` (default 6)' "$c"
   grep -q 'Never re-dispatch the same run id' "$c"
   grep -q 'The job must not publish, promote, tag or release' "$c"
-  grep -q 'No background watcher exists' "$c"
+  grep -q 'the watcher of `idle-wake.md` runs this check by script' "$c"
   grep -q 'not another remote\|never another remote' "$r"
   grep -q 'prefix `timeout 15`' "$r"
   grep -q 'Never pull, check out, merge, rebase, reset, stash or clean' "$r"
@@ -803,7 +803,7 @@ install_outdated_agent() {
   grep -q 'agent-pairing/scripts/idle-wake.sh plan' "$f"
   grep -q 'prompt `\[idle-wake\]`' "$f"
   grep -q '`watch <command>`: run it once with Bash `run_in_background: true`' "$f"
-  grep -q '(with the `idle-watch.sh run` it prints)' "$f"
+  grep -q '`idle-wake.sh` of "Idle wake" and watcher' "$f"
   [ -x "$REPO_ROOT/agent-pairing/scripts/idle-watch.sh" ]
   grep -q 'ONLY the Slack alerts check and the CI failure detection' "$f"
   grep -q 'CCXP_IDLE_WAKE=0' "$f"
