@@ -1,10 +1,14 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: T20261218-385153 close, 2026-12-19 (owner "n30 ok")
 description: `task_claim.sh reclaimable` should treat a claim whose clone is gone (host-state gone) as reclaimable in any status, including Design
 type: bug
 related: T20261218-385153
+claimed_by: cc1-9f320372:797cc784430db744
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-21
 ---
 
 # T20261219-379897: `task_claim.sh reclaimable` should treat a gone clone as reclaimable in any status
