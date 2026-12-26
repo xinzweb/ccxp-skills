@@ -352,3 +352,4 @@ spawn_sleeper() {
 
 # The queueing reminder reads this machine's own local lane and usage mode; its tests turn it on.
 export CCXP_LOCAL_REMIND=0
+export CCXP_ROUTE=0

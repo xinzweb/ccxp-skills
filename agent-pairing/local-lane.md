@@ -45,11 +45,26 @@ The local model's code passed the hidden tests for 10 of 10 small past fixes and
 
 Owner (2026-12-23): "for subagent, during the amber mode and red mode, i'd like you try local agent first, and evaluate their quality. if the result is not good, then retry with the CC models".
 
-1. Before a job goes to a Claude model in AMBER or RED, ask: can this lane do it, or a part of it (a lookup, an extraction, a closed question about a picture, a batch)? If so, that runs here first.
-2. Write its acceptance checks, run it (`--checks`), then check the result against the files (`delivery.md`, "Acceptance checks").
-3. Only a result that is not good goes to a Claude job (in RED: queued). One local try per question.
+A script routes, not a reminder (T20261226-712038). Each dispatch (`ledger.sh queue add`, or a `start` with `--agent`, `--class` or the prompt) names a job class, and `scripts/job-route.py` holds the lane of each:
 
-- `ledger.sh` asks this at `queue add` and at a dispatching `start`, where the lane is configured: answer by doing it, or `--no-local "<why>"` (`CCXP_LOCAL_REMIND=0` turns the note off).
+| Lane | Classes | In AMBER and RED |
+|---|---|---|
+| local | `lookup` `extract` `picture` `batch` | refused until one local try for the job was made and checked |
+| script | `status-probe` | refused: run the command yourself |
+| Claude | `code` `review` `research` `design` `debug` `rca` `docs` `record-answers` `ops` `advice` | passes; `--no-local "<why>"` is accepted here only, and counted |
+
+The one local try of a job, then dispatch again:
+
+```bash
+echo "<question>" | python3 <plugin-dir>/agent-pairing/scripts/local-job.py run --for <n> --kind <class> \
+  --dir <folder> --title "<3-5 words>" --checks <file>
+```
+
+- `--for <n>` runs the checks on the answer and writes what came of it beside the ledger (`<ledger>.tries/<n>.json`). A try that passed, failed or was unclear opens the start; so does a lane that could not serve it (no slot within 120 s, memory, server down), so a job never waits long.
+- A good answer may make the Claude job unnecessary: read the result first. Only a result that is not good goes on (in RED: queued).
+- Never local: secrets, hooks, release and migration scripts, a merge decision, law, money, health. Those are Claude classes (`ops`, `advice`).
+- **Off**: `"route": false` in the lane's config, or `CCXP_ROUTE=0`. Then, and only then, `ledger.sh` asks with a note as before (`CCXP_LOCAL_REMIND=0` turns it off). GREEN and a machine without the lane: no change.
+- **Counted**: each dispatch adds a line (class, lane, outcome; no title or reason) to `route.jsonl` in the lane's state folder. `ledger.sh checks score` prints the classes sent to Claude, the local tries, the `--no-local` overrides and the refusals; the HUD `LOCAL` row shows the share of today's jobs that went local.
 - **Scorecard**: `ledger.sh checks score` prints good / redone / unmarked by lane and kind. good = every check passed the first time; a result nobody checked stays unmarked (a Claude job is counted only when it has checks). It holds no question, file name or title.
 
 ## Running a job
@@ -123,7 +138,7 @@ The session is headless Claude Code with `--restricted`, the tools `Read`, `Grep
 `ccxp-local.json` in the Claude profile folder (or `$CCXP_LOCAL_CONFIG`). Every key is optional; an unknown key or an unreadable file refuses every job.
 
 ```json
-{"url": "http://127.0.0.1:11434", "model": "qwen4:35b-a3b-nvfp4", "second_model": "", "scout": true, "picture": true, "batch": true, "timeout": 600, "queue_timeout": 1800,
+{"url": "http://127.0.0.1:11434", "model": "qwen4:35b-a3b-nvfp4", "second_model": "", "scout": true, "picture": true, "batch": true, "route": true, "timeout": 600, "queue_timeout": 1800,
  "max_jobs": 1, "context": 65536, "keep_alive": 60, "reserve_gb": 20,
  "kinds": {"lookup": {"check": "file-line", "hint": "..."}, "extract": {"check": "json", "hint": "..."}}}
 ```

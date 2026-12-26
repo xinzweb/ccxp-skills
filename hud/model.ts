@@ -88,6 +88,7 @@ function parseLocal(x: unknown): LocalLane | null {
     doneToday: whole(o.done_today),
     failedToday: whole(o.failed_today),
     tokensToday: whole(o.tokens_today),
+    claudeToday: whole(o.claude_today),
     failedRecent: o.failed_recent === true,
   }
 }
@@ -120,6 +121,9 @@ function localDetail(l: LocalLane): Seg[][] {
   if (next) cells.push([{ text: `${QUEUED} ${l.queued.length} ${name(next)}`, color: 'warning' }])
   const failed: Seg[] = l.failedToday ? [{ text: ' ' }, { text: `✗ ${l.failedToday}`, color: 'error', bold: l.failedRecent }] : []
   cells.push([{ text: `✅ ${l.doneToday}` }, ...failed])
+  // the share of today's jobs that went to the local model: local jobs ended against those plus Claude jobs dispatched
+  const local = l.doneToday + l.failedToday
+  if (local + l.claudeToday) cells.push([{ text: `local ${Math.round((100 * local) / (local + l.claudeToday))}%` }])
   if (l.tokensToday) cells.push([{ text: `${count(l.tokensToday)} tok`, dim: true }])
   return cells
 }

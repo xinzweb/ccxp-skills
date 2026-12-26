@@ -2,6 +2,8 @@
 # Job ledger writer for the HUD "jobs" section (schema v4, or v5 once a row carries a repo or session; v3 and v4 files load unchanged and are migrated, with a .bak copy, on the first write).
 #
 #   ledger.sh start <n> <title> [--context <abs-path>]   job r<n> started (lifetime_jobs = highest n ever)
+#       a dispatch (--agent, --class or the prompt; also queue add) takes --class <c> [--no-local "<why>"]: job-route.py picks the lane
+#       and refuses (exit 4) in AMBER and RED where the local lane is set up (agent-pairing/local-lane.md)
 #       start also takes [--started-at HH:MM] [--prompt-file <abs-path> | --prompt-stdin] [--agent <type[/model]>] [--flags a,b]
 #       (flags: autopilot, needs-confirmation, detached, repo-changing); --prompt-stdin saves stdin as <ledger dir>/ccxp-prompts/<n>.md (mode 600)
 #       start also takes [--task T<id> | --no-task "<reason>"]: a repo-changing row needs one of them (check fails with NO-TASK, reply shows
@@ -525,7 +527,7 @@ ledger-args() {
   POS=(); CTX=""; TTL=""; TXT=""; REF=""; HAVE_CTX=false; HAVE_TTL=false; HAVE_TXT=false
   THR=""; HAVE_THR=false; QUOTE=""; NOTE=""; SCOPE=""; SRC=""; ENF=""; HAVE_SCOPE=false; ALL=false; JSON=false
   PF=""; AGT=""; FLG=""; TASK=""; NOTASK=""; HAVE_TASK=false; HAVE_NOTASK=false; HAVE_PF=false; HAVE_AGT=false; HAVE_FLG=false; PSTDIN=false; SAT=""; HAVE_SAT=false
-  CHECKS=""; NOCHECKS=""; NOLOCAL=""
+  CHECKS=""; NOCHECKS=""; NOLOCAL=""; CLASS=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --context) [[ $# -ge 2 ]] || { echo "ledger: --context needs a path" >&2; return 2; }
@@ -544,6 +546,8 @@ ledger-args() {
         NOCHECKS="$2"; shift 2 ;;
       --no-local) [[ $# -ge 2 && -n "$2" ]] || { echo "ledger: --no-local needs a reason" >&2; return 2; }
         NOLOCAL="$2"; shift 2 ;;
+      --class) [[ $# -ge 2 && "$2" =~ ^[a-z][a-z-]{0,30}$ ]] || { echo "ledger: --class needs a job class (job-route.py classes)" >&2; return 2; }
+        CLASS="$2"; shift 2 ;;
       --started-at) [[ $# -ge 2 ]] || { echo "ledger: --started-at needs HH:MM" >&2; return 2; }
         ledger-hm "$2" || return 2; SAT="$2"; HAVE_SAT=true; shift 2 ;;
       --agent) [[ $# -ge 2 ]] || { echo "ledger: --agent needs a value" >&2; return 2; }
@@ -1727,7 +1731,10 @@ ledger-stray-warn() {
 ledger-checks() {
   local sub="${1:-}"
   case "$sub" in
-    bind | show | lane | card | score) shift; python3 "$(dirname "${BASH_SOURCE[0]}")/../../agent-pairing/scripts/acceptance.py" "$sub" --ledger "$(ledger-file)" "$@" ;;
+    bind | show | lane | card) shift; python3 "$(dirname "${BASH_SOURCE[0]}")/../../agent-pairing/scripts/acceptance.py" "$sub" --ledger "$(ledger-file)" "$@" ;;
+    score) shift; local d; d="$(dirname "${BASH_SOURCE[0]}")/../../agent-pairing/scripts"
+      python3 "$d/acceptance.py" score --ledger "$(ledger-file)" "$@" || return $?
+      [[ ! -f "$d/job-route.py" ]] || python3 "$d/job-route.py" summary || true ;;
     *) echo "usage: ledger.sh checks bind <n> (<abs-file> | --stdin) [--why <text>] | checks show <n> | checks score" >&2; return 2 ;;
   esac
 }
@@ -1743,6 +1750,25 @@ ledger-local-remind() { # <job>
   mode=$(bash "$here/../../agent-pairing/scripts/usage-mode.sh" --no-write 2>/dev/null) || return 0
   [[ "$mode" == AMBER || "$mode" == RED ]] || return 0
   echo "ledger: note: $mode: can the local lane do r$1 or a part of it? Run that there first (agent-pairing/local-lane.md), or say why not with --no-local \"<why>\"" >&2
+}
+
+# Which lane a dispatch belongs to is decided by job-route.py's table (T20261226-712038): in AMBER and RED it refuses (4) a job
+# without a class, a local-class job with no local try, and a script-class job. Where its switch is off (10) or it cannot run,
+# the reminder above stays.
+ledger-route() { # <job>
+  local here profile gate rc=0
+  here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  gate="$here/../../agent-pairing/scripts/job-route.py"
+  [[ -f "$gate" ]] || { ledger-local-remind "$1"; return 0; }
+  profile=$(. "$here/../../_session/profile-dir.sh" && ccxp_profile_dir 2>/dev/null) || return 0
+  [[ -f "${CCXP_LOCAL_CONFIG:-$profile/ccxp-local.json}" || -d "${CCXP_LOCAL_DIR:-$profile/state/ccxp-local}/jobs" || -n "$CLASS" ]] || return 0
+  python3 "$gate" gate --ledger "$(ledger-file)" "$1" --class "$CLASS" ${NOLOCAL:+--no-local} || rc=$?
+  case "$rc" in
+    0) return 0 ;;
+    3) return 2 ;;
+    4) return 4 ;;
+    *) ledger-local-remind "$1"; return 0 ;;
+  esac
 }
 
 # RED with the reading list on: a queued job gets its list from the local lane while it waits (T20261224-145829).
@@ -1783,6 +1809,7 @@ ledger-queue-add() {
   if ledger-read | jq -e --argjson n "$n" "$LEDGER_JQ_RUNNING"'.running | any(.job == $n and started)' >/dev/null 2>&1; then
     echo "ledger: r$n is running, not queued" >&2; return 1
   fi
+  ledger-route "$n" || return $?
   if [[ -n "$CHECKS" ]]; then ledger-checks bind "$n" "$CHECKS" >/dev/null || return 2; fi
   if [[ "$PSTDIN" == true ]]; then PF=$(ledger-save-prompt "$n") || return 2; HAVE_PF=true; fi
   ledger-update "$LEDGER_JQ_RUNNING"'if (.running | any(.job == $n and started)) then error("running") else
@@ -1795,7 +1822,6 @@ ledger-queue-add() {
     --argjson n "$n" --arg t "$title" --arg c "$CTX" --arg p "$PF" --arg a "$AGT" --arg f "$FLG" --arg tk "$TASK" --arg nt "$NOTASK" \
     --arg hm "$(date +%H:%M)" --arg day "$(date +%F)" --argjson sc "$(ledger-scope-stamp)" || return 1
   ledger-checks-remind "$n"
-  ledger-local-remind "$n"
   ledger-scout-remind "$n"
   printf 'q%s\n' "$n"
 }
@@ -1874,10 +1900,12 @@ ledger() {
       ledger-int "${POS[0]:-}" || return 2
       [[ "$HAVE_TASK" == true && "$HAVE_NOTASK" == true ]] && { echo "ledger: --task and --no-task are exclusive" >&2; return 2; }
       local title; title=$(printf '%s' "${POS[1]:-}" | tr -d '\000-\037\177' | cut -c1-120)
-      if [[ -n "$CHECKS" ]]; then ledger-checks bind "$((10#${POS[0]}))" "$CHECKS" >/dev/null || return 2; fi
-      if [[ "$PSTDIN" == true || "$HAVE_PF" == true ]]; then
-        ledger-checks-remind "$((10#${POS[0]}))"; ledger-local-remind "$((10#${POS[0]}))"
+      # a dispatch says who does the job (--agent, a class or the prompt); a job's own start line does not
+      if [[ "$PSTDIN" == true || "$HAVE_PF" == true || "$HAVE_AGT" == true || -n "$CLASS" ]]; then
+        ledger-route "$((10#${POS[0]}))" || return $?
       fi
+      if [[ -n "$CHECKS" ]]; then ledger-checks bind "$((10#${POS[0]}))" "$CHECKS" >/dev/null || return 2; fi
+      if [[ "$PSTDIN" == true || "$HAVE_PF" == true ]]; then ledger-checks-remind "$((10#${POS[0]}))"; fi
       if [[ "$PSTDIN" == true ]]; then
         PF=$(ledger-save-prompt "$((10#${POS[0]}))") || return 2; HAVE_PF=true
       fi

@@ -311,6 +311,7 @@ export type LocalLane = {
   running: LocalJob[]
   queued: LocalJob[]
   doneToday: number
+  claudeToday: number
   failedToday: number
   /** Tokens today's local jobs handled, from the launcher's own numbers; not saved Claude tokens. */
   tokensToday: number

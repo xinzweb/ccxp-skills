@@ -91,6 +91,14 @@ test('job_start passes every field as its own argument and the prompt on stdin',
   expect(seen[0]!.init.stdin).toBe("line one\nit's two\n")
 })
 
+test('job_start passes the job class and the no-local reason, and refuses a class that is no word', async ($, on) => {
+  const seen: Seen[] = []
+  world(on, seen)
+  await call($, 'job_start', { job: 9, title: 'fix it', class: 'code', no_local: 'needs a shell' })
+  expect(seen[0]!.argv.slice(2)).toEqual(['start', '9', 'fix it', '--class', 'code', '--no-local', 'needs a shell'])
+  expect(why(await call($, 'job_start', { job: 9, title: 'fix it', class: '--all' }))).toMatch(/class must be a job class/)
+})
+
 test('job_start with only a number and a title, and a no-task reason', async ($, on) => {
   const seen: Seen[] = []
   world(on, seen)

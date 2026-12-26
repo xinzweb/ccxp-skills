@@ -2463,7 +2463,7 @@ test('details is a superset of the band: every band cell has a details counterpa
     bus: { unread: 2, from: 'home' },
     plugin: PLUGIN_NEW,
     ci: { state: 'passing', at: Math.floor(DETAIL_NOW / 1000) - 7200 },
-    local: { up: true, model: 'stub:1b', memory: null, others: 0, pressure: null, running: [{ job: 9, title: 'find it', minutes: 1 }], queued: [], doneToday: 0, failedToday: 0, tokensToday: 0, failedRecent: false },
+    local: { up: true, model: 'stub:1b', memory: null, others: 0, pressure: null, running: [{ job: 9, title: 'find it', minutes: 1 }], queued: [], doneToday: 0, claudeToday: 0, failedToday: 0, tokensToday: 0, failedRecent: false },
   }
   const cfgAll = { ...CI, fields: [...ALL_FIELDS] }
   const det = detailRows(s, cfgAll, 400, DETAIL_NOW).map(r => r.map(x => x.text).join(''))
@@ -3659,7 +3659,8 @@ test('usage mode (T20261220-125644, T20261221-292787): DAY and WEEK are drawn in
 
 // --- the local lane: band cell and details LOCAL row (T20261223-305198) ---
 
-const LANE = { up: true, model: 'stub:1b', memory: 24 * 1024 ** 3, others: 0, pressure: 1, running: [], queued: [], doneToday: 0, failedToday: 0, tokensToday: 0, failedRecent: false }
+const LANE = { up: true, model: 'stub:1b', memory: 24 * 1024 ** 3, others: 0, pressure: 1, running: [], queued: [], doneToday: 0, claudeToday: 0, failedToday: 0, tokensToday: 0, failedRecent: false }
+const rawLane = (done: number, failed: number, claude: number) => ({ up: true, model: 'stub:1b', done_today: done, failed_today: failed, claude_today: claude })
 const laneBand = (lane: object | null, cols = 200) => text(bandRows(withHelper({ local: lane }) as any, DEFAULTS, cols, DETAIL_NOW))
 const laneRow = (lane: object | null, cols = 240) => detailRows(withHelper({ local: lane }) as any, DEFAULTS, cols, DETAIL_NOW).map(r => r.map(x => x.text).join('')).filter(l => l.startsWith('LOCAL'))
 const laneSegs = (lane: object) => bandRows(withHelper({ local: lane }) as any, DEFAULTS, 200, DETAIL_NOW).flat().filter(x => x.text.startsWith('🦙') || x.text === '!')
@@ -3694,9 +3695,17 @@ test('local cell: it follows the mode cell and goes early on a narrow row, befor
 test('local row: short model and whole G, running and queued with a glyph, done, tokens', async () => {
   const lane = { ...LANE, model: 'qwen4:35b-a3b-nvfp4', running: [JOB], queued: [{ job: 10, title: 'read files', minutes: 1 }, { job: 11, title: 'more', minutes: 0 }], doneToday: 9, tokensToday: 520_400 }
   const row = laneRow(lane)[0]!
-  expect(row.replace(/^LOCAL +/, '')).toBe('qwen4 24G | ▶ r9 find handler 3m | ⏳ 2 r10 read files | ✅ 9 | 520k tok')
+  expect(row.replace(/^LOCAL +/, '')).toBe('qwen4 24G | ▶ r9 find handler 3m | ⏳ 2 r10 read files | ✅ 9 | local 100% | 520k tok')
   expect(laneRow({ ...LANE, running: [JOB, { job: 12, title: 'other', minutes: 0 }] })[0]).toContain('▶ r9 find handler 3m +1')
   expect(laneRow({ ...LANE, others: 1 })[0]).toContain('stub 24G (+1)')
+})
+
+test('local row: the share of the jobs that went local today, none when nothing ran', async () => {
+  expect(laneRow({ ...LANE, doneToday: 3, failedToday: 1, claudeToday: 6 })[0]).toContain('local 40%')
+  expect(laneRow({ ...LANE, claudeToday: 2 })[0]).toContain('local 0%')
+  expect(laneRow({ ...LANE, doneToday: 2 })[0]).toContain('local 100%')
+  expect(laneRow(LANE)[0]).not.toContain('%')
+  expect(parseHelper(JSON.stringify({ ...JSON.parse(HELPER), local: rawLane(1, 0, 3) }))!.local!.claudeToday).toBe(3)
 })
 
 test('local row: Ollama down only when down, idle without a model, failed only above 0 (red), memory pressure red, no row without data', async () => {
@@ -3714,7 +3723,7 @@ test('local row: Ollama down only when down, idle without a model, failed only a
 test('local data from the helper: untrusted values are cleaned, anything unusable is null', async () => {
   const parsed = (local: unknown) => parseHelper(JSON.stringify({ ...JSON.parse(HELPER), local }))!.local
   expect(parsed({ up: true, model: 'a\u0007b', memory: -1, others: 'x', pressure: 4, running: [{ job: 'r', title: 'x'.repeat(100), minutes: -3 }, 5], done_today: 2.7, failed_recent: 'yes' })).toEqual(
-    { up: true, model: 'ab', memory: null, others: 0, pressure: 4, running: [{ job: null, title: 'x'.repeat(60), minutes: 0 }], queued: [], doneToday: 2, failedToday: 0, tokensToday: 0, failedRecent: false })
+    { up: true, model: 'ab', memory: null, others: 0, pressure: 4, running: [{ job: null, title: 'x'.repeat(60), minutes: 0 }], queued: [], doneToday: 2, failedToday: 0, claudeToday: 0, tokensToday: 0, failedRecent: false })
   for (const bad of [null, undefined, 'x', 7, []]) expect(parsed(bad)).toBeNull()
 })
 
