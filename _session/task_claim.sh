@@ -307,7 +307,7 @@ _tc_reclaim_decide() {
   #
   # A claim is reclaimable only when actively-claimed (In Progress/Review
   # with a claimant) AND BOTH activity signals
-  # exceed the window:
+  # exceed the window (a gone clone needs neither; see host_state below):
   #   - commit_days: days since the last commit mentioning the id on `main`
   #     (large when none — incl. an open-PR task whose work sits on an unmerged
   #     branch, invisible to `git log` on main);
@@ -357,7 +357,10 @@ _tc_reclaim_decide() {
   # "live" default the way an unrecognized status does.
   case "$status" in
     "In Progress"|"In Progress "*|Review|Review\ *) : ;;
-    *) printf 'live'; return 0 ;;
+    # A gone clone (T20261219-379897) is reclaimable in ANY status, but only
+    # after the pre-checks below (empty claim, human override, live signal)
+    # have run; anything else in another status stays live.
+    *) [ "$host_state" = "gone" ] || { printf 'live'; return 0; } ;;
   esac
   if [ -z "$claimed_by" ] || [ "$claimed_by" = "none" ]; then printf 'live'; return 0; fi
   case "$claimed_by" in

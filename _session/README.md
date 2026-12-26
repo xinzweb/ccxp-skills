@@ -148,7 +148,7 @@ A claim whose owning agent died (crash / kill / reboot) is freed two ways. **Sam
 
 | Holder state (`_tc_host_state`) | Window | Variable |
 |---|---|---|
-| `gone`: the claimant clone no longer exists (its parent directory is there and not empty) | none, reclaimable at once | |
+| `gone`: the claimant clone no longer exists (its parent directory is there and not empty) | none, reclaimable at once in any status | |
 | `dead`: only a dead session record carries the claim's `claimed_session`, and its heartbeat stopped at least an hour ago (a dead pid that still heartbeats was registered under the wrong pid) | 1 hour | `TASK_CLAIM_DEAD_HOURS` |
 | `unknown`: another machine or profile, no cache row, no registry record, a registry that does not know the caller | 12 hours | `TASK_CLAIM_STALE_HOURS` |
 | `alive`: a live session record carries the suffix as its id or alias, or works in the clone (`cwd`, `active_repo_path`) | 48 hours | `TASK_CLAIM_ALIVE_HOURS` |

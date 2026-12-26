@@ -253,6 +253,10 @@ _, base_other, base_body = split(sys.argv[6])   # the commit the PR was cut from
 head, head_other, head_body = split(sys.argv[2])
 old, mine, mode = sys.argv[3].encode(), sys.argv[4].encode(), sys.argv[5]
 
+if mode in ("close", "docs"):
+    # reclaimable takes a removed clone in any status (T20261219-379897); these two stay with active tasks
+    need(re.match(rb"(In Progress|Review)( |$)", base.get("status", b"").strip(b"\"'")))
+
 if mode == "docs":
     # the claim stays as it is: the whole frontmatter is byte for byte that of the commit the PR was cut from
     need(b"".join(base.get("claimed_by", b"").split()) == old)

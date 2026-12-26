@@ -358,7 +358,6 @@ print('ok')
 @test "_tc_reclaim_decide: host_state gone still yields to a live CI run and to a human claimant" {
   [ "$(_tc_reclaim_decide "In Progress" cc1-a1b2c3d4:9f8e7d6c5b4a3210 0 0 12 1 gone 1 48)" = "live" ]
   [ "$(_tc_reclaim_decide "In Progress" Alex 0 0 12 '' gone 1 48)" = "live" ]
-  [ "$(_tc_reclaim_decide Open cc1-a1b2c3d4:9f8e7d6c5b4a3210 0 0 12 '' gone 1 48)" = "live" ]
 }
 
 @test "_tc_reclaim_decide: host_state dead uses the dead window (case 2)" {
