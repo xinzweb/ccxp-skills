@@ -163,9 +163,12 @@ ci_log() {
   local i
   stamp() { printf 'suite (shard 1/4)\tUNKNOWN STEP\t2026-01-02T03:04:%02d.1234567Z %s\n' "$((i % 60))" "$1"; }
   printf 'suite (shard 1/4)\tUNKNOWN STEP\t\xef\xbb\xbf2026-01-02T03:04:00.1234567Z Current runner version\n'
-  for i in $(seq 2 60); do stamp "ok $i fine"; done
+  # the runner echoes the script it runs; gh writes its colour codes as the characters ^ and [
+  i=2; stamp '^[[36;1m# run the suite; a FAILED shard says error: here^[[0m'
+  i=3; stamp $'\x1b(B\x1b[mok 3 fine'
+  for i in $(seq 4 60); do stamp "ok $i fine"; done
   i=61; stamp "ok 61 a FAILED upload is reported"
-  i=62; stamp $'\x1b[31mnot ok 62 a moved folder ends the watcher\x1b[0m'
+  i=62; stamp '^[[31mnot ok 62 a moved folder ends the watcher^[[0m'
   i=63; stamp "# (in test file tests/watch.bats, line 213)"
   for i in $(seq 64 120); do stamp "ok $i fine"; done
 }
@@ -181,6 +184,13 @@ ci_log() {
   cut -f3- "$T/ci.log" >"$T/raw.log"
   run python3 "$FIRST" file "$T/raw.log"
   [[ "$output" == *"picked 2 lines:"* && "$output" == *"62: not ok 62 a moved folder"* ]]
+}
+
+@test "a credential behind a written colour code is masked" {
+  key="ghp_$(printf 'a%.0s' $(seq 1 36))"
+  { ci_log; printf 's\tx\t2026-01-02T03:05:00.1234567Z error: bad key ^[[32m%s^[[0m\n' "$key"; } >"$T/ci.log"
+  run python3 "$FIRST" file "$T/ci.log"
+  [[ "$output" == *"error: bad key [masked]"* && "$output" != *"$key"* ]]
 }
 
 @test "--ask on a CI log: the model reads the bare lines and its quote is found at the file's line" {

@@ -38,7 +38,9 @@ PASSED = re.compile(r"ok \d+ |\s*(✓|✔|\(pass\))")   # a passing test whose n
 # GitHub Actions: "job TAB step TAB time " from `gh run view --log*`, the time alone in a downloaded log
 STAMP = re.compile(r"^(?:[^\t]+\t[^\t]+\t\ufeff?\d{4}-\d\d-\d\dT[\d:]{8}(?:\.\d+)?Z ?|\ufeff?\d{4}-\d\d-\d\dT[\d:]{8}\.\d{7}Z ?)")
 REDRAW = re.compile(r"\r|\x1b\[1?G")    # back to the first column: what follows is written over the line
-ANSI = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|.|$)")
+ANSI = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[ -/]+[0-~]|.|$)")
+CARET = re.compile(r"\^\[\[[0-9;]*[mKGJ]")    # `gh run view --log*` writes an escape as the two characters ^[
+ECHOED = re.compile(r"(?:\x1b|\^\[)\[36;1m")    # the runner echoes a `run:` script in cyan: nothing there has happened
 PUBLISH = re.compile(r"\b(git|gh|npm|wrangler|cf)\b[^|;&\n]*\s(push|merge|release|publish|deploy)(?![\w-])"
                      r"|\bgh\s+api\b(?s:.*)(/merges?\b|mergePullRequest|enablePullRequestAutoMerge)")
 
@@ -100,7 +102,10 @@ def refusal(command):
 
 def bare(line):
     """The line as a reader sees it: no CI prefix, no colours, and of a redrawn line only what was written last."""
-    written = [ANSI.sub("", part) for part in REDRAW.split(STAMP.sub("", line))]
+    stamp = STAMP.match(line)
+    if stamp:
+        line = CARET.sub("", line[stamp.end():])
+    written = [ANSI.sub("", part) for part in REDRAW.split(line)]
     return next((part for part in reversed(written) if part.strip()), "")
 
 def shown(line, secret):
@@ -108,8 +113,14 @@ def shown(line, secret):
     return line if len(line) <= LINE_CHARS else line[:LINE_CHARS] + " ..."
 
 
-def picked(lines, pattern):
-    return [number for number, line in enumerate(lines) if pattern.search(line) and not PASSED.match(line)]
+def echoed(line):
+    stamp = STAMP.match(line)
+    return bool(stamp and ECHOED.match(line, stamp.end()))
+
+
+def picked(lines, pattern, raw):
+    return [number for number, line in enumerate(lines)
+            if pattern.search(line) and not PASSED.match(line) and not echoed(raw[number])]
 
 
 def excerpt(lines, hits):
@@ -234,7 +245,7 @@ def report(path, args, launcher, code=0):
     except re.error:
         print("first-pass: --pick is no regular expression; the usual lines are picked")
         pattern = re.compile(PICK)
-    hits = picked(lines, pattern)
+    hits = picked(lines, pattern, raw)
     if hits:
         print("picked %d lines%s:" % (len(hits), ", the first %d" % PICK_MAX if len(hits) > PICK_MAX else ""))
         for number in hits[:PICK_MAX]:
