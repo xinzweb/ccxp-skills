@@ -57,9 +57,9 @@ _start() { # start the watcher in the background; output in $BATS_TEST_TMPDIR/ou
 }
 _until() { local i; for ((i = 0; i < 200; i++)); do "$@" && return 0; sleep 0.1; done; return 1; }
 _gone() { ! kill -0 "$WATCHER" 2>/dev/null; }
-_checked() { # this watcher holds the lock and has done a pass
+_checked() { # this watcher holds the lock and has done a pass (last-check is 0 until then, and so is its mode baseline)
   local p last
-  IFS=$'\t' read -r p _ _ _ last <"$CCXP_IDLE_DIR/watch-$OWNER.lock" 2>/dev/null && [ "$p" = "$WATCHER" ] && [[ "$last" =~ ^[0-9]+$ ]]
+  IFS=$'\t' read -r p _ _ _ last <"$CCXP_IDLE_DIR/watch-$OWNER.lock" 2>/dev/null && [ "$p" = "$WATCHER" ] && [[ "$last" =~ ^[1-9][0-9]*$ ]]
 }
 
 @test "nothing new: a pass prints nothing and the running watcher stays" {
