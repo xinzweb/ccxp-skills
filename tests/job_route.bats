@@ -46,6 +46,18 @@ rows() { jq -r '[.running[].job] | join(",")' "$T/ledger.json" 2>/dev/null; }
   [ "$(rows)" = 1,2,3,4 ]
 }
 
+@test "code-small is local first and names local-code.py; switched off it passes like a Claude class" {
+  run start 1 --class code-small
+  [ "$status" -eq 4 ]
+  [[ "$output" == *"local-code.py run --for 1 --dir <repo> --task <task-file>"* ]]
+  tried 1 code-small failed
+  run start 1 --class code-small
+  [ "$status" -eq 0 ]
+  echo '{"code": false}' >"$T/local.json"
+  run start 2 --class code-small
+  [ "$status" -eq 0 ] && [[ "$output" != *refused* ]]
+}
+
 @test "a try of another kind, another job or another state does not open the start" {
   tried 1 batch passed
   tried 3 lookup passed

@@ -1,13 +1,14 @@
 #!/usr/bin/env bats
-# Tests for the code-fix pilot harness (T20261223-185705): agent-pairing/evals/local-lane/codefix.py. Stub Ollama on loopback,
+# Tests for local coding (T20261226-422790, from the pilot T20261223-185705): agent-pairing/scripts/local-code.py. Stub Ollama on loopback,
 # stub claude, sandbox-exec, sysctl, vm_stat and lsof: no model, no network. The real sandboxes: the last test (macOS).
 
 load test_helper
-CODEFIX="$REPO_ROOT/agent-pairing/evals/local-lane/codefix.py"
+LOCAL_CODE="$REPO_ROOT/agent-pairing/scripts/local-code.py"
 
 setup() {
   T="$BATS_TEST_TMPDIR"
   export CCXP_LEDGER_FILE="$T/ledger.json" CCXP_LOCAL_CONFIG="$T/local.json" CCXP_LOCAL_DIR="$T/state" CCXP_LOCAL_SLOT_DIR="$T/slots"
+  unset CCXP_CODE
   mkdir -p "$T/ollama" "$T/bin" "$T/repo/tests" "$T/repo/hooks" "$T/hidden/tests"
   git -C "$T/repo" init -q
   printf 'def double(n):\n    return n + n + 1\n' >"$T/repo/app.py"
@@ -61,7 +62,7 @@ STUB
   calls 1
   cat >"$T/harness.py" <<'PY'
 import importlib.util, os, sys
-spec = importlib.util.spec_from_file_location("codefix", sys.argv[1])
+spec = importlib.util.spec_from_file_location("local_code", sys.argv[1])
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 tools = os.environ["TEST_TOOLS"]
@@ -92,7 +93,8 @@ WRONG="printf 'def double(n):\n    return n\n' >app.py"
 fix() {
   local files=(--file app.py)
   case " $* " in *" --file "*) files=() ;; esac
-  printf 'double(2) must be 4\n' | CALLER_VARIABLE=1 python3 "$BATS_TEST_TMPDIR/harness.py" "$CODEFIX" run --dir "$BATS_TEST_TMPDIR/repo" \
+  # many runs fail on purpose here: no card is kept, so the self-watch stays out of the way (its own test below)
+  printf 'double(2) must be 4\n' | CALLER_VARIABLE=1 CCXP_SCORECARD_DIR=/dev/null/none python3 "$BATS_TEST_TMPDIR/harness.py" "$LOCAL_CODE" run --dir "$BATS_TEST_TMPDIR/repo" \
     --tests "$BATS_TEST_TMPDIR/hidden" --test "python3 -m unittest tests/test_fix.py" --out "$BATS_TEST_TMPDIR/out" "${files[@]}" "$@"
 }
 
@@ -112,7 +114,7 @@ refused() {
   edits "$RIGHT"
   run fix
   [ "$status" -eq 0 ]
-  [[ "$output" == "codefix passed attempts=1 "* ]]
+  [[ "$output" == "local-code passed attempts=1 "* ]]
   grep -q '^+    return n + n$' "$T/out/diff.txt"
   [ -z "$(git -C "$T/repo" status --porcelain)" ]
   ! grep -qx '.git' "$T/bin/seen-copy"
@@ -200,7 +202,8 @@ refused() {
 @test "security, secret, release, migration and test files, links and too many files are refused" {
   refused "never for security" --file hooks/guard.py
   local f
-  for f in .github/workflows/x.yml .claude-plugin/plugin.json migrate/x.sh a/auth.py secrets.env api-token.sh dop-gate.sh agent-pairing/scripts/local-job.py; do
+  for f in .github/workflows/x.yml .claude-plugin/plugin.json migrate/x.sh migrate/migrations/1.sh scripts/release.sh \
+    migrate/scripts/release-checklist.sh .claude/settings.json agent-pairing/scripts/job-route.py agent-pairing/scripts/local-code.py a/auth.py secrets.env api-token.sh dop-gate.sh agent-pairing/scripts/local-job.py; do
     refused "never for security" --file "$f"
   done
   refused "read-only for the model" --file tests/test_old.py
@@ -210,7 +213,7 @@ refused() {
   refused "never for security" --file lib/x/guard.py
   refused "plain relative path" --file ../x.py
   refused "name 1 to 3 files" --file app.py --file other.py --file a.py --file b.py
-  run python3 "$T/harness.py" "$CODEFIX" run --dir "$T/repo" --tests "$T/hidden" --test "python3 -m unittest tests/test_fix.py" \
+  run python3 "$T/harness.py" "$LOCAL_CODE" run --dir "$T/repo" --tests "$T/hidden" --test "python3 -m unittest tests/test_fix.py" \
     --out "$T/out" --file app.py <<<'use password = "hunter2hunter2"'
   [ "$status" -eq 2 ]
   [[ "$output" == *"no credential"* ]]
@@ -251,6 +254,90 @@ refused() {
   [[ "$output" == *"memory pressure"* ]]
 }
 
+# queued ARGS...: a run as a job makes it: the result goes to the state folder, where review looks
+queued() {
+  printf 'double(2) must be 4\n' >"$T/task.md"
+  run python3 "$T/harness.py" "$LOCAL_CODE" run --dir "$T/repo" --task "$T/task.md" --file app.py \
+    --test "python3 -m unittest tests/test_fix.py" "$@"
+}
+committed_test() {
+  cp "$T/hidden/tests/test_fix.py" "$T/repo/tests/test_fix.py"
+  git -C "$T/repo" add tests/test_fix.py
+  git -C "$T/repo" -c user.name=t -c user.email=t@example.invalid commit -qm test
+}
+
+@test "a tracked test is the acceptance test without --tests; one review brief holds every passed change" {
+  queued
+  [ "$status" -eq 2 ] && [[ "$output" == *"not tracked in --dir"* ]]
+  committed_test
+  edits "$RIGHT; touch new.py"
+  queued
+  [ "$status" -eq 7 ]                                  # an unnamed new file
+  edits "$RIGHT"
+  queued
+  [ "$status" -eq 0 ]
+  queued
+  [ "$status" -eq 0 ]
+  run python3 "$LOCAL_CODE" review
+  [ "$status" -eq 0 ]
+  [[ "$output" == "Review these 2 change(s)"* && "$output" == *"verdict <id> good|redone"* ]]
+  [ "$(grep -c '^[0-9-]*: repo ' <<<"$output")" = 2 ]
+  diff=$(sed -n 's/^  diff //p' <<<"$output" | head -1)
+  git -C "$T/repo" apply --check "$diff"
+  id=$(sed -n 's/^\([0-9-]*\): repo .*/\1/p' <<<"$output" | head -1)
+  run python3 "$LOCAL_CODE" verdict "$id" good
+  [ "$status" -eq 0 ]
+  run python3 "$LOCAL_CODE" verdict "$id" redone
+  [ "$status" -eq 2 ]
+  run python3 "$LOCAL_CODE" review --dir "$T/repo"
+  [[ "$output" == "Review these 1 change(s)"* ]]
+  run bash "$REPO_ROOT/hud/scripts/ledger.sh" checks score
+  [[ "$output" == *"local    code               1       1         1"* ]]
+}
+
+@test "the diff of a new named file and of a file with no last newline applies" {
+  printf 'x = 1' >"$T/repo/other.py"
+  git -C "$T/repo" add other.py && git -C "$T/repo" -c user.name=t -c user.email=t@example.invalid commit -qm n
+  edits "$RIGHT; printf 'x = 2' >other.py; echo 'y = 1' >more.py"
+  run fix --file app.py --file other.py --file more.py
+  [ "$status" -eq 0 ]
+  git -C "$T/repo" apply --check "$T/out/diff.txt"
+}
+
+@test "three changes redone switch local coding off, say it once, and reset switches it on again" {
+  committed_test
+  edits "$WRONG"
+  local i
+  for i in 1 2 3; do queued; [ "$status" -eq 7 ]; done
+  edits "$RIGHT"
+  queued
+  [ "$status" -eq 10 ]
+  [[ "$output" == *"TELL THE OWNER: local coding switched off"* && "$output" == *"local-code: off: under 9 of 10"* ]]
+  queued
+  [[ "$output" != *"TELL THE OWNER"* ]]
+  python3 "$REPO_ROOT/agent-pairing/scripts/local-job.py" reset code
+  queued
+  [ "$status" -eq 0 ]
+  CCXP_CODE=0 queued
+  [ "$status" -eq 10 ]
+}
+
+@test "--for writes the one try of a code-small job; a caller's mistake writes none" {
+  committed_test
+  edits "$RIGHT"
+  queued --for 7
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.kind + " " + .state' "$T/ledger.json.tries/7.json")" = "code-small passed" ]
+  edits "$WRONG"
+  queued --for 8
+  [ "$(jq -r .state "$T/ledger.json.tries/8.json")" = failed ]
+  queued --for 9 --test "bash x.sh"
+  [ "$status" -eq 2 ] && [ ! -e "$T/ledger.json.tries/9.json" ]
+  printf '#!/bin/bash\nprintf "p1\\ncssh\\n"\n' >"$T/bin/lsof"
+  queued --for 10
+  [ "$(jq -r .state "$T/ledger.json.tries/10.json")" = unavailable ]
+}
+
 @test "a lane that cannot be proven local starts no model" {
   printf '#!/bin/bash\nprintf "p1\\ncssh\\n"\n' >"$T/bin/lsof"
   refused "not held by ollama"
@@ -258,7 +345,7 @@ refused() {
 
 @test "macOS: both real sandboxes hold (no network, no write outside, no home read, tests and .git read-only)" {
   [ -x /usr/bin/sandbox-exec ] || skip "sandbox-exec is macOS only; the local-fence workflow runs this check there"
-  run python3 "$CODEFIX" fence-check
+  run python3 "$LOCAL_CODE" fence-check
   [ "$status" -eq 0 ]
   [[ "$output" == "fence ok"* ]]
 }

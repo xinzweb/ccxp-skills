@@ -7,8 +7,9 @@
 
 The gate is on where the local lane is set up (off: CCXP_ROUTE=0, or "route": false in the lane's config). In AMBER and RED:
   no class        refused
-  local class     refused until one local try for this job was made and checked (local-job.py run --for <n>); a try the
-                  lane could not serve (busy, memory, server down) counts, so a job never waits for the lane
+  local class     refused until one local try for this job was made and checked (local-job.py run --for <n>; code-small:
+                  local-code.py run --for <n>); a try the lane could not serve (busy, memory, server down) counts, so a
+                  job never waits for the lane. code-small passes like a Claude class where local coding is switched off
   script class    refused: a command answers, no model job is needed
   claude class    passes; --no-local says that no part can go local, and is counted
   --no-local with a local or script class is refused: a reason does not open those.
@@ -39,6 +40,7 @@ CLASSES = (
     ("extract", "local", "the same fields from a few small files, as JSON"),
     ("picture", "local", "closed questions about image files"),
     ("batch", "local", "one extraction over many files or a long text"),
+    ("code-small", "local", "a change of at most 3 files that a test failing now can judge; no refused path"),
     ("status-probe", "script", "the state of a PR, run, task or job: a command answers (gh, ledger.sh show)"),
     ("code", "claude", "write or change code, tests or scripts"),
     ("review", "claude", "review a change or a design"),
@@ -119,24 +121,30 @@ def note(lane, ledger, job, klass, mode, result, tried, no_local):
         pass
 
 
-def refusal(job, klass, mode, tried, no_local):
-    """Why this dispatch may not start yet, or None."""
+def how_to_try(job, klass):
+    if klass == "code-small":
+        return ("  python3 %s run --for %d --dir <repo> --task <task-file> --file <file-to-change> --test \"<runner and "
+                "a test failing now>\"\n" % (os.path.join(HERE, "local-code.py"), job))
+    return ("  echo \"<question>\" | python3 %s run --for %d --kind %s --dir <folder> --title \"<3-5 words>\" "
+            "--checks <checks-file>%s\n" % (LOCAL_JOB, job, klass, NEEDS.get(klass, "")))
+
+
+def refusal(job, klass, mode, tried, no_local, off=()):
+    """Why this dispatch may not start yet, or None. off: local classes that are switched off and so pass."""
     if not klass:
         groups = [" ".join(name for name, lane, _ in CLASSES if lane == wanted) for wanted in ("local", "script", "claude")]
         return ("r%d needs a job class in %s; the script picks the lane. Add --class <c>: local first: %s; script: %s; "
                 "Claude: %s" % (job, mode, *groups))
-    lane = LANES[klass]
+    lane = "claude" if klass in off else LANES[klass]
     if no_local and lane != "claude":
         return "r%d is class %s (%s lane): --no-local opens only a Claude class" % (job, klass, lane)
     if lane == "script":
         return ("r%d is class %s, which is script work: run the command yourself (gh pr checks, ledger.sh show), no "
                 "model job. A job that has to judge the answer has the class of that judgment" % (job, klass))
     if lane == "local" and not (tried and tried.get("kind") == klass):
-        return ("r%d is class %s, which goes to the local lane first in %s. Make one try, then dispatch again:\n"
-                "  echo \"<question>\" | python3 %s run --for %d --kind %s --dir <folder> --title \"<3-5 words>\" "
-                "--checks <checks-file>%s\n"
+        return ("r%d is class %s, which goes to the local lane first in %s. Make one try, then dispatch again:\n%s"
                 "  A try that passes or fails opens the start, and so does a lane that is busy or down."
-                % (job, klass, mode, LOCAL_JOB, job, klass, NEEDS.get(klass, "")))
+                % (job, klass, mode, how_to_try(job, klass)))
     return None
 
 
@@ -149,7 +157,10 @@ def gate(args, stderr):
         return 10
     mode = usage_mode()
     tried = read_try(args.ledger, args.job)
-    why = refusal(args.job, args.klass, mode, tried, args.no_local) if mode in ("AMBER", "RED") else None
+    why = None
+    if mode in ("AMBER", "RED"):
+        off = ("code-small",) if args.klass == "code-small" and lane.switched_off("code", "local coding", stderr) else ()
+        why = refusal(args.job, args.klass, mode, tried, args.no_local, off)
     note(lane, args.ledger, args.job, args.klass, mode, "refused" if why else "claude", tried, args.no_local)
     if why:
         print("ledger: refused: " + why, file=stderr)

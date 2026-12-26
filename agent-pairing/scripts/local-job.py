@@ -83,6 +83,8 @@ KEEP_SEC = 14 * 86400
 CHECKS = ("file-line", "json", "none")
 # built in, on their own switches, not in "kinds" (a config's own kind of that name stays what it was)
 DIRECT = {"picture": "picture checks", "batch": "batches"}
+# the other kinds with an off switch and a self-watch that `on` and `reset` take
+WATCHED = {"firstpass": "the first pass", "code": "local coding", "route": "the routing gate"}
 # --form places (lookup only): the reading list of scout.py, which checks every line itself and keeps its own card
 FOR_WAIT = 120   # seconds the local try of a Claude job waits for the lane's one slot
 PLACES_HINT = ("Answer with one line per place and nothing else: relative/path:line | the text of that line, copied word "
@@ -104,6 +106,7 @@ DEFAULT_CONFIG = {
     "batch": True,         # the off switch of batches
     "route": True,         # the off switch of the routing gate at a dispatch (job-route.py)
     "firstpass": True,     # the off switch of the model in a job's first pass over long output (first-pass.py)
+    "code": True,          # the off switch of local coding (local-code.py)
     "kinds": {
         "lookup": {"check": "file-line",
                    "hint": "Answer in one or two lines and name the place as relative/path:line, the path relative to "
@@ -199,8 +202,8 @@ def load_config():
                            ("reserve_gb", 0, 4096)):
         if type(config[key]) is not int or not low <= config[key] <= high:
             raise refuse("config", "%s must be a whole number from %d to %d" % (key, low, high))
-    if not isinstance(config["second_model"], str) or any(type(config[k]) is not bool for k in ("scout", "route", "firstpass", *DIRECT)):
-        raise refuse("config", "second_model is a model name and scout, picture, batch, route and firstpass are true or false")
+    if not isinstance(config["second_model"], str) or any(type(config[k]) is not bool for k in ("scout", "route", "firstpass", "code", *DIRECT)):
+        raise refuse("config", "second_model is a model name and scout, picture, batch, route, firstpass and code are true or false")
     kinds = config["kinds"]
     if not isinstance(kinds, dict) or not all(
             re.fullmatch(r"[a-z][a-z0-9-]{0,30}", name) and isinstance(kind, dict) and set(kind) <= {"check", "hint"}
@@ -845,7 +848,7 @@ def parse_args(argv):
     run.add_argument("--piece-bytes", type=int, help="batch: the most text in one request (24000, less for a small context)")
     for name in ("on", "reset"):
         sub.add_parser(name, help="picture, batch, firstpass: is it on / start the self-watch over").add_argument("kind",
-                                                                                                   choices=[*DIRECT, "firstpass"])
+                                                                                                   choices=[*DIRECT, *WATCHED])
     sub.add_parser("check", help="prove the lane is local; starts nothing")
     sub.add_parser("fence-check", help="macOS: the fence holds and the probe notices an open one")
     sub.add_parser("hud-probe", help="for the HUD: Ollama up and the model in memory, as JSON")
@@ -1123,7 +1126,7 @@ def main(argv=None, stdin=None, stdout=None, stderr=None, claude=None, sandbox=S
         if args.command == "fence-check":
             return fence_check(stdout, sandbox)
         if args.command == "on":
-            why = switched_off(args.kind, DIRECT.get(args.kind, "the first pass"), stdout)
+            why = switched_off(args.kind, DIRECT.get(args.kind) or WATCHED[args.kind], stdout)
             print("%s: on" % args.kind if not why else "%s: off: %s" % (args.kind, why), file=stdout)
             return 10 if why else 0
         if args.command == "reset":
