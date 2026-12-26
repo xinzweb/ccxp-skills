@@ -115,7 +115,8 @@ rows() { jq -r '[.running[].job] | join(",")' "$T/ledger.json" 2>/dev/null; }
   [ "$status" -eq 0 ]
   [[ "$output" == *"3 job(s) to Claude (code 2, lookup 1)"* ]]
   [[ "$output" == *"local try first: 1 (passed 1); overrides with --no-local: 1; refused: 1"* ]]
-  ! grep -q 'secret reason\|brief of\|job"' <(jq -c 'del(.job)' "$T/state/route.jsonl")
+  run grep -c 'secret reason\|brief of\|"title"' "$T/state/route.jsonl"
+  [ "$output" = 0 ]
   run python3 "$T/fake/agent-pairing/scripts/local-job.py" hud-jobs
   [[ "$output" == *'"claude_today": 3'* ]]
 }
