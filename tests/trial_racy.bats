@@ -1,9 +1,11 @@
 #!/usr/bin/env bats
-# Trial only (T20261226-408699): a deliberate race, a fixed wait that is barely longer than the program's.
+# Trial only (T20261226-408699): a deliberate race between two timers 2 ms apart.
 load test_helper
 
-@test "trial: the file is there after a fixed wait (racy on purpose)" {
-  bash -c 'sleep 0.2; : > "$1"' _ "$BATS_TEST_TMPDIR/done" 3>&- &
-  sleep 0.23
-  [ -f "$BATS_TEST_TMPDIR/done" ]
+@test "trial: the shorter wait finishes first (racy on purpose)" {
+  local out="$BATS_TEST_TMPDIR/order"
+  ( sleep 0.200; echo first >> "$out" ) 3>&- &
+  ( sleep 0.202; echo second >> "$out" ) 3>&- &
+  wait
+  [ "$(head -1 "$out")" = first ]
 }
