@@ -1,9 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: owner request, 2026-12-26
 description: Local coding as a job kind; the local model writes in a throwaway clone, one Claude job reviews and merges
 type: feature
+claimed_by: cc1-9f320372:d0f42ffb9455d99d
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-21
 ---
 
 # T20261226-422790: Local coding as a job kind
