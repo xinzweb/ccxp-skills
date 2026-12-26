@@ -1,10 +1,14 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: owner request, 2026-12-26
 description: Do the same task both ways, record the Claude tokens, switch a lane use off by itself under 9 of 10 good
 type: feature
 related: T20261224-145829
+claimed_by: cc1-9f320372:b1f3a8658257f898
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-21
 ---
 
 # T20261226-342115: Measure local against Claude; switch off by itself under 9 of 10
