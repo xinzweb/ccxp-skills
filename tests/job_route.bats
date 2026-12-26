@@ -26,6 +26,8 @@ rows() { jq -r '[.running[].job] | join(",")' "$T/ledger.json" 2>/dev/null; }
   [ "$status" -eq 4 ]
   [[ "$output" == *"r1 is class lookup, which goes to the local lane first in AMBER"* ]]
   [[ "$output" == *"local-job.py run --for 1 --kind lookup"* && "$output" == *"--checks <checks-file>"* ]]
+  run start 2 --class extract
+  [[ "$output" == *"--checks <checks-file> --expect <number of items>"* ]]
   [ -z "$(rows)" ] && [ ! -e "$T/ccxp-prompts/1.md" ]
   mode RED
   run queue 1 --class lookup
@@ -100,6 +102,8 @@ rows() { jq -r '[.running[].job] | join(",")' "$T/ledger.json" 2>/dev/null; }
   run start 2
   [ "$status" -eq 0 ] && [[ "$output" == *"AMBER: can the local lane do r2"* ]]
   [ ! -e "$T/state/route.jsonl" ]
+  run python3 "$T/fake/agent-pairing/scripts/local-job.py" hud-jobs
+  [[ "$output" == *'"claude_today": null'* ]]                      # off: no share to show
   rm "$T/local.json"
   run start 3
   [ "$status" -eq 0 ] && [ -z "$output" ]
