@@ -44,6 +44,15 @@ function iwt-known-file() { echo "$(iw-dir)/watch-known"; }
 function iwt-is-known() { grep -qxF -- "$1" "$(iwt-known-file)" 2>/dev/null; }
 
 function iwt-found() { FOUND+="$1"$'\n'; }
+# iwt-stage <state file> [value]: what a pass wants kept (no value = remove), written only once it counts (iwt-commit).
+function iwt-stage() { STAGE+="$1"$'\t'"${2:-}"$'\n'; }
+function iwt-commit() {
+  local f v
+  while IFS=$'\t' read -r f v; do
+    [ -n "$f" ] || continue
+    if [ -n "$v" ]; then echo "$v" >"$f"; else rm -f "$f"; fi
+  done <<<"$STAGE"
+}
 function iwt-remember() { REMEMBER+="$1"$'\n'; }
 
 function iwt-text() { printf '%s' "$1" | tr -d '\000-\037\177' | cut -c1-200; }
@@ -52,10 +61,10 @@ function iwt-text() { printf '%s' "$1" | tr -d '\000-\037\177' | cut -c1-200; }
 function iwt-result() {
   local name="$1" rc="$2" f n=0
   f="$SDIR/watch-fail-$(printf '%s' "$name" | cksum | cut -d' ' -f1)"
-  if [ "$rc" = 0 ]; then rm -f "$f"; return 0; fi
+  if [ "$rc" = 0 ]; then iwt-stage "$f"; return 0; fi
   [ -r "$f" ] && n="$(cat "$f")"
   [[ "$n" =~ ^[0-9]{1,6}$ ]] || n=0
-  n=$((10#$n + 1)); echo "$n" >"$f"
+  n=$((10#$n + 1)); iwt-stage "$f" "$n"
   [ "$n" != 2 ] || iwt-found "check-broken $name (twice in a row)"
   return 0
 }
@@ -82,20 +91,23 @@ function iwt-ci-plan() {
   [ -n "$branch" ] || exit 1
   runs="$(gh-config-run-timeout "$IWT_CALL_SECS" gh run list --status failure --limit 20 \
     --json databaseId,workflowName,event,headBranch,createdAt,url 3>&-)" || exit 1
-  printf '%s' "$runs" | bash "$_WT_DIR/ci-failures.sh" plan --default-branch "$branch" --todo-dir "$dir/dev/TODO" 2>/dev/null || exit 1
+  # no cap here: runs already reported but never recorded must not hide newer ones; iwt-check-ci caps what it reports
+  printf '%s' "$runs" | CCXP_CI_JOB_CAP=999999 bash "$_WT_DIR/ci-failures.sh" plan --default-branch "$branch" --todo-dir "$dir/dev/TODO" 2>/dev/null || exit 1
 }
 
 function iwt-check-ci() {
-  local dir out rc kind id wf url
+  local dir out rc kind id wf url cap n=0
+  cap="$(bash "$_WT_DIR/ci-job-cap.sh")"
   while IFS= read -r dir; do
     [ -n "$dir" ] || continue
     rc=0; out="$(iwt-ci-plan "$dir" 2>/dev/null)" || rc=$?
     iwt-result "ci $dir" "$rc"
     [ "$rc" = 0 ] || continue
     while IFS=$'\t' read -r kind id wf url; do
-      # `next` rows are over the job cap: they become `dispatch` once the persona has recorded the reported ids
       [ "$kind" = dispatch ] && [[ "$id" =~ ^[0-9]+$ ]] || continue
       iwt-is-known "ci $id" && continue
+      [ "$n" -lt "$cap" ] || break # the next pass takes the following batch
+      n=$((n + 1))
       iwt-found "ci-failure $id $(iwt-text "$url") $(iwt-text "$wf")"; iwt-remember "ci $id"
     done <<<"$out"
   done < <(iwt-repos)
@@ -134,7 +146,7 @@ function iwt-check-bus() {
   [ -r "$f" ] && last="$(cat "$f")"
   [[ "$last" =~ ^[0-9]{1,6}$ ]] || last=0
   [ "$n" -le "$last" ] || iwt-found "bus-notes $n"
-  echo "$n" >"$f"
+  iwt-stage "$f" "$n"
 }
 
 function iwt-check-alerts() {
@@ -142,9 +154,9 @@ function iwt-check-alerts() {
   return 0
 }
 
-# One pass. Sets FOUND (finding lines) and REMEMBER (what to record once printed). $1 = 1: also the alerts check.
+# One pass. Sets FOUND (finding lines), REMEMBER (reported ids) and STAGE (state writes). $1 = 1: also the alerts check.
 function iwt-pass() {
-  FOUND=""; REMEMBER=""
+  FOUND=""; REMEMBER=""; STAGE=""
   mkdir -p "$SDIR" "$(iw-dir)"
   iwt-check-ci
   iwt-check-routines
@@ -180,8 +192,10 @@ function iwt-cleanup() {
   return 0
 }
 
-# Does what this watcher prints still reach a session: it holds its lock and its Claude Code process lives.
+# Does what this watcher prints still reach a session: it holds its lock, its Claude Code process lives, and its state
+# folder was not moved away (an anchor rename).
 function iwt-heard() {
+  [ -d "$SDIR" ] || return 1
   [ "$(iw-lock-field 1 "$IWT_LOCK")" = "$$" ] || return 1
   if [ -n "$1" ]; then iw-pid-live "$1" "$2"; else [ "$(ps -o ppid= -p "$$" 2>/dev/null | tr -d ' ')" != 1 ]; fi
 }
@@ -210,7 +224,7 @@ function iwt-run() {
   SDIR="$(dirname "$nf")"; MODE=""
   if [ "$once" = 1 ]; then
     iwt-active || return 0
-    iwt-pass "$alerts"; iwt-report; return 0
+    iwt-pass "$alerts"; iwt-commit; iwt-report; return 0
   fi
   mkdir -p "$SDIR" || { echo "idle-watch: cannot write $SDIR" >&2; return 3; }
   iw-watcher-live && return 0
@@ -235,6 +249,7 @@ function iwt-run() {
       iwt-pass "$due_alerts"
       # a pass can be slow: what nobody would hear is not recorded, so another watcher still reports it
       iwt-heard "$owner" "$ostart" || return 0
+      iwt-commit
       if [ -n "$FOUND" ]; then iwt-report; return 0; fi
       iw-lock-write "$IWT_LOCK" "$$" "$self" "$owner" "$ostart" "$now"
       next=$((now + gap))
