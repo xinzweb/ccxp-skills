@@ -5,7 +5,7 @@
 #      EVENT  the GitHub event name
 # Exit 0 only when every job in NEEDS succeeded, or was skipped by one of two rules:
 #   the changes job succeeded and said run=false (only task notes and plain docs changed), or
-#   repeat-changed-tests outside a pull request.
+#   repeat-changed-tests on a push to main (the PR repeated them before the merge).
 # A failed, cancelled, otherwise skipped or missing job is red.
 set -euo pipefail
 
@@ -20,7 +20,7 @@ function all-tests() {
         | (.value.result // "missing") as $result
         | (if $result == "success" then "ok "
            elif $result == "skipped" and $job != "changes"
-                and ($docs_only or ($job == "repeat-changed-tests" and $event != "pull_request")) then "ok "
+                and ($docs_only or ($job == "repeat-changed-tests" and $event == "push")) then "ok "
            else "RED" end) + " \($job): \($result)"
       end' <<<"${NEEDS:-}")" || [[ -z "$report" ]]; then
     echo "all-tests: no job results to read" >&2

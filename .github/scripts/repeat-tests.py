@@ -9,7 +9,8 @@ bats files that name a changed script.
 
 Each pass runs one file with `bats --jobs N`; a file with fewer than N tests gets busy loops for
 the rest, so a small file runs on a loaded machine too. Passes go round the files (the changed tests
-first) until each has --min-passes, then up to --max-passes, while the time budget lasts.
+first) until each has --min-passes, then up to --max-passes, while the time budget lasts. A changed
+test gets at least one pass even when the budget is used up.
 
 One failing pass ends the run with exit 1. Nothing is retried. (T20261226-408699)
 """
@@ -35,6 +36,15 @@ def is_script(path):
     return path.endswith((".sh", ".py")) or "/scripts/" in "/" + path
 
 
+def names(text, script):
+    """Does a test file name this script: by its path, or by its file name next to its top folder
+    (tests often write "$SCRIPTS/name.sh")?"""
+    if script in text:
+        return True
+    top, name = script.split("/", 1)[0], os.path.basename(script)
+    return top != name and top in text and re.search(rf"(?<![\w.-]){re.escape(name)}(?![\w-])", text) is not None
+
+
 def pick(base):
     """[(tier, file)]: tier 1 = changed bats files, tier 2 = bats files that name a changed script."""
     changed = git("diff", "--name-only", "--no-renames", "--diff-filter=d", base, "HEAD", "--")
@@ -46,7 +56,7 @@ def pick(base):
             continue
         with open(path, encoding="utf-8", errors="replace") as handle:
             text = handle.read()
-        if any(script in text for script in scripts):
+        if any(names(text, script) for script in scripts):
             related.append(path)
     return [(1, p) for p in direct] + [(2, p) for p in related]
 
@@ -88,8 +98,9 @@ def repeat(files, args):
     while True:
         left = args.budget - (time.monotonic() - start)
         ready = [(tier, i, path) for i, (tier, path) in enumerate(files)
-                 if passes[path] < args.max_passes and last.get(path, 0) <= left]
-        if left <= 0 or not ready:
+                 if passes[path] < args.max_passes
+                 and ((tier == 1 and not passes[path]) or (left > 0 and last.get(path, 0) <= left))]
+        if not ready:
             break
         _, _, path = min(ready, key=lambda item: (
             2 if passes[item[2]] >= args.min_passes else item[0] - 1, passes[item[2]], item[1]))
@@ -118,7 +129,7 @@ def main(argv):
     parser.add_argument("--base", default="HEAD^1")
     parser.add_argument("--budget", type=float, default=300)
     parser.add_argument("--min-passes", type=int, default=20)
-    parser.add_argument("--max-passes", type=int, default=50)
+    parser.add_argument("--max-passes", type=int, default=200)
     parser.add_argument("--jobs", type=int, default=8)
     parser.add_argument("files", nargs="*")
     args = parser.parse_args(argv)
