@@ -11,7 +11,8 @@
 #   REPO=your-org/other-repo bash .../pre-merge-check.sh 42
 #
 # Checks:
-#   1. CI green
+#   1. CI green: no failed, pending or cancelled check; a repo whose pipeline has an
+#      `all-tests` job also needs that check to have passed ("no checks" is then not a pass)
 #   2. Copilot has reviewed since latest push + all comments resolved
 #   3. All pre-merge test plan items checked
 #
@@ -43,13 +44,38 @@ echo "=========================================="
 
 ERRORS=0
 
+# Does the base branch or the PR's head have a pull_request workflow with an `all-tests` job (the
+# one check that sums up a test pipeline)? Prints yes or no; non-zero when the workflows cannot be
+# read, which the caller must not take for "no". (T20261226-408699)
+function has-all-tests-job() {
+  local refs ref paths path body
+  refs="$("$GH_SH" pr view "$PR" --repo "$REPO" --json baseRefName,headRefOid --jq '.baseRefName, .headRefOid' 2>/dev/null)" \
+    && [ -n "$refs" ] || return 1
+  while IFS= read -r ref; do
+    if ! paths="$("$GH_SH" api -X GET "repos/$REPO/contents/.github/workflows" -f ref="$ref" --jq '.[].path' 2>&1)"; then
+      grep -q "HTTP 404" <<<"$paths" && continue   # no workflows at all
+      return 1
+    fi
+    while IFS= read -r path; do
+      [[ "$path" == *.yml || "$path" == *.yaml ]] || continue
+      body="$("$GH_SH" api -X GET "repos/$REPO/contents/$path" -f ref="$ref" -H "Accept: application/vnd.github.raw" 2>/dev/null)" \
+        || return 1
+      if grep -q '^  all-tests:' <<<"$body" && grep -qw 'pull_request' <<<"$body"; then echo yes; return 0; fi
+    done <<<"$paths"
+  done <<<"$refs"
+  echo no
+}
+
 # ── 1. CI green ──────────────────────────────────────────────────────────────
 
 echo ""
 echo "1. CI status..."
 CI_OUTPUT=$("$GH_SH" pr checks "$PR" --repo "$REPO" 2>&1) || CI_EXIT=$?
 CI_EXIT=${CI_EXIT:-0}
-if [ "$CI_EXIT" -ne 0 ] && [ -z "$CI_OUTPUT" ]; then
+# The state column of `gh pr checks` (name, state, time, link). A cancelled check is "cancel",
+# which the word greps below do not see.
+CI_STATES="$(awk -F'\t' 'NF > 1 { print $2 }' <<<"$CI_OUTPUT")"
+if [ "$CI_EXIT" -ne 0 ] && { [ -z "$CI_OUTPUT" ] || { [ -z "$CI_STATES" ] && ! grep -q "no checks reported" <<<"$CI_OUTPUT"; }; }; then
   echo "  ❌ Failed to get CI status (API error?)"
   ERRORS=$((ERRORS + 1))
 # `grep -q PATTERN <<<"$VAR"`, not `echo "$VAR" | grep -q PATTERN`: under
@@ -66,10 +92,27 @@ elif grep -q "pending" <<<"$CI_OUTPUT"; then
   echo "  ❌ CI still pending:"
   echo "$CI_OUTPUT" | grep "pending" | sed 's/^/     /'
   ERRORS=$((ERRORS + 1))
-elif grep -q "no checks reported" <<<"$CI_OUTPUT"; then
-  echo "  ✅ No CI checks (docs-only PR)"
+elif grep -qx "cancel" <<<"$CI_STATES"; then
+  echo "  ❌ CI has cancelled checks"
+  ERRORS=$((ERRORS + 1))
 else
-  echo "  ✅ All CI checks pass"
+  ALL_TESTS="$(awk -F'\t' '$1 == "all-tests" { print $2 }' <<<"$CI_OUTPUT")"
+  if [ -n "$ALL_TESTS" ] && ! grep -qvx "pass" <<<"$ALL_TESTS"; then
+    echo "  ✅ All CI checks pass (all-tests included)"
+  elif [ -n "$ALL_TESTS" ]; then
+    echo "  ❌ all-tests did not pass: ${ALL_TESTS}"
+    ERRORS=$((ERRORS + 1))
+  elif ! REQUIRED="$(has-all-tests-job)"; then
+    echo "  ❌ Cannot read the workflows, so cannot tell whether an all-tests check is due"
+    ERRORS=$((ERRORS + 1))
+  elif [ "$REQUIRED" = yes ]; then
+    echo "  ❌ No all-tests check for this head: the test workflow has not started or not finished (wait; if it never starts, rebase or push)"
+    ERRORS=$((ERRORS + 1))
+  elif grep -q "no checks reported" <<<"$CI_OUTPUT"; then
+    echo "  ✅ No CI checks (docs-only PR)"
+  else
+    echo "  ✅ All CI checks pass"
+  fi
 fi
 
 # ── 2. Copilot review completed + comments resolved ─────────────────────────

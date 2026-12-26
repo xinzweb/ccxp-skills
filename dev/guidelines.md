@@ -20,6 +20,10 @@ The `main` branch is the source of truth. Never push directly to `main`.
 6. **Delete the branch after merge**
 7. **Approval gate** — a repo with `.github/workflows/pr-approve.yml` gets a real GitHub approval from `merge-bot`: `/pr address` dispatches the workflow (pinned to the reviewed commit) after a clean independent review, then arms `gh pr merge --auto`. Enable `required_approving_review_count: 1` with dismiss-stale-reviews and an **empty bypass list**
 
+## Tests
+
+Five rules for deterministic tests, and what CI runs on every PR: [`dev/docs/deterministic-tests.md`](docs/deterministic-tests.md). Never a retry or a skip to get green.
+
 ## TODO Lifecycle
 
 Tasks live as individual files — the filesystem is the index. **Never mirror the index in CLAUDE.md.** See [`lifecycle.md`](../lifecycle.md) at the repo root for the full task ID format, status flow, and procedures — this repo IS the canonical source other repos point back to.
