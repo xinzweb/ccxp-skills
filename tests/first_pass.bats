@@ -142,6 +142,13 @@ start_line() { run bash "$LEDGER" start 1 "a job" --context "$T/context.md" "$@"
   printf 'x\n' >"$T/.env"
   run python3 "$FIRST" file "$T/.env"
   [ "$status" -eq 125 ]
+  # typed in front of the wrapper, an override must not reach the guards; a merge through the API is a merge
+  CCXP_ALLOW_RM=1 CCXP_ALLOW_ENV_DUMP=1 run python3 "$FIRST" run -- rm -rf "$HOME/nothing-here-$$"
+  [ "$status" -eq 125 ]
+  CCXP_ALLOW_SECRETS=1 CCXP_ALLOW_ENV_DUMP=1 run python3 "$FIRST" run -- printenv
+  [ "$status" -eq 125 ]
+  run python3 "$FIRST" run -- gh api -X PUT repos/o/r/pulls/1/merge
+  [ "$status" -eq 125 ]
   run python3 "$FIRST" run -- git log --oneline -1 --merges
   [ "$status" -ne 125 ]
 }

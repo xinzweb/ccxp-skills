@@ -16,6 +16,7 @@ import argparse
 import importlib.util
 import json
 import os
+import pwd
 import re
 import shlex
 import subprocess
@@ -33,7 +34,8 @@ PICK_MAX, TAIL_LINES, LINE_CHARS, ANSWERS_MAX = 30, 8, 200, 12
 PICK = (r"^not ok |^# |\bFAIL(ED|URE)?\b|^E\s|(?i:\berror(\[\w+\])?:)|\b\w+Error\b|^Traceback |\bfatal:|^panic:"
         r"|^\s*(✗|❌)|\(fail\)")
 PASSED = re.compile(r"ok \d+ |\s*(✓|✔|\(pass\))")   # a passing test whose name speaks of failures
-PUBLISH = re.compile(r"\b(git|gh|npm|wrangler|cf)\b[^|;&\n]*\s(push|merge|release|publish|deploy)(?![\w-])")
+PUBLISH = re.compile(r"\b(git|gh|npm|wrangler|cf)\b[^|;&\n]*\s(push|merge|release|publish|deploy)(?![\w-])"
+                     r"|\bgh\s+api\b.*(/merges?\b|mergePullRequest|enablePullRequestAutoMerge)")
 
 
 def sibling(name):
@@ -48,6 +50,14 @@ sys.path.insert(0, HERE)
 
 
 # ---- the guards -----------------------------------------------------------------------------------------------------
+
+def guard_env():
+    """The guards must not see what was typed in front of this script (CCXP_ALLOW_RM=1 first-pass.py ...): typed in
+    front of a command it does not reach a hook. An owner's real override then means: run it directly."""
+    env = {key: value for key, value in os.environ.items() if not key.startswith("CCXP_ALLOW_") and key != "TMPDIR"}
+    env["HOME"] = pwd.getpwuid(os.getuid()).pw_dir
+    return env
+
 
 def refusal(command):
     """Why the command may not run behind this script, or None. A wrapper hides its command from the PreToolUse hooks,
@@ -66,7 +76,8 @@ def refusal(command):
     for hook in hooks:
         path = shlex.split(hook.replace("${CLAUDE_PLUGIN_ROOT}", PLUGIN))
         try:
-            run = subprocess.run(["bash"] + path, input=payload, capture_output=True, text=True, timeout=30)
+            run = subprocess.run(["bash"] + path, input=payload, capture_output=True, text=True, timeout=30,
+                                 env=guard_env())
             out = json.loads(run.stdout)["hookSpecificOutput"] if run.stdout.strip() else {}
         except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
             return "a guard gave no verdict: run it directly"
