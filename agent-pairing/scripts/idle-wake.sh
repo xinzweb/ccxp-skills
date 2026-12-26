@@ -70,7 +70,7 @@ function iw-watching() {
 # The Claude Code process this shell runs under (the one a background command reports to), or nothing.
 function iw-owner-pid() { bash -c '. "$1" && session_claude_pid' _ "$_IW_DIR/../../_session/session.sh" 2>/dev/null || true; }
 
-function iw-pid-start() { [ -n "${1:-}" ] && ps -o lstart= -p "$1" 2>/dev/null | sed -e 's/^ *//' -e 's/ *$//' -e 's/  */ /g' || true; }
+function iw-pid-start() { [ -n "${1:-}" ] && TZ=UTC LC_ALL=C ps -o lstart= -p "$1" 2>/dev/null | sed -e 's/^ *//' -e 's/ *$//' -e 's/  */ /g' || true; }
 
 # alive, and still the process that was recorded (not a reused pid)
 function iw-pid-live() {
@@ -79,9 +79,11 @@ function iw-pid-live() {
 
 # watch.lock, one line, tab separated: pid, its start, owner pid, owner start, last check epoch ("-" = unknown)
 function iw-lock-file() { local nf; nf="$(iw-next-file)" || return 1; echo "$(dirname "$nf")/watch.lock"; }
-function iw-lock-field() { local f; f="$(iw-lock-file)" || return 0; cut -f"$1" "$f" 2>/dev/null | sed 's/^-$//' || true; }
+# iw-lock-field <n> [lock file]
+function iw-lock-field() { local f="${2:-}"; [ -n "$f" ] || f="$(iw-lock-file)" || return 0; cut -f"$1" "$f" 2>/dev/null | sed 's/^-$//' || true; }
+# iw-lock-write <lock file> <pid> <start> <owner> <owner start> <last check>
 function iw-lock-write() {
-  local f; f="$(iw-lock-file)" || return 1
+  local f="$1"; shift
   printf '%s\t%s\t%s\t%s\t%s\n' "$1" "${2:--}" "${3:--}" "${4:--}" "${5:--}" >"$f.tmp.$$" && mv -f "$f.tmp.$$" "$f"
 }
 
