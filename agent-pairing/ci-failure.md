@@ -9,7 +9,7 @@ Owner's standing rule: "if you detect the CI failure, ... immediately started in
 
 ## Detection
 
-- The dispatcher sees CI only while active: at the start of each user turn and on each autopilot wake. No background watcher exists; a failure while idle is found at the next one (the idle wake in `idle-wake.md` runs this check too).
+- The dispatcher checks CI at the start of each user turn and on each autopilot wake. While it is idle the watcher of `idle-wake.md` runs this check by script and wakes it only for an unhandled failure.
 - Run ONE read-only `gh run list --status failure --limit 20 --json databaseId,workflowName,event,headBranch,createdAt,url` per repo in scope (the session repo by default).
 - Red is red (owner, 2026-11-20): keep any run on the repo's default branch (`defaultBranchRef` from `gh repo view --json`), any `schedule` run and release runs from a tag push, whatever the workflow; ignore PR-branch runs.
 
