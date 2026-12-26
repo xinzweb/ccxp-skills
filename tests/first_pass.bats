@@ -157,3 +157,65 @@ start_line() { run bash "$LEDGER" start 1 "a job" --context "$T/context.md" "$@"
   run python3 "$FIRST" run -- git log --oneline -1 --merges
   [ "$status" -ne 125 ]
 }
+
+# A log as `gh run view --log-failed` prints it: job, step, timestamp, then the line, with colours.
+ci_log() {
+  local i
+  stamp() { printf 'suite (shard 1/4)\tUNKNOWN STEP\t2026-01-02T03:04:%02d.1234567Z %s\n' "$((i % 60))" "$1"; }
+  printf 'suite (shard 1/4)\tUNKNOWN STEP\t\xef\xbb\xbf2026-01-02T03:04:00.1234567Z Current runner version\n'
+  for i in $(seq 2 60); do stamp "ok $i fine"; done
+  i=61; stamp "ok 61 a FAILED upload is reported"
+  i=62; stamp $'\x1b[31mnot ok 62 a moved folder ends the watcher\x1b[0m'
+  i=63; stamp "# (in test file tests/watch.bats, line 213)"
+  for i in $(seq 64 120); do stamp "ok $i fine"; done
+}
+
+@test "a GitHub Actions log: prefix and colours do not hide the failing test, the numbers stay the file's" {
+  ci_log >"$T/ci.log"
+  run python3 "$FIRST" file "$T/ci.log"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"picked 2 lines:"* && "$output" == *"62: not ok 62 a moved folder ends the watcher"* ]]
+  [[ "$output" == *"63: # (in test file tests/watch.bats, line 213)"* && "$output" == *"120: ok 120 fine"* ]]
+  [[ "$output" != *"UNKNOWN STEP"* && "$output" != *$'\x1b'* && "$output" != *"a FAILED upload"* ]]
+  # the raw download has the timestamp alone
+  cut -f3- "$T/ci.log" >"$T/raw.log"
+  run python3 "$FIRST" file "$T/raw.log"
+  [[ "$output" == *"picked 2 lines:"* && "$output" == *"62: not ok 62 a moved folder"* ]]
+}
+
+@test "--ask on a CI log: the model reads the bare lines and its quote is found at the file's line" {
+  echo '{}' >"$CCXP_LOCAL_CONFIG"
+  ci_log >"$T/ci.log"
+  echo '[{"answer":"the watcher test fails","quote":"not ok 62 a moved folder ends the watcher"}]' >"$T/bin/answer.json"
+  with_stub file "$T/ci.log" --ask "what failed?"
+  [[ "$output" == *"line 62: the watcher test fails"* && "$output" != *"dropped"* ]]
+  run grep -l "UNKNOWN STEP" "$T"/tmp/first-pass-*/excerpt.txt
+  [ "$status" -eq 1 ]
+}
+
+@test "bats pretty output: redrawn and coloured lines are read as the terminal shows them" {
+  {
+    for i in $(seq 1 60); do
+      printf '\x1b[0m\x1b[1G   a wrong key FAILED %s\x1b[K\x1b[77G%s/61\x1b[2G\x1b[1G \xe2\x9c\x93 a wrong key FAILED %s\x1b[K\r\n' "$i" "$i" "$i"
+    done
+    printf '\x1b[0m\x1b[1G   the parser\x1b[K\x1b[77G61/61\x1b[2G\x1b[31;1m\x1b[1G \xe2\x9c\x97 the parser keeps the last field\x1b[K\r\n'
+    printf '\x1b[0m\x1b[31;22m   expected 4 fields, got 3\x1b[0m\r\n'
+  } >"$T/pretty.log"
+  run python3 "$FIRST" file "$T/pretty.log"
+  [[ "$output" == *"picked 1 lines:"* && "$output" == *"61:  ✗ the parser keeps the last field"* ]]
+  [[ "$output" == *"62:    expected 4 fields, got 3"* && "$output" != *$'\x1b'* && "$output" != *$'\r'* ]]
+}
+
+@test "a failing exit or a CI log with no picked line says so plainly" {
+  run python3 "$FIRST" run -- bash -c 'for i in $(seq 1 60); do echo "step $i"; done; exit 3'
+  [[ "$output" == *"picked no line"*"does not mean nothing failed"* ]]
+  run python3 "$FIRST" run -- bash -c 'for i in $(seq 1 60); do echo "step $i"; done'
+  [[ "$output" != *"picked no line"* ]]
+  ci_log | grep -v -e 'not ok' -e 'Z #' >"$T/ci.log"
+  run python3 "$FIRST" file "$T/ci.log"
+  [[ "$output" == *"picked no line"* ]]
+  echo '{}' >"$CCXP_LOCAL_CONFIG"
+  echo '[]' >"$T/bin/answer.json"
+  with_stub file "$T/ci.log" --ask "what failed?"
+  [[ "$output" == *"nothing found in what it read (this does not mean nothing failed)"* ]]
+}

@@ -5,7 +5,8 @@
   first-pass.py file <path> [--ask <question>] [--pick <regex>]               the same for a file that is there
   first-pass.py brief                                                        the standing part of a job brief
 
-Printed: the exit code, the file with the whole output, the lines a script picks (failing tests, errors) and the end;
+Printed: the exit code, the file with the whole output, the lines a script picks (failing tests, errors) and the end,
+each as a reader sees it (no colours, no GitHub Actions prefix); the line numbers are those of the file;
 with --ask, what the local model answers, each answer with a line that was found in the output (the line is checked, the
 answer is not). No model, a busy lane or a bad answer: the file is what is left to read. The exit code is the command's;
 125 when this script itself refuses. The command goes through the plugin's own Bash guards first, and commands that
@@ -34,6 +35,10 @@ PICK_MAX, TAIL_LINES, LINE_CHARS, ANSWERS_MAX = 30, 8, 200, 12
 PICK = (r"^not ok |^# |\bFAIL(ED|URE)?\b|^E\s|(?i:\berror(\[\w+\])?:)|\b\w+Error\b|^Traceback |\bfatal:|^panic:"
         r"|^\s*(✗|❌)|\(fail\)")
 PASSED = re.compile(r"ok \d+ |\s*(✓|✔|\(pass\))")   # a passing test whose name speaks of failures
+# GitHub Actions: "job TAB step TAB time " from `gh run view --log*`, the time alone in a downloaded log
+STAMP = re.compile(r"^(?:[^\t]+\t[^\t]+\t\ufeff?\d{4}-\d\d-\d\dT[\d:]{8}(?:\.\d+)?Z ?|\ufeff?\d{4}-\d\d-\d\dT[\d:]{8}\.\d{7}Z ?)")
+REDRAW = re.compile(r"\r|\x1b\[1?G")    # back to the first column: what follows is written over the line
+ANSI = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|.|$)")
 PUBLISH = re.compile(r"\b(git|gh|npm|wrangler|cf)\b[^|;&\n]*\s(push|merge|release|publish|deploy)(?![\w-])"
                      r"|\bgh\s+api\b(?s:.*)(/merges?\b|mergePullRequest|enablePullRequestAutoMerge)")
 
@@ -92,6 +97,11 @@ def refusal(command):
 
 
 # ---- the script's own reading ---------------------------------------------------------------------------------------
+
+def bare(line):
+    """The line as a reader sees it: no CI prefix, no colours, and of a redrawn line only what was written last."""
+    written = [ANSI.sub("", part) for part in REDRAW.split(STAMP.sub("", line))]
+    return next((part for part in reversed(written) if part.strip()), "")
 
 def shown(line, secret):
     line = secret.sub("[masked]", line)
@@ -200,18 +210,20 @@ def ask(question, lines, hits, folder, args, launcher, secret):
     if dropped:
         print("  %d answer(s) dropped: the quoted line is not in the output. Read the file." % dropped)
     elif not good:
-        print("  nothing found in what it read: read the file if you expected something")
+        print("  nothing found in what it read (this does not mean nothing failed): read the file")
     else:   # the scorecard: local-job already marked a failed check redone
         lane.score_card(int(found.group(1)), KIND, "good")
 
 
 # ---- commands -------------------------------------------------------------------------------------------------------
 
-def report(path, args, launcher):
+def report(path, args, launcher, code=0):
     secret = sibling("scout").SECRET
     with open(path, "rb") as fh:
         data = fh.read()
-    lines = data.decode("utf-8", "replace").splitlines()
+    raw = data.decode("utf-8", "replace").split("\n")   # as grep and sed count: a \r starts no new line
+    raw = raw[:-1] if raw[-1] == "" else raw
+    lines = [bare(line) for line in raw]
     print("full: %s (%d lines, %d KB)" % (path, len(lines), (len(data) + 1023) // 1024))
     if len(lines) <= WHOLE_LINES and len(data) <= WHOLE_BYTES:
         for line in lines:
@@ -227,6 +239,9 @@ def report(path, args, launcher):
         print("picked %d lines%s:" % (len(hits), ", the first %d" % PICK_MAX if len(hits) > PICK_MAX else ""))
         for number in hits[:PICK_MAX]:
             print("  %d: %s" % (number + 1, shown(lines[number], secret)))
+    elif code or any(STAMP.match(line) for line in raw):
+        print("picked no line: this does not mean nothing failed%s. Read the end below and the file."
+              % (" (exit %d)" % code if code else ""))
     print("end:")
     for number in range(max(0, len(lines) - TAIL_LINES), len(lines)):
         print("  %d: %s" % (number + 1, shown(lines[number], secret)))
@@ -254,7 +269,7 @@ def run(args, launcher):
             code = 127
     code = code if code >= 0 else 128 - code
     print("exit: %d" % code)
-    report(path, args, launcher)
+    report(path, args, launcher, code)
     return code
 
 

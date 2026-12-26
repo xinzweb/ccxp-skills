@@ -73,6 +73,7 @@ A Claude job saves most by reading less: a script reads long output first, then 
 
 - **In the brief**: where the lane is set up, a job's own start line (`ledger.sh start <n> "<title>" --context <f>`, no other dispatch field) prints the standing part; `autopilot-state.sh dispatch-prompt` ends with it. `first-pass.py brief` is the text.
 - `first-pass.py run [--ask "<question>"] -- <command>`, or `first-pass.py file <path> [--ask ...]`: the whole output stays in a file (mode 600, under `$TMPDIR`); printed are the exit code, the lines a script picks (`--pick <regex>`; default failures and errors) and the end. Up to 40 lines are printed as they are.
+- **CI logs**: a line is matched and printed without its GitHub Actions prefix and colours (a redrawn line as last written); line numbers are the file's. A failing exit or a CI log with no picked line says so: it is not "nothing failed".
 - `--ask`: the model reads at most 48 KB (start, lines around the picks, end) as a batch; each answer must quote a line that stands in the output, else it is dropped. The line is checked, the answer is not.
 - **Fails open**: lane off, busy (60 s), slow (150 s) or bad: `model: none (...)` and the file is what is left to read.
 - **Guards**: a wrapper hides its command from the hooks, so the plugin's Bash guards are asked about it first; commands that publish or merge are refused. Your own permission rules see only `first-pass.py`: run anything else they should judge directly. Output with a credential-shaped string never reaches the model.
