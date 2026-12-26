@@ -531,7 +531,8 @@ def mark(result, verdict):
 
 REVIEW = """Review these %d change(s) the local model wrote, together in this one job, and merge the good ones.
 Each passed its named test in a sandbox; that is no proof that it is right.
-For each: read the task and the diff; in a fresh clone apply it (git apply <diff>), fix small things, run the test.
+For each: read the task and the diff; in a fresh clone apply it (git apply <diff>), fix small things in the files it
+names, run its test. If it needs more (another file, another suite), say so in your report and leave that.
 Never apply a diff you did not read. Commit, open the PR and merge only as your own brief and the repo allow; changes of
 one repo may share a PR. Then judge each, also a dropped one:
   python3 %s verdict <id> good|redone      (good: used as is or with a small fix; redone: rewritten or dropped)"""
