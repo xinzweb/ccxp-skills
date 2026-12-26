@@ -1,8 +1,8 @@
 name: repo-checks
 permissions:
   contents: read
-# No path filter: task-file PRs (dev/TODO, dev/JOURNAL) skip the tests workflow
-# (T20261207-272360) but must still be scanned, and a task move can break a
+# No path filter and no skip: task-file PRs (dev/TODO, dev/JOURNAL) skip the test jobs of
+# tests.yml (T20261207-272360) but must still be scanned, and a task move can break a
 # skill's ../dev/ link, so the skill ratchets run here too.
 on:
   push:
@@ -66,8 +66,6 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install pyyaml
-        shell: bash
-      - run: python3 skill-conventions/scripts/test_skill_quality.py -v
         shell: bash
       - name: Skill score ratchet (no skill may drop below its baseline)
         run: python3 skill-conventions/scripts/skill_score.py --check dev/quality/skill-scores.json

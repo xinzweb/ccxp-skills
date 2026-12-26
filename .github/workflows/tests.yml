@@ -1,65 +1,33 @@
 name: tests
 permissions:
   contents: read
+# Every pull request and every push to main starts this, with no path filter. The changes job
+# decides whether the test jobs run: they are skipped only when every changed file is a task note
+# or plain doc (.github/scripts/needs-tests.sh). all-tests is the one check that sums them up:
+# a new job must be added to its needs (tests/ci_workflow.bats). (T20261226-408699)
 on:
   push:
     branches: [main]
-    paths:
-      - 'actions/sync-tasks/**'
-      - 'repo-conventions/scripts/**'
-      - '_gh/**'
-      - '_bus/**'
-      - '_session/**'
-      - '_docs/**'
-      - '_repos/**'
-      - 'slack/**'
-      - 'design-score/**'
-      - 'retro/**'
-      - 'quality-probe/**'
-      - 'hud/**'
-      - 'migrate-task/**'
-      - '**/SKILL.md'
-      - 'skill-conventions/**'
-      - 'dev/quality/skill-scores.json'
-      - 'dev/quality/skill-coverage-baseline.txt'
-      - 'dev/quality/script-exemptions.txt'
-      - '*/scripts/**'
-      - 'agent-pairing/**'
-      - 'hooks/**'
-      - 'autopilot/**'
-      - 'tests/**'
-      - '.github/workflows/tests.yml'
-      - '.github/scripts/**'
   pull_request:
-    paths:
-      - 'actions/sync-tasks/**'
-      - 'repo-conventions/scripts/**'
-      - '_gh/**'
-      - '_bus/**'
-      - '_session/**'
-      - '_docs/**'
-      - '_repos/**'
-      - 'slack/**'
-      - 'design-score/**'
-      - 'retro/**'
-      - 'quality-probe/**'
-      - 'hud/**'
-      - 'migrate-task/**'
-      - '**/SKILL.md'
-      - 'skill-conventions/**'
-      - 'dev/quality/skill-scores.json'
-      - 'dev/quality/skill-coverage-baseline.txt'
-      - 'dev/quality/script-exemptions.txt'
-      - '*/scripts/**'
-      - 'agent-pairing/**'
-      - 'hooks/**'
-      - 'autopilot/**'
-      - 'tests/**'
-      - '.github/workflows/tests.yml'
-      - '.github/scripts/**'
   workflow_dispatch:
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.look.outputs.run }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+      - id: look
+        run: bash .github/scripts/needs-tests.sh "$EVENT" "$BEFORE" >> "$GITHUB_OUTPUT"
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
   sync-tasks:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.run != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -71,6 +39,8 @@ jobs:
       - run: python3 actions/sync-tasks/test_sync.py -v
         shell: bash
   lint-tasks:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.run != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -89,10 +59,17 @@ jobs:
         shell: bash
       - run: python3 repo-conventions/scripts/test_lint_deprecations.py -v
         shell: bash
+      - run: python3 repo-conventions/scripts/test_lint_links.py -v
+        shell: bash
+      - run: python3 repo-conventions/scripts/test_lint_refs.py -v
+        shell: bash
+      - run: python3 skill-conventions/scripts/test_skill_quality.py -v
+        shell: bash
   bats:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.run != 'false' }}
     # 4 shards split by .github/scripts/bats-shard.sh (balanced by @test count), each run
     # with bats --jobs 4 via .github/scripts/run-bats.sh (T20261016-393753).
-    # Task-file-only PRs (dev/TODO, dev/JOURNAL) do not trigger this workflow.
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -123,6 +100,8 @@ jobs:
           bash .github/scripts/run-bats.sh "${files[@]}"
         shell: bash
   hud-ts:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.run != 'false' }}
     # HUD TypeScript tests (hud/*.test.ts[x]); the runner is the claude CLI itself. No login, API key or secret.
     runs-on: ubuntu-latest
     steps:
@@ -131,3 +110,52 @@ jobs:
         shell: bash
       - run: claude plugin test .
         shell: bash
+  local-fence:
+    # The network fence of the local lane (agent-pairing/scripts/local-job.py) is macOS sandbox-exec: prove it on a Mac.
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.run != 'false' }}
+    # an Intel image: hosted arm64 Macs can be out of capacity for longer than a job may wait; sandbox-exec is the same
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: /usr/bin/python3 agent-pairing/scripts/local-job.py fence-check
+        shell: bash
+      - run: /usr/bin/python3 agent-pairing/scripts/local-code.py fence-check
+        shell: bash
+  repeat-changed-tests:
+    # A new or changed test passes once by luck easily: run it many times under load before the merge.
+    # One failure is red; nothing is retried.
+    needs: changes
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.changes.outputs.run != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 2
+      - name: Install bats
+        run: sudo apt-get update && sudo apt-get install -y bats parallel
+        shell: bash
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - run: pip install pyyaml
+        shell: bash
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.22'
+      - run: python3 .github/scripts/repeat-tests.py
+        shell: bash
+  all-tests:
+    # The one check to require: red when any job it needs failed, was cancelled or is missing.
+    name: all-tests
+    needs: [changes, sync-tasks, lint-tasks, bats, hud-ts, local-fence, repeat-changed-tests]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: bash .github/scripts/all-tests.sh
+        shell: bash
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          EVENT: ${{ github.event_name }}
