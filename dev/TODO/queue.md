@@ -50,3 +50,4 @@ reprioritize.
 - [T20261226-712038](T20261226-712038-route-job-classes-by-script.md): Routing to the local lane decided by script
 - [T20261226-121247](T20261226-121247-local-first-pass-in-job-briefs.md): First pass local inside every job brief
 - [T20261226-342115](T20261226-342115-measure-local-lane-and-self-off.md): Measure local against Claude; switch off by itself under 9 of 10
+- [T20261226-408699](T20261226-408699-ci-runs-all-tests-on-every-pr.md): A CI pipeline runs all the tests on every pull request
