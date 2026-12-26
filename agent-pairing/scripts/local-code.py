@@ -53,7 +53,7 @@ KIND = "code"             # the switch, the scorecard and the job records
 TRY_CLASS = "code-small"  # the job class whose Claude dispatch waits for one try (job-route.py)
 NOUN = "local coding"
 # a refusal for one of these is the caller's mistake: it is no local try of a Claude job
-CALLER_FAULTS = ("usage", "test", "tests", "test-passes", "dir", "checks")
+CALLER_FAULTS = ("usage", "dir", "file", "test-file", "area", "secret", "test", "tests", "test-passes")
 TOOLS = "Read,Grep,Glob,Edit,Write"
 MAX_FILES = 3
 MAX_TOOL_CALLS = 40
@@ -69,8 +69,8 @@ RUNNERS = (["bats"], ["pytest"], ["python3", "-m", "pytest"], ["python3", "-m", 
 TEST_PATH = re.compile(r"(^|/)(tests?|evals)/|(^|/)(test_[^/]*\.py|conftest\.py|[^/]*_test\.(py|go)|[^/]*\.bats|"
                        r"[^/]*\.test\.[jt]sx?|test_helper\.bash)$")
 # never a job of this kind: security code, secrets, releases, migrations, the lane's own guards
-REFUSED_PATH = re.compile(r"(^|/)(\.git|\.github|\.claude|\.claude-plugin|hooks|migrate|migrations)(/|$)|"
-                          r"secret|credential|token|passw|auth|consent|gate|guard|fence|sandbox|approve|merge|release|"
+REFUSED_PATH = re.compile(r"(^|/)(\.git|\.github|\.claude|\.claude-plugin|\.husky)(/|$)|"
+                          r"hook|migrat|secret|credential|token|passw|auth|consent|gate|guard|fence|sandbox|approve|merge|release|"
                           r"trash|sanitiz|acceptance|local-job|local_direct|local-code|job-route")
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@(?!example\.|test\.|users\.noreply|anthropic\.com)[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 
@@ -384,6 +384,8 @@ def run_fix(args, description, stdout, claude, sandbox):
     started = time.time()
     config = job.load_config()
     repo = job.readable_dir(args.dir)
+    if args.out and (os.path.realpath(args.out) + "/").startswith(repo + "/"):
+        raise refuse("usage", "--out is a folder outside --dir: nothing is written there")
     words, named = args.test.split(), args.file or []
     check_named(repo, named)
     check_test_words(words)

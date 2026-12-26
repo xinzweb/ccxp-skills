@@ -117,7 +117,7 @@ refused() {
   [[ "$output" == "local-code passed attempts=1 "* ]]
   grep -q '^+    return n + n$' "$T/out/diff.txt"
   [ -z "$(git -C "$T/repo" status --porcelain)" ]
-  ! grep -qx '.git' "$T/bin/seen-copy"
+  if grep -qx '.git' "$T/bin/seen-copy"; then false; fi
   grep -qx 'Read,Grep,Glob,Edit,Write' "$T/bin/seen-args"
   grep -qx -- '--restricted' "$T/bin/seen-args"
   grep -q 'deny file-write\*' "$T/bin/seen-profiles"
@@ -195,7 +195,7 @@ refused() {
   edits "cp $T/bad.py app.py"
   run fix
   [ "$status" -eq 7 ]
-  ! grep -q OUTSIDE-TEXT "$T"/out/test-*.txt "$T"/bin/prompt-2
+  if grep -q OUTSIDE-TEXT "$T"/out/test-*.txt "$T"/bin/prompt-2; then false; fi
   grep -q HIDDEN-OUTPUT "$T/bin/prompt-2"
 }
 
@@ -203,7 +203,8 @@ refused() {
   refused "never for security" --file hooks/guard.py
   local f
   for f in .github/workflows/x.yml .claude-plugin/plugin.json migrate/x.sh migrate/migrations/1.sh scripts/release.sh \
-    migrate/scripts/release-checklist.sh .claude/settings.json agent-pairing/scripts/job-route.py agent-pairing/scripts/local-code.py a/auth.py secrets.env api-token.sh dop-gate.sh agent-pairing/scripts/local-job.py; do
+    migrate/scripts/release-checklist.sh scripts/migrate.sh db/migrate_users.py .githooks/pre-commit .husky/pre-commit \
+    scripts/post-commit-hook.sh _session/migrate-isolation.sh .claude/settings.json agent-pairing/scripts/job-route.py agent-pairing/scripts/local-code.py a/auth.py secrets.env api-token.sh dop-gate.sh agent-pairing/scripts/local-job.py; do
     refused "never for security" --file "$f"
   done
   refused "read-only for the model" --file tests/test_old.py
@@ -268,7 +269,8 @@ committed_test() {
 
 @test "a tracked test is the acceptance test without --tests; one review brief holds every passed change" {
   queued
-  [ "$status" -eq 2 ] && [[ "$output" == *"not tracked in --dir"* ]]
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"not tracked in --dir"* ]]
   committed_test
   edits "$RIGHT; touch new.py"
   queued
@@ -332,7 +334,15 @@ committed_test() {
   queued --for 8
   [ "$(jq -r .state "$T/ledger.json.tries/8.json")" = failed ]
   queued --for 9 --test "bash x.sh"
-  [ "$status" -eq 2 ] && [ ! -e "$T/ledger.json.tries/9.json" ]
+  [ "$status" -eq 2 ]
+  queued --for 9 --file ../x.py
+  [ "$status" -eq 2 ]
+  queued --for 9 --file hooks/guard.py
+  [ "$status" -eq 2 ]
+  queued --for 9 --out "$T/repo/out"
+  [ "$status" -eq 2 ]
+  [ ! -e "$T/repo/out" ]
+  [ ! -e "$T/ledger.json.tries/9.json" ]
   printf '#!/bin/bash\nprintf "p1\\ncssh\\n"\n' >"$T/bin/lsof"
   queued --for 10
   [ "$(jq -r .state "$T/ledger.json.tries/10.json")" = unavailable ]
