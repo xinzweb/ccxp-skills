@@ -1,6 +1,6 @@
 # Code-fix pilot, 2026-12-25 (T20261223-185705)
 
-**Result: not shipped.** The local model's fix passed the hidden test in 10 of 10 cases, all on the first try. The second condition, less Claude effort than the direct fix, is not shown. So the local lane gets no `codefix` kind; the pilot harness stays in [`evals/local-lane/codefix.py`](evals/local-lane/codefix.py).
+**Result: not shipped then; since 2026-12-26 the harness is the job kind [`local-code.py`](scripts/local-code.py) (the owner asked for it).** The local model's fix passed the hidden test in 10 of 10 cases, all on the first try. The second condition, less Claude effort than the direct fix, is not shown. So the pilot alone gave the lane no `codefix` kind.
 
 ## Method
 
@@ -73,7 +73,7 @@ So the saving the task asks for is not shown, and by its rule nothing ships. To 
 
 ## What held, in code
 
-The tests are [`tests/local_codefix.bats`](../tests/local_codefix.bats); the two real sandboxes also run in the `local-fence` workflow (`codefix.py fence-check`), because Linux has none.
+The tests are [`tests/local_code.bats`](../tests/local_code.bats); the two real sandboxes also run in the `local-fence` workflow (`local-code.py fence-check`), because Linux has none.
 
 | Rule | How |
 |---|---|

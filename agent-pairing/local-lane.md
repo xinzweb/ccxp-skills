@@ -37,9 +37,20 @@ echo "every delayed shipment, keys part and days" | python3 <plugin-dir>/agent-p
 - **Self-watch**: 3 redone among the last 20 judged jobs of a kind (under 9 of 10) switches that kind off and prints one line for the owner; relay it. `local-job.py reset picture|batch` after a fix.
 - **So judge them**: give `--checks` and run them; where you read a result yourself, say what you found with `ledger.sh checks card <n> --lane local --kind picture|batch --verdict good|redone`. An unjudged job never counts.
 
-## Writing code: piloted, not a kind
+## Local coding (local-code.py)
 
-The local model's code passed the hidden tests for 10 of 10 small past fixes and 3 of 3 small new pieces, but no Claude saving was shown, so there is no `codefix` kind: a code change stays on a Claude model. Numbers, safety rules and the harness: [`codefix-pilot.md`](codefix-pilot.md).
+The local model writes a small change in a throwaway copy, and one Claude job reviews and merges several of them together (T20261226-422790). The pilot showed no saving with a Claude agent around every change ([`codefix-pilot.md`](codefix-pilot.md)).
+
+```bash
+python3 <plugin-dir>/agent-pairing/scripts/local-code.py run --dir <repo> --task <task-file> --file <path> \
+  --test "bats tests/x.bats" [--tests <folder>] [--for <n>]
+```
+
+- **Fits**: at most 3 named files, and a test that fails now and can pass in a sandbox with no network. The test is tracked in the repo (`git add` it) or lies in `--tests`, which the model does not see.
+- **Refused**: security, secret, hook, release, migration and gate code, the lane's own scripts, test files.
+- **No Claude turn until review**: it runs the test itself, with one second try. Several jobs may wait; one runs at a time.
+- **Review**: `local-code.py review [--dir <repo>]` prints one brief over every passed change that waits; dispatch it as one job (`--class review`). The reviewer applies each diff, merges as its brief allows, then `local-code.py verdict <id> good|redone` (redone: rewritten or dropped).
+- **Off**: `"code": false` or `CCXP_CODE=0`. A failed try and a `redone` verdict count against it: under 9 of 10 good switches it off until `local-job.py reset code`.
 
 ## Local first in AMBER and RED
 
@@ -49,7 +60,7 @@ A script routes, not a reminder (T20261226-712038). Each dispatch (`ledger.sh qu
 
 | Lane | Classes | In AMBER and RED |
 |---|---|---|
-| local | `lookup` `extract` `picture` `batch` | refused until one local try for the job was made and checked |
+| local | `lookup` `extract` `picture` `batch` `code-small` | refused until one local try for the job was made and checked |
 | script | `status-probe` | refused: run the command yourself |
 | Claude | `code` `review` `research` `design` `debug` `rca` `docs` `record-answers` `ops` `advice` | passes; `--no-local "<why>"` is accepted here only, and counted |
 
@@ -60,6 +71,7 @@ echo "<question>" | python3 <plugin-dir>/agent-pairing/scripts/local-job.py run 
   --dir <folder> --title "<3-5 words>" --checks <file>   # extract: also --expect <n>; picture, batch: --file <path>
 ```
 
+- `code-small` (a small tested code change) makes its try with `local-code.py run --for <n>`, above; switched off, it passes like a Claude class.
 - `--for <n>` runs the checks on the answer and writes what came of it beside the ledger (`<ledger>.tries/<n>.json`). A try that passed, failed or was unclear opens the start; so does a lane that could not serve it (no slot within 120 s, memory, server down), so a job never waits long.
 - A good answer may make the Claude job unnecessary: read the result first. Only a result that is not good goes on (in RED: queued).
 - Never local: secrets, hooks, release and migration scripts, a merge decision, law, money, health. Those are Claude classes (`ops`, `advice`).

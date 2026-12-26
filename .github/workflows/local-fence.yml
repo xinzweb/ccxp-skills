@@ -8,12 +8,12 @@ on:
     branches: [main]
     paths:
       - 'agent-pairing/scripts/local-job.py'
-      - 'agent-pairing/evals/local-lane/codefix.py'
+      - 'agent-pairing/scripts/local-code.py'
       - '.github/workflows/local-fence.yml'
   pull_request:
     paths:
       - 'agent-pairing/scripts/local-job.py'
-      - 'agent-pairing/evals/local-lane/codefix.py'
+      - 'agent-pairing/scripts/local-code.py'
       - '.github/workflows/local-fence.yml'
   workflow_dispatch:
 jobs:
@@ -24,5 +24,5 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - run: /usr/bin/python3 agent-pairing/scripts/local-job.py fence-check
         shell: bash
-      - run: /usr/bin/python3 agent-pairing/evals/local-lane/codefix.py fence-check
+      - run: /usr/bin/python3 agent-pairing/scripts/local-code.py fence-check
         shell: bash
