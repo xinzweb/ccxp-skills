@@ -312,6 +312,12 @@ committed_test() {
 
 @test "three changes redone switch local coding off, say it once, and reset switches it on again" {
   committed_test
+  local n                                              # Claude jobs of kind code that were redone are not ours
+  for n in 901 902 903 904; do
+    python3 "$REPO_ROOT/agent-pairing/scripts/acceptance.py" card --ledger "$CCXP_LEDGER_FILE" "$n" --lane claude --kind code --verdict redone
+  done
+  run python3 "$REPO_ROOT/agent-pairing/scripts/local-job.py" on code
+  [ "$status" -eq 0 ]
   edits "$WRONG"
   local i
   for i in 1 2 3; do queued; [ "$status" -eq 7 ]; done

@@ -223,7 +223,8 @@ def lane_is_set_up():
 
 
 def judged(kind):
-    """(time, verdict) of the judged cards of a kind since its last reset, oldest first."""
+    """(time, verdict) of the judged cards of a kind since its last reset, oldest first. Local cards only: a Claude job
+    has cards of the same kinds (code, lookup), and they say nothing about the local lane."""
     try:
         with open(os.path.join(state_dir(), kind, "reset"), encoding="utf-8") as fh:
             since = float(fh.read())
@@ -235,7 +236,7 @@ def judged(kind):
         try:
             with open(os.path.join(folder, name), encoding="utf-8") as fh:
                 card = json.load(fh)
-            if card["kind"] == kind and card["verdict"] in ("good", "redone") and card.get("ts", 0) > since:
+            if card.get("lane") == "local" and card["kind"] == kind and card["verdict"] in ("good", "redone") and card.get("ts", 0) > since:
                 cards.append((card.get("ts", 0), card["verdict"]))
         except (OSError, ValueError, KeyError, TypeError):
             continue
