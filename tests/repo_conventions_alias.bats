@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# reads-task-notes: scans the whole tree or a task note, so CI runs it on task-note PRs too (tests.yml notes-tests)
 # /repo conventions routing (T20261217-108227); the alias was removed in 10.0.0 (T20261217-263461).
 # The conventions logic lives in repo/verbs/conventions.md; scripts and templates stay under
 # repo-conventions/ so no existing path breaks.
