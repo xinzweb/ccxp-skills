@@ -27,11 +27,13 @@ function rs-default() {
   printf '%s\n' "$b"
 }
 
-# rs-kill-tree <pid>: end a process and everything it started (git starts ssh or git-remote-https)
+# rs-kill-tree <pid>: end a process and everything it started (git starts ssh or git-remote-https). The children are
+# listed first (they move away once it dies) but killed after it: a shell that sees its child end first can leave with 0.
 function rs-kill-tree() {
-  local c
-  for c in $(pgrep -P "$1" 2>/dev/null); do rs-kill-tree "$c"; done
+  local c kids
+  kids="$(pgrep -P "$1" 2>/dev/null)" || true
   kill "$1" 2>/dev/null || true
+  for c in $kids; do rs-kill-tree "$c"; done
 }
 
 # rs-bounded <seconds> <command...>: run it, ending it after <seconds>: `timeout`/`gtimeout`, else a shell watchdog (stock macOS has neither)
