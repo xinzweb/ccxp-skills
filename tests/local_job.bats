@@ -499,7 +499,8 @@ PY
     jq -e '. == [{"file":"app.py"}] or . == [{"file":"app.py","n":"a ] b"}]' "$(sed -n 's/.* result=\([^ ]*\) .*/\1/p' <<<"$output")"
   done
   for text in 'first [{"file":"app.py"}] or [{"file":"app.py"}]' 'see [1]: [{"file":"app.py"}]' 'here: [{"file":"app.py"},{"file":' \
-              'here: [{"file":"app.py","q":["x"]}' 'here: {"items": [{"file":"app.py"}]' 'no JSON here' 'x {"file":"app.py"} and {"file":"b"}'; do
+              'here: [{"file":"app.py","q":["x"]}' 'here: {"items": [{"file":"app.py"}]' 'no JSON here' 'x {"file":"app.py"} and {"file":"b"}' \
+              '[{"file":"app.py"}] corrected: [{"file":"b"' '[{"file":"app.py"}] then [' 'a } b [{"file":"app.py"}]'; do
     answer "$text"
     run $x
     [ "$status" -eq 7 ] && [[ "$output" == *reason=check-not-json* ]] || { echo "$text"; return 1; }
@@ -1112,6 +1113,14 @@ keeps() { loads | jq -sc 'map(.keep_alive)'; }
   [ "$status" -eq 2 ] && [ ! -e "$T/ledger.json.tries/41.json" ]
   run job run --kind lookupp --dir "$T/work" --checks "$T/checks.json" --for 41 <<<"where"
   [ "$status" -eq 2 ] && [ ! -e "$T/ledger.json.tries/41.json" ]
+}
+
+@test "--for: a class the config leaves out is the lane's fault and counts as a try, so the job can start" {
+  config '.kinds = {"lookup": {"check": "file-line"}}'
+  printf '{"kind":"extract","dir":"%s","checks":[{"id":"q","must":"quotes stand","quotes":true}]}\n' "$T/work" >"$T/checks.json"
+  run job run --kind extract --dir "$T/work" --checks "$T/checks.json" --expect 1 --for 41 <<<"facts"
+  [ "$status" -eq 2 ]
+  jq -e '.kinds.extract.state == "unavailable" and .why == "kind"' "$T/ledger.json.tries/41.json"
 }
 
 @test "--for: several steps are all kept; a later one takes no passed one away, and the gate's card stays good" {

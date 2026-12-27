@@ -879,10 +879,10 @@ def inside(folder, path):
 
 def json_body(answer):
     """The one JSON array or object of an answer, without the sentence or code fence around it: what runs from the first
-    opening bracket to the last closing one, when that reads as one value. Else the answer as it is (without a fence that
-    is all of it), for the check to refuse: two values, a broken one or a stray bracket in the text do not read as one."""
+    opening bracket to the last closing one, when that reads as one value and no bracket is left outside it. Else the
+    answer as it is (without a fence that is all of it), for the check to refuse."""
     found = re.search(r"[\[{].*[\]}]", answer, re.S)
-    if found:
+    if found and not re.search(r"[\[\]{}]", answer[:found.start()] + answer[found.end():]):
         try:
             json.loads(found.group())
             return found.group()
@@ -1371,8 +1371,10 @@ def note_try(args, number, folder, result, reason, stopped, stdout):
 def missed_try(args, fail, stdout):
     """A try the lane never gave an answer to: the lane's fault counts as a try, the caller's mistake does not. (A file
     the lane does not read is written as "refused", by main: it opens a reading class only.)"""
-    if getattr(args, "for_job", None) is None or (fail.code == 2 and fail.reason in ("usage", "checks", "dir", "kind", "second-model")):
+    if getattr(args, "for_job", None) is None or (fail.code == 2 and fail.reason in ("usage", "checks", "dir", "second-model")):
         return
+    if fail.reason == "kind" and args.kind not in DEFAULT_CONFIG["kinds"] and args.kind not in DIRECT:
+        return   # a mistyped kind; a real one the config leaves out is the lane's fault
     write_try(args, "failed" if fail.code in (4, 6) else "unavailable", None, fail.reason, stdout)
 
 

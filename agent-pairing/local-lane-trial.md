@@ -47,4 +47,4 @@ Three made-up lookup and extract jobs with the launcher's own session command an
 | `--exclude-dynamic-system-prompt-sections`, round 2 | 18 | 95 and 129 | 199,979 and 187,386 | 18 of 18 and 17 of 18 |
 
 - **`--bare`** offers the session `Read` only: `Grep` and `Glob` are gone, so no answer passed.
-- **The other flag** kept the tool list and saved a few percent of tokens. The time followed the length of the model's answer, which changes from run to run: faster in one round, slower in the other. That is no measured gain.
+- **The other flag** kept the tool list and saved 6 to 18 percent of the tokens. The time followed the length of the model's answer, which changes from run to run: faster in one round, slower in the other. That is no measured gain.
