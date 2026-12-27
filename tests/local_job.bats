@@ -62,7 +62,7 @@ module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 tools = os.environ["TEST_TOOLS"]
 module.SYSCTL, module.VM_STAT, module.LSOF = tools + "/sysctl", tools + "/vm_stat", tools + "/lsof"
-module.TOP = tools + "/top"
+module.TOP = os.path.join(tools, "top")
 module.EXPIRY_MARGIN = float(os.environ.get("TEST_MARGIN", "30"))
 sys.exit(module.main(sys.argv[3:], sandbox=sys.argv[2]))
 PY
