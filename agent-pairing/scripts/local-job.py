@@ -282,13 +282,23 @@ def reset_watch(kind):
         pass
 
 
+def batch_cut(texts, limit, loaded):
+    """The pieces for the context that runs: another program may hold the model with a smaller one than the bound."""
+    if loaded:
+        limit = min(limit, max(local_direct.PIECE_MIN, loaded["context_length"] // 2))
+    return local_direct.batch_requests(texts, limit)
+
+
 def only_pieces(requests, only):
-    """(the requests to make, the number of each among all pieces): all of them, or those --only names."""
+    """(the requests to make, the number of each among all pieces): all of them, or those --only names. Without requests
+    only the form of --only is checked."""
     if only is None:
         return requests, list(range(1, len(requests) + 1))
     wanted = sorted({int(n) for n in only.split(",")}) if re.fullmatch(r"\d{1,3}(,\d{1,3})*", only) else []
-    if not wanted or wanted[0] < 1 or wanted[-1] > len(requests):
-        raise refuse("usage", "--only names piece numbers from 1 to %d, as n,n" % len(requests))
+    if not wanted or wanted[0] < 1 or requests and wanted[-1] > len(requests):
+        raise refuse("usage", "--only names piece numbers from 1 to %d, as n,n" % (len(requests) or local_direct.MAX_REQUESTS))
+    if not requests:
+        return [], wanted
     return [requests[n - 1] for n in wanted], wanted
 
 
@@ -1029,9 +1039,13 @@ def run_job(args, stdin, stdout, stderr, claude, sandbox):
         asked = prompt.decode("utf-8", "replace").strip()
         texts = local_direct.batch_texts(folder, args.file)
         limit = local_direct.piece_limit(config["context"], args.piece_bytes)
+        only_pieces([], args.only)   # its form; the numbers are read against the cut of the context that runs
         requests = local_direct.batch_requests(texts, limit)
+    proof = prove_local(config, sandbox)
+    entry = proof[2]
+    if texts:
+        requests = batch_cut(texts, limit, proof[3])
         requests, positions = only_pieces(requests, args.only)
-    entry = prove_local(config, sandbox)[2]
     if args.kind == "picture" and direct and "vision" not in entry["capabilities"]:
         raise refuse("no-vision", "Ollama does not list \"vision\" for this model, so it cannot look at a picture")
 
@@ -1065,8 +1079,7 @@ def run_job(args, stdin, stdout, stderr, claude, sandbox):
         summary, rest = "", None
         if direct:
             if args.kind == "batch":   # another program may hold the model with a smaller context than the bound
-                requests, positions = only_pieces(local_direct.batch_requests(
-                    texts, min(limit, max(local_direct.PIECE_MIN, loaded["context_length"] // 2))), args.only)
+                requests, positions = only_pieces(batch_cut(texts, limit, loaded), args.only)
             record["deadline"] = started + (3 * len(requests) + 1) * timeout + 120   # a piece may be asked in halves too
             save()
             # the trial: thinking helps with pictures (32 of 33, not 28) and hurts batches; only a model that has it
@@ -1103,7 +1116,8 @@ def run_job(args, stdin, stdout, stderr, claude, sandbox):
         save()
         if not args.form:   # a job that memory or a silent server stopped says nothing about the model
             # a batch is checked here (quotes, the 9 of 10 line): within it is good, below it redone, until a reader says
-            passed = "good" if direct and kind_of_card == "batch" and not reason else "unmarked"
+            checked = direct and kind_of_card == "batch" and answer.strip() != "[]"   # no item, no quote checked
+            passed = "good" if checked and not reason else "unmarked"
             score_card(number, kind_of_card, "redone" if reason and stopped not in ("memory", "no-answer") else passed)
         print("%s %s result=%s seconds=%.1f tokens=%d tool_calls=%d%s%s%s" % (
             label, record["state"], result, record["finished_at"] - record["started_at"],

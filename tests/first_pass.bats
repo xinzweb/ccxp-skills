@@ -25,7 +25,8 @@ PY
 d="${0%/*}"
 printf '%s\n' "$*" >"$d/args"; cat >"$d/question"
 [ -f "$d/refuse" ] && { echo "r7 failed reason=memory"; exit 9; }
-echo "r7 done result=$d/answer.json seconds=2.0 tokens=900 tool_calls=0"
+more=""; [ -f "$d/rejected.json" ] && more=" files=1 pieces=1 partial rejected=$d/rejected.json"
+echo "r7 done result=$d/answer.json seconds=2.0 tokens=900 tool_calls=0$more"
 STUB
   chmod +x "$T/bin/lane"
   # a long test output with one failure in the middle
@@ -100,6 +101,20 @@ start_line() { run bash "$LEDGER" start 1 "a job" --context "$T/context.md" "$@"
   [[ "$output" == *"1 answer(s) dropped"* ]]
   grep -q -- "--kind batch --card-kind firstpass" "$T/bin/args"
   grep -q "what failed?" "$T/bin/question"
+}
+
+@test "--ask: what the lane set aside is counted as dropped, and only 1 in 10 keeps the card good" {
+  echo '{}' >"$CCXP_LOCAL_CONFIG"
+  echo '[{"answer":"the parser test fails","quote":"not ok 101 the parser keeps the last field"}]' >"$T/bin/answer.json"
+  echo '[{"answer":"the disk is full","quote":"write error: no space left"}]' >"$T/bin/rejected.json"
+  with_stub run --ask "what failed?" -- bash "$T/suite.sh"
+  [[ "$output" == *"line 101: the parser test fails"* && "$output" == *"1 answer(s) dropped"* ]]
+  run grep -l '"good"' "$CCXP_SCORECARD_DIR"/*.json
+  [ "$status" -ne 0 ]
+  jq -nc '[range(10) | {answer: "n\(.)", quote: "not ok 101 the parser keeps the last field"}]' >"$T/bin/answer.json"
+  with_stub run --ask "what failed?" -- bash "$T/suite.sh"
+  [[ "$output" == *"1 answer(s) dropped"* ]]
+  grep -q '"good"' "$CCXP_SCORECARD_DIR"/*.json
 }
 
 @test "--ask fails open to the file when the lane gives nothing" {

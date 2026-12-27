@@ -853,6 +853,45 @@ found() { local n; for n in "$@"; do say "{\"items\":[{\"quote\":\"pump $n is la
   score | grep -Eq '^local +batch +0 +3 +0$'
 }
 
+@test "batch: a run that found nothing checked no quote, so its card stays unmarked" {
+  echo 'the pump is late' >"$BATS_TEST_TMPDIR/work/a.txt"
+  replies "$(say '{"items":[]}')"
+  run batch "x" --file a.txt
+  [ "$status" -eq 0 ]
+  score | grep -Eq '^local +batch +0 +0 +1$'
+}
+
+@test "batch: a changed check file is redone over the launcher's good; after a passing run a tidied one is not" {
+  echo 'the pump is late' >"$BATS_TEST_TMPDIR/work/a.txt"
+  replies "$(say '{"items":[{"quote":"the pump is late"}]}')"
+  echo '{"kind":"batch","checks":[{"id":"q","must":"every quote stands in its file","quotes":true}]}' >"$BATS_TEST_TMPDIR/c.json"
+  local n
+  for n in 1 2; do
+    run job run --kind batch --dir "$BATS_TEST_TMPDIR/work" --file a.txt --checks "$BATS_TEST_TMPDIR/c.json" <<<"delays"
+    [ "$status" -eq 0 ]
+  done
+  local accept="$REPO_ROOT/agent-pairing/scripts/acceptance.py"
+  run python3 "$accept" run --ledger "$CCXP_LEDGER_FILE" --job 2 --dir "$BATS_TEST_TMPDIR/work" \
+    --result "$(ls "$CCXP_LOCAL_DIR"/results/*.txt | head -1)"
+  [ "$status" -eq 0 ]
+  echo ' ' >>"$BATS_TEST_TMPDIR/c.json"
+  for n in 1 2; do run python3 "$accept" run --ledger "$CCXP_LEDGER_FILE" --job "$n" --dir "$BATS_TEST_TMPDIR/work"; done
+  score | grep -Eq '^local +batch +1 +1 +0$'
+}
+
+@test "batch: --only is read against the pieces of the context the model is held with" {
+  local i
+  for i in $(seq 1 60); do echo "filler line $i of a long text of many lines"; done >"$BATS_TEST_TMPDIR/work/long.log"
+  loaded 4096
+  replies "$(say '{"items":[]}')"
+  run batch "x" --file long.log
+  [ "$status" -eq 0 ]
+  local pieces; pieces=$(sed -n 's/.* pieces=\([0-9]*\) .*/\1/p' <<<"$output")
+  [ "$pieces" -ge 2 ]   # a context of 4096 cuts 2,048 bytes; the configured one would give 1 piece
+  run batch "x" --file long.log --only "$pieces"
+  [ "$status" -eq 0 ]; [[ "$output" == *"pieces=1 "* ]]
+}
+
 @test "a passing check file does not replace the launcher's redone; only a reader does" {
   echo 'the pump is late' >"$BATS_TEST_TMPDIR/work/a.txt"
   replies "$(say '{"items":[{"quote":"gone"}]}')"

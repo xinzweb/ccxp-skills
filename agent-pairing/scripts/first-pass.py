@@ -198,6 +198,10 @@ def ask(question, lines, hits, folder, args, launcher, secret):
     try:
         with open(found.group(2), encoding="utf-8") as fh:
             items = [item for item in json.load(fh) if isinstance(item, dict)]
+        aside = re.search(r" rejected=(.+?)(?: reason=.*)?$", out, re.M)   # what the lane set aside: dropped here too
+        if aside:
+            with open(aside.group(1), encoding="utf-8") as fh:
+                items += [item for item in json.load(fh) if isinstance(item, dict)]
     except (OSError, ValueError, TypeError):
         return none("no usable answer")
     plain_lines = [lane.acceptance.plain(line) for line in lines]
@@ -222,7 +226,7 @@ def ask(question, lines, hits, folder, args, launcher, secret):
         print("  %d answer(s) dropped: the quoted line is not in the output. Read the file." % dropped)
     elif not good:
         print("  nothing found in what it read (this does not mean nothing failed): read the file")
-    else:   # the scorecard: local-job already marked a failed check redone
+    if good and dropped * 10 <= len(items):   # the line of a batch; local-job already marked a failed one redone
         lane.score_card(int(found.group(1)), KIND, "good")
 
 

@@ -218,13 +218,14 @@ def mark(ledger, job, lane, kind, verdict, keep_good=False, reason=None, auto=No
         if auto:
             card["auto"] = True
     spoken = verdict != "unmarked"
-    changes = (verdict == "redone" and not (keep_good and card["verdict"] == "good")) or (
+    kept = keep_good and card["verdict"] == "good" and not card.get("auto")   # a good that someone checked
+    changes = (verdict == "redone" and not kept) or (
         verdict == "good" and card["verdict"] == "unmarked")
     if changes or (auto is False and card.get("auto") and spoken):
         card["verdict"] = verdict
         if reason:
             card["reason"] = word(reason, "other")
-    if spoken and (auto is False or auto is None and changes):   # no longer only the launcher's
+    if spoken and (auto is False or auto is None and (changes or verdict == "good" == card["verdict"])):   # checked
         card.pop("auto", None)
     write_private(path, json.dumps(card))
 
