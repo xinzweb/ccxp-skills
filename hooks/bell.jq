@@ -59,6 +59,11 @@ def ask($strict):
   | last // empty;
 
 def islist: test("^\\s*([-*+]|[0-9]+[.)]|[A-Za-z][.)])\\s+");
+def heading: test("^\\s*(#|\\*\\*[^*]*\\*\\*\\s*$)");
+def recommends: test("^\\W*(i (recommend|suggest|would)|i'd |my (recommendation|suggestion)|recommended|我(建议|建議|推荐|推薦)|建议|建議)"; "i");
+# "Should we upgrade? Yes, and I did." is a question already answered: it asks him nothing
+def answer: test("^[\\s*_]*((yes|no)\\b|是的|不是|不用)"; "i");
+def answered($next): (split("[?？]+[*_`\"'\\)\\]」』”’）】]*"; null) | if length > 1 and (.[-1] | test("\\S")) then .[1] else $next end) | answer;
 
 # -> the question near the end of the message, or null
 def question:
@@ -66,13 +71,17 @@ def question:
   | if ($b | length) == 0 then null else
       ($b | length) as $n
       | (if ($b[-1] | islist) then (first($b | reverse[] | select(islist | not)) // null) else null end) as $lead
+      | [$b[0:($n - 1)][] | select(islist | not)] as $above
+      # two lines above the last one; further when the last one is advice, which follows the options it is about
+      | (if ($b[-1] | recommends) then 6 else 2 end) as $reach
       | first(
           ($b[] | select(test("^\\s*(\\*\\*)?NEEDS INPUT:"))),
           ($b[-1] | ask(false)),
-          # worded as asking him, so that a heading such as "What changed?" over a list stays silent
-          (select($lead != null) | $lead | ask(true)),
-          # a few lines up, past the options and in front of the recommendation
-          ([$b[0:($n - 1)][] | select(islist | not)][-5:] | reverse[] | ask(true)),
+          # the line above the options; a heading ("What changed?") must be worded as asking him
+          (select($lead != null) | $lead | ask(heading)),
+          # past the options, in front of a recommendation
+          (range(($above | length) - 1; ([($above | length) - $reach, 0] | max) - 1; -1) as $i | select($i >= 0)
+            | $above[$i] | select(answered($above[$i + 1] // $b[-1]) | not) | ask(true)),
           null)
     end;
 

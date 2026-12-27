@@ -2,7 +2,7 @@
 # The terminal bell (hooks/bell.md). A hook has no terminal, so it returns {"terminalSequence": "\u0007"} and Claude Code
 # writes it. Modes: start (UserPromptSubmit: note when and why the turn began), ring (Stop and Notification: the first
 # bell), again (the second entry of the same two events: the second bell, a moment later, only when the owner must decide).
-# The rule itself is hooks/bell.jq. Off switch: CCXP_BELL=0. Silent in headless and detached sessions and for sub-agents.
+# The rule itself is hooks/bell.jq. Off switch: CCXP_BELL=0. Silent in headless and detached sessions and for a sub-agent's own answers.
 # Best effort: anything missing or broken means silence and exit 0, so deliberately no `set -e`.
 set -uo pipefail
 

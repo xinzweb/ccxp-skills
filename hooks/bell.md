@@ -13,13 +13,13 @@ ccxp rings the terminal bell so you can look away. On by default. **Off switch: 
 | Claude Code itself waits for you: a permission prompt, `AskUserQuestion`, an MCP form, also in a quick turn | two |
 | A quick wake that asks you nothing new: `[idle-wake]`, `/autopilot on`, a scheduled prompt (a `/loop` tick, also a one-off reminder), the idle watcher, a bus note | none |
 | A wake that worked 60 s or longer | one |
-| Headless (`claude -p`, the SDK, the local lane), detached `claude --bg` jobs, sub-agents | none |
+| Headless (`claude -p`, the SDK, the local lane), detached `claude --bg` jobs, a sub-agent's own answers | none |
 
 - **Seconds**: `CCXP_BELL_SECONDS` (default 60).
 - **Two bells** are sent about half a second apart, so that they sound as two.
 - **A question to you** (`hooks/bell.jq`): the last line ends with `?` or `？`, or a sentence near the end asks you ("Should I ...?", "需要我...吗？"). Not counted: courtesy ("Anything else?"), text in double quotes or code blocks, the standing lists under the reply. The first `Next:` list a session shows is its starting point, not news. When in doubt it is one bell.
 - **One event, one ring**: a repeated Stop is silent, and a wake does not ring again for the same question.
-- **Permission prompts and dialogs** ring when Claude Code says it is waiting: about six seconds after you last typed. The turn's clock starts again there, so a long turn that finishes soon after you answered is silent: you were just there.
+- **Permission prompts and dialogs** ring when Claude Code says it is waiting: about six seconds after you last typed. A prompt asked for a sub-agent rings too. The turn's clock starts again when the prompt is shown, so your own turn that ends less than 60 s later rings no more: you were just there.
 
 ## No macOS notification
 

@@ -172,6 +172,9 @@ long() {
     $'Which one should I use?\n\n1. keep the old file\n2. move it to the trash\n\nI recommend 2.' \
     $'Which one should I use?\nkeep the old file\nmove it to the trash\narchive it\nI recommend the second.' \
     $'**Decisions:** I kept the old API.\n\nShould I merge it?' \
+    $'Delete these two branches?\n\n- old-cache\n- old-queue' \
+    $'Which of these?\n\n- old-cache\n- old-queue' \
+    $'要删掉这两个分支吗？\n\n- old-cache\n- old-queue' \
     "我可以现在合并吗？我建议合并。" \
     $'The steps are done.\n\nNext:\n- tag the build\n- write the note\n\nShould I proceed?' \
     "检查都过了。需要我合并吗？我建议合并。" \
@@ -193,6 +196,10 @@ long() {
     "改好了。還需要其他調整嗎？" \
     $'Fixed and pushed.\n\n**What changed?**\n- the cache key\n- the retry count' \
     $'## Why did it fail?\n\n- a stale cache\n- a missing flag' \
+    $'**Should we upgrade jq?** Yes, and I did.\n\n- jq 1.7\n- tests green\n\nPushed.\nMerged.' \
+    $'Can you reproduce it locally? Yes, with these steps:\n\n1. clone\n2. run\n\nIt fails on the second run.\nThe fix is in.' \
+    $'You asked: should we keep the cache?\nNo. I removed it.\n\n- one file\n\nAll green.' \
+    $'Should we keep the cache? It was stale.\nI removed it.\nThe build passed.\nThe docs are updated.\nMerged.' \
     "Done. Is there anything you'd like me to change?" \
     'I fixed the check that asks "Do you want to continue?" so it no longer blocks.' \
     $'Fixed. The log line was:\n\n```\nShould I retry?\n```' \
