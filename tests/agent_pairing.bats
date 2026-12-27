@@ -729,6 +729,13 @@ install_outdated_agent() {
   grep -q 'wtf.json' "$f"
 }
 
+@test "asset: Buffer is read inline with the five read tools by name, and no tool that writes (T20261227-136118)" {
+  local f="$REPO_ROOT/agent-pairing/assets/ccxp-agent.md" tools
+  tools=$(grep -m1 '^tools:' "$f")
+  [ "$(grep -o 'mcp__claude_ai_Buffer[a-z_]*' <<<"$tools" | sed 's/mcp__claude_ai_Buffer__//' | paste -sd, -)" = get_account,list_channels,get_channel,list_posts,get_post ]
+  grep -q 'Buffer is read inline; every post goes through a job with the owner' "$f"
+}
+
 @test "asset: Slack alerts check section calls alerts-due.sh, read-only Slack tools, cap and one-path rule" {
   local f="$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
   grep -q '^## Slack alerts check$' "$f"
