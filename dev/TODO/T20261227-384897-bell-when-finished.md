@@ -4,6 +4,10 @@ estimation: 3
 source: owner request, conversation, 2026-12-27
 description: ccxp rings the terminal bell when an answer or a job is finished, twice when the owner must decide
 type: feature
+claimed_by: cc1-9f320372:706aac053d176a57
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-21
 ---
 
 # T20261227-384897: Bell when finished
