@@ -6,6 +6,7 @@
   local-job.py run --kind picture --file <image>... [--answer yes-no|value]      one question per stdin line
   local-job.py run --kind batch --file <text>... [--piece-bytes <n>] [--expect <n>]   what to extract on stdin
                    [--only <n,n>]     only those pieces of the same files again (the missing_pieces of a run)
+  local-job.py room <GB>      the gate before any heavy local program: exit 0 when there is memory for it now, else 9
   local-job.py on picture|batch     exit 0 when that kind is switched on, 10 when not (says why)
   local-job.py reset picture|batch|scout|firstpass|code|route    start its self-watch over (after the fault was fixed)
   local-job.py measure --use <use> --case <word> --with <tokens> --without <tokens>   one task done both ways
@@ -72,6 +73,8 @@ SANDBOX = "/usr/bin/sandbox-exec"
 SYSCTL = "/usr/sbin/sysctl"
 VM_STAT = "/usr/bin/vm_stat"
 LSOF = "/usr/sbin/lsof"
+TOP = "/usr/bin/top"
+HEAVY_GB = 8         # a program that holds more than this is a heavy one (the room command)
 EXPIRY_MARGIN = 30   # a loaded model must stay this long, so the session's first request does not load it anew
 GIB = 1024 ** 3
 TOOLS = "Read,Grep,Glob"   # in code, never configurable: the local lane is read-only
@@ -485,6 +488,66 @@ def check_memory(config, model_bytes):
     if free < need:
         raise later("memory", "%.0f GB of memory free or reclaimable, the job needs %.0f GB (model and reserve)"
                     % (free / GIB, need / GIB))
+
+
+def heavy_programs():
+    """[(bytes, pid, name)] of the programs that hold more than HEAVY_GB, largest first. From top: its MEM column is the
+    memory a program really holds, compressed and GPU memory included, which ps does not show."""
+    try:
+        text = output([TOP, "-l", "1", "-o", "mem", "-n", "10", "-stats", "pid,mem,command"])
+        rows = [re.match(r"\s*(\d+)\*?\s+(\d+(?:\.\d+)?)([BKMGT])[+-]?\s+(.*?)\s*$", line)
+                for line in re.split(r"(?m)^PID\s.*$", text, maxsplit=1)[1].splitlines() if line.strip()]
+        held = [(float(r[2]) * 1024 ** "BKMGT".index(r[3]), int(r[1]), shown_text(r[4])) for r in rows]
+        if not held:
+            raise ValueError
+    except (OSError, ValueError, IndexError, TypeError, subprocess.SubprocessError):
+        raise later("memory", "the programs of this machine cannot be listed")
+    return sorted((h for h in held if h[0] > HEAVY_GB * GIB), reverse=True)
+
+
+def slot_held(slots):
+    """True while a local job holds one of the lane's slots."""
+    for number in range(1, MAX_JOBS + 1):
+        try:
+            fd = os.open(os.path.join(slots, "slot-%d.lock" % number), os.O_RDWR)
+        except OSError:
+            continue
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return True
+        finally:
+            os.close(fd)
+    return False
+
+
+def room(size_gb, stdout):
+    """The gate every heavy local program asks first: exit 0 when macOS reports no memory pressure, size_gb and the
+    reserve are free and no other heavy program runs; else exit 9 with the reason. A check, not a reservation."""
+    reserve = load_config()["reserve_gb"]
+    two = "; never two heavy programs at once"
+    if slot_held(slot_dir()):
+        raise later("busy", "a local job is running" + two)
+    level, free = read_memory()
+    if level > 1:
+        raise later("memory", "macOS reports memory pressure (level %d)" % level)
+    if free < (size_gb + reserve) * GIB:
+        raise later("memory", "%.0f GB of memory free or reclaimable, %.0f GB needed (%g GB asked and %d GB reserve)"
+                    % (free / GIB, size_gb + reserve, size_gb, reserve))
+    heavy = heavy_programs()
+    if heavy:
+        size, pid, name = heavy[0]
+        raise later("busy", "%s (pid %d) holds %.0f GB of memory%s" % (name, pid, size / GIB, two))
+    print("room: ok, %.0f GB free or reclaimable for the %g GB asked and the %d GB reserve" % (free / GIB, size_gb, reserve),
+          file=stdout)
+    return 0
+
+
+def size_in_gb(text):
+    value = float(text)
+    if not 0 < value <= 4096:
+        raise ValueError(text)
+    return value
 
 
 def running_models(host, port, timeout=10):
@@ -936,6 +999,8 @@ def parse_args(argv):
     for name in ("on", "reset"):
         sub.add_parser(name, help="picture, batch, firstpass: is it on / start the self-watch over").add_argument("kind",
                                                                                                    choices=[*DIRECT, *WATCHED])
+    sub.add_parser("room", help="ask before any heavy local program: is there memory for it now? (exit 0, or 9)") \
+        .add_argument("gb", type=size_in_gb, help="the memory the program will take, in GB")
     sub.add_parser("check", help="prove the lane is local; starts nothing")
     sub.add_parser("fence-check", help="macOS: the fence holds and the probe notices an open one")
     sub.add_parser("hud-probe", help="for the HUD: Ollama up and the model in memory, as JSON")
@@ -1246,6 +1311,8 @@ def main(argv=None, stdin=None, stdout=None, stderr=None, claude=None, sandbox=S
             seen = hud_probe() if args.command == "hud-probe" else hud_jobs(state_dir(), time.time())
             print(json.dumps(seen), file=stdout)
             return 0
+        if args.command == "room":
+            return room(args.gb, stdout)
         if args.command == "measure":
             return measure(args, stdout)
         if args.command == "measured":

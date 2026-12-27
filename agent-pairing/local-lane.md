@@ -138,6 +138,8 @@ Supervision, cheapest first:
 
 ## The machine comes first
 
+- **Every heavy local program asks first**, inside the lane or not: before any local program over 8 GB (picture models, 3D renders, big conversions) run `python3 <plugin-dir>/agent-pairing/scripts/local-job.py room <GB>`. Exit 0: macOS reports no pressure, `<GB>` plus `reserve_gb` are free or reclaimable, and no other heavy program runs (none holding over 8 GB, no lane job). Exit 9: one sentence says why; do the work later or a smaller way. It is a check, not a reservation: ask right before the start.
+
 Checked before a job is queued and again before it starts; a reading that fails refuses the job.
 
 - Memory: no start when macOS reports a pressure level above normal (`kern.memorystatus_vm_pressure_level` above 1), or when free + inactive + purgeable memory is below the model's size plus `reserve_gb`. A model that is in memory already counts as paid for.

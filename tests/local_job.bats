@@ -46,7 +46,9 @@ STUB
   printf '#!/bin/bash\ncat "${0%%/*}/pressure"\n' >"$T/bin/sysctl"
   printf '#!/bin/bash\ncat "${0%%/*}/pages"\n' >"$T/bin/vm_stat"
   printf '#!/bin/bash\ncat "${0%%/*}/listener"\n' >"$T/bin/lsof"
-  chmod +x "$T/bin/claude" "$T/bin/sandbox-exec" "$T/bin/sysctl" "$T/bin/vm_stat" "$T/bin/lsof"
+  printf '#!/bin/bash\ncat "${0%%/*}/programs"\n' >"$T/bin/top"
+  chmod +x "$T/bin/claude" "$T/bin/sandbox-exec" "$T/bin/sysctl" "$T/bin/vm_stat" "$T/bin/lsof" "$T/bin/top"
+  programs '4242  1665M  WindowServer'
   printf 'p1\ncollama\nf3\n' >"$T/bin/listener"
   echo 1 >"$T/bin/pressure"
   memory 100
@@ -60,6 +62,7 @@ module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 tools = os.environ["TEST_TOOLS"]
 module.SYSCTL, module.VM_STAT, module.LSOF = tools + "/sysctl", tools + "/vm_stat", tools + "/lsof"
+module.TOP = tools + "/top"
 module.EXPIRY_MARGIN = float(os.environ.get("TEST_MARGIN", "30"))
 sys.exit(module.main(sys.argv[3:], sandbox=sys.argv[2]))
 PY
@@ -92,6 +95,11 @@ memory() {
   local pages=$(($1 * 65536))   # 16 KiB pages
   printf 'Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free: %s.\nPages active: 999999999.\nPages inactive: %s.\nPages purgeable: %s.\n' \
     $((pages / 2)) $((pages / 4)) $((pages / 4)) >"$BATS_TEST_TMPDIR/bin/pages"
+}
+
+# programs LINE...: what the stub top lists, below its header
+programs() {
+  { printf 'Processes: 500 total\nPhysMem: 30G used.\n\nPID    MEM    COMMAND\n'; printf '%s\n' "$@"; } >"$BATS_TEST_TMPDIR/bin/programs"
 }
 
 # loaded CTX: the model is in memory already, held with that context
@@ -1065,4 +1073,59 @@ PY
   [ "$status" -eq 0 ]
   [[ "$output" == *"code       on   2 case(s): with 1000, good 1 of 2 | without 2070, good 1 of 1"* ]]
   [[ "$output" == *"route      on   not measured"* && "$output" == *"firstpass  on   not measured"* ]]
+}
+
+# the memory gate every heavy local program asks first (T20261226-246737)
+@test "room: yes when macOS reports no pressure, the amount and the reserve are free and no heavy program runs" {
+  run job room 20
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [[ "$output" == "room: ok, 100 GB free or reclaimable for the 20 GB asked and the 20 GB reserve" ]]
+  memory 40
+  run job room 20
+  [ "$status" -eq 0 ]
+  memory 30
+  run job room 20
+  [ "$status" -eq 9 ]
+  [[ "$output" == "local-job: not now: 30 GB of memory free or reclaimable, 40 GB needed (20 GB asked and 20 GB reserve)" ]]
+  memory 100
+  echo 2 >"$BATS_TEST_TMPDIR/bin/pressure"
+  run job room 9
+  [ "$status" -eq 9 ]
+  [[ "$output" == "local-job: not now: macOS reports memory pressure (level 2)" ]]
+  [ ! -e "$CCXP_LOCAL_DIR/jobs" ]
+}
+
+@test "room: no while another heavy program runs: one over 8 GB, or a local job in a slot" {
+  programs '4242  8192M-  WindowServer'              # 8 GB is not over 8 GB
+  run job room 9
+  [ "$status" -eq 0 ]
+  programs '77    900M    zsh' '4243* 12G+    Python Helper' '4244  9000M   ollama'
+  run job room 9
+  [ "$status" -eq 9 ]
+  [[ "$output" == "local-job: not now: Python Helper (pid 4243) holds 12 GB of memory; never two heavy programs at once" ]]
+  programs '4244  9000M+  ollama'
+  run job room 9
+  [ "$status" -eq 9 ]
+  [[ "$output" == *"ollama (pid 4244) holds 9 GB"* ]]
+  programs '4242  1665M  WindowServer'
+  hold 1
+  run job room 9
+  [ "$status" -eq 9 ]
+  [[ "$output" == "local-job: not now: a local job is running; never two heavy programs at once" ]]
+}
+
+@test "room: an unreadable machine says no, and a size that is no positive number is a usage error" {
+  echo 'top: cannot run' >"$BATS_TEST_TMPDIR/bin/programs"
+  run job room 9
+  [ "$status" -eq 9 ]
+  [[ "$output" == *"the programs of this machine cannot be listed"* ]]
+  : >"$BATS_TEST_TMPDIR/bin/pages"
+  run job room 9
+  [ "$status" -eq 9 ]
+  [[ "$output" == *"the memory state of this machine cannot be read"* ]]
+  local bad
+  for bad in 0 -1 lots nan inf; do
+    run job room "$bad"
+    [ "$status" -eq 2 ] || { echo "$bad: $status $output"; false; }
+  done
 }
