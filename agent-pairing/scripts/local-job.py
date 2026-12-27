@@ -93,6 +93,8 @@ DIRECT = {"picture": "picture checks", "batch": "batches"}
 WATCHED = {"route": "the routing gate", "code": "local coding", "firstpass": "the first pass", "scout": "reading lists"}
 USES = (*WATCHED, *DIRECT)   # the order of the report
 # --form places (lookup only): the reading list of scout.py, which checks every line itself and keeps its own card
+WATCH_EVERY = 10   # requests of a picture or batch run between two looks at the size of the lane's own model
+SAME_EXPIRY = 5    # seconds by which the time the model leaves memory may differ from what the lane last saw
 FOR_WAIT = 120   # seconds the local try of a Claude job waits for the lane's one slot
 # why a dispatch went to a Claude model: the only words job-route.py writes and the report and the HUD read
 CAUSES = ("class", "no-local-step", "local-passed", "local-failed", "step-refused", "lane-busy", "lane-off", "green",
@@ -110,6 +112,7 @@ DEFAULT_CONFIG = {
     "context": 65536,      # tokens the model is loaded with; its own default can be several times that
     "keep_alive": 60,      # seconds the model stays in memory after the last request
     "reserve_gb": 20,      # memory left for everything else, on top of the model
+    "grow_gb": 21,         # growth of the model during a picture or batch run at which the lane unloads and loads it anew
     "second_model": "",    # another installed model for --second (a second opinion)
     "scout": True,         # the reading list before a job (scout.py); counts only where the lane is set up
     "picture": True,       # the off switch of closed questions about pictures
@@ -209,7 +212,7 @@ def load_config():
         if type(config[key]) not in (int, float) or not 0 < config[key] <= 86400:
             raise refuse("config", "%s must be seconds, above 0 and at most a day" % key)
     for key, low, high in (("max_jobs", 1, MAX_JOBS), ("context", 4096, 262144), ("keep_alive", 30, 600),
-                           ("reserve_gb", 0, 4096)):
+                           ("reserve_gb", 0, 4096), ("grow_gb", 1, 4096)):
         if type(config[key]) is not int or not low <= config[key] <= high:
             raise refuse("config", "%s must be a whole number from %d to %d" % (key, low, high))
     if not isinstance(config["second_model"], str) or any(type(config[k]) is not bool for k in ("scout", "route", "firstpass", "code", *DIRECT)):
@@ -574,13 +577,19 @@ def running_model(host, port, model):
     return next((m for m in running_models(host, port) if m.get("name") in (model, model + ":latest")), None)
 
 
-def seconds_left(loaded):
-    """Seconds until the model leaves memory; 0 when Ollama's time cannot be read."""
+def leaves_at(loaded):
+    """The time the model leaves memory, in epoch seconds; 0 when Ollama's time cannot be read."""
     text = re.sub(r"\.\d+", "", str(loaded.get("expires_at"))).replace("Z", "+00:00")
     try:
-        return datetime.datetime.fromisoformat(text).timestamp() - time.time()
+        return datetime.datetime.fromisoformat(text).timestamp()
     except (ValueError, OverflowError, OSError):
         return 0
+
+
+def seconds_left(loaded):
+    """Seconds until the model leaves memory; 0 when Ollama's time cannot be read."""
+    at = leaves_at(loaded)
+    return at - time.time() if at else 0
 
 
 def wait_until_stable(config, sandbox, proof):
@@ -628,6 +637,71 @@ def load_model(config, host, port, entry, timeout):
         raise Fail(5, "ollama", "Ollama did not load the model")
     check_context(config, loaded)
     return loaded
+
+
+# ---- the lane's own model in memory -------------------------------------------------------------------------------
+
+def own_mark():
+    """Per machine, like the slots: the model server is."""
+    return os.path.join(slot_dir(), "loaded.json")
+
+
+def own_size(config, loaded):
+    """The size the lane's model had when the lane loaded it, or None when the one in memory is not the lane's: it is the
+    lane's while the time it leaves memory is the one the lane last saw, that is, nobody else has used it since."""
+    try:
+        with open(own_mark(), encoding="utf-8") as fh:
+            mark = json.load(fh)
+        if mark["model"] == config["model"] and mark["size"] > 0 and abs(mark["leaves_at"] - leaves_at(loaded)) <= SAME_EXPIRY:
+            return mark["size"]
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return None
+
+
+def mark_own(config, host, port, size):
+    """Written when the lane has loaded the model and after its last request to it. Never fails the job."""
+    try:
+        loaded = running_model(host, port, config["model"])
+        if loaded:
+            write_private(own_mark(), json.dumps({"model": config["model"], "size": size, "leaves_at": leaves_at(loaded)}))
+    except (Fail, OSError):
+        pass
+
+
+class MemoryWatch:
+    """What a picture or batch run asks before each request: why to stop, or None. The server keeps some memory of every
+    request with a picture, so every WATCH_EVERY requests the size of the model is read; grown by more than grow_gb since
+    the lane loaded it, it is unloaded (all of it comes back) and loaded anew. size None: the lane did not load the model,
+    and then it is never unloaded."""
+
+    def __init__(self, config, host, port, entry, size, timeout):
+        self.config, self.host, self.port, self.entry, self.size, self.timeout = config, host, port, entry, size, timeout
+        self.asked = self.unloads = 0
+
+    def __call__(self):
+        why = memory_stop()
+        if not why and self.size and self.asked % WATCH_EVERY == 0:
+            why = self.trim()
+        self.asked += 1
+        return why
+
+    def trim(self):
+        model = self.config["model"]
+        try:
+            loaded = running_model(self.host, self.port, model)
+            if not loaded or number_of(loaded.get("size")) <= self.size + self.config["grow_gb"] * GIB:
+                return None
+            call(self.host, self.port, "/api/generate", {"model": model, "keep_alive": 0, "stream": False}, self.timeout)
+            deadline = time.monotonic() + EXPIRY_MARGIN
+            while running_model(self.host, self.port, model) and time.monotonic() < deadline:
+                time.sleep(0.5)
+            self.unloads += 1
+            check_memory(self.config, self.entry.get("size"))
+            load_model(self.config, self.host, self.port, self.entry, self.timeout)
+        except Fail as exc:
+            return "memory" if exc.code == 9 else "no-answer"
+        return None
 
 
 # ---- records and slots ---------------------------------------------------------------------------------------------
@@ -803,6 +877,21 @@ def inside(folder, path):
     return real if real.startswith(folder.rstrip("/") + "/") and os.path.isfile(real) else None
 
 
+def json_body(answer):
+    """The one JSON array or object of an answer, without the sentence or code fence around it: what runs from the first
+    opening bracket to the last closing one, when that reads as one value. Else the answer as it is (without a fence that
+    is all of it), for the check to refuse: two values, a broken one or a stray bracket in the text do not read as one."""
+    found = re.search(r"[\[{].*[\]}]", answer, re.S)
+    if found:
+        try:
+            json.loads(found.group())
+            return found.group()
+        except (ValueError, RecursionError):
+            pass
+    fenced = re.fullmatch(r"\s*```[a-z]*\n(.*?)\n?```\s*", answer, re.S)
+    return fenced.group(1) if fenced else answer.strip()
+
+
 def check_answer(check, answer, folder, expect):
     """(reason or None, the text to keep). Reasons are codes: they never quote the answer."""
     if check == "file-line":
@@ -824,8 +913,7 @@ def check_answer(check, answer, folder, expect):
             if not 1 <= line <= lines:
                 return "check-bad-reference", answer
     elif check == "json":
-        fenced = re.fullmatch(r"\s*```[a-z]*\n(.*?)\n?```\s*", answer, re.S)
-        body = fenced.group(1) if fenced else answer.strip()
+        body = json_body(answer)
         try:
             items = json.loads(body)
         except (ValueError, RecursionError):
@@ -1147,7 +1235,7 @@ def run_job(args, stdin, stdout, stderr, claude, sandbox):
     bind_checks(number, args, stderr)
     save = lambda: write_private(record_path, json.dumps(record))
     save()
-    slot, ran = None, False
+    slot, ran, own = None, False, None
     try:
         slot = acquire_slot(slot_dir(), config["queue_timeout"], config["max_jobs"])
         # again: the wait may have been long, and the model, the server or the memory may have changed
@@ -1157,7 +1245,13 @@ def run_job(args, stdin, stdout, stderr, claude, sandbox):
         record.update(state="running", started_at=started, deadline=started + 2 * timeout + 120)
         save()
         stay = seconds_left(loaded) if loaded else 0
-        loaded = loaded or load_model(config, host, port, entry, timeout)
+        if loaded:
+            own = own_size(config, loaded)
+        else:
+            loaded = load_model(config, host, port, entry, timeout)
+            own = number_of(loaded.get("size")) or None
+            if own:
+                mark_own(config, host, port, own)
         record.update(memory_bytes=loaded.get("size"), context=loaded.get("context_length"))
         summary, rest = "", None
         if direct:
@@ -1168,13 +1262,15 @@ def run_job(args, stdin, stdout, stderr, claude, sandbox):
             # the trial: thinking helps with pictures (32 of 33, not 28) and hurts batches; only a model that has it
             think = args.kind == "picture" and "thinking" in entry["capabilities"]
             chat = direct_chat(config, host, port, entry, loaded, stay, timeout, think)
+            watch = MemoryWatch(config, host, port, entry, own, timeout)
             ran = True
             if args.kind == "picture":
-                reason, answer, used, summary = local_direct.run_pictures(requests, args.answer == "value", chat,
-                                                                          memory_stop)
+                reason, answer, used, summary = local_direct.run_pictures(requests, args.answer == "value", chat, watch)
             else:
-                reason, answer, used, summary, rest = local_direct.run_batch(requests, asked, folder, chat,
-                                                                             memory_stop, args.expect, positions)
+                reason, answer, used, summary, rest = local_direct.run_batch(requests, asked, folder, chat, watch,
+                                                                             args.expect, positions)
+            if watch.unloads:
+                summary += " unloads=%d" % watch.unloads
             stats = {"tool_calls": 0, "input_tokens": used[0], "cache_read_tokens": 0, "output_tokens": used[1],
                      "denied": 0}
         else:
@@ -1219,6 +1315,8 @@ def run_job(args, stdin, stdout, stderr, claude, sandbox):
             print("%s failed reason=%s" % (label, exc.reason), file=stdout)
         raise
     finally:
+        if own:
+            mark_own(config, host, port, own)
         if slot is not None:
             os.close(slot)
 

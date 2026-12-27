@@ -486,7 +486,24 @@ PY
   answer '[{"file":"a\u0000b"}]'
   run $x --expect 1; [ "$status" -eq 7 ]; [[ "$output" == *reason=check-file* ]]
   answer 'here you go: []'
-  run $x --expect 1; [ "$status" -eq 7 ]; [[ "$output" == *reason=check-not-json* ]]
+  run $x --expect 1; [ "$status" -eq 7 ]; [[ "$output" == *reason=check-count* ]]
+}
+
+@test "extract check: the one JSON value inside other text is judged; two values or broken JSON fail as before" {
+  local x="job run --kind extract --dir $BATS_TEST_TMPDIR/work --expect 1" text
+  for text in $'Here is the array for the one file.\n[{"file":"app.py","n":"a ] b"}]' \
+              $'Here you go:\n```json\n[{"file":"app.py"}]\n```\nThat is all.' '[{"file":"app.py"}] (one object)'; do
+    answer "$text"
+    run $x
+    [ "$status" -eq 0 ] || { echo "$text"; return 1; }
+    jq -e '. == [{"file":"app.py"}] or . == [{"file":"app.py","n":"a ] b"}]' "$(sed -n 's/.* result=\([^ ]*\) .*/\1/p' <<<"$output")"
+  done
+  for text in 'first [{"file":"app.py"}] or [{"file":"app.py"}]' 'see [1]: [{"file":"app.py"}]' 'here: [{"file":"app.py"},{"file":' \
+              'here: [{"file":"app.py","q":["x"]}' 'here: {"items": [{"file":"app.py"}]' 'no JSON here' 'x {"file":"app.py"} and {"file":"b"}'; do
+    answer "$text"
+    run $x
+    [ "$status" -eq 7 ] && [[ "$output" == *reason=check-not-json* ]] || { echo "$text"; return 1; }
+  done
 }
 
 @test "a failed session is a failed job; old records and results go, a dead running job reads died" {
@@ -942,6 +959,72 @@ found() { local n; for n in "$@"; do say "{\"items\":[{\"quote\":\"pump $n is la
   run batch "x" --file '*.txt'
   [ "$status" -eq 9 ]; [[ "$output" == *"reason=memory"* ]]
   [ "$(chat_count)" = 1 ]
+  score | grep -Eq '^local +batch +0 +0 +1$'
+}
+
+# ---- the model's memory during a long run (T20261227-136118) ----
+
+GB=1073741824
+# grows BYTES-AT-LOAD BYTES-PER-REQUEST; files N: that many one-line files, so a batch of N requests
+grows() { echo "$1" >"$BATS_TEST_TMPDIR/ollama/load_size"; echo "$2" >"$BATS_TEST_TMPDIR/ollama/grow"; }
+files() { local i; for ((i = 10; i < 10 + $1; i++)); do echo "line of file $i" >"$BATS_TEST_TMPDIR/work/$i.txt"; done; replies "$(say '{"items":[]}')"; }
+keeps() { loads | jq -sc 'map(.keep_alive)'; }
+
+@test "batch: the lane's own model grown past its limit is unloaded, loaded again and the run goes on" {
+  files 25; grows $((25 * GB)) $((3 * GB))
+  run batch "x" --file '*.txt'
+  [ "$status" -eq 0 ] && [[ "$output" == *"pieces=25 failed_pieces=0 "*" unloads=2"* ]]
+  [ "$(chat_count)" = 25 ]
+  [ "$(keeps)" = '[60,0,60,0,60]' ]                                   # before request 11 and before request 21
+}
+
+@test "picture: the same watch between pictures; under the limit nothing is unloaded, and the limit is a config key" {
+  sees; png a.png one; replies "$(say '{"answer":"yes"}')"
+  grows $((25 * GB)) "$GB"
+  local q; q=$(printf 'question %s?\n' {1..12})
+  run picture "$q" --file a.png
+  [ "$status" -eq 0 ] && [[ "$output" != *unloads=* ]]                 # 35 GB after ten requests: under 25 + 21
+  [ "$(keeps)" = '[60]' ]
+  echo '{"models":[]}' >"$BATS_TEST_TMPDIR/ollama/ps.json"
+  config '.grow_gb = 5'
+  run picture "$q" --file a.png
+  [ "$status" -eq 0 ] && [[ "$output" == *" unloads=1"* ]]
+  config '.grow_gb = 0'
+  run picture "$q" --file a.png
+  [ "$status" -eq 2 ] && [[ "$output" == *"grow_gb"* ]]
+}
+
+@test "a model the lane did not load is never unloaded, however large" {
+  files 12
+  jq -nc --argjson s $((90 * GB)) '{models: [{name: "stub:1b", size: $s, context_length: 65536, expires_at: "2099-01-01T00:00:00Z"}]}' \
+    >"$BATS_TEST_TMPDIR/ollama/ps.json"
+  run batch "x" --file '*.txt'
+  [ "$status" -eq 0 ] && [[ "$output" != *unloads=* ]]
+  [ -z "$(loads)" ]
+}
+
+@test "a model the lane loaded stays its own for the next job, until another program uses it" {
+  files 2; grows $((25 * GB)) 0
+  run batch "x" --file '*.txt'; [ "$status" -eq 0 ]
+  jq -c --argjson s $((60 * GB)) '.models[0].size = $s' "$BATS_TEST_TMPDIR/ollama/ps.json" >"$BATS_TEST_TMPDIR/grown"
+  cp "$BATS_TEST_TMPDIR/grown" "$BATS_TEST_TMPDIR/ollama/ps.json"
+  run batch "x" --file '*.txt'                                        # a short run sees it at its first request
+  [ "$status" -eq 0 ] && [[ "$output" == *" unloads=1"* ]]
+  [ "$(keeps)" = '[60,0,60]' ]
+  # another program's request moves the time it leaves memory: no longer the lane's
+  jq -c '.models[0].expires_at = "2099-01-01T00:05:00Z"' "$BATS_TEST_TMPDIR/grown" >"$BATS_TEST_TMPDIR/ollama/ps.json"
+  run batch "x" --file '*.txt'
+  [ "$status" -eq 0 ] && [[ "$output" != *unloads=* ]]
+  [ "$(keeps)" = '[60,0,60]' ]
+}
+
+@test "batch: no memory for the model after the unload stops the run as not now, not held against the model" {
+  files 12; grows $((25 * GB)) $((3 * GB))
+  memory 1; cp "$BATS_TEST_TMPDIR/bin/pages" "$BATS_TEST_TMPDIR/ollama/pages_after_unload"; memory 100
+  run batch "x" --file '*.txt'
+  [ "$status" -eq 9 ] && [[ "$output" == *"reason=memory"* ]]
+  [ "$(chat_count)" = 10 ]
+  [ "$(keeps)" = '[60,0]' ]
   score | grep -Eq '^local +batch +0 +0 +1$'
 }
 

@@ -35,6 +35,8 @@ echo "every delayed shipment, keys part and days" | python3 <plugin-dir>/agent-p
 - **A batch keeps its good part**: the result holds only items whose quote stands in the file, the others go to `rejected=<file>` beside it; a reply that cannot be read gets its piece asked once in two halves.
 - **9 of 10**: at least 9 of 10 pieces and 9 of 10 items good is exit 0, `partial` (card good), else exit 7 (card redone); `missing_pieces=` can be asked alone with `--only n,n` (same files and `--piece-bytes`).
 - **Stops early**: macOS memory pressure (exit 9), or no answer from the server, three requests in a row or for all of them (exit 6). Neither counts against the model.
+- **The model's memory is watched**: the server keeps some of every picture (measured: about 0.1 GB, 25 GB up to 78 GB). Every 10 requests the model's `size` in `/api/ps` is read; grown by more than `grow_gb` (21, about 46 GB for a 25 GB model) since the lane loaded it, it is unloaded, loaded anew and the run goes on (`unloads=n` in the summary line).
+  - **Only the lane's own model**: one the lane loaded and nothing else has used since (the time it leaves memory is the one the lane last saw, kept in `loaded.json` beside the job slots). Any other model is never unloaded.
 - **Switches**: on by default where the lane is set up. Off with `"picture": false` / `"batch": false` in the lane's config, or `CCXP_PICTURE=0` / `CCXP_BATCH=0`. `local-job.py on picture|batch` says which (exit 10 when off).
 - **Self-watch**: 3 redone among the last 20 judged local jobs of a kind (a Claude job of the same kind does not count) (under 9 of 10) switches that kind off and prints one line for the owner; relay it. `local-job.py reset picture|batch|scout|firstpass|code|route` after a fix.
 - **Routing**: what the gate sent local for a Claude job (its one local try, or its steps) is also the gate's card, one a job: good when a try passed, redone when it only failed. Off, the gate only reminds. Local coding has its own card (`code`).
@@ -150,6 +152,7 @@ echo "<the question>" | python3 <plugin-dir>/agent-pairing/scripts/local-job.py 
 ```
 
 - `--checks`: acceptance checks bound to the job's number; run them after it: `verify-delivery.sh --accept-only --job <n> <result-file>` (`delivery.md`).
+- An `extract` answer may hold a sentence or a code fence around its one JSON array: that is taken off and the array is judged. Two values, broken JSON or a stray bracket in the text fail (`check-not-json`).
 - An `extract` answer with quotes: the model is told to write `「」` for a double quote inside one; a quote not in its file fails the job (`reason=check-quote:..`, the numbers of the bad ones), and the result file keeps every item.
 
 - Run it with `run_in_background: true` like any job: the dispatcher never waits for it in the same turn. No Agent call, no `ledger.sh start`, no `queue add`.
@@ -216,7 +219,7 @@ The session is headless Claude Code with `--restricted`, the tools `Read`, `Grep
 
 ```json
 {"url": "http://127.0.0.1:11434", "model": "qwen4:35b-a3b-nvfp4", "second_model": "", "scout": true, "picture": true, "batch": true, "route": true, "firstpass": true, "timeout": 600, "queue_timeout": 1800,
- "max_jobs": 1, "context": 65536, "keep_alive": 60, "reserve_gb": 20,
+ "max_jobs": 1, "context": 65536, "keep_alive": 60, "reserve_gb": 20, "grow_gb": 21,
  "kinds": {"lookup": {"check": "file-line", "hint": "..."}, "extract": {"check": "json", "hint": "..."}}}
 ```
 
@@ -225,6 +228,6 @@ The default model:
 - `qwen4:35b-a3b-nvfp4` (Ollama library, an MLX model). It is not installed by this plugin: `ollama pull qwen4:35b-a3b-nvfp4`, or name another local model in `model`.
 - About 36 GB on disk; at a 64k context about 24 GB in memory, with about 32 GB the most seen (one Mac, one small trial).
 - A start asks for its size on disk plus `reserve_gb` to be free or reclaimable, about 54 GB with the defaults.
-- Limits during a run: only `timeout` ends a session that loops. Nothing watches memory or the number of tool calls after the start.
+- Limits during a run: only `timeout` ends a session that loops, and nothing watches its memory or its number of tool calls. A picture or batch run watches the pressure and the model's size ("Pictures and batches").
 
 `kinds` replaces the default list (`picture` and `batch` are not in it; their switches turn them off). `check` is `file-line`, `json` or `none`; `hint` is added to the question. Records (number, title, kind, times, token counts, memory of the model; no question and no answer) and results are kept 14 days under `state/ccxp-local/` in the profile folder.
