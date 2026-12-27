@@ -34,7 +34,7 @@ scheduled: 2026-12-21
 
 ## Skills invoked
 
-- TDD (`ccxp-skills:tdd`): no skill call; tests were written first and seen failing
+- TDD (`ccxp-skills:tdd`): no skill call; tests were seen failing first for the batch, queued-job and memory gate changes, the mark tests were not run before the change
 - Verification (`/check done`): `/pr address` gates
 - Diagnosing bugs (`/diagnose`): no
 - Receiving code review: the review comments on the three PRs
