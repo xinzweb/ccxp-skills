@@ -79,7 +79,7 @@ echo "<question>" | python3 <plugin-dir>/agent-pairing/scripts/local-job.py run 
 - A good answer may make the Claude job unnecessary: read the result first. Only a result that is not good goes on (in RED: queued).
 - Never local: secrets, hooks, release and migration scripts, a merge decision, law, money, health. Those are Claude classes (`ops`, `advice`).
 - **Off**: `"route": false` in the lane's config, or `CCXP_ROUTE=0`. Then, and only then, `ledger.sh` asks with a note as before (`CCXP_LOCAL_REMIND=0` turns it off). GREEN and a machine without the lane: no change.
-- **Counted**: each dispatch adds a line (class, lane, outcome; no title or reason) to `route.jsonl` in the lane's state folder. `ledger.sh checks score` prints the classes sent to Claude, the local tries, the `--no-local` overrides and the refusals; the HUD `LOCAL` row shows the share of today's jobs that went local.
+- **Counted**: each dispatch adds a line (class, lane, outcome; no title or reason) to `route.jsonl` in the lane's state folder. `ledger.sh checks score` prints the classes sent to Claude, the local tries, the `--no-local` overrides and the refusals; the HUD `LOCAL` row shows the share of today's jobs done locally (jobs, not tokens). A queued job counts as a Claude job once it starts.
 - **Scorecard**: `ledger.sh checks score` prints good / redone / unmarked by lane and kind. good = every check passed the first time; a result nobody checked stays unmarked (a batch with items is checked by the launcher, above) (a Claude job is counted only when it has checks). It holds no question, file name or title.
 
 ## First pass inside a job (first-pass.py)

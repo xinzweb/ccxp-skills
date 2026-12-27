@@ -17,7 +17,7 @@ export const LEGEND: readonly LegendGroup[] = [
       e('🅿️', 'parked: jobs first, then threads', 'READY 🅿️ 2'),
       e('🙋', 'threads waiting on you', 'threads 🙋2'),
       e('📂', 'open threads', 'threads 📂5'),
-      e('✅', 'tasks finished in the last 24 hours (AVG = per day over 28 days)', '✅ 23/24h ▲ AVG(28d) = 10.3/day'),
+      e('✓', 'tasks finished in the last 24 hours (AVG = per day over 28 days)', '✓ 23/24h ▲ AVG(28d) = 10.3/day'),
     ],
   },
   {
@@ -36,11 +36,11 @@ export const LEGEND: readonly LegendGroup[] = [
     name: 'AUTOPILOT',
     row: 'the unattended /drive loop',
     entries: [
-      e('✅', 'tasks merged in the last 24 hours', '✅ 8/24h'),
+      e('✓', 'tasks merged in the last 24 hours (and after the loop count, the tasks merged so far)', '✓ 8/24h'),
       e('🔁', 'loops run in them', '🔁26'),
-      e('▲', 'more than your own average per day', '✅ 8/24h ▲'),
-      e('▼', 'fewer than your own average per day', '✅ 3/24h ▼'),
-      e('~', 'an estimate: the history is younger than 24 hours (no arrow)', '✅ ~8/24h'),
+      e('▲', 'more than your own average per day', '✓ 8/24h ▲'),
+      e('▼', 'fewer than your own average per day', '✓ 3/24h ▼'),
+      e('~', 'an estimate: the history is younger than 24 hours (no arrow)', '✓ ~8/24h'),
       e('⏸', 'paused', 'AP ⏸ paused'),
       e('⚠', 'loops in a row that got stuck', 'AP on 2/6h ⚠3'),
     ],
@@ -84,8 +84,8 @@ export const LEGEND: readonly LegendGroup[] = [
     name: 'CI AND NIGHTLY',
     row: 'the one configured CI workflow and the nightly build',
     entries: [
-      e('✓', 'passing', 'CI (Nightly) ✓ passing'),
-      e('✗', 'failed (see FAILURE below)', 'CI (Nightly) ✗ failing 10-28'),
+      e('✓', 'passing (drawn green, like every tick: success or done)', 'CI (Nightly) ✓ passing'),
+      e('✗', 'failed (drawn red, like every cross; see FAILURE below)', 'CI (Nightly) ✗ failing 10-28'),
       e('◐', 'running', 'CI (Nightly) ◐ running'),
       e('?', 'unknown: cancelled or skipped', 'CI (Nightly) ? unknown'),
       e('+', 'nightly day: every run succeeded', 'nightly +-++.-+'),
@@ -98,7 +98,7 @@ export const LEGEND: readonly LegendGroup[] = [
     name: 'FAILURE',
     row: 'how a failure looks (retro style, with and without NO_COLOR)',
     entries: [
-      e('✗', 'bold and underlined, with the cross; amber in colour, plain with NO_COLOR; never red, never reverse video', 'CI (Nightly) ✗ failing 10-28'),
+      e('✗', 'the cell is bold and underlined; its text is amber, never red, and the cross alone is red; plain with NO_COLOR; never reverse video', 'CI (Nightly) ✗ failing 10-28'),
     ],
   },
   {
@@ -120,8 +120,8 @@ export const LEGEND: readonly LegendGroup[] = [
       e('!', 'after the llama: a local job failed in the last hour; in the details row: the machine is under memory pressure', '🦙!'),
       e('▶', 'details row: the first local job running now (+n = more)', '▶ r9 find handler 3m +1'),
       e('⏳', 'details row: local jobs waiting their turn, and the first of them', '⏳ 2 r10 read files'),
-      e('%', "details row: the share of today's jobs that went local (local jobs ended, against those plus Claude jobs dispatched)", 'local 40%'),
-      e('✅', 'details row: local jobs done today', '✅ 9'),
+      e('%', "details row: the share of today's jobs done locally, by jobs not tokens (local jobs done, against those plus Claude jobs started; a failed local job and a queued Claude job do not count)", 'local 40%'),
+      e('✓', 'details row: local jobs done today', '✓ 9'),
       e('✗', 'details row: local jobs failed today (only above 0)', '✗ 1'),
     ],
   },
@@ -130,7 +130,7 @@ export const LEGEND: readonly LegendGroup[] = [
     row: 'separators and the weekly trend sparklines',
     entries: [
       e('│', 'separates cells in the band', 'CI ✓ passing │ ctx 64%'),
-      e('|', 'separates groups in a details row', 'WORKING 🔨 3 | ✅ 23/24h'),
+      e('|', 'separates groups in a details row', 'WORKING 🔨 3 | ✓ 23/24h'),
       e('…', 'text cut to fit the terminal width', 'acme/very-long-na…'),
       e('▇', 'trend: one block per week, the last 5 full weeks, then this week so far marked *', '📋44 🟢30 ▇▇▆▆▅▅* -9'),
       e('±', 'trend: no change since the end of last week', '📋44 ▇▇▆▆▅▅* ±0'),
@@ -142,7 +142,7 @@ export const LEGEND: readonly LegendGroup[] = [
 export function legendText(): string {
   const out: string[] = [
     'Every glyph the HUD draws, by row. Each line: glyph, meaning, an example of how it reads.',
-    'A failing cell is bold and underlined with its cross: amber in colour, plain with NO_COLOR (see /hud help colors).',
+    'Success or done is one tick, drawn green; failure one cross, drawn red. A failing cell is also bold and underlined: amber in colour, plain with NO_COLOR (see /hud help colors).',
   ]
   for (const g of LEGEND) {
     out.push('', `${g.name}: ${g.row}`)

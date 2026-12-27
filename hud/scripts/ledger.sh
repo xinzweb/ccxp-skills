@@ -1756,20 +1756,27 @@ ledger-local-remind() { # <job>
 # Which lane a dispatch belongs to is decided by job-route.py's table (T20261226-712038): in AMBER and RED it refuses (4) a job
 # without a class, a local-class job with no local try, and a script-class job. Where its switch is off (10) or it cannot run,
 # the reminder above stays.
-ledger-route() { # <job>
+ledger-route() { # <job> [--queued]
   local here profile gate rc=0
   here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
   gate="$here/../../agent-pairing/scripts/job-route.py"
   [[ -f "$gate" ]] || { ledger-local-remind "$1"; return 0; }
   profile=$(. "$here/../../_session/profile-dir.sh" && ccxp_profile_dir 2>/dev/null) || return 0
   [[ -f "${CCXP_LOCAL_CONFIG:-$profile/ccxp-local.json}" || -d "${CCXP_LOCAL_DIR:-$profile/state/ccxp-local}/jobs" || -n "$CLASS" ]] || return 0
-  python3 "$gate" gate --ledger "$(ledger-file)" "$1" --class "$CLASS" ${NOLOCAL:+--no-local} || rc=$?
+  python3 "$gate" gate --ledger "$(ledger-file)" "$1" --class "$CLASS" ${NOLOCAL:+--no-local} ${2:-} || rc=$?
   case "$rc" in
     0) return 0 ;;
     3) return 2 ;;
     4) return 4 ;;
     *) ledger-local-remind "$1"; return 0 ;;
   esac
+}
+
+# A queued job counts as a Claude job once it starts (queue pop, or its own start line), not when it is queued.
+ledger-route-started() { # <job>
+  local gate; gate="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../agent-pairing/scripts/job-route.py"
+  [[ -f "$gate" ]] || return 0
+  python3 "$gate" started --ledger "$(ledger-file)" "$1" >/dev/null 2>&1 || true
 }
 
 # A job's own start line (a context, no dispatch fields) prints the standing part of its brief: long output, file search
@@ -1819,7 +1826,7 @@ ledger-queue-add() {
   if ledger-read | jq -e --argjson n "$n" "$LEDGER_JQ_RUNNING"'.running | any(.job == $n and started)' >/dev/null 2>&1; then
     echo "ledger: r$n is running, not queued" >&2; return 1
   fi
-  ledger-route "$n" || return $?
+  ledger-route "$n" --queued || return $?
   if [[ -n "$CHECKS" ]]; then ledger-checks bind "$n" "$CHECKS" >/dev/null || return 2; fi
   if [[ "$PSTDIN" == true ]]; then PF=$(ledger-save-prompt "$n") || return 2; HAVE_PF=true; fi
   ledger-update "$LEDGER_JQ_RUNNING"'if (.running | any(.job == $n and started)) then error("running") else
@@ -1863,6 +1870,7 @@ ledger-queue-pop-locked() {
            + ($r | {repo, session, session_label} | with_entries(select(.value != null and .value != "")))] | sort_by(.job))
     | .lifetime_jobs = ([.lifetime_jobs, $r.job] | max)' \
     --argjson r "$row" --arg sha "$sha" --arg hm "$(date +%H:%M)" --arg day "$(date +%F)" || return 1
+  ledger-route-started "$n"
   jq -c '{job, title, context, prompt, agent, flags, task, no_task}' <<<"$row"
 }
 ledger-queue-pop() { ledger-with-lock "$(ledger-file).lock" ledger-queue-pop-locked; }
@@ -1913,6 +1921,8 @@ ledger() {
       # a dispatch says who does the job (--agent, a class or the prompt); a job's own start line does not
       if [[ "$PSTDIN" == true || "$HAVE_PF" == true || "$HAVE_AGT" == true || -n "$CLASS" ]]; then
         ledger-route "$((10#${POS[0]}))" || return $?
+      else
+        ledger-route-started "$((10#${POS[0]}))"
       fi
       if [[ -n "$CHECKS" ]]; then ledger-checks bind "$((10#${POS[0]}))" "$CHECKS" >/dev/null || return 2; fi
       if [[ "$PSTDIN" == true || "$HAVE_PF" == true ]]; then ledger-checks-remind "$((10#${POS[0]}))"; fi

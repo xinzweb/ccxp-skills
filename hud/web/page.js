@@ -12,8 +12,14 @@
     return e
   }
 
+  // the HUD's one pair of marks (OK_MARK, FAIL_MARK of hud/model.ts): a tick drawn green, a cross drawn red
+  var OK = { mark: '✓', cls: 'ok' }
+  var FAIL = { mark: '✗', cls: 'fail' }
+
+  // text: a string, or a list of strings and marks
   function row(doc, parent, text, cls) {
-    var li = el(doc, 'li', cls || '', text)
+    var li = el(doc, 'li', cls || '', Array.isArray(text) ? null : text)
+    if (Array.isArray(text)) text.forEach(function (p) { li.appendChild(typeof p === 'string' ? el(doc, 'span', '', p) : el(doc, 'span', p.cls, p.mark)) })
     parent.appendChild(li)
     return li
   }
@@ -49,9 +55,10 @@
       var ci = section(doc, root, 'CI')
       if (has(d.ci)) {
         var failing = /fail|red/i.test(String(d.ci.state))
-        row(doc, ci, (d.ci.repo ? d.ci.repo + ' ' : '') + d.ci.state + (d.ci.at ? ' (' + d.ci.at + ')' : '') + (d.ci.eta ? ' eta ' + d.ci.eta : ''), failing ? 'bad' : '')
+        var sign = failing ? [FAIL, ' '] : d.ci.state === 'passing' ? [OK, ' '] : []
+        row(doc, ci, [(d.ci.repo ? d.ci.repo + ' ' : '')].concat(sign, d.ci.state + (d.ci.at ? ' (' + d.ci.at + ')' : '') + (d.ci.eta ? ' eta ' + d.ci.eta : '')), failing ? 'bad' : '')
       }
-      if (has(d.nightly)) row(doc, ci, 'nightly ' + (d.nightly.strip || '') + ' red ' + num(d.nightly.red) + ' green ' + num(d.nightly.green))
+      if (has(d.nightly)) row(doc, ci, ['nightly ' + (d.nightly.strip || '') + ' ', OK, ' ' + num(d.nightly.green)].concat(num(d.nightly.red) > 0 ? [' ', FAIL, ' ' + num(d.nightly.red)] : []))
     }
 
     if (has(d.queue)) {
@@ -65,9 +72,8 @@
         var a = d.autopilot
         var line = 'AP ' + a.status
         if (a.requested_hr) line += ' ' + num(a.elapsed_hr) + '/' + num(a.requested_hr) + 'h'
-        line += ' merged ' + num(a.merged)
-        row(doc, ap, line)
-        if (has(a.stats)) row(doc, ap, 'last 24h: ' + num(a.stats.merged_24h) + ' merged, ' + num(a.stats.cycles_24h) + ' loops, average ' + num(a.stats.avg_merged_24h) + '/day' + (a.stats.trend ? ' ' + a.stats.trend : ''))
+        row(doc, ap, [line + ' ', OK, ' ' + num(a.merged) + ' merged'])
+        if (has(a.stats)) row(doc, ap, ['last 24h: ', OK, ' ' + num(a.stats.merged_24h) + ' merged, ' + num(a.stats.cycles_24h) + ' loops, average ' + num(a.stats.avg_merged_24h) + '/day' + (a.stats.trend ? ' ' + a.stats.trend : '')])
         if (num(a.stuck) > 0) row(doc, ap, 'stalled: ' + num(a.stuck) + ' loops stuck' + (a.stuck_reason ? ' (' + a.stuck_reason + ')' : ''), 'bad')
         if (a.busy) row(doc, ap, 'working ' + num(a.busy_slots) + (a.current_task ? ' on ' + a.current_task : ''))
         if (a.last_task) row(doc, ap, 'last task ' + a.last_task + (a.last_outcome ? ': ' + a.last_outcome : ''), 'dim')
@@ -107,7 +113,8 @@
       }
       jobs(o.running, 'running')
       jobs(o.queued, 'queued')
-      row(doc, lo, 'today ' + num(o.done_today) + ' done, ' + num(o.failed_today) + ' failed, ' + num(o.tokens_today) + ' tokens handled locally', o.failed_recent ? 'bad' : 'dim')
+      var lost = num(o.failed_today) > 0 ? [' ', FAIL, ' ' + num(o.failed_today) + ' failed'] : []
+      row(doc, lo, ['today ', OK, ' ' + num(o.done_today) + ' done'].concat(lost, ', ' + num(o.tokens_today) + ' tokens handled locally'), o.failed_recent ? 'bad' : 'dim')
     }
 
     if (has(d.plugin)) {

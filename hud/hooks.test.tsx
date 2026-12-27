@@ -589,7 +589,7 @@ test('/hud details is a toggle: the first run expands the band to detail lines, 
   // Only the expanded view has the jobs-per-day cell.
   const expanded = async () => {
     const band = await $.ui.mount(BAND(140))
-    const isExpanded = (await band.find({ type: 'Text', text: /^✅ 8\/24h/ })) !== undefined
+    const isExpanded = (await band.find({ type: 'Text', text: /^ 8\/24h/ })) !== undefined
     await band.unmount()
     return isExpanded
   }
@@ -611,6 +611,7 @@ test('/hud details is a toggle: the first run expands the band to detail lines, 
 // unknown width draws the same look too. There are no dividers and no other fallback.
 const AMBER = '#c08030'
 const GREEN = '#33ff33'
+const RED = '#ff4444' // the cross only; text is never red
 
 async function detailsBand($: any, on: any, opts: { cfg?: string; theme?: string; noColor?: boolean; columns?: number | undefined }) {
   const w = fresh()
@@ -646,14 +647,16 @@ for (const theme of ['dark', 'light', 'auto']) {
     // no text anywhere has a background, a red colour or reverse video
     const all = (await band.findAll({ type: 'Text' })).filter((t: any) => t.text !== 'engine').map((t: any) => t.props)
     expect(all.some((x: any) => x.backgroundColor !== undefined || x.inverse === true)).toBe(false)
-    expect(all.every((x: any) => x.color === AMBER || x.color === GREEN)).toBe(true)
+    expect(all.every((x: any) => x.color === AMBER || x.color === GREEN || x.color === RED)).toBe(true)
     await band.unmount()
   })
 }
 
 test('/hud details with a red CI: bold underlined text in the group colour with its ✗, no red, no reverse video', async ($: any, on: any) => {
   const { band } = await detailsBand($, on, {})
-  const p = (await band.find({ type: 'Text', text: /^✗ failing/ })).props
+  const cross = (await band.find({ type: 'Text', text: /^✗$/ })).props
+  expect([cross.color, cross.bold, cross.underline]).toEqual([RED, true, true])
+  const p = (await band.find({ type: 'Text', text: /^ failing/ })).props
   expect(p.color).toBe(AMBER)
   expect(p.bold).toBe(true)
   expect(p.underline).toBe(true)
@@ -680,8 +683,10 @@ test('/hud details with NO_COLOR: the same rows and text as in colour, minus eve
   expect(all.length).toBeGreaterThan(10)
   expect(all.some((x: any) => x.color !== undefined || x.backgroundColor !== undefined || x.inverse !== undefined || x.dimColor !== undefined)).toBe(false)
   // the failure still reads as bold + underline + the cross, and the state word is not shouted
-  const failing = await plain.find({ type: 'Text', text: /^✗ failing/ })
-  expect([failing.props.bold, failing.props.underline]).toEqual([true, true])
+  for (const re of [/^✗$/, /^ failing/]) {
+    const failing = await plain.find({ type: 'Text', text: re })
+    expect([failing.props.bold, failing.props.underline]).toEqual([true, true]) // the shape alone tells
+  }
   expect(await plain.find({ type: 'Text', text: /FAILING/ })).toBeUndefined()
   expect(await plain.find({ type: 'Text', text: /^─+ (session|repo) ─+$/ })).toBeUndefined()
   await plain.unmount()
@@ -694,9 +699,9 @@ for (const [name, columns] of [['under 40 columns', 30], ['an unknown width', un
     const all = (await narrow.band.findAll({ type: 'Text' })).filter((t: any) => t.text !== 'engine').map((t: any) => t.props)
     expect(all.length).toBeGreaterThan(3)
     expect(all.some((x: any) => x.backgroundColor !== undefined || x.inverse !== undefined)).toBe(false)
-    expect(all.every((x: any) => x.color === AMBER || x.color === GREEN)).toBe(true)
+    expect(all.every((x: any) => x.color === AMBER || x.color === GREEN || x.color === RED)).toBe(true)
     const failing = await narrow.band.find({ type: 'Text', text: /✗/ })
-    expect([failing?.props.color, failing?.props.bold, failing?.props.underline]).toEqual([AMBER, true, true])
+    expect([failing?.props.color, failing?.props.bold, failing?.props.underline]).toEqual([RED, true, true])
     await narrow.band.unmount()
   })
 }
@@ -762,7 +767,7 @@ test('the one-row band is retro too: green phosphor text, a warning cell in ambe
   const band = await $.ui.mount(BAND(160))
   const all = (await band.findAll({ type: 'Text' })).filter((t: any) => t.text !== 'engine').map((t: any) => t.props)
   expect(all.some((x: any) => x.backgroundColor !== undefined || x.inverse === true)).toBe(false)
-  expect(all.every((x: any) => x.color === AMBER || x.color === GREEN)).toBe(true)
+  expect(all.every((x: any) => x.color === AMBER || x.color === GREEN || x.color === RED)).toBe(true)
   expect((await band.find({ type: 'Text', text: /ctx 64%/ })).props.color).toBe(AMBER) // warning
   expect((await band.find({ type: 'Text', text: 'WORKING (1)' })).props.color).toBe(AMBER)
   expect(all.some((x: any) => x.color === GREEN)).toBe(true)
@@ -1047,7 +1052,7 @@ test('no ledger: the band has neither READY nor WORKING', async ($: any, on: any
 
 // --- CI top row: red highlight ---
 
-test('CI red: the whole CI row is bold underlined amber text with its ✗, no red, no reverse video, no background', async ($: any, on: any) => {
+test('CI red: the whole CI row is bold underlined amber text, the ✗ alone red, no reverse video, no background', async ($: any, on: any) => {
   const w = fresh()
   w.cfg = '{"ci": {"workflow": "nightly.yml"}}'
   w.theme = 'dark'
@@ -1061,6 +1066,7 @@ test('CI red: the whole CI row is bold underlined amber text with its ✗, no re
     expect(t.props.color).toBe(AMBER)
     expect(t.props.inverse).toBeUndefined()
   }
+  expect((await band.find({ type: 'Text', text: /^✗$/ })).props.color).toBe(RED)
   expect((await band.findAll({ type: 'Text' })).some((t: any) => t.props.backgroundColor !== undefined)).toBe(false)
   await band.unmount()
 })
@@ -1074,7 +1080,7 @@ test('CI red with NO_COLOR: no colour, still bold and underlined with its ✗, n
   await $.session.start(START)
   const band = await $.ui.mount(BAND(100))
   expect(await band.find({ type: 'Text', text: /FAILING/ })).toBeUndefined()
-  for (const re of [/^CI $/, /✗ failing/]) {
+  for (const re of [/^CI $/, /^✗$/, /^ failing/]) {
     const t = await band.find({ type: 'Text', text: re })
     expect([t.props.bold, t.props.underline, t.props.color, t.props.inverse]).toEqual([true, true, undefined, undefined])
   }

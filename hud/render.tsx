@@ -3,7 +3,7 @@
 
 import type { HudConfig, Snapshot } from '../types'
 import { USER_TEXT_COLOR, borderOf } from './config'
-import { DETAIL_COLOR, LAST_ROUND_GRAY, RETRO, bandTextColor, fitSegs, retroProps } from './fill'
+import { DETAIL_COLOR, LAST_ROUND_GRAY, MARK_COLOR, RETRO, bandTextColor, fitSegs, retroProps } from './fill'
 import { type Seg, bandRows, detailBlocks } from './model'
 
 /** True when NO_COLOR (https://no-color.org) is set and non-empty. */
@@ -32,8 +32,8 @@ export function userMessageTree(
  * (CI, SUPPORT, then the repo and session groups, one row each, wrapped rows included) instead of the compact band, capped at `maxRows` (a cut says so); with no detail data it falls back
  * to the compact band. Every row is drawn in the retro look (T20261216-906176): no background, bold phosphor text. In `/hud details`
  * the top and session groups are amber and the repo group green (`DETAIL_COLOR`); in the one-row band the text is green and a warning or
- * failing cell is amber. A failing cell is bold and underlined (with its `✗`), never red and never reverse video, and the tones
- * collapse into the colour, so meaning rests on the marks. With `noColor` (NO_COLOR) it is the same rows and text without any colour
+ * failing cell is amber. A failing cell is bold and underlined, never red text and never reverse video, and the tones
+ * collapse into the colour, so meaning rests on the marks: the tick is drawn green and the cross red (`MARK_COLOR`). With `noColor` (NO_COLOR) it is the same rows and text without any colour
  * (bold and underline stay); a narrow terminal (under 40 columns) or an unknown width is the same look too, an unknown width is laid out as
  * 80 columns. There are no dividers and no other fallback.
  */
@@ -66,7 +66,7 @@ export function bandTree(
           <Box flexDirection="row">
             {fitSegs(row, room).map(seg => {
               // A failing cell (the model flags every segment of a failing CI row `alert`) is amber, bold and underlined.
-              const color = noColor ? undefined : seg.gray ? LAST_ROUND_GRAY : group ? DETAIL_COLOR[group] : seg.alert ? RETRO.amber : bandTextColor(seg.color)
+              const color = noColor ? undefined : seg.mark ? MARK_COLOR[seg.mark] : seg.gray ? LAST_ROUND_GRAY : group ? DETAIL_COLOR[group] : seg.alert ? RETRO.amber : bandTextColor(seg.color)
               // Without colour a last-round strip cell keeps the terminal's dim attribute, so it still differs from this round.
               return <Text {...retroProps(seg.alert ? { ...seg, dim: false } : seg, color)} {...(noColor && seg.gray ? { dimColor: true } : {})}>{seg.text}</Text>
             })}

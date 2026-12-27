@@ -104,14 +104,14 @@ def read_log(path, days=KEEP_DAYS):
     return rows
 
 
-def note(lane, ledger, job, klass, mode, result, tried, no_local):
+def job_key(ledger, job):
+    return "%s#%d" % (hashlib.sha256(os.path.realpath(ledger).encode()).hexdigest()[:8], job)
+
+
+def write_row(lane, row):
     """One line of the route log. Never fails the gate."""
     try:
         path = log_path(lane)
-        row = {"ts": int(time.time()), "day": datetime.date.today().isoformat(),
-               "job": "%s#%d" % (hashlib.sha256(os.path.realpath(ledger).encode()).hexdigest()[:8], job),
-               "class": klass or "", "lane": LANES.get(klass, ""), "mode": mode, "result": result,
-               "try": tried["state"] if tried else "", "no_local": bool(no_local)}
         os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
         if os.path.exists(path) and os.path.getsize(path) > PRUNE_BYTES:
             lane.write_private(path, "".join(json.dumps(r) + "\n" for r in read_log(path)))
@@ -119,6 +119,23 @@ def note(lane, ledger, job, klass, mode, result, tried, no_local):
             fh.write(json.dumps(row) + "\n")
     except OSError:
         pass
+
+
+def note(lane, ledger, job, klass, mode, result, tried, no_local):
+    write_row(lane, {"ts": int(time.time()), "day": datetime.date.today().isoformat(), "job": job_key(ledger, job),
+                     "class": klass or "", "lane": LANES.get(klass, ""), "mode": mode, "result": result,
+                     "try": tried["state"] if tried else "", "no_local": bool(no_local)})
+
+
+def started(args):
+    """A job that was queued has started: from now on it counts as a Claude job (the HUD's share of local jobs). Nothing
+    where its last line is not "queued"."""
+    lane = local_job()
+    key = job_key(args.ledger, args.job)
+    last = next((r for r in reversed(read_log(log_path(lane))) if r.get("job") == key and r.get("result") != "refused"), None)
+    if last and last.get("result") == "queued":
+        write_row(lane, {**last, "ts": int(time.time()), "day": datetime.date.today().isoformat(), "result": "claude"})
+    return 0
 
 
 def how_to_try(job, klass):
@@ -161,7 +178,8 @@ def gate(args, stderr):
     if mode in ("AMBER", "RED"):
         off = ("code-small",) if args.klass == "code-small" and lane.switched_off("code", "local coding", stderr) else ()
         why = refusal(args.job, args.klass, mode, tried, args.no_local, off)
-    note(lane, args.ledger, args.job, args.klass, mode, "refused" if why else "claude", tried, args.no_local)
+    result = "refused" if why else "queued" if args.queued else "claude"
+    note(lane, args.ledger, args.job, args.klass, mode, result, tried, args.no_local)
     if why:
         print("ledger: refused: " + why, file=stderr)
         return 4
@@ -172,7 +190,7 @@ def summary(stdout):
     rows = read_log(log_path(local_job()))
     if not rows:
         return 0
-    sent = list({r["job"]: r for r in rows if r.get("result") == "claude"}.values())
+    sent = list({r["job"]: r for r in rows if r.get("result") in ("claude", "queued")}.values())
     classes = collections.Counter(r.get("class") or "none" for r in sent)
     tries = collections.Counter(r["try"] for r in sent if r.get("try"))
     print("routing, last %d days: %d job(s) to Claude%s" % (
@@ -194,6 +212,10 @@ def main(argv=None, stdout=None, stderr=None):
     g.add_argument("job", type=int)
     g.add_argument("--class", dest="klass", default="")
     g.add_argument("--no-local", action="store_true")
+    g.add_argument("--queued", action="store_true")
+    s = sub.add_parser("started")
+    s.add_argument("--ledger", required=True)
+    s.add_argument("job", type=int)
     args = p.parse_args(argv)
     if args.command == "classes":
         for row in CLASSES:
@@ -201,6 +223,8 @@ def main(argv=None, stdout=None, stderr=None):
         return 0
     if args.command == "summary":
         return summary(stdout)
+    if args.command == "started":
+        return started(args)
     return gate(args, stderr)
 
 

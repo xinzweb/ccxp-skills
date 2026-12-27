@@ -95,7 +95,7 @@ export function fitSegs(segs: Seg[], max: number): Seg[] {
     break
   }
   const last = out[out.length - 1]
-  if (last) out[out.length - 1] = { ...last, text: last.text + '…' }
+  if (last && !last.mark) out[out.length - 1] = { ...last, text: last.text + '…' }
   else out.push({ text: '…' })
   return out
 }
@@ -106,6 +106,9 @@ export function fitSegs(segs: Seg[], max: number): Seg[] {
  * own background shows through. NO_COLOR, a narrow terminal and an unknown width draw the same look (NO_COLOR without the colours). The tones are not colours any more: meaning rests on the marks (✓ ✗ ▲ ▼) and on the underline.
  */
 export const RETRO = { amber: '#c08030', green: '#33ff33' } as const
+
+/** The two marks (`OK_MARK`, `FAIL_MARK`): green and red, in every group. No red is about text; a mark is not text. */
+export const MARK_COLOR = { ok: RETRO.green, fail: '#ff4444' } as const
 
 /** The dim gray of a usage strip's last-round cells (T20261217-360919), the same in the band and in `/hud details`. */
 export const LAST_ROUND_GRAY = '#767676'

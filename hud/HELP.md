@@ -1,6 +1,6 @@
 ## overview
 
-The band above the prompt is a row of cells, separated by `│`. Each cell answers one question; a cell with nothing to say is left out, so a short band is a quiet band. The look is retro, like an old phosphor monitor: no background, bold green text, and amber for the things that need a look; `/hud details` uses amber for the top group and the lower (session) group and green for the middle (repo) group. There is no red. The loudest signal is a bold, underlined `✗` cell: something failed and nobody has taken it on. Where the cell texts below say green, yellow or red they name the tone (fine, needs a look, broken): in colour it is the marks (`✓ ✗ ▲ ▼`) and the underline that carry it, amber where a cell is a warning or a failure. With `NO_COLOR` set the screen is the same rows and text with the colours removed (bold and underline stay), so the marks carry everything.
+The band above the prompt is a row of cells, separated by `│`. Each cell answers one question; a cell with nothing to say is left out, so a short band is a quiet band. The look is retro, like an old phosphor monitor: no background, bold green text, and amber for the things that need a look; `/hud details` uses amber for the top group and the lower (session) group and green for the middle (repo) group. No red is about text: text is never red. One pair of marks says done or not: `✓` (success or done) is drawn green and bold, `✗` (failure) red and bold, everywhere (band, details, web page); the text beside a mark keeps its colour. The loudest signal is a bold, underlined cell with its `✗`: something failed and nobody has taken it on. Where the cell texts below say green, yellow or red they name the tone (fine, needs a look, broken): in colour it is the marks (`✓ ✗ ▲ ▼`) and the underline that carry it, amber where a cell is a warning or a failure. With `NO_COLOR` set the screen is the same rows and text with the colours removed (bold and underline stay), so the marks carry everything.
 
 Try `/hud help <topic>` for one cell, `/hud help legend` for what every glyph and emoji means, `/hud config` for what is switched on and where each setting comes from, `/hud details` to expand the band into labeled sections (run it again to collapse).
 
@@ -24,15 +24,15 @@ Which repo you are working in: `owner/name @ branch ↑2 ↓134*`. It follows `/
 
 ## ap | autopilot
 
-The unattended `/drive` loop (`/autopilot`). Example `AP 2/6h 3 loops ✓2 merged`: running 2 hours of a 6 hour request, 3 loops done, 2 merged.
+The unattended `/drive` loop (`/autopilot`). Example `AP 2/6h 3 loops ✓ 2 merged`: running 2 hours of a 6 hour request, 3 loops done, 2 merged.
 
 - `⏸ paused` (yellow) = paused with `/autopilot pause`. A quiet word in yellow (idle, capped, probed) = on, but nothing to do right now, a daily cap was hit, or the last pick was checked and found not ready to start. `⚠N` (red) = N loops in a row got stuck.
-- Narrow terminals shorten it to `AP 2/6h 3L ✓2`.
+- Narrow terminals shorten it to `AP 2/6h 3L ✓ 2`.
 - Source: the autopilot's `state.json` (data directory of this repo, `autopilot/SKILL.md`). No autopilot state or `off`: no cell. Switch: `ap`.
 
 ## ap24h | 24h, progress
 
-The autopilot's last 24 hours (a rolling window, not a calendar day) against its lifetime average per day: `✅ 8/24h ▲ 🔁26 AVG = 5.2/day` (`✅` = merged in the last 24 hours, `🔁` = loops in them, `AVG` = merged per day over the autopilot's lifetime). On a tight row it shrinks to `✅8▲/🔁26 AVG 5.2/d`, then `✅8▲`.
+The autopilot's last 24 hours (a rolling window, not a calendar day) against its lifetime average per day: `✓ 8/24h ▲ 🔁26 AVG = 5.2/day` (`✓` = merged in the last 24 hours, `🔁` = loops in them, `AVG` = merged per day over the autopilot's lifetime). On a tight row it shrinks to `✓ 8▲/🔁26 AVG 5.2/d`, then `✓ 8▲`.
 
 - Green `▲` = more merged than the average, red `▼` = fewer, no arrow = equal at one decimal.
 - `~8` = an estimate (the history log is younger than 24 hours); an estimate never gets an arrow.
@@ -58,7 +58,7 @@ Context LEFT in this session, as a percent and a bar: `ctx 64% ▓▓▓▓▓�
 
 ## jobs | ready, working
 
-Background jobs from the job ledger: green `READY` = no job is running, yellow `WORKING (N)` = N jobs running now (a job number only reserved by the dispatcher, shown in the ledger as `(reserved)`, is not a running job and is not counted). Jobs the usage-mode limit refused wait in the ledger's queue (`ledger.sh queue`): `⏳ n` follows the state (`WORKING (2) ⏳ 1`, `⏳1` when narrow), only above 0, and a queued job is never counted as running. Source: the ledger file `hud/scripts/ledger.sh` writes (`ccxp-ledger.json` in the profile dir), not the engine's agent list. No ledger, no cell. `/hud details` shows the WORK row as `WORKING 🔨 3 🅿️ 2 | threads 🙋2 📂5 🅿️1 | ✅ 12/24h ▲ AVG(28d) = 9.3/day`: 🔨 = jobs running (`READY` instead while none run), `⏳ 1` after it = jobs held by the usage-mode limit (only above 0), 🅿️ = parked (jobs, then threads), 🙋 = threads waiting on you (yellow), 📂 = open threads (the threads group shows only when the ledger has threads), ✅ = tasks finished in the last 24 hours, then `AVG` = the average per day over the last 28 days (`AVG(9d)` for a younger journal, counted from the repo's `dev/JOURNAL` on `origin/<default>`; green `▲` above the average, red `▼` below). A narrow terminal shortens only the finished group (`✅12▲ AVG 9.3/d`, then `✅12▲`). Switch: `jobs`.
+Background jobs from the job ledger: green `READY` = no job is running, yellow `WORKING (N)` = N jobs running now (a job number only reserved by the dispatcher, shown in the ledger as `(reserved)`, is not a running job and is not counted). Jobs the usage-mode limit refused wait in the ledger's queue (`ledger.sh queue`): `⏳ n` follows the state (`WORKING (2) ⏳ 1`, `⏳1` when narrow), only above 0, and a queued job is never counted as running. Source: the ledger file `hud/scripts/ledger.sh` writes (`ccxp-ledger.json` in the profile dir), not the engine's agent list. No ledger, no cell. `/hud details` shows the WORK row as `WORKING 🔨 3 🅿️ 2 | threads 🙋2 📂5 🅿️1 | ✓ 12/24h ▲ AVG(28d) = 9.3/day`: 🔨 = jobs running (`READY` instead while none run), `⏳ 1` after it = jobs held by the usage-mode limit (only above 0), 🅿️ = parked (jobs, then threads), 🙋 = threads waiting on you (yellow), 📂 = open threads (the threads group shows only when the ledger has threads), ✓ = tasks finished in the last 24 hours, then `AVG` = the average per day over the last 28 days (`AVG(9d)` for a younger journal, counted from the repo's `dev/JOURNAL` on `origin/<default>`; green `▲` above the average, red `▼` below). A narrow terminal shortens only the finished group (`✓ 12▲ AVG 9.3/d`, then `✓ 12▲`). Switch: `jobs`.
 
 ## queue
 
@@ -70,7 +70,7 @@ The hub repo at a glance: `hub 12 open · 3 pins · top alpha:T20261203-000001` 
 
 ## nightly
 
-The nightly build at a glance: `nightly +-++.-+ · 30d: 16✓ 14✗`. One character per UTC day, oldest to newest, last = today: `+` every nightly that day succeeded, `-` at least one failed or timed out, `.` no finished run. `30d` counts green and red days over 30 days. Source: `gh run list` for the `Nightly Orchestrator` workflow (scheduled runs), cached 30 minutes. No access or no data: no cell. Switch: `nightly`.
+The nightly build at a glance: `nightly +-++.-+ · 30d: ✓ 16 ✗ 14`. One character per UTC day, oldest to newest, last = today: `+` every nightly that day succeeded, `-` at least one failed or timed out, `.` no finished run. `30d` counts green and red days over 30 days. Source: `gh run list` for the `Nightly Orchestrator` workflow (scheduled runs), cached 30 minutes. No access or no data: no cell. Switch: `nightly`.
 
 ## kpi
 
@@ -90,7 +90,7 @@ The RCA progress of the Slack failure alerts of the last 7 days: `RCA 3/5` = 3 o
 
 ## local | ollama, llama
 
-Read-only jobs on a model that runs on this machine (`agent-pairing/local-lane.md`). In the band, right after the mode: `🦙 2` (green) = 2 local jobs running, `🦙` alone (dim) = no job, a model sits in memory, `!` (red) after it = a local job failed in the last hour. Ollama down or without a model in memory, and no failure: no cell. It is one of the first cells a narrow terminal gives up. Local jobs are not in `WORKING (N)`: the usage-mode cap does not count them. `/hud details` adds a LOCAL row, `qwen4 24G | ▶ r9 <title> 3m | ⏳ 2 r10 <title> | ✅ 9 ✗ 1 | 520k tok`: the model (name up to the `:`) and the memory it really uses, or `idle` with none loaded; `Ollama down` only when it is down; `! memory pressure` (red) when macOS reports more than normal; `▶` the first running job (number, title, minutes; `+n` for more); `⏳` how many are queued and the first of them; `✅` jobs done today, `✗` failed today (red, only above 0); `tok` = tokens handled locally. That number comes from the local jobs' own counts; it is not a count of Claude tokens saved. Sources: `GET /api/version` and `/api/ps` on the loopback address of the local-lane config (they load no model and do not keep one in memory; asked in the background, about every 10 seconds) and the launcher's job records. No question or answer text is read. Switch: `local`.
+Read-only jobs on a model that runs on this machine (`agent-pairing/local-lane.md`). In the band, right after the mode: `🦙 2` (green) = 2 local jobs running, `🦙` alone (dim) = no job, a model sits in memory, `!` (red) after it = a local job failed in the last hour. Ollama down or without a model in memory, and no failure: no cell. It is one of the first cells a narrow terminal gives up. Local jobs are not in `WORKING (N)`: the usage-mode cap does not count them. `/hud details` adds a LOCAL row, `qwen4 24G | ▶ r9 <title> 3m | ⏳ 2 r10 <title> | ✓ 9 ✗ 1 | 520k tok`: the model (name up to the `:`) and the memory it really uses, or `idle` with none loaded; `Ollama down` only when it is down; `! memory pressure` (red) when macOS reports more than normal; `▶` the first running job (number, title, minutes; `+n` for more); `⏳` how many are queued and the first of them; `✓` jobs done today, `✗` failed today (red, only above 0); `tok` = tokens handled locally. That number comes from the local jobs' own counts; it is not a count of Claude tokens saved. Sources: `GET /api/version` and `/api/ps` on the loopback address of the local-lane config (they load no model and do not keep one in memory; asked in the background, about every 10 seconds) and the launcher's job records. No question or answer text is read. Switch: `local`. `local N%` is the share of today's jobs done on the local model, counted by jobs, not tokens: local jobs done, against those plus Claude jobs started (a failed local job and a Claude job still waiting in the queue do not count).
 
 ## trend | weekly, sparkline
 
@@ -102,7 +102,7 @@ Customer issues, opt-in: `issues 12 open / 7 undelivered · max 18 180d / 15 30d
 
 ## ci | red-ci, unhandled, unhandled-ci
 
-The one CI the HUD shows: the newest run of the configured workflow (normally the Nightly Orchestrator), on a top row, with the nightly cell right after it when both fit: `CI (Nightly Orchestrator) ✗ failing 10-28 (2h ago) │ nightly ++-++-+ · 30d: 16✓ 14✗`. No other workflow is shown (owner decision d143: "we only need one CI"; drill down manually for more).
+The one CI the HUD shows: the newest run of the configured workflow (normally the Nightly Orchestrator), on a top row, with the nightly cell right after it when both fit: `CI (Nightly Orchestrator) ✗ failing 10-28 (2h ago) │ nightly ++-++-+ · 30d: ✓ 16 ✗ 14`. No other workflow is shown (owner decision d143: "we only need one CI"; drill down manually for more).
 
 - `✓ passing`, `◐ running` (with `ETA 18:40` when enough history exists, or `over usual (4h)` when it runs long), `? unknown` (cancelled, skipped), `✗ failing` (also timed out): a failing row is bold and underlined amber text (in colour; see `colors`) and ends with the address of the failed run. Green is fine, amber needs a look.
 - A failing row means the configured workflow's newest run failed, whichever stage or job inside it broke.
@@ -152,10 +152,10 @@ DAY ▂▅▆▇▇ ░░░░░░░░░$ 0% ↻--:-- || WEEK ▁▂▃�
 
 ## colors | colours, markers
 
-- The HUD has two colours, like an old phosphor monitor: green (`#33ff33`) and amber/brown (`#c08030`). The text is bold ("glow"); quiet background cells such as the separators are normal weight. No red, no yellow, no reverse video, no background, anywhere.
+- The HUD has two colours, like an old phosphor monitor: green (`#33ff33`) and amber/brown (`#c08030`). The text is bold ("glow"); quiet background cells such as the separators are normal weight. No red text, no yellow, no reverse video, no background, anywhere. The one exception is not text: the cross mark `✗` is red, as the tick `✓` is green.
 - One-row band: everything is green; a cell that needs a look (a warning, a failure) is amber. `/hud details`: the CI, RCA, SUPPORT group (top) and the SESSION, WORK, RELEASE, LEDGER group (lower) are amber, the CLONE, HUB, QUEUE, AUTOPILOT group (middle) is green; the colour belongs to the position, and cells inside a group take the group colour.
-- A failing CI (`ci`) is a bold, underlined cell with its `✗`, in the row's colour (amber): the one thing meant to catch your eye. It is never red and never blinks (the HUD cannot blink).
-- Marks carry the meaning: `✓` ok, `✗` failed, `▲` above / `▼` below your own average, `~` before a number = an estimate, `*` after a branch = uncommitted changes, `⏸` = paused, `⚠N` = N stuck loops, `!` = a value that misses its target.
+- A failing CI (`ci`) is a bold, underlined cell with its `✗`: its text in the row's colour (amber), the cross red. The one thing meant to catch your eye. Its text is never red and it never blinks (the HUD cannot blink).
+- Marks carry the meaning: `✓` success or done (green), `✗` failed (red), told apart by shape alone with `NO_COLOR`; `▲` above / `▼` below your own average, `~` before a number = an estimate, `*` after a branch = uncommitted changes, `⏸` = paused, `⚠N` = N stuck loops, `!` = a value that misses its target.
 - Where a cell text below says "green", "yellow" or "red" it names the tone (fine, needs a look, broken), not a colour you will see.
 - `NO_COLOR` (set and not empty): the same rows and text, minus every colour (no foreground colour, no background, no reverse video). Bold and underline stay, so a failure still reads as a bold, underlined `✗`, and the state word is not shouted. It is the one switch for colour; there is no setting for the look, and the old `fillColor` key is ignored.
 - A terminal under 40 columns, or one whose width is unknown, draws the same look: only the layout differs (cells shrink and a row is cut with `…` to the width; an unknown width is laid out as 80 columns). There are no dividers and no other fallback.
@@ -179,12 +179,12 @@ The middle group (repo, green):
 - `CLONE` the clone you work in: repo, branch, claimed task
 - `HUB` the hub overview (when configured)
 - `QUEUE` the task queue breakdown (`📋 44 @main = 🟢30 🔗6 📚3`), then its weekly trend
-- `AUTOPILOT` two lines: status (on / paused / off, `max_dop` use with running cycles, red `stalled 2d` when the loop is overdue), then progress on one row (`✅ 8/24h ▲ 🔁26 AVG = 5.2/day`, then `working N, claimed M` = the autopilot's running cycles and the tasks its clones have claimed, shown while something is claimed, as a warning (amber in the band, the group colour in details) when more are claimed than worked on, then `AP 32 ▂▃▅▆▇▅* /wk` = merges per week; without the `working N, claimed M` cell the row is 49 columns, so the trend stays on it from 61 terminal columns up, and with it (when shown) from 84)
+- `AUTOPILOT` two lines: status (on / paused / off, `max_dop` use with running cycles, red `stalled 2d` when the loop is overdue), then progress on one row (`✓ 8/24h ▲ 🔁26 AVG = 5.2/day`, then `working N, claimed M` = the autopilot's running cycles and the tasks its clones have claimed, shown while something is claimed, as a warning (amber in the band, the group colour in details) when more are claimed than worked on, then `AP 32 ▂▃▅▆▇▅* /wk` = merges per week; without the `working N, claimed M` cell the row is 48 columns, so the trend stays on it from 60 terminal columns up, and with it (when shown) from 84)
 
 The lower group (session, amber), last:
 
 - `SESSION` `CONTEXT` (bar and percent LEFT), the bus (name, sent and received counts, unread), your last prompt time, then the subscription limits (the `DAY` and `WEEK` lines)
-- `WORK` everything the autopilot does not run: READY / WORKING counts only jobs without the `autopilot` flag, then `🅿️ N` parked jobs, `threads 🙋 📂 🅿️` thread counts (waiting on you, open, parked; hidden without threads) and the finished cell `✅ n/24h AVG(28d) = m/day` (tasks finished in the last 24 hours, with the 28-day average per day, from the journal), groups joined by `|`. The one-row band's READY / WORKING still counts every running job
+- `WORK` everything the autopilot does not run: READY / WORKING counts only jobs without the `autopilot` flag, then `🅿️ N` parked jobs, `threads 🙋 📂 🅿️` thread counts (waiting on you, open, parked; hidden without threads) and the finished cell `✓ n/24h AVG(28d) = m/day` (tasks finished in the last 24 hours, with the 28-day average per day, from the journal), groups joined by `|`. The one-row band's READY / WORKING still counts every running job
 - `RELEASE` the plugin's GitHub address, the version, and the count of unreleased commits
 - `LEDGER` this session's ledger.md as a full absolute path (clickable); each session has its own, so replies no longer end with a `Ledger:` line
 

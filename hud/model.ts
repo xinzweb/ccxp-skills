@@ -103,7 +103,7 @@ function localSegs(l: LocalLane): Seg[] {
   return l.up && l.model ? [{ text: LLAMA, dim: true }] : []
 }
 
-/** The cells of the details LOCAL row, kept short: `qwen4 24G | ▶ r9 <title> 3m | ⏳ 2 r10 <title> | ✅ 9 ✗ 1 | 520k tok`. */
+/** The cells of the details LOCAL row, kept short: `qwen4 24G | ▶ r9 <title> 3m | ⏳ 2 r10 <title> | ✓ 9 ✗ 1 | 520k tok`. */
 function localDetail(l: LocalLane): Seg[][] {
   const count = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : `${n}`)
   const name = (j: LocalJob) => `${j.job === null ? '' : `r${j.job} `}${j.title}`
@@ -119,11 +119,12 @@ function localDetail(l: LocalLane): Seg[][] {
   if (run) cells.push([{ text: `▶ ${name(run)} ${run.minutes}m${l.running.length > 1 ? ` +${l.running.length - 1}` : ''}`, color: 'success' }])
   const next = l.queued[0]
   if (next) cells.push([{ text: `${QUEUED} ${l.queued.length} ${name(next)}`, color: 'warning' }])
-  const failed: Seg[] = l.failedToday ? [{ text: ' ' }, { text: `✗ ${l.failedToday}`, color: 'error', bold: l.failedRecent }] : []
-  cells.push([{ text: `✅ ${l.doneToday}` }, ...failed])
-  // the share of today's jobs that went to the local model: local jobs ended against those plus Claude jobs dispatched
-  const local = l.doneToday + l.failedToday
-  if (l.claudeToday !== null && local + l.claudeToday) cells.push([{ text: `local ${Math.round((100 * local) / (local + l.claudeToday))}%` }])
+  const failed: Seg[] = l.failedToday ? [{ text: ' ' }, FAIL_MARK, { text: ` ${l.failedToday}`, color: 'error', bold: l.failedRecent }] : []
+  cells.push([OK_MARK, { text: ` ${l.doneToday}` }, ...failed])
+  // the share of today's jobs done on the local model, by jobs, not tokens: local jobs done (a failed one did no work
+  // there) against those plus Claude jobs started (a queued one never ran)
+  const done = l.doneToday
+  if (l.claudeToday !== null && done + l.claudeToday) cells.push([{ text: `local ${Math.round((100 * done) / (done + l.claudeToday))}%` }])
   if (l.tokensToday) cells.push([{ text: `${count(l.tokensToday)} tok`, dim: true }])
   return cells
 }
@@ -928,8 +929,13 @@ export function meter(left: number, width = 10): string {
   return '▓'.repeat(filled) + '░'.repeat(width - filled)
 }
 
-/** `alert`: part of a RED CI row (the retro look draws it bold and underlined). */
-export type Seg = { text: string; color?: string; dim?: boolean; bold?: boolean; alert?: boolean; gray?: boolean }
+/** `alert`: part of a RED CI row (the retro look draws it bold and underlined). `mark`: one of the two marks below. */
+export type Seg = { text: string; color?: string; dim?: boolean; bold?: boolean; alert?: boolean; gray?: boolean; mark?: 'ok' | 'fail' }
+
+/** The one pair of marks of the HUD (T20261226-246737): success or done, and failure. Plain text characters, one column each.
+ * The renderer draws a `mark` segment bold, green or red (`MARK_COLOR`); the text beside it keeps its colour. */
+export const OK_MARK: Seg = { text: '✓', mark: 'ok' }
+export const FAIL_MARK: Seg = { text: '✗', mark: 'fail' }
 
 /** Timestamp format of the last-input field, in one place: local HH:MM, plus "Mon D" when not today. */
 export function formatStamp(epochSec: number, nowMs: number = Date.now()): string {
@@ -1001,11 +1007,18 @@ export function cutTail(text: string, cols: number): string {
 }
 const widthOf = (segs: Seg[]) => segs.reduce((n, s) => n + textWidth(s.text), 0)
 const SEP = ' │ '
-const CI_LOOK: Record<CiState, { glyph: string; word: string; color: string }> = {
-  passing: { glyph: '✓', word: 'passing', color: 'success' },
-  failing: { glyph: '✗', word: 'failing', color: 'error' },
+const CI_LOOK: Record<CiState, { glyph?: string; mark?: Seg; word: string; color: string }> = {
+  passing: { mark: OK_MARK, word: 'passing', color: 'success' },
+  failing: { mark: FAIL_MARK, word: 'failing', color: 'error' },
   running: { glyph: '◐', word: 'running', color: 'warning' },
   unknown: { glyph: '?', word: 'unknown', color: 'inactive' },
+}
+
+/** The state's sign and, with `word`, its name: a mark is its own segment. */
+function ciHead(state: CiState, word: boolean): Seg[] {
+  const look = CI_LOOK[state]
+  if (!look.mark) return [{ text: look.glyph + (word ? ` ${look.word}` : ''), color: look.color }]
+  return [look.mark, ...(word ? [{ text: ` ${look.word}`, color: look.color }] : [])]
 }
 
 /** Autopilot counts as ON while working, backing off, idle/capped/probed or paused; off (no record) is OFF. */
@@ -1078,7 +1091,7 @@ function ciRowVariants(ci: Ci, workflow: string, nowMs: number): Variants {
     const segs: Seg[] = [
       { text: 'CI ', bold: true },
       ...(wf ? [{ text: `(${truncate(workflow, 30)}) `, dim: true }] : []),
-      { text: look.glyph + (word ? ` ${look.word}` : ''), color: look.color },
+      ...ciHead(ci.state, word),
       ...(etaOn && eta ? [{ text: ` ${eta}`, color: look.color }] : []),
       ...(dateOn && date ? [{ text: date, color: look.color }] : []),
       ...(age ? ageSegs(ci.at, nowMs) : []),
@@ -1101,7 +1114,7 @@ function ciDetailSegs(ci: Ci, workflow: string, nowMs: number): Seg[] {
   const about = [truncate(workflow.replace(/\.ya?ml$/, ''), 30), ...(ci.at > 0 ? [formatAge(ci.at, nowMs)] : [])].join(', ')
   const segs: Seg[] = [
     ...(ci.repo ? [{ text: ci.repo }, { text: ' · ', dim: true }] : []),
-    { text: `${look.glyph} ${look.word}`, color: look.color },
+    ...ciHead(ci.state, true),
     ...(eta ? [{ text: ` ${eta}`, color: look.color }] : []),
     { text: ` (${about})`, dim: true },
     ...(red && ci.url ? [{ text: ` ${ci.url.replace(/^https:\/\//, '')}` }] : []),
@@ -1144,7 +1157,7 @@ function versionVariants(p: PluginVersion): Variants {
   if (state === 'latest') {
     return [
       [{ text: `ccxp ${p.installed} `, dim: true }, { text: '(latest)', color: 'success' }],
-      [{ text: `ccxp ${p.installed} `, dim: true }, { text: '✓', color: 'success' }],
+      [{ text: `ccxp ${p.installed} `, dim: true }, OK_MARK],
     ]
   }
   const up = { text: p.latest as string, color: 'suggestion' }
@@ -1170,13 +1183,13 @@ function apVariants(ap: Autopilot): Variants {
     if (quiet) segs.push({ text: quiet, color: 'warning' }, { text: ' ' })
     segs.push({ text: ap.requested_hr > 0 ? `${ap.elapsed_hr}/${ap.requested_hr}h` : `${ap.elapsed_hr}h` })
     if (ap.stuck > 0) segs.push({ text: ` ⚠${ap.stuck}`, color: 'error' })
-    segs.push({ text: ` ${loops} ` }, { text: merged, color: ap.merged > 0 ? 'success' : undefined, dim: ap.merged === 0 })
+    segs.push({ text: ` ${loops} ` }, OK_MARK, { text: ` ${merged}`, color: ap.merged > 0 ? 'success' : undefined, dim: ap.merged === 0 })
     return segs
   }
   return [
-    mk(`✓${ap.merged} merged`, `${ap.cycle} loops`, paused ? '⏸ paused' : ''),
-    mk(`✓${ap.merged}`, `${ap.cycle} loops`, paused ? '⏸' : ''),
-    mk(`✓${ap.merged}`, `${ap.cycle}L`, paused ? '⏸' : ''),
+    mk(`${ap.merged} merged`, `${ap.cycle} loops`, paused ? '⏸ paused' : ''),
+    mk(`${ap.merged}`, `${ap.cycle} loops`, paused ? '⏸' : ''),
+    mk(`${ap.merged}`, `${ap.cycle}L`, paused ? '⏸' : ''),
   ]
 }
 
@@ -1224,8 +1237,8 @@ function dopDetailSegs(h: HelperData | null): Seg[] | null {
 
 /**
  * The autopilot's progress cell, most to least detail (the same glyphs as the WORK row's finished group):
- * `✅ 8/24h ▲ 🔁26 AVG = 5.2/day`, `✅8▲/🔁26 AVG 5.2/d`, then (narrowest only) `✅8▲`.
- * `✅` = merged in the rolling last 24 h, `🔁` = loops (cycles) in it, `AVG` = merged per day over the autopilot's lifetime.
+ * `✓ 8/24h ▲ 🔁26 AVG = 5.2/day`, `✓ 8▲/🔁26 AVG 5.2/d`, then (narrowest only) `✓ 8▲`.
+ * `✓` = merged in the rolling last 24 h, `🔁` = loops (cycles) in it, `AVG` = merged per day over the autopilot's lifetime.
  * The arrow sits right after the 24h merged count and compares it with the lifetime average per 24 h:
  * green `▲` above, red `▼` below, NO arrow when equal (both compared at the displayed one decimal, which
  * the helper's `trend` already is), none for an estimate (`~`) and none when the helper reports no trend. The colour is a theme
@@ -1243,6 +1256,7 @@ export function apStatsVariants(ap: Autopilot): Variants | null {
   const glyph = st.approx ? '' : st.trend === 'up' ? '▲' : st.trend === 'down' ? '▼' : ''
   const color = st.trend === 'up' ? ('success' as const) : ('error' as const)
   const mk = (head: string, gap: string, rest: string, tail: string): Seg[] => [
+    OK_MARK,
     { text: head },
     ...(glyph ? [{ text: `${gap}${glyph}`, color }] : []),
     ...(rest ? [{ text: rest }] : []),
@@ -1250,14 +1264,14 @@ export function apStatsVariants(ap: Autopilot): Variants | null {
   ]
   const c = st.cycles_24h
   return [
-    mk(`✅ ${n}/24h`, ' ', ` 🔁${c}`, ` AVG = ${avg}/day`),
-    mk(`✅${n}`, '', `/🔁${c}`, ` AVG ${avg}/d`),
-    mk(`✅${n}`, '', '', ''),
+    mk(` ${n}/24h`, ' ', ` 🔁${c}`, ` AVG = ${avg}/day`),
+    mk(` ${n}`, '', `/🔁${c}`, ` AVG ${avg}/d`),
+    mk(` ${n}`, '', '', ''),
   ]
 }
 
 /**
- * The WORK row's finished-tasks group (details only), widest first: `✅ 8/24h ▲ AVG(28d) = 9.3/day`, `✅8▲ AVG 9.3/d`, `✅8▲`.
+ * The WORK row's finished-tasks group (details only), widest first: `✓ 8/24h ▲ AVG(28d) = 9.3/day`, `✓ 8▲ AVG 9.3/d`, `✓ 8▲`.
  * The count is the tasks finished in the rolling last 24 h, the average is tasks per day over the last `window_days` days
  * (28, or the journal's own span in days when it is younger: `AVG(9d)`), both from dev/JOURNAL, at one decimal; a green `▲`
  * above, a red `▼` below, NO arrow when equal at that decimal. No stats, no group. Nothing else is shown: no lifetime figure,
@@ -1270,9 +1284,9 @@ function jobStatsVariants(st: JobStats | null | undefined): Seg[][] | null {
   const avg = st.avg_finished_day.toFixed(1)
   const arrow = (lead: string): Seg[] => (glyph ? [{ text: `${lead}${glyph}`, color }] : [])
   return [
-    [{ text: `✅ ${st.finished_24h}/24h` }, ...arrow(' '), { text: ` AVG(${st.window_days}d) = ${avg}/day`, dim: true }],
-    [{ text: `✅${st.finished_24h}` }, ...arrow(''), { text: ` AVG ${avg}/d`, dim: true }],
-    [{ text: `✅${st.finished_24h}` }, ...arrow('')],
+    [OK_MARK, { text: ` ${st.finished_24h}/24h` }, ...arrow(' '), { text: ` AVG(${st.window_days}d) = ${avg}/day`, dim: true }],
+    [OK_MARK, { text: ` ${st.finished_24h}` }, ...arrow(''), { text: ` AVG ${avg}/d`, dim: true }],
+    [OK_MARK, { text: ` ${st.finished_24h}` }, ...arrow('')],
   ]
 }
 
@@ -1508,29 +1522,28 @@ export function queueVariants(q: Queue, full: boolean): Variants {
 }
 
 /**
- * The nightly cell. Band: `nightly ++-++-+ · 30d: 16✓ 14✗` (+ green, - red, . dim; ✓ green days in the last 30 UTC days
- * in the success colour, ✗ red days in the error colour, a zero dim), then `nightly ++-++-+ 16✓ 14✗`, then `nightly ++-++-+`
+ * The nightly cell. Band: `nightly ++-++-+ · 30d: ✓ 16 ✗ 14` (+ green, - red, . dim; the counts are the green and the red
+ * days in the last 30 UTC days; no red day, no cross), then `nightly ++-++-+ ✓ 16 ✗ 14`, then `nightly ++-++-+`
  * (the strip and counts survive as long as possible; the cell is dropped last). Details (`full`) spells it out and never
- * abbreviates: `nightly ++-++-+ (last 7 days) · last 30 days: 16 green ✓ / 14 red ✗`. A cache written before the green count
- * existed has no `green`: the count reads `14✗` (band) / `14 red ✗` (details), the green part is simply absent. The glyphs
+ * abbreviates: `nightly ++-++-+ (last 7 days) · last 30 days: ✓ 16 green / ✗ 14 red`. A cache written before the green count
+ * existed has no `green`: the count reads `✗ 14` (band) / `✗ 14 red` (details), the green part is simply absent. The marks
  * stay with NO_COLOR too (only the colour drops).
  */
 export function nightlyVariants(n: Nightly, full = false): Variants {
   const strip: Seg[] = [...n.strip].map((c): Seg => ({ text: c, color: c === '+' ? 'success' : c === '-' ? 'error' : undefined, dim: c === '.' }))
   const g = n.green
-  const counts = (gTxt: string, rTxt: string): Seg[] => [
-    ...(g !== undefined ? [{ text: gTxt, color: g > 0 ? ('success' as const) : undefined, dim: g === 0 }] : []),
-    ...(g !== undefined ? [{ text: ' ' }] : []),
-    { text: rTxt, color: n.red > 0 ? ('error' as const) : undefined, dim: n.red === 0 },
-  ]
-  if (full) {
-    const red: Seg = { text: `${n.red} red ✗`, color: n.red > 0 ? 'error' : undefined, dim: n.red === 0 }
-    const both: Seg[] = g === undefined ? [red] : [{ text: `${g} green ✓`, color: g > 0 ? 'success' : undefined, dim: g === 0 }, { text: ' / ', dim: true }, red]
-    return [[{ text: 'nightly ' }, ...strip, { text: ' (last 7 days) · last 30 days: ', dim: true }, ...both]]
+  // `✓ 16 ✗ 14`; a count of failures that is zero is left out, and so is the label when there is nothing to count
+  const counts = (label: string, gap: Seg, green = '', red = ''): Seg[] => {
+    const ok: Seg[] = g === undefined ? [] : [OK_MARK, { text: ` ${g}${green}`, color: g > 0 ? 'success' : undefined, dim: g === 0 }]
+    const bad: Seg[] = n.red > 0 ? [FAIL_MARK, { text: ` ${n.red}${red}`, color: 'error' }] : []
+    if (!ok.length && !bad.length) return []
+    return [{ text: label, dim: true }, ...ok, ...(ok.length && bad.length ? [gap] : []), ...bad]
   }
+  const space: Seg = { text: ' ' }
+  if (full) return [[{ text: 'nightly ' }, ...strip, { text: ' (last 7 days)', dim: true }, ...counts(' · last 30 days: ', { text: ' / ', dim: true }, ' green', ' red')]]
   return [
-    [{ text: 'nightly ' }, ...strip, { text: ' · 30d: ', dim: true }, ...counts(`${g}✓`, `${n.red}✗`)],
-    [{ text: 'nightly ' }, ...strip, { text: ' ' }, ...counts(`${g}✓`, `${n.red}✗`)],
+    [{ text: 'nightly ' }, ...strip, ...counts(' · 30d: ', space)],
+    [{ text: 'nightly ' }, ...strip, ...counts(' ', space)],
     [{ text: 'nightly ' }, ...strip],
   ]
 }
@@ -1610,7 +1623,7 @@ const BUS_QUIET_SEC = 6 * 3600
  */
 function busLiveSegs(o: { seen: number; alive?: boolean }, nowMs: number, plain: (t: string) => Seg): Seg[] {
   const out: Seg[] = []
-  if (o.alive !== undefined) out.push(plain(' '), { text: o.alive ? '♥' : '✗', color: o.alive ? 'success' : 'error' })
+  if (o.alive !== undefined) out.push(plain(' '), o.alive ? { text: '♥', color: 'success' } : FAIL_MARK)
   if (o.seen > 0) {
     const age = Math.max(0, nowMs / 1000 - o.seen)
     const color = age < BUS_FRESH_SEC ? 'success' : age < BUS_QUIET_SEC ? undefined : 'warning'
@@ -1997,9 +2010,9 @@ function isApJob(j: { flags?: string }): boolean {
  *   CLONE    repo, branch, dirty mark, claimed task (and `stale`)
  *   HUB      the hub overview: name, open tasks across the members, pins, the top pin with its title (only with a hub configured)
  *   QUEUE    the queue breakdown (dev/TODO/queue.md) as `📋 44 @main = 🟢30 🔗6 📚3`, then the queue trend (`| 172 ▇▇▆▆▅▅* -9`)
- *   AUTOPILOT two lines: status (on/paused/off, max_dop and how it is used, running cycles or stalled), then progress (`✅ 8/24h ▲ 🔁26 AVG = 5.2/day`, working and claimed, `| AP 32 ▂▃▅▆▇▅* /wk`)
+ *   AUTOPILOT two lines: status (on/paused/off, max_dop and how it is used, running cycles or stalled), then progress (`✓ 8/24h ▲ 🔁26 AVG = 5.2/day`, working and claimed, `| AP 32 ▂▃▅▆▇▅* /wk`)
  *   SESSION  context left, the bus (name, counts, unread), last prompt (stamp and age); then the DAY and WEEK usage lines (one row per window in details)
- *   WORK     the ledger rows WITHOUT the autopilot flag, as `WORKING 🔨 3 🅿️ 2 | threads 🙋2 📂5 🅿️1 | ✅ 23/24h ▲ AVG(28d) = 10.3/day` (READY while idle; the finished group has two narrower forms)
+ *   WORK     the ledger rows WITHOUT the autopilot flag, as `WORKING 🔨 3 🅿️ 2 | threads 🙋2 📂5 🅿️1 | ✓ 23/24h ▲ AVG(28d) = 10.3/day` (READY while idle; the finished group has two narrower forms)
  *   RELEASE  the plugin's GitHub URL, the ccxp version label, the number of unreleased commits
  *   LEDGER   the absolute path of this session's ledger.md
  * A weekly trend (sparkline and delta) is the last cell of its section; a section with a trend and no other data shows the trend alone.
@@ -2171,7 +2184,7 @@ export function detailBlocks(snap: Snapshot, cfg: HudConfig, columns: number, no
 /**
  * The end of a details line, cut from the helper's short form (`Queue 172 ▇▇▆▆▅▅* -9`, `AP 32 ▂▃▅▆▇▅* merged/wk`):
  * the queue's is `172 ▇▇▆▆▅▅* -9` (the count, the sparkline, the delta; the QUEUE label already names it), the autopilot's
- * `AP 32 ▂▃▅▆▇▅* /wk` (the merged count per week: the `✅` cell before it says merged), the others' `▃▅▆▄▃▂* -1`.
+ * `AP 32 ▂▃▅▆▇▅* /wk` (the merged count per week: the `✓` cell before it says merged), the others' `▃▅▆▄▃▂* -1`.
  * A short form it cannot read is shown whole.
  */
 function trendTail(r: TrendRow): string {

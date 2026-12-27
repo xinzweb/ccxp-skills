@@ -134,7 +134,27 @@ rows() { jq -r '[.running[].job] | join(",")' "$T/ledger.json" 2>/dev/null; }
   run grep -c 'secret reason\|brief of\|"title"' "$T/state/route.jsonl"
   [ "$output" = 0 ]
   run python3 "$T/fake/agent-pairing/scripts/local-job.py" hud-jobs
-  [[ "$output" == *'"claude_today": 3'* ]]
+  [[ "$output" == *'"claude_today": 2'* ]]                          # job 3 still waits in the queue
+}
+
+claude_today() { python3 "$T/fake/agent-pairing/scripts/local-job.py" hud-jobs | jq .claude_today; }
+
+@test "a queued Claude job counts once it is started: by queue pop, or by its own start line; a dropped one never" {
+  queue 1 --class code
+  queue 2 --class review
+  queue 3 --class docs
+  [ "$(claude_today)" = 0 ]
+  bash "$LEDGER" queue drop 3
+  bash "$LEDGER" queue pop >/dev/null
+  [ "$(claude_today)" = 1 ]
+  bash "$LEDGER" start 1 job --context "$T/c.md"                      # the popped job's own start line: counted once
+  [ "$(claude_today)" = 1 ]
+  bash "$LEDGER" start 2 job --context "$T/c.md"                      # started without a pop
+  [ "$(claude_today)" = 2 ]
+  bash "$LEDGER" start 4 job --context "$T/c.md"                      # never dispatched through the gate: nothing to count
+  [ "$(claude_today)" = 2 ]
+  run bash "$LEDGER" checks score
+  [[ "$output" == *"3 job(s) to Claude (code 1, review 1, docs 1)"* ]]  # the scorecard keeps counting dispatches
 }
 
 @test "every class of the table is one word pick-model or the local lane knows, and the doc names each" {

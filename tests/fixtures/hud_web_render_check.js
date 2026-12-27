@@ -57,7 +57,7 @@ walk(root)
 const all = texts.join('\n')
 for (const e of evil) if (!all.includes(e)) throw new Error('hostile text not shown literally: ' + e)
 
-for (const part of ['Ollama up', '1.0 GB in memory', 'memory pressure', 'running: r1 ', 'queued: r2 ', 'today 1 done, 0 failed, 5 tokens handled locally']) if (!all.includes(part)) throw new Error('local model section lacks: ' + part)
+for (const part of ['Ollama up', '1.0 GB in memory', 'memory pressure', 'running: r1 ', 'queued: r2 ', 'tokens handled locally']) if (!all.includes(part)) throw new Error('local model section lacks: ' + part)
 
 // renderAll: one column per session; hostile labels and data stay text
 const all2root = new Node('main')
@@ -74,4 +74,29 @@ if (cols.className !== 'cols' || cols.children.length !== 2) throw new Error('ex
 const empty = new Node('main')
 mod.renderAll({ registry: 'unknown', sessions: [] }, doc, empty)
 if (!/No live session/.test(empty.children[0].textContent)) throw new Error('empty state not shown')
+// the one pair of marks: a tick in its own green element, a cross in its own red one; no cross for a count of zero
+const rowsOf = d => {
+  const r = new Node('main')
+  mod.render(d, doc, r)
+  const out = []
+  const line = n => n._text + n.children.map(line).join('')
+  const visit = n => { if (n.tag === 'li') out.push({ text: line(n), marks: n.children.filter(c => c.className === 'ok' || c.className === 'fail').map(c => c.className + ':' + c._text) }); n.children.forEach(visit) }
+  visit(r)
+  return out
+}
+const counts = { autopilot: { status: 'on', elapsed_hr: 1, requested_hr: 2, merged: 3 }, nightly: { strip: '++-', red: 1, green: 2 }, local: { up: true, done_today: 6, failed_today: 5, tokens_today: 9 } }
+const want = [
+  [Object.assign({ ci: { state: 'failing' } }, counts), '\u2717 failing', 'fail:\u2717'],
+  [Object.assign({ ci: { state: 'passing' } }, counts), '\u2713 passing', 'ok:\u2713'],
+  [counts, 'nightly ++- \u2713 2 \u2717 1', 'ok:\u2713,fail:\u2717'],
+  [counts, 'AP on 1/2h \u2713 3 merged', 'ok:\u2713'],
+  [counts, 'today \u2713 6 done \u2717 5 failed, 9 tokens handled locally', 'ok:\u2713,fail:\u2717'],
+  [{ nightly: { strip: '+++', red: 0, green: 3 } }, 'nightly +++ \u2713 3', 'ok:\u2713'],
+  [{ local: { up: true, done_today: 1, failed_today: 0, tokens_today: 5 } }, 'today \u2713 1 done, 5 tokens handled locally', 'ok:\u2713'],
+]
+for (const [d, text, marks] of want) {
+  const found = rowsOf(d).find(x => x.text === text)
+  if (!found) throw new Error('no row reads: ' + text + ' in ' + rowsOf(d).map(x => x.text).join(' | '))
+  if (found.marks.join(',') !== marks) throw new Error('marks of "' + text + '": ' + found.marks.join(','))
+}
 console.log('ok', texts.length, 'text nodes')
