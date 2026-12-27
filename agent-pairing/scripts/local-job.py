@@ -441,7 +441,7 @@ def prove_local(config, sandbox):
     if not is_mlx(entry):
         own = own_context(shown)
         if not 0 < own <= config["context"]:
-            raise refuse("context", "this model is loaded with the context of its own parameters or of the server: give "
+            raise refuse("num-ctx", "this model is loaded with the context of its own parameters or of the server: give "
                                     "it \"PARAMETER num_ctx %d\" (a Modelfile FROM it) and name that model"
                          % config["context"])
     if loaded:
@@ -1230,17 +1230,28 @@ def ledger_file():
 
 
 def write_try(args, state, number, why, stdout):
-    """<ledger>.tries/<n>.json: what job-route.py asks for before it lets the Claude job r<n> start."""
+    """<ledger>.tries/<n>.json: what job-route.py asks for before it lets the Claude job r<n> start. A job may make
+    several steps: "kinds" keeps each kind's, and a later try or a refused file takes no passed or earlier one away."""
     try:
         ledger = ledger_file()
         if ledger:
-            write_private(os.path.join(ledger + ".tries", "%d.json" % args.for_job), json.dumps(
-                {"by": number, "kind": args.kind, "state": state, "why": why, "at": int(time.time())}))
+            path = os.path.join(ledger + ".tries", "%d.json" % args.for_job)
+            try:
+                with open(path, encoding="utf-8") as fh:
+                    kinds = dict(json.load(fh)["kinds"])
+            except (OSError, ValueError, KeyError, TypeError):
+                kinds = {}
+            prior = kinds.get(args.kind)
+            if not (prior and (prior.get("state") == "passed" or state == "refused")):
+                kinds[args.kind] = {"state": state, "why": why}
+            write_private(path, json.dumps(
+                {"by": number, "kind": args.kind, "state": state, "why": why, "at": int(time.time()), "kinds": kinds}))
             print("try for r%d: %s" % (args.for_job, state), file=stdout)
-            # what the gate sent local is the gate's own card, under its own key; local coding watches itself
+            # what the gate sent local is the gate's own card, under its own key; local coding watches itself. One card a
+            # job: good when any of its steps passed
             if state in ("passed", "failed") and args.kind != "code-small":
-                acceptance.mark(ledger + "#route", args.for_job, "local", "route",
-                                "good" if state == "passed" else "redone")
+                passed = any(t.get("state") == "passed" for t in kinds.values())
+                acceptance.mark(ledger + "#route", args.for_job, "local", "route", "good" if passed else "redone")
     except (OSError, subprocess.SubprocessError):
         print("local-job: the try for r%d could not be written" % args.for_job, file=sys.stderr)
 
@@ -1260,7 +1271,8 @@ def note_try(args, number, folder, result, reason, stopped, stdout):
 
 
 def missed_try(args, fail, stdout):
-    """A try the lane never gave an answer to: the lane's fault counts as a try, the caller's mistake does not."""
+    """A try the lane never gave an answer to: the lane's fault counts as a try, the caller's mistake does not. (A file
+    the lane does not read is written as "refused", by main: it opens a reading class only.)"""
     if getattr(args, "for_job", None) is None or (fail.code == 2 and fail.reason in ("usage", "checks", "dir")):
         return
     write_try(args, "failed" if fail.code in (4, 6) else "unavailable", None, fail.reason, stdout)

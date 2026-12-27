@@ -204,6 +204,19 @@ claude_today() { python3 "$T/fake/agent-pairing/scripts/local-job.py" hud-jobs |
   [ "$status" -eq 4 ]
 }
 
+# held N JSON: a try file that keeps several steps, the last one failed
+held() { printf '{"by":99,"kind":"lookup","state":"failed","why":"","kinds":%s}\n' "$2" >"$T/ledger.json.tries/$1.json"; }
+
+@test "of several steps a passed one counts; a local class reads the try of its own kind" {
+  held 1 '{"extract":{"state":"passed"},"lookup":{"state":"failed"}}'; start 1 --class docs
+  held 2 '{"batch":{"state":"refused"},"lookup":{"state":"unavailable","why":"no-slot"}}'; start 2 --class review
+  held 3 '{"batch":{"state":"passed"},"lookup":{"state":"failed"}}'; start 3 --class batch
+  held 4 '{"batch":{"state":"refused"}}'
+  run start 4 --class batch
+  [ "$status" -eq 4 ]
+  [ "$(jq -r .cause "$T/state/route.jsonl" | paste -sd, -)" = class,lane-busy,local-passed,refused ]
+}
+
 # ---- why a job went to Claude (T20261227-136118) ----
 causes() { jq -r '.cause' "$T/state/route.jsonl" | paste -sd, -; }
 today_causes() { python3 "$T/fake/agent-pairing/scripts/local-job.py" hud-jobs | jq -cS .causes_today; }

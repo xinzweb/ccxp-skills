@@ -60,6 +60,7 @@ CLASSES = (
 )
 LANES = {name: lane for name, lane, _ in CLASSES}
 STEPS = ("extract", "picture", "batch", "lookup")   # the local kinds that can be a step of a Claude job
+STATES = ("passed", "failed", "unclear", "unavailable", "refused")   # of a try, the best first
 # the claude classes whose work includes reading material, and the steps that fit each
 READS = {
     "docs": (("extract", "the facts from the source files"),
@@ -94,11 +95,12 @@ def usage_mode():
 
 
 def read_try(ledger, job):
-    """What local-job.py run --for wrote for this job: {"kind", "state", "why", "by"}, else None."""
+    """What local-job.py run --for wrote for this job: {"kind", "state", "why", "by"} of the last one and "kinds" with
+    every kind's, else None."""
     try:
         with open(os.path.join(ledger + ".tries", "%d.json" % job), encoding="utf-8") as fh:
             record = json.load(fh)
-        return record if record.get("state") in ("passed", "failed", "unclear", "unavailable", "refused") else None
+        return record if record.get("state") in STATES else None
     except (OSError, ValueError, AttributeError):
         return None
 
@@ -141,14 +143,19 @@ def write_row(lane, row):
         pass
 
 
-def counts(tried, klass):
-    """Whether the try recorded for a job is one of its class: a step for a reading class; a try of the class itself for
-    a local class, where a refused file does not count (the caller's mistake)."""
+def try_for(tried, klass):
+    """The try that counts for a class, or None: the best of its steps for a reading class; for a local class the try of
+    its own kind, where a refused file does not count."""
     if not tried:
-        return False
+        return None
+    kinds = tried.get("kinds")
+    if not isinstance(kinds, dict):
+        kinds = {tried.get("kind"): tried}
+    kinds = {kind: t for kind, t in kinds.items() if isinstance(t, dict) and t.get("state") in STATES}
     if klass in READS:
-        return tried.get("kind") in STEPS
-    return tried.get("kind") == klass and tried["state"] != "refused"
+        return min((kinds[k] for k in STEPS if k in kinds), key=lambda t: STATES.index(t["state"]), default=None)
+    own = kinds.get(klass)
+    return own if own and own["state"] != "refused" else None
 
 
 def cause_of(klass, mode, tried, off):
@@ -157,17 +164,19 @@ def cause_of(klass, mode, tried, off):
         return "green"
     if klass in off:
         return "lane-off"
-    if counts(tried, klass):
-        state = tried["state"]
+    mine = try_for(tried, klass)
+    if mine:
+        state = mine["state"]
         if state == "passed":
             return "class" if klass in READS else "local-passed"
         if state == "unavailable":
-            return "lane-busy" if tried.get("why") in BUSY else "lane-off"
+            return "lane-busy" if mine.get("why") in BUSY else "lane-off"
         return "step-refused" if state == "refused" else "local-failed"
     return "no-local-step" if klass in READS else "class"
 
 
 def note(lane, ledger, job, klass, mode, result, tried, no_local, cause):
+    tried = try_for(tried, klass) or tried
     write_row(lane, {"ts": int(time.time()), "day": datetime.date.today().isoformat(), "job": job_key(ledger, job),
                      "class": klass or "", "lane": LANES.get(klass, ""), "mode": mode, "result": result,
                      "try": tried["state"] if tried else "", "no_local": bool(no_local), "cause": cause})
@@ -211,10 +220,10 @@ def refusal(job, klass, mode, tried, no_local, off=()):
     if lane == "script":
         return ("r%d is class %s, which is script work: run the command yourself (gh pr checks, ledger.sh show), no "
                 "model job. A job that has to judge the answer has the class of that judgment" % (job, klass))
-    if klass in READS and not no_local and not counts(tried, klass):
+    if klass in READS and not no_local and not try_for(tried, klass):
         return ("r%d is class %s in %s: its reading goes local first. Make one local step, or say in one line why "
                 "there is none (--no-local \"<why>\"). %s" % (job, klass, mode, steps_of(job, klass)))
-    if lane == "local" and not counts(tried, klass):
+    if lane == "local" and not try_for(tried, klass):
         return ("r%d is class %s, which goes to the local lane first in %s. Make one try, then dispatch again:\n%s"
                 "  A try that passes or fails opens the start, and so does a lane that is busy or down."
                 % (job, klass, mode, how_to_try(job, klass)))

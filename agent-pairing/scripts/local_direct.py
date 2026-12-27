@@ -68,11 +68,11 @@ def named_files(folder, names):
                              for p in glob.glob(os.path.join(glob.escape(folder), name), recursive=True)
                              if os.path.isfile(p))
         if not matches:
-            raise Refused("file", "no file matches a --file pattern")
+            raise Refused("usage", "no file matches a --file pattern")
         for match in matches:
             real = acceptance.inside(folder, match)
             if real is None:
-                raise Refused("file", "--file names a file inside --dir, as a relative path")
+                raise Refused("usage", "--file names a file inside --dir, as a relative path")
             if any(PRIVATE_FILE.search(os.path.basename(n)) for n in (match, real)):
                 raise Refused("file", "a file that holds keys or credentials is not read")
             if real not in seen:

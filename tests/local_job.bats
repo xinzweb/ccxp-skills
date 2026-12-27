@@ -1016,6 +1016,37 @@ found() { local n; for n in "$@"; do say "{\"items\":[{\"quote\":\"pump $n is la
   jq -e '.state == "refused" and .kind == "batch" and .why == "file"' "$CCXP_LEDGER_FILE.tries/41.json"
   run job run --kind batch --dir "$BATS_TEST_TMPDIR/work" --checks "$BATS_TEST_TMPDIR/checks.json" --for 42 <<<"names"
   [ "$status" -eq 2 ] && [ ! -e "$CCXP_LEDGER_FILE.tries/42.json" ]
+  local name
+  for name in 'no-such-*.txt' typo.txt ../checks.json; do                # a mistyped name is the caller's mistake
+    run job run --kind batch --dir "$BATS_TEST_TMPDIR/work" --file "$name" --checks "$BATS_TEST_TMPDIR/checks.json" --for 42 <<<"names"
+    [ "$status" -eq 2 ] && [ ! -e "$CCXP_LEDGER_FILE.tries/42.json" ]
+  done
+}
+
+@test "--for: several steps are all kept; a later one takes no passed one away, and the gate's card stays good" {
+  printf '{"kind":"extract","dir":"%s","checks":[{"id":"q","must":"quotes stand","quotes":true}]}\n' "$T/work" >"$T/checks.json"
+  step() { job run --kind "$1" --dir "$T/work" --checks "$T/checks.json" --for 41 "${@:2}" <<<"asked"; }
+  answer '[{"file":"app.py","quote":"two"}]'
+  run step extract --expect 1
+  [ "$status" -eq 0 ]
+  answer 'It is in nowhere.py:9'
+  run step lookup
+  printf 'a\0b' >"$T/work/bin.dat"
+  run step batch --file bin.dat
+  answer '[{"file":"app.py","quote":"three"}]'
+  run step extract --expect 1
+  [ "$status" -eq 7 ]
+  jq -e '[.kinds.extract.state, .kinds.lookup.state, .kinds.batch.state] == ["passed","failed","refused"]' "$T/ledger.json.tries/41.json"
+  run python3 "$REPO_ROOT/agent-pairing/scripts/acceptance.py" score
+  grep -q '^local    route              1       0         0$' <<<"$output"
+}
+
+@test "--for: a model that lacks its own num_ctx is a setup fault of the lane, not a busy lane" {
+  tags '.models[0].details.format = "gguf"'; shown '.details.format = "gguf"'
+  printf '{"kind":"lookup","dir":"%s","checks":[{"id":"q","must":"quotes stand","quotes":true}]}\n' "$T/work" >"$T/checks.json"
+  run job run --kind lookup --dir "$T/work" --checks "$T/checks.json" --for 41 <<<"where"
+  [ "$status" -eq 2 ]
+  jq -e '.state == "unavailable" and .why == "num-ctx"' "$T/ledger.json.tries/41.json"
 }
 
 @test "--card-kind firstpass: its own card and record, and not counted as a job that went local" {

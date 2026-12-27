@@ -37,7 +37,7 @@ echo "every delayed shipment, keys part and days" | python3 <plugin-dir>/agent-p
 - **Stops early**: macOS memory pressure (exit 9), or no answer from the server, three requests in a row or for all of them (exit 6). Neither counts against the model.
 - **Switches**: on by default where the lane is set up. Off with `"picture": false` / `"batch": false` in the lane's config, or `CCXP_PICTURE=0` / `CCXP_BATCH=0`. `local-job.py on picture|batch` says which (exit 10 when off).
 - **Self-watch**: 3 redone among the last 20 judged local jobs of a kind (a Claude job of the same kind does not count) (under 9 of 10) switches that kind off and prints one line for the owner; relay it. `local-job.py reset picture|batch|scout|firstpass|code|route` after a fix.
-- **Routing**: the one local try of a Claude job (read kinds) is also the gate's card: passed is good, failed is redone. Off, the gate only reminds. Local coding has its own card (`code`).
+- **Routing**: what the gate sent local for a Claude job (its one local try, or its steps) is also the gate's card, one a job: good when a try passed, redone when it only failed. Off, the gate only reminds. Local coding has its own card (`code`).
 - **So judge them**: give `--checks` and run them; where you read a result yourself, say what you found with `ledger.sh checks card <n> --lane local --kind picture|batch --verdict good|redone`. Your verdict replaces the launcher's own, either way. An unjudged picture job never counts.
 
 ## Local coding (local-code.py)
@@ -52,7 +52,7 @@ python3 <plugin-dir>/agent-pairing/scripts/local-code.py run --dir <repo> --task
 - **Fits**: at most 3 named files, and a test that fails now and can pass in a sandbox with no network. The test is tracked in the repo (`git add` it) or lies in `--tests`, which the model does not see.
 - **Refused**: security, secret, hook, release, migration and gate code, the lane's own scripts, test files.
 - **No Claude turn until review**: it runs the test itself, with one second try. Several jobs may wait; one runs at a time.
-- **Review**: `local-code.py review [--dir <repo>]` prints one brief over every passed change that waits; dispatch it as one job (`--class review`). The reviewer applies each diff, merges as its brief allows, then `local-code.py verdict <id> good|redone` (redone: rewritten or dropped).
+- **Review**: `local-code.py review [--dir <repo>]` prints one brief over every passed change that waits; dispatch it as one job (`--class review --no-local "the diffs are the brief"`). The reviewer applies each diff, merges as its brief allows, then `local-code.py verdict <id> good|redone` (redone: rewritten or dropped).
 - **Off**: `"code": false` or `CCXP_CODE=0`. A failed try and a `redone` verdict count against it: under 9 of 10 good switches it off until `local-job.py reset code`.
 
 ## Local first in AMBER and RED
@@ -101,7 +101,8 @@ echo "<question>" | python3 <plugin-dir>/agent-pairing/scripts/local-job.py run 
 A job is not routed as one piece: the reading in it goes local first, the writing and the judgment stay with Claude (T20261227-136118). In AMBER and RED a dispatch of `docs`, `research`, `record-answers` or `review` names its local steps or says why there is none.
 
 - **A step** is one `local-job.py run --for <n>` (`extract`, `picture`, `batch`, `lookup`) with `--checks`. Make the steps before the dispatch, then name each checked result file in the job's brief.
-- **One step opens the start**, whatever came of it: passed, failed, unclear, a refused file, a lane that is busy or down. No step holds a job up.
+- **One step opens the start**, whatever came of it: passed, failed, unclear, a refused file, a lane that is busy or down. No step holds a job up. With several, a passed one counts for the cause.
+- **A mistake in the command** (no such file, a missing option) is not a step: fix it, or give the reason.
 - **No step**: `--no-local "<why>"`, one line (nothing to read; text that must not reach the lane's reader).
 - **Refused**: `start` and `queue add` print the steps that fit the class.
 
