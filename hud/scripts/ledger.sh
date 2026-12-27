@@ -1754,8 +1754,8 @@ ledger-local-remind() { # <job>
 }
 
 # Which lane a dispatch belongs to is decided by job-route.py's table (T20261226-712038): in AMBER and RED it refuses (4) a job
-# without a class, a local-class job with no local try, and a script-class job. Where its switch is off (10) or it cannot run,
-# the reminder above stays.
+# without a class, a local-class job with no local try, a script-class job, and a reading class with no local step and no
+# --no-local (T20261227-136118). Where its switch is off (10) or it cannot run, the reminder above stays.
 ledger-route() { # <job> [--queued]
   local here profile gate rc=0
   here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

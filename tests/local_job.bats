@@ -1106,6 +1106,14 @@ keeps() { loads | jq -sc 'map(.keep_alive)'; }
   done
 }
 
+@test "--for: a second model that is not configured, or a mistyped kind, is not written as a try" {
+  printf '{"kind":"lookup","dir":"%s","checks":[{"id":"q","must":"quotes stand","quotes":true}]}\n' "$T/work" >"$T/checks.json"
+  run job run --kind lookup --dir "$T/work" --checks "$T/checks.json" --for 41 --second <<<"where"
+  [ "$status" -eq 2 ] && [ ! -e "$T/ledger.json.tries/41.json" ]
+  run job run --kind lookupp --dir "$T/work" --checks "$T/checks.json" --for 41 <<<"where"
+  [ "$status" -eq 2 ] && [ ! -e "$T/ledger.json.tries/41.json" ]
+}
+
 @test "--for: several steps are all kept; a later one takes no passed one away, and the gate's card stays good" {
   printf '{"kind":"extract","dir":"%s","checks":[{"id":"q","must":"quotes stand","quotes":true}]}\n' "$T/work" >"$T/checks.json"
   step() { job run --kind "$1" --dir "$T/work" --checks "$T/checks.json" --for 41 "${@:2}" <<<"asked"; }

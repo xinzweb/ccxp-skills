@@ -16,7 +16,7 @@
   local-job.py hud-probe      for the HUD: is Ollama up, what is in memory (GET /api/version and /api/ps only)
   local-job.py hud-jobs       for the HUD: the local jobs from the records (numbers and titles)
 
---for <n> is the one local try of the Claude job r<n> (job-route.py): the answer is checked against --checks at once,
+--for <n> is a local try for the Claude job r<n>, one of its steps (job-route.py): the answer is checked against --checks at once,
 what came of it is written beside the ledger, a lane that cannot serve counts too, and a slot is waited for 120 s.
 
 It never asks the usage-mode gate, and the gate has no "local" exemption: this is the only way onto the local lane,
@@ -1371,7 +1371,7 @@ def note_try(args, number, folder, result, reason, stopped, stdout):
 def missed_try(args, fail, stdout):
     """A try the lane never gave an answer to: the lane's fault counts as a try, the caller's mistake does not. (A file
     the lane does not read is written as "refused", by main: it opens a reading class only.)"""
-    if getattr(args, "for_job", None) is None or (fail.code == 2 and fail.reason in ("usage", "checks", "dir")):
+    if getattr(args, "for_job", None) is None or (fail.code == 2 and fail.reason in ("usage", "checks", "dir", "kind", "second-model")):
         return
     write_try(args, "failed" if fail.code in (4, 6) else "unavailable", None, fail.reason, stdout)
 

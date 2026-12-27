@@ -118,13 +118,12 @@ echo "from each note: the year, the persons, one quoted sentence" | python3 $J r
 # 2. list the captions
 echo "every picture caption with its number" | python3 $J run --for 12 --kind batch --dir notes \
   --file captions.txt --title "list captions" --checks captions.checks.json
-# 3. first comparison of the quotes with their sources
-printf '%s\n' 'Name the file and line of each, or say it is not there:' '"the lamp burned all night"' \
-  '"no ship came in May"' | python3 $J run --for 12 --kind lookup --dir notes --title "find quoted lines" \
-  --checks quotes.checks.json
+# 3. first comparison of one quote with its source
+echo 'which file and line say "the lamp burned all night"? Or say none does' | python3 $J run --for 12 \
+  --kind lookup --dir notes --title "find a quoted line" --checks quote.checks.json
 ```
 
-The brief of r12 then says: "Facts: `<result 1>`. Captions: `<result 2>`. Quote places: `<result 3>`. They are a first pass: open every line you use before you write it." Writing the chapter and reviewing it stay with Claude.
+The brief of r12 then says: "Facts: `<result 1>`. Captions: `<result 2>`. Quote place: `<result 3>`. They are a first pass: open every line you use before you write it." Writing the chapter and reviewing it stay with Claude.
 
 ## First pass inside a job (first-pass.py)
 
