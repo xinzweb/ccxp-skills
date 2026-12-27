@@ -456,7 +456,8 @@ def later(reason, message):
 
 
 def output(command):
-    return subprocess.run(command, capture_output=True, text=True, timeout=10, check=True).stdout
+    """top cuts a program name at 16 bytes, also in the middle of a character: such bytes are replaced, not an error."""
+    return subprocess.run(command, capture_output=True, text=True, errors="replace", timeout=10, check=True).stdout
 
 
 def read_pressure():
@@ -506,14 +507,17 @@ def heavy_programs():
 
 
 def slot_held(slots):
-    """True while a local job holds one of the lane's slots."""
+    """True while a local job holds one of the lane's slots. The lock asked for is shared, so two looking at the same
+    moment do not see each other."""
     for number in range(1, MAX_JOBS + 1):
         try:
-            fd = os.open(os.path.join(slots, "slot-%d.lock" % number), os.O_RDWR)
-        except OSError:
+            fd = os.open(os.path.join(slots, "slot-%d.lock" % number), os.O_RDONLY)
+        except FileNotFoundError:
             continue
+        except OSError:
+            raise later("busy", "the lane's job slots cannot be read")
         try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
         except OSError:
             return True
         finally:
@@ -524,7 +528,10 @@ def slot_held(slots):
 def room(size_gb, stdout):
     """The gate every heavy local program asks first: exit 0 when macOS reports no memory pressure, size_gb and the
     reserve are free and no other heavy program runs; else exit 9 with the reason. A check, not a reservation."""
-    reserve = load_config()["reserve_gb"]
+    try:
+        reserve = load_config()["reserve_gb"]
+    except Fail:
+        raise later("config", "the local-lane config file cannot be read")
     two = "; never two heavy programs at once"
     if slot_held(slot_dir()):
         raise later("busy", "a local job is running" + two)

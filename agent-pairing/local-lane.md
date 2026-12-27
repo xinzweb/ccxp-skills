@@ -138,7 +138,7 @@ Supervision, cheapest first:
 
 ## The machine comes first
 
-- **Every heavy local program asks first**, inside the lane or not: before any local program over 8 GB (picture models, 3D renders, big conversions) run `python3 <plugin-dir>/agent-pairing/scripts/local-job.py room <GB>`. Exit 0: macOS reports no pressure, `<GB>` plus `reserve_gb` are free or reclaimable, and no other heavy program runs (none holding over 8 GB, no lane job). Exit 9: one sentence says why; do the work later or a smaller way. It is a check, not a reservation: ask right before the start.
+- **Every heavy local program outside the lane asks first** (a lane job checks its own model and reserve, below, and does not look for other programs): before any local program over 8 GB (picture models, 3D renders, big conversions) run `python3 <plugin-dir>/agent-pairing/scripts/local-job.py room <GB>`. Exit 0: macOS reports no pressure, `<GB>` plus `reserve_gb` are free or reclaimable, and no other heavy program runs (none holding over 8 GB, no lane job). Exit 9: one sentence says why; do the work later or a smaller way. It is a check, not a reservation: ask right before the start.
 
 Checked before a job is queued and again before it starts; a reading that fails refuses the job.
 

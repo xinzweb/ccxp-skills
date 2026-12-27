@@ -1129,3 +1129,26 @@ PY
     [ "$status" -eq 2 ] || { echo "$bad: $status $output"; false; }
   done
 }
+
+@test "room: a program name cut in the middle of a character, another room asking, a broken slot or config" {
+  programs $'4245  100M  \xe4\xb8\xad\xe6\x96'          # top cuts names at 16 bytes
+  run job room 9
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  mkdir -p "$CCXP_LOCAL_SLOT_DIR"
+  : >"$CCXP_LOCAL_SLOT_DIR/slot-1.lock"
+  exec 8<"$CCXP_LOCAL_SLOT_DIR/slot-1.lock"
+  python3 -c 'import fcntl; fcntl.flock(8, fcntl.LOCK_SH)'        # a second room looking at the same moment
+  run job room 9
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  exec 8<&-
+  rm "$CCXP_LOCAL_SLOT_DIR/slot-1.lock"
+  ln -s slot-1.lock "$CCXP_LOCAL_SLOT_DIR/slot-1.lock"           # a slot that cannot be opened is not a free one
+  run job room 9
+  [ "$status" -eq 9 ]
+  [[ "$output" == "local-job: not now: the lane's job slots cannot be read" ]]
+  rm "$CCXP_LOCAL_SLOT_DIR/slot-1.lock"
+  echo '{' >"$CCXP_LOCAL_CONFIG"
+  run job room 9
+  [ "$status" -eq 9 ]
+  [[ "$output" == "local-job: not now: the local-lane config file cannot be read" ]]
+}
