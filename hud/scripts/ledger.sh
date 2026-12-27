@@ -1921,8 +1921,6 @@ ledger() {
       # a dispatch says who does the job (--agent, a class or the prompt); a job's own start line does not
       if [[ "$PSTDIN" == true || "$HAVE_PF" == true || "$HAVE_AGT" == true || -n "$CLASS" ]]; then
         ledger-route "$((10#${POS[0]}))" || return $?
-      else
-        ledger-route-started "$((10#${POS[0]}))"
       fi
       if [[ -n "$CHECKS" ]]; then ledger-checks bind "$((10#${POS[0]}))" "$CHECKS" >/dev/null || return 2; fi
       if [[ "$PSTDIN" == true || "$HAVE_PF" == true ]]; then ledger-checks-remind "$((10#${POS[0]}))"; fi
@@ -1961,6 +1959,7 @@ ledger() {
         --argjson n "$((10#${POS[0]}))" --arg t "$title" --arg c "$CTX" --argjson hc "$HAVE_CTX" --arg hm "$(date +%H:%M)" --arg s "$SAT" --argjson hs "$HAVE_SAT" --arg day "$(date +%F)" --arg sha "$SHA" \
         --arg p "$PF" --argjson hp "$HAVE_PF" --arg a "$AGT" --argjson ha "$HAVE_AGT" --arg f "$FLG" --argjson hf "$HAVE_FLG" \
         --arg tk "$TASK" --argjson ht "$HAVE_TASK" --arg nt "$NOTASK" --argjson hn "$HAVE_NOTASK" --arg th "$TH" --argjson sc "$(ledger-scope-stamp)" || return $?
+      ledger-route-started "$((10#${POS[0]}))"
       # the job's own start line: a context and nothing that a dispatch or the --task repeat carries
       if [[ "$HAVE_CTX" == true && "$PSTDIN$HAVE_PF$HAVE_AGT$HAVE_TASK" == falsefalsefalsefalse && -z "$CLASS" ]]; then
         ledger-first-pass

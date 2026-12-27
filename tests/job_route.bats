@@ -144,6 +144,9 @@ claude_today() { python3 "$T/fake/agent-pairing/scripts/local-job.py" hud-jobs |
   queue 2 --class review
   queue 3 --class docs
   [ "$(claude_today)" = 0 ]
+  run bash "$LEDGER" start 1 job --thread no-such-thread               # a start that fails did not start the job
+  [ "$status" -eq 2 ]
+  [ "$(claude_today)" = 0 ]
   bash "$LEDGER" queue drop 3
   bash "$LEDGER" queue pop >/dev/null
   [ "$(claude_today)" = 1 ]
