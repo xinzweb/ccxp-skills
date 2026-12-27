@@ -2742,6 +2742,14 @@ test('legend: every glyph a rendered band or details screen draws is in the lege
   expect(missing).toEqual([])
 })
 
+test('configReport: the terminal bell shows its switch and what counts as quick', () => {
+  const report = (env: Record<string, string>) => configReport({ paths: { user: '/u/c.json' }, env })
+  expect(report({})).toContain('Terminal bell: on; a turn under 60 s is quick (CCXP_BELL=0 turns it off, CCXP_BELL_SECONDS sets the seconds)')
+  expect(report({ CCXP_BELL_SECONDS: '120' })).toContain('Terminal bell: on; a turn under 120 s is quick')
+  expect(report({ CCXP_BELL_SECONDS: 'soon' })).toContain('a turn under 60 s is quick')
+  for (const off of ['0', 'off', 'no', 'false']) expect(report({ CCXP_BELL: off })).toContain(`Terminal bell: off (CCXP_BELL=${off})`)
+})
+
 test('configReport: missing files mean defaults; values, sources, invalid and unknown keys are named', () => {
   const none = configReport({ paths: { user: '/u/ccxp-hud.json', project: '/p/ccxp-hud.json' }, env: { HOME: '/h' } })
   expect(none).toContain('/u/ccxp-hud.json  missing, so defaults apply')

@@ -1,0 +1,39 @@
+# Terminal bell
+
+ccxp rings the terminal bell so you can look away. On by default. **Off switch: `CCXP_BELL=0`** (in the environment of Claude Code, for example the `env` block of `settings.json`).
+
+## What rings when
+
+| When | Bells |
+|---|---|
+| A quick answer (your own turn, under 60 s) | none |
+| Your turn took 60 s or longer | one |
+| A background job finished and Claude answered it | one |
+| You must decide: the longer or job turn ends asking you, or a new item waits on you (`Next:`, a thread waiting on you) | two |
+| Claude Code itself waits for you: a permission prompt, `AskUserQuestion`, an MCP form, also in a quick turn | two |
+| A wake that found nothing: `[idle-wake]`, `/autopilot on`, a `/loop` tick, the idle watcher | none |
+| Headless (`claude -p`, the SDK, the local lane), detached `claude --bg` jobs, sub-agents | none |
+
+- **Seconds**: `CCXP_BELL_SECONDS` (default 60).
+- **Two bells** are sent about half a second apart, so that they sound as two.
+- **A question to you** (`hooks/bell.jq`): the last line ends with `?` or `？`, or a sentence near the end asks you ("Should I ...?", "需要我...吗？"). Not counted: courtesy ("Anything else?"), code blocks, the standing lists under the reply. When in doubt it is one bell.
+- **One event, one ring**: a repeated Stop is silent, and a wake does not ring again for the same question.
+- **Permission prompts and dialogs** ring when Claude Code says it is waiting: about six seconds after you last typed.
+
+## No macOS notification
+
+A notification sent by a script would appear on the machine that runs Claude Code, not on the one you sit at. The bell travels with the terminal, and your terminal can turn it into a banner.
+
+## Terminal settings
+
+- **tmux**: `set -g bell-action any` (a bell from any window reaches you) and `set -g visual-bell off` (a sound, not a message).
+- **iTerm2**: Settings, Profiles, Terminal: "Silence bell" off; under notifications, turn on the alert for bells to get a banner.
+- **mosh** passes the bell through.
+- **Test your terminal**: run `printf '\a'` in an ordinary shell. Not with `!` inside Claude Code, which catches the output.
+- Claude Code's own `terminal_bell` notification channel rings about a minute after an answer: with it on you hear that one too.
+
+## How it works
+
+- `hooks/bell.sh start` (UserPromptSubmit) notes when the turn began and why; `ring` and `again` (Stop, Notification) return `{"terminalSequence": "\u0007"}`, which Claude Code (2.1.141 or later) writes to the terminal.
+- State: `<profile>/state/bell/<session>.json`, mode 600, numbers and checksums only, removed after 7 days.
+- Needs `jq`. Anything missing or broken means silence.

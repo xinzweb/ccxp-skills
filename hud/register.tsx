@@ -483,6 +483,8 @@ export const register: Register = on => {
           HUD_TREND_STATE_DIR: await read(() => $.env.get('HUD_TREND_STATE_DIR')),
           HUD_TREND_TTL: await read(() => $.env.get('HUD_TREND_TTL')),
           HUD_TREND_OFF: await read(() => $.env.get('HUD_TREND_OFF')),
+          CCXP_BELL: await read(() => $.env.get('CCXP_BELL')),
+          CCXP_BELL_SECONDS: await read(() => $.env.get('CCXP_BELL_SECONDS')),
         }
         return { text: configReport({ paths, userText: await readText($, paths.user), projectText: await readText($, paths.project), env: vars }) }
       }

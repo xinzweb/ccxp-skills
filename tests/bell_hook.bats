@@ -1,0 +1,448 @@
+#!/usr/bin/env bats
+# hooks/bell.sh + hooks/bell.jq -- the terminal bell (T20261227): one bell for a finished long turn or background job, two
+# (sent apart) when the owner must decide, none for a quick answer or an empty wake. Time comes from CCXP_BELL_NOW, the gap
+# between two bells goes to a stub `sleep`, so nothing here depends on how fast the machine is.
+
+load test_helper
+HOOK="$REPO_ROOT/hooks/bell.sh"
+BELL='{"terminalSequence":"\u0007"}'
+
+setup() {
+  export CCXP_BELL_STATE_DIR="$BATS_TEST_TMPDIR/bell"
+  export CLAUDE_CONFIG_DIR="$BATS_TEST_TMPDIR/profile"
+  export CCXP_BELL_NOW=1000
+  # the suite itself runs under Claude Code (or CI): none of its markers may leak into the hook
+  unset CCXP_BELL CCXP_BELL_SECONDS CCXP_BELL_GAP CLAUDE_CODE_ENTRYPOINT CLAUDE_CODE_SESSION_ATTENDED CLAUDE_CODE_SESSION_KIND CLAUDE_JOB_DIR
+  mkdir -p "$BATS_TEST_TMPDIR/bin"
+  printf '#!/bin/sh\necho "$1" >> "%s"\n' "$BATS_TEST_TMPDIR/slept" >"$BATS_TEST_TMPDIR/bin/sleep"
+  chmod +x "$BATS_TEST_TMPDIR/bin/sleep"
+  export PATH="$BATS_TEST_TMPDIR/bin:$PATH"
+  PID_N=0
+}
+
+# at <seconds>: move the clock
+at() { export CCXP_BELL_NOW="$1"; }
+
+# prompt <text> [prompt_id]: the UserPromptSubmit hook
+prompt() {
+  PID_N=$((PID_N + 1))
+  jq -cn --arg p "$1" --arg i "${2:-p$PID_N}" \
+    '{hook_event_name: "UserPromptSubmit", session_id: "s1", prompt_id: $i, prompt: $p}' | "$HOOK" start
+}
+
+# stop_json <message> [extra jq object]
+stop_json() {
+  jq -cn --arg m "$1" --arg i "p$PID_N" --argjson x "${2:-"{}"}" \
+    '{hook_event_name: "Stop", session_id: "s1", prompt_id: $i, stop_hook_active: false, last_assistant_message: $m,
+      background_tasks: [], session_crons: []} + $x'
+}
+
+note_json() { # <notification_type>
+  jq -cn --arg t "$1" --arg i "p$PID_N" \
+    '{hook_event_name: "Notification", session_id: "s1", prompt_id: $i, notification_type: $t, message: "Claude needs your permission"}'
+}
+
+# stop <message> [extra]: both Stop entries; sets FIRST and SECOND (what each printed)
+stop() { local j; j="$(stop_json "$@")"; FIRST="$(printf '%s' "$j" | "$HOOK" ring)"; SECOND="$(printf '%s' "$j" | "$HOOK" again)"; }
+notify() { local j; j="$(note_json "$1")"; FIRST="$(printf '%s' "$j" | "$HOOK" ring)"; SECOND="$(printf '%s' "$j" | "$HOOK" again)"; }
+
+# bells: 0, 1 or 2 -- each output is nothing or exactly ONE bell, never two in one string
+bells() {
+  local n=0 o
+  for o in "$FIRST" "$SECOND"; do
+    case "$o" in "") ;; "$BELL") n=$((n + 1)) ;; *) echo "unexpected output: $o" >&2; return 1 ;; esac
+  done
+  [ -z "$SECOND" ] || [ -n "$FIRST" ] || { echo "second bell without a first" >&2; return 1; }
+  echo "$n"
+}
+
+job_note() { # <status> [output-file]
+  printf '<task-notification>\n<task-id>b1</task-id>\n<tool-use-id>toolu_1</tool-use-id>\n<output-file>%s</output-file>\n<status>%s</status>\n<summary>Background command "wait" %s</summary>\n</task-notification>' "${2:-/nonexistent}" "$1" "$1"
+}
+
+# ---- quick, long, job ---------------------------------------------------------------------------------------------------
+
+@test "bell.sh is executable" { [ -x "$HOOK" ]; }
+
+@test "a quick answer to the owner is silent" {
+  prompt "what is the branch"
+  at 1059
+  stop "It is main."
+  [ "$(bells)" = 0 ]
+}
+
+@test "a turn of 60 s or more rings once, and the second entry stays silent without waiting" {
+  prompt "fix the build"
+  at 1060
+  stop "Fixed. The build is green."
+  [ "$FIRST" = "$BELL" ]
+  [ -z "$SECOND" ]
+  [ ! -e "$BATS_TEST_TMPDIR/slept" ]
+}
+
+@test "CCXP_BELL_SECONDS sets what counts as quick; a bad value means 60" {
+  export CCXP_BELL_SECONDS=5
+  prompt "a"; at 1004; stop "Done."; [ "$(bells)" = 0 ]
+  prompt "b"; at 1009; stop "Done."; [ "$(bells)" = 1 ]
+  export CCXP_BELL_SECONDS=soon
+  prompt "c"; at 1068; stop "Done."; [ "$(bells)" = 0 ]
+  prompt "d"; at 1128; stop "Done."; [ "$(bells)" = 1 ]
+}
+
+@test "a turn a finished or failed background job started rings once, however quick" {
+  prompt "$(job_note completed)"; stop "The tests passed."; [ "$(bells)" = 1 ]
+  at 1010
+  prompt "$(job_note failed)"; stop "The job failed."; [ "$(bells)" = 1 ]
+}
+
+@test "a monitor event, a killed job and a message from another agent are not a finished job" {
+  prompt $'<task-notification>\n<task-id>m1</task-id>\n<summary>Monitor event</summary>\n<event>line</event>\n</task-notification>'
+  stop "Noted."; [ "$(bells)" = 0 ]
+  prompt "$(job_note killed)"; stop "Stopped."; [ "$(bells)" = 0 ]
+  prompt '<agent-message from="x">progress</agent-message>'; stop "Noted."; [ "$(bells)" = 0 ]
+  prompt '<cross-session-message from="x">hi</cross-session-message>'; stop "Noted."; [ "$(bells)" = 0 ]
+}
+
+@test "the idle watcher's findings are a wake, not a finished job" {
+  printf 'alerts-check due\nbus-notes 2\n' >"$BATS_TEST_TMPDIR/watch.output"
+  prompt "$(job_note completed "$BATS_TEST_TMPDIR/watch.output")"
+  stop "No alerts are unanswered."
+  [ "$(bells)" = 0 ]
+  printf 'alerts-check due\nand a real log line\n' >"$BATS_TEST_TMPDIR/other.output"
+  prompt "$(job_note completed "$BATS_TEST_TMPDIR/other.output")"
+  stop "The job finished."
+  [ "$(bells)" = 1 ]
+}
+
+# ---- must decide ---------------------------------------------------------------------------------------------------------
+
+@test "a long turn that ends with a question to him rings twice, apart" {
+  prompt "clean up the branches"
+  at 1100
+  stop $'I found two old branches.\n\nShould I delete them?'
+  [ "$FIRST" = "$BELL" ]
+  [ "$SECOND" = "$BELL" ]
+  [ "$(cat "$BATS_TEST_TMPDIR/slept")" = 0.4 ]
+}
+
+@test "the second entry may run first: still one bell each" {
+  prompt "x"; at 1100
+  local j; j="$(stop_json "Should I merge it?")"
+  SECOND="$(printf '%s' "$j" | "$HOOK" again)"
+  FIRST="$(printf '%s' "$j" | "$HOOK" ring)"
+  [ "$(bells)" = 2 ]
+}
+
+@test "a quick answer that ends with a question is silent: he is still there" {
+  prompt "delete it"; at 1010
+  stop "Delete the remote branch too?"
+  [ "$(bells)" = 0 ]
+}
+
+@test "a job-started turn that asks him rings twice even when quick" {
+  prompt "$(job_note completed)"
+  stop "The check is red. Do you want me to revert the change?"
+  [ "$(bells)" = 2 ]
+}
+
+# long <message>: the bells at the end of a long owner turn
+long() {
+  CCXP_BELL_STATE_DIR="$(mktemp -d "$BATS_TEST_TMPDIR/s.XXXXXX")"
+  export CCXP_BELL_STATE_DIR
+  at 1000; prompt "go"; at 1100; stop "$1"; bells
+}
+
+@test "questions to him are recognised" {
+  local m
+  for m in \
+    "Which of the two should I keep?" \
+    $'The PR is ready.\n\n**Merge it now?**' \
+    "Should I merge it? I recommend yes, all checks are green." \
+    $'Which one do you want?\n\n1. keep the old file\n2. move it to the trash' \
+    $'Two ways to fix it:\n\n- pin the version\n- patch the script\n\nWhich do you prefer?' \
+    "要不要我现在发布？" \
+    "检查都过了。需要我合并吗？我建议合并。" \
+    $'## Result\n\nNEEDS INPUT: which account should publish it'; do
+    echo "message: $m"
+    [ "$(long "$m")" = 2 ]
+  done
+}
+
+@test "reports, courtesy and questions that are not to him ring once" {
+  local m
+  for m in \
+    "All 12 tests pass and the PR is merged." \
+    "Why did it fail? The cache was stale. I removed it and the run is green." \
+    "Done. Anything else?" \
+    "Done. Let me know if you have any questions." \
+    "改好了。还有别的需要吗？" \
+    $'Fixed. The log line was:\n\n```\nShould I retry?\n```' \
+    $'Merged.\n\nRunning:\nr3 [10:00] Check whether we should retry?\n\nNext:\nn5 Which account publishes, is still open?' \
+    "See https://example.com/search?q=a for the source."; do
+    echo "message: $m"
+    [ "$(long "$m")" = 1 ]
+  done
+}
+
+@test "a new item waiting on him rings twice; the same list again does not; the first list seen is the baseline" {
+  local tail=$'Running:\nr2 [10:00] Something\n\nNext:\nn5 Old item.\n  file:///x/n5.md\n\nLedger: /x/ledger.md'
+  prompt "$(job_note completed)"; stop $'Started.\n\n'"$tail"; [ "$(bells)" = 1 ]
+  at 1010
+  prompt "$(job_note completed)"; stop $'Finished.\n\n'"$tail"; [ "$(bells)" = 1 ]
+  at 1020
+  prompt "$(job_note completed)"
+  stop $'Finished.\n\nNext:\nn5 Old item.\nn6 The release of example/repo needs your word.'
+  [ "$(bells)" = 2 ]
+  at 1030
+  prompt "$(job_note completed)"
+  stop $'Again.\n\nNext:\nn5 Old item.\nn6 The release of example/repo needs your word.'
+  [ "$(bells)" = 1 ]
+}
+
+@test "a new thread waiting on him counts, in the threaded and the bold forms of the list" {
+  prompt "$(job_note completed)"; stop $'Ok.\n\nRunning:\nr1 [10:00] x'; [ "$(bells)" = 1 ]
+  at 1010
+  prompt "$(job_note completed)"
+  stop $'Ok.\n\nWaiting on you: (1)\nthread kind-arm [waiting-on-you] Kind on arm\n  question: which runner\n  briefing: MISSING'
+  [ "$(bells)" = 2 ]
+  at 1020
+  prompt "$(job_note completed)"; stop $'Ok.\n\n**Next:**\n**n9** A thing only you can do.'; [ "$(bells)" = 2 ]
+}
+
+# ---- wakes ---------------------------------------------------------------------------------------------------------------
+
+@test "a quick wake that found nothing is silent" {
+  local p
+  for p in "[idle-wake]" "/autopilot on" "<<autonomous-loop-dynamic>>" "<<autonomous-loop>>"; do
+    echo "prompt: $p"
+    prompt "$p"; stop "Nothing to do."
+    [ "$(bells)" = 0 ]
+  done
+}
+
+@test "a tick of a scheduled prompt is a wake: the Stop before it listed it in session_crons" {
+  prompt "set up the loop"
+  stop "Scheduled." '{"session_crons": [{"id": "a", "recurring": true, "prompt": "Check the build. Should I?"}]}'
+  at 1500
+  prompt "Check the build. Should I?"
+  stop "Nothing new." '{"session_crons": [{"id": "a", "recurring": true, "prompt": "Check the build. Should I?"}]}'
+  [ "$(bells)" = 0 ]
+  # a one-shot wake is gone from the list when it fires: the Stop before it is what counts
+  at 1600
+  prompt "arm it"; stop "Armed." '{"session_crons": [{"id": "b", "recurring": false, "prompt": "look at the queue"}]}'
+  at 2000
+  prompt "look at the queue"; stop "Empty."; [ "$(bells)" = 0 ]
+}
+
+@test "a wake with a question rings twice, but the same question does not ring again on the next tick" {
+  prompt "[idle-wake]"; stop "CI is red on main. Should I revert the last merge?"; [ "$(bells)" = 2 ]
+  at 1900
+  prompt "[idle-wake]"; stop "CI is red on main. Should I revert the last merge?"; [ "$(bells)" = 0 ]
+}
+
+@test "once he has typed something, the same question is a new request" {
+  prompt "go"; at 1100; stop "Should I merge it?"; [ "$(bells)" = 2 ]
+  at 1200
+  prompt "look again"; at 1300; stop "Should I merge it?"; [ "$(bells)" = 2 ]
+  # a finished job in between is not him
+  at 1400
+  prompt "$(job_note completed)"; stop "Should I merge it?"; [ "$(bells)" = 1 ]
+}
+
+@test "a wake that did long work rings once" {
+  prompt "[idle-wake]"; at 1300; stop "Fixed the red run."; [ "$(bells)" = 1 ]
+}
+
+# ---- Claude Code is waiting ------------------------------------------------------------------------------------------------
+
+@test "a permission prompt or a question dialog rings twice, also in a quick turn" {
+  local t
+  for t in permission_prompt elicitation_dialog elicitation_url_dialog agent_needs_input; do
+    echo "type: $t"
+    CCXP_BELL_STATE_DIR="$(mktemp -d "$BATS_TEST_TMPDIR/n.XXXXXX")"; export CCXP_BELL_STATE_DIR
+    prompt "run it"; at 1007; notify "$t"; [ "$(bells)" = 2 ]
+    at 1000
+  done
+}
+
+@test "other notification types are silent" {
+  prompt "run it"
+  local t
+  for t in idle_prompt auth_success elicitation_complete elicitation_response agent_completed plugin_notification; do
+    echo "type: $t"
+    notify "$t"; [ "$(bells)" = 0 ]
+  done
+}
+
+@test "one dialog rings once; a later dialog of the same turn rings again" {
+  prompt "run it"; at 1007
+  notify permission_prompt; [ "$(bells)" = 2 ]
+  at 1008; notify permission_prompt; [ "$(bells)" = 0 ]
+  at 1020; notify permission_prompt; [ "$(bells)" = 2 ]
+}
+
+@test "a dialog right after a one-bell finish still rings twice; right after a two-bell Stop it does not" {
+  prompt "$(job_note completed)"; stop "Done."; [ "$(bells)" = 1 ]
+  at 1002; notify permission_prompt; [ "$(bells)" = 2 ]
+  at 1100
+  prompt "$(job_note completed)"; stop "Should I merge it?"; [ "$(bells)" = 2 ]
+  at 1102; notify agent_needs_input; [ "$(bells)" = 0 ]
+}
+
+@test "after he answered a dialog, a quick finish is silent and a long one rings" {
+  prompt "run it"; at 1300; notify permission_prompt; [ "$(bells)" = 2 ]
+  at 1310; stop "Done."; [ "$(bells)" = 0 ]
+  prompt "run more"; at 1320; notify permission_prompt
+  at 1500; stop "Done."; [ "$(bells)" = 1 ]
+}
+
+# ---- never twice, never from the wrong place -------------------------------------------------------------------------------
+
+@test "a repeated Stop is silent, with or without stop_hook_active" {
+  prompt "x"; at 1100
+  stop "Done."; [ "$(bells)" = 1 ]
+  stop "Done."; [ "$(bells)" = 0 ]
+  at 1200
+  stop "Done."; [ "$(bells)" = 0 ]
+  stop "Done, really." '{"stop_hook_active": true}'; [ "$(bells)" = 0 ]
+}
+
+@test "a turn another Stop hook kept going rings at its real end when nothing rang yet" {
+  prompt "x"; at 1010
+  stop "Done."; [ "$(bells)" = 0 ]
+  at 1200
+  stop "Now it is done." '{"stop_hook_active": true}'; [ "$(bells)" = 1 ]
+}
+
+@test "a Stop that no prompt announced is silent" {
+  stop "A note arrived."; [ "$(bells)" = 0 ]
+  prompt "x"; stop "Done."
+  at 5000
+  stop "A note arrived. Shall I answer it?"; [ "$(bells)" = 0 ]
+}
+
+@test "a message typed while the turn runs keeps the turn's start" {
+  prompt "long work" same
+  at 1090
+  prompt "and also this" same
+  at 1100
+  PID_N=0
+  FIRST="$(stop_json "Done." '{"prompt_id": "same"}' | "$HOOK" ring)"; SECOND=""
+  [ "$(bells)" = 1 ]
+}
+
+@test "a sub-agent never rings" {
+  prompt "x"; at 1100
+  stop "Done?" '{"agent_id": "a1", "agent_type": "Explore"}'
+  [ "$(bells)" = 0 ]
+}
+
+@test "a main session started with --agent is not a sub-agent" {
+  prompt "x"; at 1100
+  stop "Done." '{"agent_type": "ccxp-agent"}'
+  [ "$(bells)" = 1 ]
+}
+
+@test "headless and detached sessions never ring and write no state" {
+  local v
+  for v in CLAUDE_CODE_ENTRYPOINT=sdk-cli CLAUDE_CODE_SESSION_ATTENDED=0 CLAUDE_JOB_DIR=/x/jobs/1 CLAUDE_CODE_SESSION_KIND=bg; do
+    echo "env: $v"
+    export "${v?}"
+    prompt "$(job_note completed)"; stop "Should I?"; [ "$(bells)" = 0 ]
+    notify permission_prompt; [ "$(bells)" = 0 ]
+    [ ! -e "$CCXP_BELL_STATE_DIR" ]
+    unset "${v%%=*}"
+  done
+  export CLAUDE_CODE_ENTRYPOINT=cli CLAUDE_CODE_SESSION_ATTENDED=1
+  prompt "$(job_note completed)"; stop "Ok."; [ "$(bells)" = 1 ]
+}
+
+# ---- the switch --------------------------------------------------------------------------------------------------------------
+
+@test "CCXP_BELL=0 is read at the moment of ringing" {
+  local v
+  prompt "x"; at 1100
+  for v in 0 off no false; do
+    export CCXP_BELL="$v"
+    stop "Should I?"; [ "$(bells)" = 0 ]
+    notify permission_prompt; [ "$(bells)" = 0 ]
+  done
+  export CCXP_BELL=1
+  stop "Should I?"; [ "$(bells)" = 2 ]
+}
+
+# ---- best effort -------------------------------------------------------------------------------------------------------------
+
+# silent <mode> <stdin>: exit 0, nothing on stdout or stderr
+silent() { run bash -c 'printf "%s" "$2" | "$0" "$1" 2>&1' "$HOOK" "$1" "$2"; [ "$status" -eq 0 ] && [ -z "$output" ]; }
+
+@test "broken or empty input is silent for every mode" {
+  local m i
+  for m in start ring again nonsense; do
+    for i in "" "not json" "[]" '"x"' '{}' '{"session_id":"s1"}' '{"session_id":"../../x","hook_event_name":"Stop"}' \
+      '{"session_id":"s1","hook_event_name":"Stop","last_assistant_message":7,"session_crons":"x"}'; do
+      echo "mode: $m input: $i"
+      silent "$m" "$i"
+    done
+  done
+}
+
+@test "a broken state file is replaced, not fatal" {
+  mkdir -p "$CCXP_BELL_STATE_DIR"
+  printf 'garbage' >"$CCXP_BELL_STATE_DIR/s1.json"
+  silent ring "$(stop_json "Done.")"
+  printf '{"turn":"x","seen":3}' >"$CCXP_BELL_STATE_DIR/s1.json"
+  silent ring "$(stop_json "Done.")"
+  prompt "x"; at 1100; stop "Done."; [ "$(bells)" = 1 ]
+}
+
+@test "a state folder that cannot be made is silent" {
+  printf 'a file' >"$BATS_TEST_TMPDIR/blocked"
+  export CCXP_BELL_STATE_DIR="$BATS_TEST_TMPDIR/blocked/bell"
+  silent start '{"session_id":"s1","hook_event_name":"UserPromptSubmit","prompt":"x"}'
+  silent ring "$(stop_json "Done.")"
+  silent again "$(stop_json "Should I?")"
+}
+
+@test "without jq the hook is silent" {
+  mkdir -p "$BATS_TEST_TMPDIR/nojq"
+  local m
+  for m in start ring again; do
+    run env PATH="$BATS_TEST_TMPDIR/nojq" "$BASH" "$HOOK" "$m" <<<'{"session_id":"s1","hook_event_name":"Stop"}'
+    [ "$status" -eq 0 ] && [ -z "$output" ]
+  done
+}
+
+@test "a held lock means silence; a stale one is cleared" {
+  prompt "x"; at 1100
+  mkdir "$CCXP_BELL_STATE_DIR/s1.lock"
+  stop "Done."; [ "$(bells)" = 0 ]
+  touch -t 202001010000 "$CCXP_BELL_STATE_DIR/s1.lock"
+  stop "Done."; [ "$(bells)" = 1 ]
+}
+
+@test "the state file holds no text of the conversation and is mode 600" {
+  prompt "my secret plan"; at 1100
+  stop "Should I send the secret plan?" '{"session_crons": [{"prompt": "secret tick"}]}'
+  ! grep -q secret "$CCXP_BELL_STATE_DIR/s1.json"
+  [ -n "$(find "$CCXP_BELL_STATE_DIR/s1.json" -perm 600)" ]
+}
+
+@test "without CCXP_BELL_STATE_DIR the state lives under the profile's state folder" {
+  unset CCXP_BELL_STATE_DIR
+  prompt "x"
+  [ -f "$CLAUDE_CONFIG_DIR/state/bell/s1.json" ]
+}
+
+# ---- wiring --------------------------------------------------------------------------------------------------------------------
+
+@test "hooks.json: the bell is added after the present hooks, never async, two entries where two bells can ring" {
+  local H="$REPO_ROOT/hooks/hooks.json"
+  jq -e '.hooks.UserPromptSubmit[-1].hooks | map(.command) == ["\"${CLAUDE_PLUGIN_ROOT}/hooks/bell.sh\" start"]' "$H"
+  local e
+  for e in Stop Notification; do
+    jq -e --arg e "$e" '.hooks[$e][-1].hooks | map(.command) == ["\"${CLAUDE_PLUGIN_ROOT}/hooks/bell.sh\" ring", "\"${CLAUDE_PLUGIN_ROOT}/hooks/bell.sh\" again"]' "$H"
+    jq -e --arg e "$e" '.hooks[$e][-1].hooks | all((.async // false) == false and (.asyncRewake // false) == false and .timeout == 5)' "$H"
+  done
+  jq -e '.hooks.Notification[-1].matcher == "permission_prompt|elicitation_dialog|elicitation_url_dialog|agent_needs_input"' "$H"
+}

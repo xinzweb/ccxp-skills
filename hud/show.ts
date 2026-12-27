@@ -10,6 +10,7 @@ export const ENV_NAMES = [
   'CLAUDE_CONFIG_DIR', 'HOME', 'NO_COLOR',
   'HUD_CACHE_DIR', 'HUD_CACHE_TTL', 'HUD_CI_STATE_DIR', 'HUD_NIGHTLY_STATE_DIR', 'HUD_NIGHTLY_OFF', 'HUD_NIGHTLY_REPO',
   'HUD_NIGHTLY_WORKFLOW', 'HUD_NIGHTLY_TTL', 'HUD_KPI_DIR', 'HUD_KPI_OFF', 'HUD_ISSUES_STATE_DIR', 'HUD_ISSUES_TTL', 'HUD_QUEUE_STATE_DIR', 'HUD_QUEUE_FETCH_TTL', 'HUD_BEHIND_STATE_DIR', 'HUD_BEHIND_TTL', 'HUD_BEHIND_FETCH', 'HUD_TREND_STATE_DIR', 'HUD_TREND_TTL', 'HUD_TREND_OFF',
+  'CCXP_BELL', 'CCXP_BELL_SECONDS', // the terminal bell's switches (hooks/bell.sh), listed here, not HUD settings
 ] as const
 
 export type ShowInput = {
@@ -99,6 +100,13 @@ export function configReport(input: ShowInput): string {
   const ttl = (name: string, def: string): string => (env[name as keyof typeof env] ? `${env[name as keyof typeof env]}s (${name})` : def)
   L.push('Refresh intervals (fixed in the helper scripts; some can be overridden by the variable shown):')
   L.push(`  ci ${Math.max(120, cfg.pollSeconds)}s | nightly ${ttl('HUD_NIGHTLY_TTL', '1800s')} | issues ${ttl('HUD_ISSUES_TTL', '900s')} | trend ${ttl('HUD_TREND_TTL', '600s')} | version 6h | repo and gh account ${ttl('HUD_CACHE_TTL', '60s')} | queue fetch ${ttl('HUD_QUEUE_FETCH_TTL', 'default')} | behind fetch ${ttl('HUD_BEHIND_TTL', '300s')}`)
+  L.push('')
+
+  const bellOff = ['0', 'off', 'no', 'false'].includes(env.CCXP_BELL ?? '')
+  const bellSeconds = /^\d{1,6}$/.test(env.CCXP_BELL_SECONDS ?? '') ? Number(env.CCXP_BELL_SECONDS) : 60
+  L.push(bellOff
+    ? `Terminal bell: off (CCXP_BELL=${env.CCXP_BELL}); see hooks/bell.md`
+    : `Terminal bell: on; a turn under ${bellSeconds} s is quick (CCXP_BELL=0 turns it off, CCXP_BELL_SECONDS sets the seconds); see hooks/bell.md`)
   L.push('')
 
   L.push('Cache and state folders (the helper scripts write only here):')

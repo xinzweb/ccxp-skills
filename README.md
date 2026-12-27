@@ -220,6 +220,10 @@ The plugin gives the agent a few tools of its own, registered by its hooks modul
 - Where Claude Code mods are off (older versions, `disableAllHooks`, `--safe-mode`, a managed policy), the tools are absent and the scripts work as before.
 - Add one: the engine is a tested script, the spec and input checks go in `tools/`, tests beside it (`claude plugin test .`). Owner-only actions get no tool.
 
+### Terminal bell (`bell` hook)
+
+`hooks/bell.sh` rings the terminal bell: once when a turn of 60 s or more or a finished background job is answered, twice when you must decide something, never for a quick answer or an empty wake. On by default; `CCXP_BELL=0` turns it off. What rings when, and tmux and iTerm2 settings: [`hooks/bell.md`](hooks/bell.md).
+
 ### Delete guard (`rm-guard` hook)
 
 The plugin's `hooks/rm-guard.sh` PreToolUse hook (matcher `Bash`) backs the "nothing is deleted outright" rule: it denies a Bash call that deletes files and tells the agent to run `agent-pairing/scripts/trash.sh <paths>` instead (items go to `~/.Trash`, with a `MANIFEST.tsv`) and to list what it moved. The command is tokenized by a small shell lexer (`hooks/rm-guard.py`), not grepped.
