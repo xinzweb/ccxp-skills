@@ -1008,6 +1008,16 @@ found() { local n; for n in "$@"; do say "{\"items\":[{\"quote\":\"pump $n is la
   [ "$(jq -r .state "$T/ledger.json.tries/42.json")" = unavailable ]
 }
 
+@test "--for: a step the lane refuses over its files is written as refused; a mistake in the command is not written" {
+  printf 'a\0b' >"$BATS_TEST_TMPDIR/work/bin.dat"
+  printf '{"kind":"batch","dir":"%s","checks":[{"id":"a","must":"holds a list","run":["grep","-q","quote","{result}"]}]}\n' "$T/work" >"$T/checks.json"
+  run job run --kind batch --dir "$BATS_TEST_TMPDIR/work" --file bin.dat --checks "$BATS_TEST_TMPDIR/checks.json" --for 41 <<<"names"
+  [ "$status" -eq 2 ] && [[ "$output" == *"text files only"* && "$output" == *"try for r41: refused"* ]]
+  jq -e '.state == "refused" and .kind == "batch" and .why == "file"' "$CCXP_LEDGER_FILE.tries/41.json"
+  run job run --kind batch --dir "$BATS_TEST_TMPDIR/work" --checks "$BATS_TEST_TMPDIR/checks.json" --for 42 <<<"names"
+  [ "$status" -eq 2 ] && [ ! -e "$CCXP_LEDGER_FILE.tries/42.json" ]
+}
+
 @test "--card-kind firstpass: its own card and record, and not counted as a job that went local" {
   printf 'not ok 1 the parser\n' >"$BATS_TEST_TMPDIR/work/out.txt"
   replies "$(say '{"items":[{"answer":"the parser","quote":"not ok 1 the parser"}]}')"

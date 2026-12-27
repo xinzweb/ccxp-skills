@@ -141,8 +141,8 @@ claude_today() { python3 "$T/fake/agent-pairing/scripts/local-job.py" hud-jobs |
 
 @test "a queued Claude job counts once it is started: by queue pop, or by its own start line; a dropped one never" {
   queue 1 --class code
-  queue 2 --class review
-  queue 3 --class docs
+  queue 2 --class review --no-local t
+  queue 3 --class docs --no-local t
   [ "$(claude_today)" = 0 ]
   run bash "$LEDGER" start 1 job --thread no-such-thread               # a start that fails did not start the job
   [ "$status" -eq 2 ]
@@ -158,6 +158,105 @@ claude_today() { python3 "$T/fake/agent-pairing/scripts/local-job.py" hud-jobs |
   [ "$(claude_today)" = 2 ]
   run bash "$LEDGER" checks score
   [[ "$output" == *"3 job(s) to Claude (code 1, review 1, docs 1)"* ]]  # the scorecard keeps counting dispatches
+}
+
+# ---- reading classes are split into steps (T20261227-136118) ----
+@test "a reading class in AMBER or RED with no local step and no reason is refused, and the refusal names the steps that fit" {
+  local n=1 class
+  for class in docs research record-answers review; do
+    run start "$n" --class "$class"
+    [ "$status" -eq 4 ]
+    [[ "$output" == *"r$n is class $class in AMBER"* && "$output" == *"--no-local"* ]]
+    [[ "$output" == *"local-job.py run --for $n --kind <step>"* && "$output" == *"Steps that fit $class:"* ]]
+    n=$((n + 1))
+  done
+  [[ "$output" == *"lookup"* && "$output" == *"batch"* && "$output" == *"picture"* ]]
+  mode RED
+  run queue 5 --class docs
+  [ "$status" -eq 4 ] && [[ "$output" == *"extract"* ]]
+  [ -z "$(rows)" ] && [ "$(jq -r '(.queued // []) | length' "$T/ledger.json" 2>/dev/null || echo 0)" = 0 ]
+}
+
+@test "one local step of any local kind opens a reading class, whatever came of it" {
+  local n=1 pair
+  for pair in extract:passed batch:failed lookup:unclear picture:unavailable batch:refused; do
+    tried "$n" "${pair%:*}" "${pair#*:}"
+    run start "$n" --class docs
+    [ "$status" -eq 0 ] && [[ "$output" != *refused* ]]
+    n=$((n + 1))
+  done
+  [ "$(rows)" = 1,2,3,4,5 ]
+  tried 6 extract running        # not ended
+  tried 7 code-small passed      # a change is no reading step
+  run start 6 --class review
+  [ "$status" -eq 4 ]
+  run start 7 --class review
+  [ "$status" -eq 4 ]
+}
+
+@test "a reason opens a reading class; a class that reads nothing needs neither; a refused file opens no local class" {
+  run start 1 --class docs --no-local "no source file"
+  [ "$status" -eq 0 ] && [[ "$output" != *refused* ]]
+  run start 2 --class code
+  [ "$status" -eq 0 ] && [[ "$output" != *refused* ]]
+  tried 3 batch refused
+  run start 3 --class batch
+  [ "$status" -eq 4 ]
+}
+
+# ---- why a job went to Claude (T20261227-136118) ----
+causes() { jq -r '.cause' "$T/state/route.jsonl" | paste -sd, -; }
+today_causes() { python3 "$T/fake/agent-pairing/scripts/local-job.py" hud-jobs | jq -cS .causes_today; }
+tried_why() { printf '{"by":99,"kind":"%s","state":"unavailable","why":"%s"}\n' "$2" "$3" >"$T/ledger.json.tries/$1.json"; }
+
+@test "every line of the route log has a cause from the fixed list, never a title or a reason" {
+  mode GREEN; start 1 --class docs
+  mode AMBER
+  start 2 --class code
+  start 3 --class docs --no-local "secret reason"
+  tried 4 extract passed; start 4 --class docs
+  tried 5 lookup passed; start 5 --class lookup
+  tried 6 lookup failed; start 6 --class lookup
+  tried_why 7 extract no-slot; start 7 --class extract
+  tried_why 8 batch unreachable; start 8 --class docs
+  tried 9 batch refused; start 9 --class review
+  echo '{"code": false}' >"$T/local.json"; start 10 --class code-small
+  start 11 --class lookup || true
+  [ "$(causes)" = green,class,no-local-step,class,local-passed,local-failed,lane-busy,lane-off,step-refused,lane-off,refused ]
+  local listed
+  listed=$(python3 -c 'import importlib.util,sys; s=importlib.util.spec_from_file_location("l",sys.argv[1]); m=importlib.util.module_from_spec(s); s.loader.exec_module(m); print(" ".join(m.CAUSES))' "$T/fake/agent-pairing/scripts/local-job.py")
+  local c
+  while read -r c; do [[ " $listed " == *" $c "* ]] || { echo "not listed: $c"; return 1; }; done < <(jq -r '.cause' "$T/state/route.jsonl")
+  for c in $listed; do grep -q "'$c'" "$REPO_ROOT/hud/model.ts" || { echo "not in hud/model.ts: $c"; return 1; }; done
+  run grep -c 'secret reason\|brief of' "$T/state/route.jsonl"
+  [ "$output" = 0 ]
+}
+
+@test "checks score sums the causes and the HUD helper counts today's; a cause not on the list is not shown" {
+  start 1 --class code
+  start 2 --class code
+  start 3 --class docs --no-local t
+  start 4 --class lookup || true                                    # refused: not a job that went to Claude
+  run bash "$LEDGER" checks score
+  [[ "$output" == *"why Claude: class 2, no-local-step 1"* ]]
+  [ "$(today_causes)" = '{"class":2,"no-local-step":1}' ]
+  jq -nc --argjson ts "$(date +%s)" --arg day "$(date +%F)" \
+    '{ts: $ts, day: $day, job: "x#9", class: "code", result: "claude", cause: "A PRIVATE TITLE"}' >>"$T/state/route.jsonl"
+  run bash "$LEDGER" checks score
+  [[ "$output" != *"PRIVATE"* && "$output" == *"not recorded 1"* ]]
+  [ "$(today_causes)" = '{"class":2,"no-local-step":1}' ]
+}
+
+@test "a queued job that is dropped and queued again counts once: in the share, the scorecard and the causes" {
+  local i
+  for i in 1 2 3; do queue 1 --class code; bash "$LEDGER" queue drop 1; done
+  queue 1 --class code
+  [ "$(claude_today)" = 0 ] && [ "$(today_causes)" = '{}' ]
+  bash "$LEDGER" queue pop >/dev/null
+  queue 2 --class code; bash "$LEDGER" queue drop 2; queue 2 --class code; bash "$LEDGER" queue pop >/dev/null
+  [ "$(claude_today)" = 2 ] && [ "$(today_causes)" = '{"class":2}' ]
+  run bash "$LEDGER" checks score
+  [[ "$output" == *"2 job(s) to Claude (code 2)"* && "$output" == *"why Claude: class 2"* ]]
 }
 
 @test "every class of the table is one word pick-model or the local lane knows, and the doc names each" {

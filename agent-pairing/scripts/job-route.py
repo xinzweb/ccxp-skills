@@ -12,8 +12,13 @@ The gate is on where the local lane is set up (off: CCXP_ROUTE=0, or "route": fa
                   job never waits for the lane. code-small passes like a Claude class where local coding is switched off
   script class    refused: a command answers, no model job is needed
   claude class    passes; --no-local says that no part can go local, and is counted
+  reading class   (docs research record-answers review: claude classes whose work includes reading material) passes
+                  with one local step made for this job (local-job.py run --for <n>: extract, picture, batch, lookup;
+                  whatever came of it) or with --no-local; refused with neither, and the refusal names the steps
+                  (T20261227-136118)
   --no-local with a local or script class is refused: a reason does not open those.
-Every dispatch adds one line (class, lane, outcome; no title, no reason) to route.jsonl in the lane's state folder.
+Every dispatch adds one line (class, lane, outcome, cause; no title, no reason) to route.jsonl in the lane's state
+folder. The cause is one word of local-job.py's CAUSES.
 
 Exit: 0 pass, 3 unknown class, 4 refused, 10 the gate is off.
 """
@@ -54,6 +59,21 @@ CLASSES = (
     ("advice", "claude", "law, money, health"),
 )
 LANES = {name: lane for name, lane, _ in CLASSES}
+STEPS = ("extract", "picture", "batch", "lookup")   # the local kinds that can be a step of a Claude job
+# the claude classes whose work includes reading material, and the steps that fit each
+READS = {
+    "docs": (("extract", "the facts from the source files"),
+             ("batch", "a list of captions or entries; a first comparison of quotes with their sources"),
+             ("lookup", "the place of one fact"), ("picture", "closed questions about the figures")),
+    "research": (("batch", "what each saved page or note says on the question"),
+                 ("extract", "the same fields from each source file"), ("lookup", "one fact in the saved material")),
+    "record-answers": (("extract", "the answers in the source files as JSON"),
+                       ("lookup", "the place each answer goes"), ("batch", "every answer in a long text")),
+    "review": (("batch", "every changed name or message in a saved diff"), ("lookup", "one fact the change depends on"),
+               ("extract", "the same fields from the changed files"), ("picture", "closed questions about screenshots")),
+}
+# why an unavailable lane could not serve: busy now, else off or down
+BUSY = ("no-slot", "memory", "busy", "context", "other-model")
 # what local-job.py run asks for on top, by kind
 NEEDS = {"extract": " --expect <number of items>", "picture": " --file <image>", "batch": " --file <text-file>"}
 
@@ -74,11 +94,11 @@ def usage_mode():
 
 
 def read_try(ledger, job):
-    """What local-job.py run --for wrote for this job: {"kind", "state", "by"}, else None."""
+    """What local-job.py run --for wrote for this job: {"kind", "state", "why", "by"}, else None."""
     try:
         with open(os.path.join(ledger + ".tries", "%d.json" % job), encoding="utf-8") as fh:
             record = json.load(fh)
-        return record if record.get("state") in ("passed", "failed", "unclear", "unavailable") else None
+        return record if record.get("state") in ("passed", "failed", "unclear", "unavailable", "refused") else None
     except (OSError, ValueError, AttributeError):
         return None
 
@@ -121,10 +141,36 @@ def write_row(lane, row):
         pass
 
 
-def note(lane, ledger, job, klass, mode, result, tried, no_local):
+def counts(tried, klass):
+    """Whether the try recorded for a job is one of its class: a step for a reading class; a try of the class itself for
+    a local class, where a refused file does not count (the caller's mistake)."""
+    if not tried:
+        return False
+    if klass in READS:
+        return tried.get("kind") in STEPS
+    return tried.get("kind") == klass and tried["state"] != "refused"
+
+
+def cause_of(klass, mode, tried, off):
+    """Why a dispatch that passed goes to a Claude model: one word of local-job.py's CAUSES."""
+    if mode not in ("AMBER", "RED"):
+        return "green"
+    if klass in off:
+        return "lane-off"
+    if counts(tried, klass):
+        state = tried["state"]
+        if state == "passed":
+            return "class" if klass in READS else "local-passed"
+        if state == "unavailable":
+            return "lane-busy" if tried.get("why") in BUSY else "lane-off"
+        return "step-refused" if state == "refused" else "local-failed"
+    return "no-local-step" if klass in READS else "class"
+
+
+def note(lane, ledger, job, klass, mode, result, tried, no_local, cause):
     write_row(lane, {"ts": int(time.time()), "day": datetime.date.today().isoformat(), "job": job_key(ledger, job),
                      "class": klass or "", "lane": LANES.get(klass, ""), "mode": mode, "result": result,
-                     "try": tried["state"] if tried else "", "no_local": bool(no_local)})
+                     "try": tried["state"] if tried else "", "no_local": bool(no_local), "cause": cause})
 
 
 def started(args):
@@ -136,6 +182,13 @@ def started(args):
     if last and last.get("result") == "queued":
         write_row(lane, {**last, "ts": int(time.time()), "day": datetime.date.today().isoformat(), "result": "claude"})
     return 0
+
+
+def steps_of(job, klass):
+    return ("Steps that fit %s:\n%s  Each one: echo \"<question>\" | python3 %s run --for %d --kind <step> --dir <folder> "
+            "--title \"<3-5 words>\" --checks <checks-file> (extract: --expect <n>; picture, batch: --file <path>)\n"
+            "  Name the result file of a step in the job's brief. A step that fails, is refused or finds the lane busy "
+            "or down opens the start too." % (klass, "".join("  %-8s %s\n" % step for step in READS[klass]), LOCAL_JOB, job))
 
 
 def how_to_try(job, klass):
@@ -158,7 +211,10 @@ def refusal(job, klass, mode, tried, no_local, off=()):
     if lane == "script":
         return ("r%d is class %s, which is script work: run the command yourself (gh pr checks, ledger.sh show), no "
                 "model job. A job that has to judge the answer has the class of that judgment" % (job, klass))
-    if lane == "local" and not (tried and tried.get("kind") == klass):
+    if klass in READS and not no_local and not counts(tried, klass):
+        return ("r%d is class %s in %s: its reading goes local first. Make one local step, or say in one line why "
+                "there is none (--no-local \"<why>\"). %s" % (job, klass, mode, steps_of(job, klass)))
+    if lane == "local" and not counts(tried, klass):
         return ("r%d is class %s, which goes to the local lane first in %s. Make one try, then dispatch again:\n%s"
                 "  A try that passes or fails opens the start, and so does a lane that is busy or down."
                 % (job, klass, mode, how_to_try(job, klass)))
@@ -174,12 +230,13 @@ def gate(args, stderr):
         return 10
     mode = usage_mode()
     tried = read_try(args.ledger, args.job)
-    why = None
+    why, off = None, ()
     if mode in ("AMBER", "RED"):
         off = ("code-small",) if args.klass == "code-small" and lane.switched_off("code", "local coding", stderr) else ()
         why = refusal(args.job, args.klass, mode, tried, args.no_local, off)
     result = "refused" if why else "queued" if args.queued else "claude"
-    note(lane, args.ledger, args.job, args.klass, mode, result, tried, args.no_local)
+    note(lane, args.ledger, args.job, args.klass, mode, result, tried, args.no_local,
+         "refused" if why else cause_of(args.klass, mode, tried, off))
     if why:
         print("ledger: refused: " + why, file=stderr)
         return 4
@@ -187,7 +244,8 @@ def gate(args, stderr):
 
 
 def summary(stdout):
-    rows = read_log(log_path(local_job()))
+    lane = local_job()
+    rows = read_log(log_path(lane))
     if not rows:
         return 0
     sent = list({r["job"]: r for r in rows if r.get("result") in ("claude", "queued")}.values())
@@ -195,6 +253,11 @@ def summary(stdout):
     tries = collections.Counter(r["try"] for r in sent if r.get("try"))
     print("routing, last %d days: %d job(s) to Claude%s" % (
         KEEP_DAYS, len(sent), " (%s)" % ", ".join("%s %d" % c for c in classes.most_common()) if sent else ""), file=stdout)
+    if sent:
+        causes = lane.sum_causes(r.get("cause") for r in sent)
+        rest = len(sent) - sum(causes.values())   # lines written before causes, or a word not on the list
+        print("  why Claude: %s" % ", ".join(["%s %d" % c for c in causes.items()] +
+                                              (["not recorded %d" % rest] if rest else [])), file=stdout)
     print("  local try first: %d%s; overrides with --no-local: %d; refused: %d" % (
         sum(tries.values()), " (%s)" % ", ".join("%s %d" % t for t in sorted(tries.items())) if tries else "",
         sum(bool(r.get("no_local")) for r in sent), sum(r.get("result") == "refused" for r in rows)), file=stdout)

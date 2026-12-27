@@ -65,7 +65,8 @@ A script routes, not a reminder (T20261226-712038). Each dispatch (`ledger.sh qu
 |---|---|---|
 | local | `lookup` `extract` `picture` `batch` `code-small` | refused until one local try for the job was made and checked |
 | script | `status-probe` | refused: run the command yourself |
-| Claude | `code` `review` `research` `design` `debug` `rca` `docs` `record-answers` `ops` `advice` | passes; `--no-local "<why>"` is accepted here only, and counted |
+| Claude, reading | `docs` `research` `record-answers` `review` | refused until one local step was made for the job, or `--no-local "<why>"` says why there is none ("A job is split into steps") |
+| Claude | `code` `design` `debug` `rca` `ops` `advice` | passes; `--no-local "<why>"` is accepted for a Claude class only, and counted |
 
 The one local try of a job, then dispatch again:
 
@@ -79,8 +80,48 @@ echo "<question>" | python3 <plugin-dir>/agent-pairing/scripts/local-job.py run 
 - A good answer may make the Claude job unnecessary: read the result first. Only a result that is not good goes on (in RED: queued).
 - Never local: secrets, hooks, release and migration scripts, a merge decision, law, money, health. Those are Claude classes (`ops`, `advice`).
 - **Off**: `"route": false` in the lane's config, or `CCXP_ROUTE=0`. Then, and only then, `ledger.sh` asks with a note as before (`CCXP_LOCAL_REMIND=0` turns it off). GREEN and a machine without the lane: no change.
-- **Counted**: each dispatch adds a line (class, lane, outcome; no title or reason) to `route.jsonl` in the lane's state folder. `ledger.sh checks score` prints the classes sent to Claude, the local tries, the `--no-local` overrides and the refusals; the HUD `LOCAL` row shows the share of today's jobs done locally (jobs, not tokens). A queued job counts as a Claude job once it starts.
+- **Counted**: each dispatch adds a line (class, lane, outcome, cause; no title or reason) to `route.jsonl` in the lane's state folder. `ledger.sh checks score` prints the classes sent to Claude, their causes, the local tries, the `--no-local` overrides and the refusals; the HUD `LOCAL` row shows the share of today's jobs done locally (jobs, not tokens) and today's causes. A job counts once however often it was queued, and as a Claude job in the share once it starts.
+- **Causes**, a fixed list (a `refused` line is a dispatch that did not start):
+
+| Cause | The job went to Claude because |
+|---|---|
+| `class` | its class is Claude's work (a reading class: its step passed, the rest stays with Claude) |
+| `no-local-step` | a reading class with a reason and no step |
+| `local-passed` | a local class: the try passed and Claude was still needed |
+| `local-failed` | the try or step failed or was unclear |
+| `step-refused` | the lane does not read a file of the step |
+| `lane-busy` | no slot, memory, or another program's model |
+| `lane-off` | switched off, server down or model missing |
+| `green` | GREEN (or no usage reading): nothing is routed |
+
 - **Scorecard**: `ledger.sh checks score` prints good / redone / unmarked by lane and kind. good = every check passed the first time; a result nobody checked stays unmarked (a batch with items is checked by the launcher, above) (a Claude job is counted only when it has checks). It holds no question, file name or title.
+
+### A job is split into steps
+
+A job is not routed as one piece: the reading in it goes local first, the writing and the judgment stay with Claude (T20261227-136118). In AMBER and RED a dispatch of `docs`, `research`, `record-answers` or `review` names its local steps or says why there is none.
+
+- **A step** is one `local-job.py run --for <n>` (`extract`, `picture`, `batch`, `lookup`) with `--checks`. Make the steps before the dispatch, then name each checked result file in the job's brief.
+- **One step opens the start**, whatever came of it: passed, failed, unclear, a refused file, a lane that is busy or down. No step holds a job up.
+- **No step**: `--no-local "<why>"`, one line (nothing to read; text that must not reach the lane's reader).
+- **Refused**: `start` and `queue add` print the steps that fit the class.
+
+Worked example, made-up content: r12 (`docs`) writes a chapter about a lighthouse from three notes in `notes/`.
+
+```bash
+J=<plugin-dir>/agent-pairing/scripts/local-job.py
+# 1. extract the facts
+echo "from each note: the year, the persons, one quoted sentence" | python3 $J run --for 12 --kind extract \
+  --dir notes --expect 3 --title "facts from notes" --checks facts.checks.json
+# 2. list the captions
+echo "every picture caption with its number" | python3 $J run --for 12 --kind batch --dir notes \
+  --file captions.txt --title "list captions" --checks captions.checks.json
+# 3. first comparison of the quotes with their sources
+printf '%s\n' 'Name the file and line of each, or say it is not there:' '"the lamp burned all night"' \
+  '"no ship came in May"' | python3 $J run --for 12 --kind lookup --dir notes --title "find quoted lines" \
+  --checks quotes.checks.json
+```
+
+The brief of r12 then says: "Facts: `<result 1>`. Captions: `<result 2>`. Quote places: `<result 3>`. They are a first pass: open every line you use before you write it." Writing the chapter and reviewing it stay with Claude.
 
 ## First pass inside a job (first-pass.py)
 
@@ -155,7 +196,7 @@ Checked before a job is queued and again before it starts; a reading that fails 
 
 ## Private text
 
-Private legal or medical text may be read only by the local lane, or as before this lane existed. The answer of such a job holds that text too: reading the result file in a Claude session sends it to the Claude model. So do not open the result of a private job unless the owner's existing rules allow that text there; give the owner the file path.
+Private legal or medical text may be read only by the local lane, or as before this lane existed. A step on such text follows the same rule: where its result may not reach the Claude job, do not name it in the brief, and dispatch with `--no-local "private text"`. The answer of such a job holds that text too: reading the result file in a Claude session sends it to the Claude model. So do not open the result of a private job unless the owner's existing rules allow that text there; give the owner the file path.
 
 ## Why it is local
 

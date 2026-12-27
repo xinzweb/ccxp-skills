@@ -94,6 +94,9 @@ WATCHED = {"route": "the routing gate", "code": "local coding", "firstpass": "th
 USES = (*WATCHED, *DIRECT)   # the order of the report
 # --form places (lookup only): the reading list of scout.py, which checks every line itself and keeps its own card
 FOR_WAIT = 120   # seconds the local try of a Claude job waits for the lane's one slot
+# why a dispatch went to a Claude model: the only words job-route.py writes and the report and the HUD read
+CAUSES = ("class", "no-local-step", "local-passed", "local-failed", "step-refused", "lane-busy", "lane-off", "green",
+          "refused")
 PLACES_HINT = ("Answer with one line per place and nothing else: relative/path:line | the text of that line, copied word "
                "for word. Give at most 20 places, the most important first. The line number must be the one Grep or Read "
                "showed for that text. For a file your search hit that does not matter, add: skip: relative/path | why.")
@@ -879,24 +882,31 @@ def hud_probe():
     return seen
 
 
+def sum_causes(causes):
+    """{cause: jobs}, the most first, then in the order of CAUSES. A word that is not on the list is not counted."""
+    found = [cause for cause in causes if isinstance(cause, str) and cause in CAUSES]
+    return {cause: found.count(cause) for cause in sorted(set(found), key=lambda c: (-found.count(c), CAUSES.index(c)))}
+
+
 def claude_today(state, today):
-    """The Claude jobs dispatched today, from the route log: the other half of the share of jobs that went local. None
-    where the routing gate is switched off: nothing is logged then, so there is no share to show."""
+    """(the Claude jobs dispatched today, their causes), from the route log: the other half of the share of jobs that
+    went local. (None, None) where the routing gate is switched off: nothing is logged then, so there is no share to
+    show. A job counts once, with the cause of its last start."""
     if switched_off("route", "the routing gate", sys.stderr, need_setup=False):
-        return None
-    jobs = set()
+        return None, None
+    jobs = {}
     try:
         with open(os.path.join(state, "route.jsonl"), encoding="utf-8") as fh:
             for line in fh:
                 try:
                     row = json.loads(line)
                     if row["day"] == today.isoformat() and row["result"] == "claude":
-                        jobs.add(str(row["job"]))
+                        jobs[str(row["job"])] = row.get("cause")
                 except (ValueError, KeyError, TypeError):
                     continue
     except OSError:
         pass
-    return len(jobs)
+    return len(jobs), sum_causes(jobs.values())
 
 
 def hud_jobs(state, now):
@@ -913,10 +923,11 @@ def hud_jobs(state, now):
     used = [r for r in ended if datetime.date.fromtimestamp(number_of(r["finished_at"])) == today]
     ended = [r for r in ended if r.get("kind") != "firstpass"]   # a question inside a Claude job is not a job that went local
     of_today = [r for r in used if r.get("kind") != "firstpass"]
+    claude, causes = claude_today(state, today)
     return {"running": listed("running", "started_at"), "queued": listed("queued", "queued_at"),
             "done_today": sum(r["state"] == "done" for r in of_today),
             "failed_today": sum(r["state"] == "failed" for r in of_today),
-            "claude_today": claude_today(state, today),
+            "claude_today": claude, "causes_today": causes,
             "tokens_today": int(sum(number_of(r.get(key)) for r in used
                                     for key in ("input_tokens", "cache_read_tokens", "output_tokens"))),
             "failed_recent": any(r["state"] == "failed" and r["finished_at"] >= now - 3600 for r in ended)}
@@ -1337,6 +1348,9 @@ def main(argv=None, stdin=None, stdout=None, stderr=None, claude=None, sandbox=S
         return exc.code
     except local_direct.Refused as exc:
         print("local-job: %s" % refuse(exc.reason, str(exc)), file=stderr)
+        # a file the lane does not read is its refusal, and as a step of a Claude job it never holds that job up
+        if exc.reason == "file" and getattr(args, "for_job", None) is not None:
+            write_try(args, "refused", None, exc.reason, stdout)
         return 2
 
 

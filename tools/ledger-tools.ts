@@ -95,7 +95,7 @@ export const TOOLS: Tool[] = [
           no_task: { type: 'string', description: 'Why this job has no task id' },
           thread: { type: 'string', description: 'Thread slug or old ref' },
           class: { type: 'string', description: 'Job class of a dispatch; the script picks its lane (job-route.py classes)' },
-          no_local: { type: 'string', description: 'Claude classes only: why no part of the job can go local (counted)' },
+          no_local: { type: 'string', description: 'Claude classes only: why no part of the job can go local (counted); docs, research, record-answers and review need it or a local step (local-lane.md)' },
         },
         required: ['job', 'title'],
         additionalProperties: false,

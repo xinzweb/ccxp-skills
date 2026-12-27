@@ -3660,7 +3660,7 @@ test('usage mode (T20261220-125644, T20261221-292787): DAY and WEEK are drawn in
 
 // --- the local lane: band cell and details LOCAL row (T20261223-305198) ---
 
-const LANE = { up: true, model: 'stub:1b', memory: 24 * 1024 ** 3, others: 0, pressure: 1, running: [], queued: [], doneToday: 0, claudeToday: 0, failedToday: 0, tokensToday: 0, failedRecent: false }
+const LANE = { up: true, model: 'stub:1b', memory: 24 * 1024 ** 3, others: 0, pressure: 1, running: [], queued: [], doneToday: 0, claudeToday: 0, causes: [], failedToday: 0, tokensToday: 0, failedRecent: false }
 const rawLane = (done: number, failed: number, claude: number) => ({ up: true, model: 'stub:1b', done_today: done, failed_today: failed, claude_today: claude })
 const laneBand = (lane: object | null, cols = 200) => text(bandRows(withHelper({ local: lane }) as any, DEFAULTS, cols, DETAIL_NOW))
 const laneRow = (lane: object | null, cols = 240) => detailRows(withHelper({ local: lane }) as any, DEFAULTS, cols, DETAIL_NOW).map(r => r.map(x => x.text).join('')).filter(l => l.startsWith('LOCAL'))
@@ -3725,10 +3725,22 @@ test('local row: Ollama down only when down, idle without a model, failed only a
   expect(laneRow(null)).toEqual([])
 })
 
+test("local row: why today's Claude jobs went there, from the fixed list only; the band is not longer for it", async () => {
+  const causes: [string, number][] = [['class', 3], ['no-local-step', 1]]
+  const row = laneRow({ ...LANE, claudeToday: 4, causes })[0]!
+  expect(row).toContain('local 0% | why class 3, no-local-step 1')
+  expect(laneRow({ ...LANE, claudeToday: 4 })[0]).not.toContain('why')
+  expect(laneBand({ ...LANE, running: [JOB], claudeToday: 4, causes })).toBe(laneBand({ ...LANE, running: [JOB], claudeToday: 4 }))
+  const parsed = (causes_today: unknown) => parseHelper(JSON.stringify({ ...JSON.parse(HELPER), local: { ...rawLane(0, 0, 4), causes_today } }))!.local!.causes
+  expect(parsed({ class: 3, 'no-local-step': 1 })).toEqual(causes)
+  expect(parsed({ 'A PRIVATE TITLE': 2, class: 'x', 'lane-busy': 0, green: 1.5, constructor: 4 })).toEqual([['green', 1]])
+  for (const bad of [null, undefined, 'x', 7, [], ['class']]) expect(parsed(bad)).toEqual([])
+})
+
 test('local data from the helper: untrusted values are cleaned, anything unusable is null', async () => {
   const parsed = (local: unknown) => parseHelper(JSON.stringify({ ...JSON.parse(HELPER), local }))!.local
   expect(parsed({ up: true, model: 'a\u0007b', memory: -1, others: 'x', pressure: 4, running: [{ job: 'r', title: 'x'.repeat(100), minutes: -3 }, 5], done_today: 2.7, failed_recent: 'yes' })).toEqual(
-    { up: true, model: 'ab', memory: null, others: 0, pressure: 4, running: [{ job: null, title: 'x'.repeat(60), minutes: 0 }], queued: [], doneToday: 2, failedToday: 0, claudeToday: null, tokensToday: 0, failedRecent: false })
+    { up: true, model: 'ab', memory: null, others: 0, pressure: 4, running: [{ job: null, title: 'x'.repeat(60), minutes: 0 }], queued: [], doneToday: 2, failedToday: 0, claudeToday: null, causes: [], tokensToday: 0, failedRecent: false })
   for (const bad of [null, undefined, 'x', 7, []]) expect(parsed(bad)).toBeNull()
 })
 

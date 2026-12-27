@@ -13,7 +13,8 @@ bash <plugin>/hud/scripts/ledger.sh finish <n>                                  
 bash <plugin>/hud/scripts/ledger.sh reconcile --alive <n,n,...|-> [--alive-from-agents]  # running rows NOT alive, TSV (see Resume)
 bash <plugin>/hud/scripts/ledger.sh queue add <n> "<title>" --context <abs-path> --agent <type/model> --class <c> [--flags a,b] --prompt-stdin   # job r<n> the throttle gate refused: held, not running
 # a dispatch (queue add, or start with --agent, --class or the prompt) names a job class; where the local lane is set up, exit 4 = refused
-# in AMBER/RED until the class's lane is followed (agent-pairing/local-lane.md, "Local first in AMBER and RED")
+# in AMBER/RED until the class's lane is followed (agent-pairing/local-lane.md, "Local first in AMBER and RED"); a reading
+# class (docs, research, record-answers, review) needs one local step first, or --no-local "<why>"
 bash <plugin>/hud/scripts/ledger.sh queue list [--json]                          # queued rows, oldest first (TSV: job title queued_at agent flags context prompt)
 bash <plugin>/hud/scripts/ledger.sh queue pop                                    # oldest queued row becomes a running row; prints it as JSON (exit 3 when empty)
 bash <plugin>/hud/scripts/ledger.sh queue drop <n>                               # cancel a queued row and its saved prompt
