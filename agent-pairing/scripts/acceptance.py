@@ -203,9 +203,10 @@ def word(text, fallback):
     return text if isinstance(text, str) and re.fullmatch(r"[a-z][a-z0-9-]{0,30}", text) else fallback
 
 
-def mark(ledger, job, lane, kind, verdict, keep_good=False, reason=None):
+def mark(ledger, job, lane, kind, verdict, keep_good=False, reason=None, auto=None):
     """One card per job. redone stays; a good one can still turn redone; unmarked never replaces a verdict. The lane and
-    kind of the first card stay."""
+    kind of the first card stay. auto=True: a launcher's own verdict, which a reader's (auto=False) replaces either way;
+    auto=None: the check file's run, which only follows the rule."""
     path = os.path.join(score_dir(), hashlib.sha256(("%s#%d" % (os.path.realpath(ledger), job)).encode()).hexdigest()[:16]
                         + ".json")
     try:
@@ -214,11 +215,17 @@ def mark(ledger, job, lane, kind, verdict, keep_good=False, reason=None):
     except (OSError, ValueError):
         card = {"lane": word(lane, "claude"), "kind": word(kind, "other"), "verdict": "unmarked",
                 "date": datetime.date.today().isoformat(), "ts": time.time()}
-    if (verdict == "redone" and not (keep_good and card["verdict"] == "good")) or (
-            verdict == "good" and card["verdict"] == "unmarked"):
+        if auto:
+            card["auto"] = True
+    spoken = verdict != "unmarked"
+    changes = (verdict == "redone" and not (keep_good and card["verdict"] == "good")) or (
+        verdict == "good" and card["verdict"] == "unmarked")
+    if changes or (auto is False and card.get("auto") and spoken):
         card["verdict"] = verdict
         if reason:
             card["reason"] = word(reason, "other")
+    if spoken and (auto is False or auto is None and changes):   # no longer only the launcher's
+        card.pop("auto", None)
     write_private(path, json.dumps(card))
 
 
@@ -539,6 +546,7 @@ def main(argv=None):
     c.add_argument("--kind", required=True)
     c.add_argument("--verdict", choices=("unmarked", "redone", "good"), required=True)
     c.add_argument("--reason", help="one word: invented, missing, meaning, form")
+    c.add_argument("--auto", action="store_true", help="a launcher's own verdict: a reader's later one replaces it")
     sub.add_parser("score").add_argument("--ledger", help=argparse.SUPPRESS)
     args = p.parse_args(argv)
     try:
@@ -580,7 +588,7 @@ def main(argv=None):
                         kind = None
                     mark(args.ledger, args.job, record["lane"], kind, "unmarked")   # shows until it is judged
         elif args.command == "card":
-            mark(args.ledger, args.job, args.lane, args.kind, args.verdict, reason=args.reason)
+            mark(args.ledger, args.job, args.lane, args.kind, args.verdict, reason=args.reason, auto=args.auto)
         elif args.command == "score":
             score()
         else:

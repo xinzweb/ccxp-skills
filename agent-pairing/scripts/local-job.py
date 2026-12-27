@@ -5,6 +5,7 @@
                    [--form places] [--second] [--for <n> --checks <file>]       question on stdin
   local-job.py run --kind picture --file <image>... [--answer yes-no|value]      one question per stdin line
   local-job.py run --kind batch --file <text>... [--piece-bytes <n>] [--expect <n>]   what to extract on stdin
+                   [--only <n,n>]     only those pieces of the same files again (the missing_pieces of a run)
   local-job.py on picture|batch     exit 0 when that kind is switched on, 10 when not (says why)
   local-job.py reset picture|batch|scout|firstpass|code|route    start its self-watch over (after the fault was fixed)
   local-job.py measure --use <use> --case <word> --with <tokens> --without <tokens>   one task done both ways
@@ -261,9 +262,11 @@ def switched_off(kind, noun, stdout, need_setup=True):
             return "the lane's config file is refused"
     last = judged(kind)[-20:]
     bad = sum(verdict == "redone" for _, verdict in last)
-    if bad <= 2:
-        return None
     told = os.path.join(state_dir(), kind, "off-told")
+    if bad <= 2:
+        if os.path.exists(told):   # on again (a reader's verdicts): the next switch-off is told again
+            os.unlink(told)
+        return None
     if not os.path.exists(told):
         write_private(told, "")
         print("%s: TELL THE OWNER: %s switched off, %d of the last %d were good (under 9 of 10); on again: local-job.py "
@@ -277,6 +280,16 @@ def reset_watch(kind):
         os.unlink(os.path.join(state_dir(), kind, "off-told"))
     except OSError:
         pass
+
+
+def only_pieces(requests, only):
+    """(the requests to make, the number of each among all pieces): all of them, or those --only names."""
+    if only is None:
+        return requests, list(range(1, len(requests) + 1))
+    wanted = sorted({int(n) for n in only.split(",")}) if re.fullmatch(r"\d{1,3}(,\d{1,3})*", only) else []
+    if not wanted or wanted[0] < 1 or wanted[-1] > len(requests):
+        raise refuse("usage", "--only names piece numbers from 1 to %d, as n,n" % len(requests))
+    return [requests[n - 1] for n in wanted], wanted
 
 
 # ---- the proof that a session would be local -----------------------------------------------------------------------
@@ -581,7 +594,8 @@ def prune(state, now):
     for record in read_records(state):
         if record["state"] in ("done", "failed") and (record.get("finished_at") or 0) < now - KEEP_SEC:
             for path in (os.path.join(state, "jobs", record["id"] + ".json"),
-                         os.path.join(state, "results", record["id"] + ".txt")):
+                         os.path.join(state, "results", record["id"] + ".txt"),
+                         os.path.join(state, "results", record["id"] + ".rejected.txt")):
                 try:
                     os.unlink(path)
                 except OSError:
@@ -908,6 +922,7 @@ def parse_args(argv):
     run.add_argument("--file", action="append", help="picture, batch: a file inside --dir (repeatable, or a pattern)")
     run.add_argument("--answer", choices=("yes-no", "value"), help="picture: the form of the answer (yes-no)")
     run.add_argument("--piece-bytes", type=int, help="batch: the most text in one request (24000, less for a small context)")
+    run.add_argument("--only", help="batch: only these piece numbers (n,n), e.g. the missing_pieces of a run")
     for name in ("on", "reset"):
         sub.add_parser(name, help="picture, batch, firstpass: is it on / start the self-watch over").add_argument("kind",
                                                                                                    choices=[*DIRECT, *WATCHED])
@@ -972,7 +987,7 @@ def run_job(args, stdin, stdout, stderr, claude, sandbox):
         if kind is None:
             raise refuse("kind", "kind not allowed on the local lane (allowed: %s)"
                          % (", ".join(config["kinds"]) or "none"))
-    for option, owner in (("file", None), ("answer", "picture"), ("piece_bytes", "batch")):
+    for option, owner in (("file", None), ("answer", "picture"), ("piece_bytes", "batch"), ("only", "batch")):
         if getattr(args, option) is not None and not (direct and owner in (None, args.kind)):
             raise refuse("usage", "--%s goes with --kind %s" % (option.replace("_", "-"), owner or "picture or batch"))
     if args.form:
@@ -1003,7 +1018,7 @@ def run_job(args, stdin, stdout, stderr, claude, sandbox):
     prompt = stdin.read(MAX_PROMPT_BYTES + 1)
     if len(prompt) > MAX_PROMPT_BYTES or not prompt.strip():
         raise refuse("usage", "the question on stdin must hold 1 to %d bytes" % MAX_PROMPT_BYTES)
-    requests, texts, limit, asked = None, None, None, None
+    requests, texts, limit, asked, positions = None, None, None, None, None
     if not direct:
         claude = claude or shutil.which("claude") or os.path.expanduser("~/.local/bin/claude")
         if not os.access(claude, os.X_OK):
@@ -1015,6 +1030,7 @@ def run_job(args, stdin, stdout, stderr, claude, sandbox):
         texts = local_direct.batch_texts(folder, args.file)
         limit = local_direct.piece_limit(config["context"], args.piece_bytes)
         requests = local_direct.batch_requests(texts, limit)
+        requests, positions = only_pieces(requests, args.only)
     entry = prove_local(config, sandbox)[2]
     if args.kind == "picture" and direct and "vision" not in entry["capabilities"]:
         raise refuse("no-vision", "Ollama does not list \"vision\" for this model, so it cannot look at a picture")
@@ -1046,12 +1062,12 @@ def run_job(args, stdin, stdout, stderr, claude, sandbox):
         stay = seconds_left(loaded) if loaded else 0
         loaded = loaded or load_model(config, host, port, entry, timeout)
         record.update(memory_bytes=loaded.get("size"), context=loaded.get("context_length"))
-        summary = ""
+        summary, rest = "", None
         if direct:
             if args.kind == "batch":   # another program may hold the model with a smaller context than the bound
-                requests = local_direct.batch_requests(
-                    texts, min(limit, max(local_direct.PIECE_MIN, loaded["context_length"] // 2)))
-            record["deadline"] = started + (len(requests) + 1) * timeout + 120
+                requests, positions = only_pieces(local_direct.batch_requests(
+                    texts, min(limit, max(local_direct.PIECE_MIN, loaded["context_length"] // 2))), args.only)
+            record["deadline"] = started + (3 * len(requests) + 1) * timeout + 120   # a piece may be asked in halves too
             save()
             # the trial: thinking helps with pictures (32 of 33, not 28) and hurts batches; only a model that has it
             think = args.kind == "picture" and "thinking" in entry["capabilities"]
@@ -1061,8 +1077,8 @@ def run_job(args, stdin, stdout, stderr, claude, sandbox):
                 reason, answer, used, summary = local_direct.run_pictures(requests, args.answer == "value", chat,
                                                                           memory_stop)
             else:
-                reason, answer, used, summary = local_direct.run_batch(requests, asked, folder, chat, memory_stop,
-                                                                       args.expect)
+                reason, answer, used, summary, rest = local_direct.run_batch(requests, asked, folder, chat,
+                                                                             memory_stop, args.expect, positions)
             stats = {"tool_calls": 0, "input_tokens": used[0], "cache_read_tokens": 0, "output_tokens": used[1],
                      "denied": 0}
         else:
@@ -1078,11 +1094,17 @@ def run_job(args, stdin, stdout, stderr, claude, sandbox):
         stopped = (reason or "").split(";")[0]   # a job stopped early: not now, or no answer at all
         result = os.path.join(state, "results", ident + ".txt")
         write_private(result, answer if answer.endswith("\n") else answer + "\n")
+        if rest:   # items without a quote that stands in the file: beside the result, never in it
+            rejected = os.path.join(state, "results", ident + ".rejected.txt")
+            write_private(rejected, rest + "\n")
+            summary += " rejected=" + rejected
         record.update(stats, result=result, state="failed" if reason else "done", reason=reason,
                       finished_at=time.time())
         save()
         if not args.form:   # a job that memory or a silent server stopped says nothing about the model
-            score_card(number, kind_of_card, "redone" if reason and stopped not in ("memory", "no-answer") else "unmarked")
+            # a batch is checked here (quotes, the 9 of 10 line): within it is good, below it redone, until a reader says
+            passed = "good" if direct and kind_of_card == "batch" and not reason else "unmarked"
+            score_card(number, kind_of_card, "redone" if reason and stopped not in ("memory", "no-answer") else passed)
         print("%s %s result=%s seconds=%.1f tokens=%d tool_calls=%d%s%s%s" % (
             label, record["state"], result, record["finished_at"] - record["started_at"],
             stats["input_tokens"] + stats["cache_read_tokens"] + stats["output_tokens"], stats["tool_calls"],
@@ -1156,9 +1178,10 @@ def ledger_checks(*words):
 
 
 def score_card(number, kind, verdict):
-    """The scorecard: a result is unmarked until its checks run; one that failed here is redone. Never fails the job."""
+    """The scorecard, the launcher's own verdict: a reader's later one replaces it. A result is unmarked until its checks
+    run (a batch is checked here); one that failed here is redone. Never fails the job."""
     if number is not None:
-        ledger_checks("card", number, "--lane", "local", "--kind", kind, "--verdict", verdict)
+        ledger_checks("card", number, "--lane", "local", "--kind", kind, "--verdict", verdict, "--auto")
 
 
 def bind_checks(number, args, stderr):

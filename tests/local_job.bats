@@ -732,8 +732,9 @@ print("ok")' "$REPO_ROOT/agent-pairing/scripts"
   replies "$(say '{"items":[{"quote":"the pump is late"},{"quote":"the pump exploded"},{"part":"pump"}]}')" "$(say 'no JSON')"
   run batch "delays" --file '*.txt' --expect 2
   [ "$status" -eq 7 ]
-  [[ "$output" == *"failed_pieces=1 items=3 bad_quotes=2 reason=check-piece:1-of-2-failed,number-2;check-quote:1-of-3-items-not-found,number-2;check-no-quote:1-of-3-items,number-3;check-count"* ]]
-  jq -e 'length == 3' "$(result_of)"   # every item is kept for a look
+  [[ "$output" == *"failed_pieces=1 items=1 bad_quotes=2 missing_pieces=2 rejected="*" reason=check-piece:1-of-2-failed,number-2;check-quote:1-of-3-items-not-found,number-2;check-no-quote:1-of-3-items,number-3;check-count"* ]]
+  jq -e '[.[].quote] == ["the pump is late"]' "$(result_of)"   # only what passed is the result
+  jq -e 'length == 2' "$(rejected_of)"                         # the rest lies beside it, for a look
   score | grep -Eq '^local +batch +0 +1 +0$'
   replies '{"done_reason":"length"}' '{"prompt_eval_count":65530}'
   run batch "delays" --file '*.txt'
@@ -745,8 +746,123 @@ print("ok")' "$REPO_ROOT/agent-pairing/scripts"
   replies "$(say '{"items":[{"quote":5},{"quote":["the pump",true]},{"quote":"gone"},{"quote":"the pump is late","file":"/var/x.cfg","source":"mail","note":"\ud83d"}]}')"
   run batch "x" --file a.txt
   [ "$status" -eq 7 ]
-  [[ "$output" == *"bad_quotes=3 reason=check-quote:3-of-4-items-not-found,number-1,2,3"* ]]
-  jq -e '.[3] | .file == "a.txt" and .file_in_text == "/var/x.cfg" and .source_in_text == "mail" and .note == "?"' "$(result_of)"
+  [[ "$output" == *"items=1 bad_quotes=3"*"reason=check-quote:3-of-4-items-not-found,number-1,2,3"* ]]
+  jq -e '.[0] | .file == "a.txt" and .file_in_text == "/var/x.cfg" and .source_in_text == "mail" and .note == "?"' "$(result_of)"
+}
+
+# ---- a batch keeps its good part (T20261226-246737) ----
+
+rejected_of() { sed -n 's/.* rejected=\([^ ]*\).*/\1/p' <<<"$output"; }
+# ten one-line files, f01.txt to f10.txt
+ten_files() { local n; for n in 01 02 03 04 05 06 07 08 09 10; do echo "pump $n is late" >"$BATS_TEST_TMPDIR/work/f$n.txt"; done; }
+# found NN...: one reply per number, an item whose quote stands in that file
+found() { local n; for n in "$@"; do say "{\"items\":[{\"quote\":\"pump $n is late\"}]}"; done; }
+
+@test "batch: 9 of 10 pieces and items good is a partial success: exit 0, good items only, the rest beside it, card good" {
+  ten_files
+  local all
+  mapfile -t all < <(found 02 03; say 'no JSON'; found 05 06 07 08 09 10)
+  replies "$(say '{"items":[{"quote":"pump 01 is late"},{"quote":"pump 01 exploded"}]}')" "${all[@]}"
+  run batch "delays" --file '*.txt'
+  [ "$status" -eq 0 ]
+  [[ "$output" =~ ^r1\ done\ .*pieces=10\ failed_pieces=1\ items=9\ bad_quotes=1\ partial\ missing_pieces=4\ rejected=[^\ ]+$ ]]
+  jq -e 'length == 9 and all(.[]; .quote | endswith("is late"))' "$(result_of)"
+  jq -e '[.[].quote] == ["pump 01 exploded"]' "$(rejected_of)"
+  [ -n "$(find "$(rejected_of)" -perm 600)" ]
+  [ "$(chat_count)" = 10 ]   # a piece of one line has no halves: it is not asked again
+  record | jq -e '.state == "done" and .reason == null'
+  score | grep -Eq '^local +batch +1 +0 +0$'
+}
+
+@test "batch: two of ten pieces unread, or two of ten items false, is below the line: exit 7, card redone" {
+  ten_files
+  local all
+  mapfile -t all < <(found 01 02; say 'no JSON'; say 'no JSON'; found 05 06 07 08 09 10)
+  replies "${all[@]}"
+  run batch "delays" --file '*.txt'
+  [ "$status" -eq 7 ]
+  [[ "$output" == *"items=8 bad_quotes=0 missing_pieces=3,4 reason=check-piece:2-of-10-failed,number-3,4"* ]]
+  [[ "$output" != *partial* ]]
+  export CCXP_LOCAL_DIR="$BATS_TEST_TMPDIR/state2"
+  rm "$BATS_TEST_TMPDIR/ollama/chats"
+  mapfile -t all < <(found 02 03 04 05 06 07 08 09)
+  replies "$(say '{"items":[{"quote":"nothing"}]}')" "${all[@]}" "$(say '{"items":[{"part":"pump"}]}')"
+  run batch "delays" --file '*.txt'
+  [ "$status" -eq 7 ]
+  [[ "$output" == *"items=8 bad_quotes=2 rejected="*"reason=check-quote:1-of-10-items-not-found,number-1;check-no-quote:1-of-10-items,number-10"* ]]
+  score | grep -Eq '^local +batch +0 +1 +0$'
+}
+
+@test "batch: a piece whose reply cannot be read is asked once, in two halves" {
+  printf 'the pump is late\nthe valve is late\n' >"$BATS_TEST_TMPDIR/work/a.txt"
+  local pump valve
+  pump=$(say '{"items":[{"quote":"the pump is late"}]}') valve=$(say '{"items":[{"quote":"the valve is late"}]}')
+  replies '{"done_reason":"length"}' "$pump" "$valve"
+  run batch "delays" --file a.txt
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"pieces=1 failed_pieces=0 items=2 bad_quotes=0"* && "$output" != *partial* ]]
+  [ "$(chat_count)" = 3 ]
+  chats | sed -n 2p | jq -e '.messages[0].content | contains("pump") and (contains("valve") | not)'
+  chats | sed -n 3p | jq -e '.messages[0].content | contains("valve") and (contains("pump") | not)'
+  rm "$BATS_TEST_TMPDIR/ollama/chats"
+  replies "$(say '{"items":[{"quote":"the "pump" is late"}]}')" "$(say 'no JSON')" "$valve"
+  run batch "delays" --file a.txt
+  [ "$status" -eq 7 ]   # one piece of one is not read in full; what the other half gave stays
+  [[ "$output" == *"failed_pieces=1 items=1"*"missing_pieces=1 reason=check-piece:1-of-1-failed,number-1"* ]]
+  [ "$(chat_count)" = 3 ]   # halves are not cut again
+  jq -e '[.[].quote] == ["the valve is late"]' "$(result_of)"
+}
+
+@test "batch: a tab copied into a quote as it is does not make the reply unreadable" {
+  printf 'pump\tlate\n' >"$BATS_TEST_TMPDIR/work/a.txt"
+  replies "$(say "$(printf '{"items":[{"quote":"pump\tlate"}]}')")"
+  run batch "delays" --file a.txt
+  [ "$status" -eq 0 ]; [[ "$output" == *"failed_pieces=0 items=1 bad_quotes=0"* ]]
+}
+
+@test "batch: --only asks the numbered pieces again and nothing else" {
+  ten_files
+  refused 2 "--only goes with --kind batch" --only 1
+  replies "$(say '{"items":[{"quote":"pump 04 is late"}]}')" "$(say '{"items":[{"quote":"pump 07 is late"}]}')"
+  run batch "delays" --file '*.txt' --only 7,4
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"files=2 pieces=2 failed_pieces=0 items=2 bad_quotes=0"* ]]
+  [ "$(chat_count)" = 2 ]
+  jq -e '[.[].file] == ["f04.txt","f07.txt"]' "$(result_of)"
+  replies "$(say 'no JSON')"
+  run batch "delays" --file '*.txt' --only 7
+  [ "$status" -eq 7 ]; [[ "$output" == *"missing_pieces=7 reason=check-piece:1-of-1-failed,number-7"* ]]
+  run batch "x" --file '*.txt' --only 11;  [ "$status" -eq 2 ]; [[ "$output" == *"--only"* ]]
+  run batch "x" --file '*.txt' --only 1,x; [ "$status" -eq 2 ]; [[ "$output" == *"--only"* ]]
+}
+
+@test "a reader's verdict replaces the automatic card and turns a switched-off kind on again" {
+  echo 'the pump is late' >"$BATS_TEST_TMPDIR/work/a.txt"
+  replies "$(say 'no JSON')"
+  local n
+  for n in 1 2 3; do run batch "x" --file a.txt; [ "$status" -eq 7 ]; done
+  run job on batch; [ "$status" -eq 10 ]; [[ "$output" == *"TELL THE OWNER"* ]]
+  bash "$LEDGER" checks card 1 --lane local --kind batch --verdict good
+  score | grep -Eq '^local +batch +1 +2 +0$'
+  run job on batch; [ "$status" -eq 0 ]; [ "$output" = "batch: on" ]
+  bash "$LEDGER" checks card 1 --lane local --kind batch --verdict unmarked
+  score | grep -Eq '^local +batch +1 +2 +0$'
+  bash "$LEDGER" checks card 1 --lane local --kind batch --verdict redone   # the reader changes his mind
+  run job on batch; [ "$status" -eq 10 ]; [[ "$output" == *"TELL THE OWNER"* ]]   # switched off again: told again
+  bash "$LEDGER" checks card 1 --lane local --kind batch --verdict good     # a reader's redone stays
+  score | grep -Eq '^local +batch +0 +3 +0$'
+}
+
+@test "a passing check file does not replace the launcher's redone; only a reader does" {
+  echo 'the pump is late' >"$BATS_TEST_TMPDIR/work/a.txt"
+  replies "$(say '{"items":[{"quote":"gone"}]}')"
+  echo '{"kind":"batch","checks":[{"id":"q","must":"every quote stands in its file","quotes":true}]}' >"$BATS_TEST_TMPDIR/c.json"
+  run job run --kind batch --dir "$BATS_TEST_TMPDIR/work" --file a.txt --checks "$BATS_TEST_TMPDIR/c.json" <<<"delays"
+  [ "$status" -eq 7 ]
+  run bash "$LEDGER" checks show 1
+  python3 "$REPO_ROOT/agent-pairing/scripts/acceptance.py" run --ledger "$CCXP_LEDGER_FILE" --job 1 \
+    --dir "$BATS_TEST_TMPDIR/work" --result "$(ls "$CCXP_LOCAL_DIR"/results/*[0-9].txt)" || true
+  score | grep -Eq '^local +batch +0 +1 +0$'
 }
 
 @test "batch: a server that gives nothing is exit 6 and not held against the model; one file is at most 2 MB" {

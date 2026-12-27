@@ -32,11 +32,13 @@ echo "every delayed shipment, keys part and days" | python3 <plugin-dir>/agent-p
 - **picture**: one question per stdin line, each asked of each picture (PNG or JPEG, 10 MB; 200 answers a job). The model must list `vision`. Result: `[{"file", "question", "answer"}]`; an answer in another form is `null` and fails the job. `--answer value` for a number or a word.
 - **batch**: stdin says what to extract. Each file is cut at blank lines or line ends into pieces of at most `--piece-bytes` (24000, less for a small context; 200 pieces, 2 MB a file, 4 MB a job), asked one after another. Result: one array, each item with `file` (set by the launcher) and `quote`. A thing that stands across a cut can be lost.
 - **One summary line**: `r<n> done|failed result=<file> ... files= pieces= failed_pieces= items= bad_quotes=` (pictures: `answers= unclear= failed_answers=`). A failed job keeps what did pass in the result.
+- **A batch keeps its good part**: the result holds only items whose quote stands in the file, the others go to `rejected=<file>` beside it; a reply that cannot be read gets its piece asked once in two halves.
+- **9 of 10**: at least 9 of 10 pieces and 9 of 10 items good is exit 0, `partial` (card good), else exit 7 (card redone); `missing_pieces=` can be asked alone with `--only n,n` (same files and `--piece-bytes`).
 - **Stops early**: macOS memory pressure (exit 9), or no answer from the server, three requests in a row or for all of them (exit 6). Neither counts against the model.
 - **Switches**: on by default where the lane is set up. Off with `"picture": false` / `"batch": false` in the lane's config, or `CCXP_PICTURE=0` / `CCXP_BATCH=0`. `local-job.py on picture|batch` says which (exit 10 when off).
 - **Self-watch**: 3 redone among the last 20 judged local jobs of a kind (a Claude job of the same kind does not count) (under 9 of 10) switches that kind off and prints one line for the owner; relay it. `local-job.py reset picture|batch|scout|firstpass|code|route` after a fix.
 - **Routing**: the one local try of a Claude job (read kinds) is also the gate's card: passed is good, failed is redone. Off, the gate only reminds. Local coding has its own card (`code`).
-- **So judge them**: give `--checks` and run them; where you read a result yourself, say what you found with `ledger.sh checks card <n> --lane local --kind picture|batch --verdict good|redone`. An unjudged job never counts.
+- **So judge them**: give `--checks` and run them; where you read a result yourself, say what you found with `ledger.sh checks card <n> --lane local --kind picture|batch --verdict good|redone`. Your verdict replaces the launcher's own, either way. An unjudged picture job never counts.
 
 ## Local coding (local-code.py)
 
