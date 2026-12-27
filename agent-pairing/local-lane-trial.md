@@ -35,3 +35,16 @@
 - One job with acceptance checks of each kind was run and judged: both passed and show as `good` on the scorecard.
 
 Run it again: `trial.py pictures <dir>` then `trial.py run-pictures <dir>`; `trial.py texts <dir>`, a `--kind batch` job on `<dir>/files` or `<dir>/long`, then `trial.py score-batch <dir> files|long <result>`.
+
+## Flags for a faster local session (Claude Code 2.1.358)
+
+Three made-up lookup and extract jobs with the launcher's own session command and fence, the model already loaded, without and with each flag. Tokens are input, cache and output together. Neither flag is used.
+
+| Flag | Jobs run, each way | Seconds, without and with | Tokens, without and with | Answers that pass, without and with |
+|---|---|---|---|---|
+| `--bare` | 9 | 96 and 123 | 115,023 and 140,867 | 9 of 9 and 0 of 9 |
+| `--exclude-dynamic-system-prompt-sections`, round 1 | 9 | 96 and 49 | 115,023 and 94,577 | 9 of 9 and 9 of 9 |
+| `--exclude-dynamic-system-prompt-sections`, round 2 | 18 | 95 and 129 | 199,979 and 187,386 | 18 of 18 and 17 of 18 |
+
+- **`--bare`** offers the session `Read` only: `Grep` and `Glob` are gone, so no answer passed.
+- **The other flag** kept the tool list and saved a few percent of tokens. The time followed the length of the model's answer, which changes from run to run: faster in one round, slower in the other. That is no measured gain.
