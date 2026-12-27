@@ -25,21 +25,23 @@ def rank: {"wake": 0, "job": 1, "owner": 2}[.] // 0;
 # ---- what the last message asks ---------------------------------------------------------------------------------------
 
 # the headers of the ledger tail a reply ends with (hud/scripts/ledger.sh reply): what follows is a standing list
-def header: gsub("\\*\\*"; "") | test("^(Running|Next|Queued|Parked|Open|Waiting on you|Authorization|Unthreaded):(\\s*\\([0-9]+\\))?\\s*$|^(Decisions|Ledger): ");
+# the two one-line footers, in their exact shapes: an ordinary "Decisions: ..." sentence is part of the message
+def footer: test("^(Decisions: [0-9]+ active|Ledger: /)");
+def header: gsub("\\*\\*"; "") | footer or test("^(Running|Next|Queued|Parked|Open|Waiting on you|Authorization|Unthreaded):(\\s*\\([0-9]+\\))?\\s*$");
 # without the line number every line of a ccxp-agent reply starts with (agent-pairing/line-numbers.md)
 def lines: str | gsub("\r"; "") | split("\n") | map(sub("^`[ 0-9]{2}[0-9]`( |$)"; ""));
 # a header starts the tail only when a ledger row follows it: "Next:" over an ordinary list is part of the message
 def row: gsub("\\*\\*"; "") | header or test("^(thread \\S+ \\[|[nrqk][0-9]+\\b)");
 def tailstart: . as $l
   | (first(range(0; length) as $i | $l[$i] | select(header)
-      | select((gsub("\\*\\*"; "") | test("^(Authorization:|Decisions: |Ledger: )")) or (first($l[$i + 1:][] | select(test("\\S"))) // "" | row))
+      | select((gsub("\\*\\*"; "") | footer or test("^Authorization:")) or (first($l[$i + 1:][] | select(test("\\S"))) // "" | row))
       | $i) // ($l | length));
 def unfenced: reduce .[] as $l ({in: false, out: []};
     if ($l | test("^\\s*(```|~~~)")) then .in |= not elif .in then . else .out += [$l] end) | .out;
 def body: unfenced | .[0:tailstart] | map(select(test("\\S")));
 
 def bare: sub("[\\s*_`\"'\\)\\]」』”’）】]+$"; "");
-def courtesy: test("anything (else|you('d|’d| would)? (like|want))|any (other )?questions?\\b|does (that|this) (help|make sense)|make sense[?]|还有(别的|其他|什么)|还需要(别的|其他|什么)"; "i");
+def courtesy: test("anything (else|you('d|’d| would)? (like|want))|any (other )?questions?\\b|does (that|this) (help|make sense)|make sense[?]|[还還]有(别的|別的|其他|什么|什麼)|[还還]需要(别的|別的|其他|什么|什麼)"; "i");
 def cue: test("\\b(should (i|we)|shall (i|we)|do you|would you|want me|which (one|do you|would you|should)|can you|could you|may i|is it ok(ay)?|ok(ay)? (to|if)|ready for me to|your (call|choice|pick))\\b|要不要|需要我|要我|是否(要|需要)|可以[^。！？?]{0,30}[吗嗎么麼]|[你您](想|要|希望|觉得|覺得|决定|決定|选|選|确认|確認|同意)"; "i");
 # a period, "!" or "?" ends a sentence only before a space or the end of the line: file names and versions stay whole
 def sentences: [match("(?:[^.!?。！？]|[.!?](?![*_`\"'\\)\\]」』”’）】]*(?:\\s|$)))*(?:[.!?。！？]+[*_`\"'\\)\\]」』”’）】]*|$)"; "g").string | select(test("\\S"))];
@@ -67,8 +69,10 @@ def question:
       | first(
           ($b[] | select(test("^\\s*(\\*\\*)?NEEDS INPUT:"))),
           ($b[-1] | ask(false)),
-          (select($lead != null) | $lead | ask(false)),
-          ($b[([$n - 3, 0] | max):($n - 1)] | reverse[] | ask(true)),
+          # worded as asking him, so that a heading such as "What changed?" over a list stays silent
+          (select($lead != null) | $lead | ask(true)),
+          # a few lines up, past the options and in front of the recommendation
+          ([$b[0:($n - 1)][] | select(islist | not)][-5:] | reverse[] | ask(true)),
           null)
     end;
 
@@ -119,7 +123,8 @@ def notified($st; $in; $now):
 (input | obj) as $in
 | (if $now == "" then (now | floor) else ($now | tonumber) end) as $now
 | (try ($old | fromjson) catch {} | obj) as $st
-| if ($in.agent_id != null) then halt
+# a sub-agent never rings, but a prompt Claude Code puts to him on its behalf is his to answer
+| if ($in.agent_id != null and $in.hook_event_name != "Notification") then halt
   elif $role == "0" then
     if $in.hook_event_name != "UserPromptSubmit" then halt else
       ($in.prompt | kind($st.armed | arr)) as $k

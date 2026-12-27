@@ -19,7 +19,7 @@ ccxp rings the terminal bell so you can look away. On by default. **Off switch: 
 - **Two bells** are sent about half a second apart, so that they sound as two.
 - **A question to you** (`hooks/bell.jq`): the last line ends with `?` or `？`, or a sentence near the end asks you ("Should I ...?", "需要我...吗？"). Not counted: courtesy ("Anything else?"), text in double quotes or code blocks, the standing lists under the reply. The first `Next:` list a session shows is its starting point, not news. When in doubt it is one bell.
 - **One event, one ring**: a repeated Stop is silent, and a wake does not ring again for the same question.
-- **Permission prompts and dialogs** ring when Claude Code says it is waiting: about six seconds after you last typed.
+- **Permission prompts and dialogs** ring when Claude Code says it is waiting: about six seconds after you last typed. The turn's clock starts again there, so a long turn that finishes soon after you answered is silent: you were just there.
 
 ## No macOS notification
 

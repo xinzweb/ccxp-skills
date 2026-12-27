@@ -169,6 +169,9 @@ long() {
     "Should we ship it? I recommend yes." \
     "Is it OK if I force the rebuild? It takes an hour." \
     "Ready for me to merge? Everything is green." \
+    $'Which one should I use?\n\n1. keep the old file\n2. move it to the trash\n\nI recommend 2.' \
+    $'Which one should I use?\nkeep the old file\nmove it to the trash\narchive it\nI recommend the second.' \
+    $'**Decisions:** I kept the old API.\n\nShould I merge it?' \
     "我可以现在合并吗？我建议合并。" \
     $'The steps are done.\n\nNext:\n- tag the build\n- write the note\n\nShould I proceed?' \
     "检查都过了。需要我合并吗？我建议合并。" \
@@ -186,6 +189,10 @@ long() {
     "Done. Anything else?" \
     "Done. Let me know if you have any questions." \
     "改好了。还有别的需要吗？" \
+    "改好了。還有別的需要嗎？" \
+    "改好了。還需要其他調整嗎？" \
+    $'Fixed and pushed.\n\n**What changed?**\n- the cache key\n- the retry count' \
+    $'## Why did it fail?\n\n- a stale cache\n- a missing flag' \
     "Done. Is there anything you'd like me to change?" \
     'I fixed the check that asks "Do you want to continue?" so it no longer blocks.' \
     $'Fixed. The log line was:\n\n```\nShould I retry?\n```' \
@@ -246,7 +253,7 @@ reply() { printf '%s\n%s\n' "$1" "$(ledger reply --no-footer)" | numbered; }
   stop $'Done.\n\nWaiting on you: (1)\nthread secret-plan [waiting-on-you] Secret plan\n  question: go?'
   run grep -q secret "$CCXP_BELL_STATE_DIR/s1.json"
   [ "$status" -eq 1 ]
-  grep -q '"seen":\[' "$CCXP_BELL_STATE_DIR/s1.json"
+  grep -qE '"seen":\["[0-9]+:[0-9]+"\]' "$CCXP_BELL_STATE_DIR/s1.json"
 }
 
 @test "a turn an asyncRewake hook starts (a bus note) is a wake: silent unless it asks him" {
@@ -381,6 +388,14 @@ reply() { printf '%s\n%s\n' "$1" "$(ledger reply --no-footer)" | numbered; }
   [ "$(bells)" = 0 ]
 }
 
+@test "a permission prompt raised on behalf of a sub-agent still rings: it is he who is asked" {
+  prompt "x"
+  local j
+  j="$(note_json permission_prompt | jq -c '. + {agent_id: "a1", agent_type: "Explore"}')"
+  FIRST="$(printf '%s' "$j" | "$HOOK" ring)"; SECOND="$(printf '%s' "$j" | "$HOOK" again)"
+  [ "$(bells)" = 2 ]
+}
+
 @test "a main session started with --agent is not a sub-agent" {
   prompt "x"; at 1100
   stop "Done." '{"agent_type": "ccxp-agent"}'
@@ -453,7 +468,8 @@ silent() { run bash -c 'printf "%s" "$2" | "$0" "$1" 2>&1' "$HOOK" "$1" "$2"; [ 
   local m
   for m in start ring again; do
     run env PATH="$BATS_TEST_TMPDIR/nojq" "$BASH" "$HOOK" "$m" <<<'{"session_id":"s1","hook_event_name":"Stop"}'
-    [ "$status" -eq 0 ] && [ -z "$output" ]
+    [ "$status" -eq 0 ]
+    [ -z "$output" ]
   done
 }
 
