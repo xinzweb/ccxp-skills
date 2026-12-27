@@ -53,6 +53,7 @@ bells() {
     case "$o" in "") ;; "$BELL") n=$((n + 1)) ;; *) echo "unexpected output: $o" >&2; return 1 ;; esac
   done
   [ -z "$SECOND" ] || [ -n "$FIRST" ] || { echo "second bell without a first" >&2; return 1; }
+  echo "bells=$n state=$(cat "$CCXP_BELL_STATE_DIR/s1.json" 2>/dev/null)" >&2
   echo "$n"
 }
 
@@ -161,6 +162,15 @@ long() {
     $'Which one do you want?\n\n1. keep the old file\n2. move it to the trash' \
     $'Two ways to fix it:\n\n- pin the version\n- patch the script\n\nWhich do you prefer?' \
     "要不要我现在发布？" \
+    "Should I update hooks.json and bell.sh? I recommend yes." \
+    "Should I bump the version to 1.2.3? I recommend yes." \
+    "Should I merge it? CI passed on ubuntu-22.04 and macOS 14.5." \
+    'Do you want me to delete `old.py`? It is unused.' \
+    "Should we ship it? I recommend yes." \
+    "Is it OK if I force the rebuild? It takes an hour." \
+    "Ready for me to merge? Everything is green." \
+    "我可以现在合并吗？我建议合并。" \
+    $'The steps are done.\n\nNext:\n- tag the build\n- write the note\n\nShould I proceed?' \
     "检查都过了。需要我合并吗？我建议合并。" \
     $'## Result\n\nNEEDS INPUT: which account should publish it'; do
     echo "message: $m"
@@ -176,6 +186,8 @@ long() {
     "Done. Anything else?" \
     "Done. Let me know if you have any questions." \
     "改好了。还有别的需要吗？" \
+    "Done. Is there anything you'd like me to change?" \
+    'I fixed the check that asks "Do you want to continue?" so it no longer blocks.' \
     $'Fixed. The log line was:\n\n```\nShould I retry?\n```' \
     $'Merged.\n\nRunning:\nr3 [10:00] Check whether we should retry?\n\nNext:\nn5 Which account publishes, is still open?' \
     "See https://example.com/search?q=a for the source."; do
@@ -210,6 +222,38 @@ long() {
 }
 
 # ---- wakes ---------------------------------------------------------------------------------------------------------------
+
+# a ccxp-agent reply: the real ledger tail, every line numbered by the real filter (agent-pairing/line-numbers.md)
+numbered() { CCXP_LEDGER_FILE="$BATS_TEST_TMPDIR/ledger/ledger.json" bash "$REPO_ROOT/agent-pairing/scripts/line-counter.sh" number; }
+ledger() { CCXP_LEDGER_FILE="$BATS_TEST_TMPDIR/ledger/ledger.json" bash "$REPO_ROOT/hud/scripts/ledger.sh" "$@"; }
+reply() { printf '%s\n%s\n' "$1" "$(ledger reply --no-footer)" | numbered; }
+
+@test "numbered ccxp-agent replies: a question, a new Next item and NEEDS INPUT still ring twice, each once" {
+  # owner <seconds> <body>: a long turn he started
+  owner() { prompt "go"; at "$1"; stop "$(reply "$2")"; }
+  ledger next add "Pick the release name" >/dev/null 2>&1
+  owner 1100 "All green."; [ "$(bells)" = 1 ]        # the first list seen is the baseline
+  owner 1300 "Should I merge it?"; [ "$(bells)" = 2 ]
+  prompt "[idle-wake]"; stop "$(reply "Should I merge it?")"; [ "$(bells)" = 0 ]  # same question, other line numbers
+  ledger next add "Choose an account" >/dev/null 2>&1
+  prompt "[idle-wake]"; stop "$(reply "Nothing new.")"; [ "$(bells)" = 2 ]
+  prompt "[idle-wake]"; stop "$(reply "Nothing new.")"; [ "$(bells)" = 0 ]
+  owner 1500 "NEEDS INPUT: which account should publish it"; [ "$(bells)" = 2 ]
+}
+
+@test "a waiting thread is remembered without its name" {
+  prompt "x"; at 1100
+  stop $'Done.\n\nWaiting on you: (1)\nthread secret-plan [waiting-on-you] Secret plan\n  question: go?'
+  run grep -q secret "$CCXP_BELL_STATE_DIR/s1.json"
+  [ "$status" -eq 1 ]
+  grep -q '"seen":\[' "$CCXP_BELL_STATE_DIR/s1.json"
+}
+
+@test "a turn an asyncRewake hook starts (a bus note) is a wake: silent unless it asks him" {
+  local note=$'<task-notification>\n<summary>Stop hook feedback</summary>\n</task-notification>\n<system-reminder>\nA note arrived on the bus: x\n</system-reminder>'
+  prompt "$note"; stop "Noted." '{"stop_hook_active": true}'; [ "$(bells)" = 0 ]
+  prompt "$note"; stop "Another session asks. Should the deploy wait?" '{"stop_hook_active": true}'; [ "$(bells)" = 2 ]
+}
 
 @test "a quick wake that found nothing is silent" {
   local p
@@ -424,7 +468,8 @@ silent() { run bash -c 'printf "%s" "$2" | "$0" "$1" 2>&1' "$HOOK" "$1" "$2"; [ 
 @test "the state file holds no text of the conversation and is mode 600" {
   prompt "my secret plan"; at 1100
   stop "Should I send the secret plan?" '{"session_crons": [{"prompt": "secret tick"}]}'
-  ! grep -q secret "$CCXP_BELL_STATE_DIR/s1.json"
+  run grep -q secret "$CCXP_BELL_STATE_DIR/s1.json"
+  [ "$status" -eq 1 ]
   [ -n "$(find "$CCXP_BELL_STATE_DIR/s1.json" -perm 600)" ]
 }
 

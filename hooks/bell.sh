@@ -17,12 +17,16 @@ function bell-unheard() {
 
 # 1 when the notification of a background command carries only findings of the idle watcher (idle-watch.sh): a wake.
 function bell-watcher-note() {
-  local json="$1" file
+  local json="$1" file line n=0
   [[ "$json" == *"<task-notification>"* && "$json" =~ \<output-file\>([^\<\"\\]+)\</output-file\> ]] || return 1
   file="${BASH_REMATCH[1]}"
   [[ -f "$file" && -s "$file" ]] || return 1
-  ! head -c 4000 "$file" 2>/dev/null |
-    grep -qvE '^(ci-failure|routine-due|usage-mode|bus-notes|alerts-check|check-broken)( |$)|^[[:space:]]*$'
+  # read in the shell, no pipeline: the first other line decides, and a huge output costs 40 short reads at most
+  while IFS= read -r -n 400 line || [[ -n "$line" ]]; do
+    [[ "$line" =~ ^(ci-failure|routine-due|usage-mode|bus-notes|alerts-check|check-broken)(\ |$) || "$line" =~ ^[[:space:]]*$ ]] || return 1
+    ((++n < 40)) || break
+  done <"$file"
+  return 0
 }
 
 function bell-lock() {

@@ -26,20 +26,31 @@ def rank: {"wake": 0, "job": 1, "owner": 2}[.] // 0;
 
 # the headers of the ledger tail a reply ends with (hud/scripts/ledger.sh reply): what follows is a standing list
 def header: gsub("\\*\\*"; "") | test("^(Running|Next|Queued|Parked|Open|Waiting on you|Authorization|Unthreaded):(\\s*\\([0-9]+\\))?\\s*$|^(Decisions|Ledger): ");
-def lines: str | gsub("\r"; "") | split("\n");
-def tailstart: . as $l | (first(range(0; length) | select($l[.] | header)) // length);
+# without the line number every line of a ccxp-agent reply starts with (agent-pairing/line-numbers.md)
+def lines: str | gsub("\r"; "") | split("\n") | map(sub("^`[ 0-9]{2}[0-9]`( |$)"; ""));
+# a header starts the tail only when a ledger row follows it: "Next:" over an ordinary list is part of the message
+def row: gsub("\\*\\*"; "") | header or test("^(thread \\S+ \\[|[nrqk][0-9]+\\b)");
+def tailstart: . as $l
+  | (first(range(0; length) as $i | $l[$i] | select(header)
+      | select((gsub("\\*\\*"; "") | test("^(Authorization:|Decisions: |Ledger: )")) or (first($l[$i + 1:][] | select(test("\\S"))) // "" | row))
+      | $i) // ($l | length));
 def unfenced: reduce .[] as $l ({in: false, out: []};
     if ($l | test("^\\s*(```|~~~)")) then .in |= not elif .in then . else .out += [$l] end) | .out;
 def body: unfenced | .[0:tailstart] | map(select(test("\\S")));
 
 def bare: sub("[\\s*_`\"'\\)\\]」』”’）】]+$"; "");
-def courtesy: test("anything else|any (other )?questions?\\b|does (that|this) (help|make sense)|make sense[?]|还有(别的|其他|什么)|还需要(别的|其他|什么)"; "i");
-def cue: test("\\b(should i|shall i|do you|would you|want me|which (one|do you|would you|should)|can you|could you|may i|ok(ay)? to|your (call|choice|pick))\\b|要不要|需要我|要我|是否(要|需要)|[你您](想|要|希望|觉得|决定|选|确认|同意)"; "i");
-def sentences: [match("[^.!?。！？]*[.!?。！？]+[*_`\"'\\)\\]」』”’）】]*|[^.!?。！？]+$"; "g").string];
+def courtesy: test("anything (else|you('d|’d| would)? (like|want))|any (other )?questions?\\b|does (that|this) (help|make sense)|make sense[?]|还有(别的|其他|什么)|还需要(别的|其他|什么)"; "i");
+def cue: test("\\b(should (i|we)|shall (i|we)|do you|would you|want me|which (one|do you|would you|should)|can you|could you|may i|is it ok(ay)?|ok(ay)? (to|if)|ready for me to|your (call|choice|pick))\\b|要不要|需要我|要我|是否(要|需要)|可以[^。！？?]{0,30}[吗嗎么麼]|[你您](想|要|希望|觉得|覺得|决定|決定|选|選|确认|確認|同意)"; "i");
+# a period, "!" or "?" ends a sentence only before a space or the end of the line: file names and versions stay whole
+def sentences: [match("(?:[^.!?。！？]|[.!?](?![*_`\"'\\)\\]」』”’）】]*(?:\\s|$)))*(?:[.!?。！？]+[*_`\"'\\)\\]」』”’）】]*|$)"; "g").string | select(test("\\S"))];
 
 # the question to him in one line: its last sentence when that is a question, else (or when $strict) one worded as asking him
 def ask($strict):
-  sentences as $s
+  # what stands in double quotes is somebody's words, not a question to him
+  # the question is at the end of a line: a very long one is not read whole
+  .[-2000:]
+  | gsub("\"[^\"]*\"|“[^”]*”"; "\"\"")
+  | sentences as $s
   | [range(0; $s | length) as $i | $s[$i]
       | select((bare | test("[?？]$")) and (courtesy | not) and ((($strict | not) and $i == ($s | length) - 1) or cue))
       | select($i >= ($s | length) - 3)]
@@ -68,7 +79,7 @@ def waiting:
   | { tail: ($t < ($l | length)),
       refs: [range($t; $l | length) as $i | $l[$i]
         | if test("^n[0-9]+\\b") then capture("^(?<r>n[0-9]+)").r
-          elif test("^thread \\S+ \\[waiting-on-you\\]") then capture("^thread (?<r>\\S+)").r + ":" + ($l[$i + 1] // "" | sum)
+          elif test("^thread \\S+ \\[waiting-on-you\\]") then (capture("^thread (?<r>\\S+)").r | sum) + ":" + ($l[$i + 1] // "" | sum)
           else empty end] };
 
 # ---- the events -------------------------------------------------------------------------------------------------------
