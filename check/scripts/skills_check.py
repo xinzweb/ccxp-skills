@@ -516,6 +516,8 @@ def lessons(files):
     recs = []
     for f in files:
         recs += read_jsonl(f)
+    # oldest first: a later copy, in whatever file, never changes which words a lesson is known by
+    recs.sort(key=lambda r: (str(r.get("date") or "9999"), str(r.get("text"))))
     open_ones = [r for r in recs if not r.get("promoted")]
     came_back, used = [], set()
     for i, a in enumerate(recs):
@@ -675,7 +677,8 @@ def gate(a):
         scan = json.loads(read(a.scan))
         repo = Path(scan["repo"]).resolve()
         found = [dict(f, finder="script") for f in scan["findings"]]
-        recheck = (scan.get("previous") or {}).get("recheck") or []
+        # one finding recorded twice is one recheck
+        recheck = list({f.get("id"): f for f in (scan.get("previous") or {}).get("recheck") or []}.values())
         found += [dict(f, finder="last-review") for f in recheck]
     except (ValueError, KeyError, TypeError):
         print("skills_check: %s is not the output of scan" % a.scan, file=sys.stderr)
@@ -766,14 +769,19 @@ def gate(a):
               "listed_low": len(listed)}
     for s in SEVERITIES:
         counts[s] = sum(1 for f in kept.values() if f["severity"] == s)
+    record = Path(a.record) if a.record else None
+    if record and scan.get("only") and record.is_file() and not partial(record.parent):
+        problems.append("%s is the record of a full run: an --only run writes its own directory" % a.record)
     emit({"counts": counts, "problems": problems, "tasks": tasks_out, "existing": existing, "rest": rest,
           "low_not_grouped": [kept[i] for i in listed], "proven": [f for f in kept.values() if f["severity"] != "low"],
           "dropped": dropped, "mended": mended, "unsettled": open_still}, a.out)
-    if a.record and not problems:
+    if record and not problems:
         # no proof text in the record (it may quote this machine); the id is the same for the same finding
-        keys = lambda items: [dict({k: f.get(k) for k in ("unit", "file", "line", "what", "severity")},
-                                   id="r" + digest("%s|%s|%s" % (f.get("unit"), f.get("file"), f.get("what"))))
-                              for f in items]
+        def keys(items):
+            rows = [dict({k: f.get(k) for k in ("unit", "file", "line", "what", "severity")},
+                         id="r" + digest("%s|%s|%s" % (f.get("unit"), f.get("file"), f.get("what")))) for f in items]
+            return list({r["id"]: r for r in rows}.values())
+
         emit({"date": scan.get("date"), "commit": scan.get("commit"), "only": scan.get("only"), "counts": counts,
               "scores": {s: v["score"] for s, v in scan.get("scores", {}).items()},
               "script_keys": sorted(key_of(f) for f in scan["findings"]),
