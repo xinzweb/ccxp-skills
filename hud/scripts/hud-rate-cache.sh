@@ -26,10 +26,12 @@
 # repeat is never news. One of unknown age only fills an empty or expired window; two of unknown age (and two of the
 # same second) keep the later reset time, then the higher percent. `written_at` is when the file was written.
 # Extra fields of a window: `changed_at` when its number last changed; `busy_s` seconds of responses since that
-# confirmed the same number (each gap counts for ten minutes at the most, so a night adds no more than that);
+# confirmed the same number or did not report the window (each gap counts for ten minutes at the most, so a night adds
+# no more than that), `missed_at` the newest of those that did not report it;
 # `dropped_at` / `dropped_to` when and to what it last fell by more than one point inside one reset time (usage-mode.sh
-# counts the rate from there). A file from an older version has none of these: its reading has unknown age. A session
-# still running an older plugin writes by its own old rule until it is restarted.
+# counts the rate from there). A file from an older version has none of these: its reading has unknown age. A stored
+# field that is not a number, or a time ahead of the clock, is left out. A session still running an older plugin writes
+# by its own old rule until it is restarted.
 #
 # Snapshot log (T20261214-795038): `write` also appends ONE sample of the five-hour window per 15-minute slot to
 # <cache dir>/rate-history.jsonl, one line each, {"t":<slot start epoch s>,"u":<percent used>,"r":<resets_at>}: the
@@ -132,6 +134,18 @@ _hrc-merge() {
         else empty end)
       else empty end;
     def valid($o): ($o | type) == "object" and ($o.used_percentage | num);
+    # What the file holds is checked too: a field that is not a number, or a time ahead of the clock, is left out, so it
+    # never blocks a new reading.
+    def past($v): ($v | num) and $v >= 0 and $v <= $now + 60;
+    def stored($o): if valid($o) and $o.used_percentage >= 0 and $o.used_percentage <= 100
+      then $o | {used_percentage}
+        + (if (.resets_at | num) and .resets_at > 0 then {resets_at} else {} end)
+        + (if past(.as_of) then {as_of} else {} end)
+        + (if past(.changed_at) then {changed_at} else {} end)
+        + (if (.busy_s | num) and .busy_s >= 0 then {busy_s} else {} end)
+        + (if past(.missed_at) then {missed_at} else {} end)
+        + (if past(.dropped_at) and (.dropped_to | num) then {dropped_at, dropped_to} else {} end)
+      else null end;
     def asof($o): if ($o.as_of | num) then $o.as_of else 0 end;
     def live($o): valid($o) and (($o.resets_at // ($now + 1)) > $now);
     def same($a; $b): ((($a.resets_at // 0) - ($b.resets_at // 0)) | fabs) <= 60;
@@ -141,13 +155,16 @@ _hrc-merge() {
       elif $n.as_of != asof($o) then $n.as_of > asof($o)
       elif same($o; $n) then $n.used_percentage >= $o.used_percentage
       else ($n.resets_at // 0) > ($o.resets_at // 0) end;
-    def merge($o; $n):
-      if $n == null then (if valid($o) then $o else null end)
+    # $seen: when the newest response of this write was read. A window it did not report has stayed unchanged through it.
+    def merge($o; $n; $seen):
+      if $n == null then
+        (if $o != null and live($o) and asof($o) > 0 and $seen > ($o.missed_at // asof($o))
+         then $o + {busy_s: (($o.busy_s // 0) + ([$seen - ($o.missed_at // asof($o)), 600] | min)), missed_at: $seen} else $o end)
       elif (takes($o; $n) | not) then $o
       else (live($o) and same($o; $n)) as $cont
         | (if $n.as_of > 0 then $n.as_of else $now end) as $t
         | ($cont and $o.used_percentage == $n.used_percentage) as $still
-        | (if $still and asof($o) > 0 then ($o.busy_s // 0) + ([([$n.as_of - asof($o), 0] | max), 600] | min) else 0 end) as $busy
+        | (if $still and asof($o) > 0 then ($o.busy_s // 0) + ([([$n.as_of - ($o.missed_at // asof($o)), 0] | max), 600] | min) else 0 end) as $busy
         | $n + {changed_at: (if $still then ($o.changed_at // $t) else $t end)}
           + (if $busy > 0 then {busy_s: $busy} else {} end)
           + (if $cont and ($o.used_percentage - $n.used_percentage) > 1 then {dropped_at: $t, dropped_to: $n.used_percentage}
@@ -156,7 +173,8 @@ _hrc-merge() {
       end;
     (first(win(.five_hour)) // null) as $f | (first(win(.seven_day)) // null) as $s
     | if ($f == null and $s == null) then empty
-      else merge($old.five_hour; $f) as $pf | merge($old.seven_day; $s) as $ps
+      else ([$f, $s] | map(select(. != null) | .as_of) | max) as $seen
+           | merge(stored($old.five_hour); $f; $seen) as $pf | merge(stored($old.seven_day); $s; $seen) as $ps
            | {version: 1, written_at: $now}
              + (if $pf != null then {five_hour: $pf} else {} end)
              + (if $ps != null then {seven_day: $ps} else {} end) end' <<<"$input" 2>/dev/null) || return 0

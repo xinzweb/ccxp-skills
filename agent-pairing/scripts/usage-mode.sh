@@ -123,7 +123,7 @@ function um-compute() {
              elif $f >= $p - $hr - 1e-6 then "RED"
              elif $holding then "AMBER"
              elif $norun then "GREEN"
-             elif $e < $warm and $was != "AMBER" and $was != "RED" then "GREEN"
+             elif ($now - $start) < $warm and $was != "AMBER" and $was != "RED" then "GREEN"
              else "AMBER" end) as $colour
           | {label, known: true, used: .used, rate_pct_h: (($rate * 3600 * 100) * 10 | round / 10),
              runout_h: (if $u < 1 and $norun then null else (([$T - $e - ($now - $t), 0] | max) / 3600 * 10 | round / 10) end),

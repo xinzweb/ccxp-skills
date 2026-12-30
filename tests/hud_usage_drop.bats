@@ -242,3 +242,35 @@ state_amber() { printf '{"WEEK":{"colour":"AMBER","resets":%s,"clear":null}}\n' 
   HUD_RATE_NOW=$((S + 90800)) run bash "$UM" --json --no-write
   [ "$(jq -c '.windows[1] | [.since, .stuck, .as_of, .resets]' <<<"$output")" = "[$((S + 3600)),true,$((S + 90800)),$((S + W))]" ]
 }
+
+@test "mode: a reading taken in the first 15 minutes of a window does not stay GREEN once that time has passed" {
+  local start=$S reset=$((S + 18000))
+  HUD_RATE_NOW=$((start + 600)) bash "$RC" write <<<"{\"five_hour\":{\"used_percentage\":10,\"resets_at\":$reset,\"as_of\":$((start + 600))}}"
+  [ "$(HUD_RATE_NOW=$((start + 600)) bash "$UM")" = GREEN ]      # the warm-up
+  [ "$(HUD_RATE_NOW=$((start + 901)) bash "$UM")" = AMBER ]      # nobody asked since: the window is older all the same
+  [ "$(HUD_RATE_NOW=$((start + 14400)) bash "$UM" --no-write)" = AMBER ]
+}
+
+@test "drop: a bad value in the stored file never blocks a new reading" {
+  mkdir -p "$CCXP_HUD_CACHE_DIR"
+  # a clock that was ahead: as_of far in the future
+  printf '{"seven_day":{"used_percentage":74,"resets_at":%s,"as_of":%s}}\n' $((S + W)) $((S + W + 99999)) >"$F"
+  wr $((S + 100)) 4 $((S + 100))
+  [ "$(used)" = 4 ]
+  # a number that is not one, in every field, with the same percent
+  printf '{"seven_day":{"used_percentage":4,"resets_at":"x","as_of":"x","changed_at":"x","busy_s":"x","missed_at":"x","dropped_at":"x","dropped_to":[1]}}\n' >"$F"
+  wr $((S + 200)) 4 $((S + 200))
+  [ "$(week '| [.used_percentage, .resets_at, .as_of, .changed_at, .busy_s, .dropped_at]')" = "[4,$((S + W)),$((S + 200)),$((S + 200)),null,null]" ]
+}
+
+@test "drop: a window that responses no longer report is marked as requests go by, and kept until its reset" {
+  both() { HUD_RATE_NOW=$1 bash "$RC" write <<<"{\"five_hour\":{\"used_percentage\":4,\"resets_at\":$((S + 18000)),\"as_of\":$1},\"seven_day\":{\"used_percentage\":20,\"resets_at\":$((S + W)),\"as_of\":$1}}"; }
+  both $((S + 100))
+  local t
+  for t in $(seq $((S + 700)) 600 $((S + 11500))); do wr "$t" 21 "$t"; done     # three hours of responses without it
+  [ "$(jq -c '.five_hour | [.used_percentage, .as_of, .busy_s]' "$F")" = "[4,$((S + 100)),11400]" ]
+  HUD_RATE_NOW=$((S + 11500)) run bash "$UM" --explain --no-write
+  [[ "$output" == *"day reading unchanged since"*"although requests were made"* ]]
+  wr $((S + 11600)) 21 $((S + 100))                                             # an idle repeat adds nothing
+  [ "$(jq .five_hour.busy_s "$F")" = 11400 ]
+}
