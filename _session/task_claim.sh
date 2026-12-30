@@ -842,6 +842,14 @@ _tc_claim_lock_path() { # <task-file>
   printf '%s/ccxp-claim-%s.lock' "$dir" "$(printf '%s' "$file" | cksum | awk '{ print $1 }')"
 }
 
+# `reclaimable` reads commits, PRs and runs from the current repo: its answer says nothing about a task
+# file that lives in another one.
+_tc_judgeable_here() { # <task-file>
+  local theirs
+  theirs="$(git -C "$(dirname "$1")" rev-parse --show-toplevel 2>/dev/null)" || return 0
+  [ "$theirs" = "$(git rev-parse --show-toplevel 2>/dev/null)" ]
+}
+
 _tc_acquire_inner() {
   # acquire <task-id> [--force]. --force (T20261109-745828) is a MANUAL override
   # the owner asked for: take the task even when another claimant holds it, live
@@ -899,6 +907,7 @@ _tc_acquire_locked() {
       # we ran is somebody who just claimed, never judged stale here.
       if [ "$force" != 1 ]; then
         [ "$cur" = "$seen" ] || { printf 'claimed:%s\n' "$cur"; return 3; }
+        _tc_judgeable_here "$file" || { _session_log "task_claim: $id is held by '$cur' and its task file is in another repo than this directory: run acquire from that repo"; printf 'claimed:%s\n' "$cur"; return 3; }
         verdict="$(_tc_reclaimable "$id")" || verdict=live
         [ "$verdict" = reclaimable ] || { printf 'claimed:%s\n' "$cur"; return 3; }
         _session_log "task_claim: taking over $id from '$cur', whose claim is reclaimable. Suggested claim commit message: docs(claim): claim $id (reclaimed from $cur)"

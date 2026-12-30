@@ -97,6 +97,16 @@ commit() { git add -A && git commit -qm "${1:-c}"; }
   [[ "$output" == *"FAIL stale row: $A"* ]]
 }
 
+@test "queue-check --base: a task file with a non-ASCII name is still matched to its row" {
+  git config core.quotepath true   # git's default, which quotes such a name
+  printf -- '---\nstatus: Open\n---\n' > "dev/TODO/$A-任务.md"; row $A; commit base
+  git checkout -q -b pr
+  mkdir -p dev/JOURNAL; git mv "dev/TODO/$A-任务.md" dev/JOURNAL/; commit "close, row left"
+  run bash "$QC" --base main
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"FAIL stale row: $A"* ]]
+}
+
 @test "queue-check --base: compares with the merge base, not with the base tip" {
   task $A; row $A; commit base
   git checkout -q -b pr
