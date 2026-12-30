@@ -1,12 +1,12 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: owner, 2026-12-30, on a six-point review of ccxp
 type: bug
 description: One command starts a job and refuses a missing part; hidden acceptance checks are kept where a job does not see them
-claimed_by: cc1-9f320372:a836c1a790160d4f
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-28
 ---
 
@@ -76,10 +76,25 @@ scheduled: 2026-12-28
 - A sub-agent's read of a checks file is refused and the main session's is not: `tests/checks_guard.bats`.
 - The persona is shorter than its 38,738 byte cap: `tests/session_brief_hook.bats`.
 
-## Closed
+## Closed (2026-12-30)
 
-(filled at close)
+- **What shipped** (ccxp-skills#938, merged as `f271f8b6`; claim in #924):
+  - `agent-pairing/scripts/dispatch.sh` and `agent-pairing/assets/job-brief.md`: one command and one brief template.
+  - `agent-pairing/scripts/dispatch-guard.sh` in the Agent hook (off: `CCXP_DISPATCH_GUARD=0`).
+  - checks on stdin sealed in `<profile>/state/ccxp-sealed/`; `hooks/checks-guard.sh` (off: `CCXP_CHECKS_GUARD=0`).
+  - `ledger.sh queue back <n>` and `ledger.sh checks read <n>`.
+- **Not released**: no version bump, tag or release.
+- **Review**: three passes by a fresh sub-agent; its eight findings and four later notes are mended (report on #938). Left as it is: only commands of the plugin or of the repo's `.claude/` count as a typed slash command.
+- **Evidence**:
+  - `tests/dispatch.bats`, `tests/dispatch_guard.bats`, `tests/checks_guard.bats`: red before the code, green after; all required checks passed on `5f9692f0`.
+  - trial in a throw-away profile folder: each part missing in turn left no file, one complete dispatch, one with the gate closed, then pop and restart.
+- **Protection limit**: the sealed folder and the guard stop an accidental read, not a job that means to look (`agent-pairing/delivery.md`).
+- **Other PRs**: #927 and #937 were closed unmerged, replaced because `dev/quality/metrics.jsonl` conflicted as `main` moved; the quality record is therefore in this close.
+- Quality regression (shellcheck_info,max_fn_lines,file_loc,design_score): the change adds three shell scripts that source shared helpers (info-level notes only, no warning) and extends large existing files; the design score is 2 points under the last recorded task and above the 70 gate.
 
 ## Skills invoked
 
-(filled at close)
+- TDD (`ccxp-skills:tdd`): no, the red-then-green order was followed without loading the skill
+- Verification (`/check done`): no, the evidence above is fresh test runs, the trial and the required checks
+- Diagnosing bugs (`/diagnose`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): no, the findings were checked by a failing test each and mended
