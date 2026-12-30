@@ -1,10 +1,14 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: owner request, 2026-12-30, first batch of a review of ccxp ("535 做"), point 5
 description: Local lane keeps a right answer with text around its JSON, and judges memory by the sum with a guard during a run
 type: bug
 related: T20261227-136118, T20261226-246737
+claimed_by: cc1-9f320372:74683ad3ecdba1e3
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-28
 ---
 
 # T20261230-420751: Local lane: keep a right answer, judge memory by the sum
