@@ -93,8 +93,8 @@ function mig_fill_slugs() {
     [[ -n "$path" ]] || continue
     if [[ -z "$slug" && -d "$path" ]]; then
       url="$(git -C "$path" config --get remote.origin.url 2>/dev/null || true)"
-      url="${url%/}"; url="${url%.git}"
-      [[ "$url" =~ [:/]([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)$ ]] && slug="${BASH_REMATCH[1]}"
+      url="$(remote-slug "$url")" || url=""
+      [[ "$url" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] && slug="$url"
     fi
     out+="$path"$'\t'"$name"$'\t'"$slug"$'\n'
   done <<<"$MIG_REG"

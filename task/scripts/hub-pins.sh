@@ -14,15 +14,14 @@ set -euo pipefail
 HUBPINS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=./todo-hub.sh
 source "$HUBPINS_DIR/todo-hub.sh"
+# shellcheck source=../../_gh/remote-url.sh
+source "$HUBPINS_DIR/../../_gh/remote-url.sh"
 
 # hub-pins-slug <member-root> — owner/repo from the member's origin url (lowercase), or nothing.
 function hub-pins-slug() {
-  local url
-  url="$(hub-git "$1" remote get-url origin 2>/dev/null || true)"
-  url="${url%.git}"; url="${url%/}"
-  [[ "$url" =~ ([^/:]+)/([^/:]+)$ ]] || return 0
-  printf '%s/%s\n' "$(printf '%s' "${BASH_REMATCH[1]}" | tr '[:upper:]' '[:lower:]')" \
-    "$(printf '%s' "${BASH_REMATCH[2]}" | tr '[:upper:]' '[:lower:]')"
+  local slug
+  slug="$(remote-slug "$(hub-git "$1" remote get-url origin 2>/dev/null || true)")" || return 0
+  printf '%s\n' "$slug" | tr '[:upper:]' '[:lower:]'
 }
 
 function hub-pins-main() {

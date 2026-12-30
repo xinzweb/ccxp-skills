@@ -24,6 +24,14 @@ setup() {
   export TASK_CLAIM_QUIET=1
 }
 
+# Plain acquire takes a claim `reclaimable` calls stale (T20261230-324379; task_claim_reclaim.bats), so a
+# test about refusing another claimant must say that the holder is live. No gh, no git history.
+_holder_is_live() {
+  _tc_hours_since_last_commit() { printf '0'; }
+  _tc_pr_activity_hours() { printf '99999'; }
+  _tc_has_live_run() { printf ''; }
+}
+
 _mk_task_file() {
   # $1 path → a task file whose BODY also contains decoy "status:"/"claimed_by:"/
   # "owner:" lines, so we prove fm_get/fm_set touch ONLY the leading frontmatter
@@ -552,6 +560,7 @@ print('ok')
   [ "$(_tc_fm_get "$TASK_CLAIM_DIR/T1-demo.md" claimed_by)" = "abc12345@oldbox" ]   # parses
   # a new-format session sees it as someone else's → defers, never steals
   _tc_claimant_id() { printf 'box:/clone'; }
+  _holder_is_live
   run _tc_acquire T1
   [ "$status" -eq 3 ]; [ "$output" = "claimed:abc12345@oldbox" ]
   # release-others ignores it (not mine) — it ages out via the reclaim sweep / release
@@ -1609,6 +1618,7 @@ _force_setup() {
 
 @test "acquire without --force still refuses another claimant (exit 3, file unchanged)" {
   _force_setup "cc1-22222222:bbbbbbbbbbbbbbbb"
+  _holder_is_live
   run _tc_acquire T1
   [ "$status" -eq 3 ]
   [ "$output" = "claimed:cc1-22222222:bbbbbbbbbbbbbbbb" ]

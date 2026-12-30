@@ -445,7 +445,7 @@ Use the `/pr land` skill workflow:
 **Same-repo mode:**
 
 1. Group changes into logical commits
-2. If this PR completes the task: run `bash <skills-root>/drive/scripts/close-move.sh <id>` (prints the `dev/JOURNAL/` path). It does, in the one safe order, `task_claim.sh release <id> Done` (status Done and `claimed_by` cleared together; never hand-edit `status:`, the claim survives), the `git mv` to `dev/JOURNAL/{date}-{id}.md`, `git add` of the moved file, and the `epic-links.sh sync` plus `git add dev/EPICS`. Write the `## Closed (YYYY-MM-DD)` and "Skills invoked" blocks **after** it and `git add` the file again (order-of-operations guard in Phase 7.0). Every close journal-moves immediately; the move is not deferred to the Friday retro's journal-sweep (`/retro` Phase 2b), which would hide just-closed tasks from `/retro` Phase 2.
+2. If this PR completes the task: run `bash <skills-root>/drive/scripts/close-move.sh <id>` (prints the `dev/JOURNAL/` path). It does, in the one safe order, `task_claim.sh release <id> Done` (status Done and `claimed_by` cleared together; never hand-edit `status:`, the claim survives), the `git mv` to `dev/JOURNAL/{date}-{id}.md`, `git add` of the moved file, the strike of its `dev/TODO/queue.md` row, and the `epic-links.sh sync` plus `git add dev/EPICS`. Write the `## Closed (YYYY-MM-DD)` and "Skills invoked" blocks **after** it and `git add` the file again (order-of-operations guard in Phase 7.0). Every close journal-moves immediately; the move is not deferred to the Friday retro's journal-sweep (`/retro` Phase 2b), which would hide just-closed tasks from `/retro` Phase 2.
 3. Push to feature branch
 4. Create PR with summary + test plan
 

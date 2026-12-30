@@ -460,3 +460,38 @@ _task_fm() {
   grep -q '^  - T20000101-0000020$' "$R/dev/TODO/$A-t.md"
   ! grep -qE "^  - $B( |$)" "$R/dev/TODO/$A-t.md"
 }
+
+# T20261230-324379: a close or a park of tracked files is one commit: move, edit and queue row staged together.
+@test "apply phase 3a: stages the queue line's removal and the Closed section with the move" {
+  git init -q "$R"; git_identity "$R"
+  _task $A t Done; _task $B t Open; _queue $A $B
+  git -C "$R" add -A && git -C "$R" commit -q -m init
+  _sw apply --phase 3a
+  [ "$status" -eq 0 ]
+  git -C "$R" diff --quiet
+  run git -C "$R" show :dev/TODO/queue.md
+  [[ "$output" != *"$A"* ]]
+}
+
+@test "park: stages the queue line's removal and the Parked section with the move" {
+  git init -q "$R"; git_identity "$R"
+  _task $A t Open; _task $B t Open; _queue $A $B
+  git -C "$R" add -A && git -C "$R" commit -q -m init
+  _sw park "$A:why"
+  [ "$status" -eq 0 ]
+  git -C "$R" diff --quiet
+  run git -C "$R" show :dev/TODO/queue.md
+  [[ "$output" != *"$A"* ]]
+}
+
+@test "park: an already parked id's stale row leaves in a staged queue.md" {
+  git init -q "$R"; git_identity "$R"
+  _task $A t Open; _queue $A
+  mv "$R/dev/TODO/$A-t.md" "$R/dev/PARKING/$A-t.md"
+  git -C "$R" add -A && git -C "$R" commit -q -m init
+  _sw park "$A:why"
+  [ "$status" -eq 3 ]
+  git -C "$R" diff --quiet
+  run git -C "$R" show :dev/TODO/queue.md
+  [[ "$output" != *"$A"* ]]
+}

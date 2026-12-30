@@ -379,6 +379,33 @@ class RepoSlugTest(unittest.TestCase):
         )
 
 
+class RepoSlugRemoteFormsTest(unittest.TestCase):
+    """parse_repo_slug goes through _gh/remote-url.sh (T20261230-324379)."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        stub = os.path.join(self._tmp.name, "ssh")
+        with open(stub, "w") as f:
+            f.write('#!/bin/sh\ncase "$2" in github-work) echo "hostname github.com" ;; *) echo "hostname $2" ;; esac\n')
+        os.chmod(stub, 0o755)
+        self._old = os.environ.get("CCXP_SSH")
+        os.environ["CCXP_SSH"] = stub
+
+    def tearDown(self):
+        if self._old is None:
+            os.environ.pop("CCXP_SSH", None)
+        else:
+            os.environ["CCXP_SSH"] = self._old
+        self._tmp.cleanup()
+
+    def test_ssh_host_alias_is_github(self):
+        self.assertEqual(lint_refs.parse_repo_slug("git@github-work:your-org/ccxp-skills.git\n"), "your-org/ccxp-skills")
+
+    def test_a_remote_that_is_not_github_has_no_slug(self):
+        self.assertIsNone(lint_refs.parse_repo_slug("git@gitlab.example.com:your-org/ccxp-skills.git"))
+        self.assertIsNone(lint_refs.parse_repo_slug("https://github.com.example.org/your-org/ccxp-skills"))
+
+
 class IterRefFilesTest(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()

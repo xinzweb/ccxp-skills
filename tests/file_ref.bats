@@ -139,3 +139,13 @@ mk_repo() {
   grep -q 'never a bare filename, relative path or `~` path' "$j"
   [ "$(wc -c < "$f")" -lt 48500 ]
 }
+
+@test "an SSH host alias of github.com gives a URL (T20261230-324379)" {
+  cd "$REPO"
+  printf '#!/bin/sh\ncase "$2" in github-work) echo "hostname github.com" ;; *) echo "hostname $2" ;; esac\n' > "$BATS_TEST_TMPDIR/ssh-stub"
+  chmod +x "$BATS_TEST_TMPDIR/ssh-stub"
+  export CCXP_SSH="$BATS_TEST_TMPDIR/ssh-stub"
+  git remote set-url origin git@github-work:acme/widgets.git
+  run bash -c "bash '$FR' docs/a.md 2>/dev/null"
+  [ "$output" = "https://github.com/acme/widgets/blob/main/docs/a.md" ]
+}

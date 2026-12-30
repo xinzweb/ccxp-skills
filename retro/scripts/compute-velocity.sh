@@ -42,7 +42,7 @@ set -uo pipefail
 USAGE="usage: compute-velocity.sh [--repo-root DIR] [--today YYYY-MM-DD] [--window-weeks N]"
 
 cv_repo_root="."
-cv_today="$(date -u +%F)"
+cv_today="$(date +%F)"   # the local day, as journal files are dated
 cv_window_weeks="4"
 
 while [ $# -gt 0 ]; do

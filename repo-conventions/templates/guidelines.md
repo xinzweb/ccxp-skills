@@ -69,8 +69,8 @@ Open → Design → In Progress → Review → Done
                                       Parked
 ```
 
-- **Done** = `git mv` from `dev/TODO/` to `dev/JOURNAL/yyyy-mm-dd-{id}-slug.md`. Include this move in the implementing PR.
-- **Parked** = `git mv` from `dev/TODO/` to `dev/PARKING/`.
+- **Done** = `git mv` from `dev/TODO/` to `dev/JOURNAL/yyyy-mm-dd-{id}-slug.md`, its `dev/TODO/queue.md` row removed in the same commit. Include this move in the implementing PR.
+- **Parked** = `git mv` from `dev/TODO/` to `dev/PARKING/`, its queue row removed too. A new or revived task gets its row in the same commit (`/task stage`).
 
 ### Branch Rule
 

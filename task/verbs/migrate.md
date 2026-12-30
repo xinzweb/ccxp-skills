@@ -79,7 +79,7 @@ soup beyond the one optional preview flag.
    `lifecycle.md`'s Status Flow enum — no `Closed` value exists), stamp
    `scheduled:` to the JOURNAL-date's Monday if empty, add a
    `## Migrated (<date>)` section linking the new location. Remove its
-   `queue.md` line. Branch `t<id>-migrate-out`, commit, push, open PR,
+   `queue.md` row in the same commit (`_queue/queue.sh remove dev/TODO/queue.md T<id>`). Branch `t<id>-migrate-out`, commit, push, open PR,
    drive to merge via `/pr address`.
 8. If step 6's PR fails to merge, stop before step 7 — source is untouched,
    safe to retry or abort.

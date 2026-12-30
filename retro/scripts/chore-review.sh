@@ -49,7 +49,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-[ -z "$today" ] && today="$(date -u +%F)"
+[ -z "$today" ] && today="$(date +%F)"   # the local day, as task files are dated
 
 chore_md="$repo/dev/chore.md"
 

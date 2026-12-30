@@ -57,6 +57,9 @@ cd "$dir" || exit 3
 today="${date_in:-$(bash "$ROOT/_date/date.sh" today)}"
 since="$(bash "$ROOT/_date/date.sh" add "$today" -1)" || exit 2
 bash "$ROOT/_date/date.sh" dow "$today" >/dev/null || exit 2   # validates --date
+# GitHub reads a bare date as a UTC day: bound its searches by the local days' first instants, with offsets.
+from="$(bash "$ROOT/_date/date.sh" midnight "$since")" || exit 2
+to="$(bash "$ROOT/_date/date.sh" midnight "$today")" || exit 2
 
 # STANDUP_GH / STANDUP_PR_TASK_ID are split on whitespace (a command plus
 # arguments); the defaults are arrays so a skills root containing a space survives.
@@ -81,7 +84,7 @@ s_git_log() {
     | jq -R -s -c 'split("\n") | map(select(length>0) | split("\t") | {sha: .[0], subject: (.[1:] | join("\t"))})'
 }
 s_merged() {
-  "${gh_cmd[@]}" pr list --state merged --search "merged:>=$since merged:<$today" --limit 100 --json number,title,mergedAt \
+  "${gh_cmd[@]}" pr list --state merged --search "merged:>=$from merged:<$to" --limit 100 --json number,title,mergedAt \
     | jq -c 'map({number,title,mergedAt}) | sort_by(.number)'
 }
 OPEN_RAW='[]'
@@ -157,7 +160,7 @@ s_threads() {
 s_ipm() { jq -n -c --arg p "$(IPM_TODAY="$today" bash "$ROOT/_ipm/current.sh" dev/JOURNAL 2>/dev/null)" '$p'; }
 s_nightly() {
   local raw
-  raw="$("${gh_cmd[@]}" run list --branch main --created ">=$since" --limit 100 --json databaseId,name,conclusion,createdAt)" || return 1
+  raw="$("${gh_cmd[@]}" run list --branch main --created ">=$from" --limit 100 --json databaseId,name,conclusion,createdAt)" || return 1
   jq -c --arg s "$since" '{since:$s, total:length,
     failures: [.[] | select(.conclusion=="failure") | {id:.databaseId, name, createdAt}]}' <<<"$raw"
 }

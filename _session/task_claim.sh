@@ -54,10 +54,18 @@
 #                                    "acquired"        (was free, now mine)
 #                                    "mine"            (already mine; idempotent)
 #                                    "claimed:<by>"    (held by another; exit 3)
-#                                    "taken-over:<by>" (--force only: held by another,
-#                                                       taken anyway; exit 0; loud stderr
-#                                                       warning; <by> recorded in the
-#                                                       task's claimed_takeover_from)
+#                                    "taken-over:<by>" (held by another and taken; exit 0;
+#                                                       <by> recorded in the task's
+#                                                       claimed_takeover_from)
+#                                  Another's claim is taken in two cases only: `reclaimable`
+#                                  (the verb below, same function, default windows) says
+#                                  "reclaimable" at that moment (T20261230-324379), or
+#                                  --force (loud stderr warning). Both are decided again
+#                                  inside the per-file write lock; a holder that changed
+#                                  while acquire ran is refused unless --force. A person's
+#                                  name as holder is never taken without --force.
+#                                  A task file in another repo than the current directory is
+#                                  never judged stale from here: run acquire from that repo.
 #                                  --force is MANUAL-ONLY (owner words required); no skill
 #                                  script passes it. Unknown flag: exit 64.
 #                                  LOCAL-ONLY: acquire edits the working-tree file and
@@ -828,12 +836,28 @@ _tc_unlock() {
   _session_log "task_claim: lock state $(clone_lock_state "$key"); add --force to remove it"
 }
 
+# The lock file of one task file's claim writes: in the git directory (never in dev/TODO, where
+# `git add` would pick it up), else in the temp directory.
+_tc_claim_lock_path() { # <task-file>
+  local file="$1" dir
+  dir="$(git -C "$(dirname "$file")" rev-parse --absolute-git-dir 2>/dev/null)" || dir="${TMPDIR:-/tmp}"
+  printf '%s/ccxp-claim-%s.lock' "$dir" "$(printf '%s' "$file" | cksum | awk '{ print $1 }')"
+}
+
+# `reclaimable` reads commits, PRs and runs from the current repo: its answer says nothing about a task
+# file that lives in another one.
+_tc_judgeable_here() { # <task-file>
+  local theirs
+  theirs="$(git -C "$(dirname "$1")" rev-parse --show-toplevel 2>/dev/null)" || return 0
+  [ "$theirs" = "$(git rev-parse --show-toplevel 2>/dev/null)" ]
+}
+
 _tc_acquire_inner() {
   # acquire <task-id> [--force]. --force (T20261109-745828) is a MANUAL override
   # the owner asked for: take the task even when another claimant holds it, live
   # or not. It is never implied and no skill script passes it
   # (tests/task_claim.bats pins that). Free or already-mine tasks ignore it.
-  local id="${1:-}" force=0 file cur mine decision
+  local id="${1:-}" force=0 file cur mine lock rc
   case "$id" in
     ""|-*) _session_log "usage: task_claim.sh acquire <task-id> [--force] (the task id comes first)"; return 64 ;;
   esac
@@ -848,6 +872,18 @@ _tc_acquire_inner() {
   cur="$(_tc_fm_get "$file" claimed_by)"
   mine="$(_tc_claimant_id)" || { _session_log "task_claim: cannot resolve claimant id — refusing to claim $id"; return 1; }
   _tc_take_seat "$mine" || return $?
+  # read, judge and write under the file's lock, so the judgment holds for what is overwritten
+  lock="$(_tc_claim_lock_path "$file")"
+  lock_acquire "$lock" 300 300 0.2 || { _session_log "task_claim: another session is writing the claim on $id (lock $lock); try again"; printf 'claimed:%s\n' "$(_tc_fm_get "$file" claimed_by)"; return 3; }
+  rc=0; _tc_acquire_locked "$id" "$file" "$cur" "$mine" "$force" || rc=$?
+  lock_release "$lock"
+  return "$rc"
+}
+
+_tc_acquire_locked() {
+  # <id> <file> <holder as first read> <my claimant id> <force>: the decision and the write
+  local id="$1" file="$2" seen="$3" mine="$4" force="$5" cur decision verdict
+  cur="$(_tc_fm_get "$file" claimed_by)"
   decision="$(_tc_decide "$cur" "$mine")"
   if [ "$decision" = "other" ] && _tc_is_legacy_self_claim "$cur" "$(claimant_clone_path)"; then
     # Our own pre-migration claim: re-stamp in place, keep status untouched.
@@ -869,10 +905,19 @@ _tc_acquire_inner() {
       _tc_stamp_session "$file" || return 1   # a resumed or restarted session in this clone has a new id
       _tc_warn_local_only "$id"; printf 'mine\n'; return 0 ;;
     other)
-      [ "$force" = 1 ] || { printf 'claimed:%s\n' "$cur"; return 3; }
-      # Forced takeover. Still edits the SAME claimed_by: line, so a concurrent
+      # Taken without --force only when `reclaimable` says so now; a holder that changed while
+      # we ran is somebody who just claimed, never judged stale here.
+      if [ "$force" != 1 ]; then
+        [ "$cur" = "$seen" ] || { printf 'claimed:%s\n' "$cur"; return 3; }
+        _tc_judgeable_here "$file" || { _session_log "task_claim: $id is held by '$cur' and its task file is in another repo than this directory: run acquire from that repo"; printf 'claimed:%s\n' "$cur"; return 3; }
+        verdict="$(_tc_reclaimable "$id")" || verdict=live
+        [ "$verdict" = reclaimable ] || { printf 'claimed:%s\n' "$cur"; return 3; }
+        _session_log "task_claim: taking over $id from '$cur', whose claim is reclaimable. Suggested claim commit message: docs(claim): claim $id (reclaimed from $cur)"
+      else
+        _session_log "task_claim: WARNING: FORCED TAKEOVER of $id — it was held by '$cur' (live or not); that claimant is displaced. Manual override only. Suggested claim commit message: docs(claim): claim $id (FORCED takeover from $cur)"
+      fi
+      # A takeover still edits the SAME claimed_by: line, so a concurrent
       # claim collides at merge and the race rule applies unchanged.
-      _session_log "task_claim: WARNING: FORCED TAKEOVER of $id — it was held by '$cur' (live or not); that claimant is displaced. Manual override only. Suggested claim commit message: docs(claim): claim $id (FORCED takeover from $cur)"
       _tc_fm_set "$file" claimed_by "$mine" || return 1
       _tc_fm_set_runtime "$file" claimed_role "$(_tc_claimed_role)" || return 1
       _tc_fm_set_runtime "$file" claimed_takeover_from "$cur" || return 1

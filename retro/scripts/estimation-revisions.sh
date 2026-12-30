@@ -44,7 +44,7 @@ done
 
 # default window: last 7 days (GNU date, then BSD date)
 if [ -z "$since" ]; then
-  since="$(date -u -d '7 days ago' +%F 2>/dev/null || date -u -v-7d +%F)"
+  since="$(date -d '7 days ago' +%F 2>/dev/null || date -v-7d +%F)"   # local days, as task files are dated
 fi
 
 # Locate the current task file (TODO first, then a closed JOURNAL copy).

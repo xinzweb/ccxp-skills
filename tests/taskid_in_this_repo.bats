@@ -161,3 +161,13 @@ setup() {
   run bash "$REPO_ROOT/_taskid/in-this-repo.sh" --repo active T20260101-000052
   [ "$status" -ne 0 ]
 }
+
+@test "in-this-repo--sibling-slug reads an SSH host alias origin (T20261230-324379)" {
+  printf '#!/bin/sh\ncase "$2" in github-work) echo "hostname github.com" ;; *) echo "hostname $2" ;; esac\n' > "$BATS_TEST_TMPDIR/ssh-stub"
+  chmod +x "$BATS_TEST_TMPDIR/ssh-stub"
+  export CCXP_SSH="$BATS_TEST_TMPDIR/ssh-stub"
+  git -C "$BATS_TEST_TMPDIR/sibling-repo" remote set-url origin git@github-work:your-org/hub-repo.git
+  run in-this-repo--sibling-slug T20260928-999999
+  [ "$status" -eq 0 ]
+  [ "$output" = "your-org/hub-repo" ]
+}

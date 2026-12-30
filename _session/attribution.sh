@@ -208,10 +208,11 @@ attribution_last_claimed_by() {
 # --- window helpers ---------------------------------------------------------
 
 _attribution_default_window() {
-  # echo "<since> <until>" = yesterday today (UTC, YYYY-MM-DD).
-  local until since
-  until="$(date -u +%F)"
-  since="$(date -u -d 'yesterday' +%F 2>/dev/null || date -u -v-1d +%F)"
+  # echo "<since> <until>" = yesterday today of the local calendar (journal file names carry local days).
+  local until since datesh
+  datesh="$(dirname "${BASH_SOURCE[0]}")/../_date/date.sh"
+  until="$(bash "$datesh" today)"
+  since="$(bash "$datesh" add "$until" -1)"
   printf '%s %s' "$since" "$until"
 }
 

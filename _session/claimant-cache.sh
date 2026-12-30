@@ -18,6 +18,8 @@
 # sourced first; task_claim.sh does both.
 
 _CC_LOCK_MAX_AGE=30
+# shellcheck source=../_gh/remote-url.sh
+if [ -f "$(dirname "${BASH_SOURCE[0]}")/../_gh/remote-url.sh" ]; then . "$(dirname "${BASH_SOURCE[0]}")/../_gh/remote-url.sh"; fi
 
 claimant_cache_file() {
   if [ -n "${CLAIMANT_CACHE_FILE:-}" ]; then printf '%s' "$CLAIMANT_CACHE_FILE"
@@ -32,10 +34,7 @@ claimant_cache_file() {
 _cc_repo_slug() {
   local url
   url="$(git -C "$1" remote get-url origin 2>/dev/null)" || return 0
-  url="${url%.git}"; url="${url%/}"
-  case "$url" in
-    *:*/*|*/*/*) printf '%s' "$(printf '%s' "$url" | awk -F'[:/]' '{print $(NF-1) "/" $NF}')" ;;
-  esac
+  printf '%s' "$(remote-slug "$url" 2>/dev/null)"
 }
 
 # claimant_cache_record <id> [clone-path]: idempotent upsert, refreshes last_seen.
