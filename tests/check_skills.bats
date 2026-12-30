@@ -1,0 +1,267 @@
+#!/usr/bin/env bats
+# check/scripts/skills_check.py: the script part of /check skills and its gate (T20261230-617903).
+# Every test builds its own small plugin; nothing outside the test dir is read or written.
+
+bats_require_minimum_version 1.5.0
+load test_helper
+SC="$REPO_ROOT/check/scripts/skills_check.py"
+
+skill() { # skill <name> <body> [extra frontmatter line]
+  mkdir -p "$R/$1"
+  printf -- '---\nname: %s\ndescription: Use when the user explicitly asks to try the %s fixture skill\n%s---\n\n# %s\n\n## Workflow\n\n%s\n' \
+    "$1" "$1" "${3:+$3$'\n'}" "$1" "$2" >"$R/$1/SKILL.md"
+}
+
+setup() {
+  export CCXP_PROFILE_DIR="$BATS_TEST_TMPDIR/profile"
+  unset CCXP_LESSONS_FILE CLAUDE_CONFIG_DIR
+  mkdir -p "$CCXP_PROFILE_DIR"
+  R="$BATS_TEST_TMPDIR/plugin"
+  mkdir -p "$R/dev/TODO" "$R/dev/quality" "$R/tests"
+  skill good 'Run `bash <skills-root>/good/scripts/good.sh list --json`.'
+  mkdir -p "$R/good/scripts"
+  cat >"$R/good/scripts/good.sh" <<'S'
+#!/usr/bin/env bash
+case "$1" in list) shift ;; esac
+case "${1:-}" in --json) ;; esac
+echo "${CCXP_GOOD_TRIES:-3}"
+S
+  echo '@test "x" { bash good.sh; }' >"$R/tests/good.bats"
+}
+
+scan() { python3 "$SC" scan --repo "$R" --date 2027-04-01 --out "$BATS_TEST_TMPDIR/scan.json" "$@" >/dev/null; }
+q() { jq -r "$1" "$BATS_TEST_TMPDIR/scan.json"; }
+found() { q '.findings[] | "\(.severity) \(.check) \(.file) \(.what)"'; }
+
+@test "a clean plugin has no findings, and the result is one JSON object with the parts the verb reads" {
+  scan
+  [ -z "$(found)" ]
+  [ "$(q 'keys | join(" ")')" = "batches commit counts date findings lessons no_evals only previous repo scores sizes tasks units" ]
+  [ "$(q '.scores.good.class')" = skill ]
+  [ "$(q '.no_evals | join(",")')" = good ]
+}
+
+@test "broken paths and links, unknown commands and flags, unread switches and wrong defaults are found" {
+  cat >>"$R/good/SKILL.md" <<'M'
+See [the guide](guide.md) and run `bash <skills-root>/good/scripts/gone.sh`.
+
+```bash
+bash <skills-root>/good/scripts/good.sh purge
+bash <skills-root>/good/scripts/good.sh list --wipe
+```
+
+Set `CCXP_GOOD_NOPE=1` to skip. `CCXP_GOOD_TRIES` (default 5) tries are made.
+M
+  scan
+  out="$(found)"
+  [[ "$out" == *"medium broken-ref good/SKILL.md names guide.md"* ]]
+  [[ "$out" == *"names good/scripts/gone.sh, which does not exist"* ]]
+  [[ "$out" == *"unknown-command good/SKILL.md passes \`purge\`"* ]]
+  [[ "$out" == *"unknown-flag good/SKILL.md passes \`--wipe\`"* ]]
+  [[ "$out" == *"unread-switch good/SKILL.md names CCXP_GOOD_NOPE"* ]]
+  [[ "$out" == *"wrong-default good/SKILL.md says CCXP_GOOD_TRIES defaults to 5; the code says 3"* ]]
+}
+
+@test "a call through a shell variable and one split over two lines are read too" {
+  cat >>"$R/good/SKILL.md" <<'M'
+- `G=<skills-root>/good/scripts/good.sh`
+
+```bash
+bash $G list \
+  --erase
+```
+M
+  scan
+  [[ "$(found)" == *"passes \`--erase\`"* ]]
+}
+
+@test "a skill that does not load, a name clash, a script bash cannot parse and a dead hook command are severe" {
+  mkdir -p "$R/bad" "$R/hooks"
+  printf -- '---\nname: bad\ndescription: Use when: broken\n---\n' >"$R/bad/SKILL.md"
+  skill twin 'x'
+  sed -i.bak 's/^name: twin/name: good/' "$R/twin/SKILL.md"
+  printf 'if true; then\n' >"$R/good/scripts/broken.sh"
+  printf '{"hooks":{"Stop":[{"hooks":[{"command":"\\"${CLAUDE_PLUGIN_ROOT}/hooks/gone.sh\\""}]}]}}\n' >"$R/hooks/hooks.json"
+  scan
+  out="$(found)"
+  [[ "$out" == *"severe loads bad/SKILL.md frontmatter does not parse"* ]]
+  [[ "$out" == *"severe name-clash"*"two skills are named 'good'"* ]]
+  [[ "$out" == *"severe syntax good/scripts/broken.sh"* ]]
+  [[ "$out" == *"severe hook-target hooks/hooks.json"* ]]
+}
+
+@test "routers, deprecated names, caps, missing tests and open feedback are found" {
+  mkdir -p "$R/r/verbs" "$R/_alias" "$R/agent-pairing"
+  skill r '| `go` | `verbs/go.md` |' 'argument-hint: "go"'
+  echo '# go' >"$R/r/verbs/go.md"
+  echo '# lost' >"$R/r/verbs/lost.md"
+  skill old 'Run `bash <skills-root>/_alias/notice.sh old r go`.'
+  echo 'echo moved' >"$R/_alias/notice.sh"
+  printf '%s\n' 'Then `/old` and `/r fly now`.' >>"$R/good/SKILL.md"
+  printf '# Rules\n\nCap: 2 lines.\nx\n' >"$R/agent-pairing/rules.md"
+  printf '{"id":"F0001","skill":"good","status":"open","note":"it skipped a step"}\n' >"$R/dev/quality/skill-feedback.jsonl"
+  scan
+  out="$(found)"
+  [[ "$out" == *"medium router r/SKILL.md verbs/lost.md is not in the router's table"* ]]
+  [[ "$out" == *"medium unknown-verb good/SKILL.md names \`/r fly\`"* ]]
+  [[ "$out" == *"low deprecated-name good/SKILL.md uses the deprecated name /old"* ]]
+  [[ "$out" == *"medium over-cap agent-pairing/rules.md over its cap of 2 lines"* ]]
+  [[ "$out" == *"low untested _alias/notice.sh no test names this script"* ]]
+  [[ "$out" == *"medium open-feedback dev/quality/skill-feedback.jsonl open feedback F0001 on /good"* ]]
+}
+
+@test "a vendored skill is only checked for loading and name clashes, and is not reviewed as ours" {
+  skill far 'See [gone](gone.md), set CCXP_FAR_NOPE=1.'
+  printf 'far\tvendored\tcopied from upstream\n' >"$R/dev/quality/script-exemptions.txt"
+  scan
+  [ -z "$(found)" ]
+  [ "$(q '.units[] | select(.name == "vendored") | .files')" = 1 ]
+}
+
+@test "a lesson learned twice is a finding by id only: its words stay out of the findings and the record" {
+  printf '%s\n' '{"id":"l1","date":"2027-01-01","text":"the secretword cache hides a fresh skill","promoted":"","seen":2}' \
+    '{"id":"l2","date":"2027-02-01","text":"something else entirely","promoted":""}' >"$CCXP_PROFILE_DIR/ccxp-lessons.jsonl"
+  scan
+  [[ "$(found)" == *"lesson-came-back ccxp-lessons.jsonl lesson l1 learned 2 times"* ]]
+  [[ "$(q '.findings')" != *secretword* ]]
+  [ "$(q '.lessons.open')" = 2 ]
+  printf '[{"id":"S1","by":"v1","verdict":"proven"}]\n' >"$BATS_TEST_TMPDIR/v.json"
+  python3 "$SC" gate --scan "$BATS_TEST_TMPDIR/scan.json" --verdicts "$BATS_TEST_TMPDIR/v.json" \
+    --record "$BATS_TEST_TMPDIR/rec.json" >/dev/null
+  ! grep -q secretword "$BATS_TEST_TMPDIR/rec.json"
+}
+
+@test "two lessons in nearly the same words count as one that came back, over several session files" {
+  mkdir -p "$CCXP_PROFILE_DIR/ccxp-sessions/a" "$CCXP_PROFILE_DIR/ccxp-sessions/b"
+  echo '{"id":"l1","text":"the plugin cache hides newly added skills until restart","promoted":""}' >"$CCXP_PROFILE_DIR/ccxp-sessions/a/ccxp-lessons.jsonl"
+  echo '{"id":"l1","text":"plugin cache hides newly added skills until a restart","promoted":"memory"}' >"$CCXP_PROFILE_DIR/ccxp-sessions/b/ccxp-lessons.jsonl"
+  scan
+  [ "$(q '.lessons.came_back[0].times')" = 2 ]
+}
+
+@test "--only reviews just the named units and refuses an unknown name" {
+  skill other 'See [gone](gone.md).'
+  scan --only good
+  [ "$(q '.units | map(.name) | join(",")')" = good ]
+  [ -z "$(found)" ]
+  [ "$(q '.batches | length')" = 1 ]
+  run -2 python3 "$SC" scan --repo "$R" --only nosuch
+  [[ "$output" == *"no unit named nosuch"* ]]
+}
+
+@test "batches hold at most 12 units each and every unit but the aliases is in one" {
+  for i in $(seq 1 30); do skill "s$i" x; done
+  scan
+  [ "$(q '[.batches[].units | length] | max')" -le 12 ]
+  [ "$(q '[.batches[].units[]] | unique | length')" = 31 ]
+  [ "$(q '[.batches[].units[]] | length')" = 31 ]
+}
+
+@test "open and parked tasks are listed for the duplicate search" {
+  mkdir -p "$R/dev/PARKING"
+  printf -- '---\nstatus: Open\ndescription: mend the cache\n---\n\n# T20270101-000001: The cache\n' >"$R/dev/TODO/T20270101-000001-cache.md"
+  printf '# T20270101-000002: Later\n' >"$R/dev/PARKING/T20270101-000002-later.md"
+  scan
+  [ "$(q '.tasks | map(.id + ":" + .where) | join(" ")')" = "T20270101-000001:TODO T20270101-000002:PARKING" ]
+  [ "$(q '.tasks[0].description')" = "mend the cache" ]
+}
+
+# --- gate ---------------------------------------------------------------------
+
+finding() { # finding <id> <severity> [line] [finder]
+  printf '{"id":"%s","unit":"good","file":"good/SKILL.md","line":%s,"what":"w %s","proof":"p","severity":"%s","finder":"%s"}' \
+    "$1" "${3:-1}" "$1" "$2" "${4:-b1}"
+}
+list() { local IFS=,; echo "[$*]"; }
+verdict() { printf '{"id":"%s","by":"%s","verdict":"%s"}' "$1" "$2" "$3"; }
+group() { printf '{"title":"t %s","cause":"c","findings":[%s],"wanted":"w","test":"red today"}' "$1" "$2"; }
+gate() { python3 "$SC" gate --scan "$BATS_TEST_TMPDIR/scan.json" --findings "$BATS_TEST_TMPDIR/f.json" --verdicts "$BATS_TEST_TMPDIR/v.json" "$@"; }
+
+@test "gate: a severe or medium finding counts only when somebody else proved it; the rest is dropped and counted" {
+  scan
+  list "$(finding a severe)" "$(finding b medium)" "$(finding c medium)" "$(finding d medium)" "$(finding e severe)" \
+    "$(finding f low)" "$(finding g medium 999)" >"$BATS_TEST_TMPDIR/f.json"
+  list "$(verdict a v1 proven)" "$(verdict b b1 proven)" "$(verdict c v1 refuted)" "$(verdict d v1 unclear)" \
+    "$(verdict g v1 proven)" >"$BATS_TEST_TMPDIR/v.json"
+  run gate
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.proven | map(.id) | join("")' <<<"$output")" = a ]
+  [ "$(jq -r '.low_not_grouped | map(.id) | join("")' <<<"$output")" = f ]
+  [ "$(jq -r '.dropped | map(.id + "=" + .why) | join("; ")' <<<"$output")" = \
+    "b=checked only by its finder; c=refuted; d=not proven; e=not checked; g=no such line" ]
+  [ "$(jq -r '.counts | "\(.found) \(.proven) \(.dropped)"' <<<"$output")" = "7 1 5" ]
+}
+
+@test "gate: a script finding needs a checker too" {
+  printf 'See [gone](gone.md).\n' >>"$R/good/SKILL.md"
+  scan
+  echo '[]' >"$BATS_TEST_TMPDIR/f.json"
+  echo '[]' >"$BATS_TEST_TMPDIR/v.json"
+  run gate
+  [ "$(jq -r '.dropped[0].why' <<<"$output")" = "not checked" ]
+  list "$(verdict S1 v1 proven)" >"$BATS_TEST_TMPDIR/v.json"
+  run gate
+  [ "$(jq -r '.counts.proven' <<<"$output")" = 1 ]
+}
+
+@test "gate: at most 12 new tasks, severe first, the rest in one list; an existing task gets a line, not a twin" {
+  scan
+  f=() v=() g=()
+  for i in $(seq 1 15); do
+    sev=medium; [ "$i" -ne 15 ] || sev=severe
+    f+=("$(finding "x$i" "$sev")"); v+=("$(verdict "x$i" v1 proven)")
+    [ "$i" -eq 14 ] || g+=("$(group "x$i" "\"x$i\"")")
+  done
+  g+=('{"title":"seen","findings":["x14"],"existing_task":"T20270101-000001"}')
+  list "${f[@]}" >"$BATS_TEST_TMPDIR/f.json"; list "${v[@]}" >"$BATS_TEST_TMPDIR/v.json"; list "${g[@]}" >"$BATS_TEST_TMPDIR/g.json"
+  run gate --groups "$BATS_TEST_TMPDIR/g.json"
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.tasks | length' <<<"$output")" = 12 ]
+  [ "$(jq -r '.tasks[0].title' <<<"$output")" = "t x15" ]
+  [ "$(jq -r '.rest | length' <<<"$output")" = 2 ]
+  [ "$(jq -r '.existing[0].existing_task' <<<"$output")" = T20270101-000001 ]
+}
+
+@test "gate: a group without a red test, a dropped finding in a group and a kept finding in no group are problems" {
+  scan
+  list "$(finding a severe)" "$(finding b medium)" >"$BATS_TEST_TMPDIR/f.json"
+  list "$(verdict a v1 proven)" "$(verdict b v1 refuted)" >"$BATS_TEST_TMPDIR/v.json"
+  list '{"title":"t","cause":"c","findings":["a"],"wanted":"w"}' "$(group u '"b"')" >"$BATS_TEST_TMPDIR/g.json"
+  run -1 gate --groups "$BATS_TEST_TMPDIR/g.json" --record "$BATS_TEST_TMPDIR/rec.json"
+  [[ "$output" == *"group 1: missing test"* ]]
+  [[ "$output" == *"group 2: not a kept finding: b"* ]]
+  [[ "$output" == *"finding a (severe) is in no group"* ]]
+  [ ! -e "$BATS_TEST_TMPDIR/rec.json" ]
+}
+
+@test "the next run compares with the record: mended, still open, new, recheck and the score trend" {
+  printf 'See [gone](gone.md) and [lost](lost.md).\n' >>"$R/good/SKILL.md"
+  scan
+  list "$(finding a medium)" >"$BATS_TEST_TMPDIR/f.json"
+  list "$(verdict a v1 proven)" >"$BATS_TEST_TMPDIR/v.json"
+  mkdir -p "$R/dev/quality/skill-review-2027-04-01"
+  gate --record "$R/dev/quality/skill-review-2027-04-01/findings.json" >/dev/null
+  : >"$R/good/gone.md"
+  printf 'And [new](new.md).\n' >>"$R/good/SKILL.md"
+  python3 "$SC" scan --repo "$R" --date 2027-07-01 --out "$BATS_TEST_TMPDIR/scan.json" >/dev/null
+  [ "$(q '.previous.dir')" = skill-review-2027-04-01 ]
+  [[ "$(q '.previous.mended[]')" == *"gone.md"* ]]
+  [[ "$(q '.previous.still_open[]')" == *"lost.md"* ]]
+  [[ "$(q '.previous.new[]')" == *"new.md"* ]]
+  [ "$(q '.previous.recheck[0].what')" = "w a" ]
+  [ "$(q '.previous.trend.skills_in_both')" = 1 ]
+}
+
+@test "the scan writes only the file it is told to" {
+  before="$(find "$R" "$CCXP_PROFILE_DIR" -type f | sort | xargs cksum)"
+  scan
+  [ "$before" = "$(find "$R" "$CCXP_PROFILE_DIR" -type f | sort | xargs cksum)" ]
+}
+
+@test "without CCXP_PROFILE_DIR the lessons are looked for in the session's own profile" {
+  export CLAUDE_CONFIG_DIR="$CCXP_PROFILE_DIR"
+  unset CCXP_PROFILE_DIR
+  echo '{"id":"l1","text":"x","promoted":""}' >"$CLAUDE_CONFIG_DIR/ccxp-lessons.jsonl"
+  scan
+  [ "$(q '.lessons.open')" = 1 ]
+}

@@ -95,3 +95,17 @@ R
   grep -q 'LESSON:' "$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
   grep -q 'LESSON:' "$REPO_ROOT/agent-pairing/job-prompt.md"
 }
+
+@test "a repeated lesson is stored once and counted, so a fault learned twice stays visible" {
+  bash "$LESSONS" add "the plugin cache hides a new skill"
+  run bash "$LESSONS" add "The plugin cache hides a new skill"
+  [ "$status" -eq 0 ]
+  [[ "$output" == "lesson exists:"* ]]
+  bash "$LESSONS" add "another one"
+  bash "$LESSONS" add "the plugin cache hides a new skill"
+  f="$CCXP_PROFILE_DIR/ccxp-lessons.jsonl"
+  [ "$(wc -l < "$f" | tr -d ' ')" = "2" ]
+  [ "$(jq -r 'select(.id == "l1") | .seen' "$f")" = "3" ]
+  [ "$(jq -r 'select(.id == "l2") | .seen // 1' "$f")" = "1" ]
+  [ "$(stat -c %a "$f" 2>/dev/null || stat -f %Lp "$f")" = "600" ]
+}

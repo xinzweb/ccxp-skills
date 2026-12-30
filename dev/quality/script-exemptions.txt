@@ -25,7 +25,7 @@ pr	reference	Router: verb files run the scripts that stay in address-pr/, gcpr/ 
 ci	reference	Router: verb files run the scripts that stay in the old skill directories, tested in tests/ci_router.bats and the old skills' own suites.
 mail	reference	Router: verb files run the scripts that stay in the old skill directories, tested in tests/mail_router.bats and the old skills' own suites.
 slack	reference	Router: verb files run the scripts that stay in the old skill directories, tested in tests/slack_router.bats and the old skills' own suites.
-check	reference	Router: verb files run the scripts that stay in the old skill directories, tested in tests/check_router.bats and the old skills' own suites.
+check	reference	Router: verb files run the scripts that stay in the old skill directories (and check/scripts/ for `skills`), tested in tests/check_router.bats, tests/check_skills.bats and the old skills' own suites.
 support	reference	Router: verb files run the scripts that stay in the old skill directories, tested in tests/support_router.bats and the old skills' own suites.
 site	reference	Router: verb files run the scripts that stay in the old skill directories, tested in tests/site_router.bats and the old skills' own suites.
 memory	reference	Router: verb files run the scripts that stay in the old skill directories, tested in tests/memory_router.bats and the old skills' own suites.

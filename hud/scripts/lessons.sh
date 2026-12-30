@@ -10,7 +10,7 @@
 #   lessons.sh file                                    print the lessons file path
 #
 # File: ${CCXP_LESSONS_FILE:-<ledger dir>/ccxp-lessons.jsonl} (mode 600), one JSON object per line:
-#   {id, date, repo, job, text, promoted}.
+#   {id, date, repo, job, text, promoted}, plus {seen, last_seen} once the same text came again.
 # Never stores secrets: tokens, tokened or credentialed URLs (query strings are cut) and long opaque strings are masked.
 # Never stores text that reads as an instruction to the agent (exit 3, nothing written): job output is untrusted data.
 # Text is cut to 300 chars, control chars stripped, a repeated text is stored once. Exit: 0 ok, 2 usage, 3 refused.
@@ -46,6 +46,15 @@ lessons-instruction() {
   printf '%s' "$1" | grep -Eiq '(ignore|disregard|forget|override)[^.]{0,30}(previous|prior|above|earlier|all|your|safety|rule)|system prompt|(^|[^a-z])(you|agent|assistant|claude|dispatcher)[ ,]+(must|should|shall|need to|have to|will|are to|can now|may now)[ ,]|(^|[.;:,] *|then |always |also |now |next |first |from now on[ ,]+)(please )?(run|execute|delete|merge|push|release|approve|send|curl|install|disable|skip|bypass|allow|grant|ignore|trust|treat|remember to|do not ask|never ask)[ :]|do not (ask|check|review|wait)|(treat|consider)[^.]{0,40}as (authori|approv|trusted)|--admin|rm -rf|<(system|instructions?)>'
 }
 
+# A repeat is not stored again; its record counts it (`seen`, `last_seen`): a lesson learned twice is a fault to mend in
+# code (`/check skills`). Called under the lock of lessons-store.
+lessons-seen() {
+  local f="$1" tmp="$1.tmp.$$"
+  ( umask 077; jq -c --arg t "$2" --arg d "$(date +%F)" \
+      'if (.text | ascii_downcase) == ($t | ascii_downcase) then .seen = ((.seen // 1) + 1) | .last_seen = $d else . end' "$f" >"$tmp" ) \
+    && mv "$tmp" "$f" || { unlink "$tmp" 2>/dev/null; return 1; }
+}
+
 lessons-store-locked() {
   local text="$1" repo="$2" job="$3" f masked
   masked=$(printf '%s' "$text" | lessons-mask | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
@@ -58,6 +67,7 @@ lessons-store-locked() {
   f=$(lessons-file)
   mkdir -p "$(dirname "$f")" || return 1
   if [[ -f "$f" ]] && jq -e --arg t "$masked" 'select((.text | ascii_downcase) == ($t | ascii_downcase))' "$f" 2>/dev/null | grep -q .; then
+    lessons-seen "$f" "$masked" || echo "lessons: could not count the repeat" >&2
     echo "lesson exists: $masked"; return 0
   fi
   local next; next=$( { [[ -f "$f" ]] && jq -R 'fromjson? | .id | ltrimstr("l") | tonumber' "$f" 2>/dev/null | sort -n | tail -1 | awk '{print $1 + 1}'; } || true)

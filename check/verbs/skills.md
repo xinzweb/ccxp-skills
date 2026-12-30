@@ -1,0 +1,111 @@
+# Skill Self-check
+
+> `<skills-root>` = this skill's "Base directory" minus its last component; substitute the literal path (`skill-conventions` §9).
+
+The full review of the whole plugin: every skill of ours, the dispatcher persona and its guide files, hooks and shared scripts. Vendored skills are checked for two things only: do they load, do they clash with ours. What is proven becomes tasks without asking. **It mends nothing**: no code or text change, no merge of code, no release, no delete (the clone goes with `agent-pairing/scripts/trash.sh`).
+
+`/retro` Phase 4c (one skill a week) stays; this is the whole pass, once a quarter (the `skills-quarterly` routine) or by hand.
+
+## Argument
+
+`skills [--repo <clone-url|path>] [--dry-run] [--only <unit,…>]`
+
+- `--repo`: the skills repository. Default: `repository` in `<skills-root>/.claude-plugin/plugin.json`.
+- `--dry-run`: run the whole way, print the tasks and the report, write and file nothing in the repo.
+- `--only`: review just these units (skill names, `persona`, `hooks`, a `_lib` name): a trial or a re-check.
+
+## Cost
+
+A full run reads the whole plugin. Measured on a trial of 3 skills (COST_TRIAL), a full run is about COST_FULL.
+
+## Workflow
+
+### 0. Wait while usage is short
+
+`bash <skills-root>/agent-pairing/scripts/usage-mode.sh`. Anything but `GREEN`: say `self-check waits: usage mode <mode>` and stop; start no agent. Under `/routine` the schedule's `usage: green` already holds the run back; if the mode turned since the claim, record the step `failed` with that note, so the claim is released and the run comes back.
+
+### 1. Fresh clone
+
+- Clone the repository into a new folder under `/tmp` (never the user's own clone; a `--repo` path is cloned from its `origin`). Read its `CLAUDE.md` and `dev/guidelines.md`.
+- Without `--dry-run`, check that the `gh` account may push there; if it may not, stop `needs-human` before any agent starts.
+- Put every working file of the run in a scratch folder outside the clone (`<run>` below).
+
+### 2. Script part (no tokens)
+
+```bash
+python3 <skills-root>/check/scripts/skills_check.py scan --repo <clone> --out <run>/scan.json   # --only a,b
+```
+
+- `findings`: scores under the baseline, broken paths and links, unknown commands, flags and verbs, deprecated names, switches and defaults no script has, sizes over their caps, scripts without tests, open feedback, lessons that came back.
+- `batches`: what each reviewer reads. `tasks`: the open and parked tasks. `previous`: mended, still open, new since the last record, the score trend, and `recheck` (reviewed findings of last time).
+- Read the counts and the lists from the file with `jq`; do not load it whole.
+
+### 3. Reviewers
+
+One sub-agent per batch, `sonnet`, read only, at most 4 at a time. The brief, with the blanks filled:
+
+```text
+Read only: change, commit, post and delete nothing; write only <run>/findings-<batch>.json.
+Review these files of <clone>: <the batch's files>. Judge what a script cannot, in this order: correctness and
+safety faults; rules that contradict each other between files; steps nobody can follow; steps that cost much and
+bring little; text that should be a script. A `vendored` unit: only does it load, and does its trigger clash with
+a skill of ours. Read a skill's scripts where its text relies on them. No style remarks.
+Each finding: {"id":"<batch>-<n>","unit":..,"file":<path in the repo>,"line":<number>,"what":<what goes wrong for
+the user>,"proof":<command run and its output, or the passage quoted>,"severity":"severe|medium|low","finder":"<batch>"}.
+severe: data lost, a secret shown, something done that needs the owner's word, a core step that cannot work.
+medium: a wrong result or a step that fails in a real case. low: the rest. Report only what you can prove.
+Write a JSON list (empty when you found nothing). Never delete with the shell: use
+<skills-root>/agent-pairing/scripts/trash.sh.
+```
+
+- When `previous.record` is false and a report directory exists, give one more reviewer that report's README: for each item of its fix-first and cross-cutting lists, mended or still open with proof. Still open ones are findings like any other.
+
+### 4. Proof by somebody else
+
+Every `severe` and `medium` finding, the script's included, and every `recheck` finding goes to a checker who did not find it: `sonnet` sub-agents, about 25 findings each.
+
+```text
+Read only; write only <run>/verdicts-<n>.json. For each finding below, try to show it is wrong: open the file at
+the line, run the command in a scratch directory, look for the rule that covers the case. Answer each
+{"id":..,"by":"v<n>","verdict":"proven|refuted|unclear","note":<one line: what you ran or read>}.
+proven only when you reproduced it or the quoted text says what the finding says; doubt is unclear.
+```
+
+A `recheck` finding that is proven again is still open (add it to a findings file under its old id); refuted means mended.
+
+### 5. Group and gate
+
+- Group the kept findings by **cause**, not one task per remark, into `<run>/groups.json`: `{"title", "cause", "findings": [ids], "wanted", "test", "existing_task"}`. `wanted` is the behaviour after the fix; `test` names a test that is red today.
+- Search `tasks` in the scan for each cause. An open or parked task that covers it: set `existing_task`; it gets a line, not a twin.
+
+```bash
+python3 <skills-root>/check/scripts/skills_check.py gate --scan <run>/scan.json \
+  --findings <run>/findings-b1.json --verdicts <run>/verdicts-1.json --groups <run>/groups.json \
+  --out <run>/gate.json --record <run>/findings.json     # repeat --findings and --verdicts per file
+```
+
+Exit 1: fix what `problems` names and run it again. The gate drops and counts what nobody else proved, orders the tasks (severe first), allows at most 12 new ones and puts the rest in `rest`.
+
+### 6. File the tasks and the report
+
+With `--dry-run`: print `tasks`, `existing`, `rest` and the counts, and skip to step 7.
+
+- One `dev/TODO/T<id>-<slug>.md` per entry of `tasks` (`/task new`'s file rules, no questions asked): `## Problem` with the proof (file and line), **Wanted**, **Test that is red today**; `source: self-check <date>`.
+- One line under `## Problem` of each `existing` task.
+- `dev/quality/skill-review-<date>/README.md`: counts (found, proven, dropped), mended, still open, new, the score trend, the tasks, and one list of `rest` and the low findings. Copy `<run>/findings.json` beside it.
+- **The repository may be public.** A lesson's text, a usage note, a path or a name from this machine never goes into a task or the report: say what is wrong in general words. Run `repo-conventions/scripts/lint_identifiers.py` and `/check secrets` before the push.
+- Queue and land it, in the clone:
+
+```bash
+CCXP_NO_ACTIVE=1 bash <skills-root>/task/scripts/stage.sh T<id> T<id>     # all new ids
+CCXP_NO_ACTIVE=1 bash <skills-root>/task/scripts/top.sh T<id> T<id>       # the severe ones, worst first
+bash <skills-root>/_gh/land.sh --branch docs/skills-check-<date> --message "docs(tasks): self-check <date>" \
+  --title "docs(tasks): self-check <date>" --body "Self-check report and the tasks it filed." \
+  -- dev/TODO dev/quality/skill-review-<date>      # add a parked task file you gave a line
+```
+
+Then `/pr address <number>`: task files and the report only, so it may merge. Nothing else goes into that branch.
+
+### 7. Tell the owner
+
+At most 10 plain lines: what was found, proven and dropped; the tasks, severe ones first; what was mended since last time; the score trend; where the report is. Trash the clone.
