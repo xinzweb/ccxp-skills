@@ -13,6 +13,7 @@ caps the new tasks and lists the rest. Exit 0, 1 when the input of gate is wrong
 """
 import argparse
 import datetime
+import hashlib
 import json
 import os
 import re
@@ -32,7 +33,6 @@ DESCRIPTION_MAX = 1024
 TEXT_EXT = (".md",)
 CODE_EXT = (".sh", ".py", ".ts", ".tsx", ".js", ".mjs", ".jq", ".json", ".yml", ".yaml")
 SKIP_PARTS = {".git", "node_modules", "tests", "evals", "fixtures", "__pycache__", "results"}
-SHARED_DIRS = ("hud", "actions", "tools", "types", ".claude-plugin")
 SWITCH_RE = re.compile(r"\b(?:CCXP|DRIVE|HUD|USAGE_MODE|AUTOPILOT|IDLE)_[A-Z0-9_]*[A-Z0-9]\b(?![_*<{])")
 ROOT_VARS = r"(?:<skills-root>|<plugin-dir>|\$\{CLAUDE_PLUGIN_ROOT\}|\$CLAUDE_PLUGIN_ROOT)"
 ROOT_PATH_RE = re.compile(ROOT_VARS + r"/([\w./-]+\.[A-Za-z0-9]+)")
@@ -142,19 +142,20 @@ class Scan:
                 if cls == "vendored":
                     add("vendored", "vendored", rel) if rel.endswith("/SKILL.md") else None
                 elif cls == "alias":
-                    add("aliases", "alias", rel)
+                    # only the SKILL.md is the alias: what else sits beside it is often a router's live code
+                    add("aliases", "alias", rel) if rel == top + "/SKILL.md" else add(top, "shared", rel)
                 else:
                     add(top, "skill", rel)
             elif top == "hooks":
                 add("hooks", "hooks", rel)
-            elif top.startswith("_") or top in SHARED_DIRS:
+            else:                                   # _libs, hud, tools, a folder of scripts with no SKILL.md
                 add(top, "shared", rel)
         if self.only:
             units = {k: v for k, v in units.items() if k in self.only}
         return units
 
     def add(self, check, unit, rel, line, what, severity, proof="", **extra):
-        key = (check, rel, what)
+        key = (check, rel, extra.get("key") or what)
         if key in self._seen:
             return
         self._seen.add(key)
@@ -546,15 +547,27 @@ def tasks(repo):
     return out
 
 
+def digest(text):
+    return hashlib.sha1(text.encode("utf-8")).hexdigest()[:8]
+
+
 def key_of(f):
-    return "%s|%s|%s|%s" % (f.get("check"), f.get("unit"), f.get("file"), f.get("what"))
+    return "%s|%s|%s|%s" % (f.get("check"), f.get("unit"), f.get("file"), f.get("key") or f.get("what"))
+
+
+def partial(report_dir):
+    """A record of an `--only` run: it says nothing about the other units."""
+    try:
+        return bool(json.loads(read(report_dir / "findings.json")).get("only"))
+    except (ValueError, AttributeError):
+        return False
 
 
 def previous_review(repo, given, today):
     if given:
         return Path(given)
     dirs = [d for d in sorted((Path(repo) / "dev" / "quality").glob("skill-review-*"))
-            if d.is_dir() and d.name < "skill-review-" + today]
+            if d.is_dir() and d.name < "skill-review-" + today and not partial(d)]
     return dirs[-1] if dirs else None
 
 
@@ -607,7 +620,8 @@ def scan_report(a):
     for item in came_back:
         # the lesson's words are private: the finding names ids only, the text stays in `lessons`
         scan.add("lesson-came-back", "lessons", "ccxp-lessons.jsonl", 0,
-                 "lesson %s learned %d times" % (",".join(str(i) for i in item["ids"]), item["times"]), "medium")
+                 "lesson %s learned %d times" % (",".join(str(i) for i in item["ids"]), item["times"]), "medium",
+                 key=digest(item["text"]))
     report = {
         "date": today, "repo": str(repo), "commit": git(repo, "rev-parse", "HEAD").strip(), "only": only,
         "units": [{"name": u["name"], "kind": u["kind"], "files": len(u["files"])} for u in scan.units.values()],
@@ -661,6 +675,8 @@ def gate(a):
         scan = json.loads(read(a.scan))
         repo = Path(scan["repo"]).resolve()
         found = [dict(f, finder="script") for f in scan["findings"]]
+        recheck = (scan.get("previous") or {}).get("recheck") or []
+        found += [dict(f, finder="last-review") for f in recheck]
     except (ValueError, KeyError, TypeError):
         print("skills_check: %s is not the output of scan" % a.scan, file=sys.stderr)
         return 2
@@ -681,12 +697,23 @@ def gate(a):
                 problems.append("%s: bad verdict for %s" % (path, v.get("id")))
                 continue
             verdicts.setdefault(v["id"], []).append(v)
-    kept, low, dropped = {}, [], []
+    kept, low, dropped, mended, open_still = {}, [], [], [], []
     for f in found:
         said = [v for v in verdicts.get(f["id"], []) if v["by"] != f["finder"]]
-        why = "" if f["finder"] == "script" else bad_location(repo, f)
+        old = f["finder"] == "last-review"
+        if old and not said:
+            problems.append("recheck finding %s has no verdict: proven (still open), refuted (mended) or unclear"
+                            % f["id"])
+            continue
+        why = "" if f["finder"] in ("script", "last-review") else bad_location(repo, f)
         if not why and any(v["verdict"] == "refuted" for v in said):
+            if old:
+                mended.append(f)
+                continue
             why = "refuted"
+        if old and not why and not any(v["verdict"] == "proven" for v in said):
+            open_still.append(f)                  # nobody could tell: it stays on the record, not in a task
+            continue
         if not why and f["severity"] != "low":
             if not said:
                 why = "checked only by its finder" if f["id"] in verdicts else "not checked"
@@ -734,19 +761,23 @@ def gate(a):
     else:
         listed = low
     counts = {"found": len(found), "proven": len(kept) - len(low), "low": len(low), "dropped": len(dropped),
+              "mended": len(mended), "unsettled": len(open_still),
               "tasks": len(tasks_out), "lines_to_existing": len(existing), "listed_groups": len(rest),
               "listed_low": len(listed)}
     for s in SEVERITIES:
         counts[s] = sum(1 for f in kept.values() if f["severity"] == s)
     emit({"counts": counts, "problems": problems, "tasks": tasks_out, "existing": existing, "rest": rest,
           "low_not_grouped": [kept[i] for i in listed], "proven": [f for f in kept.values() if f["severity"] != "low"],
-          "dropped": dropped}, a.out)
+          "dropped": dropped, "mended": mended, "unsettled": open_still}, a.out)
     if a.record and not problems:
-        keys = lambda items: [{k: f.get(k) for k in ("unit", "file", "line", "what", "severity")} for f in items]
+        # no proof text in the record (it may quote this machine); the id is the same for the same finding
+        keys = lambda items: [dict({k: f.get(k) for k in ("unit", "file", "line", "what", "severity")},
+                                   id="r" + digest("%s|%s|%s" % (f.get("unit"), f.get("file"), f.get("what"))))
+                              for f in items]
         emit({"date": scan.get("date"), "commit": scan.get("commit"), "only": scan.get("only"), "counts": counts,
               "scores": {s: v["score"] for s, v in scan.get("scores", {}).items()},
               "script_keys": sorted(key_of(f) for f in scan["findings"]),
-              "reviewed": keys(f for f in kept.values() if f["finder"] != "script")}, a.record)
+              "reviewed": keys([f for f in kept.values() if f["finder"] != "script"] + open_still)}, a.record)
     return 1 if problems else 0
 
 

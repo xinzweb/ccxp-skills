@@ -139,6 +139,38 @@ M
   [ "$(q '.lessons.came_back[0].times')" = 2 ]
 }
 
+@test "live code beside an alias and in a folder without a SKILL.md is reviewed and checked" {
+  mkdir -p "$R/_alias" "$R/old/scripts" "$R/notaskill/scripts"
+  echo 'echo moved' >"$R/_alias/notice.sh"
+  skill old 'Run `bash <skills-root>/_alias/notice.sh old good list`.'
+  echo 'echo live' >"$R/old/scripts/merge.sh"
+  echo 'echo lint' >"$R/notaskill/scripts/lint.sh"
+  scan
+  all="$(q '.batches[].files[]')"
+  [[ "$all" == *"old/scripts/merge.sh"* && "$all" == *"notaskill/scripts/lint.sh"* ]]
+  [[ "$all" != *"old/SKILL.md"* ]]
+  [[ "$(found)" == *"untested old/scripts/merge.sh"* ]]
+  scan --only old
+  [ "$(q '.batches[0].files | join(",")')" = old/scripts/merge.sh ]
+}
+
+@test "on this repository every script and skill text of ours is in a batch" {
+  run python3 - "$REPO_ROOT" <<'PY'
+import sys
+sys.path.insert(0, sys.argv[1] + "/check/scripts")
+import skills_check as sc
+scan = sc.Scan(sys.argv[1])
+batched = {f for b in scan.batches() for f in b["files"]}
+def ours(f):
+    top = f.split("/")[0]
+    cls = scan.classes.get(top)
+    return not (cls == "vendored" or (cls == "alias" and f == top + "/SKILL.md"))
+print("\n".join(f for f in scan.product if ours(f) and f not in batched))
+PY
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
 @test "--only reviews just the named units and refuses an unknown name" {
   skill other 'See [gone](gone.md).'
   scan --only good
@@ -261,6 +293,69 @@ gate() { python3 "$SC" gate --scan "$BATS_TEST_TMPDIR/scan.json" --findings "$BA
   [[ "$(q '.previous.new[]')" == *"new.md"* ]]
   [ "$(q '.previous.recheck[0].what')" = "w a" ]
   [ "$(q '.previous.trend.skills_in_both')" = 1 ]
+}
+
+# one run that records a proven reviewer finding under <date>
+record_run() { # record_run <date> [scan args]
+  local d="$1"; shift
+  python3 "$SC" scan --repo "$R" --date "$d" --out "$BATS_TEST_TMPDIR/scan.json" "$@" >/dev/null
+  list "$(finding b1-1 medium)" >"$BATS_TEST_TMPDIR/f.json"
+  list "$(verdict b1-1 v1 proven)" >"$BATS_TEST_TMPDIR/v.json"
+  mkdir -p "$R/dev/quality/skill-review-$d"
+  gate --record "$R/dev/quality/skill-review-$d/findings.json" >/dev/null
+}
+later() { python3 "$SC" scan --repo "$R" --date 2027-07-01 --out "$BATS_TEST_TMPDIR/scan.json" >/dev/null; }
+
+@test "a recheck finding needs only a verdict: proven stays open, refuted is mended, unclear stays on the record" {
+  record_run 2027-04-01
+  ! grep -q '"proof"' "$R/dev/quality/skill-review-2027-04-01/findings.json"
+  later
+  id="$(q '.previous.recheck[0].id')"
+  [[ "$id" =~ ^r[0-9a-f]{8}$ ]]
+  echo '[]' >"$BATS_TEST_TMPDIR/f.json"
+  echo '[]' >"$BATS_TEST_TMPDIR/v.json"
+  run -1 gate
+  [[ "$output" == *"recheck finding $id has no verdict"* ]]
+  list "$(verdict "$id" v1 proven)" >"$BATS_TEST_TMPDIR/v.json"
+  run gate --record "$BATS_TEST_TMPDIR/rec.json"
+  [ "$(jq -r '.counts.proven' "$BATS_TEST_TMPDIR/rec.json")" = 1 ]
+  [ "$(jq -r '.reviewed[0].id' "$BATS_TEST_TMPDIR/rec.json")" = "$id" ]
+  list "$(verdict "$id" v1 refuted)" >"$BATS_TEST_TMPDIR/v.json"
+  run gate --record "$BATS_TEST_TMPDIR/rec.json"
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.counts.mended' "$BATS_TEST_TMPDIR/rec.json")" = 1 ]
+  [ "$(jq -r '.reviewed | length' "$BATS_TEST_TMPDIR/rec.json")" = 0 ]
+  list "$(verdict "$id" v1 unclear)" >"$BATS_TEST_TMPDIR/v.json"
+  run gate --record "$BATS_TEST_TMPDIR/rec.json"
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.counts.unsettled' "$BATS_TEST_TMPDIR/rec.json")" = 1 ]
+  [ "$(jq -r '.reviewed[0].id' "$BATS_TEST_TMPDIR/rec.json")" = "$id" ]
+}
+
+@test "the record of an --only run is not what the next full run compares with" {
+  record_run 2027-04-01
+  mkdir -p "$R/dev/quality/skill-review-2027-05-01"
+  echo '{"only":["good"]}' >"$R/dev/quality/skill-review-2027-05-01/findings.json"
+  later
+  [ "$(q '.previous.dir')" = skill-review-2027-04-01 ]
+}
+
+@test "two lessons with the same id from two files are two findings, and a count going up is still open" {
+  mkdir -p "$CCXP_PROFILE_DIR/ccxp-sessions/a" "$CCXP_PROFILE_DIR/ccxp-sessions/b"
+  a="$CCXP_PROFILE_DIR/ccxp-sessions/a/ccxp-lessons.jsonl"
+  echo '{"id":"l1","text":"the cache hides a fresh skill","promoted":"","seen":2}' >"$a"
+  echo '{"id":"l1","text":"quote the branch name before the push","promoted":"","seen":2}' >"$CCXP_PROFILE_DIR/ccxp-sessions/b/ccxp-lessons.jsonl"
+  scan
+  [ "$(q '[.findings[] | select(.check == "lesson-came-back")] | length')" = 2 ]
+  echo '[]' >"$BATS_TEST_TMPDIR/f.json"
+  list "$(verdict S1 v1 proven)" "$(verdict S2 v1 proven)" >"$BATS_TEST_TMPDIR/v.json"
+  mkdir -p "$R/dev/quality/skill-review-2027-04-01"
+  gate --record "$R/dev/quality/skill-review-2027-04-01/findings.json" >/dev/null
+  sed -i.bak 's/"seen":2/"seen":3/' "$a"
+  later
+  [ "$(q '.previous.mended | length')" = 0 ]
+  [ "$(q '.previous.new | length')" = 0 ]
+  [ "$(q '.previous.still_open | length')" = 2 ]
 }
 
 @test "the scan writes only the file it is told to" {
