@@ -52,3 +52,4 @@ reprioritize.
 - [T20261227-239504](T20261227-239504-bell-question-rule-corner-cases.md): Corner cases of the terminal bell's question rule
 - [T20261229-272826](T20261229-272826-hud-usage-refuses-a-drop.md): Fix stale HUD usage: a week set back within the same reset time is refused
 - [T20261230-420751](T20261230-420751-local-lane-json-note-and-memory-by-sum.md): Local lane: keep a right answer, judge memory by the sum
+- [T20261230-129241](T20261230-129241-dispatch-command-and-hidden-checks.md): One dispatch command, and hidden checks a job does not see
