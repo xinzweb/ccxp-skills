@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# reads-task-notes
 # _gh/remote-url.sh: the one reader of a git remote URL (T20261230-324379). Offline: ssh is a stub
 # (or the real `ssh -G` on a fixture config, which only reads the file).
 
