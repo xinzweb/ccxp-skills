@@ -1,7 +1,7 @@
 ---
 name: check
-description: "Use when the user explicitly asks to score a design doc (design), measure code quality on a task's touched files (probe), check a change for secret-handling problems (secrets), proof-read a markdown doc (docs), or when about to declare work done without fresh evidence (done)"
-argument-hint: "design | probe | secrets | docs | done [args]"
+description: "Use when the user explicitly asks to score a design doc (design), measure code quality on a task's touched files (probe), check a change for secret-handling problems (secrets), proof-read a markdown doc (docs), run the full self-check of all skills (skills), or when about to declare work done without fresh evidence (done)"
+argument-hint: "design | probe | secrets | docs | done | skills [args]"
 ---
 
 > `<skills-root>` = this skill's "Base directory" minus its last component; substitute the literal path (`skill-conventions` §9).
@@ -20,6 +20,7 @@ One router for the check family. Read the verb file and follow it exactly; load 
 | `probe --task <T-id> (--range <git-range> \| --files <csv>) [--repo-root <path>] [--date YYYY-MM-DD] [--design-score N] [--json]` | record and warn on code quality of the touched files | `verbs/probe.md` |
 | `secrets [base-ref]` | secret-handling lint on the diff, masked findings | `verbs/secrets.md` |
 | `docs <md-file> [<parallel-md-file>] [--glossary <tsv>] [--glossary-md <glossary.md>] [--report <path>]` | sentence-level consistency check of a markdown doc | `verbs/docs.md` |
+| `skills [--repo <url\|path>] [--dry-run] [--only <unit,…>]` | full self-check of the plugin; proven findings become tasks, nothing is mended | `verbs/skills.md` |
 | `done pre-pr \| pr-loop \| post-merge` | fresh evidence before saying done, ready, green or fixed | `verbs/done.md` |
 
 ## Workflow

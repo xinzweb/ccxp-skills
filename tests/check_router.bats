@@ -67,3 +67,14 @@ fm_line() { # fm_line <file> <key>: the frontmatter value
     [[ "$row" == *"T20261220-170310"* ]]
   done
 }
+
+@test "router: /check skills is offered, has its verb file, its scripts and the usage wait" {
+  R="$REPO_ROOT/check/SKILL.md"
+  V="$REPO_ROOT/check/verbs/skills.md"
+  [[ "$(fm_line "$R" argument-hint)" == *"skills"* ]]
+  grep -q 'verbs/skills.md' "$R"
+  grep -q 'skills_check.py scan' "$V"
+  grep -q 'skills_check.py gate' "$V"
+  grep -q 'usage-mode.sh' "$V"
+  grep -q 'mends nothing' "$V"
+}
