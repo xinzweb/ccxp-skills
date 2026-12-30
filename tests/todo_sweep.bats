@@ -483,3 +483,15 @@ _task_fm() {
   run git -C "$R" show :dev/TODO/queue.md
   [[ "$output" != *"$A"* ]]
 }
+
+@test "park: an already parked id's stale row leaves in a staged queue.md" {
+  git init -q "$R"; git_identity "$R"
+  _task $A t Open; _queue $A
+  mv "$R/dev/TODO/$A-t.md" "$R/dev/PARKING/$A-t.md"
+  git -C "$R" add -A && git -C "$R" commit -q -m init
+  _sw park "$A:why"
+  [ "$status" -eq 3 ]
+  git -C "$R" diff --quiet
+  run git -C "$R" show :dev/TODO/queue.md
+  [[ "$output" != *"$A"* ]]
+}

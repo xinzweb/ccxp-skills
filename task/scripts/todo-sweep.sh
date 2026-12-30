@@ -387,7 +387,7 @@ function sw_park() {
   done
   for item in "${PARK[@]}"; do
     id="${item%%:*}"; reason="${item#*:}"
-    case " $todo_ids " in *" $id "*) ;; *) printf 'SKIPPED %s (already in dev/PARKING)\n' "$id"; [ "$DRY" = 1 ] || q_remove "$QUEUE" "$id"; continue ;; esac
+    case " $todo_ids " in *" $id "*) ;; *) printf 'SKIPPED %s (already in dev/PARKING)\n' "$id"; [ "$DRY" = 1 ] || { q_remove "$QUEUE" "$id"; sw_stage dev/TODO/queue.md; }; continue ;; esac
     src="$(sw_path "$id")"; file="${src##*/}"
     n=$((n+1))
     if sw_do "PARKED $id -> dev/PARKING/$file"; then
