@@ -95,4 +95,3 @@ Alternatives rejected:
 - Judged: the proven ones are real (the checker reproduced them or quoted the contradicting lines) and worth a task; severities ran high, so a checker may now lower one.
 - The reviewer's failed `cd` made test repositories in the caller's folder (removed with `trash.sh`): the briefs in the verb now guard against it.
 - Installed 10.14.0 with an entry using the new keys: that routine alone is dropped, with a warning; `check` exits 1. So the entry goes into a routines file only after the release that has these keys.
-
