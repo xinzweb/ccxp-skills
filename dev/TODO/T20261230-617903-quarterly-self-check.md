@@ -90,8 +90,9 @@ Alternatives rejected:
 
 ## Trial (2026-12-30)
 
-- Script part on the whole repo: 63 units, about 10 seconds. First version: 42 medium findings, most of them false (router verbs run by a script, a rename table, a switch name built in Python). Tuned; now 0 medium, 13 low (over-cap, untested).
+- Script part on the whole repo: 83 units in 18 batches, about 10 seconds. First version: 42 medium findings, most of them false (router verbs run by a script, a rename table, a switch name built in Python). Tuned; now 0 medium, 13 low (over-cap, untested).
 - Full way on `drive`, `slack`, `routine`, dry run: one reviewer found 1 severe, 10 medium, 9 low; a second agent proved 10 of the 11 severe and medium ones and left 1 unclear; the gate made 6 task drafts. Nothing was filed. The first full run is a separate job.
 - Judged: the proven ones are real (the checker reproduced them or quoted the contradicting lines) and worth a task; severities ran high, so a checker may now lower one.
+- The independent review of the PR found that live code beside an alias `SKILL.md`, and a folder with none, were in no batch (20 units); fixed, with a test on this repository.
 - The reviewer's failed `cd` made test repositories in the caller's folder (removed with `trash.sh`): the briefs in the verb now guard against it.
 - Installed 10.14.0 with an entry using the new keys: that routine alone is dropped, with a warning; `check` exits 1. So the entry goes into a routines file only after the release that has these keys.
