@@ -10,6 +10,7 @@ Layers merge by routine name, later wins; dicts deep-merge, lists and scalars re
 A routine whose override is invalid keeps its previous (built-in) definition; a file that does not parse
 is skipped whole. YAML: PyYAML (line numbers, duplicate-name detection), else `yq -o=json` (file only).
 """
+import datetime
 import json
 import os
 import re
@@ -18,7 +19,7 @@ import sys
 
 DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 ROUTINE_KEYS = {"description", "enabled", "schedule", "steps", "on_failure", "report", "tz", "also_claims", "allow", "scope"}
-SCHEDULE_KEYS = {"every", "at", "days", "once_per", "not_before", "not_after"}
+SCHEDULE_KEYS = {"every", "at", "days", "once_per", "not_before", "not_after", "from", "usage"}
 TOP_KEYS = {"routines", "here", "routines-file"}
 HHMM = re.compile(r"([01]\d|2[0-3]):[0-5]\d")
 EVERY = re.compile(r"([1-9]\d*)([smhd])")
@@ -118,6 +119,18 @@ def tz_known(tz):
         return False
 
 
+def civil_date(value):
+    """"YYYY-MM-DD" (quoted, or a YAML date) -> the string, else "". """
+    text = value.isoformat() if type(value) is datetime.date else value
+    if not (isinstance(text, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", text, re.ASCII)):
+        return ""
+    try:
+        datetime.date.fromisoformat(text)
+    except ValueError:
+        return ""
+    return text
+
+
 SKILL_DIR = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
 REPO_SKILLS = None  # <working repo>/.claude/skills, set by --repo-skills
 
@@ -207,8 +220,12 @@ def validate(name, r, root):
     d = sch.get("days", "daily")
     if not (d in ("daily", "weekdays") or (isinstance(d, list) and d and all(x in DAYS for x in d))):
         errs.append("routine '%s': bad days %r (daily, weekdays or a list of mon..sun)" % (name, d))
-    if "once_per" in sch and sch["once_per"] not in ("day", "week"):
-        errs.append("routine '%s': once_per must be day or week" % name)
+    if "once_per" in sch and sch["once_per"] not in ("day", "week", "quarter"):
+        errs.append("routine '%s': once_per must be day, week or quarter" % name)
+    if "from" in sch and not civil_date(sch["from"]):
+        errs.append("routine '%s': bad from %r (a date \"YYYY-MM-DD\")" % (name, sch["from"]))
+    if "usage" in sch and sch["usage"] != "green":
+        errs.append("routine '%s': usage must be green (wait while the usage mode is AMBER or RED)" % name)
     if sch.get("once_per") == "week" and isinstance(d, list) and all(x in DAYS for x in d) and {"sun", "mon"} <= set(d) and len(set(d)) < 7:
         errs.append("routine '%s': a once_per week window cannot wrap from sun to mon" % name)
     if r.get("on_failure", "stop") not in ("stop", "continue"):
@@ -328,7 +345,7 @@ def rows(merged):
         once = sch.get("once_per", "day")
         f = [name, kind, sch.get("at", "-"), str(every), ",".join(map(str, days_dows(sch))), once,
              sch.get("not_before", "-"), sch.get("not_after", "-"), r.get("tz", "-"), r.get("scope", "repo"),
-             ",".join(r.get("also_claims", [])) or "-"]
+             ",".join(r.get("also_claims", [])) or "-", civil_date(sch.get("from")) or "-", sch.get("usage", "-")]
         print("\t".join(f))
 
 

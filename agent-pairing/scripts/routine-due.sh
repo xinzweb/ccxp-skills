@@ -35,7 +35,7 @@ function rt-hm() { echo $((10#${1%%:*} * 60 + 10#${1##*:})); }
 
 # the compiled-in built-ins (must equal the rows of routines.default.yml; a bats test guards the drift)
 function rt-builtin-rows() {
-  printf 'standup\tat\t-\t0\t1,2,3,4,5,6,7\tday\t-\t-\t-\trepo\tretro\nipm\tat\t-\t0\t1,2,3,4,5\tweek\t-\t-\t-\trepo\t-\nretro\tat\t-\t0\t5,6,7\tweek\t-\t-\t-\trepo\t-\n'
+  printf 'standup\tat\t-\t0\t1,2,3,4,5,6,7\tday\t-\t-\t-\trepo\tretro\t-\t-\nipm\tat\t-\t0\t1,2,3,4,5\tweek\t-\t-\t-\trepo\t-\t-\t-\nretro\tat\t-\t0\t5,6,7\tweek\t-\t-\t-\trepo\t-\t-\t-\n'
 }
 
 # Rows (TSV, "-" = empty) from the merged config; warnings go to stderr once per call.
@@ -64,17 +64,45 @@ function rt-dir() {
   if [ "$scope" = any ]; then echo "$(rd-base)/_any"; else rd-marker-dir "$top"; fi
 }
 
+# once_per: quarter: the first day of this quarter whose weekday is in the list ($1 = today in days, $2 = days list)
+function rt-quarter-key() {
+  local ymd y m d day dow
+  ymd="$(rd-civil-from-days "$1")"
+  IFS=- read -r y m d <<<"$ymd"
+  day="$(rd-days-from-civil "$y" $(((10#$m - 1) / 3 * 3 + 1)) 1)"
+  for d in 1 2 3 4 5 6 7; do
+    dow=$(((day + 3) % 7 + 1))
+    case ",$2," in *",$dow,"*) break ;; esac
+    day=$((day + 1))
+  done
+  rd-civil-from-days "$day"
+}
+
+# true when a `usage: green` routine has to wait (the usage mode is AMBER or RED); no reading counts as GREEN
+function rt-usage-waits() {
+  [ "$1" = green ] || return 1
+  local mode
+  mode="$(bash "$_RT_DIR/usage-mode.sh" --no-write 2>/dev/null)" || return 1
+  [ "$mode" = AMBER ] || [ "$mode" = RED ]
+}
+
 # key a routine uses now, or nothing when it is not in its window. Row fields are passed as arguments:
-#   name at days once nb na tz
+#   at days once nb na tz [from]
 function rt-key() {
-  local at=$1 days=$2 once=$3 nb=$4 na=$5 tz=$6 today dow first mins key
+  local at=$1 days=$2 once=$3 nb=$4 na=$5 tz=$6 from=${7:--} today dow first mins key
   [ "$tz" = - ] && tz="${CCXP_RITUAL_TZ:-America/Chicago}"
   read -r today dow < <(CCXP_RITUAL_TZ="$tz" rd-today)
   case ",$days," in *",$dow,"*) ;; *) return 0 ;; esac
+  # `from`: not due before that date
+  if [ "$from" != - ] && [[ "$(rd-civil-from-days "$today")" < "$from" ]]; then return 0; fi
   first="${days%%,*}"
-  if [ "$once" = week ]; then key="$(rd-civil-from-days $((today - (dow - first))))"; else key="$(rd-civil-from-days "$today")"; fi
+  case "$once" in
+    week) key="$(rd-civil-from-days $((today - (dow - first))))" ;;
+    quarter) key="$(rt-quarter-key "$today" "$days")" ;;
+    *) key="$(rd-civil-from-days "$today")" ;;
+  esac
   mins="$(rt-minutes "$tz")"
-  # `at` gates only the day the key names; later catch-up days of a week window are already past it
+  # `at` gates only the day the key names; later catch-up days of a week or quarter window are already past it
   if [ "$at" != - ] && [ "$key" = "$(rd-civil-from-days "$today")" ] && ((mins < $(rt-hm "$at"))); then return 0; fi
   if [ "$nb" != - ] && ((mins < $(rt-hm "$nb"))); then return 0; fi
   if [ "$na" != - ] && ((mins > $(rt-hm "$na"))); then return 0; fi
@@ -91,14 +119,19 @@ function rt-every-state() {
 
 # one row -> the key the routine would use now ("every" for every: routines), empty when not in its window
 function rt-row-key() {
-  local name kind at secs days once nb na tz scope also
-  IFS=$'\t' read -r name kind at secs days once nb na tz scope also <<<"$1"
+  local name kind at secs days once nb na tz scope also from usage
+  IFS=$'\t' read -r name kind at secs days once nb na tz scope also from usage <<<"$1"
+  local key
   if [ "$kind" = every ]; then
     # an every: routine still honors days and the not_before/not_after window; the key is the constant "every"
-    [ -n "$(rt-key - "$days" day "$nb" "$na" "$tz")" ] && echo every || true
+    key="$(rt-key - "$days" day "$nb" "$na" "$tz" "$from")"
+    [ -z "$key" ] || key=every
   else
-    rt-key "$at" "$days" "$once" "$nb" "$na" "$tz"
+    key="$(rt-key "$at" "$days" "$once" "$nb" "$na" "$tz" "$from")"
   fi
+  # asked last, so the usage script runs only for a routine that is otherwise in its window
+  [ -n "$key" ] || return 0
+  rt-usage-waits "$usage" || echo "$key"
 }
 
 function rt-list() {
@@ -126,7 +159,7 @@ function rt-claim() {
   local top=$1 row name kind scope key dir gen also a arow akey agen
   while IFS= read -r row; do
     [ -n "$row" ] || continue
-    IFS=$'\t' read -r name kind _ _ _ _ _ _ _ scope also <<<"$row"
+    IFS=$'\t' read -r name kind _ _ _ _ _ _ _ scope also _ <<<"$row"
     [ "$kind" = every ] && continue
     [ "$scope" = repo ] && [ -z "$top" ] && continue
     key="$(rt-row-key "$row")"
@@ -164,7 +197,7 @@ function rt-finish() {
   local top=$1 rows=$2 verb=$3 name=${4:-} key=${5:-} row kind scope also dir a
   row="$(rt-find "$rows" "$name")"
   [ -n "$row" ] || { echo "routine-due: unknown or disabled routine '$name'" >&2; return 2; }
-  IFS=$'\t' read -r _ kind _ _ _ _ _ _ _ scope also <<<"$row"
+  IFS=$'\t' read -r _ kind _ _ _ _ _ _ _ scope also _ <<<"$row"
   if [ "$scope" = repo ] && [ -z "$top" ]; then return 0; fi
   dir="$(rt-dir "$scope" "$top")"
   mkdir -p "$dir"

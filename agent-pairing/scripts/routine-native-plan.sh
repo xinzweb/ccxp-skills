@@ -19,10 +19,10 @@ function rn-dow() {
   echo "$out"
 }
 
-# one TSV row -> one plan line. Fields: name kind at secs days once nb na tz scope also
+# one TSV row -> one plan line. Fields: name kind at secs days once nb na tz scope also from usage
 function rn-line() {
-  local name kind at secs days once _nb _na tz scope also dow hm gaps=""
-  IFS=$'\t' read -r name kind at secs days once _nb _na tz scope also <<<"$1"
+  local name kind at secs days once _nb _na tz scope also from usage dow hm month="*" gaps=""
+  IFS=$'\t' read -r name kind at secs days once _nb _na tz scope also from usage <<<"$1"
   # no `at` means no time gate; 09:00 below is only a placeholder the owner must pick
   hm="${at/#-/09:00}"
   [ "$at" != - ] || gaps+="no time gate in routine-due.sh, 09:00 is a placeholder; "
@@ -37,10 +37,16 @@ function rn-line() {
   fi
   [ "$days" = "1,2,3,4,5,6,7" ] || [ "$once" != week ] || gaps+="catch-up days (${dow}) would fire every listed day, not once per week; "
   [ "$once" != week ] || gaps+="once_per week needs the persona's done-marker to skip a repeat; "
+  if [ "$once" = quarter ]; then
+    month="1,4,7,10"
+    gaps+="once_per quarter would fire every listed day of the quarter's first month and never later: it needs the persona's done-marker; "
+  fi
+  [ "$from" = - ] || gaps+="from ${from} (not before that date) has no native form; "
+  [ "$usage" = - ] || gaps+="usage ${usage} (wait in AMBER or RED) has no native equivalent; "
   [ "$also" = - ] || gaps+="also_claims ${also} (companion routine) has no native equivalent; "
   [ "$tz" = - ] || gaps+="tz ${tz}: cloud cron is UTC unless CRON_TZ= is given; "
   [ "$scope" = repo ] && gaps+="scope repo: cloud runs a fresh clone, desktop needs the folder; "
-  echo "$name: cron '${hm#*:} ${hm%%:*} * * ${dow}' (desktop: machine local time; cloud: UTC unless CRON_TZ=; routine-due.sh itself uses the routine tz, default America/Chicago) -> prompt '$(rn-steps "$name")'; GAP: ${gaps:-none}"
+  echo "$name: cron '${hm#*:} ${hm%%:*} * ${month} ${dow}' (desktop: machine local time; cloud: UTC unless CRON_TZ=; routine-due.sh itself uses the routine tz, default America/Chicago) -> prompt '$(rn-steps "$name")'; GAP: ${gaps:-none}"
 }
 
 # the step prompt of the built-ins (custom routines need routine-due.sh show)
