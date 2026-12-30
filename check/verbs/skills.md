@@ -12,7 +12,7 @@ The full review of the whole plugin: every skill of ours, the dispatcher persona
 
 - `--repo`: the skills repository. Default: `repository` in `<skills-root>/.claude-plugin/plugin.json`.
 - `--dry-run`: run the whole way, print the tasks and the report, write and file nothing in the repo.
-- `--only`: review just these units (skill names, `persona`, `hooks`, a `_lib` or old-skill folder name): a trial or a re-check. Such a run is never what the next full run is compared with.
+- `--only`: review just these units (skill names, `persona`, `hooks`, a `_lib` or old-skill folder name): a trial or a re-check. Its report goes to `skill-review-<date>-partial/`, and the next full run is never compared with it.
 
 ## Cost
 
@@ -108,7 +108,7 @@ With `--dry-run`: print `tasks`, `existing`, `rest` and the counts, and skip to 
 
 - One `dev/TODO/T<id>-<slug>.md` per entry of `tasks` (`/task new`'s file rules, no questions asked): `## Problem` with the proof (file and line), **Wanted**, **Test that is red today**; `source: self-check <date>`.
 - One line under `## Problem` of each `existing` task.
-- `dev/quality/skill-review-<date>/README.md`: counts (found, proven, dropped), mended, still open, new, the score trend, the tasks, and one list of `rest` and the low findings. Copy `<run>/findings.json` beside it.
+- `dev/quality/skill-review-<date>/README.md`: counts (found, proven, dropped), mended, still open, new, the score trend, the tasks, and one list of `rest` and the low findings. Copy `<run>/findings.json` beside it. With `--only`, every `<date>` of this step ends in `-partial`.
 - **The repository may be public.** A lesson's text, a usage note, a path or a name from this machine never goes into a task or the report: say what is wrong in general words. Before the push, `git add` the new files first (the lint reads only what git knows), then run `repo-conventions/scripts/lint_identifiers.py --all <clone>` and `/check secrets`.
 - Queue and land it, in the clone:
 

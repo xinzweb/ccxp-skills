@@ -332,12 +332,56 @@ later() { python3 "$SC" scan --repo "$R" --date 2027-07-01 --out "$BATS_TEST_TMP
   [ "$(jq -r '.reviewed[0].id' "$BATS_TEST_TMPDIR/rec.json")" = "$id" ]
 }
 
+@test "one finding reported twice is one recheck, also from an old record that holds it twice" {
+  scan
+  list "$(finding a medium 1)" "$(finding b medium 2 | sed 's/"w b"/"w a"/')" >"$BATS_TEST_TMPDIR/f.json"
+  list "$(verdict a v1 proven)" "$(verdict b v1 proven)" >"$BATS_TEST_TMPDIR/v.json"
+  d="$R/dev/quality/skill-review-2027-04-01"; mkdir -p "$d"
+  gate --record "$d/findings.json" >/dev/null
+  [ "$(jq -r '.reviewed | length' "$d/findings.json")" = 1 ]
+  jq '.reviewed += .reviewed' "$d/findings.json" >"$d/twice" && mv "$d/twice" "$d/findings.json"
+  later
+  id="$(q '.previous.recheck[0].id')"
+  echo '[]' >"$BATS_TEST_TMPDIR/f.json"
+  list "$(verdict "$id" v1 proven)" >"$BATS_TEST_TMPDIR/v.json"
+  run gate
+  [ "$status" -eq 0 ]
+}
+
+@test "gate: an --only run cannot replace the record of a full run" {
+  record_run 2027-04-01
+  full="$R/dev/quality/skill-review-2027-04-01/findings.json"
+  before="$(cksum "$full")"
+  scan --only good
+  echo '[]' >"$BATS_TEST_TMPDIR/f.json"
+  list "$(q '.previous.recheck // [] | .[].id' | while read -r i; do verdict "$i" v1 proven; done)" >"$BATS_TEST_TMPDIR/v.json"
+  run -1 gate --record "$full"
+  [[ "$output" == *"record of a full run"* ]]
+  [ "$before" = "$(cksum "$full")" ]
+  mkdir -p "$R/dev/quality/skill-review-2027-04-01-partial"
+  run gate --record "$R/dev/quality/skill-review-2027-04-01-partial/findings.json"
+  [ "$status" -eq 0 ]
+}
+
 @test "the record of an --only run is not what the next full run compares with" {
   record_run 2027-04-01
   mkdir -p "$R/dev/quality/skill-review-2027-05-01"
   echo '{"only":["good"]}' >"$R/dev/quality/skill-review-2027-05-01/findings.json"
   later
   [ "$(q '.previous.dir')" = skill-review-2027-04-01 ]
+}
+
+@test "a later near copy of a lesson in an earlier file does not make it a new lesson" {
+  mkdir -p "$CCXP_PROFILE_DIR/ccxp-sessions/a" "$CCXP_PROFILE_DIR/ccxp-sessions/b"
+  echo '{"id":"l1","date":"2027-01-01","text":"the plugin cache hides newly added skills until restart","promoted":"","seen":2}' \
+    >"$CCXP_PROFILE_DIR/ccxp-sessions/b/ccxp-lessons.jsonl"
+  scan
+  key="$(q '.findings[0].key')"
+  echo '{"id":"l1","date":"2027-02-01","text":"plugin cache hides newly added skills until a restart","promoted":""}' \
+    >"$CCXP_PROFILE_DIR/ccxp-sessions/a/ccxp-lessons.jsonl"
+  scan
+  [ "$(q '.findings[0].key')" = "$key" ]
+  [ "$(q '.lessons.came_back[0].times')" = 3 ]
 }
 
 @test "two lessons with the same id from two files are two findings, and a count going up is still open" {
