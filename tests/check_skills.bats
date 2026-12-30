@@ -192,6 +192,17 @@ gate() { python3 "$SC" gate --scan "$BATS_TEST_TMPDIR/scan.json" --findings "$BA
   [ "$(jq -r '.counts | "\(.found) \(.proven) \(.dropped)"' <<<"$output")" = "7 1 5" ]
 }
 
+@test "gate: a checker may lower a severity, never raise it" {
+  scan
+  list "$(finding a severe)" "$(finding b medium)" "$(finding c medium)" >"$BATS_TEST_TMPDIR/f.json"
+  list '{"id":"a","by":"v1","verdict":"proven","severity":"medium"}' \
+    '{"id":"b","by":"v1","verdict":"proven","severity":"severe"}' \
+    '{"id":"c","by":"v1","verdict":"proven","severity":"low"}' >"$BATS_TEST_TMPDIR/v.json"
+  run gate
+  [ "$(jq -r '.proven | map(.id + "=" + .severity) | join(" ")' <<<"$output")" = "a=medium b=medium" ]
+  [ "$(jq -r '.low_not_grouped | map(.id) | join("")' <<<"$output")" = c ]
+}
+
 @test "gate: a script finding needs a checker too" {
   printf 'See [gone](gone.md).\n' >>"$R/good/SKILL.md"
   scan

@@ -16,7 +16,11 @@ The full review of the whole plugin: every skill of ours, the dispatcher persona
 
 ## Cost
 
-A full run reads the whole plugin. Measured on a trial of 3 skills (COST_TRIAL), a full run is about COST_FULL.
+A full run reads the whole plugin, so it starts only in `GREEN` usage (step 0).
+
+- Measured on 2026-12-30 on 3 large skills (`drive`, `slack`, `routine`): one reviewer 219k `sonnet` tokens, one checker 224k, about 8 minutes; 21 findings, 10 proven `severe` or `medium`, 10 `low`, 1 dropped.
+- A full run that day is 16 batches, so about 16 reviewers and 4 checkers: 4 to 5 million `sonnet` tokens and about 40 minutes with 4 agents at a time, plus the session that files (an estimate from the trial).
+- The script part costs no tokens and about 10 seconds. `--only` reviews a few units for a few hundred thousand tokens.
 
 ## Workflow
 
@@ -42,10 +46,20 @@ python3 <skills-root>/check/scripts/skills_check.py scan --repo <clone> --out <r
 
 ### 3. Reviewers
 
-One sub-agent per batch, `sonnet`, read only, at most 4 at a time. The brief, with the blanks filled:
+One sub-agent per batch, `sonnet`, read only, at most 4 at a time. Every brief of this run, reviewer and checker, starts with these rules, the blanks filled:
 
 ```text
-Read only: change, commit, post and delete nothing; write only <run>/findings-<batch>.json.
+Read only: change, commit, post and delete nothing in <clone> or in any repository. To try something, make your own
+folder under <run> and begin every command that writes with `cd <that folder> || exit 1`: a `cd` that failed once
+put test repositories into the caller's repository. Never call GitHub, Slack or mail, and never use a real profile.
+If a safety check blocks a command, stop that approach and say so; do not reword it or move it into a file.
+Never delete with the shell: use <skills-root>/agent-pairing/scripts/trash.sh.
+```
+
+The reviewer brief:
+
+```text
+Write your result to <run>/findings-<batch>.json.
 Review these files of <clone>: <the batch's files>. Judge what a script cannot, in this order: correctness and
 safety faults; rules that contradict each other between files; steps nobody can follow; steps that cost much and
 bring little; text that should be a script. A `vendored` unit: only does it load, and does its trigger clash with
@@ -54,8 +68,7 @@ Each finding: {"id":"<batch>-<n>","unit":..,"file":<path in the repo>,"line":<nu
 the user>,"proof":<command run and its output, or the passage quoted>,"severity":"severe|medium|low","finder":"<batch>"}.
 severe: data lost, a secret shown, something done that needs the owner's word, a core step that cannot work.
 medium: a wrong result or a step that fails in a real case. low: the rest. Report only what you can prove.
-Write a JSON list (empty when you found nothing). Never delete with the shell: use
-<skills-root>/agent-pairing/scripts/trash.sh.
+Write a JSON list (empty when you found nothing).
 ```
 
 - When `previous.record` is false and a report directory exists, give one more reviewer that report's README: for each item of its fix-first and cross-cutting lists, mended or still open with proof. Still open ones are findings like any other.
@@ -65,11 +78,14 @@ Write a JSON list (empty when you found nothing). Never delete with the shell: u
 Every `severe` and `medium` finding, the script's included, and every `recheck` finding goes to a checker who did not find it: `sonnet` sub-agents, about 25 findings each.
 
 ```text
-Read only; write only <run>/verdicts-<n>.json. For each finding below, try to show it is wrong: open the file at
+Write your result to <run>/verdicts-<n>.json. For each finding below, try to show it is wrong: open the file at
 the line, run the command in a scratch directory, look for the rule that covers the case. Answer each
-{"id":..,"by":"v<n>","verdict":"proven|refuted|unclear","note":<one line: what you ran or read>}.
+{"id":..,"by":"v<n>","verdict":"proven|refuted|unclear","note":<one line: what you ran or read>}; when it is real
+but matters less than claimed, add "severity":"medium|low".
 proven only when you reproduced it or the quoted text says what the finding says; doubt is unclear.
 ```
+
+After the reviewers and again after the checkers, `git -C <clone> status --porcelain` and the status of the folder you were started in must be as before; say so in the report if not.
 
 A `recheck` finding that is proven again is still open (add it to a findings file under its old id); refuted means mended.
 

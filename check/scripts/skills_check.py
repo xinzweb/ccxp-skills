@@ -27,7 +27,7 @@ import skill_score  # noqa: E402
 SEVERITIES = ["severe", "medium", "low"]
 MAX_TASKS = 12
 BATCH_UNITS = 12
-BATCH_WEIGHT = 300 * 1000        # text bytes + a quarter of the code bytes one reviewer is given
+BATCH_WEIGHT = 150 * 1000        # text bytes + a quarter of the code bytes one reviewer is given
 DESCRIPTION_MAX = 1024
 TEXT_EXT = (".md",)
 CODE_EXT = (".sh", ".py", ".ts", ".tsx", ".js", ".mjs", ".jq", ".json", ".yml", ".yaml")
@@ -695,6 +695,11 @@ def gate(a):
         if why:
             dropped.append({"id": f["id"], "what": f["what"], "why": why, "severity": f["severity"]})
             continue
+        # a checker who proves it may also say it matters less than the finder claimed
+        lower = [SEVERITIES.index(v["severity"]) for v in said
+                 if v["verdict"] == "proven" and v.get("severity") in SEVERITIES]
+        if lower:
+            f = dict(f, severity=SEVERITIES[max(lower + [SEVERITIES.index(f["severity"])])])
         kept[f["id"]] = f
         if f["severity"] == "low":
             low.append(f["id"])
