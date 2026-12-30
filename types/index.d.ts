@@ -394,7 +394,15 @@ export type Jobs = { running: number; waiting: number; failed: number }
 /** One usage window of the history log: its reset time (epoch seconds), its samples (`t` = slot start epoch s, `u` = percent used) and, for the window `rate-limits.json` holds, the newest percent `u`. */
 export type UsageColour = 'GREEN' | 'AMBER' | 'RED'
 /** One window of `usage-mode.sh --json`: `p` is the runout marker in cells (10 = at or past the window end), `runout_h` hours from now (absent: never). */
-export type UsageModeWindow = { label: 'DAY' | 'WEEK'; known: boolean; used: number; p: number; cell: number; fill: number; colour: UsageColour; runout_h?: number }
+export type UsageModeWindow = {
+  label: 'DAY' | 'WEEK'; known: boolean; used: number; p: number; cell: number; fill: number; colour: UsageColour; runout_h?: number
+  /** The accepted reading of the rate cache: its reset time and when a response last brought or confirmed it (epoch seconds, 0 unknown). */
+  resets?: number
+  as_of?: number
+  /** When the reading last changed, and whether hours of responses have left it unchanged since. */
+  since?: number
+  stuck?: boolean
+}
 export type UsageMode = { mode: UsageColour; windows: ReadonlyArray<UsageModeWindow> }
 export type RateRound = { r: number; s: ReadonlyArray<{ t: number; u: number }>; u?: number }
 
@@ -405,6 +413,9 @@ export type Snapshot = {
   rateUsed: number | null
   /** Epoch seconds when the 5-hour window resets, or null when the engine does not say. */
   rateResetsAt: number | null
+  /** When a response last brought or confirmed this session's 5-hour and 7-day readings (epoch seconds; 0: found already there). */
+  rateAsOf?: number
+  rate7AsOf?: number
   /** 7-day window: percent used and reset epoch seconds (null when the engine reports no such window). */
   rate7Used: number | null
   rate7ResetsAt: number | null

@@ -254,7 +254,7 @@ W() { printf '%s' "$CCXP_HUD_CACHE_DIR/rate-history-week.jsonl"; }
 
 @test "weekly: rate-limits.json keeps its shape" {
   printf '{"seven_day":{"used_percentage":41,"resets_at":1800400000}}' | bash "$RC" write
-  [ "$(jq -cS . "$CCXP_HUD_CACHE_DIR/rate-limits.json")" = '{"seven_day":{"resets_at":1800400000,"used_percentage":41},"version":1,"written_at":1800000000}' ]
+  [ "$(jq -cS . "$CCXP_HUD_CACHE_DIR/rate-limits.json")" = '{"seven_day":{"as_of":1800000000,"changed_at":1800000000,"resets_at":1800400000,"used_percentage":41},"version":1,"written_at":1800000000}' ]
 }
 
 @test "write: the sample is the reading just sent, not a window kept from the old file (account switch, earlier reset)" {
@@ -267,10 +267,10 @@ W() { printf '%s' "$CCXP_HUD_CACHE_DIR/rate-history-week.jsonl"; }
   [ "$output" = '[{"t":1800003600,"u":3}]' ]
 }
 
-@test "write: within one window the higher percent of the shared file wins over an idle session's lower one" {
+@test "write: the log takes the newer reading of the shared file, not an idle session's older one" {
   week 40 1800400000 | bash "$RC" write
   export HUD_RATE_NOW=1800003600
-  week 12 1800400000 | bash "$RC" write
+  printf '{"seven_day":{"used_percentage":12,"resets_at":1800400000,"as_of":1799990000}}' | bash "$RC" write
   run bash "$RC" history-week 1800400000
   [ "$output" = '[{"t":1800000000,"u":40},{"t":1800003600,"u":40}]' ]
 }

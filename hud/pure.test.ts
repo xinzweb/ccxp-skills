@@ -6,7 +6,7 @@ import { DETAIL_COLOR, MARK_COLOR, RETRO, bandTextColor, charWidth, displayWidth
 import { findTopic, helpText, parseHelp } from './help'
 import { configReport } from './show'
 import { LEGEND, legendText } from './legend'
-import { usageRow, usageStripCells, type Seg, EMPTY, QUEUE_GLYPHS, apStatsVariants, queueVariants, BUS_NAME_COLOR, rcaVariants, hubVariants, ciEta, formatResetClock, formatResetShort, formatRunout, usageTone, usageStrip, usageBar, RATE_AMBER_PROJECTED_PCT, rateRunoutHours, rateRunoutSec, rateWindows, resetEpochSec, STALL_GRACE_SEC, bandRows as bandRowsAt, baseName, compactLine, countJobs, ctxTone, busVariants, detailBlocks as detailBlocksAt, detailRows as detailRowsAt, issuesVariants, formatAge, formatIn, formatSpan, formatStamp, isApOn, isNewer, isWithin, jobState, cutTail, DETAIL_LABEL_WIDTH, meter, parseHelper, stalledFor, tierOf, truncateWords, versionState } from './model'
+import { usageRow, usageStripCells, type Seg, EMPTY, QUEUE_GLYPHS, apStatsVariants, queueVariants, BUS_NAME_COLOR, rcaVariants, hubVariants, ciEta, formatResetClock, formatResetShort, formatRunout, usageTone, usageStrip, usageBar, RATE_AMBER_PROJECTED_PCT, rateRunoutHours, rateRunoutSec, rateWindows, resetEpochSec, stampUsage, STALL_GRACE_SEC, bandRows as bandRowsAt, baseName, compactLine, countJobs, ctxTone, busVariants, detailBlocks as detailBlocksAt, detailRows as detailRowsAt, issuesVariants, formatAge, formatIn, formatSpan, formatStamp, isApOn, isNewer, isWithin, jobState, cutTail, DETAIL_LABEL_WIDTH, meter, parseHelper, stalledFor, tierOf, truncateWords, versionState } from './model'
 
 // The clock is pinned to a local noon, so no result depends on the time of day: a few minutes before `NOW` is still today.
 const NOW = new Date(2026, 9, 27, 12, 0).getTime() / 1000
@@ -474,12 +474,12 @@ for (const [h, m, crosses] of [[12, 0, false], [22, 50, true], [23, 30, true], [
     expect(text(rows(200))).toMatch(crosses ? /↻12-16 \d\d:\d\d/ : /↻\d\d:\d\d/)
     expect(text(rows(200))).toMatch(/^DAY [▁▂▃▄▅▆▇█·]{5} ████████░\$/) // wide: the strip, then the bar
     const zone = at.zone ? 1 + at.zone.length : 0
-    const f1 = 4 + 10 + 1 + 3 + 2 + at.when.length + zone // `DAY bar pct% ↻when zone`
+    const f1 = 4 + 10 + 1 + 3 + 2 + at.when.length + zone + ' || WEEK --'.length // `DAY bar pct% ↻when zone || WEEK --`
     expect(text(rows(f1 + 6 + 2))).toMatch(/[▁▂▃▄▅▆▇█·]{5} ████████░\$/) // form 0 holds at its own width
     expect(text(rows(f1 + 2))).toMatch(/^DAY ████████░\$/) // mid: no room for the strip, the bar stays
     expect(text(rows(f1 + 2))).not.toMatch(/[▁▂▃▄▅▆▇█·]{5} /)
     expect(text(rows(f1 + 1))).not.toContain('$') // one column short: the bar goes
-    if (f1 - 9 > 20) expect(text(rows(f1 - 9 + 1))).toBe('DAY 80%') // narrow: the percent alone (the band is never narrower than 20 columns)
+    if (f1 - 9 > 20) expect(text(rows(f1 - 9 + 1))).toBe('DAY 80% || WEEK --') // narrow: the percent alone (the band is never narrower than 20 columns)
   })
 }
 
@@ -810,10 +810,11 @@ test('AP ON (no duration): elapsed shows without a requested window; idle names 
 
 test('details: the repo group then the session group, no dividers, whatever the width (no queue data, no `ci`: no CI or QUEUE row, no first group)', async () => {
   const lines = detail(fullSnap({ rateUsed: 42 }), 140)
-  expect(lines.map(l => l.slice(0, 9).trim())).toEqual(['CLONE', 'AUTOPILOT', 'SESSION', '', 'WORK', 'LEDGER'])
-  expect(lines[2]).toMatch(/^SESSION {3}CONTEXT ▓▓▓▓▓▓░░░░ {2}64% │ you \d\d:\d\d \(5m ago\)$/)
+  expect(lines.map(l => l.slice(0, 9).trim())).toEqual(['CLONE', 'AUTOPILOT', 'SESSION', '', '', 'WORK', 'LEDGER'])
+  expect(lines[2]).toMatch(/^SESSION {3}CONTEXT ▓▓▓▓▓▓░░░░ {2}64% +│ you \d\d:\d\d \(5m ago\)$/)
   expect(lines[3]).toBe('          DAY  42% used')
-  expect(lines[4]).toBe('WORK      WORKING 🔨 2 🅿️ 2 | ✓ 8/24h ▲ AVG(28d) = 5.2/day')
+  expect(lines[4]).toMatch(/^ {10}WEEK .*-- │ no reading yet$/) // the week has no reading: unknown, not left out
+  expect(lines[5]).toBe('WORK      WORKING 🔨 2 🅿️ 2 | ✓ 8/24h ▲ AVG(28d) = 5.2/day')
   expect(lines[0]).toBe('CLONE     acme/widgets @ t20261021-354035-decouple* │ T20261021-354035 Decouple the nightly orchestrator')
   expect(lines[1]).toMatch(/^AUTOPILOT AP on 2\/6h 3 loops ✓ 2 merged$/)
 })
@@ -1084,9 +1085,9 @@ test('details: every line fits the terminal at every width and the band row is u
 const squash = (t: string) => t.replace(/[\s│|]+/g, '')
 
 test('details: a narrow terminal wraps a section onto an indented line, never cuts or abbreviates anything', async () => {
-  const snap = () => fullSnap({ rateUsed: 42 })
+  const snap = () => fullSnap({ rateUsed: 42, rate7Used: 34 })
   const wide = sections(detail(snap(), 400))
-  expect(wide.SESSION).toEqual([expect.stringMatching(/^CONTEXT ▓▓▓▓▓▓░░░░ {2}64% │ you /), 'DAY  42% used'])
+  expect(wide.SESSION).toEqual([expect.stringMatching(/^CONTEXT ▓▓▓▓▓▓░░░░ {2}64% +│ you /), 'DAY  42% used', 'WEEK 34% used'])
   // 56 columns: the SESSION row no longer fits on one line, so it wraps under the cells (indented by the label width)
   const lines = detail(snap(), 56)
   const sess = lines.filter((l, i) => i < 3 && (l.startsWith('SESSION') || l.startsWith(' '.repeat(10))))
@@ -1254,43 +1255,42 @@ const withRounds = (over: object, day: object[] = [], week: object[] = []) => {
 }
 const usageText = (s: any, cols = 200, now = RATE_NOW) => clockless(bandRows(s, { ...NOCI, fields: ['rate'] } as any, cols, now))
 
-test('rollover keeps DAY: 0% used, every strip cell the last round, reset --:--; WEEK is untouched', () => {
+test('rollover keeps DAY: unknown (`--`, never 0%) behind the strip of the last round; WEEK is untouched', () => {
   const expired = RATE_NOW / 1000 - 5
   const last = EARLIER(expired, [1, 4, 5, 6, 6])
   const week = weekSnap(HALF_WEEK, 30)
   // the engine reports no 5-hour window at all, or still the expired one: the same row
   for (const day of [{ rateUsed: null, rateResetsAt: null }, { rateUsed: 88, rateResetsAt: expired }]) {
     const snap = withRounds({ ...day, ...week }, [last])
-    expect(usageText(snap)).toBe('DAY ▂▅▆▇▇ ░░░░░░░░░$ 0% ↻--:-- || WEEK ···▃··· ███░░░░░░$ 30% ↻CLOCK')
+    expect(usageText(snap)).toBe('DAY ▂▅▆▇▇ -- || WEEK ···▃··· ███░░░░░░$ 30% ↻CLOCK')
   }
   const [row] = bandRows(withRounds({}, [last]) as any, { ...NOCI, fields: ['rate'] } as any, 200, RATE_NOW)
   expect(row!.find(g => g.text === '▂▅▆▇▇')).toEqual({ text: '▂▅▆▇▇', dim: true, gray: true })
-  expect(row!.find(g => g.text === ' ↻--:--')?.dim).toBe(true)
-  expect(row!.find(g => g.text === '0%')?.color).toBe('success')
+  expect(text([row!])).not.toMatch(/%|↻--:--|░/) // no number, no empty bar: nothing that reads as measured
   // details says it in words
-  expect(detailRows(withRounds({}, [last]) as any, NOCI, 200, RATE_NOW).map(r => r.map(g => g.text).join('')).find(l => l.includes('DAY'))).toMatch(/DAY {2}▂▅▆▇▇ {3}│ ░{9}\$ {3}0% │ reset not known yet$/)
+  expect(detailRows(withRounds({}, [last]) as any, NOCI, 200, RATE_NOW).map(r => r.map(g => g.text).join('')).find(l => l.includes('DAY'))).toMatch(/DAY {2}▂▅▆▇▇ +│ +-- │ no reading yet$/)
   // an expired engine reading with no log at all still keeps the row
-  expect(usageText(fullSnap({ rateUsed: 20, rateResetsAt: expired }))).toBe('DAY ····· ░░░░░░░░░$ 0% ↻--:--')
+  expect(usageText(fullSnap({ rateUsed: 20, rateResetsAt: expired }))).toBe('DAY ····· -- || WEEK --')
 })
 
 test('before the first engine reading the log stands in: a live window keeps its percent and reset, with the window before behind it', () => {
   const resets = RATE_NOW / 1000 + 18000 - 3660
   const now = EARLIER(resets, [2, 3])
   const prev = EARLIER(resets - 18000 - 900, [1, 4, 5, 6, 6])
-  expect(usageText(withRounds({}, [now, prev]))).toBe('DAY ▃▄▆▇▇ ████░░░░░$ 39% ↻CLOCK')
+  expect(usageText(withRounds({}, [now, prev]))).toBe('DAY ▃▄▆▇▇ ████░░░░░$ 39% ↻CLOCK || WEEK --')
   expect(usageText(withRounds({}, []))).toBe('') // nothing ever seen: API-key login, no row
 })
 
 test('the stand-in percent is the newest one known, not the first sample of its log slot', () => {
   const resets = RATE_NOW / 1000 + 18000 - 3660
-  expect(usageText(withRounds({}, [{ ...EARLIER(resets, [0, 1]), u: 55 }]))).toMatch(/ 55% ↻CLOCK$/)
+  expect(usageText(withRounds({}, [{ ...EARLIER(resets, [0, 1]), u: 55 }]))).toMatch(/ 55% ↻CLOCK \|\| WEEK --$/)
   expect(parseHelper(JSON.stringify({ branch: 'main', rate_rounds: { five_hour: [{ r: 1, u: 55, s: [] }, { r: 2, u: 'x', s: [] }] } }))!.rate_rounds!.five_hour).toEqual([{ r: 1, u: 55, s: [] }, { r: 2, s: [] }])
 })
 
 test('compactLine draws last-round cells as gaps: plain text cannot show that they are not this round', () => {
   const expired = Math.floor(Date.now() / 1000) - 5
   const s = withRounds({}, [EARLIER(expired, [1, 4, 5, 6, 6])])
-  expect(compactLine(s, { ...CI, fields: ['rate'] } as any)).toBe('DAY ····· ░░░░░░░░░$ 0% ↻--:--')
+  expect(compactLine(s, { ...CI, fields: ['rate'] } as any)).toBe('DAY ····· -- || WEEK --')
 })
 
 test('a live window draws the round before it, never its own lines or one inside its window', () => {
@@ -1298,7 +1298,7 @@ test('a live window draws the round before it, never its own lines or one inside
   const own = EARLIER(resets, [2, 3])
   const prev = EARLIER(resets - 18000 - 900, [1, 4, 5, 6, 6])
   const snap = withRounds({ ...usageSnap(3660, 30, lv([0])) }, [own, prev])
-  expect(usageText(snap)).toBe('DAY ▁▃▆▇▇ ███░░░░░░$ 30% ↻CLOCK')
+  expect(usageText(snap)).toBe('DAY ▁▃▆▇▇ ███░░░░░░$ 30% ↻CLOCK || WEEK --')
 })
 
 test('parseHelper keeps only finite usage rounds, and drops the key when there are none', () => {
@@ -1382,7 +1382,7 @@ test('usage row: the timezone is named once, after the last clock', () => {
   expect((both.match(/\d\d:\d\d/g) ?? []).length).toBe(2)
   const zone = both.split(' ').pop()!
   expect(both.split(zone).length - 1).toBe(1) // once
-  expect(text(rateBand(usageSnap(7260, 30)))).toMatch(/^DAY .*↻(\d\d-\d\d )?\d\d:\d\d \S+$/) // DAY alone: after DAY's clock
+  expect(text(rateBand(usageSnap(7260, 30)))).toMatch(/^DAY .*↻(\d\d-\d\d )?\d\d:\d\d \S+ \|\| WEEK --$/) // one clock: the zone follows it
   expect(text(rateBand({ ...usageSnap(7260, 30), rate7Used: 34 }))).toMatch(/^DAY .*↻(\d\d-\d\d )?\d\d:\d\d \S+ \|\| WEEK 34% used$/) // WEEK has no clock
 })
 
@@ -1406,7 +1406,7 @@ test('usage row: each window carries its own tone; strips and `||` dim, labels a
 test('usage row: the week reset always shows the date (MM-DD), the 5-hour one only when it is not today', () => {
   expect(text(rateBand({ ...usageSnap(17900, 30), ...weekSnap(WEEK_SEC - 100, 30) }))).toMatch(/^DAY .* ↻\d\d:\d\d \|\| WEEK .* ↻\d\d-\d\d \d\d:\d\d \S+$/)
   // DAY resets 30 hours from now: another day whatever the time
-  expect(text(rateBand(usageSnap(18000 - 30 * 3600, 30)))).toMatch(/^DAY .* ↻\d\d-\d\d \d\d:\d\d \S+$/)
+  expect(text(rateBand(usageSnap(18000 - 30 * 3600, 30)))).toMatch(/^DAY .* ↻\d\d-\d\d \d\d:\d\d \S+ \|\| WEEK --$/)
   expect(text(rateBand(usageSnap(18000 - 30 * 3600, 30)))).not.toMatch(/\d{4}-\d\d-\d\d/) // never the year
   expect(formatResetShort(1_800_000_000 + 30 * 3600, 1_800_000_000_000, 'Asia/Shanghai')).toEqual({ when: '01-16 22:00', zone: 'CST' })
   expect(formatResetShort(1_800_000_000 + 3600, 1_800_000_000_000, 'Asia/Shanghai')).toEqual({ when: '17:00', zone: 'CST' })
@@ -1461,16 +1461,16 @@ test('usage row: its own row after the main row; only with the rate field on', (
   expect(text(rateBand(snap, 200, { fields: ['ctx'] }))).not.toMatch(/DAY|WEEK|↻/)
 })
 
-test('usage row: a window that is not reported has no part and no `||`; a lone window keeps its label', () => {
-  expect(clockless(rateBand(usageSnap(3660, 30, lv([0]))))).toBe('DAY ▁▃··· ███░░░░░░$ 30% ↻CLOCK')
-  expect(clockless(rateBand(weekSnap(HALF_WEEK, 30)))).toBe('WEEK ···▃··· ███░░░░░░$ 30% ↻CLOCK')
-  expect(text(rateBand({ ...usageSnap(3660, 30), rate7Used: 34, rate7ResetsAt: RATE_NOW / 1000 - 5 }))).toContain('|| WEEK ······· ░░░░░░░░░$ 0% ↻--:--') // WEEK's reset has passed: rolled, still there
+test('usage row: a window that is not reported shows `--` beside the one that is; nothing of either shows nothing', () => {
+  expect(clockless(rateBand(usageSnap(3660, 30, lv([0]))))).toBe('DAY ▁▃··· ███░░░░░░$ 30% ↻CLOCK || WEEK --')
+  expect(clockless(rateBand(weekSnap(HALF_WEEK, 30)))).toBe('DAY -- || WEEK ···▃··· ███░░░░░░$ 30% ↻CLOCK')
+  expect(text(rateBand({ ...usageSnap(3660, 30), rate7Used: 34, rate7ResetsAt: RATE_NOW / 1000 - 5 }))).toContain('|| WEEK ······· --') // WEEK's reset has passed: unknown
   expect(text(rateBand({}))).toBe('') // API-key login: nothing
-  expect(text(rateBand({ rateUsed: 20, rateResetsAt: RATE_NOW / 1000 - 5 }))).toBe('DAY ····· ░░░░░░░░░$ 0% ↻--:--') // past reset
+  expect(text(rateBand({ rateUsed: 20, rateResetsAt: RATE_NOW / 1000 - 5 }))).toBe('DAY ····· -- || WEEK --') // past reset: the window existed
 })
 
 test('usage row: a window with no reset time is the short text form, tone from usageTone', () => {
-  expect(text(rateBand({ rateUsed: 42 }))).toBe('DAY 42% used')
+  expect(text(rateBand({ rateUsed: 42 }))).toBe('DAY 42% used || WEEK --')
   expect(rateBand({ rateUsed: 42 }).flat().find(g => g.text === '42% used')?.color).toBe('success')
   expect(rateBand({ rateUsed: 100 }).flat().find(g => g.text === '100% used')?.color).toBe('error')
   expect(text(rateBand({ rateUsed: 42, rate7Used: 34 }))).toBe('DAY 42% used || WEEK 34% used')
@@ -1534,7 +1534,7 @@ test('details: DAY and WEEK are their own rows of SESSION, aligned, narrowing fr
   expect(all).not.toMatch(/history since|no history/)
   expect(sect(detailR(snap), 'SESSION')).toMatch(/CONTEXT ▓▓▓▓▓▓░░░░ +64%/)
   // alone in SESSION, the first usage line carries the section label
-  expect(detailR({ ...usageSnap(3660, 30), ctxLeft: null, helper: null }).map(l => l.slice(0, 15))).toEqual(['SESSION   DAY  '])
+  expect(detailR({ ...usageSnap(3660, 30), ctxLeft: null, helper: null }).map(l => l.slice(0, 15))).toEqual(['SESSION   DAY  ', '          WEEK '])
 })
 
 test('usageStrip over 7 days: 7 cells of 1 day, unaligned window start, gaps, the current cell from the live reading', () => {
@@ -1567,13 +1567,13 @@ test('formatResetClock: local clock time with the timezone abbreviation, ISO dat
 
 const inSec = (sec: number) => RATE_NOW / 1000 + sec
 
-test('rateWindows: a missing percent drops that window only; a reset time already past keeps it rolled', () => {
-  const w = (over: object) => rateWindows({ ...EMPTY, ...over } as any, RATE_NOW).map(x => x.label)
+test('rateWindows: a missing percent leaves that window unknown; a reset time already past does too', () => {
+  const w = (over: object) => rateWindows({ ...EMPTY, ...over } as any, RATE_NOW).map(x => x.label + (x.unknown ? '?' : ''))
   expect(w({ rateUsed: 20, rateResetsAt: inSec(3600), rate7Used: 30, rate7ResetsAt: inSec(86400) })).toEqual(['5h', '7d'])
-  expect(w({ rateUsed: 20, rateResetsAt: inSec(3600) })).toEqual(['5h']) // 7-day absent (older version, or a plan without it)
-  expect(w({ rate7Used: 30, rate7ResetsAt: inSec(86400) })).toEqual(['7d'])
+  expect(w({ rateUsed: 20, rateResetsAt: inSec(3600) })).toEqual(['5h', '7d?']) // the engine sent no 7-day window
+  expect(w({ rate7Used: 30, rate7ResetsAt: inSec(86400) })).toEqual(['5h?', '7d'])
   expect(w({})).toEqual([]) // API-key login: nothing, no error
-  expect(w({ rateUsed: 20, rateResetsAt: inSec(-1), rate7Used: 30, rate7ResetsAt: inSec(86400) })).toEqual(['5h', '7d']) // 5h reset time passed: rolled, kept
+  expect(w({ rateUsed: 20, rateResetsAt: inSec(-1), rate7Used: 30, rate7ResetsAt: inSec(86400) })).toEqual(['5h?', '7d']) // 5h reset time passed: unknown, kept
   expect(w({ rateUsed: 20, rate7Used: 30 })).toEqual(['5h', '7d']) // percent without a reset time still shows
 })
 
@@ -1588,7 +1588,7 @@ test('details: the CONTEXT row `│` sits under the `│` after the percent of t
 
 test('details: the jobs cells never list the running jobs (the band already shows them); labels are spelled out', async () => {
   const lines = detail(fullSnap({ rateUsed: 4, ctxLeft: 88 }), 400)
-  expect(sect(lines, 'SESSION')).toMatch(/^CONTEXT ▓▓▓▓▓▓▓▓▓░ {2}88% │ you .* DAY {2}4% used$/)
+  expect(sect(lines, 'SESSION')).toMatch(/^CONTEXT ▓▓▓▓▓▓▓▓▓░ {2}88% +│ you .* DAY {2}4% used .*WEEK .*-- │ no reading yet$/)
   const all = lines.join('\n')
   expect(all).not.toMatch(/r70|r73|Redo HUD|Autopilot cycle|\btot\b|\bctx\b/)
   expect(jobsPart(lines)).toBe('WORKING 🔨 2 🅿️ 2 | ✓ 8/24h ▲ AVG(28d) = 5.2/day')
@@ -3795,4 +3795,57 @@ test('marks: counts read `✓ 9 ✗ 1`, a zero count of failures is left out, an
   expect(laneRow({ ...LANE, doneToday: 9, failedToday: 1 })[0]).toContain('✓ 9 ✗ 1')
   expect(laneRow({ ...LANE, doneToday: 9 })[0]).not.toContain('✗')
   expect(fitSegs([{ text: '✓', mark: 'ok' }, { text: ' 9 jobs done' }], 2)).toEqual([{ text: '✓', mark: 'ok' }, { text: '…' }])
+})
+
+// --- a usage window set back within one reset time (T20261229-272826) ---
+
+test('stampUsage: a reading is new when it changed, appeared, or the session cost grew; the first look has no age', () => {
+  const at = (u: number | null, r: number | null = 1000) => ({ rate7Used: u, rate7ResetsAt: r })
+  const first = stampUsage(null, at(74), 1, 500)
+  expect([first.seven, first.five]).toEqual([{ used: 74, resets: 1000, asOf: 0 }, null])
+  expect(stampUsage(first, at(74), 1, 600).seven!.asOf).toBe(0) // the engine repeats it: no news
+  expect(stampUsage(first, at(74), 1.2, 600.9).seven!.asOf).toBe(600) // a response confirmed it
+  expect(stampUsage(first, at(74), null, 600).seven!.asOf).toBe(0) // no cost figure: nothing confirms
+  expect(stampUsage(stampUsage(first, at(74), null, 600), at(74), 1.2, 650).seven!.asOf).toBe(650) // a look without a figure keeps the last one
+  expect(stampUsage(first, at(4), 1, 700).seven).toEqual({ used: 4, resets: 1000, asOf: 700 }) // set back
+  expect(stampUsage(first, at(74, 2000), 1, 700).seven!.asOf).toBe(700) // another window
+  expect(stampUsage(first, at(null, null), 1, 700).seven).toBeNull()
+  const empty = stampUsage(null, at(null, null), null, 500)
+  expect(stampUsage(empty, at(12), null, 800).seven!.asOf).toBe(800) // appeared while we looked
+})
+
+const modeWeek = (over: object) => ({ helper: { usage_mode: { mode: 'GREEN', windows: [{ label: 'WEEK', known: true, used: 4, p: 10, cell: 10, fill: 0.4, colour: 'GREEN', ...over }] } } })
+const weekOf = (snap: object) => rateWindows({ ...EMPTY, ...snap } as any, RATE_NOW).find(w => w.label === '7d')!
+
+test('rateWindows: the accepted reading of the cache wins over an idle session\'s older one, not over a newer one', () => {
+  const resets = RATE_NOW / 1000 + 86400
+  const idle = { rate7Used: 74, rate7ResetsAt: resets, rate7AsOf: 100 }
+  expect(weekOf({ ...idle, ...modeWeek({ resets, as_of: 200 }) }).used).toBe(4)
+  expect(weekOf({ ...idle, rate7AsOf: 300, ...modeWeek({ resets, as_of: 200 }) }).used).toBe(74)
+  expect(weekOf({ ...idle, ...modeWeek({ resets: RATE_NOW / 1000 - 5, as_of: 200 }) }).used).toBe(74) // an expired cache window says nothing
+  expect(weekOf({ ...modeWeek({ resets, as_of: 200 }) }).used).toBe(4) // a session with no reading yet
+})
+
+test('before the first engine reading, a window set back shows the newest log sample, not the highest', () => {
+  const resets = RATE_NOW / 1000 + 18000 - 3660
+  const log = { r: resets, s: [{ t: resets - 18000, u: 74 }, { t: resets - 18000 + 3600, u: 4 }] }
+  expect(usageText(withRounds({}, [log]))).toContain(' 4% ')
+})
+
+test('parseHelper keeps the times of a usage-mode window', () => {
+  const win = { label: 'WEEK', known: true, used: 4, p: 10, cell: 10, fill: 0.4, colour: 'GREEN', resets: 2000, as_of: 1500, since: 1200, stuck: true }
+  const got = parseHelper(JSON.stringify({ branch: 'main', usage_mode: { mode: 'GREEN', windows: [win] } }))!
+  expect(got.usage_mode!.windows[0]).toMatchObject({ resets: 2000, as_of: 1500, since: 1200, stuck: true })
+})
+
+test('details: since when a reading is unchanged, with a mark when requests did not move it; the band stays as it is', () => {
+  const resets = RATE_NOW / 1000 + 86400
+  const snap = (over: object) => fullSnap({ rate7Used: 4, rate7ResetsAt: resets, ...modeWeek({ resets, as_of: 1, since: RATE_NOW / 1000 - 7200, ...over }) }) as any
+  const week = (s: any) => detailRows(s, NOCI, 300, RATE_NOW).find(r => r.map(g => g.text).join('').includes('WEEK '))!
+  const plain = week(snap({})).map(g => g.text).join('')
+  expect(plain).toMatch(/ · week reading unchanged since (\d\d-\d\d )?\d\d:\d\d/)
+  expect(plain).not.toContain('although')
+  const marked = week(snap({ stuck: true })).find(g => g.text.includes('unchanged since'))!
+  expect([marked.text.endsWith(', although requests were made'), marked.color]).toEqual([true, 'warning'])
+  expect(text(bandRows(snap({ stuck: true }), { ...NOCI, fields: ['rate'] } as any, 300, RATE_NOW))).not.toContain('unchanged')
 })

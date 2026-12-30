@@ -19,7 +19,7 @@ import type { Register } from 'claude-code'
 
 import type { CiConfig, HudConfig, Snapshot } from '../types'
 import { DEFAULTS, configPaths, heartbeatPath, mergeConfig, parseConfigText, withEnabled } from './config'
-import { EMPTY, compactLine, countJobs, parseHelper, resetEpochSec } from './model'
+import { EMPTY, compactLine, countJobs, parseHelper, resetEpochSec, stampUsage, type UsageSeen } from './model'
 import { bandTree, noColorValue, userMessageTree } from './render'
 import { configureHud } from './configure'
 import { helpText } from './help'
@@ -49,6 +49,8 @@ const mem = {
   // rewritten only once a minute (it keeps the file's written_at fresh for readers) instead of on every poll.
   lastRateBody: null as string | null,
   lastRateAt: 0,
+  // What this session last saw of its own usage, to tell a new reading from a repeat (stampUsage).
+  usageSeen: null as UsageSeen | null,
 }
 
 /** How often an unchanged rate-limit reading is rewritten to the cache file. */
@@ -162,6 +164,9 @@ async function refresh($: any, cfg: HudConfig) {
   // The repo cell follows the session cwd, so /cd and a shell cd both move it; root() only feeds "(root: X)".
   const where = await readWhere($)
   mem.lastWhere = `${where.cwd}\n${where.root ?? ''}`
+  // Before the helper, so its mode and accepted reading already count this session's.
+  const usage = await readUsage($, mem.lastHelperAt)
+  await writeRateCache($, usage, mem.lastHelperAt)
   try {
     const cwd: string = where.cwd
     const sessionId: string = await $.session.id()
@@ -182,8 +187,6 @@ async function refresh($: any, cfg: HudConfig) {
   } catch {
     agents = []
   }
-  const usage = await readUsage($)
-  await writeRateCache($, usage, mem.lastHelperAt)
   // Read whether or not the `rate` cell is on: /hud details always draws the usage rows from it.
   const rateHistory = await readRateHistory($, 'history', usage.rateResetsAt)
   const rate7History = await readRateHistory($, 'history-week', usage.rate7ResetsAt)
@@ -207,13 +210,21 @@ async function refresh($: any, cfg: HudConfig) {
   }))
 }
 
-async function readUsage($: any): Promise<Partial<Snapshot>> {
+async function readUsage($: any, now: number): Promise<Partial<Snapshot>> {
   try {
     const u = await $.session.usage()
-    return usagePart(u)
+    return stampedPart(u, now)
   } catch {
     return {}
   }
+}
+
+/** `usagePart` plus when each rate-limit reading was last brought or confirmed by a response (`now` in ms). */
+function stampedPart(u: any, now: number): Partial<Snapshot> {
+  const out = usagePart(u)
+  if (!Array.isArray(u?.rateLimits)) return out
+  mem.usageSeen = stampUsage(mem.usageSeen, out, typeof u.cost?.usd === 'number' ? u.cost.usd : null, now / 1000)
+  return { ...out, rateAsOf: mem.usageSeen.five?.asOf, rate7AsOf: mem.usageSeen.seven?.asOf }
 }
 
 function usagePart(u: any): Partial<Snapshot> {
@@ -241,9 +252,9 @@ function usagePart(u: any): Partial<Snapshot> {
  */
 async function writeRateCache($: any, usage: Partial<Snapshot>, now: number) {
   try {
-    const win = (used: number | null | undefined, resetsAt: number | null | undefined) =>
-      typeof used === 'number' ? { used_percentage: used, ...(typeof resetsAt === 'number' ? { resets_at: resetsAt } : {}) } : undefined
-    const body = JSON.stringify({ five_hour: win(usage.rateUsed, usage.rateResetsAt), seven_day: win(usage.rate7Used, usage.rate7ResetsAt) })
+    const win = (used: number | null | undefined, resetsAt: number | null | undefined, asOf: number | undefined) =>
+      typeof used === 'number' ? { used_percentage: used, ...(typeof resetsAt === 'number' ? { resets_at: resetsAt } : {}), ...(typeof asOf === 'number' ? { as_of: asOf } : {}) } : undefined
+    const body = JSON.stringify({ five_hour: win(usage.rateUsed, usage.rateResetsAt, usage.rateAsOf), seven_day: win(usage.rate7Used, usage.rate7ResetsAt, usage.rate7AsOf) })
     if (body === '{}') return
     if (body === mem.lastRateBody && now - mem.lastRateAt < RATE_CACHE_REFRESH_MS) return
     mem.lastRateBody = body
@@ -339,8 +350,10 @@ export const register: Register = on => {
 
   on('session.measure', async ($, e, next) => {
     try {
+      // Looked at even while the HUD is off: a reading's time is when it arrived, not when it was next drawn.
+      const part = stampedPart(e, await $.clock.now())
       const cfg = await read($, configAtom)
-      if (cfg.enabled) await update($, snapshotAtom, (prev: Snapshot) => ({ ...prev, ...usagePart(e) }))
+      if (cfg.enabled) await update($, snapshotAtom, (prev: Snapshot) => ({ ...prev, ...part }))
     } catch {
       /* ignore */
     }

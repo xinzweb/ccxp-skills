@@ -366,7 +366,32 @@ test('rate limits (5h and 7d) reach the cache file and the band shows DAY and WE
   const i = w.runs.findIndex(r => r.some(a => a.endsWith('hud-rate-cache.sh')))
   expect(i).toBeGreaterThanOrEqual(0)
   expect(w.runs[i]!.slice(-1)).toEqual(['write'])
-  expect(JSON.parse(w.stdins[i]!)).toEqual({ five_hour: { used_percentage: 80, resets_at: reset5 }, seven_day: { used_percentage: 34, resets_at: reset7 } })
+  // as_of 0: what is there at the first look has no known age
+  expect(JSON.parse(w.stdins[i]!)).toEqual({ five_hour: { used_percentage: 80, resets_at: reset5, as_of: 0 }, seven_day: { used_percentage: 34, resets_at: reset7, as_of: 0 } })
+  // the cache is written before the helper runs, so its mode already counts this reading
+  expect(i).toBeLessThan(w.runs.findIndex(r => r.some(a => a.endsWith('hud-data.sh'))))
+})
+
+test('a reading is stamped when a response confirms it: the session cost grew, not merely when the engine repeats it', async ($: any, on: any) => {
+  const w = fresh()
+  w.cfg = '{"fields": ["rate"]}'
+  w.helper = { exitCode: 0, stdout: HELPER_AP }
+  world($, on, w)
+  on('session.measure', (_: any, e: any) => ({ changed: e.changed }))
+  const reset7 = Math.floor(Date.now() / 1000) + 3 * 86400
+  const rateLimits = [{ kind: 'seven_day', percentUsed: 74, resetsAt: reset7 }]
+  w.usage = { startedAt: 0, context: { window: 200000, percent: 36 }, rateLimits, cost: { usd: 1 } }
+  const written = () => w.runs.flatMap((r, i) => (r.some(a => a.endsWith('hud-rate-cache.sh')) && r.at(-1) === 'write' ? [JSON.parse(w.stdins[i]!).seven_day] : []))
+  await $.session.start(START)
+  expect(written().at(-1).as_of).toBe(0)
+  await $.session.measure({ context: { window: 200000, percent: 40 }, rateLimits, cost: { usd: 1 }, changed: ['context'] }) // no response
+  await $.command.run({ command: 'hud', args: 'on' })
+  expect(written().at(-1).as_of).toBe(0)
+  w.now = 2_000_000 // the mod's clock, in ms
+  await $.session.measure({ context: { window: 200000, percent: 41 }, rateLimits, cost: { usd: 1.5 }, changed: ['context', 'cost'] }) // a response
+  w.usage = { ...w.usage, cost: { usd: 1.5 } }
+  await $.command.run({ command: 'hud', args: 'on' })
+  expect(written().at(-1).as_of).toBe(2000)
 })
 
 /**
@@ -378,7 +403,7 @@ test('rate limits (5h and 7d) reach the cache file and the band shows DAY and WE
  */
 const form1Width = (resetsAt: number) => {
   const at = formatResetShort(resetsAt, Date.now())!
-  return 4 + 10 + 1 + 3 + 2 + at.when.length + (at.zone ? 1 + at.zone.length : 0) // `DAY ` bar ` ` `80%` ` ↻when` ` zone`
+  return 4 + 10 + 1 + 3 + 2 + at.when.length + (at.zone ? 1 + at.zone.length : 0) + ' || WEEK --'.length // `DAY ` bar ` ` `80%` ` ↻when` ` zone`, then the unknown week
 }
 
 const USAGE_80 = () => {
@@ -515,7 +540,7 @@ for (const noColor of [true, false]) {
 }
 
 for (const noColor of [true, false]) {
-  test(`rollover ${noColor ? 'with NO_COLOR: the last-round cells lose the gray and stay normal weight' : 'keeps DAY: the helper rounds draw gray last-round cells, 0% used, reset --:--'}`, async ($: any, on: any) => {
+  test(`rollover ${noColor ? 'with NO_COLOR: the last-round cells lose the gray and stay normal weight' : 'keeps DAY: the helper rounds draw gray last-round cells and `--`, never 0%'}`, async ($: any, on: any) => {
     const w = fresh()
     w.cfg = '{"fields": ["rate"]}'
     const r = Math.floor(Date.now() / 1000) - 60
@@ -529,8 +554,8 @@ for (const noColor of [true, false]) {
     expect(cells.props.color).toBe(noColor ? undefined : LAST_ROUND_GRAY)
     expect(cells.props.bold).toBe(false)
     expect(cells.props.dimColor).toBe(noColor ? true : undefined)
-    expect(await band.find({ type: 'Text', text: /^0%$/ })).toBeDefined()
-    expect(await band.find({ type: 'Text', text: ' ↻--:--' })).toBeDefined()
+    expect(await band.find({ type: 'Text', text: '--' })).toBeDefined()
+    expect(await band.find({ type: 'Text', text: /0%|↻--:--/ })).toBeUndefined()
     await band.unmount()
   })
 }

@@ -339,7 +339,8 @@ export function parseHelper(stdout: string): HelperData | null {
   const usageMode: UsageMode | null = um && typeof um.mode === 'string' && COLOURS.includes(um.mode) && Array.isArray(um.windows)
     ? { mode: um.mode as UsageColour, windows: um.windows.slice(0, 2).flatMap((x: any): UsageModeWindow[] =>
         (x?.label === 'DAY' || x?.label === 'WEEK') && x.known === true && finite(x.used) && finite(x.p) && finite(x.fill) && COLOURS.includes(x.colour)
-          ? [{ label: x.label, known: true, used: x.used, p: Math.max(0, Math.min(10, x.p)), cell: Math.max(1, Math.min(10, Math.round(x.p))), fill: x.fill, colour: x.colour, ...(finite(x.runout_h) && x.runout_h >= 0 ? { runout_h: x.runout_h } : {}) }]
+          ? [{ label: x.label, known: true, used: x.used, p: Math.max(0, Math.min(10, x.p)), cell: Math.max(1, Math.min(10, Math.round(x.p))), fill: x.fill, colour: x.colour, ...(finite(x.runout_h) && x.runout_h >= 0 ? { runout_h: x.runout_h } : {}),
+              ...(finite(x.resets) ? { resets: x.resets } : {}), ...(finite(x.as_of) ? { as_of: x.as_of } : {}), ...(finite(x.since) && x.since > 0 ? { since: x.since } : {}), ...(x.stuck === true ? { stuck: true } : {}) }]
           : []) }
     : null
   const rc = r.rca
@@ -628,19 +629,43 @@ export function formatResetShort(resetsAt: number, nowMs: number, tz?: string, w
   return p === null ? null : { when: `${p.date ? `${p.date.slice(5)} ` : ''}${p.hm}`, zone: p.zone }
 }
 
-/**
- * One subscription window as the HUD knows it: percent used and the reset epoch (seconds), either may be unknown; `samples` are
- * its log samples and `prev` the window before it (the "last round"). `rolled`: the window expired and the new one is not known
- * yet (0% used, no reset time, only the last round to draw).
- */
-export type RateWindow = { label: string; used: number; resetsAt: number | null; sec: number; rolled?: true; samples?: ReadonlyArray<RateSample>; prev?: RateRound; mode?: UsageModeWindow; modeData?: true }
+/** One window of a session's own readings as last seen, with the time a response last brought or confirmed it (0: unknown). */
+type SeenWindow = { used: number; resets: number | null; asOf: number }
+/** What a session has seen of its own usage: the two windows and the session's cost so far (US dollars). */
+export type UsageSeen = { usd: number | null; five: SeenWindow | null; seven: SeenWindow | null }
 
 /**
- * The windows worth showing, 5-hour first. A live reading of the engine wins. Without one (the window expired, or the engine does
- * not report it yet) the window stays visible (T20261217-360919): the log's newest window while its reset is still ahead, else a
- * rolled window at 0% used whose last round is the expired one. Nothing known at all (API-key login) means no window.
+ * Tells a new reading from a repeat (T20261229-272826). The engine hands out the last response's numbers for as long as the
+ * session is idle, so the rate cache needs to know when each was read: now when the number or reset changed, the window
+ * appeared, or the session's cost grew (a response arrived and confirmed it); else the time kept before. What is already
+ * there at the first look (a reloaded mod) has no known age: 0.
  */
-export function rateWindows(snap: Pick<Snapshot, 'rateUsed' | 'rateResetsAt' | 'rate7Used' | 'rate7ResetsAt' | 'rateHistory' | 'rate7History' | 'helper'>, nowMs: number): RateWindow[] {
+export function stampUsage(prev: UsageSeen | null, usage: Partial<Pick<Snapshot, 'rateUsed' | 'rateResetsAt' | 'rate7Used' | 'rate7ResetsAt'>>, usd: number | null, nowSec: number): UsageSeen {
+  const answered = prev !== null && prev.usd !== null && usd !== null && usd > prev.usd
+  const see = (before: SeenWindow | null | undefined, used: number | null | undefined, resets: number | null | undefined): SeenWindow | null => {
+    if (typeof used !== 'number') return null
+    const at = resets ?? null
+    if (prev === null) return { used, resets: at, asOf: 0 }
+    const isNews = !before || before.used !== used || before.resets !== at || answered
+    return { used, resets: at, asOf: isNews ? Math.floor(nowSec) : before.asOf }
+  }
+  return { usd: usd ?? prev?.usd ?? null, five: see(prev?.five, usage.rateUsed, usage.rateResetsAt), seven: see(prev?.seven, usage.rate7Used, usage.rate7ResetsAt) }
+}
+
+/**
+ * One subscription window as the HUD knows it: percent used and the reset epoch (seconds), either may be unknown; `samples` are
+ * its log samples and `prev` the window before it (the "last round"). `unknown`: there is no reading of the current window (it
+ * expired and the new one is not known yet, or the engine never reported it): no number is shown, only the last round.
+ */
+export type RateWindow = { label: string; used: number; resetsAt: number | null; sec: number; unknown?: true; samples?: ReadonlyArray<RateSample>; prev?: RateRound; mode?: UsageModeWindow; modeData?: true }
+
+/**
+ * The windows worth showing, 5-hour first. The rate cache's accepted reading (all sessions of the profile) wins over this
+ * session's own unless that one is newer; without the cache the engine's reading stands. Without either (the window expired, or
+ * the engine does not report it) the window stays visible (T20261217-360919): the log's newest window while its reset is still
+ * ahead, else an unknown window whose last round is the expired one. Nothing known of either window (API-key login) means none.
+ */
+export function rateWindows(snap: Pick<Snapshot, 'rateUsed' | 'rateResetsAt' | 'rate7Used' | 'rate7ResetsAt' | 'rateAsOf' | 'rate7AsOf' | 'rateHistory' | 'rate7History' | 'helper'>, nowMs: number): RateWindow[] {
   const out: RateWindow[] = []
   const now = nowMs / 1000
   const add = (label: string, used: number | null, resetsAt: number | null, sec: number, samples: ReadonlyArray<RateSample> | undefined, rounds: ReadonlyArray<RateRound>) => {
@@ -652,16 +677,27 @@ export function rateWindows(snap: Pick<Snapshot, 'rateUsed' | 'rateResetsAt' | '
     }
     // the expired reading itself is the last round when the log has nothing as new
     const newest = known && (rounds[0] === undefined || rounds[0].r < resetsAt! - ROUND_SKEW_SEC) ? { r: resetsAt!, s: samples ?? [] } : rounds[0]
-    if (newest === undefined) return
-    if (newest.r - now > 0) out.push({ label, used: Math.max(0, newest.u ?? 0, ...newest.s.map(x => x.u)), resetsAt: newest.r, sec, samples: newest.s, prev: rounds[1] })
-    else out.push({ label, used: 0, resetsAt: null, sec, rolled: true, prev: newest })
+    // the newest number, not the highest: a window can be set back
+    const latest = newest === undefined ? undefined : newest.u ?? newest.s[newest.s.length - 1]?.u
+    if (newest !== undefined && newest.r - now > 0 && latest !== undefined) out.push({ label, used: latest, resetsAt: newest.r, sec, samples: newest.s, prev: rounds[1] })
+    else out.push({ label, used: 0, resetsAt: null, sec, unknown: true, prev: newest })
+  }
+  /** `add` with the cache's accepted reading in place of the session's own, unless the session's is newer. */
+  const addAccepted = (label: string, mode: 'DAY' | 'WEEK', used: number | null, resetsAt: number | null, asOf: number | undefined, sec: number, samples: ReadonlyArray<RateSample> | undefined, rounds: ReadonlyArray<RateRound>) => {
+    const m = modeOf(mode)
+    const live = used !== null && (resetsAt === null || resetsAt > now)
+    const accepted = m?.resets !== undefined && m.resets > now && (!live || (m.as_of ?? 0) >= (asOf ?? 0))
+    if (!accepted) return add(label, used, resetsAt, sec, samples, rounds)
+    const same = resetsAt !== null && Math.abs(resetsAt - m.resets!) <= ROUND_SKEW_SEC
+    add(label, m.used, m.resets!, sec, same ? samples : rounds.find(x => Math.abs(x.r - m.resets!) <= ROUND_SKEW_SEC)?.s, rounds)
   }
   const modeOf = (label: 'DAY' | 'WEEK') => snap.helper?.usage_mode?.windows.find(m => m.label === label)
-  add('5h', snap.rateUsed, snap.rateResetsAt, RATE_WINDOW_SEC, snap.rateHistory, snap.helper?.rate_rounds?.five_hour ?? [])
-  add('7d', snap.rate7Used, snap.rate7ResetsAt, RATE_WINDOW_7D_SEC, snap.rate7History, snap.helper?.rate_rounds?.seven_day ?? [])
-  // the runout marker and colour of a window come from usage-mode.sh (one formula); a rolled window has none: GREEN, marker on cell 10
+  addAccepted('5h', 'DAY', snap.rateUsed, snap.rateResetsAt, snap.rateAsOf, RATE_WINDOW_SEC, snap.rateHistory, snap.helper?.rate_rounds?.five_hour ?? [])
+  addAccepted('7d', 'WEEK', snap.rate7Used, snap.rate7ResetsAt, snap.rate7AsOf, RATE_WINDOW_7D_SEC, snap.rate7History, snap.helper?.rate_rounds?.seven_day ?? [])
+  if (out.every(w => w.unknown && w.prev === undefined)) return []
+  // the runout marker and colour of a window come from usage-mode.sh (one formula); an unknown window has none
   for (const w of out) {
-    w.mode = w.rolled ? undefined : modeOf(w.label === '5h' ? 'DAY' : 'WEEK')
+    w.mode = w.unknown ? undefined : modeOf(w.label === '5h' ? 'DAY' : 'WEEK')
     if (snap.helper?.usage_mode) w.modeData = true // the helper answered: a window it does not list is GREEN, not a case for the old rule
   }
   return out
@@ -734,7 +770,7 @@ function cellLevels(samples: ReadonlyArray<RateSample>, start: number, cellSec: 
  * 1 hour for the 5-hour window, 7 cells of 1 day for the 7-day one. Glyph `▁▂▃▄▅▆▇█` = `min(7, floor(used / 12.5))` on a
  * fixed 0-100 scale. Cells this round has reached come from its own samples (the current one from the live reading `used`);
  * cells still to come show the same cell of the last round `prev` (T20261217-360919). `·` = no sample (a gap, never zero).
- * `resetsAt` null is a rolled window: nothing reached yet, every cell is the last round.
+ * `resetsAt` null is an unknown window: nothing reached yet, every cell is the last round.
  */
 export function usageStripCells(samples: ReadonlyArray<RateSample> | undefined, used: number, resetsAt: number | null, nowMs: number, windowSec: number = RATE_WINDOW_SEC, prev?: RateRound): StripCell[] {
   const week = windowSec === RATE_WINDOW_7D_SEC
@@ -791,12 +827,14 @@ const markerOf = (w: RateWindow): number => w.mode?.p ?? 10
 
 const MODE_TONE: Record<UsageColour, Tone> = { GREEN: 'success', AMBER: 'warning', RED: 'error' }
 /** A window's tone: the colour usage-mode.sh gives it (GREEN, AMBER, RED); without that data the older projection rule. */
-const toneOf = (w: RateWindow, nowMs: number): Tone => (w.mode ? MODE_TONE[w.mode.colour] : w.rolled || w.modeData ? 'success' : usageTone(w.used, w.resetsAt, nowMs, w.sec))
+const toneOf = (w: RateWindow, nowMs: number): Tone => (w.mode ? MODE_TONE[w.mode.colour] : w.unknown || w.modeData ? 'success' : usageTone(w.used, w.resetsAt, nowMs, w.sec))
 
 const SEP_BOX: Seg = { text: ' │ ', dim: true }
 
 /** Label of each usage line, padded to one width (owner's choice; it replaces d166/d167's "no window label" for these two lines). */
 const USAGE_LABEL: Record<string, string> = { '5h': 'DAY  ', '7d': 'WEEK ' }
+/** The sign of a window without a reading: never `0%`, which reads as measured. */
+const UNKNOWN_SIGN = '--'
 /** The strip column: the 7-cell week strip; the 5-cell 5-hour one is padded to it. */
 const STRIP_COLUMNS = RATE_WINDOW_7D_SEC / RATE_WEEK_CELL_SEC
 
@@ -813,14 +851,14 @@ function usageLine(w: RateWindow, nowMs: number, form: UsageForm): Seg[] {
   const tone = toneOf(w, nowMs)
   const used = usedOf(w)
   const label: Seg = { text: USAGE_LABEL[w.label]! }
-  if (w.resetsAt === null && !w.rolled) return [label, { text: `${used}% used`, color: tone }]
+  if (w.resetsAt === null && !w.unknown) return [label, { text: `${used}% used`, color: tone }]
   const week = w.sec === RATE_WINDOW_7D_SEC
   const clock = w.resetsAt === null ? null : formatResetClock(w.resetsAt, nowMs, undefined, week)
-  const reset: Seg[] = w.rolled ? [{ text: 'reset not known yet', dim: true }] : clock !== null ? [{ text: `reset ${clock}` }] : []
-  const pct: Seg = { text: `${used}%`.padStart(4), color: tone }
+  const reset: Seg[] = w.unknown ? [{ text: 'no reading yet', dim: true }] : clock !== null ? [{ text: `reset ${clock}` }] : []
+  const pct: Seg = w.unknown ? { text: UNKNOWN_SIGN.padStart(4) } : { text: `${used}%`.padStart(4), color: tone }
   if (form === 3) return [label, pct]
-  if (form === 2) return [label, { text: '█', color: tone }, { text: ' ' }, pct, ...(reset.length ? [{ text: ' · ', dim: true }, ...reset] : [])]
-  const bar: Seg = { text: usageBar(used, markerOf(w)), color: tone }
+  if (form === 2) return [label, ...(w.unknown ? [] : [{ text: '█', color: tone }, { text: ' ' }]), pct, ...(reset.length ? [{ text: ' · ', dim: true }, ...reset] : [])]
+  const bar: Seg = w.unknown ? { text: ' '.repeat(10) } : { text: usageBar(used, markerOf(w)), color: tone }
   const tail: Seg[] = [bar, { text: ' ' }, pct, ...(reset.length ? [SEP_BOX, ...reset] : [])]
   if (form === 1) return [label, ...tail]
   const strip = stripSegs(w, nowMs)
@@ -833,6 +871,14 @@ function runoutSegs(w: RateWindow, nowMs: number): Seg[] {
   const h = w.mode?.runout_h
   if (h === undefined || usedOf(w) >= 100) return []
   return [{ text: ` · runs out in ${formatRunout(h)}`, color: toneOf(w, nowMs) }]
+}
+
+/** ` · week reading unchanged since 14:00` of a window (details), with a mark when hours of requests have not moved it. */
+function sinceSegs(w: RateWindow, nowMs: number): Seg[] {
+  const since = w.mode?.since
+  if (since === undefined) return []
+  const text = ` · ${w.label === '5h' ? 'day' : 'week'} reading unchanged since ${formatStamp(since, nowMs)}`
+  return [w.mode?.stuck ? { text: `${text}, although requests were made`, color: 'warning' } : { text, dim: true }]
 }
 
 /** Words of the effect of each mode (degree of parallelism; the dispatcher always stays on opus). */
@@ -867,7 +913,7 @@ export function usageLines(snap: Snapshot, width: number, nowMs: number, details
     lines = at(form)
   }
   if (!details) return lines
-  const rows = lines.map((l, i) => [...l, ...runoutSegs(ws[i]!, nowMs)])
+  const rows = lines.map((l, i) => [...l, ...runoutSegs(ws[i]!, nowMs), ...sinceSegs(ws[i]!, nowMs)])
   const m = snap.helper?.usage_mode?.mode
   return m === undefined ? rows : [...rows, [{ text: 'MODE ' }, { text: `${MODE_DOT[m]} ${m} (${MODE_DOP[m]})`, color: MODE_TONE[m] }]]
 }
@@ -880,18 +926,20 @@ const SEP_WINDOWS: Seg = { text: ' || ', dim: true }
 /**
  * One window of the merged row, without its zone: the zone is named once at the end of the row (`usageRow`), so it comes back apart.
  * Same forms as `usageLine`, but nothing is padded or aligned (the windows share a row): 0 `strip bar pct% ↻when`, 1 `bar pct% ↻when`,
- * 2 `fill pct% ↻when`, 3 `pct%`. A window with no reset time is `42% used` in every form; a rolled one says `↻--:--`.
+ * 2 `fill pct% ↻when`, 3 `pct%`. A window with no reset time is `42% used` in every form; one without a reading is `DAY --`
+ * (form 0 keeps the strip of the last round before the sign).
  */
 function usagePiece(w: RateWindow, nowMs: number, form: UsageForm): { segs: Seg[]; zone: string } {
   const tone = toneOf(w, nowMs)
   const used = usedOf(w)
   const label: Seg = { text: ROW_LABEL[w.label]! }
-  if (w.resetsAt === null && !w.rolled) return { segs: [label, { text: `${used}% used`, color: tone }], zone: '' }
+  if (w.unknown) return { segs: [label, ...(form === 0 && w.prev ? [...stripSegs(w, nowMs), { text: ' ' }] : []), { text: UNKNOWN_SIGN }], zone: '' }
+  if (w.resetsAt === null) return { segs: [label, { text: `${used}% used`, color: tone }], zone: '' }
   const week = w.sec === RATE_WINDOW_7D_SEC
   const reset = w.resetsAt === null ? null : formatResetShort(w.resetsAt, nowMs, undefined, week)
   const pct: Seg = { text: `${used}%`, color: tone }
   if (form === 3) return { segs: [label, pct], zone: '' }
-  const at: Seg[] = w.rolled ? [{ text: ` ${RESET_GLYPH}--:--`, dim: true }] : reset !== null ? [{ text: ` ${RESET_GLYPH}${reset.when}` }] : []
+  const at: Seg[] = reset !== null ? [{ text: ` ${RESET_GLYPH}${reset.when}` }] : []
   const zone = reset?.zone ?? ''
   if (form === 2) return { segs: [label, { text: '█', color: tone }, { text: ' ' }, pct, ...at], zone }
   const bar: Seg = { text: usageBar(used, markerOf(w)), color: tone }
