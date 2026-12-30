@@ -13,7 +13,7 @@
 #     waits = external depends_on entries (owner-decision, person:x, ...): the task stays listed, the owner may be the one to act
 #     claim = mine | peer:<who> | reclaimable:<who>, "-" when unclaimed
 #   Deadlines (soonest first), Waits that hold tasks (entry: ids), Read first (up to five ids)
-# pos = the line in queue.md (a skipped line leaves a gap); "+" = open task the queue does not list.
+# pos = the entry number in queue.md (an entry skipped as a duplicate or without a file leaves a gap); "+" = open task the queue does not list.
 # Open = a dev/TODO file whose status is not Done/Revisit/Parked and whose type is not `event`.
 set -euo pipefail
 
