@@ -90,10 +90,10 @@ Design approved in-conversation 2026-12-30 (the owner's "535 做" on the review;
 
 ## Closed (2026-12-30)
 
-- Shipped in the PR of branch `t20261230-324379-queue-link-day-claim-2`; filing was PR #923, the claim PR #925.
+- Shipped in the PR that carries this move (filing PR #923, claim PR #925).
 - All Done criteria met; each is mapped to a test above. 108 related bats files, run one at a time, passed.
 - An independent review of the diff found four faults (non-ASCII task file names in the queue check, a takeover judged from the wrong repo, two claim tests calling `gh`, an unstaged queue line in `park`); all mended with tests.
-- The close of T20261230-420751, made while this task ran, again left its row: the fault this task mends. Its row is gone with this PR.
+- The closes of T20261230-420751 and T20261230-413311, made while this task ran, again left their rows: the fault this task mends. Both rows are gone with this PR.
 - Quality regression (shellcheck_error,shellcheck_warning,shellcheck_info,max_fn_lines,file_loc,design_score): totals over the 62 touched files against a smaller earlier set; no file had more shellcheck warnings than on main at the check, and the growth in lines is tests and the new check and remote reader.
 - No follow-up tasks filed. No version bump, tag or release (waits for the owner's word).
 
