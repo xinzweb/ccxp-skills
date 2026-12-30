@@ -1,13 +1,13 @@
 ---
-status: In Progress
+status: Done
 estimation: 3
 source: owner request, 2026-12-30, first batch of a review of ccxp ("535 做"), point 5
 description: Local lane keeps a right answer with text around its JSON, and judges memory by the sum with a guard during a run
 type: bug
 related: T20261227-136118, T20261226-246737
-claimed_by: cc1-9f320372:74683ad3ecdba1e3
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-28
 ---
 
@@ -75,3 +75,24 @@ scheduled: 2026-12-28
 | `agent-pairing/scripts/local_direct.py` | `json_body`, `in_a_string`, the dropped-text word |
 | `agent-pairing/local-lane.md` | the rule, the guard, the switch |
 | `tests/local_job.bats`, `tests/local_code.bats`, `tests/local_stub_ollama.py` | tests and stubs |
+
+## Closed (2026-12-30)
+
+- Shipped in PR #926 (rebase merge, `e0d4b623`..`7d020f6f` on `main`); all required checks passed
+- `tests/local_job.bats` 96 of 96 under Python 3.14 and 3.9; real runs on one Mac: `room 20` exit 0, one small `extract` done
+- Independent review of PR #926, three rounds: picture answers, three kinds of virtual machine, two double counts and a quote mark mended; clean bill on the final head
+- The original loss of a right `extract` answer was already mended in v10.12.0; this adds the note, `batch`, and the refusal of quoted JSON
+- Left open, on the safe side or unverifiable here:
+  - A lone quote mark before the JSON plus a later one still refuses
+  - A virtual machine of unknown size counts as half the Mac, so a Docker Desktop beside the lane may refuse a large job; `memory_guard` switches the guard only
+  - The OrbStack, Docker VMM and UTM process names are not checked on an installed app
+- Not released: no version bump and no tag
+- Quality: `design_score` 92, no regression
+- No follow-up task
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): yes - new tests seen failing before each change, the review fixes too
+- Verification (`/check done`): no separate skill run - bats, the real runs and the merge gate above
+- Diagnosing bugs (`/diagnose`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): no - each finding was checked with a failing test before the fix
