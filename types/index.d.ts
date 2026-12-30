@@ -399,9 +399,6 @@ export type UsageModeWindow = {
   /** The accepted reading of the rate cache: its reset time and when a response last brought or confirmed it (epoch seconds, 0 unknown). */
   resets?: number
   as_of?: number
-  /** When the reading last changed, and whether hours of responses have left it unchanged since. */
-  since?: number
-  stuck?: boolean
 }
 export type UsageMode = { mode: UsageColour; windows: ReadonlyArray<UsageModeWindow> }
 export type RateRound = { r: number; s: ReadonlyArray<{ t: number; u: number }>; u?: number }

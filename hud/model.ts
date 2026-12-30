@@ -340,7 +340,7 @@ export function parseHelper(stdout: string): HelperData | null {
     ? { mode: um.mode as UsageColour, windows: um.windows.slice(0, 2).flatMap((x: any): UsageModeWindow[] =>
         (x?.label === 'DAY' || x?.label === 'WEEK') && x.known === true && finite(x.used) && finite(x.p) && finite(x.fill) && COLOURS.includes(x.colour)
           ? [{ label: x.label, known: true, used: x.used, p: Math.max(0, Math.min(10, x.p)), cell: Math.max(1, Math.min(10, Math.round(x.p))), fill: x.fill, colour: x.colour, ...(finite(x.runout_h) && x.runout_h >= 0 ? { runout_h: x.runout_h } : {}),
-              ...(finite(x.resets) ? { resets: x.resets } : {}), ...(finite(x.as_of) ? { as_of: x.as_of } : {}), ...(finite(x.since) && x.since > 0 ? { since: x.since } : {}), ...(x.stuck === true ? { stuck: true } : {}) }]
+              ...(finite(x.resets) ? { resets: x.resets } : {}), ...(finite(x.as_of) ? { as_of: x.as_of } : {}) }]
           : []) }
     : null
   const rc = r.rca
@@ -873,14 +873,6 @@ function runoutSegs(w: RateWindow, nowMs: number): Seg[] {
   return [{ text: ` · runs out in ${formatRunout(h)}`, color: toneOf(w, nowMs) }]
 }
 
-/** ` · week reading unchanged since 14:00` of a window (details), with a mark when hours of requests have not moved it. */
-function sinceSegs(w: RateWindow, nowMs: number): Seg[] {
-  const since = w.mode?.since
-  if (since === undefined) return []
-  const text = ` · ${w.label === '5h' ? 'day' : 'week'} reading unchanged since ${formatStamp(since, nowMs)}`
-  return [w.mode?.stuck ? { text: `${text}, although requests were made`, color: 'warning' } : { text, dim: true }]
-}
-
 /** Words of the effect of each mode (degree of parallelism; the dispatcher always stays on opus). */
 const MODE_DOP: Record<UsageColour, string> = { GREEN: 'no new cap', AMBER: '1 job at a time', RED: 'no new jobs' }
 const MODE_LETTER: Record<UsageColour, string> = { GREEN: 'G', AMBER: 'A', RED: 'R' }
@@ -913,7 +905,7 @@ export function usageLines(snap: Snapshot, width: number, nowMs: number, details
     lines = at(form)
   }
   if (!details) return lines
-  const rows = lines.map((l, i) => [...l, ...runoutSegs(ws[i]!, nowMs), ...sinceSegs(ws[i]!, nowMs)])
+  const rows = lines.map((l, i) => [...l, ...runoutSegs(ws[i]!, nowMs)])
   const m = snap.helper?.usage_mode?.mode
   return m === undefined ? rows : [...rows, [{ text: 'MODE ' }, { text: `${MODE_DOT[m]} ${m} (${MODE_DOP[m]})`, color: MODE_TONE[m] }]]
 }

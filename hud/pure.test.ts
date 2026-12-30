@@ -3833,19 +3833,21 @@ test('before the first engine reading, a window set back shows the newest log sa
 })
 
 test('parseHelper keeps the times of a usage-mode window', () => {
-  const win = { label: 'WEEK', known: true, used: 4, p: 10, cell: 10, fill: 0.4, colour: 'GREEN', resets: 2000, as_of: 1500, since: 1200, stuck: true }
+  const win = { label: 'WEEK', known: true, used: 4, p: 10, cell: 10, fill: 0.4, colour: 'GREEN', resets: 2000, as_of: 1500 }
   const got = parseHelper(JSON.stringify({ branch: 'main', usage_mode: { mode: 'GREEN', windows: [win] } }))!
-  expect(got.usage_mode!.windows[0]).toMatchObject({ resets: 2000, as_of: 1500, since: 1200, stuck: true })
+  expect(got.usage_mode!.windows[0]).toMatchObject({ resets: 2000, as_of: 1500 })
 })
 
-test('details: since when a reading is unchanged, with a mark when requests did not move it; the band stays as it is', () => {
-  const resets = RATE_NOW / 1000 + 86400
-  const snap = (over: object) => fullSnap({ rate7Used: 4, rate7ResetsAt: resets, ...modeWeek({ resets, as_of: 1, since: RATE_NOW / 1000 - 7200, ...over }) }) as any
-  const week = (s: any) => detailRows(s, NOCI, 300, RATE_NOW).find(r => r.map(g => g.text).join('').includes('WEEK '))!
-  const plain = week(snap({})).map(g => g.text).join('')
-  expect(plain).toMatch(/ · week reading unchanged since (\d\d-\d\d )?\d\d:\d\d/)
-  expect(plain).not.toContain('although')
-  const marked = week(snap({ stuck: true })).find(g => g.text.includes('unchanged since'))!
-  expect([marked.text.endsWith(', although requests were made'), marked.color]).toEqual([true, 'warning'])
-  expect(text(bandRows(snap({ stuck: true }), { ...NOCI, fields: ['rate'] } as any, 300, RATE_NOW))).not.toContain('unchanged')
+test('neither the band nor details says since when a reading is unchanged (usage-mode.sh --explain does)', () => {
+  const r5 = RATE_NOW / 1000 + 7200
+  const r7 = RATE_NOW / 1000 + 86400
+  // what usage-mode.sh --json hands over for two readings that stayed through hours of requests
+  const win = (label: string, resets: number) => ({ label, known: true, used: 4, p: 10, cell: 10, fill: 0.4, colour: 'GREEN', resets, as_of: 1, since: RATE_NOW / 1000 - 7200, stuck: true })
+  const helper = parseHelper(JSON.stringify({ branch: 'main', usage_mode: { mode: 'GREEN', windows: [win('DAY', r5), win('WEEK', r7)] } }))!
+  const s = fullSnap({ rateUsed: 4, rateResetsAt: r5, rate7Used: 4, rate7ResetsAt: r7, helper }) as any
+  expect(text(detailRows(s, NOCI, 300, RATE_NOW))).toMatch(/DAY  .*\n.*WEEK /) // the two rows the text was on are drawn
+  for (const cols of [40, 80, 120, 300]) {
+    const drawn = [text(bandRows(s, NOCI, cols, RATE_NOW)), text(detailRows(s, NOCI, cols, RATE_NOW)), compactLine(s, NOCI)].join(' ')
+    expect(drawn.replace(/\s+/g, ' ')).not.toMatch(/reading unchanged|unchanged since|although requests/)
+  }
 })
