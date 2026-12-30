@@ -120,7 +120,8 @@ function todo-claim-state() {
   fi
   local line status claimed_by
   # Read the claim from the backlog's own dev/TODO (the pointed-at clone, or ".").
-  line="$(TASK_CLAIM_DIR="${TASK_CLAIM_DIR:-${TODO_QUEUE_DIR:-.}/dev/TODO}" bash "$repo_root/_session/task_claim.sh" read "$id" 2>/dev/null || true)"
+  local claim_dir="${TASK_CLAIM_DIR:-${TODO_QUEUE_DIR:-.}/dev/TODO}"
+  line="$(TASK_CLAIM_DIR="$claim_dir" bash "$repo_root/_session/task_claim.sh" read "$id" 2>/dev/null || true)"
   status="${line%%$'\t'*}"
   if [ "$line" = "$status" ]; then
     claimed_by=""
@@ -138,7 +139,7 @@ function todo-claim-state() {
     return 0
   fi
   local verdict
-  verdict="$(bash "$repo_root/_session/task_claim.sh" reclaimable "$id" 2>/dev/null || true)"
+  verdict="$(TASK_CLAIM_DIR="$claim_dir" bash "$repo_root/_session/task_claim.sh" reclaimable "$id" 2>/dev/null || true)"
   if [ "$verdict" = "reclaimable" ]; then
     printf 'reclaimable:%s\n' "$claimed_by"
   else
