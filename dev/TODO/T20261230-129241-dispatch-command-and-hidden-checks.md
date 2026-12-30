@@ -1,9 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: owner, 2026-12-30, on a six-point review of ccxp
 type: bug
 description: One command starts a job and refuses a missing part; hidden acceptance checks are kept where a job does not see them
+claimed_by: cc1-9f320372:a836c1a790160d4f
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-28
 ---
 
 # T20261230-129241: One dispatch command, and hidden checks a job does not see
