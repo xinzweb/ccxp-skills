@@ -1,8 +1,12 @@
 ---
-status: Open
+status: In Progress
 estimation: 3
 source: owner, 2026-12-30, on a review of ccxp in six points, "535 做" (do the first batch); this task is point 4 and three of the small faults of point 5
 description: Closing a task takes its queue row out on every path; task links are right with an SSH host alias; the standup counts merged PRs by the local day; reclaimable and acquire give one judgment
+claimed_by: cc1-9f320372:f2457942f918a872
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-28
 ---
 
 # T20261230-324379: queue rows, task links, the standup day and the claim judgment
