@@ -64,6 +64,8 @@
 #                                  inside the per-file write lock; a holder that changed
 #                                  while acquire ran is refused unless --force. A person's
 #                                  name as holder is never taken without --force.
+#                                  A task file in another repo than the current directory is
+#                                  never judged stale from here: run acquire from that repo.
 #                                  --force is MANUAL-ONLY (owner words required); no skill
 #                                  script passes it. Unknown flag: exit 64.
 #                                  LOCAL-ONLY: acquire edits the working-tree file and
