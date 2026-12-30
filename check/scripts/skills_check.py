@@ -780,6 +780,7 @@ def gate(a):
         def keys(items):
             rows = [dict({k: f.get(k) for k in ("unit", "file", "line", "what", "severity")},
                          id="r" + digest("%s|%s|%s" % (f.get("unit"), f.get("file"), f.get("what")))) for f in items]
+            rows.sort(key=lambda r: -SEVERITIES.index(r["severity"]))     # the worst of a repeat is the one kept
             return list({r["id"]: r for r in rows}.values())
 
         emit({"date": scan.get("date"), "commit": scan.get("commit"), "only": scan.get("only"), "counts": counts,

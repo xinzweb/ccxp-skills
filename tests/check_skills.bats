@@ -334,11 +334,11 @@ later() { python3 "$SC" scan --repo "$R" --date 2027-07-01 --out "$BATS_TEST_TMP
 
 @test "one finding reported twice is one recheck, also from an old record that holds it twice" {
   scan
-  list "$(finding a medium 1)" "$(finding b medium 2 | sed 's/"w b"/"w a"/')" >"$BATS_TEST_TMPDIR/f.json"
+  list "$(finding a medium 1)" "$(finding b low 2 | sed 's/"w b"/"w a"/')" >"$BATS_TEST_TMPDIR/f.json"
   list "$(verdict a v1 proven)" "$(verdict b v1 proven)" >"$BATS_TEST_TMPDIR/v.json"
   d="$R/dev/quality/skill-review-2027-04-01"; mkdir -p "$d"
   gate --record "$d/findings.json" >/dev/null
-  [ "$(jq -r '.reviewed | length' "$d/findings.json")" = 1 ]
+  [ "$(jq -r '.reviewed | map(.severity) | join(",")' "$d/findings.json")" = medium ]
   jq '.reviewed += .reviewed' "$d/findings.json" >"$d/twice" && mv "$d/twice" "$d/findings.json"
   later
   id="$(q '.previous.recheck[0].id')"
