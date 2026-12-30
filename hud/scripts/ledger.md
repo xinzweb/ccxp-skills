@@ -18,6 +18,7 @@ bash <plugin>/hud/scripts/ledger.sh queue add <n> "<title>" --context <abs-path>
 bash <plugin>/hud/scripts/ledger.sh queue list [--json]                          # queued rows, oldest first (TSV: job title queued_at agent flags context prompt)
 bash <plugin>/hud/scripts/ledger.sh queue pop                                    # oldest queued row becomes a running row; prints it as JSON (exit 3 when empty)
 bash <plugin>/hud/scripts/ledger.sh queue drop <n>                               # cancel a queued row and its saved prompt
+bash <plugin>/hud/scripts/ledger.sh queue back <n>                               # a running row whose Agent call was refused: back to the queue
 bash <plugin>/hud/scripts/ledger.sh set-started <n> HH:MM                         # fix a row's start time (also: start ... --started-at HH:MM)
 bash <plugin>/hud/scripts/ledger.sh resumed <n>                                  # count a restart of r<n>; the number is kept
 bash <plugin>/hud/scripts/ledger.sh park <k> [--context <abs-path>] [--title "<t>"]   # k<k> parked (k5 or 5); re-park updates

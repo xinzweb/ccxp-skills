@@ -144,3 +144,9 @@ other() { echo "the brief" | bash "$LEDGER" start 1 "Other" --agent general-purp
   hook "#3 Fix it"
   refused "RED: no new jobs" "dispatch.sh requeue 3"
 }
+
+@test "an autopilot cycle is let through before its row exists" {
+  other
+  hook "#5 autopilot cycle"
+  allowed
+}

@@ -351,3 +351,53 @@ one_line_about() { # <word>
   [[ "$(field .launch)" == *"job-launch.sh 1 "*"$CTX/job1-prompt.md"* ]]
   [ "$(field '.agent // "none"')" = none ]
 }
+
+@test "requeue after the usage mode changed keeps the job and its brief: nothing is finished before it is queued" {
+  bats_require_minimum_version 1.5.0
+  export CCXP_ROUTE="" CCXP_LOCAL_CONFIG="$T/local.json" CCXP_LOCAL_DIR="$T/lane"
+  echo '{}' >"$T/local.json"
+  full; with --class review; go
+  [ "$status" -eq 0 ] || { echo "$stderr"; false; }
+  local prompt
+  prompt="$(jq -r '.running[0].prompt' "$CCXP_LEDGER_FILE")"
+  usage AMBER
+  run --separate-stderr bash "$DISPATCH" requeue 1
+  [ "$status" -eq 0 ] || { echo "$stderr"; false; }
+  [ "$(jq -r '.queued[0].job' "$CCXP_LEDGER_FILE")" = 1 ]
+  [ "$(jq -r '.running | length' "$CCXP_LEDGER_FILE")" = 0 ]
+  [ -s "$prompt" ]
+  [ "$(jq -r '.queued[0].prompt' "$CCXP_LEDGER_FILE")" = "$prompt" ]
+}
+
+@test "a routing refusal says how to come back with the same number" {
+  bats_require_minimum_version 1.5.0
+  export CCXP_ROUTE="" CCXP_LOCAL_CONFIG="$T/local.json" CCXP_LOCAL_DIR="$T/lane"
+  echo '{}' >"$T/local.json"
+  usage AMBER
+  full; with --class lookup; go
+  [ "$status" -eq 4 ]
+  [[ "$stderr" == *"--number 1"* ]]
+}
+
+@test "a slash command as the goal gets no second task: /drive T<id> is the task" {
+  bats_require_minimum_version 1.5.0
+  mkdir -p "$REPO/dev/TODO"
+  printf '/drive T20261121-412600\n' >"$T/goal.txt"
+  full; go
+  [ "$status" -eq 0 ] || { echo "$stderr"; false; }
+  ! grep -q '/task new' "$(field .brief)"
+  [ "$(jq -r '.running[0].task' "$CCXP_LEDGER_FILE")" = T20261121-412600 ]
+  printf '/pr address 42\n' >"$T/goal.txt"
+  full; with --title "Land it"; go
+  [ "$status" -eq 0 ] || { echo "$stderr"; false; }
+  ! grep -q '/task new' "$(field .brief)"
+  [ -n "$(jq -r '.running[1].no_task' "$CCXP_LEDGER_FILE")" ]
+}
+
+@test "a checks section in the goal is refused unless both come on stdin: hidden checks never reach the brief" {
+  bats_require_minimum_version 1.5.0
+  printf 'Do it.\n=== CHECKS ===\n%s\n' "$CHECKS" >"$T/goal.txt"
+  full; without --checks; ARGS+=(--no-checks later); go
+  one_line_about "=== CHECKS ==="
+  nothing_left
+}

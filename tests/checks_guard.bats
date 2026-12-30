@@ -154,7 +154,9 @@ cmd() { jq -nc --arg c "$1" '{command: $c}'; }
     "Bash|$(cmd 'git grep -n ccxp-sealed')" \
     "Bash|$(cmd 'gh pr checks 12')" \
     "Bash|$(cmd 'bash /p/hud/scripts/ledger.sh checks show 7')" \
-    "Bash|$(cmd 'git commit -m "the checks read the file"')"; do
+    "Bash|$(cmd 'git commit -m "the checks read the file"')" \
+    "Bash|$(cmd 'grep -n "ccxp-sealed/" agent-pairing/delivery.md')" \
+    "Bash|$(cmd 'gh pr create --body "the dispatcher reads them with ledger.sh checks read <n>"')"; do
     guard "$(sub "${j%%|*}" "${j#*|}")"; allowed "$j"
   done
 }

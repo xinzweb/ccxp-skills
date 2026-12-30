@@ -14,7 +14,7 @@ function dispatch-guard() {
   here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
   json="$(cat)"
   n="$(jq -r 'select((.agent_id // "") == "") | select((.tool_input.subagent_type // "") | IN("Explore", "Plan") | not)
-    | .tool_input.description // "" | capture("^#(?<n>[0-9]{1,9})") | .n' <<<"$json" 2>/dev/null)" || return 0
+    | .tool_input.description // "" | select(test("^#[0-9]+ autopilot cycle") | not) | capture("^#(?<n>[0-9]{1,9})") | .n' <<<"$json" 2>/dev/null)" || return 0
   [[ "$n" =~ ^[0-9]+$ ]] || return 0
   n=$((10#$n))
   local ledger="$here/../../hud/scripts/ledger.sh"

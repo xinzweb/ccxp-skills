@@ -34,6 +34,7 @@
 #                                 exit 4 (nothing changed) when the oldest row's saved prompt file is gone: re-add or drop it.
 #                                 Dispatch it with its saved prompt and the description `#<job> <title>`
 #   ledger.sh queue drop <n>      remove a queued row and the prompt copy `queue add --prompt-stdin` saved; exit 1 when it is not queued
+#   ledger.sh queue back <n>      a running row whose Agent call was refused goes back to the queue, saved prompt kept (dispatch.sh requeue)
 #   ledger.sh set-started <n> HH:MM   set a running row's start time (24h, validated)
 #   ledger.sh resumed <n>         count a restart of running row r<n> (keeps its number)
 #   ledger.sh park <k> [--context <abs-path>] [--title <t>]   park id k<k> (k5, K5 or 5 all mean k5); re-park updates
@@ -1896,6 +1897,26 @@ ledger-queue-drop() {
   ledger-with-lock "$(ledger-file).lock" ledger-queue-drop-locked "$((10#$1))"
 }
 
+# ledger.sh queue back <n>: a registered job whose Agent call was refused goes back to the queue, row and saved prompt as they are
+# (one update under the lock; no routing gate again: it was passed when the job was registered). Exit 1: not running, or no prompt.
+ledger-queue-back-locked() {
+  local n="$1"
+  ledger-read | jq -e --argjson n "$n" "$LEDGER_JQ_RUNNING"'.running | any(.job == $n and started and (.prompt // "") != "" and (.agent // "") != "")' >/dev/null 2>&1 \
+    || { echo "ledger: r$n is not a running job with a saved prompt" >&2; return 1; }
+  ledger-update-locked '([.running[] | select(.job == $n)][0]) as $r
+    | .running |= map(select(.job != $n))
+    | .queued = ((.queued // []) | map(select(.job != $n)))
+        + [{job: $n, title: $r.title, context: $r.context, prompt: $r.prompt, agent: $r.agent, flags: $r.flags, task: $r.task,
+            no_task: $r.no_task, queued_at: $hm, queued_on: $day}
+           + ($r | {repo, session, session_label, no_checks} | with_entries(select(.value != null and .value != "")))]' \
+    --argjson n "$n" --arg hm "$(date +%H:%M)" --arg day "$(date +%F)" || return 1
+  printf 'q%s\n' "$n"
+}
+ledger-queue-back() {
+  ledger-int "${1:-}" || return 2
+  ledger-with-lock "$(ledger-file).lock" ledger-queue-back-locked "$((10#$1))"
+}
+
 ledger-queue() {
   local sub="${1:-}"; [[ $# -eq 0 ]] || shift
   case "$sub" in
@@ -1903,7 +1924,8 @@ ledger-queue() {
     list) ledger-queue-list "$@" ;;
     pop) [[ $# -eq 0 ]] || { echo "usage: ledger.sh queue pop" >&2; return 2; }; ledger-queue-pop ;;
     drop) [[ $# -eq 1 ]] || { echo "usage: ledger.sh queue drop <n>" >&2; return 2; }; ledger-queue-drop "$1" ;;
-    *) echo "usage: ledger.sh queue add <n> <title> --context <abs> --agent <type/model> [--flags a,b] (--prompt-stdin | --prompt-file <abs>) | queue list [--json] | queue pop | queue drop <n>" >&2; return 2 ;;
+    back) [[ $# -eq 1 ]] || { echo "usage: ledger.sh queue back <n>" >&2; return 2; }; ledger-queue-back "$1" ;;
+    *) echo "usage: ledger.sh queue add <n> <title> --context <abs> --agent <type/model> [--flags a,b] (--prompt-stdin | --prompt-file <abs>) | queue list [--json] | queue pop | queue drop <n> | queue back <n>" >&2; return 2 ;;
   esac
 }
 

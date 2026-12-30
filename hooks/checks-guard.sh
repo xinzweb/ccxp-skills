@@ -20,10 +20,10 @@ function checks-guard() {
       elif .tool_name == "Glob" then "\($i.path // "")/\($i.pattern // "")"
       else $i.command // "" end' <<<"$json" 2>/dev/null)" || return 0
   [[ -n "$said" ]] || return 0
-  local folder='(/ccxp-sealed($|[^A-Za-z0-9_-])|ccxp-sealed/)'
+  local folder='(state/ccxp-sealed($|[^A-Za-z0-9_-])|ccxp-sealed/(job|[*?{[]|$|[[:space:];|&)])|/ccxp-sealed($|[[:space:];|&)]))'
   local file='job([0-9]+|[0-9]*[*?]|[0-9]*\[[^]]*\]\*?)-checks-([0-9a-f]{4,}|[*?{[])'
   local globbed='ccxp-context/[^[:space:]]*([*?][^[:space:]]*checks|checks[^[:space:]]*[*?])'
-  local read_cmd='((ledger\.sh|\$\{?L\}?)["'\'']?[[:space:]]+checks[[:space:]]+read|acceptance\.py["'\'']?[[:space:]]+read)($|[^A-Za-z0-9_-])'
+  local read_cmd='((ledger\.sh|\$\{?L\}?)["'\'']?[[:space:]]+checks[[:space:]]+read|acceptance\.py["'\'']?[[:space:]]+read)[[:space:]]+([0-9$"'\'']|--ledger)'
   [[ "$said" =~ $folder || "$said" =~ $file || "$said" =~ $globbed || "$said" =~ $read_cmd ]] || return 0
   jq -nc '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason:
     "Acceptance checks are not for a job to read: the dispatcher runs them after you finish. `ledger.sh checks show <n>` gives their number. Leave these files alone and go on with your task."}}'

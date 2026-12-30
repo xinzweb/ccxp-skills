@@ -162,6 +162,7 @@ dispatch_new() {
     CHECKS_TEXT="${all#*"$mark"}"
     ! blank "$CHECKS_TEXT" || die "--checks is empty"
   fi
+  [[ $'\n'"$goal" != *$'\n'"$SEPARATOR"$'\n'* ]] || die "--goal holds a '$SEPARATOR' line: give --checks - and put both on stdin"
   ! blank "$goal" || die "--goal is empty"
   [[ ${#goal} -le 60000 ]] || die "--goal is too long (60000 characters)"
 
@@ -233,7 +234,13 @@ dispatch_new() {
   [[ -n "$isolation" ]] || { [[ -n "$same" && -n "$repo_changing" ]] && isolation=worktree || isolation=none; }
   [[ "$isolation" != worktree || -n "$same" ]] || die "--isolation worktree: only for the repo this session runs in"
   if [[ -n "$repo_changing" && ",$flags," != *,repo-changing,* ]]; then flags="${flags:+$flags,}repo-changing"; fi
-  local newtask=""
+  # a typed slash command is run verbatim: its skill owns the task, so the brief never asks for a second one
+  local newtask="" first
+  first="${goal#"${goal%%[![:space:]]*}"}"; first="${first%%$'\n'*}"
+  if [[ -n "$repo_changing" && -z "$task" && -z "$no_task" && "$first" =~ ^/[a-z][a-z0-9:-]*($|[[:space:]]) ]]; then
+    if [[ "$first" =~ ^/(ccxp-skills:)?drive[[:space:]]+(T[0-9]{8}-[0-9]{6})($|[[:space:]]) ]]; then task="${BASH_REMATCH[2]}"
+    else no_task="a typed slash command"; fi
+  fi
   if [[ -n "$repo_changing" && -z "$task" && -z "$no_task" ]]; then
     if [[ -d "$path/dev/TODO" ]]; then newtask=1; else no_task="the repo has no dev/TODO"; fi
   fi
@@ -304,7 +311,7 @@ dispatch_new() {
   if [[ $rc -ne 0 ]]; then
     [[ -z "$reserved" ]] || ledger finish "$n" >/dev/null 2>&1
     printf '%s\n' "$said" >&2
-    die "the ledger refused r$n; nothing registered" "$rc"
+    die "the ledger refused r$n; nothing registered (after what it asks, dispatch again with --number $n)" "$rc"
   fi
   if [[ -z "$no_checks" ]]; then
     local -a bind=(checks bind "$n" --stdin)
@@ -354,13 +361,12 @@ dispatch_new() {
 # saved_call <ledger> <n> <title> <agent> <flags> <saved prompt>: type, model, isolation, brief and context of a registered job
 saved_call() {
   local meta="$1.dispatch/$2.json"
-  C_TYPE="" C_MODEL="" C_ISO=none C_BRIEF="$6" C_CONTEXT="" C_CLASS=""
+  C_TYPE="" C_MODEL="" C_ISO=none C_BRIEF="$6" C_CONTEXT=""
   C_TYPE="${4%%/*}"; [[ "$4" == */* ]] && C_MODEL="${4##*/}"
   [[ ",$5," != *,repo-changing,* ]] || C_ISO=worktree
   if [[ -f "$meta" && "$(jq -r '.title' "$meta" 2>/dev/null)" == "$3" ]]; then
     C_ISO=$(jq -r '.isolation' "$meta")
     C_CONTEXT=$(jq -r '.context' "$meta")
-    C_CLASS=$(jq -r '.class' "$meta")
     # the brief beside the context files, as long as it is the registered text
     local b; b=$(jq -r '.brief' "$meta")
     ! cmp -s "$b" "$6" || C_BRIEF="$b"
@@ -448,24 +454,11 @@ dispatch_requeue() {
   local n="${1:-}"; n="${n#[rj#]}"
   [[ $# -eq 1 && "$n" =~ ^[0-9]{1,9}$ ]] || die "usage: dispatch.sh requeue <n>"
   n=$((10#$n))
-  local ledger text title context said v
+  local ledger said
   ledger=$(ledger_file) || exit 2
   registered "$n" "$ledger"
-  title=$(jq -r '.title' <<<"$R_ROW") context=$(jq -r '.context' <<<"$R_ROW")
-  text=$(slurp "$R_PROMPT") || die "cannot read the saved brief of r$n"
-  text="${text%x}"
-  saved_call "$ledger" "$n" "$title" "$(jq -r '.agent' <<<"$R_ROW")" "$(jq -r '.flags' <<<"$R_ROW")" "$R_PROMPT"
-  local -a reg=("$n" "$title" --context "$context" --agent "$C_TYPE/$C_MODEL")
-  [[ -z "$C_CLASS" ]] || reg+=(--class "$C_CLASS")
-  for v in flags:--flags no_checks:--no-checks task:--task no_task:--no-task; do
-    said=$(jq -r --arg k "${v%%:*}" '.[$k] // ""' <<<"$R_ROW")
-    [[ -z "$said" ]] || reg+=("${v#*:}" "$said")
-  done
-  ledger finish "$n" >/dev/null 2>&1 || die "r$n could not be taken out of the running rows"
-  if ! said=$(printf '%s' "$text" | ledger queue add "${reg[@]}" --prompt-stdin 2>&1 >/dev/null); then
-    printf '%s' "$text" | ledger start "${reg[@]}" --prompt-stdin >/dev/null 2>&1
-    die "r$n could not be queued and stays registered: ${said##*$'\n'}"
-  fi
+  # one move inside the ledger: nothing is finished first, so a refusal cannot lose the row or its brief
+  said=$(ledger queue back "$n" 2>&1 >/dev/null) || die "r$n could not be queued and stays registered: ${said##*$'\n'}"
   jq -n --argjson n "$n" --arg h "bash $HERE/dispatch.sh pop" '{state: "queued", job: $n, next: "when a job ends: \($h)"}'
 }
 
