@@ -57,7 +57,9 @@ STUB
   printf '#!/bin/bash\ncat "${0%%/*}/pressure"\n' >"$T/bin/sysctl"
   printf '#!/bin/bash\necho "page size of 16384 bytes"\nfor n in free inactive purgeable; do echo "Pages $n: 9999999."; done\n' >"$T/bin/vm_stat"
   printf '#!/bin/bash\nprintf "p1\\ncollama\\n"\n' >"$T/bin/lsof"
-  chmod +x "$T/bin/claude" "$T/bin/sandbox-exec" "$T/bin/sysctl" "$T/bin/vm_stat" "$T/bin/lsof"
+  printf '#!/bin/bash\necho "    1 /sbin/launchd"\n' >"$T/bin/ps"
+  printf '#!/bin/bash\nprintf "PID    MEM    COMMAND\\n1  12M  launchd\\n"\n' >"$T/bin/top"
+  chmod +x "$T/bin/claude" "$T/bin/sandbox-exec" "$T/bin/sysctl" "$T/bin/vm_stat" "$T/bin/lsof" "$T/bin/ps" "$T/bin/top"
   echo 1 >"$T/bin/pressure"
   calls 1
   cat >"$T/harness.py" <<'PY'
@@ -67,6 +69,7 @@ module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 tools = os.environ["TEST_TOOLS"]
 module.job.SYSCTL, module.job.VM_STAT, module.job.LSOF = tools + "/sysctl", tools + "/vm_stat", tools + "/lsof"
+module.job.TOP, module.job.PS, module.job.LIMA_DIRS = tools + "/top", tools + "/ps", []
 sys.exit(module.main(sys.argv[2:], sandbox=tools + "/sandbox-exec", claude=tools + "/claude"))
 PY
   export TEST_TOOLS="$T/bin"

@@ -6,7 +6,7 @@
   local-job.py run --kind picture --file <image>... [--answer yes-no|value]      one question per stdin line
   local-job.py run --kind batch --file <text>... [--piece-bytes <n>] [--expect <n>]   what to extract on stdin
                    [--only <n,n>]     only those pieces of the same files again (the missing_pieces of a run)
-  local-job.py room <GB>      the gate before any heavy local program: exit 0 when there is memory for it now, else 9
+  local-job.py room <GB>      the gate before any heavy local program: exit 0 when it fits by the sum now, else 9
   local-job.py on picture|batch     exit 0 when that kind is switched on, 10 when not (says why)
   local-job.py reset picture|batch|scout|firstpass|code|route    start its self-watch over (after the fault was fixed)
   local-job.py measure --use <use> --case <word> --with <tokens> --without <tokens>   one task done both ways
@@ -26,9 +26,11 @@ names no URL, model or tool. Before every start: the base URL is loopback, the p
 is remote or a cloud model (a signed-in Ollama serves those on the same port), and a sandbox-exec fence that allows that
 one port passes a probe. Anything else, a missing or unknown answer included: refused.
 
-The machine comes first: no job starts under memory pressure or without the model's size plus a reserve free (a loaded
-model counts as paid for), the model is loaded with a bounded context and leaves memory soon after the job, and one job
-runs at a time unless the config says two.
+The machine comes first: no job starts under memory pressure, or unless the model's size, a reserve and what running
+virtual machines may still grow by are free (a loaded model counts as paid for), and never beside another big local model.
+While it runs, a guard reads pressure and free memory and ends this job, never another program, when it gets tight. The
+model is loaded with a bounded context and leaves memory soon after the job, and one job runs at a time unless the config
+says two.
 
 The session is headless Claude Code with Read, Grep and Glob only, confined to --dir, with an empty config folder of
 its own. picture and batch (local_direct.py) have no session: one request per piece to the same proven address, the file
@@ -74,7 +76,19 @@ SYSCTL = "/usr/sbin/sysctl"
 VM_STAT = "/usr/bin/vm_stat"
 LSOF = "/usr/sbin/lsof"
 TOP = "/usr/bin/top"
-HEAVY_GB = 8         # a program that holds more than this is a heavy one (the room command)
+PS = "/bin/ps"
+HEAVY_GB = 8         # a local model that holds more than this is a big one, and so is a job that asks for more
+GUARD_SEC = 2        # seconds between two looks at the memory while a session runs
+# where lima and colima keep their instances: the only place a Virtualization.framework machine's size is written
+LIMA_DIRS = [path for path in (os.environ.get("LIMA_HOME"), os.path.expanduser("~/.lima"), os.path.expanduser("~/.colima/_lima"),
+                               os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "colima", "_lima"))
+             if path]
+# virtual machines by the file they run from; Virtualization.framework's holds the memory of whoever started it
+VZ_MACHINE = "com.apple.Virtualization.VirtualMachine"
+MACHINES = re.compile(r"(?:^|/)(?:%s|qemu-system-[\w-]+|krunkit|vmware-vmx|prl_vm_app|VirtualBoxVM|VBoxHeadless)$"
+                      % re.escape(VZ_MACHINE))
+# a big program whose name or file says one of these is taken for a local model or a picture program
+MODEL_PROGRAM = re.compile(r"(?i)ollama|llama|mlx|comfy|diffus|kobold|vllm|lm.?studio|draw.?things|invokeai|fooocus|whisper|python")
 EXPIRY_MARGIN = 30   # a loaded model must stay this long, so the session's first request does not load it anew
 GIB = 1024 ** 3
 TOOLS = "Read,Grep,Glob"   # in code, never configurable: the local lane is read-only
@@ -112,6 +126,7 @@ DEFAULT_CONFIG = {
     "context": 65536,      # tokens the model is loaded with; its own default can be several times that
     "keep_alive": 60,      # seconds the model stays in memory after the last request
     "reserve_gb": 20,      # memory left for everything else, on top of the model
+    "memory_guard": True,  # the off switch of the guard that ends a running job when memory gets tight
     "grow_gb": 21,         # growth of the model during a picture or batch run at which the lane unloads and loads it anew
     "second_model": "",    # another installed model for --second (a second opinion)
     "scout": True,         # the reading list before a job (scout.py); counts only where the lane is set up
@@ -215,8 +230,10 @@ def load_config():
                            ("reserve_gb", 0, 4096), ("grow_gb", 1, 4096)):
         if type(config[key]) is not int or not low <= config[key] <= high:
             raise refuse("config", "%s must be a whole number from %d to %d" % (key, low, high))
-    if not isinstance(config["second_model"], str) or any(type(config[k]) is not bool for k in ("scout", "route", "firstpass", "code", *DIRECT)):
-        raise refuse("config", "second_model is a model name and scout, picture, batch, route, firstpass and code are true or false")
+    if not isinstance(config["second_model"], str) or any(
+            type(config[k]) is not bool for k in ("scout", "route", "firstpass", "code", "memory_guard", *DIRECT)):
+        raise refuse("config", "second_model is a model name and scout, picture, batch, route, firstpass, code and "
+                               "memory_guard are true or false")
     kinds = config["kinds"]
     if not isinstance(kinds, dict) or not all(
             re.fullmatch(r"[a-z][a-z0-9-]{0,30}", name) and isinstance(kind, dict) and set(kind) <= {"check", "hint"}
@@ -439,7 +456,7 @@ def prove_local(config, sandbox):
     loaded = next((m for m in models if m.get("name") in (config["model"], config["model"] + ":latest")), None)
     if models and not loaded:
         raise later("other-model", "Ollama holds another model; loading this one could push it out of memory")
-    check_memory(config, 0 if loaded else entry.get("size"))
+    check_memory(config, 0 if loaded else entry.get("size"), number_of(entry.get("size")) > HEAVY_GB * GIB)
     own = 0
     if not is_mlx(entry):
         own = own_context(shown)
@@ -484,8 +501,9 @@ def read_memory():
     return level, pages * page
 
 
-def check_memory(config, model_bytes):
-    """model_bytes is 0 for a model that is in memory already."""
+def check_memory(config, model_bytes, big=False):
+    """The job fits by the sum: model_bytes (0 for a model that is in memory already), the reserve and what running
+    virtual machines may still grow by are free. big: the lane's model is a big one, so no other big one may run."""
     level, free = read_memory()
     if level > 1:
         raise later("memory", "macOS reports memory pressure (level %d)" % level)
@@ -495,21 +513,141 @@ def check_memory(config, model_bytes):
     if free < need:
         raise later("memory", "%.0f GB of memory free or reclaimable, the job needs %.0f GB (model and reserve)"
                     % (free / GIB, need / GIB))
+    programs = read_programs()
+    if big:   # Ollama's own programs are not counted here: the model it holds is the lane's, or nothing starts
+        refuse_second_model(programs, ollama=False)
+    growth = machine_growth(programs)
+    if free < need + growth:
+        raise later("memory", "%.0f GB of memory free or reclaimable, the job needs %.0f GB (model, reserve and %.0f GB "
+                              "a virtual machine may still grow by)" % (free / GIB, (need + growth) / GIB, growth / GIB))
 
 
-def heavy_programs():
-    """[(bytes, pid, name)] of the programs that hold more than HEAVY_GB, largest first. From top: its MEM column is the
-    memory a program really holds, compressed and GPU memory included, which ps does not show."""
+def read_programs():
+    """{pid: (bytes it holds, its name, the file it runs from)}: every program. From top: its MEM column is the memory a
+    program really holds, compressed and GPU memory included, which ps does not show."""
     try:
-        text = output([TOP, "-l", "1", "-o", "mem", "-n", "10", "-stats", "pid,mem,command"])
+        paths = {int(pid): path for pid, path in re.findall(r"(?m)^\s*(\d+)\s+(.+?)\s*$", output([PS, "-axo", "pid=,comm="]))}
+        text = output([TOP, "-l", "1", "-o", "mem", "-stats", "pid,mem,command"])
         rows = [re.match(r"\s*(\d+)\*?\s+(\d+(?:\.\d+)?)([BKMGT])[+-]?\s+(.*?)\s*$", line)
                 for line in re.split(r"(?m)^PID\s.*$", text, maxsplit=1)[1].splitlines() if line.strip()]
-        held = [(float(r[2]) * 1024 ** "BKMGT".index(r[3]), int(r[1]), shown_text(r[4])) for r in rows]
-        if not held:
+        held = {int(r[1]): (float(r[2]) * 1024 ** "BKMGT".index(r[3]), shown_text(r[4])) for r in rows}
+        if not held or not paths:
             raise ValueError
     except (OSError, ValueError, IndexError, TypeError, subprocess.SubprocessError):
         raise later("memory", "the programs of this machine cannot be listed")
-    return sorted((h for h in held if h[0] > HEAVY_GB * GIB), reverse=True)
+    return {pid: (*held.get(pid, (0, "")), paths.get(pid, "")) for pid in set(held) | set(paths)}
+
+
+def command_line(pid):
+    """The command line of a process; "" when it is gone or cannot be read."""
+    try:
+        return output([PS, "-o", "args=", "-p", str(pid)]).strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def refuse_second_model(programs, ollama=True):
+    """Never two big local models at once: a program over HEAVY_GB that looks like one refuses. ollama=False leaves
+    Ollama's own programs out."""
+    for size, pid, name, path in sorted(((v[0], pid, v[1], v[2]) for pid, v in programs.items()), reverse=True):
+        if size <= HEAVY_GB * GIB:
+            return
+        if MACHINES.search(path) or not ollama and "ollama" in (path or name).lower():
+            continue
+        if MODEL_PROGRAM.search("%s %s" % (name, path)):
+            raise later("busy", "%s (pid %d) holds %.0f GB of memory; never two big local models at once"
+                        % (name, pid, size / GIB))
+
+
+def lima_sizes():
+    """The configured bytes of every running lima instance on Apple's virtualisation (a qemu one says its size on its own
+    command line). An instance whose size cannot be read is left out: its machine then counts as one of unknown size."""
+    sizes = []
+    for base in {os.path.realpath(path) for path in LIMA_DIRS}:
+        try:
+            names = os.listdir(base)
+        except OSError:
+            continue
+        for name in names:
+            try:
+                with open(os.path.join(base, name, "ha.pid"), encoding="utf-8") as fh:
+                    if not alive(int(fh.read())):
+                        continue
+                with open(os.path.join(base, name, "lima.yaml"), encoding="utf-8") as fh:
+                    text = fh.read()
+                kind = re.search(r"(?m)^vmType:\s*[\"']?(\w+)", text)
+                size = re.search(r"(?m)^memory:\s*[\"']?(\d+(?:\.\d+)?)\s*([MG])i?B?[\"']?\s*$", text)
+                if size and not (kind and kind.group(1) == "qemu"):
+                    sizes.append(float(size.group(1)) * 1024 ** (" MG".index(size.group(2)) + 1))
+            except (OSError, ValueError):
+                continue
+    return sizes
+
+
+def said_size(args):
+    """The bytes a qemu or krunkit command line gives its machine, None when it says none."""
+    found = re.search(r"(?:^|\s)(?:-m\s+(?:size=)?|--memory[\s=]+)(\d+)([kKMGT]?)", args)
+    return int(found.group(1)) * 1024 ** ("KMGT".index(found.group(2).upper() or "M") + 1) if found else None
+
+
+def half_the_machine():
+    try:
+        total = int(output([SYSCTL, "-n", "hw.memsize"]).strip())
+        if total <= 0:
+            raise ValueError
+    except (OSError, ValueError, subprocess.SubprocessError):
+        raise later("memory", "the memory size of this machine cannot be read")
+    return total // 2
+
+
+def machine_growth(programs):
+    """The bytes running virtual machines may still grow by: the configured size of each less what it holds now. A machine
+    whose size cannot be read counts as half the machine's memory, the default limit of Docker Desktop."""
+    growth, unknown, apple = 0, [], []
+    for pid, (held, _, path) in programs.items():
+        if not MACHINES.search(path):
+            continue
+        if path.endswith(VZ_MACHINE):
+            apple.append(held)
+            continue
+        size = said_size(command_line(pid))
+        if size is None:
+            unknown.append(held)
+        else:
+            growth += max(0, size - held)
+    # Apple's machine does not say whose it is: the sizes lima knows go to the largest ones, the rest are unknown
+    apple.sort(reverse=True)
+    sizes = sorted(lima_sizes(), reverse=True)
+    growth += sum(max(0, size - held) for size, held in zip(sizes, apple)) + sum(sizes[len(apple):])
+    unknown += apple[len(sizes):]
+    if unknown:
+        half = half_the_machine()
+        growth += sum(max(0, half - held) for held in unknown)
+    return growth
+
+
+def memory_tight(config):
+    """Why a run that is going must stop now, or None: macOS reports pressure, less than half the reserve is free or
+    reclaimable, or the readings cannot be had."""
+    try:
+        level, free = read_memory()
+    except Fail:
+        return "the memory state cannot be read"
+    if level > 1:
+        return "macOS reports memory pressure (level %d)" % level
+    floor = config["reserve_gb"] * GIB // 2
+    if free < floor:
+        return "only %.0f GB of memory free or reclaimable, below %.0f GB, half the reserve" % (free / GIB, floor / GIB)
+    return None
+
+
+def unload_own(config, host, port):
+    """Takes the model the lane itself loaded out of memory. Best effort: it leaves by itself after keep_alive anyway."""
+    try:
+        if running_model(host, port, config["model"]):
+            call(host, port, "/api/generate", {"model": config["model"], "keep_alive": 0, "stream": False}, 30)
+    except Fail:
+        pass
 
 
 def slot_held(slots):
@@ -531,27 +669,50 @@ def slot_held(slots):
     return False
 
 
-def room(size_gb, stdout):
-    """The gate every heavy local program asks first: exit 0 when macOS reports no memory pressure, size_gb and the
-    reserve are free and no other heavy program runs; else exit 9 with the reason. A check, not a reservation."""
+def ollama_big_model(config):
+    """Refuses while Ollama holds a big model; no answer at all from the port means it is not running."""
     try:
-        reserve = load_config()["reserve_gb"]
+        sizes = [number_of(model.get("size")) for model in running_models(*loopback_target(config["url"]))]
+    except Fail as exc:
+        if exc.code == 3:
+            return
+        raise later("memory", "what Ollama holds cannot be read")
+    if max(sizes, default=0) > HEAVY_GB * GIB:
+        raise later("busy", "Ollama holds a model of %.0f GB; never two big local models at once" % (max(sizes) / GIB))
+
+
+def room(size_gb, stdout):
+    """The gate every heavy local program asks first: exit 0 when macOS reports no memory pressure and size_gb, the reserve
+    and what running programs may still grow by are free; a job over HEAVY_GB also needs that no other big local model
+    runs. Else exit 9 with the reason. A check, not a reservation."""
+    try:
+        config = load_config()
     except Fail:
         raise later("config", "the local-lane config file cannot be read")
-    two = "; never two heavy programs at once"
-    if slot_held(slot_dir()):
-        raise later("busy", "a local job is running" + two)
+    reserve, big = config["reserve_gb"], size_gb > HEAVY_GB
+    running = slot_held(slot_dir())
+    if running and big:
+        raise later("busy", "a local job is running; never two big local models at once")
     level, free = read_memory()
     if level > 1:
         raise later("memory", "macOS reports memory pressure (level %d)" % level)
-    if free < (size_gb + reserve) * GIB:
-        raise later("memory", "%.0f GB of memory free or reclaimable, %.0f GB needed (%g GB asked and %d GB reserve)"
-                    % (free / GIB, size_gb + reserve, size_gb, reserve))
-    heavy = heavy_programs()
-    if heavy:
-        size, pid, name = heavy[0]
-        raise later("busy", "%s (pid %d) holds %.0f GB of memory%s" % (name, pid, size / GIB, two))
-    print("room: ok, %.0f GB free or reclaimable for the %g GB asked and the %d GB reserve" % (free / GIB, size_gb, reserve),
+    programs = read_programs()
+    if big:
+        ollama_big_model(config)
+        refuse_second_model(programs)
+    parts = ["%g GB asked" % size_gb, "%d GB reserve" % reserve]
+    growth = machine_growth(programs)
+    need = (size_gb + reserve) * GIB + growth
+    if growth:
+        parts.append("%.0f GB a virtual machine may still grow by" % (growth / GIB))
+    if running:   # its model may grow this much before the run unloads it
+        need += config["grow_gb"] * GIB
+        parts.append("%d GB the running local job may grow by" % config["grow_gb"])
+    listed = ", ".join(parts[:-1]) + " and " + parts[-1]
+    if free < need:
+        raise later("memory", "%.0f GB of memory free or reclaimable, %.0f GB needed (%s)" % (free / GIB, need / GIB, listed))
+    said = ["the %g GB asked" % size_gb, "the %d GB reserve" % reserve] + parts[2:]
+    print("room: ok, %.0f GB free or reclaimable for %s" % (free / GIB, ", ".join(said[:-1]) + " and " + said[-1]),
           file=stdout)
     return 0
 
@@ -678,9 +839,15 @@ class MemoryWatch:
     def __init__(self, config, host, port, entry, size, timeout):
         self.config, self.host, self.port, self.entry, self.size, self.timeout = config, host, port, entry, size, timeout
         self.asked = self.unloads = 0
+        self.why = None   # the words of a stop for memory, for the plain line
 
     def __call__(self):
-        why = memory_stop()
+        if self.config["memory_guard"]:
+            self.why = memory_tight(self.config)
+            why = "memory" if self.why else None
+        else:
+            why = memory_stop()
+            self.why = "macOS reports memory pressure" if why else None
         if not why and self.size and self.asked % WATCH_EVERY == 0:
             why = self.trim()
         self.asked += 1
@@ -697,10 +864,13 @@ class MemoryWatch:
             while running_model(self.host, self.port, model) and time.monotonic() < deadline:
                 time.sleep(0.5)
             self.unloads += 1
-            check_memory(self.config, self.entry.get("size"))
+            check_memory(self.config, self.entry.get("size"), number_of(self.entry.get("size")) > HEAVY_GB * GIB)
             load_model(self.config, self.host, self.port, self.entry, self.timeout)
         except Fail as exc:
-            return "memory" if exc.code == 9 else "no-answer"
+            if exc.code != 9:
+                return "no-answer"
+            self.why = str(exc).replace("not now: ", "", 1)
+            return "memory"
         return None
 
 
@@ -827,15 +997,35 @@ def session_command(sandbox, port, claude, model):
             "--no-session-persistence", "--permission-prompts", "none", "--output-format", "stream-json", "--verbose"]
 
 
-def run_session(command, cwd, env, prompt, timeout, slot):
+def stopped_for_memory(why):
+    return Fail(9, "memory", "not now: memory got tight during the run (%s); this job's own session was ended" % why)
+
+
+def run_session(command, cwd, env, prompt, timeout, slot, tight=None):
     # stderr is dropped: it can quote the question or a file. The child holds the slot lock too, so a job whose
     # launcher was killed still counts until the session ends.
-    proc = subprocess.Popen(command, cwd=cwd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                            stderr=subprocess.DEVNULL, start_new_session=True, pass_fds=(slot,))
+    why = tight() if tight else None   # loading the model may have taken the memory
+    if why:
+        raise stopped_for_memory(why)
+    # the question comes from a file: Python 3.9 does not go on writing a pipe after communicate() has timed out once
+    with tempfile.TemporaryFile() as question:
+        question.write(prompt)
+        question.seek(0)
+        proc = subprocess.Popen(command, cwd=cwd, env=env, stdin=question, stdout=subprocess.PIPE,
+                                stderr=subprocess.DEVNULL, start_new_session=True, pass_fds=(slot,))
+    deadline = time.monotonic() + timeout
     try:
-        out, _ = proc.communicate(prompt, timeout=timeout)
-    except subprocess.TimeoutExpired:
-        raise Fail(4, "timeout", "timed out after %gs" % timeout)
+        while True:
+            left = max(0, deadline - time.monotonic())
+            try:
+                out, _ = proc.communicate(timeout=min(left, GUARD_SEC) if tight else left)
+                break
+            except subprocess.TimeoutExpired:
+                if time.monotonic() >= deadline:
+                    raise Fail(4, "timeout", "timed out after %gs" % timeout)
+                why = tight()
+                if why:
+                    raise stopped_for_memory(why)
     finally:
         if proc.poll() is None:
             os.killpg(proc.pid, signal.SIGKILL)
@@ -877,21 +1067,6 @@ def inside(folder, path):
     return real if real.startswith(folder.rstrip("/") + "/") and os.path.isfile(real) else None
 
 
-def json_body(answer):
-    """The one JSON array or object of an answer, without the sentence or code fence around it: what runs from the first
-    opening bracket to the last closing one, when that reads as one value and no bracket is left outside it. Else the
-    answer as it is (without a fence that is all of it), for the check to refuse."""
-    found = re.search(r"[\[{].*[\]}]", answer, re.S)
-    if found and not re.search(r"[\[\]{}]", answer[:found.start()] + answer[found.end():]):
-        try:
-            json.loads(found.group())
-            return found.group()
-        except (ValueError, RecursionError):
-            pass
-    fenced = re.fullmatch(r"\s*```[a-z]*\n(.*?)\n?```\s*", answer, re.S)
-    return fenced.group(1) if fenced else answer.strip()
-
-
 def check_answer(check, answer, folder, expect):
     """(reason or None, the text to keep). Reasons are codes: they never quote the answer."""
     if check == "file-line":
@@ -913,7 +1088,7 @@ def check_answer(check, answer, folder, expect):
             if not 1 <= line <= lines:
                 return "check-bad-reference", answer
     elif check == "json":
-        body = json_body(answer)
+        body = local_direct.json_body(answer)
         try:
             items = json.loads(body)
         except (ValueError, RecursionError):
@@ -1280,10 +1455,15 @@ def run_job(args, stdin, stdout, stderr, claude, sandbox):
                 ran = True
                 code, text = run_session(session_command(sandbox, port, claude, config["model"]), folder,
                                          session_env(scratch, base_url(host, port), config["model"]), question, timeout,
-                                         slot)
-            answer, stats = read_stream(code, text)
-            reason, answer = check_answer(kind["check"], answer, folder, args.expect)
+                                         slot, (lambda: memory_tight(config)) if config["memory_guard"] else None)
+            whole, stats = read_stream(code, text)
+            reason, answer = check_answer(kind["check"], whole, folder, args.expect)
+            if answer.strip() != whole.strip():
+                summary = "%s=1" % local_direct.DROPPED
         stopped = (reason or "").split(";")[0]   # a job stopped early: not now, or no answer at all
+        if stopped == "memory" and own and config["memory_guard"]:   # our own model goes too, and stays out
+            unload_own(config, host, port)
+            own = None
         result = os.path.join(state, "results", ident + ".txt")
         write_private(result, answer if answer.endswith("\n") else answer + "\n")
         if rest:   # items without a quote that stands in the file: beside the result, never in it
@@ -1303,12 +1483,19 @@ def run_job(args, stdin, stdout, stderr, claude, sandbox):
             stats["input_tokens"] + stats["cache_read_tokens"] + stats["output_tokens"], stats["tool_calls"],
             " refused_reads=%d" % stats["denied"] if stats["denied"] else "", " " + summary if summary else "",
             " reason=%s" % reason if reason else ""), file=stdout)
+        if stopped == "memory":
+            print("local-job: not now: memory got tight during the run (%s); what was finished is in %s"
+                  % (watch.why, result), file=stderr)
         if args.for_job is not None:
             note_try(args, number, folder, result, reason, stopped, stdout)
         return {"": 0, "memory": 9, "no-answer": 6}.get(stopped, 7)
     except BaseException as exc:
-        if ran and not args.form and isinstance(exc, Fail):   # a session that ran and gave nothing is a result too; a load or a stop is not
+        # a session that ran and gave nothing is a result too; a load, a stop or a stop for memory is not
+        if ran and not args.form and isinstance(exc, Fail) and exc.code != 9:
             score_card(number, kind_of_card, "redone")
+        if isinstance(exc, Fail) and exc.code == 9 and own and config["memory_guard"]:
+            unload_own(config, host, port)
+            own = None
         record.update(state="failed", reason=getattr(exc, "reason", "stopped"), finished_at=time.time())
         save()
         if isinstance(exc, Fail):

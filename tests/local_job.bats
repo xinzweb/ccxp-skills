@@ -31,7 +31,9 @@ setup() {
   cat >"$T/bin/claude" <<'STUB'
 #!/bin/bash
 d="${0%/*}"
+[ -f "$d/before" ] && . "$d/before"   # before the question is read
 env >"$d/seen-env"; printf '%s\n' "$@" >"$d/seen-args"; cat >"$d/seen-prompt"
+[ -f "$d/during" ] && . "$d/during"
 [ -f "$d/sleep" ] && sleep "$(cat "$d/sleep")"
 cat "$d/stream"
 STUB
@@ -43,11 +45,22 @@ shift 2
 if [ "${2:-}" = -I ] && [ "${3:-}" = -c ]; then cat "$d/probe"; exit 0; fi   # the fence probe
 exec "$@"
 STUB
-  printf '#!/bin/bash\ncat "${0%%/*}/pressure"\n' >"$T/bin/sysctl"
+  cat >"$T/bin/sysctl" <<'STUB'
+#!/bin/bash
+if [ "$2" = hw.memsize ]; then cat "${0%/*}/memsize"; else cat "${0%/*}/pressure"; fi
+STUB
+  cat >"$T/bin/ps" <<'STUB'
+#!/bin/bash
+d="${0%/*}"
+case "$*" in *"-p "*) cat "$d/args_${!#}" 2>/dev/null ;; *) cat "$d/comms" ;; esac
+STUB
   printf '#!/bin/bash\ncat "${0%%/*}/pages"\n' >"$T/bin/vm_stat"
   printf '#!/bin/bash\ncat "${0%%/*}/listener"\n' >"$T/bin/lsof"
   printf '#!/bin/bash\ncat "${0%%/*}/programs"\n' >"$T/bin/top"
-  chmod +x "$T/bin/claude" "$T/bin/sandbox-exec" "$T/bin/sysctl" "$T/bin/vm_stat" "$T/bin/lsof" "$T/bin/top"
+  chmod +x "$T/bin/claude" "$T/bin/sandbox-exec" "$T/bin/sysctl" "$T/bin/ps" "$T/bin/vm_stat" "$T/bin/lsof" "$T/bin/top"
+  mkdir -p "$T/bin/lima"
+  echo $((128 * 1073741824)) >"$T/bin/memsize"
+  echo '    1 /sbin/launchd' >"$T/bin/comms"
   programs '4242  1665M  WindowServer'
   printf 'p1\ncollama\nf3\n' >"$T/bin/listener"
   echo 1 >"$T/bin/pressure"
@@ -62,7 +75,9 @@ module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 tools = os.environ["TEST_TOOLS"]
 module.SYSCTL, module.VM_STAT, module.LSOF = tools + "/sysctl", tools + "/vm_stat", tools + "/lsof"
-module.TOP = os.path.join(tools, "top")
+module.TOP, module.PS = os.path.join(tools, "top"), os.path.join(tools, "ps")
+module.LIMA_DIRS = [os.path.join(tools, "lima")]
+module.GUARD_SEC = float(os.environ.get("TEST_GUARD", "0.2"))
 module.EXPIRY_MARGIN = float(os.environ.get("TEST_MARGIN", "30"))
 sys.exit(module.main(sys.argv[3:], sandbox=sys.argv[2]))
 PY
@@ -638,7 +653,7 @@ batch() { local q="$1"; shift; job run --kind batch --dir "$BATS_TEST_TMPDIR/wor
 ```')" "$(say '{"answer":"no"}')"
   run picture $'Is there a circle? QUESTION-TEXT\nIs there a square?' --file a.png --file b.png --title "circle check"
   [ "$status" -eq 0 ]
-  [[ "$output" =~ ^r1\ done\ result=[^\ ]+\ seconds=[0-9.]+\ tokens=440\ tool_calls=0\ files=2\ answers=4\ unclear=1\ failed_answers=0$ ]]
+  [[ "$output" =~ ^r1\ done\ result=[^\ ]+\ seconds=[0-9.]+\ tokens=440\ tool_calls=0\ files=2\ answers=4\ unclear=1\ failed_answers=0\ dropped_text_around_json=1$ ]]   # the fenced one
   jq -e '[.[] | [.file, .answer]] == [["a.png","yes"],["a.png","no"],["b.png","unclear"],["b.png","no"]]' "$(result_of)"
   [ "$(chat_count)" = 4 ]
   chats | head -1 | jq -e '.model == "stub:1b" and .think == true and .stream == false and (has("format") | not)
@@ -1217,7 +1232,7 @@ PY
 }
 
 # the memory gate every heavy local program asks first (T20261226-246737)
-@test "room: yes when macOS reports no pressure, the amount and the reserve are free and no heavy program runs" {
+@test "room: yes when macOS reports no pressure and the amount and the reserve are free" {
   run job room 20
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   [[ "$output" == "room: ok, 100 GB free or reclaimable for the 20 GB asked and the 20 GB reserve" ]]
@@ -1236,14 +1251,14 @@ PY
   [ ! -e "$CCXP_LOCAL_DIR/jobs" ]
 }
 
-@test "room: no while another heavy program runs: one over 8 GB, or a local job in a slot" {
+@test "room: no big job beside another big model: a program over 8 GB that looks like one, or a local job in a slot" {
   programs '4242  8192M-  WindowServer'              # 8 GB is not over 8 GB
   run job room 9
   [ "$status" -eq 0 ]
   programs '77    900M    zsh' '4243* 12G+    Python Helper' '4244  9000M   ollama'
   run job room 9
   [ "$status" -eq 9 ]
-  [[ "$output" == "local-job: not now: Python Helper (pid 4243) holds 12 GB of memory; never two heavy programs at once" ]]
+  [[ "$output" == "local-job: not now: Python Helper (pid 4243) holds 12 GB of memory; never two big local models at once" ]]
   programs '4244  9000M+  ollama'
   run job room 9
   [ "$status" -eq 9 ]
@@ -1252,7 +1267,7 @@ PY
   hold 1
   run job room 9
   [ "$status" -eq 9 ]
-  [[ "$output" == "local-job: not now: a local job is running; never two heavy programs at once" ]]
+  [[ "$output" == "local-job: not now: a local job is running; never two big local models at once" ]]
 }
 
 @test "room: an unreadable machine says no, and a size that is no positive number is a usage error" {
@@ -1292,4 +1307,268 @@ PY
   run job room 9
   [ "$status" -eq 9 ]
   [[ "$output" == "local-job: not now: the local-lane config file cannot be read" ]]
+}
+
+# ---- a right answer is kept, and the note says what was dropped (T20261230-420751) ----
+
+@test "extract: text around the one JSON value is dropped and the line says so; a bare answer says nothing" {
+  local x="job run --kind extract --dir $BATS_TEST_TMPDIR/work --expect 1" text
+  for text in $'Here is the array for the one file.\n[{"file":"app.py"}]' $'```json\n[{"file":"app.py"}]\n```' \
+              $'[{"file":"app.py"}]\nThat is all.'; do
+    answer "$text"
+    run $x
+    [ "$status" -eq 0 ] && [[ "$output" == *" dropped_text_around_json=1"* ]] || { echo "$text: $output"; return 1; }
+    jq -e '. == [{"file":"app.py"}]' "$(result_of)"
+  done
+  answer '[{"file":"app.py"}]'
+  run $x
+  [ "$status" -eq 0 ] && [[ "$output" != *dropped_text* ]]
+  # the other checks run on what was taken out
+  answer 'Here: [{"file":"nope.py"}]'
+  run $x
+  [ "$status" -eq 7 ] && [[ "$output" == *" dropped_text_around_json=1"*"reason=check-file"* ]]
+}
+
+@test "extract: JSON that stands inside a string of the words around it is not taken" {
+  local x="job run --kind extract --dir $BATS_TEST_TMPDIR/work --expect 1" text
+  for text in 'The example "[{"file":"app.py"}]" is what I was asked for' "I cannot read it: '[{\"file\":\"app.py\"}]'" \
+              'He wrote "see [{"file":"app.py"}] there" to me' '他说“格式是 [{"file":"app.py"}] ”' \
+              '"[{\"file\":\"app.py\"}]"'; do
+    answer "$text"
+    run $x
+    [ "$status" -eq 7 ] && [[ "$output" == *reason=check-not-json* ]] && [[ "$output" != *dropped_text* ]] || { echo "$text: $output"; return 1; }
+  done
+}
+
+@test "batch and picture: a reply with a sentence before its JSON is read, and the line says how many were" {
+  ten_files
+  replies "$(say 'Here is what I found. {"items":[{"quote":"pump 01 is late"}]}')" \
+    "$(say $'{"items":[{"quote":"pump 02 is late"}]}\nDone.')" "$(found 03 04 05 06 07 08 09 10)"
+  run batch "what is late" --file 'f*.txt'
+  [ "$status" -eq 0 ] && [[ "$output" == *"failed_pieces=0 items=10 "*" dropped_text_around_json=2"* ]] || { echo "$output"; false; }
+  [ "$(chat_count)" = 10 ]
+  sees; png a.png one
+  replies "$(say 'Looking at it: {"answer":"yes"}')"
+  run picture "is it red?" --file a.png
+  [ "$status" -eq 0 ] && [[ "$output" == *" dropped_text_around_json=1"* ]] || { echo "$output"; false; }
+  replies "$(say '{"answer":"yes"} or {"answer":"no"}')"
+  run picture "is it red?" --file a.png
+  [ "$status" -eq 7 ] && [[ "$output" != *dropped_text* ]] || { echo "$output"; false; }
+}
+
+# ---- memory by the sum (T20261230-420751) ----
+
+VZ=/System/Library/Frameworks/Virtualization.framework/Versions/A/XPCServices/com.apple.Virtualization.VirtualMachine.xpc/Contents/MacOS/com.apple.Virtualization.VirtualMachine
+
+# proc PID PATH [ARGS]: a process the stub ps knows
+proc() { printf '%5s %s\n' "$1" "$2" >>"$BATS_TEST_TMPDIR/bin/comms"; printf '%s\n' "$2 ${3:-}" >"$BATS_TEST_TMPDIR/bin/args_$1"; }
+
+# lima NAME GB [TYPE]: a running lima (or colima) instance configured with that much memory
+lima() {
+  local d="$BATS_TEST_TMPDIR/bin/lima/$1"
+  mkdir -p "$d"
+  printf 'vmType: %s\ncpus: 4\nmemory: %s\n' "${3:-vz}" "$2GiB" >"$d/lima.yaml"
+  echo "$STUB_PID" >"$d/ha.pid"
+}
+
+# vm HELD_GB: a Virtualization.framework machine that holds that much now
+vm() { proc 900 "$VZ"; programs "900  ${1}G  com.apple.Virtua" '4242  1665M  WindowServer'; }
+
+@test "room: a big virtual machine that already holds its memory does not refuse a job that fits" {
+  lima colima 32
+  vm 30
+  memory 90
+  run job room 20
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [[ "$output" == "room: ok, 90 GB free or reclaimable for the 20 GB asked, the 20 GB reserve and 2 GB a virtual machine may still grow by" ]]
+  # any other program over 8 GB: what it holds is gone from the free memory already, so only the sum counts
+  programs '77  40G  Blender'
+  rm -r "$BATS_TEST_TMPDIR/bin/lima/colima"; echo '    1 /sbin/launchd' >"$BATS_TEST_TMPDIR/bin/comms"
+  run job room 20
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+}
+
+@test "room: what a virtual machine may still grow by must fit too" {
+  lima colima 32
+  vm 2
+  memory 60
+  run job room 20
+  [ "$status" -eq 9 ]
+  [[ "$output" == "local-job: not now: 60 GB of memory free or reclaimable, 70 GB needed (20 GB asked, 20 GB reserve and 30 GB a virtual machine may still grow by)" ]] || { echo "$output"; false; }
+  memory 70
+  run job room 20
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+}
+
+@test "room: a machine whose size cannot be read counts as half the Mac's memory; qemu and krunkit say their own" {
+  vm 4                                                   # no lima instance: the size is not known
+  memory 99
+  run job room 20
+  [ "$status" -eq 9 ] && [[ "$output" == *"100 GB needed (20 GB asked, 20 GB reserve and 60 GB a virtual machine may still grow by)"* ]] || { echo "$output"; false; }
+  echo '    1 /sbin/launchd' >"$BATS_TEST_TMPDIR/bin/comms"
+  proc 901 /opt/homebrew/bin/qemu-system-aarch64 '-m 16384 -smp 4'
+  proc 902 /opt/homebrew/bin/krunkit '--cpus 4 --memory 8192'
+  proc 903 /usr/local/bin/qemu-system-x86_64 '-m size=8G,slots=2 -smp 2'
+  programs '901  6G  qemu-system-aarc' '902  2G  krunkit'
+  run job room 20
+  [ "$status" -eq 0 ] && [[ "$output" == *"and 24 GB a virtual machine may still grow by" ]] || { echo "$output"; false; }
+  # a lima instance on qemu is counted by its process, not twice
+  lima q 16 qemu
+  run job room 20
+  [ "$status" -eq 0 ] && [[ "$output" == *"and 24 GB a virtual machine may still grow by" ]] || { echo "$output"; false; }
+  # an instance that is not running counts for nothing
+  lima off 64
+  echo 999999999 >"$BATS_TEST_TMPDIR/bin/lima/off/ha.pid"
+  run job room 20
+  [[ "$output" == *"and 24 GB a virtual machine may still grow by" ]] || { echo "$output"; false; }
+}
+
+@test "room: two big local models never, whatever the sum says; a small ask goes by the sum" {
+  memory 120
+  jq -nc --argjson s $((25 * GB)) '{models: [{name: "big:1b", size: $s, context_length: 4096}]}' >"$BATS_TEST_TMPDIR/ollama/ps.json"
+  run job room 30
+  [ "$status" -eq 9 ]
+  [[ "$output" == "local-job: not now: Ollama holds a model of 25 GB; never two big local models at once" ]] || { echo "$output"; false; }
+  run job room 4
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  echo '{"models":[]}' >"$BATS_TEST_TMPDIR/ollama/ps.json"
+  proc 77 /opt/comfy/venv/bin/python3.12 'main.py --listen 127.0.0.1'
+  programs '77  24G  Python'
+  run job room 30
+  [ "$status" -eq 9 ]
+  [[ "$output" == "local-job: not now: Python (pid 77) holds 24 GB of memory; never two big local models at once" ]] || { echo "$output"; false; }
+  run job room 4
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  # a running local job: no second big one, and a small ask leaves what its model may grow by
+  programs '4242  1665M  WindowServer'
+  hold 1
+  run job room 30
+  [ "$status" -eq 9 ] && [[ "$output" == *"a local job is running; never two big local models at once" ]] || { echo "$output"; false; }
+  memory 40
+  run job room 4
+  [ "$status" -eq 9 ] && [[ "$output" == *"45 GB needed (4 GB asked, 20 GB reserve and 21 GB the running local job may grow by)" ]] || { echo "$output"; false; }
+}
+
+@test "room: a reading that cannot be had says no: the machine's size, the process list, what Ollama holds" {
+  : >"$BATS_TEST_TMPDIR/bin/memsize"
+  vm 4
+  run job room 20
+  [ "$status" -eq 9 ] && [[ "$output" == *"the memory size of this machine cannot be read"* ]] || { echo "$output"; false; }
+  echo junk >"$BATS_TEST_TMPDIR/bin/memsize"
+  run job room 20
+  [ "$status" -eq 9 ] || { echo "$output"; false; }
+  echo $((128 * 1073741824)) >"$BATS_TEST_TMPDIR/bin/memsize"
+  : >"$BATS_TEST_TMPDIR/bin/comms"
+  run job room 20
+  [ "$status" -eq 9 ] && [[ "$output" == *"the programs of this machine cannot be listed"* ]] || { echo "$output"; false; }
+  echo '    1 /sbin/launchd' >"$BATS_TEST_TMPDIR/bin/comms"
+  echo junk >"$BATS_TEST_TMPDIR/ollama/ps.json"
+  run job room 20
+  [ "$status" -eq 9 ] && [[ "$output" == *"what Ollama holds cannot be read"* ]] || { echo "$output"; false; }
+  # no Ollama at all is no model
+  kill "$STUB_PID"; wait "$STUB_PID" 2>/dev/null || true
+  run job room 20
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+}
+
+@test "run: the same rule: a virtual machine's growth must fit, and another big model program refuses" {
+  lima colima 32
+  vm 2
+  memory 59                                              # model 10, reserve 20, growth 30
+  refused 9 "59 GB of memory free or reclaimable, the job needs 60 GB (model, reserve and 30 GB a virtual machine may still grow by)"
+  memory 60
+  run lookup; [ "$status" -eq 0 ] || { echo "$output"; false; }
+  export CCXP_LOCAL_DIR="$BATS_TEST_TMPDIR/state2"
+  rm "$BATS_TEST_TMPDIR/bin/seen-args" "$CCXP_LEDGER_FILE"
+  echo '{"models":[]}' >"$BATS_TEST_TMPDIR/ollama/ps.json"
+  proc 77 /opt/comfy/venv/bin/python 'main.py'
+  programs '77  24G  Python' '900  30G  com.apple.Virtua'
+  refused 9 "Python (pid 77) holds 24 GB of memory; never two big local models at once"
+  : >"$BATS_TEST_TMPDIR/bin/comms"
+  refused 9 "the programs of this machine cannot be listed"
+}
+
+# ---- the guard while a job runs (T20261230-420751) ----
+
+# during SNIPPET: what the stub claude runs when the session starts; it then sleeps
+during() { printf '%s\n' "$1" >"$BATS_TEST_TMPDIR/bin/during"; echo "${2:-20}" >"$BATS_TEST_TMPDIR/bin/sleep"; }
+
+@test "guard: memory that gets tight half way ends our session with exit 9 and unloads the model the lane loaded" {
+  local what
+  for what in 'echo 2 >"$d/pressure"' 'printf "Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free: 1.\nPages inactive: 1.\nPages purgeable: 1.\n" >"$d/pages"' ': >"$d/pages"'; do
+    echo 1 >"$BATS_TEST_TMPDIR/bin/pressure"; memory 100
+    rm -rf "$CCXP_LOCAL_DIR" "$BATS_TEST_TMPDIR/ollama/loads"
+    echo '{"models":[]}' >"$BATS_TEST_TMPDIR/ollama/ps.json"
+    during "$what"
+    SECONDS=0
+    run lookup
+    [ "$status" -eq 9 ] || { echo "$what: $status $output"; false; }
+    [ "$SECONDS" -lt 15 ]
+    [[ "$output" == *"failed reason=memory"* && "$output" == *"local-job: not now: memory got tight during the run ("* ]] || { echo "$output"; false; }
+    record | jq -e '.state == "failed" and .reason == "memory"'
+    [ "$(keeps)" = '[60,0]' ]
+  done
+  run bash "$LEDGER" checks score
+  [[ "$output" != *"local   lookup"* ]] || { echo "$output"; false; }   # memory is not the model's fault
+}
+
+@test "guard: a model the lane did not load is left in memory; with the guard off the run goes to its end" {
+  loaded 65536
+  during 'echo 2 >"$d/pressure"'
+  run lookup
+  [ "$status" -eq 9 ] || { echo "$output"; false; }
+  [ -z "$(loads)" ]
+  export CCXP_LOCAL_DIR="$BATS_TEST_TMPDIR/state2"
+  echo 1 >"$BATS_TEST_TMPDIR/bin/pressure"
+  config '.memory_guard = false'
+  during 'echo 2 >"$d/pressure"' 1
+  run lookup
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  config '.memory_guard = "no"'
+  run lookup
+  [ "$status" -eq 2 ] && [[ "$output" == *memory_guard* ]] || { echo "$output"; false; }
+}
+
+@test "guard: free memory that runs out half way stops a batch; the finished pieces are kept and the model goes" {
+  ten_files
+  replies "$(found 01 02 03 04 05 06 07 08 09 10)"
+  memory 9; cp "$BATS_TEST_TMPDIR/bin/pages" "$BATS_TEST_TMPDIR/ollama/pages_after"; memory 100
+  run batch "what is late" --file 'f*.txt'
+  [ "$status" -eq 9 ] || { echo "$output"; false; }
+  [[ "$output" == *"items=1 "*"missing_pieces=2,3,4,5,6,7,8,9,10"*"reason=memory"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"local-job: not now: memory got tight during the run (only 9 GB of memory free or reclaimable, below 10 GB, half the reserve)"* ]] || { echo "$output"; false; }
+  jq -e '. == [{"quote":"pump 01 is late","file":"f01.txt"}]' "$(result_of)"
+  [ "$(chat_count)" = 1 ]
+  [ "$(keeps)" = '[60,0]' ]
+}
+
+@test "guard: a long question reaches a session that reads it late, though the guard looked in between" {
+  printf 'sleep 1\n' >"$BATS_TEST_TMPDIR/bin/before"
+  head -c 300000 /dev/zero | tr '\0' 'q' >"$BATS_TEST_TMPDIR/long"
+  run python3 "$BATS_TEST_TMPDIR/harness.py" "$JOB" "$BATS_TEST_TMPDIR/bin/sandbox-exec" run --kind lookup \
+    --dir "$BATS_TEST_TMPDIR/work" --no-checks test --timeout 8 <"$BATS_TEST_TMPDIR/long"
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [ "$(wc -c <"$BATS_TEST_TMPDIR/bin/seen-prompt")" -gt 300000 ]
+}
+
+@test "a big program is taken for a model by what it runs from, not by a word in its command line" {
+  memory 100
+  proc 77 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" '--enable-features=Whisper,llama'
+  programs '77  12G  Google Chrome'
+  run job room 30
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+}
+
+@test "run: Ollama's own model runner is not a second model, a llama-server of its own is" {
+  memory 100
+  loaded 65536
+  proc 88 /Applications/Ollama.app/Contents/Resources/llama-server
+  programs '88  24G  llama-server'
+  run lookup
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  echo '    1 /sbin/launchd' >"$BATS_TEST_TMPDIR/bin/comms"
+  proc 88 /opt/homebrew/bin/llama-server
+  export CCXP_LOCAL_DIR="$BATS_TEST_TMPDIR/state2"
+  rm "$BATS_TEST_TMPDIR/bin/seen-args" "$CCXP_LEDGER_FILE"
+  refused 9 "llama-server (pid 88) holds 24 GB of memory; never two big local models at once"
 }

@@ -122,12 +122,44 @@ def picture_body(request, value):
     return {"messages": [{"role": "user", "content": (VALUE if value else YES_NO) % question, "images": [image]}]}
 
 
+def in_a_string(before, after):
+    """What stands between the two is inside a string of the words around it: it only looks like the answer."""
+    head, tail = before.rstrip(), after.lstrip()
+    return (head.count('"') % 2 == 1 or head.count("\u201c") > head.count("\u201d") or head.count("\u300c") > head.count("\u300d")
+            or head.endswith("'") and tail.startswith("'"))
+
+
+def json_body(answer, strict=True):
+    """The one JSON array or object of an answer, without the sentence or code fence around it: what runs from the first
+    opening bracket to the last closing one, when that reads as one value, no bracket is left outside it and it does not
+    stand inside a string. Else the answer as it is (without a fence that is all of it), for the check to refuse."""
+    found = re.search(r"[\[{].*[\]}]", answer, re.S)
+    if found:
+        before, after = answer[:found.start()], answer[found.end():]
+        if not re.search(r"[\[\]{}]", before + after) and not in_a_string(before, after):
+            try:
+                json.loads(found.group(), strict=strict)
+                return found.group()
+            except (ValueError, RecursionError):
+                pass
+    fenced = re.fullmatch(r"\s*```[a-z]*\n(.*?)\n?```\s*", answer, re.S)
+    return fenced.group(1) if fenced else answer.strip()
+
+
 def json_of(text):
-    fenced = re.fullmatch(r"\s*```[a-z]*\n(.*?)\n?```\s*", text, re.S)
     try:
-        return json.loads(fenced.group(1) if fenced else text.strip(), strict=False)   # a tab copied as it is
+        return json.loads(json_body(text, strict=False), strict=False)   # a tab copied as it is
     except (ValueError, RecursionError):
         return None
+
+
+DROPPED = "dropped_text_around_json"   # the word of the summary line: in how many answers text around the JSON was dropped
+
+
+def had_text_around(text):
+    """True when the reply is read as the JSON taken out of other text."""
+    body = json_body(text, strict=False)
+    return body != text.strip() and json_of(body) is not None
 
 
 def picture_answer(text, value):
@@ -272,16 +304,20 @@ def ask_all(requests, body, chat, stop):
 def run_pictures(requests, value, chat, stop):
     """(reason or None, the result as JSON text, stats, the words of the summary line)."""
     replies, tokens, why = ask_all(requests, lambda r: picture_body(r, value), chat, stop)
-    results, failed = [], []
+    results, failed, dropped = [], [], 0
     for number, (request, reply) in enumerate(zip(requests, replies), 1):
         answer = None if reply is None else picture_answer(reply, value)
         if answer is None:
             failed.append(number)
+        else:
+            dropped += had_text_around(reply)
         results.append({"file": request[0], "question": request[1], "answer": answer})
     reason = why or ("check-form:%d-of-%d,number-%s" % (len(failed), len(requests), numbers(failed)) if failed else None)
     summary = "files=%d answers=%d unclear=%d failed_answers=%d" % (
         len({r[0] for r in requests}), len(results) - len(failed), sum(r["answer"] == "unclear" for r in results),
         len(requests) - len(results) + len(failed))
+    if dropped:
+        summary += " %s=%d" % (DROPPED, dropped)
     return reason, as_json(results), tokens, summary
 
 
@@ -304,14 +340,16 @@ def check_items(items, folder):
 
 
 def read_pieces(requests, asked, chat, stop):
-    """[(the items read, was the piece read in full)] in the order of the requests, the token counts, and why it stopped
-    early (or None). A reply that is there and cannot be read (cut off, broken JSON) gets that piece asked once more in two
+    """[(the items read, was the piece read in full)] in the order of the requests, the token counts, why it stopped
+    early (or None), and in how many replies text around the JSON was dropped. A reply that is there and cannot be read (cut off, broken JSON) gets that piece asked once more in two
     halves: a smaller text, not the same request again (temperature 0 would give the same reply)."""
     body = lambda r: batch_body(r, asked)
     replies, tokens, why = ask_all(requests, body, chat, stop)
-    pieces = []
+    pieces, dropped = [], 0
     for request, reply in zip(requests, replies):
         items = None if reply is None else batch_items(reply)
+        if items is not None:
+            dropped += had_text_around(reply)
         both = halves(request[3]) if items is None and reply is not None and not why else []
         if not both:
             pieces.append((items or [], items is not None))
@@ -319,16 +357,17 @@ def read_pieces(requests, asked, chat, stop):
         again, used, stopped = ask_all([request[:3] + (half,) for half in both], body, chat, stop)
         tokens = [tokens[0] + used[0], tokens[1] + used[1]]
         read = [None if text is None else batch_items(text) for text in again]
+        dropped += sum(had_text_around(text) for text, items in zip(again, read) if items is not None)
         pieces.append(([item for half in read for item in half or []], len(read) == 2 and None not in read))
         why = "memory" if stopped == "memory" else None
     pieces += [([], False)] * (len(requests) - len(pieces))   # never asked
-    return pieces, tokens, why
+    return pieces, tokens, why, dropped
 
 
 def run_batch(requests, asked, folder, chat, stop, expect=None, positions=None):
     """(reason or None, the good items as JSON text, tokens, the words of the summary line, the other items as JSON text or
     None). positions: the number of each request among all pieces of the files."""
-    pieces, tokens, why = read_pieces(requests, asked, chat, stop)
+    pieces, tokens, why, dropped = read_pieces(requests, asked, chat, stop)
     positions = positions or range(1, len(requests) + 1)
     items, failed = [], []
     for number, request, (found, whole) in zip(positions, requests, pieces):
@@ -361,4 +400,6 @@ def run_batch(requests, asked, folder, chat, stop, expect=None, positions=None):
         summary += " partial"
     if failed:
         summary += " missing_pieces=%s" % ",".join(map(str, failed))
+    if dropped:
+        summary += " %s=%d" % (DROPPED, dropped)
     return ";".join(reasons) or None, as_json(good), tokens, summary, as_json(rest) if rest else None

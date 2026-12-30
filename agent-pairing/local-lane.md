@@ -32,9 +32,10 @@ echo "every delayed shipment, keys part and days" | python3 <plugin-dir>/agent-p
 - **picture**: one question per stdin line, each asked of each picture (PNG or JPEG, 10 MB; 200 answers a job). The model must list `vision`. Result: `[{"file", "question", "answer"}]`; an answer in another form is `null` and fails the job. `--answer value` for a number or a word.
 - **batch**: stdin says what to extract. Each file is cut at blank lines or line ends into pieces of at most `--piece-bytes` (24000, less for a small context; 200 pieces, 2 MB a file, 4 MB a job), asked one after another. Result: one array, each item with `file` (set by the launcher) and `quote`. A thing that stands across a cut can be lost.
 - **One summary line**: `r<n> done|failed result=<file> ... files= pieces= failed_pieces= items= bad_quotes=` (pictures: `answers= unclear= failed_answers=`). A failed job keeps what did pass in the result.
+  - A reply with a sentence or a code fence around its one JSON value is read the same way as an `extract` answer; `dropped_text_around_json=n` counts such replies.
 - **A batch keeps its good part**: the result holds only items whose quote stands in the file, the others go to `rejected=<file>` beside it; a reply that cannot be read gets its piece asked once in two halves.
 - **9 of 10**: at least 9 of 10 pieces and 9 of 10 items good is exit 0, `partial` (card good), else exit 7 (card redone); `missing_pieces=` can be asked alone with `--only n,n` (same files and `--piece-bytes`).
-- **Stops early**: macOS memory pressure (exit 9), or no answer from the server, three requests in a row or for all of them (exit 6). Neither counts against the model.
+- **Stops early**: tight memory (exit 9, the guard under "The machine comes first"), or no answer from the server, three requests in a row or for all of them (exit 6). Neither counts against the model.
 - **The model's memory is watched**: the server keeps some of every picture (measured: about 0.1 GB, 25 GB up to 78 GB). Every 10 requests the model's `size` in `/api/ps` is read; grown by more than `grow_gb` (21, about 46 GB for a 25 GB model) since the lane loaded it, it is unloaded, loaded anew and the run goes on (`unloads=n` in the summary line).
   - **Only the lane's own model**, judged when the run starts: one that a `run` loaded and nothing else has used since (the time it leaves memory is the one the lane last saw, kept in `loaded.json` beside the job slots). A model that was in memory for another program, or that local coding loaded, is never unloaded. A program that starts to use the lane's model in the middle of a run is not noticed.
 - **Switches**: on by default where the lane is set up. Off with `"picture": false` / `"batch": false` in the lane's config, or `CCXP_PICTURE=0` / `CCXP_BATCH=0`. `local-job.py on picture|batch` says which (exit 10 when off).
@@ -151,7 +152,7 @@ echo "<the question>" | python3 <plugin-dir>/agent-pairing/scripts/local-job.py 
 ```
 
 - `--checks`: acceptance checks bound to the job's number; run them after it: `verify-delivery.sh --accept-only --job <n> <result-file>` (`delivery.md`).
-- An `extract` answer may hold a sentence or a code fence around its one JSON array: that is taken off and the array is judged. Two values, broken JSON or a bracket in the words around it fail (`check-not-json`).
+- An `extract` answer may hold a sentence or a code fence around its one JSON array: that is taken off, the array is judged and the line says `dropped_text_around_json=1`. Two values, broken JSON, a bracket in the words around it or JSON inside a quoted string fail (`check-not-json`).
 - An `extract` answer with quotes: the model is told to write `「」` for a double quote inside one; a quote not in its file fails the job (`reason=check-quote:..`, the numbers of the bad ones), and the result file keeps every item.
 
 - Run it with `run_in_background: true` like any job: the dispatcher never waits for it in the same turn. No Agent call, no `ledger.sh start`, no `queue add`.
@@ -182,11 +183,35 @@ Supervision, cheapest first:
 
 ## The machine comes first
 
-- **Every heavy local program outside the lane asks first** (a lane job checks its own model and reserve, below, and does not look for other programs): before any local program over 8 GB (picture models, 3D renders, big conversions) run `python3 <plugin-dir>/agent-pairing/scripts/local-job.py room <GB>`. Exit 0: macOS reports no pressure, `<GB>` plus `reserve_gb` are free or reclaimable, and no other heavy program runs (none holding over 8 GB, no lane job). Exit 9: one sentence says why; do the work later or a smaller way. It is a check, not a reservation: ask right before the start.
+The owner's rule: watch the memory and never overrun it. A job starts only when it fits by the sum, and a guard watches while it runs.
 
-Checked before a job is queued and again before it starts; a reading that fails refuses the job.
+**The sum.** What the job needs, plus `reserve_gb`, plus what running programs may still grow by, fits into the memory that is free, inactive or purgeable now; the macOS pressure level is normal (`kern.memorystatus_vm_pressure_level` not above 1).
 
-- Memory: no start when macOS reports a pressure level above normal (`kern.memorystatus_vm_pressure_level` above 1), or when free + inactive + purgeable memory is below the model's size plus `reserve_gb`. A model that is in memory already counts as paid for.
+- **Virtual machines** may still grow by their configured size less what they hold now.
+  - The size: `memory:` in a running lima or colima instance's `lima.yaml`; `-m` or `--memory` on a qemu or krunkit command line.
+  - A machine whose size cannot be read (Docker Desktop's, for one) counts as half the Mac's memory, Docker Desktop's default limit. So the gate is strict beside such a machine.
+- **Never two big local models** (over 8 GB), whatever the sum says. A big one is: a model Ollama holds, a lane job, or a program over 8 GB whose name or file reads as a model or picture program (Ollama, llama, MLX, ComfyUI, any Python, ...).
+- **Every other program** counts only by what it holds now, which is gone from the free memory already; its growth is what `reserve_gb` is for.
+- A reading that cannot be had (pressure, free memory, the program list, the Mac's size where needed, what Ollama holds) refuses.
+
+**Every heavy local program outside the lane asks first**: before any local program over 8 GB (picture models, 3D renders, big conversions) run `python3 <plugin-dir>/agent-pairing/scripts/local-job.py room <GB>`.
+
+- Exit 0: it fits. Exit 9: one sentence says why; do the work later or a smaller way.
+- A running lane job's model is allowed `grow_gb` more. An ask over 8 GB is refused beside any other big model.
+- It is a check, not a reservation: ask right before the start.
+
+**A lane job** (`run`) passes the same sum, checked before it is queued and again before it starts, with the model's size as what it needs (0 for a model that is in memory already).
+
+**The guard while it runs** (a lookup or extract session every 2 s, a picture or batch run before each request):
+
+- Tight is: pressure above normal, less than half of `reserve_gb` free or reclaimable, or a reading that cannot be had.
+- Then the job ends itself with exit 9 and one plain line, and unloads the model if the lane loaded it. It never touches another program or a model it did not load.
+- A batch or picture run keeps what was finished in its result (`missing_pieces=` for `--only`). A session job has nothing finished to keep.
+- Off with `"memory_guard": false`; a picture or batch run then still stops on macOS pressure.
+- Not covered: local coding (`local-code.py`) starts by the same sum, but during its session only the pressure level is read.
+
+The model in memory:
+
 - Context: the launcher loads the model with `context` tokens (default 65536; a model's own default can be several times that) and `keep_alive` seconds (default 60, at least 30), so it leaves memory soon after the job.
 - Other programs' models are left alone: it never unloads one; another model in memory, or this one held with a larger context, means "not now". A model about to leave memory is waited for and loaded anew, so the session does not reload it unbounded.
 - An MLX (safetensors) model takes context and keep-alive at load time. Any other model is loaded anew by Ollama for each request's own context, so it must carry `PARAMETER num_ctx` within the bound, or it is refused.
@@ -218,7 +243,7 @@ The session is headless Claude Code with `--restricted`, the tools `Read`, `Grep
 
 ```json
 {"url": "http://127.0.0.1:11434", "model": "qwen4:35b-a3b-nvfp4", "second_model": "", "scout": true, "picture": true, "batch": true, "route": true, "firstpass": true, "timeout": 600, "queue_timeout": 1800,
- "max_jobs": 1, "context": 65536, "keep_alive": 60, "reserve_gb": 20, "grow_gb": 21,
+ "max_jobs": 1, "context": 65536, "keep_alive": 60, "reserve_gb": 20, "grow_gb": 21, "memory_guard": true,
  "kinds": {"lookup": {"check": "file-line", "hint": "..."}, "extract": {"check": "json", "hint": "..."}}}
 ```
 
@@ -226,7 +251,7 @@ The default model:
 
 - `qwen4:35b-a3b-nvfp4` (Ollama library, an MLX model). It is not installed by this plugin: `ollama pull qwen4:35b-a3b-nvfp4`, or name another local model in `model`.
 - About 36 GB on disk; at a 64k context about 24 GB in memory, with about 32 GB the most seen in that small trial (one Mac). A long run with pictures grows it further (above).
-- A start asks for its size on disk plus `reserve_gb` to be free or reclaimable, about 54 GB with the defaults.
-- Limits during a run: only `timeout` ends a session that loops, and nothing watches its memory or its number of tool calls. A picture or batch run watches the pressure and the model's size ("Pictures and batches").
+- A start asks for its size on disk plus `reserve_gb` to be free or reclaimable, about 54 GB with the defaults, plus what running virtual machines may still grow by.
+- Limits during a run: only `timeout` ends a session that loops, and nothing watches its number of tool calls. The guard watches the memory ("The machine comes first"), and a picture or batch run the model's size ("Pictures and batches").
 
 `kinds` replaces the default list (`picture` and `batch` are not in it; their switches turn them off). `check` is `file-line`, `json` or `none`; `hint` is added to the question. Records (number, title, kind, times, token counts, memory of the model; no question and no answer) and results are kept 14 days under `state/ccxp-local/` in the profile folder.

@@ -6,7 +6,8 @@ writes its port to <folder>/port, one "METHOD path" line per request to <folder>
 
 /api/chat (T20261225-413950): each body goes to <folder>/chats; the k-th request gets line k of <folder>/replies (the last
 line again after that). A line is a JSON string (the message text) or an object laid over the reply ({"status": 500} is an
-HTTP error). <folder>/pressure_after, if there, is copied to <folder>/../bin/pressure after a request.
+HTTP error). <folder>/pressure_after, if there, is copied to <folder>/../bin/pressure after a request, and
+<folder>/pages_after to <folder>/../bin/pages.
 
 Memory (T20261227-136118): a loaded model has the size in <folder>/load_size (else 1000 bytes), and each chat adds the bytes
 in <folder>/grow to it. A /api/generate with keep_alive 0 unloads; <folder>/pages_after_unload is then copied to
@@ -73,10 +74,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             reply.update(line)
         if self.number("grow", 0):
             self.grow()
-        after = os.path.join(FOLDER, "pressure_after")
-        if os.path.isfile(after):
-            with open(after) as src, open(os.path.join(FOLDER, "..", "bin", "pressure"), "w") as dst:
-                dst.write(src.read())
+        for reading in ("pressure", "pages"):
+            after = os.path.join(FOLDER, reading + "_after")
+            if os.path.isfile(after):
+                with open(after) as src, open(os.path.join(FOLDER, "..", "bin", reading), "w") as dst:
+                    dst.write(src.read())
         body = json.dumps(reply).encode()
         self.send_response(status)
         self.send_header("Content-Length", str(len(body)))
