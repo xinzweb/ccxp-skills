@@ -1,10 +1,14 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: Owner, 2026-12-30
 type: feature
 related: [T20260928-101526]
 description: Add /check skills (full self-check of the plugin, findings filed as tasks) and once_per quarter for routines
+claimed_by: cc1-9f320372:ebc2c9243e1f1634
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-28
 ---
 
 # T20261230-617903: Quarterly self-check: `/check skills` and `once_per: quarter`
