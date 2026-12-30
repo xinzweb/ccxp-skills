@@ -66,11 +66,11 @@ function rt-dir() {
 
 # once_per: quarter: the first day of this quarter whose weekday is in the list ($1 = today in days, $2 = days list)
 function rt-quarter-key() {
-  local ymd y m d day dow
+  local ymd y m day dow _
   ymd="$(rd-civil-from-days "$1")"
-  IFS=- read -r y m d <<<"$ymd"
+  IFS=- read -r y m _ <<<"$ymd"
   day="$(rd-days-from-civil "$y" $(((10#$m - 1) / 3 * 3 + 1)) 1)"
-  for d in 1 2 3 4 5 6 7; do
+  for _ in 1 2 3 4 5 6 7; do
     dow=$(((day + 3) % 7 + 1))
     case ",$2," in *",$dow,"*) break ;; esac
     day=$((day + 1))

@@ -50,9 +50,13 @@ lessons-instruction() {
 # code (`/check skills`). Called under the lock of lessons-store.
 lessons-seen() {
   local f="$1" tmp="$1.tmp.$$"
-  ( umask 077; jq -c --arg t "$2" --arg d "$(date +%F)" \
+  if ( umask 077; jq -c --arg t "$2" --arg d "$(date +%F)" \
       'if (.text | ascii_downcase) == ($t | ascii_downcase) then .seen = ((.seen // 1) + 1) | .last_seen = $d else . end' "$f" >"$tmp" ) \
-    && mv "$tmp" "$f" || { unlink "$tmp" 2>/dev/null; return 1; }
+    && mv "$tmp" "$f"; then
+    return 0
+  fi
+  unlink "$tmp" 2>/dev/null
+  return 1
 }
 
 lessons-store-locked() {
