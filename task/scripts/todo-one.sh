@@ -13,6 +13,7 @@
 #     waits = external depends_on entries (owner-decision, person:x, ...): the task stays listed, the owner may be the one to act
 #     claim = mine | peer:<who> | reclaimable:<who>, "-" when unclaimed
 #   Deadlines (soonest first), Waits that hold tasks (entry: ids), Read first (up to five ids)
+# pos = the line in queue.md (a skipped line leaves a gap); "+" = open task the queue does not list.
 # Open = a dev/TODO file whose status is not Done/Revisit/Parked and whose type is not `event`.
 set -euo pipefail
 
@@ -73,7 +74,7 @@ function todo-one-main() {
 
   local tmp; tmp="$(mktemp -d)"
   # shellcheck disable=SC2064
-  trap "rm -rf '$tmp'" RETURN
+  trap "rm -rf '$tmp'; trap - RETURN" RETURN
   local today="${SESSION_TODAY:-$(date +%F)}"
 
   # 1. open tasks in queue order (queued first, then files the queue misses): pos<TAB>id<TAB>file
@@ -121,12 +122,13 @@ function todo-one-main() {
 
   # 3. rows
   printf 'Backlog: %s | open: %s | today: %s\n' "$(active-snapshot-label "$root")" "$n" "$today"
+  printf 'Task files: %s/dev/TODO\n' "$root"
   printf 'pos | id | tier | status | deadline | epic | claim | deps (direct/all) | waits | title\n'
   local shown=0 dl ep cl cnt waits title claimed
   : > "$tmp/deadlines"; : > "$tmp/waits"
   while IFS=$'\t' read -r pos id f; do
     st="$(todo-fm-get "$f" status | tr -d '\r' | cut -c1-40)"
-    dl="$(todo-fm-get "$f" deadline | tr -d '\r"'"'"' ')"
+    dl="$(todo-fm-get "$f" deadline | tr -d '\r"'"'"'' | sed -E 's/[[:space:]]*#.*$//; s/^[[:space:]]+//; s/[[:space:]]+$//')"
     ep="$(awk -F'\t' -v i="$id" '$1==i && !s[$2]++ {print $2}' "$tmp/epics" | paste -sd, - | sed 's/,/, /g')"
     cl="-"; claimed="$(todo-fm-get "$f" claimed_by | tr -d '\r"'"'"' ')"
     if [ -n "$claimed" ]; then cl="$(todo-claim-state "$id" "$TODO_LIB_REPO_ROOT")"; [ "$cl" = "unclaimed" ] && cl="-"; fi

@@ -19,7 +19,7 @@ Answers one question for the repo this session acts on: "What's the ONE thing I 
 ## Workflow
 
 1. Run `bash <skills-root>/task/scripts/todo-one.sh` and read its output: one row per open task, deadlines, waits, and a `Read first:` list. No model call is spent on collecting.
-2. Read the files of the `Read first:` ids (at most five), plus any task whose title plainly covers the goal text.
+2. Read the files of the `Read first:` ids (at most five) from the `Task files:` directory the script printed (never the working tree of another clone), plus any task whose title plainly covers the goal text.
 3. Choose exactly one thing:
    - The count in `deps` is evidence, not the answer: a task that makes others unnecessary may have no `depends_on` links, so judge from titles and files too.
    - With goal text, only things that serve that goal qualify.

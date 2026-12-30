@@ -156,3 +156,28 @@ row() { grep -E "^[0-9+]+ \| T20261229-00000$1 " <<<"$output"; }
   [ "$(wc -c < "$REPO_ROOT/task/SKILL.md")" -lt 3072 ]
   grep -q 'one' <(grep '^argument-hint' "$REPO_ROOT/task/SKILL.md")
 }
+
+@test "a deadline with a trailing comment is read; an unreadable one is flagged, not fatal" {
+  task 1 Open "deadline: 2027-01-10   # hard"
+  task 2 Open "deadline: soon"
+  run bash "$ONE"
+  [ "$status" -eq 0 ]
+  grep -qx "  T20261229-000001 2027-01-10 (in 12 days) title 1" <<<"$output"
+  grep -q "unreadable date" <<<"$output"
+}
+
+@test "a duplicate queue line, a queue line without a file and a self-dependency are harmless" {
+  task 1 Open "depends_on: [T20261229-000001]"
+  echo "- [T20261229-000001](T20261229-000001-s.md): again" >> dev/TODO/queue.md
+  echo "- [T20261229-000009](T20261229-000009-s.md): gone" >> dev/TODO/queue.md
+  run bash "$ONE"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"open: 1"* ]]
+  [[ "$(row 1)" == *"| 0/0 |"* ]]
+}
+
+@test "the output names the directory the task files are read from" {
+  task 1 Open
+  run bash "$ONE"
+  grep -qx "Task files: $W/dev/TODO" <<<"$output"
+}
