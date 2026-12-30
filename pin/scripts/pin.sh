@@ -21,6 +21,8 @@ PIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PIN_ROOT="$(cd "$PIN_DIR/../.." && pwd)"
 # shellcheck source=../../task/scripts/todo-hub.sh
 source "$PIN_ROOT/task/scripts/todo-hub.sh"
+# shellcheck source=../../_gh/remote-url.sh
+source "$PIN_ROOT/_gh/remote-url.sh"
 
 PIN_PPAT='^[-*][[:space:]]+([A-Za-z0-9_./-]+):(T[0-9]+-[0-9]+)([[:space:]]+(—|--|-)[[:space:]]+(.*))?[[:space:]]*$'
 
@@ -29,20 +31,13 @@ function pin-err() { printf 'pin: %s\n' "$*" >&2; }
 # pin-key <repo-part> <id> — case-folded repo name plus id, the identity of a pin.
 function pin-key() { printf '%s|%s' "$(printf '%s' "${1##*/}" | tr '[:upper:]' '[:lower:]')" "$2"; }
 
-# pin-slug-of-url <url> — owner/repo of a git remote URL, empty when it has no owner/repo tail.
-function pin-slug-of-url() {
-  local u="${1%/}"; u="${u%.git}"
-  [[ "$u" =~ [:/]([^/:]+/[^/:]+)$ ]] && printf '%s' "${BASH_REMATCH[1]}"
-  return 0
-}
-
 # pin-parse-ref <ref> — prints "<repo> <id>"; bare T<id> takes the cwd repo's name. rc 2 when malformed.
 function pin-parse-ref() {
   local ref="$1" url slug
   if [[ "$ref" =~ ^([A-Za-z0-9_./-]+):(T[0-9]+-[0-9]+)$ ]]; then
     printf '%s %s' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
   elif [[ "$ref" =~ ^T[0-9]+-[0-9]+$ ]]; then
-    url="$(git remote get-url origin 2>/dev/null || true)"; slug="$(pin-slug-of-url "$url")"
+    url="$(git remote get-url origin 2>/dev/null || true)"; slug="$(remote-slug "$url")" || slug=""
     [ -n "$slug" ] || { pin-err "bare $ref needs the cwd repo to have an origin remote; use <repo>:$ref"; return 2; }
     printf '%s %s' "${slug##*/}" "$ref"
   else
@@ -57,7 +52,8 @@ function pin-hub-slug() {
   if [ -z "$s" ]; then
     for ref in origin/main origin/master; do
       if git cat-file -e "$ref:dev/HUB.md" 2>/dev/null; then
-        url="$(git remote get-url origin 2>/dev/null || true)"; s="$(pin-slug-of-url "$url")"; break
+        # the hub is cloned from github.com, so only a GitHub origin can name it
+        url="$(git remote get-url origin 2>/dev/null || true)"; s="$(remote-github-slug "$url")" || s=""; break
       fi
     done
   fi

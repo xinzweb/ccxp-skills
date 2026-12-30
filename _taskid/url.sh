@@ -15,8 +15,9 @@
 # (T20261214-565295): the file lookup and the slug read that clone; `active` is the repo this session acts on
 # (_repos/active.sh active-resolve). The default stays the cwd repo, because callers that `cd` into a repo rely on it.
 # Runs in the cwd of the repo that owns the task files (e.g. the
-# build-pipeline-repo clone). Repo slug is derived from `origin`, so the
-# helper is repo-agnostic.
+# build-pipeline-repo clone). Repo slug is derived from `origin` (_gh/remote-url.sh:
+# an SSH host alias of github.com counts; a remote that is not GitHub gets no link), so
+# the helper is repo-agnostic.
 #
 # Usage (CLI):
 #   bash url.sh T20260427-298901            # blob URL to current file
@@ -39,7 +40,10 @@ TASKID_URL_BRANCH="${TASKID_URL_BRANCH:-main}"
 # gh command override — tests inject a stub here; defaults to bare gh.
 TASKID_GH="${TASKID_GH:-}"
 
-_TASKID_URL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+_TASKID_URL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"   # $0: the sourced file, in zsh
+# guarded: without the sibling folder the gh wrapper still works, and only the slug (and so every link) is missing
+# shellcheck source=../_gh/remote-url.sh
+if [ -f "$_TASKID_URL_DIR/../_gh/remote-url.sh" ]; then source "$_TASKID_URL_DIR/../_gh/remote-url.sh"; fi
 
 function taskid-gh() {
   if [ -n "$TASKID_GH" ]; then
@@ -80,14 +84,12 @@ function taskid-strip-repo() {
   done
 }
 
-# Derive "owner/repo" from the origin remote of the cwd repo (or of TASKID_REPO).
+# The GitHub "owner/repo" of the origin remote of the cwd repo (or of TASKID_REPO); 1 when there is no
+# origin or it is not GitHub.
 function taskid-repo-slug() {
   local url
   url="$(git -C "${TASKID_REPO:-.}" remote get-url origin 2>/dev/null)" || return 1
-  url="${url%.git}"          # strip trailing .git
-  url="${url#*github.com[:/]}"  # strip scheme/host/user up through github.com[:/]
-  [ -n "$url" ] || return 1
-  printf '%s\n' "$url"
+  remote-github-slug "$url"
 }
 
 # taskid-path <TASKID> — the task's current file path under dev/, by glob.
@@ -132,7 +134,7 @@ function taskid-url() {
   [ -n "$id" ] || { echo "taskid-url: missing task ID" >&2; return 2; }
 
   local slug
-  slug="$(taskid-repo-slug)" || { echo "taskid-url: cannot resolve repo slug from origin" >&2; return 1; }
+  slug="$(taskid-repo-slug)" || { echo "taskid-url: no GitHub repo at origin, so no link" >&2; return 1; }
 
   # NB: not named `path` — in zsh callers that local would clobber the
   # PATH-tied array and every subsequent command lookup in scope.
@@ -156,7 +158,9 @@ function taskid-url() {
 function taskid-slacklink() {
   local id="${1:-}"
   [ -n "$id" ] || { echo "taskid-slacklink: missing task ID" >&2; return 2; }
-  printf '<%s|%s>\n' "$(taskid-url "$@")" "$id"
+  local url
+  url="$(taskid-url "$@")" || { printf '%s\n' "$id"; return 0; }   # no link: the bare id, never "<|id>"
+  printf '<%s|%s>\n' "$url" "$id"
 }
 
 # taskid-mdlink <TASKID> [--blob] -> markdown link: [TASKID](url)
@@ -170,11 +174,10 @@ function taskid-slacklink() {
 function taskid-mdlink() {
   local id="${1:-}" mode="${2:-}"
   [ -n "$id" ] || { echo "taskid-mdlink: missing task ID" >&2; return 2; }
-  if [ "$mode" = "--blob" ]; then
-    printf '[%s](%s)\n' "$id" "$(taskid-url "$id")"
-  else
-    printf '[%s](%s)\n' "$id" "$(taskid-url "$id" --issue)"
-  fi
+  local url
+  [ "$mode" = "--blob" ] && mode=blob || mode=--issue
+  url="$(taskid-url "$id" "$mode")" || { printf '%s\n' "$id"; return 0; }   # no link: the bare id
+  printf '[%s](%s)\n' "$id" "$url"
 }
 
 # CLI dispatch (skipped when sourced).

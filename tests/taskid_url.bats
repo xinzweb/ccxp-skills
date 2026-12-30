@@ -52,6 +52,33 @@ STUB
   [ "$output" = "your-org/ccxp-skills" ]
 }
 
+# T20261230-324379: an SSH host alias is read through `ssh -G`; a host that is not GitHub gets no github.com link.
+ssh_stub() {
+  printf '#!/bin/sh\ncase "$2" in github-work) echo "hostname github.com" ;; *) echo "hostname $2" ;; esac\n' > bin/ssh-stub
+  chmod +x bin/ssh-stub
+  export CCXP_SSH="$BATS_TEST_TMPDIR/bin/ssh-stub"
+}
+
+@test "taskid-url: an SSH host alias remote gives the github.com link" {
+  ssh_stub
+  git remote set-url origin git@github-work:your-org/build-pipeline-repo.git
+  run taskid-url T20260427-298901
+  [ "$status" -eq 0 ]
+  [ "$output" = "https://github.com/your-org/build-pipeline-repo/blob/main/dev/TODO/T20260427-298901-registry-egress-cost-reduction.md" ]
+}
+
+@test "taskid-url: a remote that is not GitHub gives no link, and the link forms print the bare id" {
+  ssh_stub
+  git remote set-url origin git@gitlab.example.com:your-org/build-pipeline-repo.git
+  run taskid-url T20260427-298901
+  [ "$status" -eq 1 ]
+  [[ "$output" != *"https://github.com"* ]]
+  run --separate-stderr taskid-mdlink T20260427-298901
+  [ "$output" = "T20260427-298901" ]
+  run --separate-stderr taskid-slacklink T20260427-298901
+  [ "$output" = "T20260427-298901" ]
+}
+
 @test "sourcing helper does not mutate caller shell options" {
   run bash -c 'set +u +o pipefail; source "'"$REPO_ROOT"'/_taskid/url.sh"; shopt -qo nounset; echo nounset:$?; shopt -qo pipefail; echo pipefail:$?'
   [ "$status" -eq 0 ]

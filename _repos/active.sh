@@ -23,6 +23,8 @@
 
 # shellcheck source=/dev/null
 [ -r "$(dirname "${BASH_SOURCE[0]}")/../_session/profile-dir.sh" ] && . "$(dirname "${BASH_SOURCE[0]}")/../_session/profile-dir.sh"
+# shellcheck source=../_gh/remote-url.sh
+if [ -f "$(dirname "${BASH_SOURCE[0]}")/../_gh/remote-url.sh" ]; then . "$(dirname "${BASH_SOURCE[0]}")/../_gh/remote-url.sh"; fi
 
 # active-record <name> — mirror the switch into this session's registry record (`active_repo`, T20261212-121402): the HUD chip
 # reads it. Best effort and silent: no registry, no resolvable session or no jq changes nothing and never fails a switch.
@@ -124,14 +126,9 @@ function active-clear() {
 # active-origin-slug <repo> — lower-cased "<host>|<owner/name>" of the clone's origin URL (user and a trailing .git dropped);
 # empty when there is no origin or it is a local path.
 function active-origin-slug() {
-  local u host; u="$(git -C "$1" remote get-url origin 2>/dev/null || true)"; u="${u%.git}"; u="${u%/}"
-  case "$u" in
-    *://*) u="${u#*://}"; host="${u%%/*}"; u="${u#*/}" ;;
-    *:*) host="${u%%:*}"; u="${u#*:}" ;;
-    *) return 0 ;;
-  esac
-  host="${host##*@}"; host="${host%%:*}"
-  printf '%s|%s' "$host" "${u#/}" | tr '[:upper:]' '[:lower:]'
+  local u host; u="$(git -C "$1" remote get-url origin 2>/dev/null || true)"
+  host="$(remote-host "$u")" || return 0
+  printf '%s|%s' "$host" "$(remote-path "$u")" | tr '[:upper:]' '[:lower:]'
 }
 
 # active-same-origin <slugA> <slugB> — 0 when both name one repo: same owner/name, and the same host or one side an ssh alias

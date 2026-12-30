@@ -25,6 +25,8 @@ _SL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # The one definition of "running now" (a started job, not a "(reserved)" number reservation), shared with ledger.sh and dop-gate.sh.
 # shellcheck source=/dev/null
 . "$_SL_DIR/ledger-running.sh"
+# shellcheck source=../../_gh/remote-url.sh
+if [ -f "$_SL_DIR/../../_gh/remote-url.sh" ]; then . "$_SL_DIR/../../_gh/remote-url.sh"; fi
 
 # Last-user-input timestamp dir: last-input-hook.sh's UserPromptSubmit hook
 # touches <dir>/<session_id> on every prompt, and only that file's mtime is
@@ -100,18 +102,12 @@ sl-detached-head() {
 # all end in owner/name[.git]); with no remote, the basename of the main
 # worktree (so a linked worktree still names its repo, not its own folder).
 sl-repo-slug() {
-  local repo_root="$1" url name rest owner common
+  local repo_root="$1" url name common
   url=$(git -C "$repo_root" config --get remote.origin.url 2>/dev/null) || url=""
-  url="${url%/}"; url="${url%.git}"
   if [ -n "$url" ]; then
-    name="${url##*[/:]}"
-    rest="${url%"$name"}"; rest="${rest%[/:]}"
-    owner="${rest##*[/:]}"
-    case "$owner" in ''|*@*) owner="" ;; esac
-    if [ -n "$name" ]; then
-      if [ -n "$owner" ]; then printf '%s/%s' "$owner" "$name"; else printf '%s' "$name"; fi
-      return 0
-    fi
+    if name=$(remote-slug "$url" 2>/dev/null); then printf '%s' "$name"; return 0; fi
+    url="${url%/}"; url="${url%.git}"; name="${url##*[/:]}"   # no owner: the name alone
+    if [ -n "$name" ]; then printf '%s' "$name"; return 0; fi
   fi
   common=$(git -C "$repo_root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || common=""
   case "$common" in

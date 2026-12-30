@@ -3,8 +3,9 @@
 # calendar maths that retro, ipm and ccxp each re-derived with GNU-only
 # `date -d` (which fails on macOS) or BSD-only `date -v`.
 #
-# Everything works on YYYY-MM-DD strings via UTC epoch seconds, so there is no
-# DST drift and no dependence on which `date` flavor is installed.
+# Calendar maths works on YYYY-MM-DD strings via UTC epoch seconds, so there is no
+# DST drift and no dependence on which `date` flavor is installed. `today`,
+# `midnight` and `local-day` are the only verbs that use the local time zone (TZ).
 #
 # Sourceable (functions prefixed d_) or run directly:
 #   date.sh today                        today, YYYY-MM-DD  (override: TODAY=YYYY-MM-DD)
@@ -15,6 +16,10 @@
 #                                        DATE defaults to today.
 #   date.sh ago    N                     UTC timestamp N days before now,
 #                                        YYYY-MM-DDTHH:MM:SSZ (override: NOW=<same format>)
+#   date.sh midnight [DATE]              the first instant of the LOCAL day DATE, with its offset,
+#                                        YYYY-MM-DDTHH:MM:SS+HH:MM (DATE defaults to today). Use it to
+#                                        bound a GitHub search: a bare date there means the UTC day.
+#   date.sh local-day INSTANT            the local day of a UTC YYYY-MM-DDTHH:MM:SSZ instant
 # Exit codes: 0 ok, 2 usage / invalid date.
 # `monday` replaces `date -d monday` (GNU: the NEXT Monday) and `date -v-Mon`
 # (BSD: the PREVIOUS Monday), which disagree from Tuesday to Sunday.
@@ -91,6 +96,37 @@ function d_ago() {
   d_fmt "$(( $(d_now_epoch) - n * 86400 ))" %Y-%m-%dT%H:%M:%SZ
 }
 
+# d_midnight [DATE] -> the first instant of the local day, ISO 8601 with offset. Where the clock jumps
+# over midnight, the day starts at 01:00.
+function d_midnight() {
+  local ymd="${1:-$(d_today)}" t e="" out
+  d_epoch "$ymd" >/dev/null || return 2
+  for t in 00:00:00 01:00:00; do
+    if [[ "$_D_FLAVOR" == gnu ]]; then
+      e="$(date -d "$ymd $t" +%s 2>/dev/null)" && break
+    else
+      e="$(date -j -f '%Y-%m-%d %H:%M:%S' "$ymd $t" +%s 2>/dev/null)" && break
+    fi
+  done
+  [[ -n "$e" ]] || { echo "date.sh: no start of day for '$ymd'" >&2; return 2; }
+  if [[ "$_D_FLAVOR" == gnu ]]; then out="$(date -d "@$e" +%Y-%m-%dT%H:%M:%S%z)"
+  else out="$(date -r "$e" +%Y-%m-%dT%H:%M:%S%z)"; fi
+  printf '%s:%s\n' "${out%??}" "${out: -2}"   # +hhmm -> +hh:mm
+}
+
+# d_local_day YYYY-MM-DDTHH:MM:SSZ -> the local calendar day of that instant.
+function d_local_day() {
+  local t="${1:-}" e
+  [[ "$t" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] \
+    || { echo "date.sh: local-day needs YYYY-MM-DDTHH:MM:SSZ, got '$t'" >&2; return 2; }
+  if [[ "$_D_FLAVOR" == gnu ]]; then
+    date -d "$t" +%Y-%m-%d
+  else
+    e="$(date -u -j -f '%Y-%m-%dT%H:%M:%SZ' "$t" +%s)" || return 2
+    date -r "$e" +%Y-%m-%d
+  fi
+}
+
 function d_main() {
   local cmd="${1:-}"
   [[ $# -gt 0 ]] && shift
@@ -100,7 +136,9 @@ function d_main() {
     add)    d_add "$@" ;;
     monday) d_monday "$@" ;;
     ago)    d_ago "$@" ;;
-    *) echo "usage: date.sh today | dow [DATE] | add DATE N | monday [DATE] [--next] | ago N" >&2; return 2 ;;
+    midnight) d_midnight "$@" ;;
+    local-day) d_local_day "$@" ;;
+    *) echo "usage: date.sh today | dow [DATE] | add DATE N | monday [DATE] [--next] | ago N | midnight [DATE] | local-day INSTANT" >&2; return 2 ;;
   esac
 }
 

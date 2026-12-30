@@ -181,6 +181,15 @@ J
   refute_calls "$FAKE_GH_LOG" '^(pr (comment|merge|create|review|close)|api|issue)'
 }
 
+# T20261230-324379: journal files carry local days; --since is a UTC instant.
+@test "metrics: journal tasks count from the local day of --since" {
+  seed
+  : > "$R/dev/JOURNAL/2026-10-23-T20000101-000004-evening.md"
+  TZ=America/Chicago run bash "$METRICS" --since 2026-10-24T02:00:00Z --repo-root "$R"
+  [ "$status" -eq 0 ]
+  echo "$output" | jq -e '.tasks_completed == 3'   # 10-23 (the local day), 10-24 and today
+}
+
 @test "metrics: a run list that hits the cap is reported truncated" {
   seed
   jq -n '[range(0;1000) | {conclusion:"success",name:"CI",createdAt:"2026-10-29T00:00:00Z"}]' > "$FX/run_list.json"

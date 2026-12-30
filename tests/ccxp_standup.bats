@@ -368,3 +368,20 @@ thread_task() {
   [ "$(jq -r '.threads[] | select(.key=="T20000101-000025") | .summary' <<<"$output")" = "unknown: title of T20000101-000025" ]
   [ "$(jq -r '.threads[] | select(.key=="plain-key") | .summary' <<<"$output")" = "old text" ]
 }
+
+# T20261230-324379: GitHub reads a bare date as a UTC day, so a merge late in a Central Time evening fell into the next one.
+@test "standup-data: merged PRs and runs are asked for by the local day, with offsets" {
+  seed_gh
+  TZ=America/Chicago data --date 2026-12-30
+  [ "$status" -eq 0 ]
+  assert_calls "$FAKE_GH_LOG" '^pr list --state merged --search merged:>=2026-12-29T00:00:00-06:00 merged:<2026-12-30T00:00:00-06:00 '
+  assert_calls "$FAKE_GH_LOG" '^run list --branch main --created >=2026-12-29T00:00:00-06:00 '
+}
+
+@test "standup-data: the day window is right across both clock changes" {
+  seed_gh
+  TZ=America/Chicago data --date 2027-03-15
+  assert_calls "$FAKE_GH_LOG" 'merged:>=2027-03-14T00:00:00-06:00 merged:<2027-03-15T00:00:00-05:00'
+  TZ=America/Chicago data --date 2027-11-08
+  assert_calls "$FAKE_GH_LOG" 'merged:>=2027-11-07T00:00:00-05:00 merged:<2027-11-08T00:00:00-06:00'
+}

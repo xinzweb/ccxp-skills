@@ -198,7 +198,7 @@ bash <skills-root>/_docs/doc-impact.sh "origin/${base_ref:-main}"   # base_ref =
 
 - **Secret-handling check (recommended):** run `/check secrets` on the PR diff; advisory, masked findings only.
 - If it flags docs the PR didn't touch, the change isn't done: push a commit updating them (a fresh §2 iteration), or — interactively — record an explicit "reviewed, no change needed".
-- **Unattended (ccxp loop):** do not block the merge — proceed, but file a follow-up doc-conformance task (`bash <skills-root>/_taskid/new.sh --check ./dev`) for the unaddressed flags so drift is tracked, not lost.
+- **Unattended (ccxp loop):** do not block the merge — proceed, but file a follow-up doc-conformance task (`bash <skills-root>/_taskid/new.sh --check ./dev`, its queue row added by `bash <skills-root>/_queue/queue-op.sh stage <id>` in the same commit) for the unaddressed flags so drift is tracked, not lost.
 - It's a **follow-up**, so stamp its `scheduled:` into the **next** iteration after writing the file: `bash <skills-root>/_ipm/stamp-scheduled.sh dev/TODO/<id>-<slug>.md next` (token-free; update-forward-only). Docs-only PRs are exempt (the change *is* the docs). Same change-kind heuristic as the verification step above.
 
 - **Review threads (before the pre-merge check).** A ruleset with `required_review_thread_resolution` makes every unresolved thread merge-blocking, yet `gh pr merge` only says "the base branch policy prohibits the merge" (`reviewDecision` stays empty). Check them first:

@@ -10,6 +10,8 @@ Portable (GNU and BSD/macOS) date arithmetic for skills. Replaces ad-hoc
 | `date.sh add DATE N` | DATE plus N days (N may be negative) |
 | `date.sh monday [DATE] [--next]` | Monday on or before DATE; `--next`: on or after |
 | `date.sh ago N` | UTC timestamp N days ago (`NOW=` pins the clock) |
+| `date.sh midnight [DATE]` | first instant of the local day, with offset (bounds a GitHub search) |
+| `date.sh local-day INSTANT` | local day of a UTC instant |
 
 - `monday.sh` is a thin front for `date.sh monday`.
 - Exit 0 ok, 2 usage or invalid date (impossible dates like 2026-02-31 are rejected).

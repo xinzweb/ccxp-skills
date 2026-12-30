@@ -363,6 +363,9 @@ aside() { mv "$1" "$BATS_TEST_TMPDIR/aside-$RANDOM"; }
 
 @test "weekly: an SSH host alias remote still gives a clickable issue or search link" {
   wk_setup git@github-work:acme/demo.git
+  # the alias is one only because ssh says so (T20261230-324379)
+  printf '#!/bin/sh\necho "hostname github.com"\n' > "$FXR/bin/ssh"; chmod +x "$FXR/bin/ssh"
+  export CCXP_SSH="$FXR/bin/ssh"
   mk_wk_task T20261201-000001 Open 1 -
   wk --scheduled 2026-12-14 --commit T20261201-000001 x
   f="$JDIR/2026-12-14-ipm-weekly.md"
@@ -375,13 +378,23 @@ aside() { mv "$1" "$BATS_TEST_TMPDIR/aside-$RANDOM"; }
 }
 
 @test "weekly: https and ssh:// remotes give the same slug" {
-  for remote in https://github.com/acme/demo.git ssh://git@github.com/acme/demo ssh://git@host.example:22/acme/demo.git; do
+  for remote in https://github.com/acme/demo.git ssh://git@github.com/acme/demo ssh://git@github.com:22/acme/demo.git/; do
     wk_setup "$remote"
     mk_wk_task T20261201-000001 Open 1 -
     wk --scheduled 2026-12-14 --commit T20261201-000001 x
     grep -qF '](https://github.com/acme/demo/issues/77)' "$JDIR/2026-12-14-ipm-weekly.md"
     aside "$JDIR/2026-12-14-ipm-weekly.md"
   done
+}
+
+@test "weekly: a remote that is not GitHub renders with bare task ids, never a github.com link" {
+  wk_setup ssh://git@host.example:22/acme/demo.git
+  mk_wk_task T20261201-000001 Open 1 -
+  wk --scheduled 2026-12-14 --commit T20261201-000001 x
+  [ "$status" -eq 0 ]
+  f="$JDIR/2026-12-14-ipm-weekly.md"
+  grep -qF 'T20261201-000001' "$f"
+  ! grep -q 'github.com' "$f"
 }
 
 @test "weekly: a staging stub is revised in place, candidates kept, marker dropped" {
