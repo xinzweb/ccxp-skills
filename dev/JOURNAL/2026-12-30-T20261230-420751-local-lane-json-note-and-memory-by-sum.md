@@ -80,7 +80,7 @@ scheduled: 2026-12-28
 
 - Shipped in PR #926 (rebase merge, `e0d4b623`..`7d020f6f` on `main`); all required checks passed
 - `tests/local_job.bats` 96 of 96 under Python 3.14 and 3.9; real runs on one Mac: `room 20` exit 0, one small `extract` done
-- Independent review of PR #926, three rounds: picture answers, three kinds of virtual machine, two double counts and a quote mark mended; clean bill on the final head
+- Independent review of PR #926, three rounds: picture answers, three kinds of virtual machine, two double counts, `room` passing while a model was still loading, a fractional qemu size and a quote mark mended; clean bill on the final head
 - The original loss of a right `extract` answer was already mended in v10.12.0; this adds the note, `batch`, and the refusal of quoted JSON
 - Left open, on the safe side or unverifiable here:
   - A lone quote mark before the JSON plus a later one still refuses
