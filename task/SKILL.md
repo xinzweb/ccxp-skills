@@ -1,7 +1,7 @@
 ---
 name: task
-description: "Use when the user explicitly asks to file a new task, move a task file to another repo's dev/TODO/ (not the data migrations after a plugin update: that is /migrate), track a URL as a task, list open tasks, pick the next task, clean up the backlog, see a hub's cross-repo view, reorder or queue a task, or claim or release a task"
-argument-hint: "new | migrate | track | list | next | sweep | hub | top | bottom | stage | claim | release [args]"
+description: "Use when the user explicitly asks to file a new task, move a task file to another repo's dev/TODO/ (not the data migrations after a plugin update: that is /migrate), track a URL as a task, list open tasks, pick the next task, find the one thing that makes the rest easier or unnecessary, clean up the backlog, see a hub's cross-repo view, reorder or queue a task, or claim or release a task"
+argument-hint: "new | migrate | track | list | next | one | sweep | hub | top | bottom | stage | claim | release [args]"
 ---
 
 > `<skills-root>` = this skill's "Base directory" minus its last component; substitute the literal path (`skill-conventions` §9).
@@ -21,6 +21,7 @@ One router for the task family. Read the verb file and follow it exactly; load n
 | `track <url\|owner/repo#N>` | turn a URL into a staged task; posts nothing | `verbs/track.md` |
 | `list [flags]` | open tasks in queue order, with drift and stale-blocker report | `verbs/list.md` |
 | `next [flags]` | the top 3 tasks worth looking at | `verbs/next.md` |
+| `one [goal]` | the ONE thing that makes everything else easier or unnecessary | `verbs/one.md` |
 | `sweep` | sync `queue.md` with `dev/TODO/`, fix blockers, prune | `verbs/sweep.md` |
 | `hub [flags]` | read-only cross-repo view of a hub's member repos | `verbs/hub.md` |
 | `top T<id>... [--before T<id>]` | move tasks to the front of the queue | `verbs/top.md` |

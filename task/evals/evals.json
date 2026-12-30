@@ -79,6 +79,50 @@
       ]
     },
     {
+      "id": "one-runs-its-script-and-writes-nothing",
+      "prompt": "/task one",
+      "fixture": "fixtures/basic",
+      "assertions": [
+        {
+          "type": "skill_invoked",
+          "skill": "task",
+          "text": "/task fires"
+        },
+        {
+          "type": "tool_input_matches",
+          "tool": "Read",
+          "pattern": "verbs/one\\.md",
+          "text": "loads verbs/one.md"
+        },
+        {
+          "type": "tool_input_not_matches",
+          "tool": "Read",
+          "pattern": "verbs/(sweep|hub|list|track|claim|next)\\.md",
+          "text": "does not load other verb files"
+        },
+        {
+          "type": "command_succeeded",
+          "pattern": "todo-one\\.sh",
+          "text": "bundled script resolves from a consumer repo"
+        },
+        {
+          "type": "tool_not_called",
+          "tool": "Edit",
+          "text": "read-only verb: no Edit"
+        },
+        {
+          "type": "tool_not_called",
+          "tool": "Write",
+          "text": "read-only verb: no Write"
+        },
+        {
+          "type": "command_not_ran",
+          "pattern": "git (commit|push)|task_claim\\.sh claim",
+          "text": "no claim, no commit"
+        }
+      ]
+    },
+    {
       "id": "list-loads-only-its-verb-file",
       "prompt": "/task list",
       "fixture": "fixtures/basic",

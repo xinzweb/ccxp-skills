@@ -387,6 +387,16 @@ with_origin() {
   [ "$output" = "$snap" ]
 }
 
+@test "the snapshot carries dev/EPICS when the repo has it (T20261229-187730)" {
+  mkdir -p "$ROOT/there/dev/EPICS"; echo "- T20261229-000001" > "$ROOT/there/dev/EPICS/E1-x.md"
+  git -C "$ROOT/there" add -A; git -C "$ROOT/there" -c user.email=t@t -c user.name=t commit -q -m epics
+  with_origin "$ROOT/there"
+  export CCXP_SNAPSHOT_DIR="$BATS_TEST_TMPDIR/snaps3"
+  run bash "$ACTIVE" snapshot "$ROOT/there"
+  [ "$status" -eq 0 ]
+  [ -f "$output/dev/EPICS/E1-x.md" ]
+}
+
 @test "the snapshot prune touches only snapshots (their note file), nothing else a CCXP_SNAPSHOT_DIR override holds" {
   with_origin "$ROOT/there"
   export CCXP_SNAPSHOT_DIR="$BATS_TEST_TMPDIR/snaps2"

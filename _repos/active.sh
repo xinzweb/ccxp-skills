@@ -185,7 +185,7 @@ function active-default-ref() {
 
 # active-snapshot <repo> — a directory holding <repo>'s dev/TODO (and dev/PARKING) as of its origin/<default> (`git archive`;
 # the working tree is never read, so another session's uncommitted edits stay invisible). Keyed by repo and commit, so it is
-# extracted once per commit and reused; the note file `.ccxp-snapshot-of` says where it came from. Prints the directory; rc 1
+# extracted once per commit and reused (dev/EPICS too, when present); the note file `.ccxp-snapshot-of` says where it came from. Prints the directory; rc 1
 # when the repo has no origin/<default> ref (callers then read the working tree and say so). Nothing is fetched or written
 # in the repo.
 function active-snapshot() {
@@ -210,6 +210,8 @@ function active-snapshot() {
   # the archive is taken at the commit the key names, never at a ref that may have moved since
   if { git -C "$repo" archive "$sha" dev/TODO dev/PARKING 2>/dev/null || git -C "$repo" archive "$sha" dev/TODO 2>/dev/null; } | tar -x -C "$tmp" 2>/dev/null \
      && [ -d "$tmp/dev/TODO" ]; then
+    # the epic files ride along when the repo has them (`/task one` reads membership); best effort, never a failure
+    git -C "$repo" archive "$sha" dev/EPICS 2>/dev/null | tar -x -C "$tmp" 2>/dev/null || true
     printf '%s (%s %s)\n' "$repo" "$ref" "${sha:0:12}" > "$tmp/.ccxp-snapshot-of"
     if [ -d "$dir" ]; then rm -rf "$tmp"; else mv "$tmp" "$dir" || { rm -rf "$tmp"; [ -d "$dir/dev/TODO" ] || return 1; }; fi
     printf '%s\n' "$dir"; return 0
