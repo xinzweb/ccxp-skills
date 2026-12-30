@@ -1,11 +1,11 @@
 ---
-status: In Progress
+status: Done
 estimation: 3
 source: owner, 2026-12-30, on a review of ccxp in six points, "535 做" (do the first batch); this task is point 4 and three of the small faults of point 5
 description: Closing a task takes its queue row out on every path; task links are right with an SSH host alias; the standup counts merged PRs by the local day; reclaimable and acquire give one judgment
-claimed_by: cc1-9f320372:f2457942f918a872
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-28
 ---
 
@@ -87,3 +87,16 @@ Design approved in-conversation 2026-12-30 (the owner's "535 做" on the review;
 - [x] One function derives owner/repo; a non-GitHub remote gives no github.com link: `tests/remote_url.bats`, `tests/taskid_url.bats`
 - [x] Searches use the local day, right on both clock-change days: `tests/date_lib.bats`, `tests/ccxp_standup.bats`
 - [x] `acquire` and `reclaimable` agree; live and human claims stay refused; two at once give one winner: `tests/task_claim_reclaim.bats`
+
+## Closed (2026-12-30)
+
+- Shipped in the PR of branch `t20261230-324379-queue-link-day-claim`; filing was PR #923, the claim PR #925.
+- All Done criteria met; each is mapped to a test above. 108 related bats files, run one at a time, passed.
+- An independent review of the diff found four faults (non-ASCII task file names in the queue check, a takeover judged from the wrong repo, two claim tests calling `gh`, an unstaged queue line in `park`); all mended with tests.
+- The close of T20261230-420751, made while this task ran, again left its row: the fault this task mends. Its row is gone with this PR.
+- Quality regression (shellcheck_error,shellcheck_warning,shellcheck_info,max_fn_lines,file_loc,design_score): totals over the 62 touched files against a smaller earlier set; no file had more shellcheck warnings than on main at the check, and the growth in lines is tests and the new check and remote reader.
+- No follow-up tasks filed. No version bump, tag or release (waits for the owner's word).
+
+## Skills invoked
+
+- ccxp-skills:task (new), ccxp-skills:drive, ccxp-skills:pr
