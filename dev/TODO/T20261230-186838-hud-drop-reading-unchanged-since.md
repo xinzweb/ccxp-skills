@@ -1,9 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 type: feature
 source: owner request, 2026-12-30
 description: The HUD no longer prints "day|week reading unchanged since ..."; usage-mode.sh --explain keeps it
+claimed_by: cc1-9f320372:4727ef036faf96b9
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-28
 ---
 
 # T20261230-186838: HUD drops the "reading unchanged since" text
