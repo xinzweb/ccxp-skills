@@ -129,6 +129,17 @@ refused() { # <holder>
   grep -q '^<<<<<<<' "$F"
 }
 
+@test "a task file in another repo than this directory is never judged stale from here" {
+  local hub="$BATS_TEST_TMPDIR/hub" here="$BATS_TEST_TMPDIR/here"
+  mkdir -p "$hub/dev/TODO" "$here"; git init -q "$hub"; git init -q "$here"; cd "$here"
+  export TASK_CLAIM_DIR="$hub/dev/TODO"; F="$TASK_CLAIM_DIR/$ID-demo.md"
+  claim "$HOLDER"
+  refused "$HOLDER"
+  cd "$hub"
+  run --separate-stderr _tc_acquire "$ID"
+  [ "$output" = "taken-over:$HOLDER" ]
+}
+
 @test "the lock is released after every outcome" {
   claim "$HOLDER"
   _tc_hours_since_last_commit() { printf '0'; }

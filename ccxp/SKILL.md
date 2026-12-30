@@ -149,7 +149,7 @@ It covers items 1–3 and 5 below, the nightly runs (1.2.1), the mechanical PR-a
 Still yours: item 5b, reading the files it names (`journal_yesterday`, `previous_summary`, `ipm_file`, item 4/6/7), and any section listed in `.errors` (run that item by hand).
 
 1. **Git log**: `git log --since="yesterday 00:00" --until="today 00:00" --oneline --stat`
-2. **PRs merged yesterday**: `gh pr list --state merged --search "merged:>=$(bash <skills-root>/_date/date.sh midnight <yesterday>) merged:<$(bash <skills-root>/_date/date.sh midnight)" --json number,title,mergedAt` (local days with offsets: GitHub reads a bare date as a UTC day)
+2. **PRs merged yesterday**: `gh pr list --state merged --search "merged:>=$(bash <skills-root>/_date/date.sh midnight <yesterday>) merged:<$(bash <skills-root>/_date/date.sh midnight)" --json number,title,mergedAt`
 3. **PRs opened/updated**: `gh pr list --state open --json number,title,updatedAt`
 4. **Journal entries**: Check `dev/JOURNAL/` for files dated yesterday
 5. **Current drive-threads**: `bash <skills-root>/_threads/threads.sh list --unresolved` for unresolved escalations. This is this clone's local view only (the file is per-clone by design); escalations posted from other clones or as plain channel messages are absent, so a standup that shows "0 open escalations" must say "in this clone's state" and cross-check live Slack before claiming none. `standup-data.sh` (`.threads`) already drops entries whose task is closed in `dev/JOURNAL`, `status: Done` or has no task file here, and shows the task file's current `<status>: <title>`.
@@ -231,7 +231,7 @@ Anything other than an explicit `DECISION=hold` (`full`, exit 2, no output) mean
 
 Lookback = yesterday through now. `standup-data.sh` already listed **all** runs on `main` in that window (not just failures — the total feeds the health summary) as `.nightly` = `{total, failures[{id,name,createdAt}]}`, using `--limit 100`.
 
-A recurring single-workflow failure must never fall off gh's default 20-run page, so **never lower that limit** — the small over-fetch is the cost of never hiding a recurrence. If `.errors.nightly` is set, list the runs by hand (`gh run list --branch main --created ">=$(bash <skills-root>/_date/date.sh midnight <yesterday>)" --limit 100 --json databaseId,name,conclusion,createdAt`) and never report "all green" from a failed read.
+A recurring single-workflow failure must never fall off gh's default 20-run page, so **never lower that limit**. If `.errors.nightly` is set, list the runs by hand (`gh run list --branch main --created ">=$(bash <skills-root>/_date/date.sh midnight <yesterday>)" --limit 100 --json databaseId,name,conclusion,createdAt`) and never report "all green" from a failed read.
 
 If `.nightly.failures` is empty, record "Nightly runs: all green ({N} runs checked)" and proceed to 1.2a.
 

@@ -29,6 +29,7 @@ setup() {
 _holder_is_live() {
   _tc_hours_since_last_commit() { printf '0'; }
   _tc_pr_activity_hours() { printf '99999'; }
+  _tc_has_live_run() { printf ''; }
 }
 
 _mk_task_file() {
