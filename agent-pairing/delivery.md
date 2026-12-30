@@ -36,10 +36,11 @@ bash <plugin-dir>/agent-pairing/scripts/verify-delivery.sh --require-delivery --
 
 Delivery checks say a PR merged; acceptance checks say the work is right (T20261223-204860). Local and Claude jobs alike.
 
-- **Before the job starts** the dispatcher writes them beside the brief and binds them: `ledger.sh checks bind <n> --stdin` (or `<abs-file>`; `start` / `queue add` take `--checks <file>`, or `--no-checks "<why>"`). Bind prints the lines for the job prompt; `hidden` checks are only counted there.
+- **Before the job starts** they are bound: `dispatch.sh --checks <file|->` does it (`--no-checks "<why>"` says there are none); by hand: `ledger.sh checks bind <n> --stdin` (or `<abs-file>`; `start` / `queue add` take `--checks <file>`). The brief gets the lines `bind` prints; `hidden` checks are only counted there.
+- **Where they are kept**: `--stdin` (and `dispatch.sh`) seals the file in `<profile>/state/ccxp-sealed/`, mode 600, which no brief, context file or output names. A file bound from a path stays where it is; files bound earlier from `ccxp-context/` still work.
 - **The hash is kept** beside the ledger. A file changed later does not pass; `--why "<reason>"` binds it again and records that.
 - **After the job** the dispatcher runs them, never the job as proof: the call above (`--job <n>`) runs them too; a local job: `verify-delivery.sh --accept-only --job <n> <result-file>`. `--dir <d>` says where when the file names no folder.
-- **Output**: `check <id>: pass | FAIL | unclear`, then a total. `unclear` is never a pass (exit 3; FAIL exit 1). Read only the lines that did not pass.
+- **Output**: `check <id>: pass | FAIL | unclear` (a hidden check is `hidden-1`, `hidden-2`, with no id, question or command), then a total. `unclear` is never a pass (exit 3; FAIL exit 1). Read only the lines that did not pass.
 - **Not accepted**: a Claude job gets it back once with the failing lines (SendMessage); a local job goes to a Claude model (in RED: queued). Never relayed as done.
 - **Scorecard**: each judged job counts as good or redone by lane and the file's `kind` (`ledger.sh checks score`, `local-lane.md`).
 - **No checks**: the job still works (`--accept-only` then exits 3); say "no acceptance checks" in the relay.
@@ -48,7 +49,13 @@ One check: `id`, `must` (one line), and exactly one of:
 
 - `run`: a command as a list of words, `exit` (default 0), `output` (text stdout must hold), `timeout`. Programs: readers (`grep rg test wc diff cmp jq ls cat head tail git`, git reads only) and test runners (`bats pytest make npm go cargo`, no option flags). No shell, no absolute path or `..`. Paths stay inside the folder. On macOS `sandbox-exec` denies network and writes; without it `git`, `rg` and the runners are `unclear`. `{result}` is the job's result file.
 - `quotes`: `true` (the result file) or a relative JSON file: every `quote` / `quotes` value stands word for word in its `file` (or `source`); `「」` counts as a double quote.
-- `ask`: a closed question; the dispatcher reads and answers with `--answer <id>=yes|no`.
+- `ask`: a closed question; the dispatcher reads and answers with `--answer <id>=yes|no` (`hidden-<k>` names a hidden one).
+
+### Hidden checks: what is protected, and what is not
+
+- `checks show <n>` gives the counts only. The dispatcher reads the whole bound file with `checks read <n>`.
+- The hook `hooks/checks-guard.sh` refuses a sub-agent's `Read`, `Grep`, `Glob` or `Bash` (and `Monitor`) call that names the sealed folder, a `job<n>-checks-*` file or `checks read`. It tells a sub-agent by `agent_id` in the hook input ([hooks reference](https://code.claude.com/docs/en/hooks.md): present only inside a sub-agent or teammate); the main session is let through. Off switch: `CCXP_CHECKS_GUARD=0`.
+- **This protects against an accident, not against intent.** All agents run as one user. A job that builds the path in a variable, searches a whole folder above it, reads an old file through a wider search, or runs a script that opens it, gets through. So does a detached `claude --bg` job (it is a main session) and a `fork`, which inherits what the dispatcher said. Nothing stops a job that means to look; a check that must be secret is run from somewhere the job's user cannot read.
 
 ### Three examples
 

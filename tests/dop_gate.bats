@@ -12,6 +12,7 @@ setup() {
   export CCXP_HUD_CACHE_DIR="$BATS_TEST_TMPDIR/cache"
   export CCXP_LEDGER_FILE="$BATS_TEST_TMPDIR/ledger.json"
   export HUD_RATE_NOW=$((S + 4500))
+  export CCXP_DISPATCH_GUARD=0   # the gate alone here; the check of a job's parts is tests/dispatch_guard.bats
 }
 
 # usage MODE: a rate cache whose DAY window is in that mode at S+4500 (40%/h burn: AMBER at 1:00, RED at 1:15)

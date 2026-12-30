@@ -22,7 +22,7 @@ Every job that changes a repo gets a task in that repo, so the owner's goal and 
 - The owner typed a skill command that already runs the lifecycle: `/drive`, `/pr address`, `/pr land` (the persona already tells the job to run it verbatim).
 - A repo without `dev/TODO/`.
 
-From the ledger check change on, an exception is declared, not silent: the dispatcher passes `--no-task "<reason>"` to `ledger.sh start` for a repo-changing job that is exempt (see `hud/scripts/ledger.md`, "Task per job").
+From the ledger check change on, an exception is declared, not silent: the dispatcher passes `--no-task "<reason>"` (or `--read-only`) to `dispatch.sh`, which hands it to `ledger.sh start` for a repo-changing job that is exempt (see `hud/scripts/ledger.md`, "Task per job").
 
 ## Decisions into git
 
