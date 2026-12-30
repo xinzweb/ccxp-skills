@@ -357,7 +357,7 @@ DAY ▂▅▆▇▇ -- || WEEK ▁▂▃▄▅▆▇ █████$░░░�
 ```
 
 - `written_at` is epoch seconds when the HUD wrote it. `used_percentage` is 0-100; `resets_at` is epoch seconds and may be missing. A window that was not reported is absent (never `null`). Values outside range or of the wrong type are dropped before writing.
-- Per window also: `as_of` (above), `changed_at` (when the number or reset time last changed), `busy_s` (seconds of responses since then that confirmed it unchanged or did not report the window, each gap counted 10 minutes at most; absent at 0, so an idle night adds nothing; `missed_at` is the newest response that left the window out). A stored field that is not a number, or a time ahead of the clock, is ignored, and after a fall of more than one point inside one reset time `dropped_at` and `dropped_to` (kept while that window lasts).
+- Per window also: `as_of` (above), `changed_at` (when the number or reset time last changed), `busy_s` (seconds of responses since then that confirmed it unchanged or did not report the window, each gap counted 10 minutes at most; absent at 0, so an idle night adds nothing; `missed_at` is the newest response that left the window out). After a fall of more than one point inside one reset time there are also `dropped_at` and `dropped_to` (kept while that window lasts). A stored field that is not a number, or a time ahead of the clock, is ignored.
 - Reading: `bash hud/scripts/hud-rate-cache.sh read [--max-age SECONDS]` prints the JSON with already-reset windows removed. Exit 0 ok, 1 no usable file, 2 older than `--max-age` (stale: treat as no data), 3 no live window left, 64 bad arguments. `path` prints the file. Tests: `tests/hud_rate_cache.bats`.
 
 ### Usage history logs (for the strips)

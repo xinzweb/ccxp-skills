@@ -167,6 +167,8 @@ _hrc-merge() {
         | (if $still and asof($o) > 0 then ($o.busy_s // 0) + ([([$n.as_of - ($o.missed_at // asof($o)), 0] | max), 600] | min) else 0 end) as $busy
         | $n + {changed_at: (if $still then ($o.changed_at // $t) else $t end)}
           + (if $busy > 0 then {busy_s: $busy} else {} end)
+          # kept while the reading is only repeated, or the same busy time would be counted again
+          + (if $still and ($o.missed_at // 0) > $n.as_of then {missed_at: $o.missed_at} else {} end)
           + (if $cont and ($o.used_percentage - $n.used_percentage) > 1 then {dropped_at: $t, dropped_to: $n.used_percentage}
              elif $cont and ($o.dropped_at | num) then {dropped_at: $o.dropped_at, dropped_to: $o.dropped_to}
              else {} end)

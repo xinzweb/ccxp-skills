@@ -274,3 +274,15 @@ state_amber() { printf '{"WEEK":{"colour":"AMBER","resets":%s,"clear":null}}\n' 
   wr $((S + 11600)) 21 $((S + 100))                                             # an idle repeat adds nothing
   [ "$(jq .five_hour.busy_s "$F")" = 11400 ]
 }
+
+@test "drop: busy time is counted once: a session that repeats an old reading between misses adds none of it again" {
+  five() { HUD_RATE_NOW=$1 bash "$RC" write <<<"{\"five_hour\":{\"used_percentage\":4,\"resets_at\":$((S + 18000)),\"as_of\":$2},\"seven_day\":{\"used_percentage\":20,\"resets_at\":$((S + W)),\"as_of\":$2}}"; }
+  five $((S + 100)) $((S + 100))
+  local t
+  # A, idle since S+100, and B, which lacks the five-hour window and last answered at S+700, rewrite once a minute
+  for t in $(seq $((S + 760)) 60 $((S + 1900))); do
+    wr "$t" 20 $((S + 700))
+    five $((t + 30)) $((S + 100))
+  done
+  [ "$(jq .five_hour.busy_s "$F")" = 600 ]
+}
