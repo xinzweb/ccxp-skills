@@ -28,11 +28,13 @@ SEPARATOR="=== CHECKS ==="
 die() { printf 'dispatch: %s\n' "$1" >&2; exit "${2:-2}"; }
 blank() { [[ "$1" =~ ^[[:space:]]*$ ]]; }
 ledger() { bash "$LEDGER_SH" "$@"; }
+# shellcheck source=/dev/null
 secret_like() { ( . "$LEDGER_SH" >/dev/null 2>&1; ledger-secret-like "$1" ); }
 sha_of() { if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi | cut -d' ' -f1; }
 # slurp <file|->: the bytes as they are (a trailing newline included)
 slurp() { local text; text=$( { if [[ "$1" == - ]]; then cat; else cat -- "$1"; fi; } && printf x) || return 1; printf '%sx' "${text%x}"; }
 
+# shellcheck source=/dev/null
 profile_dir() { ( . "$PLUGIN/_session/profile-dir.sh" && ccxp_profile_dir ); }
 context_dir() {
   local p
