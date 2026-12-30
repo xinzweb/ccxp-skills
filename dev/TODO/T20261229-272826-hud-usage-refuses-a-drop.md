@@ -1,9 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: owner, conversation 2026-12-29
 type: bug
 description: HUD keeps a week percent the provider has set back, holds the mode at AMBER, and shows 0% for a window it does not know
+claimed_by: cc1-9f320372:2a5e3d09501d45e0
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-28
 ---
 
 # T20261229-272826: Fix stale HUD usage: a week set back within the same reset time is refused
