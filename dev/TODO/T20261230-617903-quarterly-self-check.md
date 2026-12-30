@@ -74,16 +74,25 @@ Alternatives rejected:
 
 ## Test plan
 
-- [ ] `tests/check_skills.bats`: scan finds each kind of fault in a small fixture plugin; gate drops unproven findings, caps at 12, refuses a group without a red test.
-- [ ] `tests/routine_due.bats` (quarter tests, fixed clocks), `tests/routine_check.bats`, `tests/routine_native_plan.bats`.
-- [ ] `tests/check_router.bats` (router row), `tests/lessons.bats` (repeat counted).
-- [ ] Trial: scan on the whole repo, the full way on 3 skills as a dry run.
-- [ ] Installed 10.14.0 with the new keys: only that routine is dropped.
+- [x] `tests/check_skills.bats`: scan finds each kind of fault in a small fixture plugin; gate drops unproven findings, caps at 12, refuses a group without a red test.
+- [x] `tests/routine_due.bats` (quarter tests, fixed clocks), `tests/routine_check.bats`, `tests/routine_native_plan.bats`.
+- [x] `tests/check_router.bats` (router row), `tests/lessons.bats` (repeat counted).
+- [x] Trial: scan on the whole repo, the full way on 3 skills as a dry run.
+- [x] Installed 10.14.0 with the new keys: only that routine is dropped.
 
 ## Done criteria
 
-- [ ] `/check skills` is offered by the router and its verb file runs scan, reviewers, proof, gate, tasks (`tests/check_router.bats`, `check/verbs/skills.md`).
-- [ ] The script part and the gate are tested (`tests/check_skills.bats`).
-- [ ] A routine with `once_per: quarter` is due once a quarter and catches up inside it (`tests/routine_due.bats`).
-- [ ] The example entry cannot fire before 2027-04-01 and waits outside GREEN usage (`tests/routine_due.bats`, `agent-pairing/routines.examples.yml`).
-- [ ] The verb states the cost measured on the trial (`check/verbs/skills.md`, section Cost).
+- [x] `/check skills` is offered by the router and its verb file runs scan, reviewers, proof, gate, tasks (`tests/check_router.bats`, `check/verbs/skills.md`).
+- [x] The script part and the gate are tested (`tests/check_skills.bats`).
+- [x] A routine with `once_per: quarter` is due once a quarter and catches up inside it (`tests/routine_due.bats`).
+- [x] The example entry cannot fire before 2027-04-01 and waits outside GREEN usage (`tests/routine_due.bats`, `agent-pairing/routines.examples.yml`).
+- [x] The verb states the cost measured on the trial (`check/verbs/skills.md`, section Cost).
+
+## Trial (2026-12-30)
+
+- Script part on the whole repo: 63 units, about 10 seconds. First version: 42 medium findings, most of them false (router verbs run by a script, a rename table, a switch name built in Python). Tuned; now 0 medium, 13 low (over-cap, untested).
+- Full way on `drive`, `slack`, `routine`, dry run: one reviewer found 1 severe, 10 medium, 9 low; a second agent proved 10 of the 11 severe and medium ones and left 1 unclear; the gate made 6 task drafts. Nothing was filed. The first full run is a separate job.
+- Judged: the proven ones are real (the checker reproduced them or quoted the contradicting lines) and worth a task; severities ran high, so a checker may now lower one.
+- The reviewer's failed `cd` made test repositories in the caller's folder (removed with `trash.sh`): the briefs in the verb now guard against it.
+- Installed 10.14.0 with an entry using the new keys: that routine alone is dropped, with a warning; `check` exits 1. So the entry goes into a routines file only after the release that has these keys.
+
