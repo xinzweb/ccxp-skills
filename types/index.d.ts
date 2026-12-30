@@ -313,8 +313,6 @@ export type LocalLane = {
   doneToday: number
   /** null: not counted (routing switched off), so no share is shown */
   claudeToday: number | null
-  /** Why today's Claude jobs went there, `[cause, jobs]`, the most first; only the words of the route log's fixed list. */
-  causes: [string, number][]
   failedToday: number
   /** Tokens today's local jobs handled, from the launcher's own numbers; not saved Claude tokens. */
   tokensToday: number

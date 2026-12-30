@@ -66,9 +66,6 @@ const QUEUED = '\u23F3'
 /** The local-lane glyph: a llama (U+1F999), two columns wide. */
 const LLAMA = '\u{1F999}'
 
-/** The fixed list of the route log's causes (local-job.py CAUSES); no other word of the helper is drawn. */
-const CAUSES = ['class', 'no-local-step', 'local-passed', 'local-failed', 'step-refused', 'lane-busy', 'lane-off', 'green', 'refused']
-
 /** The helper's `local` object: whole non-negative numbers, short texts without control characters; null when absent or unusable. */
 function parseLocal(x: unknown): LocalLane | null {
   if (typeof x !== 'object' || x === null || Array.isArray(x)) return null
@@ -80,7 +77,6 @@ function parseLocal(x: unknown): LocalLane | null {
     const r = j as Record<string, unknown>
     return [{ job: typeof r.job === 'number' && Number.isInteger(r.job) && r.job > 0 ? r.job : null, title: text(r.title), minutes: whole(r.minutes) }]
   })
-  const why = (typeof o.causes_today === 'object' && o.causes_today !== null ? o.causes_today : {}) as Record<string, unknown>
   return {
     up: typeof o.up === 'boolean' ? o.up : null,
     model: text(o.model),
@@ -93,7 +89,6 @@ function parseLocal(x: unknown): LocalLane | null {
     failedToday: whole(o.failed_today),
     tokensToday: whole(o.tokens_today),
     claudeToday: typeof o.claude_today === 'number' ? whole(o.claude_today) : null,
-    causes: CAUSES.flatMap((c): [string, number][] => (Object.hasOwn(why, c) && whole(why[c]) ? [[c, whole(why[c])]] : [])).sort((a, b) => b[1] - a[1]),
     failedRecent: o.failed_recent === true,
   }
 }
@@ -130,7 +125,6 @@ function localDetail(l: LocalLane): Seg[][] {
   // there) against those plus Claude jobs started (a queued one never ran)
   const done = l.doneToday
   if (l.claudeToday !== null && done + l.claudeToday) cells.push([{ text: `local ${Math.round((100 * done) / (done + l.claudeToday))}%` }])
-  if (l.causes?.length) cells.push([{ text: `why ${l.causes.map(([c, n]) => `${c} ${n}`).join(', ')}`, dim: true }])
   if (l.tokensToday) cells.push([{ text: `${count(l.tokensToday)} tok`, dim: true }])
   return cells
 }

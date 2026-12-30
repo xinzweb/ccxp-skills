@@ -110,7 +110,7 @@ USES = (*WATCHED, *DIRECT)   # the order of the report
 WATCH_EVERY = 10   # requests of a picture or batch run between two looks at the size of the lane's own model
 SAME_EXPIRY = 5    # seconds by which the time the model leaves memory may differ from what the lane last saw
 FOR_WAIT = 120   # seconds the local try of a Claude job waits for the lane's one slot
-# why a dispatch went to a Claude model: the only words job-route.py writes and the report and the HUD read
+# why a dispatch went to a Claude model: the only words job-route.py writes and its report reads
 CAUSES = ("class", "no-local-step", "local-passed", "local-failed", "step-refused", "lane-busy", "lane-off", "green",
           "refused")
 PLACES_HINT = ("Answer with one line per place and nothing else: relative/path:line | the text of that line, copied word "
@@ -1152,24 +1152,24 @@ def sum_causes(causes):
 
 
 def claude_today(state, today):
-    """(the Claude jobs dispatched today, their causes), from the route log: the other half of the share of jobs that
-    went local. (None, None) where the routing gate is switched off: nothing is logged then, so there is no share to
-    show. A job counts once, with the cause of its last start."""
+    """The number of Claude jobs dispatched today, from the route log: the other half of the share of jobs that went
+    local. None where the routing gate is switched off: nothing is logged then, so there is no share to show. A job
+    counts once."""
     if switched_off("route", "the routing gate", sys.stderr, need_setup=False):
-        return None, None
-    jobs = {}
+        return None
+    jobs = set()
     try:
         with open(os.path.join(state, "route.jsonl"), encoding="utf-8") as fh:
             for line in fh:
                 try:
                     row = json.loads(line)
                     if row["day"] == today.isoformat() and row["result"] == "claude":
-                        jobs[str(row["job"])] = row.get("cause")
+                        jobs.add(str(row["job"]))
                 except (ValueError, KeyError, TypeError):
                     continue
     except OSError:
         pass
-    return len(jobs), sum_causes(jobs.values())
+    return len(jobs)
 
 
 def hud_jobs(state, now):
@@ -1186,11 +1186,10 @@ def hud_jobs(state, now):
     used = [r for r in ended if datetime.date.fromtimestamp(number_of(r["finished_at"])) == today]
     ended = [r for r in ended if r.get("kind") != "firstpass"]   # a question inside a Claude job is not a job that went local
     of_today = [r for r in used if r.get("kind") != "firstpass"]
-    claude, causes = claude_today(state, today)
     return {"running": listed("running", "started_at"), "queued": listed("queued", "queued_at"),
             "done_today": sum(r["state"] == "done" for r in of_today),
             "failed_today": sum(r["state"] == "failed" for r in of_today),
-            "claude_today": claude, "causes_today": causes,
+            "claude_today": claude_today(state, today),
             "tokens_today": int(sum(number_of(r.get(key)) for r in used
                                     for key in ("input_tokens", "cache_read_tokens", "output_tokens"))),
             "failed_recent": any(r["state"] == "failed" and r["finished_at"] >= now - 3600 for r in ended)}

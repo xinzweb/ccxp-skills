@@ -84,7 +84,7 @@ echo "<question>" | python3 <plugin-dir>/agent-pairing/scripts/local-job.py run 
 - A good answer may make the Claude job unnecessary: read the result first. Only a result that is not good goes on (in RED: queued).
 - Never local: secrets, hooks, release and migration scripts, a merge decision, law, money, health. Those are Claude classes (`ops`, `advice`).
 - **Off**: `"route": false` in the lane's config, or `CCXP_ROUTE=0`. Then, and only then, `ledger.sh` asks with a note as before (`CCXP_LOCAL_REMIND=0` turns it off). GREEN and a machine without the lane: no change.
-- **Counted**: each dispatch adds a line (class, lane, outcome, cause; no title or reason) to `route.jsonl` in the lane's state folder. `ledger.sh checks score` prints the classes sent to Claude, their causes, the local tries, the `--no-local` overrides and the refusals; the HUD `LOCAL` row shows the share of today's jobs done locally (jobs, not tokens) and today's causes. A job counts once however often it was queued, and as a Claude job in the share once it starts.
+- **Counted**: each dispatch adds a line (class, lane, outcome, cause; no title or reason) to `route.jsonl` in the lane's state folder. `ledger.sh checks score` prints the classes sent to Claude, their causes, the local tries, the `--no-local` overrides and the refusals; the HUD `LOCAL` row shows the share of today's jobs done locally (jobs, not tokens), not the causes: read those with `checks score`. A job counts once however often it was queued, and as a Claude job in the share once it starts.
 - **Causes**, a fixed list (a `refused` line is a dispatch that did not start):
 
 | Cause | The job went to Claude because |

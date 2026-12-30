@@ -219,7 +219,7 @@ held() { printf '{"by":99,"kind":"lookup","state":"failed","why":"","kinds":%s}\
 
 # ---- why a job went to Claude (T20261227-136118) ----
 causes() { jq -r '.cause' "$T/state/route.jsonl" | paste -sd, -; }
-today_causes() { python3 "$T/fake/agent-pairing/scripts/local-job.py" hud-jobs | jq -cS .causes_today; }
+hud_hands_causes() { python3 "$T/fake/agent-pairing/scripts/local-job.py" hud-jobs | jq 'has("causes_today")'; }
 tried_why() { printf '{"by":99,"kind":"%s","state":"unavailable","why":"%s"}\n' "$2" "$3" >"$T/ledger.json.tries/$1.json"; }
 
 @test "every line of the route log has a cause from the fixed list, never a title or a reason" {
@@ -240,34 +240,32 @@ tried_why() { printf '{"by":99,"kind":"%s","state":"unavailable","why":"%s"}\n' 
   listed=$(python3 -c 'import importlib.util,sys; s=importlib.util.spec_from_file_location("l",sys.argv[1]); m=importlib.util.module_from_spec(s); s.loader.exec_module(m); print(" ".join(m.CAUSES))' "$T/fake/agent-pairing/scripts/local-job.py")
   local c
   while read -r c; do [[ " $listed " == *" $c "* ]] || { echo "not listed: $c"; return 1; }; done < <(jq -r '.cause' "$T/state/route.jsonl")
-  for c in $listed; do grep -q "'$c'" "$REPO_ROOT/hud/model.ts" || { echo "not in hud/model.ts: $c"; return 1; }; done
   run grep -c 'secret reason\|brief of' "$T/state/route.jsonl"
   [ "$output" = 0 ]
 }
 
-@test "checks score sums the causes and the HUD helper counts today's; a cause not on the list is not shown" {
+@test "checks score sums the causes, the HUD helper hands none over; a cause not on the list is not shown" {
   start 1 --class code
   start 2 --class code
   start 3 --class docs --no-local t
   start 4 --class lookup || true                                    # refused: not a job that went to Claude
   run bash "$LEDGER" checks score
   [[ "$output" == *"why Claude: class 2, no-local-step 1"* ]]
-  [ "$(today_causes)" = '{"class":2,"no-local-step":1}' ]
+  [ "$(hud_hands_causes)" = false ]
   jq -nc --argjson ts "$(date +%s)" --arg day "$(date +%F)" \
     '{ts: $ts, day: $day, job: "x#9", class: "code", result: "claude", cause: "A PRIVATE TITLE"}' >>"$T/state/route.jsonl"
   run bash "$LEDGER" checks score
-  [[ "$output" != *"PRIVATE"* && "$output" == *"not recorded 1"* ]]
-  [ "$(today_causes)" = '{"class":2,"no-local-step":1}' ]
+  [[ "$output" != *"PRIVATE"* && "$output" == *"why Claude: class 2, no-local-step 1, not recorded 1"* ]]
 }
 
 @test "a queued job that is dropped and queued again counts once: in the share, the scorecard and the causes" {
   local i
   for i in 1 2 3; do queue 1 --class code; bash "$LEDGER" queue drop 1; done
   queue 1 --class code
-  [ "$(claude_today)" = 0 ] && [ "$(today_causes)" = '{}' ]
+  [ "$(claude_today)" = 0 ]
   bash "$LEDGER" queue pop >/dev/null
   queue 2 --class code; bash "$LEDGER" queue drop 2; queue 2 --class code; bash "$LEDGER" queue pop >/dev/null
-  [ "$(claude_today)" = 2 ] && [ "$(today_causes)" = '{"class":2}' ]
+  [ "$(claude_today)" = 2 ]
   run bash "$LEDGER" checks score
   [[ "$output" == *"2 job(s) to Claude (code 2)"* && "$output" == *"why Claude: class 2"* ]]
 }
