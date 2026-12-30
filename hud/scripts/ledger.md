@@ -18,6 +18,7 @@ bash <plugin>/hud/scripts/ledger.sh queue add <n> "<title>" --context <abs-path>
 bash <plugin>/hud/scripts/ledger.sh queue list [--json]                          # queued rows, oldest first (TSV: job title queued_at agent flags context prompt)
 bash <plugin>/hud/scripts/ledger.sh queue pop                                    # oldest queued row becomes a running row; prints it as JSON (exit 3 when empty)
 bash <plugin>/hud/scripts/ledger.sh queue drop <n>                               # cancel a queued row and its saved prompt
+bash <plugin>/hud/scripts/ledger.sh queue back <n>                               # a running row whose Agent call was refused: back to the queue
 bash <plugin>/hud/scripts/ledger.sh set-started <n> HH:MM                         # fix a row's start time (also: start ... --started-at HH:MM)
 bash <plugin>/hud/scripts/ledger.sh resumed <n>                                  # count a restart of r<n>; the number is kept
 bash <plugin>/hud/scripts/ledger.sh park <k> [--context <abs-path>] [--title "<t>"]   # k<k> parked (k5 or 5); re-park updates
@@ -34,6 +35,8 @@ bash <plugin>/hud/scripts/ledger.sh scope <ref> <repo>                 # set one
 bash <plugin>/hud/scripts/ledger.sh lint-profile                       # warn: decisions scoped to a repo of the other profile (see "Lint profile")
 bash <plugin>/hud/scripts/ledger.sh ctxname <file name>   # parse a context file name into n= r= t= slug= (see "Context file naming")
 ```
+
+**Acceptance checks** (T20261223-204860, T20261230-129241): `checks bind <n> (<abs-file>|--stdin)` (`--stdin` seals the file away from the briefs), `checks show <n>` (hidden ones only counted), `checks read <n>` (the dispatcher's), `checks score`; a row's `--no-checks "<why>"` reason is kept as `no_checks`. `agent-pairing/delivery.md`.
 
 **Running means running now** (T20261219-245633): a started job. `job next` only reserves a number, as a `(reserved)` row in `.running` (kept so the number is never reused; `start` fills it, `finish` and `reconcile` still see it). Reserved rows are never counted or listed as running: not in `show` (`running` omits them, `reserved` lists their numbers), `reply`, `render`, `ccxp-ledger.md`, `check`, the HUD `WORKING` count or `running_total`, or `dop-gate.sh`. One definition, `hud/scripts/ledger-running.sh`, sourced by all of them; autopilot rows are the one difference (running now, shown in the HUD band, left out of the gate, the details WORK row and the profile total).
 

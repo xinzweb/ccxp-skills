@@ -4,6 +4,8 @@
 # row is not counted: a job's helper subagents (`[#<n>] ...`), Explore calls without a number and other sessions are never blocked.
 # SendMessage (resuming a job) is another tool and never reaches this hook. Deny is a JSON permissionDecision on stdout (exit 0);
 # fails OPEN: anything unexpected prints nothing and allows the call.
+# A call the gate lets through then passes agent-pairing/scripts/dispatch-guard.sh: a numbered job needs its brief, checks and
+# ledger row (T20261230-129241).
 set -uo pipefail
 
 function dop-hook() {
@@ -15,8 +17,11 @@ function dop-hook() {
   [[ "$desc" =~ ^#([0-9]+) ]] || return 0
   job="${BASH_REMATCH[1]}"
   msg="$(bash "$dir/../agent-pairing/scripts/dop-gate.sh" check --job "$job" 2>/dev/null)"; rc=$?
-  [[ $rc -eq 10 && -n "$msg" ]] || return 0
-  jq -nc --arg m "$msg" '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: ($m + ". Queue this job: `ledger.sh queue add <n> \"<title>\" --context <file> --agent <type/model> --class <c> --prompt-stdin` (the HUD then shows ⏳), and when a running job finishes and the gate has a slot, `ledger.sh queue pop` and dispatch it (SendMessage to resume an existing job stays allowed).")}}'
+  if [[ $rc -ne 10 || -z "$msg" ]]; then
+    bash "$dir/../agent-pairing/scripts/dispatch-guard.sh" <<<"$json" 2>/dev/null || true
+    return 0
+  fi
+  jq -nc --arg m "$msg" '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: ($m + ". Queue this job: `ledger.sh queue add <n> \"<title>\" --context <file> --agent <type/model> --class <c> --prompt-stdin` (the HUD then shows ⏳), and when a running job finishes and the gate has a slot, `ledger.sh queue pop` and dispatch it (SendMessage to resume an existing job stays allowed). A job registered by dispatch.sh goes back with `dispatch.sh requeue '"$job"'`.")}}'
 }
 
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
