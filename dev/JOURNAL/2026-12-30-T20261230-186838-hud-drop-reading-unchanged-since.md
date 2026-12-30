@@ -1,12 +1,12 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 type: feature
 source: owner request, 2026-12-30
 description: The HUD no longer prints "day|week reading unchanged since ..."; usage-mode.sh --explain keeps it
-claimed_by: cc1-9f320372:4727ef036faf96b9
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-28
 ---
 
@@ -45,10 +45,10 @@ scheduled: 2026-12-28
 
 ## Done criteria
 
-- [ ] Nothing the HUD draws says it: test `neither the band nor details says since when a reading is unchanged` in `hud/pure.test.ts`
-- [ ] `/hud help` does not mention it: `hud/HELP.md:149`
-- [ ] `--explain` keeps its line: `tests/hud_usage_drop.bats`, `mode: --explain says since when the reading is unchanged`
-- [ ] No version bump, tag or release: `.claude-plugin/plugin.json` not in the diff
+- [x] Nothing the HUD draws says it: test `neither the band nor details says since when a reading is unchanged` in `hud/pure.test.ts`
+- [x] `/hud help` does not mention it: `hud/HELP.md:149`
+- [x] `--explain` keeps its line: `tests/hud_usage_drop.bats`, `mode: --explain says since when the reading is unchanged`
+- [x] No version bump, tag or release: `.claude-plugin/plugin.json` not in the diff
 
 ## Root cause
 
@@ -62,3 +62,17 @@ scheduled: 2026-12-28
 | `types/index.d.ts` | `since`, `stuck` removed from `UsageModeWindow` |
 | `hud/HELP.md`, `hud/README.md` | text updated |
 | `hud/pure.test.ts` | one test replaced, one trimmed |
+
+## Closed (2026-12-30)
+
+- Shipped in PR #915 (rebase merge, `c4142e7c` and `a393ecdf` on `main`); all required checks passed, a fresh review found nothing
+- `claude plugin test .`: 432 pass; the new test fails on the old `hud/model.ts`
+- Not released: the version bump and the tag wait for the owner's word; until then an installed plugin still shows the text
+- No follow-up task
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no - a removal with its test; the test was checked to fail on the old code
+- Verification (`/check done`): no separate skill run - tests, bats and `claude plugin validate` above, then the merge gate
+- Diagnosing bugs (`/diagnose`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): no - the review of PR #915 had no findings

@@ -51,4 +51,3 @@ reprioritize.
 - [T20261226-121247](T20261226-121247-local-first-pass-in-job-briefs.md): First pass local inside every job brief
 - [T20261227-239504](T20261227-239504-bell-question-rule-corner-cases.md): Corner cases of the terminal bell's question rule
 - [T20261229-272826](T20261229-272826-hud-usage-refuses-a-drop.md): Fix stale HUD usage: a week set back within the same reset time is refused
-- [T20261230-186838](T20261230-186838-hud-drop-reading-unchanged-since.md): HUD drops the "reading unchanged since" text
