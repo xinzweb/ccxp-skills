@@ -69,6 +69,7 @@ function todo-one-main() {
   root="$(todo-default-queue-dir)"
   if [ -n "$TODO_REPO_ARG" ]; then todo-repo-root || return $?; root="$TODO_QUEUE_DIR"; explicit="$root"; fi
   { [ -n "$explicit" ] || [ "$root" = "." ]; } || printf '(backlog of the active repo %s; /repo switch --clear to reset)\n' "$(active-snapshot-label "$root")" >&2
+  TODO_QUEUE_DIR="$root"   # todo-claim-state reads claims from the backlog being read, not from the cwd repo
   local dir="$root/dev/TODO" queue="$root/dev/TODO/queue.md"
   if [ ! -d "$dir" ]; then printf 'No dev/TODO directory at %s\n' "$root"; return 0; fi
 
