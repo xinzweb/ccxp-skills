@@ -3,7 +3,7 @@
 #
 # Moves every dev/TODO/T*.md whose frontmatter `status:` leading token is Done to
 # dev/JOURNAL/<closed-date>-<file> (closed date = the `## Closed (YYYY-MM-DD)` heading,
-# else today), then syncs epic member links and runs the check-only doc-lint guard on
+# else today), takes its row out of <todo-dir>/queue.md (staged), then syncs epic member links and runs the check-only doc-lint guard on
 # exactly the moved files. Creates and switches to `retro/<date>-journal-sweep` only when
 # there is something to move (zero candidates: no branch, no output, exit 0).
 # Does not commit, push or open the PR (the caller does, from the output).
@@ -16,6 +16,8 @@ set -euo pipefail
 
 _JS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 _JS_ROOT="$(cd "$_JS_DIR/../.." && pwd)"
+# shellcheck source=../../_queue/queue.sh
+source "$_JS_ROOT/_queue/queue.sh"
 
 function journal-sweep() {
   local date_str todo="dev/TODO" journal="dev/JOURNAL"
@@ -32,7 +34,7 @@ function journal-sweep() {
   git rev-parse --is-inside-work-tree >/dev/null 2>&1 \
     || { echo "journal-sweep: not inside a git work tree" >&2; return 3; }
 
-  local f status closed dest branched=0
+  local f status closed dest id branched=0
   local -a swept_paths=()
   for f in "$todo"/T*.md; do
     [ -e "$f" ] || continue
@@ -47,6 +49,11 @@ function journal-sweep() {
     dest="$journal/${closed:-$date_str}-$(basename "$f")"
     git mv "$f" "$dest"
     swept_paths+=("$dest")
+    id="$(basename "$f" | grep -oE '^T[0-9]+-[0-9]+' || true)"
+    if [ -n "$id" ] && q_has "$todo/queue.md" "$id"; then
+      q_remove "$todo/queue.md" "$id"   # the row leaves the queue in the same commit
+      ! git ls-files --error-unmatch "$todo/queue.md" >/dev/null 2>&1 || git add "$todo/queue.md"
+    fi
     printf 'swept\t%s\t%s\n' "$(basename "$f" .md)" "$dest"
   done
 

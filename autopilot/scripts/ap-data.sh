@@ -15,25 +15,19 @@
 # Per-file overrides (AUTOPILOT_STATE_FILE, AUTOPILOT_CONFIG_FILE, AUTOPILOT_HISTORY_FILE) stay in autopilot-state.sh.
 
 _AP_DATA_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=../../_gh/remote-url.sh
+if [ -f "$_AP_DATA_HERE/../../_gh/remote-url.sh" ]; then . "$_AP_DATA_HERE/../../_gh/remote-url.sh"; fi
 # shellcheck source=/dev/null
 # (an already-set CCXP_PROFILE_DIR, e.g. from a test or the HUD, is kept)
 [ -n "${CCXP_PROFILE_DIR:-}" ] || { [ -r "$_AP_DATA_HERE/../../_session/profile-dir.sh" ] && . "$_AP_DATA_HERE/../../_session/profile-dir.sh"; }
 
 ap-slug() {
   local root="$1" u slug
-  u=$(git -C "$root" remote get-url origin 2>/dev/null || true); u="${u%.git}"; u="${u%/}"
+  u=$(git -C "$root" remote get-url origin 2>/dev/null || true)
   # the path after the host, subgroups kept (scp form host:path, ssh:// and https:// forms); the host is not part of it, so an
   # ssh alias (github-work) and github.com name the same repo
-  slug=""
-  if [ -n "$u" ]; then
-    case "$u" in
-      *://*) slug="${u#*://}"; slug="${slug#*/}" ;;
-      *:*) slug="${u#*:}" ;;
-      *) slug="" ;;
-    esac
-    slug="${slug#/}"
-    case "$slug" in */*) ;; *) slug="" ;; esac
-  fi
+  slug=$(remote-path "$u" 2>/dev/null) || slug=""
+  case "$slug" in */*) ;; *) slug="" ;; esac
   if [ -z "$slug" ]; then
     # the physical path, so /var and /private/var (or a symlinked workspace) name the same folder
     root=$(cd -P "$root" 2>/dev/null && pwd -P || printf '%s' "$root")

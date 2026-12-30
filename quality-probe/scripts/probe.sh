@@ -41,6 +41,9 @@
 
 set -euo pipefail
 
+# shellcheck source=../../_gh/remote-url.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../_gh/remote-url.sh"
+
 # The gh command used for the code-scanning probe (overridable for tests):
 # bare `gh`. qp-run-code-scanning skips the check cleanly when it is missing.
 QP_GH="${QP_GH:-gh}"
@@ -265,8 +268,8 @@ qp-run-code-scanning() {
   fi
   # Resolve owner/repo from the target repo's origin.
   local slug
-  slug="$(git -C "$repo_root" remote get-url origin 2>/dev/null | sed -E 's|.*github\.com[:/]||; s|\.git$||')" || true
-  if [[ -z "$slug" || "$slug" != */* ]]; then
+  slug="$(remote-github-slug "$(git -C "$repo_root" remote get-url origin 2>/dev/null)")" || slug=""
+  if [[ -z "$slug" ]]; then
     qp-log-skip code-scanning unavailable; printf 'null'; return 0
   fi
   alerts="$( (cd "$repo_root" && "$QP_GH" api "/repos/$slug/code-scanning/alerts" --paginate) 2>/dev/null || true)"

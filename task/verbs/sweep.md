@@ -60,4 +60,4 @@ Parked tasks live in `dev/PARKING/*.md` — same format as TODO files but not co
 - `/task list` shows a `Parking lot: N parked` count at the bottom. Legacy `Revisit` items may still appear in TODO results until `/task sweep` parks them.
 - `/task next` should not pick legacy `Revisit` items; they are effectively parked pending migration.
 - `/drive` reviews one parked task after completing each TODO item (see drive skill).
-- To revive: `git mv dev/PARKING/{file} dev/TODO/{file}`, update status to `Open` or `Design`, and add it back to `queue.md` (`/task stage` it, or let the next `sweep` pick it up).
+- To revive: `git mv dev/PARKING/{file} dev/TODO/{file}`, update status to `Open` or `Design`, and add it back to `queue.md` in the same commit (`/task stage` it).

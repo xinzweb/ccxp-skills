@@ -104,11 +104,7 @@ function repos-qualifies() {
 
 # repos-slug <dir> — owner/repo from origin, or empty.
 function repos-slug() {
-  local u
-  u="$(git -C "$1" remote get-url origin 2>/dev/null || true)"
-  u="${u%.git}"; u="${u%/}"
-  [ -n "$u" ] || return 0
-  printf '%s\n' "$u" | awk -F'[:/]' 'NF>=2 { print $(NF-1) "/" $NF }'
+  remote-slug "$(git -C "$1" remote get-url origin 2>/dev/null || true)" || true
 }
 
 # --- registry file ---------------------------------------------------------

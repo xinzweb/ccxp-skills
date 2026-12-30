@@ -12,6 +12,9 @@
 # A file deleted locally but present on origin's default branch still prints its absolute path.
 # Details: agent-pairing/file-references.md
 
+# shellcheck source=../../_gh/remote-url.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../_gh/remote-url.sh"
+
 function fr-abs() {
   local p="$1" dir base
   # shellcheck disable=SC2088 # literal tilde match is intended
@@ -30,13 +33,6 @@ function fr-bare() {
   n="$(printf '%s' "$hits" | grep -c . || true)"
   [[ "$n" == 1 ]] || { echo "file-ref: '$name' matches $n files" >&2; return 1; }
   fr-abs "$top/$hits"
-}
-
-function fr-github-slug() {
-  local url="$1"
-  url="${url%/}"
-  [[ "$url" =~ ^(https://([^@/]+@)?|ssh://git@|git@)github\.com(:[0-9]+)?[:/]([^/]+)/([^/]+)$ ]] || return 1
-  printf '%s/%s\n' "${BASH_REMATCH[4]}" "${BASH_REMATCH[5]%.git}"
 }
 
 # Percent-encode a repo path for a URL (keeps / and the unreserved set).
@@ -82,7 +78,7 @@ function file-ref() {
   dir="$abs"; while [[ ! -d "$dir" ]]; do dir="$(dirname "$dir")"; done
   if top="$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null)" && [[ "$abs" == "$top"/* ]]; then
     rel="${abs#"$top"/}"
-    if url="$(git -C "$top" config --get remote.origin.url 2>/dev/null)" && slug="$(fr-github-slug "$url")"; then
+    if url="$(git -C "$top" config --get remote.origin.url 2>/dev/null)" && slug="$(remote-github-slug "$url")"; then
       GIT_TERMINAL_PROMPT=0 git -C "$top" fetch -q origin 2>/dev/null || echo "file-ref: fetch failed, using cached origin" >&2
       if def="$(cd "$top" && fr-default-branch)" \
         && git -C "$top" cat-file -e "origin/$def:$rel" 2>/dev/null \

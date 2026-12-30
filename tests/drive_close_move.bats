@@ -80,3 +80,41 @@ setup() {
   grep -q "../JOURNAL/2026-12-11-$ID-thing.md" dev/EPICS/E1-x.md
   git diff --quiet
 }
+
+# T20261230-324379: the close takes the task's queue row out in the same commit.
+queue_fixture() {
+  printf '# TODO Queue\n\n- [%s](%s-thing.md): thing\n- [T20000101-000002](T20000101-000002-other.md): other\n' "$ID" "$ID" > dev/TODO/queue.md
+  git add -A && git commit -qm queue
+}
+
+@test "close-move: removes the task's queue row and stages it with the move" {
+  queue_fixture
+  bash "$CM" "$ID" --date 2026-12-11 >/dev/null 2>&1
+  run git show ":dev/TODO/queue.md"
+  [[ "$output" != *"$ID"* ]]
+  [[ "$output" == *"T20000101-000002"* ]]
+  git diff --quiet   # nothing unstaged
+}
+
+@test "close-move: a second run strikes a row left behind after the move" {
+  queue_fixture
+  git mv "dev/TODO/$ID-thing.md" "dev/JOURNAL/2026-12-11-$ID-thing.md"
+  git commit -qm "moved by hand"
+  run --separate-stderr bash "$CM" "$ID"
+  [ "$status" -eq 0 ]
+  [ "$output" = "dev/JOURNAL/2026-12-11-$ID-thing.md" ]
+  run git show ":dev/TODO/queue.md"
+  [[ "$output" != *"$ID"* ]]
+}
+
+@test "verify-close: a close commit that keeps the queue row fails" {
+  queue_fixture
+  bash "$CM" "$ID" --date 2026-12-11 >/dev/null 2>&1
+  f="dev/JOURNAL/2026-12-11-$ID-thing.md"
+  printf '\n## Closed (2026-12-11)\n\nshipped.\n' >> "$f"
+  git checkout -q HEAD -- dev/TODO/queue.md     # the row comes back
+  git add "$f" && git commit -qm close
+  run bash "$VCLOSE" "$ID" --base HEAD~1
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"FAIL queue:"* ]]
+}

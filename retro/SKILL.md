@@ -134,7 +134,7 @@ Include a **Memory Review** section in the retro report (Phase 5) summarizing:
 1. **List due chores**:
 
    ```bash
-   bash <skills-root>/retro/scripts/chore-review.sh list-due --repo-root . --today "$(date -u +%F)"
+   bash <skills-root>/retro/scripts/chore-review.sh list-due --repo-root . --today "$(date +%F)"
    ```
 
    Prints one `T<id>\t<goal>\t<started>` line per chore that is due: its Outcome column is
@@ -343,7 +343,7 @@ For each "needs improvement" finding, create a concrete, actionable task:
    - Description: include the concrete action, clear definition of done, and any relevant context
 3. In the Description bullet, tag **process improvements** with `Category: process`
 4. In the Description bullet, tag **quality improvements** with `Category: quality`
-5. After writing each file, stamp its `scheduled:` into the **current** iteration so the action item lands on the board's Iterations view, not just the backlog: `bash <skills-root>/_ipm/stamp-scheduled.sh dev/TODO/<id>-<slug>.md current` (token-free: committed IPM → Project API → next-Monday fallback; update-forward-only).
+5. After writing each file, stamp its `scheduled:` into the **current** iteration so the action item lands on the board's Iterations view, not just the backlog: `bash <skills-root>/_ipm/stamp-scheduled.sh dev/TODO/<id>-<slug>.md current` (token-free: committed IPM → Project API → next-Monday fallback; update-forward-only). Add its queue row in the same commit: `bash <skills-root>/_queue/queue-op.sh stage <id>`.
 6. Do NOT create tasks for "what's fine" or "what went well" — those are informational
 
 ### Phase 4c: Skill quality review

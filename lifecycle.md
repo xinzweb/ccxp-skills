@@ -153,6 +153,7 @@ A one-time, lossy migration script (`repo-conventions/scripts/migrate-estimation
 3. Set estimation per the table above
 4. Include: what's wrong, where it is, and what "done" looks like
 5. If it waits on another task: add `depends_on: [T{id}]` and keep the real status
+6. Add its row to `dev/TODO/queue.md` in the same commit (`/task stage T{id}`)
 
 ## Working a Task
 
@@ -171,7 +172,7 @@ A one-time, lossy migration script (`repo-conventions/scripts/migrate-estimation
    - Files changed: table of affected files
    - Next steps: any follow-up work (may spawn new TODOs)
 2. **Stamp `scheduled:` if empty** — before the `git mv`, if the task file's `scheduled:` is empty, set it to the Monday of the `yyyy-mm-dd` date you are about to use as the JOURNAL filename prefix. Idempotent: if `scheduled:` is already set, leave it unchanged (never overwrite an existing value). This satisfies the "Done = completion-date Monday" reality-stamp (see § "Iteration assignment") so the task shows in the correct iteration after sync.
-3. **Move the file**: `git mv dev/TODO/{id}-slug.md dev/JOURNAL/yyyy-mm-dd-{id}-slug.md`
+3. **Move the file**: `git mv dev/TODO/{id}-slug.md dev/JOURNAL/yyyy-mm-dd-{id}-slug.md`, and take its row out of `dev/TODO/queue.md` in the same commit (`drive/scripts/close-move.sh {id}` does both; parking does too: `/task sweep`'s `park`). CI (`_queue/queue-check.sh`) fails a PR that leaves a row behind or files a task without one.
 4. **Include in the implementing PR**: the journal move goes in the same PR that completes the task — not as a separate commit after merge. This keeps the task lifecycle atomic.
 5. **Concrete pre-merge check**: before merging any PR that completes a task, verify the diff actually moves `dev/TODO/{id}.md` → `dev/JOURNAL/yyyy-mm-dd-{id}.md` with `status: Done` and test-plan boxes ticked. The most common miss is creating/updating the task file mid-work and simply forgetting the move at completion — a merged implementing PR whose task file is still sitting in `dev/TODO/` is that miss.
 6. **Link tasks by `T{id}`, not by relative path** into `dev/TODO/`, `dev/PARKING/` or `dev/JOURNAL/` — the move at close breaks path links. `repo-conventions/scripts/lint_links.py` (see `/repo conventions`) fails on broken `dev/` links and `--fix`es them by `T{id}`.

@@ -24,7 +24,7 @@
 #             (`insert-before`, blockers sharing a target keep their order)
 #   phase 3a  CLOSE_DONE and each --supersede ID:COVERING that plan listed as a
 #             candidate: `## Closed (date)`, move to dev/JOURNAL/<date>-<file>
-#             (git mv when tracked), drop the queue line
+#             (git mv when tracked), drop the queue line (tracked files staged)
 # park applies an owner-APPROVED list and never decides what to park: per ID:REASON
 # set `status: Parked`, add `## Parked (date)` + the reason, move the file to
 # dev/PARKING/ (git mv when tracked) and drop its queue line. An ID already in
@@ -258,6 +258,15 @@ function sw_drop_dep() { # <path> <dep>
     END { flush() }' "$1" | sw_rewrite "$1"
 }
 
+# Stage a closed or parked task with its queue line, so one commit carries the move, the edit and the
+# removal. Tracked files only: an untracked queue or task stays out of the index.
+function sw_stage() { # <moved path, relative to ROOT>
+  local p
+  for p in "$1" dev/TODO/queue.md; do
+    ! git -C "$ROOT" ls-files --error-unmatch "$p" >/dev/null 2>&1 || git -C "$ROOT" add "$p"
+  done
+}
+
 function sw_journal_of() { # journal file name for a task id, or ''
   local f
   for f in "$JOURNAL_DIR"/*"$1"-*.md; do [ -e "$f" ] && { printf '%s' "${f##*/}"; return 0; }; done
@@ -347,6 +356,7 @@ function sw_apply_phase3a() {
         mv "$src" "$JOURNAL_DIR/$date-$file"
       fi
       q_remove "$QUEUE" "$id"
+      sw_stage "dev/JOURNAL/$date-$file"
     fi
   done <<<"$work"
   return $((n == 0 ? 3 : 0))
@@ -390,6 +400,7 @@ function sw_park() {
         mv "$src" "$ROOT/dev/PARKING/$file"
       fi
       q_remove "$QUEUE" "$id"
+      sw_stage "dev/PARKING/$file"
     fi
   done
   return $((n == 0 ? 3 : 0))

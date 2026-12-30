@@ -278,3 +278,14 @@ _mk_git_dev() {
   result=$(env -u ATTRIBUTION_CRONTAB_CCXP_PATHS -u ATTRIBUTION_CCXP_PATHS ENV_FILE="$envfile" bash -c "source '$REPO_ROOT/_session/attribution.sh'; echo \"\$ATTRIBUTION_CRONTAB_CCXP_PATHS\"")
   [ "$result" = "/from/file" ]
 }
+
+# T20261230-324379: journal files carry local days, so the default window is local yesterday..today, not UTC's.
+@test "default window: yesterday and today of the local calendar" {
+  [ "$(TODAY=2000-03-01 _attribution_default_window)" = "2000-02-29 2000-03-01" ]
+  for tz in Pacific/Kiritimati Etc/GMT+12; do
+    before="$(TZ=$tz date +%Y-%m-%d)"
+    got="$(TZ=$tz _attribution_default_window)"
+    after="$(TZ=$tz date +%Y-%m-%d)"
+    { [ "${got#* }" = "$before" ] || [ "${got#* }" = "$after" ]; } || { echo "$tz: $got"; return 1; }
+  done
+}

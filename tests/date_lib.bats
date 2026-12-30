@@ -72,3 +72,38 @@ DATE_SH="$REPO_ROOT/_date/date.sh"
   [ "$status" -eq 0 ]
   [ "$output" = 2026-10-26 ]
 }
+
+# T20261230-324379: GitHub reads a bare date as a UTC day; `midnight` gives the local day's first instant with its offset.
+mid() { TZ="$1" run bash "$DATE_SH" midnight "$2"; [ "$status" -eq 0 ] && [ "$output" = "$3" ] || { echo "$1 $2: got $status '$output', want $3"; return 1; }; }
+
+@test "midnight: the local day starts at the zone's own offset" {
+  mid America/Chicago 2026-12-29 2026-12-29T00:00:00-06:00
+  mid UTC 2026-12-29 2026-12-29T00:00:00+00:00
+  mid Asia/Kolkata 2026-12-29 2026-12-29T00:00:00+05:30
+}
+
+@test "midnight: right on both days the clock changes, and the days after" {
+  mid America/Chicago 2027-03-14 2027-03-14T00:00:00-06:00
+  mid America/Chicago 2027-03-15 2027-03-15T00:00:00-05:00
+  mid America/Chicago 2027-11-07 2027-11-07T00:00:00-05:00
+  mid America/Chicago 2027-11-08 2027-11-08T00:00:00-06:00
+}
+
+@test "midnight: a day whose midnight the clock skips starts at 01:00" {
+  mid America/Sao_Paulo 2018-11-04 2018-11-04T01:00:00-02:00   # a past change, so every tzdata has it
+}
+
+@test "midnight: defaults to today, and a bad date exits 2" {
+  TODAY=2026-12-29 TZ=America/Chicago run bash "$DATE_SH" midnight
+  [ "$output" = 2026-12-29T00:00:00-06:00 ]
+  run bash "$DATE_SH" midnight 2026-02-31
+  [ "$status" -eq 2 ]
+}
+
+@test "local-day: the local calendar day of a UTC instant" {
+  [ "$(TZ=America/Chicago bash "$DATE_SH" local-day 2026-10-24T02:00:00Z)" = 2026-10-23 ]
+  [ "$(TZ=America/Chicago bash "$DATE_SH" local-day 2026-10-24T05:00:00Z)" = 2026-10-24 ]
+  [ "$(TZ=UTC bash "$DATE_SH" local-day 2026-10-24T02:00:00Z)" = 2026-10-24 ]
+  run bash "$DATE_SH" local-day yesterday
+  [ "$status" -eq 2 ]
+}

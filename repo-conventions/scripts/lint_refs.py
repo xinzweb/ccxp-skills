@@ -256,16 +256,19 @@ def iter_ref_files(repo_path):
             yield from (f for f in sorted(d.glob("*.md")) if f.name not in NON_TASK_FILES)
 
 
+REMOTE_URL_SH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "_gh", "remote-url.sh")
+
+
 def parse_repo_slug(remote_url):
-    url = remote_url.strip()
-    if url.endswith(".git"):
-        url = url[:-4]
-    marker = "github.com"
-    idx = url.find(marker)
-    if idx == -1:
+    """"owner/repo" of a GitHub remote, else None; _gh/remote-url.sh decides (SSH host aliases included)."""
+    try:
+        out = subprocess.run(
+            ["bash", REMOTE_URL_SH, "github-slug", remote_url.strip()],
+            capture_output=True, text=True, timeout=10,
+        )
+    except (OSError, subprocess.TimeoutExpired):
         return None
-    tail = url[idx + len(marker):].lstrip(":/")
-    return tail or None
+    return out.stdout.strip() or None if out.returncode == 0 else None
 
 
 def repo_slug(repo_root="."):
