@@ -1,9 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 type: chore
 source: owner, 2026-12-30
 description: The HUD LOCAL row no longer shows why <cause> <n>; the reasons stay in the route log and checks score
+claimed_by: cc1-9f320372:55ddbcf39840226f
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-28
 ---
 
 # T20261230-413311: HUD LOCAL row without the causes
