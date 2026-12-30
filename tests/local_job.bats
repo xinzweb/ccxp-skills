@@ -653,7 +653,7 @@ batch() { local q="$1"; shift; job run --kind batch --dir "$BATS_TEST_TMPDIR/wor
 ```')" "$(say '{"answer":"no"}')"
   run picture $'Is there a circle? QUESTION-TEXT\nIs there a square?' --file a.png --file b.png --title "circle check"
   [ "$status" -eq 0 ]
-  [[ "$output" =~ ^r1\ done\ result=[^\ ]+\ seconds=[0-9.]+\ tokens=440\ tool_calls=0\ files=2\ answers=4\ unclear=1\ failed_answers=0\ dropped_text_around_json=1$ ]]   # the fenced one
+  [[ "$output" =~ ^r1\ done\ result=[^\ ]+\ seconds=[0-9.]+\ tokens=440\ tool_calls=0\ files=2\ answers=4\ unclear=1\ failed_answers=0$ ]]
   jq -e '[.[] | [.file, .answer]] == [["a.png","yes"],["a.png","no"],["b.png","unclear"],["b.png","no"]]' "$(result_of)"
   [ "$(chat_count)" = 4 ]
   chats | head -1 | jq -e '.model == "stub:1b" and .think == true and .stream == false and (has("format") | not)
@@ -1340,20 +1340,34 @@ PY
   done
 }
 
-@test "batch and picture: a reply with a sentence before its JSON is read, and the line says how many were" {
+@test "batch: a reply with a sentence before its JSON is read, and the line says how many were; a picture answer is not" {
   ten_files
   replies "$(say 'Here is what I found. {"items":[{"quote":"pump 01 is late"}]}')" \
     "$(say $'{"items":[{"quote":"pump 02 is late"}]}\nDone.')" "$(found 03 04 05 06 07 08 09 10)"
   run batch "what is late" --file 'f*.txt'
   [ "$status" -eq 0 ] && [[ "$output" == *"failed_pieces=0 items=10 "*" dropped_text_around_json=2"* ]] || { echo "$output"; false; }
   [ "$(chat_count)" = 10 ]
+  # a yes or no has no quote to check it against: words around it may take it back
   sees; png a.png one
-  replies "$(say 'Looking at it: {"answer":"yes"}')"
-  run picture "is it red?" --file a.png
+  local text
+  for text in 'The answer is not {"answer": "yes"}.' 'Looking at it: {"answer":"yes"}' '{"answer":"yes"} or {"answer":"no"}'; do
+    replies "$(say "$text")"
+    run picture "is it red?" --file a.png
+    [ "$status" -eq 7 ] && [[ "$output" != *dropped_text* ]] || { echo "$text: $output"; false; }
+  done
+}
+
+@test "batch: words around an empty list do not make a piece read" {
+  echo "pump 01 is late" >"$BATS_TEST_TMPDIR/work/f.txt"
+  replies "$(say 'I could not read it. The form would be {"items":[]}')"
+  run batch "what is late" --file f.txt
+  [ "$status" -eq 7 ] && [[ "$output" == *"failed_pieces=1 items=0 "* && "$output" != *dropped_text* ]] || { echo "$output"; false; }
+}
+
+@test "extract: a quote mark in the words before the JSON is not a string around it" {
+  answer 'The 12" rack file: [{"file":"app.py"}]'
+  run job run --kind extract --dir "$BATS_TEST_TMPDIR/work" --expect 1
   [ "$status" -eq 0 ] && [[ "$output" == *" dropped_text_around_json=1"* ]] || { echo "$output"; false; }
-  replies "$(say '{"answer":"yes"} or {"answer":"no"}')"
-  run picture "is it red?" --file a.png
-  [ "$status" -eq 7 ] && [[ "$output" != *dropped_text* ]] || { echo "$output"; false; }
 }
 
 # ---- memory by the sum (T20261230-420751) ----
@@ -1423,7 +1437,7 @@ vm() { proc 900 "$VZ"; programs "900  ${1}G  com.apple.Virtua" '4242  1665M  Win
   [[ "$output" == *"and 24 GB a virtual machine may still grow by" ]] || { echo "$output"; false; }
 }
 
-@test "room: two big local models never, whatever the sum says; a small ask goes by the sum" {
+@test "room: two big local models never, whatever the sum says; a small ask beside an idle one goes by the sum" {
   memory 120
   jq -nc --argjson s $((25 * GB)) '{models: [{name: "big:1b", size: $s, context_length: 4096}]}' >"$BATS_TEST_TMPDIR/ollama/ps.json"
   run job room 30
@@ -1439,14 +1453,14 @@ vm() { proc 900 "$VZ"; programs "900  ${1}G  com.apple.Virtua" '4242  1665M  Win
   [[ "$output" == "local-job: not now: Python (pid 77) holds 24 GB of memory; never two big local models at once" ]] || { echo "$output"; false; }
   run job room 4
   [ "$status" -eq 0 ] || { echo "$output"; false; }
-  # a running local job: no second big one, and a small ask leaves what its model may grow by
+  # a running local job, its model perhaps not loaded yet: nothing more, however small
   programs '4242  1665M  WindowServer'
   hold 1
-  run job room 30
-  [ "$status" -eq 9 ] && [[ "$output" == *"a local job is running; never two big local models at once" ]] || { echo "$output"; false; }
-  memory 40
-  run job room 4
-  [ "$status" -eq 9 ] && [[ "$output" == *"45 GB needed (4 GB asked, 20 GB reserve and 21 GB the running local job may grow by)" ]] || { echo "$output"; false; }
+  local gb
+  for gb in 30 4; do
+    run job room "$gb"
+    [ "$status" -eq 9 ] && [[ "$output" == *"a local job is running; never two big local models at once" ]] || { echo "$output"; false; }
+  done
 }
 
 @test "room: a reading that cannot be had says no: the machine's size, the process list, what Ollama holds" {
@@ -1571,4 +1585,33 @@ during() { printf '%s\n' "$1" >"$BATS_TEST_TMPDIR/bin/during"; echo "${2:-20}" >
   export CCXP_LOCAL_DIR="$BATS_TEST_TMPDIR/state2"
   rm "$BATS_TEST_TMPDIR/bin/seen-args" "$CCXP_LEDGER_FILE"
   refused 9 "llama-server (pid 88) holds 24 GB of memory; never two big local models at once"
+}
+
+@test "room: the machines of OrbStack, Docker VMM and UTM are counted; a krunkit one under lima once; a size in parts" {
+  memory 100
+  local path
+  for path in '/Applications/OrbStack.app/Contents/Frameworks/OrbStack Helper.app/Contents/MacOS/OrbStack Helper' \
+              /Applications/Docker.app/Contents/MacOS/com.docker.krun /Applications/UTM.app/Contents/XPCServices/QEMULauncher.app/Contents/MacOS/QEMULauncher; do
+    echo '    1 /sbin/launchd' >"$BATS_TEST_TMPDIR/bin/comms"
+    proc 910 "$path"
+    programs '910  4G  vm'
+    run job room 30
+    [ "$status" -eq 9 ] && [[ "$output" == *"and 60 GB a virtual machine may still grow by)" ]] || { echo "$path: $output"; false; }
+  done
+  echo '    1 /sbin/launchd' >"$BATS_TEST_TMPDIR/bin/comms"
+  proc 911 /opt/homebrew/bin/krunkit '--memory 32768'
+  programs '911  2G  krunkit'
+  lima k 32 krunkit
+  run job room 20
+  [[ "$output" == *"and 30 GB a virtual machine may still grow by" ]] || { echo "$output"; false; }
+  # an instance that names no type, running on qemu: its process already says its size
+  rm -r "$BATS_TEST_TMPDIR/bin/lima/k"; lima n 32 null; echo "$STUB_PID" >"$BATS_TEST_TMPDIR/bin/lima/n/qemu.pid"
+  run job room 20
+  [[ "$output" == *"and 30 GB a virtual machine may still grow by" ]] || { echo "$output"; false; }
+  rm -r "$BATS_TEST_TMPDIR/bin/lima/n"
+  echo '    1 /sbin/launchd' >"$BATS_TEST_TMPDIR/bin/comms"
+  proc 912 /opt/homebrew/bin/qemu-system-aarch64 '-m 1.5G'
+  programs '912  512M  qemu-system-aarc'
+  run job room 20
+  [[ "$output" == *"and 1 GB a virtual machine may still grow by" ]] || { echo "$output"; false; }
 }

@@ -17,7 +17,7 @@ scheduled: 2026-12-28
 
 - **Type**: bug
 - **Problem**: the local lane can lose a right answer, and `room` refuses a job that fits
-- **Solution**: take the one JSON value out of any reply and say so; judge memory by the sum, with a guard that ends only our own run
+- **Solution**: take the one JSON value out of an `extract` or `batch` reply and say so; judge memory by the sum, with a guard that ends only our own run
 
 ## Problem
 
@@ -41,7 +41,9 @@ scheduled: 2026-12-28
 
 ## Solution
 
-- `local_direct.json_body` serves all three kinds; a summary word `dropped_text_around_json=n`; JSON inside a string is refused
+- `local_direct.json_body` serves `extract` and `batch`; a summary word `dropped_text_around_json=n`; JSON inside a string is refused
+  - `picture` stays bare JSON: a yes or no has no quote check, and words around it may take it back (independent review of PR 926)
+  - A `batch` empty list taken out of words leaves the piece unread
 - The sum: need + `reserve_gb` + what virtual machines may still grow by (configured size less held)
   - A size that cannot be read counts as half the Mac; two big local models (over 8 GB) stay refused
 - A guard during every `run`: pressure above normal, under half the reserve free, or no reading ends our own session or batch with exit 9; off with `memory_guard: false`
@@ -52,13 +54,13 @@ scheduled: 2026-12-28
 
 ## Test plan
 
-- [x] `tests/local_job.bats` under Python 3.14 and 3.9: 93 of 93 each; the new tests seen failing first
+- [x] `tests/local_job.bats` under Python 3.14 and 3.9: 96 of 96 each; the new tests seen failing first
 - [x] `tests/{local_code,job_route,first_pass,scout,hud_local}.bats` green
 - [x] Real runs on one Mac: `room 20` exit 0, one small `extract` done
 
 ## Done criteria
 
-- [x] A sentence or fence around one JSON value is dropped, judged and named: `tests/local_job.bats` "text around the one JSON value", "a reply with a sentence before its JSON"
+- [x] A sentence or fence around one JSON value is dropped, judged and named: `tests/local_job.bats` "text around the one JSON value", "a reply with a sentence before its JSON", "words around an empty list"
 - [x] Quoted, cut-off and double values still fail: `tests/local_job.bats` "JSON that stands inside a string", "two values or broken JSON"
 - [x] `room` goes by the sum beside a big virtual machine: `tests/local_job.bats` "a big virtual machine that already holds its memory"
 - [x] Two big local models stay refused, and so does a reading that cannot be had: `tests/local_job.bats` "two big local models never", "a reading that cannot be had"

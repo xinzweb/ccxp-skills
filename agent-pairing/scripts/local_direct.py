@@ -125,8 +125,9 @@ def picture_body(request, value):
 def in_a_string(before, after):
     """What stands between the two is inside a string of the words around it: it only looks like the answer."""
     head, tail = before.rstrip(), after.lstrip()
-    return (head.count('"') % 2 == 1 or head.count("\u201c") > head.count("\u201d") or head.count("\u300c") > head.count("\u300d")
-            or head.endswith("'") and tail.startswith("'"))
+    opened = (head.count('"') % 2 and '"' in tail, head.count("\u201c") > head.count("\u201d") and "\u201d" in tail,
+              head.count("\u300c") > head.count("\u300d") and "\u300d" in tail, head.endswith("'") and tail.startswith("'"))
+    return any(opened)   # a lone quote mark that nothing closes (5" screen) is not a string
 
 
 def json_body(answer, strict=True):
@@ -146,7 +147,17 @@ def json_body(answer, strict=True):
     return fenced.group(1) if fenced else answer.strip()
 
 
+def bare_json(text):
+    """The reply read as it stands, or without a code fence that is all of it; None when that is not JSON."""
+    fenced = re.fullmatch(r"\s*```[a-z]*\n(.*?)\n?```\s*", text, re.S)
+    try:
+        return json.loads(fenced.group(1) if fenced else text.strip(), strict=False)   # a tab copied as it is
+    except (ValueError, RecursionError):
+        return None
+
+
 def json_of(text):
+    """The reply's one JSON value, taken out of the words around it when there are any."""
     try:
         return json.loads(json_body(text, strict=False), strict=False)   # a tab copied as it is
     except (ValueError, RecursionError):
@@ -163,8 +174,9 @@ def had_text_around(text):
 
 
 def picture_answer(text, value):
-    """The answer in its form, or None: nothing else is accepted and nothing is guessed from it."""
-    data = json_of(text)
+    """The answer in its form, or None: nothing else is accepted and nothing is guessed from it. No words around the JSON
+    either: a yes or no has no quote to check it against, and they may take it back ("the answer is not {...}")."""
+    data = bare_json(text)
     answer = data.get("answer") if isinstance(data, dict) else None
     if type(answer) in (int, float) and value:
         answer = str(answer)
@@ -263,9 +275,15 @@ def batch_body(request, asked):
 
 
 def batch_items(text):
-    data = json_of(text)
+    data = bare_json(text)
+    taken = data is None
+    if taken:
+        data = json_of(text)
     items = data.get("items") if isinstance(data, dict) else data
-    return items if isinstance(items, list) and all(isinstance(item, dict) for item in items) else None
+    if not isinstance(items, list) or not all(isinstance(item, dict) for item in items):
+        return None
+    # an empty list taken out of words has no quote to check: the piece stays unread
+    return None if taken and not items else items
 
 
 # ---- running them ----------------------------------------------------------------------------------------------------
@@ -304,20 +322,16 @@ def ask_all(requests, body, chat, stop):
 def run_pictures(requests, value, chat, stop):
     """(reason or None, the result as JSON text, stats, the words of the summary line)."""
     replies, tokens, why = ask_all(requests, lambda r: picture_body(r, value), chat, stop)
-    results, failed, dropped = [], [], 0
+    results, failed = [], []
     for number, (request, reply) in enumerate(zip(requests, replies), 1):
         answer = None if reply is None else picture_answer(reply, value)
         if answer is None:
             failed.append(number)
-        else:
-            dropped += had_text_around(reply)
         results.append({"file": request[0], "question": request[1], "answer": answer})
     reason = why or ("check-form:%d-of-%d,number-%s" % (len(failed), len(requests), numbers(failed)) if failed else None)
     summary = "files=%d answers=%d unclear=%d failed_answers=%d" % (
         len({r[0] for r in requests}), len(results) - len(failed), sum(r["answer"] == "unclear" for r in results),
         len(requests) - len(results) + len(failed))
-    if dropped:
-        summary += " %s=%d" % (DROPPED, dropped)
     return reason, as_json(results), tokens, summary
 
 

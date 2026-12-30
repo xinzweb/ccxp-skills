@@ -69,7 +69,7 @@ module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 tools = os.environ["TEST_TOOLS"]
 module.job.SYSCTL, module.job.VM_STAT, module.job.LSOF = tools + "/sysctl", tools + "/vm_stat", tools + "/lsof"
-module.job.TOP, module.job.PS, module.job.LIMA_DIRS = tools + "/top", tools + "/ps", []
+module.job.TOP, module.job.PS, module.job.LIMA_DIRS = os.path.join(tools, "top"), tools + "/ps", []
 sys.exit(module.main(sys.argv[2:], sandbox=tools + "/sandbox-exec", claude=tools + "/claude"))
 PY
   export TEST_TOOLS="$T/bin"

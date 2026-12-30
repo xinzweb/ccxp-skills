@@ -32,7 +32,8 @@ echo "every delayed shipment, keys part and days" | python3 <plugin-dir>/agent-p
 - **picture**: one question per stdin line, each asked of each picture (PNG or JPEG, 10 MB; 200 answers a job). The model must list `vision`. Result: `[{"file", "question", "answer"}]`; an answer in another form is `null` and fails the job. `--answer value` for a number or a word.
 - **batch**: stdin says what to extract. Each file is cut at blank lines or line ends into pieces of at most `--piece-bytes` (24000, less for a small context; 200 pieces, 2 MB a file, 4 MB a job), asked one after another. Result: one array, each item with `file` (set by the launcher) and `quote`. A thing that stands across a cut can be lost.
 - **One summary line**: `r<n> done|failed result=<file> ... files= pieces= failed_pieces= items= bad_quotes=` (pictures: `answers= unclear= failed_answers=`). A failed job keeps what did pass in the result.
-  - A reply with a sentence or a code fence around its one JSON value is read the same way as an `extract` answer; `dropped_text_around_json=n` counts such replies.
+  - A batch reply with a sentence around its one JSON value is read the same way as an `extract` answer; `dropped_text_around_json=n` counts such replies. An empty list taken out of words leaves the piece unread.
+  - A picture reply stays bare JSON (a fence is allowed): a yes or no has no quote to check it against.
 - **A batch keeps its good part**: the result holds only items whose quote stands in the file, the others go to `rejected=<file>` beside it; a reply that cannot be read gets its piece asked once in two halves.
 - **9 of 10**: at least 9 of 10 pieces and 9 of 10 items good is exit 0, `partial` (card good), else exit 7 (card redone); `missing_pieces=` can be asked alone with `--only n,n` (same files and `--piece-bytes`).
 - **Stops early**: tight memory (exit 9, the guard under "The machine comes first"), or no answer from the server, three requests in a row or for all of them (exit 6). Neither counts against the model.
@@ -189,6 +190,7 @@ The owner's rule: watch the memory and never overrun it. A job starts only when 
 
 - **Virtual machines** may still grow by their configured size less what they hold now.
   - The size: `memory:` in a running lima or colima instance's `lima.yaml`; `-m` or `--memory` on a qemu or krunkit command line.
+  - Machines are told by the program's name: Apple's Virtualization service, qemu, UTM, krunkit, Docker VMM, OrbStack, VMware, Parallels, VirtualBox. Another kind is not seen.
   - A machine whose size cannot be read (Docker Desktop's, for one) counts as half the Mac's memory, Docker Desktop's default limit. So the gate is strict beside such a machine.
 - **Never two big local models** (over 8 GB), whatever the sum says. A big one is: a model Ollama holds, a lane job, or a program over 8 GB whose name or file reads as a model or picture program (Ollama, llama, MLX, ComfyUI, any Python, ...).
 - **Every other program** counts only by what it holds now, which is gone from the free memory already; its growth is what `reserve_gb` is for.
@@ -197,7 +199,7 @@ The owner's rule: watch the memory and never overrun it. A job starts only when 
 **Every heavy local program outside the lane asks first**: before any local program over 8 GB (picture models, 3D renders, big conversions) run `python3 <plugin-dir>/agent-pairing/scripts/local-job.py room <GB>`.
 
 - Exit 0: it fits. Exit 9: one sentence says why; do the work later or a smaller way.
-- A running lane job's model is allowed `grow_gb` more. An ask over 8 GB is refused beside any other big model.
+- While a lane job runs, every ask is refused. An ask over 8 GB is refused beside any other big model.
 - It is a check, not a reservation: ask right before the start.
 
 **A lane job** (`run`) passes the same sum, checked before it is queued and again before it starts, with the model's size as what it needs (0 for a model that is in memory already).

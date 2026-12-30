@@ -85,8 +85,8 @@ LIMA_DIRS = [path for path in (os.environ.get("LIMA_HOME"), os.path.expanduser("
              if path]
 # virtual machines by the file they run from; Virtualization.framework's holds the memory of whoever started it
 VZ_MACHINE = "com.apple.Virtualization.VirtualMachine"
-MACHINES = re.compile(r"(?:^|/)(?:%s|qemu-system-[\w-]+|krunkit|vmware-vmx|prl_vm_app|VirtualBoxVM|VBoxHeadless)$"
-                      % re.escape(VZ_MACHINE))
+MACHINES = re.compile(r"(?:^|/)(?:%s|qemu-system-[\w-]+|QEMULauncher|krunkit|com\.docker\.krun|OrbStack Helper|vmware-vmx|"
+                      r"prl_vm_app|VirtualBoxVM|VBoxHeadless)$" % re.escape(VZ_MACHINE))
 # a big program whose name or file says one of these is taken for a local model or a picture program
 MODEL_PROGRAM = re.compile(r"(?i)ollama|llama|mlx|comfy|diffus|kobold|vllm|lm.?studio|draw.?things|invokeai|fooocus|whisper|python")
 EXPIRY_MARGIN = 30   # a loaded model must stay this long, so the session's first request does not load it anew
@@ -560,8 +560,8 @@ def refuse_second_model(programs, ollama=True):
 
 
 def lima_sizes():
-    """The configured bytes of every running lima instance on Apple's virtualisation (a qemu one says its size on its own
-    command line). An instance whose size cannot be read is left out: its machine then counts as one of unknown size."""
+    """The configured bytes of every running lima instance on Apple's virtualisation (a qemu or krunkit one says its size on
+    its own command line). An instance whose size cannot be read is left out: its machine counts as one of unknown size."""
     sizes = []
     for base in {os.path.realpath(path) for path in LIMA_DIRS}:
         try:
@@ -577,7 +577,8 @@ def lima_sizes():
                     text = fh.read()
                 kind = re.search(r"(?m)^vmType:\s*[\"']?(\w+)", text)
                 size = re.search(r"(?m)^memory:\s*[\"']?(\d+(?:\.\d+)?)\s*([MG])i?B?[\"']?\s*$", text)
-                if size and not (kind and kind.group(1) == "qemu"):
+                if (size and (not kind or kind.group(1) in ("vz", "null", "default"))
+                        and not os.path.exists(os.path.join(base, name, "qemu.pid"))):
                     sizes.append(float(size.group(1)) * 1024 ** (" MG".index(size.group(2)) + 1))
             except (OSError, ValueError):
                 continue
@@ -586,8 +587,8 @@ def lima_sizes():
 
 def said_size(args):
     """The bytes a qemu or krunkit command line gives its machine, None when it says none."""
-    found = re.search(r"(?:^|\s)(?:-m\s+(?:size=)?|--memory[\s=]+)(\d+)([kKMGT]?)", args)
-    return int(found.group(1)) * 1024 ** ("KMGT".index(found.group(2).upper() or "M") + 1) if found else None
+    found = re.search(r"(?:^|\s)(?:-m\s+(?:size=)?|--memory[\s=]+)(\d+(?:\.\d+)?)([kKMGT]?)(?![\w.])", args)
+    return float(found.group(1)) * 1024 ** ("KMGT".index(found.group(2).upper() or "M") + 1) if found else None
 
 
 def half_the_machine():
@@ -682,16 +683,15 @@ def ollama_big_model(config):
 
 
 def room(size_gb, stdout):
-    """The gate every heavy local program asks first: exit 0 when macOS reports no memory pressure and size_gb, the reserve
-    and what running programs may still grow by are free; a job over HEAVY_GB also needs that no other big local model
-    runs. Else exit 9 with the reason. A check, not a reservation."""
+    """The gate every heavy local program asks first: exit 0 when macOS reports no memory pressure, no local job runs and
+    size_gb, the reserve and what running virtual machines may still grow by are free; a job over HEAVY_GB also needs that
+    no other big local model runs. Else exit 9 with the reason. A check, not a reservation."""
     try:
         config = load_config()
     except Fail:
         raise later("config", "the local-lane config file cannot be read")
     reserve, big = config["reserve_gb"], size_gb > HEAVY_GB
-    running = slot_held(slot_dir())
-    if running and big:
+    if slot_held(slot_dir()):   # whatever is asked: its model may not be in memory yet, and grows while it runs
         raise later("busy", "a local job is running; never two big local models at once")
     level, free = read_memory()
     if level > 1:
@@ -705,9 +705,6 @@ def room(size_gb, stdout):
     need = (size_gb + reserve) * GIB + growth
     if growth:
         parts.append("%.0f GB a virtual machine may still grow by" % (growth / GIB))
-    if running:   # its model may grow this much before the run unloads it
-        need += config["grow_gb"] * GIB
-        parts.append("%d GB the running local job may grow by" % config["grow_gb"])
     listed = ", ".join(parts[:-1]) + " and " + parts[-1]
     if free < need:
         raise later("memory", "%.0f GB of memory free or reclaimable, %.0f GB needed (%s)" % (free / GIB, need / GIB, listed))
