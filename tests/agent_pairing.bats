@@ -231,14 +231,15 @@ EOF
 }
 
 @test "asset: HUD job ledger section has the start/finish lines every job prompt must carry" {
-  local f="$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
+  local f="$REPO_ROOT/agent-pairing/assets/ccxp-agent.md" t="$REPO_ROOT/agent-pairing/assets/job-brief.md"
   grep -q '^## HUD job ledger' "$f"
-  grep -q 'hud/scripts/ledger.sh"; CCXP_LEDGER_FILE=<abs path of THIS session.s ledger.json, from bash "\$L" file> bash "\$L" start <n> "<title>"' "$f"
-  grep -q 'bash "\$L" finish <n>' "$f"
-  grep -q 'As your very first action, before reading CLAUDE.md' "$f"
-  grep -q 'As your very last action' "$f"
-  grep -q 'The two HUD ledger lines (see "HUD job ledger")' "$f"
-  grep -q '`#<n> <title>`' "$f"
+  grep -qF '**Two lines in every job prompt**: the template writes' "$f"
+  grep -q '`#<n> <3-5 word title>' "$f"
+  # the lines themselves are in the one template, filled by dispatch.sh (tests/dispatch.bats reads a filled brief)
+  grep -q 'As your very first action, before reading anything else' "$t"
+  grep -q 'As your very last action' "$t"
+  grep -qF '{{START}}' "$t"
+  grep -qF '{{FINISH}}' "$t"
 }
 
 @test "asset: ledger carve-out is limited to the ledger.sh subcommands and Bash stays otherwise read-only" {
@@ -591,7 +592,7 @@ install_outdated_agent() {
   local f="$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
   ! grep -q 'End every reply with the footer line' "$f"
   grep -q 'Do not end replies with a `Ledger: <path>` footer' "$f"
-  grep -q 'start <n> "<title>" --context' "$f"
+  grep -qF -- '--context "$context_file"' "$REPO_ROOT/agent-pairing/scripts/dispatch.sh"
   grep -q 'park <n> --context <abs path> --title' "$f"
   grep -q 'next add "<text>" --ref n<k> --context <abs path>' "$f"
 }
@@ -602,7 +603,8 @@ install_outdated_agent() {
   grep -q 'ledger.sh\|"\$L" reconcile --alive' "$f"
   grep -qF '"$L" reconcile --alive' "$f"
   grep -qF '"$L" resumed' "$f"
-  grep -q 'previous run was interrupted by a restart' "$f"
+  grep -qF 'dispatch.sh restart <n>' "$f"
+  grep -q 'previous run was interrupted by a restart' "$REPO_ROOT/agent-pairing/scripts/dispatch.sh"
   grep -q 'needs-confirmation' "$f"
   grep -qF -- '--prompt-stdin' "$f"
   # the step comes before the loop's later sections
@@ -698,7 +700,7 @@ install_outdated_agent() {
   f="$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
   grep -q 'The context file is a briefing, not a one-liner' "$f"
   grep -q 'Stub check' "$f"
-  grep -q 'refresh it at every milestone' "$f"
+  grep -q 'refresh it at every milestone' "$REPO_ROOT/agent-pairing/assets/job-brief.md"
   run grep -q 'small context file\|write that small file' "$f"
   [ "$status" -ne 0 ]
 }
@@ -950,7 +952,7 @@ install_outdated_agent() {
   grep -q 'real briefing file' "$f"
   grep -q 'Never put secrets in a prompt' "$f"
   grep -qF 'The carve-out is only `start`, `finish`, `reconcile`, `resumed`, `set-started`, `park`, `unpark`, `next`, `ref`, `set-counter`, `render`, `reply`, `check`, `decision`, `authz`' "$f"
-  grep -qF 'bash "$L" start <n> "<title>" --context <abs path of the job' "$f"
+  grep -qF '`dispatch.sh` does (`ledger.sh start .. --prompt-stdin`' "$f"
   grep -q 'Flag `needs-confirmation` for release, publish, promote or delete jobs' "$f"
   grep -q 'never a second writer on one file' "$f"
   # moved rules exist in the doc
@@ -996,30 +998,31 @@ install_outdated_agent() {
   grep -q 'consent.md' "$REPO_ROOT/agent-pairing/SKILL.md"
 }
 
-@test "asset: Writing a job prompt stays under the size cap; every job-prompt rule stays in the persona, detail lives in job-prompt.md (T20261211-309837)" {
+@test "asset: Writing a job prompt stays under the size cap; every job-prompt rule is in the one brief template, detail lives in job-prompt.md (T20261211-309837, T20261230-129241)" {
   local f="$REPO_ROOT/agent-pairing/assets/ccxp-agent.md" d="$REPO_ROOT/agent-pairing/job-prompt.md"
+  local t="$REPO_ROOT/agent-pairing/assets/job-brief.md"
   local sec; sec="$(awk '/^## Writing a job prompt/{p=1;next} /^## /{p=0} p' "$f")"
   [ "${#sec}" -lt 3200 ]
   [ "$(wc -c < "$f")" -lt 48500 ]
   grep -q 'agent-pairing/job-prompt.md' "$f"
-  # rules every job prompt must carry stay in the persona
-  grep -q 'The repo context block (see "Repo context per job"), first, before the goal' "$f"
-  grep -q 'The two HUD ledger lines' "$f"
-  grep -q 'You cannot ask the user questions' "$f"
-  grep -q 'NEEDS INPUT: <question>' "$f"
-  grep -q 'Do not use Workflow or ScheduleWakeup' "$f"
-  grep -q 'at most 10 lines, outcome first' "$f"
-  grep -q 'Start every status message AND the `description` of every tool call with `\[#<n>\]`' "$f"
-  grep -q "Tag any sub-agent's \`description\` the same way and say so in its prompt" "$f"
-  grep -q 'The delete-ban line, worded as in "Deleting things"' "$f"
-  grep -q 'Never print, save or put secrets on a command line; mask long strings' "$f"
-  grep -q 'No `--admin` or branch-protection bypass; wait for ALL required checks before merging' "$f"
-  grep -q 'merge, push or release only where the user authorized it (quote that into the prompt)' "$f"
-  grep -q 'use the exact attribution lines from the session' "$f"
-  grep -q 'never to add a retry or skip a test to get green' "$f"
-  grep -q 'through the Skill tool, verbatim, to completion' "$f"
+  grep -qF 'agent-pairing/scripts/dispatch.sh --title' "$f"
+  grep -qF 'agent-pairing/assets/job-brief.md' "$f"
+  # rules every job brief must carry are in the template the command fills
+  grep -q 'You cannot ask the user questions' "$t"
+  grep -q 'NEEDS INPUT: <question>' "$t"
+  grep -q 'Do not use Workflow or ScheduleWakeup' "$t"
+  grep -q 'at most 10 lines, outcome first' "$t"
+  grep -qF 'Start every status message AND the `description` of every tool call with `[#{{N}}]`' "$t"
+  grep -q "Tag any sub-agent's \`description\` the same way and say so in its prompt" "$t"
+  grep -q 'Never delete with the shell. To delete anything, run' "$t"
+  grep -q 'Never print, save or put secrets on a command line; mask long strings' "$t"
+  grep -q 'No `--admin` or branch-protection bypass; wait for ALL required checks before merging' "$t"
+  grep -q 'merge, push or release only where the user authorized it' "$t"
+  grep -q 'use the exact attribution lines from your session' "$t"
+  grep -q 'never add a retry or skip a test to get green' "$t"
+  grep -q 'verbatim through the Skill tool, to completion' "$t"
   grep -q '\*\*Task per job\*\*' "$f"
-  grep -q 'never touch the user.s own clones, and trash the /tmp clone when done (never `rm`)' "$f"
+  grep -q 'never touch the user.s own clones, and trash the /tmp clone when done (never `rm`)' "$t"
   grep -q 'Explore. and .Plan. skip CLAUDE.md' "$f"
   grep -q 'pick-model.sh <kind> \[--owner m\]' "$f"
   # throttling (d256-d258): the dispatcher stays on opus, jobs sonnet or haiku, no fable, fork not inherit, mode changes announced once

@@ -283,11 +283,13 @@ ledger-read() {
                  | {job: (.job | numbers // 0), title: (.title | strings // ""), context: (.context | strings // ""),
                   prompt: (.prompt | strings // ""), sha: (.sha | strings // ""), started_on: (.started_on | strings // ""), agent: (.agent | strings // ""), flags: (.flags | strings // ""),
                   task: (.task | strings // ""), no_task: (.no_task | strings // ""), thread: (.thread | strings // ""),
-                  resumed: (.resumed | numbers // 0), started_at: (.started_at | strings // "")} + sc(["repo", "session", "session_label"]) + al],
+                  resumed: (.resumed | numbers // 0), started_at: (.started_at | strings // "")} + sc(["repo", "session", "session_label"]) + al
+                 + (if (.no_checks | strings // "") != "" then {no_checks} else {} end)],
        queued: [(.queued // [])[] | select(type == "object" and (.job | numbers))
                 | {job, title: (.title | strings // ""), context: (.context | strings // ""), prompt: (.prompt | strings // ""), agent: (.agent | strings // ""),
                    flags: (.flags | strings // ""), task: (.task | strings // ""), no_task: (.no_task | strings // ""),
-                   queued_at: (.queued_at | strings // ""), queued_on: (.queued_on | strings // "")} + sc(["repo", "session", "session_label"])],
+                   queued_at: (.queued_at | strings // ""), queued_on: (.queued_on | strings // "")} + sc(["repo", "session", "session_label"])
+                   + (if (.no_checks | strings // "") != "" then {no_checks} else {} end)],
        next: [((.next // []) + (.inputs // []) + (.actions // []))[]
               | select(type == "object" and (.ref | strings))
               | {ref, text: (.text | strings // ""), context: (.context | strings // ""), added_at: (.added_at | strings // "")} + sc(["repo"]) + al],
@@ -543,7 +545,7 @@ ledger-args() {
       --checks) [[ $# -ge 2 ]] || { echo "ledger: --checks needs a path" >&2; return 2; }
         CHECKS=$(ledger-ctx "$2") || return 2; shift 2 ;;
       --no-checks) [[ $# -ge 2 && -n "$2" ]] || { echo "ledger: --no-checks needs a reason" >&2; return 2; }
-        NOCHECKS="$2"; shift 2 ;;
+        NOCHECKS=$(ledger-clip "$2" 200); shift 2 ;;
       --no-local) [[ $# -ge 2 && -n "$2" ]] || { echo "ledger: --no-local needs a reason" >&2; return 2; }
         NOLOCAL="$2"; shift 2 ;;
       --class) [[ $# -ge 2 && "$2" =~ ^[a-z][a-z-]{0,30}$ ]] || { echo "ledger: --class needs a job class (job-route.py classes)" >&2; return 2; }
@@ -1726,17 +1728,18 @@ ledger-stray-warn() {
 }
 
 # ---- Acceptance checks per job (T20261223-204860) ----
-# ledger.sh checks bind <n> (<abs-file>|--stdin) [--why <text>] | checks show <n>: the hash of the dispatcher's checks file, kept
-# beside this ledger (<ledger>.checks/<n>.json), so it outlives `finish`. acceptance.py has the format and runs the checks.
+# ledger.sh checks bind <n> (<abs-file>|--stdin) [--why <text>] | checks show <n> | checks read <n>: the hash of the dispatcher's
+# checks file, kept beside this ledger (<ledger>.checks/<n>.json), so it outlives `finish`. acceptance.py has the format, runs
+# the checks and keeps the hidden ones out of what a job sees.
 ledger-checks() {
   local sub="${1:-}"
   case "$sub" in
-    bind | show | lane | card) shift; python3 "$(dirname "${BASH_SOURCE[0]}")/../../agent-pairing/scripts/acceptance.py" "$sub" --ledger "$(ledger-file)" "$@" ;;
+    bind | show | read | lane | card) shift; python3 "$(dirname "${BASH_SOURCE[0]}")/../../agent-pairing/scripts/acceptance.py" "$sub" --ledger "$(ledger-file)" "$@" ;;
     score) shift; local d; d="$(dirname "${BASH_SOURCE[0]}")/../../agent-pairing/scripts"
       python3 "$d/acceptance.py" score --ledger "$(ledger-file)" "$@" || return $?
       [[ ! -f "$d/job-route.py" ]] || python3 "$d/job-route.py" summary || true
       [[ ! -f "$d/local-job.py" ]] || python3 "$d/local-job.py" measured || true ;;
-    *) echo "usage: ledger.sh checks bind <n> (<abs-file> | --stdin) [--why <text>] | checks show <n> | checks score" >&2; return 2 ;;
+    *) echo "usage: ledger.sh checks bind <n> (<abs-file> | --stdin) [--why <text>] | checks show <n> | checks read <n> (the dispatcher) | checks score" >&2; return 2 ;;
   esac
 }
 
@@ -1832,11 +1835,12 @@ ledger-queue-add() {
   ledger-update "$LEDGER_JQ_RUNNING"'if (.running | any(.job == $n and started)) then error("running") else
       ((.queued // []) | map(select(.job == $n)) | .[0]) as $old
       | ({job: $n, title: $t, context: $c, prompt: $p, agent: $a, flags: $f, task: $tk, no_task: $nt,
-          queued_at: ($old.queued_at // $hm), queued_on: ($old.queued_on // $day)} + $sc) as $row
+          queued_at: ($old.queued_at // $hm), queued_on: ($old.queued_on // $day)} + $sc
+         + (if $nc != "" then {no_checks: $nc} elif ($old.no_checks // "") != "" then {no_checks: $old.no_checks} else {} end)) as $row
       | .queued = (if $old then (.queued | map(if .job == $n then $row else . end)) else ((.queued // []) + [$row]) end)
       | .running |= map(select(((.job == $n) and reserved) | not))
       | .lifetime_jobs = ([.lifetime_jobs, $n] | max) end' \
-    --argjson n "$n" --arg t "$title" --arg c "$CTX" --arg p "$PF" --arg a "$AGT" --arg f "$FLG" --arg tk "$TASK" --arg nt "$NOTASK" \
+    --argjson n "$n" --arg t "$title" --arg c "$CTX" --arg p "$PF" --arg a "$AGT" --arg f "$FLG" --arg tk "$TASK" --arg nt "$NOTASK" --arg nc "$NOCHECKS" \
     --arg hm "$(date +%H:%M)" --arg day "$(date +%F)" --argjson sc "$(ledger-scope-stamp)" || return 1
   ledger-checks-remind "$n"
   ledger-scout-remind "$n"
@@ -1867,7 +1871,7 @@ ledger-queue-pop-locked() {
     | .running = ([.running[] | select(.job != $r.job)]
         + [{job: $r.job, title: $r.title, context: $r.context, prompt: $r.prompt, sha: $sha, started_on: $day, agent: $r.agent, flags: $r.flags,
             task: $r.task, no_task: $r.no_task, thread: "", resumed: 0, started_at: $hm}
-           + ($r | {repo, session, session_label} | with_entries(select(.value != null and .value != "")))] | sort_by(.job))
+           + ($r | {repo, session, session_label, no_checks} | with_entries(select(.value != null and .value != "")))] | sort_by(.job))
     | .lifetime_jobs = ([.lifetime_jobs, $r.job] | max)' \
     --argjson r "$row" --arg sha "$sha" --arg hm "$(date +%H:%M)" --arg day "$(date +%F)" || return 1
   ledger-route-started "$n"
@@ -1948,7 +1952,8 @@ ledger() {
                           thread: (if $th != "" then $th else ($old.thread // "") end),
                           resumed: ($old.resumed // 0),
                           started_at: (if $hs then $s elif ($old.started_at // "") != "" then $old.started_at else $hm end)}
-                         + ($sc + ($old | {repo, session, session_label, aliases} | with_entries(select(.value != null and .value != ""))))] | sort_by(.job))
+                         + ($sc + ($old | {repo, session, session_label, aliases, no_checks} | with_entries(select(.value != null and .value != ""))))
+                         + (if $nc != "" then {no_checks: $nc} else {} end)] | sort_by(.job))
         | .lifetime_jobs = ([.lifetime_jobs, $n] | max)
         | (if has("queued") then .queued |= map(select(.job != $n)) else . end)
         | (.running[] | select(.job == $n) | .thread) as $jt
@@ -1958,7 +1963,7 @@ ledger() {
           else . end' \
         --argjson n "$((10#${POS[0]}))" --arg t "$title" --arg c "$CTX" --argjson hc "$HAVE_CTX" --arg hm "$(date +%H:%M)" --arg s "$SAT" --argjson hs "$HAVE_SAT" --arg day "$(date +%F)" --arg sha "$SHA" \
         --arg p "$PF" --argjson hp "$HAVE_PF" --arg a "$AGT" --argjson ha "$HAVE_AGT" --arg f "$FLG" --argjson hf "$HAVE_FLG" \
-        --arg tk "$TASK" --argjson ht "$HAVE_TASK" --arg nt "$NOTASK" --argjson hn "$HAVE_NOTASK" --arg th "$TH" --argjson sc "$(ledger-scope-stamp)" || return $?
+        --arg tk "$TASK" --argjson ht "$HAVE_TASK" --arg nt "$NOTASK" --argjson hn "$HAVE_NOTASK" --arg th "$TH" --arg nc "$NOCHECKS" --argjson sc "$(ledger-scope-stamp)" || return $?
       ledger-route-started "$((10#${POS[0]}))"
       # the job's own start line: a context and nothing that a dispatch or the --task repeat carries
       if [[ "$HAVE_CTX" == true && "$PSTDIN$HAVE_PF$HAVE_AGT$HAVE_TASK" == falsefalsefalsefalse && -z "$CLASS" ]]; then

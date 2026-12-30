@@ -3,12 +3,17 @@
 
   acceptance.py validate <file>                              is the checks file well formed
   acceptance.py bind --ledger <f> <n> (<file>|--stdin) [--why <text>]   bind the file's hash to job <n>; prints the brief
-  acceptance.py show --ledger <f> <n>                        the binding as JSON
+  acceptance.py show --ledger <f> <n>                        the binding as JSON; hidden checks only as a number
+  acceptance.py read --ledger <f> <n>                        the whole bound file, hidden checks too: the dispatcher's
   acceptance.py brief <file>                                 the lines a job prompt may carry (hidden checks only counted)
   acceptance.py run --ledger <f> --job <n> [--dir <d>] [--result <f>] [--answer <id>=yes|no|unclear]...
   acceptance.py lane --ledger <f> <n> <lane>                 who does job <n> (local, sonnet, haiku, ...)
   acceptance.py card --ledger <f> <n> --lane <l> --kind <k> --verdict unmarked|redone|good [--reason <word>]
   acceptance.py score                                        the scorecard: good / redone / unmarked, by lane and kind
+
+Hidden checks: `bind --stdin` seals the file in <profile>/state/ccxp-sealed, which no brief or output names, and
+everything a job may see gives hidden checks as a number (hidden-1, hidden-2). hooks/checks-guard.sh refuses a
+sub-agent's read of it. All agents run as one user, so this stops an accident, not intent (delivery.md).
 
 The scorecard (one small file per job) holds lane, kind, verdict and date: no question, file name or title. good = every
 check passed the first time the job was judged; a FAIL makes it redone for good; unchecked shows as unmarked, never good.
@@ -117,8 +122,11 @@ def parse(raw):
 
 def read_checks(path):
     try:
-        with open(path, "rb") as fh:
-            raw = fh.read(MAX_FILE_BYTES + 1)
+        if path == "-":
+            raw = sys.stdin.buffer.read(MAX_FILE_BYTES + 1)
+        else:
+            with open(path, "rb") as fh:
+                raw = fh.read(MAX_FILE_BYTES + 1)
     except OSError:
         raise Bad("the checks file cannot be read: %s" % path)
     if len(raw) > MAX_FILE_BYTES:
@@ -169,16 +177,39 @@ def profile_dir():
     return out.stdout.strip()
 
 
+# ---- where hidden checks are kept -----------------------------------------------------------------------------------
+
+SEALED = "sealed:"   # a binding says this and a name, never the folder
+CHECKS_NAME = re.compile(r"job\d+-checks-[0-9a-f]+\.json")
+
+
+def sealed_dir():
+    return os.path.join(profile_dir(), "state", "ccxp-sealed")
+
+
+def bound_path(record):
+    stored = record["file"]
+    return os.path.join(sealed_dir(), os.path.basename(stored[len(SEALED):])) if stored.startswith(SEALED) else stored
+
+
+def private(record):
+    """True when the file's place must not be told: sealed, an old file beside the briefs, or one with hidden checks."""
+    stored = record["file"]
+    return bool(record.get("private") or stored.startswith(SEALED) or CHECKS_NAME.fullmatch(os.path.basename(stored)))
+
+
 def now():
     return datetime.datetime.now().astimezone().isoformat(timespec="seconds")
 
 
-def bind(ledger, job, path, why=None):
+def bind(ledger, job, path, why=None, stored=None):
     """Binds the file as it is now. A different file for a bound job needs a reason, which is kept."""
     raw, data = read_checks(path)
     sha = hashlib.sha256(raw).hexdigest()
     old = load_binding(ledger, job)
-    record = {"file": os.path.abspath(path), "sha": sha, "bound_at": now(), "rebound": [], "tries": []}
+    record = {"file": stored or os.path.abspath(path), "sha": sha, "bound_at": now(), "rebound": [], "tries": []}
+    if any(c.get("hidden") for c in data["checks"]):
+        record["private"] = True
     if old:
         if old["sha"] == sha:
             return old, data
@@ -469,13 +500,13 @@ def run(ledger, job, folder, result, answers, out=sys.stdout):
         print("acceptance: no acceptance checks for r%d" % job, file=out)
         return 4
     try:
-        with open(record["file"], "rb") as fh:
+        with open(bound_path(record), "rb") as fh:
             raw = fh.read(MAX_FILE_BYTES + 1)
     except OSError:
         raw = None
     if raw is None or hashlib.sha256(raw).hexdigest() != record["sha"]:
-        print("check file: FAIL the checks file %s since it was bound (%s); bind it again only if you changed it" %
-              ("is gone" if raw is None else "changed", record["file"]), file=out)
+        print("check file: FAIL the checks file %s since it was bound%s; bind it again only if you changed it" %
+              ("is gone" if raw is None else "changed", "" if private(record) else " (%s)" % record["file"]), file=out)
         print("acceptance: not accepted", file=out)
         mark(ledger, job, record.get("lane"), None, "redone", keep_good=True)   # a tidied file is no new failure
         return 1
@@ -485,14 +516,24 @@ def run(ledger, job, folder, result, answers, out=sys.stdout):
     if record.get("rebound"):
         print("note: these checks were bound again %d time(s), last reason: %s" %
               (len(record["rebound"]), clean(record["rebound"][-1]["why"])), file=out)
-    unknown = set(answers) - {c["id"] for c in data["checks"] if "ask" in c}
+    hidden, asked = 0, set()
     for check in data["checks"]:
-        status, evidence = judge(check, folder, result, answers)
+        label, ident = check["id"], check["id"]
+        if check.get("hidden"):
+            hidden += 1
+            label = "hidden-%d" % hidden
+        given = answers
+        if "ask" in check:
+            asked.update((ident, label))
+            if ident not in answers and label in answers:
+                given = {ident: answers[label]}
+        status, evidence = judge(check, folder, result, given)
         totals[status] += 1
         if check.get("hidden") and status != "pass":
-            evidence = "(hidden check)" if status == "FAIL" else "(hidden check; see the file)"
-        print("check %s: %s%s" % (check["id"], status,
-                                  " " + evidence if evidence and status != "pass" else ""), file=out)
+            evidence = "(hidden check)" if status == "FAIL" else \
+                "(hidden check; the dispatcher reads it with `checks read` and answers %s=yes|no)" % label
+        print("check %s: %s%s" % (label, status, " " + evidence if evidence and status != "pass" else ""), file=out)
+    unknown = set(answers) - asked
     for ident in sorted(unknown):
         print("note: --answer %s names no ask check" % ident[:40], file=out)
     record.setdefault("tries", []).append({"at": now(), "pass": totals["pass"], "fail": totals["FAIL"],
@@ -527,9 +568,10 @@ def main(argv=None):
     b.add_argument("file", nargs="?")
     b.add_argument("--stdin", action="store_true")
     b.add_argument("--why")
-    s = sub.add_parser("show")
-    s.add_argument("--ledger", required=True)
-    s.add_argument("job", type=job_number)
+    for name in ("show", "read"):
+        s = sub.add_parser(name)
+        s.add_argument("--ledger", required=True)
+        s.add_argument("job", type=job_number)
     r = sub.add_parser("run")
     r.add_argument("--ledger", required=True)
     r.add_argument("--job", type=job_number, required=True)
@@ -559,24 +601,41 @@ def main(argv=None):
         elif args.command == "bind":
             if bool(args.file) == args.stdin:
                 raise Bad("give one of <file> or --stdin")
-            path = args.file
+            path, stored = args.file, None
             if args.stdin:
-                # beside the briefs; a changed one is saved apart, so the bound file stays as it was
+                # sealed, apart from the briefs; a changed one is saved apart, so the bound file stays as it was
                 raw = sys.stdin.buffer.read(MAX_FILE_BYTES + 1)
                 parse(raw)
-                path = os.path.join(profile_dir(), "ccxp-context", "job%d-checks-%s.json" %
-                                    (args.job, hashlib.sha256(raw).hexdigest()[:8]))
+                name = "job%d-checks-%s.json" % (args.job, hashlib.sha256(raw).hexdigest()[:8])
+                path, stored = os.path.join(sealed_dir(), name), SEALED + name
                 write_private(path, raw.decode("utf-8"))
-            record, data = bind(args.ledger, args.job, path, args.why)
-            print("bound r%d sha=%s checks=%d file=%s" % (args.job, record["sha"][:12], len(data["checks"]),
-                                                          record["file"]))
+            record, data = bind(args.ledger, args.job, path, args.why, stored)
+            print("bound r%d sha=%s checks=%d%s" % (args.job, record["sha"][:12], len(data["checks"]),
+                                                    "" if private(record) else " file=%s" % record["file"]))
             print(brief(data))
-        elif args.command == "show":
+        elif args.command in ("show", "read"):
             record = load_binding(args.ledger, args.job)
             if record is None:
                 print("acceptance: no acceptance checks for r%d" % args.job, file=sys.stderr)
                 return 4
-            print(json.dumps(record))
+            try:
+                raw, data = read_checks(bound_path(record))
+            except Bad:
+                raw = data = None
+            if args.command == "read":
+                if raw is None:
+                    raise Bad("the bound checks file of r%d cannot be read" % args.job)
+                if hashlib.sha256(raw).hexdigest() != record["sha"]:
+                    print("acceptance: note: the file changed since it was bound", file=sys.stderr)
+                sys.stdout.write(raw.decode("utf-8"))
+            else:
+                if data is not None:
+                    record["checks"] = len(data["checks"])
+                    record["hidden"] = sum(bool(c.get("hidden")) for c in data["checks"])
+                if private(record):
+                    del record["file"]
+                record.pop("private", None)
+                print(json.dumps(record))
         elif args.command == "lane":
             record = load_binding(args.ledger, args.job)
             if record is not None:
@@ -584,7 +643,7 @@ def main(argv=None):
                 write_private(binding_path(args.ledger, args.job), json.dumps(record))
                 if record["lane"] != "local":   # local-job writes its own card, with its kind
                     try:
-                        kind = read_checks(record["file"])[1].get("kind")
+                        kind = read_checks(bound_path(record))[1].get("kind")
                     except Bad:
                         kind = None
                     mark(args.ledger, args.job, record["lane"], kind, "unmarked")   # shows until it is judged

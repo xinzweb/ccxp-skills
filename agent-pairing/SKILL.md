@@ -120,6 +120,7 @@ right now."
 ## Cross-references
 
 - `assets/ccxp-agent.md` — the bundled agent definition this installs
+- `scripts/dispatch.sh` — one command for every step of starting a job, from your goal and `assets/job-brief.md`; `scripts/dispatch-guard.sh` is the Agent hook's check of it (tests: `bats tests/dispatch.bats tests/dispatch_guard.bats`)
 - `bg-jobs.md` — runbook for detached `claude --bg` jobs (`scripts/job-launch.sh`, `job-status.sh`, `job-resume.sh`)
 - `scripts/trash.sh` — the delete-by-trash helper behind the ccxp-agent "Deleting things" rule (`/usr/bin/trash`, else `mv` into `~/.Trash/<stamp>-<label>/` with a `MANIFEST.tsv`); tests: `bats tests/trash.bats`
 - `persona-refresh.md` — the persona refreshes itself after a `/plugin` update

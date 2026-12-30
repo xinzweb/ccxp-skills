@@ -91,7 +91,7 @@ need_fence() {
   has "plus 1 hidden check(s)"
   lacks "secret thing"
   accept
-  has "check h: FAIL (hidden check)"
+  has "check hidden-1: FAIL (hidden check)"
   lacks nowhere
 }
 
@@ -107,12 +107,14 @@ need_fence() {
   [ "$status" -eq 2 ]
 }
 
-@test "bind --stdin writes the file beside the briefs, mode 600, and binds it" {
+@test "bind --stdin seals the file apart from the briefs, mode 600, binds it and names no path" {
   run bash -c "echo '{\"checks\":[{\"id\":\"a\",\"must\":\"m\",\"ask\":\"q?\"}]}' | bash '$LEDGER' checks bind 7 --stdin"
   [ "$status" -eq 0 ]
-  f=$(echo "$T"/profile/ccxp-context/job7-checks-*.json)
+  f=$(echo "$T"/profile/state/ccxp-sealed/job7-checks-*.json)
   [ -f "$f" ]
-  has "file=$f"
+  [ "$(stat -c %a "$f" 2>/dev/null || stat -f %Lp "$f")" = 600 ]
+  [ ! -e "$T/profile/ccxp-context" ]
+  lacks "file="
 }
 
 @test "commands: writing options, paths outside and runner flags are not run" {

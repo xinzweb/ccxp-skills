@@ -1,6 +1,6 @@
 # Writing a job prompt (persona section "Writing a job prompt")
 
-The persona keeps every rule a job prompt must carry to be safe without this doc: the repo context block first; the two HUD ledger lines; the no-questions line (`NEEDS INPUT`); no Workflow or ScheduleWakeup and a short final report; the `[#<n>]` tag rule; the delete-ban line; the secrets, no-bypass, all-checks-green and authorized-only merge/push/release line; the attribution lines; slash commands run verbatim through the Skill tool; task per job. This doc holds the longer wording. Nothing here widens or weakens a persona rule.
+`scripts/dispatch.sh` builds the job's brief from the goal you give it and one template, [`assets/job-brief.md`](assets/job-brief.md), which holds every rule a brief must carry: the repo context block first; the two HUD ledger lines; the no-questions line (`NEEDS INPUT`); no Workflow or ScheduleWakeup and a short final report; the `[#<n>]` tag rule; the delete-ban line; the secrets, no-bypass, all-checks-green and authorized-only merge/push/release line; the attribution lines; slash commands run verbatim through the Skill tool; task per job. Change the fixed wording there, never by copying an old brief. This doc holds the longer wording. Nothing here widens or weakens a persona rule.
 
 ## Why the prompt must stand alone
 
@@ -56,7 +56,7 @@ unknown: none
 
 ## Merge-gate paragraph
 
-- `bash agent-pairing/scripts/job-gates.sh [--repo <owner/repo>] [--task <T-id>] [--authz "<owner's quote>"]` prints the standard merge-gate and authorization paragraph (d101); paste its output into a job prompt instead of retyping it.
+- `bash agent-pairing/scripts/job-gates.sh [--repo <owner/repo>] [--task <T-id>] [--authz "<owner's quote>"]` prints the standard merge-gate and authorization paragraph (d101); `dispatch.sh --authz` puts it into the brief (paste it only into a prompt written by hand).
 - `autopilot-state.sh dispatch-prompt` and `ci-failures.sh prompt` already call it; edit the wording only in the script.
 
 ## Lesson line

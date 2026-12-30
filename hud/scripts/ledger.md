@@ -35,6 +35,8 @@ bash <plugin>/hud/scripts/ledger.sh lint-profile                       # warn: d
 bash <plugin>/hud/scripts/ledger.sh ctxname <file name>   # parse a context file name into n= r= t= slug= (see "Context file naming")
 ```
 
+**Acceptance checks** (T20261223-204860, T20261230-129241): `checks bind <n> (<abs-file>|--stdin)` (`--stdin` seals the file away from the briefs), `checks show <n>` (hidden ones only counted), `checks read <n>` (the dispatcher's), `checks score`; a row's `--no-checks "<why>"` reason is kept as `no_checks`. `agent-pairing/delivery.md`.
+
 **Running means running now** (T20261219-245633): a started job. `job next` only reserves a number, as a `(reserved)` row in `.running` (kept so the number is never reused; `start` fills it, `finish` and `reconcile` still see it). Reserved rows are never counted or listed as running: not in `show` (`running` omits them, `reserved` lists their numbers), `reply`, `render`, `ccxp-ledger.md`, `check`, the HUD `WORKING` count or `running_total`, or `dop-gate.sh`. One definition, `hud/scripts/ledger-running.sh`, sourced by all of them; autopilot rows are the one difference (running now, shown in the HUD band, left out of the gate, the details WORK row and the profile total).
 
 The JSON is the source of truth: the dispatcher composes the Running / Next / Parked sections of each reply from `render` (or `show`) and changes them only through these calls, so reply and file cannot drift.
