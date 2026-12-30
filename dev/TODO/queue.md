@@ -50,3 +50,4 @@ reprioritize.
 - [T20261226-712038](T20261226-712038-route-job-classes-by-script.md): Routing to the local lane decided by script
 - [T20261226-121247](T20261226-121247-local-first-pass-in-job-briefs.md): First pass local inside every job brief
 - [T20261227-239504](T20261227-239504-bell-question-rule-corner-cases.md): Corner cases of the terminal bell's question rule
+- [T20261229-272826](T20261229-272826-hud-usage-refuses-a-drop.md): Fix stale HUD usage: a week set back within the same reset time is refused
