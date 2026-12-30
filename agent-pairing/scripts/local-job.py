@@ -604,9 +604,12 @@ def half_the_machine():
 def machine_growth(programs):
     """The bytes running virtual machines may still grow by: the configured size of each less what it holds now. A machine
     whose size cannot be read counts as half the machine's memory, the default limit of Docker Desktop."""
-    growth, unknown, apple = 0, [], []
+    growth, unknown, apple, orbstack = 0, [], [], []
     for pid, (held, _, path) in programs.items():
         if not MACHINES.search(path):
+            continue
+        if path.endswith("OrbStack Helper"):   # its machine and its small helpers run one program name
+            orbstack.append(held)
             continue
         if path.endswith(VZ_MACHINE):
             apple.append(held)
@@ -620,7 +623,7 @@ def machine_growth(programs):
     apple.sort(reverse=True)
     sizes = sorted(lima_sizes(), reverse=True)
     growth += sum(max(0, size - held) for size, held in zip(sizes, apple)) + sum(sizes[len(apple):])
-    unknown += apple[len(sizes):]
+    unknown += apple[len(sizes):] + ([sum(orbstack)] if orbstack else [])
     if unknown:
         half = half_the_machine()
         growth += sum(max(0, half - held) for held in unknown)

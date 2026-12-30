@@ -190,7 +190,7 @@ The owner's rule: watch the memory and never overrun it. A job starts only when 
 
 - **Virtual machines** may still grow by their configured size less what they hold now.
   - The size: `memory:` in a running lima or colima instance's `lima.yaml`; `-m` or `--memory` on a qemu or krunkit command line.
-  - Machines are told by the program's name: Apple's Virtualization service, qemu, UTM, krunkit, Docker VMM, OrbStack, VMware, Parallels, VirtualBox. Another kind is not seen.
+  - Machines are told by the program's name: Apple's Virtualization service, qemu, UTM, krunkit, Docker VMM, OrbStack (its processes count as one machine), VMware, Parallels, VirtualBox. Another kind is not seen.
   - A machine whose size cannot be read (Docker Desktop's, for one) counts as half the Mac's memory, Docker Desktop's default limit. So the gate is strict beside such a machine.
 - **Never two big local models** (over 8 GB), whatever the sum says. A big one is: a model Ollama holds, a lane job, or a program over 8 GB whose name or file reads as a model or picture program (Ollama, llama, MLX, ComfyUI, any Python, ...).
 - **Every other program** counts only by what it holds now, which is gone from the free memory already; its growth is what `reserve_gb` is for.

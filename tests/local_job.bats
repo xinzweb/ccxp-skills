@@ -1598,6 +1598,13 @@ during() { printf '%s\n' "$1" >"$BATS_TEST_TMPDIR/bin/during"; echo "${2:-20}" >
     run job room 30
     [ "$status" -eq 9 ] && [[ "$output" == *"and 60 GB a virtual machine may still grow by)" ]] || { echo "$path: $output"; false; }
   done
+  # OrbStack runs one program name for its machine and for its helpers: together they are one machine
+  local helper='/Applications/OrbStack.app/Contents/Frameworks/OrbStack Helper.app/Contents/MacOS/OrbStack Helper'
+  echo '    1 /sbin/launchd' >"$BATS_TEST_TMPDIR/bin/comms"
+  proc 910 "$helper"; proc 913 "$helper"; proc 914 "$helper"
+  programs '910  4G  vm' '913  20M  ssh' '914  20M  ssh'
+  run job room 30
+  [[ "$output" == *"and 60 GB a virtual machine may still grow by)" ]] || { echo "$output"; false; }
   echo '    1 /sbin/launchd' >"$BATS_TEST_TMPDIR/bin/comms"
   proc 911 /opt/homebrew/bin/krunkit '--memory 32768'
   programs '911  2G  krunkit'
