@@ -80,3 +80,24 @@ jobs:
       - name: CLAUDE.md and guidelines size caps
         run: bash memory-to-skill/scripts/memory-lint.sh --no-memory --repo-root .
         shell: bash
+  queue-rows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          # the check compares with the base branch (PR) or the previous tip (push)
+          fetch-depth: 0
+      - name: dev/TODO/queue.md agrees with the open task files
+        # On a PR, HEAD is the merge commit and HEAD^1 the base branch: only drift the
+        # PR itself adds fails; drift already on main is a warning. A manual run checks all.
+        run: |
+          case "$EVENT" in
+            pull_request) base=HEAD^1 ;;
+            push) base="$BEFORE" ;;
+            *) base="" ;;
+          esac
+          bash _queue/queue-check.sh ${base:+--base "$base"}
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}

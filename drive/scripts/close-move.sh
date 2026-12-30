@@ -7,10 +7,12 @@
 #   3. git add the moved file          (git mv staged the HEAD blob; the Done edit made
 #                                       in step 1 would otherwise stay unstaged, and the
 #                                       commit would be a bare 100% rename)
-#   4. _taskid/epic-links.sh sync, then git add dev/EPICS   (when the directory exists)
+#   4. the task's row out of dev/TODO/queue.md, staged with the move (also on a second run, when a row
+#      was left behind)
+#   5. _taskid/epic-links.sh sync, then git add dev/EPICS   (when the directory exists)
 #
 # stdout: the journal path (one line). Idempotent: when the task is already in
-# dev/JOURNAL and not in dev/TODO it prints that path and changes nothing.
+# dev/JOURNAL and not in dev/TODO it prints that path and changes nothing but a leftover queue row.
 # Exit 0 ok, 2 usage, 3 not a git repository or the task file is nowhere, 4 a step failed.
 # Judgment stays with the caller: write the `## Closed (YYYY-MM-DD)` and `## Skills
 # invoked` sections AFTER this, then `git add <journal-path>` again, and run
@@ -56,10 +58,24 @@ find_one() { # <dir> — the single .md under it whose file id is exactly $id
   return 0
 }
 
+# shellcheck source=../../_queue/queue.sh
+source "$here/../../_queue/queue.sh"
+set +e   # queue.sh turns errexit on; this script checks each step itself
+
+strike_row() { # the row leaves the queue in the same commit as the move
+  local queue=dev/TODO/queue.md
+  q_has "$queue" "$id" || return 0
+  q_remove "$queue" "$id" || return 1
+  ! git ls-files --error-unmatch "$queue" >/dev/null 2>&1 || git add "$queue"
+}
+
 todo="$(find_one dev/TODO)" || exit 4
 journal="$(find_one dev/JOURNAL)" || exit 4
 if [ -z "$todo" ]; then
-  [ -n "$journal" ] && { echo "$journal"; exit 0; }
+  if [ -n "$journal" ]; then
+    strike_row || { echo "close-move.sh: cannot update dev/TODO/queue.md" >&2; exit 4; }
+    echo "$journal"; exit 0
+  fi
   echo "close-move.sh: no task file for $id in dev/TODO or dev/JOURNAL" >&2
   exit 3
 fi
@@ -72,6 +88,7 @@ dest="dev/JOURNAL/${date_s}-${todo##*/}"
 mkdir -p dev/JOURNAL
 git mv "$todo" "$dest" || { echo "close-move.sh: git mv failed" >&2; exit 4; }
 git add "$dest" || exit 4
+strike_row || { echo "close-move.sh: cannot update dev/TODO/queue.md" >&2; exit 4; }
 
 if [ -d "${EPIC_LINKS_DIR:-dev/EPICS}" ]; then
   bash "$here/../../_taskid/epic-links.sh" sync >&2 || { echo "close-move.sh: epic-links sync failed" >&2; exit 4; }

@@ -18,6 +18,7 @@ full `/drive` implement→PR→merge loop.
   - §1.3 runs `acquire T<id> --force`; commit message
     `docs(claim): claim T<id> (FORCED takeover from <previous>)`.
   - It records `claimed_takeover_from:`; the claim PR still merges normally (§1.5).
+  - Not needed for a claim `reclaimable` calls stale (§1.2).
 - Releasing a single claim is its own verb: `/task release T<id>` (`release.md`).
 - `/task claim status` — read-only: report the claim(s) this clone currently holds.
   No PR.
@@ -45,7 +46,9 @@ full `/drive` implement→PR→merge loop.
      `claimed_by` is set and is **not** this session's own id
      (`task_claim.sh claimant-id`), the task is held by another agent. Check
      `task_claim.sh reclaimable T<id>` — `live` means stop and report who
-     holds it; `reclaimable` means a stale claim you may take over (a
+     holds it; `reclaimable` means a stale claim that plain `acquire` takes
+     over, by this same judgment, without `--force`: it prints
+     `taken-over:<previous>` and records `claimed_takeover_from:` (a
      removed clone or a dead or rebooted same-host agent (clone lock) at once
      unless the task is in Review or a PR is active, an ended session after an hour, otherwise 12
      hours without activity; your own claim and takeover PRs do not count).

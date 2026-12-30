@@ -33,18 +33,6 @@ source "$_IPM_WEEKLY_DIR/ipm-cut.sh"
 # shellcheck source=/dev/null
 source "$_IPM_WEEKLY_DIR/../../_taskid/url.sh"
 
-# url.sh derives owner/repo by stripping up to `github.com`, so an SSH host alias remote
-# (git@github-work:owner/repo) comes out whole and the link falls back to a broken search URL.
-# Take the last two path segments of origin instead; the same for every remote spelling.
-function taskid-repo-slug() {
-  local url repo rest owner
-  url="$(git -C "${TASKID_REPO:-.}" remote get-url origin 2>/dev/null)" || return 1
-  url="${url%.git}"; url="${url%/}"
-  repo="${url##*/}"; rest="${url%/*}"; owner="${rest##*[/:]}"
-  [ -n "$owner" ] && [ -n "$repo" ] && [ "$owner" != "$rest" ] || return 1
-  printf '%s/%s\n' "$owner" "$repo"
-}
-
 # need <count> <flag> "$@": fail unless "$@" holds at least <count> words.
 function _ipm_weekly_need() {
   local n="$1" flag="$2"; shift 2
@@ -163,7 +151,8 @@ function _ipm_weekly_render() {
     }
   done
   [ "$missing" -eq 0 ] || return 3
-  taskid-repo-slug >/dev/null || { echo "ipm-weekly: cannot read owner/repo from this repo's origin remote (links need it)" >&2; return 3; }
+  remote-slug "$(git -C "${TASKID_REPO:-.}" remote get-url origin 2>/dev/null)" >/dev/null \
+    || { echo "ipm-weekly: cannot read owner/repo from this repo's origin remote (links need it)" >&2; return 3; }
 
   local friday out state="created" had_stub=0
   friday="$(_ipm_cut_add_days "$scheduled" 4)"

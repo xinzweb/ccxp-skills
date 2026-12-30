@@ -128,7 +128,7 @@ candidate (with its target file) and stop — do not file a task or edit
 any file. Otherwise: for each codify-able item from step 3 that isn't a
 trivial one-line edit you're making directly, file a task (`bash
 <skills-root>/_taskid/new.sh --check ./dev` + the task template), tagged `Category:
-process` and `Source: /memory distill YYYY-MM-DD`. For a small, obvious
+process` and `Source: /memory distill YYYY-MM-DD`, its queue row added by `bash <skills-root>/_queue/queue-op.sh stage T<id>` in the same commit. For a small, obvious
 edit (e.g. one bullet added to `dev/guidelines.md`), just make the edit
 directly instead of filing a task to describe making it — use judgment
 the way `/retro` Phase 1b does.

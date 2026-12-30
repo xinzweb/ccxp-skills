@@ -64,3 +64,14 @@ sweep() { (cd "$R" && run bash "$SWEEP" "$@"; echo "$status" > "$BATS_TEST_TMPDI
   run bash -c "cd '$BATS_TEST_TMPDIR' && GIT_CEILING_DIRECTORIES='$BATS_TEST_TMPDIR' bash '$SWEEP'"
   [ "$status" -eq 3 ]
 }
+
+@test "takes the swept tasks' queue rows out and stages queue.md (T20261230-324379)" {
+  printf '# TODO Queue\n\n- [T20260101-000001](a.md): a\n- [T20260101-000003](c.md): c\n' > "$R/dev/TODO/queue.md"
+  git -C "$R" add -A && git -C "$R" commit -q -m queue
+  sweep --date 2026-12-12
+  [ "$status" -eq 0 ]
+  run git -C "$R" show ":dev/TODO/queue.md"
+  [[ "$output" != *"T20260101-000001"* ]]
+  [[ "$output" == *"T20260101-000003"* ]]
+  git -C "$R" diff --quiet -- dev/TODO/queue.md
+}

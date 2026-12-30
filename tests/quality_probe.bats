@@ -410,6 +410,22 @@ _mk_git_repo() {
   [ "$(jq -r '.code_scanning.warning' "$board")" = "1" ]
 }
 
+@test "CLI reads code-scanning for an SSH host alias remote (T20261230-324379)" {
+  local repo="$BATS_TEST_TMPDIR/gitrepo-alias"
+  local base; base="$(_mk_git_repo "$repo" scripts/foo.sh)"
+  printf '#!/bin/sh\ncase "$2" in github-work) echo "hostname github.com" ;; *) echo "hostname $2" ;; esac\n' > "$BATS_TEST_TMPDIR/ssh-stub"
+  chmod +x "$BATS_TEST_TMPDIR/ssh-stub"
+  export CCXP_SSH="$BATS_TEST_TMPDIR/ssh-stub"
+  git -C "$repo" remote add origin git@github-work:acme/widget.git
+  local stub="$BATS_TEST_TMPDIR/gh-stub.sh"
+  printf '#!/usr/bin/env bash\necho "$2" >> %q\ncat %q\n' "$BATS_TEST_TMPDIR/gh-calls" "$FIX/code-scanning-alerts.json" > "$stub"
+  chmod +x "$stub"
+  run env QP_GH="$stub" bash "$PROBE" --task T20260101-000023 --range "$base...feat" \
+      --repo-root "$repo" --date 2026-06-18
+  [ "$status" -eq 0 ]
+  grep -qx '/repos/acme/widget/code-scanning/alerts' "$BATS_TEST_TMPDIR/gh-calls"
+}
+
 @test "CLI --range with no touched files records an empty files array" {
   local repo="$BATS_TEST_TMPDIR/gitrepo3"
   local base; base="$(_mk_git_repo "$repo" scripts/foo.sh)"

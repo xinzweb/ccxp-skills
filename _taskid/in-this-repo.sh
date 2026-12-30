@@ -114,10 +114,7 @@ function in-this-repo--sibling-slug() {
   path="$(in-this-repo--sibling-path "$id")"
   [ -n "$path" ] || return 0
   slug="$(git -C "$path" remote get-url origin 2>/dev/null)" || return 0
-  slug="${slug%.git}"
-  slug="${slug#*github.com[:/]}"
-  [ -n "$slug" ] && printf '%s\n' "$slug"
-  return 0
+  remote-github-slug "$slug" || true   # not GitHub: nothing to clone by slug
 }
 
 # taskid-in-this-repo <id> — the guard. Prints any banner to stderr; returns

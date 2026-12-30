@@ -55,6 +55,8 @@ _SESSION_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$_SESSION_HERE/lock.sh"
 # shellcheck source=profile-dir.sh
 . "$_SESSION_HERE/profile-dir.sh"
+# shellcheck source=../_gh/remote-url.sh
+if [ -f "$_SESSION_HERE/../_gh/remote-url.sh" ]; then . "$_SESSION_HERE/../_gh/remote-url.sh"; fi
 
 SESSION_US=$'\x1f'
 
@@ -95,11 +97,7 @@ function session_claude_pid() {
 function session_repo() {
   local cwd="$1" url top r
   url="$(git -C "$cwd" remote get-url origin 2>/dev/null)" || url=""
-  if [[ -n "$url" ]]; then
-    url="${url%/}"; url="${url%.git}"
-    r="$(printf '%s' "$url" | sed -E 's#^.*[:/]([^/:]+/[^/:]+)$#\1#')"
-    [[ "$r" == */* ]] && { printf '%s' "$r"; return 0; }
-  fi
+  if [[ -n "$url" ]] && r="$(remote-slug "$url")"; then printf '%s' "$r"; return 0; fi
   top="$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null)" || top=""
   [[ -n "$top" ]] && { basename "$top"; return 0; }
   basename "$cwd"

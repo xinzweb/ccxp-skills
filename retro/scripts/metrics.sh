@@ -24,8 +24,8 @@
 #      pass_rate_pct (null when total is 0), top_failing[{name,failures}] top 3,
 #      oldest_created, run_limit, fetches, truncated},
 #   escalations{sent (sent_at in the window), resolved (of those sent)}
-# PRs are windowed by mergedAt >= since (to the second); commits likewise; JOURNAL
-# entries and the merged search by whole calendar days from since's date.
+# PRs are windowed by mergedAt >= since (to the second); commits likewise; the merged
+# search asks from since's UTC date; JOURNAL entries count from since's local day.
 # A run list that hits the cap is re-fetched by bisecting the window (disjoint
 # halves, merged). truncated=true means a window too small to split (or the
 # call budget) was still capped, so runs were dropped: report the gap, never the
@@ -58,7 +58,8 @@ cd "$repo" || exit 3
 # METRICS_GH is split on whitespace (a command plus arguments); the default is
 # built as an array so a skills root containing a space survives.
 if [ -n "${METRICS_GH:-}" ]; then read -r -a gh_cmd <<<"$METRICS_GH"; else gh_cmd=(gh); fi
-since_date="${since%%T*}"
+since_date="${since%%T*}"                                       # UTC day: the merged search (then cut to the second)
+since_day="$(bash "$ROOT/_date/date.sh" local-day "$since")" || exit 2   # local day: journal file names
 fail() { echo "metrics.sh: $1 failed; no metrics printed" >&2; exit 3; }
 
 now_iso="$(bash "$ROOT/_date/date.sh" ago 0)" || exit 3
@@ -68,14 +69,14 @@ today="$(bash "$ROOT/_date/date.sh" today)" || exit 3   # same "today" as window
 git rev-parse --git-dir >/dev/null 2>&1 || fail "git log (not a git repo)"
 commits="$(git log --since="$since" --oneline | wc -l | tr -d ' ')"
 
-# tasks completed: dev/JOURNAL/YYYY-MM-DD-T<id>-*.md dated within [since_date, today]
+# tasks completed: dev/JOURNAL/YYYY-MM-DD-T<id>-*.md dated within [since_day, today]
 tasks=0
 for f in dev/JOURNAL/*.md; do
   [ -f "$f" ] || continue
   b="$(basename "$f")"
   [[ "$b" =~ ^([0-9]{4}-[0-9]{2}-[0-9]{2})-T[0-9]{8}-[0-9]{6}- ]] || continue
   d="${BASH_REMATCH[1]}"
-  { [[ "$d" > "$since_date" || "$d" == "$since_date" ]] && [[ ! "$d" > "$today" ]]; } && tasks=$((tasks + 1))
+  { [[ "$d" > "$since_day" || "$d" == "$since_day" ]] && [[ ! "$d" > "$today" ]]; } && tasks=$((tasks + 1))
 done
 todo=0
 for f in dev/TODO/*.md; do
