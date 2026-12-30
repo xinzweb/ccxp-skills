@@ -58,12 +58,12 @@ scheduled: 2026-12-28
 
 ## Done criteria
 
-- A sentence or fence around one JSON value is dropped, judged and named: `tests/local_job.bats` "text around the one JSON value"
-- Quoted, cut-off and double values still fail: "JSON that stands inside a string", "two values or broken JSON"
-- `room` goes by the sum beside a big virtual machine: "a big virtual machine that already holds its memory"
-- Two big local models refused: "two big local models never"; readings that cannot be read refuse: "a reading that cannot be had"
-- The same rule in `run`: "run: the same rule"
-- Memory tight half way ends only our own run, finished pieces kept: the three "guard:" tests
+- [x] A sentence or fence around one JSON value is dropped, judged and named: `tests/local_job.bats` "text around the one JSON value", "a reply with a sentence before its JSON"
+- [x] Quoted, cut-off and double values still fail: `tests/local_job.bats` "JSON that stands inside a string", "two values or broken JSON"
+- [x] `room` goes by the sum beside a big virtual machine: `tests/local_job.bats` "a big virtual machine that already holds its memory"
+- [x] Two big local models stay refused, and so does a reading that cannot be had: `tests/local_job.bats` "two big local models never", "a reading that cannot be had"
+- [x] The same rule in `run`: `tests/local_job.bats` "run: the same rule"
+- [x] Memory tight half way ends only our own run, finished pieces kept: `tests/local_job.bats` "guard: memory", "guard: a model", "guard: free memory"
 
 ## Repo file references
 
