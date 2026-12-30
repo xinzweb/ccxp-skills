@@ -417,3 +417,146 @@ Y
   run bash -c "grep -E '^\s*#?\s*- \{skill' '$EX' | grep -Ei 'send|forward|reply|trash|spam|delete'"
   [ "$status" -ne 0 ]
 }
+
+# --- once_per: quarter, from: and usage: (T20261230-617903) ---
+# Chicago epochs, computed with zoneinfo.
+Q_OCT01=1790874000      # 2026-10-01 Thu 12:00
+Q_DEC31=1798740000      # 2026-12-31 Thu 12:00
+Q_DEC31_LATE=1798781400 # 2026-12-31 Thu 23:30
+Q_JAN01_0000=1798783200 # 2027-01-01 Fri 00:00
+Q_JAN01=1798826400      # 2027-01-01 Fri 12:00
+Q_JAN04=1799085600      # 2027-01-04 Mon 12:00
+Q_JAN05=1799172000      # 2027-01-05 Tue 12:00
+Q_FEB17=1802887200      # 2027-02-17 Wed 12:00
+Q_MAR31=1806512400      # 2027-03-31 Wed 12:00
+Q_APR01_0800=1806584400 # 2027-04-01 Thu 08:00
+Q_APR01=1806598800      # 2027-04-01 Thu 12:00
+Q_APR02=1806685200      # 2027-04-02 Fri 12:00
+Q_APR05=1806944400      # 2027-04-05 Mon 12:00
+Q_2028_SAT=1830362400   # 2028-01-01 Sat 12:00
+Q_2028_MON=1830535200   # 2028-01-03 Mon 12:00
+
+quarterly() { # quarterly <schedule keys>: only this routine, built-ins off
+  tracked <<Y
+routines:
+  standup: {enabled: false}
+  ipm: {enabled: false}
+  retro: {enabled: false}
+  skills-quarterly:
+    schedule: {$1}
+    steps: [{skill: "/check", args: "skills"}]
+Y
+}
+
+@test "quarter: due from the first allowed day, the key names that day, and at: gates only that day" {
+  quarterly 'days: weekdays, at: "09:00", once_per: quarter'
+  run at "$Q_APR01_0800" list
+  [ -z "$output" ]
+  run at "$Q_APR01" list
+  [ "$output" = "skills-quarterly 2027-04-01" ]
+  # a later day of the same quarter is catch-up: same key, no time gate
+  run at "$Q_APR05" list
+  [ "$output" = "skills-quarterly 2027-04-01" ]
+}
+
+@test "quarter: a missed run is caught up later in the same quarter, never twice, then the next quarter is due" {
+  quarterly 'days: daily, once_per: quarter'
+  run at "$Q_FEB17" claim
+  [ "$output" = "skills-quarterly 2027-01-01" ]
+  run at "$Q_FEB17" done skills-quarterly 2027-01-01
+  for now in $Q_FEB17 $((Q_FEB17 + 86400)) $Q_MAR31; do
+    run at "$now" claim
+    [ -z "$output" ]
+  done
+  run at "$Q_APR01" claim
+  [ "$output" = "skills-quarterly 2027-04-01" ]
+}
+
+@test "quarter: the turn of the year" {
+  quarterly 'days: daily, once_per: quarter'
+  run at "$Q_OCT01" list
+  [ "$output" = "skills-quarterly 2026-10-01" ]
+  run at "$Q_DEC31" claim
+  [ "$output" = "skills-quarterly 2026-10-01" ]
+  run at "$Q_DEC31_LATE" done skills-quarterly 2026-10-01
+  run at "$Q_DEC31_LATE" list
+  [ -z "$output" ]
+  run at "$Q_JAN01_0000" list
+  [ "$output" = "skills-quarterly 2027-01-01" ]
+}
+
+@test "quarter: a quarter that starts on a day outside days: waits for the first allowed one" {
+  quarterly 'days: weekdays, once_per: quarter'
+  run at "$Q_2028_SAT" list
+  [ -z "$output" ]
+  run at "$Q_2028_MON" list
+  [ "$output" = "skills-quarterly 2028-01-03" ]
+  quarterly 'days: [mon], once_per: quarter'
+  run at "$Q_JAN01" list
+  [ -z "$output" ]
+  run at "$Q_JAN04" list
+  [ "$output" = "skills-quarterly 2027-01-04" ]
+  run at "$Q_JAN05" list
+  [ -z "$output" ]
+}
+
+@test "quarter: claims, release and retries work as with week" {
+  quarterly 'days: daily, once_per: quarter'
+  run at "$Q_JAN01" claim
+  [ "$output" = "skills-quarterly 2027-01-01" ]
+  run at "$Q_JAN01" claim
+  [ -z "$output" ]
+  # an abandoned claim is superseded after the TTL, on any day of the quarter
+  run at "$Q_FEB17" claim
+  [ "$output" = "skills-quarterly 2027-01-01" ]
+  run at "$Q_FEB17" release skills-quarterly 2027-01-01
+  run at "$Q_FEB17" list
+  [ "$output" = "skills-quarterly 2027-01-01" ]
+}
+
+@test "from: nothing is due before the date, so an entry added early starts in the second quarter of 2027" {
+  quarterly 'days: weekdays, at: "09:00", once_per: quarter, from: "2027-04-01"'
+  for now in $Q_DEC31 $Q_JAN01 $Q_FEB17 $Q_MAR31; do
+    run at "$now" claim
+    [ -z "$output" ]
+  done
+  run at "$Q_APR01" claim
+  [ "$output" = "skills-quarterly 2027-04-01" ]
+  # a from: inside a quarter keeps the quarter's own key and starts on that date
+  quarterly 'days: daily, once_per: quarter, from: "2027-02-17"'
+  run at "$Q_JAN05" list
+  [ -z "$output" ]
+  run at "$Q_FEB17" list
+  [ "$output" = "skills-quarterly 2027-01-01" ]
+}
+
+@test "usage: green waits while the usage mode is AMBER or RED, claims nothing, and runs once it is GREEN" {
+  export CCXP_HUD_CACHE_DIR="$BATS_TEST_TMPDIR/rate" HUD_RATE_NOW=$Q_APR02
+  quarterly 'days: daily, once_per: quarter, usage: green'
+  # the whole week window used up: RED
+  printf '{"seven_day":{"used_percentage":100,"resets_at":%s}}' "$((Q_APR02 + 86400))" | bash "$REPO_ROOT/hud/scripts/hud-rate-cache.sh" write
+  run bash "$REPO_ROOT/agent-pairing/scripts/usage-mode.sh" --no-write
+  [ "$output" = RED ]
+  run at "$Q_APR02" claim
+  [ -z "$output" ]
+  [ ! -e "$CCXP_RITUAL_DIR" ] || [ -z "$(find "$CCXP_RITUAL_DIR" -name 'skills-quarterly*')" ]
+  # the window resets: GREEN, still the same quarter, so it runs now
+  export HUD_RATE_NOW=$((Q_APR02 + 2 * 86400))
+  run at "$Q_APR05" claim
+  [ "$output" = "skills-quarterly 2027-04-01" ]
+}
+
+@test "quarter, from and usage: bad values are named and drop only that routine" {
+  quarterly 'days: daily, once_per: month'
+  run -1 at "$Q_APR01" check
+  [[ "$output" == *"once_per must be day, week or quarter"* ]]
+  quarterly 'days: daily, once_per: quarter, from: "2027-02-30"'
+  run -1 at "$Q_APR01" check
+  [[ "$output" == *"bad from"* ]]
+  quarterly 'days: daily, once_per: quarter, usage: red'
+  run -1 at "$Q_APR01" check
+  [[ "$output" == *"usage must be green"* ]]
+  quarterly 'days: daily, once_per: quarter, from: 2027-04-01'
+  run at "$Q_APR01" check
+  [ "$status" -eq 0 ]
+}

@@ -109,7 +109,7 @@ check() { printf '%s\n' "$1" >"$REPO/dev/.routines.yml"; run --separate-stderr b
   check $'routines:\n  r:\n    schedule: {every: 5m, at: "07:30"}\n    steps: [{skill: "/rca"}]'
   [[ "$output" == *"every or at, not both"* ]]
   check $'routines:\n  r:\n    schedule: {once_per: year}\n    steps: [{skill: "/rca"}]'
-  [[ "$output" == *"once_per must be day or week"* ]]
+  [[ "$output" == *"once_per must be day, week or quarter"* ]]
   check $'routines:\n  r:\n    on_failure: explode\n    steps: [{skill: "/rca"}]'
   [[ "$output" == *"on_failure"* ]]
 }

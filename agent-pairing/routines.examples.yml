@@ -25,6 +25,18 @@ routines:
   #     schedule: {days: daily, at: "08:00", once_per: day}
   #     steps:
   #       - {skill: "/ci", args: "check"}
+  # Quarterly self-check of the skills repo (T20261230-617903): the whole plugin is reviewed, what is proven is filed as
+  # tasks in that repo's queue; nothing is mended. Once per calendar quarter, from the first allowed day; a missed run is
+  # caught up later in the same quarter. `usage: green` waits while the usage mode is AMBER or RED. `from:` set to the
+  # first day of the quarter after your first run by hand keeps the entry from running it a second time at once.
+  # The job needs a `gh` account that may push to the skills repo. Off switch: `/routine disable skills-quarterly`.
+  # An install older than the release that added `once_per: quarter` drops this entry with a warning on every check.
+  skills-quarterly:
+    description: Full self-check of the skills, findings filed as tasks (never mends)
+    schedule: {days: weekdays, at: "09:00", once_per: quarter, from: "2027-04-01", usage: green}
+    steps:
+      - {skill: "/check", args: "skills"}
+    report: none
   # Alerts: registered only so `/routine list|show` shows it. The persona's inline "Slack alerts check" does the
   # work, unconditionally, and an `every:` routine is never claimed as a job; do not run it by hand.
   alerts:
