@@ -29,6 +29,15 @@ _commit() { git add -A && git commit -q -m "$1"; }
   done
 }
 
+@test "sensitivity-check: an untracked file that cannot be read is not clean (T20261230-204727)" {
+  [ "$(id -u)" != 0 ] || skip "root reads any file"
+  echo "talk to $TERM1 tomorrow" >locked.md; chmod 000 locked.md
+  SENSITIVE_NAMES_DENYLIST_FILE="$DL" _sens
+  chmod 600 locked.md
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"SENSITIVITY=blocked reason=untracked-file-unreadable"* ]]
+}
+
 @test "sensitivity-check: no deny-list configured -> warns, SKIPPED, exit 0" {
   echo "talk to $TERM1 tomorrow" > a.md
   _sens

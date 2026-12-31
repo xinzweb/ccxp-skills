@@ -33,6 +33,18 @@ setup() {
   [[ "$output" != *"No orphaned"* ]]
 }
 
+@test "a file whose name is not plain ASCII is read too (T20261230-204727)" {
+  git_identity .
+  git add -A; git commit -qm base
+  local base; base="$(git rev-parse HEAD)"
+  echo "# T20260706-181741: leak fix" >"src/café.sh"
+  git add -A; git commit -qm cafe
+  run check-orphaned-refs
+  [ "$status" -eq 1 ]
+  run check-orphaned-refs --changed-only "$base"
+  [ "$status" -eq 1 ]
+}
+
 @test "flags a reference with no matching task file anywhere" {
   echo "# T20260706-181741: PERL5LIB leak fix" > src/a.sh
   run check-orphaned-refs src/a.sh

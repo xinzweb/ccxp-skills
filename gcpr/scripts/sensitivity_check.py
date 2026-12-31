@@ -229,7 +229,10 @@ def main(argv=None):
                 with open(path, "rb") as fh:
                     data = fh.read()
             except OSError:
-                continue
+                if not os.path.isfile(path):  # a nested repository or a dead link: nothing to read
+                    continue
+                print("SENSITIVITY=blocked reason=untracked-file-unreadable")
+                return 2
             if b"\0" in data:
                 continue
             for i, text in enumerate(data.decode("utf-8", "replace").splitlines(), 1):

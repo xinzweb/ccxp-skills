@@ -60,6 +60,20 @@ setup() {
   [[ "$output" != *"clean (fallback"* ]]
 }
 
+@test "fallback: an untracked file is read whatever its name, and one that cannot be read is not clean (T20261230-204727)" {
+  echo "token: $FAKE" >"$FX/café.txt"
+  cd "$FX"
+  run bash "$SC" main
+  [ "$status" -eq 1 ]
+  [ "$(id -u)" != 0 ] || skip "root reads any file"
+  echo hello >café.txt
+  echo "token: $FAKE" >locked.txt; chmod 000 locked.txt
+  run bash "$SC" main
+  chmod 600 locked.txt
+  [ "$status" -eq 2 ]
+  [[ "$output" != *"clean (fallback"* ]]
+}
+
 @test "uses the repo lint when scripts/lint-secret-handling.sh exists" {
   mkdir -p "$FX/scripts"
   printf '#!/usr/bin/env bash\necho "repo-lint ran: $*"\nexit 0\n' >"$FX/scripts/lint-secret-handling.sh"

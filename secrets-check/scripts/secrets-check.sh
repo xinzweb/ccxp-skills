@@ -20,16 +20,19 @@ function secrets-check-fallback() {
     "cmdline-secret|--(token|password)[ =]+[^ -]|curl .*-u +[^ :]+:[^ ]+|docker login .*-p +[^ ]+"
     "token-literal|(TOKEN|SECRET|PASSWORD|API_?KEY)[A-Z_]*=[A-Za-z0-9+_-]{16,}"
   )
-  local diff raw untracked
+  local diff raw add
   local mb f
   # committed + staged + unstaged tracked changes against the merge-base, plus untracked files.
   # Plain text whatever the git config says: colour or an external diff driver would leave no added line to read.
   mb="$(git merge-base "$base" HEAD)" && raw="$(git diff --no-color --no-ext-diff --no-textconv "$mb" -U0)" \
-    && untracked="$(git ls-files -o --exclude-standard)" || { echo "secrets-check: could not read the diff; nothing was checked" >&2; return 2; }
+    && git ls-files -o -z --exclude-standard >/dev/null || { echo "secrets-check: could not read the diff; nothing was checked" >&2; return 2; }
   diff="$(printf '%s\n' "$raw" | grep -E '^\+[^+]|^\+$' || true)"
-  while IFS= read -r f; do
-    [[ -f "$f" ]] && diff+=$'\n'"$(sed 's/^/+/' "$f")"
-  done <<<"$untracked"
+  # NUL-separated: a quoted name (any non-ASCII one by default) is no file and would be skipped
+  while IFS= read -r -d '' f; do
+    [[ -f "$f" ]] || continue
+    add="$(sed 's/^/+/' "$f")" || { echo "secrets-check: cannot read an untracked file; nothing was checked: $f" >&2; return 2; }
+    diff+=$'\n'"$add"
+  done < <(git ls-files -o -z --exclude-standard)
   local entry
   for entry in "${rules[@]}"; do
     rule=${entry%%|*}

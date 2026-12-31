@@ -82,6 +82,13 @@ _session_gh() {
   if [ -n "$tok" ]; then GH_TOKEN="$tok" gh "$@"; else gh "$@"; fi
 }
 
+# _session_pr_view <pr> <args>: a token meant for the Project board (SESSION_TOKEN, PROJECT_PAT) may not read
+# pull requests; when the read with it fails, gh's own account is asked.
+_session_pr_view() {
+  _session_gh pr view "$@" 2>/dev/null && return 0
+  [ -n "${SESSION_TOKEN:-}${PROJECT_PAT:-}" ] && gh pr view "$@" 2>/dev/null
+}
+
 # --- Identity -----------------------------------------------------------
 
 session_machine() { hostname; }
@@ -290,15 +297,15 @@ session_pr_task_id() {
   # bullet) must not win over the deliberate Task: link (T20260718-160579:
   # a PR body can mention several unrelated T-ids before the actual Task:
   # line).
-  out="$(_session_gh pr view "$pr" --json body --jq .body 2>/dev/null)" || return 3
+  out="$(_session_pr_view "$pr" --json body --jq .body)" || return 3
   tid="$(printf '%s\n' "$out" | grep -iE '^[[:space:]]*Task:' \
     | grep -oE 'T[0-9]{8}-[0-9]+' | head -1)"
   if [ -z "$tid" ]; then
-    out="$(_session_gh pr view "$pr" --json headRefName --jq .headRefName 2>/dev/null)" || return 3
+    out="$(_session_pr_view "$pr" --json headRefName --jq .headRefName)" || return 3
     tid="$(printf '%s\n' "$out" | grep -oE '^t[0-9]{8}-[0-9]+' | head -1 | sed 's/^t/T/')"
   fi
   if [ -z "$tid" ] && [ "${SESSION_PR_TASK_ID_NO_COMMITS:-0}" != 1 ]; then
-    out="$(_session_gh pr view "$pr" --json commits --jq '.commits[].messageHeadline' 2>/dev/null)" || return 3
+    out="$(_session_pr_view "$pr" --json commits --jq '.commits[].messageHeadline')" || return 3
     tid="$(printf '%s\n' "$out" | grep -oE '\(T[0-9]{8}-[0-9]+\)|^T[0-9]{8}-[0-9]+:' \
       | grep -oE 'T[0-9]{8}-[0-9]+' | head -1)"
   fi

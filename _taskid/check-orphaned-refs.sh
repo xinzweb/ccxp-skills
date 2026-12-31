@@ -79,11 +79,11 @@ function check-orphaned-refs() {
       return 2
     fi
     local changed
-    changed="$(git diff --name-only "${base}...HEAD" -- . ':!dev')" \
+    changed="$(git -c core.quotepath=false diff --name-only "${base}...HEAD" -- . ':!dev')" \
       || { echo "ERROR: cannot list the files changed since '${base}' (no merge base? fetch more history); nothing was checked" >&2; return 2; }
     mapfile -t scan_files <<<"$changed"
   else
-    mapfile -t scan_files < <(git ls-files -- . ':!dev' ':!.git' 2>/dev/null || find . -type f -not -path './dev/*' -not -path './.git/*')
+    mapfile -t scan_files < <(git -c core.quotepath=false ls-files -- . ':!dev' ':!.git' 2>/dev/null || find . -type f -not -path './dev/*' -not -path './.git/*')
   fi
 
   local orphaned=0
