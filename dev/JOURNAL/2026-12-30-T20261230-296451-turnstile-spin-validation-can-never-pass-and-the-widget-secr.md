@@ -49,6 +49,8 @@ scheduled: 2026-12-28
 ## Closed (2026-12-30)
 
 - Shipped in the pull request that moves this file here. A removal, so it belongs in the next MAJOR release (README, "Migration notes").
+- No deprecation window and no `dev/DEPRECATIONS.md` row: the owner ordered the removal outright. `release-checklist.sh` therefore does not list it, so the release notes of that MAJOR need it by hand: Removed `turnstile-spin`, use `cloudflare:turnstile-spin`; install Cloudflare's plugin if you set up Turnstile.
+- No `/migrate` unit: the update changes nothing on disk, and the plugin is needed only for Turnstile setup.
 - A project may hold its own copy of the old skill under `.claude/skills/` (the skill offered to save one); that copy is not touched by this change.
 
 ## Skills invoked

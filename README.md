@@ -202,7 +202,7 @@ Skills are named in two tiers: a plain verb (`/drive`, `/task`) or a domain with
 | `wrangler` | Cloudflare Workers CLI reference for deploy/dev/manage across all bindings |
 | `web-perf` | Core Web Vitals / performance audit via Chrome DevTools MCP |
 
-Turnstile setup: use `cloudflare:turnstile-spin` from Cloudflare's official plugin ([`cloudflare/skills`](https://github.com/cloudflare/skills)); this plugin does not ship it. Install that plugin in Claude Code, one command at a time, then reload or restart the session:
+Turnstile setup: use `cloudflare:turnstile-spin` from Cloudflare's official plugin ([`cloudflare/skills`](https://github.com/cloudflare/skills)); this plugin does not ship it. If that skill is not in your list yet, install the plugin in Claude Code, one command at a time, then reload or restart the session:
 
 ```
 /plugin marketplace add cloudflare/skills

@@ -15,8 +15,11 @@ setup() { REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"; cd "$REPO_ROOT"; }
 }
 
 @test "no skill, README line or router names a bare turnstile-spin (history and removal notes aside)" {
-  run bash -c 'git ls-files -z -- . ":!dev/TODO" ":!dev/PARKING" ":!dev/JOURNAL" ":!dev/quality" ":!tests/turnstile_dependency.bats" | xargs -0 grep -nIE "(^|[^:])turnstile-spin" 2>/dev/null | grep -v "was removed" || true'
-  [ -z "$output" ] || { echo "$output"; false; }
+  # bare or under our own plugin's prefix; git grep: 0 = hits, 1 = none, more = it could not look
+  run git grep -nIE '(^|[^:]|ccxp-skills:)turnstile-spin' -- . ':!dev/TODO' ':!dev/PARKING' ':!dev/JOURNAL' ':!dev/quality' ':!tests/turnstile_dependency.bats'
+  [ "$status" -le 1 ] || { echo "$output"; false; }
+  hits=$(grep -v 'was removed' <<<"$output" || true)
+  [ -z "$hits" ] || { echo "$hits"; false; }
 }
 
 @test "README and the cloudflare skill name the plugin skill and how to install the plugin" {
