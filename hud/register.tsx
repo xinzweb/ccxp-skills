@@ -18,7 +18,7 @@ import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
 import type { CiConfig, HudConfig, Snapshot } from '../types'
-import { DEFAULTS, configPaths, heartbeatPath, mergeConfig, parseConfigText, withEnabled } from './config'
+import { DEFAULTS, configPaths, heartbeatPath, isRewritable, mergeConfig, parseConfigText, withEnabled } from './config'
 import { EMPTY, compactLine, countJobs, parseHelper, resetEpochSec, stampUsage, type UsageSeen } from './model'
 import { bandTree, noColorValue, userMessageTree } from './render'
 import { configureHud } from './configure'
@@ -105,6 +105,16 @@ async function readText($: any, path: string | undefined): Promise<string | unde
   try {
     return await $.fs.read(path)
   } catch {
+    return undefined
+  }
+}
+
+/** The text of a file about to be written over: undefined when it is absent; throws when it is there and unreadable. */
+async function readForWrite($: any, path: string): Promise<string | undefined> {
+  try {
+    return await $.fs.read(path)
+  } catch (e) {
+    if (await $.fs.exists(path)) throw e
     return undefined
   }
 }
@@ -403,7 +413,9 @@ export const register: Register = on => {
       if (arg === 'on' || arg === 'off') {
         if (!file) return { text: 'ccxp-hud: cannot find the config dir. Edit ccxp-hud.json by hand: {"enabled": ' + (arg === 'on') + '}' }
         try {
-          await $.fs.write(file, withEnabled(await readText($, file), arg === 'on'))
+          const text = await readForWrite($, file)
+          if (!isRewritable(text)) return { text: `ccxp-hud: ${file} is not a valid JSON object, so it was left alone. Fix or remove it, then run /hud ${arg} again.` }
+          await $.fs.write(file, withEnabled(text, arg === 'on'))
         } catch {
           return { text: `ccxp-hud: could not write ${file}. Set "enabled": ${arg === 'on'} in it by hand.` }
         }
@@ -511,7 +523,7 @@ export const register: Register = on => {
         const text = await configureHud({
           ask: (question, options) => $.ui.ask(question, options),
           paths: configPaths(env, root),
-          read: path => readText($, path),
+          read: path => readForWrite($, path),
           write: (path, body) => $.fs.write(path, body),
         }, { ci: dialogCi })
         await loadConfig($)

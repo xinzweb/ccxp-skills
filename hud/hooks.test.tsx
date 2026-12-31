@@ -31,6 +31,8 @@ type World = {
   helperByCwd?: Record<string, string>
   stdins: string[]
   statuses: (string | undefined)[]
+  /** the user file is there but reading it fails */
+  unreadable?: boolean
   theme?: string
   noColor?: boolean
   usage?: unknown
@@ -52,6 +54,7 @@ function world($: any, on: any, w: World) {
     if (e.path.endsWith('/hud/HELP.md') && w.help !== undefined) return { value: w.help }
     throw new Error('ENOENT')
   })
+  on('fs.exists', (_: any, e: any) => ({ value: e.path === '/home/u/.claude/ccxp-hud.json' && (w.cfg !== undefined || w.unreadable === true) }))
   on('fs.write', (_: any, e: any) => {
     w.writes.push({ path: e.path, text: e.text })
     // Reads see what was written, as on a real disk.
@@ -277,6 +280,35 @@ test('/hud status reports on or off and the file path', async ($: any, on: any) 
   const out = await $.command.run({ command: 'hud', args: 'status' })
   expect(out.text).toMatch(/on/)
   expect(out.text).toMatch(/ccxp-hud\.json/)
+})
+
+test('/hud on|off leaves a settings file that is not a JSON object as it is, and says so', async ($: any, on: any) => {
+  const w = fresh()
+  world($, on, w)
+  w.cfg = '{"issues": {"repo": "acme/widgets"},}'
+  await $.session.start(START)
+  const before = w.writes.filter(x => x.path.endsWith('ccxp-hud.json')).length
+  const out = await $.command.run({ command: 'hud', args: 'off' })
+  expect(out.text).toMatch(/left alone/)
+  expect(w.writes.filter(x => x.path.endsWith('ccxp-hud.json')).length).toBe(before)
+})
+
+test('/hud on|off does not write over a settings file it cannot read', async ($: any, on: any) => {
+  const w = fresh()
+  w.unreadable = true
+  world($, on, w)
+  await $.session.start(START)
+  const out = await $.command.run({ command: 'hud', args: 'off' })
+  expect(out.text).toMatch(/could not write/)
+  expect(w.writes.some(x => x.path.endsWith('ccxp-hud.json'))).toBe(false)
+})
+
+test('/hud off with no settings file writes one', async ($: any, on: any) => {
+  const w = fresh()
+  world($, on, w)
+  await $.session.start(START)
+  await $.command.run({ command: 'hud', args: 'off' })
+  expect(JSON.parse(w.writes.find(x => x.path.endsWith('ccxp-hud.json'))!.text)).toEqual({ enabled: false })
 })
 
 test('bare /hud only prints the status line and usage; it never opens the config dialog or writes', async ($: any, on: any) => {

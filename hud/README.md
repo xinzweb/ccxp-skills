@@ -8,7 +8,7 @@ A Claude Code **mod** that ships inside the `ccxp-skills` plugin, **on by defaul
 
 ## Turn it off (without uninstalling ccxp-skills)
 
-- `/hud off` (writes `"enabled": false` to the file below), or edit it yourself.
+- `/hud off` (writes `"enabled": false` to the file below; a file that is not a JSON object is left as it is), or edit it yourself.
 - Takes effect within `pollSeconds` (default 15) with no reload; `/hud off` is immediate.
 - Whole mods off: `disableAllHooks`, `--safe-mode`, or an org's `allowManagedModsOnly`.
 
