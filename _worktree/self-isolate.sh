@@ -6,6 +6,10 @@
 # Usage (also sourceable):
 #   self-isolate.sh isolated [--no-isolate]  exit 0 = already isolated or opted out (skip acquire), 1 = acquire
 #   self-isolate.sh acquire <id> <slug>      print the worktree path (idempotent); non-zero on any git failure
+#   self-isolate.sh carry <path> [--since <oid>]
+#                                            stage in the worktree <path> what the current clone changed since its fork from
+#                                            <path>'s HEAD (or since <oid>): commits, edits, deletions, new files. The current
+#                                            clone is only read. 0 carried | 1 clashes (files named) | 3 nothing to carry.
 #   self-isolate.sh release <path>           remove the worktree (and its branch when empty and unpushed); no-op when already gone.
 #                                            A worktree that holds a file or commit found nowhere else stays (exit 0, one
 #                                            line says what and where: only-here.sh); git-ignored files go to the Trash.
@@ -87,6 +91,40 @@ function ws_acquire() {
   echo "$path"
 }
 
+# The change is the difference from the fork point, never from the fetched tip: a clone behind
+# origin must not carry other people's commits back as deletions (T20261230-380895).
+function ws_carry() {
+  local work="${1:-}" since="" src base tmp tree commit
+  [[ -n "$work" ]] || { echo "ws_carry: usage: carry <path> [--since <oid>]" >&2; return 2; }
+  shift
+  if [[ $# -gt 0 ]]; then
+    [[ $# == 2 && "$1" == --since ]] || { echo "ws_carry: unknown argument: $1" >&2; return 2; }
+    since="$2"
+  fi
+  src="$(git rev-parse --show-toplevel)" || return 2
+  base="$(git -C "$work" rev-parse -q --verify HEAD)" || { echo "ws_carry: $work is not a worktree" >&2; return 2; }
+  [[ -z "$(git -C "$work" status --porcelain)" ]] || { echo "ws_carry: $work is not clean" >&2; return 2; }
+  if [[ -z "$since" ]]; then
+    since="$(git -C "$src" merge-base HEAD "$base")" || { echo "ws_carry: no common commit with $work" >&2; return 2; }
+  fi
+  since="$(git -C "$src" rev-parse -q --verify "$since^{commit}")" || { echo "ws_carry: unknown commit" >&2; return 2; }
+  # the state of the clone as one tree, built in a throwaway index so the real one is not touched
+  tmp="$(mktemp -d)" || return 2
+  cp "$(git -C "$src" rev-parse --path-format=absolute --git-path index)" "$tmp/index" 2>/dev/null || true
+  tree="$(GIT_INDEX_FILE="$tmp/index" git -C "$src" add -A && GIT_INDEX_FILE="$tmp/index" git -C "$src" write-tree)" || tree=""
+  command rm -rf "$tmp"
+  [[ -n "$tree" ]] || { echo "ws_carry: cannot read the changes in $src (an unfinished merge?)" >&2; return 2; }
+  if [[ "$tree" == "$(git -C "$src" rev-parse "$since^{tree}")" ]]; then
+    echo "ws_carry: nothing to carry" >&2
+    return 3
+  fi
+  commit="$(git -C "$src" commit-tree "$tree" -p "$since" -m "carry-over")" || return 2
+  if ! git -C "$work" cherry-pick --no-commit "$commit" >/dev/null 2>&1; then
+    echo "ws_carry: the change clashes with $(git -C "$work" rev-parse --short HEAD) in: $(git -C "$work" diff --name-only --diff-filter=U | paste -sd ' ' -). Nothing in $src was changed; resolve it in $work." >&2
+    return 1
+  fi
+}
+
 function ws_release() {
   local path="${1:-}"
   [[ -n "$path" ]] || { echo "ws_release: usage: release <path>" >&2; return 2; }
@@ -150,8 +188,9 @@ function ws_main() {
   case "$cmd" in
     isolated) ws_already_isolated "$@" ;;
     acquire) ws_acquire "$@" ;;
+    carry) ws_carry "$@" ;;
     release) ws_release "$@" ;;
-    *) echo "usage: self-isolate.sh isolated | acquire <id> <slug> | release <path>" >&2; return 2 ;;
+    *) echo "usage: self-isolate.sh isolated | acquire <id> <slug> | carry <path> [--since <oid>] | release <path>" >&2; return 2 ;;
   esac
 }
 

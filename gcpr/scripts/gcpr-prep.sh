@@ -6,11 +6,13 @@
 # message wording, checklist content) stays with the agent and arrives as input.
 #
 # Usage:
-#   gcpr-prep.sh assess [--base main]
-#       Prints STATE=, BRANCH=, BASE=, AHEAD=, PR= lines. STATE is one of
+#   gcpr-prep.sh assess [--base <default branch of origin>]
+#       Fetches the base and prints BRANCH=, BASE=, AHEAD= (counted from origin/<base>),
+#       then PR=<n> for an open pull request of the branch, or MERGED_PR=<n> (with
+#       MERGED_HEAD=<oid> when work is left that it did not take), then STATE=, one of
 #         dirty              uncommitted changes (go group + commit, steps 2-4)
 #         clean-main         on the base branch, nothing to do
-#         clean-no-commits   feature branch, no commits ahead of base
+#         clean-no-commits   feature branch, no commits ahead of base or all of them merged
 #         ahead-no-pr        commits ahead, no PR: jump to push + create PR
 #         ahead-pr:<n>       commits ahead and PR <n> exists: hand off to /pr address
 #         unknown            could not decide (gh failure): treat as a stop
@@ -83,15 +85,51 @@ _gp_changed_all() {
   done < <(git status --porcelain -z --untracked-files=all)
 }
 
+# the fetched base first: a local branch of that name may be far behind or hold unpushed work
 _gp_resolve_base() {
   local base="$1"
-  if git rev-parse --verify -q "refs/heads/$base" >/dev/null; then printf '%s' "$base"
-  elif git rev-parse --verify -q "refs/remotes/origin/$base" >/dev/null; then printf 'origin/%s' "$base"
+  if git rev-parse --verify -q "refs/remotes/origin/$base" >/dev/null; then printf 'origin/%s' "$base"
+  elif git rev-parse --verify -q "refs/heads/$base" >/dev/null; then printf '%s' "$base"
   else return 1; fi
 }
 
+_gp_default_base() {
+  local d
+  d="$(git symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null)" || d="origin/main"
+  printf '%s' "${d#origin/}"
+}
+
+_gp_lookup_failed() { echo "STATE=unknown"; echo "gcpr-prep: PR lookup failed; do not guess, stop and report" >&2; }
+
+# _gp_prs <branch> <ref> : sets PR_OPEN, or MERGED_PR and MERGED_HEAD (the part of the branch a
+# merged pull request took). A closed one counts for nothing. 4 when gh cannot say.
+_gp_prs() {
+  local branch="$1" ref="$2" gh_cmd="${GCPR_GH:-gh}" out num head
+  PR_OPEN="" MERGED_PR="" MERGED_HEAD=""
+  # shellcheck disable=SC2086  # the wrapper may be a multi-word command
+  out="$($gh_cmd pr list --head "$branch" --state open --json number --jq '.[].number' 2>/dev/null)" || return 4
+  PR_OPEN="${out%%$'\n'*}"
+  case "$PR_OPEN" in *[!0-9]*) return 4 ;; esac
+  [ -z "$PR_OPEN" ] || return 0
+  # shellcheck disable=SC2086
+  out="$($gh_cmd pr list --head "$branch" --state merged --json number,headRefOid --jq '.[] | "\(.number) \(.headRefOid)"' 2>/dev/null)" || return 4
+  while read -r num head <&3; do
+    [ -n "$head" ] || continue
+    git cat-file -e "$head^{commit}" 2>/dev/null || git fetch -q origin "refs/pull/$num/head" 2>/dev/null || continue
+    # merged with a merge commit, or an old pull request of a reused name: the base has it
+    if git merge-base --is-ancestor "$head" "$ref" 2>/dev/null; then continue; fi
+    if git merge-base --is-ancestor HEAD "$head" 2>/dev/null; then
+      MERGED_PR="$num" MERGED_HEAD="$(git rev-parse HEAD)"; return 0
+    fi
+    if git merge-base --is-ancestor "$head" HEAD 2>/dev/null; then
+      MERGED_PR="$num" MERGED_HEAD="$head"; return 0
+    fi
+  done 3<<<"$out"
+  return 0
+}
+
 gp_assess() {
-  local base=main
+  local base=""
   while [ $# -gt 0 ]; do
     case "$1" in
       --base) [ $# -ge 2 ] || _gp_die "--base needs a value"; base="$2"; shift 2 ;;
@@ -99,29 +137,34 @@ gp_assess() {
     esac
   done
   git rev-parse --git-dir >/dev/null 2>&1 || _gp_die "not a git repository"
-  local branch dirty ref ahead pr gh_cmd
+  local branch dirty ref ahead
+  [ -n "$base" ] || base="$(_gp_default_base)"
   branch="$(git rev-parse --abbrev-ref HEAD 2>/dev/null)" || _gp_die "cannot read HEAD (no commits yet?)"
   [ "$branch" != HEAD ] || _gp_die "detached HEAD: check out a branch first"
   dirty="$(git status --porcelain --untracked-files=all)" || _gp_die "git status failed"
   dirty="$(printf '%s' "$dirty" | grep -c '^' || true)"
+  # offline, the last fetched base is what there is; the push step fetches again and stops
+  git fetch -q origin "$base" 2>/dev/null || true
   ref="$(_gp_resolve_base "$base")" || _gp_die "base branch '$base' not found (local or origin)"
   ahead="$(git rev-list --count "$ref..HEAD")" || _gp_die "git rev-list failed"
   printf 'BRANCH=%s\nBASE=%s\nAHEAD=%s\n' "$branch" "$base" "$ahead"
+  PR_OPEN="" MERGED_PR="" MERGED_HEAD=""
+  if [ "$branch" != "$base" ] && { [ "$dirty" -gt 0 ] || [ "$ahead" -gt 0 ]; }; then
+    _gp_prs "$branch" "$ref" || { _gp_lookup_failed; return 4; }
+    [ -z "$PR_OPEN" ] || printf 'PR=%s\n' "$PR_OPEN"
+    [ -z "$MERGED_PR" ] || printf 'MERGED_PR=%s\n' "$MERGED_PR"
+  fi
+  # everything committed is in the merged pull request: nothing left of it to push
+  local all_merged=0
+  if [ -n "$MERGED_HEAD" ] && [ "$MERGED_HEAD" = "$(git rev-parse HEAD)" ]; then all_merged=1; fi
   if [ "$dirty" -gt 0 ]; then
+    [ -z "$MERGED_HEAD" ] || printf 'MERGED_HEAD=%s\n' "$MERGED_HEAD"
     printf 'DIRTY=%s\nSTATE=dirty\n' "$dirty"; return 0
   fi
   if [ "$branch" = "$base" ] && [ "$ahead" -eq 0 ]; then echo "STATE=clean-main"; return 3; fi
-  if [ "$ahead" -eq 0 ]; then echo "STATE=clean-no-commits"; return 3; fi
-  gh_cmd="${GCPR_GH:-gh}"
-  # shellcheck disable=SC2086  # the wrapper may be a multi-word command
-  if ! pr="$($gh_cmd pr list --head "$branch" --state all --json number --jq '.[].number' 2>/dev/null)"; then
-    echo "STATE=unknown"; echo "gcpr-prep: PR lookup failed; do not guess, stop and report" >&2; return 4
-  fi
-  pr="$(printf '%s\n' "$pr" | head -n1)"
-  case "$pr" in ''|*[!0-9]*)
-    if [ -n "$pr" ]; then echo "STATE=unknown"; echo "gcpr-prep: unexpected PR lookup output; stop and report" >&2; return 4; fi ;;
-  esac
-  if [ -n "$pr" ]; then printf 'PR=%s\nSTATE=ahead-pr:%s\n' "$pr" "$pr"
+  if [ "$ahead" -eq 0 ] || [ "$all_merged" = 1 ]; then echo "STATE=clean-no-commits"; return 3; fi
+  [ -z "$MERGED_HEAD" ] || printf 'MERGED_HEAD=%s\n' "$MERGED_HEAD"
+  if [ -n "$PR_OPEN" ]; then echo "STATE=ahead-pr:$PR_OPEN"
   else echo "STATE=ahead-no-pr"; fi
   return 0
 }

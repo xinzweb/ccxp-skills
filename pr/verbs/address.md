@@ -239,7 +239,7 @@ gh pr view <number> --json mergeable --jq '.mergeable'
 ```
 
 - If `UNKNOWN`: retry after 10 seconds
-- If `CONFLICTING` (`mergeStateStatus` DIRTY, `wait-pr.sh` exit `14`): check out the PR branch in a clean clone and run `bash <skills-root>/address-pr/scripts/rebase-pr.sh` (rebases onto `origin/main`; a conflict confined to `dev/TODO/queue.md` is resolved mechanically, both sides kept). Then `fresh-base.sh check`, re-run tests, `git push --force-with-lease`, and wait again. Exit `20` (`conflict-other: <files>`) or `3`: stop and return `NEEDS INPUT` naming the files; never resolve anything but queue bookkeeping by guess.
+- If `CONFLICTING` (`mergeStateStatus` DIRTY, `wait-pr.sh` exit `14`): check out the PR branch in a clean clone and run `bash <skills-root>/address-pr/scripts/rebase-pr.sh <baseRefName>` (from `gh pr view <number> --json baseRefName`: a PR is rebased onto its own base, not always `main`; a conflict confined to `dev/TODO/queue.md` is resolved mechanically, both sides and the order kept). Then `fresh-base.sh check --base <baseRefName>`, re-run tests, `git push --force-with-lease`, and wait again. Exit `20` (`conflict-other: <files>`) or `3`: stop and return `NEEDS INPUT` naming the files; never resolve anything but queue bookkeeping by guess.
 - If `MERGEABLE`: continue
 
 #### c. Fix CI failures

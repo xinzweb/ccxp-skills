@@ -2,7 +2,15 @@
 
 Group-Commit-PR — automates the branch workflow up to PR creation. Once the PR is open, hand off to the `/pr address` skill, which owns CI watching, Copilot review handling, pre-merge gating, and merge. Keeping the split clean means each skill has one job.
 
-**Self-isolation (always).** Run `bash <skills-root>/_worktree/self-isolate.sh isolated [--no-isolate]`; on exit 1, `WORK=$(bash <skills-root>/_worktree/self-isolate.sh acquire $(date +%Y%m%d%H%M%S) land)` and run everything from `$WORK` (absolute paths; never fall back to this clone); first carry the changes over (`git diff origin/main --binary | git -C "$WORK" apply --index` covers committed and uncommitted work, plus `git ls-files -o --exclude-standard`; step 3 then renames the worktree branch), and tell the user the originals stay in the primary clone to discard; strip `--no-isolate` from the arguments first; after the merge `bash <skills-root>/_worktree/self-isolate.sh release "$WORK"`. `/drive` and `/task new` pass `--no-isolate`.
+**Self-isolation.** Run `assess` first (step 1), in this clone: it decides where the change goes.
+
+- A branch of your own that is not the default branch, and no `MERGED_PR=`: stay on it, in this clone (with `PR=<n>` it already has an open PR: never open a second).
+- Else (the default branch, detached HEAD where `assess` exits 2, or `MERGED_PR=`), a new branch is needed: run `bash <skills-root>/_worktree/self-isolate.sh isolated [--no-isolate]`. On exit 1, `WORK=$(bash <skills-root>/_worktree/self-isolate.sh acquire $(date +%Y%m%d%H%M%S) land)`, then from this clone `bash <skills-root>/_worktree/self-isolate.sh carry "$WORK" [--since <MERGED_HEAD>]` and run everything else from `$WORK` (absolute paths; never fall back to this clone). Step 3 renames the worktree branch.
+  - `carry` stages only what this clone changed (commits, edits, new files) on the fetched default branch. Exit 1 names the clashing files: stop and report them. Never carry over with `git diff origin/<base>`: a clone that is behind would delete other people's work.
+  - Tell the user the originals stay in the primary clone to discard. After the merge, `bash <skills-root>/_worktree/self-isolate.sh release "$WORK"`.
+- On exit 0 with `MERGED_PR=` and `MERGED_HEAD=`: `git checkout -b <branch> origin/<base>`, then `git cherry-pick <MERGED_HEAD>..HEAD` (uncommitted files come along).
+
+Strip `--no-isolate` from the arguments first. `/drive` and `/task new` pass it.
 
 ## Argument
 
@@ -23,15 +31,15 @@ Execute these steps in order. Stop and report if any step fails.
 The mechanical prep lives in `<skills-root>/gcpr/scripts/gcpr-prep.sh` (verbs below; the script never commits, pushes or opens a PR, those stay in this workflow). Run:
 
 ```bash
-bash <skills-root>/gcpr/scripts/gcpr-prep.sh assess      # prints STATE=, BRANCH=, AHEAD=, PR=; exit 0 = work to do, 3 = nothing to do, 2/4 = problem
+bash <skills-root>/gcpr/scripts/gcpr-prep.sh assess      # prints BRANCH=, BASE=, AHEAD=, PR= (open) or MERGED_PR= MERGED_HEAD=, STATE=; exit 0 = work to do, 3 = nothing to do, 2/4 = problem
 ```
 
-A clean tree doesn't mean there's nothing left to do: `assess` also checks whether the branch is ahead of `main` with committed work that has no PR yet. Act on `STATE`:
+A clean tree doesn't mean there's nothing left to do: `assess` also checks whether the branch is ahead of the fetched default branch with committed work that has no open PR. A closed or merged PR of the same branch does not count. Act on `STATE`:
 
 - **`clean-main`** (on `main`, nothing ahead) or **`clean-no-commits`** (feature branch, nothing ahead): genuinely nothing to do. Stop and tell the user "nothing to commit".
-- **`dirty`**: continue with steps 1.5-4.
+- **`dirty`**: continue with steps 1.5-4. With `PR=<n>`: push to that branch (step 5), skip step 6, hand off `/pr address <n>`.
 - **`ahead-no-pr`**: skip steps 2-4 (nothing to group/commit); run `secrets-check --base main` (step 2) over the committed work (it must come back clean), then step 5 (push), step 6 (create PR), step 7 (hand off to `/pr address`).
-- **`ahead-pr:<n>`**: don't create a duplicate. Report that PR's URL and hand off directly to `/pr address <n>`.
+- **`ahead-pr:<n>`**: don't create a duplicate. Push the branch (step 5), report that PR's URL and hand off directly to `/pr address <n>`.
 - **`unknown`** / exit 4 (the PR lookup failed) or exit 2: stop and report; never guess "no PR".
 
 ### 1.5 Doc-lint guard (pre-commit) — catch MD032 before docs reach `main`

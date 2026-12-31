@@ -26,7 +26,17 @@ Same resolution and hard-stop rules as `/task stage` step 1 — glob
 that doesn't resolve to a file in this repo's `dev/TODO/`. Do not partially
 apply — resolve every ID before touching `queue.md`.
 
-### 2. Reorder `queue.md`
+### 2. Branch off `origin/main`, then reorder `queue.md`
+
+Not whatever is checked out: a feature branch's commits must never ride along in a queue PR (as `/task top` step 1).
+
+```bash
+ORIG_BRANCH="$(git rev-parse --abbrev-ref HEAD)"
+git fetch origin main -q
+BRANCH="docs/bottom-$(date +%Y%m%d-%H%M%S)"
+git checkout -b "$BRANCH" origin/main  # fails on conflicting local changes: commit first, retry
+```
+
 
 ```bash
 bash <skills-root>/task/scripts/bottom.sh [--dry-run] T<id> [T<id> ...]
@@ -41,18 +51,17 @@ bash <skills-root>/task/scripts/bottom.sh [--dry-run] T<id> [T<id> ...]
 ### 3. Commit, push, and merge
 
 ```bash
-BRANCH="docs/bottom-$(date +%Y%m%d-%H%M%S)"
 bash <skills-root>/_gh/land.sh --branch "$BRANCH" --message "docs(queue): move T<id> [T<id> ...] to the bottom" \
   --title "docs(queue): move T<id> to the bottom" --body "Queue reorder." -- dev/TODO/queue.md
 ```
 
-`land.sh` (exit 3 = nothing to land; run it before creating a branch if you want no leftover) branches, stages only the listed paths, commits, pushes and prints the PR URL.
+`land.sh` stages only the listed paths, commits, pushes and prints the PR URL. Exit 3 = nothing to land (`git checkout "$ORIG_BRANCH"` and delete the empty `$BRANCH`); exit 4 = it refused, show its message.
 
 Then drive the PR to merge with `/pr address <number>`. Pure `queue.md`
 reorder — lifecycle bookkeeping, not a code change — auto-merges under the
 pure status-change carve-out in `dev/branch-merge-policy.md` once standard
-gates pass. After merge: `git checkout main && git pull`, delete the local
-branch.
+gates pass. After merge: `git checkout "$ORIG_BRANCH"` (`git pull` too if that
+is `main`), delete the local `$BRANCH`.
 
 ### 4. Echo confirmation
 
