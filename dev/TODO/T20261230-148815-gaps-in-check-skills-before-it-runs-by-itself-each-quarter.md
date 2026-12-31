@@ -75,7 +75,7 @@ scheduled: 2026-12-28
 
 ## Test plan
 
-- [x] `tests/check_skills.bats`: the six new cases
+- [x] `tests/check_skills.bats`: the eight new cases
 - [x] `tests/check_router.bats`, `tests/routine_due.bats`, `tests/routine_check.bats`
 - [x] a fresh agent follows the verb on two small units, filing nothing
 

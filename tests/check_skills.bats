@@ -493,3 +493,25 @@ print(yaml.safe_load(open(sys.argv[1]))["routines"]["skills-quarterly"].get("sco
 PY
   [ "$output" = any ]
 }
+
+@test "a vendored skill's code, which no reviewer gets, is named as left out (T20261230-148815)" {
+  mkdir -p "$R/far/scripts"
+  skill far 'x'
+  echo 'echo far' >"$R/far/scripts/run.sh"
+  echo '# more' >"$R/far/notes.md"
+  printf 'far\tvendored\tupstream\n' >"$R/dev/quality/script-exemptions.txt"
+  scan
+  [ "$(q '.left_out | join(" ")')" = far/scripts/run.sh ]
+}
+
+@test "gate: a finding's file written absolute or with ./ is the repo's path, with its unit (T20261230-148815)" {
+  scan
+  printf '[{"id":"a","file":"%s","line":1,"what":"w","proof":"p","severity":"low","finder":"b1"},
+    {"id":"b","file":"./good/scripts/good.sh","line":1,"what":"w","proof":"p","severity":"low","finder":"b1"}]' \
+    "$(cd "$R" && pwd -P)/good/SKILL.md" >"$BATS_TEST_TMPDIR/f.json"
+  echo '[]' >"$BATS_TEST_TMPDIR/v.json"
+  run gate
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.low_not_grouped | map(.unit + ":" + .file) | join(" ")' <<<"$output")" = \
+    "good:good/SKILL.md good:good/scripts/good.sh" ]
+}

@@ -41,7 +41,7 @@ python3 <skills-root>/check/scripts/skills_check.py scan --repo <clone> --out <r
 ```
 
 - `findings`: scores under the baseline, broken paths and links, unknown commands, flags and verbs, deprecated names, switches and defaults no script has, sizes over their caps, scripts without tests, open feedback, lessons that came back.
-- `batches`: what each reviewer reads (`by_unit`); `left_out`: shipped files no reviewer is given. `tasks`: the open and parked tasks. `previous`: mended, still open, new since the last record, the score trend, and `recheck` (reviewed findings of last time).
+- `batches`: what each reviewer reads (`by_unit`); `left_out`: shipped files, code included, that no reviewer is given (the pages of vendored and alias skills are not listed). `tasks`: the open and parked tasks. `previous`: mended, still open, new since the last record, the score trend, and `recheck` (reviewed findings of last time).
 - Read the counts and the lists from the file with `jq`; do not load it whole.
 
 ### 3. Reviewers

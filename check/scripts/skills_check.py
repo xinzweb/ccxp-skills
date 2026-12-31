@@ -90,7 +90,7 @@ def is_shipped(rel):
 
 
 def is_product(rel):
-    """What a reviewer is given: our own text and code. Any other shipped file is named in `left_out`."""
+    """Our own text and code, by type."""
     return is_shipped(rel) and rel.endswith(TEXT_EXT + CODE_EXT + PAGE_EXT)
 
 
@@ -460,6 +460,12 @@ class Scan:
         self.check_feedback()
         return scores, sizes, no_evals
 
+    def left_out(self):
+        """Shipped files no reviewer is given, but the pages of vendored and alias skills (of a vendored one a
+        reviewer gets the SKILL.md)."""
+        return [f for f in self.files if is_shipped(f) and not f.endswith(TEXT_EXT)
+                and (not is_product(f) or self.classes.get(f.split("/")[0]) == "vendored")]
+
     # --- batches -----------------------------------------------------------
 
     def weight(self, rel):
@@ -651,7 +657,7 @@ def scan_report(a):
         "tasks": tasks(repo),
         "previous": compare(scan, previous_review(repo, a.previous, today), scores),
         "batches": scan.batches(),
-        "left_out": [f for f in scan.files if is_shipped(f) and not is_product(f)],
+        "left_out": scan.left_out(),
     }
     emit(report, a.out)
     return 0
@@ -706,6 +712,9 @@ def gate(a):
     for path in a.findings or []:
         for f in load_list(path, problems):
             rel = str(f.get("file") or "")
+            if rel:                               # the repo's own spelling: it is the record's and may be public
+                rel = os.path.relpath(os.path.realpath(os.path.join(str(repo), rel)), str(repo))
+                f["file"] = rel
             f["unit"] = unit_of.get(rel) or f.get("unit") or rel.split("/")[0]
             missing = [k for k in ("id", "file", "what", "proof", "severity", "finder") if not f.get(k)]
             if missing or f.get("severity") not in SEVERITIES or str(f.get("finder")) == "script":
