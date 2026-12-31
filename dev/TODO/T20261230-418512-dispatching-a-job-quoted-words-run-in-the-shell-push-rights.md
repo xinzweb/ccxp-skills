@@ -1,9 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: self-check 2026-12-30
 type: bug
 description: "Dispatching a job: quoted words run in the shell, push rights and the ledger path are lost"
+claimed_by: cc1-9f320372:dd9f24feb3d19ea8
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-28
 ---
 
 # T20261230-418512: Dispatching a job: quoted words run in the shell, push rights and the ledger path are lost
