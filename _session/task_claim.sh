@@ -1481,9 +1481,10 @@ _tc_pr_own_on_closed_task() {
   jd="$(_tc_journal_dir)"
   names="$(_session_gh api "/repos/$repo/contents/$jd?ref=main" --jq '.[].name' 2>/dev/null)" || return 1
   printf '%s\n' "$names" | grep -qE -- "-${id}(-.*)?\.md$" || return 1
-  # who acts is gh's own account, not the owner of a board token
-  if [ -n "${SESSION_TOKEN:-}${PROJECT_PAT:-}" ]; then me="$(gh api user --jq .login 2>/dev/null)" || return 1
-  else me="$(_session_gh api user --jq .login 2>/dev/null)" || return 1; fi
+  # who acts is gh's own login, not the board token's; a runner's token may not ask, then the old answer
+  me=""
+  [ -z "${SESSION_TOKEN:-}${PROJECT_PAT:-}" ] || me="$(gh api user --jq .login 2>/dev/null)" || me=""
+  [ -n "$me" ] || me="$(_session_gh api user --jq .login 2>/dev/null)" || return 1
   author="$(_session_gh pr view "$pr" --json author --jq '.author.login' 2>/dev/null)" || return 1
   [ -n "$me" ] && [ -n "$author" ] && [ "$me" = "$author" ]
 }

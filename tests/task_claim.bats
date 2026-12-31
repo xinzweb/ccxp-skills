@@ -1943,6 +1943,10 @@ _amend_stubs() { # closed task in the journal; $1 = changed paths (newline-separ
   gh() { case "$*" in "api user"*) printf 'me' ;; *) return 1 ;; esac; }
   AMEND_ME=boardbot AMEND_AUTHOR=me
   [ "$(PROJECT_PAT=board-only _tc_pr_owner 834)" = "untracked" ]
+  # a runner's own token may not ask who it is: then the board token's login answers, as before
+  gh() { return 1; }
+  AMEND_ME=me
+  [ "$(PROJECT_PAT=board-only _tc_pr_owner 834)" = "untracked" ]
 }
 
 @test "pr-owner: code PR on a closed task, another author -> unknown (fail closed)" {

@@ -83,7 +83,9 @@ _session_gh() {
   tok="$(_session_token)"
   [ -n "$tok" ] || { gh "$@"; return; }
   out="$(mktemp "${TMPDIR:-/tmp}/session-gh.XXXXXX")" || return 1
-  GH_TOKEN="$tok" gh "$@" > "$out" 2>/dev/null || { (unset GH_TOKEN; gh "$@") > "$out" || rc=$?; }
+  # ask again without the refused token: a different GH_TOKEN stays (on a runner it is the only login)
+  GH_TOKEN="$tok" gh "$@" > "$out" 2>/dev/null \
+    || { ([ "${GH_TOKEN:-}" != "$tok" ] || unset GH_TOKEN; gh "$@") > "$out" || rc=$?; }
   cat "$out"
   rm -f "$out"
   return "$rc"

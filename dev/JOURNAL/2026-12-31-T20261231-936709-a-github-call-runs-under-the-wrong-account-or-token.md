@@ -50,6 +50,7 @@ scheduled: 2026-12-28
 
 - `GITHUB_TOKEN` alone is still replaced by the folder's account, as before; set `GH_TOKEN` to choose.
 - The next release should raise `_gh/go/VERSION`, so that other machines are told to rebuild.
+- A board token with no repository read access may get board items with empty content and no error, so nothing falls back; not tried against GitHub.
 
 ## Closed (2026-12-31)
 

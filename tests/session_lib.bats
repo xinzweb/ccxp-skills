@@ -41,6 +41,14 @@ STUB
   done
 }
 
+@test "_session_gh: a GH_TOKEN beside a refused board token is kept (T20261231-936709)" {
+  # no stored login here: GH_TOKEN is the only other way in (an Actions runner)
+  gh() { [ "${GH_TOKEN:-}" = good-gh ] || return 1; echo "as=$GH_TOKEN $*"; }
+  export GH_TOKEN=good-gh
+  [ "$(PROJECT_PAT=board-only _session_gh pr view 1)" = "as=good-gh pr view 1" ]
+  [ "$(SESSION_TOKEN=board-only _session_gh pr view 1)" = "as=good-gh pr view 1" ]
+}
+
 @test "_session_gh: when gh's own account fails too, the call fails (T20261231-936709)" {
   gh() { echo "no-${GH_TOKEN:-own}"; return 4; }
   SESSION_TOKEN=board-only
