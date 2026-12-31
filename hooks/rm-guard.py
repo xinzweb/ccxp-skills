@@ -507,6 +507,7 @@ class Block(object):
         self.gone = ""              # how the branch or arm being read leaves before its end
         self.seen = []              # the folders an earlier pass of a loop may bring from one
         self.ends_the_shell = False  # `|| { ...; exit 1; }`
+        self.entry = None           # the folders inside such a group, as it starts
         self.errexit_back = None    # `set -e` to give back: it is off in a group before && or ||
 
 
@@ -765,7 +766,8 @@ class Analyzer(object):
             leaves = "" if piped else self.leaves(cmd, st, blocks)
             if leaves:
                 self.carry(leaves, work.cwd, blocks)
-                if blocks and blocks[-1].kind in ("if", "case") and cmd.sep not in ("&&", "||") and nxt != "||":
+                if (blocks and blocks[-1].kind in ("if", "case") and cmd.sep not in ("&&", "||") and nxt != "||"
+                        and not self.brings(leaves, work.cwd, blocks[-1].saved.cwd)):
                     blocks[-1].gone = leaves
             if cmd.sep == "||" and leaves:
                 chain.escaped = frozenset()  # `|| exit`: whatever follows, the chain went through
@@ -816,6 +818,7 @@ class Analyzer(object):
                 if cmd.sep == "||":
                     block.ends_the_shell = self.group_leaves(cmds, idx, blocks)
                     st.cwd = either(st.cwd, chain.escaped)
+                    block.entry = st.cwd
                 if self.behind_group(cmds, idx) in ("&&", "||"):
                     block.errexit_back, st.errexit = st.errexit, False
             elif word in ("if", "while", "until", "for", "select", "case"):
@@ -873,7 +876,8 @@ class Analyzer(object):
             inner.finish(st)
         if block.errexit_back is not None:
             st.errexit = block.errexit_back
-        if block.kind == "{" and block.ends_the_shell:
+        if (block.kind == "{" and block.ends_the_shell
+                and not self.brings(block.ends_the_shell, st.cwd, block.entry)):
             self.carry(block.ends_the_shell, st.cwd, blocks)
             st.cwd = block.saved.cwd  # only the way past the group goes on
             chain.escaped = frozenset()
@@ -910,6 +914,10 @@ class Analyzer(object):
             return ""
         kind = {"return": "func", "continue": "loop", "break": "loop"}.get(name)
         return name if kind is None or any(b.kind == kind for b in blocks) else ""
+
+    def brings(self, how, cwd, entry):
+        """A continue that takes a new folder to the next pass of the loop is no way out."""
+        return how == "continue" and (cwd is None or entry is None or not cwd <= entry)
 
     def carry(self, word, cwd, blocks):
         """continue, break and return take the folder along: past the loop, out of the function."""
