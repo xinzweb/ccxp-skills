@@ -607,6 +607,58 @@ Claude-Session: https://claude.ai/code/session_01AbCdEfGhIjKlMnOpQrStUv"
   [[ "$output" == *"BLOCK blob.bin ("*") unscannable-binary"* ]]
 }
 
+@test "prepush: a picture and a Latin-1 text pass under a UTF-8 locale" {
+  _feature; printf '\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR\xff\xfe' > tiny.png; printf 'caf\xe9\n' > latin.txt; _commit files
+  LANG=en_US.UTF-8 LC_ALL= _prep prepush --base main
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+}
+
+@test "prepush: a git setting cannot hide added lines" {
+  printf 'a\nb\nc\nd\ne\n' > f.txt; _commit held
+  _feature; printf 'a\nnew\nb\nc\nd\nt=%s\ne\n' "$(_ghp)" > f.txt; _commit two
+  git config diff.interHunkContext 5
+  _prep prepush --base main
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"BLOCK f.txt ("*"):6 github-token"* ]] || { echo "$output"; return 1; }
+}
+
+@test "prepush: a data file that holds credentials is refused by name also when the base has it" {
+  : > .netrc; : > secrets.yaml; : > secrets.py; _commit held
+  _feature; echo 'x = 1' >> secrets.py; _commit code
+  _prep prepush --base main
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  echo 'login me' >> .netrc; echo 'k: v' >> secrets.yaml; _commit data
+  _prep prepush --base main
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"BLOCK .netrc credential-file"* && "$output" == *"BLOCK secrets.yaml credential-file"* ]]
+}
+
+@test "prepush: a name in a file git calls binary, after a carriage return, or in the branch name" {
+  _feature; printf '*.dat -diff\n' > .gitattributes; echo 'for Zorblax' > n.dat; _commit attr
+  SENSITIVE_NAMES_DENYLIST=Zorblax _prep prepush --base main
+  [ "$status" -eq 1 ] && [[ "$output" == *"HIT n.dat:1"* ]] || { echo "$output"; return 1; }
+  git reset -q --hard main
+  printf 'progress\rfor Zorblax\n' > log.txt; _commit cr
+  SENSITIVE_NAMES_DENYLIST=Zorblax _prep prepush --base main
+  [ "$status" -eq 1 ] && [[ "$output" == *"HIT log.txt:1"* ]] || { echo "$output"; return 1; }
+  git reset -q --hard main
+  git checkout -q -b fix/zorblax-outage; echo ok > ok.txt; _commit ok
+  SENSITIVE_NAMES_DENYLIST=Zorblax _prep prepush --base main
+  [ "$status" -eq 1 ] && [[ "$output" == *"branch-name"* && "$output" != *zorblax* ]] || { echo "$output"; return 1; }
+}
+
+@test "prepush: hundreds of files take seconds, not minutes" {
+  _feature
+  local i
+  for i in $(seq 1 400); do seq 1 60 > "f$i.txt"; done
+  echo "t=$(_ghp)" >> f399.txt; _commit many
+  SECONDS=0
+  _prep prepush --base main
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"BLOCK f399.txt ("*"):61 github-token"* ]] || { echo "$output"; return 1; }
+  [ "$SECONDS" -lt 60 ]
+}
+
 @test "land.md: every state that pushes goes through the prepush gate first" {
   local land="$REPO_ROOT/pr/verbs/land.md" gate push
   gate="$(grep -n 'gcpr-prep.sh prepush' "$land" | head -1 | cut -d: -f1)"

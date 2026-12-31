@@ -89,6 +89,7 @@ pr_url="$(
   SKILLS_ROOT="$SKILLS_ROOT" bash "$lint" -- "$tasks/*.md" >&2
   git add -u -- "$tasks" >&2
   git commit -q -m "chore(reclaim): free dead task-claims (ccxp Phase-0 sweep)" -m "$reclaimed" >&2
+  bash "${lint%/*}/../../gcpr/scripts/gcpr-prep.sh" prepush --base "${base#origin/}" >&2 || exit 1
   git push -q -u origin HEAD >&2
   gh pr create --fill
 )"

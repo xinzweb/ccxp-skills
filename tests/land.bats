@@ -85,4 +85,7 @@ EOS
   [ "$status" -eq 5 ]
   run grep -E "push|pr create" "$FAKE_LOG"
   [ "$status" -ne 0 ]
+  # the finding mended, the same call lands: the blocked run left no commit behind
+  run bash "$LAND" --branch docs/y --message m --title T --body B -- other.md
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
 }

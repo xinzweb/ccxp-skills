@@ -89,15 +89,18 @@ function secrets-check-rows() {
 # Rows of everything a push would publish, and of what is about to be committed.
 # The first argument is the base; non-zero when any part could not be read.
 function secrets-check-gather() {
-  local base=$1 mb f c octopus
+  local base=$1 mb f c octopus merges=remerge
+  local -x LC_ALL=C # bytes: BSD tr and awk stop at a byte that is no UTF-8
   local n=${GIT_CONFIG_COUNT:-0}
   local -x GIT_CONFIG_COUNT=$((n + 1)) "GIT_CONFIG_KEY_$n=core.quotepath" "GIT_CONFIG_VALUE_$n=false"
   # plain text whatever the git config says: colour or an external diff driver would leave no added line to read
-  local -a opts=(-U0 --text --no-color --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/)
+  local -a opts=(-U0 --inter-hunk-context=0 --text --no-color --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/)
+  # remerge needs git 2.36; an older one reads a merge against its first parent (more, not less)
+  git log -0 --diff-merges=remerge >/dev/null 2>&1 || merges=first-parent
   mb="$(git merge-base "$base" HEAD)" || return 1
   git diff "${opts[@]}" "$mb" | tr -d '\000' | secrets-check-rows "" || return 1
   git diff --cached "${opts[@]}" "$mb" | tr -d '\000' | secrets-check-rows " (staged)" || return 1
-  git log -p --diff-merges=remerge --format='COMMIT %H' "${opts[@]}" "$base..HEAD" \
+  git log -p "--diff-merges=$merges" --format='COMMIT %H' "${opts[@]}" "$base..HEAD" \
     | tr -d '\000' | secrets-check-rows || return 1
   # an octopus merge has no remerge diff: compare it with its first parent
   octopus="$(git rev-list --min-parents=3 "$base..HEAD")" || return 1

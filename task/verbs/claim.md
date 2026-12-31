@@ -83,6 +83,7 @@ full `/drive` implement→PR→merge loop.
 4. **Push and PR** — the commit is a pure frontmatter change:
 
    ```bash
+   bash <skills-root>/gcpr/scripts/gcpr-prep.sh prepush --base main &&
    git push -u origin t<id>-claim
    gh pr create --title "docs(claim): claim T<id>" --body "..."
    ```

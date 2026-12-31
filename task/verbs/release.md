@@ -21,6 +21,7 @@ git fetch -q origin && git checkout -q -B t<id>-release origin/main &&   # a fai
 bash <skills-root>/_session/task_claim.sh release T<id> Open &&
 f=$(ls dev/TODO/T<id>-*.md dev/PARKING/T<id>-*.md 2>/dev/null | head -1) &&
 git commit -m "docs(claim): release T<id>" -- "$f" &&   # that one file, never a glob of the task folders
+bash <skills-root>/gcpr/scripts/gcpr-prep.sh prepush --base main &&
 git push -u origin t<id>-release && gh pr create --title "docs(claim): release T<id>" --body "..."
 ```
 

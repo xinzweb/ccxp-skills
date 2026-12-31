@@ -54,7 +54,7 @@ bash <skills-root>/_gh/land.sh --branch "$BRANCH" --message "docs(queue): move T
   --title "docs(queue): move T<id> to the bottom" --body "Queue reorder." -- dev/TODO/queue.md
 ```
 
-`land.sh` stages only the listed paths, commits, pushes and prints the PR URL. Exit 3 = nothing to land (`git checkout "$ORIG_BRANCH"` and delete the empty `$BRANCH`); exit 4 = it refused, show its message.
+`land.sh` stages only the listed paths, commits, pushes and prints the PR URL. Exit 3 = nothing to land (`git checkout "$ORIG_BRANCH"` and delete the empty `$BRANCH`); exit 4 = it refused, and 5 = the secret or name gate blocked the push: show its message.
 
 Then drive the PR to merge with `/pr address <number>`. Pure `queue.md`
 reorder — lifecycle bookkeeping, not a code change — auto-merges under the

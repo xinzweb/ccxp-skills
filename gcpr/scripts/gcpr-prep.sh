@@ -35,8 +35,8 @@
 #       another status), 2 usage/ambiguous.
 #   gcpr-prep.sh prepush --base B [--message-file F]...
 #       The one gate before anything is published: secrets-check and
-#       sensitivity-check over every commit in B..HEAD (added lines and messages)
-#       and each F (PR title and body). The working tree is not read: a push does
+#       sensitivity-check over every commit in B..HEAD (added lines and messages),
+#       the branch name and each F (PR title and body). The working tree is not read: a push does
 #       not publish it. Prints PREPUSH=clean|blocked. Exit 0 clean, 1 findings,
 #       2 a check could not run (also a block).
 #   gcpr-prep.sh secrets-check [--base B] [--committed] [--text-file F]...
@@ -296,6 +296,11 @@ _gp_name_rule() {
   esac
 }
 
+_gp_source_ext() {
+  case "$1" in *.py|*.sh|*.bats|*.go|*.ts|*.tsx|*.js|*.rs|*.rb|*.java) return 0 ;; esac
+  return 1
+}
+
 _gp_media_ext() {
   case "$(basename "$1" | tr '[:upper:]' '[:lower:]')" in
     *.png|*.jpg|*.jpeg|*.gif|*.webp|*.ico|*.pdf|*.woff|*.woff2|*.ttf|*.otf|*.mp4|*.mov) return 0 ;;
@@ -323,7 +328,16 @@ _GP_PASSWORD='(pass(word)?|passwd|pwd)[A-Za-z0-9_]*["'"'"']?[[:space:]]*[:=][[:s
 
 _GP_HITS=0
 _GP_OUT=""
-_gp_hit() { printf 'BLOCK %s %s\n' "$1" "$2"; _GP_HITS=$((_GP_HITS + 1)); }
+_GP_MAP="" # with the label @added: line N of the text read is line N of this "<path> TAB <line>" file
+_GP_AT=""
+_gp_hit() {
+  local label="$1" row
+  if [[ "$label" == @added:* ]]; then
+    row="$(sed -n "${label#@added:}p" "$_GP_MAP")"
+    label="${row%$'\t'*} $_GP_AT:${row##*$'\t'}"
+  fi
+  printf 'BLOCK %s %s\n' "$label" "$2"; _GP_HITS=$((_GP_HITS + 1))
+}
 
 # _gp_grep <label> <rule> <grep-flags> <ERE> <file>: sets _GP_OUT to "line:match"
 # rows (no subshell, so hits count); a grep error (exit > 1) is a hit, never silently "no match".
@@ -366,23 +380,26 @@ _gp_scan_file() {
 # _gp_scan_added <commit> <tmp>: the lines this commit adds (a merge: its own changes), each at
 # its line number. 1 when they could not be read.
 _gp_scan_added() {
-  local c="$1" tmp="$2" rows names p
-  local -a opts=(-U0 -M --text --no-color --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/)
+  local c="$1" tmp="$2" merges=remerge
+  local -x LC_ALL=C # bytes: BSD tr and awk stop at a byte that is no UTF-8
+  local -a opts=(-U0 --inter-hunk-context=0 -M --text --no-color --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/)
+  git log -0 --diff-merges=remerge >/dev/null 2>&1 || merges=first-parent # remerge needs git 2.36
   local -x GIT_CONFIG_PARAMETERS="'core.quotepath=false'"
-  local -a read=(git log -1 -p --diff-merges=remerge --format= "${opts[@]}" "$c")
+  local -a read=(git log -1 -p "--diff-merges=$merges" --format= "${opts[@]}" "$c")
   # an octopus merge has no remerge diff: compare it with its first parent
   if git rev-parse -q --verify "$c^3" >/dev/null 2>&1; then read=(git diff "${opts[@]}" "$c^1" "$c"); fi
-  rows="$(set -o pipefail; "${read[@]}" | tr -d '\000' |
-    (. "$GP_DIR/../../secrets-check/scripts/secrets-check.sh" && secrets-check-rows ""))" || return 1
-  names="$(printf '%s\n' "$rows" | awk -F '\t' 'NF && !seen[$1]++ { print $1 }')" || return 1
-  while IFS= read -r p; do
-    [ -n "$p" ] || continue
-    printf '%s\n' "$rows" | p="$p" awk -F '\t' '$1 == ENVIRON["p"] {
-        while (n < $2 - 1) { print ""; n++ }
-        sub(/^[^\t]*\t[^\t]*\t[^\t]*\t/, ""); print; n++
-      }' >"$tmp" || return 1
-    _gp_scan_file "$tmp" "$p (${c:0:8})"
-  done <<<"$names"
+  local map
+  map="$(mktemp 2>/dev/null)" || return 1
+  # one pass over all the commit adds: the text to read, and beside it where each line came from
+  if ! (set -o pipefail; "${read[@]}" | tr -d '\000' |
+    (. "$GP_DIR/../../secrets-check/scripts/secrets-check.sh" && secrets-check-rows "") |
+    map="$map" awk -F '\t' 'NF {
+        printf "%s\t%s\n", $1, $2 > ENVIRON["map"]
+        sub(/^[^\t]*\t[^\t]*\t[^\t]*\t/, ""); print
+      }' >"$tmp"); then rm -f "$map"; return 1; fi
+  _GP_MAP="$map"; _GP_AT="(${c:0:8})"
+  _gp_scan_file "$tmp" "@added"
+  rm -f "$map"
 }
 
 gp_secrets_check() {
@@ -447,8 +464,9 @@ gp_secrets_check() {
     seen+="$p"$'\n'
     n=$((n + 1))
     if rule="$(_gp_name_rule "$p")"; then
-      # a file the base already holds is not published by its name again (an env or key file always counts)
-      if [ "$committed" = 0 ] || [ "$rule" != credential-file ] || ! git cat-file -e "$ref:$p" 2>/dev/null; then
+      # source code called secrets.* that the base holds is judged by its lines; a data file by its name too
+      if [ "$committed" = 0 ] || [ "$rule" != credential-file ] || ! _gp_source_ext "$p" \
+        || ! git cat-file -e "$ref:$p" 2>/dev/null; then
         _gp_hit "$p" "$rule"
       fi
     fi
@@ -518,8 +536,15 @@ gp_prepush() {
     esac
   done
   [ -n "$base" ] || base="$(_gp_default_base)"
+  # the branch name is published as well
+  local branch
+  branch="$(mktemp "${TMPDIR:-/tmp}/branch-name.XXXXXX" 2>/dev/null)" \
+    && git rev-parse --abbrev-ref HEAD >"$branch" 2>/dev/null \
+    || { echo "PREPUSH=blocked"; echo "gcpr-prep: the branch name could not be read: do not push" >&2; return 2; }
+  secrets+=(--text-file "$branch"); names+=(--text-file "$branch")
   gp_secrets_check --base "$base" --committed ${secrets[@]+"${secrets[@]}"} || rc=$?
   gp_sensitivity_check --base "$base" --committed ${names[@]+"${names[@]}"} || one=$?
+  rm -f "$branch"
   [ "$one" -le "$rc" ] || rc=$one
   if [ "$rc" = 0 ]; then echo "PREPUSH=clean"; return 0; fi
   echo "PREPUSH=blocked"

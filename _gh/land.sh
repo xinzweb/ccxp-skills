@@ -88,7 +88,10 @@ function land() {
     || { echo "land.sh: cannot read the PR body: nothing was pushed" >&2; unlink "$text"; return 5; }
   if ! report="$(bash "$dir/../gcpr/scripts/gcpr-prep.sh" prepush --base "$base" --message-file "$text" 2>&1)"; then
     unlink "$text"
-    printf '%s\nland.sh: nothing was pushed; the commit stays on %s\n' "$report" "$branch" >&2
+    # undo this run's commit (the changes stay), so that the same call works once the finding is mended
+    git reset -q HEAD~1
+    printf '%s\nland.sh: nothing was pushed or committed; the changes stay on %s. Mend the finding and run it again\n' \
+      "$report" "$branch" >&2
     return 5
   fi
   unlink "$text"

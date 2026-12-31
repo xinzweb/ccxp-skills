@@ -253,6 +253,7 @@ Things that are working adequately — not broken, not exceptional. Acknowledgin
 
    ```bash
    git commit -m "docs(tasks): batch journal-move for $(date +%F) (Friday sweep)"
+   bash <skills-root>/gcpr/scripts/gcpr-prep.sh prepush --base main &&   # non-zero: no push, no PR
    git push -u origin "retro/$(date +%F)-journal-sweep"
    gh pr create --title "docs(tasks): batch journal-move $(date +%F)" \
      --body "Friday retro journal sweep — moves N Done task(s): LIST"

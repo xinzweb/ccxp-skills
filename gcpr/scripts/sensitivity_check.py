@@ -136,11 +136,18 @@ class DenyListError(Exception):
 
 
 def git(*args, check=True):
-    r = subprocess.run(["git", "-c", "core.quotepath=off", *args],
-                       capture_output=True, text=True, errors="replace")
+    r = subprocess.run(["git", "-c", "core.quotepath=off", *args], capture_output=True)
     if check and r.returncode != 0:
         raise GitError(args[0])
-    return r.returncode, r.stdout
+    # decoded here, not by text=True: that would make a lone carriage return end a diff line
+    return r.returncode, r.stdout.decode("utf-8", "replace")
+
+
+# plain added lines whatever the git config or attributes say
+DIFF = ("-U0", "--text", "--no-color", "--no-ext-diff", "--no-textconv",
+        "--inter-hunk-context=0", "--src-prefix=a/", "--dst-prefix=b/")
+MEDIA = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".pdf", ".woff", ".woff2", ".ttf",
+         ".otf", ".mp4", ".mov")
 
 
 _UNQUOTE = {"\\\\": "\\", '\\"': '"', "\\t": "\t", "\\n": "\n"}
@@ -238,6 +245,8 @@ def main(argv=None):
         return ""
 
     def scan(path, ln, text, sha=None):
+        if path.lower().endswith(MEDIA):  # bytes of a picture are no text; its name is still read
+            return
         where = f"{label(path)}:{ln}" + (f" ({sha})" if sha else "")
         if rx.search(text):
             hits.append(where + suggest(text))
@@ -255,7 +264,7 @@ def main(argv=None):
         names = ""
         # the index too: a staged line stays staged when the working file is changed back
         for staged in ((), ("--cached",)):
-            _, diff = git("diff", *staged, "-U0", "--no-color", "--no-ext-diff", head)
+            _, diff = git("diff", *staged, *DIFF, head)
             for path, ln, text, _ in added_lines(diff):
                 scan(path, ln, text)
             _, more = git("diff", *staged, "--name-only", "-z", "--diff-filter=ACMR", head)
@@ -282,15 +291,16 @@ def main(argv=None):
     def scan_commits():
         span = f"{args.base_ref}..HEAD"
         # a merge is read for what it changed itself (conflict fixes), not for what it brought in
-        merges = "--diff-merges=remerge"
-        _, log = git("log", merges, "-p", "-U0", "--no-color",
-                     "--no-ext-diff", "--format=COMMIT %H", span)
+        # remerge needs git 2.36; an older one reads a merge against its first parent (more, not less)
+        old, _ = git("log", "-0", "--diff-merges=remerge", check=False)
+        merges = "--diff-merges=" + ("first-parent" if old else "remerge")
+        _, log = git("log", merges, "-p", *DIFF, "--format=COMMIT %H", span)
         _, cnames = git("log", merges, "--name-only", "-z", "--diff-filter=ACMR",
                         "--format=", span)
         # an octopus merge has no remerge diff: compare it with its first parent
         _, octopus = git("rev-list", "--min-parents=3", span)
         for sha in octopus.split():
-            _, diff = git("diff", "-U0", "--no-color", "--no-ext-diff", f"{sha}^1", sha)
+            _, diff = git("diff", *DIFF, f"{sha}^1", sha)
             log += f"\nCOMMIT {sha}\n{diff}"
             _, more = git("diff", "--name-only", "-z", "--diff-filter=ACMR", f"{sha}^1", sha)
             cnames += more
