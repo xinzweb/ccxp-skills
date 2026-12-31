@@ -47,7 +47,8 @@ def merge(base, ours, theirs):
             lines[k] = t
         else:
             cannot(f"both sides changed the line of {k[1]}")
-    common = [k for k in bk if k in keep and k in ol and k in tl]
+    # blank lines are matched by their count, so they say nothing about order
+    common = [k for k in bk if k in keep and k in ol and k in tl and (k[0] == "id" or k[1].strip())]
     wanted = set(common)
     in_ours = [k for k in ok if k in wanted]
     in_theirs = [k for k in tk if k in wanted]

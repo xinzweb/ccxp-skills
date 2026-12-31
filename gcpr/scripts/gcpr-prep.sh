@@ -107,12 +107,13 @@ _gp_prs() {
   local branch="$1" ref="$2" gh_cmd="${GCPR_GH:-gh}" out num head
   PR_OPEN="" MERGED_PR="" MERGED_HEAD=""
   # shellcheck disable=SC2086  # the wrapper may be a multi-word command
-  out="$($gh_cmd pr list --head "$branch" --state open --json number --jq '.[].number' 2>/dev/null)" || return 4
+  # --head matches a fork's branch of the same name too: that pull request is not ours
+  out="$($gh_cmd pr list --head "$branch" --state open --json number,isCrossRepository --jq '.[] | select(.isCrossRepository | not) | .number' 2>/dev/null)" || return 4
   PR_OPEN="${out%%$'\n'*}"
   case "$PR_OPEN" in *[!0-9]*) return 4 ;; esac
   [ -z "$PR_OPEN" ] || return 0
   # shellcheck disable=SC2086
-  out="$($gh_cmd pr list --head "$branch" --state merged --json number,headRefOid --jq '.[] | "\(.number) \(.headRefOid)"' 2>/dev/null)" || return 4
+  out="$($gh_cmd pr list --head "$branch" --state merged --json number,headRefOid,isCrossRepository --jq '.[] | select(.isCrossRepository | not) | "\(.number) \(.headRefOid)"' 2>/dev/null)" || return 4
   while read -r num head <&3; do
     [ -n "$head" ] || continue
     git cat-file -e "$head^{commit}" 2>/dev/null || git fetch -q origin "refs/pull/$num/head" 2>/dev/null || continue

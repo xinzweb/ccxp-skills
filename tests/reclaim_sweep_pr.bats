@@ -53,7 +53,7 @@ if [ "$1" = "--apply" ]; then
   echo "claimed_by:" >> "$TASK_CLAIM_DIR/T1-fake.md"
   exit 0
 fi
-echo "reclaimed: T1 (dead-clone)"
+echo "reclaimed T1 — dead claimant dead-clone (was In Progress)"
 STUB
   chmod +x "$fake/_session/reclaim_sweep.sh"
   lintlog="$BATS_TEST_TMPDIR/lint-args.log"
@@ -77,7 +77,7 @@ EOF
     HOME="$BATS_TEST_TMPDIR/no-real-home" \
     bash -c "cd '$target' && bash '$SCRIPT'"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"reclaimed: T1 (dead-clone)"* ]]
+  [[ "$output" == *"reclaimed T1 — dead claimant dead-clone"* ]]
   [[ "$output" == *"https://github.com/acme-org/acme-repo/pull/99"* ]]
   grep -q -- "pr create --fill" "$callog"
   # the doc-lint guard (ccxp/scripts/lint-changed-md.sh, T20261212-247805) lints the swept task file

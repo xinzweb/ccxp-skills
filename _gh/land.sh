@@ -9,9 +9,9 @@
 #                [--body <text> | --body-file <file>] [--base main] -- <path>...
 #
 #   --branch   created from the fetched origin/<base>, so commits only the current HEAD
-#              has are never in the PR; a branch already checked out must hold none
-#              of its own. Refuses (exit 4, nothing changed) when that is not so, or
-#              when a listed file here is not the one on origin/<base> plus your edit
+#              has are never in the PR. Refuses (exit 4, nothing changed) when the branch
+#              already checked out holds commits that no other branch has, or when a
+#              listed path differs between HEAD and origin/<base>
 #   --message  commit message; a Co-Authored-By trailer is the caller's job
 #   Only the listed paths are staged (scope discipline: nothing else in the
 #   working tree is touched). Exits 3 without side effects when none of them
@@ -47,16 +47,26 @@ function land() {
 
   $git_cmd fetch -q origin "+refs/heads/$base:refs/remotes/origin/$base" >&2 \
     || { echo "land.sh: cannot fetch origin/$base: nothing was done" >&2; return 4; }
-  local others
-  if [[ "$(git rev-parse --abbrev-ref HEAD)" == "$branch" ]]; then
+  local others current elsewhere rebuild=1
+  current="$(git rev-parse --abbrev-ref HEAD)"
+  if [[ "$current" == "$branch" ]]; then
     others="$(git log --oneline "origin/$base..HEAD")"
-    [[ -z "$others" ]] \
-      || { printf 'land.sh: %s holds commits that are not on origin/%s; nothing was done:\n%s\n' "$branch" "$base" "$others" >&2; return 4; }
-  else
-    others="$(git log --oneline "origin/$base..HEAD" -- "$@")"
-    [[ -z "$others" ]] \
-      || { printf 'land.sh: the listed paths have commits that are not on origin/%s; nothing was done:\n%s\n' "$base" "$others" >&2; return 4; }
-    git checkout -q --no-track -b "$branch" "origin/$base" \
+    if [[ -z "$others" ]]; then
+      rebuild=0
+    else
+      # made from another branch that still holds these commits: rebuild it from the base
+      elsewhere="$(git for-each-ref --contains HEAD --format='%(refname)' refs/heads refs/remotes | grep -v -x "refs/heads/$branch" || true)"
+      [[ -n "$elsewhere" ]] \
+        || { printf 'land.sh: %s holds commits that are not on origin/%s; nothing was done:\n%s\n' "$branch" "$base" "$others" >&2; return 4; }
+    fi
+  fi
+  if [[ "$rebuild" == 1 ]]; then
+    # a checkout would silently undo a removal, or keep an edit made to an older version
+    git diff --quiet HEAD "origin/$base" -- "$@" \
+      || { echo "land.sh: a listed path is not the same on origin/$base (changed there, or committed here): update this clone, redo the change, retry" >&2; return 4; }
+    local how=-b
+    [[ "$current" != "$branch" ]] || how=-B
+    git checkout -q --no-track "$how" "$branch" "origin/$base" \
       || { echo "land.sh: cannot branch from origin/$base (see above): update this clone, redo the change, retry" >&2; return 4; }
   fi
   git add -- "$@"

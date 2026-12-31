@@ -102,15 +102,23 @@ function ws_carry() {
     since="$2"
   fi
   src="$(git rev-parse --show-toplevel)" || return 2
+  [[ -z "$(git -C "$src" ls-files -u)" ]] || { echo "ws_carry: $src has unresolved conflicts: finish or abort that first" >&2; return 2; }
   base="$(git -C "$work" rev-parse -q --verify HEAD)" || { echo "ws_carry: $work is not a worktree" >&2; return 2; }
   [[ -z "$(git -C "$work" status --porcelain)" ]] || { echo "ws_carry: $work is not clean" >&2; return 2; }
-  if [[ -z "$since" ]]; then
-    since="$(git -C "$src" merge-base HEAD "$base")" || { echo "ws_carry: no common commit with $work" >&2; return 2; }
+  local fork
+  fork="$(git -C "$src" merge-base HEAD "$base")" || { echo "ws_carry: no common commit with $work" >&2; return 2; }
+  since="$(git -C "$src" rev-parse -q --verify "${since:-$fork}^{commit}")" || { echo "ws_carry: unknown commit" >&2; return 2; }
+  # the default branch merged into the clone after <since> is not part of the change either
+  if ! git -C "$src" merge-base --is-ancestor "$fork" "$since"; then
+    local known
+    known="$(git -C "$src" merge-tree --write-tree "$since" "$fork")" \
+      || { echo "ws_carry: $since and the merged default branch clash: carry by hand" >&2; return 1; }
+    since="$(git -C "$src" commit-tree "$known" -p "$since" -m "already there")" || return 2
   fi
-  since="$(git -C "$src" rev-parse -q --verify "$since^{commit}")" || { echo "ws_carry: unknown commit" >&2; return 2; }
   # the state of the clone as one tree, built in a throwaway index so the real one is not touched
   tmp="$(mktemp -d)" || return 2
-  cp "$(git -C "$src" rev-parse --path-format=absolute --git-path index)" "$tmp/index" 2>/dev/null || true
+  # -p: a newer copy would make git trust the file times and miss an edit made in the same second
+  cp -p "$(git -C "$src" rev-parse --path-format=absolute --git-path index)" "$tmp/index" 2>/dev/null || true
   tree="$(GIT_INDEX_FILE="$tmp/index" git -C "$src" add -A && GIT_INDEX_FILE="$tmp/index" git -C "$src" write-tree)" || tree=""
   command rm -rf "$tmp"
   [[ -n "$tree" ]] || { echo "ws_carry: cannot read the changes in $src (an unfinished merge?)" >&2; return 2; }
