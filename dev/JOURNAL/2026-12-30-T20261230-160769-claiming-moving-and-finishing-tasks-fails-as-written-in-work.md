@@ -1,12 +1,12 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: self-check 2026-12-30
 type: bug
 description: "Claiming, moving and finishing tasks fails as written in worktrees and on takeover"
-claimed_by: cc1-9f320372:dd9f24feb3d19ea8
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-28
 ---
 
@@ -101,3 +101,23 @@ scheduled: 2026-12-28
 - [x] A revived parked task lands with its row: `tests/worktree_steps.bats` "stage after a revive"
 - [x] Threads, compaction, memory folder: the three tests of the same name in `tests/worktree_steps.bats`
 - [x] `lifecycle.md` says what `acquire` does: `lifecycle.md:93`
+
+## Closed (2026-12-30)
+
+- Shipped in [PR #957](https://github.com/xinzweb/ccxp-skills/pull/957). All findings mended; none was left.
+- Changed behaviour against v10.14.0, for the version number:
+  - `/task claim` and `release` work from the clone's claim desk, so "release what this clone holds" means the desk's claim; a claim made in another tree is listed by `status`, not freed.
+  - `claim-pr.sh` acquires before `release-others` and, on a takeover, releases nothing.
+  - `threads.sh` keeps its file in the main working tree; a file left inside an old worktree is not read.
+  - `classify-change.sh` and `verify-close.sh` default to `origin/<default>` when it exists.
+- Additive: `task_claim.sh held`, `drive/scripts/post-merge.sh`.
+- Not verified: no live Claude Code session was used to confirm the memory folder name; the encoding follows the finding's reading of the public docs.
+- Left, not in the findings and in another job's folder: `pr/verbs/address.md` (the claim-PR steps) and `pr/verbs/land.md` (split-out work) still say `git checkout main`.
+- Quality regression (shellcheck_warning,shellcheck_info,file_loc): the delta is against another task's record with other files; each touched script has the same shellcheck count as on main, and the lines counted include the long existing `task_claim.sh` and drive skill.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no as a skill; red tests written and seen red before the fix
+- Verification (`/check done`): by hand, the test files named above
+- Diagnosing bugs (`/diagnose`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): no
