@@ -1,12 +1,12 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: self-check 2026-12-30
 type: bug
 description: "Checks report a pass they never established"
-claimed_by: cc1-9f320372:21e201237183322c
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-28
 ---
 
@@ -144,6 +144,7 @@ A read of the other scripts whose answer decides something. Each fault had a red
 - `verify-delivery.sh`: names after the tenth were dropped
 - Standup: timed out and never started runs were not failures; HUD: an unread default branch showed all clear
 - `check-orphaned-refs.sh`: a failed diff was "no orphaned references"
+- From the review: unreadable or non-ASCII file names were skipped, and a byte that is no UTF-8 hid a token from both secret scans
 
 The rest is filed as T20261231-425455.
 
@@ -153,3 +154,17 @@ What a user will notice:
 - With `PROJECT_PAT` or `SESSION_TOKEN` exported and unable to read the repository, the entry gate says `unknown` for a tracked pull request: the claim was not read. Unset it for `/pr address`, or give it read access
 - `SENSITIVITY=blocked reason=...-unreadable`: give a file that exists
 - `SECRETS=blocked reason=git-...-failed`: mend the repository (a broken index or a missing object), then run again
+
+## Closed (2026-12-31)
+
+- Shipped in [PR #970](https://github.com/xinzweb/ccxp-skills/pull/970), [#971](https://github.com/xinzweb/ccxp-skills/pull/971), [#972](https://github.com/xinzweb/ccxp-skills/pull/972), [#973](https://github.com/xinzweb/ccxp-skills/pull/973) and [#974](https://github.com/xinzweb/ccxp-skills/pull/974). All 21 bullets held and are mended; the two at `pre-merge-check.sh:221` are one fault.
+- Checks are stricter; see "What a user will notice" above, for the next version number. No version bump here.
+- Not verified: the site check was tested with stand-ins for curl, npm, node and Lighthouse, not on a live site with a browser.
+- Left: the Copilot review requirement and the other items in T20261231-425455.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no as a skill; each fault had a red test before its mend
+- Verification (`/check done`): by hand, the affected bats files and CI on each pull request
+- Diagnosing bugs (`/diagnose`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): no
