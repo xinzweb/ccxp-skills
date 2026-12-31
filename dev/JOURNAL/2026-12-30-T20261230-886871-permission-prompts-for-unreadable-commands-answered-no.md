@@ -1,12 +1,12 @@
 ---
-status: In Progress
+status: Done
 estimation: 3
 source: owner in chat, 2026-12-30 (decision d100000355)
 type: feature
 description: A PermissionRequest hook answers No to commands nobody can read at a glance
-claimed_by: cc1-9f320372:93021f7bf94f58ee
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-28
 ---
 
@@ -42,7 +42,7 @@ scheduled: 2026-12-28
   - code on the command line with several lines, over 100 characters or with quotes of both kinds; code fed by heredoc, here-string or a pipe of text; a heredoc that writes a code file
   - `eval`; a command substitution in what is written or deleted, or inside another one
   - more than 6 commands in one call, or over 400 unquoted characters in one command
-- `rm-guard.py` also records each redirection target (two new lines of state, no change of its verdicts).
+- `rm-guard.py` also records each redirection target, and keeps a pipeline together when `|` ends a line (so it now sees a delete piped to a shell on the next line).
 - Rule for agents: `agent-pairing/standing-rules.md` rule 11, the job brief and `job-prompt.md`, one line in the persona.
   - Rule 10 ("do not reword a blocked command") gets its one exception: this refusal is about the form, not the action.
 - Alternatives rejected:
@@ -52,17 +52,17 @@ scheduled: 2026-12-28
 
 ## Test plan
 
-- [ ] `tests/unreadable_command_hook.bats`: at least 8 unreadable samples denied, at least 8 plain ones silent
-- [ ] broken input, no `python3` and the off switch are silent; no output ever says allow
-- [ ] `tests/rm_guard_hook.bats`, `tests/env_guard_hook.bats`, standing-rules and persona tests still pass
-- [ ] CI on the PR
+- [x] `tests/unreadable_command_hook.bats`: at least 8 unreadable samples denied, at least 8 plain ones silent
+- [x] broken input, no `python3` and the off switch are silent; no output ever says allow
+- [x] `tests/rm_guard_hook.bats`, `tests/env_guard_hook.bats`, standing-rules and persona tests still pass
+- [x] CI on the PR (all checks passed on the code head `c68cf9f`)
 
 ## Done criteria
 
-- [ ] The hook denies the unreadable samples: `tests/unreadable_command_hook.bats`
-- [ ] Plain commands that need consent still reach the owner: the allow list in `tests/unreadable_command_hook.bats`
-- [ ] The rule for agents is in `agent-pairing/standing-rules.md`, `agent-pairing/assets/job-brief.md` and the persona: `tests/unreadable_command_hook.bats`
-- [ ] The off switch is documented in `README.md`: `tests/unreadable_command_hook.bats`
+- [x] The hook denies the unreadable samples: `tests/unreadable_command_hook.bats`
+- [x] Plain commands that need consent still reach the owner: the allow list in `tests/unreadable_command_hook.bats`
+- [x] The rule for agents is in `agent-pairing/standing-rules.md`, `agent-pairing/assets/job-brief.md` and the persona: `tests/unreadable_command_hook.bats`
+- [x] The off switch is documented in `README.md`: `tests/unreadable_command_hook.bats`
 
 ## Repo file references
 
@@ -76,3 +76,19 @@ scheduled: 2026-12-28
 
 - No hook answers `PermissionRequest`, so every such prompt reaches the owner (`hooks/hooks.json` has no such key).
 - Nothing tells agents to keep commands readable.
+
+## Closed (2026-12-30)
+
+- Shipped in PR 968 (claim: PR 967). It goes into release 11.0.0; no version bump here.
+- Evidence: `unreadable_command_hook.bats` 30 pass, `rm_guard_hook.bats` 29, `env_guard_hook.bats` 10; all checks on PR 968.
+- Tried in the real binary (2.1.358, stub model) with the first version of the rules: a background agent's prompt was answered No and the agent got the text; a plain `touch` still prompted.
+- Independent review found missed forms and wrong refusals; all reported findings were mended with tests.
+- Limits: the hook gets no warning text, so a prompt for a command the rules call readable still reaches the owner. The exact "can't be sure it read this command" wording was not reproduced; its sibling dangerous-removal prompt was. It takes effect after a plugin update and a new session.
+- Quality regression (max_fn_lines,file_loc): the only shell file among those touched is the new 34-line wrapper with one short function, so any size counts as a rise.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no; tests were written with the code and each review finding got a test
+- Verification (`/check done`): by hand, the test files and checks named above
+- Diagnosing bugs (`/diagnose`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): no
