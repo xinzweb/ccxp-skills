@@ -89,3 +89,15 @@ EOS
   run bash "$LAND" --branch docs/y --message m --title T --body B -- other.md
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
 }
+
+@test "a blocked run keeps staged work of other paths, and an unreadable body leaves no commit" {
+  git checkout -q main
+  echo staged-version > held.txt; git add held.txt; echo working-version > held.txt
+  echo c >> other.md
+  SENSITIVE_NAMES_DENYLIST=Zorblax run bash "$LAND" --branch docs/z --message m --title "for Zorblax" --body B -- other.md
+  [ "$status" -eq 5 ] || { echo "$output"; return 1; }
+  [ "$(git show :held.txt)" = staged-version ]
+  run bash "$LAND" --branch docs/z --message m --title T --body-file absent -- other.md
+  [ "$status" -eq 5 ]
+  [ -z "$(git log --oneline origin/main..HEAD)" ]
+}

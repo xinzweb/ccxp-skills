@@ -659,6 +659,16 @@ Claude-Session: https://claude.ai/code/session_01AbCdEfGhIjKlMnOpQrStUv"
   [ "$SECONDS" -lt 60 ]
 }
 
+@test "prepush: a text file under a media name is read for names; a source file called secrets passes" {
+  mkdir -p infra; : > infra/secrets.tf; _commit held
+  _feature; echo '# comment' >> infra/secrets.tf; _commit code
+  _prep prepush --base main
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  printf 'scope\nfor Zorblax\n' > sow.pdf; _commit doc
+  SENSITIVE_NAMES_DENYLIST=Zorblax _prep prepush --base main
+  [ "$status" -eq 1 ] && [[ "$output" == *"HIT sow.pdf:2"* ]] || { echo "$output"; return 1; }
+}
+
 @test "land.md: every state that pushes goes through the prepush gate first" {
   local land="$REPO_ROOT/pr/verbs/land.md" gate push
   gate="$(grep -n 'gcpr-prep.sh prepush' "$land" | head -1 | cut -d: -f1)"

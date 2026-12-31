@@ -71,7 +71,7 @@ soup beyond the one optional preview flag.
      clone is read only for its origin URL), pushes `t<id>-migrate-in`, opens
      the PR with `gh`, prints its URL. Step 7 stays with the caller.
    - Exit codes: 5 collision, 9 identifier refusal, 10 no origin or clone
-     failure, 11 branch already on origin, 12 `lint_tasks.py` rejection,
+     failure, 11 branch already on origin, 12 `lint_tasks.py` or secret-gate rejection,
      13 push or PR failure.
    - Tests: `tests/migrate_task.bats` (bare-repo origin, mocked `gh`).
 7. **Then remove from source**: `git mv` the file to

@@ -157,7 +157,7 @@ mt-stage-copy() {
 # target's origin, never in <target-dir> itself (it may be a live session's
 # working tree; <target-dir> is read only for its origin URL). Prints the PR URL.
 # Exit: 0 ok; 9 identifier refusal; 10 no origin / clone failed; 5 collision in
-# the fresh clone; 11 destination branch already pushed; 12 lint_tasks rejected;
+# the fresh clone; 11 destination branch already pushed; 12 lint_tasks or the secret gate rejected;
 # 13 push or PR creation failed. Source side (step 7) is NOT touched here.
 mt-land-destination() {
   local source_file="$1" target_dir="$2" task_id="$3" slug="$4" title="$5" target_blocks="$6"
@@ -177,7 +177,8 @@ mt-land-destination() {
 
 mt-land-in-clone() {
   local source_file="$1" url="$2" task_id="$3" slug="$4" title="$5" target_blocks="$6" branch="$7" clone="$8"
-  local out pr_url lint_tasks
+  local out pr_url lint_tasks gate
+  gate="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/gcpr/scripts/gcpr-prep.sh"
   if ! git clone -q "$url" "$clone/repo" 2>/dev/null; then
     echo "migrate-task: could not clone the target's origin" >&2
     return 10
@@ -207,6 +208,11 @@ mt-land-in-clone() {
   if ! git -C "$repo" commit -q -m "docs(tasks): migrate in ${task_id}" -m "Moved from another repo via /task migrate." ; then
     echo "migrate-task: commit failed in the target clone (git identity configured?)" >&2
     return 13
+  fi
+  # what the push publishes passes the secret and name gate first
+  if ! (cd "$repo" && bash "$gate" prepush >&2); then
+    echo "migrate-task: the secret or name gate blocked the push: nothing was published" >&2
+    return 12
   fi
   if ! git -C "$repo" push -q origin "$branch" 2>/dev/null; then
     echo "migrate-task: push to target origin failed" >&2

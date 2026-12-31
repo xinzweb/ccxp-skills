@@ -84,7 +84,7 @@ full `/drive` implement→PR→merge loop.
 
    ```bash
    bash <skills-root>/gcpr/scripts/gcpr-prep.sh prepush --base main &&
-   git push -u origin t<id>-claim
+   git push -u origin t<id>-claim &&
    gh pr create --title "docs(claim): claim T<id>" --body "..."
    ```
 

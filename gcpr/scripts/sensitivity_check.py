@@ -195,6 +195,15 @@ def added_lines(diff_text):
                 rem_add = int(m.group(3)) if m.group(3) is not None else 1
 
 
+def textual(rows):
+    """The added lines, without those of a picture or the like: a media name AND a NUL byte.
+    A text file under such a name is read like any other."""
+    rows = list(rows)
+    binary = {(sha, path) for path, _, text, sha in rows
+              if "\0" in text and path.lower().endswith(MEDIA)}
+    return [r for r in rows if (r[3], r[0]) not in binary]
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--base-ref", default="")
@@ -245,8 +254,6 @@ def main(argv=None):
         return ""
 
     def scan(path, ln, text, sha=None):
-        if path.lower().endswith(MEDIA):  # bytes of a picture are no text; its name is still read
-            return
         where = f"{label(path)}:{ln}" + (f" ({sha})" if sha else "")
         if rx.search(text):
             hits.append(where + suggest(text))
@@ -265,7 +272,7 @@ def main(argv=None):
         # the index too: a staged line stays staged when the working file is changed back
         for staged in ((), ("--cached",)):
             _, diff = git("diff", *staged, *DIFF, head)
-            for path, ln, text, _ in added_lines(diff):
+            for path, ln, text, _ in textual(added_lines(diff)):
                 scan(path, ln, text)
             _, more = git("diff", *staged, "--name-only", "-z", "--diff-filter=ACMR", head)
             names += more
@@ -304,7 +311,7 @@ def main(argv=None):
             log += f"\nCOMMIT {sha}\n{diff}"
             _, more = git("diff", "--name-only", "-z", "--diff-filter=ACMR", f"{sha}^1", sha)
             cnames += more
-        for path, ln, text, sha in added_lines(log):
+        for path, ln, text, sha in textual(added_lines(log)):
             scan(path, ln, text, sha)
         for path in filter(None, cnames.split("\0")):
             scan_name(path.strip("\n"))

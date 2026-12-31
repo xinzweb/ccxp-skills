@@ -78,18 +78,20 @@ function land() {
     git checkout -q --no-track "$how" "$branch" "origin/$base" \
       || { echo "land.sh: cannot branch from origin/$base (see above): update this clone, redo the change, retry" >&2; return 4; }
   fi
-  git add -- "$@"
-  git commit -q -m "$message" -- "$@"
-
-  # title and body are published too: gate them with the commits (shown only when it blocks)
+  # read before the commit: a run that cannot read its own text leaves nothing behind
   local text report
   text="$(mktemp)" || { echo "land.sh: no temp file: nothing was pushed" >&2; return 5; }
   { printf '%s\n%s\n' "$title" "$body"; [[ -z "$body_file" ]] || cat "$body_file"; } >"$text" \
     || { echo "land.sh: cannot read the PR body: nothing was pushed" >&2; unlink "$text"; return 5; }
+  git add -- "$@"
+  git commit -q -m "$message" -- "$@"
+
+  # title and body are published too: gate them with the commits (shown only when it blocks)
+
   if ! report="$(bash "$dir/../gcpr/scripts/gcpr-prep.sh" prepush --base "$base" --message-file "$text" 2>&1)"; then
     unlink "$text"
     # undo this run's commit (the changes stay), so that the same call works once the finding is mended
-    git reset -q HEAD~1
+    git reset -q --soft HEAD~1 # --soft: the index is not touched, staged work of other paths stays
     printf '%s\nland.sh: nothing was pushed or committed; the changes stay on %s. Mend the finding and run it again\n' \
       "$report" "$branch" >&2
     return 5

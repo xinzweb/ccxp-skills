@@ -297,7 +297,9 @@ _gp_name_rule() {
 }
 
 _gp_source_ext() {
-  case "$1" in *.py|*.sh|*.bats|*.go|*.ts|*.tsx|*.js|*.rs|*.rb|*.java) return 0 ;; esac
+  case "$1" in
+    *.py|*.sh|*.bats|*.go|*.ts|*.tsx|*.js|*.jsx|*.mjs|*.cjs|*.rs|*.rb|*.java|*.kt|*.swift|*.php|*.cs|*.c|*.cpp|*.h|*.tf) return 0 ;;
+  esac
   return 1
 }
 
