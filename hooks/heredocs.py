@@ -52,6 +52,8 @@ def scan_line(line, stack):
                 continue
             if c == "(":
                 stack.append("[")
+            elif c == ")":
+                stack[-1] = "("  # not arithmetic after all: ((cd a && ls) | wc -l)
             flat.append(c)
             i += 1
             continue

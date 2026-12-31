@@ -125,6 +125,32 @@ def split_heredocs(cmd):
     return code, bodies
 
 
+# any `<<word`, quoted or not: a heredoc inside a quoted -c script is one for the inner shell
+ANY_HEREDOC = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
+
+
+def loose_heredocs(cmd):
+    """Read line by line, whatever the quotes: (the other lines, the bodies). Only ever used to
+    scan more text, never to skip any."""
+    out, bodies, term, cur = [], [], None, []
+    for line in cmd.split("\n"):
+        if term is not None:
+            if line.strip() == term:
+                term = None
+                bodies.append("\n".join(cur))
+                cur = []
+            else:
+                cur.append(line)
+            continue
+        out.append(line)
+        m = ANY_HEREDOC.search(line)
+        if m:
+            term = m.group(2)
+    if term is not None and cur:
+        bodies.append("\n".join(cur))
+    return "\n".join(out), bodies
+
+
 # A stage that runs a script: a shell, source/., an interpreter anywhere in it (sudo bash, ssh h bash), or a path executed directly.
 RUNS_SCRIPT = re.compile(r"\s*\.{0,2}/\S+(?=\s|$)|(?:^|[\s/=])(?:(?:ba|z|da|k)?sh|python[\d.]*|node|perl|ruby|source|eval|\.)(?=\s|$)")
 
@@ -202,13 +228,16 @@ def analyze(cmd):
             add("token-literal", m.group(0), True)
 
     body, bodies = split_heredocs(cmd)
-    if bodies and runs_script(body):
-        # A heredoc the same command runs (bash <<EOF, or written to a file then run) is a script:
-        # scan its body like a command. Prose heredocs (cat > notes.md <<EOF) stay data.
-        for text in bodies:
-            for item in analyze(text):
-                if item not in out:
-                    out.append(item)
+    # A heredoc the same command runs (bash <<EOF, or written to a file then run) is a script:
+    # scan its body like a command. Prose heredocs (cat > notes.md <<EOF) stay data.
+    scripts = bodies if bodies and runs_script(body) else []
+    loose_code, loose = loose_heredocs(cmd)
+    if loose != bodies and runs_script(loose_code):
+        scripts = scripts + [text for text in loose if text not in scripts]
+    for text in scripts:
+        for item in analyze(text):
+            if item not in out:
+                out.append(item)
 
     for m in NAMED_LITERAL.finditer(body):
         name, val = m.group(1), m.group(3)

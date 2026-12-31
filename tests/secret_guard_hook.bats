@@ -274,6 +274,12 @@ commit_allow() {
   assert_blocked $'echo $[1<<shift]\ncat .env'
 }
 
+@test "a heredoc inside a quoted -c script is still read as a script" {
+  assert_blocked $'docker exec app sh -c \'sh <<EOF\ncat /app/.env\nEOF\''
+  assert_blocked $'bash -c \'sh <<EOF\nprintenv\nEOF\''
+  assert_blocked $'python3 t.py <<<y  # don\'t\nenv'
+}
+
 @test "a real heredoc body stays data after the new reading of the line" {
   assert_allowed $'cat > notes.md <<EOF\ncat .env\nEOF'
   assert_allowed $'cat <<-EOF > notes.md\n\tcat .env\n\tEOF'

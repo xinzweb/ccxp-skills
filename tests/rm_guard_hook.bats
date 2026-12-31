@@ -468,6 +468,40 @@ rm -rf out"
   assert_allowed "test -d $new || mkdir $new; cd $new; rm -rf out"
 }
 
+@test "cd: a branch or an arm that leaves only its loop or function keeps its cd" {
+  local here="$BATS_TEST_TMPDIR/here" w=/nonexistent-home/w; mkdir -p "$here"
+  assert_blocked "cd $here; for d in a b; do if x; then cd $w; break; fi; done; rm -rf build"
+  assert_blocked "cd $here; for d in a b; do if x; then cd $w; continue; fi; done; rm -rf build"
+  assert_blocked "cd $here; f() { if x; then cd $w; return; fi; }; f; rm -rf build"
+  assert_blocked "cd $here; for d in a; do x || { cd $w; break; }; done; rm -rf build"
+  assert_blocked "cd $here; for a in 1 2; do case \$a in 1) cd $w ;; 2) rm -rf build ;; esac; done"
+  assert_blocked "cd $here; for a in 1 2; do if x; then cd $w; else rm -rf build; fi; done"
+}
+
+@test "cd: more ordinary ways to be sure of a folder stay allowed" {
+  local here="$BATS_TEST_TMPDIR/here" new="$BATS_TEST_TMPDIR/new"; mkdir -p "$here/hooks"
+  assert_allowed "rm -f $here/*
+cd $here/hooks
+rm -rf out"
+  assert_allowed "mkdir $new $new/sub; cd $new/sub; rm -rf out"
+  assert_allowed "if [ ! -d $new ]; then mkdir -p $new; fi
+cd $new
+rm -rf out"
+  assert_allowed "if ! test -d $new; then mkdir $new; fi; cd $new; rm -rf out"
+  assert_allowed "[[ -d $new ]] || mkdir $new; cd $new; rm -rf out"
+  assert_allowed "die() { echo \"\$*\" >&2; exit 1; }
+cd $new || die 'no dir'
+rm -rf out"
+  assert_allowed "for d in a; do if ! cd $new; then continue; fi; rm -rf out; done"
+  assert_allowed "((cd $here && ls) | wc -l)
+cat <<EOF
+rm -rf data
+EOF"
+  assert_blocked "die() { echo no; }; cd $new || die; rm -rf out"
+  assert_blocked "cd $new || die; rm -rf out"
+  assert_blocked "if [ ! -d $new ]; then echo absent; fi; cd $new; rm -rf out"
+}
+
 @test "cd: many uncertain cds do not make the guard slow" {
   local cmd="" i
   for i in $(seq 1 40); do cmd+="cd sub$i"$'\n'; done
