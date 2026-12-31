@@ -190,7 +190,7 @@ Anything other than an explicit `DECISION=hold` (`full`, exit 2, no output) mean
    standup parent** (discover it live, exactly as `/slack replies` does —
    `slack_search_public_and_private` for the latest `"Daily Standup"`, reply with `thread_ts`; in cron, `_slack/webapi.sh find-by-text` for it and `_slack/webapi.sh post <standup-id> <text> <ts>`).
 
-   Mark the note's own `ts` handled (`replies.sh mark`, step 5b).
+   End it with the line `(session post)` and mark its `ts` handled (step 5b): posted through the MCP it carries the owner's ID.
    Same scannability principle as the full standup's Weekly focus/Attribution/Blockers sections
    (maintainer feedback, 2026-07-19) — a dense single line is still hard to read even when it's
    short. Format:
@@ -215,7 +215,7 @@ Anything other than an explicit `DECISION=hold` (`full`, exit 2, no output) mean
 - The first full standup of the day always runs (the daily-floor signal guarantees it), so the day always has its summary doc; cheap holds only collapse the *subsequent* all-gated ticks.
 
 - **Addendum ticks (the common in-practice middle ground) still owe 1.2.2a.** In practice, a non-hold intra-day tick rarely re-runs the *entire* 1.2–1.4 sequence from scratch — it appends a `## Standup addendum (HH:MMZ)` section to the day's existing `dev/JOURNAL/YYYY-MM-DD-daily-summary.md` via its own small PR, recording just what changed this tick (new failure classified, PR merged, etc.), rather than regenerating the whole doc.
-- An addendum tick owes **1.4a** too: post the addendum to the standup thread, read it back, and confirm the doc PR merged before the tick ends.
+- An addendum tick owes **1.4a** too: post the addendum to the standup thread, ending with the line `(session post)`, read it back, and confirm the doc PR merged before the tick ends.
 - That's a reasonable, established pattern — but an addendum that classifies a **new nightly failure** is still doing Phase 1.2's job for that failure, so it must still run **1.2.1a/1.2.2a** (find the original alert post, reuse or reply with the RCA) before the tick is done — recording the reply outcome in the addendum the same way 1.2.4 does.
 - Skipping straight from "classified in the addendum" to "done" reproduces the exact gap 1.2.2a exists to close (confirmed live: a recurring known-flaky-check failure was classified and journaled in an addendum, but no RCA reply ever reached the original alert thread — caught only because a human checked the alert directly).
 

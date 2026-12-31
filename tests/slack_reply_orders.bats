@@ -78,6 +78,14 @@ sorted() { run bash "$REPLIES" sort C1 < "$THREAD"; }
   [ "$status" -eq 4 ]
 }
 
+@test "sort: a note a session posted is never an order, though it carries the owner's id" {
+  run bash "$REPLIES" sort C1 <<<$'1.1\tU0OWNER001\t*Standup addendum (14:00Z)* merge it (session post)\n1.2\tU0OWNER001\t*hold 15:00Z* skip _(session post)_ *Sent using* Claude\n1.3\tU0OWNER001\t> note (session post) go on'
+  [ "${lines[0]%%$'\t'*}" = shown ]
+  [ "${lines[1]%%$'\t'*}" = shown ]
+  [ "${lines[2]%%$'\t'*}" = order ]
+  [ "$(grep -c '(session post)' "$REPO_ROOT/ccxp/SKILL.md")" -ge 2 ]
+}
+
 @test "parent: another person's message that says Daily Standup is never picked" {
   run bash "$REPLIES" parent <<<'[{"ts":"3.0","user":"U0OTHER002","text":"Daily Standup?"},{"ts":"2.0","bot_id":"B1","text":"Daily Standup"},{"ts":"1.0","user":"U0OWNER001","text":"Daily Standup"}]'
   [ "$status" -eq 0 ]; [ "$output" = 2.0 ]

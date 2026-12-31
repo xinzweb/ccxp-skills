@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # replies.sh — which Slack replies are orders (T20261230-292643). Only the configured owner's own
 # replies are; everybody else's, a bot's or an app's are shown, never obeyed, and a reply already
-# worked is not an order again. Reads nothing from Slack and posts nothing.
+# worked is not an order again. A note a session posts through the owner's own account (Slack MCP)
+# ends with `(session post)` and is never an order, on any machine. Reads nothing from Slack and posts
+# nothing.
 #
 #   replies.sh owner                  the configured owner id; exit 3 and how to set it when unset
 #   replies.sh sort <channel_id>      stdin: `_slack/webapi.sh thread-replies` JSON (the parent is left
@@ -20,6 +22,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=/dev/null
 source "$HERE/../../_session/profile-dir.sh"
 
+SESSION_POST='\(session post\)[_*[:space:];]*($|Sent using)'
 HOWTO="set SLACK_OWNER_USER_ID=<your Slack member ID> in $CCXP_PROFILE_DIR/.env (Slack: your profile, then Copy member ID)"
 
 usage() { echo "usage: replies.sh owner | sort <channel_id> | mark <channel_id> <ts>... | parent" >&2; exit 2; }
@@ -64,7 +67,7 @@ sort_replies() {
   while IFS=$'\t' read -r ts user bot text; do
     [ -n "$ts" ] || continue
     if is_handled "$channel" "$ts"; then kind=handled
-    elif [ -n "$owner" ] && [ "$user" = "$owner" ] && [ "$bot" = 0 ]; then kind=order
+    elif [ -n "$owner" ] && [ "$user" = "$owner" ] && [ "$bot" = 0 ] && ! [[ "$text" =~ $SESSION_POST ]]; then kind=order
     else kind=shown
     fi
     printf '%s\t%s\t%s\t%s\n' "$kind" "$ts" "$user" "$text"

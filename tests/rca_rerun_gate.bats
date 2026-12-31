@@ -127,3 +127,58 @@ stub_run() {
   grep -q -- '--no-rerun' "$REPO_ROOT/ci/verbs/alert.md"
   grep -q -- '--no-rerun' "$REPO_ROOT/rca/SKILL.md"
 }
+
+# Found by the independent review of the first version: each of these read as a test workflow.
+@test "gate: quoted, flow-style and indirect forms are the owner's too" {
+  local f="$BATS_TEST_TMPDIR/w.yml" line
+  for line in \
+      '      contents: "write"' \
+      "      id-token: 'write'" \
+      $'    permissions:\n      contents:\n        write' \
+      $'    permissions:\n      contents: ${{ inputs.level }}' \
+      '    "environment": production' \
+      '    environment : production' \
+      "      - run: ./x.sh '\${{ toJSON(secrets) }}'" \
+      '    "runs-on": build-box' \
+      '    runs-on : build-box' \
+      '    runs-on: ubuntu-prod-box' \
+      '    runs-on: [ubuntu-latest, build-box]' \
+      $'    runs-on:\n      - build-box' \
+      $'    runs-on:\n      group: prod-runners' \
+      '    runs-on: ${{ matrix.os }}' \
+      '  b: {runs-on: build-box, steps: []}' \
+      '      - run: docker buildx build --push .' \
+      '      - run: git -C out push' \
+      '      - run: curl -T pkg.tgz https://host/upload' \
+      '      - run: rsync -a dist/ host:/srv' \
+      '      - run: gh api repos/o/r/dispatches -f event_type=x'; do
+    wf "$f" "$line"
+    run bash "$GATE" file "$f"
+    [ "$status" -eq 10 ] || { echo "accepted: $line"; return 1; }
+  done
+}
+
+@test "gate: known GitHub labels and read-only permissions in any form still pass" {
+  local f="$BATS_TEST_TMPDIR/w.yml"
+  wf "$f" '  b:' '    permissions: {contents: read, checks: none}' '    runs-on: [ubuntu-24.04]' \
+    '  c:' '    permissions:' '      contents: read' '    runs-on: "macos-15"' \
+    '    env:' '      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}'
+  run bash "$GATE" file "$f"
+  [ "$output" = "rerun=ok" ] || { echo "$output"; return 1; }
+}
+
+@test "rerun: a pull_request_target run is the owner's: its file is not at the run's commit" {
+  wf "$BATS_TEST_TMPDIR/t.yml"
+  stub_run tests pull_request_target "$BATS_TEST_TMPDIR/t.yml"
+  run bash "$GATE" rerun 42 --repo o/r
+  [ "$status" -eq 10 ]; refute_calls "$FAKE_GH_LOG" '^run rerun'
+}
+
+@test "rerun: clean under the bash that macOS ships" {
+  [ -x /bin/bash ] || skip "no /bin/bash"
+  wf "$BATS_TEST_TMPDIR/t.yml"
+  stub_run tests push "$BATS_TEST_TMPDIR/t.yml"
+  run /bin/bash "$GATE" run 42 --repo o/r
+  [ "$status" -eq 0 ]
+  [ "$output" = "rerun=ok" ]
+}

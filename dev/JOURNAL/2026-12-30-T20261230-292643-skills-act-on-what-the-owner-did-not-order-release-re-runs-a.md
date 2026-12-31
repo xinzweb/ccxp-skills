@@ -38,23 +38,30 @@ All four findings were reproduced and are mended.
 
 - Re-runs: `rca/scripts/rerun-gate.sh` reads the workflow file of the run; `action-plan.sh` gives `RETRY`
   only on its `rerun=ok`, else `ASK_OWNER`. In doubt the answer is the owner: anything releasing,
-  publishing, tagging, deploying or promoting, a write token, an environment, a secret, or no top-level
-  `permissions:` block at all.
+  publishing, tagging, deploying or promoting, a write token, an environment, a secret, no top-level
+  `permissions:` block, a `runs-on` that is not a literal GitHub label (a matrix expression too), or a
+  `pull_request_target` run.
 - `/ci check`, `/ci nightly` and their `/ci alert` calls pass `--no-rerun`.
 - Replies: `slack-check-reply/scripts/replies.sh` makes a reply an order only when `SLACK_OWNER_USER_ID`
   wrote it, never a bot's; handled replies are kept per machine; the token path's standup parent is never
-  another person's message.
+  another person's message. A note a session posts through the MCP carries the owner's ID, so it ends
+  with `(session post)` and is never an order.
+- The independent review of the PR found forms the first gate accepted (quoted `write`, quoted or flow
+  keys, `toJSON(secrets)`, other runner spellings) and the unmarked addendum; each has a test now.
 
 Behaviour changes against 10.14.0:
 
 - Without `SLACK_OWNER_USER_ID`, no Slack reply is obeyed (one line says how to set it).
-- A failed run is re-run automatically only when its workflow declares a read-only token.
+- A failed run is re-run automatically only when its workflow declares a read-only token and names its
+  runners literally; a matrix `runs-on` goes to the owner.
 
 Left as is:
 
 - The read-only `/ci` verbs still file, queue and promote tasks for what they find: local records, which is
   their documented use; the finding's wanted result is that they re-run nothing.
-- `agent-pairing/ci-failure.md` already forbids re-running a release run; not touched.
+- `agent-pairing/ci-failure.md` forbids re-running a release run, but its `gh workflow run` for
+  "nightly-style test workflows" rests on wording, not on the gate. That folder was another session's
+  to edit at this time; not touched.
 - A reply read through the Slack MCP without an author ID is only shown.
 
 ## Skills invoked
