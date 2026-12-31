@@ -1,9 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: self-check 2026-12-30
 type: bug
 description: "The task-to-issue mirror can close a person's issue or duplicate every issue"
+claimed_by: cc1-9f320372:751ef710df512c8e
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-28
 ---
 
 # T20261230-308644: The task-to-issue mirror can close a person's issue or duplicate every issue
