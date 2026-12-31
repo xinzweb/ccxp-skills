@@ -33,7 +33,7 @@ scheduled: 2026-12-28
 
 - Merge gate: the review step is removed, with its text and tests (the owner's choice). It asks for no review and claims none; an unresolved review thread still blocks.
 - Watcher and `ci-failure.md`: timed out and never started runs are listed too, one listing per status, as `/ci check` does. One listing that fails is a failed check.
-- `lint-tasks` action: a shallow checkout has no merge base, and consumers may rely on such a checkout, so it is not refused. A pull request's own checkout is compared with the first parent of its merge commit, which gives exactly its changes; any other shallow checkout has its tree compared with the base's. The fetch no longer makes a full checkout shallow. With no base branch to compare with it warns that no file's schema was checked. A name with a letter outside ASCII is no longer skipped.
+- `lint-tasks` action: a shallow checkout has no merge base, and consumers may rely on such a checkout, so it is not refused. A pull request's own checkout is compared with the first parent of its merge commit, which gives exactly its changes; any other shallow checkout gets the history it lacks (`--unshallow`, which costs time in a large repo) and is compared from the merge base. Nothing the action fetches cuts history. With no base branch to compare with it warns that no file's schema was checked. A name with a letter outside ASCII is no longer skipped.
 - Standup: a list that came back full (100 merged PRs, open PRs or runs) is named in `.partial` and said in the Slack text and the journal; a full run list is never "all green".
 - `lint-docs.sh`: a path that does not exist exits 2 and is named.
 

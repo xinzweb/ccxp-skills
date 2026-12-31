@@ -34,7 +34,8 @@ _pr() {
 _run_step() {
   local base="$1" ref=refs/heads/merge; shift
   [ -z "${AS_PR:-}" ] || ref=refs/pull/1/merge
-  git clone -q "$@" --branch merge "file://$ORIGIN" "$BATS_TEST_TMPDIR/work"
+  git clone -q "$@" --branch "${CHECKOUT:-merge}" "file://$ORIGIN" "$BATS_TEST_TMPDIR/work"
+  COMMITS_BEFORE="$(git -C "$BATS_TEST_TMPDIR/work" rev-list --count HEAD)"
   run env GITHUB_WORKSPACE="$BATS_TEST_TMPDIR/work" GITHUB_ACTION_PATH="$ACTION" GITHUB_BASE_REF="$base" \
     GITHUB_REF="$ref" GITHUB_SHA="$(git -C "$BATS_TEST_TMPDIR/work" rev-parse HEAD)" \
     bash "$BATS_TEST_TMPDIR/step.sh"
@@ -76,6 +77,29 @@ _base_mends_later() {
   AS_PR=1 _run_step main --depth=1
   [ "$status" -ne 0 ] || { echo "$output"; false; }
   [[ "$output" == *"T20000101-000001-bad.md"* ]]
+}
+
+@test "a shallow checkout of the pull request's head is not failed for a file only its base changed" {
+  _base_mends_later
+  CHECKOUT=pr _run_step main --depth=1
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [[ "$output" != *"000009-old.md"* ]]
+}
+
+@test "a shallow checkout of the pull request's head lints the task file it changed" {
+  _pr T20000101-000001-bad.md Nonsense
+  CHECKOUT=pr _run_step main --depth=1
+  [ "$status" -ne 0 ] || { echo "$output"; false; }
+  [[ "$output" == *"T20000101-000001-bad.md"* ]]
+}
+
+@test "history the checkout already has is not cut" {
+  local i
+  for i in 1 2 3 4 5 6; do git -C "$ORIGIN" commit -q --allow-empty -m "c$i"; done
+  _pr T20000101-000001-good.md Open
+  AS_PR=1 _run_step main --depth=5
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [ "$(git -C "$BATS_TEST_TMPDIR/work" rev-list --count HEAD)" -ge "$COMMITS_BEFORE" ]
 }
 
 @test "a full checkout that is no merge commit of GitHub's stays full when the base moved on" {

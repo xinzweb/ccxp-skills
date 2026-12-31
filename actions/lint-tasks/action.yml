@@ -24,27 +24,26 @@ runs:
           base="refs/remotes/origin/${base_ref}"
           list="$(mktemp)"
           names() { git diff -z --name-only --diff-filter=d "$@" -- 'dev/TODO/**' 'dev/PARKING/**'; }
-          # depth is limited only where the checkout is shallow already: it would cut a full one's history
-          depth=()
-          [ "$(git rev-parse --is-shallow-repository)" != true ] || depth=(--depth=1)
           # The checkout of a pull request is a merge commit whose first parent is the base:
           # against it, the changes are exactly the pull request's, whatever the base did since.
           pr_changes() {
             [[ "${GITHUB_REF:-}" == refs/pull/*/merge ]] && [ "$(git rev-parse HEAD)" = "${GITHUB_SHA:-}" ] || return 1
-            [ "${#depth[@]}" -eq 0 ] || git fetch --quiet --depth=2 origin "$GITHUB_SHA" || return 1
+            # fetched only when missing: a depth limit would cut history the checkout already has
+            git rev-parse -q --verify HEAD^1 >/dev/null || git fetch --quiet --depth=2 origin "$GITHUB_SHA" || return 1
             names HEAD^1 HEAD
           }
-          # A diff that fails must not read as "no file changed".
           if ! pr_changes > "$list" 2>/dev/null; then
-            # the refspec is named: a single-branch checkout would otherwise update FETCH_HEAD only
-            git fetch --quiet "${depth[@]}" origin "+refs/heads/${base_ref}:${base}" || true
-            if ! names "$base"...HEAD > "$list" 2>/dev/null; then
-              if names "$base" HEAD > "$list" 2>/dev/null; then
-                echo "::notice::lint-tasks: no merge base with ${base_ref} (a shallow checkout): compared the two trees; fetch-depth: 0 compares from the merge base"
-              else
-                : > "$list"
-                echo "::warning::lint-tasks: cannot compare with ${base_ref}, so the schema of no file was checked: check out with fetch-depth: 0"
-              fi
+            # The merge base needs the history of both sides, so a shallow checkout gets all of it.
+            # The refspec is named: a single-branch checkout would otherwise update FETCH_HEAD only.
+            history=()
+            [ "$(git rev-parse --is-shallow-repository)" != true ] || history=(--unshallow)
+            spec="+refs/heads/${base_ref}:${base}"
+            git fetch --quiet "${history[@]}" origin "$spec" "$(git rev-parse HEAD)" ||
+              git fetch --quiet "${history[@]}" origin "$spec" || true
+            # A diff that fails must not read as "no file changed".
+            if ! names "$base"...HEAD > "$list"; then
+              : > "$list"
+              echo "::warning::lint-tasks: cannot compare with ${base_ref}, so the schema of no file was checked: check out with fetch-depth: 0"
             fi
           fi
           # NUL-separated, so a space or a letter outside ASCII in a name does not hide the file
