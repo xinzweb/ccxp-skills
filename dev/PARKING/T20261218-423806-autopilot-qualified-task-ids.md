@@ -13,7 +13,7 @@ description: Autopilot state commands accept qualified ids owner/repo:T<id> and 
 ## Problem
 
 - **Type**: feature
-- Design: `dev/TODO/T20261218-272044-autopilot-started-from-hub-follows-the-hub.md` (sections "Plan", "The cursor").
+- Design: T20261218-272044 (sections "Plan", "The cursor").
 - A member task is named `<owner/repo lower-case>:T<id>`; H's own tasks stay bare, so old state files read unchanged.
 - `visit`, `probe-decision`, `busy on`, `_ap_cursor_set`, `plan --fallback` and `classify` accept the qualified form (`autopilot/scripts/autopilot-state.sh:570-583, 888, 1089-1098, 1137-1144`); `busy on` must not drop it silently.
 - Add a split helper (`_ap_qid_repo`, `_ap_qid_id`) and one key builder: a bare id gets its tier key `1` to `4` as today, a qualified id gets `hub#<slug>:<tier>` (tier read from the member clone with `_ap_tier_of` `:879`). `visit` (`:1109`) and `_ap_cursor_set` (`:888`) use it; `_ap_rotate` (`:899`) already takes any key.

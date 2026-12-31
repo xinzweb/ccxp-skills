@@ -13,7 +13,7 @@ description: Slots carry the member repo; the existing global caps count member 
 ## Problem
 
 - **Type**: feature
-- Design: `dev/TODO/T20261218-272044-autopilot-started-from-hub-follows-the-hub.md` (sections "Plan", "The cursor") (section "Caps, slots, failures"). Re-scoped 2026-12-19: this was "per-member caps and slots"; the owner's model has no member config, so `member_max_dop`, `member_cycle_cap` and the `members.<slug>` counters are dropped. The task stays (not removed) for the part that remains: a member cycle in a slot and in the ledger.
+- Design: T20261218-272044 (sections "Plan", "The cursor") (section "Caps, slots, failures"). Re-scoped 2026-12-19: this was "per-member caps and slots"; the owner's model has no member config, so `member_max_dop`, `member_cycle_cap` and the `members.<slug>` counters are dropped. The task stays (not removed) for the part that remains: a member cycle in a slot and in the ledger.
 - A slot entry gains an optional `repo` (`{task, since, urgent?, repo?}`, `autopilot/scripts/autopilot-state.sh:585`; `autopilot/parallel.md:41`); `busy on <slug>:T<id>` fills it; the ledger row of a member cycle carries the repo short name (`parallel.md:35`).
 - `ap-cap` (`:619-630`) and `ap-record` (`:803-833`) already count cycles by number, so `daily_cycle_cap` and `daily_merge_cap` cover every repo with no change; this task adds the test that proves it.
 - `max_dop` and `reserved_slots` stay global (`parallel.md:3-6`); `--urgent` walks tier 1 and 2 of members too (`parallel.md:6`).

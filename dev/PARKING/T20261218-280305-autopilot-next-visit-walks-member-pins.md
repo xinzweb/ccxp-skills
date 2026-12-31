@@ -13,7 +13,7 @@ description: hub_walk switch; next-visit walks the pins segment across members
 ## Problem
 
 - **Type**: feature
-- Design: `dev/TODO/T20261218-272044-autopilot-started-from-hub-follows-the-hub.md` (sections "Plan", "The cursor").
+- Design: T20261218-272044 (sections "Plan", "The cursor").
 - New config key `hub_walk`, `0` off (default) or `1` on: add `hub_walk 0 0 1` to `_ap_config_spec` (`autopilot/scripts/autopilot-state.sh:1553-1556`) and let `_ap_config_raw` accept `0` for it as for `quota_steer` (`:1559-1563`). Missing or `0` = today's output, byte for byte.
 - Staging only: this task ships the pins segment (with `hub_walk` `1`, on a hub repo, `ap-next-visit` `:1045-1087` first yields the `--all` pins as `<slug>:T<id>`, each read from its member clone's `queue.md`, then H's own order as today); the member `queue.md` segments follow in T20261218-218958 under the same key. The old `pins`/`all` values are not config values.
 - A pin whose member is H itself is yielded as a bare `T<id>` (H's slug is mapped back), so H's state keys stay unchanged.

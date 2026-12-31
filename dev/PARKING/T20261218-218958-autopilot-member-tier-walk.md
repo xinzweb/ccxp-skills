@@ -13,7 +13,7 @@ description: next-visit walks each member's queue.md tiers in ## Members order, 
 ## Problem
 
 - **Type**: feature
-- Design: `dev/TODO/T20261218-272044-autopilot-started-from-hub-follows-the-hub.md` (sections "Plan", "The cursor").
+- Design: T20261218-272044 (sections "Plan", "The cursor").
 - With `hub_walk` on, after the pins segment (T20261218-280305), walk each member's `queue.md` in `## Members` order, tiers 1 to 4 inside a member, each tier in queue order from its cursor (`_ap_rotate` `autopilot/scripts/autopilot-state.sh:899`) exactly like the local loop (`:1067-1070`). H's own queue sits at its `## Members` position when listed, else last, with bare ids and the cursor keys `1` to `4`.
 - Cursor key per (member, tier): `hub#<slug>:<tier>` (T20261218-423806); the carry over `off`/`start` is the existing one (`:416`).
 - `--urgent` walks tier 1 and 2 of every member, in walk order (member-major).

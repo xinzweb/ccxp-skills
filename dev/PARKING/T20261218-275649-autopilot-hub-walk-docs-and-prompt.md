@@ -13,7 +13,7 @@ description: Docs, dispatcher prose and dispatch prompt for the hub walk
 ## Problem
 
 - **Type**: chore
-- Design: `dev/TODO/T20261218-272044-autopilot-started-from-hub-follows-the-hub.md` (sections "Plan", "The cursor").
+- Design: T20261218-272044 (sections "Plan", "The cursor").
 - `autopilot/SKILL.md:27-30, 62, 92, 143`, `autopilot/parallel.md:6, 13-22, 41`, `autopilot/binding.md:11-17`, `task/hub.md:13`: the `hub_walk` key (default off), the walk list (pins, then each member's `queue.md` in `## Members` order), the one cursor set (`hub#<slug>:<tier>` in `cursors`), member sync before `next-visit`, `clone-of` before `task-ready.sh`, a not-ready member skipped for the lap, member clones at `off`. Document the key only now that the pins and the member segments have both landed.
 - Say that no new member config exists and that the existing caps, `max_dop`, `reserved_slots`, `idle_retry_minutes` and `probe_recheck_hours` apply unchanged.
 - `ap-dispatch-prompt` (`autopilot-state.sh:1459-1475`) names the member slug in the authorization line; `autopilot/dispatch-prompt.md` unchanged otherwise.

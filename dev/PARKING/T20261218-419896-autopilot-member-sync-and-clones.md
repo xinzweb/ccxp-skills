@@ -13,7 +13,7 @@ description: Autopilot members: discovery, member-sync, namespaced full clones, 
 ## Problem
 
 - **Type**: feature
-- Design: `dev/TODO/T20261218-272044-autopilot-started-from-hub-follows-the-hub.md` (sections "Plan", "The cursor").
+- Design: T20261218-272044 (sections "Plan", "The cursor").
 - New `autopilot-state.sh members` lists the `## Members` of H's HUB.md (from H's dispatch clone `origin/<default>`) in order, H marked, not dropped (H's own queue is walked at its position, or last when it is not listed); new `clone-path --member <slug> [--slot N]` gives `/tmp/autopilot-hub-<hub-key>-<member-key>-<hash8>[-sN]`, never the member's own `ap-clone-path` (`autopilot/scripts/autopilot-state.sh:1446-1457`).
 - New `member-sync <slug>`: full clone from H's origin URL with the path swapped when missing, `git pull --ff-only` under a timeout. A failed clone or pull, an unreadable `queue.md`, or a member whose own state file says `on` (read only) makes the member not-ready: it is recorded in `lap.skipped_members` (slug, reason) and `member-sync` exits 0.
 - `lap.skipped_members` lives in the lap object, so `lap-end` (`:1129`) clears it and the member is retried next lap; `visit` (`:1105`) and `ap-record` (`:833`) rebuild `lap` field by field and must carry it.

@@ -3,7 +3,7 @@ status: Open
 estimation: 1
 source: found while working, 30 and 31 December 2026
 type: bug
-description: "Ten small faults in landing, waiting, closing and checking, each reproduced on main"
+description: "Ten small faults in landing, waiting, closing and checking, each confirmed on main"
 ---
 
 # T20261231-146364: Small faults found while working on 30 and 31 December

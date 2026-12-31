@@ -163,13 +163,13 @@ claimed_takeover_from:
 - [x] The owner picks A (recorded above), then option B for the simplified model (2026-12-19).
 - [x] Hub self-membership resolved (verified); account boundary decided by default.
 - [x] The design names, per piece, the dispatch clone, claim location, order, slots and caps, `visit_log`, cursor, binding rule, guardrails and migration, each tied to a `file:line` (section "Per-repo pieces" and "The cursor").
-- [x] Open question 6 resolved with the owner's words (`dev/TODO/T20261218-272044-autopilot-started-from-hub-follows-the-hub.md`, table "Open questions" row 6) and the 8 sub-task files re-scoped to match (T20261218-198333 through T20261218-275649).
+- [x] Open question 6 resolved with the owner's words (T20261218-272044, table "Open questions" row 6) and the 8 sub-task files re-scoped to match (T20261218-198333 through T20261218-275649).
 - [ ] The 8 sub-tasks are implemented and merged, each with its BATS tests (`tests/autopilot_state.bats`, `tests/todo_hub.bats`, `tests/hud_lib.bats`); then close this design task.
 
 ## Test plan
 
 - [ ] Design review: each claim above is checked against the cited lines on `main` (`autopilot/scripts/autopilot-state.sh`, `task/scripts/hub-pins.sh`); no test run is needed for this docs-only task.
-- [ ] `bash design-score/scripts/score.sh dev/TODO/T20261218-272044-autopilot-started-from-hub-follows-the-hub.md` clears 70.
+- [ ] `design-score` on the T20261218-272044 file clears 70.
 - [ ] Each sub-task file names its BATS tests and no longer mentions `member_cycle_cap`, `member_max_dop`, `member_retry_minutes` or the `0|pins|all` values as shipped config (`grep` over `dev/TODO/T20261218-*.md`).
 
 ## Skills invoked

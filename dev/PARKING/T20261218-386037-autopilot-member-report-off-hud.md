@@ -13,7 +13,7 @@ description: off, final report, report and HUD across member clones
 ## Problem
 
 - **Type**: feature
-- Design: `dev/TODO/T20261218-272044-autopilot-started-from-hub-follows-the-hub.md` (sections "Plan", "The cursor").
+- Design: T20261218-272044 (sections "Plan", "The cursor").
 - `_ap_off` (`autopilot/scripts/autopilot-state.sh:559-568`) prints a `clone <path>` line per member clone (full clones, kept across wakes, removed at `off`); `ap-done` (`:1499-1515`) scans each member clone's `dev/JOURNAL` since `started_at`, labelled `Merged <slug>:T<id>`, before the clones are removed.
 - `report` prints one line per skipped member of this lap (`lap.skipped_members`, reason) and `slot N: <slug>:T<id>`; there is no per-member counter line (no member caps).
 - The HUD AP cell shows a qualified `current_task` (`hud/scripts/hud-lib.sh:277-333`).
