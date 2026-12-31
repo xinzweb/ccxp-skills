@@ -76,8 +76,9 @@ reports hits in CJK text that it called clean before.
 A user will notice:
 
 - `/rca` posts to Slack only when told to (`--post`, the brief, or the user's words). `/ci check`
-  passes `--post`, so it posts as before; a direct `/rca` and the standup's `/rca` no longer do
-  (the standup replies in the alert's thread itself, so each failure is posted once).
+  passes `--post`, so it posts as before; a direct `/rca` and the standup's `/rca` no longer do.
+  The standup still replies in an alert's thread; a failed run with no alert gets only its line in
+  the standup message.
 - Before a post, `/rca` runs a token check and the name check over the message. Both match patterns
   and lists only.
 - The Slack senders read `.env` files as `KEY=value` lines. A value that leaned on the shell (another
@@ -115,7 +116,9 @@ Left on purpose:
   environment against a real `gh` or `ssh`; nothing was posted to Slack.
 - Quality regression (shellcheck_warning,shellcheck_info,max_fn_lines,file_loc): the probe compares
   with the last record, which is another task's files. The files here were already large, and the
-  two shellcheck warnings (`labrun.sh`, `profile-dir.sh`) were there before.
+  two shellcheck warnings (`labrun.sh`, `profile-dir.sh`) were there before. The `max_fn_lines` of
+  252 is a miscount (braces inside `secrets-check-quoted` keep its count open into the next file);
+  six new shellcheck notes are this task's.
 
 ## Skills invoked
 
