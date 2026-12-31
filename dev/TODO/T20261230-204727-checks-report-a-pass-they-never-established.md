@@ -77,6 +77,7 @@ scheduled: 2026-12-28
   - "All comments resolved (Copilot Coding Agent)" was printed where nobody had reviewed
   - a line that merely mentioned `### Post-merge` ended the pre-merge part, hiding the items after it
 - Left as it is: the Copilot requirement is still keyed on `pushedDate` (self-check finding `pre-merge-check.sh:151`)
+- Not done: reading fences and comments as GitHub does. Two review rounds each found a way such a reader hides a real box, so the gate reads every line
 - Compared old and new gate, read-only: same verdict on 76 pull requests (60 merged, 15 closed unmerged, 1 open); same unchecked items on all 943 merged descriptions; only the wording of passing lines differs
 
 ## What a user will notice
@@ -84,7 +85,7 @@ scheduled: 2026-12-28
 | Merge refused with | What to do |
 |---|---|
 | `Cannot read the PR description, so cannot tell whether the test plan is done` | Run the gate again; if it repeats, `gh pr view <n>` |
-| `N unchecked pre-merge item(s)` for an indented, numbered, `*` or `+` item | Do it and tick it; an example belongs in a fenced code block |
+| `N unchecked pre-merge item(s)` for an indented, numbered, `*` or `+` box, also in code or a comment (a top-level one there always counted) | Do it and tick it; write an example as `[_]` |
 | `Failed to get CI status (API error?)` | Run again; read the gh line under it |
 | `gh pr checks exited N although no listed check failed` | Run again |
 | `CI has an unknown check state` | `gh pr checks <n>`; a state gh did not have before needs a mend in the gate |

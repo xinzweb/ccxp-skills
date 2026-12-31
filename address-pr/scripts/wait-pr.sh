@@ -19,7 +19,7 @@
 # returns at once.
 #
 # The total budget over repeated calls needs nothing from the caller: the first pending poll of a PR
-# head stores its deadline on disk (an exported variable is gone in the next tool call). A settled
+# head stores its start time on disk (an exported variable is gone in the next tool call). A settled
 # outcome, a new head, or no call for 30 minutes starts a new budget.
 #
 # Env: WAIT_PR_TRIES (default 15, >=1), WAIT_PR_INTERVAL seconds (default 10, >=0),
@@ -81,16 +81,16 @@ budget-files() {
   printf '%s/ccxp-wait-pr-%s/%s\n' "${TMPDIR:-/tmp}" "$(id -u)" "$name"
 }
 
-# stored-deadline <key>: set DEADLINE from the stored budget, starting one if there is none.
+# stored-deadline <key>: set DEADLINE to the stored start plus BUDGET, starting a wait if there is none.
 stored-deadline() {
-  local f at d last
+  local f at start last
   at="$(now)"
   while IFS= read -r f; do
     mkdir -p "${f%/*}" 2>/dev/null || continue
-    d="" last=""
-    [ ! -r "$f" ] || read -r d last < "$f" || true
-    if ! [[ "$d" =~ ^[0-9]+$ && "$last" =~ ^[0-9]+$ ]] || [ $((at - last)) -gt "$GAP" ]; then d=$((at + BUDGET)); fi
-    if { printf '%s %s\n' "$d" "$at" > "$f"; } 2>/dev/null; then DEADLINE="$d"; return 0; fi
+    start="" last=""
+    [ ! -r "$f" ] || read -r start last < "$f" || true
+    if ! [[ "$start" =~ ^[0-9]+$ && "$last" =~ ^[0-9]+$ ]] || [ $((at - last)) -gt "$GAP" ]; then start=$at; fi
+    if { printf '%s %s\n' "$start" "$at" > "$f"; } 2>/dev/null; then DEADLINE=$((start + BUDGET)); return 0; fi
   done < <(budget-files "$1")
   [ "$warned" = 1 ] || echo "wait-pr.sh: cannot store the wait budget, so repeated calls are not bounded: set WAIT_PR_DEADLINE" >&2
   warned=1

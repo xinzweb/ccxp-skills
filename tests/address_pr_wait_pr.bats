@@ -145,16 +145,23 @@ call_at() { echo 0 > "$STUB_DIR/polls"; WAIT_PR_NOW="$1" WAIT_PR_TRIES=1 wait_pr
   call_at 1000; [ "$status" -eq 11 ]
   call_at 9000; [ "$status" -eq 11 ]
   pr 1 OPEN CLEAN "" "$OKS"; call_at 9100; [ "$status" -eq 10 ]
-  pr 1 OPEN UNSTABLE "" "$RUN"; call_at 10000; [ "$status" -eq 11 ]
-  call_at 11500; call_at 13000; call_at 13600; [ "$status" -eq 17 ]
-  printf '{"state":"OPEN","mergeStateStatus":"UNSTABLE","headRefOid":"new","url":"u","statusCheckRollup":%s}\n' "$RUN" > "$STUB_DIR/poll_1.json"
-  call_at 13700; [ "$status" -eq 11 ]
+  # the settled outcome at 9100 dropped the budget started at 9000: this one runs from 9200
+  pr 1 OPEN UNSTABLE "" "$RUN"; call_at 9200; call_at 10900; call_at 12700; [ "$status" -eq 11 ]
+  call_at 12800; [ "$status" -eq 17 ]
+}
+
+@test "wait-pr: a new head of the same PR starts a new budget" {
+  head_is() { printf '{"state":"OPEN","mergeStateStatus":"UNSTABLE","headRefOid":"%s","url":"u","statusCheckRollup":%s}\n' "$1" "$RUN" > "$STUB_DIR/poll_1.json"; }
+  export WAIT_PR_BUDGET=100
+  head_is old; call_at 1000; call_at 1100; [ "$status" -eq 17 ]
+  head_is new; call_at 1101; [ "$status" -eq 11 ]
 }
 
 @test "wait-pr: WAIT_PR_BUDGET sets the total, and a budget that cannot be stored is said" {
   pr 1 OPEN UNSTABLE "" "$RUN"
   export WAIT_PR_BUDGET=100
   call_at 1000; call_at 1100; [ "$status" -eq 17 ]
+  WAIT_PR_BUDGET=500 call_at 1200; [ "$status" -eq 11 ]
   : > "$BATS_TEST_TMPDIR/file"
   WAIT_PR_STATE_DIR="$BATS_TEST_TMPDIR/file/sub" TMPDIR="$BATS_TEST_TMPDIR/file" call_at 2000
   [ "$status" -eq 11 ]; [[ "$stderr" == *"cannot store the wait budget"* ]]

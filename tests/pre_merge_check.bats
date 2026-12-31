@@ -183,8 +183,14 @@ _passes() { _gate; [ "$status" -eq 0 ] || { echo "$output"; return 1; }; }
   _passes
 }
 
-@test "examples in fenced code and HTML comments are not items" {
-  _body '### Pre-merge\r\n- [x] a\r\n\r\n```md\r\n- [ ] example\r\n### Post-merge\r\n```\r\n  ~~~~\r\n  * [ ] example\r\n  ~~~~\r\n<!-- - [ ] old -->\r\n<!--\r\n- [ ] template hint\r\n-->\r\n'
+# Today's gate blocked a top-level box wherever it stood; the other forms are read the same way.
+@test "a box in fenced code or a comment counts too, and the refusal says how to write an example" {
+  _body '### Pre-merge\r\n- [x] a\r\n\r\n```md\r\n  * [ ] example\r\n```\r\n'
+  _blocked "1 unchecked pre-merge item"
+  [[ "$output" == *"write an example as [_]"* ]]
+  _body '### Pre-merge\n<!--\n  - [ ] template hint\n-->\n'
+  _blocked "1 unchecked pre-merge item"
+  _body '### Pre-merge\n- [x] a\n```\n[_] example\n```\n'
   _passes
 }
 
@@ -200,6 +206,23 @@ _passes() { _gate; [ "$status" -eq 0 ] || { echo "$output"; return 1; }; }
   _blocked "1 unchecked pre-merge item"
   _body '### Pre-merge\nthe marker <!-- starts a comment\n- [ ] to do\n-->\n'
   _blocked "1 unchecked pre-merge item"
+}
+
+# Bodies in which GitHub shows the box although a fence or a comment seems to stand before it.
+@test "what looks like a fence or a comment hides no item" {
+  local body
+  for body in \
+    '## Intro\n\n    ```\n\n### Pre-merge\n- [ ] MUSTBLOCK\n\n```bash\ncmd\n```\n' \
+    '### Pre-merge\n1. run\n   ```\n   cmd\n- [ ] MUSTBLOCK\n\n```bash\nx\n```\n' \
+    '### Pre-merge\n<!-->\n- [ ] MUSTBLOCK\n<!-- end -->\n' \
+    '### Pre-merge\n<pre>\n```\n</pre>\n- [ ] MUSTBLOCK\n\n```\ny\n```\n' \
+    '### Pre-merge\n<details>\n```\n</details>\n\n- [ ] MUSTBLOCK\n\n```\ny\n```\n' \
+    '### Pre-merge\n  ```\ncmd\n  ```\n  - [ ] MUSTBLOCK\n\ndone\n' \
+    '### Pre-merge\n1. step\n\n- next\n  ```make\n  all:\n\techo hi\n  ```\n  - [ ] MUSTBLOCK\n\ndone\n' \
+    '### Pre-merge\n<b>Output:</b>\n```\na\n\nb\n```\n- [ ] MUSTBLOCK\n\n```\ny\n```\n'; do
+    _body "$body"
+    _blocked "1 unchecked pre-merge item" || { echo "passed: $body"; return 1; }
+  done
 }
 
 @test "without a push date the gate does not claim Copilot reviewed" {

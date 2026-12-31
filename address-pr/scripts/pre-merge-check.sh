@@ -72,47 +72,20 @@ function has-all-tests-job() {
 
 # Stdin: the PR description. Prints each unchecked task item of its pre-merge part: `[ ]` after -, *, +
 # or a number, at any indent. That part runs from a `### Pre-merge` heading to `### Post-merge` (no
-# Pre-merge heading: the whole text). Fenced code and HTML comments hold no items and no headings;
-# one that is never closed is read as ordinary text (better a refusal than an item nobody saw).
+# Pre-merge heading: the whole text). It does not try to read Markdown as GitHub does: a box in code or
+# in a comment counts too, so no fence or comment can hide one. A heading behind an odd number of fence
+# lines is taken for quoted text and moves nothing.
 function unchecked-items() {
   LC_ALL=C awk '
-    function take(line) {
-      if (line !~ /^[[:space:]]*([-*+]|[0-9]+[.)])[[:space:]]+\[[[:space:]]\]/) return
-      all[++na] = line
-      if (insec) sec[++ns] = line
-    }
     { sub(/\r$/, "") }
-    infence {
-      if ($0 ~ /^[[:space:]]*(```+|~~~+)[[:space:]]*$/) {
-        ind = match($0, /[^[:space:]]/) - 1; m = $0; gsub(/[[:space:]]/, "", m)
-        if (substr(m, 1, 1) == fc && length(m) >= fn && ind <= find + 3) { infence = 0; next }
-      }
-      held[++nh] = $0; next
+    /^[[:space:]]*(([-*+]|[0-9]+[.)])[[:space:]]+)?(```|~~~)/ && !/```.*```/ { fences++ }
+    /^ ? ? ?###+ Pre-merge/ && fences % 2 == 0 { insec = 1; seen = 1 }
+    /^### Post-merge/ && fences % 2 == 0 { insec = 0 }
+    /^[[:space:]]*([-*+]|[0-9]+[.)])[[:space:]]+\[[[:space:]]\]/ {
+      all[++na] = $0
+      if (insec) sec[++ns] = $0
     }
-    incom {
-      i = index($0, "-->")
-      if (i == 0) { held[++nh] = $0; next }
-      incom = 0; $0 = substr($0, i + 3)
-    }
-    match($0, /^[[:space:]]*(([-*+]|[0-9]+[.)])[[:space:]]+)?(```+|~~~+)/) {
-      head = substr($0, RSTART, RLENGTH); rest = substr($0, RSTART + RLENGTH)
-      m = head; sub(/^[^`~]*/, "", m); c = substr(m, 1, 1)
-      # a backtick fence has no backtick in its info string: ```x``` is inline code
-      if (!(c == "`" && index(rest, "`") > 0)) {
-        infence = 1; fc = c; fn = length(m); find = length(head) - length(m); nh = 0; next
-      }
-    }
-    {
-      # comments that open and close on this line; only one that starts a line runs on to later lines
-      while ((i = index($0, "<!--")) > 0 && (j = index(substr($0, i + 4), "-->")) > 0)
-        $0 = substr($0, 1, i - 1) substr($0, i + 4 + j + 2)
-      if ($0 ~ /^[[:space:]]*<!--/) { incom = 1; nh = 0; next }
-    }
-    /^ ? ? ?###+[[:space:]]+Pre-merge/ { insec = 1; seen = 1; next }
-    /^###[[:space:]]+Post-merge/ { insec = 0; next }
-    { take($0) }
     END {
-      if (infence || incom) for (k = 1; k <= nh; k++) take(held[k])
       if (seen) { for (k = 1; k <= ns; k++) print sec[k] } else { for (k = 1; k <= na; k++) print all[k] }
     }
   '
@@ -124,8 +97,9 @@ echo ""
 echo "1. CI status..."
 CI_EXIT=0
 CI_OUTPUT=$("$GH_SH" pr checks "$PR" --repo "$REPO" 2>&1) || CI_EXIT=$?
-# The state column of `gh pr checks` (name, state, time, link): pass, fail, pending, skipping or
-# cancel. Only that column decides: a check's name or link may say anything.
+# The state column of `gh pr checks` (name, state, time, link): pass, fail, pending or skipping (a
+# cancelled check reads fail in gh 2.108; cancel is kept for other versions). Only that column
+# decides: a check's name or link may say anything.
 CI_STATES="$(awk -F'\t' 'NF > 1 { print $2 }' <<<"$CI_OUTPUT")"
 # The rows of one state, for the report.
 function ci-rows() { awk -F'\t' -v s="$1" 'NF > 1 && $2 == s { print "     " $0 }' <<<"$CI_OUTPUT"; }
@@ -312,7 +286,7 @@ elif ! ITEMS=$(unchecked-items <<<"$BODY"); then
 elif [ -n "$ITEMS" ]; then
   echo "  ❌ $(grep -c '' <<<"$ITEMS") unchecked pre-merge item(s):"
   sed 's/^/     /' <<<"$ITEMS"
-  echo "     Do each and tick its box on the PR. An example belongs in a fenced code block; a step for after the merge under '### Post-merge'."
+  echo "     Do each and tick its box on the PR. Code and comments are read too: write an example as [_]. A step for after the merge goes under '### Post-merge', below a '### Pre-merge' heading."
   ERRORS=$((ERRORS + 1))
 else
   echo "  ✅ No unchecked pre-merge item"
