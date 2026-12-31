@@ -622,7 +622,7 @@ When escalating to the user via Slack, post with a call that returns the message
 
 ### Sending
 
-`DRIVE_ESCALATION_CHANNEL_ID` — the Slack channel_id escalations post to. Required, no baked-in default — resolved the same way as every other `~/.claude/.env`-backed var in this suite: already-exported wins, else `~/.claude/.env` (see `SLACK_STANDUP_CHANNEL` in `/slack replies`).
+`DRIVE_ESCALATION_CHANNEL_ID` — the Slack channel_id escalations post to. Required, no baked-in default — get it with `bash <skills-root>/ccxp/scripts/ritual-job.sh setting DRIVE_ESCALATION_CHANNEL_ID` (the environment, then the `.env` files; never open one).
 
 - If unset, do not let the `slack_send_message` call crash the `/drive` run and do not silently drop the escalation either: skip steps 1-2 below, log a clear `ERROR: DRIVE_ESCALATION_CHANNEL_ID not configured — cannot send escalation for T<id>` line, and record the escalation's message + type directly in the task file's status note in place of the `drive-threads.json` entry from step 3 — the escalation is surfaced in the task file, not lost.
 - The triggering condition still governs whether `/drive` stops or continues (see Escalation Rules below); only the Slack transport degrades, an escalation mechanism is not something that gets skipped with a one-line note the way a read-only search does.

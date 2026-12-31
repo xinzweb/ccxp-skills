@@ -11,7 +11,7 @@ Detail moved out of SKILL.md to keep its context budget (the skill-quality ratch
 | Message already has thread replies | `thread-state` `done` (a reply starts with `*RCA`) or `wait` (fresh ack only): stop; `continue`: proceed (step 2) |
 | Notification message has no run ID | Post a short "needs manual RCA input" thread reply and stop |
 | Run succeeded on retry before RCA ran, or the alert is a success/recovered/other-branch post | `alert-kind` exits 9 (no failure signal, success/recovered wording or other branch): no thread reply; report `not a failure alert` to the caller |
-| `/rca` itself errors (e.g., run not accessible) | Post the error to the thread so the channel isn't left hanging, after `labrun.sh check-text` passes it (no credential, no customer name) |
+| `/rca` itself errors (e.g., run not accessible) | Post the error to the thread so the channel isn't left hanging, after it passes both checks of `/rca` step 5.5 (`check-text` for a credential, the name check for a customer) |
 
 ## Grouping alerts (step 7)
 

@@ -18,7 +18,8 @@
 #       standup-id = SLACK_STANDUP_CHANNEL_ID; alerts = SLACK_AUTOMATION_ALERTS_CHANNEL_ID.
 #       Lookup order, first set wins per variable: exported, then each file of RITUAL_JOB_ENV_FILES
 #       (colon-separated; default the profile .env files, then $(pwd)/.env).
-#   ritual-job.sh setting CCXP_SLACK_CHANNEL|RETRO_SLACK_CHANNEL|METRICS_OWNER|METRICS_REPOS
+#   ritual-job.sh setting CCXP_SLACK_CHANNEL|RETRO_SLACK_CHANNEL|METRICS_OWNER|METRICS_REPOS|
+#                         DRIVE_ESCALATION_CHANNEL_ID
 #       Prints that one value, looked up the same way; exit 3 when unset. No other name
 #       is printed: the .env files also hold tokens.
 # Exit: 2 usage.
@@ -121,7 +122,7 @@ rj_channel() {
 rj_setting() {
   [ $# -eq 1 ] || _rj_die "usage: ritual-job.sh setting <NAME>"
   case "$1" in
-    CCXP_SLACK_CHANNEL|RETRO_SLACK_CHANNEL|METRICS_OWNER|METRICS_REPOS) ;;
+    CCXP_SLACK_CHANNEL|RETRO_SLACK_CHANNEL|METRICS_OWNER|METRICS_REPOS|DRIVE_ESCALATION_CHANNEL_ID) ;;
     *) _rj_die "not a setting this prints: $1" ;;
   esac
   _rj_lookup "$1" || { echo "ritual-job.sh: $1 not configured" >&2; return 3; }

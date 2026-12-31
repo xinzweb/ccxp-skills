@@ -185,6 +185,8 @@ def main(argv=None):
     ap.add_argument("--message-file", action="append", default=[])
     ap.add_argument("--text-file", action="append", default=[])
     ap.add_argument("--pii", action="store_true")
+    ap.add_argument("--text-only", action="store_true",
+                    help="check the given files alone, not the repository")
     args = ap.parse_args(argv)
 
     terms, aliases = load_entries()
@@ -228,7 +230,7 @@ def main(argv=None):
         if rx.search(path):
             hits.append(f"{label(path)}:name" + (f" ({sha})" if sha else ""))
 
-    try:
+    def scan_repository():
         rc, _ = git("rev-parse", "--verify", "-q", "HEAD", check=False)
         head = "HEAD" if rc == 0 else EMPTY_TREE
         _, diff = git("diff", "-U0", "--no-color", "--no-ext-diff", head)
@@ -270,6 +272,11 @@ def main(argv=None):
                     if args.pii:
                         for k in pii_kinds(text):
                             hits.append(f"commit {sha} message:{i} [pii:{k}]")
+        return 0
+
+    try:
+        if not args.text_only and scan_repository():
+            return 2
     except GitError as e:
         print(f"SENSITIVITY=blocked reason=git-{e}-failed")
         return 2

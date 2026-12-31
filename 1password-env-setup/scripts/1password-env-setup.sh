@@ -87,14 +87,15 @@ pes-ensure-gitignore() {
       */) probe="${entry}pid" ;;
       *) probe="$entry" ;;
     esac
-    git -C "$dir" check-ignore -q -- "$probe" && continue
+    # --no-index: judge the patterns; a committed hash file is tracked, not "not ignored"
+    git -C "$dir" check-ignore -q --no-index -- "$probe" && continue
     block="$block$entry"$'\n'
     probes="$probes $probe"
   done
   [ -n "$block" ] || return 0
   { [ ! -s "$dir/.gitignore" ] || printf '\n'; printf '%s' "$block"; } >>"$dir/.gitignore" || return 1
   for probe in $probes; do
-    git -C "$dir" check-ignore -q -- "$probe" || {
+    git -C "$dir" check-ignore -q --no-index -- "$probe" || {
       echo "error: $probe is still not ignored in $dir; add it to .gitignore, then run /env setup again." >&2
       return 1
     }

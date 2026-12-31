@@ -86,7 +86,7 @@ A user will notice:
 - `/env setup` adds `.env` and its state files to `.gitignore` before writing them, and stops when
   `.env` is tracked.
 - The identifier lint names a credential by its first four characters and length.
-- Skill evals run without the stored `gh`, git and SSH logins.
+- Skill evals run without the stored `gh` and git logins (git over SSH too).
 
 Left on purpose:
 

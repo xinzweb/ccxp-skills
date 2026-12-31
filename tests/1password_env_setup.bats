@@ -1219,6 +1219,18 @@ _full_setup() {
   [ "$(cat "$REPO/.gitignore")" = "$(printf '.env*\n!.env.tpl')" ]
 }
 
+@test "setup: committed hash files stop nothing and no line is added twice (T20261230-407320)" {
+  _git_setup
+  echo x >"$REPO/.env.sha256"; echo x >"$REPO/.env.tpl.sha256"
+  git -C "$REPO" add -f .env.sha256 .env.tpl.sha256
+  _full_setup
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  cp "$REPO/.gitignore" "$BATS_TEST_TMPDIR/first"
+  _full_setup
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  cmp "$REPO/.gitignore" "$BATS_TEST_TMPDIR/first"
+}
+
 @test "setup: a tracked .env gets no secrets written into it (T20261230-407320)" {
   _git_setup
   echo "FOO=example" >"$REPO/.env"

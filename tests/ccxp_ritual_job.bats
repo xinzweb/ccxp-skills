@@ -204,6 +204,19 @@ reuse() { run bash "$RJ" rca-reuse --now "$NOW" "$@"; }
   grep -q 'Never open or print an `.env` file' "$f"
 }
 
+@test "the standup checks an RCA reply before it posts it (T20261230-407320)" {
+  sed -n '/^##### 1.2.2a /,/^##### 1.2.3 /p' "$REPO_ROOT/ccxp/SKILL.md" >"$BATS_TEST_TMPDIR/s"
+  grep -q 'render-reply' "$BATS_TEST_TMPDIR/s"
+  grep -q 'sensitivity_check.py --text-only --text-file' "$BATS_TEST_TMPDIR/s"
+}
+
+@test "setting: the escalation channel the retro cross-checks (T20261230-407320)" {
+  DRIVE_ESCALATION_CHANNEL_ID=C0TESTESC run bash "$RJ" setting DRIVE_ESCALATION_CHANNEL_ID
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = C0TESTESC ]
+  grep -q 'ritual-job.sh setting DRIVE_ESCALATION_CHANNEL_ID' "$REPO_ROOT/drive/SKILL.md"
+}
+
 @test "channel: bad usage is exit 2" {
   run bash "$RJ" channel
   [ "$status" -eq 2 ]

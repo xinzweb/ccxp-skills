@@ -276,7 +276,9 @@ For each failed run that 1.2.1a did not answer with `reuse`, invoke `/rca <run-i
 - The token path requires `SLACK_BOT_TOKEN` and `SLACK_AUTOMATION_ALERTS_CHANNEL_ID` (`ritual-job.sh channel alerts`). With neither MCP nor the token, skip 1.2.2a with a one-line note (`1.2.2a skipped: no Slack access`) recorded next to the per-failure line; it doesn't fail the tick.
 - Finding the alert and the already-replied check happen in 1.2.1a, before 1.2.2; only runs that came back `run-rca` (or had no alert) get a reply here.
 
-1. **Post the reply.** Reuse `labrun-rca`'s Step 5 format exactly (error / root cause / classification / impact / action / log link). Don't invent a second format here — this automated path and a manually-pasted permalink through `/ci alert` are two entry points to the same behavior, and should read identically to whoever's watching the thread:
+1. **Post the reply.** Reuse `labrun-rca`'s Step 5 format exactly (error / root cause / classification / impact / action / log link). Don't invent a second format here — this automated path and a manually-pasted permalink through `/ci alert` are two entry points to the same behavior, and should read identically to whoever's watching the thread.
+
+   Render it with `labrun.sh render-reply` (exit 6: a token is in it; take it out), then run `python3 <skills-root>/gcpr/scripts/sensitivity_check.py --text-only --text-file <file>` on the reply in a temp file (a `HIT`: use the alias or "a customer"). Only then post:
 
    ```bash
    bash <skills-root>/_slack/webapi.sh post "$SLACK_AUTOMATION_ALERTS_CHANNEL_ID" "<RCA text>" "<matched .ts>"   # MCP: slack_send_message with thread_ts

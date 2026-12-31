@@ -4,10 +4,12 @@ skill_feedback.py. Run: python3 skill-conventions/scripts/test_skill_quality.py
 """
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import skill_eval
 import skill_feedback
@@ -376,6 +378,16 @@ class EvalEnvTest(unittest.TestCase):
         self.assertNotIn("stored", got.stdout)
         self.assertNotEqual(got.returncode, 0)
         self.assertEqual(self.git("config", "user.name").stdout.strip(), "kept")
+
+    def test_the_run_gets_that_environment(self):
+        done = subprocess.CompletedProcess([], 0, stdout="", stderr="")
+        with patch.object(skill_eval.subprocess, "run", return_value=done) as run, \
+                patch.dict(os.environ, {"GH_TOKEN": "x"}):
+            _, workdir = skill_eval.run_case({"prompt": "p"}, self.tmp)
+        shutil.rmtree(workdir)
+        cmd, env = run.call_args.args[0], run.call_args.kwargs["env"]
+        self.assertEqual(cmd[0], "claude")
+        self.assertEqual(env["GH_TOKEN"], skill_eval.NO_LOGIN)
 
     def test_ssh_offers_no_key(self):
         self.assertNotIn("SSH_AUTH_SOCK", self.env)

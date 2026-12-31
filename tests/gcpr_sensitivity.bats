@@ -29,6 +29,19 @@ _commit() { git add -A && git commit -q -m "$1"; }
   done
 }
 
+@test "--text-only checks the given text alone, in any folder (T20261230-407320)" {
+  local py="$REPO_ROOT/gcpr/scripts/sensitivity_check.py"
+  echo "talk to $TERM1 tomorrow" >untracked.md
+  echo "the build failed" >"$BATS_TEST_TMPDIR/msg"
+  SENSITIVE_NAMES_DENYLIST_FILE="$DL" run python3 -B "$py" --text-only --text-file "$BATS_TEST_TMPDIR/msg"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  echo "$TERM1 build failed" >"$BATS_TEST_TMPDIR/msg"
+  cd "$BATS_TEST_TMPDIR"
+  SENSITIVE_NAMES_DENYLIST_FILE="$DL" run python3 -B "$py" --text-only --text-file "$BATS_TEST_TMPDIR/msg"
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"msg:1"* && "$output" != *"$TERM1"* ]]
+}
+
 @test "sensitivity-check: an untracked file that cannot be read is not clean (T20261230-204727)" {
   [ "$(id -u)" != 0 ] || skip "root reads any file"
   echo "talk to $TERM1 tomorrow" >locked.md; chmod 000 locked.md
