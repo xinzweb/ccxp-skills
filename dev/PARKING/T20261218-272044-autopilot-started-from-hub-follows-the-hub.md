@@ -1,14 +1,15 @@
 ---
-status: In Progress
+status: Parked
 estimation: 1
 source: owner conversation, 2026-12-18 ("how to let the autopilot be able to follow the HUB when we start the autopilot from the hub repo")
 description: Design how an autopilot started from the hub repo itself follows dev/HUB.md: one hub_walk switch, one walk list (pins, then each member's queue.md), one cursor set
 related: [T20261218-198333, T20261218-423806, T20261218-419896, T20261218-280305, T20261218-364467, T20261218-218958, T20261218-386037, T20261218-275649]
 type: research
-claimed_by: cc1-9f320372:fd7d5337ac536656
-claimed_role: interactive
-claimed_session: 89c13ab7
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-14
+claimed_takeover_from:
 ---
 
 # T20261218-272044: Design how autopilot started from the hub repo follows the HUB
@@ -174,3 +175,7 @@ scheduled: 2026-12-14
 ## Skills invoked
 
 - `/task` (claim, file layout), `/design-score` (the structural score), `/address-pr` (merge gates).
+
+## Parked (2026-12-31)
+
+autopilot is off; the owner parked the hub walk on 2026-12-31 (84 go). Bring back when autopilot is switched on again for several repositories

@@ -1,5 +1,5 @@
 ---
-status: Open
+status: Parked
 estimation: 1
 depends_on: [T20261218-272044, T20261218-280305]
 source: design T20261218-272044 (owner: "979 option A", 2026-12-18; "n31, option B", 2026-12-19)
@@ -31,3 +31,7 @@ description: next-visit walks each member's queue.md tiers in ## Members order, 
 ## Done criteria
 
 - [ ] The listed tests exist, fail before the change and pass after; the repo's test suite is green.
+
+## Parked (2026-12-31)
+
+autopilot is off; the owner parked the hub walk on 2026-12-31 (84 go). Bring back when autopilot is switched on again for several repositories
