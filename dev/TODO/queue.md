@@ -6,6 +6,9 @@ Reordered by `/stage` (append to the end if missing) and `/top` (move to the
 front). It's a plain list — hand-editing the order is a fully valid way to
 reprioritize.
 
+- [T20261231-333234](T20261231-333234-a-secret-or-customer-name-gets-past-the-checks.md): A secret or customer name gets past the checks
+- [T20261231-251909](T20261231-251909-a-pull-request-can-merge-against-a-hold-without-review-or-on.md): A pull request can merge against a hold, without review, or on an unprotected branch
+- [T20261231-936709](T20261231-936709-a-github-call-runs-under-the-wrong-account-or-token.md): A GitHub call runs under the wrong account or token
 - [T20261226-801731](T20261226-801731-fixed-sleeps-in-tests.md): Replace the fixed sleeps in the tests with waits for a condition
 - [T20261224-145829](T20261224-145829-local-reading-scout-and-supervision.md): Local reading for the tools: map, reading list before a job, pilot, supervision
 - [T20261215-241086](T20261215-241086-verify-ask-rules-under-bypass-and-p-mode.md): Verify native ask rules under bypassPermissions and in an unattended -p run
@@ -28,3 +31,12 @@ reprioritize.
 - [T20261227-239504](T20261227-239504-bell-question-rule-corner-cases.md): Corner cases of the terminal bell's question rule
 - [T20261221-316289](T20261221-316289-remove-project-board-mirror.md): Remove the GitHub Project board mirror and the `project-pat` board path
 - [T20261231-146364](T20261231-146364-small-faults-found-while-working-30-and-31-december.md): Small faults found while working on 30 and 31 December
+- [T20261231-959746](T20261231-959746-a-run-deletes-posts-or-merges-what-nobody-asked-for.md): A run deletes, posts or merges what nobody asked for
+- [T20261231-283962](T20261231-283962-bus-notes-queued-jobs-ledger-rows-and-owner-orders-can-be-lo.md): Bus notes, queued jobs, ledger rows and owner orders can be lost
+- [T20261231-891167](T20261231-891167-claims-are-lost-refused-or-released-by-the-skills-themselves.md): Claims are lost, refused or released by the skills themselves
+- [T20261231-208674](T20261231-208674-skill-steps-leave-their-changes-uncommitted-or-in-the-user-s.md): Skill steps leave their changes uncommitted or in the user's clone
+- [T20261231-262543](T20261231-262543-pr-land-pr-address-and-the-support-gate-cannot-get-through-a.md): /pr land, /pr address and the support gate cannot get through as written
+- [T20261231-387256](T20261231-387256-jobs-routines-and-autopilot-cannot-do-or-record-what-they-ar.md): Jobs, routines and autopilot cannot do or record what they are told
+- [T20261231-174562](T20261231-174562-task-files-written-by-skills-fail-the-lint-duplicate-or-lose.md): Task files written by skills fail the lint, duplicate, or lose links
+- [T20261231-115790](T20261231-115790-scripts-fail-on-stock-macos.md): Scripts fail on stock macOS
+- [T20261231-354631](T20261231-354631-status-probe-and-triage-tools-report-a-wrong-result-as-fact.md): Status, probe and triage tools report a wrong result as fact

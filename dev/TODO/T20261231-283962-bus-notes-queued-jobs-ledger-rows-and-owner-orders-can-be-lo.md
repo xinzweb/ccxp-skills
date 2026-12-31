@@ -1,0 +1,34 @@
+---
+status: Open
+estimation: 1
+source: self-check 2026-12-31
+type: bug
+description: "Bus notes, queued jobs, ledger rows and owner orders can be lost"
+---
+
+# T20261231-283962: Bus notes, queued jobs, ledger rows and owner orders can be lost
+
+## Problem
+
+- A record is marked done, rewritten or left behind before its content has been delivered or carried over.
+- `_bus/bus.sh:1123` (medium; still open since 2026-12-30, line as of f95e4da8): A bus note can be lost for good. bus_take_prepare saves the note id in the cursor's recent_ids (old offset) before the note is printed. If the watcher gets a signal while preparing (the branch that says it leaves the note unread), or a delivery hook is killed before printing, the next delivery reads the note again, takes it for a duplicate and skips it silently. The window is narrow (the time of a few jq calls).
+  - Checked: called bus_take_prepare twice on a scratch mailbox with no print between: first count 1, second count 0 dup 1, and the commit then moved past the note; prepare code is unchanged
+- `_session/merge-slot.sh:68` (medium; new): Merging session slots silently leaves behind jobs that wait in the ledger queue. They are neither moved nor a reason to refuse, the merge says it is verified, and it tells the owner to trash the source folder, which holds the only live copy.
+  - Checked: Scratch slots with one queued job: merge-slot said verified and trash it when satisfied; the target ledger held no queued row.
+- `_session/migrate-isolation.sh:539` (medium; new): The one-time ledger migration drops jobs waiting in the queue: they get no plan row, no review line and are not counted as skipped, and the old ledger is renamed, so they are never dispatched.
+  - Checked: Ran the migration on a made-up ledger with one queued and one next row: applied, 'skipped rows: 0', the queued title is left only in the .migrated and backup files; the planner never reads .queued.
+- `hud/scripts/ledger.sh:319` (medium; still open since 2026-12-30, line as of f95e4da8): One field of the wrong type anywhere in an otherwise valid ledger file (for example a thread's task link written as a string) makes the whole ledger read as empty, and the next write replaces the file: Next items, running rows and counters are lost, with no backup and no warning. The decisions file is guarded against this; the ledger is not.
+  - Checked: Ran in a scratch ledger: a thread's links.tasks as a string made show report nothing, and next add then replaced the file (old Next items, running job and thread gone, no backup).
+- `drive/SKILL.md:65` (medium; new): The drive reply check marks every owner order as handled as soon as it is read, before any of it is carried out. A decision for a task this run does not work, or new scope raised in a standup reply, is never offered again and is lost.
+  - Checked: Read drive Phase 0.5 (resolves threads and marks every order read before Phase 1) against replies step 5 (unworked orders stay unmarked); pending.sh lists only unresolved, and ccxp says nothing reads resolved entries.
+- `_threads/threads.sh:45` (medium; new, caused by the mending of 30 and 31 December): The mend for the shared thread file fails once the repo has many worktrees (about 80 with long paths, a listing over about 16 KB). awk exits at the first blank line, git gets SIGPIPE, pipefail makes the pipeline fail and the script falls back to the folder-relative path. An escalation recorded in a linked worktree then lands inside that worktree: the reply check in the main clone does not see it and releasing the worktree deletes it, with exit 0 and no message.
+  - Checked: Scratch repo with 100 linked worktrees (listing 25 KB): threads add from a linked worktree exited 0 and wrote inside that worktree; list --unresolved in the main clone printed nothing.
+- `_threads/threads.sh:45` (low; new): In a submodule, the first entry of 'git worktree list' is the git directory, not the working tree, so the state file is now placed under the superproject's .git/modules/<name>/.claude/state. Entries written before the update in the submodule's own .claude/state are no longer read, so open escalations disappear from the reply check.
+
+## Wanted
+
+- Nothing is marked seen, handled or merged before it is delivered; a migration or slot merge carries queued jobs or refuses; an unreadable ledger is kept and reported, not overwritten; the thread file is found however many worktrees there are.
+
+## Test that is red today
+
+- BATS: a slot merge with a queued ledger job refuses or carries it; a ledger with one wrong-typed field survives the next write; a killed bus delivery leaves the note unread.

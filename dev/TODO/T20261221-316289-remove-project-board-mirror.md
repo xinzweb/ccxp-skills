@@ -13,6 +13,7 @@ related: T20261220-359794
 - **Type**: chore
 - Owner decision d265: "Project board is not used: no repo is added to the board or to sync-tasks; it should be retired".
 - ccxp-skills still ships the board code. Found by read-only research on 2026-12-20 (see synxdb-team T20261220-359794).
+- Self-check 2026-12-31: more reasons to retire it. With a Project token `actions/sync-tasks/sync.py:38` uses it for every issue call, `sync.py:758` overwrites the board's Start date, and `pr/verbs/address.md:414` sets Done for tasks that are not finished.
 
 ## Scope
 

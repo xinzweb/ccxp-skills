@@ -22,6 +22,8 @@ Each was tried on `main` (8c507033) on made-up repositories, or read in the file
 - `drive/scripts/task-ready.sh`: a task file whose slug starts with a digit (`T…-3d-printing.md`) is `no task file` (exit 3).
 - Persona, "CI failure response" (`agent-pairing/assets/ccxp-agent.md`): the listing names `--status failure` only; `ci-failure.md` also names `timed_out` and `startup_failure`. The owner knows and did not object.
 - `secrets-check/scripts/secrets-check.sh`: says `clean` about a committed binary file it did not read.
+- Self-check 2026-12-31: the default branch is still assumed to be `main` in `pr/verbs/land.md:80`, `task/verbs/top.md:37` and `cleanup-branch/scripts/cleanup-branch.sh:62`; in such a repo `/pr land`, `/task top` and `/pr cleanup` fail.
+- Self-check 2026-12-31: `address-pr/scripts/pre-merge-check.sh:151` likewise passes a code PR as `docs-only` when no check is registered yet and the repo has no job named `all-tests`, so `/pr address` can merge before CI has started.
 
 ## Wanted
 
