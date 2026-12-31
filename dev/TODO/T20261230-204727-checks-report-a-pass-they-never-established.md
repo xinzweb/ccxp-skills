@@ -150,5 +150,6 @@ The rest is filed as T20261231-425455.
 What a user will notice:
 
 - `/pr address` says `unknown` for a pull request `gh` cannot read, and the support gate says `BLOCKED: support gate cannot read PR #N`: check `gh auth status` and the network, then retry
+- With `PROJECT_PAT` or `SESSION_TOKEN` exported and unable to read the repository, the entry gate says `unknown` for a tracked pull request: the claim was not read. Unset it for `/pr address`, or give it read access
 - `SENSITIVITY=blocked reason=...-unreadable`: give a file that exists
 - `SECRETS=blocked reason=git-...-failed`: mend the repository (a broken index or a missing object), then run again

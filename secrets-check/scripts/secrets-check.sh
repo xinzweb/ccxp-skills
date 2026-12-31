@@ -30,7 +30,7 @@ function secrets-check-fallback() {
   # NUL-separated: a quoted name (any non-ASCII one by default) is no file and would be skipped
   while IFS= read -r -d '' f; do
     [[ -f "$f" ]] || continue
-    add="$(sed 's/^/+/' "$f")" || { echo "secrets-check: cannot read an untracked file; nothing was checked: $f" >&2; return 2; }
+    add="$(LC_ALL=C sed 's/^/+/' "$f")" ||{ echo "secrets-check: cannot read an untracked file; nothing was checked: $f" >&2; return 2; }
     diff+=$'\n'"$add"
   done < <(git ls-files -o -z --exclude-standard)
   local entry

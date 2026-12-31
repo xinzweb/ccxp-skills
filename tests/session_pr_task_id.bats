@@ -13,6 +13,7 @@
 load test_helper
 setup() {
   source "$REPO_ROOT/_session/_lib.sh"
+  unset SESSION_TOKEN PROJECT_PAT # the fallback they open would reach the real gh
 }
 
 @test "a PR that cannot be read is a failed lookup, not a PR without a task (T20261230-204727)" {
