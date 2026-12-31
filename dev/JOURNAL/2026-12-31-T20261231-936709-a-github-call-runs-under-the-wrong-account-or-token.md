@@ -1,12 +1,12 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: self-check 2026-12-31
 type: bug
 description: "A GitHub call runs under the wrong account or token"
-claimed_by: cc1-9f320372:1fc46c9455001643
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-28
 ---
 
@@ -49,3 +49,14 @@ scheduled: 2026-12-28
 
 - `GITHUB_TOKEN` alone is still replaced by the folder's account, as before; set `GH_TOKEN` to choose.
 - The next release should raise `_gh/go/VERSION`, so that other machines are told to rebuild.
+
+## Closed (2026-12-31)
+
+- Shipped in the pull request that holds this close. Every finding is mended.
+- Quality regression (shellcheck_info,max_fn_lines,file_loc): the numbers are compared with another task's record over other files; this change adds 13 lines to `_session/_lib.sh` and a few test cases.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no as a skill; red tests written and seen red before each mend
+- Diagnose (`ccxp-skills:diagnose`): no
+- Verification (`/check done`): no as a skill; suites and Go tests run, listed in the pull request
