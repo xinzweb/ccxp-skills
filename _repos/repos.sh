@@ -130,7 +130,7 @@ function repos-write-atomic() {
   f="$(link-target "$1")" || return 1   # a linked registry stays a link
   mkdir -p "$(dirname "$f")"
   tmp="$(mktemp "$(dirname "$f")/.ccxp-repos.XXXXXX")"
-  cat >"$tmp" && mv "$tmp" "$f"
+  cat >"$tmp" && link-mode "$1" "$tmp" && mv "$tmp" "$f"
 }
 
 # --- walking ---------------------------------------------------------------

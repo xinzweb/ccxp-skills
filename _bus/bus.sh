@@ -690,12 +690,14 @@ function bus_known_anchors() {
 # the old one. [auto]: "clear" removes the "auto" key (the owner takes the config over), "true" / "false" set it, empty leaves it as it is.
 function bus_write_cfg() {
   local cfg="$1" tmp
-  mkdir -p "$(dirname "$cfg")" || return 1
   cfg="$(link-target "$cfg")" || return 1   # a linked config stays a link
+  mkdir -p "$(dirname "$cfg")" || return 1
   tmp="$(umask 077; mktemp "$(dirname "$cfg")/.config.XXXXXX")" || return 1
   # keep every other key (allow_from, retention_days, ...): a rename must not turn an allowlist into "allow everyone"
   if jq -n --arg n "$2" --arg l "${3:-}" --arg a "${4:-}" --slurpfile old <(cat "$cfg" 2>/dev/null; true) '(($old[0] // {}) | if type == "object" then . else {} end) + (if $n != "" then {name: $n} else {} end) + (if $l != "" then {label: $l} else {} end)
-      | if $a == "clear" then del(.auto) elif $a == "true" then .auto = true elif $a == "false" then .auto = false else . end' > "$tmp"; then mv -f "$tmp" "$cfg"; else rm -f "$tmp"; return 1; fi
+      | if $a == "clear" then del(.auto) elif $a == "true" then .auto = true elif $a == "false" then .auto = false else . end' > "$tmp"; then
+    link-mode "$1" "$tmp" && mv -f "$tmp" "$cfg"
+  else rm -f "$tmp"; return 1; fi
 }
 
 # bus_rename_registry <root> <old> <new>: carry this profile's registry entry and mailboxes from <old> to <new> (T20261213-359208).
@@ -957,6 +959,7 @@ function bus_auto_init() {
   if [[ -d "$root" ]]; then msg="$(bus_unsafe "$root")" || { bus_auto_warn "ccxp bus: off, $msg"; return 1; }
   elif bus_path_synced "$root"; then bus_auto_warn "ccxp bus: off, the bus folder sits in a synced folder ($root)"; return 1; fi
   bus_init_tree "$root" || return 1
+  cfg="$(link-target "$cfg")" || return 1
   mkdir -p "$(dirname "$cfg")" 2>/dev/null || return 1
   tmp="$(umask 077; mktemp "$(dirname "$cfg")/.config.XXXXXX")" || return 1
   if jq -n --arg n "$name" '{name: $n, auto: true}' > "$tmp" 2>/dev/null; then mv -n "$tmp" "$cfg"; fi # mv -n: a config made meanwhile wins

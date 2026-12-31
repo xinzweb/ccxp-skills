@@ -2472,9 +2472,11 @@ _pd_stall() { AUTOPILOT_NOW="$1" _ap visit T20260101-000001 stalled "waits on th
 @test "config-set writes through a linked config file (T20261230-172672)" {
   echo '{"keep_me": 1}' >"$BATS_TEST_TMPDIR/real-config.json"
   ln -s "$BATS_TEST_TMPDIR/real-config.json" "$BATS_TEST_TMPDIR/linked-config.json"
+  chmod 640 "$BATS_TEST_TMPDIR/real-config.json"
   AUTOPILOT_CONFIG_FILE="$BATS_TEST_TMPDIR/linked-config.json" run _ap config-set daily_cycle_cap 2
   [ "$status" -eq 0 ]
   [ -L "$BATS_TEST_TMPDIR/linked-config.json" ]
+  [ "$(stat -c %a "$BATS_TEST_TMPDIR/real-config.json" 2>/dev/null || stat -f %Lp "$BATS_TEST_TMPDIR/real-config.json")" = "640" ]
   [ "$(jq -r .daily_cycle_cap "$BATS_TEST_TMPDIR/real-config.json")" = "2" ]
   [ "$(jq -r .keep_me "$BATS_TEST_TMPDIR/real-config.json")" = "1" ]
 }

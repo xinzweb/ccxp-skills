@@ -126,9 +126,19 @@ def load(path, explicit=False):
     return data
 
 
+def has_comment(text):
+    """A comment stands between two tokens; a # inside a value does not count."""
+    end = 0
+    for token in yaml.scan(text):
+        if "#" in text[end:token.start_mark.index]:
+            return True
+        end = max(end, token.end_mark.index)
+    return "#" in text[end:]
+
+
 def keep_comments(path, text):
     """The re-dump drops comments: keep a copy of a file that has them, and name it."""
-    if not re.search(r"(^|\s)#", text, re.M):
+    if not has_comment(text):
         return
     stem = "%s.bak-%s" % (path, datetime.datetime.now().strftime("%Y%m%d-%H%M%S"))
     copy, n = stem, 0
@@ -156,7 +166,8 @@ def save(path, rules):
     try:
         with os.fdopen(fd, "w") as out:
             yaml.safe_dump(rules, out, sort_keys=False, default_flow_style=False, allow_unicode=True)
-        os.chmod(tmp, 0o600)
+        linked = os.path.islink(path) and os.path.exists(real)  # its mode is the user's
+        os.chmod(tmp, os.stat(real).st_mode & 0o777 if linked else 0o600)
         os.replace(tmp, real)
     except BaseException:
         if os.path.exists(tmp):

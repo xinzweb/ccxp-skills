@@ -21,6 +21,14 @@ function link-target() {
   printf '%s\n' "$path"
 }
 
+# link-mode <path> <new file>: where <path> is a link, give <new file> the target's mode, so the write keeps it.
+function link-mode() {
+  [ -L "$1" ] && [ -e "$1" ] || return 0
+  local mode
+  mode="$(stat -L -c %a "$1" 2>/dev/null || stat -L -f %Lp "$1")" || return 1
+  chmod "$mode" "$2"
+}
+
 # keep-copy-ignore <copy path>: git must not offer it for a commit. Nothing to do outside a work tree.
 # .git/info/exclude first: no checkout or stash takes it back. An earlier `!` pattern in a
 # .gitignore beats it; only the last line of the .gitignore beside the file beats that one

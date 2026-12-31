@@ -711,8 +711,10 @@ no_bus_clause() {
   mkdir -p "$CLAUDE_CONFIG_DIR"
   echo '{}' >"$BATS_TEST_TMPDIR/registry.json"
   ln -s "$BATS_TEST_TMPDIR/registry.json" "$REG"
+  chmod 640 "$BATS_TEST_TMPDIR/registry.json"
   run bash "$REPOS" scan "$ROOT"
   [ "$status" -eq 0 ]
   [ -L "$REG" ]
+  [ "$(stat -c %a "$BATS_TEST_TMPDIR/registry.json" 2>/dev/null || stat -f %Lp "$BATS_TEST_TMPDIR/registry.json")" = "640" ]
   [ "$(jq -r '.repos[].path' "$BATS_TEST_TMPDIR/registry.json")" = "$ROOT/real" ]
 }

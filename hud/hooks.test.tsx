@@ -2,6 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { LAST_ROUND_GRAY } from './fill'
 import { USER_TEXT_COLOR } from './config'
+import { SCOPE_USER, VERSION_SHOW, WRITE } from './configure'
 import { formatResetShort } from './model'
 
 const HELPER = JSON.stringify({
@@ -1156,4 +1157,16 @@ test('no ci configured: the band is one row and nothing is highlighted', async (
   // One band row. The engine now also wraps the composed parts in an outer column, so count rows, not every Box.
   expect((await band.findAll({ type: 'Box' })).filter((b: any) => b.props?.flexDirection === 'row').length).toBe(1)
   await band.unmount()
+})
+
+test('/hud config does not write over a settings file it cannot read', async ($: any, on: any) => {
+  const w = fresh()
+  w.unreadable = true
+  world($, on, w)
+  const answers = ['nightly.yml', VERSION_SHOW, 'keep', SCOPE_USER, WRITE]
+  on('tool.call', { tool: 'AskUserQuestion' }, (_: any, e: any) => ({ result: { questions: e.questions, answers: { [e.questions[0].question]: answers.shift() } } }))
+  await $.session.start(START)
+  const out = await $.command.run({ command: 'hud', args: 'config edit' })
+  expect(out.text).toMatch(/failed|left alone/)
+  expect(w.writes.some(x => x.path.endsWith('ccxp-hud.json'))).toBe(false)
 })

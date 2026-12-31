@@ -1602,7 +1602,7 @@ _ap_config_write() {
       || { echo "config: $f is not a JSON object; fix or move it first" >&2; return 2; }
   fi
   ( umask 077; printf '%s' "$cur" | jq "$@" > "$tmp" ) || { rm -f "$tmp"; return 1; }
-  chmod 600 "$tmp" && mv "$tmp" "$f"
+  chmod 600 "$tmp" && link-mode "$(ap-config-file)" "$tmp" && mv "$tmp" "$f"
 }
 
 ap-config-set() {

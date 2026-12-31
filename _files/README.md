@@ -9,5 +9,5 @@ A script that writes over a file the user wrote keeps it first (T20261230-172672
 | `keep-copy.sh target <path>` | the file a symlink ends at, so that a write keeps the link |
 
 - Exit 1 means no copy was kept: do not write.
-- Sourceable: `keep-copy`, `link-target`.
+- Sourceable: `keep-copy`, `link-target`, and `link-mode <path> <new file>` (the linked target's mode for the file that replaces it).
 - `refresh-env.sh` is installed into other repos on its own and has its own copy step.

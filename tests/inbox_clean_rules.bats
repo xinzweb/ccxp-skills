@@ -286,9 +286,11 @@ assert d[3]["subject"]=="Q&A <1>" and d[3]["label"]=="Vendors/A B", d[3]
   { echo "# why these rules"; cat "$BATS_TEST_TMPDIR/rules.yml"; } >"$BATS_TEST_TMPDIR/rules.tmp"
   mv "$BATS_TEST_TMPDIR/rules.tmp" "$BATS_TEST_TMPDIR/rules.yml"
   ln -s "$BATS_TEST_TMPDIR/rules.yml" "$CCXP_INBOX_RULES_FILE"
+  chmod 640 "$BATS_TEST_TMPDIR/rules.yml"
   run bash "$IC" rules add --name one --to a@example.com --action label --label One
   [ "$status" -eq 0 ]
   [ -L "$CCXP_INBOX_RULES_FILE" ]
+  [ "$(mode "$BATS_TEST_TMPDIR/rules.yml")" = "640" ]
   grep -q "name: one" "$BATS_TEST_TMPDIR/rules.yml"
   local copy
   copy="$(ls "$CCXP_INBOX_RULES_FILE".bak-*)"   # beside the profile's file, not in the linked folder
@@ -298,4 +300,13 @@ assert d[3]["subject"]=="Q&A <1>" and d[3]["label"]=="Vendors/A B", d[3]
   run bash "$IC" rules add --name two --to b@example.com --action label --label Two
   grep -q "# why these rules" "$copy"
   [ "$(ls "$CCXP_INBOX_RULES_FILE".bak-* | wc -l | tr -d ' ')" = 1 ]
+}
+
+@test "a # inside a value is no comment: no copy (T20261230-172672)" {
+  seed
+  run bash "$IC" rules add --name inv --from-domain vendor.example.com --subject-contains 'Invoice #4' --action archive
+  [ "$status" -eq 0 ]
+  run bash "$IC" rules add --name two --to b@example.com --action label --label Two
+  [ "$status" -eq 0 ]
+  [ -z "$(find "$(dirname "$CCXP_INBOX_RULES_FILE")" -name '*.bak-*')" ]
 }
