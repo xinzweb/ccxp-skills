@@ -28,5 +28,6 @@ if [ -n "${PREVIEW_PID:-}" ] && kill -0 "$PREVIEW_PID" 2>/dev/null; then
   echo "Preview (pid $PREVIEW_PID) stopped."
 fi
 
-[ -z "${LOCK:-}" ] || rm -f "$LOCK"
+# release the port only if the lock is still this preview's
+if [ -n "${LOCK:-}" ] && [ "$(readlink "$LOCK" 2>/dev/null || true)" = "${PREVIEW_PID:-}" ]; then rm -f "$LOCK"; fi
 rm -f "$ENV_FILE"

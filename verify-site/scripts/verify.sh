@@ -105,7 +105,7 @@ record build pass "built $SHA" >/dev/null
 # 2. Discover routes: the sitemap and the routes of the settings; without either, the home page's links.
 # Sitemap loc URLs use the production origin (site: config in the framework), not our preview
 # origin: every loc is rewritten to its path.
-extract-locs() { tr -d '\n' < "$1" | sed 's#<loc>#\n<loc>#g' | grep -oE '<loc>[^<]+' | sed 's#<loc>##' || true; }
+extract-locs() { tr -d '\n' < "$1" | sed -E 's#<!\[CDATA\[##g; s#\]\]>##g' | sed 's#<loc>#\n<loc>#g' | grep -oE '<loc>[^<]+' | sed 's#<loc>##' || true; }
 fetch() { curl -s -o "$2" -w '%{http_code}' "$URL$1" || true; } # <path> <file> -> HTTP code
 no-routes() { refuse 6 "$1, so the routes are not known"; }
 
@@ -115,7 +115,7 @@ locs() {
   all="$(extract-locs "$2" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//' | { grep -v '^$' || true; })"
   got="$(grep -c . <<<"$all" || true)"
   [ "$got" = "$(grep -o '<loc>' "$2" | grep -c . || true)" ] || no-routes "the sitemap $1 holds an address that cannot be read"
-  printf '%s\n' "$all"
+  [ -z "$all" ] || printf '%s\n' "$all"   # an empty sitemap adds no line, so the crawl still runs
 }
 
 # sitemap <path>: the sitemap there goes to $found. NO_SITEMAP=1 when there is none: a 404, or a page
@@ -148,7 +148,8 @@ sitemap() {
 
 # links <page>: the paths of its <a href> links that are pages of this site.
 links() {
-  { tr '\n' ' ' < "$1" | grep -oE '<a[[:space:]][^>]*>' || true; } \
+  # a quoted value may hold ">", so the tag does not end at the first one
+  { tr '\n' ' ' < "$1" | grep -oE "<a[[:space:]]([^>\"']|\"[^\"]*\"|'[^']*')*>" || true; } \
     | { grep -oE "[[:space:]]href=[\"']/[^\"']*" || true; } \
     | sed -E "s/^[[:space:]]href=[\"']//; s/[?#].*$//" \
     | { grep -v '^//' || true; } \

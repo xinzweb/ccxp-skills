@@ -784,7 +784,7 @@ results() { cat "$(run_folder)/verify-site-results.ndjson"; }
   local bad
   e2e_setup
   printf '<sitemapindex><loc>https://prod.example/sitemap-0.xml</loc></sitemapindex>' > "$FAKE_CURL_DIR/sitemap-index.xml"
-  for bad in '<!doctype html><html></html>' '<urlset><loc><![CDATA[https://prod.example/x]]></loc></urlset>' \
+  for bad in '<!doctype html><html></html>' '<urlset><loc></loc></urlset>' \
     '<sitemapindex><loc>https://prod.example/sitemap-1.xml</loc></sitemapindex>'; do
     printf '%s' "$bad" > "$FAKE_CURL_DIR/sitemap-0.xml"
     run_verify
@@ -794,10 +794,59 @@ results() { cat "$(run_folder)/verify-site-results.ndjson"; }
 
 @test "verify.sh: an index that holds an address it cannot read stops the run" {
   e2e_setup
-  printf '<sitemapindex><loc><![CDATA[https://prod.example/sitemap-0.xml]]></loc></sitemapindex>' > "$FAKE_CURL_DIR/sitemap-index.xml"
+  printf '<sitemapindex><loc><b>x</b></loc></sitemapindex>' > "$FAKE_CURL_DIR/sitemap-index.xml"
   run_verify
   [ "$status" -eq 6 ]
   refute_calls "$FAKE_GH_LOG" '^pr edit'
+}
+
+@test "verify.sh: addresses in CDATA are read" {
+  e2e_setup
+  printf '<urlset><loc><![CDATA[https://prod.example/blog/]]></loc></urlset>' > "$FAKE_CURL_DIR/sitemap.xml"
+  run_verify
+  [ "$(results | jq -r 'select(.check == "discovery") | .routes | join(" ")')" = "/ /blog/" ]
+}
+
+@test "verify.sh: an empty sitemap does not switch the crawl off" {
+  e2e_setup
+  printf '<urlset></urlset>' > "$FAKE_CURL_DIR/sitemap.xml"
+  printf '<a href="/blog/">b</a>' > "$FAKE_CURL_DIR/ROOT"
+  run_verify
+  [[ "$output" == *"Discovered 2 routes from crawl"* ]]
+}
+
+@test "verify.sh: a link is found behind a '>' inside an attribute" {
+  e2e_setup
+  rm "$FAKE_CURL_DIR/sitemap.xml"
+  printf '%s' '<a class="[&>svg]:w-4" x-on:click='\''() => go()'\'' href="/blog/">b</a>' > "$FAKE_CURL_DIR/ROOT"
+  run_verify
+  [[ "$output" == *"Discovered 2 routes from crawl"* ]]
+}
+
+@test "preview-up: a dead run's port lock is taken over by one run at a time" {
+  fake_curl; fake_npm
+  : > "$FAKE_CURL_DIR/ROOT"
+  local d lock="$BATS_TEST_TMPDIR/verify-site-port-4321.lock"; d="$(site_project)"
+  ln -s 999999999 "$lock"
+  mkdir "$lock.reclaim"    # another run is in the middle of taking it over
+  run bash -c "cd '$d' && bash '$SCR/preview-up.sh'"
+  [ "$status" -eq 3 ]
+  rmdir "$lock.reclaim"
+  run bash -c "cd '$d' && bash '$SCR/preview-up.sh'"
+  [ "$status" -eq 0 ]
+  [ ! -e "$lock.reclaim" ]
+  bash "$SCR/preview-down.sh"
+  [ ! -L "$lock" ]
+}
+
+@test "preview-down: a port lock that another run holds by now is left alone" {
+  fake_curl; fake_npm
+  : > "$FAKE_CURL_DIR/ROOT"
+  local d lock="$BATS_TEST_TMPDIR/verify-site-port-4321.lock"; d="$(site_project)"
+  bash -c "cd '$d' && bash '$SCR/preview-up.sh'" >/dev/null
+  rm "$lock"; ln -s "$$" "$lock"
+  bash "$SCR/preview-down.sh"
+  [ "$(readlink "$lock")" = "$$" ]
 }
 
 @test "verify.sh: a git setting does not hide a file that is not committed" {

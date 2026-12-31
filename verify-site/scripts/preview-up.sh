@@ -73,14 +73,22 @@ PORT="${BASH_REMATCH[4]}"
 # One verify-site run per port: two that start together would both find it free, and one would then
 # check the other's site. The lock is a link whose target is the pid of its holder.
 LOCK="${VERIFY_SITE_LOCKS:-/tmp}/verify-site-port-$PORT.lock"
+held() { # refuse when a live process holds the lock
+  local holder
+  holder="$(readlink "$LOCK" 2>/dev/null || true)"
+  [ -n "$holder" ] && kill -0 "$holder" 2>/dev/null || return 0
+  echo "error: another verify-site run (pid $holder) holds port $PORT. Wait for it, or set preview.url and preview.start to a free port." >&2
+  exit 3
+}
 if ! ln -sn "$$" "$LOCK" 2>/dev/null; then
-  HOLDER="$(readlink "$LOCK" 2>/dev/null || true)"
-  if [ -n "$HOLDER" ] && kill -0 "$HOLDER" 2>/dev/null; then
-    echo "error: another verify-site run (pid $HOLDER) holds port $PORT. Wait for it, or set preview.url and preview.start to a free port." >&2
-    exit 3
-  fi
+  held
+  # a dead run's lock: only the run that can make this folder may replace it
+  mkdir "$LOCK.reclaim" 2>/dev/null || { echo "error: another run is taking over port $PORT. If none is, remove $LOCK.reclaim." >&2; exit 3; }
+  trap 'rmdir "$LOCK.reclaim"' EXIT
+  held
   rm -f "$LOCK"
   ln -sn "$$" "$LOCK" || { echo "error: cannot lock port $PORT ($LOCK)." >&2; exit 3; }
+  rmdir "$LOCK.reclaim"
 fi
 unlock() { rm -f "$LOCK"; }
 trap unlock EXIT
@@ -104,8 +112,8 @@ for i in $(seq 1 60); do
     echo "Preview up (pid $PREVIEW_PID) at $URL"
     # the preview holds the port from here; preview-down.sh releases it
     trap - EXIT
-    rm -f "$LOCK"
-    ln -sn "$PREVIEW_PID" "$LOCK"
+    ln -sn "$PREVIEW_PID" "$LOCK.$$"
+    mv -f "$LOCK.$$" "$LOCK"   # a rename, so the lock is never missing in between
     exit 0
   fi
   if ! kill -0 "$PREVIEW_PID" 2>/dev/null; then

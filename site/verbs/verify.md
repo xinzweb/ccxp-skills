@@ -61,7 +61,7 @@ One call does everything: reads `.verify-site.json`, installs what is missing, b
 | `2` | a setting or a usage error | fix `.verify-site.json` |
 | `3`, `4` | the preview did not start: port taken, server died or never answered | free the port or set another; run again |
 | `5` | the checkout or the PR is not at the head | step 2 |
-| `6` | the routes could not be read (sitemap, or the home page when there is neither sitemap nor `routes`) | fix it or list `routes`; run again |
+| `6` | the routes could not be read | a sitemap that is broken: mend it (`routes` does not replace it). Neither sitemap nor `routes`, and `/` does not answer 200: list `routes` |
 
 ### 5. What ticks a box
 
