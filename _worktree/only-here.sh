@@ -105,7 +105,7 @@ function _oh_commit() {
 # oh_held <repo> <branch>: the worktree that has the branch checked out, if any.
 function oh_held() {
   git -C "$1" worktree list --porcelain 2>/dev/null \
-    | awk -v want="branch refs/heads/$2" '/^worktree /{p=substr($0,10)} $0==want{print p; exit}'
+    | awk -v want="branch refs/heads/$2" '/^worktree /{p=substr($0,10)} $0==want && !found{print p; found=1}'
 }
 
 function oh_branch() {

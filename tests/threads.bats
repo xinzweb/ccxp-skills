@@ -7,6 +7,24 @@ load test_helper
 THREADS="$REPO_ROOT/_threads/threads.sh"
 PRUNE="$REPO_ROOT/ccxp/scripts/prune-drive-threads.sh"
 
+# a git that lists far more worktrees than one pipe buffer holds
+long_worktree_list() {
+  mkdir -p "$BATS_TEST_TMPDIR/bin"
+  cat > "$BATS_TEST_TMPDIR/bin/git" <<'GIT'
+#!/usr/bin/env bash
+printf 'worktree /main/clone\nHEAD 0\nbranch refs/heads/main\n\n'
+for ((i = 0; i < 3000; i++)); do printf 'worktree /main/clone/.claude/worktrees/t%d\nHEAD 0\ndetached\n\n' "$i"; done
+GIT
+  chmod +x "$BATS_TEST_TMPDIR/bin/git"
+}
+
+@test "the state file stays the main clone's, however long the worktree list is (T20261231-283962)" {
+  long_worktree_list
+  run env -u THREADS_FILE PATH="$BATS_TEST_TMPDIR/bin:$PATH" bash -c "source '$THREADS'; echo \"\$TH_FILE\""
+  [ "$status" -eq 0 ]
+  [ "$output" = "/main/clone/.claude/state/drive-threads.json" ]
+}
+
 setup() {
   F="$BATS_TEST_TMPDIR/state/drive-threads.json"
   export NOW=2026-10-30T12:00:00Z

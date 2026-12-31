@@ -42,7 +42,8 @@ source "$_TH_DIR/../_date/date.sh"
 # th_default_file: the state file of the main working tree (a bare repo's first entry has no checkout)
 function th_default_file() {
   local root
-  root="$(git worktree list --porcelain 2>/dev/null | awk 'NR==1 && /^worktree /{w=substr($0,10)} $0=="bare"{w=""} NF==0{exit} END{print w}')" || root=""
+  # awk reads the whole list: leaving early breaks the pipe once the list is long, and pipefail drops the answer
+  root="$(git worktree list --porcelain 2>/dev/null | awk 'NR==1 && /^worktree /{w=substr($0,10)} !past && $0=="bare"{w=""} NF==0{past=1} END{print w}')" || root=""
   printf '%s.claude/state/drive-threads.json' "${root:+$root/}"
 }
 TH_FILE="${THREADS_FILE:-$(th_default_file)}"

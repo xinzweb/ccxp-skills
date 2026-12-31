@@ -1,12 +1,12 @@
 ---
-status: In Progress
+status: Open
 estimation: 1
 source: self-check 2026-12-31
 type: bug
 description: "Bus notes, queued jobs, ledger rows and owner orders can be lost"
-claimed_by: cc1-9f320372:1fc46c9455001643
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-28
 ---
 
@@ -27,6 +27,7 @@ scheduled: 2026-12-28
   - Checked: Read drive Phase 0.5 (resolves threads and marks every order read before Phase 1) against replies step 5 (unworked orders stay unmarked); pending.sh lists only unresolved, and ccxp says nothing reads resolved entries.
 - `_threads/threads.sh:45` (medium; new, caused by the mending of 30 and 31 December): The mend for the shared thread file fails once the repo has many worktrees (about 80 with long paths, a listing over about 16 KB). awk exits at the first blank line, git gets SIGPIPE, pipefail makes the pipeline fail and the script falls back to the folder-relative path. An escalation recorded in a linked worktree then lands inside that worktree: the reply check in the main clone does not see it and releasing the worktree deletes it, with exit 0 and no message.
   - Checked: Scratch repo with 100 linked worktrees (listing 25 KB): threads add from a linked worktree exited 0 and wrote inside that worktree; list --unresolved in the main clone printed nothing.
+  - **Done 2026-12-31**: awk now reads the whole list. A user will notice: an escalation recorded in a linked worktree is in the clone's file again; one already written inside a worktree is not moved. Same pattern: `oh_held` (`_worktree/only-here.sh`) could stop a branch cleanup the same way and is mended; `drive/scripts/post-merge.sh` also leaves early but runs without `set -e`, so its value is right.
 - `_threads/threads.sh:45` (low; new): In a submodule, the first entry of 'git worktree list' is the git directory, not the working tree, so the state file is now placed under the superproject's .git/modules/<name>/.claude/state. Entries written before the update in the submodule's own .claude/state are no longer read, so open escalations disappear from the reply check.
 
 ## Wanted

@@ -11,6 +11,14 @@ SP="$REPO_ROOT/ccxp/scripts/sync-and-prune-branches.sh"
 SI="$REPO_ROOT/_worktree/self-isolate.sh"
 OH="$REPO_ROOT/_worktree/only-here.sh"
 
+@test "the holder of a branch is named however long the worktree list is (T20261231-283962)" {
+  run bash -c "set -euo pipefail; source '$OH'
+    git() { printf 'worktree /w/first\nbranch refs/heads/b\n\n'; local i; for ((i = 0; i < 3000; i++)); do printf 'worktree /w/t%d\ndetached\n\n' \$i; done; }
+    held=\"\$(oh_held . b)\"; echo \"\$held\""
+  [ "$status" -eq 0 ]
+  [ "$output" = "/w/first" ]
+}
+
 setup() {
   unset WS_NO_ISOLATE DRIVE_NO_ISOLATE
   export CCXP_TRASH_BIN=   # the mv mover, into the sandbox HOME's Trash: never the machine's own

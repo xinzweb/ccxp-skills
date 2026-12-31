@@ -1,12 +1,12 @@
 ---
-status: In Progress
+status: Open
 estimation: 1
 source: self-check 2026-12-31
 type: bug
 description: "A run deletes, posts or merges what nobody asked for"
-claimed_by: cc1-9f320372:1fc46c9455001643
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-28
 ---
 
@@ -17,7 +17,7 @@ scheduled: 2026-12-28
 - A step that reads as read-only, as a cleanup or as following a document acts further than what was ordered.
 - `_worktree/self-isolate.sh:176` (medium; new, caused by the mending of 30 and 31 December): A regression from the cleanup mend: 'release' given the path of the main clone moves the whole clone (.git, stashes, unpushed local branches, linked worktrees under it) to the Trash when the main tree is clean and holds any git-ignored file. The main working tree passes _ws_registered, only-here checks only that tree and not its branches or stashes, and _ws_remove hands it to oh_trash. The older 'git worktree remove --force' refused a main working tree.
   - Checked: Sandbox run with a local Trash folder: release on the main clone (clean tree, one stash, unpushed branch, ignored .env) moved the whole clone there and exited 128. The function before the change used 'git worktree remove --force', which refuses a main tree.
-  - **Done 2026-12-31**: `release` refuses a main working tree before any check or removal. A user will notice: given the clone itself it says why and exits 1. Same pattern: `only-here.sh remove-clone` removes clones on purpose, after it has read their branches and stashes.
+  - **Done 2026-12-31**: `release` refuses a main working tree before any check or removal. A user will notice: given the clone itself it says why and exits 1. Same pattern: `only-here.sh remove-clone` removes clones on purpose, after it has read their branches and stashes. Found in review, older, not mended: a folder under `.claude/worktrees` that lost its `.git` file is read as the clone and goes to the Trash with its uncommitted files; `release .` from inside a worktree fails.
 - `hooks/rm-guard.py:905` (medium; new): The delete guard trusts a variable assignment that may never run. After an if, case, loop, function body or && that sets the variable to a temp folder, the delete is allowed, although on the other way through the variable still names a real folder, which is then removed outright. Only a cd is checked for having surely happened.
   - Checked: Fed the guard the three commands plus case and function variants: all allow, while the same delete without the conditional assignment is denied.
 - `ci/verbs/check.md:36` (medium; new): /ci check promises it is read-only apart from reports, posts and task files, but for a failed run that has a Slack alert it delegates to /ci alert, which tops the task and launches a background /drive (implements, opens a PR, merges). An unattended nightly check can so change and merge code, and only for runs that happen to have an alert.
