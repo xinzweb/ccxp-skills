@@ -20,7 +20,7 @@ function support-is-support-task() {
     done
   fi
   [[ -n "$file" && -f "$file" ]] || return 1
-  grep -qE '^- \*\*Type\*\*:[[:space:]]*support([[:space:]]|$)|^support-issue:[[:space:]]*\S' "$file"
+  grep -qiE '^- \*\*Type\*\*:[[:space:]]*support([[:space:]]|$)|^support-issue:[[:space:]]*\S' "$file"
 }
 
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then

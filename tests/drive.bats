@@ -569,3 +569,13 @@ line   reason"
   [ "$status" -eq 4 ]
   [ -z "$output" ]
 }
+
+# T20261230-204727: a freeze probe that could not run is still "go", and says so.
+@test "preflight: a freeze probe that could not run is named in the detail" {
+  _task TODO
+  mkdir -p .github/workflows && echo 'uses: acme/x/actions/lint-tasks@main' > .github/workflows/tests.yml
+  LINT_TASKS_PY="$BATS_TEST_TMPDIR/no-such-linter.py" _pf "$ID"
+  [ "$status" -eq 0 ]
+  [[ "$output" == "verdict=go "*"not checked"* ]]
+  [ "${#lines[@]}" -eq 1 ]
+}

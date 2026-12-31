@@ -30,3 +30,10 @@ setup() {
   run bash "$REPO_ROOT/_support/gate-pr.sh" abc
   [ "$status" -eq 1 ]
 }
+
+# T20261230-204727: the score gate and this reader agree on how the type is written.
+@test "the Type bullet is read however it is cased" {
+  printf -- '---\nstatus: Open\n---\n\n# x\n\n- **Type**: Support\n' > dev/TODO/T20260101-000004-d.md
+  run bash "$REPO_ROOT/_support/is-support-task.sh" T20260101-000004
+  [ "$status" -eq 0 ]
+}

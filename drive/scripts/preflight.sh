@@ -134,9 +134,11 @@ else
     fi
   fi
   # 3 lint-frozen
-  if bash "$LINT_FROZEN_SH" is-frozen "$file" >/dev/null 2>&1; then
+  if probe="$(bash "$LINT_FROZEN_SH" is-frozen "$file" 2>&1 >/dev/null)"; then
     verdict frozen 11 "lint-frozen ($file): a claim PR cannot merge; re-pick, or exit with this reason"
   fi
+  # the probe speaks only when it could not look
+  [ -z "$probe" ] || note="$note; ${probe//$'\n'/ }"
 fi
 if [ -n "$WORK_REPO" ]; then note="$note; the task is in the active repo, work in a fresh clone of it"; fi
 verdict go 0 "$note"

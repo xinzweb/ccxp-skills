@@ -128,7 +128,6 @@ What a user will notice:
 
 - `/ci check` investigates more runs, and reports `failed` when a listing fails
 - `transition.sh request-confirm` prints `Nothing was posted`: post the drafted comment on the person's order
-- `drive` and `task claim` now refuse a task whose frontmatter fails the lint: mend the frontmatter first
+- In a repository whose workflows run the task lint, `drive` and `task claim` now refuse a task whose frontmatter fails it: mend the frontmatter first. A repository without that check is not affected
 - A support task headed `Support` must now pass the Repro and Regression test gate
 - Repos that copied `link-check.yml` keep the old filter: remove `paths:` under `pull_request`
-

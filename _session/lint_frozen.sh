@@ -42,6 +42,14 @@ _lint_frozen_lint_tasks_py() {
   printf '%s\n' "${LINT_TASKS_PY:-$(dirname "${BASH_SOURCE[0]}")/../repo-conventions/scripts/lint_tasks.py}"
 }
 
+# A claim PR can only be rejected where CI runs the task lint. A git repository whose workflows never
+# do freezes nothing; when the repository cannot be told, the lint decides.
+_lint_frozen_ci_checks() { # <task-file>
+  local root
+  root="$(git -C "$(dirname "$1")" rev-parse --show-toplevel 2>/dev/null)" || return 0
+  grep -rqsE 'lint[-_]tasks|repo-conventions/scripts/lint\.sh' "$root/.github/workflows"
+}
+
 # Extract a T<8>-<6> task id from a path or string; empty if none.
 _lint_frozen_task_id() {
   printf '%s\n' "${1:-}" | sed -n 's/.*\(T[0-9]\{8\}-[0-9]\{6\}\).*/\1/p' | head -1
@@ -64,6 +72,7 @@ lint_frozen_is_frozen() {
   fi
 
   [ -n "$file" ] && [ -f "$file" ] || return 1     # no file ⇒ claimable (fail-safe)
+  _lint_frozen_ci_checks "$file" || return 1       # no such check in CI ⇒ nothing to reject a claim
   lint="$(_lint_frozen_lint_tasks_py)"
   if [ ! -f "$lint" ]; then                        # no linter ⇒ claimable (fail-safe), but said
     echo "lint_frozen: not checked, there is no task linter at $lint" >&2
@@ -75,15 +84,15 @@ lint_frozen_is_frozen() {
   # lint_tasks.py prints a per-file verdict line ("✅ <path>" / "❌ <path>") then
   # indented reason lines. Read THIS file's own verdict (the drain-gate-proven
   # approach) so a multi-file lint context can't mis-attribute a verdict.
-  verdict_line="$(printf '%s\n' "$out" | grep -F "$base" | head -1)"
-  if [ -z "$verdict_line" ]; then                  # no verdict ⇒ claimable (fail-safe), but said
-    echo "lint_frozen: not checked, $lint gave no verdict on $base" >&2
-    return 1
-  fi
+  # A warning line ("⚠️  <path>: ...") names the file too: only verdict lines count.
+  verdict_line="$(printf '%s\n' "$out" | grep -E '^(✅|❌) ' | grep -F "$base")" || true
   case "$verdict_line" in
     *"❌"*) return 0 ;;                            # ❌ ⇒ frozen
-    *)      return 1 ;;                            # ✅ / anything else ⇒ claimable
+    *"✅"*) return 1 ;;                            # ✅ ⇒ claimable
   esac
+  # no verdict ⇒ claimable (fail-safe), but said
+  echo "lint_frozen: not checked, $lint gave no verdict on $base" >&2
+  return 1
 }
 
 _lint_frozen_usage() {
