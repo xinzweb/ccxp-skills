@@ -202,6 +202,11 @@ ls /proc/self/environ-notes
   expect_allowed $'cat > n.md <<END-OF-NOTE\nwc -l < /proc/self/environ\nEND-OF-NOTE'
 }
 
+@test "a ( inside \${ } hides no later line" {
+  expect_blocked $'echo "${name%% (*}"\nwc -l < /proc/self/environ'
+  expect_blocked $'x=${a[1<<2]}\nenv'
+}
+
 @test "a redirect written in a heredoc body or in a quoted message stays data" {
   expect_allowed $'cat <<EOF > notes.md\nwc -l < /proc/self/environ\nEOF'
   expect_allowed $'git commit -m "$(cat <<\'EOF\'\nfix: say "no" to\nwc -l < /proc/self/environ\nEOF\n)"'

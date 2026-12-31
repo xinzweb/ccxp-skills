@@ -73,6 +73,7 @@ class Cmd(object):
         self.extra_subs = []  # substitutions found in redirection targets
         self.heredocs = []    # heredoc bodies attached to this command
         self.redirects = []   # (operator, target Word), heredocs not included
+        self.stdout_to = None  # the target Word stdout is sent to; on a ")" marker the group's
         self.joined = ""      # on a "(" marker: the && or || that joins the group
 
 
@@ -273,6 +274,11 @@ def parse(s):
         word = saved_word
         return j
 
+    def send_stdout():
+        """The redirection just read takes stdout; after a `)` it is the group's."""
+        closes = not cur.words and word.empty() and cur.sep == "" and cmds and cmds[-1].sep == ")"
+        (cmds[-1] if closes else cur).stdout_to = cur.redirects[-1][1]
+
     def read_plain_word(j):
         """Read one word starting at j into `word`; return index after it."""
         while j < n:
@@ -349,6 +355,7 @@ def parse(s):
             flush_word()
             op = "&>>" if s[i:i + 3] == "&>>" else "&>"
             i = read_redir_target(i + len(op), op)
+            send_stdout()
         elif c == "&":
             end_cmd("&")
             i += 1
@@ -370,15 +377,17 @@ def parse(s):
                 groups.append("sub")
                 i += 2
                 continue
+            fd = ""
             if re.fullmatch(r"[0-9]+", word.source()) and len(word.segs) == 1:
-                word = Word()  # fd number of the redirection
+                fd = word.source()  # fd number of the redirection
+                word = Word()
             else:
                 flush_word()
             m = re.compile(r"<<<|<<-?|>>|>\||>&|<&|<>|>|<").match(s, i)
             op = m.group(0)
             i = m.end()
-            if op in ("<<", "<<-") and "arith" in groups:
-                word.add("raw", op)  # a shift, not a heredoc
+            if op in ("<<", "<<-") and ("arith" in groups or re.compile(r"[ \t]*[0-9=]").match(s, i)):
+                word.add("raw", op)  # a shift (let x=1<<3, x<<=2), not a heredoc
             elif op in ("<<", "<<-"):
                 while i < n and s[i] in " \t":
                     i += 1
@@ -390,6 +399,8 @@ def parse(s):
                 pending.append((cur, delim, op == "<<-"))
             else:
                 i = read_redir_target(i, op)
+                if op.startswith(">") and fd in ("", "1"):
+                    send_stdout()
         elif c == "(":
             prev = word.source()[-1:] if not word.empty() else ""
             if not word.empty() and prev in "?*+@!":

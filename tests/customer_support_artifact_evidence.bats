@@ -37,6 +37,14 @@ MOCK
   [[ "$output" != *"$FAKE_TOKEN"* ]]
 }
 
+@test "verify-urls masks a token before a query and a password with an @ in it" {
+  printf 'example 200\n' > codes
+  run bash -c "printf '%s\n' 'https://dl.example.test/Ab12Cd34Ef56Gh78?x=1' 'https://user:pa@ssMadeUp99@dl.example.test/a.rpm' | bash '$S' verify-urls"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"Ab12Cd34Ef56Gh78"* ]]
+  [[ "$output" != *"ssMadeUp99"* ]]
+}
+
 @test "verify-urls fails when any URL is not 200/301/302" {
   printf 'good 200\n' > codes
   run bash -c "printf '%s\n' 'https://dl.example.test/x/good.rpm' 'https://dl.example.test/x/missing.rpm' | bash '$S' verify-urls"
