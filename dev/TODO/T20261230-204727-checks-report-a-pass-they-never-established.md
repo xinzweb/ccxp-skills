@@ -65,3 +65,30 @@ scheduled: 2026-12-28
 ## Test that is red today
 
 - BATS: pre-merge-check.sh with a failing gh body call exits non-zero; match-testplan.sh leaves 'I checked the copy reads well' unticked after an HTTP 200.
+
+## Progress
+
+### Part 1: merge gate and wait budget
+
+- Mended: the four `pre-merge-check.sh` faults (the two bullets at line 221 are one fault) and the wait budget (`pr/verbs/address.md:270`)
+- Same pattern, mended with them
+  - an empty check list with exit 0, or `gh pr checks` failing with every row passed, was a pass
+  - review threads past the first 100 were never read
+  - "All comments resolved (Copilot Coding Agent)" was printed where nobody had reviewed
+  - a line that merely mentioned `### Post-merge` ended the pre-merge part, hiding the items after it
+- Left as it is: the Copilot requirement is still keyed on `pushedDate` (self-check finding `pre-merge-check.sh:151`)
+- Compared old and new gate, read-only: same verdict on 76 pull requests (60 merged, 15 closed unmerged, 1 open); same unchecked items on all 943 merged descriptions; only the wording of passing lines differs
+
+## What a user will notice
+
+| Merge refused with | What to do |
+|---|---|
+| `Cannot read the PR description, so cannot tell whether the test plan is done` | Run the gate again; if it repeats, `gh pr view <n>` |
+| `N unchecked pre-merge item(s)` for an indented, numbered, `*` or `+` item | Do it and tick it; an example belongs in a fenced code block |
+| `Failed to get CI status (API error?)` | Run again; read the gh line under it |
+| `gh pr checks exited N although no listed check failed` | Run again |
+| `CI has an unknown check state` | `gh pr checks <n>`; a state gh did not have before needs a mend in the gate |
+| `N unresolved comment(s)` or `Failed to parse unresolved thread count` past 100 threads | `review-threads.sh list <n>` |
+
+- No longer refused: a passing check whose name or link says `fail` or `pending`
+- `wait-pr.sh` now ends in `budget-exhausted` after 3600 s of repeated calls on one head; `WAIT_PR_BUDGET=<seconds>` changes it
