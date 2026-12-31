@@ -49,6 +49,8 @@
     {"glob": "tests/diagnose_alias.bats", "why": "the diagnose alias test names the old skill", "remove_by": "T20261220-170310"}
   ],
   "line_markers": [
+    {"text": "for cmd in \"/pr land fix it\" \"/ccxp-skills:pr land\" \"/gcpr\" \"/land\"; do", "why": "tests/dispatch.bats: a typed old alias must still be handled like /pr land", "remove_by": "T20261220-170310"},
+    {"text": "\"/address-pr 42:none\"", "why": "tests/dispatch.bats: a typed old alias must still isolate itself", "remove_by": "T20261220-170310"},
     {"text": "/support -> /to-task", "why": "rename note: the legacy support-issue alias pre-dates the /support to /to-task rename (history, not a use)"},
     {"text": "`/support` -> `/to-task`", "why": "same rename note, backticked form"},
     {"text": "| `/address-pr` | `/pr address` |", "why": "README Renamed table: the old name is the point of the row", "remove_by": "T20261220-170310"},
