@@ -40,3 +40,52 @@ scheduled: 2026-12-28
 ## Test that is red today
 
 - BATS: the scan's batches contain _gh/go and hooks/ask-skills.txt, or the report lists them as excluded.
+
+## TLDR
+
+- **Type**: bug
+- **Problem**: the quarterly self-check leaves shipped code unread without saying so, and several steps of its verb cannot be followed.
+- **Solution**: review every shipped file or name it as left out; move what the session had to guess into the script; say each missing step once in the verb.
+
+## Context
+
+- Design approved in-conversation 2026-12-31 (the owner: "84 go"); no design PR.
+- The verb was first run on 2026-12-30; the thirteen bullets above are what that run met.
+- Each scan and gate test was red before its mend (`main` at b1ab1b58); the mended verb was then followed by a fresh agent (`--only _files,journal-compact --dry-run`), which reached step 7.
+
+## Root cause
+
+- `dd3dfab4` (T20261230-617903) added the verb and the script together: the extension list at `check/scripts/skills_check.py:34` was written from the common file types, and the verb's text was not followed by anyone who had not written it. Oversight.
+
+## Solution
+
+- Scan: `.go`, `.txt`, `.html` and `.css` are reviewed; `left_out` names every other shipped file; each batch says which unit its files are in.
+- Gate: a finding's unit comes from its file; a group with nothing proven in it makes no task; within a severity the order of the groups file stands.
+- Verb: one sentence for each missing step (the checker's text for lessons and notes, the extra reviewer's name and files, the public-repo rule, the folder the secret check runs in, the order of gate and grouping, no new task, a hung agent, tests only in a copy), and the trial's findings.
+- Routine example: `scope: any`.
+- Rejected: a second extension-less crawl of the repository (the scan would read images); letting the gate drop unproven `low` findings (they are still worth a list).
+
+## Repo file references
+
+| File | Lines | Purpose |
+|---|---|---|
+| `check/scripts/skills_check.py` | `34`, `755` | what is reviewed; the order of tasks |
+| `check/verbs/skills.md` | `22`-`112` | the steps |
+| `agent-pairing/routines.examples.yml` | `34` | the quarterly entry |
+
+## Test plan
+
+- [x] `tests/check_skills.bats`: the six new cases
+- [x] `tests/check_router.bats`, `tests/routine_due.bats`, `tests/routine_check.bats`
+- [x] a fresh agent follows the verb on two small units, filing nothing
+
+## Done criteria
+
+- [x] `_gh/go`, `hud/web/index.html` and `hooks/ask-skills.txt` are in a batch, or a file is named in `left_out`: `tests/check_skills.bats`
+- [x] the routine example has `scope: any`: `tests/check_skills.bats`
+- [x] every step the trial met can be followed: `check/verbs/skills.md`
+
+## What a user will notice
+
+- The quarterly self-check reads the Go `gh` shim, the HUD web page and the skill-ask list too, and names any shipped file it did not give to a reviewer.
+- It files no task from findings nobody proved, keeps your order of tasks within one severity, and the example routine runs it once per profile, not once per repo.
