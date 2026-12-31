@@ -136,7 +136,7 @@ clear_() { [ "$status" -eq 0 ]; }
 @test "in the title a bracketed statement counts anywhere (T20261231-322624)" {
   local t
   for t in 'feat: x (do not merge)' 'feat: x [DO NOT MERGE]' 'feat: x (hold)' 'feat(y): x (not for merge)' \
-           'fix(do not merge): x' "feat: x [please don't merge]"; do
+           'fix(do not merge): x' "feat: x [please don't merge]" 'feat: x [do not merge the PR]' '[Do not merge the PR]'; do
     pr "$t" "body" false; gate; held || { echo "not held: $t"; return 1; }
   done
 }
