@@ -16,7 +16,7 @@ LIST_ITEM = re.compile(r"\s*([-*+]|\d+[.)])\s")
 NEW_BLOCK = re.compile(r"\s*(([-*+]|\d+[.)])\s|#|```|~~~|<!--|\||>|---)")
 FENCE = re.compile(r"\s*(`{3,}|~{3,})(.*)$")
 HEADING = re.compile(r"\s{0,3}(#{1,6})\s+(.*)")
-AFTER = re.compile(r"(?i)\b(post[- ]?(merge|deploy)|after (the )?(merge|deploy|release))")
+AFTER = re.compile(r"(?i)\bpost[- ]?(merg|deploy|releas)|\b(after|once|following)\b.{0,20}\b(merg|deploy|releas)")
 BEFORE = re.compile(r"(?i)\bpre[- ]?(merge|deploy)")
 
 # A bad thing is claimed only as something denied: "no errors", "0 violations".
@@ -146,6 +146,9 @@ def speaks_of_every_page(family, words, paths):
 
 def scores_allow(words, records):
     """Every number in a Lighthouse item is a floor for the categories named since the number before."""
+    # "all 4 categories" counts them: that 4 is no floor
+    words = [w for i, w in enumerate(words)
+             if not (w == "4" and words[i + 1:i + 2] and words[i + 1] in {"categories", "scores", "lighthouse"})]
     floors, named, numbers = [], [], [int(w) for w in words if w.isdigit()]
     if any(n > 100 for n in numbers):
         return False

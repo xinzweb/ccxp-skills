@@ -209,7 +209,8 @@ none_ticks() {
     'axe-core reports no violations' 'Verify `npm run build` passes locally' 'Confirm that all pages return 200' \
     'The build completes without errors' 'Build has no errors' 'No 500 errors' '`/` returns 200' \
     'Lighthouse: all scores >= 80' 'Lighthouse scores 80 or higher' 'Lighthouse passes on all sampled pages' \
-    'No horizontal overflow down to 375px'; do
+    'No horizontal overflow down to 375px' 'Lighthouse >= 80 in all 4 categories' \
+    'All 4 Lighthouse scores are at least 80'; do
     ticks "$item" || { echo "not ticked: $item"; echo "$output"; false; }
   done
 }
@@ -261,7 +262,8 @@ none_ticks() {
   checked_site
   local head
   for head in $'### Post-merge\n#### Production' $'### Post-merge\n```\n# deploy first\n```' '### **Post-merge**' \
-    '### Post merge' '## After merge' '**Post-merge**' 'After deploy:'; do
+    '### Post merge' '## After merge' '**Post-merge**' 'After deploy:' '### After merging' '**After merging**' \
+    '### Once merged' '### After the PR merges' '### Post-release'; do
     printf '%s\n- [ ] Every route returns 200\n' "$head" > "$BODY"
     match
     [ "$output" = 0 ] || { echo "ticked under: $head"; false; }
