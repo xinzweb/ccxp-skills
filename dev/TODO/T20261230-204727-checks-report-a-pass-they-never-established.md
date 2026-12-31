@@ -14,7 +14,7 @@ description: "Checks report a pass they never established"
 - `address-pr/scripts/pre-merge-check.sh:221` (medium): The merge gate passes the test plan when it could not read the PR body: a failed gh call becomes an empty body, which counts as zero unchecked items, so a PR can be merged with unchecked pre-merge items.
   - Proof: Ran a copy of pre-merge-check.sh with only the body read failing (502): 'All pre-merge items checked', ALL CHECKS PASSED rc=0.
 - `address-pr/scripts/pre-merge-check.sh:221` (medium): The test-plan check fails open: if reading the PR body fails (network or API blip), the body is treated as empty, the gate prints 'All pre-merge items checked' and the PR can be merged with unverified pre-merge items.
-  - Proof: Same run as b12-19: line 221 falls back to an empty body and the gate passes.
+  - Proof: Same run as `address-pr/scripts/pre-merge-check.sh:221`: line 221 falls back to an empty body and the gate passes.
 - `address-pr/scripts/pre-merge-check.sh:87` (medium): A passing check whose name or link merely contains 'fail' or 'pending' (test-failover, pending-queue-test, a repo named *failover*) is reported as failed or pending, so the hard gate blocks that PR every time and it can never be merged through merge.sh. The script already extracts the state column (CI_STATES) but greps the whole output instead.
   - Proof: Ran a copy of pre-merge-check.sh with a stub gh: 'test-failover pass' and 'pending-queue-test pass' both ended BLOCKED rc=1.
 - `address-pr/scripts/pre-merge-check.sh:232` (medium): Unchecked pre-merge items that are indented (nested under a bullet) or written with '*' or '+' are not counted, so a PR with an unrun verification item passes the gate and merges.
