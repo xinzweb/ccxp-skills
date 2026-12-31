@@ -508,6 +508,7 @@ class Block(object):
         self.seen = []              # the folders an earlier pass of a loop may bring from one
         self.ends_the_shell = False  # `|| { ...; exit 1; }`
         self.entry = None           # the folders inside such a group, as it starts
+        self.skippable = False      # a { } behind ||: it does not run when the left side worked
         self.errexit_back = None    # `set -e` to give back: it is off in a group before && or ||
 
 
@@ -818,7 +819,7 @@ class Analyzer(object):
                 if cmd.sep == "||":
                     block.ends_the_shell = self.group_leaves(cmds, idx, blocks)
                     st.cwd = either(st.cwd, chain.escaped)
-                    block.entry = st.cwd
+                    block.entry, block.skippable = st.cwd, True
                 if self.behind_group(cmds, idx) in ("&&", "||"):
                     block.errexit_back, st.errexit = st.errexit, False
             elif word in ("if", "while", "until", "for", "select", "case"):
@@ -882,6 +883,8 @@ class Analyzer(object):
             st.cwd = block.saved.cwd  # only the way past the group goes on
             chain.escaped = frozenset()
             return chain
+        if block.skippable:
+            st.cwd = either(block.saved.cwd, st.cwd)  # where the left side's success leaves the shell
         if block.kind == "func":
             # the function may be called later: its cd and assignments count, as one way
             for way in [block.saved.cwd] + block.ends:
