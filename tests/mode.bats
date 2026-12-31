@@ -522,6 +522,8 @@ no_writes() { ! grep -qE -- '-X (PUT|DELETE|POST|PATCH)' "$CALLS" 2>/dev/null; }
   local f="$REPO_ROOT/repo/verbs/conventions.md"
   grep -q 'mode.sh detect' "$f"
   grep -q -- '--remove-protection' "$f"
+  grep -q 'leave the$' "$f"
+  grep -q '^`<!-- branch-policy: team -->` line out of' "$f"
   run grep -E 'grep -qi "(no ci|direct)' "$f"
   [ "$status" -ne 0 ]
 }

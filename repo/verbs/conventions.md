@@ -159,6 +159,10 @@ For each missing or empty file, offer to copy from the template:
 - `<skills-root>/repo-conventions/templates/CLAUDE.md`
 - `<skills-root>/repo-conventions/templates/guidelines.md`
 
+When `CLAUDE.md` already has a `## Branch and Merge Policy` section, leave the
+`<!-- branch-policy: team -->` line out of the `guidelines.md` you create: the
+new file is read first, and nobody has chosen that mode for this repo.
+
 **Always show a diff and ask before overwriting** an existing non-empty file. Never clobber silently.
 
 The `repo-conventions/templates/` dir also holds the **per-task scaffolds** — `task.md` (new TODO files, used by `/task new`) and `design-doc.md` (design sections, used by `/drive`). These are copied per *task*, not stamped into a repo, so `sync` leaves them alone.
