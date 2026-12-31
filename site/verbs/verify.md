@@ -78,7 +78,8 @@ One call does everything: reads `.verify-site.json`, installs what is missing, b
 - A check ticks nothing when one of its records failed, when it was turned off, or when a result cannot be read
 - A path, width or score the item names must have been measured
 - "Every page" (and "no 404s") needs the routes from a sitemap or `routes`, not the one-hop crawl, and every one of them checked; Lighthouse's sample rarely covers that
-- Items under `### Post-merge` are never ticked
+- The item is one line of its own: more text below it, sub-items, or a parent item leave it for a person
+- Items after the merge (under `### Post-merge`, `After deploy:` and the like), in code or in a comment are never ticked
 - There is no link, image-`alt`, heading-order or keyboard check: those items stay human-only
 
 ### 6. Report

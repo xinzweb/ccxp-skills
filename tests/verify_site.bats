@@ -205,7 +205,11 @@ none_ticks() {
     'Lighthouse scores meet thresholds' 'Lighthouse: performance 80+, accessibility 90+, SEO 100' \
     'LIGHTHOUSE scores at least 80' 'No horizontal overflow at 375px, 768px and 1280px' \
     'No horizontal scroll on mobile' 'Mobile 375px has no horizontal overflow' 'axe reports no violations' \
-    'a11y: axe reports nothing' 'No a11y violations on any page' 'Accessibility audit passes (axe, WCAG 2 AA)'; do
+    'a11y: axe reports nothing' 'No a11y violations on any page' 'Accessibility audit passes (axe, WCAG 2 AA)' \
+    'axe-core reports no violations' 'Verify `npm run build` passes locally' 'Confirm that all pages return 200' \
+    'The build completes without errors' 'Build has no errors' 'No 500 errors' '`/` returns 200' \
+    'Lighthouse: all scores >= 80' 'Lighthouse scores 80 or higher' 'Lighthouse passes on all sampled pages' \
+    'No horizontal overflow down to 375px'; do
     ticks "$item" || { echo "not ticked: $item"; echo "$output"; false; }
   done
 }
@@ -219,6 +223,66 @@ none_ticks() {
     'Build does not warn' '`/missing` returns 404' 'No route returns 200' 'axe reports violations' \
     'Lighthouse report attached to the PR' 'SEO-friendly titles' 'WCAG 2.1 AA audit passes' \
     'Overflow menu has no errors' 'Lighthouse performance below 80' 'Check subroutes copy' 'See rack 2000'
+}
+
+@test "match: a comparison needs a number, and a word must mean what was measured" {
+  checked_site
+  none_ticks 'Performance is better' 'Lighthouse scores are higher' 'SEO is better' 'Lighthouse scores remain' \
+    'Lighthouse scores are green' 'Performance is ok' 'Scores pass' 'No horizontal overflow at 375px and down' \
+    'No horizontal overflow at 375px or down' 'No errors on the 404 page' 'No scrolling on mobile' \
+    'No scrollbars on desktop' 'All pages load without errors'
+}
+
+@test "match: the whole item is read, its indented and wrapped lines too" {
+  checked_site
+  local body
+  for body in $'- [ ] Every route returns 200\n  for logged-in users' $'- [ ] Every route returns 200\nfor logged-in users' \
+    $'- [ ] No horizontal overflow at 375px\n\n  - with the cart drawer open' \
+    $'- [ ] After deploy, on production:\n  - [ ] Every route returns 200'; do
+    printf '%s\n' "$body" > "$BODY"
+    match
+    [ "$output" = 0 ] || { echo "ticked: $body"; false; }
+  done
+  printf '%s\n' '- [ ] Every route returns 200' '- [ ] Build green' '' 'Notes follow.' '## Next' > "$BODY"
+  match
+  [ "$output" = 2 ]
+}
+
+@test "match: an example in code or in a comment is not an item" {
+  checked_site
+  printf '%s\n' '```md' '- [ ] Build green' '```' '<!--' '- [ ] Every route returns 200' '-->' '- [ ] Build green' > "$BODY"
+  match
+  [ "$output" = 1 ]
+  grep -qF -- '- [ ] Every route returns 200' "$OUT"
+  [ "$(grep -cF -- '- [ ] Build green' "$OUT")" = 1 ]
+}
+
+@test "match: the after-merge part is left alone, however it is headed" {
+  checked_site
+  local head
+  for head in $'### Post-merge\n#### Production' $'### Post-merge\n```\n# deploy first\n```' '### **Post-merge**' \
+    '### Post merge' '## After merge' '**Post-merge**' 'After deploy:'; do
+    printf '%s\n- [ ] Every route returns 200\n' "$head" > "$BODY"
+    match
+    [ "$output" = 0 ] || { echo "ticked under: $head"; false; }
+  done
+  printf '%s\n' '### Post-merge' '- [ ] tag it' '### Pre-merge' '- [ ] Build green' > "$BODY"
+  match
+  [ "$output" = 1 ]
+}
+
+@test "match: 'every page' is seen however it is worded, and '/' between two words is no path" {
+  : > "$RES"; seen crawl / /blog/; res routes pass /; res routes pass /blog/; scores 82 95 100 100
+  none_ticks 'All of the pages return 200' 'All the site pages return 200' 'Pages all return 200' \
+    'Routes all load' 'No 404s / 500s' 'No 404 / 500 errors'
+  : > "$RES"; seen sitemap / /blog/; res routes pass /; res routes pass /blog/; scores 82 95 100 100
+  none_ticks 'Lighthouse passes on all of the pages' 'Pages all pass Lighthouse' 'Lighthouse passes on the pages'
+}
+
+@test "match: a path keeps its case" {
+  : > "$RES"; seen sitemap /About/; res routes pass /About/
+  ticks '`/About/` returns 200'
+  none_ticks '`/about/` returns 200'
 }
 
 @test "match: a path, a width and a score must have been measured" {

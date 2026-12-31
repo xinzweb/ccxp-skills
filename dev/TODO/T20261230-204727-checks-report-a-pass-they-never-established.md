@@ -114,5 +114,6 @@ scheduled: 2026-12-28
 
 - Mended: one keyword ticked an item (`verify.md:80` and `match-testplan.sh:56`, one fault); the build item ticked because the script ran
 - `match_testplan.py` ticks an item only when every word of it is about something one check measured, and every path, width and score it names was measured
+- Same pattern, mended with them: only the first line of an item was read; boxes under Post-merge, in code and in comments were ticked
 
 What a user will notice: fewer boxes are ticked. An item with a word no check measures (`menu`, `keyboard`, `renders`, `links`) stays for a person, as does `every page` when the routes came from the crawl. To have a box ticked, write it as in the table in `site/verbs/verify.md`, one claim of one check per item.

@@ -3,34 +3,46 @@
 Usage: match_testplan.py <body> <results.ndjson> <updated body>   (prints how many it ticked)
 
 An item is ticked only when every word of it is about something one check measured, every route,
-width and score it names was measured, and that check has no failure. An item with one word more
-is left for a person: a box left empty costs a minute, a box ticked for nothing hides a fault.
+width and score it names was measured, and that check has no failure. An item with one word more,
+or with more text on the next lines, is left for a person: a box left empty costs a minute, a box
+ticked for nothing hides a fault.
 """
 import json
 import re
 import sys
 
-BOX = re.compile(r"^(\s*- )\[ \](\s.*)$", re.S)
+BOX = re.compile(r"^(\s*(?:[-*+]) )\[ \](\s.*)$", re.S)
+LIST_ITEM = re.compile(r"\s*([-*+]|\d+[.)])\s")
+NEW_BLOCK = re.compile(r"\s*(([-*+]|\d+[.)])\s|#|```|~~~|<!--|\||>|---)")
+FENCE = re.compile(r"\s*(`{3,}|~{3,})(.*)$")
+HEADING = re.compile(r"\s{0,3}(#{1,6})\s+(.*)")
+AFTER = re.compile(r"(?i)\b(post[- ]?(merge|deploy)|after (the )?(merge|deploy|release))")
+BEFORE = re.compile(r"(?i)\bpre[- ]?(merge|deploy)")
 
-# What "no ..." may deny. "No route returns 200" denies none of these and is not a claim we know.
+# A bad thing is claimed only as something denied: "no errors", "0 violations".
 BAD = {"404", "404s", "500", "500s", "4xx", "5xx", "error", "errors", "overflow", "overflows", "overflowing",
        "scroll", "scrolling", "scrollbar", "scrollbars", "violation", "violations", "issue", "issues"}
+CODES = {"404", "404s", "500", "500s", "4xx", "5xx", "http"}
+SCROLL = {"scroll", "scrolling", "scrollbar", "scrollbars"}
 NEGATIONS = {"no", "without", "zero"}
 DENIERS = NEGATIONS | {"0", "nothing"}
+COMPARE = {"least", "above", "over", "better", "higher", "more", "stay", "stays", "remain", "remains"}
 EVERY = {"all", "every", "each", "any"}
 PLACES = {"route", "routes", "page", "pages", "url", "urls"}
+SCORE_WORDS = {"category", "categories", "score", "scores", "threshold", "thresholds", "lighthouse", "four", "4"}
 
 COMMON = set("""the a an is are on of and or at to in with for site there""".split())
 WHERE = set("""all every each any route routes page pages url urls home homepage preview locally""".split())
 
 VOCABULARY = {
-    "build": set("""npm run build builds building built green passes pass succeeds succeed successful successfully
-        exit exits 0 code compiles compile clean cleanly no without zero error errors production""".split()),
+    "build": set("""npm run build builds building built passes pass succeeds succeed successful successfully green
+        exit exits 0 code compiles compile completes complete has clean cleanly no without zero error errors
+        production locally""".split()),
     "routes": WHERE | set("""return returns returning respond responds answer answers http status 200 ok load loads
         no without zero 404 404s 500 500s 4xx 5xx error errors code""".split()),
     "lighthouse": WHERE | set("""lighthouse score scores scoring performance perf accessibility a11y best practices seo
-        category categories least above over or better more higher meet meets threshold thresholds pass passes
-        green ok sample sampled stay stays remain remains""".split()),
+        category categories four least above over or better higher more meet meets threshold thresholds pass passes
+        ok sample sampled stay stays remain remains""".split()),
     "a11y": WHERE | set("""axe accessibility a11y wcag wcag2a wcag2aa 2 a aa audit check checks scan reports report
         no without zero 0 nothing violation violations issue issues error errors pass passes clean green has have
         run runs found finds""".split()),
@@ -48,7 +60,7 @@ def path_key(path):
 
 def parse(text):
     """Words, numbers and paths of an item; None when a part of it is none of these."""
-    text = text.lower().replace("`", " ").replace("*", " ")
+    text = re.sub(r"<!--.*?-->", " ", text).replace("`/`", " home ").replace("`", " ").replace("*", " ")
     text = re.sub(r"≥|>=|\+(?=\s|$|[,;.)])", " least ", text)
     paths = []
 
@@ -56,13 +68,15 @@ def parse(text):
         paths.append(path_key(match.group(2)))
         return match.group(1) + " "
 
-    text = re.sub(r"(^|[\s(\[])(/(?!100\b)[a-z0-9._~%/-]*?)(?=[.,;:)\]]?(\s|$))", take, text)
-    text = text.replace("/100", " ")
+    text = re.sub(r"(^|[\s(\[])(/(?!100\b)[A-Za-z0-9._~%-][A-Za-z0-9._~%/-]*?)(?=[.,;:)\]]?(\s|$))", take, text)
+    text = text.lower().replace("axe-core", "axe").replace("/100", " ")
     text = re.sub(r"(\d)px\b", r"\1 px ", text)
     text = re.sub(r"[,;:.()\[\]!]+(?=\s|$)|(?<=\s)[(\[]+|[,;&|—–]|/|-", " ", " " + text + " ")
     words = text.split()
     if any(not re.fullmatch(r"[a-z0-9]+", word) for word in words):
         return None
+    if words[:1] and words[0] in {"verify", "confirm", "check", "ensure"}:
+        words = words[2:] if words[1:2] == ["that"] else words[1:]
     return words, paths
 
 
@@ -71,10 +85,11 @@ def family_of(words):
     if have & {"build", "builds", "compiles", "compile"}:
         return "build"
     if have & {"lighthouse", "score", "scores", "performance", "perf", "seo", "practices"}:
-        return "lighthouse"
+        # without the word Lighthouse or a number, "performance is ok" speaks of anything
+        return "lighthouse" if "lighthouse" in have or any(w.isdigit() for w in words) else None
     if have & {"axe", "a11y", "accessibility", "wcag"}:
         return "a11y"
-    if have & {"overflow", "overflows", "overflowing", "scroll", "scrolling", "scrollbar", "scrollbars"}:
+    if have & ({"overflow", "overflows", "overflowing"} | SCROLL):
         # only overflow is measured: "responsive at 375px" alone claims more
         return "responsive" if have & NEGATIONS else None
     if have & {"200", "load", "loads", "404", "404s", "500", "500s", "4xx", "5xx"}:
@@ -96,14 +111,37 @@ class Results:
         return mine if all(r.get("status") == "pass" for r in mine) else []
 
 
-def denials_allow(words):
-    """A bad thing (an error, a 404, overflow) only as something denied, and nothing else denied."""
+def wording_allows(family, words):
+    """What the words say beyond their vocabulary: denials, comparisons, what was and was not measured."""
+    if COMPARE & set(words) and not any(w.isdigit() for w in words):
+        return False  # "better" than what?
     for i, word in enumerate(words):
+        following = words[i + 1:i + 2]
         if word in NEGATIONS and not BAD & set(words[i + 1:i + 5]):
             return False
         if word in BAD and not DENIERS & set(words[:i]):
             return False
+        if word in CODES and following and following[0] in {"page", "route", "url"}:
+            return False  # "on the 404 page": a page nobody requested
+        if family == "routes" and word in {"error", "errors"} and (i == 0 or words[i - 1] not in CODES):
+            return False  # HTTP status says nothing of console errors
+        if word == "down" and not (following == ["to"] and words[i + 2:i + 3] and words[i + 2].isdigit()):
+            return False  # "and down": nothing narrower was measured
+        if word in SCROLL and "horizontal" not in words:
+            return False
     return True
+
+
+def speaks_of_every_page(family, words, paths):
+    have = set(words)
+    if family == "lighthouse" and have & {"sample", "sampled"}:
+        return False
+    if have & {"routes", "pages", "urls"}:
+        return True
+    every = any(w in EVERY and not SCORE_WORDS & set(words[i + 1:i + 2]) for i, w in enumerate(words))
+    if every and have & PLACES:
+        return True
+    return family == "routes" and not paths and bool(have & NEGATIONS)
 
 
 def scores_allow(words, records):
@@ -155,7 +193,7 @@ def proven(item, results):
             continue
         return False
     records = results.passed(family)
-    if not records or not denials_allow(words):
+    if not records or not wording_allows(family, words):
         return False
     if family == "build":
         return not paths
@@ -164,16 +202,62 @@ def proven(item, results):
         paths = paths + ["/"]
     if any(p not in covered for p in paths):
         return False
-    # "every page", and "no 404s" without a named page, speak of the whole site
-    universal = any(w in EVERY and PLACES & set(words[i + 1:i + 3]) for i, w in enumerate(words))
-    universal = universal or (family == "routes" and not paths and bool(NEGATIONS & set(words)))
-    if universal and not (results.complete and results.routes <= covered):
+    if speaks_of_every_page(family, words, paths) and not (results.complete and results.routes <= covered):
         return False
     if family == "lighthouse":
         return scores_allow(words, records)
     if family == "responsive":
         return widths_allow(words, records)
     return True
+
+
+def indent(line):
+    return len(line.expandtabs(4)) - len(line.expandtabs(4).lstrip())
+
+
+def stands_alone(lines, i):
+    """The box at line i is the whole item: no more text below it, and no list item above holds it."""
+    depth = indent(lines[i])
+    for above in reversed(lines[:i]):
+        if above.strip() and indent(above) < depth:
+            if LIST_ITEM.match(above):
+                return False
+            break
+    after = lines[i + 1:]
+    if after and after[0].strip() and indent(after[0]) <= depth:
+        return bool(NEW_BLOCK.match(after[0]))  # else a wrapped line of this item
+    following = next((line for line in after if line.strip()), "")
+    return not following or indent(following) <= depth
+
+
+def items(lines):
+    """The indexes of the boxes that are items to do before the merge: not in code, not in a comment."""
+    fence, in_comment, after_level = None, False, None
+    for i, line in enumerate(lines):
+        mark = FENCE.match(line)
+        if fence:
+            if mark and mark.group(1).startswith(fence) and not mark.group(2).strip():
+                fence = None
+            continue
+        if in_comment:
+            in_comment = "-->" not in line
+            continue
+        if mark:
+            fence = mark.group(1)
+            continue
+        if "<!--" in line and "-->" not in line.rsplit("<!--", 1)[1]:
+            in_comment = True
+        heading = HEADING.match(line)
+        level, title = (len(heading.group(1)), heading.group(2)) if heading else (7, line)
+        title = re.sub(r"[*_`:#]", "", title).strip()
+        # a short line such as "**Post-merge**" or "After deploy:" heads a part too
+        label = not heading and not LIST_ITEM.match(line) and len(title) <= 60
+        if AFTER.search(title) and (heading or (label and (AFTER.match(title) or BEFORE.match(title)))):
+            after_level = level if after_level is None else min(level, after_level)
+        elif after_level is not None and ((heading and level <= after_level) or (BEFORE.match(title) and (heading or label))):
+            after_level = None
+        if after_level is None and BOX.match(line):
+            yield i
 
 
 def load(path):
@@ -199,14 +283,11 @@ def main(body_path, results_path, out_path):
     if records is None:
         print("match-testplan: a result cannot be read, so nothing is ticked", file=sys.stderr)
     results = Results(records or [])
-    ticked, after_merge = 0, False
-    for i, line in enumerate(lines):
-        heading = re.match(r"\s{0,3}(#{1,6})\s+(.*)", line)
-        if heading:
-            after_merge = bool(re.match(r"(?i)post-merge", heading.group(2)))
-        box = BOX.match(line)
-        if box and records is not None and not after_merge and proven(box.group(2).strip(), results):
-            lines[i] = box.group(1) + "[x]" + box.group(2)
+    plain = [line.rstrip("\r") for line in lines]
+    ticked = 0
+    for i in items(plain):
+        if records is not None and stands_alone(plain, i) and proven(BOX.match(plain[i]).group(2).strip(), results):
+            lines[i] = lines[i].replace("[ ]", "[x]", 1)
             ticked += 1
     with open(out_path, "w", encoding="utf-8", newline="") as handle:
         handle.write("\n".join(lines))
