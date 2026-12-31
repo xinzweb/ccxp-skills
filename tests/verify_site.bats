@@ -18,6 +18,7 @@ setup() {
   mkdir -p "$VERIFY_SITE_TMP" "$FAKE_CURL_DIR"
   : > "$FAKE_CURL_LOG"
   export VERIFY_SITE_PROBE=false   # the ports of this machine do not decide a test
+  export VERIFY_SITE_LOCKS="$BATS_TEST_TMPDIR"
   OTHER_PID=""
   BODY="$BATS_TEST_TMPDIR/body.md"
   RES="$BATS_TEST_TMPDIR/results.ndjson"
@@ -747,9 +748,89 @@ results() { cat "$(run_folder)/verify-site-results.ndjson"; }
 @test "verify.sh: without a sitemap or a route list the home page's links are followed" {
   e2e_setup
   rm "$FAKE_CURL_DIR/sitemap.xml"
-  printf '<a href="/blog/#top">b</a><a href="//cdn.example/x">c</a><link href="/style.css">' > "$FAKE_CURL_DIR/ROOT"
+  printf '<a\n class="x" href="/blog/#top">b</a><a href="//cdn.example/x">c</a><link rel="icon" href="/icon?5f1a"><div data-href="/nope"></div>' > "$FAKE_CURL_DIR/ROOT"
   run_verify
   [[ "$output" == *"Discovered 2 routes from crawl"* ]]
+}
+
+@test "verify.sh: without a sitemap, a home page that cannot be read stops the run" {
+  e2e_setup
+  rm "$FAKE_CURL_DIR/sitemap.xml" "$FAKE_CURL_DIR/ROOT"
+  : > "$FAKE_CURL_DIR/health"
+  config '{"preview":{"ready_path":"/health"}}'
+  run_verify
+  [ "$status" -eq 6 ]
+  refute_calls "$FAKE_GH_LOG" '^pr edit'
+}
+
+# A single-page app answers a path it does not have with its home page and 200.
+@test "verify.sh: a page served where the sitemap index would be does not hide the sitemap" {
+  e2e_setup
+  printf '<!doctype html><html></html>' > "$FAKE_CURL_DIR/sitemap-index.xml"
+  run_verify
+  [[ "$output" == *"Discovered 2 routes from sitemap"* ]]
+}
+
+@test "verify.sh: a sitemap index at /sitemap.xml is followed" {
+  e2e_setup
+  printf '<sitemapindex><sitemap><loc>https://prod.example/sitemap-0.xml</loc></sitemap></sitemapindex>' > "$FAKE_CURL_DIR/sitemap.xml"
+  printf '<urlset><loc> https://prod.example/blog/ </loc></urlset>' > "$FAKE_CURL_DIR/sitemap-0.xml"
+  run_verify
+  [[ "$output" == *"Discovered 2 routes from sitemap"* ]]
+  [ "$(results | jq -r 'select(.check == "discovery") | .routes | join(" ")')" = "/ /blog/" ]
+}
+
+@test "verify.sh: a sitemap that is not one, or holds an address it cannot read, stops the run" {
+  local bad
+  e2e_setup
+  printf '<sitemapindex><loc>https://prod.example/sitemap-0.xml</loc></sitemapindex>' > "$FAKE_CURL_DIR/sitemap-index.xml"
+  for bad in '<!doctype html><html></html>' '<urlset><loc><![CDATA[https://prod.example/x]]></loc></urlset>' \
+    '<sitemapindex><loc>https://prod.example/sitemap-1.xml</loc></sitemapindex>'; do
+    printf '%s' "$bad" > "$FAKE_CURL_DIR/sitemap-0.xml"
+    run_verify
+    [ "$status" -eq 6 ] || { echo "accepted: $bad"; echo "$output"; false; }
+  done
+}
+
+@test "verify.sh: an index that holds an address it cannot read stops the run" {
+  e2e_setup
+  printf '<sitemapindex><loc><![CDATA[https://prod.example/sitemap-0.xml]]></loc></sitemapindex>' > "$FAKE_CURL_DIR/sitemap-index.xml"
+  run_verify
+  [ "$status" -eq 6 ]
+  refute_calls "$FAKE_GH_LOG" '^pr edit'
+}
+
+@test "verify.sh: a git setting does not hide a file that is not committed" {
+  e2e_setup
+  git -C "$PROJ" config status.showUntrackedFiles no
+  echo change > "$PROJ/page.txt"
+  run_verify
+  [ "$status" -eq 5 ]
+}
+
+@test "preview-up: a port another run holds is not shared" {
+  fake_curl; fake_npm
+  : > "$FAKE_CURL_DIR/ROOT"
+  local d; d="$(site_project)"
+  mkdir "$BATS_TEST_TMPDIR/a" "$BATS_TEST_TMPDIR/b"
+  bash -c "cd '$d' && VERIFY_SITE_TMP='$BATS_TEST_TMPDIR/a' bash '$SCR/preview-up.sh'" >/dev/null
+  run bash -c "cd '$d' && VERIFY_SITE_TMP='$BATS_TEST_TMPDIR/b' bash '$SCR/preview-up.sh'"
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"another verify-site run"* ]]
+  VERIFY_SITE_TMP="$BATS_TEST_TMPDIR/a" bash "$SCR/preview-down.sh"
+  run bash -c "cd '$d' && VERIFY_SITE_TMP='$BATS_TEST_TMPDIR/b' bash '$SCR/preview-up.sh'"
+  [ "$status" -eq 0 ]
+  VERIFY_SITE_TMP="$BATS_TEST_TMPDIR/b" bash "$SCR/preview-down.sh"
+}
+
+@test "preview-up: an answer after our server is gone is not our preview" {
+  _fakebin_dir
+  printf '#!/usr/bin/env bash\nsleep 1\n' > "$FAKEBIN/curl"; chmod +x "$FAKEBIN/curl"
+  local d; d="$(site_project)"
+  printf '{"preview":{"build":"true","start":"true","url":"http://127.0.0.1:5998"}}\n' > "$d/.verify-site.json"
+  run bash -c "cd '$d' && bash '$SCR/preview-up.sh'"
+  [ "$status" -eq 3 ]
+  [[ "$output" != *"Preview up"* ]]
 }
 
 @test "a11y: a page that cannot be checked fails alone, and an error page is not clean" {

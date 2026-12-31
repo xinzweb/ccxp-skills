@@ -28,4 +28,5 @@ if [ -n "${PREVIEW_PID:-}" ] && kill -0 "$PREVIEW_PID" 2>/dev/null; then
   echo "Preview (pid $PREVIEW_PID) stopped."
 fi
 
+[ -z "${LOCK:-}" ] || rm -f "$LOCK"
 rm -f "$ENV_FILE"

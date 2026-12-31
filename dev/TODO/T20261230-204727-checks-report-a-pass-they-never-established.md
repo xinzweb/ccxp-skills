@@ -105,6 +105,7 @@ scheduled: 2026-12-28
 | `something already listens on host:port` (exit 3) | Stop that server, or set another `preview.url` and `preview.start` |
 | `unknown setting ...` (exit 2) | Fix `.verify-site.json`; a typo used to mean the default |
 | `NOT A PASS: <check> did not run to the end` (exit 1) | Read the `not checked` lines in the report |
-| `the sitemap part ... answered N` (exit 6) | Mend the sitemap |
+| `..., so the routes are not known` (exit 6) | Mend the sitemap, or list `routes` in `.verify-site.json` |
+| `another verify-site run (pid N) holds port P` (exit 3) | Wait for it, or use another port |
 
 - `preview-up.sh` no longer stops another run's server; `preview.start` must stay in the foreground

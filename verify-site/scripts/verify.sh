@@ -70,7 +70,7 @@ pr-head() { gh pr view "$PR" --repo "$REPO" --json headRefOid --jq .headRefOid; 
 SHA="$(pr-head)" && [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || refuse 5 "cannot read the head of PR #$PR"
 HERE_SHA="$(git rev-parse HEAD)" || refuse 5 "not a git checkout"
 [ "$HERE_SHA" = "$SHA" ] || refuse 5 "this checkout ($HERE_SHA) is not at the head of PR #$PR ($SHA); run gh pr checkout $PR in a clean worktree"
-DIRTY="$(git status --porcelain)" || refuse 5 "cannot read the state of the checkout"
+DIRTY="$(git status --porcelain --untracked-files=normal)" || refuse 5 "cannot read the state of the checkout"
 [ -z "$DIRTY" ] || refuse 5 "the checkout holds what PR #$PR does not: $(head -n 5 <<<"$DIRTY" | tr '\n' ';') use a clean worktree"
 
 # ── this run's own folder ──
@@ -109,28 +109,58 @@ extract-locs() { tr -d '\n' < "$1" | sed 's#<loc>#\n<loc>#g' | grep -oE '<loc>[^
 fetch() { curl -s -o "$2" -w '%{http_code}' "$URL$1" || true; } # <path> <file> -> HTTP code
 no-routes() { refuse 6 "$1, so the routes are not known"; }
 
+# locs <path> <file>: the addresses of a sitemap; an address it cannot read stops the run.
+locs() {
+  local all got
+  all="$(extract-locs "$2" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//' | { grep -v '^$' || true; })"
+  got="$(grep -c . <<<"$all" || true)"
+  [ "$got" = "$(grep -o '<loc>' "$2" | grep -c . || true)" ] || no-routes "the sitemap $1 holds an address that cannot be read"
+  printf '%s\n' "$all"
+}
+
+# sitemap <path>: the sitemap there goes to $found. NO_SITEMAP=1 when there is none: a 404, or a page
+# served in its place (a single-page app answers every path with its home page). It is called as a
+# plain command, never in a condition, so that set -e stays on inside it.
+sitemap() {
+  local file="$RUN/sitemap.xml" code part path list
+  NO_SITEMAP=0
+  code="$(fetch "$1" "$file")"
+  if [ "$code" = 404 ]; then NO_SITEMAP=1; return 0; fi
+  [ "$code" = 200 ] || no-routes "$1 answered $code"
+  if grep -q '<urlset' "$file"; then
+    locs "$1" "$file" >> "$found"
+  elif grep -q '<sitemapindex' "$file"; then
+    list="$(locs "$1" "$file")" || exit $?   # a refusal in $( ) leaves only the subshell
+    while IFS= read -r part; do
+      [ -n "$part" ] || continue
+      path="$(sed -E 's#^https?://[^/]+##' <<<"$part")"
+      code="$(fetch "$path" "$RUN/sitemap-part.xml")"
+      [ "$code" = 200 ] || no-routes "the sitemap part $path answered $code"
+      grep -q '<urlset' "$RUN/sitemap-part.xml" || no-routes "the sitemap part $path is not a sitemap"
+      locs "$path" "$RUN/sitemap-part.xml" >> "$found"
+    done <<<"$list"
+  elif grep -qiE '<!doctype html|<html' "$file"; then
+    NO_SITEMAP=1
+  else
+    no-routes "$1 is not a sitemap"
+  fi
+}
+
+# links <page>: the paths of its <a href> links that are pages of this site.
+links() {
+  { tr '\n' ' ' < "$1" | grep -oE '<a[[:space:]][^>]*>' || true; } \
+    | { grep -oE "[[:space:]]href=[\"']/[^\"']*" || true; } \
+    | sed -E "s/^[[:space:]]href=[\"']//; s/[?#].*$//" \
+    | { grep -v '^//' || true; } \
+    | { grep -viE '\.(css|js|mjs|json|xml|txt|pdf|png|jpe?g|gif|svg|webp|avif|ico|woff2?|webmanifest|mp4|zip)$' || true; }
+}
+
 discover-routes() {
-  local found="$RUN/found.txt" code part path
+  local found="$RUN/found.txt" code
   : > "$found"
   SOURCE=""
-  code="$(fetch /sitemap-index.xml "$RUN/sitemap-index.xml")"
-  case "$code" in
-    200)
-      while IFS= read -r part; do
-        path="$(sed -E 's#^https?://[^/]+##' <<<"$part")"
-        code="$(fetch "$path" "$RUN/sitemap-part.xml")"
-        [ "$code" = 200 ] || no-routes "the sitemap part $path answered $code"
-        extract-locs "$RUN/sitemap-part.xml" >> "$found"
-      done < <(extract-locs "$RUN/sitemap-index.xml") ;;
-    404)
-      code="$(fetch /sitemap.xml "$RUN/sitemap.xml")"
-      case "$code" in
-        200) extract-locs "$RUN/sitemap.xml" >> "$found" ;;
-        404) ;;
-        *) no-routes "/sitemap.xml answered $code" ;;
-      esac ;;
-    *) no-routes "/sitemap-index.xml answered $code" ;;
-  esac
+  sitemap /sitemap-index.xml
+  [ "$NO_SITEMAP" = 0 ] || sitemap /sitemap.xml
   [ ! -s "$found" ] || SOURCE=sitemap
   if [ -n "$(cfg '.routes // empty')" ]; then
     cfg '.routes[]' >> "$found"
@@ -138,11 +168,9 @@ discover-routes() {
   fi
   if [ -z "$SOURCE" ]; then
     SOURCE=crawl
-    if [ "$(fetch / "$RUN/home.html")" = 200 ]; then
-      { grep -oE 'href="/[^"]*"' "$RUN/home.html" || true; } | sed -E 's/^href="//; s/"$//; s/[?#].*$//' \
-        | { grep -v '^//' || true; } \
-        | { grep -viE '\.(css|js|mjs|json|xml|txt|pdf|png|jpe?g|gif|svg|webp|avif|ico|woff2?|webmanifest|mp4|zip)$' || true; } >> "$found"
-    fi
+    code="$(fetch / "$RUN/home.html")"
+    [ "$code" = 200 ] || no-routes "there is no sitemap or route list and / answered $code"
+    links "$RUN/home.html" >> "$found"
   fi
   { sed -E 's#^https?://[^/]+##' "$found"; echo /; } | { grep -v '^$' || true; } | sed -E 's#^([^/])#/\1#' | sort -u > "$ROUTES_FILE"
 }

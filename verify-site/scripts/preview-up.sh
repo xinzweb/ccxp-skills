@@ -70,6 +70,21 @@ listening() {
 HOST="${BASH_REMATCH[2]#[}"; HOST="${HOST%]}"
 PORT="${BASH_REMATCH[4]}"
 [ -n "$PORT" ] || { PORT=80; [ "${BASH_REMATCH[1]}" = http ] || PORT=443; }
+# One verify-site run per port: two that start together would both find it free, and one would then
+# check the other's site. The lock is a link whose target is the pid of its holder.
+LOCK="${VERIFY_SITE_LOCKS:-/tmp}/verify-site-port-$PORT.lock"
+if ! ln -sn "$$" "$LOCK" 2>/dev/null; then
+  HOLDER="$(readlink "$LOCK" 2>/dev/null || true)"
+  if [ -n "$HOLDER" ] && kill -0 "$HOLDER" 2>/dev/null; then
+    echo "error: another verify-site run (pid $HOLDER) holds port $PORT. Wait for it, or set preview.url and preview.start to a free port." >&2
+    exit 3
+  fi
+  rm -f "$LOCK"
+  ln -sn "$$" "$LOCK" || { echo "error: cannot lock port $PORT ($LOCK)." >&2; exit 3; }
+fi
+unlock() { rm -f "$LOCK"; }
+trap unlock EXIT
+
 if listening "$HOST" "$PORT"; then
   echo "error: something already listens on $HOST:$PORT, so a check there would look at another site. Stop it, or set preview.url and preview.start to a free port." >&2
   exit 3
@@ -80,13 +95,17 @@ echo "Starting preview server..."
 bash -c "$START" >>"$LOG_FILE" 2>&1 &
 PREVIEW_PID=$!
 
-printf 'PREVIEW_PID=%q\nURL=%q\nLOG_FILE=%q\n' "$PREVIEW_PID" "$URL" "$LOG_FILE" > "$ENV_FILE"
+printf 'PREVIEW_PID=%q\nURL=%q\nLOG_FILE=%q\nLOCK=%q\n' "$PREVIEW_PID" "$URL" "$LOG_FILE" "$LOCK" > "$ENV_FILE"
 
 # wait up to 60s for the server to answer
 echo "Waiting for $URL ..."
 for i in $(seq 1 60); do
   if curl -sf -o /dev/null "${URL%/}$READY" && kill -0 "$PREVIEW_PID" 2>/dev/null; then
     echo "Preview up (pid $PREVIEW_PID) at $URL"
+    # the preview holds the port from here; preview-down.sh releases it
+    trap - EXIT
+    rm -f "$LOCK"
+    ln -sn "$PREVIEW_PID" "$LOCK"
     exit 0
   fi
   if ! kill -0 "$PREVIEW_PID" 2>/dev/null; then

@@ -34,7 +34,7 @@ What could not be read, run or looked at is never a pass. Do not replace the scr
 
 ### 2. Stand at the PR's head
 
-The script checks what is checked out, so it refuses (exit `5`) unless `HEAD` is the PR's head and `git status` is empty. In the site's directory: a clean worktree, then `gh pr checkout <PR>`.
+The script checks what is checked out, so it refuses (exit `5`) unless `HEAD` is the PR's head and `git status` is empty. In the site's directory: a clean worktree, then `gh pr checkout <PR>`, then install the site's own dependencies (`npm ci`).
 
 ### 3. Run it
 
@@ -61,7 +61,7 @@ One call does everything: reads `.verify-site.json`, installs what is missing, b
 | `2` | a setting or a usage error | fix `.verify-site.json` |
 | `3`, `4` | the preview did not start: port taken, server died or never answered | free the port or set another; run again |
 | `5` | the checkout or the PR is not at the head | step 2 |
-| `6` | the sitemap could not be read | fix the site or the sitemap; run again |
+| `6` | the routes could not be read (sitemap, or the home page when there is neither sitemap nor `routes`) | fix it or list `routes`; run again |
 
 ### 5. What ticks a box
 
@@ -121,7 +121,7 @@ Optional `.verify-site.json` in the site's directory overrides auto-detection:
 Every key is read, and a key or a type the script does not know stops the run (keys starting with `_` or `$` are notes). Absent keys take these defaults:
 
 - Preview: `astro.config.*` gives `npm run preview` on `http://127.0.0.1:4321`; `next.config.*` gives `npm run start` on port 3000; `vite.config.*` gives `npm run preview` on port 4173; `ready_path` is `/`
-- `preview.start` must stay in the foreground, and its port must be free
+- `preview.start` must stay in the foreground, and its port must be free; two runs cannot share a port
 - Routes: the sitemap (`sitemap-index.xml`, else `sitemap.xml`) plus `routes`; with neither, the links on `/` (one hop); `/` always
 - Lighthouse thresholds: 80 / 90 / 90 / 90; `sample_routes`: `/`, the blog index and one product page
 - Responsive widths: 375, 768, 1280
