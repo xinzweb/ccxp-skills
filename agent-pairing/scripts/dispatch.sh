@@ -25,7 +25,6 @@ PLUGIN="$(cd "$HERE/../.." && pwd)"
 LEDGER_SH="$PLUGIN/hud/scripts/ledger.sh"
 ACCEPT="$HERE/acceptance.py"
 TEMPLATE="$HERE/../assets/job-brief.md"
-SEPARATOR="=== CHECKS ==="
 
 die() { printf 'dispatch: %s\n' "$1" >&2; exit "${2:-2}"; }
 blank() { [[ "$1" =~ ^[[:space:]]*$ ]]; }

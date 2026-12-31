@@ -1,12 +1,12 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: self-check 2026-12-30
 type: bug
 description: "Dispatching a job: quoted words run in the shell, push rights and the ledger path are lost"
-claimed_by: cc1-9f320372:dd9f24feb3d19ea8
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-28
 ---
 
@@ -87,3 +87,19 @@ scheduled: 2026-12-28
 - [x] The persona defines the ledger path: `tests/agent_pairing.bats` "the persona says where ledger.sh is"
 - [x] `/pr land` keeps the user's changes: `tests/dispatch.bats` "a typed /pr land keeps the user's changes"
 - [x] The guard lets an issue number through: `tests/dispatch_guard.bats` "outside the dispatcher"
+
+## Closed (2026-12-30)
+
+- Shipped in [PR #951](https://github.com/xinzweb/ccxp-skills/pull/951). All twelve findings reproduced and mended; none was left.
+- Released behaviour that narrows against v10.14.0: `job-launch.sh` refuses a prompt that has `allow:` lines and more than one `## Authorization` section.
+- Additive: `job-gates.sh --authz-file`. `dispatch.sh` and the Agent guard are unreleased.
+- Not verified: the `agent_type` of a `--agent` session is taken from the hooks reference; no live session was started to see it.
+- Outside this task: `hud/` usage lines still write `--quote "<owner words>"`; the persona passes `"$W"`.
+- Quality regression (design_score): a self-check task with many small findings has a short design; it passes the gate (73 of 70).
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no as a skill; red tests written and seen red before the fix
+- Verification (`/check done`): by hand, the test files named above
+- Diagnosing bugs (`/diagnose`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): no
