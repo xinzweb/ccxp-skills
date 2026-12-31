@@ -37,7 +37,6 @@ BRANCH="docs/bottom-$(date +%Y%m%d-%H%M%S)"
 git checkout -b "$BRANCH" origin/main  # fails on conflicting local changes: commit first, retry
 ```
 
-
 ```bash
 bash <skills-root>/task/scripts/bottom.sh [--dry-run] T<id> [T<id> ...]
 ```
