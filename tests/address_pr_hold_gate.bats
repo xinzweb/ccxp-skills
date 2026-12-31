@@ -117,6 +117,9 @@ clear_() { [ "$status" -eq 0 ]; }
            'Do **not** merge yet' 'Do *not* merge yet' '[T1] Do not merge' 'Please do not merge the PR yet.' \
            'Do not merge the pull request until QA signs off.' 'Please hold this PR.' \
            'Please hold merging until Monday.' 'Please hold the merge until Monday.' \
+           'Adds a page for devs. Do not merge until Friday.' 'Reads both CSVs. Please do not merge yet.' \
+           'Drops the old TVs. Hold until Monday.' $'\xf0\x9f\x9a\xab Do not merge' $'\xe2\x9d\x97 Do not merge yet' \
+           ':warning: Do not merge' 'Status: on hold' 'On hold until the vendor answers.' '[T1] [HOLD] x' \
            '**WIP**: do not merge' '(WIP) do not merge' 'WIP do not merge' '**Please** do not merge yet' \
            'NOTE: do not merge until Friday.' '**Important:** do not merge yet'; do
     pr "feat: thing" $'Summary.\n\n'"$b"$'\n\nmore' false
@@ -136,7 +139,8 @@ clear_() { [ "$status" -eq 0 ]; }
 
 @test "a title that ends in the statement is held (T20261231-322624)" {
   local t
-  for t in 'feat: DO NOT MERGE' 'feat: x - do not merge' "feat: x — don't merge yet" 'feat(y): Do not merge.'; do
+  for t in 'feat: DO NOT MERGE' 'feat: x - do not merge' "feat: x — don't merge yet" 'feat(y): Do not merge.' \
+           'feat: x, do not merge' 'feat: x -- do not merge'; do
     pr "$t" "body" false; gate; held || { echo "not held: $t"; return 1; }
   done
 }
@@ -148,6 +152,14 @@ clear_() { [ "$status" -eq 0 ]; }
   chmod +x "$STUB/awk"
   pr "feat: thing" "Do not merge" false
   PATH="$STUB:$PATH" LC_ALL=en_US.UTF-8 gate; held
+}
+
+@test "a long run of [tags] is read in seconds (T20261231-322624)" {
+  local b; b="$(printf '[a]%.0s' {1..20000})"
+  pr "feat: thing" "$b hold the door" false
+  local from=$SECONDS
+  gate; clear_
+  [ $((SECONDS - from)) -lt 30 ]
 }
 
 @test "a scope, a mention or a quote is still free (T20261231-322624)" {
@@ -165,7 +177,10 @@ clear_() { [ "$status" -eq 0 ]; }
            'Note: the merge gate reads it.' 'Note: do not merge conflicts by hand.' \
            '| 31 | hold |' '| PR | Merged | Hold |' '| hold | blocks the merge |' 'The verdict is one of merge | hold | skip.' \
            '| **Hold** |' 'Adds a column for merge vs. hold.' 'The verdict is merge vs. hold: both are logged.' \
-           'hold.sh: new script' 'Please hold this lock while it writes.'; do
+           'hold.sh: new script' 'Please hold this lock while it writes.' \
+           'Do not merge the PR by hand.' 'Adds the brief. Do not merge the PR yourself; merge.sh does it.' \
+           'Do not merge the PR-body helpers into one.' 'Hold the merge lock only while writing.' \
+           'Hold the PR number in a variable.' 'Two PRs are on hold in the queue.'; do
     pr "feat: thing" $'Summary.\n\n'"$b" false
     gate; clear_ || { echo "held: $b"; return 1; }
   done

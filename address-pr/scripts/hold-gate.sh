@@ -17,8 +17,9 @@
 #     the `<!--` starts its line; an opener that nothing closes hides nothing). "on hold" in
 #     passing, "Hold on, ..." and "Do not merge conflicts by hand" are not statements.
 #       not-for-merge(ing) / do-not-merge / don't-merge: followed by end of line, punctuation
-#         (: . , ; ! - – — … ( ] )), or until|before|pending|yet|now|this|it|them|without|into|to|if|after|while|unless|because|for|the pr|the pull request
-#       hold: followed by end of line, : . ! – — … ( ] ), a spaced -, or until|off|pending|merging|this pr|the pr|the merge
+#         (: . , ; ! - – — … ( ] )), or until|before|pending|yet|now|this|it|them|without|into|to|if|after|while|unless|because|for
+#       hold / on hold: followed by end of line, : . ! – — … ( ] ), a spaced -, or until|off|pending|merging
+#       both, and after them: this|the PR|pull request|merge, when the sentence ends there or says until when
 #     ("hold-gate.sh" and "Hold-out set" at a line start are file or word names, not statements)
 #
 # There is no bypass: the owner lifts a hold by removing the label, marking the PR ready,
@@ -81,19 +82,20 @@ function hold-gate-text() {
         gsub(/\*+|__/, "", low)   # emphasis inside the words: do **not** merge
         # a statement may begin at a table cell, after a sentence end or a leading [tag],
         # and in a title after a bracket or, at its very end, after a colon or a dash
-        t = low; gsub(/(e\.g|i\.e|vs)\./, "eg", t)   # their full stops end no sentence
+        t = " " low; gsub(/[ (](e\.g|i\.e|vs)\./, " eg", t)   # their full stops end no sentence
         k = split(t, cell, "|")
         for (j = 1; j <= k; j++) {
           if (j > 1 && cell[j] ~ /^ *hold *$/) continue   # a column header or a verdict
           m = split(cell[j], sentence, /[.!?]([")_]|\])* +/)
           for (i = 1; i <= m; i++) print sentence[i]
         }
-        while (sub(/^ *\[[^]]*\] */, "", t)) print t
+        # five tags at most: a line of thousands of them must not print each of its tails
+        for (j = 0; j < 5 && sub(/^ *\[[^]]*\] */, "", t); j++) print t
         if (title) {
           t = low; gsub(/[a-z]+ ?\([^) ]*\)!?:/, "", t)   # fix(hold): names a part, it holds nothing
           while (match(t, /[\[(]/)) { t = substr(t, RSTART + 1); print t }
-          if (match(low, /(: | - | — | – )(please )?(do not merge|don[^a-z ]*t merge|not for merge)( yet)?[.! ]*$/)) {
-            t = substr(low, RSTART); sub(/^(: | - | — | – )/, "", t); print t
+          if (match(low, /(: |, | - | -- | — | – )(please )?(do not merge|don[^a-z ]*t merge|not for merge)( yet)?[.! ]*$/)) {
+            t = substr(low, RSTART); sub(/^(: |, | - | -- | — | – )/, "", t); print t
           }
         }
       }
@@ -106,11 +108,14 @@ function hold-gate-statement() {
   local line rest
   local tail='([^[:alnum:]_]|$)'
   local punct='[]):.,;!–—(…]|-'
-  local nfm="^(not for merg(e|ing)|do not merge|don[^a-z]{0,3}t merge)_*([[:space:]]*\$|[[:space:]]*(${punct})|[[:space:]]+(until|before|pending|yet|now|this|it|them|without|into|to|if|after|while|unless|because|for|the pr|the pull request)${tail})"
-  local hold="^hold_*([[:space:]]*\$|[[:space:]]*([]):!–—(…]|\\.(\$|[^a-z0-9]))|[[:space:]]+-|[[:space:]]+(until|off|pending|merging|(this|the) (pr|pull request|merge))${tail})"
+  # "the PR" or "the merge" counts only when the sentence ends there or says until when
+  local object="(this|the) (pr|pull request|merge)_*([[:space:]]*\$|[.,:;!)]|[[:space:]]+(until|yet|before|for now|-)(\$|[^[:alnum:]_]))"
+  local nfm="^(not for merg(e|ing)|do not merge|don[^a-z]{0,3}t merge)_*([[:space:]]*\$|[[:space:]]*(${punct})|[[:space:]]+(until|before|pending|yet|now|this|it|them|without|into|to|if|after|while|unless|because|for)${tail}|[[:space:]]+${object})"
+  local hold="^(on )?hold_*([[:space:]]*\$|[[:space:]]*([]):!–—(…]|\\.(\$|[^a-z0-9]))|[[:space:]]+-|[[:space:]]+(until|off|pending|merging)${tail}|[[:space:]]+${object})"
   # what may stand before the words: markdown dressing, a warning sign, a please, a wip,
   # draft, note or status mark
-  local sign=$'\xe2\x9a\xa0|\xef\xb8\x8f|\xf0\x9f\x9a\xa7|\xf0\x9f\x9b\x91|\xe2\x9b\x94|\xe2\x9d\x8c|\xf0\x9f\x94\xb4'
+  local sign=$'\xe2\x9a\xa0|\xef\xb8\x8f|\xf0\x9f\x9a\xa7|\xf0\x9f\x9b\x91|\xe2\x9b\x94|\xe2\x9d\x8c|\xf0\x9f\x94\xb4|\xf0\x9f\x9a\xab|\xe2\x9d\x97'
+  sign="$sign|:(warning|construction|stop_sign|no_entry|no_entry_sign|x|rotating_light):"
   local please='(please|pls),?_*[[:space:]]'
   local wip='(wip|draft)_*([[:space:]]*([]):,/]|—|–)|[[:space:]]+-|[[:space:]])'
   local note='(note|important|warning|status)_*([[:space:]]*(:|—|–)|[[:space:]]+-)'
