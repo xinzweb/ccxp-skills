@@ -1,9 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: self-check 2026-12-31
 type: bug
 description: "A pull request can merge against a hold, without review, or on an unprotected branch"
+claimed_by: cc1-9f320372:1fc46c9455001643
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-28
 ---
 
 # T20261231-251909: A pull request can merge against a hold, without review, or on an unprotected branch
