@@ -1,9 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: self-check 2026-12-30
 type: bug
 description: "turnstile-spin: validation can never pass and the widget secret is printed"
+claimed_by: cc1-9f320372:9313d80548e3d0c4
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-28
 ---
 
 # T20261230-296451: turnstile-spin: validation can never pass and the widget secret is printed
