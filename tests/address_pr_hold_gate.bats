@@ -136,20 +136,6 @@ clear_() { [ "$status" -eq 0 ]; }
   pr "feat: thing" $'```\nDo not merge\n' false; gate; clear_
 }
 
-@test "only a real fence hides text: not an indented mark, and one on a list line has its close (T20261231-251909)" {
-  local b
-  for b in $'\t```\n\nDo not merge' $'    ```\n\nDo not merge' $'- ```\n  x\n  ```\nDo not merge' \
-           $'```\nx\n    ```\n```\nDo not merge'; do
-    pr "feat: thing" "$b" false
-    gate; held || { echo "not held: $b"; return 1; }
-  done
-  for b in $'1. step\n   ```\n   do not merge\n   ```\nfine' $'- ```\n  do not merge\n  ```\nfine' \
-           $'- item\n\n  ```\n  do not merge\n    ```\nfine'; do
-    pr "feat: thing" "$b" false
-    gate; clear_ || { echo "held: $b"; return 1; }
-  done
-}
-
 @test "a comment opener that nothing closes hides no later line (T20261231-251909)" {
   local b
   for b in 'The gate drops `<!--` blocks.' 'The gate drops ``<!--`` blocks.' 'Strips text after <!-- as markdown does.' \

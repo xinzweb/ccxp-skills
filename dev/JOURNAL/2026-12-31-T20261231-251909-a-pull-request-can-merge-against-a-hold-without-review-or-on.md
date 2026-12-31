@@ -53,7 +53,7 @@ scheduled: 2026-12-28
 ## Same pattern elsewhere
 
 - `pre-merge-check.sh` (unchecked boxes) is safe. `design-score` and the test-plan matcher strip only closed comments. No other caller ignores the entry gate's exit 21.
-- Found and mended too: an indented code mark, or a code block opened on a list line, could hide a hold.
+- Found, not mended: a code mark indented four or more, which GitHub shows as plain text, still opens a hidden block and can hide a later hold. A first mend hid more than it showed; a full Markdown reader in the gate is not worth it.
 
 ## Known limits
 

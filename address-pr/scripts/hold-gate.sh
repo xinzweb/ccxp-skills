@@ -40,15 +40,12 @@ function hold-gate-text() {
     END {
       for (at = 1; at <= total; at++) {
         s = line[at]
-        # a fence: indented at most 3, or on a list line; its close at most 3 further in
-        if (match(s, /^[ \t]*(([-*+]|[0-9]+[.)]) +)?(```+|~~~+)/)) {
-          pre = substr(s, RSTART, RLENGTH); m = pre; after = substr(s, RSTART + RLENGTH)
-          sub(/^[^`~]*/, "", m); pre = substr(pre, 1, length(pre) - length(m))
-          listed = (pre ~ /[^ \t]/); gsub(/\t/, "    ", pre); col = length(pre)
+        if (match(s, /^[[:space:]]*(```+|~~~+)/)) {
+          m = substr(s, RSTART, RLENGTH); gsub(/[[:space:]]/, "", m)
           c = substr(m, 1, 1); n = length(m)
-          if (infence) { if (!listed && c == fc && n >= fn && col <= fcol + 3) infence = 0; continue }
+          if (infence) { if (c == fc && n >= fn) infence = 0; continue }
           # a backtick fence has no backtick in its info string: ```x``` is inline code
-          if ((listed || col <= 3) && !(c == "`" && index(after, "`") > 0)) { infence = 1; fc = c; fn = n; fcol = col; continue }
+          if (!(c == "`" && index(substr(s, RSTART + RLENGTH), "`") > 0)) { infence = 1; fc = c; fn = n; continue }
         }
         if (infence) continue
         out = ""

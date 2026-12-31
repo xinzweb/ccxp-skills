@@ -193,7 +193,7 @@ case "$*" in
   "pr view 7 --json author,commits,comments,reviews,headRefOid")
     cat <<'JSON'
 {"author":{"login":"alice"},"headRefOid":"b2",
- "commits":[{"oid":"a1","committedDate":"2026-10-12T09:00:00Z"},{"oid":"b2","committedDate":"2026-10-12T10:00:00Z"}],
+ "commits":[{"oid":"a1","committedDate":"2026-10-12T09:00:00Z"},{"oid":"a9","committedDate":"2026-10-12T10:00:00Z"}],
  "comments":[{"author":{"login":"alice"},"body":"nice","createdAt":"2026-10-12T10:30:00Z"}],
  "reviews":[{"author":{"login":"alice"},"body":"LGTM","submittedAt":"2026-10-12T11:00:00Z"}]}
 JSON
