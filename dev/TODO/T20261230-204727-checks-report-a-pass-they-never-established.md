@@ -116,4 +116,19 @@ scheduled: 2026-12-28
 - `match_testplan.py` ticks an item only when every word of it is about something one check measured, and every path, width and score it names was measured
 - Same pattern, mended with them: only the first line of an item was read; boxes under Post-merge, in code and in comments were ticked
 
-What a user will notice: fewer boxes are ticked. An item with a word no check measures (`menu`, `keyboard`, `renders`, `links`) stays for a person, as does `every page` when the routes came from the crawl. To have a box ticked, write it as in the table in `site/verbs/verify.md`, one claim of one check per item.
+What a user will notice (boxes): fewer boxes are ticked. An item with a word no check measures (`menu`, `keyboard`, `renders`, `links`) stays for a person, as does `every page` when the routes came from the crawl. To have a box ticked, write it as in the table in `site/verbs/verify.md`, one claim of one check per item.
+
+### Part 3: the rest
+
+All six bullets held and are mended: nightly runs that timed out or never started, the `request-confirm` comment step, the linter of an installed plugin, heading case in the design score, `pr:<n>` and `run:<id>` in the task lint, the `link-check.yml` path filter.
+
+- Same pattern, mended with them: `**Type**: Support` with a capital switched the support hard gate off; a lint-frozen probe that could not run now says `not checked` (it still counts as claimable, on purpose)
+
+What a user will notice:
+
+- `/ci check` investigates more runs, and reports `failed` when a listing fails
+- `transition.sh request-confirm` prints `Nothing was posted`: post the drafted comment on the person's order
+- `drive` and `task claim` now refuse a task whose frontmatter fails the lint: mend the frontmatter first
+- A support task headed `Support` must now pass the Repro and Regression test gate
+- Repos that copied `link-check.yml` keep the old filter: remove `paths:` under `pull_request`
+

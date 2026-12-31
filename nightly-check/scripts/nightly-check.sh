@@ -13,8 +13,8 @@
 #       --handled FILE    any text (task files, context files); a run id found in it is skipped (dedupe)
 #       --max N           at most N `run` lines (default 3); the rest print as `next` lines
 #
-# A nightly run is a failed run of event `schedule`, or of event `workflow_dispatch` whose workflow name contains
-# "nightly" (case-insensitive). PR-branch and tag runs are not nightly runs: the persona's inline path keeps them.
+# A nightly run is a failed run (conclusion failure, timed_out or startup_failure) of event `schedule`, or of event
+# `workflow_dispatch` whose workflow name contains "nightly" (case-insensitive). PR-branch and tag runs are not nightly runs: the persona's inline path keeps them.
 #
 # stdout, one line per run, oldest first:
 #   run<TAB>rca|labrun-rca<TAB><run id><TAB><workflow><TAB><url><TAB><alert ts or ->
@@ -33,7 +33,7 @@ function nc-plan() {
   jq -e 'type == "array"' "$json" >/dev/null 2>&1 || { NC_RC=3 nc-die "stdin is not a JSON array"; return; }
   rows="$(mktemp)"
   jq -r --argjson cutoff "$cutoff" '
-      [ .[] | select((.conclusion // "failure") == "failure")
+      [ .[] | select((.conclusion // "failure") | IN("failure", "timed_out", "startup_failure"))
             | select(.event == "schedule"
                      or (.event == "workflow_dispatch" and ((.workflowName // "") | test("nightly"; "i"))))
             | select(((.createdAt // "" | try fromdateiso8601 catch 0)) >= $cutoff)

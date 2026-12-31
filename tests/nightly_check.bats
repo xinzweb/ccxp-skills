@@ -116,3 +116,28 @@ run_json() {
   [ "$(printf '%s' "$output" | cut -f4)" = "?" ]
   [ "$(printf '%s' "$output" | cut -f5)" = "https://x/runs/7" ]
 }
+
+# T20261230-204727: a run that timed out or never started is a failed nightly run too.
+@test "filter: timed_out and startup_failure count, cancelled and skipped do not" {
+  json="[$(run_json 11111111111 schedule "Nightly" 2 timed_out),$(run_json 22222222222 schedule "Nightly" 3 startup_failure),$(run_json 33333333333 schedule "Nightly" 4 cancelled),$(run_json 44444444444 schedule "Nightly" 5 skipped)]"
+  run bash -c 'printf "%s" "$1" | bash "$2" plan --now "$3"' _ "$json" "$NC" "$NOW"
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s\n' "$output" | cut -f3 | tr '\n' ' ')" = "22222222222 11111111111 " ]
+}
+
+# The listing the verb tells the agent to run, against a stub gh.
+listing() { sed -n '/^ *```bash$/,/^ *```$/p' "$REPO_ROOT/ci/verbs/check.md" | sed '1d;$d' | sed 's/<repo>/example-org\/example-repo/g'; }
+
+@test "check.md: the listing asks for all three failed states, and a failed listing is no green" {
+  local bin="$BATS_TEST_TMPDIR/bin"; mkdir -p "$bin"
+  printf '#!/usr/bin/env bash\necho "$*" >> "%s"\n[ -z "${FAKE_GH_FAIL:-}" ] || case "$*" in *"$FAKE_GH_FAIL"*) exit 1;; esac\necho "[]"\n' "$BATS_TEST_TMPDIR/gh.log" > "$bin/gh"
+  chmod +x "$bin/gh"
+  [ -n "$(listing)" ]
+  RUNS="$BATS_TEST_TMPDIR/runs" PATH="$bin:$PATH" run bash -c "$(listing)"
+  [ "$status" -eq 0 ]
+  local state
+  for state in failure timed_out startup_failure; do grep -q -- "--status $state " "$BATS_TEST_TMPDIR/gh.log"; done
+  [ "$(jq 'length' "$BATS_TEST_TMPDIR/runs")" = 0 ]
+  FAKE_GH_FAIL=timed_out RUNS="$BATS_TEST_TMPDIR/runs" PATH="$bin:$PATH" run bash -c "$(listing)"
+  [ "$status" -ne 0 ]
+}

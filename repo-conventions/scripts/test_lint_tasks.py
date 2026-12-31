@@ -265,6 +265,15 @@ class LintTasksTest(unittest.TestCase):
         self.assertTrue(any("names the task itself" in m for m in out), out)
         self.assertTrue(any("'Not A Slug' must be a task id" in m for m in out), out)
 
+    def test_depends_on_takes_the_pr_and_run_conditions_task_ready_reads(self):
+        ok = write_task(self.root, name="T20260611-000005-ok.md", frontmatter=(
+            "status: Open\nestimation: 1\ndepends_on: [pr:12, run:345]"))
+        self.assertEqual(lint_tasks.lint_file(ok), [])
+        for bad in ("pr:#42", "run:abc", "pr:"):
+            f = write_task(self.root, name="T20260611-000006-bad.md", frontmatter=(
+                f'status: Open\nestimation: 1\ndepends_on: ["{bad}"]'))
+            self.assertTrue(any("takes a number" in m for m in lint_tasks.lint_file(f)), bad)
+
     def test_depends_on_holds_external_conditions(self):
         ok = write_task(self.root, name="T20260611-000004-ok.md", frontmatter=(
             "status: Open\nestimation: 1\n"

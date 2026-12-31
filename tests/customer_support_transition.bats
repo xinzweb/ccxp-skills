@@ -423,3 +423,22 @@ STUB
   [[ "$output" != *"--remove-label"* ]]
   [[ "$output" != *"--add-label"* ]]
 }
+
+# T20261230-204727: request-confirm posts nothing by itself, and says so.
+@test "request-confirm says that nothing was posted and posts nothing" {
+  _stub_gh '{"labels":[{"name":"status:delivered"}]}'
+  run env CS_GH="$BATS_TEST_TMPDIR/gh-stub.sh" bash "$SCRIPT" request-confirm acme/synxdb-support 5
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Nothing was posted"* ]]
+  run cat gh-calls.log
+  [[ "$output" != *"issue comment"* ]]
+}
+
+@test "request-confirm: the instructions give the comment step, posted only on the person's order" {
+  local section
+  section="$(sed -n '/^### .*The nudge comment/,/^### [0-9]/p' "$REPO_ROOT/support/lifecycle.md")"
+  [[ "$section" == *"draft_reply.sh draft"* ]]
+  [[ "$section" == *"gh issue comment"* ]]
+  [[ "$section" == *"only when the person orders it"* ]]
+  grep -q "The nudge comment" "$REPO_ROOT/support/verbs/request-confirm.md"
+}

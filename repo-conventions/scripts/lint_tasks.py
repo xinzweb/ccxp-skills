@@ -329,10 +329,13 @@ def id_list(value):
 
 def check_condition_entry(field, i):
     """One external-condition entry (human, vpn, owner-decision, person:<alias>,
-    ext:<text>): problems as strings, none when well formed. Shared by depends_on
-    and the legacy needs: field (d101: one vocabulary, no category split)."""
+    ext:<text>, pr:<n>, run:<id>): problems as strings, none when well formed. Shared by
+    depends_on and the legacy needs: field (d101: one vocabulary, no category split)."""
     if "\n" in i:
         return [f"{field} entries must be single-line"]
+    if i.startswith(("pr:", "run:")):   # read by drive/scripts/task-ready.sh
+        kind, _, number = i.partition(":")
+        return [] if re.fullmatch(r"\d+", number) else [f"{field} '{i}': {kind}: takes a number"]
     if i.startswith("person:"):
         alias = i[len("person:"):]
         if not alias or "@" in alias or not SLUG_RE.match(alias):

@@ -110,6 +110,10 @@ cs-transition() {
         cs-gh issue comment "$issue" --repo "$repo" --body "$body"
       fi
       cs-labels-apply "$repo" "$issue" "$current" "$next"
+      # exit 0 here means "the issue may be nudged", never "it was"
+      if [[ "$subcommand" == "request-confirm" ]]; then
+        echo "Nothing was posted: request-confirm checks that the issue is delivered and changes no label. The customer is not nudged until the comment is posted (support/lifecycle.md, \"The nudge comment\")."
+      fi
       ;;
 
     deliver)

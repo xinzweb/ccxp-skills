@@ -225,3 +225,25 @@ json_score() {
   [ "$status" -eq 1 ]
   [[ "$output" == *"placeholder"* ]]
 }
+
+# T20261230-204727: "Support" with a capital must not switch the hard gate off.
+@test "support gate: the type is read however it is cased" {
+  local doc="$BATS_TEST_TMPDIR/cased.md"
+  sed 's/^- \*\*Type\*\*: *support/- **Type**: Support/' "$FIX/support_incomplete.md" > "$doc"
+  grep -q 'Type\*\*: Support' "$doc"
+  run bash "$SCORE" "$doc" --json
+  [ "$status" -eq 1 ]
+  [ "$(jq -r '.support_problems | length' <<<"$output")" != "0" ]
+}
+
+# T20261230-204727: a section found by its heading is also read, however the heading is cased.
+@test "headings in title case score the same as in sentence case" {
+  local doc="$BATS_TEST_TMPDIR/title.md"
+  sed -E 's/^## Test plan/## Test Plan/; s/^## Done criteria/## Done Criteria/; s/^## Root cause/## Root Cause/' \
+    "$FIX/complete.md" > "$doc"
+  ! cmp -s "$doc" "$FIX/complete.md"
+  run bash "$SCORE" "$FIX/complete.md" --json
+  local plain; plain="$(json_score "$output")"
+  run bash "$SCORE" "$doc" --json
+  [ "$(json_score "$output")" = "$plain" ]
+}

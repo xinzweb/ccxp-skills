@@ -34,3 +34,14 @@ setup() {
   run python3 "$REPO_ROOT/repo-conventions/scripts/lint_links.py" --all .
   [ "$status" -eq 0 ]
 }
+
+# T20261230-204727: a required check behind a path filter never reports, so the PR cannot merge.
+@test "link-check.yml template: every pull request gets the check" {
+  run python3 - "$REPO_ROOT/repo-conventions/templates/link-check.yml" <<'PY'
+import re, sys
+text = open(sys.argv[1]).read()
+block = re.search(r"^  pull_request:(.*?)(?=^  \w|^\w)", text, re.M | re.S)
+sys.exit(1 if block is None or "paths" in block.group(1) else 0)
+PY
+  [ "$status" -eq 0 ]
+}

@@ -84,6 +84,15 @@ bash <skills-root>/customer-support/scripts/transition.sh needs-upstream <owner>
 
 The building blocks (`state_machine.sh`, `labels.sh`, the gates) are composed by `transition.sh`; always drive through it.
 
+### The nudge comment (`request-confirm`)
+
+`transition.sh request-confirm` posts nothing: it checks that the issue is `delivered` and changes no label. The comment is a step of its own:
+
+1. A release issue with a dead link: run `links` again first (§ 4).
+2. Write the text to a file, then `bash <skills-root>/customer-support/scripts/draft_reply.sh draft <owner>/<repo>#<number> <file>` (it lints the text and prints the draft's path).
+3. Show the person the draft. Post it only when the person orders it, never by itself: `gh issue comment <number> --repo <owner>/<repo> --body-file <draft>`. A comment from an account other than the one that labelled `delivered` makes `sweep` flag the issue for a human (§ 7).
+4. Say "nudged" only with the comment URL `gh` printed; otherwise say "drafted, not posted".
+
 ### 3. `deliver`'s evidence gate (hard gate — never self-report)
 
 - **Generic delivery** (`transition.sh deliver ... --urls <url>...`): every shared URL must verify `200`/`301`/`302`. Any non-verifying URL blocks the transition.

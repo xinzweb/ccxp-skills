@@ -95,14 +95,15 @@ ds-body-prose() {
 
 # Return the text of a "## <name>" section (up to the next "## " heading).
 # $2 is an ERE alternation of acceptable heading names, e.g. "Plan|Scope".
+# Headings match as in ds-has-section, whatever their case.
 ds-section() {
   local file="$1" names="$2" body
   body="$(ds-body "$file")"
   awk -v names="$names" '
-    BEGIN { re = "^## +(" names ")( |$|[^A-Za-z])" }
+    BEGIN { re = "^## +(" toupper(names) ")( |$|[^A-Za-z])" }
     /^## / {
       if (capturing) { exit }
-      if ($0 ~ re) { capturing=1; next }
+      if (toupper($0) ~ re) { capturing=1; next }
     }
     capturing { print }
   ' <<<"$body"
@@ -277,7 +278,7 @@ ds-check-placeholder() {
 ds-is-support() {
   local body
   body="$(ds-body "$1")"
-  grep -qE '^- \*\*Type\*\*:[[:space:]]*support([[:space:]]|$)' <<<"$body"
+  grep -qiE '^- \*\*Type\*\*:[[:space:]]*support([[:space:]]|$)' <<<"$body"
 }
 
 # Support tasks must carry a non-empty `## Repro` and `## Regression test`

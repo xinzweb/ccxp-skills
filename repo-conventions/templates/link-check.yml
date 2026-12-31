@@ -3,8 +3,9 @@
 # Make it a required check: see "Relative-link check" in the ccxp-skills file repo/verbs/conventions.md.
 name: link-check
 on:
+  # No paths filter here: GitHub leaves a required check of a filtered-out workflow pending for ever,
+  # so a pull request that does not touch dev/ could never merge.
   pull_request:
-    paths: ['dev/**']
   push:
     branches: [main]
     paths: ['dev/**']

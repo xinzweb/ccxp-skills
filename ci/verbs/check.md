@@ -11,7 +11,16 @@ One step of the `nightly-check` routine (`agent-pairing/routines.examples.yml`) 
 
 ## Workflow
 
-1. **List failed runs** (read-only, one call; `RUNS`, `ALERTS` and `HANDLED` are `mktemp` files, removed at the end with `trash.sh`): `gh run list --repo <repo> --status failure --limit 100 --json databaseId,workflowName,event,headBranch,conclusion,createdAt,url > $RUNS`.
+1. **List failed runs** (read-only; `RUNS`, `ALERTS` and `HANDLED` are `mktemp` files, removed at the end with `trash.sh`). `gh` takes one `--status` at a time, and a run that timed out or never started is as failed as one that ran and failed:
+
+   ```bash
+   set -o pipefail
+   for s in failure timed_out startup_failure; do
+     gh run list --repo <repo> --status "$s" --limit 100 --json databaseId,workflowName,event,headBranch,conclusion,createdAt,url || exit 1
+   done | jq -s 'add' > "$RUNS"
+   ```
+
+   A listing that exits non-zero is not a green night: report it (outcome `failed`) and stop.
 2. **Alerts** (only when `$SLACK_AUTOMATION_ALERTS_CHANNEL_ID` is set): `slack_read_channel` on that channel only, newest 20 messages; write one line per message `<message_ts><TAB><text and flattened blocks, newlines removed>`, each ending in a newline, to `$ALERTS`. A failed read is not fatal: skip `--alerts` and say so.
 3. **Handled set**: `$HANDLED` = the concatenated text of `dev/TODO/*.md` and `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/ccxp-context/*` (a run id in any of them means it already has a task or job; skip it). Build it with `cat <repo-dir>/dev/TODO/*.md "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/ccxp-context/* 2>/dev/null > "$HANDLED"` (unmatched globs are harmless); with `--repo` naming another repo, use that repo's task directory when it is checked out, else the context files only. The script dedupes by run id only; the persona's workflow-plus-date and ledger-title checks stay with the persona's inline path.
 4. **Plan**: `bash <skills-root>/nightly-check/scripts/nightly-check.sh plan --window-hours N --max M --alerts "$ALERTS" --handled "$HANDLED" < $RUNS` prints `run|next<TAB>rca|labrun-rca<TAB>id<TAB>workflow<TAB>url<TAB>alert ts`.
