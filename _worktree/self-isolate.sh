@@ -57,7 +57,9 @@ function _ws_exclude() {
   local f
   f="$(git -C "$1" rev-parse --path-format=absolute --git-path info/exclude 2>/dev/null)" || return 0
   mkdir -p "$(dirname "$f")" 2>/dev/null || return 0
-  grep -qxF '/.claude/worktrees/' "$f" 2>/dev/null || echo '/.claude/worktrees/' >> "$f"
+  grep -qxF '/.claude/worktrees/' "$f" 2>/dev/null && return 0
+  [ ! -s "$f" ] || [ -z "$(tail -c1 "$f")" ] || echo >> "$f"   # never glue to the user's last line
+  echo '/.claude/worktrees/' >> "$f"
 }
 
 function ws_acquire() {

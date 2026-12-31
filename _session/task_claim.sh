@@ -236,6 +236,7 @@ _tc_fm_set() {
   [ -w "$file" ] || { _session_log "task_claim: not writable: $file"; return 1; }
   if [ -n "$value" ]; then line="$field: $value"; else line="$field:"; fi
   tmp="$(mktemp "${file}.tc.XXXXXX")" || return 1
+  cp -p "$file" "$tmp" || { rm -f "$tmp"; return 1; }   # mktemp's 600 must not become the task file's mode
   # repl travels via ENVIRON, not -v: awk -v interprets backslash escapes, which
   # would mangle a value such as a hand-assigned claimant containing "\\".
   TC_REPL="$line" awk -v f="$field" '

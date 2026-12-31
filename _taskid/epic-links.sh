@@ -125,7 +125,8 @@ function epic_links_add() {
   if [ -n "$title" ]; then line="$line — $title"; fi
   last="$(grep -nE "^-[[:space:]]+\\[?${_EL_ID}" "$f" | tail -n1 | cut -d: -f1)"
   if [ -n "$last" ]; then
-    { head -n "$last" "$f"; printf '%s\n' "$line"; tail -n +"$((last + 1))" "$f"; } > "$f.tmp"
+    # awk ends every line it prints: a last member line without a newline keeps its own line
+    ADD="$line" awk -v n="$last" '{ print } NR == n { print ENVIRON["ADD"] }' "$f" > "$f.tmp"
     mv "$f.tmp" "$f"
   else
     printf '\n%s\n' "$line" >> "$f"

@@ -12,11 +12,11 @@
 #   4. status-preserve: acquire hard-sets In Progress, so a PRE that is neither Open nor
 #      In Progress (Design, Review, ..) is written back. --status <S> overrides
 #      this with an explicit target (the /drive "Open -> Design" case).
-#   5. --keep <id> (opt-in, repeatable): revert release-others' edit to that task's file so
-#      a claim that must stay (e.g. one held for the owner) is not dropped by this commit.
+#   5. --keep <id> (opt-in, repeatable): put that task's file back as it was before release-others,
+#      so a claim that must stay (e.g. one held for the owner) is not dropped by this commit.
 #   6. commit ONLY the modified task files under dev/TODO and dev/PARKING (path-scoped, so
-#      other staged work is not swept in); --no-commit stops before this. --keep reverts the
-#      whole file to HEAD, so keep ids must have no uncommitted work of their own.
+#      other staged work is not swept in); --no-commit stops before this. A kept file is left out
+#      of the commit, with any uncommitted lines it had.
 #   The branch is cut from HEAD: run it from a fresh main.
 # --ready-check (opt-in; /drive passes it, other callers keep the old behaviour): FIRST of all, before any
 #   branch or edit, run task-ready.sh. NOT-READY makes no claim, no branch, no commit and exits 5 with
@@ -110,6 +110,15 @@ if [ -n "$prev" ]; then
   esac
 fi
 
+# A kept task goes back to what it holds now, uncommitted lines included: release-others edits it.
+kept_files=() kept_text=()
+for k in ${keep[@]+"${keep[@]}"}; do
+  f="$(ls dev/TODO/"$k"-*.md dev/TODO/"$k".md dev/PARKING/"$k"-*.md dev/PARKING/"$k".md 2>/dev/null | head -1)"
+  [ -n "$f" ] || continue
+  text="$(cat "$f"; printf x)"
+  kept_files+=("$f") kept_text+=("${text%x}")
+done
+
 if [ "$taken" -eq 0 ]; then
   bash "$claim" release-others "$id" || { echo "claim-pr.sh: release-others failed" >&2; exit 4; }
 else
@@ -137,12 +146,11 @@ if [ -n "$target" ]; then
   bash "$here/../../_session/status.sh" "$id" "$target" >/dev/null 2>&1 || true   # board mirror, best-effort
 fi
 
-for k in ${keep[@]+"${keep[@]}"}; do
-  f="$(ls dev/TODO/"$k"-*.md dev/TODO/"$k".md dev/PARKING/"$k"-*.md dev/PARKING/"$k".md 2>/dev/null | head -1)"
-  [ -n "$f" ] || continue
-  if ! git diff --quiet -- "$f"; then
-    git checkout -- "$f" || { echo "claim-pr.sh: cannot revert $f" >&2; exit 4; }
-    echo "kept:$k"
+for i in ${kept_files[@]+"${!kept_files[@]}"}; do
+  f="${kept_files[$i]}"
+  if ! printf '%s' "${kept_text[$i]}" | cmp -s - "$f"; then
+    printf '%s' "${kept_text[$i]}" > "$f" || { echo "claim-pr.sh: cannot revert $f" >&2; exit 4; }
+    k="${f##*/}"; [[ "$k" =~ ^(T[0-9]+-[0-9]+|T[0-9]+) ]] && echo "kept:${BASH_REMATCH[1]}"
   fi
 done
 
@@ -156,7 +164,9 @@ if [ "$nocommit" -eq 0 ]; then
   else
     for d in dev/TODO dev/PARKING; do
       [ -d "$d" ] || continue
-      while IFS= read -r f; do files+=("$f"); done < <(git diff --name-only -- "$d")
+      while IFS= read -r f; do
+        [[ " ${kept_files[*]-} " == *" $f "* ]] || files+=("$f")
+      done < <(git diff --name-only -- "$d")
     done
   fi
   [ "${#files[@]}" -gt 0 ] || { echo "claim-pr.sh: nothing to commit" >&2; exit 4; }

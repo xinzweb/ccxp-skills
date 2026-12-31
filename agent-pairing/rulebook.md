@@ -20,7 +20,7 @@ A team can point the plugin at a rule book file it owns, so the ccxp-agent perso
 
 ## The renderer
 
-- `scripts/render-rulebook.sh [--decisions <file>] [--config <file>] [--scope <s>] [--out <file>]` writes the rule book as markdown, to stdout or atomically to `--out`. It only reads its inputs and needs `jq`.
+- `scripts/render-rulebook.sh [--decisions <file>] [--config <file>] [--scope <s>] [--out <file>]` writes the rule book as markdown, to stdout or atomically to `--out`. It needs `jq`; beside the decisions log it notes a checksum of each `--out` it writes. An `--out` file that is not what was last written there is copied to `*.bak-<time>` first, and the copy is named.
 - **Input**: `--decisions`, else `CCXP_DECISIONS_FILE`, else `<profile>/ccxp-decisions.json`. A missing file, invalid JSON or a `schema` newer than 1 exits non-zero and writes nothing.
 - **Which entries**: all active ones (not `superseded` or `retired`; an unknown status reads as active, like the writer); `--scope` keeps exact scope matches. The archive is never read.
 - **Tier code**: a leading `[CODE]` in the decision text (`[A-Za-z0-9._-]+`), for example `[T1] Never push to main`. The marker is dropped from the rendered line. The log has no tier field and its writer drops unknown keys, so the prefix is the convention; an entry without one is untiered.

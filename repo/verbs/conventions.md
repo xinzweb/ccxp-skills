@@ -254,6 +254,7 @@ explicit choice for a repo that wants it.
        - `mode.sh` exit 3 = nothing changed, the owner decides: report its
          message as open. Pass `--remove-protection` only when the owner
          named removing the protection; `--yes` does not include it.
+       - A `kept as` line names a copy of a section it had not written: tell the owner.
        - The explicit `--doc` is required, not cosmetic — `mode.sh`
          always re-resolves its own target doc when `--doc` is omitted,
          `dev/guidelines.md` first, and by the time step 7 runs, step

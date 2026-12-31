@@ -5,7 +5,11 @@
 # Tier code per decision: a leading "[CODE]" in the text (with a config, only configured codes count), else untiered.
 # Optional config JSON: {"title","intro","untiered_title","tiers":[{"code","title","description"}]}; its order is the section order.
 # Output goes to stdout, or atomically to --out. See agent-pairing/rulebook.md (T20261211-106390).
+# An --out file that is not what was last written there is copied first (_files/keep-copy.sh).
 set -euo pipefail
+
+# shellcheck source=/dev/null
+. "$(dirname "${BASH_SOURCE[0]}")/../../_files/keep-copy.sh"
 
 function render-rulebook-usage() {
   echo "usage: render-rulebook.sh [--decisions <file>] [--config <file>] [--scope <s>] [--out <file>]" >&2
@@ -57,7 +61,7 @@ JQ
 }
 
 function render-rulebook() {
-  local dec="" cfg="" scope="" out="" cfgjson="null" body tmp
+  local dec="" cfg="" scope="" out="" cfgjson="null" body tmp last copy
   while [ $# -gt 0 ]; do
     case "$1" in
       --decisions) [ $# -ge 2 ] || { render-rulebook-usage; return 2; }; dec="$2"; shift 2 ;;
@@ -88,8 +92,20 @@ function render-rulebook() {
     printf '%s\n' "$body"
     return 0
   fi
+  out=$(link-target "$out") || return 1
+  # checksum of what was last written to this path, to tell it from a hand edit
+  last="${dec%.json}.rulebook-written.$(printf '%s' "$out" | cksum | cut -d' ' -f1)"
   tmp=$(mktemp "$out.XXXXXX") || return 1
-  if printf '%s\n' "$body" > "$tmp" && chmod 644 "$tmp" && mv "$tmp" "$out"; then return 0; fi
+  if printf '%s\n' "$body" > "$tmp" && chmod 644 "$tmp"; then
+    if [ -f "$out" ] && ! cmp -s "$out" "$tmp" && [ "$(cksum < "$out")" != "$(cat "$last" 2>/dev/null)" ]; then
+      copy=$(keep-copy "$out") || { unlink "$tmp"; echo "render-rulebook: no copy of $out could be kept, so it was not written" >&2; return 1; }
+      echo "render-rulebook: $out was not as last written from here; kept as $copy" >&2
+    fi
+    if mv "$tmp" "$out"; then
+      cksum < "$out" > "$last" 2>/dev/null || true
+      return 0
+    fi
+  fi
   unlink "$tmp" 2>/dev/null || true
   return 1
 }

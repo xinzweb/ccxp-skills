@@ -130,3 +130,4 @@ Survey of 2026-12-31 (read from the code; each mend starts from a test).
 - Compacting a month a second time adds the new files to its digest and keeps what was there.
 - Skill feedback and eval records of an installed plugin are kept in `ccxp-skill-quality/` in the profile, so an update keeps them. Records an older version wrote into its own folder are not moved. To close one of them from a checkout, set `SKILL_FEEDBACK_LOG` to the profile's log.
 - A patent without a separate abstract drawing keeps its figure numbers, captions and claims, and a second `/translate patent` run copies the earlier Chinese markdown to `*.bak-<time>` first.
+- A hand-changed team rule book and a branch-policy section with your own lines are copied to `*.bak-<time>` before they are written; `claim-pr.sh --keep` keeps a kept task's uncommitted lines; a new epic member or git exclude line no longer glues to yours; claiming leaves a task file's mode.

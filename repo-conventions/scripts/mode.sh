@@ -236,8 +236,10 @@ fi
 # doesn't catch it (no -e, and the script's last statement is an unconditional
 # echo), which would otherwise exit 0 while leaving $DOC and reality out of
 # sync, exactly the drift state the API-first ordering exists to prevent.
-if ! DOC="$DOC" MODE="$MODE" python3 - <<'PY'
+if ! DOC="$DOC" MODE="$MODE" KEEP="$(dirname "${BASH_SOURCE[0]}")/../../_files/keep-copy.sh" python3 - <<'PY'
 import os
+import subprocess
+import sys
 
 doc = os.environ["DOC"]
 mode = os.environ["MODE"]
@@ -281,6 +283,11 @@ for i in range(start + 1, len(lines)):
     if lines[i].startswith("## "):
         end = i
         break
+
+# Lines of the user's own in the section would be lost: keep the file as it was.
+if "\n".join(lines[start:end]).strip() not in (TEAM_BLOCK.strip(), SOLO_BLOCK.strip()):
+    copy = subprocess.run(["bash", os.environ["KEEP"], doc], check=True, capture_output=True, text=True).stdout.strip()
+    print("mode.sh: the section was not as mode.sh writes it; the old file is kept as %s" % copy, file=sys.stderr)
 
 new_lines = lines[:start] + block.rstrip("\n").split("\n") + [""] + lines[end:]
 

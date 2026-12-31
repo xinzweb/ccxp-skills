@@ -9,7 +9,8 @@ setup() {
   mkdir -p "$CLAUDE_CONFIG_DIR"
   unset CCXP_DECISIONS_FILE
   R="$REPO_ROOT/agent-pairing/scripts/render-rulebook.sh"
-  DEC="$REPO_ROOT/tests/fixtures/rulebook-decisions.json"
+  DEC="$BATS_TEST_TMPDIR/rulebook-decisions.json"   # --out notes a checksum beside the log
+  cp "$REPO_ROOT/tests/fixtures/rulebook-decisions.json" "$DEC"
   CFG="$REPO_ROOT/tests/fixtures/rulebook-tiers.json"
 }
 
@@ -190,5 +191,14 @@ setup() {
   bash "$R" --decisions "$BATS_TEST_TMPDIR/dec.json" --config "$CFG" --out "$BATS_TEST_TMPDIR/rb.md"
   [ -L "$BATS_TEST_TMPDIR/rb.md" ]
   grep -qF 'A new rule' "$BATS_TEST_TMPDIR/real.md"
+  [ "$(ls "$BATS_TEST_TMPDIR" | grep -c 'bak-')" = 0 ]
+}
+
+@test "writing a second rule book does not make the first look hand-changed (T20261230-172672)" {
+  bash "$R" --decisions "$DEC" --config "$CFG" --out "$BATS_TEST_TMPDIR/team.md"
+  bash "$R" --decisions "$DEC" --out "$BATS_TEST_TMPDIR/other.md"
+  jq '.decisions += [{"ref":"d20","text":"A new rule","status":"active"}]' "$DEC" >"$BATS_TEST_TMPDIR/new.json"
+  cp "$BATS_TEST_TMPDIR/new.json" "$DEC"
+  bash "$R" --decisions "$DEC" --config "$CFG" --out "$BATS_TEST_TMPDIR/team.md"
   [ "$(ls "$BATS_TEST_TMPDIR" | grep -c 'bak-')" = 0 ]
 }
