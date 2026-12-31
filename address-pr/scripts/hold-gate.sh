@@ -85,7 +85,7 @@ function hold-gate-text() {
         t = " " low; gsub(/[ (](e\.g|i\.e|vs)\./, " eg", t)   # their full stops end no sentence
         k = split(t, cell, "|")
         for (j = 1; j <= k; j++) {
-          if (j > 1 && cell[j] ~ /^ *hold *$/) continue   # a column header or a verdict
+          if (j > 1 && cell[j] ~ /^ *(on )?hold *$/) continue   # a column header or a verdict
           m = split(cell[j], sentence, /[.!?]([")_]|\])* +/)
           for (i = 1; i <= m; i++) print sentence[i]
         }
@@ -109,7 +109,7 @@ function hold-gate-statement() {
   local tail='([^[:alnum:]_]|$)'
   local punct='[]):.,;!–—(…]|-'
   # "the PR" or "the merge" counts only when the sentence ends there or says until when
-  local object="(this|the) (pr|pull request|merge)_*([[:space:]]*\$|[.,:;!)]|[[:space:]]+(until|yet|before|for now|-)(\$|[^[:alnum:]_]))"
+  local object="(this|the) (pr|pull request|merge)_*([[:space:]]*\$|[[:space:]]*([.,:;!)(]|—|–)|[[:space:]]+(until|yet|before|after|pending|while|without|for now|-)(\$|[^[:alnum:]_]))"
   local nfm="^(not for merg(e|ing)|do not merge|don[^a-z]{0,3}t merge)_*([[:space:]]*\$|[[:space:]]*(${punct})|[[:space:]]+(until|before|pending|yet|now|this|it|them|without|into|to|if|after|while|unless|because|for)${tail}|[[:space:]]+${object})"
   local hold="^(on )?hold_*([[:space:]]*\$|[[:space:]]*([]):!–—(…]|\\.(\$|[^a-z0-9]))|[[:space:]]+-|[[:space:]]+(until|off|pending|merging)${tail}|[[:space:]]+${object})"
   # what may stand before the words: markdown dressing, a warning sign, a please, a wip,

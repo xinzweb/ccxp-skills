@@ -117,6 +117,10 @@ clear_() { [ "$status" -eq 0 ]; }
            'Do **not** merge yet' 'Do *not* merge yet' '[T1] Do not merge' 'Please do not merge the PR yet.' \
            'Do not merge the pull request until QA signs off.' 'Please hold this PR.' \
            'Please hold merging until Monday.' 'Please hold the merge until Monday.' \
+           'Please do not merge the PR pending review.' 'Please do not merge the PR — waiting on QA.' \
+           'Please do not merge the PR (waiting on QA).' 'Do not merge the PR after Friday without me.' \
+           'Do not merge the PR while I test it.' 'Please hold this PR pending legal.' \
+           'Do not merge the PR without a second review.' \
            'Adds a page for devs. Do not merge until Friday.' 'Reads both CSVs. Please do not merge yet.' \
            'Drops the old TVs. Hold until Monday.' $'\xf0\x9f\x9a\xab Do not merge' $'\xe2\x9d\x97 Do not merge yet' \
            ':warning: Do not merge' 'Status: on hold' 'On hold until the vendor answers.' '[T1] [HOLD] x' \
@@ -180,7 +184,8 @@ clear_() { [ "$status" -eq 0 ]; }
            'hold.sh: new script' 'Please hold this lock while it writes.' \
            'Do not merge the PR by hand.' 'Adds the brief. Do not merge the PR yourself; merge.sh does it.' \
            'Do not merge the PR-body helpers into one.' 'Hold the merge lock only while writing.' \
-           'Hold the PR number in a variable.' 'Two PRs are on hold in the queue.'; do
+           'Hold the PR number in a variable.' 'Two PRs are on hold in the queue.' \
+           '| PR | Merged | On hold |' '| on hold | skipped by auto-pick |'; do
     pr "feat: thing" $'Summary.\n\n'"$b" false
     gate; clear_ || { echo "held: $b"; return 1; }
   done
