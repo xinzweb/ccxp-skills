@@ -1138,39 +1138,42 @@ class ClearFieldTests(unittest.TestCase):
         mock_gh.assert_not_called()
 
 
-class ParseIssueRefTests(unittest.TestCase):
-    """_parse_issue_ref recovers (task_id, path) from an Issue's body permalink,
-    falling back to the title — the join key build_index() derives the runtime
-    mapping from (T20260610-023106 retired the committed sidecar map)."""
+def _mirror_body(path, marker=True):
+    """A body the mirror wrote: today's, or (marker=False) the one every mirror
+    issue made before the marker carries."""
+    body = sync.issue_body(path, path.split("/")[1])
+    return body if marker else body.split("\n\n<!-- task-mirror:")[0]
 
-    def test_body_permalink_yields_id_and_path(self):
-        body = ("**Task file**: [dev/TODO/T20260604-230790-x.md]"
-                "(https://github.com/o/r/blob/main/dev/TODO/T20260604-230790-x.md)\n")
+
+class MirrorTaskIdTests(unittest.TestCase):
+    """T20261230-308644: only an issue the mirror wrote is one of its own; a
+    task id in a title or in somebody's text is not enough."""
+
+    PATH = "dev/TODO/T20260604-230790-x.md"
+
+    def test_body_written_by_the_mirror_carries_the_marker(self):
+        body = sync.issue_body(self.PATH, "TODO")
+        self.assertTrue(body.rstrip().endswith("<!-- task-mirror:T20260604-230790 -->"))
+        self.assertEqual(sync._parse_issue_ref(body), ("T20260604-230790", self.PATH, True))
+
+    def test_mirror_made_before_the_marker_is_recognised_by_its_generated_text(self):
+        body = _mirror_body("dev/JOURNAL/2026-06-03-T20260602-261980-libicu.md", marker=False)
+        self.assertNotIn("task-mirror", body)
         self.assertEqual(
-            sync._parse_issue_ref(body, "unrelated title"),
-            ("T20260604-230790", "dev/TODO/T20260604-230790-x.md"),
-        )
+            sync._parse_issue_ref(body.replace("\n", "\r\n")),
+            ("T20260602-261980", "dev/JOURNAL/2026-06-03-T20260602-261980-libicu.md", False))
 
-    def test_journal_permalink_with_date_prefix(self):
-        body = ("**Task file**: [x](https://github.com/o/r/blob/main/"
-                "dev/JOURNAL/2026-06-03-T20260602-261980-libicu.md)\n")
-        tid, path = sync._parse_issue_ref(body, "")
-        self.assertEqual(tid, "T20260602-261980")
-        self.assertEqual(path, "dev/JOURNAL/2026-06-03-T20260602-261980-libicu.md")
-
-    def test_title_fallback_when_body_has_no_id(self):
-        # e.g. a manually-filed issue: no permalink, id only in the title
-        self.assertEqual(
-            sync._parse_issue_ref("free-form body", "T20260604-230790 — a title"),
-            ("T20260604-230790", None),
-        )
-
-    def test_no_id_anywhere_returns_none_pair(self):
-        self.assertEqual(sync._parse_issue_ref("plain body", "plain title"),
-                         (None, None))
-
-    def test_none_inputs(self):
-        self.assertEqual(sync._parse_issue_ref(None, None), (None, None))
+    def test_a_persons_issue_is_never_a_mirror(self):
+        for body in (
+            None,
+            "",
+            "See T20260604-230790, it is broken again",
+            "**Task file**: [x](https://github.com/o/r/blob/main/" + self.PATH + ")\n",
+            "Look:\n" + _mirror_body(self.PATH, marker=False),
+            "```\n" + _mirror_body(self.PATH) + "\n```",
+            "the marker is <!-- task-mirror:T20260604-230790 --> in the body",
+        ):
+            self.assertEqual(sync._parse_issue_ref(body), (None, None, False), body)
 
 
 class BuildIndexTests(unittest.TestCase):
@@ -1184,73 +1187,74 @@ class BuildIndexTests(unittest.TestCase):
         )
 
     @staticmethod
-    def _issue(num, tid, path=None, title_only=False):
-        body = "" if title_only else (
-            f"**Task file**: [x](https://github.com/o/r/blob/main/{path})\n")
-        title = f"{tid} — slug" if title_only else "title"
-        return {"number": num, "id": f"I_n{num}", "title": title, "body": body}
+    def _issue(num, path, marker=True):
+        return {"number": num, "id": f"I_n{num}", "title": "title",
+                "body": _mirror_body(path, marker)}
 
-    def test_indexes_issues_by_body_permalink(self):
-        payload = json.dumps([
-            self._issue(935, "T20260604-230790", "dev/TODO/T20260604-230790-x.md"),
-            self._issue(910, "T20260602-261980",
-                        "dev/JOURNAL/2026-06-03-T20260602-261980-y.md"),
-        ])
-        with patch.object(sync, "gh", return_value=self._gh_result(payload)), \
+    def _index(self, issues):
+        with patch.object(sync, "gh", return_value=self._gh_result(json.dumps(issues))), \
              patch.object(sync, "_attach_project_items"):
-            index = sync.build_index()
+            return sync.build_index()
+
+    def test_indexes_mirror_issues(self):
+        index = self._index([
+            self._issue(935, "dev/TODO/T20260604-230790-x.md"),
+            self._issue(910, "dev/JOURNAL/2026-06-03-T20260602-261980-y.md", marker=False),
+        ])
         self.assertEqual(index["T20260604-230790"],
                          {"issue": 935, "node_id": "I_n935",
                           "path": "dev/TODO/T20260604-230790-x.md"})
         self.assertEqual(index["T20260602-261980"]["issue"], 910)
 
-    def test_title_only_issue_indexed_without_path(self):
-        payload = json.dumps([self._issue(7, "T20260101-000001", title_only=True)])
-        with patch.object(sync, "gh", return_value=self._gh_result(payload)), \
-             patch.object(sync, "_attach_project_items"):
-            index = sync.build_index()
-        self.assertEqual(index["T20260101-000001"]["issue"], 7)
-        self.assertNotIn("path", index["T20260101-000001"])
+    def test_issue_with_only_a_task_id_in_title_or_text_is_left_alone(self):
+        self.assertEqual(self._index([
+            {"number": 7, "id": "I_n7", "title": "T20260101-000001 — slug", "body": ""},
+            {"number": 8, "id": "I_n8", "title": "bug", "body": "since T20260101-000001"},
+        ]), {})
 
-    def test_first_issue_per_task_wins_on_duplicates(self):
-        payload = json.dumps([
-            self._issue(100, "T20260101-000001", "dev/TODO/T20260101-000001-a.md"),
-            self._issue(99, "T20260101-000001", "dev/TODO/T20260101-000001-a.md"),
-        ])
-        with patch.object(sync, "gh", return_value=self._gh_result(payload)), \
-             patch.object(sync, "_attach_project_items"):
-            index = sync.build_index()
+    def test_marker_wins_then_the_oldest(self):
+        path = "dev/TODO/T20260101-000001-a.md"
+        index = self._index([self._issue(101, path), self._issue(100, path),
+                             self._issue(99, path, marker=False)])
         self.assertEqual(index["T20260101-000001"]["issue"], 100)
+        index = self._index([self._issue(100, path, marker=False),
+                             self._issue(99, path, marker=False)])
+        self.assertEqual(index["T20260101-000001"]["issue"], 99)
 
-    def test_non_task_issues_skipped(self):
-        payload = json.dumps([
-            {"number": 5, "id": "I_n5", "title": "CI is flaky", "body": "no id here"},
-        ])
-        with patch.object(sync, "gh", return_value=self._gh_result(payload)), \
+    def _fails(self, result):
+        with patch.object(sync, "gh", return_value=result), \
              patch.object(sync, "_attach_project_items"):
-            self.assertEqual(sync.build_index(), {})
+            for build in (sync.build_index, sync.build_ipm_index):
+                with self.assertRaises(SystemExit) as caught:
+                    build()
+                self.assertEqual(caught.exception.code, 1)
 
-    def test_gh_failure_returns_empty_index(self):
-        with patch.object(sync, "gh", return_value=self._gh_result("", returncode=1)), \
-             patch.object(sync, "_attach_project_items") as attach:
-            self.assertEqual(sync.build_index(), {})
-        attach.assert_not_called()
+    def test_failed_listing_ends_the_run(self):
+        self._fails(self._gh_result("", returncode=1))
 
-    def test_malformed_json_returns_empty_index(self):
-        with patch.object(sync, "gh", return_value=self._gh_result("not json")):
-            self.assertEqual(sync.build_index(), {})
+    def test_unreadable_listing_ends_the_run(self):
+        self._fails(self._gh_result("not json"))
+        self._fails(self._gh_result('{"message": "Bad credentials"}'))
 
-    def test_list_cap_logs_warning(self):
-        payload = json.dumps([
-            self._issue(i, f"T20260101-{i:06d}", f"dev/TODO/T20260101-{i:06d}-x.md")
-            for i in range(1000)
-        ])
-        with patch.object(sync, "gh", return_value=self._gh_result(payload)), \
-             patch.object(sync, "_attach_project_items"), \
-             patch.object(sync, "log") as mock_log:
-            sync.build_index()
-        self.assertTrue(any("1000-issue list cap" in str(c.args[0])
-                            for c in mock_log.call_args_list))
+    def test_a_listing_cut_off_at_the_cap_ends_the_run(self):
+        self._fails(self._gh_result(json.dumps(
+            [{"number": i, "id": "x", "title": "t", "body": ""}
+             for i in range(sync.ISSUE_LIST_CAP)])))
+
+    def test_failed_listing_creates_nothing(self):
+        calls = []
+
+        def fake_gh(args, check=True):
+            calls.append(args)
+            return self._gh_result("", returncode=1)
+
+        with patch.object(sync, "gh", side_effect=fake_gh), \
+             patch.object(sync, "MODE", "backfill"), \
+             patch.object(sync, "mode_backfill") as backfill:
+            with self.assertRaises(SystemExit):
+                sync.main()
+        backfill.assert_not_called()
+        self.assertEqual([a[:2] for a in calls], [["issue", "list"]])
 
 
 class BackfillIndexTests(unittest.TestCase):
@@ -1523,12 +1527,10 @@ class BuildIpmIndexTests(unittest.TestCase):
             index = sync.build_ipm_index()
         self.assertEqual(index["2026-06-29"]["issue"], 100)
 
-    def test_gh_failure_returns_empty_index(self):
-        with patch.object(sync, "gh", return_value=self._gh_result("", returncode=1)):
-            self.assertEqual(sync.build_ipm_index(), {})
-
-    def test_malformed_json_returns_empty_index(self):
-        with patch.object(sync, "gh", return_value=self._gh_result("not json")):
+    def test_an_issue_that_only_quotes_the_marker_is_left_alone(self):
+        payload = json.dumps([{"number": 9, "id": "I_9", "title": "x",
+                               "body": "why is <!-- ipm:2026-06-29 --> in the body?"}])
+        with patch.object(sync, "gh", return_value=self._gh_result(payload)):
             self.assertEqual(sync.build_ipm_index(), {})
 
 

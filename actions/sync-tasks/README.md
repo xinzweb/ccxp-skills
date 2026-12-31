@@ -65,15 +65,20 @@ T20260608-125662):
 
 - At the start of every run, the script lists **all** issues (REST list — the
   search API's index lags by seconds and would spawn duplicates for
-  just-created issues) and recovers each issue's task ID from the body's
-  task-file permalink, falling back to the title. The task ID is the join key
-  (the `TYYYYMMDD-NNNNNN` pattern in the linked filename).
+  just-created issues) and keeps only the issues the mirror wrote. The task ID
+  is the join key.
+- **The mirror's own issues** carry `<!-- task-mirror:T... -->` as the last
+  line of the body. Issues made before the marker are recognised by the
+  generated text: a task-file permalink on the first line and the "thin pointer
+  to the task file" sentence; the next body update adds the marker. Every other
+  issue is never edited or closed, whatever task ID its title or text names.
+  Of two mirrors for one task, the marked and oldest one is used.
 - Idempotency comes from the derived index: backfill skips any task that
   already has an issue, exactly as the committed map used to guarantee.
 - The index also pre-resolves each issue's Project V2 item id in one paginated
   GraphQL query.
-- If the repo ever exceeds the 1000-issue list cap the run logs a loud
-  `index: WARNING` — raise the cap before trusting backfill again.
+- A listing that fails, or reaches the 10000-issue cap, ends the run with an
+  error before anything is created or changed.
 
 The derived index replaces frontmatter `issue: #N` reflection because the file
 is supposed to stay declarative; the Issue # is generated metadata, not

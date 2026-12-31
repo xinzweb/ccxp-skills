@@ -16,7 +16,10 @@ The task file is the canonical source; the Issue body is a thin pointer with a
 permalink back to the file.
 
 The task↔issue mapping is derived at runtime by build_index() — list all issues
-and parse the task-id from each body permalink (title as fallback). GitHub is
+and keep those the mirror wrote itself (its body marker, or the generated text
+of a mirror made before the marker). An issue a person opened is never edited or
+closed, whatever task id it mentions (T20261230-308644). A listing that fails
+ends the run: an empty index would create every issue again. GitHub is
 the source of truth; there is no sidecar file to persist (the committed
 .github/task-issue-map.json was retired in T20260610-023106 — its persist-PR
 flow could not reliably self-merge, RCA in T20260608-125662).
@@ -43,9 +46,7 @@ PARKED_LABEL = "parked"
 # "...-to-ipm-weekly.md" (e.g. T20260513-359694's rename-*-to-ipm-weekly.md)
 # never matches — only a real dated ipm-weekly.md does.
 IPM_FILE_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})-ipm-weekly\.md$")
-# Hidden marker written by ipm_issue_body(), parsed back by build_ipm_index() —
-# the IPM-issue analogue of how _parse_issue_ref() recovers a task id from the
-# body permalink.
+# Hidden marker written by ipm_issue_body(), parsed back by build_ipm_index().
 IPM_MARKER_RE = re.compile(r"<!-- ipm:(\d{4}-\d{2}-\d{2}) -->")
 # The /task stage skill's pre-IPM staging stub header — same sniff `_ipm/current.sh`
 # uses to exclude it from "the current committed IPM". A stub is candidates
@@ -67,51 +68,84 @@ def log(msg):
     print(msg, flush=True)
 
 
-# Permalink in an Issue body: **Task file**: [path](https://github.com/<repo>/blob/<ref>/<path>)
-_PERMALINK_PATH_RE = re.compile(r"/blob/[^/\s]+/(\S+?\.md)")
+# Hidden marker issue_body() writes as the last line of a mirror Issue.
+_MIRROR_MARKER_RE = re.compile(r"<!-- task-mirror:(T\d{8}-\d{6}) -->")
+# Mirrors made before the marker are the generated text itself: the permalink on
+# the first line, and the sentence below. The template had not changed until then.
+_LEGACY_FIRST_LINE_RE = re.compile(
+    r"\*\*Task file\*\*: \[[^\]]*\]\(https://github\.com/[^)\s]+/blob/[^/\s]+/"
+    r"(dev/(?:TODO|PARKING|JOURNAL)/[^)\s]+\.md)\)")
+_LEGACY_SENTENCE = "This Issue is a thin pointer to the task file (canonical source)."
+ISSUE_LIST_CAP = 10000
 
 
-def _parse_issue_ref(body, title):
-    """Recover (task_id, path) from an Issue. The body carries the task-file
-    permalink written by issue_body(); the task_id lives in the filename. Falls
-    back to the title for the id. Returns (None, None) if no task_id is found."""
-    body = body or ""
-    title = title or ""
-    m = TASK_ID_RE.search(body) or TASK_ID_RE.search(title)
-    if not m:
-        return None, None
-    pm = _PERMALINK_PATH_RE.search(body)
-    return m.group(1), (pm.group(1) if pm else None)
+def _parse_issue_ref(body):
+    """(task_id, path, has_marker) of a mirror Issue; (None, None, False) for
+    every other Issue. Only the body counts, never the title."""
+    text = (body or "").strip()
+    if not text:
+        return None, None, False
+    lines = text.splitlines()
+    first = _LEGACY_FIRST_LINE_RE.match(lines[0].strip())
+    path = first.group(1) if first else None
+    marker = _MIRROR_MARKER_RE.fullmatch(lines[-1].strip())
+    if marker:
+        return marker.group(1), path, True
+    if path and _LEGACY_SENTENCE in text:
+        tid = TASK_ID_RE.search(Path(path).name)
+        if tid:
+            return tid.group(1), path, False
+    return None, None, False
+
+
+def list_issues():
+    """Every Issue of the repo, or exit 1: with a failed or cut-off listing the
+    mapping is unknown, and going on would create issues that exist already.
+    Uses the strongly-consistent REST issue *list*, never the search API (its
+    index lags by seconds, which would hide a just-created issue)."""
+    r = gh(["issue", "list", "--repo", REPO, "--state", "all",
+            "--limit", str(ISSUE_LIST_CAP), "--json", "number,title,body,id"],
+           check=False)
+    issues = None
+    if r.returncode == 0:
+        try:
+            issues = json.loads(r.stdout)
+        except json.JSONDecodeError:
+            pass
+    if not isinstance(issues, list):
+        log(f"sync: FAILED — could not list the issues of {REPO}; nothing was "
+            f"changed. {(r.stderr or '').strip()}")
+        sys.exit(1)
+    if len(issues) >= ISSUE_LIST_CAP:
+        log(f"sync: FAILED — hit the {ISSUE_LIST_CAP}-issue list cap, so the "
+            "mapping is incomplete; nothing was changed")
+        sys.exit(1)
+    return sorted(issues, key=lambda i: i["number"])
 
 
 def build_index():
     """Derive {task_id: {issue, node_id, path, project_item_id}} by querying
     GitHub. GitHub is the source of truth, so there is no sidecar file to
     persist — which is exactly what the retired map's persist-PR flow tripped
-    over (T20260608-125662). Uses the strongly-consistent REST issue *list*,
-    never the search API (its index lags by seconds, which would hide a
-    just-created issue and spawn a duplicate). In-run consistency is preserved
-    by callers, which insert newly-created issues into this dict as they go."""
+    over (T20260608-125662). In-run consistency is preserved by callers, which
+    insert newly-created issues into this dict as they go."""
+    mirrors = {}
+    for iss in list_issues():
+        tid, path, marked = _parse_issue_ref(iss.get("body"))
+        if tid:
+            mirrors.setdefault(tid, []).append((not marked, iss["number"], iss, path))
     index = {}
-    r = gh(["issue", "list", "--repo", REPO, "--state", "all", "--limit", "1000",
-            "--json", "number,title,body,id"], check=False)
-    if r.returncode != 0:
-        log("index: could not list issues — proceeding with empty index")
-        return index
-    try:
-        issues = json.loads(r.stdout)
-    except json.JSONDecodeError:
-        return index
-    if len(issues) >= 1000:
-        log("index: WARNING — hit the 1000-issue list cap; mapping may be incomplete")
-    for iss in issues:
-        tid, path = _parse_issue_ref(iss.get("body"), iss.get("title"))
-        if not tid:
-            continue
-        entry = {"issue": iss["number"], "node_id": iss.get("id")}
+    for tid, found in mirrors.items():
+        found.sort(key=lambda f: f[:2])  # marked first, then the oldest
+        _, number, iss, path = found[0]
+        if len(found) > 1:
+            others = ", ".join(f"#{f[1]}" for f in found[1:])
+            log(f"index: {tid} has more than one mirror issue; using #{number}, "
+                f"leaving {others} as they are")
+        entry = {"issue": number, "node_id": iss.get("id")}
         if path:
             entry["path"] = path
-        index.setdefault(tid, entry)  # first issue per task wins
+        index[tid] = entry
     _attach_project_items(index)
     log(f"index: derived {len(index)} task→issue entries from GitHub")
     return index
@@ -119,27 +153,17 @@ def build_index():
 
 def build_ipm_index():
     """Derive {ipm_date: {issue, node_id}} the same way build_index() derives
-    the task map — list issues and parse the <!-- ipm:DATE --> marker written
-    by ipm_issue_body(). A separate index (not folded into build_index())
-    because IPM issues key on Monday date, not a task id, and only ever live
-    in dev/JOURNAL/ — no PARKING/TODO lifecycle, so no Project-item lookup is
+    the task map — the <!-- ipm:DATE --> marker ipm_issue_body() writes as the
+    last line. A separate index (not folded into build_index()) because IPM
+    issues key on Monday date, not a task id, and only ever live in
+    dev/JOURNAL/ — no PARKING/TODO lifecycle, so no Project-item lookup is
     needed up front (ensure_ipm_on_project() resolves it lazily)."""
     index = {}
-    r = gh(["issue", "list", "--repo", REPO, "--state", "all", "--limit", "1000",
-            "--json", "number,title,body,id"], check=False)
-    if r.returncode != 0:
-        log("ipm-index: could not list issues — proceeding with empty index")
-        return index
-    try:
-        issues = json.loads(r.stdout)
-    except json.JSONDecodeError:
-        return index
-    for iss in issues:
-        m = IPM_MARKER_RE.search(iss.get("body") or "")
-        if not m:
-            continue
-        date = m.group(1)
-        index.setdefault(date, {"issue": iss["number"], "node_id": iss.get("id")})
+    for iss in list_issues():
+        lines = (iss.get("body") or "").strip().splitlines()
+        m = IPM_MARKER_RE.fullmatch(lines[-1].strip()) if lines else None
+        if m:
+            index.setdefault(m.group(1), {"issue": iss["number"], "node_id": iss.get("id")})
     log(f"ipm-index: derived {len(index)} date→issue entries from GitHub")
     return index
 
@@ -237,6 +261,8 @@ def issue_body(file_path, dir_kind):
         "PARKING": "Parked task — not actionable now; revisited periodically.",
         "JOURNAL": "Closed task — historical record.",
     }.get(dir_kind, "")
+    m = TASK_ID_RE.search(Path(file_path).name)
+    marker = f"\n\n<!-- task-mirror:{m.group(1)} -->" if m else ""
     return f"""**Task file**: [{file_path}]({permalink})
 
 {kind_note}
@@ -245,7 +271,7 @@ This Issue is a thin pointer to the task file (canonical source). State transiti
 
 ---
 
-Auto-managed by `.github/workflows/sync-tasks-to-issues.yml`. Manual edits may be overwritten."""
+Auto-managed by `.github/workflows/sync-tasks-to-issues.yml`. Manual edits may be overwritten.{marker}"""
 
 
 def ipm_issue_body(file_path, ipm_date):
