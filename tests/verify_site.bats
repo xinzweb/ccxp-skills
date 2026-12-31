@@ -162,112 +162,148 @@ env_file() {
 res() {  # res <check> <status> [route]
   printf '{"check":"%s","route":"%s","status":"%s","detail":"d"}\n' "$1" "${3:-/}" "$2" >> "$RES"
 }
+seen() { # seen <source> <route>...
+  jq -cn --arg s "$1" '{check: "discovery", source: $s, routes: $ARGS.positional}' --args "${@:2}" >> "$RES"
+}
+scores() { # scores <performance> <accessibility> <best-practices> <seo> [route]
+  printf '{"check":"lighthouse","route":"%s","status":"pass","detail":"d","scores":{"performance":%s,"accessibility":%s,"best-practices":%s,"seo":%s}}\n' \
+    "${5:-/}" "$1" "$2" "$3" "$4" >> "$RES"
+}
+width() { printf '{"check":"responsive","route":"%s","width":%s,"status":"pass","detail":"d"}\n' "$2" "$1" >> "$RES"; }
+# checked_site: two routes from a sitemap, everything passed; Lighthouse sampled "/" only.
+checked_site() {
+  local r w
+  : > "$RES"
+  seen sitemap / /blog/
+  res build pass
+  for r in / /blog/; do
+    res routes pass "$r"; res a11y pass "$r"
+    for w in 375 768 1280; do width "$w" "$r"; done
+  done
+  scores 82 95 100 100
+}
 
 match() { run bash "$SCR/match-testplan.sh" "$BODY" "$RES" "$OUT"; }
+# ticks <item>: the matcher ticks a body holding this one item.
+ticks() { printf -- '- [ ] %s\n' "$1" > "$BODY"; match; [ "$status" -eq 0 ] && [ "$output" = 1 ]; }
+none_ticks() {
+  local item bad=0
+  for item in "$@"; do
+    if ticks "$item"; then echo "ticked: $item"; bad=1; fi
+  done
+  return "$bad"
+}
 
-# ---- match-testplan.sh -----------------------------------------------------
+# ---- match-testplan.sh, which runs match_testplan.py ------------------------
 
-@test "match: ticks an item only when its check family passed; leaves the rest" {
-  printf '%s\n' '## Test plan' '- [ ] Every route returns 200' '- [ ] Lighthouse perf >= 85' \
-    '- [ ] Mobile 375px has no horizontal overflow' '- [ ] a11y: axe reports nothing' \
-    '- [ ] Copy reads well' > "$BODY"
-  res routes pass; res lighthouse fail; res responsive pass; res a11y pass
-  match
-  [ "$status" -eq 0 ]
-  [ "$output" = 3 ]
-  grep -qF -- '- [x] Every route returns 200' "$OUT"
-  grep -qF -- '- [ ] Lighthouse perf >= 85' "$OUT"
-  grep -qF -- '- [x] Mobile 375px' "$OUT"
-  grep -qF -- '- [x] a11y: axe' "$OUT"
-  grep -qF -- '- [ ] Copy reads well' "$OUT"
-  grep -qF '## Test plan' "$OUT"
+@test "match: ticks the claims a run measured" {
+  checked_site
+  local item
+  for item in 'Every route returns 200' 'All routes load, no 500s' 'No 404s or 500s' '`/blog/` returns 200' \
+    '`npm run build` exits 0' 'Build green.' 'The site builds without errors' \
+    'Lighthouse perf >= 80, a11y >= 90' 'Lighthouse Performance ≥ 80 on the home page' \
+    'Lighthouse scores meet thresholds' 'Lighthouse: performance 80+, accessibility 90+, SEO 100' \
+    'LIGHTHOUSE scores at least 80' 'No horizontal overflow at 375px, 768px and 1280px' \
+    'No horizontal scroll on mobile' 'Mobile 375px has no horizontal overflow' 'axe reports no violations' \
+    'a11y: axe reports nothing' 'No a11y violations on any page' 'Accessibility audit passes (axe, WCAG 2 AA)'; do
+    ticks "$item" || { echo "not ticked: $item"; echo "$output"; false; }
+  done
+}
+
+@test "match: an item that says more than was measured is left for a person" {
+  checked_site
+  none_ticks 'The new menu loads' 'Mobile menu opens on tap' 'Keyboard navigation works' 'Focus ring is visible' \
+    'axe reports no violations and the modal traps focus' 'Performance of the importer is unchanged' \
+    'The pricing table stacks on mobile' 'README renders the route table' 'Copy reads well on every page' \
+    'Home page renders' 'Page loads in under 2s' 'Responsive at 375px' 'No broken links' 'No console errors' \
+    'Build does not warn' '`/missing` returns 404' 'No route returns 200' 'axe reports violations' \
+    'Lighthouse report attached to the PR' 'SEO-friendly titles' 'WCAG 2.1 AA audit passes' \
+    'Overflow menu has no errors' 'Lighthouse performance below 80' 'Check subroutes copy' 'See rack 2000'
+}
+
+@test "match: a path, a width and a score must have been measured" {
+  checked_site
+  none_ticks '`/pricing` returns 200' 'No horizontal overflow at 320px' 'Lighthouse perf >= 90' \
+    'Lighthouse 90+ in every category' 'Lighthouse perf >= 80, a11y >= 96' 'Lighthouse on `/blog/` passes' \
+    'Lighthouse perf 80, 90 seo best practices'
+}
+
+@test "match: 'every page' needs every route known and checked" {
+  checked_site
+  none_ticks 'Lighthouse passes on every route' 'Lighthouse perf >= 80 on all pages'
+  : > "$RES"; seen crawl / ; res routes pass; res a11y pass
+  none_ticks 'Every route returns 200' 'No 404s' 'No a11y violations on any page'
+  ticks 'axe reports no violations'
+  : > "$RES"; seen sitemap / /blog/; res routes pass
+  none_ticks 'Every route returns 200'
+  : > "$RES"; res routes pass
+  none_ticks 'All routes return 200'
 }
 
 @test "match: one failing route fails the whole family" {
-  printf '%s\n' '- [ ] All routes return 200' > "$BODY"
-  res routes pass /; res routes fail /blog/; res routes pass /about/
-  match
-  [ "$output" = 0 ]
-  grep -qF -- '- [ ] All routes return 200' "$OUT"
+  checked_site; res routes fail /blog/
+  none_ticks 'All routes return 200' '`/` returns 200'
 }
 
 @test "match: a family with no results, or only skips, never ticks" {
-  printf '%s\n' '- [ ] Lighthouse >= 85' '- [ ] a11y clean' '- [ ] Every route returns 200' > "$BODY"
   res lighthouse skip; res a11y skip
-  match
-  [ "$output" = 0 ]
-  [ "$(grep -c -- '- \[ \]' "$OUT")" = 3 ]
+  none_ticks 'Lighthouse scores pass' 'axe reports no violations' 'Every route returns 200' 'Build green'
 }
 
 @test "match: an unknown status counts as a failure, not a pass" {
-  printf '%s\n' '- [ ] Every route returns 200' > "$BODY"
-  res routes pass; res routes error
-  match
-  [ "$output" = 0 ]
+  checked_site; res routes error
+  none_ticks 'Every route returns 200'
 }
 
 @test "match: an unparseable results line fails closed, ticking nothing" {
-  printf '%s\n' '- [ ] Every route returns 200' > "$BODY"
-  res routes pass
+  checked_site
   echo 'this is not json' >> "$RES"
+  printf '%s\n' '- [ ] Every route returns 200' > "$BODY"
   match
   [ "${lines[-1]}" = 0 ]
   if grep -q '\[x\]' "$OUT"; then return 1; fi
 }
 
 @test "match: a final fail record without a trailing newline is not dropped" {
-  printf '%s\n' '- [ ] Every route returns 200' > "$BODY"
-  res routes pass
+  checked_site
   printf '%s' '{"check":"routes","status":"fail"}' >> "$RES"
-  match
-  [ "${lines[-1]}" = 0 ]
-  if grep -q '\[x\]' "$OUT"; then return 1; fi
+  none_ticks 'Every route returns 200'
 }
 
-@test "match: the build item ticks when the script runs at all" {
-  printf '%s\n' '- [ ] `npm run build` exits 0' '- [ ] Build green' > "$BODY"
+@test "match: the build item needs a build the run made" {
   : > "$RES"
-  match
-  [ "$output" = 2 ]
+  none_ticks '`npm run build` exits 0' 'Build green'
 }
 
 @test "match: already-ticked items stay ticked, never unticked, never counted" {
-  printf '%s\n' '- [x] Every route returns 200' '- [X] Lighthouse ok' '- [ ] a11y clean' > "$BODY"
-  res routes fail; res lighthouse fail; res a11y pass
+  checked_site; res routes fail
+  printf '%s\n' '- [x] Every route returns 200' '- [X] Lighthouse ok' '- [ ] axe reports no violations' > "$BODY"
   match
   [ "$output" = 1 ]
   grep -qF -- '- [x] Every route returns 200' "$OUT"
   grep -qF -- '- [X] Lighthouse ok' "$OUT"
-  grep -qF -- '- [x] a11y clean' "$OUT"
+  grep -qF -- '- [x] axe reports no violations' "$OUT"
 }
 
-@test "match: keywords are whole words and case-insensitive (BSD and GNU awk alike)" {
-  printf '%s\n' '- [ ] LIGHTHOUSE scores' '- [ ] Perf over 90' '- [ ] SEO-friendly titles' \
-    '- [ ] A11Y pass' '- [ ] Check subroutes copy' '- [ ] The performer list' '- [ ] See rack 2000' \
-    '  - [ ] Indented route check' '* [ ] Not a dash bullet route' > "$BODY"
-  res lighthouse pass; res a11y pass; res routes pass
+@test "match: a step for after the merge is left alone" {
+  checked_site
+  printf '%s\n' '### Pre-merge' '- [ ] Build green' '### Post-merge' '- [ ] Every route returns 200' > "$BODY"
   match
-  grep -qF -- '- [x] LIGHTHOUSE scores' "$OUT"
-  grep -qF -- '- [x] Perf over 90' "$OUT"
-  grep -qF -- '- [x] SEO-friendly' "$OUT"
-  grep -qF -- '- [x] A11Y pass' "$OUT"
-  grep -qF -- '- [ ] Check subroutes copy' "$OUT"
-  grep -qF -- '- [ ] See rack 2000' "$OUT"
-  grep -qF -- '  - [x] Indented route check' "$OUT"
-  grep -qF -- '* [ ] Not a dash bullet route' "$OUT"
+  [ "$output" = 1 ]
+  grep -qF -- '- [ ] Every route returns 200' "$OUT"
 }
 
 @test "match: text other than the checkbox is preserved byte for byte" {
-  printf '%s\n' '# Title' '' 'Some prose with [ ] brackets.' '- [ ] Every route returns 200 [ ] again' '```' 'code' '```' > "$BODY"
-  res routes pass
+  checked_site
+  printf '# Title\r\n\r\nSome prose with [ ] brackets.\r\n  - [ ] Every route returns 200\r\n```\r\ncode\r\n```' > "$BODY"
   match
   [ "$output" = 1 ]
-  diff <(sed 's/\[x\]/[ ]/' "$OUT") "$BODY"
+  cmp <(sed 's/\[x\]/[ ]/' "$OUT") <(sed '' "$BODY")
 }
 
 @test "match: writes only to the output file and VERIFY_SITE_TMP stays untouched" {
-  printf '%s\n' '- [ ] Every route returns 200' > "$BODY"; res routes pass
-  match
+  checked_site
+  ticks 'Every route returns 200'
   [ -z "$(ls -A "$VERIFY_SITE_TMP")" ]
 }
 

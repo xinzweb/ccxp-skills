@@ -14,7 +14,7 @@ Start a local preview server, run automated checks against every route the PR to
 Consumer repo must have:
 
 - A build + preview workflow — auto-detected for Astro, Next, Vite (`npm run build` + `npm run preview` on localhost). Override with `.verify-site.json` (see Config below).
-- `node`, `npm`, `jq` and `gh` on PATH. The first run installs Playwright, axe and Lighthouse into the skill folder and downloads Chromium (~200 MB); later runs are fast.
+- `node`, `npm`, `jq`, `python3` and `gh` on PATH. The first run installs Playwright, axe and Lighthouse into the skill folder and downloads Chromium (~200 MB); later runs are fast.
 
 ## Workflow
 
@@ -65,17 +65,21 @@ One call does everything: reads `.verify-site.json`, installs what is missing, b
 
 ### 5. What ticks a box
 
-`verify.sh` runs `match-testplan.sh`, a heuristic keyword match:
+`verify.sh` runs `match-testplan.sh`. An item is ticked only when **every word of it** is about something one check measured. One word more ("menu", "keyboard", "renders", "links", "console") leaves the item for a person. So does a second claim of another kind: write one item per check.
 
-| Test plan phrase contains… | Match against |
+| Write the item like | Ticked when |
 |---|---|
-| `npm run build`, "build green", "compiles" | Build result |
-| "renders", "loads", "200", "no 500", "route" | Route check |
-| "Lighthouse", "Performance", "Perf ≥", "A11y ≥" | Lighthouse scores |
-| "accessibility", "axe", "a11y", "aria", "focus" | A11y audit |
-| "mobile", "375px", "responsive", "no horizontal overflow", "stacks" | Responsive check |
+| `npm run build` exits 0 / The site builds without errors | this run built the commit |
+| Every route returns 200 / No 404s or 500s / `/blog/` returns 200 | the route check passed |
+| Lighthouse perf >= 90, a11y >= 95 / Lighthouse scores meet thresholds | every sampled page passed and has each score the item names |
+| axe reports no violations | the a11y check passed |
+| No horizontal overflow at 375px / No horizontal scroll on mobile | the width check passed, at every width the item names |
 
-An item ticks green only if the associated check ran, passed on at least one route, and failed on none (skipped checks, unknown statuses and unparseable records never tick). If any route fails, the item stays unchecked and the failure is listed in the report. There is no link, image-`alt` or heading-order check: items about those stay human-only.
+- A check ticks nothing when one of its records failed, when it was turned off, or when a result cannot be read
+- A path, width or score the item names must have been measured
+- "Every page" (and "no 404s") needs the routes from a sitemap or `routes`, not the one-hop crawl, and every one of them checked; Lighthouse's sample rarely covers that
+- Items under `### Post-merge` are never ticked
+- There is no link, image-`alt`, heading-order or keyboard check: those items stay human-only
 
 ### 6. Report
 
