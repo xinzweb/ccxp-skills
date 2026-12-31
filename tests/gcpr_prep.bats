@@ -239,6 +239,15 @@ _task() { printf -- '---\nestimation: 1\nstatus: %s\n---\n\n# T20000101-000001: 
   done
 }
 
+@test "secrets-check: bytes that are no UTF-8 do not hide a password (T20261230-204727)" {
+  local loc; loc="$(locale -a | grep -iE -m1 '^(C|en_US)\.utf-?8$')" || skip "no UTF-8 locale"
+  printf 'password: caf\351-pass!word\n' >a.md
+  # the system's own tools first: BSD sed stops at such a byte
+  LC_ALL="$loc" PATH="/usr/bin:/bin:$PATH" _prep secrets-check
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"SECRETS=blocked"* ]]
+}
+
 @test "secrets-check: a staged .env is blocked by name" {
   echo "A=1" > .env; git add .env
   _prep secrets-check

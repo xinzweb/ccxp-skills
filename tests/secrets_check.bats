@@ -74,6 +74,21 @@ setup() {
   [[ "$output" != *"clean (fallback"* ]]
 }
 
+@test "fallback: bytes that are no UTF-8 do not hide a token (T20261230-204727)" {
+  local loc; loc="$(locale -a | grep -iE -m1 '^(C|en_US)\.utf-?8$')" || skip "no UTF-8 locale"
+  cd "$FX"
+  printf 'caf\351 x %s\n' "$FAKE" >a.txt
+  LC_ALL="$loc" run bash "$SC" main
+  [ "$status" -eq 1 ]
+  printf '%s \351\n' "$FAKE" >a.txt; git add -A; git commit -q -m c
+  LC_ALL="$loc" run bash "$SC" main
+  [ "$status" -eq 1 ]
+  printf '\0\200\377\n%s\n' "$FAKE" >blob.bin
+  git reset -q --hard main
+  LC_ALL="$loc" run bash "$SC" main
+  [ "$status" -eq 1 ]
+}
+
 @test "uses the repo lint when scripts/lint-secret-handling.sh exists" {
   mkdir -p "$FX/scripts"
   printf '#!/usr/bin/env bash\necho "repo-lint ran: $*"\nexit 0\n' >"$FX/scripts/lint-secret-handling.sh"

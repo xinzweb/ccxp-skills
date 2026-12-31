@@ -22,6 +22,7 @@ function secrets-check-fallback() {
   )
   local diff raw add
   local mb f
+  local -x LC_ALL=C # bytes, not characters: a tool that stops at a byte that is no UTF-8 reads as no match
   # committed + staged + unstaged tracked changes against the merge-base, plus untracked files.
   # Plain text whatever the git config says: colour or an external diff driver would leave no added line to read.
   mb="$(git merge-base "$base" HEAD)" && raw="$(git diff --no-color --no-ext-diff --no-textconv "$mb" -U0)" \

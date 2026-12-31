@@ -324,6 +324,7 @@ _gp_grep() {
 # _gp_scan_file <file-to-read> <label>
 _gp_scan_file() {
   local file="$1" label="$2" entry rule re ln frag val
+  local -x LC_ALL=C # bytes, not characters: a tool that stops at a byte that is no UTF-8 reads as no match
   if [ -L "$file" ]; then _gp_hit "$label" "unscannable-symlink"; return; fi
   [ -r "$file" ] || { _gp_hit "$label" "unscannable-unreadable"; return; }
   if [ -s "$file" ] && ! LC_ALL=C grep -Iq '' "$file" 2>/dev/null; then
