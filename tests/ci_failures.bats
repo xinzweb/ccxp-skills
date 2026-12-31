@@ -147,3 +147,13 @@ J
   CCXP_CI_RUN_FIX_CAP=3 run bash "$CF" prompt 101 CI u101
   [[ "$output" == *"same cap of 3 fix PRs for run 101"* ]]
 }
+
+@test "a workflow is started again only when rerun-gate.sh says rerun=ok (T20261230-160769)" {
+  run bash "$REPO_ROOT/agent-pairing/scripts/ci-failures.sh" prompt 42 nightly
+  [ "$status" -eq 0 ]
+  local gate
+  gate="$(grep -o 'bash [^ `]*/rca/scripts/rerun-gate.sh file' <<<"$output" | head -1 | awk '{print $2}')"
+  [ -f "$gate" ] || { echo "no rerun gate in the job prompt"; return 1; }
+  [[ "$output" == *"rerun=ok"* && "$output" == *"start nothing"* ]]
+  grep -q 'rca/scripts/rerun-gate.sh file' "$REPO_ROOT/agent-pairing/ci-failure.md"
+}

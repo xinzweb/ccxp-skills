@@ -90,6 +90,8 @@ function cf-run-fix-cap() { local v="${CCXP_CI_RUN_FIX_CAP:-}"; if [[ "$v" =~ ^[
 function cf-prompt() {
   local id="${1:?run id}" wf="${2:-}" url="${3:-}" fixcap
   fixcap="$(cf-run-fix-cap)"
+  local gate
+  gate="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/rca/scripts/rerun-gate.sh"
   cat <<TXT
 CI failure job for run ${id}${wf:+ (workflow ${wf})}${url:+ ${url}}. Put the run id ${id} in the job title and this context file.
 Owner's standing rule: "if you detect the CI failure, ... immediately started investigation and create new task, top it, and drive it right away." Do not ask first.
@@ -97,10 +99,10 @@ Owner's standing rule: "if you detect the CI failure, ... immediately started in
 2. Otherwise file a task with /task new (title names the workflow and the root cause), /task top it, then /drive it to completion (merge only through /pr address, plain --rebase, never --admin).
    Evidence line: before filing the task or opening any fix, quote the failing job, step and the first meaningful error from the run log (a few lines, with the commit SHA) in the task body; /rca's Evidence-required rule applies. If the log is gone or the cause cannot be proven, say Unconfirmed and file the instrumentation task /rca describes: the investigation and the task still start at once, the evidence line is never a reason to wait or to ask.
    Per-run cap: at most ${fixcap} fix PRs for run ${id}. After that stop with NEEDS INPUT, giving the PRs tried and the log lines each fix assumed, so the owner sees it.
-   Verify (after the last fix PR merges): dispatch the failing workflow once on the default branch with \`gh workflow run\` (same inputs as the failed run where readable), then poll for the result with a bounded wait (\`gh run watch\` or a capped \`gh run view\` loop, at most 30 minutes). A green manual run closes the task and is your report. A red run is one more RCA round, counted against the same cap of ${fixcap} fix PRs for run ${id}. Inputs not readable from the failed run, secrets or expired credentials needed, or a timeout: stop with NEEDS INPUT naming the run URL, never a guess and never an open-ended wait. Only nightly-style test workflows are dispatched, never a release or publish one (see Stops).
+   Verify (after the last fix PR merges): first judge the workflow, \`bash ${gate} file <workflow.yml>\` on the default branch's copy of its file (a checkout of origin/<default>); only \`rerun=ok\` (exit 0) lets you start it, any other answer: start nothing and stop with NEEDS INPUT naming the workflow and the reason to the owner. Then dispatch it once on the default branch with \`gh workflow run\` (same inputs as the failed run where readable), then poll for the result with a bounded wait (\`gh run watch\` or a capped \`gh run view\` loop, at most 30 minutes). A green manual run closes the task and is your report. A red run is one more RCA round, counted against the same cap of ${fixcap} fix PRs for run ${id}. Inputs not readable from the failed run, secrets or expired credentials needed, or a timeout: stop with NEEDS INPUT naming the run URL, never a guess and never an open-ended wait. Only nightly-style test workflows are dispatched, never a release or publish one (see Stops).
 3. If the run has an alert in #slack-automation-alerts, use /ci alert instead of a bare /rca (one path); the RCA is one reply in the thread with no secrets or customer names.
 $(bash "$(dirname "${BASH_SOURCE[0]}")/job-gates.sh" --authz "owner's standing rule for CI-failure jobs: investigate, file and drive a task, merge only through /pr address for PRs the owner's account authored")
-Stops: never publish, promote, tag or release, and never re-run a release or publish workflow (only nightly-style test runs may be re-run). Expired credentials or owner-account needs: stop with NEEDS INPUT. Never use the autopilot dispatch clone. Do not use Workflow or ScheduleWakeup.
+Stops: never publish, promote, tag or release, and never start a workflow again (\`gh workflow run\` or a re-run) that rerun-gate.sh did not answer \`rerun=ok\` for. Expired credentials or owner-account needs: stop with NEEDS INPUT. Never use the autopilot dispatch clone. Do not use Workflow or ScheduleWakeup.
 TXT
 }
 
