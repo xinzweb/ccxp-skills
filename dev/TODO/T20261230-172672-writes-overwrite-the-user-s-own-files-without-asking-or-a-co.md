@@ -43,3 +43,85 @@ scheduled: 2026-12-28
 ## Test that is red today
 
 - BATS: /env setup leaves a hand-written .envrc unchanged and says so.
+
+## TLDR
+
+- **Type**: bug
+- **Problem**: several scripts write over a file the user wrote, with no copy and often no word.
+- **Solution**: keep it (leave it, merge into it, or copy it beside itself and name the copy), never rewrite what cannot be read, and write through a symlink.
+
+## Context
+
+- Design approved in-conversation 2026-12-31 (the owner: "84 go"); no design PR.
+- Verified on `main` at f9436df6 by the runs quoted above, and each fix starts from a red test.
+- The ten bullets are seven faults: bullets 1 and 2, 6 and 7, 8 and 9 each describe one.
+
+## Root cause
+
+- Each writer was written for a first run: `5afe8358` (initial public release) has `printf >"$target"`, `pandoc -o` and `mv` over the path with no look at what is there. Oversight, not a decision, except `.envrc`, whose replacement `env/verbs/setup.md` documented.
+
+## Solution
+
+- `_files/keep-copy.sh`: the one copy step (`<path>.bak-<time>`, `--secret` for mode 600 and git-ignore) and the one link follower.
+- `.envrc` not written by `/env setup`: left alone, the lines to add printed, no `direnv allow`. One it wrote and the user changed: copied, then replaced.
+- HUD toggle and `/hud config`: a file that does not parse or cannot be read is not written.
+- Settings and config writers: write into the link's target and keep its mode.
+- Compaction: add the new rows to the digest that is there; a digest that cannot be read stops the run before any file moves.
+- Patent post-process: an abstract drawing only when a figure group stands before the first section title.
+- Skill feedback and eval records of an installed plugin: in the profile folder, not the plugin folder.
+- Rejected: asking before each overwrite (several of these run unattended); one backup of `.envrc` and replace anyway (a `.envrc` that is not ours loads variables the template does not).
+- Delivery: small PRs in this order: env; HUD and config writers; compaction and records; patent; the rest of the table below, then close.
+
+## Other writers of a user's file
+
+Survey of 2026-12-31 (read from the code; each mend starts from a test).
+
+| File | What it does with an existing one | Here |
+|---|---|---|
+| `1password-env-setup/scripts/refresh-env.sh` (`.env`) | replaced, a hand edit lost | mend |
+| `1password-env-setup/scripts/1password-env-setup.sh` (`refresh-env`) | replaced | mend |
+| `agent-pairing/scripts/render-rulebook.sh` via `rulebook-pending.sh` (the team's rule book) | written whole | mend |
+| `inbox-clean/scripts/rules.py` | re-dumped, comments lost after the second save | mend |
+| `_taskid/epic-links.sh` | a new member is glued to a last line with no newline | mend |
+| `_worktree/self-isolate.sh` (`.git/info/exclude`) | appended to a last line with no newline, which un-ignores it | mend |
+| `repo-conventions/scripts/mode.sh` | replaces the policy section, the user's own lines too | mend |
+| `drive/scripts/claim-pr.sh --keep` | `git checkout --` drops uncommitted edits of the kept task | mend |
+| `_session/task_claim.sh` | task file keeps its text, gets mode 600 | mend |
+| `_bus/bus.sh`, `autopilot-state.sh`, `_repos/repos.sh`, `rules.py`, `agent-pairing.sh` (agent file) | merged, but a symlink becomes a plain file | mend |
+| `_ipm/stamp-scheduled.sh`, `migrate-estimation-to-points.sh`, `lint_identifiers.py`, `lint_links.py`, `lint_refs.py --fix` | CRLF becomes LF, text kept | left: line endings only |
+| `check/verbs/docs.md` | replaces its own earlier report | left: the skill's output |
+| `_queue/*`, `rebase-pr.sh`, `todo-sweep.sh`, `ipm-cut.sh`, `gcpr-prep.sh`, `midweek-add.sh`, `todo_deps_migrate.py` | edit in place or merge | no fault found |
+| `ipm-weekly.sh`, `terms.sh`, `hud/configure.ts`, migrations 7.13.0 and 9.0.0, `migrate-isolation.sh`, `probe.sh`, `slack-fallback.sh`, `md-to-pdf` | refuse, back up, append or warn first | no fault found |
+| `pin.sh`, `task/scripts/migrate.sh` | write only in fresh clones | no fault found |
+
+## Repo file references
+
+| File | Lines | Purpose |
+|---|---|---|
+| `1password-env-setup/scripts/1password-env-setup.sh` | `69` | `.envrc` writer |
+| `hud/config.ts` | `144` | the toggle's text |
+| `translate/verbs/patent.md` | `35` | pandoc over the Chinese markdown |
+| `agent-pairing/scripts/agent-pairing.sh` | `108` | settings writer |
+| `translate-patent/scripts/postprocess.py` | `269`, `317` | abstract drawing |
+| `_journal/compact.sh` | `230`, `265` | digest writer |
+| `skill-conventions/scripts/skill_feedback.py` | `27` | where records go |
+
+## Test plan
+
+- [ ] `tests/keep_copy.bats`, `tests/1password_env_setup.bats` (PR 1)
+- [ ] `tests/hud_config.bats` or `hud/*.test.ts`, `tests/agent_pairing.bats` and the config writers' tests (PR 2)
+- [ ] `tests/journal_compact.bats`, `skill-conventions/scripts/test_skill_quality.py` (PR 3)
+- [ ] `tests/translate_patent_postprocess.bats` (PR 4)
+- [ ] the tests of each writer in the table marked mend (PR 5)
+
+## Done criteria
+
+- [ ] `.envrc`, `refresh-env`, `.env`: `tests/1password_env_setup.bats` (PR 1)
+- [ ] HUD settings file and settings links: tests of PR 2
+- [ ] second compaction keeps the first rows; records survive an update: tests of PR 3
+- [ ] patent numbers, captions and claims unchanged without an abstract drawing: `tests/translate_patent_postprocess.bats`
+- [ ] every `mend` row of the table has a test that was red first
+
+## What a user will notice
+
+- `/env setup` leaves your own `.envrc` as it is and prints the lines to add; a changed generated one, a changed `refresh-env` and a hand-edited `.env` are copied to `*.bak-<time>` before they are replaced.
