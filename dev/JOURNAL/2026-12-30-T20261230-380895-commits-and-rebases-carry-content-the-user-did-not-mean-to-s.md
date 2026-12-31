@@ -42,7 +42,7 @@ scheduled: 2026-12-28
 
 ## Closed (2026-12-30)
 
-Shipped in [PR #960](https://github.com/xinzweb/ccxp-skills/pull/960).
+Shipped in [PR #962](https://github.com/xinzweb/ccxp-skills/pull/962) (it replaces #960, which met a conflict).
 
 - Every finding was reproduced by a red test in `tests/intended_change.bats` (real local bare repositories) and mended. `bottom` and `stage` are one fault: `bottom.md` now branches off `main`, and `land.sh` rebuilds a branch made from a feature branch.
 - Two rounds of independent review found faults in the first version (stale-clone claims, a same-second edit lost, merged-main history carried back, fork PRs, folder landings); all are mended.
