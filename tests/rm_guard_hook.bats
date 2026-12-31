@@ -406,6 +406,77 @@ rm -rf data"
   assert_blocked "set -e; cd $BATS_TEST_TMPDIR/gone && ls; rm -rf data"
 }
 
+@test "cd: a function's body counts, for it may be called" {
+  local here="$BATS_TEST_TMPDIR/here"; mkdir -p "$here"
+  assert_blocked "cd $here
+back() { cd /nonexistent-home/x; }
+back
+rm -rf build"
+  assert_blocked "D=$here
+init() { D=/nonexistent-home/x; }
+init
+rm -rf \"\$D/build\""
+}
+
+@test "cd: an exit that does not leave the shell is no way out" {
+  local gone="$BATS_TEST_TMPDIR/gone"
+  assert_blocked "cd $gone || { if false; then exit 1; fi; }; rm -rf data"
+  assert_blocked "cd $gone || { for x in; do exit 1; done; }; rm -rf data"
+  assert_blocked "cd $gone || { (echo a; exit 1); }; rm -rf data"
+  assert_blocked "cd $gone || { echo no; exit 1; } 2>&1 | tee log; rm -rf data"
+  assert_blocked "cd $gone || return; rm -rf data"
+  assert_blocked "cd $gone || continue; rm -rf data"
+  assert_blocked "! cd $gone && rm -rf data"
+  assert_blocked "set -e; { cd $gone; rm -rf data; } || echo failed"
+  assert_blocked "set -e; (cd $gone; rm -rf data) || echo failed"
+  assert_blocked "if ! cd $gone; then echo no; fi; rm -rf data"
+  assert_blocked "if ! cd $gone; then echo no && exit 1; fi; rm -rf data"
+  assert_blocked "if cd $gone; then exit 1; fi; rm -rf data"
+  assert_blocked "if ! cd $gone; then echo no; elif x; then exit 1; fi; rm -rf data"
+}
+
+@test "cd: a shift written as for(( ((, if(( or \$[ ]) starts no heredoc (T20261230-407320)" {
+  assert_blocked "for((i=0;i<1<<n;i++)); do :; done
+rm -rf data"
+  assert_blocked "if((1<<n)); then :; fi
+rm -rf data"
+  assert_blocked "echo \$[1<<n]
+rm -rf data"
+}
+
+@test "cd: ordinary ways to make and enter a scratch folder stay allowed" {
+  local here="$BATS_TEST_TMPDIR/here" new="$BATS_TEST_TMPDIR/new"; mkdir -p "$here"
+  assert_allowed "rm -rf $here; mkdir -p $here/sub; cd $here; rm -rf out"
+  assert_allowed "rm -rf $here && mkdir -p $here/sub
+cd $here
+rm -rf out"
+  assert_allowed "mkdir -p $new/{src,test}
+cd $new
+rm -rf out"
+  assert_allowed "mkdir -p $new/{src,test}; cd $new/src; rm -rf out"
+  assert_allowed "d=\$(mktemp -d)
+mkdir \$d/a
+cd \$d/a
+rm -rf x"
+  assert_allowed "if ! cd $new; then exit 1; fi
+rm -rf out"
+  assert_allowed "if ! cd $new; then echo no >&2; exit 1; fi; rm -rf out"
+  assert_allowed "if cd $new; then :; else exit 1; fi; rm -rf out"
+  assert_allowed "{ cd $new; } && rm -rf out"
+  assert_allowed "(mkdir $new); cd $new; rm -rf out"
+  assert_allowed "[ -d $new ] || mkdir $new; cd $new; rm -rf out"
+  assert_allowed "test -d $new || mkdir $new; cd $new; rm -rf out"
+}
+
+@test "cd: many uncertain cds do not make the guard slow" {
+  local cmd="" i
+  for i in $(seq 1 40); do cmd+="cd sub$i"$'\n'; done
+  cmd+="rm -rf data"
+  local start=$SECONDS
+  assert_blocked "$cmd"
+  [ $((SECONDS - start)) -lt 5 ]
+}
+
 @test "cd: the refusal says what to write instead" {
   run run_hook "cd $BATS_TEST_TMPDIR/gone; rm -rf data"
   [ "$(decision)" = deny ]
@@ -435,7 +506,8 @@ EOF"
 rm -rf data"
   assert_allowed "cd $here && make; rm -rf data"
   assert_allowed "cd $gone || exit 1; rm -rf data"
-  assert_allowed "cd $gone || return; rm -rf data"
+  assert_allowed "f() { cd $gone || return; rm -rf data; }; f"
+  assert_allowed "for d in a; do cd $gone || continue; rm -rf data; done"
   assert_allowed "cd $gone || { echo 'no dir' >&2; exit 1; }; rm -rf data"
   assert_allowed "set -e
 cd $gone

@@ -8,6 +8,8 @@ would hide every later line from the guards.
 import re
 
 OPENING = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
+# `((` is arithmetic after a blank or an operator, and written onto one of these words
+BEFORE_ARITHMETIC = re.compile(r"(?:^|[\s;&|])(?:for|if|elif|while|until)?$")
 
 
 def scan_line(line, stack):
@@ -72,6 +74,11 @@ def scan_line(line, stack):
             flat.append("$(")
             i += 2
             continue
+        if line.startswith("$[", i) and "]" in line[i:]:  # old arithmetic
+            end = line.index("]", i) + 1
+            flat.append(line[i:end])
+            i = end
+            continue
         if c == "`":
             if top == "`":
                 stack.pop()
@@ -98,7 +105,7 @@ def scan_line(line, stack):
             continue
         if c == "#" and (i == 0 or line[i - 1] in " \t;&|("):
             break
-        if line.startswith("((", i) and (i == 0 or line[i - 1] in " \t;&|"):
+        if line.startswith("((", i) and BEFORE_ARITHMETIC.search(line[:i]):
             stack.append("((")
             flat.append("((")
             i += 2

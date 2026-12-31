@@ -192,6 +192,8 @@ ls /proc/self/environ-notes
   expect_blocked $'echo "write <<EOF first"\nwc -l < /proc/self/environ'
   expect_blocked $'# cat <<EOF\nwc -l < /proc/self/environ'
   expect_blocked $'n=$((1<<shift))\nwc -l < /proc/self/environ'
+  expect_blocked $'for((i=0;i<1<<n;i++)); do :; done\nwc -l < /proc/self/environ'
+  expect_blocked $'echo $[1<<shift]\nwc -l < /proc/self/environ'
 }
 
 @test "a redirect written in a heredoc body or in a quoted message stays data" {

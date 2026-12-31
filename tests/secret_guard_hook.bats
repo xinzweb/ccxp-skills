@@ -269,6 +269,9 @@ commit_allow() {
   assert_blocked $'# usage: cmd <<EOF\ncat .env'
   assert_blocked $'n=$((1<<shift))\ncat .env'
   assert_blocked $'(( mask = 1<<shift ))\ncat .env'
+  assert_blocked $'for((i=0;i<1<<n;i++)); do :; done\ncat .env'
+  assert_blocked $'if((1<<shift)); then :; fi\ncat .env'
+  assert_blocked $'echo $[1<<shift]\ncat .env'
 }
 
 @test "a real heredoc body stays data after the new reading of the line" {

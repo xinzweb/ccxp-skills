@@ -299,6 +299,10 @@ def parse(s):
             return k + 1
         if c == '"':
             return read_dquote(s, j + 1, word)
+        if c == "$" and s[j + 1:j + 2] == "[" and "]" in s[j + 2:]:
+            k = s.index("]", j + 2)  # $[ ] is arithmetic: a << in it is a shift
+            word.add("raw", s[j:k + 1])
+            return k + 1
         if c == "$":
             return read_dollar(s, j, word, False)
         if c == "`":
@@ -439,9 +443,14 @@ class State(object):
         return st
 
 
+MAX_CWDS = 32  # each uncertain cd can double the set; past this the folder is unknown
+
+
 def either(a, b):
     """The folders of both ways a command line can go; unknown stays unknown."""
-    return None if a is None or b is None else a | b
+    if a is None or b is None or len(a | b) > MAX_CWDS:
+        return None
+    return a | b
 
 
 class Chain(object):
@@ -452,7 +461,13 @@ class Chain(object):
         self.escaped = frozenset()  # where the shell is if the chain stopped early
         self.sure = None            # (made, errexit) before the first command that may not run or may fail
         self.negated = False        # a leading !
+        self.flipped = False        # the && behind a ! has been seen: it runs on failure
+        self.has_and = False
         self.has_or = False
+
+    def failed(self):
+        """Where the shell is when the chain did not go through."""
+        return self.entry if self.escaped == frozenset() else self.escaped
 
     def may_stop(self, st):
         if self.sure is None:
@@ -478,7 +493,9 @@ class Block(object):
         self.cond = None            # the folders once the condition of an if or loop has run
         self.has_else = False
         self.until = False
+        self.gone = False           # the branch of an if that is being read leaves it: exit, return
         self.ends_the_shell = False  # `|| { ...; exit 1; }`
+        self.errexit_back = None    # `set -e` to give back: it is off in a group before && or ||
 
 
 def temp_roots():
@@ -679,6 +696,8 @@ class Analyzer(object):
                 blocks.append(Block("(", st, chain))
                 if cmd.joined == "||":
                     st.cwd = either(st.cwd, chain.escaped)
+                if self.behind_group(cmds, idx) in ("&&", "||"):
+                    st.errexit = False
                 chain = Chain(st)
                 continue
             if cmd.sep == ")" and not cmd.words:
@@ -689,18 +708,26 @@ class Analyzer(object):
                     chain = Chain(st)
                 elif top and top.kind == "(":
                     blocks.pop()
-                    st.cwd, st.env = top.saved.cwd, top.saved.env
-                    st.errexit, st.made = top.saved.errexit, top.saved.made
+                    chain.finish(st)  # a folder the subshell surely made stays made
+                    st.cwd, st.env, st.errexit = top.saved.cwd, top.saved.env, top.saved.errexit
                     chain = top.outer
                     function_next = cmds[idx - 1].sep == "(" and not cmds[idx - 1].words
                 continue
             nxt = cmds[idx + 1].sep if idx + 1 < len(cmds) else ""
             if nxt == "(":
                 nxt = cmds[idx + 1].joined
-            # `then` and `do` read the condition chain themselves: its success goes into the body
-            if cmd.sep not in ("&&", "||", "|", "|&", "+") and self.keywords(cmd)[:1] not in (["then"], ["do"]):
+            # `then` and `do` read the condition chain themselves: its success goes into the body.
+            # So does a `}` before &&: the group's failure is the failure of its last chain.
+            words = self.keywords(cmd)[:1]
+            if (cmd.sep not in ("&&", "||", "|", "|&", "+") and words not in (["then"], ["do"])
+                    and not (words == ["}"] and nxt == "&&")):
                 chain.finish(st, background=cmd.sep == "&")
                 chain = Chain(st)
+            if cmd.sep == "&&":
+                chain.has_and = True
+                if chain.negated and not chain.flipped:
+                    st.cwd = either(st.cwd, chain.failed())
+                    chain.flipped = True
             chain = self.open_and_close(cmds, idx, st, blocks, chain, function_next, nxt)
             function_next = False
             piped = cmd.sep in ("|", "|&") or nxt in ("|", "|&", "&")
@@ -722,7 +749,12 @@ class Analyzer(object):
                 work = st.copy() if piped else st
             fed = prev_pipe_text if cmd.sep in ("|", "|&") else None
             self.run_cmd(cmd, work, depth, fed)
-            if cmd.sep == "||" and not piped and self.leaves(cmd, st):
+            if cmd.sep == "||" and idx:
+                self.ensured_dir(cmds[idx - 1], cmd, st, work, chain)
+            leaves = not piped and self.leaves(cmd, st, blocks)
+            if leaves and blocks and blocks[-1].kind == "if" and cmd.sep not in ("&&", "||") and nxt != "||":
+                blocks[-1].gone = True
+            if cmd.sep == "||" and leaves:
                 chain.escaped = frozenset()  # `|| exit`: whatever follows, the chain went through
             else:
                 if cmd.sep == "||":
@@ -769,21 +801,28 @@ class Analyzer(object):
             if word == "{":
                 block = Block("func" if function_next else "{", st, chain)
                 if cmd.sep == "||":
-                    block.ends_the_shell = self.group_leaves(cmds, idx)
+                    block.ends_the_shell = self.group_leaves(cmds, idx, blocks)
                     st.cwd = either(st.cwd, chain.escaped)
+                if self.behind_group(cmds, idx) in ("&&", "||"):
+                    block.errexit_back, st.errexit = st.errexit, False
             elif word in ("if", "while", "until", "for", "select", "case"):
                 block = Block({"if": "if", "case": "case"}.get(word, "loop"), st, chain)
                 block.until = word == "until"
             elif word in ("then", "do") and kind in ("if", "loop"):
                 success = st.cwd
+                failed = chain.failed()
                 chain.finish(st)
                 top.cond = st.cwd
-                if not (chain.negated or chain.has_or or top.until):
+                if chain.negated and not (chain.has_and or chain.has_or or top.until):
+                    top.cond, st.cwd = success, failed  # `if ! cd x`: the body runs where x was not
+                elif not (chain.negated or chain.has_or or top.until):
                     st.cwd = success
                 chain = Chain(st)
                 continue
             elif word in ("else", "elif") and kind == "if":
-                top.ends.append(either(st.cwd, chain.escaped))
+                if not top.gone:
+                    top.ends.append(either(st.cwd, chain.escaped))
+                top.gone = False
                 st.cwd = top.cond
                 top.has_else = word == "else"
                 chain = Chain(st)
@@ -801,21 +840,33 @@ class Analyzer(object):
 
     def close(self, block, inner, st, nxt):
         """The state behind a block, and the chain that goes on."""
-        inner.finish(st)
         chain = block.outer
+        if block.kind == "{" and nxt == "&&" and not block.ends_the_shell:
+            # && goes on only if the group's last chain went through
+            chain.escaped = either(chain.escaped, inner.escaped)
+            if chain.sure is None:
+                chain.sure = inner.sure
+        else:
+            inner.finish(st)
+        if block.errexit_back is not None:
+            st.errexit = block.errexit_back
         if block.kind == "{" and block.ends_the_shell:
             st.cwd = block.saved.cwd  # only the way past the group goes on
             chain.escaped = frozenset()
             return chain
         if block.kind == "func":
-            st.cwd, st.env = block.saved.cwd, block.saved.env
+            # the function may be called later: its cd and assignments count, as one way
+            st.cwd = either(block.saved.cwd, st.cwd)
             st.errexit, st.made = block.saved.errexit, block.saved.made
         elif block.kind != "{":
-            ways = block.ends + [st.cwd]
+            ways = list(block.ends)
+            if not block.gone:
+                ways.append(st.cwd)
             if block.kind == "case":
                 ways.append(block.saved.cwd)  # no arm may match
             elif not block.has_else:
                 ways.append(block.saved.cwd if block.cond is None else block.cond)
+            ways = ways or [st.cwd]
             st.cwd = ways[0]
             for way in ways[1:]:
                 st.cwd = either(st.cwd, way)
@@ -825,24 +876,71 @@ class Analyzer(object):
             chain.escaped = either(chain.escaped, st.cwd)
         return chain
 
-    def leaves(self, cmd, st):
-        """exit, return, continue or break."""
+    def leaves(self, cmd, st, blocks):
+        """Does the command leave: exit; return in a function; continue or break in a loop?"""
         words = self.strip_prefix(cmd.words, st.copy())[0]
-        return bool(words) and words[0].source() in LEAVES
+        name = words[0].source() if words else ""
+        if name not in LEAVES:
+            return False
+        kind = {"return": "func", "continue": "loop", "break": "loop"}.get(name)
+        return kind is None or any(b.kind == kind for b in blocks)
 
-    def group_leaves(self, cmds, idx):
-        """Does the { } group that starts at cmds[idx] surely end in exit or return?"""
-        depth = 0
-        for n, cmd in enumerate(cmds[idx:]):
-            words = self.keywords(cmd)
-            depth += words.count("{")
-            depth -= words.count("}")
+    def group_end(self, cmds, idx):
+        """The index of the command that closes the ( ) or { } group opened at cmds[idx]."""
+        paren, depth = not cmds[idx].words, 0
+        for n in range(idx, len(cmds)):
+            if paren:
+                if not cmds[n].words:
+                    depth += {"(": 1, ")": -1}.get(cmds[n].sep, 0)
+            else:
+                words = self.keywords(cmds[n])
+                depth += words.count("{") - words.count("}")
             if depth <= 0:
-                return False
-            rest = [w.source() for w in cmd.words[len(words):]]
-            if depth == 1 and rest[:1] and rest[0] in LEAVES and (n == 0 or cmd.sep in ("", ";")):
+                return n
+        return None
+
+    def behind_group(self, cmds, idx):
+        """The operator that follows the group opened at cmds[idx]."""
+        end = self.group_end(cmds, idx)
+        return cmds[end + 1].sep if end is not None and end + 1 < len(cmds) else ""
+
+    def group_leaves(self, cmds, idx, blocks):
+        """Does the { } group that starts at cmds[idx] surely leave? Not from a ( ), an if or a
+        loop inside it, not on one side of && or ||, and not when the group is in a pipeline."""
+        end = self.group_end(cmds, idx)
+        if end is None or self.behind_group(cmds, idx) in ("|", "|&", "&"):
+            return False
+        nesting = -1  # its own {
+        for n in range(idx, end):
+            cmd = cmds[n]
+            if not cmd.words:
+                nesting += {"(": 1, ")": -1}.get(cmd.sep, 0)
+                continue
+            for word in self.keywords(cmd):
+                if word in ("{", "if", "while", "until", "for", "select", "case"):
+                    nesting += 1
+                elif word in ("}", "fi", "done", "esac"):
+                    nesting -= 1
+            after = cmds[n + 1].sep
+            if (nesting == 0 and (n == idx or cmd.sep in ("", ";")) and after not in ("||", "|", "|&", "&")
+                    and self.leaves(cmd, State(None), blocks)):
                 return True
         return False
+
+    def ensured_dir(self, test, cmd, st, work, chain):
+        """`[ -d x ] || mkdir x`: after it the folder is there, whichever of the two ran."""
+        head = [w.source() for w in self.strip_prefix(test.words, st.copy())[0]]
+        if not (head[:2] in (["[", "-d"], ["test", "-d"]) and len(head) >= 3):
+            return
+        words = self.strip_prefix(cmd.words, work.copy())[0]
+        if not words or words[0].source() != "mkdir":
+            return
+        folder = self.paths(self.strip_prefix(test.words, st.copy())[0][2], st)
+        made = self.mkdir_makes(words[1:], work)
+        if folder and made and set(folder) <= made:
+            st.made.update(folder)
+            if chain.sure is not None:
+                chain.sure[0].update(folder)
 
     def cannot_fail(self, cmd, st, errexit):
         """True when what follows can count on the command having worked."""
@@ -907,23 +1005,40 @@ class Analyzer(object):
             elif s is not None and s.startswith("-") and len(s) > 1:
                 parents = parents or s == "--parents" or (not s.startswith("--") and "p" in s)
             else:
-                paths = self.paths(w, st)
-                if paths is None:
-                    return None
-                for path in paths:
-                    above = os.path.dirname(path)
-                    if parents:
-                        above = path
-                        while not os.path.lexists(above) and above not in st.made:
-                            out.add(above)
-                            above = os.path.dirname(above)
-                    elif os.path.lexists(path) and not self.taken_away(path, st):
-                        return None  # "File exists"
-                    if above not in st.made and not (os.path.isdir(above) and os.access(above, os.W_OK | os.X_OK)):
+                for word in self.braces(w):
+                    paths = self.paths(word, st)
+                    if paths is None:
                         return None
-                    out.add(path)
-                    found = True
+                    for path in paths:
+                        above = os.path.dirname(path)
+                        if parents:
+                            above = path
+                            while (above not in st.made and above != os.path.dirname(above)
+                                    and (not os.path.lexists(above) or self.taken_away(above, st))):
+                                out.add(above)
+                                above = os.path.dirname(above)
+                        elif os.path.lexists(path) and not self.taken_away(path, st):
+                            return None  # "File exists"
+                        if not (above in st.made or above == os.path.realpath(TEMP_SENTINEL)
+                                or (self.surely_there(above, st) and os.access(above, os.W_OK))):
+                            return None
+                        out.add(path)
+                        found = True
         return out if found else None
+
+    def braces(self, word):
+        """`dir/{a,b}`, unquoted, as the words the shell makes of it; any other word as it is."""
+        if len(word.segs) != 1 or word.segs[0][0] != "raw":
+            return [word]
+        m = re.match(r"^([^{}]*)\{([^{}$]*,[^{}$]*)\}([^{}]*)$", word.segs[0][1])
+        if not m:
+            return [word]
+        out = []
+        for part in m.group(2).split(","):
+            one = Word()
+            one.add("raw", m.group(1) + part + m.group(3))
+            out.append(one)
+        return out
 
     def note_removed(self, words, st):
         for w in words:
@@ -1321,8 +1436,8 @@ def deny_reason(violations, trash_path, trash_ok, unsure_cd=False):
     mover = ("bash '%s' [--label <job>] <paths>" % trash_path) if trash_ok else \
         "mv <paths> ~/.Trash/<YYYYMMDD-HHMMSS>-<label>/ (trash.sh is missing)"
     return (
-        "Blocked by the ccxp-skills rm-guard hook: " + (CD_HINT if unsure_cd else "") +
-        "nothing is deleted outright, "
+        "Blocked by the ccxp-skills rm-guard hook: " + (CD_HINT + "Nothing" if unsure_cd else "nothing") +
+        " is deleted outright, "
         "it goes to the Trash. Run " + mover + " instead, then list what you moved "
         "and the TRASH <dir> line in your report. Deletes whose targets all sit under "
         "/tmp, /private/tmp or $TMPDIR are allowed. Blocked: " + " ; ".join(shown) +
