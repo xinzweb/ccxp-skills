@@ -110,7 +110,13 @@ clear_() { [ "$status" -eq 0 ]; }
   for b in 'Please do not merge until the vendor answers.' "Please don't merge yet" 'Please hold off merging' \
            'Pls do not merge.' 'WIP: do not merge' '[WIP] do not merge' 'Draft - hold until Monday' \
            'Adds x. Do not merge until Friday.' 'Adds x! Please do not merge yet.' 'Ready? **Do not merge** yet.' \
-           '| Do not merge |' '| PR | Do not merge |' '| **Hold** |' \
+           '| Do not merge |' '| PR | Do not merge |' '| PR | hold until Friday |' \
+           'WIP — do not merge' 'WIP – do not merge' 'Draft — do not merge yet' '[WIP] — do not merge' \
+           'WIP, do not merge' 'WIP / do not merge' 'IMPORTANT - do not merge yet' '**Status:** DO NOT MERGE' \
+           $'\xe2\x9a\xa0\xef\xb8\x8f Do not merge until Friday' $'\xf0\x9f\x9a\xa7 WIP: do not merge' \
+           'Do **not** merge yet' 'Do *not* merge yet' '[T1] Do not merge' 'Please do not merge the PR yet.' \
+           'Do not merge the pull request until QA signs off.' 'Please hold this PR.' \
+           'Please hold merging until Monday.' 'Please hold the merge until Monday.' \
            '**WIP**: do not merge' '(WIP) do not merge' 'WIP do not merge' '**Please** do not merge yet' \
            'NOTE: do not merge until Friday.' '**Important:** do not merge yet'; do
     pr "feat: thing" $'Summary.\n\n'"$b"$'\n\nmore' false
@@ -128,9 +134,27 @@ clear_() { [ "$status" -eq 0 ]; }
   done
 }
 
+@test "a title that ends in the statement is held (T20261231-322624)" {
+  local t
+  for t in 'feat: DO NOT MERGE' 'feat: x - do not merge' "feat: x — don't merge yet" 'feat(y): Do not merge.'; do
+    pr "$t" "body" false; gate; held || { echo "not held: $t"; return 1; }
+  done
+}
+
+@test "the text is read in the C locale, whatever the caller's locale (T20261231-322624)" {
+  # gawk 5.4 with no locale set matches no plain word, so every body hold passed
+  local real; real="$(command -v awk)"
+  printf '#!/bin/sh\n[ "$LC_ALL" = C ] || exit 1\nexec %s "$@"\n' "$real" > "$STUB/awk"
+  chmod +x "$STUB/awk"
+  pr "feat: thing" "Do not merge" false
+  PATH="$STUB:$PATH" LC_ALL=en_US.UTF-8 gate; held
+}
+
 @test "a scope, a mention or a quote is still free (T20261231-322624)" {
   local b t
-  for t in 'fix(hold): read the label once' 'fix(hold)!: x' 'feat: gate (hold label) is read' 'feat: x (do not merge conflicts by hand)'; do
+  for t in 'fix(hold): read the label once' 'fix(hold)!: x' 'feat: gate (hold label) is read' 'feat: x (do not merge conflicts by hand)' \
+           'Revert "fix(hold): read the label once"' '[T1] fix(hold): read the label once' 'fix (hold): read it' \
+           'fix: rename merge.sh helper (hold.sh)' 'fix: do not merge into a closed branch' 'fix(pr): do not merge drafts'; do
     pr "$t" "body" false; gate; clear_ || { echo "held: $t"; return 1; }
   done
   for b in 'Rows do not merge in the table view when the keys differ.' \
@@ -138,7 +162,10 @@ clear_() { [ "$status" -eq 0 ]; }
            'Adds x. Do not merge conflicts by hand.' 'The verdict (hold) is printed.' '| rows that do not merge | 3 |' \
            'Adds x. `Do not merge` is read.' '> Adds x. Please do not merge.' 'WIP: the holder is named' \
            'Please hold on, we first need the label.' 'The gate prints a verdict (e.g. hold).' \
-           'Note: the merge gate reads it.' 'Note: do not merge conflicts by hand.'; do
+           'Note: the merge gate reads it.' 'Note: do not merge conflicts by hand.' \
+           '| 31 | hold |' '| PR | Merged | Hold |' '| hold | blocks the merge |' 'The verdict is one of merge | hold | skip.' \
+           '| **Hold** |' 'Adds a column for merge vs. hold.' 'The verdict is merge vs. hold: both are logged.' \
+           'hold.sh: new script' 'Please hold this lock while it writes.'; do
     pr "feat: thing" $'Summary.\n\n'"$b" false
     gate; clear_ || { echo "held: $b"; return 1; }
   done

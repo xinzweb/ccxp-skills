@@ -6,17 +6,19 @@
 #   - it is a draft;
 #   - it carries the label `hold` (case-insensitive, whole name);
 #   - its title or body has an explicit hold statement: "Not for merge", "Do not merge",
-#     "Don't merge" or "Hold" (see below) at the START of a line, of a table cell or of a
-#     sentence after . ! ?, or in the title after [ or ( (the scope of fix(x): is not one).
-#     Before the words may stand markdown dressing (list marker, heading #, bold/italic,
-#     [ or ( ), "please"/"pls", "WIP"/"Draft", and "Note:", "Important:" or "Warning:".
+#     "Don't merge" or "Hold" (see below) at the START of a line, of a table cell (not the
+#     bare word "Hold" there), of a sentence after . ! ? or of what follows a leading [tag];
+#     in the title also after [ or ( (the scope of fix(x): is not one), and, for the merge
+#     phrases that end the title, after ": " or a dash. Bold and italic stars are ignored.
+#     Before the words may stand markdown dressing (list marker, heading #, [ or ( ), a
+#     warning sign, "please"/"pls", "WIP"/"Draft", "Note:", "Important:", "Status:".
 #     Ignored, so that prose about the feature never trips it: fenced code blocks,
 #     inline code, `>` quoted lines, HTML comments that close (on their line, or later when
 #     the `<!--` starts its line; an opener that nothing closes hides nothing). "on hold" in
 #     passing, "Hold on, ..." and "Do not merge conflicts by hand" are not statements.
 #       not-for-merge(ing) / do-not-merge / don't-merge: followed by end of line, punctuation
-#         (: . , ; ! - – — … ( ] )), or until|before|pending|yet|now|this|it|them|without|into|to|if|after|while|unless|because|for
-#       hold: followed by end of line, : . ! – — … ( ] ), a spaced -, or until|off|pending
+#         (: . , ; ! - – — … ( ] )), or until|before|pending|yet|now|this|it|them|without|into|to|if|after|while|unless|because|for|the pr|the pull request
+#       hold: followed by end of line, : . ! – — … ( ] ), a spaced -, or until|off|pending|merging|this pr|the pr|the merge
 #     ("hold-gate.sh" and "Hold-out set" at a line start are file or word names, not statements)
 #
 # There is no bypass: the owner lifts a hold by removing the label, marking the PR ready,
@@ -31,7 +33,8 @@ GH_SH="${GH_SH:-gh}"
 # statement may begin.
 function hold-gate-text() {
   # a non-breaking space reads as a space (done here: only gawk takes the octal escape in a regex)
-  LC_ALL=C sed "s/$(printf '\302\240')/ /g" | awk -v title="${1:-0}" '
+  # awk in the C locale too: gawk 5.4 with no locale set matches no plain word at all
+  LC_ALL=C sed "s/$(printf '\302\240')/ /g" | LC_ALL=C awk -v title="${1:-0}" '
     # where a run of exactly n backticks closes an inline code span in s, 0 when nowhere
     function closes(s, n,    at) {
       for (at = 1; match(substr(s, at), /`+/); at += RSTART + RLENGTH - 1)
@@ -75,16 +78,23 @@ function hold-gate-text() {
         if (out ~ /^[[:space:]]*>/) continue
         gsub(/[ \t]+/, " ", out); low = tolower(out)
         if (low !~ /hold|merg/) continue
-        # a statement may begin at a table cell, after a sentence end, and in a title after a bracket
-        t = low; gsub(/e\.g\.|i\.e\./, "eg", t)   # their full stops end no sentence
+        gsub(/\*+|__/, "", low)   # emphasis inside the words: do **not** merge
+        # a statement may begin at a table cell, after a sentence end or a leading [tag],
+        # and in a title after a bracket or, at its very end, after a colon or a dash
+        t = low; gsub(/(e\.g|i\.e|vs)\./, "eg", t)   # their full stops end no sentence
         k = split(t, cell, "|")
         for (j = 1; j <= k; j++) {
-          m = split(cell[j], sentence, /[.!?]([")*_]|\])* +/)
+          if (j > 1 && cell[j] ~ /^ *hold *$/) continue   # a column header or a verdict
+          m = split(cell[j], sentence, /[.!?]([")_]|\])* +/)
           for (i = 1; i <= m; i++) print sentence[i]
         }
+        while (sub(/^ *\[[^]]*\] */, "", t)) print t
         if (title) {
-          t = low; sub(/^ *[a-z]+\([^) ]*\)!?:/, "", t)   # fix(hold): names a part, it holds nothing
+          t = low; gsub(/[a-z]+ ?\([^) ]*\)!?:/, "", t)   # fix(hold): names a part, it holds nothing
           while (match(t, /[\[(]/)) { t = substr(t, RSTART + 1); print t }
+          if (match(low, /(: | - | — | – )(please )?(do not merge|don[^a-z ]*t merge|not for merge)( yet)?[.! ]*$/)) {
+            t = substr(low, RSTART); sub(/^(: | - | — | – )/, "", t); print t
+          }
         }
       }
     }
@@ -96,12 +106,15 @@ function hold-gate-statement() {
   local line rest
   local tail='([^[:alnum:]_]|$)'
   local punct='[]):.,;!–—(…]|-'
-  local nfm="^(not for merg(e|ing)|do not merge|don.{1,3}t merge)(\\*|_)*([[:space:]]*\$|[[:space:]]*(${punct})|[[:space:]]+(until|before|pending|yet|now|this|it|them|without|into|to|if|after|while|unless|because|for)${tail})"
-  local hold="^hold(\\*|_)*([[:space:]]*\$|[[:space:]]*[]):.!–—(…]|[[:space:]]+-|[[:space:]]+(until|off|pending)${tail})"
-  # what may stand before the words: markdown dressing, a please, a wip, draft or note mark
-  local please='(please|pls),?(\*|_)*[[:space:]]'
-  local mark='(wip|draft)(\*|_)*([[:space:]]*[]):]|[[:space:]]+-|[[:space:]])|(note|important|warning)(\*|_)*:'
-  local dress="^([[:space:]]|\\[[ xX]\\]|[-*+]|[0-9]+[.)]|#+|_|\\[|\\(|${please}|${mark})"
+  local nfm="^(not for merg(e|ing)|do not merge|don[^a-z]{0,3}t merge)_*([[:space:]]*\$|[[:space:]]*(${punct})|[[:space:]]+(until|before|pending|yet|now|this|it|them|without|into|to|if|after|while|unless|because|for|the pr|the pull request)${tail})"
+  local hold="^hold_*([[:space:]]*\$|[[:space:]]*([]):!–—(…]|\\.(\$|[^a-z0-9]))|[[:space:]]+-|[[:space:]]+(until|off|pending|merging|(this|the) (pr|pull request|merge))${tail})"
+  # what may stand before the words: markdown dressing, a warning sign, a please, a wip,
+  # draft, note or status mark
+  local sign=$'\xe2\x9a\xa0|\xef\xb8\x8f|\xf0\x9f\x9a\xa7|\xf0\x9f\x9b\x91|\xe2\x9b\x94|\xe2\x9d\x8c|\xf0\x9f\x94\xb4'
+  local please='(please|pls),?_*[[:space:]]'
+  local wip='(wip|draft)_*([[:space:]]*([]):,/]|—|–)|[[:space:]]+-|[[:space:]])'
+  local note='(note|important|warning|status)_*([[:space:]]*(:|—|–)|[[:space:]]+-)'
+  local dress="^([[:space:]]|\\[[ xX]\\]|[-*+]|[0-9]+[.)]|#+|_|\\[|\\(|—|–|${sign}|${please}|${wip}|${note})"
   while IFS= read -r line; do
     rest="$line"
     while [[ "$rest" =~ $dress ]]; do
