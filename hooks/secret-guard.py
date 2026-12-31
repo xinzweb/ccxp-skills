@@ -142,11 +142,14 @@ VALUE_LONG = ("--regexp", "--file", "--after-context", "--before-context", "--co
               "--max-count", "--glob", "--iglob", "--type", "--type-not", "--expression",
               "--include", "--exclude", "--exclude-dir", "--label", "--max-depth", "--maxdepth",
               "--sort", "--sortr", "--type-add", "--delimiter", "--fields")
+# rg only: for grep, --color takes no separate word
+RG_LONG = ("--color", "--colors", "--max-columns", "--max-filesize", "--threads", "--replace",
+           "--encoding")
 # where stdout still reaches the transcript
 TERMINAL = re.compile(r"[0-9]+|-|/dev/(?:stdout|stderr|tty|fd/.*)|/proc/self/fd/.*|")
 # a <( ) that source, `.` or the input of a read loop takes in is not printed
 TAKEN_IN = re.compile(r"((?:\b(?:done|mapfile|readarray|read)\b[^|;&\n<]*<\s*)"
-                      r"|(?:(?:^|[;&|{\n]|\bthen\s|\bdo\s)\s*(?:source|\.)[ \t]+))<\(")
+                      r"|(?:(?:^|[;&|{\n]|\bthen\s|\bdo\s)[ \t]*(?:source|\.)[ \t]+))<\(")
 OPENERS = {"{": "}", "(": ")", "if": "fi", "for": "done", "select": "done", "while": "done",
            "until": "done", "case": "esac"}
 
@@ -163,7 +166,7 @@ def read_words(base, args):
         elif options and a.startswith("--"):
             name, eq, value = a.partition("=")
             flags.add(name)
-            if name in VALUE_LONG and not eq:
+            if (name in VALUE_LONG or base == "rg" and name in RG_LONG) and not eq:
                 value = args[i] if i < len(args) else ""
                 i += 1
             values.append((name, value))

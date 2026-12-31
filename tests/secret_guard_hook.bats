@@ -408,10 +408,11 @@ commit_allow() {
   assert_allowed $'echo "${x#\'"\'}"\ncat <<EOF > notes.md\ncat .env\nEOF'
 }
 
-@test "a shift written with let opens no heredoc" {
-  assert_blocked $'let x=1<<3\ncat .env'
-  assert_blocked $'let bits<<=2\nprintenv'
-  assert_blocked $'let x=1<<3\necho "$GH_TOKEN"'
+@test "a shift in a subscript opens no heredoc, and a redirect on a later line is not the group's" {
+  assert_blocked $'a[1<<3]=x\ncat .env'
+  assert_blocked $'a[1<<3]=x\nprintenv'
+  assert_blocked $'( cd app; cat .env )\n> app.log'
+  assert_allowed $'( cd app; cat .env ) > app.log'
 }
 
 @test "env file: grep -o of a key name shows no value, sed -i writing to the screen does" {
@@ -435,6 +436,11 @@ commit_allow() {
   assert_allowed "rg --type-add 'web:*.html' '.env' ."
   assert_blocked "grep -r --include .env PASSWORD ."
   assert_blocked "grep -r --include=.env PASSWORD ."
+  assert_allowed "rg --color never '.env' src"
+  assert_allowed "rg -n --max-columns 200 '.env' ."
+  assert_allowed "rg --threads 4 --encoding utf-8 '.env' ."
+  assert_blocked "grep --color PASSWORD .env"
+  assert_blocked "rg --color never PASSWORD .env"
   assert_blocked "rg -g .env PASSWORD ."
   assert_allowed "grep -rl --include .env PASSWORD ."
 }

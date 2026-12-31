@@ -543,6 +543,19 @@ rm -rf data
 EOF"
 }
 
+@test "a heredoc with a number as its end word is a heredoc; a shift in a subscript is not (T20261231-333234)" {
+  assert_blocked "cat <<1
+'
+1
+rm -rf data
+# '"
+  assert_blocked "a[1<<3]=x
+rm -rf data"
+  assert_allowed "cat <<3
+rm -rf data
+3"
+}
+
 @test "cd: ordinary work stays allowed" {
   local here="$BATS_TEST_TMPDIR/here" gone="$BATS_TEST_TMPDIR/gone"; mkdir -p "$here"
   assert_allowed "cd $gone && rm -rf data"

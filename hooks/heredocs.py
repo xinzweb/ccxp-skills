@@ -8,8 +8,8 @@ would hide every later line from the guards.
 import re
 
 # the end word may be any word (END-OF-NOTE, EOF.md, \EOF, 'END OF'): a word read short would
-# make every later line of the command look like body text. A digit or = after << is a shift
-# (let x=1<<3); a heredoc of that name is then read as commands, which refuses more, not less.
+# make every later line of the command look like body text. A word that starts with a digit
+# or = is not taken (a[1<<3]=x is a shift): such a body is read as commands, as before.
 OPENING = re.compile(r"""<<-?[ \t]*(?![0-9=])((?:'[^'\n]*'|"[^"\n]*"|\\.|[^\s;&|<>()'"\\`])+)""")
 QUOTING = re.compile(r"""'([^']*)'|"([^"]*)"|\\(.)""")
 # `((` is arithmetic after a blank or an operator, and written onto one of these words

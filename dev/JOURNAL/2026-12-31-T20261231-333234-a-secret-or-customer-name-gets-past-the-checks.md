@@ -94,13 +94,13 @@ Each check had its own narrow reading: the net diff, the first word of a stateme
 - In the detached worktree of `/pr address` the branch name checked is `HEAD`.
 - `labrun-rca/scripts/labrun.sh` also uses `\b` in a `sed` rule, which the sed of macOS does not know: "0 failed" is not removed before a log line is classified. Not a secret leak; not mended here.
 - A comparison of two env files through `diff <(cat ...)` is now refused like the plain read.
-- A read whose output shows no value stays allowed: redirected to a file, or piped to a count, a quiet `grep` or the key names (`cut -d= -f1`, `sed 's/=.*//'`). A value kept in a variable (`x=$(cat .env)`) is not followed.
+- A read whose output shows no value stays allowed: redirected to a file, or piped to a count, a quiet `grep` or the key names (`cut -d= -f1`, `sed 's/=.*//'`). A value kept in a variable (`x=$(cat .env)`) is not followed. The key-name forms still print the later lines of a value written over several lines (a PEM key).
 - `runs_script` takes any path argument followed by a blank or line end for a script that is run (as before this task), so a heredoc body is then scanned like commands.
 
 ## Closed (2026-12-31)
 
 - Shipped in [PR #996](https://github.com/xinzweb/ccxp-skills/pull/996) (what is published) and the pull request that holds this close (the live guards). Every finding is mended.
-- Independent review of PR 996: fifteen faults in two rounds, mended but the limits named above. Review of PR 997: six faults in the new reading of `${ }`, continued lines, env-file reads and the URL mask, all mended with tests.
+- Independent review of PR 996: fifteen faults in two rounds, mended but the limits named above. Review of PR 997: six faults in the new reading of `${ }`, continued lines, env-file reads and the URL mask, then three in that mending (`rg` option values, a slow pattern on long blank runs, a redirect on a later line), all mended.
 - Quality regression (shellcheck_info,max_fn_lines,file_loc): the delta is against another task's record with other files; the shellcheck notes are style notes, and the lines counted include the long existing scripts touched.
 
 ## Skills invoked
