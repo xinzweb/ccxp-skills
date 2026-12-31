@@ -1,0 +1,2428 @@
+{
+ "date": "2026-12-30",
+ "commit": "f95e4da8494e46e7ca0e43ba8911f88bef582d6a",
+ "only": [],
+ "counts": {
+  "found": 307,
+  "proven": 145,
+  "low": 158,
+  "dropped": 4,
+  "mended": 0,
+  "unsettled": 0,
+  "tasks": 12,
+  "lines_to_existing": 2,
+  "listed_groups": 11,
+  "listed_low": 131,
+  "severe": 7,
+  "medium": 138
+ },
+ "scores": {
+  "1password-env-setup": 100,
+  "address-pr": 100,
+  "agent-pairing": 100,
+  "agents-sdk": 78,
+  "autopilot": 88,
+  "biz": 100,
+  "biz-review": 100,
+  "bus": 100,
+  "ccxp": 74,
+  "check": 100,
+  "ci": 100,
+  "cleanup-branch": 100,
+  "cloudflare": 91,
+  "cloudflare-email-service": 82,
+  "cloudflare-one": 73,
+  "cloudflare-one-migrations": 83,
+  "customer-support": 100,
+  "design-score": 100,
+  "diagnose": 99,
+  "diagnosing-bugs": 100,
+  "distill": 100,
+  "drive": 75,
+  "durable-objects": 87,
+  "email-triage": 100,
+  "env": 100,
+  "epic": 100,
+  "eta": 100,
+  "gcpr": 100,
+  "help-net": 100,
+  "inbox-clean": 100,
+  "ipm": 82,
+  "iterate": 99,
+  "journal-compact": 100,
+  "labrun-rca": 100,
+  "land": 100,
+  "mail": 100,
+  "md-to-pdf": 87,
+  "memory": 100,
+  "memory-to-skill": 100,
+  "migrate": 100,
+  "net": 100,
+  "nightly-check": 100,
+  "nightly-rca": 100,
+  "pin": 90,
+  "pr": 100,
+  "proof-read": 100,
+  "quality-probe": 100,
+  "rca": 96,
+  "refresh": 100,
+  "repo": 100,
+  "retro": 75,
+  "routine": 100,
+  "sandbox-sdk": 82,
+  "secrets-check": 100,
+  "session": 99,
+  "site": 100,
+  "skill-conventions": 97,
+  "slack": 100,
+  "slack-check-reply": 100,
+  "support": 100,
+  "task": 100,
+  "tdd": 99,
+  "translate": 100,
+  "translate-patent": 100,
+  "turnstile-spin": 68,
+  "verification-before-completion": 100,
+  "verify-site": 100,
+  "web-perf": 87,
+  "workers-best-practices": 87,
+  "wrangler": 77
+ },
+ "script_keys": [
+  "over-cap|ccxp|ccxp/SKILL.md|over its cap of 32768 bytes",
+  "over-cap|drive|drive/SKILL.md|over its cap of 32768 bytes",
+  "over-cap|retro|retro/SKILL.md|over its cap of 32768 bytes",
+  "untested|_session|_session/lint_probe.sh|no test names this script",
+  "untested|_taskid|_taskid/remote.sh|no test names this script",
+  "untested|iterate|iterate/SKILL.md|no-scripts",
+  "untested|journal-compact|journal-compact/SKILL.md|no-scripts",
+  "untested|md-to-pdf|md-to-pdf/SKILL.md|no-scripts",
+  "untested|rca|rca/SKILL.md|unreferenced-script:midweek-add.sh",
+  "untested|turnstile-spin|turnstile-spin/SKILL.md|untested-script:auth-probe.sh",
+  "untested|turnstile-spin|turnstile-spin/SKILL.md|untested-script:fetch-secret.sh",
+  "untested|turnstile-spin|turnstile-spin/SKILL.md|untested-script:persist-skill.sh",
+  "untested|turnstile-spin|turnstile-spin/SKILL.md|untested-script:widget-create.sh"
+ ],
+ "reviewed": [
+  {
+   "unit": "hud",
+   "file": "hud/scripts/ledger.md",
+   "line": 201,
+   "what": "The ledger reference says the ccxp-agent ends every reply with a `Ledger: <path>` line; the agent's own instructions say never to end a reply with that footer. An agent that follows the reference adds the line the owner is told will not be there.",
+   "severity": "low",
+   "id": "reda65323"
+  },
+  {
+   "unit": "hud",
+   "file": "hud/scripts/last-input-hook.sh",
+   "line": 2,
+   "what": "The `lastat` cell is on by default but never appears on a fresh install: the plugin does not register its UserPromptSubmit hook, and the user must add it by hand to settings.json with a path that contains the plugin version, to be re-pointed after every update. The reason the README gives (a plugin cannot register such a hook) is contradicted by the plugin's own hooks.json, which registers several UserPromptSubmit hooks.",
+   "severity": "low",
+   "id": "r0413e310"
+  },
+  {
+   "unit": "hud",
+   "file": "hud/register.tsx",
+   "line": 132,
+   "what": "The HUD still writes a heartbeat file per session under state/hud-active/ on its refresh ticks, but the only reader (the old statusline) was retired: the writes do nothing and the files pile up, one per session.",
+   "severity": "low",
+   "id": "r4f28f5ed"
+  },
+  {
+   "unit": "hud",
+   "file": "hud/register.tsx",
+   "line": 414,
+   "what": "When a project's ccxp-hud.json sets `enabled`, `/hud off` (or `on`) writes only the user file, which the project file overrides, and then answers `ccxp-hud on ... Takes effect now.` (or `off`): the command does nothing and does not say why.",
+   "severity": "low",
+   "id": "rbd3d8992"
+  },
+  {
+   "unit": "_date",
+   "file": "_date/date.sh",
+   "line": 118,
+   "what": "On macOS `date.sh local-day` accepts an impossible instant such as 31 February and answers with a different day and exit 0, although the script and its README say impossible dates exit 2.",
+   "severity": "low",
+   "id": "rd7ed6a7c"
+  },
+  {
+   "unit": "agent-pairing",
+   "file": "agent-pairing/assets/ccxp-agent.md",
+   "line": 200,
+   "what": "Contradiction in the persona: judging a result needs saving the report to a file and running verify-delivery.sh, but line 20 says never to write inline, gives a closed list of allowed Bash writes that holds neither, and the persona has no Write tool. A dispatcher that keeps line 20 skips the delivery check.",
+   "severity": "low",
+   "id": "rb5c7b2fa"
+  },
+  {
+   "unit": "agent-pairing",
+   "file": "agent-pairing/assets/ccxp-agent.md",
+   "line": 126,
+   "what": "For a repo-changing job in another repo, the persona says the job must add a worktree from the shared clone (and job-prompt.md:12 says that worktree stays the default), but dispatch.sh, which now writes every brief, tells the job to make a fresh clone under /tmp. The dispatcher cannot choose the documented default.",
+   "severity": "low",
+   "id": "r51a62d91"
+  },
+  {
+   "unit": "agent-pairing",
+   "file": "agent-pairing/scripts/dispatch.sh",
+   "line": 239,
+   "what": "dispatch.sh recognizes a typed slash command but still gives it worktree isolation in the session repo unless the dispatcher remembers --isolation none, and the persona's command template leaves it out. A '/pr land' job then starts in a fresh worktree that does not hold the user's uncommitted changes and is told never to use the user's checkouts. The script could set this itself for the skills the persona lists as self-isolating.",
+   "severity": "low",
+   "id": "rceeab918"
+  },
+  {
+   "unit": "agent-pairing",
+   "file": "agent-pairing/scripts/dispatch.sh",
+   "line": 314,
+   "what": "--thread is silently dropped when the gate queues the job: after dispatch.sh pop the job belongs to no thread, so the owner's thread view does not show it.",
+   "severity": "low",
+   "id": "r2469a720"
+  },
+  {
+   "unit": "env",
+   "file": "1password-env-setup/scripts/1password-env-setup.sh",
+   "line": 51,
+   "what": "When .env.tpl is missing, the error sends the user to a task in a private hub repo for the reference format, which a plugin user cannot open; the verb file says to design your own and links the public 1Password docs.",
+   "severity": "low",
+   "id": "re4aaa8d7"
+  },
+  {
+   "unit": "agent-pairing",
+   "file": "agent-pairing/scripts/dispatch.sh",
+   "line": 239,
+   "what": "A typed '/pr land' (land my uncommitted changes) is dispatched into a fresh worktree, so the changes are not there: the skill sees it is already isolated, skips carrying the changes over and reports nothing to commit. The script recognises the typed slash command but still defaults to worktree isolation, against the agent's own rule that /pr land gets none, and the agent is told to use the printed fields unchanged.",
+   "severity": "low",
+   "id": "r0c09d1e3"
+  },
+  {
+   "unit": "agent-pairing",
+   "file": "agent-pairing/scripts/job-launch.sh",
+   "line": 57,
+   "what": "A job dispatched with --no-authz can still be granted push rights: the launcher reads any '## Authorization' section of the prompt file, and dispatch.sh now puts the goal text into that file unchanged. A goal that quotes an earlier brief's section (quoted line plus 'allow: push') lifts the deny.",
+   "severity": "low",
+   "id": "r93480f0d"
+  },
+  {
+   "unit": "agent-pairing",
+   "file": "agent-pairing/scripts/dispatch.sh",
+   "line": 251,
+   "what": "A repo-changing job dispatched with --no-authz in a repo with dev/TODO/ gets a brief that cannot be followed: it orders '/task new' then '/drive' to completion (both push and open PRs) and also says no push or merge is authorized, so the job can only stop and ask.",
+   "severity": "low",
+   "id": "r1d228545"
+  },
+  {
+   "unit": "agent-pairing",
+   "file": "agent-pairing/scripts/dispatch-guard.sh",
+   "line": 17,
+   "what": "In any session on a profile that has a job ledger, an ordinary Agent call whose description starts with '#<number>' for another reason (an issue or PR number, e.g. '#42 review the PR') is now refused and told to register it as job 42.",
+   "severity": "low",
+   "id": "rfdae8850"
+  },
+  {
+   "unit": "agent-pairing",
+   "file": "agent-pairing/assets/ccxp-agent.md",
+   "line": 33,
+   "what": "The restart instruction for an interrupted autopilot job says to resume it the same way as other jobs (dispatch.sh restart) although it has no saved prompt; the command refuses such a row and suggests finishing it instead.",
+   "severity": "low",
+   "id": "rf97e9895"
+  },
+  {
+   "unit": "agent-pairing",
+   "file": "agent-pairing/scripts/verifier-gate.sh",
+   "line": 79,
+   "what": "The verifier prompt is announced as self-contained but its cleanup step holds the literal placeholder <plugin-dir>, so the small verifier agent cannot run the command it is given to remove its clone.",
+   "severity": "low",
+   "id": "raaceff7e"
+  },
+  {
+   "unit": "task",
+   "file": "task/verbs/new.md",
+   "line": 114,
+   "what": "The epic member line added by '/task new' never gets committed: new.md says to stage the epic file in step 5's commit, but step 5 hands over to '/task stage', which commits only queue.md and the new task files (and in its own worktree does not even have the epic edit).",
+   "severity": "low",
+   "id": "r8e6ef8c4"
+  },
+  {
+   "unit": "task",
+   "file": "task/verbs/migrate.md",
+   "line": 82,
+   "what": "The new command for removing the source queue row has no <skills-root> prefix and no 'bash', so run as written from the source repo it finds no such file.",
+   "severity": "low",
+   "id": "r4acc7fb9"
+  },
+  {
+   "unit": "task",
+   "file": "task/scripts/todo-list.sh",
+   "line": 120,
+   "what": "After '/task sweep' has resolved a dependency, '/task list' keeps warning about it and keeps telling the user to run sweep, which cannot clear it: list counts ids in struck-through lines of '## Dependencies'.",
+   "severity": "low",
+   "id": "re90741b0"
+  },
+  {
+   "unit": "task",
+   "file": "task/verbs/new.md",
+   "line": 79,
+   "what": "Every task file filed by '/task new' gets a stray skill-loader note ('<skills-root> = this skill's Base directory ...') between its title and '## Problem', because the line sits inside the body template.",
+   "severity": "low",
+   "id": "r266e3266"
+  },
+  {
+   "unit": "task",
+   "file": "task/verbs/release.md",
+   "line": 24,
+   "what": "'/task release' never checks who holds the claim. It skips claim.md's free-claim check and the release command clears any holder, so releasing a task another session holds commits and opens a PR that removes their claim.",
+   "severity": "low",
+   "id": "r87285881"
+  },
+  {
+   "unit": "task",
+   "file": "task/verbs/claim.md",
+   "line": 77,
+   "what": "claim.md says a claim may set status Design, but acquire always writes 'In Progress'; release.md then defaults to 'Open', so claiming and releasing a designed task loses its Design status.",
+   "severity": "low",
+   "id": "re68e9af7"
+  },
+  {
+   "unit": "task",
+   "file": "task/verbs/claim.md",
+   "line": 110,
+   "what": "'/task claim status' misses claims: the loop includes dev/PARKING files but 'read' only looks in dev/TODO (errors are discarded), and it uses 'grep -P', which stock macOS grep rejects, leaving every id empty and the answer 'no active claims'.",
+   "severity": "low",
+   "id": "r689af64c"
+  },
+  {
+   "unit": "task",
+   "file": "task/verbs/track.md",
+   "line": 63,
+   "what": "Tracking a URL whose task is parked files a duplicate: the duplicate check searches dev/TODO and dev/JOURNAL but not dev/PARKING.",
+   "severity": "low",
+   "id": "refa4f97e"
+  },
+  {
+   "unit": "task",
+   "file": "task/verbs/migrate.md",
+   "line": 21,
+   "what": "The documented 'owner/repo' form of the migrate target does not work without a registered local clone: nothing resolves it through GitHub.",
+   "severity": "low",
+   "id": "r7c1060e8"
+  },
+  {
+   "unit": "task",
+   "file": "task/verbs/stage.md",
+   "line": 56,
+   "what": "stage.md, top.md and bottom.md justify auto-merge by a 'dev/branch-merge-policy.md' that the repo conventions never create; /pr address takes the merge policy from dev/guidelines.md.",
+   "severity": "low",
+   "id": "ra2ed2306"
+  },
+  {
+   "unit": "address-pr",
+   "file": "address-pr/scripts/merge.sh",
+   "line": 113,
+   "what": "merge.sh without --match-head re-runs the ownership gate for our own PR but ignores its 'owned by another session' answer (exit 21): it merges anyway. A claim takeover or other diff-dependent PR that no longer qualifies (holder live again, extra commits pushed) reads exit 21 with admitted=gh-user, so the pin requirement is bypassed too and another session's claim or task is merged over.",
+   "severity": "low",
+   "id": "r1cc210f7"
+  },
+  {
+   "unit": "address-pr",
+   "file": "address-pr/scripts/has-lgtm.sh",
+   "line": 43,
+   "what": "An LGTM can count for a commit the author had not seen: the 'pushed at' time is the commit's creation time (a plain push leaves no timeline event), so a commit made before the LGTM but pushed after it still gets the bot approval path.",
+   "severity": "low",
+   "id": "r288bd590"
+  },
+  {
+   "unit": "address-pr",
+   "file": "address-pr/scripts/auto-pick.sh",
+   "line": 60,
+   "what": "Auto-pick reports 'no open PR to address' when listing PRs failed, and with more than 30 open PRs it never sees the oldest ones (gh's default limit returns the newest 30 before the oldest-first sort).",
+   "severity": "low",
+   "id": "r970ba6be"
+  },
+  {
+   "unit": "address-pr",
+   "file": "address-pr/scripts/pre-merge-check.sh",
+   "line": 151,
+   "what": "The gate still carries a Copilot-review requirement keyed on commit pushedDate, although the verb says 'No external bot'. Where pushedDate is set, every PR without a Copilot review is BLOCKED; where it is null, the check does nothing yet prints 'All comments resolved (Copilot Coding Agent)' for a review that never happened.",
+   "severity": "low",
+   "id": "r9ba3f6b9"
+  },
+  {
+   "unit": "hud",
+   "file": "hud/README.md",
+   "line": 466,
+   "what": "The README's 'only network use' list is wrong: it leaves out the behind/ahead git fetch, the nightly `gh run list` (on by default, against a fixed organisation repo), and the opt-in issues and trend `gh issue list` calls, so a user checking what the HUD sends out is misled.",
+   "severity": "low",
+   "id": "ra98016a8"
+  },
+  {
+   "unit": "hud",
+   "file": "hud/README.md",
+   "line": 472,
+   "what": "Users are told plugins cannot register a UserPromptSubmit hook and to add one by hand with a version-numbered plugin path, which has to be re-pointed after every update or the last-input cell goes stale or disappears. The plugin already registers UserPromptSubmit hooks itself.",
+   "severity": "low",
+   "id": "r3f58dc14"
+  },
+  {
+   "unit": "_session",
+   "file": "drive/scripts/claim-pr.sh",
+   "line": 22,
+   "what": "The claim script's header still promises it never takes over a claim, but the acquire it calls now does take over a claim judged stale. A caller trusting the header (planning step, PR claim step) can displace another session's claim without expecting it; the script's stdout prints only 'claimed:<id>' and its commit message does not say the claim was reclaimed.",
+   "severity": "low",
+   "id": "r561569e2"
+  },
+  {
+   "unit": "repo",
+   "file": "repo/verbs/conventions.md",
+   "line": 230,
+   "what": "'/repo conventions setup' can destroy a hand-written .envrc: whenever .env.tpl exists it runs env setup, which replaces any different .envrc with no backup, diff or question. If the file was not committed, the added lines are gone. The same document promises never to clobber a file silently.",
+   "severity": "low",
+   "id": "r362c8253"
+  },
+  {
+   "unit": "repo",
+   "file": "repo/verbs/conventions.md",
+   "line": 66,
+   "what": "The canonical rules that '/repo conventions' prints list too few allowed task frontmatter keys and call every other key a violation. Following them would remove or refuse valid keys, including needs, tier, when, person, type and the claim keys the tooling writes (claimed_role, claimed_session, claimed_takeover_from).",
+   "severity": "low",
+   "id": "rc4cd2bf8"
+  },
+  {
+   "unit": "repo",
+   "file": "repo/scripts/repo-sync.sh",
+   "line": 182,
+   "what": "'/repo sync <name>' with a name that matches several repos says no registered repo matches it, instead of listing the candidates, so the user is sent to rescan although the repos are registered.",
+   "severity": "low",
+   "id": "r229e5c47"
+  },
+  {
+   "unit": "hooks",
+   "file": "hooks/checks-guard.sh",
+   "line": 26,
+   "what": "A sub-agent working on code or docs that only mention the acceptance-check names is refused: a commit message, a grep pattern or a Bash heredoc that contains the sealed folder name under state/, or the ledger 'checks read <n>' wording with a number. The refusal tells the job to leave the files alone and go on, so the commit or edit can be dropped.",
+   "severity": "low",
+   "id": "rece61557"
+  },
+  {
+   "unit": "hooks",
+   "file": "hooks/bus-origin-guard.sh",
+   "line": 76,
+   "what": "Read-only commands that only mention the bus-origin names are refused as an attempt to fake an owner note: searching the guard or bus.sh for them, or running the repository's own test file tests/bus_origin.bats.",
+   "severity": "low",
+   "id": "raa001e34"
+  },
+  {
+   "unit": "hooks",
+   "file": "hooks/secret-guard.py",
+   "line": 212,
+   "what": "A prose heredoc (notes, a PR body file) is scanned as a shell script whenever any other part of the same command runs any script or program by path, even one that never touches that file. A note that merely mentions reading .env then gets the whole command refused.",
+   "severity": "low",
+   "id": "r392a3f2d"
+  },
+  {
+   "unit": "hooks",
+   "file": "hooks/rm-guard.py",
+   "line": 364,
+   "what": "A left shift inside (( )) is read as a heredoc start, so every following line is skipped as heredoc data and a plain rm on the next line is allowed.",
+   "severity": "low",
+   "id": "rc8de824e"
+  },
+  {
+   "unit": "root-docs",
+   "file": "lifecycle.md",
+   "line": 152,
+   "what": "'Creating a Task' says to write metadata as markdown bullets; the same file and the template require YAML frontmatter, and the lint rejects a bullet-style file. Step 3 also points to 'the table above', and there is no estimation table.",
+   "severity": "low",
+   "id": "r0a9f6983"
+  },
+  {
+   "unit": "repo-conventions",
+   "file": "repo-conventions/scripts/lint_paragraphs.py",
+   "line": 128,
+   "what": "The reported file:line is counted from the end of the frontmatter, so it is wrong for every task file.",
+   "severity": "low",
+   "id": "r5913973f"
+  },
+  {
+   "unit": "repo-conventions",
+   "file": "repo-conventions/scripts/migrate-estimation-to-points.sh",
+   "line": 65,
+   "what": "A range such as `estimation: 1h-2h` is half converted to `1-2h`, which the lint rejects and a re-run does not repair.",
+   "severity": "low",
+   "id": "rb71166a8"
+  },
+  {
+   "unit": "repo-conventions",
+   "file": "repo-conventions/templates/DEPRECATIONS.md",
+   "line": 7,
+   "what": "A repo that copies the template as upgrades.md section 9 says, before it has any deprecation, fails the registry lint because of the example row.",
+   "severity": "low",
+   "id": "raf8ed1ad"
+  },
+  {
+   "unit": "root-docs",
+   "file": "lifecycle.md",
+   "line": 115,
+   "what": "lifecycle.md and glossary.md say `/task stage` sets `scheduled:` to next Monday, and that repos without an IPM therefore get correct values. The stage verb and the task template say it never writes the field.",
+   "severity": "low",
+   "id": "r0e57b9b4"
+  },
+  {
+   "unit": "root-docs",
+   "file": "lifecycle.md",
+   "line": 175,
+   "what": "The canonical lifecycle for all consumer repos says CI fails a PR that leaves a queue row behind or files a task without one. The check is wired only into this repo's own workflow; no action or template ships it, so consumer repos have no such guard.",
+   "severity": "low",
+   "id": "rcb468d3e"
+  },
+  {
+   "unit": "root-docs",
+   "file": "README.md",
+   "line": 141,
+   "what": "The skill table says `ccxp` runs the Monday IPM; ccxp itself says it never does, so a user expecting it gets no weekly commit.",
+   "severity": "low",
+   "id": "r52877c47"
+  },
+  {
+   "unit": "root-docs",
+   "file": "README.md",
+   "line": 297,
+   "what": "'Developing' says SKILL.md edits take effect at once in every consumer repo because it is a real checkout; the install section describes a plugin install whose cache path is version-pinned, where edits to a checkout change nothing until an update.",
+   "severity": "low",
+   "id": "rf3d4e33c"
+  },
+  {
+   "unit": "repo-conventions",
+   "file": "repo-conventions/templates/design-doc.md",
+   "line": 14,
+   "what": "The template points the reader to a reference exemplar journal file to study that is not in this repo or a consumer repo, so it cannot be opened.",
+   "severity": "low",
+   "id": "rdc2212d1"
+  },
+  {
+   "unit": "drive",
+   "file": "drive/SKILL.md",
+   "line": 576,
+   "what": "Phase 7 closes the source issue only for a task with `Source: GitHub issue #N`, but tasks filed from an issue URL carry `source-url:`, so the step's trigger does not match them. The step also has no exception for support tasks, whose issues the support lifecycle reserves for the support team to close; an agent that treats source-url as the source would close one.",
+   "severity": "low",
+   "id": "rb86871f5"
+  },
+  {
+   "unit": "drive",
+   "file": "drive/SKILL.md",
+   "line": 654,
+   "what": "Two rules conflict after a test fails twice: Phase 3.5 says invoke /diagnose and continue, the Escalation Rules table says send Slack and stop.",
+   "severity": "low",
+   "id": "r9c94b64d"
+  },
+  {
+   "unit": "drive",
+   "file": "drive/SKILL.md",
+   "line": 603,
+   "what": "The cross-repo close block commits on a new branch and calls gh pr create without ever pushing the branch, so the command fails in a non-interactive shell when run as written.",
+   "severity": "low",
+   "id": "r4e9121a8"
+  },
+  {
+   "unit": "drive",
+   "file": "drive/SKILL.md",
+   "line": 75,
+   "what": "Phase 1 flips Open to Design in the file before the claim. claim-pr.sh then treats Design as the earlier status and keeps it, so a task whose design PR is skipped lands on main as Design instead of In Progress while it is being implemented.",
+   "severity": "low",
+   "id": "r5c822c87"
+  },
+  {
+   "unit": "drive",
+   "file": "drive/scripts/claim-pr.sh",
+   "line": 85,
+   "what": "A second claim of the same task in the same clone fails while the earlier local claim branch is still there (for example after a release, or a merge that did not delete it). The release script already allows for such a leftover branch; the claim script does not.",
+   "severity": "low",
+   "id": "r85678ba4"
+  },
+  {
+   "unit": "_journal",
+   "file": "_journal/compact.sh",
+   "line": 265,
+   "what": "A real (not dry) run prints nothing, so the skill step that says to review the printed summary of files archived and digest path cannot be followed.",
+   "severity": "low",
+   "id": "r34a8023c"
+  },
+  {
+   "unit": "_journal",
+   "file": "_journal/compact.sh",
+   "line": 265,
+   "what": "The digest is written without a final newline, which a markdown lint on the compaction PR rejects (MD047).",
+   "severity": "low",
+   "id": "r2224d56b"
+  },
+  {
+   "unit": "hud",
+   "file": "hud/web/page.js",
+   "line": 98,
+   "what": "The web dashboard shows the next free job number under the label 'Next:', which everywhere else in the HUD and ledger means the list of open Next items, so it reads as an item that does not exist.",
+   "severity": "low",
+   "id": "rc5ecc0c8"
+  },
+  {
+   "unit": "turnstile-spin",
+   "file": "turnstile-spin/SKILL.md",
+   "line": 95,
+   "what": "Step 10 as written fails: the script is run with no arguments although it requires --sitekey, and it reads TURNSTILE_SECRET while Step 8 put the secret in WIDGET_SECRET (a shell variable that also does not survive to a later tool call).",
+   "severity": "low",
+   "id": "r814fc9b3"
+  },
+  {
+   "unit": "turnstile-spin",
+   "file": "turnstile-spin/SKILL.md",
+   "line": 46,
+   "what": "The 'save the token to a file' option cannot work: it loads the token into TOKEN, but every script reads CLOUDFLARE_API_TOKEN, so the auth probe answers missing_token. The token file is also never removed.",
+   "severity": "low",
+   "id": "rf3a89ed8"
+  },
+  {
+   "unit": "turnstile-spin",
+   "file": "turnstile-spin/scripts/validate.sh",
+   "line": 43,
+   "what": "The widget secret and the Cloudflare API token are passed as curl command-line arguments in all four API scripts, so other processes on the machine can read them from the process list. This breaks the plugin's own standing rule.",
+   "severity": "low",
+   "id": "r07baf3ec"
+  },
+  {
+   "unit": "turnstile-spin",
+   "file": "turnstile-spin/scripts/validate.sh",
+   "line": 39,
+   "what": "Validation never touches the user's app: it only asks Cloudflare about the secret and the domain list. An integration whose form has no widget or whose backend never calls siteverify still passes and is reported as working.",
+   "severity": "low",
+   "id": "rc52e6011"
+  },
+  {
+   "unit": "turnstile-spin",
+   "file": "turnstile-spin/SKILL.md",
+   "line": 182,
+   "what": "The fallback for a blocked wrangler install cannot work: passing the account id still re-runs the auth probe, which calls wrangler first and stops with missing_token before it looks at the id.",
+   "severity": "low",
+   "id": "r7f4e21ad"
+  },
+  {
+   "unit": "persona",
+   "file": "agent-pairing/rulebook.md",
+   "line": 3,
+   "what": "A team that points the config at its own hand-written rule book, expecting the agent to follow it, has the file replaced by a render of one profile's decision log at the next export, with no backup. Nothing actually reads the file.",
+   "severity": "low",
+   "id": "rb9e77801"
+  },
+  {
+   "unit": "turnstile-spin",
+   "file": "turnstile-spin/scripts/auth-probe.sh",
+   "line": 62,
+   "what": "The scope probe is only a read, so a read-only token is reported ok and fails later at widget creation; a network failure is reported as a missing permission (with invalid JSON http_code 000000), sending the user to make a new token.",
+   "severity": "low",
+   "id": "r442349a9"
+  },
+  {
+   "unit": "turnstile-spin",
+   "file": "turnstile-spin/references/nextjs-app.md",
+   "line": 28,
+   "what": "The App Router snippet submits only the token and drops the form's email field, against the skill's 'gate, don't replace' contract; its route reads `token`, not cf-turnstile-response.",
+   "severity": "low",
+   "id": "rb3809eb2"
+  },
+  {
+   "unit": "turnstile-spin",
+   "file": "turnstile-spin/SKILL.md",
+   "line": 97,
+   "what": "Step 11 copies the skill into the user's repo from an unpinned upstream download (not the reviewed copy already installed), which adds a second same-named skill; the README sends other agents to a path table that does not exist.",
+   "severity": "low",
+   "id": "r5ed1e9fc"
+  },
+  {
+   "unit": "ccxp",
+   "file": "ccxp/SKILL.md",
+   "line": 258,
+   "what": "The standup invokes /rca without --no-post, so /rca posts its report to the channel root, and then step 1.2.2a posts the same RCA in the alert thread (plus the standup message). Every newly classified failure is posted twice. All other callers that own the reply pass --no-post.",
+   "severity": "low",
+   "id": "ree2ef70d"
+  },
+  {
+   "unit": "ccxp",
+   "file": "ccxp/SKILL.md",
+   "line": 280,
+   "what": "Steps 1.2.1a and 1.2.2a pass the raw shell variable SLACK_AUTOMATION_ALERTS_CHANNEL_ID to webapi.sh. When the channel is configured only in a .env file (the documented place), the agent's shell has it empty, so the existing RCA is not found and the reply is not posted. The skill's own channel section says to resolve it with ritual-job.sh channel alerts.",
+   "severity": "low",
+   "id": "rc16a3190"
+  },
+  {
+   "unit": "1password-env-setup",
+   "file": "1password-env-setup/scripts/1password-env-setup.sh",
+   "line": 100,
+   "what": "Setup writes a secrets-bearing .env (and hash files) into the repo without checking that they are git-ignored, so a later 'git add -A' can commit the secrets.",
+   "severity": "low",
+   "id": "ra92d96b6"
+  },
+  {
+   "unit": "ccxp",
+   "file": "ccxp/SKILL.md",
+   "line": 145,
+   "what": "The facts file path is kept only in a shell variable and never printed. Shell variables do not survive to the next tool call, so the agent cannot read the file or pass it to the renderer as written; a render run with empty arguments also truncates the day's summary through the redirect.",
+   "severity": "low",
+   "id": "r51a6534d"
+  },
+  {
+   "unit": "ccxp",
+   "file": "ccxp/scripts/render-standup.sh",
+   "line": 139,
+   "what": "The journal summary copies the judgment strings verbatim, and the skill asks for Slack link syntax <url|Tid> in them, so the committed Markdown gets links whose URL ends in '|T...' and do not open.",
+   "severity": "low",
+   "id": "rfa986b98"
+  },
+  {
+   "unit": "ccxp",
+   "file": "ccxp/SKILL.md",
+   "line": 174,
+   "what": "The cheap nightly peek uses '<last-tick>', a time nothing records or explains, and runs gh run list without --limit (20 runs), while the same skill says never to drop below 100 because failures fall off the page; a failure can be missed and the tick held.",
+   "severity": "low",
+   "id": "rc4c25903"
+  },
+  {
+   "unit": "ccxp",
+   "file": "ccxp/SKILL.md",
+   "line": 4,
+   "what": "The argument hint offers /ccxp [task-id], but nothing handles a task id: a user who passes one gets a plain standup.",
+   "severity": "low",
+   "id": "ra281b3fb"
+  },
+  {
+   "unit": "ccxp",
+   "file": "ccxp/SKILL.md",
+   "line": 610,
+   "what": "Large parts of the skill (cron wrapper behaviour, a line number in it, crontab entry, hung-session diagnosis, hourly cadence) describe a dev/daily-ccxp.sh that the plugin does not ship, while the persona's ritual doc says there is no external scheduler. A consumer cannot follow them, and they are loaded on every ritual run.",
+   "severity": "low",
+   "id": "r27ce702e"
+  },
+  {
+   "unit": "retro",
+   "file": "retro/scripts/single-skill-rules.sh",
+   "line": 37,
+   "what": "Phase 4g runs the audit in the repo under review, but the script only reads <repo>/*/SKILL.md. In an ordinary repo with skills under .claude/skills it scans nothing and reports 'candidates: 0' as if clean.",
+   "severity": "low",
+   "id": "rc115d516"
+  },
+  {
+   "unit": "pr",
+   "file": "pr/verbs/land.md",
+   "line": 5,
+   "what": "The self-isolation line says step 3 renames the worktree branch, but step 3 says to stay on any branch that is not main. The PR is opened from a timestamp branch named t<ts>-land and a --branch hint is ignored.",
+   "severity": "low",
+   "id": "r648cd5fa"
+  },
+  {
+   "unit": "pr",
+   "file": "pr/verbs/land.md",
+   "line": 99,
+   "what": "Step 3.5 (split unrelated commits) cannot be followed where step 1 put the run: in the isolation worktree `git checkout main` is refused while the primary clone is on main.",
+   "severity": "low",
+   "id": "r3e7472a6"
+  },
+  {
+   "unit": "pr",
+   "file": "pr/verbs/land.md",
+   "line": 59,
+   "what": "The customer-name check never sees the PR title or body. It runs at step 1.7, before any commit or PR text is drafted, and no later step re-runs it on the body built in step 6, so a private name written there is published unchecked.",
+   "severity": "low",
+   "id": "rde06889e"
+  },
+  {
+   "unit": "pr",
+   "file": "pr/verbs/land.md",
+   "line": 144,
+   "what": "The PR body is redirected to body.md in the current directory, the repo root, and never removed. In a --no-isolate run it stays untracked, so the tree reads dirty and a later /pr land can commit it.",
+   "severity": "low",
+   "id": "r8809a068"
+  },
+  {
+   "unit": "pr",
+   "file": "cleanup-branch/scripts/cleanup-branch.sh",
+   "line": 62,
+   "what": "/pr cleanup (PR-verified sweep) cannot work in a repo whose default branch is not main, or from a worktree while main is checked out elsewhere, and both are reported as 'likely uncommitted changes'. The prune mode reads the default branch properly.",
+   "severity": "low",
+   "id": "r9453804a"
+  },
+  {
+   "unit": "pr",
+   "file": "pr/verbs/address.md",
+   "line": 414,
+   "what": "After merging a PR that does not finish its task (the claim PR of the `free` flow, a /task stage or design PR, a claim-only or parked docs PR), step 3.4 sets the task's board status to Done. Only claim-takeover PRs are excepted.",
+   "severity": "low",
+   "id": "r57ea23a6"
+  },
+  {
+   "unit": "pr",
+   "file": "pr/verbs/address.md",
+   "line": 298,
+   "what": "The independent review, a required step before merge, names the agent type code-improvement-scanner, which the plugin does not ship. On a machine without a user-defined agent of that name the dispatch fails for an ordinary code diff; general-purpose is offered only for workflow or config changes.",
+   "severity": "low",
+   "id": "r71a22f53"
+  },
+  {
+   "unit": "pr",
+   "file": "pr/verbs/address.md",
+   "line": 313,
+   "what": "Findings from the review require invoking superpowers:receiving-code-review, a skill of another plugin that this plugin neither ships nor declares as a dependency, so the step cannot be followed where it is not installed.",
+   "severity": "low",
+   "id": "r6fede3fe"
+  },
+  {
+   "unit": "pr",
+   "file": "pr/verbs/address.md",
+   "line": 438,
+   "what": "Two rules disagree on when a fresh review is due: step d keys it to the reviewed head SHA and rejects timestamps, the closing notes key it to the review comment being older than the latest push.",
+   "severity": "low",
+   "id": "r9db0e02c"
+  },
+  {
+   "unit": "pr",
+   "file": "pr/verbs/address.md",
+   "line": 215,
+   "what": "The text tells consumer repos to use or extend their own pre-merge-check.sh, but both address.md and merge.sh always run the plugin's copy. A repo's own gate is never run, and the plugin's script does no pipeline verification despite the text saying it is the source of truth for it.",
+   "severity": "low",
+   "id": "raaaebf35"
+  },
+  {
+   "unit": "autopilot",
+   "file": "autopilot/scripts/autopilot-state.sh",
+   "line": 1455,
+   "what": "Run state is kept per profile but the dispatch clone path is not, so two profiles running autopilot on the same repo share one clone, and /autopilot off in one removes the other's working clone.",
+   "severity": "low",
+   "id": "re2299633"
+  },
+  {
+   "unit": "translate",
+   "file": "translate/verbs/patent.md",
+   "line": 10,
+   "what": "The --target-lang option is advertised but no step uses it: translation, headings, file layout and the post-processor are English-only, so another value is silently ignored or cannot be processed.",
+   "severity": "low",
+   "id": "rdb6ee371"
+  },
+  {
+   "unit": "check",
+   "file": "check/verbs/skills.md",
+   "line": 78,
+   "what": "A 'lesson came back' finding can never be proven, so it is always dropped. Its file is ccxp-lessons.jsonl with line 0 (not in the clone), its text names only ids, and the checker is told to open the file at the line and never to use a real profile. The step never says to hand the checker the lesson text from lessons.came_back in the scan.",
+   "severity": "low",
+   "id": "r3c1610ba"
+  },
+  {
+   "unit": "check",
+   "file": "check/verbs/skills.md",
+   "line": 94,
+   "what": "Low findings that nobody checked can be filed as tasks without asking, although only proven findings should become tasks. The step says to group all 'kept' findings, the gate keeps low ones unverified, and a group made only of them takes one of the 12 task places.",
+   "severity": "low",
+   "id": "r294e7bd8"
+  },
+  {
+   "unit": "check",
+   "file": "check/verbs/skills.md",
+   "line": 74,
+   "what": "The extra reviewer for a previous report without a record cannot be briefed as written: no output file, no id prefix or finder name (the brief's <batch> has no value for it), no rule for turning a report item into file and line (the gate drops a finding without an existing file), and no place for its 'mended' answers, which the gate does not count. On this repository this case applies now (the last report has no record).",
+   "severity": "low",
+   "id": "rf80db5d8"
+  },
+  {
+   "unit": "check",
+   "file": "check/verbs/skills.md",
+   "line": 67,
+   "what": "The reviewer is asked for a 'unit' per finding but is given only a file list: nothing says which unit a file belongs to or which files are of a vendored unit (scan batches list unit names and files separately; persona, aliases and vendored are not folder names). A wrong unit is stored in the record and used to filter rechecks of an --only run.",
+   "severity": "low",
+   "id": "r91c70a62"
+  },
+  {
+   "unit": "check",
+   "file": "check/verbs/skills.md",
+   "line": 111,
+   "what": "Reviewers' free-text 'what' goes into findings.json, which is copied into a repository that may be public, but the reviewer brief never tells them to leave local paths and personal names out; the lint run before the push cannot catch names without a configured list.",
+   "severity": "low",
+   "id": "r2077344e"
+  },
+  {
+   "unit": "check",
+   "file": "check/verbs/skills.md",
+   "line": 112,
+   "what": "The secret check before the public push can look at the wrong repository: the lint is given <clone>, '/check secrets' is not, it takes no repo argument and runs on the current folder, and the text does not say to run it inside the clone at this point ('in the clone' only introduces the next step). It then reports clean without having read the report or task files.",
+   "severity": "low",
+   "id": "rc1b2d0b7"
+  },
+  {
+   "unit": "check",
+   "file": "check/verbs/skills.md",
+   "line": 94,
+   "what": "Step 5 asks to group the 'kept' findings before anything says which are kept: only the gate decides that, and the text shows only the gate call that already needs the groups file (the session learns it from 'not a kept finding' errors). It also gives no rule for a run with no new task, where the stage command with no ids ends in a usage error.",
+   "severity": "low",
+   "id": "rea413156"
+  },
+  {
+   "unit": "quality-probe",
+   "file": "quality-probe/scripts/probe.sh",
+   "line": 122,
+   "what": "max_fn_lines is wrong when a function holds an unbalanced brace inside a string or comment: the function then runs to the end of the input (and over the following files).",
+   "severity": "low",
+   "id": "r8c5aa913"
+  },
+  {
+   "unit": "_support",
+   "file": "_support/check-regression-commit.sh",
+   "line": 64,
+   "what": "A support commit that touches a file with a non-ASCII name is judged wrongly: git quotes the name, so a docs file no longer ends in .md and counts as source, and the merge is blocked.",
+   "severity": "low",
+   "id": "rf04f0ce7"
+  },
+  {
+   "unit": "check",
+   "file": "check/verbs/design.md",
+   "line": 27,
+   "what": "The design verb does not tell that a support task fails the gate whatever its score (missing or placeholder Repro or Regression test), so a high score with FAIL looks like a contradiction.",
+   "severity": "low",
+   "id": "rbd257ea9"
+  },
+  {
+   "unit": "check",
+   "file": "check/verbs/docs.md",
+   "line": 90,
+   "what": "The wall-of-text finding sends the reader to a 'Markdown writing style' section in another repository's engineering-standards.md; the plugin's engineering-standards.md has no such section.",
+   "severity": "low",
+   "id": "rc5f88475"
+  },
+  {
+   "unit": "check",
+   "file": "check/verbs/docs.md",
+   "line": 246,
+   "what": "A caller is told to check the exit code of /check docs (0 no errors, 1 errors) to decide whether to block, but the verb is prompt-run with no script, so there is no exit code to read.",
+   "severity": "low",
+   "id": "rc2ab45ee"
+  },
+  {
+   "unit": "support",
+   "file": "support/lifecycle.md",
+   "line": 29,
+   "what": "The documented way to reject an unlabeled issue at triage time fails: reject refuses an issue with no status label.",
+   "severity": "low",
+   "id": "r047da594"
+  },
+  {
+   "unit": "support",
+   "file": "customer-support/scripts/deliver_gate.sh",
+   "line": 28,
+   "what": "When a partner download link fails the delivery check, the full URL, entitlement token included, is printed to the terminal and transcript; the URL is also passed to curl on the command line. The sibling scripts mask such URLs and forbid both.",
+   "severity": "low",
+   "id": "rb3462413"
+  },
+  {
+   "unit": "ipm",
+   "file": "ipm/SKILL.md",
+   "line": 83,
+   "what": "IPM step 2 says to run /task next for the top 5 tasks, but /task next lists 3 and has no option for 5.",
+   "severity": "low",
+   "id": "r2f463477"
+  },
+  {
+   "unit": "ipm",
+   "file": "ipm/SKILL.md",
+   "line": 135,
+   "what": "Two rules disagree on whether a claimed carry-over may be deferred.",
+   "severity": "low",
+   "id": "rf4b45f73"
+  },
+  {
+   "unit": "ipm",
+   "file": "ipm/scripts/ipm-cut.sh",
+   "line": 131,
+   "what": "For a task file without frontmatter, ipm-cut.sh reports that scheduled was advanced but writes nothing.",
+   "severity": "low",
+   "id": "rc60da1e4"
+  },
+  {
+   "unit": "actions/lint-tasks",
+   "file": "actions/lint-tasks/action.yml",
+   "line": 27,
+   "what": "On a shallow checkout (the checkout action's default) the lint gate passes without linting the changed task files: the diff error is swallowed.",
+   "severity": "low",
+   "id": "rb5af8c21"
+  },
+  {
+   "unit": "support",
+   "file": "support/lifecycle.md",
+   "line": 18,
+   "what": "The text promises that a delivering engineer can never accept their own delivery, but the gate only checks membership of the support-team list, so an engineer on that list can.",
+   "severity": "low",
+   "id": "r0ea24f7d"
+  },
+  {
+   "unit": "actions/sync-tasks",
+   "file": "actions/sync-tasks/sync.py",
+   "line": 1101,
+   "what": "Without a Project token, reconcile does nothing and backfill repairs no open/closed state or stale body links, although that repair needs only issue rights: a close missed by a failed sync stays open.",
+   "severity": "low",
+   "id": "r8bb66481"
+  },
+  {
+   "unit": "support",
+   "file": "support/lifecycle.md",
+   "line": 32,
+   "what": "/support links takes an issue reference, but the worker needs an SBOM path and an entitlement label and no step says how to get them from the issue.",
+   "severity": "low",
+   "id": "r77f13732"
+  },
+  {
+   "unit": "gcpr",
+   "file": "gcpr/scripts/sensitivity_check.py",
+   "line": 84,
+   "what": "A configured deny-list whose path is wrong or unreadable is treated like no list at all: the check is skipped with exit 0, so names go through.",
+   "severity": "low",
+   "id": "rc83dcbf9"
+  },
+  {
+   "unit": "gcpr",
+   "file": "gcpr/scripts/gcpr-prep.sh",
+   "line": 243,
+   "what": "The secrets check has no rule for GitLab personal tokens (glpat-), so one written outside a key=value form passes; the RCA reply scrubber in this plugin does know the prefix.",
+   "severity": "low",
+   "id": "r3a8f96cc"
+  },
+  {
+   "unit": "slack",
+   "file": "slack/scripts/slack-notify.sh",
+   "line": 30,
+   "what": "When curl itself fails (network down, timeout, refused), /slack send exits with curl's code and prints nothing, although the function is documented to warn and be non-fatal.",
+   "severity": "low",
+   "id": "rfe153a6e"
+  },
+  {
+   "unit": "slack",
+   "file": "slack/verbs/replies.md",
+   "line": 77,
+   "what": "In a headless run a bot that is not in the channel, or a bad token, looks like 'No standup thread found', so blockers answered there are taken as unanswered.",
+   "severity": "low",
+   "id": "r9f739237"
+  },
+  {
+   "unit": "ci",
+   "file": "ci/verbs/check.md",
+   "line": 14,
+   "what": "Nightlies that ended timed_out or startup_failure are never listed, and /ci check reports all nightly runs green.",
+   "severity": "low",
+   "id": "re3a8e5fe"
+  },
+  {
+   "unit": "mail",
+   "file": "mail/verbs/clean.md",
+   "line": 60,
+   "what": "The whole-inbox walk assumes a page of about 100 threads and a default cap of 100, but the Gmail search tool returns at most 50. If the agent leaves the default and gets no next-page token, a truncated window is accepted and coverage is reported complete.",
+   "severity": "low",
+   "id": "r860a10af"
+  },
+  {
+   "unit": "mail",
+   "file": "mail/verbs/clean.md",
+   "line": 46,
+   "what": "/mail clean posts its report, with Gmail draft links and the local undo-file path, through the /slack send webhook, which /mail triage forbids for mail matters because the webhook goes to a shared channel.",
+   "severity": "low",
+   "id": "r32bc710f"
+  },
+  {
+   "unit": "md-to-pdf",
+   "file": "md-to-pdf/SKILL.md",
+   "line": 91,
+   "what": "The whole conversion (preprocessing, about 90 lines of CSS, injection, font checks) is prose the model must retype on each run; it is fixed work that belongs in a script.",
+   "severity": "low",
+   "id": "r4c55b2f2"
+  },
+  {
+   "unit": "routine",
+   "file": "routine/scripts/run-routine.sh",
+   "line": 79,
+   "what": "/routine enable or disable rewrites the owner's profile routine file through a YAML load and dump, silently dropping all comments and hand formatting, with no backup.",
+   "severity": "low",
+   "id": "red2247bf"
+  },
+  {
+   "unit": "epic",
+   "file": "epic/scripts/epic.sh",
+   "line": 285,
+   "what": "/epic refresh E<n> rewrites links in every epic file but reports only the requested one, so other epic files are left modified without the user knowing.",
+   "severity": "low",
+   "id": "ra65407c8"
+  },
+  {
+   "unit": "verify-site",
+   "file": "verify-site/scripts/verify.sh",
+   "line": 125,
+   "what": "The PR body is read before the build and all the checks and written back whole at the end. Anything added to the description in those minutes (for example a pre-merge gate that /pr address writes into the body) is silently overwritten.",
+   "severity": "low",
+   "id": "rd6aa83f7"
+  },
+  {
+   "unit": "verify-site",
+   "file": "verify-site/scripts/verify.sh",
+   "line": 83,
+   "what": "All runs share fixed file names in one temp folder (env file, results, routes, sitemap). Two /site verify runs at once (two clones) stop each other's preview server and mix results, so one PR can be ticked from the other site's checks.",
+   "severity": "low",
+   "id": "r0fac6d26"
+  },
+  {
+   "unit": "verify-site",
+   "file": "verify-site/scripts/check-routes.sh",
+   "line": 17,
+   "what": "site/verbs/verify.md tells the agent to pass routes in a ROUTES variable and the base address in URL, but the scripts read routes from stdin and take URL from the env file. Following the text, the route check prints nothing and succeeds, and the a11y check reports 'no routes'.",
+   "severity": "low",
+   "id": "r259eb77d"
+  },
+  {
+   "unit": "eta",
+   "file": "eta/scripts/eta.sh",
+   "line": 181,
+   "what": "A task that was released and later claimed again by the same clone is timed from its first claim ever, so elapsed time and 'overdue by' include the whole gap.",
+   "severity": "low",
+   "id": "ra5843bb1"
+  },
+  {
+   "unit": "quality-probe",
+   "file": "quality-probe/scripts/probe.sh",
+   "line": 111,
+   "what": "max_fn_lines counts braces inside strings and comments and does not reset between files, so one unbalanced brace stretches a 'function' across the following files and the recorded number is far too large.",
+   "severity": "low",
+   "id": "rd9be6827"
+  },
+  {
+   "unit": "biz",
+   "file": "biz/verbs/review.md",
+   "line": 45,
+   "what": "The email digest reads at most 15 threads of the label and says nothing when there are more. Overdue threads beyond the cap are never aged, the count is wrong, and the section can show green while replies are overdue.",
+   "severity": "low",
+   "id": "r6c4a063d"
+  },
+  {
+   "unit": "_gh",
+   "file": "_gh/ci-triage.sh",
+   "line": 137,
+   "what": "A failing gh call (bad login, wrong repo, no access) is discarded: the script prints that the run 'may not have failed' and 'no failed-step log available' and exits 0, so /rca sees an empty result instead of the real error.",
+   "severity": "low",
+   "id": "r554df752"
+  },
+  {
+   "unit": "_slack",
+   "file": "_slack/webapi.sh",
+   "line": 175,
+   "what": "find-by-text with no bot token returns an empty list and success, so a caller reads 'no such message', although the README says every function fails closed without a token.",
+   "severity": "low",
+   "id": "rac162a3c"
+  },
+  {
+   "unit": "help-net",
+   "file": "help-net/scripts/probe.sh",
+   "line": 162,
+   "what": "vpn.active_services counts VPN services that are enabled, not connected. A configured but disconnected VPN reads as active: /net help can pick 'VPN interference', and the post-trip check for 0 never passes.",
+   "severity": "low",
+   "id": "r240783f2"
+  },
+  {
+   "unit": "help-net",
+   "file": "help-net/scripts/probe.sh",
+   "line": 165,
+   "what": "Process names are matched loosely against whole command lines, so the Warp terminal app is reported as a running VPN (vpn.running.warp).",
+   "severity": "low",
+   "id": "r7d3f9772"
+  },
+  {
+   "unit": "_docs",
+   "file": "_docs/lint-docs.sh",
+   "line": 155,
+   "what": "In the offline fallback a path that does not exist (a typo, or a glob that matched nothing) is skipped silently and the lint reports clean, although exit 2 is documented for bad input.",
+   "severity": "low",
+   "id": "rba702be3"
+  },
+  {
+   "unit": "_docs",
+   "file": "_docs/lint-docs.sh",
+   "line": 107,
+   "what": "The offline fallback ends a list at any fenced block, even one indented inside a list item, so a valid list with a code example in an item is reported as an MD032 violation.",
+   "severity": "low",
+   "id": "r0b9dd97b"
+  },
+  {
+   "unit": "session",
+   "file": "session/SKILL.md",
+   "line": 22,
+   "what": "The design link points to dev/TODO, but the task file has moved to dev/JOURNAL, so the reference leads nowhere.",
+   "severity": "low",
+   "id": "r689729cf"
+  },
+  {
+   "unit": "tools",
+   "file": "tools/ledger-tools.ts",
+   "line": 151,
+   "what": "job_start throws away the script's standard output. For a job's own start line (title and context only) ledger.sh start prints the local first-pass part of the brief where that lane is set up, so a job that uses the tool, as the rules say to prefer, never sees it.",
+   "severity": "low",
+   "id": "r0f119b66"
+  },
+  {
+   "unit": "secrets-check",
+   "file": "secrets-check/scripts/secrets-check.sh",
+   "line": 27,
+   "what": "The fallback drops added lines whose own text starts with '+', so a token on such a line is reported clean.",
+   "severity": "low",
+   "id": "ra410544e"
+  },
+  {
+   "unit": "journal-compact",
+   "file": "journal-compact/SKILL.md",
+   "line": 28,
+   "what": "The commit step never says to create a branch first, so following it from the default branch commits there before the PR; `git add dev/JOURNAL/` also stages any unrelated uncommitted journal files.",
+   "severity": "low",
+   "id": "ra6fed653"
+  },
+  {
+   "unit": "ccxp",
+   "file": "ccxp/SKILL.md",
+   "line": 327,
+   "what": "The daily standup step restates /task next wrongly: 'top 5, skipping blocked / peer-claimed / lint-frozen'. The verb returns the first 3 and skips neither blocked nor frozen, so the 'Top 5 next' block comes out with 3 items and can list blocked work, or the agent re-derives the walk by hand.",
+   "severity": "low",
+   "id": "rfe2e56ef"
+  },
+  {
+   "unit": "drive",
+   "file": "drive/SKILL.md",
+   "line": 73,
+   "what": "drive describes auto-pick as reading all task files, building a dependency graph and scoring by readiness, priority and unblocks. The script it calls is a flat walk of queue.md order; an agent may score by hand and pick a different task.",
+   "severity": "low",
+   "id": "rb997907a"
+  },
+  {
+   "unit": "ipm",
+   "file": "ipm/SKILL.md",
+   "line": 83,
+   "what": "The IPM asks /task next for the top 5 candidates, but the verb returns only 3, so the candidate pool is short.",
+   "severity": "low",
+   "id": "rbc467c73"
+  },
+  {
+   "unit": "task, drive",
+   "file": "task/verbs/top.md",
+   "line": 67,
+   "what": "Skills send the agent to dev/branch-merge-policy.md for the auto-merge carve-out and the 'full rule'. No such file exists here and no template creates it, so the rule cannot be read.",
+   "severity": "low",
+   "id": "r2f63c61b"
+  },
+  {
+   "unit": "check",
+   "file": "check/verbs/docs.md",
+   "line": 90,
+   "what": "/check docs cites a style rule in a private company repo ('private-skills-repo/engineering-standards.md', section 'Markdown writing style') and puts that reference into its warnings; a user cannot open it.",
+   "severity": "low",
+   "id": "rb0065d17"
+  },
+  {
+   "unit": "support, ci, slack",
+   "file": "README.md",
+   "line": 7,
+   "what": "README promises no company-specific dependency and no baked-in default, but shipped skills still default to one company's repos and channels, so another team's /support or nightly checks point at repos they cannot reach.",
+   "severity": "low",
+   "id": "r8867c824"
+  },
+  {
+   "unit": "skill-conventions",
+   "file": "skill-conventions/SKILL.md",
+   "line": 11,
+   "what": "skill-conventions still defers all generic skill-authoring rules to superpowers:writing-skills, which is not a declared or installed dependency; a user editing a skill is sent to a skill that is not there.",
+   "severity": "low",
+   "id": "r5f9708fd"
+  },
+  {
+   "unit": "check",
+   "file": "check/verbs/skills.md",
+   "line": 22,
+   "what": "The cost estimate is far off for a first full run: 19 reviewers and 171 severe or medium findings needed 7 checkers, not about 4.",
+   "severity": "low",
+   "id": "r5a94a95e"
+  },
+  {
+   "unit": "check",
+   "file": "check/verbs/skills.md",
+   "line": 49,
+   "what": "The reviewer rules do not stop a test from running a repository script against the reviewed clone: in this run one test fetched and switched branch in the clone (content unchanged).",
+   "severity": "low",
+   "id": "r08f425eb"
+  },
+  {
+   "unit": "check",
+   "file": "check/verbs/skills.md",
+   "line": 88,
+   "what": "No step covers a reviewer or checker that hangs: one checker wrote nothing for 20 minutes and had to be stopped and started again.",
+   "severity": "low",
+   "id": "r154cf4c8"
+  },
+  {
+   "unit": "check",
+   "file": "check/scripts/skills_check.py",
+   "line": 755,
+   "what": "Within one severity the gate fills the 12 task places by the number of findings in a group, so a small but important group loses to a large minor one.",
+   "severity": "low",
+   "id": "r8fd2c9b1"
+  },
+  {
+   "unit": "hud",
+   "file": "hud/config.ts",
+   "line": 144,
+   "what": "`/hud on` or `/hud off` erases every setting in the user's ccxp-hud.json when the file does not parse (for example one trailing comma): the whole file is replaced by {\"enabled\": ...} with no backup and no warning, so hand-written keys such as `issues`, `ci`, `queue` and `fields` are lost. An unreadable file is treated as empty the same way. `/hud config` guards against this (isRewritable); the toggle does not.",
+   "severity": "medium",
+   "id": "rf6193072"
+  },
+  {
+   "unit": "hud",
+   "file": "hud/scripts/hud-trend.sh",
+   "line": 147,
+   "what": "With `issues.ghConfigDir` written as `~/...` (a documented form), the issues cell works but the weekly TREND Support row runs `gh` with the literal, unexpanded `~/...` as its config directory, which does not exist, so `gh` does not use the chosen account and the row is missing or wrong.",
+   "severity": "medium",
+   "id": "r5c34fd14"
+  },
+  {
+   "unit": "env",
+   "file": "1password-env-setup/scripts/1password-env-setup.sh",
+   "line": 69,
+   "what": "/env setup replaces any existing .envrc with its own template: the user's exports and direnv rules are lost, with no backup, no warning and no question (the output only says 'wrote:'). The verb file even heads the rule 'Never overwrites a hand-edited .envrc silently' (env/verbs/setup.md:106) while its body says any other .envrc is replaced.",
+   "severity": "medium",
+   "id": "rbeccd60e"
+  },
+  {
+   "unit": "env",
+   "file": "env/verbs/setup.md",
+   "line": 35,
+   "what": "/env setup writes the resolved secrets to <repo>/.env without checking or arranging that .env is git-ignored. In a repo that does not ignore it, the next 'git add -A' (or a commit-and-PR skill) takes the secrets.",
+   "severity": "medium",
+   "id": "r2072662a"
+  },
+  {
+   "unit": "agent-pairing",
+   "file": "agent-pairing/assets/ccxp-agent.md",
+   "line": 26,
+   "what": "The persona says to set L 'as in HUD job ledger' and calls bash \"$L\" throughout (session-start reconcile, decisions, authorization list, reply tail), but the change removed the only line that defined L. Neither that section nor hud-ledger.md now says where ledger.sh is (consent.md:8 points to hud-ledger.md too), so the dispatcher has to guess or search for it.",
+   "severity": "medium",
+   "id": "reedcb233"
+  },
+  {
+   "unit": "agent-pairing",
+   "file": "agent-pairing/assets/ccxp-agent.md",
+   "line": 86,
+   "what": "A detached job started as the persona describes cannot push, open or merge a PR even though the owner authorized it: dispatch.sh writes the 'allow:' lines that job-launch.sh reads only when --allow is passed, and neither the persona's option list nor any doc beside it mentions --allow. consent.md and bg-jobs.md still tell the dispatcher to add 'allow:' lines, but the brief is now generated.",
+   "severity": "medium",
+   "id": "r512175fc"
+  },
+  {
+   "unit": "agent-pairing",
+   "file": "agent-pairing/assets/ccxp-agent.md",
+   "line": 78,
+   "what": "The persona's dispatch command puts the owner's quoted words into a double-quoted shell argument (--authz \"<user's words>\"). Words that hold a backtick span or $(...), common when someone quotes a command ('do not `git push` to main'), are run by the dispatcher's shell instead of being quoted, and the brief gets altered authorization text. A double quote in the words breaks the command.",
+   "severity": "medium",
+   "id": "r76e3f79d"
+  },
+  {
+   "unit": "agent-pairing",
+   "file": "agent-pairing/assets/ccxp-agent.md",
+   "line": 94,
+   "what": "The persona (and job-prompt.md:27) say a fork does not inherit the dispatcher's model and is given one picked by its work. Current Claude Code ignores a model override for a fork and runs it on the parent's model, so every fork job runs on opus, against the stated 'jobs on sonnet or haiku' rule, while the ack names another model.",
+   "severity": "medium",
+   "id": "ra5227961"
+  },
+  {
+   "unit": "agent-pairing",
+   "file": "agent-pairing/scripts/agent-pairing.sh",
+   "line": 108,
+   "what": "When the profile's settings.json is a symlink (dotfiles setups), turning agent pairing on or off replaces the link with a regular file of mode 755: a settings file that was private (600) and may hold tokens becomes readable by every local user, and the linked original silently stops being the live settings.",
+   "severity": "medium",
+   "id": "rfb9c1c88"
+  },
+  {
+   "unit": "task",
+   "file": "task/verbs/claim.md",
+   "line": 12,
+   "what": "Self-isolation gives every claim its own worktree, and the worktree path is the claimant identity. So '/task claim' does not release the task claimed before it (the promised 'release every task this clone holds' and the one-claim-per-clone rule silently fail), and '/task claim status', which never isolates, reports no active claims from the main clone.",
+   "severity": "medium",
+   "id": "r50772bfc"
+  },
+  {
+   "unit": "task",
+   "file": "task/verbs/claim.md",
+   "line": 64,
+   "what": "Claim and release run inside a worktree that is already on branch t<id>-claim, yet step 1.3 starts with 'git checkout main && git pull' and 'git checkout -b t<id>-claim'. When the main clone is on a feature branch, the checkout moves the worktree to main, the branch creation fails, the claim is committed on local main, and the pushed claim branch is empty, so no claim PR can be opened.",
+   "severity": "medium",
+   "id": "recab90f5"
+  },
+  {
+   "unit": "task",
+   "file": "task/verbs/claim.md",
+   "line": 83,
+   "what": "In a repo with no file in dev/PARKING the claim commit cannot be made: git rejects the unmatched pathspec and stages nothing at all, and '2>/dev/null' hides the reason. release.md uses the same step. The dev/TODO/*.md glob also stages unrelated untracked task files into a PR described as a pure status change.",
+   "severity": "medium",
+   "id": "rb1185132"
+  },
+  {
+   "unit": "task",
+   "file": "task/verbs/new.md",
+   "line": 139,
+   "what": "'/task new --repo <other repo>' cannot finish. The task file is written in the '-new' worktree, but step 5 says to run '/task stage T<id> --repo' with the same value, which looks for the file in the other repo's main clone and fails with 'does not resolve'.",
+   "severity": "medium",
+   "id": "r6b1767fb"
+  },
+  {
+   "unit": "task",
+   "file": "task/verbs/new.md",
+   "line": 139,
+   "what": "new.md tells '/task new' to run a plain '/task stage', while stage.md says '/task new' passes --no-isolate. Following new.md, stage isolates and commits a copy of the new task file; the untracked original stays in the main clone and the next 'git pull' there aborts.",
+   "severity": "medium",
+   "id": "r323500f2"
+  },
+  {
+   "unit": "task",
+   "file": "_taskid/epic-links.sh",
+   "line": 126,
+   "what": "Adding the first task to an epic that has no member lines fails with exit 1 and no message. new.md says a non-zero exit means the epic file does not exist, so the user is told the epic is missing and the task is not linked.",
+   "severity": "medium",
+   "id": "raab67149"
+  },
+  {
+   "unit": "task",
+   "file": "task/verbs/bottom.md",
+   "line": 44,
+   "what": "A queue PR opened from a feature branch carries that branch's commits: bottom.md (and stage.md when '/drive' or '/task new' pass --no-isolate) create the queue branch from the current HEAD. The PR is then treated as a pure queue change that auto-merges. top.md branches off origin/main for exactly this reason.",
+   "severity": "medium",
+   "id": "rced79523"
+  },
+  {
+   "unit": "task",
+   "file": "task/verbs/migrate.md",
+   "line": 46,
+   "what": "Migrating a task that depends on a task staying behind loses the dependency: only tasks depending on it are checked. In the target repo the next '/task sweep' removes the depends_on entry without asking and strikes it as 'Resolved', although the blocker is still open, so the task can be auto-picked.",
+   "severity": "medium",
+   "id": "rdf22e47d"
+  },
+  {
+   "unit": "task",
+   "file": "task/verbs/sweep.md",
+   "line": 63,
+   "what": "Reviving a parked task as written puts a queue row on main without its file: the new text asks for the git mv and the queue row in one commit via '/task stage', but stage commits only queue.md (the staged rename is not 'untracked'), leaving the move uncommitted. In stage's own worktree the revived file does not exist at all.",
+   "severity": "medium",
+   "id": "r2f169a46"
+  },
+  {
+   "unit": "address-pr",
+   "file": "address-pr/scripts/rebase-pr.sh",
+   "line": 33,
+   "what": "The queue conflict resolver silently discards a PR's reorder of dev/TODO/queue.md: a moved line is neither 'deleted' nor 'added', so the default branch's order wins, the PR commit becomes empty and is dropped, and the script still reports success (rebased-queue, exit 0). The verb then force-pushes and says 'both sides kept'. A line the PR inserted at the top is likewise appended at the bottom, inverting its priority.",
+   "severity": "medium",
+   "id": "r72506d82"
+  },
+  {
+   "unit": "address-pr",
+   "file": "address-pr/scripts/pre-merge-check.sh",
+   "line": 87,
+   "what": "A passing check whose name or link merely contains 'fail' or 'pending' (test-failover, pending-queue-test, a repo named *failover*) is reported as failed or pending, so the hard gate blocks that PR every time and it can never be merged through merge.sh. The script already extracts the state column (CI_STATES) but greps the whole output instead.",
+   "severity": "medium",
+   "id": "r0b9b9043"
+  },
+  {
+   "unit": "address-pr",
+   "file": "address-pr/scripts/pre-merge-check.sh",
+   "line": 221,
+   "what": "The test-plan check fails open: if reading the PR body fails (network or API blip), the body is treated as empty, the gate prints 'All pre-merge items checked' and the PR can be merged with unverified pre-merge items.",
+   "severity": "medium",
+   "id": "rf7461b8b"
+  },
+  {
+   "unit": "address-pr",
+   "file": "address-pr/scripts/pre-merge-check.sh",
+   "line": 232,
+   "what": "Unchecked pre-merge items that are indented (nested under a bullet) or written with '*' or '+' are not counted, so a PR with an unrun verification item passes the gate and merges.",
+   "severity": "medium",
+   "id": "r6e8ecd70"
+  },
+  {
+   "unit": "pr",
+   "file": "pr/verbs/address.md",
+   "line": 242,
+   "what": "For a PR whose base branch is not main (for example a release branch), following the conflict step rebases it onto origin/main and force-pushes, pulling main's commits into the PR.",
+   "severity": "medium",
+   "id": "r3b23aeb2"
+  },
+  {
+   "unit": "nightly-rca",
+   "file": "nightly-rca/scripts/nightly-rca.sh",
+   "line": 43,
+   "what": "A run that is still waiting to start is never classified 'queued': with no job started, start time falls back to the creation time, queue_min is 0, so it reads 'running' and, after 6 hours, 'hung' - the exact long-queue case the verdict was added to tell apart from a hang.",
+   "severity": "medium",
+   "id": "r1e7aa1e6"
+  },
+  {
+   "unit": "_session",
+   "file": "_session/task_claim.sh",
+   "line": 908,
+   "what": "Plain acquire now takes over a stale claim, so the claim script can build a takeover claim PR that the PR gate cannot merge. The script also runs release-others and commits both task files; the gate admits a takeover only when the PR changes exactly one file, so it answers 'owned by another session' (exit 21) and the drive run cannot get past its claim PR. The same refusal applies when the Design status is passed for a task whose status on main was In Progress. Before the change the script stopped at the refused acquire.",
+   "severity": "medium",
+   "id": "rc4b47567"
+  },
+  {
+   "unit": "_session",
+   "file": "_session/lint_frozen.sh",
+   "line": 45,
+   "what": "The lint-frozen guard never fires on an installed plugin. It looks for the task linter under <profile>/skills/, but the plugin's files live in the plugin cache, so every task reads as claimable and drive or task claim opens a claim PR that the frontmatter check will reject.",
+   "severity": "medium",
+   "id": "r815a0c39"
+  },
+  {
+   "unit": "_session",
+   "file": "_session/_lib.sh",
+   "line": 174,
+   "what": "The Project board is never set to 'In Progress'. Option names are kept as a space-separated list and split on spaces, so the two-word status never matches; the update only logs 'no Status option' and is skipped, leaving the board at the old stage. drive calls it with exactly this value.",
+   "severity": "medium",
+   "id": "r4a98da62"
+  },
+  {
+   "unit": "_session",
+   "file": "_session/migrate-isolation.sh",
+   "line": 56,
+   "what": "The session-isolation migration ships one maintainer's own answers as defaults for every user: some task rows are moved into a personally named slot.",
+   "severity": "medium",
+   "id": "rc6998f87"
+  },
+  {
+   "unit": "hooks",
+   "file": "hooks/secret-guard.py",
+   "line": 123,
+   "what": "A here-string with a bare or quoted word (<<< \"hello\", <<<hello) is taken for the start of a heredoc. Every later line of the same command is treated as heredoc data, so the secret guard no longer checks it for .env reads, environment dumps, secret echoes or secret flags (only token-shaped literals are still caught). env-guard.py line 67 has the same pattern for its /proc environ redirect scan.",
+   "severity": "medium",
+   "id": "r8250d964"
+  },
+  {
+   "unit": "hooks",
+   "file": "hooks/rm-guard.py",
+   "line": 845,
+   "what": "The delete guard assumes every cd into a temp folder succeeds. In `cd /tmp/gone; rm -rf data` (or with a newline, or after `if ...; then cd /tmp/x; fi`, or `false && cd /tmp/x;`) the delete is allowed, but when the cd fails or does not run it removes files in the current folder, which can be the user's repository.",
+   "severity": "medium",
+   "id": "r27e195f6"
+  },
+  {
+   "unit": "pin",
+   "file": "pin/scripts/pin.sh",
+   "line": 105,
+   "what": "Changing only the note of an existing pin (`pin <ref> --note <text>`) also moves the pin to the last rank, so a rank-1 task silently drops to the bottom in the PR. The skill calls this 'move/re-note' but never says that without --before the pin goes to the end.",
+   "severity": "medium",
+   "id": "raf9bd6de"
+  },
+  {
+   "unit": "repo-conventions",
+   "file": "repo-conventions/scripts/lint_identifiers.py",
+   "line": 340,
+   "what": "The identifier lint prints a matched credential token in full (also on the --fix path, line 334). Running `/repo conventions check` puts the live token in the session transcript, and in CI it goes to the job log, which is public for a public repo.",
+   "severity": "medium",
+   "id": "ra05566de"
+  },
+  {
+   "unit": "repo-conventions",
+   "file": "repo-conventions/scripts/mode.sh",
+   "line": 168,
+   "what": "Switching to solo treats any 404 from the classic protection DELETE as success and never looks at rulesets on this path. On a repo whose main is protected by a ruleset, it rewrites the doc to 'push directly to main' and reports protection disabled, while the ruleset still applies.",
+   "severity": "medium",
+   "id": "r5d4e71e5"
+  },
+  {
+   "unit": "repo-conventions",
+   "file": "repo-conventions/scripts/mode.sh",
+   "line": 163,
+   "what": "Switching to team PUTs a fixed protection body without reading the existing protection, so stricter settings already on main (named required checks, required approvals, restrictions) are replaced by no checks, 0 approvals and admins exempt. The prompt only says 'enable protection'. It also undoes item 7 of the section it writes ('Enable required_approving_review_count: 1').",
+   "severity": "medium",
+   "id": "r6346796b"
+  },
+  {
+   "unit": "repo-conventions",
+   "file": "repo-conventions/templates/task.md",
+   "line": 8,
+   "what": "The task template says `depends_on` entries `pr:<n>` and `run:<id>` are read by task-ready.sh, but the task lint rejects both. A user who follows the template gets a failing lint in lint.sh and in the lint-tasks action.",
+   "severity": "medium",
+   "id": "r886636fa"
+  },
+  {
+   "unit": "root-docs",
+   "file": "lifecycle.md",
+   "line": 93,
+   "what": "lifecycle.md says another claimant's claim can be taken only by hand with --force and the owner's words. A plain `acquire` now takes over a reclaimable claim, so an agent or user relying on lifecycle.md believes a claim is safer than it is.",
+   "severity": "medium",
+   "id": "r9b4cdbd4"
+  },
+  {
+   "unit": "repo-conventions",
+   "file": "repo-conventions/templates/link-check.yml",
+   "line": 7,
+   "what": "The workflow runs only for changes under dev/, yet the conventions say to make `link-check` a required status check. GitHub leaves a required check of a path-filtered workflow pending, so a pull request that does not touch dev/ cannot merge.",
+   "severity": "medium",
+   "id": "re3ab1b9f"
+  },
+  {
+   "unit": "repo-conventions",
+   "file": "repo-conventions/scripts/lint_identifiers.py",
+   "line": 247,
+   "what": "`--all` scans every tracked file and only the private-IP check has an exemption (a directory named references), so `/repo conventions check` fails a consumer repo for an ordinary private IP in a compose or infrastructure file. The conventions text says the scan covers only dev/TODO and dev/JOURNAL, and explains why a whole-repo scan was rejected.",
+   "severity": "medium",
+   "id": "ra8e5aa1b"
+  },
+  {
+   "unit": "repo-conventions",
+   "file": "repo-conventions/scripts/lint_links.py",
+   "line": 122,
+   "what": "`--fix` replaces the first occurrence of the target string in the link. When the link text is the path itself, only the text is rewritten, the target stays broken, and the run reports success with exit 0.",
+   "severity": "medium",
+   "id": "r25cd330d"
+  },
+  {
+   "unit": "drive",
+   "file": "drive/SKILL.md",
+   "line": 145,
+   "what": "Isolation is on by default, so /drive runs the task from a linked worktree. Every post-merge step there says `git checkout main && git pull && git remote prune origin` (claim PR, design PR, blocker pop-back, Phase 7), and git refuses that while the primary clone has main checked out. Release of a claim 'from a fresh main' cannot be done as written either, and local main stays stale for the scripts that default to it (classify-change.sh, verify-close.sh).",
+   "severity": "medium",
+   "id": "r5ff189c2"
+  },
+  {
+   "unit": "drive",
+   "file": "drive/SKILL.md",
+   "line": 314,
+   "what": "The Phase 3.1 Workflow template has a new agent design the change again from a one-line goal and passes only that new design to the implement stage. The design that was written in the task file, reviewed, merged and score-gated in Phase 2 is never given to the implementer, so the code can contradict the approved design. The extra design stage also costs a whole agent for work already done.",
+   "severity": "medium",
+   "id": "r0064d749"
+  },
+  {
+   "unit": "_journal",
+   "file": "_journal/compact.sh",
+   "line": 230,
+   "what": "Running the compaction again for a month after one more file of that month has landed overwrites the digest with only the new file. All rows of the first run vanish from the digest, although the script and README call it idempotent.",
+   "severity": "medium",
+   "id": "r98a727c6"
+  },
+  {
+   "unit": "_journal",
+   "file": "_journal/compact.sh",
+   "line": 185,
+   "what": "Compaction refuses to run in a linked git worktree, where .git is a file, which is where this suite often works.",
+   "severity": "medium",
+   "id": "r92f220de"
+  },
+  {
+   "unit": "_journal",
+   "file": "_journal/compact.sh",
+   "line": 260,
+   "what": "After compaction, closed tasks moved to dev/JOURNAL/archive/<month>/ are no longer found by readers that look only at the top of dev/JOURNAL: /drive on such an id reports a cross-repo task (clone it) instead of closed, and the velocity computation no longer counts them.",
+   "severity": "medium",
+   "id": "r56c7757c"
+  },
+  {
+   "unit": "hud",
+   "file": "hud/scripts/ledger.sh",
+   "line": 319,
+   "what": "One field of the wrong type anywhere in an otherwise valid ledger file (for example a thread's task link written as a string) makes the whole ledger read as empty, and the next write replaces the file: Next items, running rows and counters are lost, with no backup and no warning. The decisions file is guarded against this; the ledger is not.",
+   "severity": "medium",
+   "id": "r25ad8a87"
+  },
+  {
+   "unit": "turnstile-spin",
+   "file": "turnstile-spin/SKILL.md",
+   "line": 70,
+   "what": "The widget secret is shown in the conversation and its transcript. The skill tells the agent to run the create command and read `secret` from stdout; the bundled create and fetch scripts print it there too. Saying 'capture it into a shell variable' afterwards cannot unprint it.",
+   "severity": "medium",
+   "id": "raedaad39"
+  },
+  {
+   "unit": "rca",
+   "file": "rca/SKILL.md",
+   "line": 120,
+   "what": "A direct /rca posts the exact error text from the CI log to a Slack channel by default, with no secret or customer-name scrub (the /ci alert path does scrub). It also collides with the standing rule that a job calls no Slack tool unless its brief says so, so a CI-failure job gets two opposite instructions.",
+   "severity": "medium",
+   "id": "rf084cd9b"
+  },
+  {
+   "unit": "rca",
+   "file": "rca/SKILL.md",
+   "line": 147,
+   "what": "The task file is written by hand with only 'the RCA findings': no frontmatter, status, estimation or title rule. Such a file fails the task lint on the queue PR. The caller doc claims this step follows the /task new procedure, which it does not mention.",
+   "severity": "medium",
+   "id": "rc0f8f820"
+  },
+  {
+   "unit": "rca",
+   "file": "rca/SKILL.md",
+   "line": 150,
+   "what": "The scheduled: stamp is applied after /task top has already committed, merged and left its branch, so it is never committed. On a caller branch other than main the task file is not even in the working tree, and the task stays mapped to no iteration.",
+   "severity": "medium",
+   "id": "r29ad96b4"
+  },
+  {
+   "unit": "rca",
+   "file": "rca/SKILL.md",
+   "line": 173,
+   "what": "The knowledge-base entry in dev/known-failures.md is never committed. A job running in an isolated worktree loses it, so later runs never match it and the 'open task already exists' check never fires.",
+   "severity": "medium",
+   "id": "rca8be2ad"
+  },
+  {
+   "unit": "rca",
+   "file": "rca/SKILL.md",
+   "line": 139,
+   "what": "A CI-failure job ends with two tasks for one failure: /rca files a task and tops it, then the job prompt says to file a task with /task new and top that.",
+   "severity": "medium",
+   "id": "rea69ee06"
+  },
+  {
+   "unit": "rca",
+   "file": "rca/SKILL.md",
+   "line": 70,
+   "what": "Every new run of a failure that stays Unconfirmed files and tops another instrumentation task, because nothing looks for the earlier one.",
+   "severity": "medium",
+   "id": "r1f80e1bb"
+  },
+  {
+   "unit": "turnstile-spin",
+   "file": "turnstile-spin/references/nextjs-app.md",
+   "line": 23,
+   "what": "Forms built from the snippets work once per page load: Turnstile tokens are single-use and no snippet resets the widget after a fetch submit, so a retry after a server-side error (for example 'email taken') is rejected until reload.",
+   "severity": "medium",
+   "id": "rd779d41e"
+  },
+  {
+   "unit": "persona",
+   "file": "agent-pairing/routines.examples.yml",
+   "line": 34,
+   "what": "The skills-quarterly example lacks scope: any while its comment offers the machine-local profile file as a home. Copied there, each repo gets its own marker, so the multi-million-token self-check runs once per repo per quarter instead of once.",
+   "severity": "medium",
+   "id": "r09c33e59"
+  },
+  {
+   "unit": "1password-env-setup",
+   "file": "1password-env-setup/scripts/1password-env-setup.sh",
+   "line": 69,
+   "what": "/env setup overwrites any existing hand-written .envrc with the template, with no backup, no diff and no question; only 'wrote: .envrc' is printed. An .envrc is often untracked or ignored, so its lines are lost. The verb file's note even starts 'Never overwrites a hand-edited .envrc silently' and then says any differing file is replaced.",
+   "severity": "medium",
+   "id": "r073f1e5c"
+  },
+  {
+   "unit": "retro",
+   "file": "retro/SKILL.md",
+   "line": 24,
+   "what": "The retro tells the agent to read the whole profile .env file before running. That file is documented to hold Slack webhook URLs and the Slack bot token, so the secrets land in the session transcript and cron logs. The plugin's own secret guard denies `cat` of that file as a leak, but it does not cover the Read tool.",
+   "severity": "medium",
+   "id": "re77e7150"
+  },
+  {
+   "unit": "ccxp",
+   "file": "ccxp/SKILL.md",
+   "line": 175,
+   "what": "No step drains open PRs, yet the skill says Phase 0 does. The cheap-hold input 'drainable PR' is defined as the result of a /pr address run that Phase 0 never makes, and the attention list drops every PR not flagged because 'Phase 0 will drain them'. Unmerged PRs are neither worked nor listed, and the agent has to invent the --drainable count.",
+   "severity": "medium",
+   "id": "r0db9b12e"
+  },
+  {
+   "unit": "ccxp",
+   "file": "ccxp/SKILL.md",
+   "line": 212,
+   "what": "In cron mode the cheap hold almost never fires when the backlog has any workable task: the gate requires zero clean /task next legs, and a non-zero count means run the full standup 'and do the work', but cron mode is forbidden to do the work. Each such hourly tick pays a full standup and a doc PR (the skill prices a standup at about 6-14 dollars) for no progress, which is what the gate was meant to prevent.",
+   "severity": "medium",
+   "id": "ra23df848"
+  },
+  {
+   "unit": "ccxp",
+   "file": "ccxp/SKILL.md",
+   "line": 516,
+   "what": "With the hourly cron the skill describes, the Friday retro runs again on every Friday tick that starts a session: Phase 2b is gated only on the weekday, and the cheap hold is switched off on Friday. Repeated full retros can file duplicate action items, post repeated summaries and open repeated PRs.",
+   "severity": "medium",
+   "id": "r6fb286d1"
+  },
+  {
+   "unit": "ccxp",
+   "file": "_threads/threads.sh",
+   "line": 40,
+   "what": "Ritual jobs run in a linked worktree (CCXP_CRON_MODE=1), but the escalation state file is a cwd-relative ignored file that a new worktree does not have. The standup then shows 'Blockers: None', /slack replies never looks at the open escalation threads, and the retro sweep and counts see nothing, while decisions are still waiting in the main clone.",
+   "severity": "medium",
+   "id": "r63237136"
+  },
+  {
+   "unit": "ccxp",
+   "file": "ccxp/scripts/epic-status.sh",
+   "line": 294,
+   "what": "On a Mac with only the stock bash 3.2 the epic rollup dies instead of degrading: it uses associative arrays and mapfile. Step 1.3c calls it directly and promises it never blocks; the standup shows epics as unavailable. Other scripts in the suite are kept bash 3.2 safe.",
+   "severity": "medium",
+   "id": "rc5ff7753"
+  },
+  {
+   "unit": "retro",
+   "file": "retro/SKILL.md",
+   "line": 78,
+   "what": "The memory review hard-codes ~/.claude and matches project folders by substring of the repo name. Under a non-default profile (CLAUDE_CONFIG_DIR) it misses the real memory and works on another profile's; for a short repo name it pulls in unrelated projects' memories, which the next step says to delete immediately when judged stale, even in an unattended run.",
+   "severity": "medium",
+   "id": "r03a569d0"
+  },
+  {
+   "unit": "retro",
+   "file": "retro/SKILL.md",
+   "line": 340,
+   "what": "Retro action items are to be written as legacy bullet metadata (and with the retired Blocks field) instead of YAML frontmatter. Such files fail the task lint, so the PR goes red; the schedule stamp two steps later silently does nothing; and velocity skips them because it reads frontmatter estimation only.",
+   "severity": "medium",
+   "id": "rc097e719"
+  },
+  {
+   "unit": "retro",
+   "file": "retro/SKILL.md",
+   "line": 458,
+   "what": "No step commits, pushes or opens a PR for the retro report, the action-item tasks, velocity.json or the chore updates. Other steps refer to 'this retro's own PR', but Phase 5 only says to create the file, so an unattended run in a worktree ends with everything uncommitted (or, after the journal sweep, uncommitted on the sweep branch) and the next retro cannot find the prior report.",
+   "severity": "medium",
+   "id": "ra0ea9c8d"
+  },
+  {
+   "unit": "retro",
+   "file": "retro/scripts/stale-escalations.sh",
+   "line": 58,
+   "what": "Rule A checks PR number N in whatever repo the retro runs in, but a '<task>-pr<N>' thread carries no repo. For a cross-repo task the PR is in the target repo, so a long-merged PR with the same number in this repo marks a still-pending owner escalation resolved; it leaves the blockers list and is pruned after 7 days.",
+   "severity": "medium",
+   "id": "r5e106f3c"
+  },
+  {
+   "unit": "translate",
+   "file": "translate/verbs/patent.md",
+   "line": 35,
+   "what": "A second run of /translate patent silently overwrites the Chinese markdown beside the DOCX, including its hand-reviewed ASCII figures and any manual edits (or a same-named .md the user wrote). The only overwrite question is about the English file in en/, and --cn-only skips even that.",
+   "severity": "medium",
+   "id": "r374f7d37"
+  },
+  {
+   "unit": "pr",
+   "file": "pr/verbs/land.md",
+   "line": 34,
+   "what": "In an ordinary clone, /pr land on a branch that already has an open PR opens a second PR instead of handing off to the existing one. The always-on self-isolation turns the committed work into uncommitted changes on a new branch before assess runs, so `ahead-pr:<n>` (and `ahead-no-pr`) can never be reached there.",
+   "severity": "medium",
+   "id": "r84e39803"
+  },
+  {
+   "unit": "pr",
+   "file": "cleanup-branch/scripts/cleanup-branch.sh",
+   "line": 92,
+   "what": "/pr cleanup keeps a squash- or rebase-merged branch, saying it needs human review, as soon as anything else has been merged to main since. It compares the whole tree of the branch with today's main, not with what the PR merged, although cleanup.md says such branches are handled.",
+   "severity": "medium",
+   "id": "r5839bf2b"
+  },
+  {
+   "unit": "pr",
+   "file": "cleanup-branch/scripts/cleanup-branch.sh",
+   "line": 51,
+   "what": "/pr cleanup prune force-deletes a branch whose remote is gone even when it holds commits that were never pushed, with no warning; the dry run does not mention them either.",
+   "severity": "medium",
+   "id": "rf55b335c"
+  },
+  {
+   "unit": "pr",
+   "file": "cleanup-branch/scripts/cleanup-branch.sh",
+   "line": 51,
+   "what": "/pr cleanup prune stops half way when one gone branch is checked out in another worktree (common with job worktrees): the remaining branches are not deleted and no count is reported.",
+   "severity": "medium",
+   "id": "rd1707c72"
+  },
+  {
+   "unit": "pr",
+   "file": "cleanup-branch/scripts/cleanup-branch.sh",
+   "line": 83,
+   "what": "When gh cannot answer (not logged in, network), /pr cleanup reports every branch as 'skipped: no merged PR' and exits 0, so the user believes none was merged. cleanup.md says a gh auth failure stops with its error.",
+   "severity": "medium",
+   "id": "r7adb96c2"
+  },
+  {
+   "unit": "pr",
+   "file": "pr/verbs/address.md",
+   "line": 270,
+   "what": "The total wait budget for CI does not work: it is set by exporting WAIT_PR_DEADLINE once, but environment variables do not survive between Bash tool calls. wait-pr.sh then never returns 17, and 'still-pending, call again' can repeat without limit on a stuck check.",
+   "severity": "medium",
+   "id": "r49c40061"
+  },
+  {
+   "unit": "pr",
+   "file": "address-pr/scripts/pre-merge-check.sh",
+   "line": 221,
+   "what": "The merge gate passes the test plan when it could not read the PR body: a failed gh call becomes an empty body, which counts as zero unchecked items, so a PR can be merged with unchecked pre-merge items.",
+   "severity": "medium",
+   "id": "r47a714d0"
+  },
+  {
+   "unit": "autopilot",
+   "file": "autopilot/scripts/autopilot-state.sh",
+   "line": 1502,
+   "what": "The report on /autopilot off (and the Done list of /autopilot status) says no tasks were merged although they were. `done` reads the git log of the target clone, which the loop never pulls, not the freshly pulled dispatch clone that Phase 0.1 passes in AUTOPILOT_REPO_ROOT.",
+   "severity": "medium",
+   "id": "r0928e743"
+  },
+  {
+   "unit": "autopilot",
+   "file": "autopilot/SKILL.md",
+   "line": 62,
+   "what": "Unpushed work of a cycle can be destroyed: off gives the running agent 2 minutes to push, stops it, then removes its clone with rm -rf without looking for uncommitted or unpushed changes; Phase 3 likewise removes a dirty leftover clone.",
+   "severity": "medium",
+   "id": "rc8fbbf96"
+  },
+  {
+   "unit": "autopilot",
+   "file": "autopilot/SKILL.md",
+   "line": 98,
+   "what": "No autopilot step ever finishes the job-ledger row it starts for a cycle. Finished cycles stay listed as running in the HUD, and a ccxp-agent session's resume check treats such a row as a dead job and starts another cycle for it.",
+   "severity": "medium",
+   "id": "rbcce4787"
+  },
+  {
+   "unit": "translate",
+   "file": "translate-patent/scripts/postprocess.py",
+   "line": 269,
+   "what": "For a draft that does not have the separate abstract drawing of a filed patent, the required post-process step damages the document: the drawings are labelled as the abstract drawing, figure numbers in the text are shifted by one while the captions are not, and a short claim can be moved out of the claims section into the specification.",
+   "severity": "medium",
+   "id": "r6eeaeb1f"
+  },
+  {
+   "unit": "_bus",
+   "file": "_bus/bus.sh",
+   "line": 1123,
+   "what": "A bus note can be lost for good. bus_take_prepare saves the note id in the cursor's recent_ids (old offset) before the note is printed. If the watcher gets a signal while preparing (the branch that says it leaves the note unread), or a delivery hook is killed before printing, the next delivery reads the note again, takes it for a duplicate and skips it silently. The window is narrow (the time of a few jq calls).",
+   "severity": "medium",
+   "id": "rb7450228"
+  },
+  {
+   "unit": "_support",
+   "file": "_support/gate-pr.sh",
+   "line": 27,
+   "what": "The support merge gate blocks a support PR for ever in a clone that already ran it once, as soon as the PR branch is rebased or amended: the fetch into refs/remotes/support-gate/pr-N has no '+', so git rejects the non-fast-forward update and the gate answers 'could not fetch PR head'. /pr address rebases PRs and runs this gate again.",
+   "severity": "medium",
+   "id": "r52de5178"
+  },
+  {
+   "unit": "_taskid",
+   "file": "_taskid/epic-links.sh",
+   "line": 126,
+   "what": "Adding the first member to an epic that has no member line yet fails with no message and writes nothing (/task new runs this when a task names an epic).",
+   "severity": "medium",
+   "id": "r600acb26"
+  },
+  {
+   "unit": "check",
+   "file": "check/scripts/skills_check.py",
+   "line": 34,
+   "what": "The 'full review of the whole plugin' never gives the Go gh shim (_gh/go, about 1370 lines, the code that picks the account a gh call uses), hud/web/index.html or hooks/ask-skills.txt to any reviewer, and nothing in the report says they were left out.",
+   "severity": "medium",
+   "id": "r24396f43"
+  },
+  {
+   "unit": "quality-probe",
+   "file": "quality-probe/scripts/probe.sh",
+   "line": 463,
+   "what": "The quality probe reports false regressions, which then force an explanation line before a task can close. It compares this task's touched files with the previous task's (different files), so file_loc and max_fn_lines rise whenever the files are larger; secrets and dup_pct are measured over the whole repository although check probe says each probe measures touched files only.",
+   "severity": "medium",
+   "id": "r290ccc98"
+  },
+  {
+   "unit": "actions/sync-tasks",
+   "file": "actions/sync-tasks/sync.py",
+   "line": 99,
+   "what": "If listing issues fails (rate limit, transient error) the run continues with an empty index, so backfill creates a second issue for every TODO and PARKING task (and sync creates duplicates for added or renamed files), and the run still ends green.",
+   "severity": "medium",
+   "id": "re31aab2e"
+  },
+  {
+   "unit": "ipm",
+   "file": "ipm/SKILL.md",
+   "line": 119,
+   "what": "IPM step 3.4 claims each grilled candidate with claim-pr.sh, which always releases every other claim of the same clone. Only the last candidate stays claimed, so the earlier ones are pickable by another session (the thing the step says it prevents), and claimed in-progress carry-overs lose their claim, go back to Open and vanish from ipm-carry.sh.",
+   "severity": "medium",
+   "id": "r2d08f4ab"
+  },
+  {
+   "unit": "support",
+   "file": "customer-support/scripts/transition.sh",
+   "line": 70,
+   "what": "/support request-confirm, described as a nudge comment on a delivered issue, posts nothing: the script exits 0 without any comment and the instructions never tell the agent to write one, so the customer can be reported as nudged when they were not.",
+   "severity": "medium",
+   "id": "r2a00c613"
+  },
+  {
+   "unit": "skill-conventions",
+   "file": "skill-conventions/scripts/skill_eval.py",
+   "line": 55,
+   "what": "Skill evals run unattended with Bash, Write and Edit pre-allowed, but only token variables are removed from the environment. The stored gh login, SSH keys and git credential helper stay usable, so a misbehaving eval can change real GitHub repos, although the text says the credentials are scrubbed.",
+   "severity": "medium",
+   "id": "r289f73d8"
+  },
+  {
+   "unit": "skill-conventions",
+   "file": "skill-conventions/scripts/skill_feedback.py",
+   "line": 27,
+   "what": "Skill feedback logged from an installed plugin is written inside the versioned plugin folder, not a repo or the profile. The next plugin update leaves it behind, so the recorded corrections never reach the improvement loop. 'skill_eval.py --record' does the same with eval results.",
+   "severity": "medium",
+   "id": "reab22847"
+  },
+  {
+   "unit": "ipm",
+   "file": "ipm/SKILL.md",
+   "line": 91,
+   "what": "IPM is told that /task stage adds each nomination and its rationale to this week's stub under Candidates. /task stage only edits queue.md (a new task goes to the bottom), so tasks staged for the iteration never reach the IPM candidate pool through the stub and their reasons are not recorded.",
+   "severity": "medium",
+   "id": "r1ee0aef5"
+  },
+  {
+   "unit": "slack",
+   "file": "slack/verbs/replies.md",
+   "line": 97,
+   "what": "Replies on escalation and standup threads are acted on as the maintainer's directives, but nothing checks who wrote them. Any member or bot in the channel who replies 'merge it' or 'skip' is obeyed by /drive Phase 0.5 and by /ccxp. On the bot-token path any message containing 'Daily Standup' can also be picked as the standup thread.",
+   "severity": "medium",
+   "id": "r4e89e7a0"
+  },
+  {
+   "unit": "gcpr",
+   "file": "gcpr/scripts/gcpr-prep.sh",
+   "line": 86,
+   "what": "The prep script compares against the local main branch before origin/main. With a commit made on local main and not pushed, the secrets check of /pr land says clean although the branch push publishes that commit, key included. The name check uses the same range. On main itself the same state is reported as 'nothing to commit'.",
+   "severity": "medium",
+   "id": "r2fe5f2b3"
+  },
+  {
+   "unit": "gcpr",
+   "file": "gcpr/scripts/gcpr-prep.sh",
+   "line": 274,
+   "what": "A change that moves a submodule pointer is always blocked by the secrets check as an unscannable binary, so /pr land cannot land a submodule bump (it is told to leave the blocked path out).",
+   "severity": "medium",
+   "id": "r15b7a1a4"
+  },
+  {
+   "unit": "gcpr",
+   "file": "gcpr/scripts/gcpr-prep.sh",
+   "line": 117,
+   "what": "'assess' looks up PRs with --state all. A branch whose only PR is already merged or closed, with new commits, is reported as having a PR; /pr land then hands off to that old PR and the new commits are never pushed or proposed.",
+   "severity": "medium",
+   "id": "r00880df5"
+  },
+  {
+   "unit": "gcpr",
+   "file": "gcpr/scripts/sensitivity_check.py",
+   "line": 104,
+   "what": "The customer-name check never matches a Chinese (or other CJK) name written inside CJK text, because whole-word boundaries count the neighbouring characters as word characters. The check reports clean.",
+   "severity": "medium",
+   "id": "r7fc26a31"
+  },
+  {
+   "unit": "slack",
+   "file": "slack/scripts/slack-send.sh",
+   "line": 64,
+   "what": "The .env files, the working repository's included, are run as shell code. A normal dotenv line with an unquoted space aborts the send, the error prints the text after the space (part of a secret value if it is one), and the ritual fallback writes that line into the journal file. A repo's .env can also run any command.",
+   "severity": "medium",
+   "id": "rbc3fc51f"
+  },
+  {
+   "unit": "slack",
+   "file": "slack/verbs/replies.md",
+   "line": 110,
+   "what": "/slack replies never marks a thread resolved and keeps no record of standup replies already handled. Every hourly /ccxp tick reads the same replies again and is told to apply them and to file the new scope they raise as tasks, so tasks can be filed again and again. /ccxp states that /slack replies does the resolving.",
+   "severity": "medium",
+   "id": "rc155632d"
+  },
+  {
+   "unit": "ci",
+   "file": "ci/verbs/nightly.md",
+   "line": 13,
+   "what": "/ci nightly promises to be read-only (no re-run, no push) and /ci check promises never to re-run a workflow, but both delegate to /rca, which re-runs the failed jobs for an infrastructure failure and files, queues and promotes tasks. A nightly publishing workflow can be re-run without the owner asking.",
+   "severity": "medium",
+   "id": "r0df38834"
+  },
+  {
+   "unit": "md-to-pdf",
+   "file": "md-to-pdf/SKILL.md",
+   "line": 183,
+   "what": "Images referenced by relative path are missing from the PDF. The HTML is written to /tmp and weasyprint resolves relative paths against the HTML file's folder, not the working directory the step sets.",
+   "severity": "medium",
+   "id": "r1fecd1af"
+  },
+  {
+   "unit": "md-to-pdf",
+   "file": "md-to-pdf/SKILL.md",
+   "line": 41,
+   "what": "The preprocessing turns curly quotes into straight ones, which changes Chinese text: pandoc then re-curls them and an opening quote after a Chinese character comes out as a closing quote.",
+   "severity": "medium",
+   "id": "rf0ae1c70"
+  },
+  {
+   "unit": "distill",
+   "file": "distill/scripts/persona-review.sh",
+   "line": 238,
+   "what": "Without --repo the script reads tasks and origin/main from the plugin's own directory. /distill and /retro run it without --repo, so tasks already open in the working repo are proposed again (duplicates filed), and in an installed copy, which is not a git repo, retire-enforced can never retire a file target.",
+   "severity": "medium",
+   "id": "r2382c7c4"
+  },
+  {
+   "unit": "memory",
+   "file": "memory-to-skill/scripts/find-memory-dir.sh",
+   "line": 73,
+   "what": "/memory distill reports no memory to review for any clone whose path contains a dot, underscore or similar character (every .claude/worktrees checkout): only slashes are converted when building the memory folder name.",
+   "severity": "medium",
+   "id": "rbdc8327a"
+  },
+  {
+   "unit": "site",
+   "file": "site/verbs/verify.md",
+   "line": 80,
+   "what": "Test-plan boxes are ticked on a keyword match although nothing tested the claim, and the ticks are written into the PR description.",
+   "severity": "medium",
+   "id": "re5a905c1"
+  },
+  {
+   "unit": "site",
+   "file": "site/verbs/verify.md",
+   "line": 46,
+   "what": "If another server already holds the preview port, preview-up reports the preview as up although its own server failed, and all checks and ticks are made against the other site.",
+   "severity": "medium",
+   "id": "r10112d0c"
+  },
+  {
+   "unit": "site",
+   "file": "site/verbs/verify.md",
+   "line": 76,
+   "what": "Following the steps as written checks nothing: routes are said to go in a ROUTES variable but the scripts read standard input, and no step runs the dependency installer (ensure-deps.sh) or the orchestrator that does.",
+   "severity": "medium",
+   "id": "r43138721"
+  },
+  {
+   "unit": "site",
+   "file": "site/verbs/verify.md",
+   "line": 119,
+   "what": "Most documented .verify-site.json settings are ignored (routes, thresholds, sample_routes, a11y, responsive widths, ready_path). A site that requires performance 85 is judged at 80, best practices 95 and SEO 95 at 90, and boxes are ticked.",
+   "severity": "medium",
+   "id": "r3766ee18"
+  },
+  {
+   "unit": "site",
+   "file": "verify-site/scripts/check-a11y.sh",
+   "line": 10,
+   "what": "On stock macOS bash 3.2 the accessibility and responsive checks cannot run (mapfile) and the first-run install fails on an empty array under set -u.",
+   "severity": "medium",
+   "id": "rec9e61c7"
+  },
+  {
+   "unit": "site",
+   "file": "site/verbs/verify.md",
+   "line": 38,
+   "what": "The PR body, results and preview state use fixed names in /tmp. Two sessions verifying at once can write one PR's description over the other's, and the second run stops the first run's server.",
+   "severity": "medium",
+   "id": "r9a7a1222"
+  },
+  {
+   "unit": "_gh",
+   "file": "_gh/land.sh",
+   "line": 45,
+   "what": "land.sh branches from whatever HEAD is checked out and never compares it with --base. /task bottom (and /task stage when it runs in place) creates no branch off main first, so a queue reorder run from a feature branch pushes that branch's unfinished commits and opens them in the 'queue bookkeeping' PR, which the verb then says to auto-merge. task/verbs/top.md step 1 warns about exactly this and branches off origin/main; bottom and stage do not.",
+   "severity": "medium",
+   "id": "rae94297c"
+  },
+  {
+   "unit": "verify-site",
+   "file": "verify-site/scripts/verify.sh",
+   "line": 46,
+   "what": "/site verify <PR> builds and checks whatever is checked out in the current directory and never checks that it is the PR's head (no checkout, no HEAD comparison, in neither the scripts nor site/verbs/verify.md). Run from main or another branch, it ticks the named PR's test-plan boxes from the wrong code.",
+   "severity": "medium",
+   "id": "r963563ab"
+  },
+  {
+   "unit": "verify-site",
+   "file": "verify-site/scripts/match-testplan.sh",
+   "line": 56,
+   "what": "A single keyword anywhere in a test-plan line ticks it, so items that need a human are ticked on the PR as verified: content claims are ticked by HTTP 200 ('renders'), menu behaviour by the no-overflow check ('mobile'), keyboard navigation by an axe scan ('keyboard'), and a '$375' price by the width keyword.",
+   "severity": "medium",
+   "id": "r0a497c29"
+  },
+  {
+   "unit": "verify-site",
+   "file": "verify-site/scripts/check-a11y.sh",
+   "line": 37,
+   "what": "If the a11y or responsive check crashes part way (axe analyze and page.evaluate are outside the try), the routes already passed stay in the results, verify.sh swallows the exit code with '|| true', and the test-plan item is ticked although most routes were never checked.",
+   "severity": "medium",
+   "id": "rcedf7c1e"
+  },
+  {
+   "unit": "verify-site",
+   "file": "verify-site/scripts/verify.sh",
+   "line": 94,
+   "what": "The documented .verify-site.json settings for routes, lighthouse (enabled, thresholds, sample_routes), a11y.enabled and responsive (enabled, widths) are never read; only preview.build/start/url are. A repo that sets stricter thresholds is judged by the defaults (performance 80), so a score below its own bar passes and the box is ticked. The documented route fallback (the config list or a one-hop crawl) does not exist either: without a sitemap only '/' is checked.",
+   "severity": "medium",
+   "id": "r670e40f0"
+  },
+  {
+   "unit": "verify-site",
+   "file": "verify-site/scripts/preview-up.sh",
+   "line": 73,
+   "what": "If something else already serves the preview URL, the script reports 'Preview up' even though its own server failed to start, so the checks run against another site or an old build and tick the PR from it. site/verbs/verify.md says to stop when the port is in use.",
+   "severity": "medium",
+   "id": "rb655975e"
+  },
+  {
+   "unit": "eta",
+   "file": "eta/scripts/eta.sh",
+   "line": 197,
+   "what": "/eta uses GNU-only 'date -d' for both reading the claim time and printing the finish time. On macOS without GNU coreutils it fails for every claimed task ('could not parse start time'). The repo already has a portable date helper (_date/date.sh).",
+   "severity": "medium",
+   "id": "r6dde60ee"
+  },
+  {
+   "unit": "labrun-rca",
+   "file": "labrun-rca/scripts/labrun.sh",
+   "line": 232,
+   "what": "On macOS the system sed does not know \\b, so '0 failed' / 'no failures' is not removed and counts as a failure word. A recovery message is classed as a failure alert, and /ci alert then acks and posts an RCA in its Slack thread.",
+   "severity": "medium",
+   "id": "r51b2b065"
+  },
+  {
+   "unit": "translate-patent",
+   "file": "translate-patent/scripts/postprocess.py",
+   "line": 317,
+   "what": "The first run of figures is always taken to be the abstract drawing. When a document's only figures are the appendix drawings at the end, they are headed 'Abstract Drawing', the 'Claims' heading lands after them at the end of the file, and every figure reference in the text is shifted by one while the captions are not: the translated patent then points at the wrong figures.",
+   "severity": "medium",
+   "id": "ra110e3c1"
+  },
+  {
+   "unit": "translate-patent",
+   "file": "translate-patent/scripts/postprocess.py",
+   "line": 74,
+   "what": "Figure renumbering of the English file matches only 'Figure <n>', not 'Figures 1 and 2' (or the second number of a range). Those references keep their old numbers while captions and singular references move up by one. The /check docs step runs afterwards but findings are only reported.",
+   "severity": "medium",
+   "id": "r19f1fb02"
+  },
+  {
+   "unit": "quality-probe",
+   "file": "quality-probe/scripts/probe.sh",
+   "line": 463,
+   "what": "The delta compares this task's touched files with the last record, which is another task's files. Lines of code or function size going up then counts as a 'regression', so ordinary tasks get warnings and the close check fails until someone writes an explanation for nothing.",
+   "severity": "medium",
+   "id": "rd54252aa"
+  },
+  {
+   "unit": "_threads",
+   "file": "_threads/threads.sh",
+   "line": 40,
+   "what": "A same-repo /drive runs every later command from its own worktree, and the thread file path is relative, so an escalation is recorded inside that worktree. The reply check (drive Phase 0.5, /slack replies, the standup) runs from the primary clone and sees nothing, so the owner's reply in the thread is not picked up. Releasing the worktree deletes the record.",
+   "severity": "medium",
+   "id": "rf7676405"
+  },
+  {
+   "unit": "_worktree",
+   "file": "_worktree/self-isolate.sh",
+   "line": 100,
+   "what": "release force-removes the worktree without checking for unpushed work. Uncommitted changes are deleted after a one-line note, and commits on a detached HEAD become unreachable with no message at all. /pr address works on a detached HEAD and says to release on exit, including early exits (failed push, safety valve).",
+   "severity": "medium",
+   "id": "r4e54c17a"
+  },
+  {
+   "unit": "design-score",
+   "file": "design-score/scripts/score.sh",
+   "line": 102,
+   "what": "Section presence is matched ignoring case but section content is matched with case. A design doc headed '## Test Plan', '## Done Criteria' or '## Regression Test' scores 0 for those checks, and a support task fails the hard gate with the false message that the section is empty.",
+   "severity": "medium",
+   "id": "r2a206bdd"
+  },
+  {
+   "unit": "_docs",
+   "file": "_docs/doc-impact.sh",
+   "line": 87,
+   "what": "On stock macOS bash 3.2 the script cannot use its associative array. When docs are stale it prints only shell errors, no list, and exits 1, so the doc-consistency step of /drive and /pr address fails. The rest of the plugin keeps to bash 3.2.",
+   "severity": "medium",
+   "id": "rab9af6ca"
+  },
+  {
+   "unit": "memory-to-skill",
+   "file": "memory-to-skill/scripts/find-memory-dir.sh",
+   "line": 73,
+   "what": "The memory folder is derived from the current directory, but Claude Code derives it from the git repository and shares it across worktrees and subdirectories. Run from either, /memory distill reports there is no memory to review and stops, and memory-lint says there is nothing to lint and exits 0.",
+   "severity": "medium",
+   "id": "ra30e39d7"
+  },
+  {
+   "unit": "nightly-check",
+   "file": "nightly-check/scripts/nightly-check.sh",
+   "line": 36,
+   "what": "Only runs that concluded 'failure' count. A scheduled run that ended 'startup_failure' (broken workflow file) or 'timed_out' is never investigated, and /ci check reports all nightly runs green.",
+   "severity": "medium",
+   "id": "r030266b0"
+  },
+  {
+   "unit": "help-net",
+   "file": "help-net/scripts/probe.sh",
+   "line": 75,
+   "what": "The list of Google address ranges is incomplete, so a normal DNS answer is reported as possible poisoning, and /net help can then diagnose a poisoned or broken resolver on a healthy network.",
+   "severity": "medium",
+   "id": "r63bf9379"
+  },
+  {
+   "unit": "biz-review",
+   "file": "biz-review/scripts/biz-review.sh",
+   "line": 13,
+   "what": "python3 -I hides per-user packages, so PyYAML installed as the README says (pip install pyyaml, a per-user install on the system Python) is not found. Without yq, /biz review then says the config does not parse, although the config is fine.",
+   "severity": "medium",
+   "id": "r01edc585"
+  },
+  {
+   "unit": "cleanup-branch",
+   "file": "cleanup-branch/scripts/cleanup-branch.sh",
+   "line": 41,
+   "what": "`/pr cleanup prune` treats any second argument other than the exact string --dry-run (for example -n or --dryrun) as a real run and force-deletes every gone-upstream branch, including commits that were never pushed. A mistyped preview deletes instead of previewing; the argument is not validated.",
+   "severity": "medium",
+   "id": "rceed562b"
+  },
+  {
+   "unit": "cleanup-branch",
+   "file": "cleanup-branch/scripts/cleanup-branch.sh",
+   "line": 92,
+   "what": "The PR-verified sweep compares the branch tree with the current main tree. After a squash or rebase merge, as soon as any other commit lands on main the trees differ, so a fully shipped branch is reported 'diverges from main since PR merge - needs human review' and is not cleaned up. This is the normal case the sweep exists for, and the user is told the branch may carry extra work when it does not.",
+   "severity": "medium",
+   "id": "r9d56b36c"
+  },
+  {
+   "unit": "cleanup-branch",
+   "file": "cleanup-branch/scripts/cleanup-branch.sh",
+   "line": 83,
+   "what": "When gh fails (not logged in, wrong account, network), the sweep reports every branch as 'skipped: no merged PR' and exits 0. The user believes no PR was merged. The verb file says a gh auth failure gives a non-zero exit whose stderr is to be reported, which cannot happen.",
+   "severity": "medium",
+   "id": "r69c6d93b"
+  },
+  {
+   "unit": "cleanup-branch",
+   "file": "cleanup-branch/scripts/cleanup-branch.sh",
+   "line": 51,
+   "what": "`prune` stops at the first gone-upstream branch that is checked out in a linked worktree: the delete fails, set -e ends the script, the remaining stale branches are left and no summary is printed. Branches held by worktrees are common where jobs work in worktrees.",
+   "severity": "medium",
+   "id": "r239919e7"
+  },
+  {
+   "unit": "cleanup-branch",
+   "file": "cleanup-branch/scripts/cleanup-branch.sh",
+   "line": 62,
+   "what": "The PR-verified sweep hard-codes `main`. In a repository whose default branch is master (or another name) it cannot run at all, and the error blames uncommitted changes. `prune` in the same script detects the default branch.",
+   "severity": "medium",
+   "id": "r6617cd07"
+  },
+  {
+   "unit": "secrets-check",
+   "file": "secrets-check/scripts/secrets-check.sh",
+   "line": 30,
+   "what": "The fallback scan silently skips untracked files whose names have non-ASCII characters (for example Chinese names): git prints them quoted, the file test fails, and a token inside is reported as clean.",
+   "severity": "medium",
+   "id": "rdcc39cad"
+  },
+  {
+   "unit": "secrets-check",
+   "file": "secrets-check/scripts/secrets-check.sh",
+   "line": 21,
+   "what": "The fallback does not flag a quoted secret assignment, the most common way a secret is written in source code, and reports the diff clean.",
+   "severity": "medium",
+   "id": "r4dff0b5b"
+  },
+  {
+   "unit": "secrets-check",
+   "file": "secrets-check/scripts/secrets-check.sh",
+   "line": 29,
+   "what": "With the stock macOS sed, one untracked binary file (an image, say) aborts the fallback check with 'illegal byte sequence' and exit 1. The skill reads exit 1 as 'findings', and a real token elsewhere in the diff is never reported.",
+   "severity": "medium",
+   "id": "r514798a4"
+  },
+  {
+   "unit": "journal-compact",
+   "file": "_journal/compact.sh",
+   "line": 265,
+   "what": "Running journal-compact again for a month that gained a late entry overwrites that month's digest with only the new entry. All rows from the first compaction disappear from the digest.",
+   "severity": "medium",
+   "id": "r0f76e1ef"
+  },
+  {
+   "unit": "journal-compact",
+   "file": "_journal/compact.sh",
+   "line": 260,
+   "what": "After compaction, relative links to and from the moved entries are broken, and an open task whose depends_on names an archived task becomes a lint violation ('not found'). The docs PR the skill says to open fails these checks, and the skill has no step to repair them.",
+   "severity": "medium",
+   "id": "r98e2e860"
+  },
+  {
+   "unit": "journal-compact",
+   "file": "_journal/compact.sh",
+   "line": 256,
+   "what": "Other steps read only the top level of dev/JOURNAL/, so compacting a recent month changes their results: estimation velocity loses the closed points and falls back to the default, and the current weekly plan disappears when its Monday is in the compacted month. Retro metrics read the same top level.",
+   "severity": "medium",
+   "id": "rb30f8b74"
+  },
+  {
+   "unit": "journal-compact",
+   "file": "_journal/compact.sh",
+   "line": 185,
+   "what": "journal-compact cannot run in a linked git worktree (where isolated sessions work): it says the directory is not a git repository, because .git there is a file.",
+   "severity": "medium",
+   "id": "rfa4807fa"
+  },
+  {
+   "unit": "drive",
+   "file": "drive/SKILL.md",
+   "line": 154,
+   "what": "drive says /task next excludes lint-frozen tasks so auto-pick needs no freeze check (also line 114: it 'only surfaces free, unfrozen tasks'). It does not. A bare /drive can pick a lint-frozen task, never runs the freeze gate (preflight.sh only checks an explicit id), and opens a claim PR that cannot merge in a repo with the frontmatter lint check.",
+   "severity": "medium",
+   "id": "r56c45801"
+  },
+  {
+   "unit": "repo-conventions",
+   "file": "repo-conventions/scripts/mode.sh",
+   "line": 64,
+   "what": "Solo mode is detected by two loose substring greps over the whole document ('no ci' and 'direct.to.main'). A team policy such as 'No direct-to-main pushes. No CI skips' reads as solo (the first grep also matches 'no circumstances' or 'no circular'). `/repo conventions setup --yes` with no policy argument, meant to preserve the current policy, then runs `mode.sh solo`, which deletes branch protection on main and rewrites the section to 'push directly to main'.",
+   "severity": "severe",
+   "id": "re982d361"
+  },
+  {
+   "unit": "turnstile-spin",
+   "file": "turnstile-spin/scripts/validate.sh",
+   "line": 46,
+   "what": "Validation can never pass. The filter `.success // \"missing\"` treats the expected boolean false as absent, so a correct secret is reported as `expected success:false on a dummy token` and the wizard stops at Step 10. Without jq the fallback also yields `missing`.",
+   "severity": "severe",
+   "id": "r9516061b"
+  },
+  {
+   "unit": "rca",
+   "file": "rca/SKILL.md",
+   "line": 166,
+   "what": "A failed release or publish workflow classified as Infrastructure is re-run without asking, which can publish a release. The skill and its plan script have no exclusion; only the separate CI-failure job prompt forbids it, so a direct /rca or /ci alert is unguarded.",
+   "severity": "severe",
+   "id": "r6fa18a99"
+  },
+  {
+   "unit": "ccxp",
+   "file": "ccxp/scripts/sync-and-prune-branches.sh",
+   "line": 133,
+   "what": "Phase 0 force-deletes (git branch -D) every local branch whose remote branch is gone, even when it holds commits that were never pushed. For the branch it is leaving it first prints 'The branch stays local; push and open a PR or the work is stranded' and then deletes that same branch, so the commits are reachable from no ref.",
+   "severity": "severe",
+   "id": "r96d41871"
+  },
+  {
+   "unit": "ccxp",
+   "file": "ccxp/scripts/reclaim-sweep-pr.sh",
+   "line": 53,
+   "what": "The reclaim sweep stages all of dev/TODO/*.md, so any uncommitted or new task-file edit of the owner in that clone is committed with the reclaim, pushed and put in a PR that the skill then sends to /pr address as a 'pure status-change, auto-merge tier' PR. Nothing stops it when the tree is dirty (git checkout main carries the edits along).",
+   "severity": "severe",
+   "id": "r9ca7a4e5"
+  },
+  {
+   "unit": "pr",
+   "file": "pr/verbs/land.md",
+   "line": 5,
+   "what": "/pr land, run from an ordinary clone that is behind origin/main, stages the reversal of other people's merged commits. The carry-over `git diff origin/main --binary | git apply --index` diffs the old working tree against the freshly fetched origin/main, so every commit the clone lacks comes across as a deletion or revert and ends up in the PR.",
+   "severity": "severe",
+   "id": "rb326d08a"
+  },
+  {
+   "unit": "actions/sync-tasks",
+   "file": "actions/sync-tasks/sync.py",
+   "line": 74,
+   "what": "The task-to-issue index takes ANY issue whose body or title mentions a task id as that task's mirror issue, and the newest one wins. When the task file moves (for example to JOURNAL), a person's issue that only mentions the id has its body overwritten with the pointer text, gets a comment and is closed as completed, while the real mirror issue stays open. No Project token is needed.",
+   "severity": "severe",
+   "id": "r4a639dce"
+  }
+ ]
+}

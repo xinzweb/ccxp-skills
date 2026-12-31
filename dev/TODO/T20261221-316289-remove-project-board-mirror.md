@@ -9,6 +9,7 @@ related: T20261220-359794
 
 ## Problem
 
+- Self-check 2026-12-30: the board status is never set to In Progress (`_session/_lib.sh:174`), one more reason to retire the path.
 - **Type**: chore
 - Owner decision d265: "Project board is not used: no repo is added to the board or to sync-tasks; it should be retired".
 - ccxp-skills still ships the board code. Found by read-only research on 2026-12-20 (see synxdb-team T20261220-359794).

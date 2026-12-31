@@ -23,6 +23,7 @@ claimed_role:
 
 ## Problem
 
+- Self-check 2026-12-30, still open from that review: `drive/SKILL.md:154` says `/task next` leaves out lint-frozen tasks and it does not; restated-skill drift, company defaults and the `superpowers:writing-skills` deferral remain (list in `dev/quality/skill-review-2026-12-30/`).
 - **Type**: bug
 - The 2026-09-28 review ([README](../quality/skill-review-2026-09-28/README.md), per-skill detail in `batch1.md`–`batch5.md`) found real correctness and safety bugs. Severe ones were spot-checked by hand:
   - ~~`cleanup-branch/scripts/cleanup-branch.sh:89-92` falls back to `git branch -D` for any branch with a merged PR, so it deletes local commits made after the merge.~~ ✅ Fixed — see **T20261006-579135**.

@@ -6,6 +6,12 @@ Reordered by `/stage` (append to the end if missing) and `/top` (move to the
 front). It's a plain list — hand-editing the order is a fully valid way to
 reprioritize.
 
+- [T20261230-965472](T20261230-965472-cleanup-paths-delete-work-that-was-never-pushed-or-keep-merg.md): Cleanup paths delete work that was never pushed, or keep merged branches
+- [T20261230-380895](T20261230-380895-commits-and-rebases-carry-content-the-user-did-not-mean-to-s.md): Commits and rebases carry content the user did not mean to send
+- [T20261230-292643](T20261230-292643-skills-act-on-what-the-owner-did-not-order-release-re-runs-a.md): Skills act on what the owner did not order: release re-runs and any channel member's reply
+- [T20261230-383356](T20261230-383356-repo-conventions-can-remove-or-weaken-branch-protection-by-i.md): /repo conventions can remove or weaken branch protection by itself
+- [T20261230-308644](T20261230-308644-the-task-to-issue-mirror-can-close-a-person-s-issue-or-dupli.md): The task-to-issue mirror can close a person's issue or duplicate every issue
+- [T20261230-296451](T20261230-296451-turnstile-spin-validation-can-never-pass-and-the-widget-secr.md): turnstile-spin: validation can never pass and the widget secret is printed
 - [T20261226-801731](T20261226-801731-fixed-sleeps-in-tests.md): Replace the fixed sleeps in the tests with waits for a condition
 - [T20261224-145829](T20261224-145829-local-reading-scout-and-supervision.md): Local reading for the tools: map, reading list before a job, pilot, supervision
 - [T20261215-241086](T20261215-241086-verify-ask-rules-under-bypass-and-p-mode.md): Verify native ask rules under bypassPermissions and in an unattended -p run
@@ -36,3 +42,9 @@ reprioritize.
 - [T20261218-275649](T20261218-275649-autopilot-hub-walk-docs-and-prompt.md): Docs, dispatcher prose and dispatch prompt for the hub walk
 - [T20261227-239504](T20261227-239504-bell-question-rule-corner-cases.md): Corner cases of the terminal bell's question rule
 - [T20261221-316289](T20261221-316289-remove-project-board-mirror.md): Remove the GitHub Project board mirror and the `project-pat` board path
+- [T20261230-204727](T20261230-204727-checks-report-a-pass-they-never-established.md): Checks report a pass they never established
+- [T20261230-160769](T20261230-160769-claiming-moving-and-finishing-tasks-fails-as-written-in-work.md): Claiming, moving and finishing tasks fails as written in worktrees and on takeover
+- [T20261230-407320](T20261230-407320-secrets-and-risky-commands-slip-past-the-guards-and-some-ski.md): Secrets and risky commands slip past the guards, and some skills print secrets
+- [T20261230-148815](T20261230-148815-gaps-in-check-skills-before-it-runs-by-itself-each-quarter.md): Gaps in /check skills before it runs by itself each quarter
+- [T20261230-418512](T20261230-418512-dispatching-a-job-quoted-words-run-in-the-shell-push-rights.md): Dispatching a job: quoted words run in the shell, push rights and the ledger path are lost
+- [T20261230-172672](T20261230-172672-writes-overwrite-the-user-s-own-files-without-asking-or-a-co.md): Writes overwrite the user's own files without asking or a copy
