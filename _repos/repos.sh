@@ -35,6 +35,8 @@ REPOS_DEFAULT_DEPTH=2   # 1 level of children + the owner/repo container level
 source "$(dirname -- "${BASH_SOURCE[0]}")/resolve.sh"
 # shellcheck source=/dev/null
 source "$(dirname -- "${BASH_SOURCE[0]}")/active.sh"
+# shellcheck source=../_files/keep-copy.sh
+source "$(dirname -- "${BASH_SOURCE[0]}")/../_files/keep-copy.sh"
 
 function repos-die() { printf 'repos: %s\n' "$*" >&2; return "${REPOS_RC:-2}"; }
 
@@ -124,7 +126,8 @@ function repos-registry-read() {
 
 # repos-write-atomic <file> — stdin to file via temp + mv.
 function repos-write-atomic() {
-  local f="$1" tmp
+  local f tmp
+  f="$(link-target "$1")" || return 1   # a linked registry stays a link
   mkdir -p "$(dirname "$f")"
   tmp="$(mktemp "$(dirname "$f")/.ccxp-repos.XXXXXX")"
   cat >"$tmp" && mv "$tmp" "$f"

@@ -23,6 +23,8 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ASSET="$SCRIPT_DIR/../assets/ccxp-agent.md"
+# shellcheck source=../../_files/keep-copy.sh
+. "$SCRIPT_DIR/../../_files/keep-copy.sh"
 
 usage() {
   echo "usage: agent-pairing.sh <on|off|status|update> [--dry-run|-n] [--claude-dir DIR]" >&2
@@ -97,15 +99,16 @@ write_settings() {
   # original file's permissions (it can carry a secret, e.g. GITHUB_TOKEN --
   # mktemp's own 0600 default must never silently narrow or widen that).
   local filter="$1"
-  local tmp
-  tmp="$(mktemp "$CLAUDE_DIR/.settings.json.XXXXXX")"
-  if ! jq "$filter" "$SETTINGS" > "$tmp"; then
+  local tmp dest
+  dest="$(link-target "$SETTINGS")" || return 1   # a linked settings.json stays a link
+  tmp="$(mktemp "$(dirname "$dest")/.settings.json.XXXXXX")" || return 1
+  if ! jq "$filter" "$dest" > "$tmp"; then
     rm -f "$tmp"
     echo "agent-pairing.sh: jq failed to apply the edit -- $SETTINGS left untouched" >&2
     return 1
   fi
-  chmod "$(file_perm "$SETTINGS")" "$tmp"
-  mv "$tmp" "$SETTINGS"
+  chmod "$(file_perm "$dest")" "$tmp"
+  mv "$tmp" "$dest"
 }
 
 # --- update helpers ---------------------------------------------------------
@@ -151,17 +154,18 @@ update_agent_definition() {
     diff -u -L "installed: $AGENT_FILE" -L "bundled: assets/ccxp-agent.md" "$AGENT_FILE" "$ASSET"
     return 0
   fi
-  local bak tmp
+  local bak tmp dest
+  dest="$(link-target "$AGENT_FILE")" || return 1
   bak="$(backup_path "$AGENT_FILE")"
-  cp -p "$AGENT_FILE" "$bak" || { echo "agent-pairing.sh: could not write backup $bak -- $AGENT_FILE left untouched" >&2; return 1; }
-  tmp="$(mktemp "$AGENTS_DIR/.ccxp-agent.XXXXXX")" || return 1
+  cp -pL "$AGENT_FILE" "$bak" || { echo "agent-pairing.sh: could not write backup $bak -- $AGENT_FILE left untouched" >&2; return 1; }
+  tmp="$(mktemp "$(dirname "$dest")/.ccxp-agent.XXXXXX")" || return 1
   if ! cp "$ASSET" "$tmp"; then
     rm -f "$tmp"
     echo "agent-pairing.sh: could not stage the bundled definition -- $AGENT_FILE left untouched" >&2
     return 1
   fi
-  chmod "$(file_perm "$AGENT_FILE")" "$tmp"
-  mv "$tmp" "$AGENT_FILE"
+  chmod "$(file_perm "$dest")" "$tmp"
+  mv "$tmp" "$dest"
   echo "agent-pairing: agent definition: UPDATED ($stat); previous version kept at $bak -- takes effect at the next session start"
 }
 

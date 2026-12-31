@@ -705,3 +705,14 @@ no_bus_clause() {
   grep -q 'CCXP_NO_ACTIVE=1' "$REPO_ROOT/agent-pairing/job-prompt.md"
   grep -q -- 'work-root <id> <slug> --repo <path>' "$REPO_ROOT/drive/SKILL.md"
 }
+
+@test "a linked registry stays a link after a scan (T20261230-172672)" {
+  mkrepo "$ROOT/real"
+  mkdir -p "$CLAUDE_CONFIG_DIR"
+  echo '{}' >"$BATS_TEST_TMPDIR/registry.json"
+  ln -s "$BATS_TEST_TMPDIR/registry.json" "$REG"
+  run bash "$REPOS" scan "$ROOT"
+  [ "$status" -eq 0 ]
+  [ -L "$REG" ]
+  [ "$(jq -r '.repos[].path' "$BATS_TEST_TMPDIR/registry.json")" = "$ROOT/real" ]
+}

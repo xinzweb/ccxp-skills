@@ -1092,3 +1092,34 @@ install_outdated_agent() {
     "$REPO_ROOT/agent-pairing/assets/ccxp-agent.md" "$REPO_ROOT"/agent-pairing/*.md || true)"
   [ -z "$bad" ] || { echo "$bad"; return 1; }
 }
+
+# A dotfiles profile links these files in: the link stays, the target gets the change (T20261230-172672).
+_perm() { stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1"; }
+
+@test "on and off write through a linked settings.json and keep its mode" {
+  mkdir -p "$BATS_TEST_TMPDIR/dot"
+  mk_settings
+  mv "$CLAUDE_DIR/settings.json" "$BATS_TEST_TMPDIR/dot/settings.json"
+  chmod 600 "$BATS_TEST_TMPDIR/dot/settings.json"
+  ln -s ../dot/settings.json "$CLAUDE_DIR/settings.json"
+  run bash "$SCRIPT" on --claude-dir "$CLAUDE_DIR"
+  [ "$status" -eq 0 ]
+  [ -L "$CLAUDE_DIR/settings.json" ]
+  [ "$(jq -r .agent "$BATS_TEST_TMPDIR/dot/settings.json")" = "ccxp-agent" ]
+  [ "$(_perm "$BATS_TEST_TMPDIR/dot/settings.json")" = "600" ]
+  run bash "$SCRIPT" off --claude-dir "$CLAUDE_DIR"
+  [ "$status" -eq 0 ]
+  [ -L "$CLAUDE_DIR/settings.json" ]
+  [ "$(jq -r '.agent // "none"' "$BATS_TEST_TMPDIR/dot/settings.json")" = "none" ]
+}
+
+@test "update writes through a linked agent file" {
+  mk_settings_with_agent ccxp-agent
+  install_outdated_agent
+  mv "$CLAUDE_DIR/agents/ccxp-agent.md" "$BATS_TEST_TMPDIR/mine.md"
+  ln -s "$BATS_TEST_TMPDIR/mine.md" "$CLAUDE_DIR/agents/ccxp-agent.md"
+  run bash "$SCRIPT" update --claude-dir "$CLAUDE_DIR"
+  [ "$status" -eq 0 ]
+  [ -L "$CLAUDE_DIR/agents/ccxp-agent.md" ]
+  cmp -s "$(ASSET_FILE)" "$BATS_TEST_TMPDIR/mine.md"
+}

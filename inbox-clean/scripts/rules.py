@@ -126,20 +126,38 @@ def load(path, explicit=False):
     return data
 
 
+def keep_comments(path, text):
+    """The re-dump drops comments: keep a copy of a file that has them, and name it."""
+    if not re.search(r"(^|\s)#", text, re.M):
+        return
+    stem = "%s.bak-%s" % (path, datetime.datetime.now().strftime("%Y%m%d-%H%M%S"))
+    copy, n = stem, 0
+    while os.path.lexists(copy):
+        n += 1
+        copy = "%s-%d" % (stem, n)
+    fd = os.open(copy, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w") as out:
+        out.write(text)
+    print("rules: comments are not kept in the file; it is copied as it was to %s" % copy, file=sys.stderr)
+
+
 def save(path, rules):
-    d = os.path.dirname(os.path.abspath(path))
+    real = os.path.realpath(path)  # a linked rules file stays a link
+    d = os.path.dirname(real)
     os.makedirs(d, mode=0o700, exist_ok=True)
     if os.path.exists(path):
-        bak = path + ".bak"
-        fd = os.open(bak, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w") as out, open(path) as src:
-            out.write(src.read())
+        with open(path) as src:
+            text = src.read()
+        keep_comments(path, text)
+        fd = os.open(path + ".bak", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as out:
+            out.write(text)
     fd, tmp = tempfile.mkstemp(dir=d, prefix=".ccxp-inbox-rules-")
     try:
         with os.fdopen(fd, "w") as out:
             yaml.safe_dump(rules, out, sort_keys=False, default_flow_style=False, allow_unicode=True)
         os.chmod(tmp, 0o600)
-        os.replace(tmp, path)
+        os.replace(tmp, real)
     except BaseException:
         if os.path.exists(tmp):
             os.unlink(tmp)

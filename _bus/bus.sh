@@ -37,6 +37,8 @@ BUS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 case "$-" in *e*) BUS_E=1 ;; *) BUS_E=0 ;; esac
 # shellcheck source=/dev/null
 . "$BUS_DIR/../_date/date.sh"
+# shellcheck source=../_files/keep-copy.sh
+. "$BUS_DIR/../_files/keep-copy.sh"
 [[ "$BUS_E" == 1 ]] || set +e # date.sh turns on errexit; every step here checks its own result
 
 BUS_MAX_TEXT=${BUS_MAX_TEXT:-4000}        # characters per note
@@ -689,6 +691,7 @@ function bus_known_anchors() {
 function bus_write_cfg() {
   local cfg="$1" tmp
   mkdir -p "$(dirname "$cfg")" || return 1
+  cfg="$(link-target "$cfg")" || return 1   # a linked config stays a link
   tmp="$(umask 077; mktemp "$(dirname "$cfg")/.config.XXXXXX")" || return 1
   # keep every other key (allow_from, retention_days, ...): a rename must not turn an allowlist into "allow everyone"
   if jq -n --arg n "$2" --arg l "${3:-}" --arg a "${4:-}" --slurpfile old <(cat "$cfg" 2>/dev/null; true) '(($old[0] // {}) | if type == "object" then . else {} end) + (if $n != "" then {name: $n} else {} end) + (if $l != "" then {label: $l} else {} end)

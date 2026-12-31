@@ -166,6 +166,8 @@ set -euo pipefail
 _ap_dir() { dirname "${BASH_SOURCE[0]}"; }
 # shellcheck source=/dev/null
 . "$(dirname "${BASH_SOURCE[0]}")/ap-data.sh"
+# shellcheck source=../../_files/keep-copy.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../../_files/keep-copy.sh"
 
 # --- the target repo and the autopilot binding (T20261214-213302; d100000031, d100000034) -------------------------------------
 # Every helper call acts on ONE repo, in this order: AUTOPILOT_TARGET_ROOT (tests), the session's binding (its path, from
@@ -1590,7 +1592,8 @@ ap-config-show() {
 
 # Atomic config write: jq filter (args like _ap_update) over the file's object, temp file + mv, mode 600.
 _ap_config_write() {
-  local f tmp cur; f=$(ap-config-file); tmp="$f.tmp.$$"
+  local f tmp cur
+  f=$(link-target "$(ap-config-file)") || return 1; tmp="$f.tmp.$$"   # a linked config stays a link
   ap-mkdir "$(dirname "$f")"
   cur='{}'
   if [ -f "$f" ]; then

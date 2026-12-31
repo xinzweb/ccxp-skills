@@ -125,3 +125,5 @@ Survey of 2026-12-31 (read from the code; each mend starts from a test).
 ## What a user will notice
 
 - `/env setup` leaves your own `.envrc` as it is and prints the lines to add; a changed generated one, a changed `refresh-env` and a hand-edited `.env` are copied to `*.bak-<time>` before they are replaced. Run `/env setup` again in a repo to get the new `refresh-env` there: the installed copy is the old one until then.
+- `/hud on|off` leaves a settings file that does not parse or cannot be read, and says so.
+- A linked `settings.json`, agent file, bus, autopilot, repo-registry or inbox-rules file stays a link; a rules file with comments is copied to `*.bak-<time>` before the comments go.

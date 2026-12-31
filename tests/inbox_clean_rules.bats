@@ -279,3 +279,23 @@ assert d[3]["subject"]=="Q&A <1>" and d[3]["label"]=="Vendors/A B", d[3]
   run bash -c "printf '\\xff\\n' | bash '$IC' rules match"; [ "$status" -eq 4 ]
   [[ "$output" != *Traceback* ]]
 }
+
+@test "a linked rules file stays a link, and its comments are kept in a named copy (T20261230-172672)" {
+  seed
+  mv "$CCXP_INBOX_RULES_FILE" "$BATS_TEST_TMPDIR/rules.yml"
+  { echo "# why these rules"; cat "$BATS_TEST_TMPDIR/rules.yml"; } >"$BATS_TEST_TMPDIR/rules.tmp"
+  mv "$BATS_TEST_TMPDIR/rules.tmp" "$BATS_TEST_TMPDIR/rules.yml"
+  ln -s "$BATS_TEST_TMPDIR/rules.yml" "$CCXP_INBOX_RULES_FILE"
+  run bash "$IC" rules add --name one --to a@example.com --action label --label One
+  [ "$status" -eq 0 ]
+  [ -L "$CCXP_INBOX_RULES_FILE" ]
+  grep -q "name: one" "$BATS_TEST_TMPDIR/rules.yml"
+  local copy
+  copy="$(ls "$CCXP_INBOX_RULES_FILE".bak-*)"   # beside the profile's file, not in the linked folder
+  [[ "$output" == *"$copy"* ]]
+  grep -q "# why these rules" "$copy"
+  [ "$(mode "$copy")" = "600" ]
+  run bash "$IC" rules add --name two --to b@example.com --action label --label Two
+  grep -q "# why these rules" "$copy"
+  [ "$(ls "$CCXP_INBOX_RULES_FILE".bak-* | wc -l | tr -d ' ')" = 1 ]
+}

@@ -734,3 +734,12 @@ info() { local a="$1"; shift; CLAUDE_CONFIG_DIR="$P/prof-$a" bash "$BUS" info "$
   [[ "$output" == *"unknown recipient"* ]]
   [ ! -e "$CCXP_BUS_ROOT/inbox/home.nope.jsonl" ]
 }
+
+@test "a linked config.json stays a link when the config is written (T20261230-172672)" {
+  mv "$P/prof-home/ccxp-bus/config.json" "$BATS_TEST_TMPDIR/bus-config.json"
+  ln -s "$BATS_TEST_TMPDIR/bus-config.json" "$P/prof-home/ccxp-bus/config.json"
+  run as home init --name home --label hearth
+  [ "$status" -eq 0 ]
+  [ -L "$P/prof-home/ccxp-bus/config.json" ]
+  [ "$(jq -r .label "$BATS_TEST_TMPDIR/bus-config.json")" = "hearth" ]
+}

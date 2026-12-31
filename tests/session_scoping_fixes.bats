@@ -141,7 +141,8 @@ as() { CCXP_SESSION="$1" "${@:2}"; }
 
 @test "persona refresh: two sessions starting together refresh once (one .bak, one message)" {
   PLUG="$BATS_TEST_TMPDIR/plugin"; PR="$BATS_TEST_TMPDIR/pprofile"
-  mkdir -p "$PLUG/hooks" "$PLUG/_session" "$PLUG/agent-pairing/assets" "$PLUG/agent-pairing/scripts" "$PR/agents"
+  mkdir -p "$PLUG/hooks" "$PLUG/_session" "$PLUG/_files" "$PLUG/agent-pairing/assets" "$PLUG/agent-pairing/scripts" "$PR/agents"
+  cp "$REPO_ROOT/_files/keep-copy.sh" "$PLUG/_files/"
   cp "$REPO_ROOT/hooks/persona-check.sh" "$PLUG/hooks/"
   cp "$REPO_ROOT/_session/profile-dir.sh" "$REPO_ROOT/_session/lock.sh" "$PLUG/_session/"
   cp "$REPO_ROOT/agent-pairing/scripts/agent-pairing.sh" "$PLUG/agent-pairing/scripts/"
