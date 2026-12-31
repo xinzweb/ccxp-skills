@@ -17,9 +17,20 @@ def parse(path):
     keys, lines, seen = [], {}, {}
     with open(path, encoding="utf-8", errors="surrogateescape", newline="") as fh:
         text = fh.read()
-    for line in text.split("\n")[:-1] if text.endswith("\n") else text.split("\n"):
+    rows = text.split("\n")[:-1] if text.endswith("\n") else text.split("\n")
+    names = []
+    for line in rows:
         match = ITEM.match(line)
-        name = ("id", match.group(1)) if match else ("line", line)
+        names.append(("id", match.group(1)) if match else ("line", line) if line.strip() else None)
+    for at, (line, name) in enumerate(zip(rows, names)):
+        if name is None:
+            # a blank line belongs to the heading or prose beside it, not to a count of blanks
+            prev = next((n for n in reversed(names[:at]) if n), None)
+            after = next((n for n in names[at + 1:] if n), None)
+            if prev and prev[0] == "id" and after and after[0] == "line":
+                name = ("blank", "before", after)
+            else:
+                name = ("blank", "after", prev)
         seen[name] = seen.get(name, 0) + 1
         key = name + (seen[name],)
         keys.append(key)
@@ -47,8 +58,7 @@ def merge(base, ours, theirs):
             lines[k] = t
         else:
             cannot(f"both sides changed the line of {k[1]}")
-    # blank lines are matched by their count, so they say nothing about order
-    common = [k for k in bk if k in keep and k in ol and k in tl and (k[0] == "id" or k[1].strip())]
+    common = [k for k in bk if k in keep and k in ol and k in tl and k[0] != "blank"]
     wanted = set(common)
     in_ours = [k for k in ok if k in wanted]
     in_theirs = [k for k in tk if k in wanted]
@@ -62,7 +72,9 @@ def merge(base, ours, theirs):
             continue
         at_end = all(k not in bl for k in other[at + 1:])
         before = next((k for k in reversed(other[:at]) if k in placed), None)
-        if at_end:
+        if at_end and before not in bl and before is not None:
+            index = result.index(before) + 1  # follows what was just added at the end
+        elif at_end:
             items = [i for i, k in enumerate(result) if k[0] == "id"]
             index = items[-1] + 1 if items else len(result)
         else:

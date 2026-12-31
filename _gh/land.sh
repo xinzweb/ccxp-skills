@@ -10,8 +10,8 @@
 #
 #   --branch   created from the fetched origin/<base>, so commits only the current HEAD
 #              has are never in the PR. Refuses (exit 4, nothing changed) when the branch
-#              already checked out holds commits that no other branch has, or when a
-#              listed path differs between HEAD and origin/<base>
+#              already checked out holds commits that no other branch has, or when a file
+#              changed here also differs between HEAD and origin/<base>
 #   --message  commit message; a Co-Authored-By trailer is the caller's job
 #   Only the listed paths are staged (scope discipline: nothing else in the
 #   working tree is touched). Exits 3 without side effects when none of them
@@ -62,8 +62,15 @@ function land() {
   fi
   if [[ "$rebuild" == 1 ]]; then
     # a checkout would silently undo a removal, or keep an edit made to an older version
-    git diff --quiet HEAD "origin/$base" -- "$@" \
-      || { echo "land.sh: a listed path is not the same on origin/$base (changed there, or committed here): update this clone, redo the change, retry" >&2; return 4; }
+    others="$(git log --oneline "origin/$base..HEAD" -- "$@")"
+    [[ -z "$others" ]] \
+      || { printf 'land.sh: the listed paths have commits that are not on origin/%s; nothing was done:\n%s\n' "$base" "$others" >&2; return 4; }
+    # only what was changed here: a listed folder may hold files others have changed since
+    local changed
+    while IFS= read -r -d '' changed <&3; do
+      git diff --quiet HEAD "origin/$base" -- ":(top,literal)$changed" \
+        || { echo "land.sh: $changed also differs on origin/$base: update this clone, redo the change, retry" >&2; return 4; }
+    done 3< <(git diff -z --name-only --no-renames HEAD -- "$@"; git ls-files -z --full-name -o --exclude-standard -- "$@")
     local how=-b
     [[ "$current" != "$branch" ]] || how=-B
     git checkout -q --no-track "$how" "$branch" "origin/$base" \
