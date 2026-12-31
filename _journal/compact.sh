@@ -18,8 +18,8 @@
 #      "## Closed" section (best-effort; "-"/"-" if absent or not found).
 #   7. Build dev/JOURNAL/<month>-digest.md per the DIGEST FORMAT.
 #   8. N == 0 still writes a valid digest with empty tables.
-#   9. git mv every kept file into archive/<month>/, write/overwrite the
-#      digest, and `git add` it.
+#   9. git mv every kept file into archive/<month>/, write the digest (or add
+#      to the one that is there) and `git add` it.
 #  10. Idempotent: a second run on an already-compacted month is a no-op
 #      (nothing left under dev/JOURNAL/ matches that month anymore).
 #
@@ -187,7 +187,7 @@ _jc_merge_digest() {
       others_done = 1
     }
     sec == "tasks" && sep && !rows_done && !/^\|/ { rows() }
-    sec == "others" && !others_done && !/^- / { others() }
+    sec == "others" && !others_done && !/^(- |[ \t]+[^ \t])/ { others() }
     /^\*\*Files archived\*\*: [0-9]+/ && !counted {
       match($0, /[0-9]+/)
       $0 = substr($0, 1, RSTART - 1) (substr($0, RSTART, RLENGTH) + add) substr($0, RSTART + RLENGTH)
@@ -196,7 +196,7 @@ _jc_merge_digest() {
     /^### Tasks closed this month/ { sec = "tasks" }
     /^### Other files archived this month/ { sec = "others"; print; next }
     /^## / || (/^### / && !/^### Tasks closed/) { sec = "" }
-    sec == "tasks" && /^\|-/ { sep = 1 }
+    sec == "tasks" && /^\|[ :]*-/ { sep = 1 }
     { print }
     END {
       if (sec == "tasks" && sep && !rows_done) rows()

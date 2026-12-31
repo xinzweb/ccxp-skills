@@ -49,7 +49,7 @@ from pathlib import Path
 
 import skill_records
 
-REPO = Path(__file__).resolve().parents[2]
+REPO = Path(os.path.abspath(__file__)).parents[2]
 PASS_THRESHOLD = 0.9
 DEFAULT_RUNS = 3
 # Evals run unattended: never hand them credentials that can mutate GitHub

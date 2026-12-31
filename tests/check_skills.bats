@@ -36,7 +36,7 @@ found() { q '.findings[] | "\(.severity) \(.check) \(.file) \(.what)"'; }
 @test "a clean plugin has no findings, and the result is one JSON object with the parts the verb reads" {
   scan
   [ -z "$(found)" ]
-  [ "$(q 'keys | join(" ")')" = "batches commit counts date findings lessons no_evals only previous repo scores sizes tasks units" ]
+  [ "$(q 'keys | join(" ")')" = "batches commit counts date feedback_notes findings lessons no_evals only previous repo scores sizes tasks units" ]
   [ "$(q '.scores.good.class')" = skill ]
   [ "$(q '.no_evals | join(",")')" = good ]
 }
@@ -422,4 +422,13 @@ later() { python3 "$SC" scan --repo "$R" --date 2027-07-01 --out "$BATS_TEST_TMP
     >"$CCXP_PROFILE_DIR/ccxp-skill-quality/skill-feedback.jsonl"
   scan
   [[ "$(found)" == *"medium open-feedback ccxp-skill-quality/skill-feedback.jsonl open feedback F0001 on /good"* ]]
+}
+
+@test "the words of feedback from the profile stay out of the finding: a task may be public (T20261230-172672)" {
+  mkdir -p "$CCXP_PROFILE_DIR/ccxp-skill-quality"
+  printf '{"id":"F0001","skill":"good","status":"open","note":"the secretword step"}\n' \
+    >"$CCXP_PROFILE_DIR/ccxp-skill-quality/skill-feedback.jsonl"
+  scan
+  [[ "$(q '.findings')" != *secretword* ]]
+  [[ "$(q '.feedback_notes')" == *secretword* ]]
 }

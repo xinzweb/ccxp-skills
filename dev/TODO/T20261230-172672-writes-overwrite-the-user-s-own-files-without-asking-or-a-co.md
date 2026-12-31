@@ -127,3 +127,5 @@ Survey of 2026-12-31 (read from the code; each mend starts from a test).
 - `/env setup` leaves your own `.envrc` as it is and prints the lines to add; a changed generated one, a changed `refresh-env` and a hand-edited `.env` are copied to `*.bak-<time>` before they are replaced. Run `/env setup` again in a repo to get the new `refresh-env` there: the installed copy is the old one until then.
 - `/hud on|off` leaves a settings file that does not parse or cannot be read, and says so.
 - A linked `settings.json`, agent file, bus, autopilot, repo-registry or inbox-rules file stays a link; a rules file with comments is copied to `*.bak-<time>` before the comments go.
+- Compacting a month a second time adds the new files to its digest and keeps what was there.
+- Skill feedback and eval records of an installed plugin are kept in `ccxp-skill-quality/` in the profile, so an update keeps them. Records an older version wrote into its own folder are not moved. To close one of them from a checkout, set `SKILL_FEEDBACK_LOG` to the profile's log.

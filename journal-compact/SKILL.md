@@ -7,7 +7,7 @@ argument-hint: "<month>"
 > `<skills-root>` = this skill's "Base directory" minus its last component; substitute the literal path (`skill-conventions` §9).
 
 Archive a completed month of `dev/JOURNAL/*.md` task-closure files into
-`archive/<month>/` and (re)generate `dev/JOURNAL/<month>-digest.md` — see
+`archive/<month>/` and write `dev/JOURNAL/<month>-digest.md` (or add to it) — see
 `_journal/README.md` for the full algorithm.
 
 ## Argument

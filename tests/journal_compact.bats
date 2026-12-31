@@ -401,3 +401,18 @@ _late_task() {   # <day> <id> <title>
   [ -f "$WORK/dev/JOURNAL/2026-11-03-T20261103-000001-late.md" ]
   [ ! -d "$WORK/dev/JOURNAL/archive" ]
 }
+
+@test "a second compaction leaves a person's indented note with its entry and takes a spaced table (T20261230-172672)" {
+  local digest="$WORK/dev/JOURNAL/2026-11-digest.md"
+  printf '# retro\n' >"$WORK/dev/JOURNAL/2026-11-06-retro.md"
+  _late_task 03 T20261103-000001 First
+  run bash "$SCRIPT" 2026-11 --repo-root "$WORK"
+  [ "$status" -eq 0 ]
+  sed -i.orig -e 's/^- 2026-11-06-retro.md$/&\n  - a note on the retro/' -e 's/^|-.*/| --- | --- | --- |/' "$digest"
+  printf '# more\n' >"$WORK/dev/JOURNAL/2026-11-27-more.md"
+  _late_task 28 T20261128-000002 Second
+  run bash "$SCRIPT" 2026-11 --repo-root "$WORK"
+  [ "$status" -eq 0 ]
+  grep -q '^| T20261128-000002 |' "$digest"
+  [ "$(grep -A1 -x -- '- 2026-11-06-retro.md' "$digest" | tail -n1)" = "  - a note on the retro" ]
+}

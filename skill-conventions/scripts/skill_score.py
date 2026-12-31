@@ -29,6 +29,7 @@ debt), and a baseline entry that no longer fails also fails (shrink it).
 """
 import argparse
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -481,7 +482,7 @@ def run_coverage(a):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("skills", nargs="*")
-    ap.add_argument("--repo", default=Path(__file__).resolve().parents[2])
+    ap.add_argument("--repo", default=Path(os.path.abspath(__file__)).parents[2])
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--check", metavar="BASELINE")
     ap.add_argument("--write-baseline", metavar="BASELINE")

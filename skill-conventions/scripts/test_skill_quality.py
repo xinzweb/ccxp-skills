@@ -427,6 +427,15 @@ class InstalledRecordsTest(unittest.TestCase):
                        capture_output=True)
         self.assertTrue((self.profile.parent / "other" / "ccxp-skill-quality" / "skill-feedback.jsonl").is_file())
 
+    def test_a_linked_plugins_folder_is_still_the_profile(self):
+        cache = self.profile / "plugins" / "cache"
+        cache.rename(self.profile.parent / "elsewhere")
+        cache.symlink_to(self.profile.parent / "elsewhere")
+        script = self.plugin / "skill-conventions" / "scripts" / "skill_feedback.py"
+        subprocess.run(["python3", str(script), "add", "demo", "correction", "x"], check=True,
+                       capture_output=True)
+        self.assertTrue((self.records / "skill-feedback.jsonl").is_file())
+
     def test_eval_records_go_there_and_the_score_reads_them(self):
         report = [{"id": "a", "runs": 1, "passed_runs": 1, "pass": True}]
         summary = {"skill": "demo", "pass_rate": 1.0}

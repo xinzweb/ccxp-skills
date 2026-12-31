@@ -98,6 +98,7 @@ class Scan:
         self.exempt = skill_score.load_exemptions(self.repo / "dev" / "quality" / "script-exemptions.txt")[0]
         self.skills = [d.name for d in skill_score.iter_skills(self.repo)]
         self.findings = []
+        self.feedback_notes = []
         self._seen = set()
         self.classes = {s: self.skill_class(s) for s in self.skills}
         self.routers = {s: sorted(p.stem for p in (self.repo / s / "verbs").glob("*.md"))
@@ -431,8 +432,12 @@ class Scan:
             for n, item in enumerate(read_jsonl(path), 1):
                 unit = str(item.get("skill") or "")
                 if item.get("status") == "open" and (not self.only or unit in self.only):
+                    proof = str(item.get("note") or "")
+                    if not rel.startswith("dev/"):   # the profile's log is private, a task may be public
+                        self.feedback_notes.append({"id": item.get("id"), "unit": unit, "note": proof})
+                        proof = "a private note: see feedback_notes in the scan"
                     self.add("open-feedback", unit, rel, n, "open feedback %s on /%s" % (item.get("id"), unit), "medium",
-                             str(item.get("note") or ""))
+                             proof)
 
     def run(self):
         self.check_loads()
@@ -636,6 +641,7 @@ def scan_report(a):
         "counts": {s: sum(1 for f in scan.findings if f["severity"] == s) for s in SEVERITIES},
         "scores": scores, "sizes": sizes, "no_evals": no_evals,
         "lessons": {"open": n_open, "came_back": came_back},
+        "feedback_notes": scan.feedback_notes,
         "tasks": tasks(repo),
         "previous": compare(scan, previous_review(repo, a.previous, today), scores),
         "batches": scan.batches(),
