@@ -60,7 +60,7 @@ TASK_CLAIM_DIR="$work/$tasks" bash "$SKILLS_ROOT/_session/reclaim_sweep.sh" --ap
 # not seen is not dead just because the default branch carries it.
 claim_of() { sed -n 's/^claimed_by:[[:space:]]*//p' | head -1; }
 kept=""
-while IFS= read -r changed <&3; do
+while IFS= read -r -d '' changed <&3; do
   [ -n "$changed" ] || continue
   name="${changed##*/}"; name="${name%.md}"
   line="$(printf '%s\n' "$reclaimed" | awk -v n="$name" '$1=="reclaimed" && (n==$2 || index(n, $2 "-")==1) { print; exit }')"
@@ -71,7 +71,7 @@ while IFS= read -r changed <&3; do
   else
     git -C "$work" checkout -q HEAD -- "$changed"
   fi
-done 3<<<"$(git -C "$work" diff --name-only)"
+done 3< <(git -C "$work" diff -z --name-only)
 reclaimed="$kept"
 if [ -z "$(git -C "$work" status --porcelain)" ]; then
   # already freed on the default branch, or claimed anew: this clone is behind

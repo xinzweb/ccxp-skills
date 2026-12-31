@@ -104,16 +104,21 @@ _gp_lookup_failed() { echo "STATE=unknown"; echo "gcpr-prep: PR lookup failed; d
 # _gp_prs <branch> <ref> : sets PR_OPEN, or MERGED_PR and MERGED_HEAD (the part of the branch a
 # merged pull request took). A closed one counts for nothing. 4 when gh cannot say.
 _gp_prs() {
-  local branch="$1" ref="$2" gh_cmd="${GCPR_GH:-gh}" out num head
+  local branch="$1" ref="$2" gh_cmd="${GCPR_GH:-gh}" out num head owner ours
   PR_OPEN="" MERGED_PR="" MERGED_HEAD=""
+  # --head matches any fork's branch of the same name too. Ours: a branch of the queried
+  # repository, or of the owner this clone pushes to (a fork clone).
+  owner="$(git config --get remote.origin.pushurl || git config --get remote.origin.url)" || owner="" # as written: no insteadOf
+  owner="${owner%/}"; owner="${owner%/*}"; owner="${owner##*/}"; owner="${owner##*:}"
+  owner="$(printf '%s' "$owner" | tr -cd 'A-Za-z0-9_.-' | tr 'A-Z' 'a-z')"
+  ours="select((.isCrossRepository | not) or ((.headRepositoryOwner.login // \"\" | ascii_downcase) == \"$owner\"))"
   # shellcheck disable=SC2086  # the wrapper may be a multi-word command
-  # --head matches a fork's branch of the same name too: that pull request is not ours
-  out="$($gh_cmd pr list --head "$branch" --state open --json number,isCrossRepository --jq '.[] | select(.isCrossRepository | not) | .number' 2>/dev/null)" || return 4
+  out="$($gh_cmd pr list --head "$branch" --state open --json number,isCrossRepository,headRepositoryOwner --jq ".[] | $ours | .number" 2>/dev/null)" || return 4
   PR_OPEN="${out%%$'\n'*}"
   case "$PR_OPEN" in *[!0-9]*) return 4 ;; esac
   [ -z "$PR_OPEN" ] || return 0
   # shellcheck disable=SC2086
-  out="$($gh_cmd pr list --head "$branch" --state merged --json number,headRefOid,isCrossRepository --jq '.[] | select(.isCrossRepository | not) | "\(.number) \(.headRefOid)"' 2>/dev/null)" || return 4
+  out="$($gh_cmd pr list --head "$branch" --state merged --json number,headRefOid,isCrossRepository,headRepositoryOwner --jq ".[] | $ours | \"\\(.number) \\(.headRefOid)\"" 2>/dev/null)" || return 4
   while read -r num head <&3; do
     [ -n "$head" ] || continue
     git cat-file -e "$head^{commit}" 2>/dev/null || git fetch -q origin "refs/pull/$num/head" 2>/dev/null || continue

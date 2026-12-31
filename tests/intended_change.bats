@@ -359,7 +359,9 @@ merged_ids() { ids "$CLONE/dev/TODO/queue.md"; }
 }
 
 @test "land verb: the merged-PR route and the carried commits are still pushed" {
-  grep -q 'git rebase --autostash --onto origin/<base> <MERGED_HEAD>' "$REPO_ROOT/pr/verbs/land.md"
+  # one mechanism for leaving a merged branch: carry, never a rebase that replays merged history
+  grep -q 'With `MERGED_PR=`, always acquire and carry' "$REPO_ROOT/pr/verbs/land.md"
+  ! grep -q 'git rebase\|git cherry-pick <MERGED_HEAD>' "$REPO_ROOT/pr/verbs/land.md"
   grep -q 'run `assess` again in `$WORK`' "$REPO_ROOT/pr/verbs/land.md"
 }
 
@@ -385,8 +387,28 @@ merged_ids() { ids "$CLONE/dev/TODO/queue.md"; }
   [ "$(git -C "$CLONE" rev-parse feature)" = "$tip" ]
 }
 
-@test "assess: a fork's pull request of the same branch name is not ours" {
-  grep -q 'isCrossRepository' "$PREP"
+@test "assess: the owner of origin decides whose pull request it is" {
+  # a fake gh that really applies --jq: #5 is a stranger's fork, #6 is ours from our own fork
+  cat > "$FAKE" <<'GH'
+#!/usr/bin/env bash
+jqx=""; state=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in --jq) jqx="$2"; shift 2 ;; --state) state="$2"; shift 2 ;; *) shift ;; esac
+done
+[[ "$state" == open ]] || exit 0
+jq -r "$jqx" "$FAKE_OPEN"
+GH
+  git -C "$CLONE" checkout -q -b mine
+  echo x > "$CLONE/x"; git -C "$CLONE" add x; git -C "$CLONE" commit -qm x
+  git -C "$CLONE" remote set-url origin https://example.test/Me/repo.git
+  git -C "$CLONE" config url."$ORIGIN".insteadOf https://example.test/Me/repo.git
+  cd "$CLONE"
+  echo '[{"number":5,"isCrossRepository":true,"headRepositoryOwner":{"login":"stranger"}}]' > "$FAKE_OPEN"
+  run bash "$PREP" assess
+  [[ "$output" == *"STATE=ahead-no-pr"* ]]
+  echo '[{"number":6,"isCrossRepository":true,"headRepositoryOwner":{"login":"me"}}]' > "$FAKE_OPEN"
+  run bash "$PREP" assess
+  [[ "$output" == *"STATE=ahead-pr:6"* ]]
 }
 
 @test "sweep: a claim this clone has not seen yet is left alone" {
@@ -417,4 +439,51 @@ STUB
   [ "$status" -eq 0 ]
   [ "$(merged_ids)" = 312 ]
   grep -q '^A note.$' "$CLONE/dev/TODO/queue.md"
+}
+
+@test "sweep: a task file with an unusual name does not stop the sweep" {
+  mk_sweep_stub
+  cat > "$FAKESKILLS/_session/reclaim_sweep.sh" <<'STUB'
+#!/usr/bin/env bash
+for f in "${TASK_CLAIM_DIR:-dev/TODO}"/T*.md; do
+  grep -q '^status: In Progress' "$f" || continue
+  [ "${1:-}" != --apply ] || { sed 's/^status: In Progress/status: Open/' "$f" > "$f.tmp" && mv "$f.tmp" "$f"; }
+  n="${f##*/}"; echo "reclaimed ${n%.md} — dead"
+done
+STUB
+  git -C "$CLONE" mv dev/TODO/T1.md "dev/TODO/T1-caf\"é.md"
+  git -C "$CLONE" commit -qm rename; git -C "$CLONE" push -q origin main
+  sweep
+  [ "$status" -eq 0 ]
+  [ "$(git -C "$ORIGIN" -c core.quotePath=false diff --name-only main "$(swept_branch)")" != "" ]
+  [ "$(git -C "$CLONE" worktree list | wc -l | tr -d ' ')" = 1 ]
+}
+
+@test "land.sh: a folder is landed though another file in it changed on the base" {
+  colleague dev/TODO/T7.md theirs
+  echo mine > "$CLONE/dev/TODO/T8.md"
+  queue T2 T1 T3 > "$CLONE/dev/TODO/queue.md"
+  land dev/TODO
+  [ "$status" -eq 0 ]
+  [ "$(git -C "$ORIGIN" diff --name-only main docs/q | sort)" = "$(printf 'dev/TODO/T8.md\ndev/TODO/queue.md' | sort)" ]
+}
+
+@test "queue-merge.py: a note main added leaves the blank lines of the other sections alone" {
+  d="$BATS_TEST_TMPDIR"
+  printf '# Q\n\n- [T1](a): 1\n- [T2](b): 2\n\n## Now\n\n- [T3](c): 3\n' > "$d/base"
+  printf '# Q\n\nA note.\n\n- [T1](a): 1\n- [T2](b): 2\n\n## Now\n\n- [T3](c): 3\n' > "$d/ours"
+  printf '# Q\n\n- [T2](b): 2\n- [T1](a): 1\n\n## Now\n\n- [T3](c): 3\n' > "$d/theirs"
+  run python3 -I "$REPO_ROOT/address-pr/scripts/queue-merge.py" "$d/base" "$d/ours" "$d/theirs"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(printf '# Q\n\nA note.\n\n- [T2](b): 2\n- [T1](a): 1\n\n## Now\n\n- [T3](c): 3')" ]
+}
+
+@test "queue-merge.py: a new section the PR added at the end keeps its own order" {
+  d="$BATS_TEST_TMPDIR"
+  printf '# Q\n\n- [T1](a): 1\n' > "$d/base"
+  printf '# Q\n\n- [T1](a): 1\n- [T2](b): 2\n' > "$d/ours"
+  printf '# Q\n\n- [T1](a): 1\n\n## Later\n\n- [T3](c): 3\n' > "$d/theirs"
+  run python3 -I "$REPO_ROOT/address-pr/scripts/queue-merge.py" "$d/base" "$d/ours" "$d/theirs"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(printf '# Q\n\n- [T1](a): 1\n- [T2](b): 2\n\n## Later\n\n- [T3](c): 3')" ]
 }
