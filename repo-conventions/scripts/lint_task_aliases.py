@@ -2,11 +2,10 @@
 """Block new uses of deprecated skill names (T20261212-136834, T20261217-108227).
 
 The eight task skills (`/new-task`, `/migrate-task`, `/to-task`, `/todo`, `/top`,
-`/bottom`, `/stage`, `/claim`) became verbs of one router, `/task <verb>`; the old
-names stay as deprecated aliases until 12.0.0. `/repo-conventions`
-became `/repo conventions` and stays an alias until 12.0.0 too, and so
-do the skills renamed into two tiers (T20261220-277266: `/address-pr` became
-`/pr address`, and so on). This lint fails on any new use of an old name, and the
+`/bottom`, `/stage`, `/claim`) became verbs of one router, `/task <verb>` (old names
+removed in 8.0.0), and `/repo-conventions` became `/repo conventions` (old name removed
+in 10.0.0). The skills renamed into two tiers (T20261220-277266: `/address-pr` became
+`/pr address`, and so on) stay as deprecated aliases until 12.0.0. This lint fails on any new use of an old name, and the
 message names the replacement.
 
 - A replacement that ends in `<verb>` keeps the word that followed the old name

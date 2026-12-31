@@ -19,4 +19,4 @@ related: T20261220-277266
 
 ## Before removing
 
-- [ ] Find the routines and scripts that still call an old name (`grep` over the registered repos' `dev/.routines.yml`) and change them before the removal
+- [ ] Find the routines and scripts that still call an old name (`grep` over the registered repos' `dev/.routines.yml`, each profile's `ccxp-routines.yml` and any `routines-file:` it names, and local scripts) and change them before the removal
