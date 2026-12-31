@@ -13,8 +13,8 @@
 # Pass that head sha to post-review.sh so the comment pins what was reviewed.
 # With --verdict the line is `clean <head-sha>` (that review's header ends in
 # `(clean)`, see post-review.sh --clean), `findings <head-sha>` (reviewed, not
-# clean) or `needs-review <head-sha>`. merge.sh requires `clean` for a trusted
-# author: an open finding must not merge on a later run.
+# clean) or `needs-review <head-sha>`. merge.sh requires `clean` for every PR:
+# an open finding must not merge on a later run.
 # Exit: 0 | 2 usage | 3 gh failed or output unusable (never read as `reviewed`).
 # Judgment stays with the caller: the review itself, fix vs pushback.
 #

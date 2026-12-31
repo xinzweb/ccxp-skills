@@ -16,7 +16,9 @@
 # Protection is read (classic and rulesets) before any write, and never
 # removed or replaced on a guess:
 #   team: classic protection is created only where `main` has none; what is
-#         already there is left as it is.
+#         already there is left as it is. Where that asks for no pull request (a
+#         force-push block, say) the one requirement is added and read back:
+#         team is reported only when a pull request is required.
 #   solo: classic protection is deleted only with --remove-protection; a
 #         ruleset is never changed, so one that blocks direct pushes stops.
 #
@@ -144,8 +146,23 @@ print("required checks: %s; pull request: %s; admins included: %s; push restrict
     "yes" if p.get("restrictions") else "no"))' 2>/dev/null || echo "present (not readable in detail)"
 }
 
+# does this protection JSON require a pull request? yes | no | empty when unreadable
+function classic_pr() {
+  printf '%s' "$1" | jq -r 'if type == "object" then (if .required_pull_request_reviews then "yes" else "no" end) else empty end' 2>/dev/null
+}
+CLASSIC_PR=no
+if [ "$CLASSIC" = present ]; then
+  CLASSIC_PR="$(classic_pr "$CLASSIC_OUT")"
+  [ -n "$CLASSIC_PR" ] || { echo "mode.sh: the protection of $REPO's main cannot be read. Nothing changed." >&2; exit 1; }
+fi
+
+# solo: anything that protects main counts. team: only a required pull request does.
 LIVE=solo
-if [ "$CLASSIC" = present ] || [ "$RULESET_PR" = 1 ]; then LIVE=team; fi
+if [ "$MODE" = team ]; then
+  if [ "$CLASSIC_PR" = yes ] || [ "$RULESET_PR" = 1 ]; then LIVE=team; fi
+elif [ "$CLASSIC" = present ] || [ "$RULESET_PR" = 1 ]; then
+  LIVE=team
+fi
 
 # the doc's marker is only a claim: a no-op needs the live state to agree
 if [ "$CURRENT" = "$MODE" ] && [ "$LIVE" = "$MODE" ] && { [ "$MODE" = team ] || [ "$RULES_READ" = 1 ]; }; then
@@ -158,14 +175,17 @@ fi
 if [ "$CURRENT" = "$MODE" ]; then ci_check; fi
 
 # --- what has to change on GitHub ----------------------------------------------
-# API: none | put | delete. Nothing that protects main is replaced, and nothing
-# is removed unless the owner named that change.
+# API: none | put | patch (add the pull request requirement) | delete. Nothing
+# that protects main is replaced, and nothing is removed unless the owner named it.
 API=none
 if [ "$MODE" = team ]; then
-  if [ "$CLASSIC" = present ]; then
+  if [ "$CLASSIC_PR" = yes ]; then
     echo "mode.sh: $REPO's main already has protection, left as it is ($(classic_summary)); updating $DOC only" >&2
   elif [ "$RULESET_PR" = 1 ]; then
     echo "mode.sh: a ruleset already requires pull requests on $REPO's main — leaving GitHub settings unchanged, updating $DOC only" >&2
+  elif [ "$CLASSIC" = present ]; then
+    echo "mode.sh: $REPO's main has protection that requires no pull request ($(classic_summary)); adding that requirement, the rest stays" >&2
+    API=patch
   else
     API=put
   fi
@@ -190,7 +210,7 @@ fi
 # --- confirmation before mutating live repo security settings ---------------
 if [ "$API" != none ] && [ "$YES" -ne 1 ]; then
   if [ -t 0 ]; then
-    read -r -p "This will call GitHub's branch-protection API ($([ "$API" = put ] && echo enable || echo disable) protection on $REPO's main). Continue? [y/N] " ans
+    read -r -p "This will call GitHub's branch-protection API ($([ "$API" = delete ] && echo disable || echo enable) protection on $REPO's main). Continue? [y/N] " ans
     case "$ans" in
       y|Y|yes|YES) ;;
       *) echo "mode.sh: aborted." >&2; exit 1 ;;
@@ -219,6 +239,13 @@ if [ "$API" = put ]; then
 }'
   if ! OUT=$(printf '%s' "$BODY" | "$GH_SH" api -X PUT "repos/$REPO/branches/main/protection" --input - 2>&1); then
     echo "mode.sh: failed to enable branch protection on $REPO: $OUT" >&2
+    exit 1
+  fi
+elif [ "$API" = patch ]; then
+  url="repos/$REPO/branches/main/protection"
+  if ! OUT=$(printf '{"required_approving_review_count": 0}' | "$GH_SH" api -X PATCH "$url/required_pull_request_reviews" --input - 2>&1) \
+     || [ "$(classic_pr "$("$GH_SH" api "$url" 2>/dev/null)")" != yes ]; then
+    echo "mode.sh: $REPO's main still requires no pull request; add the requirement in the repository settings, then run this again. $DOC unchanged. GitHub said: $OUT" >&2
     exit 1
   fi
 elif [ "$API" = delete ]; then
@@ -299,5 +326,10 @@ then
   exit 1
 fi
 
-case "$API" in put) done_text=enabled ;; delete) done_text=removed ;; *) done_text="not changed" ;; esac
+case "$API" in
+  put) done_text=enabled ;;
+  patch) done_text="now requires a pull request" ;;
+  delete) done_text=removed ;;
+  *) done_text="not changed" ;;
+esac
 echo "mode.sh: switched $DOC to $MODE mode ($REPO's main protection $done_text)"

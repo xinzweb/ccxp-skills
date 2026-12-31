@@ -36,7 +36,8 @@ protected() { printf '{"protected":%s}\n' "$2" > "$RFX/branches/${1//\//%2F}.jso
 autodelete() { echo "{\"nameWithOwner\":\"acme/repo\",\"defaultBranchRef\":{\"name\":\"main\"},\"deleteBranchOnMerge\":$1}" > "$RFX/repo.json"; }
 admit() { export EG_JSON="{\"head_sha\":\"${2:-$SHA}\",\"admitted\":\"$1\"}"; }
 merge() { run --separate-stderr bash "$MERGE" "$@"; }
-merged_with() { grep -x "pr merge $1" "$RGH_LOG"; }
+# every merge is pinned to the reviewed head
+merged_with() { grep -x "pr merge $1 --match-head-commit $SHA" "$RGH_LOG"; }
 not_merged() { [ "$status" -eq 30 ] && refute_calls "$RGH_LOG" '^pr merge'; }
 
 # --- the hard gates ---------------------------------------------------------
@@ -46,7 +47,7 @@ not_merged() { [ "$status" -eq 30 ] && refute_calls "$RGH_LOG" '^pr merge'; }
   merge 7
   [ "$status" -eq 0 ]; merged_with '7 --rebase --delete-branch'
   assert_calls "$GATE_LOG" '^entry 7$'   # asked only whether a diff-bound admit needs the pin
-  refute_calls "$GATE_LOG" '^review'
+  assert_calls "$GATE_LOG" '^review 7 --verdict$'
 }
 
 @test "gate passes with --auto: arms auto-merge" {
@@ -164,7 +165,7 @@ not_merged() { [ "$status" -eq 30 ] && refute_calls "$RGH_LOG" '^pr merge'; }
 @test "--match-head re-runs the entry gate and pins the merge to the sha" {
   protected t20000101-000001-thing false
   admit claim-takeover; EG_RC=12 merge 7 --match-head "$SHA"
-  [ "$status" -eq 0 ]; merged_with "7 --rebase --delete-branch --match-head-commit $SHA"
+  [ "$status" -eq 0 ]; merged_with "7 --rebase --delete-branch"
   assert_calls "$GATE_LOG" '^entry 7$'
 }
 
@@ -196,7 +197,7 @@ not_merged() { [ "$status" -eq 30 ] && refute_calls "$RGH_LOG" '^pr merge'; }
       : > "$RGH_LOG"
       admit "$a"; EG_RC=$rc merge 7 --match-head "$SHA"
       [ "$status" -eq 0 ] || { echo "$a rc $rc: $status"; return 1; }
-      merged_with "7 --rebase --delete-branch --match-head-commit $SHA"
+      merged_with "7 --rebase --delete-branch"
     done
   done
 }
@@ -208,12 +209,15 @@ not_merged() { [ "$status" -eq 30 ] && refute_calls "$RGH_LOG" '^pr merge'; }
   done
 }
 
-@test "an ordinary admit (gh-user) merges unpinned, as before; a gate that cannot answer (20, 22) does not" {
+@test "an ordinary admit (gh-user) merges without --match-head; an owned or unreadable task does not" {
   protected t20000101-000001-thing false
   admit gh-user; merge 7; [ "$status" -eq 0 ]
-  admit gh-user; EG_RC=21 merge 7; [ "$status" -eq 0 ]
   local rc
-  for rc in 20 22; do : > "$RGH_LOG"; EG_JSON= EG_RC=$rc merge 7; not_merged; done
+  # 21 = owned by another session (T20261231-251909); 1, 2, 127 = the gate itself failed
+  for rc in 1 2 13 20 21 22 23 127; do
+    : > "$RGH_LOG"; admit gh-user; EG_RC=$rc merge 7
+    not_merged || { echo "exit $rc merged"; return 1; }
+  done
 }
 
 @test "a diff-bound admit is never armed with --auto, even pinned" {
@@ -231,7 +235,7 @@ not_merged() { [ "$status" -eq 30 ] && refute_calls "$RGH_LOG" '^pr merge'; }
 @test "--force-claim=<holder> is passed to the entry gate re-run, and 12 still merges pinned" {
   protected t20000101-000001-thing false
   admit claim-takeover:forced; EG_RC=12 merge 7 --match-head "$SHA" --force-claim=cc1-aaaaaaaa:bbbbbbbbbbbbbbbb
-  [ "$status" -eq 0 ]; merged_with "7 --rebase --delete-branch --match-head-commit $SHA"
+  [ "$status" -eq 0 ]; merged_with "7 --rebase --delete-branch"
   assert_calls "$GATE_LOG" '^entry 7 --force-claim=cc1-aaaaaaaa:bbbbbbbbbbbbbbbb$'
 }
 
@@ -264,7 +268,7 @@ not_merged() { [ "$status" -eq 30 ] && refute_calls "$RGH_LOG" '^pr merge'; }
     pr "$BOT" "$ref"; admit "trusted-author:dev/address-pr-trusted-authors.txt"; : > "$RGH_LOG"
     merge 7 --match-head "$SHA"
     [ "$status" -eq 0 ] || { echo "$status $stderr"; return 1; }
-    merged_with "7 --rebase --match-head-commit $SHA"
+    merged_with "7 --rebase"
   done
 }
 
@@ -312,10 +316,16 @@ not_merged() { [ "$status" -eq 30 ] && refute_calls "$RGH_LOG" '^pr merge'; }
   assert_calls "$GATE_LOG" '^review 7 --verdict$'
 }
 
-@test "our own PR does not ask for a review verdict" {
+@test "our own PR needs our clean review of its head too (T20261231-251909)" {
   protected t20000101-000001-thing false
-  REVIEW_SAYS="findings $SHA" merge 7; [ "$status" -eq 0 ]
-  refute_calls "$GATE_LOG" '^review'
+  local says
+  for says in "findings $SHA" "needs-review $SHA" "clean $OTHER" "reviewed $SHA" ""; do
+    REVIEW_SAYS="$says" merge 7; not_merged || { echo "'$says' merged"; return 1; }
+    REVIEW_SAYS="$says" merge 7 --auto; not_merged || { echo "'$says' armed"; return 1; }
+  done
+  REVIEW_RC=3 merge 7; not_merged
+  merge 7; [ "$status" -eq 0 ]; merged_with '7 --rebase --delete-branch'
+  assert_calls "$GATE_LOG" '^review 7 --verdict$'
 }
 
 @test "another author is refused unless the gate says trusted-author" {

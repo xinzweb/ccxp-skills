@@ -180,6 +180,15 @@ post() { run --separate-stderr bash "$POST" "$@"; }
   grep -q 'address-pr/scripts/post-review.sh' "$REPO_ROOT/pr/verbs/address.md"
 }
 
+@test "one review rule, keyed to the head commit, and the loop does not leave before it (T20261231-251909)" {
+  S="$REPO_ROOT/pr/verbs/address.md"
+  [ "$(grep -c '\*\*The review rule:\*\*' "$S")" -eq 1 ]
+  [ "$(grep -c 'predates the latest push' "$S")" -eq 0 ]
+  [ "$(grep -c 'MERGEABLE → \*\*exit the loop\*\*' "$S")" -eq 0 ]
+  [ "$(grep -c '"reviewed <head-sha>"' "$S")" -eq 0 ]
+  grep -q 'review-state.sh <NUMBER> --verdict' "$S"
+}
+
 @test "SKILL.md §2.d review brief mandates read-only and a head-moved backstop (T20261006-105476)" {
   S="$REPO_ROOT/pr/verbs/address.md"
   grep -q 'brief must state the agent is read-only' "$S"

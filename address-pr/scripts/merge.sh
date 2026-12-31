@@ -18,13 +18,17 @@
 #
 # The admits that depend on the diff (admitted claim-takeover | claim-only | claim-in-pr | parked-docs-only |
 # close-dead-clone, docs-dead-holder, T20261217-307599, T20261217-895005) are merged only with --match-head, so a push after the gate
-# cannot slip in: without it the entry gate is run here, and one of these values stops the merge (so does
-# a gate that cannot answer, exit 20 or 22). Never with --auto either: an armed auto-merge does not re-pin.
+# cannot slip in: without it the entry gate is run here, and one of these values stops the merge.
+# Never with --auto either: an armed auto-merge does not re-pin.
+#
+# Every PR needs our clean review of exactly its head commit (review-state.sh
+# --verdict), and the merge is pinned to that commit. Without --match-head our own
+# PR is not merged when the entry gate says another session owns its task (21) or
+# cannot answer.
 #
 # A PR whose author is not the gh user (a trusted author) also needs: --match-head,
 # no --auto (auto-merge does not re-pin later pushes), an entry gate that says
-# `admitted: trusted-author:…`, our clean review of exactly that head
-# (review-state.sh --verdict), and checks of that head that all ended in success,
+# `admitted: trusted-author:…`, and checks of that head that all ended in success,
 # neutral or skipped, at least one in success. Its head branch is never deleted.
 # The gh user's own head is deleted unless keep-branch.sh says keep. GitHub's
 # auto-delete would remove a head anyway, so where it is on the merge stops for
@@ -102,15 +106,22 @@ if [ "$own" = 0 ]; then
   printf '%s' "$view" | jq -e '[.statusCheckRollup[]? | .conclusion // .state]
     | any(. == "SUCCESS") and all(. == "SUCCESS" or . == "NEUTRAL" or . == "SKIPPED")' >/dev/null 2>&1 \
     || refuse "PR #$pr needs a successful check and none failed or unfinished: NEEDS INPUT"
-  verdict="$(bash "$REVIEW_STATE_SH" "$pr" --verdict)" && [ "$verdict" = "clean $match" ] \
-    || refuse "PR #$pr has no clean review of $match by us (open findings are NEEDS INPUT)"
 fi
 
-# An admit that depends on the diff is never merged unpinned.
+# The review rule (pr/verbs/address.md §2.d), for every author.
+head="$(printf '%s' "$view" | jq -r '.headRefOid // empty' 2>/dev/null)" || head=""
+[[ "$head" =~ ^[0-9a-f]{40}$ ]] || refuse "the head commit of PR #$pr cannot be read"
+verdict="$(bash "$REVIEW_STATE_SH" "$pr" --verdict)" && [ "$verdict" = "clean $head" ] \
+  || refuse "PR #$pr has no clean review of its head $head by us (review-state.sh: ${verdict:-unreadable})"
+
+# An admit that depends on the diff is never merged without the caller naming the commit.
 if [ -z "$match" ] && [ "$own" = 1 ]; then
   gate="$(bash "$ENTRY_GATE_SH" "$pr" 2>/dev/null)"; rc=$?
-  # 20 and 22 for our own PR are an unreadable gate (a blip must not read as "no admit")
-  [ "$rc" -ne 20 ] && [ "$rc" -ne 22 ] || refuse "entry-gate.sh could not tell what admits PR #$pr (exit $rc): retry"
+  case "$rc" in
+    0|10|11|12) ;;
+    21) refuse "PR #$pr's task is owned by another session (entry-gate.sh exit 21)" ;;
+    *) refuse "entry-gate.sh could not tell what admits PR #$pr (exit $rc): retry" ;;
+  esac
   case "$(printf '%s' "$gate" | jq -r '.admitted // empty' 2>/dev/null)" in
     claim-takeover*|claim-only*|claim-in-pr*|parked-docs-only|close-dead-clone|docs-dead-holder)
       refuse "PR #$pr is admitted by a rule that depends on its diff: --match-head <reviewed sha> is required" ;;
@@ -156,5 +167,5 @@ args=(pr merge "$pr")
 [ "$auto" = 1 ] && args+=(--auto)
 args+=(--rebase)
 [ "$delete" = 1 ] && args+=(--delete-branch)
-[ -n "$match" ] && args+=(--match-head-commit "$match")
+args+=(--match-head-commit "$head")   # a push since the review stops the merge
 "$GH_SH" "${args[@]}"

@@ -35,3 +35,27 @@ scheduled: 2026-12-28
 ## Test that is red today
 
 - BATS: `hold-gate.sh` holds a body whose earlier line has an unclosed comment opener inside inline code; `mode.sh team` on classic protection without required reviews does not report success.
+
+## Design
+
+- Hold gate: inline code and comments are read left to right; a comment opener that nothing closes is text; title and body are read apart.
+- One review rule, in `pr/verbs/address.md` §2.d and enforced by `merge.sh` for every author: our clean review of the head commit, and the merge pinned to that commit. The loop ends only after it. The two older rules are gone.
+- `merge.sh` without `--match-head` stops on the entry gate's "owned by another session".
+- `has-lgtm.sh`: the head is not older, for an LGTM, than its first check suite; with no check suite no LGTM counts.
+- `mode.sh team`: counts as team only where a pull request is required; on classic protection without it, the requirement is added and read back.
+
+## What a user will notice
+
+- `/pr address` now reviews every PR before it merges, claim and docs PRs too, and an earlier run's open findings are answered first.
+- `merge.sh` called by hand on a PR with no clean review says so and does not merge.
+- A repository with no CI check gets no approval from a plain `LGTM`.
+
+## Same pattern elsewhere
+
+- `pre-merge-check.sh` (unchecked boxes) is safe. `design-score` and the test-plan matcher strip only closed comments. No other caller ignores the entry gate's exit 21.
+
+## Known limits
+
+- A code fence that is never closed hides the rest of a description, as GitHub renders it.
+- The `mode.sh` write to classic protection is proven against a stand-in `gh` only.
+- A commit that sat on another branch before keeps that branch's check time.

@@ -136,6 +136,30 @@ clear_() { [ "$status" -eq 0 ]; }
   pr "feat: thing" $'```\nDo not merge\n' false; gate; clear_
 }
 
+@test "a comment opener that nothing closes hides no later line (T20261231-251909)" {
+  local b
+  for b in 'The gate drops `<!--` blocks.' 'The gate drops ``<!--`` blocks.' 'Strips text after <!-- as markdown does.' \
+           '<!-- never closed' '<!-->' 'a <!-- b'; do
+    pr "feat: thing" "$b"$'\n\nDo not merge' false
+    gate; held || { echo "not held after: $b"; return 1; }
+  done
+  # the closer of a later, unrelated arrow does not make the mid-line opener a comment
+  pr "feat: thing" $'Strips text after <!-- openers.\n\nDo not merge\n\nA --> B' false; gate; held
+  pr "feat: thing" $'<!-- Do not merge' false; gate; held
+  # a title cannot open a comment or a fence in the body
+  pr "feat: <!--" $'Do not merge\n-->' false; gate; held
+  pr '```' 'Do not merge' false; gate; held
+  # lone carriage returns end lines too
+  pr "feat: thing" $'Summary.\rDo not merge\r' false; gate; held
+}
+
+@test "closed comments still hide their text, apostrophes and all (T20261231-251909)" {
+  pr "feat: thing" $'<!-- don\'t remove this\nDo not merge\n-->\nDone.' false; gate; clear_
+  pr "feat: thing" $'## Summary\n\n  <!-- the template\'s note: `x`\nHold: example\n  --> done\n\nall fine' false; gate; clear_
+  pr "feat: thing" $'text <!-- Do not merge --> more\n<!-- a --> <!-- Hold: b -->\n<!--\nHOLD\n--> <!-- c -->' false; gate; clear_
+  pr "feat: hold gate" $'This PR mends how `<!--` and "do not merge" texts are read; a PR on hold stays held.' false; gate; clear_
+}
+
 @test "the title and the body are read as separate texts" {
   pr "Do not" "merge" false; gate; clear_
   pr "feat: thing" "Not for merge" false; gate; held

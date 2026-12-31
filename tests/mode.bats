@@ -23,7 +23,11 @@ mk_gh_stub() {
   cat > "$GH_STUB" <<STUB
 #!/usr/bin/env bash
 echo "ARGS: \$*" >> "$CALLS"
-[[ "\$*" == *"-X"* ]] && { [ -t 0 ] || cat >> "$CALLS"; exit 0; }
+if [[ "\$*" == *"-X"* ]]; then
+  [ -t 0 ] || cat >> "$CALLS"
+  [[ "\$*" != *PATCH* ]] || [ "\${PATCH_ADDS:-yes}" != yes ] || touch "$CALLS.patched"
+  exit 0
+fi
 case "\$*" in
   *"repo view"*) echo "test-org/test-repo" ;;
   *"rules/branches/main"*)
@@ -32,6 +36,9 @@ case "\$*" in
   *"branches/main/protection"*)
     case "\${LIVE_CLASSIC:-none}" in
       protected) echo '{"required_status_checks":{"contexts":["all-tests"]},"required_pull_request_reviews":{"required_approving_review_count":2},"enforce_admins":{"enabled":true}}' ;;
+      nopr) # protection that asks for no pull request, such as a force-push block
+        if [ -f "$CALLS.patched" ]; then echo '{"allow_force_pushes":{"enabled":false},"required_pull_request_reviews":{"required_approving_review_count":0}}'
+        else echo '{"allow_force_pushes":{"enabled":false}}'; fi ;;
       forbidden) echo "gh: Not Found (HTTP 404)" >&2; exit 1 ;;
       *) echo "gh: Branch not protected (HTTP 404)" >&2; exit 1 ;;
     esac ;;
@@ -500,6 +507,29 @@ no_writes() { ! grep -qE -- '-X (PUT|DELETE|POST|PATCH)' "$CALLS" 2>/dev/null; }
   no_writes
   [[ "$output" == *"left as it is"* ]]
   grep -q '<!-- branch-policy: team -->' "$WORK/dev/guidelines.md"
+}
+
+@test "team on protection that asks for no pull request adds that one requirement and reads it back (T20261231-251909)" {
+  mk_gh_stub; mk_solo_doc
+  LIVE_CLASSIC=nopr run env GH_SH="$GH_STUB" bash "$MODE_SH" team --repo test-org/test-repo --yes --skip-ci-check
+  [ "$status" -eq 0 ]
+  grep -q 'ARGS: api -X PATCH repos/test-org/test-repo/branches/main/protection/required_pull_request_reviews' "$CALLS"
+  ! grep -q -e '-X PUT' -e '-X DELETE' "$CALLS"
+  grep -q '<!-- branch-policy: team -->' "$WORK/dev/guidelines.md"
+}
+
+@test "team never reports success while no pull request is required (T20261231-251909)" {
+  mk_gh_stub; mk_solo_doc
+  before="$(cat "$WORK/dev/guidelines.md")"
+  PATCH_ADDS=no LIVE_CLASSIC=nopr run env GH_SH="$GH_STUB" bash "$MODE_SH" team --repo test-org/test-repo --yes --skip-ci-check
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"no pull request"* ]]
+  [ "$(cat "$WORK/dev/guidelines.md")" = "$before" ]
+  # a doc that already says team is no proof either
+  mk_team_doc
+  PATCH_ADDS=no LIVE_CLASSIC=nopr run env GH_SH="$GH_STUB" bash "$MODE_SH" team --repo test-org/test-repo --yes --skip-ci-check
+  [ "$status" -ne 0 ]
+  [[ "$output" != *"verified live"* ]]
 }
 
 @test "a 404 that is not 'Branch not protected' is not read as unprotected" {

@@ -212,10 +212,7 @@ bash <skills-root>/_docs/doc-impact.sh "origin/${base_ref:-main}"   # base_ref =
   - Exit `10` (bot-opened threads remain, including ones the token cannot resolve) counts as `BLOCKED`: loop under the §2.f valve, and stop and report once the valve trips. Exit `11` (only human-opened threads remain): stop and report to the owner, do not loop. Exit `3`: gh failure, stop. Contract and tests: `tests/address_pr_review_threads.bats`.
 
 - Then run the pre-merge check script. It is the single source of truth for CI, test plan, and pipeline verification. What it cannot read blocks: run it again, never merge around it.
-- (Repos without the script — e.g. ccxp-skills — fall back to the manual gate: CI, mergeability, test-plan boxes.) **Note on review-comment enforcement**: pre-merge-check.sh's "review comments" check reads GitHub's review threads only and asks for no review — it does not see the plain PR comments step d posts, so "no unresolved review threads" says nothing about what step d found, or whether it ran.
-- The actual enforcement of Claude Code review findings is step d's own in-loop discipline (fix or justify before continuing), not a persisted, externally-checkable state.
-- A session that skips step d entirely is not caught by the hard gate the way an unresolved review thread is — this is a known reduction in cross-session backstop coverage, not an oversight.
-- Consumer repos wanting that backstop back need to teach their own `pre-merge-check.sh` to look for the `**Claude Code review:**` marker instead of `reviewThreads`.
+- (Repos without the script — e.g. ccxp-skills — fall back to the manual gate: CI, mergeability, test-plan boxes.) The script reads review threads only; the review of §2.d is checked by `merge.sh`.
 
 ```bash
 bash <skills-root>/address-pr/scripts/pre-merge-check.sh <number>
@@ -223,7 +220,7 @@ bash <skills-root>/address-pr/scripts/pre-merge-check.sh <number>
 
 For a `support` task also run `bash <skills-root>/_support/gate-pr.sh <number>` (same-commit regression test; no-op for other PRs; see [`_support/README.md`](../../_support/README.md)); a non-zero exit blocks the merge like `❌ BLOCKED`. For a trusted `app/` author prefix it with `SESSION_PR_TASK_ID_NO_COMMITS=1`.
 
-- If it outputs `✅ ALL CHECKS PASSED`: also check mergeability (`gh pr view <number> --json mergeable`). If MERGEABLE → **exit the loop**. If CONFLICTING → rebase in step b.
+- If it outputs `✅ ALL CHECKS PASSED`: also check mergeability (`gh pr view <number> --json mergeable`). If CONFLICTING → rebase in step b. If MERGEABLE → go to step d; **the loop ends only when the gate passes and §2.d's review rule holds**.
 - If it outputs `❌ BLOCKED`: **read the failures and fix them in steps b-e below, then loop back to step a.**
 - **NEVER skip the hard gate. NEVER declare ready without it passing.**
 - **A non-zero exit from `pre-merge-check.sh` (or `_support/gate-pr.sh`) means STOP: no merge in the same command, no retry-by-merging.** `merge.sh` enforces this at the merge step.
@@ -276,18 +273,19 @@ gh pr checks <number>
 - The reviewer is a **fresh, independent Claude agent** dispatched via the `Agent` tool — it has no memory of why this change was made, which is the property that made Copilot's review useful in the first place (a second pair of eyes, not the same author grading their own work).
 - This also drops the org-tier dependency (Copilot Enterprise / Code Review add-on) entirely — every repo gets the same review mechanism regardless of GitHub plan.
 
+- **The review rule:** a PR merges only with our independent review of its head commit and no finding of it open. A push makes a new head, which needs a new review. `merge.sh` refuses anything else.
 - State lives on the PR itself, not in local files — re-invoking `/pr address` from a different clone or session must re-derive the same state, not restart blind (same durability rule as §1.5/§1.6).
 - Keyed to the **head SHA the review actually covered**, not a timestamp — a push landing between the diff fetch and the comment post would date-order *after* the comment despite never having been reviewed.
 
 ```bash
-bash <skills-root>/address-pr/scripts/review-state.sh <NUMBER>   # -> "reviewed <head-sha>" | "needs-review <head-sha>"
+bash <skills-root>/address-pr/scripts/review-state.sh <NUMBER> --verdict   # -> "clean <head-sha>" | "findings <head-sha>" | "needs-review <head-sha>"
 ```
 
 It reads our own latest `**Claude Code review:**` comment, takes the `(sha: …)` from its header line, and compares it with the PR's current head (exit 3 = gh failed: stop, never read as `reviewed`). Keep the printed sha as `HEAD_SHA`.
 
-- `reviewed <sha>`: this exact commit is already reviewed — skip to the approval gate below (LGTM check), then step e.
+- `clean <sha>`: this exact commit is reviewed and nothing is open — go to the approval gate below (LGTM check), then step e.
 - `needs-review <sha>`: dispatch a fresh review (steps 1-3 below).
-- Trusted-author PR (§1.4): run `review-state.sh <NUMBER> --verdict` instead. `clean <sha>`: as `reviewed`. `findings <sha>`: they are still open, so `NEEDS INPUT`. Never skip to the merge on them.
+- `findings <sha>`: a review of this commit has open findings, also one from an earlier run: answer them first (below), never skip to the merge on them. Trusted-author PR (§1.4): `NEEDS INPUT`.
 
 1. **Diff the PR**, scoped to the actual changed files:
 
@@ -303,12 +301,12 @@ It reads our own latest `**Claude Code review:**` comment, takes the `(sha: …)
 
    ```bash
    bash <skills-root>/address-pr/scripts/post-review.sh <NUMBER> "$HEAD_SHA" "$REVIEW_REPORT_FILE"   # add --dry-run to preview
-   # add --clean when the report is a clean bill (merge.sh requires that mark for a trusted author)
+   # add --clean when the report is a clean bill (merge.sh requires that mark)
    ```
 
    It posts `**Claude Code review:** (sha: <HEAD_SHA>)` plus the report, so the audit trail lives on the PR. Nothing is posted on a non-zero exit: `2` empty/unreadable report, `3` stale (the head moved since `HEAD_SHA`; re-run `review-state.sh` and review the new head), `4` gh failure.
 
-- On a trusted-author PR, findings you answer with a pushback instead of a code change are recorded by posting the report again with `--clean`, each finding followed by why it is wrong.
+- Findings you answer with a pushback instead of a code change are recorded by posting the report again with `--clean`, each finding followed by why it is wrong.
 - If the report is a clean bill (no real findings): review is complete — set `CLEAN_BILL=1`, dispatch the approval gate below, then continue to step e.
 - If the report describes real issues: **before responding**, invoke `superpowers:receiving-code-review`. It enforces: steelman the finding before deciding to push back; distinguish "wrong because I have context the reviewer lacked" from "wrong because I want to be done"; and when pushing back (not making a code change), post a follow-up PR comment with the specific design constraint or test that makes the finding incorrect — not "stylistic preference". Then address each per the skill's output: fix code (commit + push — the head SHA changes, so `review-state.sh` reports `needs-review` and a fresh review re-triggers next iteration), or post the pushback comment and move on. **Never silently drop a finding without a comment explaining why.** This targets the same "argue with the reviewer to feel productive" anti-pattern the Copilot-era wording warned about — the skill is still the brake, just aimed at a different reviewer.
 
@@ -436,7 +434,7 @@ When the hard gate passes (pre-merge-check.sh outputs ALL CHECKS PASSED):
 
 - **Concurrency safety.** Follow `dev/guidelines.md` — read-only operations may run in parallel, but side-effecting operations (checkout, stash, edit, commit, push) must run sequentially. Finish all mutations for one branch before switching to another.
 - **Gate before every push** of this loop (a fix, a rebase): `bash <skills-root>/gcpr/scripts/gcpr-prep.sh prepush --base <baseRefName>` after the commit; any non-zero exit means no push.
-- **Every push resets the loop** — including `--amend` + `--force-with-lease`. After ANY push, wait for both CI and a fresh Claude Code review before declaring clean. Never skip re-review after a force-push. Step d only dispatches a fresh review when the newest review comment predates the latest push, which keeps the loop idempotent without re-reviewing an unchanged diff.
+- **Every push resets the loop** — including `--amend` + `--force-with-lease`. After ANY push, wait for both CI and a fresh Claude Code review before declaring clean. Never skip re-review after a force-push.
 - **Never sneak changes into an approved PR.** If you push new commits or amend after the PR was approved, the approval is stale. Do NOT merge — the new changes need fresh review. Create a new PR if the scope changed, or request re-review. This applies even if the new changes don't touch manifests or docs.
 - **One PR = one scope.** Don't pile unrelated fixes onto an existing PR branch. If you discover something to fix while working on a PR, create a separate branch/PR for it.
 - Between iterations, wait 60 seconds for CI to run

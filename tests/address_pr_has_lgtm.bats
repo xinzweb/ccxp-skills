@@ -193,7 +193,7 @@ case "$*" in
   "pr view 7 --json author,commits,comments,reviews")
     cat <<'JSON'
 {"author":{"login":"alice"},
- "commits":[{"committedDate":"2026-10-12T09:00:00Z"},{"committedDate":"2026-10-12T10:00:00Z"}],
+ "commits":[{"oid":"a1","committedDate":"2026-10-12T09:00:00Z"},{"oid":"b2","committedDate":"2026-10-12T10:00:00Z"}],
  "comments":[{"author":{"login":"alice"},"body":"nice","createdAt":"2026-10-12T10:30:00Z"}],
  "reviews":[{"author":{"login":"alice"},"body":"LGTM","submittedAt":"2026-10-12T11:00:00Z"}]}
 JSON
@@ -202,6 +202,9 @@ JSON
     echo '[{"user":{"login":"alice"},"body":"hold","created_at":"2026-10-12T10:45:00Z"}]' ;;
   "api --paginate repos/{owner}/{repo}/issues/7/timeline?per_page=100")
     echo '[{"event":"head_ref_force_pushed","created_at":"2026-10-12T10:50:00Z"}]' ;;
+  "api --paginate repos/{owner}/{repo}/commits/b2/check-suites?per_page=100")
+    suites='{"check_suites":[{"created_at":"2026-10-12T10:52:00Z"},{"created_at":"2026-10-12T12:00:00Z"}]}'
+    echo "${STUB_SUITES:-$suites}" ;;
   *) echo "unhandled: $*" >&2; exit 1 ;;
 esac
 STUB
@@ -213,6 +216,12 @@ STUB
   run env STUB_ME=me GH_SH="$BATS_TEST_TMPDIR/gh-stub.sh" bash "$SCRIPT" 7
   [ "$status" -eq 1 ]
   run env STUB_ME= GH_SH="$BATS_TEST_TMPDIR/gh-stub.sh" bash "$SCRIPT" 7
+  [ "$status" -eq 2 ]
+  # T20261231-251909: the commit was made before the LGTM but pushed after it
+  run env STUB_SUITES='{"check_suites":[{"created_at":"2026-10-12T11:30:00Z"}]}' GH_SH="$BATS_TEST_TMPDIR/gh-stub.sh" bash "$SCRIPT" 7
+  [ "$status" -eq 1 ]
+  # and when GitHub cannot say when the head arrived, no LGTM counts
+  run env STUB_SUITES='{"check_suites":[]}' GH_SH="$BATS_TEST_TMPDIR/gh-stub.sh" bash "$SCRIPT" 7
   [ "$status" -eq 2 ]
 }
 

@@ -17,7 +17,8 @@
 #
 # Rules: only the PR author counts (never bots: `[bot]` suffix / `app/` prefix;
 # never a `**Claude Code review:**` comment); the comment must be strictly
-# after pushedAt (and --after); the first non-empty line must be `lgtm` plus an
+# after pushedAt (and --after; pushedAt is no earlier than the head's first check
+# suite, and a head with none counts no LGTM); the first non-empty line must be `lgtm` plus an
 # optional `!`/`.`/`,` and short tail (thanks / ship it / merge it) — so
 # "LGTM but", "not LGTM", quotes and code fences don't count; the latest
 # author comment wins (anything but a clean LGTM revokes), so a later hold,
@@ -31,18 +32,24 @@ GH_SH="${GH_SH:-gh}"
 
 # Normalize live PR data into the input shape on stdout.
 function has-lgtm-fetch() {
-  local pr="$1" view rc timeline
+  local pr="$1" view rc timeline head seen
   view="$("$GH_SH" pr view "$pr" --json author,commits,comments,reviews)" || return 2
   rc="$("$GH_SH" api --paginate "repos/{owner}/{repo}/pulls/${pr}/comments?per_page=100" \
     | jq -s 'add // []')" || return 2
   timeline="$("$GH_SH" api --paginate "repos/{owner}/{repo}/issues/${pr}/timeline?per_page=100" \
     | jq -s 'add // []')" || return 2
-  jq -n --argjson v "$view" --argjson rc "$rc" --argjson tl "$timeline" '
+  # A commit's date says when it was made, not when it was pushed, and a plain push
+  # leaves no timeline event: GitHub makes a check suite when the commit arrives.
+  head="$(jq -r '.commits[-1].oid // empty' <<<"$view")" && [ -n "$head" ] || return 2
+  seen="$("$GH_SH" api --paginate "repos/{owner}/{repo}/commits/${head}/check-suites?per_page=100" \
+    | jq -rs '[.[].check_suites[].created_at] | min // empty')" || return 2
+  [ -n "$seen" ] || { echo "has-lgtm: no check suite on the head, so when it was pushed is unknown" >&2; return 2; }
+  jq -n --argjson v "$view" --argjson rc "$rc" --argjson tl "$timeline" --arg seen "$seen" '
     {
       author: $v.author.login,
-      pushedAt: ([($v.commits // [])[].committedDate]
+      pushedAt: ([($v.commits // [])[].committedDate, $seen]
                  + [$tl[] | select(.event == "head_ref_force_pushed") | .created_at]
-                 | max // ""),
+                 | max),
       comments: (
         [($v.comments // [])[]  | {login: .author.login, createdAt: .createdAt,   body: (.body // "")}]
       + [($v.reviews // [])[]   | {login: .author.login, createdAt: .submittedAt, body: (.body // "")}]

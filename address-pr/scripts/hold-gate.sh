@@ -9,8 +9,9 @@
 #     "Not for merge", "Do not merge", "Don't merge" or "Hold" (see below), after the
 #     markdown dressing a line may carry (list marker, heading #, bold/italic, [ or ( ).
 #     Ignored, so that prose about the feature never trips it: fenced code blocks,
-#     inline code, `>` quoted lines, HTML comments. "on hold" in passing, "Hold on, ..."
-#     and "Do not merge conflicts by hand" are not statements.
+#     inline code, `>` quoted lines, HTML comments that close (on their line, or later when
+#     the `<!--` starts its line; an opener that nothing closes hides nothing). "on hold" in
+#     passing, "Hold on, ..." and "Do not merge conflicts by hand" are not statements.
 #       not-for-merge(ing) / do-not-merge / don't-merge: followed by end of line, punctuation
 #         (: . , ; ! - – — … ( ] )), or until|before|pending|yet|now|this|it|them|without|into|to|if|after|while|unless|because|for
 #       hold: followed by end of line, : . ! – — … ( ] ), a spaced -, or until|off|pending
@@ -28,25 +29,50 @@ GH_SH="${GH_SH:-gh}"
 function hold-gate-text() {
   # a non-breaking space reads as a space (done here: only gawk takes the octal escape in a regex)
   LC_ALL=C sed "s/$(printf '\302\240')/ /g" | awk '
-    { sub(/\r$/, "") }
-    incom { i = index($0, "-->"); if (i == 0) next; $0 = substr($0, i + 3); incom = 0 }
-    match($0, /^[[:space:]]*(```+|~~~+)/) {
-      m = substr($0, RSTART, RLENGTH); gsub(/[[:space:]]/, "", m)
-      c = substr(m, 1, 1); n = length(m)
-      if (infence) { if (c == fc && n >= fn) infence = 0; next }
-      # a backtick fence has no backtick in its info string: ```x``` is inline code
-      if (!(c == "`" && index(substr($0, RSTART + RLENGTH), "`") > 0)) { infence = 1; fc = c; fn = n; next }
+    # where a run of exactly n backticks closes an inline code span in s, 0 when nowhere
+    function closes(s, n,    at) {
+      for (at = 1; match(substr(s, at), /`+/); at += RSTART + RLENGTH - 1)
+        if (RLENGTH == n) return at + RSTART - 1
+      return 0
     }
-    infence { next }
-    {
-      while ((i = index($0, "<!--")) > 0) {
-        j = index(substr($0, i + 4), "-->")
-        if (j == 0) { $0 = substr($0, 1, i - 1); incom = 1; break }
-        $0 = substr($0, 1, i - 1) substr($0, i + 4 + j + 2)
+    # a lone carriage return ends a line too
+    { sub(/\r$/, ""); k = split($0, part, "\r"); if (!k) line[++total] = ""; for (j = 1; j <= k; j++) line[++total] = part[j] }
+    END {
+      for (at = 1; at <= total; at++) {
+        s = line[at]
+        if (match(s, /^[[:space:]]*(```+|~~~+)/)) {
+          m = substr(s, RSTART, RLENGTH); gsub(/[[:space:]]/, "", m)
+          c = substr(m, 1, 1); n = length(m)
+          if (infence) { if (c == fc && n >= fn) infence = 0; continue }
+          # a backtick fence has no backtick in its info string: ```x``` is inline code
+          if (!(c == "`" && index(substr(s, RSTART + RLENGTH), "`") > 0)) { infence = 1; fc = c; fn = n; continue }
+        }
+        if (infence) continue
+        out = ""
+        while (1) {   # inline code and comments: whichever opens first wins
+          p = index(s, "<!--"); q = index(s, "`")
+          if (q && (!p || q < p)) {
+            match(substr(s, q), /^`+/); n = RLENGTH
+            tail = substr(s, q + n); e = closes(tail, n)
+            if (e) { out = out substr(s, 1, q - 1); s = substr(tail, e + n) }
+            else { out = out substr(s, 1, q + n - 1); s = tail }
+            continue
+          }
+          if (!p) break
+          e = index(substr(s, p + 2), "-->")   # <!--> is a whole comment
+          if (e) { out = out substr(s, 1, p - 1); s = substr(s, p + e + 4); continue }
+          if (s == line[at] && s ~ /^ ? ? ?<!--/) {
+            for (end = at + 1; end <= total && !index(line[end], "-->"); end++) ;
+            if (end <= total) { at = end; s = substr(line[end], index(line[end], "-->") + 3); continue }
+          }
+          # an opener that nothing closes is text: it hides nothing
+          out = out substr(s, 1, p - 1); s = substr(s, p + 4)
+        }
+        out = out s
+        if (out ~ /^[[:space:]]*>/) continue
+        gsub(/[ \t]+/, " ", out); print tolower(out)
       }
     }
-    /^[[:space:]]*>/ { next }
-    { gsub(/`[^`]*`/, ""); gsub(/[ \t]+/, " "); print tolower($0) }
   '
 }
 
@@ -84,7 +110,8 @@ function hold-gate-main() {
   if [ "$label" = true ]; then
     echo "hold-gate: PR #$pr is held: it carries the \`hold\` label. The owner removes the label to lift the hold." >&2; return 31
   fi
-  text="$(jq -r '(.title // ""), (.body // "")' <<<"$view" | hold-gate-text)" || return 32
+  # title and body one by one: nothing opened in the title reaches into the body
+  text="$(jq -r '.title // ""' <<<"$view" | hold-gate-text && jq -r '.body // ""' <<<"$view" | hold-gate-text)" || return 32
   if hit="$(hold-gate-statement <<<"$text")"; then
     echo "hold-gate: PR #$pr is held: its title or body says \"$hit\". The owner deletes that line to lift the hold." >&2; return 31
   fi
