@@ -61,6 +61,10 @@ shares:
     `not configured` rather than using a default.
     The webhook fallback (`slack-fallback.sh`) still routes through
     `SLACK_WEBHOOK_URL_DEV`, which is bound to its own channel.
+  - `SLACK_OWNER_USER_ID` — your own Slack member ID (profile `.env` or
+    exported; a repo's `.env` is not read for it). `/slack replies`, `/drive` and
+    `/ccxp` obey a Slack reply only when this user wrote it, and each reply once;
+    every other reply is shown, not obeyed. Unset: no reply is obeyed.
   - `SLACK_BOT_TOKEN` / `SLACK_AUTOMATION_ALERTS_CHANNEL_ID` — bot-token
     Slack Web API access (`_slack/webapi.sh`, no MCP), used in cron and
     headless sessions by `ccxp` (1.1, 1.2.2a, 1.4 read-back, Phase 0.5

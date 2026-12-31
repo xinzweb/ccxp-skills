@@ -1,7 +1,7 @@
 ---
 name: rca
 description: Use when you have a failed GitHub Actions run URL or run ID to diagnose, classify, and track root cause directly (not from a Slack notification — that's /ci alert)
-argument-hint: "<run-url or run-id> [workflow-name] [--repo owner/repo] [--no-post]"
+argument-hint: "<run-url or run-id> [workflow-name] [--repo owner/repo] [--no-post] [--no-rerun]"
 ---
 
 Perform root cause analysis on a failed GitHub Actions pipeline run.
@@ -17,6 +17,7 @@ Perform root cause analysis on a failed GitHub Actions pipeline run.
 - `/rca` — auto-pick the most recent failed run on main
 - `--repo owner/repo` (any position) — the repo that owns the run; default: the working repo (`gh repo view`). A run URL carries its repo; an explicit `--repo` wins. Every `gh` call below then uses `--repo <owner/repo>` and `ci-triage.sh <run-id> --repo <owner/repo>` reads that repo's run; tasks still land in the working repo's `dev/TODO/`. `/ci alert` passes the repo derived from the alert's run URL.
 - `--no-post` (any position) — skip step 5.5's Slack post. A caller that owns the Slack reply (`/ci alert` posts into the alert's thread) passes it so the report is not also posted to the channel root.
+- `--no-rerun` — re-run nothing (step 6).
 
 ## Workflow
 
@@ -53,9 +54,9 @@ bash <skills-root>/_gh/ci-triage.sh <run-id> [--repo <owner/repo>]
 | Category | Examples | Action |
 |----------|----------|--------|
 | **Our code** | Script bug, missing patch, wrong SHA | Create task, fix ASAP |
-| **Infrastructure** | Runner OOM, disk full, network timeout | Note it, may retry |
+| **Infrastructure** | Runner OOM, disk full, network timeout | Note it (step 6) |
 | **Upstream** | New upstream code breaks build | Create task, investigate |
-| **Transient** | Git fetch timeout, rate limit, flaky test | Retry, monitor frequency |
+| **Transient** | Git fetch timeout, rate limit, flaky test | Monitor; no re-run |
 | **Configuration** | Missing secret, wrong env var | Fix configuration |
 
 **Evidence required — no guessing.** Every classification must be backed by one of:
@@ -127,14 +128,17 @@ Get the plan first (print-only; you still classify and judge Confirmed vs Unconf
 
 ```bash
 bash <skills-root>/rca/scripts/action-plan.sh --class <our-code|upstream|configuration|transient|infrastructure> \
-  --confidence <confirmed|unconfirmed> [--kb-task-open [T<id>]] [--recent <n>] [--retry-result pass|fail|pending]
+  --confidence <confirmed|unconfirmed> [--kb-task-open [T<id>]] [--recent <n>] [--retry-result pass|fail|pending] \
+  [--run-id <run-id> [--repo <owner/repo>] | --no-rerun]
 ```
 
-`--recent` (transient; optional with `--kb-task-open`) = occurrences in the last 7 days; `--retry-result` is infrastructure only. One action per line, in order: `RETRY`, `TOP`, `TASK kind=fix|instrument`, `PROMOTE`, `NOTE`; the `IF_RETRY_FAILS` prefix = only after the retry failed. Exit 2 = bad inputs: fix them, never guess a plan.
+`--recent` (transient; optional with `--kb-task-open`) = occurrences in the last 7 days. `--retry-result` is infrastructure only; there pass `--run-id`, or `--no-rerun` if given it.
 
-If 3.5 flagged an open task: invoke `/task top <id>` here instead of any task-creation gate below (Infrastructure's retry still always runs; Transient's 3+ check no longer applies).
+One action per line, in order: `RETRY` or `ASK_OWNER reason=…`, `TOP`, `TASK kind=fix|instrument`, `PROMOTE`, `NOTE`; the `IF_RETRY_FAILS` prefix = only after the retry failed. Exit 2 = bad inputs: fix them, never guess a plan.
 
-**If classification is Unconfirmed** (step 3): always create a task, regardless of category — this is additive to that category's own action below, not a replacement for it (e.g. an Unconfirmed Infrastructure failure still gets retried first per that path; the instrumentation task is filed either way, retry outcome aside). The task's action item is adding the instrumentation/logging needed to make the next occurrence provable — not "fix the bug," since the bug isn't diagnosed yet. Apply the same `/task top` promote + `scheduled:` stamp as below.
+If 3.5 flagged an open task: invoke `/task top <id>` here instead of any task-creation gate below (Infrastructure's first line still applies; Transient's 3+ check no longer applies).
+
+**If classification is Unconfirmed** (step 3): always create a task, regardless of category, in addition to that category's own action below (Infrastructure still follows its first line). The task's action item is adding the instrumentation/logging needed to make the next occurrence provable — not "fix the bug," since the bug isn't diagnosed yet. Apply the same `/task top` promote + `scheduled:` stamp as below.
 
 If classification is **Our code**, **Upstream**, or **Configuration**:
 
@@ -163,8 +167,9 @@ If classification is **Transient**:
 
 If classification is **Infrastructure**:
 
-- Retry the run: `gh run rerun <run-id> --failed`
-- If retry also fails: create task — and apply `/task top` promote + `scheduled:` stamp (steps 3–4 above)
+- `RETRY`: only `bash <skills-root>/rca/scripts/rerun-gate.sh rerun <run-id> [--repo <owner/repo>]`, never `gh`.
+- `ASK_OWNER`, or its exit 10: run nothing; give the owner its URL and reason. A release, publish, tag, deploy or promote run (or in doubt) is never re-run.
+- Retry failed, or nothing may run: create task — and apply `/task top` promote + `scheduled:` stamp (steps 3–4 above)
 
 ### 7. Update the local knowledge base
 

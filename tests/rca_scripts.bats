@@ -12,6 +12,9 @@ ADD="$REPO_ROOT/rca/scripts/midweek-add.sh"
 setup() {
   export TODAY=2026-10-30 TZ=UTC TMPDIR="$BATS_TEST_TMPDIR"
   IPM="$BATS_TEST_TMPDIR/2026-10-26-ipm-weekly.md"
+  # a test workflow rerun-gate.sh lets run again; the gate itself is tested in rca_rerun_gate.bats
+  SAFE="$BATS_TEST_TMPDIR/tests.yml"
+  printf 'name: tests\non: push\npermissions:\n  contents: read\njobs:\n  unit:\n    runs-on: ubuntu-latest\n' > "$SAFE"
 }
 
 # plan <args...>: stdout lines joined with ';' in $output
@@ -58,18 +61,18 @@ fixture() {   # fixture [rows...]: an IPM file whose mid-week table holds the ro
   [ "$out" = "TASK kind=instrument;PROMOTE" ]
 }
 
-@test "plan: infrastructure always retries first; the task depends on the retry" {
-  plan --class infrastructure --confidence confirmed
+@test "plan: infrastructure that may run again retries first; the task depends on the retry" {
+  plan --class infrastructure --workflow-file "$SAFE" --confidence confirmed
   [ "$out" = "RETRY;IF_RETRY_FAILS TASK kind=fix;IF_RETRY_FAILS PROMOTE" ]
-  plan --class infrastructure --confidence confirmed --retry-result fail
+  plan --class infrastructure --workflow-file "$SAFE" --confidence confirmed --retry-result fail
   [ "$out" = "RETRY;TASK kind=fix;PROMOTE" ]
-  plan --class infrastructure --confidence confirmed --retry-result pass
+  plan --class infrastructure --workflow-file "$SAFE" --confidence confirmed --retry-result pass
   [ "$out" = "RETRY;NOTE reason=retry passed, no task needed" ]
 }
 
 @test "plan: infrastructure unconfirmed retries AND files, whatever the retry did" {
   for r in pending pass fail; do
-    plan --class infrastructure --confidence unconfirmed --retry-result "$r"
+    plan --class infrastructure --workflow-file "$SAFE" --confidence unconfirmed --retry-result "$r"
     [ "$out" = "RETRY;TASK kind=instrument;PROMOTE" ]
   done
 }
@@ -81,7 +84,7 @@ fixture() {   # fixture [rows...]: an IPM file whose mid-week table holds the ro
   [ "$out" = "TOP" ]
   plan --class transient --confidence confirmed --kb-task-open T20000101-000001 --recent 1
   [ "$out" = "TOP id=T20000101-000001" ]
-  plan --class infrastructure --confidence confirmed --kb-task-open T20000101-000001 --retry-result pass
+  plan --class infrastructure --workflow-file "$SAFE" --confidence confirmed --kb-task-open T20000101-000001 --retry-result pass
   [ "$out" = "RETRY;TOP id=T20000101-000001" ]
 }
 

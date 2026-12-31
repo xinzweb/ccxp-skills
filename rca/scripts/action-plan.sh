@@ -13,9 +13,15 @@
 #                        happened in the last 7 days, this run included
 #   --retry-result R     infrastructure only: pass | fail | pending (default
 #                        pending = the retry has not finished yet)
+#   --run-id N [--repo R] | --workflow-file F
+#                        infrastructure only: what failed, for rerun-gate.sh. RETRY is
+#                        printed only when it says the workflow may be run again;
+#                        with neither, or with --no-rerun (read-only callers), never
 #
 # Output (one action per line, KEY[ key=value]; lines are in execution order):
-#   RETRY                    rerun the failed jobs (infrastructure; always)
+#   RETRY                    run the failed jobs again (rerun-gate.sh rerun)
+#   ASK_OWNER reason=<text>  in place of RETRY: nothing is run again, name the run
+#                            to the owner
 #   TOP [id=T<id>]           re-top the open task (step 3.5); replaces TASK
 #   TASK kind=fix            file the task (our code / upstream / configuration,
 #                            transient at 3+, infrastructure whose retry failed)
@@ -29,12 +35,17 @@ set -uo pipefail
 die() { echo "action-plan.sh: $1" >&2; exit 2; }
 
 cls="" conf="" kb_open=0 kb_id="" recent="" retry="pending"
+run_id="" repo="" wf_file="" no_rerun=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --class)       [ $# -ge 2 ] || die "--class needs a value"; cls="$2"; shift 2 ;;
     --confidence)  [ $# -ge 2 ] || die "--confidence needs a value"; conf="$2"; shift 2 ;;
     --recent)      [ $# -ge 2 ] || die "--recent needs a value"; recent="$2"; shift 2 ;;
     --retry-result) [ $# -ge 2 ] || die "--retry-result needs a value"; retry="$2"; shift 2 ;;
+    --run-id)      [ $# -ge 2 ] || die "--run-id needs a value"; run_id="$2"; shift 2 ;;
+    --repo)        [ $# -ge 2 ] || die "--repo needs a value"; repo="$2"; shift 2 ;;
+    --workflow-file) [ $# -ge 2 ] || die "--workflow-file needs a value"; wf_file="$2"; shift 2 ;;
+    --no-rerun)    no_rerun=1; shift ;;
     --kb-task-open)
       kb_open=1; shift
       if [ $# -gt 0 ] && [[ "$1" =~ ^T[0-9]{8}-[0-9]{6}$ ]]; then kb_id="$1"; shift; fi ;;
@@ -88,7 +99,19 @@ case "$cls" in
       add "NOTE reason=transient, fewer than 3 occurrences in the last 7 days"
     fi ;;
   infrastructure)
-    add "RETRY"                                # always, before anything else
+    # first of all: may it be run again at all? Only rerun-gate.sh says yes.
+    gate="$(dirname "${BASH_SOURCE[0]}")/rerun-gate.sh"
+    if [ "$no_rerun" = 1 ]; then verdict="rerun=owner reason=this caller re-runs nothing"
+    elif [ -n "$wf_file" ]; then verdict="$(bash "$gate" file "$wf_file")"
+    elif [ -n "$run_id" ]; then verdict="$(bash "$gate" run "$run_id" ${repo:+--repo "$repo"})"
+    else verdict="rerun=owner reason=the workflow was not checked (no --run-id or --workflow-file)"
+    fi
+    if [ "$verdict" = "rerun=ok" ]; then
+      add "RETRY"
+    else
+      add "ASK_OWNER reason=${verdict#rerun=owner reason=}"
+      [ "$retry" != pending ] || retry=fail    # nothing is run again, so the failure stands
+    fi
     if [ "$kb_open" = 1 ]; then
       task_actions "" fix
     elif [ "$retry" = fail ] || [ "$conf" = unconfirmed ]; then

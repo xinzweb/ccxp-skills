@@ -10,7 +10,7 @@ Run root cause analysis on a GitHub Actions failure that was announced in Slack,
 /ci alert https://example-workspace.slack.com/archives/C000EXAMPLE/p1600000000000000
 ```
 
-One alert per invocation.
+One alert per invocation. `--no-rerun` after it is handed to `/rca` (a read-only caller, `/ci check`).
 
 - Permalink: _Copy link_ on the message's "more actions" menu.
 - A job that holds no URL passes the pair instead: `/ci alert C000EXAMPLE 1600000000.000000`.
@@ -66,7 +66,7 @@ This is the functional equivalent of a `:eyes:` reaction: it tells the channel t
 
 ### 4. Run RCA
 
-Delegate to `/rca <run-id> --repo <owner/repo> --no-post` (the repo from step 2's guard; `--no-post` suppresses `/rca` §5.5's channel-root Slack post — step 5 below is the one and only post, in the thread). That skill handles:
+Delegate to `/rca <run-id> --repo <owner/repo> --no-post`, plus `--no-rerun` when this verb got it (the repo from step 2's guard; `--no-post` suppresses `/rca` §5.5's channel-root Slack post — step 5 below is the one and only post, in the thread). That skill handles:
 
 - Run lookup (`gh run view`)
 - Failed job + step identification
