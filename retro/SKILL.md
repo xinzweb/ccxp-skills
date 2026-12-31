@@ -21,7 +21,7 @@ Improve the engineering process and product quality over time through structured
 
 ## Configuration
 
-Optional env vars (no adopting-team default baked in; see README Prerequisites). 
+Optional env vars (no adopting-team default baked in; see README Prerequisites).
 
 Ask for each by name: `bash <skills-root>/ccxp/scripts/ritual-job.sh setting <NAME>` prints it (the environment, then the `.env` files), exit 3 when unset. Never open or print an `.env` file: it holds tokens and webhooks.
 
