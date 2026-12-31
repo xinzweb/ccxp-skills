@@ -5,9 +5,11 @@
 # A PR is held when ANY of:
 #   - it is a draft;
 #   - it carries the label `hold` (case-insensitive, whole name);
-#   - its title or body has an explicit hold statement: a LINE that STARTS with
-#     "Not for merge", "Do not merge", "Don't merge" or "Hold" (see below), after the
-#     markdown dressing a line may carry (list marker, heading #, bold/italic, [ or ( ).
+#   - its title or body has an explicit hold statement: "Not for merge", "Do not merge",
+#     "Don't merge" or "Hold" (see below) at the START of a line, of a table cell or of a
+#     sentence after . ! ?, or in the title after [ or ( (the scope of fix(x): is not one).
+#     Before the words may stand markdown dressing (list marker, heading #, bold/italic,
+#     [ or ( ), "please"/"pls", "WIP"/"Draft", and "Note:", "Important:" or "Warning:".
 #     Ignored, so that prose about the feature never trips it: fenced code blocks,
 #     inline code, `>` quoted lines, HTML comments that close (on their line, or later when
 #     the `<!--` starts its line; an opener that nothing closes hides nothing). "on hold" in
@@ -25,10 +27,11 @@
 set -uo pipefail
 GH_SH="${GH_SH:-gh}"
 
-# hold-gate-text: stdin markdown -> the lowercased lines that can carry a statement.
+# hold-gate-text [1 for the title]: stdin markdown -> lowercased, every piece of a line where a
+# statement may begin.
 function hold-gate-text() {
   # a non-breaking space reads as a space (done here: only gawk takes the octal escape in a regex)
-  LC_ALL=C sed "s/$(printf '\302\240')/ /g" | awk '
+  LC_ALL=C sed "s/$(printf '\302\240')/ /g" | awk -v title="${1:-0}" '
     # where a run of exactly n backticks closes an inline code span in s, 0 when nowhere
     function closes(s, n,    at) {
       for (at = 1; match(substr(s, at), /`+/); at += RSTART + RLENGTH - 1)
@@ -70,7 +73,19 @@ function hold-gate-text() {
         }
         out = out s
         if (out ~ /^[[:space:]]*>/) continue
-        gsub(/[ \t]+/, " ", out); print tolower(out)
+        gsub(/[ \t]+/, " ", out); low = tolower(out)
+        if (low !~ /hold|merg/) continue
+        # a statement may begin at a table cell, after a sentence end, and in a title after a bracket
+        t = low; gsub(/e\.g\.|i\.e\./, "eg", t)   # their full stops end no sentence
+        k = split(t, cell, "|")
+        for (j = 1; j <= k; j++) {
+          m = split(cell[j], sentence, /[.!?]([")*_]|\])* +/)
+          for (i = 1; i <= m; i++) print sentence[i]
+        }
+        if (title) {
+          t = low; sub(/^ *[a-z]+\([^) ]*\)!?:/, "", t)   # fix(hold): names a part, it holds nothing
+          while (match(t, /[\[(]/)) { t = substr(t, RSTART + 1); print t }
+        }
       }
     }
   '
@@ -83,10 +98,13 @@ function hold-gate-statement() {
   local punct='[]):.,;!–—(…]|-'
   local nfm="^(not for merg(e|ing)|do not merge|don.{1,3}t merge)(\\*|_)*([[:space:]]*\$|[[:space:]]*(${punct})|[[:space:]]+(until|before|pending|yet|now|this|it|them|without|into|to|if|after|while|unless|because|for)${tail})"
   local hold="^hold(\\*|_)*([[:space:]]*\$|[[:space:]]*[]):.!–—(…]|[[:space:]]+-|[[:space:]]+(until|off|pending)${tail})"
+  # what may stand before the words: markdown dressing, a please, a wip, draft or note mark
+  local please='(please|pls),?(\*|_)*[[:space:]]'
+  local mark='(wip|draft)(\*|_)*([[:space:]]*[]):]|[[:space:]]+-|[[:space:]])|(note|important|warning)(\*|_)*:'
+  local dress="^([[:space:]]|\\[[ xX]\\]|[-*+]|[0-9]+[.)]|#+|_|\\[|\\(|${please}|${mark})"
   while IFS= read -r line; do
     rest="$line"
-    # strip markdown dressing: list markers, heading #, emphasis, opening [ or (
-    while [[ "$rest" =~ ^([[:space:]]|\[[\ xX]\]|[-*+]|[0-9]+[.\)]|#+|_|\[|\() ]]; do
+    while [[ "$rest" =~ $dress ]]; do
       rest="${rest#"${BASH_REMATCH[0]}"}"
     done
     if [[ "$rest" =~ $nfm ]] || [[ "$rest" =~ $hold ]]; then
@@ -111,7 +129,7 @@ function hold-gate-main() {
     echo "hold-gate: PR #$pr is held: it carries the \`hold\` label. The owner removes the label to lift the hold." >&2; return 31
   fi
   # title and body one by one: nothing opened in the title reaches into the body
-  text="$(jq -r '.title // ""' <<<"$view" | hold-gate-text && jq -r '.body // ""' <<<"$view" | hold-gate-text)" || return 32
+  text="$(jq -r '.title // ""' <<<"$view" | hold-gate-text 1 && jq -r '.body // ""' <<<"$view" | hold-gate-text)" || return 32
   if hit="$(hold-gate-statement <<<"$text")"; then
     echo "hold-gate: PR #$pr is held: its title or body says \"$hit\". The owner deletes that line to lift the hold." >&2; return 31
   fi
