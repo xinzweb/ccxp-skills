@@ -24,6 +24,7 @@
 # Env: GH_SCRIPT overrides gh.
 
 _OH_REPO="" _OH_DEFAULT="" _OH_LS="" _OH_REMOTES=()
+_OH_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"   # at load time: a caller may cd later
 
 # _oh_prepare <repo>: fetch every remote once per repo; 11 when origin cannot be read. Call it
 # outside $( ) when several questions follow, so that one fetch serves them all.
@@ -49,41 +50,54 @@ function _oh_prepare() {
 }
 
 # _oh_patches_in <repo> <upstream> <tip>: every commit of <tip> is in <upstream>, as itself or
-# as the same patch. A merge commit has no patch to compare, so it never counts.
+# as the same patch. Both of git's answers must agree: `cherry` knows binary files but ignores
+# white space, `patch-id --verbatim` keeps it. A merge commit has no patch, so it never counts.
 function _oh_patches_in() {
-  local repo="$1" up="$2" tip="$3" merges cherry
+  local repo="$1" up="$2" tip="$3" merges cherry count mine theirs
   [[ -n "$up" ]] || return 1
   merges="$(git -C "$repo" rev-list --merges --count "$up..$tip" 2>/dev/null)" || return 1
   [[ "$merges" == 0 ]] || return 1
   cherry="$(git -C "$repo" cherry "$up" "$tip" 2>/dev/null)" || return 1
-  ! grep -q '^+' <<<"$cherry"
+  ! grep -q '^+' <<<"$cherry" || return 1
+  count="$(git -C "$repo" rev-list --count "$up..$tip" 2>/dev/null)" || return 1
+  mine="$(_oh_patch_ids "$repo" "$up..$tip")" || return 1
+  [[ "$count" == "$(grep -c . <<<"$mine")" || "$count" == 0 ]] || return 1
+  theirs="$(_oh_patch_ids "$repo" "$tip..$up")" || return 1
+  [[ -z "$(comm -23 <(grep . <<<"$mine" | sort -u) <(grep . <<<"$theirs" | sort -u))" ]]
+}
+
+function _oh_patch_ids() {
+  git -C "$1" log -p --no-merges --no-ext-diff --no-textconv --full-index --format='commit %H' "$2" 2>/dev/null \
+    | git patch-id --verbatim | cut -d' ' -f1
+  [[ "${PIPESTATUS[0]}${PIPESTATUS[1]}" == 00 ]]
 }
 
 # _oh_commit <repo> <oid> <branch or "">: 0 it exists elsewhere, 10 only here, 11 cannot tell.
 function _oh_commit() {
-  local repo="$1" tip="$2" branch="$3" only prs err num head _url
+  local repo="$1" tip="$2" branch="$3" only prs err num head
   _oh_prepare "$repo" || return 11
   only="$(git -C "$repo" rev-list "$tip" --not "${_OH_REMOTES[@]}" 2>/dev/null)" \
     || { echo "cannot read its commits"; return 11; }
   [[ -n "$only" ]] || return 0
   awk -v t="$tip" '$1==t{f=1} END{exit !f}' <<<"$_OH_LS" && return 0
   _oh_patches_in "$repo" "$_OH_DEFAULT" "$tip" && return 0
-  if [[ -n "$branch" ]]; then
-    err="$(mktemp)" || { echo "cannot make a temporary file"; return 11; }
-    if ! prs="$(cd "$repo" && "${GH_SCRIPT:-gh}" pr list --head "$branch" --state merged --limit 30 --json number,headRefOid,url 2>"$err")" \
-      || ! prs="$(jq -r '.[] | "\(.number) \(.headRefOid) \(.url)"' <<<"$prs" 2>>"$err")"; then
-      echo "cannot ask gh about merged pull requests: $(tr '\n' ' ' <"$err")"
-      command rm -f "$err"; return 11
-    fi
-    command rm -f "$err"
-    while read -r num head _url; do
-      [[ -n "$head" ]] || continue
-      git -C "$repo" cat-file -e "$head^{commit}" 2>/dev/null \
-        || git -C "$repo" fetch -q origin "refs/pull/$num/head" >/dev/null 2>&1 || continue
-      git -C "$repo" merge-base --is-ancestor "$tip" "$head" 2>/dev/null && return 0
-      _oh_patches_in "$repo" "$head" "$tip" && return 0
-    done <<<"$prs"
+  # a branch is looked up by its name, a detached HEAD by its commit
+  local -a by=(--search "$tip")
+  [[ -z "$branch" ]] || by=(--head "$branch")
+  err="$(mktemp)" || { echo "cannot make a temporary file"; return 11; }
+  if ! prs="$(cd "$repo" && "${GH_SCRIPT:-gh}" pr list "${by[@]}" --state merged --limit 30 --json number,headRefOid 2>"$err")" \
+    || ! prs="$(jq -r '.[] | "\(.number) \(.headRefOid)"' <<<"$prs" 2>>"$err")"; then
+    echo "cannot ask gh about merged pull requests: $(tr '\n' ' ' <"$err")"
+    command rm -f "$err"; return 11
   fi
+  command rm -f "$err"
+  while read -r num head; do
+    [[ -n "$head" ]] || continue
+    git -C "$repo" cat-file -e "$head^{commit}" 2>/dev/null \
+      || git -C "$repo" fetch -q origin "refs/pull/$num/head" >/dev/null 2>&1 || continue
+    git -C "$repo" merge-base --is-ancestor "$tip" "$head" 2>/dev/null && return 0
+    _oh_patches_in "$repo" "$head" "$tip" && return 0
+  done <<<"$prs"
   echo "$(grep -c . <<<"$only") commit(s) exist only here (newest $(git -C "$repo" log -1 --format='%h "%s"' "$tip"))"
   return 10
 }
@@ -117,11 +131,21 @@ function oh_delete_gone() {
   done 6<<<"$list"
 }
 
+# _oh_gitlinks <worktree>: the recorded submodules and nested repositories, with .gitmodules or not.
+function _oh_gitlinks() {
+  git -C "$1" -c core.quotePath=false ls-files -s 2>/dev/null | sed -n 's/^160000 [0-9a-f]* 0\t//p'
+}
+
 # _oh_files <worktree>: changed or untracked files, or a half-done git operation.
 function _oh_files() {
   local p="$1" st gd f
   st="$(git -C "$p" -c core.quotePath=false status --porcelain --untracked-files=all --ignore-submodules=none 2>/dev/null)" \
     || { echo "cannot read the status of $p"; return 11; }
+  # " M <submodule>" is not a file of this repository: a pull moved the recorded commit, or the
+  # submodule holds something, and _oh_submodules asks inside it
+  while IFS= read -r f; do
+    [[ -n "$f" ]] && st="$(grep -vxF " M $f" <<<"$st" || true)"
+  done < <(_oh_gitlinks "$p")
   if [[ -n "$st" ]]; then
     echo "$(grep -c . <<<"$st") uncommitted or untracked file(s) in $p: $(sed -n '1,3s/^...//p' <<<"$st" | paste -sd ' ' -)"
     return 10
@@ -159,17 +183,18 @@ function _oh_refs() {
 
 # _oh_submodules <worktree>: a submodule's own repository goes with the worktree.
 function _oh_submodules() {
-  local p="$1" list sub why rc
-  list="$(git -C "$p" submodule foreach --quiet --recursive 'echo "$toplevel/$sm_path"' 2>/dev/null)" \
-    || { echo "cannot read the submodules of $p"; return 11; }
-  while IFS= read -r sub <&3; do
-    [[ -n "$sub" ]] || continue
+  local p="$1" links path sub why rc
+  links="$(_oh_gitlinks "$p")" || { echo "cannot read the submodules of $p"; return 11; }
+  while IFS= read -r path <&3; do
+    sub="$p/$path"
+    [[ -n "$path" && -e "$sub/.git" ]] || continue
     rc=0
     why="$(_oh_files "$sub")" || rc=$?
     [[ "$rc" != 0 ]] || why="$(_oh_detached "$sub")" || rc=$?
     [[ "$rc" != 0 ]] || why="$(_oh_refs "$sub")" || rc=$?
+    [[ "$rc" != 0 ]] || why="$(_oh_submodules "$sub")" || rc=$?
     [[ "$rc" == 0 ]] || { echo "submodule $sub: $why"; return "$rc"; }
-  done 3<<<"$list"
+  done 3<<<"$links"
 }
 
 function oh_worktree() {
@@ -192,7 +217,7 @@ function oh_clone() {
 
 # oh_trash <label> <path>: a removal that can be taken back.
 function oh_trash() {
-  local trash="${CCXP_TRASH_SH:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/agent-pairing/scripts/trash.sh}"
+  local trash="${CCXP_TRASH_SH:-$_OH_DIR/../agent-pairing/scripts/trash.sh}"
   bash "$trash" --label "$1" "$2" >&2 && [[ ! -e "$2" ]]
 }
 

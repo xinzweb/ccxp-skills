@@ -33,12 +33,13 @@ setup() {
 #!/usr/bin/env bash
 # pr list --head <b> --state <s> ...: the merged pull requests recorded in $FAKE_PRS
 [[ "${FAKE_GH_FAIL:-}" == 1 ]] && { echo "gh: not logged in" >&2; exit 4; }
-head="" state=""
+head="" state="" search=""
 while [[ $# -gt 0 ]]; do
-  case "$1" in --head) head="$2"; shift 2 ;; --state) state="$2"; shift 2 ;; *) shift ;; esac
+  case "$1" in --head) head="$2"; shift 2 ;; --state) state="$2"; shift 2 ;; --search) search="$2"; shift 2 ;; *) shift ;; esac
 done
 [[ "$state" == merged ]] || { echo '[]'; exit 0; }
-awk -v b="$head" 'BEGIN{printf "["} $1==b{printf "%s{\"number\":%s,\"headRefOid\":\"%s\",\"url\":\"https://example.test/pull/%s\"}", (n++?",":""), $2, $3, $2} END{print "]"}' "$FAKE_PRS"
+# a search by commit may name any pull request: the caller checks what each one holds
+awk -v b="$head" -v s="$search" 'BEGIN{printf "["} $1==b || s!=""{printf "%s{\"number\":%s,\"headRefOid\":\"%s\",\"url\":\"https://example.test/pull/%s\"}", (n++?",":""), $2, $3, $2} END{print "]"}' "$FAKE_PRS"
 GH
   chmod +x "$GH_SCRIPT"
 }
@@ -355,4 +356,93 @@ mk_job_clone() { JOB="$BATS_TEST_TMPDIR/job"; git clone -q "$ORIGIN" "$JOB"; git
   ! grep -nE 'rm -r' "$REPO_ROOT/autopilot/SKILL.md"
   grep -q 'only-here.sh remove-clone <' "$REPO_ROOT/autopilot/SKILL.md"
   grep -q 'only-here.sh remove-clone --aside' "$REPO_ROOT/autopilot/SKILL.md"
+}
+
+# --- found by the review of the change ---------------------------------------
+
+@test "prune: a local commit that differs only in indentation is not taken for the merged one" {
+  git -C "$CLONE" checkout -q -b mine
+  printf 'b()\n' > "$CLONE/code.py"; git -C "$CLONE" add code.py; git -C "$CLONE" commit -qm code
+  git -C "$CLONE" checkout -q main
+  push_branch mine; server_merge mine 1 squash
+  git -C "$CLONE" checkout -q mine
+  printf '    b()\n' > "$CLONE/code.py"; git -C "$CLONE" commit -qam code --amend
+  git -C "$CLONE" checkout -q main
+  cd "$CLONE"
+  run bash "$CB" prune
+  [ "$status" -eq 0 ]
+  has_branch mine
+}
+
+@test "release: a detached HEAD that the merged pull request holds is released" {
+  p="$(acquire)"
+  git -C "$p" checkout -q --detach
+  commit "$p" d.txt "pr fix"
+  git -C "$p" push -q origin HEAD:refs/heads/prbranch
+  git -C "$SERVER" fetch -q origin; git -C "$SERVER" checkout -q -b prbranch origin/prbranch
+  commit "$SERVER" more.txt "one more on the pull request"; git -C "$SERVER" push -q origin prbranch
+  server_merge prbranch 6 squash
+  run bash "$SI" release "$p"
+  [ "$status" -eq 0 ]
+  [ ! -e "$p" ]
+}
+
+@test "release: an ignored file is trashed even when the user hides untracked files" {
+  p="$(acquire)"
+  git -C "$CLONE" config status.showUntrackedFiles no
+  echo 'local.conf' >> "$CLONE/.git/info/exclude"
+  echo "only copy" > "$p/local.conf"
+  run bash "$SI" release "$p"
+  [ "$status" -eq 0 ]
+  [ -n "$(find "$HOME/.Trash" -name local.conf)" ]
+}
+
+@test "remove-clone: a nested repository recorded without .gitmodules does not keep a clean clone" {
+  git -C "$SERVER" checkout -q main
+  git -C "$SERVER" update-index --add --cacheinfo "160000,$(git -C "$SERVER" rev-parse HEAD),vendor"
+  git -C "$SERVER" commit -qm gitlink; git -C "$SERVER" push -q origin main
+  mk_job_clone
+  run bash "$OH" remove-clone "$JOB"
+  [ "$status" -eq 0 ]
+  [ ! -e "$JOB" ]
+}
+
+# a submodule whose recorded commit moves after the clone was made
+mk_submodule_clone() {
+  SUB_ORIGIN="$BATS_TEST_TMPDIR/sub.git"; git init -q --bare -b main "$SUB_ORIGIN"
+  git clone -q "$SUB_ORIGIN" "$BATS_TEST_TMPDIR/subw" 2>/dev/null; git_identity "$BATS_TEST_TMPDIR/subw"
+  git -C "$BATS_TEST_TMPDIR/subw" checkout -q -b main
+  commit "$BATS_TEST_TMPDIR/subw" s.txt one; git -C "$BATS_TEST_TMPDIR/subw" push -q origin main
+  git -C "$SERVER" checkout -q main
+  git -C "$SERVER" -c protocol.file.allow=always submodule --quiet add "$SUB_ORIGIN" lib
+  git -C "$SERVER" commit -qm sub; git -C "$SERVER" push -q origin main
+  JOB="$BATS_TEST_TMPDIR/job"
+  git -c protocol.file.allow=always clone -q --recurse-submodules "$ORIGIN" "$JOB"; git_identity "$JOB"; git_identity "$JOB/lib"
+  commit "$BATS_TEST_TMPDIR/subw" s.txt two; git -C "$BATS_TEST_TMPDIR/subw" push -q origin main
+  git -C "$SERVER/lib" pull -q origin main; git -C "$SERVER" commit -qam bump; git -C "$SERVER" push -q origin main
+  git -C "$JOB" pull -q --no-recurse-submodules
+}
+
+@test "remove-clone: a submodule left behind by a pull does not keep the clone" {
+  mk_submodule_clone
+  run bash "$OH" remove-clone "$JOB"
+  [ "$status" -eq 0 ]
+  [ ! -e "$JOB" ]
+}
+
+@test "remove-clone: an unpushed commit inside a submodule keeps the clone" {
+  mk_submodule_clone
+  commit "$JOB/lib" mine.txt "submodule work"
+  run bash "$OH" remove-clone "$JOB"
+  [ "$status" -eq 10 ]
+  [ -d "$JOB" ]
+  [[ "$output" == *"submodule"*"only here"* ]]
+}
+
+@test "Phase 0: run by a relative path on another repo" {
+  branch_with_commit shipped s.txt; push_branch shipped; server_merge shipped 2 squash
+  cd "$REPO_ROOT"
+  run bash ccxp/scripts/sync-and-prune-branches.sh --repo "$CLONE" --skills-dir "$CLONE"
+  [ "$status" -eq 0 ]
+  ! has_branch shipped
 }

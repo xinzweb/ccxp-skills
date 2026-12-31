@@ -118,7 +118,9 @@ function ws_release() {
 # check stops it. Ignored files and submodules would be deleted with it: then use the Trash.
 function _ws_remove() {
   local root="$1" path="$2" extra
-  extra="$(git -C "$path" status --porcelain --ignored 2>/dev/null; git -C "$path" submodule status 2>/dev/null)" || return 1
+  # --untracked-files: a user's status.showUntrackedFiles=no must not hide the ignored files
+  extra="$(git -C "$path" status --porcelain --untracked-files=normal --ignored 2>/dev/null)" || return 1
+  extra+="$(_oh_gitlinks "$path")"
   if [[ -z "$extra" ]]; then
     git -C "$root" worktree remove "$path" >&2
   else

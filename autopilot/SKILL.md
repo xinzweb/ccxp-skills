@@ -13,7 +13,7 @@ While `on`, keep running `/drive` one task after another, using `ScheduleWakeup`
 Exactly one of these (case-insensitive; `config` takes its own sub-arguments, nothing else is accepted). There is no duration argument and no resume token.
 
 - `on` — start the loop, or (when already on) run the next cycle if one is due. Binds the active repo (target and binding: `binding.md`).
-- `off` — stop the loop and remove the dispatch clone (one that holds work found nowhere else stays). Phase 0.1.
+- `off` — stop the loop and remove the dispatch clone (one with work found nowhere else stays). Phase 0.1.
 - `pause` / `resume` — stop dispatching but keep the clone and state / continue. Phase 0.1.
 - `status` — read-only report. Phase 0.
 - `config [show]` / `config set <key> <value>` / `config reset [<key>]` — view or change the settings in the config file. Phase 0.2. It reads and writes only that file: it never starts, stops, pauses or dispatches the loop and never calls `ScheduleWakeup`.

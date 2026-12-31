@@ -31,13 +31,16 @@
 #                       a note; an explicit --skills-dir is always enforced.
 set -euo pipefail
 
+# resolved before any cd: the script may be run by a relative path
+script_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+
 # Default: the shared ccxp-skills checkout containing this very script.
 # This script physically lives at <ccxp-skills>/ccxp/scripts/, so two levels
 # up from its own directory ($BASH_SOURCE) is always the repo root —
 # regardless of $HOME, how this repo was installed (plain clone, plugin
 # cache, cron box, interactive clone), or whether ~/.claude/skills exists or
 # points somewhere unrelated (T20260925-159860).
-skills_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+skills_dir="$script_root"
 skills_dir_explicit=0
 worktrees=0
 repo="."
@@ -125,7 +128,7 @@ fi
 
 # 3. Delete local branches whose remote tracking ref is gone, unless one holds work found nowhere else
 # shellcheck source=_worktree/only-here.sh
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/_worktree/only-here.sh"
+source "$script_root/_worktree/only-here.sh"
 CURRENT=$(git branch --show-current)
 DEFAULT=$(git remote show origin 2>/dev/null | sed -n 's/.*HEAD branch: //p')
 STALE=$(git for-each-ref --format='%(refname:short) %(upstream:track)' refs/heads \
@@ -142,5 +145,5 @@ fi
 
 # 4. Opt-in: report stale worktrees (dry run; the sweep never removes without --apply)
 if [ "$worktrees" -eq 1 ]; then
-  bash "$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/_repos/worktrees.sh" sweep --repo . || true
+  bash "$script_root/_repos/worktrees.sh" sweep --repo . || true
 fi

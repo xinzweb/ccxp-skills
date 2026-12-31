@@ -94,15 +94,16 @@ run_pr_verified() {
 
   _oh_prepare . >/dev/null || die "cannot fetch origin: nothing deleted"
 
+  gh_err="$(mktemp)"
   printf 'BRANCH\tSTATUS\tPR\n'
   while IFS= read -r b <&7; do
     [ -n "$b" ] || continue
     [ "$b" != "$default" ] || continue
     # the answer of gh is read, never assumed: a failed call stops the sweep
-    gh_err="$(mktemp)"
     if ! res="$("$GH_SCRIPT" pr list --head "$b" --state merged --json number,url,headRefOid 2>"$gh_err")" \
       || ! res="$(jq -r '.[0] | select(.) | "\(.number) \(.url)"' <<<"$res" 2>>"$gh_err")"; then
       cat "$gh_err" >&2
+      command rm -f "$gh_err"
       die "gh could not list the merged pull requests of $b: it and the rest are kept"
     fi
     if [ -z "$res" ]; then
@@ -129,6 +130,7 @@ run_pr_verified() {
       printf '%s\tERROR: could not delete\t#%s %s\n' "$b" "$num" "$url"
     fi
   done 7<<<"$candidates"
+  command rm -f "$gh_err"
 
   echo
   echo "Current branch: $default"
