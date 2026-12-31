@@ -97,7 +97,7 @@ It prints the `mrkdwn` reply (`*RCA — <workflow> run <run-id>*` header, Error 
 
 The reply escapes `&`, `<`, `>` as Slack requires and swaps backticks in the error for `'`.
 
-Before posting, check the rendered reply for customer names: write it to a temp file and run `python3 <skills-root>/gcpr/scripts/sensitivity_check.py --text-only --text-file <file>` (a `HIT`: use the alias or "a customer", then render again).
+Before posting, check the rendered reply for customer names: write it to a temp file and run `python3 <skills-root>/gcpr/scripts/sensitivity_check.py --text-only --text-file <file>` (a `HIT`: use the alias or "a customer", then render again; any other non-zero exit: do not post).
 
 Keep it compact. A Slack thread reply is for a quick read, not the full transcript — the run URL is the escape hatch for anyone who wants the raw logs.
 

@@ -521,3 +521,99 @@ Task: https://github.com/o/r/blob/main/dev/TODO/T20000101-000001-x.md
     grep -qE "^ +$v\) " "$PREP"
   done
 }
+
+# ---- prepush: the gate before anything is published (T20261231-333234) ------
+
+_glpat() { printf 'gl''pat-Ab12Cd34Ef56Gh78Ij90'; }
+_feature() { git checkout -q -b feat-x; }
+
+@test "prepush: a hand-made commit with a secret blocks, with file and rule, never the value" {
+  _feature; echo "t=$(_ghp)" > conf.sh; _commit add
+  echo ok > conf.sh; _commit remove
+  _prep prepush --base main
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"BLOCK conf.sh"*"github-token"* && "$output" == *"PREPUSH=blocked"* ]]
+  [[ "$output" != *"$(_ghp)"* ]]
+}
+
+@test "prepush: a secret in a commit message, the PR text or a GitLab token blocks" {
+  _feature; git commit -q --allow-empty -m "tried $(_ghp)"
+  _prep prepush --base main
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"message:1 github-token"* ]]
+  git reset -q --hard main
+  echo "uses $(_glpat)" > "$BATS_TEST_TMPDIR/pr.md"
+  _prep prepush --base main --message-file "$BATS_TEST_TMPDIR/pr.md"
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"gitlab-token"* && "$output" != *"$(_glpat)"* ]]
+}
+
+@test "prepush: a name in a commit or in the PR text blocks" {
+  _feature; echo "met Zorblax" > n.md; _commit note
+  SENSITIVE_NAMES_DENYLIST=Zorblax _prep prepush --base main
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"HIT n.md:1"* && "$output" != *Zorblax* ]]
+  git reset -q --hard main
+  echo "for Zorblax" > "$BATS_TEST_TMPDIR/pr.md"
+  SENSITIVE_NAMES_DENYLIST=Zorblax _prep prepush --base main --message-file "$BATS_TEST_TMPDIR/pr.md"
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+}
+
+@test "prepush: a check that cannot run blocks (bad base, unreadable text, wrong list path)" {
+  _feature; echo a > a.txt; _commit a
+  _prep prepush --base nope
+  [ "$status" -eq 2 ]
+  _prep prepush --base main --message-file "$BATS_TEST_TMPDIR/absent"
+  [ "$status" -eq 2 ]
+  SENSITIVE_NAMES_DENYLIST_FILE="$BATS_TEST_TMPDIR/absent" _prep prepush --base main
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"PREPUSH=blocked"* ]]
+}
+
+@test "prepush: ordinary work passes: trailers, links, a merge of main, a dirty working file" {
+  _feature
+  printf 'const user = "x"\n# uses $GH_TOKEN from the environment\n' > a.sh
+  git add -A
+  git commit -q -m "fix: token handling" -m "Co-Authored-By: Someone <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01AbCdEfGhIjKlMnOpQrStUv"
+  git checkout -q main; echo "t=$(_ghp)" > old.sh; _commit old-on-main
+  git checkout -q feat-x; git merge -q --no-edit main
+  echo "t=$(_ghp)" > not-committed.sh
+  printf 'fix: token handling\n\nSet `GH_TOKEN` first.\n' > "$BATS_TEST_TMPDIR/pr.md"
+  _prep prepush --base main --message-file "$BATS_TEST_TMPDIR/pr.md"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"PREPUSH=clean"* ]]
+}
+
+@test "prepush: only what the push adds is judged, not what a touched file already held" {
+  printf 'one\nfixture=%s\n' "$(_ghp)" > tests.sh; echo 'a page' > secrets.md; _commit held-on-main
+  _feature
+  echo two >> tests.sh; echo more >> secrets.md; git mv tests.sh moved.sh; _commit touch
+  echo 'another page' > credentials.md; _commit page
+  _prep prepush --base main
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  echo "t=$(_ghp)" >> moved.sh; _commit add
+  _prep prepush --base main
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"BLOCK moved.sh ("*"):4 github-token"* ]] || { echo "$output"; return 1; }
+}
+
+@test "prepush: a new key, env or credentials file and a new binary are blocked by what they are" {
+  _feature; : > credentials.json; : > .env.local; printf 'a\0b\n' > blob.bin; _commit files
+  _prep prepush --base main
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"BLOCK credentials.json credential-file"* ]] || { echo "$output"; return 1; }
+  [[ "$output" == *"BLOCK .env.local env-file"* ]]
+  [[ "$output" == *"BLOCK blob.bin ("*") unscannable-binary"* ]]
+}
+
+@test "land.md: every state that pushes goes through the prepush gate first" {
+  local land="$REPO_ROOT/pr/verbs/land.md" gate push
+  gate="$(grep -n 'gcpr-prep.sh prepush' "$land" | head -1 | cut -d: -f1)"
+  push="$(grep -n '^git push' "$land" | head -1 | cut -d: -f1)"
+  [ -n "$gate" ]
+  [ -n "$push" ]
+  [ "$gate" -lt "$push" ]
+  # no state pushes past it: each one that pushes names step 5, which opens with the gate
+  grep -E '^- \*\*`ahead-pr:<n>`\*\*' "$land" | grep -q 'step 5'
+}

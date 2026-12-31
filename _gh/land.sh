@@ -15,7 +15,9 @@
 #   --message  commit message; a Co-Authored-By trailer is the caller's job
 #   Only the listed paths are staged (scope discipline: nothing else in the
 #   working tree is touched). Exits 3 without side effects when none of them
-#   has changes (nothing to land).
+#   has changes (nothing to land). Before the push, `gcpr-prep.sh prepush`
+#   checks the commits, the title and the body for secrets and deny-listed
+#   names: on any finding it exits 5 and nothing is pushed (the commit stays).
 # Env: LAND_GIT / LAND_GH override the git / gh commands (default: bare git / gh;
 # the ccxp-gh links pick the right account for the repo).
 set -euo pipefail
@@ -78,6 +80,18 @@ function land() {
   fi
   git add -- "$@"
   git commit -q -m "$message" -- "$@"
+
+  # title and body are published too: gate them with the commits (shown only when it blocks)
+  local text report
+  text="$(mktemp)" || { echo "land.sh: no temp file: nothing was pushed" >&2; return 5; }
+  { printf '%s\n%s\n' "$title" "$body"; [[ -z "$body_file" ]] || cat "$body_file"; } >"$text" \
+    || { echo "land.sh: cannot read the PR body: nothing was pushed" >&2; unlink "$text"; return 5; }
+  if ! report="$(bash "$dir/../gcpr/scripts/gcpr-prep.sh" prepush --base "$base" --message-file "$text" 2>&1)"; then
+    unlink "$text"
+    printf '%s\nland.sh: nothing was pushed; the commit stays on %s\n' "$report" "$branch" >&2
+    return 5
+  fi
+  unlink "$text"
   $git_cmd push -q -u origin "$branch" >&2
 
   if [[ -n "$body_file" ]]; then

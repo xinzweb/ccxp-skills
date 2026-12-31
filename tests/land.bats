@@ -70,3 +70,19 @@ EOS
   [ "$(git show --name-only --format= HEAD)" = tracked.md ]
   git diff --cached --name-only | grep -q other.md
 }
+
+@test "a secret, or a name in the PR text, is never pushed (T20261231-333234)" {
+  local fake; fake="gh""p_Ab12Cd34Ef56Gh78Ij90Kl12Mn34Op56"
+  echo "t $fake" >> tracked.md
+  run bash "$LAND" --branch docs/x --message m --title T --body B -- tracked.md
+  [ "$status" -eq 5 ]
+  [[ "$output" == *"BLOCK tracked.md"* && "$output" != *"$fake"* ]]
+  run grep -E "push|pr create" "$FAKE_LOG"
+  [ "$status" -ne 0 ]
+  git checkout -q main
+  echo b >> other.md
+  SENSITIVE_NAMES_DENYLIST=Zorblax run bash "$LAND" --branch docs/y --message m --title "for Zorblax" --body B -- other.md
+  [ "$status" -eq 5 ]
+  run grep -E "push|pr create" "$FAKE_LOG"
+  [ "$status" -ne 0 ]
+}

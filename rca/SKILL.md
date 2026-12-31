@@ -125,7 +125,7 @@ Output a structured report:
 
 ```bash
 bash <skills-root>/labrun-rca/scripts/labrun.sh check-text <file>   # exit 6: a token; take it out and re-check
-python3 <skills-root>/gcpr/scripts/sensitivity_check.py --text-only --text-file <file>   # HIT: use the alias
+python3 <skills-root>/gcpr/scripts/sensitivity_check.py --text-only --text-file <file>   # HIT: use the alias; other non-zero: do not post
 ```
 
 Post it via `slack_send_message` (no Slack MCP, as in a cron tick: `bash <skills-root>/_slack/webapi.sh post <channel_id> <text>`, which needs `SLACK_BOT_TOKEN`; when that is unset or the reply has `ok:false`, print the report and go on) to `#claude-notification`, or the repo's standup/alert channel (`SLACK_STANDUP_CHANNEL`).

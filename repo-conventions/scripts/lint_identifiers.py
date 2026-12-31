@@ -71,10 +71,15 @@ _PRIVATE_IPV4 = re.compile(
     r"|172\.(?:1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3})\b"
 )
 
-# GitHub / AWS-style credential tokens — structural, no company data needed.
+# GitHub (classic and fine-grained), GitLab and AWS credential tokens — structural, no company data needed.
 _CREDENTIAL_TOKEN = re.compile(
-    r"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|AKIA[0-9A-Z]{16})\b"
+    r"\b(?:gh[pousr]_[A-Za-z0-9]{30,}\b|AKIA[0-9A-Z]{16}\b"
+    r"|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20,})"
 )
+
+
+class DenylistError(Exception):
+    """A configured denylist file cannot be read: nothing was checked against it."""
 
 # Personal absolute home-dir paths — /home/<name> where <name> isn't a
 # small generic allowlist: standard CI-runner/container/cloud-image default
@@ -150,13 +155,14 @@ def denylist_from_env():
     """[(term, suggestion_or_None), ...] from INTERNAL_IDENTIFIERS_FILE (a
     path to a newline-delimited file) or INTERNAL_IDENTIFIERS (an inline
     comma/newline-separated value). Each entry is ``term`` or
-    ``term=placeholder``. Unset/empty -> []."""
+    ``term=placeholder``. Unset/empty -> []. A named file that cannot be
+    read raises DenylistError."""
     path = os.environ.get("INTERNAL_IDENTIFIERS_FILE")
     if path:
         try:
             raw = Path(path).read_text(encoding="utf-8")
-        except OSError:
-            raw = ""
+        except (OSError, UnicodeDecodeError):
+            raise DenylistError("INTERNAL_IDENTIFIERS_FILE cannot be read: nothing was checked")
     else:
         raw = os.environ.get("INTERNAL_IDENTIFIERS", "")
     entries = []
@@ -307,7 +313,11 @@ def main(argv=None):
     ap.add_argument("repo_path", nargs="?", default=".")
     args = ap.parse_args(argv)
 
-    denylist = denylist_from_env()
+    try:
+        denylist = denylist_from_env()
+    except DenylistError as e:
+        print(f"❌ {e}")
+        return 2
     private_repos = private_repos_from_env()
     own_slug = None if args.no_own_repo_exclusion else repo_slug(args.repo_path)
 

@@ -38,8 +38,8 @@ A clean tree doesn't mean there's nothing left to do: `assess` also checks wheth
 
 - **`clean-main`** (on `main`, nothing ahead) or **`clean-no-commits`** (feature branch, nothing ahead): genuinely nothing to do. Stop and tell the user "nothing to commit".
 - **`dirty`**: continue with steps 1.5-4. With `PR=<n>`: push to that branch (step 5), skip step 6, hand off `/pr address <n>`.
-- **`ahead-no-pr`**: skip steps 2-4 (nothing to group/commit). On the default branch, make the branch first (step 3): never push it. Then run `secrets-check --base main` (step 2) over the committed work (it must come back clean), then step 5 (push), step 6 (create PR), step 7 (hand off to `/pr address`).
-- **`ahead-pr:<n>`**: don't create a duplicate. Push the branch (step 5), report that PR's URL and hand off directly to `/pr address <n>`.
+- **`ahead-no-pr`**: skip steps 2-4 (nothing to group/commit). On the default branch, make the branch first (step 3): never push it. Then step 5 (gate and push), step 6 (create PR), step 7 (hand off to `/pr address`).
+- **`ahead-pr:<n>`**: don't create a duplicate. Gate and push (step 5), report that PR's URL and hand off directly to `/pr address <n>`.
 - **`unknown`** / exit 4 (the PR lookup failed) or exit 2: stop and report; never guess "no PR".
 
 ### 1.5 Doc-lint guard (pre-commit) — catch MD032 before docs reach `main`
@@ -67,7 +67,7 @@ Run `/check secrets` before pushing; advisory, report masked findings, never aut
 Run `bash <skills-root>/gcpr/scripts/gcpr-prep.sh sensitivity-check --base main [--message-file F]` (F = drafted commit/PR text). It scans added lines and commit messages against a private deny-list of customer/partner names: `SENSITIVE_NAMES_DENYLIST_FILE` (path) or `SENSITIVE_NAMES_DENYLIST` (same content inline); newline-separated, whole-word (a name inside Chinese, Japanese or Korean text is found too), case-insensitive.
 
 - Exit 1 prints `HIT <file:line>` and a count, never the term: alias the names (customer A / partner B), re-run, never quote the match.
-- No deny-list: warns and exits 0 (fail-soft); say so in the report.
+- No deny-list: warns and exits 0 (fail-soft); say so in the report. A configured list that cannot be read exits 2: a block, not a skip.
 
 ### 2. Group into logical commits
 
@@ -137,6 +137,14 @@ For each logical group:
 
 **Fresh base (d129):** `bash <skills-root>/_gh/fresh-base.sh check --rebase`; any non-zero exit means stop, never push stale.
 
+**Gate, every state, fail closed:** run it after the last commit; any non-zero exit means no push.
+
+```bash
+bash <skills-root>/gcpr/scripts/gcpr-prep.sh prepush --base <BASE from assess>
+```
+
+It checks every commit the push publishes, hand-made ones too (files and messages), for secrets and deny-listed names.
+
 Plain `git push`: the `ccxp-gh` link as `git` in `~/workspace/.bin` picks the account that has write access (outside `~/workspace` and in CI it is the real git):
 
 ```bash
@@ -188,6 +196,7 @@ Task: https://github.com/<hub-owner>/<hub-repo>/blob/main/dev/TODO/T<id>-<slug>.
 
 Do not move the task file to JOURNAL in this PR — the task file lives in the hub repo, not this one. The `/drive` skill's Phase 7 opens a separate hub-repo PR for the journal move after this target PR merges.
 
+- Write the title to a file `T` too, and gate title and body: `gcpr-prep.sh prepush --base <BASE> --message-file T --message-file "$BODY"`; any non-zero exit means no PR.
 - Use: `gh pr create --title "..." --body-file "$BODY"`
 
 ### 6.5 Task-file Status `Review` — do this before Step 4, not here

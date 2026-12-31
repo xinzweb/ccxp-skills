@@ -21,12 +21,14 @@ SENSITIVE_PII_EMAIL_ALLOW=dom1,dom2) and US SSN-shaped numbers. --text-file F
 scans a whole file (context file, ledger, Slack draft); its path is redacted
 when it matches.
 
-Scope: lines ADDED by the working tree vs HEAD (staged, unstaged, untracked),
-by every commit in <base>..HEAD, and the text of those commit messages plus
-any --message-file (a drafted commit message or PR text).
+Scope: lines ADDED by the working tree and the index vs HEAD (untracked too),
+by every commit in <base>..HEAD (a merge: its own changes), and the text of those
+commit messages plus any --message-file (a drafted commit message or PR text).
+--committed leaves the working tree out: what a push publishes.
 
 Output never contains a term or the matched line: only `HIT <where>` rows and a
-count. Exit 0 clean or not configured (fail-soft, warns on stderr), 1 hits.
+count. Exit 0 clean or not configured (fail-soft, warns on stderr), 1 hits, 2 not
+checked (git failed, a given file or a configured list cannot be read).
 
 Usage: sensitivity_check.py [--base-ref REF] [--message-file F]...
 """
@@ -77,16 +79,19 @@ def load_entries():
         try:
             with open(path, encoding="utf-8") as fh:
                 raw = fh.read()
-        except OSError:
-            print("sensitivity-check: WARNING deny-list file unreadable", file=sys.stderr)
+        except (OSError, UnicodeDecodeError):
+            # a configured list that cannot be read is not "no list": the names were meant to be checked
+            raise DenyListError
     if raw is None:
         raw = os.environ.get("SENSITIVE_NAMES_DENYLIST", "")
     if not raw and not path:
         try:
             with open(DEFAULT_LIST, encoding="utf-8") as fh:
                 raw = fh.read()
-        except OSError:
+        except FileNotFoundError:
             raw = ""
+        except (OSError, UnicodeDecodeError):
+            raise DenyListError
     terms, aliases = [], {}
     for ln in raw.splitlines():
         ln = ln.strip()
@@ -123,6 +128,10 @@ def build_regex(terms):
 
 
 class GitError(Exception):
+    pass
+
+
+class DenyListError(Exception):
     pass
 
 
@@ -187,9 +196,19 @@ def main(argv=None):
     ap.add_argument("--pii", action="store_true")
     ap.add_argument("--text-only", action="store_true",
                     help="check the given files alone, not the repository")
+    ap.add_argument("--committed", action="store_true",
+                    help="what a push publishes: the commits after --base-ref, not the working tree")
     args = ap.parse_args(argv)
+    if args.committed and not args.base_ref:
+        ap.error("--committed needs --base-ref")
 
-    terms, aliases = load_entries()
+    try:
+        terms, aliases = load_entries()
+    except DenyListError:
+        print("SENSITIVITY=blocked reason=deny-list-unreadable")
+        print("sensitivity-check: the configured deny-list cannot be read (check "
+              "SENSITIVE_NAMES_DENYLIST_FILE); names were NOT checked", file=sys.stderr)
+        return 2
     if not terms and not args.pii:
         print("sensitivity-check: WARNING no deny-list configured (set "
               "SENSITIVE_NAMES_DENYLIST_FILE, SENSITIVE_NAMES_DENYLIST or create "
@@ -230,13 +249,17 @@ def main(argv=None):
         if rx.search(path):
             hits.append(f"{label(path)}:name" + (f" ({sha})" if sha else ""))
 
-    def scan_repository():
+    def scan_working_tree():
         rc, _ = git("rev-parse", "--verify", "-q", "HEAD", check=False)
         head = "HEAD" if rc == 0 else EMPTY_TREE
-        _, diff = git("diff", "-U0", "--no-color", "--no-ext-diff", head)
-        for path, ln, text, _ in added_lines(diff):
-            scan(path, ln, text)
-        _, names = git("diff", "--name-only", "-z", "--diff-filter=ACMR", head)
+        names = ""
+        # the index too: a staged line stays staged when the working file is changed back
+        for staged in ((), ("--cached",)):
+            _, diff = git("diff", *staged, "-U0", "--no-color", "--no-ext-diff", head)
+            for path, ln, text, _ in added_lines(diff):
+                scan(path, ln, text)
+            _, more = git("diff", *staged, "--name-only", "-z", "--diff-filter=ACMR", head)
+            names += more
         _, untracked = git("ls-files", "-o", "--exclude-standard", "-z")
         for path in filter(None, (names + untracked).split("\0")):
             scan_name(path)
@@ -254,29 +277,43 @@ def main(argv=None):
             for i, text in enumerate(data.decode("utf-8", "replace").splitlines(), 1):
                 scan(path, i, text)
 
-        if args.base_ref:
-            _, log = git("log", "--no-merges", "-p", "-U0", "--no-color",
-                         "--no-ext-diff", "--format=COMMIT %H", f"{args.base_ref}..HEAD")
-            for path, ln, text, sha in added_lines(log):
-                scan(path, ln, text, sha)
-            _, cnames = git("log", "--no-merges", "--name-only", "-z", "--diff-filter=ACMR",
-                            "--format=", f"{args.base_ref}..HEAD")
-            for path in filter(None, cnames.split("\0")):
-                scan_name(path)
-            _, msgs = git("log", "--format=%h%x1f%B%x1e", f"{args.base_ref}..HEAD")
-            for rec in filter(str.strip, msgs.split("\x1e")):
-                sha, _, body = rec.strip().partition("\x1f")
-                for i, text in enumerate(body.splitlines(), 1):
-                    if rx.search(text):
-                        hits.append(f"commit {sha} message:{i}" + suggest(text))
-                    if args.pii:
-                        for k in pii_kinds(text):
-                            hits.append(f"commit {sha} message:{i} [pii:{k}]")
         return 0
 
+    def scan_commits():
+        span = f"{args.base_ref}..HEAD"
+        # a merge is read for what it changed itself (conflict fixes), not for what it brought in
+        merges = "--diff-merges=remerge"
+        _, log = git("log", merges, "-p", "-U0", "--no-color",
+                     "--no-ext-diff", "--format=COMMIT %H", span)
+        _, cnames = git("log", merges, "--name-only", "-z", "--diff-filter=ACMR",
+                        "--format=", span)
+        # an octopus merge has no remerge diff: compare it with its first parent
+        _, octopus = git("rev-list", "--min-parents=3", span)
+        for sha in octopus.split():
+            _, diff = git("diff", "-U0", "--no-color", "--no-ext-diff", f"{sha}^1", sha)
+            log += f"\nCOMMIT {sha}\n{diff}"
+            _, more = git("diff", "--name-only", "-z", "--diff-filter=ACMR", f"{sha}^1", sha)
+            cnames += more
+        for path, ln, text, sha in added_lines(log):
+            scan(path, ln, text, sha)
+        for path in filter(None, cnames.split("\0")):
+            scan_name(path.strip("\n"))
+        _, msgs = git("log", "--format=%h%x1f%B%x1e", span)
+        for rec in filter(str.strip, msgs.split("\x1e")):
+            sha, _, body = rec.strip().partition("\x1f")
+            for i, text in enumerate(body.splitlines(), 1):
+                if rx.search(text):
+                    hits.append(f"commit {sha} message:{i}" + suggest(text))
+                if args.pii:
+                    for k in pii_kinds(text):
+                        hits.append(f"commit {sha} message:{i} [pii:{k}]")
+
     try:
-        if not args.text_only and scan_repository():
-            return 2
+        if not args.text_only:
+            if not args.committed and scan_working_tree():
+                return 2
+            if args.base_ref:
+                scan_commits()
     except GitError as e:
         print(f"SENSITIVITY=blocked reason=git-{e}-failed")
         return 2

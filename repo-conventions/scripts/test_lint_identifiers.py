@@ -209,6 +209,24 @@ class MainCliTest(unittest.TestCase):
                     self.assertIn(token[:4], out.getvalue())
                     self.assertNotIn(token[:9], out.getvalue())
 
+    def test_fine_grained_and_gitlab_tokens_are_found(self):
+        """T20261231-333234: the classic shape was the only GitHub one."""
+        for token in ("github_" + "pat_11ABCDEFG0" + "q1W2" * 8, "gl" + "pat-Ab12Cd34Ef56Gh78Ij90"):
+            findings = li.find_structural(f"key: {token}\n")
+            self.assertEqual([f.category for f in findings], ["credential-token"], token[:4])
+        self.assertEqual(li.find_structural("the github_pat_ prefix, or glpat- in prose\n"), [])
+
+    def test_a_denylist_file_that_cannot_be_read_fails_the_run(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "doc.md"
+            f.write_text("nothing here\n", encoding="utf-8")
+            out = io.StringIO()
+            with patch.dict(os.environ, {"INTERNAL_IDENTIFIERS_FILE": str(Path(d) / "absent")}, clear=True), \
+                    redirect_stdout(out):
+                rc = li.main(["--changed", str(f)])
+            self.assertEqual(rc, 2)
+            self.assertIn("cannot be read", out.getvalue())
+
     def test_changed_mode_clean_file_passes(self):
         with tempfile.TemporaryDirectory() as d:
             f = Path(d) / "doc.md"

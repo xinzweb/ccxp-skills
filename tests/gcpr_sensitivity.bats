@@ -59,11 +59,51 @@ _commit() { git add -A && git commit -q -m "$1"; }
   [[ "$output" == *"WARNING no deny-list configured"* ]]
 }
 
-@test "sensitivity-check: unreadable deny-list file and no inline list -> fail-soft" {
+@test "sensitivity-check: a configured deny-list that cannot be read blocks, never skips (T20261231-333234)" {
   export SENSITIVE_NAMES_DENYLIST_FILE="$BATS_TEST_TMPDIR/missing"
   _sens
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"SENSITIVITY=blocked reason=deny-list-unreadable"* ]]
+  # not even the inline list stands in for the file that was named
+  SENSITIVE_NAMES_DENYLIST="$TERM1" _sens
+  [ "$status" -eq 2 ]
+}
+
+@test "sensitivity-check: an unreadable default list file blocks; no default list at all does not" {
+  _sens
   [ "$status" -eq 0 ]
-  [[ "$output" == *"SENSITIVITY=skipped"* ]]
+  [ "$(id -u)" != 0 ] || skip "root reads any file"
+  mkdir -p "$XDG_CONFIG_HOME/ccxp"
+  echo "$TERM1" >"$XDG_CONFIG_HOME/ccxp/sensitive-aliases"
+  chmod 000 "$XDG_CONFIG_HOME/ccxp/sensitive-aliases"
+  _sens
+  chmod 600 "$XDG_CONFIG_HOME/ccxp/sensitive-aliases"
+  [ "$status" -eq 2 ]
+}
+
+@test "sensitivity-check: a staged name is found although the working file was changed after staging" {
+  export SENSITIVE_NAMES_DENYLIST_FILE="$DL"
+  echo "met $TERM1" > t.md; git add t.md
+  echo "met nobody" > t.md
+  _sens
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"HIT t.md:1"* && "$output" != *"$TERM1"* ]]
+}
+
+@test "sensitivity-check: --committed reads what a push publishes, a merge included, not the working tree" {
+  export SENSITIVE_NAMES_DENYLIST_FILE="$DL"
+  git checkout -q -b feature
+  echo mine > mine.md; _commit mine
+  git checkout -q main; echo "old $TERM1 note" > old.md; _commit old
+  git checkout -q feature; git merge -q --no-edit main
+  echo "draft about $TERM1" > uncommitted.md
+  _sens --base main --committed
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  git checkout -q -b side; echo side > side.md; _commit side
+  git checkout -q feature; git merge -q --no-ff -m "merge the $TERM1 work" side
+  _sens --base main --committed
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"message:1"* && "$output" != *"$TERM1"* ]]
 }
 
 @test "sensitivity-check: file list hits added lines (tracked and untracked), prints file:line and count only" {

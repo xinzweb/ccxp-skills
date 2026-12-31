@@ -237,3 +237,82 @@ setup() {
   [[ "$output" == *"names=skipped"* ]]
   [[ "$output" == *"NOT checked"* ]]
 }
+
+# --- every commit, the index, and where (T20261231-333234) ---
+
+_fx_commit() { git -C "$FX" add -A && git -C "$FX" commit -q -m "$1"; }
+
+@test "fallback: a token committed and removed by a later commit is reported, with its file" {
+  echo "x $FAKE" >"$FX/b.sh"; _fx_commit add
+  echo "x" >"$FX/b.sh"; _fx_commit remove
+  cd "$FX"
+  run bash "$SC" main
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"token-literal: b.sh:1 (commit "* ]] || { echo "$output"; return 1; }
+  [[ "$output" != *"$FAKE"* ]]
+}
+
+@test "fallback: a staged token is reported although the working file was changed after staging" {
+  echo "x $FAKE" >"$FX/b.sh"; git -C "$FX" add b.sh
+  echo "x" >"$FX/b.sh"
+  cd "$FX"
+  run bash "$SC" main
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"token-literal: b.sh:1 (staged)"* ]] || { echo "$output"; return 1; }
+}
+
+@test "fallback: a finding names file and line" {
+  printf 'ok\n' >"$FX/one.sh"
+  printf 'first\nx %s\n' "$FAKE" >"$FX/dir two.sh"
+  cd "$FX"
+  run bash "$SC" main
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"token-literal: dir two.sh:2"* ]] || { echo "$output"; return 1; }
+  [[ "$output" != *"index"* ]]
+}
+
+@test "fallback: an added line that starts with + or ++ is read, staged, committed or not" {
+  printf '+%s\n' "$FAKE" >"$FX/plus.txt"; git -C "$FX" add plus.txt
+  cd "$FX"
+  run bash "$SC" main
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  _fx_commit plus
+  run bash "$SC" main
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  printf '++ %s\n' "$FAKE" >>"$FX/a.txt"
+  git reset -q --hard main
+  printf '++ %s\n' "$FAKE" >>"$FX/a.txt"
+  run bash "$SC" main
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+}
+
+@test "fallback: a token in a commit message, and a GitLab token in any file, are reported" {
+  git -C "$FX" commit -q --allow-empty -m "used $FAKE to test"
+  cd "$FX"
+  run bash "$SC" main
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"commit message"* && "$output" != *"$FAKE"* ]] || { echo "$output"; return 1; }
+  git reset -q --hard main
+  echo "use gl""pat-Ab12Cd34Ef56Gh78Ij90 here" >notes.md
+  run bash "$SC" main
+  [ "$status" -eq 1 ] || { echo "$output"; return 1; }
+}
+
+@test "fallback: main merged into the branch does not report what main already holds" {
+  git -C "$FX" checkout -q main
+  echo "x $FAKE" >"$FX/old.sh"; _fx_commit old
+  git -C "$FX" checkout -q feature
+  echo hello >"$FX/b.txt"; _fx_commit mine
+  git -C "$FX" merge -q --no-edit main
+  cd "$FX"
+  run bash "$SC" main
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+}
+
+@test "names: a deny-list whose path is wrong is not clean (T20261231-333234)" {
+  export SENSITIVE_NAMES_DENYLIST_FILE="$BATS_TEST_TMPDIR/absent"
+  cd "$FX"
+  run bash "$SC" main
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"deny-list-unreadable"* ]]
+}

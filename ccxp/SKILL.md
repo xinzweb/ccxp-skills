@@ -278,7 +278,7 @@ For each failed run that 1.2.1a did not answer with `reuse`, invoke `/rca <run-i
 
 1. **Post the reply.** Reuse `labrun-rca`'s Step 5 format exactly (error / root cause / classification / impact / action / log link). Don't invent a second format here — this automated path and a manually-pasted permalink through `/ci alert` are two entry points to the same behavior, and should read identically to whoever's watching the thread.
 
-   Render it with `labrun.sh render-reply` (exit 6: a token is in it; take it out), then run `python3 <skills-root>/gcpr/scripts/sensitivity_check.py --text-only --text-file <file>` on the reply in a temp file (a `HIT`: use the alias or "a customer"). Only then post:
+   Render it with `labrun.sh render-reply` (exit 6: a token is in it; take it out), then run `python3 <skills-root>/gcpr/scripts/sensitivity_check.py --text-only --text-file <file>` on the reply in a temp file (a `HIT`: use the alias or "a customer"; any other non-zero exit: do not post). Only then post:
 
    ```bash
    bash <skills-root>/_slack/webapi.sh post "$SLACK_AUTOMATION_ALERTS_CHANNEL_ID" "<RCA text>" "<matched .ts>"   # MCP: slack_send_message with thread_ts

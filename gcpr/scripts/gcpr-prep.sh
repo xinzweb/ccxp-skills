@@ -33,13 +33,22 @@
 #       Flip dev/TODO/T<id>-*.md from `status: In Progress` to `Review` (step
 #       6.5, before the commit). Exit 0 flipped, 3 nothing to flip (no file, or
 #       another status), 2 usage/ambiguous.
-#   gcpr-prep.sh secrets-check [--base B]
-#       Fails closed on the changed files (and, with --base, on the files changed
-#       in B...HEAD). Prints BLOCK <path>:<line> <rule> lines (never the matched
+#   gcpr-prep.sh prepush --base B [--message-file F]...
+#       The one gate before anything is published: secrets-check and
+#       sensitivity-check over every commit in B..HEAD (added lines and messages)
+#       and each F (PR title and body). The working tree is not read: a push does
+#       not publish it. Prints PREPUSH=clean|blocked. Exit 0 clean, 1 findings,
+#       2 a check could not run (also a block).
+#   gcpr-prep.sh secrets-check [--base B] [--committed] [--text-file F]...
+#       Fails closed on the changed files (and, with --base, on the files and
+#       commit messages of B..HEAD; a merge: its own changes). --committed judges
+#       only what a push adds: the added lines and messages of those commits, not
+#       the working tree, the index or what a file already held. --text-file F is
+#       scanned too. Prints BLOCK <path>:<line> <rule> lines (never the matched
 #       text) and SECRETS=clean|blocked. Exit 0 clean, 1 blocked, 2 could not run
 #       (also a block). Binary files other than known media, symlinks and
 #       unreadable files are blocked as unscannable.
-#   gcpr-prep.sh sensitivity-check [--base B] [--message-file F]... [--text-file F]... [--pii]
+#   gcpr-prep.sh sensitivity-check [--base B] [--committed] [--message-file F]... [--text-file F]... [--pii]
 #       Customer/partner-name check against a private deny-list (env
 #       SENSITIVE_NAMES_DENYLIST_FILE path, or SENSITIVE_NAMES_DENYLIST inline;
 #       newline-separated, whole-word, case-insensitive; `term => alias` entries
@@ -50,7 +59,8 @@
 #       each --message-file (drafted commit/PR text). Prints HIT <file:line>
 #       rows and SENSITIVITY=clean|blocked|skipped, never the term. Exit 0
 #       clean or no deny-list configured (fail-soft, warns), 1 hits, 2 could
-#       not run. Engine: sensitivity_check.py.
+#       not run (a configured list that cannot be read included). Engine:
+#       sensitivity_check.py.
 #   gcpr-prep.sh body --summary-file F [--pre F] [--post F] [--task-url U] [--footer TEXT]
 #       Prints the PR body skeleton: Summary (+ `Task:` line), Test plan with both
 #       ### Pre-merge and ### Post-merge (an empty or absent file becomes N/A).
@@ -276,6 +286,7 @@ _gp_name_rule() {
   case "/$1" in */.docker/config.json) echo "credential-file"; return 0 ;; esac
   case "$base" in
     .env.tpl|.env.example|.env.sample|.env.template|.env.dist) return 1 ;;
+    secret.md|secrets.md|credentials.md) return 1 ;; # a page about secrets; its lines are still read
     .env|.env.*) echo "env-file" ;;
     *.pem|*.key|*.p12|*.pfx|*.jks|*.keystore|*.kdbx|*.tfstate|*.tfstate.*) echo "key-or-state-file" ;;
     id_rsa|id_dsa|id_ecdsa|id_ed25519) echo "ssh-private-key" ;;
@@ -296,6 +307,7 @@ _gp_media_ext() {
 _GP_RULES=(
   $'private-key\t-----BEGIN [A-Z ]*PRIVATE KEY( BLOCK)?-----'
   $'github-token\t(gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})'
+  $'gitlab-token\tglpat-[A-Za-z0-9_-]{20,}'
   $'aws-access-key\t(AKIA|ASIA)[0-9A-Z]{16}'
   $'slack-token\txox[abprs]-[A-Za-z0-9-]{10,}'
   $'slack-webhook\thooks\\.slack\\.com/services/T[A-Z0-9]+/B[A-Z0-9]+/[A-Za-z0-9]+'
@@ -351,22 +363,51 @@ _gp_scan_file() {
   done
 }
 
+# _gp_scan_added <commit> <tmp>: the lines this commit adds (a merge: its own changes), each at
+# its line number. 1 when they could not be read.
+_gp_scan_added() {
+  local c="$1" tmp="$2" rows names p
+  local -a opts=(-U0 -M --text --no-color --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/)
+  local -x GIT_CONFIG_PARAMETERS="'core.quotepath=false'"
+  local -a read=(git log -1 -p --diff-merges=remerge --format= "${opts[@]}" "$c")
+  # an octopus merge has no remerge diff: compare it with its first parent
+  if git rev-parse -q --verify "$c^3" >/dev/null 2>&1; then read=(git diff "${opts[@]}" "$c^1" "$c"); fi
+  rows="$(set -o pipefail; "${read[@]}" | tr -d '\000' |
+    (. "$GP_DIR/../../secrets-check/scripts/secrets-check.sh" && secrets-check-rows ""))" || return 1
+  names="$(printf '%s\n' "$rows" | awk -F '\t' 'NF && !seen[$1]++ { print $1 }')" || return 1
+  while IFS= read -r p; do
+    [ -n "$p" ] || continue
+    printf '%s\n' "$rows" | p="$p" awk -F '\t' '$1 == ENVIRON["p"] {
+        while (n < $2 - 1) { print ""; n++ }
+        sub(/^[^\t]*\t[^\t]*\t[^\t]*\t/, ""); print; n++
+      }' >"$tmp" || return 1
+    _gp_scan_file "$tmp" "$p (${c:0:8})"
+  done <<<"$names"
+}
+
 gp_secrets_check() {
-  local base=""
+  local base="" committed=0
+  local -a texts=()
+  _GP_HITS=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --base) [ $# -ge 2 ] || _gp_die "--base needs a value"; base="$2"; shift 2 ;;
+      --committed) committed=1; shift ;;
+      --text-file) [ $# -ge 2 ] || _gp_die "--text-file needs a value"; texts+=("$2"); shift 2 ;;
       *) _gp_die "secrets-check: unknown argument: $1" ;;
     esac
   done
+  [ "$committed" = 0 ] || [ -n "$base" ] || _gp_die "secrets-check: --committed needs --base"
   if ! git rev-parse --git-dir >/dev/null 2>&1; then
     echo "SECRETS=blocked reason=not-a-git-repo"; return 2
   fi
   local -a paths=()
   local p rule ref n=0 tmp c blob seenblob=$'\n'
   # a list git could not make is not an empty list: nothing would be scanned and it would read clean
-  local changed revs=""
-  changed="$(_gp_changed_all --for-scan)" || { echo "SECRETS=blocked reason=git-status-failed"; return 2; }
+  local changed="" revs=""
+  if [ "$committed" = 0 ]; then
+    changed="$(_gp_changed_all --for-scan)" || { echo "SECRETS=blocked reason=git-status-failed"; return 2; }
+  fi
   while IFS= read -r p; do [ -n "$p" ] && paths+=("$p"); done <<<"$changed"
   local -a commits=()
   if [ -n "$base" ]; then
@@ -375,18 +416,43 @@ gp_secrets_check() {
     while IFS= read -r c; do [ -n "$c" ] && commits+=("$c"); done <<<"$revs"
   fi
   tmp="$(mktemp 2>/dev/null)" || { echo "SECRETS=blocked reason=no-tempfile"; return 2; }
-  # every path any commit on the branch touched, so add-then-remove is still seen
+  # every path any commit on the branch touched, so add-then-remove is still seen.
+  # --cc: a merge lists what it changed itself, not what it brought in from the other side.
   for c in ${commits[@]+"${commits[@]}"}; do
-    git diff-tree --no-commit-id --name-only -r -m -z --diff-filter=ACMRT "$c" >"$tmp" \
+    git diff-tree --no-commit-id --name-only -r --cc -z --diff-filter=ACMRT "$c" >"$tmp" \
       || { echo "SECRETS=blocked reason=git-diff-tree-failed"; rm -f "$tmp"; return 2; }
-    while IFS= read -r -d '' p; do paths+=("$p"); done <"$tmp"
+    local -a mine=()
+    while IFS= read -r -d '' p; do paths+=("$p"); mine+=("$p"); done <"$tmp"
+    if [ "$committed" = 1 ]; then
+      _gp_scan_added "$c" "$tmp" || { echo "SECRETS=blocked reason=git-diff-failed"; rm -f "$tmp"; return 2; }
+      # a binary file has no lines to read
+      for p in ${mine[@]+"${mine[@]}"}; do
+        _gp_media_ext "$p" && continue
+        git show "$c:$p" >"$tmp" 2>/dev/null || { _gp_hit "$p (${c:0:8})" "unscannable-unreadable"; continue; }
+        if [ -s "$tmp" ] && ! LC_ALL=C grep -Iq '' "$tmp" 2>/dev/null; then _gp_hit "$p (${c:0:8})" "unscannable-binary"; fi
+      done
+    fi
+    # a commit message is published with the commit
+    git log -1 --format=%B "$c" >"$tmp" \
+      || { echo "SECRETS=blocked reason=git-log-failed"; rm -f "$tmp"; return 2; }
+    _gp_scan_file "$tmp" "commit ${c:0:8} message"
+  done
+  for p in ${texts[@]+"${texts[@]}"}; do
+    [ -f "$p" ] && [ -r "$p" ] || { echo "SECRETS=blocked reason=text-file-unreadable"; rm -f "$tmp"; return 2; }
+    _gp_scan_file "$p" "$p"
   done
   local seen=$'\n'
   for p in ${paths[@]+"${paths[@]}"}; do
     case "$seen" in *$'\n'"$p"$'\n'*) continue ;; esac
     seen+="$p"$'\n'
     n=$((n + 1))
-    if rule="$(_gp_name_rule "$p")"; then _gp_hit "$p" "$rule"; fi
+    if rule="$(_gp_name_rule "$p")"; then
+      # a file the base already holds is not published by its name again (an env or key file always counts)
+      if [ "$committed" = 0 ] || [ "$rule" != credential-file ] || ! git cat-file -e "$ref:$p" 2>/dev/null; then
+        _gp_hit "$p" "$rule"
+      fi
+    fi
+    [ "$committed" = 0 ] || continue # its added lines were read commit by commit above
     if [ -e "$p" ] || [ -L "$p" ]; then
       _gp_scan_file "$p" "$p"
     fi
@@ -420,6 +486,7 @@ gp_sensitivity_check() {
   while [ $# -gt 0 ]; do
     case "$1" in
       --base) [ $# -ge 2 ] || _gp_die "--base needs a value"; base="$2"; shift 2 ;;
+      --committed) args+=(--committed); shift ;;
       --message-file) [ $# -ge 2 ] || _gp_die "--message-file needs a value"; args+=(--message-file "$2"); shift 2 ;;
       --text-file) [ $# -ge 2 ] || _gp_die "--text-file needs a value"; args+=(--text-file "$2"); shift 2 ;;
       --pii) args+=(--pii); shift ;;
@@ -433,6 +500,31 @@ gp_sensitivity_check() {
   fi
   command -v python3 >/dev/null 2>&1 || { echo "SENSITIVITY=blocked reason=no-python3"; return 2; }
   python3 "$GP_DIR/sensitivity_check.py" ${args[@]+"${args[@]}"}
+}
+
+# --- prepush ---------------------------------------------------------------
+
+# Both checks always run, so one pass shows everything to fix; the worse result counts.
+gp_prepush() {
+  local base="" rc=0 one=0
+  local -a secrets=() names=()
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --base) [ $# -ge 2 ] || _gp_die "--base needs a value"; base="$2"; shift 2 ;;
+      --message-file)
+        [ $# -ge 2 ] || _gp_die "--message-file needs a value"
+        secrets+=(--text-file "$2"); names+=(--message-file "$2"); shift 2 ;;
+      *) _gp_die "prepush: unknown argument: $1" ;;
+    esac
+  done
+  [ -n "$base" ] || base="$(_gp_default_base)"
+  gp_secrets_check --base "$base" --committed ${secrets[@]+"${secrets[@]}"} || rc=$?
+  gp_sensitivity_check --base "$base" --committed ${names[@]+"${names[@]}"} || one=$?
+  [ "$one" -le "$rc" ] || rc=$one
+  if [ "$rc" = 0 ]; then echo "PREPUSH=clean"; return 0; fi
+  echo "PREPUSH=blocked"
+  echo "gcpr-prep: do not push and do not open the PR; fix the finding, then run prepush again" >&2
+  return "$rc"
 }
 
 # --- body ------------------------------------------------------------------
@@ -491,8 +583,9 @@ main() {
     review-flip) gp_review_flip "$@" ;;
     secrets-check) gp_secrets_check "$@" ;;
     sensitivity-check) gp_sensitivity_check "$@" ;;
+    prepush) gp_prepush "$@" ;;
     body) gp_body "$@" ;;
-    *) _gp_die "usage: gcpr-prep.sh assess|changed|lint|branch-name|review-flip|secrets-check|sensitivity-check|body (see the header)" ;;
+    *) _gp_die "usage: gcpr-prep.sh assess|changed|lint|branch-name|review-flip|secrets-check|sensitivity-check|prepush|body (see the header)" ;;
   esac
 }
 
