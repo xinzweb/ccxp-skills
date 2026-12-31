@@ -453,12 +453,15 @@ def either(a, b):
     return a | b
 
 
+GLOB = re.compile(r"[*?\[]")
+
+
 def covers(removed, path):
     """Does deleting `removed` take `path` with it: it, or a folder above it? A * of the shell
     stays within one name; it never crosses a /."""
     want, have = removed.split("/"), path.split("/")
     return len(want) <= len(have) and all(
-        w == h or ("*" in w and fnmatch.fnmatchcase(h, w)) for w, h in zip(want, have))
+        w == h or (GLOB.search(w) is not None and fnmatch.fnmatchcase(h, w)) for w, h in zip(want, have))
 
 
 class Chain(object):
@@ -501,7 +504,8 @@ class Block(object):
         self.cond = None            # the folders once the condition of an if or loop has run
         self.has_else = False
         self.until = False
-        self.gone = False           # the branch of an if that is being read does not reach the fi
+        self.gone = ""              # how the branch or arm being read leaves before its end
+        self.seen = []              # the folders an earlier pass of a loop may bring from one
         self.ends_the_shell = False  # `|| { ...; exit 1; }`
         self.errexit_back = None    # `set -e` to give back: it is off in a group before && or ||
 
@@ -711,12 +715,7 @@ class Analyzer(object):
             if cmd.sep == ")" and not cmd.words:
                 top = blocks[-1] if blocks else None
                 if top and top.kind == "case":  # the end of a pattern: a new arm
-                    # in a loop an earlier pass may have run another arm
-                    again = any(b.kind == "loop" for b in blocks) and not top.gone
-                    if not top.gone:
-                        top.ends.append(either(st.cwd, chain.escaped))
-                    top.gone = False
-                    st.cwd = either(top.saved.cwd, st.cwd) if again else top.saved.cwd
+                    self.next_branch(top, top.saved.cwd, st, chain, blocks)
                     chain = Chain(st)
                 elif top and top.kind == "(":
                     blocks.pop()
@@ -767,7 +766,7 @@ class Analyzer(object):
             if leaves:
                 self.carry(leaves, work.cwd, blocks)
                 if blocks and blocks[-1].kind in ("if", "case") and cmd.sep not in ("&&", "||") and nxt != "||":
-                    blocks[-1].gone = True
+                    blocks[-1].gone = leaves
             if cmd.sep == "||" and leaves:
                 chain.escaped = frozenset()  # `|| exit`: whatever follows, the chain went through
             else:
@@ -834,12 +833,7 @@ class Analyzer(object):
                 chain = Chain(st)
                 continue
             elif word in ("else", "elif") and kind == "if":
-                again = any(b.kind == "loop" for b in blocks) and not top.gone
-                if not top.gone:
-                    top.ends.append(either(st.cwd, chain.escaped))
-                top.gone = False
-                # in a loop an earlier pass may have run the branch above
-                st.cwd = either(top.cond, st.cwd) if again else top.cond
+                self.next_branch(top, top.cond, st, chain, blocks)
                 top.has_else = word == "else"
                 chain = Chain(st)
                 continue
@@ -853,6 +847,19 @@ class Analyzer(object):
             blocks.append(block)
             chain = Chain(st)
         return chain
+
+    def next_branch(self, block, base, st, chain, blocks):
+        """A branch or arm ends and the next one starts from `base`."""
+        end = either(st.cwd, chain.escaped)
+        if not block.gone:
+            block.ends.append(end)
+        if block.gone != "exit":
+            block.seen.append(end)
+        block.gone = ""
+        st.cwd = base
+        if any(b.kind == "loop" for b in blocks):  # an earlier pass may have run one of those
+            for way in block.seen:
+                st.cwd = either(st.cwd, way)
 
     def close(self, block, inner, st, nxt, blocks):
         """The state behind a block, and the chain that goes on."""
@@ -1318,7 +1325,7 @@ class Analyzer(object):
             targets.append(w)
         if targets:
             self.check_targets(" ".join(shown), targets, st)
-            self.note_removed([w for w in targets if folders or "*" not in w.source()], st)
+            self.note_removed([w for w in targets if folders or not GLOB.search(w.source())], st)
 
     def do_find(self, args, st, depth):
         strs = [expand_str(w, st) for w in args]

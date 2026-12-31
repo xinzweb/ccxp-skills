@@ -501,6 +501,12 @@ EOF"
   assert_blocked "if [ -n \"\$A\" ] && [ ! -d $new ]; then mkdir $new; fi; cd $new; rm -rf out"
   assert_blocked "die() { [ -n \"\$K\" ] && return 0; exit 1; }; cd $new || die; rm -rf out"
   assert_blocked "cd $new || die; rm -rf out"
+  local w=/nonexistent-home/w
+  assert_blocked "cd $BATS_TEST_TMPDIR || exit 1; for d in a b; do case \$d in a) cd $w; continue ;; b) rm -rf build ;; esac; done"
+  assert_blocked "cd $BATS_TEST_TMPDIR || exit 1; for d in a b; do case \$d in a) cd $w ;; q) exit 1 ;; b) rm -rf build ;; esac; done"
+  mkdir -p "$BATS_TEST_TMPDIR/work/sub"
+  assert_blocked "rm -rf $BATS_TEST_TMPDIR/wor?/*; cd $BATS_TEST_TMPDIR/work/sub; rm -rf build"
+  assert_blocked "rm -rf $BATS_TEST_TMPDIR/w[o]rk; cd $BATS_TEST_TMPDIR/work/sub; rm -rf build"
 }
 
 @test "cd: many uncertain cds do not make the guard slow" {
