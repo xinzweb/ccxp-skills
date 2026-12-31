@@ -1,12 +1,12 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: self-check 2026-12-30
 type: bug
 description: "Skills act on what the owner did not order: release re-runs and any channel member's reply"
-claimed_by: cc1-9f320372:751ef710df512c8e
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-28
 ---
 
@@ -31,3 +31,35 @@ scheduled: 2026-12-28
 ## Test that is red today
 
 - BATS: action-plan.sh gives no RETRY for a release workflow; a reply from another user id is not returned as a directive.
+
+## Closed (2026-12-30)
+
+All four findings were reproduced and are mended.
+
+- Re-runs: `rca/scripts/rerun-gate.sh` reads the workflow file of the run; `action-plan.sh` gives `RETRY`
+  only on its `rerun=ok`, else `ASK_OWNER`. In doubt the answer is the owner: anything releasing,
+  publishing, tagging, deploying or promoting, a write token, an environment, a secret, or no top-level
+  `permissions:` block at all.
+- `/ci check`, `/ci nightly` and their `/ci alert` calls pass `--no-rerun`.
+- Replies: `slack-check-reply/scripts/replies.sh` makes a reply an order only when `SLACK_OWNER_USER_ID`
+  wrote it, never a bot's; handled replies are kept per machine; the token path's standup parent is never
+  another person's message.
+
+Behaviour changes against 10.14.0:
+
+- Without `SLACK_OWNER_USER_ID`, no Slack reply is obeyed (one line says how to set it).
+- A failed run is re-run automatically only when its workflow declares a read-only token.
+
+Left as is:
+
+- The read-only `/ci` verbs still file, queue and promote tasks for what they find: local records, which is
+  their documented use; the finding's wanted result is that they re-run nothing.
+- `agent-pairing/ci-failure.md` already forbids re-running a release run; not touched.
+- A reply read through the Slack MCP without an author ID is only shown.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no separate skill run - `tests/rca_rerun_gate.bats` and `tests/slack_reply_orders.bats` seen failing first
+- Verification (`/check done`): no separate skill run - bats, the ratchets and the merge gate
+- Diagnosing bugs (`/diagnose`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): no - each review finding is checked against the code

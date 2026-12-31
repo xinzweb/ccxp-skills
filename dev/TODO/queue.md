@@ -8,7 +8,6 @@ reprioritize.
 
 - [T20261230-965472](T20261230-965472-cleanup-paths-delete-work-that-was-never-pushed-or-keep-merg.md): Cleanup paths delete work that was never pushed, or keep merged branches
 - [T20261230-380895](T20261230-380895-commits-and-rebases-carry-content-the-user-did-not-mean-to-s.md): Commits and rebases carry content the user did not mean to send
-- [T20261230-292643](T20261230-292643-skills-act-on-what-the-owner-did-not-order-release-re-runs-a.md): Skills act on what the owner did not order: release re-runs and any channel member's reply
 - [T20261230-383356](T20261230-383356-repo-conventions-can-remove-or-weaken-branch-protection-by-i.md): /repo conventions can remove or weaken branch protection by itself
 - [T20261230-308644](T20261230-308644-the-task-to-issue-mirror-can-close-a-person-s-issue-or-dupli.md): The task-to-issue mirror can close a person's issue or duplicate every issue
 - [T20261230-296451](T20261230-296451-turnstile-spin-validation-can-never-pass-and-the-widget-secr.md): turnstile-spin: validation can never pass and the widget secret is printed
