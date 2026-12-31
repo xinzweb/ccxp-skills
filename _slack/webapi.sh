@@ -26,6 +26,7 @@
 #   1. SLACK_BOT_TOKEN already exported in the environment
 #   2. <profile>/.env  (machine-global, recommended; the legacy ~/.claude/.env is read too)
 #   3. $(pwd)/.env     (consumer repo's env, for back-compat)
+# An .env file is read as KEY=value lines and never run: no commands, no expansion but $HOME.
 
 # -e deliberately omitted — sourceable (same reasoning as the other sourceable scripts): a
 # caller that sources this file to use one function directly must not have
@@ -59,11 +60,12 @@ _slack_api_load_token() {
     while IFS= read -r env_file; do env_candidates+=("$env_file"); done < <(ccxp_env_files)
   fi
   env_candidates+=("$(pwd)/.env")
+  # as data: a repo's .env is never run
+  local value
   for env_file in "${env_candidates[@]}"; do
-    if [[ -f "$env_file" ]]; then
-      # shellcheck disable=SC1090
-      source "$env_file"
-      [[ -n "${SLACK_BOT_TOKEN:-}" ]] && return 0
+    if [[ -f "$env_file" ]] && value="$(ccxp_env_value "$env_file" SLACK_BOT_TOKEN)" && [[ -n "$value" ]]; then
+      SLACK_BOT_TOKEN="$value"
+      return 0
     fi
   done
   return 1

@@ -1,7 +1,7 @@
 ---
 name: rca
 description: Use when you have a failed GitHub Actions run URL or run ID to diagnose, classify, and track root cause directly (not from a Slack notification — that's /ci alert)
-argument-hint: "<run-url or run-id> [workflow-name] [--repo owner/repo] [--no-post] [--no-rerun]"
+argument-hint: "<run-url or run-id> [workflow-name] [--repo owner/repo] [--post] [--no-post] [--no-rerun]"
 ---
 
 Perform root cause analysis on a failed GitHub Actions pipeline run.
@@ -16,7 +16,8 @@ Perform root cause analysis on a failed GitHub Actions pipeline run.
 - `/rca 12345`
 - `/rca` — auto-pick the most recent failed run on main
 - `--repo owner/repo` (any position) — the repo that owns the run; default: the working repo (`gh repo view`). A run URL carries its repo; an explicit `--repo` wins. Every `gh` call below then uses `--repo <owner/repo>` and `ci-triage.sh <run-id> --repo <owner/repo>` reads that repo's run; tasks still land in the working repo's `dev/TODO/`. `/ci alert` passes the repo derived from the alert's run URL.
-- `--no-post` (any position) — skip step 5.5's Slack post. A caller that owns the Slack reply (`/ci alert` posts into the alert's thread) passes it so the report is not also posted to the channel root.
+- `--post` (any position) — post the report to Slack (step 5.5).
+- `--no-post` (any position) — never post. A caller that owns the Slack reply (`/ci alert` posts into the alert's thread) passes it so the report is not also posted to the channel root.
 - `--no-rerun` — re-run nothing (step 6).
 
 ## Workflow
@@ -118,9 +119,18 @@ Output a structured report:
 
 ### 5.5 Post to Slack
 
-**Skip this whole step when `--no-post` was passed** (the caller posts the report itself, in a thread). Otherwise, immediately post the report to Slack via `slack_send_message` (no Slack MCP, as in a cron tick: `bash <skills-root>/_slack/webapi.sh post <channel_id> <text>`, which needs `SLACK_BOT_TOKEN`; when that is unset or the reply has `ok:false`, print the report and go on) — don't ask "want me to post this?" first; that just adds friction and stalls the loop. The RCA is meant to feed back to the team, so posting is the default, not an opt-in. Post to `#claude-notification` (or whatever the repo's configured standup/alert channel is — see `SLACK_STANDUP_CHANNEL`) if a more specific build-alerts channel isn't reachable.
+**Post only when told to** (`--post`, the brief that started this run, or the user; then don't ask again). Otherwise end the report with `Slack: not posted`. `--no-post` wins: the caller posts in a thread.
 
-**Plain text, not a markdown table** — even though the report template in step 5 above reads naturally as a set of labeled fields, render it as bold key-value lines / bullets, not a table, when posting to Slack. Slack does not render markdown tables; a table posted there shows up as a garbled pipe-delimited mess instead of the structured report it's meant to be.
+**Check the message first** (a CI log can hold a credential or a customer's name): write it to a new temp file, run both, then read it once more.
+
+```bash
+bash <skills-root>/labrun-rca/scripts/labrun.sh check-text <file>   # exit 6: a token; take it out, check again, never post around it
+python3 <skills-root>/gcpr/scripts/sensitivity_check.py --text-file <file>   # HIT <file>:<line>: write the alias, or "a customer"
+```
+
+Post it via `slack_send_message` (no Slack MCP, as in a cron tick: `bash <skills-root>/_slack/webapi.sh post <channel_id> <text>`, which needs `SLACK_BOT_TOKEN`; when that is unset or the reply has `ok:false`, print the report and go on) to `#claude-notification`, or the repo's standup/alert channel (`SLACK_STANDUP_CHANNEL`).
+
+**Plain text, never a markdown table** (Slack shows one as pipes): bold key-value lines or bullets.
 
 ### 6. Create task if needed
 

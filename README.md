@@ -42,7 +42,9 @@ shares:
 - **`~/.claude/.env`** — shared config, loaded by skill scripts before any
   repo-local `.env`. `chmod 600` it and keep it out of every repo (it's
   machine-global). Every variable below is **optional** with a documented
-  graceful-degrade — nothing here is required just to use the suite:
+  graceful-degrade — nothing here is required just to use the suite. Write
+  plain `KEY=value` lines: the Slack senders read them as data and run nothing
+  (only `$HOME` and a leading `~/` are filled in):
   - `SLACK_WEBHOOK_URL` / `SLACK_WEBHOOK_URL_<NAME>` — incoming webhooks for
     the `slack` skill's channels; `<NAME>` maps to `--channel <name>`
     (uppercased). See `slack/verbs/send.md`. `SLACK_WEBHOOK_URL_DEV` is also what
@@ -380,7 +382,8 @@ repo's cwd, not this repo's. Scripts must:
   (see `_taskid/in-this-repo.sh` for the pattern).
 - Accept a `REPO` env var override for explicit targeting.
 - Read shared config (e.g. `SLACK_WEBHOOK_URL`) from `~/.claude/.env`
-  first, then `$(pwd)/.env`.
+  first, then `$(pwd)/.env`, with `ccxp_env_value` (`_session/profile-dir.sh`);
+  never `source` a repo's `.env`, which would run it.
 
 ### `dev/EPICS/E*.md` / `dev/ROADMAP.md` format (local to each repo)
 

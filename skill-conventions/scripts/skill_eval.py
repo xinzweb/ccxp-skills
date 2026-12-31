@@ -52,8 +52,12 @@ PASS_THRESHOLD = 0.9
 DEFAULT_RUNS = 3
 # Evals run unattended: never hand them credentials that can mutate GitHub
 # or post to Slack. Cases that need network must stub it in their fixture.
-SCRUB_ENV = ("GH_TOKEN", "GITHUB_TOKEN", "SESSION_TOKEN", "PROJECT_PAT")
+SCRUB_ENV = ("SESSION_TOKEN", "PROJECT_PAT", "SSH_AUTH_SOCK", "SSH_ASKPASS", "GIT_SSH")
 SCRUB_PREFIX = ("SLACK_",)
+# gh takes these before any stored login (hosts.yml or the keychain), so a value GitHub
+# refuses shuts the login out; removing them would bring it back.
+NO_LOGIN = "ccxp-eval-no-login"
+LOGIN_ENV = ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN")
 DEFAULT_TOOLS = ["Read", "Glob", "Grep", "Skill", "Bash", "Write", "Edit"]
 
 
@@ -186,6 +190,30 @@ def grade(case, run, workdir):
 
 # --- running --------------------------------------------------------------------
 
+def eval_env(base, tmp):
+    """The environment of an eval run: the stored gh login, git's credential helpers and
+    the SSH keys are not at hand. A barrier against mistakes, not a sandbox: HOME stays
+    (claude's own login is there), so a command can undo this or read the files."""
+    env = {k: v for k, v in base.items()
+           if k not in SCRUB_ENV and not k.startswith(SCRUB_PREFIX)}
+    no_gh = Path(tmp) / "no-gh-login"
+    no_gh.mkdir(exist_ok=True)
+    env.update(dict.fromkeys(LOGIN_ENV, NO_LOGIN))
+    n = int(env.get("GIT_CONFIG_COUNT") or 0)
+    env.update({
+        "GH_CONFIG_DIR": str(no_gh),
+        # an empty helper clears the ones every config file named before it
+        "GIT_CONFIG_COUNT": str(n + 1),
+        f"GIT_CONFIG_KEY_{n}": "credential.helper",
+        f"GIT_CONFIG_VALUE_{n}": "",
+        "GIT_ASKPASS": "false",
+        "GIT_TERMINAL_PROMPT": "0",
+        "GIT_SSH_COMMAND": "ssh -F /dev/null -o IdentityFile=/dev/null "
+                           "-o IdentitiesOnly=yes -o BatchMode=yes",
+    })
+    return env
+
+
 def run_case(case, evals_dir, model=None):
     """Execute one run of a case in a throwaway dir; return (run, workdir)."""
     workdir = Path(tempfile.mkdtemp(prefix="skill-eval-"))
@@ -193,9 +221,8 @@ def run_case(case, evals_dir, model=None):
         shutil.copytree(evals_dir / case["fixture"], workdir,
                         dirs_exist_ok=True)
     subprocess.run(["git", "init", "-q"], cwd=workdir, check=False)
-    env = {k: v for k, v in os.environ.items()
-           if k not in SCRUB_ENV and not k.startswith(SCRUB_PREFIX)}
-    cmd = ["claude", "-p", case["prompt"], "--output-format", "stream-json",
+    env = eval_env(os.environ, tempfile.mkdtemp(prefix="skill-eval-env-"))
+    cmd =["claude", "-p", case["prompt"], "--output-format", "stream-json",
            "--verbose", "--plugin-dir", str(REPO),
            "--permission-mode", "dontAsk",
            "--max-turns", str(case.get("max_turns", 15)),

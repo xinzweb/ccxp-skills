@@ -66,6 +66,9 @@ default**. The search follows this order, first hit wins:
    — see `slack/verbs/send.md`'s Prerequisites, the `synx-skills:vpn` skill's
    `load_vpn_env`, `_session/_lib.sh`'s `_session_load_env`)
 
+Get the value with `bash <skills-root>/ccxp/scripts/ritual-job.sh channel standup`
+(exit 3: not configured). Never open or print an `.env` file: it holds tokens.
+
 ```
 CCXP_SLACK_CHANNEL=claude-notification
 ```

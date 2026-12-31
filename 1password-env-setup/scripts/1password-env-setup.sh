@@ -70,6 +70,38 @@ pes-write-envrc() {
   echo "wrote: $target"
 }
 
+# Before any secret is written: in a git work tree, .env and refresh-env's state
+# and temp files must be ignored. A tracked .env cannot be protected by .gitignore.
+pes-ensure-gitignore() {
+  local dir="$1" entry probe block="" probes=""
+  command -v git >/dev/null 2>&1 || return 0
+  [ "$(git -C "$dir" rev-parse --is-inside-work-tree 2>/dev/null)" = "true" ] || return 0
+  if git -C "$dir" ls-files --error-unmatch -- .env >/dev/null 2>&1; then
+    echo "error: $dir/.env is tracked by git, so the secrets would be committed. Run" \
+         "'git rm --cached .env' (the file stays), then run /env setup again." >&2
+    return 1
+  fi
+  for entry in .env .env.sha256 .env.tpl.sha256 '.env.tmp.*' '.env.err.*' .env.refresh.lock/; do
+    case "$entry" in
+      *'*') probe="${entry%?}abc123" ;;
+      */) probe="${entry}pid" ;;
+      *) probe="$entry" ;;
+    esac
+    git -C "$dir" check-ignore -q -- "$probe" && continue
+    block="$block$entry"$'\n'
+    probes="$probes $probe"
+  done
+  [ -n "$block" ] || return 0
+  { [ ! -s "$dir/.gitignore" ] || printf '\n'; printf '%s' "$block"; } >>"$dir/.gitignore" || return 1
+  for probe in $probes; do
+    git -C "$dir" check-ignore -q -- "$probe" || {
+      echo "error: $probe is still not ignored in $dir; add it to .gitignore, then run /env setup again." >&2
+      return 1
+    }
+  done
+  echo "wrote: $dir/.gitignore ($(printf '%s' "$block" | tr '\n' ' '))"
+}
+
 # Materialize <dir>/.env from .env.tpl via refresh-env (content-hash freshness,
 # see refresh-env.sh). A missing `op` is guidance, not failure; an unlock
 # need or any other failure stops the workflow.
@@ -101,6 +133,7 @@ pes-direnv-allow() {
   dir=$(cd "${1:-.}" 2>/dev/null && pwd) || { echo "error: no such directory: ${1:-.}" >&2; return 1; }
 
   pes-check-env-tpl "$dir" || return 1
+  pes-ensure-gitignore "$dir" || return 1
   pes-install-helper "$dir"
   pes-write-envrc "$dir"
   pes-materialize-env "$dir" || return 1

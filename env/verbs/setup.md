@@ -29,6 +29,11 @@ directory.
    bootstraps `.env`/`.envrc` from an existing `.env.tpl`; the `op://`
    reference list itself must already be written (design your own vault
    layout and reference format — see "Cross-references" below).
+   In a git repo, make sure `.env` is ignored before anything writes it:
+   `git -C <path> check-ignore -q .env`, else add `.env`, `.env.sha256`,
+   `.env.tpl.sha256`, `.env.tmp.*`, `.env.err.*` and `.env.refresh.lock/` to
+   `<path>/.gitignore` (the script does this). A tracked `.env`: stop and tell
+   the user to run `git rm --cached .env`.
 3. Install the standalone helper as `<path>/refresh-env` (executable copy of
    `<skills-root>/1password-env-setup/scripts/refresh-env.sh`; idempotent), then write `<path>/.envrc` calling it
    (below). Idempotent — a no-op if the content is already identical.

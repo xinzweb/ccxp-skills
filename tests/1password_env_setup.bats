@@ -1182,6 +1182,54 @@ _term_during_mkdir_then_rerun() {
   [ -e "$REPO/.env.tmp.keepme-not-mktemp-shape" ]
 }
 
+# a git repo for the whole flow: a fake op, no direnv
+_git_setup() {
+  git init -q "$REPO"
+  echo "FOO=op://vault/item/field" >"$REPO/.env.tpl"
+  _stub_op
+  ln -sf "$(command -v git)" "$STUB_BIN/git"
+}
+
+_full_setup() {
+  run env PATH="$STUB_BIN" OP_CALLS="$BATS_TEST_TMPDIR/op_calls" bash "$SCRIPT" "$REPO"
+}
+
+@test "setup: .env and its state files are git-ignored before .env is written (T20261230-407320)" {
+  _git_setup
+  printf 'node_modules' >"$REPO/.gitignore"
+  _full_setup
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ -f "$REPO/.env" ]
+  : >"$REPO/.env.tmp.abc123"
+  for f in .env .env.sha256 .env.tpl.sha256 .env.tmp.abc123; do
+    git -C "$REPO" check-ignore -q "$f" || { echo "not ignored: $f"; return 1; }
+  done
+  ! git -C "$REPO" check-ignore -q .env.tpl
+  grep -qx node_modules "$REPO/.gitignore"
+  cp "$REPO/.gitignore" "$BATS_TEST_TMPDIR/first"
+  _full_setup
+  cmp "$REPO/.gitignore" "$BATS_TEST_TMPDIR/first"
+}
+
+@test "setup: a repo that ignores them already keeps its .gitignore (T20261230-407320)" {
+  _git_setup
+  printf '.env*\n!.env.tpl\n' >"$REPO/.gitignore"
+  _full_setup
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(cat "$REPO/.gitignore")" = "$(printf '.env*\n!.env.tpl')" ]
+}
+
+@test "setup: a tracked .env gets no secrets written into it (T20261230-407320)" {
+  _git_setup
+  echo "FOO=example" >"$REPO/.env"
+  git -C "$REPO" add -f .env
+  _full_setup
+  [ "$status" -ne 0 ] || { echo "$output"; return 1; }
+  [ "$(cat "$REPO/.env")" = "FOO=example" ]
+  [[ "$output" == *"git rm --cached .env"* ]]
+  [ ! -e "$BATS_TEST_TMPDIR/op_calls" ]
+}
+
 @test "refresh-env --check does not sweep (read-only)" {
   _re_setup
   : >"$REPO/.env.tmp.OLD123"; touch -t 202001010000 "$REPO/.env.tmp.OLD123"

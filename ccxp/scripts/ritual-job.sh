@@ -18,6 +18,9 @@
 #       standup-id = SLACK_STANDUP_CHANNEL_ID; alerts = SLACK_AUTOMATION_ALERTS_CHANNEL_ID.
 #       Lookup order, first set wins per variable: exported, then each file of RITUAL_JOB_ENV_FILES
 #       (colon-separated; default the profile .env files, then $(pwd)/.env).
+#   ritual-job.sh setting CCXP_SLACK_CHANNEL|RETRO_SLACK_CHANNEL|METRICS_OWNER|METRICS_REPOS
+#       Prints that one value, looked up the same way; exit 3 when unset. No other name
+#       is printed: the .env files also hold tokens.
 # Exit: 2 usage.
 
 _rj_die() { echo "ritual-job.sh: $1" >&2; exit "${2:-2}"; }
@@ -114,14 +117,26 @@ rj_channel() {
   printf '%s\n' "${v#\#}"
 }
 
+# one setting that is not a secret, so a skill never has to open an .env file
+rj_setting() {
+  [ $# -eq 1 ] || _rj_die "usage: ritual-job.sh setting <NAME>"
+  case "$1" in
+    CCXP_SLACK_CHANNEL|RETRO_SLACK_CHANNEL|METRICS_OWNER|METRICS_REPOS) ;;
+    *) _rj_die "not a setting this prints: $1" ;;
+  esac
+  _rj_lookup "$1" || { echo "ritual-job.sh: $1 not configured" >&2; return 3; }
+  printf '\n'
+}
+
 ritual_job_main() {
-  [ $# -ge 1 ] || _rj_die "usage: ritual-job.sh skip-sync|rca-reuse|channel ..."
+  [ $# -ge 1 ] || _rj_die "usage: ritual-job.sh skip-sync|rca-reuse|channel|setting ..."
   local sub="$1"; shift
   case "$sub" in
     skip-sync) rj_skip_sync "$@" ;;
     rca-reuse) rj_rca_reuse "$@" ;;
     channel) rj_channel "$@" ;;
-    *) _rj_die "unknown subcommand: $sub (skip-sync|rca-reuse|channel)" ;;
+    setting) rj_setting "$@" ;;
+    *) _rj_die "unknown subcommand: $sub (skip-sync|rca-reuse|channel|setting)" ;;
   esac
 }
 

@@ -21,7 +21,11 @@ Improve the engineering process and product quality over time through structured
 
 ## Configuration
 
-Optional env vars (no adopting-team default baked in — read `~/.claude/.env` before running this skill; see README Prerequisites). Every one degrades gracefully when unset, including in an unattended cron run — never block the retro:
+Optional env vars (no adopting-team default baked in; see README Prerequisites). 
+
+Ask for each by name: `bash <skills-root>/ccxp/scripts/ritual-job.sh setting <NAME>` prints it (the environment, then the `.env` files), exit 3 when unset. Never open or print an `.env` file: it holds tokens and webhooks.
+
+Every one degrades gracefully when unset, including in an unattended cron run — never block the retro:
 
 - `CCXP_SLACK_CHANNEL` — the shared daily-ccxp Slack channel (e.g. `#claude-notification`); Phase 6's summary posts here. `RETRO_SLACK_CHANNEL`, if set, is an optional override that wins. If neither is set: in an interactive session, ask the user which channel to use; in an unattended run, skip Phase 6 and report "no CCXP_SLACK_CHANNEL configured" instead of the summary.
 - `METRICS_OWNER` — the org/owner whose repos' `dev/quality/metrics.jsonl` Phase 4d reads. If unset, skip Phase 4d Step 1 entirely and report "no scoreboard reachable" the same way an unreachable individual repo already does.

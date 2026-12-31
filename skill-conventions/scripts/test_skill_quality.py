@@ -4,6 +4,7 @@ skill_feedback.py. Run: python3 skill-conventions/scripts/test_skill_quality.py
 """
 import json
 import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -341,6 +342,45 @@ class FeedbackTest(unittest.TestCase):
     def test_rejects_unknown_kind(self):
         with self.assertRaises(SystemExit):
             skill_feedback.add("todo", "meh", "x")
+
+
+class EvalEnvTest(unittest.TestCase):
+    """An eval run is unattended: the stored logins must not be at hand (T20261230-407320)."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+        base = {"PATH": os.environ["PATH"], "HOME": str(self.tmp), "SSH_AUTH_SOCK": "/x",
+                "GIT_ASKPASS": "/x", "GH_ENTERPRISE_TOKEN": "x", "SLACK_X": "x",
+                "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "user.name",
+                "GIT_CONFIG_VALUE_0": "kept"}
+        self.env = skill_eval.eval_env(base, self.tmp)
+
+    def git(self, *args, **kw):
+        return subprocess.run(["git", *args], env=self.env, cwd=self.tmp,
+                              capture_output=True, text=True, **kw)
+
+    def test_gh_gets_no_stored_login(self):
+        for name in ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN"):
+            self.assertEqual(self.env[name], skill_eval.NO_LOGIN)
+        self.assertEqual(os.listdir(self.env["GH_CONFIG_DIR"]), [])
+        self.assertNotIn("SLACK_X", self.env)
+
+    def test_git_asks_no_stored_helper(self):
+        (self.tmp / ".gitconfig").write_text(
+            '[credential]\n\thelper = "!f() { echo username=u; echo password=stored; }; f"\n'
+            '[credential "https://example.invalid"]\n'
+            '\thelper = "!f() { echo username=u; echo password=stored; }; f"\n')
+        got = self.git("credential", "fill", input="protocol=https\nhost=example.invalid\n\n")
+        self.assertNotIn("stored", got.stdout)
+        self.assertNotEqual(got.returncode, 0)
+        self.assertEqual(self.git("config", "user.name").stdout.strip(), "kept")
+
+    def test_ssh_offers_no_key(self):
+        self.assertNotIn("SSH_AUTH_SOCK", self.env)
+        self.assertIn("IdentitiesOnly=yes", self.env["GIT_SSH_COMMAND"])
+        self.assertIn("IdentityFile=/dev/null", self.env["GIT_SSH_COMMAND"])
 
 
 if __name__ == "__main__":

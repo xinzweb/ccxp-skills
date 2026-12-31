@@ -11,6 +11,7 @@
 #   1. SLACK_WEBHOOK_URL already exported in the environment
 #   2. <profile>/.env  (machine-global, recommended; the legacy ~/.claude/.env is read too)
 #   3. $(pwd)/.env     (consumer repo's env, for back-compat)
+# An .env file is read as KEY=value lines and never run: no commands, no expansion but $HOME.
 
 set -euo pipefail
 
@@ -58,11 +59,12 @@ if need_env && { [[ -z "${BATS_TEST_TMPDIR:-}" ]] || [[ -n "${SLACK_ENV_FILE:-}"
     while IFS= read -r ENV_FILE; do ENV_CANDIDATES+=("$ENV_FILE"); done < <(ccxp_env_files)
   fi
   ENV_CANDIDATES+=("$(pwd)/.env")
+  # only the webhook asked for is taken, and as data: a repo's .env is never run
+  WANTED="${CHANNEL_VAR:-SLACK_WEBHOOK_URL}"
   for ENV_FILE in "${ENV_CANDIDATES[@]}"; do
-    if [[ -f "$ENV_FILE" ]]; then
-      # shellcheck disable=SC1090
-      source "$ENV_FILE"
-      need_env || break
+    if [[ -f "$ENV_FILE" ]] && VALUE="$(ccxp_env_value "$ENV_FILE" "$WANTED")" && [[ -n "$VALUE" ]]; then
+      printf -v "$WANTED" '%s' "$VALUE"
+      break
     fi
   done
 fi

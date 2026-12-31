@@ -25,6 +25,10 @@
 #       Unconfirmed. Exit 2 usage, 5 enum failure, 6 the reply contains a
 #       token-like string (nothing is printed, the match is not echoed).
 #
+#   labrun.sh check-text <file>
+#       The same token check on any message about to be posted: prints clean,
+#       or exit 6 (the match is not echoed).
+#
 #   labrun.sh input <permalink> | <channel_id> <message_ts> | <run_id>
 #       Resolve a job's argument. Prints channel_id=/message_ts= (permalink or
 #       pair) or run_id= (a bare number of 6+ digits). Exit 2 otherwise.
@@ -174,6 +178,15 @@ cmd_render_reply() {
 }
 
 
+cmd_check_text() {
+  [ $# -eq 1 ] && [ -f "$1" ] && [ -r "$1" ] || die "usage: labrun.sh check-text <file>"
+  if has_token "$(cat "$1")"; then
+    echo "labrun.sh: the text contains a token-like string; take it out before it is posted" >&2
+    exit 6
+  fi
+  printf 'clean\n'
+}
+
 cmd_input() {
   local a
   case $# in
@@ -291,12 +304,13 @@ cmd_group_alerts() {
   done
 }
 
-[ $# -ge 1 ] || die "usage: labrun.sh parse|extract-run|render-reply|input|repo-of|repo-allowed|channel-guard|alert-kind|thread-state|group-alerts ..."
+[ $# -ge 1 ] || die "usage: labrun.sh parse|extract-run|render-reply|check-text|input|repo-of|repo-allowed|channel-guard|alert-kind|thread-state|group-alerts ..."
 sub="$1"; shift
 case "$sub" in
   parse) cmd_parse "$@" ;;
   extract-run) cmd_extract_run "$@" ;;
   render-reply) cmd_render_reply "$@" ;;
+  check-text) cmd_check_text "$@" ;;
   input) cmd_input "$@" ;;
   repo-of) cmd_repo_of "$@" ;;
   repo-allowed) cmd_repo_allowed "$@" ;;
@@ -304,5 +318,5 @@ case "$sub" in
   alert-kind) cmd_alert_kind "$@" ;;
   thread-state) cmd_thread_state "$@" ;;
   group-alerts) cmd_group_alerts "$@" ;;
-  *) die "unknown subcommand: $sub (parse|extract-run|render-reply|input|repo-of|repo-allowed|channel-guard|alert-kind|thread-state|group-alerts)" ;;
+  *) die "unknown subcommand: $sub (parse|extract-run|render-reply|check-text|input|repo-of|repo-allowed|channel-guard|alert-kind|thread-state|group-alerts)" ;;
 esac

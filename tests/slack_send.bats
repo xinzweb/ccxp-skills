@@ -185,6 +185,16 @@ setup() {
   [ "$(cat "$BATS_TEST_TMPDIR/url")" = "https://hooks.slack.com/services/FOO" ]
 }
 
+@test "env file: read as data and never run; an unquoted space elsewhere stops nothing (T20261230-407320)" {
+  unset SLACK_WEBHOOK_URL
+  printf 'APP_NAME=My Apple\ntouch %q\nexport SLACK_WEBHOOK_URL="https://example.invalid/hook" # team\n' \
+    "$BATS_TEST_TMPDIR/ran" >"$BATS_TEST_TMPDIR/env"
+  SLACK_ENV_FILE="$BATS_TEST_TMPDIR/env" run bash "$SLACK_SEND" "hi"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ ! -e "$BATS_TEST_TMPDIR/ran" ]
+  [[ "$output" != *Apple* ]]
+}
+
 @test "channel: unset channel var fails loudly instead of using the default webhook" {
   run bash "$SLACK_SEND" --channel nope "hi"
   [ "$status" -eq 1 ]

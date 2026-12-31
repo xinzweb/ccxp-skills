@@ -183,6 +183,27 @@ reuse() { run bash "$RJ" rca-reuse --now "$NOW" "$@"; }
   [ "$status" -eq 0 ]; [ "$output" = C0REPOENV ]
 }
 
+@test "setting: the retro's values come one by one; nothing else is read out (T20261230-407320)" {
+  printf 'SLACK_BOT_TOKEN=dummy-token\nMETRICS_REPOS="a b"\nMETRICS_OWNER=acme\n' >"$BATS_TEST_TMPDIR/e"
+  export RITUAL_JOB_ENV_FILES="$BATS_TEST_TMPDIR/e"
+  unset METRICS_REPOS METRICS_OWNER RETRO_SLACK_CHANNEL
+  run bash "$RJ" setting METRICS_REPOS
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$output" = "a b" ]
+  run bash "$RJ" setting RETRO_SLACK_CHANNEL
+  [ "$status" -eq 3 ]
+  run bash "$RJ" setting SLACK_BOT_TOKEN
+  [ "$status" -eq 2 ]
+  [[ "$output" != *dummy-token* ]]
+}
+
+@test "the retro asks for its settings by name and never reads the .env file (T20261230-407320)" {
+  local f="$REPO_ROOT/retro/SKILL.md"
+  ! grep -q 'read `~/.claude/.env`' "$f"
+  grep -q 'ritual-job.sh setting' "$f"
+  grep -q 'Never open or print an `.env` file' "$f"
+}
+
 @test "channel: bad usage is exit 2" {
   run bash "$RJ" channel
   [ "$status" -eq 2 ]

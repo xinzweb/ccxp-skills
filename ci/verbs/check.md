@@ -26,7 +26,7 @@ One step of the `nightly-check` routine (`agent-pairing/routines.examples.yml`) 
 4. **Plan**: `bash <skills-root>/nightly-check/scripts/nightly-check.sh plan --window-hours N --max M --alerts "$ALERTS" --handled "$HANDLED" < $RUNS` prints `run|next<TAB>rca|labrun-rca<TAB>id<TAB>workflow<TAB>url<TAB>alert ts`.
    - Nothing printed: report `all nightly runs green or handled` (outcome `nothing-to-do` under `/routine`) and stop.
 5. **Per `run` line, in order**:
-   - `rca`: `/rca <id> --repo <repo> --no-rerun`.
+   - `rca`: `/rca <id> --repo <repo> --post --no-rerun`.
    - `labrun-rca`: `/ci alert <channel> <alert ts> --no-rerun` (it posts the report in the alert's thread). If it stays silent (`not a failure alert`, repo guard) or reports an `*RCA` already there, fall back to `/rca <id> --repo <repo> --no-post --no-rerun` unless the thread already carries the RCA; never leave a run with neither.
    - A report that names a root cause not yet tracked: follow `/rca`'s own task filing; never open a duplicate task for a run id already in `$HANDLED`.
 6. **Report**: one line per run (`<id> <workflow>: <classification>, <task id or none>`), then the `next` lines under "left for the next check". Append each investigated run id, one per line, to `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/ccxp-context/nightly-check-handled.txt` (the step 3 glob reads it, so a run that filed no task is not investigated again). Outcome `ok` when every run was investigated, `needs-human` if a skill stopped for credentials, `failed` on an error.

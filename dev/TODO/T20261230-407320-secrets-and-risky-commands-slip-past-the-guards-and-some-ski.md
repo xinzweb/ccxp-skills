@@ -71,6 +71,31 @@ variable assigned only on some path.
 A user will notice: `/check secrets` may now flag a made-up password in an example, and the name check
 reports hits in CJK text that it called clean before.
 
+## Part 3: skills that print or pass on secrets
+
+A user will notice:
+
+- `/rca` posts to Slack only when told to (`--post`, the brief, or the user's words). `/ci check`
+  passes `--post`, so it posts as before; a direct `/rca` and the standup's `/rca` no longer do
+  (the standup replies in the alert's thread itself, so each failure is posted once).
+- Before a post, `/rca` runs a token check and the name check over the message. Both match patterns
+  and lists only.
+- The Slack senders read `.env` files as `KEY=value` lines. A value that leaned on the shell (another
+  variable than `$HOME`, `$(...)`) is now taken as written.
+- `/retro` asks for its settings by name and is told never to open an `.env` file.
+- `/env setup` adds `.env` and its state files to `.gitignore` before writing them, and stops when
+  `.env` is tracked.
+- The identifier lint names a credential by its first four characters and length.
+- Skill evals run without the stored `gh`, git and SSH logins.
+
+Left on purpose:
+
+- Skill evals are no sandbox: `HOME` is real (claude's own login is there), so a command can unset
+  the variables, call plain `ssh` or read key files.
+- `_session/_lib.sh`, `attribution.sh` and `task_claim.sh` still source the owner's profile `.env`
+  (never the repo's).
+- `refresh-env` called by itself (direnv, hooks) does not touch `.gitignore`; setup does.
+
 ## Wanted
 
 - The guards hold for here-strings, a failing cd, unpushed local main, non-ASCII names and quoted assignments; no skill prints a secret value.

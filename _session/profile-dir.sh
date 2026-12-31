@@ -74,6 +74,29 @@ ccxp_first_env_file() {
   return 1
 }
 
+# ccxp_env_value <file> <KEY>: what a dotenv line gives KEY, read as data and never run (a
+# repo's .env is not ours to execute). The last such line wins; returns 1 when there is none.
+# $HOME, ${HOME} and a leading ~/ are filled in, except inside single quotes.
+ccxp_env_value() {
+  local line value="" found=1 re="^[[:space:]]*(export[[:space:]]+)?$2=(.*)$"
+  while IFS= read -r line || [ -n "$line" ]; do
+    line="${line%$'\r'}"
+    [[ $line =~ $re ]] || continue
+    value="${BASH_REMATCH[2]}" found=0
+    case "$value" in
+      \'*) value="${value#\'}"; value="${value%%\'*}"; continue ;;
+      \"*) value="${value#\"}"; value="${value%%\"*}" ;;
+      *) value="${value%%[[:space:]]#*}"; value="${value%"${value##*[![:space:]]}"}" ;;
+    esac
+    value="${value//'${HOME}'/${HOME:-}}"
+    value="${value//'$HOME'/${HOME:-}}"
+    # shellcheck disable=SC2088  # the two characters as written in the file
+    case "$value" in "~/"*) value="${HOME:-}/${value#??}" ;; esac
+  done <"$1"
+  [ "$found" -eq 0 ] && printf '%s' "$value"
+  return "$found"
+}
+
 # ccxp_adopt_legacy_state <rel-path> <dest-file>
 # One-time carry-over for identity-bearing state (claimant secret, machine id,
 # session id) that earlier versions kept under the legacy ~/.claude/state even

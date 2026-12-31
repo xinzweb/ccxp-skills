@@ -118,7 +118,7 @@ Three deterministic instruments, all under `skill-conventions/scripts/`:
 
 **Ratchet**: CI runs `skill_score.py --check dev/quality/skill-scores.json` — a score may rise but never fall below its baseline, and a new skill must reach 70. After an improvement, lock it in with `--write-baseline dev/quality/skill-scores.json`.
 
-**Eval authoring**: prefer `command_succeeded` (bundled script ran and resolved), `tool_not_called`/`command_not_ran` (safety: no `Edit` in a read-only verb, no `gh pr merge`), and `file_matches` (end state) over `output_matches` on free text. Evals run with GitHub/Slack credentials scrubbed; a case that needs the network stubs it in its fixture.
+**Eval authoring**: prefer `command_succeeded` (bundled script ran and resolved), `tool_not_called`/`command_not_ran` (safety: no `Edit` in a read-only verb, no `gh pr merge`), and `file_matches` (end state) over `output_matches` on free text. Evals run without your `gh`, git and SSH logins (no sandbox: `HOME` is real, so key files stay readable); stub any network.
 
 ## Important Notes
 

@@ -415,6 +415,29 @@ thread() { # thread <now> <live-job> <<< replies "ts<TAB>text"
   grep -q 'group-alerts' "$REPO_ROOT/ci/verbs/alert.md"
 }
 
+@test "check-text: a token-like string is refused and not echoed, a plain report passes (T20261230-407320)" {
+  local tok="gh""p_$(printf 'Zz9Yy8Xx7W%.0s' 1 2 3)"
+  printf '*RCA*\nlogin failed with %s\n' "$tok" >"$BATS_TEST_TMPDIR/msg"
+  lab check-text "$BATS_TEST_TMPDIR/msg"
+  [ "$status" -eq 6 ] || { echo "$status"; return 1; }
+  [[ "$output" != *"$tok"* ]]
+  printf '*RCA*\nmake: *** [build] Error 2; the token step passed, 12 tests\n' >"$BATS_TEST_TMPDIR/msg"
+  lab check-text "$BATS_TEST_TMPDIR/msg"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  lab check-text "$BATS_TEST_TMPDIR/absent"
+  [ "$status" -eq 2 ]
+}
+
+@test "rca posts only when told to, and checks the message before it goes (T20261230-407320)" {
+  sed -n '/^### 5.5 Post to Slack/,/^### 6\./p' "$REPO_ROOT/rca/SKILL.md" >"$BATS_TEST_TMPDIR/s"
+  grep -q 'Post only when told to' "$BATS_TEST_TMPDIR/s"
+  grep -q 'check-text' "$BATS_TEST_TMPDIR/s"
+  grep -q 'sensitivity_check.py --text-file' "$BATS_TEST_TMPDIR/s"
+  ! grep -q 'posting is the default' "$BATS_TEST_TMPDIR/s"
+  grep -q 'argument-hint:.*\[--post\]' "$REPO_ROOT/rca/SKILL.md"
+  grep -q -- '/rca <id> --repo <repo> --post --no-rerun' "$REPO_ROOT/ci/verbs/check.md"
+}
+
 @test "group-alerts: CRLF ids group with their LF twins; unknown-subcommand usage lists it" {
   run bash -c "printf 'C1:1.1\t111111\r\nC1:2.2\t111111\n' | bash '$LAB' group-alerts"
   [ "$status" -eq 0 ]

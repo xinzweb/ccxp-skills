@@ -107,6 +107,13 @@ class Finding:
         self.term = term
         self.suggestion = suggestion
 
+    @property
+    def shown(self):
+        """The term as it may be printed: a credential never goes to a log whole."""
+        if self.category == "credential-token":
+            return f"{self.term[:4]}... ({len(self.term)} characters, not printed)"
+        return self.term
+
     def __eq__(self, other):
         return (
             isinstance(other, Finding)
@@ -115,7 +122,7 @@ class Finding:
         )
 
     def __repr__(self):
-        return f"Finding({self.category!r}, {self.term!r}, {self.suggestion!r})"
+        return f"Finding({self.category!r}, {self.shown!r}, {self.suggestion!r})"
 
 
 def repo_slug(repo_root="."):
@@ -331,13 +338,13 @@ def main(argv=None):
             if new_text != text:
                 f.write_text(new_text, encoding="utf-8")
             for uf in unmapped:
-                print(f"❌ {f}: {uf.category}: {uf.term} (no safe auto-replacement)")
+                print(f"❌ {f}: {uf.category}: {uf.shown} (no safe auto-replacement)")
             total_unmapped += len(unmapped)
             total_findings += len(findings)
         else:
             for finding in findings:
                 suggestion = f" (suggest: {finding.suggestion})" if finding.suggestion else ""
-                print(f"❌ {f}: {finding.category}: {finding.term}{suggestion}")
+                print(f"❌ {f}: {finding.category}: {finding.shown}{suggestion}")
             total_findings += len(findings)
 
     if args.fix:

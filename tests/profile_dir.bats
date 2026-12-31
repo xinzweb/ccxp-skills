@@ -170,6 +170,32 @@ install_in_cache() {
   [ "$output" = "dummy-token" ]
 }
 
+@test "_slack/webapi.sh reads a repo's .env as data and never runs it (T20261230-407320)" {
+  mkdir -p "$T/repo"
+  printf 'APP_NAME=My App\ntouch %q\nSLACK_BOT_TOKEN=dummy-token\n' "$T/ran" >"$T/repo/.env"
+  cd "$T/repo"
+  run env -u BATS_TEST_TMPDIR -u SLACK_BOT_TOKEN CLAUDE_CONFIG_DIR="$T/prof" HOME="$T/home" bash -c ". '$REPO_ROOT/_slack/webapi.sh'; _slack_api_load_token && printf '%s' \"\$SLACK_BOT_TOKEN\""
+  [ "$output" = "dummy-token" ] || { echo "$output"; return 1; }
+  [ ! -e "$T/ran" ]
+}
+
+@test "ccxp_env_value: quotes, export, comments, HOME, the last line wins (T20261230-407320)" {
+  printf '%s\n' '# c' 'A=one' 'A=two # note' 'export B="x y#z" # note' "C='\$HOME/\`x\`'" 'D="$HOME/a:${HOME}/b"' \
+    'E=~/c' 'F=$(id)' 'G=' >"$T/env"
+  val() { env HOME=/h bash -c ". '$HELPER'; ccxp_env_value '$T/env' $1"; }
+  [ "$(val A)" = two ]
+  [ "$(val B)" = "x y#z" ]
+  [ "$(val C)" = '$HOME/`x`' ]
+  [ "$(val D)" = /h/a:/h/b ]
+  [ "$(val E)" = /h/c ]
+  [ "$(val F)" = '$(id)' ]
+  [ -z "$(val G)" ]
+  run val Z
+  [ "$status" -eq 1 ]
+  printf 'A=last-without-newline' >"$T/env"
+  [ "$(val A)" = last-without-newline ]
+}
+
 @test "slack-send.sh finds the webhook in the profile .env (SLACK_ENV_FILE unset)" {
   printf 'SLACK_WEBHOOK_URL=http://127.0.0.1:9/none\n' > "$T/prof/.env"
   run env -u BATS_TEST_TMPDIR -u SLACK_WEBHOOK_URL CLAUDE_CONFIG_DIR="$T/prof" HOME="$T/home" bash "$REPO_ROOT/slack/scripts/slack-send.sh" --help

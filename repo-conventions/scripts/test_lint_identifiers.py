@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
+import io
 import os
 import subprocess
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
@@ -191,6 +193,21 @@ class MainCliTest(unittest.TestCase):
             with patch.dict(os.environ, {}, clear=True):
                 rc = li.main(["--changed", str(f)])
             self.assertEqual(rc, 1)
+
+    def test_a_credential_is_named_but_never_printed(self):
+        """The output goes to transcripts and public CI logs (T20261230-407320)."""
+        for token in ("gh" + "p_" + "q1W2" * 9, "AK" + "IA" + "Q1W2E3R4" * 2):
+            for extra in ([], ["--fix"]):
+                with tempfile.TemporaryDirectory() as d:
+                    f = Path(d) / "doc.md"
+                    f.write_text(f"key: {token}\n", encoding="utf-8")
+                    out = io.StringIO()
+                    with patch.dict(os.environ, {}, clear=True), redirect_stdout(out):
+                        rc = li.main(["--changed", str(f), *extra])
+                    self.assertEqual(rc, 1)
+                    self.assertIn("credential-token", out.getvalue())
+                    self.assertIn(token[:4], out.getvalue())
+                    self.assertNotIn(token[:9], out.getvalue())
 
     def test_changed_mode_clean_file_passes(self):
         with tempfile.TemporaryDirectory() as d:
