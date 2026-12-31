@@ -216,7 +216,7 @@ EOF
 @test "asset: dispatcher stays light, other-repo jobs make their own worktree, multi-repo and skill jobs covered" {
   local f="$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
   grep -q 'Do not Read the CLAUDE.md into your own context' "$f"
-  grep -q 'git -C <clone> worktree add' "$f"
+  grep -q 'work in a fresh clone under /tmp' "$f"
   grep -q 'Never write in the shared clone' "$f"
   grep -q 'Skill-driven jobs' "$f"
   grep -q 'one job per repo' "$f"
@@ -1025,15 +1025,17 @@ install_outdated_agent() {
   grep -q 'never touch the user.s own clones, and trash the /tmp clone when done (never `rm`)' "$t"
   grep -q 'Explore. and .Plan. skip CLAUDE.md' "$f"
   grep -q 'pick-model.sh <kind> \[--owner m\]' "$f"
-  # throttling (d256-d258): the dispatcher stays on opus, jobs sonnet or haiku, no fable, fork not inherit, mode changes announced once
+  # throttling (d256-d258): the dispatcher stays on opus, jobs sonnet or haiku, no fable, a fork runs on the parent's model, mode changes announced once
   grep -q '^model: opus' "$f"
   grep -q 'usage-mode.sh --explain' "$f"
   grep -q 'mode now 🟡 AMBER: 1 job at a time' "$f"
-  grep -q 'it does not inherit your model' "$f"
+  grep -q 'a `fork` always runs on your model' "$f"
+  ! grep -q 'does not inherit your model' "$f"
   grep -q 'Judge each result for effectiveness' "$f"
   # moved detail exists in the doc
   grep -q 'agent-pairing/scripts/pick-model.sh <kind>' "$d"
-  grep -q 'does not inherit your model' "$d"
+  grep -q 'it runs on your model' "$d"
+  ! grep -q 'does not inherit' "$d" "$REPO_ROOT/agent-pairing/model-picking.md"
   grep -q 'never fable' "$d"
   grep -q 'a failing helper means `sonnet`' "$d"
   grep -q 'Pass `--owner <alias>`' "$d"
@@ -1071,4 +1073,22 @@ install_outdated_agent() {
   grep -q 'a total or ceiling he gave is the budget' <<<"$sec"
   grep -q 'do not ask again (the list still applies)' <<<"$sec"
   grep -q '^## Spending money' "$d"
+}
+
+@test "asset: the persona says where ledger.sh is, and that line finds it (T20261230-418512)" {
+  local f="$REPO_ROOT/agent-pairing/assets/ccxp-agent.md" line
+  line="$(grep -oE 'L="\$\(ls -d [^`]*hud/scripts/ledger.sh"' "$f")"
+  [ -n "$line" ] || { echo "no L=... in the persona"; return 1; }
+  local root="$BATS_TEST_TMPDIR/prof/plugins/cache/ccxp-skills/ccxp-skills"
+  mkdir -p "$root/9.9.0/hud/scripts" "$root/10.2.0/hud/scripts"
+  run env CLAUDE_CONFIG_DIR="$BATS_TEST_TMPDIR/prof" bash -c "$line; printf '%s' \"\$L\""
+  [ "$output" = "$root/10.2.0/hud/scripts/ledger.sh" ] || { echo "got: $output"; return 1; }
+  grep -qF "$line" "$REPO_ROOT/agent-pairing/hud-ledger.md"
+}
+
+@test "asset: no command in the persona or its docs takes the owner's words inside quotes (T20261230-418512)" {
+  local bad
+  bad="$(grep -nE -- "(--authz|--quote|job-resume\.sh <[^>]*>) \"<(the )?(user|owner|answer)[^\"]*>\"" \
+    "$REPO_ROOT/agent-pairing/assets/ccxp-agent.md" "$REPO_ROOT"/agent-pairing/*.md || true)"
+  [ -z "$bad" ] || { echo "$bad"; return 1; }
 }

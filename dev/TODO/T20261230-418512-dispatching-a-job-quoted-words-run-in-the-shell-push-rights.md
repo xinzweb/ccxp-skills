@@ -40,3 +40,50 @@ scheduled: 2026-12-28
 ## Test that is red today
 
 - BATS: an --authz text holding a backtick span reaches the brief literally and runs nothing.
+
+## TLDR
+
+- Twelve findings, all reproduced and mended; the ones new since v10.14.0 first.
+- `dispatch.sh` takes the owner's words from stdin or a file (`--authz <file|->`), never as an argument.
+- A detached job with authorization must say `--allow`; the persona says where `ledger.sh` is again.
+
+## Context
+
+- `dispatch.sh`, the brief template and the Agent guard came with f271f8b6 (T20261230-129241), after v10.14.0.
+- The same commit removed the persona's `L=` line; the launcher's authorization parser is older (10.x).
+
+## Root cause
+
+- One command was written for what the dispatcher types, and its parts were not checked against what a shell, the launcher, the queue and the persona do with them.
+- The quoting fault is a deliberate shape (`--authz "<user's words>"`) whose danger was overlooked: introduced in f271f8b6.
+
+| Cause | File |
+| --- | --- |
+| words as a shell argument | `agent-pairing/assets/ccxp-agent.md` (command block), `agent-pairing/scripts/dispatch.sh` |
+| rights read from any section | `agent-pairing/scripts/job-launch.sh` (`parse-authorization`) |
+| number taken for a job number | `agent-pairing/scripts/dispatch-guard.sh` |
+
+## Solution
+
+- The words: `--authz <file|->`; stdin holds goal, `=== AUTHZ ===`, words, `=== CHECKS ===`, checks, each marker once. Every line of the words is quoted with `>` in the brief.
+  - Rejected: keeping the argument with escaping (the shell acts before the script sees it).
+  - Ledger `--quote` and `job-resume.sh` answers: the persona reads them from a quoted heredoc into `$W`.
+- Rights: `--allow <tokens|none>` is required for a detached job with `--authz`; the launcher grants nothing when a brief has two authorization sections; `dispatch.sh` refuses a goal, limit or check that opens one.
+- Guard: a call is a dispatch when it comes from the `ccxp-agent` main session (`agent_type`) or its prompt says it is that job.
+  - Rejected: guessing from the number (issue and job numbers overlap).
+- Typed commands: `/drive`, `/pr land|address`, `/task stage|claim`, `/ipm`, `/autopilot` get no dispatch worktree; `/pr land` is pointed at the checkout that holds the changes.
+- No authorization: a repo-changing job is told to run neither `/task new` nor `/drive`.
+- A `fork` runs on the parent's model, and an other-repo job works in a fresh clone: the texts now say so.
+
+## Test plan
+
+- `tests/dispatch.bats`, `tests/dispatch_guard.bats`, `tests/agent_pairing.bats`, `tests/agent_pairing_jobs.bats`, `tests/job_gates.bats`.
+- The persona's own command block is run with backticks, `$(..)`, double quotes, line breaks and Chinese as the words.
+
+## Done criteria
+
+- [x] The words reach the brief unchanged and run nothing: `tests/dispatch.bats` "the persona's own command carries the owner's words literally"
+- [x] An authorised detached job has its allow lines: `tests/dispatch.bats` "a detached job with authorization says its --allow"
+- [x] The persona defines the ledger path: `tests/agent_pairing.bats` "the persona says where ledger.sh is"
+- [x] `/pr land` keeps the user's changes: `tests/dispatch.bats` "a typed /pr land keeps the user's changes"
+- [x] The guard lets an issue number through: `tests/dispatch_guard.bats` "outside the dispatcher"

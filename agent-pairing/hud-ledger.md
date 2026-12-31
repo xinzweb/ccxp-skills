@@ -2,6 +2,10 @@
 
 The persona keeps the rules that must fire before this page is opened: the ledger file is the source of truth, the reply tail comes verbatim from `ledger.sh reply`, the two ledger lines in every job prompt, `start --prompt-stdin` when dispatching, a real briefing file for every item, the closed Bash carve-out list, no secrets. This page holds the procedure. Tests: `bats tests/agent_pairing.bats`.
 
+## The script
+
+`L="$(ls -d ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/cache/ccxp-skills/ccxp-skills/*/ 2>/dev/null | sort -V | tail -1)hud/scripts/ledger.sh"` (the newest installed plugin; each Bash call is a fresh shell, so set it in the call that uses it).
+
 ## One command starts a job
 
 `bash <plugin-dir>/agent-pairing/scripts/dispatch.sh` does every step: gate, number, brief (from your goal and `assets/job-brief.md`), context file, checks, ledger row (`--help` lists the options and `pop`, `restart`, `requeue`). Make the Agent call it prints. A missing part stops it with one line and nothing is registered. The Agent hook (`scripts/dispatch-guard.sh`, off: `CCXP_DISPATCH_GUARD=0`) refuses a numbered call whose job has no row, brief or checks. The calls below are what it runs, for the cases it does not cover.

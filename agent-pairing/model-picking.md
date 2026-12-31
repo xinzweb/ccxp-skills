@@ -1,6 +1,6 @@
 # Token throttling and model picking
 
-Decisions d256, d257, d258 (owner): fable is never used; a fork does not inherit the model of its parent, the work picks it; the dispatcher always runs on opus and the usage MODE only limits how many jobs run at once. Goal: enough tokens to last to the next reset (the 5-hour DAY window or the 7-day WEEK window).
+Decisions d256, d257, d258 (owner): fable is never used; a fork's model is picked by its work (Claude Code runs every fork on its parent's model, so work that should be cheap gets no fork); the dispatcher always runs on opus and the usage MODE only limits how many jobs run at once. Goal: enough tokens to last to the next reset (the 5-hour DAY window or the 7-day WEEK window).
 
 ## Modes (`scripts/usage-mode.sh`)
 
@@ -53,7 +53,7 @@ Decisions d256, d257, d258 (owner): fable is never used; a fork does not inherit
 | `autopilot` | `sonnet` | every autopilot cycle runs a full `/drive` |
 
 - Autopilot call: `MODEL=$(bash <skills-root>/agent-pairing/scripts/pick-model.sh autopilot)`, then `model: $MODEL` on the Agent call and `--agent general-purpose/$MODEL` on the ledger start line.
-- `fork` is not inherited: its model is picked by its work like any job.
+- A `fork` always runs on the parent's model (the dispatcher's opus): Claude Code ignores `model` for it. Work that should be cheap is never a fork.
 
 ## Choosing the kind
 
@@ -64,7 +64,7 @@ Decisions d256, d257, d258 (owner): fable is never used; a fork does not inherit
 ## Overrides (first hit wins)
 
 1. **Owner choice**: `--owner <model>`, passed when the owner named a model in the request; a full model id is mapped by the dispatcher to its alias and said in the ack. An owner-named `opus` for a job is honoured because it is an explicit owner choice. `fable` is refused: say so and use `sonnet`. A bad value is exit 2.
-2. **Decision**: an active, global decision whose whole text is `model-pick: <kind|all>=<model>` (a tier prefix such as `[T1]` is allowed). Newest first; a kind match beats `all`. Repo-scoped, retired and superseded decisions never apply. Record one only when the owner states a standing rule ("always use sonnet for research"), as the exact line: `ledger.sh decision add "model-pick: research=sonnet" --quote "<owner words>"`.
+2. **Decision**: an active, global decision whose whole text is `model-pick: <kind|all>=<model>` (a tier prefix such as `[T1]` is allowed). Newest first; a kind match beats `all`. Repo-scoped, retired and superseded decisions never apply. Record one only when the owner states a standing rule ("always use sonnet for research"), as the exact line: `ledger.sh decision add "model-pick: research=sonnet" --quote "$W"` (`W` read as in the persona's "Decisions log", never typed inside quotes).
 3. **Profile config**: `modelPick` in `<profile dir>/ccxp-hud.json`, for example `{"modelPick": {"lookup": "haiku", "all": "sonnet"}}` (a kind key beats `all`). A value that is not a model name is skipped.
 4. **Table** above.
 

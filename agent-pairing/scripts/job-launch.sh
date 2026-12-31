@@ -50,11 +50,12 @@ function slugify() {
 }
 
 # Prints one allow rule per authorization token; fails when the section has
-# `allow:` lines but no quoted (`>`) line, or an unknown token.
+# `allow:` lines but no quoted (`>`) line, an unknown token, or when the file has a second Authorization section (which of
+# the two the user wrote cannot be told: a quoted old brief must never grant a right).
 function parse-authorization() {
-  local file="$1" in_sec=0 quoted=0 line tokens=()
+  local file="$1" in_sec=0 sections=0 quoted=0 line tokens=()
   while IFS= read -r line; do
-    if [[ "$line" =~ ^##[[:space:]]+Authorization ]]; then in_sec=1; continue; fi
+    if [[ "$line" =~ ^##[[:space:]]+Authorization ]]; then in_sec=1; sections=$((sections + 1)); continue; fi
     if (( in_sec )) && [[ "$line" =~ ^## ]]; then in_sec=0; fi
     (( in_sec )) || continue
     [[ "$line" =~ ^\>[[:space:]]*[^[:space:]] ]] && quoted=1
@@ -63,6 +64,7 @@ function parse-authorization() {
     fi
   done < "$file"
   (( ${#tokens[@]} == 0 )) && return 0
+  (( sections == 1 )) || { echo "allow: lines and more than one ## Authorization section" >&2; return 1; }
   (( quoted )) || { echo "authorization section has allow: lines but no quoted '>' user text" >&2; return 1; }
   local t
   for t in "${tokens[@]}"; do

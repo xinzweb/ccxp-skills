@@ -4,15 +4,17 @@
 # Agent call needs; the call itself stays with the model (hooks/dop-hook.sh refuses one whose job misses a part).
 #
 #   dispatch.sh [new] --title "<3-5 words>" --goal <file|-> (--repo <dir> | --no-repo "<why>") --class <c>
-#       --model haiku|sonnet|opus (--checks <file|-> | --no-checks "<why>") (--authz "<owner's words>" | --no-authz)
+#       --model haiku|sonnet|opus (--checks <file|-> | --no-checks "<why>") (--authz <file|-> | --no-authz)
 #       [--type <agent type>] [--number <n>] [--why "<why the checks changed>"] [--task T<id> | --no-task "<why>"]
-#       [--limit "<text>"]... [--allow push,pr-create,pr-merge,workflow-run] [--read-only] [--isolation worktree|none]
+#       [--limit "<text>"]... [--allow push,pr-create,pr-merge,workflow-run|none] [--read-only] [--isolation worktree|none]
 #       [--flags needs-confirmation,detached,autopilot] [--thread <slug>] [--no-local "<why>"]
 #   dispatch.sh pop [--checks <file|-> | --no-checks "<why>"]   the oldest queued job, once the gate has a slot
 #   dispatch.sh restart <n>                                     a job the ledger still lists after a restart
 #   dispatch.sh requeue <n>                                     a registered job the Agent hook refused: back to the queue
 #
-# With `--goal - --checks -` stdin holds the goal, a line `=== CHECKS ===`, then the checks, so no checks file is written.
+# The owner's words are never an argument (a shell runs what they hold): --authz names a file, or - for stdin.
+# stdin holds the parts given as -, in this order: the goal, `=== AUTHZ ===` and the words, `=== CHECKS ===` and the checks
+# (each marker line once), so no file is written. A detached job with --authz says --allow: the tokens, or none.
 # Output: one JSON object; state is dispatch, detached or queued. A missing or empty part: one line naming it, exit 2,
 # nothing registered. Exit 3 the queue is empty, 10 the gate is closed (pop, restart), 4 the routing gate refused.
 set -uo pipefail
@@ -34,6 +36,8 @@ secret_like() { ( . "$LEDGER_SH" >/dev/null 2>&1; ledger-secret-like "$1" ); }
 known_command() {
   [[ -f "$PLUGIN/$1/SKILL.md" || -f "$2/.claude/skills/$1/SKILL.md" || -f "$2/.claude/commands/$1.md" ]]
 }
+# the launcher grants rights from the brief's "## Authorization" section: no other text may open one
+authz_heading() { grep -qE '^##[[:space:]]+Authorization' <<<"$1"; }
 INTERRUPTED="The previous run was interrupted by a restart; first inspect existing state (branches, local clones in /tmp, open PRs, claims) and continue from where it stopped, do not redo finished steps."
 sha_of() { if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi | cut -d' ' -f1; }
 # slurp <file|->: the bytes as they are (a trailing newline included)
@@ -116,7 +120,7 @@ sys.stdout.write(re.sub(r"\n{3,}", "\n\n", text))
 
 dispatch_new() {
   local title="" goal_src="" repo_arg="" no_repo="" class="" model="" type=general-purpose checks_src="" no_checks=""
-  local authz="" no_authz="" number="" why="" task="" no_task="" allow="" read_only="" isolation="" flags="" thread="" no_local=""
+  local authz="" authz_src="" no_authz="" number="" why="" task="" no_task="" allow="" read_only="" isolation="" flags="" thread="" no_local=""
   local have_title="" have_repo="" have_checks="" have_authz="" limits=()
   while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -134,7 +138,7 @@ dispatch_new() {
       --type) type="$2" ;;
       --checks) checks_src="$2"; have_checks=1 ;;
       --no-checks) no_checks="$2" ;;
-      --authz) authz="$2"; have_authz=1 ;;
+      --authz) authz_src="$2"; have_authz=1 ;;
       --number) number="${2#[rj#]}" ;;
       --why) why="$2" ;;
       --task) task="$2" ;;
@@ -155,21 +159,57 @@ dispatch_new() {
   ! blank "$title" || die "--title is empty"
   [[ ${#title} -le 80 && ! "$title" =~ [[:cntrl:]\"\`\$\\] ]] || die "--title: one short line without quotes, \$ or backslashes"
   [[ -n "$goal_src" ]] || die "--goal <file|-> is missing"
-  local goal
-  CHECKS_TEXT=""
   [[ "$goal_src" == - || -f "$goal_src" ]] || die "--goal: no such file: $goal_src"
-  goal=$(slurp "$goal_src") || die "--goal: cannot read $goal_src"
-  goal="${goal%x}"
-  if [[ "$goal_src" == - && "$checks_src" == - ]]; then
-    local all=$'\n'"$goal" mark=$'\n'"$SEPARATOR"$'\n'
-    [[ "$all" == *"$mark"* ]] || die "--checks: no '$SEPARATOR' line on stdin"
-    goal="${all%%"$mark"*}"; goal="${goal#$'\n'}"
-    CHECKS_TEXT="${all#*"$mark"}"
-    ! blank "$CHECKS_TEXT" || die "--checks is empty"
+  if [[ -n "$no_authz" ]]; then
+    [[ -z "$have_authz" ]] || die "--authz and --no-authz exclude each other"
+  else
+    [[ -n "$have_authz" ]] || die "--authz <file|-> is missing (the owner's words, or --no-authz)"
+    ! blank "$authz_src" || die "--authz is empty"
+    [[ "$authz_src" == - || -f "$authz_src" ]] \
+      || die "--authz takes a file, or - for the words on stdin after a '=== AUTHZ ===' line, never the words themselves"
   fi
-  ! grep -qE "^[[:space:]]*${SEPARATOR}[[:space:]]*$" <<<"$goal" || die "--goal holds a '$SEPARATOR' line: give --checks - and put both on stdin"
+
+  # ---- the parts on stdin, cut at their marker lines from the end ----
+  local goal="" part i mark value
+  local -a parts=()
+  [[ "$goal_src" != - ]] || parts+=(goal)
+  [[ "$authz_src" != - ]] || parts+=(authz)
+  [[ "$checks_src" != - || -n "$no_checks" ]] || parts+=(checks)
+  CHECKS_TEXT=""
+  if [[ ${#parts[@]} -gt 0 ]]; then
+    local all
+    all=$(slurp -) || die "stdin cannot be read"
+    all=$'\n'"${all%x}"
+    for ((i = ${#parts[@]} - 1; i >= 0; i--)); do
+      part="${parts[$i]}"
+      if [[ $i -gt 0 ]]; then
+        mark=$'\n'"=== $(printf '%s' "$part" | tr '[:lower:]' '[:upper:]') ==="$'\n'
+        [[ "$all" == *"$mark"* ]] || die "--$part: no '${mark//$'\n'/}' line on stdin"
+        value="${all##*"$mark"}"
+        all="${all%"$mark"*}"$'\n'
+      else
+        value="${all#$'\n'}"
+      fi
+      case "$part" in
+        goal) goal="$value" ;;
+        authz) authz="$value" ;;
+        checks) CHECKS_TEXT="$value" ;;
+      esac
+    done
+  fi
+  if [[ "$goal_src" != - ]]; then goal=$(slurp "$goal_src") || die "--goal: cannot read $goal_src"; goal="${goal%x}"; fi
+  if [[ -n "$have_authz" && "$authz_src" != - ]]; then
+    authz=$(slurp "$authz_src") || die "--authz: cannot read $authz_src"; authz="${authz%x}"
+  fi
+  while [[ "$goal" == *$'\n' ]]; do goal="${goal%$'\n'}"; done
+  while [[ "$authz" == *$'\n' ]]; do authz="${authz%$'\n'}"; done
+  for part in "--goal:$goal" "--authz:$authz"; do
+    ! grep -qE '^[[:space:]]*=== (AUTHZ|CHECKS) ===[[:space:]]*$' <<<"${part#*:}" \
+      || die "${part%%:*} holds a '=== CHECKS ===' or '=== AUTHZ ===' line: each marker stands once, on stdin, before its part"
+  done
   ! blank "$goal" || die "--goal is empty"
   [[ ${#goal} -le 60000 ]] || die "--goal is too long (60000 characters)"
+  [[ -z "$have_authz" ]] || ! blank "$authz" || die "--authz is empty"
 
   local path="" slug="" name=""
   if [[ -n "$no_repo" ]]; then
@@ -198,22 +238,22 @@ dispatch_new() {
     ! blank "$checks_src" || die "--checks is empty"
     read_checks_source "$checks_src"
   fi
-  if [[ -n "$no_authz" ]]; then
-    [[ -z "$have_authz" ]] || die "--authz and --no-authz exclude each other"
-  else
-    [[ -n "$have_authz" ]] || die "--authz \"<owner's words>\" is missing (or --no-authz)"
-    ! blank "$authz" || die "--authz is empty"
-  fi
-  [[ -z "$allow" || -n "$have_authz" ]] || die "--allow needs --authz"
-  [[ -z "$allow" || "$allow" =~ ^(push|pr-create|pr-merge|workflow-run)(,(push|pr-create|pr-merge|workflow-run))*$ ]] \
-    || die "--allow takes push, pr-create, pr-merge, workflow-run (comma list)"
+  [[ -z "$allow" || "$allow" == none || -n "$have_authz" ]] || die "--allow needs --authz"
+  [[ -z "$allow" || "$allow" == none || "$allow" =~ ^(push|pr-create|pr-merge|workflow-run)(,(push|pr-create|pr-merge|workflow-run))*$ ]] \
+    || die "--allow takes push, pr-create, pr-merge, workflow-run (comma list), or none"
   [[ -z "$number" || "$number" =~ ^[0-9]{1,9}$ ]] || die "--number: a job number"
   [[ -z "$isolation" || "$isolation" =~ ^(worktree|none)$ ]] || die "--isolation is worktree or none"
   [[ -z "$task" || "$task" =~ ^[Tt]([0-9]{8}-[0-9]{6}|[0-9]{1,6})$ ]] || die "--task: a task id like T20261121-412600"
   [[ -z "$task" || -z "$no_task" ]] || die "--task and --no-task exclude each other"
   [[ -z "$flags" || "$flags" =~ ^(autopilot|needs-confirmation|detached|repo-changing)(,(autopilot|needs-confirmation|detached|repo-changing))*$ ]] \
     || die "--flags takes autopilot, needs-confirmation, detached, repo-changing (comma list)"
-  local part
+  [[ ",$flags," != *,detached,* || -z "$have_authz" || -n "$allow" ]] \
+    || die "--allow is missing: a detached job pushes or merges only with it (--allow push,pr-create,pr-merge,workflow-run, or --allow none)"
+  [[ "$allow" != none ]] || allow=""
+  for part in "--goal:$goal" "--limit:${limits[*]-}" "--checks:$CHECKS_BRIEF"; do
+    ! authz_heading "${part#*:}" \
+      || die "${part%%:*} holds a '## Authorization' heading: rights come from --authz and --allow only; indent or reword that line"
+  done
   for part in "--title:$title" "--goal:$goal" "--authz:$authz" "--limit:${limits[*]-}" "--no-checks:$no_checks"; do
     ! secret_like "${part#*:}" || die "${part%%:*} looks like it holds a credential"
   done
@@ -221,6 +261,7 @@ dispatch_new() {
   local ledger ctx_dir
   ledger=$(ledger_file) || exit 2
   ctx_dir=$(context_dir) || die "the context folder cannot be told (set CCXP_CONTEXT_DIR)"
+  [[ -z "$thread" ]] || ledger thread resolve "$thread" >/dev/null 2>&1 || die "--thread: unknown thread: $thread"
   if [[ -n "$number" ]]; then
     number=$((10#$number))
     [[ -z "$(row "$number" running)" ]] || die "r$number is already running; after a restart use: dispatch.sh restart $number"
@@ -236,19 +277,32 @@ dispatch_new() {
     [[ -n "$mine" && "$mine" -ef "$theirs" ]] && same=1
     [[ -n "$read_only" ]] || repo_changing=1
   fi
-  [[ -n "$isolation" ]] || { [[ -n "$same" && -n "$repo_changing" ]] && isolation=worktree || isolation=none; }
+  # a typed slash command is run verbatim: its skill owns the task and, for some, its own isolation
+  local newtask="" first typed="" verb="" own_tree="" lands=""
+  first="${goal#"${goal%%[![:space:]]*}"}"; first="${first%%$'\n'*}"
+  if [[ -n "$path" && "$first" =~ ^/(ccxp-skills:)?([a-z][a-z0-9-]*)($|[[:space:]]) ]] && known_command "${BASH_REMATCH[2]}" "$path"; then
+    typed="${BASH_REMATCH[2]}"
+    read -r _ verb _ <<<"$first"
+    case "$typed $verb" in "pr land" | "land "* | "gcpr "*) lands=1 ;; esac
+    case "$typed $verb" in
+      "drive "* | "autopilot "* | "ipm "* | "pr land" | "pr address" | "task stage" | "task claim" | "land "* | "gcpr "* | "address-pr "*) own_tree=1 ;;
+    esac
+  fi
+  [[ -n "$isolation" ]] || { [[ -n "$same" && -n "$repo_changing" && -z "$own_tree" ]] && isolation=worktree || isolation=none; }
   [[ "$isolation" != worktree || -n "$same" ]] || die "--isolation worktree: only for the repo this session runs in"
   if [[ -n "$repo_changing" && ",$flags," != *,repo-changing,* ]]; then flags="${flags:+$flags,}repo-changing"; fi
-  # a typed slash command is run verbatim: its skill owns the task, so the brief never asks for a second one
-  local newtask="" first
-  first="${goal#"${goal%%[![:space:]]*}"}"; first="${first%%$'\n'*}"
-  if [[ -n "$repo_changing" && -z "$task" && -z "$no_task" && "$first" =~ ^/(ccxp-skills:)?([a-z][a-z0-9-]*)($|[[:space:]]) ]] \
-    && known_command "${BASH_REMATCH[2]}" "$path"; then
+  if [[ -n "$repo_changing" && -z "$task" && -z "$no_task" && -n "$typed" ]]; then
     if [[ "$first" =~ ^/(ccxp-skills:)?drive[[:space:]]+(T[0-9]{8}-[0-9]{6})($|[[:space:]]) ]]; then task="${BASH_REMATCH[2]}"
     else no_task="a typed slash command"; fi
   fi
   if [[ -n "$repo_changing" && -z "$task" && -z "$no_task" ]]; then
     if [[ -d "$path/dev/TODO" ]]; then newtask=1; else no_task="the repo has no dev/TODO"; fi
+  fi
+  # /task new and /drive push and open PRs: a job that may not push is never told to run them
+  local local_only=""
+  if [[ -n "$no_authz" && -n "$repo_changing" && -z "$typed" ]]; then
+    local_only=1
+    if [[ -n "$newtask" ]]; then newtask="" no_task="no push authorized: /task new and /drive push"; fi
   fi
 
   # ---- gate, number ----
@@ -270,7 +324,7 @@ dispatch_new() {
   context_file=$(free_name "$ctx_dir" "$stem" .md "$keep")
   brief_file=$(free_name "$ctx_dir" "job$n-prompt" .md "$keep")
 
-  local ledger_q start_line finish_line ghconf="" gates="" authz_block extra="" l
+  local ledger_q start_line finish_line ghconf="" gates="" authz_block="" extra="" l
   ledger_q=$(printf '%q' "$ledger")
   start_line="CCXP_LEDGER_FILE=$ledger_q bash $(printf '%q' "$LEDGER_SH") start $n \"$title\" --context $(printf '%q' "$context_file")"
   finish_line="CCXP_LEDGER_FILE=$ledger_q bash $(printf '%q' "$LEDGER_SH") finish $n"
@@ -281,8 +335,10 @@ dispatch_new() {
   if [[ -n "$no_authz" ]]; then
     authz_block="No push, merge or release is authorized for this job. If the work needs one, stop with \`NEEDS INPUT\`."
   else
-    gates=$(bash "$HERE/job-gates.sh" ${slug:+--repo "$slug"} ${task:+--task "$task"} --authz "\"$authz\"") || die "job-gates.sh failed"
-    authz_block="> \"${authz//$'\n'/ }\""$'\n\n'
+    gates=$(bash "$HERE/job-gates.sh" ${slug:+--repo "$slug"} ${task:+--task "$task"} --authz "the owner's words quoted above") || die "job-gates.sh failed"
+    # the words as they are, every line behind the quote mark, so no line of them is a grant or a heading
+    while IFS= read -r l || [[ -n "$l" ]]; do authz_block+=">${l:+ $l}"$'\n'; done <<<"$authz"
+    authz_block+=$'\n'
     for l in ${allow//,/ }; do authz_block+="allow: $l"$'\n'; done
     [[ -z "$allow" ]] || authz_block+=$'\n'
     authz_block+="$gates"
@@ -296,8 +352,10 @@ dispatch_new() {
       JB_SLUG="$slug" JB_PATH="$path" JB_NAME="$name" JB_TASK="$task"
     export JB_repo="$path" JB_readonly="$read_only" JB_newtask="$newtask"
     export JB_havetask="$repo_changing"; [[ -n "$task" ]] || JB_havetask=""
-    export JB_worktree="" JB_selfisolated="" JB_clone=""
+    export JB_worktree="" JB_selfisolated="" JB_clone="" JB_inplace="" JB_localonly="$local_only" JB_localtask=""
+    if [[ -n "$local_only" ]]; then JB_havetask="" JB_localtask="$task"; fi
     if [[ "$isolation" == worktree ]]; then JB_worktree=1
+    elif [[ -n "$repo_changing" && -n "$lands" ]]; then JB_inplace=1
     elif [[ -n "$repo_changing" && -n "$same" ]]; then JB_selfisolated=1
     elif [[ -n "$repo_changing" ]]; then JB_clone=1; fi
     render
@@ -311,6 +369,8 @@ dispatch_new() {
   [[ -z "$no_task" ]] || reg+=(--no-task "$no_task")
   [[ -z "$no_local" ]] || reg+=(--no-local "$no_local")
   local said sub=(start)
+  # a queued row has no thread: it is kept beside the brief and set when the job is popped
+  [[ "$state" != queued ]] || thread="${thread:-${CCXP_THREAD:-}}"
   if [[ "$state" == queued ]]; then sub=(queue add); else [[ -z "$thread" ]] || reg+=(--thread "$thread"); fi
   rc=0
   said=$(printf '%s\n' "$brief" | ledger "${sub[@]}" "${reg[@]}" --prompt-stdin 2>&1 >/dev/null) || rc=$?
@@ -350,8 +410,8 @@ dispatch_new() {
   local prompt
   prompt=$(short_prompt "$n" "$title" "$brief_file")
   jq -n --arg t "$title" --arg ty "$type" --arg m "$model" --arg i "$isolation" --arg p "$prompt" --arg b "$brief_file" \
-    --arg c "$context_file" --arg k "$class" \
-    '{title: $t, type: $ty, model: $m, isolation: $i, prompt: $p, brief: $b, context: $c, class: $k}' >"$ledger.dispatch/$n.json"
+    --arg c "$context_file" --arg k "$class" --arg th "$thread" \
+    '{title: $t, type: $ty, model: $m, isolation: $i, prompt: $p, brief: $b, context: $c, class: $k, thread: $th}' >"$ledger.dispatch/$n.json"
 
   case "$state" in
     dispatch) call_json dispatch "$n" "$title" "$type" "$model" "$isolation" "$prompt" "$brief_file" "$context_file" ;;
@@ -420,6 +480,10 @@ dispatch_pop() {
   elif [[ -n "$no_checks" ]]; then
     ledger start "$n" "$title" --no-checks "$no_checks" >/dev/null 2>&1
   fi
+  local thr
+  thr=$(jq -r --arg t "$title" 'select(.title == $t) | .thread // ""' "$ledger.dispatch/$n.json" 2>/dev/null) || thr=""
+  [[ -z "$thr" ]] || ledger start "$n" "$title" --thread "$thr" >/dev/null 2>&1 \
+    || printf 'dispatch: r%s is started, but its thread %s could not be set\n' "$n" "$thr" >&2
   saved_call "$ledger" "$n" "$title" "$agent" "$flags" "$prompt"
   if [[ ",$flags," == *,detached,* ]]; then
     jq -n --argjson n "$n" --arg l "$(launch_line "$n" "$title" "$C_BRIEF" "$C_MODEL")" --arg b "$C_BRIEF" --arg c "$C_CONTEXT" \
@@ -477,7 +541,7 @@ dispatch() {
     restart) shift; dispatch_restart "$@" ;;
     requeue) shift; dispatch_requeue "$@" ;;
     new) shift; dispatch_new "$@" ;;
-    -h | --help | help) sed -n '2,17p' "${BASH_SOURCE[0]}" ;;
+    -h | --help | help) sed -n '2,19p' "${BASH_SOURCE[0]}" ;;
     *) dispatch_new "$@" ;;
   esac
 }

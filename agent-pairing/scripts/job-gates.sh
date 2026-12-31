@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # job-gates.sh: print the standard merge-gate and authorization paragraph (d101) so job prompts,
 # the autopilot dispatch prompt and CI-failure prompts paste one text instead of re-typing it.
-#   job-gates.sh [print] [--repo <owner/repo>] [--task <T-id>] [--authz "<owner's quoted words or standing rule>"]
+#   job-gates.sh [print] [--repo <owner/repo>] [--task <T-id>] [--authz "<a script's own fixed sentence>" | --authz-file <file|->]
+# The owner's words go in with --authz-file: typed inside quotes, a shell runs the backticks and $(..) they hold.
 # Output is one paragraph on stdout. Edit the wording here only.
 set -euo pipefail
 
@@ -13,7 +14,9 @@ function job-gates() {
       --repo) repo="${2:?--repo needs a value}"; shift 2 ;;
       --task) task="${2:?--task needs a value}"; shift 2 ;;
       --authz) authz="${2:?--authz needs a value}"; shift 2 ;;
-      *) echo "usage: job-gates.sh [print] [--repo <owner/repo>] [--task <T-id>] [--authz \"<quote>\"]" >&2; return 2 ;;
+      --authz-file) authz="$(cat -- "${2:?--authz-file needs a file or -}")" || return 2; shift 2
+        [ -n "$authz" ] || { echo "job-gates: --authz-file is empty" >&2; return 2; } ;;
+      *) echo "usage: job-gates.sh [print] [--repo <owner/repo>] [--task <T-id>] [--authz \"<text>\" | --authz-file <file|->]" >&2; return 2 ;;
     esac
   done
   local scope="" auth

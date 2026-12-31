@@ -12,10 +12,10 @@ setup() {
   printf '{"checks":[{"id":"a","must":"m","run":["true"]}]}\n' >"$T/checks.json"
 }
 
-# hook <description> [extra tool_input/top-level jq]
+# hook <description> [extra tool_input/top-level jq]: a call of the dispatcher's main session (`claude --agent ccxp-agent`)
 hook() {
   local json
-  json="$(jq -nc --arg d "$1" '{tool_name: "Agent", tool_input: {description: $d, prompt: "x", subagent_type: "general-purpose"}}' | jq -c "${2:-.}")"
+  json="$(jq -nc --arg d "$1" '{tool_name: "Agent", agent_type: "ccxp-agent", tool_input: {description: $d, prompt: "x", subagent_type: "general-purpose"}}' | jq -c "${2:-.}")"
   run bash "$HOOK" <<<"$json"
 }
 why() { jq -r '.hookSpecificOutput.permissionDecisionReason' <<<"$output"; }
@@ -157,4 +157,25 @@ other() { echo "the brief" | bash "$LEDGER" start 1 "Other" --agent general-purp
   allowed
   hook "#6 autopilot cycle cap fix"
   refused "r6" "not registered"
+}
+
+@test "outside the dispatcher, a description about an issue or PR number is an ordinary call" {
+  other
+  hook "#42 review the PR" 'del(.agent_type)'
+  allowed
+  hook "#42 review the PR" '.agent_type = "my-reviewer"'
+  allowed
+  bash "$LEDGER" job next >/dev/null
+  hook "#2 fix the issue" 'del(.agent_type)'
+  allowed
+}
+
+@test "outside the dispatcher, a call that says it is that job is still checked" {
+  other
+  hook "#7 Fix it" 'del(.agent_type) | .tool_input.prompt = "You are job #7 \"Fix it\". Read the brief."'
+  refused "r7" "not registered"
+  hook "#8 Fix it" 'del(.agent_type) | .tool_input.prompt = "Run: bash /x/ledger.sh start 8 \"Fix it\""'
+  refused "r8" "not registered"
+  hook "#7 Fix it" '.agent_type = "ccxp-skills:ccxp-agent"'
+  refused "r7" "not registered"
 }

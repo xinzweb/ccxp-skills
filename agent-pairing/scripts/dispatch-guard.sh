@@ -2,7 +2,9 @@
 # dispatch-guard.sh: the Agent hook's check that a numbered job has all its parts (T20261230-129241), called by hooks/dop-hook.sh.
 # Reads the PreToolUse input on stdin. A dispatch `#<n> ...` needs its row in this session's ledger, a non-empty brief and bound
 # acceptance checks (or the --no-checks reason); else it prints a deny with one line: what is missing and the command that
-# mends it. Let through: calls from inside a sub-agent, helpers `[#<n>] ...`, agents without a number, Explore and Plan,
+# mends it. A call is a dispatch when it comes from the dispatcher's main session (agent_type ccxp-agent) or its prompt says
+# it is job <n> ("You are job #<n>", `ledger.sh start <n>`); elsewhere "#42 review the PR" is about an issue or PR number.
+# Let through besides: calls from inside a sub-agent, helpers `[#<n>] ...`, agents without a number, Explore and Plan,
 # resumed jobs, autopilot cycles (they carry no brief by design), a session without a ledger, and every error in here.
 # Off switch: CCXP_DISPATCH_GUARD=0.
 set -uo pipefail
@@ -14,7 +16,11 @@ function dispatch-guard() {
   here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
   json="$(cat)"
   n="$(jq -r 'select((.agent_id // "") == "") | select((.tool_input.subagent_type // "") | IN("Explore", "Plan") | not)
-    | .tool_input.description // "" | select(test("^#[0-9]+ autopilot cycle( s[0-9]+)?$") | not) | capture("^#(?<n>[0-9]{1,9})") | .n' <<<"$json" 2>/dev/null)" || return 0
+    | . as $in | .tool_input.description // "" | select(test("^#[0-9]+ autopilot cycle( s[0-9]+)?$") | not)
+    | capture("^#(?<n>[0-9]{1,9})") | .n as $n
+    | select(($in.agent_type // "" | test("(^|:)ccxp-agent$"))
+        or ($in.tool_input.prompt // "" | test("You are job #\($n)([^0-9]|$)|ledger\\.sh\"? start \($n) ")))
+    | $n' <<<"$json" 2>/dev/null)" || return 0
   [[ "$n" =~ ^[0-9]+$ ]] || return 0
   n=$((10#$n))
   local ledger="$here/../../hud/scripts/ledger.sh"
@@ -29,7 +35,7 @@ function dispatch-guard() {
     if [[ "$queued" == true ]]; then
       deny "r$n is queued, not running: take it with \`$dispatch pop\`."
     else
-      deny "r$n is not registered in this session's ledger: start it with \`$dispatch --number $n --title .. --goal .. --repo .. --class .. --model .. --checks .. --authz ..\`."
+      deny "r$n is not registered in this session's ledger: start it with \`$dispatch --number $n --title .. --goal .. --repo .. --class .. --model .. --checks .. --authz <file|->\`."
     fi
     return 0
   fi

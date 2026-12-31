@@ -55,6 +55,15 @@ After the start line, read `{{PATH}}/CLAUDE.md` (or `{{PATH}}/.claude/CLAUDE.md`
 {{#clone}}
 - Work in a fresh ephemeral clone under /tmp (`/tmp/job{{N}}-{{NAME}}`), use literal absolute paths, begin every bash command with `cd <clone> &&`, never touch the user's own clones, and trash the /tmp clone when done (never `rm`).
 {{/clone}}
+{{#inplace}}
+- The uncommitted changes to land are in `{{PATH}}`: run the skill from there. It carries them into a worktree of its own; change nothing else in that checkout.
+{{/inplace}}
+{{#localonly}}
+- No push is authorized, so run neither `/task new` nor `/drive` (both push and open PRs): work in your own worktree or clone, commit there when the work needs it, never push. A worktree or clone that holds unpushed work is kept, not trashed: name it in the report.
+{{/localonly}}
+{{#localtask}}
+- Your task is {{TASK}}: read its file in `dev/TODO/` and do its work there; its claim and its move stay for a job that may push.
+{{/localtask}}
 {{#newtask}}
 - Task per job: this repo has `dev/TODO/`, so start with `/task new` (the goal in the owner's words; or reuse a task), then `/drive T<id>` to completion, through the Skill tool. Record the owner's chat decisions in the task's design section. Run the start line again with `--task T<id>` once the task exists.
 {{/newtask}}

@@ -9,7 +9,7 @@
 
 ## Job in a clone of its own
 
-- Use it when the user wants the job kept off their clones; the repo-context worktree (item 4 of "Repo context per job") stays the default for other repos, and same-repo jobs keep `isolation: "worktree"`.
+- Use it when the user wants the job kept off their clones; the repo-context worktree (item 4 of "Repo context per job") for other repos is what `dispatch.sh` writes into the brief, and same-repo jobs keep `isolation: "worktree"`.
 - The quoted line in the persona is the whole instruction: `/tmp/job<n>-<repo>`, literal absolute paths, `cd <clone> &&` on every bash command, never the user's own clones, trash the /tmp clone when done, never `rm`.
 
 ## Jobs that file or stage tasks
@@ -24,7 +24,7 @@
 
 ## Agent type and model
 
-- `general-purpose` by default; `Explore` for read-only searches; `Plan` for design work; `fork` when the request builds on earlier conversation (it sees your context but does not inherit your model: pick it by its work, as for any job).
+- `general-purpose` by default; `Explore` for read-only searches; `Plan` for design work; `fork` when the request builds on earlier conversation (it sees your context, and it runs on your model whatever `model` says: never fork for work that should be cheap).
 - `Explore` and `Plan` skip CLAUDE.md, so use `general-purpose` when the repo's rules matter.
 - Model: run `bash <plugin-dir>/agent-pairing/scripts/pick-model.sh <kind> [--owner <model>]` (read-only; kinds and overrides in `agent-pairing/model-picking.md`): the `<kind>` is one of `lookup`, `status-probe` (gives `haiku`), `docs`, `record-answers`, `code`, `review` (`sonnet`), `research`, `design`, `debug`, `rca` (`sonnet` too: jobs are never opus unless the owner names it, never fable), never a model name. Pass `--owner <alias>` (`haiku|sonnet|opus`; `fable` is refused: say so and use `sonnet`; map a full model id to its alias, never drop the choice) when the user named a model; pass the result as the Agent `model` and in `--agent <type>/<model>`; name it in the ack; a failing helper means `sonnet`. The dispatcher stays on opus whatever the usage mode; the mode only limits parallelism (`agent-pairing/model-picking.md`).
 
@@ -56,7 +56,7 @@ unknown: none
 
 ## Merge-gate paragraph
 
-- `bash agent-pairing/scripts/job-gates.sh [--repo <owner/repo>] [--task <T-id>] [--authz "<owner's quote>"]` prints the standard merge-gate and authorization paragraph (d101); `dispatch.sh --authz` puts it into the brief (paste it only into a prompt written by hand).
+- `bash agent-pairing/scripts/job-gates.sh [--repo <owner/repo>] [--task <T-id>] [--authz-file <file|->]` prints the standard merge-gate and authorization paragraph (d101); `dispatch.sh` puts it into the brief after the owner's words (paste it only into a prompt written by hand). The owner's words go in with `--authz-file`, never inside quotes; `--authz "<text>"` is for a script's own fixed sentence.
 - `autopilot-state.sh dispatch-prompt` and `ci-failures.sh prompt` already call it; edit the wording only in the script.
 
 ## Lesson line

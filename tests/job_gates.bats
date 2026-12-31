@@ -42,3 +42,11 @@ JG="$REPO_ROOT/agent-pairing/scripts/job-gates.sh"
   [ "$status" -eq 0 ]
   [[ "$output" == *'never `--admin`'* && "$output" == *"ALL required checks finished"* ]]
 }
+
+@test "the owner's words come from a file or stdin, as they are (T20261230-418512)" {
+  run bash -c 'printf "%s\n" "merge it, \`not\` \$(this)" | bash "$1" --authz-file -' _ "$JG"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'Authorization: merge it, `not` $(this).'* ]]
+  run bash "$JG" --authz-file - </dev/null
+  [ "$status" -eq 2 ]
+}
