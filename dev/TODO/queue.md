@@ -46,5 +46,4 @@ reprioritize.
 - [T20261230-160769](T20261230-160769-claiming-moving-and-finishing-tasks-fails-as-written-in-work.md): Claiming, moving and finishing tasks fails as written in worktrees and on takeover
 - [T20261230-407320](T20261230-407320-secrets-and-risky-commands-slip-past-the-guards-and-some-ski.md): Secrets and risky commands slip past the guards, and some skills print secrets
 - [T20261230-148815](T20261230-148815-gaps-in-check-skills-before-it-runs-by-itself-each-quarter.md): Gaps in /check skills before it runs by itself each quarter
-- [T20261230-418512](T20261230-418512-dispatching-a-job-quoted-words-run-in-the-shell-push-rights.md): Dispatching a job: quoted words run in the shell, push rights and the ledger path are lost
 - [T20261230-172672](T20261230-172672-writes-overwrite-the-user-s-own-files-without-asking-or-a-co.md): Writes overwrite the user's own files without asking or a copy
