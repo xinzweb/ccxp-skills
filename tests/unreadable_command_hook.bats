@@ -205,6 +205,21 @@ silent() {
   silent "awk '{print \$1}' /tmp/x/data.txt > /tmp/x/first.txt"
 }
 
+@test "a sed script, file names through xargs and parentheses are no reason to refuse" {
+  silent "sed -i '' \"s/__VERSION__/\$(cat VERSION)/\" /tmp/x/app.conf"
+  silent 'sed -i.bak "s|__ROOT__|$(pwd)|" /tmp/x/app.plist'
+  silent 'echo tools/a.py tools/b.py | xargs python3'
+  silent "printf '%s\\n' a.sh b.sh | xargs -n1 bash -n"
+  silent '[[ $TAG =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]] && git push origin "$TAG"'
+  silent 'for ((i=1; i<=5; i++)); do curl -sf http://localhost:8080/health && break; sleep 2; done'
+}
+
+@test "looks through uv run and the like" {
+  denied $'uv run python - <<\'EOF\'\nprint(1)\nEOF' "heredoc or pipe"
+  silent 'uv run python /tmp/x/tool.py'
+  silent 'bundle exec ruby -v'
+}
+
 # ---------------------------------------------------------------- faults and the off switch
 
 @test "broken input is silent" {

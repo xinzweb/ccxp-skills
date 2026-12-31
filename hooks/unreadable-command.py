@@ -42,7 +42,8 @@ CODE_NAMES = {"Makefile", "Dockerfile"}
 WRITE_OPS = {">", ">>", ">|", "&>", "&>>", "<>", ">&"}
 SHELLS = {"sh", "bash", "zsh", "dash", "ksh", "ash", "su"}
 # These only carry another command: look for an interpreter among their words.
-CARRIERS = {"find", "xargs", "docker", "podman", "kubectl", "flock", "watch", "parallel"}
+CARRIERS = {"find", "xargs", "docker", "podman", "kubectl", "flock", "watch", "parallel",
+            "uv", "poetry", "pipenv", "bundle"}
 SQL_CLIENTS = {"psql", "mysql", "sqlite3"}
 TEXT_MAKERS = {"echo", "printf", "base64"}
 
@@ -122,18 +123,36 @@ class Judge(object):
         return None, []
 
     # -- the whole command
+    def pipelines(self, text):
+        """[(commands, counts)]: counts is False for what a parenthesis cut off.
+
+        The lexer splits at every ( ), so `[[ $x =~ a(b) ]]` or `for ((;;))` come in
+        pieces that are not commands of their own.
+        """
+        out, last, depth, arithmetic = [], "", 0, None
+        for cmd in rg.parse(text):
+            if cmd.sep in ("(", ")") and not cmd.words:
+                depth += 1 if cmd.sep == "(" else -1
+                if arithmetic is None and cmd.sep == "(" == last:
+                    arithmetic = depth - 2  # (( : until both are closed again
+                elif arithmetic is not None and depth <= arithmetic:
+                    arithmetic = None
+                last = cmd.sep
+                continue
+            joined, last = bool(last) and cmd.sep == "", ""
+            if cmd.sep in ("|", "|&") and out:
+                out[-1][0].append(cmd)
+            elif cmd.words or cmd.redirects or cmd.heredocs:
+                out.append(([cmd], not joined and arithmetic is None))
+        return out
+
     def judge(self, text, depth=0, top=True):
         if depth > rg.MAX_DEPTH:
             return
-        pipelines, statements = [], 0
-        for cmd in rg.parse(text):
-            if cmd.sep in ("|", "|&") and pipelines:
-                pipelines[-1].append(cmd)
-            elif cmd.words or cmd.redirects or cmd.heredocs:
-                pipelines.append([cmd])
-        for pipeline in pipelines:
+        statements = 0
+        for pipeline, counts in self.pipelines(text):
             words = [w for cmd in pipeline for w in cmd.words]
-            statements += bool(words)  # fi, done and else count: they are lines to read too
+            statements += counts and bool(words)  # fi, done and else are lines to read too
             if sum(len(t) + 1 for w in words for k, t in w.segs if k == "raw") > MAX_BARE:
                 self.flag("one command has a very long line")
             made_text = made_lines = False
@@ -208,6 +227,8 @@ class Judge(object):
     def carried(self, base, args, fed, cmd, depth):
         """The interpreter, database client or ssh that find, xargs, docker, ... start."""
         start = 0
+        if base in ("find", "xargs", "parallel", "watch"):
+            fed = False  # what is piped in are names or nothing, not code for the program
         if base == "find":
             start = next((i + 1 for i, w in enumerate(args)
                           if self.text(w) in ("-exec", "-execdir", "-ok", "-okdir")), len(args))
@@ -277,7 +298,10 @@ class Judge(object):
             into = any(self.text(w) == "-t" or self.text(w).startswith("--target-directory") for w in args)
             hit = any(w.subs for w in args if into) or bool(named) and bool(named[-1].subs)
         elif base == "sed" and any(self.text(w).startswith("-i") for w in args):
-            hit = any(w.subs for w in named)
+            files = [w for w in operands(args, self.text, {"-e", "-f"}) if self.text(w)]
+            if not any(self.text(w) in ("-e", "-f") for w in args):
+                files = files[1:]  # the first is the sed script: a $( ) there names no file
+            hit = any(w.subs for w in files)
         elif base == "dd":
             hit = any(w.subs and w.source().startswith("of=") for w in args)
         elif base == "find" and any(self.text(w) == "-delete" for w in args):
