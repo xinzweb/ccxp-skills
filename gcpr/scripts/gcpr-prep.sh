@@ -106,12 +106,13 @@ _gp_lookup_failed() { echo "STATE=unknown"; echo "gcpr-prep: PR lookup failed; d
 _gp_prs() {
   local branch="$1" ref="$2" gh_cmd="${GCPR_GH:-gh}" out num head owner ours
   PR_OPEN="" MERGED_PR="" MERGED_HEAD=""
-  # --head matches any fork's branch of the same name too. Ours: a branch of the queried
-  # repository, or of the owner this clone pushes to (a fork clone).
+  # --head matches any fork's branch of the same name too. Ours: a branch of the owner this
+  # clone pushes to (in a fork clone the queried repository's own branches are not).
   owner="$(git config --get remote.origin.pushurl || git config --get remote.origin.url)" || owner="" # as written: no insteadOf
   owner="${owner%/}"; owner="${owner%/*}"; owner="${owner##*/}"; owner="${owner##*:}"
   owner="$(printf '%s' "$owner" | tr -cd 'A-Za-z0-9_.-' | tr 'A-Z' 'a-z')"
-  ours="select((.isCrossRepository | not) or ((.headRepositoryOwner.login // \"\" | ascii_downcase) == \"$owner\"))"
+  if [ -n "$owner" ]; then ours="select((.headRepositoryOwner.login // \"\" | ascii_downcase) == \"$owner\")"
+  else ours="select(.isCrossRepository | not)"; fi
   # shellcheck disable=SC2086  # the wrapper may be a multi-word command
   out="$($gh_cmd pr list --head "$branch" --state open --json number,isCrossRepository,headRepositoryOwner --jq ".[] | $ours | .number" 2>/dev/null)" || return 4
   PR_OPEN="${out%%$'\n'*}"

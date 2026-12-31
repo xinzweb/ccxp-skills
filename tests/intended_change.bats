@@ -363,6 +363,7 @@ merged_ids() { ids "$CLONE/dev/TODO/queue.md"; }
   grep -q 'With `MERGED_PR=`, always acquire and carry' "$REPO_ROOT/pr/verbs/land.md"
   ! grep -q 'git rebase\|git cherry-pick <MERGED_HEAD>' "$REPO_ROOT/pr/verbs/land.md"
   grep -q 'run `assess` again in `$WORK`' "$REPO_ROOT/pr/verbs/land.md"
+  grep -q 'On the default branch, make the branch first' "$REPO_ROOT/pr/verbs/land.md"
 }
 
 @test "land.sh: a removed file that changed on the base is not quietly brought back" {
@@ -409,6 +410,10 @@ GH
   echo '[{"number":6,"isCrossRepository":true,"headRepositoryOwner":{"login":"me"}}]' > "$FAKE_OPEN"
   run bash "$PREP" assess
   [[ "$output" == *"STATE=ahead-pr:6"* ]]
+  # in a fork clone a same-named branch of the upstream repository is a stranger's too
+  echo '[{"number":7,"isCrossRepository":false,"headRepositoryOwner":{"login":"upstream"}}]' > "$FAKE_OPEN"
+  run bash "$PREP" assess
+  [[ "$output" == *"STATE=ahead-no-pr"* ]]
 }
 
 @test "sweep: a claim this clone has not seen yet is left alone" {

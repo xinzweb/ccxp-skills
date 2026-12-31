@@ -38,7 +38,7 @@ A clean tree doesn't mean there's nothing left to do: `assess` also checks wheth
 
 - **`clean-main`** (on `main`, nothing ahead) or **`clean-no-commits`** (feature branch, nothing ahead): genuinely nothing to do. Stop and tell the user "nothing to commit".
 - **`dirty`**: continue with steps 1.5-4. With `PR=<n>`: push to that branch (step 5), skip step 6, hand off `/pr address <n>`.
-- **`ahead-no-pr`**: skip steps 2-4 (nothing to group/commit); run `secrets-check --base main` (step 2) over the committed work (it must come back clean), then step 5 (push), step 6 (create PR), step 7 (hand off to `/pr address`).
+- **`ahead-no-pr`**: skip steps 2-4 (nothing to group/commit). On the default branch, make the branch first (step 3): never push it. Then run `secrets-check --base main` (step 2) over the committed work (it must come back clean), then step 5 (push), step 6 (create PR), step 7 (hand off to `/pr address`).
 - **`ahead-pr:<n>`**: don't create a duplicate. Push the branch (step 5), report that PR's URL and hand off directly to `/pr address <n>`.
 - **`unknown`** / exit 4 (the PR lookup failed) or exit 2: stop and report; never guess "no PR".
 
