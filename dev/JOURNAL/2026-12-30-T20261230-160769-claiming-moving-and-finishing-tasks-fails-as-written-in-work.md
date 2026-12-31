@@ -106,11 +106,12 @@ scheduled: 2026-12-28
 
 - Shipped in [PR #957](https://github.com/xinzweb/ccxp-skills/pull/957). All findings mended; none was left.
 - Changed behaviour against v10.14.0, for the version number:
-  - `/task claim` and `release` work from the clone's claim desk, so "release what this clone holds" means the desk's claim; a claim made in another tree is listed by `status`, not freed.
+  - `/task claim` and `release` work from the clone's claim desk (`task_claim.sh desk`; a second live session of one clone is told `seat-held:` and claims in a task worktree), so "release what this clone holds" means the desk's claim; a claim made in another tree is listed by `status`, not freed.
   - `claim-pr.sh` acquires before `release-others` and, on a takeover, releases nothing.
   - `threads.sh` keeps its file in the main working tree; a file left inside an old worktree is not read.
   - `classify-change.sh` and `verify-close.sh` default to `origin/<default>` when it exists.
-- Additive: `task_claim.sh held`, `drive/scripts/post-merge.sh`.
+- `task_claim.sh release` now also finds a parked task.
+- Additive: `task_claim.sh desk`, `task_claim.sh held`, `drive/scripts/post-merge.sh`.
 - Not verified: no live Claude Code session was used to confirm the memory folder name; the encoding follows the finding's reading of the public docs.
 - Left, not in the findings and in another job's folder: `pr/verbs/address.md` (the claim-PR steps) and `pr/verbs/land.md` (split-out work) still say `git checkout main`.
 - Quality regression (shellcheck_warning,shellcheck_info,file_loc): the delta is against another task's record with other files; each touched script has the same shellcheck count as on main, and the lines counted include the long existing `task_claim.sh` and drive skill.

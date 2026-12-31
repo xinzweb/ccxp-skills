@@ -27,6 +27,7 @@ setup() {
 # advance: one more commit on origin's main, made by another clone
 advance() {
   git clone -q "$ORIGIN" "$BATS_TEST_TMPDIR/peer"
+  git_identity "$BATS_TEST_TMPDIR/peer"
   echo x >"$BATS_TEST_TMPDIR/peer/peer.sh" && git -C "$BATS_TEST_TMPDIR/peer" add peer.sh
   git -C "$BATS_TEST_TMPDIR/peer" commit -qm "peer work"
   git -C "$BATS_TEST_TMPDIR/peer" push -q origin main
@@ -143,4 +144,50 @@ advance() {
     ! git ls-files --error-unmatch "$parked" >/dev/null 2>&1
     git rm -q dev/TODO/queue.md && git commit -qm reset
   done
+}
+
+@test "claim desk: every run starts at origin's main, so a task merged since is there" {
+  local tc="$REPO_ROOT/_session/task_claim.sh" new=T20000101-000003 desk
+  run --separate-stderr bash "$tc" desk
+  [ "$status" -eq 0 ] || { echo "$stderr"; false; }
+  desk="$output"
+  [ "$desk" = "$MAIN/.claude/worktrees/tclaim-desk" ]
+  bash "$REPO_ROOT/_worktree/self-isolate.sh" release "$desk" >/dev/null 2>&1
+  printf -- '---\nstatus: Open\nclaimed_by:\n---\n\n# %s: new\n' "$new" >"dev/TODO/$new-new.md"
+  git add -A && git commit -qm new && git push -q origin main
+  for _ in made-again reused; do
+    run --separate-stderr bash "$tc" desk
+    [ "$status" -eq 0 ] && [ -f "$desk/dev/TODO/$new-new.md" ] || { echo "$stderr"; false; }
+    git commit -q --allow-empty -m more && git push -q origin main
+  done
+  [ "$(git -C "$desk" rev-parse HEAD)" != "$(git rev-parse origin/main)" ]
+  run --separate-stderr bash "$tc" desk
+  [ "$(git -C "$desk" rev-parse HEAD)" = "$(git rev-parse origin/main)" ]
+}
+
+@test "claim desk: uncommitted work there, or another live session, stops it with nothing moved" {
+  local tc="$REPO_ROOT/_session/task_claim.sh" desk other
+  desk="$(bash "$tc" desk 2>/dev/null)"
+  git -C "$desk" checkout -q -b mine
+  echo more >>"$desk/dev/TODO/$ID-thing.md"
+  run --separate-stderr bash "$tc" desk
+  [ "$status" -eq 1 ] && [[ "$stderr" == *"uncommitted"* ]] || { echo "$status $stderr"; false; }
+  [ "$(git -C "$desk" symbolic-ref --short HEAD)" = mine ]
+  git -C "$desk" checkout -q -- .
+  sleep 60 >/dev/null 2>&1 3>&- &
+  other=$!
+  run --separate-stderr env LOCK_SELF_PID="$other" CLAUDE_CODE_SESSION_ID=other-session bash "$tc" desk
+  kill "$other" 2>/dev/null || true
+  [ "$status" -eq 4 ] && [[ "$output" == seat-held:* ]] || { echo "$status $output $stderr"; false; }
+  [ "$(git -C "$desk" symbolic-ref --short HEAD)" = mine ]
+}
+
+@test "release: a parked task's claim can be released" {
+  local tc="$REPO_ROOT/_session/task_claim.sh"
+  mkdir -p dev/PARKING
+  git mv "dev/TODO/$ID-thing.md" "dev/PARKING/$ID-thing.md"
+  sed -i.bak 's/^claimed_by:.*/claimed_by: somebody/' "dev/PARKING/$ID-thing.md"
+  run --separate-stderr bash "$tc" release "$ID" Parked
+  [ "$status" -eq 0 ] || { echo "$stderr"; false; }
+  grep -qx 'claimed_by: ' "dev/PARKING/$ID-thing.md" || grep -qx 'claimed_by:' "dev/PARKING/$ID-thing.md"
 }

@@ -75,6 +75,11 @@
 #                                    reads the claim on `main` via the API; branch on the
 #                                    stdout token (acquire also uses exit 1)
 #   read    <task-id>            → prints "<status>\t<claimed_by>" (empty if none)
+#   desk                         → the clone's claim desk for /task claim and release: the worktree
+#                                    .claude/worktrees/tclaim-desk, made or reused, its seat taken, then
+#                                    detached at origin/<default>; prints the path. "seat-held:<..>" (exit 4)
+#                                    when another live session holds it, exit 1 with uncommitted work in it:
+#                                    either way nothing in it is moved.
 #   held                         → "<id>\t<status>\t<working tree>" per claim held by any working tree
 #                                    of this clone, its claim desk (.claude/worktrees/tclaim-desk) included,
 #                                    read on origin/<default> (else the files here); no output when none
@@ -978,9 +983,24 @@ _tc_held() {
   done <<<"$trees"
 }
 
+_tc_desk() {
+  # One desk per clone: the same path, so the same claimant, on every run (T20261230-160769).
+  local work mine def rc=0
+  work="$(bash "$_TC_DIR/../_worktree/self-isolate.sh" acquire claim desk)" || return 1
+  mine="$(cd "$work" && _tc_claimant_id)" || return 1
+  ( cd "$work" && _tc_take_seat "$mine" ) || return $?
+  [ -z "$(git -C "$work" status --porcelain --untracked-files=no)" ] \
+    || { _session_log "task_claim: desk: uncommitted work in $work: commit or restore it there first"; return 1; }
+  git -C "$work" fetch -q origin || { _session_log "task_claim: desk: fetch failed"; return 1; }
+  def="$(git -C "$work" symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null || echo origin/main)"
+  git -C "$work" checkout -q --detach "$def" || { rc=1; _session_log "task_claim: desk: cannot move $work to $def"; }
+  [ "$rc" -eq 0 ] || return "$rc"
+  printf '%s\n' "$work"
+}
+
 _tc_release() {
   local id="$1" final="${2:-Open}" file
-  file="$(_tc_find_file "$id")" || { _session_log "task_claim: no task file for $id"; return 2; }
+  file="$(_tc_find_file_anydir "$id")" || { _session_log "task_claim: no task file for $id"; return 2; }
   _tc_fm_set "$file" claimed_by "" || return 1
   _tc_fm_set "$file" claimed_role "" || return 1   # same clear-on-close contract as claimed_by
   _tc_clear_session "$file" || return 1
@@ -1746,6 +1766,7 @@ _tc_main() {
     acquire)        _tc_acquire "$@" ;;
     read)           _tc_read "$@" ;;
     held)           _tc_held ;;
+    desk)           _tc_desk ;;
     release)        _tc_release "$@" ;;
     release-others) _tc_release_others "$@" ;;
     release-mine)   _tc_release_others "$@" ;;  # deprecated alias, T20260720-113930
@@ -1760,7 +1781,7 @@ _tc_main() {
     claimant-id)    _tc_claimant_id; printf '\n'; claimant_cache_record "$(_tc_claimant_id 2>/dev/null)" >/dev/null 2>&1 || true ;;
     whois)          claimant_cache_whois "$@" ;;
     claimants)      if [ "${1:-}" = "--prune" ]; then claimant_cache_prune; else claimant_cache_list; fi ;;
-    *) _session_log "usage: task_claim.sh <acquire [--force]|read|release|release-others|held|pr-owner|pr-head-claim|pr-parked-docs|host-state|is-doc-path|verify-landed|reclaimable|unlock|claimant-id|whois|claimants> [task-id|pr-number] [args]"; return 64 ;;
+    *) _session_log "usage: task_claim.sh <acquire [--force]|read|release|release-others|held|desk|pr-owner|pr-head-claim|pr-parked-docs|host-state|is-doc-path|verify-landed|reclaimable|unlock|claimant-id|whois|claimants> [task-id|pr-number] [args]"; return 64 ;;
   esac
 }
 
