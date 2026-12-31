@@ -27,9 +27,9 @@ claimed_role:
   - `durable-objects` (949) -> `durable-objects` skill
   - `sandbox` (847) -> `sandbox-sdk` skill
   - `wrangler` (954) -> `wrangler` skill
-  - `turnstile` (1,038) -> `turnstile-spin` skill
+  - `turnstile` (1,038) -> `cloudflare:turnstile-spin`, a skill of Cloudflare's plugin (our copy was removed, T20261230-296451)
   - `email-routing` (904) and `email-workers` (730) -> `cloudflare-email-service` skill
-- `sandbox-sdk` never says Cloudflare; `turnstile-spin` fires on any CAPTCHA (`dev/quality/skill-review-2026-09-28/README.md:34-35`).
+- `sandbox-sdk` never says Cloudflare (`dev/quality/skill-review-2026-09-28/README.md:34-35`). The Turnstile trigger finding there is moot: that copy was removed (T20261230-296451).
 - Impact: two copies drift, and the trigger competition mis-routes tasks.
 
 ## Context
@@ -41,7 +41,7 @@ claimed_role:
 ## Solution
 
 - Router (`cloudflare/SKILL.md:3`): rewrite the description to "Use when a Cloudflare task is not covered by a more specific skill: ..." listing the siblings; keep the product names that still have `references/` dirs.
-- "Not for" lines: add one line to each of the 10 siblings, as the last sentence of the description and a one-line body note, naming the sibling to use instead. `sandbox-sdk` gains the word Cloudflare, `turnstile-spin` is scoped to Turnstile.
+- "Not for" lines: add one line to each of the 10 siblings, as the last sentence of the description and a one-line body note, naming the sibling to use instead. `sandbox-sdk` gains the word Cloudflare. Turnstile is decided: no copy here, the dependency is `cloudflare:turnstile-spin` (T20261230-296451).
 - Dedupe: `git rm -r` the 7 dirs; the decision-tree and Product Index entries for them point at the sibling skill (for example "use the `wrangler` skill").
 - Alternatives rejected:
   - Keep both copies: drift, 6k lines of context cost.
@@ -58,7 +58,7 @@ claimed_role:
 ## Done criteria
 
 - [x] `cloudflare` is a fallback router: `cloudflare/SKILL.md:3` (test: reads "Use when ... not covered by"; scorer check above).
-- [x] Each of the 10 siblings has a "Not for X, use Y" line: `grep -l "Not for" <sibling>/SKILL.md` lists all 10.
+- [x] Each sibling has a "Not for X, use Y" line: `grep -l "Not for" <sibling>/SKILL.md` lists them all (10 then; 9 since T20261230-296451 removed one).
 - [x] The 7 duplicate dirs are gone: `ls cloudflare/references` shows none of them; dangling-link grep above is empty.
 - [ ] Vendored-skill policy recorded: tracked by T20261211-286460 (owner decision; this task stays open until it closes).
 

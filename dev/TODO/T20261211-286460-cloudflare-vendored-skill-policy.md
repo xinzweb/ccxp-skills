@@ -12,7 +12,7 @@ depends_on: [owner-decision]
 ## Problem
 
 - **Type**: chore
-- The 10 Cloudflare-family skills are vendored from `cloudflare/skills` and do not follow `skill-conventions` sections 1 and 2 (`dev/quality/skill-review-2026-09-28/batch5.md:29-34`).
+- The 9 Cloudflare-family skills still here (a tenth, `turnstile-spin`, is decided: removed for `cloudflare:turnstile-spin`, T20261230-296451) are vendored from `cloudflare/skills` and do not follow `skill-conventions` sections 1 and 2 (`dev/quality/skill-review-2026-09-28/batch5.md:29-34`).
 - The review says "Decide once": either exempt vendored skills in skill-conventions, or normalize them.
 - The parent task T20261010-762961 lists both options without choosing, so it is an open owner decision.
 

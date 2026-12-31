@@ -1,12 +1,12 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: self-check 2026-12-30
 type: bug
 description: "turnstile-spin: validation can never pass and the widget secret is printed"
-claimed_by: cc1-9f320372:9313d80548e3d0c4
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-28
 ---
 
@@ -29,3 +29,31 @@ scheduled: 2026-12-28
 ## Test that is red today
 
 - BATS: validate.sh with a stubbed siteverify answering success:false exits 0.
+
+## Solution
+
+- Solved by removal, on the owner's word (2026-12-30): our copy `turnstile-spin/` is gone, with no alias or stub. Turnstile setup is now a dependency on `cloudflare:turnstile-spin` from Cloudflare's official plugin.
+- The three findings above die with the copy; none of them was mended, and "Wanted" and "Test that is red today" above no longer apply.
+- Rejected: mending the copy (two copies drift); keeping a forwarding stub (the owner asked for removal).
+- Design approved in-conversation 2026-12-30.
+
+## Test plan
+
+- [x] `tests/turnstile_dependency.bats`: red on the old tree (all three tests), green after the removal.
+
+## Done criteria
+
+- [x] No skill of ours is named `turnstile-spin`, and nothing outside history names it bare: `tests/turnstile_dependency.bats`.
+- [x] README and `cloudflare/SKILL.md` name `cloudflare:turnstile-spin` and the install commands: same test.
+
+## Closed (2026-12-30)
+
+- Shipped in the pull request that moves this file here. A removal, so it belongs in the next MAJOR release (README, "Migration notes").
+- A project may hold its own copy of the old skill under `.claude/skills/` (the skill offered to save one); that copy is not touched by this change.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no skill call; the guard test was written first and seen red.
+- Verification (`/check done`): yes, the done criteria checked against the test above.
+- Diagnosing bugs (`/diagnose`): no, did not get stuck.
+- Receiving code review (`superpowers:receiving-code-review`): see the review comments on the pull request.

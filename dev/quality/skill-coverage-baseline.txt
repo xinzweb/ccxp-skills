@@ -11,8 +11,3 @@ md-to-pdf	desc-use-when
 md-to-pdf	no-scripts
 proof-read	no-scripts
 rca	unreferenced-script:midweek-add.sh
-turnstile-spin	desc-use-when
-turnstile-spin	untested-script:auth-probe.sh
-turnstile-spin	untested-script:fetch-secret.sh
-turnstile-spin	untested-script:persist-skill.sh
-turnstile-spin	untested-script:widget-create.sh

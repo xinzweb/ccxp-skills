@@ -10,7 +10,7 @@ or config-driven via environment variables with no baked-in default.
 ## Install
 
 This repo is a Claude Code plugin *and* its own single-plugin marketplace,
-so `/plugin` can install all 70 skills in one step:
+so `/plugin` can install all 69 skills in one step:
 
 ```
 /plugin marketplace add xinzweb/ccxp-skills
@@ -198,10 +198,16 @@ Skills are named in two tiers: a plain verb (`/drive`, `/task`) or a domain with
 | `agents-sdk` | Build stateful AI agents on Workers (Agents SDK) |
 | `durable-objects` | Stateful coordination, RPC, SQLite storage, alarms on Durable Objects |
 | `sandbox-sdk` | Sandboxed code execution (interpreters, CI/CD, untrusted code) |
-| `turnstile-spin` | End-to-end Turnstile (CAPTCHA) setup in a project |
 | `workers-best-practices` | Review/author Workers code against production best practices |
 | `wrangler` | Cloudflare Workers CLI reference for deploy/dev/manage across all bindings |
 | `web-perf` | Core Web Vitals / performance audit via Chrome DevTools MCP |
+
+Turnstile setup: use `cloudflare:turnstile-spin` from Cloudflare's official plugin ([`cloudflare/skills`](https://github.com/cloudflare/skills)); this plugin does not ship it. Install that plugin in Claude Code, one command at a time, then reload or restart the session:
+
+```
+/plugin marketplace add cloudflare/skills
+/plugin install cloudflare@cloudflare
+```
 
 ### Ask-first skills (model-invoked, user-approved)
 
@@ -442,5 +448,6 @@ stay invisible as skills). Current set:
 
 ## Migration notes
 
+- The skill `turnstile-spin` was removed (in the next major release); use `cloudflare:turnstile-spin` from Cloudflare's official plugin (install commands under "Cloudflare developer platform" above). A copy the old skill saved into a project (`.claude/skills/`) is the project's own file and stays: delete or replace it there.
 - `/ccxp-skills:update` was removed in the next release; use `/plugin`. The `ccxp-agent` persona refreshes automatically (`hooks/persona-check.sh`), so the `/agent-pairing update` subcommand was removed too (`/agent-pairing on|off|status` stay).
 - The opt-in auto-update hook (`/update auto on|off|status`) was removed with it; use the marketplace auto-update toggle in `/plugin` or the `extraKnownMarketplaces.ccxp-skills.autoUpdate` settings key.

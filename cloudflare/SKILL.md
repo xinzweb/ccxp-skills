@@ -1,6 +1,6 @@
 ---
 name: cloudflare
-description: Use when a Cloudflare task is not covered by a more specific skill (wrangler, workers-best-practices, durable-objects, agents-sdk, sandbox-sdk, turnstile-spin, cloudflare-email-service, cloudflare-one, cloudflare-one-migrations). Fallback router to bundled references for Workers, Pages, KV, D1, R2, Queues, Workers AI, Tunnel, WAF, Terraform and Pulumi.
+description: Use when a Cloudflare task is not covered by a more specific skill (wrangler, workers-best-practices, durable-objects, agents-sdk, sandbox-sdk, cloudflare:turnstile-spin, cloudflare-email-service, cloudflare-one, cloudflare-one-migrations). Fallback router to bundled references for Workers, Pages, KV, D1, R2, Queues, Workers AI, Tunnel, WAF, Terraform and Pulumi.
 references:
   - workers
   - pages
@@ -25,11 +25,18 @@ This skill is the fallback. When the task matches a row, use that skill instead 
 | Durable Objects design, RPC, SQLite storage, alarms | `durable-objects` |
 | Stateful AI agents on the Agents SDK | `agents-sdk` |
 | Sandboxed code execution (Sandbox SDK) | `sandbox-sdk` |
-| Turnstile setup in a project | `turnstile-spin` |
+| Turnstile setup in a project | `cloudflare:turnstile-spin` (below) |
 | Sending or routing email (Email Service, Email Routing, Email Workers) | `cloudflare-email-service` |
 | Zero Trust / SASE (Access, Gateway, WARP) | `cloudflare-one` |
 | Migrating from Zscaler, Palo Alto, legacy VPN to Cloudflare One | `cloudflare-one-migrations` |
 | Page-load performance audit (Core Web Vitals) | `web-perf` |
+
+`cloudflare:turnstile-spin` is in Cloudflare's plugin, not ours. Missing? Never improvise: ask the user to run these, then restart:
+
+```
+/plugin marketplace add cloudflare/skills
+/plugin install cloudflare@cloudflare
+```
 
 ## Retrieval Sources
 
@@ -122,7 +129,7 @@ Need security?
 ├─ DDoS protection → ddos/
 ├─ Bot detection/management → bot-management/
 ├─ API protection → api-shield/
-├─ CAPTCHA alternative → `turnstile-spin` skill
+├─ CAPTCHA alternative → `cloudflare:turnstile-spin`
 └─ Credential leak detection → waf/ (managed ruleset)
 ```
 
@@ -223,7 +230,7 @@ Need IaC? → pulumi/ (Pulumi), terraform/ (Terraform), or api/ (REST API)
 | DDoS Protection | `references/ddos/` |
 | Bot Management | `references/bot-management/` |
 | API Shield | `references/api-shield/` |
-| Turnstile | `turnstile-spin` skill |
+| Turnstile | `cloudflare:turnstile-spin` |
 
 ### Media & Content
 
