@@ -190,9 +190,9 @@ go() { run bash "$SCRIPT" --from-json "$BATS_TEST_TMPDIR/in.json"; }
 #!/usr/bin/env bash
 case "$*" in
   "api user --jq .login") echo "${STUB_ME-alice}" ;;
-  "pr view 7 --json author,commits,comments,reviews")
+  "pr view 7 --json author,commits,comments,reviews,headRefOid")
     cat <<'JSON'
-{"author":{"login":"alice"},
+{"author":{"login":"alice"},"headRefOid":"b2",
  "commits":[{"oid":"a1","committedDate":"2026-10-12T09:00:00Z"},{"oid":"b2","committedDate":"2026-10-12T10:00:00Z"}],
  "comments":[{"author":{"login":"alice"},"body":"nice","createdAt":"2026-10-12T10:30:00Z"}],
  "reviews":[{"author":{"login":"alice"},"body":"LGTM","submittedAt":"2026-10-12T11:00:00Z"}]}

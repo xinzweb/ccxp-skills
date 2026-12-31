@@ -321,8 +321,9 @@ bash <skills-root>/repo-conventions/scripts/mode.sh <solo|team> [--repo OWNER/NA
 ```
 
 `mode.sh` reads classic protection and rulesets before it writes. `team` adds
-protection only where `main` has none. `solo` removes classic protection only
-with `--remove-protection`, and never changes a ruleset.
+protection where `main` has none, and only the pull-request requirement where
+protection lacks it. `solo` removes classic protection only with
+`--remove-protection`, and never changes a ruleset.
 
 ## Pointing a repo at this skill
 

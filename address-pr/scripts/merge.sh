@@ -167,5 +167,5 @@ args=(pr merge "$pr")
 [ "$auto" = 1 ] && args+=(--auto)
 args+=(--rebase)
 [ "$delete" = 1 ] && args+=(--delete-branch)
-args+=(--match-head-commit "$head")   # a push since the review stops the merge
+args+=(--match-head-commit "$head")   # a push since the review stops the merge (--auto: only when arming)
 "$GH_SH" "${args[@]}"

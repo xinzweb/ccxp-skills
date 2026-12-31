@@ -33,14 +33,15 @@ GH_SH="${GH_SH:-gh}"
 # Normalize live PR data into the input shape on stdout.
 function has-lgtm-fetch() {
   local pr="$1" view rc timeline head seen
-  view="$("$GH_SH" pr view "$pr" --json author,commits,comments,reviews)" || return 2
+  view="$("$GH_SH" pr view "$pr" --json author,commits,comments,reviews,headRefOid)" || return 2
   rc="$("$GH_SH" api --paginate "repos/{owner}/{repo}/pulls/${pr}/comments?per_page=100" \
     | jq -s 'add // []')" || return 2
   timeline="$("$GH_SH" api --paginate "repos/{owner}/{repo}/issues/${pr}/timeline?per_page=100" \
     | jq -s 'add // []')" || return 2
   # A commit's date says when it was made, not when it was pushed, and a plain push
   # leaves no timeline event: GitHub makes a check suite when the commit arrives.
-  head="$(jq -r '.commits[-1].oid // empty' <<<"$view")" && [ -n "$head" ] || return 2
+  # headRefOid, not the last of `commits`: that list stops at 100
+  head="$(jq -r '.headRefOid // empty' <<<"$view")" && [ -n "$head" ] || return 2
   seen="$("$GH_SH" api --paginate "repos/{owner}/{repo}/commits/${head}/check-suites?per_page=100" \
     | jq -rs '[.[].check_suites[].created_at] | min // empty')" || return 2
   [ -n "$seen" ] || { echo "has-lgtm: no check suite on the head, so when it was pushed is unknown" >&2; return 2; }

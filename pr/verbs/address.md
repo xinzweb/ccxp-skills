@@ -273,7 +273,7 @@ gh pr checks <number>
 - The reviewer is a **fresh, independent Claude agent** dispatched via the `Agent` tool — it has no memory of why this change was made, which is the property that made Copilot's review useful in the first place (a second pair of eyes, not the same author grading their own work).
 - This also drops the org-tier dependency (Copilot Enterprise / Code Review add-on) entirely — every repo gets the same review mechanism regardless of GitHub plan.
 
-- **The review rule:** a PR merges only with our independent review of its head commit and no finding of it open. A push makes a new head, which needs a new review. `merge.sh` refuses anything else.
+- **The review rule:** a PR merges only with our independent review of its head commit and no finding of it open. A push makes a new head, which needs a new review. `merge.sh` refuses anything else; `--auto` pins only the arming, so run `gh pr merge <NUMBER> --disable-auto` before any push to an armed PR.
 - State lives on the PR itself, not in local files — re-invoking `/pr address` from a different clone or session must re-derive the same state, not restart blind (same durability rule as §1.5/§1.6).
 - Keyed to the **head SHA the review actually covered**, not a timestamp — a push landing between the diff fetch and the comment post would date-order *after* the comment despite never having been reviewed.
 
