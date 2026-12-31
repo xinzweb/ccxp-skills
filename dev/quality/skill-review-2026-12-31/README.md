@@ -18,6 +18,24 @@ Second full run of `/check skills`, on `c16bea9b` (release 11.1.0): 18 batches, 
 
 - The script part alone, against last time: mended 4, still open 9, new 3 (all three new ones were refuted by a checker: the script misread a heredoc marker and an argument)
 
+## Still open only in part
+
+Entries marked still open carry the text and the line numbers of 2026-12-30 (as of `f95e4da8`), and `findings.json` keeps them so. In at least 13 of them a checker's note says a part was mended:
+
+- `autopilot/scripts/autopilot-state.sh:1455`: `off` now keeps a clone with unpushed or dirty work; a clean clone another profile uses is still moved away
+- `ci/verbs/nightly.md:13`: the re-run is now off; the delegated `/rca` step still files, promotes and merges a task
+- `hooks/rm-guard.py:845`: the named cases are now denied; a `cd` to a folder that a failed `mktemp` never made still lets the delete through
+- `agent-pairing/rulebook.md:3`: a `.bak` copy is now kept before the file is replaced; nothing reads the export
+- `cleanup-branch/scripts/cleanup-branch.sh:62`: the default branch is now read from the remote; the checkout still fails when another worktree holds it
+- `secrets-check/scripts/secrets-check.sh:27`: untracked files are now flagged; tracked and staged changes are not
+- `verify-site/scripts/check-a11y.sh:10`: the run is now reported as not checked, not as a pass; the scripts still fail on bash 3.2
+- `skill-conventions/scripts/skill_eval.py:55`: stored logins and helpers are now shut off; plain ssh, key files and HOME are not isolated
+- `slack/verbs/replies.md:77`: per-thread reads now fail loudly; the standup search does not
+- `task/verbs/claim.md:77`: the claim half is mended; the release command still writes Open
+- `task/verbs/new.md:114`: the worktree now has the epic edit; the epic file still stays uncommitted
+- `translate-patent/scripts/postprocess.py:269`: the usual and short-claim drafts are mended; a differently titled first section still shifts
+- `support/lifecycle.md:32`: the display label is partly covered; no step derives the SBOM path
+
 ## What the mending broke
 
 Each was compared with the older text or script:
