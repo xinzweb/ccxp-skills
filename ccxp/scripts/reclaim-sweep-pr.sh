@@ -35,6 +35,9 @@ if [ "${CCXP_PEER_MODE:-1}" == "0" ]; then
   exit 0
 fi
 
+base="$(git symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null || echo origin/main)"
+fetched=1
+git fetch -q origin "${base#origin/}" 2>/dev/null || fetched=0   # the activity the verdict reads
 reclaimed=$(bash "$SKILLS_ROOT/_session/reclaim_sweep.sh" 2>/dev/null || true)
 if [ -z "$reclaimed" ]; then
   exit 0
@@ -42,8 +45,7 @@ fi
 
 branch_name="chore/reclaim-sweep-$(date +%Y%m%d-%H%M%S)"
 tasks="${TASK_CLAIM_DIR:-dev/TODO}"
-base="$(git symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null || echo origin/main)"
-git fetch -q origin "${base#origin/}"
+[ "$fetched" = 1 ] || { echo "reclaim-sweep-pr: cannot fetch $base: nothing was done" >&2; exit 1; }
 parent="$(mktemp -d)"
 work="$parent/sweep"
 remove_work() {
@@ -54,8 +56,25 @@ remove_work() {
 trap remove_work EXIT
 git worktree add -q --no-track -b "$branch_name" "$work" "$base" >&2
 TASK_CLAIM_DIR="$work/$tasks" bash "$SKILLS_ROOT/_session/reclaim_sweep.sh" --apply >/dev/null
+# Only a claim this clone judged, and still the same one on the default branch: a claim it has
+# not seen is not dead just because the default branch carries it.
+claim_of() { sed -n 's/^claimed_by:[[:space:]]*//p' | head -1; }
+kept=""
+while IFS= read -r changed <&3; do
+  [ -n "$changed" ] || continue
+  name="${changed##*/}"; name="${name%.md}"
+  line="$(printf '%s\n' "$reclaimed" | awk -v n="$name" '$1=="reclaimed" && (n==$2 || index(n, $2 "-")==1) { print; exit }')"
+  if [ -n "$line" ] && [ -f "$changed" ] \
+    && [ "$(git -C "$work" show "HEAD:$changed" | claim_of)" = "$(claim_of < "$changed")" ]; then
+    kept="${kept:+$kept
+}$line"
+  else
+    git -C "$work" checkout -q HEAD -- "$changed"
+  fi
+done 3<<<"$(git -C "$work" diff --name-only)"
+reclaimed="$kept"
 if [ -z "$(git -C "$work" status --porcelain)" ]; then
-  # already freed on the default branch: this clone is behind
+  # already freed on the default branch, or claimed anew: this clone is behind
   git worktree remove "$work"
   git branch -q -D "$branch_name"
   exit 0

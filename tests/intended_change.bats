@@ -321,3 +321,100 @@ merged_ids() { ids "$CLONE/dev/TODO/queue.md"; }
   [ "$status" -eq 3 ]
   [[ "$output" == *"T20000101-000001"* ]]
 }
+
+# --- the independent review's cases ------------------------------------------
+
+@test "carry: an edit in the same second as the last add is not lost" {
+  git -C "$CLONE" config core.trustctime false
+  touch -t 202001010000 "$CLONE/a.txt"; git -C "$CLONE" add a.txt; git -C "$CLONE" update-index --really-refresh >/dev/null
+  touch -t 202001010000 "$CLONE/.git/index"
+  printf 'ONE\ntwo\nthree\n' > "$CLONE/a.txt"; touch -t 202001010000 "$CLONE/a.txt"
+  carry
+  [ "$status" -eq 0 ]
+  [ "$(git -C "$WORK" diff --cached --name-only)" = a.txt ]
+}
+
+@test "carry: --since after main was merged into the old branch brings only the user's own change" {
+  git -C "$CLONE" checkout -q -b mine
+  echo shipped > "$CLONE/s.txt"; git -C "$CLONE" add s.txt; git -C "$CLONE" commit -qm s
+  head="$(git -C "$CLONE" rev-parse HEAD)"
+  colleague s.txt shipped
+  colleague unrelated.txt theirs
+  git -C "$CLONE" fetch -q; git -C "$CLONE" merge -q --no-edit origin/main
+  echo more > "$CLONE/more.txt"
+  git -C "$OTHER" rm -q unrelated.txt; git -C "$OTHER" commit -qm revert; git -C "$OTHER" push -q origin main
+  carry --since "$head"
+  [ "$status" -eq 0 ]
+  [ "$(git -C "$WORK" diff --cached --name-only)" = more.txt ]
+}
+
+@test "carry: an unfinished merge is not carried with its markers" {
+  git -C "$CLONE" checkout -q -b mine
+  echo mine > "$CLONE/a.txt"; git -C "$CLONE" commit -qam m
+  colleague a.txt theirs
+  git -C "$CLONE" fetch -q; git -C "$CLONE" merge -q origin/main >/dev/null 2>&1 || true
+  carry
+  [ "$status" -eq 2 ]
+  [ -z "$(git -C "$WORK" status --porcelain)" ]
+}
+
+@test "land verb: the merged-PR route and the carried commits are still pushed" {
+  grep -q 'git rebase --autostash --onto origin/<base> <MERGED_HEAD>' "$REPO_ROOT/pr/verbs/land.md"
+  grep -q 'run `assess` again in `$WORK`' "$REPO_ROOT/pr/verbs/land.md"
+}
+
+@test "land.sh: a removed file that changed on the base is not quietly brought back" {
+  colleague a.txt theirs
+  mv "$CLONE/a.txt" "$CLONE/b.txt"
+  queue T2 T1 T3 > "$CLONE/dev/TODO/queue.md"
+  land a.txt dev/TODO/queue.md
+  [ "$status" -ne 0 ]
+  [ ! -e "$CLONE/a.txt" ]
+  [ -z "$(git -C "$ORIGIN" branch --list docs/q)" ]
+}
+
+@test "land.sh: a new branch made from a feature branch is rebuilt from the base, the commits stay there" {
+  git -C "$CLONE" checkout -q -b feature
+  echo code > "$CLONE/code.sh"; git -C "$CLONE" add code.sh; git -C "$CLONE" commit -qm "unreviewed work"
+  tip="$(git -C "$CLONE" rev-parse feature)"
+  git -C "$CLONE" checkout -q -b docs/q
+  queue T2 T1 T3 > "$CLONE/dev/TODO/queue.md"
+  land dev/TODO/queue.md
+  [ "$status" -eq 0 ]
+  [ "$(git -C "$ORIGIN" diff --name-only main docs/q)" = dev/TODO/queue.md ]
+  [ "$(git -C "$CLONE" rev-parse feature)" = "$tip" ]
+}
+
+@test "assess: a fork's pull request of the same branch name is not ours" {
+  grep -q 'isCrossRepository' "$PREP"
+}
+
+@test "sweep: a claim this clone has not seen yet is left alone" {
+  mk_sweep_stub
+  cat > "$FAKESKILLS/_session/reclaim_sweep.sh" <<'STUB'
+#!/usr/bin/env bash
+for f in "${TASK_CLAIM_DIR:-dev/TODO}"/T*.md; do
+  grep -q '^status: In Progress' "$f" || continue
+  [ "${1:-}" != --apply ] || { sed 's/^status: In Progress/status: Open/' "$f" > "$f.tmp" && mv "$f.tmp" "$f"; }
+  n="${f##*/}"; echo "reclaimed ${n%.md} — dead"
+done
+STUB
+  colleague dev/TODO/T2.md "$(printf 'status: In Progress\nclaimed_by: someone-new')"
+  sweep
+  [ "$status" -eq 0 ]
+  [ "$(git -C "$ORIGIN" diff --name-only main "$(swept_branch)")" = dev/TODO/T1.md ]
+  [[ "$output" == *"reclaimed T1 "* ]]; [[ "$output" != *"reclaimed T2 "* ]]
+}
+
+@test "rebase: a note main added does not make the PR's move look like two orders" {
+  git -C "$CLONE" checkout -q -b pr
+  queue T3 T1 T2 > "$CLONE/dev/TODO/queue.md"; git -C "$CLONE" commit -qam "pr queue"
+  cd "$CLONE"
+  git -C "$OTHER" checkout -q main
+  { printf '# TODO Queue\n\nTop = highest priority.\n\nA note.\n\n'; queue T1 T2 T3 | sed -n '/^- /p'; } > "$OTHER/dev/TODO/queue.md"
+  git -C "$OTHER" commit -qam note; git -C "$OTHER" push -q origin main
+  run bash "$REBASE"
+  [ "$status" -eq 0 ]
+  [ "$(merged_ids)" = 312 ]
+  grep -q '^A note.$' "$CLONE/dev/TODO/queue.md"
+}

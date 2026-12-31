@@ -5,10 +5,10 @@ Group-Commit-PR — automates the branch workflow up to PR creation. Once the PR
 **Self-isolation.** Run `assess` first (step 1), in this clone: it decides where the change goes.
 
 - A branch of your own that is not the default branch, and no `MERGED_PR=`: stay on it, in this clone (with `PR=<n>` it already has an open PR: never open a second).
-- Else (the default branch, detached HEAD where `assess` exits 2, or `MERGED_PR=`), a new branch is needed: run `bash <skills-root>/_worktree/self-isolate.sh isolated [--no-isolate]`. On exit 1, `WORK=$(bash <skills-root>/_worktree/self-isolate.sh acquire $(date +%Y%m%d%H%M%S) land)`, then from this clone `bash <skills-root>/_worktree/self-isolate.sh carry "$WORK" [--since <MERGED_HEAD>]` and run everything else from `$WORK` (absolute paths; never fall back to this clone). Step 3 renames the worktree branch.
+- Else (the default branch, detached HEAD where `assess` exits 2, or `MERGED_PR=`), a new branch is needed: run `bash <skills-root>/_worktree/self-isolate.sh isolated [--no-isolate]`. On exit 1, `WORK=$(bash <skills-root>/_worktree/self-isolate.sh acquire $(date +%Y%m%d%H%M%S) land)`, then from this clone `bash <skills-root>/_worktree/self-isolate.sh carry "$WORK" [--since <MERGED_HEAD>]` and run `assess` again in `$WORK` and act on that STATE (carried commits arrive staged, so it is `dirty`). Run everything else from `$WORK` (absolute paths; never fall back to this clone). Step 3 renames the worktree branch.
   - `carry` stages only what this clone changed (commits, edits, new files) on the fetched default branch. Exit 1 names the clashing files: stop and report them. Never carry over with `git diff origin/<base>`: a clone that is behind would delete other people's work.
   - Tell the user the originals stay in the primary clone to discard. After the merge, `bash <skills-root>/_worktree/self-isolate.sh release "$WORK"`.
-- On exit 0 with `MERGED_PR=` and `MERGED_HEAD=`: `git checkout -b <branch> origin/<base>`, then `git cherry-pick <MERGED_HEAD>..HEAD` (uncommitted files come along).
+- On exit 0 with `MERGED_PR=` and `MERGED_HEAD=`: `git checkout -b <branch>`, then `git rebase --autostash --onto origin/<base> <MERGED_HEAD>` (only what came after the merged PR). On a conflict stop and report.
 
 Strip `--no-isolate` from the arguments first. `/drive` and `/task new` pass it.
 
