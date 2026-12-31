@@ -89,8 +89,9 @@ mk_skills_repo() {
   seed_main "$bare"
   dir="$BATS_TEST_TMPDIR/skills-repo-$RANDOM"
   git clone -q "$bare" "$dir"
-  mkdir -p "$dir/ccxp/scripts"
+  mkdir -p "$dir/ccxp/scripts" "$dir/_worktree"
   cp "$SCRIPT_SRC" "$dir/ccxp/scripts/sync-and-prune-branches.sh"
+  cp "$REPO_ROOT/_worktree/only-here.sh" "$dir/_worktree/only-here.sh"
   echo "$dir"
 }
 
@@ -196,8 +197,9 @@ mk_project_repo() {
 # above it (like an installed plugin cache) and prints the script path.
 mk_plugin_copy() {
   local dir="$BATS_TEST_TMPDIR/plugin-cache/ccxp-skills"
-  mkdir -p "$dir/ccxp/scripts"
+  mkdir -p "$dir/ccxp/scripts" "$dir/_worktree"
   cp "$SCRIPT_SRC" "$dir/ccxp/scripts/sync-and-prune-branches.sh"
+  cp "$REPO_ROOT/_worktree/only-here.sh" "$dir/_worktree/only-here.sh"
   echo "$dir/ccxp/scripts/sync-and-prune-branches.sh"
 }
 

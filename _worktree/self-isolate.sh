@@ -6,12 +6,17 @@
 # Usage (also sourceable):
 #   self-isolate.sh isolated [--no-isolate]  exit 0 = already isolated or opted out (skip acquire), 1 = acquire
 #   self-isolate.sh acquire <id> <slug>      print the worktree path (idempotent); non-zero on any git failure
-#   self-isolate.sh release <path>           remove the worktree (and its branch when empty and unpushed); no-op when already gone
+#   self-isolate.sh release <path>           remove the worktree (and its branch when empty and unpushed); no-op when already gone.
+#                                            A worktree that holds a file or commit found nowhere else stays (exit 0, one
+#                                            line says what and where: only-here.sh); git-ignored files go to the Trash.
 #
 # Path: <repo-root>/.claude/worktrees/t<id>-<slug> (same name T20261211-255564 adopts).
 # Env: WS_NO_ISOLATE=1 or DRIVE_NO_ISOLATE=1 opts out (interactive, or a caller that
 # already owns an isolated clone such as /autopilot's dispatch clone).
 # Never falls back to the ambient clone: a failed acquire is an error, not a skip.
+
+# shellcheck source=_worktree/only-here.sh
+source "$(dirname "${BASH_SOURCE[0]}")/only-here.sh"
 
 function ws_already_isolated() {
   local a
@@ -93,14 +98,33 @@ function ws_release() {
     root="$(_ws_main_root 2>/dev/null)" || return 0
   fi
   local branch=""
-  if _ws_registered "$root" "$path"; then
-    [[ -z "$(git -C "$path" status --porcelain 2>/dev/null)" ]] \
-      || echo "ws_release: discarding uncommitted changes in $path" >&2
+  if [[ -d "$path" ]] && _ws_registered "$root" "$path"; then
+    local why
+    if ! why="$(oh_worktree "$path")"; then
+      echo "ws_release: kept $path: $why" >&2
+      return 0
+    fi
     branch="$(git -C "$path" symbolic-ref -q --short HEAD 2>/dev/null || true)"
-    git -C "$root" worktree remove --force "$path" >&2 || return 1
+    if ! _ws_remove "$root" "$path"; then
+      echo "ws_release: kept $path: git or the Trash refused to remove it (see above)" >&2
+      return 1
+    fi
   fi
   git -C "$root" worktree prune
   [[ -z "$branch" ]] || _ws_drop_empty_branch "$root" "$branch"
+}
+
+# _ws_remove <root> <path>: `git worktree remove` without --force, so a file written since the
+# check stops it. Ignored files and submodules would be deleted with it: then use the Trash.
+function _ws_remove() {
+  local root="$1" path="$2" extra
+  extra="$(git -C "$path" status --porcelain --ignored 2>/dev/null; git -C "$path" submodule status 2>/dev/null)" || return 1
+  if [[ -z "$extra" ]]; then
+    git -C "$root" worktree remove "$path" >&2
+  else
+    [[ ! -f "$(git -C "$path" rev-parse --path-format=absolute --git-dir)/locked" ]] || return 1
+    oh_trash worktree-release "$path"
+  fi
 }
 
 # _ws_drop_empty_branch <root> <branch>: delete a branch that carries no work: no commit beyond

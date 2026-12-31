@@ -20,22 +20,24 @@ report; it does not re-derive the per-branch decisions.
 bash <skills-root>/cleanup-branch/scripts/cleanup-branch.sh $ARGUMENTS
 ```
 
-Relay its stdout as the report — a tab-separated `BRANCH / STATUS / PR` table
-for §1, a count for §2. Render it as a table; the safety gate (merged-PR
-check for §1, `[gone]` upstream state for §2) is already applied and reported
-inside the script, so there is no per-branch judgment call left to make.
+Relay its stdout as the report: a tab-separated `BRANCH / STATUS / PR` table
+for §1; for §2 a `kept <branch>: <why>` line per branch that stays and a count.
+Render the table as a table; keep every `kept` and `SKIPPED` line, it says what
+is only on this machine and where. There is no per-branch judgment call left to make.
 
-- §1 tries `git branch -d` first, and only force-deletes with `-D` when
-  GitHub already confirmed the PR merged **and** the branch's tree still
-  matches `main`'s (`git diff --quiet main "$b"`) — handles rebase/squash-
-  merged branches, where local SHAs never match `main` even though the
-  content landed. If the branch's tree *differs* from `main` (most likely
-  commits added after the PR merged), §1 reports `SKIPPED: diverges from
-  main since PR merge — needs human review` instead of force-deleting, so
-  that work is never silently discarded (T20261006-579135).
-- §2 always force-deletes (no merge confirmation to justify the safe path
-  first), and never touches the default branch or the one currently checked
-  out.
+**Nothing that exists nowhere else is deleted** (`<skills-root>/_worktree/only-here.sh`,
+the one check behind every cleanup path). A commit counts as existing elsewhere
+when a remote ref reaches or names it (pull request heads included), its patch is
+on the default branch, or a merged pull request of the branch holds it. A squash
+or rebase merge is judged by what the pull request merged, not by today's default
+branch. When that cannot be told (no network, `gh` failed), the branch stays.
+
+- §1 needs a merged PR for the branch. A commit made after the merge keeps the
+  branch: `SKIPPED: <n> commit(s) exist only here ... — needs human review`.
+- §2 needs no merged PR, only that nothing is lost. It never touches the default
+  branch or the one checked out; one held by another worktree is kept.
+- An argument it does not know stops it (exit 2) before anything is done: a
+  mistyped `--dry-run` deletes nothing.
 
 ## 3. Stale worktrees
 
@@ -49,7 +51,7 @@ inside the script, so there is no per-branch judgment call left to make.
 
 - The script exits non-zero only on a condition that needs a human call, never
   on a normal "nothing to clean up":
-  - **`git checkout main` failed** (uncommitted changes on the current
+  - **`git checkout <default>` failed** (uncommitted changes on the current
     branch). Stop and report the error. Do **not** stash or discard to work
     around it — that's the caller's uncommitted work to decide on, not this
     skill's.

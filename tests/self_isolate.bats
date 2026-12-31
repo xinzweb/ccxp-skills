@@ -104,7 +104,6 @@ setup() {
 @test "release removes worktree" {
   cd "$CLONE"
   p="$(bash "$SI" acquire T1 demo 2>/dev/null)"
-  echo dirty > "$p/new.txt"
   run bash "$SI" release "$p"
   [ "$status" -eq 0 ]
   [ ! -d "$p" ]

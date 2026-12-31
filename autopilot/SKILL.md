@@ -13,7 +13,7 @@ While `on`, keep running `/drive` one task after another, using `ScheduleWakeup`
 Exactly one of these (case-insensitive; `config` takes its own sub-arguments, nothing else is accepted). There is no duration argument and no resume token.
 
 - `on` — start the loop, or (when already on) run the next cycle if one is due. Binds the active repo (target and binding: `binding.md`).
-- `off` — stop the loop and remove the dispatch clone. Phase 0.1.
+- `off` — stop the loop and remove the dispatch clone (one that holds work found nowhere else stays). Phase 0.1.
 - `pause` / `resume` — stop dispatching but keep the clone and state / continue. Phase 0.1.
 - `status` — read-only report. Phase 0.
 - `config [show]` / `config set <key> <value>` / `config reset [<key>]` — view or change the settings in the config file. Phase 0.2. It reads and writes only that file: it never starts, stops, pauses or dispatches the loop and never calls `ScheduleWakeup`.
@@ -59,7 +59,7 @@ Touches neither the state file nor the schedule; a running loop reads the value 
 
 1. `ScheduleWakeup(stop: true)` first, always (for `off` and `pause`).
 2. A sub-agent dispatched (mid-cycle: the cycle agents)? `SendMessage` each to commit and push WIP (no PR needed, `/drive` resumes from a pushed branch) and report; wait up to 2 minutes, then `TaskStop`. When they have reported (or been stopped), run `autopilot-state.sh busy off`.
-3. `off`: first `ROOT=$(autopilot-state.sh target --path)`, then `autopilot-state.sh off` prints `off <clone-path>` (plus a `clone <path>` line per extra slot clone) and clears the binding. Capture the final report **before** removing the clone, from the clone's fresh `main`: `git -C <clone-path> pull -q`, then `AUTOPILOT_TARGET_ROOT=$ROOT AUTOPILOT_REPO_ROOT=<clone-path> autopilot-state.sh final-report > <tmp file>` (Phase 5). Then remove each clone directory with `rm -rf` of the literal path (they are under `/tmp`, which the rm-guard hook allows) and post the saved report to the user. `noop` (already off, or nothing to pause): report the current state and stop.
+3. `off`: first `ROOT=$(autopilot-state.sh target --path)`, then `autopilot-state.sh off` prints `off <clone-path>` (plus a `clone <path>` line per extra slot clone) and clears the binding. Capture the final report **before** removing the clone, from the clone's fresh `main`: `git -C <clone-path> pull -q`, then `AUTOPILOT_TARGET_ROOT=$ROOT AUTOPILOT_REPO_ROOT=<clone-path> autopilot-state.sh final-report > <tmp file>` (Phase 5). Then `bash <skills-root>/_worktree/only-here.sh remove-clone <clone-path> [<clone-path> ...]`: it moves to the Trash only a clone whose work all exists elsewhere. Post the saved report and every `kept <path>: <why>` line to the user (exit 10: a clone stayed; never remove it any other way). `noop` (already off, or nothing to pause): report the current state and stop.
 4. `pause`: `autopilot-state.sh pause` (`noop` if not on: report the state); keep the clone and state; report.
 5. `resume`: `autopilot-state.sh resume` prints `dispatch` (go to Phase 3 now) or `busy` (the interrupted cycle is still finishing: do nothing, its Phase 4 re-reads `on` and arms the next wake) or `noop` (not paused: report).
 
@@ -83,7 +83,7 @@ Only when a cycle is about to be dispatched, never for a skipped visit (probes d
 
 ### Phase 3: Walk the queue, run one cycle
 
-**Dispatch clone** (once per run, one per slot; the same path keeps the same `claimant_id`). Read `dispatch_clone_path`; if `null` or missing, create it (full clone, never a worktree or shallow; a dirty or mid-rebase leftover: remove it and re-run) and record the path:
+**Dispatch clone** (once per run, one per slot; the same path keeps the same `claimant_id`). Read `dispatch_clone_path`; if `null` or missing, create it (full clone, never a worktree or shallow; a dirty or mid-rebase leftover: `bash <skills-root>/_worktree/only-here.sh remove-clone --aside <clone-path>`, report a `moved aside` line, and re-run) and record the path:
 
 ```bash
 REPO_ROOT="$(bash <skills-root>/autopilot/scripts/autopilot-state.sh target --path)"

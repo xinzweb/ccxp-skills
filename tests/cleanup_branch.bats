@@ -29,16 +29,17 @@ setup() {
   export GIT_COMMITTER_NAME="bats" GIT_COMMITTER_EMAIL="bats@example.com"
 
   FIXTURE="$BATS_TEST_TMPDIR/fixture-repo"
-  mkdir -p "$FIXTURE/cleanup-branch/scripts" "$FIXTURE/_gh"
+  mkdir -p "$FIXTURE/cleanup-branch/scripts" "$FIXTURE/_gh" "$FIXTURE/_worktree"
   cp "$SCRIPT_SRC" "$FIXTURE/cleanup-branch/scripts/cleanup-branch.sh"
+  cp "$REPO_ROOT/_worktree/only-here.sh" "$FIXTURE/_worktree/only-here.sh"
   SCRIPT="$FIXTURE/cleanup-branch/scripts/cleanup-branch.sh"
 
   cat > "$FIXTURE/_gh/fake-gh" <<'FAKE_GH'
 #!/usr/bin/env bash
 # Fake gh: reports a merged PR for every branch name listed in
 # $FAKE_GH_MERGED_BRANCHES (space-separated), nothing for anything else.
-# FAKE_GH_FAIL=1 simulates a gh outage (non-zero exit, no output).
-[[ "${FAKE_GH_FAIL:-}" == "1" ]] && exit 1
+# FAKE_GH_FAIL=1 simulates a gh outage (non-zero exit, a message on stderr).
+[[ "${FAKE_GH_FAIL:-}" == "1" ]] && { echo "gh: not logged in" >&2; exit 1; }
 head=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -48,11 +49,11 @@ while [[ $# -gt 0 ]]; do
 done
 for b in ${FAKE_GH_MERGED_BRANCHES:-}; do
   if [[ "$b" == "$head" ]]; then
-    echo '{"number":42,"url":"https://github.com/example/repo/pull/42","mergedAt":"2026-01-01T00:00:00Z"}'
+    echo '[{"number":42,"url":"https://github.com/example/repo/pull/42"}]'
     exit 0
   fi
 done
-exit 0
+echo '[]'
 FAKE_GH
   chmod +x "$FIXTURE/_gh/fake-gh"
   export GH_SCRIPT="$FIXTURE/_gh/fake-gh"
@@ -111,7 +112,7 @@ seed_work_repo() {
 
   FAKE_GH_MERGED_BRANCHES="feature" run bash "$SCRIPT" feature
   [ "$status" -eq 0 ]
-  [[ "$output" == *"SKIPPED: diverges from main since PR merge"* ]]
+  [[ "$output" == *"SKIPPED: "*"exist only here"* ]]
   [[ "$output" != *"deleted (force"* ]]
 
   # The branch, and its post-merge commit, must still exist.
@@ -196,14 +197,14 @@ add_branch_commit() { # branch file
   [ "$status" -eq 0 ]
 }
 
-@test "fails closed when gh is unavailable: branch is reported skipped, not deleted" {
+@test "fails closed when gh is unavailable: the sweep stops with its error, nothing deleted" {
   BARE="$(mk_bare origin)"; WORK="$(seed_work_repo "$BARE")"; cd "$WORK"
   add_branch_commit feature feature.txt
   git checkout -q main
 
   FAKE_GH_FAIL=1 FAKE_GH_MERGED_BRANCHES="feature" run bash "$SCRIPT" feature
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"skipped: no merged PR"* ]]
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"gh: not logged in"* ]]
   run git rev-parse --verify feature
   [ "$status" -eq 0 ]
 }
@@ -259,9 +260,11 @@ add_branch_commit() { # branch file
 
 # mk_gone_branch NAME FILE -> branch pushed to origin, then deleted upstream
 # and pruned, so its local upstream tracks as [gone]. Leaves main checked out.
+# Its head stays on origin as a pull request ref, as GitHub keeps it.
 mk_gone_branch() {
   add_branch_commit "$1" "$2"
   git push -q -u origin "$1"
+  git push -q origin "$1:refs/pull/1/head"
   git push -q origin --delete "$1"
   git checkout -q main
 }

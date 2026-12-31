@@ -141,8 +141,10 @@ git push -u origin <branch>
 - Write the Summary bullets and the Pre-merge / Post-merge checklists (your judgment) to temp files, then assemble the body mechanically:
 
   ```bash
-  bash <skills-root>/gcpr/scripts/gcpr-prep.sh body --summary-file S --pre P --post Q [--task-url URL] > body.md
+  bash <skills-root>/gcpr/scripts/gcpr-prep.sh body --summary-file S --pre P --post Q [--task-url URL] > "$BODY"
   ```
+
+  `S`, `P`, `Q` and `BODY` are files outside the work tree (`mktemp`): a stray file in `$WORK` keeps the worktree at release.
 
   It always emits both sections (an empty or absent file becomes `N/A`), puts `--task-url` first in the Summary and ends with the "Generated with" footer (`--footer TEXT` replaces it when the session specifies one, e.g. a leading robot emoji). Resulting format:
 
@@ -178,7 +180,7 @@ Task: https://github.com/<hub-owner>/<hub-repo>/blob/main/dev/TODO/T<id>-<slug>.
 
 Do not move the task file to JOURNAL in this PR — the task file lives in the hub repo, not this one. The `/drive` skill's Phase 7 opens a separate hub-repo PR for the journal move after this target PR merges.
 
-- Use: `gh pr create --title "..." --body-file body.md`
+- Use: `gh pr create --title "..." --body-file "$BODY"`
 
 ### 6.5 Task-file Status `Review` — do this before Step 4, not here
 
