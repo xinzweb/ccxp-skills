@@ -25,16 +25,19 @@ Execute these steps in order. Stop and report if any step fails.
 - Determine the output directory:
   - If the DOCX is inside a `zh/` folder, create a sibling `en/` folder
   - Otherwise, create an `en/` folder next to the DOCX
-- If the `en/` folder already has a translated `.md` file, ask the user before overwriting
+- If the `en/` folder already has a translated `.md` file, ask the user before overwriting; on yes, `bash <skills-root>/_files/keep-copy.sh` it (and `en/media`) first and name the copies
 - `--cn-only`: the `en/` sibling-directory check above is skipped (no English output will be written). `--en-only`: the CN-side directory is still created and used internally — see the `--en-only` note under `## Argument`.
 
 ### 2. Extract content with pandoc
 
 ```bash
 cd "<docx-parent-dir>"
-pandoc "<filename>.docx" -t markdown --extract-media=media -o "<filename>.md"
+bash <skills-root>/_files/keep-copy.sh "<filename>.md" &&
+  bash <skills-root>/_files/keep-copy.sh media &&
+  pandoc "<filename>.docx" -t markdown --extract-media=media -o "<filename>.md"
 ```
 
+- An earlier run's markdown may hold hand-made figures and edits: tell the user every copy the first two commands print.
 - This produces a `.md` file and a `media/` folder with extracted images
 - If pandoc is not installed, tell the user: `brew install pandoc`
 

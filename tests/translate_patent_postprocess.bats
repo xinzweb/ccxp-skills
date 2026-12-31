@@ -404,3 +404,64 @@ print('clean')
   fence_count="$(grep -c '^```$' <<<"$output")"
   [ "$fence_count" -ge 6 ]                            # the 101/102 figure split into 2 blocks
 }
+
+# A patent whose only figures are the drawings at the end has no abstract drawing (T20261230-172672).
+no_abstract_drawing() {
+  cat >"$BATS_TEST_TMPDIR/nd.md" <<'MD'
+This application relates to a widget, characterized in that it merges small files.
+
+1. A widget, comprising a merger.
+
+2. The widget of claim 1, further comprising a cache.
+
+Widget Merging System
+
+Technical Field
+
+Figure 1 shows the widget; Figure 2 shows the cache.
+
+#### Figure 1: The widget
+
+```
+┌───┐
+│ 1 │
+└───┘
+```
+
+#### Figure 2: The cache
+
+```
+┌───┐
+│ 2 │
+└───┘
+```
+MD
+}
+
+@test "no abstract drawing: figure numbers and captions stay as they were" {
+  no_abstract_drawing
+  run python3 "$SCRIPT" "$BATS_TEST_TMPDIR/nd.md" --lang en
+  [ "$status" -eq 0 ]
+  ! grep -qxF '# Abstract Drawing' <<<"$output"
+  grep -qxF '#### Figure 1: The widget' <<<"$output"
+  grep -qxF '#### Figure 2: The cache' <<<"$output"
+  [[ "$output" == *'Figure 1 shows the widget; Figure 2 shows the cache.'* ]]
+  [[ "$output" != *'Figure 3'* ]]
+}
+
+@test "no abstract drawing: the claims keep their heading and the drawings theirs" {
+  no_abstract_drawing
+  run python3 "$SCRIPT" "$BATS_TEST_TMPDIR/nd.md" --lang en
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'# Claims\n\n1\\. A widget, comprising a merger.'* ]]
+  [[ "$output" == *$'# Specification\n\nWidget Merging System\n'* ]]
+  [[ "$output" == *$'# Drawings\n\n#### Figure 1: The widget'* ]]
+}
+
+@test "a last claim is not taken for the repeated title and moved under Specification" {
+  printf '%s\n' 'Abstract text.' '' '1. A widget.' '' '2. The widget of claim 1, in blue.' '' \
+    'Technical Field' '' 'Widgets.' >"$BATS_TEST_TMPDIR/nt.md"
+  run python3 "$SCRIPT" "$BATS_TEST_TMPDIR/nt.md" --lang en
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'2\\. The widget of claim 1, in blue.\n\n# Specification\n\n## Technical Field'* ]]
+}

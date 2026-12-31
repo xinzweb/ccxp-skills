@@ -260,6 +260,9 @@ def _step_back_over_title_repeat(lines, lang, b_idx):
     candidate = lines[k].strip()
     if not candidate or candidate.startswith("#") or len(candidate) > 60:
         return b_idx
+    # A short last claim or sentence is not the title: it is numbered or ends as a sentence does.
+    if candidate.endswith(("。", ".", "；", ";")) or re.match(r"\d+\s*\\?[.．、]", candidate):
+        return b_idx
     body = candidate.rstrip("：:。.")
     if body in SECTION_HEADINGS[lang] or body in PART_HEADINGS[lang]:
         return b_idx
@@ -279,24 +282,24 @@ def insert_filing_part_headings(text, lang):
     creates those anchors from document STRUCTURE instead, using only two
     kinds of anchor:
 
-      A = the first figure group (see _find_figure_groups())
+      A = the abstract drawing: the first figure group (see
+          _find_figure_groups()) if it stands before B (with no B: if text
+          follows it). A patent may have none.
       B = the first occurrence of the first in-spec section title
           (Technical Field / 技术领域, see _find_first_section_heading())
-      C = the last figure group, distinct from A only if there are
-          >= 2 figure groups total
+      C = the drawings appendix: the last figure group, when it is not A;
+          with no A, only if nothing follows it.
 
     Insertions, in document order:
       - Abstract heading: the very first line of the document.
       - Abstract Drawing heading: immediately before anchor A's caption.
-      - Claims heading: immediately after anchor A's figure group ends.
+      - Claims heading: immediately after anchor A's figure group ends;
+        with no A, before the line that starts claim 1.
       - Specification heading: immediately before anchor B (optionally
         stepping back over one bare title-repeat line -- see
         _step_back_over_title_repeat()).
       - Drawings (appendix) heading: immediately before anchor C's
-        caption, only when anchor C is distinct from anchor A (i.e. there
-        are genuinely >= 2 figure groups; a document with only one figure
-        has no separate appendix content to label, so nothing is inserted
-        for it).
+        caption.
 
     Idempotency: each heading is skipped if it already exists anywhere in
     the document, as either a real '# ' heading or a bare paragraph
@@ -314,8 +317,19 @@ def insert_filing_part_headings(text, lang):
     n = len(lines)
 
     groups = _find_figure_groups(lines, lang)
-    anchor_a = groups[0] if groups else None
-    anchor_c = groups[-1] if len(groups) >= 2 else None
+    b_idx = _find_first_section_heading(lines, lang)
+
+    def ends_document(group):
+        return not any(line.strip() for line in lines[group[1]:])
+
+    anchor_a = None
+    if groups and (groups[0][0] < b_idx if b_idx is not None else not ends_document(groups[0])):
+        anchor_a = groups[0]
+    anchor_c = None
+    if anchor_a is not None:
+        anchor_c = groups[-1] if len(groups) >= 2 else None
+    elif groups and ends_document(groups[-1]):
+        anchor_c = groups[-1]
 
     # Gather (position, doc_order_rank, [lines to insert]) against the
     # ORIGINAL (pre-edit) line indices, then apply in descending order --
@@ -343,9 +357,12 @@ def insert_filing_part_headings(text, lang):
         while pos < n and lines[pos].strip() == "":
             pos += 1
         insertions.append((pos, RANK_CLAIMS, [f"# {claims_h}", ""]))
+    elif anchor_a is None and _find_filing_part_heading(lines, claims_h) is None:
+        first = next((i for i, line in enumerate(lines[:b_idx]) if re.match(r"1\.\s", line)), None)
+        if first is not None:
+            insertions.append((first, RANK_CLAIMS, [f"# {claims_h}", ""]))
 
     if _find_filing_part_heading(lines, spec_h) is None:
-        b_idx = _find_first_section_heading(lines, lang)
         if b_idx is not None:
             pos = _step_back_over_title_repeat(lines, lang, b_idx)
             insertions.append((pos, RANK_SPEC, [f"# {spec_h}", ""]))
