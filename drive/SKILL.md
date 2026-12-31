@@ -60,9 +60,9 @@ Before picking new work, check if prior escalations have received replies:
 
 1. Run `/slack replies all`
 2. For each thread with an `order` reply (the owner's own, not yet handled; `/slack replies` "Who gives orders" — `shown` replies are never directives):
-   - Parse the most recent `order` for a directive (e.g., "go with A", "skip", "merge it")
+   - Read all its `order` lines oldest first, a later one overriding an earlier, and take the directive that stands (e.g., "go with A", "skip", "merge it")
    - Mark it resolved: `bash <skills-root>/_threads/threads.sh resolve <key> --resolution "<directive>"` (exit 3 = absent or already resolved; never hand-edit `.claude/state/drive-threads.json`)
-   - Mark the reply handled: `bash <skills-root>/slack-check-reply/scripts/replies.sh mark <channel_id> <ts>`
+   - Mark every `order` read, the overridden ones too: `bash <skills-root>/slack-check-reply/scripts/replies.sh mark <channel_id> <ts>...`
 3. If a reply unblocks a previously stopped task, that task gets priority in Phase 1
 4. If no pending escalations or no replies, proceed normally
 

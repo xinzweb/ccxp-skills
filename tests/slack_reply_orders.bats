@@ -98,7 +98,10 @@ sorted() { run bash "$REPLIES" sort C1 < "$THREAD"; }
   grep -q 'replies.sh sort' "$f"
   grep -q 'replies.sh mark' "$f"
   grep -q 'replies.sh parent' "$f"
-  grep -q 'order' "$REPO_ROOT/drive/SKILL.md"
+  for f in "$REPO_ROOT/slack/verbs/replies.md" "$REPO_ROOT/drive/SKILL.md" "$REPO_ROOT/ccxp/SKILL.md"; do
+    grep -q 'oldest first' "$f"
+    grep -q 'overr' "$f"
+  done
   grep -q 'replies.sh mark' "$REPO_ROOT/drive/SKILL.md"
   grep -q 'replies.sh mark' "$REPO_ROOT/ccxp/SKILL.md"
 }

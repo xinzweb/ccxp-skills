@@ -103,7 +103,7 @@ stale channel_id either — normal escalation-thread reads (using the
    - Task ID, escalation type, summary, when sent
    - If no replies: "No replies yet (sent {relative time})"
    - If replies: show each reply — who, when, content, and `order`, `shown` or `handled`
-   - Highlight actionable directives (e.g., "go with option A", "skip this", "merge it") **from `order` lines only**; a `shown` line is information, a `handled` line is history
+   - Highlight actionable directives (e.g., "go with option A", "skip this", "merge it") **from `order` lines only**, all of a thread's read oldest first, a later one overriding an earlier; a `shown` line is information, a `handled` line is history
    - **For the standup thread specifically**: a single reply usually batches decisions for **multiple** tasks (one paragraph or bullet per task, each citing a task link/ID). **Split it** — attribute each directive to the task it references, and treat each as resolving that task's blocker exactly as if it had been posted in that task's own escalation thread. Only `order` lines of the standup thread count here too. Replies may also raise *new* scope (follow-up tasks, new concerns) not tied to an existing escalation — surface those verbatim under a "New scope raised" note so the caller can file them; do not silently drop them.
 
 4. **Search fallback**: If `slack_read_thread` fails (e.g., stale channel_id), recover:
@@ -120,7 +120,8 @@ stale channel_id either — normal escalation-thread reads (using the
    - `bash <skills-root>/slack-check-reply/scripts/replies.sh mark <channel_id> <ts>...` — every worked `order` line; the next run reads it as `handled` and files nothing twice.
    - An escalation thread's decision: also `bash <skills-root>/_threads/threads.sh resolve <key> --resolution "<directive>"` (exit 3 = absent or already resolved).
    - A reply this session posts into one of these threads itself ends with `(session post)`; also mark its `ts`.
-   - An order not worked (deferred, unclear) stays unmarked.
+   - An order a later one overrode is marked too, also when the later one is deferred: left unmarked, the next run would obey it.
+   - Otherwise an order not worked (deferred, unclear) stays unmarked.
 
 6. **Return structured output** (for callers like `/drive`):
 
