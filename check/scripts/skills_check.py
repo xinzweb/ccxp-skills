@@ -31,7 +31,8 @@ BATCH_UNITS = 12
 BATCH_WEIGHT = 150 * 1000        # text bytes + a quarter of the code bytes one reviewer is given
 DESCRIPTION_MAX = 1024
 TEXT_EXT = (".md",)
-CODE_EXT = (".sh", ".py", ".ts", ".tsx", ".js", ".mjs", ".jq", ".json", ".yml", ".yaml")
+CODE_EXT = (".sh", ".py", ".ts", ".tsx", ".js", ".mjs", ".jq", ".json", ".yml", ".yaml", ".go")
+PAGE_EXT = (".txt", ".html", ".css")    # reviewed too, but no script: a switch named there is not read
 SKIP_PARTS = {".git", "node_modules", "tests", "evals", "fixtures", "__pycache__", "results"}
 SWITCH_RE = re.compile(r"\b(?:CCXP|DRIVE|HUD|USAGE_MODE|AUTOPILOT|IDLE)_[A-Z0-9_]*[A-Z0-9]\b(?![_*<{])")
 ROOT_VARS = r"(?:<skills-root>|<plugin-dir>|\$\{CLAUDE_PLUGIN_ROOT\}|\$CLAUDE_PLUGIN_ROOT)"
@@ -78,15 +79,19 @@ def repo_files(repo):
                   if p.is_file() and ".git" not in p.relative_to(repo).parts)
 
 
-def is_product(rel):
-    """Our own text or code: not tests, evals, fixtures, lock files or anything under dev/."""
+def is_shipped(rel):
+    """Installed with the plugin: not tests, evals, fixtures, lock files or anything under dev/."""
     parts = rel.split("/")
     name = parts[-1]
     if parts[0] in ("dev", ".github") or SKIP_PARTS & set(parts[:-1]):
         return False
-    if name.startswith("test_") or re.search(r"\.test\.tsx?$", name) or name == "package-lock.json":
-        return False
-    return name.endswith(TEXT_EXT + CODE_EXT)
+    return not (name.startswith("test_") or re.search(r"(\.test\.tsx?|_test\.go|\.bats)$", name)
+                or name == "package-lock.json")
+
+
+def is_product(rel):
+    """What a reviewer is given: our own text and code. Any other shipped file is named in `left_out`."""
+    return is_shipped(rel) and rel.endswith(TEXT_EXT + CODE_EXT + PAGE_EXT)
 
 
 class Scan:
@@ -478,17 +483,18 @@ class Scan:
                 parts.append((part, weight))
             for i, (files, w) in enumerate(parts, 1):
                 label = name if len(parts) == 1 else "%s (%d/%d)" % (name, i, len(parts))
-                items.append({"unit": label, "files": files, "weight": w})
+                items.append({"unit": label, "name": name, "files": files, "weight": w})
         bins = []
         for item in sorted(items, key=lambda i: (-i["weight"], i["unit"])):
             for b in bins:
                 if len(b["units"]) < BATCH_UNITS and b["weight"] + item["weight"] <= BATCH_WEIGHT:
                     break
             else:
-                b = {"id": "b%d" % (len(bins) + 1), "units": [], "files": [], "weight": 0}
+                b = {"id": "b%d" % (len(bins) + 1), "units": [], "files": [], "by_unit": {}, "weight": 0}
                 bins.append(b)
             b["units"].append(item["unit"])
             b["files"] += item["files"]
+            b["by_unit"].setdefault(item["name"], []).extend(item["files"])
             b["weight"] += item["weight"]
         return bins
 
@@ -645,6 +651,7 @@ def scan_report(a):
         "tasks": tasks(repo),
         "previous": compare(scan, previous_review(repo, a.previous, today), scores),
         "batches": scan.batches(),
+        "left_out": [f for f in scan.files if is_shipped(f) and not is_product(f)],
     }
     emit(report, a.out)
     return 0
@@ -694,9 +701,13 @@ def gate(a):
     except (ValueError, KeyError, TypeError):
         print("skills_check: %s is not the output of scan" % a.scan, file=sys.stderr)
         return 2
+    unit_of = {rel: u for b in scan.get("batches") or [] for u, files in (b.get("by_unit") or {}).items()
+               for rel in files}
     for path in a.findings or []:
         for f in load_list(path, problems):
-            missing = [k for k in ("id", "unit", "file", "what", "proof", "severity", "finder") if not f.get(k)]
+            rel = str(f.get("file") or "")
+            f["unit"] = unit_of.get(rel) or f.get("unit") or rel.split("/")[0]
+            missing = [k for k in ("id", "file", "what", "proof", "severity", "finder") if not f.get(k)]
             if missing or f.get("severity") not in SEVERITIES or str(f.get("finder")) == "script":
                 problems.append("%s: finding %s: %s" % (path, f.get("id"), "missing " + ", ".join(missing) if missing
                                                         else "bad severity or finder"))
@@ -757,13 +768,17 @@ def gate(a):
                 problems.append("group %d: %s" % (i, "missing " + ", ".join(missing) if missing
                                                   else "not a kept finding: " + ", ".join(map(str, bad))))
                 continue
+            if all(kept[m]["severity"] == "low" and not any(
+                    v["verdict"] == "proven" and v["by"] != kept[m]["finder"] for v in verdicts.get(m, []))
+                   for m in members):
+                continue                          # nothing in it is proven: listed, never a task
             grouped += members
             rank = min(SEVERITIES.index(kept[m]["severity"]) for m in members)
             groups.append(dict(g, severity=SEVERITIES[rank]))
         problems += ["finding %s is in two groups" % m for m in sorted({m for m in grouped if grouped.count(m) > 1})]
         problems += ["finding %s (%s) is in no group" % (i, f["severity"]) for i, f in kept.items()
                      if f["severity"] != "low" and i not in grouped]
-        groups.sort(key=lambda g: (SEVERITIES.index(g["severity"]), -len(g["findings"])))
+        groups.sort(key=lambda g: SEVERITIES.index(g["severity"]))   # within one severity: the file's order
         for g in groups:
             if g.get("existing_task"):
                 existing.append(g)

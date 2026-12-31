@@ -34,6 +34,7 @@ routines:
   skills-quarterly:
     description: Full self-check of the skills, findings filed as tasks (never mends)
     schedule: {days: weekdays, at: "09:00", once_per: quarter, from: "2027-04-01", usage: green}
+    scope: any
     steps:
       - {skill: "/check", args: "skills"}
     report: none

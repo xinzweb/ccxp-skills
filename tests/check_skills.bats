@@ -36,7 +36,7 @@ found() { q '.findings[] | "\(.severity) \(.check) \(.file) \(.what)"'; }
 @test "a clean plugin has no findings, and the result is one JSON object with the parts the verb reads" {
   scan
   [ -z "$(found)" ]
-  [ "$(q 'keys | join(" ")')" = "batches commit counts date feedback_notes findings lessons no_evals only previous repo scores sizes tasks units" ]
+  [ "$(q 'keys | join(" ")')" = "batches commit counts date feedback_notes findings left_out lessons no_evals only previous repo scores sizes tasks units" ]
   [ "$(q '.scores.good.class')" = skill ]
   [ "$(q '.no_evals | join(",")')" = good ]
 }
@@ -431,4 +431,65 @@ later() { python3 "$SC" scan --repo "$R" --date 2027-07-01 --out "$BATS_TEST_TMP
   scan
   [[ "$(q '.findings')" != *secretword* ]]
   [[ "$(q '.feedback_notes')" == *secretword* ]]
+}
+
+@test "shipped Go, HTML, text and CSS files are reviewed; anything else shipped is named as left out (T20261230-148815)" {
+  mkdir -p "$R/_gh/go" "$R/hooks" "$R/hud/web"
+  echo 'package main' >"$R/_gh/go/run.go"
+  echo 'package main' >"$R/_gh/go/run_test.go"
+  echo 'ask about these' >"$R/hooks/ask-skills.txt"
+  echo '<p>x</p>' >"$R/hud/web/index.html"
+  echo 'p {}' >"$R/hud/web/a.css"
+  echo 'terms' >"$R/LICENSE"
+  scan
+  batched="$(q '[.batches[].files[]] | join(" ")')"
+  [[ "$batched" == *_gh/go/run.go* && "$batched" == *hooks/ask-skills.txt* && "$batched" == *hud/web/index.html* ]]
+  [[ "$batched" == *hud/web/a.css* ]]
+  [[ "$batched" != *run_test.go* ]]
+  [ "$(q '.left_out | join(" ")')" = LICENSE ]
+}
+
+@test "a batch says which unit each of its files belongs to (T20261230-148815)" {
+  scan
+  [ "$(q '.batches[0].by_unit.good | join(" ")')" = "good/SKILL.md good/scripts/good.sh" ]
+}
+
+@test "gate: the unit of a finding comes from its file, not from the reviewer (T20261230-148815)" {
+  scan
+  printf '[{"id":"a","unit":"wrong","file":"good/SKILL.md","line":1,"what":"w","proof":"p","severity":"low","finder":"b1"},
+    {"id":"b","file":"good/scripts/good.sh","line":1,"what":"w","proof":"p","severity":"low","finder":"b1"}]' \
+    >"$BATS_TEST_TMPDIR/f.json"
+  echo '[]' >"$BATS_TEST_TMPDIR/v.json"
+  run gate
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.low_not_grouped | map(.unit) | join(" ")' <<<"$output")" = "good good" ]
+}
+
+@test "gate: low findings nobody proved make no task; they stay listed (T20261230-148815)" {
+  scan
+  list "$(finding a low)" "$(finding b low)" "$(finding c low)" >"$BATS_TEST_TMPDIR/f.json"
+  list "$(verdict c v1 proven)" >"$BATS_TEST_TMPDIR/v.json"
+  list "$(group one '"a","b"')" "$(group two '"c"')" >"$BATS_TEST_TMPDIR/g.json"
+  run gate --groups "$BATS_TEST_TMPDIR/g.json"
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.tasks | map(.title) | join(",")' <<<"$output")" = "t two" ]
+  [ "$(jq -r '.low_not_grouped | map(.id) | sort | join("")' <<<"$output")" = ab ]
+}
+
+@test "gate: within one severity the tasks keep the order of the groups file (T20261230-148815)" {
+  scan
+  list "$(finding a medium)" "$(finding b medium)" "$(finding c medium)" >"$BATS_TEST_TMPDIR/f.json"
+  list "$(verdict a v1 proven)" "$(verdict b v1 proven)" "$(verdict c v1 proven)" >"$BATS_TEST_TMPDIR/v.json"
+  list "$(group first '"a"')" "$(group second '"b","c"')" >"$BATS_TEST_TMPDIR/g.json"
+  run gate --groups "$BATS_TEST_TMPDIR/g.json"
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.tasks | map(.title) | join(",")' <<<"$output")" = "t first,t second" ]
+}
+
+@test "the quarterly self-check example runs once for the profile, not once per repo (T20261230-148815)" {
+  run python3 - "$REPO_ROOT/agent-pairing/routines.examples.yml" <<'PY'
+import sys, yaml
+print(yaml.safe_load(open(sys.argv[1]))["routines"]["skills-quarterly"].get("scope"))
+PY
+  [ "$output" = any ]
 }
