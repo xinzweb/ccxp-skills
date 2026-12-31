@@ -604,7 +604,7 @@ commit_site() {
 config() { printf '%s\n' "$1" > "$PROJ/.verify-site.json"; commit_site; }
 run_verify() { run bash -c "cd '$PROJ' && bash '$ROOT/verify-site/scripts/verify.sh' 7"; }
 # The folder of the one run, and the body it sent to GitHub.
-run_folder() { echo "$VERIFY_SITE_TMP"/verify-site.*; }
+run_folder() { echo "$VERIFY_SITE_TMP"/site-verify.*; }
 sent_body() { cat "$(sed -n 's/^pr edit 7 .* --body-file //p' "$FAKE_GH_LOG")"; }
 results() { cat "$(run_folder)/verify-site-results.ndjson"; }
 
@@ -677,7 +677,7 @@ results() { cat "$(run_folder)/verify-site-results.ndjson"; }
   e2e_setup
   run_verify; run_verify
   [ "$status" -eq 0 ]
-  [ "$(ls -d "$VERIFY_SITE_TMP"/verify-site.*/ | wc -l | tr -d ' ')" = 2 ]
+  [ "$(ls -d "$VERIFY_SITE_TMP"/site-verify.*/ | wc -l | tr -d ' ')" = 2 ]
   [ ! -e "$VERIFY_SITE_TMP/verify-site.env" ]
   [ ! -e "$VERIFY_SITE_TMP/verify-site-results.ndjson" ]
 }

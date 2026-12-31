@@ -74,7 +74,7 @@ DIRTY="$(git status --porcelain --untracked-files=normal)" || refuse 5 "cannot r
 [ -z "$DIRTY" ] || refuse 5 "the checkout holds what PR #$PR does not: $(head -n 5 <<<"$DIRTY" | tr '\n' ';') use a clean worktree"
 
 # ── this run's own folder ──
-RUN="$(mktemp -d "${VS_TMP%/}/verify-site.XXXXXX")"
+RUN="$(mktemp -d "${VS_TMP%/}/site-verify.XXXXXX")"
 export VERIFY_SITE_TMP="$RUN"
 VS_TMP="$RUN"
 echo "Commit: $SHA"
