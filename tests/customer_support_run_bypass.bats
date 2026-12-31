@@ -73,7 +73,8 @@ _runmd_actions_raw() { grep -E '^\|.*`|^    |^bash |^/' "$RUN_MD" | grep -v '^| 
 echo "$*" >> gh-calls.log
 if [[ "$*" == *"--json labels"* ]]; then echo '{"labels":[{"name":"status:in-progress"}]}'; fi
 STUB
-  printf '#!/usr/bin/env bash\n[[ "${*: -1}" == https://example.test/* ]] && echo -n 200 || echo -n 000\n' > curl-stub.sh
+  # the URL reaches curl on stdin (-K -)
+  printf '#!/usr/bin/env bash\n[[ "$(cat)" == "url = \\"https://example.test/"* ]] && echo -n 200 || echo -n 000\n' > curl-stub.sh
   chmod +x gh-stub.sh curl-stub.sh
   # control: the valid URL alone passes the gate and moves the label
   run env CS_GH="$BATS_TEST_TMPDIR/gh-stub.sh" CS_CURL="$BATS_TEST_TMPDIR/curl-stub.sh" \
