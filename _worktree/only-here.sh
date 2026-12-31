@@ -67,7 +67,7 @@ function _oh_patches_in() {
 }
 
 function _oh_patch_ids() {
-  git -C "$1" log -p --no-merges --no-ext-diff --no-textconv --full-index --format='commit %H' "$2" 2>/dev/null \
+  git -C "$1" log -p --no-color --no-merges --no-ext-diff --no-textconv --full-index --format='commit %H' "$2" 2>/dev/null \
     | git patch-id --verbatim | cut -d' ' -f1
   [[ "${PIPESTATUS[0]}${PIPESTATUS[1]}" == 00 ]]
 }
@@ -133,7 +133,8 @@ function oh_delete_gone() {
 
 # _oh_gitlinks <worktree>: the recorded submodules and nested repositories, with .gitmodules or not.
 function _oh_gitlinks() {
-  git -C "$1" -c core.quotePath=false ls-files -s 2>/dev/null | sed -n 's/^160000 [0-9a-f]* 0\t//p'
+  # -z: git would quote a path with a quote or a backslash, and the submodule would be missed
+  git -C "$1" ls-files -s -z 2>/dev/null | tr '\0' '\n' | sed -n 's/^160000 [0-9a-f]* 0\t//p'
 }
 
 # _oh_files <worktree>: changed or untracked files, or a half-done git operation.

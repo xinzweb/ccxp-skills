@@ -66,7 +66,8 @@ server_merge() {
   if [[ "$how" == squash ]]; then
     git -C "$SERVER" merge -q --squash "$head" >/dev/null; git -C "$SERVER" commit -qm "$b (#$n)"
   else
-    git -C "$SERVER" cherry-pick "main..$head" >/dev/null
+    # another committer date: GitHub's rebased commits never have the branch's ids
+    GIT_COMMITTER_DATE='2001-01-01T00:00:00 +0000' git -C "$SERVER" cherry-pick "main..$head" >/dev/null
   fi
   git -C "$SERVER" push -q origin main
   delete_remote_branch "$b"
@@ -443,6 +444,27 @@ mk_submodule_clone() {
   branch_with_commit shipped s.txt; push_branch shipped; server_merge shipped 2 squash
   cd "$REPO_ROOT"
   run bash ccxp/scripts/sync-and-prune-branches.sh --repo "$CLONE" --skills-dir "$CLONE"
+  [ "$status" -eq 0 ]
+  ! has_branch shipped
+}
+
+@test "remove-clone: a submodule whose path git quotes is still asked about its unpushed commit" {
+  mk_submodule_clone
+  git -C "$JOB" -c protocol.file.allow=always submodule update -q   # level with the recorded commit, then renamed to an odd name
+  git -C "$JOB" mv lib 'my"q'; git -C "$JOB" commit -qm rename; git -C "$JOB" push -q origin main
+  commit "$JOB/my\"q" mine.txt "submodule work"
+  run bash "$OH" remove-clone "$JOB"
+  [ "$status" -eq 10 ]
+  [ -d "$JOB" ]
+}
+
+@test "prune: a rebase-merged branch is still cleaned when the user forces colour" {
+  branch_with_commit shipped s.txt; push_branch shipped; server_merge shipped 2 rebase
+  git -C "$CLONE" config color.ui always
+  : > "$FAKE_PRS"   # judged by the patches on the default branch alone
+  git -C "$ORIGIN" update-ref -d refs/pull/2/head
+  cd "$CLONE"
+  run bash "$CB" prune
   [ "$status" -eq 0 ]
   ! has_branch shipped
 }
