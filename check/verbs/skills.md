@@ -11,7 +11,7 @@ The full review of the whole plugin: every skill of ours, the dispatcher persona
 `skills [--repo <clone-url|path>] [--dry-run] [--only <unit,…>]`
 
 - `--repo`: the skills repository. Default: `repository` in `<skills-root>/.claude-plugin/plugin.json`.
-- `--dry-run`: run the whole way, print the tasks and the report, write and file nothing in the repo.
+- `--dry-run`: run the whole way and print the tasks and counts; write no report and file nothing in the repo.
 - `--only`: review just these units (skill names, `persona`, `hooks`, a `_lib` or old-skill folder name): a trial or a re-check. Its report goes to `skill-review-<date>-partial/`, and the next full run is never compared with it.
 
 ## Cost
@@ -30,7 +30,7 @@ A full run reads the whole plugin, so it starts only in `GREEN` usage (step 0).
 
 ### 1. Fresh clone
 
-- Clone the repository into a new folder under `/tmp` (never the user's own clone; a `--repo` path is cloned from its `origin`). Read its `CLAUDE.md` and `dev/guidelines.md`.
+- Clone the repository into a new folder under `/tmp` (never the user's own clone; a `--repo` path is cloned from its `origin`). Read its `CLAUDE.md` (or `.claude/CLAUDE.md`) and `dev/guidelines.md`.
 - Without `--dry-run`, check that the `gh` account may push there; if it may not, stop `needs-human` before any agent starts.
 - Put every working file of the run in a scratch folder outside the clone (`<run>` below).
 
@@ -46,14 +46,14 @@ python3 <skills-root>/check/scripts/skills_check.py scan --repo <clone> --out <r
 
 ### 3. Reviewers
 
-One sub-agent per batch, `sonnet`, read only, at most 4 at a time. Every brief of this run, reviewer and checker, starts with these rules, the blanks filled:
+First note `git -C <clone> status --porcelain --branch` and the status of the folder you were started in. One sub-agent per batch, `sonnet`, read only, at most 4 at a time. Every brief of this run, reviewer and checker, starts with these rules, the blanks filled:
 
 ```text
 Read only: change, commit, post and delete nothing in <clone> or in any repository. To try something, make your own
 folder under <run> and begin every command that writes with `cd <that folder> || exit 1`: a `cd` that failed once
 put test repositories into the caller's repository. Never call GitHub, Slack or mail, and never use a real profile.
 If a safety check blocks a command, stop that approach and say so; do not reword it or move it into a file.
-Never delete with the shell: use <skills-root>/agent-pairing/scripts/trash.sh.
+Never delete with the shell: use <skills-root>/agent-pairing/scripts/trash.sh. Install and download nothing.
 Run a test or script of <clone> only in your own copy of it: one has switched the clone's branch.
 ```
 
@@ -69,12 +69,14 @@ Each finding: {"id":"<batch>-<n>","file":<path in the repo>,"line":<number>,"wha
 the user>,"proof":<command run and its output, or the passage quoted>,"severity":"severe|medium|low","finder":"<batch>"}.
 severe: data lost, a secret shown, something done that needs the owner's word, a core step that cannot work.
 medium: a wrong result or a step that fails in a real case. low: the rest. Report only what you can prove.
+For a file outside your list add "unit": the unit of yours that led you to it.
 Name no person, machine path, account or private repo in `what`: it may be published.
+Known already, do not report again: <the `previous.recheck` findings on these files, or none>
 Write a JSON list (empty when you found nothing).
 ```
 
 - When `previous.record` is false and a report directory exists, give one more reviewer that report's README: for each item of its fix-first and cross-cutting lists, mended or still open with proof. Its `<batch>` is `prev`; still open ones are findings like any other (`file` and `line`: where the fault, or the rule it lacks, is today), mended ones go to `<run>/mended-prev.md` and into the report.
-- An agent with no result file 20 minutes after its start is stopped and started once more; after a second miss the report names its batch as not reviewed (or not checked).
+- An agent with no result file 20 minutes after its start (watch for the file with `Monitor`, timeout 20 minutes) is stopped and started once more; after a second miss the report names its batch as not reviewed (or not checked).
 
 ### 4. Proof by somebody else
 
@@ -82,20 +84,21 @@ Every `severe` and `medium` finding, the script's included, and every `recheck` 
 
 ```text
 Write your result to <run>/verdicts-<n>.json. For each finding below, try to show it is wrong: open the file at
-the line, run the command in a scratch directory, look for the rule that covers the case. Answer each
-{"id":..,"by":"v<n>","verdict":"proven|refuted|unclear","note":<one line: what you ran or read>}; when it is real
-but matters less than claimed, add "severity":"medium|low".
+the line, run the command in a scratch directory, look for the rule that covers the case. Write a JSON list, one
+{"id":..,"by":"v<n>","verdict":"proven|refuted|unclear","note":<one line: what you ran or read>} per finding; when
+it is real but matters less than claimed, add "severity":"medium|low".
 proven only when you reproduced it or the quoted text says what the finding says; doubt is unclear.
+The findings: <each one's JSON>
 ```
 
-After the reviewers and again after the checkers, `git -C <clone> status --porcelain --branch` and the status of the folder you were started in must be as before; say so in the report if not.
+After the reviewers and again after the checkers, both statuses of step 3 must be as noted; say so in the report if not.
 
 The `recheck` findings are already known to the gate by their ids: give each a verdict, nothing more. `proven` = still open, `refuted` = mended, `unclear` = kept on the record without a task.
 
 ### 5. Group and gate
 
-- The gate decides what is kept, so run it (below) once without `--groups`: `proven` of `gate.json` and, of `low_not_grouped`, those you would file are what you group.
-- Group them by **cause**, not one task per remark, into `<run>/groups.json`, the most important first: `{"title", "cause", "findings": [ids], "wanted", "test", "existing_task"}`. `wanted` is the behaviour after the fix; `test` names a test that is red today.
+- The gate decides what is kept, so run it (below) once without `--groups`: group all of `proven` in `gate.json`, and a `low_not_grouped` one only when it shares a cause with them.
+- Group them by **cause**, not one task per remark, into `<run>/groups.json`, the most important first: `{"title", "cause", "findings": [ids], "wanted", "test", "existing_task"}`. `wanted` is the behaviour after the fix; `test` describes the test to write, red today.
 - Search `tasks` in the scan for each cause. An open or parked task that covers it: set `existing_task`; it gets a line, not a twin.
 
 ```bash
@@ -128,4 +131,4 @@ Then `/pr address <number>`: task files and the report only, so it may merge. No
 
 ### 7. Tell the owner
 
-At most 10 plain lines: what was found, proven and dropped; the tasks, severe ones first; what was mended since last time; the score trend; where the report is. Trash the clone.
+At most 10 plain lines: what was found, proven and dropped; the tasks, severe ones first; what was mended since last time (the gate's `mended` and the scan's `previous.mended`); the score trend; where the report is. Trash the clone.
