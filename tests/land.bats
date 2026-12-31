@@ -13,6 +13,7 @@ setup() {
   echo a > tracked.md; echo x > other.md
   git add .; git commit -qm init
   git remote add origin "$BATS_TEST_TMPDIR/origin.git"
+  git push -q origin main
   cat > "$BATS_TEST_TMPDIR/fakegh" <<'EOS'
 #!/usr/bin/env bash
 echo "$@" >> "$FAKE_LOG"

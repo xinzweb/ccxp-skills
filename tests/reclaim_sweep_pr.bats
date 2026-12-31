@@ -42,15 +42,15 @@ STUB
   (cd "$target" && "$REAL_GIT" init -q && "$REAL_GIT" checkout -q -b main && \
     "$REAL_GIT" config user.email t@example.com && "$REAL_GIT" config user.name t && \
     "$REAL_GIT" add dev/TODO/T1-fake.md && "$REAL_GIT" commit -q -m init)
-  # A real, uncommitted edit so the script's own `git commit` has something
-  # to commit (a no-op commit would fail and abort the script under -e).
-  echo "claimed_by:" >> "$target/dev/TODO/T1-fake.md"
+  "$REAL_GIT" init -q --bare -b main "$BATS_TEST_TMPDIR/origin.git"
+  (cd "$target" && "$REAL_GIT" remote add origin "$BATS_TEST_TMPDIR/origin.git" && "$REAL_GIT" push -q -u origin main)
 
   fake="$BATS_TEST_TMPDIR/fake-skills"
   mkdir -p "$fake/_session" "$fake/_docs"
   cat > "$fake/_session/reclaim_sweep.sh" <<'STUB'
 #!/usr/bin/env bash
 if [ "$1" = "--apply" ]; then
+  echo "claimed_by:" >> "$TASK_CLAIM_DIR/T1-fake.md"
   exit 0
 fi
 echo "reclaimed: T1 (dead-clone)"
@@ -73,15 +73,6 @@ echo "\$*" >> "$callog"
 echo "https://github.com/acme-org/acme-repo/pull/99"
 EOF
   chmod +x "$fakebin/gh"
-  cat > "$fakebin/git" <<EOF
-#!/usr/bin/env bash
-case "\$1" in
-  push) exit 0 ;;
-  *) exec "$REAL_GIT" "\$@" ;;
-esac
-EOF
-  chmod +x "$fakebin/git"
-
   run env PATH="$fakebin:/usr/bin:/bin" CCXP_PEER_MODE=1 SKILLS_ROOT="$fake" \
     HOME="$BATS_TEST_TMPDIR/no-real-home" \
     bash -c "cd '$target' && bash '$SCRIPT'"

@@ -8,7 +8,10 @@
 #   bash land.sh --branch <name> --message <commit-msg> --title <pr-title> \
 #                [--body <text> | --body-file <file>] [--base main] -- <path>...
 #
-#   --branch   created from the current HEAD unless it is already checked out
+#   --branch   created from the fetched origin/<base>, so commits only the current HEAD
+#              has are never in the PR; a branch already checked out must hold none
+#              of its own. Refuses (exit 4, nothing changed) when that is not so, or
+#              when a listed file here is not the one on origin/<base> plus your edit
 #   --message  commit message; a Co-Authored-By trailer is the caller's job
 #   Only the listed paths are staged (scope discipline: nothing else in the
 #   working tree is touched). Exits 3 without side effects when none of them
@@ -42,7 +45,20 @@ function land() {
     return 3
   fi
 
-  [[ "$(git rev-parse --abbrev-ref HEAD)" == "$branch" ]] || git checkout -q -b "$branch"
+  $git_cmd fetch -q origin "+refs/heads/$base:refs/remotes/origin/$base" >&2 \
+    || { echo "land.sh: cannot fetch origin/$base: nothing was done" >&2; return 4; }
+  local others
+  if [[ "$(git rev-parse --abbrev-ref HEAD)" == "$branch" ]]; then
+    others="$(git log --oneline "origin/$base..HEAD")"
+    [[ -z "$others" ]] \
+      || { printf 'land.sh: %s holds commits that are not on origin/%s; nothing was done:\n%s\n' "$branch" "$base" "$others" >&2; return 4; }
+  else
+    others="$(git log --oneline "origin/$base..HEAD" -- "$@")"
+    [[ -z "$others" ]] \
+      || { printf 'land.sh: the listed paths have commits that are not on origin/%s; nothing was done:\n%s\n' "$base" "$others" >&2; return 4; }
+    git checkout -q --no-track -b "$branch" "origin/$base" \
+      || { echo "land.sh: cannot branch from origin/$base (see above): update this clone, redo the change, retry" >&2; return 4; }
+  fi
   git add -- "$@"
   git commit -q -m "$message" -- "$@"
   $git_cmd push -q -u origin "$branch" >&2

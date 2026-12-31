@@ -39,11 +39,12 @@ _aws() { printf 'AK''IA'; printf 'Q%.0s' $(seq 16); }
   [[ "$output" == *"DIRTY=2"* ]]
 }
 
-@test "assess: dirty on a feature branch is still dirty (no PR lookup)" {
-  git checkout -q -b feat/x; echo x > new.txt
+@test "assess: dirty on a feature branch with no PR is still dirty" {
+  git checkout -q -b feat-x; echo x > new.txt
+  : > "$FX/pr_list_head_feat_x.txt"
   _prep assess
   [[ "$output" == *"STATE=dirty"* ]]
-  refute_calls "$FAKE_GH_LOG" '^pr list'
+  [[ "$output" != *"PR="* ]]
 }
 
 @test "assess: feature branch with no commits ahead -> clean-no-commits, exit 3" {
@@ -60,7 +61,8 @@ _aws() { printf 'AK''IA'; printf 'Q%.0s' $(seq 16); }
   [ "$status" -eq 0 ]
   [[ "$output" == *"STATE=ahead-no-pr"* ]]
   [[ "$output" == *"AHEAD=1"* ]]
-  assert_calls "$FAKE_GH_LOG" '^pr list --head feat-x --state all'
+  assert_calls "$FAKE_GH_LOG" '^pr list --head feat-x --state open'
+  assert_calls "$FAKE_GH_LOG" '^pr list --head feat-x --state merged'
 }
 
 @test "assess: commits ahead and an existing PR -> ahead-pr:<n>" {

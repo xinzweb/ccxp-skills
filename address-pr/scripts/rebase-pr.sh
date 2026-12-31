@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # rebase-pr.sh [base-branch] — rebase the checked-out PR branch onto origin/<base> (default main).
 # For a DIRTY PR (wait-pr.sh exit 14). Conflicts confined to the queue bookkeeping file
-# (dev/TODO/queue.md) are resolved mechanically by a line-level 3-way merge (see resolve-queue).
+# (dev/TODO/queue.md) are resolved mechanically by a 3-way merge that keeps the order either side
+# chose (see resolve-queue); two different orders are not guessed. <base> is the PR's own base.
 # Any other conflicted file aborts the rebase and exits 20 (caller: NEEDS INPUT with the file list).
 # It never pushes: after exit 0 run `fresh-base.sh check` / tests, then `git push --force-with-lease`.
 #
 # stdout (one line) and exit:
 #   0  up-to-date | rebased | rebased-queue (queue.md conflict resolved mechanically)
-#  20  conflict-other: <files> (rebase aborted, tree restored)
+#  20  conflict-other: <files> [(cannot keep both: why)] (rebase aborted, tree restored)
 #   3  git failed / dirty tree / on the base branch
 #   2  usage
 
@@ -15,10 +16,9 @@ set -uo pipefail
 
 BOOKKEEPING="dev/TODO/queue.md"
 
-# 3-way merge of the queue by lines, using the index stages of the conflicted file
-# (1 = base, 2 = origin/<base> side, 3 = this PR's commit): start from origin's queue, drop
-# lines the PR deleted (in base, not in the PR), append lines the PR added (in the PR, not in
-# base, not already in origin). A task the PR closed therefore stays closed.
+# 3-way merge of the queue by task id, keeping order (queue-merge.py), from the index stages of
+# the conflicted file (1 = base, 2 = origin/<base> side, 3 = this PR's commit). A task the PR
+# closed stays closed. 3, with the reason on stdout, when both sides cannot be kept.
 resolve-queue() {
   local f="$1" d rc
   d="$(mktemp -d)" || return 1
@@ -26,20 +26,17 @@ resolve-queue() {
   if ! git show ":2:$f" > "$d/ours" 2>/dev/null || ! git show ":3:$f" > "$d/theirs" 2>/dev/null; then
     rm -rf "$d"; return 1
   fi
-  awk '
-    w == 1 { base[$0] = 1; next }
-    w == 2 { theirs[$0] = 1; next }
-    w == 3 { ours[$0] = 1; if ($0 != "" && ($0 in base) && !($0 in theirs)) next; print; next }
-    { if ($0 != "" && !($0 in base) && !($0 in ours)) print }
-  ' w=1 "$d/base" w=2 "$d/theirs" w=3 "$d/ours" w=4 "$d/theirs" > "$d/out"
+  python3 -I "$(dirname "${BASH_SOURCE[0]}")/queue-merge.py" "$d/base" "$d/ours" "$d/theirs" > "$d/out"
   rc=$?
-  [ "$rc" -eq 0 ] && cat "$d/out" > "$f"
+  if [ "$rc" -eq 0 ]; then cat "$d/out" > "$f" || rc=1
+  elif [ "$rc" -eq 3 ]; then cat "$d/out"
+  fi
   rm -rf "$d"
   return $rc
 }
 
 rebase-pr() {
-  local base="${1:-main}" branch conflicted other f rc
+  local base="${1:-main}" branch conflicted other f rc why
   branch="$(git rev-parse --abbrev-ref HEAD 2>/dev/null)" || { echo "rebase-pr.sh: not a git repo" >&2; return 3; }
   [ "$branch" != "$base" ] && [ "$branch" != HEAD ] || { echo "rebase-pr.sh: refusing to rebase '$branch'" >&2; return 3; }
   [ -z "$(git status --porcelain --untracked-files=no)" ] || { echo "rebase-pr.sh: working tree not clean" >&2; return 3; }
@@ -61,7 +58,12 @@ rebase-pr() {
       echo "rebase-pr.sh: rebase stopped without a resolvable conflict" >&2; return 3
     fi
     for f in $conflicted; do
-      if ! resolve-queue "$f" || ! git add "$f"; then git rebase --abort >/dev/null 2>&1; return 3; fi
+      rc=0; why="$(resolve-queue "$f")" || rc=$?
+      if [ "$rc" -eq 3 ]; then
+        git rebase --abort >/dev/null 2>&1
+        echo "conflict-other: $f (cannot keep both: $why)"; return 20
+      fi
+      if [ "$rc" -ne 0 ] || ! git add "$f"; then git rebase --abort >/dev/null 2>&1; return 3; fi
     done
     used_queue=1
     GIT_EDITOR=true git rebase --continue >/dev/null 2>&1 || true

@@ -10,9 +10,12 @@
 #
 # Detects first (read-only, via _session/reclaim_sweep.sh with no --apply) so
 # a clean board is a no-op: nothing branched, nothing committed. Only when
-# there's something to reclaim does it branch off main, apply the sweep, run
-# the doc-lint guard, commit, push, and open a PR — then return to main so
-# the cron working tree is never left on a branch.
+# there's something to reclaim does it make a temporary worktree off the fetched
+# default branch, apply the sweep there, run the doc-lint guard, commit only what
+# the sweep changed, push and open a PR. This clone's checkout, index and files
+# are never touched, so nothing of the owner's can end up in the PR
+# (T20261230-380895). The claim owner is still judged from this clone, so its own
+# claim is never freed.
 #
 # Run from the repo root. No-op (prints nothing, exits 0) when
 # CCXP_PEER_MODE=0 (the old one-session-per-clone global-hold opt-out).
@@ -38,24 +41,38 @@ if [ -z "$reclaimed" ]; then
 fi
 
 branch_name="chore/reclaim-sweep-$(date +%Y%m%d-%H%M%S)"
-restore_main() {
-  git checkout main >/dev/null 2>&1 || true
+tasks="${TASK_CLAIM_DIR:-dev/TODO}"
+base="$(git symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null || echo origin/main)"
+git fetch -q origin "${base#origin/}"
+parent="$(mktemp -d)"
+work="$parent/sweep"
+remove_work() {
+  # no --force: a worktree a failed step left changes in stays, and is named
+  if [ -d "$work" ]; then git worktree remove "$work" || echo "reclaim-sweep-pr: left the worktree $work" >&2; fi
+  rmdir "$parent" 2>/dev/null || true
 }
-
-trap restore_main EXIT
-git checkout -b "$branch_name"
-bash "$SKILLS_ROOT/_session/reclaim_sweep.sh" --apply >/dev/null   # free on the branch
+trap remove_work EXIT
+git worktree add -q --no-track -b "$branch_name" "$work" "$base" >&2
+TASK_CLAIM_DIR="$work/$tasks" bash "$SKILLS_ROOT/_session/reclaim_sweep.sh" --apply >/dev/null
+if [ -z "$(git -C "$work" status --porcelain)" ]; then
+  # already freed on the default branch: this clone is behind
+  git worktree remove "$work"
+  git branch -q -D "$branch_name"
+  exit 0
+fi
 # doc-lint guard, scoped to exactly the files the sweep touched: the shared check-only
 # script (never blocks; resolved from this script's own directory, SKILLS_ROOT passed
 # through so the test seam holds). It replaces the inline porcelain/awk recipe that
 # T20260910-919422 and T20260929-128287 each had to fix in two places.
-SKILLS_ROOT="$SKILLS_ROOT" bash "$(dirname "${BASH_SOURCE[0]}")/lint-changed-md.sh" -- 'dev/TODO/*.md' >&2
-git add dev/TODO/*.md
-git commit -m "chore(reclaim): free dead task-claims (ccxp Phase-0 sweep)" -m "$reclaimed"
-git push -u origin HEAD
-pr_url=$(gh pr create --fill)
-trap - EXIT
-git checkout main   # never leave the cron working tree on a branch
+lint="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lint-changed-md.sh"
+pr_url="$(
+  cd "$work"
+  SKILLS_ROOT="$SKILLS_ROOT" bash "$lint" -- "$tasks/*.md" >&2
+  git add -u -- "$tasks" >&2
+  git commit -q -m "chore(reclaim): free dead task-claims (ccxp Phase-0 sweep)" -m "$reclaimed" >&2
+  git push -q -u origin HEAD >&2
+  gh pr create --fill
+)"
 
 echo "$reclaimed"
 echo "$pr_url"
