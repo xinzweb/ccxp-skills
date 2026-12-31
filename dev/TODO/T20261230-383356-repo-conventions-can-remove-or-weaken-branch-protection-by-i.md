@@ -1,9 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: self-check 2026-12-30
 type: bug
 description: "/repo conventions can remove or weaken branch protection by itself"
+claimed_by: cc1-9f320372:751ef710df512c8e
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-28
 ---
 
 # T20261230-383356: /repo conventions can remove or weaken branch protection by itself
