@@ -428,6 +428,11 @@ thread() { # thread <now> <live-job> <<< replies "ts<TAB>text"
   [ "$status" -eq 2 ]
 }
 
+@test "the alert thread reply passes the name check too (T20261230-407320)" {
+  sed -n '/^### 5\. Post the RCA report/,/^### 6\./p' "$REPO_ROOT/ci/verbs/alert.md" >"$BATS_TEST_TMPDIR/s"
+  grep -q 'sensitivity_check.py --text-only --text-file' "$BATS_TEST_TMPDIR/s"
+}
+
 @test "rca posts only when told to, and checks the message before it goes (T20261230-407320)" {
   sed -n '/^### 5.5 Post to Slack/,/^### 6\./p' "$REPO_ROOT/rca/SKILL.md" >"$BATS_TEST_TMPDIR/s"
   grep -q 'Post only when told to' "$BATS_TEST_TMPDIR/s"

@@ -191,9 +191,10 @@ def grade(case, run, workdir):
 # --- running --------------------------------------------------------------------
 
 def eval_env(base, tmp):
-    """The environment of an eval run: the stored gh login, git's credential helpers and
-    the SSH keys are not at hand. A barrier against mistakes, not a sandbox: HOME stays
-    (claude's own login is there), so a command can undo this or read the files."""
+    """The environment of an eval run: the stored gh login and git's credential helpers
+    are not at hand, and git's ssh offers no key (plain ssh still does). A barrier against
+    mistakes, not a sandbox: HOME stays (claude's own login is there), so a command can
+    undo this or read the files."""
     env = {k: v for k, v in base.items()
            if k not in SCRUB_ENV and not k.startswith(SCRUB_PREFIX)}
     no_gh = Path(tmp) / "no-gh-login"
