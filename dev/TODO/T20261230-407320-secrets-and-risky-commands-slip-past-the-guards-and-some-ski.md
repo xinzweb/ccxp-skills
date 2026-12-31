@@ -42,6 +42,20 @@ scheduled: 2026-12-28
 - `skill-conventions/scripts/skill_eval.py:55` (medium): Skill evals run unattended with Bash, Write and Edit pre-allowed, but only token variables are removed from the environment. The stored gh login, SSH keys and git credential helper stay usable, so a misbehaving eval can change real GitHub repos, although the text says the credentials are scrubbed.
   - Proof: Read skill_eval.py: env drops only 4 token names and SLACK_*, HOME and the rest pass, Bash/Write/Edit allowed with dontAsk; SKILL.md:121 says scrubbed. (Stub run blocked by secret-guard; not retried.)
 
+## Part 1: the two guard hooks (PR #977)
+
+A user will notice:
+
+- The delete guard refuses a delete after a `cd` that may fail or not run, when the folder before it
+  is not temp. Write `cd <dir> && rm ...`, `cd <dir> || exit 1`, `set -e`, or the absolute path.
+- The secret and environment guards check the lines after a here-string, a quoted `<<word` or a shift.
+
+Not recognised, so refused (the refusal says what to write): a `die` helper after `cd <dir> ||`
+(write `|| exit 1`), `if [ ! -d x ]; then mkdir x; fi` before `cd x` (write `mkdir -p x`), and
+`git clone ... <dir>` then `cd <dir>` on a new line (join them with `&&`).
+Still missed, as before: a `case` arm written `(pattern)` can hand its `cd` to the next arm, and a
+variable assigned only on some path.
+
 ## Wanted
 
 - The guards hold for here-strings, a failing cd, unpushed local main, non-ASCII names and quoted assignments; no skill prints a secret value.

@@ -214,8 +214,11 @@ def secret_var(text):
     return None
 
 
-def analyze(cmd):
-    """Return a list of (rule_id, masked_value) findings for one command string."""
+def analyze(cmd, loosely=True):
+    """Return a list of (rule_id, masked_value) findings for one command string.
+
+    loosely: also scan what loose_heredocs takes for a body; not again inside such a text,
+    where each `<<<word` line would call for one more level."""
     out = []
 
     def add(rule, val, token_shaped=False):
@@ -230,12 +233,13 @@ def analyze(cmd):
     body, bodies = split_heredocs(cmd)
     # A heredoc the same command runs (bash <<EOF, or written to a file then run) is a script:
     # scan its body like a command. Prose heredocs (cat > notes.md <<EOF) stay data.
-    scripts = bodies if bodies and runs_script(body) else []
-    loose_code, loose = loose_heredocs(cmd)
-    if loose != bodies and runs_script(loose_code):
-        scripts = scripts + [text for text in loose if text not in scripts]
-    for text in scripts:
-        for item in analyze(text):
+    scripts = [(text, loosely) for text in bodies] if bodies and runs_script(body) else []
+    if loosely:
+        loose_code, loose = loose_heredocs(cmd)
+        if loose != bodies and runs_script(loose_code):
+            scripts += [(text, False) for text in loose if text not in bodies]
+    for text, again in scripts:
+        for item in analyze(text, again):
             if item not in out:
                 out.append(item)
 

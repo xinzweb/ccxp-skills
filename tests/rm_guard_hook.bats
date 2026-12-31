@@ -484,22 +484,23 @@ rm -rf out"
 cd $here/hooks
 rm -rf out"
   assert_allowed "mkdir $new $new/sub; cd $new/sub; rm -rf out"
-  assert_allowed "if [ ! -d $new ]; then mkdir -p $new; fi
-cd $new
-rm -rf out"
-  assert_allowed "if ! test -d $new; then mkdir $new; fi; cd $new; rm -rf out"
   assert_allowed "[[ -d $new ]] || mkdir $new; cd $new; rm -rf out"
-  assert_allowed "die() { echo \"\$*\" >&2; exit 1; }
-cd $new || die 'no dir'
-rm -rf out"
   assert_allowed "for d in a; do if ! cd $new; then continue; fi; rm -rf out; done"
+  assert_allowed "for a in x y; do case \$a in x) cd /nonexistent-home/w; exit;; *) rm -rf $new;; esac; done" "$here"
+  assert_allowed "for a in x y; do case \$a in x) cd /nonexistent-home/w; exit;; *) rm -rf out;; esac; done" "$here"
   assert_allowed "((cd $here && ls) | wc -l)
 cat <<EOF
 rm -rf data
 EOF"
-  assert_blocked "die() { echo no; }; cd $new || die; rm -rf out"
+}
+
+@test "cd: a folder is not sure when something on the line can still take or skip it" {
+  local new="$BATS_TEST_TMPDIR/new"
+  assert_blocked "mkdir -p $new/a/b; rm -rf $new/*; cd $new/a/b; rm -rf out"
+  assert_blocked "[ -d $new -o -n \"\$X\" ] || mkdir $new; cd $new; rm -rf out"
+  assert_blocked "if [ -n \"\$A\" ] && [ ! -d $new ]; then mkdir $new; fi; cd $new; rm -rf out"
+  assert_blocked "die() { [ -n \"\$K\" ] && return 0; exit 1; }; cd $new || die; rm -rf out"
   assert_blocked "cd $new || die; rm -rf out"
-  assert_blocked "if [ ! -d $new ]; then echo absent; fi; cd $new; rm -rf out"
 }
 
 @test "cd: many uncertain cds do not make the guard slow" {

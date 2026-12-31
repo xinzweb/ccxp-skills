@@ -453,10 +453,12 @@ def either(a, b):
     return a | b
 
 
-def glob_hits(pattern, path):
-    """A * of the shell stays within one name; it never crosses a /."""
-    want, have = pattern.split("/"), path.split("/")
-    return len(want) == len(have) and all(fnmatch.fnmatchcase(h, w) for w, h in zip(want, have))
+def covers(removed, path):
+    """Does deleting `removed` take `path` with it: it, or a folder above it? A * of the shell
+    stays within one name; it never crosses a /."""
+    want, have = removed.split("/"), path.split("/")
+    return len(want) <= len(have) and all(
+        w == h or ("*" in w and fnmatch.fnmatchcase(h, w)) for w, h in zip(want, have))
 
 
 class Chain(object):
@@ -499,7 +501,6 @@ class Block(object):
         self.cond = None            # the folders once the condition of an if or loop has run
         self.has_else = False
         self.until = False
-        self.absent = None          # `if [ ! -d x ]`: the folders its condition found missing
         self.gone = False           # the branch of an if that is being read does not reach the fi
         self.ends_the_shell = False  # `|| { ...; exit 1; }`
         self.errexit_back = None    # `set -e` to give back: it is off in a group before && or ||
@@ -665,7 +666,6 @@ class Analyzer(object):
     def __init__(self):
         self.violations = []
         self.unsure_cd = False  # a delete was refused because a cd before it may not have happened
-        self.exit_functions = set()  # functions of this line that end the shell, like `die`
 
     # -- helpers
     def violate(self, what, why):
@@ -711,9 +711,11 @@ class Analyzer(object):
             if cmd.sep == ")" and not cmd.words:
                 top = blocks[-1] if blocks else None
                 if top and top.kind == "case":  # the end of a pattern: a new arm
-                    top.ends.append(either(st.cwd, chain.escaped))
                     # in a loop an earlier pass may have run another arm
-                    again = any(b.kind == "loop" for b in blocks)
+                    again = any(b.kind == "loop" for b in blocks) and not top.gone
+                    if not top.gone:
+                        top.ends.append(either(st.cwd, chain.escaped))
+                    top.gone = False
                     st.cwd = either(top.saved.cwd, st.cwd) if again else top.saved.cwd
                     chain = Chain(st)
                 elif top and top.kind == "(":
@@ -764,7 +766,7 @@ class Analyzer(object):
             leaves = "" if piped else self.leaves(cmd, st, blocks)
             if leaves:
                 self.carry(leaves, work.cwd, blocks)
-                if blocks and blocks[-1].kind == "if" and cmd.sep not in ("&&", "||") and nxt != "||":
+                if blocks and blocks[-1].kind in ("if", "case") and cmd.sep not in ("&&", "||") and nxt != "||":
                     blocks[-1].gone = True
             if cmd.sep == "||" and leaves:
                 chain.escaped = frozenset()  # `|| exit`: whatever follows, the chain went through
@@ -817,18 +819,10 @@ class Analyzer(object):
                     st.cwd = either(st.cwd, chain.escaped)
                 if self.behind_group(cmds, idx) in ("&&", "||"):
                     block.errexit_back, st.errexit = st.errexit, False
-                if function_next and idx >= 3 and cmds[idx - 3].words:
-                    name = cmds[idx - 3].words[-1].source()
-                    if self.group_leaves(cmds, idx, blocks) == "exit":
-                        self.exit_functions.add(name)
-                    else:
-                        self.exit_functions.discard(name)
             elif word in ("if", "while", "until", "for", "select", "case"):
                 block = Block({"if": "if", "case": "case"}.get(word, "loop"), st, chain)
                 block.until = word == "until"
             elif word in ("then", "do") and kind in ("if", "loop"):
-                if word == "then" and idx:
-                    top.absent = self.absent_folders(cmds[idx - 1], st)
                 success = st.cwd
                 failed = chain.failed()
                 chain.finish(st)
@@ -894,22 +888,17 @@ class Analyzer(object):
             st.cwd = ways[0]
             for way in ways[1:]:
                 st.cwd = either(st.cwd, way)
-            # `if [ ! -d x ]; then mkdir x; fi`: x is there on both ways
-            there = set(block.absent or ())
-            there = there if not block.has_else and there <= st.made else set()
-            st.made = (st.made & block.saved.made) | there
+            st.made = st.made & block.saved.made
             st.errexit = st.errexit and block.saved.errexit
         if nxt == "&&":
             chain.escaped = either(chain.escaped, st.cwd)
         return chain
 
     def leaves(self, cmd, st, blocks):
-        """How the command leaves: exit (or a function that exits); return in a function;
-        continue or break in a loop. "" when it does not."""
+        """How the command leaves: exit; return in a function; continue or break in a loop.
+        "" when it does not."""
         words = self.strip_prefix(cmd.words, st.copy())[0]
         name = words[0].source() if words else ""
-        if name in self.exit_functions:
-            return "exit"
         if name not in LEAVES:
             return ""
         kind = {"return": "func", "continue": "loop", "break": "loop"}.get(name)
@@ -922,21 +911,6 @@ class Analyzer(object):
             if block.kind == kind:
                 block.ends.append(cwd)
                 return
-
-    def absent_folders(self, cmd, st):
-        """The folders that `if [ ! -d x ]` (or `! test -d x`) found missing, or None."""
-        words = list(cmd.words)
-        negations = 0
-        while words and words[0].source() in ("if", "elif", "!"):
-            negations += words.pop(0).source() == "!"
-        if not words or words[0].source() not in ("[", "[[", "test"):
-            return None
-        words = words[1:]
-        if words and words[0].source() == "!":
-            negations, words = negations + 1, words[1:]
-        if negations != 1 or len(words) < 2 or words[0].source() != "-d":
-            return None
-        return self.paths(words[1], st)
 
     def group_end(self, cmds, idx):
         """The index of the command that closes the ( ) or { } group opened at cmds[idx]."""
@@ -983,13 +957,16 @@ class Analyzer(object):
 
     def ensured_dir(self, test, cmd, st, work, chain):
         """`[ -d x ] || mkdir x`: after it the folder is there, whichever of the two ran."""
-        head = [w.source() for w in self.strip_prefix(test.words, st.copy())[0]]
-        if not (head[:2] in (["[", "-d"], ["[[", "-d"], ["test", "-d"]) and len(head) >= 3):
+        tested = self.strip_prefix(test.words, st.copy())[0]
+        head = [w.source() for w in tested]
+        # that test and nothing more: `[ -d x -o -n y ]` can be true without x
+        if not (head[:2] == ["test", "-d"] and len(head) == 3
+                or head[:2] in (["[", "-d"], ["[[", "-d"]) and len(head) == 4):
             return
         words = self.strip_prefix(cmd.words, work.copy())[0]
         if not words or words[0].source() != "mkdir":
             return
-        folder = self.paths(self.strip_prefix(test.words, st.copy())[0][2], st)
+        folder = self.paths(tested[2], st)
         made = self.mkdir_makes(words[1:], work)
         if folder and made and set(folder) <= made:
             st.made.update(folder)
@@ -1034,13 +1011,7 @@ class Analyzer(object):
 
     def taken_away(self, path, st):
         """An earlier command of the line deletes or moves the path or a folder above it."""
-        while True:
-            if any(path == r or ("*" in r and glob_hits(r, path)) for r in st.removed):
-                return True
-            parent = os.path.dirname(path)
-            if parent == path:
-                return False
-            path = parent
+        return any(covers(r, path) for r in st.removed)
 
     def surely_there(self, path, st):
         if path in st.made or path == os.path.realpath(TEMP_SENTINEL):
@@ -1098,9 +1069,7 @@ class Analyzer(object):
         for w in words:
             for path in self.paths(w, st) or ():
                 st.removed.add(path)
-                st.made.difference_update(
-                    [m for m in st.made if m == path or m.startswith(path + "/")
-                     or ("*" in path and glob_hits(path, m))])
+                st.made.difference_update([m for m in st.made if covers(path, m)])
 
     def echo_text(self, cmd, st):
         words = self.strip_prefix(cmd.words, st.copy())[0]

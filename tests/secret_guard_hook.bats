@@ -278,6 +278,9 @@ commit_allow() {
   assert_blocked $'docker exec app sh -c \'sh <<EOF\ncat /app/.env\nEOF\''
   assert_blocked $'bash -c \'sh <<EOF\nprintenv\nEOF\''
   assert_blocked $'python3 t.py <<<y  # don\'t\nenv'
+  local many="" i
+  for i in $(seq 1 1200); do many+=$'bash t.sh <<<yes\n'; done
+  assert_blocked "${many}printenv"
 }
 
 @test "a real heredoc body stays data after the new reading of the line" {
