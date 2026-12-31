@@ -465,3 +465,22 @@ MD
   [ "$status" -eq 0 ]
   [[ "$output" == *$'2\\. The widget of claim 1, in blue.\n\n# Specification\n\n## Technical Field'* ]]
 }
+
+@test "no abstract drawing: claim 1 written '1\.' or without a space still gets the Claims heading" {
+  local form
+  for form in '1\. A widget.' '1、A widget.' '1.A widget.'; do
+    printf '%s\n' 'Abstract text.' '' "$form" '' 'Technical Field' '' 'Widgets.' '' \
+      '#### Figure 1: The widget' '' '```' '┌─┐' '└─┘' '```' >"$BATS_TEST_TMPDIR/c1.md"
+    run python3 "$SCRIPT" "$BATS_TEST_TMPDIR/c1.md" --lang en
+    [ "$status" -eq 0 ]
+    grep -qxF '# Claims' <<<"$output"
+  done
+}
+
+@test "a title that begins with a decimal number still stands under Specification" {
+  printf '%s\n' 'Abstract text.' '' '1. A widget.' '' '3.5 GHz Antenna Module' '' 'Technical Field' '' \
+    'Antennas.' >"$BATS_TEST_TMPDIR/ghz.md"
+  run python3 "$SCRIPT" "$BATS_TEST_TMPDIR/ghz.md" --lang en
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'# Specification\n\n3.5 GHz Antenna Module\n'* ]]
+}

@@ -261,7 +261,7 @@ def _step_back_over_title_repeat(lines, lang, b_idx):
     if not candidate or candidate.startswith("#") or len(candidate) > 60:
         return b_idx
     # A short last claim or sentence is not the title: it is numbered or ends as a sentence does.
-    if candidate.endswith(("。", ".", "；", ";")) or re.match(r"\d+\s*\\?[.．、]", candidate):
+    if candidate.endswith(("。", ".", "；", ";")) or re.match(r"\d+\s*\\?[.．、](?!\d)", candidate):
         return b_idx
     body = candidate.rstrip("：:。.")
     if body in SECTION_HEADINGS[lang] or body in PART_HEADINGS[lang]:
@@ -358,7 +358,7 @@ def insert_filing_part_headings(text, lang):
             pos += 1
         insertions.append((pos, RANK_CLAIMS, [f"# {claims_h}", ""]))
     elif anchor_a is None and _find_filing_part_heading(lines, claims_h) is None:
-        first = next((i for i, line in enumerate(lines[:b_idx]) if re.match(r"1\.\s", line)), None)
+        first = next((i for i, line in enumerate(lines[:b_idx]) if re.match(r"1\s*\\?[.．、](?!\d)", line)), None)
         if first is not None:
             insertions.append((first, RANK_CLAIMS, [f"# {claims_h}", ""]))
 
