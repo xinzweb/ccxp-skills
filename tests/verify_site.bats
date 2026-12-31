@@ -17,6 +17,8 @@ setup() {
   export FAKE_CURL_LOG="$BATS_TEST_TMPDIR/curl.log"
   mkdir -p "$VERIFY_SITE_TMP" "$FAKE_CURL_DIR"
   : > "$FAKE_CURL_LOG"
+  export VERIFY_SITE_PROBE=false   # the ports of this machine do not decide a test
+  OTHER_PID=""
   BODY="$BATS_TEST_TMPDIR/body.md"
   RES="$BATS_TEST_TMPDIR/results.ndjson"
   OUT="$BATS_TEST_TMPDIR/updated.md"
@@ -24,11 +26,14 @@ setup() {
 
 teardown() {
   # never leak a preview process, whatever the test did
-  if [ -f "$VERIFY_SITE_TMP/verify-site.env" ]; then
-    # shellcheck disable=SC1091
-    pid="$(. "$VERIFY_SITE_TMP/verify-site.env" 2>/dev/null; echo "${PREVIEW_PID:-}")"
+  local env_file
+  for env_file in "$VERIFY_SITE_TMP/verify-site.env" "$VERIFY_SITE_TMP"/*/verify-site.env; do
+    [ -f "$env_file" ] || continue
+    # shellcheck disable=SC1090
+    pid="$(. "$env_file" 2>/dev/null; echo "${PREVIEW_PID:-}")"
     [ -n "$pid" ] && kill "$pid" 2>/dev/null || true
-  fi
+  done
+  [ -z "$OTHER_PID" ] || kill "$OTHER_PID" 2>/dev/null || true
   return 0
 }
 
@@ -89,21 +94,55 @@ SHIM
   chmod +x "$FAKEBIN/npm"
 }
 
-# fake_node: stands in for the Playwright scripts. Emits one passing record for
-# the check named by the script file (a11y / responsive) and logs the call.
+# fake_node: stands in for the Playwright scripts. One passing record per route (and width) it is
+# given; FAKE_NODE_STOP_AFTER=<n> stops after n routes, as a crash does.
 fake_node() {
   _fakebin_dir
   export FAKE_NODE_LOG="$BATS_TEST_TMPDIR/node.log"
+  : > "$FAKE_NODE_LOG"
   cat > "$FAKEBIN/node" <<'SHIM'
 #!/usr/bin/env bash
-echo "$1" >> "$FAKE_NODE_LOG"
-case "$1" in
-  *a11y*) echo '{"check":"a11y","route":"/","status":"pass","detail":"no violations"}' ;;
-  *responsive*) echo '{"check":"responsive","route":"/","status":"pass","detail":"ok"}' ;;
-esac
+echo "$1 WIDTHS=${WIDTHS:-}" >> "$FAKE_NODE_LOG"
+n=0
+for r in $(jq -r '.[]' <<<"$ROUTES_JSON"); do
+  if [ -n "${FAKE_NODE_STOP_AFTER:-}" ] && [ "$n" -ge "$FAKE_NODE_STOP_AFTER" ]; then exit 1; fi
+  n=$((n+1))
+  case "$1" in
+    *a11y*) printf '{"check":"a11y","route":"%s","status":"pass","detail":"no violations"}\n' "$r" ;;
+    *responsive*) for w in ${WIDTHS//,/ }; do
+        printf '{"check":"responsive","route":"%s","width":%s,"status":"pass","detail":"ok"}\n' "$r" "$w"
+      done ;;
+  esac
+done
 exit 0
 SHIM
   chmod +x "$FAKEBIN/node"
+}
+
+# fake_lighthouse <skills-root>: performance 82, the other three 95 and up.
+fake_lighthouse() {
+  export FAKE_LH_LOG="$BATS_TEST_TMPDIR/lh.log"
+  : > "$FAKE_LH_LOG"
+  mkdir -p "$1/verify-site/node_modules/.bin"
+  cat > "$1/verify-site/node_modules/.bin/lighthouse" <<'SHIM'
+#!/usr/bin/env bash
+for a in "$@"; do case "$a" in --output-path=*) o="${a#--output-path=}";; esac; done
+echo "$1" >> "$FAKE_LH_LOG"
+echo '{"categories":{"performance":{"score":0.82},"accessibility":{"score":0.95},"best-practices":{"score":1},"seo":{"score":1}}}' > "$o"
+SHIM
+  chmod +x "$1/verify-site/node_modules/.bin/lighthouse"
+}
+
+# serve: a real server on a free port, standing for somebody else's preview. Sets OTHER_PORT.
+serve() {
+  python3 -c 'import http.server as h
+s = h.HTTPServer(("127.0.0.1", 0), h.SimpleHTTPRequestHandler)
+print(s.server_port, flush=True)
+s.serve_forever()' > "$BATS_TEST_TMPDIR/port" 2>/dev/null 3>&- &
+  OTHER_PID=$!
+  local i
+  for i in $(seq 1 200); do [ -s "$BATS_TEST_TMPDIR/port" ] && break; sleep 0.05; done
+  OTHER_PORT="$(cat "$BATS_TEST_TMPDIR/port")"
 }
 
 # site_project: a project dir that looks like an Astro site; prints its path.
@@ -436,16 +475,37 @@ SHIM
   [ ! -f "$VERIFY_SITE_TMP/verify-site.env" ]
 }
 
-@test "preview-up: a second run stops the previous preview first" {
+@test "preview-up: a live preview of the same folder is left alone, not stopped" {
   fake_curl; fake_npm
   : > "$FAKE_CURL_DIR/ROOT"
   local d; d="$(site_project)"
   bash -c "cd '$d' && bash '$SCR/preview-up.sh'" >/dev/null
   first="$(sed -n 's/^PREVIEW_PID=//p' "$VERIFY_SITE_TMP/verify-site.env")"
   run bash -c "cd '$d' && bash '$SCR/preview-up.sh'"
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"of another run is up"* ]]
+  kill -0 "$first"
+  bash "$SCR/preview-down.sh"
+}
+
+@test "preview-up: a server already on the port is not our preview" {
+  unset VERIFY_SITE_PROBE
+  serve
+  local d; d="$(site_project)"
+  printf '{"preview":{"build":"true","start":"false","url":"http://127.0.0.1:%s"}}\n' "$OTHER_PORT" > "$d/.verify-site.json"
+  run bash -c "cd '$d' && bash '$SCR/preview-up.sh'"
+  [ "$status" -ne 0 ]
+  [[ "$output" != *"Preview up"* ]]
+  [[ "$output" == *"already listens"* ]]
+}
+
+@test "preview-up: waits for preview.ready_path" {
+  fake_curl
+  : > "$FAKE_CURL_DIR/health"
+  local d; d="$(site_project)"
+  printf '{"preview":{"build":"true","start":"exec sleep 5","url":"http://127.0.0.1:5999","ready_path":"/health"}}\n' > "$d/.verify-site.json"
+  run bash -c "cd '$d' && bash '$SCR/preview-up.sh'"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Previous preview (pid $first) still running"* ]]
-  if kill -0 "$first" 2>/dev/null; then return 1; fi
   bash "$SCR/preview-down.sh"
 }
 
@@ -511,37 +571,54 @@ SHIM
   [ ! -s "$FAKE_NPM_LOG" ]
 }
 
-# e2e_setup: fake gh/curl/npm/node, a skills root with a space, a site project
+# e2e_setup: fake gh/curl/npm/node/lighthouse, a skills root with a space, a site project checked out
+# at the PR head.
 e2e_setup() {
   fake_curl; fake_npm; fake_node
   ROOT="$(space_skills_root)"
   mkdir -p "$ROOT/verify-site/node_modules/playwright" "$ROOT/verify-site/node_modules/lighthouse"
+  fake_lighthouse "$ROOT"
   GHFX="$BATS_TEST_TMPDIR/ghfx"; mkdir -p "$GHFX"
   fake_gh "$GHFX"
   echo example-org/example-repo > "$GHFX/repo_view_json_nameWithOwner_jq_nameWithOwner.txt"
+  BODY_FX="$GHFX/pr_view_7_repo_example_org_example_repo_json_body_jq_body.txt"
+  HEAD_FX="$GHFX/pr_view_7_repo_example_org_example_repo_json_headRefOid_jq_headRefOid.txt"
   printf '%s\n' '## Test plan' '- [ ] Every route returns 200' '- [ ] npm run build is green' \
-    '- [ ] Lighthouse perf >= 85' '- [ ] Mobile 375px stacks' '- [ ] Copy review' \
-    > "$GHFX/pr_view_7_repo_example_org_example_repo_json_body_jq_body.txt"
+    '- [ ] Lighthouse perf >= 80' '- [ ] No horizontal overflow at 375px' '- [ ] axe reports no violations' \
+    '- [ ] Copy review' > "$BODY_FX"
   : > "$GHFX/pr_edit_7_repo_example_org_example_repo_body_file.txt"
   : > "$FAKE_CURL_DIR/ROOT"; : > "$FAKE_CURL_DIR/blog__"
   printf '<urlset><loc>https://prod.example/</loc>\n<loc>https://prod.example/blog/</loc></urlset>' > "$FAKE_CURL_DIR/sitemap.xml"
   PROJ="$(site_project)"
+  git -C "$PROJ" init -q -b main; git_identity "$PROJ"
+  commit_site
 }
+
+# commit_site: commit what is in the project and make it the PR head.
+commit_site() {
+  git -C "$PROJ" add -A
+  git -C "$PROJ" commit -q --allow-empty -m site
+  git -C "$PROJ" rev-parse HEAD > "$HEAD_FX"
+}
+config() { printf '%s\n' "$1" > "$PROJ/.verify-site.json"; commit_site; }
+run_verify() { run bash -c "cd '$PROJ' && bash '$ROOT/verify-site/scripts/verify.sh' 7"; }
+# The folder of the one run, and the body it sent to GitHub.
+run_folder() { echo "$VERIFY_SITE_TMP"/verify-site.*; }
+sent_body() { cat "$(sed -n 's/^pr edit 7 .* --body-file //p' "$FAKE_GH_LOG")"; }
+results() { cat "$(run_folder)/verify-site-results.ndjson"; }
 
 @test "verify.sh end to end (all fakes): ticks what passed, edits the PR once, tears down" {
   e2e_setup
-  run bash -c "cd '$PROJ' && bash '$ROOT/verify-site/scripts/verify.sh' 7"
-  [ "$status" -eq 0 ]
+  run_verify
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
   [[ "$output" == *"Discovered 2 routes"* ]]
-  [[ "$output" == *"Ticked 3 item(s)."* ]]
+  [[ "$output" == *"Ticked 5 item(s)."* ]]
   assert_calls "$FAKE_GH_LOG" '^pr edit 7 --repo example-org/example-repo --body-file '
   [ "$(grep -c '^pr edit' "$FAKE_GH_LOG")" = 1 ]
-  [[ "$output" == *"- [ ] Lighthouse perf >= 85"* ]]
   [[ "$output" == *"- [ ] Copy review"* ]]
-  [[ "$output" == *"### lighthouse — 0 pass, 0 fail, 1 skip"* ]]
-  [ "$(wc -l < "$VERIFY_SITE_TMP/verify-site-results.ndjson" | tr -d ' ')" -ge 4 ]
+  [ "$(results | wc -l | tr -d ' ')" -ge 4 ]
   # torn down unconditionally
-  [ ! -f "$VERIFY_SITE_TMP/verify-site.env" ]
+  [ ! -f "$(run_folder)/verify-site.env" ]
   # nothing was posted anywhere but the one PR edit
   refute_calls "$FAKE_GH_LOG" '^(pr (comment|review|merge)|api|issue)'
 }
@@ -549,22 +626,154 @@ e2e_setup() {
 @test "verify.sh end to end: a failing route leaves its item unticked, still tears down" {
   e2e_setup
   rm "$FAKE_CURL_DIR/blog__"
-  run bash -c "cd '$PROJ' && bash '$ROOT/verify-site/scripts/verify.sh' 7"
+  run_verify
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Ticked 2 item(s)."* ]]
   [[ "$output" == *'`/blog/`: HTTP 404'* ]]
   [[ "$output" == *"- [ ] Every route returns 200"* ]]
-  [ ! -f "$VERIFY_SITE_TMP/verify-site.env" ]
+  [ ! -f "$(run_folder)/verify-site.env" ]
 }
 
 @test "verify.sh end to end: a build failure stops before any check and tears down" {
   e2e_setup
   export FAKE_NPM_BUILD_RC=1
-  run bash -c "cd '$PROJ' && bash '$ROOT/verify-site/scripts/verify.sh' 7"
-  # the build error is swallowed by `| tail -5` in preview-up.sh today; the
-  # run must at minimum never edit the PR or leave a server behind
+  run_verify
+  [ "$status" -ne 0 ]
   refute_calls "$FAKE_GH_LOG" '^pr edit'
-  [ ! -f "$VERIFY_SITE_TMP/verify-site.env" ]
+  [ ! -f "$(run_folder)/verify-site.env" ]
+}
+
+# ---- what was not looked at is not a pass (T20261230-204727) ---------------
+
+@test "verify.sh: a checkout that is not the PR head is refused before anything is built" {
+  e2e_setup
+  echo change > "$PROJ/page.txt"; git -C "$PROJ" add -A; git -C "$PROJ" commit -qm local
+  run_verify
+  [ "$status" -eq 5 ]
+  [[ "$output" == *"not at the head of PR #7"* ]]
+  [ ! -s "$FAKE_NPM_LOG" ]
+  refute_calls "$FAKE_GH_LOG" '^pr edit'
+}
+
+@test "verify.sh: a change that is not committed is refused" {
+  e2e_setup
+  echo change > "$PROJ/page.txt"
+  run_verify
+  [ "$status" -eq 5 ]
+  [[ "$output" == *"page.txt"* ]]
+  [ ! -s "$FAKE_NPM_LOG" ]
+}
+
+@test "verify.sh: a PR head that moves during the run ticks nothing" {
+  e2e_setup
+  config "{\"preview\":{\"build\":\"echo 1111111111111111111111111111111111111111 > '$HEAD_FX'\",\"start\":\"exec sleep 30\",\"url\":\"http://127.0.0.1:4321\"}}"
+  run_verify
+  [ "$status" -eq 5 ]
+  [[ "$output" == *"moved during the run"* ]]
+  refute_calls "$FAKE_GH_LOG" '^pr edit'
+}
+
+@test "verify.sh: each run has its own folder" {
+  e2e_setup
+  run_verify; run_verify
+  [ "$status" -eq 0 ]
+  [ "$(ls -d "$VERIFY_SITE_TMP"/verify-site.*/ | wc -l | tr -d ' ')" = 2 ]
+  [ ! -e "$VERIFY_SITE_TMP/verify-site.env" ]
+  [ ! -e "$VERIFY_SITE_TMP/verify-site-results.ndjson" ]
+}
+
+@test "verify.sh: a description changed during the run is not written over" {
+  e2e_setup
+  config "{\"preview\":{\"build\":\"echo '- [ ] added meanwhile' >> '$BODY_FX'\",\"start\":\"exec sleep 30\",\"url\":\"http://127.0.0.1:4321\"}}"
+  run_verify
+  [ "$status" -eq 0 ]
+  sent_body | grep -qF -- '- [ ] added meanwhile'
+}
+
+@test "verify.sh: the routes, thresholds, switches and widths of .verify-site.json are used" {
+  e2e_setup
+  config '{"routes":["/","/docs/"],"lighthouse":{"thresholds":{"performance":85},"sample_routes":["/blog/"]},"a11y":{"enabled":false},"responsive":{"widths":[375,320]}}'
+  run_verify
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [[ "$output" == *'`/docs/`: HTTP 404'* ]]
+  [[ "$output" == *"perf 82<85"* ]]
+  [ "$(cat "$FAKE_LH_LOG")" = "http://127.0.0.1:4321/blog/" ]
+  refute_calls "$FAKE_NODE_LOG" 'a11y'
+  assert_calls "$FAKE_NODE_LOG" 'responsive.*WIDTHS=375,320$'
+  sent_body | grep -qF -- '- [ ] Lighthouse perf >= 80'
+  sent_body | grep -qF -- '- [ ] axe reports no violations'
+}
+
+@test "verify.sh: a setting it does not know is refused, not ignored" {
+  local bad
+  e2e_setup
+  for bad in '{"lighthouse":{"treshholds":{"performance":85}}}' '{"route":["/"]}' \
+    '{"responsive":{"widths":[]}}' '{"a11y":{"enabled":"no"}}' ''; do
+    config "$bad"
+    run_verify
+    [ "$status" -eq 2 ] || { echo "accepted: $bad"; false; }
+    [ ! -s "$FAKE_NPM_LOG" ]
+  done
+}
+
+@test "verify.sh: a check that stops half way is no pass" {
+  e2e_setup
+  export FAKE_NODE_STOP_AFTER=1
+  run_verify
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"NOT A PASS"* ]]
+  [[ "$output" == *'`/blog/`: not checked'* ]]
+  sent_body | grep -qF -- '- [ ] No horizontal overflow at 375px'
+  sent_body | grep -qF -- '- [ ] axe reports no violations'
+}
+
+@test "verify.sh: a check that cannot run at all says so and fails the run" {
+  e2e_setup
+  rm "$ROOT/verify-site/node_modules/.bin/lighthouse"
+  run_verify
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"NOT A PASS: lighthouse"* ]]
+}
+
+@test "verify.sh: a sitemap part that cannot be read stops the run" {
+  e2e_setup
+  rm "$FAKE_CURL_DIR/sitemap.xml"
+  printf '<sitemapindex><loc>https://prod.example/sitemap-0.xml</loc></sitemapindex>' > "$FAKE_CURL_DIR/sitemap-index.xml"
+  run_verify
+  [ "$status" -eq 6 ]
+  [[ "$output" == *"sitemap-0.xml"* ]]
+  refute_calls "$FAKE_GH_LOG" '^pr edit'
+}
+
+@test "verify.sh: without a sitemap or a route list the home page's links are followed" {
+  e2e_setup
+  rm "$FAKE_CURL_DIR/sitemap.xml"
+  printf '<a href="/blog/#top">b</a><a href="//cdn.example/x">c</a><link href="/style.css">' > "$FAKE_CURL_DIR/ROOT"
+  run_verify
+  [[ "$output" == *"Discovered 2 routes from crawl"* ]]
+}
+
+@test "a11y: a page that cannot be checked fails alone, and an error page is not clean" {
+  local root; root="$(space_skills_root)"
+  local mods="$root/verify-site/node_modules"
+  mkdir -p "$mods/playwright" "$mods/@axe-core/playwright/dist"
+  cat > "$mods/playwright/index.mjs" <<'JS'
+export const chromium = { launch: async () => ({ close: async () => {}, newContext: async () => ({ newPage: async () => {
+  const page = { url: '', setViewportSize: async () => {}, evaluate: async () => { if (page.url.endsWith('/b/')) throw new Error('boom'); return 0; },
+    goto: async (u) => { page.url = u; const bad = u.endsWith('/gone/'); return { ok: () => !bad, status: () => (bad ? 404 : 200) }; } };
+  return page;
+} }) }) };
+JS
+  cat > "$mods/@axe-core/playwright/dist/index.js" <<'JS'
+module.exports = { default: class { constructor({ page }) { this.page = page; } withTags() { return this; }
+  async analyze() { if (this.page.url.endsWith('/b/')) throw new Error('boom'); return { violations: [] }; } } };
+JS
+  env_file http://127.0.0.1:4321
+  local c
+  for c in a11y responsive; do
+    run bash -c "printf '%s\n' / /b/ /gone/ /c/ | WIDTHS=375 bash '$root/verify-site/scripts/check-$c.sh'"
+    [ "$status" -eq 1 ]
+    [ "$(printf '%s\n' "$output" | jq -rs 'map(.status) | join(",")')" = "pass,fail,fail,pass" ] || { echo "$c: $output"; false; }
+  done
 }
 
 # ---- contract --------------------------------------------------------------

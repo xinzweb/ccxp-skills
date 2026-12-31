@@ -14,11 +14,11 @@ Start a local preview server, run automated checks against every route the PR to
 Consumer repo must have:
 
 - A build + preview workflow — auto-detected for Astro, Next, Vite (`npm run build` + `npm run preview` on localhost). Override with `.verify-site.json` (see Config below).
-- `npx` on PATH — the skill installs Lighthouse and Playwright on demand via `npx`.
-
-The first run downloads Chromium for Playwright (~200 MB) and Lighthouse. Subsequent runs are fast.
+- `node`, `npm`, `jq` and `gh` on PATH. The first run installs Playwright, axe and Lighthouse into the skill folder and downloads Chromium (~200 MB); later runs are fast.
 
 ## Workflow
+
+What could not be read, run or looked at is never a pass. Do not replace the script with steps of your own, and never tick a box by hand for a run that refused or ended early.
 
 ### 1. Resolve PR
 
@@ -32,52 +32,40 @@ The first run downloads Chromium for Playwright (~200 MB) and Lighthouse. Subseq
 
 - If no PR is found, stop and report.
 
-### 2. Read the test plan from the PR body
+### 2. Stand at the PR's head
+
+The script checks what is checked out, so it refuses (exit `5`) unless `HEAD` is the PR's head and `git status` is empty. In the site's directory: a clean worktree, then `gh pr checkout <PR>`.
+
+### 3. Run it
 
 ```bash
-gh pr view "$PR" --json body --jq '.body' > /tmp/pr-body.md
+bash <skills-root>/verify-site/scripts/verify.sh <PR>
 ```
 
-The skill expects a `## Test plan` section with `- [ ]` / `- [x]` items. Only unchecked items are candidates for auto-ticking.
-
-### 3. Build + start preview
-
-```bash
-bash <skills-root>/verify-site/scripts/preview-up.sh
-```
-
-This resolves the preview command + URL, runs the build, starts the server in the background, writes the PID + URL to `/tmp/verify-site.env`, and waits for the server to answer 200 on `/` (up to 60s).
-
-On error (build fails, port in use, server never answers): stop, clean up, report.
-
-### 4. Discover routes
-
-Prefer the sitemap:
-
-```bash
-curl -sf "$URL/sitemap-index.xml" | grep -oE '<loc>[^<]+' | sed 's#<loc>##' \
-  || curl -sf "$URL/sitemap.xml"  | grep -oE '<loc>[^<]+' | sed 's#<loc>##'
-```
-
-If no sitemap, fall back to the list in `.verify-site.json` routes field, or crawl one hop from `/`.
-
-### 5. Run checks
-
-The scripts live in `<skills-root>/verify-site/scripts/`. Each script is independent and prints one `{check, route, status, detail}` JSON object per line (NDJSON); the orchestrator (`verify.sh`) appends them to `/tmp/verify-site-results.ndjson`. Set `VERIFY_SITE_TMP` to use another scratch directory than `/tmp`.
+One call does everything: reads `.verify-site.json`, installs what is missing, builds, starts the preview, discovers routes, runs the checks, ticks the test-plan items they prove, tears the server down and prints the report. Each run has its own folder (printed), so two runs never write over each other.
 
 | Check | Script | What it verifies |
 |------|--------|------------------|
-| Build | (already done in step 3) | `npm run build` exits 0 |
-| Routes | `check-routes.sh` | Every discovered route returns HTTP 200 |
-| Lighthouse | `check-lighthouse.sh` | Runs Lighthouse mobile profile on each route; parses Performance, Accessibility, Best Practices, SEO scores |
-| A11y | `check-a11y.sh` | Playwright + `@axe-core/playwright` against each route; reports violations |
-| Responsive | `check-responsive.sh` | Playwright at 375 / 768 / 1280 — no horizontal overflow (`scrollWidth > clientWidth`); optional screenshots to `/tmp/verify-site-screens/` |
+| Build | `preview-up.sh` | the build command exits 0 |
+| Routes | `check-routes.sh` | every discovered route returns HTTP 200 |
+| Lighthouse | `check-lighthouse.sh` | Performance, Accessibility, Best Practices and SEO on the sample routes |
+| A11y | `check-a11y.sh` | axe (wcag2a, wcag2aa) on every route |
+| Responsive | `check-responsive.sh` | no horizontal overflow on every route at every width |
 
-Each script accepts a space-separated list of routes via `ROUTES` env var and the base URL via `URL`.
+### 4. Read the exit code
 
-### 6. Match results to test-plan items
+| Exit | Meaning | Do |
+|---|---|---|
+| `0` | every check ran to its end (some may have failed) | report |
+| `1` | `NOT A PASS`: a check stopped or could not run | report which; fix it and run again |
+| `2` | a setting or a usage error | fix `.verify-site.json` |
+| `3`, `4` | the preview did not start: port taken, server died or never answered | free the port or set another; run again |
+| `5` | the checkout or the PR is not at the head | step 2 |
+| `6` | the sitemap could not be read | fix the site or the sitemap; run again |
 
-Run `<skills-root>/verify-site/scripts/match-testplan.sh /tmp/pr-body.md /tmp/verify-site-results.ndjson /tmp/pr-body-updated.md`. It applies a heuristic keyword match:
+### 5. What ticks a box
+
+`verify.sh` runs `match-testplan.sh`, a heuristic keyword match:
 
 | Test plan phrase contains… | Match against |
 |---|---|
@@ -89,34 +77,19 @@ Run `<skills-root>/verify-site/scripts/match-testplan.sh /tmp/pr-body.md /tmp/ve
 
 An item ticks green only if the associated check ran, passed on at least one route, and failed on none (skipped checks, unknown statuses and unparseable records never tick). If any route fails, the item stays unchecked and the failure is listed in the report. There is no link, image-`alt` or heading-order check: items about those stay human-only.
 
-### 7. Update PR body
+### 6. Report
 
-For every auto-tickable item that passed, rewrite `- [ ]` → `- [x]`:
+The script has already ticked the boxes (only `- [ ]` to `- [x]`, in the description as it is at that moment) and written `verify-site-report.md` in the run folder. Report to the user:
 
-```bash
-gh pr edit "$PR" --body-file /tmp/pr-body-updated.md
-```
-
-Do NOT change items the automation couldn't match or that failed — those stay `- [ ]` and are listed in the report so the human reviewer can decide.
-
-### 8. Tear down + report
-
-```bash
-bash <skills-root>/verify-site/scripts/preview-down.sh
-```
-
-Report to the user:
-
-- PR + URL
-- Preview base URL (for manual follow-up)
-- **Checks run**: routes, lighthouse, a11y, responsive — with per-route pass/fail counts and any standout numbers (lowest Lighthouse score, a11y violation count)
+- PR, commit checked and run folder
+- **Checks run**: routes, lighthouse, a11y, responsive, with per-route pass/fail counts and any standout numbers (lowest Lighthouse score, a11y violation count)
 - **Test plan items auto-ticked**: N of M
-- **Test plan items still human-only**: list them — these are typically "copy review", "does X feel right", "click through each page"
-- **New findings** (checks that aren't in the test plan but uncovered regressions): failing routes, a11y violations, Lighthouse regression vs last run (if available)
+- **Test plan items still human-only**: list them (typically "copy review", "does X feel right", "click through each page")
+- **New findings**: failing routes and a11y violations that no test-plan item covers
 
 ## Config
 
-Optional `.verify-site.json` at repo root overrides auto-detection:
+Optional `.verify-site.json` in the site's directory overrides auto-detection:
 
 ```json
 {
@@ -145,21 +118,20 @@ Optional `.verify-site.json` at repo root overrides auto-detection:
 }
 ```
 
-If absent, defaults are:
+Every key is read, and a key or a type the script does not know stops the run (keys starting with `_` or `$` are notes). Absent keys take these defaults:
 
-- Astro detected by `astro.config.*` → preview is `npm run preview`, URL `http://localhost:4321`
-- Next detected by `next.config.*` → `npm run start`, URL `http://localhost:3000`
-- Vite detected by `vite.config.*` → `npm run preview`, URL `http://localhost:4173`
-- Routes discovered from `sitemap-index.xml` → `sitemap.xml` → `/`
-- Lighthouse samples at most 3 routes (hero + blog index + one product page) to stay under a minute of audit time
-- Responsive runs at `[375, 768, 1280]`
-- A11y runs on every discovered route
+- Preview: `astro.config.*` gives `npm run preview` on `http://127.0.0.1:4321`; `next.config.*` gives `npm run start` on port 3000; `vite.config.*` gives `npm run preview` on port 4173; `ready_path` is `/`
+- `preview.start` must stay in the foreground, and its port must be free
+- Routes: the sitemap (`sitemap-index.xml`, else `sitemap.xml`) plus `routes`; with neither, the links on `/` (one hop); `/` always
+- Lighthouse thresholds: 80 / 90 / 90 / 90; `sample_routes`: `/`, the blog index and one product page
+- Responsive widths: 375, 768, 1280
+- `enabled: false` turns a check off; its items are then never ticked
 
 ## Important Notes
 
 - **Never amend the PR author's intent.** Only flip `- [ ]` → `- [x]` when the check passed clean. Never unflip an already-ticked item. Never add or remove items.
 - **Concurrency.** The preview server is one process; run checks against it sequentially to keep logs deterministic. Lighthouse in particular is noisy if you run it concurrently.
-- **Teardown is unconditional.** Always stop the preview server, even on check failures, via `trap` in `verify.sh`. Leaving a stuck server on the port breaks the next run.
+- **Teardown is unconditional.** `verify.sh` stops its own preview server by `trap`, even on failure. A server left on the port by something else makes the run refuse, not check it.
 - **Network-bound assets (e.g. Google Fonts, external images) depress Lighthouse Performance.** Report the score but don't fail the test plan on Perf unless the PR explicitly sets a threshold.
-- **One PR = one run.** If the PR pushes a new commit mid-run, the results are stale. Note the HEAD SHA in the report; re-run after a new push.
+- **One PR = one run.** A push during the run ticks nothing (exit `5`); run again.
 - **Tick fidelity over coverage.** When in doubt, leave a box unticked. A false green is worse than a human having to tick three extra boxes.

@@ -28,19 +28,19 @@ let fails = 0;
 for (const r of routes) {
   const route = r.startsWith('/') ? r : '/' + r;
   try {
-    await page.goto(URL + route, { waitUntil: 'networkidle', timeout: 20_000 });
+    const response = await page.goto(URL + route, { waitUntil: 'networkidle', timeout: 20_000 });
+    if (response && !response.ok()) throw new Error('HTTP ' + response.status());
+    const results = await new AxeBuilder.default({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+    const violations = results.violations.length;
+    if (violations === 0) {
+      console.log(JSON.stringify({ check: 'a11y', route, status: 'pass', detail: 'no violations' }));
+    } else {
+      const summary = results.violations.slice(0, 3).map(v => v.id + '(' + v.nodes.length + ')').join(',');
+      console.log(JSON.stringify({ check: 'a11y', route, status: 'fail', detail: violations + ' violations: ' + summary }));
+      fails++;
+    }
   } catch (err) {
-    console.log(JSON.stringify({ check: 'a11y', route, status: 'fail', detail: 'load: ' + err.message }));
-    fails++;
-    continue;
-  }
-  const results = await new AxeBuilder.default({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
-  const violations = results.violations.length;
-  if (violations === 0) {
-    console.log(JSON.stringify({ check: 'a11y', route, status: 'pass', detail: 'no violations' }));
-  } else {
-    const summary = results.violations.slice(0, 3).map(v => v.id + '(' + v.nodes.length + ')').join(',');
-    console.log(JSON.stringify({ check: 'a11y', route, status: 'fail', detail: violations + ' violations: ' + summary }));
+    console.log(JSON.stringify({ check: 'a11y', route, status: 'fail', detail: 'not checked: ' + String(err.message).split('\n')[0] }));
     fails++;
   }
 }
@@ -48,7 +48,7 @@ await browser.close();
 process.exit(fails > 0 ? 1 : 0);
 NODE
 
-URL="$URL" ROUTES_JSON="$ROUTES_JSON" node "$SCRIPT"
-CODE=$?
+CODE=0
+URL="$URL" ROUTES_JSON="$ROUTES_JSON" node "$SCRIPT" || CODE=$?
 rm -f "$SCRIPT"
-exit $CODE
+exit "$CODE"

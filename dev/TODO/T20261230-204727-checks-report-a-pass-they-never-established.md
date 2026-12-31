@@ -93,3 +93,18 @@ scheduled: 2026-12-28
 
 - No longer refused: a passing check whose name or link says `fail` or `pending`
 - `wait-pr.sh` now ends in `budget-exhausted` after 3600 s of repeated calls on one head; `WAIT_PR_BUDGET=<seconds>` changes it
+
+### Part 2a: how a site check runs
+
+- Mended: the commit is checked (`verify.sh:46`), the port (`preview-up.sh:73` and `verify.md:46`, one fault), fixed `/tmp` names (`verify.md:38`), a crash half way (`check-a11y.sh:37`), settings never read (`verify.sh:94` and `verify.md:119`, one fault), steps that checked nothing (`verify.md:76`)
+- Same pattern, mended with them: a sitemap part that could not be read was skipped; an error page passed axe and the width check; the description read before the build was written back over later changes
+
+| `/site verify` now stops with | What to do |
+|---|---|
+| `this checkout is not at the head of PR #N`, or `holds what PR #N does not` (exit 5) | Run it in a clean worktree after `gh pr checkout N` |
+| `something already listens on host:port` (exit 3) | Stop that server, or set another `preview.url` and `preview.start` |
+| `unknown setting ...` (exit 2) | Fix `.verify-site.json`; a typo used to mean the default |
+| `NOT A PASS: <check> did not run to the end` (exit 1) | Read the `not checked` lines in the report |
+| `the sitemap part ... answered N` (exit 6) | Mend the sitemap |
+
+- `preview-up.sh` no longer stops another run's server; `preview.start` must stay in the foreground

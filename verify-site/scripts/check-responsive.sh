@@ -29,20 +29,20 @@ let fails = 0;
 for (const r of routes) {
   const route = r.startsWith('/') ? r : '/' + r;
   for (const w of widths) {
-    await page.setViewportSize({ width: w, height: 800 });
     try {
-      await page.goto(URL + route, { waitUntil: 'networkidle', timeout: 20_000 });
+      await page.setViewportSize({ width: w, height: 800 });
+      const response = await page.goto(URL + route, { waitUntil: 'networkidle', timeout: 20_000 });
+      if (response && !response.ok()) throw new Error('HTTP ' + response.status());
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      if (overflow > 1) {
+        console.log(JSON.stringify({ check: 'responsive', route, width: w, status: 'fail', detail: 'horizontal overflow ' + overflow + 'px @ ' + w + 'w' }));
+        fails++;
+      } else {
+        console.log(JSON.stringify({ check: 'responsive', route, width: w, status: 'pass', detail: 'no overflow @ ' + w + 'w' }));
+      }
     } catch (err) {
-      console.log(JSON.stringify({ check: 'responsive', route, status: 'fail', detail: 'load@' + w + ': ' + err.message }));
+      console.log(JSON.stringify({ check: 'responsive', route, width: w, status: 'fail', detail: 'not checked@' + w + ': ' + String(err.message).split('\n')[0] }));
       fails++;
-      continue;
-    }
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-    if (overflow > 1) {
-      console.log(JSON.stringify({ check: 'responsive', route, status: 'fail', detail: 'horizontal overflow ' + overflow + 'px @ ' + w + 'w' }));
-      fails++;
-    } else {
-      console.log(JSON.stringify({ check: 'responsive', route, status: 'pass', detail: 'no overflow @ ' + w + 'w' }));
     }
   }
 }
@@ -50,7 +50,7 @@ await browser.close();
 process.exit(fails > 0 ? 1 : 0);
 NODE
 
-URL="$URL" ROUTES_JSON="$ROUTES_JSON" WIDTHS="$WIDTHS" node "$SCRIPT"
-CODE=$?
+CODE=0
+URL="$URL" ROUTES_JSON="$ROUTES_JSON" WIDTHS="$WIDTHS" node "$SCRIPT" || CODE=$?
 rm -f "$SCRIPT"
-exit $CODE
+exit "$CODE"
