@@ -1,12 +1,12 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: self-check 2026-12-30
 type: bug
 description: "Commits and rebases carry content the user did not mean to send"
-claimed_by: cc1-9f320372:129b7e4da40c1f7d
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-28
 ---
 
@@ -39,3 +39,20 @@ scheduled: 2026-12-28
 ## Test that is red today
 
 - BATS: from a clone one commit behind origin/main, the carry-over of /pr land stages only the local edit.
+
+## Closed (2026-12-30)
+
+Shipped in [PR #960](https://github.com/xinzweb/ccxp-skills/pull/960).
+
+- Every finding was reproduced by a red test in `tests/intended_change.bats` (real local bare repositories) and mended. `bottom` and `stage` are one fault: `bottom.md` now branches off `main`, and `land.sh` rebuilds a branch made from a feature branch.
+- Two rounds of independent review found faults in the first version (stale-clone claims, a same-second edit lost, merged-main history carried back, fork PRs, folder landings); all are mended.
+- Changed against 10.14.0: `land.sh` exits 4 where it used to push more than was asked; `rebase-pr.sh` exits 20 on two different queue orders.
+- Left: `/task stage` run in place from a feature branch still ends on its `docs/stage-*` branch; a queue note moved without any task moving may take the base's place.
+- Not proven here: no live `/pr land` or reclaim sweep against GitHub.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): yes, red tests first (followed as written, not loaded through the Skill tool)
+- Verification (`/check done`): suites run and read before the PR; not loaded through the Skill tool
+- Diagnosing bugs (`/diagnose`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): no, the review's findings were right and mended
