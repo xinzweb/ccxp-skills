@@ -1,12 +1,12 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: self-check 2026-12-30
 type: bug
 description: "Cleanup paths delete work that was never pushed, or keep merged branches"
-claimed_by: cc1-9f320372:129b7e4da40c1f7d
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-28
 ---
 
@@ -47,3 +47,20 @@ scheduled: 2026-12-28
 ## Test that is red today
 
 - BATS: a branch with one unpushed commit and a deleted remote branch survives sync-and-prune-branches.sh and cleanup-branch.sh prune.
+
+## Closed (2026-12-30)
+
+Shipped in [PR #952](https://github.com/xinzweb/ccxp-skills/pull/952).
+
+- Every finding was reproduced by a red test in `tests/cleanup_keeps_work.bats` (real local bare repositories), then mended at one place: `_worktree/only-here.sh` answers "does this hold a commit or file that exists nowhere else?" for all four cleanup paths.
+- The two findings about one worktree-held branch, the two about today's `main` and the two about a failed `gh` call are each one fault reported twice.
+- Changed against 10.14.0: `release` keeps a worktree with uncommitted files; `/autopilot off` moves a clone to the Trash, or keeps it; `prune` keeps a gone branch whose commits are nowhere else.
+- Left: a submodule path with a space keeps its clone after a pull (safe side). `/drive` Phase 7 still removes its own `/tmp` clones without this check; that text is outside this task's findings.
+- Not proven here: no live `/autopilot off` run.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): yes, red tests first (followed as written, not loaded through the Skill tool)
+- Verification (`/check done`): suites run and read before the PR; not loaded through the Skill tool
+- Diagnosing bugs (`/diagnose`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): no, the independent review's findings were all right and mended
