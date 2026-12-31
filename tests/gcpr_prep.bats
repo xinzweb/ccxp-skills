@@ -370,6 +370,25 @@ _task() { printf -- '---\nestimation: 1\nstatus: %s\n---\n\n# T20000101-000001: 
   [[ "$output" == *"github-token"* ]]
 }
 
+@test "a commit on local main that was never pushed is in the range of the checks (T20261230-407320)" {
+  git clone -q --bare . "$BATS_TEST_TMPDIR/origin.git"
+  git remote add origin "$BATS_TEST_TMPDIR/origin.git"
+  git fetch -q origin
+  printf 'T=%s\n' "$(_ghp)" > a.sh; _commit leak
+  _prep assess
+  [[ "$output" == *"STATE=ahead-no-pr"* ]]
+  [[ "$output" == *"AHEAD=1"* ]]
+  _prep secrets-check --base main
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"BLOCK a.sh:1 github-token"* ]]
+  git checkout -q -b feat-x
+  printf 'Zorblax\n' > "$BATS_TEST_TMPDIR/names"
+  echo "call Zorblax" > n.md; _commit note
+  SENSITIVE_NAMES_DENYLIST_FILE="$BATS_TEST_TMPDIR/names" _prep sensitivity-check --base main
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"HIT n.md:1"* ]]
+}
+
 @test "secrets-check: pgp key blocks, bearer tokens, short passwords with a symbol or digit, config credential files" {
   printf -- '-----BEGIN PGP PRIVATE KEY %s-----\n' BLOCK > p.txt
   printf 'Authorization: Bearer %s\n' "$(printf 'Zz9%.0s' $(seq 10))" > h.txt

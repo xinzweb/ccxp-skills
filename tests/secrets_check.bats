@@ -89,6 +89,39 @@ setup() {
   [ "$status" -eq 1 ]
 }
 
+@test "fallback: a quoted secret assignment is found, in a file of any name (T20261230-407320)" {
+  cd "$FX"
+  local v="s3cr""3tV4lue9xQ" short="hunter""2!x9" line
+  for line in "password = \"$v\"" "API_KEY='$v'" "const token: string = \`$v\`;" "  \"client_secret\": \"$v\"," \
+      "  apiKey: '$v'" "DB_PASSWORD := \"$v\"" "os.environ['GH_TOKEN'] = '$v'" "'secretKey' => '$v'" "password='$short'"; do
+    printf '%s\n' "$line" >配置.py
+    run bash "$SC" main
+    [ "$status" -eq 1 ] || { echo "not flagged: $line"; return 1; }
+    [[ "$output" == *"quoted-secret"* ]] || { echo "other rule: $line"; return 1; }
+    [[ "$output" != *"$v"* ]]
+  done
+}
+
+@test "fallback: ordinary quoted text beside a secret-like name is not flagged" {
+  cd "$FX"
+  printf '%s\n' \
+    'password = "$DB_PASSWORD_2024"' 'token = "${{ secrets.GITHUB_TOKEN_2 }}"' 'password: "<your-password-1>"' \
+    'token_file = "/run/secrets/token2"' 'TOKEN_PATH="~/.config/x1/token"' 'secret_name = "prod-db-secret-v2"' \
+    'token_url = "https://x.example/oauth2/token"' 'tokenizer = "bert-base-uncased-v2"' 'password_field = "user_password_1"' \
+    'if token == "abc123def456":' 'password = "correct horse 9"' 'api_key_env = "OPENAI_KEY_V2"' 'secret = "changeme-please"' \
+    'token = "{token_from_login_1}"' 'password = "........1a"' >ok.py
+  run bash "$SC" main
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+}
+
+@test "fallback: an untracked binary file alone does not fail the check" {
+  cd "$FX"
+  printf '\0\200\377binary' >pic.bin
+  local loc; loc="$(locale -a | grep -iE -m1 '^(C|en_US)\.utf-?8$')" || loc=C
+  LC_ALL="$loc" run bash "$SC" main
+  [ "$status" -eq 0 ]
+}
+
 @test "uses the repo lint when scripts/lint-secret-handling.sh exists" {
   mkdir -p "$FX/scripts"
   printf '#!/usr/bin/env bash\necho "repo-lint ran: $*"\nexit 0\n' >"$FX/scripts/lint-secret-handling.sh"

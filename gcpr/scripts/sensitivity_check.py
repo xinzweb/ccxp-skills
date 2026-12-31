@@ -101,11 +101,25 @@ def load_entries():
     return terms, aliases
 
 
+# writing that puts no space between words (or glues particles on): Thai, kana, bopomofo,
+# Han, Hangul. A neighbour of these does not make a name part of a longer word.
+_UNSPACED = (r"\u0e00-\u0e7f\u3040-\u30ff\u3100-\u312f\u31f0-\u31ff\u3400-\u4dbf\u4e00-\u9fff"
+             r"\uac00-\ud7af\uf900-\ufaff\uff66-\uff9f\U00020000-\U0003ffff")
+
+
+def _whole_word(term):
+    """The term as a pattern: whole-word on each side whose own character is of a spaced script."""
+    spaced = [not re.match("[%s]" % _UNSPACED, c) for c in (term[0], term[-1])]
+    before = r"(?<![^\W%s])" % _UNSPACED if spaced[0] else ""
+    after = r"(?![^\W%s])" % _UNSPACED if spaced[1] else ""
+    return before + re.escape(term) + after
+
+
 def build_regex(terms):
     if not terms:
         return re.compile(r"(?!x)x")
-    alts = "|".join(re.escape(t) for t in sorted(set(terms), key=len, reverse=True))
-    return re.compile(r"(?<!\w)(?:%s)(?!\w)" % alts, re.IGNORECASE)
+    alts = "|".join(_whole_word(t) for t in sorted(set(terms), key=len, reverse=True))
+    return re.compile(r"(?:%s)" % alts, re.IGNORECASE)
 
 
 class GitError(Exception):

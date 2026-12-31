@@ -56,6 +56,19 @@ Not recognised, so refused (the refusal says what to write): a `die` helper afte
 Still missed, as before: a `case` arm written `(pattern)` can hand its `cd` to the next arm, and a
 variable assigned only on some path.
 
+## Part 2: the scans before a push
+
+- Already mended on main by T20261230-204727, now shown by tests: the range is the fetched base, so a
+  commit on unpushed local main is scanned (`tests/gcpr_prep.bats`); untracked files with non-ASCII
+  names and untracked binary files are read (`tests/secrets_check.bats`).
+- Mended here: a name inside Chinese, Japanese, Korean or Thai text is found; a quoted value given to
+  a secret-named key is flagged (`quoted-secret`). On this repo's files (282,258 lines) the new rule
+  finds 8 lines, all example or made-up values in docs, tests and one scan pattern; on the lines added
+  by the last 200 commits, none.
+
+A user will notice: `/check secrets` may now flag a made-up password in an example, and the name check
+reports hits in CJK text that it called clean before.
+
 ## Wanted
 
 - The guards hold for here-strings, a failing cd, unpushed local main, non-ASCII names and quoted assignments; no skill prints a secret value.

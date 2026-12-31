@@ -88,6 +88,26 @@ _commit() { git add -A && git commit -q -m "$1"; }
   [[ "$output" == *"HIT b.md:1"* ]]
 }
 
+@test "sensitivity-check: a name written inside CJK text is found (T20261230-407320)" {
+  printf '张伟\n佐藤\n김민수\n%s\n' "$TERM1" > "$DL"
+  export SENSITIVE_NAMES_DENYLIST_FILE="$DL"
+  printf '昨天和张伟开了会\n佐藤さんに連絡\n김민수가 왔다\n向%s公司报价\n' "$TERM1" > a.md
+  _sens
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"HIT a.md:1"* ]]
+  [[ "$output" == *"HIT a.md:2"* ]]
+  [[ "$output" == *"HIT a.md:3"* ]]
+  [[ "$output" == *"HIT a.md:4"* ]]
+  [[ "$output" != *"张伟"* ]]
+}
+
+@test "sensitivity-check: a Latin name stays whole-word next to accented letters and digits" {
+  export SENSITIVE_NAMES_DENYLIST_FILE="$DL"
+  printf 'é%s %sñ %s_x 9%s\n' "$TERM1" "$TERM1" "$TERM1" "$TERM1" > a.md
+  _sens
+  [ "$status" -eq 0 ]
+}
+
 @test "sensitivity-check: pre-existing and removed lines are not flagged" {
   export SENSITIVE_NAMES_DENYLIST_FILE="$DL"
   printf 'old %s\nkeep\n' "$TERM1" > a.md; _commit old

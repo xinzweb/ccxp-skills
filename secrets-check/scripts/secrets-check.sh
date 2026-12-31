@@ -13,6 +13,29 @@
 # Sourceable: defines functions only; runs only when executed directly.
 set -euo pipefail
 
+# A quoted value given to a secret-named key, in code or config. Judged match by match, so
+# ordinary text stays quiet: the value needs a letter and a digit and may not be a reference.
+function secrets-check-quoted() {
+  local q="[\"'\`]" open n match name val
+  local key="(password|passwd|passphrase|pwd|secret|token|api[_-]?key|private[_-]?key|access[_-]?key)"
+  open="${key}(s|[_-]?key)?([_-][A-Za-z0-9]+)*[\"']?\\]?[[:space:]]*"
+  open+="(:[[:space:]]*[A-Za-z_]+[[:space:]]*)?(=>|:=|=|:)[[:space:]]*"
+  shopt -s nocasematch
+  while IFS=: read -r n match; do
+    [[ -n $n ]] || continue
+    name=${match%%[!A-Za-z0-9_-]*}
+    val=${match%?}
+    val=${val##*[\"\'\`]}
+    # a key that holds a place or a label, not the secret itself
+    [[ $name =~ [_-](file|path|name|env|var|url|uri|field|type|id|prefix|header|regex|pattern|rule|endpoint|expiry|expires)([_-]|$) ]] && continue
+    [[ $val =~ [0-9] && $val =~ [A-Za-z] ]] || continue
+    case $val in '$'* | '<'* | '{'* | /* | '~'* | .* | %* | *'://'* | *'${'* | *'{{'* | *'...'*) continue ;; esac
+    echo "fallback: quoted-secret: added-line index ${n}"
+    found=1
+  done < <(printf '%s\n' "$1" | grep -noiE -- "${open}${q}[^\"'\`[:space:]]{8,}${q}" || true)
+  shopt -u nocasematch
+}
+
 function secrets-check-fallback() {
   local base=${1:-origin/main} rule re n=0 hits
   local -a rules=(
@@ -44,6 +67,7 @@ function secrets-check-fallback() {
       found=1
     done
   done
+  secrets-check-quoted "$diff"
 }
 
 # Names + PII half (d96): the private alias list lives OUTSIDE the repo
