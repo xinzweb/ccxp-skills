@@ -212,9 +212,9 @@ bash <skills-root>/_docs/doc-impact.sh "origin/${base_ref:-main}"   # base_ref =
   - Exit `10` (bot-opened threads remain, including ones the token cannot resolve) counts as `BLOCKED`: loop under the §2.f valve, and stop and report once the valve trips. Exit `11` (only human-opened threads remain): stop and report to the owner, do not loop. Exit `3`: gh failure, stop. Contract and tests: `tests/address_pr_review_threads.bats`.
 
 - Then run the pre-merge check script. It is the single source of truth for CI, test plan, and pipeline verification. What it cannot read blocks: run it again, never merge around it.
-- (Repos without the script — e.g. ccxp-skills — fall back to the manual gate: CI, mergeability, test-plan boxes.) **Note on review-comment enforcement**: pre-merge-check.sh's own "review comments" check (where it exists) was written against Copilot's native `reviewThreads` — it does not see the plain PR comments step d now posts, so it will report "0 unresolved" trivially regardless of what step d found.
+- (Repos without the script — e.g. ccxp-skills — fall back to the manual gate: CI, mergeability, test-plan boxes.) **Note on review-comment enforcement**: pre-merge-check.sh's "review comments" check reads GitHub's review threads only and asks for no review — it does not see the plain PR comments step d posts, so "no unresolved review threads" says nothing about what step d found, or whether it ran.
 - The actual enforcement of Claude Code review findings is step d's own in-loop discipline (fix or justify before continuing), not a persisted, externally-checkable state.
-- A session that skips step d entirely is not caught by the hard gate the way an unresolved Copilot thread used to be — this is a known reduction in cross-session backstop coverage, not an oversight.
+- A session that skips step d entirely is not caught by the hard gate the way an unresolved review thread is — this is a known reduction in cross-session backstop coverage, not an oversight.
 - Consumer repos wanting that backstop back need to teach their own `pre-merge-check.sh` to look for the `**Claude Code review:**` marker instead of `reviewThreads`.
 
 ```bash

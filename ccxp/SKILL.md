@@ -146,7 +146,7 @@ STANDUP_DATA="$(mktemp)"; bash <skills-root>/ccxp/scripts/standup-data.sh > "$ST
 ```
 
 It covers items 1–3 and 5 below, the nightly runs (1.2.1), the mechanical PR-attention rules (1.2a), attribution (1.3a) and the epic rollup (1.3c).
-Still yours: item 5b, reading the files it names (`journal_yesterday`, `previous_summary`, `ipm_file`, item 4/6/7), and any section listed in `.errors` (run that item by hand).
+Still yours: item 5b, reading the files it names (`journal_yesterday`, `previous_summary`, `ipm_file`, item 4/6/7), and any section listed in `.errors` or `.partial` (a list cut at 100: run that item by hand).
 
 1. **Git log**: `git log --since="yesterday 00:00" --until="today 00:00" --oneline --stat`
 2. **PRs merged yesterday**: `gh pr list --state merged --search "merged:>=$(bash <skills-root>/_date/date.sh midnight <yesterday>) merged:<$(bash <skills-root>/_date/date.sh midnight)" --json number,title,mergedAt`
@@ -235,7 +235,7 @@ Lookback = yesterday through now. `standup-data.sh` already listed **all** runs 
 
 A recurring single-workflow failure must never fall off gh's default 20-run page, so **never lower that limit**. If `.errors.nightly` is set, list the runs by hand (`gh run list --branch main --created ">=$(bash <skills-root>/_date/date.sh midnight <yesterday>)" --limit 100 --json databaseId,name,conclusion,createdAt`) and never report "all green" from a failed read.
 
-If `.nightly.failures` is empty, record "Nightly runs: all green ({N} runs checked)" and proceed to 1.2a.
+If `.nightly.failures` is empty, record "Nightly runs: all green ({N} runs checked)" and proceed to 1.2a. Not with `.partial.nightly`: list the older runs by hand first.
 
 > **Single-workflow recurrence safety-net**: `--limit 100` makes a dropped recurrence very unlikely, but the count is still a global page across all workflows. `/rca`'s own "has it happened before?" check (Step 4) sidesteps the busy-window problem entirely by querying *per workflow* (`run list --workflow <name> --limit 5`), so once a failure is being RCA'd its recurrence history is robust regardless of this page size.
 

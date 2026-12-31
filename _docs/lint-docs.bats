@@ -155,6 +155,18 @@ setup() {
   [[ "$output" == *"MD032"* ]]
 }
 
+@test "lint_docs_run refuses a path that does not exist, and names it (T20261231-425455)" {
+  local d="$BATS_TEST_TMPDIR/some"
+  mkdir -p "$d"
+  printf 'Intro:\n\n- a\n- b\n' > "$d/ok.md"
+  LINT_DOCS_FORCE_VENDORED=1 run lint_docs_run "$d/ok.md" "$d/no-such.md"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"not found"*"no-such.md"* ]]
+  # a glob that matched nothing reaches the script as it was typed
+  LINT_DOCS_FORCE_VENDORED=1 run lint_docs_run "$d/T0-*.md"
+  [ "$status" -eq 2 ]
+}
+
 @test "lint_docs_run rejects an unknown option with exit 2" {
   run lint_docs_run --bogus
   [ "$status" -eq 2 ]

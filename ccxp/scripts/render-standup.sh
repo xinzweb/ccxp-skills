@@ -73,6 +73,7 @@ missing="$(jq -r -n --slurpfile d "$data" --slurpfile j "$judg" '
 read -r -d '' DEFS <<'JQ' || true
 def esc: gsub("&";"&amp;") | gsub("<";"&lt;") | gsub(">";"&gt;");
 def unavail($k): ($d.errors[$k] // null) != null;
+def cut($k): ($d.partial[$k] // null) != null;
 def one(l): if l >= 1 then split("\n")[0] else . end;
 def firstreason(l): if l >= 1 then split("; ")[0] else . end;
 def attn: ($j.attention // ($d.attention | map({pr: .number, title: .title, why: (.reasons | join("; "))})));
@@ -99,16 +100,16 @@ render_slack() { # $1 = trim level 0|1|2
   [ \"*Daily Standup* (\(\$d.date))\", \"\" ] +
   ( resolved(\$l1) as \$r |
     if (\$d.errors.merged_prs // null) then [\"*✅ Resolved*: unavailable (merged-PR query failed)\"]
-    else [\"*✅ Resolved* (\(\$r|length))\"] + (if (\$r|length)==0 then [\"Nothing merged yesterday\"] else (\$r | map(\"• \" + .)) end) end ) +
+    else [\"*✅ Resolved* (\(\$r|length)\(if cut(\"merged_prs\") then \", the first 100 merged PRs only\" else \"\" end))\"] + (if (\$r|length)==0 then [\"Nothing merged yesterday\"] else (\$r | map(\"• \" + .)) end) end ) +
   [ \"\" ] +
   ( if (\$d.errors.nightly // null) then [\"*🌙 Nightly*: unavailable (run query failed)\"]
-    elif (fails|length)==0 then [\"*🌙 Nightly*: all green (\(\$d.nightly.total) runs)\"]
-    else [\"*🌙 Nightly*: \(fails|length) failure(s) / \(\$d.nightly.total) runs\"] +
+    elif (fails|length)==0 then [if cut(\"nightly\") then \"*🌙 Nightly*: no failure in the \(\$d.nightly.total) runs listed (the newest only)\" else \"*🌙 Nightly*: all green (\(\$d.nightly.total) runs)\" end]
+    else [\"*🌙 Nightly*: \(fails|length) failure(s) / \(\$d.nightly.total) runs\(if cut(\"nightly\") then \" (the newest only)\" else \"\" end)\"] +
       ( fails | map( jf(.id) as \$f | \"• \(\$f.workflow // (.name | esc)) (run \(.id)) — \(\$f.classification) — \(\$f.task_link // \$f.task_id // \"no task filed (transient/infra)\")\" ) ) end ) +
   [ \"\" ] +
   ( attn as \$a |
     if (unavail(\"open_prs\") or unavail(\"attention\")) and (\$j.attention|not) then [\"*🔀 Needs your attention*: unavailable (PR query failed)\"]
-    else [\"*🔀 Needs your attention* (\(\$a|length))\"] +
+    else [\"*🔀 Needs your attention* (\(\$a|length)\(if cut(\"open_prs\") then \", from the first 100 open PRs only\" else \"\" end))\"] +
       (if (\$a|length)==0 then [\"None — every open PR is actionable or already in flight\"]
        else (\$a | map(\"• PR #\(.pr) — \(.title | esc) — \(.why | firstreason(\$l1))\")) end) end ) +
   [ \"\", \"*📋 Top 5 next*\" ] +
@@ -136,13 +137,14 @@ render_journal() {
   jq -n -r --slurpfile d "$data" --slurpfile j "$judg" "
   \$d[0] as \$d | \$j[0] as \$j | $DEFS
   [ \"# Daily Summary: \(\$d.date)\", \"\", \"## Resolved\" ] +
+  ( if cut(\"merged_prs\") then [\"Listed: the first 100 merged PRs only.\", \"\"] else [] end ) +
   ( resolved(0) as \$r |
     if (\$d.errors.merged_prs // null) then [\"Unavailable — merged-PR query failed.\"]
     elif (\$r|length)==0 then [\"Nothing merged yesterday\"] else (\$r | map(\"- \" + .)) end ) +
   [ \"\", \"## Nightly health\" ] +
   ( if (\$d.errors.nightly // null) then [\"- Unavailable — run query failed.\"]
     else
-      [ \"- Runs checked: \(\$d.nightly.total)\",
+      [ \"- Runs checked: \(\$d.nightly.total)\(if cut(\"nightly\") then \" (the newest 100 runs only)\" else \"\" end)\",
         \"- Failures: \(fails|length) (\(if (fails|length)==0 then \"None\" else (fails | map(jf(.id).workflow // .name) | join(\", \")) end))\" ] +
       ( [ fails[] | jf(.id) | (.task_id // empty) ] as \$t |
         [\"- Tasks created: \(\$t|length) (\(if (\$t|length)==0 then \"None\" else (\$t|join(\", \")) end))\"] ) +
@@ -152,6 +154,7 @@ render_journal() {
           [\"- Alert-thread replies: \(\$j.alert_replies.posted // 0) posted, \(\$j.alert_replies.no_alert // 0) no matching alert found, \(\$j.alert_replies.already // 0) already replied\"] else [] end )
     end ) +
   [ \"\", \"## PRs needing attention\", \"\" ] +
+  ( if cut(\"open_prs\") then [\"Read: the first 100 open PRs only.\", \"\"] else [] end ) +
   ( attn as \$a |
     if (unavail(\"open_prs\") or unavail(\"attention\")) and (\$j.attention|not) then [\"Unavailable — PR query failed.\"]
     elif (\$a|length)==0 then [\"None — every open PR is actionable or already in flight\"]

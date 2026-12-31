@@ -82,15 +82,18 @@ function iwt-repos() {
 
 # Runs in a subshell: prints ci-failures.sh plan lines of one repo; non-zero when GitHub gave no answer.
 function iwt-ci-plan() {
-  local dir="$1" gd branch runs
+  local dir="$1" gd branch runs status
   cd "$dir" || exit 1
   gd="$(gh-config-dir "$dir")"
   [ -z "$gd" ] || export GH_CONFIG_DIR="$gd"
   export GH_PROMPT_DISABLED=1
   branch="$(gh-config-run-timeout "$IWT_CALL_SECS" gh repo view --json defaultBranchRef --jq .defaultBranchRef.name 3>&-)" || exit 1
   [ -n "$branch" ] || exit 1
-  runs="$(gh-config-run-timeout "$IWT_CALL_SECS" gh run list --status failure --limit 20 \
-    --json databaseId,workflowName,event,headBranch,createdAt,url 3>&-)" || exit 1
+  # one listing for each way a run goes wrong (gh takes one --status at a time), as nightly-check does
+  runs="$(for status in failure timed_out startup_failure; do
+      gh-config-run-timeout "$IWT_CALL_SECS" gh run list --status "$status" --limit 20 \
+        --json databaseId,workflowName,event,headBranch,createdAt,url 3>&- || exit 1
+    done | jq -s 'add')" || exit 1
   # no cap here: runs already reported but never recorded must not hide newer ones; iwt-check-ci caps what it reports
   printf '%s' "$runs" | CCXP_CI_JOB_CAP=999999 bash "$_WT_DIR/ci-failures.sh" plan --default-branch "$branch" --todo-dir "$dir/dev/TODO" 2>/dev/null || exit 1
 }

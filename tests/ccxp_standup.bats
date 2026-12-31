@@ -127,6 +127,19 @@ J
   [ "$(jq -r '.nightly.failures | map(.id) | join(",")' <<<"$output")" = "901,902" ]
 }
 
+@test "standup-data: a list that came back full is named in .partial (T20261231-425455)" {
+  seed_gh
+  data --date 2026-10-30
+  [ "$(jq -c '.partial' <<<"$output")" = "{}" ]
+  jq -n '[range(100) | {number:., title:"m", mergedAt:"2026-10-29T09:00:00Z"}]' > "$FX/pr_list_state_merged.json"
+  jq -n '[range(100) | {number:., title:"o", body:"", mergeable:"MERGEABLE", updatedAt:"2026-10-29T01:00:00Z"}]' > "$FX/pr_list_state_open.json"
+  jq -n '[range(100) | {databaseId:., name:"N", conclusion:"success", createdAt:"2026-10-30T03:00:00Z"}]' > "$FX/run_list_branch_main.json"
+  data --date 2026-10-30
+  [ "$status" -eq 0 ]
+  [ "$(jq -cS '.partial' <<<"$output")" = '{"merged_prs":100,"nightly":100,"open_prs":100}' ]
+  [ "$(jq -c '.errors' <<<"$output")" = "{}" ]
+}
+
 @test "standup-data: the date defaults to TODAY and crosses a month boundary" {
   seed_gh
   TODAY=2026-11-01 data
@@ -219,6 +232,21 @@ mut() { jq "$2" "$FX_DIR/$1" > "$BATS_TEST_TMPDIR/m-$1"; printf '%s' "$BATS_TEST
   render "$FX_DIR/data.json" "$j"
   [[ "$output" == *"• PR #5 — flaky — CI red twice"* ]]
   [[ "$output" != *"needs a call"* ]]
+}
+
+@test "render-standup: a list cut at the page limit is said, never shown as the whole (T20261231-425455)" {
+  d="$(mut data.json '.partial={merged_prs:100, nightly:100, open_prs:100} | .nightly={since:"x", total:100, failures:[]}')"
+  render "$d" "$FX_DIR/judgment.json"
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [[ "$output" == *"*✅ Resolved*"*"the first 100 merged PRs only"* ]]
+  [[ "$output" == *"no failure in the 100 runs listed"* ]]
+  [[ "$output" != *"all green"* ]]
+  [[ "$output" == *"the first 100 open PRs only"* ]]
+  render "$d" "$FX_DIR/judgment.json" --format journal
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"the first 100 merged PRs only"* ]]
+  [[ "$output" == *"the newest 100 runs only"* ]]
+  [[ "$output" == *"the first 100 open PRs only"* ]]
 }
 
 @test "render-standup: 60 merged PRs trigger the trim ladder, headline sections survive" {

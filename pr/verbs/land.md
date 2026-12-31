@@ -1,6 +1,6 @@
 > `<skills-root>` = this skill's "Base directory" minus its last component; substitute the literal path (`skill-conventions` §9).
 
-Group-Commit-PR — automates the branch workflow up to PR creation. Once the PR is open, hand off to the `/pr address` skill, which owns CI watching, Copilot review handling, pre-merge gating, and merge. Keeping the split clean means each skill has one job.
+Group-Commit-PR — automates the branch workflow up to PR creation. Once the PR is open, hand off to the `/pr address` skill, which owns CI watching, review handling, pre-merge gating, and merge. Keeping the split clean means each skill has one job.
 
 **Self-isolation.** Run `assess` first (step 1), in this clone: it decides where the change goes.
 
@@ -175,7 +175,7 @@ git push -u origin <branch>
   **Always include both `### Pre-merge` and `### Post-merge` sections** — even if one has no items (use "N/A"). This makes the intent explicit.
 
   **Rules for which section:**
-  - **Pre-merge**: CI checks, BATS tests, Copilot review, pipeline dry-runs on branch, code review items
+  - **Pre-merge**: CI checks, BATS tests, pipeline dry-runs on branch, code review items
   - **Post-merge**: New workflows (can't dispatch from branch), production pipeline runs, artifact verification on the package registry, end-to-end validation
 
 #### Cross-repo tasks
@@ -213,6 +213,6 @@ Once the PR is created, gcpr's job is done. Report to the user and explicitly ha
 - Number of commits
 - Current branch
 
-Then trigger `/pr address <pr-number>` to take over: that skill requests Copilot review, waits for CI, handles review comments, runs the pre-merge gate, and follows the tiered merge policy from `dev/guidelines.md`.
+Then trigger `/pr address <pr-number>` to take over: that skill has a fresh agent review the diff, waits for CI, handles review comments, runs the pre-merge gate, and follows the tiered merge policy from `dev/guidelines.md`.
 
-**Why the split:** gcpr owns the local-git-to-PR-creation path. Everything after PR creation — CI watching, Copilot requesting + waiting, comment handling, pre-merge gating, merge — is address-pr's responsibility. Keeping them separate means a failed review cycle doesn't re-run the commit/push machinery, and address-pr works equally well on PRs you opened via gcpr, the GitHub UI, or any other path.
+**Why the split:** gcpr owns the local-git-to-PR-creation path. Everything after PR creation — CI watching, the independent review, comment handling, pre-merge gating, merge — is address-pr's responsibility. Keeping them separate means a failed review cycle doesn't re-run the commit/push machinery, and address-pr works equally well on PRs you opened via gcpr, the GitHub UI, or any other path.

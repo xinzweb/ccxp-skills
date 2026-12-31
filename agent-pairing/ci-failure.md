@@ -4,13 +4,21 @@ Owner's standing rule: "if you detect the CI failure, ... immediately started in
 
 ## Script
 
-- `bash <plugin-dir>/agent-pairing/scripts/ci-failures.sh plan [--default-branch <b>] [--todo-dir dev/TODO] < runs.json` filters the one `gh run list` output (below), drops handled run ids and applies the cap: lines `dispatch<TAB>id<TAB>workflow<TAB>url` (start a job) and `next<TAB>...` (list under Next).
+- `bash <plugin-dir>/agent-pairing/scripts/ci-failures.sh plan [--default-branch <b>] [--todo-dir dev/TODO] < runs.json` filters the run list (below), drops handled run ids and applies the cap: lines `dispatch<TAB>id<TAB>workflow<TAB>url` (start a job) and `next<TAB>...` (list under Next).
 - `prompt <run-id> [workflow] [url]` prints the job prompt (owner rule, steps, stops); `record <run-id>` marks the id handled right after dispatch (marker file `<profile dir>/ccxp-ci-handled.txt`). Tests: `tests/ci_failures.bats`.
 
 ## Detection
 
 - The dispatcher checks CI at the start of each user turn and on each autopilot wake. While it is idle the watcher of `idle-wake.md` runs this check by script and wakes it only for an unhandled failure.
-- Run ONE read-only `gh run list --status failure --limit 20 --json databaseId,workflowName,event,headBranch,createdAt,url` per repo in scope (the session repo by default).
+- A run that failed, timed out or never started went wrong, and gh takes one `--status` at a time. So per repo in scope (the session repo by default) run these read-only listings into `plan`; this is the command, also where the persona's summary names `--status failure` alone. A listing that exits non-zero is not a green repo: say so.
+
+  ```bash
+  set -o pipefail
+  for s in failure timed_out startup_failure; do
+    gh run list --status "$s" --limit 20 --json databaseId,workflowName,event,headBranch,createdAt,url || exit 1
+  done | jq -s 'add' | bash <plugin-dir>/agent-pairing/scripts/ci-failures.sh plan --todo-dir dev/TODO
+  ```
+
 - Red is red (owner, 2026-11-20): keep any run on the repo's default branch (`defaultBranchRef` from `gh repo view --json`), any `schedule` run and release runs from a tag push, whatever the workflow; ignore PR-branch runs.
 
 ## New means not yet handled

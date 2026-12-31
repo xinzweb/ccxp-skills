@@ -45,7 +45,8 @@
 #   bash lint-docs.sh path [path ...]   # path argument is required
 #   source lint-docs.sh                 # then call lint_docs_run / _lint_docs_md032
 #
-# Exit codes: 0 = clean; 1 = violations found; 2 = usage / bad input (incl. no path given).
+# Exit codes: 0 = clean; 1 = violations found; 2 = usage / bad input (no path given, or a path
+# that does not exist: files and folders only, a glob is for the shell to expand).
 
 set -euo pipefail
 
@@ -220,6 +221,12 @@ lint_docs_run() {
     _lint_docs_usage
     return 2
   fi
+  # A path that is not there would be read as nothing and pass (T20261231-425455).
+  local missing=0
+  for arg in "${paths[@]}"; do
+    [ -e "$arg" ] || { echo "ERROR: lint-docs: path not found: ${arg}" >&2; missing=1; }
+  done
+  [ "$missing" -eq 0 ] || return 2
 
   local runner
   runner="$(_lint_docs_runner)"

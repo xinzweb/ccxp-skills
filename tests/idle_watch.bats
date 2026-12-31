@@ -22,7 +22,13 @@ echo "$* GH_CONFIG_DIR=${GH_CONFIG_DIR:-}" >>"$GH_FAKE/calls"
 [ -e "$GH_FAKE/broken" ] && exit 1
 case "$1 $2" in
   "repo view") echo main ;;
-  "run list") cat "$GH_FAKE/runs.json" ;;
+  "run list") # like gh, one listing holds the runs of the status that was asked for
+    case "$*" in
+      *"--status failure"*) cat "$GH_FAKE/runs.json" ;;
+      *"--status timed_out"*) [ ! -e "$GH_FAKE/broken-timed_out" ] || exit 1; cat "$GH_FAKE/timed_out.json" 2>/dev/null || echo '[]' ;;
+      *"--status startup_failure"*) cat "$GH_FAKE/startup_failure.json" 2>/dev/null || echo '[]' ;;
+      *) exit 1 ;;
+    esac ;;
   *) exit 1 ;;
 esac
 SH
@@ -65,7 +71,7 @@ _checked() { # this watcher holds the lock and has done a pass (last-check is 0 
 @test "nothing new: a pass prints nothing and the running watcher stays" {
   run _once; [ "$status" -eq 0 ]; [ -z "$output" ]
   _start; _until _checked
-  _until bash -c '[ "$(grep -c "^run list" "$GH_FAKE/calls")" -ge 3 ]'   # it goes on checking without a model
+  _until bash -c '[ "$(grep -c "^run list" "$GH_FAKE/calls")" -ge 9 ]'   # it goes on checking without a model
   kill -0 "$WATCHER"; [ ! -s "$BATS_TEST_TMPDIR/out" ]
 }
 
@@ -77,6 +83,20 @@ _checked() { # this watcher holds the lock and has done a pass (last-check is 0 
   wait "$WATCHER"
   [ "$(cat "$BATS_TEST_TMPDIR/out")" = "ci-failure 8 https://github.com/o/r/actions/runs/8 nightly tests" ]
   [ ! -e "$CCXP_IDLE_DIR/watch-$OWNER.lock" ]
+}
+
+@test "a run that timed out or never started wakes too (T20261231-425455)" {
+  printf '[{"databaseId":31,"workflowName":"slow","event":"schedule","headBranch":"main","createdAt":"2026-01-02T00:00:00Z","url":"u31"}]' >"$GH_FAKE/timed_out.json"
+  printf '[{"databaseId":32,"workflowName":"never","event":"push","headBranch":"main","createdAt":"2026-01-02T01:00:00Z","url":"u32"}]' >"$GH_FAKE/startup_failure.json"
+  run _once; [ "$status" -eq 0 ]
+  [[ "$output" == *"ci-failure 31 u31 slow"* ]]
+  [[ "$output" == *"ci-failure 32 u32 never"* ]]
+}
+
+@test "one listing that fails is a failed check, not a quiet one (T20261231-425455)" {
+  : >"$GH_FAKE/broken-timed_out"
+  run _once; [ -z "$output" ]
+  run _once; [[ "$output" == "check-broken ci "*"(twice in a row)" ]]
 }
 
 @test "a known run never wakes twice, and wakes again only when it is removed from the list" {
@@ -100,7 +120,7 @@ _checked() { # this watcher holds the lock and has done a pass (last-check is 0 
   echo "export GH_CONFIG_DIR=$BATS_TEST_TMPDIR/gh-other" >"$other/.envrc"
   mkdir -p "$CCXP_IDLE_DIR"; jq -nc --arg p "$other" '{repos: [$p, "/no/such/dir"]}' >"$CCXP_IDLE_DIR/config.json"
   _once
-  [ "$(grep -c '^run list' "$GH_FAKE/calls")" -eq 2 ]
+  [ "$(grep -c '^run list' "$GH_FAKE/calls")" -eq 6 ]   # two repos, three statuses
   grep -q "^run list .*GH_CONFIG_DIR=$BATS_TEST_TMPDIR/gh-other\$" "$GH_FAKE/calls"
 }
 

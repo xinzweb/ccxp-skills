@@ -4,7 +4,7 @@ description: Use when the user explicitly asks to work a single task end-to-end 
 argument-hint: "[task-id]"
 ---
 
-- Single-task work loop: pick ONE task (or accept one from the user), implement it, create a PR, babysit through CI and Copilot review, merge, done.
+- Single-task work loop: pick ONE task (or accept one from the user), implement it, create a PR, babysit through CI and review, merge, done.
 - If the task becomes blocked by **another task** (a dependency), recurse INTO that blocker and drive IT to done, then pop back up and resume. Never switch laterally to an unrelated task — that's `/ccxp`'s job.
 
 > `<skills-root>` = this skill's "Base directory" minus its last component; substitute the literal path (`skill-conventions` §9).
@@ -236,7 +236,7 @@ Branch naming in the target repo uses the same `t<task-id>-<slug>` pattern as si
 
 ### Phase 2: Design — write, raise design PR, get reviewed, merge
 
-The design lives in the task file (`dev/TODO/T<id>-<slug>.md`). The first thing that lands is a **design PR** containing only the task-file changes — no implementation yet. This gives Copilot a chance to review the design and the maintainer a chance to revise it before any code is written.
+The design lives in the task file (`dev/TODO/T<id>-<slug>.md`). The first thing that lands is a **design PR** containing only the task-file changes — no implementation yet. This gives a reviewer a chance to read the design and the maintainer a chance to revise it before any code is written.
 
 1. Read the task file fully — understand problem, existing design, test plan.
 2. If the task has no design section (or only a stub): research the codebase (reading list first: `python3 <skills-root>/agent-pairing/scripts/scout.py on` exit 0 means run `scout.py run` with the problem on stdin, then open the listed lines before searching; [`local-lane.md`](../agent-pairing/local-lane.md), "Reading list") and write the design by filling out [`repo-conventions/templates/design-doc.md`](../repo-conventions/templates/design-doc.md). It is **kind-scaled** (reuse the Phase 3.0 docs/code classifier): every task gets the §Common sections — TLDR *(mandatory, scored — 3-5 skimmable bullets)*, Problem *with reproduction evidence*, Context, Solution *(or `Plan`/`Scope` — same section) with alternatives-rejected*, Test plan, Done criteria *each mapped to a test or `file:line`*, Closed, Skills invoked; code/bug tasks additionally get §Code-only — Root cause *with git archaeology* (introduced-in `<SHA>`, deliberate-vs-oversight) and a Repo file references table. Anchor every claim to a `file:line` / SHA / command output and label *verified* vs *assumed*. **Scale to the task** — a docs chore omits the code-only sections; the target is the right sections completed, not a line count. **One-pager discipline**: most tasks read top-to-bottom on one scrolled screen — a `1`/`2`/`3`-point task earns a few bullets per section, only a `5`/`8`-point or Critical/RCA task earns real length.
@@ -469,7 +469,7 @@ Use the `/pr land` skill workflow:
 
 ### Phase 5: Address PR
 
-Use `/pr address <PR number>` — it handles CI, Copilot review, comment resolution, test plan verification, pipeline verification, and merge/notify per the tiered merge policy. Do not duplicate its logic here.
+Use `/pr address <PR number>` — it handles CI, review, comment resolution, test plan verification, pipeline verification, and merge/notify per the tiered merge policy. Do not duplicate its logic here.
 
 If a pipeline or build is triggered for verification (5+ min wait), **wait in the background** (Bash with `run_in_background` or Monitor). Do NOT pick up an unrelated task — `/drive` drives one goal.
 
@@ -552,7 +552,7 @@ Then **append a "Skills invoked" block to the task body** before the close (Phas
 - TDD (`ccxp-skills:tdd`): {yes — Phase 3.0, code-class | no — docs-class}
 - Verification (`/check done`): yes — Phase 3.6 + 7.0 + /pr address §2.a ×{N}
 - Diagnosing bugs (`/diagnose`): {yes — Phase 3.5 when X | no — didn't get stuck}
-- Receiving code review (`superpowers:receiving-code-review`): {yes — /pr address §2.d, {N} pushbacks | no — no Copilot comments}
+- Receiving code review (`superpowers:receiving-code-review`): {yes — /pr address §2.d, {N} pushbacks | no — no review comments}
 ```
 
 Fill the bracketed alternatives from what actually happened; the block lands directly in the `dev/JOURNAL/` file at close time — every close journal-moves immediately, no deferred-to-Friday path anymore.
@@ -662,7 +662,7 @@ Use `/slack replies <task-id>` or `/slack replies all`. Phase 0.5 runs this auto
 | Trigger | Action |
 |---------|--------|
 | Soft blocker (workaround exists) | Create task, note it, continue |
-| Copilot style suggestion (not a bug) | Reply with justification, resolve, continue |
+| Reviewer style suggestion (not a bug) | Reply with justification, resolve, continue |
 | Minor test fix needed | Fix, re-run, continue |
 | Design is clear, implementation is straightforward | Code, test, PR, continue |
 

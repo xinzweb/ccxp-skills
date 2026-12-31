@@ -20,8 +20,8 @@ setup() {
 #!/usr/bin/env bash
 # $STUB_DIR/checks: the `pr checks` rows; checks_rc: its exit; workflow: the one workflow file
 # of the repo (absent: no workflows, HTTP 404); broken: the workflows cannot be read.
-# body: the PR description; body_broken: reading it fails; nodate: no push date and no Copilot comment;
-# threads2: a second page of review threads exists.
+# body: the PR description; body_broken: reading it fails; threads2: a second page of review
+# threads exists.
 case "$*" in
   *"api graphql"*"after=CUR1"*) cat "$STUB_DIR/threads2"; exit 0 ;;
   *"--json baseRefName,headRefOid"*) printf 'main\nabc123\n'; exit 0 ;;
@@ -37,11 +37,8 @@ case "$1 $2" in
   "pr checks")
     cat "$STUB_DIR/checks"; exit "$(cat "$STUB_DIR/checks_rc" 2>/dev/null || echo 0)" ;;
   "api graphql")
-    date='"2025-01-01T00:00:00Z"'; [ -e "$STUB_DIR/nodate" ] && date=null
     page='{"hasNextPage":false,"endCursor":null}'; [ -e "$STUB_DIR/threads2" ] && page='{"hasNextPage":true,"endCursor":"CUR1"}'
-    printf '{"data":{"repository":{"pullRequest":{"reviews":{"nodes":[]},"commits":{"nodes":[{"commit":{"pushedDate":%s}}]},"reviewThreads":{"pageInfo":%s,"nodes":[]}}}}}\n' "$date" "$page" ;;
-  "api /repos/acme-org/acme-repo/issues/42/comments")
-    if [ -e "$STUB_DIR/nodate" ]; then echo '[]'; else echo '[{"user":{"login":"Copilot"},"created_at":"2026-01-02T00:00:00Z"}]'; fi ;;
+    printf '{"data":{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":%s,"nodes":[]}}}}}\n' "$page" ;;
   "pr view")
     if [ -e "$STUB_DIR/body_broken" ]; then echo "gh: Bad gateway (HTTP 502)" >&2; exit 1; fi
     if [ -e "$STUB_DIR/body" ]; then cat "$STUB_DIR/body"; else printf '### Pre-merge\n- [x] done\n'; fi ;;
@@ -232,10 +229,11 @@ _passes() { _gate; [ "$status" -eq 0 ] || { echo "$output"; return 1; }; }
   done
 }
 
-@test "without a push date the gate does not claim Copilot reviewed" {
-  : > "$STUB_DIR/nodate"
+@test "the gate asks for no review and claims none: the thread list is all it reads (T20261231-425455)" {
+  # the stub answers no read of the issue comments, so a gate that still looks for a review fails here
   _passes
-  [[ "$output" != *"Copilot Coding Agent"* ]]
+  [[ "$output" != *Copilot* ]]
+  [[ "$output" != *reviewed* ]]
   [[ "$output" == *"No unresolved review threads"* ]]
 }
 

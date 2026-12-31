@@ -4,8 +4,8 @@
 # Mechanics of the ccxp-agent "CI failure response" (agent-pairing/ci-failure.md, T20261124-395783, d148).
 # Read-only except `record`; no network (the caller runs the one `gh run list` and pipes it in).
 #
-#   plan     stdin: the JSON array of `gh run list --status failure --json databaseId,workflowName,event,
-#            headBranch,createdAt,url`. Keeps default-branch runs, `schedule` runs, `release` events and tag
+#   plan     stdin: the JSON array of the `gh run list --json databaseId,workflowName,event,
+#            headBranch,createdAt,url` listings of ci-failure.md (failure, timed_out, startup_failure). Keeps default-branch runs, `schedule` runs, `release` events and tag
 #            pushes (headBranch like v1.2.3 or 1.2); drops PR-branch runs. Drops runs already handled: the run id
 #            is in the marker file, a context file, the ledger, or an open task file; or a context file carries
 #            both the workflow name and the run's date. Prints, oldest first, "dispatch<TAB>id<TAB>workflow<TAB>url"

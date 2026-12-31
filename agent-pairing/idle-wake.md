@@ -25,7 +25,7 @@ The persona handles a line by the rules it already has, then runs `plan --wake`.
 
 ## What the watcher checks
 
-- **CI**: `gh run list --status failure` through `ci-failures.sh plan` (default branch, schedule, release and tag runs; handled runs dropped).
+- **CI**: `gh run list` for failed, timed out and never started runs through `ci-failures.sh plan` (default branch, schedule, release and tag runs; handled runs dropped).
   - Repos: the one the session acts on, plus `{"repos": ["<path>"]}` of `config.json`; each with the `GH_CONFIG_DIR` of its `.envrc`.
 - **Routines**: `routine-due.sh list` of the working directory (never `claim`; `every:` routines are left out).
 - **Mode, bus, alerts**: `usage-mode.sh`, `bus.sh status` (counts only), and `alerts-due.sh check --peek` with `--alerts`.
@@ -48,7 +48,7 @@ The persona handles a line by the rules it already has, then runs `plan --wake`.
 ## The old way (`[idle-wake]`)
 
 - With the watcher switched off, `plan` prints `schedule <seconds>`; a recorded wake counts as pending until it is due plus 2 minutes.
-- On the `[idle-wake]` wake the persona runs ONLY `alerts-due.sh check` (and the Slack alerts check when it prints a window) and the CI failure detection (one `gh run list --status failure` per repo in scope), then `plan --wake`.
+- On the `[idle-wake]` wake the persona runs ONLY `alerts-due.sh check` (and the Slack alerts check when it prints a window) and the CI failure detection (the listings of `ci-failure.md`, per repo in scope), then `plan --wake`.
 - It never runs the Routines due check or the repo-freshness fetch there, and never replies to the owner just to say nothing happened.
 
 ## Opt-out and knobs
