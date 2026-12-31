@@ -1,12 +1,12 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: self-check 2026-12-30
 type: bug
 description: "Gaps in /check skills before it runs by itself each quarter"
-claimed_by: cc1-9f320372:ff474736d947c461
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-28
 ---
 
@@ -89,3 +89,15 @@ scheduled: 2026-12-28
 
 - The quarterly self-check reads the Go `gh` shim, the HUD web page and the skill-ask list too, and names any shipped file it did not give to a reviewer.
 - It files no task from findings nobody proved, keeps your order of tasks within one severity, and the example routine runs it once per profile, not once per repo.
+
+## Closed (2026-12-31)
+
+- Shipped in the pull request that carries this note: all thirteen bullets, plus what a fresh agent could not follow when it tried the verb and what a review found. No version bump here.
+- The trial was `--only _files,journal-compact --dry-run`: it reached step 7 and filed nothing. A full run with the new text has not been made, and the added sentences were not tried again cold.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no as a skill; each scan and gate fault had a red test before its mend
+- Verification (`/check done`): by hand, the affected bats files, the trial run and CI on the pull request
+- Diagnosing bugs (`/diagnose`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): no as a skill; an independent review, its two findings mended
