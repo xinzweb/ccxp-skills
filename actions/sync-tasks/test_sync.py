@@ -1527,6 +1527,13 @@ class BuildIpmIndexTests(unittest.TestCase):
             index = sync.build_ipm_index()
         self.assertEqual(index["2026-06-29"]["issue"], 100)
 
+    def test_a_note_below_the_marker_does_not_make_a_second_issue(self):
+        body = sync.ipm_issue_body("dev/JOURNAL/2026-06-29-ipm-weekly.md", "2026-06-29")
+        payload = json.dumps([{"number": 5, "id": "I_5", "title": "x",
+                               "body": body.replace("\n", "\r\n") + "\r\n\r\nnote by a person"}])
+        with patch.object(sync, "gh", return_value=self._gh_result(payload)):
+            self.assertEqual(sync.build_ipm_index()["2026-06-29"]["issue"], 5)
+
     def test_an_issue_that_only_quotes_the_marker_is_left_alone(self):
         payload = json.dumps([{"number": 9, "id": "I_9", "title": "x",
                                "body": "why is <!-- ipm:2026-06-29 --> in the body?"}])

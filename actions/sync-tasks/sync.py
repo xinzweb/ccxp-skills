@@ -76,6 +76,7 @@ _LEGACY_FIRST_LINE_RE = re.compile(
     r"\*\*Task file\*\*: \[[^\]]*\]\(https://github\.com/[^)\s]+/blob/[^/\s]+/"
     r"(dev/(?:TODO|PARKING|JOURNAL)/[^)\s]+\.md)\)")
 _LEGACY_SENTENCE = "This Issue is a thin pointer to the task file (canonical source)."
+_IPM_SENTENCE = "This Issue is a thin pointer to the iteration's weekly-focus plan"
 ISSUE_LIST_CAP = 10000
 
 
@@ -151,19 +152,33 @@ def build_index():
     return index
 
 
+def _parse_ipm_date(body):
+    """The date of a mirrored IPM Issue, else None: the marker as the last line,
+    or, when somebody wrote below it, the generated text with its marker line."""
+    lines = [ln.strip() for ln in (body or "").strip().splitlines()]
+    if not lines:
+        return None
+    generated = (lines[0].startswith("**IPM file**: [")
+                 and any(ln.startswith(_IPM_SENTENCE) for ln in lines))
+    for line in (lines if generated else lines[-1:]):
+        m = IPM_MARKER_RE.fullmatch(line)
+        if m:
+            return m.group(1)
+    return None
+
+
 def build_ipm_index():
     """Derive {ipm_date: {issue, node_id}} the same way build_index() derives
-    the task map — the <!-- ipm:DATE --> marker ipm_issue_body() writes as the
-    last line. A separate index (not folded into build_index()) because IPM
+    the task map — the <!-- ipm:DATE --> marker ipm_issue_body() writes
+    (_parse_ipm_date). A separate index (not folded into build_index()) because IPM
     issues key on Monday date, not a task id, and only ever live in
     dev/JOURNAL/ — no PARKING/TODO lifecycle, so no Project-item lookup is
     needed up front (ensure_ipm_on_project() resolves it lazily)."""
     index = {}
     for iss in list_issues():
-        lines = (iss.get("body") or "").strip().splitlines()
-        m = IPM_MARKER_RE.fullmatch(lines[-1].strip()) if lines else None
-        if m:
-            index.setdefault(m.group(1), {"issue": iss["number"], "node_id": iss.get("id")})
+        date = _parse_ipm_date(iss.get("body"))
+        if date:
+            index.setdefault(date, {"issue": iss["number"], "node_id": iss.get("id")})
     log(f"ipm-index: derived {len(index)} date→issue entries from GitHub")
     return index
 
