@@ -13,6 +13,7 @@
 #   self-isolate.sh release <path>           remove the worktree (and its branch when empty and unpushed); no-op when already gone.
 #                                            A worktree that holds a file or commit found nowhere else stays (exit 0, one
 #                                            line says what and where: only-here.sh); git-ignored files go to the Trash.
+#                                            A main working tree (the clone itself) is never removed (exit 1).
 #
 # Path: <repo-root>/.claude/worktrees/t<id>-<slug> (same name T20261211-255564 adopts).
 # Env: WS_NO_ISOLATE=1 or DRIVE_NO_ISOLATE=1 opts out (interactive, or a caller that
@@ -147,6 +148,11 @@ function ws_release() {
   fi
   local branch=""
   if [[ -d "$path" ]] && _ws_registered "$root" "$path"; then
+    # the list of worktrees names the main one too: that is the clone itself, never to be removed
+    if [[ "$(git -C "$path" rev-parse --path-format=absolute --git-dir)" == "$(git -C "$path" rev-parse --path-format=absolute --git-common-dir)" ]]; then
+      echo "ws_release: kept $path: it is a main working tree, not a linked worktree" >&2
+      return 1
+    fi
     local why
     if ! why="$(oh_worktree "$path")"; then
       echo "ws_release: kept $path: $why" >&2

@@ -110,6 +110,22 @@ setup() {
   [ "$(git worktree list | wc -l)" -eq 1 ]
 }
 
+@test "release refuses a main clone, ignored files and all, and moves nothing (T20261231-959746)" {
+  printf '#!/usr/bin/env bash\necho "$*" >> "%s"\nexit 1\n' "$BATS_TEST_TMPDIR/trash.log" > "$BATS_TEST_TMPDIR/trash-stub.sh"
+  echo secret.txt >> "$CLONE/.git/info/exclude"
+  echo x > "$CLONE/secret.txt"
+  cd "$CLONE"
+  p="$(bash "$SI" acquire T1 demo 2>/dev/null)"
+  for from in "$CLONE" "$p"; do
+    cd "$from"
+    run env CCXP_TRASH_SH="$BATS_TEST_TMPDIR/trash-stub.sh" bash "$SI" release "$CLONE"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"main working tree"* ]]
+    [ ! -e "$BATS_TEST_TMPDIR/trash.log" ]
+    [ -f "$CLONE/a.txt" ] && [ -d "$p" ]
+  done
+}
+
 @test "release is idempotent" {
   cd "$CLONE"
   p="$(bash "$SI" acquire T1 demo 2>/dev/null)"
