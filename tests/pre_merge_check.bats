@@ -20,7 +20,10 @@ setup() {
 #!/usr/bin/env bash
 # $STUB_DIR/checks: the `pr checks` rows; checks_rc: its exit; workflow: the one workflow file
 # of the repo (absent: no workflows, HTTP 404); broken: the workflows cannot be read.
+# body: the PR description; body_broken: reading it fails; nodate: no push date and no Copilot comment;
+# threads2: a second page of review threads exists.
 case "$*" in
+  *"api graphql"*"after=CUR1"*) cat "$STUB_DIR/threads2"; exit 0 ;;
   *"--json baseRefName,headRefOid"*) printf 'main\nabc123\n'; exit 0 ;;
   *"contents/.github/workflows/tests.yml"*) cat "$STUB_DIR/workflow"; exit 0 ;;
   *"contents/.github/workflows"*)
@@ -34,18 +37,14 @@ case "$1 $2" in
   "pr checks")
     cat "$STUB_DIR/checks"; exit "$(cat "$STUB_DIR/checks_rc" 2>/dev/null || echo 0)" ;;
   "api graphql")
-    cat <<'JSON'
-{"data":{"repository":{"pullRequest":{
-  "reviews":{"nodes":[]},
-  "commits":{"nodes":[{"commit":{"pushedDate":"2025-01-01T00:00:00Z"}}]},
-  "reviewThreads":{"nodes":[]}
-}}}}
-JSON
-    ;;
+    date='"2025-01-01T00:00:00Z"'; [ -e "$STUB_DIR/nodate" ] && date=null
+    page='{"hasNextPage":false,"endCursor":null}'; [ -e "$STUB_DIR/threads2" ] && page='{"hasNextPage":true,"endCursor":"CUR1"}'
+    printf '{"data":{"repository":{"pullRequest":{"reviews":{"nodes":[]},"commits":{"nodes":[{"commit":{"pushedDate":%s}}]},"reviewThreads":{"pageInfo":%s,"nodes":[]}}}}}\n' "$date" "$page" ;;
   "api /repos/acme-org/acme-repo/issues/42/comments")
-    echo '[{"user":{"login":"Copilot"},"created_at":"2026-01-02T00:00:00Z"}]' ;;
+    if [ -e "$STUB_DIR/nodate" ]; then echo '[]'; else echo '[{"user":{"login":"Copilot"},"created_at":"2026-01-02T00:00:00Z"}]'; fi ;;
   "pr view")
-    printf '### Pre-merge\n- [x] done\n' ;;
+    if [ -e "$STUB_DIR/body_broken" ]; then echo "gh: Bad gateway (HTTP 502)" >&2; exit 1; fi
+    if [ -e "$STUB_DIR/body" ]; then cat "$STUB_DIR/body"; else printf '### Pre-merge\n- [x] done\n'; fi ;;
   *)
     echo "unhandled gh-stub invocation: $*" >&2
     exit 1 ;;
@@ -127,4 +126,93 @@ _none() { echo "no checks reported on the 'topic' branch" > "$STUB_DIR/checks"; 
   _gate
   [ "$status" -eq 1 ]
   [[ "$output" == *"Failed to get CI status"* ]]
+}
+
+# ── could not read, could not run or did not look is never a pass (T20261230-204727) ──
+
+_body() { printf -- "$1" > "$STUB_DIR/body"; }
+_blocked() { _gate; [ "$status" -eq 1 ] && [[ "$output" == *"$1"* ]]; }
+_passes() { _gate; [ "$status" -eq 0 ] || { echo "$output"; return 1; }; }
+
+@test "a PR description that cannot be read blocks the merge" {
+  : > "$STUB_DIR/body_broken"
+  _blocked "Cannot read the PR description"
+}
+
+@test "a passing check whose name or link says fail or pending does not block" {
+  printf 'test-failover\tpass\t1s\thttps://x/failover\npending-queue-test\tpass\t1s\thttps://x/pending\nfail-fast\tskipping\t0\thttps://x/y\n' > "$STUB_DIR/checks"
+  _passes
+}
+
+@test "the state column blocks: fail, pending, and a state the gate does not know" {
+  printf 'unit\tfail\t1s\tu\n' > "$STUB_DIR/checks"; echo 1 > "$STUB_DIR/checks_rc"
+  _blocked "CI has failures"
+  printf 'unit\tpending\t0\tu\n' > "$STUB_DIR/checks"; echo 8 > "$STUB_DIR/checks_rc"
+  _blocked "CI still pending"
+  printf 'unit\tmystery\t0\tu\n' > "$STUB_DIR/checks"; echo 0 > "$STUB_DIR/checks_rc"
+  _blocked "unknown check state"
+}
+
+@test "an empty check list with exit 0 is not a pass" {
+  : > "$STUB_DIR/checks"
+  _blocked "Failed to get CI status"
+}
+
+@test "gh pr checks failing although every row passed is not a pass" {
+  echo 1 > "$STUB_DIR/checks_rc"
+  _blocked "gh pr checks exited 1"
+}
+
+@test "unchecked items count when indented, numbered, or written with * or +" {
+  local item
+  for item in '- [x] a\n  - [ ] nested' '* [ ] star' '+ [ ] plus' '1. [ ] numbered' '\t- [ ] tabbed' '- [ ] plain'; do
+    _body "### Pre-merge\n$item\n"
+    _blocked "1 unchecked pre-merge item" || { echo "passed: $item"; return 1; }
+  done
+}
+
+@test "an unchecked item after a mere mention of a section heading still counts" {
+  _body '- [ ] to do\n\nsee the ### Pre-merge part below\n'
+  _blocked "1 unchecked pre-merge item"
+  _body '### Pre-merge\n- [x] a\n\nnothing goes under ### Post-merge here\n- [ ] still to do\n### Post-merge\n- [ ] later\n'
+  _blocked "1 unchecked pre-merge item"
+}
+
+@test "post-merge items do not block" {
+  _body '### Pre-merge\n- [x] a\n### Post-merge\n- [ ] later\n  * [ ] later too\n'
+  _passes
+}
+
+@test "examples in fenced code and HTML comments are not items" {
+  _body '### Pre-merge\r\n- [x] a\r\n\r\n```md\r\n- [ ] example\r\n### Post-merge\r\n```\r\n  ~~~~\r\n  * [ ] example\r\n  ~~~~\r\n<!-- - [ ] old -->\r\n<!--\r\n- [ ] template hint\r\n-->\r\n'
+  _passes
+}
+
+@test "a fenced heading does not end the pre-merge part" {
+  _body '### Pre-merge\n```\n### Post-merge\n```\n- [ ] still to do\n'
+  _blocked "1 unchecked pre-merge item"
+}
+
+@test "an unclosed fence or comment hides nothing from the gate" {
+  _body '### Pre-merge\n```\n- [ ] hidden\n'
+  _blocked "1 unchecked pre-merge item"
+  _body '### Pre-merge\n<!--\n- [ ] hidden\n'
+  _blocked "1 unchecked pre-merge item"
+  _body '### Pre-merge\nthe marker <!-- starts a comment\n- [ ] to do\n-->\n'
+  _blocked "1 unchecked pre-merge item"
+}
+
+@test "without a push date the gate does not claim Copilot reviewed" {
+  : > "$STUB_DIR/nodate"
+  _passes
+  [[ "$output" != *"Copilot Coding Agent"* ]]
+  [[ "$output" == *"No unresolved review threads"* ]]
+}
+
+@test "review threads past the first page are read" {
+  printf '{"data":{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":false},"nodes":[{"isResolved":false}]}}}}}\n' > "$STUB_DIR/threads2"
+  _blocked "1 unresolved comment"
+  echo 'not json' > "$STUB_DIR/threads2"
+  _gate
+  [ "$status" -ne 0 ]
 }

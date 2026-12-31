@@ -10,11 +10,15 @@
 # Repo is auto-detected from cwd via `gh repo view`. Override with REPO env var:
 #   REPO=your-org/other-repo bash .../pre-merge-check.sh 42
 #
+# A check that could not read, could not run or did not look blocks: it is never a pass.
+#
 # Checks:
-#   1. CI green: no failed, pending or cancelled check; a repo whose pipeline has an
-#      `all-tests` job also needs that check to have passed ("no checks" is then not a pass)
-#   2. Copilot has reviewed since latest push + all comments resolved
-#   3. All pre-merge test plan items checked
+#   1. CI green, read from the state column of `gh pr checks` only: no failed, pending, cancelled or
+#      unknown state; a repo whose pipeline has an `all-tests` job also needs that check to have
+#      passed ("no checks" is then not a pass)
+#   2. Copilot has reviewed since latest push (only where GitHub gives a push date) + no unresolved
+#      review thread
+#   3. The PR description was read and no pre-merge test plan item is unchecked
 #
 set -euo pipefail
 
@@ -66,34 +70,94 @@ function has-all-tests-job() {
   echo no
 }
 
+# Stdin: the PR description. Prints each unchecked task item of its pre-merge part: `[ ]` after -, *, +
+# or a number, at any indent. That part runs from a `### Pre-merge` heading to `### Post-merge` (no
+# Pre-merge heading: the whole text). Fenced code and HTML comments hold no items and no headings;
+# one that is never closed is read as ordinary text (better a refusal than an item nobody saw).
+function unchecked-items() {
+  LC_ALL=C awk '
+    function take(line) {
+      if (line !~ /^[[:space:]]*([-*+]|[0-9]+[.)])[[:space:]]+\[[[:space:]]\]/) return
+      all[++na] = line
+      if (insec) sec[++ns] = line
+    }
+    { sub(/\r$/, "") }
+    infence {
+      if ($0 ~ /^[[:space:]]*(```+|~~~+)[[:space:]]*$/) {
+        ind = match($0, /[^[:space:]]/) - 1; m = $0; gsub(/[[:space:]]/, "", m)
+        if (substr(m, 1, 1) == fc && length(m) >= fn && ind <= find + 3) { infence = 0; next }
+      }
+      held[++nh] = $0; next
+    }
+    incom {
+      i = index($0, "-->")
+      if (i == 0) { held[++nh] = $0; next }
+      incom = 0; $0 = substr($0, i + 3)
+    }
+    match($0, /^[[:space:]]*(([-*+]|[0-9]+[.)])[[:space:]]+)?(```+|~~~+)/) {
+      head = substr($0, RSTART, RLENGTH); rest = substr($0, RSTART + RLENGTH)
+      m = head; sub(/^[^`~]*/, "", m); c = substr(m, 1, 1)
+      # a backtick fence has no backtick in its info string: ```x``` is inline code
+      if (!(c == "`" && index(rest, "`") > 0)) {
+        infence = 1; fc = c; fn = length(m); find = length(head) - length(m); nh = 0; next
+      }
+    }
+    {
+      # comments that open and close on this line; only one that starts a line runs on to later lines
+      while ((i = index($0, "<!--")) > 0 && (j = index(substr($0, i + 4), "-->")) > 0)
+        $0 = substr($0, 1, i - 1) substr($0, i + 4 + j + 2)
+      if ($0 ~ /^[[:space:]]*<!--/) { incom = 1; nh = 0; next }
+    }
+    /^ ? ? ?###+[[:space:]]+Pre-merge/ { insec = 1; seen = 1; next }
+    /^###[[:space:]]+Post-merge/ { insec = 0; next }
+    { take($0) }
+    END {
+      if (infence || incom) for (k = 1; k <= nh; k++) take(held[k])
+      if (seen) { for (k = 1; k <= ns; k++) print sec[k] } else { for (k = 1; k <= na; k++) print all[k] }
+    }
+  '
+}
+
 # ── 1. CI green ──────────────────────────────────────────────────────────────
 
 echo ""
 echo "1. CI status..."
+CI_EXIT=0
 CI_OUTPUT=$("$GH_SH" pr checks "$PR" --repo "$REPO" 2>&1) || CI_EXIT=$?
-CI_EXIT=${CI_EXIT:-0}
-# The state column of `gh pr checks` (name, state, time, link). A cancelled check is "cancel",
-# which the word greps below do not see.
+# The state column of `gh pr checks` (name, state, time, link): pass, fail, pending, skipping or
+# cancel. Only that column decides: a check's name or link may say anything.
 CI_STATES="$(awk -F'\t' 'NF > 1 { print $2 }' <<<"$CI_OUTPUT")"
-if [ "$CI_EXIT" -ne 0 ] && { [ -z "$CI_OUTPUT" ] || { [ -z "$CI_STATES" ] && ! grep -q "no checks reported" <<<"$CI_OUTPUT"; }; }; then
-  echo "  ❌ Failed to get CI status (API error?)"
-  ERRORS=$((ERRORS + 1))
+# The rows of one state, for the report.
+function ci-rows() { awk -F'\t' -v s="$1" 'NF > 1 && $2 == s { print "     " $0 }' <<<"$CI_OUTPUT"; }
 # `grep -q PATTERN <<<"$VAR"`, not `echo "$VAR" | grep -q PATTERN`: under
-# `set -o pipefail` (line 18), a `grep -q` that matches early can SIGPIPE the
+# `set -o pipefail`, a `grep -q` that matches early can SIGPIPE the
 # `echo` subprocess mid-write on a large enough $VAR, and pipefail then
 # reports that SIGPIPE (141) as the whole pipeline's exit status instead of
 # grep's real one — found and fixed the same bug class in design-score's
 # score.sh (2026-07-21); a here-string has no live producer process to SIGPIPE.
-elif grep -q "fail" <<<"$CI_OUTPUT"; then
-  echo "  ❌ CI has failures:"
-  echo "$CI_OUTPUT" | grep "fail" | sed 's/^/     /'
+if [ -z "$CI_STATES" ] && ! grep -q "no checks reported" <<<"$CI_OUTPUT"; then
+  echo "  ❌ Failed to get CI status (API error?): no check list and no \"no checks reported\""
+  head -n 3 <<<"$CI_OUTPUT" | sed 's/^/     /'
   ERRORS=$((ERRORS + 1))
-elif grep -q "pending" <<<"$CI_OUTPUT"; then
+elif grep -qx "fail" <<<"$CI_STATES"; then
+  echo "  ❌ CI has failures:"
+  ci-rows fail
+  ERRORS=$((ERRORS + 1))
+elif grep -qx "pending" <<<"$CI_STATES"; then
   echo "  ❌ CI still pending:"
-  echo "$CI_OUTPUT" | grep "pending" | sed 's/^/     /'
+  ci-rows pending
   ERRORS=$((ERRORS + 1))
 elif grep -qx "cancel" <<<"$CI_STATES"; then
-  echo "  ❌ CI has cancelled checks"
+  echo "  ❌ CI has cancelled checks:"
+  ci-rows cancel
+  ERRORS=$((ERRORS + 1))
+elif [ -n "$CI_STATES" ] && grep -qvxE "pass|skipping" <<<"$CI_STATES"; then
+  echo "  ❌ CI has an unknown check state (see: gh pr checks ${PR}):"
+  awk -F'\t' 'NF > 1 && $2 != "pass" && $2 != "skipping" { print "     " $0 }' <<<"$CI_OUTPUT"
+  ERRORS=$((ERRORS + 1))
+elif [ -n "$CI_STATES" ] && [ "$CI_EXIT" -ne 0 ]; then
+  echo "  ❌ gh pr checks exited ${CI_EXIT} although no listed check failed or is pending: run the gate again"
+  grep -v "$(printf '\t')" <<<"$CI_OUTPUT" | head -n 3 | sed 's/^/     /' || true
   ERRORS=$((ERRORS + 1))
 else
   ALL_TESTS="$(awk -F'\t' '$1 == "all-tests" { print $2 }' <<<"$CI_OUTPUT")"
@@ -108,7 +172,7 @@ else
   elif [ "$REQUIRED" = yes ]; then
     echo "  ❌ No all-tests check for this head: the test workflow has not started or not finished (wait; if it never starts, rebase or push)"
     ERRORS=$((ERRORS + 1))
-  elif grep -q "no checks reported" <<<"$CI_OUTPUT"; then
+  elif [ -z "$CI_STATES" ]; then
     echo "  ✅ No CI checks (docs-only PR)"
   else
     echo "  ✅ All CI checks pass"
@@ -138,6 +202,7 @@ if ! command -v jq >/dev/null 2>&1; then
   echo "  ❌ Review check requires 'jq' but it is not installed"
   ERRORS=$((ERRORS + 1))
 else
+  REVIEW_EXIT=0 COMMENTS_EXIT=0
   REVIEW_JSON=$("$GH_SH" api graphql \
     -f owner="$OWNER" -f name="$NAME" -F number="$PR" \
     -f query='
@@ -151,18 +216,17 @@ else
             nodes { commit { pushedDate } }
           }
           reviewThreads(first: 100) {
+            pageInfo { hasNextPage endCursor }
             nodes { isResolved }
           }
         }
       }
     }' 2>&1) || REVIEW_EXIT=$?
-  REVIEW_EXIT=${REVIEW_EXIT:-0}
 
   # Separately fetch issue comments (Coding Agent posts here, not in `reviews`).
   COMMENTS_JSON=$("$GH_SH" api \
     "/repos/${OWNER}/${NAME}/issues/${PR}/comments" \
     --paginate 2>&1) || COMMENTS_EXIT=$?
-  COMMENTS_EXIT=${COMMENTS_EXIT:-0}
 
   if [ "$REVIEW_EXIT" -ne 0 ] || grep -q '"errors"' <<<"$REVIEW_JSON"; then
     echo "  ❌ Failed to query review state (API error)"
@@ -193,6 +257,25 @@ else
 
     UNRESOLVED=$(echo "$REVIEW_JSON" | jq '[.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved == false)] | length')
 
+    # Every further page of threads: a thread nobody read is not a resolved one.
+    MORE=$(echo "$REVIEW_JSON" | jq -r '.data.repository.pullRequest.reviewThreads.pageInfo.hasNextPage // false')
+    CURSOR=$(echo "$REVIEW_JSON" | jq -r '.data.repository.pullRequest.reviewThreads.pageInfo.endCursor // ""')
+    while [ "$MORE" = true ] && [[ "$UNRESOLVED" =~ ^[0-9]+$ ]]; do
+      if ! PAGE=$("$GH_SH" api graphql -f owner="$OWNER" -f name="$NAME" -F number="$PR" -f after="$CURSOR" -f query='
+        query($owner: String!, $name: String!, $number: Int!, $after: String) {
+          repository(owner: $owner, name: $name) { pullRequest(number: $number) {
+            reviewThreads(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { isResolved } } } } }') \
+        || ! COUNT=$(jq -e '[.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved == false)] | length' <<<"$PAGE"); then
+        UNRESOLVED=unread
+        break
+      fi
+      UNRESOLVED=$((UNRESOLVED + COUNT))
+      MORE=$(jq -r '.data.repository.pullRequest.reviewThreads.pageInfo.hasNextPage // false' <<<"$PAGE")
+      NEXT=$(jq -r '.data.repository.pullRequest.reviewThreads.pageInfo.endCursor // ""' <<<"$PAGE")
+      [ "$MORE" != true ] || [ "$NEXT" != "$CURSOR" ] || { UNRESOLVED=unread; break; }
+      CURSOR="$NEXT"
+    done
+
     if [ "${COPILOT_REVIEWED_AFTER_PUSH:-0}" -eq 0 ] && [ -n "$LAST_PUSH" ]; then
       echo "  ❌ Copilot has not reviewed since latest push (${LAST_PUSH})"
       echo "    Wait a few minutes for Copilot to finish, then re-run."
@@ -207,8 +290,10 @@ else
     else
       if [ "$FORMAL_COPILOT_REVIEWS" -gt 0 ]; then
         echo "  ✅ All comments resolved (Copilot Code Review)"
-      else
+      elif [ "$CODING_AGENT_COMMENTS" -gt 0 ]; then
         echo "  ✅ All comments resolved (Copilot Coding Agent)"
+      else
+        echo "  ✅ No unresolved review threads (GitHub gives no push date: whether anyone reviewed is not checked here)"
       fi
     fi
   fi
@@ -218,24 +303,19 @@ fi
 
 echo ""
 echo "3. Test plan..."
-BODY=$("$GH_SH" pr view "$PR" --repo "$REPO" --json body --jq '.body' 2>/dev/null || echo "")
-
-if grep -q '^### Post-merge' <<<"$BODY"; then
-  PRE_MERGE_SECTION=$(echo "$BODY" | sed -n '/### Pre-merge/,/### Post-merge/{/### Post-merge/d;p;}')
-else
-  PRE_MERGE_SECTION=$(echo "$BODY" | sed -n '/### Pre-merge/,$p')
-fi
-if [ -z "$PRE_MERGE_SECTION" ]; then
-  PRE_MERGE_SECTION="$BODY"
-fi
-
-UNCHECKED=$(echo "$PRE_MERGE_SECTION" | grep -c '^\- \[ \]' || true)
-if [ "$UNCHECKED" -gt 0 ]; then
-  echo "  ❌ ${UNCHECKED} unchecked pre-merge item(s):"
-  echo "$PRE_MERGE_SECTION" | grep '^\- \[ \]' | sed 's/^/     /'
+if ! BODY=$("$GH_SH" pr view "$PR" --repo "$REPO" --json body --jq '.body'); then
+  echo "  ❌ Cannot read the PR description, so cannot tell whether the test plan is done: run the gate again"
+  ERRORS=$((ERRORS + 1))
+elif ! ITEMS=$(unchecked-items <<<"$BODY"); then
+  echo "  ❌ Cannot parse the PR description, so cannot tell whether the test plan is done"
+  ERRORS=$((ERRORS + 1))
+elif [ -n "$ITEMS" ]; then
+  echo "  ❌ $(grep -c '' <<<"$ITEMS") unchecked pre-merge item(s):"
+  sed 's/^/     /' <<<"$ITEMS"
+  echo "     Do each and tick its box on the PR. An example belongs in a fenced code block; a step for after the merge under '### Post-merge'."
   ERRORS=$((ERRORS + 1))
 else
-  echo "  ✅ All pre-merge items checked"
+  echo "  ✅ No unchecked pre-merge item"
 fi
 
 # ── Summary ──────────────────────────────────────────────────────────────────
