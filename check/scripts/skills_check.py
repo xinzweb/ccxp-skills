@@ -422,12 +422,17 @@ class Scan:
                 and not (self.repo / s / "evals" / "evals.json").is_file()]
 
     def check_feedback(self):
-        rel = "dev/quality/skill-feedback.jsonl"
-        for n, item in enumerate(read_jsonl(self.repo / rel), 1):
-            unit = str(item.get("skill") or "")
-            if item.get("status") == "open" and (not self.only or unit in self.only):
-                self.add("open-feedback", unit, rel, n, "open feedback %s on /%s" % (item.get("id"), unit), "medium",
-                         str(item.get("note") or ""))
+        profile = profile_dir()
+        logs = [("dev/quality/skill-feedback.jsonl", self.repo / "dev" / "quality" / "skill-feedback.jsonl")]
+        if profile:   # where an installed plugin logs (skill_records.py)
+            logs.append(("ccxp-skill-quality/skill-feedback.jsonl",
+                         Path(profile) / "ccxp-skill-quality" / "skill-feedback.jsonl"))
+        for rel, path in logs:
+            for n, item in enumerate(read_jsonl(path), 1):
+                unit = str(item.get("skill") or "")
+                if item.get("status") == "open" and (not self.only or unit in self.only):
+                    self.add("open-feedback", unit, rel, n, "open feedback %s on /%s" % (item.get("id"), unit), "medium",
+                             str(item.get("note") or ""))
 
     def run(self):
         self.check_loads()

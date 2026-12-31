@@ -10,7 +10,7 @@ Usage:
   skill_eval.py SKILL [--runs N] [--case ID] [--model M] [--record]
   skill_eval.py --grade TRANSCRIPT --evals EVALS_JSON --case ID [--workdir D]
 
---record appends a summary line to dev/quality/skill-evals.jsonl (read by
+--record appends a summary line to skill-evals.jsonl (skill_records.py; read by
 skill_score.py's maturity ladder). --grade re-grades a saved transcript
 offline — how the grader itself is unit-tested.
 
@@ -46,6 +46,8 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+
+import skill_records
 
 REPO = Path(__file__).resolve().parents[2]
 PASS_THRESHOLD = 0.9
@@ -297,7 +299,8 @@ def main(argv=None):
     summary = summarize(a.skill, report, a.model)
     print(json.dumps(summary, indent=2))
     if a.record and not a.case:
-        log = REPO / "dev" / "quality" / "skill-evals.jsonl"
+        log = skill_records.records_dir(REPO) / "skill-evals.jsonl"
+        log.parent.mkdir(parents=True, exist_ok=True)
         with log.open("a", encoding="utf-8") as f:
             f.write(json.dumps(summary) + "\n")
     return 0 if all(c["pass"] for c in report) else 1

@@ -35,6 +35,8 @@ from pathlib import Path
 
 import yaml
 
+import skill_records
+
 NEW_SKILL_FLOOR = 70
 # Context-window budget for the SKILL.md body (bytes; ~4 bytes/token).
 SIZE_FULL_BYTES = 8 * 1024    # full marks at or under ~2k tokens
@@ -220,7 +222,7 @@ def read_jsonl(path):
 
 def maturity(skill_dir, repo, score):
     name = Path(skill_dir).name
-    q = Path(repo) / "dev" / "quality"
+    q = skill_records.records_dir(repo)
     if score < 60:
         return LEVELS[0]
     if len(eval_cases(skill_dir)) < 3:

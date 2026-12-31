@@ -415,3 +415,11 @@ later() { python3 "$SC" scan --repo "$R" --date 2027-07-01 --out "$BATS_TEST_TMP
   scan
   [ "$(q '.lessons.open')" = 1 ]
 }
+
+@test "open feedback that an installed plugin logged in the profile is found too (T20261230-172672)" {
+  mkdir -p "$CCXP_PROFILE_DIR/ccxp-skill-quality"
+  printf '{"id":"F0001","skill":"good","status":"open","note":"it skipped a step"}\n' \
+    >"$CCXP_PROFILE_DIR/ccxp-skill-quality/skill-feedback.jsonl"
+  scan
+  [[ "$(found)" == *"medium open-feedback ccxp-skill-quality/skill-feedback.jsonl open feedback F0001 on /good"* ]]
+}

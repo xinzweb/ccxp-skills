@@ -176,6 +176,36 @@ _jc_build_digest() {
   fi
 }
 
+_jc_merge_digest() {
+  # $1 digest path  $2 n  $3 new task rows  $4 new other files. Prints the digest that is there with them added:
+  # every line of it stays. Exit 3 when its count, table or list cannot be found.
+  ROWS="$3" OTHER="$4" awk -v add="$2" '
+    function rows() { if (ENVIRON["ROWS"] != "") print ENVIRON["ROWS"]; rows_done = 1 }
+    function others(   i, n, f) {
+      n = split(ENVIRON["OTHER"], f, "\n")
+      for (i = 1; i <= n; i++) if (f[i] != "") print "- " f[i]
+      others_done = 1
+    }
+    sec == "tasks" && sep && !rows_done && !/^\|/ { rows() }
+    sec == "others" && !others_done && !/^- / { others() }
+    /^\*\*Files archived\*\*: [0-9]+/ && !counted {
+      match($0, /[0-9]+/)
+      $0 = substr($0, 1, RSTART - 1) (substr($0, RSTART, RLENGTH) + add) substr($0, RSTART + RLENGTH)
+      counted = 1
+    }
+    /^### Tasks closed this month/ { sec = "tasks" }
+    /^### Other files archived this month/ { sec = "others"; print; next }
+    /^## / || (/^### / && !/^### Tasks closed/) { sec = "" }
+    sec == "tasks" && /^\|-/ { sep = 1 }
+    { print }
+    END {
+      if (sec == "tasks" && sep && !rows_done) rows()
+      if (sec == "others" && !others_done) others()
+      if (!(counted && rows_done && others_done)) exit 3
+    }
+  ' "$1"
+}
+
 _jc_run() {
   local month="$1" repo_root="$2" dry_run="$3"
 
@@ -234,7 +264,15 @@ _jc_run() {
   fi
 
   local digest
-  digest="$(_jc_build_digest "$month" "$n" "$task_rows" "$other_files")"
+  if [ -f "$digest_path" ]; then
+    # Files that landed after the month was compacted are added to its digest, before any of them moves.
+    digest="$(_jc_merge_digest "$digest_path" "$n" "$task_rows" "$other_files")" || {
+      echo "compact.sh: cannot add to $digest_relpath (its 'Files archived' line, task table or other-files list is missing); nothing was moved or written" >&2
+      return 1
+    }
+  else
+    digest="$(_jc_build_digest "$month" "$n" "$task_rows" "$other_files")"
+  fi
 
   if [ "$dry_run" = "1" ]; then
     printf '%s' "$digest"

@@ -338,3 +338,66 @@ EOF
   [ "$status" -eq 0 ]
   [ ! -d "$NOJ/dev" ]
 }
+
+_late_task() {   # <day> <id> <title>
+  printf '# %s: %s\n\n## Closed (2026-11-%s)\nShipped in PR #%s.\n' "$2" "$3" "$1" "$1" \
+    >"$WORK/dev/JOURNAL/2026-11-$1-$2-late.md"
+  commit_dated "2026-11-$1" "close $2"
+}
+
+@test "a second compaction of a month keeps the first rows and the user's own lines (T20261230-172672)" {
+  local digest="$WORK/dev/JOURNAL/2026-11-digest.md"
+  printf '# retro\n' >"$WORK/dev/JOURNAL/2026-11-06-retro.md"
+  _late_task 03 T20261103-000001 First
+  run bash "$SCRIPT" 2026-11 --repo-root "$WORK"
+  [ "$status" -eq 0 ]
+  printf '\n\n## Notes\nwritten by hand\n' >>"$digest"
+  printf '# more\n' >"$WORK/dev/JOURNAL/2026-11-27-more.md"
+  _late_task 28 T20261128-000002 Second
+  run bash "$SCRIPT" 2026-11 --repo-root "$WORK"
+  [ "$status" -eq 0 ]
+  grep -q '^\*\*Files archived\*\*: 4 ' "$digest"
+  grep -q '^| T20261103-000001 |' "$digest"
+  grep -q '^| T20261128-000002 |' "$digest"
+  grep -qx -- '- 2026-11-06-retro.md' "$digest"
+  grep -qx -- '- 2026-11-27-more.md' "$digest"
+  grep -qx 'written by hand' "$digest"
+  # the new row sits in the table, the new file in its list, both above the hand-written part
+  [ "$(grep -n 'T20261128-000002' "$digest" | cut -d: -f1)" -lt "$(grep -n '^### Other files' "$digest" | cut -d: -f1)" ]
+  [ "$(grep -n -x -- '- 2026-11-27-more.md' "$digest" | cut -d: -f1)" -lt "$(grep -n '^## Notes' "$digest" | cut -d: -f1)" ]
+}
+
+@test "a second compaction adds to a digest that had no other files, and to one that had no tasks" {
+  local digest="$WORK/dev/JOURNAL/2026-11-digest.md"
+  _late_task 03 T20261103-000001 First
+  run bash "$SCRIPT" 2026-11 --repo-root "$WORK"
+  printf '# more\n' >"$WORK/dev/JOURNAL/2026-11-27-more.md"
+  commit_dated 2026-11-27 more
+  run bash "$SCRIPT" 2026-11 --repo-root "$WORK"
+  [ "$status" -eq 0 ]
+  grep -q '^| T20261103-000001 |' "$digest"
+  grep -qx -- '- 2026-11-27-more.md' "$digest"
+
+  printf '# only\n' >"$WORK/dev/JOURNAL/2026-10-02-only.md"
+  commit_dated 2026-10-02 only
+  run bash "$SCRIPT" 2026-10 --repo-root "$WORK"
+  printf '# T20261030-000009: Ten\n' >"$WORK/dev/JOURNAL/2026-10-30-T20261030-000009-t.md"
+  commit_dated 2026-10-30 ten
+  run bash "$SCRIPT" 2026-10 --repo-root "$WORK"
+  [ "$status" -eq 0 ]
+  grep -q '^| T20261030-000009 | Ten |' "$WORK/dev/JOURNAL/2026-10-digest.md"
+  grep -qx -- '- 2026-10-02-only.md' "$WORK/dev/JOURNAL/2026-10-digest.md"
+  grep -q '^\*\*Files archived\*\*: 2 ' "$WORK/dev/JOURNAL/2026-10-digest.md"
+}
+
+@test "a digest that cannot be read stops the run before any file moves" {
+  local digest="$WORK/dev/JOURNAL/2026-11-digest.md"
+  printf 'my own notes on November\n' >"$digest"
+  _late_task 03 T20261103-000001 First
+  run bash "$SCRIPT" 2026-11 --repo-root "$WORK"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"2026-11-digest.md"* ]]
+  [ "$(cat "$digest")" = "my own notes on November" ]
+  [ -f "$WORK/dev/JOURNAL/2026-11-03-T20261103-000001-late.md" ]
+  [ ! -d "$WORK/dev/JOURNAL/archive" ]
+}

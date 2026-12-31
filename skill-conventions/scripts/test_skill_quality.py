@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Unit tests for skill_score.py, skill_eval.py (grader only) and
-skill_feedback.py. Run: python3 skill-conventions/scripts/test_skill_quality.py
+"""Unit tests for skill_score.py, skill_eval.py (grader only),
+skill_feedback.py and skill_records.py. Run: python3 skill-conventions/scripts/test_skill_quality.py
 """
 import json
 import os
@@ -393,6 +393,55 @@ class EvalEnvTest(unittest.TestCase):
         self.assertNotIn("SSH_AUTH_SOCK", self.env)
         self.assertIn("IdentitiesOnly=yes", self.env["GIT_SSH_COMMAND"])
         self.assertIn("IdentityFile=/dev/null", self.env["GIT_SSH_COMMAND"])
+
+
+class InstalledRecordsTest(unittest.TestCase):
+    """An update replaces the installed plugin's folder: its records live in the profile (T20261230-172672)."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.profile = Path(self._tmp.name).resolve() / "profile"
+        self.plugin = self.profile / "plugins" / "cache" / "m" / "p" / "1.0.0"
+        scripts = self.plugin / "skill-conventions" / "scripts"
+        shutil.copytree(Path(__file__).resolve().parent, scripts)
+        (self.plugin / "dev" / "quality").mkdir(parents=True)
+        self.records = self.profile / "ccxp-skill-quality"
+        env = patch.dict(os.environ)
+        env.start()
+        self.addCleanup(env.stop)
+        os.environ.pop("CLAUDE_CONFIG_DIR", None)
+        os.environ.pop("SKILL_FEEDBACK_LOG", None)
+
+    def test_feedback_of_an_installed_plugin_goes_to_the_profile(self):
+        script = self.plugin / "skill-conventions" / "scripts" / "skill_feedback.py"
+        subprocess.run(["python3", str(script), "add", "demo", "correction", "x"], check=True,
+                       capture_output=True)
+        self.assertTrue((self.records / "skill-feedback.jsonl").is_file())
+        self.assertFalse((self.plugin / "dev" / "quality" / "skill-feedback.jsonl").exists())
+
+    def test_the_config_dir_wins(self):
+        os.environ["CLAUDE_CONFIG_DIR"] = str(self.profile.parent / "other")
+        script = self.plugin / "skill-conventions" / "scripts" / "skill_feedback.py"
+        subprocess.run(["python3", str(script), "add", "demo", "correction", "x"], check=True,
+                       capture_output=True)
+        self.assertTrue((self.profile.parent / "other" / "ccxp-skill-quality" / "skill-feedback.jsonl").is_file())
+
+    def test_eval_records_go_there_and_the_score_reads_them(self):
+        report = [{"id": "a", "runs": 1, "passed_runs": 1, "pass": True}]
+        summary = {"skill": "demo", "pass_rate": 1.0}
+        with patch.object(skill_eval, "REPO", self.plugin), \
+                patch.object(skill_eval, "run_skill", return_value=report), \
+                patch.object(skill_eval, "summarize", return_value=summary), \
+                patch("builtins.print"):
+            for _ in range(3):
+                skill_eval.main(["demo", "--record"])
+        self.assertEqual(len((self.records / "skill-evals.jsonl").read_text().splitlines()), 3)
+        d = make_repo(self.plugin)
+        (d / "evals").mkdir()
+        (d / "evals" / "evals.json").write_text(json.dumps({"evals": [
+            {"id": i, "assertions": [{"type": "x"}]} for i in "abc"]}))
+        self.assertEqual(skill_score.maturity(d, self.plugin, 90), "L4 Master")
 
 
 if __name__ == "__main__":
