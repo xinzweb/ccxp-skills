@@ -59,6 +59,25 @@ switched() { anchored_session; (cd "$ROOT/here" && bash "$REPOS" switch there >/
   [[ "$output" == "verdict=go phase0=skip repo=$ROOT/there detail="*"work in a fresh clone of it" ]]
 }
 
+# T20261230-204727: the snapshot holds only dev/; whether CI runs the task lint is asked of the repo itself.
+@test "a task of the active repo is lint-frozen only when that repo's workflows run the task lint" {
+  command -v python3 >/dev/null || skip "python3 unavailable"
+  local t="$ROOT/there"
+  sed -i.bak 's/^estimation: 1$/estimation: 1-2h/' "$t"/dev/TODO/T20260101-000002-*.md
+  grep -q '1-2h' "$t"/dev/TODO/T20260101-000002-there.md
+  git -C "$t" add dev/TODO/T20260101-000002-there.md; git -C "$t" commit -qm bad; git -C "$t" push -q origin main
+  switched
+  cd "$ROOT/here"
+  run bash "$PREFLIGHT" T20260101-000002
+  [ "$status" -eq 0 ]
+  mkdir -p "$t/.github/workflows"
+  echo 'uses: acme/x/actions/lint-tasks@main' > "$t/.github/workflows/tests.yml"
+  git -C "$t" add .github; git -C "$t" commit -qm ci; git -C "$t" push -q origin main
+  run bash "$PREFLIGHT" T20260101-000002
+  [ "$status" -eq 11 ]
+  [[ "$output" == "verdict=frozen "* ]]
+}
+
 @test "a bare auto-pick says where the work happens too" {
   switched
   cd "$ROOT/here"

@@ -45,9 +45,18 @@ _lint_frozen_lint_tasks_py() {
 # A claim PR can only be rejected where CI runs the task lint. A git repository whose workflows never
 # do freezes nothing; when the repository cannot be told, the lint decides.
 _lint_frozen_ci_checks() { # <task-file>
-  local root
-  root="$(git -C "$(dirname "$1")" rev-parse --show-toplevel 2>/dev/null)" || return 0
-  grep -rqsE 'lint[-_]tasks|repo-conventions/scripts/lint\.sh' "$root/.github/workflows"
+  local re='lint[-_]tasks|repo-conventions/scripts/lint\.sh' dir note repo sha root rc=0
+  dir="$(dirname "$1")"
+  note="$dir/../../.ccxp-snapshot-of"
+  if [ -r "$note" ]; then   # an active-repo snapshot holds only dev/: ask the repo it was taken from
+    IFS= read -r note < "$note"
+    repo="${note% (*}" sha="${note##* }"
+    git -C "$repo" grep -qE "$re" "${sha%)}" -- .github/workflows 2>/dev/null || rc=$?
+    [ "$rc" != 1 ]          # 1 = no match; anything else cannot be told, and the lint decides
+    return
+  fi
+  root="$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null)" || return 0
+  grep -rqsE "$re" "$root/.github/workflows"
 }
 
 # Extract a T<8>-<6> task id from a path or string; empty if none.
