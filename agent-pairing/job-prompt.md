@@ -9,7 +9,7 @@
 
 ## Job in a clone of its own
 
-- Use it when the user wants the job kept off their clones; the repo-context worktree (item 4 of "Repo context per job") for other repos is what `dispatch.sh` writes into the brief, and same-repo jobs keep `isolation: "worktree"`.
+- Use it when the user wants the job kept off their clones. For another repo `dispatch.sh` writes it into the brief by itself (item 4 of "Repo context per job"); same-repo jobs keep `isolation: "worktree"`.
 - The quoted line in the persona is the whole instruction: `/tmp/job<n>-<repo>`, literal absolute paths, `cd <clone> &&` on every bash command, never the user's own clones, trash the /tmp clone when done, never `rm`.
 
 ## Jobs that file or stage tasks
