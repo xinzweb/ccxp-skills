@@ -139,6 +139,8 @@ function ws_carry() {
 function ws_release() {
   local path="${1:-}"
   [[ -n "$path" ]] || { echo "ws_release: usage: release <path>" >&2; return 2; }
+  # a git hook exports these, and they would override every -C below
+  unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE
   # Run from the worktree's main repo; the caller may be standing inside the path.
   local root
   if git -C "$path" rev-parse --git-common-dir >/dev/null 2>&1; then
@@ -148,8 +150,8 @@ function ws_release() {
   fi
   local branch=""
   if [[ -d "$path" ]] && _ws_registered "$root" "$path"; then
-    # the list of worktrees names the main one too: that is the clone itself, never to be removed
-    if [[ "$(git -C "$path" rev-parse --path-format=absolute --git-dir)" == "$(git -C "$path" rev-parse --path-format=absolute --git-common-dir)" ]]; then
+    # the list of worktrees names the main one too, first: that is the clone itself, never to be removed
+    if [[ "$path" -ef "$root" ]]; then
       echo "ws_release: kept $path: it is a main working tree, not a linked worktree" >&2
       return 1
     fi

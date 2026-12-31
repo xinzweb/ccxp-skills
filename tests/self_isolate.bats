@@ -124,6 +124,21 @@ setup() {
     [ ! -e "$BATS_TEST_TMPDIR/trash.log" ]
     [ -f "$CLONE/a.txt" ] && [ -d "$p" ]
   done
+  # a git hook in a linked worktree exports GIT_DIR, which would answer for the worktree
+  run env GIT_DIR="$CLONE/.git/worktrees/t1-demo" CCXP_TRASH_SH="$BATS_TEST_TMPDIR/trash-stub.sh" bash "$SI" release "$CLONE"
+  [ "$status" -eq 1 ]
+  [ ! -e "$BATS_TEST_TMPDIR/trash.log" ]
+}
+
+@test "release keeps a worktree git cannot read, and does not call it a main one (T20261231-959746)" {
+  cd "$CLONE"
+  p="$BATS_TEST_TMPDIR/outside"
+  git worktree add -q "$p" -b broken
+  echo "gitdir: $BATS_TEST_TMPDIR/nowhere" > "$p/.git"
+  run bash "$SI" release "$p"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"cannot read"* ]] && [[ "$output" != *"main working tree"* ]]
+  [ -d "$p" ]
 }
 
 @test "release is idempotent" {
