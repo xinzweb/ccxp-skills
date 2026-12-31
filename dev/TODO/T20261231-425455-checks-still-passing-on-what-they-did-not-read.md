@@ -1,10 +1,14 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: left over from T20261230-204727
 type: bug
 description: "Checks that still pass on what they did not read"
 related: T20261230-204727
+claimed_by: cc1-9f320372:20543a4f5777c19f
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-28
 ---
 
 # T20261231-425455: Checks that still pass on what they did not read
