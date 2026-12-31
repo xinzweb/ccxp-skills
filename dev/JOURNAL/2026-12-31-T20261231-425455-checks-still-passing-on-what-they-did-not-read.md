@@ -52,7 +52,7 @@ scheduled: 2026-12-28
 
 - Shipped in [PR #982](https://github.com/xinzweb/ccxp-skills/pull/982): four faults mended, the merge gate's review step removed, one deliberate pass above. No version bump here.
 - Not verified: `lint-tasks` was run against local repositories shaped like the ones `actions/checkout` leaves, not on GitHub; the watcher and the standup were run against a stand-in for `gh`.
-- Quality regression (file_loc): the probe compares with the last record, which is another task's files; this task adds a test file and lines to files that were already there.
+- Quality regression (file_loc): the probe compares with the last record, which is another task's files; this task's own `.sh` files went from 1355 to 1316 lines.
 
 ## Skills invoked
 
