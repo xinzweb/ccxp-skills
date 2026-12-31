@@ -99,6 +99,10 @@ _commit() { git add -A && git commit -q -m "$1"; }
   [[ "$output" == *"HIT a.md:3"* ]]
   [[ "$output" == *"HIT a.md:4"* ]]
   [[ "$output" != *"张伟"* ]]
+  printf '我々%s\n%sㅋㅋ\n' "$TERM1" "$TERM1" > b.md
+  _sens
+  [[ "$output" == *"HIT b.md:1"* ]]
+  [[ "$output" == *"HIT b.md:2"* ]]
 }
 
 @test "sensitivity-check: a Latin name stays whole-word next to accented letters and digits" {

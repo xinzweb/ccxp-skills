@@ -16,24 +16,38 @@ set -euo pipefail
 # A quoted value given to a secret-named key, in code or config. Judged match by match, so
 # ordinary text stays quiet: the value needs a letter and a digit and may not be a reference.
 function secrets-check-quoted() {
-  local q="[\"'\`]" open n match name val
+  local q="[\"'\`]" n match matches name val re label
   local key="(password|passwd|passphrase|pwd|secret|token|api[_-]?key|private[_-]?key|access[_-]?key)"
-  open="${key}(s|[_-]?key)?([_-][A-Za-z0-9]+)*[\"']?\\]?[[:space:]]*"
-  open+="(:[[:space:]]*[A-Za-z_]+[[:space:]]*)?(=>|:=|=|:)[[:space:]]*"
-  shopt -s nocasematch
+  # = : := => || ??, a type before the = (TS, Python, Rust, Go), or the next argument of a call
+  local typed=":[[:space:]]*&?[A-Za-z_][]A-Za-z0-9_.|&<>[ ]*=|string[[:space:]]*="
+  local assign="\\\\?[\"']?\\]?[[:space:]]*(=>|:=|=|:|\\|\\||\\?\\?|${typed})"
+  local argument="\\\\?[\"'][[:space:]]*,"
+  re="${key}(s|[_-]?key|[_-]?value)?([_-][A-Za-z0-9]+)*(${assign}|${argument})[[:space:]]*"
+  re+="[bBrRuUfF@]{0,2}\\\\?${q}[^\"'\`[:space:]]{8,}${q}"
+  # grep: 1 is no match; anything else means the text was not read
+  matches="$(printf '%s\n' "$1" | grep -noiE -- "$re")" || [[ $? -eq 1 ]] || return 2
+  # a key that holds a place or a label, not the secret itself
+  label='[_-](file|path|name|env|var|url|uri|field|type|id|prefix|header|regex|pattern|rule|endpoint|expiry|expires'
+  label+='|encoding|model|arn|ref|version|resource|ttl|template|address)([_-]|$)'
+  local variable='^\$([{(]|[A-Za-z_][A-Za-z0-9_]*($|[/:.-]))' path='^/[a-z0-9._~-]+(/|$)'
   while IFS=: read -r n match; do
     [[ -n $n ]] || continue
     name=${match%%[!A-Za-z0-9_-]*}
     val=${match%?}
+    val=${val%\\}
     val=${val##*[\"\'\`]}
-    # a key that holds a place or a label, not the secret itself
-    [[ $name =~ [_-](file|path|name|env|var|url|uri|field|type|id|prefix|header|regex|pattern|rule|endpoint|expiry|expires)([_-]|$) ]] && continue
+    shopt -s nocasematch
+    if [[ $name =~ $label ]]; then shopt -u nocasematch; continue; fi
+    shopt -u nocasematch
     [[ $val =~ [0-9] && $val =~ [A-Za-z] ]] || continue
-    case $val in '$'* | '<'* | '{'* | /* | '~'* | .* | %* | *'://'* | *'${'* | *'{{'* | *'...'*) continue ;; esac
+    [[ $val =~ $variable || $val =~ $path ]] && continue
+    case $val in
+      '<'* | '{'* | '~'* | .* | %* | *'://'* | *'${'* | *'{{'* | *'#{'* | *'...'*) continue ;;
+      arn:* | projects/* | [A-Za-z]:\\* | YOUR_* | your_* | your-*) continue ;;
+    esac
     echo "fallback: quoted-secret: added-line index ${n}"
     found=1
-  done < <(printf '%s\n' "$1" | grep -noiE -- "${open}${q}[^\"'\`[:space:]]{8,}${q}" || true)
-  shopt -u nocasematch
+  done <<<"$matches"
 }
 
 function secrets-check-fallback() {
@@ -50,7 +64,7 @@ function secrets-check-fallback() {
   # Plain text whatever the git config says: colour or an external diff driver would leave no added line to read.
   mb="$(git merge-base "$base" HEAD)" && raw="$(git diff --no-color --no-ext-diff --no-textconv "$mb" -U0)" \
     && git ls-files -o -z --exclude-standard >/dev/null || { echo "secrets-check: could not read the diff; nothing was checked" >&2; return 2; }
-  diff="$(printf '%s\n' "$raw" | grep -E '^\+[^+]|^\+$' || true)"
+  diff="$(printf '%s\n' "$raw" | grep -E '^\+[^+]|^\+$')" || [[ $? -eq 1 ]] || return 2
   # NUL-separated: a quoted name (any non-ASCII one by default) is no file and would be skipped
   while IFS= read -r -d '' f; do
     [[ -f "$f" ]] || continue
@@ -61,13 +75,13 @@ function secrets-check-fallback() {
   for entry in "${rules[@]}"; do
     rule=${entry%%|*}
     re=${entry#*|}
-    hits="$(printf '%s\n' "$diff" | grep -nE -- "$re" | cut -d: -f1 || true)"
-    for n in $hits; do
+    hits="$(printf '%s\n' "$diff" | grep -nE -- "$re")" || [[ $? -eq 1 ]] || return 2
+    for n in $(printf '%s\n' "$hits" | cut -d: -f1); do
       echo "fallback: ${rule}: added-line index ${n}"
       found=1
     done
   done
-  secrets-check-quoted "$diff"
+  secrets-check-quoted "$diff" || return 2
 }
 
 # Names + PII half (d96): the private alias list lives OUTSIDE the repo

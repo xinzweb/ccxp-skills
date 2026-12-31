@@ -92,8 +92,13 @@ setup() {
 @test "fallback: a quoted secret assignment is found, in a file of any name (T20261230-407320)" {
   cd "$FX"
   local v="s3cr""3tV4lue9xQ" short="hunter""2!x9" line
+  local slashed="/K7x/$v"
   for line in "password = \"$v\"" "API_KEY='$v'" "const token: string = \`$v\`;" "  \"client_secret\": \"$v\"," \
-      "  apiKey: '$v'" "DB_PASSWORD := \"$v\"" "os.environ['GH_TOKEN'] = '$v'" "'secretKey' => '$v'" "password='$short'"; do
+      "  apiKey: '$v'" "DB_PASSWORD := \"$v\"" "os.environ['GH_TOKEN'] = '$v'" "'secretKey' => '$v'" "password='$short'" \
+      "const apiKey string = \"$v\"" "token: string | null = \"$v\"" "password: Optional[str] = \"$v\"" "const API_KEY: &str = \"$v\";" \
+      "password = b\"$v\"" "client_secret = r'$v'" "Password = @\"$v\";" "{\"body\": \"{\\\"password\\\": \\\"$v\\\"}\"}" \
+      "os.getenv(\"API_KEY\", \"$v\")" "process.env.TOKEN || \"$v\"" "define('DB_PASSWORD', '$v');" "tokenValue = \"$v\"" \
+      "aws_secret_access_key = \"$slashed\"" "password = \"\$$short\""; do
     printf '%s\n' "$line" >配置.py
     run bash "$SC" main
     [ "$status" -eq 1 ] || { echo "not flagged: $line"; return 1; }
@@ -109,9 +114,23 @@ setup() {
     'token_file = "/run/secrets/token2"' 'TOKEN_PATH="~/.config/x1/token"' 'secret_name = "prod-db-secret-v2"' \
     'token_url = "https://x.example/oauth2/token"' 'tokenizer = "bert-base-uncased-v2"' 'password_field = "user_password_1"' \
     'if token == "abc123def456":' 'password = "correct horse 9"' 'api_key_env = "OPENAI_KEY_V2"' 'secret = "changeme-please"' \
-    'token = "{token_from_login_1}"' 'password = "........1a"' >ok.py
+    'token = "{token_from_login_1}"' 'password = "........1a"' \
+    'token_encoding = "cl100k_base"' 'token_model = "gpt-4-turbo"' 'secret_arn = "arn:aws:secretsmanager:x1"' \
+    'secret_key_ref: "app-secrets-v2"' 'secret_version = "version-2"' 'client_secret_resource = "projects/p1/secrets/s"' \
+    'TOKEN_TTL="3600seconds"' 'password_reset_template = "reset_v2.html"' 'pwd = "C:\\work\\proj1"' \
+    'api_key = "YOUR_API_KEY_V1"' 'password = "#{ENV_PW_2}"' 'token = "$HOME/.token2"' 'secret = "$(cat s1.txt)"' >ok.py
   run bash "$SC" main
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+}
+
+@test "fallback: a scan that fails is not clean" {
+  cd "$FX"
+  echo hello >b.txt
+  mkdir -p "$BATS_TEST_TMPDIR/shim"
+  printf '#!/bin/sh\nexit 2\n' >"$BATS_TEST_TMPDIR/shim/grep"; chmod +x "$BATS_TEST_TMPDIR/shim/grep"
+  PATH="$BATS_TEST_TMPDIR/shim:$PATH" run bash "$SC" main
+  [ "$status" -eq 2 ]
+  [[ "$output" != *"clean (fallback"* ]]
 }
 
 @test "fallback: an untracked binary file alone does not fail the check" {

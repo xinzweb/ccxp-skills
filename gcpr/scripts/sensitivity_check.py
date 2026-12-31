@@ -103,8 +103,8 @@ def load_entries():
 
 # writing that puts no space between words (or glues particles on): Thai, kana, bopomofo,
 # Han, Hangul. A neighbour of these does not make a name part of a longer word.
-_UNSPACED = (r"\u0e00-\u0e7f\u3040-\u30ff\u3100-\u312f\u31f0-\u31ff\u3400-\u4dbf\u4e00-\u9fff"
-             r"\uac00-\ud7af\uf900-\ufaff\uff66-\uff9f\U00020000-\U0003ffff")
+_UNSPACED = (r"\u0e00-\u0e7f\u3005-\u3007\u3040-\u30ff\u3100-\u318f\u31f0-\u31ff\u3400-\u4dbf"
+             r"\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff\uff66-\uff9f\U00020000-\U0003ffff")
 
 
 def _whole_word(term):

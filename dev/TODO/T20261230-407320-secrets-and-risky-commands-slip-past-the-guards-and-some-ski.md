@@ -62,9 +62,11 @@ variable assigned only on some path.
   commit on unpushed local main is scanned (`tests/gcpr_prep.bats`); untracked files with non-ASCII
   names and untracked binary files are read (`tests/secrets_check.bats`).
 - Mended here: a name inside Chinese, Japanese, Korean or Thai text is found; a quoted value given to
-  a secret-named key is flagged (`quoted-secret`). On this repo's files (282,258 lines) the new rule
-  finds 8 lines, all example or made-up values in docs, tests and one scan pattern; on the lines added
+  a secret-named key is flagged (`quoted-secret`). On this repo's files (282,307 lines) the new rule
+  finds 9 lines, all example or made-up values in docs, tests and one scan pattern; on the lines added
   by the last 200 commits, none.
+- Known misses of `quoted-secret`, taken on purpose to stay quiet: a value with no digit or no letter,
+  one holding a space or a quote, and a key spelled another way (`nextApiTokenProd`).
 
 A user will notice: `/check secrets` may now flag a made-up password in an example, and the name check
 reports hits in CJK text that it called clean before.
