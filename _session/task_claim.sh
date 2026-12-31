@@ -75,6 +75,9 @@
 #                                    reads the claim on `main` via the API; branch on the
 #                                    stdout token (acquire also uses exit 1)
 #   read    <task-id>            → prints "<status>\t<claimed_by>" (empty if none)
+#   held                         → "<id>\t<status>\t<working tree>" per claim held by any working tree
+#                                    of this clone, its claim desk (.claude/worktrees/tclaim-desk) included,
+#                                    read on origin/<default> (else the files here); no output when none
 #   release <task-id> [status]   → clear claimed_by (and claimed_role, claimed_session), set status (default Open). Prints "released"
 #   release-others [except-id]   → release-on-pickup: clear EVERY task held by this
 #                                    identity EXCEPT the optional <except-id> (the
@@ -943,6 +946,38 @@ _tc_read() {
   printf '%s\t%s\n' "$(_tc_fm_get "$file" status)" "$(_tc_fm_get "$file" claimed_by)"
 }
 
+_tc_held() {
+  # Every working tree is its own claimant (one worktree per task), so "what this clone holds" is the
+  # claims of all of them; the claim desk counts even after its worktree was removed (T20261230-160769).
+  local root base tree id trees ids="" f by name text
+  root="$(git worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p')"
+  [ -n "$root" ] || { _session_log "task_claim: held: not a git repository"; return 2; }
+  trees="$(git worktree list --porcelain | sed -n 's/^worktree //p'; printf '%s\n' "$root/.claude/worktrees/tclaim-desk")"
+  while IFS= read -r tree; do
+    id="$(claimant_id "$tree")" || return 1
+    ids="$ids$id"$'\t'"$tree"$'\n'
+  done < <(printf '%s\n' "$trees" | awk '!seen[$0]++')
+  git fetch -q origin 2>/dev/null || true
+  base="$(git symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null || echo origin/main)"
+  git rev-parse -q --verify "$base" >/dev/null 2>&1 || base=""
+  if [ -n "$base" ]; then
+    trees="$(git ls-tree --full-tree -r --name-only "$base" -- dev/TODO dev/PARKING)"
+  else
+    trees="$(cd "$(git rev-parse --show-toplevel)" && ls dev/TODO/*.md dev/PARKING/*.md 2>/dev/null)"
+  fi
+  while IFS= read -r f; do
+    name="${f##*/}"
+    [[ "$name" =~ ^(T[0-9]+-[0-9]+|T[0-9]+)[-.] ]] || continue
+    name="${BASH_REMATCH[1]}"
+    if [ -n "$base" ]; then text="$(git show "$base:$f" 2>/dev/null)"; else text="$(cat "$(git rev-parse --show-toplevel)/$f")"; fi
+    by="$(awk 'NR==1 && $0=="---" {m=1; next} m && $0=="---" {exit} m && index($0,"claimed_by:")==1 {sub(/^claimed_by:[ \t]*/,""); sub(/[ \t\r]+$/,""); print; exit}' <<<"$text")"
+    [ -n "$by" ] || continue
+    tree="$(awk -F'\t' -v id="$by" '$1==id {print $2; exit}' <<<"$ids")"
+    [ -n "$tree" ] || continue
+    printf '%s\t%s\t%s\n' "$name" "$(awk 'NR==1 && $0=="---" {m=1; next} m && $0=="---" {exit} m && index($0,"status:")==1 {sub(/^status:[ \t]*/,""); sub(/[ \t\r]+$/,""); print; exit}' <<<"$text")" "$tree"
+  done <<<"$trees"
+}
+
 _tc_release() {
   local id="$1" final="${2:-Open}" file
   file="$(_tc_find_file "$id")" || { _session_log "task_claim: no task file for $id"; return 2; }
@@ -1710,6 +1745,7 @@ _tc_main() {
   case "$verb" in
     acquire)        _tc_acquire "$@" ;;
     read)           _tc_read "$@" ;;
+    held)           _tc_held ;;
     release)        _tc_release "$@" ;;
     release-others) _tc_release_others "$@" ;;
     release-mine)   _tc_release_others "$@" ;;  # deprecated alias, T20260720-113930
@@ -1724,7 +1760,7 @@ _tc_main() {
     claimant-id)    _tc_claimant_id; printf '\n'; claimant_cache_record "$(_tc_claimant_id 2>/dev/null)" >/dev/null 2>&1 || true ;;
     whois)          claimant_cache_whois "$@" ;;
     claimants)      if [ "${1:-}" = "--prune" ]; then claimant_cache_prune; else claimant_cache_list; fi ;;
-    *) _session_log "usage: task_claim.sh <acquire [--force]|read|release|release-others|pr-owner|pr-head-claim|pr-parked-docs|host-state|is-doc-path|verify-landed|reclaimable|unlock|claimant-id|whois|claimants> [task-id|pr-number] [args]"; return 64 ;;
+    *) _session_log "usage: task_claim.sh <acquire [--force]|read|release|release-others|held|pr-owner|pr-head-claim|pr-parked-docs|host-state|is-doc-path|verify-landed|reclaimable|unlock|claimant-id|whois|claimants> [task-id|pr-number] [args]"; return 64 ;;
   esac
 }
 

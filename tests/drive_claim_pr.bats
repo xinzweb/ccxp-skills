@@ -2,6 +2,7 @@
 # Tests for drive/scripts/claim-pr.sh (T20261211-156876). Temp repo only, offline.
 
 load test_helper
+load address_pr_gh_repo
 bats_require_minimum_version 1.5.0
 CP="$REPO_ROOT/drive/scripts/claim-pr.sh"
 TC="$REPO_ROOT/_session/task_claim.sh"
@@ -206,4 +207,51 @@ blocked() { # a task that waits on an open dependency
   [ "$status" -eq 0 ]
   run git log -1 --format=%B
   [[ "$output" == *$'\nCcxp-Tool: claim-pr.sh'* ]]
+}
+
+# stale_hub <pre-status>: $ID held by another machine's clone since long ago, $OTHER held by this one
+stale_hub() {
+  OLD=cc1-00000000:aaaaaaaaaaaaaaaa
+  ME="$(bash "$TC" claimant-id 2>/dev/null)"
+  mk "$ID" "$1" "$OLD"; mk "$OTHER" "In Progress" "$ME"
+  git add -A
+  GIT_AUTHOR_DATE=2000-01-01T00:00:00Z GIT_COMMITTER_DATE=2000-01-01T00:00:00Z git commit -qm "old claims"
+}
+
+# gate_admits: claim-takeover.sh over the claim branch as it stands, offline gh
+gate_admits() {
+  local root sha=1111111111111111111111111111111111111111 task="dev/TODO/$ID-thing.md" n
+  root="$(space_skills_root)"; fake_repo_gh
+  mkdir -p "$RFX/contents/main/dev/TODO" "$RFX/contents/$sha/dev/TODO"
+  git show "main:$task" > "$RFX/contents/main/$task"
+  git show "HEAD:$task" > "$RFX/contents/$sha/$task"
+  n="$(git diff --name-only main HEAD | wc -l | tr -d ' ')"
+  jq -n --arg s "$sha" --argjson n "$n" '{author:{login:"me"},headRefOid:$s,baseRefName:"main",changedFiles:$n}' > "$RFX/pr.json"
+  git diff --name-only main HEAD | jq -R '{filename:.,status:"modified"}' | jq -s . > "$RFX/files.json"
+  echo '[]' > "$RFX/commits.json"; echo '[]' > "$RFX/runs.json"; echo '[]' > "$RFX/prs.json"
+  bash "$root/address-pr/scripts/claim-takeover.sh" 12 "$ID" "$OLD" "$sha"
+}
+
+@test "claim-pr: a takeover of a stale claim while holding another task is a PR the gate admits (T20261230-160769)" {
+  stale_hub "In Progress"
+  run --separate-stderr bash "$CP" "$ID"
+  [ "$status" -eq 0 ] || { echo "$stderr"; false; }
+  [ "$(git diff --name-only main HEAD)" = "dev/TODO/$ID-thing.md" ] || { git diff --name-only main HEAD; false; }
+  [[ "$output" == *"reclaimed:$ID from=$OLD"* ]]
+  [[ "$output" == *"still-held:$OTHER"* ]]
+  git log -1 --format=%B | grep -q "reclaimed from $OLD"
+  grep -q "^claimed_by: $ME" "dev/TODO/$OTHER-thing.md"
+  run gate_admits
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+}
+
+@test "claim-pr: a takeover keeps In Progress when --status Design is asked; a second run stays one file" {
+  stale_hub "In Progress"
+  run --separate-stderr bash "$CP" "$ID" --status Design
+  [ "$status" -eq 0 ] || { echo "$stderr"; false; }
+  grep -q '^status: In Progress$' "dev/TODO/$ID-thing.md"
+  run --separate-stderr bash "$CP" "$ID"
+  [ "$(git diff --name-only main HEAD)" = "dev/TODO/$ID-thing.md" ]
+  run gate_admits
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
 }

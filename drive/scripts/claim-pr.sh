@@ -3,8 +3,12 @@
 #                       [--message <msg>] [--ready-check [--auto-selected] [--work-to-push]]
 # /drive Phase 1 Claim PR mechanics (and /pr address §1.6 free|new, /ipm step 3.4):
 #   1. branch t<id>-claim off HEAD (skipped when already on it or with --no-branch)
-#   2. task_claim.sh release-others <id>      free every other claim this clone holds
-#   3. PRE=$(task_claim.sh read <id> | cut -f1); task_claim.sh acquire <id>
+#   2. PRE=$(task_claim.sh read <id> | cut -f1); task_claim.sh acquire <id>
+#      acquire takes over a claim `reclaimable` calls stale (T20261230-324379)
+#   3. task_claim.sh release-others <id>      free every other claim this clone holds, except on a
+#      takeover (T20261230-160769): the PR gate admits a takeover only as a one-file PR, so the other
+#      claims are named (`still-held:<id>`) for a release PR of their own, the status stays In Progress
+#      (--status is ignored unless it is the status before), and only <id>'s file is committed
 #   4. status-preserve: acquire hard-sets In Progress, so a PRE that is neither Open nor
 #      In Progress (Design, Review, ..) is written back. --status <S> overrides
 #      this with an explicit target (the /drive "Open -> Design" case).
@@ -19,10 +23,10 @@
 #   `not-ready: <reason>`, except for a typed (human) run that passes --work-to-push, i.e. it has real work to
 #   push for this task (T20261215-145872). --auto-selected never claims a task that cannot move, and no flag
 #   overrides a live claim of another session (that is exit 5 as well).
-# Never pushes, never opens a PR, never forces or takes over a claim; judgment (push,
+# Never pushes, never opens a PR, never forces a claim; judgment (push,
 # gh pr create, /pr address, verify-landed) stays with the caller.
-# stdout: one line per freed task (released:<id>), kept:<id> per reverted edit, then
-# claimed:<id> status=<final>. Exit 0 ok, 2 usage, 3 not a git repository / no task file,
+# stdout: on a takeover `reclaimed:<id> from=<holder>` and still-held:<id> per claim kept, else one line per
+# freed task (released:<id>); kept:<id> per reverted edit, then claimed:<id> status=<final>. Exit 0 ok, 2 usage, 3 not a git repository / no task file,
 # 4 a step failed (acquire refused included: the live claim of another session stands),
 # 5 --ready-check: the task cannot move, nothing was written.
 
@@ -86,11 +90,40 @@ if [ "$nobranch" -eq 0 ]; then
   fi
 fi
 
-bash "$claim" release-others "$id" || { echo "claim-pr.sh: release-others failed" >&2; exit 4; }
-bash "$claim" acquire "$id" >&2 || { echo "claim-pr.sh: acquire refused or failed for $id" >&2; exit 4; }
+acq="$(bash "$claim" acquire "$id")" || { printf '%s\n' "$acq" >&2; echo "claim-pr.sh: acquire refused or failed for $id" >&2; exit 4; }
+printf '%s\n' "$acq" >&2
+
+# A takeover: the file records a previous holder, and either acquire just took it over or the default
+# branch still names that holder (a second run, or a forced takeover the owner had done by hand first).
+# shellcheck disable=SC1090
+file="$( (. "$claim"; _tc_find_file "$id") )"
+file="${file#"$root"/}"
+fm() { awk -v k="$1:" 'NR==1 && $0=="---" {f=1; next} f && $0=="---" {exit} f && index($0, k) == 1 {sub(/^[^:]*:[ \t]*/, ""); sub(/[ \t\r]+$/, ""); print; exit}'; }
+prev="$(fm claimed_takeover_from < "$file")"
+taken=0
+if [ -n "$prev" ]; then
+  base="$(git symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null || true)"
+  [ -n "$base" ] || { git rev-parse -q --verify origin/main >/dev/null && base=origin/main || base=main; }
+  case "$acq" in
+    *taken-over:*) taken=1 ;;
+    *) [ "$(git show "$base:$file" 2>/dev/null | fm claimed_by)" = "$prev" ] && taken=1 ;;
+  esac
+fi
+
+if [ "$taken" -eq 0 ]; then
+  bash "$claim" release-others "$id" || { echo "claim-pr.sh: release-others failed" >&2; exit 4; }
+else
+  echo "reclaimed:$id from=$prev"
+  me="$(bash "$claim" claimant-id 2>/dev/null)"
+  for f in dev/TODO/*.md dev/PARKING/*.md; do
+    [ -f "$f" ] && [ "$f" != "$file" ] && [ -n "$me" ] && [ "$(fm claimed_by < "$f")" = "$me" ] || continue
+    k="${f##*/}"; k="${k%.md}"
+    [[ "$k" =~ ^(T[0-9]+-[0-9]+|T[0-9]+) ]] && echo "still-held:${BASH_REMATCH[1]}"
+  done
+fi
 
 target=""
-if [ -n "$status_to" ]; then
+if [ -n "$status_to" ] && { [ "$taken" -eq 0 ] || [ "$status_to" = "$pre" ]; }; then
   target="$status_to"
 elif [ -n "$pre" ] && [ "$pre" != "Open" ] && [ "$pre" != "In Progress" ]; then
   target="$pre"
@@ -114,15 +147,21 @@ for k in ${keep[@]+"${keep[@]}"}; do
 done
 
 if [ "$nocommit" -eq 0 ]; then
-  [ -n "$msg" ] || msg="chore(todo): claim $id"
+  [ -n "$msg" ] || { msg="chore(todo): claim $id"; [ "$taken" -eq 0 ] || msg="$msg (reclaimed from $prev)"; }
+  why=()
+  [ "$taken" -eq 0 ] || why=(-m "Reclaimed from $prev, whose claim was stale or was forced.")
   files=()
-  for d in dev/TODO dev/PARKING; do
-    [ -d "$d" ] || continue
-    while IFS= read -r f; do files+=("$f"); done < <(git diff --name-only -- "$d")
-  done
+  if [ "$taken" -eq 1 ]; then
+    git diff --quiet -- "$file" || files=("$file")
+  else
+    for d in dev/TODO dev/PARKING; do
+      [ -d "$d" ] || continue
+      while IFS= read -r f; do files+=("$f"); done < <(git diff --name-only -- "$d")
+    done
+  fi
   [ "${#files[@]}" -gt 0 ] || { echo "claim-pr.sh: nothing to commit" >&2; exit 4; }
   git add -- "${files[@]}"
-  git commit -q -m "$msg" -m "Ccxp-Tool: claim-pr.sh" -- "${files[@]}" || { echo "claim-pr.sh: commit failed (nothing to commit?)" >&2; exit 4; }
+  git commit -q -m "$msg" ${why[@]+"${why[@]}"} -m "Ccxp-Tool: claim-pr.sh" -- "${files[@]}" || { echo "claim-pr.sh: commit failed (nothing to commit?)" >&2; exit 4; }
 fi
 
 final="$(bash "$claim" read "$id" 2>/dev/null | cut -f1)"

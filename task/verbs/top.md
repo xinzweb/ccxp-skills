@@ -67,8 +67,8 @@ reorder — lifecycle bookkeeping, not a code change — auto-merges under the
 pure status-change carve-out in `dev/branch-merge-policy.md` once standard
 gates pass.
 
-After merge: `git checkout "$ORIG_BRANCH"` (`git pull` too if that's
-`main`), delete the local `$BRANCH` — back to the caller's actual branch,
+After merge: `git checkout "$ORIG_BRANCH"` (`bash <skills-root>/drive/scripts/post-merge.sh`
+instead when that is `main`), delete the local `$BRANCH` — back to the caller's actual branch,
 not a hardcoded `main`.
 
 ### 4. Echo confirmation

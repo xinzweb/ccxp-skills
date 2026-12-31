@@ -14,7 +14,7 @@ their own `jq`.
 | `list [--unresolved] [--full]` | TSV: key, resolved, type, sent_at, summary (`--full`: + channel_id, message_ts) | 0 / 4 |
 | `prune [--days N]` | drop resolved entries older than N days (default 7) | 0 / 3 nothing to prune / 4 |
 
-- Global flags: `--file F` (default `$THREADS_FILE`, else `.claude/state/drive-threads.json`), `--dry-run` (print, do not write).
+- Global flags: `--file F` (default `$THREADS_FILE`, else `.claude/state/drive-threads.json` of the clone's main working tree, shared by its linked worktrees), `--dry-run` (print, do not write).
 - Writes are atomic; a malformed file is never modified (exit 4).
 - `NOW=<YYYY-MM-DDTHH:MM:SSZ>` pins the clock for tests.
 - Depends on `_date/date.sh` (portable GNU/BSD date arithmetic).

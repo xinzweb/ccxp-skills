@@ -51,7 +51,7 @@ bash <skills-root>/_gh/land.sh --branch "$BRANCH" --message "docs(queue): move T
 Then drive the PR to merge with `/pr address <number>`. Pure `queue.md`
 reorder — lifecycle bookkeeping, not a code change — auto-merges under the
 pure status-change carve-out in `dev/branch-merge-policy.md` once standard
-gates pass. After merge: `git checkout main && git pull`, delete the local
+gates pass. After merge: `bash <skills-root>/drive/scripts/post-merge.sh`, delete the local
 branch.
 
 ### 4. Echo confirmation

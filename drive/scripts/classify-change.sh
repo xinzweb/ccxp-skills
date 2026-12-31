@@ -3,10 +3,10 @@
 #
 #   (renames are listed as delete + add, so a code file moved into docs/ still
 #   counts as code: both the old and the new path are classified.)
-#   base   ref to diff against (default: main); the changed set is
-#          `git diff --name-only <base>...HEAD`. A base that does not resolve
-#          (e.g. a clone with only origin/main) or a diff that cannot run is an
-#          error (exit 4), never a silent `empty`: pass origin/main or fetch.
+#   base   ref to diff against (default: origin/<default>, else main: a local main goes
+#          stale where it cannot be pulled, as in a linked worktree); the changed set is
+#          `git diff --name-only <base>...HEAD`. A base that does not resolve or a diff
+#          that cannot run is an error (exit 4), never a silent `empty`: fetch.
 #
 # A path is docs when it is
 #   dev/** or docs/** (docs/ at any depth), any *.md (any depth),
@@ -23,7 +23,7 @@ set -uo pipefail
 
 usage() { echo "usage: classify-change.sh [base]" >&2; exit 2; }
 
-base=main
+base=""
 case "$#" in
   0) ;;
   1) case "$1" in -*) usage ;; *) base="$1" ;; esac ;;
@@ -32,6 +32,10 @@ esac
 
 git rev-parse --git-dir >/dev/null 2>&1 || { echo "classify-change.sh: not a git repository" >&2; exit 3; }
 
+if [ -z "$base" ]; then
+  base="$(git symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null || echo origin/main)"
+  git rev-parse --verify -q "$base^{commit}" >/dev/null 2>&1 || base=main
+fi
 git rev-parse --verify -q "$base^{commit}" >/dev/null 2>&1 || {
   echo "classify-change.sh: base ref '$base' does not resolve; fetch it or pass an existing ref (e.g. origin/main)" >&2
   exit 4

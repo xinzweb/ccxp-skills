@@ -20,7 +20,7 @@ One or more `T<id>`s, space-separated. Each must match an existing file
 
 ## Behavior
 
-**Self-isolation (not `--dry-run`).** Run `bash <skills-root>/_worktree/self-isolate.sh isolated [--no-isolate]`; on exit 1, `WORK=$(bash <skills-root>/_worktree/self-isolate.sh acquire $(date +%Y%m%d%H%M%S) stage)` and run everything from `$WORK` (absolute paths; never fall back to this clone); first copy any untracked task file named in the arguments into `$WORK/dev/TODO/`; strip `--no-isolate` from the arguments first; after the merge `bash <skills-root>/_worktree/self-isolate.sh release "$WORK"`. `/drive` and `/task new` pass `--no-isolate`.
+**Self-isolation (not `--dry-run`).** Run `bash <skills-root>/_worktree/self-isolate.sh isolated [--no-isolate]`; on exit 1, `WORK=$(bash <skills-root>/_worktree/self-isolate.sh acquire $(date +%Y%m%d%H%M%S) stage)` and run everything from `$WORK` (absolute paths; never fall back to this clone); first move (`mv`, not a copy: a second copy left behind makes the next `git pull` here abort) any untracked task file named in the arguments into `$WORK/dev/TODO/`; strip `--no-isolate` from the arguments first; after the merge `bash <skills-root>/_worktree/self-isolate.sh release "$WORK"`. `/drive` and `/task new` pass `--no-isolate`.
 
 ### 1. Run the script
 
@@ -34,7 +34,7 @@ bash <skills-root>/task/scripts/stage.sh [--dry-run] T<id> [T<id> ...]
 2. **Checks membership** for each id, in the order given, against the queue as updated so far. Already listed: no-op, its position is reported.
 3. **Places** a missing id through `_queue/queue.sh` (never hand-edit the lines; a missing `queue.md` is created with a header). If it blocks an already-queued task (a queued task whose `depends_on:` names it, derived by `todo-dependants`) it is inserted immediately before the frontmost such task, so a blocker is never appended behind what it blocks; otherwise it is appended. Title is the task's `# T<id>: <title>` heading (slug if absent).
 
-Stdout is the confirmation block, then `CHANGED=0|1` and `UNTRACKED=<paths>` (newly-untracked task files, e.g. one `/task new` just created). Exit: 0 something was added, 1 unresolvable id (nothing written), 2 usage, 3 everything was already queued (no-op). Judgment stays here: whether the task belongs in the queue at all.
+Stdout is the confirmation block, then `CHANGED=0|1` and `UNTRACKED=<paths>` (task files HEAD does not hold there: one `/task new` just created, or a revived parked task with the path it left). Exit: 0 something was added, 1 unresolvable id (nothing written), 2 usage, 3 everything was already queued (no-op). Judgment stays here: whether the task belongs in the queue at all.
 
 ### 2. Commit, push, and merge — only if something actually changed
 
@@ -43,8 +43,8 @@ If the script exited 3 (every `T<id>` already queued), skip straight to step 3 (
 ```bash
 BRANCH="docs/stage-$(date +%Y%m%d-%H%M%S)"
 git checkout -b "$BRANCH"
-# Pass every path in the script's UNTRACKED= line as an extra path so a newly-created
-# task file (e.g. /task new just called /task stage) is committed instead of staying untracked.
+# Pass every path in the script's UNTRACKED= line as an extra path, so a new task file
+# (/task new) or a revived one (both its paths) lands with its queue row.
 bash <skills-root>/_gh/land.sh --branch "$BRANCH" --message "docs(queue): stage T<id> [T<id> ...]" \
   --title "docs(queue): stage T<id>" --body "Queue staging." -- dev/TODO/queue.md [dev/TODO/T<id>-*.md ...]
 ```
@@ -54,7 +54,7 @@ Then drive the PR to merge with `/pr address <number>`. This is a pure
 that's the subject of this staging call) — lifecycle bookkeeping, not a
 code change — so it auto-merges under the pure status-change carve-out in
 `dev/branch-merge-policy.md` once the standard gates pass. After merge:
-`git checkout main && git pull`, delete the local branch.
+`bash <skills-root>/drive/scripts/post-merge.sh`, delete the local branch.
 
 - **Batch staging** (several `T<id>`s in one invocation): ONE commit / ONE PR for the whole batch.
 - **Scope discipline**: `git add` only `dev/TODO/queue.md` and — only when

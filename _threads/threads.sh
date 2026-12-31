@@ -24,7 +24,9 @@
 #   prune [--days N]         drop resolved entries whose resolved_at (else
 #                            sent_at) is older than N days (default 7);
 #                            unresolved entries are always kept
-# File: --file F, else $THREADS_FILE, else .claude/state/drive-threads.json.
+# File: --file F, else $THREADS_FILE, else .claude/state/drive-threads.json of the clone's MAIN working
+# tree (T20261230-160769): a linked worktree writes and reads the same file as the clone, and releasing
+# the worktree does not lose the record. Outside git: relative to the current directory.
 # --dry-run: print what would be written to stdout, leave the file untouched.
 # Writes are atomic (temp file in the same directory + mv). A malformed file is
 # NEVER modified: exit 4. A missing file is created by `add` only.
@@ -37,7 +39,13 @@ _TH_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../_date/date.sh
 source "$_TH_DIR/../_date/date.sh"
 
-TH_FILE="${THREADS_FILE:-.claude/state/drive-threads.json}"
+# th_default_file: the state file of the main working tree (a bare repo's first entry has no checkout)
+function th_default_file() {
+  local root
+  root="$(git worktree list --porcelain 2>/dev/null | awk 'NR==1 && /^worktree /{w=substr($0,10)} $0=="bare"{w=""} NF==0{exit} END{print w}')" || root=""
+  printf '%s.claude/state/drive-threads.json' "${root:+$root/}"
+}
+TH_FILE="${THREADS_FILE:-$(th_default_file)}"
 TH_DRY=0
 
 function th_die() { echo "threads.sh: $*" >&2; return "${2:-2}"; }

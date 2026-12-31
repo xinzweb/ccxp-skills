@@ -136,7 +136,7 @@ usage; a residual `lint-docs.sh` violation surfaces loudly and the PR's own
 
 ### 5. Stage it
 
-Invoke `/task stage T<id> --repo <path|name>` (the same `--repo` this run was given; without one, plain `/task stage T<id>`: it follows the same guard). It resolves the file, inserts it into `queue.md`
+Invoke `/task stage T<id> --repo <path|name> --no-isolate`, where `<path|name>` is the `$WORK` worktree this run wrote the file into (the file is not committed yet, so no other tree has it: the repo's name or main path would not resolve it); with no `$WORK`, plain `/task stage T<id> --no-isolate` from this folder. It resolves the file, inserts it into `queue.md`
 (appended, or before a task it blocks), and lands **both** the queue line
 and this newly-untracked task file in one commit/PR — see `/task stage`'s own
 step 3 for the untracked-file handling this relies on.

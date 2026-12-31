@@ -182,7 +182,8 @@ _jc_run() {
   # Fail fast on a bad --repo-root instead of silently fabricating a
   # dev/JOURNAL/ tree there (a typo'd path would otherwise "succeed" with
   # an empty, misleading digest).
-  if [ ! -d "$repo_root/.git" ]; then
+  # .git is a directory in a clone and a file in a linked worktree (T20261230-160769)
+  if [ ! -e "$repo_root/.git" ]; then
     echo "compact.sh: '$repo_root' does not look like a git repo (no .git)" >&2
     return 2
   fi

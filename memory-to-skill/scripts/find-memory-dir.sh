@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # find-memory-dir.sh — resolve the CURRENT clone's Claude Code auto-memory
-# directory from its working-directory path, with no glob sweep across other
-# clones/checkouts of the same repo (that's /retro Phase 1b's job, not this
+# directory from a working-directory path, with no glob sweep across other
+# clones of the same repo (that's /retro Phase 1b's job, not this
 # skill's — see memory/verbs/distill.md).
 #
-# Claude Code keys a project's memory directory by its absolute working-dir
-# path with every "/" replaced by "-" (e.g. /a/b/c -> -a-b-c), stored under
-# ~/.claude/projects/<encoded-path>/memory/. This script reproduces that
-# encoding deterministically instead of re-deriving it in prose each run.
+# Claude Code keys the memory directory by the git repository (its main working
+# tree, so worktrees and subfolders share it; outside git, the directory itself),
+# every character that is not a letter or digit replaced by "-" (e.g. /a/b.c ->
+# -a-b-c), stored under <profile>/projects/<encoded-path>/memory/. This script
+# reproduces that deterministically (T20261230-160769).
 #
 # Usage:
 #   find-memory-dir.sh [--cwd PATH] [--claude-home PATH]
@@ -33,12 +34,12 @@ Usage:
   find-memory-dir.sh [--cwd PATH] [--claude-home PATH]
 
 Prints the absolute path to the current clone's Claude Code auto-memory
-directory (<profile>/projects/<encoded-cwd>/memory), derived from --cwd (or
-the actual working directory when omitted). Exits 1 if no memory directory
-exists for that path yet (nothing has been remembered there).
+directory (<profile>/projects/<encoded-root>/memory), derived from the git
+repository of --cwd (or of the working directory when omitted). Exits 1 if no memory directory
+exists for it yet (nothing has been remembered there).
 
 Options:
-  --cwd PATH          Working-directory path to encode (default: pwd).
+  --cwd PATH          Working-directory path (default: pwd); its repository's root is encoded.
   --claude-home PATH  Override the profile dir (default: CLAUDE_CONFIG_DIR, else the default profile dir).
 EOF
 }
@@ -70,7 +71,15 @@ memory-to-skill-find-dir() {
     *) echo "find-memory-dir.sh: --cwd must be an absolute path, got: $target_cwd" >&2; return 2 ;;
   esac
 
-  local encoded="${target_cwd//\//-}"
+  # the main working tree holds the common git dir; a submodule or bare layout falls back to its own top
+  local root="" common
+  common="$(git -C "$target_cwd" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || common=""
+  case "$common" in
+    */.git) root="${common%/.git}" ;;
+    ?*) root="$(git -C "$target_cwd" rev-parse --show-toplevel 2>/dev/null)" || root="" ;;
+  esac
+  local encoded="${root:-$target_cwd}"
+  encoded="${encoded//[^a-zA-Z0-9]/-}"
   local dir="$claude_home/projects/$encoded/memory"
 
   if [ ! -d "$dir" ]; then

@@ -54,3 +54,50 @@ scheduled: 2026-12-28
 ## Test that is red today
 
 - BATS: claim-pr.sh over a stale claim while holding another task yields a PR that claim-takeover.sh admits.
+
+## TLDR
+
+- Fourteen findings, mended; the takeover claim PR, `lifecycle.md` and the parked revive are the ones new since v10.14.0.
+- A takeover claim commit holds one task file, so the PR gate admits it.
+- Claim, release, post-merge, escalation, compaction and memory steps work from a linked worktree.
+
+## Context
+
+- Isolation puts each claim and `/drive` run in a linked worktree; the verbs, drive and ritual files were written for one checkout.
+- `acquire` began to take over stale claims in T20261230-324379, after v10.14.0; `claim-pr.sh` and `lifecycle.md` did not follow.
+
+## Root cause
+
+- Worktree isolation (T20261020-260751) was added around steps that name `main`, `.git/` and paths relative to the current directory: an oversight, not a choice.
+- `claim-pr.sh` has put release and claim in one commit since 7fd81d40 (T20261211-156876); the automatic takeover met it only later.
+
+| Cause | File |
+| --- | --- |
+| release and claim in one commit | `drive/scripts/claim-pr.sh` |
+| a new claimant per claim worktree | `task/verbs/claim.md` |
+| `git checkout main` | `drive/SKILL.md` (post-merge steps) |
+| cwd-relative state | `_threads/threads.sh` |
+
+## Solution
+
+- Takeover: `claim-pr.sh` runs `acquire` first; on a takeover it skips `release-others`, names the kept claims (`still-held:`), keeps `In Progress` and commits the one file.
+  - Rejected: letting the gate admit two files (the gate is the narrow part and another job's folder).
+- Claim identity: `/task claim` and `release` use one claim desk per clone (`.claude/worktrees/tclaim-desk`), and `task_claim.sh held` lists the claims of every working tree.
+  - Rejected: one identity for all worktrees of a clone: parallel `/drive` runs would free each other's claims.
+- `claim.md` calls `claim-pr.sh` instead of its own steps, so no `git checkout main` and no glob `git add`.
+- Post-merge: `drive/scripts/post-merge.sh`; `classify-change.sh` and `verify-close.sh` measure against `origin/<default>`.
+- Threads live in the main working tree; `compact.sh` accepts a `.git` file; the memory folder follows the repository.
+- Revive: `stage.sh` lists a moved task file and the parked path; `/task new` stages from the tree that holds the file.
+
+## Test plan
+
+- `tests/drive_claim_pr.bats` (takeover over the real `claim-takeover.sh`), `tests/worktree_steps.bats`, `tests/task_claim.bats` and the tests of each changed script.
+
+## Done criteria
+
+- [x] A takeover claim PR is admitted by the gate: `tests/drive_claim_pr.bats` "a takeover of a stale claim while holding another task"
+- [x] A second `/task claim` frees the first: `tests/worktree_steps.bats` "claim from the clone's claim desk"
+- [x] Post-merge works from a linked worktree: `tests/worktree_steps.bats` "post-merge: from a linked worktree"
+- [x] A revived parked task lands with its row: `tests/worktree_steps.bats` "stage after a revive"
+- [x] Threads, compaction, memory folder: the three tests of the same name in `tests/worktree_steps.bats`
+- [x] `lifecycle.md` says what `acquire` does: `lifecycle.md:93`
