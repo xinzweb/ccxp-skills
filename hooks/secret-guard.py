@@ -38,12 +38,25 @@ Override: CCXP_ALLOW_SECRETS=1 (handled by secret-guard.sh) still runs this
 analyzer (--report-only) so the override log can name the rule ids.
 """
 import fnmatch
+import importlib.util
 import json
 import os
 import re
 import subprocess
 import sys
 import time
+
+
+def load_heredocs():
+    sys.dont_write_bytecode = True  # never leave __pycache__ next to the hooks
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "heredocs.py")
+    spec = importlib.util.spec_from_file_location("heredocs", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+heredocs = load_heredocs()
 
 RULE_IDS = ("token-literal", "cmdline-secret", "echo-secret", "env-dump", "set-x-secret")
 
@@ -108,28 +121,8 @@ def split_heredocs(cmd):
 
     Bodies are data (an apostrophe there would confuse quoting), so the main scan skips them.
     """
-    lines = cmd.split("\n")
-    out, bodies, term, cur = [], [], None, []
-    for line in lines:
-        if term is not None:
-            if line.strip() == term:
-                term = None
-                bodies.append("\n".join(cur))
-                cur = []
-            else:
-                cur.append(line)
-            continue
-        out.append(line)
-        m = re.search(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1", line)
-        if m and "<<<" not in line[m.start():m.start() + 3]:
-            term = m.group(2)
-    if term is not None and cur:
-        bodies.append("\n".join(cur))
-    return "\n".join(out), bodies
-
-
-def strip_heredocs(cmd):
-    return split_heredocs(cmd)[0]
+    code, _, bodies = heredocs.read(cmd)
+    return code, bodies
 
 
 # A stage that runs a script: a shell, source/., an interpreter anywhere in it (sudo bash, ssh h bash), or a path executed directly.

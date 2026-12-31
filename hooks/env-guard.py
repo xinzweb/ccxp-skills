@@ -45,46 +45,16 @@ DECLARERS = {"declare", "typeset"}
 COUNT_SINKS = {"wc"}
 
 
-def load_rm_guard():
+def load_beside(name, filename):
     sys.dont_write_bytecode = True  # never leave __pycache__ next to the hooks
-    spec = importlib.util.spec_from_file_location("rm_guard", os.path.join(HERE, "rm-guard.py"))
+    spec = importlib.util.spec_from_file_location(name, os.path.join(HERE, filename))
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
 
 
-rg = load_rm_guard()
-
-
-def blank_quotes_and_heredocs(text):
-    """Text with quoted spans, comments and heredoc bodies blanked (for the < redirect scan)."""
-    out, term = [], None
-    for line in text.split("\n"):
-        if term is not None:
-            if line.strip() == term:
-                term = None
-            continue
-        m = re.search(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1", line)
-        flat, q, i = [], None, 0
-        while i < len(line):
-            c = line[i]
-            if c == "\\" and q != "'" and i + 1 < len(line):
-                flat.append("  "); i += 2; continue
-            if q is None and c in "'\"":
-                q = c; flat.append(" ")
-            elif q == c:
-                q = None; flat.append(" ")
-            elif q:
-                flat.append(" ")
-            elif c == "#" and (not flat or flat[-1] in " \t;&|("):
-                break
-            else:
-                flat.append(c)
-            i += 1
-        out.append("".join(flat))
-        if m and not line[m.start():].startswith("<<<"):
-            term = m.group(2)
-    return "\n".join(out)
+rg = load_beside("rm_guard", "rm-guard.py")
+heredocs = load_beside("heredocs", "heredocs.py")
 
 
 class EnvAnalyzer(rg.Analyzer):
@@ -96,7 +66,7 @@ class EnvAnalyzer(rg.Analyzer):
     def analyze_text(self, text, st, depth=0):
         if depth > rg.MAX_DEPTH:
             return
-        if PROC_REDIRECT.search(blank_quotes_and_heredocs(text)):
+        if PROC_REDIRECT.search(heredocs.read(text)[1]):  # quotes, comments, bodies blanked
             self.violate("<redirect from /proc/*/environ", ["environment dump"])
         cmds = rg.parse(text)
         for i, c in enumerate(cmds):

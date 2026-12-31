@@ -356,3 +356,105 @@ rm -rf "$TARGET"          # idempotent: kill any leftover from a prior crashed r
   grep -q "/tmp/autopilot-clone-" "$REPO_ROOT/autopilot/scripts/autopilot-state.sh"
   assert_allowed 'rm -rf /tmp/autopilot-clone-myrepo-abc123'
 }
+
+# -- a cd that may fail or not run (T20261230-407320) -------------------------
+# Every delete below names a relative path, and the cwd is not a temp dir: if the cd
+# does not happen, the files of the current folder are removed.
+
+@test "cd: a failing cd before ; or a new line does not make a delete temp" {
+  local gone="$BATS_TEST_TMPDIR/gone"
+  assert_blocked "cd $gone; rm -rf data"
+  assert_blocked "cd $gone
+rm -rf data"
+  assert_blocked "cd $gone 2>/dev/null; rm -rf *"
+  assert_blocked "cd $gone || true; rm -rf data"
+  assert_blocked "cd $gone || echo missing; rm -rf data"
+  assert_blocked "cd $gone && ls; rm -rf data"
+  assert_blocked "cd $gone; find . -delete"
+  assert_blocked "cd $gone; cd sub; rm -rf data"
+  assert_blocked "(cd $gone; rm -rf data)"
+  assert_blocked "bash -c 'cd $gone; rm -rf data'"
+}
+
+@test "cd: a cd that may not run does not make a delete temp, even to a folder that exists" {
+  local here="$BATS_TEST_TMPDIR/here"; mkdir -p "$here"
+  assert_blocked "false && cd $here; rm -rf data"
+  assert_blocked "git fetch && cd $here; rm -rf data"
+  assert_blocked "if [ -n \"\$X\" ]; then cd $here; fi; rm -rf data"
+  assert_blocked "if x; then
+  cd $here
+fi
+rm -rf data"
+  assert_blocked "if x; then cd $here; else rm -rf data; fi"
+  assert_blocked "while x; do cd $here; done; rm -rf data"
+  assert_blocked "for d in a b; do cd $here; done; rm -rf data"
+  assert_blocked "case \$x in a) cd $here ;; esac; rm -rf data"
+  assert_blocked "case \$x in a) cd $here ;; b) rm -rf data ;; esac"
+  assert_blocked "f() { cd $here; }; rm -rf data"
+  assert_blocked "x || { cd $here; }; rm -rf data"
+  assert_blocked "x && { cd $here; }; rm -rf data"
+  assert_blocked "true || cd $here; rm -rf data"
+}
+
+@test "cd: an earlier command of the same line takes the folder away again" {
+  local here="$BATS_TEST_TMPDIR/here"; mkdir -p "$here"
+  assert_blocked "rm -rf $here; cd $here; rm -rf data"
+  assert_blocked "mv $here $here.old; cd $here; rm -rf data"
+  assert_blocked "rm -rf $BATS_TEST_TMPDIR; cd $here; rm -rf data"
+  assert_blocked "git clone https://x.example/r $BATS_TEST_TMPDIR/clone; cd $BATS_TEST_TMPDIR/clone; rm -rf .git"
+  assert_blocked "set -e; set +e; cd $BATS_TEST_TMPDIR/gone; rm -rf data"
+  assert_blocked "set -e; cd $BATS_TEST_TMPDIR/gone && ls; rm -rf data"
+}
+
+@test "cd: the refusal says what to write instead" {
+  run run_hook "cd $BATS_TEST_TMPDIR/gone; rm -rf data"
+  [ "$(decision)" = deny ]
+  reason="$(jq -r .hookSpecificOutput.permissionDecisionReason <<<"$output")"
+  [[ "$reason" == *'cd <dir> && rm'* ]] || { echo "$reason"; return 1; }
+  run run_hook 'rm -rf build'
+  [[ "$(jq -r .hookSpecificOutput.permissionDecisionReason <<<"$output")" != *'cd <dir> && rm'* ]]
+}
+
+@test "a shift inside (( )) starts no heredoc that would hide the next delete (T20261230-407320)" {
+  assert_blocked "((x = 1<<n))
+rm -rf data"
+  assert_blocked "for ((i = 0; i < (1<<n); i++)); do echo; done
+rm -rf data"
+  assert_allowed "((x <<= 2))
+cat <<EOF
+rm -rf data
+EOF"
+}
+
+@test "cd: ordinary work stays allowed" {
+  local here="$BATS_TEST_TMPDIR/here" gone="$BATS_TEST_TMPDIR/gone"; mkdir -p "$here"
+  assert_allowed "cd $gone && rm -rf data"
+  assert_allowed "cd $gone && ls && rm -rf data"
+  assert_allowed "cd $here; rm -rf data"
+  assert_allowed "cd $here
+rm -rf data"
+  assert_allowed "cd $here && make; rm -rf data"
+  assert_allowed "cd $gone || exit 1; rm -rf data"
+  assert_allowed "cd $gone || return; rm -rf data"
+  assert_allowed "cd $gone || { echo 'no dir' >&2; exit 1; }; rm -rf data"
+  assert_allowed "set -e
+cd $gone
+rm -rf data"
+  assert_allowed "set -euo pipefail; cd $gone; rm -rf data"
+  assert_allowed "set -o errexit; cd $gone; rm -rf data"
+  assert_allowed "mkdir -p $gone && cd $gone; rm -rf data"
+  assert_allowed "mkdir -p $gone
+cd $gone
+rm -rf data"
+  assert_allowed "rm -rf $gone && mkdir -p $gone && cd $gone; rm -rf data"
+  assert_allowed "d=\$(mktemp -d); cd \"\$d\"; rm -rf data"
+  assert_allowed "d=\$(mktemp -d) && cd \"\$d\" && git init -q; rm -rf data"
+  assert_allowed "cd $gone; rm -rf $gone/data"
+  assert_allowed "if cd $gone; then rm -rf data; fi"
+  assert_allowed "if x; then cd $here; rm -rf data; fi"
+  assert_allowed "for f in a b; do (cd $gone && rm -rf data); done"
+  assert_allowed "(cd $gone && rm -rf data)"
+  assert_allowed "bash -c 'cd $gone && rm -rf data'"
+  assert_allowed "cd $gone; rm -rf data" "$here"
+  assert_allowed "if x; then cd $here; fi; rm -rf data" "$here"
+}

@@ -18,8 +18,13 @@ Allowed: every delete target resolves strictly under /tmp, /private/tmp or $TMPD
 A target that cannot be resolved statically ($(...), unknown $VAR, braces, xargs
 stdin) counts as outside temp.
 
+A `cd` counts only when it is sure to have happened: joined to the delete by `&&`,
+followed by `|| exit`, run under `set -e`, or into a folder that exists now (or that
+a `mkdir` of the same line makes). Otherwise the folder before it counts too.
+
 Escape hatch: CCXP_ALLOW_RM=1 in the environment of the Claude Code process.
 """
+import fnmatch
 import json
 import os
 import re
@@ -68,6 +73,7 @@ class Cmd(object):
         self.extra_subs = []  # substitutions found in redirection targets
         self.heredocs = []    # heredoc bodies attached to this command
         self.redirects = []   # (operator, target Word), heredocs not included
+        self.joined = ""      # on a "(" marker: the && or || that joins the group
 
 
 # --------------------------------------------------------------------------- lexer
@@ -239,6 +245,7 @@ def parse(s):
     cur = Cmd("")
     word = Word()
     pending = []  # (cmd, delimiter, strip_tabs) heredocs awaiting their body
+    groups = []   # for each open "(": "sub" (process substitution), "arith" ((( ))) or ""
 
     def flush_word():
         nonlocal word
@@ -356,6 +363,7 @@ def parse(s):
                 end_cmd("(")  # process substitution: a subshell group
                 cmds.append(cur)
                 cur = Cmd("")
+                groups.append("sub")
                 i += 2
                 continue
             if re.fullmatch(r"[0-9]+", word.source()) and len(word.segs) == 1:
@@ -365,7 +373,9 @@ def parse(s):
             m = re.compile(r"<<<|<<-?|>>|>\||>&|<&|<>|>|<").match(s, i)
             op = m.group(0)
             i = m.end()
-            if op in ("<<", "<<-"):
+            if op in ("<<", "<<-") and "arith" in groups:
+                word.add("raw", op)  # a shift, not a heredoc
+            elif op in ("<<", "<<-"):
                 while i < n and s[i] in " \t":
                     i += 1
                 saved = word
@@ -392,14 +402,18 @@ def parse(s):
                 word.add("lit", s[i:j + 1])
                 i = j + 1
             else:
+                joined = cur.sep if cur.sep in ("&&", "||") and not cur.words and word.empty() else ""
                 end_cmd("(")
+                cur.joined = joined
                 cmds.append(cur)
                 cur = Cmd("")
+                groups.append("arith" if i and s[i - 1] == "(" and groups else "")
                 i += 1
         elif c == ")":
             end_cmd(")")
             cmds.append(cur)
-            cur = Cmd("")
+            # after <( ) or >( ) the words still belong to the command before it
+            cur = Cmd("+" if groups and groups.pop() == "sub" else "")
             i += 1
         else:
             i = read_char(i)
@@ -412,11 +426,59 @@ def parse(s):
 
 class State(object):
     def __init__(self, cwd, env=None):
-        self.cwd = cwd       # str or None (unknown)
+        # the folders the shell may be in here: a frozenset, or None (unknown)
+        self.cwd = frozenset([cwd]) if isinstance(cwd, str) else cwd
         self.env = dict(env or {})  # name -> str | TempVal | None (unknown)
+        self.errexit = False   # `set -e` is on
+        self.made = set()      # folders a mkdir of this command line surely creates
+        self.removed = set()   # what the line deletes or moves; shared by every copy
 
     def copy(self):
-        return State(self.cwd, self.env)
+        st = State(self.cwd, self.env)
+        st.errexit, st.made, st.removed = self.errexit, set(self.made), self.removed
+        return st
+
+
+def either(a, b):
+    """The folders of both ways a command line can go; unknown stays unknown."""
+    return None if a is None or b is None else a | b
+
+
+class Chain(object):
+    """Commands joined by && and ||: any of them may stop the ones after it."""
+
+    def __init__(self, st):
+        self.entry = st.cwd
+        self.escaped = frozenset()  # where the shell is if the chain stopped early
+        self.sure = None            # (made, errexit) before the first command that may not run or may fail
+        self.negated = False        # a leading !
+        self.has_or = False
+
+    def may_stop(self, st):
+        if self.sure is None:
+            self.sure = (set(st.made), st.errexit)
+
+    def finish(self, st, background=False):
+        if background:
+            st.cwd = self.entry
+            return
+        st.cwd = either(st.cwd, self.escaped)
+        if self.sure is not None:
+            st.made, st.errexit = self.sure[0] & st.made, self.sure[1] and st.errexit
+
+
+class Block(object):
+    """A ( ), { }, if, loop or case that is still open."""
+
+    def __init__(self, kind, st, outer):
+        self.kind = kind            # "(", "{", "func", "if", "loop", "case"
+        self.saved = st.copy()      # the state on the way in
+        self.outer = outer          # the chain the block is part of
+        self.ends = []              # the folders at the end of each branch
+        self.cond = None            # the folders once the condition of an if or loop has run
+        self.has_else = False
+        self.until = False
+        self.ends_the_shell = False  # `|| { ...; exit 1; }`
 
 
 def temp_roots():
@@ -443,10 +505,9 @@ def normalize(p):
 
 
 def under_temp(path, cwd):
+    """cwd: the folders the shell may be in (None: unknown). A relative path has to be temp in all."""
     if not os.path.isabs(path):
-        if cwd is None:
-            return False
-        path = os.path.join(cwd, path)
+        return bool(cwd) and all(under_temp(os.path.join(c, path), None) for c in cwd)
     p = normalize(path)
     for r in temp_roots():
         if p != r and p.startswith(r.rstrip("/") + "/"):
@@ -571,11 +632,15 @@ WRAPPERS = {
 XARGS_ARG_OPTS = {"-a", "-d", "-E", "-I", "-L", "-n", "-P", "-s", "-R", "-S",
                   "--arg-file", "--delimiter", "--max-args", "--max-procs",
                   "--max-lines", "--max-chars", "--eof", "--replace"}
+# commands that leave a chain to go on: a failure of theirs is not a real way out
+CANNOT_FAIL = {"echo", "printf", "true", ":", "set", "export", "shopt", "unset", "umask", "trap"}
+LEAVES = {"exit", "return", "continue", "break"}
 
 
 class Analyzer(object):
     def __init__(self):
         self.violations = []
+        self.unsure_cd = False  # a delete was refused because a cd before it may not have happened
 
     # -- helpers
     def violate(self, what, why):
@@ -595,6 +660,9 @@ class Analyzer(object):
                 bad.append(s)
         if bad:
             self.violate(label, bad)
+            if (st.cwd and len(st.cwd) > 1 and any(not os.path.isabs(b) for b in bad)
+                    and any(under_temp(os.path.join(c, "x"), None) for c in st.cwd)):
+                self.unsure_cd = True
 
     def analyze_text(self, text, st, depth=0):
         if depth > MAX_DEPTH:
@@ -603,39 +671,267 @@ class Analyzer(object):
         self.run_cmds(cmds, st, depth)
 
     def run_cmds(self, cmds, st, depth):
-        stack = []
+        blocks, chain = [], Chain(st)
+        function_next = False  # `name()` was just read: the { } that follows does not run here
         prev_pipe_text = None  # (basename, joined args) of an echo/printf feeding a pipe
         for idx, cmd in enumerate(cmds):
             if cmd.sep == "(" and not cmd.words:
-                stack.append(st.copy())
+                blocks.append(Block("(", st, chain))
+                if cmd.joined == "||":
+                    st.cwd = either(st.cwd, chain.escaped)
+                chain = Chain(st)
                 continue
             if cmd.sep == ")" and not cmd.words:
-                if stack:
-                    restored = stack.pop()
-                    st.cwd, st.env = restored.cwd, restored.env
+                top = blocks[-1] if blocks else None
+                if top and top.kind == "case":  # the end of a pattern: a new arm
+                    top.ends.append(either(st.cwd, chain.escaped))
+                    st.cwd = top.saved.cwd
+                    chain = Chain(st)
+                elif top and top.kind == "(":
+                    blocks.pop()
+                    st.cwd, st.env = top.saved.cwd, top.saved.env
+                    st.errexit, st.made = top.saved.errexit, top.saved.made
+                    chain = top.outer
+                    function_next = cmds[idx - 1].sep == "(" and not cmds[idx - 1].words
                 continue
             nxt = cmds[idx + 1].sep if idx + 1 < len(cmds) else ""
+            if nxt == "(":
+                nxt = cmds[idx + 1].joined
+            # `then` and `do` read the condition chain themselves: its success goes into the body
+            if cmd.sep not in ("&&", "||", "|", "|&", "+") and self.keywords(cmd)[:1] not in (["then"], ["do"]):
+                chain.finish(st, background=cmd.sep == "&")
+                chain = Chain(st)
+            chain = self.open_and_close(cmds, idx, st, blocks, chain, function_next, nxt)
+            function_next = False
             piped = cmd.sep in ("|", "|&") or nxt in ("|", "|&", "&")
             for w in cmd.words:
                 for inner in w.subs:
-                    self.analyze_text(inner, st.copy(), depth + 1)
+                    self.analyze_text(inner, self.subshell(st), depth + 1)
             for inner in cmd.extra_subs:
-                self.analyze_text(inner, st.copy(), depth + 1)
-            if piped:
+                self.analyze_text(inner, self.subshell(st), depth + 1)
+            condition = bool(blocks) and blocks[-1].kind in ("if", "loop") and blocks[-1].cond is None
+            certain = not piped and self.cannot_fail(
+                cmd, st, errexit=st.errexit and nxt not in ("&&", "||") and not condition and not chain.negated)
+            before = st.cwd
+            if not certain or cmd.sep == "||":
+                chain.may_stop(st)
+            if cmd.sep == "||":
                 work = st.copy()
-            elif cmd.sep == "||":
-                work = st.copy()
+                work.cwd = either(st.cwd, chain.escaped)  # it runs where the failure left the shell
             else:
-                work = st
+                work = st.copy() if piped else st
             fed = prev_pipe_text if cmd.sep in ("|", "|&") else None
             self.run_cmd(cmd, work, depth, fed)
-            if cmd.sep == "||" and not piped:
-                if work.cwd != st.cwd:
-                    st.cwd = None
-                for k, v in work.env.items():
-                    if st.env.get(k, _UNRESOLVED) != v:
-                        st.env[k] = None
+            if cmd.sep == "||" and not piped and self.leaves(cmd, st):
+                chain.escaped = frozenset()  # `|| exit`: whatever follows, the chain went through
+            else:
+                if cmd.sep == "||":
+                    chain.has_or = True
+                    if not piped:
+                        st.cwd = either(st.cwd, work.cwd)
+                        for k, v in work.env.items():
+                            if st.env.get(k, _UNRESOLVED) != v:
+                                st.env[k] = None
+                if not certain:
+                    chain.escaped = either(chain.escaped, before)
             prev_pipe_text = self.echo_text(cmd, st) if nxt in ("|", "|&") else None
+
+    # -- the shape of the command line: what runs, and where it leaves the shell
+
+    def subshell(self, st):
+        """$( ): the same folder, but `set -e` does not reach into it."""
+        inner = st.copy()
+        inner.errexit = False
+        return inner
+
+    def keywords(self, cmd):
+        """The words that open, split or close a block, at the start of a command."""
+        out = []
+        for w in cmd.words:
+            src = w.source()
+            raw = bool(w.segs) and w.segs[0][0] == "raw"
+            if raw and src in ("for", "select", "case"):
+                return out + [src]
+            if not (raw and src in RESERVED):
+                return out
+            out.append(src)
+        return out
+
+    def open_and_close(self, cmds, idx, st, blocks, chain, function_next, nxt):
+        """Follow { }, if, loops and case. Returns the chain the command belongs to."""
+        cmd = cmds[idx]
+        for word in self.keywords(cmd):
+            top = blocks[-1] if blocks else None
+            kind = top.kind if top else ""
+            if word == "!":
+                chain.negated = True
+                continue
+            if word == "{":
+                block = Block("func" if function_next else "{", st, chain)
+                if cmd.sep == "||":
+                    block.ends_the_shell = self.group_leaves(cmds, idx)
+                    st.cwd = either(st.cwd, chain.escaped)
+            elif word in ("if", "while", "until", "for", "select", "case"):
+                block = Block({"if": "if", "case": "case"}.get(word, "loop"), st, chain)
+                block.until = word == "until"
+            elif word in ("then", "do") and kind in ("if", "loop"):
+                success = st.cwd
+                chain.finish(st)
+                top.cond = st.cwd
+                if not (chain.negated or chain.has_or or top.until):
+                    st.cwd = success
+                chain = Chain(st)
+                continue
+            elif word in ("else", "elif") and kind == "if":
+                top.ends.append(either(st.cwd, chain.escaped))
+                st.cwd = top.cond
+                top.has_else = word == "else"
+                chain = Chain(st)
+                continue
+            elif (word == "}" and kind in ("{", "func")) or (word, kind) in (
+                    ("fi", "if"), ("done", "loop"), ("esac", "case")):
+                blocks.pop()
+                chain = self.close(top, chain, st, nxt)
+                continue
+            else:
+                continue
+            blocks.append(block)
+            chain = Chain(st)
+        return chain
+
+    def close(self, block, inner, st, nxt):
+        """The state behind a block, and the chain that goes on."""
+        inner.finish(st)
+        chain = block.outer
+        if block.kind == "{" and block.ends_the_shell:
+            st.cwd = block.saved.cwd  # only the way past the group goes on
+            chain.escaped = frozenset()
+            return chain
+        if block.kind == "func":
+            st.cwd, st.env = block.saved.cwd, block.saved.env
+            st.errexit, st.made = block.saved.errexit, block.saved.made
+        elif block.kind != "{":
+            ways = block.ends + [st.cwd]
+            if block.kind == "case":
+                ways.append(block.saved.cwd)  # no arm may match
+            elif not block.has_else:
+                ways.append(block.saved.cwd if block.cond is None else block.cond)
+            st.cwd = ways[0]
+            for way in ways[1:]:
+                st.cwd = either(st.cwd, way)
+            st.made = st.made & block.saved.made
+            st.errexit = st.errexit and block.saved.errexit
+        if nxt == "&&":
+            chain.escaped = either(chain.escaped, st.cwd)
+        return chain
+
+    def leaves(self, cmd, st):
+        """exit, return, continue or break."""
+        words = self.strip_prefix(cmd.words, st.copy())[0]
+        return bool(words) and words[0].source() in LEAVES
+
+    def group_leaves(self, cmds, idx):
+        """Does the { } group that starts at cmds[idx] surely end in exit or return?"""
+        depth = 0
+        for n, cmd in enumerate(cmds[idx:]):
+            words = self.keywords(cmd)
+            depth += words.count("{")
+            depth -= words.count("}")
+            if depth <= 0:
+                return False
+            rest = [w.source() for w in cmd.words[len(words):]]
+            if depth == 1 and rest[:1] and rest[0] in LEAVES and (n == 0 or cmd.sep in ("", ";")):
+                return True
+        return False
+
+    def cannot_fail(self, cmd, st, errexit):
+        """True when what follows can count on the command having worked."""
+        words, assigns = self.strip_prefix(cmd.words, st)
+        while words and words[0].source() in ("builtin", "command"):
+            words = words[1:]
+        if not words:
+            return all(not a.subs or self.assigns_temp(a, st) for a in assigns)
+        name = expand_str(words[0], st)
+        if name is None:
+            return False
+        base, args = os.path.basename(name), words[1:]
+        if base == "cd":
+            where = self.cd_target(args, st)
+            return where is not None and (errexit or all(self.surely_there(p, st) for p in where))
+        if base == "mkdir":
+            return self.mkdir_makes(args, st) is not None
+        if base == "rm":
+            return any(re.match(r"-[A-Za-z]*f", w.source()) for w in args)
+        return base in CANNOT_FAIL
+
+    def assigns_temp(self, word, st):
+        probe = st.copy()
+        self.apply_assign(word, probe)
+        return any(isinstance(v, TempVal) for k, v in probe.env.items() if st.env.get(k) is not v)
+
+    def paths(self, word, st):
+        """The absolute paths a word can name here, or None when that is unknown."""
+        s = expand_str(word, st)
+        if s is None:
+            return None
+        if os.path.isabs(s):
+            return [os.path.realpath(s)]
+        if st.cwd is None:
+            return None
+        return [os.path.realpath(os.path.join(c, s)) for c in st.cwd]
+
+    def taken_away(self, path, st):
+        """An earlier command of the line deletes or moves the path or a folder above it."""
+        while True:
+            if any(path == r or ("*" in r and fnmatch.fnmatchcase(path, r)) for r in st.removed):
+                return True
+            parent = os.path.dirname(path)
+            if parent == path:
+                return False
+            path = parent
+
+    def surely_there(self, path, st):
+        if path in st.made or path == os.path.realpath(TEMP_SENTINEL):
+            return True
+        return not self.taken_away(path, st) and os.path.isdir(path) and os.access(path, os.X_OK)
+
+    def mkdir_makes(self, args, st):
+        """The folders a mkdir is sure to leave behind, or None when it may fail."""
+        parents, out, skip, found = False, set(), False, False
+        for w in args:
+            s = expand_str(w, st)
+            if skip:
+                skip = False
+            elif s in ("-m", "--mode"):
+                skip = True
+            elif s is not None and s.startswith("-") and len(s) > 1:
+                parents = parents or s == "--parents" or (not s.startswith("--") and "p" in s)
+            else:
+                paths = self.paths(w, st)
+                if paths is None:
+                    return None
+                for path in paths:
+                    above = os.path.dirname(path)
+                    if parents:
+                        above = path
+                        while not os.path.lexists(above) and above not in st.made:
+                            out.add(above)
+                            above = os.path.dirname(above)
+                    elif os.path.lexists(path) and not self.taken_away(path, st):
+                        return None  # "File exists"
+                    if above not in st.made and not (os.path.isdir(above) and os.access(above, os.W_OK | os.X_OK)):
+                        return None
+                    out.add(path)
+                    found = True
+        return out if found else None
+
+    def note_removed(self, words, st):
+        for w in words:
+            for path in self.paths(w, st) or ():
+                st.removed.add(path)
+                st.made.difference_update(
+                    [m for m in st.made if m == path or m.startswith(path + "/")
+                     or ("*" in path and fnmatch.fnmatchcase(m, path))])
 
     def echo_text(self, cmd, st):
         words = self.strip_prefix(cmd.words, st.copy())[0]
@@ -780,9 +1076,18 @@ class Analyzer(object):
                 if script and not script.startswith("-"):
                     self.analyze_text(script, st.copy(), depth + 1)
         elif base == "cd":
-            self.do_cd(args, st)
+            st.cwd = self.cd_target(args, st)
         elif base in ("pushd", "popd"):
             st.cwd = None
+        elif base == "mkdir":
+            st.made.update(self.mkdir_makes(args, st) or ())
+        elif base == "mv":
+            moved = [w for w in args if not (expand_str(w, st) or "x").startswith("-")]
+            self.note_removed(moved[:-1], st)
+        elif base == "rmdir":
+            self.note_removed(args, st)
+        elif base == "set":
+            self.do_set(args, st)
         elif base in ("export", "declare", "typeset", "local", "readonly"):
             for w in args:
                 if ASSIGN.match(w.source()):
@@ -835,18 +1140,29 @@ class Analyzer(object):
             i += 1  # the duration
         return args[i:]
 
-    def do_cd(self, args, st):
+    def cd_target(self, args, st):
+        """Where the shell is after a cd that worked: a frozenset, or None (unknown)."""
         strs = [expand_str(w, st) for w in args]
         strs = [s for s in strs if s is None or s not in ("--", "-P", "-L")]
         if len(strs) != 1 or strs[0] is None or strs[0] == "-":
-            st.cwd = None
-            return
+            return None
         t = strs[0]
-        if not os.path.isabs(t):
-            if st.cwd is None:
+        if os.path.isabs(t):
+            return frozenset([os.path.realpath(t)])
+        if st.cwd is None:
+            return None
+        return frozenset(os.path.realpath(os.path.join(c, t)) for c in st.cwd)
+
+    def do_set(self, args, st):
+        strs = [expand_str(w, st) or "" for w in args]
+        for i, s in enumerate(strs):
+            if s == "--":
                 return
-            t = os.path.join(st.cwd, t)
-        st.cwd = os.path.realpath(t)
+            named = s in ("-o", "+o") and strs[i + 1:i + 2] == ["errexit"]
+            if named or re.fullmatch(r"[-+][A-Za-z]*e[A-Za-z]*", s):
+                st.errexit = s.startswith("-")
+            elif re.fullmatch(r"[-+][A-Za-z]*o", s) and strs[i + 1:i + 2] == ["errexit"]:
+                st.errexit = s.startswith("-")
 
     def do_rm(self, label, args, st):
         targets, opts_done, shown = [], False, ["rm"]
@@ -861,6 +1177,7 @@ class Analyzer(object):
             targets.append(w)
         if targets:
             self.check_targets(" ".join(shown), targets, st)
+            self.note_removed(targets, st)
 
     def do_find(self, args, st, depth):
         strs = [expand_str(w, st) for w in args]
@@ -961,6 +1278,8 @@ class Analyzer(object):
 
     def do_shell(self, args, st, depth, heredocs, fed_text):
         i, n = 0, len(args)
+        child = st.copy()  # a new shell: its own `set -e`
+        child.errexit = False
         while i < n:
             s = expand_str(args[i], st)
             if s is None:
@@ -968,33 +1287,42 @@ class Analyzer(object):
             if s == "--":
                 i += 1
                 break
+            if re.fullmatch(r"-[A-Za-z]+", s) and "e" in s:
+                child.errexit = True
             if re.fullmatch(r"-[A-Za-z]+", s) and "c" in s:
                 if i + 1 < n:
                     script = expand_soft(args[i + 1], st)
                     if script is not None:
-                        self.analyze_text(script, st.copy(), depth + 1)
+                        self.analyze_text(script, child, depth + 1)
                 return
             if s.startswith("-") or s.startswith("+"):
-                i += 2 if s in ("-o", "+o", "-O", "+O") else 1
+                if s in ("-o", "+o") and i + 1 < n and expand_str(args[i + 1], st) == "errexit":
+                    child.errexit = s == "-o"
+                i += 2 if re.fullmatch(r"[-+][A-Za-z]*[oO]", s) else 1
                 continue
             break
         if i >= n:  # no script file: `bash <<EOF ...` or `echo '...' | bash`
             for body in heredocs:
-                self.analyze_text(body, st.copy(), depth + 1)
+                self.analyze_text(body, child.copy(), depth + 1)
             if fed_text:
-                self.analyze_text(fed_text, st.copy(), depth + 1)
+                self.analyze_text(fed_text, child.copy(), depth + 1)
 
 
 # --------------------------------------------------------------------------- main
 
-def deny_reason(violations, trash_path, trash_ok):
+CD_HINT = ("The cd before the delete may fail or not run, and the delete would then happen in the "
+           "current folder: write `cd <dir> && rm ...`, or name the absolute path. ")
+
+
+def deny_reason(violations, trash_path, trash_ok, unsure_cd=False):
     shown = []
     for what, why in violations[:3]:
         shown.append("%s  [outside temp: %s]" % (what, ", ".join(why)))
     mover = ("bash '%s' [--label <job>] <paths>" % trash_path) if trash_ok else \
         "mv <paths> ~/.Trash/<YYYYMMDD-HHMMSS>-<label>/ (trash.sh is missing)"
     return (
-        "Blocked by the ccxp-skills rm-guard hook: nothing is deleted outright, "
+        "Blocked by the ccxp-skills rm-guard hook: " + (CD_HINT if unsure_cd else "") +
+        "nothing is deleted outright, "
         "it goes to the Trash. Run " + mover + " instead, then list what you moved "
         "and the TRASH <dir> line in your report. Deletes whose targets all sit under "
         "/tmp, /private/tmp or $TMPDIR are allowed. Blocked: " + " ; ".join(shown) +
@@ -1025,7 +1353,7 @@ def main():
         out = {"hookSpecificOutput": {
             "hookEventName": "PreToolUse",
             "permissionDecision": "deny",
-            "permissionDecisionReason": deny_reason(an.violations, trash, os.path.isfile(trash)),
+            "permissionDecisionReason": deny_reason(an.violations, trash, os.path.isfile(trash), an.unsure_cd),
         }}
         sys.stdout.write(json.dumps(out) + "\n")
         return 0
