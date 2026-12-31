@@ -33,6 +33,11 @@
 - Every job and helper brief (reviewers included) carries one line: "If a safety check blocks a command, stop that approach and report it. Do not reword it, move it into a script file, or use an override."
 - It is item 10 of `standing-rules.md`; the persona carries it inline too.
 
+## Readable commands
+
+- Every job and helper brief carries it (item 11 of `standing-rules.md`): one purpose per Bash call, literal absolute paths, code in a file written with the Write or Edit tool; no inline script, no heredoc that writes or runs code, no `eval`.
+- The `unreadable-command` PermissionRequest hook answers No to a prompt for such a command. It refuses the form, not the action: the job writes it again. A delete is never sent again in another form, and a guard that refuses what a command does still means stop and report.
+
 ## The DELIVERY block
 
 - Every job report ends with this block, after the short outcome (T20261218-385153, option B). It names what the dispatcher checks before it relays "done"; it never replaces the check: `scripts/verify-delivery.sh <report-file>` reads it, and a job that fills it from belief is caught by the checks.

@@ -67,6 +67,7 @@ class Cmd(object):
         self.words = []
         self.extra_subs = []  # substitutions found in redirection targets
         self.heredocs = []    # heredoc bodies attached to this command
+        self.redirects = []   # (operator, target Word), heredocs not included
 
 
 # --------------------------------------------------------------------------- lexer
@@ -252,7 +253,7 @@ def parse(s):
             cmds.append(cur)
         cur = Cmd(next_sep)
 
-    def read_redir_target(j):
+    def read_redir_target(j, op):
         """Read the word after a redirection operator; return new index."""
         nonlocal word
         while j < n and s[j] in " \t":
@@ -261,6 +262,7 @@ def parse(s):
         word = Word()
         j = read_plain_word(j)
         cur.extra_subs.extend(word.subs)
+        cur.redirects.append((op, word))
         word = saved_word
         return j
 
@@ -332,8 +334,8 @@ def parse(s):
             i += 2
         elif c == "&" and s[i:i + 2] == "&>":
             flush_word()
-            i += 3 if s[i:i + 3] == "&>>" else 2
-            i = read_redir_target(i)
+            op = "&>>" if s[i:i + 3] == "&>>" else "&>"
+            i = read_redir_target(i + len(op), op)
         elif c == "&":
             end_cmd("&")
             i += 1
@@ -371,7 +373,7 @@ def parse(s):
                 word = saved
                 pending.append((cur, delim, op == "<<-"))
             else:
-                i = read_redir_target(i)
+                i = read_redir_target(i, op)
         elif c == "(":
             prev = word.source()[-1:] if not word.empty() else ""
             if not word.empty() and prev in "?*+@!":

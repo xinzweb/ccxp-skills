@@ -245,6 +245,17 @@ The plugin's `hooks/rm-guard.sh` PreToolUse hook (matcher `Bash`) backs the "not
 - **Override:** set `CCXP_ALLOW_RM=1` in the environment of the Claude Code process (for example the `env` block of `settings.json`, or the shell that starts `claude`). An inline `CCXP_ALLOW_RM=1 rm ...` in the command does not count.
 - **Scope:** a backstop for the common paths, not a sandbox. `bash script.sh`, `python -c 'shutil.rmtree(...)'`, `git clean` and similar still delete. Hooks load at session start: after `/plugin update`, start a new session.
 
+### Unreadable commands answered No (`unreadable-command` hook)
+
+The plugin's `hooks/unreadable-command.sh` PermissionRequest hook (matcher `Bash`) spares you reading code at a permission prompt: when Claude Code is about to ask you to approve a command that nobody can judge at a glance, it answers No and tells the agent to write it again. It runs for the prompts of background agents too, and for safety-check prompts in bypass-permissions mode. A command that never prompts is never touched.
+
+- **Refused:** code on the command line (`python3 -c`, `node -e`, `bash -c`, ...) of several lines, over 100 characters or with quotes of both kinds; a heredoc, here-string or pipe of text that feeds an interpreter, a remote shell or a database; a heredoc or multi-line text that writes a code file; `eval`; a `$( )` that names what is written or deleted, or that sits inside another one; more than 6 commands in one call; a command of over 400 characters outside quotes.
+- **Left to you:** a short, plain command that needs your consent (a push, an install, a delete you can read), quoted messages, a commit message or a PR body by heredoc, a heredoc that only writes prose.
+- **Never approves:** its only answer is No; anything else is silence.
+- **Fails quiet:** missing `python3`, unreadable input or an analyzer error leaves the prompt as it was.
+- **Off switch:** `CCXP_UNREADABLE_DENY=0` in the environment of the Claude Code process (on by default). Tests: `tests/unreadable_command_hook.bats`.
+- **Scope:** the hook gets no warning text, so it judges the command itself: a prompt for a command these rules call readable still reaches you, and a script file is not opened.
+
 ### Secret guard (`secret-guard` hook)
 
 The plugin's `hooks/secret-guard.sh` PreToolUse hook (matcher `Bash`, next to `rm-guard`) denies a Bash call whose command line carries a secret and tells the agent the safe form (stdin, `--token-file`, `op run`, `op inject`). The analysis is in `hooks/secret-guard.py`; the deny message masks any matched value to a few characters plus `...` and never echoes it.
