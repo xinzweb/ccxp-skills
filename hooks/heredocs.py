@@ -7,20 +7,29 @@ would hide every later line from the guards.
 """
 import re
 
-OPENING = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
+# the end word may be any word (END-OF-NOTE, EOF.md, \EOF, 'END OF'): a word read short would
+# make every later line of the command look like body text
+OPENING = re.compile(r"""<<-?[ \t]*((?:'[^'\n]*'|"[^"\n]*"|\\.|[^\s;&|<>()'"\\`])+)""")
+QUOTING = re.compile(r"""'([^']*)'|"([^"]*)"|\\(.)""")
 # `((` is arithmetic after a blank or an operator, and written onto one of these words
 BEFORE_ARITHMETIC = re.compile(r"(?:^|[\s;&|])(?:for|if|elif|while|until)?$")
+
+
+def end_word(written):
+    """The delimiter as the shell reads it: quotes and backslashes removed."""
+    return QUOTING.sub(lambda m: next(g for g in m.groups() if g is not None), written)
 
 
 def scan_line(line, stack):
     """Read one line that is not part of a body.
 
     stack holds what is still open from earlier lines: "'", "$'", '"', "(" or "`"
-    (a command line inside another one), "((" (arithmetic). It is updated.
+    (a command line inside another one), "((" (arithmetic), "{" (${...}). It is updated.
     Returns (the line with quoted text and comments blanked, the delimiters of the
-    heredocs the line opens).
+    heredocs the line opens, the (start, end) of the comment or None).
     """
     flat, words, i, n = [], [], 0, len(line)
+    comment, escaped = None, -1  # escaped: the end of the last backslash pair
 
     def blank(count):
         flat.append(" " * count)
@@ -37,6 +46,7 @@ def scan_line(line, stack):
         if c == "\\":
             blank(len(line[i:i + 2]))
             i += 2
+            escaped = i
             continue
         if top == "$'":
             if c == "'":
@@ -76,6 +86,16 @@ def scan_line(line, stack):
             flat.append("$(")
             i += 2
             continue
+        if line.startswith("${", i):
+            stack.append("{")
+            flat.append("${")
+            i += 2
+            continue
+        if c == "}" and top == "{":
+            stack.pop()
+            flat.append(c)
+            i += 1
+            continue
         if line.startswith("$[", i) and "]" in line[i:]:  # old arithmetic
             end = line.index("]", i) + 1
             flat.append(line[i:end])
@@ -105,8 +125,15 @@ def scan_line(line, stack):
             blank(1)
             i += 1
             continue
-        if c == "#" and (i == 0 or line[i - 1] in " \t;&|("):
-            break
+        # no comment inside ${ }, nor after an escaped blank (a\ #b is one word)
+        if c == "#" and top != "{" and i != escaped and (i == 0 or line[i - 1] in " \t;&|("):
+            # inside backticks a comment ends at the closing one, else at the end of the line
+            end = line.find("`", i) if "`" in stack else -1
+            end = n if end < 0 else end
+            comment = (i, end)
+            blank(end - i)
+            i = end
+            continue
         if line.startswith("((", i) and BEFORE_ARITHMETIC.search(line[:i]):
             stack.append("((")
             flat.append("((")
@@ -123,7 +150,7 @@ def scan_line(line, stack):
         elif line.startswith("<<", i):
             m = OPENING.match(line, i)
             if m:
-                words.append(m.group(2))
+                words.append(end_word(m.group(1)))
                 flat.append(m.group(0))
                 i = m.end()
                 continue
@@ -132,11 +159,14 @@ def scan_line(line, stack):
             continue
         flat.append(c)
         i += 1
-    return "".join(flat), words
+    return "".join(flat), words, comment
 
 
-def read(command):
-    """Return (the lines outside heredoc bodies, the same lines blanked, the bodies)."""
+def read(command, comments=True):
+    """Return (the lines outside heredoc bodies, the same lines blanked, the bodies).
+
+    comments=False drops the comments from the first: an apostrophe in one opens no quote
+    for a caller that reads the lines again."""
     code, flat, bodies = [], [], []
     stack, waiting, body = [], [], []
     for line in command.split("\n"):
@@ -148,8 +178,10 @@ def read(command):
             else:
                 body.append(line)
             continue
+        blanked, words, comment = scan_line(line, stack)
+        if comment and not comments:
+            line = line[:comment[0]] + line[comment[1]:]
         code.append(line)
-        blanked, words = scan_line(line, stack)
         flat.append(blanked)
         waiting.extend(words)
     if waiting and body:

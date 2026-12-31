@@ -76,6 +76,24 @@ EOF
   [[ "$output" == *"sbom.json Hashdata.ai"* ]]
 }
 
+@test "a failing link is named without its token, and never put on curl's command line (T20261231-333234)" {
+  local part="Ab12Cd34Ef56Gh78"
+  cat > curl-stub.sh <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>curl.args
+cat >>curl.stdin
+echo -n 403
+STUB
+  chmod +x curl-stub.sh
+  CS_CURL="$BATS_TEST_TMPDIR/curl-stub.sh"
+  run cs-deliver-check-url "https://dl.example.test/$part/pkg.rpm?sig=$part"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"dl.example.test"* && "$output" == *"pkg.rpm"* && "$output" != *"$part"* ]]
+  run grep -c "$part" curl.args
+  [ "$output" = 0 ]
+  grep -q "$part" curl.stdin
+}
+
 @test "CLI entrypoint dispatches check-urls" {
   _stub_curl 200
   run env CS_CURL="$BATS_TEST_TMPDIR/curl-stub.sh" bash "$REPO_ROOT/customer-support/scripts/deliver_gate.sh" check-urls "https://a.test"

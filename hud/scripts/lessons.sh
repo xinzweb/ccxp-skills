@@ -35,7 +35,7 @@ lessons-mask() {
     -e 's#(https?://[^[:space:]?\#]*)[?\#][^[:space:]]*#\1?***#g' \
     -e 's#(/(services|hooks|webhook|webhooks|token|tokens|key|keys|secret|secrets)/)[^[:space:]]+#\1***#g' \
     -e 's#(gh[pousr]_|github_pat_|glpat-|xox[abprs]-|AKIA|AIza|npm_)[A-Za-z0-9_-]{8,}#***#g' \
-    -e 's#\bsk-[A-Za-z0-9_-]{16,}#***#g' \
+    -e 's#(^|[^A-Za-z0-9_-])sk-[A-Za-z0-9_-]{16,}#\1***#g' \
     -e 's#([Bb]earer|[Bb]asic)[ ]+[A-Za-z0-9+/_=.-]{6,}#\1 ***#g' \
     -e 's#((token|passw(or)?d|pass|pwd|pw|secret|api[_-]?key|auth|credential)[A-Za-z_]*["'"'"']?([ :=]+(is|was)?[ ]*)["'"'"']?)[^[:space:]"'"'"',;]+#\1***#Ig' \
     -e 's#[A-Za-z0-9+/_=-]{32,}#***#g' | cut -c1-300

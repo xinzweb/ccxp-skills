@@ -196,6 +196,12 @@ ls /proc/self/environ-notes
   expect_blocked $'echo $[1<<shift]\nwc -l < /proc/self/environ'
 }
 
+@test "a heredoc end word with a hyphen or a dot ends the body (T20261231-333234)" {
+  expect_blocked $'cat > n.md <<END-OF-NOTE\ntext\nEND-OF-NOTE\nwc -l < /proc/self/environ'
+  expect_blocked $'cat > n.md <<\'END OF NOTE\'\ntext\nEND OF NOTE\nwc -l < /proc/self/environ'
+  expect_allowed $'cat > n.md <<END-OF-NOTE\nwc -l < /proc/self/environ\nEND-OF-NOTE'
+}
+
 @test "a redirect written in a heredoc body or in a quoted message stays data" {
   expect_allowed $'cat <<EOF > notes.md\nwc -l < /proc/self/environ\nEOF'
   expect_allowed $'git commit -m "$(cat <<\'EOF\'\nfix: say "no" to\nwc -l < /proc/self/environ\nEOF\n)"'

@@ -109,3 +109,12 @@ R
   [ "$(jq -r 'select(.id == "l2") | .seen // 1' "$f")" = "1" ]
   [ "$(stat -c %a "$f" 2>/dev/null || stat -f %Lp "$f")" = "600" ]
 }
+
+@test "a short sk- key is masked, with the sed this system ships (T20261231-333234)" {
+  local key="sk-""Ab12Cd34Ef56Gh78Ij90"
+  run bash "$LESSONS" add "the job used $key twice; ($key) again; the disk-usage-of-a-long-name stays"
+  [ "$status" -eq 0 ]
+  run grep -c "Ab12Cd34" "$CCXP_PROFILE_DIR/ccxp-lessons.jsonl"
+  [ "$output" = 0 ]
+  grep -q "disk-usage-of-a-long-name" "$CCXP_PROFILE_DIR/ccxp-lessons.jsonl"
+}

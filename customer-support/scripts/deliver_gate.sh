@@ -17,15 +17,25 @@
 set -euo pipefail
 
 CS_CURL="${CS_CURL:-curl}"
+# ce-mask: a download URL carries the partner's entitlement token
+# shellcheck source=./artifact_evidence.sh
+source "$(dirname "${BASH_SOURCE[0]}")/artifact_evidence.sh"
 
 # cs-deliver-check-url <url> — exit 0 if it verifies (200/301/302).
 cs-deliver-check-url() {
-  local url="${1:?url required}" code
-  code=$("$CS_CURL" -s -o /dev/null -w '%{http_code}' --max-time 20 -I "$url" 2>/dev/null) || code="000"
+  local url="${1:?url required}" code quoted
+  if [[ "$url" == *[[:space:][:cntrl:]]* ]]; then
+    echo "error: a URL with a space or a control character is not verified" >&2
+    return 1
+  fi
+  quoted=${url//\\/\\\\}
+  quoted=${quoted//\"/\\\"}
+  # the URL goes to curl on stdin (-K -), never on its command line
+  code=$("$CS_CURL" -s -o /dev/null -w '%{http_code}' --max-time 20 -I -K - <<<"url = \"$quoted\"" 2>/dev/null) || code="000"
   case "$code" in
     200|301|302) return 0 ;;
     *)
-      echo "error: ${url} returned HTTP ${code} (expected 200/301/302) — not verified, refusing to mark delivered" >&2
+      echo "error: $(ce-mask "$url") returned HTTP ${code} (expected 200/301/302) — not verified, refusing to mark delivered" >&2
       return 1
       ;;
   esac

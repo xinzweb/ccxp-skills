@@ -43,9 +43,11 @@ ce-reject-token-arg() {
   done
 }
 
-# ce-mask <text> — replace any 20+ char token-like path segment with ***.
+# ce-mask <url> — the URL safe to print: no user, no query, and *** for any token-like path
+# segment of 16+ characters (a Cloudsmith entitlement token has 16; a file name has a dot).
 ce-mask() {
-  printf '%s\n' "$1" | sed -E 's#/[A-Za-z0-9_=-]{20,}(/|$)#/***\1#g'
+  printf '%s\n' "$1" | sed -E -e 's#://[^/@]*@#://***@#' -e 's#[?\#].*#?***#' \
+    -e ':a' -e 's#/[A-Za-z0-9_=-]{16,}(/|$)#/***\1#' -e 'ta'
 }
 
 # ce-http-code <url> — prints the HTTP status of a HEAD request; URL via stdin config.

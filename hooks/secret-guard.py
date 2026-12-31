@@ -58,6 +58,19 @@ def load_heredocs():
 
 heredocs = load_heredocs()
 
+
+def load_lexer():
+    """rm-guard.py's shell lexer and analyzer (env-guard.py uses the same)."""
+    sys.dont_write_bytecode = True
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "rm-guard.py")
+    spec = importlib.util.spec_from_file_location("rm_guard", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+rg = load_lexer()
+
 RULE_IDS = ("token-literal", "cmdline-secret", "echo-secret", "env-dump", "set-x-secret")
 
 # A secret-ish variable name: a whole "_"-separated word, so TOKENS_USED / TOKENIZER do not match.
@@ -71,6 +84,7 @@ SAFE_SUFFIX = re.compile(r"_(?:FILE|PATH|NAME|ID|DIR|URL|VAR|ENV|LENGTH|LEN|COUN
 TOKEN_PATTERNS = [
     re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}"),
     re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}"),
+    re.compile(r"\bglpat-[A-Za-z0-9_-]{20,}"),
     re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}"),
     re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
     re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
@@ -107,6 +121,127 @@ ECHO_CMD = re.compile(r"\s*(?:echo|printf)\b")
 PRINTING_SINK = re.compile(r"\s*(?:cat|sed|tee|base64|xxd|od|head|tail|less|more|awk|cut|tr|rev|nl|hexdump)\b")
 ENV_FILE_CMD = re.compile(r"\s*(?:cat|head|tail|less|more|bat|grep|egrep|rg|sed|awk)\b")
 ENV_FILE_ARG = re.compile(r"(?:^|\s)(?:<\s*)?(?:\S*/)?\.env(?:\.(?!tpl\b|example\b|sample\b|template\b)[A-Za-z0-9_-]+)?(?=\s|$)")
+ENV_FILE_NAME = re.compile(r"\.env(?:\.(?!(?:tpl|example|sample|template)$)[A-Za-z0-9_-]+)?$")
+
+
+GREPS = ("grep", "egrep", "fgrep", "rg")
+# a grep pattern that can match a key name and its = but nothing of the value
+NAMES_ONLY = re.compile(r"\^(?:\[\^=\]|\[[A-Za-z0-9_-]+\])[*+]?=?$")
+READERS = GREPS + ("cat", "tac", "nl", "head", "tail", "less", "more", "bat", "sed", "awk")
+# options that take the next word as their value
+VALUE_OPTS = {
+    "grep": "efABCmdD", "egrep": "efABCmdD", "fgrep": "efABCmdD", "rg": "efgtTABCmrEMdj",
+    "sed": "ef", "awk": "fvF", "head": "nc", "tail": "nc",
+}
+VALUE_LONG = ("--regexp", "--file", "--after-context", "--before-context", "--context",
+              "--max-count", "--glob", "--iglob", "--type", "--type-not", "--expression")
+
+
+def env_files_read(base, args):
+    """The env files a reading command would print, by its words with the quotes removed."""
+    operands, flags, pattern_given, i, options = [], set(), False, 0, True
+    takes = VALUE_OPTS.get(base, "")
+    while i < len(args):
+        a = args[i]
+        i += 1
+        if options and a == "--":
+            options = False
+        elif options and a.startswith("--"):
+            name = a.split("=", 1)[0]
+            flags.add(name)
+            pattern_given |= name in ("--regexp", "--file", "--expression")
+            if name in VALUE_LONG and "=" not in a:
+                i += 1
+        elif options and a.startswith("-") and len(a) > 1:
+            for k, letter in enumerate(a[1:], 1):
+                flags.add("-" + letter)
+                if letter in takes:
+                    pattern_given |= letter in "ef"
+                    if k == len(a) - 1:
+                        i += 1
+                    break
+        else:
+            operands.append(a)
+    if base in GREPS:
+        quiet = {"-q", "-c", "-l", "--quiet", "--silent", "--count", "--files-with-matches",
+                 "--files-without-match"}
+        if base != "rg":
+            quiet.add("-L")
+        if flags & quiet:
+            return []  # says yes, no, a count or a file name: never a line
+        if "-o" in flags and not pattern_given and operands and NAMES_ONLY.match(operands[0]):
+            return []  # prints what stands before the =, the way keys of two env files are compared
+    if base == "sed" and any(f == "-i" or f.startswith("--in-place") for f in flags):
+        return []  # edits the file, prints nothing of it
+    if base in GREPS + ("sed", "awk") and not pattern_given:
+        operands = operands[1:]  # the first word is the pattern or the program, not a file
+    return [a for a in operands if ENV_FILE_NAME.match(os.path.basename(a))]
+
+
+class EnvFileReads(rg.Analyzer):
+    """Every command the line runs, as the shell reads it; a substitution is left to the
+    echo rule, since what it reads is printed only when something prints it."""
+
+    def __init__(self):
+        super().__init__()
+        self.found = False
+
+    def subshell(self, st):
+        inner = super().subshell(st)
+        inner.captured = True
+        return inner
+
+    def analyze_text(self, text, st, depth=0):
+        if not getattr(st, "captured", False):
+            super().analyze_text(text, st, depth)
+
+    def run_cmd(self, cmd, st, depth, fed_text):
+        words = self.strip_prefix(cmd.words, st.copy())[0]
+        fed = [w.source() for op, w in cmd.redirects if op in ("<", "<>")]
+        self.look(words, st, fed)
+        super().run_cmd(cmd, st, depth, fed_text)
+
+    def look(self, words, st, fed):
+        words = self.strip_prefix(words, st.copy())[0]
+        if not words:
+            return
+        base = os.path.basename(words[0].source())
+        if base in rg.WRAPPERS:
+            rest = self.strip_wrapper(base, words[1:], st)
+            if rest:
+                self.look(rest, st, fed)
+        elif base in READERS and (env_files_read(base, [w.source() for w in words[1:]])
+                                  or any(ENV_FILE_NAME.match(os.path.basename(f)) for f in fed)):
+            self.found = True
+
+
+def reads_env_file(script):
+    """True when a command of script prints an env file. Text the lexer cannot read falls
+    back to the plain pattern, statement by statement."""
+    try:
+        an = EnvFileReads()
+        an.analyze_text(script, rg.State(None))
+        return an.found
+    except Exception:
+        code = split_heredocs(script)[0]
+        return any(ENV_FILE_CMD.match(s) and ENV_FILE_ARG.search(s)
+                   for s in (x.strip() for x in split_stages(code, pipes=False)))
+
+
+def printed_substitution_reads(statement):
+    """True when an echo or printf prints a $( ) or backticks that read an env file."""
+    try:
+        cmds = rg.parse(statement)
+    except Exception:
+        return False
+    for cmd in cmds:
+        for word in cmd.words:
+            for inner in word.subs:
+                # `$(< file)` has no command word: it is the file's text
+                text = "cat " + inner if inner.lstrip().startswith("<") else inner
+                if reads_env_file(text):
+                    return True
+    return False
 
 
 def mask(v, token_shaped=False):
@@ -121,7 +256,7 @@ def split_heredocs(cmd):
 
     Bodies are data (an apostrophe there would confuse quoting), so the main scan skips them.
     """
-    code, _, bodies = heredocs.read(cmd)
+    code, _, bodies = heredocs.read(cmd, comments=False)
     return code, bodies
 
 
@@ -243,7 +378,7 @@ def analyze(cmd, loosely=True):
             if item not in out:
                 out.append(item)
 
-    for m in NAMED_LITERAL.finditer(body):
+    for m in NAMED_LITERAL.finditer(heredocs.read(cmd)[0]):  # comments too: a literal leaks there
         name, val = m.group(1), m.group(3)
         if (STRONG_NAME_RE.search(name) and not SAFE_SUFFIX.search(name)
                 and re.search(r"\d", val) and re.search(r"[A-Za-z]", val)):
@@ -281,6 +416,8 @@ def analyze(cmd, loosely=True):
                 piped = not printing
             if name and not to_file and not piped:
                 add("echo-secret", name)
+            if not to_file and not piped and printed_substitution_reads(s):
+                add("env-dump", ".env")
         m = re.match(r"cat\s*<<<\s*(.*)", s)
         if m and secret_var(m.group(1)) and not unquoted_has(s, r"[|>]"):
             add("echo-secret", secret_var(m.group(1)))
@@ -301,8 +438,9 @@ def analyze(cmd, loosely=True):
         m = re.match(r"printenv\s+([A-Za-z_][A-Za-z0-9_]*)\s*$", s)
         if m and SECRET_NAME_RE.search(m.group(1)) and not SAFE_SUFFIX.search(m.group(1)):
             add("env-dump", m.group(1))
-        if ENV_FILE_CMD.match(s) and ENV_FILE_ARG.search(s):
-            add("env-dump", ".env")
+
+    if reads_env_file(cmd):
+        add("env-dump", ".env")
 
     m = re.search(r"(?<![\w-])(?:set\s+-[a-zA-Z]*x|set\s+-o\s+xtrace|(?:ba|z)?sh\s+(?:-\S+\s+)*-[a-zA-Z]*x)\b", body)
     if m:

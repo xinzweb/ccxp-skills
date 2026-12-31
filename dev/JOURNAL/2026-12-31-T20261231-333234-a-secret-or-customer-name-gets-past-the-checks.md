@@ -1,12 +1,12 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: self-check 2026-12-31
 type: bug
 description: "A secret or customer name gets past the checks"
-claimed_by: cc1-9f320372:1fc46c9455001643
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-28
 ---
 
@@ -46,3 +46,64 @@ scheduled: 2026-12-28
 ## Test that is red today
 
 - BATS in fixtures: a token committed and removed by a later commit is reported; a staged token with a changed working file is reported; `/pr land` on a branch with hand-made commits runs the secret check; a quoted env-file path, and one after an apostrophe in a comment, is refused.
+
+## TLDR
+
+- One gate, `gcpr-prep.sh prepush`, runs before every push of the skills and judges what the push adds.
+- The live secret guard reads commands as the shell does: quotes, comments, heredoc end words, wrappers.
+- What a check cannot read is a block, not a pass.
+
+## Context
+
+The findings are those of the self-check of 2026-12-31 (`dev/quality/skill-review-2026-12-31/README.md`). Mended in two pull requests: the checks on what is published (PR 996), then the live command guards.
+
+## Root cause
+
+Each check had its own narrow reading: the net diff, the first word of a statement, a regular expression over text whose quotes and comments the shell reads differently. `/pr land` tied the secret check to the grouping step, so a branch with hand-made commits skipped it.
+
+## Solution
+
+- Publishing: `prepush` reads the added lines and message of every commit, the branch name, and the PR title and body. Judging whole files was rejected: a file that already holds a made-up token could then never be pushed again.
+- Env files: the secret guard uses the shell lexer of `rm-guard.py` (as `env-guard.py` does). More regular expressions were rejected: each new quoting form would need another one.
+
+## Test plan
+
+- [x] `tests/gcpr_prep.bats`, `tests/gcpr_sensitivity.bats`, `tests/secrets_check.bats`, `tests/land.bats`, `repo-conventions/scripts/test_lint_identifiers.py`
+- [x] `tests/secret_guard_hook.bats`, `tests/env_guard_hook.bats`, `tests/lessons.bats`, `tests/customer_support_deliver_gate.bats`
+- [x] Everyday commands run through the guard of before and after: only reads of an env file that were missed are newly refused.
+
+## Done criteria
+
+- Hand-made commits are checked before a push: `tests/gcpr_prep.bats` "prepush" cases and "land.md: every state that pushes".
+- History, index, `+` lines and file names in findings: `tests/secrets_check.bats`.
+- Deny-list path, PR title and body: `tests/gcpr_sensitivity.bats`, `tests/land.bats`.
+- Quoted paths, comments, end words, wrappers: `tests/secret_guard_hook.bats`, `tests/env_guard_hook.bats`.
+- Fine-grained and GitLab tokens: `test_lint_identifiers.py`, `tests/secret_guard_hook.bats`.
+- Short `sk-` keys and the download link: `tests/lessons.bats`, `tests/customer_support_deliver_gate.bats`.
+
+## What a user will notice
+
+- A push by `/pr land`, `/pr address`, `/drive`, `/task stage|claim|release|migrate` or the reclaim sweep is refused when a commit, a commit message, the branch name or the PR text holds a secret or a listed name, also one that a later commit removed. The finding says file and line.
+- A deny-list that is named but cannot be read stops the push until the path is mended.
+- The secret guard now refuses `cat ".env"` and other quoted or wrapped reads. `sed -i` on an env file, `grep -l`, `grep -o '^[A-Z_]*'` and writing an env file with a heredoc are no longer refused.
+
+## Same pattern found, and known limits
+
+- A changed, tracked `secret.yaml` or `.npmrc` is refused by its name (the secrets step of `/pr land` already did so); there is no per-path allow.
+- git older than 2.36 reads a merge against its first parent, so it can report what the other side brought in.
+- In the detached worktree of `/pr address` the branch name checked is `HEAD`.
+- `labrun-rca/scripts/labrun.sh` also uses `\b` in a `sed` rule, which the sed of macOS does not know: "0 failed" is not removed before a log line is classified. Not a secret leak; not mended here.
+- A comparison of two env files through `diff <(cat ...)` is now refused like the plain read.
+
+## Closed (2026-12-31)
+
+- Shipped in [PR #996](https://github.com/xinzweb/ccxp-skills/pull/996) (what is published) and the pull request that holds this close (the live guards). Every finding is mended.
+- Independent review of PR 996: fifteen faults in two rounds, mended but the limits named above.
+- Quality regression (shellcheck_info,max_fn_lines,file_loc): the delta is against another task's record with other files; the shellcheck notes are style notes, and the lines counted include the long existing scripts touched.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no as a skill; red tests written and seen red before the fix
+- Verification (`/check done`): by hand, the test files named above
+- Diagnosing bugs (`/diagnose`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): no
