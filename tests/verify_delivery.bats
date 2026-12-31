@@ -59,6 +59,18 @@ commit_push() { git -C "$W/clone" add -A; git -C "$W/clone" commit -qm "$1"; git
   [[ "$output" == *"verified: no other open PR from branch t1-x"* ]]
 }
 
+@test "nothing named in a report is dropped without a word (T20261230-204727)" {
+  local i line=""
+  for i in $(seq 101 111); do pr_json "$i" MERGED "$MERGED_SHA" t1-x; line="$line #$i"; done
+  pr_json 112 CLOSED "" t1-y
+  report "merged$line #112"
+  run_vd "$W/report.txt"
+  [[ "$output" == *"FAIL: PR #112 was closed without merging"* ]]
+  report "$(for i in $(seq 1 52); do printf '%040d\n' "$i"; done)"
+  run_vd "$W/report.txt"
+  [[ "$output" == *"unverified: 2 more commit ids"* ]]
+}
+
 @test "PR merged but its sha is not on origin/main fails" {
   pr_json 13 MERGED "$SIDE_SHA" t1-x
   report "PR #13 merged"

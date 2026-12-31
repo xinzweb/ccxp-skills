@@ -15,7 +15,10 @@ _SUPPORT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 function support-gate-pr() {
   local pr="${1:-}" task base fork
   [[ "$pr" =~ ^[0-9]+$ ]] || { echo "usage: gate-pr.sh <pr-number>" >&2; return 1; }
-  task="$(bash "$_SUPPORT_DIR/../_session/pr_task_id.sh" "$pr" 2>/dev/null || true)"
+  task="$(bash "$_SUPPORT_DIR/../_session/pr_task_id.sh" "$pr" 2>/dev/null)" || {
+    echo "BLOCKED: support gate cannot read PR #$pr to find its task (is gh logged in and online?); retry" >&2
+    return 1
+  }
   [[ -n "$task" ]] || return 0
   bash "$_SUPPORT_DIR/is-support-task.sh" "$task" || return 0
   base="$(gh pr view "$pr" --json baseRefName --jq .baseRefName 2>/dev/null)"

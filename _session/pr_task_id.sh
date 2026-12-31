@@ -20,5 +20,4 @@ if [ "$#" -lt 1 ]; then
   exit 0
 fi
 
-session_pr_task_id "$1"
-exit 0
+session_pr_task_id "$1"   # exit 3: the PR could not be read

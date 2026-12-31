@@ -72,6 +72,8 @@ _gp_die() { echo "gcpr-prep: $*" >&2; exit 2; }
 _gp_changed_all() {
   local rec xy path skip_next=0 scan=0
   [ "${1:-}" = "--for-scan" ] && scan=1
+  # asked once first: the status of the listing below is lost, and no list reads as no change
+  git status --porcelain -z --untracked-files=all >/dev/null || return 1
   while IFS= read -r -d '' rec; do
     if [ "$skip_next" = 1 ]; then skip_next=0; continue; fi
     xy="${rec:0:2}"; path="${rec:3}"
@@ -179,18 +181,21 @@ gp_assess() {
 gp_changed() {
   [ $# -eq 1 ] || _gp_die "changed: need md|tasks|refs"
   git rev-parse --git-dir >/dev/null 2>&1 || _gp_die "not a git repository"
+  local re all
   case "$1" in
-    md)    _gp_changed_all | grep -E '\.md$' || true ;;
-    tasks) _gp_changed_all | grep -E '^dev/(TODO|PARKING)/.*\.md$' || true ;;
-    refs)  _gp_changed_all | grep -E '^dev/(TODO|JOURNAL)/.*\.md$' || true ;;
+    md)    re='\.md$' ;;
+    tasks) re='^dev/(TODO|PARKING)/.*\.md$' ;;
+    refs)  re='^dev/(TODO|JOURNAL)/.*\.md$' ;;
     *) _gp_die "changed: unknown kind: $1" ;;
   esac
+  all="$(_gp_changed_all)" || _gp_die "git status failed"
+  grep -E "$re" <<<"$all" || true
 }
 
 gp_lint() {
   local md tasks refs n_md=0 n_t=0 n_r=0 f
   local -a a
-  md="$(gp_changed md)"; tasks="$(gp_changed tasks)"; refs="$(gp_changed refs)"
+  md="$(gp_changed md)" && tasks="$(gp_changed tasks)" && refs="$(gp_changed refs)" || exit 2
   if [ -n "$md" ]; then
     a=(); while IFS= read -r f; do a+=("$f"); done <<<"$md"; n_md=${#a[@]}
     bash "$GP_ROOT/_docs/lint-docs.sh" "${a[@]}" \
@@ -358,18 +363,23 @@ gp_secrets_check() {
   fi
   local -a paths=()
   local p rule ref n=0 tmp c blob seenblob=$'\n'
-  while IFS= read -r p; do [ -n "$p" ] && paths+=("$p"); done < <(_gp_changed_all --for-scan)
+  # a list git could not make is not an empty list: nothing would be scanned and it would read clean
+  local changed revs=""
+  changed="$(_gp_changed_all --for-scan)" || { echo "SECRETS=blocked reason=git-status-failed"; return 2; }
+  while IFS= read -r p; do [ -n "$p" ] && paths+=("$p"); done <<<"$changed"
   local -a commits=()
   if [ -n "$base" ]; then
     ref="$(_gp_resolve_base "$base")" || { echo "SECRETS=blocked reason=base-not-found"; return 2; }
-    while IFS= read -r c; do [ -n "$c" ] && commits+=("$c"); done < <(git rev-list "$ref..HEAD")
-    # every path any commit on the branch touched, so add-then-remove is still seen
-    for c in ${commits[@]+"${commits[@]}"}; do
-      while IFS= read -r -d '' p; do paths+=("$p"); done \
-        < <(git diff-tree --no-commit-id --name-only -r -m -z --diff-filter=ACMRT "$c")
-    done
+    revs="$(git rev-list "$ref..HEAD")" || { echo "SECRETS=blocked reason=git-rev-list-failed"; return 2; }
+    while IFS= read -r c; do [ -n "$c" ] && commits+=("$c"); done <<<"$revs"
   fi
   tmp="$(mktemp 2>/dev/null)" || { echo "SECRETS=blocked reason=no-tempfile"; return 2; }
+  # every path any commit on the branch touched, so add-then-remove is still seen
+  for c in ${commits[@]+"${commits[@]}"}; do
+    git diff-tree --no-commit-id --name-only -r -m -z --diff-filter=ACMRT "$c" >"$tmp" \
+      || { echo "SECRETS=blocked reason=git-diff-tree-failed"; rm -f "$tmp"; return 2; }
+    while IFS= read -r -d '' p; do paths+=("$p"); done <"$tmp"
+  done
   local seen=$'\n'
   for p in ${paths[@]+"${paths[@]}"}; do
     case "$seen" in *$'\n'"$p"$'\n'*) continue ;; esac

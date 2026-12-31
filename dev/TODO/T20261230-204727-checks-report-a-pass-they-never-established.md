@@ -131,3 +131,24 @@ What a user will notice:
 - In a repository whose workflows run the task lint, `drive` and `task claim` now refuse a task whose frontmatter fails it: mend the frontmatter first. A repository without that check is not affected
 - A support task headed `Support` must now pass the Repro and Regression test gate
 - Repos that copied `link-check.yml` keep the old filter: remove `paths:` under `pull_request`
+
+### Part 4: the same pattern elsewhere
+
+A read of the other scripts whose answer decides something. Each fault had a red test first:
+
+- `secrets-check` fallback: forced colour, an external diff driver or a failed `git diff` read as clean
+- `review-threads.sh list`: thread text too long for a command line became an empty list
+- The pull request's task lookup: a failed `gh` call meant "no task", so the entry gate said `untracked` and the support gate passed
+- `gcpr-prep.sh secrets-check`: a failed `git status`, `rev-list` or `diff-tree` scanned nothing and said clean
+- `sensitivity-check`: an unreadable message or text file was a warning
+- `verify-delivery.sh`: names after the tenth were dropped
+- Standup: timed out and never started runs were not failures; HUD: an unread default branch showed all clear
+- `check-orphaned-refs.sh`: a failed diff was "no orphaned references"
+
+The rest is filed as T20261231-425455.
+
+What a user will notice:
+
+- `/pr address` says `unknown` for a pull request `gh` cannot read, and the support gate says `BLOCKED: support gate cannot read PR #N`: check `gh auth status` and the network, then retry
+- `SENSITIVITY=blocked reason=...-unreadable`: give a file that exists
+- `SECRETS=blocked reason=git-...-failed`: mend the repository (a broken index or a missing object), then run again

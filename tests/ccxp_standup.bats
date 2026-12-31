@@ -117,6 +117,16 @@ J
   [ "$(jq -r '.attention' <<<"$output")" = "[]" ]
 }
 
+@test "standup-data: a timed out run and a startup failure are nightly failures too (T20261230-204727)" {
+  seed_gh
+  cat > "$FX/run_list_branch_main.json" <<'J'
+[{"databaseId":901,"name":"A","conclusion":"timed_out","createdAt":"2026-10-30T03:00:00Z"},
+ {"databaseId":902,"name":"B","conclusion":"startup_failure","createdAt":"2026-10-30T03:05:00Z"}]
+J
+  data --date 2026-10-30
+  [ "$(jq -r '.nightly.failures | map(.id) | join(",")' <<<"$output")" = "901,902" ]
+}
+
 @test "standup-data: the date defaults to TODAY and crosses a month boundary" {
   seed_gh
   TODAY=2026-11-01 data

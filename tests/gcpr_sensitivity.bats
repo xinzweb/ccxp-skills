@@ -20,6 +20,15 @@ setup() {
 _sens() { run bash "$PREP" sensitivity-check "$@"; }
 _commit() { git add -A && git commit -q -m "$1"; }
 
+@test "sensitivity-check: a message or text file that cannot be read is not clean (T20261230-204727)" {
+  local flag
+  for flag in --message-file --text-file; do
+    SENSITIVE_NAMES_DENYLIST_FILE="$DL" _sens "$flag" "$BATS_TEST_TMPDIR/absent"
+    [ "$status" -eq 2 ]
+    [[ "$output" == *"SENSITIVITY=blocked reason="*"unreadable"* ]]
+  done
+}
+
 @test "sensitivity-check: no deny-list configured -> warns, SKIPPED, exit 0" {
   echo "talk to $TERM1 tomorrow" > a.md
   _sens

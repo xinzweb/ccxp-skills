@@ -65,6 +65,17 @@ page() {
 p1() { page false "" "$@" > "$FX/page1.json"; }
 resolves() { grep -c '^resolve' "$LOG" || true; }
 
+@test "list: more thread text than a command line can carry is not an empty list (T20261230-204727)" {
+  head -c 1500000 /dev/zero | tr '\0' x >"$BATS_TEST_TMPDIR/big"
+  p1 "$(th T1 false false a.txt true bot Bot)"
+  jq -c --rawfile b "$BATS_TEST_TMPDIR/big" '.data.repository.pullRequest.reviewThreads.nodes[0].comments.nodes[0].body = $b' \
+    "$FX/page1.json" >"$FX/big.json"
+  mv "$FX/big.json" "$FX/page1.json"
+  run bash "$RT" list 5
+  [ "$status" -eq 10 ]
+  [[ "$output" == *T1* ]]
+}
+
 @test "usage errors exit 2" {
   run bash "$RT"; [ "$status" -eq 2 ]
   run bash "$RT" list abc; [ "$status" -eq 2 ]

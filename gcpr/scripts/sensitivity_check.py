@@ -262,8 +262,8 @@ def main(argv=None):
             with open(mf, encoding="utf-8", errors="replace") as fh:
                 lines = fh.read().splitlines()
         except OSError:
-            print("sensitivity-check: WARNING message file unreadable", file=sys.stderr)
-            continue
+            print("SENSITIVITY=blocked reason=message-file-unreadable")
+            return 2
         for i, text in enumerate(lines, 1):
             if rx.search(text):
                 hits.append(f"message-file:{i}" + suggest(text))
@@ -276,8 +276,8 @@ def main(argv=None):
             with open(tf, encoding="utf-8", errors="replace") as fh:
                 lines = fh.read().splitlines()
         except OSError:
-            print("sensitivity-check: WARNING text file unreadable", file=sys.stderr)
-            continue
+            print("SENSITIVITY=blocked reason=text-file-unreadable")
+            return 2
         for i, text in enumerate(lines, 1):
             scan(tf, i, text)
 

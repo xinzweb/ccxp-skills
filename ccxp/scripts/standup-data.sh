@@ -162,7 +162,7 @@ s_nightly() {
   local raw
   raw="$("${gh_cmd[@]}" run list --branch main --created ">=$from" --limit 100 --json databaseId,name,conclusion,createdAt)" || return 1
   jq -c --arg s "$since" '{since:$s, total:length,
-    failures: [.[] | select(.conclusion=="failure") | {id:.databaseId, name, createdAt}]}' <<<"$raw"
+    failures: [.[] | select(.conclusion | IN("failure","timed_out","startup_failure")) | {id:.databaseId, name, createdAt}]}' <<<"$raw"
 }
 s_attribution() {
   bash "$ROOT/_session/attribution.sh" table "dev" "$since" "$today" 2>/dev/null | awk -F'|' '

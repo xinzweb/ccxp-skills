@@ -23,7 +23,7 @@ printf '%s\n' "$*" >> "$GH_LOG"
 d="$(dirname "$0")/.."
 [ ! -e "$d/gh.fail" ] || exit 1
 case "$1 $2" in
-  "repo view") echo trunk ;;
+  "repo view") [ ! -e "$d/gh.no-view" ] || exit 1; echo trunk ;;
   "run list")
     case "$*" in
       *"--status failure"*) cat "$d/fail.json" ;;
@@ -63,6 +63,13 @@ _redci() { # $1 repos json
   run _redci 'null'; [ "$output" = null ]
   run _redci '["not a repo","a/b;ls","../x/y"]'; [ "$output" = null ]
   [ ! -s "$GH_LOG" ]
+}
+
+@test "the default branch cannot be read: no answer, not all clear (T20261230-204727)" {
+  printf '[%s]' "$(_run 22222222 Tests trunk push 7200)" > "$BATS_TEST_TMPDIR/fail.json"
+  : > "$BATS_TEST_TMPDIR/gh.no-view"
+  run _redci '["a/b"]'
+  [ "$output" = null ]
 }
 
 @test "any workflow failing on the default branch counts (Upstream Sync, Tests too); a PR branch does not" {

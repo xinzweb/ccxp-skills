@@ -125,6 +125,8 @@ hrc-refresh() {
         [.[] | . as $r | select(([$ok[] | select(.k == ($r.wf + "|" + $r.br) and .at > $r.at)] | length) == 0)]
         | sort_by(-.at) as $items
         | {items: ($items | map({wf, at, repo: $repo, id, ev, br, url: ($base + "/" + .id)})), fetched: $now, attempted: $now}' "$cand" 2>/dev/null) || state=""
+      # No default branch, no answer: its failures were not told apart from a PR branch's, and "none" would be shown.
+      [ -n "$branch" ] || state=""
     fi
   fi
   if [ -z "$state" ]; then

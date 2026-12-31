@@ -1512,7 +1512,7 @@ _tc_pr_owner() {
   # pr/verbs/address.md §1.6) — "free"'s claim-on-a-branch-off-main procedure
   # can't see a file that only exists on this PR's own branch.
   local pr="$1" id loc repo path claimed_by mine decision ref="main" via_head=0
-  id="$(session_pr_task_id "$pr")"
+  id="$(session_pr_task_id "$pr")" || { printf 'unknown\n'; return 0; }
   [ -n "$id" ] || { printf 'untracked\n'; return 0; }
   if ! loc="$(_tc_resolve_task_location "$pr" "$id")"; then
     # Not on `main` yet. Only fall back to the same-repo head-ref search when

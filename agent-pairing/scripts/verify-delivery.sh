@@ -369,9 +369,15 @@ verify-delivery() {
   # the job's own label (#n at the very start, or [#n]) is no pull request; #n anywhere else may be one
   while IFS= read -r n; do prs+=("$n"); done < <(
     { sed -E -e "1s/^([[:space:]*]*)#${job:-none}([^0-9]|\$)/\1\2/" -e "s/\[#${job:-none}\]//g" "$report" | grep -oE '(#|/pull/)[0-9]{1,6}\b' | grep -oE '[0-9]+' || true
-      grep -iE '^[[:space:]]*prs?:[[:space:]]*#?[0-9]{1,6}([[:space:]]*[, ][[:space:]]*#?[0-9]{1,6})*[[:space:]]*$' "$report" | grep -oE '[0-9]{1,6}' || true; } | sort -un | head -10)
-  while IFS= read -r n; do shas+=("$n"); done < <(grep -oE '\b[0-9a-f]{40}\b' "$report" | sort -u | head -10 || true)
-  while IFS= read -r n; do tasks+=("$n"); done < <(grep -oE '\bT[0-9]{8}-[0-9]{6}\b' "$report" | sort -u | head -10 || true)
+      grep -iE '^[[:space:]]*prs?:[[:space:]]*#?[0-9]{1,6}([[:space:]]*[, ][[:space:]]*#?[0-9]{1,6})*[[:space:]]*$' "$report" | grep -oE '[0-9]{1,6}' || true; } | sort -un)
+  while IFS= read -r n; do shas+=("$n"); done < <(grep -oE '\b[0-9a-f]{40}\b' "$report" | sort -u || true)
+  while IFS= read -r n; do tasks+=("$n"); done < <(grep -oE '\bT[0-9]{8}-[0-9]{6}\b' "$report" | sort -u || true)
+
+  # each one costs a gh or git call, so there is a limit; what is over it is said, never dropped in silence
+  local max=50
+  [ "${#prs[@]}" -le "$max" ] || { vd-say unverified "$((${#prs[@]} - max)) more PRs named than the $max that are checked"; prs=("${prs[@]:0:max}"); }
+  [ "${#shas[@]}" -le "$max" ] || { vd-say unverified "$((${#shas[@]} - max)) more commit ids named than the $max that are checked"; shas=("${shas[@]:0:max}"); }
+  [ "${#tasks[@]}" -le "$max" ] || { vd-say unverified "$((${#tasks[@]} - max)) more task ids named than the $max that are checked"; tasks=("${tasks[@]:0:max}"); }
 
   if ! git -C "$clone" rev-parse --verify -q origin/main >/dev/null 2>&1; then
     vd-say unverified "origin/main not readable in clone $clone (PR, sha and task checks skipped)"

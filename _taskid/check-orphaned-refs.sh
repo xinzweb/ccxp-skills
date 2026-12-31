@@ -78,7 +78,10 @@ function check-orphaned-refs() {
       echo "ERROR: base ref '${base}' not resolvable (git rev-parse failed) — fetch it or pass the right ref" >&2
       return 2
     fi
-    mapfile -t scan_files < <(git diff --name-only "${base}...HEAD" -- . ':!dev')
+    local changed
+    changed="$(git diff --name-only "${base}...HEAD" -- . ':!dev')" \
+      || { echo "ERROR: cannot list the files changed since '${base}' (no merge base? fetch more history); nothing was checked" >&2; return 2; }
+    mapfile -t scan_files <<<"$changed"
   else
     mapfile -t scan_files < <(git ls-files -- . ':!dev' ':!.git' 2>/dev/null || find . -type f -not -path './dev/*' -not -path './.git/*')
   fi

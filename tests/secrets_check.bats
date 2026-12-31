@@ -37,6 +37,29 @@ setup() {
   [[ "$output" != *"Ab12Cd34"* ]]
 }
 
+@test "fallback: a diff driver or forced colour does not turn the diff into nothing (T20261230-204727)" {
+  echo "curl -H 'Authorization: token $FAKE' x" >"$FX/b.sh"; git -C "$FX" add -A; git -C "$FX" commit -q -m c
+  cd "$FX"
+  git config color.ui always
+  run bash "$SC" main
+  [ "$status" -eq 1 ]
+  git config --unset color.ui
+  git config diff.external true
+  run bash "$SC" main
+  [ "$status" -eq 1 ]
+}
+
+@test "fallback: a diff that cannot be read is not clean (T20261230-204727)" {
+  echo hello >"$FX/b.txt"; git -C "$FX" add -A; git -C "$FX" commit -q -m c
+  cd "$FX"
+  mkdir -p "$BATS_TEST_TMPDIR/shim"
+  printf '#!/usr/bin/env bash\n[ "$1" != diff ] || exit 128\nexec %q "$@"\n' "$(command -v git)" >"$BATS_TEST_TMPDIR/shim/git"
+  chmod +x "$BATS_TEST_TMPDIR/shim/git"
+  PATH="$BATS_TEST_TMPDIR/shim:$PATH" run bash "$SC" main
+  [ "$status" -eq 2 ]
+  [[ "$output" != *"clean (fallback"* ]]
+}
+
 @test "uses the repo lint when scripts/lint-secret-handling.sh exists" {
   mkdir -p "$FX/scripts"
   printf '#!/usr/bin/env bash\necho "repo-lint ran: $*"\nexit 0\n' >"$FX/scripts/lint-secret-handling.sh"

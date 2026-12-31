@@ -23,6 +23,16 @@ setup() {
   [[ "$output" == *"No orphaned"* ]]
 }
 
+@test "changed-only: a diff git cannot make is an error, not zero files (T20261230-204727)" {
+  git_identity .
+  git add -A; git commit -qm base
+  local base; base="$(git rev-parse HEAD)"
+  git checkout -q --orphan other; git commit -qm other
+  run check-orphaned-refs --changed-only "$base"
+  [ "$status" -eq 2 ]
+  [[ "$output" != *"No orphaned"* ]]
+}
+
 @test "flags a reference with no matching task file anywhere" {
   echo "# T20260706-181741: PERL5LIB leak fix" > src/a.sh
   run check-orphaned-refs src/a.sh

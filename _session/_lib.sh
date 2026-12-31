@@ -281,23 +281,25 @@ session_pr_task_id() {
   #      carries old headlines of other tasks (T20261214-375954).
   # Echoes the task ID (e.g. T20260515-171645) or empty string. Quiet on
   # miss — callers decide what to do when correlation fails.
-  local pr="$1" tid
+  # Returns 3, with nothing on stdout, when a read it needed failed: that is
+  # not a PR without a task, and a gate must not treat it as one (T20261230-204727).
+  local pr="$1" tid out
   [ -z "$pr" ] && return 0
   # Anchor to a `Task:`-prefixed line, not the first T-id anywhere in the body —
   # a prose mention earlier in the body (e.g. a "Doc updates: T… warm-up gap"
   # bullet) must not win over the deliberate Task: link (T20260718-160579:
   # a PR body can mention several unrelated T-ids before the actual Task:
   # line).
-  tid="$(_session_gh pr view "$pr" --json body --jq .body 2>/dev/null \
-    | grep -iE '^[[:space:]]*Task:' \
+  out="$(_session_gh pr view "$pr" --json body --jq .body 2>/dev/null)" || return 3
+  tid="$(printf '%s\n' "$out" | grep -iE '^[[:space:]]*Task:' \
     | grep -oE 'T[0-9]{8}-[0-9]+' | head -1)"
   if [ -z "$tid" ]; then
-    tid="$(_session_gh pr view "$pr" --json headRefName --jq .headRefName 2>/dev/null \
-      | grep -oE '^t[0-9]{8}-[0-9]+' | head -1 | sed 's/^t/T/')"
+    out="$(_session_gh pr view "$pr" --json headRefName --jq .headRefName 2>/dev/null)" || return 3
+    tid="$(printf '%s\n' "$out" | grep -oE '^t[0-9]{8}-[0-9]+' | head -1 | sed 's/^t/T/')"
   fi
   if [ -z "$tid" ] && [ "${SESSION_PR_TASK_ID_NO_COMMITS:-0}" != 1 ]; then
-    tid="$(_session_gh pr view "$pr" --json commits --jq '.commits[].messageHeadline' 2>/dev/null \
-      | grep -oE '\(T[0-9]{8}-[0-9]+\)|^T[0-9]{8}-[0-9]+:' \
+    out="$(_session_gh pr view "$pr" --json commits --jq '.commits[].messageHeadline' 2>/dev/null)" || return 3
+    tid="$(printf '%s\n' "$out" | grep -oE '\(T[0-9]{8}-[0-9]+\)|^T[0-9]{8}-[0-9]+:' \
       | grep -oE 'T[0-9]{8}-[0-9]+' | head -1)"
   fi
   printf '%s' "$tid"

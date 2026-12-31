@@ -225,6 +225,20 @@ _task() { printf -- '---\nestimation: 1\nstatus: %s\n---\n\n# T20000101-000001: 
   [[ "$output" == *"SECRETS=clean files=2"* ]]
 }
 
+@test "secrets-check: git cannot list the changes or the commits -> blocked, not clean (T20261230-204727)" {
+  git checkout -q -b feat; echo x >a.md; _commit c
+  mkdir -p "$BATS_TEST_TMPDIR/shim"
+  printf '#!/usr/bin/env bash\ncase " $* " in *" $FAIL_GIT "*) exit 128 ;; esac\nexec %q "$@"\n' "$(command -v git)" >"$BATS_TEST_TMPDIR/shim/git"
+  chmod +x "$BATS_TEST_TMPDIR/shim/git"
+  local verb
+  for verb in status rev-list diff-tree; do
+    FAIL_GIT="$verb" PATH="$BATS_TEST_TMPDIR/shim:$PATH" run bash "$PREP" secrets-check --base main
+    [ "$status" -eq 2 ]
+    [[ "$output" == *"SECRETS=blocked"* ]]
+    [[ "$output" != *"SECRETS=clean"* ]]
+  done
+}
+
 @test "secrets-check: a staged .env is blocked by name" {
   echo "A=1" > .env; git add .env
   _prep secrets-check

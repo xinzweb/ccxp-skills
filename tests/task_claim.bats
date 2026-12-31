@@ -794,6 +794,11 @@ print('ok')
   [ "$(_tc_pr_owner 123)" = "untracked" ]
 }
 
+@test "pr-owner: the PR cannot be read -> unknown, never untracked (T20261230-204727)" {
+  _session_gh() { return 1; }
+  [ "$(_tc_pr_owner 123)" = "unknown" ]
+}
+
 @test "pr-owner: task is unclaimed -> free" {
   session_pr_task_id()        { printf 'T20260622-404636'; }
   _tc_resolve_task_location() { printf 'O/R\tdev/TODO/T20260622-404636-x.md'; }

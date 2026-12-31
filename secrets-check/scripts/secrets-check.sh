@@ -20,14 +20,16 @@ function secrets-check-fallback() {
     "cmdline-secret|--(token|password)[ =]+[^ -]|curl .*-u +[^ :]+:[^ ]+|docker login .*-p +[^ ]+"
     "token-literal|(TOKEN|SECRET|PASSWORD|API_?KEY)[A-Z_]*=[A-Za-z0-9+_-]{16,}"
   )
-  local diff
+  local diff raw untracked
   local mb f
-  mb="$(git merge-base "$base" HEAD)"
-  # committed + staged + unstaged tracked changes against the merge-base, plus untracked files
-  diff="$(git diff "$mb" -U0 | grep -E '^\+[^+]|^\+$' || true)"
+  # committed + staged + unstaged tracked changes against the merge-base, plus untracked files.
+  # Plain text whatever the git config says: colour or an external diff driver would leave no added line to read.
+  mb="$(git merge-base "$base" HEAD)" && raw="$(git diff --no-color --no-ext-diff --no-textconv "$mb" -U0)" \
+    && untracked="$(git ls-files -o --exclude-standard)" || { echo "secrets-check: could not read the diff; nothing was checked" >&2; return 2; }
+  diff="$(printf '%s\n' "$raw" | grep -E '^\+[^+]|^\+$' || true)"
   while IFS= read -r f; do
     [[ -f "$f" ]] && diff+=$'\n'"$(sed 's/^/+/' "$f")"
-  done < <(git ls-files -o --exclude-standard)
+  done <<<"$untracked"
   local entry
   for entry in "${rules[@]}"; do
     rule=${entry%%|*}
@@ -66,7 +68,7 @@ function secrets-check() {
     return "$nrc"
   fi
   echo "secrets-check: no scripts/lint-secret-handling.sh here; using the rough built-in fallback" >&2
-  secrets-check-fallback "$base"
+  secrets-check-fallback "$base" || return 2
   local nrc=0
   secrets-check-names "$base" || nrc=$?
   if (( found )); then

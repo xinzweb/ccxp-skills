@@ -57,7 +57,9 @@ function fetch_threads() {
           } } } }' 2>/dev/null)" || fail "could not read the review threads of PR #$pr"
     printf '%s' "$page" | jq -e '.data.repository.pullRequest.reviewThreads.nodes | type == "array"' >/dev/null 2>&1 \
       || fail "unexpected review-thread data for PR #$pr"
-    nodes="$(jq -cn --argjson a "$nodes" --argjson p "$page" '$a + $p.data.repository.pullRequest.reviewThreads.nodes')"
+    # on stdin: a long list does not fit on a command line, and a jq that could not start left an empty list
+    nodes="$(printf '%s\n%s' "$nodes" "$page" | jq -cs '.[0] + .[1].data.repository.pullRequest.reviewThreads.nodes')" \
+      || fail "could not collect the review threads of PR #$pr"
     more="$(printf '%s' "$page" | jq -r '.data.repository.pullRequest.reviewThreads.pageInfo.hasNextPage')"
     [ "$more" = "true" ] || break
     after="$(printf '%s' "$page" | jq -r '.data.repository.pullRequest.reviewThreads.pageInfo.endCursor')"

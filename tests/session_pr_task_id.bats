@@ -15,6 +15,25 @@ setup() {
   source "$REPO_ROOT/_session/_lib.sh"
 }
 
+@test "a PR that cannot be read is a failed lookup, not a PR without a task (T20261230-204727)" {
+  _session_gh() { return 1; }
+  run session_pr_task_id 234
+  [ "$status" -ne 0 ]
+  [ -z "$output" ]
+}
+
+@test "a failed read before a hit fails the lookup: the branch name may be stale (T20261230-204727)" {
+  _session_gh() {
+    case "$*" in
+      *"--json headRefName"*) printf 't20260601-100000-impl' ;;
+      *) return 1 ;;
+    esac
+  }
+  run session_pr_task_id 234
+  [ "$status" -ne 0 ]
+  [ -z "$output" ]
+}
+
 @test "body Task: link wins over a stale branch name (T20260718-160579)" {
   # Branch name encodes T20260601-100000 (the branch's original task); the
   # PR was later rescoped and the body's Task: link now points at

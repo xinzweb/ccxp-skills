@@ -26,6 +26,15 @@ setup() {
   [ "$status" -eq 1 ]
 }
 
+@test "gate-pr blocks when the pull request cannot be read (T20261230-204727)" {
+  mkdir -p "$BATS_TEST_TMPDIR/shim"
+  printf '#!/bin/sh\nexit 1\n' >"$BATS_TEST_TMPDIR/shim/gh"
+  chmod +x "$BATS_TEST_TMPDIR/shim/gh"
+  PATH="$BATS_TEST_TMPDIR/shim:$PATH" run bash "$REPO_ROOT/_support/gate-pr.sh" 7
+  [ "$status" -eq 1 ]
+  [[ "$output" == *BLOCKED* ]]
+}
+
 @test "gate-pr rejects a non-numeric PR argument" {
   run bash "$REPO_ROOT/_support/gate-pr.sh" abc
   [ "$status" -eq 1 ]
