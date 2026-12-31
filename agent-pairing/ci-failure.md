@@ -16,8 +16,10 @@ Owner's standing rule: "if you detect the CI failure, ... immediately started in
   set -o pipefail
   for s in failure timed_out startup_failure; do
     gh run list --status "$s" --limit 20 --json databaseId,workflowName,event,headBranch,createdAt,url || exit 1
-  done | jq -s 'add' | bash <plugin-dir>/agent-pairing/scripts/ci-failures.sh plan --todo-dir dev/TODO
+  done | jq -s 'add' | bash <plugin-dir>/agent-pairing/scripts/ci-failures.sh plan --default-branch <b> --todo-dir dev/TODO
   ```
+
+  `<b>` is the repo's default branch (`gh repo view --json defaultBranchRef`); without it `plan` assumes `main`.
 
 - Red is red (owner, 2026-11-20): keep any run on the repo's default branch (`defaultBranchRef` from `gh repo view --json`), any `schedule` run and release runs from a tag push, whatever the workflow; ignore PR-branch runs.
 

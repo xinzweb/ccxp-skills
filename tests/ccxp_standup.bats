@@ -246,6 +246,8 @@ mut() { jq "$2" "$FX_DIR/$1" > "$BATS_TEST_TMPDIR/m-$1"; printf '%s' "$BATS_TEST
   [ "$status" -eq 0 ]
   [[ "$output" == *"the first 100 merged PRs only"* ]]
   [[ "$output" == *"the newest 100 runs only"* ]]
+  [[ "$output" == *"Classification breakdown: no failure in the runs listed"* ]]
+  [[ "$output" != *"All green"* ]]
   [[ "$output" == *"the first 100 open PRs only"* ]]
 }
 
@@ -414,6 +416,15 @@ thread_task() {
   [ "$status" -eq 0 ]
   assert_calls "$FAKE_GH_LOG" '^pr list --state merged --search merged:>=2026-12-29T00:00:00-06:00 merged:<2026-12-30T00:00:00-06:00 '
   assert_calls "$FAKE_GH_LOG" '^run list --branch main --created >=2026-12-29T00:00:00-06:00 '
+}
+
+@test "standup-data: every list is asked for with a number as its limit, then the fields (T20261231-425455)" {
+  seed_gh
+  data --date 2026-10-30
+  [ "$status" -eq 0 ]
+  assert_calls "$FAKE_GH_LOG" '^pr list --state merged .* --limit 100 --json number,title,mergedAt$'
+  assert_calls "$FAKE_GH_LOG" '^pr list --state open --limit 100 --json number,title,body,mergeable,updatedAt$'
+  assert_calls "$FAKE_GH_LOG" '^run list .* --limit 100 --json databaseId,name,conclusion,createdAt$'
 }
 
 @test "standup-data: the day window is right across both clock changes" {

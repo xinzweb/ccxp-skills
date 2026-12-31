@@ -86,12 +86,12 @@ s_git_log() {
     | jq -R -s -c 'split("\n") | map(select(length>0) | split("\t") | {sha: .[0], subject: (.[1:] | join("\t"))})'
 }
 s_merged() {
-  "${gh_cmd[@]}" pr list --state merged --search "merged:>=$from merged:<$to" --limit "$LIMIT"--json number,title,mergedAt \
+  "${gh_cmd[@]}" pr list --state merged --search "merged:>=$from merged:<$to" --limit "$LIMIT" --json number,title,mergedAt \
     | jq -c 'map({number,title,mergedAt}) | sort_by(.number)'
 }
 OPEN_RAW='[]'
 s_open_raw() {
-  "${gh_cmd[@]}" pr list --state open --limit "$LIMIT"--json number,title,body,mergeable,updatedAt | jq -c 'sort_by(.number)'
+  "${gh_cmd[@]}" pr list --state open --limit "$LIMIT" --json number,title,body,mergeable,updatedAt | jq -c 'sort_by(.number)'
 }
 s_attention() {
   local n title body mergeable id reasons unresolved open_items
@@ -162,7 +162,7 @@ s_threads() {
 s_ipm() { jq -n -c --arg p "$(IPM_TODAY="$today" bash "$ROOT/_ipm/current.sh" dev/JOURNAL 2>/dev/null)" '$p'; }
 s_nightly() {
   local raw
-  raw="$("${gh_cmd[@]}" run list --branch main --created ">=$from" --limit "$LIMIT"--json databaseId,name,conclusion,createdAt)" || return 1
+  raw="$("${gh_cmd[@]}" run list --branch main --created ">=$from" --limit "$LIMIT" --json databaseId,name,conclusion,createdAt)" || return 1
   jq -c --arg s "$since" '{since:$s, total:length,
     failures: [.[] | select(.conclusion | IN("failure","timed_out","startup_failure")) | {id:.databaseId, name, createdAt}]}' <<<"$raw"
 }

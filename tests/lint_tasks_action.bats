@@ -29,12 +29,60 @@ _pr() {
   git -C "$ORIGIN" merge -q --no-ff -m merge pr
 }
 
-# _run_step <base ref> [clone option...]
+# _run_step <base ref> [clone option...]: as for a push; with AS_PR=1 as for a pull request, whose
+# GITHUB_SHA is the merge commit that is checked out
 _run_step() {
-  local base="$1"; shift
+  local base="$1" ref=refs/heads/merge; shift
+  [ -z "${AS_PR:-}" ] || ref=refs/pull/1/merge
   git clone -q "$@" --branch merge "file://$ORIGIN" "$BATS_TEST_TMPDIR/work"
   run env GITHUB_WORKSPACE="$BATS_TEST_TMPDIR/work" GITHUB_ACTION_PATH="$ACTION" GITHUB_BASE_REF="$base" \
+    GITHUB_REF="$ref" GITHUB_SHA="$(git -C "$BATS_TEST_TMPDIR/work" rev-parse HEAD)" \
     bash "$BATS_TEST_TMPDIR/step.sh"
+}
+
+# the base gets a bad task file before the pull request, and mends it after the merge commit was made
+_base_mends_later() {
+  local f="$ORIGIN/dev/TODO/T20000101-000009-old.md"
+  printf -- '---\nstatus: Nonsense\n---\n\n# T20000101-000009: t\n' > "$f"
+  git -C "$ORIGIN" add -A
+  git -C "$ORIGIN" commit -q -m old
+  git -C "$ORIGIN" switch -q -c pr main
+  echo x > "$ORIGIN/other.txt"
+  git -C "$ORIGIN" add -A
+  git -C "$ORIGIN" commit -q -m other
+  git -C "$ORIGIN" switch -q -c merge main
+  git -C "$ORIGIN" merge -q --no-ff -m merge pr
+  git -C "$ORIGIN" switch -q main
+  printf -- '---\nstatus: Open\n---\n\n# T20000101-000009: t\n' > "$f"
+  git -C "$ORIGIN" commit -q -am mended
+}
+
+@test "a pull request is not failed for a file only its base changed, and a full checkout stays full" {
+  _base_mends_later
+  AS_PR=1 _run_step main
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [ "$(git -C "$BATS_TEST_TMPDIR/work" rev-parse --is-shallow-repository)" = false ]
+}
+
+@test "a shallow pull request checkout lints its own changes only, though the base moved on" {
+  _base_mends_later
+  AS_PR=1 _run_step main --depth=1
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [[ "$output" != *"000009-old.md"* ]]
+}
+
+@test "a shallow pull request checkout still lints the changed task file" {
+  _pr T20000101-000001-bad.md Nonsense
+  AS_PR=1 _run_step main --depth=1
+  [ "$status" -ne 0 ] || { echo "$output"; false; }
+  [[ "$output" == *"T20000101-000001-bad.md"* ]]
+}
+
+@test "a full checkout that is no merge commit of GitHub's stays full when the base moved on" {
+  _base_mends_later
+  _run_step main
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [ "$(git -C "$BATS_TEST_TMPDIR/work" rev-parse --is-shallow-repository)" = false ]
 }
 
 @test "a full checkout lints the changed task file" {

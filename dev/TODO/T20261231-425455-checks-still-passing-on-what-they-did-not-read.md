@@ -33,17 +33,17 @@ scheduled: 2026-12-28
 
 - Merge gate: the review step is removed, with its text and tests (the owner's choice). It asks for no review and claims none; an unresolved review thread still blocks.
 - Watcher and `ci-failure.md`: timed out and never started runs are listed too, one listing per status, as `/ci check` does. One listing that fails is a failed check.
-- `lint-tasks` action: a shallow checkout has no merge base, and consumers may rely on such a checkout, so it is not refused: the two trees are compared and the changed task files are linted. With no base branch to compare with it warns that no file's schema was checked. A name with a letter outside ASCII is no longer skipped.
+- `lint-tasks` action: a shallow checkout has no merge base, and consumers may rely on such a checkout, so it is not refused. A pull request's own checkout is compared with the first parent of its merge commit, which gives exactly its changes; any other shallow checkout has its tree compared with the base's. The fetch no longer makes a full checkout shallow. With no base branch to compare with it warns that no file's schema was checked. A name with a letter outside ASCII is no longer skipped.
 - Standup: a list that came back full (100 merged PRs, open PRs or runs) is named in `.partial` and said in the Slack text and the journal; a full run list is never "all green".
 - `lint-docs.sh`: a path that does not exist exits 2 and is named.
 
 ## Deliberate pass
 
-- The persona (`agent-pairing/assets/ccxp-agent.md`) still names `gh run list --status failure` in its one-line summary: that text is the owner's to approve. `ci-failure.md`, which the persona reads before a dispatch, says its own command governs, and the watcher covers the idle time.
+- The persona (`agent-pairing/assets/ccxp-agent.md`, "CI failure response") still says `gh run list --status failure`: that text is the owner's to approve. So the persona's own per-turn and autopilot check does not see a timed out or never started run unless it has `ci-failure.md` open for another failure; the idle watcher sees it, and it does not run under autopilot or when switched off. To close it, that one line names the listings of `ci-failure.md`.
 
 ## What a user will notice (for the release notes)
 
 - `/pr address` merges without waiting for any bot review; the gate's line reads "No unresolved review threads".
-- A consumer of `lint-tasks` with a shallow checkout may now see a task file fail that passed unread before. `fetch-depth: 0` compares from the merge base.
+- A consumer of `lint-tasks` with a shallow checkout may now see a task file fail that passed unread before.
 - The idle watcher also wakes for timed out and never started runs (three run listings per repo per pass instead of one).
 - `lint-docs.sh` with a mistyped path or a glob that matches nothing now fails instead of passing.

@@ -148,7 +148,7 @@ render_journal() {
         \"- Failures: \(fails|length) (\(if (fails|length)==0 then \"None\" else (fails | map(jf(.id).workflow // .name) | join(\", \")) end))\" ] +
       ( [ fails[] | jf(.id) | (.task_id // empty) ] as \$t |
         [\"- Tasks created: \(\$t|length) (\(if (\$t|length)==0 then \"None\" else (\$t|join(\", \")) end))\"] ) +
-      [ \"- Classification breakdown: \(if (fails|length)==0 then \"All green\" else
+      [ \"- Classification breakdown: \(if (fails|length)==0 then (if cut(\"nightly\") then \"no failure in the runs listed\" else \"All green\" end) else
           ( [ fails[] | jf(.id).classification | ascii_downcase ] | group_by(.) | map(\"\(length) \(.[0])\") | join(\", \") ) end)\" ] +
       ( if (fails|length) > 0 and \$j.alert_replies then
           [\"- Alert-thread replies: \(\$j.alert_replies.posted // 0) posted, \(\$j.alert_replies.no_alert // 0) no matching alert found, \(\$j.alert_replies.already // 0) already replied\"] else [] end )
