@@ -46,10 +46,21 @@ _mode() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
   [ -z "$(git -C work status --porcelain -- "sub/${output##*/}")" ]
 }
 
+@test "--secret: ignored also where an earlier ! pattern asks for the name" {
+  cd "$BATS_TEST_TMPDIR"
+  git init -q work
+  printf '.env*\n!.env.*' >work/.gitignore   # no final newline
+  echo token >work/.env
+  run bash "$KEEP" --secret work/.env
+  [ "$status" -eq 0 ]
+  git -C work check-ignore -q "${output##*/}"
+  grep -qxF '!.env.*' work/.gitignore
+}
+
 @test "--secret: no copy when git cannot be made to ignore it" {
   cd "$BATS_TEST_TMPDIR"
   git init -q work
-  printf '!settings.json.bak-*\n' >work/.gitignore
+  mkdir work/.gitignore
   echo token >work/settings.json
   run bash "$KEEP" --secret work/settings.json
   [ "$status" -eq 1 ]

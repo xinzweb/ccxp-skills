@@ -4,7 +4,7 @@
 #
 #   keep-copy.sh [--secret] <path>   copy a file or folder to <path>.bak-YYYYmmdd-HHMMSS[-n] and print the
 #                                    copy's path; prints nothing when <path> is not there.
-#     --secret                       the copy gets mode 600 and is git-ignored (.git/info/exclude)
+#     --secret                       a file only: the copy gets mode 600 and is git-ignored
 #   keep-copy.sh target <path>       print the file a symlink ends at: a write there keeps the link
 #
 # Exit: 0 ok, 1 no copy could be kept (the caller must not write), 2 usage.
@@ -22,18 +22,18 @@ function link-target() {
 }
 
 # keep-copy-ignore <copy path>: git must not offer it for a commit. Nothing to do outside a work tree.
+# The pattern goes into the .gitignore beside it: its last line beats an earlier `!` pattern,
+# which .git/info/exclude cannot.
 function keep-copy-ignore() {
-  local dir name exclude
+  local dir name ignore
   dir="$(dirname "$1")"
   name="$(basename "$1")"
   command -v git >/dev/null 2>&1 || return 0
   [ "$(git -C "$dir" rev-parse --is-inside-work-tree 2>/dev/null)" = true ] || return 0
   git -C "$dir" check-ignore -q --no-index -- "$name" && return 0
-  exclude="$(git -C "$dir" rev-parse --git-path info/exclude)" || return 1
-  case "$exclude" in /*) ;; *) exclude="$dir/$exclude" ;; esac
-  mkdir -p "$(dirname "$exclude")" || return 1
-  [ ! -s "$exclude" ] || [ -z "$(tail -c1 "$exclude")" ] || printf '\n' >>"$exclude"
-  printf '%s\n' "${name%.bak-*}.bak-*" >>"$exclude" || return 1
+  ignore="$dir/.gitignore"
+  [ ! -s "$ignore" ] || [ -z "$(tail -c1 "$ignore")" ] || printf '\n' >>"$ignore" || return 1
+  printf '%s\n' "${name%.bak-*}.bak-*" >>"$ignore" || return 1
   git -C "$dir" check-ignore -q --no-index -- "$name"
 }
 

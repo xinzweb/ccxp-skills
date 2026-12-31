@@ -218,7 +218,7 @@ re-unlock() { rm -rf "$1/.env.refresh.lock"; }
 # A .env the generator did not write is the user's: copy it (mode 600, git-ignored)
 # before $2 replaces it. This file is installed on its own, so it has its own copy step.
 re-keep-env() {
-  local dir="$1" new="$2" stamp copy exclude n=0
+  local dir="$1" new="$2" stamp copy n=0
   [ -s "$dir/.env" ] || return 0
   ! cmp -s "$dir/.env" "$new" || return 0
   if [ -f "$dir/.env.sha256" ] && [ "$(re-sha256 "$dir/.env")" = "$(cat "$dir/.env.sha256")" ]; then return 0; fi
@@ -227,12 +227,11 @@ re-keep-env() {
   while [ -e "$copy" ]; do n=$((n + 1)); copy="$dir/.env.bak-$stamp-$n"; done
   if command -v git >/dev/null 2>&1 && [ "$(git -C "$dir" rev-parse --is-inside-work-tree 2>/dev/null)" = true ] \
      && ! git -C "$dir" check-ignore -q --no-index -- "${copy##*/}"; then
-    exclude="$(git -C "$dir" rev-parse --git-path info/exclude)" || return 1
-    case "$exclude" in /*) ;; *) exclude="$dir/$exclude" ;; esac
-    mkdir -p "${exclude%/*}" || return 1
-    [ ! -s "$exclude" ] || [ -z "$(tail -c1 "$exclude")" ] || printf '\n' >>"$exclude"
-    echo '.env.bak-*' >>"$exclude" || return 1
+    # A last line of .gitignore beats an earlier `!.env.*`.
+    [ ! -s "$dir/.gitignore" ] || [ -z "$(tail -c1 "$dir/.gitignore")" ] || printf '\n' >>"$dir/.gitignore" || return 1
+    echo '.env.bak-*' >>"$dir/.gitignore" || return 1
     git -C "$dir" check-ignore -q --no-index -- "${copy##*/}" || return 1
+    echo "refresh-env: added .env.bak-* to $dir/.gitignore" >&2
   fi
   ( umask 077; cp "$dir/.env" "$copy" ) && chmod 600 "$copy" || return 1
   echo "refresh-env: $dir/.env was not what the generator wrote; it is kept in $copy" >&2

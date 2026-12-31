@@ -124,4 +124,4 @@ Survey of 2026-12-31 (read from the code; each mend starts from a test).
 
 ## What a user will notice
 
-- `/env setup` leaves your own `.envrc` as it is and prints the lines to add; a changed generated one, a changed `refresh-env` and a hand-edited `.env` are copied to `*.bak-<time>` before they are replaced.
+- `/env setup` leaves your own `.envrc` as it is and prints the lines to add; a changed generated one, a changed `refresh-env` and a hand-edited `.env` are copied to `*.bak-<time>` before they are replaced. Run `/env setup` again in a repo to get the new `refresh-env` there: the installed copy is the old one until then.

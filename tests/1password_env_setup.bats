@@ -193,13 +193,25 @@ EOF
   git -C "$REPO" check-ignore -q "${copy##*/}"
 }
 
+@test "refresh-env leaves .env as it is when no copy of it can be kept" {
+  _re_setup
+  _git_stub_repo
+  mkdir "$REPO/.gitignore"
+  echo "FOO=fake-hand-value" >"$REPO/.env"
+  _run_re "'$REPO'"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"was not replaced"* ]]
+  [ "$(cat "$REPO/.env")" = "FOO=fake-hand-value" ]
+  [ -z "$(find "$REPO" -name '.env.bak-*')" ]
+  _no_temp_files
+}
+
 @test "refresh-env makes no copy when it replaces its own output" {
   _re_setup
   _run_re "'$REPO'"
   echo "BAR=op://vault/item/other" >>"$REPO/.env.tpl"
   echo "older output" >"$REPO/.env"
-  shasum -a 256 "$REPO/.env" 2>/dev/null | cut -d' ' -f1 >"$REPO/.env.sha256" \
-    || sha256sum "$REPO/.env" | cut -d' ' -f1 >"$REPO/.env.sha256"
+  bash -c "source '$REFRESH'; re-sha256 '$REPO/.env'" >"$REPO/.env.sha256"
   _run_re "'$REPO'"
   [ "$status" -eq 0 ]
   [ -z "$(find "$REPO" -name '.env.bak-*')" ]
