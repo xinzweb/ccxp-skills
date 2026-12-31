@@ -124,12 +124,12 @@ class Judge(object):
 
     # -- the whole command
     def pipelines(self, text):
-        """[(commands, counts)]: counts is False for what a parenthesis cut off.
+        """[(commands, counts)]: counts is False inside `[[ ]]` and `(( ))`.
 
         The lexer splits at every ( ), so `[[ $x =~ a(b) ]]` or `for ((;;))` come in
         pieces that are not commands of their own.
         """
-        out, last, depth, arithmetic = [], "", 0, None
+        out, last, depth, arithmetic, testing = [], "", 0, None, False
         for cmd in rg.parse(text):
             if cmd.sep in ("(", ")") and not cmd.words:
                 depth += 1 if cmd.sep == "(" else -1
@@ -139,11 +139,14 @@ class Judge(object):
                     arithmetic = None
                 last = cmd.sep
                 continue
-            joined, last = bool(last) and cmd.sep == "", ""
+            last = ""
+            bare = ["".join(t for k, t in w.segs if k == "raw") for w in cmd.words]
+            counts = not testing and arithmetic is None
+            testing = (testing or "[[" in bare) and "]]" not in bare
             if cmd.sep in ("|", "|&") and out:
                 out[-1][0].append(cmd)
             elif cmd.words or cmd.redirects or cmd.heredocs:
-                out.append(([cmd], not joined and arithmetic is None))
+                out.append(([cmd], counts))
         return out
 
     def judge(self, text, depth=0, top=True):
@@ -228,7 +231,8 @@ class Judge(object):
         """The interpreter, database client or ssh that find, xargs, docker, ... start."""
         start = 0
         if base in ("find", "xargs", "parallel", "watch"):
-            fed = False  # what is piped in are names or nothing, not code for the program
+            # what is piped in are names, unless it lands right after -c or -e
+            fed = fed and bool(args) and bool(re.fullmatch(r"-[A-Za-z]*[ce]", self.text(args[-1])))
         if base == "find":
             start = next((i + 1 for i, w in enumerate(args)
                           if self.text(w) in ("-exec", "-execdir", "-ok", "-okdir")), len(args))

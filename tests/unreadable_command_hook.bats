@@ -214,6 +214,11 @@ silent() {
   silent 'for ((i=1; i<=5; i++)); do curl -sf http://localhost:8080/health && break; sleep 2; done'
 }
 
+@test "subshells still count, and piped text after xargs -c is code" {
+  denied $'(make a)\n(make b)\n(make c)\n(make d)\n(make e)\n(make f)\n(make g)' "a script of"
+  denied "echo 'git push --force' | xargs -0 bash -c" "heredoc or pipe"
+}
+
 @test "looks through uv run and the like" {
   denied $'uv run python - <<\'EOF\'\nprint(1)\nEOF' "heredoc or pipe"
   silent 'uv run python /tmp/x/tool.py'
