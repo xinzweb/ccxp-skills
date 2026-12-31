@@ -474,7 +474,7 @@ Use `/pr address <PR number>` — it handles CI, Copilot review, comment resolut
 If a pipeline or build is triggered for verification (5+ min wait), **wait in the background** (Bash with `run_in_background` or Monitor). Do NOT pick up an unrelated task — `/drive` drives one goal.
 
 - **A background signal is never the only wake-up.** A watcher can time out, exit or lose its notification, and nothing then wakes an idle agent. Never end a turn "waiting for a notification": before any turn ends, run `bash <skills-root>/address-pr/scripts/wait-pr.sh <pr>` (or `/pr address`, which does) and act on its exit in the same turn (merge, fix, rebase, `NEEDS INPUT`).
-- Bound the total: set `WAIT_PR_DEADLINE` once (epoch seconds). When it passes with the PR still pending (`wait-pr.sh` exit `17`), stop with `NEEDS INPUT` / `STUCK` and the last outcome, never idle.
+- The total is bounded by `wait-pr.sh` itself (it stores the budget per PR head, 3600 s by default, `WAIT_PR_BUDGET` to change it). When it passes with the PR still pending (exit `17`), stop with `NEEDS INPUT` / `STUCK` and the last outcome, never idle.
 - A DIRTY PR (exit `14`) is yours to rebase (`rebase-pr.sh`); only a conflict outside `dev/TODO/queue.md` is `NEEDS INPUT`.
 
 ### Phase 6: Encountering a blocker — recurse into it

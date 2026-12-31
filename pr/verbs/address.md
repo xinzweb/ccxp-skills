@@ -211,7 +211,7 @@ bash <skills-root>/_docs/doc-impact.sh "origin/${base_ref:-main}"   # base_ref =
   - Then `bash <skills-root>/address-pr/scripts/review-threads.sh resolve <number>`: it resolves only bot-opened threads carrying one of those markers (pushback resolutions capped at 5 per run) and prints what remains. Never resolve a thread without fixing it or arguing it.
   - Exit `10` (bot-opened threads remain, including ones the token cannot resolve) counts as `BLOCKED`: loop under the §2.f valve, and stop and report once the valve trips. Exit `11` (only human-opened threads remain): stop and report to the owner, do not loop. Exit `3`: gh failure, stop. Contract and tests: `tests/address_pr_review_threads.bats`.
 
-- Then run the pre-merge check script. It is the single source of truth for CI, test plan, and pipeline verification.
+- Then run the pre-merge check script. It is the single source of truth for CI, test plan, and pipeline verification. What it cannot read blocks: run it again, never merge around it.
 - (Repos without the script — e.g. ccxp-skills — fall back to the manual gate: CI, mergeability, test-plan boxes.) **Note on review-comment enforcement**: pre-merge-check.sh's own "review comments" check (where it exists) was written against Copilot's native `reviewThreads` — it does not see the plain PR comments step d now posts, so it will report "0 unresolved" trivially regardless of what step d found.
 - The actual enforcement of Claude Code review findings is step d's own in-loop discipline (fix or justify before continuing), not a persisted, externally-checkable state.
 - A session that skips step d entirely is not caught by the hard gate the way an unresolved Copilot thread used to be — this is a known reduction in cross-session backstop coverage, not an oversight.
@@ -267,7 +267,7 @@ gh pr checks <number>
 | `17` | `budget-exhausted` | stop: `NEEDS INPUT` / `STUCK` with the last outcome |
 | `4` | (stderr) | gh unreadable: retry once, then stop |
 
-- Set a total budget once, e.g. `export WAIT_PR_DEADLINE=$(( $(date +%s) + 3600 ))`; each repeated call then returns `17` when the budget runs out while still pending.
+- The total budget needs nothing from you: `wait-pr.sh` stores it per PR head (default 3600 s, `WAIT_PR_BUDGET=<seconds>` on the call to change it), so repeated calls end in `17`. Never rely on an exported `WAIT_PR_DEADLINE`: it is gone in the next tool call.
 - **Never end a turn "waiting for a notification"** from a background watcher (Monitor, `run_in_background` poll). A watcher may be used for speed, but its timeout, exit or lost notification must not be the only thing that wakes you: before you end a turn, run `wait-pr.sh` once and act on its exit.
 
 #### d. Address Claude Code review
