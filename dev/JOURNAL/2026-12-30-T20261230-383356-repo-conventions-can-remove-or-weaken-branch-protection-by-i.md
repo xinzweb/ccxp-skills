@@ -1,12 +1,12 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: self-check 2026-12-30
 type: bug
 description: "/repo conventions can remove or weaken branch protection by itself"
-claimed_by: cc1-9f320372:751ef710df512c8e
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-28
 ---
 
@@ -29,3 +29,33 @@ scheduled: 2026-12-28
 ## Test that is red today
 
 - BATS: a policy saying 'No direct-to-main pushes. No CI skips' is detected as team.
+
+## Closed (2026-12-30)
+
+All three findings were reproduced with stubs and are mended in `repo-conventions/scripts/mode.sh`.
+
+- The mode is read from one marker inside the policy section, `<!-- branch-policy: solo|team -->`
+  (`mode.sh detect`; `/repo conventions setup` uses it). Without it the answer is `unknown`: protection is
+  left as it is and the owner is asked. The task's test sentence therefore reads as `unknown` unmarked,
+  not as `team`: no wording decides the mode.
+- Classic protection and rulesets are read before any write. A 404 other than "Branch not protected" is
+  an error, not "unprotected".
+- `team` creates classic protection only where there is none; existing protection is left as it is and
+  summarised (including whether it requires a pull request).
+- `solo` removes classic protection only with `--remove-protection`, and stops at a blocking or
+  unreadable ruleset.
+
+Behaviour changes against 10.14.0:
+
+- `mode.sh solo --yes` alone no longer deletes protection (exit 3).
+- A policy section without the marker is `unknown`; `setup solo` or `setup team` writes the marker.
+- `mode.sh team` no longer rewrites protection that is already there.
+
+Left as is: this repo's own `dev/guidelines.md` has no marker (a repo's policy text is its owner's).
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no separate skill run - the new tests in `tests/mode.bats` seen failing first
+- Verification (`/check done`): no separate skill run - bats, the ratchets and the merge gate
+- Diagnosing bugs (`/diagnose`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): no - each review finding is checked against the code
