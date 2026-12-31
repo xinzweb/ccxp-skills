@@ -196,7 +196,8 @@ EOF
 @test "refresh-env leaves .env as it is when no copy of it can be kept" {
   _re_setup
   _git_stub_repo
-  mkdir "$REPO/.gitignore"
+  mv "$REPO/.git/info/exclude" "$REPO/.git/info/exclude.aside" 2>/dev/null || mkdir -p "$REPO/.git/info"
+  mkdir "$REPO/.git/info/exclude"   # nothing can be appended to it
   echo "FOO=fake-hand-value" >"$REPO/.env"
   _run_re "'$REPO'"
   [ "$status" -eq 1 ]
@@ -204,6 +205,18 @@ EOF
   [ "$(cat "$REPO/.env")" = "FOO=fake-hand-value" ]
   [ -z "$(find "$REPO" -name '.env.bak-*')" ]
   _no_temp_files
+}
+
+@test "refresh-env ignores its copy also where an earlier ! pattern asks for the name" {
+  _re_setup
+  _git_stub_repo
+  printf '.env*\n!.env.*\n' >"$REPO/.gitignore"
+  echo "FOO=fake-hand-value" >"$REPO/.env"
+  _run_re "'$REPO'"
+  [ "$status" -eq 0 ]
+  local copy
+  copy="$(ls "$REPO"/.env.bak-*)"
+  git -C "$REPO" check-ignore -q "${copy##*/}"
 }
 
 @test "refresh-env makes no copy when it replaces its own output" {

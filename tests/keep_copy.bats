@@ -44,6 +44,19 @@ _mode() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
   [ "$status" -eq 0 ]
   [ "$(_mode "$output")" = 600 ]
   [ -z "$(git -C work status --porcelain -- "sub/${output##*/}")" ]
+  [ ! -e work/sub/.gitignore ]
+}
+
+@test "--secret: ignored also where .gitignore is a link, which git does not read" {
+  cd "$BATS_TEST_TMPDIR"
+  git init -q work
+  : >shared-ignore
+  ln -s ../shared-ignore work/.gitignore
+  echo token >work/settings.json
+  run bash "$KEEP" --secret work/settings.json
+  [ "$status" -eq 0 ]
+  git -C work check-ignore -q "${output##*/}"
+  [ ! -s shared-ignore ]
 }
 
 @test "--secret: ignored also where an earlier ! pattern asks for the name" {
@@ -60,7 +73,8 @@ _mode() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
 @test "--secret: no copy when git cannot be made to ignore it" {
   cd "$BATS_TEST_TMPDIR"
   git init -q work
-  mkdir work/.gitignore
+  mv work/.git/info/exclude work/.git/info/exclude.aside 2>/dev/null || mkdir -p work/.git/info
+  mkdir work/.git/info/exclude   # nothing can be appended to it
   echo token >work/settings.json
   run bash "$KEEP" --secret work/settings.json
   [ "$status" -eq 1 ]

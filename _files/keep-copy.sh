@@ -22,19 +22,26 @@ function link-target() {
 }
 
 # keep-copy-ignore <copy path>: git must not offer it for a commit. Nothing to do outside a work tree.
-# The pattern goes into the .gitignore beside it: its last line beats an earlier `!` pattern,
-# which .git/info/exclude cannot.
+# .git/info/exclude first: no checkout or stash takes it back. An earlier `!` pattern in a
+# .gitignore beats it; only the last line of the .gitignore beside the file beats that one
+# (git does not read a linked .gitignore).
 function keep-copy-ignore() {
-  local dir name ignore
+  local dir name file exclude
   dir="$(dirname "$1")"
   name="$(basename "$1")"
   command -v git >/dev/null 2>&1 || return 0
   [ "$(git -C "$dir" rev-parse --is-inside-work-tree 2>/dev/null)" = true ] || return 0
   git -C "$dir" check-ignore -q --no-index -- "$name" && return 0
-  ignore="$dir/.gitignore"
-  [ ! -s "$ignore" ] || [ -z "$(tail -c1 "$ignore")" ] || printf '\n' >>"$ignore" || return 1
-  printf '%s\n' "${name%.bak-*}.bak-*" >>"$ignore" || return 1
-  git -C "$dir" check-ignore -q --no-index -- "$name"
+  exclude="$(git -C "$dir" rev-parse --git-path info/exclude)" || return 1
+  case "$exclude" in /*) ;; *) exclude="$dir/$exclude" ;; esac
+  mkdir -p "$(dirname "$exclude")" || return 1
+  for file in "$exclude" "$dir/.gitignore"; do
+    if [ "$file" != "$exclude" ] && [ -L "$file" ]; then break; fi
+    [ ! -s "$file" ] || [ -z "$(tail -c1 "$file")" ] || printf '\n' >>"$file" || return 1
+    printf '%s\n' "${name%.bak-*}.bak-*" >>"$file" || return 1
+    git -C "$dir" check-ignore -q --no-index -- "$name" && return 0
+  done
+  return 1
 }
 
 function keep-copy() {
