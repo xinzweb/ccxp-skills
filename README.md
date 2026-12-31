@@ -107,7 +107,7 @@ Per-repo CI secret (set in each repo's GitHub settings, not locally):
 
 ## Renamed
 
-Skills are named in two tiers: a plain verb (`/drive`, `/task`) or a domain with an action (`/pr address`). The old names keep working as deprecated aliases that print a one-line notice and forward to the new one; they are removed in the next major release (T20261220-170310; [`dev/DEPRECATIONS.md`](dev/DEPRECATIONS.md)). Recipe: [`skill-conventions/router-recipe.md`](skill-conventions/router-recipe.md).
+Skills are named in two tiers: a plain verb (`/drive`, `/task`) or a domain with an action (`/pr address`). The old names keep working as deprecated aliases that print a one-line notice and forward to the new one; they are removed in 12.0.0 (T20261220-170310; [`dev/DEPRECATIONS.md`](dev/DEPRECATIONS.md)). Recipe: [`skill-conventions/router-recipe.md`](skill-conventions/router-recipe.md).
 
 | Old | New |
 |-----|-----|
@@ -448,6 +448,6 @@ stay invisible as skills). Current set:
 
 ## Migration notes
 
-- The skill `turnstile-spin` was removed (in the next major release); use `cloudflare:turnstile-spin` from Cloudflare's official plugin (install commands under "Cloudflare developer platform" above). A copy the old skill saved into a project (`.claude/skills/`) is the project's own file and stays: delete or replace it there.
+- The skill `turnstile-spin` was removed in 11.0.0; use `cloudflare:turnstile-spin` from Cloudflare's official plugin (install commands under "Cloudflare developer platform" above). A copy the old skill saved into a project (`.claude/skills/`) is the project's own file and stays: delete or replace it there.
 - `/ccxp-skills:update` was removed in the next release; use `/plugin`. The `ccxp-agent` persona refreshes automatically (`hooks/persona-check.sh`), so the `/agent-pairing update` subcommand was removed too (`/agent-pairing on|off|status` stay).
 - The opt-in auto-update hook (`/update auto on|off|status`) was removed with it; use the marketplace auto-update toggle in `/plugin` or the `extraKnownMarketplaces.ccxp-skills.autoUpdate` settings key.

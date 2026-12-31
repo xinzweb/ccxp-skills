@@ -3,11 +3,11 @@ status: Parked
 estimation: 1
 source: owner request, 2026-12-25
 type: chore
-description: Remove the switch that turns the reading list off (next MAJOR, if it gave no trouble)
+description: Remove the switch that turns the reading list off (12.0.0, if it gave no trouble)
 related: T20261224-145829
 ---
 
-# T20261225-416730: Remove the switch that turns the reading list off (next MAJOR)
+# T20261225-416730: Remove the switch that turns the reading list off (12.0.0)
 
 ## Problem
 

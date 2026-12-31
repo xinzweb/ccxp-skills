@@ -3,8 +3,8 @@
 
 The eight task skills (`/new-task`, `/migrate-task`, `/to-task`, `/todo`, `/top`,
 `/bottom`, `/stage`, `/claim`) became verbs of one router, `/task <verb>`; the old
-names stay as deprecated aliases until the next major release. `/repo-conventions`
-became `/repo conventions` and stays an alias until the next major release too, and so
+names stay as deprecated aliases until 12.0.0. `/repo-conventions`
+became `/repo conventions` and stays an alias until 12.0.0 too, and so
 do the skills renamed into two tiers (T20261220-277266: `/address-pr` became
 `/pr address`, and so on). This lint fails on any new use of an old name, and the
 message names the replacement.

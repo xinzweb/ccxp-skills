@@ -3,11 +3,11 @@ status: Parked
 estimation: 1
 source: owner request, 2026-12-25
 type: chore
-description: Remove the switches that turn picture checks and batches off (next MAJOR, if they gave no trouble)
+description: Remove the switches that turn picture checks and batches off (12.0.0, if they gave no trouble)
 related: T20261225-413950
 ---
 
-# T20261225-332829: Remove the switches that turn picture checks and batches off (next MAJOR)
+# T20261225-332829: Remove the switches that turn picture checks and batches off (12.0.0)
 
 ## Problem
 
