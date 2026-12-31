@@ -10,6 +10,8 @@ These guidelines apply to all work in the {{ repo-name }} project.
 
 ## Branch and Merge Policy
 
+<!-- branch-policy: team -->
+
 The `main` branch is the source of truth. Never push directly to `main`.
 
 1. **Create a feature branch** — all changes go through a feature branch, no exceptions

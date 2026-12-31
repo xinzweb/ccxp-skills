@@ -191,13 +191,13 @@ explicit choice for a repo that wants it.
    without a `CLAUDE.md` to check conventions against.
 3. **Snapshot the current branch policy before anything below can change
    it.** If no explicit `team|solo` arg was given:
-   - Detect the repo's *current* policy right now, using the same
-     doc-resolution order and heuristic `mode.sh` uses internally:
-     `dev/guidelines.md` first if it has a `## Branch and Merge Policy`
-     section, else `CLAUDE.md`, then `grep -qi "no ci"` + `grep -qi
-     "direct.to.main"`.
-   - Store **both** the result (`solo`, `team`, or `none` if neither doc
-     has the section yet) **and which file it came from** — step 7 needs
+   - Detect the repo's *current* policy right now:
+     `bash <skills-root>/repo-conventions/scripts/mode.sh detect`. It reads
+     only the `<!-- branch-policy: solo|team -->` marker in the policy
+     section, never the wording, and prints `solo|team|unknown <doc>` or
+     `none`.
+   - Store **both** the result (`solo`, `team`, `unknown`, or `none` if
+     neither doc has the section yet) **and which file it came from** — step 7 needs
      both, not a re-detection after step 4's `sync` has run (a
      freshly-`sync`-created `dev/guidelines.md` would otherwise silently
      out-rank a legacy repo's real policy living only in `CLAUDE.md`).
@@ -239,10 +239,17 @@ explicit choice for a repo that wants it.
    - An explicit `setup team` or `setup solo` arg always wins — use it,
      ignoring the snapshot.
    - Otherwise, use step 3's snapshot:
+     - **`unknown` snapshotted** (a section without a marker): do not run
+       `mode.sh`; the protection of `main` stays as it is. Ask the owner
+       whether this repo is solo or team and report it as open in step 8
+       (`setup solo|team` then writes the marker).
      - **`solo` or `team` snapshotted** (from doc `<snapshotted-doc>`):
        - Default to that value, and pass `--doc <snapshotted-doc>`
          explicitly: `bash <skills-root>/repo-conventions/scripts/mode.sh <resolved>
          --doc <snapshotted-doc> [--skip-ci-check] [--yes]`.
+       - `mode.sh` exit 3 = nothing changed, the owner decides: report its
+         message as open. Pass `--remove-protection` only when the owner
+         named removing the protection; `--yes` does not include it.
        - The explicit `--doc` is required, not cosmetic — `mode.sh`
          always re-resolves its own target doc when `--doc` is omitted,
          `dev/guidelines.md` first, and by the time step 7 runs, step
@@ -305,8 +312,12 @@ confirm-unless-`--yes` gate, and live-state-verified no-op as always.
 above) and forwards `--skip-ci-check`/`--yes` straight through:
 
 ```bash
-bash <skills-root>/repo-conventions/scripts/mode.sh <solo|team> [--repo OWNER/NAME] [--doc PATH] [--skip-ci-check] [--yes]
+bash <skills-root>/repo-conventions/scripts/mode.sh <solo|team> [--repo OWNER/NAME] [--doc PATH] [--skip-ci-check] [--yes] [--remove-protection]
 ```
+
+`mode.sh` reads classic protection and rulesets before it writes. `team` adds
+protection only where `main` has none. `solo` removes classic protection only
+with `--remove-protection`, and never changes a ruleset.
 
 ## Pointing a repo at this skill
 
