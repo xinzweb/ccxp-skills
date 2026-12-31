@@ -1,12 +1,12 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: self-check 2026-12-30
 type: bug
 description: "Secrets and risky commands slip past the guards, and some skills print secrets"
-claimed_by: cc1-9f320372:20543a4f5777c19f
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-28
 ---
 
@@ -103,3 +103,24 @@ Left on purpose:
 ## Test that is red today
 
 - BATS: secrets-check reports a quoted token assignment in an untracked file with a non-ASCII name; rm-guard refuses 'cd /tmp/absent; rm -rf data'.
+
+## Closed (2026-12-31)
+
+- Shipped in [PR #977](https://github.com/xinzweb/ccxp-skills/pull/977),
+  [#978](https://github.com/xinzweb/ccxp-skills/pull/978) and
+  [#979](https://github.com/xinzweb/ccxp-skills/pull/979). Every bullet is mended or was already
+  mended on main; what a user will notice and what is left stands in the three parts above, for the
+  next version number. No version bump here.
+- Not verified: `/env setup` ran with stand-ins for `op` and `direnv`; no eval was run with the new
+  environment against a real `gh` or `ssh`; nothing was posted to Slack.
+- Quality regression (shellcheck_warning,shellcheck_info,max_fn_lines,file_loc): the probe compares
+  with the last record, which is another task's files. The files here were already large, and the
+  two shellcheck warnings (`labrun.sh`, `profile-dir.sh`) were there before.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no as a skill; each fault had a red test before its mend
+- Verification (`/check done`): by hand, the affected bats files and CI on each pull request
+- Diagnosing bugs (`/diagnose`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): no as a skill; an independent review on
+  each pull request, its findings mended
