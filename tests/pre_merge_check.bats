@@ -194,6 +194,13 @@ _passes() { _gate; [ "$status" -eq 0 ] || { echo "$output"; return 1; }; }
   _passes
 }
 
+@test "a heading in a comment moves nothing" {
+  _body '### Pre-merge\n<!--\n### Post-merge\n-->\n- [ ] still to do\n'
+  _blocked "1 unchecked pre-merge item"
+  _body '- [ ] to do\n<!--\n### Pre-merge\n-->\n- [x] a\n'
+  _blocked "1 unchecked pre-merge item"
+}
+
 @test "a fenced heading does not end the pre-merge part" {
   _body '### Pre-merge\n```\n### Post-merge\n```\n- [ ] still to do\n'
   _blocked "1 unchecked pre-merge item"

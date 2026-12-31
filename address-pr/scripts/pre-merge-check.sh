@@ -73,14 +73,16 @@ function has-all-tests-job() {
 # Stdin: the PR description. Prints each unchecked task item of its pre-merge part: `[ ]` after -, *, +
 # or a number, at any indent. That part runs from a `### Pre-merge` heading to `### Post-merge` (no
 # Pre-merge heading: the whole text). It does not try to read Markdown as GitHub does: a box in code or
-# in a comment counts too, so no fence or comment can hide one. A heading behind an odd number of fence
-# lines is taken for quoted text and moves nothing.
+# in a comment counts too, so no fence or comment hides a box. A heading behind an odd number of fence
+# lines, or in a comment that starts a line, is taken for quoted text and moves nothing.
 function unchecked-items() {
   LC_ALL=C awk '
     { sub(/\r$/, "") }
     /^[[:space:]]*(([-*+]|[0-9]+[.)])[[:space:]]+)?(```|~~~)/ && !/```.*```/ { fences++ }
-    /^ ? ? ?###+ Pre-merge/ && fences % 2 == 0 { insec = 1; seen = 1 }
-    /^### Post-merge/ && fences % 2 == 0 { insec = 0 }
+    /^ ? ? ?<!--/ && !/-->/ { incom = 1 }
+    /-->/ { incom = 0 }
+    /^ ? ? ?###+ Pre-merge/ && fences % 2 == 0 && !incom { insec = 1; seen = 1 }
+    /^### Post-merge/ && fences % 2 == 0 && !incom { insec = 0 }
     /^[[:space:]]*([-*+]|[0-9]+[.)])[[:space:]]+\[[[:space:]]\]/ {
       all[++na] = $0
       if (insec) sec[++ns] = $0
