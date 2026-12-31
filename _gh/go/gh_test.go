@@ -70,6 +70,7 @@ func fakeEnv(t *testing.T) string {
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("TMPDIR", dir)
 	t.Setenv("USER", "gotest")
+	t.Setenv("GH_TOKEN", "") // a token the caller set is used as it is
 	return dir
 }
 

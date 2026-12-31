@@ -207,6 +207,14 @@ _cli() { bash "$TREND" --root "$R" --support acme/support "$@"; }
   [ "${#lines[@]}" -eq 3 ]
 }
 
+@test "support: a ~/ gh config folder reaches gh expanded (T20261231-936709)" {
+  printf '#!/usr/bin/env bash\nprintf "%%s" "$GH_CONFIG_DIR" > "$GH_LOG.dir"\necho "[]"\n' > "$BATS_TEST_TMPDIR/fakebin/gh"
+  mkdir -p "$BATS_TEST_TMPDIR/home/.config/gh-acme"
+  HOME="$BATS_TEST_TMPDIR/home" run bash -c "source '$TREND'; _ht-support-fetch acme/support '~/.config/gh-acme'"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$GH_LOG.dir")" = "$BATS_TEST_TMPDIR/home/.config/gh-acme" ]
+}
+
 @test "line: gh failing leaves support as a dash and the rest intact" {
   _queue_history; _ap_history
   GH_FAIL=1 run _cli

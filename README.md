@@ -82,7 +82,8 @@ shares:
     frontmatter stays the source of truth regardless.
   - `SESSION_TOKEN` / `PROJECT_PAT` / `GH_TOKEN` — one of these must carry a
     token with org-level `Projects: Read and write` for the Project-board
-    mirror above to work.
+    mirror above to work. A read of pull requests or files that
+    `SESSION_TOKEN` / `PROJECT_PAT` may not make is asked again with `gh`'s own.
   - `ATTRIBUTION_CRONTAB_CCXP_PATHS` — colon-separated clone path(s) treated as
     the automation/cron (ccxp) clones (vs. interactive) for the daily
     standup's attribution table. Unset means every location classifies as
@@ -438,8 +439,10 @@ stay invisible as skills). Current set:
     with write access per repo. Link it as `gh` and `git` in a directory early
     on `PATH` (the owner uses `~/workspace/.bin`); argv[0] selects implicit
     mode, which acts only under `~/workspace` and passes through to the real
-    tool elsewhere or on any picker failure. `/migrate` offers the install
-    (unit `7.17.0-ccxp-gh-install`).
+    tool elsewhere or on any picker failure. A `GH_TOKEN` you set is used as it
+    is: no account is picked. `/migrate` offers the install
+    (unit `7.17.0-ccxp-gh-install`); after a change of the source, run
+    `install.sh` again.
   - **Without the binary** bare `gh`/`git` run as the real tools (no per-repo
     account switching; fine on a GitHub Actions runner, which uses `GH_TOKEN`).
 - `_session/` — on-main task claim lock, Project V2 board mirror,

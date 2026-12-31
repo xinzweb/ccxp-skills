@@ -144,6 +144,7 @@ _ht-support-fetch() {
   local repo="$1" ghdir="$2"
   if [ -n "${HUD_TREND_SUPPORT_FILE:-}" ]; then cat "$HUD_TREND_SUPPORT_FILE" 2>/dev/null; return; fi
   command -v gh >/dev/null 2>&1 || return 1
+  [ "${ghdir#\~/}" = "$ghdir" ] || ghdir="$HOME/${ghdir#\~/}" # gh does not expand it
   ( [ -z "$ghdir" ] || export GH_CONFIG_DIR="$ghdir"; export GH_PROMPT_DISABLED=1
     sl-run-timeout "$HT_GH_TIMEOUT" gh issue list --repo "$repo" --state all --limit "$HT_GH_LIMIT" --json createdAt,closedAt ) 2>/dev/null
 }

@@ -652,13 +652,13 @@ _tc_has_live_run() {
   # In a GitHub repo an unreadable PR list reads as live (see _tc_pr_activity_hours).
   local unreadable=""
   _tc_origin_is_github && unreadable=1
-  pr_json="$(_session_gh pr list --state open --limit 200 \
+  pr_json="$(_session_gh_read pr list --state open --limit 200 \
              --json headRefName,body,title,updatedAt 2>/dev/null)" || { printf '%s' "$unreadable"; return 0; }
   [ -n "$pr_json" ] || { printf '%s' "$unreadable"; return 0; }
   _tc_json_array <<<"$pr_json" || { printf '%s' "$unreadable"; return 0; }
   head="$(_tc_pick_pr_head_ref "$id" "$pr_json" "$(_tc_own_heads "$id")")"
   [ -n "$head" ] || { printf ''; return 0; }
-  statuses="$(_session_gh run list --branch "$head" --limit 5 \
+  statuses="$(_session_gh_read run list --branch "$head" --limit 5 \
               --json status --jq '.[].status' 2>/dev/null || true)"
   # requested/pending cover a run awaiting environment approval — still live,
   # not just in_progress/queued/waiting (code review, T20260724-312324).
@@ -683,7 +683,7 @@ _tc_pr_activity_hours() {
   # dangerous). A repo with no GitHub origin never has PRs, so there it stays "none".
   local unreadable=99999
   _tc_origin_is_github && unreadable=0
-  json="$(_session_gh pr list --state open --limit 200 \
+  json="$(_session_gh_read pr list --state open --limit 200 \
           --json updatedAt,headRefName,body,title 2>/dev/null)" || { printf '%s' "$unreadable"; return 0; }
   [ -n "$json" ] || { printf '%s' "$unreadable"; return 0; }
   _tc_json_array <<<"$json" || { printf '%s' "$unreadable"; return 0; }
@@ -1100,12 +1100,12 @@ _tc_reclaim_remote_facts() {
   local id="$1" stale="$2" dead="$3" alive="$4" skip="$5" json repo branch path status claimed_by claimed_session host commits dates d
   local commit_hours=99999 pr_hours=99999 live="" prs head ts last runs since newest ec own
   [[ "$stale" =~ ^[0-9]+$ ]] || { echo "the stale-hours value"; return 1; }
-  json="$(_session_gh repo view --json nameWithOwner,defaultBranchRef 2>/dev/null)" || { echo "the repo"; return 1; }
+  json="$(_session_gh_read repo view --json nameWithOwner,defaultBranchRef 2>/dev/null)" || { echo "the repo"; return 1; }
   repo="$(jq -r '.nameWithOwner // empty' <<<"$json" 2>/dev/null)"
   branch="$(jq -r '.defaultBranchRef.name // empty' <<<"$json" 2>/dev/null)"
   [ -n "$repo" ] && [ -n "$branch" ] || { echo "the repo"; return 1; }
 
-  path="$(_session_gh api "repos/$repo/contents/$(_tc_task_dir)?ref=$branch" --jq '.[].name' 2>/dev/null)" \
+  path="$(_session_gh_read api "repos/$repo/contents/$(_tc_task_dir)?ref=$branch" --jq '.[].name' 2>/dev/null)" \
     || { echo "the task list"; return 1; }
   path="$(_tc_filter_task_filename "$id" <<<"$path" | head -1)"
   [ -n "$path" ] || { echo "the task file"; return 1; }
@@ -1117,7 +1117,7 @@ _tc_reclaim_remote_facts() {
   # The commit list covers the LONGEST window (a verified-alive holder keeps it),
   # and the age is read from the newest commit that names the task.
   since="$(jq -rn --argjson h "$alive" 'now - $h * 3600 | todate')" || { echo "the date"; return 1; }
-  commits="$(_session_gh api --paginate "repos/$repo/commits?sha=$branch&since=$since&per_page=100" 2>/dev/null)" \
+  commits="$(_session_gh_read api --paginate "repos/$repo/commits?sha=$branch&since=$since&per_page=100" 2>/dev/null)" \
     || { echo "the commits"; return 1; }
   # jq reads an empty answer as "nothing found": every list must be really there.
   [ -n "$commits" ] || { echo "the commits"; return 1; }
@@ -1136,7 +1136,7 @@ _tc_reclaim_remote_facts() {
     [ -z "$newest" ] || commit_hours=$(( ($(date +%s) - newest) / 3600 ))
   fi
 
-  prs="$(_session_gh pr list --state open --limit 200 --json number,updatedAt,headRefName,body,title 2>/dev/null)" \
+  prs="$(_session_gh_read pr list --state open --limit 200 --json number,updatedAt,headRefName,body,title 2>/dev/null)" \
     || { echo "the open PRs"; return 1; }
   [ -n "$prs" ] || { echo "the open PRs"; return 1; }
   # 200 is the limit asked for: a full page may hide the PR that matters.
@@ -1149,7 +1149,7 @@ _tc_reclaim_remote_facts() {
     last="$(_tc_iso_to_epoch "$ts")"
     [ -n "$last" ] || { echo "a PR's last activity"; return 1; }
     pr_hours=$(( ($(date +%s) - last) / 3600 ))
-    runs="$(_session_gh run list --branch "$head" --limit 5 --json status 2>/dev/null)" || { echo "the runs"; return 1; }
+    runs="$(_session_gh_read run list --branch "$head" --limit 5 --json status 2>/dev/null)" || { echo "the runs"; return 1; }
     [ -n "$runs" ] || { echo "the runs"; return 1; }
     runs="$(jq -r 'if type == "array" then .[].status else error("not a list") end' <<<"$runs" 2>/dev/null)" \
       || { echo "the runs"; return 1; }
@@ -1244,12 +1244,12 @@ _tc_resolve_task_location() {
   # rather than silently degrading to the same-repo lookup against the wrong
   # (target) clone — gh always resolves against $PWD's origin.
   local pr="$1" id="$2" body rc links matched n url repo path own_repo cross_links u u_repo
-  body="$(_session_gh pr view "$pr" --json body --jq '.body // ""' 2>/dev/null)"; rc=$?
+  body="$(_session_gh_read pr view "$pr" --json body --jq '.body // ""' 2>/dev/null)"; rc=$?
   [ "$rc" -eq 0 ] || return 1
   # Resolved once, up front — both branches below need it: the cross-repo
   # branch to repo-match-first (T20260922-324422), the same-repo branch to
   # know which repo it's even looking in (unchanged from before).
-  own_repo="$(_session_gh repo view --json nameWithOwner --jq '.nameWithOwner' 2>/dev/null || true)"
+  own_repo="$(_session_gh_read repo view --json nameWithOwner --jq '.nameWithOwner' 2>/dev/null || true)"
   # All blob links on `Task:` lines (a cross-repo PR carries exactly one; a prose
   # "Task:" mention without a link contributes nothing).
   links="$(printf '%s' "$body" | grep -iE '^[[:space:]]*Task:' \
@@ -1302,7 +1302,7 @@ _tc_resolve_task_location() {
   [ -n "$repo" ] || return 1
   local dir name
   for dir in "$(_tc_task_dir)" "$(_tc_parking_dir)"; do
-    name="$(_session_gh api "/repos/$repo/contents/$dir?ref=main" \
+    name="$(_session_gh_read api "/repos/$repo/contents/$dir?ref=main" \
             --jq ".[] | select(.name | startswith(\"$id\")) | .name" 2>/dev/null \
             | _tc_filter_task_filename "$id" \
             | head -1)"
@@ -1320,10 +1320,10 @@ _tc_fetch_fm_field() {
   local repo="$1" path="$2" field="$3" ref="${4:-main}" mode="${5:-}" b64 tmp val
   tmp="$(mktemp "${TMPDIR:-/tmp}/tc-fm.XXXXXX")" || return 1
   if [ "$mode" = raw ]; then
-    _session_gh api -H 'Accept: application/vnd.github.raw+json' "repos/$repo/contents/$path?ref=$ref" > "$tmp" 2>/dev/null \
+    _session_gh_read api -H 'Accept: application/vnd.github.raw+json' "repos/$repo/contents/$path?ref=$ref" > "$tmp" 2>/dev/null \
       && [ -s "$tmp" ] || { rm -f "$tmp"; return 1; }
   else
-    b64="$(_session_gh api "/repos/$repo/contents/$path?ref=$ref" --jq '.content // ""' 2>/dev/null || true)"
+    b64="$(_session_gh_read api "/repos/$repo/contents/$path?ref=$ref" --jq '.content // ""' 2>/dev/null || true)"
     [ -n "$b64" ] || { rm -f "$tmp"; return 1; }
     printf '%s' "$b64" | base64 -d > "$tmp" 2>/dev/null || { rm -f "$tmp"; return 1; }
   fi
@@ -1348,12 +1348,12 @@ _tc_resolve_task_location_head() {
   # and test of that function is untouched. Nonzero + empty if the head ref
   # can't be resolved or the file isn't found in either dir.
   local pr="$1" id="$2" repo head dir name
-  repo="$(_session_gh repo view --json nameWithOwner --jq '.nameWithOwner' 2>/dev/null || true)"
+  repo="$(_session_gh_read repo view --json nameWithOwner --jq '.nameWithOwner' 2>/dev/null || true)"
   [ -n "$repo" ] || return 1
-  head="$(_session_gh pr view "$pr" --json headRefOid --jq '.headRefOid' 2>/dev/null || true)"
+  head="$(_session_gh_read pr view "$pr" --json headRefOid --jq '.headRefOid' 2>/dev/null || true)"
   [ -n "$head" ] || return 1
   for dir in "$(_tc_task_dir)" "$(_tc_parking_dir)"; do
-    name="$(_session_gh api "/repos/$repo/contents/$dir?ref=$head" \
+    name="$(_session_gh_read api "/repos/$repo/contents/$dir?ref=$head" \
             --jq ".[] | select(.name | startswith(\"$id\")) | .name" 2>/dev/null \
             | _tc_filter_task_filename "$id" \
             | head -1)"
@@ -1383,12 +1383,12 @@ _tc_pr_has_cross_repo_task_link() {
   # tests/task_claim.bats "resolve_task_location: body-fetch FAILURE fails
   # closed").
   local pr="$1" body rc links own_repo repo url
-  body="$(_session_gh pr view "$pr" --json body --jq '.body // ""' 2>/dev/null)"; rc=$?
+  body="$(_session_gh_read pr view "$pr" --json body --jq '.body // ""' 2>/dev/null)"; rc=$?
   [ "$rc" -eq 0 ] || return 0   # fetch failed -> fail closed -> "link present"
   links="$(printf '%s' "$body" | grep -iE '^[[:space:]]*Task:' \
            | grep -oE 'github\.com/[^/]+/[^/]+/blob/[^ )]+\.md')"
   [ -n "$links" ] || return 1
-  own_repo="$(_session_gh repo view --json nameWithOwner --jq '.nameWithOwner' 2>/dev/null || true)"
+  own_repo="$(_session_gh_read repo view --json nameWithOwner --jq '.nameWithOwner' 2>/dev/null || true)"
   [ -n "$own_repo" ] || return 0   # unresolvable -> fail closed (pre-fix behavior)
   while IFS= read -r url; do
     [ -n "$url" ] || continue
@@ -1450,16 +1450,16 @@ _tc_pr_is_journal_amendment() {
   # any API failure, an empty file list, or one path outside the journal dir
   # returns 1 (the caller keeps `unknown`, so a code PR on a closed task still defers).
   local pr="$1" id="$2" repo jd names paths p total
-  repo="$(_session_gh repo view --json nameWithOwner --jq '.nameWithOwner' 2>/dev/null || true)"
+  repo="$(_session_gh_read repo view --json nameWithOwner --jq '.nameWithOwner' 2>/dev/null || true)"
   [ -n "$repo" ] || return 1
   jd="$(_tc_journal_dir)"   # repo-relative (TASK_CLAIM_DIR must be too, like the TODO lookup)
-  names="$(_session_gh api "/repos/$repo/contents/$jd?ref=main" --jq '.[].name' 2>/dev/null)" || return 1
+  names="$(_session_gh_read api "/repos/$repo/contents/$jd?ref=main" --jq '.[].name' 2>/dev/null)" || return 1
   printf '%s\n' "$names" | grep -qE -- "-${id}(-.*)?\.md$" || return 1
   # `--json files` may be capped (100): require the listed count to equal changedFiles,
   # else a long journal-only prefix could hide a code file (fail closed).
-  paths="$(_session_gh pr view "$pr" --json files --jq '.files[].path' 2>/dev/null)" || return 1
+  paths="$(_session_gh_read pr view "$pr" --json files --jq '.files[].path' 2>/dev/null)" || return 1
   [ -n "$paths" ] || return 1
-  total="$(_session_gh pr view "$pr" --json changedFiles --jq '.changedFiles' 2>/dev/null)" || return 1
+  total="$(_session_gh_read pr view "$pr" --json changedFiles --jq '.changedFiles' 2>/dev/null)" || return 1
   [ "$total" = "$(printf '%s\n' "$paths" | grep -c .)" ] || return 1
   while IFS= read -r p; do
     [ -n "$p" ] || continue
@@ -1476,13 +1476,13 @@ _tc_pr_own_on_closed_task() {
   # Fail closed: any API failure, an empty login/author, or another author
   # returns 1 (the caller keeps `unknown`).
   local pr="$1" id="$2" repo jd names me author
-  repo="$(_session_gh repo view --json nameWithOwner --jq '.nameWithOwner' 2>/dev/null || true)"
+  repo="$(_session_gh_read repo view --json nameWithOwner --jq '.nameWithOwner' 2>/dev/null || true)"
   [ -n "$repo" ] || return 1
   jd="$(_tc_journal_dir)"
-  names="$(_session_gh api "/repos/$repo/contents/$jd?ref=main" --jq '.[].name' 2>/dev/null)" || return 1
+  names="$(_session_gh_read api "/repos/$repo/contents/$jd?ref=main" --jq '.[].name' 2>/dev/null)" || return 1
   printf '%s\n' "$names" | grep -qE -- "-${id}(-.*)?\.md$" || return 1
-  me="$(_session_gh api user --jq .login 2>/dev/null)" || return 1
-  author="$(_session_gh pr view "$pr" --json author --jq '.author.login' 2>/dev/null)" || return 1
+  me="$(gh api user --jq .login 2>/dev/null)" || me="$(_session_gh api user --jq .login 2>/dev/null)" || return 1
+  author="$(_session_gh_read pr view "$pr" --json author --jq '.author.login' 2>/dev/null)" || return 1
   [ -n "$me" ] && [ -n "$author" ] && [ "$me" = "$author" ]
 }
 
@@ -1491,10 +1491,10 @@ _tc_task_is_closed() {
   # Fail closed toward "not closed" (1) on any API failure: the caller then
   # takes the pre-existing head-ref path, unchanged.
   local id="$1" repo jd names
-  repo="$(_session_gh repo view --json nameWithOwner --jq '.nameWithOwner' 2>/dev/null || true)"
+  repo="$(_session_gh_read repo view --json nameWithOwner --jq '.nameWithOwner' 2>/dev/null || true)"
   [ -n "$repo" ] || return 1
   jd="$(_tc_journal_dir)"
-  names="$(_session_gh api "/repos/$repo/contents/$jd?ref=main" --jq '.[].name' 2>/dev/null)" || return 1
+  names="$(_session_gh_read api "/repos/$repo/contents/$jd?ref=main" --jq '.[].name' 2>/dev/null)" || return 1
   printf '%s\n' "$names" | grep -qE -- "-${id}(-.*)?\.md$"
 }
 
@@ -1563,7 +1563,7 @@ _tc_pr_owner() {
 
 _tc_fetch_file() {
   # $1 owner/repo  $2 path  $3 ref  $4 out-file → the raw file at that ref, or nonzero.
-  _session_gh api -H 'Accept: application/vnd.github.raw+json' "repos/$1/contents/$2?ref=$3" > "$4" 2>/dev/null && [ -s "$4" ]
+  _session_gh_read api -H 'Accept: application/vnd.github.raw+json' "repos/$1/contents/$2?ref=$3" > "$4" 2>/dev/null && [ -s "$4" ]
 }
 
 _tc_fm_has() {
@@ -1581,9 +1581,9 @@ _tc_pr_changed() {
   # $1 pr  $2 owner/repo → one "<status>\t<path>" line per changed file (a rename lists both paths).
   # Nonzero when the list is unreadable or shorter than changedFiles (fail closed).
   local pr="$1" repo="$2" json total n
-  json="$(_session_gh api --paginate "repos/$repo/pulls/$pr/files?per_page=100" 2>/dev/null)" || return 1
+  json="$(_session_gh_read api --paginate "repos/$repo/pulls/$pr/files?per_page=100" 2>/dev/null)" || return 1
   [ -n "$json" ] || return 1
-  total="$(_session_gh pr view "$pr" --json changedFiles --jq '.changedFiles' 2>/dev/null)" || return 1
+  total="$(_session_gh_read pr view "$pr" --json changedFiles --jq '.changedFiles' 2>/dev/null)" || return 1
   n="$(printf '%s' "$json" | jq -rs 'add | if type == "array" then length else "bad" end' 2>/dev/null)" || return 1
   [ -n "$total" ] && [ "$n" = "$total" ] || return 1
   # @tsv escapes a tab or newline inside a name, so one file is always one line
@@ -1673,7 +1673,7 @@ _tc_pr_parked_docs() {
   if _tc_pr_has_cross_repo_task_link "$pr"; then printf 'no\n'; return 0; fi
   loc="$(_tc_resolve_task_location "$pr" "$id")" || { printf 'no\n'; return 0; }
   repo="${loc%%$'\t'*}"; path="${loc#*$'\t'}"
-  own_repo="$(_session_gh repo view --json nameWithOwner --jq '.nameWithOwner' 2>/dev/null || true)"
+  own_repo="$(_session_gh_read repo view --json nameWithOwner --jq '.nameWithOwner' 2>/dev/null || true)"
   [ -n "$own_repo" ] && [ "$repo" = "$own_repo" ] || { printf 'no\n'; return 0; }
   case "$path" in "$(_tc_parking_dir)"/*) : ;; *) printf 'no\n'; return 0 ;; esac
   claimed_by="$(_tc_fetch_fm_field "$repo" "$path" claimed_by main)" || { printf 'no\n'; return 0; }
@@ -1687,7 +1687,7 @@ _tc_pr_parked_docs() {
     case "$p" in "$(_tc_parking_dir)"/*) [ "$p" = "$path" ] || ok=0 ;; esac
     # the task file itself, still there on the head: it must not have gained a claim
     if [ "$p" = "$path" ] && [ "$st" != removed ]; then
-      head="$(_session_gh pr view "$pr" --json headRefOid --jq '.headRefOid' 2>/dev/null)" || ok=0
+      head="$(_session_gh_read pr view "$pr" --json headRefOid --jq '.headRefOid' 2>/dev/null)" || ok=0
       [ -n "$head" ] || ok=0
       tmp="$(mktemp "${TMPDIR:-/tmp}/tc-parked.XXXXXX")" || ok=0
       if [ "$ok" = 1 ]; then
@@ -1708,7 +1708,7 @@ _tc_resolve_task_location_by_id() {
   # branch of _tc_resolve_task_location, for callers with no PR.
   local repo="$1" id="$2" dir name
   for dir in "$(_tc_task_dir)" "$(_tc_parking_dir)"; do
-    name="$(_session_gh api "/repos/$repo/contents/$dir?ref=main" \
+    name="$(_session_gh_read api "/repos/$repo/contents/$dir?ref=main" \
             --jq ".[] | select(.name | startswith(\"$id\")) | .name" 2>/dev/null \
             | _tc_filter_task_filename "$id" \
             | head -1)"
@@ -1735,13 +1735,13 @@ _tc_verify_landed() {
     esac
   done
   if [ -z "$repo" ]; then
-    repo="$(_session_gh repo view --json nameWithOwner --jq '.nameWithOwner' 2>/dev/null || true)"
+    repo="$(_session_gh_read repo view --json nameWithOwner --jq '.nameWithOwner' 2>/dev/null || true)"
   fi
   [ -n "$repo" ] || { printf 'unknown\n'; return 4; }
   mine="$(_tc_claimant_id)" || { printf 'unknown\n'; return 4; }
   if ! path="$(_tc_resolve_task_location_by_id "$repo" "$id")"; then
     # Distinguish "absent" from "API down": a listing of the task dir must work.
-    if _session_gh api "/repos/$repo/contents/$(_tc_task_dir)?ref=main" --jq 'length' >/dev/null 2>&1; then
+    if _session_gh_read api "/repos/$repo/contents/$(_tc_task_dir)?ref=main" --jq 'length' >/dev/null 2>&1; then
       printf 'not-landed\n'; return 1
     fi
     printf 'unknown\n'; return 4

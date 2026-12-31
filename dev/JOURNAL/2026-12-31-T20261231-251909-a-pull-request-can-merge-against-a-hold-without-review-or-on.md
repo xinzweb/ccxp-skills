@@ -57,7 +57,7 @@ scheduled: 2026-12-28
 
 ## Known limits
 
-- A code fence that is never closed hides the rest of a description, as GitHub renders it.
+- A code fence that is never closed hides the rest of a description. Inside a list item GitHub ends it with the item, so a hold after that list is shown but not read.
 - The `mode.sh` write to classic protection is proven against a stand-in `gh` only.
 - A commit that sat on another branch before keeps that branch's check time.
 - An armed auto-merge is not re-checked by GitHub after a later push: the address verb says to disarm first; nothing enforces it.

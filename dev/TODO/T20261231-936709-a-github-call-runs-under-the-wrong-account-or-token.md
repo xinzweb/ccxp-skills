@@ -29,3 +29,23 @@ scheduled: 2026-12-28
 ## Test that is red today
 
 - Go test: the shim leaves a preset `GH_TOKEN` alone. BATS: PR ownership with a Projects-only token is answered through gh's own account.
+
+## Design
+
+- Shim: with `GH_TOKEN` set, `gh` and `git` run as the real tools with it, in both modes; no account is picked. `git` still wires `gh` as the credential helper, so the push asks for that token.
+- Claim script: every read goes through `_session_gh_read`, which asks again with gh's own account when a board token is refused. "Who am I" asks gh's own account first.
+- Trend row: `~/` in the gh config folder is expanded.
+
+## What a user will notice
+
+- `GH_TOKEN=... gh ...` acts as that token. A `GH_TOKEN` left in a shell or an env file is now used too, instead of the account picked for the folder.
+- The installed `ccxp-gh` does not change by itself: run `bash _gh/go/install.sh` from an up-to-date clone. `/migrate` will not ask, because `_gh/go/VERSION` is not raised here.
+
+## Same pattern elsewhere
+
+- The approval fallback and the `gh-app-token.sh` example are mended by the shim change. The other config-folder readers already expand `~`.
+
+## Known limits
+
+- `GITHUB_TOKEN` alone is still replaced by the folder's account, as before; set `GH_TOKEN` to choose.
+- The next release should raise `_gh/go/VERSION`, so that other machines are told to rebuild.

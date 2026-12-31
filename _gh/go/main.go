@@ -11,7 +11,8 @@
 // The picker chooses the authenticated gh account with access to the repo at
 // $PWD's `origin` (preferring write access) and runs gh/git with that
 // account's token in GH_TOKEN (process-scoped, never argv). Accounts come
-// from `gh auth status --json hosts`, never from parsing prose.
+// from `gh auth status --json hosts`, never from parsing prose. A GH_TOKEN the
+// caller set is used as it is, in both modes: no account is picked.
 //
 // Install with _gh/go/install.sh. CCXP_GH_DEBUG=1 prints one note to stderr
 // when implicit mode falls back to the real binary.

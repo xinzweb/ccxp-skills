@@ -52,6 +52,10 @@ func exitCode(err error) int {
 	return 127
 }
 
+// callerToken: a GH_TOKEN the caller set is used as it is, and no account is
+// picked. The picker's own children carry the sentinel, so theirs is not one.
+func callerToken() bool { return os.Getenv("GH_TOKEN") != "" }
+
 // runGH / runGit return (exit code, ok). ok=false means the pick or exec
 // setup failed before the command ran (implicit mode then falls back to the
 // real binary); when ok, the code is the command's.
@@ -60,6 +64,9 @@ func runGH(prog string, args []string, stderr io.Writer, live bool) (int, bool) 
 	fail := func(msg string) (int, bool) {
 		fmt.Fprintf(stderr, "%s: %s\n", prog, msg)
 		return 1, false
+	}
+	if callerToken() {
+		return execReal("gh", args, stderr), true
 	}
 	target, _ := targetSlug(args)
 	slug, user, err := resolve(target, nil)
@@ -110,6 +117,13 @@ func runGit(prog string, args []string, stderr io.Writer) (int, bool) {
 	// An SSH host alias origin (git@github-<alias>:o/r) keeps ssh: plain git,
 	// no token, no remote rewrite, no credential wiring (T20261211-329948).
 	if url, uerr := originURL(pre); uerr == nil && isAliasHost(url) {
+		return execReal("git", args, stderr), true
+	}
+	if callerToken() {
+		// git asks gh for the password, and gh answers with that token
+		if url, uerr := originURL(pre); uerr == nil && isGitHubOrigin(url) {
+			wireCredentials(pre)
+		}
 		return execReal("git", args, stderr), true
 	}
 	_, user, err := resolve("", pre)

@@ -82,12 +82,21 @@ _session_gh() {
   if [ -n "$tok" ]; then GH_TOKEN="$tok" gh "$@"; else gh "$@"; fi
 }
 
-# _session_pr_view <pr> <args>: a token meant for the Project board (SESSION_TOKEN, PROJECT_PAT) may not read
-# pull requests; when the read with it fails, gh's own account is asked.
-_session_pr_view() {
-  _session_gh pr view "$@" 2>/dev/null && return 0
-  [ -n "${SESSION_TOKEN:-}${PROJECT_PAT:-}" ] && gh pr view "$@" 2>/dev/null
+# _session_gh_read <args>: a read of pull requests or repository files. A token meant for the Project board
+# (SESSION_TOKEN, PROJECT_PAT) may not read them; when the call with it fails, gh's own account is asked.
+# The first answer is held back until it is known to be good: gh prints an error body on stdout.
+_session_gh_read() {
+  [ -n "${SESSION_TOKEN:-}${PROJECT_PAT:-}" ] || { _session_gh "$@"; return; }
+  local out rc=0
+  out="$(mktemp "${TMPDIR:-/tmp}/session-gh.XXXXXX")" || return 1
+  _session_gh "$@" > "$out" 2>/dev/null || { gh "$@" > "$out" || rc=$?; }
+  cat "$out"
+  rm -f "$out"
+  return "$rc"
 }
+
+# _session_pr_view <pr> <args>
+_session_pr_view() { _session_gh_read pr view "$@" 2>/dev/null; }
 
 # --- Identity -----------------------------------------------------------
 

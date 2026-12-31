@@ -32,6 +32,7 @@ setup() {
   chmod +x "$FAKEBIN/gh"
   CALLLOG="$BATS_TEST_TMPDIR/calllog"
   export TMPDIR="$BATS_TEST_TMPDIR" USER="bats-go-test"
+  unset GH_TOKEN GITHUB_TOKEN   # a token the caller set is used as it is
   # Own PATH: no user-installed gh/git shim or link can leak in (a shim that
   # recursed into the fake git once hung this suite).
   local godir=""
@@ -194,6 +195,31 @@ implicit_setup() {
   implicit_setup
   CCXP_GH_DEBUG=1 FAKE_GH_ACCOUNTS="alice" FAKE_GH_PERM="" FAKE_GH_CALLLOG="$CALLLOG" run gh pr list
   [[ "$output" == *"ccxp-gh: picker failed"* ]]
+}
+
+@test "implicit and explicit gh: a GH_TOKEN the caller set is used as it is (T20261231-936709)" {
+  implicit_setup
+  export FAKE_GH_ACCOUNTS="alice" FAKE_GH_PERM="alice-token:true" FAKE_GH_WRITE_OK="caller-token alice-token"
+  export FAKE_GH_CALLLOG="$CALLLOG"
+  GH_TOKEN=caller-token run gh api --method POST repos/owner/repo/pulls/1/reviews
+  GH_TOKEN=caller-token run gh pr view
+  [ "$status" -eq 0 ]
+  GH_TOKEN=caller-token run "$GH_GO_BIN" gh pr view
+  [ "$status" -eq 0 ]
+  [ "$(grep -c 'GH_TOKEN=caller-token$' "$CALLLOG")" -eq 3 ]
+  [ "$(wc -l < "$CALLLOG")" -eq 3 ]
+}
+
+@test "git: a GH_TOKEN the caller set is used as it is, and the credential helper is still wired (T20261231-936709)" {
+  need_go
+  use_fake_git
+  export REAL_GIT FAKE_GIT_CALLLOG="$CALLLOG" FAKE_GH_ACCOUNTS="alice" FAKE_GH_PERM="alice-token:true"
+  GH_TOKEN=caller-token run "$GH_GO_BIN" git push origin topic
+  [ "$status" -eq 0 ]
+  grep -qx 'ENV_GH_TOKEN: caller-token' "$CALLLOG"
+  grep -qx 'ARGV: push origin topic' "$CALLLOG"
+  run "$REAL_GIT" config --local --get-all credential.helper
+  [[ "$output" == *"!gh auth git-credential"* ]]
 }
 
 @test "implicit gh: sentinel set -> real gh directly, no picking" {

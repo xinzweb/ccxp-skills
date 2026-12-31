@@ -987,6 +987,24 @@ CC_B_HUB='cc1-bbbbbbbb:1111111111111111'      # machine B, hub clone
   [ "$(_tc_pr_owner 123)" = "mine" ]
 }
 
+@test "pr-owner: a token for the Project board only cannot read the PR, so gh's own account is asked (T20261231-936709)" {
+  gh() {
+    if [ "${GH_TOKEN:-}" = board-only ]; then
+      echo '{"message":"Resource not accessible by personal access token"}'; return 1
+    fi
+    case "$*" in
+      *"--json body"*) printf '%s\n' 'Task: https://github.com/o/hub/blob/main/dev/TODO/T20260622-404636-real.md' ;;
+      *"repo view"*) printf 'o/r\n' ;;
+      *"contents/dev/TODO/T20260622-404636-real.md"*) printf -- '---\nclaimed_by: otherbox:/home/other/clone\n---\n' | base64 ;;
+      *) return 0 ;;
+    esac
+  }
+  unset SESSION_TOKEN
+  PROJECT_PAT=board-only run _tc_pr_owner 123
+  [ "$status" -eq 0 ]
+  [ "$output" = "owned:otherbox:/home/other/clone" ]
+}
+
 # --- cross-repo task-location resolution (REAL function; gh stubbed) --------
 # Guards the T20260622-404636 verification's CRITICAL finding: a decoy blob link
 # preceding the Task: line must NOT redirect us to the wrong file, and a Task:
