@@ -1,12 +1,12 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: self-check 2026-12-31
 type: bug
 description: "A pull request can merge against a hold, without review, or on an unprotected branch"
-claimed_by: cc1-9f320372:1fc46c9455001643
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-28
 ---
 
@@ -59,3 +59,15 @@ scheduled: 2026-12-28
 - A code fence that is never closed hides the rest of a description, as GitHub renders it.
 - The `mode.sh` write to classic protection is proven against a stand-in `gh` only.
 - A commit that sat on another branch before keeps that branch's check time.
+
+## Closed (2026-12-31)
+
+- Shipped in the pull request that holds this close. Every finding is mended.
+- Quality regression (shellcheck_warning): both warnings were in the touched files before (`review-state.sh` `HERE`, `mode.sh` `API=put`); the delta is against another task's record with other files.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no as a skill; red tests written and seen red before the mend
+- Verification (`/check done`): by hand, the test files changed here
+- Diagnosing bugs (`/diagnose`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): no
