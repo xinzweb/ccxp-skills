@@ -1,12 +1,12 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: self-check 2026-12-30
 type: bug
 description: "Writes overwrite the user's own files without asking or a copy"
-claimed_by: cc1-9f320372:ff474736d947c461
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-28
 ---
 
@@ -108,19 +108,19 @@ Survey of 2026-12-31 (read from the code; each mend starts from a test).
 
 ## Test plan
 
-- [ ] `tests/keep_copy.bats`, `tests/1password_env_setup.bats` (PR 1)
-- [ ] `tests/hud_config.bats` or `hud/*.test.ts`, `tests/agent_pairing.bats` and the config writers' tests (PR 2)
-- [ ] `tests/journal_compact.bats`, `skill-conventions/scripts/test_skill_quality.py` (PR 3)
-- [ ] `tests/translate_patent_postprocess.bats` (PR 4)
-- [ ] the tests of each writer in the table marked mend (PR 5)
+- [x] `tests/keep_copy.bats`, `tests/1password_env_setup.bats` (PR 1)
+- [x] `hud/hooks.test.tsx`, `tests/agent_pairing.bats` and the config writers' tests (PR 2)
+- [x] `tests/journal_compact.bats`, `skill-conventions/scripts/test_skill_quality.py` (PR 3)
+- [x] `tests/translate_patent_postprocess.bats` (PR 4)
+- [x] the tests of each writer in the table marked mend (PR 5)
 
 ## Done criteria
 
-- [ ] `.envrc`, `refresh-env`, `.env`: `tests/1password_env_setup.bats` (PR 1)
-- [ ] HUD settings file and settings links: tests of PR 2
-- [ ] second compaction keeps the first rows; records survive an update: tests of PR 3
-- [ ] patent numbers, captions and claims unchanged without an abstract drawing: `tests/translate_patent_postprocess.bats`
-- [ ] every `mend` row of the table has a test that was red first
+- [x] `.envrc`, `refresh-env`, `.env`: `tests/1password_env_setup.bats` (PR 1)
+- [x] HUD settings file and settings links: tests of PR 2
+- [x] second compaction keeps the first rows; records survive an update: tests of PR 3
+- [x] patent numbers, captions and claims unchanged without an abstract drawing: `tests/translate_patent_postprocess.bats`
+- [x] every `mend` row of the table has a test that was red first
 
 ## What a user will notice
 
@@ -131,3 +131,16 @@ Survey of 2026-12-31 (read from the code; each mend starts from a test).
 - Skill feedback and eval records of an installed plugin are kept in `ccxp-skill-quality/` in the profile, so an update keeps them. Records an older version wrote into its own folder are not moved. To close one of them from a checkout, set `SKILL_FEEDBACK_LOG` to the profile's log.
 - A patent without a separate abstract drawing keeps its figure numbers, captions and claims, and a second `/translate patent` run copies the earlier Chinese markdown to `*.bak-<time>` first.
 - A hand-changed team rule book and a branch-policy section with your own lines are copied to `*.bak-<time>` before they are written; `claim-pr.sh --keep` keeps a kept task's uncommitted lines; a new epic member or git exclude line no longer glues to yours; claiming leaves a task file's mode.
+
+## Closed (2026-12-31)
+
+- Shipped in [PR #987](https://github.com/xinzweb/ccxp-skills/pull/987), [#988](https://github.com/xinzweb/ccxp-skills/pull/988), [#989](https://github.com/xinzweb/ccxp-skills/pull/989), [#990](https://github.com/xinzweb/ccxp-skills/pull/990) and the pull request that carries this note: all ten bullets and every `mend` row of the table. No version bump here.
+- Not verified: whether the host's `$.fs.write` keeps a linked `ccxp-hud.json` a link; `/translate patent` was not run on a real DOCX (the post-processor was run on made-up ones).
+- Quality regression (shellcheck_warning,shellcheck_info,max_fn_lines,file_loc): the probe compares with the last record, which is another task's files; the two warnings in `autopilot-state.sh` were there before this task.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no as a skill; each fault had a red test before its mend
+- Verification (`/check done`): by hand, the affected test files and CI on each pull request
+- Diagnosing bugs (`/diagnose`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): no as a skill; an independent review of each pull request, its findings mended

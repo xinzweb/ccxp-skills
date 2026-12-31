@@ -28,5 +28,4 @@ reprioritize.
 - [T20261227-239504](T20261227-239504-bell-question-rule-corner-cases.md): Corner cases of the terminal bell's question rule
 - [T20261221-316289](T20261221-316289-remove-project-board-mirror.md): Remove the GitHub Project board mirror and the `project-pat` board path
 - [T20261230-148815](T20261230-148815-gaps-in-check-skills-before-it-runs-by-itself-each-quarter.md): Gaps in /check skills before it runs by itself each quarter
-- [T20261230-172672](T20261230-172672-writes-overwrite-the-user-s-own-files-without-asking-or-a-co.md): Writes overwrite the user's own files without asking or a copy
 - [T20261231-146364](T20261231-146364-small-faults-found-while-working-30-and-31-december.md): Small faults found while working on 30 and 31 December
