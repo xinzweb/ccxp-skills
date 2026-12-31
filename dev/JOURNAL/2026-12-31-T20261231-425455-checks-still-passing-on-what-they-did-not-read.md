@@ -1,13 +1,13 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: left over from T20261230-204727
 type: bug
 description: "Checks that still pass on what they did not read"
 related: T20261230-204727
-claimed_by: cc1-9f320372:20543a4f5777c19f
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-28
 ---
 
@@ -47,3 +47,16 @@ scheduled: 2026-12-28
 - A consumer of `lint-tasks` with a shallow checkout may now see a task file fail that passed unread before.
 - The idle watcher also wakes for timed out and never started runs (three run listings per repo per pass instead of one).
 - `lint-docs.sh` with a mistyped path or a glob that matches nothing now fails instead of passing.
+
+## Closed (2026-12-31)
+
+- Shipped in [PR #982](https://github.com/xinzweb/ccxp-skills/pull/982): four faults mended, the merge gate's review step removed, one deliberate pass above. No version bump here.
+- Not verified: `lint-tasks` was run against local repositories shaped like the ones `actions/checkout` leaves, not on GitHub; the watcher and the standup were run against a stand-in for `gh`.
+- Quality regression (file_loc): the probe compares with the last record, which is another task's files; this task adds a test file and lines to files that were already there.
+
+## Skills invoked
+
+- TDD (`ccxp-skills:tdd`): no as a skill; each fault had a red test before its mend
+- Verification (`/check done`): by hand, the affected bats files and CI on the pull request
+- Diagnosing bugs (`/diagnose`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): no as a skill; an independent review in three rounds, its findings mended
