@@ -36,8 +36,8 @@ setup() {
 }
 
 @test "a board token that cannot read pull requests falls back to gh's own account (T20261230-204727)" {
-  _session_gh() { return 1; }
   gh() {
+    [ "${GH_TOKEN:-}" != board-only ] || return 1
     case "$*" in
       *"--json headRefName"*) printf 't20260601-100000-impl' ;;
       *) printf '' ;;

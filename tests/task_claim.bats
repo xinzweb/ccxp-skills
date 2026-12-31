@@ -1938,6 +1938,13 @@ _amend_stubs() { # closed task in the journal; $1 = changed paths (newline-separ
   [ "$(_tc_pr_owner 834)" = "untracked" ]
 }
 
+@test "pr-owner: with a board token, our own PR is told by gh's own login, not the token's (T20261231-936709)" {
+  _amend_stubs $'dev/JOURNAL/2026-12-01-T20261207-165038-x.md\n_session/task_claim.sh'
+  gh() { case "$*" in "api user"*) printf 'me' ;; *) return 1 ;; esac; }
+  AMEND_ME=boardbot AMEND_AUTHOR=me
+  [ "$(PROJECT_PAT=board-only _tc_pr_owner 834)" = "untracked" ]
+}
+
 @test "pr-owner: code PR on a closed task, another author -> unknown (fail closed)" {
   _amend_stubs '_session/task_claim.sh'
   AMEND_ME=me AMEND_AUTHOR=someone-else

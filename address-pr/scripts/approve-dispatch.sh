@@ -38,8 +38,8 @@
 # `.github/pr-approver` (default branch only; one `owner/repo` slug, blank and `#` lines ignored).
 # Then the workflow is checked and dispatched on the approver (`-R <approver> -f repo=<this repo's
 # bare name>`) while the poll still reads this PR's own reviews. No such file (404): nothing changes.
-# The token is never printed. The fallback POST calls plain `gh` (not the wrapper, which
-# replaces GH_TOKEN with a local account's token and would drop the minted bot token).
+# The token is never printed. The fallback POST calls plain `gh`, not the wrapper: an installed one
+# older than T20261231-936709 replaces GH_TOKEN and would drop the minted bot token.
 #
 # Env: APPROVE_POLL_TRIES (default 12, >=1), APPROVE_POLL_INTERVAL seconds (default 10, >=0).
 # Env (tests): HAS_LGTM_SH, GH_SH, GH_APP_TOKEN_SH, GH_BIN (plain gh for the fallback POST) override the sibling scripts; GH_APP_ID and

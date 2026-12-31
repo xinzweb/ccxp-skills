@@ -208,6 +208,11 @@ implicit_setup() {
   [ "$status" -eq 0 ]
   [ "$(grep -c 'GH_TOKEN=caller-token$' "$CALLLOG")" -eq 3 ]
   [ "$(wc -l < "$CALLLOG")" -eq 3 ]
+  # a token handed down by the picker itself is not the caller's: an explicit call picks again
+  : > "$CALLLOG"
+  CCXP_GH_ACTIVE=1 GH_TOKEN=parent-token run "$GH_GO_BIN" gh pr view -R owner/repo
+  [ "$status" -eq 0 ]
+  grep -q '^pr view -R owner/repo | GH_TOKEN=alice-token$' "$CALLLOG"
 }
 
 @test "git: a GH_TOKEN the caller set is used as it is, and the credential helper is still wired (T20261231-936709)" {

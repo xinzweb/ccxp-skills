@@ -74,29 +74,23 @@ _session_token() {
   printf '%s' "${SESSION_TOKEN:-${PROJECT_PAT:-${GH_TOKEN:-}}}"
 }
 
+# _session_gh <args>: bare gh (on the owner's machine the ccxp-gh link picks the account) with the board
+# token, when one is set. A call that token is refused is made again as gh's own account: a token for the
+# Project board reads no pull request and writes no issue. Every write made here only sets a value, so
+# making it twice is safe. The first answer is held back: gh prints an error body on stdout.
 _session_gh() {
-  # Bare `gh`: on the owner's machine the ccxp-gh link picks the account under
-  # ~/workspace; elsewhere (a GHA runner) it is the real gh with one token.
-  local tok
+  local tok out rc=0
   tok="$(_session_token)"
-  if [ -n "$tok" ]; then GH_TOKEN="$tok" gh "$@"; else gh "$@"; fi
-}
-
-# _session_gh_read <args>: a read of pull requests or repository files. A token meant for the Project board
-# (SESSION_TOKEN, PROJECT_PAT) may not read them; when the call with it fails, gh's own account is asked.
-# The first answer is held back until it is known to be good: gh prints an error body on stdout.
-_session_gh_read() {
-  [ -n "${SESSION_TOKEN:-}${PROJECT_PAT:-}" ] || { _session_gh "$@"; return; }
-  local out rc=0
+  [ -n "$tok" ] || { gh "$@"; return; }
   out="$(mktemp "${TMPDIR:-/tmp}/session-gh.XXXXXX")" || return 1
-  _session_gh "$@" > "$out" 2>/dev/null || { gh "$@" > "$out" || rc=$?; }
+  GH_TOKEN="$tok" gh "$@" > "$out" 2>/dev/null || { (unset GH_TOKEN; gh "$@") > "$out" || rc=$?; }
   cat "$out"
   rm -f "$out"
   return "$rc"
 }
 
 # _session_pr_view <pr> <args>
-_session_pr_view() { _session_gh_read pr view "$@" 2>/dev/null; }
+_session_pr_view() { _session_gh pr view "$@" 2>/dev/null; }
 
 # --- Identity -----------------------------------------------------------
 

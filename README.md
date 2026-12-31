@@ -82,8 +82,8 @@ shares:
     frontmatter stays the source of truth regardless.
   - `SESSION_TOKEN` / `PROJECT_PAT` / `GH_TOKEN` — one of these must carry a
     token with org-level `Projects: Read and write` for the Project-board
-    mirror above to work. A read of pull requests or files that
-    `SESSION_TOKEN` / `PROJECT_PAT` may not make is asked again with `gh`'s own.
+    mirror above to work. A call that token is refused
+    (reading a pull request, writing an issue title) is made again with `gh`'s own account.
   - `ATTRIBUTION_CRONTAB_CCXP_PATHS` — colon-separated clone path(s) treated as
     the automation/cron (ccxp) clones (vs. interactive) for the daily
     standup's attribution table. Unset means every location classifies as

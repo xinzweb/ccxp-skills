@@ -28,3 +28,24 @@ STUB
   [ "$(_session_gh pr view 1)" = "plain-gh-invoked: pr view 1 token=secret-tok" ]
 }
 
+@test "_session_gh: a call the board token is refused is made again as gh's own account (T20261231-936709)" {
+  gh() { [ "${GH_TOKEN:-}" != board-only ] || { echo refusal-body; return 1; }; echo "as=${GH_TOKEN:-own} $*"; }
+  # whichever variable holds the board token, GH_TOKEN included, exported or not
+  for var in SESSION_TOKEN PROJECT_PAT GH_TOKEN; do
+    unset SESSION_TOKEN PROJECT_PAT GH_TOKEN
+    printf -v "$var" board-only
+    [ "$(_session_gh pr view 1)" = "as=own pr view 1" ] || { echo "failed for $var"; return 1; }
+    export "$var"
+    [ "$(_session_gh api graphql -f query=mutation)" = "as=own api graphql -f query=mutation" ] || { echo "failed for exported $var"; return 1; }
+    export -n "$var"
+  done
+}
+
+@test "_session_gh: when gh's own account fails too, the call fails (T20261231-936709)" {
+  gh() { echo "no-${GH_TOKEN:-own}"; return 4; }
+  SESSION_TOKEN=board-only
+  run _session_gh pr view 1
+  [ "$status" -eq 4 ]
+  [ "$output" = "no-own" ]
+}
+

@@ -54,7 +54,7 @@ func exitCode(err error) int {
 
 // callerToken: a GH_TOKEN the caller set is used as it is, and no account is
 // picked. The picker's own children carry the sentinel, so theirs is not one.
-func callerToken() bool { return os.Getenv("GH_TOKEN") != "" }
+func callerToken() bool { return os.Getenv("GH_TOKEN") != "" && os.Getenv(sentinelEnv) == "" }
 
 // runGH / runGit return (exit code, ok). ok=false means the pick or exec
 // setup failed before the command ran (implicit mode then falls back to the

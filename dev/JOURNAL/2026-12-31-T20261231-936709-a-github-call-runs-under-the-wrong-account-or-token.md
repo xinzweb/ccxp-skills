@@ -33,12 +33,13 @@ scheduled: 2026-12-28
 ## Design
 
 - Shim: with `GH_TOKEN` set, `gh` and `git` run as the real tools with it, in both modes; no account is picked. `git` still wires `gh` as the credential helper, so the push asks for that token.
-- Claim script: every read goes through `_session_gh_read`, which asks again with gh's own account when a board token is refused. "Who am I" asks gh's own account first.
+- `_session_gh`: a call the board token is refused is made again as gh's own account, reads and writes (each write only sets a value). "Who am I" is gh's own login, not the board token's.
 - Trend row: `~/` in the gh config folder is expanded.
 
 ## What a user will notice
 
 - `GH_TOKEN=... gh ...` acts as that token. A `GH_TOKEN` left in a shell or an env file is now used too, instead of the account picked for the folder.
+- After the rebuild, `SESSION_TOKEN` / `PROJECT_PAT` also reach GitHub as themselves on this kind of machine; what they are refused falls back.
 - The installed `ccxp-gh` does not change by itself: run `bash _gh/go/install.sh` from an up-to-date clone. `/migrate` will not ask, because `_gh/go/VERSION` is not raised here.
 
 ## Same pattern elsewhere
@@ -53,7 +54,7 @@ scheduled: 2026-12-28
 ## Closed (2026-12-31)
 
 - Shipped in the pull request that holds this close. Every finding is mended.
-- Quality regression (shellcheck_info,max_fn_lines,file_loc): the numbers are compared with another task's record over other files; this change adds 13 lines to `_session/_lib.sh` and a few test cases.
+- Quality regression (shellcheck_info,max_fn_lines,file_loc): the numbers are compared with another task's record over other files; this change adds a few lines to `_session/_lib.sh` and test cases.
 
 ## Skills invoked
 
