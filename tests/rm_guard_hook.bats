@@ -322,6 +322,12 @@ rm -rf "$TARGET"'
 
 # -- registration -------------------------------------------------------------
 
+@test "a delete piped to a shell is still seen when the pipe ends its line" {
+  run bash -c "jq -n --arg c \$'echo rm -rf /opt/x |\\nsh' '{tool_name:\"Bash\",tool_input:{command:\$c},cwd:\"/nonexistent-home\"}' | '$HOOK'"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'"permissionDecision": "deny"'* ]]
+}
+
 @test "hooks.json registers rm-guard.sh on the Bash matcher; scripts are executable" {
   run jq -r '[.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[].command] | .[]' "$REPO_ROOT/hooks/hooks.json"
   [ "$status" -eq 0 ]

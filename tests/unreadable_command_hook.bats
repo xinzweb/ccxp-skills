@@ -113,7 +113,47 @@ silent() {
   [[ "$msg" == *"never disguise it"* ]]
 }
 
+@test "denies a database or a remote shell fed by pipe or here-string, also behind a carrier" {
+  denied "psql -d shop <<< 'DELETE FROM orders;'" "database"
+  denied "echo 'DELETE FROM orders;' | psql" "database"
+  denied "echo 'systemctl restart app' | ssh build-host" "remote shell"
+  denied $'cat <<\'EOF\' | ssh -p 2222 build-host bash -s\nsystemctl restart app\nEOF' "remote shell"
+  denied $'docker exec -i db psql <<\'SQL\'\nDROP TABLE t;\nSQL' "database"
+  silent "echo y | ssh build-host apt-get install jq"
+  silent 'tar cz src | ssh build-host tar xz'
+  silent 'psql -d shop -f /tmp/x/report.sql'
+}
+
+@test "finds the code behind more option forms" {
+  denied $'perl -0pe \'s/a/b/;\ns/c/d/\' f' "several lines"
+  denied $'perl -MTime::Local -e \'print 1;\nprint 2\'' "several lines"
+  denied $'node --input-type module -e \'import fs from "fs"\nfs.rmSync("x")\'' "several lines"
+  denied $'node --input-type module <<EOF\nconsole.log(1)\nEOF' "heredoc or pipe"
+  denied $'php -d memory_limit=-1 -r \'echo 1;\necho 2;\'' "several lines"
+  denied $'bash -c -o pipefail \'cd /tmp/x\nmake\'' "several lines"
+  denied $'swift - <<EOF\nprint(1)\nEOF' "heredoc or pipe"
+  denied $'deno eval \'const a = 1\nconsole.log(a)\'' "several lines"
+  denied 'cp -t "$(cat /tmp/x/dir)" a b' "written or deleted"
+  denied 'sed -i "" s/a/b/ "$(cat /tmp/x/list)"' "written or deleted"
+}
+
+@test "a line that ends in a pipe goes on to the next one" {
+  denied $'echo \'make install\' |\nsh' "heredoc or pipe"
+  silent $'cat /tmp/x/a |\ngrep b |\ngrep c |\ngrep d |\ngrep e |\ngrep f |\nsort |\nhead'
+}
+
 # ---------------------------------------------------------------- plain: left to the owner
+
+@test "does not take a search word, arithmetic or a shebang in prose for code" {
+  silent 'docker exec app grep -r eval /srv'
+  silent 'find /tmp/x -name eval -type d'
+  silent 'find /tmp/x -name python3 -type f'
+  silent 'echo $(( $(date +%s) > $(cat /tmp/x/t) ))'
+  silent 'echo $(( $(cat /tmp/x/n) >> 2 ))'
+  silent $'cat <<\'EOF\' >&2\n#!/bin/sh is the first line of such a file\nEOF'
+  silent $'cat 2>/dev/null <<\'EOF\'\n#!/usr/bin/env bash\nEOF'
+  silent "printf 'export A=1\\n' >> /tmp/x/env.sh"
+}
 
 @test "leaves commands that need consent alone" {
   silent 'git push'

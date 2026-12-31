@@ -308,7 +308,9 @@ def parse(s):
             flush_word()
             i += 1
         elif c == "\n":
-            end_cmd("")
+            # a line that ends in | || && goes on: the operator stays with the next command
+            going_on = cur.sep in ("|", "|&", "||", "&&") and not cur.words and word.empty()
+            end_cmd(cur.sep if going_on else "")
             i += 1
             if pending:
                 for (pcmd, delim, strip) in pending:

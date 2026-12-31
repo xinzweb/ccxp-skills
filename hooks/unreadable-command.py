@@ -61,20 +61,36 @@ rg = load_rm_guard()
 def interpreter(base):
     """(family, letters that take code on the command line, options that take a value)."""
     if base in SHELLS:
-        return ("shell", "c", {"-o", "+o", "-O", "+O"})
+        return ("shell", "c", {"-o", "+o", "-O", "+O", "--rcfile", "--init-file"})
     if re.fullmatch(r"python(\d+(\.\d+)?)?", base):
         return ("python", "c", {"-W", "-X"})
     if base in ("node", "nodejs", "bun"):
-        return ("node", "ep", {"-r", "--require", "--import"})
+        return ("node", "ep", {"-r", "--require", "--import", "--input-type", "--loader"})
     if base == "ruby":
         return ("ruby", "e", {"-I", "-r"})
     if base == "perl":
-        return ("perl", "eE", {"-I"})
+        return ("perl", "eE", {"-I", "-M", "-m"})
     if base == "php":
-        return ("php", "r", set())
+        return ("php", "r", {"-d", "-c"})
     if base == "osascript":
         return ("osascript", "e", {"-l"})
+    if base == "swift":
+        return ("swift", "e", set())
     return None
+
+
+def operands(words, text, with_value):
+    """The words that are not options; an option in with_value takes the next word."""
+    out, skip = [], False
+    for word in words:
+        value = text(word)
+        if skip:
+            skip = False
+        elif value in with_value:
+            skip = True
+        elif value == "-" or not value.startswith("-"):
+            out.append(word)
+    return out
 
 
 class Judge(object):
@@ -130,9 +146,9 @@ class Judge(object):
             self.flag("a script of %d commands in one call" % statements)
 
     def several_lines(self, cmd, base, args):
-        """A heredoc, or echo/printf text of several lines."""
+        """A heredoc, or echo/printf text of several lines (a final newline is not a line)."""
         return bool(cmd.heredocs) or (base in ("echo", "printf") and any(
-            "\n" in t or "\\n" in t for t in map(self.text, args)))
+            "\n" in t.replace("\\n", "\n").strip() for t in map(self.text, args)))
 
     def command(self, cmd, piped_text, piped_lines, depth):
         for word in cmd.words + [w for _, w in cmd.redirects]:
@@ -148,12 +164,17 @@ class Judge(object):
         self.run(base, args, fed, cmd, depth)
 
     def substitutions(self, word, depth):
+        if depth > rg.MAX_DEPTH:
+            return
         for inner in word.subs:
-            if not (inner.startswith("(") and inner.endswith(")")):  # $(( ... )) is arithmetic
-                for cmd in rg.parse(inner):
-                    words = cmd.words + [w for _, w in cmd.redirects]
-                    if any(not s.startswith("(") for w in words for s in w.subs):
-                        self.flag("a command substitution inside another one")
+            words = [w for cmd in rg.parse(inner) for w in cmd.words + [t for _, t in cmd.redirects]]
+            if inner.startswith("(") and inner.endswith(")"):
+                # $(( ... )) is arithmetic: its > and >> are not redirections
+                for w in words:
+                    self.substitutions(w, depth + 1)
+                continue
+            if any(not s.startswith("(") for w in words for s in w.subs):
+                self.flag("a command substitution inside another one")
             self.judge(inner, depth + 1, top=False)
 
     def run(self, base, args, fed, cmd, depth):
@@ -163,22 +184,38 @@ class Judge(object):
             self.flag("code fed to the shell by a heredoc or pipe")
         elif interpreter(base):
             self.interpret(base, args, fed, depth)
+        elif base == "deno" and len(args) > 1 and self.text(args[0]) == "eval":
+            self.inline(self.text(args[-1]), "node", depth)
         elif base == "ssh":
-            if cmd.heredocs or any(op == "<<<" for op, _ in cmd.redirects):
-                self.flag("code fed to a remote shell")
-            if any("\n" in self.text(w) for w in args):
-                self.flag("a remote command of several lines")
-        elif base in SQL_CLIENTS and cmd.heredocs:
-            self.flag("statements fed to a database by a heredoc")
+            self.remote(args, fed, cmd)
+        elif base in SQL_CLIENTS and fed:
+            self.flag("statements fed to a database by a heredoc or pipe")
         elif base in ("awk", "gawk") and any("\n" in self.text(w).strip() for w in args):
             self.flag("an awk program of several lines")
         elif base in CARRIERS:
-            for i, word in enumerate(args):
-                name = os.path.basename(self.text(word))
-                if interpreter(name) or name == "eval":
-                    self.run(name, args[i + 1:], fed, cmd, depth)
-                    break
+            self.carried(base, args, fed, cmd, depth)
         self.targets(base, args)
+
+    def remote(self, args, fed, cmd):
+        """ssh: a heredoc is code; piped text is code when a remote shell reads it."""
+        rest = operands(args, self.text, {"-" + c for c in "bcDEeFIiJLlmOopQRSWw"})[1:]
+        shell_reads = not rest or os.path.basename(self.text(rest[0])) in SHELLS
+        if cmd.heredocs or any(op == "<<<" for op, _ in cmd.redirects) or (fed and shell_reads):
+            self.flag("code fed to a remote shell")
+        if any("\n" in self.text(w) for w in args):
+            self.flag("a remote command of several lines")
+
+    def carried(self, base, args, fed, cmd, depth):
+        """The interpreter, database client or ssh that find, xargs, docker, ... start."""
+        start = 0
+        if base == "find":
+            start = next((i + 1 for i, w in enumerate(args)
+                          if self.text(w) in ("-exec", "-execdir", "-ok", "-okdir")), len(args))
+        for i in range(start, len(args)):
+            name = os.path.basename(self.text(args[i]))
+            if interpreter(name) or name in SQL_CLIENTS or name == "ssh":
+                self.run(name, args[i + 1:], fed, cmd, depth)
+                break
 
     def interpret(self, base, args, fed, depth):
         family, letters, takes_value = interpreter(base)
@@ -200,8 +237,9 @@ class Judge(object):
             elif family == "node" and arg.startswith(("--eval=", "--print=")):
                 code = rg.lit_word(arg.split("=", 1)[1])
             elif re.fullmatch(r"-[A-Za-z]*[%s][A-Za-z]*" % letters, arg) and family == "shell":
-                code = next((w for w in args[i + 1:] if not self.text(w).startswith("-")), None)
-            elif re.fullmatch(r"-[A-Za-z]*[%s]" % letters, arg):
+                rest = operands(args[i + 1:], self.text, takes_value)
+                code = rest[0] if rest else None
+            elif re.fullmatch(r"-[A-Za-z0-9]*[%s]" % letters, arg):
                 code = args[i + 1] if i + 1 < len(args) else None
             elif arg[:1] == "-" and arg[1:2] and arg[1] in letters:
                 code = rg.lit_word(arg[2:])
@@ -236,7 +274,10 @@ class Judge(object):
         if base in ("rm", "rmdir", "unlink", "shred", "truncate", "tee", "mv"):
             hit = any(w.subs for w in named)
         elif base in ("cp", "ln", "install", "rsync"):
-            hit = bool(named) and bool(named[-1].subs)
+            into = any(self.text(w) == "-t" or self.text(w).startswith("--target-directory") for w in args)
+            hit = any(w.subs for w in args if into) or bool(named) and bool(named[-1].subs)
+        elif base == "sed" and any(self.text(w).startswith("-i") for w in args):
+            hit = any(w.subs for w in named)
         elif base == "dd":
             hit = any(w.subs and w.source().startswith("of=") for w in args)
         elif base == "find" and any(self.text(w) == "-delete" for w in args):
@@ -251,11 +292,13 @@ class Judge(object):
         targets = [self.text(w) for op, w in cmd.redirects if op in WRITE_OPS]
         if base == "tee":
             targets += [t for t in (self.text(w) for w in args) if not t.startswith("-")]
+        # >&2, >&- and /dev/null write no file
+        targets = [t for t in targets if not re.fullmatch(r"\d+|-|/dev/.*", t)]
         if not targets:
             return
         script = any(body.startswith("#!") for body in cmd.heredocs)
         lines = self.several_lines(cmd, base, args) or (base == "tee" and piped_lines)
-        code =any(os.path.splitext(t)[1].lower() in CODE_EXT or os.path.basename(t) in CODE_NAMES
+        code = any(os.path.splitext(t)[1].lower() in CODE_EXT or os.path.basename(t) in CODE_NAMES
                    for t in targets)
         if script or (lines and code):
             self.flag("code written into a file from the command line")
