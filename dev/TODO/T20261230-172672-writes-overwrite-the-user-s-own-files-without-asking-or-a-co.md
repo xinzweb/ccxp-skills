@@ -1,9 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: self-check 2026-12-30
 type: bug
 description: "Writes overwrite the user's own files without asking or a copy"
+claimed_by: cc1-9f320372:ff474736d947c461
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-28
 ---
 
 # T20261230-172672: Writes overwrite the user's own files without asking or a copy
