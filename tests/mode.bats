@@ -527,3 +527,25 @@ no_writes() { ! grep -qE -- '-X (PUT|DELETE|POST|PATCH)' "$CALLS" 2>/dev/null; }
   run grep -E 'grep -qi "(no ci|direct)' "$f"
   [ "$status" -ne 0 ]
 }
+
+@test "a policy section with lines of the user's own is copied before it is replaced (T20261230-172672)" {
+  mk_gh_stub
+  mk_team_doc
+  sed -i.orig 's/^## TODO Lifecycle$/Deploys on Friday need the owner.\n\n## TODO Lifecycle/' dev/guidelines.md
+  LIVE_CLASSIC=protected run env GH_SH="$GH_STUB" bash "$MODE_SH" solo --repo test-org/test-repo --yes --remove-protection
+  [ "$status" -eq 0 ]
+  copy=(dev/guidelines.md.bak-*)
+  grep -qxF 'Deploys on Friday need the owner.' "${copy[0]}"
+  [[ "$output" == *"${copy[0]}"* ]]
+}
+
+@test "a policy section the script wrote itself is replaced without a copy (T20261230-172672)" {
+  mk_gh_stub
+  mk_solo_doc
+  run env GH_SH="$GH_STUB" bash "$MODE_SH" team --repo test-org/test-repo --yes --skip-ci-check
+  [ "$status" -eq 0 ]
+  LIVE_CLASSIC=protected run env GH_SH="$GH_STUB" bash "$MODE_SH" solo --repo test-org/test-repo --yes --remove-protection
+  [ "$status" -eq 0 ]
+  n="$(ls dev | grep -c 'bak-' || true)"
+  [ "$n" -le 1 ]   # at most the hand-made first section of mk_solo_doc
+}

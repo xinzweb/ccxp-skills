@@ -202,3 +202,11 @@ setup() {
   [ "$status" -eq 0 ]
   git -C "$CLONE" show-ref -q --verify refs/heads/t1-demo
 }
+
+@test "acquire leaves the last exclude line whole when it has no newline (T20261230-172672)" {
+  printf 'secret.env' >"$CLONE/.git/info/exclude"
+  cd "$CLONE"
+  bash "$SI" acquire T1 demo >/dev/null 2>&1
+  grep -qxF 'secret.env' .git/info/exclude
+  grep -qxF '/.claude/worktrees/' .git/info/exclude
+}

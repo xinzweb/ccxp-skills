@@ -86,3 +86,11 @@ EOF
   [[ "$output" == *$'TASK\tE1\tT20260101-000002'* ]]
   [[ "$output" == *$'TASK\tE1\tT20260101-999999'* ]]
 }
+
+@test "add: a last member line without a newline keeps its own line (T20261230-172672)" {
+  printf '### E2\n\n- T20260101-000003 (note)' >dev/EPICS/E2-y.md
+  run bash "$SCRIPT" add E2 T20260101-000001
+  [ "$status" -eq 0 ]
+  grep -qxF -- '- T20260101-000003 (note)' dev/EPICS/E2-y.md
+  grep -q -- '^- \[T20260101-000001\]' dev/EPICS/E2-y.md
+}

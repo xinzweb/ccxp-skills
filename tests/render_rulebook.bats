@@ -170,3 +170,25 @@ setup() {
   run bash "$R" --decisions "$BATS_TEST_TMPDIR/d.json"
   [ "$(printf '%s\n' "$output" | grep '^## ' | tr '\n' '|')" = "## T10|## T2|## t2|" ]
 }
+
+@test "a rule book changed by hand is copied before it is written again (T20261230-172672)" {
+  out="$BATS_TEST_TMPDIR/rb.md"
+  printf '# Our rules\n\nWritten by hand.\n' >"$out"
+  run bash "$R" --decisions "$DEC" --config "$CFG" --out "$out"
+  [ "$status" -eq 0 ]
+  copy=("$out".bak-*)
+  grep -qxF 'Written by hand.' "${copy[0]}"
+  [[ "$output" == *"${copy[0]}"* ]]
+  ! grep -qF 'Written by hand.' "$out"
+}
+
+@test "writing over its own last rule book makes no copy, and a linked rule book stays a link" {
+  cp "$DEC" "$BATS_TEST_TMPDIR/dec.json"
+  ln -s real.md "$BATS_TEST_TMPDIR/rb.md"
+  bash "$R" --decisions "$BATS_TEST_TMPDIR/dec.json" --config "$CFG" --out "$BATS_TEST_TMPDIR/rb.md"
+  jq '.decisions += [{"ref":"d20","text":"A new rule","status":"active"}]' "$DEC" >"$BATS_TEST_TMPDIR/dec.json"
+  bash "$R" --decisions "$BATS_TEST_TMPDIR/dec.json" --config "$CFG" --out "$BATS_TEST_TMPDIR/rb.md"
+  [ -L "$BATS_TEST_TMPDIR/rb.md" ]
+  grep -qF 'A new rule' "$BATS_TEST_TMPDIR/real.md"
+  [ "$(ls "$BATS_TEST_TMPDIR" | grep -c 'bak-')" = 0 ]
+}

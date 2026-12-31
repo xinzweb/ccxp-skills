@@ -2384,3 +2384,10 @@ added	dev/JOURNAL/2026-12-17-$PD_ID-x.md"
   CH_JSON=''; run _tc_pr_changed 5 O/R; [ "$status" -ne 0 ]
   CH_JSON='{"message":"Not Found"}'; run _tc_pr_changed 5 O/R; [ "$status" -ne 0 ]
 }
+
+@test "_tc_fm_set leaves the task file's mode as it was (T20261230-172672)" {
+  f="$BATS_TEST_TMPDIR/t.md"; _mk_task_file "$f"
+  chmod 644 "$f"
+  _tc_fm_set "$f" status "In Progress"
+  [ -n "$(find "$f" -perm 644)" ]
+}

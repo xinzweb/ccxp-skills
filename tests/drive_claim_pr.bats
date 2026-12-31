@@ -255,3 +255,16 @@ gate_admits() {
   run gate_admits
   [ "$status" -eq 0 ] || { echo "$output"; false; }
 }
+
+@test "claim-pr: --keep leaves the kept task's uncommitted lines in it (T20261230-172672)" {
+  me="$(bash "$TC" claimant-id 2>/dev/null)"
+  mk "$OTHER" "In Progress" "$me"; git add -A; git commit -qm o
+  printf 'A note not committed yet.\n' >>"dev/TODO/$OTHER-thing.md"
+  run --separate-stderr bash "$CP" "$ID" --keep "$OTHER"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"kept:$OTHER"* ]]
+  grep -qxF 'A note not committed yet.' "dev/TODO/$OTHER-thing.md"
+  grep -q "^claimed_by: $me" "dev/TODO/$OTHER-thing.md"
+  run git show --stat --format= HEAD
+  [[ "$output" != *"$OTHER"* ]]
+}
