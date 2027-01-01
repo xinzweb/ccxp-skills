@@ -30,6 +30,8 @@ NAMED_PR = re.compile(r"(?<![\w/.#-])([A-Za-z0-9._-]+)#(\d+)")
 BARE_PR = re.compile(r"\bPRs?\s*(#?\d+(?![\w])(?:\s*(?:,|and|&)\s*#?\d+(?![\w]))*)")
 SLUG_RE = re.compile(r"(?<![\w./-])([A-Za-z0-9][A-Za-z0-9-]*)/([A-Za-z0-9._-]*[A-Za-z0-9])(?![\w/-])")
 MACHINE_ENTRY = re.compile(r"^(pr|run):\d+$")
+SETTLED_HEADING_RE = re.compile(r"\bno (open |further )?(decisions?|questions?)\b|\b(none|resolved|answered|decided|settled)\b|已定|已答", re.I)
+NOTHING_RE = re.compile(r"^[-*\s]*(none|n/?a|nothing|无|没有|沒有)( (left|open|yet|so far))?\s*[.。!]?$", re.I)
 
 
 def clean(text, limit=300):
@@ -66,20 +68,27 @@ def ids_in(*texts):
 
 def section(lines):
     """The first lines under a heading that asks the owner something; "" when there is none."""
-    got, inside, fence = [], False, False
+    got, level, fence = [], 0, False  # level: of the asking heading we are under, 0 = under none
     for line in lines:
         if line.lstrip().startswith("```"):
             fence = not fence
             continue
         if fence:
             continue
-        if re.match(r"^#{1,6}\s", line):
+        head = re.match(r"^(#{1,6})\s+(.*)$", line)
+        if head and (not level or len(head.group(1)) <= level):
             if got:
                 break
-            inside = bool(HEADING_RE.search(line))
+            title = head.group(2)
+            asks = HEADING_RE.search(title) and not SETTLED_HEADING_RE.search(title)
+            level = len(head.group(1)) if asks else 0
             continue
-        if inside and line.strip() and not line.lstrip().startswith("<!--"):
-            got.append(line.strip())
+        text = head.group(2) if head else line.strip()  # a deeper heading is part of the question
+        if level and text and not text.startswith("<!--"):
+            if not got and NOTHING_RE.match(text):
+                level = 0
+                continue
+            got.append(text)
             if len(got) == 3:
                 break
     return clean(" / ".join(got))
@@ -149,6 +158,13 @@ class Backlog:
         if tid not in self.cache:
             self.cache[tid] = Task(tid, path)
         return self.cache[tid]
+
+    def closed_on(self, tid):
+        """The date in a closed task's journal file name, or ""."""
+        if tid in self.todo or tid in self.parking:
+            return ""
+        m = re.match(r"\d{4}-\d\d-\d\d(?=-)", self.journal.get(tid, ""))
+        return m.group(0) if m else ""
 
     def gone(self, tid):
         """Why a task no longer asks for anything, or ""."""
@@ -227,13 +243,15 @@ class Refs:
                 out += [(slugs[0], int(num)) for num in re.findall(r"\d+", group)]
         return out
 
-    def link(self, value, text):
-        """A thread's own `pr` link."""
+    def link(self, value, text, repo=""):
+        """A thread's own `pr` link. `repo` is the repo the thread was raised in: a bare number of a
+        thread of another repo is not looked up in the acting one."""
         found = self.in_text(value)
         if found:
             return found
         m = re.fullmatch(r"#?(\d+)", value)
-        slugs = self.named_slugs(text) or [self.acting]
+        own = not repo or repo.lower() in (self.acting.lower(), self.acting.split("/")[-1].lower())
+        slugs = self.named_slugs(text) or ([self.acting] if own else [])
         return [(slugs[0], int(m.group(1)))] if m and len(slugs) == 1 and slugs[0] else []
 
 
@@ -293,8 +311,6 @@ def collect(args):
         for e in h.entries:
             if e.startswith("ext:"):
                 h.ask("entry", clean(e[4:]))
-            if MACHINE_ENTRY.match(e):
-                h.ask("entry", f"{e}: met by the merge or the run itself, nobody has to answer")
             if re.fullmatch(r"pr:\d+", e) and args.slug:
                 h.prs.append((args.slug, int(e[3:])))
                 h.entry_prs.add((args.slug, int(e[3:])))
@@ -340,17 +356,21 @@ def collect(args):
         if briefing:
             h.briefings.append(briefing)
         for value in links.get("prs") or []:
-            h.prs += refs.link(str(value), f"{question} {title}")
+            h.prs += refs.link(str(value), f"{question} {title}", t.get("repo", ""))
         h.prs += refs.in_text(question)
         h.repo = h.repo or t.get("repo", "")
 
-    states = {t.get("slug"): t.get("state") for t in threads}
+    by_slug = {t.get("slug"): t for t in threads}
+    states = {slug: t.get("state") for slug, t in by_slug.items()}
     for item in nexts:
         ref, text, context = item.get("ref", ""), item.get("text", ""), item.get("context", "")
         thread = aliases.get(ref)
         h = thread_hand.get(thread)
         if h is None:
-            h = join(f"next:{ref}", ids_in(text, os.path.basename(context)))
+            # the item's own ids first, then the tasks its thread links
+            named = ids_in(text, os.path.basename(context))
+            linked = ((by_slug.get(thread) or {}).get("links") or {}).get("tasks") or []
+            h = join(f"next:{ref}", named + [i for i in linked if i not in named])
         h.where.append(f"next:{ref}")
         h.ask(f"next {ref}", clean(text))
         h.raise_on(item.get("added_at", ""))
@@ -376,13 +396,15 @@ def collect(args):
             h.direct, h.all = counts.get(h.task, (0, 0))
             gone = backlog.gone(h.task)
             if gone:
-                h.fact(gone, strong=True)
+                # a question asked on or after the day the task closed is a follow-up: closing did not answer it
+                closed_on = backlog.closed_on(h.task)
+                h.fact(gone, strong=not (closed_on and h.asked[:10] >= closed_on))
             done, todo = task.boxes() if task else (0, 0)
             if done and not todo:
                 h.fact(f"all {done} boxes of {h.task} are ticked", strong=True)
             named = re.compile(re.escape(h.task) + r"(?!\d)", re.I)
             newer = [d for d in decisions if isinstance(d, dict)
-                     and (d.get("added_at") or "")[:10] >= (h.raised or "")
+                     and (d.get("added_at") or "") >= h.asked
                      and named.search(" ".join(str(d.get(k, "")) for k in ("text", "quote", "source", "enforced_by")))]
             for d in newer[:2]:
                 h.fact(f"decision {d.get('ref')} ({d.get('added_at', '')[:10]}) names {h.task}: {clean(d.get('text', ''), 160)}")
@@ -402,9 +424,17 @@ def collect(args):
             for key in h.prs:
                 state, when = found.get(key, ("", ""))
                 # A PR that was already merged when the hand was last raised answers nothing, unless the
-                # hand waits for exactly that merge (a `pr:` entry).
-                if state in ("MERGED", "CLOSED") and (key in h.entry_prs or (when and when >= h.asked)):
-                    h.fact(f"PR {key[0]}#{key[1]} {state.lower()}{' ' + when[:10] if when else ''}", strong=True)
+                # hand waits for exactly that merge (a `pr:` entry). That one settles the hand only when
+                # nothing else is waited for.
+                if state not in ("MERGED", "CLOSED"):
+                    continue
+                if key in h.entry_prs:
+                    strong = machine_only(h) and not any(s.startswith(("thread ", "next ")) for s, _ in h.asks)
+                elif when and when >= h.asked:
+                    strong = True
+                else:
+                    continue
+                h.fact(f"PR {key[0]}#{key[1]} {state.lower()}{' ' + when[:10] if when else ''}", strong=strong)
 
     info = {
         "queue": len(needs), "unqueued": len(unqueued), "work": waiting, "next": len(nexts),
@@ -427,7 +457,8 @@ def describe(h, backlog, today):
     except ValueError:
         pass
     try:
-        h.age = (today - datetime.date.fromisoformat(h.raised)).days
+        # ledger stamps are UTC: something raised this evening must not read as -1 days old
+        h.age = max(0, (today - datetime.date.fromisoformat(h.raised)).days)
     except ValueError:
         h.age = None
 
@@ -438,9 +469,16 @@ def order(h):
     return (h.strong, not near, h.days if near else 0, -h.all, -h.direct, not h.asks, place, h.raised or "9999", h.key)
 
 
+def machine_only(h):
+    """Waits only for a merge or a run (`pr:`, `run:`): nobody has a question to write."""
+    return bool(h.entries) and all(MACHINE_ENTRY.match(e) for e in h.entries)
+
+
 def question(h):
     if h.asks:
         return h.asks[0][1]
+    if machine_only(h):
+        return f"waits for {', '.join(h.entries)}: met by the merge or the run itself, nobody has to answer"
     return "NOT WRITTEN" + (f" (entry only: {', '.join(h.entries)})" if h.entries else "")
 
 
@@ -473,7 +511,7 @@ def block(n, h, backlog, today):
     for source, text in h.asks:
         out.append(f"{'says' if source.startswith('next ') else 'asks'} [{source}]: {text}")
     if not h.asks:
-        out.append("asks: NOT WRITTEN")
+        out.append("asks: " + (question(h) if machine_only(h) else "NOT WRITTEN"))
     files = list(h.briefings)
     if h.task and backlog.task(h.task):
         files.append(backlog.task(h.task).path)
@@ -489,17 +527,21 @@ def row(n, h):
     line = f"{n}. [{h.key}] {', '.join(h.where)} | {h.age if h.age is not None else '?'}d | frees {h.all}"
     if h.deadline:
         line += f" | deadline {h.deadline}"
-    line += f" | {clean(question(h), 140)}"
-    return line + "".join(f" | fact: {clean(f, 120)}" for f in h.facts)
+    # without a written question the title is all that says what the hand is about
+    if h.title and all(source == "entry" for source, _ in h.asks):
+        line += f" | {clean(h.title, 60)}"
+    line += f" | {clean(question(h), 120)}"
+    return line + "".join(f" | fact: {clean(f, 100)}" for f in h.facts)
 
 
 def table(hands, today):
     cell = lambda s: str(s).replace("\\", "\\\\").replace("|", "\\|")
-    out = ["| # | hand | where | age | deadline | frees | asks | facts |", "|---|---|---|---|---|---|---|---|"]
+    out = ["| # | hand | title | where | age | deadline | frees | asks | facts |", "|---|---|---|---|---|---|---|---|---|"]
     for n, h in enumerate(hands, 1):
         out.append("| " + " | ".join(cell(c) for c in (
-            n, h.key, ", ".join(h.where), f"{h.age}d" if h.age is not None else "?", deadline_text(h, today) or "-",
-            f"{h.direct}/{h.all}", clean(question(h), 100), clean("; ".join(h.facts), 100) or "-")) + " |")
+            n, h.key, clean(h.title, 50) or "-", ", ".join(h.where), f"{h.age}d" if h.age is not None else "?",
+            deadline_text(h, today) or "-", f"{h.direct}/{h.all}", clean(question(h), 100),
+            clean("; ".join(h.facts), 100) or "-")) + " |")
     return "\n".join(out)
 
 
@@ -534,7 +576,7 @@ def main():
     print(f"{head} -> {len(hands)} hands" + (f" ({entries - len(hands)} joined)" if entries > len(hands) else ""))
     for note in notes + ([info["pr_note"]] if info["pr_note"] else []):
         print(note)
-    mute = [h.key for h in hands if not h.asks]
+    mute = [h.key for h in hands if not h.asks and not machine_only(h)]
     if mute:
         print(f"No question written: {len(mute)} ({', '.join(mute[:20])}{', ...' if len(mute) > 20 else ''})")
     if args.all:

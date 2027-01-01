@@ -144,6 +144,50 @@ block() { awk -v k="[$1]" '/^--- / { on = index($0, k) > 0 } on' <<<"$output"; }
   grep -q "^asks \[thread new\]:" <<<"$output"
 }
 
+@test "a follow-up asked after its task closed is not settled; one asked before is" {
+  : > dev/JOURNAL/2020-01-01-T20261229-000007-gone.md
+  : > dev/JOURNAL/2099-01-01-T20261229-000008-gone.md
+  ledger next add "T20261229-000007 shipped: now try it"
+  ledger next add "T20261229-000008 which one?"
+  run bash "$HANDS"
+  grep -q "^--- 1\. \[T20261229-000007\]" <<<"$output"
+  grep -qx "fact: T20261229-000007 is closed (dev/JOURNAL/2020-01-01-T20261229-000007-gone.md)" <<<"$(block T20261229-000007)"
+}
+
+@test "a pr: entry beside an owner entry keeps the question and does not settle the hand" {
+  git init -q -b main .
+  git remote add origin https://github.com/demo/app.git
+  task 1 "depends_on: [pr:5, owner-decision]"
+  printf '\n## Open questions\n\n### Which door first?\n\n## No decisions needed\n\nAll agreed.\n' >> dev/TODO/T20261229-000001-s.md
+  task 2 "depends_on: [pr:5]"
+  task 3 "depends_on: [owner-decision]"
+  printf '\n## Decisions needed\n\nNone.\n' >> dev/TODO/T20261229-000003-s.md
+  printf '{"data":{"p0":{"pullRequest":{"state":"MERGED","mergedAt":"2099-01-01T00:00:00Z"}}}}\n' > "$BATS_TEST_TMPDIR/gh/api_graphql.json"
+  run bash "$HANDS"
+  grep -qx "asks \[task file\]: Which door first?" <<<"$(block T20261229-000001)"
+  grep -q "^asks: waits for pr:5: met by the merge" <<<"$(block T20261229-000002)"
+  grep -qx "No question written: 1 (T20261229-000003)" <<<"$output"
+  # only the hand that waits for the merge alone is moved to the end
+  [ "$(grep '^--- ' <<<"$output" | tail -1 | grep -o 'T20261229-00000.')" = T20261229-000002 ]
+}
+
+@test "a Next item of an open thread joins the task that thread links" {
+  task 1 "depends_on: [owner-decision]"
+  ledger next add "choose the colour"
+  ledger thread add colour --title "Paint" --task T20261229-000001
+  ledger thread alias n1 colour
+  run bash "$HANDS"
+  grep -qx "Raised: QUEUE 1 | WORK 0 | NEXT 1 -> 1 hands (1 joined)" <<<"$output"
+}
+
+@test "a decision older than the question is no fact" {
+  ledger decision add "T20261229-000001 takes the red one"
+  sleep 1
+  ledger next add "T20261229-000001: red or blue now?"
+  run bash "$HANDS"
+  ! grep -q "^fact: decision" <<<"$output"
+}
+
 @test "odd characters stay one line and one table cell, and nothing runs them" {
   q='Keep "a|b" or $(touch PWNED) `touch PWNED2` \ it'"'"'s 100% 中文？'
   ledger thread add odd --title "Odd" --question "$q"

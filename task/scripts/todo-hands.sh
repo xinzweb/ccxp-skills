@@ -62,7 +62,8 @@ function todo-hands-main() {
   elif src="$(active-snapshot "$top" 2>/dev/null)"; then
     ref="$(active-default-ref "$top")"; label="$(active-snapshot-label "$src")"
   else src="$top"; label="$top (working tree: no origin/<default> backlog)"; fi
-  slug="$(remote-slug "$(git -C "$top" remote get-url origin 2>/dev/null || true)" 2>/dev/null || true)"
+  # a GitHub origin only: PR numbers of another host's repo are not looked up on github.com
+  slug="$(remote-github-slug "$(git -C "$top" remote get-url origin 2>/dev/null || true)" 2>/dev/null || true)"
 
   local tmp; tmp="$(mktemp -d)"
   # shellcheck disable=SC2064
