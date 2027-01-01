@@ -41,6 +41,5 @@ reprioritize.
 - [T20270101-410462](T20270101-410462-the-standup-journal-file-fails-markdown-lint.md): The standup journal file fails markdown lint
 - [T20270101-218383](T20270101-218383-retro-stale-prs-misses-a-pr-merged-before-the-retro.md): The retro's Stale PRs count misses a PR merged before the retro
 - [T20270101-188431](T20270101-188431-pr-gate-cannot-see-a-task-that-the-pr-itself-closes.md): The PR gate cannot see a task that the PR itself closes
-- [T20270101-567821](T20270101-567821-task-hands-reads-the-next-step-line.md): /task hands reads the "Your next step" line
 - [T20270101-134018](T20270101-134018-nine-task-commands-instead-of-fourteen.md): Nine /task commands instead of fourteen
 - [T20270101-368949](T20270101-368949-ipm-cut-writes-the-same-heading-once-per-cut-task.md): ipm-cut.sh writes the same heading once per cut task
