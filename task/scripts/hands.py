@@ -31,11 +31,11 @@ NAMED_PR = re.compile(r"(?<![\w/.#-])([A-Za-z0-9._-]+)#(\d+)")
 BARE_PR = re.compile(r"\bPRs?\s*(#?\d+(?![\w])(?:\s*(?:,|and|&)\s*#?\d+(?![\w]))*)")
 SLUG_RE = re.compile(r"(?<![\w./-])([A-Za-z0-9][A-Za-z0-9-]*)/([A-Za-z0-9._-]*[A-Za-z0-9])(?![\w/-])")
 MACHINE_ENTRY = re.compile(r"^(pr|run):\d+$")
-# a heading that says it is over: "no decisions needed", "(answered 12-30)", ": none", "Resolved ..."; not
-# "(not yet answered)" and not "needed before this is settled"
+# A heading that says it is over ("no decisions needed", "(both answered)", ": none") holds no question,
+# unless it also says that something is left ("not yet answered", "2 still open", "before this is settled").
 SETTLED_HEADING_RE = re.compile(
-    r"\bno (open |further )?(decisions?|questions?)\b|(?:[(（:：]|\s[-—–])\s*(?:all )?(?:none|resolved|answered|decided|settled)\b"
-    r"|^\s*(?:resolved|answered|decided|settled)\b|已定|已答", re.I)
+    r"\bno (open |further )?(decisions?|questions?)\b|\b(none|resolved|answered|decided|settled)\b|已定|已答", re.I)
+LEFT_HEADING_RE = re.compile(r"\b(not|still|yet|before|until|partly|to be)\b|尚未|未定", re.I)
 NOTHING_RE = re.compile(r"^[-*\s]*(none|n/?a|nothing|无|没有|沒有)( (left|open|yet|so far))?\s*[.。!]?$", re.I)
 
 
@@ -85,7 +85,7 @@ def section(lines):
             if got:
                 break
             title = head.group(2)
-            asks = HEADING_RE.search(title) and not SETTLED_HEADING_RE.search(title)
+            asks = HEADING_RE.search(title) and (LEFT_HEADING_RE.search(title) or not SETTLED_HEADING_RE.search(title))
             level = len(head.group(1)) if asks else 0
             continue
         text = head.group(2) if head else line.strip()  # a deeper heading is part of the question

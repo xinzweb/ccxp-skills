@@ -160,13 +160,14 @@ block() { awk -v k="[$1]" '/^--- / { on = index($0, k) > 0 } on' <<<"$output"; }
 @test "several entries are settled only when every one is a merged PR" {
   git init -q -b main .
   git remote add origin https://github.com/demo/app.git
-  task 1 "depends_on: [pr:5, pr:6]"
-  task 2 "depends_on: [pr:5, run:123]"
-  task 3 "depends_on: [pr:5]"
+  # the one that is met has the lowest id: only settling it, and neither of the others, moves it last
+  task 1 "depends_on: [pr:5]"
+  task 2 "depends_on: [pr:5, pr:6]"
+  task 3 "depends_on: [pr:5, run:123]"
   printf '{"data":{"p0":{"pullRequest":{"state":"MERGED","mergedAt":"2099-01-01T00:00:00Z"}},"p1":{"pullRequest":{"state":"OPEN"}}}}\n' \
     > "$BATS_TEST_TMPDIR/gh/api_graphql.json"
   run bash "$HANDS"
-  [ "$(grep '^--- ' <<<"$output" | grep -o 'T20261229-00000.' | tr '\n' ' ')" = "T20261229-000001 T20261229-000002 T20261229-000003 " ]
+  [ "$(grep '^--- ' <<<"$output" | grep -o 'T20261229-00000.' | tr '\n' ' ')" = "T20261229-000002 T20261229-000003 T20261229-000001 " ]
 }
 
 @test "a Next item goes to the task it names, not to the one its thread links" {
@@ -187,10 +188,15 @@ block() { awk -v k="[$1]" '/^--- / { on = index($0, k) > 0 } on' <<<"$output"; }
   printf '\n## Decisions needed before this is settled\n\nOne door or two?\n' >> dev/TODO/T20261229-000002-s.md
   task 3 "depends_on: [owner-decision]"
   printf '\n## Open questions (all answered 12-30)\n\nRed it is.\n' >> dev/TODO/T20261229-000003-s.md
+  task 4 "depends_on: [owner-decision]"
+  printf '\n## Open questions (answered: 1; 2 still open)\n\nWhich lock?\n' >> dev/TODO/T20261229-000004-s.md
+  task 5 "depends_on: [owner-decision]"
+  printf '\n## Open questions (both answered)\n\nThe brass one.\n' >> dev/TODO/T20261229-000005-s.md
   run bash "$HANDS"
   grep -qx "asks \[task file\]: Red or blue?" <<<"$output"
   grep -qx "asks \[task file\]: One door or two?" <<<"$output"
-  grep -qx "No question written: 1 (T20261229-000003)" <<<"$output"
+  grep -qx "asks \[task file\]: Which lock?" <<<"$output"
+  grep -qx "No question written: 2 (T20261229-000003, T20261229-000005)" <<<"$output"
 }
 
 @test "a pr: entry beside an owner entry keeps the question and does not settle the hand" {
