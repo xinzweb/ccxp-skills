@@ -90,7 +90,8 @@ def section(lines):
             if got:
                 break
             title = head.group(2)
-            left = LEFT_HEADING_RE.search(title) or OPEN_COUNT_RE.search(HEADING_RE.sub(" ", title))
+            counted = re.sub(r"\b0\s+open\b", " ", HEADING_RE.sub(" ", title))  # "0 open" leaves nothing
+            left = LEFT_HEADING_RE.search(title) or OPEN_COUNT_RE.search(counted)
             asks = HEADING_RE.search(title) and (left or not SETTLED_HEADING_RE.search(title))
             level = len(head.group(1)) if asks else 0
             continue
@@ -486,7 +487,7 @@ def collect(args):
             # of them is merged (a `run:` is never looked at) and no thread or Next item asks anything
             met = bool(h.entries) and all(
                 re.fullmatch(r"pr:\d+", e) and found.get((args.slug, int(e[3:])), ("",))[0] == "MERGED"
-                for e in h.entries) and not any(s.startswith(("thread ", "next ")) for s, _ in h.asks)
+                for e in h.entries) and not any(s.startswith(("thread ", "next n")) for s, _ in h.asks)  # not "next step"
             for key in h.prs:
                 state, when = found.get(key, ("", ""))
                 # A PR that was already merged when the hand was last raised answers nothing, unless the
@@ -597,10 +598,10 @@ def row(n, h):
     # without a written question the title is all that says what the hand is about, and a next step
     # often leans on it ("see the sample and say yes or no")
     if h.title and all(source in ("entry", "next step") for source, _ in h.asks):
-        line += f" | {clean(h.title, 40)}"
+        line += f" | {clean(h.title, 40 if any(s == 'next step' for s, _ in h.asks) else 60)}"
     line += f" | {clean(question(h), 120)}"
     if h.reply:
-        line += f" | Reply: {clean(h.reply, 60)}"
+        line += f" | Reply: {h.reply}"
     line += "".join(f" | fact: {clean(f, 100)}" for f in h.facts[:2])
     return line + (f" | +{len(h.facts) - 2} facts" if len(h.facts) > 2 else "")
 
@@ -612,7 +613,7 @@ def table(hands, today):
         out.append("| " + " | ".join(cell(c) for c in (
             n, h.key, clean(h.title, 50) or "-", ", ".join(h.where), f"{h.age}d" if h.age is not None else "?",
             deadline_text(h, today) or "-", f"{h.direct}/{h.all}",
-            clean(question(h), 100) + (f" Reply: {clean(h.reply, 40)}" if h.reply else ""),
+            clean(question(h), 100) + (f" Reply: {h.reply}" if h.reply else ""),
             clean("; ".join(h.facts), 100) or "-")) + " |")
     return "\n".join(out)
 
