@@ -1,12 +1,12 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: owner, 2027-01-01
 related: [T20270101-237186]
 description: /task hands reads a task's "Your next step" line as its question, and the rule for writing it is set down once
-claimed_by: cc1-9f320372:e454714d210d768a
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-28
 ---
 
@@ -22,7 +22,15 @@ scheduled: 2026-12-28
 
 ## Done criteria
 
-- [ ] The line is the first source of a task's question, shown as `asks [next step]:`; headings are the fallback.
-- [ ] A `Reply:` line is shown as it is, and `task/verbs/hands.md` takes the short answer from it.
-- [ ] The rule is written once (`lifecycle.md`) and linked where the mark is set.
-- [ ] A heading with items still open is read.
+- [x] The line is the first source of a task's question, shown as `asks [next step]:`; headings are the fallback.
+- [x] A `Reply:` line is shown as it is, and `task/verbs/hands.md` takes the short answer from it.
+- [x] The rule is written once (`lifecycle.md`) and linked where the mark is set.
+- [x] A heading with items still open is read.
+
+## Closed (2027-01-01)
+
+Shipped with tests. A fresh review found six defects; they were mended before the merge.
+
+## Skills invoked
+
+- `/task new`, `/task stage`, `/pr address`
