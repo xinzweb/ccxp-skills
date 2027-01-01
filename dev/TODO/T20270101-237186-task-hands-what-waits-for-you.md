@@ -28,7 +28,8 @@ claimed_session: 6dc8b215
 - `task/scripts/todo-hands.sh` collects facts and decides nothing; `task/verbs/hands.md` tells the model how to answer.
   - QUEUE uses the HUD's own `needs` rule (shared function in `hud/scripts/hud-lib.sh`), read at `origin/<default>` like the HUD.
   - WORK = threads in state `waiting-on-you`; NEXT = open Next items; hands are joined by task id.
-  - Settled facts: task closed, parked or Done; a named PR merged or closed; a newer active decision naming the task; all boxes ticked; a thread that is closed.
+  - Facts that speak for settled: task closed, parked or Done; all boxes ticked; a named PR merged or closed after the question was last asked; a newer active decision naming the task. A Next item of a closed thread only says so: threads also close when their job ends.
+  - A question comes from the thread, the Next item, an `ext:` entry, or a "decisions needed" style heading in the briefing or task file; otherwise it is reported as not written.
 - Open set, dependency counts and day arithmetic are shared with `todo-one.sh`.
 - `/task one` also counts WORK threads and Next items as candidates; the persona routes "what is waiting for me" to `/task hands`.
 - PR states are one GraphQL request, skipped with `--no-net`; nothing is written anywhere.
@@ -41,10 +42,10 @@ claimed_session: 6dc8b215
 
 ## Test plan
 
-- [ ] `tests/task_hands.bats`: joins, QUEUE count equal to the HUD's, settled facts, no ledger, no queue, closed thread, odd characters, 60 hands, read-only.
-- [ ] `tests/task_one.bats`, `tests/hud_lib.bats`, `tests/hud_data.bats` stay green.
-- [ ] Eval: `/task hands` runs its script and writes nothing.
+- [x] `tests/task_hands.bats`: joins, QUEUE count equal to the HUD's, settled facts, no ledger, no queue, closed thread, odd characters, 60 hands, read-only.
+- [x] `tests/task_one.bats`, `tests/hud_lib.bats`, `tests/hud_data.bats` stay green.
+- [x] Eval entry added for `/task hands`; the command it asserts runs on the fixture (the eval itself, a paid model run, was not run).
 
 ## Done criteria
 
-- [ ] `/task hands` is in the verb table, README, HUD help and the persona.
+- [x] `/task hands` is in the verb table, README, HUD help and the persona.

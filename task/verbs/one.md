@@ -9,7 +9,7 @@ Answers one question for the repo this session acts on: "What's the ONE thing I 
 `[goal text]` — optional free text that narrows the question to a goal, e.g. `/task one cut the registry bill`. No flags.
 
 - Read-only: no claim, no queue change, no write of any kind.
-- Differs from `next`: `next` shows the first three of the queue; `one` judges leverage across the whole open backlog.
+- Differs from `next`: `next` shows the first three of the queue; `one` judges leverage across the whole open backlog and what waits for the owner in the ledger (`hands`).
 - "I" is the human: a task that waits on the owner is a candidate, never dropped.
 
 ## Active repo
@@ -19,6 +19,7 @@ Answers one question for the repo this session acts on: "What's the ONE thing I 
 ## Workflow
 
 1. Run `bash <skills-root>/task/scripts/todo-one.sh` and read its output: one row per open task, deadlines, waits, and a `Read first:` list. No model call is spent on collecting.
+   - Also run `bash <skills-root>/task/scripts/todo-hands.sh --no-net`: the threads and Next items that wait for the owner are candidates too (one without a task is a plain action).
 2. Read the files of the `Read first:` ids (at most five) from the `Task files:` directory the script printed (never the working tree of another clone), plus any task whose title plainly covers the goal text.
 3. Choose exactly one thing:
    - The count in `deps` is evidence, not the answer: a task that makes others unnecessary may have no `depends_on` links, so judge from titles and files too.

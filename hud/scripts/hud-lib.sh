@@ -697,6 +697,43 @@ sl-queue-json() {
   return $rc
 }
 
+# $1 queue.md -> "id|file" per queued task line (a struck-through line is not a task).
+_sl-queue-rows() {
+  grep -E '^- \[T[0-9]+-[0-9]+\]\(' "$1" 2>/dev/null | sed -E 's/^- \[(T[0-9]+-[0-9]+)\]\(([^)]*)\).*/\1|\2/'
+}
+
+# task files -> one TSV row each: id status claimed title kids deps needs. The one rule for `needs` (a raised
+# hand of the queue): the HUD counts it here and /task hands lists the same ids (sl-queue-needs-ids).
+_sl-queue-info() {
+  awk '
+    function ext(v,   a, m, i, t) { sub(/^[ \t]*-/, "", v); gsub(/[][]/, "", v); m = split(v, a, ","); for (i = 1; i <= m; i++) { t = a[i]; gsub(/^[ \t"\x27]+|[ \t"\x27]+$/, "", t); if (t != "" && t != "null" && t != "~" && t !~ /^T[0-9]+-[0-9]+$/) needs = 1 } }
+    function flush() { if (id != "") printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", id, status, claimed, title, kids, deps, needs; id = "" }
+    FNR == 1 { flush(); n = 0; status = claimed = title = deps = ""; kids = 0; indep = 0; needs = 0
+      id = FILENAME; sub(/^.*\//, "", id); if (match(id, /^T[0-9]+-[0-9]+/)) id = substr(id, RSTART, RLENGTH); else id = "" }
+    /\r$/ { sub(/\r$/, "") }
+    $0 == "---" && n < 2 { n++; next }
+    n == 1 && /^depends_on:/ { indep = 1; v = $0; sub(/#.*$/, "", v); deps = deps " " v; sub(/^depends_on:/, "", v); ext(v); next }
+    n == 1 && indep && /^[ \t]*-/ { v = $0; sub(/#.*$/, "", v); deps = deps " " v; ext(v); next }
+    n == 1 && indep && /^[ \t]*(#.*)?$/ { next }
+    n == 1 && indep { indep = 0 }
+    n == 1 && /^status:/ { v = $0; sub(/^status:[ \t]*/, "", v); gsub(/\t/, " ", v); status = v; next }
+    n == 1 && /^claimed_by:/ { v = $0; sub(/^claimed_by:[ \t]*/, "", v); gsub(/[ \t]+$/, "", v); if (v ~ /^(null|~|"")$/) v = ""; claimed = v; next }
+    n == 1 && /^children:/ { kids = 1; next }
+    n >= 2 && title == "" && /^# / { title = $0; gsub(/\t/, " ", title) }
+    END { flush() }' "$@" 2>/dev/null
+}
+
+# $1 root holding dev/TODO -> the queued task ids that `needs` counts, in queue order. Nothing without a queue.md.
+sl-queue-needs-ids() {
+  local todo="$1/dev/TODO" files=() id file
+  [ -f "$todo/queue.md" ] || return 0
+  while IFS='|' read -r id file; do
+    [ -n "$id" ] && [ -f "$todo/${file##*/}" ] && files+=("$todo/${file##*/}")
+  done < <(_sl-queue-rows "$todo/queue.md")
+  [ "${#files[@]}" -gt 0 ] || return 0
+  _sl-queue-info "${files[@]}" | awk -F'\t' '$7 == "1" { print $1 }'
+}
+
 # $1 repo root (clone identity, autopilot state) $2 root holding dev/TODO and dev/EPICS to read $3 extra JSON to merge in
 _sl-queue-json() {
   local repo_root="$1" src_root="$2" extra="$3" todo q
@@ -708,25 +745,10 @@ _sl-queue-json() {
     base="${file##*/}"
     rows+="$id"$'\n'
     [ -f "$todo/$base" ] && files+=("$todo/$base")
-  done < <(grep -E '^- \[T[0-9]+-[0-9]+\]\(' "$q" 2>/dev/null | sed -E 's/^- \[(T[0-9]+-[0-9]+)\]\(([^)]*)\).*/\1|\2/')
+  done < <(_sl-queue-rows "$q")
   local info=""
   if [ "${#files[@]}" -gt 0 ]; then
-    info=$(awk '
-      function ext(v,   a, m, i, t) { sub(/^[ \t]*-/, "", v); gsub(/[][]/, "", v); m = split(v, a, ","); for (i = 1; i <= m; i++) { t = a[i]; gsub(/^[ \t"\x27]+|[ \t"\x27]+$/, "", t); if (t != "" && t != "null" && t != "~" && t !~ /^T[0-9]+-[0-9]+$/) needs = 1 } }
-      function flush() { if (id != "") printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", id, status, claimed, title, kids, deps, needs; id = "" }
-      FNR == 1 { flush(); n = 0; status = claimed = title = deps = ""; kids = 0; indep = 0; needs = 0
-        id = FILENAME; sub(/^.*\//, "", id); if (match(id, /^T[0-9]+-[0-9]+/)) id = substr(id, RSTART, RLENGTH); else id = "" }
-      /\r$/ { sub(/\r$/, "") }
-      $0 == "---" && n < 2 { n++; next }
-      n == 1 && /^depends_on:/ { indep = 1; v = $0; sub(/#.*$/, "", v); deps = deps " " v; sub(/^depends_on:/, "", v); ext(v); next }
-      n == 1 && indep && /^[ \t]*-/ { v = $0; sub(/#.*$/, "", v); deps = deps " " v; ext(v); next }
-      n == 1 && indep && /^[ \t]*(#.*)?$/ { next }
-      n == 1 && indep { indep = 0 }
-      n == 1 && /^status:/ { v = $0; sub(/^status:[ \t]*/, "", v); gsub(/\t/, " ", v); status = v; next }
-      n == 1 && /^claimed_by:/ { v = $0; sub(/^claimed_by:[ \t]*/, "", v); gsub(/[ \t]+$/, "", v); if (v ~ /^(null|~|"")$/) v = ""; claimed = v; next }
-      n == 1 && /^children:/ { kids = 1; next }
-      n >= 2 && title == "" && /^# / { title = $0; gsub(/\t/, " ", title) }
-      END { flush() }' "${files[@]}" 2>/dev/null) || info=""
+    info=$(_sl-queue-info "${files[@]}") || info=""
   fi
   local parents; parents=$(cat "$src_root"/dev/EPICS/E*.md 2>/dev/null \
     | grep -iE '^[*_ ]*parent( design task)?[*_ ]*:' | sed -E 's/^[^T]*(T[0-9]+-[0-9]+).*/\1/' | grep -E '^T[0-9]+-[0-9]+$' || true)
