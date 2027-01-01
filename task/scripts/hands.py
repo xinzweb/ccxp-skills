@@ -36,6 +36,11 @@ MACHINE_ENTRY = re.compile(r"^(pr|run):\d+$")
 SETTLED_HEADING_RE = re.compile(
     r"\bno (open |further )?(decisions?|questions?)\b|\b(none|resolved|answered|decided|settled)\b|已定|已答", re.I)
 LEFT_HEADING_RE = re.compile(r"\b(not|still|yet|before|until|partly|to be)\b|尚未|未定", re.I)
+# "1 answered, 2 open"; looked for outside the words that made it an asking heading ("3 open questions")
+OPEN_COUNT_RE = re.compile(r"(?:[,;]\s*|\d\s*|\b(?:one|two|three|four|five|some|rest)\s+)open\b", re.I)
+# "**Your next step:** ..." and "Reply: ...", bold or not (lifecycle.md, "Waiting on the owner")
+NEXT_STEP_RE = re.compile(r"^\s*(?:[-*>]\s+)?(?:\*\*|__)?your next step(?:\*\*|__)?\s*[:：](?:\*\*|__)?\s*(.*)$", re.I)
+REPLY_RE = re.compile(r"^\s*(?:[-*>]\s+)?(?:\*\*|__)?reply(?:\*\*|__)?\s*[:：](?:\*\*|__)?\s*(.*)$", re.I)
 NOTHING_RE = re.compile(r"^[-*\s]*(none|n/?a|nothing|无|没有|沒有)( (left|open|yet|so far))?\s*[.。!]?$", re.I)
 
 
@@ -85,7 +90,8 @@ def section(lines):
             if got:
                 break
             title = head.group(2)
-            asks = HEADING_RE.search(title) and (LEFT_HEADING_RE.search(title) or not SETTLED_HEADING_RE.search(title))
+            left = LEFT_HEADING_RE.search(title) or OPEN_COUNT_RE.search(HEADING_RE.sub(" ", title))
+            asks = HEADING_RE.search(title) and (left or not SETTLED_HEADING_RE.search(title))
             level = len(head.group(1)) if asks else 0
             continue
         text = head.group(2) if head else line.strip()  # a deeper heading is part of the question
@@ -97,6 +103,48 @@ def section(lines):
             if len(got) == 3:
                 break
     return clean(" / ".join(got))
+
+
+def next_step(lines):
+    """(question, reply) of the "Your next step" line near the top, before the first "##" heading; ("", "")
+    without one or with an empty or "none" one. The text runs to the next blank line; the Reply line is in it
+    or is the next one."""
+    def ends(line):  # a heading, not a wrapped line that starts "#12"
+        return not line.strip() or re.match(r"#{1,6}(\s|$)", line) or line.lstrip().startswith("```")
+
+    fence, start, i = False, None, 0
+    for i, line in enumerate(lines):
+        if line.lstrip().startswith("```"):
+            fence = not fence
+        elif not fence:
+            start = NEXT_STEP_RE.match(line)
+            if start or line.startswith("##"):
+                break
+    if not start:
+        return "", ""
+    if lines[i].lstrip().startswith(">"):  # a quoted step: read its paragraph without the marks
+        lines = [re.sub(r"^\s*>\s?", "", line) for line in lines]
+    text, reply, j = [start.group(1)], [], i + 1
+    while j < len(lines) and not ends(lines[j]):
+        found = REPLY_RE.match(lines[j])
+        if found:
+            reply = [found.group(1)]
+        else:
+            (reply or text).append(lines[j].strip())
+        j += 1
+    if not reply:
+        while j < len(lines) and not lines[j].strip():
+            j += 1
+        found = REPLY_RE.match(lines[j]) if j < len(lines) else None
+        if found:
+            reply, j = [found.group(1)], j + 1
+            while j < len(lines) and not ends(lines[j]):
+                reply.append(lines[j].strip())
+                j += 1
+    question = clean(" ".join(text))
+    if not question or NOTHING_RE.match(question):
+        return "", ""
+    return question, clean(" ".join(reply))
 
 
 class Task:
@@ -188,7 +236,7 @@ class Hand:
         self.key, self.task = key, task
         self.where, self.asks, self.entries, self.facts, self.also = [], [], [], [], []
         self.briefings, self.prs, self.texts = [], [], []
-        self.title, self.raised, self.asked, self.repo = "", "", "", ""
+        self.title, self.raised, self.asked, self.repo, self.reply = "", "", "", "", ""
         self.entry_prs, self.nstrong = set(), 0
         self.direct = self.all = 0
 
@@ -400,7 +448,11 @@ def collect(args):
             h.ask("briefing", section(read_lines(path)))
         if task:
             h.title = task.title
-            h.ask("task file", section(task.body))
+            step, h.reply = next_step(task.body)
+            if step:
+                h.asks.insert(0, ("next step", step))  # it leads; the headings are the fallback
+            else:
+                h.ask("task file", section(task.body))
         if h.task:
             h.direct, h.all = counts.get(h.task, (0, 0))
             gone = backlog.gone(h.task)
@@ -522,7 +574,9 @@ def block(n, h, backlog, today):
     if h.entries:
         out.append("entry: " + ", ".join(h.entries))
     for source, text in h.asks:
-        out.append(f"{'says' if source.startswith('next ') else 'asks'} [{source}]: {text}")
+        out.append(f"{'says' if source.startswith('next n') else 'asks'} [{source}]: {text}")
+        if source == "next step" and h.reply:
+            out.append("Reply: " + h.reply)
     if not h.asks:
         out.append("asks: " + (question(h) if machine_only(h) else "NOT WRITTEN"))
     files = list(h.briefings)
@@ -540,10 +594,13 @@ def row(n, h):
     line = f"{n}. [{h.key}] {', '.join(h.where)} | {h.age if h.age is not None else '?'}d | frees {h.all}"
     if h.deadline:
         line += f" | deadline {h.deadline}"
-    # without a written question the title is all that says what the hand is about
-    if h.title and all(source == "entry" for source, _ in h.asks):
-        line += f" | {clean(h.title, 60)}"
+    # without a written question the title is all that says what the hand is about, and a next step
+    # often leans on it ("see the sample and say yes or no")
+    if h.title and all(source in ("entry", "next step") for source, _ in h.asks):
+        line += f" | {clean(h.title, 40)}"
     line += f" | {clean(question(h), 120)}"
+    if h.reply:
+        line += f" | Reply: {clean(h.reply, 60)}"
     line += "".join(f" | fact: {clean(f, 100)}" for f in h.facts[:2])
     return line + (f" | +{len(h.facts) - 2} facts" if len(h.facts) > 2 else "")
 
@@ -554,7 +611,8 @@ def table(hands, today):
     for n, h in enumerate(hands, 1):
         out.append("| " + " | ".join(cell(c) for c in (
             n, h.key, clean(h.title, 50) or "-", ", ".join(h.where), f"{h.age}d" if h.age is not None else "?",
-            deadline_text(h, today) or "-", f"{h.direct}/{h.all}", clean(question(h), 100),
+            deadline_text(h, today) or "-", f"{h.direct}/{h.all}",
+            clean(question(h), 100) + (f" Reply: {clean(h.reply, 40)}" if h.reply else ""),
             clean("; ".join(h.facts), 100) or "-")) + " |")
     return "\n".join(out)
 

@@ -95,7 +95,7 @@ person A on Friday 14:00, needs VPN" gives `when: <date>T14:00`,
 people, never emails or real names. `type: event` is only for a task that
 *is* the event itself (it requires `when`); work merely tied to an event
 mentions it in prose or `related:`. A task waiting on someone gets
-`depends_on: [person:<alias>]`. Semantics: `task/backlog.md`.
+`depends_on: [person:<alias>]`. Semantics: `task/backlog.md`. When the owner has to answer or act, also write the question and reply lines under the title ([`lifecycle.md`](../../lifecycle.md), "Waiting on the owner").
 
 `repo-conventions/templates/task.md` has no `Type` concept of its own — this
 bullet is a forward-compatible seed. When `/drive` Phase 2 later grows this

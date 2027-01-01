@@ -84,7 +84,7 @@ block() { awk -v k="[$1]" '/^--- / { on = index($0, k) > 0 } on' <<<"$output"; }
   run bash "$HANDS"
   grep -qx "asks \[task file\]: Which door first?" <<<"$(block T20261229-000001)"
   grep -qx "asks \[entry\]: the vendor answers" <<<"$(block T20261229-000002)"
-  ! grep -q "No question written" <<<"$output"
+  ! grep -q "No question written" <<<"$output" || false
 }
 
 @test "deadline first, then how much a hand frees" {
@@ -128,7 +128,7 @@ block() { awk -v k="[$1]" '/^--- / { on = index($0, k) > 0 } on' <<<"$output"; }
   run bash "$HANDS"
   [ "$status" -eq 0 ]
   grep -qx "fact: PR demo/app#5 merged 2099-01-01" <<<"$(block work:new)"
-  ! grep -q "^fact:" <<<"$(block work:old)"
+  ! grep -q "^fact:" <<<"$(block work:old)" || false
   [ "$(grep -c . "$FAKE_GH_LOG")" -eq 1 ]
 }
 
@@ -154,7 +154,7 @@ block() { awk -v k="[$1]" '/^--- / { on = index($0, k) > 0 } on' <<<"$output"; }
   [ "$(grep '^--- ' <<<"$output" | grep -o 'T20261229-00000.' | tr '\n' ' ')" = "T20261229-000008 T20261229-000007 " ]
   grep -qx "fact: T20261229-000008 is closed (dev/JOURNAL/2020-01-01-T20261229-000008-gone.md)" <<<"$(block T20261229-000008)"
   # a hand with a proof is not offered for reading; the follow-up's context would be
-  ! grep -q "000007-gone" <<<"$(sed -n '/^Read first:/,/^--- /p' <<<"$output")"
+  ! grep -q "000007-gone" <<<"$(sed -n '/^Read first:/,/^--- /p' <<<"$output")" || false
 }
 
 @test "several entries are settled only when every one is a merged PR" {
@@ -230,7 +230,7 @@ block() { awk -v k="[$1]" '/^--- / { on = index($0, k) > 0 } on' <<<"$output"; }
   sleep 1
   ledger next add "T20261229-000001: red or blue now?"
   run bash "$HANDS"
-  ! grep -q "^fact: decision" <<<"$output"
+  ! grep -q "^fact: decision" <<<"$output" || false
 }
 
 @test "odd characters stay one line and one table cell, and nothing runs them" {
@@ -294,4 +294,115 @@ block() { awk -v k="[$1]" '/^--- / { on = index($0, k) > 0 } on' <<<"$output"; }
 @test "an unknown argument is refused" {
   run bash "$HANDS" --everything
   [ "$status" -eq 2 ]
+}
+
+# The "Your next step" line under the title (T20270101-567821).
+
+# say <n> <body lines...>: append lines to task <n>
+say() { local n="$1"; shift; printf '%s\n' "$@" >> "dev/TODO/T20261229-00000$n-s.md"; }
+
+@test "the next-step line is the question, before any heading, and shows its Reply line" {
+  task 1 "depends_on: [owner-decision]"
+  say 1 "" "**Your next step:** say whether the door is painted red or blue." 'Reply: `red` or `blue`' "" "## Decisions needed" "" "Something older."
+  run bash "$HANDS"
+  grep -qx "asks \[next step\]: say whether the door is painted red or blue." <<<"$output"
+  grep -qx 'Reply: `red` or `blue`' <<<"$(block T20261229-000001)"
+  ! grep -q "Something older" <<<"$output" || false
+  ! grep -q "No question written" <<<"$output" || false
+}
+
+@test "the next-step line is read without bold, in any case, running over, with the Reply after a blank line" {
+  task 1 "depends_on: [owner-decision]"
+  say 1 "" "your next step: say which of the two doors" "  is painted first," "the front one or the back one." "" "Reply: front / back" "" "Not part of it."
+  task 2 "depends_on: [human]"
+  say 2 "" "**YOUR NEXT STEP**: try the gate." "## Context" "Reply: not this one"
+  run bash "$HANDS"
+  grep -qx "asks \[next step\]: say which of the two doors is painted first, the front one or the back one." <<<"$output"
+  grep -qx "Reply: front / back" <<<"$(block T20261229-000001)"
+  ! grep -q "Not part of it" <<<"$output" || false
+  grep -qx "asks \[next step\]: try the gate." <<<"$(block T20261229-000002)"
+  ! grep -q "not this one" <<<"$output" || false
+}
+
+@test "without the line the headings are read as before; a line further down is not the next step" {
+  task 1 "depends_on: [owner-decision]"
+  say 1 "" "## Decisions needed" "" "Which door first?" "" "## Notes" "" "Your next step: buried in the notes."
+  run bash "$HANDS"
+  grep -qx "asks \[task file\]: Which door first?" <<<"$output"
+  ! grep -q "next step" <<<"$output" || false
+}
+
+@test "a task file that starts with a heading, or has an empty next step, still prints" {
+  printf -- '---\nstatus: Open\ndepends_on: [owner-decision]\n---\n## Notes\n\nNo title here.\n' > dev/TODO/T20261229-000001-s.md
+  echo "- [T20261229-000001](T20261229-000001-s.md): x" >> dev/TODO/queue.md
+  task 2 "depends_on: [owner-decision]"
+  say 2 "" "**Your next step:**" "" "## Context"
+  run bash "$HANDS"
+  [ "$status" -eq 0 ]
+  grep -qx "No question written: 2 (T20261229-000001, T20261229-000002)" <<<"$output"
+}
+
+@test "the next step leads the one-line rows and the table, also when a thread asks too" {
+  task 1 "depends_on: [owner-decision]"
+  say 1 "" "**Your next step:** say red or blue." "Reply: red / blue"
+  ledger thread add colour --title "Paint" --task T20261229-000001
+  ledger thread ask colour "An older wording?"
+  run bash "$HANDS" --all
+  grep -q "| say red or blue. Reply: red / blue |" <<<"$output"
+  local i
+  for i in $(seq 1 14); do ledger next add "matter number $i waits"; done
+  say 1 ""
+  sed 's/^status: Open/status: Done/' dev/TODO/T20261229-000001-s.md > x && mv x dev/TODO/T20261229-000001-s.md
+  run bash "$HANDS"
+  grep -q "^15\. \[T20261229-000001\].*| say red or blue. | Reply: red / blue" <<<"$output"
+}
+
+@test "a wrapped line that starts with a number sign does not cut the question; a quoted step is read clean" {
+  task 1 "depends_on: [owner-decision]"
+  say 1 "" "**Your next step:** say whether to merge pull request" "#12 or close it." "" "Reply: merge / close"
+  task 2 "depends_on: [owner-decision]"
+  say 2 "" "> **Your next step:** say red or blue." ">" "> Reply: red / blue"
+  run bash "$HANDS"
+  grep -qx "asks \[next step\]: say whether to merge pull request #12 or close it." <<<"$output"
+  grep -qx "Reply: merge / close" <<<"$(block T20261229-000001)"
+  grep -qx "asks \[next step\]: say red or blue." <<<"$output"
+  grep -qx "Reply: red / blue" <<<"$(block T20261229-000002)"
+}
+
+@test "a next step of none leaves the heading as the question and shows no Reply" {
+  task 1 "depends_on: [owner-decision]"
+  say 1 "" "**Your next step:** none" "Reply: yes / no" "" "## Open questions" "" "Which key?"
+  task 2 "depends_on: [owner-decision]"
+  say 2 "" "**Your next step:**" "Reply: yes / no"
+  run bash "$HANDS"
+  grep -qx "asks \[task file\]: Which key?" <<<"$output"
+  grep -qx "No question written: 1 (T20261229-000002)" <<<"$output"
+  ! grep -q "Reply: yes" <<<"$output" || false
+}
+
+@test "a heading of answered questions stays settled after a number, a comma or a semicolon" {
+  local n=0 h
+  for h in "3 open questions, all answered" "Phase 2 open questions (answered)" "Design, open questions (resolved)" \
+    "Decisions needed; open questions: none"; do
+    n=$((n + 1))
+    task "$n" "depends_on: [owner-decision]"
+    say "$n" "" "## $h" "" "Old answer $n."
+  done
+  run bash "$HANDS"
+  ! grep -q "Old answer" <<<"$output" || false
+  grep -qx "No question written: 4 (T20261229-000001, T20261229-000002, T20261229-000003, T20261229-000004)" <<<"$output"
+}
+
+@test "a heading with items still open is read" {
+  local n=0 h
+  for h in "1 answered, 2 open" "answered: 1; open: 2" "one answered, one still open"; do
+    n=$((n + 1))
+    task "$n" "depends_on: [owner-decision]"
+    say "$n" "" "## Open questions ($h)" "" "Lock number $n?"
+  done
+  task 4 "depends_on: [owner-decision]"
+  say 4 "" "## Open questions (2 answered)" "" "The brass one."
+  run bash "$HANDS"
+  for n in 1 2 3; do grep -qx "asks \[task file\]: Lock number $n?" <<<"$output"; done
+  grep -qx "No question written: 1 (T20261229-000004)" <<<"$output"
 }
