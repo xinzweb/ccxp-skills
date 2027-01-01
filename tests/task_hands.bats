@@ -357,6 +357,35 @@ say() { local n="$1"; shift; printf '%s\n' "$@" >> "dev/TODO/T20261229-00000$n-s
   grep -q "^15\. \[T20261229-000001\].*| say red or blue. | Reply: red / blue" <<<"$output"
 }
 
+@test "a merged pr: entry still settles a hand whose task has a next step" {
+  git init -q -b main .
+  git remote add origin https://github.com/demo/app.git
+  task 1 "depends_on: [pr:5]"
+  say 1 "" "**Your next step:** merge pull request 5."
+  task 2 "depends_on: [owner-decision]"
+  printf '{"data":{"p0":{"pullRequest":{"state":"MERGED","mergedAt":"2099-01-01T00:00:00Z"}}}}\n' > "$BATS_TEST_TMPDIR/gh/api_graphql.json"
+  run bash "$HANDS"
+  [ "$(grep '^--- ' <<<"$output" | tail -1 | grep -o 'T20261229-00000.')" = T20261229-000001 ]
+}
+
+@test "the Reply line is whole in the rows and the table, and a hand without a question keeps its title" {
+  local reply='paint it red, or paint it blue, or leave the door as it is until the spring comes' i
+  local long='title of a task that nobody wrote a question for, sixty long'
+  task 1 "depends_on: [owner-decision]"
+  say 1 "" "**Your next step:** say which colour." "Reply: $reply"
+  task 2 "depends_on: [owner-decision]"
+  sed "s/^# T20261229-000002: .*/# T20261229-000002: $long/" dev/TODO/T20261229-000002-s.md > x && mv x dev/TODO/T20261229-000002-s.md
+  run bash "$HANDS" --all
+  grep -q "| say which colour. Reply: $reply |" <<<"$output"
+  for i in $(seq 1 14); do ledger next add "matter number $i waits"; done
+  for i in 1 2; do
+    sed 's/^status: Open/status: Done/' "dev/TODO/T20261229-00000$i-s.md" > x && mv x "dev/TODO/T20261229-00000$i-s.md"
+  done
+  run bash "$HANDS"
+  grep -q "\[T20261229-000001\].*| Reply: $reply" <<<"$output"
+  grep -q "\[T20261229-000002\].*| $long" <<<"$output"
+}
+
 @test "a wrapped line that starts with a number sign does not cut the question; a quoted step is read clean" {
   task 1 "depends_on: [owner-decision]"
   say 1 "" "**Your next step:** say whether to merge pull request" "#12 or close it." "" "Reply: merge / close"
@@ -383,14 +412,14 @@ say() { local n="$1"; shift; printf '%s\n' "$@" >> "dev/TODO/T20261229-00000$n-s
 @test "a heading of answered questions stays settled after a number, a comma or a semicolon" {
   local n=0 h
   for h in "3 open questions, all answered" "Phase 2 open questions (answered)" "Design, open questions (resolved)" \
-    "Decisions needed; open questions: none"; do
+    "Decisions needed; open questions: none" "Open questions (3 answered, 0 open)"; do
     n=$((n + 1))
     task "$n" "depends_on: [owner-decision]"
     say "$n" "" "## $h" "" "Old answer $n."
   done
   run bash "$HANDS"
   ! grep -q "Old answer" <<<"$output" || false
-  grep -qx "No question written: 4 (T20261229-000001, T20261229-000002, T20261229-000003, T20261229-000004)" <<<"$output"
+  grep -qx "No question written: 5 (T20261229-000001, T20261229-000002, T20261229-000003, T20261229-000004, T20261229-000005)" <<<"$output"
 }
 
 @test "a heading with items still open is read" {
