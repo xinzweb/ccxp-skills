@@ -1,9 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: owner, 2027-01-01
 related: [T20270101-237186]
 description: /task hands reads a task's "Your next step" line as its question, and the rule for writing it is set down once
+claimed_by: cc1-9f320372:e454714d210d768a
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-28
 ---
 
 # T20270101-567821: /task hands reads the "Your next step" line
