@@ -244,8 +244,8 @@ land() { cd "$CLONE"; run bash "$LAND" --branch docs/q --message m --title T -- 
   [ -z "$(grep 'pr create' "$GH_LOG" || true)" ]
 }
 
-@test "bottom.md branches off the fetched main before it edits the queue" {
-  grep -q 'git checkout -b "$BRANCH" origin/main' "$REPO_ROOT/task/verbs/bottom.md"
+@test "queue.md branches off the fetched main before it edits the queue" {
+  grep -q 'git checkout -b "$BRANCH" origin/main' "$REPO_ROOT/task/verbs/queue.md"
 }
 
 # --- the queue conflict resolver ---------------------------------------------

@@ -12,8 +12,8 @@ The reading steps of the skills that read much (T20261224-145829). Lane classes:
 | `drive` | 1 pick: queue, blockers, readiness | script |
 | `drive` | 2 design and 3 implement: where in the repo the goal lives | find |
 | `drive` | the task file, design, code to change, test output | Claude |
-| `task new`, `track` | is there an open task like this; related places | find, then Claude judges |
-| `task list`, `next`, `sweep`, `stage`, `top` | queue and task headers | script |
+| `task new` | is there an open task like this; related places | find, then Claude judges |
+| `task list`, `next`, `sweep`, `queue` | queue and task headers | script |
 | `pr address` | callers and docs outside the diff that name what changed | find |
 | `pr address` | the diff, the review report, the lines to fix | Claude |
 | `pr address`, `ci`, `rca` | failing lines of a CI log | script (`gh run view --log-failed`, `grep`) |

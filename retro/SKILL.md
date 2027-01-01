@@ -401,10 +401,10 @@ gh api \
 - **Held the bar** (no regressed metric) → ✓, no action.
 - **Regressed** → list the task, the metric(s), and the delta. The strong default is to hold; a regression whose cause is **not** recorded (in the task's JOURNAL close note / PR) is flagged **"unexplained"**.
 
-**Step 4 — remediation chores via `/task stage`.** Each **unresolved** regression (regressed *and* either unexplained, or explained but not yet restored) gets a chore — `/task stage` takes an existing `T<id>`, so it is a two-step:
+**Step 4 — remediation chores via `/task queue`.** Each **unresolved** regression (regressed *and* either unexplained, or explained but not yet restored) gets a chore — `/task queue` takes an existing `T<id>`, so it is a two-step:
 
 1. **Create** the chore in the hub via Phase 4's task-creation steps — `Category: quality`, Source `Retro YYYY-MM-DD`, title `quality: restore <metric> on <repo> (regressed in T<id>, Δ<delta>)`.
-2. **Stage** it for the next IPM candidate pool (non-urgent, observe-first — no queue-jump): `/task stage T<new-id> "restore <metric> regressed in T<id>"`.
+2. **Stage** it for the next IPM candidate pool (non-urgent, observe-first — no queue-jump): `/task queue T<new-id> "restore <metric> regressed in T<id>"`.
 
 Idempotent — skip if an open chore for that same `<metric> on <repo>` regression already exists in `dev/TODO/`.
 

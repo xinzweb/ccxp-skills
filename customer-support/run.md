@@ -24,7 +24,7 @@ Gather the planner's facts; each is read-only.
 |---|---|
 | `--kind`, `--issue-state` | `parse-issue-url.sh`, `gh issue view --json state,url`; a PR URL is `pr`, a repo other than the support repo is `non-support` |
 | `--label` | `transition.sh`'s `cs-labels-primary` (single `status:*` label, `none` if absent) |
-| `--task`, `--pr` | task whose `source-url:` equals the issue URL (the `/task track` dedup key); its status; PRs on the task branch |
+| `--task`, `--pr` | task whose `source-url:` equals the issue URL (the `/task new <link>` dedup key); its status; PRs on the task branch |
 | `--evidence` | `ok` only after step "evidence" below verified every URL |
 | `--draft` | `draft_reply.sh check <file>` exit 0 is `approved`; a file without a matching hash is `unapproved` |
 | `--awaiting-customer`, `--customer-comment-after-delivery` | issue comments and labels |
@@ -47,7 +47,7 @@ bash <skills-root>/customer-support/scripts/run_plan.sh --label <l> --task <t> .
 
 | `NEXT=` | Action |
 |---|---|
-| `intake` | `/task track <issue-url>` (dedups on `source-url:`; posts nothing) |
+| `intake` | `/task new <issue-url>` (dedups on `source-url:`; posts nothing) |
 | `triage` | `transition.sh triage <owner>/<repo> <number> --task <task-repo>#T<id>` (posts the tracking comment) |
 | `start` | `/task claim T<id>` (a held claim: report, do not force), then `transition.sh start ...` |
 | `drive` | `/drive T<id>` for the backing task |

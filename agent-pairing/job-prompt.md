@@ -14,7 +14,7 @@
 
 ## Jobs that file or stage tasks
 
-- A job working in its own clone that runs `/task new|stage|top|bottom|claim|release|sweep|migrate` carries one line: "export `CCXP_NO_ACTIVE=1` and pass `--repo <your clone>`; never rely on the session's active repo" (T20261217-350760).
+- A job working in its own clone that runs `/task new|queue|claim|sweep|send` carries one line: "export `CCXP_NO_ACTIVE=1` and pass `--repo <your clone>`; never rely on the session's active repo" (T20261217-350760).
 - The tools refuse a write from another repo's clone without `--repo` (exit 7, nothing created); the line spares the job the refusal and covers the reads (`list`, `next`) too. Rule: [`_repos/README.md`](../_repos/README.md).
 
 ## File references in reports

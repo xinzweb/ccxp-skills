@@ -670,10 +670,10 @@ no_bus_clause() {
 
 @test "docs (T20261214-100864): /task verbs follow the session's repo through a worktree; the rule text says so" {
   ! grep -q 'still act on the repo of the session cwd' "$REPO_ROOT/repo/SKILL.md"
-  ! grep -q 'a real run always acts on the cwd repo' "$REPO_ROOT/task/verbs/stage.md" "$REPO_ROOT/task/verbs/top.md" "$REPO_ROOT/task/verbs/bottom.md"
+  ! grep -q 'a real run always acts on the cwd repo' "$REPO_ROOT/task/verbs/queue.md"
   grep -q 'active.sh work-root' "$REPO_ROOT/repo/SKILL.md"
-  for v in stage top bottom; do grep -q 'active-work-root' "$REPO_ROOT/task/verbs/$v.md"; done
-  for v in sweep claim release new migrate; do grep -q 'active.sh work-root' "$REPO_ROOT/task/verbs/$v.md"; done
+  grep -q 'active-work-root' "$REPO_ROOT/task/verbs/queue.md"
+  for v in sweep claim new send; do grep -q 'active.sh work-root' "$REPO_ROOT/task/verbs/$v.md"; done
   grep -q 'origin/<default>' "$REPO_ROOT/task/verbs/list.md"
   ! grep -q 'always use the current repo' "$REPO_ROOT/task/verbs/next.md"
   for f in "$REPO_ROOT/dev/guidelines.md" "$REPO_ROOT/repo-conventions/templates/guidelines.md"; do
@@ -694,12 +694,12 @@ no_bus_clause() {
 }
 
 @test "docs (T20261217-350760): every write verb shows the --repo opt-in and the wrong-repo guard; the rule lives in _repos/README.md" {
-  for v in stage top bottom new claim release sweep migrate; do
+  for v in queue new claim sweep send; do
     grep -q -- '--repo <path|name>' "$REPO_ROOT/task/verbs/$v.md"
     grep -q 'Wrong-repo guard (T20261217-350760)' "$REPO_ROOT/task/verbs/$v.md"
     grep -q '_repos/README.md' "$REPO_ROOT/task/verbs/$v.md"
   done
-  grep -q -- '/task stage T<id> --repo <path|name>' "$REPO_ROOT/task/verbs/new.md"
+  grep -q -- '/task queue T<id> --repo <path|name>' "$REPO_ROOT/task/verbs/new.md"
   grep -q 'Which repo a write acts on' "$REPO_ROOT/_repos/README.md"
   grep -q 'CCXP_NO_ACTIVE=1' "$REPO_ROOT/repo/SKILL.md"
   grep -q 'CCXP_NO_ACTIVE=1' "$REPO_ROOT/agent-pairing/job-prompt.md"

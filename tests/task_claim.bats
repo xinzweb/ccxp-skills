@@ -1177,7 +1177,7 @@ CC_B_HUB='cc1-bbbbbbbb:1111111111111111'      # machine B, hub clone
 }
 
 # --- pr-owner head-ref fallback for a task file new in THIS PR (T20260918-404944) --
-# /task stage commits queue.md + the new task file in the SAME PR the first time a
+# /task queue commits queue.md + the new task file in the SAME PR the first time a
 # task is staged, so the file legitimately doesn't exist on `main` yet at the
 # moment `/pr address` drives that very PR. _tc_resolve_task_location (main-only)
 # must still fail closed for this case; the head-ref fallback is a SEPARATE
@@ -1765,7 +1765,7 @@ _force_setup() {
   # The flag name --force-claim is not a forced takeover and is left out of the pattern.
   run bash -c "cd '$REPO_ROOT' && grep -rIl -E 'task_claim\\.sh[^|;&]*(acquire|--force([^-]|\$))|acquire[^|;&]*--force([^-]|\$)' \
     --include='*.sh' --include='*.md' --include='*.py' --include='*.yml' . \
-    | grep -v -E '^\\./(_session/task_claim\\.sh|address-pr/scripts/force-claim\\.sh|tests/|task/verbs/(claim|release)\\.md|_session/README\\.md|lifecycle\\.md|dev/)' \
+    | grep -v -E '^\\./(_session/task_claim\\.sh|address-pr/scripts/force-claim\\.sh|tests/|task/verbs/claim\\.md|_session/README\\.md|lifecycle\\.md|dev/)' \
     | xargs -r grep -n -E -- '--force([^-]|\$)' | grep -E 'task_claim|acquire' || true"
   [ -z "$output" ]
 }

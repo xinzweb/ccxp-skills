@@ -32,7 +32,7 @@ bash <skills-root>/task/scripts/todo-sweep.sh apply --phase 1|2|3a [--root DIR] 
 `apply --phase 2`, fully automatic:
 
 - Satisfied `depends_on` (`DEPDROP`): an entry whose task left `dev/TODO/` is dropped (the key goes when none is left, the `## Dependencies` line is struck); one in `dev/PARKING/` stays. Status is never rewritten.
-- Broken order: a blocker queued behind its dependant moves immediately ahead of it (`/task top --before`, never to the absolute front); blockers of one task keep their relative order, giving a topological order.
+- Broken order: a blocker queued behind its dependant moves immediately ahead of it (`/task queue T<blocker> before T<dependant>`, never to the absolute front); blockers of one task keep their relative order, giving a topological order.
 
 ### Phase 3: Prune the backlog
 
@@ -60,4 +60,4 @@ Parked tasks live in `dev/PARKING/*.md` — same format as TODO files but not co
 - `/task list` shows a `Parking lot: N parked` count at the bottom. Legacy `Revisit` items may still appear in TODO results until `/task sweep` parks them.
 - `/task next` should not pick legacy `Revisit` items; they are effectively parked pending migration.
 - `/drive` reviews one parked task after completing each TODO item (see drive skill).
-- To revive, do it all in one tree (in a clone: `WORK=$(bash <skills-root>/_worktree/self-isolate.sh acquire T{id} revive)` first): `git mv dev/PARKING/{file} dev/TODO/{file}`, update status to `Open` or `Design`, then `/task stage T{id} --no-isolate` from that tree. `stage.sh` lists both paths in `UNTRACKED=`, so the move and the queue row land in one commit.
+- To revive, do it all in one tree (in a clone: `WORK=$(bash <skills-root>/_worktree/self-isolate.sh acquire T{id} revive)` first): `git mv dev/PARKING/{file} dev/TODO/{file}`, update status to `Open` or `Design`, then `/task queue T{id} --no-isolate` from that tree. `stage.sh` lists both paths in `UNTRACKED=`, so the move and the queue row land in one commit.

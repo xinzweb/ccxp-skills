@@ -649,7 +649,7 @@ install_outdated_agent() {
   grep -q 'ignore PR-branch runs' "$f"
   grep -q '`/rca <run>`' "$f"
   # persona wording moves to `/task <verb>` in its own owner-gated PR (T20261212-197892): accept both
-  grep -qE '`/(new-task|task new)`' "$f"; grep -qE '`/(top|task top)`' "$f"; grep -q '`/drive`' "$f"
+  grep -qE '`/(new-task|task new)`' "$f"; grep -qE '`/(top|task queue <id> top)`' "$f"; grep -q '`/drive`' "$f"
   grep -q 'immediately started investigation and create new task, top it, and drive it right away' "$f"
   grep -q 'at most N such jobs per turn, N from `bash <plugin-dir>/agent-pairing/scripts/ci-job-cap.sh` (default 6)' "$f"
   grep -q 'never re-dispatch the same run id' "$f"
@@ -832,7 +832,7 @@ install_outdated_agent() {
   grep -q 'dev/TODO' "$f"; grep -q 'design section' "$f"
   grep -q '`repo-changing`' "$f"; grep -q -- '--no-task' "$f"; grep -q -- '--task T<id>' "$f"
   [ -f "$d" ]
-  for w in 'Read-only' 'Machine-state' 'ledger' '/task top' '/pr address' '/pr land' 'dev/TODO/' 'd-ref'; do grep -q -- "$w" "$d"; done
+  for w in 'Read-only' 'Machine-state' 'ledger' '/task queue <id> top' '/pr address' '/pr land' 'dev/TODO/' 'd-ref'; do grep -q -- "$w" "$d"; done
   [ "$(wc -c < "$f")" -lt 48500 ]
 }
 
@@ -923,7 +923,7 @@ install_outdated_agent() {
 }
 
 @test "asset: persona carve-out lists every self-isolating skill" {
-  grep -qE '`/pr land`, `/(stage|task stage)`, `/(claim|task claim)` and `/ipm` isolate themselves' "$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
+  grep -qE '`/pr land`, `/(stage|task queue)` with no place word, `/(claim|task claim)` and `/ipm` isolate themselves' "$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
   ! grep -q 'does not yet' "$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
 }
 

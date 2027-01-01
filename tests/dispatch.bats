@@ -558,7 +558,10 @@ brief_quotes_hazard_words() { # <brief>
   bats_require_minimum_version 1.5.0
   local cmd want
   for cmd in "/drive T20261121-412600:none" "/pr address 42:none" "/task stage T20261121-412600:none" "/task claim T1:none" \
-    "/ipm:none" "/autopilot on:none" "/address-pr 42:none" "/pr cleanup:worktree" "/task new x:worktree"; do
+    "/ipm:none" "/autopilot on:none" "/address-pr 42:none" "/pr cleanup:worktree" "/task new x:worktree" \
+    "/task queue T1:none" "/task queue T1 T2 --no-isolate:none" "/task claim release T1:none" \
+    "/task queue T1 top:worktree" "/task queue T1 bottom:worktree" "/task queue T1 before T2:worktree" \
+    "/task queue T1 --before T2:worktree" "/task top T1:worktree"; do
     want="${cmd##*:}"
     printf '%s\n' "${cmd%:*}" >"$T/goal.txt"
     full; go

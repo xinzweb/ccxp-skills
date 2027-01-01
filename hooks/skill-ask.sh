@@ -7,20 +7,41 @@ set -euo pipefail
 
 # Extract tool_input.skill (+ args) from the hook's stdin JSON (jq, else python3).
 # Prints the skill name, then the first word of tool_input.args (lower-cased,
-# empty when args is absent or not a string), pipe-separated.
+# empty when args is absent or not a string), pipe-separated. A `new` whose only
+# argument is a link (a URL with or without its scheme, or owner/repo#N; also in
+# quotes, backticks or brackets; flags aside) reads as `new-link`: it files a task
+# from that link (T20270101-134018).
 function skill-and-verb() {
   local json="$1"
   if command -v jq >/dev/null 2>&1; then
-    jq -r '[(.tool_input.skill // ""),
-            ((.tool_input.args // "") | if type == "string" then (ascii_downcase | [scan("[^ \\t\\r\\n]+")] | .[0] // "") else "" end)]
+    jq -r 'def verb: [scan("[^ \\t\\r\\n]+")] as $w
+             | ($w | .[1:] | reduce .[] as $x ({rest: [], skip: false};
+                  if .skip then .skip = false
+                  elif $x == "--repo" then .skip = true
+                  elif ($x | startswith("--")) then .
+                  else .rest += [$x] end) | .rest) as $r
+             | if $w[0] == "new" and ($r | length) == 1
+                  and ($r[0] | gsub("^[<>\"\u0027`()\\[\\]]+|[<>\"\u0027`()\\[\\]]+$"; "")
+                       | test("^([a-z][a-z0-9+.-]*://[^ ]+|[a-z0-9_.-]+/[a-z0-9_.-]+#[0-9]+|([a-z0-9-]+\\.)+[a-z]{2,}/[^ ]+)$"))
+               then "new-link" else $w[0] // "" end;
+           [(.tool_input.skill // ""),
+            ((.tool_input.args // "") | if type == "string" then (ascii_downcase | verb) else "" end)]
            | join("|")' <<<"$json"
   else
-    python3 -c 'import json,sys
+    python3 -c 'import json,re,sys
 ti=json.load(sys.stdin).get("tool_input") or {}
 a=ti.get("args")
 s=ti.get("skill")
 w=a.lower().split() if isinstance(a,str) else []
-print((s if isinstance(s,str) else "")+"|"+(w[0] if w else ""))' <<<"$json"
+r,skip=[],False
+for x in w[1:]:
+    if skip: skip=False
+    elif x=="--repo": skip=True
+    elif not x.startswith("--"): r.append(x)
+v=w[0] if w else ""
+link=r"^([a-z][a-z0-9+.-]*://\S+|[a-z0-9_.-]+/[a-z0-9_.-]+#[0-9]+|([a-z0-9-]+\.)+[a-z]{2,}/\S+)$"
+if v=="new" and len(r)==1 and re.match(link,r[0].strip("<>\"`()[]"+chr(39))): v="new-link"
+print((s if isinstance(s,str) else "")+"|"+v)' <<<"$json"
   fi
 }
 
@@ -51,7 +72,7 @@ function skill-ask() {
   if [[ "$(listed "$name" "${verb:-}" "$dir/ask-skills.txt")" == yes ]]; then
     label="${name##*:}"
     # A scoped entry names the verb the model is about to run.
-    [[ "$(listed "$name" "" "$dir/ask-skills.txt")" == yes || -z "${verb:-}" ]] || label="$label $verb"
+    [[ "$(listed "$name" "" "$dir/ask-skills.txt")" == yes || -z "${verb:-}" ]] || label="$label ${verb/new-link/new <link>}"
     printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"The model wants to run the /%s skill. Approve to let it run."}}\n' "$label"
   fi
 }

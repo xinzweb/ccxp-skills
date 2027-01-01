@@ -169,7 +169,7 @@ U
   run bash "$M" detect; [ "$output" = $'7.8.0-session-isolation\tsession isolation' ]
 }
 
-@test "skill: /migrate and /task migrate descriptions are distinct; hud-ledger.md line 7 no longer names ccxp-ledger.md" {
+@test "skill: /migrate and /task send descriptions are distinct; hud-ledger.md line 7 no longer names ccxp-ledger.md" {
   grep -q '^name: migrate$' "$REPO_ROOT/migrate/SKILL.md"
   grep -qi 'plugin update' "$REPO_ROOT/migrate/SKILL.md"
   grep -q '^description:.*task file' "$REPO_ROOT/task/SKILL.md"

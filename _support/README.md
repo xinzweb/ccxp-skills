@@ -1,6 +1,6 @@
 # _support — customer-support task lib
 
-Shared by `/task track` (intake, for its designated-support-repo branch) and
+Shared by `/task new <link>` (intake, for its designated-support-repo branch) and
 the `type == support` branch of `/drive`, `/check design` and `/pr address`.
 Nothing here posts to an issue — lifecycle posting (triage/deliver/accept/
 etc.) is `/support`'s job.

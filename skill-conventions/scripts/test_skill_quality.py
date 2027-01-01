@@ -208,11 +208,11 @@ class RepoEvalsTest(unittest.TestCase):
     def test_router_evals_cover_the_verbs_and_the_migrate_split(self):
         spec = json.loads((self.REPO / "task/evals/evals.json").read_text())
         text = json.dumps(spec)
-        for verb in ("new", "migrate", "track", "list", "next", "top"):
+        for verb in ("new", "send", "queue", "list", "next"):
             self.assertTrue(f'"verb": "{verb}"' in text or
                             f"verbs/{verb}\\\\.md" in text, verb)
         self.assertGreaterEqual(len(spec["evals"]), 8)
-        # both directions of the /task migrate vs /migrate confusion
+        # both directions of the /task send vs /migrate confusion
         self.assertIn('"skill_not_invoked", "skill": "migrate"', text)
         self.assertIn('"skill_not_invoked", "skill": "task"', text)
 

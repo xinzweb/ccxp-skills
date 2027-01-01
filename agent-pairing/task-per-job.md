@@ -18,7 +18,7 @@ Every job that changes a repo gets a task in that repo, so the owner's goal and 
 - Read-only jobs (research, lookups, reports that write nothing in the repo).
 - Machine-state jobs (disk cleanup, installs, settings, profile moves).
 - Pure ledger or decision bookkeeping.
-- Mechanical queue moves: `/task top`, `/task bottom`, `/task stage`.
+- Mechanical queue moves: `/task queue <id> top`, `bottom`, `before`, or no place word.
 - The owner typed a skill command that already runs the lifecycle: `/drive`, `/pr address`, `/pr land` (the persona already tells the job to run it verbatim).
 - A repo without `dev/TODO/`.
 

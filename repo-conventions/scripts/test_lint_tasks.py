@@ -534,7 +534,7 @@ class LintTasksTest(unittest.TestCase):
 
     def test_changed_mode_ignores_queue_md(self):
         # main()'s --changed path filters through is_task_file too — a PR that
-        # only touches queue.md (e.g. /task stage, /task top) must not fail schema lint.
+        # only touches queue.md (e.g. /task queue) must not fail schema lint.
         queue = Path(self.root) / "dev" / "TODO" / "queue.md"
         queue.parent.mkdir(parents=True, exist_ok=True)
         queue.write_text("# TODO Queue\n", encoding="utf-8")

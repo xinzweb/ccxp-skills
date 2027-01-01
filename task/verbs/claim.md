@@ -1,3 +1,5 @@
+# `/task claim` — hold a task, drop it, or show what is held
+
 > `<skills-root>` = the `task` skill's "Base directory" minus its last component; substitute the literal path (`skill-conventions` §9).
 
 Land the durable, cross-session `claimed_by` lock (`_session/task_claim.sh`) on a
@@ -9,7 +11,7 @@ full `/drive` implement→PR→merge loop.
 
 ## Argument
 
-- `/task claim T<id>` (default) — release the task this clone's claim desk holds,
+- `/task claim T<id> [--no-isolate] [--repo <path|name>]` (default) — release the task this clone's claim desk holds,
   then claim `T<id>`. One claim PR carries both effects.
 - `/task claim T<id> --force` — **manual-only takeover** of a task held by another
   claimant, live or not:
@@ -19,9 +21,12 @@ full `/drive` implement→PR→merge loop.
     `docs(claim): claim T<id> (FORCED takeover from <previous>)`.
   - It records `claimed_takeover_from:`; the claim PR still merges normally (§1.5).
   - Not needed for a claim `reclaimable` calls stale (§1.2).
-- Releasing a single claim is its own verb: `/task release T<id>` (`release.md`).
+- `/task claim release T<id> [<final-status>] [--no-isolate] [--repo <path|name>]` — drop one claim
+  without acquiring another (§3). `<final-status>` defaults to `Open`.
 - `/task claim status` — read-only: report the claim(s) any working tree of this clone holds.
   No PR.
+- Any other word (such as `T<id> release`; the flags above are not one) is a usage error: show this
+  list and stop. Never claim or release on a guess.
 - Why the claim lands as its own commit on its own `t<id>-claim` branch: the ccxp-hud
   band (`../../hud/scripts/hud-lib.sh`) reads the live working tree, so
   `branch: <name>` is `git symbolic-ref --short HEAD` and `TASK: <id>: <title>`
@@ -31,9 +36,9 @@ full `/drive` implement→PR→merge loop.
 
 ## Workflow
 
-**Active repo (`/repo switch`).** `/task claim and /task release` acts on the repo this session acts on (`active-resolve`: the session record, never another session's pointer file). When that is not the cwd repo, work from `ENTRY=$(bash <skills-root>/_repos/active.sh work-root T<id> entry [--repo <path|name>])`; `.` means the cwd repo and nothing changes. A path is a worktree of that repo (`_worktree/self-isolate.sh`), only the way into it, never the place to work: a claim or release branch could not be made while it held that name. Take that repo's claim desk from inside it, `WORK=$(cd "$ENTRY" && bash <skills-root>/_session/task_claim.sh desk)`, then, only when `$ENTRY` ends in `-entry` (a tree you passed with `--repo` is not yours to remove), `bash <skills-root>/_worktree/self-isolate.sh release "$ENTRY"`; self-isolation below is then done. Any other tree this needs (the `seat-held:` fallback below) is acquired from inside `$ENTRY`, before releasing it, so it is that repo's. Never its working tree. **Wrong-repo guard (T20261217-350760):** with the cwd inside another git repo, `work-root` without `--repo` refuses (exit 7, nothing created, both repos named): pass the repo you mean (`--repo <path|name>`; a job in its own clone passes its clone), or set `CCXP_NO_ACTIVE=1` (`DRIVE_NO_ACTIVE=1` works too) to ignore the session's repo. The rule, once: [`_repos/README.md`](../../_repos/README.md). Release the worktree after landing.
+**Active repo (`/repo switch`).** `/task claim` (and `claim release`) acts on the repo this session acts on (`active-resolve`: the session record, never another session's pointer file). When that is not the cwd repo, work from `ENTRY=$(bash <skills-root>/_repos/active.sh work-root T<id> entry [--repo <path|name>])`; `.` means the cwd repo and nothing changes. A path is a worktree of that repo (`_worktree/self-isolate.sh`), only the way into it, never the place to work: a claim or release branch could not be made while it held that name. Take that repo's claim desk from inside it, `WORK=$(cd "$ENTRY" && bash <skills-root>/_session/task_claim.sh desk)`, then, only when `$ENTRY` ends in `-entry` (a tree you passed with `--repo` is not yours to remove), `bash <skills-root>/_worktree/self-isolate.sh release "$ENTRY"`; self-isolation below is then done. Any other tree this needs (the `seat-held:` fallback below) is acquired from inside `$ENTRY`, before releasing it, so it is that repo's. Never its working tree. **Wrong-repo guard (T20261217-350760):** with the cwd inside another git repo, `work-root` without `--repo` refuses (exit 7, nothing created, both repos named): pass the repo you mean (`--repo <path|name>`; a job in its own clone passes its clone), or set `CCXP_NO_ACTIVE=1` (`DRIVE_NO_ACTIVE=1` works too) to ignore the session's repo. The rule, once: [`_repos/README.md`](../../_repos/README.md). Release the worktree after landing.
 
-**Self-isolation (claim and release only; `status` is read-only and never isolates).** Run `bash <skills-root>/_worktree/self-isolate.sh isolated [--no-isolate]`; on exit 1, `WORK=$(bash <skills-root>/_session/task_claim.sh desk)` and run everything from `$WORK` (absolute paths; never fall back to this clone). The claim desk is one worktree per clone, made with `_worktree/self-isolate.sh acquire claim desk` and started at `origin/<default>` on every run; the path is the claimant identity (T20261230-160769), so the next `/task claim` frees the claim taken before it and `/task release` frees it from there. `seat-held:` (exit 4) means another live session of this clone is using the desk: use `WORK=$(bash <skills-root>/_worktree/self-isolate.sh acquire T<id> claim)` for this claim, which is then its own and is not freed by a later desk claim. Keep the tree and work there until `bash <skills-root>/_worktree/self-isolate.sh release "$WORK"` after `/task release`; strip `--no-isolate` from the arguments first. A claim made in another working tree (a `/drive` task worktree, this clone) belongs to that tree and is left alone; `status` lists them all. `/drive` and `/task new` pass `--no-isolate`.
+**Self-isolation (claim and claim release only; `status` is read-only and never isolates).** Run `bash <skills-root>/_worktree/self-isolate.sh isolated [--no-isolate]`; on exit 1, `WORK=$(bash <skills-root>/_session/task_claim.sh desk)` and run everything from `$WORK` (absolute paths; never fall back to this clone). The claim desk is one worktree per clone, made with `_worktree/self-isolate.sh acquire claim desk` and started at `origin/<default>` on every run; the path is the claimant identity (T20261230-160769), so the next `/task claim` frees the claim taken before it and `/task claim release` frees it from there. `seat-held:` (exit 4) means another live session of this clone is using the desk: use `WORK=$(bash <skills-root>/_worktree/self-isolate.sh acquire T<id> claim)` for this claim, which is then its own and is not freed by a later desk claim. Keep the tree and work there until `bash <skills-root>/_worktree/self-isolate.sh release "$WORK"` after `/task claim release` (once its release PR has merged); strip `--no-isolate` from the arguments first. A claim made in another working tree (a `/drive` task worktree, this clone) belongs to that tree and is left alone; `status` lists them all. `/drive` and `/task new` pass `--no-isolate`.
 
 ### §1. `/task claim T<id>` — claim, releasing everything else this clone holds
 
@@ -76,7 +81,7 @@ full `/drive` implement→PR→merge loop.
    changed; a `Design` task keeps `Design` (`--status Design` sets it). When it
    takes over a stale claim it prints `reclaimed:T<id> from=<holder>`, commits
    that one file (the PR gate admits no other shape) and names the claims it
-   kept as `still-held:T<other>`: release each with `/task release` after the
+   kept as `still-held:T<other>`: release each with `/task claim release` after the
    claim PR merges. The claim is **local-only** until that PR is on `main`:
    then `bash <skills-root>/_session/task_claim.sh verify-landed T<id>` must
    print `landed` before any other work (branch on the stdout token).
@@ -108,6 +113,24 @@ It reads the claims on `origin/main` and matches them against every working tree
 this clone and its claim desk. **Do not `grep` for `claimed_by:` across whole
 files** — a task's body can mention it in passing. No branch, no PR — this never
 mutates anything.
+
+### §3. `/task claim release T<id>` — release one claim without acquiring another
+
+Drop the lock on one task (abandoning it, or handing it back) as its own
+claim-style PR. Same machinery as §1: follow §1 steps 1-6 for the guards and the
+PR, branch and merge plumbing, with one change. Replace §1.3 and its commit with:
+
+```bash
+git fetch -q origin && git checkout -q -B t<id>-release origin/main &&   # a failed checkout stops here
+bash <skills-root>/_session/task_claim.sh release T<id> Open &&
+f=$(ls dev/TODO/T<id>-*.md dev/PARKING/T<id>-*.md 2>/dev/null | head -1) &&
+git commit -m "docs(claim): release T<id>" -- "$f" &&   # that one file, never a glob of the task folders
+bash <skills-root>/gcpr/scripts/gcpr-prep.sh prepush --base main &&
+git push -u origin t<id>-release && gh pr create --title "docs(claim): release T<id>" --body "..."
+```
+
+- `<final-status>` goes where the block says `Open`: pass another one (for example `Review`) when that is why the claim is dropped, matching `/drive` Phase 7's close-release convention.
+- The clone-locality guard and the `/pr address` hand-off are §1.1 and §1.4 unchanged; there is no race to lose, so §1.5 does not apply.
 
 ## Important Notes
 

@@ -43,14 +43,14 @@ dev/
   JOURNAL/yyyy-mm-dd-<id>-slug.md  # Completed — the folder IS the index
   guidelines.md
   DEPRECATIONS.md         # checked by lint_deprecations.py; upgrades.md
-  HUB.md                  # hub repos only: members + pins for `/task hub`
+  HUB.md                  # hub repos only: members + pins for `/task list --hub`
 ```
 
 Filesystem is the index — never mirror it elsewhere.
 
 ### `dev/HUB.md` (hub repos only)
 
-A hub repo coordinates several repos that each keep their own `dev/TODO/queue.md`. It adds one file, `dev/HUB.md`, read by `/task hub` (`task/verbs/hub.md`).
+A hub repo coordinates several repos that each keep their own `dev/TODO/queue.md`. It adds one file, `dev/HUB.md`, read by `/task list --hub` (`task/verbs/hub.md`).
 
 - `## Members`: `- owner/repo` per repo with a `dev/TODO/queue.md`, optional `(path: ~/dir)` local clone hint.
 - `## Pins`: `- repo:T<id>` per pinned task in rank order, optionally followed by an em dash and a note; `repo` is the member name or `owner/repo`; changed by PR in the hub repo.
@@ -121,7 +121,7 @@ reach a public repo (T20260919-231319) — two independent signal classes:
   paths, outside the channel both real leak incidents came through.
 - `--fix` substitutes any denylist hit that carries a mapped placeholder; a hit with no mapping
   (or any structural hit) still fails even under `--fix` — nothing safe to substitute — which is
-  what gives `/task migrate` (see that verb) its genericize-or-refuse behavior on its
+  what gives `/task send` (see that verb) its genericize-or-refuse behavior on its
   `--dry-run` staged copy.
 
 ### Authoring a skill

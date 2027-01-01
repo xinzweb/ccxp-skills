@@ -6,8 +6,8 @@
 # Why listed: autopilot/memory-to-skill run unattended or reshape state;
 # agent-pairing rewrites profile config, cleanup-branch deletes branches,
 # epic drives many tasks. Typed /skill is unaffected.
-# task is the router: only `/task track` (the verb that files a task from a URL)
-# asks; list, next, sweep, top and the rest stay unprompted.
+# task is the router: only filing a task from a link asks, `/task new <link>` (`new-link`,
+# see skill-ask.sh) and its old word `track`; new with a description, list, queue and the rest stay unprompted.
 # pr is a router too: only `/pr cleanup` (it deletes branches) asks; likewise `/memory distill`.
 autopilot
 memory-to-skill
@@ -15,5 +15,6 @@ agent-pairing
 cleanup-branch
 epic
 task:track
+task:new-link
 pr:cleanup
 memory:distill

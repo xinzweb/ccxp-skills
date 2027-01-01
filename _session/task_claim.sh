@@ -99,7 +99,7 @@
 #                                    read as a sibling of `release`.
 #   pr-owner <pr-number>         → derive PR ownership from its task's claimed_by.
 #                                    Prints "mine" | "free" | "new" (T20260918-404944:
-#                                    a same-repo PR, e.g. /task stage, introduces the task
+#                                    a same-repo PR, e.g. /task queue, introduces the task
 #                                    file itself — unclaimed, not yet on `main`; claim
 #                                    procedure differs from "free", see address-pr
 #                                    SKILL.md §1.6) | "owned:<by>" | "untracked" (PR
@@ -1335,7 +1335,7 @@ _tc_fetch_fm_field() {
 _tc_resolve_task_location_head() {
   # $1 pr  $2 task-id → echo "<owner/repo>\t<path>\t<head-sha>" for a task
   # file that exists on THIS PR's own head ref but is absent from `main` —
-  # the /task stage "commit queue.md + the new task file in the same PR" case
+  # the /task queue "commit queue.md + the new task file in the same PR" case
   # (T20260918-404944): the file legitimately doesn't exist on `main` yet at
   # the moment `/pr address` is asked to drive the very PR that will put it
   # there. Same-repo only — a cross-repo PR's `Task:` body link (when it
@@ -1510,7 +1510,7 @@ _tc_pr_owner() {
   # returns "unknown" so the caller defers, never silently proceeds on a PR it
   # cannot prove is free.
   #
-  # "new" (T20260918-404944): a same-repo PR (e.g. `/task stage`) that introduces
+  # "new" (T20260918-404944): a same-repo PR (e.g. `/task queue`) that introduces
   # the task file itself, unclaimed — the file legitimately doesn't exist on
   # `main` yet. Distinct from "free" because its claim procedure differs (see
   # pr/verbs/address.md §1.6) — "free"'s claim-on-a-branch-off-main procedure

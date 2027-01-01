@@ -285,6 +285,8 @@ dispatch_new() {
     case "$typed $verb" in "pr land" | "land "* | "gcpr "*) lands=1 ;; esac
     case "$typed $verb" in
       "drive "* | "autopilot "* | "ipm "* | "pr land" | "pr address" | "task stage" | "task claim" | "land "* | "gcpr "* | "address-pr "*) own_tree=1 ;;
+      # /task queue isolates itself only with no place word; top, bottom and before branch in the tree they run in
+      "task queue") [[ " $first " =~ [[:space:]](top|bottom|before|--before)[[:space:]] ]] || own_tree=1 ;;
     esac
   fi
   [[ -n "$isolation" ]] || { [[ -n "$same" && -n "$repo_changing" && -z "$own_tree" ]] && isolation=worktree || isolation=none; }

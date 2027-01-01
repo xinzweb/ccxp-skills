@@ -36,7 +36,7 @@ One process for everything a release changes that an owner must notice: a name t
 
 | Kind | Notice |
 |---|---|
-| `name` (skill, verb) | The alias prints one line from the shared helper: the replacement and "removed in the next major release" |
+| `name` (skill, verb) | The alias prints one line: the replacement and "removed in the next major release". A skill alias uses the shared helper; a verb alias inside a router is printed by the router, in the same words |
 | `status-value`, `key` | The reader warns with the same sentence; the task lint reports a warning until the removal release |
 | `behaviour` | The release notes list it under "Deprecated"; no runtime notice |
 
@@ -96,9 +96,9 @@ One process for everything a release changes that an owner must notice: a name t
 - Release steps: `dev/guidelines.md`, "On-Demand Publish Process"; the notes are a GitHub Release for tag `ccxp-skills--v<version>`.
 - Release checklist: `migrate/scripts/release-checklist.sh <version>` (tests `tests/release_checklist.bats`), read-only (it runs each added unit's `title` command, as `/migrate` does). It reads `dev/DEPRECATIONS.md`, `git tag` and `git diff <last tag> -- migrate/migrations` and prints Due, Too early, Leftover `next`, Units added (each number checked) and the notes skeleton; exit 1 while any of those, or a malformed registry, is open. A unit whose name holds `install` is also listed under the owner steps. `--report [--root <dir>]` is its weekly mode: no version, exit 0, it prints `Overdue` (a `remove in` release already cut, the row still there) and `Waiting for a MAJOR` against the latest tag, for `/retro` Phase 4h and `/ipm` step 2; it only reports.
 - Awareness: the HUD version cell (`hud/README.md`, "Version cell") shows a newer release and `N unreleased`.
-- Not the same thing: `/migrate` runs data and install steps after an update; `/task migrate` moves a task file to another repo.
+- Not the same thing: `/migrate` runs data and install steps after an update; `/task send` moves a task file to another repo.
 - The weekly review line is `release-checklist.sh --report`, called by `/retro` Phase 4h and `/ipm` step 2. The declinable install unit is `7.17.0-ccxp-gh-install` (version stamp `_gh/go/VERSION`).
-- Open owner decisions (T20261215-206625): rename of `/task migrate`, window length, removal timing. Until answered, the rules above are the recommendation.
+- Open owner decisions (T20261215-206625): window length, removal timing. Until answered, the rules above are the recommendation.
 - Pinned task lint (T20261216-857937): the claim step writes tooling keys (`claimed_role`, `claimed_session`, `claimed_takeover_from`) into the task frontmatter. A consumer that pins an older `lint_tasks.py` (a vendored copy, or `actions/lint-tasks@<tag>`) rejects a key it does not know, which turns the claim PR red.
   - Since the probe (`_session/lint_probe.sh`): the claim reads that repo's lint and skips a key it rejects, with one stderr line naming the lint. A repo with no lint, or a current one, behaves as before.
   - Owner step: bump the pinned lint to the release that lists the key (`repo-conventions/scripts/lint_tasks.py`, `ALLOWED`) to get the key back; nothing breaks while it stays pinned. No deprecation row: nothing is removed.

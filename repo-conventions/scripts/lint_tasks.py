@@ -29,7 +29,7 @@ ALLOWED = REQUIRED | {
     "when", "when-end", "place", "person", "type",
     # autopilot tier (T20261124-345756): 1..4, default 3
     "tier",
-    # runtime (tooling-written: /task stage, IPM, /focus)
+    # runtime (tooling-written: /task queue, IPM, /focus)
     "scheduled", "claimed_by", "claimed_role", "claimed_session", "claimed_takeover_from", "iteration",
 }
 STATUS_TOKENS = {"open", "design", "in progress", "review",

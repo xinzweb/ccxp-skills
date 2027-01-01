@@ -1,4 +1,4 @@
-# `/task migrate` — move a task file to another repo
+# `/task send` — move a task file to another repo
 
 > `<skills-root>` = the `task` skill's "Base directory" minus its last component; substitute the literal path (`skill-conventions` §9).
 
@@ -10,12 +10,14 @@ T20260827-420045's by-hand migration (3 tasks, `hub-repo` → `ccxp-skills`).
 
 ## Argument
 
-`/task migrate <task-id> <target-repo> [--dry-run]` — positional, no flag
-soup beyond the one optional preview flag.
+`/task send <task-id> <target-repo> [--dry-run]` — positional, no flag
+soup beyond the one optional preview flag. Not `/migrate`, which runs the data
+steps a plugin update needs. The script and its branch names keep the older word
+(`migrate.sh`, `t<id>-migrate-in`).
 
 - `<task-id>`: a `T<id>` that resolves to exactly one `dev/TODO/T<id>-*.md`
   in the **current working repo** (found via `bash <skills-root>/_taskid/in-this-repo.sh
-  <id>`, same as `/task stage`/`/drive`).
+  <id>`, same as `/task queue`/`/drive`).
 - `<target-repo>`: a local sibling directory path, a registry name or alias
   (`/repo list`, matched by `repo-resolve`), or a
   `Synx-Data-Labs/<repo>` slug (resolved to a clone URL via `gh repo view
@@ -31,10 +33,10 @@ soup beyond the one optional preview flag.
 
 ## Workflow
 
-**Active repo (`/repo switch`).** `/task migrate` acts on the repo this session acts on (`active-resolve`: the session record, never another session's pointer file). When that is not the cwd repo, work from `WORK=$(bash <skills-root>/_repos/active.sh work-root T<id> migrate [--repo <path|name>])`: its own worktree of that repo (`_worktree/self-isolate.sh`), never its working tree; `.` means the cwd repo and nothing changes. **Wrong-repo guard (T20261217-350760):** with the cwd inside another git repo, `work-root` without `--repo` refuses (exit 7, nothing created, both repos named): pass the repo you mean (`--repo <path|name>`; a job in its own clone passes its clone), or set `CCXP_NO_ACTIVE=1` (`DRIVE_NO_ACTIVE=1` works too) to ignore the session's repo. The rule, once: [`_repos/README.md`](../../_repos/README.md). Release the worktree after landing.
+**Active repo (`/repo switch`).** `/task send` acts on the repo this session acts on (`active-resolve`: the session record, never another session's pointer file). When that is not the cwd repo, work from `WORK=$(bash <skills-root>/_repos/active.sh work-root T<id> migrate [--repo <path|name>])`: its own worktree of that repo (`_worktree/self-isolate.sh`), never its working tree; `.` means the cwd repo and nothing changes. **Wrong-repo guard (T20261217-350760):** with the cwd inside another git repo, `work-root` without `--repo` refuses (exit 7, nothing created, both repos named): pass the repo you mean (`--repo <path|name>`; a job in its own clone passes its clone), or set `CCXP_NO_ACTIVE=1` (`DRIVE_NO_ACTIVE=1` works too) to ignore the session's repo. The rule, once: [`_repos/README.md`](../../_repos/README.md). Release the worktree after landing.
 
 1. **Resolve source and target.** Confirm `dev/TODO/T<id>-*.md` exists in
-   the current repo (hard-fail with the same diagnosis `/task stage` uses
+   the current repo (hard-fail with the same diagnosis `/task queue` uses
    otherwise). Resolve `<target-repo>` to a clone URL.
 2. **Clone both fresh under `/tmp/`** — never the caller's interactive
    sibling clones (`/drive` Phase 1.5's ephemeral-clone pattern; mutating an
@@ -98,7 +100,7 @@ soup beyond the one optional preview flag.
   (`tests/migrate_task.bats`, repo root): frontmatter get/delete, the
   collision check, the bidirectional-blocking check, and the
   queue wrapper `mt-queue-insert` (delegates to the shared
-  `_queue/queue.sh`, the same implementation `/task stage`, `/task top`, `/task bottom`
+  `_queue/queue.sh`, the same implementation `/task queue`
   and `/task sweep` use). The live push/PR-opening
   path is integration surface, not unit-tested — same convention as
   `_session/task_claim.sh`'s thin `gh`/git I/O wrappers.

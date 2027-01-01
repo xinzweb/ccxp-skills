@@ -404,7 +404,7 @@ aside() { mv "$1" "$BATS_TEST_TMPDIR/aside-$RANDOM"; }
   bash "$REPO_ROOT/ipm/scripts/ipm-cut.sh" --scheduled 2026-12-14 --today 2026-12-15 \
     --todo-dir "$TODO" --journal-dir "$JDIR" --cut T20261201-000002 "Too big"
   stub="$JDIR/2026-12-21-ipm-weekly.md"
-  printf '\n- Staged by /task stage: T20261201-000009 — keep me\n' >> "$stub"
+  printf '\n- Staged by /task queue: T20261201-000009 — keep me\n' >> "$stub"
   grep -q 'Pre-IPM staging' "$stub"
   wk --scheduled 2026-12-21 --commit T20261201-000002 "Accepted"
   [ "$status" -eq 0 ]

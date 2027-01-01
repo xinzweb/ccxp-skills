@@ -6,7 +6,7 @@
 #
 # `/repo switch` never changes the working directory. It writes one absolute path to a per-profile state file (the legacy
 # pointer, still shown by `/repo active`) and the session's own record (`active_repo`, `active_repo_path`); the readers
-# (HUD, /task list|next, /task stage|top|bottom, /autopilot, the ccxp-agent dispatcher) follow the RECORD through
+# (HUD, /task list|next, /task queue, /autopilot, the ccxp-agent dispatcher) follow the RECORD through
 # `active-resolve`, read the other repo at its `origin/<default>` (`active-snapshot`) and write only in a worktree of it
 # (`active-work-root`). Nothing here cd's, checks out, fetches or writes into the other repo's working tree; the writes are
 # the pointer file (mode 600, temp + mv), the session record, a snapshot cache dir under $TMPDIR and, on request, a worktree.

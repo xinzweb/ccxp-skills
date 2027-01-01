@@ -8,9 +8,15 @@ Queue format and metadata: [`../backlog.md`](../backlog.md).
 
 `[flags]` — none prints the queue-order table (reports stale blockers and queue/`dev/TODO/` drift but modifies nothing); the dimension flags are under "`list` dimension flags".
 
+With `--hub` among the arguments, go to "`list --hub`" below and skip the rest.
+
+## `list --hub` — cross-repo view of a hub's member repos
+
+`--hub [<path>] [--worktree] [--json] [--limit N]`, read-only. Run `bash <skills-root>/task/scripts/todo-hub.sh [--hub <path>] [--worktree] [--json] [--limit N]` and print its output verbatim: pins first, then ascending id. A `--hub` with no path after it only picks this view and is not passed to the script; `--hub <path>` names the hub repo. Format and rules: [`task/hub.md`](../hub.md).
+
 ## Active repo (`/repo switch`)
 
-`list` and `next` (with every flag, including `--skip-gated`, `--check`, `--ids`, `--tier` and `--exclude`, which `/drive` and `/autopilot` call) read the backlog of the repo this session acts on (`active-resolve` in `_repos/active.sh`: the session record, never another session's pointer file; stderr names it), else the current repo. When that is another repo they read its `origin/<default>` (a `git archive` snapshot, so uncommitted edits in that clone are invisible; no `origin` ref means its working tree, said on stderr). `TODO_QUEUE_DIR` overrides it. `sweep` and the other mutating verbs work in a worktree (see `stage.md`).
+`list` and `next` (with every flag, including `--skip-gated`, `--check`, `--ids`, `--tier` and `--exclude`, which `/drive` and `/autopilot` call) read the backlog of the repo this session acts on (`active-resolve` in `_repos/active.sh`: the session record, never another session's pointer file; stderr names it), else the current repo. When that is another repo they read its `origin/<default>` (a `git archive` snapshot, so uncommitted edits in that clone are invisible; no `origin` ref means its working tree, said on stderr). `TODO_QUEUE_DIR` overrides it. `sweep` and the other mutating verbs work in a worktree (see `queue.md`).
 
 ## Workflow
 
@@ -39,7 +45,7 @@ checks) and for a human reading this skill — don't re-derive it by hand.
 |---|----|-------|--------|-----|----------|-----------|---------|
 ```
 
-(`#` is the 1-based queue position — makes "move this to #1" via `/task top` concrete.)
+(`#` is the 1-based queue position — makes "move this to #1" via `/task queue T<id> top` concrete.)
 
 6. Show counts: total, by status, and: `N committed to active iteration` / `N claimed (M mine, K by peers)`
 7. Count files in `dev/PARKING/*.md` and show: `Parking lot: N parked`

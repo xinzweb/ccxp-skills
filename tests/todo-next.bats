@@ -96,7 +96,7 @@ append_queue_line() {
     echo ""
     echo "Ordered priority queue. Top = highest priority. One line per task, kept in"
     echo "sync with dev/TODO/ by /task sweep (adds missing, strikes closed/parked)."
-    echo "Reordered by /task stage and /task top."
+    echo "Reordered by /task queue."
     echo ""
   } > dev/TODO/queue.md
   write_task T1 "first" "Open"

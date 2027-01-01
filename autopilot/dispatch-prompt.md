@@ -25,7 +25,7 @@ __GATES__
 
 ## Big tasks
 
-There is no size limit. If the task is too big for one run (e.g. estimation 5, or an umbrella), do not stop or skip: break it into small sub-tasks (estimation 1-2 each, about 5 per cycle; a sub-task that is itself too big may split again only once), file them with the repo's normal task flow (`/task new`, or the template plus `_taskid/new.sh`), enqueue them right before the original (give the original `depends_on: [<sub-ids>]` and run `/task stage <sub-id>`; for one already queued, `/task top <sub-id> --before <original-id>`; leave the original's `status:` alone), land the split as one small docs-only PR through the normal gates, then `/drive` the first sub-task end to end in the same run. Report the split (sub-task ids and titles) before the MERGED/STUCK lines. A task claimed by another live session is still not taken over.
+There is no size limit. If the task is too big for one run (e.g. estimation 5, or an umbrella), do not stop or skip: break it into small sub-tasks (estimation 1-2 each, about 5 per cycle; a sub-task that is itself too big may split again only once), file them with the repo's normal task flow (`/task new`, or the template plus `_taskid/new.sh`), enqueue them right before the original (give the original `depends_on: [<sub-ids>]` and run `/task queue <sub-id>`; for one already queued, `/task queue <sub-id> before <original-id>`; leave the original's `status:` alone), land the split as one small docs-only PR through the normal gates, then `/drive` the first sub-task end to end in the same run. Report the split (sub-task ids and titles) before the MERGED/STUCK lines. A task claimed by another live session is still not taken over.
 
 ## Final message
 

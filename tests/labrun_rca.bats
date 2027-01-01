@@ -409,7 +409,7 @@ thread() { # thread <now> <live-job> <<< replies "ts<TAB>text"
 
 @test "SKILL.md: actionable RCA routes through new-task, top and drive and names the reuse rule" {
   grep -q '/task new' "$REPO_ROOT/ci/verbs/alert.md"; grep -q 'never file a second one' "$REPO_ROOT/ci/verbs/alert.md"
-  grep -q '/task top <id>' "$REPO_ROOT/ci/verbs/alert.md"
+  grep -q '/task queue <id> top' "$REPO_ROOT/ci/verbs/alert.md"
   grep -q '/drive <id>' "$REPO_ROOT/ci/verbs/alert.md"
   grep -q 'Reuse first' "$REPO_ROOT/ci/verbs/alert.md"
   grep -q 'group-alerts' "$REPO_ROOT/ci/verbs/alert.md"

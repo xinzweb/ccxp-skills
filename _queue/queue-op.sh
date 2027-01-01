@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# _queue/queue-op.sh — the mechanical half of /task stage, /task top and /task bottom:
+# _queue/queue-op.sh — the mechanical half of /task queue:
 # resolve task ids to dev/TODO files, expand blocker chains, edit queue.md
 # through queue.sh (never by hand) and print the confirmation block. Landing
 # the change (branch, PR, merge) stays with the skill (_gh/land.sh, /pr address).
@@ -294,7 +294,7 @@ function queue_op_main() {
   for id in "${IDS[@]}"; do qo_resolve "$id" >/dev/null; done
   if [ -n "$BEFORE" ]; then
     qo_resolve "$BEFORE" >/dev/null
-    { [ -f "$real" ] && q_has "$real" "$BEFORE"; } || qo_die 1 "$BEFORE is not in queue.md; /task stage it first or drop --before"
+    { [ -f "$real" ] && q_has "$real" "$BEFORE"; } || qo_die 1 "$BEFORE is not in queue.md; /task queue it first or drop --before"
   fi
   if [ "$verb" = top ]; then
     local chain rev l k x

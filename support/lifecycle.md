@@ -10,7 +10,7 @@ lifecycle: `status:new -> triaged -> in-progress -> delivered -> (closed)`.
   `kb:candidate|published` (`area:*`, `family:*`, `substrate:*`, `track:poc` unchanged).
 - Scheme v2 (2026-10-21) renamed the bare names; old names stay read-side aliases.
 - **All label names live in `<skills-root>/customer-support/scripts/label_names.sh`**; never write a literal
-  elsewhere. Sibling of `/task track` (intake only); design: `T20261012-373882`.
+  elsewhere. Sibling of `/task new <link>` (intake only); design: `T20261012-373882`.
 
 **Never self-reported.** `deliver` is evidence-gated (a real reachability
 check, never "I sent it so it must be fine" — the regression case this
@@ -21,7 +21,7 @@ support team — the delivering engineer can never close their own delivery.
 
 `<subcommand> <issue-ref>` — `issue-ref` is an issue URL or `owner/repo#N`
 (default repo: `Synx-Data-Labs/synxdb-support`), parsed the same way as
-`/task track` (`bash <skills-root>/_support/parse-issue-url.sh`).
+`/task new <link>` (`bash <skills-root>/_support/parse-issue-url.sh`).
 
 | Subcommand | Transition | Notes |
 |---|---|---|

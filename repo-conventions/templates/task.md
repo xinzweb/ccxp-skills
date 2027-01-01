@@ -16,7 +16,7 @@ estimation: 1
 #   file work about it directly there, see its lifecycle.md § "Tasks about
 #   ccxp-skills itself")
 # target-path: /abs/path/to/<repo>     # only when reusing an existing checkout with WIP
-# source-url: <canonical URL> # generic intake task (written by /task track; dedup key)
+# source-url: <canonical URL> # generic intake task (written by /task new <link>; dedup key)
 # support-issue: <canonical issue URL> # legacy alias for source-url, pre-dates the /support -> /to-task rename
 # when: 2026-11-14T14:00       # time to act: YYYY-MM-DD or YYYY-MM-DDTHH:MM (optional Z/offset) — never reorders the queue
 # when-end: 2026-11-14T15:00   # optional end of a window (not before `when`)
@@ -36,7 +36,7 @@ estimation: 1
 #   claimed_takeover_from: the previous claimed_by, only after a takeover (a reclaimable claim, or --force)
 #
 # There is no `priority:` field. Priority is your position in dev/TODO/queue.md
-# (see /task) — `/task stage` appends this task to the end once filed; `/task top` moves
+# (see /task) — `/task queue` appends this task to the end once filed; `/task queue T{ID} top` moves
 # it to the front if it needs to jump the line.
 ---
 
@@ -66,9 +66,9 @@ SCAFFOLD NOTES (delete this block once the task is filed):
 - Do NOT add a `scheduled:` line by hand — only the IPM commit writes it, for
   whichever tasks land in that week's iteration; it is update-forward-only
   and never removed.
-- Run `/task stage T{ID}` to add this task to `dev/TODO/queue.md` (or just run
+- Run `/task queue T{ID}` to add this task to `dev/TODO/queue.md` (or just run
   `/task sweep`, which picks up any untracked task automatically). New tasks
-  always enter at the end of the queue; use `/task top T{ID}` if it needs to jump
+  always enter at the end of the queue; use `/task queue T{ID} top` if it needs to jump
   the line.
 - To mark a dependency, add the dependency's ID to this task's `depends_on:` only (no
   `blocks:` anywhere; it is retired); keep the real `status:`

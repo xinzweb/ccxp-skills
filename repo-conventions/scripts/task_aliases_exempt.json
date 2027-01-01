@@ -13,7 +13,8 @@
     {"glob": "dev/JOURNAL/**", "why": "permanent record, immutable history"},
     {"glob": "dev/TODO/**", "why": "open task files (and queue.md) are history of what was asked; migrate when closed"},
     {"glob": "dev/PARKING/**", "why": "parked task files, same as dev/TODO"},
-    {"glob": "dev/quality/skill-review-2026-09-28/**", "why": "dated review snapshot, immutable"},
+    {"glob": "dev/quality/**", "why": "dated review snapshots and recorded metrics, immutable"},
+    {"glob": "tests/fixtures/lint_tasks_v7.15.0.py", "why": "frozen copy of an older release"},
     {"glob": "dev/docs/customer-support-run-design.md", "why": "dated design doc written against the old names"},
     {"glob": "dev/ROADMAP.md", "why": "dated roadmap entries quote old task titles"},
     {"glob": "labrun-rca/SKILL.md", "why": "the deprecated alias skill names its own old name", "remove_by": "T20261220-170310"},
@@ -49,6 +50,8 @@
     {"glob": "tests/diagnose_alias.bats", "why": "the diagnose alias test names the old skill", "remove_by": "T20261220-170310"}
   ],
   "line_markers": [
+    {"text": "\"/task top T1:worktree\"", "why": "tests/dispatch.bats: a typed old verb word must still be isolated as before", "remove_by": "T20270101-158870"},
+    {"text": "\"/task stage T20261121-412600:none\"", "why": "tests/dispatch.bats: a typed old verb word must still be handled as before", "remove_by": "T20270101-158870"},
     {"text": "for cmd in \"/pr land fix it\" \"/ccxp-skills:pr land\" \"/gcpr\" \"/land\"; do", "why": "tests/dispatch.bats: a typed old alias must still be handled like /pr land", "remove_by": "T20261220-170310"},
     {"text": "\"/address-pr 42:none\"", "why": "tests/dispatch.bats: a typed old alias must still isolate itself", "remove_by": "T20261220-170310"},
     {"text": "/support -> /to-task", "why": "rename note: the legacy support-issue alias pre-dates the /support to /to-task rename (history, not a use)"},

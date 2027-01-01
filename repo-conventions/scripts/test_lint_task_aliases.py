@@ -43,16 +43,16 @@ class MatchTest(unittest.TestCase):
                 self.assertEqual(names_in(text), [])
 
     def test_new_forms_are_not_flagged(self):
-        self.assertEqual(names_in("use /task top T1, /task claim T2 and /task new\n"), [])
+        self.assertEqual(names_in("use /task queue T1 top, /task claim release T2, /task list --hub and /task new\n"), [])
 
     def test_line_numbers(self):
         fs = lta.find_old_names("ok\n\nuse /top here\n")
         self.assertEqual([f.line for f in fs], [3])
 
     def test_replacement_is_named(self):
-        want = {"new-task": "/task new", "migrate-task": "/task migrate", "to-task": "/task track",
-                "todo": "/task list", "top": "/task top", "bottom": "/task bottom",
-                "stage": "/task stage", "claim": "/task claim",
+        want = {"new-task": "/task new", "migrate-task": "/task send", "to-task": "/task new <link>",
+                "todo": "/task list", "top": "/task queue <id> top", "bottom": "/task queue <id> bottom",
+                "stage": "/task queue", "claim": "/task claim",
                 "repo-conventions": "/repo conventions"}
         for k, v in want.items():
             self.assertEqual(lta.REPLACEMENTS[k], v)
@@ -87,7 +87,27 @@ class MatchTest(unittest.TestCase):
 
     def test_todo_and_claim_verbs_are_refined(self):
         self.assertIn("/task sweep", lta.find_old_names("/todo sweep")[0].message())
-        self.assertIn("/task release", lta.find_old_names("/claim release T1")[0].message())
+        self.assertIn("/task claim release", lta.find_old_names("/claim release T1")[0].message())
+        self.assertIn("/task list --hub", lta.find_old_names("/todo hub")[0].message())
+
+    def test_each_old_verb_word_is_found_and_the_new_form_named(self):
+        want = {"stage": "/task queue", "top": "/task queue <id> top", "bottom": "/task queue <id> bottom",
+                "track": "/task new <link>", "release": "/task claim release", "hub": "/task list --hub",
+                "migrate": "/task send"}
+        self.assertEqual(lta.VERBS, want)
+        for old, new in want.items():
+            for text in (f"run `/task {old} T1`", f"/task {old}", f"/ccxp-skills:task  {old} x"):
+                with self.subTest(text=text):
+                    found = lta.find_old_names(text)
+                    self.assertEqual([f.name for f in found], [f"task {old}"])
+                    self.assertIn("old /task verb", found[0].message())
+                    self.assertIn(new, found[0].message())
+
+    def test_words_that_only_look_like_an_old_verb_pass(self):
+        for text in ("/task claim release T1", "/task hubs", "/task stage-2", "task stage (bare, as the registry writes it)",
+                     "dev/task stage", "/task/top.sh", "the `/task` verbs `stage` and `top`", "/tasks top"):
+            with self.subTest(text=text):
+                self.assertEqual(names_in(text), [])
 
 
 class ExemptionTest(unittest.TestCase):

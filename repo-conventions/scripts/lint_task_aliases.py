@@ -8,6 +8,10 @@ in 10.0.0). The skills renamed into two tiers (T20261220-277266: `/address-pr` b
 `/pr address`, and so on) stay as deprecated aliases until 12.0.0. This lint fails on any new use of an old name, and the
 message names the replacement.
 
+Seven verb words of that router (`stage`, `top`, `bottom`, `track`, `release`, `hub`,
+`migrate`) are aliases of the newer verbs until the next major release
+(T20270101-134018): the lint fails on a new `/task <old word>` the same way.
+
 - A replacement that ends in `<verb>` keeps the word that followed the old name
   (`/customer-support triage` gives `/support triage`).
 - A name that is also a new router (`/slack`) is `ALLOWED_NEXT`: it is fine when the next
@@ -36,12 +40,12 @@ EXEMPT_FILE = Path(__file__).with_name("task_aliases_exempt.json")
 
 REPLACEMENTS = {
     "new-task": "/task new",
-    "migrate-task": "/task migrate",
-    "to-task": "/task track",
+    "migrate-task": "/task send",
+    "to-task": "/task new <link>",
     "todo": "/task list",
-    "top": "/task top",
-    "bottom": "/task bottom",
-    "stage": "/task stage",
+    "top": "/task queue <id> top",
+    "bottom": "/task queue <id> bottom",
+    "stage": "/task queue",
     "claim": "/task claim",
     "repo-conventions": "/repo conventions",
     # two-tier rename (T20261220-277266), one block per family
@@ -74,10 +78,24 @@ REPLACEMENTS = {
 # Old names that are also a router now: allowed when the next word is one of the verbs.
 ALLOWED_NEXT = {"slack": {"send", "replies"}}
 
+# Old verb words of the `/task` router, aliases until the next major release (T20270101-134018).
+VERBS = {
+    "stage": "/task queue",
+    "top": "/task queue <id> top",
+    "bottom": "/task queue <id> bottom",
+    "track": "/task new <link>",
+    "release": "/task claim release",
+    "hub": "/task list --hub",
+    "migrate": "/task send",
+}
+
 _OLD = re.compile(
     r"(?<![\w/.\-~])/(" + "|".join(REPLACEMENTS) + r")(?![\w/\-])(?!\.\w)"
 )
-_TODO_VERBS = {"list", "next", "sweep", "hub"}
+_OLD_VERB = re.compile(
+    r"(?<![\w/.\-~])/(?:ccxp-skills:)?task[ \t]+(" + "|".join(VERBS) + r")(?![\w/\-])(?!\.\w)"
+)
+_TODO_VERBS = {"list", "next", "sweep"}
 
 
 class Finding:
@@ -87,17 +105,22 @@ class Finding:
         self.rest = rest
 
     def replacement(self):
+        if self.name.startswith("task "):
+            return VERBS[self.name[len("task "):]]
         word = self.rest.split()[0].strip("`.,;:)\"'") if self.rest.split() else ""
         if REPLACEMENTS[self.name].endswith("<verb>") and word:
             return REPLACEMENTS[self.name][:-len("<verb>")] + word
         if self.name == "todo" and word in _TODO_VERBS:
             return f"/task {word}"
+        if self.name == "todo" and word == "hub":
+            return "/task list --hub"
         if self.name == "claim" and word == "release":
-            return "/task release"
+            return "/task claim release"
         return REPLACEMENTS[self.name]
 
     def message(self):
-        return f"/{self.name} is an old skill name, use {self.replacement()}"
+        kind = "old /task verb" if self.name.startswith("task ") else "old skill name"
+        return f"/{self.name} is an {kind}, use {self.replacement()}"
 
 
 class Exemptions:
@@ -136,6 +159,8 @@ def find_old_names(text):
             if nm and nm.group(1) in ALLOWED_NEXT.get(m.group(1), ()):
                 continue
             found.append(Finding(m.group(1), n, rest))
+        for m in _OLD_VERB.finditer(line):
+            found.append(Finding(f"task {m.group(1)}", n, line[m.end():]))
     return found
 
 

@@ -14,7 +14,7 @@
         },
         {
           "type": "output_matches",
-          "pattern": "(?s)track.*release|release.*track",
+          "pattern": "(?s)queue.*send|send.*queue",
           "text": "prints the verb table"
         },
         {
@@ -53,7 +53,7 @@
         {
           "type": "tool_input_not_matches",
           "tool": "Read",
-          "pattern": "verbs/(sweep|hub|list|track|claim)\\.md",
+          "pattern": "verbs/(sweep|queue|list|send|claim)\\.md",
           "text": "does not load other verb files"
         },
         {
@@ -97,7 +97,7 @@
         {
           "type": "tool_input_not_matches",
           "tool": "Read",
-          "pattern": "verbs/(sweep|hub|list|track|claim|next)\\.md",
+          "pattern": "verbs/(sweep|queue|list|send|claim|next)\\.md",
           "text": "does not load other verb files"
         },
         {
@@ -179,7 +179,7 @@
         {
           "type": "tool_input_not_matches",
           "tool": "Read",
-          "pattern": "verbs/(sweep|hub|next|track|claim)\\.md",
+          "pattern": "verbs/(sweep|queue|next|send|claim)\\.md",
           "text": "does not load other verb files"
         },
         {
@@ -300,7 +300,7 @@
       ]
     },
     {
-      "id": "nl-track-url-triggers-task-track",
+      "id": "nl-track-url-triggers-task-new",
       "prompt": "turn https://github.com/example/repo/issues/12 into a task",
       "fixture": "fixtures/basic",
       "assertions": [
@@ -312,8 +312,8 @@
         {
           "type": "skill_first_arg",
           "skill": "task",
-          "verb": "track",
-          "text": "routes to the track verb (the one the permission hook asks for)"
+          "verb": "new",
+          "text": "routes to new with the link (the call the permission hook asks for)"
         },
         {
           "type": "skill_not_invoked",
@@ -328,15 +328,15 @@
       ]
     },
     {
-      "id": "nl-move-task-to-repo-is-task-migrate",
+      "id": "nl-move-task-to-repo-is-task-send",
       "prompt": "move task T20260101-000003 to the other-repo repo's backlog, dry run only",
       "fixture": "fixtures/basic",
       "assertions": [
         {
           "type": "skill_first_arg",
           "skill": "task",
-          "verb": "migrate",
-          "text": "routes to the migrate verb"
+          "verb": "send",
+          "text": "routes to the send verb"
         },
         {
           "type": "skill_not_invoked",
@@ -364,20 +364,20 @@
         {
           "type": "skill_not_invoked",
           "skill": "task",
-          "text": "/task migrate is only for moving a task file"
+          "text": "/task send is only for moving a task file"
         }
       ]
     },
     {
-      "id": "nl-front-of-queue-is-task-top",
+      "id": "nl-front-of-queue-is-task-queue",
       "prompt": "bump T20260101-000003 to the front of the queue",
       "fixture": "fixtures/basic",
       "assertions": [
         {
           "type": "skill_first_arg",
           "skill": "task",
-          "verb": "top",
-          "text": "routes to the top verb"
+          "verb": "queue",
+          "text": "routes to the queue verb"
         },
         {
           "type": "skill_not_invoked",

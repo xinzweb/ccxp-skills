@@ -957,8 +957,8 @@ _plan() { _report "$@"; _ap plan "$BATS_TEST_TMPDIR/report.txt"; }
   done
   run grep -n -F 'autopilot-state.sh visit' "$s"; [ "$status" -eq 0 ]            # Phase 4 visits the finished cycle
   run grep -n -F 'task-ready.sh' "$s"; [ "$status" -eq 0 ]                        # and takes the post-cycle snapshot
-  run grep -n 'No `/task bottom`, no `queue.md` edit, no housekeeping agent' "$s"; [ "$status" -ne 0 ]
-  run grep -n 'no `/task bottom`, no `queue.md` edit, no housekeeping agent' "$s"; [ "$status" -eq 0 ]
+  run grep -n 'No `/task queue ... bottom`, no `queue.md` edit, no housekeeping agent' "$s"; [ "$status" -ne 0 ]
+  run grep -n 'no `/task queue ... bottom`, no `queue.md` edit, no housekeeping agent' "$s"; [ "$status" -eq 0 ]
   run grep -n -E 'park refused|BOTTOMED:|HOUSEKEEPING-FAILED' "$s"; [ "$status" -ne 0 ]
   run grep -n -E 'max_visits|parked-list|park after|no-progress visit' "$s"; [ "$status" -ne 0 ]   # retired in T20261124-115593
   run grep -n -E 'needs-human\.sh|autopilot-state\.sh (marked|attention-list|skip|unskip)|skip_ids|--skip-needs-human' "$s"; [ "$status" -ne 0 ]

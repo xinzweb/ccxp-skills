@@ -67,9 +67,46 @@ decision() { jq -r '.hookSpecificOutput.permissionDecision // empty' <<<"$output
   [ "$(decision)" = ask ]
 }
 
-@test "task with any other first word -> silent (list, next, sweep, hub, new, top, ...)" {
+@test "task new with a link only asks, as the old track did (T20270101-134018)" {
+  local a
+  for a in "new https://github.com/o/r/issues/1" "new o/r#1" "NEW <https://x.example/a>" \
+    "new --repo other https://x.example/a" "new https://x.example/a --no-isolate" $'new\thttp://x.example/a' \
+    'new "https://x.example/a"' "new 'o/r#1'" 'new `https://x.example/a`' "new (https://x.example/a)" \
+    "new github.com/o/r/issues/1" "new --repo=other https://x.example/a"; do
+    run run_hook_args task "$a"
+    [ "$(decision)" = ask ] || { printf 'no ask for %q\n' "$a"; return 1; }
+  done
+  run run_hook_args ccxp-skills:task "new o/r#1"
+  [ "$(decision)" = ask ]
+  [[ "$(jq -r .hookSpecificOutput.permissionDecisionReason <<<"$output")" == *"/task new <link>"* ]]
+}
+
+@test "task new with a description stays silent, also when the description holds a link" {
+  local a
+  for a in "new" "new fix the crash" "new fix the crash at https://x.example/a" \
+    "new https://x.example/a and say why" "new --repo other fix the crash" "new o/r#1 o/r#2" "new --repo o/r#1" "new dev/TODO/x.md" 'new "fix the crash"'; do
+    run run_hook_args task "$a"
+    [ "$status" -eq 0 ]
+    [ -z "$output" ] || { echo "asked for: $a"; return 1; }
+  done
+}
+
+@test "python3 fallback (no jq) gives the same verdicts on task new" {
+  command -v python3 >/dev/null
+  d="$BATS_TEST_TMPDIR/nojq"; mkdir -p "$d"
+  for b in bash python3 cat dirname tr pwd; do ln -s "$(command -v $b)" "$d/$b"; done
+  nojq() { printf '%s' "$1" | PATH="$d" "$d/bash" "$HOOK"; }
+  run nojq '{"tool_input":{"skill":"task","args":"new --repo other o/r#1"}}'
+  [ "$(decision)" = ask ]
+  run nojq '{"tool_input":{"skill":"task","args":"new `github.com/o/r/issues/1`"}}'
+  [ "$(decision)" = ask ]
+  run nojq '{"tool_input":{"skill":"task","args":"new fix o/r#1"}}'
+  [ "$status" -eq 0 ]; [ -z "$output" ]
+}
+
+@test "task with any other first word -> silent (list, next, sweep, queue, claim, ...)" {
   local v
-  for v in list next sweep hub new migrate top bottom stage claim release "list --blocked"; do
+  for v in list next sweep one hands hub new queue send migrate top bottom stage claim release "list --blocked" "list --hub" "queue T20260101-000001 top"; do
     run run_hook_args task "$v"
     [ "$status" -eq 0 ]
     [ -z "$output" ] || { echo "asked for: $v"; return 1; }

@@ -249,7 +249,7 @@ state_of() { jq -r .status "$(dd_of "$1")/state.json"; }
   grep -q 'already-on' "$REPO_ROOT/autopilot/binding.md"
   grep -q 'exit 8\|Exit 8' "$REPO_ROOT/repo/SKILL.md"
   grep -q "run /autopilot off first" "$REPO_ROOT/repo/SKILL.md"
-  ! grep -q '(`/drive`, `/task stage`, `/task top`, `/task bottom`, `/task sweep`, `/autopilot`) still acts' "$REPO_ROOT/repo/SKILL.md"
+  ! grep -q '(`/drive`, `/task queue`, `/task sweep`, `/autopilot`) still acts' "$REPO_ROOT/repo/SKILL.md"
 }
 
 # --- /repo switch while bound ------------------------------------------------------------------

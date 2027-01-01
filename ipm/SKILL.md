@@ -82,13 +82,13 @@ bash <skills-root>/ipm/scripts/ipm-carry.sh
 
 Run `/task next` for the top 5 tasks (`Design` or `Open`) off `dev/TODO/queue.md`. **There is no separate scoring** — `queue.md`'s position *is* the priority; `/task next` is a flat top-to-bottom walk (skipping only `Done`/peer-claimed/legacy-`Revisit`), not a deadline/urgency/unblocks computation (see `../task/verbs/next.md`).
 
-Do not re-derive a ranking the queue already encodes: a wrong order is a `/task top`/`/task stage`/hand-edit fix to `queue.md`.
+Do not re-derive a ranking the queue already encodes: a wrong order is a `/task queue`/hand-edit fix to `queue.md`.
 
 **Dimension-tagged candidates.** List `when:`/`deadline` and `type: event` tasks in the coming iteration (`task-query.sh`) as owner inputs, never auto-picks.
 
 **Also fold in the staged candidates.** Look for this week's pre-IPM stub directly at `dev/JOURNAL/${SCHEDULED}-ipm-weekly.md` — not via `_ipm/current.sh`, which deliberately skips it (the selector returns the last *committed* IPM, never the still-`Pre-IPM staging` stub).
 
-- If it exists, read its `## Candidates` section — each entry was appended via `/task stage` through the week and carries its own one-line rationale ("Why this iteration"), a signal the plain queue walk doesn't carry on its own.
+- If it exists, read its `## Candidates` section — each entry was appended via `/task queue` through the week and carries its own one-line rationale ("Why this iteration"), a signal the plain queue walk doesn't carry on its own.
 - Merge these into the candidate pool alongside the `/task next` top-5, dedupe by task ID.
 - A staged candidate is a deliberate nomination: weight its rationale, but it still passes step 4's commit decision.
 
@@ -163,7 +163,7 @@ bash <skills-root>/ipm/scripts/ipm-weekly.sh render --scheduled "${SCHEDULED}" [
 
 - It writes `dev/JOURNAL/${SCHEDULED}-ipm-weekly.md` with the sections `## Committed this iteration` (columns `#`, `Task`, `Status`, `Est`, `Deadline`, `Why`; rows in `queue.md` order, a task not in `queue.md` last), `## Carry-over candidates (deferred at <prev IPM date>)` (only when `--candidate` is given), `## Mid-week additions (appended after IPM commit)` (an empty `(none yet)` row), `## Considered but cut` and `## Notes`, under the header `**Scheduled**` and optional `**IPM duration**`.
 - Every task cell is `[T<id>](<issue url>) — <title>` (`taskid-mdlink`, issue mode: a file written once must not rot when the task moves to `dev/JOURNAL/`). `Status`, `Est` and `Deadline` come from the task's frontmatter (`—` when empty).
-- **Revise-in-place if a `/task stage` stub exists at that path** (`**Status**: Pre-IPM staging`, a populated `## Candidates`): the script keeps the staged rationale, adds the sections, and drops the marker line so `_ipm/current.sh` selects the file as committed. No stub: it creates the file. A file that is already committed is refused (exit 4); `--replace` rebuilds it from scratch, so mid-week additions and notes already in it are lost unless you carry them over by hand or pass `--note` again. A repeated id, or one id both `--commit` and `--cut`, exits 2.
+- **Revise-in-place if a `/task queue` stub exists at that path** (`**Status**: Pre-IPM staging`, a populated `## Candidates`): the script keeps the staged rationale, adds the sections, and drops the marker line so `_ipm/current.sh` selects the file as committed. No stub: it creates the file. A file that is already committed is refused (exit 4); `--replace` rebuilds it from scratch, so mid-week additions and notes already in it are lost unless you carry them over by hand or pass `--note` again. A repeated id, or one id both `--commit` and `--cut`, exits 2.
 - **Always overwrite `scheduled:`** to `${SCHEDULED}` on every `--commit` task (carry-over, new pick, claimed or peer-owned too): the new IPM's Monday is the authoritative date, the task file's git log keeps the history, and a carry-over whose `scheduled:` stays stale pins to the old iteration. Carrying a task and advancing its `scheduled:` are one action. Editing only that field is an IPM planning action, not a touch on the peer's branch or work.
 - Output lines: `weekly`, `scheduled` (`set` or `same`), `missing` and `nofrontmatter` (a task with no `dev/TODO` file, or one that does not start with `---`; also exit 3 when `origin` gives no owner/repo for the links; nothing is written). `--help` lists the rest. `--cut` here only fills the `## Considered but cut` table; the cut tasks' own `scheduled:` is the next call's job.
 - Deliverables: (a) the committed list (carry-over + new picks + infra/tooling; name an infra pick's "why this now" in `Why`), (b) cuts with reasons, (c) notes/escalations, (d) a disposition for every step 1.5 candidate (a `--commit` row, or re-cut with `--cut`). A record of what was committed, not a schedule: `/drive` works it off `queue.md` order.
@@ -175,7 +175,7 @@ bash <skills-root>/ipm/scripts/ipm-cut.sh --scheduled "${SCHEDULED}" --cut T<id>
 ```
 
 - It sets each task's `scheduled:` to `${SCHEDULED}` + 7 days (next Monday), forward-only, never cleared.
-- It creates next Monday's pre-IPM stub from the `/task stage` header if missing, and pre-appends a `### Re-surfaced YYYY-MM-DD (cut at IPM)` sub-section per cut under `## Candidates` (idempotent; step 1.5 dedupes by task ID).
+- It creates next Monday's pre-IPM stub from the `/task queue` header if missing, and pre-appends a `### Re-surfaced YYYY-MM-DD (cut at IPM)` sub-section per cut under `## Candidates` (idempotent; step 1.5 dedupes by task ID).
 - Output lines: `next-monday`, `stub`, `advance`, `resurface`, `missing` (a task with no `dev/TODO` file; exit 3). `--help` lists the rest.
 
 ### 5a Drain the previous iteration (HARD GATE — the IPM commit is not final until this is green)

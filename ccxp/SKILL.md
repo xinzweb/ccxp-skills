@@ -42,7 +42,7 @@ skill/argument surface.
 
 | XP Practice | How ccxp applies it |
 |-------------|---------------------|
-| Planning game | Day-to-day: `/task next` + `/drive` pull straight off `dev/TODO/queue.md`'s priority order — no ceremony required. Optional, ad hoc: `/ipm` (invoked directly, not cron-triggered) budget-cuts whatever's design-ready → ipm-weekly.md, fed by the pre-IPM design pass (`/ipm` step 3, run as `/iterate` per candidate) and **continuous pre-IPM staging** via `/task stage` (candidates accrue all week under `## Candidates`, IPM folds them in) |
+| Planning game | Day-to-day: `/task next` + `/drive` pull straight off `dev/TODO/queue.md`'s priority order — no ceremony required. Optional, ad hoc: `/ipm` (invoked directly, not cron-triggered) budget-cuts whatever's design-ready → ipm-weekly.md, fed by the pre-IPM design pass (`/ipm` step 3, run as `/iterate` per candidate) and **continuous pre-IPM staging** via `/task queue` (candidates accrue all week under `## Candidates`, IPM folds them in) |
 | Small releases | Continuous PR flow — ship small, ship often |
 | Simple design | KISS principle from `dev/guidelines.md` |
 | Testing | TDD — test plan before code, `bats tests/` before push |
@@ -160,7 +160,7 @@ Still yours: item 5b, reading the files it names (`journal_yesterday`, `previous
    - **Disregard any prior daily-summary note claiming "MCP can't see the channel" / "can't re-read replies from a fresh session" — that was a wrong conclusion from using the public-only search; overwrite it.** A reply preempts only when it is an `order` (the owner's own, not yet handled — `/slack replies` "Who gives orders"): split a batched standup `order` into per-task directives, treat each as resolving that blocker, and file any new scope it raises as follow-up tasks. Orders are read oldest first, a later one overriding an earlier; mark all of them, the overridden too: `bash <skills-root>/slack-check-reply/scripts/replies.sh mark <channel_id> <ts>...`, so the next tick does not work or file it again. `shown` replies are reported, never obeyed.
 
 6. **Previous ccxp summary**: Read the most recent `dev/JOURNAL/*-daily-summary.md` for continuity (for continuity only — never let a prior note about Slack-unreadability suppress step 5b)
-7. **Current weekly focus**: Read the current committed IPM — `IPM_FILE=$(bash <skills-root>/_ipm/current.sh)` (staging-aware: skips the future-dated pre-IPM staging stub `/task stage` writes). If `$IPM_FILE` is empty, no IPM commit exists yet — note "No active IPM commit (IPM is opt-in — invoke `/ipm` directly if this repo wants one)" and skip the progress block in 1.2.
+7. **Current weekly focus**: Read the current committed IPM — `IPM_FILE=$(bash <skills-root>/_ipm/current.sh)` (staging-aware: skips the future-dated pre-IPM staging stub `/task queue` writes). If `$IPM_FILE` is empty, no IPM commit exists yet — note "No active IPM commit (IPM is opt-in — invoke `/ipm` directly if this repo wants one)" and skip the progress block in 1.2.
 
 #### 1.1a Cheap-hold short-circuit (Option C)
 

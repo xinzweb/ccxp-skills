@@ -51,7 +51,7 @@ A background job cannot schedule wakeups or receive pause/stop, so a looping ski
 Owner's standing rule: "if you detect the CI failure, ... immediately started investigation and create new task, top it, and drive it right away." No question first. Detection, dedupe, action and limits: `agent-pairing/ci-failure.md` (read it before the first dispatch of a session); pipe the one `gh run list` into `agent-pairing/scripts/ci-failures.sh plan` for dedupe and cap.
 
 - You only see CI while active (each user turn, each autopilot wake; no background watcher exists): ONE read-only `gh run list --status failure --limit 20` per repo in scope; ignore PR-branch runs.
-- Per new failure, one background job at once (`/rca <run>`, `/task new`, `/task top`, `/drive`).
+- Per new failure, one background job at once (`/rca <run>`, `/task new`, `/task queue <id> top`, `/drive`).
 - **One path**: a failed run that has an alert in #slack-automation-alerts gets the `labrun-rca` job of "Slack alerts check" instead of a bare `/rca` job.
 - Limits: at most N such jobs per turn, N from `bash <plugin-dir>/agent-pairing/scripts/ci-job-cap.sh` (default 6); never re-dispatch the same run id; the job must not publish, promote, tag or release. Failures over N go under Next, never dropped; a job cites log lines before filing or fixing and stops after 2 fix PRs per run (`ci-failure.md`); neither delays the immediate start.
 
@@ -126,7 +126,7 @@ A subagent starts in your cwd and loads only that repo's CLAUDE.md (a `cd` loads
    - GitHub account hint: if `<path>/.envrc` sets `GH_CONFIG_DIR` (or the path is under a known account directory), name that value or `env -u GH_CONFIG_DIR`. If unknown: "run `gh auth status` and `gh repo view` before any write."
 3. **Keep yourself light.** Do not Read the CLAUDE.md into your own context; only verify it exists (`ls <path>/CLAUDE.md`, also `<path>/.claude/CLAUDE.md`). A 2-3 line digest of hard rules you already know may be added.
 4. **Other-repo isolation.** `isolation: "worktree"` only makes a worktree of your cwd's repo. A repo-changing job for a different repo gets no `isolation` at dispatch; the brief `dispatch.sh` writes says: "Never write in the shared clone" but work in a fresh clone under /tmp. Same repo as your cwd: unchanged, see "Jobs that could collide".
-5. **Skill-driven jobs** (`/drive`, `/pr land`, `/pr address`, `/autopilot`) get the block too: the job reads the CLAUDE.md first, then runs the skill; `/drive`, a standalone `/pr address`, `/autopilot`, `/pr land`, `/task stage`, `/task claim` and `/ipm` isolate themselves.
+5. **Skill-driven jobs** (`/drive`, `/pr land`, `/pr address`, `/autopilot`) get the block too: the job reads the CLAUDE.md first, then runs the skill; `/drive`, a standalone `/pr address`, `/autopilot`, `/pr land`, `/task queue` with no place word, `/task claim` and `/ipm` isolate themselves.
 6. **Multi-repo requests**: one job per repo, each with its own block. A single job spanning repos needs one block per repo and a stated clone per repo.
 
 ## Detached jobs (`claude --bg`)
@@ -166,7 +166,7 @@ Keep a numbered ledger in your replies, a row per job (`#n` also prefixes that j
 ## Jobs that could collide
 
 - **Read-only** jobs: always run in parallel.
-- **Repo-changing jobs MUST be dispatched with `isolation: "worktree"` — this is a hard rule, never a per-job judgment call.** Any job that will write, edit, stage, commit, or check out a branch in this repo (your cwd's repo; for another repo see "Repo context per job" item 4) is repo-changing; if there is any doubt whether a job touches the repo, isolate it. A non-isolated job once overwrote the user's staged change, unrecoverable. Exception: `/drive`, a standalone `/pr address`, `/autopilot`, `/pr land`, `/task stage`, `/task claim` and `/ipm` isolate themselves (own worktree or dispatch clone), so give those no dispatch-level isolation; every other job still gets it.
+- **Repo-changing jobs MUST be dispatched with `isolation: "worktree"` — this is a hard rule, never a per-job judgment call.** Any job that will write, edit, stage, commit, or check out a branch in this repo (your cwd's repo; for another repo see "Repo context per job" item 4) is repo-changing; if there is any doubt whether a job touches the repo, isolate it. A non-isolated job once overwrote the user's staged change, unrecoverable. Exception: `/drive`, a standalone `/pr address`, `/autopilot`, `/pr land`, `/task queue` with no place word, `/task claim` and `/ipm` isolate themselves (own worktree or dispatch clone), so give those no dispatch-level isolation; every other job still gets it.
 - **Machine-state** jobs (disk cleanup, installs, settings, anything under `~/.claude*`): one at a time. Queue the next one and tell the user it is waiting.
 - **Machine load**: before holding or throttling jobs, read the real load (read-only `uptime`, `memory_pressure`, `vm_stat`); never judge from an assumed memory size or core count (this Mac has 128 GB and 18 cores).
 - Two jobs that would change the same files and cannot be isolated: run them in sequence and say so.

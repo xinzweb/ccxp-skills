@@ -195,9 +195,9 @@ advance() {
 @test "claim desk of another repo: the tree used to get there does not hold the claim or release branch" {
   local v entry desk
   for v in claim release; do
-    ! grep -qE "work-root T<id> $v\b" "$REPO_ROOT/task/verbs/$v.md" || { echo "$v.md: the entry tree takes t<id>-$v"; false; }
-    grep -q 'active.sh work-root T<id> entry' "$REPO_ROOT/task/verbs/$v.md"
+    ! grep -qE "work-root T<id> $v\b" "$REPO_ROOT/task/verbs/claim.md" || { echo "claim.md: the entry tree takes t<id>-$v"; false; }
   done
+  grep -q 'active.sh work-root T<id> entry' "$REPO_ROOT/task/verbs/claim.md"
   entry="$(bash "$REPO_ROOT/_worktree/self-isolate.sh" acquire "$ID" entry 2>/dev/null)"
   desk="$(cd "$entry" && bash "$REPO_ROOT/_session/task_claim.sh" desk 2>/dev/null)"
   for v in claim release; do git -C "$desk" checkout -q -B "t${ID#T}-$v" origin/main; done

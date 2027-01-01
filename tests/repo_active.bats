@@ -432,7 +432,7 @@ with_origin() {
 }
 
 # --- write verbs never write into the active repo from another repo's clone (T20261217-350760) ---------------------------------
-# The incident: a job in an ephemeral clone of repo B (cwd) ran `/task stage` without --repo while repo A was the session's active
+# The incident: a job in an ephemeral clone of repo B (cwd) ran `/task queue` without --repo while repo A was the session's active
 # repo; the stage step opened a worktree and a branch in A. `here` is the job's clone (B), `there` the active repo (A).
 
 untouched_there() {

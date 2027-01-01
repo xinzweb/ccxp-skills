@@ -14,7 +14,7 @@ source skill / phase / doc.
 
 ## Lifecycle & IPM
 
-- **Candidates staging** — appending tasks to the upcoming Monday's `## Candidates` section throughout the week via `/task stage`, accumulating rationale before the IPM decides (`/task stage`, `/ipm` step 2).
+- **Candidates staging** — appending tasks to the upcoming Monday's `## Candidates` section throughout the week via `/task queue`, accumulating rationale before the IPM decides (`/ipm` step 2).
 - **ccxp** — Claude Code Extreme Programming: the orchestrator skill that runs the daily standup, focused-work loops, and Friday retro (`/ccxp`). The Monday IPM is a separate, opt-in skill it no longer auto-invokes — see `/ipm`.
 - **claim takeover PR** — a PR of ours whose whole diff is one task file's claim fields, written by a forced takeover of a reclaimable claimant, or of the holder the owner typed back with `--force-claim=<holder>`; `/pr address` admits it although it reads `owned:` (§1.4, §1.7).
 - **claimant** — who holds a task: the `claimed_by:` value on `main`, `cc1-<machine-id>:<path-hash>` for a session, any other text for a human.
@@ -24,7 +24,7 @@ source skill / phase / doc.
 - **IPM commit** — the moment the (optional, ad-hoc) IPM writes `dev/JOURNAL/<Mon>-ipm-weekly.md` with the committed list, cuts, and execution order, and stamps `scheduled:` on every picked task (`/ipm` step 5).
 - **kind-scaled** — documentation whose required depth and sections scale to the change kind: docs-class tasks omit the code-only sections, code-class tasks include them (`/drive` Phase 3.0).
 - **peer mode** — the default mode (disable with `CCXP_PEER_MODE=0`) where parallel sessions (cron + interactive) coordinate via a durable `claimed_by:` lock on `main`, replacing the older one-session-per-clone assumption (`/drive` Phase 1).
-- **scheduled** — a task-frontmatter date (always a Monday) recording when the task was last scheduled; set softly by `/task stage` (next Monday) and firmly at IPM commit (this Monday); update-forward-only, never removed (`lifecycle.md`).
+- **scheduled** — a task-frontmatter date (always a Monday) recording when the task was last scheduled; set softly by `/task queue` (next Monday) and firmly at IPM commit (this Monday); update-forward-only, never removed (`lifecycle.md`).
 
 ## Quality & process
 

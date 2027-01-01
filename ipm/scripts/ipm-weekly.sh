@@ -13,7 +13,7 @@
 #     - Task cells are `[T<id>](<issue url>) — <title>` (taskid-mdlink); Status, Est and Deadline
 #       come from the task's frontmatter (`—` when empty); rows follow queue.md order, a task not
 #       listed there goes last in the order given.
-#     - A `/task stage` stub (`**Status**: Pre-IPM staging`) is revised in place: the marker is
+#     - A `/task queue` stub (`**Status**: Pre-IPM staging`) is revised in place: the marker is
 #       dropped, its `## Candidates` kept. No stub: the file is created. A committed file is
 #       refused (exit 4) unless --replace.
 #     - `scheduled: <scheduled>` is always overwritten on each --commit task (carry-over, pick,
@@ -65,7 +65,7 @@ function _ipm_weekly_order() {
   done | sort -n -k1,1 -k2,2 | cut -f3-
 }
 
-# The `/task stage` stub marker line, as _ipm/current.sh reads it but anchored to the header line.
+# The `/task queue` stub marker line, as _ipm/current.sh reads it but anchored to the header line.
 _IPM_WEEKLY_MARKER='^\*\*Status\*\*:.*Pre-IPM staging'
 
 # Exit 2 on a repeated --commit or --cut id, or one id both committed and cut.
