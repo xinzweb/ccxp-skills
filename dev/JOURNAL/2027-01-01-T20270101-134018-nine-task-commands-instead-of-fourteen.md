@@ -1,11 +1,11 @@
 ---
-status: In Progress
+status: Done
 estimation: 3
 source: owner, 2027-01-01
 description: The fourteen /task verbs become nine; every old name keeps working until the next major release
-claimed_by: cc1-9f320372:914431fa38b478e1
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-28
 ---
 
@@ -95,3 +95,17 @@ What changed for you: `/task` has nine commands instead of fourteen. Putting a t
 - [x] No rule of an old verb file is lost: this file says where each one went.
 - [x] Every place in the plugin that names an old form names the new one, unless the old name is meant.
 - [x] Release notes are written above; nothing is released or tagged.
+
+## Test results
+
+- `tests/task_router.bats` and `tests/skill_ask_hook.bats`: nine verbs, each old word to its verb, unknown verbs, the ask on `new <link>`.
+- All bats files one at a time, then the Python lint tests; `tests/hud_issues.bats` needs `GH_CONFIG_DIR` unset in the shell that runs it.
+- A second fresh sub-agent reviewed the diff; its findings were mended before the merge.
+
+## Closed (2027-01-01)
+
+Shipped: nine `/task` verbs with the seven old words as aliases until the next major release (removal task T20270101-158870). Nothing is released or tagged; the notes above are for 11.3.0.
+
+## Skills invoked
+
+- `/task new`, `/pr address`
