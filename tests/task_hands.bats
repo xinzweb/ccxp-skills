@@ -199,16 +199,17 @@ block() { awk -v k="[$1]" '/^--- / { on = index($0, k) > 0 } on' <<<"$output"; }
   [ ! -e PWNED ]; [ ! -e PWNED2 ]
 }
 
-@test "60 hands fit a short report: blocks for the first twelve, one line for each other, --all has every one" {
+@test "many hands fit one reading: twelve blocks, up to 48 lines, the rest counted; --all has every one" {
   local i
-  for i in $(seq 1 60); do ledger next add "matter number $i waits"; done
+  for i in $(seq 1 63); do ledger next add "matter number $i waits"; done
   run bash "$HANDS"
   [ "$status" -eq 0 ]
   [ "$(grep -c '^--- [0-9]' <<<"$output")" -eq 12 ]
   [ "$(grep -cE '^[0-9]+\. \[next:' <<<"$output")" -eq 48 ]
+  grep -qx "not listed: 3 more raised hands (--all has every one)" <<<"$output"
   [ "${#output}" -lt 12000 ]
   run bash "$HANDS" --all
-  [ "$(grep -cE '^\| [0-9]+ \|' <<<"$output")" -eq 60 ]
+  [ "$(grep -cE '^\| [0-9]+ \|' <<<"$output")" -eq 63 ]
 }
 
 @test "it writes nothing" {

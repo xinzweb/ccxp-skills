@@ -13,6 +13,7 @@ import re
 import subprocess
 
 BLOCKS = 12      # hands printed in full; the rest get one line each
+MAX_ROWS = 48    # one-line rows of hands that are still raised
 READ_FIRST = 8   # files the model may read
 NEAR_DAYS = 14
 MAX_PRS = 40
@@ -184,8 +185,12 @@ class Hand:
         self.where, self.asks, self.entries, self.facts, self.also = [], [], [], [], []
         self.briefings, self.prs, self.texts = [], [], []
         self.title, self.raised, self.asked, self.repo = "", "", "", ""
-        self.entry_prs, self.strong = set(), False
+        self.entry_prs, self.nstrong = set(), 0
         self.direct = self.all = 0
+
+    @property
+    def strong(self):
+        return self.nstrong > 0
 
     def raise_on(self, stamp):
         """raised = the first day it was raised; asked = the last time it was asked."""
@@ -201,8 +206,9 @@ class Hand:
     def fact(self, text, strong=False):
         """strong = it moves the hand behind the others; a weak fact is only shown."""
         if text not in self.facts:
-            self.facts.append(text)
-            self.strong = self.strong or strong
+            # strong ones first: a one-line row shows only the first two
+            self.facts.insert(self.nstrong if strong else len(self.facts), text)
+            self.nstrong += strong
 
 
 class Refs:
@@ -531,7 +537,8 @@ def row(n, h):
     if h.title and all(source == "entry" for source, _ in h.asks):
         line += f" | {clean(h.title, 60)}"
     line += f" | {clean(question(h), 120)}"
-    return line + "".join(f" | fact: {clean(f, 100)}" for f in h.facts)
+    line += "".join(f" | fact: {clean(f, 100)}" for f in h.facts[:2])
+    return line + (f" | +{len(h.facts) - 2} facts" if len(h.facts) > 2 else "")
 
 
 def table(hands, today):
@@ -594,8 +601,17 @@ def main():
         print(block(n, h, info["backlog"], today))
     if len(hands) > BLOCKS:
         print("--- more hands, one line each")
+        # the output must fit one reading: the raised ones are capped, those with a proof are all listed
+        shown, left = 0, 0
         for n, h in enumerate(hands[BLOCKS:], BLOCKS + 1):
+            if not h.strong:
+                if shown == MAX_ROWS:
+                    left += 1
+                    continue
+                shown += 1
             print(row(n, h))
+        if left:
+            print(f"not listed: {left} more raised hands (--all has every one)")
 
 
 if __name__ == "__main__":
