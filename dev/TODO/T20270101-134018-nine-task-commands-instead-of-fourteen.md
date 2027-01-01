@@ -1,8 +1,12 @@
 ---
-status: Open
+status: In Progress
 estimation: 3
 source: owner, 2027-01-01
 description: The fourteen /task verbs become nine; every old name keeps working until the next major release
+claimed_by: cc1-9f320372:914431fa38b478e1
+claimed_role: interactive
+claimed_session: 6dc8b215
+scheduled: 2026-12-28
 ---
 
 # T20270101-134018: Nine /task commands instead of fourteen
