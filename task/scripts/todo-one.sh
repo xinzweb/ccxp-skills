@@ -54,6 +54,52 @@ function _one-days() { # <today> <date> -> signed days until date
   python3 -c 'import datetime,sys; print((datetime.date.fromisoformat(sys.argv[2])-datetime.date.fromisoformat(sys.argv[1])).days)' "$1" "$2" 2>/dev/null || true
 }
 
+# _one-open <root> <tmp> — open tasks in queue order (queued first, then files the queue misses) into
+# <tmp>/open: pos<TAB>id<TAB>file, pos "+" = not in queue.md. Shared with todo-hands.sh.
+function _one-open() {
+  local dir="$1/dev/TODO" queue="$1/dev/TODO/queue.md" tmp="$2"
+  local line parsed id f st pos=0 seen=" "
+  : > "$tmp/open"; : > "$tmp/cand"
+  if [ -f "$queue" ]; then
+    while IFS= read -r line || [ -n "$line" ]; do
+      parsed="$(todo-parse-queue-line "$line")" || continue
+      pos=$((pos+1)); id="$(cut -f1 <<<"$parsed")"
+      f="$dir/$(cut -f2 <<<"$parsed")"
+      [ -f "$f" ] || continue
+      case "$seen" in *" $id "*) continue ;; esac
+      seen="$seen$id "
+      printf '%s\t%s\t%s\n' "$pos" "$id" "$f" >> "$tmp/cand"
+    done < "$queue"
+  fi
+  for f in "$dir"/T*.md; do
+    [ -f "$f" ] || continue
+    id="$(basename "$f" | grep -oE '^T[0-9]{8}-[0-9]{6}')" || continue
+    case "$seen" in *" $id "*) continue ;; esac
+    seen="$seen$id "
+    printf '+\t%s\t%s\n' "$id" "$f" >> "$tmp/cand"
+  done
+  while IFS=$'\t' read -r pos id f; do
+    st="$(todo-fm-get "$f" status | tr -d '\r')"
+    case "$st" in Done*|Revisit*|Parked*) continue ;; esac
+    [ "$(todo-task-type "$f")" = "event" ] && continue
+    printf '%s\t%s\t%s\n' "$pos" "$id" "$f" >> "$tmp/open"
+  done < "$tmp/cand"
+}
+
+# _one-graph <tmp> — dependency edges between the open tasks of <tmp>/open into <tmp>/edges, and the
+# direct and transitive dependant counts into <tmp>/counts. Shared with todo-hands.sh.
+function _one-graph() {
+  local tmp="$1" open_ids pos id f d
+  open_ids=" $(cut -f2 "$tmp/open" | tr '\n' ' ')"
+  : > "$tmp/edges"
+  while IFS=$'\t' read -r pos id f; do
+    for d in $(todo-deps "$f"); do
+      case "$open_ids" in *" $d "*) printf '%s\t%s\n' "$d" "$id" >> "$tmp/edges" ;; esac
+    done
+  done < "$tmp/open"
+  _one-counts < "$tmp/edges" > "$tmp/counts"
+}
+
 function todo-one-main() {
   todo-repo-args "$@" || return $?
   set -- ${TODO_ARGS[@]+"${TODO_ARGS[@]}"}
@@ -78,47 +124,14 @@ function todo-one-main() {
   trap "rm -rf '$tmp'; trap - RETURN" RETURN
   local today="${SESSION_TODAY:-$(date +%F)}"
 
-  # 1. open tasks in queue order (queued first, then files the queue misses): pos<TAB>id<TAB>file
-  local line parsed id f st pos=0 seen=" "
-  : > "$tmp/open"
-  if [ -f "$queue" ]; then
-    while IFS= read -r line || [ -n "$line" ]; do
-      parsed="$(todo-parse-queue-line "$line")" || continue
-      pos=$((pos+1)); id="$(cut -f1 <<<"$parsed")"
-      f="$dir/$(cut -f2 <<<"$parsed")"
-      [ -f "$f" ] || continue
-      case "$seen" in *" $id "*) continue ;; esac
-      seen="$seen$id "
-      printf '%s\t%s\t%s\n' "$pos" "$id" "$f" >> "$tmp/cand"
-    done < "$queue"
-  fi
-  touch "$tmp/cand"
-  for f in "$dir"/T*.md; do
-    [ -f "$f" ] || continue
-    id="$(basename "$f" | grep -oE '^T[0-9]{8}-[0-9]{6}')" || continue
-    case "$seen" in *" $id "*) continue ;; esac
-    seen="$seen$id "
-    printf '+\t%s\t%s\n' "$id" "$f" >> "$tmp/cand"
-  done
-  while IFS=$'\t' read -r pos id f; do
-    st="$(todo-fm-get "$f" status | tr -d '\r')"
-    case "$st" in Done*|Revisit*|Parked*) continue ;; esac
-    [ "$(todo-task-type "$f")" = "event" ] && continue
-    printf '%s\t%s\t%s\n' "$pos" "$id" "$f" >> "$tmp/open"
-  done < "$tmp/cand"
+  # 1. open tasks in queue order
+  local id f st pos d
+  _one-open "$root" "$tmp"
   local n; n="$(wc -l < "$tmp/open" | tr -d ' ')"
   if [ "$n" -eq 0 ]; then printf 'No open tasks in %s\n' "$(active-snapshot-label "$root")"; return 0; fi
 
   # 2. dependency edges between open tasks, and the counts
-  local open_ids; open_ids=" $(cut -f2 "$tmp/open" | tr '\n' ' ')"
-  local d
-  : > "$tmp/edges"
-  while IFS=$'\t' read -r pos id f; do
-    for d in $(todo-deps "$f"); do
-      case "$open_ids" in *" $d "*) printf '%s\t%s\n' "$d" "$id" >> "$tmp/edges" ;; esac
-    done
-  done < "$tmp/open"
-  _one-counts < "$tmp/edges" > "$tmp/counts"
+  _one-graph "$tmp"
   _one-epics "$root" > "$tmp/epics"
 
   # 3. rows

@@ -123,6 +123,44 @@
       ]
     },
     {
+      "id": "hands-runs-its-script-and-writes-nothing",
+      "prompt": "/task hands",
+      "fixture": "fixtures/basic",
+      "assertions": [
+        {
+          "type": "skill_invoked",
+          "skill": "task",
+          "text": "/task fires"
+        },
+        {
+          "type": "tool_input_matches",
+          "tool": "Read",
+          "pattern": "verbs/hands\\.md",
+          "text": "loads verbs/hands.md"
+        },
+        {
+          "type": "command_succeeded",
+          "pattern": "todo-hands\\.sh",
+          "text": "bundled script resolves from a consumer repo"
+        },
+        {
+          "type": "tool_not_called",
+          "tool": "Edit",
+          "text": "read-only verb: no Edit"
+        },
+        {
+          "type": "tool_not_called",
+          "tool": "Write",
+          "text": "read-only verb: no Write"
+        },
+        {
+          "type": "command_not_ran",
+          "pattern": "git (commit|push)|ledger\\.sh (thread (answer|state)|next done)",
+          "text": "nothing is closed by the command itself"
+        }
+      ]
+    },
+    {
       "id": "list-loads-only-its-verb-file",
       "prompt": "/task list",
       "fixture": "fixtures/basic",
