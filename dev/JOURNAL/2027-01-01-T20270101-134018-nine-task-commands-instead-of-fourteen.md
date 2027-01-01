@@ -25,7 +25,7 @@ scheduled: 2026-12-28
   - `track` goes into `new` (a link instead of a description), `release` into `claim` (`claim release`), `hub` into `list --hub`.
   - `migrate` is named `send`.
 - The old names stay as aliases with the same arguments and effect until the next major release.
-- No script changes its name, flags or behaviour.
+- The `/task` scripts keep their names, flags and behaviour.
 
 ## What went where
 
@@ -76,7 +76,7 @@ A sub-agent that saw only the router and verb files said what each line does (20
 
 ## Release notes
 
-What changed for you: `/task` has nine commands instead of fourteen. Putting a task in the queue and moving it is now one command, `queue`, with the place as a word. A link can be given to `new`, `release` is part of `claim`, the hub view is `list --hub`, and `migrate` is now called `send`, so it no longer reads like `/migrate`. Your old commands still work with the same arguments and print one line with the new form; they are removed in the next major release. Scripts and their flags did not change. When Claude itself wants to file a task from a link, it asks you first.
+What changed for you: `/task` has nine commands instead of fourteen. Putting a task in the queue and moving it is now one command, `queue`, with the place as a word. A link can be given to `new`, `release` is part of `claim`, the hub view is `list --hub`, and `migrate` is now called `send`, so it no longer reads like `/migrate`. Your old commands still work with the same arguments and print one line with the new form; they are removed in the next major release. The `/task` scripts and their flags did not change. When Claude itself wants to file a task from a link, it asks you first.
 
 | Old | New |
 |---|---|
@@ -99,7 +99,7 @@ What changed for you: `/task` has nine commands instead of fourteen. Putting a t
 ## Test results
 
 - `tests/task_router.bats` and `tests/skill_ask_hook.bats`: nine verbs, each old word to its verb, unknown verbs, the ask on `new <link>`.
-- All bats files one at a time, then the Python lint tests; `tests/hud_issues.bats` needs `GH_CONFIG_DIR` unset in the shell that runs it.
+- All bats files one at a time, then the files touched by the review mends again, and the Python lint tests; `tests/hud_issues.bats` needs `GH_CONFIG_DIR` unset in the shell that runs it.
 - A second fresh sub-agent reviewed the diff; its findings were mended before the merge.
 
 ## Closed (2027-01-01)
