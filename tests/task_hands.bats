@@ -145,13 +145,52 @@ block() { awk -v k="[$1]" '/^--- / { on = index($0, k) > 0 } on' <<<"$output"; }
 }
 
 @test "a follow-up asked after its task closed is not settled; one asked before is" {
-  : > dev/JOURNAL/2020-01-01-T20261229-000007-gone.md
-  : > dev/JOURNAL/2099-01-01-T20261229-000008-gone.md
-  ledger next add "T20261229-000007 shipped: now try it"
-  ledger next add "T20261229-000008 which one?"
+  # the settled one has the lower id, so only a strong fact can move it behind the follow-up
+  : > dev/JOURNAL/2099-01-01-T20261229-000007-gone.md
+  : > dev/JOURNAL/2020-01-01-T20261229-000008-gone.md
+  ledger next add "T20261229-000007 which one?"
+  ledger next add "T20261229-000008 shipped: now try it"
   run bash "$HANDS"
-  grep -q "^--- 1\. \[T20261229-000007\]" <<<"$output"
-  grep -qx "fact: T20261229-000007 is closed (dev/JOURNAL/2020-01-01-T20261229-000007-gone.md)" <<<"$(block T20261229-000007)"
+  [ "$(grep '^--- ' <<<"$output" | grep -o 'T20261229-00000.' | tr '\n' ' ')" = "T20261229-000008 T20261229-000007 " ]
+  grep -qx "fact: T20261229-000008 is closed (dev/JOURNAL/2020-01-01-T20261229-000008-gone.md)" <<<"$(block T20261229-000008)"
+  # a hand with a proof is not offered for reading; the follow-up's context would be
+  ! grep -q "000007-gone" <<<"$(sed -n '/^Read first:/,/^--- /p' <<<"$output")"
+}
+
+@test "several entries are settled only when every one is a merged PR" {
+  git init -q -b main .
+  git remote add origin https://github.com/demo/app.git
+  task 1 "depends_on: [pr:5, pr:6]"
+  task 2 "depends_on: [pr:5, run:123]"
+  task 3 "depends_on: [pr:5]"
+  printf '{"data":{"p0":{"pullRequest":{"state":"MERGED","mergedAt":"2099-01-01T00:00:00Z"}},"p1":{"pullRequest":{"state":"OPEN"}}}}\n' \
+    > "$BATS_TEST_TMPDIR/gh/api_graphql.json"
+  run bash "$HANDS"
+  [ "$(grep '^--- ' <<<"$output" | grep -o 'T20261229-00000.' | tr '\n' ' ')" = "T20261229-000001 T20261229-000002 T20261229-000003 " ]
+}
+
+@test "a Next item goes to the task it names, not to the one its thread links" {
+  task 1 "depends_on: [owner-decision]"
+  task 2
+  ledger thread add colour --title "Paint" --task T20261229-000001
+  ledger next add "T20261229-000002: which colour?"
+  ledger thread alias n1 colour
+  run bash "$HANDS"
+  grep -qx "Raised: QUEUE 1 | WORK 0 | NEXT 1 -> 2 hands" <<<"$output"
+  grep -qx "says \[next n1\]: T20261229-000002: which colour?" <<<"$(block T20261229-000002)"
+}
+
+@test "a heading that still asks is read; one that says it is over is not" {
+  task 1 "depends_on: [owner-decision]"
+  printf '\n## Open questions (not yet answered)\n\nRed or blue?\n' >> dev/TODO/T20261229-000001-s.md
+  task 2 "depends_on: [owner-decision]"
+  printf '\n## Decisions needed before this is settled\n\nOne door or two?\n' >> dev/TODO/T20261229-000002-s.md
+  task 3 "depends_on: [owner-decision]"
+  printf '\n## Open questions (all answered 12-30)\n\nRed it is.\n' >> dev/TODO/T20261229-000003-s.md
+  run bash "$HANDS"
+  grep -qx "asks \[task file\]: Red or blue?" <<<"$output"
+  grep -qx "asks \[task file\]: One door or two?" <<<"$output"
+  grep -qx "No question written: 1 (T20261229-000003)" <<<"$output"
 }
 
 @test "a pr: entry beside an owner entry keeps the question and does not settle the hand" {

@@ -31,7 +31,11 @@ NAMED_PR = re.compile(r"(?<![\w/.#-])([A-Za-z0-9._-]+)#(\d+)")
 BARE_PR = re.compile(r"\bPRs?\s*(#?\d+(?![\w])(?:\s*(?:,|and|&)\s*#?\d+(?![\w]))*)")
 SLUG_RE = re.compile(r"(?<![\w./-])([A-Za-z0-9][A-Za-z0-9-]*)/([A-Za-z0-9._-]*[A-Za-z0-9])(?![\w/-])")
 MACHINE_ENTRY = re.compile(r"^(pr|run):\d+$")
-SETTLED_HEADING_RE = re.compile(r"\bno (open |further )?(decisions?|questions?)\b|\b(none|resolved|answered|decided|settled)\b|已定|已答", re.I)
+# a heading that says it is over: "no decisions needed", "(answered 12-30)", ": none", "Resolved ..."; not
+# "(not yet answered)" and not "needed before this is settled"
+SETTLED_HEADING_RE = re.compile(
+    r"\bno (open |further )?(decisions?|questions?)\b|(?:[(（:：]|\s[-—–])\s*(?:all )?(?:none|resolved|answered|decided|settled)\b"
+    r"|^\s*(?:resolved|answered|decided|settled)\b|已定|已答", re.I)
 NOTHING_RE = re.compile(r"^[-*\s]*(none|n/?a|nothing|无|没有|沒有)( (left|open|yet|so far))?\s*[.。!]?$", re.I)
 
 
@@ -373,10 +377,9 @@ def collect(args):
         thread = aliases.get(ref)
         h = thread_hand.get(thread)
         if h is None:
-            # the item's own ids first, then the tasks its thread links
+            # the item's own ids; only an item that names none goes by the tasks its thread links
             named = ids_in(text, os.path.basename(context))
-            linked = ((by_slug.get(thread) or {}).get("links") or {}).get("tasks") or []
-            h = join(f"next:{ref}", named + [i for i in linked if i not in named])
+            h = join(f"next:{ref}", named or list(((by_slug.get(thread) or {}).get("links") or {}).get("tasks") or []))
         h.where.append(f"next:{ref}")
         h.ask(f"next {ref}", clean(text))
         h.raise_on(item.get("added_at", ""))
@@ -427,15 +430,19 @@ def collect(args):
         elif len(found) < len(wanted):
             pr_note = "Not every named PR could be read."
         for h in hands.values():
+            # `pr:` entries settle a hand only when it waits for nothing else: every entry is a PR, each
+            # of them is merged (a `run:` is never looked at) and no thread or Next item asks anything
+            met = bool(h.entries) and all(
+                re.fullmatch(r"pr:\d+", e) and found.get((args.slug, int(e[3:])), ("",))[0] == "MERGED"
+                for e in h.entries) and not any(s.startswith(("thread ", "next ")) for s, _ in h.asks)
             for key in h.prs:
                 state, when = found.get(key, ("", ""))
                 # A PR that was already merged when the hand was last raised answers nothing, unless the
-                # hand waits for exactly that merge (a `pr:` entry). That one settles the hand only when
-                # nothing else is waited for.
+                # hand waits for exactly that merge (a `pr:` entry).
                 if state not in ("MERGED", "CLOSED"):
                     continue
                 if key in h.entry_prs:
-                    strong = machine_only(h) and not any(s.startswith(("thread ", "next ")) for s, _ in h.asks)
+                    strong = met
                 elif when and when >= h.asked:
                     strong = True
                 else:
