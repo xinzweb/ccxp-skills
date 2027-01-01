@@ -38,3 +38,7 @@ reprioritize.
 - [T20261231-115790](T20261231-115790-scripts-fail-on-stock-macos.md): Scripts fail on stock macOS
 - [T20261231-354631](T20261231-354631-status-probe-and-triage-tools-report-a-wrong-result-as-fact.md): Status, probe and triage tools report a wrong result as fact
 - [T20270101-237186](T20270101-237186-task-hands-what-waits-for-you.md): /task hands lists what waits for you and what to answer first
+- [T20270101-290825](T20270101-290825-wait-pr-settles-wrongly-on-a-stuck-or-partly-registered-chec.md): wait-pr.sh settles wrongly on a stuck or a partly registered check
+- [T20270101-410462](T20270101-410462-the-standup-journal-file-fails-markdown-lint.md): The standup journal file fails markdown lint
+- [T20270101-218383](T20270101-218383-retro-stale-prs-misses-a-pr-merged-before-the-retro.md): The retro's Stale PRs count misses a PR merged before the retro
+- [T20270101-188431](T20270101-188431-pr-gate-cannot-see-a-task-that-the-pr-itself-closes.md): The PR gate cannot see a task that the PR itself closes
