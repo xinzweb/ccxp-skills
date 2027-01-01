@@ -1,12 +1,12 @@
 ---
-status: Design
+status: Done
 estimation: 3
 scheduled: 2026-12-28
 source: owner request, 2027-01-01
 description: Read-only /task hands lists what waits for the owner and which to answer first
-claimed_by: cc1-9f320372:7ca249d7133596a4
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 ---
 
 # T20270101-237186: /task hands lists what waits for you and what to answer first
@@ -49,3 +49,11 @@ claimed_session: 6dc8b215
 ## Done criteria
 
 - [x] `/task hands` is in the verb table, README, HUD help and the persona.
+
+## Closed (2027-01-01)
+
+Shipped: `/task hands`, its script and tests, and the mentions in `/task one`, the persona, README and HUD help. A fresh review found ten defects; they were mended before the merge.
+
+## Skills invoked
+
+- `/task new`, `/pr address`
