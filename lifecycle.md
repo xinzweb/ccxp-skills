@@ -108,6 +108,21 @@ Blocking relationships are recorded on one side only:
 
 **Cascade on completion.** When you complete a task (move it to `dev/JOURNAL/`), `/task sweep` drops it from the `depends_on` of every task that named it. The `lint-tasks` action warns on a `depends_on` id already in `dev/JOURNAL/` (Done) and fails on one that points at no task file at all. The check is board-wide.
 
+## Waiting on the owner: write the question down
+
+An external `depends_on:` entry (`owner-decision`, `human`, `person:<alias>`, `ext:<text>`) says that a task waits, not for what. Whoever sets one that the owner has to answer or act on writes two lines right under the title:
+
+```markdown
+# T<id>: <title>
+
+**Your next step:** <one plain question, understandable without opening the file>
+
+Reply: <the shortest answers that settle it>
+```
+
+- `/task hands` shows the first as the task's question and the second as the short answer. Without them it can only read a "Decision needed" or "Open questions" heading, or says that nobody wrote down what is asked.
+- When the answer is in, change or remove the two lines in the edit that removes the entry.
+
 ## Iteration assignment
 
 The `scheduled: <YYYY-MM-DD>` frontmatter field — always a Monday — is the **only** iteration input: there is no `Iteration:`-by-title field and the iteration/IPM flow has no GitHub Project board dependency (the optional `_session/` Project mirror remains, best-effort and never read back; T20261005-554581, T20261005-639913). The task file is the sole source of truth for which iteration a task belongs to.
