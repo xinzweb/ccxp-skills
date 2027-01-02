@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # UserPromptSubmit hook: tells the model which of the owner's terms (wtf.json, the repo's glossary)
-# appear in the prompt and, when the owner just defined one, how to record it. Read-only: it only runs
+# appear in the prompt and, when the owner just defined one, how to record it. A definition counts only
+# in words the owner typed: a job report, a note or a channel message arrives in the prompt too, and
+# is cut out before `detect` reads it. Read-only: it only runs
 # `terms.sh expand` and `terms.sh detect`; every write stays with the agent and the owner's say-so.
 # Silent (no output, exit 0) when there is nothing to say, jq is missing, or anything fails.
 # Capture hints only appear when the profile has a wtf.json (or a legacy terms.json awaiting migration) or runs ccxp-agent mode by default
@@ -12,13 +14,23 @@ set -uo pipefail
 [ -r "$(dirname "${BASH_SOURCE[0]}")/../_session/profile-dir.sh" ] && . "$(dirname "${BASH_SOURCE[0]}")/../_session/profile-dir.sh"
 
 # Prompt text -> hook output JSON on stdout (or nothing).
+# Prompt on stdin -> what is left of it once the machine-written blocks are gone. A block cut off
+# before its closing tag takes everything behind it with it.
+function terms-typed() {
+  jq -Rrs '
+    gsub("<(?<tag>task-notification|system-reminder|agent-message|teammate-message|ccxp-notes|channel|local-command-stdout|local-command-stderr|bash-stdout|bash-stderr)(\\s[^>]*)?>.*?(</\\k<tag>>|\\z)"; " "; "m")
+    | sub("\\[SYSTEM NOTIFICATION.*"; ""; "m")'
+}
+
 function terms-hook() {
   command -v jq >/dev/null 2>&1 || return 0
-  local json prompt cwd here terms dir ex dt ctx out
+  local json prompt typed cwd here terms dir ex dt ctx out
   json=$(cat)
   prompt=$(jq -r '.prompt // empty' <<<"$json" 2>/dev/null) || return 0
   [[ -n "$prompt" ]] || return 0
   # Only the head of a long prompt is scanned (pasted logs/diffs make `expand` slow; the hook has a 5 s timeout).
+  typed=$(jq -r '.prompt // empty' <<<"$json" 2>/dev/null | terms-typed 2>/dev/null) || typed=""
+  typed="${typed:0:8000}"
   prompt="${prompt:0:8000}"
   cwd=$(jq -r '.cwd // empty' <<<"$json" 2>/dev/null)
   here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -31,7 +43,7 @@ function terms-hook() {
   ctx=(--cwd "${cwd:-$PWD}")
   ex=$(printf '%s' "$prompt" | bash "$terms" expand "${ctx[@]}" - 2>/dev/null) || ex='[]'
   dt='[]'
-  if [[ "$capture" == 1 ]]; then dt=$(printf '%s' "$prompt" | bash "$terms" detect "${ctx[@]}" - 2>/dev/null) || dt='[]'; fi
+  if [[ "$capture" == 1 ]]; then dt=$(printf '%s' "$typed" | bash "$terms" detect "${ctx[@]}" - 2>/dev/null) || dt='[]'; fi
   jq -e 'type == "array"' <<<"$ex" >/dev/null 2>&1 || ex='[]'
   jq -e 'type == "array"' <<<"$dt" >/dev/null 2>&1 || dt='[]'
   [[ "$ex" != '[]' || "$dt" != '[]' ]] || return 0
