@@ -928,6 +928,13 @@ def reopen_issue(num, comment=None):
     gh(["issue", "reopen", str(num), "--repo", REPO])
 
 
+def comment_issue(num, body):
+    log(f"  . comment on issue #{num}")
+    if DRY_RUN:
+        return
+    gh(["issue", "comment", str(num), "--repo", REPO, "--body", body], check=False)
+
+
 def add_label(num, label):
     if DRY_RUN:
         return
@@ -1249,8 +1256,7 @@ def _apply_move(num, old_kind, new_kind, new, sha):
         return 1
     if old_kind == "PARKING" and new_kind == "JOURNAL":
         remove_label(num, PARKED_LABEL)
-        gh(["issue", "comment", str(num), "--repo", REPO,
-            "--body", f"Task moved from PARKING to JOURNAL ({new}) in {sha}."], check=False)
+        comment_issue(num, f"Task moved from PARKING to JOURNAL ({new}) in {sha}.")
         return 1
     return 0
 
