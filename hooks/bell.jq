@@ -52,6 +52,8 @@ def ask($strict):
   # the question is at the end of a line: a very long one is not read whole
   .[-2000:]
   | gsub("\"[^\"]*\"|“[^”]*”"; "\"\"")
+  # nor is a "?" inside inline code
+  | gsub("`[^`\\n]*`"; "``")
   | sentences as $s
   | [range(0; $s | length) as $i | $s[$i]
       | select((bare | test("[?？]$")) and (courtesy | not) and ((($strict | not) and $i == ($s | length) - 1) or cue))
@@ -126,11 +128,13 @@ def stopped($st; $in; $now):
          else 0 end) as $wanted
       | night($now) as $night
       | (if $wanted == 0 or $night or held($st; $wanted; $now) then 0 else $wanted end) as $bells
+      # two bells that night or the minute rule kept back he has not heard
+      | ($wanted == 2 and $bells == 0) as $missed
       | {bells: $bells, state: ($st
           | .turn = ($turn + {done: true, rang: ($bells > 0)})
-          # what was asked at night he has not heard: not recorded, so that it rings in the morning
-          | if $newq and ($night | not) then .asked = (($asked + [$q | sum]) | .[-20:]) else . end
-          | if $w.tail and (($night and $newn) | not) then .seen = ((($st.seen | arr) + $w.refs | unique) | .[-200:]) else . end)}
+          # what was missed is not recorded, so that it rings when a later answer shows it again
+          | if $newq and ($missed | not) then .asked = (($asked + [$q | sum]) | .[-20:]) else . end
+          | if $w.tail and (($missed and $newn) | not) then .seen = ((($st.seen | arr) + $w.refs | unique) | .[-200:]) else . end)}
     end;
 
 # Claude Code itself is waiting for him. One dialog rings once (nothing within 5 s of two bells); the turn's clock starts again, since he is about to answer.

@@ -414,6 +414,28 @@ fresh() { CCXP_BELL_STATE_DIR="$(mktemp -d "$BATS_TEST_TMPDIR/f.XXXXXX")"; expor
   at 1040; notify permission_prompt; [ "$(bells)" = 2 ]
 }
 
+@test "a question or item held by the minute rule rings when a later answer shows it again" {
+  prompt "$(job_note completed)"; stop $'Ok.\n\nNext:\nn1 Old item.'; [ "$(bells)" = 1 ]
+  at 1100; prompt "$(job_note completed)"; stop $'Should I merge it?\n\nNext:\nn1 Old item.'; [ "$(bells)" = 2 ]
+  at 1130; prompt "$(job_note completed)"; stop $'Should I tag it?\n\nNext:\nn1 Old item.'; [ "$(bells)" = 0 ]
+  at 1700; prompt "[idle-wake]"; stop $'Should I tag it?\n\nNext:\nn1 Old item.'; [ "$(bells)" = 2 ]
+  at 1730; prompt "[idle-wake]"; stop $'Same.\n\nNext:\nn1 Old item.\nn2 New item.'; [ "$(bells)" = 0 ]
+  at 2400; prompt "[idle-wake]"; stop $'Same.\n\nNext:\nn1 Old item.\nn2 New item.'; [ "$(bells)" = 2 ]
+}
+
+@test "an item he saw in a quick turn at night does not ring in the morning" {
+  export TZ=UTC
+  at 72000; prompt "go"; at 72100; stop $'Ok.\n\nNext:\nn1 Old item.'; [ "$(bells)" = 1 ]
+  at 84600; prompt "add it"; at 84605; stop $'Added.\n\nNext:\nn1 Old item.\nn2 New item.'; [ "$(bells)" = 0 ]
+  at 118800; prompt "$(job_note completed)"; stop $'Done.\n\nNext:\nn1 Old item.\nn2 New item.'; [ "$(bells)" = 1 ]
+}
+
+@test "a question mark inside inline code asks him nothing; a question that names code does" {
+  prompt "how"; at 1005; stop 'The exit status is in `$?`'; [ "$(bells)" = 0 ]
+  prompt "which pattern"; at 1010; stop 'Use `.*?`.'; [ "$(bells)" = 0 ]
+  prompt "clean up"; at 1015; stop 'Should I delete `old.txt`?'; [ "$(bells)" = 2 ]
+}
+
 # ---- never twice, never from the wrong place -------------------------------------------------------------------------------
 
 @test "a repeated Stop is silent, with or without stop_hook_active" {

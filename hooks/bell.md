@@ -17,11 +17,11 @@ ccxp rings the terminal bell so you can look away. On by default. **Off switch: 
 | Headless (`claude -p`, the SDK, the local lane), detached `claude --bg` jobs, a sub-agent's own answers | none |
 | Anything from 23:00 to 07:00 local time, dialogs included | none |
 
-- **Night**: by the clock of the machine that runs Claude Code. A question or a waiting item that did not ring at night rings when a later answer shows it again.
+- **Night**: by the clock of the machine that runs Claude Code. A question or a waiting item that did not ring, at night or because of the limit below, rings when a later answer shows it again.
 - **At most one signal a minute** in one session: a finished turn or job is silent when a bell rang in the last 60 s. "Needed" wins: two bells still follow one, but a second question within a minute of two bells does not ring. A dialog always rings (Claude Code is blocked until you answer it).
 - **Seconds**: `CCXP_BELL_SECONDS` (default 60) is what counts as a quick answer.
 - **Two bells** are sent about half a second apart, so that they sound as two.
-- **A question to you** (`hooks/bell.jq`): the last line ends with `?` or `？`, or a sentence near the end asks you ("Should I ...?", "需要我...吗？"). Not counted: courtesy ("Anything else?"), text in double quotes or code blocks, the standing lists under the reply. The first `Next:` list a session shows is its starting point, not news. When in doubt it is one bell.
+- **A question to you** (`hooks/bell.jq`): the last line ends with `?` or `？`, or a sentence near the end asks you ("Should I ...?", "需要我...吗？"). Not counted: courtesy ("Anything else?"), text in double quotes, inline code or code blocks, the standing lists under the reply. The first `Next:` list a session shows is its starting point, not news. When in doubt it is not two bells.
 - **One event, one ring**: a repeated Stop is silent, and a wake does not ring again for the same question.
 - **Permission prompts and dialogs** ring when Claude Code says it is waiting: about six seconds after you last typed. A prompt asked for a sub-agent rings too. The turn's clock starts again when the prompt is shown, so your own turn that ends less than 60 s later rings no more: you were just there.
 
