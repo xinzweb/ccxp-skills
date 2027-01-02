@@ -591,3 +591,17 @@ slot_has() { jq -e "$2" "$SD/$1/ledger.json" >/dev/null; }
   run mig --answer next:n1; [ "$status" -eq 2 ]
   [ ! -e "$SD/migration-answers.tsv" ]
 }
+
+@test "apply refuses a review list that an earlier version filled in, until it is written again (T20261231-959746)" {
+  mig --dry-run >/dev/null 2>&1; answer
+  local review
+  review="$(grep -rl '^# Isolation migration review' "$BATS_TEST_TMPDIR" | head -1)"
+  printf 'A slot already filled in is a default from the owner answers or your own answer.\n' >> "$review"
+  run mig --apply
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"earlier version"* ]]
+  mig --dry-run >/dev/null 2>&1
+  grep -q 'filled in by an earlier version' "$review"
+  run mig --apply
+  [ "$status" -eq 0 ]
+}

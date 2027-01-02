@@ -1003,7 +1003,8 @@ _tc_desk() {
 # Is this claimant one of this clone's: the current tree, any of its worktrees, or its claim desk?
 _tc_mine() {
   local root tree
-  [ "$(_tc_claimant_id)" = "$1" ] && return 0
+  [ "$(_tc_decide "$1" "$(_tc_claimant_id)")" = mine ] && return 0
+  _tc_is_legacy_self_claim "$1" "$(claimant_clone_path)" && return 0
   root="$(git worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p')"
   [ -n "$root" ] || return 1
   while IFS= read -r tree; do
@@ -1019,11 +1020,12 @@ _tc_release() {
     if [ "$a" = --mine ]; then mine=1; elif [ -z "$id" ]; then id="$a"; else final="$a"; fi
   done
   final="${final:-Open}"
+  [ -n "$id" ] || { _session_log "usage: task_claim.sh release <task-id> [status] [--mine]"; return 64; }
   file="$(_tc_find_file_anydir "$id")" || { _session_log "task_claim: no task file for $id"; return 2; }
   if [ "$mine" = 1 ]; then
     holder="$(_tc_fm_get "$file" claimed_by)"
     case "$holder" in
-      ""|null|"~") ;;
+      ""|null|none|"~") ;;
       *) _tc_mine "$holder" || { _session_log "task_claim: $id is held by $holder, not by this clone: nothing released (without --mine only when the owner says so)"; return 3; } ;;
     esac
   fi

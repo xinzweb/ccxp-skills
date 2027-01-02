@@ -263,3 +263,28 @@ PY
   [ "$status" -eq 0 ]
   diff <(sed 's/enabled: true/enabled: false/' "$BATS_TEST_TMPDIR/before") "$CCXP_ROUTINES_PROFILE_FILE"
 }
+
+@test "enable and disable change one routine in any layout, never with a second key (T20261231-959746)" {
+  mkdir -p "$(dirname "$CCXP_ROUTINES_PROFILE_FILE")"
+  local f="$CCXP_ROUTINES_PROFILE_FILE" in
+  for in in 'routines: {}' 'routines: null' 'routines: {stopper: {enabled: true}, keeper: {enabled: true}}' '{}' \
+      $'routines:\n  stopper: null # later' $'routines:\r\n  stopper:\r\n    enabled: true\r'; do
+    printf '%s\n' "$in" > "$f"
+    run rr disable stopper
+    [ "$status" -eq 0 ]
+    [ "$(grep -c '^routines' "$f")" -eq 1 ]
+    python3 -I -c 'import sys,yaml; sys.exit(yaml.safe_load(open(sys.argv[1]))["routines"]["stopper"]["enabled"] is not False)' "$f"
+  done
+  [ "$(grep -c $'\r' "$f")" -eq 3 ]
+}
+
+@test "disabling an anchored routine leaves its alias as it was, and the commented file is kept" {
+  mkdir -p "$(dirname "$CCXP_ROUTINES_PROFILE_FILE")"
+  local f="$CCXP_ROUTINES_PROFILE_FILE"
+  printf '# mine\nroutines:\n  stopper: &d\n    enabled: true\n  keeper: *d\n' > "$f"
+  run bash "$RR" --repo "$REPO" disable stopper
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"rewritten without its comments"* ]]
+  python3 -I -c 'import sys,yaml; r=yaml.safe_load(open(sys.argv[1]))["routines"]; sys.exit(not (r["stopper"]["enabled"] is False and r["keeper"]["enabled"] is True))' "$f"
+  grep -q '^# mine' "$f".*.bak
+}

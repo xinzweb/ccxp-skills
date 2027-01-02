@@ -6,10 +6,11 @@ RUN="$REPO_ROOT/check/scripts/throwaway-profile.sh"
 
 @test "inherited profile, ledger and token variables are gone; writes land in the folder" {
   export CLAUDE_CONFIG_DIR="$BATS_TEST_TMPDIR/real" CCXP_LEDGER_FILE="$BATS_TEST_TMPDIR/real/l.json" SLACK_BOT_TOKEN=x
+  export CLAIMANT_STATE_DIR="$BATS_TEST_TMPDIR/real" ENV_FILE="$BATS_TEST_TMPDIR/real/env"
   mkdir -p "$CLAUDE_CONFIG_DIR"
-  run bash "$RUN" "$BATS_TEST_TMPDIR/t" bash -c 'echo hi > "$CLAUDE_CONFIG_DIR/seen"; echo "${CCXP_LEDGER_FILE:-none} ${SLACK_BOT_TOKEN:-none} $HOME"'
+  run bash "$RUN" "$BATS_TEST_TMPDIR/t" bash -c 'echo hi > "$CLAUDE_CONFIG_DIR/seen"; echo "${CCXP_LEDGER_FILE:-none} ${SLACK_BOT_TOKEN:-none} ${CLAIMANT_STATE_DIR:-none} ${ENV_FILE:-none} $HOME"'
   [ "$status" -eq 0 ]
-  [[ "$output" == "none none "*"/t/home" ]]
+  [[ "$output" == "none none none none "*"/t/home" ]]
   [ -f "$BATS_TEST_TMPDIR/t/profile/seen" ]
   [ ! -e "$BATS_TEST_TMPDIR/real/seen" ]
 }
