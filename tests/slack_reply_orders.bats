@@ -105,3 +105,15 @@ sorted() { run bash "$REPLIES" sort C1 < "$THREAD"; }
   grep -q 'replies.sh mark' "$REPO_ROOT/drive/SKILL.md"
   grep -q 'replies.sh mark' "$REPO_ROOT/ccxp/SKILL.md"
 }
+
+# an order that a run read but did not act on must come back (T20261231-283962)
+@test "skills: an order is marked handled only once it was carried out or filed" {
+  local phase
+  phase="$(sed -n '/^### Phase 0.5/,/^### Phase 1:/p' "$REPO_ROOT/drive/SKILL.md")"
+  [[ "$phase" == *"only once it was carried out or filed"* ]]
+  [[ "$phase" == *"stays open"* ]]
+  [[ "$phase" != *'Mark every `order` read'* ]]
+  grep -q 'only once it was carried out or filed' "$REPO_ROOT/slack/verbs/replies.md"
+  grep -q 'only once it was carried out or filed' "$REPO_ROOT/ccxp/SKILL.md"
+  ! grep -q 'mark all of them, the overridden too' "$REPO_ROOT/ccxp/SKILL.md"
+}

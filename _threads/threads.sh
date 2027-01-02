@@ -26,7 +26,10 @@
 #                            unresolved entries are always kept
 # File: --file F, else $THREADS_FILE, else .claude/state/drive-threads.json of the clone's MAIN working
 # tree (T20261230-160769): a linked worktree writes and reads the same file as the clone, and releasing
-# the worktree does not lose the record. Outside git: relative to the current directory.
+# the worktree does not lose the record. Outside git: relative to the current directory. In a submodule git lists
+# the git directory as the main "worktree": the file is the one in the submodule's checkout, and entries an
+# earlier version wrote under the git directory are read too; the next write folds them in and renames that
+# file to *.folded.
 # --dry-run: print what would be written to stdout, leave the file untouched.
 # Writes are atomic (temp file in the same directory + mv). A malformed file is
 # NEVER modified: exit 4. A missing file is created by `add` only.
@@ -39,14 +42,32 @@ _TH_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../_date/date.sh
 source "$_TH_DIR/../_date/date.sh"
 
-# th_default_file: the state file of the main working tree (a bare repo's first entry has no checkout)
-function th_default_file() {
-  local root
+# th_main_root: the main working tree (empty: none, or outside git); a bare repo's first entry has no checkout.
+function th_main_root() {
   # awk reads the whole list: leaving early breaks the pipe once the list is long, and pipefail drops the answer
-  root="$(git worktree list --porcelain 2>/dev/null | awk 'NR==1 && /^worktree /{w=substr($0,10)} !past && $0=="bare"{w=""} NF==0{past=1} END{print w}')" || root=""
-  printf '%s.claude/state/drive-threads.json' "${root:+$root/}"
+  git worktree list --porcelain 2>/dev/null | awk 'NR==1 && /^worktree /{w=substr($0,10)} !past && $0=="bare"{w=""} NF==0{past=1} END{print w}' || true
 }
-TH_FILE="${THREADS_FILE:-$(th_default_file)}"
+
+# th_checkout <dir>: for a submodule's git directory, its checkout (core.worktree); empty for anything else
+function th_checkout() {
+  local wt
+  [[ -f "$1/HEAD" && -f "$1/config" ]] || return 0
+  wt="$(git config --file "$1/config" --get core.worktree 2>/dev/null)" || return 0
+  (cd "$1" && cd "$wt" && pwd -P) 2>/dev/null || true
+}
+
+# th_default_files: sets TH_FILE, and TH_ALSO (a second place to read; "" outside a submodule)
+function th_default_files() {
+  local root wt
+  root="$(th_main_root)"; TH_ALSO=""
+  if [[ -n "$root" ]]; then
+    wt="$(th_checkout "$root")"
+    [[ -z "$wt" ]] || { TH_ALSO="$root/.claude/state/drive-threads.json"; root="$wt"; }
+  fi
+  TH_FILE="${root:+$root/}.claude/state/drive-threads.json"
+}
+TH_ALSO=""
+if [[ -n "${THREADS_FILE:-}" ]]; then TH_FILE="$THREADS_FILE"; else th_default_files; fi
 TH_DRY=0
 
 function th_die() { echo "threads.sh: $*" >&2; return "${2:-2}"; }
@@ -60,17 +81,30 @@ function th_arg() {
 
 function th_now_iso() { d_fmt "$(d_now_epoch)" %Y-%m-%dT%H:%M:%SZ; }
 
-# th_load -> prints the state JSON ("{}" when the file does not exist);
+# th_load_one <file> -> prints its JSON ("{}" when the file does not exist);
 # returns 4 when the file is not a JSON object.
-function th_load() {
+function th_load_one() {
   # A missing or zero-byte file is an empty state, not a malformed one.
-  if [[ ! -s "$TH_FILE" ]]; then echo '{}'; return 0; fi
-  if ! jq -e 'type == "object" and ([.[] | type == "object"] | all)' "$TH_FILE" >/dev/null 2>&1; then
-    echo "threads.sh: $TH_FILE is not a JSON object of objects; refusing to modify it" >&2
+  if [[ ! -s "$1" ]]; then echo '{}'; return 0; fi
+  if ! jq -e 'type == "object" and ([.[] | type == "object"] | all)' "$1" >/dev/null 2>&1; then
+    echo "threads.sh: $1 is not a JSON object of objects; refusing to modify it" >&2
     return 4
   fi
-  cat "$TH_FILE"
+  cat "$1"
 }
+
+# th_load -> the state of both places, one entry per key: the later escalation wins, and of the same one the resolved copy.
+function th_load() {
+  local a b
+  a="$(th_load_one "$TH_FILE")" || return 4
+  if [[ -z "$TH_ALSO" || ! -s "$TH_ALSO" ]]; then printf '%s\n' "$a"; return 0; fi
+  b="$(th_load_one "$TH_ALSO")" || return 4
+  printf '%s\n%s\n' "$a" "$b" | jq -s 'def rank: [(.sent_at // "" | tostring), (if .resolved == true then 1 else 0 end)];
+    reduce (.[1] | to_entries[]) as $e (.[0];
+      if (has($e.key) | not) or (($e.value | rank) > (.[$e.key] | rank)) then .[$e.key] = $e.value else . end)'
+}
+
+function th_exists() { [[ -f "$TH_FILE" || ( -n "$TH_ALSO" && -f "$TH_ALSO" ) ]]; }
 
 # th_store <json> — atomic write (or dry-run echo).
 function th_store() {
@@ -78,7 +112,11 @@ function th_store() {
   if [[ "$TH_DRY" == 1 ]]; then printf '%s\n' "$json"; return 0; fi
   mkdir -p "$(dirname "$TH_FILE")"
   tmp="$(mktemp "$(dirname "$TH_FILE")/.drive-threads.XXXXXX")"
-  if printf '%s\n' "$json" > "$tmp" && mv "$tmp" "$TH_FILE"; then return 0; fi
+  if printf '%s\n' "$json" > "$tmp" && mv "$tmp" "$TH_FILE"; then
+    # the second place is in the file just written; left there, a pruned entry would come back from it
+    [[ -z "$TH_ALSO" || ! -f "$TH_ALSO" ]] || mv "$TH_ALSO" "$TH_ALSO.folded"
+    return 0
+  fi
   command -v trash >/dev/null 2>&1 && trash "$tmp" 2>/dev/null || true
   return 1
 }
@@ -118,7 +156,7 @@ function th_resolve() {
       *) th_die "resolve: unknown argument: $1"; return 2 ;;
     esac
   done
-  [[ -f "$TH_FILE" ]] || return 3
+  th_exists || return 3
   at="${at:-$(th_now_iso)}"
   state="$(th_load)" || return $?
   jq -e --arg k "$key" 'has($k) and (.[$k].resolved != true)' <<<"$state" >/dev/null || return 3
@@ -139,7 +177,7 @@ function th_fix_ref() {
     esac
   done
   [[ -n "$channel" && -n "$ts" ]] || { th_die "fix-ref needs --channel and --ts"; return 2; }
-  [[ -f "$TH_FILE" ]] || return 3
+  th_exists || return 3
   state="$(th_load)" || return $?
   jq -e --arg k "$key" 'has($k)' <<<"$state" >/dev/null || return 3
   th_store "$(jq --arg k "$key" --arg c "$channel" --arg t "$ts" \
@@ -155,7 +193,7 @@ function th_list() {
       *) th_die "list: unknown argument: $1"; return 2 ;;
     esac
   done
-  [[ -s "$TH_FILE" ]] || return 0
+  th_exists || return 0
   state="$(th_load)" || return $?
   jq -r --argjson only "$only" --argjson full "$full" 'to_entries[]
     | select($only == 0 or .value.resolved != true)
@@ -173,7 +211,7 @@ function th_prune() {
       *) th_die "prune: unknown argument: $1"; return 2 ;;
     esac
   done
-  [[ -f "$TH_FILE" ]] || return 3
+  th_exists || return 3
   state="$(th_load)" || return $?
   cutoff="$(d_ago "$days")" || return 2
   out="$(jq --arg cutoff "$cutoff" \
@@ -187,7 +225,7 @@ function th_prune() {
 function th_main() {
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      --file) TH_FILE="$(th_arg "$@")"; shift 2 ;;
+      --file) TH_FILE="$(th_arg "$@")"; TH_ALSO=""; shift 2 ;;
       --dry-run) TH_DRY=1; shift ;;
       *) break ;;
     esac

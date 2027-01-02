@@ -5,7 +5,7 @@
 #   session.sh migrate-isolation --dry-run    classify every row, print the table, write <sessions>/migration-review.md
 #                                             (the unplaced rows, each with a `slot:` answer to fill in). Writes nothing else.
 #   session.sh migrate-isolation --answer <key> <slot|skip>
-#                                             record one answer verbatim (thread:<slug>, next:<ref>, parked:<id>, done:<i>:<ref>, running:<job>),
+#                                             record one answer verbatim (thread:<slug>, next:<ref>, parked:<id>, done:<i>:<ref>, running:<job>, queued:<job>),
 #                                             under a lock; kept in the review file and <sessions>/migration-answers.tsv, and it wins over the
 #                                             classifier on every later dry-run, questions and apply (T20261213-256493)
 #   session.sh migrate-isolation --apply      back up, write <sessions>/<label>/ledger.json per slot, write the flag
@@ -314,7 +314,7 @@ function mig_plan() {
   done < <(jq -r '(.threads // [])[] | select(type == "object" and (.slug | strings))
     | ["thread:" + .slug, .slug, (.repo // ""), (.briefing // ""),
        ([.title, .question, ((.links // {}).tasks // [] | map(strings) | join(" ")), ((.links // {}).prs // [] | map(strings) | join(" "))] | map(strings) | join(" "))] | map(tostring | gsub("[\n\r\u001f]"; " ")) | join("\u001f")' "$MIG_LEG")
-  for kind in running next parked "done"; do
+  for kind in running queued next parked "done"; do
     while IFS=$MIG_US read -r key disp repo sl c1 c2 text thr; do
       [[ -n "$key" ]] || continue
       mig_classify "$key" "$repo" "$sl" "$c1" "$c2" "$text"
@@ -327,6 +327,9 @@ function mig_plan() {
       if $kind == "running" then (.running // [])[] | select(type == "object")
         | ["running:" + (.job | tostring), "r" + (.job | tostring), (.repo // ""), (.session_label // ""), (.context // ""), (.prompt // ""),
            ([.title, .task, .agent] | map(strings) | join(" ")), (.thread // "")]
+      elif $kind == "queued" then (.queued // [])[] | select(type == "object" and (.job | type) == "number")
+        | ["queued:" + (.job | tostring), "q" + (.job | tostring), (.repo // ""), (.session_label // ""), (.context // ""), (.prompt // ""),
+           ([.title, .task, .agent] | map(strings) | join(" ")), ""]
       elif $kind == "next" then (.next // [])[] | select(type == "object" and (.ref | strings))
         | ["next:" + .ref, .ref, (.repo // ""), "", (.context // ""), "", (.text // ""), ""]
       elif $kind == "parked" then (.parked // [])[] | select(type == "object" and (.id | strings))
@@ -493,11 +496,12 @@ function mig_build_slot() {
     def strip: del(.session, .session_label);
     def num($s): ($s | ltrimstr("n") | ltrimstr("r") | ltrimstr("k") | ltrimstr("s") | tonumber? // 0);
     ($base.ref_counters // {}) as $bc
-    | ([($base.lifetime_jobs // 0)] + [($base.running // [])[].job] | max) as $j0
+    | ([($base.lifetime_jobs // 0)] + [($base.running // [])[].job, ($base.queued // [])[].job] | max) as $j0
     | ([($bc.n // 0)] + [($base.next // [])[].ref | num(.)] | max) as $n0
     | ([($bc.k // 0)] + [($base.parked // [])[].id | num(.)] | max) as $k0
     | ([($L.running // [])[] | select(type == "object" and mine("running:" + (.job | tostring)))]) as $r
     | ([($L.next // [])[] | select(type == "object" and (.ref | strings) and mine("next:" + .ref))]) as $n
+    | ([($L.queued // [])[] | select(type == "object" and (.job | type) == "number" and mine("queued:" + (.job | tostring)))]) as $q
     | ([($L.parked // [])[] | select(type == "object" and (.id | strings) and mine("parked:" + .id))]) as $k
     | ([($L.done // []) | to_entries[] | select(.value | type == "object") | select(mine("done:" + (.key | tostring) + ":" + (.value.ref // "done"))) | .value]) as $d
     | ([($L.threads // [])[] | select(type == "object" and (.slug | strings) and mine("thread:" + .slug))]) as $t
@@ -505,6 +509,8 @@ function mig_build_slot() {
     | ($t | map(.slug)) as $tslugs
     | (if $verb == 1 then ($r | map({old: .job, new: .job, row: .}))
        else ($r | to_entries | map({old: .value.job, new: ($j0 + .key + 1), row: .value})) end) as $rm
+    | (if $verb == 1 then ($q | map({old: .job, new: .job, row: .}))
+       else ($q | to_entries | map({old: .value.job, new: ($j0 + ($r | length) + .key + 1), row: .value})) end) as $qm
     | (if $verb == 1 then ($n | map({old: .ref, new: .ref, row: .}))
        else ($n | to_entries | map({old: .value.ref, new: ("n" + (($n0 + .key + 1) | tostring)), row: .value})) end) as $nm
     | (if $verb == 1 then ($k | map({old: .id, new: .id, row: .}))
@@ -538,17 +544,62 @@ function mig_build_slot() {
     | .updated_at = $now
     | .running = ((.running // []) + $r1 | sort_by(.job))
     | .next = ((.next // []) + $n1)
+    | (if ($qm | length) > 0 then .queued = ((.queued // []) + ($qm | map(. as $m | $m.row + {job: $m.new} | strip))) else . end)
     | .parked = ((.parked // []) + $k1)
     | .done = ((.done // []) + ($d | map(strip)))
     | .threads = ((.threads // []) + $t1)
     | .aliases = ((.aliases // {}) + $al)
-    | .lifetime_jobs = (if $verb == 1 then ([($L.lifetime_jobs // 0), ((.running // []) | map(.job) | max // 0)] | max)
-                        else ([($base.lifetime_jobs // 0), ((.running // []) | map(.job) | max // 0)] | max) end)
+    | (((.running // []) + (.queued // [])) | map(.job) | max // 0) as $top
+    | .lifetime_jobs = (if $verb == 1 then ([($L.lifetime_jobs // 0), $top] | max) else ([($base.lifetime_jobs // 0), $top] | max) end)
     | .ref_counters = (if $verb == 1 then (($L.ref_counters // {}) | {n: (.n // 0), s: (.s // 0), k: (.k // 0)})
         else {n: ([$n0, ((.next // []) | map(.ref | num(.)) | max // 0)] | max),
               s: ([($bc.s // 0), ((.aliases // {}) | keys | map(select(startswith("s")) | num(.)) | max // 0)] | max),
               k: ([$k0, ((.parked // []) | map(.id | num(.)) | max // 0)] | max)} end)
+    | .moved_jobs = (($rm | map({old, new, queued: false})) + ($qm | map({old, new, queued: true, prompt: (.row.prompt // "")})))
   '
+}
+
+# A queued job moves only whole: a row this script can read, with its saved prompt on disk. Rows the answers skip stay in the
+# old file with their prompts.
+function mig_queued_ok() {
+  local n p bad=0
+  if ! jq -e '(.queued // []) | type == "array" and all(.[]; type == "object" and (.job | type) == "number")' "$MIG_LEG" >/dev/null 2>&1; then
+    mig_err "the old ledger has a queued job that cannot be read; fix or remove it in $MIG_LEG first"; return 1
+  fi
+  while IFS=$'\t' read -r n p; do
+    [[ -n "$n" ]] || continue
+    jq -e --arg k "queued:$n" 'has($k)' <<<"$MIG_ASG" >/dev/null 2>&1 || continue
+    p="$(mig_expand "$p")"
+    [[ -f "$p" && -r "$p" ]] || { mig_err "queued r$n has no saved prompt (${p:-none}); restore the file or drop it (ledger.sh queue drop $n)"; bad=1; }
+  done < <(jq -r '(.queued // [])[] | "\(.job)\t\(.prompt // "")"' "$MIG_LEG")
+  return "$bad"
+}
+
+# The files that hang off a job number go to the slot under the job's new number: a queued job's saved prompt, and each
+# job's acceptance checks and local tries. A different file already there is kept aside first. Prints the slot ledger with
+# the prompt paths of the copies.
+function mig_job_files() { # <slot-ledger-json> <slot-file> <ts>
+  local f="$1" old new queued p ext from to stored
+  while IFS=$'\t' read -r old new queued p; do
+    [[ -n "$old" ]] || continue
+    p="$(mig_expand "$p")"
+    for ext in prompt checks tries; do
+      if [[ "$ext" == prompt ]]; then
+        [[ "$queued" == true && "$p" == "$(dirname "$MIG_LEG")/ccxp-prompts/"* ]] || continue
+        from="$p"; to="$(dirname "$2")/prompts/$new.md"
+      else from="$MIG_LEG.$ext/$old.json"; to="$2.$ext/$new.json"; fi
+      [[ -f "$from" ]] || continue
+      ( umask 077; mkdir -p "$(dirname "$to")" ) 2>/dev/null || return 1
+      [[ ! -e "$to" ]] || cmp -s "$from" "$to" || mv "$to" "$to.bak-$3-$$" || return 1
+      cp -p "$from" "$to" || return 1
+      [[ "$ext" == prompt ]] || continue
+      stored="$to"
+      # shellcheck disable=SC2016 # the stored form is the literal text ${CLAUDE_CONFIG_DIR}
+      [[ "$to" != "$MIG_PROFILE/"* ]] || stored='${CLAUDE_CONFIG_DIR}/'"${to#"$MIG_PROFILE/"}"
+      f="$(jq -c --argjson n "$new" --arg p "$stored" '.queued |= map(if .job == $n then .prompt = $p else . end)' <<<"$f")" || return 1
+    done
+  done < <(jq -r '.moved_jobs[] | [.old, .new, .queued, (.prompt // "")] | @tsv' <<<"$f")
+  jq -c 'del(.moved_jobs)' <<<"$f"
 }
 
 function mig_flag_json() { # <complete true|false> <renamed-json> <slots-json> <slotfiles-json>
@@ -620,6 +671,7 @@ function mig_apply_locked() {
     return 3
   fi
   jq -e . "$MIG_LEG" >/dev/null 2>&1 || { mig_err "cannot read $MIG_LEG"; return 3; }
+  mig_queued_ok || return 3
   MIG_SKIPPED="$(printf '%s' "$MIG_PLAN" | awk -F"$MIG_US" 'NF >= 7' | wc -l | tr -d ' ')"
   slots="$(jq -r '[.[]] | unique | .[]' <<<"$MIG_ASG")"
   MIG_SKIPPED=$(( MIG_SKIPPED - $(jq 'length' <<<"$MIG_ASG") ))
@@ -645,15 +697,21 @@ function mig_apply_locked() {
       cp -p "$slotf" "$slotf.bak-$ts-$$" 2>/dev/null || { mig_fail "$ts" "cannot back up $slotf"; return 1; }
     fi
     MIG_WRITTEN+="$slotf"$'\n'
-    nrows="$(jq '[(.running // []), (.next // []), (.parked // []), (.threads // [])] | map(length) | add' <<<"$base")"
+    nrows="$(jq '[(.running // []), (.queued // []), (.next // []), (.parked // []), (.threads // [])] | map(length) | add' <<<"$base")"
     [[ "$slot" == "$keeper" && "$nrows" == 0 && "$(jq '(.lifetime_jobs // 0) + ((.ref_counters // {}) | (.n // 0) + (.s // 0) + (.k // 0))' <<<"$base")" == 0 ]] && verb=1
     f="$(mig_build_slot "$slot" "$verb" <<<"$base")" && [[ -n "$f" ]] \
       || { mig_fail "$ts" "could not build the ledger for slot $slot; every slot file of this run was put back"; return 1; }
+    f="$(mig_job_files "$f" "$slotf" "$ts")" && [[ -n "$f" ]] \
+      || { mig_fail "$ts" "could not copy the job files of slot $slot; every slot file of this run was put back"; return 1; }
+    # every queued job assigned to this slot is in the ledger about to be written
+    jq -e --argjson had "$(jq '(.queued // []) | length' <<<"$base")" --argjson want "$(jq --arg s "$slot" '[to_entries[] | select(.value == $s and (.key | startswith("queued:")))] | length' <<<"$MIG_ASG")" \
+      '((.queued // []) | length) == $had + $want' <<<"$f" >/dev/null 2>&1 \
+      || { mig_fail "$ts" "slot $slot would lose a queued job; every slot file of this run was put back"; return 1; }
     mig_write_atomic "$slotf" "$f" || { mig_fail "$ts" "cannot write $slotf"; return 1; }
     # normalize and render ledger.md through the real writer (a no-op counter set); then check the row counts
     CCXP_LEDGER_FILE="$slotf" bash "$_MIG_LEDGER_SH" set-counter n "$(jq '.ref_counters.n' <<<"$f")" >/dev/null 2>&1 || mig_err "warning: could not render $slotdir/ledger.md"
-    jq -e --argjson want "$(jq -c '{r: (.running | length), n: (.next | length), k: (.parked | length), t: (.threads | length)}' <<<"$f")" \
-      '{r: (.running | length), n: (.next | length), k: (.parked | length), t: (.threads | length)} == $want' "$slotf" >/dev/null 2>&1 \
+    jq -e --argjson want "$(jq -c '{r: (.running | length), q: ((.queued // []) | length), n: (.next | length), k: (.parked | length), t: (.threads | length)}' <<<"$f")" \
+      '{r: (.running | length), q: ((.queued // []) | length), n: (.next | length), k: (.parked | length), t: (.threads | length)} == $want' "$slotf" >/dev/null 2>&1 \
       || { mig_fail "$ts" "slot $slot failed the row-count check after writing; every slot file of this run was put back (backup: $MIG_BACKUP)"; return 1; }
     files="$(jq -c --arg f "$slotf" --arg b "$slotf.bak-$ts-$$" --arg sum "$(cksum < "$slotf")" '. + [{file: $f, bak: $b, sum: $sum}]' <<<"$files")"
     cnt="$(jq --arg s "$slot" '[.[] | select(. == $s)] | length' <<<"$MIG_ASG")"

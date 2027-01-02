@@ -1,12 +1,12 @@
 ---
-status: Design
+status: Done
 estimation: 1
 source: self-check 2026-12-31
 type: bug
 description: "Bus notes, queued jobs, ledger rows and owner orders can be lost"
-claimed_by: cc1-9f320372:34fd35aa71fc6383
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-28
 ---
 
@@ -37,3 +37,35 @@ scheduled: 2026-12-28
 ## Test that is red today
 
 - BATS: a slot merge with a queued ledger job refuses or carries it; a ledger with one wrong-typed field survives the next write; a killed bus delivery leaves the note unread.
+
+## Checked again on main (2027-01-01, at c3560f91), and mended
+
+| Finding | On main before this change | Now |
+| --- | --- | --- |
+| A bus note marked seen before it is printed | still there (two takes with no print: the second saw a duplicate) | mended: ids are recorded after the print |
+| `merge-slot` leaves queued jobs behind | still there ("verified", target queue empty) | mended: queued jobs move with prompt, order, flags and checks, or the merge is refused; the check counts them |
+| `migrate-isolation` drops queued jobs | still there (0 queued rows in any slot, "skipped rows: 0") | mended: queued rows are planned, placed, copied and counted |
+| One wrong-typed field empties the ledger | still there (also: rows and keys the script did not know were dropped by a write; decisions, authz and lessons had forms of it) | mended, see below |
+| Drive marks every order handled on read | still there (skill text) | mended: handled only once carried out or filed (`drive`, `ccxp`, `/slack replies`) |
+| Long worktree list moves the thread file | already mended by 6df25d45 | no change |
+| Thread file in a submodule | still there | mended: the checkout again; entries in both places are read |
+
+## Release notes
+
+- A bus note stays unread until it has been shown: a delivery that is stopped, killed or cannot print offers it again.
+- Merging session slots and the one-time ledger migration take queued jobs with them, or say why they will not. A queued job may get a new number; the output lists old and new.
+- One bad value in the ledger no longer empties it. Rows the script cannot read are kept under `unread` in the ledger file, with a warning. A ledger file that cannot be read at all is renamed to `<name>.unreadable-<time>-<pid>` with a message, never overwritten.
+- The decisions and authorization files keep fields they do not know; one bad line in the lessons file hides no other lesson.
+- An owner's order that a run reads but does not carry out or file is offered again next time.
+- In a submodule, open escalations are visible again.
+
+## Test plan
+
+- New or extended BATS, each red before the change: `tests/bus.bats`, `tests/session_merge_slot.bats`, `tests/session_migrate_isolation.bats`, `tests/ledger_robust.bats`, `tests/threads.bats`, `tests/slack_reply_orders.bats` (the last checks skill text).
+- Speed on a made-up ledger of 376 KB, old and new script in turns: `show`, `reply`, `start`, `next add`, `next done`, `finish` all within 5% (writes slightly faster: one jq run reads, changes and writes).
+
+## Left as it is
+
+- A kill between the print of a bus note and the record of its id (a few milliseconds) can show that note twice.
+- The decisions and authorization files were already refused, not renamed, when unreadable; that stays.
+- `_threads/threads.sh` still refuses a state file with a malformed entry as a whole.

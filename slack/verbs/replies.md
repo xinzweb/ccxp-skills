@@ -119,7 +119,7 @@ stale channel_id either — normal escalation-thread reads (using the
    - Write the corrected values back: `bash <skills-root>/slack-check-reply/scripts/fix-ref.sh <key> <channel_id> <message_ts>` (exit 3 = key absent; never hand-edit the file)
    - Retry `slack_read_thread`
 
-5. **Mark what was worked.** Once an order is carried out or recorded (directive written down, follow-up task filed), by this run or by the caller:
+5. **Mark what was worked.** An order is handled only once it was carried out or filed (directive written down, follow-up task filed), by this run or by the caller; reading or reporting it is not enough. Then:
    - `bash <skills-root>/slack-check-reply/scripts/replies.sh mark <channel_id> <ts>...` — every worked `order` line; the next run reads it as `handled` and files nothing twice.
    - An escalation thread's decision: also `bash <skills-root>/_threads/threads.sh resolve <key> --resolution "<directive>"` (exit 3 = absent or already resolved).
    - A reply this session posts into one of these threads itself ends with `(session post)`; also mark its `ts`.

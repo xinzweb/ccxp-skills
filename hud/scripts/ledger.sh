@@ -273,49 +273,123 @@ LEDGER_JQ_PATHS='def pb: ($P | rtrimstr("/"));
     | (if has("decisions") then .decisions |= map(.context |= f) else . end);
 '
 
-# Current ledger, normalized to v3; defaults when missing/corrupt. Reads old shapes too.
-ledger-read() {
-  local f out; f=$(ledger-file)
-  out=$(jq -c --arg P "${CCXP_PROFILE_DIR:-}" "$LEDGER_JQ_PATHS$LEDGER_JQ_SCOPE"'if type == "object" then . else {} end
+# The one normalizer (jq `norm`): the ledger normalized to v3, old shapes included. A value of the wrong type reads as
+# missing and costs only itself: lists and fields are tried one by one, so one bad value never empties the ledger. A row
+# with no usable key (job, ref, id, slug) is not read; a write keeps it under "unread" (LEDGER_JQ_KEEP).
+LEDGER_JQ_NORM='def arr: if type == "array" then .[] else empty end;
+  def jobno: (numbers), (strings | tonumber?);
+  def counter($c; $p; rows): ($c[$p] | jobno) // (if $c[$p] == null then 0 else ([rows | strings | ltrimstr($p) | tonumber?] | max // 0) end);
+  def norm:
+    if type == "object" then . else error("not a ledger") end
     | {schema: 4,
        updated_at: (.updated_at | strings // ""),
-       lifetime_jobs: (.lifetime_jobs | numbers // 0),
-       running: [(.running // [])[] | select(type == "object")
-                 | {job: (.job | numbers // 0), title: (.title | strings // ""), context: (.context | strings // ""),
+       lifetime_jobs: ((.lifetime_jobs | jobno) // (if .lifetime_jobs == null then 0 else ([((.running | arr), (.queued | arr)) | objects | .job | jobno] | max // 0) end)),
+       running: [(.running | arr) | select(type == "object") | (.job | jobno) as $j
+                 | {job: $j, title: (.title | strings // ""), context: (.context | strings // ""),
                   prompt: (.prompt | strings // ""), sha: (.sha | strings // ""), started_on: (.started_on | strings // ""), agent: (.agent | strings // ""), flags: (.flags | strings // ""),
                   task: (.task | strings // ""), no_task: (.no_task | strings // ""), thread: (.thread | strings // ""),
                   resumed: (.resumed | numbers // 0), started_at: (.started_at | strings // "")} + sc(["repo", "session", "session_label"]) + al
                  + (if (.no_checks | strings // "") != "" then {no_checks} else {} end)],
-       queued: [(.queued // [])[] | select(type == "object" and (.job | numbers))
-                | {job, title: (.title | strings // ""), context: (.context | strings // ""), prompt: (.prompt | strings // ""), agent: (.agent | strings // ""),
+       queued: [(.queued | arr) | select(type == "object") | (.job | jobno) as $j
+                | {job: $j, title: (.title | strings // ""), context: (.context | strings // ""), prompt: (.prompt | strings // ""), agent: (.agent | strings // ""),
                    flags: (.flags | strings // ""), task: (.task | strings // ""), no_task: (.no_task | strings // ""),
                    queued_at: (.queued_at | strings // ""), queued_on: (.queued_on | strings // "")} + sc(["repo", "session", "session_label"])
                    + (if (.resumed | numbers // 0) > 0 then {resumed} else {} end)
                    + (if (.no_checks | strings // "") != "" then {no_checks} else {} end)],
-       next: [((.next // []) + (.inputs // []) + (.actions // []))[]
-              | select(type == "object" and (.ref | strings))
+       next: [((.next | arr), (.inputs | arr), (.actions | arr))
+              | select(type == "object" and (.ref | type) == "string")
               | {ref, text: (.text | strings // ""), context: (.context | strings // ""), added_at: (.added_at | strings // "")} + sc(["repo"]) + al],
-       done: [(.done // [])[] | select(type == "object" and (.ref | strings))
+       done: [(.done | arr) | select(type == "object" and (.ref | type) == "string")
               | {ref, text: (.text | strings // ""), context: (.context | strings // ""), closed_at: (.closed_at | strings // "")} + sc(["repo"])],
-       parked: [(if (.parked | type) == "array" then .parked else [(.parked_ids // [])[]] end)[]
+       parked: [(if (.parked | type) == "array" then .parked else .parked_ids end | arr)
                 | (if type == "string" then {id: .} elif type == "object" then . else {} end)
-                | select(.id | strings)
+                | select(.id | type == "string")
                 | {id, context: (.context | strings // "")} + (if (.title | strings // "") != "" then {title} else {} end) + sc(["repo"]) + al],
-       threads: [(.threads // [])[] | select(type == "object" and (.slug | strings))
+       threads: [(.threads | arr) | select(type == "object" and (.slug | type) == "string")
                  | (.links | if type == "object" then . else {} end) as $l
                  | {slug, title: (.title | strings // ""),
-                    state: (if (.state | strings // "open") | IN("open", "waiting-on-you", "parked", "closed") then .state // "open" else "open" end),
+                    state: (if (.state | strings // "open") | IN("open", "waiting-on-you", "parked", "closed") then (.state | strings // "open") else "open" end),
                     question: (.question | strings // ""), question_ref: (.question_ref | strings // ""), question_at: (.question_at | strings // ""),
-                    links: {tasks: [($l.tasks // [])[] | strings], prs: [($l.prs // [])[] | strings],
-                            jobs: [($l.jobs // [])[] | numbers], decisions: [($l.decisions // [])[] | strings]},
+                    links: {tasks: [($l.tasks | arr) | strings], prs: [($l.prs | arr) | strings],
+                            jobs: [($l.jobs | arr) | numbers], decisions: [($l.decisions | arr) | strings]},
                     briefing: (.briefing | strings // ""), created_at: (.created_at | strings // ""), updated_at: (.updated_at | strings // "")} + sc(["repo"])],
        aliases: (.aliases | if type == "object" then with_entries(select(.value | type == "string")) else {} end),
-       ref_counters: ((.ref_counters | if type == "object" then . else {} end) as $c
-                      | {n: ($c.n | numbers // 0), s: ($c.s | numbers // 0), k: ($c.k | numbers // 0)})}
+       ref_counters: ((.ref_counters | if type == "object" then . elif . == null then {} else {n: "?", s: "?", k: "?"} end) as $c
+                      | {n: counter($c; "n"; ((.next | arr), (.done | arr)) | objects | .ref),
+                         s: counter($c; "s"; .aliases | objects | keys_unsorted[]),
+                         k: counter($c; "k"; (.parked | arr) | if type == "object" then .id else . end)})}
     | (if (.queued | length) == 0 then del(.queued) else . end)
     | .schema = (if scoped then 5 else 4 end)
-    | mp(xp)' \
-    "$f" 2>/dev/null) || out=""
+    | mp(xp);
+'
+
+# What a write keeps of the file it replaces: fields this script does not know, values it could not read and the change
+# did not touch, and (under "unread") rows with no usable key and lists of the wrong type. `keep($file; $read; $changed)`,
+# the last two in stored form, gives {out, setaside}.
+LEDGER_JQ_KEEP='def rowkey($l):
+    if $l == "parked" and type == "string" then .
+    elif type != "object" then empty
+    elif $l == "running" or $l == "queued" then (.job | jobno)
+    elif $l == "parked" then (.id | strings)
+    elif $l == "threads" then (.slug | strings)
+    else (.ref | strings) end;
+  def keepv($r; $n; $m):
+    if ($r | type) == "object" and ($n | type) == "object" and ($m | type) == "object" then
+      if $r == $n then $m else
+        reduce ($r | keys_unsorted[]) as $k ($m;
+          if ($n | has($k)) then
+            if $n[$k] != $r[$k] and ($m | has($k)) then .[$k] = keepv($r[$k]; $n[$k]; $m[$k]) else . end
+          elif ($m | has($k)) then .
+          else .[$k] = $r[$k] end) end
+    elif $m == $n then $r
+    else $m end;
+  def splitrows($R; $l):
+    (if $l == "next" then [$R.next, $R.inputs, $R.actions]
+     elif $l == "parked" then
+       (if ($R.parked | type) == "array" then [$R.parked]
+        else [$R.parked_ids, ($R.parked | if type == "number" then null else . end)] end)
+     else [$R[$l]] end) as $lists
+    | reduce $lists[] as $v ({rows: [], unread: []};
+        if ($v | type) == "array" then
+          reduce $v[] as $x (.; if any($x | rowkey($l); true) then .rows += [$x] else .unread += [$x] end)
+        elif $v == null then .
+        else .unread += [$v] end);
+  def mergerows($l; $raw; $n; $m):
+    (reduce range(0; $n | length) as $i ({}; ($n[$i] | rowkey($l) | tostring) as $k | if has($k) then . else .[$k] = $i end)) as $at
+    | [$m[] | . as $row | $at[($row | rowkey($l) // "") | tostring] as $i
+       | if $i == null or ($raw[$i] | type) != "object" or $raw[$i] == $n[$i] then $row else keepv($raw[$i]; $n[$i]; $row) end];
+  def keep($R; $n; $m):
+    reduce ("running", "queued", "next", "done", "parked", "threads") as $l ({out: $m, unread: {}};
+      if $R[$l] == $n[$l] and ($l != "next" or ($R.inputs == null and $R.actions == null)) then .
+      else splitrows($R; $l) as $s
+        | (if ($m | has($l)) then .out[$l] = mergerows($l; $s.rows; ($n[$l] // []); $m[$l]) else . end)
+        | (if $s.unread == [] then . else .unread[$l] = $s.unread end) end)
+    | reduce ("aliases", "ref_counters") as $k (.;
+        if $R[$k] == null or $R[$k] == $n[$k] then .
+        elif ($R[$k] | type) == "object" then .out[$k] = keepv($R[$k] | del(.i, .a); $n[$k]; $m[$k])   # i, a: old counters, dropped
+        else .unread[$k] = [$R[$k]] end)
+    | .unread as $new
+    | ($R.unread | if type == "object" then . elif . == null then {} else {other: [.]} end) as $old
+    | (reduce ($new | keys_unsorted[]) as $k ($old; .[$k] = ([.[$k] | arrays[]] + $new[$k]))) as $all
+    | {out: (.out
+             + ($R | del(.schema, .updated_at, .lifetime_jobs, .next_job, .running, .queued, .next, .inputs, .actions, .done, .parked, .parked_ids,
+                         .threads, .aliases, .ref_counters, .unread))
+             + (if $all == {} then {} else {unread: $all} end)),
+       setaside: ([$new[] | length] | add // 0)};
+'
+
+ledger-warn-unreadable() {
+  [[ ! -s "$1" ]] || echo "ledger: warning: $1 cannot be read as a ledger; showing an empty one (the next write sets the file aside)" >&2
+}
+
+# Current ledger, normalized; defaults when missing. A file that cannot be read at all reads as empty, with a warning; the
+# next write sets it aside (ledger-update-locked).
+ledger-read() {
+  local f out; f=$(ledger-file)
+  if ! out=$(jq -c --arg P "${CCXP_PROFILE_DIR:-}" "$LEDGER_JQ_PATHS$LEDGER_JQ_SCOPE$LEDGER_JQ_NORM norm" "$f" 2>/dev/null); then
+    out=""
+    ledger-warn-unreadable "$f"
+  fi
   printf '%s' "${out:-$LEDGER_EMPTY}"
 }
 
@@ -367,27 +441,55 @@ ledger-migrate-backup() {
 # Callers must NOT already hold that lock (it is not re-entrant): call ledger-update directly, never inside ledger-with-lock.
 ledger-update() { ledger-with-lock "$(ledger-file).lock" ledger-update-locked "$@"; }
 
+# One jq run reads the file, applies the filter and puts back what the script could not read (LEDGER_JQ_KEEP). It prints
+# three lines: the new ledger (normalized, for the caller and the view), the text to store, the count of values set aside.
+# $1 file to read (/dev/null: none), $2 output file, $3 filter; the rest are jq args.
+ledger-update-run() {
+  local src="$1" out="$2" filter="$3"; shift 3
+  jq -rn "$@" --arg now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg P "${CCXP_PROFILE_DIR:-}" \
+    "$LEDGER_JQ_PATHS$LEDGER_JQ_SCOPE$LEDGER_JQ_NORM$LEDGER_JQ_KEEP"'[inputs] as $docs
+      | (if ($docs | length) > 1 then error("unreadable") elif $docs == [] then {} else $docs[0] end) as $R
+      | if ($R | type) == "object" and ($R.schema | numbers // 0) > 5 then error("newer") else . end
+      | ($R | norm) as $N
+      | ($N | ('"$filter"') | .schema = (if scoped then 5 else 4 end) | .updated_at = $now | .next_job = (.lifetime_jobs + 1)) as $M
+      | keep($R; ($N | mp(cp)); ($M | mp(cp))) as $k
+      | ($M | tojson), ($k.out | tojson), $k.setaside' "$src" > "$out" 2>/dev/null && [[ -s "$out" ]]
+}
+
 ledger-update-locked() {
   local filter="$1"; shift
-  local f tmp cur
+  local f tmp src verdict rc aside setaside
   f=$(ledger-file)
   mkdir -p "$(dirname "$f")" 2>/dev/null || return 1
-  if jq -e '(.schema | numbers // 0) > 5' "$f" >/dev/null 2>&1; then
-    echo "ledger: $f has a newer schema than this script (5); not writing" >&2; return 1
-  fi
-  cur=$(ledger-read)
   tmp=$(mktemp "$f.XXXXXX") || return 1
-  if printf '%s' "$cur" | jq -c "$@" --arg now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg P "${CCXP_PROFILE_DIR:-}" \
-      "$LEDGER_JQ_PATHS$LEDGER_JQ_SCOPE$filter | .schema = (if scoped then 5 else 4 end) | .updated_at = \$now | .next_job = (.lifetime_jobs + 1) | mp(cp)" > "$tmp" 2>/dev/null && [[ -s "$tmp" ]]; then
-    chmod 600 "$tmp" 2>/dev/null
-    LEDGER_LAST=$(jq -c --arg P "${CCXP_PROFILE_DIR:-}" "${LEDGER_JQ_PATHS}mp(xp)" "$tmp")
-    ledger-migrate-backup "$f" "$(jq -r '.schema' "$tmp" 2>/dev/null)" || { unlink "$tmp" 2>/dev/null; return 1; }
-    mv "$tmp" "$f"
-    ledger-render "$LEDGER_LAST"
-  else
-    unlink "$tmp" 2>/dev/null
-    return 1
+  src="$f"; [[ -e "$f" ]] || src=/dev/null
+  if ! ledger-update-run "$src" "$tmp" "$filter" "$@"; then
+    # why it failed: the filter said no, or the file is newer than this script, or it cannot be read at all
+    verdict=ok
+    if [[ -s "$f" ]]; then
+      verdict=$(jq -rn '[inputs] | if length != 1 or (.[0] | type) != "object" then "bad" elif (.[0].schema | numbers // 0) > 5 then "newer" else "ok" end' "$f" 2>/dev/null); rc=$?
+      [[ $rc -eq 0 ]] || { verdict=bad; [[ $rc -lt 126 && -r "$f" ]] || verdict=unchecked; }
+    fi
+    case "$verdict" in
+      newer) unlink "$tmp" 2>/dev/null; echo "ledger: $f has a newer schema than this script (5); not writing" >&2; return 1 ;;
+      unchecked) unlink "$tmp" 2>/dev/null; echo "ledger: cannot read $f; not writing" >&2; return 1 ;;
+      bad)
+        aside="$f.unreadable-$(date -u +%Y%m%dT%H%M%SZ)-$$"
+        mv "$f" "$aside" 2>/dev/null || { unlink "$tmp" 2>/dev/null; echo "ledger: $f cannot be read and cannot be moved; not writing" >&2; return 1; }
+        echo "ledger: $f cannot be read as a ledger; set aside as $aside, starting a new one" >&2
+        ledger-update-run /dev/null "$tmp" "$filter" "$@" || { unlink "$tmp" 2>/dev/null; return 1; } ;;
+      *) unlink "$tmp" 2>/dev/null; return 1 ;;
+    esac
   fi
+  chmod 600 "$tmp" 2>/dev/null
+  LEDGER_LAST=$(head -n 1 "$tmp")
+  setaside=$(tail -n 1 "$tmp")
+  sed -n 2p "$tmp" > "$tmp.new" && mv "$tmp.new" "$tmp" || { unlink "$tmp" 2>/dev/null; unlink "$tmp.new" 2>/dev/null; return 1; }
+  chmod 600 "$tmp" 2>/dev/null
+  ledger-migrate-backup "$f" "$(jq -r '.schema' <<<"$LEDGER_LAST" 2>/dev/null)" || { unlink "$tmp" 2>/dev/null; return 1; }
+  mv "$tmp" "$f"
+  [[ "$setaside" == 0 ]] || echo "ledger: warning: $setaside row(s) or value(s) in $f could not be read; kept under \"unread\" in it" >&2
+  ledger-render "$LEDGER_LAST"
 }
 
 # --- Session scoping (schema 5) ---------------------------------------------------------------------------------------
@@ -802,7 +904,7 @@ ledger-bounded() {
 decisions-read() {
   local f out; f=$(decisions-file)
   out=$(jq -c --arg P "${CCXP_PROFILE_DIR:-}" "$LEDGER_JQ_PATHS"'if type == "object" then . else {} end
-    | [(.decisions // [])[] | select(type == "object" and (.ref | strings | test("^d[0-9]{1,9}$")) and (.text | strings | length > 0))
+    | [(.decisions | if type == "array" then .[] else empty end) | select(type == "object" and (.ref | strings | test("^d[0-9]{1,9}$")) and (.text | strings | length > 0))
        | {ref, text, quote: (.quote | strings // ""), scope: (.scope | strings // "global"), context: (.context | strings // ""),
           source: (.source | strings // ""), added_at: (.added_at | strings // ""),
           status: (if (.status | strings // "active") | IN("active", "superseded", "retired") then .status // "active" else "active" end),
@@ -871,7 +973,12 @@ decisions-update-locked() {
   cur=$(decisions-read)
   new=$(printf '%s' "$cur" | jq -c "$@" --arg now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$filter | .schema = 1 | .updated_at = \$now" 2>/dev/null) || return 1
   new=$(decisions-archive "$new")
-  decisions-write "$(jq -c --arg P "${CCXP_PROFILE_DIR:-}" "${LEDGER_JQ_PATHS}mp(cp)" <<<"$new")" "$f" || return 1
+  # fields this script does not know, and values it could not read and did not change, stay as the file had them
+  local src="$f" stored; [[ -s "$f" ]] || src=/dev/null
+  stored=$(printf '%s\n%s\n' "$cur" "$new" | jq -nc --slurpfile R "$src" --arg P "${CCXP_PROFILE_DIR:-}" "$LEDGER_JQ_PATHS$LEDGER_JQ_SCOPE$LEDGER_JQ_NORM$LEDGER_JQ_KEEP"'
+    [inputs] as [$n, $m] | ($n | mp(cp)) as $n | ($m | mp(cp)) as $m | ($R[0] // {}) as $R
+    | keepv($R; ($n | del(.decisions)); ($m | del(.decisions))) + {decisions: mergerows("done"; ($R.decisions // []); $n.decisions; $m.decisions)}') || return 1
+  decisions-write "$stored" "$f" || return 1
   DECISIONS_LAST="$new"
   decisions-render-file
 }
@@ -1218,15 +1325,20 @@ authz-effective-if-file() {
 }
 
 authz-update() {
-  local f tmp; f=$(authz-file)
+  local f tmp src; f=$(authz-file); src=/dev/null
   if [[ -s "$f" ]]; then
-    jq -e 'type == "object"' "$f" >/dev/null 2>&1 \
-      || { echo "ledger: $f is not valid JSON; not overwriting it (fix or move it aside)" >&2; return 1; }
+    src="$f"
+    jq -e 'type == "object" and (.entries == null or (.entries | type) == "object")' "$f" >/dev/null 2>&1 \
+      || { echo "ledger: $f is not valid JSON or its entries are not an object; not overwriting it (fix or move it aside)" >&2; return 1; }
     jq -e '(.schema | numbers // 1) > 1' "$f" >/dev/null 2>&1 \
       && { echo "ledger: $f has a newer schema than this script (1); not writing" >&2; return 1; }
   fi
-  tmp=$(jq -nc --argjson e "$(authz-entries)" --arg k "$1" --arg v "$2" --arg q "$3" --arg n "$4" --arg now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-    '{schema: 1, updated_at: $now, entries: ($e + {($k): {value: $v, note: $n, quote: $q, date: $now}})}') || return 1
+  # only the entry being set changes: every other entry and key stays as it is, read or not
+  tmp=$(jq -nc --arg k "$1" --arg v "$2" --arg q "$3" --arg n "$4" --arg now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+    '(input? // {}) as $o
+     | {schema: 1, updated_at: $now,
+        entries: (($o.entries // {}) | .[$k] = ((.[$k] | if type == "object" then . else {} end) + {value: $v, note: $n, quote: $q, date: $now}))}
+       + ($o | del(.schema, .updated_at, .entries))' "$src") || return 1
   decisions-write "$tmp" "$f"
 }
 
@@ -2215,6 +2327,7 @@ ledger() {
           | {active: ($a | length), latest: ($a | max_by(.ref[1:] | tonumber) | if . then {ref, text} else null end)}')
         ledger-view | jq -c --argjson d "$dsum" '. + {next_job: (.lifetime_jobs + 1)} + (if $d then {decisions: $d} else {} end)'
       else
+        ledger-warn-unreadable "$(ledger-file)"
         printf '{}\n'
       fi ;;
     *) echo "usage: ledger.sh start <n> <title> [--thread t] | job next | finish <n> | thread add|set|ask|answer|state|link|alias|merge|resolve|default|list|show|migrate | stats [--json] | reconcile --alive <list> | resumed <n> | set-started <n> HH:MM | park <k> | unpark <k> | queue add|list|pop|drop | next add|done|set | set-counter <n|s|k|d> <v> | ref next|bump | decision add|supersede|enforce|retire|list|show | context set <id> <abs path> | move <ref> --to-ledger <path> | lint-profile | scope-migrate [--dry-run|--apply] | scope <ref> <repo> | authz list|show|set|rules | render | reply [--tldr t] | check <file|-> | show [--brief|<label>:<ref>] | file [--md] | sessions [--rows]" >&2; return 2 ;;
