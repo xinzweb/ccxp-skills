@@ -661,3 +661,12 @@ queued_of() {
   run mig --apply
   [ "$status" -eq 0 ]
 }
+
+@test "a ledger row's words do not make a new review list an old one (T20261231-959746)" {
+  mig --dry-run >/dev/null 2>&1; answer
+  local review
+  review="$(grep -rl '^# Isolation migration review' "$BATS_TEST_TMPDIR" | head -1)"
+  printf 'A row reading: default from the owner answers\n' >> "$review"
+  run mig --apply
+  [ "$status" -eq 0 ]
+}

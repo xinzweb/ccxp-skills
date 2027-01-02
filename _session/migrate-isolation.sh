@@ -326,7 +326,7 @@ function mig_merge_answers() {
 }
 
 # a review list from a version that filled slots in itself: who typed what cannot be told apart
-function mig_earlier_list() { grep -q 'default from the owner answers' "$MIG_REVIEW" 2>/dev/null; }
+function mig_earlier_list() { grep -q '^A slot already filled in is a default from the owner answers' "$MIG_REVIEW" 2>/dev/null; }
 
 # the answers in force: the store, overlaid by what the review file holds (a hand edit wins)
 function mig_answers() {
