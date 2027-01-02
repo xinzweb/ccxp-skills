@@ -263,3 +263,11 @@ reuse() { run bash "$RJ" rca-reuse --now "$NOW" "$@"; }
   run grep -nE '(^|[ `])#[a-z][a-z0-9]*-[a-z0-9-]+' "$SKILL"
   [ "$status" -ne 0 ]
 }
+
+@test "rca-reuse: a report-only reply is passed over for the RCA that filed the task (T20261231-959746)" {
+  printf '%s\t%s\n' "$((NOW-5000)).1" "$(rca_reply 'Our code' 'None — report only: nothing filed. Type /ci alert')" > "$BATS_TEST_TMPDIR/t"
+  printf '%s\t%s\n' "$((NOW-4000)).2" "$(rca_reply 'Our code' 'T20260101-123456 filed')" >> "$BATS_TEST_TMPDIR/t"
+  reuse < "$BATS_TEST_TMPDIR/t"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(printf 'reuse\tOur code\tT20260101-123456')" ]
+}

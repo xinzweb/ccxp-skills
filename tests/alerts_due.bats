@@ -242,3 +242,10 @@ at() { CCXP_ALERTS_NOW="$1" bash "$AD" "${@:2}"; }
   [ "$output" = "1794239400.000000" ]
   [ "$(cat "$CCXP_ALERTS_DIR/last-check")" = "$NOW" ]
 }
+
+@test "plan: a nightly briefing or the handled list does not count as a job for the alert (T20261231-959746)" {
+  echo "alert ts 1794240000.000100" >"$CCXP_CONTEXT_DIR/nightly-rca-123.md"
+  echo "1794240000.000100" >"$CCXP_CONTEXT_DIR/nightly-check-handled.txt"
+  run at "$NOW" plan <<<$'1794240000.000100\t0\t0\t5'
+  [ "$output" = "dispatch 1794240000.000100" ]
+}

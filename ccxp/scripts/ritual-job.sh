@@ -61,6 +61,7 @@ rj_rca_reuse() {
     while [[ "$text" =~ ^([[:space:]]+|\<[@!][^\>]*\>) ]]; do text="${text:${#BASH_REMATCH[0]}}"; done
     [[ "$ts" =~ ^[0-9]{9,}(\.[0-9]+)?$ ]] || continue
     case "$text" in
+      *'report only: nothing filed'*) continue ;;   # filed nothing: not the RCA to reuse
       '*RCA'*)
         # One flattened line per reply (a literal "\n" may stand for a newline); split on the field labels.
         cls="$(printf '%s' "$text" | sed -n 's/.*\*Classification:\* *\([^*]*\)\*Confidence:\*.*/\1/p' | sed 's/\\n[[:space:]]*$//; s/[[:space:]]*$//')"

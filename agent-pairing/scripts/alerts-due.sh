@@ -141,7 +141,7 @@ function ad-job-evidence() {
       [ -n "$f" ] || continue
       out=old
       if [ -n "$(find "$f" -mmin -60 2>/dev/null)" ]; then out=live; break; fi
-    done < <(grep -rlF -- "$ts" "$cdir" 2>/dev/null || true)
+    done < <(grep -rlF --exclude=nightly-check-handled.txt --exclude='nightly-rca-*.md' -- "$ts" "$cdir" 2>/dev/null || true)
   fi
   if [ "$out" != live ] && lf="$(ad-ledger-file)" && [ -r "$lf" ] && grep -qF -- "$ts" "$lf" 2>/dev/null; then out=live; fi
   [ -z "$out" ] || echo "$out"
