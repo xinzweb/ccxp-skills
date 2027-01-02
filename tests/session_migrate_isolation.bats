@@ -652,7 +652,12 @@ queued_of() {
   [ "$status" -eq 3 ]
   [[ "$output" == *"earlier version"* ]]
   mig --dry-run >/dev/null 2>&1
-  grep -q 'filled in by an earlier version' "$review"
+  grep -q 'slot: lines were not taken over' "$review"
+  grep -q 'default from the owner answers' "$review.earlier"
+  run mig --apply
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"have no answer"* ]]
+  answer
   run mig --apply
   [ "$status" -eq 0 ]
 }

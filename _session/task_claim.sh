@@ -1004,11 +1004,12 @@ _tc_desk() {
 _tc_mine() {
   local root tree
   [ "$(_tc_decide "$1" "$(_tc_claimant_id)")" = mine ] && return 0
-  _tc_is_legacy_self_claim "$1" "$(claimant_clone_path)" && return 0
   root="$(git worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p')"
   [ -n "$root" ] || return 1
   while IFS= read -r tree; do
     [ "$(claimant_id "$tree" 2>/dev/null)" = "$1" ] && return 0
+    _tc_is_legacy_self_claim "$1" "$tree" && return 0   # the older formats, of any of its trees
+    [ -d "$tree" ] && [ "$(cd "$tree" && _tc_legacy_claimant_id)" = "$1" ] && return 0
   done < <(git worktree list --porcelain | sed -n 's/^worktree //p'; printf '%s\n' "$root/.claude/worktrees/tclaim-desk")
   return 1
 }
