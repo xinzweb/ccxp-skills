@@ -53,6 +53,22 @@ state_amber() { printf '{"WEEK":{"colour":"AMBER","resets":%s,"clear":null}}\n' 
   [ "$(week .dropped_at)" = "$NOW" ]
 }
 
+@test "drop: a plan upgraded mid-window (74 % to 0, 3 or 7 %): taken at once, no idle or reloaded session brings 74 back, RED ends" {
+  local fresh now=$((S + 300000))
+  for fresh in 0 3 7; do
+    export CCXP_HUD_CACHE_DIR="$BATS_TEST_TMPDIR/upgrade-$fresh"
+    F="$CCXP_HUD_CACHE_DIR/rate-limits.json"
+    wr $now 74 $now
+    [ "$(HUD_RATE_NOW=$now bash "$UM")" = RED ]
+    wr $((now + 60)) "$fresh" $((now + 60))
+    [ "$(HUD_RATE_NOW=$((now + 60)) bash "$UM")" = GREEN ]
+    wr $((now + 120)) 74 $now           # an idle session repeats what it saw before
+    wr $((now + 180)) 74 0              # a reloaded one does not know how old its 74 is
+    [ "$(used)" = "$fresh" ]
+    [ "$(HUD_RATE_NOW=$((now + 180)) bash "$UM")" = GREEN ]
+  done
+}
+
 @test "drop: two sessions writing in turn: the reading that changed last wins, an idle repeat is not news" {
   wr $((S + 100)) 74 $((S + 100))     # A, later idle
   wr $((S + 200)) 4 $((S + 200))      # B after the set back
@@ -189,6 +205,18 @@ state_amber() { printf '{"WEEK":{"colour":"AMBER","resets":%s,"clear":null}}\n' 
   wr $((S + 126000)) 30 $((S + 126000))      # 26 points in ten hours
   HUD_RATE_NOW=$((S + 126000)) run bash "$UM" --json --no-write
   [ "$(jq -r '.windows[1] | "\(.rate_pct_h) \(.colour)"' <<<"$output")" = "1.5 AMBER" ]
+}
+
+@test "mode: a burn after a fall that only the log shows is not hidden by the samples before it" {
+  mkdir -p "$CCXP_HUD_CACHE_DIR"
+  local r=$((S + W)) now=$((S + 302400)) t
+  # 74 % until two hours ago, then 0 to 20 %: counted over one cell (16.8 h) that still runs out before the reset
+  for t in "$((now - 90000)):70" "$((now - 10800)):74" "$((now - 7200)):0" "$((now - 3600)):10"; do
+    printf '{"t":%s,"u":%s,"r":%s}\n' "${t%:*}" "${t#*:}" "$r"
+  done >"$CCXP_HUD_CACHE_DIR/rate-history-week.jsonl"
+  wr "$now" 20 "$now"
+  HUD_RATE_NOW=$now run bash "$UM" --json --no-write
+  [ "$(jq -r '.windows[1] | "\(.runout_h != null) \(.colour)"' <<<"$output")" = "true AMBER" ]
 }
 
 @test "mode: an old reading does not loosen by itself; a fresh response does" {

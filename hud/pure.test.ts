@@ -3808,6 +3808,8 @@ test('stampUsage: a reading is new when it changed, appeared, or the session cos
   expect(stampUsage(first, at(null, null), 1, 700).seven).toBeNull()
   const empty = stampUsage(null, at(null, null), null, 500)
   expect(stampUsage(empty, at(12), null, 800).seven!.asOf).toBe(800) // appeared while we looked
+  const both = stampUsage(null, { rateUsed: 80, rateResetsAt: 900, ...at(74) }, 1, 500)
+  expect(stampUsage(both, at(74), 1, 900).seven!.asOf).toBe(0) // the other window going away is no news for this one
 })
 
 const modeWeek = (over: object) => ({ helper: { usage_mode: { mode: 'GREEN', windows: [{ label: 'WEEK', known: true, used: 4, p: 10, cell: 10, fill: 0.4, colour: 'GREEN', ...over }] } } })
