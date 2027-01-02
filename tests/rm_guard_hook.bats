@@ -652,3 +652,29 @@ GONE=/tmp/ccxp-guard-no-such-folder
   assert_allowed 'd=$(mktemp -d) || exit 1; cd "$d" || exit 1; rm -rf data'
   assert_allowed "d=\$(mktemp -d $GONE/x.XXXXXX) && cd \"\$d\" && rm -rf data"
 }
+
+@test "blocked: a command held in a variable, and a function that never ran" {
+  assert_blocked 'SUDO=; if [ "$(id -u)" != 0 ]; then SUDO=sudo; fi; $SUDO rm -rf /opt/app'
+  assert_blocked 'x && c=rm; $c -rf ~/x'
+  assert_blocked 'if x; then R="rm -rf $HOME/x"; fi; eval "$R"'
+  assert_blocked 'go() { cd /tmp; }; go() { :; }; rm -rf x'
+  assert_blocked 'if c; then go() { cd /tmp; }; fi; go; rm -rf x'
+  assert_blocked 'go() { cd /tmp; }; bash -c "go; rm -rf x"'
+  assert_blocked 'go() { cd /tmp; }; unset -f go; go; rm -rf x'
+  assert_blocked 'go() { cd /tmp; } | cat; go; rm -rf x'
+  assert_blocked 'if c; then f() { d=/tmp/a; }; fi; d=~/x; f && rm -rf "$d"'
+  assert_blocked '( false ) && d=/tmp/a; rm -rf "$d/"*'
+  assert_blocked '{ false; } && d=/tmp/a; rm -rf "$d/"*'
+  assert_blocked "d=\$(mktemp -dp $GONE); rm -rf \"\$d/\"*"
+  assert_blocked "d=\$(mktemp -d -p$GONE); rm -rf \"\$d/\"*"
+  assert_blocked "d=\$(mktemp -d $GONE/x.XXXX) || true && rm -rf \"\$d/\""
+  assert_blocked 'd=""; [ -f z ] && d=/tmp/a; cd $d; rm -rf data'
+}
+
+@test "allowed: temp names from a function, a flag that may be empty, a counter" {
+  assert_allowed 'init() { T=/tmp/w; }; init; rm -rf "$T/out"'
+  assert_allowed 'setup() { S=$(mktemp -d); }; setup; rm -rf "$S/x"'
+  assert_allowed 'V=; if [ -n "$X" ]; then V=-v; fi; rm -rf $V /tmp/build'
+  assert_allowed 'd=$(mktemp -dt x.XXXXXX); rm -rf "$d"'
+  assert_allowed 'n=0; while [ $n -lt 3 ]; do rm -rf /tmp/n$n; n=$((n+1)); done'
+}
