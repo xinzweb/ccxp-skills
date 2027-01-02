@@ -142,7 +142,7 @@ function ws_release() {
   # a git hook exports these, and they would override every -C below
   unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE
   # `release .` from inside: git would read a relative path from the main clone, not from here
-  if [[ -d "$path" ]]; then path="$(cd -P "$path" && pwd -P)" || return 1; fi
+  if [[ -d "$path" ]]; then path="$(CDPATH= cd -P -- "$path" >/dev/null && pwd -P)" || return 1; fi
   # Run from the worktree's main repo; the caller may be standing inside the path.
   local root
   if git -C "$path" rev-parse --git-common-dir >/dev/null 2>&1; then

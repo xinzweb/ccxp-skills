@@ -58,8 +58,8 @@ heredocs = load_beside("heredocs", "heredocs.py")
 
 
 class EnvAnalyzer(rg.Analyzer):
-    def __init__(self):
-        super().__init__()
+    def __init__(self, follow=True):
+        super().__init__(follow)
         self.sink = None  # words of the command this one is piped into, if any
 
     # -- annotate each command with the command it pipes into
@@ -179,8 +179,7 @@ def main():
         command = (data.get("tool_input") or {}).get("command")
         if not isinstance(command, str) or not command.strip():
             return 0
-        an = EnvAnalyzer()
-        an.analyze_text(command, rg.State(None))
+        an = rg.both_readings(EnvAnalyzer, command, None)
         if not an.violations:
             return 0
         sys.stdout.write(json.dumps({"hookSpecificOutput": {
