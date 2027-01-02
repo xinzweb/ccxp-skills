@@ -52,6 +52,8 @@ def ask($strict):
   # the question is at the end of a line: a very long one is not read whole
   .[-2000:]
   | gsub("\"[^\"]*\"|“[^”]*”"; "\"\"")
+  # nor is a "?" inside inline code
+  | gsub("`[^`\\n]*`"; "``")
   | sentences as $s
   | [range(0; $s | length) as $i | $s[$i]
       | select((bare | test("[?？]$")) and (courtesy | not) and ((($strict | not) and $i == ($s | length) - 1) or cue))
@@ -99,6 +101,13 @@ def waiting:
 
 def waits_for_him: . as $t | ["permission_prompt", "elicitation_dialog", "elicitation_url_dialog", "agent_needs_input"] | index($t) != null;
 
+# nothing rings from 23:00 to 07:00, by the local clock
+def night($now): ($now | localtime | .[3]) as $hour | $hour >= 23 or $hour < 7;
+
+# at most one signal a minute, and "needed" wins over "finished": one bell gives way to any bell of the last 60 s,
+# two give way only to two
+def held($st; $bells; $now): ($now - ((if $bells == 1 then $st.heard else $st.rung end) | numbers // -100)) < 60;
+
 # $st: state, $in: hook input, $now -> {bells, state}
 def stopped($st; $in; $now):
   ($st | .armed = ($in.session_crons | arr | map(obj | .prompt | cronsum))) as $st
@@ -113,20 +122,26 @@ def stopped($st; $in; $now):
       | ($st.asked | arr) as $asked
       | (($q != null) and ($asked | index($q | sum) == null)) as $newq
       | (($st.seen | type) == "array" and (($w.refs - $st.seen) | length) > 0) as $newn
-      | (if ($newq or $newn) and ($watching | not) then 2
+      # a question rings however quick the turn was; a new item on the list not while he is still watching
+      | (if $newq or ($newn and ($watching | not)) then 2
          elif $turn.kind == "job" or $took >= $limit then 1
-         else 0 end) as $bells
+         else 0 end) as $wanted
+      | night($now) as $night
+      | (if $wanted == 0 or $night or held($st; $wanted; $now) then 0 else $wanted end) as $bells
+      # two bells that night or the minute rule kept back he has not heard
+      | ($wanted == 2 and $bells == 0) as $missed
       | {bells: $bells, state: ($st
           | .turn = ($turn + {done: true, rang: ($bells > 0)})
-          | if $newq then .asked = (($asked + [$q | sum]) | .[-20:]) else . end
-          | if $w.tail then .seen = ((($st.seen | arr) + $w.refs | unique) | .[-200:]) else . end)}
+          # what was missed is not recorded, so that it rings when a later answer shows it again
+          | if $newq and ($missed | not) then .asked = (($asked + [$q | sum]) | .[-20:]) else . end
+          | if $w.tail and (($missed and $newn) | not) then .seen = ((($st.seen | arr) + $w.refs | unique) | .[-200:]) else . end)}
     end;
 
 # Claude Code itself is waiting for him. One dialog rings once (nothing within 5 s of two bells); the turn's clock starts again, since he is about to answer.
 def notified($st; $in; $now):
   if ($in.notification_type | str | waits_for_him | not) or ($now - ($st.rung | numbers // -100)) < 5
   then {bells: 0, state: $st}
-  else {bells: 2, state: ($st | if (.turn | type) == "object" then .turn.start = $now else . end)}
+  else {bells: (if night($now) then 0 else 2 end), state: ($st | if (.turn | type) == "object" then .turn.start = $now else . end)}
   end;
 
 (input | obj) as $in
@@ -155,6 +170,7 @@ def notified($st; $in; $now):
       else
         (if $in.hook_event_name == "Stop" then stopped($st; $in; $now) else notified($st; $in; $now) end) as $r
         | $r.bells,
-          ($r.state | .last = {id: $id, at: $now, bells: $r.bells, took: [$role]} | if $r.bells == 2 then .rung = $now else . end | tojson)
+          ($r.state | .last = {id: $id, at: $now, bells: $r.bells, took: [$role]} | if $r.bells > 0 then .heard = $now else . end
+            | if $r.bells == 2 then .rung = $now else . end | tojson)
       end
   else halt end

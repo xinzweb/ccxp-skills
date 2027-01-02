@@ -160,7 +160,7 @@ Skills are named in two tiers: a plain verb (`/drive`, `/task`) or a domain with
 | `diagnose` | Feedback-loop-first debugging discipline (redaction, minimise, ranked hypotheses) ported from `mattpocock/skills`; the `/drive` Phase 3.5 stuck gate |
 | `check` | `/check design\|probe\|secrets\|docs\|done\|skills`: score a design doc (`design`), probe code quality of the touched files (`probe`), check a diff for secret-handling problems (`secrets`), proof-read a markdown doc (`docs`), verify with fresh evidence before saying done (`done`), or review the whole plugin and file the proven findings as tasks (`skills`) |
 | `iterate` | Adversarial frontier-round interview of a task/plan before implementation; the `/ipm` step 3 pre-IPM design pass |
-| `pr` | `/pr address\|land\|cleanup`: address a PR (CI, review, test plan, tiered merge, never of a draft, a `hold`-labelled PR or one whose text says not for merge; a repo's `dev/address-pr-trusted-authors.txt` lists extra PR authors it may merge), commit and push changes and open a PR, or clean up branches after merged PRs |
+| `pr` | `/pr address\|land\|cleanup`: address a PR (CI, review, test plan, tiered merge, never of a draft, a `hold`-labelled PR or one whose text says not for merge; a repo's `dev/address-pr-trusted-authors.txt` lists extra PR authors it may merge; a PR that only claims or releases one task is proven from its diff and merges without a review agent, checks still green, `CCXP_CLAIM_PROOF=0` turns that off), commit and push changes and open a PR, or clean up branches after merged PRs |
 | `retro` | Weekly retrospective — metrics, analysis, action items |
 | `distill` | Review the agent's decisions against persona, skills and tools: `review` (dry-run), `d<n>`, `apply` (file conversion tasks, retire enforced decisions); `/retro` Phase 4f calls it |
 | `memory` | `/memory distill`: review the current clone's auto-memory, prune stale entries, turn recurring memories into a durable skill, doc or hook change |
@@ -235,7 +235,7 @@ The plugin gives the agent a few tools of its own, registered by its hooks modul
 
 ### Terminal bell (`bell` hook)
 
-`hooks/bell.sh` rings the terminal bell: once when a turn of 60 s or more or a finished background job is answered, twice when you must decide something, not for a quick answer or a quick wake that asks nothing. On by default; `CCXP_BELL=0` turns it off. What rings when, and tmux and iTerm2 settings: [`hooks/bell.md`](hooks/bell.md).
+`hooks/bell.sh` rings the terminal bell: once when a turn of 60 s or more or a finished background job is answered, twice when you must decide something (also at the end of a quick answer that asks), not for a quick answer or a quick wake that asks nothing; at most one signal a minute (a permission prompt or dialog always rings), and none from 23:00 to 07:00 local time. On by default; `CCXP_BELL=0` turns it off. What rings when, and tmux and iTerm2 settings: [`hooks/bell.md`](hooks/bell.md).
 
 ### Delete guard (`rm-guard` hook)
 
