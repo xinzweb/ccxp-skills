@@ -589,3 +589,66 @@ rm -rf data"
   assert_allowed "cd $gone; rm -rf data" "$here"
   assert_allowed "if x; then cd $here; fi; rm -rf data" "$here"
 }
+
+# -- T20261231-959746: nothing is removed that was not named -------------------
+
+GONE=/tmp/ccxp-guard-no-such-folder
+
+@test "blocked: a variable set to a temp folder on only one way through" {
+  assert_blocked 'd=~/real; if x; then d=/tmp/y; fi; rm -rf "$d"'
+  assert_blocked 'd=~/real; if x; then :; else d=/tmp/y; fi; rm -rf "$d"'
+  assert_blocked 'd=~/real; case $z in a) d=/tmp/y;; esac; rm -rf "$d"'
+  assert_blocked 'd=~/real; for i in $z; do d=/tmp/y; done; rm -rf "$d"'
+  assert_blocked 'd=~/real; while x; do d=/tmp/y; done; rm -rf "$d"'
+  assert_blocked 'd=~/real; f() { d=/tmp/y; }; rm -rf "$d"'
+  assert_blocked 'd=~/real; false && d=/tmp/y; rm -rf "$d"'
+  assert_blocked 'd=~/real; x && d=$(mktemp -d); rm -rf "$d"'
+  assert_blocked 'd=~/real; false && { d=/tmp/y; }; rm -rf "$d"'
+  assert_blocked 'if x; then d=/tmp/y; fi; rm -rf "$d/sub"'
+  assert_blocked 'x && d=/tmp/y; rm -rf "$d"/*'
+  assert_blocked 'd=/tmp/a; for d in ~/x ~/y; do rm -rf "$d"; done'
+  assert_blocked 'd=/tmp/a; while x; do rm -rf "$d"; d=~/real; done'
+}
+
+@test "blocked: a cd or a variable in a function counts where it is called" {
+  assert_blocked 'go() { cd ~/repo; }; cd /tmp; go; rm -rf data'
+  assert_blocked 'go() { cd ~/repo; }; cd /tmp && go; rm -rf data'
+  assert_blocked 'function go { cd ~/repo; }; cd /tmp; go; rm -rf data'
+  assert_blocked 'function go() { cd ~/repo; }; cd /tmp; go; rm -rf data'
+  assert_blocked 'go() { cd ~/repo; }; f() { go; }; cd /tmp; f; rm -rf data'
+  assert_blocked 'go() { cd ~/repo; }; cd /tmp; if go; then rm -rf data; fi'
+  assert_blocked 'go() { d=~/real; }; d=/tmp/a; go; rm -rf "$d"'
+  assert_blocked 'f() { f; f; f; f; f; f; f; f; f; f; }; f; rm -rf x'
+  assert_blocked 'if false; then rm() { :; }; fi; rm -rf ~/x'
+}
+
+@test "blocked: a mktemp that may fail, or makes no folder" {
+  assert_blocked "d=\$(mktemp -d $GONE/x.XXXXXX); cd \"\$d\"; rm -rf data"
+  assert_blocked "d=\$(mktemp -d $GONE/x.XXXXXX); rm -rf \"\$d/sub\""
+  assert_blocked "d=\$(mktemp -d -p $GONE); cd \"\$d\" && rm -rf data"
+  assert_blocked "export d=\$(mktemp -d $GONE/x.XXXXXX) && cd \"\$d\" && rm -rf data"
+  assert_blocked "d=\$(mktemp -d $GONE/x.XXXXXX) || true; cd \"\$d\" && rm -rf data"
+  assert_blocked 'f=$(mktemp); cd "$f"; rm -rf data'
+  assert_blocked 'd=$(mktemp -u -d); cd "$d"; rm -rf data'
+}
+
+@test "allowed: ten everyday deletes in temp folders, and their like" {
+  assert_allowed 'rm -rf /tmp/build'
+  assert_allowed 'd=$(mktemp -d); touch "$d/a"; rm -rf "$d"'
+  assert_allowed 'd=$(mktemp -d) && cp x "$d" && rm -rf "$d"'
+  assert_allowed 'cd /tmp && rm -rf node_modules dist'
+  assert_allowed 'd=$(mktemp -d "${TMPDIR:-/tmp}/job.XXXXXX"); cd "$d" && rm -rf out'
+  assert_allowed "d=\$(mktemp -d); trap 'rm -rf \"\$d\"' EXIT; make"
+  assert_allowed 'if [ -d /tmp/old ]; then rm -rf /tmp/old; fi'
+  assert_allowed 'set -e; d=$(mktemp -d); cd "$d"; rm -rf data'
+  assert_allowed 'for i in 1 2 3; do d=$(mktemp -d); cp x "$d"; rm -rf "$d"; done'
+  assert_allowed 'find /tmp/cache -name "*.pyc" -delete'
+  assert_allowed 'cd /nonexistent-home/proj && d=$(mktemp -d) && make; rm -rf "$d"'
+  assert_allowed 'if x; then o=/tmp/a; else o=/tmp/b; fi; rm -rf "$o/cache"'
+  assert_allowed 'case $z in a) o=/tmp/a;; *) o=/tmp/b;; esac; rm -rf "$o/cache"'
+  assert_allowed 'd=""; [ -f z ] && d=/tmp/a; rm -rf "$d"'
+  assert_allowed 'setup() { d=$(mktemp -d); }; setup; rm -rf "$d"'
+  assert_allowed 'go() { cd /tmp; }; go && rm -rf ./ccxp-data'
+  assert_allowed 'd=$(mktemp -d) || exit 1; cd "$d" || exit 1; rm -rf data'
+  assert_allowed "d=\$(mktemp -d $GONE/x.XXXXXX) && cd \"\$d\" && rm -rf data"
+}

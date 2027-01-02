@@ -30,8 +30,10 @@ import os
 import re
 import sys
 
-TEMP_SENTINEL = "/tmp/.ccxp-mktemp"  # stands for "a fresh path made by mktemp"
+TEMP_SENTINEL = "/tmp/.ccxp-mktemp"  # stands for "a fresh folder made by mktemp -d"
+TEMP_OTHER = "/tmp/.ccxp-temp"  # a temp path a cd cannot count on: a file, or one of two temp paths
 MAX_DEPTH = 8
+MAX_CALLS = 64  # function calls followed in one command line
 
 
 class ParseError(Exception):
@@ -40,6 +42,21 @@ class ParseError(Exception):
 
 class TempVal(object):
     """Value of a variable assigned from `$(mktemp ...)` that lands in a temp dir."""
+
+    def __init__(self, folder=True, may_fail=False):
+        self.folder = folder      # a folder a cd can go into
+        self.may_fail = may_fail  # the folder around it may be missing: the variable is then empty
+
+    def path(self):
+        return TEMP_SENTINEL if self.folder else TEMP_OTHER
+
+
+class Maybe(object):
+    """A temp value that was set on only some ways to here; on the others the variable is empty.
+    It is safe where the delete's whole target is the variable, and unknown everywhere else."""
+
+    def __init__(self, value):
+        self.value = value
 
 
 class Word(object):
@@ -451,10 +468,12 @@ class State(object):
         self.errexit = False   # `set -e` is on
         self.made = set()      # folders a mkdir of this command line surely creates
         self.removed = set()   # what the line deletes or moves; shared by every copy
+        self.funcs = {}        # name -> (cmds, first, last) of a shell function's { }
 
     def copy(self):
         st = State(self.cwd, self.env)
         st.errexit, st.made, st.removed = self.errexit, set(self.made), self.removed
+        st.funcs = dict(self.funcs)
         return st
 
 
@@ -484,8 +503,9 @@ class Chain(object):
 
     def __init__(self, st):
         self.entry = st.cwd
+        self.entry_env = dict(st.env)
         self.escaped = frozenset()  # where the shell is if the chain stopped early
-        self.sure = None            # (made, errexit) before the first command that may not run or may fail
+        self.sure = None            # (made, errexit, env) before the first command that may not run or fail
         self.negated = False        # a leading !
         self.flipped = False        # the && behind a ! has been seen: it runs on failure
         self.has_and = False
@@ -497,13 +517,29 @@ class Chain(object):
 
     def may_stop(self, st):
         if self.sure is None:
-            self.sure = (set(st.made), st.errexit)
+            self.sure = (set(st.made), st.errexit, dict(st.env))
+
+    def went_through(self, st):
+        """`|| exit`: whatever follows, what is set now was set."""
+        if self.sure is not None:
+            self.sure = (self.sure[0], self.sure[1], dict(st.env))
+
+    def env_now(self, st):
+        """The variables behind the chain: what every way through it agrees on."""
+        if self.sure is None:
+            return st.env
+        stopped = dict(self.sure[2])
+        for name, value in st.env.items():
+            if isinstance(value, TempVal) and value.may_fail and stopped.get(name) is not value:
+                stopped[name] = ""  # a failed mktemp leaves the variable empty
+        return merge_env(st.env, stopped)
 
     def finish(self, st, background=False):
         if background:
-            st.cwd = self.entry
+            st.cwd, st.env = self.entry, dict(self.entry_env)
             return
         st.cwd = either(st.cwd, self.escaped)
+        st.env = self.env_now(st)
         if self.sure is not None:
             st.made, st.errexit = self.sure[0] & st.made, self.sure[1] and st.errexit
 
@@ -516,8 +552,14 @@ class Block(object):
         self.saved = st.copy()      # the state on the way in
         self.outer = outer          # the chain the block is part of
         self.ends = []              # the folders at the end of each branch
+        self.env_ends = []          # the variables at the end of each branch
         self.cond = None            # the folders once the condition of an if or loop has run
-        self.has_else = False
+        self.cond_env = None        # the variables then
+        self.arms = 0               # the branches or case patterns read so far
+        self.name = ""              # the function a "func" block defines
+        self.first = 0              # the command that opened it
+        self.called = False         # a function body that runs now, not one that is defined
+        self.has_else = False       # one of the branches runs: an else, or a case with *)
         self.until = False
         self.gone = ""              # how the branch or arm being read leaves before its end
         self.seen = []              # the folders an earlier pass of a loop may bring from one
@@ -575,8 +617,52 @@ def lookup(name, env):
     return _UNRESOLVED
 
 
+def parts(name, v):
+    """(may the variable be empty, its value otherwise or _UNRESOLVED)."""
+    if v is _UNRESOLVED:  # not set on this line: what the shell inherits, if anything
+        v = os.environ.get(name, "")
+    if isinstance(v, Maybe):
+        return True, v.value
+    if v == "":
+        return True, _UNRESOLVED
+    return False, v
+
+
+def temp_safe(v):
+    """Is the value known to be a path in a temp folder, wherever the shell stands?"""
+    if isinstance(v, TempVal):
+        return True
+    return (isinstance(v, str) and os.path.isabs(v) and not GLOB.search(v)
+            and under_temp(v, None) and under_temp(os.path.realpath(v), None))
+
+
+def merge_value(name, a, b):
+    """A variable after two ways that may each have been the one taken."""
+    if a is b or (isinstance(a, str) and a == b):
+        return a
+    if a is None or b is None:
+        return None
+    (empty_a, x), (empty_b, y) = parts(name, a), parts(name, b)
+    values = [v for v in (x, y) if v is not _UNRESOLVED]
+    if not values:
+        return ""
+    value = values[0]
+    if len(values) == 2 and not (x is y or (isinstance(x, str) and x == y)):
+        if not (temp_safe(x) and temp_safe(y)):
+            return None
+        value = TempVal(folder=all(isinstance(v, TempVal) and v.folder for v in values))
+    if not (empty_a or empty_b):
+        return value
+    return Maybe(value) if temp_safe(value) else None
+
+
+def merge_env(a, b):
+    return dict((name, merge_value(name, a.get(name, _UNRESOLVED), b.get(name, _UNRESOLVED)))
+                for name in set(a) | set(b))
+
+
 def expand_var(expr, env):
-    """expr is the inside of ${...} or a bare name. Return str, TempVal or _UNRESOLVED."""
+    """expr is the inside of ${...} or a bare name. Return str, TempVal, Maybe or _UNRESOLVED."""
     if expr in ("$", "!", "#", "?"):
         return "1"  # numeric specials ($$ pid, $? status, ...): never a path on their own
     m = re.fullmatch(r"([A-Za-z_][A-Za-z0-9_]*)(?::?[-=](.*))?", expr, re.S)
@@ -590,16 +676,21 @@ def expand_var(expr, env):
         return _UNRESOLVED
     if isinstance(v, str) and v == "" and default is not None:
         return default
+    if isinstance(v, Maybe) and default is not None:
+        return _UNRESOLVED
     return v
 
 
-def expand(word, st, soft=False):
+def expand(word, st, soft=False, allow_empty=False):
     """Return (string, flags) or (None, flags) when it cannot be resolved statically.
 
     soft=True is for text that will be re-parsed as a script (bash -c, eval, trap):
     an unresolvable $VAR or $(...) stays in the text verbatim instead of failing.
+    allow_empty=True is for a delete's target: a word that is one variable and nothing else
+    may stand for its value when the only other thing it can be is empty.
     """
     out, flags = [], set()
+    alone = allow_empty and _VAR.fullmatch("".join(t for k, t in word.segs if k != "sub")) is not None
     for idx, (kind, text) in enumerate(word.segs):
         if kind == "sub":
             if not soft:
@@ -627,12 +718,14 @@ def expand(word, st, soft=False):
         for m in _VAR.finditer(text):
             pieces.append(text[last:m.start()])
             v = expand_var(m.group(1) if m.group(1) is not None else m.group(2), st.env)
+            if isinstance(v, Maybe):
+                v = v.value if alone else _UNRESOLVED
             if v is _UNRESOLVED:
                 if not soft:
                     return None, flags
                 pieces.append(m.group(0))
             else:
-                pieces.append(TEMP_SENTINEL if isinstance(v, TempVal) else v)
+                pieces.append(v.path() if isinstance(v, TempVal) else v)
             last = m.end()
         pieces.append(text[last:])
         out.append("".join(pieces))
@@ -644,8 +737,8 @@ def expand(word, st, soft=False):
     return s, flags
 
 
-def expand_str(word, st):
-    return expand(word, st)[0]
+def expand_str(word, st, allow_empty=False):
+    return expand(word, st, allow_empty=allow_empty)[0]
 
 
 def expand_soft(word, st):
@@ -687,16 +780,18 @@ class Analyzer(object):
     def __init__(self):
         self.violations = []
         self.unsure_cd = False  # a delete was refused because a cd before it may not have happened
+        self.calls = 0
 
     # -- helpers
     def violate(self, what, why):
-        self.violations.append((what, why))
+        if (what, why) not in self.violations:  # a function's body is read again at each call
+            self.violations.append((what, why))
 
-    def check_targets(self, label, target_words, st, extra_strs=()):
+    def check_targets(self, label, target_words, st, extra_strs=(), allow_empty=False):
         """target_words: list of Word; extra_strs: already-resolved strings."""
         bad = []
         for w in target_words:
-            s = expand_str(w, st)
+            s = expand_str(w, st, allow_empty)
             if s is None:
                 bad.append(w.source() or "<expr>")
             elif not under_temp(s, st.cwd):
@@ -716,9 +811,10 @@ class Analyzer(object):
         cmds = parse(text)
         self.run_cmds(cmds, st, depth)
 
-    def run_cmds(self, cmds, st, depth):
+    def run_cmds(self, cmds, st, depth, called=False):
         blocks, chain = [], Chain(st)
-        function_next = False  # `name()` was just read: the { } that follows does not run here
+        function_next = called  # `name()` was just read: the { } that follows does not run here
+        function_name = ""
         prev_pipe_text = None  # (basename, joined args) of an echo/printf feeding a pipe
         for idx, cmd in enumerate(cmds):
             if cmd.sep == "(" and not cmd.words:
@@ -732,18 +828,28 @@ class Analyzer(object):
             if cmd.sep == ")" and not cmd.words:
                 top = blocks[-1] if blocks else None
                 if top and top.kind == "case":  # the end of a pattern: a new arm
-                    self.next_branch(top, top.saved.cwd, st, chain, blocks)
+                    before_it = cmds[idx - 1].words
+                    top.has_else = top.has_else or bool(before_it) and before_it[-1].source() == "*"
+                    self.next_branch(top, top.saved.cwd, top.saved.env, st, chain, blocks)
                     chain = Chain(st)
                 elif top and top.kind == "(":
                     blocks.pop()
                     chain.finish(st)  # a folder the subshell surely made stays made
                     st.cwd, st.env, st.errexit = top.saved.cwd, top.saved.env, top.saved.errexit
+                    st.funcs = top.saved.funcs
                     chain = top.outer
                     function_next = cmds[idx - 1].sep == "(" and not cmds[idx - 1].words
+                    if function_next and idx >= 2 and cmds[idx - 2].words:
+                        function_name = cmds[idx - 2].words[-1].source()
                 continue
             nxt = cmds[idx + 1].sep if idx + 1 < len(cmds) else ""
             if nxt == "(":
                 nxt = cmds[idx + 1].joined
+            if [w.source() for w in cmd.words[:1]] == ["function"] and len(cmd.words) > 1:
+                function_next, function_name = True, cmd.words[1].source()
+                cmd.words = cmd.words[2:]  # `function go {`: what is left starts the body
+                if not cmd.words:
+                    continue
             # `then` and `do` read the condition chain themselves: its success goes into the body.
             # So does a `}` before &&: the group's failure is the failure of its last chain.
             words = self.keywords(cmd)[:1]
@@ -757,7 +863,9 @@ class Analyzer(object):
                     st.cwd = either(st.cwd, chain.failed())
                     chain.flipped = True
             chain = self.open_and_close(cmds, idx, st, blocks, chain, function_next, nxt)
-            function_next = False
+            if function_next and blocks and blocks[-1].kind == "func" and blocks[-1].first == idx:
+                blocks[-1].name, blocks[-1].called = function_name, called and len(blocks) == 1
+            function_next, function_name = False, ""
             piped = cmd.sep in ("|", "|&") or nxt in ("|", "|&", "&")
             for w in cmd.words:
                 for inner in w.subs:
@@ -776,27 +884,31 @@ class Analyzer(object):
             else:
                 work = st.copy() if piped else st
             fed = prev_pipe_text if cmd.sep in ("|", "|&") else None
-            self.run_cmd(cmd, work, depth, fed)
+            was_call = self.run_cmd(cmd, work, depth, fed)
+            if certain:  # it worked, or `set -e` ends the shell: no variable was left empty
+                for k, v in list(work.env.items()):
+                    if isinstance(v, TempVal) and v.may_fail:
+                        work.env[k] = TempVal(v.folder)
             if cmd.sep == "||" and idx:
                 self.ensured_dir(cmds[idx - 1], cmd, st, work, chain)
             leaves = "" if piped else self.leaves(cmd, st, blocks)
             if leaves:
-                self.carry(leaves, work.cwd, blocks)
+                self.carry(leaves, work.cwd, work.env, blocks)
                 if (blocks and blocks[-1].kind in ("if", "case") and cmd.sep not in ("&&", "||") and nxt != "||"
                         and not self.brings(leaves, work.cwd, blocks[-1].saved.cwd)):
                     blocks[-1].gone = leaves
             if cmd.sep == "||" and leaves:
                 chain.escaped = frozenset()  # `|| exit`: whatever follows, the chain went through
+                chain.went_through(st)
             else:
                 if cmd.sep == "||":
                     chain.has_or = True
                     if not piped:
                         st.cwd = either(st.cwd, work.cwd)
-                        for k, v in work.env.items():
-                            if st.env.get(k, _UNRESOLVED) != v:
-                                st.env[k] = None
+                        st.env = merge_env(st.env, work.env)
                 if not certain:
-                    chain.escaped = either(chain.escaped, before)
+                    # a function's own cd is followed inside it, so its failure changes nothing here
+                    chain.escaped = either(chain.escaped, work.cwd if was_call else before)
             prev_pipe_text = self.echo_text(cmd, st) if nxt in ("|", "|&") else None
 
     # -- the shape of the command line: what runs, and where it leaves the shell
@@ -831,6 +943,7 @@ class Analyzer(object):
                 continue
             if word == "{":
                 block = Block("func" if function_next else "{", st, chain)
+                block.first = idx
                 if cmd.sep == "||":
                     block.ends_the_shell = self.group_leaves(cmds, idx, blocks)
                     st.cwd = either(st.cwd, chain.escaped)
@@ -838,21 +951,25 @@ class Analyzer(object):
                 if self.behind_group(cmds, idx) in ("&&", "||"):
                     block.errexit_back, st.errexit = st.errexit, False
             elif word in ("if", "while", "until", "for", "select", "case"):
+                if word in ("for", "select"):
+                    self.loop_variable(cmd, word, st)
                 block = Block({"if": "if", "case": "case"}.get(word, "loop"), st, chain)
                 block.until = word == "until"
+                if block.kind == "loop":
+                    self.loop_assigns(cmds, idx, st)
             elif word in ("then", "do") and kind in ("if", "loop"):
-                success = st.cwd
+                success, success_env = st.cwd, st.env
                 failed = chain.failed()
                 chain.finish(st)
-                top.cond = st.cwd
+                top.cond, top.cond_env = st.cwd, dict(st.env)
                 if chain.negated and not (chain.has_and or chain.has_or or top.until):
                     top.cond, st.cwd = success, failed  # `if ! cd x`: the body runs where x was not
                 elif not (chain.negated or chain.has_or or top.until):
-                    st.cwd = success
+                    st.cwd, st.env = success, dict(success_env)
                 chain = Chain(st)
                 continue
             elif word in ("else", "elif") and kind == "if":
-                self.next_branch(top, top.cond, st, chain, blocks)
+                self.next_branch(top, top.cond, top.cond_env or top.saved.env, st, chain, blocks)
                 top.has_else = word == "else"
                 chain = Chain(st)
                 continue
@@ -860,6 +977,8 @@ class Analyzer(object):
                     ("fi", "if"), ("done", "loop"), ("esac", "case")):
                 blocks.pop()
                 chain = self.close(top, chain, st, nxt, blocks)
+                if top.kind == "func" and top.name:
+                    st.funcs[top.name] = (cmds, top.first, idx)
                 continue
             else:
                 continue
@@ -867,15 +986,43 @@ class Analyzer(object):
             chain = Chain(st)
         return chain
 
-    def next_branch(self, block, base, st, chain, blocks):
+    def loop_variable(self, cmd, word, st):
+        """`for d in ...` sets d, to what is not followed here."""
+        words = [w.source() for w in cmd.words]
+        after = words[words.index(word) + 1:]
+        if after and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", after[0]):
+            st.env[after[0]] = None
+
+    def loop_assigns(self, cmds, idx, st):
+        """A later pass of a loop sees what an earlier one set, above the assignment too."""
+        depth = 0
+        for cmd in cmds[idx:]:
+            for word in self.keywords(cmd):
+                depth += {"while": 1, "until": 1, "for": 1, "select": 1, "done": -1}.get(word, 0)
+            words, assigns = self.strip_prefix(cmd.words, st.copy())
+            if words and words[0].source() in ("export", "declare", "typeset", "local", "readonly"):
+                words, assigns = [], [w for w in words[1:] if ASSIGN.match(w.source())]
+            if not words:  # `A=x cmd` sets A for that command only
+                for a in assigns:
+                    probe = st.copy()
+                    self.apply_assign(a, probe)
+                    name = a.source().split("=", 1)[0].rstrip("+")
+                    st.env[name] = merge_value(name, st.env.get(name, _UNRESOLVED), probe.env[name])
+            if depth <= 0:
+                return
+
+    def next_branch(self, block, base, base_env, st, chain, blocks):
         """A branch or arm ends and the next one starts from `base`."""
         end = either(st.cwd, chain.escaped)
         if not block.gone:
             block.ends.append(end)
+            if block.kind != "case" or block.arms:  # before the first pattern there is no arm
+                block.env_ends.append(chain.env_now(st))
         if block.gone != "exit":
             block.seen.append(end)
+        block.arms += 1
         block.gone = ""
-        st.cwd = base
+        st.cwd, st.env = base, dict(base_env)
         if any(b.kind == "loop" for b in blocks):  # an earlier pass may have run one of those
             for way in block.seen:
                 st.cwd = either(st.cwd, way)
@@ -894,18 +1041,35 @@ class Analyzer(object):
             st.errexit = block.errexit_back
         if (block.kind == "{" and block.ends_the_shell
                 and not self.brings(block.ends_the_shell, st.cwd, block.entry)):
-            self.carry(block.ends_the_shell, st.cwd, blocks)
+            self.carry(block.ends_the_shell, st.cwd, st.env, blocks)
             st.cwd = block.saved.cwd  # only the way past the group goes on
+            st.env = dict(block.saved.env)
             chain.escaped = frozenset()
+            chain.went_through(st)
             return chain
         if block.skippable:
             st.cwd = either(block.saved.cwd, st.cwd)  # where the left side's success leaves the shell
+            st.env = merge_env(block.saved.env, st.env)
         if block.kind == "func":
-            # the function may be called later: its cd and assignments count, as one way
-            for way in [block.saved.cwd] + block.ends:
+            # a definition may be called later: its cd and assignments count, as one way.
+            # A call runs the body: it ends at its last command, or at a return.
+            ways = block.ends if block.called else [block.saved.cwd] + block.ends
+            for way in ways:
                 st.cwd = either(st.cwd, way)
-            st.errexit, st.made = block.saved.errexit, block.saved.made
+            for env in block.env_ends + ([] if block.called else [block.saved.env]):
+                st.env = merge_env(st.env, env)
+            if not block.called:
+                st.errexit, st.made = block.saved.errexit, block.saved.made
         elif block.kind != "{":
+            envs = list(block.env_ends)
+            if not block.gone:
+                envs.append(st.env)
+            if not block.has_else:  # no branch ran, or the loop ran no pass
+                envs.append(block.saved.env if block.cond_env is None else block.cond_env)
+            if envs:
+                st.env = envs[0]
+                for env in envs[1:]:
+                    st.env = merge_env(st.env, env)
             ways = list(block.ends)
             if not block.gone:
                 ways.append(st.cwd)
@@ -937,12 +1101,14 @@ class Analyzer(object):
         """A continue that takes a new folder to the next pass of the loop is no way out."""
         return how == "continue" and (cwd is None or entry is None or not cwd <= entry)
 
-    def carry(self, word, cwd, blocks):
-        """continue, break and return take the folder along: past the loop, out of the function."""
+    def carry(self, word, cwd, env, blocks):
+        """continue, break and return take the folder and the variables along: past the loop,
+        out of the function."""
         kind = {"return": "func", "continue": "loop", "break": "loop"}.get(word)
         for block in reversed(blocks):
             if block.kind == kind:
                 block.ends.append(cwd)
+                block.env_ends.append(dict(env))
                 return
 
     def group_end(self, cmds, idx):
@@ -1011,8 +1177,10 @@ class Analyzer(object):
         words, assigns = self.strip_prefix(cmd.words, st)
         while words and words[0].source() in ("builtin", "command"):
             words = words[1:]
-        if not words:
-            return all(not a.subs or self.assigns_temp(a, st) for a in assigns)
+        if not words:  # with `set -e` a failed mktemp ends the shell
+            return all(not a.subs or self.assigns_temp(a, st, errexit) for a in assigns)
+        if words[0].source() in st.funcs:
+            return False
         name = expand_str(words[0], st)
         if name is None:
             return False
@@ -1026,10 +1194,18 @@ class Analyzer(object):
             return any(re.match(r"-[A-Za-z]*f", w.source()) for w in args)
         return base in CANNOT_FAIL
 
-    def assigns_temp(self, word, st):
+    def assigns_temp(self, word, st, errexit):
         probe = st.copy()
         self.apply_assign(word, probe)
-        return any(isinstance(v, TempVal) for k, v in probe.env.items() if st.env.get(k) is not v)
+        return any(isinstance(v, TempVal) and (errexit or not v.may_fail)
+                   for k, v in probe.env.items() if st.env.get(k) is not v)
+
+    def parent_there(self, path, st):
+        """Is the folder mktemp is to write into surely there?"""
+        if not os.path.isabs(path) and st.cwd is None:
+            return False
+        paths = [path] if os.path.isabs(path) else [os.path.join(c, path) for c in st.cwd]
+        return all(self.surely_there(os.path.realpath(os.path.dirname(p)), st) for p in paths)
 
     def paths(self, word, st):
         """The absolute paths a word can name here, or None when that is unknown."""
@@ -1100,7 +1276,8 @@ class Analyzer(object):
 
     def note_removed(self, words, st):
         for w in words:
-            for path in self.paths(w, st) or ():
+            value = expand_str(w, st, allow_empty=True)
+            for path in (self.paths(lit_word(value), st) if value else None) or ():
                 st.removed.add(path)
                 st.made.difference_update([m for m in st.made if covers(path, m)])
 
@@ -1152,31 +1329,33 @@ class Analyzer(object):
         meaningful = [x for x in val.segs if x != ("dq", "")]
         if len(meaningful) == 1 and meaningful[0][0] == "sub":
             inner = val.subs[int(meaningful[0][1])]
-            st.env[name] = TempVal() if self.mktemp_in_temp(inner, st) else None
+            st.env[name] = self.mktemp_in_temp(inner, st)
             return
         s, _ = expand(val, st)
         st.env[name] = s
 
     def mktemp_in_temp(self, inner, st):
+        """The TempVal of `$(mktemp ...)` that lands in a temp dir, else None."""
         try:
             cmds = parse(inner)
         except ParseError:
-            return False
+            return None
         if len(cmds) != 1:
-            return False
+            return None
         words, _ = self.strip_prefix(cmds[0].words, st)
         strs = [expand_str(w, st) for w in words]
         if not strs or strs[0] is None or os.path.basename(strs[0]) != "mktemp":
-            return False
+            return None
         args, tmpdir_opt, tmpl_opt, i = [], None, False, 1
+        folder, dry = False, False
         while i < len(strs):
             a = strs[i]
             if a is None:
-                return False
+                return None
             if a == "-p" or a == "--tmpdir":
                 if a == "-p" or (i + 1 < len(strs) and not strs[i + 1].startswith("-")):
                     if i + 1 >= len(strs) or strs[i + 1] is None:
-                        return False
+                        return None
                     tmpdir_opt = strs[i + 1]
                     i += 2
                     continue
@@ -1186,30 +1365,62 @@ class Analyzer(object):
             elif a == "-t":
                 tmpl_opt = True
             elif a.startswith("-") and a != "--":
-                pass
+                short = "" if a.startswith("--") else a
+                folder = folder or a == "--directory" or "d" in short
+                dry = dry or a == "--dry-run" or "u" in short
             else:
                 args.append(a)
             i += 1
+        path = None  # the path whose parent must exist; None: $TMPDIR (or /tmp)
         if tmpdir_opt is not None:
-            return under_temp(tmpdir_opt + "/x", st.cwd)
-        if args:
-            tpl = args[0]
-            if "/" in tpl:
-                return under_temp(tpl, st.cwd)
-            return tmpl_opt  # bare template: temp dir only with -t
-        return True  # no template: $TMPDIR (or /tmp)
+            if not under_temp(tmpdir_opt + "/x", st.cwd):
+                return None
+            path = os.path.join(tmpdir_opt, args[0] if args else "x")
+        elif args and "/" in args[0]:
+            if not under_temp(args[0], st.cwd):
+                return None
+            path = args[0]
+        elif args and not tmpl_opt:
+            return None  # bare template: temp dir only with -t
+        return TempVal(folder and not dry, path is not None and not self.parent_there(path, st))
 
     def run_cmd(self, cmd, st, depth, fed_text):
+        """Run one command of the line. True when it called a function of the line."""
         words, assigns = self.strip_prefix(cmd.words, st)
         if not words:
             for a in assigns:
                 self.apply_assign(a, st)
-            return
+            return False
+        func = st.funcs.get(words[0].source())
+        if func is not None:
+            self.call(func, assigns, st, depth)
         if assigns:
             st = st.copy()
             for a in assigns:
                 self.apply_assign(a, st)
+        # also after a call: a function named rm, defined on a way not taken, hides nothing
         self.run_words(words, st, depth, cmd.heredocs, fed_text)
+        return func is not None
+
+    def call(self, func, assigns, st, depth):
+        """A call of a function of this line: its body runs here, with the folder and the
+        variables of here."""
+        cmds, first, last = func
+        self.calls += 1
+        if self.calls > MAX_CALLS or depth >= MAX_DEPTH:
+            st.cwd = None
+            return
+        before = {}
+        for a in assigns:  # `A=x go`: A is set for the call only
+            name = a.source().split("=", 1)[0].rstrip("+")
+            before[name] = st.env.get(name, _UNRESOLVED)
+            self.apply_assign(a, st)
+        self.run_cmds(cmds[first:last + 1], st, depth + 1, called=True)
+        for name, value in before.items():
+            if value is _UNRESOLVED:
+                st.env.pop(name, None)
+            else:
+                st.env[name] = value
 
     def run_words(self, words, st, depth, heredocs, fed_text):
         words, _ = self.strip_prefix(words, st)
@@ -1230,7 +1441,7 @@ class Analyzer(object):
             self.do_rm("rm", args, st)
         elif base == "unlink":
             self.check_targets("unlink", [w for w in args
-                                          if (expand_str(w, st) or "x") != "--"], st)
+                                          if (expand_str(w, st) or "x") != "--"], st, allow_empty=True)
         elif base == "find":
             self.do_find(args, st, depth)
         elif base == "xargs":
@@ -1263,6 +1474,10 @@ class Analyzer(object):
             for w in args:
                 if ASSIGN.match(w.source()):
                     self.apply_assign(w, st)
+                    name = w.source().split("=", 1)[0].rstrip("+")
+                    value = st.env.get(name)
+                    if isinstance(value, TempVal) and value.may_fail:
+                        st.env[name] = Maybe(TempVal(value.folder))  # `export` hides the failure
 
     def strip_wrapper(self, wrapper, args, st):
         if wrapper == "command":
@@ -1350,7 +1565,7 @@ class Analyzer(object):
                 continue
             targets.append(w)
         if targets:
-            self.check_targets(" ".join(shown), targets, st)
+            self.check_targets(" ".join(shown), targets, st, allow_empty=True)
             self.note_removed([w for w in targets if folders or not GLOB.search(w.source())], st)
 
     def do_find(self, args, st, depth):
