@@ -66,7 +66,7 @@ Detecting whether *another* Claude Code session is alive on the same host is not
 
 Claude Code **ultracode** = `effortLevel:"xhigh"` settings **plus** a separate `ultracode:true` boolean — not an effort-enum value (`CLAUDE_CODE_EFFORT_LEVEL=ultracode` is rejected, and setting that env var at all forces `ultracode:false`). The `ultracode` keyword in a free-text `-p` prompt does orchestrate headless, but keyword-trigger and slash-command dispatch are mutually exclusive in one `-p` prompt: `/ccxp ultracode` dispatches the skill and ignores the keyword; `ultracode /ccxp` fires the keyword but doesn't dispatch the slash command. So a cron's `-p /<skill>` shape can never get ultracode session-mode.
 
-**How to apply:** the only viable path for headless substantive work is baking orchestration into the skill itself — a skill whose own instructions tell the agent to call the `Workflow` tool directly (see `/drive` Phase 3.1: an always-on, strictly-sequential design→implement→test→verify Workflow for code-class tasks). Confirm it's actually orchestrating by grepping the session log for `TOOL Workflow`.
+**How to apply:** the only viable path for headless substantive work is baking orchestration into the skill itself — a skill whose own instructions tell the agent to call the `Workflow` tool directly (see `/drive` Phase 3.1: an always-on, strictly-sequential implement→test→verify Workflow for code-class tasks). Confirm it's actually orchestrating by grepping the session log for `TOOL Workflow`.
 
 ## Release / CI mechanics
 
