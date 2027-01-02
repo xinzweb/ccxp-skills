@@ -595,7 +595,7 @@ slot_has() { jq -e "$2" "$SD/$1/ledger.json" >/dev/null; }
 @test "apply refuses a review list that an earlier version filled in, until it is written again (T20261231-959746)" {
   mig --dry-run >/dev/null 2>&1; answer
   local review
-  review="$(grep -rl '^# Isolation migration review' "$BATS_TEST_TMPDIR" | head -1)"
+  review="$SD/migration-review.md"   # not its .orig, which answer() leaves beside it
   printf 'A slot already filled in is a default from the owner answers or your own answer.\n' >> "$review"
   run mig --apply
   [ "$status" -eq 3 ]
@@ -614,7 +614,7 @@ slot_has() { jq -e "$2" "$SD/$1/ledger.json" >/dev/null; }
 @test "a ledger row's words do not make a new review list an old one (T20261231-959746)" {
   mig --dry-run >/dev/null 2>&1; answer
   local review
-  review="$(grep -rl '^# Isolation migration review' "$BATS_TEST_TMPDIR" | head -1)"
+  review="$SD/migration-review.md"   # not its .orig, which answer() leaves beside it
   printf 'A row reading: default from the owner answers\n' >> "$review"
   run mig --apply
   [ "$status" -eq 0 ]
