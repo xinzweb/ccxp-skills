@@ -1812,6 +1812,35 @@ class DimensionKeysTests(unittest.TestCase):
             self.assertIn(k, meta)
         self.assertEqual(str(meta["type"]), "event")
 
+class DryRunWritesNothingTests(unittest.TestCase):
+    """T20261231-959746: a dry run reads, and writes nothing on GitHub."""
+
+    def test_no_write_for_any_kind_of_move(self):
+        a, b, c, d, e = ("T20260101-00000%d" % n for n in range(1, 6))
+        diff = "\n".join([
+            f"R100\tdev/PARKING/{a}-x.md\tdev/JOURNAL/2026-01-02-{a}-x.md",
+            f"R100\tdev/TODO/{b}-x.md\tdev/PARKING/{b}-x.md",
+            f"R100\tdev/PARKING/{c}-x.md\tdev/TODO/{c}-x.md",
+            f"D\tdev/PARKING/{d}-x.md",
+            f"A\tdev/JOURNAL/2026-01-02-{d}-x.md",
+            f"D\tdev/TODO/{e}-x.md",
+        ])
+        entries = {t: {"issue": n, "path": "", "node_id": "n%d" % n}
+                   for n, t in enumerate((a, b, c, d, e), 1)}
+        calls = []
+
+        def gh(args, check=True):
+            calls.append(args)
+            return subprocess.CompletedProcess(args, 0, "", "")
+
+        done = subprocess.CompletedProcess([], 0, diff, "")
+        with patch.object(sync, "DRY_RUN", True), \
+             patch.object(sync, "gh", gh), \
+             patch.object(sync.subprocess, "run", return_value=done):
+            sync.mode_sync(entries, {})
+        self.assertEqual([x for x in calls if x[:2] != ["issue", "view"]], [])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
 
