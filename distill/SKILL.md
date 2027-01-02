@@ -16,7 +16,7 @@ Move the agent's decisions down the distill chain: decision, then persona, then 
 - `/distill d<n>` — the same dry-run for one decision (`--ref d<n>`), e.g. `/distill d155`.
 - `/distill apply [d<n>]` — files the conversion tasks and runs `retire-enforced --apply`, for all decisions or the one named.
 
-`P=<skills-root>/distill/scripts/persona-review.sh`; add `--repo <dir>` for a repo other than this one. `/retro` Phase 4f calls this skill (`/distill review` for the report, `/distill apply` where the retro run is allowed to file tasks).
+`P=<skills-root>/distill/scripts/persona-review.sh`; add `--repo <dir>` for a repo other than this one. `/retro` Phase 4f calls `/distill review`; `apply` only when the owner asked for it.
 
 ## The last stage: tools
 

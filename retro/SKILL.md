@@ -71,30 +71,22 @@ Collect the rest over `START`..`END`. Do all reads in parallel:
 
 ### Phase 1b: Review memory
 
-Read all memory files from the auto-memory system. These live in the Claude Code per-project memory directory (outside the repo — managed by the Claude Code harness, not version-controlled).
-
-- **Sweep every clone's memory, not just this session's own.** Memory is keyed by the encoded absolute path of the working directory, so an interactive clone (`~/<repo>`) and a cron clone (`~/focus/<repo>`) — or any other checkout of the same repo — each accumulate a *separate* memory pool.
-- A retro invoked from only one clone silently leaves the others unswept indefinitely (confirmed 2026-08-24: the cron clone's memory stayed a disciplined ~20 files under weekly Phase 1b review, while the interactive clone's memory — never once reviewed by a retro — grew unchecked to 85 files since March).
-- One retro run now sweeps ALL of them:
+Read this repository's auto-memory in the active profile, and no other folder:
 
 ```bash
-REPO_BASENAME=$(basename "$(git rev-parse --show-toplevel)")
-ls -d ~/.claude/projects/*"${REPO_BASENAME}"*/memory 2>/dev/null
+bash <skills-root>/memory-to-skill/scripts/find-memory-dir.sh
 ```
+
+It follows `CLAUDE_CONFIG_DIR` and is keyed by the repository (worktrees share it). Exit 1: nothing remembered yet. Never match project folders by name: another profile's, or another project's, memory is not this retro's to read or change. Another clone of this repository is read only when the owner names its path (`--cwd <path>`).
 
 Also read the captured job lessons (`bash <skills-root>/hud/scripts/lessons.sh list`) as one more input and promote them like a `feedback` memory (`/memory distill` step 2b; mark each with `lessons.sh promote`).
 
-For each matched directory:
-
-1. **Index**: Read that directory's `MEMORY.md` to get the list of stored memories
+1. **Index**: Read `MEMORY.md` there to get the list of stored memories
 2. **All memory files**: Read each linked `.md` file. Memory types are: `user` (role/preferences), `feedback` (corrections and validated approaches), `project` (decisions, constraints, context), `reference` (pointers to external systems)
-
-- **Stale-directory check first.** Before treating a matched directory as a live source, check whether it belongs to an abandoned session rather than an active clone — the strongest signal is a project-directory name containing an ephemeral-worktree marker (e.g. `.claude-worktrees-cc-<timestamp>-<pid>`) or any other one-off session naming pattern, especially if its files' mtimes cluster around a single old date with nothing since.
-- Flag these as **stale-directory candidates** in the Phase 5 report for the human to confirm deletion of — do NOT sweep them as a live consolidation source (their content, if any, was almost certainly already captured or is irrelevant), and do NOT auto-delete them (a human should confirm the clone is truly gone, not just quiet).
 
 For each memory entry, assess:
 
-- **Is it still current?** Check if the underlying fact is still true (e.g., a bug may have been fixed, a convention may have been adopted). Delete stale memories immediately (remove the file and its MEMORY.md entry).
+- **Is it still current?** Check if the underlying fact is still true (e.g., a bug may have been fixed, a convention may have been adopted). **Unattended, delete nothing:** list stale ones in the report. With the owner there and agreeing, move the file to the Trash (`<skills-root>/agent-pairing/scripts/trash.sh <file>`) and remove its MEMORY.md entry.
 - **Should it be codified?** If a feedback memory has proven useful across sessions, it should be promoted to a permanent home:
   - Process rules → `dev/guidelines.md`
   - Cross-repo skill behavior → the relevant skill's own `SKILL.md` in the ccxp-skills plugin source (`<name>/SKILL.md`, relative to the ccxp-skills repo root)
@@ -111,7 +103,7 @@ For each memory entry, assess:
 Include a **Memory Review** section in the retro report (Phase 5) summarizing:
 
 - Total memories: N (user: X, feedback: Y, project: Z, reference: W)
-- Stale memories removed: list
+- Stale memories: listed, or removed with the owner's yes
 - Memories to consolidate: list (with target file and task ID)
 
 ### Phase 1c: Sweep stale-by-event escalations
@@ -442,7 +434,7 @@ Idempotent — skip if an open chore for that same `<metric> on <repo>` regressi
 ### Phase 4f: Persona review (decisions to persona, skill, tool)
 
 - Run `/distill review` (the pipeline lives in `distill/SKILL.md`; the deterministic half is `distill/scripts/persona-review.sh`). No persona or decisions log: report "no persona review" and skip.
-- Then `/distill apply` to file the conversion tasks and run `retire-enforced --apply` (the one retirement allowed without the owner; everything else stays a proposal). Log each `retired` row in the report.
+- Run `/distill apply` only when the owner asked for it (the `distill` skill's rule): it files tasks and retires decisions. Otherwise report what it would file and retire, and name the command.
 - Never edit the persona and never run `decision add/supersede`; offer one docs PR and report contradictions as questions.
 
 **Report**: add a `## Persona review` section after `## External skillset scan`: size line, bucket counts, filed tasks (ref to task), retirements applied, pending enforcements, retire commands, contradictions.
@@ -532,11 +524,9 @@ Same link convention as the Focus list grade table above (`taskid-mdlink T<id>`,
 - Proposed edits (with the trims that pay for them), retire/supersede commands for the owner, contradictions (or "none")
 
 ## Memory review
-- Total: N memories across M clone(s) (user: X, feedback: Y, project: Z, reference: W)
-- Per-clone breakdown (omit this list if only one clone's memory was swept): `<encoded-path>`: N files; `<encoded-path>`: N files
-- Stale removed: (list or "none")
+- Total: N memories (user: X, feedback: Y, project: Z, reference: W)
+- Stale: (list, and which were removed with the owner's yes, or "none")
 - To consolidate: (list with target file and task ID, or "none")
-- Stale directories flagged for deletion (abandoned worktree/session clones — human confirmation needed, or "none")
 
 ## Stale escalations
 (skip the section if Phase 1c surfaced none)
