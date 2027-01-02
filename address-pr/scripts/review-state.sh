@@ -13,17 +13,21 @@
 # Pass that head sha to post-review.sh so the comment pins what was reviewed.
 # With --verdict the line is `clean <head-sha>` (that review's header ends in
 # `(clean)`, see post-review.sh --clean), `findings <head-sha>` (reviewed, not
-# clean) or `needs-review <head-sha>`. merge.sh requires `clean` for every PR:
-# an open finding must not merge on a later run.
+# clean), `needs-review <head-sha>` or `proven <head-sha>`: no review is due, because
+# `claim-takeover.sh --proof` shows the head changes only the claim or release of one task
+# (T20270101-109628). merge.sh requires `clean` or `proven` for every PR: an open finding
+# must not merge on a later run, so a PR whose latest review of ours is not clean is never
+# proven. CCXP_CLAIM_PROOF=0 turns `proven` off.
 # Exit: 0 | 2 usage | 3 gh failed or output unusable (never read as `reviewed`).
 # Judgment stays with the caller: the review itself, fix vs pushback.
 #
-# Env (tests): GH_SH overrides the gh command (default gh).
+# Env (tests): GH_SH overrides the gh command (default gh); CLAIM_TAKEOVER_SH the sibling script.
 
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GH_SH="${GH_SH:-gh}"
+CLAIM_TAKEOVER_SH="${CLAIM_TAKEOVER_SH:-$HERE/claim-takeover.sh}"
 
 usage() { echo "usage: review-state.sh <pr-number> [--verdict]" >&2; exit 2; }
 [ "$#" -eq 1 ] || { [ "$#" -eq 2 ] && [ "$2" = --verdict ]; } || usage
@@ -42,17 +46,21 @@ comments="$(printf '%s' "$raw" | jq -s 'add // []' 2>/dev/null)" || fail "unexpe
 printf '%s' "$comments" | jq -e 'type == "array"' >/dev/null 2>&1 || fail "unexpected comment data for PR #$pr"
 
 last_header="$(printf '%s' "$comments" | jq -r --arg me "$me" \
-  '[.[] | select(.user.login == $me and ((.body // "") | startswith("**Claude Code review:**"))) | .body] | last // "" | split("\n")[0]')"
+  '[.[] | select(.user.login == $me and ((.body // "") | startswith("**Claude Code review:**"))) | .body] | last // "" | split("\n")[0] // ""')"
+clean='^\*\*Claude Code review:\*\* \(sha: [0-9a-f]+\) \(clean\)[[:space:]]*$'
 sha="$(printf '%s' "$last_header" | sed -nE 's/^\*\*Claude Code review:\*\* \(sha: ([0-9a-f]{7,40})\).*$/\1/p')"
 
 if [ -n "$sha" ] && [ "$sha" = "$head" ]; then
   if [ -z "$verdict" ]; then
     echo "reviewed $head"
-  elif [[ "$last_header" =~ ^\*\*Claude\ Code\ review:\*\*\ \(sha:\ [0-9a-f]+\)\ \(clean\)[[:space:]]*$ ]]; then
+  elif [[ "$last_header" =~ $clean ]]; then
     echo "clean $head"
   else
     echo "findings $head"
   fi
+elif [ -n "$verdict" ] && [ "${CCXP_CLAIM_PROOF:-1}" != 0 ] && { [ -z "$last_header" ] || [[ "$last_header" =~ $clean ]]; } \
+  && bash "$CLAIM_TAKEOVER_SH" "$pr" "" "" "$head" --proof >/dev/null 2>&1; then
+  echo "proven $head"
 else
   echo "needs-review $head"
 fi
