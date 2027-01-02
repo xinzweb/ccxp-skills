@@ -33,7 +33,7 @@ Example usage (illustrative, not the only options):
 `$ARGUMENTS` contains:
 
 - Optional channel: `--channel <name>` — a whitelisted name, maps to `SLACK_WEBHOOK_URL_<NAME_UPPERCASED>` (default: absent, uses plain `SLACK_WEBHOOK_URL`)
-- Then either a plain text message or structured flags:
+- Then either a plain text message, `--message-file <file>` (`-`: stdin), or structured flags:
   - `/slack send hello world`
   - the bare 10.0.0 form, no verb word: `hello world` or `--channel cloud hello` (the router treats a first word that is not a verb as `send`)
   - `/slack send --channel cloud --product "AcmeDB Cloud" --version "0.5.0" --status success`
@@ -65,6 +65,8 @@ SLACK_WEBHOOK_URL_DEV=https://hooks.slack.com/services/...    # --channel dev, e
 ```bash
 bash <skills-root>/slack/scripts/slack-send.sh [--channel <name>] <remaining args>
 ```
+
+**Text somebody else wrote** (a mail's sender or subject, a log line, a job's report, an issue title) never stands on the command line, in any kind of quotes: `$(..)` or backticks in it would run. Write the message to a file with the Write tool, or let the script that renders it redirect into the file, then send `--message-file <file>`.
 
 3. A channel off the whitelist exits 1. A named channel whose var is unset exits 1 with an error — it never falls back to the default.
 4. Report the result to the user.

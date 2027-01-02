@@ -264,3 +264,27 @@ setup() {
   run bash -c "source '$SLACK_ALLOW'; slack-channel-allowed foo"
   [ "$status" -eq 2 ]
 }
+
+@test "--message-file and stdin send somebody else's text as it is, and run nothing of it (T20261231-959746)" {
+  text='from "x": $(touch ran) `touch ran2` it'\''s "quoted"'
+  printf '%s\n' "$text" > "$BATS_TEST_TMPDIR/m.txt"
+  cd "$BATS_TEST_TMPDIR"
+  run bash "$SLACK_SEND" --message-file "$BATS_TEST_TMPDIR/m.txt"
+  [ "$status" -eq 0 ]
+  [ "$(jq -r .text "$PAYLOAD_FILE")" = "$text" ]
+  run bash "$SLACK_SEND" --message-file - < "$BATS_TEST_TMPDIR/m.txt"
+  [ "$status" -eq 0 ]
+  [ "$(jq -r .text "$PAYLOAD_FILE")" = "$text" ]
+  [ ! -e ran ] && [ ! -e ran2 ]
+}
+
+@test "--message-file refuses a missing file, an empty one and words beside it" {
+  : > "$BATS_TEST_TMPDIR/empty"
+  run bash "$SLACK_SEND" --message-file "$BATS_TEST_TMPDIR/none"
+  [ "$status" -eq 1 ]
+  run bash "$SLACK_SEND" --message-file "$BATS_TEST_TMPDIR/empty"
+  [ "$status" -eq 1 ]
+  run bash "$SLACK_SEND" hello --message-file "$BATS_TEST_TMPDIR/empty"
+  [ "$status" -eq 1 ]
+  [ ! -e "$PAYLOAD_FILE" ]
+}
