@@ -83,7 +83,8 @@
 #   held                         → "<id>\t<status>\t<working tree>" per claim held by any working tree
 #                                    of this clone, its claim desk (.claude/worktrees/tclaim-desk) included,
 #                                    read on origin/<default> (else the files here); no output when none
-#   release <task-id> [status]   → clear claimed_by (and claimed_role, claimed_session), set status (default Open). Prints "released"
+#   release <task-id> [status] [--mine] → clear claimed_by (and claimed_role, claimed_session), set status (default Open). Prints "released"
+#                                    --mine: exit 3, nothing changed, when somebody else holds the claim
 #   release-others [except-id]   → release-on-pickup: clear EVERY task held by this
 #                                    identity EXCEPT the optional <except-id> (the
 #                                    task about to be acquired), so a session holds
@@ -999,9 +1000,33 @@ _tc_desk() {
   printf '%s\n' "$work"
 }
 
+# Is this claimant one of this clone's: the current tree, any of its worktrees, or its claim desk?
+_tc_mine() {
+  local root tree
+  [ "$(_tc_claimant_id)" = "$1" ] && return 0
+  root="$(git worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p')"
+  [ -n "$root" ] || return 1
+  while IFS= read -r tree; do
+    [ "$(claimant_id "$tree" 2>/dev/null)" = "$1" ] && return 0
+  done < <(git worktree list --porcelain | sed -n 's/^worktree //p'; printf '%s\n' "$root/.claude/worktrees/tclaim-desk")
+  return 1
+}
+
+# release <id> [status] [--mine]: --mine refuses (exit 3) a claim somebody else holds.
 _tc_release() {
-  local id="$1" final="${2:-Open}" file
+  local id="" final="" mine=0 a file holder
+  for a in "$@"; do
+    if [ "$a" = --mine ]; then mine=1; elif [ -z "$id" ]; then id="$a"; else final="$a"; fi
+  done
+  final="${final:-Open}"
   file="$(_tc_find_file_anydir "$id")" || { _session_log "task_claim: no task file for $id"; return 2; }
+  if [ "$mine" = 1 ]; then
+    holder="$(_tc_fm_get "$file" claimed_by)"
+    case "$holder" in
+      ""|null|"~") ;;
+      *) _tc_mine "$holder" || { _session_log "task_claim: $id is held by $holder, not by this clone: nothing released (without --mine only when the owner says so)"; return 3; } ;;
+    esac
+  fi
   _tc_fm_set "$file" claimed_by "" || return 1
   _tc_fm_set "$file" claimed_role "" || return 1   # same clear-on-close contract as claimed_by
   _tc_clear_session "$file" || return 1
