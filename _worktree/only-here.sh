@@ -199,7 +199,12 @@ function _oh_submodules() {
 }
 
 function oh_worktree() {
-  local p="$1"
+  local p="$1" top
+  # a folder that lost its .git file is read as the clone around it: nothing about it can be told
+  if ! { top="$(git -C "$p" rev-parse --show-toplevel 2>/dev/null)" && [[ "$top" -ef "$p" ]]; }; then
+    echo "$p is not a work tree of its own (is its .git file missing?), so what it holds cannot be told"
+    return 11
+  fi
   _oh_files "$p" && _oh_submodules "$p" && _oh_detached "$p"
 }
 
