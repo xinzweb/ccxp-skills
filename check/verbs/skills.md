@@ -54,7 +54,9 @@ folder under <run> and begin every command that writes with `cd <that folder> ||
 put test repositories into the caller's repository. Never call GitHub, Slack or mail, and never use a real profile.
 If a safety check blocks a command, stop that approach and say so; do not reword it or move it into a file.
 Never delete with the shell: use <skills-root>/agent-pairing/scripts/trash.sh. Install and download nothing.
-Run a test or script of <clone> only in your own copy of it: one has switched the clone's branch.
+Run a test or script of <clone> only in your own copy of it (one has switched the clone's branch), and only as
+`bash <skills-root>/check/scripts/throwaway-profile.sh <your folder> <command>`: plugin scripts take the profile
+from the inherited CLAUDE_CONFIG_DIR, so setting HOME or CCXP_PROFILE_DIR alone does not keep them out of the real one.
 ```
 
 The reviewer brief:
