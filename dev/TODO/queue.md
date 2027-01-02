@@ -28,7 +28,6 @@ reprioritize.
 - [T20261227-239504](T20261227-239504-bell-question-rule-corner-cases.md): Corner cases of the terminal bell's question rule
 - [T20261221-316289](T20261221-316289-remove-project-board-mirror.md): Remove the GitHub Project board mirror and the `project-pat` board path
 - [T20261231-146364](T20261231-146364-small-faults-found-while-working-30-and-31-december.md): Small faults found while working on 30 and 31 December
-- [T20261231-959746](T20261231-959746-a-run-deletes-posts-or-merges-what-nobody-asked-for.md): A run deletes, posts or merges what nobody asked for
 - [T20261231-891167](T20261231-891167-claims-are-lost-refused-or-released-by-the-skills-themselves.md): Claims are lost, refused or released by the skills themselves
 - [T20261231-208674](T20261231-208674-skill-steps-leave-their-changes-uncommitted-or-in-the-user-s.md): Skill steps leave their changes uncommitted or in the user's clone
 - [T20261231-262543](T20261231-262543-pr-land-pr-address-and-the-support-gate-cannot-get-through-a.md): /pr land, /pr address and the support gate cannot get through as written

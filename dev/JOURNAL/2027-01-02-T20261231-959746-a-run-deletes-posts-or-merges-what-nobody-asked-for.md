@@ -1,12 +1,12 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: self-check 2026-12-31
 type: bug
 description: "A run deletes, posts or merges what nobody asked for"
-claimed_by: cc1-9f320372:36c2df90f6a8ddf1
-claimed_role: interactive
-claimed_session: 6dc8b215
+claimed_by:
+claimed_role:
+claimed_session:
 scheduled: 2026-12-28
 ---
 
@@ -51,3 +51,78 @@ scheduled: 2026-12-28
 ## Test that is red today
 
 - BATS: `self-isolate.sh release <main clone>` moves nothing; `rm-guard` refuses a delete whose variable was set only on one branch of an `if`. Python: the mirror dry run makes no write call.
+
+## Findings checked again (on main at b87e2bf9, by trial or by a test red on that code)
+
+| Finding | Then | Now |
+|---|---|---|
+| `release` moves the main clone to the Trash | already mended by c45d4556 and 4ccc8703 (2026-12-31) | unchanged |
+| a worktree folder without its `.git` file goes to the Trash; `release .` fails (noted in that review) | still there | mended, #1038 |
+| delete guard: variable set on one way through | still there | mended, #1038 |
+| delete guard: `cd` counted where a function is defined | still there | mended, #1038 |
+| delete guard: `cd` into a temp folder assumed to succeed | partly mended; the `mktemp` under a missing parent was still there | mended, #1038 |
+| `/ci check` hands alerted runs to a path that drives and merges | still there | mended, #1030 |
+| `/ci nightly` and `/ci check` reach `/rca`, which files and promotes | partly mended (re-run off by 1448446a); the filing was still there | mended, #1030 |
+| task mirror dry run posts a comment | still there | mended, #1030 |
+| terms hook takes a job report for the owner's word | still there | mended, #1030 |
+| `/slack send` takes outside text only as an argument | still there | mended, #1030 |
+| `/drive` template never gives the approved design to the implementer | still there | mended, #1039 |
+| retro memory step: wrong profile, other projects, unattended delete | still there | mended, #1039 |
+| retro runs `/distill apply` unasked | still there | mended, #1039 |
+| isolation migration ships one person's answers | still there | mended, #1039 |
+| self-check rules give no way to stay out of the real profile | still there | mended, #1039 |
+| `md-to-pdf` overwrites a PDF | still there | mended, #1039 |
+| `/task claim release` clears anybody's claim (`release.md` is now `claim.md` §3) | still there | mended, #1039 |
+| `/routine enable`/`disable` drop comments, no backup | still there | mended, #1039 |
+
+No finding was wrong.
+
+## Harmless deletes that still pass
+
+1. `rm -rf /tmp/build`
+2. `d=$(mktemp -d); touch "$d/a"; rm -rf "$d"`
+3. `d=$(mktemp -d) && cp x "$d" && rm -rf "$d"`
+4. `cd /tmp && rm -rf node_modules dist`
+5. `d=$(mktemp -d "${TMPDIR:-/tmp}/job.XXXXXX"); cd "$d" && rm -rf out`
+6. `d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; make`
+7. `if [ -d /tmp/old ]; then rm -rf /tmp/old; fi`
+8. `set -e; d=$(mktemp -d); cd "$d"; rm -rf data`
+9. `for i in 1 2 3; do d=$(mktemp -d); cp x "$d"; rm -rf "$d"; done`
+10. `find /tmp/cache -name "*.pyc" -delete`
+
+## Closed (2027-01-02)
+
+Merged as #1038 (delete guard, worktree release), #1030 (read-only checks and text from outside) and #1039 (the rest).
+
+Careful side taken, for the owner to change if wanted:
+
+- The background CI rule, meant to act at once, still acts on a failed run that `/ci check` only reported.
+- `/retro` reads this repository's memory only; other clones when the owner names them.
+- The isolation migration ships no defaults at all.
+
+Known and not mended:
+
+- The delete guard allows, as it did before: under `set -e`, a function whose `mktemp` fails, called with `|| true`; `;&` and `;;&` fall-through in `case`; and a `cd` at the end of a loop body that a second pass would meet.
+- Some callers of `slack-send.sh` still pass their text as an argument.
+- `release --mine` releases a claim held by another worktree of the same clone, and refuses one made in a worktree since removed.
+
+### Release notes
+
+- The delete guard now refuses a delete whose folder is a temp folder on only one way through (`if`, `case`, a loop, `&&`), a delete after a function that changes folder, and a delete after `mktemp` under a folder that is not there. Everyday clean-up in temp folders still passes.
+- Releasing a worktree keeps a folder that has lost its `.git` file, and `release .` works.
+- `/ci check` and `/ci nightly` only report now and name the command to type. An alert they meet stays open for a full run.
+- `slack-send.sh` can take the message from a file or standard input (`--message-file`).
+- A job report or note can no longer add to your term list.
+- A dry run of the task mirror writes nothing.
+- `/drive` gives the approved design to the implementer.
+- `/retro` reads this repository's memory only, deletes nothing unattended, and runs `/distill apply` only when you ask.
+- The session-isolation migration fills in nothing by itself. If you made its review list with an earlier version and have not applied it, run the dry run again and fill in the `slot:` lines.
+- `md-to-pdf` keeps a copy of a PDF before it overwrites it.
+- `/task claim release` refuses a claim somebody else holds.
+- `/routine enable` and `disable` keep your comments and leave a backup.
+
+No command, flag or setting was removed.
+
+## Skills invoked
+
+- `/task claim` and `/pr address` (steps followed with their scripts: claim, independent review, gated merge, close move).
