@@ -119,7 +119,7 @@ Known and not mended:
 - The session-isolation migration fills in nothing by itself. If you made its review list with an earlier version and have not applied it, run the dry run again and fill in the `slot:` lines.
 - `md-to-pdf` keeps a copy of a PDF before it overwrites it.
 - `/task claim release` refuses a claim somebody else holds.
-- `/routine enable` and `disable` keep your comments and leave a backup.
+- `/routine enable` and `disable` keep your comments and leave a backup. A file whose layout cannot be changed in place is rewritten instead, with a warning and the old file kept.
 
 No command, flag or setting was removed.
 
