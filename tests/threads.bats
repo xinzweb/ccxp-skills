@@ -25,6 +25,52 @@ GIT
   [ "$output" = "/main/clone/.claude/state/drive-threads.json" ]
 }
 
+# a superproject with one submodule: git lists the submodule's git directory as its first "worktree"
+submodule_repo() {
+  export HOME="$BATS_TEST_TMPDIR/h" GIT_CONFIG_NOSYSTEM=1 GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+  mkdir -p "$HOME"
+  git init -q "$BATS_TEST_TMPDIR/lib"
+  git -C "$BATS_TEST_TMPDIR/lib" commit -q --allow-empty -m one
+  git init -q "$BATS_TEST_TMPDIR/super"
+  git -C "$BATS_TEST_TMPDIR/super" -c protocol.file.allow=always submodule --quiet add "$BATS_TEST_TMPDIR/lib" sub
+  SUB="$(cd "$BATS_TEST_TMPDIR/super/sub" && pwd -P)"
+  OLD="$SUB/.claude/state/drive-threads.json"
+  NEW="$(cd "$BATS_TEST_TMPDIR/super/.git/modules/sub" && pwd -P)/.claude/state/drive-threads.json"
+}
+
+entry() { # <file> <key> <sent_at>
+  mkdir -p "$(dirname "$1")"
+  printf '{"%s":{"channel_id":"C","message_ts":"1","type":"design","summary":"s","sent_at":"%s","resolved":false}}\n' "$2" "$3" > "$1"
+}
+
+in_sub() { (cd "$SUB" && env -u THREADS_FILE bash "$THREADS" "$@"); }
+
+@test "in a submodule the state file is in its checkout, and entries left in the git directory are still read (T20261231-283962)" {
+  submodule_repo
+  entry "$OLD" T1 2026-10-01T00:00:00Z
+  entry "$NEW" T2 2026-10-02T00:00:00Z
+  run in_sub list --unresolved
+  [ "$status" -eq 0 ]
+  [[ "$output" == *T1* && "$output" == *T2* ]]
+  run in_sub resolve T2
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '[.T1.resolved, .T2.resolved] | map(tostring) | join(",")' "$OLD")" = "false,true" ]
+  # the second place is folded in once, so a pruned entry does not come back from it
+  [ ! -e "$NEW" ]
+  [ -f "$NEW.folded" ]
+  NOW=2027-01-30T00:00:00Z in_sub prune --days 7
+  run in_sub list
+  [[ "$output" == *T1* && "$output" != *T2* ]]
+}
+
+@test "in a submodule a new entry is written to its checkout" {
+  submodule_repo
+  run in_sub add T3 --channel C --ts 2 --type t --summary s
+  [ "$status" -eq 0 ]
+  [ "$(jq -r 'keys[0]' "$OLD")" = T3 ]
+  [ ! -e "$NEW" ]
+}
+
 setup() {
   F="$BATS_TEST_TMPDIR/state/drive-threads.json"
   export NOW=2026-10-30T12:00:00Z

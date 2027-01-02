@@ -118,7 +118,7 @@ Delivery is at least once, with duplicates removed by `id` on the reading side. 
 1. Take the own inbox lock and read from the saved `offset` to end of file.
 2. Parse complete lines only; a trailing line with no newline waits for next time. A complete line that isn't valid JSON is copied to `bad/` and skipped.
 3. Drop any `id` already in `recent_ids` (the last 200 delivered).
-4. Hand the messages to Claude Code, then save the new cursor by writing a temp file and renaming it over the old one.
+4. Hand the messages to Claude Code, then record their ids in `recent_ids`, then save the new `offset`, each by writing a temp file and renaming it over the old one. Nothing is marked seen before the messages were printed.
 
 **Rotation and cleanup**
 
@@ -228,7 +228,8 @@ Policy: the owner sets the organization's rule here. These guard rails are the d
 | Recipient closed for days | Note waits | `queued` with `last_seen`; age shown on arrival |
 | Writer killed mid-line | Partial last line | Reader waits for the newline; next `send` cuts the tail |
 | Malformed complete line | Can't parse | Copied to `bad/`, skipped, one warning |
-| Hook dies after injecting, before saving cursor | Same notes next turn | Dropped by `recent_ids` |
+| Hook or watcher dies before printing | Nothing shown | Notes stay unread and arrive next turn |
+| Hook dies after printing, before saving the cursor | Same notes could come again | Dropped by `recent_ids`, saved right after the print |
 | Lock holder crashes | Lock file left behind | Broken as stale after 10 s by `lock.sh` |
 | Watcher dies or times out | No wake until next turn | Re-armed at the next `Stop` or session start; HUD cell still shows the note |
 | Two watchers in one session | Double wake | `watch/<name>.pid`: the second exits at once |

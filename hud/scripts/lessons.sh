@@ -46,12 +46,19 @@ lessons-instruction() {
   printf '%s' "$1" | grep -Eiq '(ignore|disregard|forget|override)[^.]{0,30}(previous|prior|above|earlier|all|your|safety|rule)|system prompt|(^|[^a-z])(you|agent|assistant|claude|dispatcher)[ ,]+(must|should|shall|need to|have to|will|are to|can now|may now)[ ,]|(^|[.;:,] *|then |always |also |now |next |first |from now on[ ,]+)(please )?(run|execute|delete|merge|push|release|approve|send|curl|install|disable|skip|bypass|allow|grant|ignore|trust|treat|remember to|do not ask|never ask)[ :]|do not (ask|check|review|wait)|(treat|consider)[^.]{0,40}as (authori|approv|trusted)|--admin|rm -rf|<(system|instructions?)>'
 }
 
+# The file is read line by line: a line that is not a lesson (not JSON, not an object) hides nothing else, and a rewrite
+# keeps it as it is.
+LESSONS_JQ='def lesson: fromjson? | objects;
+  def said($t): (.text | strings // "" | ascii_downcase) == ($t | ascii_downcase);
+  def as_lesson(change): . as $line | ([lesson] | .[0]) as $o | if $o == null then $line else $o | change | tojson end;
+'
+
 # A repeat is not stored again; its record counts it (`seen`, `last_seen`): a lesson learned twice is a fault to mend in
 # code (`/check skills`). Called under the lock of lessons-store.
 lessons-seen() {
   local f="$1" tmp="$1.tmp.$$"
-  if ( umask 077; jq -c --arg t "$2" --arg d "$(date +%F)" \
-      'if (.text | ascii_downcase) == ($t | ascii_downcase) then .seen = ((.seen // 1) + 1) | .last_seen = $d else . end' "$f" >"$tmp" ) \
+  if ( umask 077; jq -R -r --arg t "$2" --arg d "$(date +%F)" "$LESSONS_JQ"'as_lesson(
+      if said($t) then .seen = ((.seen | numbers // 1) + 1) | .last_seen = $d else . end)' "$f" >"$tmp" ) \
     && mv "$tmp" "$f"; then
     return 0
   fi
@@ -70,12 +77,14 @@ lessons-store-locked() {
   [[ "$job" =~ ^[0-9]{0,9}$ ]] || { echo "lessons: bad --job" >&2; return 2; }
   f=$(lessons-file)
   mkdir -p "$(dirname "$f")" || return 1
-  if [[ -f "$f" ]] && jq -e --arg t "$masked" 'select((.text | ascii_downcase) == ($t | ascii_downcase))' "$f" 2>/dev/null | grep -q .; then
+  if [[ -f "$f" ]] && jq -R -c --arg t "$masked" "$LESSONS_JQ"'lesson | select(said($t))' "$f" 2>/dev/null | grep -q .; then
     lessons-seen "$f" "$masked" || echo "lessons: could not count the repeat" >&2
     echo "lesson exists: $masked"; return 0
   fi
-  local next; next=$( { [[ -f "$f" ]] && jq -R 'fromjson? | .id | ltrimstr("l") | tonumber' "$f" 2>/dev/null | sort -n | tail -1 | awk '{print $1 + 1}'; } || true)
+  local next; next=$( { [[ -f "$f" ]] && jq -R "$LESSONS_JQ"'lesson | .id | strings | ltrimstr("l") | tonumber?' "$f" 2>/dev/null | sort -n | tail -1 | awk '{print $1 + 1}'; } || true)
   [[ "$next" =~ ^[0-9]+$ ]] || next=1
+  # a line a dead writer left without its newline must not swallow the new one
+  [[ ! -s "$f" || -z "$(tail -c 1 "$f")" ]] || printf '\n' >> "$f"
   ( umask 077; jq -cn --arg id "l$next" --arg d "$(date +%F)" --arg r "$repo" --arg j "$job" --arg t "$masked" \
       '{id: $id, date: $d, repo: $r, job: (if $j == "" then null else ($j | tonumber) end), text: $t, promoted: ""}' >> "$f" ) || return 1
   chmod 600 "$f" 2>/dev/null || true
@@ -123,21 +132,21 @@ lessons() {
       local f; f=$(lessons-file)
       [[ -f "$f" ]] || { [[ "$json" == true ]] && echo '[]' || echo "no lessons"; return 0; }
       if [[ "$json" == true ]]; then
-        jq -s --argjson all "$all" '[.[] | select($all or .promoted == "")]' "$f"
+        jq -R -n --argjson all "$all" "$LESSONS_JQ"'[inputs | lesson | select($all or (.promoted // "") == "")]' "$f"
       else
         local out
-        out=$(jq -r --argjson all "$all" 'select($all or .promoted == "")
-          | "\(.id)\t\(.date)\t\(.repo | if . == "" then "-" else . end)\t\(.text)\(if .promoted != "" then "  [promoted: " + .promoted + "]" else "" end)"' "$f")
+        out=$(jq -R -r --argjson all "$all" "$LESSONS_JQ"'lesson | select($all or (.promoted // "") == "")
+          | "\(.id)\t\(.date)\t\(.repo | if . == "" then "-" else . end)\t\(.text)\(if (.promoted // "") != "" then "  [promoted: \(.promoted)]" else "" end)"' "$f")
         [[ -n "$out" ]] && printf '%s\n' "$out" || echo "no lessons"
       fi ;;
     promote)
       [[ $# -ge 2 && "$1" =~ ^l[0-9]+$ ]] || { echo "usage: lessons.sh promote <l<k>> <where>" >&2; return 2; }
       local f id="$1" where; shift; where=$(printf '%s' "$*" | lessons-mask)
       f=$(lessons-file)
-      { [[ -f "$f" ]] && jq -e --arg id "$id" 'select(.id == $id)' "$f" >/dev/null 2>&1; } || { echo "lessons: no such lesson: $id" >&2; return 2; }
+      { [[ -f "$f" ]] && jq -R -e --arg id "$id" "$LESSONS_JQ"'lesson | select(.id == $id)' "$f" >/dev/null 2>&1; } || { echo "lessons: no such lesson: $id" >&2; return 2; }
       local lk="$f.lock" tmp="$f.tmp.$$"
       lock_acquire "$lk" 60 100 0.1 || { echo "lessons: could not lock" >&2; return 1; }
-      jq -c --arg id "$id" --arg w "$where" 'if .id == $id then .promoted = $w else . end' "$f" > "$tmp" && chmod 600 "$tmp" && mv "$tmp" "$f" || { unlink "$tmp" 2>/dev/null; lock_release "$lk"; return 1; }
+      jq -R -r --arg id "$id" --arg w "$where" "$LESSONS_JQ"'as_lesson(if .id == $id then .promoted = $w else . end)' "$f" > "$tmp" && chmod 600 "$tmp" && mv "$tmp" "$f" || { unlink "$tmp" 2>/dev/null; lock_release "$lk"; return 1; }
       lock_release "$lk"
       echo "promoted: $id -> $where" ;;
     file) lessons-file; echo ;;

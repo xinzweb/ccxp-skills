@@ -593,3 +593,54 @@ slot_has() { jq -e "$2" "$SD/$1/ledger.json" >/dev/null; }
   run mig --answer next:n185 reachy-mini; [ "$status" -eq 0 ]
   grep -q "^next:n185"$'\t'"reachy-mini$" "$SD/migration-answers.tsv"
 }
+
+# three queued jobs in the old ledger, with their saved prompts and one bound checks file
+queued_rows() {
+  mkdir -p "$CLAUDE_CONFIG_DIR/ccxp-prompts" "$CCXP_LEDGER_FILE.checks"
+  local n
+  for n in 10 11 12; do echo "prompt of $n" > "$CLAUDE_CONFIG_DIR/ccxp-prompts/$n.md"; done
+  echo '{"sha":"s"}' > "$CCXP_LEDGER_FILE.checks/11.json"
+  jq '.lifetime_jobs = 12 | .queued = [
+    ({job: 10, repo: "acme/alpha", flags: "repo-changing"}, {job: 11, repo: "acme/beta", flags: ""}, {job: 12, repo: "acme/alpha", flags: "a,b"})
+    | . + {title: ("queued \(.job)"), context: "", prompt: "${CLAUDE_CONFIG_DIR}/ccxp-prompts/\(.job).md", agent: "general-purpose/sonnet",
+           task: "", no_task: "n", queued_at: "09:00", queued_on: "2026-12-01"}]' "$CCXP_LEDGER_FILE" > "$CCXP_LEDGER_FILE.n"
+  mv "$CCXP_LEDGER_FILE.n" "$CCXP_LEDGER_FILE"
+}
+
+# "<title> <flags> <prompt text>" per queued row of a slot, in order; the prompt must be the slot's own copy
+queued_of() {
+  local t f p
+  while IFS=$'\t' read -r t f p; do
+    p="${p/\$\{CLAUDE_CONFIG_DIR\}/$CLAUDE_CONFIG_DIR}"
+    [[ "$p" == "$SD/$1/prompts/"* ]] || { echo "not the slot's copy: $p"; return 1; }
+    echo "$t|$f|$(cat "$p")"
+  done < <(jq -r '(.queued // [])[] | [.title, (.flags | if . == "" then "-" else . end), .prompt] | @tsv' "$SD/$1/ledger.json")
+}
+
+@test "apply: queued jobs go to their slots with their saved prompts, order, flags and checks" {
+  queued_rows
+  run mig --dry-run
+  grep -Eq '^queued +q10 +alpha ' <<<"$output"
+  grep -Eq '^queued +q11 +beta ' <<<"$output"
+  answer
+  run mig --apply
+  [ "$status" -eq 0 ]
+  [ "$(queued_of alpha)" = "queued 10|repo-changing|prompt of 10"$'\n'"queued 12|a,b|prompt of 12" ]
+  [ "$(queued_of beta)" = "queued 11|-|prompt of 11" ]
+  b="$(jq '.queued[0].job' "$SD/beta/ledger.json")"
+  [ -f "$SD/beta/ledger.json.checks/$b.json" ]
+  [ "$(jq '.lifetime_jobs >= ([.queued[].job, .running[].job] | max)' "$SD/beta/ledger.json")" = true ]
+}
+
+@test "apply: refused, and nothing written, when a queued job's saved prompt is gone" {
+  queued_rows
+  mv "$CLAUDE_CONFIG_DIR/ccxp-prompts/11.md" "$BATS_TEST_TMPDIR/11.md"
+  run mig --dry-run
+  answer
+  run mig --apply
+  [ "$status" -eq 3 ]
+  grep -q "queued r11" <<<"$output"
+  [ ! -e "$SD/.isolation" ]
+  [ ! -e "$SD/alpha/ledger.json" ] && [ ! -e "$SD/beta/ledger.json" ]
+  [ -f "$CCXP_LEDGER_FILE" ]
+}

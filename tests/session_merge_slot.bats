@@ -155,3 +155,66 @@ merge() { bash "$S" merge-slot "$@"; }
   [ "$(jq -r '.aliases | has("n1")' "$P")" = false ]
   [ "$(jq -r '.threads[] | select(.slug == "only-lawyer") | .question_ref' "$P")" = "" ]
 }
+
+# two queued jobs in the source, one in the target; the source's q3 clashes with a number the target has used
+queued_rows() {
+  mkdir -p "$SD/lawyer/prompts" "$SD/pointer/prompts" "$SD/lawyer/ledger.json.checks"
+  echo "prompt of three" > "$SD/lawyer/prompts/3.md"
+  echo "prompt of nine" > "$SD/lawyer/prompts/9.md"
+  echo "prompt of five" > "$SD/pointer/prompts/5.md"
+  echo '{"sha":"s"}' > "$SD/lawyer/ledger.json.checks/3.json"
+  jq --arg p "$SD/lawyer/prompts" '.lifetime_jobs = 9 | .queued = [
+      {job: 3, title: "three", context: "", prompt: "${CLAUDE_CONFIG_DIR}/ccxp-sessions/lawyer/prompts/3.md", agent: "general-purpose/sonnet",
+       flags: "repo-changing", task: "", no_task: "n", queued_at: "09:00", queued_on: "2026-12-01", session: "s-old"},
+      {job: 9, title: "nine", context: "", prompt: ($p + "/9.md"), agent: "general-purpose/sonnet", flags: "", task: "", no_task: "n",
+       queued_at: "09:05", queued_on: "2026-12-01"}]' "$SD/lawyer/ledger.json" > "$SD/l.n" && mv "$SD/l.n" "$SD/lawyer/ledger.json"
+  jq --arg p "$SD/pointer/prompts/5.md" '.queued = [{job: 5, title: "five", context: "", prompt: $p, agent: "general-purpose/sonnet",
+      flags: "", task: "", no_task: "n", queued_at: "08:00", queued_on: "2026-12-01"}]' "$SD/pointer/ledger.json" > "$SD/p.n" && mv "$SD/p.n" "$SD/pointer/ledger.json"
+}
+
+@test "merge: queued jobs come along with their prompts, order and flags, under free job numbers" {
+  queued_rows
+  run merge lawyer pointer --dry-run
+  [ "$status" -eq 0 ]
+  grep -q "queued q3 -> q10" <<<"$output"
+  [ ! -e "$SD/pointer/prompts/10.md" ]
+  run merge lawyer pointer
+  [ "$status" -eq 0 ]
+  grep -q "2 queued job(s)" <<<"$output"
+  grep -q "verified" <<<"$output"
+  P="$SD/pointer/ledger.json"
+  [ "$(jq -r '[.queued[].job | tostring] | join(",")' "$P")" = "5,10,9" ]
+  [ "$(jq -r '[.queued[].title] | join(",")' "$P")" = "five,three,nine" ]
+  [ "$(jq -r '.queued[1].flags' "$P")" = repo-changing ]
+  [ "$(jq -r '.queued[1] | has("session")' "$P")" = false ]
+  [ "$(jq .lifetime_jobs "$P")" = 10 ]
+  [ "$(jq -r '.queued[1].prompt' "$P")" = '${CLAUDE_CONFIG_DIR}/ccxp-sessions/pointer/prompts/10.md' ]
+  [ "$(cat "$SD/pointer/prompts/10.md")" = "prompt of three" ]
+  [ "$(cat "$SD/pointer/prompts/9.md")" = "prompt of nine" ]
+  [ -f "$SD/pointer/ledger.json.checks/10.json" ]
+  [ -f "$SD/lawyer/prompts/3.md" ]
+  # the merged queue pops in order, each with its prompt
+  run env CCXP_LEDGER_FILE="$P" bash "$REPO_ROOT/hud/scripts/ledger.sh" queue pop
+  [ "$(jq .job <<<"${lines[${#lines[@]} - 1]}")" = 5 ]
+  run env CCXP_LEDGER_FILE="$P" bash "$REPO_ROOT/hud/scripts/ledger.sh" queue pop
+  [ "$(jq -r .prompt <<<"${lines[${#lines[@]} - 1]}")" = "$SD/pointer/prompts/10.md" ]
+}
+
+@test "merge: refused, and nothing written, when a queued job's saved prompt is gone" {
+  queued_rows
+  mv "$SD/lawyer/prompts/9.md" "$BATS_TEST_TMPDIR/9.md"
+  P_SUM="$(cksum < "$SD/pointer/ledger.json")"
+  run merge lawyer pointer
+  [ "$status" -eq 4 ]
+  grep -q "queued r9" <<<"$output"
+  [ "$(cksum < "$SD/pointer/ledger.json")" = "$P_SUM" ]
+  [ ! -e "$SD/pointer/prompts/10.md" ]
+  [ ! -e "$SD/lawyer/.merged-into" ]
+}
+
+@test "merge: the check after writing counts queued jobs" {
+  run bash -c '. "$1"; ms_verify "$2" "{\"next\":0,\"parked\":0,\"threads\":0,\"done\":0,\"queued\":0}" \
+    "{\"counts\":{\"next\":0,\"parked\":0,\"threads\":0,\"done\":0,\"queued\":1},\"oldrefs\":[],\"threads_new\":[],\"jobs\":[{\"new\":10}]}"' \
+    _ "$REPO_ROOT/_session/merge-slot.sh" "$SD/pointer/ledger.json"
+  [ "$status" -ne 0 ]
+}

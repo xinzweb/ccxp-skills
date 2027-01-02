@@ -401,6 +401,53 @@ strip_ansi() { sed $'s/\033\\[[0-9;]*m//g'; }
   [ "$(jq .offset "$CCXP_BUS_ROOT/cursor/work.json")" = "$(wc -c < "$(inbox work)" | tr -d ' ')" ]
 }
 
+# a jq that runs <command> at the first call whose arguments match <pattern>, to stop a hook at that exact step
+jq_shim() { # <case-pattern> <command>
+  mkdir -p "$BATS_TEST_TMPDIR/shim"
+  printf '#!/usr/bin/env bash\ncase "$*" in %s) %s ;; esac\nexec "%s" "$@"\n' "$1" "$2" "$(command -v jq)" > "$BATS_TEST_TMPDIR/shim/jq"
+  chmod +x "$BATS_TEST_TMPDIR/shim/jq"
+}
+
+still_unread() { # <text>: the next delivery shows the note, once
+  sleep 2
+  BUS_LOCK_MAX_AGE=1 run as work deliver </dev/null
+  [[ "$(ctx <<<"$output")" == *"> $1"* ]]
+  run dlv work
+  [ -z "$output" ]
+}
+
+@test "a delivery hook killed before it printed leaves the note unread" {
+  as home send --to work "not yet seen" >/dev/null
+  jq_shim '*systemMessage*' 'kill -9 $PPID; exit 1'
+  PATH="$BATS_TEST_TMPDIR/shim:$PATH" run as work deliver </dev/null
+  [ -z "$output" ]
+  still_unread "not yet seen"
+}
+
+@test "a delivery whose print fails leaves the note unread" {
+  as home send --to work "nobody read this" >/dev/null
+  run bash -c 'CLAUDE_CONFIG_DIR="$1/prof-work" bash "$2" deliver </dev/null >&-' _ "$P" "$BUS"
+  [ "$status" -eq 0 ]
+  still_unread "nobody read this"
+}
+
+@test "a watcher killed before it printed leaves the note unread" {
+  as home send --to work "watched but unseen" >/dev/null
+  jq_shim '"-r .context"' "kill -9 \"\$(cat '$CCXP_BUS_ROOT/watch/work.pid')\"; exit 1"
+  BUS_WATCH_SECS=5 BUS_WATCH_POLL=0.2 PATH="$BATS_TEST_TMPDIR/shim:$PATH" run as work watch </dev/null
+  [[ "$output" != *"watched but unseen"* ]]
+  still_unread "watched but unseen"
+}
+
+@test "a watcher told to stop while it takes a note leaves it unread" {
+  as home send --to work "stopped first" >/dev/null
+  jq_shim '".count"' "kill -TERM \"\$(cat '$CCXP_BUS_ROOT/watch/work.pid')\""
+  BUS_WATCH_SECS=5 BUS_WATCH_POLL=0.2 PATH="$BATS_TEST_TMPDIR/shim:$PATH" run as work watch </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"stopped first"* ]]
+  still_unread "stopped first"
+}
+
 # ---- guards ------------------------------------------------------------------------------------------
 
 @test "a folder loosened to 0755 makes deliver refuse, warn once, and send refuse" {

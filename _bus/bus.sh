@@ -563,7 +563,8 @@ function bus_rotate() { # <root> <name>
 }
 
 # Take unread notes for <name>; caller holds the lock. Sets BUS_T_JSON (the take result), BUS_T_OFF (new offset)
-# and BUS_T_INO, and stores the cursor with the new ids but the OLD offset (phase one). bus_take_commit finishes it.
+# and BUS_T_INO. It marks nothing seen: the cursor is rewritten as it was, which only proves it can be saved. The caller
+# prints the notes, then calls bus_take_seen and bus_take_commit: a hook killed before the print leaves them unread.
 function bus_take_prepare() { # <root> <name> [peek-only]
   local root="$1" n="$2" inbox cur size chunk partial complete
   inbox="$root/inbox/$n.jsonl"; cur="$root/cursor/$n.json"
@@ -579,7 +580,13 @@ function bus_take_prepare() { # <root> <name> [peek-only]
   [[ -n "$BUS_T_JSON" ]] || return 1
   BUS_T_OFF=$((BUS_C_OFF + $(jq '.consumed' <<<"$BUS_T_JSON")))
   bus_save_bad "$root" "$n" "$BUS_T_JSON"
-  bus_cursor_write "$cur" "$BUS_C_OFF" "$BUS_T_INO" "$(jq -c '.ids' <<<"$BUS_T_JSON")"
+  bus_cursor_write "$cur" "$BUS_C_OFF" "$BUS_T_INO" "$BUS_C_RECENT"
+}
+
+# The notes were printed: record their ids (phase one, offset unchanged), so a hook killed from here on repeats nothing.
+function bus_take_seen() { # <root> <name>
+  bus_cursor_read "$1/cursor/$2.json"
+  bus_cursor_write "$1/cursor/$2.json" "$BUS_C_OFF" "$BUS_T_INO" "$(jq -c '.ids' <<<"$BUS_T_JSON")"
 }
 
 function bus_take_commit() { # <root> <name>
@@ -1057,7 +1064,8 @@ function bus_cmd_deliver() {
   root="$BUS_ROOT"; me="$BUS_ME"
   [[ "$reg" == 1 ]] && title="$(bus_session_title)"
   while IFS= read -r k; do [[ -n "$k" ]] && keys+=("$k"); done < <(bus_my_keys)
-  # every mailbox of this session is locked and read first, one note block is printed, then the cursors move (print before commit)
+  # every mailbox of this session is locked and read first, one note block is printed, then the notes are marked seen and the
+  # cursors move (print before commit)
   for k in "${keys[@]}"; do
     lock_acquire "$root/lock/$k.lock" "${BUS_LOCK_MAX_AGE:-10}" "${BUS_DELIVER_TRIES:-100}" 0.01 || continue
     held+=("$k"); offs+=(""); inos+=(""); jsons+=("")
@@ -1071,7 +1079,11 @@ function bus_cmd_deliver() {
   done
   if [[ -n "$ctxs" ]]; then
     jq -cn --arg m "$msgs" --arg c "$ctxs" --arg e "$BUS_EVENT" --arg t "$title" \
-      '{systemMessage: $m, hookSpecificOutput: ({hookEventName: $e, additionalContext: $c} + (if $t != "" then {sessionTitle: $t} else {} end))}'
+      '{systemMessage: $m, hookSpecificOutput: ({hookEventName: $e, additionalContext: $c} + (if $t != "" then {sessionTitle: $t} else {} end))}' \
+      || { for k in "${held[@]}"; do lock_release "$root/lock/$k.lock"; done; return 0; } # not printed: nothing is marked seen
+    for ((i = 0; i < ${#held[@]}; i++)); do
+      if [[ -n "${jsons[$i]}" ]]; then BUS_T_JSON="${jsons[$i]}"; BUS_T_INO="${inos[$i]}"; bus_take_seen "$root" "${held[$i]}"; fi
+    done
     [[ "${BUS_TEST_CRASH:-}" == deliver-after-inject ]] && kill -9 $$
     bus_receipts_write "$root" "${jsons[@]}" # after the print: a receipt is never written for a note that was not handed over
   elif [[ -n "$title" ]]; then
@@ -1127,7 +1139,8 @@ function bus_cmd_watch() {
           if bus_take_prepare "$root" "$k" && [[ "$(jq '.count' <<<"$BUS_T_JSON")" -gt 0 ]]; then
             # a signal that came while the note was being prepared: leave the note unread (the next prompt's deliver shows it), never advance the cursor past a note nobody saw
             if [[ "$BUS_WSTOP" == 1 ]]; then lock_release "$root/lock/$k.lock"; return 0; fi
-            jq -r '.context' <<<"$BUS_T_JSON" >&2
+            jq -r '.context' <<<"$BUS_T_JSON" >&2 || { lock_release "$root/lock/$k.lock"; return 0; }
+            bus_take_seen "$root" "$k"
             bus_receipts_write "$root" "$BUS_T_JSON"
             bus_take_commit "$root" "$k"
             lock_release "$root/lock/$k.lock"
