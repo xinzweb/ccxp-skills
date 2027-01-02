@@ -10,7 +10,9 @@ Run root cause analysis on a GitHub Actions failure that was announced in Slack,
 /ci alert https://example-workspace.slack.com/archives/C000EXAMPLE/p1600000000000000
 ```
 
-One alert per invocation. `--no-rerun` after it is handed to `/rca` (a read-only caller, `/ci check`).
+One alert per invocation. `--no-rerun` and `--report-only` after it are handed to `/rca` (a read-only caller, `/ci check`).
+
+- `--report-only` also drops step 6 here: nothing is filed or topped and no `/drive` starts. Step 5's Action names the command the person may type. The persona's alert job never passes it.
 
 - Permalink: _Copy link_ on the message's "more actions" menu.
 - A job that holds no URL passes the pair instead: `/ci alert C000EXAMPLE 1600000000.000000`.
@@ -66,7 +68,7 @@ This is the functional equivalent of a `:eyes:` reaction: it tells the channel t
 
 ### 4. Run RCA
 
-Delegate to `/rca <run-id> --repo <owner/repo> --no-post`, plus `--no-rerun` when this verb got it (the repo from step 2's guard; `--no-post` suppresses `/rca` §5.5's channel-root Slack post — step 5 below is the one and only post, in the thread). That skill handles:
+Delegate to `/rca <run-id> --repo <owner/repo> --no-post`, plus `--no-rerun` and `--report-only` when this verb got them (the repo from step 2's guard; `--no-post` suppresses `/rca` §5.5's channel-root Slack post — step 5 below is the one and only post, in the thread). That skill handles:
 
 - Run lookup (`gh run view`)
 - Failed job + step identification
@@ -103,7 +105,7 @@ Keep it compact. A Slack thread reply is for a quick read, not the full transcri
 
 ### 6. Task creation
 
-Run this before posting step 5. `/rca` step 6 files the task itself (the `/task new` procedure; never file a second one): Our code, Configuration, Upstream, any Unconfirmed result, Transient or Infrastructure per its plan. This skill then adds `/task queue <id> top` and, after the reply, a background `/drive <id>`:
+Run this before posting step 5; with `--report-only`, skip it. `/rca` step 6 files the task itself (the `/task new` procedure; never file a second one): Our code, Configuration, Upstream, any Unconfirmed result, Transient or Infrastructure per its plan. This skill then adds `/task queue <id> top` and, after the reply, a background `/drive <id>`:
 
 - **Reuse first.** An open task found by `/rca` step 3.5 gets `/task queue <id> top` and its id.
 - Step 5's Action carries the task id.
