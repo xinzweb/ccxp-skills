@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # usage-mode.sh: token throttling mode GREEN|AMBER|RED from the HUD rate cache (T20261217-333788). The ONE implementation
 # of the formula: the HUD (helper snapshot), the RED hook and the persona all read this script, none re-implement it.
-# Read-only toward the repo, the ledger and the rate cache; its only write is its own small state file (hysteresis).
+# Read-only toward the repo, the ledger and the rate cache; it writes its own small state file (hysteresis) and, through
+# hud-plan.sh, the cached plan name.
 #
 #   usage-mode.sh [--explain | --json | --display] [--no-write]    (--display: `🟡 AMBER`, for people; the default stays the bare word)
 #
@@ -44,10 +45,16 @@
 #           hovers at the reset). State kept per window in <cache dir>/usage-mode.json (colour, reset time, and `clear`: since when
 #           no run-out is projected; ignored once the window's reset time differs). Both are env-overridable.
 #   mode = the worst window colour (RED > AMBER > GREEN).
+#
+# A plan without a five-hour limit (T20270101-343739): Claude Code sends no five-hour window there. On such a plan
+# (hud-plan.sh), with no live five-hour reading and a live weekly one, --json marks DAY `unlimited` and --explain says so.
+# It is words only: the window stays unknown, so the mode comes out as without it (WEEK, and a DAY colour still kept).
 set -euo pipefail
 
 _UM_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 _UM_RATE="$_UM_DIR/../../hud/scripts/hud-rate-cache.sh"
+_UM_PLAN="$_UM_DIR/../../hud/scripts/hud-plan.sh"
+USAGE_MODE_NO_DAY_LIMIT=Ultra  # the plan name without a five-hour limit
 
 USAGE_MODE_SPAN_DAY=1800       # trailing-rate span of the DAY window: one cell of time, seconds (5 h / 10)
 USAGE_MODE_SPAN_WEEK=60480     # ... of the WEEK window: 16.8 h
@@ -136,6 +143,18 @@ function um-compute() {
     | {mode: ([$ws[].colour] | max_by(rank) // "GREEN"), windows: $ws}'
 }
 
+# um-mark-no-limit RESULT DAY_INPUT WEEK_INPUT -> the result, DAY marked `unlimited` when the plan has no five-hour limit.
+# The account file is read only when there is no five-hour reading and there is a weekly one.
+function um-mark-no-limit() {
+  local out="$1"
+  if jq -e -n --argjson d "$2" --argjson w "$3" '$d.used == null and $w.used != null' >/dev/null 2>&1 \
+    && [ "$(bash "$_UM_PLAN" 2>/dev/null)" = "$USAGE_MODE_NO_DAY_LIMIT" ]; then
+    jq -c '.windows[0].unlimited = true' <<<"$out" 2>/dev/null || printf '%s\n' "$out"
+  else
+    printf '%s\n' "$out"
+  fi
+}
+
 function um-state-file() {
   local d
   d=$(bash "$_UM_RATE" path 2>/dev/null) || return 1
@@ -175,6 +194,7 @@ function usage-mode() {
         && mv -f "$state.tmp.$$" "$state" 2>/dev/null || command rm -f "$state.tmp.$$" 2>/dev/null
     ) || true
   fi
+  case "$fmt" in json | explain) out=$(um-mark-no-limit "$out" "$day" "$week") ;; esac
   case "$fmt" in
     json) printf '%s\n' "$out" ;;
     explain)
@@ -182,7 +202,7 @@ function usage-mode() {
         'def when: if (strflocaltime("%F")) == ($now | strflocaltime("%F")) then strflocaltime("%H:%M") else strflocaltime("%m-%d %H:%M") end;
          .mode, "DOP \($dop)", (.windows[] | if .known then "\(.label): used \(.used)% rate \(.rate_pct_h)%/h \(if .runout_h == null then "no runout before the reset" else "runs out in \(.runout_h)h" end) marker cell \(.cell) (p \(.p)) fill \(.fill) \(.colour)"
            + (if .since == null then "" else " · \(.label | ascii_downcase) reading unchanged since \(.since | when)" + (if .stuck then ", although requests were made" else "" end) end)
-         else "\(.label): -- unknown, no live window, \(.colour)" end)' <<<"$out" ;;
+         else "\(.label): \(if .unlimited then "no limit on this plan" else "-- unknown, no live window" end), \(.colour)" end)' <<<"$out" ;;
     display) jq -r '.mode | (if . == "RED" then "🔴 " elif . == "AMBER" then "🟡 " else "🟢 " end) + .' <<<"$out" ;;
     *) jq -r '.mode' <<<"$out" ;;
   esac

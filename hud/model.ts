@@ -335,7 +335,7 @@ export function parseHelper(stdout: string): HelperData | null {
         (x?.label === 'DAY' || x?.label === 'WEEK') && x.known === true && finite(x.used) && finite(x.p) && finite(x.fill) && COLOURS.includes(x.colour)
           ? [{ label: x.label, known: true, used: x.used, p: Math.max(0, Math.min(10, x.p)), cell: Math.max(1, Math.min(10, Math.round(x.p))), fill: x.fill, colour: x.colour, ...(finite(x.runout_h) && x.runout_h >= 0 ? { runout_h: x.runout_h } : {}),
               ...(finite(x.resets) ? { resets: x.resets } : {}), ...(finite(x.as_of) ? { as_of: x.as_of } : {}) }]
-          : []) }
+          : []), ...(um.windows.some((x: any) => x?.label === 'DAY' && x.unlimited === true) ? { dayUnlimited: true as const } : {}) }
     : null
   const rc = r.rca
   let rca: Rca | null = null
@@ -650,8 +650,12 @@ export function stampUsage(prev: UsageSeen | null, usage: Partial<Pick<Snapshot,
  * One subscription window as the HUD knows it: percent used and the reset epoch (seconds), either may be unknown; `samples` are
  * its log samples and `prev` the window before it (the "last round"). `unknown`: there is no reading of the current window (it
  * expired and the new one is not known yet, or the engine never reported it): no number is shown, only the last round.
+ * `unlimited`: an unknown 5-hour window on a plan without that limit, beside a live weekly one; drawn as the word alone.
  */
-export type RateWindow = { label: string; used: number; resetsAt: number | null; sec: number; unknown?: true; samples?: ReadonlyArray<RateSample>; prev?: RateRound; mode?: UsageModeWindow; modeData?: true }
+export type RateWindow = { label: string; used: number; resetsAt: number | null; sec: number; unknown?: true; unlimited?: true; samples?: ReadonlyArray<RateSample>; prev?: RateRound; mode?: UsageModeWindow; modeData?: true }
+
+/** What DAY reads on a plan without a five-hour limit. */
+const NO_LIMIT_WORD = 'unlimited'
 
 /**
  * The windows worth showing, 5-hour first. The rate cache's accepted reading (all sessions of the profile) wins over this
@@ -689,6 +693,9 @@ export function rateWindows(snap: Pick<Snapshot, 'rateUsed' | 'rateResetsAt' | '
   addAccepted('5h', 'DAY', snap.rateUsed, snap.rateResetsAt, snap.rateAsOf, RATE_WINDOW_SEC, snap.rateHistory, snap.helper?.rate_rounds?.five_hour ?? [])
   addAccepted('7d', 'WEEK', snap.rate7Used, snap.rate7ResetsAt, snap.rate7AsOf, RATE_WINDOW_7D_SEC, snap.rate7History, snap.helper?.rate_rounds?.seven_day ?? [])
   if (out.every(w => w.unknown && w.prev === undefined)) return []
+  // A five-hour number, from wherever it came, has left the window known and wins.
+  const [day, week] = out
+  if (snap.helper?.usage_mode?.dayUnlimited && day!.unknown && !week!.unknown) day!.unlimited = true
   // the runout marker and colour of a window come from usage-mode.sh (one formula); an unknown window has none
   for (const w of out) {
     w.mode = w.unknown ? undefined : modeOf(w.label === '5h' ? 'DAY' : 'WEEK')
@@ -845,6 +852,7 @@ function usageLine(w: RateWindow, nowMs: number, form: UsageForm): Seg[] {
   const tone = toneOf(w, nowMs)
   const used = usedOf(w)
   const label: Seg = { text: USAGE_LABEL[w.label]! }
+  if (w.unlimited) return [label, { text: NO_LIMIT_WORD, color: 'success' }]
   if (w.resetsAt === null && !w.unknown) return [label, { text: `${used}% used`, color: tone }]
   const week = w.sec === RATE_WINDOW_7D_SEC
   const clock = w.resetsAt === null ? null : formatResetClock(w.resetsAt, nowMs, undefined, week)
@@ -919,6 +927,7 @@ function usagePiece(w: RateWindow, nowMs: number, form: UsageForm): { segs: Seg[
   const tone = toneOf(w, nowMs)
   const used = usedOf(w)
   const label: Seg = { text: ROW_LABEL[w.label]! }
+  if (w.unlimited) return { segs: [label, { text: NO_LIMIT_WORD, color: 'success' }], zone: '' }
   if (w.unknown) return { segs: [label, ...(form === 0 && w.prev ? [...stripSegs(w, nowMs), { text: ' ' }] : []), { text: UNKNOWN_SIGN }], zone: '' }
   if (w.resetsAt === null) return { segs: [label, { text: `${used}% used`, color: tone }], zone: '' }
   const week = w.sec === RATE_WINDOW_7D_SEC

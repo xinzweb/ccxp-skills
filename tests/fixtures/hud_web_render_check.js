@@ -93,6 +93,9 @@ const want = [
   [counts, 'today \u2713 6 done \u2717 5 failed, 9 tokens handled locally', 'ok:\u2713,fail:\u2717'],
   [{ nightly: { strip: '+++', red: 0, green: 3 } }, 'nightly +++ \u2713 3', 'ok:\u2713'],
   [{ local: { up: true, done_today: 1, failed_today: 0, tokens_today: 5 } }, 'today \u2713 1 done, 5 tokens handled locally', 'ok:\u2713'],
+  // a plan without a five-hour limit (T20270101-343739)
+  [{ usage_mode: { mode: 'GREEN', windows: [{ label: 'DAY', known: false, unlimited: true }] } }, 'DAY unlimited', ''],
+  [{ usage_mode: { mode: 'GREEN', windows: [{ label: 'DAY', known: false }] } }, 'DAY -- (no reading)', ''],
 ]
 for (const [d, text, marks] of want) {
   const found = rowsOf(d).find(x => x.text === text)
