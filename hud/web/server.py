@@ -67,7 +67,7 @@ SPEC = {
                             "avg_merged_24h": None, "trend": None}},
     "ap_config": {"max_dop": None, "reserved_slots": None, "source": None, "file": None},
     "usage_mode": {"mode": None, "windows": [{"label": None, "known": None, "used": None, "rate_pct_h": None,
-                                                "runout_h": None}]},
+                                                "runout_h": None, "unlimited": None}]},
     "plugin": {"installed": None, "latest": None},
     "local": {"up": None, "model": None, "memory": None, "others": None, "pressure": None,
               "running": [{"job": None, "title": None, "minutes": None}],

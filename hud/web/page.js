@@ -85,7 +85,7 @@
       var u = section(doc, root, 'Usage ' + d.usage_mode.mode)
       d.usage_mode.windows.forEach(function (w) {
         if (!has(w)) return
-        row(doc, u, w.label + ' ' + (w.known ? num(w.used) + '% used' : '-- (no reading)') + (typeof w.rate_pct_h === 'number' ? ', ' + w.rate_pct_h + '%/h' : '') + (typeof w.runout_h === 'number' ? ', runs out in ' + w.runout_h + 'h' : ''))
+        row(doc, u, w.label + ' ' + (w.known ? num(w.used) + '% used' : w.unlimited === true ? 'unlimited' : '-- (no reading)') +(typeof w.rate_pct_h === 'number' ? ', ' + w.rate_pct_h + '%/h' : '') + (typeof w.runout_h === 'number' ? ', runs out in ' + w.runout_h + 'h' : ''))
       })
     }
 

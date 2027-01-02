@@ -3850,3 +3850,60 @@ test('neither the band nor details says since when a reading is unchanged (usage
     expect(drawn.replace(/\s+/g, ' ')).not.toMatch(/reading unchanged|unchanged since|although requests/)
   }
 })
+
+// --- a plan without a five-hour limit: DAY says unlimited (T20270101-343739) ---
+
+const WEEK_ONLY = { mode: 'GREEN', dayUnlimited: true, windows: [{ label: 'WEEK', known: true, used: 30, p: 10, cell: 10, fill: 3, colour: 'GREEN' }] }
+/** A weekly reading, no five-hour one, and usage-mode.sh saying the plan has no five-hour limit. */
+const noDayLimit = (over: object = {}, um: object = WEEK_ONLY) => ({ ...weekSnap(HALF_WEEK, 30), helper: { usage_mode: um }, ...over }) as any
+const dayRow = (s: any) => clockless([usageRow(s, 200, RATE_NOW)])
+const WEEK_PART = '|| WEEK ···▃··· ███░░░░░░$ 30% ↻CLOCK'
+
+test('no five-hour limit: DAY says unlimited in the healthy colour, with no strip, bar, percent, reset or `$`', () => {
+  expect(dayRow(noDayLimit())).toBe(`DAY unlimited ${WEEK_PART}`)
+  expect(usageRow(noDayLimit(), 200, RATE_NOW).slice(0, 2)).toEqual([{ text: 'DAY ' }, { text: 'unlimited', color: 'success' }])
+})
+
+test('no five-hour limit: an expired five-hour reading and the last round of the log bring nothing back', () => {
+  const expired = RATE_NOW / 1000 - 5
+  const old = withRounds({ rateUsed: 88, rateResetsAt: expired }, [EARLIER(expired, [1, 4, 5, 6, 6])]) as any
+  const s = noDayLimit({ rateUsed: 88, rateResetsAt: expired })
+  expect(dayRow({ ...s, helper: { usage_mode: WEEK_ONLY, rate_rounds: old.helper.rate_rounds } })).toBe(`DAY unlimited ${WEEK_PART}`)
+})
+
+test('no five-hour limit: a five-hour number always wins', () => {
+  expect(dayRow(noDayLimit(usageSnap(3660, 30, lv([0]))))).toBe(`DAY ▁▃··· ███░░░░░░$ 30% ↻CLOCK ${WEEK_PART}`)
+  expect(dayRow(noDayLimit({ rateUsed: 42, rateResetsAt: null }))).toBe(`DAY 42% used ${WEEK_PART}`)
+  // the log's newest window while its reset is still ahead is a number too
+  const resets = RATE_NOW / 1000 + 18000 - 3660
+  const s = noDayLimit()
+  expect(dayRow({ ...s, helper: { usage_mode: WEEK_ONLY, rate_rounds: { five_hour: [EARLIER(resets, [2, 3])], seven_day: [] } } })).toMatch(/^DAY \S{5} \S{10} 39% ↻CLOCK \|\| WEEK /)
+})
+
+test('no five-hour limit: without the word of usage-mode.sh, or without a live weekly reading, nothing is claimed', () => {
+  const { dayUnlimited: _, ...plain } = WEEK_ONLY
+  expect(dayRow(noDayLimit({}, plain))).toBe(`DAY -- ${WEEK_PART}`)
+  expect(dayRow(noDayLimit({ rate7ResetsAt: RATE_NOW / 1000 - 5 }))).toBe('DAY -- || WEEK ······· --')
+  expect(usageRow(noDayLimit({ rate7Used: null, rate7ResetsAt: null }, { ...WEEK_ONLY, windows: [] }), 200, RATE_NOW)).toEqual([])
+})
+
+test('no five-hour limit: /hud details and the VS Code status line say the same word', () => {
+  const s = noDayLimit({ ctxLeft: 64 })
+  for (const cols of [400, 80, 40]) {
+    const line = detailR(s, cols).find(l => l.includes('DAY'))!
+    expect(line).toMatch(/DAY {2}unlimited$/)
+  }
+  // the CONTEXT row keeps its `│` under the one after the WEEK percent
+  const lines = detailR(noDayLimit({ ctxLeft: 64, helper: { usage_mode: WEEK_ONLY, last_input_at: RATE_NOW / 1000 - 60 } }), 200)
+  const week = lines.find(l => / WEEK /.test(l))!
+  expect(lines.find(l => l.includes('CONTEXT'))!.indexOf('│')).toBe(week.indexOf('│', week.indexOf('│') + 1))
+  const live = { rate7Used: 30, rate7ResetsAt: Math.floor(Date.now() / 1000) + 3 * 86400, helper: { usage_mode: WEEK_ONLY } }
+  expect(compactLine(fullSnap(live) as any, { ...CI, fields: ['rate'] } as any)).toContain('DAY unlimited || WEEK ')
+})
+
+test('no five-hour limit: parseHelper takes the mark from DAY only, and only a true one', () => {
+  const parse = (w: object) => parseHelper(JSON.stringify({ branch: 'main', usage_mode: { mode: 'GREEN', windows: [w] } }))!.usage_mode
+  expect(parse({ label: 'DAY', known: false, used: null, unlimited: true })).toEqual({ mode: 'GREEN', windows: [], dayUnlimited: true })
+  expect(parse({ label: 'DAY', known: false, unlimited: 'yes' })).toEqual({ mode: 'GREEN', windows: [] })
+  expect(parse({ label: 'WEEK', known: false, unlimited: true })).toEqual({ mode: 'GREEN', windows: [] })
+})

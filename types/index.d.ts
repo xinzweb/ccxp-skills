@@ -398,7 +398,8 @@ export type UsageModeWindow = {
   resets?: number
   as_of?: number
 }
-export type UsageMode = { mode: UsageColour; windows: ReadonlyArray<UsageModeWindow> }
+/** `dayUnlimited`: the plan has no five-hour limit and there is no five-hour reading (`unlimited` on DAY in `usage-mode.sh --json`). */
+export type UsageMode = { mode: UsageColour; windows: ReadonlyArray<UsageModeWindow>; dayUnlimited?: true }
 export type RateRound = { r: number; s: ReadonlyArray<{ t: number; u: number }>; u?: number }
 
 export type Snapshot = {
