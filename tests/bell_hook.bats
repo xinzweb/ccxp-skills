@@ -1,7 +1,8 @@
 #!/usr/bin/env bats
 # hooks/bell.sh + hooks/bell.jq -- the terminal bell (T20261227): one bell for a finished long turn or background job, two
-# (sent apart) when the owner must decide, none for a quick answer or an empty wake. Time comes from CCXP_BELL_NOW, the gap
-# between two bells goes to a stub `sleep`, so nothing here depends on how fast the machine is.
+# (sent apart) when the owner must decide, none for a quick answer that asks nothing or an empty wake, none at night, at most
+# one signal a minute (T20270101-358852). Time comes from CCXP_BELL_NOW and TZ, the gap between two bells goes to a stub
+# `sleep`, so nothing here depends on how fast the machine is or where it is.
 
 load test_helper
 HOOK="$REPO_ROOT/hooks/bell.sh"
@@ -11,6 +12,7 @@ setup() {
   export CCXP_BELL_STATE_DIR="$BATS_TEST_TMPDIR/bell"
   export CLAUDE_CONFIG_DIR="$BATS_TEST_TMPDIR/profile"
   export CCXP_BELL_NOW=1000
+  export TZ=DAY-12 # 12 hours east of UTC: epoch 0 is noon there, so the small times below are day time
   # the suite itself runs under Claude Code (or CI): none of its markers may leak into the hook
   unset CCXP_BELL CCXP_BELL_SECONDS CCXP_BELL_GAP CLAUDE_CODE_ENTRYPOINT CLAUDE_CODE_SESSION_ATTENDED CLAUDE_CODE_SESSION_KIND CLAUDE_JOB_DIR
   mkdir -p "$BATS_TEST_TMPDIR/bin"
@@ -92,7 +94,7 @@ job_note() { # <status> [output-file]
 
 @test "a turn a finished or failed background job started rings once, however quick" {
   prompt "$(job_note completed)"; stop "The tests passed."; [ "$(bells)" = 1 ]
-  at 1010
+  at 1100
   prompt "$(job_note failed)"; stop "The job failed."; [ "$(bells)" = 1 ]
 }
 
@@ -134,10 +136,13 @@ job_note() { # <status> [output-file]
   [ "$(bells)" = 2 ]
 }
 
-@test "a quick answer that ends with a question is silent: he is still there" {
+@test "a quick answer that ends with a question rings twice; one that only lists a new item stays silent" {
   prompt "delete it"; at 1010
   stop "Delete the remote branch too?"
-  [ "$(bells)" = 0 ]
+  [ "$(bells)" = 2 ]
+  at 1100
+  prompt "list"; at 1105; stop $'Here.\n\nNext:\nn1 Old item.'; [ "$(bells)" = 0 ]
+  prompt "add it"; at 1110; stop $'Added.\n\nNext:\nn1 Old item.\nn2 New item.'; [ "$(bells)" = 0 ]
 }
 
 @test "a job-started turn that asks him rings twice even when quick" {
@@ -213,13 +218,13 @@ long() {
 @test "a new item waiting on him rings twice; the same list again does not; the first list seen is the baseline" {
   local tail=$'Running:\nr2 [10:00] Something\n\nNext:\nn5 Old item.\n  file:///x/n5.md\n\nLedger: /x/ledger.md'
   prompt "$(job_note completed)"; stop $'Started.\n\n'"$tail"; [ "$(bells)" = 1 ]
-  at 1010
+  at 1100
   prompt "$(job_note completed)"; stop $'Finished.\n\n'"$tail"; [ "$(bells)" = 1 ]
-  at 1020
+  at 1200
   prompt "$(job_note completed)"
   stop $'Finished.\n\nNext:\nn5 Old item.\nn6 The release of example/repo needs your word.'
   [ "$(bells)" = 2 ]
-  at 1030
+  at 1300
   prompt "$(job_note completed)"
   stop $'Again.\n\nNext:\nn5 Old item.\nn6 The release of example/repo needs your word.'
   [ "$(bells)" = 1 ]
@@ -227,11 +232,11 @@ long() {
 
 @test "a new thread waiting on him counts, in the threaded and the bold forms of the list" {
   prompt "$(job_note completed)"; stop $'Ok.\n\nRunning:\nr1 [10:00] x'; [ "$(bells)" = 1 ]
-  at 1010
+  at 1100
   prompt "$(job_note completed)"
   stop $'Ok.\n\nWaiting on you: (1)\nthread kind-arm [waiting-on-you] Kind on arm\n  question: which runner\n  briefing: MISSING'
   [ "$(bells)" = 2 ]
-  at 1020
+  at 1200
   prompt "$(job_note completed)"; stop $'Ok.\n\n**Next:**\n**n9** A thing only you can do.'; [ "$(bells)" = 2 ]
 }
 
@@ -250,9 +255,10 @@ reply() { printf '%s\n%s\n' "$1" "$(ledger reply --no-footer)" | numbered; }
   owner 1300 "Should I merge it?"; [ "$(bells)" = 2 ]
   prompt "[idle-wake]"; stop "$(reply "Should I merge it?")"; [ "$(bells)" = 0 ]  # same question, other line numbers
   ledger next add "Choose an account" >/dev/null 2>&1
+  at 1400
   prompt "[idle-wake]"; stop "$(reply "Nothing new.")"; [ "$(bells)" = 2 ]
   prompt "[idle-wake]"; stop "$(reply "Nothing new.")"; [ "$(bells)" = 0 ]
-  owner 1500 "NEEDS INPUT: which account should publish it"; [ "$(bells)" = 2 ]
+  owner 1600 "NEEDS INPUT: which account should publish it"; [ "$(bells)" = 2 ]
 }
 
 @test "a waiting thread is remembered without its name" {
@@ -352,6 +358,60 @@ reply() { printf '%s\n%s\n' "$1" "$(ledger reply --no-footer)" | numbered; }
   at 1310; stop "Done."; [ "$(bells)" = 0 ]
   prompt "run more"; at 1320; notify permission_prompt
   at 1500; stop "Done."; [ "$(bells)" = 1 ]
+}
+
+# ---- night and one a minute ------------------------------------------------------------------------------------------------
+
+# fresh: a session of its own, so that one case's last bell does not hold back the next
+fresh() { CCXP_BELL_STATE_DIR="$(mktemp -d "$BATS_TEST_TMPDIR/f.XXXXXX")"; export CCXP_BELL_STATE_DIR; }
+
+@test "from 23:00 to 07:00 local time nothing rings; the minute before and from 07:00 it does" {
+  export TZ=UTC
+  local t
+  for t in 82800 86400 97200 111599; do # 23:00:00, 00:00, 03:00, 06:59:59
+    echo "epoch: $t"
+    fresh; at "$t"; prompt "$(job_note completed)"; stop "Done."; [ "$(bells)" = 0 ]
+    fresh; at "$t"; prompt "$(job_note completed)"; stop "Should I merge it?"; [ "$(bells)" = 0 ]
+    fresh; at "$t"; prompt "run it"; notify permission_prompt; [ "$(bells)" = 0 ]
+  done
+  for t in 82799 111600; do # 22:59:59, 07:00:00
+    echo "epoch: $t"
+    fresh; at "$t"; prompt "$(job_note completed)"; stop "Done."; [ "$(bells)" = 1 ]
+    fresh; at "$t"; prompt "run it"; notify permission_prompt; [ "$(bells)" = 2 ]
+  done
+  # the night is the local one: 23:00 UTC is 11:00 twelve hours to the east
+  export TZ=DAY-12
+  fresh; at 82800; prompt "$(job_note completed)"; stop "Done."; [ "$(bells)" = 1 ]
+}
+
+@test "what did not ring at night rings when it is seen again in the morning" {
+  export TZ=UTC
+  at 72000; prompt "go"; at 72100; stop $'Ok.\n\nNext:\nn1 Old item.'; [ "$(bells)" = 1 ]
+  at 97200; prompt "[idle-wake]"; stop $'CI is red. Should I revert it?\n\nNext:\nn1 Old item.'; [ "$(bells)" = 0 ]
+  at 97300; prompt "[idle-wake]"; stop $'Checked.\n\nNext:\nn1 Old item.\nn2 New item.'; [ "$(bells)" = 0 ]
+  at 111600; prompt "[idle-wake]"; stop $'Still so.\n\nNext:\nn1 Old item.\nn2 New item.'; [ "$(bells)" = 2 ]
+  at 111700; prompt "[idle-wake]"; stop "CI is red. Should I revert it?"; [ "$(bells)" = 2 ]
+}
+
+@test "jobs that finish within a minute of a bell are silent" {
+  prompt "$(job_note completed)"; stop "One."; [ "$(bells)" = 1 ]
+  at 1030; prompt "$(job_note completed)"; stop "Two."; [ "$(bells)" = 0 ]
+  at 1059; prompt "$(job_note completed)"; stop "Three."; [ "$(bells)" = 0 ]
+  at 1060; prompt "$(job_note completed)"; stop "Four."; [ "$(bells)" = 1 ]
+}
+
+@test "needed wins over finished: two bells still ring after one, and then nothing for a minute" {
+  prompt "$(job_note completed)"; stop "One."; [ "$(bells)" = 1 ]
+  at 1010; prompt "$(job_note completed)"; stop "Two. Should I merge it?"; [ "$(bells)" = 2 ]
+  at 1020; prompt "$(job_note completed)"; stop "Three. Should I tag it?"; [ "$(bells)" = 0 ]
+  at 1030; prompt "$(job_note completed)"; stop "Four."; [ "$(bells)" = 0 ]
+  at 1070; prompt "$(job_note completed)"; stop "Five. Should I stop?"; [ "$(bells)" = 2 ]
+}
+
+@test "a finished job right after a dialog is silent; the next dialog still rings" {
+  prompt "run it"; at 1007; notify permission_prompt; [ "$(bells)" = 2 ]
+  at 1030; prompt "$(job_note completed)"; stop "Done."; [ "$(bells)" = 0 ]
+  at 1040; notify permission_prompt; [ "$(bells)" = 2 ]
 }
 
 # ---- never twice, never from the wrong place -------------------------------------------------------------------------------

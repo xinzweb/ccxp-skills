@@ -235,7 +235,7 @@ The plugin gives the agent a few tools of its own, registered by its hooks modul
 
 ### Terminal bell (`bell` hook)
 
-`hooks/bell.sh` rings the terminal bell: once when a turn of 60 s or more or a finished background job is answered, twice when you must decide something, not for a quick answer or a quick wake that asks nothing. On by default; `CCXP_BELL=0` turns it off. What rings when, and tmux and iTerm2 settings: [`hooks/bell.md`](hooks/bell.md).
+`hooks/bell.sh` rings the terminal bell: once when a turn of 60 s or more or a finished background job is answered, twice when you must decide something (also at the end of a quick answer that asks), not for a quick answer or a quick wake that asks nothing; at most one signal a minute, and none from 23:00 to 07:00 local time. On by default; `CCXP_BELL=0` turns it off. What rings when, and tmux and iTerm2 settings: [`hooks/bell.md`](hooks/bell.md).
 
 ### Delete guard (`rm-guard` hook)
 

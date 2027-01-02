@@ -6,7 +6,8 @@ ccxp rings the terminal bell so you can look away. On by default. **Off switch: 
 
 | When | Bells |
 |---|---|
-| A quick answer (your own turn, under 60 s) | none |
+| A quick answer (your own turn, under 60 s) that asks you nothing | none |
+| A quick answer that ends with a question to you | two |
 | Your turn took 60 s or longer | one |
 | A background job finished and Claude answered it | one |
 | You must decide: a long or job turn, or a wake, ends asking you something new or with a new item waiting on you (`Next:`, a thread waiting on you) | two |
@@ -14,8 +15,11 @@ ccxp rings the terminal bell so you can look away. On by default. **Off switch: 
 | A quick wake that asks you nothing new: `[idle-wake]`, `/autopilot on`, a scheduled prompt (a `/loop` tick, also a one-off reminder), the idle watcher, a bus note | none |
 | A wake that worked 60 s or longer | one |
 | Headless (`claude -p`, the SDK, the local lane), detached `claude --bg` jobs, a sub-agent's own answers | none |
+| Anything from 23:00 to 07:00 local time, dialogs included | none |
 
-- **Seconds**: `CCXP_BELL_SECONDS` (default 60).
+- **Night**: by the clock of the machine that runs Claude Code. A question or a waiting item that did not ring at night rings when a later answer shows it again.
+- **At most one signal a minute** in one session: a finished turn or job is silent when a bell rang in the last 60 s. "Needed" wins: two bells still follow one, but a second question within a minute of two bells does not ring. A dialog always rings (Claude Code is blocked until you answer it).
+- **Seconds**: `CCXP_BELL_SECONDS` (default 60) is what counts as a quick answer.
 - **Two bells** are sent about half a second apart, so that they sound as two.
 - **A question to you** (`hooks/bell.jq`): the last line ends with `?` or `？`, or a sentence near the end asks you ("Should I ...?", "需要我...吗？"). Not counted: courtesy ("Anything else?"), text in double quotes or code blocks, the standing lists under the reply. The first `Next:` list a session shows is its starting point, not news. When in doubt it is one bell.
 - **One event, one ring**: a repeated Stop is silent, and a wake does not ring again for the same question.
