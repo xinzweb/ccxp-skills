@@ -122,13 +122,14 @@ PR, branch and merge plumbing, with one change. Replace §1.3 and its commit wit
 
 ```bash
 git fetch -q origin && git checkout -q -B t<id>-release origin/main &&   # a failed checkout stops here
-bash <skills-root>/_session/task_claim.sh release T<id> Open &&
+bash <skills-root>/_session/task_claim.sh release T<id> Open --mine &&
 f=$(ls dev/TODO/T<id>-*.md dev/PARKING/T<id>-*.md 2>/dev/null | head -1) &&
 git commit -m "docs(claim): release T<id>" -- "$f" &&   # that one file, never a glob of the task folders
 bash <skills-root>/gcpr/scripts/gcpr-prep.sh prepush --base main &&
 git push -u origin t<id>-release && gh pr create --title "docs(claim): release T<id>" --body "..."
 ```
 
+- Exit 3: somebody else holds the claim. Say who, and stop. Only when the owner then says to release it anyway, run the block again without `--mine`.
 - `<final-status>` goes where the block says `Open`: pass another one (for example `Review`) when that is why the claim is dropped, matching `/drive` Phase 7's close-release convention.
 - The clone-locality guard and the `/pr address` hand-off are §1.1 and §1.4 unchanged; there is no race to lose, so §1.5 does not apply.
 

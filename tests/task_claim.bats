@@ -2420,3 +2420,28 @@ added	dev/JOURNAL/2026-12-17-$PD_ID-x.md"
   _tc_fm_set "$f" status "In Progress"
   [ -n "$(find "$f" -perm 644)" ]
 }
+
+@test "release --mine refuses a claim somebody else holds and changes nothing; without it the release goes on (T20261231-959746)" {
+  TASK_CLAIM_DIR="$BATS_TEST_TMPDIR/TODO"; mkdir -p "$TASK_CLAIM_DIR"
+  printf -- '---\nstatus: In Progress\nclaimed_by: cc1-someone:else\n---\n# T1\n' > "$TASK_CLAIM_DIR/T1-demo.md"
+  cd "$BATS_TEST_TMPDIR"
+  run _tc_release T1 Open --mine
+  [ "$status" -eq 3 ]
+  [ "$(_tc_fm_get "$TASK_CLAIM_DIR/T1-demo.md" claimed_by)" = "cc1-someone:else" ]
+  run _tc_release T1 Open
+  [ "$status" -eq 0 ]
+  [ -z "$(_tc_fm_get "$TASK_CLAIM_DIR/T1-demo.md" claimed_by)" ]
+}
+
+@test "release --mine releases this clone's own claim" {
+  TASK_CLAIM_DIR="$BATS_TEST_TMPDIR/TODO"; mkdir -p "$TASK_CLAIM_DIR"
+  cd "$BATS_TEST_TMPDIR"
+  printf -- '---\nstatus: In Progress\nclaimed_by: %s\n---\n# T1\n' "$(_tc_claimant_id)" > "$TASK_CLAIM_DIR/T1-demo.md"
+  run _tc_release T1 Review --mine
+  [ "$status" -eq 0 ]
+  [ "$(_tc_fm_get "$TASK_CLAIM_DIR/T1-demo.md" status)" = "Review" ]
+}
+
+@test "the claim verb releases with --mine (T20261231-959746)" {
+  grep -q 'task_claim.sh release T<id> Open --mine' "$REPO_ROOT/task/verbs/claim.md"
+}
