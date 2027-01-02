@@ -251,3 +251,15 @@ PY
   run rr step stopper 2026-11-13 "²" ok
   [ "$status" -eq 2 ]
 }
+
+@test "enable and disable keep comments and layout, and leave a backup (T20261231-959746)" {
+  mkdir -p "$(dirname "$CCXP_ROUTINES_PROFILE_FILE")"
+  printf '# my routines\nroutines:\n  # the slow one\n  stopper:\n    enabled: true   # on since May\n  keeper: {enabled: true}  # inline\n\n# end\n' > "$CCXP_ROUTINES_PROFILE_FILE"
+  cp "$CCXP_ROUTINES_PROFILE_FILE" "$BATS_TEST_TMPDIR/before"
+  run rr disable stopper
+  [ "$status" -eq 0 ]
+  cmp "$CCXP_ROUTINES_PROFILE_FILE.bak" "$BATS_TEST_TMPDIR/before"
+  run rr disable keeper
+  [ "$status" -eq 0 ]
+  diff <(sed 's/enabled: true/enabled: false/' "$BATS_TEST_TMPDIR/before") "$CCXP_ROUTINES_PROFILE_FILE"
+}
