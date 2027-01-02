@@ -716,3 +716,16 @@ GONE=/tmp/ccxp-guard-no-such-folder
   w="$(printf 'nice %.0s' $(seq 1 985))"
   assert_blocked "${w}rm -rf ~/data"
 }
+
+@test "a refusal the following reading found before its time ran out still counts (T20261231-959746)" {
+  local slow="" level i words body='true'
+  for level in 0 1 2 3 4; do
+    words=""
+    for i in 0 1 2 3; do
+      slow+="v${level}_$i=1; x && v${level}_$i=2"$'\n'
+      words+="A$i=\$v${level}_$i "
+    done
+    body="$words bash <<'L$level'"$'\n'"$body"$'\n'"L$level"
+  done
+  assert_blocked 'd=/etc/x; y && d=/tmp/a'$'\n'"r""m -rf \$d"$'\n'"$slow$body"
+}

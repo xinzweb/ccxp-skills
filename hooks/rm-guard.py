@@ -38,6 +38,8 @@ MAX_DEPTH = 8
 MAX_WAYS = 16  # values one variable may have, and readings of one command
 MAX_FOLLOWED = 600  # commands read again through function calls, in one command line
 FOLLOW_SECONDS = 3  # time for the following reading; a hook that times out blocks nothing
+# Reading a command takes a few frames more than it did; every guard that imports this needs them.
+sys.setrecursionlimit(max(sys.getrecursionlimit(), 4000))
 
 
 class ParseError(Exception):
@@ -1895,8 +1897,6 @@ def both_readings(make, command, cwd):
     """The plain reading first, then the one that follows every way a variable or a function
     may take. Their refusals add up, so following can only refuse more, never allow what the
     plain one refuses; should it fail or take too long, the plain one's answer stands."""
-    # Reading a command takes a few frames more here than in the plain reading alone.
-    sys.setrecursionlimit(max(sys.getrecursionlimit(), 4000))
     result = None
     for follow in (False, True):
         an = make(follow)
@@ -1906,7 +1906,9 @@ def both_readings(make, command, cwd):
             an.deadline = time.monotonic() + FOLLOW_SECONDS
         try:
             an.analyze_text(command, st)
-        except (Exception, OutOfTime):
+        except OutOfTime:
+            pass  # what it has refused up to here still counts
+        except Exception:
             if result is None:
                 raise
             continue
