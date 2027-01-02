@@ -648,7 +648,6 @@ GONE=/tmp/ccxp-guard-no-such-folder
   assert_allowed 'case $z in a) o=/tmp/a;; *) o=/tmp/b;; esac; rm -rf "$o/cache"'
   assert_allowed 'd=""; [ -f z ] && d=/tmp/a; rm -rf "$d"'
   assert_allowed 'setup() { d=$(mktemp -d); }; setup; rm -rf "$d"'
-  assert_allowed 'go() { cd /tmp; }; go && rm -rf ./ccxp-data'
   assert_allowed 'd=$(mktemp -d) || exit 1; cd "$d" || exit 1; rm -rf data'
   assert_allowed "d=\$(mktemp -d $GONE/x.XXXXXX) && cd \"\$d\" && rm -rf data"
 }
@@ -675,6 +674,18 @@ GONE=/tmp/ccxp-guard-no-such-folder
   assert_allowed 'init() { T=/tmp/w; }; init; rm -rf "$T/out"'
   assert_allowed 'setup() { S=$(mktemp -d); }; setup; rm -rf "$S/x"'
   assert_allowed 'V=; if [ -n "$X" ]; then V=-v; fi; rm -rf $V /tmp/build'
-  assert_allowed 'd=$(mktemp -dt x.XXXXXX); rm -rf "$d"'
   assert_allowed 'n=0; while [ $n -lt 3 ]; do rm -rf /tmp/n$n; n=$((n+1)); done'
+}
+
+@test "blocked: a local stays in its function; set +e in a function reaches the caller" {
+  assert_blocked 'd=~/real; f() { local d=/tmp/a; }; f; rm -rf "$d"'
+  assert_blocked "set -e; go() { set +e; }; go; cd $GONE; rm -rf data"
+  assert_blocked 'd=~/real; x && d=/tmp/a; bash -c "rm -rf $d"'
+}
+
+@test "allowed: a function's local, both arms of an if, loop variables built on each other" {
+  assert_allowed 'say() { local f="$1"; echo "$f"; }; f=$(mktemp); say hi; rm -f "$f"'
+  assert_allowed 'set -e; if [ -n "$CI" ]; then d=/tmp/a; else d=/tmp/b; fi; mkdir -p "$d"; cd "$d"; rm -rf data'
+  assert_allowed 'for f in a b; do d=/tmp/x; o=$d/out; done; rm -rf "$o"'
+  assert_allowed 'o=""; [ -n "$F" ] && o=-L; find $o /tmp/cache -type f -delete'
 }

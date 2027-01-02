@@ -477,11 +477,12 @@ class State(object):
         self.made = set()      # folders a mkdir of this command line surely creates
         self.removed = set()   # what the line deletes or moves; shared by every copy
         self.funcs = {}        # name -> (cmds, first, last, sure) of a shell function's { }
+        self.follow = True     # the reading that follows every way (see both_readings)
 
     def copy(self):
         st = State(self.cwd, self.env)
         st.errexit, st.made, st.removed = self.errexit, set(self.made), self.removed
-        st.funcs = dict(self.funcs)
+        st.funcs, st.follow = dict(self.funcs), self.follow
         return st
 
 
@@ -534,7 +535,7 @@ class Chain(object):
 
     def env_now(self, st):
         """The variables behind the chain: what every way through it agrees on."""
-        if self.sure is None:
+        if self.sure is None or not st.follow:
             return st.env
         stopped = dict(self.sure[2])
         for name, value in st.env.items():
@@ -544,7 +545,9 @@ class Chain(object):
 
     def finish(self, st, background=False):
         if background:
-            st.cwd, st.env = self.entry, dict(self.entry_env)
+            st.cwd = self.entry
+            if st.follow:
+                st.env = dict(self.entry_env)
             return
         st.cwd = either(st.cwd, self.escaped)
         st.env = self.env_now(st)
@@ -762,7 +765,8 @@ LEAVES = {"exit", "return", "continue", "break"}
 
 
 class Analyzer(object):
-    def __init__(self):
+    def __init__(self, follow=True):
+        self.follow = follow  # False: assignments count in order and no function call is followed
         self.violations = []
         self.unsure_cd = False  # a delete was refused because a cd before it may not have happened
         self.followed = 0
@@ -778,7 +782,7 @@ class Analyzer(object):
         bad = []
         for w in target_words:
             s = expand_str(w, st)
-            if s == "" and allow_empty and "$" in w.source():
+            if s == "" and allow_empty and self.follow and "$" in w.source():
                 continue
             if s is None:
                 bad.append(w.source() or "<expr>")
@@ -830,13 +834,13 @@ class Analyzer(object):
                     if function_next and idx >= 2 and cmds[idx - 2].words:
                         function_name = cmds[idx - 2].words[-1].source()
                         function_sure = not blocks and cmds[idx - 2].sep in ("", ";")
-                    elif idx + 1 < len(cmds) and cmds[idx + 1].sep in ("&&", "||"):
+                    elif self.follow and idx + 1 < len(cmds) and cmds[idx + 1].sep in ("&&", "||"):
                         chain.may_stop(st)  # the group may fail: what follows may not run
                 continue
             nxt = cmds[idx + 1].sep if idx + 1 < len(cmds) else ""
             if nxt == "(":
                 nxt = cmds[idx + 1].joined
-            if [w.source() for w in cmd.words[:1]] == ["function"] and len(cmd.words) > 1:
+            if self.follow and [w.source() for w in cmd.words[:1]] == ["function"] and len(cmd.words) > 1:
                 function_next, function_name = True, cmd.words[1].source()
                 function_sure = not blocks and cmd.sep in ("", ";")
                 cmd.words = cmd.words[2:]  # `function go {`: what is left starts the body
@@ -866,8 +870,9 @@ class Analyzer(object):
             for inner in cmd.extra_subs:
                 self.analyze_text(inner, self.subshell(st), depth + 1)
             condition = bool(blocks) and blocks[-1].kind in ("if", "loop") and blocks[-1].cond is None
-            certain = not piped and self.cannot_fail(
-                cmd, st, errexit=st.errexit and nxt not in ("&&", "||") and not condition and not chain.negated)
+            errexit = st.errexit and nxt not in ("&&", "||") and not condition and not chain.negated
+            certain = not piped and all(self.cannot_fail(cmd, way, errexit=errexit)
+                                        for way in self.readings(cmd, st))
             before = st.cwd
             fresh = False  # the first command of the chain that may fail, and surely runs
             if not certain or cmd.sep == "||":
@@ -882,7 +887,8 @@ class Analyzer(object):
             fed = prev_pipe_text if cmd.sep in ("|", "|&") else None
             was_call, earlier = False, dict(work.env)
             # `name` before `()` is a definition's header, not a command
-            header = (idx + 2 < len(cmds) and cmds[idx + 1].sep == "(" and not cmds[idx + 1].words
+            header = (self.follow and idx + 2 < len(cmds)
+                      and cmds[idx + 1].sep == "(" and not cmds[idx + 1].words
                       and cmds[idx + 2].sep == ")" and not cmds[idx + 2].words
                       and bool(cmd.words) and not ASSIGN.match(cmd.words[-1].source()))
             if not header:
@@ -913,7 +919,14 @@ class Analyzer(object):
                     chain.has_or = True
                     if not piped:
                         st.cwd = either(st.cwd, work.cwd)
-                        st.env = merge_env(st.env, work.env)
+                        if self.follow:
+                            st.env = merge_env(st.env, work.env)
+                        else:
+                            for k, v in work.env.items():
+                                old = st.env.get(k, _UNRESOLVED)
+                                plain = not isinstance(v, TempVal) and not isinstance(old, TempVal)
+                                if old != v if plain else old is not v:
+                                    st.env[k] = None
                 if not certain:
                     # a function's own cd is followed inside it, so its failure changes nothing here
                     chain.escaped = either(chain.escaped, work.cwd if was_call else before)
@@ -959,11 +972,11 @@ class Analyzer(object):
                 if self.behind_group(cmds, idx) in ("&&", "||"):
                     block.errexit_back, st.errexit = st.errexit, False
             elif word in ("if", "while", "until", "for", "select", "case"):
-                if word in ("for", "select"):
+                if word in ("for", "select") and self.follow:
                     self.loop_variable(cmd, word, st)
                 block = Block({"if": "if", "case": "case"}.get(word, "loop"), st, chain)
                 block.until = word == "until"
-                if block.kind == "loop":
+                if block.kind == "loop" and self.follow:
                     self.loop_assigns(cmds, idx, st)
             elif word in ("then", "do") and kind in ("if", "loop"):
                 success, success_env = st.cwd, st.env
@@ -985,7 +998,7 @@ class Analyzer(object):
                     ("fi", "if"), ("done", "loop"), ("esac", "case")):
                 blocks.pop()
                 chain = self.close(top, chain, st, nxt, blocks)
-                if top.kind == "func" and top.name:
+                if top.kind == "func" and top.name and self.follow:
                     st.funcs[top.name] = (cmds, top.first, idx,
                                           top.sure_name and nxt not in ("|", "|&", "&"))
                 continue
@@ -1004,7 +1017,7 @@ class Analyzer(object):
 
     def loop_assigns(self, cmds, idx, st):
         """A later pass of a loop sees what an earlier one set, above the assignment too."""
-        depth = 0
+        depth, seq = 0, st.copy()
         for cmd in cmds[idx:]:
             for word in self.keywords(cmd):
                 depth += {"while": 1, "until": 1, "for": 1, "select": 1, "done": -1}.get(word, 0)
@@ -1013,10 +1026,9 @@ class Analyzer(object):
                 words, assigns = [], [w for w in words[1:] if ASSIGN.match(w.source())]
             if not words:  # `A=x cmd` sets A for that command only
                 for a in assigns:
-                    probe = st.copy()
-                    self.apply_assign(a, probe)
+                    self.apply_assign(a, seq)
                     name = a.source().split("=", 1)[0].rstrip("+")
-                    st.env[name] = merge_value(name, st.env.get(name, _UNRESOLVED), probe.env[name])
+                    st.env[name] = merge_value(name, st.env.get(name, _UNRESOLVED), seq.env[name])
             if depth <= 0:
                 return
 
@@ -1031,7 +1043,9 @@ class Analyzer(object):
             block.seen.append(end)
         block.arms += 1
         block.gone = ""
-        st.cwd, st.env = base, dict(base_env)
+        st.cwd = base
+        if self.follow:
+            st.env = dict(base_env)
         if any(b.kind == "loop" for b in blocks):  # an earlier pass may have run one of those
             for way in block.seen:
                 st.cwd = either(st.cwd, way)
@@ -1052,20 +1066,22 @@ class Analyzer(object):
                 and not self.brings(block.ends_the_shell, st.cwd, block.entry)):
             self.carry(block.ends_the_shell, st.cwd, st.env, blocks)
             st.cwd = block.saved.cwd  # only the way past the group goes on
-            st.env = dict(block.saved.env)
+            if self.follow:
+                st.env = dict(block.saved.env)
             chain.escaped = frozenset()
             chain.went_through(st)
             return chain
         if block.skippable:
             st.cwd = either(block.saved.cwd, st.cwd)  # where the left side's success leaves the shell
-            st.env = merge_env(block.saved.env, st.env)
+            if self.follow:
+                st.env = merge_env(block.saved.env, st.env)
         if block.kind == "func":
             # a definition may be called later: its cd and assignments count, as one way.
             # A call runs the body: it ends at its last command, or at a return.
             ways = block.ends if block.called else [block.saved.cwd] + block.ends
             for way in ways:
                 st.cwd = either(st.cwd, way)
-            for env in block.env_ends + ([] if block.called else [block.saved.env]):
+            for env in (block.env_ends + ([] if block.called else [block.saved.env])) if self.follow else []:
                 st.env = merge_env(st.env, env)
             if not block.called:
                 st.errexit, st.made = block.saved.errexit, block.saved.made
@@ -1075,7 +1091,7 @@ class Analyzer(object):
                 envs.append(st.env)
             if not block.has_else:  # no branch ran, or the loop ran no pass
                 envs.append(block.saved.env if block.cond_env is None else block.cond_env)
-            if envs:
+            if envs and self.follow:
                 st.env = envs[0]
                 for env in envs[1:]:
                     st.env = merge_env(st.env, env)
@@ -1094,7 +1110,7 @@ class Analyzer(object):
             st.errexit = st.errexit and block.saved.errexit
         if nxt == "&&":
             chain.escaped = either(chain.escaped, st.cwd)
-        if nxt in ("&&", "||"):
+        if self.follow and nxt in ("&&", "||"):
             chain.may_stop(st)  # the group may fail: what follows may not run
         return chain
 
@@ -1287,7 +1303,7 @@ class Analyzer(object):
 
     def note_removed(self, words, st):
         for w in words:
-            for path in (self.paths(w, st) if expand_str(w, st) != "" else None) or ():
+            for path in (None if self.follow and expand_str(w, st) == "" else self.paths(w, st)) or ():
                 st.removed.add(path)
                 st.made.difference_update([m for m in st.made if covers(path, m)])
 
@@ -1339,6 +1355,9 @@ class Analyzer(object):
         meaningful = [x for x in val.segs if x != ("dq", "")]
         if len(meaningful) == 1 and meaningful[0][0] == "sub":
             inner = val.subs[int(meaningful[0][1])]
+            if not self.follow:
+                st.env[name] = TempVal() if self.mktemp_plain(inner, st) else None
+                return
             if re.fullmatch(r"\(\s*\$?\w+(\s*[-+*/%]\s*\$?\w+)*\s*\)", inner):
                 st.env[name] = "0"  # $(( )): a number, whatever it is
                 return
@@ -1346,6 +1365,49 @@ class Analyzer(object):
             return
         s, _ = expand(val, st)
         st.env[name] = s
+
+    def mktemp_plain(self, inner, st):
+        """The plain reading: does `$(mktemp ...)` name a temp path?"""
+        try:
+            cmds = parse(inner)
+        except ParseError:
+            return False
+        if len(cmds) != 1:
+            return False
+        words, _ = self.strip_prefix(cmds[0].words, st)
+        strs = [expand_str(w, st) for w in words]
+        if not strs or strs[0] is None or os.path.basename(strs[0]) != "mktemp":
+            return False
+        args, tmpdir_opt, tmpl_opt, i = [], None, False, 1
+        while i < len(strs):
+            a = strs[i]
+            if a is None:
+                return False
+            if a == "-p" or a == "--tmpdir":
+                if a == "-p" or (i + 1 < len(strs) and not strs[i + 1].startswith("-")):
+                    if i + 1 >= len(strs) or strs[i + 1] is None:
+                        return False
+                    tmpdir_opt = strs[i + 1]
+                    i += 2
+                    continue
+                tmpl_opt = True
+            elif a.startswith("--tmpdir="):
+                tmpdir_opt = a.split("=", 1)[1]
+            elif a == "-t":
+                tmpl_opt = True
+            elif a.startswith("-") and a != "--":
+                pass
+            else:
+                args.append(a)
+            i += 1
+        if tmpdir_opt is not None:
+            return under_temp(tmpdir_opt + "/x", st.cwd)
+        if args:
+            tpl = args[0]
+            if "/" in tpl:
+                return under_temp(tpl, st.cwd)
+            return tmpl_opt  # bare template: temp dir only with -t
+        return True  # no template: $TMPDIR (or /tmp)
 
     def mktemp_in_temp(self, inner, st):
         """The TempVal of `$(mktemp ...)` that lands in a temp dir, else None."""
@@ -1408,9 +1470,8 @@ class Analyzer(object):
             return None  # bare template: temp dir only with -t
         return TempVal(folder and not dry, path is not None and not self.parent_there(path, st))
 
-    def run_cmd(self, cmd, st, depth, fed_text):
-        """Run one command of the line, once with each value of a variable that may hold
-        several. True when it called a function of the line."""
+    def split(self, cmd, st):
+        """(names, tuples of values): the variables the command names that may hold several."""
         texts = [t for w in cmd.words for t in [w.source()] + w.subs]
         names = []
         for m in _VAR.finditer(" ".join(texts)):
@@ -1418,17 +1479,34 @@ class Analyzer(object):
             if name and isinstance(st.env.get(name.group(0)), Either) and name.group(0) not in names:
                 names.append(name.group(0))
         values = [st.env[n].values for n in names]
-        readings = 1
+        count = 1
         for v in values:
-            readings *= len(v)
-        if not names or readings > MAX_WAYS:
-            return self.run_once(cmd, st, depth, fed_text)
-        ways, was_call = [], False
-        for combination in itertools.product(*values):
+            count *= len(v)
+        if not names or count > MAX_WAYS:
+            return [], []
+        return names, list(itertools.product(*values))
+
+    def readings(self, cmd, st):
+        """The states the command is read in: one per combination of values."""
+        names, combinations = self.split(cmd, st)
+        if not names:
+            return [st]
+        ways = []
+        for combination in combinations:
             way = st.copy()
             way.env.update(zip(names, combination))
-            was_call = self.run_once(cmd, way, depth, fed_text) or was_call
             ways.append(way)
+        return ways
+
+    def run_cmd(self, cmd, st, depth, fed_text):
+        """Run one command of the line, once with each value of a variable that may hold
+        several. True when it called a function of the line."""
+        ways = self.readings(cmd, st)
+        if ways == [st]:
+            return self.run_once(cmd, st, depth, fed_text)
+        was_call = False
+        for way in ways:
+            was_call = self.run_once(cmd, way, depth, fed_text) or was_call
         st.cwd, st.env, st.made, st.funcs = ways[0].cwd, ways[0].env, ways[0].made, ways[0].funcs
         for way in ways[1:]:
             st.cwd, st.env = either(st.cwd, way.cwd), merge_env(st.env, way.env)
@@ -1453,6 +1531,19 @@ class Analyzer(object):
         self.run_words(words, st, depth, cmd.heredocs, fed_text)
         return func is not None
 
+    def locals_of(self, cmds, st):
+        """The names a function body declares for itself: the caller keeps its own."""
+        names = set()
+        for cmd in cmds:
+            words = [w.source() for w in self.strip_prefix(cmd.words, st.copy())[0]]
+            while words and words[0] in RESERVED:
+                words = words[1:]
+            if words[:1] and words[0] in ("local", "declare", "typeset"):
+                if not any(re.match(r"-[A-Za-z]*g", w) for w in words[1:]):
+                    names.update(w.split("=", 1)[0].rstrip("+") for w in words[1:]
+                                 if re.match(r"[A-Za-z_]\w*(\+?=|$)", w))
+        return names
+
     def call(self, func, assigns, st, depth):
         """A call of a function of this line: its body runs here, with the folder and the
         variables of here. Where the definition may not have happened, the call is one way."""
@@ -1463,6 +1554,8 @@ class Analyzer(object):
             return
         skipped = st.copy()
         before = {}
+        for name in self.locals_of(cmds[first:last + 1], st):
+            before[name] = st.env.get(name, _UNRESOLVED)
         for a in assigns:  # `A=x go`: A is set for the call only
             name = a.source().split("=", 1)[0].rstrip("+")
             before[name] = st.env.get(name, _UNRESOLVED)
@@ -1476,10 +1569,14 @@ class Analyzer(object):
         if not sure:
             st.cwd, st.env = either(skipped.cwd, st.cwd), merge_env(skipped.env, st.env)
 
+    def no_word(self, w, st):
+        """An unquoted variable that is empty: the shell passes nothing for it."""
+        return "$" in w.source() and all(k == "raw" for k, t in w.segs) and expand_str(w, st) == ""
+
     def run_words(self, words, st, depth, heredocs, fed_text):
         words, _ = self.strip_prefix(words, st)
         # an unquoted empty variable is no word at all: `$SUDO rm x` runs rm
-        while words and all(k == "raw" for k, t in words[0].segs) and expand_str(words[0], st) == "":
+        while self.follow and words and self.no_word(words[0], st):
             words = words[1:]
         if not words:
             return
@@ -1594,7 +1691,7 @@ class Analyzer(object):
         strs = [s for s, w in pairs]
         if len(strs) != 1 or strs[0] is None or strs[0] == "-":
             return None
-        if strs[0] == "" and all(k == "raw" for k, t in pairs[0][1].segs):
+        if self.follow and strs[0] == "" and all(k == "raw" for k, t in pairs[0][1].segs):
             return None  # an unquoted empty variable: a bare cd, which goes home
         t = strs[0]
         if os.path.isabs(t):
@@ -1633,6 +1730,8 @@ class Analyzer(object):
             self.note_removed([w for w in targets if folders or not GLOB.search(w.source())], st)
 
     def do_find(self, args, st, depth):
+        if self.follow:
+            args = [w for w in args if not self.no_word(w, st)]
         strs = [expand_str(w, st) for w in args]
         n, i = len(args), 0
         while i < n and strs[i] is not None and (
@@ -1783,6 +1882,29 @@ def deny_reason(violations, trash_path, trash_ok, unsure_cd=False):
     )
 
 
+def both_readings(make, command, cwd):
+    """The plain reading first, then the one that follows every way a variable or a function
+    may take. Their refusals add up, so following can only refuse more, never allow what the
+    plain one refuses; should it fail, the plain one's answer stands."""
+    result = None
+    for follow in (False, True):
+        an = make(follow)
+        st = State(cwd)
+        st.follow = follow
+        try:
+            an.analyze_text(command, st)
+        except Exception:
+            if result is None:
+                raise
+            continue
+        if result is None:
+            result = an
+        else:
+            result.violations += [v for v in an.violations if v not in result.violations]
+            result.unsure_cd = result.unsure_cd or an.unsure_cd
+    return result
+
+
 def main():
     try:
         raw = sys.stdin.read()
@@ -1797,8 +1919,7 @@ def main():
         cwd = data.get("cwd")
         if not isinstance(cwd, str) or not os.path.isabs(cwd):
             cwd = os.getcwd()
-        an = Analyzer()
-        an.analyze_text(command, State(os.path.realpath(cwd)))
+        an = both_readings(Analyzer, command, os.path.realpath(cwd))
         if not an.violations:
             return 0
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
