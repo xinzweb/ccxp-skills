@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # find-memory-dir.sh — resolve the CURRENT clone's Claude Code auto-memory
 # directory from a working-directory path, with no glob sweep across other
-# clones of the same repo (that's /retro Phase 1b's job, not this
-# skill's — see memory/verbs/distill.md).
+# clones of the same repo (see memory/verbs/distill.md).
 #
 # Claude Code keys the memory directory by the git repository (its main working
 # tree, so worktrees and subfolders share it; outside git, the directory itself),

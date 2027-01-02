@@ -59,10 +59,10 @@ function rr-set-enabled() {
   python3 -I -c 'import yaml' 2>/dev/null || { RR_RC=3 rr-die "enable/disable needs PyYAML (the profile file is rewritten)"; return; }
   mkdir -p "$(dirname "$file")"
   python3 -I - "$file" "$name" "$val" <<'PY'
-import os, re, shutil, sys, yaml
+import os, re, shutil, sys, time, yaml
 path, name, val = sys.argv[1:4]
 try:
-    with open(path) as f:
+    with open(path, newline="") as f:
         text = f.read()
     doc = yaml.safe_load(text) or {}
 except FileNotFoundError:
@@ -72,8 +72,7 @@ if not isinstance(doc, dict) or not isinstance(doc.get("routines") or {}, dict):
 if doc.get("routines") is None:
     doc["routines"] = {}
 r = doc["routines"]
-if not isinstance(r.get(name), dict):
-    r[name] = {}
+r[name] = dict(r[name]) if isinstance(r.get(name), dict) else {}  # an alias of it keeps its own value
 r[name]["enabled"] = val == "true"
 
 
@@ -98,11 +97,12 @@ def block_end(lines, start, depth):
 
 def edited(text):
     """The file with that one value changed and every other character kept."""
-    lines = text.split("\n")
+    eol = "\r\n" if "\r\n" in text else "\n"
+    lines = text.split(eol)
     top = next((i for i, l in enumerate(lines) if re.match(r"routines\s*:\s*(#.*)?$", l)), None)
     if top is None:
         tail = [] if lines[-1] == "" else [""]
-        return "\n".join(lines + tail + ["routines:", "  %s:" % name, "    enabled: %s" % val, ""])
+        return eol.join(lines + tail + ["routines:", "  %s:" % name, "    enabled: %s" % val, ""])
     end = block_end(lines, top + 1, 0)
     inner = [indent(l) for l in lines[top + 1:end] if content(l)]
     depth = inner[0] if inner else 2
@@ -110,7 +110,7 @@ def edited(text):
     at = next((i for i in range(top + 1, end) if entry.match(lines[i])), None)
     if at is None:
         lines[end:end] = [" " * depth + name + ":", " " * (depth + 2) + "enabled: " + val]
-        return "\n".join(lines)
+        return eol.join(lines)
     rest = entry.match(lines[at]).group(2).strip()
     if rest.startswith("{"):
         if re.search(r"\benabled\s*:", lines[at]):
@@ -118,34 +118,50 @@ def edited(text):
         else:
             lines[at] = re.sub(r"\{\s*(\}?)", lambda m: "{enabled: %s%s" % (val, "}" if m.group(1) else ", "),
                                lines[at], count=1)
-        return "\n".join(lines)
-    if rest in ("null", "~"):
-        lines[at] = lines[at].split(":", 1)[0] + ":"
+        return eol.join(lines)
+    lines[at] = re.sub(r":\s*(null|~)(?=\s*(#|$))", ":", lines[at])
     stop = block_end(lines, at + 1, depth)
     inner = [indent(l) for l in lines[at + 1:stop] if content(l)]
     child = inner[0] if inner else depth + 2
     for i in range(at + 1, stop):
         if indent(lines[i]) == child and re.match(r"\s*enabled\s*:", lines[i]):
             lines[i] = re.sub(r"(enabled\s*:\s*)[^#\s]+", r"\g<1>" + val, lines[i], count=1)
-            return "\n".join(lines)
+            return eol.join(lines)
     lines.insert(at + 1, " " * child + "enabled: " + val)
-    return "\n".join(lines)
+    return eol.join(lines)
+
+
+def twice(node, seen):
+    """A key written twice in one mapping: the reader takes the last one and says nothing."""
+    if id(node) in seen or not isinstance(node, (yaml.MappingNode, yaml.SequenceNode)):
+        return False
+    seen.add(id(node))
+    if isinstance(node, yaml.SequenceNode):
+        return any(twice(n, seen) for n in node.value)
+    keys = [k.value for k, _ in node.value if isinstance(k, yaml.ScalarNode)]
+    return len(keys) != len(set(keys)) or any(twice(v, seen) for _, v in node.value)
+
+
+def holds(new):
+    try:
+        return yaml.safe_load(new) == doc and not twice(yaml.compose(new, Loader=yaml.SafeLoader), set())
+    except yaml.YAMLError:
+        return False
 
 
 if text is None:
     new = yaml.safe_dump(doc, sort_keys=False)
 else:
-    new = edited(text)
-    try:
-        same = yaml.safe_load(new) == doc
-    except yaml.YAMLError:
-        same = False
-    if not same:
-        sys.exit("run-routine: cannot change %s without rewriting it; set `enabled: %s` under %s by hand"
-                 % (path, val, name))
-    shutil.copy2(path, path + ".bak")
+    new, kept = edited(text), path + ".bak"
+    if not holds(new):
+        new = yaml.safe_dump(doc, sort_keys=False)
+        if "#" in text:
+            kept = "%s.%s.bak" % (path, time.strftime("%Y%m%d-%H%M%S"))  # no later change replaces it
+            sys.stderr.write("run-routine: %s could not be changed in place and was rewritten without its comments; "
+                             "the file as it was: %s\n" % (path, kept))
+    shutil.copy2(path, kept)
 tmp = path + ".tmp"
-with open(tmp, "w") as f:
+with open(tmp, "w", newline="") as f:
     f.write(new)
 os.replace(tmp, path)
 PY

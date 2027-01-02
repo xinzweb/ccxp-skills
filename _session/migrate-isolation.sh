@@ -356,6 +356,9 @@ function mig_write_review_locked() {
     printf '# Isolation migration review\n\n'
     printf 'Generated %s from %s. Rows below could not be placed by their content (none or several repos named), or carry an answer you gave.\n' "$(session_iso)" "$MIG_LEG"
     printf 'A slot already filled in is your own earlier answer: confirm or change it.\n'
+    if grep -q 'default from the owner answers\|filled in by an earlier version' "$MIG_REVIEW" 2>/dev/null; then
+      printf 'Some slots below were filled in by an earlier version, not by you: check every one before --apply.\n'
+    fi
     printf 'Type a slot label (a repo name such as ccxp-skills) after `slot:` on each line, or `skip` to leave the row in the old\n'
     printf '*.migrated-* file. `--apply` refuses while a line below has an empty answer. Re-running `--dry-run` keeps your answers.\n\n'
     while IFS=$MIG_US read -r key kind disp slot _conf ev snip; do
@@ -616,6 +619,10 @@ function mig_apply_locked() {
   local renamed ts day slots slot keeper best cnt verb base slotdir slotf f files="[]" slotsj="{}" nrows
   MIG_WRITTEN=""
   mig_plan || return $?
+  if grep -q 'default from the owner answers' "$MIG_REVIEW" 2>/dev/null; then
+    mig_err "$MIG_REVIEW comes from an earlier version, which filled some slots in itself: run --dry-run, check every slot: line, then --apply"
+    return 3
+  fi
   mig_assignments
   if [[ "$MIG_MISSING" -gt 0 ]]; then
     mig_write_review || true

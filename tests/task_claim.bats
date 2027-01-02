@@ -2445,3 +2445,27 @@ added	dev/JOURNAL/2026-12-17-$PD_ID-x.md"
 @test "the claim verb releases with --mine (T20261231-959746)" {
   grep -q 'task_claim.sh release T<id> Open --mine' "$REPO_ROOT/task/verbs/claim.md"
 }
+
+@test "release without a task id changes nothing (T20261231-959746)" {
+  TASK_CLAIM_DIR="$BATS_TEST_TMPDIR/TODO"; mkdir -p "$TASK_CLAIM_DIR"
+  printf -- '---\nstatus: In Progress\nclaimed_by: cc1-someone:else\n---\n# T1\n' > "$TASK_CLAIM_DIR/T1-demo.md"
+  cd "$BATS_TEST_TMPDIR"
+  run _tc_release
+  [ "$status" -eq 64 ]
+  [ "$(_tc_fm_get "$TASK_CLAIM_DIR/T1-demo.md" claimed_by)" = "cc1-someone:else" ]
+}
+
+@test "release --mine takes a claim in the old format of this clone, one of another worktree of it, and none" {
+  local repo="$BATS_TEST_TMPDIR/repo" other="$BATS_TEST_TMPDIR/other"
+  git init -q "$repo"
+  git -C "$repo" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m one
+  git -C "$repo" worktree add -q "$other"
+  TASK_CLAIM_DIR="$BATS_TEST_TMPDIR/TODO"; mkdir -p "$TASK_CLAIM_DIR"
+  cd "$repo"
+  local holder
+  for holder in "oldhost:$(claimant_clone_path)" "$(cd "$other" && _tc_claimant_id)" none; do
+    printf -- '---\nstatus: In Progress\nclaimed_by: %s\n---\n# T1\n' "$holder" > "$TASK_CLAIM_DIR/T1-demo.md"
+    run _tc_release T1 Open --mine
+    [ "$status" -eq 0 ]
+  done
+}

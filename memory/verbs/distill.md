@@ -19,9 +19,8 @@ tasks. Default (no argument): apply the changes.
 
 ## Scope
 
-**Current clone only.** No sweep across other checkouts of the same repo
-(`/retro` Phase 1b does that separately, with its own stale-directory
-detection). If more than one clone of a repo has accumulated memory, run
+**Current clone only.** No sweep across other checkouts of the same repo, here
+or in `/retro`. If more than one clone of a repo has accumulated memory, run
 this skill again from each clone.
 
 ## Workflow
@@ -148,12 +147,8 @@ consolidate" / "would file" — make no file changes and file no tasks.
 
 ## Cross-references
 
-- `/retro` Phase 1b — the multi-clone version of this same review, run
-  weekly as part of the full retrospective. `/retro` Phase 1b may in
-  future call this skill directly (per-clone) and layer its own
-  cross-clone sweep + stale-directory detection on top, instead of
-  duplicating the assess/codify logic — noted here as a follow-up, not
-  implemented as part of this task.
+- `/retro` Phase 1b — the same review of this repository's memory, run weekly as
+  part of the retrospective.
 - `/task new` — files both the new-skill-design tasks (step 4) and the
   consolidation tasks (step 5)
 - `dev/guidelines.md`, `gotchas.md`, `DEPENDENCIES.md` — common
