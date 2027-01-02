@@ -42,3 +42,4 @@ reprioritize.
 - [T20270101-218383](T20270101-218383-retro-stale-prs-misses-a-pr-merged-before-the-retro.md): The retro's Stale PRs count misses a PR merged before the retro
 - [T20270101-188431](T20270101-188431-pr-gate-cannot-see-a-task-that-the-pr-itself-closes.md): The PR gate cannot see a task that the PR itself closes
 - [T20270101-368949](T20270101-368949-ipm-cut-writes-the-same-heading-once-per-cut-task.md): ipm-cut.sh writes the same heading once per cut task
+- [T20270101-109628](T20270101-109628-claim-prs-merge-on-a-scripts-proof.md): claim and release PRs merge on a script's proof
