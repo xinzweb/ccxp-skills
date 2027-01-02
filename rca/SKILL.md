@@ -135,9 +135,9 @@ Post it via `slack_send_message` (no Slack MCP, as in a cron tick: `bash <skills
 
 ### 6. Create task if needed
 
-**`--report-only`**: pass it to the plan below, run no `SUGGEST` line (name each under Action), skip step 7.
+**`--report-only`**: run the plan with it, name its `SUGGEST` lines under Action, file and queue nothing, skip step 7.
 
-Get the plan first (print-only; you still classify and judge Confirmed vs Unconfirmed):
+Get the plan first (print-only; you still classify):
 
 ```bash
 bash <skills-root>/rca/scripts/action-plan.sh --class <our-code|upstream|configuration|transient|infrastructure> \

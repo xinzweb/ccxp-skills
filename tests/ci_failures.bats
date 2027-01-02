@@ -164,3 +164,9 @@ J
   run bash "$CF" plan <"$RUNS"
   [ "$(cut -f2 <<<"$output" | tr '\n' ' ')" = "101 103 104 " ]
 }
+
+@test "a run /ci nightly only wrote a briefing for still gets its job (T20261231-959746)" {
+  printf '# RCA 101\nrun 101 CI 2026-12-01\n' >"$CLAUDE_CONFIG_DIR/ccxp-context/nightly-rca-101.md"
+  run bash "$CF" plan <"$RUNS"
+  [ "$(cut -f2 <<<"$output" | tr '\n' ' ')" = "101 103 104 " ]
+}

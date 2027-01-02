@@ -188,7 +188,7 @@ stub_run() {
   for cls in our-code upstream configuration infrastructure; do
     run bash "$PLAN" --class "$cls" --confidence unconfirmed --report-only
     [ "$status" -eq 0 ]
-    ! grep -qE '^(IF_RETRY_FAILS )?(RETRY|TOP|TASK|PROMOTE)' <<<"$output"
+    [ "$(grep -cE '^(IF_RETRY_FAILS )?(RETRY|TOP|TASK|PROMOTE)' <<<"$output")" -eq 0 ]
     grep -q '^SUGGEST /task new' <<<"$output"
   done
   run bash "$PLAN" --class our-code --confidence confirmed --kb-task-open T20260101-000001 --report-only
@@ -200,6 +200,6 @@ stub_run() {
   while IFS= read -r line; do
     [[ "$line" == *--report-only* ]] || { echo "no --report-only: $line"; return 1; }
   done < <(grep -hoE '`/(rca|ci alert) <[^`]*`' "$REPO_ROOT/ci/verbs/check.md" "$REPO_ROOT/ci/verbs/nightly.md")
-  ! grep -q "follow .*/rca.*task filing" "$REPO_ROOT/ci/verbs/check.md"
+  [ "$(grep -c "follow .*/rca.*task filing" "$REPO_ROOT/ci/verbs/check.md")" -eq 0 ]
   grep -q -- '--report-only` also drops step 6' "$REPO_ROOT/ci/verbs/alert.md"
 }

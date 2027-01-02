@@ -40,8 +40,8 @@ function cf-handled() {
   local id="$1" wf="$2" day="$3" todo="$4" m ctx led
   m="$(cf-marker)"; ctx="$(cf-ctx)"
   [ -r "$m" ] && grep -qxF "$id" "$m" && return 0
-  # /ci check only reports: its list of reported runs does not make a run handled
-  [ -d "$ctx" ] && grep -rqwF --exclude=nightly-check-handled.txt -- "$id" "$ctx" 2>/dev/null && return 0
+  # /ci check and /ci nightly only report: their list and briefings do not make a run handled
+  [ -d "$ctx" ] && grep -rqwF --exclude=nightly-check-handled.txt --exclude='nightly-rca-*.md' -- "$id" "$ctx" 2>/dev/null && return 0
   while IFS= read -r led; do
     [ -r "$led" ] && grep -qwF -- "$id" "$led" 2>/dev/null && return 0
   done < <(cf-ledgers)
@@ -49,7 +49,8 @@ function cf-handled() {
   if [ -d "$ctx" ] && [ "$wf" != "-" ] && [ "$day" != "-" ]; then
     local f
     for f in "$ctx"/*; do
-      [ -f "$f" ] && [ "${f##*/}" != nightly-check-handled.txt ] || continue
+      case "${f##*/}" in nightly-check-handled.txt|nightly-rca-*.md) continue ;; esac
+      [ -f "$f" ] || continue
       grep -F -- "$day" "$f" | grep -qwF -- "$wf" && return 0
     done
   fi
@@ -101,7 +102,7 @@ Owner's standing rule: "if you detect the CI failure, ... immediately started in
    Evidence line: before filing the task or opening any fix, quote the failing job, step and the first meaningful error from the run log (a few lines, with the commit SHA) in the task body; /rca's Evidence-required rule applies. If the log is gone or the cause cannot be proven, say Unconfirmed and file the instrumentation task /rca describes: the investigation and the task still start at once, the evidence line is never a reason to wait or to ask.
    Per-run cap: at most ${fixcap} fix PRs for run ${id}. After that stop with NEEDS INPUT, giving the PRs tried and the log lines each fix assumed, so the owner sees it.
    Verify (after the last fix PR merges): first judge the workflow, \`bash ${gate} file <workflow.yml>\` on the default branch's copy of its file (a checkout of origin/<default>); only \`rerun=ok\` (exit 0) lets you start it, any other answer: start nothing and stop with NEEDS INPUT naming the workflow and the reason to the owner. Then dispatch it once on the default branch with \`gh workflow run\` (same inputs as the failed run where readable), then poll for the result with a bounded wait (\`gh run watch\` or a capped \`gh run view\` loop, at most 30 minutes). A green manual run closes the task and is your report. A red run is one more RCA round, counted against the same cap of ${fixcap} fix PRs for run ${id}. Inputs not readable from the failed run, secrets or expired credentials needed, or a timeout: stop with NEEDS INPUT naming the run URL, never a guess and never an open-ended wait. Only nightly-style test workflows are dispatched, never a release or publish one (see Stops).
-3. If the run has an alert in #slack-automation-alerts, use /ci alert instead of a bare /rca (one path); the RCA is one reply in the thread with no secrets or customer names. If the thread already has an RCA that filed no task (a /ci check report), run /rca ${id} and go on with step 2.
+3. If the run has an alert in #slack-automation-alerts, use /ci alert instead of a bare /rca (one path); the RCA is one reply in the thread with no secrets or customer names.
 $(bash "$(dirname "${BASH_SOURCE[0]}")/job-gates.sh" --authz "owner's standing rule for CI-failure jobs: investigate, file and drive a task, merge only through /pr address for PRs the owner's account authored")
 Stops: never publish, promote, tag or release, and never start a workflow again (\`gh workflow run\` or a re-run) that rerun-gate.sh did not answer \`rerun=ok\` for. Expired credentials or owner-account needs: stop with NEEDS INPUT. Never use the autopilot dispatch clone. Do not use Workflow or ScheduleWakeup.
 TXT

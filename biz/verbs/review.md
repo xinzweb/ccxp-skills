@@ -22,8 +22,8 @@ Runs each section named in a profile config and assembles one report: a headline
    - `queue-health` (built-in): `bash $BR queue-health <args>` prints the block (wraps `/task list --hub`'s `todo-hub.sh --json`; counts claimed and unclaimed open tasks older than `--stale-days`/`--old-days`, by task-id date).
    - `email-digest` (built-in): see "email-digest" below.
    - A skill that is missing, errors or prints no block gets `STATUS: unknown` and `EVIDENCE: <why, one line>`; never stop the review for one section.
-3. **Assemble**: `bash $BR assemble --dir "$D" > "$D/report.txt"`, then show that file verbatim.
-4. **Slack**: unless `--no-slack`, send the report through `/slack send --message-file "$D/report.txt"` (the notification channel, never a section's raw output). It quotes senders and subjects that anyone can write, so none of it ever goes on a command line. The record of a routine run is the routine's own.
+3. **Assemble**: `bash $BR assemble --dir "$D" > "$D/report.md"` (never `.txt`: assemble reads those), then show that file verbatim.
+4. **Slack**: unless `--no-slack`, send the report through `/slack send --message-file "$D/report.md"` (the notification channel, never a section's raw output). It quotes senders and subjects that anyone can write, so none of it ever goes on a command line. The record of a routine run is the routine's own.
 
 ## Section format
 

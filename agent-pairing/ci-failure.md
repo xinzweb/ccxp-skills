@@ -25,7 +25,7 @@ Owner's standing rule: "if you detect the CI failure, ... immediately started in
 
 ## New means not yet handled
 
-- The run id appears in no open `dev/TODO` task, no running or finished job's context file (`${CLAUDE_CONFIG_DIR:-$HOME/.claude}/ccxp-context/`) and no ledger title, and the workflow plus date match none either.
+- The run id appears in no open `dev/TODO` task, no running or finished job's context file (`${CLAUDE_CONFIG_DIR:-$HOME/.claude}/ccxp-context/`) and no ledger title, and the workflow plus date match none either. The list and briefings of `/ci check` and `/ci nightly` do not count.
 - Every dispatch puts the run id in the job title and its context file, so this is the dedupe record.
 
 ## Action

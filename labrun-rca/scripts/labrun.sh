@@ -50,7 +50,7 @@
 #       branch other than D (default main). The job stays silent on exit 9.
 #
 #   labrun.sh thread-state --now EPOCH [--live-job yes|no]   (replies on stdin, "ts<TAB>text")
-#       done (exit 10): a reply starts with *RCA. wait (exit 11): the only replies
+#       done (exit 10): a reply starts with *RCA and is no report-only one. wait (exit 11): the only replies
 #       are the ack and it is under 60 minutes old or a job is live. continue (exit 0).
 # Exit: 0 ok.
 set -uo pipefail
@@ -131,7 +131,7 @@ cmd_render_reply() {
   while [ $# -gt 0 ]; do
     k="$1"
     case "$k" in
-      --workflow|--run-id|--run-url|--error|--root-cause|--classification|--confidence|--impact|--action) ;;
+      --workflow|--run-id|--run-url|--error|--error-file|--root-cause|--classification|--confidence|--impact|--action) ;;
       *) die "unknown argument: $k" ;;
     esac
     [ $# -ge 2 ] || die "$k needs a value"
@@ -139,7 +139,9 @@ cmd_render_reply() {
     seen="$seen$k "
     case "$k" in
       --workflow) wf="$2" ;; --run-id) rid="$2" ;; --run-url) url="$2" ;;
-      --error) err="$2" ;; --root-cause) root="$2" ;; --classification) cls="$2" ;;
+      --error) err="$2" ;;
+      --error-file) [ -f "$2" ] || die "--error-file: no such file: $2"; err="$(grep -m1 '[^[:space:]]' "$2")"; seen="$seen --error " ;;
+      --root-cause) root="$2" ;; --classification) cls="$2" ;;
       --confidence) conf="$2" ;; --impact) impact="$2" ;; --action) action="$2" ;;
     esac
     shift 2
@@ -279,6 +281,7 @@ cmd_thread_state() {
     [[ "$ts" =~ ^[0-9]{9,}(\.[0-9]+)?$ ]] || continue
     n=$((n+1))
     case "$text" in
+      "*RCA"*"report only: nothing filed"*) ;;   # /ci check only reported: the alert is still open
       "*RCA"*) echo done; exit 10 ;;
       "🔍 Running RCA"*) last_ack="${ts%%.*}" ;;
       *) other=1 ;;

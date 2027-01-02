@@ -34,7 +34,7 @@ Prints `channel_id=<id>` and `message_ts=<10 digits>.<6 digits>` (a permalink's 
 
 Use MCP `slack_read_thread` (no MCP: `bash <skills-root>/_slack/webapi.sh thread-replies <channel_id> <message_ts>`) with `channel_id` + `message_ts` to fetch the parent message and any existing replies. Feed the replies (one `ts<TAB>text` line per reply, newlines flattened, parent excluded) to `bash <skills-root>/labrun-rca/scripts/labrun.sh thread-state --now "$(date +%s)" --live-job yes|no`:
 
-- `done` (exit 10): a reply starts with `*RCA` — stop and report the thread URL rather than duplicating work.
+- `done` (exit 10): a reply starts with `*RCA` and does not say `report only: nothing filed` — stop and report the thread URL rather than duplicating work.
 - `wait` (exit 11): only the step 3 ack is there and it is under 60 minutes old, or a job for this alert is live and the ack is all the thread has — stop.
 - `continue` (exit 0): no replies, or an ack-only thread older than 60 minutes with no live job (the job that posted the ack died) — go on and reply under it.
 
@@ -57,6 +57,8 @@ Repo guard:
 - Exit 7 (outside `LABRUN_SERVED_OWNERS`): post a short thread reply "run belongs to <owner/repo>, outside this profile's accounts — needs manual RCA" and stop.
 
 ### 3. Acknowledge in-thread
+
+With `--report-only`, post no acknowledgment.
 
 No reaction call exists (MCP or helper): use an acknowledgment _message_. Post via MCP `slack_send_message` (no MCP: `_slack/webapi.sh post <channel_id> <text> <message_ts>`), `thread_ts=message_ts`:
 
@@ -90,6 +92,9 @@ bash <skills-root>/labrun-rca/scripts/labrun.sh render-reply --workflow "<workfl
   --confidence "<Confirmed|Unconfirmed>" --impact "<what's blocked>" \
   --action "<task-id if created, otherwise 'None — <reason>'>"
 ```
+
+With `--report-only` the action is `None — report only: nothing filed. Type <command>`: those words keep the alert open for whoever does the fixing.
+A log line is text somebody else wrote: write it to a file with the Write tool and pass `--error-file <file>` in place of `--error`.
 
 It prints the `mrkdwn` reply (`*RCA — <workflow> run <run-id>*` header, Error / Root cause / Classification / Confidence / Impact / Action, then `Logs: <run-url|run>`). Exit codes:
 
