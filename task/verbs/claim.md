@@ -93,8 +93,8 @@ full `/drive` implement→PR→merge loop.
    gh pr create --title "docs(claim): claim T<id>" --body "..."
    ```
 
-   Hand off to `/pr address` — it auto-merges under the pure-status-change
-   tier once CI is green.
+   Hand off to `/pr address`: it merges once CI is green, and starts no review
+   agent when the diff is only this claim or release (its §2.d, `proven`).
 5. **Conflict = you lost the race.** If the PR can't merge because another
    session's `claimed_by:` edit landed on `main` first (the merge conflicts
    on the same line), do not force it. `git fetch origin && git checkout --detach origin/main`,
