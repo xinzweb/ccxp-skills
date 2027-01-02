@@ -341,7 +341,7 @@ LEDGER_JQ_KEEP='def rowkey($l):
             if $n[$k] != $r[$k] and ($m | has($k)) then .[$k] = keepv($r[$k]; $n[$k]; $m[$k]) else . end
           elif ($m | has($k)) then .
           else .[$k] = $r[$k] end) end
-    elif $m == $n then $r
+    elif $m == $n then ($r | cp)
     else $m end;
   def splitrows($R; $l):
     (if $l == "next" then [$R.next, $R.inputs, $R.actions]
@@ -355,9 +355,14 @@ LEDGER_JQ_KEEP='def rowkey($l):
         elif $v == null then .
         else .unread += [$v] end);
   def mergerows($l; $raw; $n; $m):
-    (reduce range(0; $n | length) as $i ({}; ($n[$i] | rowkey($l) | tostring) as $k | if has($k) then . else .[$k] = $i end)) as $at
-    | [$m[] | . as $row | $at[($row | rowkey($l) // "") | tostring] as $i
-       | if $i == null or ($raw[$i] | type) != "object" or $raw[$i] == $n[$i] then $row else keepv($raw[$i]; $n[$i]; $row) end];
+    (reduce range(0; $n | length) as $i ({}; .[$n[$i] | rowkey($l) | tostring] += [$i])) as $at
+    | reduce $m[] as $row ({taken: {}, out: []};
+        .taken as $taken
+        | [($at[($row | rowkey($l) // "") | tostring] // [])[] | select($taken[tostring] | not)] as $free
+        | (first($free[] | select($n[.] == $row)) // $free[0]) as $i
+        | (if $i == null then . else .taken[$i | tostring] = true end)
+        | .out += [if $i == null or ($raw[$i] | type) != "object" or $raw[$i] == $n[$i] then $row else keepv($raw[$i]; $n[$i]; $row) end])
+    | .out;
   def keep($R; $n; $m):
     reduce ("running", "queued", "next", "done", "parked", "threads") as $l ({out: $m, unread: {}};
       if $R[$l] == $n[$l] and ($l != "next" or ($R.inputs == null and $R.actions == null)) then .
@@ -456,6 +461,16 @@ ledger-update-run() {
       | ($M | tojson), ($k.out | tojson), $k.setaside' "$src" > "$out" 2>/dev/null && [[ -s "$out" ]]
 }
 
+# The highest job number that still has a file of its own beside the ledger (saved prompt, checks, tries); 0 when none.
+ledger-job-floor() {
+  local p n top=0
+  for p in "$(ledger-prompt-dir)"/*.md "$(ledger-file)".checks/*.json "$(ledger-file)".tries/*.json; do
+    n="${p##*/}"; n="${n%.*}"
+    [[ "$n" =~ ^[0-9]{1,9}$ ]] && ((10#$n > top)) && top=$((10#$n))
+  done
+  printf '%s' "$top"
+}
+
 ledger-update-locked() {
   local filter="$1"; shift
   local f tmp src verdict rc aside setaside
@@ -477,14 +492,14 @@ ledger-update-locked() {
         aside="$f.unreadable-$(date -u +%Y%m%dT%H%M%SZ)-$$"
         mv "$f" "$aside" 2>/dev/null || { unlink "$tmp" 2>/dev/null; echo "ledger: $f cannot be read and cannot be moved; not writing" >&2; return 1; }
         echo "ledger: $f cannot be read as a ledger; set aside as $aside, starting a new one" >&2
-        ledger-update-run /dev/null "$tmp" "$filter" "$@" || { unlink "$tmp" 2>/dev/null; return 1; } ;;
+        ledger-update-run /dev/null "$tmp" ".lifetime_jobs = $(ledger-job-floor) | ($filter)" "$@" || { unlink "$tmp" 2>/dev/null; return 1; } ;;
       *) unlink "$tmp" 2>/dev/null; return 1 ;;
     esac
   fi
   chmod 600 "$tmp" 2>/dev/null
   LEDGER_LAST=$(head -n 1 "$tmp")
   setaside=$(tail -n 1 "$tmp")
-  sed -n 2p "$tmp" > "$tmp.new" && mv "$tmp.new" "$tmp" || { unlink "$tmp" 2>/dev/null; unlink "$tmp.new" 2>/dev/null; return 1; }
+  ( umask 077; sed -n 2p "$tmp" > "$tmp.new" ) && mv "$tmp.new" "$tmp" || { unlink "$tmp" 2>/dev/null; unlink "$tmp.new" 2>/dev/null; return 1; }
   chmod 600 "$tmp" 2>/dev/null
   ledger-migrate-backup "$f" "$(jq -r '.schema' <<<"$LEDGER_LAST" 2>/dev/null)" || { unlink "$tmp" 2>/dev/null; return 1; }
   mv "$tmp" "$f"
@@ -873,6 +888,10 @@ ledger-save-prompt() {
     echo "ledger: prompt looks like it holds a credential; not saved" >&2; return 2
   fi
   mkdir -p "$d" && chmod 700 "$d" 2>/dev/null
+  local led; led=$(ledger-file)
+  if [[ -e "$f" && -s "$led" ]] && ! jq -e 'type == "object"' "$led" >/dev/null 2>&1; then
+    mv "$f" "$f.kept-$(date -u +%Y%m%dT%H%M%SZ)-$$" || return 1
+  fi
   ( umask 077; printf '%s\n' "$text" > "$f" ) || return 1
   chmod 600 "$f" 2>/dev/null
   printf '%s' "$f"

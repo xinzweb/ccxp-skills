@@ -570,7 +570,7 @@ function mig_queued_ok() {
     [[ -n "$n" ]] || continue
     jq -e --arg k "queued:$n" 'has($k)' <<<"$MIG_ASG" >/dev/null 2>&1 || continue
     p="$(mig_expand "$p")"
-    [[ -f "$p" && -r "$p" ]] || { mig_err "queued r$n has no saved prompt (${p:-none}); restore the file or drop it (ledger.sh queue drop $n)"; bad=1; }
+    [[ -f "$p" && -r "$p" ]] || { mig_err "queued r$n has no saved prompt (${p:-none}); restore the file or drop it: CCXP_LEDGER_FILE=$MIG_LEG ledger.sh queue drop $n"; bad=1; }
   done < <(jq -r '(.queued // [])[] | "\(.job)\t\(.prompt // "")"' "$MIG_LEG")
   return "$bad"
 }

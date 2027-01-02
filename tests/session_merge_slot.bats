@@ -207,6 +207,7 @@ queued_rows() {
   run merge lawyer pointer
   [ "$status" -eq 4 ]
   grep -q "queued r9" <<<"$output"
+  grep -q "CCXP_LEDGER_FILE=$SD/lawyer/ledger.json ledger.sh queue drop 9" <<<"$output"
   [ "$(cksum < "$SD/pointer/ledger.json")" = "$P_SUM" ]
   [ ! -e "$SD/pointer/prompts/10.md" ]
   [ ! -e "$SD/lawyer/.merged-into" ]
