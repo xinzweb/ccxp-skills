@@ -1,12 +1,12 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: self-check 2026-12-31
 type: bug
 description: "A run deletes, posts or merges what nobody asked for"
-claimed_by:
-claimed_role:
-claimed_session:
+claimed_by: cc1-9f320372:36c2df90f6a8ddf1
+claimed_role: interactive
+claimed_session: 6dc8b215
 scheduled: 2026-12-28
 ---
 
