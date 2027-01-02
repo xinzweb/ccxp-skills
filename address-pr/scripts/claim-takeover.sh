@@ -231,6 +231,9 @@ elif [ "$mode" = proof ]; then
     and .commits[0].sha == $s and (.commits[0].parents | length) == 1
     and .commits[0].parents[0].sha == .merge_base_commit.sha then .merge_base_commit.sha else empty end' 2>/dev/null)" || mb=""
   [[ "$mb" =~ ^[0-9a-f]{40}$ ]] || no "PR #$pr is not exactly one commit on the commit it was cut from"
+  # the PR's file list follows the PR, not <head-sha>: the commit's own list has to say the same
+  printf '%s' "$cmp" | jq -e --arg p "$path" '[.files[]? | [.filename, .status]] == [[$p, "modified"]]' >/dev/null 2>&1 \
+    || no "the commit of PR #$pr changes more than $path"
   for ref in "$mb" "$sha"; do
     m="$(mode_of "$ref" "${path##*/}")" || m=""
     [ "$m" = 100644 ] || no "$path is not a plain file of mode 100644 before and after"
@@ -333,12 +336,18 @@ if mode == "proof":
         "status": rb"Open|Design|In Progress|Review",
         "scheduled": rb"[0-9]{4}-[0-9]{2}-[0-9]{2}",
     }
-    raw = [{}, {}]
+    raw, place = [{}, {}], [{}, {}]
     for side, lines in enumerate(sides):
+        others = 0
         for i in range(1, lines.index(b"---", 1)):
             m = CLAIM.match(lines[i])
             if m:
                 raw[side][m.group(1).decode()] = (lines[i], lines[i + 1])
+                place[side][m.group(1).decode()] = others
+            else:
+                others += 1
+    # a claim line that stays keeps its place: moved, it could cut another field's list or block in two
+    need(all(place[1].get(k, at) == at for k, at in place[0].items()))
     need(raw[0].get("claimed_takeover_from", (None,))[0] == raw[1].get("claimed_takeover_from", (None,))[0])
     for k in keys:
         old, new = raw[0].get(k), raw[1].get(k)   # (the line, the line under it)
