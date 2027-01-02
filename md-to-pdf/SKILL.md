@@ -30,7 +30,7 @@ Convert a markdown file to a well-formatted PDF. Handles documents that may mix 
 - Resolve the `.md` path. Verify the file exists.
 - Parse `--img-width` (default 60), `--output` (default: replace `.md` → `.pdf`), and `--extra-css` (default: none).
 - If `--extra-css` is given, verify that file exists (fail fast, same as the `.md` input check).
-- If the output PDF already exists, tell the user before overwriting.
+- If the output PDF already exists (it may be signed or edited by hand), keep a copy before step 5: `cp -p "<output>.pdf" "<output>.before-<YYYYmmdd-HHMMSS>.pdf"`, and name the copy in the report.
 
 ### 2. Pre-process the markdown
 
