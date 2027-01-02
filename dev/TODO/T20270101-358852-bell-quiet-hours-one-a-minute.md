@@ -1,11 +1,14 @@
 ---
 status: Design
-scheduled: 2027-01-04
+scheduled: 2026-12-28
 estimation: 1
 source: owner request, conversation, 2027-01-01
 description: the terminal bell is quiet at night, rings at most once a minute, and rings twice when a quick answer asks a question
 type: feature
 related: T20261227-384897
+claimed_by: cc1-9f320372:33c3afdd4e504c19
+claimed_role: interactive
+claimed_session: 6dc8b215
 ---
 
 # T20270101-358852: Bell quiet at night and once a minute
