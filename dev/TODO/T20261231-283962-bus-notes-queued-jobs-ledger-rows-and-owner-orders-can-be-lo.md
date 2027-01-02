@@ -1,12 +1,12 @@
 ---
-status: Open
+status: Design
 estimation: 1
 source: self-check 2026-12-31
 type: bug
 description: "Bus notes, queued jobs, ledger rows and owner orders can be lost"
-claimed_by:
-claimed_role:
-claimed_session:
+claimed_by: cc1-9f320372:34fd35aa71fc6383
+claimed_role: interactive
+claimed_session: 6dc8b215
 scheduled: 2026-12-28
 ---
 
