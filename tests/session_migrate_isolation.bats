@@ -10,7 +10,7 @@ setup() {
   export HOME="$BATS_TEST_TMPDIR/h" CLAUDE_CONFIG_DIR="$BATS_TEST_TMPDIR/profile"
   export CCXP_PROFILE_DIR="$CLAUDE_CONFIG_DIR" CCXP_SESSIONS_DIR="$CLAUDE_CONFIG_DIR/ccxp-sessions"
   export CCXP_LEDGER_FILE="$CLAUDE_CONFIG_DIR/ccxp-ledger.json" CCXP_REPOS_FILE="$CLAUDE_CONFIG_DIR/ccxp-repos.json"
-  unset CCXP_SESSION CCXP_DECISIONS_FILE
+  unset CCXP_SESSION CCXP_DECISIONS_FILE CCXP_MIGRATE_ANCHORS
   mkdir -p "$HOME" "$CLAUDE_CONFIG_DIR/ccxp-context"
   S="$REPO_ROOT/_session/session.sh"; L="$REPO_ROOT/hud/scripts/ledger.sh"
   SD="$CCXP_SESSIONS_DIR"; WS="$BATS_TEST_TMPDIR/ws"
@@ -307,6 +307,7 @@ answer() {
 # ---- anchors and hub membership (T20261212-344514; design T20261212-346166 sections 2 and 8) ----
 
 anchor_fixture() {
+  export CCXP_MIGRATE_ANCHORS="ccxp-skills reachy-mini pointer"
   mkdir -p "$WS/pointer/dev" "$WS/reachy-mini" "$WS/ccxp-skills" "$WS/synx-data-labs/sdl"
   printf '# Hub\n\n## Members\n\n- acme/alpha\n- acme/reachy-mini\n\n## Pins\n' > "$WS/pointer/dev/HUB.md"
   jq -n --arg a "$WS/alpha" --arg p "$WS/pointer" --arg r "$WS/reachy-mini" --arg c "$WS/ccxp-skills" --arg s "$WS/synx-data-labs/sdl" \
@@ -342,28 +343,37 @@ J
   grep -Eq '^next +n1 +alpha ' <<<"$output"
 }
 
-@test "anchors: owner-answer defaults are pre-filled in the review file (skip rows, personal and Mac, n185, k3)" {
+@test "anchors: no answer is built in: every unplaced row is asked with an empty slot (T20261231-959746)" {
   anchor_fixture
   run mig --dry-run
   [ "$status" -eq 0 ]
   R="$SD/migration-review.md"
-  grep -q '^- \[next:n4\] .*slot: pointer$' "$R"
-  grep -q '^- \[next:n6\] .*slot: pointer$' "$R"
-  grep -q '^- \[next:n185\] .*slot: reachy-mini$' "$R"
-  grep -q '^- \[next:n5\] .*slot: skip$' "$R"
-  grep -q '^- \[parked:k3\] .*slot: skip$' "$R"
-  # a row with no evidence and no default still has to be answered
-  grep -q '^- \[next:n7\] .*slot: $' "$R"
-  # defaults are not auto-applied: the unanswered row blocks --apply
+  for key in next:n4 next:n185 next:n6 next:n7 parked:k3; do
+    grep -qF -- "- [$key] " "$R"
+    grep -F -- "- [$key] " "$R" | grep -q 'slot: $'
+  done
+  # a repo is placed by what names it, whoever owns it
+  grep -Eq '^next +n5 +sdl ' <<<"$output"
   run mig --apply
   [ "$status" -eq 3 ]
   [ ! -e "$SD/.isolation" ]
 }
 
+@test "anchors: no anchor is known until a slot, a session or CCXP_MIGRATE_ANCHORS names it (T20261231-959746)" {
+  anchor_fixture
+  unset CCXP_MIGRATE_ANCHORS
+  run mig --dry-run
+  [ "$status" -eq 0 ]
+  # listed by the hub and not a known anchor: it goes to the hub
+  grep -Eq '^next +n2 +pointer ' <<<"$output"
+}
+
 @test "anchors: apply places by anchor, skips skip rows, rollback restores the old ledger" {
   anchor_fixture
   mig --dry-run >/dev/null 2>&1
-  sed -i.orig -E 's/(\[next:n7\].*slot:).*/\1 pointer/' "$SD/migration-review.md"
+  for a in "next:n7 pointer" "next:n4 pointer" "next:n6 pointer" "next:n185 reachy-mini" "next:n5 skip" "parked:k3 skip"; do
+    mig --answer "${a% *}" "${a#* }" >/dev/null 2>&1
+  done
   run mig --apply
   [ "$status" -eq 0 ]
   [ "$(jq -c '[.next[].text] | sort' "$SD/pointer/ledger.json")" = '["member row","order a Mac charger","personal budget","something with no evidence"]' ]
@@ -405,13 +415,11 @@ J
   grep -Eq '^next +n9 +home-admin ' <<<"$output"
 }
 
-@test "anchors: a Synx-Data-Labs repo field skips even when the repo is not registered; text never moves a placed row" {
+@test "anchors: text never moves a placed row" {
   anchor_fixture
-  jq '.next += [{"ref":"n10","text":"unregistered synx repo","context":"","repo":"Synx-Data-Labs/zeta","added_at":"2026-12-01T00:00:00Z"},
-                {"ref":"n11","text":"see https://github.com/Synx-Data-Labs/x/pull/1","context":"","repo":"acme/ccxp-skills","added_at":"2026-12-01T00:00:00Z"}]' \
+  jq '.next += [{"ref":"n11","text":"see https://github.com/Synx-Data-Labs/x/pull/1","context":"","repo":"acme/ccxp-skills","added_at":"2026-12-01T00:00:00Z"}]' \
     "$CCXP_LEDGER_FILE" > "$CCXP_LEDGER_FILE.n" && mv "$CCXP_LEDGER_FILE.n" "$CCXP_LEDGER_FILE"
   run mig --dry-run
-  grep -q '^- \[next:n10\] .*slot: skip$' "$SD/migration-review.md"
   grep -Eq '^next +n11 +ccxp-skills ' <<<"$output"
 }
 
@@ -582,16 +590,6 @@ slot_has() { jq -e "$2" "$SD/$1/ledger.json" >/dev/null; }
   run mig --answer next:n1 "not a label!"; [ "$status" -eq 2 ]
   run mig --answer next:n1; [ "$status" -eq 2 ]
   [ ! -e "$SD/migration-answers.tsv" ]
-}
-
-@test "answers: prefilled owner-answer defaults are not frozen into the store; an explicit answer equal to a default is" {
-  anchor_fixture
-  mig --dry-run >/dev/null 2>&1
-  grep -q '^- \[next:n185\] .*slot: reachy-mini$' "$SD/migration-review.md"
-  mig --dry-run >/dev/null 2>&1
-  [ ! -e "$SD/migration-answers.tsv" ]
-  run mig --answer next:n185 reachy-mini; [ "$status" -eq 0 ]
-  grep -q "^next:n185"$'\t'"reachy-mini$" "$SD/migration-answers.tsv"
 }
 
 # three queued jobs in the old ledger, with their saved prompts and one bound checks file
