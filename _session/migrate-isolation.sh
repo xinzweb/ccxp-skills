@@ -322,12 +322,15 @@ function mig_merge_answers() {
   awk -F'\t' 'NF >= 2 && $1 != "" && $2 != "" { if (!($1 in a)) { n++; k[n] = $1 } a[$1] = $2 } END { for (i = 1; i <= n; i++) print k[i] "\t" a[k[i]] }'
 }
 
+# a review list from a version that filled slots in itself: who typed what cannot be told apart
+function mig_earlier_list() { grep -q 'default from the owner answers' "$MIG_REVIEW" 2>/dev/null; }
+
 # the answers in force: the store, overlaid by what the review file holds (a hand edit wins)
 function mig_answers() {
   {
     [[ -f "$MIG_ANSWERS" ]] && cat "$MIG_ANSWERS" 2>/dev/null
     printf '\n'
-    mig_review_answers
+    mig_earlier_list || mig_review_answers
   } | mig_merge_answers
 }
 
@@ -353,8 +356,9 @@ function mig_write_review_locked() {
     printf '# Isolation migration review\n\n'
     printf 'Generated %s from %s. Rows below could not be placed by their content (none or several repos named), or carry an answer you gave.\n' "$(session_iso)" "$MIG_LEG"
     printf 'A slot already filled in is your own earlier answer: confirm or change it.\n'
-    if grep -q 'default from the owner answers\|filled in by an earlier version' "$MIG_REVIEW" 2>/dev/null; then
-      printf 'Some slots below were filled in by an earlier version, not by you: check every one before --apply.\n'
+    if mig_earlier_list && cp -p "$MIG_REVIEW" "$MIG_REVIEW.earlier"; then
+      printf 'The list of an earlier version filled slots in itself, so its slot: lines were not taken over: fill them in here.\n'
+      printf 'The earlier list is kept at %s.earlier.\n' "$MIG_REVIEW"
     fi
     printf 'Type a slot label (a repo name such as ccxp-skills) after `slot:` on each line, or `skip` to leave the row in the old\n'
     printf '*.migrated-* file. `--apply` refuses while a line below has an empty answer. Re-running `--dry-run` keeps your answers.\n\n'
@@ -568,8 +572,8 @@ function mig_apply_locked() {
   local renamed ts day slots slot keeper best cnt verb base slotdir slotf f files="[]" slotsj="{}" nrows
   MIG_WRITTEN=""
   mig_plan || return $?
-  if grep -q 'default from the owner answers' "$MIG_REVIEW" 2>/dev/null; then
-    mig_err "$MIG_REVIEW comes from an earlier version, which filled some slots in itself: run --dry-run, check every slot: line, then --apply"
+  if mig_earlier_list; then
+    mig_err "$MIG_REVIEW comes from an earlier version, which filled some slots in itself: run --dry-run, fill in the slot: lines, then --apply"
     return 3
   fi
   mig_assignments

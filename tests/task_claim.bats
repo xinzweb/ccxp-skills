@@ -2468,4 +2468,10 @@ added	dev/JOURNAL/2026-12-17-$PD_ID-x.md"
     run _tc_release T1 Open --mine
     [ "$status" -eq 0 ]
   done
+  # the main clone's old claim, released from another of its trees (the claim desk is one)
+  holder="oldhost:$(claimant_clone_path)"
+  printf -- '---\nstatus: In Progress\nclaimed_by: %s\n---\n# T1\n' "$holder" > "$TASK_CLAIM_DIR/T1-demo.md"
+  cd "$other"
+  run _tc_release T1 Open --mine
+  [ "$status" -eq 0 ]
 }
