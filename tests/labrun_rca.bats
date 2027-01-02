@@ -450,3 +450,20 @@ thread() { # thread <now> <live-job> <<< replies "ts<TAB>text"
   lab nope
   [[ "$output" == *group-alerts* ]]
 }
+
+@test "thread-state: a report-only RCA leaves the alert open (T20261231-959746)" {
+  printf '1600000100.000000\t*RCA — Release Example run 1* *Action:* None — report only: nothing filed.\n' > "$BATS_TEST_TMPDIR/r.txt"
+  run bash -c 'bash "$1" thread-state --now 1600000200 --live-job no < "$2"' _ "$LAB" "$BATS_TEST_TMPDIR/r.txt"
+  [ "$status" -eq 0 ]; [ "$output" = "continue" ]
+}
+
+@test "render: --error-file takes a log line as it is and runs nothing of it (T20261231-959746)" {
+  cd "$BATS_TEST_TMPDIR"
+  printf '\nboom $(touch ran) failed\n' > e.txt
+  run bash "$LAB" render-reply --workflow w --run-id 12345678901 \
+    --run-url "https://github.com/acme/widgets/actions/runs/12345678901" --error-file e.txt --root-cause r \
+    --classification Transient --confidence Confirmed --impact i --action a
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'boom $(touch ran) failed'* ]]
+  [ ! -e ran ]
+}

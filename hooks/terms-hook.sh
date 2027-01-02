@@ -14,12 +14,15 @@ set -uo pipefail
 [ -r "$(dirname "${BASH_SOURCE[0]}")/../_session/profile-dir.sh" ] && . "$(dirname "${BASH_SOURCE[0]}")/../_session/profile-dir.sh"
 
 # Prompt text -> hook output JSON on stdout (or nothing).
-# Prompt on stdin -> what is left of it once the machine-written blocks are gone. A block cut off
-# before its closing tag takes everything behind it with it.
+# Prompt on stdin -> what is left of it once the machine-written blocks are gone. A block opens at the
+# start of a line and runs to the LAST closing tag of its name (a report may quote one), or to the end
+# when there is none. A tag named in the middle of a typed sentence is words.
 function terms-typed() {
   jq -Rrs '
-    gsub("<(?<tag>task-notification|system-reminder|agent-message|teammate-message|ccxp-notes|channel|local-command-stdout|local-command-stderr|bash-stdout|bash-stderr)(\\s[^>]*)?>.*?(</\\k<tag>>|\\z)"; " "; "m")
-    | sub("\\[SYSTEM NOTIFICATION.*"; ""; "m")'
+    reduce ("task-notification", "system-reminder", "agent-message", "teammate-message", "cross-session-message",
+            "ccxp-notes", "channel", "local-command-stdout", "local-command-stderr", "bash-stdout", "bash-stderr") as $tag
+      (.; gsub("(^|\n)[ \t]*<\($tag)(\\s[^>]*)?>(.*</\($tag)>|.*)"; "\n"; "m"))
+    | sub("(^|\n)[ \t]*\\[SYSTEM NOTIFICATION.*"; ""; "m")'
 }
 
 function terms-hook() {

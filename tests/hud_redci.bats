@@ -253,3 +253,11 @@ _succ() { printf '{"workflowDatabaseId":%s,"workflowName":"%s","headBranch":"%s"
   run bash "$REDCI" list "bad name"; [[ "$output" == "no answer"* ]]
   run bash "$REDCI" nope; [ "$status" = 2 ]
 }
+
+@test "a run /ci check or /ci nightly only reported stays red (T20261231-959746)" {
+  printf '[%s,%s]' "$(_run 88000001 A trunk push 600)" "$(_run 88000002 B trunk push 600)" > "$BATS_TEST_TMPDIR/fail.json"
+  echo '88000001' > "$HUD_REDCI_CONTEXT_DIR/nightly-check-handled.txt"
+  echo 'RCA of run 88000002' > "$HUD_REDCI_CONTEXT_DIR/nightly-rca-88000002.md"
+  run _redci '["acme/widgets"]'
+  [ "$(jq -r .n <<<"$output")" = 2 ]
+}
