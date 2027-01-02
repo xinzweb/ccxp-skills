@@ -280,12 +280,12 @@ Run `bash <skills-root>/drive/scripts/classify-change.sh [base]` (default base `
 
 #### Phase 3.1: Drive substantive code-class tasks as a sequential Workflow
 
-- For **code-class, non-trivial** tasks (per the Phase 3.0 classifier), execute the core work — **design → implement → test → verify** — as a single **sequential** `Workflow` (the Workflow tool): **one agent per stage, awaited in order, NO `parallel()` / no fan-out** (maintainer decision 2026-06-13).
+- For **code-class, non-trivial** tasks (per the Phase 3.0 classifier), execute the core work — **implement → test → verify**, from the Phase 2 design — as a single **sequential** `Workflow` (the Workflow tool): **one agent per stage, awaited in order, NO `parallel()` / no fan-out** (maintainer decision 2026-06-13).
 - Each stage hands its structured result to the next; the final stage adversarially verifies the change before you open the PR.
 
 - This is what gives the headless `-p /ccxp` cron ultracode-style orchestration *without* ultracode session-mode (which is unreachable for a slash-command `-p` prompt — verified 2026-06-13).
 - The Workflow tool is available in headless sessions, and authoring a Workflow from a skill is the sanctioned mechanism for invoking it (the platform permits the Workflow tool when a skill's instructions call for it).
-- The surrounding lifecycle is unchanged — the Phase 2 design checkpoint, Phase 3.5–3.7 gates, Phase 4 PR, and Phase 7 close-out still apply; the Workflow is just *how you execute* the design+implement+test work for a substantive task.
+- The surrounding lifecycle is unchanged — the Phase 2 design checkpoint, Phase 3.5–3.7 gates, Phase 4 PR, and Phase 7 close-out still apply; the Workflow is just *how you execute* the implement+test work for a substantive task.
 
 **Cross-repo: before authoring/running the Workflow, `cd $TARGET` and confirm `pwd` matches
 `$TARGET`** — the Workflow's agents inherit this cwd, so a wrong cwd makes them edit the wrong
@@ -302,36 +302,30 @@ When a task is borderline, **stay linear** — the guard is deliberately conserv
 Workflow wastes tokens; a missed one just means a linear task ran linearly).
 
 **Sequential template** (adapt the prompts to the task; keep it strictly sequential — never add
-`parallel()`):
+`parallel()`). The design is the approved one: `DESIGN` is the absolute path of the task file that holds it (Phase 2). No stage designs it again.
 
 ```js
 export const meta = {
   name: 'drive-impl',
-  description: 'Sequential design→implement→test→verify for one code-class task',
-  phases: [{ title: 'Design' }, { title: 'Implement' }, { title: 'Test' }, { title: 'Verify' }],
+  description: 'Sequential implement→test→verify for one code-class task, from its approved design',
+  phases: [{ title: 'Implement' }, { title: 'Test' }, { title: 'Verify' }],
 }
 // One agent per stage, awaited in order — sequential by construction. No parallel(), no fan-out.
-phase('Design')
-const design = await agent(
-  `Task T<id>: <one-line goal>. Produce a concrete implementation design — files to change, the
-   approach, and a test plan — anchored to file:line in the repo at the current working dir.`,
-  { label: 'design', schema: { type: 'object', additionalProperties: false,
-    properties: { files: { type: 'array', items: { type: 'string' } },
-      approach: { type: 'string' }, testPlan: { type: 'array', items: { type: 'string' } } },
-    required: ['files', 'approach', 'testPlan'] } })
-
+const DESIGN = '<absolute path of the task file with the approved design and test plan>'
 phase('Implement')
 const impl = await agent(
-  `Implement this design by editing files in the current repo, following its guidelines.
-   Design: ${JSON.stringify(design)}. Return the files changed and a short summary.`,
+  `Read ${DESIGN} first. Implement task T<id> as its approved design says, by editing files in the
+   current repo, following its guidelines. Do not design it again; where the design cannot be
+   followed, stop and say why. Return the files changed, a short summary and any deviation.`,
   { label: 'implement', schema: { type: 'object', additionalProperties: false,
     properties: { filesChanged: { type: 'array', items: { type: 'string' } },
-      summary: { type: 'string' } }, required: ['filesChanged', 'summary'] } })
+      summary: { type: 'string' }, deviations: { type: 'array', items: { type: 'string' } } },
+    required: ['filesChanged', 'summary', 'deviations'] } })
 
 phase('Test')
 const test = await agent(
-  `Run the test plan for the change just made (${JSON.stringify(impl.filesChanged)}):
-   ${JSON.stringify(design.testPlan)}. Run the repo's tests; report pass/fail with output.`,
+  `Run the test plan in ${DESIGN} for the change just made (${JSON.stringify(impl.filesChanged)}).
+   Run the repo's tests; report pass/fail with output.`,
   { label: 'test', schema: { type: 'object', additionalProperties: false,
     properties: { passed: { type: 'boolean' }, details: { type: 'string' } },
     required: ['passed', 'details'] } })
@@ -339,20 +333,20 @@ const test = await agent(
 phase('Verify')
 const verdict = await agent(
   `Adversarially verify the change is correct AND complete vs the task's done-criteria — try to
-   find what's wrong or missing. Design: ${JSON.stringify(design)}; tests: ${JSON.stringify(test)}.
+   find what's wrong or missing. Read ${DESIGN}. Implementer: ${JSON.stringify(impl)}; tests: ${JSON.stringify(test)}.
    Return real issues only (empty array if none).`,
   { label: 'verify', schema: { type: 'object', additionalProperties: false,
     properties: { ok: { type: 'boolean' }, issues: { type: 'array', items: { type: 'string' } } },
     required: ['ok', 'issues'] } })
 
-return { design, impl, test, verdict }
+return { impl, test, verdict }
 ```
 
 After the Workflow returns: if **Test** failed or **Verify** returned issues, fix them (a direct
 edit, or another sequential pass) before Phase 4. Review the actual diff yourself — the
 implement stage ran as a subagent, so confirm the working-tree changes match the design.
 
-- **How this maps to the numbered steps below:** do steps 1–2 (read design, `cd`/cwd) *before* the Workflow; the Implement/Test stages perform steps 3–5 (write code, write/run tests); then **you** do step 6 onward *after* the Workflow returns (commit the agent-produced working tree, then the Phase 3.5–3.7 gates and the Phase 4 PR).
+- **How this maps to the numbered steps below:** do steps 1–2 (read design, set `DESIGN`, `cd`/cwd) *before* the Workflow; the Implement/Test stages perform steps 3–5 (write code, write/run tests); then **you** do step 6 onward *after* the Workflow returns (commit the agent-produced working tree, then the Phase 3.5–3.7 gates and the Phase 4 PR).
 - The linear (trivial-guard) path just runs steps 1–7 directly.
 
 1. Read the design and test plan
