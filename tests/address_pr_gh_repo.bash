@@ -11,6 +11,8 @@
 #   $RFX/files.json           `api repos/acme/repo/pulls/<n>/files`
 #   $RFX/compare.json         `api repos/acme/repo/compare/<base>...<head>` (default: a merge base whose files are those of `main`)
 #   $RFX/commits.json         `api repos/acme/repo/commits`
+#   $RFX/trees/<sha>.json     `api repos/acme/repo/git/trees/<sha>`
+#   $RFX/comments.json        `api repos/{owner}/{repo}/issues/<n>/comments`
 #   $RFX/prs.json             `pr list`
 #   $RFX/runs.json            `run list`
 #   $RFX/branches/<name>.json `api repos/acme/repo/branches/<name>` (`/` written %2F)
@@ -48,11 +50,15 @@ case "${args[0]} ${args[1]:-}" in
   "pr list") out "$RFX/prs.json" ;;
   "pr merge") exit "${RGH_MERGE_RC:-0}" ;;
   "run list") out "$RFX/runs.json" ;;
-  "api user") cat "$RFX/user" 2>/dev/null || exit 1 ;;
+  "api user")
+    [ -f "$RFX/user" ] || exit 1
+    if [ -n "$jqf" ]; then cat "$RFX/user"; else printf '{"login":"%s"}\n' "$(cat "$RFX/user")"; fi ;;
   api\ *)
     path="${args[1]#/}"
     case "$path" in
       repos/acme/repo/pulls/*/files*) out "$RFX/files.json" ;;
+      repos/acme/repo/git/trees/*) out "$RFX/trees/${path##*/}.json" ;;
+      "repos/{owner}/{repo}/issues/"*/comments*) out "$RFX/comments.json" ;;
       repos/acme/repo/compare/*) [ -f "$RFX/compare.json" ] && out "$RFX/compare.json" || { [ -n "$jqf" ] && echo 4444444444444444444444444444444444444444 || echo '{"merge_base_commit":{"sha":"4444444444444444444444444444444444444444"}}'; } ;;
       repos/acme/repo/commits\?*) out "$RFX/commits.json" ;;
       repos/acme/repo/branches/*) out "$RFX/branches/${path##*/branches/}.json" ;;

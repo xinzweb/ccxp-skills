@@ -27,7 +27,7 @@ function job-gates() {
   else
     auth="Merge, push or release only where the user authorized it${scope} (quote that authorization); with none quoted, ask or stop with NEEDS INPUT"
   fi
-  printf '%s\n' "Merge gates (d101): commit-producing work goes through /drive (its claim, implementation and separate task-close PRs, as /drive defines them). Every PR needs green CI with ALL required checks finished (never merge while any check is pending) and a fresh independent review posted on the PR. Merge only through /pr address with \`gh pr merge --rebase\`; never \`--admin\` or any branch-protection bypass, never \`--auto\` by hand. ${auth}."
+  printf '%s\n' "Merge gates (d101): commit-producing work goes through /drive (its claim, implementation and separate task-close PRs, as /drive defines them). Every PR needs green CI with ALL required checks finished (never merge while any check is pending) and a fresh independent review posted on the PR (none for a claim or release PR that \`review-state.sh --verdict\` calls proven). Merge only through /pr address with \`gh pr merge --rebase\`; never \`--admin\` or any branch-protection bypass, never \`--auto\` by hand. ${auth}."
 }
 
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
