@@ -205,6 +205,13 @@ refused() { proof; [ "$status" -eq 1 ] && [ -z "$output" ] || { echo "proven ($s
   claim; held_file | sed '1,12{/^claimed_by:/d;}' | sed "1,12s/^estimation: 1\$/claimed_by: $MINE\nestimation: 1/" | put head; refused
 }
 
+@test "a new claim line anywhere but above the closing fence is refused" {
+  both 's/^description: a thing$/description: "a\nthing: here"/'; proven claim
+  held_file | sed 's/^description: a thing$/description: "a\nthing: here"/' | sed '/^claimed_role:/d' \
+    | sed 's/^description: "a$/description: "a\nclaimed_role: ccxp/' | put head
+  refused
+}
+
 @test "the proven commit's own file list must agree with the PR's" {
   edit_json compare.json '.files += [{filename:"address-pr/scripts/merge.sh",status:"modified"}]'; refused
   one_commit; edit_json compare.json 'del(.files)'; refused

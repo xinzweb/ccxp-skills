@@ -336,7 +336,7 @@ if mode == "proof":
         "status": rb"Open|Design|In Progress|Review",
         "scheduled": rb"[0-9]{4}-[0-9]{2}-[0-9]{2}",
     }
-    raw, place = [{}, {}], [{}, {}]
+    raw, place, total = [{}, {}], [{}, {}], [0, 0]
     for side, lines in enumerate(sides):
         others = 0
         for i in range(1, lines.index(b"---", 1)):
@@ -346,8 +346,11 @@ if mode == "proof":
                 place[side][m.group(1).decode()] = others
             else:
                 others += 1
+        total[side] = others
     # a claim line that stays keeps its place: moved, it could cut another field's list or block in two
     need(all(place[1].get(k, at) == at for k, at in place[0].items()))
+    # a new one goes just above the closing fence, as claim-pr.sh writes it: nowhere inside a quoted value
+    need(all(at == total[1] for k, at in place[1].items() if k not in place[0]))
     need(raw[0].get("claimed_takeover_from", (None,))[0] == raw[1].get("claimed_takeover_from", (None,))[0])
     for k in keys:
         old, new = raw[0].get(k), raw[1].get(k)   # (the line, the line under it)
