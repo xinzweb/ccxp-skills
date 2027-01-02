@@ -484,3 +484,9 @@ commit_allow() {
 @test "an empty brace expansion in a word does not turn the guard off (T20261231-959746)" {
   assert_blocked "echo '\${}'; sudo cat .env"
 }
+
+@test "a long chain of wrappers before an env file read is still refused (T20261231-959746)" {
+  local w
+  w="$(printf 'nice %.0s' $(seq 1 987))"
+  assert_blocked "${w}cat .env"
+}
