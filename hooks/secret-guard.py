@@ -244,7 +244,7 @@ class EnvFileReads(rg.Analyzer):
     its output reaches the transcript; a substitution counts when an echo prints it."""
 
     def __init__(self):
-        super().__init__()
+        super().__init__(follow=False)  # what is printed is read in order, not down every way
         self.found = False
         self.unseen = 0  # inside a command whose output does not reach the transcript
 
@@ -352,7 +352,9 @@ def reads_env_file(script):
     back to the plain pattern, statement by statement."""
     try:
         an = EnvFileReads()
-        an.analyze_text(script, rg.State(None))
+        st = rg.State(None)
+        st.follow = an.follow
+        an.analyze_text(script, st)
         return an.found
     except Exception:
         code = split_heredocs(script)[0]

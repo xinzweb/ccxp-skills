@@ -480,3 +480,7 @@ commit_allow() {
   assert_blocked $'echo "$(echo "$(cat .env)")"'
   assert_allowed $'echo "$(\ncat .env | wc -l\n)"'
 }
+
+@test "an empty brace expansion in a word does not turn the guard off (T20261231-959746)" {
+  assert_blocked "echo '\${}'; sudo cat .env"
+}

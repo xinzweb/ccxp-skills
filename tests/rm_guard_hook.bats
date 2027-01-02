@@ -689,3 +689,30 @@ GONE=/tmp/ccxp-guard-no-such-folder
   assert_allowed 'for f in a b; do d=/tmp/x; o=$d/out; done; rm -rf "$o"'
   assert_allowed 'o=""; [ -n "$F" ] && o=-L; find $o /tmp/cache -type f -delete'
 }
+
+@test "an empty brace expansion in a word does not turn the guard off (T20261231-959746)" {
+  assert_blocked 'rm -rf ~/data ${}'
+  assert_blocked "echo 'use \${} here'; rm -rf ~/data"
+  assert_blocked "find ~/data -name '\${}' -delete"
+}
+
+@test "a command the following reading cannot finish still gets the plain answer, in time (T20261231-959746)" {
+  local body='true' sets="" level i words
+  for level in 0 1 2 3 4; do
+    words=""
+    for i in 0 1 2 3; do
+      sets+="v${level}_$i=1; x && v${level}_$i=2"$'\n'
+      words+="A$i=\$v${level}_$i "
+    done
+    body="$words bash <<'L$level'"$'\n'"$body"$'\n'"L$level"
+  done
+  SECONDS=0
+  assert_blocked "rm -rf ~/data"$'\n'"$sets$body"
+  [ "$SECONDS" -lt 20 ]
+}
+
+@test "a long chain of wrappers before rm is still refused (T20261231-959746)" {
+  local w
+  w="$(printf 'nice %.0s' $(seq 1 985))"
+  assert_blocked "${w}rm -rf ~/data"
+}
