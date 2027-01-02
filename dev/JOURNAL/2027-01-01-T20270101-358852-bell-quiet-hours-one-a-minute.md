@@ -37,7 +37,7 @@ claimed_session:
 All in `hooks/bell.jq`; `hooks/bell.sh` does not change.
 
 - **Night**: from 23:00 to 07:00 by the local clock (`localtime`) nothing rings, dialogs included.
-  - A question or waiting item that did not ring at night is not recorded as rung, so it can ring after 07:00.
+  - A question or waiting item that did not ring, at night or because of the minute rule, is not recorded as rung, so it can ring later.
 - **One a minute** (`.heard`, the last bell of any kind, and `.rung`, the last two, in the session's state file):
   - one bell is dropped when any bell rang in the last 60 s;
   - two bells from a turn's end are dropped when two rang in the last 60 s, and still ring after one;
@@ -81,13 +81,13 @@ Rejected:
 ### Release notes
 
 - The terminal bell is now silent from 23:00 to 07:00, by the clock of the machine that runs Claude Code.
-- It rings at most once a minute in a session. If it must ask you something right after a "finished" bell, you still hear the two bells.
+- It rings at most once a minute in a session. If it must ask you something right after a "finished" bell, you still hear the two bells, and a permission prompt or dialog always rings.
 - A quick answer that ends with a question now rings twice.
 - `CCXP_BELL=0` still turns the whole bell off.
 
 ### What was checked
 
-- `bats tests/bell_hook.bats`: 6 new or changed cases red before the change, 50 of 50 green after it.
+- `bats tests/bell_hook.bats`: new or changed cases red before each change (6, then 3 from the review), 53 of 53 green after.
 - `claude plugin test .`: 436 pass, 0 fail. `claude plugin validate .`: passed.
 - Real interactive sessions (Claude Code 2.1.358, tmux 3.6a on a socket of its own, a throwaway home and config folder, a stub model on 127.0.0.1, quick set to 8 s), bare BEL bytes counted in the pane's output:
 
