@@ -1,7 +1,7 @@
 ---
 name: rca
 description: Use when you have a failed GitHub Actions run URL or run ID to diagnose, classify, and track root cause directly (not from a Slack notification — that's /ci alert)
-argument-hint: "<run-url or run-id> [workflow-name] [--repo owner/repo] [--post] [--no-post] [--no-rerun]"
+argument-hint: "<run-url or run-id> [workflow-name] [--repo owner/repo] [--post] [--no-post] [--no-rerun] [--report-only]"
 ---
 
 Perform root cause analysis on a failed GitHub Actions pipeline run.
@@ -19,6 +19,7 @@ Perform root cause analysis on a failed GitHub Actions pipeline run.
 - `--post` (any position) — post the report to Slack (step 5.5).
 - `--no-post` (any position) — never post. A caller that owns the Slack reply (`/ci alert` posts into the alert's thread) passes it so the report is not also posted to the channel root.
 - `--no-rerun` — re-run nothing (step 6).
+- `--report-only` — `/ci check`, `/ci nightly`: change nothing (step 6).
 
 ## Workflow
 
@@ -134,6 +135,8 @@ Post it via `slack_send_message` (no Slack MCP, as in a cron tick: `bash <skills
 
 ### 6. Create task if needed
 
+**`--report-only`**: pass it to the plan below, run no `SUGGEST` line (name each under Action), skip step 7.
+
 Get the plan first (print-only; you still classify and judge Confirmed vs Unconfirmed):
 
 ```bash
@@ -193,7 +196,6 @@ Skip this step entirely if the classification is Unconfirmed — there's nothing
 
 ## Important Notes
 
-- **Evidence over guessing.** A classification is either backed by a cited log line or a verification command run just now — never a hunch. See step 3.
 - **`dev/known-failures.md` is repo-local, not part of this skill.** This skill's classification/verification discipline is generic; domain-specific failure signatures (e.g. what a given CI's `403`s tend to mean) are knowledge that belongs to the repo whose pipeline produces them, built up incrementally via step 7. A repo without one yet just skips the KB-lookup in step 3.
 - **Check if the failure is pre-existing.** Don't blame the latest commit if the same failure existed before.
 - **Check recent history.** A "transient" failure that happens every day is not transient.

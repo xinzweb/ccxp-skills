@@ -10,7 +10,7 @@ The deeper step after `/ci check`, `/ci alert` and `/rca`: those find and diagno
 
 ## Rules
 
-- Read-only: no workflow re-run, no push, no tag, no post, no ping. Drafts only, in the briefing. `/rca` gets `--no-rerun` here.
+- Read-only: no task file, no queue change, no workflow re-run, no commit, push, merge or tag, no post, no ping. Drafts only, in the briefing. `/rca` gets `--no-rerun --report-only` here.
 - Verify every actor claim against run logs and the GitHub activity API. A mirror branch is usually pushed by the sync workflow with one shared SSH key, so GitHub shows one account: never name a person.
 - State corrections to earlier claims in the briefing (for example "queued ~8 h, not hung").
 - Never open an issue on a `hashdata-*` mirror repo; the upstream issue is drafted for `synx-skills:upstream-issue` (a `dev_collaboration` ticket).
@@ -20,7 +20,7 @@ The deeper step after `/ci check`, `/ci alert` and `/rca`: those find and diagno
 
 Helpers: `bash <skills-root>/nightly-rca/scripts/nightly-rca.sh <subcommand>` (see its header; tests `tests/nightly_rca.bats`).
 
-1. **Announcement**: read the Slack alert thread when there is one (`slack_read_thread`, read-only), then run `/rca <id> --repo <repo> --no-post --no-rerun`. Do not run `/ci alert` here: it replies in the thread, which this skill never does (`/ci check` owns that path). Keep the failing job and step.
+1. **Announcement**: read the Slack alert thread when there is one (`slack_read_thread`, read-only), then run `/rca <id> --repo <repo> --no-post --no-rerun --report-only`. Do not run `/ci alert` here: it replies in the thread, which this skill never does (`/ci check` owns that path). Keep the failing job and step.
 2. **Classify**: `gh run view <id> --repo <repo> --json name,conclusion,createdAt,startedAt,updatedAt,jobs > $RUN`, then `nightly-rca.sh classify $RUN`. `queued` (long wait, no conclusion), `running`, `hung` and `other` (skipped, startup_failure) are different from `failed`; report queue time apart from run time, and the failing job and step.
 3. **Last green and input diff**:
    - `nightly-rca.sh last-green <repo> <workflow file> <run id>` gives the previous green run and its head SHA.
@@ -30,7 +30,7 @@ Helpers: `bash <skills-root>/nightly-rca/scripts/nightly-rca.sh <subcommand>` (s
 4. **Swallowed errors**: grep the prepare and build scripts the failing step runs for `2>/dev/null`, `|| true` and `|| echo`; compare with pre-fix history (`git log -S`, `git show <fix>^:<path>`).
 5. **Artifacts**: releases are in Cloudsmith; Nexus holds only conan dependencies and images, no lightning or synxdb4 artifacts. Check the right store for what the run should have produced.
 6. **Briefing**: `nightly-rca.sh briefing <run id> "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/ccxp-context"` writes the skeleton (mode 600); fill verdict with confidence, timeline, flow diagram, options and who to ask (a role, not a name), plus the draft upstream issue. No secrets, masked long strings.
-7. **Report** the briefing path and the one-line verdict to the caller. Filing follow-up tasks is `/rca`'s procedure; never duplicate a task for a run id already tracked.
+7. **Report** the briefing path and the one-line verdict to the caller. File nothing: name the command the person may type for a follow-up (`/task new`, or `/task queue <id> top` for a run already tracked).
 
 ## Important Notes
 

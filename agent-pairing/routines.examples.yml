@@ -18,7 +18,8 @@ routines:
       - {skill: "/mail", args: "clean --routine inbox --no-slack"}
     report: slack
   # Nightly check: ONE step whose skill does the detection itself and runs /rca (or /ci alert when the run has an
-  # alert thread) per failed nightly run (T20261116-179192). Copy this block to enable it.
+  # alert thread) per failed nightly run (T20261116-179192), report-only: it files, pushes and merges nothing.
+  # Copy this block to enable it.
   #
   #   nightly-check:
   #     description: Investigate every failed nightly run of the last day

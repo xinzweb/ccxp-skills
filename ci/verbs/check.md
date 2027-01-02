@@ -26,14 +26,14 @@ One step of the `nightly-check` routine (`agent-pairing/routines.examples.yml`) 
 4. **Plan**: `bash <skills-root>/nightly-check/scripts/nightly-check.sh plan --window-hours N --max M --alerts "$ALERTS" --handled "$HANDLED" < $RUNS` prints `run|next<TAB>rca|labrun-rca<TAB>id<TAB>workflow<TAB>url<TAB>alert ts`.
    - Nothing printed: report `all nightly runs green or handled` (outcome `nothing-to-do` under `/routine`) and stop.
 5. **Per `run` line, in order**:
-   - `rca`: `/rca <id> --repo <repo> --post --no-rerun`.
-   - `labrun-rca`: `/ci alert <channel> <alert ts> --no-rerun` (it posts the report in the alert's thread). If it stays silent (`not a failure alert`, repo guard) or reports an `*RCA` already there, fall back to `/rca <id> --repo <repo> --no-post --no-rerun` unless the thread already carries the RCA; never leave a run with neither.
-   - A report that names a root cause not yet tracked: follow `/rca`'s own task filing; never open a duplicate task for a run id already in `$HANDLED`.
-6. **Report**: one line per run (`<id> <workflow>: <classification>, <task id or none>`), then the `next` lines under "left for the next check". Append each investigated run id, one per line, to `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/ccxp-context/nightly-check-handled.txt` (the step 3 glob reads it, so a run that filed no task is not investigated again). Outcome `ok` when every run was investigated, `needs-human` if a skill stopped for credentials, `failed` on an error.
+   - `rca`: `/rca <id> --repo <repo> --post --no-rerun --report-only`.
+   - `labrun-rca`: `/ci alert <channel> <alert ts> --no-rerun --report-only` (it posts the report in the alert's thread). If it stays silent (`not a failure alert`, repo guard) or reports an `*RCA` already there, fall back to `/rca <id> --repo <repo> --no-post --no-rerun --report-only` unless the thread already carries the RCA; never leave a run with neither.
+   - Nothing is filed, whatever a run turns out to be: its report names the command the person may type (`/task new`, `/task queue <id> top`, `/drive <id>`).
+6. **Report**: one line per run (`<id> <workflow>: <classification>, <open task id, or the command to type>`), then the `next` lines under "left for the next check". Append each investigated run id, one per line, to `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/ccxp-context/nightly-check-handled.txt` (the step 3 glob reads it, so a reported run is not investigated again). Outcome `ok` when every run was investigated, `needs-human` if a skill stopped for credentials, `failed` on an error.
 
 ## Safety
 
-Read-only apart from the reports, posts and task files of `/rca` and `/ci alert`. Never re-runs a workflow, publishes, promotes, tags or releases: both get `--no-rerun` here.
+Read-only apart from the reports and posts of `/rca` and `/ci alert`: no task file, queue change, commit, push, merge or `/drive`, and no re-run, publish, promotion, tag or release. Both get `--no-rerun --report-only` here. Acting on a failure at once is the persona's CI rule ([`ci-failure.md`](../../agent-pairing/ci-failure.md)), which calls them without these flags.
 
 ## Important Notes
 

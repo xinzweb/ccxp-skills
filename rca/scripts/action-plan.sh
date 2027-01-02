@@ -17,6 +17,8 @@
 #                        infrastructure only: what failed, for rerun-gate.sh. RETRY is
 #                        printed only when it says the workflow may be run again;
 #                        with neither, or with --no-rerun (read-only callers), never
+#   --report-only        a caller that changes nothing: implies --no-rerun, and what would file
+#                        or re-top prints as SUGGEST <command the person may type>
 #
 # Output (one action per line, KEY[ key=value]; lines are in execution order):
 #   RETRY                    run the failed jobs again (rerun-gate.sh rerun)
@@ -35,7 +37,7 @@ set -uo pipefail
 die() { echo "action-plan.sh: $1" >&2; exit 2; }
 
 cls="" conf="" kb_open=0 kb_id="" recent="" retry="pending"
-run_id="" repo="" wf_file="" no_rerun=0
+run_id="" repo="" wf_file="" no_rerun=0 report_only=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --class)       [ $# -ge 2 ] || die "--class needs a value"; cls="$2"; shift 2 ;;
@@ -46,6 +48,7 @@ while [ $# -gt 0 ]; do
     --repo)        [ $# -ge 2 ] || die "--repo needs a value"; repo="$2"; shift 2 ;;
     --workflow-file) [ $# -ge 2 ] || die "--workflow-file needs a value"; wf_file="$2"; shift 2 ;;
     --no-rerun)    no_rerun=1; shift ;;
+    --report-only) report_only=1 no_rerun=1; shift ;;
     --kb-task-open)
       kb_open=1; shift
       if [ $# -gt 0 ] && [[ "$1" =~ ^T[0-9]{8}-[0-9]{6}$ ]]; then kb_id="$1"; shift; fi ;;
@@ -125,4 +128,16 @@ case "$cls" in
     fi ;;
 esac
 
+if [ "$report_only" = 1 ]; then
+  for line in "${out[@]}"; do
+    case "$line" in
+      "TOP id="*) echo "SUGGEST /task queue ${line#TOP id=} top" ;;
+      TOP)        echo "SUGGEST /task queue <id> top" ;;
+      TASK*)      echo "SUGGEST /task new (kind=${line#TASK kind=})" ;;
+      PROMOTE)    ;;
+      *)          echo "$line" ;;
+    esac
+  done
+  exit 0
+fi
 printf '%s\n' "${out[@]}"

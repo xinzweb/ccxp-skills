@@ -157,3 +157,10 @@ J
   [[ "$output" == *"rerun=ok"* && "$output" == *"start nothing"* ]]
   grep -q 'rca/scripts/rerun-gate.sh file' "$REPO_ROOT/agent-pairing/ci-failure.md"
 }
+
+@test "a run /ci check only reported still gets its job (T20261231-959746)" {
+  printf '101\n103\n' >"$CLAUDE_CONFIG_DIR/ccxp-context/nightly-check-handled.txt"
+  printf 'Nightly 2026-12-02\n' >>"$CLAUDE_CONFIG_DIR/ccxp-context/nightly-check-handled.txt"
+  run bash "$CF" plan <"$RUNS"
+  [ "$(cut -f2 <<<"$output" | tr '\n' ' ')" = "101 103 104 " ]
+}
