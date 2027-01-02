@@ -22,7 +22,11 @@
 # Never with --auto either: an armed auto-merge does not re-pin.
 #
 # Every PR needs our clean review of exactly its head commit (review-state.sh
-# --verdict), and the merge is pinned to that commit. Without --match-head our own
+# --verdict), or that script's `proven` (T20270101-109628: the head changes only the claim
+# or release of one task), and the merge is pinned to that commit. A proven PR also needs
+# to be the gh user's, no --auto, and checks of that head that all ended in success,
+# neutral or skipped, at least one in success: nothing else has looked at it, and right
+# after a push the checks may not have started. Without --match-head our own
 # PR is not merged when the entry gate says another session owns its task (21) or
 # cannot answer.
 #
@@ -57,6 +61,11 @@ GH_SH="${GH_SH:-gh}"
 
 usage() { echo "usage: merge.sh <pr-number> [--auto] [--match-head <sha>] [--force-claim=<holder>]" >&2; exit 2; }
 refuse() { echo "merge.sh: $1: NOT merging." >&2; exit 30; }
+# every check of the head has finished well, and at least one succeeded
+checks_green() {
+  printf '%s' "$view" | jq -e '[.statusCheckRollup[]? | .conclusion // .state]
+    | any(. == "SUCCESS") and all(. == "SUCCESS" or . == "NEUTRAL" or . == "SKIPPED")' >/dev/null 2>&1
+}
 
 pr="${1:-}"
 [[ "$pr" =~ ^[0-9]+$ ]] || usage
@@ -103,16 +112,19 @@ if [ "$own" = 0 ]; then
   [ "$auto" = 0 ] || refuse "PR #$pr is by $author: --auto is not allowed (merge now, pinned)"
   [ "$(printf '%s' "$view" | jq -r '.headRefOid // empty' 2>/dev/null)" = "$match" ] \
     || refuse "the checks of PR #$pr are not those of the reviewed $match"
-  printf '%s' "$view" | jq -e '[.statusCheckRollup[]? | .conclusion // .state]
-    | any(. == "SUCCESS") and all(. == "SUCCESS" or . == "NEUTRAL" or . == "SKIPPED")' >/dev/null 2>&1 \
-    || refuse "PR #$pr needs a successful check and none failed or unfinished: NEEDS INPUT"
+  checks_green || refuse "PR #$pr needs a successful check and none failed or unfinished: NEEDS INPUT"
 fi
 
 # The review rule (pr/verbs/address.md §2.d), for every author.
 head="$(printf '%s' "$view" | jq -r '.headRefOid // empty' 2>/dev/null)" || head=""
 [[ "$head" =~ ^[0-9a-f]{40}$ ]] || refuse "the head commit of PR #$pr cannot be read"
-verdict="$(bash "$REVIEW_STATE_SH" "$pr" --verdict)" && [ "$verdict" = "clean $head" ] \
+verdict="$(bash "$REVIEW_STATE_SH" "$pr" --verdict)" && { [ "$verdict" = "clean $head" ] || [ "$verdict" = "proven $head" ]; } \
   || refuse "PR #$pr has no clean review of its head $head by us (review-state.sh: ${verdict:-unreadable})"
+if [ "$verdict" = "proven $head" ]; then
+  [ "$own" = 1 ] || refuse "PR #$pr is not by the gh user: a proof does not stand in for its review"
+  [ "$auto" = 0 ] || refuse "PR #$pr merges on a proof of its head: --auto is not allowed (merge now, pinned)"
+  checks_green || refuse "PR #$pr merges on a proof, so its head needs a successful check and none failed or unfinished: wait (wait-pr.sh) and run this again; a head with no check gets the usual review"
+fi
 
 # An admit that depends on the diff is never merged without the caller naming the commit.
 if [ -z "$match" ] && [ "$own" = 1 ]; then

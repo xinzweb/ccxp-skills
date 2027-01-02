@@ -144,7 +144,7 @@ The gate (§1) already resolved the owner via `_session/task_claim.sh pr-owner <
 **`free` → claim now, same mechanism as `/drive` Phase 1's Claim PR** (this is the one case where `/pr address` *does* acquire, not just read):
 
 1. `$TASK_ID` is already resolved from §1.5. From `main`: `bash <skills-root>/drive/scripts/claim-pr.sh <id>` (branches `t<id>-claim`, `release-others`, `acquire`, status-preserve, commit).
-2. The script already committed (pure frontmatter change — status + `claimed_by`); push, `gh pr create`, and drive *that* claim PR through this same `/pr address` loop to merge (it's docs-only, auto-merge-eligible under the status-change tier).
+2. The script already committed (pure frontmatter change — status + `claimed_by`); push, `gh pr create`, and drive *that* claim PR through this same `/pr address` loop to merge (§2.d reads it `proven`: no review agent).
 3. **Conflict on the `claimed_by:` line = you lost the race** — another session claimed the task in the same window. `git checkout main && git pull && git remote prune origin`, re-run `task_claim.sh pr-owner <number>`; it should now read `owned:<other>` — defer per that case.
 4. Once the claim PR merges, `git checkout main && git pull && git remote prune origin`, run `bash <skills-root>/_session/task_claim.sh verify-landed <id> [--repo <hub-owner/repo>]` (bare `acquire` is local-only; branch on the stdout token: only `landed` proceeds), then continue to §2 on the *original* PR you were addressing.
 
@@ -273,18 +273,20 @@ gh pr checks <number>
 - The reviewer is a **fresh, independent Claude agent** dispatched via the `Agent` tool — it has no memory of why this change was made, which is the property that made Copilot's review useful in the first place (a second pair of eyes, not the same author grading their own work).
 - This also drops the org-tier dependency (Copilot Enterprise / Code Review add-on) entirely — every repo gets the same review mechanism regardless of GitHub plan.
 
-- **The review rule:** a PR merges only with our independent review of its head commit and no finding of it open. A push makes a new head, which needs a new review. `merge.sh` refuses anything else; `--auto` pins only the arming, so run `gh pr merge <NUMBER> --disable-auto` before any push to an armed PR.
+- **The review rule:** a PR merges only with our independent review of its head commit and no finding of it open, or with a `proven` head (below). A push makes a new head, which needs a new review. `merge.sh` refuses anything else; `--auto` pins only the arming, so run `gh pr merge <NUMBER> --disable-auto` before any push to an armed PR.
 - State lives on the PR itself, not in local files — re-invoking `/pr address` from a different clone or session must re-derive the same state, not restart blind (same durability rule as §1.5/§1.6).
 - Keyed to the **head SHA the review actually covered**, not a timestamp — a push landing between the diff fetch and the comment post would date-order *after* the comment despite never having been reviewed.
 
 ```bash
-bash <skills-root>/address-pr/scripts/review-state.sh <NUMBER> --verdict   # -> "clean <head-sha>" | "findings <head-sha>" | "needs-review <head-sha>"
+bash <skills-root>/address-pr/scripts/review-state.sh <NUMBER> --verdict   # -> "clean <head-sha>" | "findings <head-sha>" | "needs-review <head-sha>" | "proven <head-sha>"
 ```
 
 It reads our own latest `**Claude Code review:**` comment, takes the `(sha: …)` from its header line, and compares it with the PR's current head (exit 3 = gh failed: stop, never read as `reviewed`). Keep the printed sha as `HEAD_SHA`.
 
 - `clean <sha>`: this exact commit is reviewed and nothing is open — go to the approval gate below (LGTM check), then step e.
 - `needs-review <sha>`: dispatch a fresh review (steps 1-3 below).
+- `proven <sha>`: the diff shows this head only claims or releases one task (`claim-takeover.sh --proof`; `CCXP_CLAIM_PROOF=0` turns it off). Start no review agent. The approval gate below takes it as a clean bill. Merge with `merge.sh <NUMBER> --match-head <sha>`, never `--auto`; say `merged on a proof, no review` in the report.
+  - `merge.sh` refuses it until a check of that head has succeeded and none is unfinished: wait (`wait-pr.sh`) and run it again. A head that still has no check gets the usual review.
 - `findings <sha>`: a review of this commit has open findings, also one from an earlier run: answer them first (below), never skip to the merge on them. Trusted-author PR (§1.4): `NEEDS INPUT`.
 
 1. **Diff the PR**, scoped to the actual changed files:
