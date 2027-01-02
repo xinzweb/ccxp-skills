@@ -30,8 +30,7 @@
 #    covers it: a live or known anchor named like the repo wins (exact name beats membership, so reachy-mini stays out of a hub
 #    that lists it); else the hub anchor whose dev/HUB.md `## Members` lists the repo (read from the clone's origin/<default> ref, never the lagging working tree unless there is no origin ref; read only, no fetch, a missing or unreadable
 #    HUB.md means no members); else the current anchor (CCXP_SESSION), else the repo's own name (no session context to ask).
-#    Owner-answer defaults (d98) are pre-filled in the review file's `slot:` for the rows they match, so the owner confirms by
-#    applying or edits them first: Synx-Data-Labs repos and k3 skip, personal and Mac rows pointer, n185 reachy-mini.
+#    No answer is built in: an unplaced row's `slot:` is empty until the person who runs it fills it in.
 # Answers in the review file: a label (a new or existing slot) or `skip` (the row stays only in the old *.migrated-* file, Q12).
 #
 # Apply: the repo slot holding the most rows keeps its refs and counters unchanged (ties: first label); every other slot starts at
@@ -48,13 +47,10 @@ _MIG_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 _MIG_LEDGER_SH="$_MIG_HERE/../hud/scripts/ledger.sh"
 
 MIG_US=$'\x1f'  # field separator of plan lines (a non-whitespace IFS keeps empty fields)
-MIG_PLAN=""      # lines: key<US>kind<TAB>disp<TAB>slot<TAB>conf<TAB>evidence<TAB>snippet<US>default
+MIG_PLAN=""      # lines: key<US>kind<TAB>disp<TAB>slot<TAB>conf<TAB>evidence<TAB>snippet
 MIG_REG=""       # lines: path<TAB>name<TAB>slug
 
-# Owner answers baked in as review-file defaults (d98; design T20261212-346166 section 8). Change here, not in a ledger.
-MIG_KNOWN_ANCHORS_DEFAULT="ccxp-skills reachy-mini pointer"   # anchors known before any session registered; CCXP_MIGRATE_ANCHORS overrides
-MIG_KEY_DEFAULTS=$'next:n185\treachy-mini\nparked:k3\tskip'  # row key -> answer
-MIG_KNOWN=""     # lines: anchor slot names (folders, registry labels, defaults)
+MIG_KNOWN=""     # lines: anchor slot names (folders, registry labels, CCXP_MIGRATE_ANCHORS)
 MIG_HUBS=""      # lines: hub-slot<TAB>member (lowercase owner/repo or repo name)
 
 function mig_err() { echo "migrate-isolation: $*" >&2; }
@@ -210,7 +206,7 @@ function mig_text_anchor() {
   return 1
 }
 
-# mig_load_anchors: MIG_KNOWN (slot folders, registry record labels, baked defaults) and MIG_HUBS (members of every registered
+# mig_load_anchors: MIG_KNOWN (slot folders, registry record labels, names in CCXP_MIGRATE_ANCHORS) and MIG_HUBS (members of every registered
 # repo that has a dev/HUB.md, via todo-hub.sh's parser; read only, a failure means no members)
 function mig_load_anchors() {
   local d f s p ps r l c path name slug m
@@ -219,7 +215,7 @@ function mig_load_anchors() {
   while IFS="$SESSION_US" read -r f s p ps r l c _; do
     [[ -n "$f" && -n "$l" && "$l" != unanchored-* ]] && MIG_KNOWN+="$l"$'\n'
   done < <(session_records 2>/dev/null)
-  for l in ${CCXP_MIGRATE_ANCHORS:-$MIG_KNOWN_ANCHORS_DEFAULT}; do MIG_KNOWN+="$l"$'\n'; done
+  for l in ${CCXP_MIGRATE_ANCHORS:-}; do MIG_KNOWN+="$l"$'\n'; done
   while IFS=$'\t' read -r path name slug; do
     [[ -n "$path" ]] || continue   # hub-source reads origin/<default>:dev/HUB.md (working tree only without an origin ref); no HUB.md = no members
     while IFS= read -r m; do
@@ -249,50 +245,15 @@ function mig_route() {
   if [[ -n "${CCXP_SESSION:-}" ]] && session_valid_anchor "$CCXP_SESSION"; then session_slot_name "$CCXP_SESSION"; else printf '%s' "$r"; fi
 }
 
-# mig_repo_is_synx <repo-slot>: a registered repo that lives under a synx-data-labs folder or has that owner (d98)
-function mig_repo_is_synx() {
-  local path name slug
-  while IFS=$'\t' read -r path name slug; do
-    [[ -n "$path" && "$(mig_lc "$(session_slot_name "$name")")" == "$(mig_lc "$1")" ]] || continue
-    [[ "$(mig_lc "$path")" == */synx-data-labs/* || "$(mig_lc "$slug")" == synx-data-labs/* ]] && return 0
-  done <<<"$MIG_REG"
-  return 1
-}
-
-# mig_default <key> <text>: the owner-answer default for a row (a label or skip), blank when none
-function mig_key_default() {
-  local k a
-  while IFS=$'\t' read -r k a; do [[ "$k" == "$1" && -n "$a" ]] && { printf '%s' "$a"; return 0; }; done <<<"$MIG_KEY_DEFAULTS"
-  return 0
-}
-# the text rules apply to rows with no repo evidence only (a placed row is never moved by a word in its text)
-function mig_default() {
-  local a
-  a="$(mig_key_default "$1")"; [[ -z "$a" ]] || { printf '%s' "$a"; return 0; }
-  if [[ "$(mig_lc "$2")" == *synx-data-labs* ]]; then printf skip; return 0; fi
-  if [[ "$(mig_lc "$2")" =~ (^|[^a-z])personal([^a-z]|$) || "$2" =~ (^|[^A-Za-z])(Mac|macOS|MacBook)([^A-Za-z]|$) ]]; then printf pointer; return 0; fi
-  return 0
-}
-
-# mig_classify <key> <repo-field> <session-label> <ctx1> <ctx2> <text>  -> CL_SLOT (an anchor) CL_CONF CL_EV CL_DEFAULT
-# A row the owner answers cover (see MIG_KEY_DEFAULTS, Synx repos, personal/Mac text) is left unplaced with CL_DEFAULT filled.
+# mig_classify <key> <repo-field> <session-label> <ctx1> <ctx2> <text>  -> CL_SLOT (an anchor, empty: ask) CL_CONF CL_EV
 function mig_classify() {
-  local key="$1" dflt anchor
+  local anchor
   shift
   mig_classify_repo "$@"
-  CL_DEFAULT=""
-  if [[ -n "$CL_SLOT" ]]; then
-    dflt="$(mig_key_default "$key")"
-    if [[ "$(mig_lc "$1")" == synx-data-labs/* ]] || mig_repo_is_synx "$CL_SLOT"; then dflt=skip; CL_EV="$CL_EV; synx org repo (d98)"; fi
-    if [[ -n "$dflt" ]]; then CL_SLOT=""; CL_DEFAULT="$dflt"; return 0; fi
-    anchor="$(mig_route "$CL_SLOT")"
-    [[ "$anchor" == "$CL_SLOT" ]] || CL_EV="$CL_EV; repo $CL_SLOT -> anchor $anchor"
-    CL_SLOT="$anchor"
-  else
-    dflt="$(mig_default "$key" "$5")"
-    CL_DEFAULT="$dflt"
-    [[ -z "$dflt" ]] || CL_EV="$CL_EV; default per owner answers"
-  fi
+  [[ -n "$CL_SLOT" ]] || return 0
+  anchor="$(mig_route "$CL_SLOT")"
+  [[ "$anchor" == "$CL_SLOT" ]] || CL_EV="$CL_EV; repo $CL_SLOT -> anchor $anchor"
+  CL_SLOT="$anchor"
   return 0
 }
 
@@ -310,7 +271,7 @@ function mig_plan() {
   while IFS=$MIG_US read -r key disp repo c1 text; do
     [[ -n "$key" ]] || continue
     mig_classify "$key" "$repo" "" "$c1" "" "$text"
-    MIG_PLAN+="$key$MIG_US""thread$MIG_US$disp$MIG_US$CL_SLOT$MIG_US$CL_CONF$MIG_US$CL_EV$MIG_US$(mig_snip "$text")$MIG_US$CL_DEFAULT"$'\n'
+    MIG_PLAN+="$key$MIG_US""thread$MIG_US$disp$MIG_US$CL_SLOT$MIG_US$CL_CONF$MIG_US$CL_EV$MIG_US$(mig_snip "$text")"$'\n'
   done < <(jq -r '(.threads // [])[] | select(type == "object" and (.slug | strings))
     | ["thread:" + .slug, .slug, (.repo // ""), (.briefing // ""),
        ([.title, .question, ((.links // {}).tasks // [] | map(strings) | join(" ")), ((.links // {}).prs // [] | map(strings) | join(" "))] | map(strings) | join(" "))] | map(tostring | gsub("[\n\r\u001f]"; " ")) | join("\u001f")' "$MIG_LEG")
@@ -318,11 +279,11 @@ function mig_plan() {
     while IFS=$MIG_US read -r key disp repo sl c1 c2 text thr; do
       [[ -n "$key" ]] || continue
       mig_classify "$key" "$repo" "$sl" "$c1" "$c2" "$text"
-      if [[ -z "$CL_SLOT" && -z "$CL_DEFAULT" && -n "$thr" ]]; then
+      if [[ -z "$CL_SLOT" && -n "$thr" ]]; then
         slot="$(printf '%s' "$MIG_PLAN" | awk -F"$MIG_US" -v k="thread:$thr" '$1 == k && $4 != "" { print $4; exit }')"
         [[ -n "$slot" ]] && { CL_SLOT="$slot"; CL_CONF=medium; CL_EV="thread $thr"; }
       fi
-      MIG_PLAN+="$key$MIG_US$kind$MIG_US$disp$MIG_US$CL_SLOT$MIG_US$CL_CONF$MIG_US$CL_EV$MIG_US$(mig_snip "$text")$MIG_US$CL_DEFAULT"$'\n'
+      MIG_PLAN+="$key$MIG_US$kind$MIG_US$disp$MIG_US$CL_SLOT$MIG_US$CL_CONF$MIG_US$CL_EV$MIG_US$(mig_snip "$text")"$'\n'
     done < <(jq -r --arg kind "$kind" '
       if $kind == "running" then (.running // [])[] | select(type == "object")
         | ["running:" + (.job | tostring), "r" + (.job | tostring), (.repo // ""), (.session_label // ""), (.context // ""), (.prompt // ""),
@@ -361,19 +322,12 @@ function mig_merge_answers() {
   awk -F'\t' 'NF >= 2 && $1 != "" && $2 != "" { if (!($1 in a)) { n++; k[n] = $1 } a[$1] = $2 } END { for (i = 1; i <= n; i++) print k[i] "\t" a[k[i]] }'
 }
 
-# the answers in force: the store, overlaid by what the review file holds (a hand edit wins). A review value that is only the row's
-# prefilled default (and not in the store) is no answer: the classifier and the default keep deciding that row.
+# the answers in force: the store, overlaid by what the review file holds (a hand edit wins)
 function mig_answers() {
-  local k v d st=""
-  [[ -f "$MIG_ANSWERS" ]] && st="$(cat "$MIG_ANSWERS" 2>/dev/null)"
   {
-    printf '%s\n' "$st"
-    while IFS=$'\t' read -r k v; do
-      [[ -n "$k" ]] || continue
-      d="$(printf '%s' "${MIG_PLAN:-}" | awk -F"$MIG_US" -v k="$k" '$1 == k { print $8; exit }')"
-      if [[ "$v" == "$d" ]] && ! printf '%s\n' "$st" | awk -F'\t' -v k="$k" '$1 == k { f = 1 } END { exit !f }'; then continue; fi
-      printf '%s\t%s\n' "$k" "$v"
-    done < <(mig_review_answers)
+    [[ -f "$MIG_ANSWERS" ]] && cat "$MIG_ANSWERS" 2>/dev/null
+    printf '\n'
+    mig_review_answers
   } | mig_merge_answers
 }
 
@@ -391,23 +345,22 @@ function mig_write_review() {
 }
 
 function mig_write_review_locked() {
-  local old tmp n=0 shown=0 key kind disp slot _conf ev snip dflt ans keys orphans
+  local old tmp n=0 shown=0 key kind disp slot _conf ev snip ans keys orphans
   old="$({ mig_answers; [[ -n "${MIG_SET_KEY:-}" ]] && printf '%s\t%s\n' "$MIG_SET_KEY" "${MIG_SET_VAL:-}"; } | mig_merge_answers)"
   keys="$(printf '%s' "$MIG_PLAN" | awk -F"$MIG_US" 'NF >= 7 { print $1 }')"
   tmp="$MIG_REVIEW.tmp$$"
   {
     printf '# Isolation migration review\n\n'
-    printf 'Generated %s from %s. Rows below could not be placed by their content (none or several repos named), or are covered by an owner answer (d98), or carry an answer you gave.\n' "$(session_iso)" "$MIG_LEG"
-    printf 'A slot already filled in is a default from the owner answers (Synx-Data-Labs and k3 skip, personal and Mac pointer, n185 reachy-mini) or your own answer: confirm or change it.\n'
+    printf 'Generated %s from %s. Rows below could not be placed by their content (none or several repos named), or carry an answer you gave.\n' "$(session_iso)" "$MIG_LEG"
+    printf 'A slot already filled in is your own earlier answer: confirm or change it.\n'
     printf 'Type a slot label (a repo name such as ccxp-skills) after `slot:` on each line, or `skip` to leave the row in the old\n'
     printf '*.migrated-* file. `--apply` refuses while a line below has an empty answer. Re-running `--dry-run` keeps your answers.\n\n'
-    while IFS=$MIG_US read -r key kind disp slot _conf ev snip dflt; do
+    while IFS=$MIG_US read -r key kind disp slot _conf ev snip; do
       [[ -n "$key" ]] || continue
       ans="$(printf '%s\n' "$old" | awk -F'\t' -v k="$key" '$1 == k { print $2; exit }')"
       [[ -z "$slot" ]] && n=$((n + 1))
       [[ -z "$slot" || -n "$ans" ]] || continue
       shown=$((shown + 1))
-      [[ -n "$ans" ]] || ans="$dflt"
       [[ -z "$slot" ]] || ev="$ev; placed to $slot unless answered"
       printf -- '- [%s] %s %s | %s | slot: %s\n' "$key" "$kind" "$disp" "$snip (evidence: $ev)" "$ans"
     done <<<"$MIG_PLAN"
@@ -466,12 +419,11 @@ function mig_dry_run() {
 # mig_assignments: JSON {key: slot} from every row: an answer wins over the classifier (verbatim; a hub anchor such as pointer is never
 # swapped for a member repo's slot), else the placed slot; skip leaves the row out; sets MIG_MISSING (rows with no slot and no valid answer)
 function mig_assignments() {
-  local ans key kind disp slot _conf _ev _snip dflt a missing=0 lines=""
+  local ans key kind disp slot _conf _ev _snip a missing=0 lines=""
   ans="$(mig_answers)"
-  while IFS=$MIG_US read -r key kind disp slot _conf _ev _snip dflt; do
+  while IFS=$MIG_US read -r key kind disp slot _conf _ev _snip; do
     [[ -n "$key" ]] || continue
     a="$(printf '%s\n' "$ans" | awk -F'\t' -v k="$key" '$1 == k { print $2; exit }')"
-    [[ -n "$a" || -n "$slot" ]] || a="$dflt"   # an unplaced row with no answer takes its owner-answer default (applying confirms it)
     if [[ -n "$a" ]]; then
       if ! mig_answer_ok "$a"; then mig_err "bad answer for $key: '$a' (a label or skip)"; missing=$((missing + 1)); continue; fi
       [[ "$(printf '%s' "$a" | tr 'A-Z' 'a-z')" == skip ]] && continue
