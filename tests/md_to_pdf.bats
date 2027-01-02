@@ -4,5 +4,5 @@
 load test_helper
 
 @test "md-to-pdf keeps a copy of a PDF it would overwrite and names it" {
-  grep -q 'cp -p "<output>.pdf" "<output>.before-<YYYYmmdd-HHMMSS>.pdf"' "$REPO_ROOT/md-to-pdf/SKILL.md"
+  grep -q 'cp -p "<name>.pdf" "<name>.before-<YYYYmmdd-HHMMSS>.pdf"' "$REPO_ROOT/md-to-pdf/SKILL.md"
 }
