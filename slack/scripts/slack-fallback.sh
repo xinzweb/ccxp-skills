@@ -4,6 +4,7 @@
 #
 # Usage:
 #   slack-fallback.sh [--journal FILE] <message>
+#   slack-fallback.sh [--journal FILE] --message-file FILE   (- reads stdin)
 #
 # Posts via `slack-send.sh --channel dev` (SLACK_WEBHOOK_URL_DEV). slack-send.sh
 # exits 0 even on a webhook HTTP error or a missing URL, so success is judged by
@@ -27,7 +28,12 @@ function slack-fallback() {
     fi
     journal="$2"; shift 2
   fi
-  message="$*"
+  local -a what
+  if [[ "${1:-}" == "--message-file" && $# -eq 2 ]]; then
+    message="$2" what=(--message-file "$2")
+  else
+    message="$*" what=("$*")
+  fi
   local script_dir send out rc=0 line
   script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
   send="${SLACK_SEND_CMD:-$script_dir/slack-send.sh}"
@@ -35,7 +41,7 @@ function slack-fallback() {
   if [[ -z "$message" ]]; then
     line="Slack post FAILED: empty message"
   else
-    out=$(bash "$send" --channel dev "$message" 2>&1) || rc=$?
+    out=$(bash "$send" --channel dev "${what[@]}" 2>&1) || rc=$?
     if [[ $rc -eq 0 && "$out" == *"Slack notification sent successfully"* ]]; then
       line="Slack post: Posted via webhook fallback — MCP unavailable"
     else
