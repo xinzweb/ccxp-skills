@@ -78,7 +78,7 @@ class EnvAnalyzer(rg.Analyzer):
     def run_cmd(self, cmd, st, depth, fed_text):
         saved, self.sink = self.sink, getattr(cmd, "sink", None)
         try:
-            super().run_cmd(cmd, st, depth, fed_text)
+            return super().run_cmd(cmd, st, depth, fed_text)
         finally:
             self.sink = saved
 
