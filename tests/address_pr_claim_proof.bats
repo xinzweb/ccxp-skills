@@ -35,7 +35,8 @@ setup() {
 
 files() { echo "[{\"filename\":\"${2:-$TASK}\",\"status\":\"$1\"}]" > "$RFX/files.json"; }
 one_commit() {
-  jq -n --arg s "$SHA" --arg m "$MB" '{total_commits:1,commits:[{sha:$s,parents:[{sha:$m}]}],merge_base_commit:{sha:$m}}' > "$RFX/compare.json"
+  jq -n --arg s "$SHA" --arg m "$MB" --arg f "$TASK" '{total_commits:1,commits:[{sha:$s,parents:[{sha:$m}]}],
+    merge_base_commit:{sha:$m},files:[{filename:$f,status:"modified"}]}' > "$RFX/compare.json"
 }
 edit_json() { jq "$2" "$RFX/$1" > "$RFX/edit" && mv "$RFX/edit" "$RFX/$1"; }
 # trees <commit> <mode> [type]: dev/ -> TODO/ -> the task file
@@ -193,6 +194,21 @@ refused() { proof; [ "$status" -eq 1 ] && [ -z "$output" ] || { echo "proven ($s
   held_file | sed 's/^description: a thing$/depends_on:\n- x/' | sed '1,12{/^claimed_role:/d;}' \
     | sed 's/^depends_on:$/depends_on:\nclaimed_role: ccxp/' | put head
   refused
+}
+
+@test "a claim line that moves is refused, the takeover record too" {
+  local list='s/^description: a thing$/depends_on:\n- a\n- b/' record='s/^estimation: 1$/claimed_takeover_from:\nestimation: 1/'
+  both "$list"; both "$list;$record"; proven claim
+  held_file | sed "$list;$record" | sed '/^claimed_takeover_from:$/d' | sed 's/^- a$/- a\nclaimed_takeover_from:/' | put head
+  refused
+  held_file | sed "$list" | sed 's/^- b$/- b\nclaimed_takeover_from:/' | put head; refused
+  claim; held_file | sed '1,12{/^claimed_by:/d;}' | sed "1,12s/^estimation: 1\$/claimed_by: $MINE\nestimation: 1/" | put head; refused
+}
+
+@test "the proven commit's own file list must agree with the PR's" {
+  edit_json compare.json '.files += [{filename:"address-pr/scripts/merge.sh",status:"modified"}]'; refused
+  one_commit; edit_json compare.json 'del(.files)'; refused
+  one_commit; edit_json compare.json '.files[0].filename = "a.sh"'; refused
 }
 
 # --- status ------------------------------------------------------------------
