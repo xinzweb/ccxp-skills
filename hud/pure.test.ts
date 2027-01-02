@@ -3801,6 +3801,7 @@ test('stampUsage: a reading is new when it changed, appeared, or the session cos
   expect([first.seven, first.five]).toEqual([{ used: 74, resets: 1000, asOf: 0 }, null])
   expect(stampUsage(first, at(74), 1, 600).seven!.asOf).toBe(0) // the engine repeats it: no news
   expect(stampUsage(first, at(74), 1.2, 600.9).seven!.asOf).toBe(600) // a response confirmed it
+  expect(stampUsage(stampUsage(first, at(74), 1.2, 600), at(74), 1.2, 900).seven!.asOf).toBe(600) // a later repeat keeps that time
   expect(stampUsage(first, at(74), null, 600).seven!.asOf).toBe(0) // no cost figure: nothing confirms
   expect(stampUsage(stampUsage(first, at(74), null, 600), at(74), 1.2, 650).seven!.asOf).toBe(650) // a look without a figure keeps the last one
   expect(stampUsage(first, at(4), 1, 700).seven).toEqual({ used: 4, resets: 1000, asOf: 700 }) // set back
