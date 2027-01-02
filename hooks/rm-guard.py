@@ -30,16 +30,22 @@ import json
 import os
 import re
 import sys
+import time
 
 TEMP_SENTINEL = "/tmp/.ccxp-mktemp"  # stands for "a fresh folder made by mktemp -d"
 TEMP_OTHER = "/tmp/.ccxp-temp"  # a temp path a cd cannot count on: a file, or `mktemp -u`
 MAX_DEPTH = 8
 MAX_WAYS = 16  # values one variable may have, and readings of one command
 MAX_FOLLOWED = 600  # commands read again through function calls, in one command line
+FOLLOW_SECONDS = 3  # time for the following reading; a hook that times out blocks nothing
 
 
 class ParseError(Exception):
     pass
+
+
+class OutOfTime(BaseException):
+    """The following reading used up its time. Not an Exception: no inner fallback may swallow it."""
 
 
 class TempVal(object):
@@ -770,6 +776,7 @@ class Analyzer(object):
         self.violations = []
         self.unsure_cd = False  # a delete was refused because a cd before it may not have happened
         self.followed = 0
+        self.deadline = None
 
     # -- helpers
     def violate(self, what, why):
@@ -1475,7 +1482,7 @@ class Analyzer(object):
         texts = [t for w in cmd.words for t in [w.source()] + w.subs]
         names = []
         for m in _VAR.finditer(" ".join(texts)):
-            name = re.match(r"[A-Za-z_][A-Za-z0-9_]*", m.group(1) or m.group(2))
+            name = re.match(r"[A-Za-z_][A-Za-z0-9_]*", m.group(1) or m.group(2) or "")
             if name and isinstance(st.env.get(name.group(0)), Either) and name.group(0) not in names:
                 names.append(name.group(0))
         values = [st.env[n].values for n in names]
@@ -1515,6 +1522,8 @@ class Analyzer(object):
         return was_call
 
     def run_once(self, cmd, st, depth, fed_text):
+        if self.deadline is not None and time.monotonic() > self.deadline:
+            raise OutOfTime()
         words, assigns = self.strip_prefix(cmd.words, st)
         if not words:
             for a in assigns:
@@ -1885,15 +1894,19 @@ def deny_reason(violations, trash_path, trash_ok, unsure_cd=False):
 def both_readings(make, command, cwd):
     """The plain reading first, then the one that follows every way a variable or a function
     may take. Their refusals add up, so following can only refuse more, never allow what the
-    plain one refuses; should it fail, the plain one's answer stands."""
+    plain one refuses; should it fail or take too long, the plain one's answer stands."""
+    # Reading a command takes a few frames more here than in the plain reading alone.
+    sys.setrecursionlimit(max(sys.getrecursionlimit(), 4000))
     result = None
     for follow in (False, True):
         an = make(follow)
         st = State(cwd)
         st.follow = follow
+        if result is not None:
+            an.deadline = time.monotonic() + FOLLOW_SECONDS
         try:
             an.analyze_text(command, st)
-        except Exception:
+        except (Exception, OutOfTime):
             if result is None:
                 raise
             continue
